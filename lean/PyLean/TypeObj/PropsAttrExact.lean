@@ -106,6 +106,64 @@ theorem getattrHookExact_proven : GetattrHookExact := by
     · simp only [slotTpGetattrHook, M.bind_app, getW_app, h, hb, hg, Bool.false_eq_true, ite_false,
         catchMatch, tryM_app, hr, hm, raise_app]
 
+/-- Of the `slotdefs` entries that have a wrapper, `__getattribute__` is the one whose slot is
+`tp_getattro`: `__getattr__` fills the same slot with `wrapper = NULL`
+(`Objects/typeobject.c:11699-11703`). A fact of the table. -/
+theorem slotdefs_getattro_wrapper :
+    ∀ p ∈ slotdefs, p.wrapper.isSome = true → (p.name = "__getattribute__" ↔ p.slot = .tp_getattro) := by
+  decide
+
+/-- **The generic-`__getattribute__` test of `_Py_slot_tp_getattr_hook`, exactly.**
+`Objects/typeobject.c:11116-11119`: `getattribute == NULL || (Py_IS_TYPE(getattribute,
+&PyWrapperDescr_Type) && ((PyWrapperDescrObject *)getattribute)->d_wrapped ==
+PyObject_GenericGetAttr)`. This is the branch condition of `GetattrHookExact`, which holds for any
+definition of `isGenericGetattribute`; this property pins the condition itself.
+
+The model names a C function by the slot it fills and its family (`SlotFn`, `Model.lean:105-109`),
+so `d_wrapped == PyObject_GenericGetAttr` reads: the descriptor's slotdef fills `tp_getattro` and
+its family is `object`'s. The statement says the test
+* holds when `__getattribute__` is not found;
+* fails for any object whose type is not exactly `wrapper_descriptor` (`Py_IS_TYPE`, no subclass);
+* for a `wrapper_descriptor`, holds iff `d_base` fills `tp_getattro` and `d_wrapped` is object's.
+Precondition (type invariant): `d_base` is a `slotdefs` entry with a wrapper, the only kind
+`add_operators` (`typeobject.c:12570-12571`) and the builtin table make.
+
+Wrong-function test (each fails the statement): `fun _ _ => true` and the definition before
+2026-11-28, which tested `d_wrapped`'s family alone, both accept `object.__repr__` (slot
+`tp_repr`, family `object`); a test of the name alone accepts `type.__getattribute__` (family
+`type`); `fun _ _ => false` rejects `none`; a test that skips the exact type check accepts a
+non-`wrapper_descriptor` value. CPython 3.15.2 agrees on each case: with `__getattr__` defined,
+`__getattribute__ = object.__repr__` raises `TypeError: expected 0 arguments, got 1` and
+`type.__getattribute__` raises the descriptor's `TypeError`, where the generic path would return
+the attribute (`difftest/typeobj_diff.py`, `fam_getattr_hook`). -/
+def GenericGetattributeExact : Prop :=
+  ∀ (w : World),
+    isGenericGetattribute w none = true ∧
+    ∀ (ga : Val),
+      (typeOf w ga ≠ B.wrapperDescr → isGenericGetattribute w (some ga) = false) ∧
+      (∀ (owner : Addr) (p : SlotDef) (f : SlotFn),
+        typeOf w ga = B.wrapperDescr →
+        payloadOf w ga = some (.wrapperDescr owner p f) →
+        p ∈ slotdefs → p.wrapper.isSome = true →
+        (isGenericGetattribute w (some ga) = true ↔ p.slot = .tp_getattro ∧ f = .c .object))
+
+theorem genericGetattributeExact_proven : GenericGetattributeExact := by
+  intro w
+  refine ⟨rfl, fun ga => ⟨fun ht => ?_, fun owner p f ht hp hmem hw => ?_⟩⟩
+  · simp [isGenericGetattribute, ht]
+  · have key := slotdefs_getattro_wrapper p hmem hw
+    simp only [isGenericGetattribute, ht, beq_self_eq_true, Bool.true_and, hp]
+    split
+    · rename_i o b heq
+      simp only [Option.some.injEq, Payload.wrapperDescr.injEq] at heq
+      obtain ⟨-, rfl, rfl⟩ := heq
+      simp [key]
+    · rename_i hne
+      constructor
+      · intro h; cases h
+      · rintro ⟨-, rfl⟩
+        exact absurd rfl (hne owner p)
+
 /-! ## `do_super_lookup`, `super_getattro` -/
 
 /-- **`do_super_lookup`, every branch.** `Objects/typeobject.c:12741-12790`, for any `su` (the

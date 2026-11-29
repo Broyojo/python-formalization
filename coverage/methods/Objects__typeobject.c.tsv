@@ -372,7 +372,7 @@ Objects/typeobject.c	11004	11039	slot_tp_hash	slot_tp_hash(PyObject *self)	model
 Objects/typeobject.c	11042	11045	slot_tp_call	slot_tp_call(PyObject *self, PyObject *args, PyObject *kwds)	todo		
 Objects/typeobject.c	11059	11063	_Py_slot_tp_getattro	_Py_slot_tp_getattro(PyObject *self, PyObject *name)	todo		
 Objects/typeobject.c	11066	11088	call_attribute	call_attribute(PyObject *self, PyObject *attr, PyObject *name)	modelled	typeobj-call-attribute-exact	
-Objects/typeobject.c	11091	11139	_Py_slot_tp_getattr_hook	_Py_slot_tp_getattr_hook(PyObject *self, PyObject *name)	modelled	typeobj-getattr-hook-exact	
+Objects/typeobject.c	11091	11139	_Py_slot_tp_getattr_hook	_Py_slot_tp_getattr_hook(PyObject *self, PyObject *name)	modelled	typeobj-getattr-hook-exact,typeobj-getattr-hook-generic-test	
 Objects/typeobject.c	11142	11160	slot_tp_setattro	slot_tp_setattro(PyObject *self, PyObject *name, PyObject *value)	todo		
 Objects/typeobject.c	11172	11182	slot_tp_richcompare	slot_tp_richcompare(PyObject *self, PyObject *other, int op)	todo		
 Objects/typeobject.c	11185	11194	has_dunder_getitem	has_dunder_getitem(PyObject *self)	modelled	typeobj-slot-tp-iter-exact	

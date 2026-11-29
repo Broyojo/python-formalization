@@ -2572,11 +2572,77 @@ def fam_exact3(g):
             g.probe(attr(name("CC"), "__mro__"))
 
 
+def fam_getattr_hook(g):
+    """_Py_slot_tp_getattr_hook's generic-__getattribute__ test (typeobject.c:11116-11119): a class
+    whose __getattribute__ is a C descriptor taken from object, type, int, str, super or method,
+    with and without __getattr__, probed on present, missing and special names. Only a
+    wrapper_descriptor wrapping PyObject_GenericGetAttr (object's, also reached as int's or str's)
+    takes the generic path; any other wrapper of object (__repr__, __setattr__, __delattr__, ...)
+    is called through call_attribute, and its AttributeError falls back to __getattr__."""
+    r = g.rng
+    pool = ([("object", "__getattribute__")] * 3 +
+            [("object", w) for w in ("__repr__", "__str__", "__setattr__", "__delattr__", "__init__",
+                                     "__eq__", "__ne__", "__lt__", "__hash__", "__format__",
+                                     "__reduce_ex__", "__dir__")] +
+            [("type", "__getattribute__"), ("type", "__repr__"), ("type", "__call__"),
+             ("int", "__getattribute__"), ("str", "__getattribute__"),
+             ("super", "__getattribute__"), ("method", "__getattribute__")])
+    src, w = r.choice(pool)
+    owner = name(src) if src != "method" else call(name("type"), attr(call(name("Q")), "m"))
+    if src == "method":
+        cls(g, "Q", (), [g.method("m", "Q.m", ["s"], [["ret", lit(1)]])])
+    ga = (["sub", attr(owner, "__dict__"), lit(w)]
+          if src in ("object", "type") and r.random() < 0.2 else attr(owner, w))
+    hook = None
+    if r.random() < 0.75:
+        k = r.randrange(4)
+        hb = [["log", "B.__getattr__"]]
+        if k < 2:
+            hb.append(["ret", ["tuple", [lit("hook"), name("n")]]])
+        elif k == 2:
+            hb.append(["raise", call(name("AttributeError"), lit("ha"))])
+        else:
+            hb.append(["raise", call(name("ValueError"), lit("hv"))])
+        hook = g.method("__getattr__", "B.__getattr__", ["s", "n"], hb)
+    meta = src == "type" and r.random() < 0.5
+    if meta:
+        # On a metaclass, so the hook runs for class attribute lookup. object.__getattribute__ is
+        # left out here: a type cell has no tp_dict in the model (issue #14 (1)).
+        body = [["assign", "__getattribute__", ga]] + ([hook] if hook else [])
+        cls(g, "M", ["type"], body)
+        cls(g, "C", (), [["assign", "own", lit(5)],
+                         g.method("f", "C.f", [], [["ret", lit(6)]])], kw=[["metaclass", name("M")]])
+        g.probe(attr(name("C"), "own"))
+        g.probe(attr(name("C"), "nope"))
+        g.probe(call(attr(name("C"), "f")))
+        g.probe(attr(name("C"), "__name__"))
+        g.probe(call(name("getattr"), name("C"), lit("nope"), lit("dflt")))
+        return
+    split = r.random() < 0.3
+    if split:
+        cls(g, "A", (), [["assign", "__getattribute__", ga]])
+        cls(g, "B", ["A"], [["assign", "x", lit(7)]] + ([hook] if hook else []))
+    else:
+        cls(g, "B", (), [["assign", "x", lit(7)], ["assign", "__getattribute__", ga]] +
+            ([hook] if hook else []))
+    g.main.append(["assign", "b", call(name("B"))])
+    for n in r.sample(["x", "y", "__class__", "__dict__", "__getattribute__", "__getattr__"],
+                      r.randrange(2, 5)):
+        g.probe(attr(name("b"), n))
+    if r.random() < 0.5:
+        g.probes(["setattr", name("b"), "z", lit(1)])
+        g.probe(attr(name("b"), "z"))
+    g.probe(call(name("getattr"), name("b"), lit("y"), lit("dflt")))
+    g.probe(call(name("hasattr"), name("b"), lit(r.choice(["x", "y"]))))
+    g.probe(attr(name("B"), "x"))
+
+
 FAMILIES = [fam_calls, fam_property, fam_super, fam_mro, fam_class_stmt, fam_class_assign,
             fam_wrappers, fam_abstract, fam_type_attrs, fam_slot_updates, fam_descriptors,
             fam_iter_seq, fam_numbers, fam_list_extend, fam_repr, fam_descr_proto,
             fam_dict_update, fam_dict_lookup, fam_reduce, fam_attrs, fam_float, fam_methods,
-            fam_funcattrs, fam_repin, fam_exact, fam_exact, fam_exact, fam_exact3, fam_exact3]
+            fam_funcattrs, fam_repin, fam_exact, fam_exact, fam_exact, fam_exact3, fam_exact3,
+            fam_getattr_hook, fam_getattr_hook]
 
 
 def gen_sized(rng):

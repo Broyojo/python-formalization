@@ -385,6 +385,10 @@ def entries : List Entry := [
     "Without __getattr__ the hook calls __getattribute__; with __getattr__ and object's __getattribute__ it runs the generic lookup and calls __getattr__ only when the name is missing; with an overriding __getattribute__ it calls __getattr__ only after an AttributeError."
     "typeobject.c:11090-11139"
     ``GetattrHookExact ``getattrHookExact_proven,
+  p "typeobj-getattr-hook-generic-test" ty ["_Py_slot_tp_getattr_hook"]
+    "The hook takes the generic path when __getattribute__ is not found or is exactly a wrapper_descriptor wrapping PyObject_GenericGetAttr: for a wrapper descriptor, iff its slotdef fills tp_getattro and its function is object's, so object.__repr__, object.__setattr__ and type.__getattribute__ go through call_attribute."
+    "typeobject.c:11116-11119"
+    ``GenericGetattributeExact ``genericGetattributeExact_proven,
   p "typeobj-do-super-lookup-exact" ty ["do_super_lookup"]
     "do_super_lookup: when unbound or when nothing follows su_type in the MRO, the generic lookup runs on su, or for a NULL su on a new super(su_type, su_obj) made by calling super; a found method descriptor is returned unbound with *method = 1 when method is asked for; otherwise a plain value is returned and a descriptor bound with obj = NULL for a class-bound super and su_obj otherwise."
     "typeobject.c:12741-12790"
