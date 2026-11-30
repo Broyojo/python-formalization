@@ -1,0 +1,160 @@
+id: typeobj-metaclass-generic-setattr-skips-type-modified
+title: "A metaclass with __setattr__ = object.__setattr__ and __delattr__ = object.__delattr__ gets tp_setattro = PyObject_GenericSetAttr, so class attribute writes skip type_setattro's PyType_Modified: stale reads and a use after free"
+priority: P2
+kind: memory-safety
+module: typeobj
+files: [Objects/typeobject.c, Objects/object.c, Python/specialize.c, Python/bytecodes.c]
+functions: ["update_one_slot", "hackcheck_unlocked", "wrap_setattr", "type_setattro", "type_update_dict",
+            "_PyObject_GenericSetAttrWithDict", "_PyType_LookupStackRefAndVersion", "update_cache",
+            "specialize_class_load_attr"]
+summary: |
+  `type_setattro` (Objects/typeobject.c:6804-6900 in 3.15.2) is the only setter that keeps a
+  class's caches valid. It calls `type_modified_unlocked` before it changes `tp_dict`
+  (`type_update_dict`, :6743-6772, call at :6761), and it holds the old value until afterwards
+  (:6897). It also refuses immutable types (:6808) and calls `update_slot` for dunder names (:6889).
+  The Carlo Verre `hackcheck` (:10222-10262, called from `wrap_setattr` :10292 and `wrap_delattr`
+  :10310) exists so that `object.__setattr__` cannot bypass it on a type.
+
+  A metaclass that sets only `__setattr__ = object.__setattr__` is still refused:
+  `__setattr__` and `__delattr__` share `tp_setattro` (slotdefs :11704-11706). They disagree, so
+  `update_one_slot` installs `slot_tp_setattro`, which goes through `wrap_setattr` and `hackcheck`
+  ("can't apply this __setattr__ to M object"). If the metaclass sets **both** to object's
+  wrappers, they agree. `update_one_slot` (:12073-12078) then takes `specific = d->d_wrapped`,
+  because its only check is `is_subtype_with_mro(mro(M), M, object)`. That check does not see
+  that `type`, which sits between M and object, overrides `tp_setattro` in C. So
+  `M->tp_setattro` becomes `PyObject_GenericSetAttr` itself (object's slot, :8631).
+
+  Now `C.x = v` calls `PyObject_GenericSetAttr` directly, and no wrapper or `hackcheck` runs. An
+  explicit `object.__setattr__(C, 'x', v)` also passes `hackcheck`: the defining type is found
+  to be `object` (:10238-10248), so the walk at :10251 never sees `type`.
+  `_PyObject_GenericSetAttrWithDict` (Objects/object.c:2017-2111) begins with
+  `assert(!PyType_IsSubtype(tp, &PyType_Type))` (:2025), so it was never meant to see a type
+  instance. Through `tp_dictoffset` it writes straight into `C->tp_dict` (:2093) and never calls
+  `PyType_Modified`. So `C`'s `tp_version_tag` stays valid while its dict changes.
+
+  Two caches hold borrowed pointers keyed only on that version tag:
+  - The global method cache: `update_cache` stores `entry->value` borrowed (:6266).
+  - The `LOAD_ATTR_CLASS[_WITH_METACLASS_CHECK]` inline cache: `specialize_class_load_attr` does
+    `write_ptr(cache->descr, descr)` and then drops its reference (Python/specialize.c:1231,
+    :1241). `_CHECK_ATTR_CLASS` guards only on `tp_version_tag` (Python/bytecodes.c:3025-3031),
+    and `_LOAD_ATTR_CLASS` increfs the cached pointer (:3036).
+
+  When a write replaces the value, both caches go on returning the old one. The old value's last
+  reference was in `tp_dict`, so it has been freed, and the next read increfs freed memory.
+  Observed on 3.15.2:
+  - In a warmed-up function, `C.attr = 9` followed by `C.attr` returns 5 while
+    `C.__dict__['attr']` is 9. This is deterministic.
+  - At module level, `del C.own` leaves `C.own` readable, depending on cache-slot luck.
+  - Assigning `C.__len__` does not update `sq_length` (no `update_slot`), so `C().__len__()` is
+    3 while `len(C())` raises TypeError.
+  - When the old value was a 10 MB bytes, whose freed pages are unmapped, the next read segfaults
+    on every run.
+likelihood: |
+  Low. It needs a metaclass that deliberately aliases both object.__setattr__ and
+  object.__delattr__ (for example, to get "plain" attribute assignment on classes, or in code
+  that copies object's dunders onto a metaclass), followed by a reassignment of an attribute that
+  was read before. Pure Python, no ctypes.
+maybe_intended: |
+  No. hackcheck exists precisely to stop object.__setattr__ from bypassing type_setattro (python-dev
+  2003 "Carlo Verre hack"; reimplemented in bpo-41295 / GH-21528), and
+  _PyObject_GenericSetAttrWithDict asserts it never sees a type instance (Objects/object.c:2025).
+  The single-override case is refused. Only the both-override case gets through, because of
+  update_one_slot's slot inheritance, so this looks like an oversight. Maintainers may still treat
+  it as a low-priority "don't do that" metaclass hack.
+reproducer: |
+  import subprocess, sys
+  pre = r'''
+  class M(type):
+      __setattr__ = object.__setattr__
+      __delattr__ = object.__delattr__
+  '''
+  stale = pre + r'''
+  class C(metaclass=M):
+      attr = 5
+  def get():
+      return C.attr
+  for _ in range(100):
+      get()
+  C.attr = 9
+  print(get(), C.__dict__['attr'])
+  '''
+  crash = pre + r'''
+  class C(metaclass=M):
+      attr = bytes(10**7)
+  def get():
+      return C.attr
+  for _ in range(100):
+      get()
+  C.attr = b"new"
+  print(len(get()), flush=True)
+  print("survived", flush=True)
+  '''
+  s = subprocess.run([sys.executable, "-c", stale], capture_output=True, text=True)
+  print("stale child:", s.returncode, s.stdout.strip(), "(expected: 9 9)")
+  p = subprocess.run([sys.executable, "-c", crash], capture_output=True, text=True)
+  print("crash child returncode:", p.returncode, "stdout:", p.stdout.strip().replace("\n", " | "))
+  if s.stdout.split() == ["5", "9"] and p.returncode < 0 and "survived" not in p.stdout:
+      print("REPRODUCED typeobj-metaclass-generic-setattr-skips-type-modified")
+expected: |
+  Either the assignment is refused, as with a metaclass that sets only
+  __setattr__ = object.__setattr__ ("TypeError: can't apply this __setattr__ to M object"), or it
+  behaves like type.__setattr__. In both children, get() returns the value now in C.__dict__
+  (9, and 3 for len(b"new")), and the process does not crash.
+observed: |
+  python3 3.15.2 (tags/v3.15.2:5e58eaa, pod ~/pf/py315/bin/python3), release build. The stale child
+  prints "5 9" (20/20 hash seeds, with and without PYTHONMALLOC=debug). The crash child gets SIGSEGV
+  (rc -11, 10/10 runs) before printing anything. REPRODUCED. Variants:
+  - a cached list or V() value instead of a 10 MB bytes crashes only sometimes, because the freed
+    block is often reused;
+  - a module-level del C.own followed by C.own returns the deleted value, depending on cache-slot
+    placement;
+  - with C.__len__ assigned, len(C()) raises TypeError while C().__len__() is 3.
+  Not a regression: the pod's system Python 3.10.12 reproduces the same way (stale "5 9", SIGSEGV),
+  and the 3.14.7 source has the same update_one_slot check (typeobject.c:11355), the same
+  hackcheck (:9530) and the same assert (object.c:1946).
+promised_by: "Invariant: no crash from pure-Python code. Also the data model: after C.x = v, C.x is v."
+cause: |
+  Objects/typeobject.c:12073-12078 (3.15.2): update_one_slot accepts object's slot_wrapper for both
+  __setattr__ and __delattr__ as the "specific" tp_setattro of a type subclass. Its only check is
+  that M is a subtype of the wrapper's class (object). It does not check whether an intermediate
+  C-level base (type, with type_setattro at :7364) overrides the slot. That is the rule hackcheck
+  enforces at :10250-10261, but here no wrapper is called, so hackcheck never runs.
+
+  The resulting PyObject_GenericSetAttr (Objects/object.c:2017-2111, assert at :2025) writes into
+  tp_dict without type_modified_unlocked. Borrowed cache pointers keyed on the unchanged
+  tp_version_tag then outlive their objects: update_cache (typeobject.c:6266) and the
+  LOAD_ATTR_CLASS inline cache (Python/specialize.c:1231-1241, Python/bytecodes.c:3025-3038).
+possible_fix: |
+  In update_one_slot, refuse a wrapper descriptor's d_wrapped as `specific` when some base in
+  type's MRO, before PyDescr_TYPE(d), has a C-level slot that differs from d_wrapped. That base
+  overrides it, as hackcheck_unlocked's second loop checks. Fall back to the generic slot
+  (slot_tp_setattro), so the call goes through wrap_setattr and hackcheck and raises TypeError,
+  as it already does when only __setattr__ is aliased. A narrower alternative is to make
+  _PyObject_GenericSetAttrWithDict raise TypeError for instances of type, where it now asserts
+  at :2025. That would also cover any other path that installs PyObject_GenericSetAttr on a
+  metatype.
+duplicates:
+  issues: []
+  queries: ["object.__setattr__ metaclass type cache", "metaclass object.__setattr__ object.__delattr__",
+            "PyObject_GenericSetAttr type PyType_Modified", "GenericSetAttr metaclass crash", "Carlo Verre",
+            "hackcheck", "hackcheck metaclass", "type cache stale metaclass setattr",
+            "metaclass object.__setattr__ segfault", "update_one_slot setattro",
+            "tp_setattro GenericSetAttr metaclass", "_PyObject_GenericSetAttrWithDict assert",
+            "LOAD_ATTR_CLASS use after free", "type version not invalidated setattr",
+            "object.__setattr__ class crash", "metaclass __setattr__ segfault", "type cache use after free",
+            "PyType_Modified missing setattr", "object.__setattr__ type bypass", "type_setattro bypass",
+            "class attribute stale metaclass", "type cache",
+            "PRs: hackcheck", "PRs: update_one_slot specific slot subtype", "PRs: object.__setattr__ metaclass",
+            "gh issue view 67465 (hackcheck too strict with a Python __setattr__ calling super(type, cls); closed out of date, not this)"]
+  note: |
+    No matching issue or PR. Closest: #67465 and #84141 (hackcheck refusing legitimate calls, the
+    opposite direction), #85467 (3.8.4 hackcheck regression with metaclass multiple inheritance),
+    #42413 (bypassing __dict__ read-only-ness), #118492 (type cache exposing previous values during
+    finalization, a different path), #162079 (UAF in LOAD_ATTR_PROPERTY after property.__init__,
+    a different cache). PR #21528 (bpo-41295) reimplemented hackcheck and did not touch
+    update_one_slot. bugforge-results/README.md has no entry for hackcheck, setattro, the type
+    cache or metaclasses. Searches were plain-word gh search issues/prs on python/cpython on
+    2026-11-30, first reported as a side finding in reports/reviews/robert-pr15-2026-11-30.md.
+reproduces:
+  python3 (3.15.2): REPRODUCED (stale "5 9" and SIGSEGV)
+  main (3.16.0a1+dev): not run by triage. The pod has no Linux main build, and vendor/cpython-main/python.exe is a macOS build, which the compute rules keep from running locally. The 2026-11-30 review reported exit 139 for the same scenario with that macOS main build. In main's source, update_one_slot (typeobject.c:11927), hackcheck (:10072), the assert (object.c:2038) and the borrowed LOAD_ATTR_CLASS cache (specialize.c:1235) are unchanged.
