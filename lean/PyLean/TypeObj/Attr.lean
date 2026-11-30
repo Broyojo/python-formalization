@@ -541,7 +541,13 @@ def runDescrGet (rt : Rt) (fn : SlotFn) (d obj : Val) (tv : Val) (suppress : Boo
     catchMatch B.AttributeError (some <$> callDescrGet rt fn d (some obj) (some tv)) (pure none)
   else some <$> callDescrGet rt fn d (some obj) (some tv)
 
-/-- The lookup of `n` in the instance dict of `obj`. -/
+/-- The lookup of `n` in the instance dict of `obj`. For a type object that dict is the field
+`type`'s `tp_dictoffset` points at, `tp_dict` (`Objects/typeobject.c:7384`): the class's own
+namespace, not its bases'. A static builtin type keeps its dict in interpreter state and leaves
+the field NULL (`set_tp_dict`, `:570-580`), so it has none. CPython tests
+`_Py_TPFLAGS_STATIC_BUILTIN` there. The model tests `heap`: in the worlds it builds, a type cell
+that is not a heap type is one of the builtin rows of `bootstrap`, and those are all static
+builtin types. -/
 def instDictGet (w : World) (obj : Val) (n : Name) : Option Val :=
   if hasDictPtr w obj then
     match instDictAddr w obj with
@@ -549,7 +555,13 @@ def instDictGet (w : World) (obj : Val) (n : Name) : Option Val :=
       match dictOf w (.obj da) with
       | some es => dictLookup es (.str n)
       | none => none
-    | none => none
+    | none =>
+      match obj with
+      | .obj a =>
+        match w.get a with
+        | .ty _ t => if t.heap then NameDict.get? t.dict n else none
+        | .val _ => none
+      | _ => none
   else none
 
 /-- `Objects/object.c:1935-2003`: instance dict, then non-data descriptor, then class

@@ -618,7 +618,18 @@ def runScenario (codes : Array (List Stmt)) (main : List Stmt) : List String :=
       let rt := rtOf (harnessExec env) harnessFuel
       modW fun w => { w with curModule := some (.str "__main__") }
       installExcFunctions env harnessExcFunctions
-      let _ ← execBlock env rt false 100000 {} main
+      -- An exception object that leaves the scenario ends the trace as the CPython side's
+      -- `f"UNCAUGHT {type(e).__name__}: {e}"` does: `type(e).__name__` is looked up and formatted
+      -- first, then `e` is formatted. `raise` stores no message of its own. An error raised in
+      -- either step leaves the scenario.
+      tryM (do let _ ← execBlock env rt false 100000 {} main; pure ()) fun e => do
+        match e with
+        | .exc _ _ (some v) =>
+          let nm ← pyFormat rt (← rt.getAttr (.obj (typeOf (← getW) v)) "__name__") none
+          let s ← pyFormat rt v none
+          let w ← getW
+          logEvent s!"UNCAUGHT {(strOf w nm).getD ""}: {(strOf w s).getD ""}"
+        | e => raise e
     | _ => pure ()
   match setup w0 with
   | .ok _ w => w.trace.reverse
