@@ -2604,10 +2604,11 @@ def fam_getattr_hook(g):
         else:
             hb.append(["raise", call(name("ValueError"), lit("hv"))])
         hook = g.method("__getattr__", "B.__getattr__", ["s", "n"], hb)
-    meta = src == "type" and r.random() < 0.5
+    meta = src in ("type", "object") and r.random() < 0.5
     if meta:
-        # On a metaclass, so the hook runs for class attribute lookup. object.__getattribute__ is
-        # left out here: a type cell has no tp_dict in the model (issue #14 (1)).
+        # On a metaclass, so the hook runs for class attribute lookup. With object's
+        # __getattribute__ the instance dict of a class is its own tp_dict (not its bases'), and a
+        # static builtin type leaves tp_dict NULL (set_tp_dict, typeobject.c:570-580).
         body = [["assign", "__getattribute__", ga]] + ([hook] if hook else [])
         cls(g, "M", ["type"], body)
         cls(g, "C", (), [["assign", "own", lit(5)],
@@ -2617,6 +2618,15 @@ def fam_getattr_hook(g):
         g.probe(call(attr(name("C"), "f")))
         g.probe(attr(name("C"), "__name__"))
         g.probe(call(name("getattr"), name("C"), lit("nope"), lit("dflt")))
+        if r.random() < 0.5:
+            cls(g, "D", ["C"], [["assign", "dd", lit(8)]])
+            for n in r.sample(["own", "dd", "f", "__name__"], 2):
+                g.probe(attr(name("D"), n))
+        oga = attr(name("object"), "__getattribute__")
+        for t, n in r.sample([("C", "own"), ("C", "f"), ("C", "nope"), ("C", "__name__"),
+                              ("int", "bit_length"), ("int", "__name__"), ("str", "join"),
+                              ("type", "mro"), ("object", "__init__")], 3):
+            g.probe(call(oga, name(t), lit(n)))
         return
     split = r.random() < 0.3
     if split:
@@ -2637,12 +2647,57 @@ def fam_getattr_hook(g):
     g.probe(attr(name("B"), "x"))
 
 
+def fam_uncaught(g):
+    """An exception object that leaves the scenario. The CPython side ends the trace with
+    f"UNCAUGHT {type(e).__name__}: {e}": the class name is read first, and {e} is format(e, ""),
+    which calls a user __format__ and otherwise str(e). The class has its own __str__, __format__,
+    both or neither (each logs; a __str__ may rename the class), sometimes a metaclass whose
+    __name__ is a logging property, and the object is raised directly, from a cause, from a method,
+    or from __set_name__ while a class is created. No __str__ here fails: the CPython side has no
+    line for that."""
+    r = g.rng
+    has_meta = r.random() < 0.2
+    body = []
+    if r.random() < 0.5:
+        sb = [["log", "E.__str__"]]
+        if not has_meta and r.random() < 0.2:
+            # Not with the metaclass: its __name__ property has no setter.
+            sb.append(["setattr", name("E"), "__name__", lit("Renamed")])
+        sb.append(["ret", lit(r.choice(["custom", ""]))])
+        body.append(g.method("__str__", "E.__str__", ["s"], sb))
+    if r.random() < 0.3:
+        body.append(g.method("__format__", "E.__format__", ["s", "spec"],
+                             [["log", "E.__format__"], ["ret", lit("fmt")]]))
+    meta = []
+    if has_meta:
+        # type(e).__name__ is an attribute lookup on the class, done before e is formatted.
+        nb = [["log", "M.nm"], ["ret", r.choice([lit("Shown"), lit(7)])]]
+        cls(g, "M", ["type"], [g.method("nm", "M.nm", ["s"], nb),
+                               ["assign", "__name__", call(name("property"), name("nm"))]])
+        meta = [["metaclass", name("M")]]
+    cls(g, "E", [r.choice(["Exception", "ValueError", "KeyError", "OSError"])], body, kw=meta)
+    exc = call(name("E"), *r.choice([[], [lit("x")], [lit("x"), lit(2)], [lit(2), lit("nf")]]))
+    g.main.append(["log", "start"])
+    k = r.randrange(4)
+    if k == 0:
+        g.main.append(["raise", exc])
+    elif k == 1:
+        g.main.append(["raisefrom", exc, r.choice([NONE, call(name("ValueError"), lit("cause"))])])
+    elif k == 2:
+        cls(g, "K", (), [g.method("m", "K.m", ["s"], [["raise", exc]])])
+        g.main.append(["expr", call(attr(call(name("K")), "m"))])
+    else:
+        cls(g, "S", (), [g.method("__set_name__", "S.__set_name__", ["s", "o", "n"],
+                                  [["log", "S.__set_name__"], ["raise", exc]])])
+        g.main.append(["class", "T", [], [], False, g.code([["assign", "d", call(name("S"))]])])
+
+
 FAMILIES = [fam_calls, fam_property, fam_super, fam_mro, fam_class_stmt, fam_class_assign,
             fam_wrappers, fam_abstract, fam_type_attrs, fam_slot_updates, fam_descriptors,
             fam_iter_seq, fam_numbers, fam_list_extend, fam_repr, fam_descr_proto,
             fam_dict_update, fam_dict_lookup, fam_reduce, fam_attrs, fam_float, fam_methods,
             fam_funcattrs, fam_repin, fam_exact, fam_exact, fam_exact, fam_exact3, fam_exact3,
-            fam_getattr_hook, fam_getattr_hook]
+            fam_getattr_hook, fam_getattr_hook, fam_uncaught]
 
 
 def gen_sized(rng):
