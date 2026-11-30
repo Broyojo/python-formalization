@@ -164,6 +164,69 @@ theorem genericGetattributeExact_proven : GenericGetattributeExact := by
       · rintro ⟨-, rfl⟩
         exact absurd rfl (hne owner p)
 
+/-! ## The instance dict of the generic lookup -/
+
+/-- **The dict `_PyObject_GenericGetAttrWithDict` reads, exactly** (`instDictGet`, and
+`instDictAddr` on ordinary objects). `Objects/object.c:1935-1971`, with `dict == NULL`: the dict is
+the managed dict when the type has `Py_TPFLAGS_INLINE_VALUES` or `Py_TPFLAGS_MANAGED_DICT`, and
+otherwise `*_PyObject_ComputedDictPointer(obj)`, which is NULL when `tp_dictoffset == 0`
+(`:1580-1582`). A found name is the result; NULL or a missing name falls through. The statement
+holds for every world and name:
+* `tp_dictoffset == 0` on `type(v)`: no dict, nothing found. Every type with a managed dict has
+  `tp_dictoffset == -1` (`Objects/typeobject.c:9562-9570`, set at `:4754-4756`), so this covers
+  both `_PyObject_GetDictPtr` branches (`Objects/object.c:1609-1623`).
+* a value with no heap cell (`None`, `bool`, `int`, `float`, `str`, `tuple`): no dict.
+* an ordinary object: `instDictAddr` is its dict field (the managed dict or the `tp_dictoffset`
+  slot); with a dict pointer, no dict yet finds nothing, and a dict is looked up for `n`.
+* a type object whose metatype has a dict pointer (`type`'s `tp_dictoffset` is
+  `offsetof(PyTypeObject, tp_dict)`, `typeobject.c:7384`, which every metaclass inherits): a heap
+  type's own namespace, never its bases' (`D.inherited` is missing on 3.15.2), and nothing for a
+  static builtin type, whose `tp_dict` field `set_tp_dict` leaves NULL (`:569-580`):
+  `object.__getattribute__(int, 'bit_length')` raises on 3.15.2.
+
+Type invariants (not hypotheses): an object's dict field, when set, holds a dict (`__dict__`
+assignment requires one; an ill-formed world is left unconstrained by the third clause), and a
+type cell that is not `heap` is a static builtin type (true of every type `bootstrap` and
+`typeNewImpl` build; static types of third-party extensions are out of scope). Scope:
+the address arithmetic of a negative `tp_dictoffset` (`object.c:1584-1595`) only locates the
+slot, which the model names directly; inline values (`:1936-1949`) are the same name-to-value
+map as the dict they materialise into; the model's dicts compare keys by identity, so the
+`rc < 0` path of `PyDict_GetItemRef` (`:1972-1979`) does not arise; and the materialisation's
+`MemoryError` is out of scope.
+
+Wrong-function test (each fails the statement; checked mechanically against concrete worlds):
+`fun _ _ _ => none` misses an instance attribute and a heap class's own attribute; the definition
+before PR #15 (`none` for every type object) misses the heap class's attribute; reading a type
+cell's dict without the `heap` test finds `bit_length` on a static `int`; dropping the
+`hasDictPtr` test reads a dict on an object whose type has `tp_dictoffset == 0`; reading the
+type's MRO (`findInMro`) instead of its own dict finds a base's attribute; and an
+`instDictAddr` of `fun _ _ => none` misses an existing instance dict. -/
+def InstDictGetExact : Prop :=
+  ∀ (w : World) (n : Name),
+    (∀ v : Val, (tdata w (typeOf w v)).dictoffset = 0 → instDictGet w v n = none) ∧
+    (∀ v : Val, (∀ a, v ≠ .obj a) → instDictGet w v n = none) ∧
+    (∀ (a : Addr) (o : Obj), w.get a = .val o →
+      instDictAddr w (.obj a) = o.dict ∧
+      ((tdata w o.cls).dictoffset ≠ 0 →
+        (o.dict = none → instDictGet w (.obj a) n = none) ∧
+        (∀ da es, o.dict = some da → dictOf w (.obj da) = some es →
+          instDictGet w (.obj a) n = dictLookup es (.str n)))) ∧
+    (∀ (a cls : Addr) (t : TypeData), w.get a = .ty cls t → (tdata w cls).dictoffset ≠ 0 →
+      instDictGet w (.obj a) n = if t.heap then NameDict.get? t.dict n else none)
+
+theorem instDictGetExact_proven : InstDictGetExact := by
+  intro w n
+  refine ⟨fun v h => ?_, fun v hv => ?_, fun a o ha => ⟨?_, fun hd => ⟨fun hn => ?_,
+    fun da es hda hes => ?_⟩⟩, fun a cls t ha hd => ?_⟩
+  · simp [instDictGet, hasDictPtr, h]
+  · cases v with
+    | obj a => exact absurd rfl (hv a)
+    | _ => unfold instDictGet; split <;> rfl
+  · simp [instDictAddr, ha]
+  · simp [instDictGet, hasDictPtr, typeOf, ha, hd, instDictAddr, hn]
+  · simp [instDictGet, hasDictPtr, typeOf, ha, hd, instDictAddr, hda, hes]
+  · simp [instDictGet, hasDictPtr, typeOf, ha, hd, instDictAddr]
+
 /-! ## `do_super_lookup`, `super_getattro` -/
 
 /-- **`do_super_lookup`, every branch.** `Objects/typeobject.c:12741-12790`, for any `su` (the

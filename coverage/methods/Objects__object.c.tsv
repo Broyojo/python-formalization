@@ -73,13 +73,13 @@ Objects/object.c	1486	1492	PyObject_HasAttrWithError	PyObject_HasAttrWithError(P
 Objects/object.c	1495	1506	PyObject_HasAttr	PyObject_HasAttr(PyObject *obj, PyObject *name)	todo		
 Objects/object.c	1509	1565	PyObject_SetAttr	PyObject_SetAttr(PyObject *v, PyObject *name, PyObject *value)	todo		changed-in-3.15:
 Objects/object.c	1568	1571	PyObject_DelAttr	PyObject_DelAttr(PyObject *v, PyObject *name)	todo		
-Objects/object.c	1574	1599	_PyObject_ComputedDictPointer	_PyObject_ComputedDictPointer(PyObject *obj)	todo		
-Objects/object.c	1609	1623	_PyObject_GetDictPtr	_PyObject_GetDictPtr(PyObject *obj)	modelled	typeobj-getattr-instance-dict	
+Objects/object.c	1574	1599	_PyObject_ComputedDictPointer	_PyObject_ComputedDictPointer(PyObject *obj)	todo		not credited: typeobj-inst-dict-get-exact names the dict slot this lands on but does not mirror the managed-dict and negative-offset address arithmetic at :1574-1599
+Objects/object.c	1609	1623	_PyObject_GetDictPtr	_PyObject_GetDictPtr(PyObject *obj)	modelled	typeobj-getattr-instance-dict,typeobj-inst-dict-get-exact	
 Objects/object.c	1626	1629	PyObject_SelfIter	PyObject_SelfIter(PyObject *obj)	todo		
 Objects/object.c	1637	1643	_PyObject_NextNotImplemented	_PyObject_NextNotImplemented(PyObject *self)	todo		
 Objects/object.c	1657	1746	_PyObject_GetMethod	_PyObject_GetMethod(PyObject *obj, PyObject *name, PyObject **method)	modelled	typeobj-get-method	
 Objects/object.c	1757	1882	_PyObject_GetMethodStackRef	_PyObject_GetMethodStackRef(PyThreadState *ts, _PyStackRef *self, PyObject *name, _PyStackRef *method)	modelled	typeobj-get-method	
-Objects/object.c	1888	2008	_PyObject_GenericGetAttrWithDict	_PyObject_GenericGetAttrWithDict(PyObject *obj, PyObject *name, PyObject *dict, int suppress)	modelled	typeobj-getattr-class-attr,typeobj-getattr-data-descr,typeobj-getattr-instance-dict,typeobj-getattr-nondata-descr,typeobj-getattr-suppress	
+Objects/object.c	1888	2008	_PyObject_GenericGetAttrWithDict	_PyObject_GenericGetAttrWithDict(PyObject *obj, PyObject *name, PyObject *dict, int suppress)	modelled	typeobj-getattr-class-attr,typeobj-getattr-data-descr,typeobj-getattr-instance-dict,typeobj-getattr-nondata-descr,typeobj-getattr-suppress,typeobj-inst-dict-get-exact	
 Objects/object.c	2011	2014	PyObject_GenericGetAttr	PyObject_GenericGetAttr(PyObject *obj, PyObject *name)	todo		
 Objects/object.c	2017	2116	_PyObject_GenericSetAttrWithDict	_PyObject_GenericSetAttrWithDict(PyObject *obj, PyObject *name, PyObject *value, PyObject *dict)	todo		
 Objects/object.c	2119	2122	PyObject_GenericSetAttr	PyObject_GenericSetAttr(PyObject *obj, PyObject *name, PyObject *value)	todo		

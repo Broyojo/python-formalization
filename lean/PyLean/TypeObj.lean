@@ -460,6 +460,11 @@ def entries : List Entry := [
     "With no data descriptor, a name in the instance dict is returned, with no __get__ call."
     "docs: Invoking Descriptors"
     ``GenericGetattrInstanceDictNext ``genericGetattrInstanceDictNext_proven,
+  p "typeobj-inst-dict-get-exact" ob
+    ["_PyObject_GetDictPtr", "_PyObject_GenericGetAttrWithDict"]
+    "The dict the generic lookup reads: none when type(v)'s tp_dictoffset is 0 or v has no heap cell; an ordinary object's own dict (managed or at tp_dictoffset), looked up for the name, nothing before it exists; for a type object, a heap type's own tp_dict (not its bases') and nothing for a static builtin type, whose tp_dict field set_tp_dict leaves NULL."
+    "object.c:1574-1623, 1935-1971; typeobject.c:569-580, 7384"
+    ``InstDictGetExact ``instDictGetExact_proven,
   p "typeobj-getattr-nondata-descr" ob ["_PyObject_GenericGetAttrWithDict"]
     "With no data descriptor and nothing in the instance dict, a non-data descriptor is bound."
     "docs: Invoking Descriptors"
