@@ -3,3 +3,4 @@ inplace-mul	161968	https://github.com/python/cpython/issues/161968	https://githu
 userstring-replace	161970	https://github.com/python/cpython/issues/161970	https://github.com/python/cpython/pull/161971
 cmath-log	161972	https://github.com/python/cpython/issues/161972	HANDED OVER to tanveer-arch (2026-11-14); our branch not used
 difflib-grouped	161973	https://github.com/python/cpython/issues/161973	https://github.com/python/cpython/pull/162012
+zoneinfo-truncated	162945	https://github.com/python/cpython/issues/162945	https://github.com/python/cpython/pull/162946

@@ -76,3 +76,9 @@ Main: `git clone --depth 50`, `./configure --with-pydebug -q && make -j4 -s`, co
 ## Files
 
 - `fix.diff`: `git diff upstream/main...HEAD` against 3ad9316217 (Lib/zoneinfo/_common.py, Lib/test/test_zoneinfo/test_zoneinfo.py, NEWS `2026-11-17-00-00-00.gh-issue-XXXXXX.KdLb1R.rst`). Rename the NEWS file once the issue number is known.
+
+## Recheck on the filing day (2026-12-01)
+
+- Duplicate search rerun (issues: "zoneinfo struct.error", "zoneinfo from_file truncated", "zoneinfo AssertionError footer", "zoneinfo load_data ValueError", "TZif truncated", "zoneinfo malformed tzif", "zoneinfo _common assert"; PRs: "zoneinfo _common"): no match. `Lib/zoneinfo/_common.py` unchanged on main since gh-161096 (2026-11-01).
+- On main b314cc9 (`--with-pydebug`, with liblzma so `test_zoneinfo` runs): issue reproducer gives the "Actual" lines before and `ValueError` after; `test_zoneinfo -j8` SUCCESS (293 run, 30 skipped, tzdata package not installed); `-O` SUCCESS; new test `-R 3:3` SUCCESS.
+- Filed as gh-162945, PR gh-162946.
