@@ -11,22 +11,35 @@ namespace PyLean.BytesObj.Mem
 
 open PyLean
 
-/-- `native_table` sizes (`Modules/_struct.c`), 64-bit Linux and macOS. The alignment of
-each is its size; `x c b B ? s p` have size 1. -/
+/-- `native_table` sizes (`Modules/_struct.c:837-864`), 64-bit Linux and macOS: the one-character
+entries; `F` and `D` (:858-859) are `2*sizeof(float)` and `2*sizeof(double)`. The alignment of
+each is its size, except `F` and `D` (`nativeAlign`); `x c b B ? s p` have size 1. -/
 def nativeSize : Char → Option Nat
   | 'x' | 'c' | 'b' | 'B' | '?' | 's' | 'p' => some 1
   | 'h' | 'H' | 'e' => some 2
   | 'i' | 'I' | 'f' => some 4
-  | 'l' | 'L' | 'n' | 'N' | 'q' | 'Q' | 'd' | 'P' => some 8
+  | 'l' | 'L' | 'n' | 'N' | 'q' | 'Q' | 'd' | 'P' | 'F' => some 8
+  | 'D' => some 16
   | _ => none
 
-/-- `lilendian_table` / `bigendian_table` sizes: no alignment, no `n N P`. -/
+/-- `lilendian_table` / `bigendian_table` sizes (:1172-1197, :1488-1513): no alignment, no
+`n N P`; `F` is 8 bytes and `D` 16. -/
 def standardSize : Char → Option Nat
   | 'x' | 'c' | 'b' | 'B' | '?' | 's' | 'p' => some 1
   | 'h' | 'H' | 'e' => some 2
   | 'i' | 'I' | 'l' | 'L' | 'f' => some 4
-  | 'q' | 'Q' | 'd' => some 8
+  | 'q' | 'Q' | 'd' | 'F' => some 8
+  | 'D' => some 16
   | _ => none
+
+/-- The native alignment of a one-character entry of size `n`: `_Alignof(float)` for `F` and
+`_Alignof(double)` for `D` (:858-859), its size for the others. -/
+def nativeAlign (c : Char) (n : Nat) : Nat := if c = 'F' then 4 else if c = 'D' then 8 else n
+
+/-- The code the model unpacks an entry by: `F` and `D` share the unpack functions of `Zf` and `Zd`
+(`nu_float_complex`, `nu_double_complex`, and the `bu_`/`lu_` ones, :858-861, :1191-1194,
+:1508-1511), so they are those codes. -/
+def codeOf (c : Char) : Char := if c = 'F' then zfCode else if c = 'D' then zdCode else c
 
 /-- `getentry`, Modules/_struct.c:1603-1613: the table entry at `c :: cs`, as its code, size,
 alignment, and the text after it. A table entry can be two characters, `Zf` and `Zd`. -/
@@ -39,7 +52,7 @@ def entryAt (native : Bool) (c : Char) (cs : List Char) : Option (Char × Nat ×
   else
     match (if native then nativeSize c else standardSize c) with
     | none => none
-    | some n => some (c, n, if native then n else 0, cs)
+    | some n => some (codeOf c, n, if native then nativeAlign c n else 0, cs)
 
 /-- A compiled `Struct`: `(format, repeat, item size, offset)` per code. -/
 structure SFmt where

@@ -967,16 +967,17 @@ theorem dequeSearchRe_proven : DequeSearchRe := by
 /-- `d + other` for every kind of right operand (`deque_concat_lock_held`, `deque_concat`),
 for every deque `d` (type invariants: `WF`, `maxlen` a `Py_ssize_t`): an operand that is
 not a deque instance raises `TypeError("can only concatenate deque (not \"T\") to deque")`
-with its type's name; an instance check that raises (a `__class__` property raising
+with its type's name cut to 200 bytes by `%.200s` (:688); an instance check that raises (a `__class__` property raising
 something other than `AttributeError`) raises that; an instance (a deque, or an object
 whose `__class__` claims to be one) is iterated into a copy of `d`: an iteration yielding
 `xs` gives the last `d.maxlen` items of `list(d) + xs`, with `d`'s bound and type and the
 invariant (the same when it ends with `StopIteration`), an iteration that raises `e`
-after `xs` raises `e`, and a non-iterable instance raises `TypeError` from `iter()`. -/
+after `xs` raises `e`, and a non-iterable instance raises `TypeError` from `iter()`, its type name also cut to 200 bytes
+(`notIterableErr`, Objects/abstract.c:2822). -/
 def DequeConcatArgs : Prop :=
   ∀ (α : Type) [Inhabited α] (d : Deque α), d.WF → d.maxlen ≤ ssizeMax →
     (∀ t, d.concat (.notInst t) =
-      .error (.typeError s!"can only concatenate deque (not \"{t}\") to deque")) ∧
+      .error (.typeError s!"can only concatenate deque (not \"{tname200 t}\") to deque")) ∧
     (∀ e, d.concat (.raises e) = .error e) ∧
     (∀ xs, ∃ n, d.concat (.inst (.iter xs none)) = .ok n ∧ n.WF ∧
       n.items = keepLast d.maxlen (d.items ++ xs) ∧ n.maxlen = d.maxlen ∧ n.tname = d.tname) ∧

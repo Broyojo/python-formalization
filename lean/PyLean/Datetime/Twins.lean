@@ -19,8 +19,16 @@ open PyLean
 /-! ### Calendar and field checks in C -/
 
 /-- `_check_time_fields(hour, minute, second, microsecond, fold)`, _pydatetime.py:591-606,
-after the four `_index` calls. -/
+after the four `_index` calls; each f-string formats the offending int through the digit limit
+(`checkTimePy`). -/
 def checkTimeFieldsPy (h m s us fold : Int) : Py (Int × Int × Int × Int × Int) := do
+  let (h, m, s, us) ← checkTimePy h m s us
+  checkFold fold
+  return (h, m, s, us, fold)
+
+/-- The same with the offending int printed as is: `checkTimeFieldsPy` on every int of at most
+4300 digits. -/
+def checkTimeFieldsPlain (h m s us fold : Int) : Py (Int × Int × Int × Int × Int) := do
   let (h, m, s, us) ← checkTime h m s us
   checkFold fold
   return (h, m, s, us, fold)

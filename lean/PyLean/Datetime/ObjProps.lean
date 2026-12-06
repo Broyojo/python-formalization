@@ -215,7 +215,7 @@ def TimedeltaReduce : Prop :=
     deltaC (a.reduceArgs.getD 0 0) (a.reduceArgs.getD 1 0) (a.reduceArgs.getD 2 0) 0 0 0 0 = .ok a
 
 theorem usToDeltaC_of_valid (a : Delta) (ha : a.Valid) : usToDeltaC a.toUs = .ok a := by
-  have h := sameOutcome_mk a.toUs
+  have h := sameOutcome_mk a.toUs (daysFmt_of_small _ (toUs_small a ha).1 (toUs_small a ha).2)
   rw [mkDeltaPy_of_valid a ha] at h
   revert h
   cases hc : usToDeltaC a.toUs with
@@ -304,13 +304,17 @@ theorem timedeltaRsub_proven : TimedeltaRsub := by
       have e3 : ((b.days * 86400 + b.seconds) - (a.days * 86400 + a.seconds)) * 1000000 + (b.us - a.us) = n.toUs + b.toUs := by
         rw [hnv.2]; unfold Delta.toUs; omega
       rw [e3]
-      exact sameOutcome_mkN _
+      have h1 := toUs_small n hnv.1
+      have h2 := toUs_small b hb
+      exact sameOutcome_mkN _ (daysFmt_of_round _ (by omega))
     · exfalso; apply hr; unfold MIN_US END_US at *; omega
   · unfold Delta.rsubPy Delta.negPy
     rw [hn]
     obtain ⟨-, hin, hor⟩ := mkDeltaPy_spec (-a.toUs)
-    rcases hor with ⟨t, ht⟩ | ⟨e, he, hc⟩
+    have ts := toUs_small a ha
+    rcases hor with ⟨t, ht⟩ | ⟨-, e, he, hc⟩ | ⟨hD, -⟩
     · exfalso; have := hin.mp ⟨t, ht⟩; omega
     · rw [he]; exact ⟨e, rfl, hc⟩
+    · exact absurd (daysFmt_of_small _ (by omega) (by omega)) hD
 
 end PyLean.Datetime

@@ -163,6 +163,7 @@ theorem dateSubclassCtor_proven : DateSubclassCtor := by
   intro y m d h1 h2 h3
   have epy : dateNewPy (.int y) (.int m) (.int d) = checkDate y m d := by
     simp [dateNewPy, checkDateFieldsArgPy, stateOf, pyIndex, bind, Except.bind]
+    exact checkDatePy_eq_C h1 h2 h3
   refine ⟨fun cls => ?_, fun hv => ?_, fun hv => ?_⟩
   · cases cls with
     | date => simp only [newDateSubclassExC, dateClsCallPy]; rw [newDateExC_eq, epy]

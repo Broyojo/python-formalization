@@ -442,7 +442,7 @@ def arrExtend (a : Arr) (x : Arr ⊕ PyIterable PyVal) : Arr × Option PyExc :=
 /-- `a + b` (`array_concat`, arraymodule.c:1106-1141). -/
 def arrConcat (a : Arr) (bb : Arr ⊕ String) : Py Arr := do
   match bb with
-  | .inr t => throw (.typeError s!"can only append array (not \"{t}\") to array")
+  | .inr t => throw (.typeError s!"can only append array (not \"{tname200 t}\") to array")
   | .inl b =>
     if a.tc ≠ b.tc then throw (.typeError "bad argument type for built-in operation")
     let sa : Int := a.items.length
@@ -454,7 +454,7 @@ def arrConcat (a : Arr) (bb : Arr ⊕ String) : Py Arr := do
 /-- `a += b` (`array_inplace_concat`, arraymodule.c:1288-1302). -/
 def arrIConcat (a : Arr) (bb : Arr ⊕ String) : Py Arr :=
   match bb with
-  | .inr t => .error (.typeError s!"can only extend array with array (not \"{t}\")")
+  | .inr t => .error (.typeError s!"can only extend array with array (not \"{tname200 t}\")")
   | .inl b => arrDoExtendArr a b
 
 /-- `a * n` (`array_repeat`, arraymodule.c:1144-1170) for a `Py_ssize_t` `n`. -/

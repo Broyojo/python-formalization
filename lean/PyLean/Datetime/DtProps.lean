@@ -448,7 +448,8 @@ theorem dtAddPy_spec (dt : DT) (hv : dt.Valid) (t : Delta) (ht : t.Valid) :
     have hf := dtFromTotal_valid T dt.tz h1 h2 htz
     have etm := newTM_ok ⟨T / 1000000 % 86400 / 3600, T / 1000000 % 86400 % 3600 / 60, T / 1000000 % 86400 % 3600 % 60,
       T % 1000000, 0, dt.tz⟩ (tmFromTotal_valid T dt.tz htz)
-    simp only [fromordinalPy, checkDate_ok _ _ _ hvv, etm, dtCombine, Option.getD_none]
+    simp only [fromordinalPy, (checkDatePy_ok_iff _ _ _ _).2 (checkDate_ok _ _ _ hvv), etm, dtCombine,
+      Option.getD_none]
     have := newDT_ok _ hf
     unfold dtFromTotal at this ⊢
     exact this
@@ -461,7 +462,10 @@ theorem dtAddPy_spec (dt : DT) (hv : dt.Valid) (t : Delta) (ht : t.Valid) :
       exact ⟨_, rfl, rfl⟩
     · have hn : (T / 86400000000).natAbs > 999999999 := by
         unfold MIN_US END_US at hT; omega
-      simp only [mkDeltaPy, hn, ite_true]
+      have hs := toUs_small t ht
+      have hD : DaysFmt T := daysFmt_of_round _ (by simp only [T]; omega)
+      unfold DaysFmt at hD
+      simp only [mkDeltaPy, hn, ite_true, fmtIntErr_small _ _ hD]
       exact ⟨_, rfl, rfl⟩
 
 /-- `datetime + timedelta`: if the day of the result is in range, both twins return
@@ -514,9 +518,11 @@ theorem datetimeSubTimedelta_proven : DatetimeSubTimedelta := by
   · have hneg : t.negPy.raises "OverflowError" := by
       rw [negPy_eq]
       have := (mkDeltaPy_spec (-t.toUs)).2.2
-      rcases this with ⟨r, hr⟩ | h
+      have ts := toUs_small t ht
+      rcases this with ⟨r, hr⟩ | ⟨-, h⟩ | ⟨h, -⟩
       · exact absurd ((mkDeltaPy_spec (-t.toUs)).2.1.mp ⟨r, hr⟩) hn
       · exact h
+      · exact absurd (daysFmt_of_small _ (by omega) (by omega)) h
     have hout : ¬(1 ≤ T / 86400000000 ∧ T / 86400000000 ≤ MAXORDINAL) := by
       unfold MIN_US END_US MAXORDINAL at *
       omega

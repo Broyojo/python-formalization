@@ -272,18 +272,18 @@ def entries : List Entry := [
     prop := ``FromisocalendarTwinsCInt, thm := some ``fromisocalendarTwinsCInt_proven },
   { id := "datetime-timedelta-ctor-twins", pyFile := "Lib/_pydatetime.py"
     pyFns := ["timedelta.__new__", "C delta_new_impl", "C accum", "C microseconds_to_delta_ex", "C check_delta_day_range"]
-    statement := "For all int arguments days, seconds, microseconds, milliseconds, minutes, hours, weeks, C and Python timedelta(...) return the same value or raise the same exception class (OverflowError)."
+    statement := "For all int arguments days, seconds, microseconds, milliseconds, minutes, hours, weeks whose total has a day count of at most 4300 digits, C and Python timedelta(...) return the same value or raise the same exception class (OverflowError); past that Python raises the ValueError of the int/str digit limit (formatting the day count for its OverflowError message) and C raises OverflowError."
     source := "C/Python twins", status := .proven
     prop := ``TimedeltaCtorTwins, thm := some ``timedeltaCtorTwins_proven
     notes := "Float arguments wait for the binary64 model." },
   { id := "datetime-timedelta-ctor-exact", pyFile := "Lib/_pydatetime.py"
     pyFns := ["timedelta.__new__", "timedelta.days", "timedelta.seconds", "timedelta.microseconds"]
-    statement := "timedelta(...) with int arguments returns the normalized value (0 <= seconds < 86400, 0 <= microseconds < 10**6, |days| <= 999999999) equal to the sum of the arguments exactly when that sum is within [timedelta.min, timedelta.max], and raises OverflowError otherwise."
+    statement := "timedelta(...) with int arguments returns the normalized value (0 <= seconds < 86400, 0 <= microseconds < 10**6, |days| <= 999999999) equal to the sum of the arguments exactly when that sum is within [timedelta.min, timedelta.max], and raises OverflowError otherwise, except that a day count of more than 4300 digits raises the ValueError of the int/str digit limit (from formatting it for that message)."
     source := "timedelta docs (normalization, \"If the normalized value of days lies outside the indicated range, OverflowError is raised\")", status := .proven
     prop := ``TimedeltaCtorExact, thm := some ``timedeltaCtorExact_proven },
   { id := "datetime-timedelta-ops-twins", pyFile := "Lib/_pydatetime.py"
     pyFns := ["timedelta.__add__", "timedelta.__sub__", "timedelta.__neg__", "timedelta.__abs__", "timedelta.__mul__", "timedelta.__floordiv__", "timedelta.__truediv__", "timedelta.__mod__", "timedelta.__divmod__", "timedelta._to_microseconds", "_divide_and_round", "C delta_add", "C delta_subtract", "C delta_negative", "C delta_abs", "C delta_divide", "C delta_remainder", "C delta_divmod", "C multiply_int_timedelta", "C divide_timedelta_int", "C divide_timedelta_timedelta", "C truedivide_timedelta_int", "C divide_nearest", "C delta_to_microseconds", "C normalize_d_s_us", "C normalize_pair", "C divmod"]
-    statement := "For all valid timedeltas a, b and every int k, a+b, a-b, -a, abs(a), a*k, a//k, a/k, a//b, a%b and divmod(a, b) agree between C and Python in value and exception class."
+    statement := "For all valid timedeltas a, b and every int k, a+b, a-b, -a, abs(a), a*k, a//k, a/k, a//b, a%b and divmod(a, b) agree between C and Python in value and exception class, except a*k when the day count of k*a has more than 4300 digits: ValueError (int/str digit limit) in Python, OverflowError in C."
     source := "C/Python twins", status := .proven
     prop := ``TimedeltaOpsTwins, thm := some ``timedeltaOpsTwins_proven
     notes := "Float multipliers and timedelta/timedelta (a float) wait for the binary64 model." },
@@ -580,7 +580,7 @@ def entries : List Entry := [
     notes := "A float subclass whose as_integer_ratio returns [3, 2]: Python unpacks it, C's get_float_as_integer_ratio raises TypeError for a non-tuple." },
   { id := "datetime-timedelta-float-ratio", pyFile := "Lib/_pydatetime.py"
     pyFns := ["timedelta.__mul__", "timedelta.__truediv__", "_divide_and_round", "C multiply_truedivide_timedelta_float", "C get_float_as_integer_ratio", "C divide_nearest"]
-    statement := "For every valid timedelta t: a plain float operand is the float.as_integer_ratio model; for a float subclass whose as_integer_ratio returns a 2-tuple (n, d) of ints the twins agree and t * x is t_us * n / d (t / x is d * t_us / n) rounded half to even; a 2-list gives the same in Python and TypeError in C; a tuple of another length is ValueError in both, a list of another length ValueError in Python and TypeError in C; a non-iterable is TypeError in both; an exception of the method propagates in both."
+    statement := "For every valid timedelta t: a plain float operand is the float.as_integer_ratio model; for a float subclass whose as_integer_ratio returns a 2-tuple (n, d) of ints, t * x is t_us * n / d (t / x is d * t_us / n) rounded half to even and the twins agree, except when that count's day count has more than 4300 digits (ValueError of the int/str digit limit in Python, OverflowError in C); a 2-list gives the same in Python and TypeError in C; a tuple of another length is ValueError in both, a list of another length ValueError in Python and TypeError in C; a non-iterable is TypeError in both; an exception of the method propagates in both."
     source := "C/Python twins; timedelta docs (round-half-to-even)", status := .proven
     prop := ``TimedeltaFloatRatio, thm := some ``timedeltaFloatRatio_proven },
   { id := "datetime-timedelta-truediv-delta", pyFile := "Lib/_pydatetime.py"
@@ -685,7 +685,7 @@ def entries : List Entry := [
     prop := ``DaysInMonth, thm := some ``daysInMonth_proven },
   { id := "datetime-check-date-fields", pyFile := "Lib/_pydatetime.py"
     pyFns := ["_check_date_fields", "C check_date_args"]
-    statement := "For all ints y, m, d, _check_date_fields and C check_date_args give the same result and message; it succeeds exactly for valid dates, returning the fields, and raises ValueError otherwise."
+    statement := "For all ints y, m, d of at most 4300 digits, _check_date_fields and C check_date_args give the same result and message; for all ints it succeeds exactly for valid dates, returning the fields, and raises ValueError otherwise, the int/str digit-limit ValueError when the offending int (year, then month, then day) has more than 4300 digits."
     source := "date docs (ValueError out of range); C/Python twins", status := .proven
     prop := ``CheckDateFields, thm := some ``checkDateFields_proven },
   { id := "datetime-check-date-fields-index", pyFile := "Lib/_pydatetime.py"
@@ -736,7 +736,7 @@ def entries : List Entry := [
     prop := ``FromordinalArg, thm := some ``fromordinalArg_proven },
   { id := "datetime-check-time-fields", pyFile := "Lib/_pydatetime.py"
     pyFns := ["_check_time_fields", "C check_time_args"]
-    statement := "For all ints h, m, s, us, fold, _check_time_fields and C check_time_args give the same result and message; it succeeds exactly when every field is in range and fold is 0 or 1, and raises ValueError otherwise."
+    statement := "For all ints h, m, s, us of at most 4300 digits and every fold, _check_time_fields and C check_time_args give the same result and message; for all ints it succeeds exactly when every field is in range and fold is 0 or 1, and raises ValueError otherwise, the int/str digit-limit ValueError when the offending field has more than 4300 digits."
     source := "time docs; C/Python twins", status := .proven
     prop := ``CheckTimeFields, thm := some ``checkTimeFields_proven },
   { id := "datetime-check-tzinfo-arg", pyFile := "Lib/_pydatetime.py"
@@ -1343,7 +1343,7 @@ def entries : List Entry := [
     notes := "time(1, 2, 3).replace(hour=None): Python keeps the hour, C raises TypeError." },
   { id := "datetime-time-replace-int", pyFile := "Lib/_pydatetime.py"
     pyFns := ["time.replace", "C datetime_time_replace_impl", "C new_time_subclass_fold_ex"]
-    statement := "time.replace with each field and fold omitted or an int within C int, and any tzinfo argument, gives in both twins exactly the time with the new fields (omitted ones from self), checked in the constructor's order with its messages."
+    statement := "On a valid time, time.replace with each field and fold omitted or an int within C int, and any tzinfo argument, gives in both twins exactly the time with the new fields (omitted ones from self), checked in the constructor's order with its messages."
     source := "time.replace docs; C/Python twins (narrows datetime-time-replace-twins)", status := .proven
     prop := ``TimeReplaceInt, thm := some ``timeReplaceInt_proven },
   { id := "datetime-datetime-replace-twins", pyFile := "Lib/_pydatetime.py"
@@ -1355,7 +1355,7 @@ def entries : List Entry := [
     notes := "datetime(2020, 2, 3).replace(year=None): Python keeps the year, C raises TypeError." },
   { id := "datetime-datetime-replace-int", pyFile := "Lib/_pydatetime.py"
     pyFns := ["datetime.replace", "C datetime_datetime_replace_impl", "C new_datetime_subclass_fold_ex"]
-    statement := "datetime.replace with each field and fold omitted or an int within C int, and any tzinfo argument, gives in both twins exactly the datetime with the new fields (omitted ones from self), checked in the constructor's order with its messages."
+    statement := "On a valid datetime, datetime.replace with each field and fold omitted or an int within C int, and any tzinfo argument, gives in both twins exactly the datetime with the new fields (omitted ones from self), checked in the constructor's order with its messages."
     source := "datetime.replace docs; C/Python twins (narrows datetime-datetime-replace-twins)", status := .proven
     prop := ``DatetimeReplaceInt, thm := some ``datetimeReplaceInt_proven },
   { id := "datetime-mktime-local-twins", pyFile := "Lib/_pydatetime.py"
@@ -1553,12 +1553,12 @@ def entries : List Entry := [
     notes := "A nested subclass: Python prints __qualname__ (Outer.DT(2020, 1, 1, 0, 0)), C tp_name (DT(2020, 1, 1, 0, 0))." },
   { id := "datetime-local-timezone-full", pyFile := "Lib/_pydatetime.py"
     pyFns := ["datetime._local_timezone", "datetime._mktime", "C local_timezone_from_local", "C local_timezone", "C local_timezone_from_timestamp", "C local_to_seconds"]
-    statement := "datetime._local_timezone against C, for every valid datetime and localtime with fields a datetime accepts: a naive datetime gets the same zone or exception class in both twins; an aware one with offset o uses the timestamp floor((self - o - epoch) / 1 s); an aware one whose utcoffset() is None raises TypeError('cannot mix naive and timezone-aware time'); the zone of a timestamp is timezone(timedelta(seconds=tm_gmtoff), tm_zone) when tm_gmtoff is inside a day, in both twins, and a localtime error propagates."
+    statement := "datetime._local_timezone against C, for every valid datetime and localtime with fields a datetime accepts and a tm_gmtoff that fits a C long: a naive datetime gets the same zone or exception class in both twins; an aware one with offset o uses the timestamp floor((self - o - epoch) / 1 s); an aware one whose utcoffset() is None raises TypeError('cannot mix naive and timezone-aware time'); the zone of a timestamp is timezone(timedelta(seconds=tm_gmtoff), tm_zone) when tm_gmtoff is inside a day, in both twins, and a localtime error propagates."
     source := "C/Python twins; _pydatetime.py:2121-2135", status := .proven
     prop := ``LocalTimezoneFull, thm := some ``localTimezoneFull_proven },
   { id := "datetime-astimezone-local", pyFile := "Lib/_pydatetime.py"
     pyFns := ["datetime.astimezone", "datetime._local_timezone", "C datetime_datetime_astimezone_impl", "C local_timezone_from_local", "C local_timezone"]
-    statement := "datetime.astimezone with the local zone, the new zones fresh: to a timezone from a naive datetime or one whose utcoffset() is None, both twins agree; to the local zone (tz=None) from an aware datetime with an offset whose self - offset is in range, both agree; a non-tzinfo argument is TypeError in both."
+    statement := "datetime.astimezone with the local zone, the new zones fresh, tm_gmtoff a C long: to a timezone from a naive datetime or one whose utcoffset() is None, both twins agree; to the local zone (tz=None) from an aware datetime with an offset whose self - offset is in range, both agree; a non-tzinfo argument is TypeError in both."
     source := "datetime.astimezone docs; C/Python twins", status := .proven
     prop := ``AstimezoneLocal, thm := some ``astimezoneLocal_proven },
   { id := "datetime-astimezone-local-naive-twins", pyFile := "Lib/_pydatetime.py"
@@ -1611,7 +1611,7 @@ def entries : List Entry := [
     notes := "class I(int): __mul__ = lambda s, o: 2.5; timedelta(1) * I(2): Python timedelta(days=2) (int.__mul__ on the fields), C TypeError (PyNumber_Multiply(intobj, us) runs I.__mul__)." },
   { id := "datetime-timedelta-mul-dispatch", pyFile := "Modules/_datetimemodule.c"
     pyFns := ["timedelta.__mul__", "C delta_multiply", "C multiply_int_timedelta", "C multiply_truedivide_timedelta_float"]
-    statement := "For operands without overridden arithmetic and a timedelta on either side, x * y agrees between the twins: NotImplemented for two timedeltas or another object, the same outcome for timedelta*int, int*timedelta, timedelta*float and float*timedelta; C's result is of class timedelta."
+    statement := "For operands without overridden arithmetic and a timedelta on either side, x * y agrees between the twins: NotImplemented for two timedeltas or another object, the same outcome for timedelta*int, int*timedelta, timedelta*float and float*timedelta, except a product t*n whose day count has more than 4300 digits (ValueError of the int/str digit limit in Python, OverflowError in C); C's result is of class timedelta."
     source := "C/Python twins", status := .proven
     prop := ``TimedeltaMulDispatch, thm := some ``timedeltaMulDispatch_proven },
   { id := "datetime-timedelta-truediv-dispatch", pyFile := "Modules/_datetimemodule.c"

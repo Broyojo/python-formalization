@@ -57,13 +57,54 @@ def Net.numAddresses (n : Net) : Nat := n.broadcast - n.addr + 1
 neither family, whose version the model takes to be 0. -/
 def versionOf (bits : Nat) : Nat := if bits = 32 then 4 else if bits = 128 then 6 else 0
 
-/-- `_check_int_address`, ipaddress.py:407-414. Returns the int that `__init__` stores. -/
+/-- `sys.get_int_max_str_digits()` at its default: `int(s)` of a decimal string with more digits
+raises `ValueError`, and so does `str`, `repr` or `%d` of an int with more digits
+(the 4300-digit limit, `Objects/longobject.c`). -/
+def intMaxStrDigits : Nat := 4300
+
+/-- `_MAX_STR_DIGITS_ERROR_FMT_TO_STR`, `Objects/longobject.c:33`, at the default limit. -/
+def intStrLimitMsg : String :=
+  "Exceeds the limit (4300 digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit"
+
+/-- Does the decimal text of `a` have more digits, without the sign, than the limit?
+`long_to_decimal_string_internal`, `Objects/longobject.c:2207-2216` (`strlen_nosign >
+max_str_digits`); the pre-check at :2125-2134 only fires for values that also fail this one. -/
+def intStrTooLong (a : Int) : Bool := decide (intMaxStrDigits < (Nat.toDigits 10 a.natAbs).length)
+
+theorem intStrTooLong_iff (a : Int) : intStrTooLong a = true ↔ 10 ^ 4300 ≤ a.natAbs := by
+  have h := Nat.length_toDigits_le_iff (b := 10) (k := 4300) (n := a.natAbs) (by decide) (by decide)
+  unfold intStrTooLong intMaxStrDigits
+  rw [decide_eq_true_iff, ← Nat.not_le, h, Nat.not_lt]
+
+@[simp] theorem toStr_str (x : String) : toString x = x := rfl
+
+/-- A non-negative int too long to format is far above every address bound. -/
+theorem ge_pow128_of_tooLong {v : Int} (h : 10 ^ 4300 ≤ v.natAbs) (h0 : ¬ v < 0) :
+    (340282366920938463463374607431768211456 : Int) ≤ v := by
+  have h2 : (340282366920938463463374607431768211456 : Nat) ≤ 10 ^ 4300 :=
+    Nat.le_trans (by decide : (340282366920938463463374607431768211456 : Nat) ≤ 10 ^ 39)
+      (Nat.pow_le_pow_right (by decide) (by decide))
+  have hv : ((v.natAbs : Nat) : Int) = v := Int.natAbs_of_nonneg (by omega)
+  generalize 10 ^ 4300 = N at h h2
+  omega
+
+/-- `'%d' % a` and `'%r' % a` of an int: `mainformatlong` (`Objects/unicode_format.c:735`) and the
+`%r` fast path (:707-711) both write it with `_PyLong_FormatWriter` (:381, :710), which raises the
+digit-limit `ValueError` before any text is produced. -/
+def fmtIntD (a : Int) : Py String :=
+  if intStrTooLong a then .error (.valueError intStrLimitMsg) else .ok (toString a)
+
+/-- `_check_int_address`, ipaddress.py:407-414. Returns the int that `__init__` stores. Each
+message formats `address` with `%d` (:409-410, :412-414), so an int of more than 4300 digits raises
+the plain `ValueError` of the digit limit instead of `AddressValueError`. -/
 def checkIntAddress (bits : Nat) (a : Int) : Py Nat :=
-  if a < 0 then
-    .error (.named "AddressValueError" s!"{a} (< 0) is not permitted as an IPv{versionOf bits} address")
-  else if a > allOnes bits then
+  if a < 0 then do
+    let s ← fmtIntD a
+    .error (.named "AddressValueError" s!"{s} (< 0) is not permitted as an IPv{versionOf bits} address")
+  else if a > allOnes bits then do
+    let s ← fmtIntD a
     .error (.named "AddressValueError"
-      s!"{a} (>= 2**{bits}) is not permitted as an IPv{versionOf bits} address")
+      s!"{s} (>= 2**{bits}) is not permitted as an IPv{versionOf bits} address")
   else .ok a.toNat
 
 /-- Two lowercase hex digits. -/
@@ -98,7 +139,9 @@ and int arguments, ipaddress.py:1499-1551 and :2298-2340, through
 def mkNet (bits : Nat) (addr prefixlen : Int) : Py Net := do
   let a ← checkIntAddress bits addr
   if ¬(0 ≤ prefixlen ∧ prefixlen ≤ bits) then
-    throw (.named "NetmaskValueError" s!"{prefixlen} is not a valid netmask")
+    -- `'%r is not a valid netmask' % netmask_str` (:463): `%r` of an int is under the digit limit
+    let r ← fmtIntD prefixlen
+    throw (.named "NetmaskValueError" s!"{r} is not a valid netmask")
   let p := prefixlen.toNat
   if a &&& ipIntFromPrefix bits p ≠ a then
     throw (.valueError "~has host bits set")

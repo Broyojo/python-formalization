@@ -286,14 +286,19 @@ theorem v4Canonical_proven : V4Canonical := by
 in `[0, 2**32)`, and otherwise `AddressValueError` names it and the bound; four big-endian bytes
 `ip.to_bytes(4, 'big')` give `ip` back, and any other length raises `AddressValueError` with the
 bytes' repr and both lengths. The class matters: `ip_address` catches `AddressValueError` and
-`NetmaskValueError` only (:41-49). -/
+`NetmaskValueError` only (:41-49). So does the one exception: an out-of-range int of more than 4300
+digits (`10 ** 4300 ≤ |v|`) cannot be formatted with `%d` for the message, and raises the plain
+`ValueError` of the int/str digit limit (`Objects/longobject.c:2207-2216`), which `ip_address` lets
+through. -/
 def V4InitIntBytes : Prop :=
   (∀ v : Int, ipv4Init (.int v) =
-    if v < 0 then
-      .error (.named "AddressValueError" s!"{v} (< 0) is not permitted as an IPv{(4 : Nat)} address")
-    else if 2 ^ 32 ≤ v then
-      .error (.named "AddressValueError"
-        s!"{v} (>= 2**{(32 : Nat)}) is not permitted as an IPv{(4 : Nat)} address")
+    if v < 0 ∨ 2 ^ 32 ≤ v then
+      (if 10 ^ 4300 ≤ v.natAbs then .error (.valueError intStrLimitMsg)
+      else if v < 0 then
+        .error (.named "AddressValueError" s!"{v} (< 0) is not permitted as an IPv{(4 : Nat)} address")
+      else
+        .error (.named "AddressValueError"
+          s!"{v} (>= 2**{(32 : Nat)}) is not permitted as an IPv{(4 : Nat)} address"))
     else .ok v.toNat) ∧
   (∀ n : Nat, n < 2 ^ 32 → ipv4Init (.bytes (toBytes4 n)) = .ok n) ∧
   (∀ b : List Nat, b.length ≠ 4 →
@@ -304,14 +309,22 @@ theorem v4InitIntBytes_proven : V4InitIntBytes := by
   refine ⟨fun v => ?_, fun n hn => ?_, fun b hb => ?_⟩
   · have hA : ((allOnes 32 : Nat) : Int) = 4294967295 := by simp [allOnes]
     have hv : versionOf 32 = 4 := rfl
-    simp only [ipv4Init, checkIntAddress, hA, hv]
-    by_cases h0 : v < 0
-    · simp [h0]
-    · by_cases h1 : v > 4294967295
-      · have h1' : (2 : Int) ^ 32 ≤ v := by omega
-        simp [h0, h1, h1'] <;> omega
-      · have h1' : ¬ ((2 : Int) ^ 32 ≤ v) := by omega
-        simp [h0, h1, h1'] <;> omega
+    simp only [ipv4Init, checkIntAddress, fmtIntD, hA, hv]
+    cases hT : intStrTooLong v
+    · have hb : ¬ 10 ^ 4300 ≤ v.natAbs := fun h => by simp [(intStrTooLong_iff v).2 h] at hT
+      by_cases h0 : v < 0
+      · simp [h0, hb, bind, Except.bind, toStr_str]
+      · by_cases h1 : v > 4294967295
+        · have h1' : (4294967296 : Int) ≤ v := by omega
+          simp [h0, h1, h1', hb, bind, Except.bind, toStr_str]
+        · have h1' : ¬ ((2 : Int) ^ 32 ≤ v) := by omega
+          simp [h0, h1, h1'] <;> omega
+    · have hb : 10 ^ 4300 ≤ v.natAbs := (intStrTooLong_iff v).1 hT
+      by_cases h0 : v < 0
+      · simp [h0, hb, bind, Except.bind, toStr_str]
+      · have h1 : v > 4294967295 := by have := ge_pow128_of_tooLong hb h0; omega
+        have h1' : (4294967296 : Int) ≤ v := by omega
+        simp [h0, h1, h1', hb, bind, Except.bind, toStr_str] <;> omega
   · have := from_to_bytes n hn
     simp only [ipv4Init, checkPackedAddress, toBytes4, List.length_cons, List.length_nil] at this ⊢
     simp [this, bind, Except.bind, pure, Except.pure]

@@ -92,14 +92,19 @@ theorem fromBytes_toBytesBE (k n : Nat) : fromBytesBig (toBytesBE k n) = n % 256
 (:407-414) and `_check_packed_address(address, 16)` (:416-421): an int is stored, with no scope id,
 exactly when it is in `[0, 2**128)`, and otherwise `AddressValueError` names it and the bound;
 sixteen bytes are read big-endian (so `n.to_bytes(16, 'big')` gives `n` back), and any other
-length raises `AddressValueError` with the bytes' repr and both lengths. -/
+length raises `AddressValueError` with the bytes' repr and both lengths. An out-of-range int of
+more than 4300 digits (`10 ** 4300 ≤ |v|`) cannot be formatted with `%d` for the message and raises
+the plain `ValueError` of the int/str digit limit (`Objects/longobject.c:2207-2216`) instead, which
+`ip_address` does not catch. -/
 def V6InitIntBytes : Prop :=
   (∀ v : Int, ipv6Init (.int v) =
-    if v < 0 then
-      .error (.named "AddressValueError" s!"{v} (< 0) is not permitted as an IPv{(6 : Nat)} address")
-    else if 2 ^ 128 ≤ v then
-      .error (.named "AddressValueError"
-        s!"{v} (>= 2**{(128 : Nat)}) is not permitted as an IPv{(6 : Nat)} address")
+    if v < 0 ∨ 2 ^ 128 ≤ v then
+      (if 10 ^ 4300 ≤ v.natAbs then .error (.valueError intStrLimitMsg)
+      else if v < 0 then
+        .error (.named "AddressValueError" s!"{v} (< 0) is not permitted as an IPv{(6 : Nat)} address")
+      else
+        .error (.named "AddressValueError"
+          s!"{v} (>= 2**{(128 : Nat)}) is not permitted as an IPv{(6 : Nat)} address"))
     else .ok (v.toNat, none)) ∧
   (∀ b : List Nat, b.length = 16 → ipv6Init (.bytes b) = .ok (fromBytesBig b, none)) ∧
   (∀ n : Nat, n < 2 ^ 128 → ipv6Init (.bytes (toBytesBE 16 n)) = .ok (n, none)) ∧
@@ -111,14 +116,22 @@ theorem v6InitIntBytes_proven : V6InitIntBytes := by
   refine ⟨fun v => ?_, fun b hb => ?_, fun n hn => ?_, fun b hb => ?_⟩
   · have hA : ((allOnes 128 : Nat) : Int) = 2 ^ 128 - 1 := by simp [allOnes]
     have hv : versionOf 128 = 6 := rfl
-    simp only [ipv6Init, checkIntAddress, hA, hv]
-    by_cases h0 : v < 0
-    · simp [h0, bind, Except.bind]
-    · by_cases h1 : (340282366920938463463374607431768211455 : Int) < v
-      · have h1' : (340282366920938463463374607431768211456 : Int) ≤ v := by omega
-        simp [h0, h1, h1', bind, Except.bind]
-      · have h1' : ¬ (340282366920938463463374607431768211456 : Int) ≤ v := by omega
-        simp [h0, h1, h1', bind, Except.bind, pure, Except.pure]
+    simp only [ipv6Init, checkIntAddress, fmtIntD, hA, hv]
+    cases hT : intStrTooLong v
+    · have hb : ¬ 10 ^ 4300 ≤ v.natAbs := fun h => by simp [(intStrTooLong_iff v).2 h] at hT
+      by_cases h0 : v < 0
+      · simp [h0, hb, bind, Except.bind, toStr_str]
+      · by_cases h1 : (340282366920938463463374607431768211455 : Int) < v
+        · have h1' : (340282366920938463463374607431768211456 : Int) ≤ v := by omega
+          simp [h0, h1, h1', hb, bind, Except.bind, toStr_str]
+        · have h1' : ¬ (340282366920938463463374607431768211456 : Int) ≤ v := by omega
+          simp [h0, h1, h1', bind, Except.bind, pure, Except.pure]
+    · have hb : 10 ^ 4300 ≤ v.natAbs := (intStrTooLong_iff v).1 hT
+      by_cases h0 : v < 0
+      · simp [h0, hb, bind, Except.bind, toStr_str]
+      · have h1 : (340282366920938463463374607431768211455 : Int) < v := by have := ge_pow128_of_tooLong hb h0; omega
+        have h1' : (340282366920938463463374607431768211456 : Int) ≤ v := by omega
+        simp [h0, h1, h1', hb, bind, Except.bind, toStr_str]
   · simp [ipv6Init, checkPackedAddress, hb, bind, Except.bind, pure, Except.pure]
   · have hl : (toBytesBE 16 n).length = 16 := by simp [toBytesBE]
     have hv := fromBytes_toBytesBE 16 n

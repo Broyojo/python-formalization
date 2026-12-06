@@ -85,9 +85,17 @@ def digitsU : List Char → Option (List Nat)
 
 def digitsVal (ds : List Nat) : Nat := ds.foldl (fun a d => 10 * a + d) 0
 
+/-- The white space `int(s)` skips around the digits. `PyLong_FromUnicodeObject`
+(Objects/longobject.c) first maps every non-ASCII `Py_UNICODE_ISSPACE` character to `' '` and
+keeps ASCII as it is (`_PyUnicode_TransformDecimalAndSpaceToASCII`,
+Objects/unicodeobject.c:9536-9543), then `PyLong_FromString` skips `Py_ISSPACE`, which is ASCII
+`' '` and `\t\n\v\f\r` only (Python/pyctype.c). So `\x1c`-`\x1f`, white space to
+`str.isspace` and `str.strip`, are not white space to `int()`: `int('\x1c7')` raises. -/
+def intSpace (c : Char) : Bool := pySpace c && !(28 ≤ c.toNat && c.toNat ≤ 31)
+
 /-- `int(s)` for a str, base 10: `none` when it raises `ValueError`. -/
 def pyIntOfStr (s : List Char) : Option Int :=
-  let t := pyStrip s
+  let t := ((s.dropWhile intSpace).reverse.dropWhile intSpace).reverse
   let (neg, body) := match t with
     | '-' :: r => (true, r)
     | '+' :: r => (false, r)

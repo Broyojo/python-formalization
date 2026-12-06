@@ -61,6 +61,16 @@ INT_RANGE = {"b": (-128, 127), "B": (0, 255), "h": (-2 ** 15, 2 ** 15 - 1), "H":
              "L": (0, 2 ** 64 - 1), "q": (-2 ** 63, 2 ** 63 - 1), "Q": (0, 2 ** 64 - 1)}
 ITEMSIZE = {tc: array(tc).itemsize for tc in TYPECODES}
 BLOCK = 64 * 8 + 16
+# Type names around the 200-byte cut of `%.200s` in "not iterable" / "can only concatenate"
+# messages: ASCII past the cut, a two-byte character straddling it, and exactly 200 bytes.
+LONG_NAMES = ["L" * 201, "N" * 300, "\u00e9" * 101, "x" * 199 + "\u00e9", "y" * 200, "z" * 198 + "\u20ac"]
+
+
+def bad_obj(args, default):
+    """An instance of a fresh class named `args[0]`, or `default` when the case names none."""
+    return type(args[0], (), {})() if args else default
+
+
 DEQUE_BASE = {}
 OPS = {"lt": operator.lt, "le": operator.le, "eq": operator.eq, "ne": operator.ne,
        "gt": operator.gt, "ge": operator.ge}
@@ -519,6 +529,8 @@ def gen_deque_op(rng, d):
                      "cmp", "cmp_rev", "cmp_rev", "reduce_raise", "it_kw"])
     if op in ("append", "appendleft", "count", "remove", "contains"):
         return [op, x]
+    if op in ("add_bad", "extend_bad", "extendleft_bad", "iadd_bad") and rng.random() < 0.3:
+        return [op, rng.choice(LONG_NAMES)]
     if op in ("pop", "popleft", "extend_self", "extendleft_self", "iadd_self", "reverse", "copy",
               "add_self", "add_bad", "clear", "extend_bad", "extendleft_bad", "iadd_bad", "len", "maxlen",
               "repr", "reduce"):
@@ -836,6 +848,8 @@ def gen_array_op(rng, a):
         return [op[:-6], tc2, [good_val(rng, tc2) for _ in range(rng.choice([0, 1, 2]))]]
     if op == "getitem_bad":
         return [op, rng.choice(["k", None, 1.5])]
+    if op in ("add_bad", "iadd_bad", "extend_bad") and rng.random() < 0.3:
+        return [op, rng.choice(LONG_NAMES)]
     if op in ("add_bad", "iadd_bad", "iadd_self", "extend_bad", "extend_self", "fromlist_bad", "tolist",
               "tobytes", "tounicode", "byteswap", "reverse", "clear", "copy", "buffer_info",
               "typecode", "itemsize", "len", "repr", "mv_open", "mv_close", "it_new"):
@@ -1268,9 +1282,9 @@ def run_deque_op(d, op, extra):
     if name == "extend_stop":
         return d.extend(RaisingIter([to_el(e) for e in args[0]], StopIteration()))
     if name in ("extend_bad", "extendleft_bad"):
-        return getattr(d, name[:-4])(5)
+        return getattr(d, name[:-4])(bad_obj(args, 5))
     if name == "iadd_bad":
-        r = d.__iadd__(5)
+        r = d.__iadd__(bad_obj(args, 5))
         return "SELF" if r is d else r
     if name in ("extend_re", "extendleft_re"):
         return getattr(d, name[:-3])(ReIt(d, args[0], args[1]))
@@ -1328,7 +1342,7 @@ def run_deque_op(d, op, extra):
     if name == "add_self":
         return deque_j(d + d)
     if name == "add_bad":
-        return deque_j(d + [1])
+        return deque_j(d + bad_obj(args, [1]))
     if name == "clear":
         return d.clear()
     if name == "init":
@@ -1530,12 +1544,12 @@ def run_array_op(a, op, c, extra):
     if name == "add":
         return arr_j(a + array(args[0], [to_val(v) for v in args[1]]))
     if name == "add_bad":
-        return arr_j(a + [1])
+        return arr_j(a + bad_obj(args, [1]))
     if name == "iadd":
         a.__iadd__(array(args[0], [to_val(v) for v in args[1]]))
         return None
     if name == "iadd_bad":
-        a.__iadd__([1])
+        a.__iadd__(bad_obj(args, [1]))
         return None
     if name == "iadd_self":
         a.__iadd__(a)
@@ -1553,7 +1567,7 @@ def run_array_op(a, op, c, extra):
             scrub_slot(a, e, True)
             raise
     if name == "extend_bad":
-        return a.extend(5)
+        return a.extend(bad_obj(args, 5))
     if name == "extend_arr":
         return a.extend(array(args[0], [to_val(v) for v in args[1]]))
     if name == "extend_self":

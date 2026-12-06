@@ -31,11 +31,22 @@ def getNet (j : Json) (bits : Nat) (key : String) : Except String Net := do
   let some p := arr[1]? | throw s!"{key}: missing prefixlen"
   return ⟨bits, ← a.getNat?, ← p.getNat?, ← getScope arr[2]?⟩
 
-/-- `"arg": ["int", n]`, `["bytes", [b, ...]]` or `["str", s]`. -/
+/-- An int: a JSON number, or `[sign, k, d]` for `sign * 10 ** k + d` (an int of more than 4300
+digits, which `json.dumps` cannot write under the int/str digit limit). -/
+def getBigInt (x : Json) : Except String Int :=
+  match x.getInt? with
+  | .ok v => .ok v
+  | .error _ => do
+    let sg ← (← x.getArrVal? 0).getInt?
+    let k ← (← x.getArrVal? 1).getNat?
+    let d ← (← x.getArrVal? 2).getInt?
+    return sg * (10 : Int) ^ k + d
+
+/-- `"arg": ["int", n]`, `["bytes", [b, ...]]` or `["str", s]`; `n` as `getBigInt` reads it. -/
 def getAddrArg (j : Json) : Except String AddrArg := do
   let arg ← j.getObjVal? "arg"
   match ← (← arg.getArrVal? 0).getStr? with
-  | "int" => return .int (← (← arg.getArrVal? 1).getInt?)
+  | "int" => return .int (← getBigInt (← arg.getArrVal? 1))
   | "bytes" => return .bytes ((← (← arg.getArrVal? 1).getArr?).toList.filterMap (fun x => x.getNat?.toOption))
   | _ => return .str (← (← arg.getArrVal? 1).getStr?).toList
 
@@ -71,8 +82,8 @@ def run (fn : String) (j : Json) : Except String Json := do
     let last ← getOperand (← j.getObjVal? "last")
     return encPy (fun ns => Json.arr (ns.map encNet).toArray) (summarizeOp first last)
   | "mknet" =>
-    let a ← (← j.getObjVal? "addr").getInt?
-    let p ← (← j.getObjVal? "prefixlen").getInt?
+    let a ← getBigInt (← j.getObjVal? "addr")
+    let p ← getBigInt (← j.getObjVal? "prefixlen")
     return encPy encNet (mkNet bits a p)
   | "subnets" =>
     let n ← getNet j bits "net"
@@ -134,7 +145,7 @@ def run (fn : String) (j : Json) : Except String Json := do
     -- called with first, in order, after the class cache was cleared.
     let arg ← j.getObjVal? "arg"
     let a ← match ← (← arg.getArrVal? 0).getStr? with
-      | "int" => pure (MaskArg.int (← (← arg.getArrVal? 1).getInt?))
+      | "int" => pure (MaskArg.int (← getBigInt (← arg.getArrVal? 1)))
       | "bytes" => pure (MaskArg.bytes ((← (← arg.getArrVal? 1).getArr?).toList.filterMap
           (fun x => x.getNat?.toOption)))
       | "num" => pure (MaskArg.numEq (← (← arg.getArrVal? 1).getInt?) (← (← arg.getArrVal? 2).getStr?))

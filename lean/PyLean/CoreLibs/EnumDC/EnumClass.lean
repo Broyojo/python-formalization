@@ -218,9 +218,15 @@ def allowedSunder : List Name :=
 def sunderReserved (key : Name) : Bool :=
   !(allowedSunder.contains key) && !("_repr_".toList.isPrefixOf key)
 
-/-- The ASCII separators of `.replace(',', ' ').split()`. -/
+/-- The separators of `.replace(',', ' ').split()`: the comma, and every character `str.split()`
+splits on, `Py_UNICODE_ISSPACE` (`_PyUnicode_IsWhitespace`, Objects/unicodetype_db.h:6545-6581): ASCII
+`\t\n\v\f\r`, the separators `\x1c`-`\x1f` and the space, and the non-ASCII white space
+U+0085, U+00A0, U+1680, U+2000-U+200A, U+2028, U+2029, U+202F, U+205F and U+3000. -/
 def isSep (c : Char) : Bool :=
-  c == ' ' || c == ',' || c == '\t' || c == '\n' || c == '\r' || c == '\x0b' || c == '\x0c'
+  let n := c.toNat
+  c == ',' || (9 ≤ n && n ≤ 13) || (28 ≤ n && n ≤ 32) || n == 0x85 || n == 0xA0 || n == 0x1680 ||
+  (0x2000 ≤ n && n ≤ 0x200A) || n == 0x2028 || n == 0x2029 || n == 0x202F || n == 0x205F ||
+  n == 0x3000
 
 def splitGo : List Char → Name → List Name
   | [], cur => if cur.isEmpty then [] else [cur.reverse]

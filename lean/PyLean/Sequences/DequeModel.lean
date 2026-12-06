@@ -387,7 +387,7 @@ instance check (:684-691: `rv < 0` propagates, `rv == 0` is the `TypeError`), `c
 def concat (d : Deque α) (other : ConcatArg α) : Py (Deque α) :=
   match other with
   | .raises e => .error e
-  | .notInst t => .error (.typeError s!"can only concatenate deque (not \"{t}\") to deque")
+  | .notInst t => .error (.typeError s!"can only concatenate deque (not \"{tname200 t}\") to deque")
   | .inst src =>
     match d.copy with
     | .error e => .error e

@@ -32,9 +32,20 @@ def encDT (v : DateTimeV) : Json :=
   Json.arr #[toJson v.y, toJson v.m, toJson v.d, toJson v.t.h, toJson v.t.mi, toJson v.t.s,
     toJson v.t.us, encTz v.t.tz]
 
+/-- An int: a JSON number, or `[sign, k, d]` for `sign * 10 ** k + d` (an int of more than 4300
+digits, which `json.dumps` cannot write under the int/str digit limit). -/
+def getBigInt (x : Json) : Except String Int :=
+  match x.getInt? with
+  | .ok v => .ok v
+  | .error _ => do
+    let sg ← (← x.getArrVal? 0).getInt?
+    let k ← (← x.getArrVal? 1).getNat?
+    let d ← (← x.getArrVal? 2).getInt?
+    return sg * (10 : Int) ^ k + d
+
 def getIntArr (j : Json) (key : String) : Except String (Array Int) := do
   let arr ← (← field j key).getArr?
-  arr.mapM (·.getInt?)
+  arr.mapM getBigInt
 
 def getDelta (j : Json) (key : String) : Except String Delta := do
   let a ← getIntArr j key

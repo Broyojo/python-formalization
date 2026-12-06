@@ -1342,11 +1342,25 @@ def countLoop (it : Nat) (value : Obj) : Nat → Int → M Int
       let contained ← itemEqM item value
       countLoop it value fuel (if contained then count + 1 else count)
 
-/-- `memoryview_count_impl`, :2866-2899. -/
+/-- The last `Py_DECREF(iter)` of a local iterator: `memoryiter_dealloc` (:3602-3608) drops
+`it_seq`, so the iterator no longer keeps the view alive. -/
+def iterDrop (it : Nat) : M Unit :=
+  M.modify fun st => { st with iters := st.iters.set it { st.iters.getD it default with seq := Option.none } }
+
+/-- Run `x`, then `Py_DECREF(iter)` on every exit, the error ones included. -/
+def withIter {α : Type} (it : Nat) (x : M α) : M α := fun s =>
+  let p := x s
+  (p.1, (iterDrop it p.2).2)
+
+@[simp] theorem withIter_fst {α : Type} (it : Nat) (x : M α) (s : St) :
+    (withIter it x s).1 = (x s).1 := rfl
+
+/-- `memoryview_count_impl`, :2866-2899. `iter` is released on each of the three exits, the
+failed `next` (:2879), the failed comparison (:2893) and the end (:2897). -/
 def memoryviewCount (self : Nat) (value : Obj) : M Int := do
   let it ← memoryIter self
   let st ← M.get
-  countLoop it value ((st.iters.getD it default).length.toNat + 2) 0
+  withIter it (countLoop it value ((st.iters.getD it default).length.toNat + 2) 0)
 
 /-- The search loop of `memoryview_index_impl`, :2952-2975. -/
 def indexLoop (self : Nat) (value : Obj) : Nat → Int → Int → M Int

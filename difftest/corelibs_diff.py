@@ -5633,7 +5633,8 @@ def enumdc_gbody(rng, kind):
                                          ["const", ["str", "k"]], ["raises", "ValueError", "boom"]])]])
     if rng.random() < .08:
         body.append(["_ignore_", rng.choice([["str", "A B"], ["str", "C,D"], ["names", ["B"]], ["names", []],
-                                             ["int", 1]])])
+                                             ["int", 1], ["str", "A\x1cB"], ["str", "C\x1fD"],
+                                             ["str", "A\u3000B"]])])
     for _ in range(rng.randrange(0, 6)):
         k = rng.randrange(0, 40)
         if k < 28:
@@ -5758,7 +5759,8 @@ def enumdc_gcreate(rng):
         words = words + words[:1]
     r = rng.randrange(0, 3)
     if r == 0:
-        names = ["text", rng.choice([" ", ",", ", ", "  "]).join(words)]
+        names = ["text", rng.choice([" ", ",", ", ", "  ", "\x1c", "\x1f", ",\x1d", "\x1e ", "\x85", "\u3000",
+                                     "\u2028", "\x0b"]).join(words)]
     elif r == 1:
         names = ["seq", words]
     else:
@@ -12971,7 +12973,9 @@ warn_OPT_CATS = ["", "Warning", "UserWarning", "DeprecationWarning", "RuntimeWar
                  "x..Y", "os.", "warnings.Foo", " UserWarning ", "builtins.", "..X"]
 warn_OPT_MODS = ["", "mod", "a.b", "/x.*/", "/(/", "/a{4294967296}/", "__main__", "/"]
 warn_OPT_LINES = ["", "0", "5", "-1", "-0", "5_0", "٥", "x", "1.5", " 7 ", "+3", "_5",
-                  "99999999999999999999", "0x10", "１２", "5__0", "5_"]
+                  "99999999999999999999", "0x10", "１２", "5__0", "5_",
+                  # `\x1c`-`\x1f`: stripped by `str.strip()` around the field, refused by `int()` inside it
+                  "\x1c7", "7\x1f", "\x1c 7", "7\x1c5", "\x1d-1\x1e"]
 
 
 def warn_gen_opt(rng):

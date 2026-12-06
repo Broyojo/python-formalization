@@ -252,7 +252,8 @@ theorem countIsList_proven : CountIsList := by
     simp [treeOf, Function.comp_def]
   have hlen : ((newIter st self n [c]).iters.getD st.iters.length default).length = n := by
     simp [newIter, List.getD_eq_getElem?_getD]
-  simp only [memoryviewCount, M.bind_app, memoryIter_spec st self n d f [c] hL hf, M.get, hlen]
+  simp only [memoryviewCount, M.bind_app, memoryIter_spec st self n d f [c] hL hf, M.get, hlen,
+    withIter_fst]
   rw [hs]
   simp [show St.mv (newIter st self n [c]) self = st.mv self from rfl]
 

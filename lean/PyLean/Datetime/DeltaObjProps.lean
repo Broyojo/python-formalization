@@ -307,11 +307,18 @@ theorem map_val_tdObjOf {ty : TdCls} (x : Py Delta) :
 the twins agree on `NotImplemented` (two timedeltas, another object) and on the outcome of
 `timedelta * int`, `int * timedelta`, `timedelta * float` and `float * timedelta` (the int and
 float results being `TimedeltaOpsTwins` and `TimedeltaFloatOps`), and C's result is always of
-class `timedelta`. Precondition: the timedelta operands are valid (the type invariant). -/
+class `timedelta`; except that a product `t * n` whose day count has more than 4300 digits is
+the `ValueError` of the int/str digit limit in Python (formatting the day count for its
+`OverflowError` message) and an `OverflowError` in C. Precondition: the timedelta operands are
+valid (the type invariant). -/
 def TimedeltaMulDispatch : Prop :=
   ∀ l r : PlainOp, (l.isTd ∨ r.isTd) → l.Ok → r.Ok →
-    SameOutcome (deltaMultiplyPy l.op r.op) ((Option.map TdObjC.val) <$> deltaMultiplyC l.op r.op) ∧
-    (∀ o, deltaMultiplyC l.op r.op = .ok (some o) → o.cls = .base)
+    ((∀ a n, (l = .td a ∧ r = .int n) ∨ (l = .int n ∧ r = .td a) → DaysFmt (n * a.toUs)) →
+      SameOutcome (deltaMultiplyPy l.op r.op) ((Option.map TdObjC.val) <$> deltaMultiplyC l.op r.op)) ∧
+    (∀ o, deltaMultiplyC l.op r.op = .ok (some o) → o.cls = .base) ∧
+    (∀ a n, (l = .td a ∧ r = .int n) ∨ (l = .int n ∧ r = .td a) → ¬ DaysFmt (n * a.toUs) →
+      deltaMultiplyPy l.op r.op = .error (.valueError intStrLimitMsg) ∧
+      ((Option.map TdObjC.val) <$> deltaMultiplyC l.op r.op).raises "OverflowError")
 
 theorem cls_of_map {x : Py Delta} {o : TdObjC} (h : some <$> (tdObjOf .base <$> x) = (.ok (some o) : Py (Option TdObjC))) :
     o.cls = .base := by
@@ -321,6 +328,11 @@ theorem cls_of_map {x : Py Delta} {o : TdObjC} (h : some <$> (tdObjOf .base <$> 
     simp only [Functor.map, Except.map, Except.ok.injEq, Option.some.injEq] at h
     rw [← h, tdObjOf_cls]
 
+theorem some_err_raises {α : Type} (x : Py α) (h : x.raises "OverflowError") :
+    (some <$> x).raises "OverflowError" := by
+  obtain ⟨e, he, hc⟩ := h
+  exact ⟨e, by rw [he]; rfl, hc⟩
+
 theorem timedeltaMulDispatch_proven : TimedeltaMulDispatch := by
   intro l r hl hr ho
   have hops := timedeltaOpsTwins_proven
@@ -328,35 +340,45 @@ theorem timedeltaMulDispatch_proven : TimedeltaMulDispatch := by
   cases l with
   | td a =>
     cases r with
-    | td b => exact ⟨rfl, fun o h => by cases h⟩
+    | td b => exact ⟨fun _ => rfl, fun o h => (by cases h), fun _ _ h => (by simp at h)⟩
     | int n =>
       simp only [PlainOp.op, deltaMultiplyC, deltaMultiplyPy, tdMulPy]
       rw [multiplyIntExact, map_val_tdObjOf]
-      refine ⟨sameOutcome_some _ _ (hops a a n hr hr).2.2.2.2.1, fun o h => ?_⟩
-      exact cls_of_map h
+      refine ⟨fun hs => sameOutcome_some _ _ ((hops a a n hr hr).2.2.2.2.1 (hs a n (Or.inl ⟨rfl, rfl⟩))),
+        fun o h => cls_of_map h, fun a' n' h hD => ?_⟩
+      simp only [PlainOp.td.injEq, PlainOp.int.injEq, reduceCtorEq, false_and, or_false] at h
+      obtain ⟨e1, e2⟩ := h
+      subst e1 e2
+      obtain ⟨h1, h2⟩ := (hops a a n hr hr).2.2.2.2.2.1 hD
+      exact ⟨by show some <$> a.mulPy n = _; rw [h1]; rfl, some_err_raises _ h2⟩
     | float x =>
       simp only [PlainOp.op, deltaMultiplyC, deltaMultiplyPy, tdMulPy]
       rw [map_val_tdObjOf]
-      exact ⟨sameOutcome_some _ _ (hfl a x hr).1, fun o h => cls_of_map h⟩
-    | other => exact ⟨rfl, fun o h => by cases h⟩
+      exact ⟨fun _ => sameOutcome_some _ _ (hfl a x hr).1, fun o h => cls_of_map h, fun _ _ h => (by simp at h)⟩
+    | other => exact ⟨fun _ => rfl, fun o h => (by cases h), fun _ _ h => (by simp at h)⟩
   | int n =>
     cases r with
     | td a =>
       simp only [PlainOp.op, deltaMultiplyC, deltaMultiplyPy, tdMulPy]
       rw [multiplyIntExact, map_val_tdObjOf]
-      refine ⟨sameOutcome_some _ _ (hops a a n ho ho).2.2.2.2.1, fun o h => ?_⟩
-      exact cls_of_map h
+      refine ⟨fun hs => sameOutcome_some _ _ ((hops a a n ho ho).2.2.2.2.1 (hs a n (Or.inr ⟨rfl, rfl⟩))),
+        fun o h => cls_of_map h, fun a' n' h hD => ?_⟩
+      simp only [PlainOp.td.injEq, PlainOp.int.injEq, reduceCtorEq, false_and, false_or] at h
+      obtain ⟨e1, e2⟩ := h
+      subst e1 e2
+      obtain ⟨h1, h2⟩ := (hops a a n ho ho).2.2.2.2.2.1 hD
+      exact ⟨by show some <$> a.mulPy n = _; rw [h1]; rfl, some_err_raises _ h2⟩
     | _ => simp [PlainOp.isTd] at hl
   | float x =>
     cases r with
     | td a =>
       simp only [PlainOp.op, deltaMultiplyC, deltaMultiplyPy, tdMulPy]
       rw [map_val_tdObjOf]
-      exact ⟨sameOutcome_some _ _ (hfl a x ho).1, fun o h => cls_of_map h⟩
+      exact ⟨fun _ => sameOutcome_some _ _ (hfl a x ho).1, fun o h => cls_of_map h, fun _ _ h => (by simp at h)⟩
     | _ => simp [PlainOp.isTd] at hl
   | other =>
     cases r with
-    | td a => exact ⟨rfl, fun o h => by cases h⟩
+    | td a => exact ⟨fun _ => rfl, fun o h => (by cases h), fun _ _ h => (by simp at h)⟩
     | _ => simp [PlainOp.isTd] at hl
 
 theorem map_val_tdObjOf_inl {β : Type} {ty : TdCls} (x : Py Delta) :
@@ -410,7 +432,7 @@ theorem timedeltaTruedivDispatch_proven : TimedeltaTruedivDispatch := by
       | int n =>
         simp only [PlainOp.op, deltaTruedivideC, deltaTruedividePy, IntOperand.exact]
         rw [map_val_tdObjOf_inl]
-        exact sameOutcome_inl _ _ (hops a a n hr hr).2.2.2.2.2.2.1
+        exact sameOutcome_inl _ _ (hops a a n hr hr).2.2.2.2.2.2.2.1
       | float x =>
         simp only [PlainOp.op, deltaTruedivideC, deltaTruedividePy]
         rw [map_val_tdObjOf_inl]

@@ -1033,9 +1033,20 @@ def kwGet (args : List Val) (kw : List String) (n : String) : Option Val :=
   let npos := args.length - kw.length
   (kw.zip (args.drop npos)).lookup n
 
-/-- `str.split(sep)`, whitespace form. -/
+/-- `Py_UNICODE_ISSPACE` (`_PyUnicode_IsWhitespace`, Objects/unicodetype_db.h:6545-6581). -/
+def pyIsSpace (c : Char) : Bool :=
+  let n := c.toNat
+  (9 ≤ n && n ≤ 13) || (28 ≤ n && n ≤ 32) || n == 0x85 || n == 0xA0 || n == 0x1680 ||
+  (0x2000 ≤ n && n ≤ 0x200A) || n == 0x2028 || n == 0x2029 || n == 0x202F || n == 0x205F ||
+  n == 0x3000
+
+/-- `str.split()`, whitespace form: runs of `Py_UNICODE_ISSPACE` characters separate. -/
 def splitWs (s : String) : List String :=
-  (s.split Char.isWhitespace).toList.map (fun x => x.toString) |>.filter (· != "")
+  (s.split pyIsSpace).toList.map (fun x => x.toString) |>.filter (· != "")
+
+/-- `str.strip()`: `Py_UNICODE_ISSPACE` characters off both ends. -/
+def stripWs (s : String) : String :=
+  String.ofList ((s.toList.dropWhile pyIsSpace).reverse.dropWhile pyIsSpace).reverse
 
 /-- First position of an element equal to `x`. -/
 def indexOfEq (x : Val) : Nat → List Val → RM (Option Nat)
@@ -1213,21 +1224,37 @@ def callMethod (tp name : String) (self0 : Val) (args : List Val) (kw : List Str
         | .str x => pure x
         | _ => do typeError s!"sequence item {i}: expected str instance, {← tpName p} found"
       pure (.str (joinStrs s strs))
-    | "upper", [] => pure (.str s.toUpper)
-    | "lower", [] => pure (.str s.toLower)
-    | "strip", [] => pure (.str s.trimAscii.toString)
+    -- Scope: these methods are the machine's runtime support for the programs of its difftest,
+    -- not a model of `Objects/unicodeobject.c` (no registry entry credits a `str` method to the
+    -- machine; `UnicodeObj` and `StrSearch` model them). Case mapping and `isdigit` know ASCII
+    -- only, so on other text they stop with a fault instead of answering wrongly.
+    | "upper", [] =>
+      if s.toList.all (·.toNat < 128) then pure (.str s.toUpper)
+      else fault "str.upper of non-ASCII text is not modelled"
+    | "lower", [] =>
+      if s.toList.all (·.toNat < 128) then pure (.str s.toLower)
+      else fault "str.lower of non-ASCII text is not modelled"
+    | "strip", [] => pure (.str (stripWs s))
     | "split", [] =>
       mkList ((splitWs s).map .str)
     | "split", [.str sep] =>
-      mkList ((s.splitOn sep).map .str)
+      if sep == "" then valueError "empty separator"
+      else mkList ((s.splitOn sep).map .str)
     | "replace", [.str a, .str b] =>
-      pure (.str (joinStrs b (s.splitOn a)))
+      -- an empty `a` matches before every character and at the end (`replace`, unicodeobject.c)
+      if a == "" then pure (.str (b ++ String.join (s.toList.map fun c => String.singleton c ++ b)))
+      else pure (.str (joinStrs b (s.splitOn a)))
     | "startswith", [.str p] => pure (.bool (s.startsWith p))
     | "endswith", [.str p] => pure (.bool (s.endsWith p))
     | "find", [.str p] =>
-      let parts := s.splitOn p
-      if parts.length > 1 then pure (.int (parts.headD "").length) else pure (.int (-1))
-    | "isdigit", [] => pure (.bool (s != "" && s.toList.all Char.isDigit))
+      -- the empty string is found at 0
+      if p == "" then pure (.int 0)
+      else
+        let parts := s.splitOn p
+        if parts.length > 1 then pure (.int (parts.headD "").length) else pure (.int (-1))
+    | "isdigit", [] =>
+      if s.toList.all (·.toNat < 128) then pure (.bool (s != "" && s.toList.all Char.isDigit))
+      else fault "str.isdigit of non-ASCII text is not modelled"
     | _, _ => typeError s!"str.{name}: unsupported arguments"
   | "set", "add" =>
     match args with

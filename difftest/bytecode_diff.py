@@ -323,11 +323,13 @@ def p_scope(r):
 
 def p_exc(r):
     kinds = ["ValueError('v')", "KeyError('k')", "TypeError", "ZeroDivisionError('z')", "StopIteration(5)", "RuntimeError()",
-             "1", "'x'", "None", "Exception('a', 'b')", "AttributeError('at')"]
+             "1", "'x'", "None", "Exception('a', 'b')", "AttributeError('at')", "ImportCycleError('c')",
+             "_IncompleteInputError('i')"]
     e = r.choice(kinds)
     # `T(...)`: a tuple subclass, which `_PyEval_CheckExceptTypeValid` and
     # `PyErr_GivenExceptionMatches` take item by item (`PyTuple_Check`)
     h = r.choice(["ValueError", "(KeyError, TypeError)", "Exception", "BaseException", "ArithmeticError", "1", "(1, 2)", "()", "LookupError",
+                  "ImportError", "SyntaxError",
                   "T((KeyError, ValueError))", "T((ValueError,))", "T(())", "T((1,))", "T((KeyError, T((ValueError,))))"])
     t = r.choice([
         f"try:\n    raise {e}\nexcept {h} as x:\n    print('h', repr(x))\nelse:\n    print('else')\nfinally:\n    print('f')\n",
@@ -464,6 +466,9 @@ def p_strs(r):
         "print('a' 'b', 'a' * 2, 'abc'[1], 'abc'[-1], 'a' in 'abc', 'x' + 'y')",
         "print(repr('a\\n'), repr(\"it's\"), repr('\"'), str(1.5), repr(1e22), 1e16, 1.0, 0.1 + 0.2, -0.0)",
         "print(', '.join(['a', 'b']), 'A'.lower(), 'a'.upper(), ' a '.strip(), 'a b'.split(), 'ab'.startswith('a'))\n" + guarded("print(', '.join([1]))"),
+        # the empty needle and separators other than space, tab, CR and LF
+        "print('abc'.find(''), ''.find(''), 'abc'.find('c'), 'ab'.replace('', '-'), 'a\\x0bb\\x1cc\\u3000d'.split(), "
+        "repr('\\x1f a\\x0c\\x85'.strip()), 'a,b'.split(','))\n" + guarded("print('ab'.split(''))"),
         "print(1 == 1.0, 2**53 == 2.0**53, 2**53 + 1 == 2.0**53, 1 < 1.5, True + 1, 3 / 2, 7 // 2, -7 // 2, -7 % 3, 2**-1)",
         "print(10**20 / 3, 1 / 3, 2**64 * 2**64, -(2**63) - 1, (2**31) * (2**31), 2**30 + 2**30, 1 << 40, -1 >> 3, 5 & -2, 5 | -2, 5 ^ -2)",
         "print(1e300 * 1e300, -1e300 * 1e300, 1.5 + 1, 2 * 1.5, 1.5 - 2, 1e16 + 1, 0.1 * 3)",

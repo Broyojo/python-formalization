@@ -114,7 +114,7 @@ theorem timedeltaNumPyInt_proven : TimedeltaNumPyInt := by
   · rename_i x hx
     rw [hr]
     simp only [Int.add_assoc]
-    rfl
+    try rfl
 
 /-! ### Ints and integral-valued floats -/
 
@@ -308,7 +308,7 @@ theorem deltaNumPy_rep (a1 a2 a3 a4 a5 a6 a7 : TdNum) (days seconds microseconds
   simp only [deltaNumPy, hc, hw, hd, hm60, hh36, hmh, hss, hms, huu, hds, hsec, hmic, deltaPy, bind, Except.bind,
     pure, Except.pure]
   simp only [Int.add_assoc]
-  rfl
+  try rfl
 
 /-- `accum` on an int or an integral float adds `n * factor` exactly and leaves `leftover`
 alone (`modf` gives a zero fractional part, so the `fracpart == 0.0` early return is taken). -/
@@ -384,6 +384,8 @@ theorem timedeltaIntegralFloatTwins_proven : TimedeltaIntegralFloatTwins := by
   have hc := deltaNumC_rep _ _ _ _ _ _ _ _ _ _ _ _ _ _ r1 r2 r3 r4 r5 r6 r7
   refine ⟨hp, hc, ?_⟩
   rw [hp, hc]
-  exact timedeltaCtorTwins_proven _ _ _ _ _ _ _
+  unfold Small31 at b1 b2 b3 b4 b5 b6 b7
+  exact (timedeltaCtorTwins_proven _ _ _ _ _ _ _).1
+    (daysFmt_of_small _ (by unfold totalUs; omega) (by unfold totalUs; omega))
 
 end PyLean.Datetime

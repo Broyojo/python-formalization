@@ -38,6 +38,63 @@ def Delta.Valid (t : Delta) : Prop :=
 
 instance (t : Delta) : Decidable t.Valid := by unfold Delta.Valid; infer_instance
 
+/-! ### The int/str digit limit -/
+
+/-- `_MAX_STR_DIGITS_ERROR_FMT_TO_STR`, `Objects/longobject.c:33`, at the default limit
+`sys.get_int_max_str_digits() == 4300`. -/
+def intStrLimitMsg : String :=
+  "Exceeds the limit (4300 digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit"
+
+/-- Does `str(x)` exceed the digit limit? More than 4300 decimal digits without the sign
+(`long_to_decimal_string_internal`, `Objects/longobject.c:2207-2216`; the pre-check at
+:2125-2134 only fires for values that also fail this one). `intStrTooLong_iff`: exactly when
+`10 ** 4300 ≤ |x|`. -/
+def intStrTooLong (x : Int) : Bool := decide (4300 < (Nat.toDigits 10 x.natAbs).length)
+
+theorem intStrTooLong_iff (x : Int) : intStrTooLong x = true ↔ 10 ^ 4300 ≤ x.natAbs := by
+  have h := Nat.length_toDigits_le_iff (b := 10) (k := 4300) (n := x.natAbs) (by decide) (by decide)
+  unfold intStrTooLong
+  rw [decide_eq_true_iff, ← Nat.not_le, h, Nat.not_lt]
+
+/-- Formatting the int `x` into an error message (`%d`, or `{x}` in an f-string, both through
+`_PyLong_FormatWriter`), which raises `ValueError` when `x` has more than 4300 decimal digits
+(`intStrTooLong`). Otherwise the message is `mk (str x)`. -/
+def fmtIntErr {α : Type} (x : Int) (mk : String → PyExc) : Py α :=
+  if intStrTooLong x then .error (.valueError intStrLimitMsg) else .error (mk (toString x))
+
+@[simp] theorem dt_toString_str (x : String) : toString x = x := rfl
+
+theorem fmtIntErr_small {α : Type} (x : Int) (mk : String → PyExc) (h : x.natAbs < 10 ^ 4300) :
+    (fmtIntErr x mk : Py α) = .error (mk (toString x)) := by
+  have : intStrTooLong x = false := by
+    cases e : intStrTooLong x
+    · rfl
+    · exact absurd ((intStrTooLong_iff x).1 e) (Nat.not_le.2 h)
+  simp [fmtIntErr, this]
+
+theorem fmtIntErr_big {α : Type} (x : Int) (mk : String → PyExc) (h : 10 ^ 4300 ≤ x.natAbs) :
+    (fmtIntErr x mk : Py α) = .error (.valueError intStrLimitMsg) := by
+  simp [fmtIntErr, (intStrTooLong_iff x).2 h]
+
+/-- Every `fmtIntErr` raises: the digit-limit `ValueError` or `mk`'s exception. -/
+theorem fmtIntErr_cases {α : Type} (x : Int) (mk : String → PyExc) :
+    (fmtIntErr x mk : Py α) = .error (.valueError intStrLimitMsg) ∨
+      (fmtIntErr x mk : Py α) = .error (mk (toString x)) := by
+  unfold fmtIntErr; split
+  · exact Or.inl rfl
+  · exact Or.inr rfl
+
+/-- An int past the digit limit is far outside every field range. -/
+theorem limit_big (x : Int) (h : 10 ^ 4300 ≤ x.natAbs) : 10000000 < x.natAbs :=
+  Nat.lt_of_lt_of_le (by decide : 10000000 < 10 ^ 8) (Nat.le_trans (Nat.pow_le_pow_right (by decide) (by decide)) h)
+
+/-- An int of magnitude at most `2**64` is far from the digit limit. -/
+theorem natAbs_lt_limit (x : Int) (h : x.natAbs ≤ 2 ^ 64) : x.natAbs < 10 ^ 4300 := by
+  have h2 : (2 : Nat) ^ 64 < 10 ^ 4300 :=
+    Nat.lt_of_lt_of_le (by decide : (2 : Nat) ^ 64 < 10 ^ 20) (Nat.pow_le_pow_right (by decide) (by decide))
+  generalize 10 ^ 4300 = N at h2 ⊢
+  omega
+
 /-! ### Pure Python -/
 
 /-- `timedelta(days, seconds, microseconds, milliseconds, minutes, hours,
@@ -65,8 +122,8 @@ def deltaPy (days seconds microseconds milliseconds minutes hours weeks : Int) :
   let us := microseconds % 1000000
   let d := d + s / 86400
   let s := s % 86400
-  -- :760-761
-  if d.natAbs > 999999999 then .error (.overflowError s!"timedelta # of days is too large: {d}")
+  -- :760-761; `"%d" % d` raises the digit-limit `ValueError` for a `d` of more than 4300 digits
+  if d.natAbs > 999999999 then fmtIntErr d (fun t => .overflowError s!"timedelta # of days is too large: {t}")
   else .ok ⟨d, s, us⟩
 
 /-- `timedelta(0, 0, us)`. -/

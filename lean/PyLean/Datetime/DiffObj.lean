@@ -152,6 +152,12 @@ def decArg (j : Json) : Except String Arg := do
     let a ← j.getArr?
     match ← (a.getD 0 .null).getStr? with
     | "i" => return .int (← (a.getD 1 .null).getInt?)
+    -- `["I", sign, k, d]`: the int `sign * 10 ** k + d`, past the 4300 digits `json` can write
+    | "I" =>
+      let sg ← (a.getD 1 .null).getInt?
+      let k ← (a.getD 2 .null).getNat?
+      let d ← (a.getD 3 .null).getInt?
+      return .int (sg * (10 : Int) ^ k + d)
     | "b" => return .bytes ((← (a.getD 1 .null).getArr?).toList.map (fun x => (x.getNat?).toOption.getD 0))
     | "s" => return .str ((← (a.getD 1 .null).getArr?).toList.map (fun x => (x.getNat?).toOption.getD 0))
     | "tz" =>

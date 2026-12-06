@@ -133,7 +133,7 @@ def builtinExceptions : List String :=
   ["BaseException", "Exception", "ArithmeticError", "AssertionError", "AttributeError",
    "BaseExceptionGroup", "BufferError", "EOFError", "ExceptionGroup", "FloatingPointError",
    "GeneratorExit", "ImportError", "IndexError", "KeyError", "KeyboardInterrupt", "LookupError",
-   "MemoryError", "ModuleNotFoundError", "NameError", "NotImplementedError", "OSError",
+   "MemoryError", "ModuleNotFoundError", "ImportCycleError", "_IncompleteInputError", "NameError", "NotImplementedError", "OSError",
    "OverflowError", "RecursionError", "ReferenceError", "RuntimeError", "StopAsyncIteration",
    "StopIteration", "SyntaxError", "SystemError", "SystemExit", "TimeoutError", "TypeError",
    "UnboundLocalError", "UnicodeError", "ValueError", "Warning", "UserWarning",

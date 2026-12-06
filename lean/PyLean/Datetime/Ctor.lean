@@ -110,7 +110,7 @@ def checkDateFieldsArgPy (year month day : Arg) : Py (Int × Int × Int) := do
   let y ← pyIndex year
   let m ← pyIndex month
   let d ← pyIndex day
-  checkDate y m d
+  checkDatePy y m d
 
 /-- `fold not in (0, 1)`, _pydatetime.py:605-606, on any object: the tuple test compares
 with `==` (no `_index`), so an int is accepted when it is 0 or 1 and a float when it equals
@@ -130,7 +130,7 @@ def checkTimeFieldsArgPy (hour minute second us fold : Arg) : Py (Int × Int × 
   let mi ← pyIndex minute
   let s ← pyIndex second
   let u ← pyIndex us
-  let (h, mi, s, u) ← checkTime h mi s u
+  let (h, mi, s, u) ← checkTimePy h mi s u
   checkFoldArgPy fold
   return (h, mi, s, u, fold)
 

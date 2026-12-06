@@ -27,6 +27,7 @@ import os
 import random
 import re
 import struct
+import token
 import sys
 import tokenize
 import types as _types
@@ -899,7 +900,24 @@ COOKIES = ["# coding: latin-1\n", "#coding=utf-8\n", "# -*- coding: ascii -*-\n"
            "", "\n", "# nothing\n", "#\r# coding: ascii\n", "#\r\n# coding: ascii\r\n"]
 
 
+def gen_untok_toks(rng):
+    """Hand-built tokens for `Untokenizer.untokenize`: an FSTRING_MIDDLE with a brace that may end
+    in a line break (`\r\n` is one break to `splitlines`, Lib/tokenize.py:258), then a token on
+    the next line, at a column the brace escaping may or may not have moved the end past."""
+    body = rng.choice(["a{", "{", "a}", "}}", "a{b", "ab"]) + rng.choice(["\r\n", "\n", "\r", "", "\x0b"])
+    lines = body.splitlines()
+    erow = 1 + body.count("\n") + body.replace("\r\n", "\n").count("\r") + body.count("\x0b")
+    ecol = 0 if body and body[-1] in "\r\n\x0b" else len(lines[-1]) if lines else 0
+    toks = [[token.FSTRING_MIDDLE, [ord(c) for c in body], 1, 0, erow, ecol]]
+    if rng.random() < 0.9:
+        col = rng.choice([0, 1, 2, ecol, ecol + 1])
+        toks.append([token.NAME, [ord("x")], erow, col, erow, col + 1])
+    return toks
+
+
 def gen_case_lex(rng):
+    if rng.random() < 0.05:
+        return {"mod": "pygrammar", "fn": "lex.untokenize_toks", "toks": gen_untok_toks(rng)}
     r = rng.random()
     if r < 0.1:
         return {"mod": "pygrammar", "fn": "lex.cookie", "src": list(rng.choice(COOKIES).encode())}
@@ -933,6 +951,12 @@ def run_python_lex(c):
         except SyntaxError as e:
             enc = e.msg.rsplit(": ", 1)[1]
         return {"ok": [ord(x) for x in enc]}
+    if c["fn"] == "lex.untokenize_toks":
+        toks = [(t[0], "".join(map(chr, t[1])), (t[2], t[3]), (t[4], t[5]), "") for t in c["toks"]]
+        try:
+            return {"ok": [ord(x) for x in tokenize.Untokenizer().untokenize(toks)]}
+        except (ValueError, IndexError):
+            return {"ok": None}
     if c["fn"] == "lex.untokenize":
         text = "".join(map(chr, c["text"]))
         try:

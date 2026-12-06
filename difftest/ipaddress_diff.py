@@ -50,6 +50,18 @@ def rand_snet(rng, bits):
     return [a, p, rand_scope(rng, bits)]
 
 
+# Ints around the int/str digit limit (4300 digits), which the error messages format with %d/%r.
+# JSON cannot carry them (json.dumps hits the same limit), so they travel as [sign, k, d] for
+# sign * 10**k + d; `big` turns that back into the int.
+def gen_big(rng):
+    return [rng.choice([1, -1]), rng.choice([4299, 4299, 4300, 4300, 4301, 5000]),
+            rng.choice([0, 0, 1, -1, 12345])]
+
+
+def big(x):
+    return x[0] * 10**x[1] + x[2] if isinstance(x, list) else x
+
+
 def edge_int(rng, lo, hi):
     return rng.choice([lo, hi, lo - 1, hi + 1, 0, 1, -1, rng.randint(lo, hi)])
 
@@ -74,6 +86,8 @@ def gen_v4(rng):
             s = s + rng.choice(["\n", " ", ".", "%"])
         return ["str", s]
     if k < 0.88:
+        if rng.random() < 0.15:
+            return ["int", gen_big(rng)]
         return ["int", rng.choice([-1, 0, 2**32 - 1, 2**32, -(2**40), 2**64, rng.randrange(2**32)])]
     return ["bytes", [rng.randrange(256) for _ in range(rng.choice([4, 4, 3, 5, 0, 16]))]]
 
@@ -210,12 +224,16 @@ def gen_addr_arg(rng, bits):
         return ["str", gen_v6(rng) if rng.random() < 0.6 else gen_v6_spelling(rng)]
     if k < 0.8:
         top = (1 << bits) - 1
+        if rng.random() < 0.15:
+            return ["int", gen_big(rng)]
         return ["int", rng.choice([-1, 0, top, top + 1, -(2**200), 2**200, rng.randrange(top + 1)])]
     return ["bytes", [rng.randrange(256) for _ in range(rng.choice([16, 16, 15, 17, 4, 0, 1]))]]
 
 
 def gen_mask_arg(rng, bits):
     if rng.random() < 0.3:
+        if rng.random() < 0.15:
+            return ["int", gen_big(rng)]
         return ["int", rng.choice([-1, 0, 1, bits - 1, bits, bits + 1, 2**64, rng.randint(-5, bits + 5)])]
     if rng.random() < 0.35:
         p = rng.randint(0, bits + 3)
@@ -348,6 +366,8 @@ def gen_case(rng):
     elif fn == "mknet":
         c.update(addr=edge_int(rng, 0, (1 << bits) - 1) if rng.random() < 0.3 else edge_addr(rng, bits),
                  prefixlen=edge_int(rng, 0, bits))
+        if rng.random() < 0.1:
+            c[rng.choice(["addr", "prefixlen"])] = gen_big(rng)
     elif fn in ("subnets", "supernet"):
         net = rand_snet(rng, bits)
         c.update(net=net, diff=1 if rng.random() < 0.5 else edge_int(rng, -2, bits + 2),
@@ -446,7 +466,7 @@ def make_mask_arg(arg):
         return {"NoneType": None, "float": 8.5, "tuple": (8,)}[arg[1]]
     if kind == "unhashable":
         return UNHASHABLE[arg[1]][1]()
-    return arg[1]
+    return big(arg[1])
 
 
 class _NoHash:
@@ -500,7 +520,7 @@ def unhashable_case(key):
 
 def make_arg(arg):
     kind, val = arg
-    return bytes(val) if kind == "bytes" else val
+    return bytes(val) if kind == "bytes" else big(val) if kind == "int" else val
 
 
 def run_python(c):
@@ -566,7 +586,7 @@ def run_python(c):
             v = [enc_net(n) for n in ipaddress.summarize_address_range(
                 make_operand(c["first"]), make_operand(c["last"]))]
         elif fn == "mknet":
-            v = enc_net(Net((c["addr"], c["prefixlen"])))
+            v = enc_net(Net((big(c["addr"]), big(c["prefixlen"]))))
         elif fn == "subnets":
             v = [enc_net(n) for n in mk(c["net"]).subnets(c["diff"], c["new_prefix"])]
         elif fn == "supernet":

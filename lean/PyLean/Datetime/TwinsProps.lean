@@ -50,16 +50,25 @@ theorem daysInMonth_proven : DaysInMonth := by
 
 /-! ### `_check_date_fields` and `_check_time_fields` -/
 
-/-- `_check_date_fields` (after `_index`) against C `check_date_args`, for every int triple:
-the same result and the same message, so the same check order (year, month, day). It
-succeeds exactly on valid dates, returns the fields unchanged, and raises `ValueError`
-otherwise. With `DaysInMonth`, `ValidDate` is the Gregorian calendar. -/
+/-- `_check_date_fields` (after `_index`) against C `check_date_args`, for every int triple
+of at most 4300 digits each: the same result and the same message, so the same check order
+(year, month, day). It succeeds exactly on valid dates, returns the fields unchanged, and
+raises `ValueError` otherwise; an offending int of more than 4300 digits raises the
+`ValueError` of the int/str digit limit instead of the range message, since the message
+f-string formats it (C's clinic refuses such an int before the check). With `DaysInMonth`,
+`ValidDate` is the Gregorian calendar. -/
 def CheckDateFields : Prop :=
   ∀ y m d : Int,
-    checkDate y m d = (do checkDateArgsC y m d; return (y, m, d)) ∧
-    ((∃ r, checkDate y m d = .ok r) ↔ ValidDate y m d) ∧
-    (∀ r, checkDate y m d = .ok r → r = (y, m, d)) ∧
-    (¬ ValidDate y m d → (checkDate y m d).raises "ValueError")
+    (y.natAbs < 10 ^ 4300 → m.natAbs < 10 ^ 4300 → d.natAbs < 10 ^ 4300 →
+      checkDatePy y m d = (do checkDateArgsC y m d; return (y, m, d))) ∧
+    ((∃ r, checkDatePy y m d = .ok r) ↔ ValidDate y m d) ∧
+    (∀ r, checkDatePy y m d = .ok r → r = (y, m, d)) ∧
+    (¬ ValidDate y m d → (checkDatePy y m d).raises "ValueError") ∧
+    (10 ^ 4300 ≤ y.natAbs → checkDatePy y m d = .error (.valueError intStrLimitMsg)) ∧
+    (MINYEAR ≤ y ∧ y ≤ MAXYEAR → 10 ^ 4300 ≤ m.natAbs →
+      checkDatePy y m d = .error (.valueError intStrLimitMsg)) ∧
+    (MINYEAR ≤ y ∧ y ≤ MAXYEAR → 1 ≤ m ∧ m ≤ 12 → 10 ^ 4300 ≤ d.natAbs →
+      checkDatePy y m d = .error (.valueError intStrLimitMsg))
 
 theorem checkDate_err (y m d : Int) (h : ¬ ValidDate y m d) : (checkDate y m d).raises "ValueError" := by
   unfold ValidDate at h
@@ -73,28 +82,79 @@ theorem checkDate_err (y m d : Int) (h : ¬ ValidDate y m d) : (checkDate y m d)
       · exact ⟨_, rfl, rfl⟩
       · exfalso; apply h; unfold MINYEAR MAXYEAR at *; omega
 
+theorem daysInMonth_le (y m : Int) (h1 : 1 ≤ m) (h2 : m ≤ 12) : daysInMonth y m ≤ 31 := by
+  unfold daysInMonth daysInMonthTable
+  rcases (by omega : m = 1 ∨ m = 2 ∨ m = 3 ∨ m = 4 ∨ m = 5 ∨ m = 6 ∨ m = 7 ∨ m = 8 ∨ m = 9 ∨
+    m = 10 ∨ m = 11 ∨ m = 12) with h | h | h | h | h | h | h | h | h | h | h | h <;>
+    subst h <;> cases isLeap y <;> decide
+
 theorem checkDateFields_proven : CheckDateFields := by
   intro y m d
-  refine ⟨checkDate_eq_C y m d, ⟨fun ⟨r, hr⟩ => (checkDate_inv y m d r hr).1,
-    fun hv => ⟨_, checkDate_ok y m d hv⟩⟩, fun r hr => (checkDate_inv y m d r hr).2,
-    checkDate_err y m d⟩
+  refine ⟨fun hy hm hd => by rw [checkDatePy_eq y m d hy hm hd]; exact checkDate_eq_C y m d,
+    ⟨fun ⟨r, hr⟩ => (checkDate_inv y m d r ((checkDatePy_ok_iff _ _ _ _).1 hr)).1,
+      fun hv => ⟨_, (checkDatePy_ok_iff _ _ _ _).2 (checkDate_ok y m d hv)⟩⟩,
+    fun r hr => (checkDate_inv y m d r ((checkDatePy_ok_iff _ _ _ _).1 hr)).2,
+    fun hv => checkDatePy_raises _ _ _ (checkDate_err y m d hv), fun h => ?_, fun hy h => ?_,
+    fun hy hm h => ?_⟩
+  · have := limit_big y h
+    unfold checkDatePy
+    rw [if_pos (by unfold MINYEAR MAXYEAR; omega), fmtIntErr_big _ _ h]
+  · have := limit_big m h
+    unfold checkDatePy
+    rw [if_neg (not_not_intro hy), if_pos (by omega), fmtIntErr_big _ _ h]
+  · have := limit_big d h
+    have hdim := daysInMonth_le y m hm.1 hm.2
+    unfold checkDatePy
+    rw [if_neg (not_not_intro hy), if_neg (not_not_intro hm)]
+    dsimp only
+    rw [if_pos (by omega), fmtIntErr_big _ _ h]
 
 /-- `_check_time_fields` (after `_index`) against C `check_time_args`, for every int
-quintuple: the same result and message (so the order hour, minute, second, microsecond,
-fold); it succeeds exactly when `0 <= hour <= 23`, `0 <= minute, second <= 59`,
-`0 <= microsecond <= 999999` and `fold` is 0 or 1, and raises `ValueError` otherwise. -/
+quintuple whose four fields have at most 4300 digits each: the same result and message (so the
+order hour, minute, second, microsecond, fold); it succeeds exactly when `0 <= hour <= 23`,
+`0 <= minute, second <= 59`, `0 <= microsecond <= 999999` and `fold` is 0 or 1, and raises
+`ValueError` otherwise; an offending field of more than 4300 digits raises the `ValueError`
+of the int/str digit limit instead of the range message (its f-string formats it). -/
 def CheckTimeFields : Prop :=
   ∀ h m s us fold : Int,
-    checkTimeFieldsPy h m s us fold = (do checkTimeArgsC h m s us fold; return (h, m, s, us, fold)) ∧
+    (h.natAbs < 10 ^ 4300 → m.natAbs < 10 ^ 4300 → s.natAbs < 10 ^ 4300 → us.natAbs < 10 ^ 4300 →
+      checkTimeFieldsPy h m s us fold = (do checkTimeArgsC h m s us fold; return (h, m, s, us, fold))) ∧
     ((∃ r, checkTimeFieldsPy h m s us fold = .ok r) ↔
       (0 ≤ h ∧ h ≤ 23 ∧ 0 ≤ m ∧ m ≤ 59 ∧ 0 ≤ s ∧ s ≤ 59 ∧ 0 ≤ us ∧ us ≤ 999999 ∧
         (fold = 0 ∨ fold = 1))) ∧
-    ((∃ r, checkTimeFieldsPy h m s us fold = .ok r) ∨ (checkTimeFieldsPy h m s us fold).raises "ValueError")
+    ((∃ r, checkTimeFieldsPy h m s us fold = .ok r) ∨ (checkTimeFieldsPy h m s us fold).raises "ValueError") ∧
+    (10 ^ 4300 ≤ h.natAbs → checkTimeFieldsPy h m s us fold = .error (.valueError intStrLimitMsg)) ∧
+    (0 ≤ h ∧ h ≤ 23 → 10 ^ 4300 ≤ m.natAbs →
+      checkTimeFieldsPy h m s us fold = .error (.valueError intStrLimitMsg)) ∧
+    (0 ≤ h ∧ h ≤ 23 → 0 ≤ m ∧ m ≤ 59 → 10 ^ 4300 ≤ s.natAbs →
+      checkTimeFieldsPy h m s us fold = .error (.valueError intStrLimitMsg)) ∧
+    (0 ≤ h ∧ h ≤ 23 → 0 ≤ m ∧ m ≤ 59 → 0 ≤ s ∧ s ≤ 59 → 10 ^ 4300 ≤ us.natAbs →
+      checkTimeFieldsPy h m s us fold = .error (.valueError intStrLimitMsg))
 
-theorem checkTimeFields_proven : CheckTimeFields := by
-  intro h m s us fold
-  have main : checkTimeFieldsPy h m s us fold = (do checkTimeArgsC h m s us fold; return (h, m, s, us, fold)) := by
-    unfold checkTimeFieldsPy checkTime checkTimeArgsC checkFold
+theorem checkTimeFieldsPy_rel (h m s us fold : Int) :
+    (∀ r, checkTimeFieldsPy h m s us fold = .ok r ↔ checkTimeFieldsPlain h m s us fold = .ok r) ∧
+    ((checkTimeFieldsPlain h m s us fold).raises "ValueError" →
+      (checkTimeFieldsPy h m s us fold).raises "ValueError") := by
+  unfold checkTimeFieldsPy checkTimeFieldsPlain
+  cases hp : checkTime h m s us with
+  | ok r =>
+    rw [(checkTimePy_cases h m s us).1 r hp]
+    exact ⟨fun _ => Iff.rfl, id⟩
+  | error e =>
+    rcases (checkTimePy_cases h m s us).2.1 e hp with h' | h' <;> rw [h']
+    · exact ⟨fun _ => Iff.rfl, id⟩
+    · refine ⟨fun r => ⟨fun hr => ?_, fun hr => ?_⟩, fun _ => ⟨_, rfl, rfl⟩⟩ <;>
+        simp [bind, Except.bind] at hr
+
+theorem checkTimeFieldsPlain_spec (h m s us fold : Int) :
+    checkTimeFieldsPlain h m s us fold = (do checkTimeArgsC h m s us fold; return (h, m, s, us, fold)) ∧
+    ((∃ r, checkTimeFieldsPlain h m s us fold = .ok r) ↔
+      (0 ≤ h ∧ h ≤ 23 ∧ 0 ≤ m ∧ m ≤ 59 ∧ 0 ≤ s ∧ s ≤ 59 ∧ 0 ≤ us ∧ us ≤ 999999 ∧
+        (fold = 0 ∨ fold = 1))) ∧
+    ((∃ r, checkTimeFieldsPlain h m s us fold = .ok r) ∨
+      (checkTimeFieldsPlain h m s us fold).raises "ValueError") := by
+  have main : checkTimeFieldsPlain h m s us fold = (do checkTimeArgsC h m s us fold; return (h, m, s, us, fold)) := by
+    unfold checkTimeFieldsPlain checkTime checkTimeArgsC checkFold
     by_cases h1 : 0 ≤ h ∧ h ≤ 23
     · rw [if_neg (not_not_intro h1), if_neg (by omega : ¬(h < 0 ∨ h > 23))]
       by_cases h2 : 0 ≤ m ∧ m ≤ 59
@@ -138,6 +198,34 @@ theorem checkTimeFields_proven : CheckTimeFields := by
           · split
             · exact Or.inr ⟨_, rfl, rfl⟩
             · exact Or.inl ⟨_, rfl⟩
+
+theorem checkTimeFields_proven : CheckTimeFields := by
+  intro h m s us fold
+  obtain ⟨main, hiff, hor⟩ := checkTimeFieldsPlain_spec h m s us fold
+  obtain ⟨hok, hraise⟩ := checkTimeFieldsPy_rel h m s us fold
+  have hex : (∃ r, checkTimeFieldsPy h m s us fold = .ok r) ↔ (∃ r, checkTimeFieldsPlain h m s us fold = .ok r) :=
+    ⟨fun ⟨r, hr⟩ => ⟨r, (hok r).1 hr⟩, fun ⟨r, hr⟩ => ⟨r, (hok r).2 hr⟩⟩
+  refine ⟨fun a b c d => ?_, hex.trans hiff, ?_, fun hb => ?_, fun h1 hb => ?_, fun h1 h2 hb => ?_,
+    fun h1 h2 h3 hb => ?_⟩
+  · unfold checkTimeFieldsPy
+    rw [checkTimePy_eq h m s us a b c d]
+    exact main
+  · rcases hor with hr | hr
+    · exact Or.inl (hex.2 hr)
+    · exact Or.inr (hraise hr)
+  · have := limit_big h hb
+    unfold checkTimeFieldsPy checkTimePy
+    rw [if_pos (by omega), fmtIntErr_big _ _ hb]; rfl
+  · have := limit_big m hb
+    unfold checkTimeFieldsPy checkTimePy
+    rw [if_neg (not_not_intro h1), if_pos (by omega), fmtIntErr_big _ _ hb]; rfl
+  · have := limit_big s hb
+    unfold checkTimeFieldsPy checkTimePy
+    rw [if_neg (not_not_intro h1), if_neg (not_not_intro h2), if_pos (by omega), fmtIntErr_big _ _ hb]; rfl
+  · have := limit_big us hb
+    unfold checkTimeFieldsPy checkTimePy
+    rw [if_neg (not_not_intro h1), if_neg (not_not_intro h2), if_neg (not_not_intro h3), if_pos (by omega),
+      fmtIntErr_big _ _ hb]; rfl
 
 /-! ### `_check_tzinfo_arg` -/
 
@@ -239,7 +327,7 @@ theorem dateRepr_proven : DateRepr := by
   · rfl
   · simp [dateReprClsPy, dateReprClsC, getClassModule, hm, ReprCls.module, ReprCls.qualname,
       ReprCls.tpName]
-    rfl
+    try rfl
 
 /-! ### `date.replace` -/
 
@@ -304,7 +392,7 @@ def DateReplace : Prop :=
       SameOutcome (dateReplacePy y m d ny nm nd) (dateReplaceC y m d ny nm nd))
 
 theorem dateNewPy_noPickle (a b c : Arg) (hb : b ≠ .none_) :
-    dateNewPy a b c = (do let y ← pyIndex a; let m ← pyIndex b; let d ← pyIndex c; checkDate y m d) := by
+    dateNewPy a b c = (do let y ← pyIndex a; let m ← pyIndex b; let d ← pyIndex c; checkDatePy y m d) := by
   cases a <;> simp [dateNewPy, checkDateFieldsArgPy, stateOf, hb]
 
 theorem dateReplace_proven : DateReplace := by
@@ -315,7 +403,7 @@ theorem dateReplace_proven : DateReplace := by
   · unfold dateReplacePy
     rw [dateNewPy_noPickle _ _ _ (by simp [replKeep])]
     simp only [replKeep, pyIndex, bind, Except.bind]
-    exact checkDate_ok y m d h
+    exact (checkDatePy_ok_iff _ _ _ _).2 (checkDate_ok y m d h)
   · unfold dateReplaceC
     simp only [replConv]
     have := checkDate_ok y m d h
@@ -324,7 +412,7 @@ theorem dateReplace_proven : DateReplace := by
   · unfold dateReplacePy
     rw [dateNewPy_noPickle _ _ _ (by simp [replKeep])]
     simp only [replKeep, pyIndex, bind, Except.bind]
-    exact checkDate_ok y m d h
+    exact (checkDatePy_ok_iff _ _ _ _).2 (checkDate_ok y m d h)
   · obtain ⟨n1, s1⟩ := replArg_twin y ny (fun a hn => hfit a (Or.inl hn)) h1
     obtain ⟨n2, s2⟩ := replArg_twin m nm (fun a hn => hfit a (Or.inr (Or.inl hn))) h2
     obtain ⟨n3, s3⟩ := replArg_twin d nd (fun a hn => hfit a (Or.inr (Or.inr hn))) h3
@@ -333,8 +421,8 @@ theorem dateReplace_proven : DateReplace := by
     refine sameOutcome_bind2 _ _ _ _ s1 (fun a => ?_)
     refine sameOutcome_bind2 _ _ _ _ s2 (fun b => ?_)
     refine sameOutcome_bind2 _ _ _ _ s3 (fun c => ?_)
-    rw [checkDate_eq_C]
-    exact sameOutcome_refl _
+    rw [← checkDate_eq_C]
+    exact sameOutcome_checkDatePy _ _ _
 
 /-! ### `date.__new__` -/
 
@@ -456,16 +544,20 @@ def FromordinalRange : Prop :=
     (¬ fitsCInt n → (fromordinalC n).raises "OverflowError") ∧
     (fitsCInt n → SameOutcome (fromordinalPy n) (fromordinalC n))
 
-theorem fromordinalPy_range (n : Int) (h : n < 1 ∨ n > MAXORDINAL) : (fromordinalPy n).raises "ValueError" := by
-  have e : fromordinalPy n = checkDate (ord2ymd n).1 (ord2ymd n).2.1 (ord2ymd n).2.2 := by
-    unfold fromordinalPy; rfl
-  rw [e]
+theorem checkDate_ord_range (n : Int) (h : n < 1 ∨ n > MAXORDINAL) :
+    (checkDate (ord2ymd n).1 (ord2ymd n).2.1 (ord2ymd n).2.2).raises "ValueError" := by
   apply checkDate_err
   intro hv
   unfold ValidDate MINYEAR MAXYEAR at hv
   rcases h with h | h
   · have := ord2ymd_year_nonpos n (by omega); omega
   · have := ord2ymd_year_big n h; unfold MAXYEAR at this; omega
+
+theorem fromordinalPy_range (n : Int) (h : n < 1 ∨ n > MAXORDINAL) : (fromordinalPy n).raises "ValueError" := by
+  have e : fromordinalPy n = checkDatePy (ord2ymd n).1 (ord2ymd n).2.1 (ord2ymd n).2.2 := by
+    unfold fromordinalPy; rfl
+  rw [e]
+  exact checkDatePy_raises _ _ _ (checkDate_ord_range n h)
 
 theorem fromordinalRange_proven : FromordinalRange := by
   intro n
@@ -479,7 +571,7 @@ theorem fromordinalRange_proven : FromordinalRange := by
       have hn : n > MAXORDINAL := by omega
       rw [(ord2ymd_spec n (by omega)).2.2.2.2.2.2]
       simp only [checkDateC_eq]
-      exact fromordinalPy_range n (Or.inr hn)
+      exact checkDate_ord_range n (Or.inr hn)
   refine ⟨fromordinalPy_range n, pc, fun hf => ?_, fun hf => ?_⟩
   · unfold fromordinalC; rw [if_pos hf]; exact ⟨_, rfl, rfl⟩
   · by_cases hr : 1 ≤ n ∧ n ≤ MAXORDINAL
@@ -648,7 +740,7 @@ theorem dateNewArgs_proven : DateNewArgs := by
     refine sameOutcome_bind2 _ _ _ _ (pyIndex_parseI b (hf b (by simp)).1) (fun m => ?_)
     refine sameOutcome_bind2 _ _ _ _ (pyIndex_parseI c (hf c (by simp)).1) (fun d => ?_)
     rw [datetimeDateImplC, checkDateC_eq]
-    exact sameOutcome_refl _
+    exact sameOutcome_checkDatePy _ _ _
   | a :: b :: c :: d :: rest, _, _ =>
     exact sameOutcome_typeErrors _ _ ⟨_, rfl, rfl⟩ ⟨_, rfl, rfl⟩
 

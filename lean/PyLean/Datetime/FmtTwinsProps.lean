@@ -338,7 +338,7 @@ def DateStrptime : Prop :=
       ∃ r, strptimeCore lt f60 = .ok r ∧ r.year = 2024 ∧ r.month = 1 ∧ r.day = 2 ∧ r.second = 60 ∧
         r.gmtoff = none)
 
-theorem dateCallPy_ints (y m d : Int) : dateCallPy [.int y, .int m, .int d] = checkDate y m d := by
+theorem dateCallPy_ints (y m d : Int) : dateCallPy [.int y, .int m, .int d] = checkDatePy y m d := by
   simp [dateCallPy, dateNewPy, checkDateFieldsArgPy, stateOf, pyIndex, bind, Except.bind]
 
 theorem dateStrptime_proven : DateStrptime := by
@@ -349,7 +349,7 @@ theorem dateStrptime_proven : DateStrptime := by
     | error e => rfl
     | ok r => simp only [bind, Except.bind]; rw [dateCallPy_ints]
   · refine ⟨?_, ?_⟩
-    · unfold strptimeDate; rw [hr]; exact checkDate_ok _ _ _ hv
+    · unfold strptimeDate; rw [hr]; exact (checkDatePy_ok_iff _ _ _ _).2 (checkDate_ok _ _ _ hv)
     · unfold strptimeDatetime
       rw [hr]
       simp only [bind, Except.bind, hg]

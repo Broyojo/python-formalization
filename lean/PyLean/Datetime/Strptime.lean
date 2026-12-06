@@ -525,7 +525,7 @@ def strptimeTime (lt : LocaleTimeV) (found : StrpFound) : Py StrpResult :=
 /-- `_strptime_datetime_date`, _strptime.py:815-820. -/
 def strptimeDate (lt : LocaleTimeV) (found : StrpFound) : Py (Int × Int × Int) := do
   let r ← strptimeCore lt found
-  checkDate r.year r.month r.day
+  checkDatePy r.year r.month r.day
 
 /-- `_parse_tz`, _strptime.py:822-827: a `timezone`, as its offset and name. -/
 def parseTz (tzname : Option String) (gmtoff gmtoffFraction : Int) : Py Tz := do

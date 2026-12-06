@@ -227,13 +227,13 @@ theorem datetimeReplaceTwins_refuted : ¬DatetimeReplaceTwins := by
   exact this
 
 /-- `time.replace(...)` with int arguments (each omitted or an int within C `int`) and any
-`tzinfo` argument, on any time: both twins give exactly the time built from the new fields,
+`tzinfo` argument, on any valid time (the type invariant): both twins give exactly the time built from the new fields,
 each omitted field taken from `self`, checked as the constructor checks it (the hour, minute,
 second and microsecond ranges in that order, then fold, then the tzinfo type), with the
 constructor's messages. So a `replace` that ignores an argument, or always fails, does not
 satisfy it. -/
 def TimeReplaceInt : Prop :=
-  ∀ (t : TM) (h mi s us fold : Option Int) (tz : Option Arg),
+  ∀ (t : TM) (h mi s us fold : Option Int) (tz : Option Arg), t.Valid →
     (∀ n, h = some n ∨ mi = some n ∨ s = some n ∨ us = some n ∨ fold = some n → fitsCInt n) →
     let r : Py TM := do
       let _ ← checkTime (h.getD t.h) (mi.getD t.mi) (s.getD t.s) (us.getD t.us)
@@ -243,11 +243,26 @@ def TimeReplaceInt : Prop :=
     tmReplaceArgPy t (h.map .int) (mi.map .int) (s.map .int) (us.map .int) (TzParam.ofOpt tz) (fold.map .int) = r ∧
     tmReplaceArgC t (h.map .int) (mi.map .int) (s.map .int) (us.map .int) (TzParam.ofOpt tz) (fold.map .int) = r
 
+theorem getD_fitsC (o : Option Int) (k : Int) (ho : ∀ n, o = some n → fitsCInt n) (hk : fitsCInt k) :
+    fitsCInt (o.getD k) := by
+  cases o with
+  | none => exact hk
+  | some n => exact ho n rfl
+
+theorem fitsC_of_range (k : Int) (h1 : -1 ≤ k) (h2 : k ≤ 999999) : fitsCInt k := by
+  unfold fitsCInt; omega
+
 theorem timeReplaceInt_proven : TimeReplaceInt := by
-  intro t h mi s us fold tz hfit r
+  intro t h mi s us fold tz ht hfit r
+  unfold TM.Valid at ht
+  have e := checkTimePy_eq_C
+    (getD_fitsC h t.h (fun n hn => hfit n (by simp [hn])) (fitsC_of_range _ (by omega) (by omega)))
+    (getD_fitsC mi t.mi (fun n hn => hfit n (by simp [hn])) (fitsC_of_range _ (by omega) (by omega)))
+    (getD_fitsC s t.s (fun n hn => hfit n (by simp [hn])) (fitsC_of_range _ (by omega) (by omega)))
+    (getD_fitsC us t.us (fun n hn => hfit n (by simp [hn])) (fitsC_of_range _ (by omega) (by omega)))
   refine ⟨?_, ?_⟩
   · simp only [tmReplaceArgPy, replKeep_int, timeNewPy, stateOf, checkTimeFieldsArgPy, pyIndex,
-      checkFoldArgPy, Arg.foldVal, bind, Except.bind, r]
+      checkFoldArgPy, Arg.foldVal, bind, Except.bind, r, e]
     cases hc : checkTime (h.getD t.h) (mi.getD t.mi) (s.getD t.s) (us.getD t.us) with
     | error e => rfl
     | ok x =>
@@ -262,11 +277,11 @@ theorem timeReplaceInt_proven : TimeReplaceInt := by
       datetimeTimeImplC, checkTzinfo_twin, tzParam_ofOpt, bind, Except.bind, r]
 
 /-- `datetime.replace(...)` with int arguments (each omitted or an int within C `int`) and any
-`tzinfo` argument, on any datetime: both twins give exactly the datetime built from the new
+`tzinfo` argument, on any valid datetime (the type invariant): both twins give exactly the datetime built from the new
 fields, each omitted one taken from `self`, checked as the constructor checks it (date, then
 time ranges, then fold, then the tzinfo type). -/
 def DatetimeReplaceInt : Prop :=
-  ∀ (dt : DT) (y m d h mi s us fold : Option Int) (tz : Option Arg),
+  ∀ (dt : DT) (y m d h mi s us fold : Option Int) (tz : Option Arg), dt.Valid →
     (∀ n, y = some n ∨ m = some n ∨ d = some n ∨ h = some n ∨ mi = some n ∨ s = some n ∨
       us = some n ∨ fold = some n → fitsCInt n) →
     let r : Py DT := do
@@ -282,10 +297,22 @@ def DatetimeReplaceInt : Prop :=
       (us.map .int) (TzParam.ofOpt tz) (fold.map .int) = r
 
 theorem datetimeReplaceInt_proven : DatetimeReplaceInt := by
-  intro dt y m d h mi s us fold tz hfit r
+  intro dt y m d h mi s us fold tz hdv hfit r
+  have hdv' := hdv
+  unfold DT.Valid ValidDate MINYEAR MAXYEAR at hdv'
+  have hy : fitsCInt (y.getD dt.y) := getD_fitsC y dt.y (fun n hn => hfit n (by simp [hn])) (by unfold fitsCInt; omega)
+  have hm : fitsCInt (m.getD dt.m) := getD_fitsC m dt.m (fun n hn => hfit n (by simp [hn])) (by unfold fitsCInt; omega)
+  have hd : fitsCInt (d.getD dt.d) := getD_fitsC d dt.d (fun n hn => hfit n (by simp [hn])) (by
+    have := daysInMonth_le dt.y dt.m (by omega) (by omega); unfold fitsCInt; omega)
+  have e1 := checkDatePy_eq_C hy hm hd
+  have e2 := checkTimePy_eq_C
+    (getD_fitsC h dt.h (fun n hn => hfit n (by simp [hn])) (fitsC_of_range _ (by omega) (by omega)))
+    (getD_fitsC mi dt.mi (fun n hn => hfit n (by simp [hn])) (fitsC_of_range _ (by omega) (by omega)))
+    (getD_fitsC s dt.s (fun n hn => hfit n (by simp [hn])) (fitsC_of_range _ (by omega) (by omega)))
+    (getD_fitsC us dt.us (fun n hn => hfit n (by simp [hn])) (fitsC_of_range _ (by omega) (by omega)))
   refine ⟨?_, ?_⟩
   · simp only [dtReplaceArgPy, replKeep_int, datetimeNewPy, stateOf, checkDateFieldsArgPy,
-      checkTimeFieldsArgPy, pyIndex, checkFoldArgPy, Arg.foldVal, bind, Except.bind, r]
+      checkTimeFieldsArgPy, pyIndex, checkFoldArgPy, Arg.foldVal, bind, Except.bind, r, e1, e2]
     cases hd : checkDate (y.getD dt.y) (m.getD dt.m) (d.getD dt.d) with
     | error e => rfl
     | ok x =>

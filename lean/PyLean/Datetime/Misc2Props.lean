@@ -46,7 +46,7 @@ theorem tzinfoBaseDispatch_proven : TzinfoBaseDispatch := by
   simp [TzEnv.inherit, DT.utcoffsetPy, DT.dstPy, DT.tznamePy, TM.utcoffsetPy, TM.dstPy, TM.tznamePy,
     DT.utcoffsetC, DT.dstC, DT.tznameC, TM.utcoffsetC, hd, ht, tzUtcoffsetRaw, tzDstRaw, tzTznameRawPy,
     tzTznameRawC, tzinfoBasePy, tzinfoNogoC, bind, Except.bind]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide
+  all_goals (refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide)
 
 /-! ### `IsoCalendarDate.__new__` -/
 

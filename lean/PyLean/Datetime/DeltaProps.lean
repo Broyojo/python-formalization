@@ -19,7 +19,7 @@ def END_US : Int := 1000000000 * 86400000000
 /-- The normalized `timedelta` of `T` microseconds, as Python builds it. -/
 def mkDeltaPy (T : Int) : Py Delta :=
   if (T / 86400000000).natAbs > 999999999 then
-    .error (.overflowError s!"timedelta # of days is too large: {T / 86400000000}")
+    fmtIntErr (T / 86400000000) (fun t => .overflowError s!"timedelta # of days is too large: {t}")
   else .ok ⟨T / 86400000000, T / 1000000 % 86400, T % 1000000⟩
 
 /-- The total of the constructor arguments in microseconds. -/
@@ -143,34 +143,93 @@ theorem newDeltaNormC_eq (d s us : Int) : newDeltaNormC d s us = mkDeltaN ((d * 
   unfold checkDeltaDayRange mkDeltaN
   split <;> simp [*, bind, Except.bind, Functor.map, Except.map, pure, Except.pure]
 
-theorem sameOutcome_mkN (T : Int) : SameOutcome (mkDeltaPy T) (mkDeltaN T) := by
+/-- A day count of at most 4300 digits, which `"%d" % d` can format. -/
+def DaysFmt (T : Int) : Prop := (T / 86400000000).natAbs < 10 ^ 4300
+
+/-- Every total of magnitude at most `2**100` microseconds has such a day count. -/
+theorem daysFmt_of_small (T : Int) (h1 : -(2 : Int) ^ 100 ≤ T) (h2 : T ≤ 2 ^ 100) : DaysFmt T := by
+  unfold DaysFmt
+  have hq := Int.natAbs_ediv_le_natAbs T 86400000000
+  have hl : (2 : Nat) ^ 100 < 10 ^ 4300 :=
+    Nat.lt_of_lt_of_le (by decide : (2 : Nat) ^ 100 < 10 ^ 31) (Nat.pow_le_pow_right (by decide) (by decide))
+  have hT : T.natAbs ≤ 2 ^ 100 := by omega
+  generalize (2 : Nat) ^ 100 = M at hT hl
+  generalize 10 ^ 4300 = N at hl ⊢
+  omega
+
+/-- A valid timedelta's total is far below `2**100` microseconds. -/
+theorem toUs_small (a : Delta) (ha : a.Valid) : -(2 : Int) ^ 100 ≤ a.toUs ∧ a.toUs ≤ 2 ^ 100 := by
+  unfold Delta.Valid MAX_DELTA_DAYS at ha
+  unfold Delta.toUs
+  constructor <;> omega
+
+/-- Past 4300 digits Python's constructor raises the digit-limit `ValueError` (formatting the day
+count for the `OverflowError` message, _pydatetime.py:760-761), and C's raises `OverflowError`
+(the day count is no C `int`). -/
+theorem mkDeltaPy_big (T : Int) (h : ¬ DaysFmt T) :
+    mkDeltaPy T = .error (.valueError intStrLimitMsg) ∧ (usToDeltaC T).raises "OverflowError" := by
+  unfold DaysFmt at h
+  have h' : 10 ^ 4300 ≤ (T / 86400000000).natAbs := Nat.le_of_not_lt h
+  have hl : 4294967296 ≤ 10 ^ 4300 :=
+    Nat.le_trans (by decide : 4294967296 ≤ 10 ^ 10) (Nat.pow_le_pow_right (by decide) (by decide))
+  have hbig : (T / 86400000000).natAbs ≥ 4294967296 := Nat.le_trans hl h'
+  have hd : (T / 86400000000).natAbs > 999999999 := by omega
+  refine ⟨?_, ?_⟩
+  · unfold mkDeltaPy
+    rw [if_pos hd, fmtIntErr_big _ _ h']
+  · rw [usToDeltaC_eq]
+    have hf : ¬ fitsCInt (T / 86400000000) := by
+      unfold fitsCInt
+      omega
+    rw [if_neg hf]
+    exact ⟨_, rfl, rfl⟩
+
+theorem sameOutcome_mkN (T : Int) (hT : DaysFmt T) : SameOutcome (mkDeltaPy T) (mkDeltaN T) := by
   unfold mkDeltaPy mkDeltaN MAX_DELTA_DAYS
   by_cases h : (T / 86400000000).natAbs > 999999999
   · have h2 : ¬(-999999999 ≤ T / 86400000000 ∧ T / 86400000000 ≤ 999999999) := by omega
-    simp [h, h2, SameOutcome, PyExc.className]
+    rw [if_pos h, fmtIntErr_small _ _ hT]
+    simp [h2, SameOutcome, PyExc.className]
   · have h2 : -999999999 ≤ T / 86400000000 ∧ T / 86400000000 ≤ 999999999 := by omega
     simp [h, h2, SameOutcome]
 
-theorem sameOutcome_mk (T : Int) : SameOutcome (mkDeltaPy T) (usToDeltaC T) := by
+theorem sameOutcome_mk (T : Int) (hT : DaysFmt T) : SameOutcome (mkDeltaPy T) (usToDeltaC T) := by
   rw [usToDeltaC_eq]
   by_cases hf : fitsCInt (T / 86400000000)
-  · rw [if_pos hf]; exact sameOutcome_mkN T
+  · rw [if_pos hf]; exact sameOutcome_mkN T hT
   · rw [if_neg hf]
     unfold fitsCInt at hf
     have h : (T / 86400000000).natAbs > 999999999 := by omega
-    simp [mkDeltaPy, h, SameOutcome, PyExc.className]
+    unfold mkDeltaPy
+    rw [if_pos h, fmtIntErr_small _ _ hT]
+    simp [SameOutcome, PyExc.className]
 
 theorem mkDeltaPy_spec (T : Int) :
     (∀ t, mkDeltaPy T = .ok t → t.Valid ∧ t.toUs = T) ∧
     ((∃ t, mkDeltaPy T = .ok t) ↔ MIN_US ≤ T ∧ T < END_US) ∧
-    ((∃ t, mkDeltaPy T = .ok t) ∨ (mkDeltaPy T).raises "OverflowError") := by
+    ((∃ t, mkDeltaPy T = .ok t) ∨ (DaysFmt T ∧ (mkDeltaPy T).raises "OverflowError") ∨
+      (¬ DaysFmt T ∧ mkDeltaPy T = .error (.valueError intStrLimitMsg))) := by
+  have hbig := mkDeltaPy_big T
   unfold mkDeltaPy MIN_US END_US
+  unfold mkDeltaPy at hbig
   by_cases h : (T / 86400000000).natAbs > 999999999
   · rw [if_pos h]
-    refine ⟨fun t ht => ?_, ⟨fun ⟨t, ht⟩ => ?_, fun _ => ?_⟩, Or.inr ⟨_, rfl, rfl⟩⟩
-    · cases ht
-    · cases ht
+    rw [if_pos h] at hbig
+    have hx : ∀ t, (fmtIntErr (T / 86400000000)
+        (fun t => PyExc.overflowError s!"timedelta # of days is too large: {t}") : Py Delta) ≠ .ok t := by
+      intro t e
+      rcases fmtIntErr_cases (α := Delta) (T / 86400000000)
+        (fun t => PyExc.overflowError s!"timedelta # of days is too large: {t}") with x | x <;> rw [x] at e <;> cases e
+    refine ⟨fun t ht => absurd ht (hx t), ⟨fun ⟨t, ht⟩ => absurd ht (hx t), fun _ => ?_⟩, ?_⟩
     · omega
+    · by_cases hf : DaysFmt T
+      · right; left
+        refine ⟨hf, ?_⟩
+        unfold DaysFmt at hf
+        rw [fmtIntErr_small _ _ hf]
+        exact ⟨_, rfl, rfl⟩
+      · right; right
+        exact ⟨hf, (hbig hf).1⟩
   · rw [if_neg h]
     refine ⟨fun t ht => ?_, ⟨fun _ => by omega, fun _ => ⟨_, rfl⟩⟩, Or.inl ⟨_, rfl⟩⟩
     cases ht
@@ -182,30 +241,43 @@ theorem mkDeltaPy_spec (T : Int) :
 
 /-- `timedelta(days, seconds, microseconds, milliseconds, minutes, hours,
 weeks)` with int arguments: C and Python agree on the result and on the
-exception class, for all ints (C narrows the day count to `int` only after
-dividing). -/
+exception class whenever the day count of the total has at most 4300 digits (C narrows the day
+count to `int` only after dividing). Past that they differ: Python raises the `ValueError` of
+the int/str digit limit while formatting the day count for its `OverflowError` message
+(_pydatetime.py:760-761), and C raises `OverflowError` (the day count is no C `int`). -/
 def TimedeltaCtorTwins : Prop :=
   ∀ days seconds microseconds milliseconds minutes hours weeks : Int,
-    SameOutcome (deltaPy days seconds microseconds milliseconds minutes hours weeks)
-      (deltaC days seconds microseconds milliseconds minutes hours weeks)
+    let T := totalUs days seconds microseconds milliseconds minutes hours weeks
+    (DaysFmt T → SameOutcome (deltaPy days seconds microseconds milliseconds minutes hours weeks)
+      (deltaC days seconds microseconds milliseconds minutes hours weeks)) ∧
+    (¬ DaysFmt T →
+      deltaPy days seconds microseconds milliseconds minutes hours weeks =
+        .error (.valueError intStrLimitMsg) ∧
+      (deltaC days seconds microseconds milliseconds minutes hours weeks).raises "OverflowError")
 
 theorem timedeltaCtorTwins_proven : TimedeltaCtorTwins := by
   intro days seconds microseconds milliseconds minutes hours weeks
-  rw [deltaPy_eq, deltaC]
-  exact sameOutcome_mk _
+  dsimp only
+  have e : deltaC days seconds microseconds milliseconds minutes hours weeks =
+      usToDeltaC (totalUs days seconds microseconds milliseconds minutes hours weeks) := by
+    rw [deltaC, totalUs]
+  rw [deltaPy_eq, e]
+  exact ⟨fun h => sameOutcome_mk _ h, fun h => mkDeltaPy_big _ h⟩
 
 /-- The constructor is exact: it returns a normalized timedelta
 (`0 <= seconds < 86400`, `0 <= microseconds < 10**6`,
 `|days| <= 999999999`) whose value is the sum of the arguments, exactly when
 that sum lies in `[timedelta.min, timedelta.max]`, and raises `OverflowError`
-otherwise. -/
+otherwise, except when the day count has more than 4300 digits: then formatting it for that
+message (`"%d" % d`, _pydatetime.py:761) raises the `ValueError` of the int/str digit limit. -/
 def TimedeltaCtorExact : Prop :=
   ∀ days seconds microseconds milliseconds minutes hours weeks : Int,
     let T := totalUs days seconds microseconds milliseconds minutes hours weeks
     let r := deltaPy days seconds microseconds milliseconds minutes hours weeks
     (∀ t, r = .ok t → t.Valid ∧ t.toUs = T) ∧
     ((∃ t, r = .ok t) ↔ MIN_US ≤ T ∧ T < END_US) ∧
-    ((∃ t, r = .ok t) ∨ r.raises "OverflowError")
+    ((∃ t, r = .ok t) ∨ (DaysFmt T ∧ r.raises "OverflowError") ∨
+      (¬ DaysFmt T ∧ r = .error (.valueError intStrLimitMsg)))
 
 theorem timedeltaCtorExact_proven : TimedeltaCtorExact := by
   intro days seconds microseconds milliseconds minutes hours weeks
@@ -356,60 +428,151 @@ theorem divideAndRound_proven : DivideAndRound := by
 
 /-- The number methods of `timedelta` with timedelta and int operands: C and
 Python agree on the result and the exception class, for all valid operands and
-all ints `k`. -/
+all ints `k`, except `a * k` when the day count of `k * a` has more than 4300 digits: there
+Python raises the `ValueError` of the int/str digit limit (formatting the day count for its
+`OverflowError` message, _pydatetime.py:760-761) and C raises `OverflowError`. -/
 def TimedeltaOpsTwins : Prop :=
   ∀ (a b : Delta) (k : Int), a.Valid → b.Valid →
     SameOutcome (a.addPy b) (a.addC b) ∧ SameOutcome (a.subPy b) (a.subC b) ∧
     SameOutcome a.negPy a.negC ∧ SameOutcome a.absPy a.absC ∧
-    SameOutcome (a.mulPy k) (a.mulC k) ∧ SameOutcome (a.floordivIntPy k) (a.floordivIntC k) ∧
+    (DaysFmt (k * a.toUs) → SameOutcome (a.mulPy k) (a.mulC k)) ∧
+    (¬ DaysFmt (k * a.toUs) →
+      a.mulPy k = .error (.valueError intStrLimitMsg) ∧ (a.mulC k).raises "OverflowError") ∧
+    SameOutcome (a.floordivIntPy k) (a.floordivIntC k) ∧
     SameOutcome (a.truedivIntPy k) (a.truedivIntC k) ∧ SameOutcome (a.floordivPy b) (a.floordivC b) ∧
     SameOutcome (a.modPy b) (a.modC b) ∧ SameOutcome (a.divmodPy b) (a.divmodC b)
 
-theorem negTwins (a : Delta) : SameOutcome a.negPy a.negC := by
+theorem negTwins (a : Delta) (ha : a.Valid) : SameOutcome a.negPy a.negC := by
   unfold Delta.negPy Delta.negC
   rw [deltaPy_eq, newDeltaNormC_eq]
   have : totalUs (-a.days) (-a.seconds) (-a.us) 0 0 0 0 = (-a.days * 86400 + -a.seconds) * 1000000 + -a.us := by
     unfold totalUs; omega
-  rw [this]; exact sameOutcome_mkN _
+  have hs := toUs_small a ha
+  unfold Delta.toUs at hs
+  rw [this]; exact sameOutcome_mkN _ (daysFmt_of_small _ (by omega) (by omega))
+
+/-- `SameOutcome` through a bind, for the values the first computation can return. -/
+theorem sameOutcome_bind_of {α β : Type} (x : Py α) (f g : α → Py β)
+    (h : ∀ v, x = .ok v → SameOutcome (f v) (g v)) : SameOutcome (x >>= f) (x >>= g) := by
+  cases x with
+  | error e => simp [bind, Except.bind, SameOutcome]
+  | ok v => exact h v rfl
+
+theorem pyDivmod_ok {a k q r : Int} (h : pyDivmod a k = .ok (q, r)) : q = a.fdiv k ∧ r = a.fmod k ∧ k ≠ 0 := by
+  unfold pyDivmod at h
+  split at h
+  · cases h
+  · cases h; exact ⟨rfl, rfl, by assumption⟩
+
+theorem rounds_of_ok {A b q : Int} (h : divideAndRound A b = .ok q) : b ≠ 0 ∧ RoundsHalfEven A b q := by
+  by_cases hb : b = 0
+  · obtain ⟨e, he, -⟩ := (divideAndRound_proven A b).2.1 hb
+    rw [h] at he; cases he
+  · obtain ⟨q', e', r'⟩ := (divideAndRound_proven A b).2.2 hb
+    rw [h] at e'; cases e'; exact ⟨hb, r'⟩
+
+theorem round_bound (A b q : Int) (C : Nat) (hb : b ≠ 0) (hr : RoundsHalfEven A b q)
+    (hA : A.natAbs ≤ C * b.natAbs) : q.natAbs ≤ C + 1 := by
+  have h1 := hr.1
+  have t := Int.natAbs_sub_le A (A - q * b)
+  rw [Int.sub_sub_self, Int.natAbs_mul] at t
+  have hb' : 0 < b.natAbs := Int.natAbs_pos.2 hb
+  have : q.natAbs * b.natAbs ≤ (C + 1) * b.natAbs := by
+    rw [Nat.add_mul, Nat.one_mul]; omega
+  exact Nat.le_of_mul_le_mul_right this hb'
+
+theorem daysFmt_of_round (q : Int) (h : q.natAbs ≤ 2 ^ 2198 + 1) : DaysFmt q := by
+  unfold DaysFmt
+  have hq := Int.natAbs_ediv_le_natAbs q 86400000000
+  have hl : (2 : Nat) ^ 2200 < 10 ^ 4300 :=
+    Nat.lt_of_lt_of_le (Nat.pow_lt_pow_left (by decide) (by decide)) (Nat.pow_le_pow_right (by decide) (by decide))
+  have e : (2 : Nat) ^ 2200 = 2 ^ 2198 * 2 ^ 2 := by rw [← Nat.pow_add]
+  have hp : 0 < (2 : Nat) ^ 2198 := Nat.pow_pos (by decide)
+  rw [e] at hl
+  generalize (2 : Nat) ^ 2198 = M at h hl hp
+  generalize 10 ^ 4300 = N at hl ⊢
+  have : (2 : Nat) ^ 2 = 4 := rfl
+  rw [this] at hl
+  omega
 
 theorem timedeltaOpsTwins_proven : TimedeltaOpsTwins := by
-  intro a b k _ _
-  refine ⟨?_, ?_, negTwins a, ?_, ?_, ?_, ?_, sameOutcome_refl _, ?_, ?_⟩
+  intro a b k ha hb
+  have sa := toUs_small a ha
+  have sb := toUs_small b hb
+  have hmod : ∀ q r, pyDivmod a.toUs b.toUs = .ok (q, r) → DaysFmt r := by
+    intro q r e
+    obtain ⟨-, hr, h0⟩ := pyDivmod_ok e
+    have hfb := fmod_bounds a.toUs b.toUs h0
+    subst hr
+    apply daysFmt_of_small
+    · by_cases hp : 0 < b.toUs
+      · have := hfb.1 hp; omega
+      · have := hfb.2 (by omega); omega
+    · by_cases hp : 0 < b.toUs
+      · have := hfb.1 hp; omega
+      · have := hfb.2 (by omega); omega
+  refine ⟨?_, ?_, negTwins a ha, ?_, fun hf => ?_, fun hf => ?_, ?_, ?_, sameOutcome_refl _, ?_, ?_⟩
   · unfold Delta.addPy Delta.addC
     rw [deltaPy_eq, newDeltaNormC_eq]
     have : totalUs (a.days + b.days) (a.seconds + b.seconds) (a.us + b.us) 0 0 0 0 =
         ((a.days + b.days) * 86400 + (a.seconds + b.seconds)) * 1000000 + (a.us + b.us) := by
       unfold totalUs; omega
-    rw [this]; exact sameOutcome_mkN _
+    unfold Delta.toUs at sa sb
+    rw [this]
+    have h1 : -(2 : Int) ^ 100 ≤ ((a.days + b.days) * 86400 + (a.seconds + b.seconds)) * 1000000 + (a.us + b.us) := by
+      unfold Delta.Valid MAX_DELTA_DAYS at ha hb; omega
+    have h2 : ((a.days + b.days) * 86400 + (a.seconds + b.seconds)) * 1000000 + (a.us + b.us) ≤ 2 ^ 100 := by
+      unfold Delta.Valid MAX_DELTA_DAYS at ha hb; omega
+    exact sameOutcome_mkN _ (daysFmt_of_small _ h1 h2)
   · unfold Delta.subPy Delta.subC
     rw [deltaPy_eq, newDeltaNormC_eq]
     have : totalUs (a.days - b.days) (a.seconds - b.seconds) (a.us - b.us) 0 0 0 0 =
         ((a.days - b.days) * 86400 + (a.seconds - b.seconds)) * 1000000 + (a.us - b.us) := by
       unfold totalUs; omega
-    rw [this]; exact sameOutcome_mkN _
+    unfold Delta.toUs at sa sb
+    rw [this]
+    have h1 : -(2 : Int) ^ 100 ≤ ((a.days - b.days) * 86400 + (a.seconds - b.seconds)) * 1000000 + (a.us - b.us) := by
+      unfold Delta.Valid MAX_DELTA_DAYS at ha hb; omega
+    have h2 : ((a.days - b.days) * 86400 + (a.seconds - b.seconds)) * 1000000 + (a.us - b.us) ≤ 2 ^ 100 := by
+      unfold Delta.Valid MAX_DELTA_DAYS at ha hb; omega
+    exact sameOutcome_mkN _ (daysFmt_of_small _ h1 h2)
   · unfold Delta.absPy Delta.absC
     split
-    · exact negTwins a
+    · exact negTwins a ha
     · exact sameOutcome_refl _
   · unfold Delta.mulPy Delta.mulC
     rw [deltaPy_eq, mul_total]
-    exact sameOutcome_mk _
+    exact sameOutcome_mk _ hf
+  · unfold Delta.mulPy Delta.mulC
+    rw [deltaPy_eq, mul_total]
+    exact mkDeltaPy_big _ hf
   · unfold Delta.floordivIntPy Delta.floordivIntC
-    apply sameOutcome_bind
-    intro ⟨q, r⟩; simp only; rw [usToDeltaPy_eq]; exact sameOutcome_mk _
+    apply sameOutcome_bind_of
+    intro ⟨q, r⟩ e
+    obtain ⟨hq, -, -⟩ := pyDivmod_ok e
+    simp only; rw [usToDeltaPy_eq]
+    have hf := Int.natAbs_fdiv_le_natAbs a.toUs k
+    subst hq
+    exact sameOutcome_mk _ (daysFmt_of_round _ (by omega))
   · unfold Delta.truedivIntPy Delta.truedivIntC
     rw [← (divideAndRound_proven a.toUs k).1]
-    apply sameOutcome_bind
-    intro v; rw [usToDeltaPy_eq]; exact sameOutcome_mk _
+    apply sameOutcome_bind_of
+    intro v e
+    rw [usToDeltaPy_eq]
+    obtain ⟨hk, hr⟩ := rounds_of_ok e
+    have hA : a.toUs.natAbs ≤ 2 ^ 100 * k.natAbs :=
+      Nat.le_trans (by omega) (Nat.le_mul_of_pos_right _ (Int.natAbs_pos.2 hk))
+    have hv := round_bound _ _ v _ hk hr hA
+    exact sameOutcome_mk _ (daysFmt_of_round _ (by omega))
   · unfold Delta.modPy Delta.modC
-    apply sameOutcome_bind
-    intro ⟨q, r⟩; simp only; rw [usToDeltaPy_eq]; exact sameOutcome_mk _
+    apply sameOutcome_bind_of
+    intro ⟨q, r⟩ e; simp only; rw [usToDeltaPy_eq]; exact sameOutcome_mk _ (hmod q r e)
   · unfold Delta.divmodPy Delta.divmodC
-    apply sameOutcome_bind
-    intro ⟨q, r⟩
+    apply sameOutcome_bind_of
+    intro ⟨q, r⟩ e
     simp only
     rw [usToDeltaPy_eq]
-    have h := sameOutcome_mk r
+    have h := sameOutcome_mk r (hmod q r e)
     revert h
     cases mkDeltaPy r <;> cases usToDeltaC r <;> simp [SameOutcome, bind, Except.bind, pure, Except.pure]
 

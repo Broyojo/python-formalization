@@ -81,20 +81,28 @@ theorem localTimezoneTsPy_fits (lt : Int → Py LocalTm) (self : DT) (u r : Int)
         · cases h; exact fa
       · cases h; exact fa
 
+/-- `tm_gmtoff` is a C `long` (`struct tm`), which `localtime` fills in: a type invariant of the
+model's `localtime`. -/
+def GmtoffLong (ltz : Int → Py LocalTmZ) : Prop :=
+  ∀ v r, ltz v = .ok r → -2 ^ 63 ≤ r.2.1 ∧ r.2.1 < 2 ^ 63
+
 /-- The zone of `localtime(ts)` agrees between the twins for every `ts` within `time_t`. -/
-theorem localTzFromTs_twin (ltz : Int → Py LocalTmZ) (oid : Nat) (ts : Int) (hf : fitsTimeT ts) :
+theorem localTzFromTs_twin (ltz : Int → Py LocalTmZ) (hgo : GmtoffLong ltz) (oid : Nat) (ts : Int)
+    (hf : fitsTimeT ts) :
     SameOutcome (localTzFromTsPy ltz oid ts) (localTzFromTsC ltz oid ts) := by
   unfold localTzFromTsPy localTzFromTsC
   simp only [hf, not_true_eq_false, ↓reduceIte, bind, Except.bind]
-  cases ltz ts with
+  cases hl : ltz ts with
   | error e => simp [SameOutcome]
   | ok r =>
+    have hb := hgo ts r hl
     obtain ⟨_, g, z⟩ := r
-    simp only
+    simp only at hb ⊢
     rw [deltaPy_eq, newDeltaNormC_eq]
     have e : totalUs 0 g 0 0 0 0 0 = (0 * 86400 + g) * 1000000 + 0 := by unfold totalUs; omega
     rw [e]
     have hs := sameOutcome_mkN ((0 * 86400 + g) * 1000000 + 0)
+      (daysFmt_of_small _ (by omega) (by omega))
     cases hp : mkDeltaPy ((0 * 86400 + g) * 1000000 + 0) with
     | error e1 =>
       cases hc : mkDeltaN ((0 * 86400 + g) * 1000000 + 0) with
@@ -160,11 +168,12 @@ uses the UTC timestamp `floor((self - o - epoch) / 1 s)` (:2130); an aware one w
 `utcoffset()` is `None` raises `TypeError('cannot mix naive and timezone-aware time')` from
 `self - _EPOCH`; and the zone of a timestamp is `timezone(timedelta(seconds=tm_gmtoff),
 tm_zone)` with the new identity when `tm_gmtoff` is strictly inside a day (both twins), the
-`localtime` exception otherwise propagated. Hypothesis (type invariant of the model): identity
-0 is `timezone.utc` itself. -/
+`localtime` exception otherwise propagated. Hypotheses (type invariants of the model): identity
+0 is `timezone.utc` itself, and `tm_gmtoff` is a C `long` (`GmtoffLong`; past 4300 digits the
+twins would differ, Python's message formatting raising the int/str digit limit). -/
 def LocalTimezoneFull : Prop :=
   ∀ (env : TzEnv) (ltz : Int → Py LocalTmZ) (oid : Nat) (self : DT),
-    env.Valid → self.Valid → (∀ v r, ltz v = .ok r → LocalTmValid r.1) →
+    env.Valid → self.Valid → (∀ v r, ltz v = .ok r → LocalTmValid r.1) → GmtoffLong ltz →
     (∀ z, self.tz = some z → z.oid = 0 → z = tzUTC) →
     (self.tz = none → SameOutcome (localTimezonePy env ltz oid self) (localTimezoneFromLocalC ltz oid self)) ∧
     (∀ o, self.tz ≠ none → self.utcoffsetPy env = .ok (some o) →
@@ -178,7 +187,7 @@ def LocalTimezoneFull : Prop :=
       localTzFromTsPy ltz oid ts = .error e ∧ localTzFromTsC ltz oid ts = .error e)
 
 theorem localTimezoneFull_proven : LocalTimezoneFull := by
-  intro env ltz oid self henv hv hlt hutc
+  intro env ltz oid self henv hv hlt hgo hutc
   have hfv := ltFields_valid ltz hlt
   refine ⟨fun hn => ?_, fun o hn ho => ?_, fun hn ho => ?_, fun ts f g z hf hl h1 h2 => localTzFromTs_ok ltz oid ts f g z hf hl h1 h2,
     fun ts e hf hl => ?_⟩
@@ -191,7 +200,7 @@ theorem localTimezoneFull_proven : LocalTimezoneFull := by
     | error e => simp [bind, Except.bind, SameOutcome]
     | ok ts =>
       simp only [bind, Except.bind]
-      exact localTzFromTs_twin ltz oid ts (localTimezoneTsPy_fits _ self 0 ts hn hts)
+      exact localTzFromTs_twin ltz hgo oid ts (localTimezoneTsPy_fits _ self 0 ts hn hts)
   · obtain ⟨z, hz⟩ := Option.ne_none_iff_exists'.mp hn
     have hsub : dtSubPy env self epochDT = .ok (canon (self.totalUs - epochDT.totalUs + (0 - o.toUs))) := by
       by_cases h0 : z.oid = 0
@@ -377,7 +386,7 @@ theorem localTimezoneC_utc (env : TzEnv) (ltz : Int → Py LocalTmZ) (oid : Nat)
 `datetime_datetime_astimezone_impl`, :6914-7004), for every valid datetime, tzinfo environment
 and C-library `localtime` with fields a `datetime` accepts, the new zones having fresh
 identities (`o1` for the target zone, `o2` for `self`'s; neither is 0 nor the identity of a
-tzinfo in play, and identity 0 is `timezone.utc` itself): (a) to a `timezone` from a naive
+tzinfo in play, identity 0 is `timezone.utc` itself, and `tm_gmtoff` is a C `long`): (a) to a `timezone` from a naive
 datetime, or from one whose tzinfo answers `utcoffset() is None` (that tzinfo not being the
 target, the case `datetime-pydatetime-astimezone-unchecked-offset` records), both twins take
 `self`'s local zone (`_local_timezone`, `local_timezone_from_local`) and give the same datetime
@@ -386,7 +395,7 @@ offset, when `self - offset` stays in range, both build the zone of the same UTC
 agree; (c) a non-tzinfo argument is `TypeError` in both. -/
 def AstimezoneLocal : Prop :=
   ∀ (env : TzEnv) (ltz : Int → Py LocalTmZ) (o1 o2 : Nat) (self : DT),
-    env.Valid → self.Valid → (∀ v r, ltz v = .ok r → LocalTmValid r.1) →
+    env.Valid → self.Valid → (∀ v r, ltz v = .ok r → LocalTmValid r.1) → GmtoffLong ltz →
     o1 ≠ 0 → o2 ≠ 0 → (∀ z, self.tz = some z → z.oid ≠ o1 ∧ (z.oid = 0 → z = tzUTC)) →
     (∀ t off name, t.Ok → t.kind = .timezone off name → t.oid ≠ o2 → (∀ z, self.tz = some z → z.oid ≠ t.oid) →
       (self.tz = none ∨ self.utcoffsetPy env = .ok none) →
@@ -451,14 +460,14 @@ theorem localTimezonePy_naive_shape (env : TzEnv) (ltz : Int → Py LocalTmZ) (o
   · exact localTzFromTsPy_shape ltz oid _ z h0 hz
 
 theorem astimezoneLocal_proven : AstimezoneLocal := by
-  intro env ltz o1 o2 self henv hv hlt h1 h2 hself
+  intro env ltz o1 o2 self henv hv hlt hgo h1 h2 hself
   refine ⟨fun t off name htok hk ht2 htz hcase => ?_, fun o hn ho hr1 hr2 => ?_, ?_⟩
   · -- (a): the local zone of the fields of `self`
     have hself' : ({ self with tz := none } : DT).Valid := by
       obtain ⟨a, b, c, d, e, f, g, i, j, k, _⟩ := hv; exact ⟨a, b, c, d, e, f, g, i, j, k, trivial⟩
     have hnoutc : ∀ z, ({ self with tz := none } : DT).tz = some z → z.oid = 0 → z = tzUTC := by
       intro z hz; cases hz
-    have ha := (localTimezoneFull_proven env ltz o2 { self with tz := none } henv hself' hlt hnoutc).1 rfl
+    have ha := (localTimezoneFull_proven env ltz o2 { self with tz := none } henv hself' hlt hgo hnoutc).1 rfl
     have hloc : localTimezoneFromLocalC ltz o2 { self with tz := none } = localTimezoneFromLocalC ltz o2 self := rfl
     rw [hloc] at ha
     have hshape := localTimezonePy_naive_shape env ltz o2 { self with tz := none } h2 rfl
@@ -487,14 +496,14 @@ theorem astimezoneLocal_proven : AstimezoneLocal := by
     obtain ⟨hraw, hlo, hhi⟩ := (raw_of_utcoffset env self z hz (some o) ho).2 o rfl
     have hutc' : ∀ w, self.tz = some w → w.oid = 0 → w = tzUTC := by
       intro w hw; rw [hz] at hw; cases hw; exact hutc
-    have hP := (localTimezoneFull_proven env ltz o1 self henv hv hlt hutc').2.1 o hn ho
+    have hP := (localTimezoneFull_proven env ltz o1 self henv hv hlt hgo hutc').2.1 o hn ho
     have ov : o.Valid := dt_offset_valid env henv self hv.2.2.2.2.2.2.2.2.2.2 o ho
     have hchk := check_in_range o ov hlo hhi
     have hsub := (datetimeSubTimedelta_proven self o hv ov).1 ⟨hr1, hr2⟩
     have hC := localTimezoneC_utc env ltz o1 (self.totalUs - o.toUs) hr1 hr2
     have hf : fitsTimeT ((self.totalUs - o.toUs - epochC * 1000000) / 1000000) := by
       unfold fitsTimeT epochC; unfold MAXORDINAL at hr2; omega
-    have htw := localTzFromTs_twin ltz o1 _ hf
+    have htw := localTzFromTs_twin ltz hgo o1 _ hf
     have hn0 : ¬ Option.map (fun x : Tz => x.oid) (none : Option Tz) = some z.oid := by simp
     -- C: the offset, `self - offset` and the zone of the UTC result
     have hCfin : astzCFinish env ltz o1 self none o =

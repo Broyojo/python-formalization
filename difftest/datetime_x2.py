@@ -137,6 +137,8 @@ def run_x2(c, d):
             return None
         if a[0] == "i":
             return a[1]
+        if a[0] == "I":
+            return a[1] * 10**a[2] + a[3]
         if a[0] == "b":
             return bytes(a[1])
         if a[0] == "s":

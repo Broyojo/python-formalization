@@ -584,11 +584,12 @@ theorem released_inaccessible (st : St) (i : Nat) (h : (st.mv i).flags.released 
 /-- The start of `count`: an iterator at item 0, and `self`'s buffer as it was. -/
 theorem count_start (st : St) (self : Nat) (n d : Int) (f : List Char) (c : Char) (value : Obj)
     (hL : Live1D st self n d f) (hf : adjustFmt (st.mv self).view = .ok [c]) :
-    memoryviewCount self value st =
-      countLoop st.iters.length value (n.toNat + 2) 0 (newIter st self n [c]) := by
+    (memoryviewCount self value st).1 =
+      (countLoop st.iters.length value (n.toNat + 2) 0 (newIter st self n [c])).1 := by
   have hlen : ((newIter st self n [c]).iters.getD st.iters.length default).length = n := by
     simp [newIter, List.getD_eq_getElem?_getD]
-  simp only [memoryviewCount, M.bind_app, memoryIter_spec st self n d f [c] hL hf, M.get, hlen]
+  simp only [memoryviewCount, M.bind_app, memoryIter_spec st self n d f [c] hL hf, M.get, hlen,
+    withIter_fst]
 
 /-- The loops of `memoryview_count_impl`, :2877-2896, and `memoryview_index_impl`, :2952-2975,
 with a value whose `__eq__` runs Python code. An exception from `__eq__` is passed up at once. An

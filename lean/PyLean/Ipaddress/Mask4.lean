@@ -12,10 +12,6 @@ namespace PyLean.Ipaddress
 
 open PyLean
 
-/-- `sys.get_int_max_str_digits()` at its default: `int(s)` of a decimal string with more digits
-raises `ValueError` (the 4300-digit limit, `Objects/longobject.c`). -/
-def intMaxStrDigits : Nat := 4300
-
 /-- The `NetmaskValueError` of `_report_invalid_netmask` for a str: `'%r is not a valid netmask'`,
 rendered where `reprPlain` renders `repr(s)`. -/
 def netmaskErr (s : List Char) : PyExc :=
@@ -78,7 +74,13 @@ def makeNetmask4 (s : List Char) : Py Nat :=
 
 /-- The int branch of `_make_netmask`, ipaddress.py:1163-1167 and :1638-1641. -/
 def makeNetmaskInt (bits : Nat) (p : Int) : Py Nat :=
-  if 0 ≤ p ∧ p ≤ bits then .ok p.toNat else reportInvalidNetmask (some (toString p))
+  if 0 ≤ p ∧ p ≤ bits then .ok p.toNat
+  else
+    -- `'%r is not a valid netmask' % netmask_str` (:463) raises the digit-limit `ValueError` for an
+    -- int of more than 4300 digits, before `NetmaskValueError` exists
+    match fmtIntD p with
+    | .ok r => reportInvalidNetmask (some r)
+    | .error e => .error e
 
 /-- The str branch for one family: `_BaseV6._make_netmask` takes only a prefix length (:1642-1643). -/
 def makeNetmaskStr (bits : Nat) (s : List Char) : Py Nat :=
@@ -474,7 +476,9 @@ theorem prefixFromPrefixBytes_eq (maxp : Nat) (b : List Nat) :
 
 /-- `_make_netmask` for every argument, both families, with any cache `_make_netmask` itself
 filled (`CacheOk`). An int is its own prefix length in `[0, max_prefixlen]` and otherwise raises
-`NetmaskValueError('<n> is not a valid netmask')` (:1163-1167, :1638-1641). A str is, for IPv6, the
+`NetmaskValueError('<n> is not a valid netmask')` (:1163-1167, :1638-1641), except that an int of
+more than 4300 digits (`10 ** 4300 ≤ |n|`) cannot be formatted with `%r` (:463) and raises the plain
+`ValueError` of the int/str digit limit (`Objects/longobject.c:2207-2216`). A str is, for IPv6, the
 prefix length `_prefix_from_prefix_string` reads (:1643), and for IPv4 that or, failing it, the
 dotted-quad reading (:1168-1174). A bytes object of at most 4300 ASCII digits whose value is at
 most `max_prefixlen` is read as that value (`IPv4Network(('10.0.0.0', b'8'))` is `/8`); any other
@@ -490,6 +494,7 @@ def MaskInt : Prop :=
   ∀ bits : Nat, bits = 32 ∨ bits = 128 → ∀ c : NetmaskCache, CacheOk bits c →
     (∀ p : Int, (makeNetmaskCached bits c (.int p)).1 =
       if 0 ≤ p ∧ p ≤ bits then .ok p.toNat
+      else if 10 ^ 4300 ≤ p.natAbs then .error (.valueError intStrLimitMsg)
       else .error (.named "NetmaskValueError" s!"{p} is not a valid netmask")) ∧
     (∀ s : List Char, (makeNetmaskCached bits c (.str s)).1 =
       if bits = 32 then
@@ -516,8 +521,16 @@ theorem maskInt_proven : MaskInt := by
   intro bits hbits c hc
   refine ⟨fun p => ?_, fun s => ?_, fun b => ?_, fun v ty => ?_, fun ty => rfl, fun ty m => rfl, fun ty e he => ?_⟩
   · have hint : makeNetmaskInt bits p = if 0 ≤ p ∧ p ≤ bits then .ok p.toNat
+        else if 10 ^ 4300 ≤ p.natAbs then .error (.valueError intStrLimitMsg)
         else .error (.named "NetmaskValueError" s!"{p} is not a valid netmask") := by
-      unfold makeNetmaskInt reportInvalidNetmask; split <;> rfl
+      unfold makeNetmaskInt reportInvalidNetmask
+      split
+      · rfl
+      · cases hT : intStrTooLong p
+        · have hb : ¬ 10 ^ 4300 ≤ p.natAbs := fun h => by simp [(intStrTooLong_iff p).2 h] at hT
+          simp [fmtIntD, hT, hb]
+        · have hb : 10 ^ 4300 ≤ p.natAbs := (intStrTooLong_iff p).1 hT
+          simp [fmtIntD, hT, hb]
     simp only [makeNetmaskCached]
     cases hl : c.lookup p with
     | some q => simp only; rw [← hint, hc p q hl]
@@ -559,7 +572,7 @@ theorem maskInt_proven : MaskInt := by
       unfold makeNetmaskInt reportInvalidNetmask at h
       split at h
       · cases h; simp
-      · cases h
+      · cases hT : intStrTooLong v <;> simp [fmtIntD, hT] at h
   · -- a hash error other than an exact `TypeError` propagates
     show Except.error (dictUnhashableType ty e) = Except.error e
     cases e <;> first | rfl | exact absurd rfl (he _)

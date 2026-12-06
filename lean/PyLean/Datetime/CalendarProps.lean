@@ -94,6 +94,23 @@ theorem checkDate_eq_C (y m d : Int) :
 theorem checkDateC_eq (y m d : Int) : checkDateC y m d = checkDate y m d := by
   rw [checkDate_eq_C]; rfl
 
+/-- Every exception of either date check is a `ValueError`, so they agree on the outcome class. -/
+theorem sameOutcome_checkDatePy (y m d : Int) : SameOutcome (checkDatePy y m d) (checkDate y m d) := by
+  unfold checkDatePy checkDate
+  split
+  · obtain ⟨e, he, hc⟩ := fmtIntErr_valueError (α := Int × Int × Int) y (fun t => s!"year must be in 1..9999, not {t}")
+    rw [he]; exact hc
+  · split
+    · obtain ⟨e, he, hc⟩ := fmtIntErr_valueError (α := Int × Int × Int) m (fun t => s!"month must be in 1..12, not {t}")
+      rw [he]; exact hc
+    · dsimp only
+      split
+      · obtain ⟨e, he, hc⟩ := fmtIntErr_valueError (α := Int × Int × Int) d
+          (fun t => s!"day {t} must be in range 1..{daysInMonth y m} for month {m} in year {y}")
+        rw [he]; exact hc
+      · exact rfl
+
+
 /-- The ordinal of a valid date is in `1..MAXORDINAL`. -/
 theorem ymd2ord_range (y m d : Int) (h : ValidDate y m d) : 1 ≤ ymd2ord y m d ∧ ymd2ord y m d ≤ MAXORDINAL := by
   have hv := h
@@ -130,7 +147,7 @@ theorem fromordinalToordinal_proven : FromordinalToordinal := by
   have hr := ymd2ord_range y m d hv
   unfold MAXORDINAL at hr
   refine ⟨?_, ?_⟩
-  · unfold fromordinalPy toordinal; rw [h1]; exact checkDate_ok y m d hv
+  · unfold fromordinalPy toordinal; rw [h1, checkDatePy_ok_iff]; exact checkDate_ok y m d hv
   · unfold fromordinalC toordinal
     rw [ymdToOrdC_eq y m d (by omega)] at h2
     have hf : fitsCInt (ymd2ord y m d) := by unfold fitsCInt; omega
@@ -149,7 +166,7 @@ theorem toordinalFromordinal_proven : ToordinalFromordinal := by
   intro n h1 h2
   obtain ⟨hv, ho, hc⟩ := ord2ymd_valid n h1 h2
   refine ⟨_, _, _, hv, ho, ?_, ?_⟩
-  · unfold fromordinalPy; exact checkDate_ok _ _ _ hv
+  · unfold fromordinalPy; rw [checkDatePy_ok_iff]; exact checkDate_ok _ _ _ hv
   · unfold MAXORDINAL at h2
     have hf : fitsCInt n := by unfold fitsCInt; omega
     have hn : ¬ (n < 1) := by omega
@@ -163,6 +180,7 @@ theorem dateAddPy_eq (y m d : Int) (t : Delta) (h : ValidDate y m d)
   unfold dateAddPy
   rw [if_pos ⟨by omega, h2⟩]
   unfold fromordinalPy
+  rw [checkDatePy_ok_iff]
   exact checkDate_ok _ _ _ (ord2ymd_valid _ h1 h2).1
 
 /-- The C result, when the target ordinal is in range: some valid date with that

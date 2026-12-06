@@ -123,9 +123,9 @@ def deltaNumPy (days seconds microseconds milliseconds minutes hours weeks : TdN
   let us := microseconds % 1000000
   let d := d + s / 86400
   let s := s % 86400
-  -- :760-761
-  if d.natAbs > 999999999 then throw (.overflowError s!"timedelta # of days is too large: {d}")
-  return ⟨d, s, us⟩
+  -- :760-761; `"%d" % d` raises the int/str limit `ValueError` past 4300 digits (`fmtIntErr`)
+  if d.natAbs > 999999999 then fmtIntErr d (fun t => .overflowError s!"timedelta # of days is too large: {t}")
+  else return ⟨d, s, us⟩
 
 /-- `accum(tag, sofar, num, factor, &leftover)`, :2733-2811: an int adds `num * factor`
 exactly; a float is split by `modf`, its integral part converted exactly

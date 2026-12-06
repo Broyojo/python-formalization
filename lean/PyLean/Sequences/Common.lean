@@ -66,8 +66,20 @@ inductive PyIterable (α : Type) where
   | iter (xs : List α) (e : Option PyExc)
   deriving Repr
 
-/-- `PyObject_GetIter` on a non-iterable (Objects/abstract.c:2813). -/
-def notIterableErr (tname : String) : PyExc := .typeError s!"'{tname}' object is not iterable"
+/-- `%.Ns` of `PyUnicode_FromFormat` (`unicode_fromformat_write_utf8`,
+`Objects/unicodeobject.c:2623-2660`, as `TypeObj.truncUtf8`): at most `n` bytes of the UTF-8
+string, dropping an incomplete sequence at the cut, so the longest prefix of whole characters
+whose encoding fits in `n` bytes. -/
+def truncUtf8 : Nat → List Char → List Char
+  | _, [] => []
+  | n, c :: cs => if c.utf8Size ≤ n then c :: truncUtf8 (n - c.utf8Size) cs else []
+
+/-- A type name as `%.200s` writes it. -/
+def tname200 (t : String) : String := String.ofList (truncUtf8 200 t.toList)
+
+/-- `PyObject_GetIter` on a non-iterable (Objects/abstract.c:2822): `"'%.200s' object is not
+iterable"` of the type name, so a name longer than 200 bytes is cut. -/
+def notIterableErr (tname : String) : PyExc := .typeError s!"'{tname200 tname}' object is not iterable"
 
 /-- A rich comparison operator. -/
 inductive CmpOp where

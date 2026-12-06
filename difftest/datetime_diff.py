@@ -38,6 +38,17 @@ UNI = ["٠", "١", "٩", "۵", "०", "１", "\U0001d7ce", "\U0001d7d9",
 ASCII = list("0123456789") * 6 + list("-:T tWZz+.,_") * 2
 
 
+def gen_big(rng):
+    """An int around the 4300-digit int/str limit, as [sign, k, d] for sign * 10**k + d: the
+    pure-Python range checks format the offending int into their message, which raises the
+    digit-limit ValueError past 4300 digits. JSON cannot carry such an int itself."""
+    return [rng.choice([1, -1]), rng.choice([4299, 4300, 4300, 4301, 5000]), rng.choice([0, 1, -1, 7])]
+
+
+def big(x):
+    return x[0] * 10**x[1] + x[2] if isinstance(x, list) else x
+
+
 def edge_int(rng):
     return rng.choice([0, 1, -1, 2, 7, 24, 59, 60, 1000, 86399, 86400, -86400, 10**6, 10**6 - 1,
                        -10**6, 999999999, 10**9, -999999999, -10**9, 2**31 - 1, 2**31, -2**31,
@@ -274,6 +285,8 @@ def strf_format(rng):
 def rand_arg(rng, n):
     k = rng.random()
     if k < 0.5:
+        if rng.random() < 0.04:
+            return ["I"] + gen_big(rng)
         return ["i", rng.choice([0, 1, 2, 12, 13, 24, 31, 59, 60, 999999, 10**6, 2020, 9999, 10000, -1,
                                  2**31 - 1, 2**31, -2**31 - 1, 2**64])]
     if k < 0.75:
@@ -787,6 +800,8 @@ def run_obj(c):
             return None
         if a[0] == "i":
             return a[1]
+        if a[0] == "I":
+            return a[1] * 10**a[2] + a[3]
         if a[0] == "b":
             return bytes(a[1])
         if a[0] == "s":
@@ -975,9 +990,25 @@ ISO_FNS = ["date_fromiso", "time_fromiso", "datetime_fromiso"]
 OPS = ["add", "sub", "neg", "abs", "mul", "floordiv_int", "truediv_int", "floordiv", "mod", "divmod"]
 
 
+# Functions whose result echoes an argument back as a JSON number: a huge int there cannot be
+# read back past the int/str digit limit, so they get no ["I", ...] argument.
+ECHO_FNS = {"x2_isocal"}
+
+
+def _has_big(x):
+    if isinstance(x, list):
+        return (len(x) == 4 and x[0] == "I") or any(_has_big(y) for y in x)
+    if isinstance(x, dict):
+        return any(_has_big(y) for y in x.values())
+    return False
+
+
 def gen_case(rng):
     if rng.random() < 0.5:
-        return gen_obj_case(rng)
+        c = gen_obj_case(rng)
+        if c is not None and c.get("fn") in ECHO_FNS and _has_big(c):
+            return None
+        return c
     impl = rng.choice(["py", "c"])
     kind = rng.random()
     if kind < 0.55:
@@ -993,6 +1024,8 @@ def gen_case(rng):
     c = {"mod": "datetime"}
     if fn == "td":
         c.update(fn=f"td_{impl}", args=[edge_int(rng) if rng.random() < 0.4 else 0 for _ in range(7)])
+        if rng.random() < 0.05:
+            c["args"][rng.randrange(7)] = gen_big(rng)
     elif fn == "td_op":
         b = rand_delta(rng)
         if rng.random() < 0.05:
@@ -1095,7 +1128,7 @@ def run_python(c):
     m = IMPL[impl]
     try:
         if base == "td":
-            a = c["args"]
+            a = [big(x) for x in c["args"]]
             v = enc_delta(m.timedelta(days=a[0], seconds=a[1], microseconds=a[2], milliseconds=a[3],
                                       minutes=a[4], hours=a[5], weeks=a[6]))
         elif base == "td_op":

@@ -244,8 +244,10 @@ theorem combineArgs_proven : CombineArgs := by
     | true_ => exact absurd rfl hnt
     | obj a => rfl
   refine ⟨?_, ?_⟩
-  · simp only [dtCombineArgPy, datetimeNewPy, stateOf, checkDateFieldsArgPy, checkTimeFieldsArgPy,
-      pyIndex, checkFoldArgPy, Arg.foldVal, bind, Except.bind, hcd, hct, hcf, pure, Except.pure]
+  · have hcd' := (checkDatePy_ok_iff _ _ _ _).2 hcd
+    have hct' := (checkTimePy_ok_iff _ _ _ _ _).2 hct
+    simp only [dtCombineArgPy, datetimeNewPy, stateOf, checkDateFieldsArgPy, checkTimeFieldsArgPy,
+      pyIndex, checkFoldArgPy, Arg.foldVal, bind, Except.bind, hcd', hct', hcf, pure, Except.pure]
   · simp only [dtCombineArgC, datetimeDatetimeImplC, bind, Except.bind, hcd, hct, hcf, htz,
       checkTzinfo_twin]
 

@@ -351,7 +351,7 @@ theorem strptimeMethods_proven : StrptimeMethods := by
       obtain ⟨e, h1, ⟨q, h2⟩, h3⟩ := newDT_inv _ _ h
       simp only at h1 h2 h3
       subst e
-      refine ⟨h1, ?_⟩
+      refine ⟨(checkDatePy_ok_iff _ _ _ _).2 h1, ?_⟩
       simp [newTM, h2, h3, dtTimetz, bind, Except.bind, pure, Except.pure]
     | some g =>
       simp only [hg] at h ⊢
@@ -362,7 +362,7 @@ theorem strptimeMethods_proven : StrptimeMethods := by
         obtain ⟨e, h1, ⟨q, h2⟩, h3⟩ := newDT_inv _ _ h
         simp only at h1 h2 h3
         subst e
-        refine ⟨h1, ?_⟩
+        refine ⟨(checkDatePy_ok_iff _ _ _ _).2 h1, ?_⟩
         simp [newTM, h2, h3, dtTimetz, bind, Except.bind, pure, Except.pure]
 
 end PyLean.Datetime

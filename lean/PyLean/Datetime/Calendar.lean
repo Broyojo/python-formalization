@@ -132,8 +132,10 @@ def ordToYmdC (ordinal : Int) : Int × Int × Int :=
 
 /-! ### Field checks -/
 
-/-- `_check_date_fields`, _pydatetime.py:578-589; C `check_date_args`, :659-680
-(same order and messages). -/
+/-- The range checks of `_check_date_fields`, _pydatetime.py:578-589, and C `check_date_args`,
+:659-680 (same order and messages), with the offending int printed as is. That is C (whose
+ints are C ints) and Python for every int of at most 4300 digits; Python's own check is
+`checkDatePy`, which formats through the digit limit. -/
 def checkDate (y m d : Int) : Py (Int × Int × Int) :=
   if ¬(MINYEAR ≤ y ∧ y ≤ MAXYEAR) then .error (.valueError s!"year must be in 1..9999, not {y}")
   else if ¬(1 ≤ m ∧ m ≤ 12) then .error (.valueError s!"month must be in 1..12, not {m}")
@@ -143,14 +145,27 @@ def checkDate (y m d : Int) : Py (Int × Int × Int) :=
       .error (.valueError s!"day {d} must be in range 1..{dim} for month {m} in year {y}")
     else .ok (y, m, d)
 
+/-- `_check_date_fields`, _pydatetime.py:578-589, after `_index`: each f-string formats the
+offending int (:583, :585, :588), which raises the digit-limit `ValueError` for an int of more
+than 4300 digits (`fmtIntErr`); `checkDatePy_eq` says it is `checkDate` on every smaller int. -/
+def checkDatePy (y m d : Int) : Py (Int × Int × Int) :=
+  if ¬(MINYEAR ≤ y ∧ y ≤ MAXYEAR) then fmtIntErr y (fun t => .valueError s!"year must be in 1..9999, not {t}")
+  else if ¬(1 ≤ m ∧ m ≤ 12) then fmtIntErr m (fun t => .valueError s!"month must be in 1..12, not {t}")
+  else
+    let dim := daysInMonth y m
+    if ¬(1 ≤ d ∧ d ≤ dim) then
+      fmtIntErr d (fun t => .valueError s!"day {t} must be in range 1..{dim} for month {m} in year {y}")
+    else .ok (y, m, d)
+
 /-- A valid `date` value. -/
 def ValidDate (y m d : Int) : Prop :=
   MINYEAR ≤ y ∧ y ≤ MAXYEAR ∧ 1 ≤ m ∧ m ≤ 12 ∧ 1 ≤ d ∧ d ≤ daysInMonth y m
 
 instance (y m d : Int) : Decidable (ValidDate y m d) := by unfold ValidDate; infer_instance
 
-/-- `_check_time_fields`, _pydatetime.py:591-606 with `fold=0`; C
-`check_time_args`, :686-711. -/
+/-- The range checks of `_check_time_fields`, _pydatetime.py:591-606 with `fold=0`, and C
+`check_time_args`, :686-711, with the offending int printed as is (C, and Python for ints of
+at most 4300 digits; Python's own check is `checkTimePy`). -/
 def checkTime (h mi s us : Int) : Py (Int × Int × Int × Int) :=
   if ¬(0 ≤ h ∧ h ≤ 23) then .error (.valueError s!"hour must be in 0..23, not {h}")
   else if ¬(0 ≤ mi ∧ mi ≤ 59) then .error (.valueError s!"minute must be in 0..59, not {mi}")
@@ -158,6 +173,158 @@ def checkTime (h mi s us : Int) : Py (Int × Int × Int × Int) :=
   else if ¬(0 ≤ us ∧ us ≤ 999999) then
     .error (.valueError s!"microsecond must be in 0..999999, not {us}")
   else .ok (h, mi, s, us)
+
+/-- `_check_time_fields`, _pydatetime.py:591-606 with `fold=0`, after `_index`: each f-string
+formats the offending int (:597, :599, :601, :603), which raises the digit-limit `ValueError`
+for an int of more than 4300 digits (`fmtIntErr`); `checkTimePy_eq` says it is `checkTime` on
+every smaller int. -/
+def checkTimePy (h mi s us : Int) : Py (Int × Int × Int × Int) :=
+  if ¬(0 ≤ h ∧ h ≤ 23) then fmtIntErr h (fun t => .valueError s!"hour must be in 0..23, not {t}")
+  else if ¬(0 ≤ mi ∧ mi ≤ 59) then fmtIntErr mi (fun t => .valueError s!"minute must be in 0..59, not {t}")
+  else if ¬(0 ≤ s ∧ s ≤ 59) then fmtIntErr s (fun t => .valueError s!"second must be in 0..59, not {t}")
+  else if ¬(0 ≤ us ∧ us ≤ 999999) then
+    fmtIntErr us (fun t => .valueError s!"microsecond must be in 0..999999, not {t}")
+  else .ok (h, mi, s, us)
+
+/-- Python's checks are the plain ones on every int of at most 4300 digits. -/
+theorem checkDatePy_eq (y m d : Int) (hy : y.natAbs < 10 ^ 4300) (hm : m.natAbs < 10 ^ 4300)
+    (hd : d.natAbs < 10 ^ 4300) : checkDatePy y m d = checkDate y m d := by
+  unfold checkDatePy checkDate
+  simp only [fmtIntErr_small _ _ hy, fmtIntErr_small _ _ hm, fmtIntErr_small _ _ hd, dt_toString_str]
+
+theorem checkTimePy_eq (h mi s us : Int) (hh : h.natAbs < 10 ^ 4300) (hmi : mi.natAbs < 10 ^ 4300)
+    (hs : s.natAbs < 10 ^ 4300) (hu : us.natAbs < 10 ^ 4300) :
+    checkTimePy h mi s us = checkTime h mi s us := by
+  unfold checkTimePy checkTime
+  simp only [fmtIntErr_small _ _ hh, fmtIntErr_small _ _ hmi, fmtIntErr_small _ _ hs,
+    fmtIntErr_small _ _ hu, dt_toString_str]
+
+/-- Where the plain check raises, Python's raises too: its exception, or the digit-limit
+`ValueError`; where it succeeds, Python's gives the same value. -/
+theorem checkDatePy_cases (y m d : Int) :
+    (∀ r, checkDate y m d = .ok r → checkDatePy y m d = .ok r) ∧
+    (∀ e, checkDate y m d = .error e →
+      checkDatePy y m d = .error e ∨ checkDatePy y m d = .error (.valueError intStrLimitMsg)) ∧
+    (∀ r, checkDatePy y m d = .ok r → checkDate y m d = .ok r) := by
+  unfold checkDatePy checkDate
+  refine ⟨fun r h => ?_, fun e h => ?_, fun r h => ?_⟩
+  · split at h
+    · cases h
+    · split at h
+      · cases h
+      · dsimp only at h ⊢
+        split at h
+        · cases h
+        · rw [if_neg (by assumption), if_neg (by assumption), if_neg (by assumption)]; exact h
+  · split at h
+    · rw [if_pos (by assumption)]; cases h
+      rcases fmtIntErr_cases (α := Int × Int × Int) y (fun t => PyExc.valueError s!"year must be in 1..9999, not {t}") with x | x <;> rw [x] <;> simp
+    · rw [if_neg (by assumption)]
+      split at h
+      · rw [if_pos (by assumption)]; cases h
+        rcases fmtIntErr_cases (α := Int × Int × Int) m (fun t => PyExc.valueError s!"month must be in 1..12, not {t}") with x | x <;> rw [x] <;> simp
+      · rw [if_neg (by assumption)]
+        dsimp only at h ⊢
+        split at h
+        · rw [if_pos (by assumption)]; cases h
+          rcases fmtIntErr_cases (α := Int × Int × Int) d (fun t => PyExc.valueError s!"day {t} must be in range 1..{daysInMonth y m} for month {m} in year {y}") with x | x <;> rw [x] <;> simp
+        · cases h
+  · split at h
+    · rcases fmtIntErr_cases (α := Int × Int × Int) y (fun t => PyExc.valueError s!"year must be in 1..9999, not {t}") with x | x <;> rw [x] at h <;> cases h
+    · rw [if_neg (by assumption)]
+      split at h
+      · rcases fmtIntErr_cases (α := Int × Int × Int) m (fun t => PyExc.valueError s!"month must be in 1..12, not {t}") with x | x <;> rw [x] at h <;> cases h
+      · rw [if_neg (by assumption)]
+        dsimp only at h ⊢
+        split at h
+        · rcases fmtIntErr_cases (α := Int × Int × Int) d (fun t => PyExc.valueError s!"day {t} must be in range 1..{daysInMonth y m} for month {m} in year {y}") with x | x <;> rw [x] at h <;> cases h
+        · rw [if_neg (by assumption)]; exact h
+
+/-- A `fmtIntErr` raise is either `mk`'s exception or the digit-limit `ValueError`. -/
+theorem fmtIntErr_rel {α : Type} (x : Int) (mk : String → PyExc) (e : PyExc)
+    (h : (Except.error (mk (toString x)) : Py α) = .error e) :
+    (fmtIntErr x mk : Py α) = .error e ∨ (fmtIntErr x mk : Py α) = .error (.valueError intStrLimitMsg) := by
+  rcases fmtIntErr_cases (α := α) x mk with h' | h'
+  · exact Or.inr h'
+  · exact Or.inl (h'.trans h)
+
+theorem fmtIntErr_ne_ok {α : Type} (x : Int) (mk : String → PyExc) (r : α) :
+    (fmtIntErr x mk : Py α) ≠ .ok r := by
+  intro h
+  rcases fmtIntErr_cases (α := α) x mk with h' | h' <;> rw [h'] at h <;> cases h
+
+theorem checkTimePy_cases (h mi s us : Int) :
+    (∀ r, checkTime h mi s us = .ok r → checkTimePy h mi s us = .ok r) ∧
+    (∀ e, checkTime h mi s us = .error e →
+      checkTimePy h mi s us = .error e ∨ checkTimePy h mi s us = .error (.valueError intStrLimitMsg)) ∧
+    (∀ r, checkTimePy h mi s us = .ok r → checkTime h mi s us = .ok r) := by
+  unfold checkTimePy checkTime
+  refine ⟨fun r hr => ?_, fun e he => ?_, fun r hr => ?_⟩
+  · split at hr
+    · cases hr
+    · rw [if_neg (by assumption)]
+      split at hr
+      · cases hr
+      · rw [if_neg (by assumption)]
+        split at hr
+        · cases hr
+        · rw [if_neg (by assumption)]
+          split at hr
+          · cases hr
+          · rw [if_neg (by assumption)]; exact hr
+  · split at he
+    · rw [if_pos (by assumption)]; exact fmtIntErr_rel _ _ _ he
+    · rw [if_neg (by assumption)]
+      split at he
+      · rw [if_pos (by assumption)]; exact fmtIntErr_rel _ _ _ he
+      · rw [if_neg (by assumption)]
+        split at he
+        · rw [if_pos (by assumption)]; exact fmtIntErr_rel _ _ _ he
+        · rw [if_neg (by assumption)]
+          split at he
+          · rw [if_pos (by assumption)]; exact fmtIntErr_rel _ _ _ he
+          · cases he
+  · split at hr
+    · exact absurd hr (fmtIntErr_ne_ok _ _ _)
+    · rw [if_neg (by assumption)]
+      split at hr
+      · exact absurd hr (fmtIntErr_ne_ok _ _ _)
+      · rw [if_neg (by assumption)]
+        split at hr
+        · exact absurd hr (fmtIntErr_ne_ok _ _ _)
+        · rw [if_neg (by assumption)]
+          split at hr
+          · exact absurd hr (fmtIntErr_ne_ok _ _ _)
+          · rw [if_neg (by assumption)]; exact hr
+
+/-- Python's date check succeeds exactly as the plain one does. -/
+theorem checkDatePy_ok_iff (y m d : Int) (r : Int × Int × Int) :
+    checkDatePy y m d = .ok r ↔ checkDate y m d = .ok r :=
+  ⟨(checkDatePy_cases y m d).2.2 r, (checkDatePy_cases y m d).1 r⟩
+
+theorem checkTimePy_ok_iff (h mi s us : Int) (r : Int × Int × Int × Int) :
+    checkTimePy h mi s us = .ok r ↔ checkTime h mi s us = .ok r :=
+  ⟨(checkTimePy_cases h mi s us).2.2 r, (checkTimePy_cases h mi s us).1 r⟩
+
+/-- Where the plain check raises `ValueError`, Python's raises `ValueError` too. -/
+theorem checkDatePy_raises (y m d : Int) (h : (checkDate y m d).raises "ValueError") :
+    (checkDatePy y m d).raises "ValueError" := by
+  obtain ⟨e, he, hc⟩ := h
+  rcases (checkDatePy_cases y m d).2.1 e he with h' | h'
+  · exact ⟨e, h', hc⟩
+  · exact ⟨_, h', rfl⟩
+
+theorem checkTimePy_raises (h mi s us : Int) (hr : (checkTime h mi s us).raises "ValueError") :
+    (checkTimePy h mi s us).raises "ValueError" := by
+  obtain ⟨e, he, hc⟩ := hr
+  rcases (checkTimePy_cases h mi s us).2.1 e he with h' | h'
+  · exact ⟨e, h', hc⟩
+  · exact ⟨_, h', rfl⟩
+
+/-- A message that is a `ValueError` stays one through the digit limit. -/
+theorem fmtIntErr_valueError {α : Type} (x : Int) (msg : String → String) :
+    (fmtIntErr x (fun t => .valueError (msg t)) : Py α).raises "ValueError" := by
+  rcases fmtIntErr_cases (α := α) x (fun t => .valueError (msg t)) with h | h <;> rw [h] <;> exact ⟨_, rfl, rfl⟩
 
 /-! ### Field checks in C -/
 
@@ -223,11 +390,25 @@ def fitsCInt (x : Int) : Prop := -2 ^ 31 ≤ x ∧ x ≤ 2 ^ 31 - 1
 
 instance (x : Int) : Decidable (fitsCInt x) := by unfold fitsCInt; infer_instance
 
+theorem fitsCInt_lim {x : Int} (h : fitsCInt x) : x.natAbs < 10 ^ 4300 :=
+  natAbs_lt_limit x (by unfold fitsCInt at h; omega)
 
-/-- `date.fromordinal(n)`, _pydatetime.py:1050-1057. -/
+/-- On C ints Python's date check is the plain one. -/
+theorem checkDatePy_eq_C {y m d : Int} (hy : fitsCInt y) (hm : fitsCInt m) (hd : fitsCInt d) :
+    checkDatePy y m d = checkDate y m d :=
+  checkDatePy_eq y m d (fitsCInt_lim hy) (fitsCInt_lim hm) (fitsCInt_lim hd)
+
+theorem checkTimePy_eq_C {h mi s us : Int} (hh : fitsCInt h) (hm : fitsCInt mi) (hs : fitsCInt s)
+    (hu : fitsCInt us) : checkTimePy h mi s us = checkTime h mi s us :=
+  checkTimePy_eq h mi s us (fitsCInt_lim hh) (fitsCInt_lim hm) (fitsCInt_lim hs) (fitsCInt_lim hu)
+
+
+/-- `date.fromordinal(n)`, _pydatetime.py:1050-1057: `cls(y, m, d)` checks the fields with
+`_check_date_fields`, whose message formats the year, which has more than 4300 digits for a
+large enough `n`. -/
 def fromordinalPy (n : Int) : Py (Int × Int × Int) :=
   let (y, m, d) := ord2ymd n
-  checkDate y m d
+  checkDatePy y m d
 
 /-- `date.fromordinal(n)` in C, `datetime_date_fromordinal_impl`, :3406-3419 (the clinic
 `int` conversion, then the `ordinal >= 1` check). -/
@@ -304,8 +485,10 @@ def isocalendar (y m d : Int) : Int × Int × Int :=
 
 /-- `_isoweek_to_gregorian`, _pydatetime.py:522-551. -/
 def isoweekToGregorianPy (year week day : Int) : Py (Int × Int × Int) :=
+  -- each message is an f-string of the offending int: past 4300 digits, the digit-limit
+  -- `ValueError` (`fmtIntErr`)
   if ¬(MINYEAR ≤ year ∧ year ≤ MAXYEAR) then
-    .error (.valueError s!"year must be in 1..9999, not {year}")
+    fmtIntErr year (fun t => .valueError s!"year must be in 1..9999, not {t}")
   else
     let outOfRange :=
       if ¬(0 < week ∧ week < 53) then
@@ -314,9 +497,9 @@ def isoweekToGregorianPy (year week day : Int) : Py (Int × Int × Int) :=
           ¬(firstWeekday = 4 ∨ (firstWeekday = 3 ∧ isLeap year))
         else True
       else False
-    if outOfRange then .error (.valueError s!"Invalid week: {week}")
+    if outOfRange then fmtIntErr week (fun t => .valueError s!"Invalid week: {t}")
     else if ¬(0 < day ∧ day < 8) then
-      .error (.valueError s!"Invalid weekday: {day} (range is [1, 7])")
+      fmtIntErr day (fun t => .valueError s!"Invalid weekday: {t} (range is [1, 7])")
     else
       let dayOffset := (week - 1) * 7 + (day - 1)
       .ok (ord2ymd (isoWeek1Monday year + dayOffset))
@@ -324,7 +507,7 @@ def isoweekToGregorianPy (year week day : Int) : Py (Int × Int × Int) :=
 /-- `date.fromisocalendar(year, week, day)`, _pydatetime.py:1078-1082. -/
 def fromisocalendarPy (year week day : Int) : Py (Int × Int × Int) := do
   let (y, m, d) ← isoweekToGregorianPy year week day
-  checkDate y m d
+  checkDatePy y m d
 
 /-- C `weekday`, :578-581. -/
 def weekdayC (y m d : Int) : Int := (ymdToOrdC y m d + 6).tmod 7

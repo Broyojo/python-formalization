@@ -295,12 +295,12 @@ theorem timeCtorInt_proven : TimeCtorInt := by
   · cases hc : checkTime h mi s us with
     | error e =>
       simp [timeNewPy, timeNewC, datetimeTimeClinicC, datetimeTimeImplC, clinicArity, stateOf, pyIndex, parseI_int,
-        checkTimeFieldsArgPy, checkFoldArgPy, Arg.foldVal, hc,
+        checkTimeFieldsArgPy, checkFoldArgPy, Arg.foldVal, checkTimePy_eq_C h1 h2 h3 h4, hc,
         h1, h2, h3, h4, h5, checkTzinfoArgPy, checkTzinfoSubclassC, bind, Except.bind, pure, Except.pure]
     | ok v =>
       obtain rfl := checkTime_ok_eq hc
       simp [timeNewPy, timeNewC, datetimeTimeClinicC, datetimeTimeImplC, clinicArity, stateOf, pyIndex, parseI_int,
-        checkTimeFieldsArgPy, checkFoldArgPy, Arg.foldVal, hc,
+        checkTimeFieldsArgPy, checkFoldArgPy, Arg.foldVal, checkTimePy_eq_C h1 h2 h3 h4, hc,
         h1, h2, h3, h4, h5, checkTzinfoArgPy, checkTzinfoSubclassC, bind, Except.bind, pure, Except.pure]
       cases checkFold f <;> rfl
 
@@ -317,7 +317,7 @@ theorem datetimeCtorInt_proven : DatetimeCtorInt := by
   · cases hd : checkDate y m d with
     | error e =>
       simp [datetimeNewPy, datetimeNewC, datetimeDatetimeClinicC, datetimeDatetimeImplC, clinicArity, stateOf, pyIndex,
-        parseI_int, checkDateFieldsArgPy, checkTimeFieldsArgPy, checkFoldArgPy, Arg.foldVal, hd,
+        parseI_int, checkDateFieldsArgPy, checkTimeFieldsArgPy, checkFoldArgPy, Arg.foldVal, checkDatePy_eq_C h1 h2 h3, checkTimePy_eq_C h4 h5 h6 h7, hd,
         h1, h2, h3, h4, h5, h6, h7, h8, checkTzinfoArgPy, checkTzinfoSubclassC, bind, Except.bind, pure,
         Except.pure]
     | ok r =>
@@ -325,13 +325,13 @@ theorem datetimeCtorInt_proven : DatetimeCtorInt := by
       cases hc : checkTime h mi s us with
       | error e =>
         simp [datetimeNewPy, datetimeNewC, datetimeDatetimeClinicC, datetimeDatetimeImplC, clinicArity, stateOf, pyIndex,
-          parseI_int, checkDateFieldsArgPy, checkTimeFieldsArgPy, checkFoldArgPy, Arg.foldVal, hd, hc,
+          parseI_int, checkDateFieldsArgPy, checkTimeFieldsArgPy, checkFoldArgPy, Arg.foldVal, checkDatePy_eq_C h1 h2 h3, checkTimePy_eq_C h4 h5 h6 h7, hd, hc,
           h1, h2, h3, h4, h5, h6, h7, h8, checkTzinfoArgPy, checkTzinfoSubclassC, bind, Except.bind, pure,
           Except.pure]
       | ok v =>
         obtain rfl := checkTime_ok_eq hc
         simp [datetimeNewPy, datetimeNewC, datetimeDatetimeClinicC, datetimeDatetimeImplC, clinicArity, stateOf, pyIndex,
-          parseI_int, checkDateFieldsArgPy, checkTimeFieldsArgPy, checkFoldArgPy, Arg.foldVal, hd, hc,
+          parseI_int, checkDateFieldsArgPy, checkTimeFieldsArgPy, checkFoldArgPy, Arg.foldVal, checkDatePy_eq_C h1 h2 h3, checkTimePy_eq_C h4 h5 h6 h7, hd, hc,
           h1, h2, h3, h4, h5, h6, h7, h8, checkTzinfoArgPy, checkTzinfoSubclassC, bind, Except.bind, pure,
           Except.pure]
         cases checkFold f <;> rfl

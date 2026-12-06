@@ -165,8 +165,10 @@ def readRt : RM Rt := fun rt => .ok rt rt
 
 /-! ## Builtin exceptions -/
 
-/-- The direct base of each builtin exception class, `Objects/exceptions.c`
-(`ExceptionGroup` also inherits `Exception`; it is handled by `excMro`). -/
+/-- The direct base of each builtin exception class, by its `__name__`, `Objects/exceptions.c`
+(`ExceptionGroup` also inherits `Exception`; it is handled by `excMro`). `ImportCycleError`
+(:2020-2025) is new in 3.15; `_IncompleteInputError` (:2997, registered under that name at :4466)
+keeps its leading underscore. The aliases `EnvironmentError` and `IOError` are `OSError`. -/
 def excBase : String → Option String
   | "BaseExceptionGroup" | "Exception" | "GeneratorExit" | "KeyboardInterrupt" | "SystemExit" =>
     some "BaseException"
@@ -176,7 +178,7 @@ def excBase : String → Option String
   | "TypeError" | "ValueError" | "Warning" => some "Exception"
   | "ExceptionGroup" => some "BaseExceptionGroup"
   | "FloatingPointError" | "OverflowError" | "ZeroDivisionError" => some "ArithmeticError"
-  | "ModuleNotFoundError" => some "ImportError"
+  | "ModuleNotFoundError" | "ImportCycleError" => some "ImportError"
   | "IndexError" | "KeyError" => some "LookupError"
   | "UnboundLocalError" => some "NameError"
   | "BlockingIOError" | "ChildProcessError" | "ConnectionError" | "FileExistsError"
@@ -185,7 +187,7 @@ def excBase : String → Option String
   | "BrokenPipeError" | "ConnectionAbortedError" | "ConnectionRefusedError"
   | "ConnectionResetError" => some "ConnectionError"
   | "NotImplementedError" | "PythonFinalizationError" | "RecursionError" => some "RuntimeError"
-  | "IndentationError" | "IncompleteInputError" => some "SyntaxError"
+  | "IndentationError" | "_IncompleteInputError" => some "SyntaxError"
   | "TabError" => some "IndentationError"
   | "UnicodeError" => some "ValueError"
   | "UnicodeDecodeError" | "UnicodeEncodeError" | "UnicodeTranslateError" => some "UnicodeError"

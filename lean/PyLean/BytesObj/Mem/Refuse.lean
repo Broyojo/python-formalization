@@ -551,8 +551,9 @@ theorem structSizeTooLong_proven : StructSizeTooLong := by
     have hcZ : c ≠ 'Z' := by
       rintro rfl
       simp [nativeSize] at hz
-    have he : entryAt true c rest = some (c, z, z, rest) := by simp [entryAt, hcZ, hz]
-    have h4 : alignTo 0 z = 0 := by simp [alignTo]
+    have he : entryAt true c rest = some (codeOf c, z, nativeAlign c z, rest) := by
+      simp [entryAt, hcZ, hz]
+    have h4 : alignTo 0 (nativeAlign c z) = 0 := by simp [alignTo]
     have h5 : ¬ (((0 : Nat) : Int) > ssizeMax) := by unfold ssizeMax; omega
     have h6 : (num : Int) > Int.tdiv (ssizeMax - ((0 : Nat) : Int)) z := by simpa using h2
     simp only [parseCodes, n6, Bool.false_eq_true, ↓reduceIte, hd, hsp, h3, he, h4, h5, h6]

@@ -113,12 +113,12 @@ theorem isoweekToGregorianPy_err (Y W D : Int) (h : ¬ ValidIso Y W D) :
   unfold ValidIso LongYear MINYEAR MAXYEAR at h
   rw [ymd2ord_jan1]
   by_cases hy : ¬(MINYEAR ≤ Y ∧ Y ≤ MAXYEAR)
-  · rw [if_pos hy]; exact ⟨_, rfl, rfl⟩
+  · rw [if_pos hy]; exact fmtIntErr_valueError _ _
   · rw [if_neg hy]
     unfold MINYEAR MAXYEAR at hy
     by_cases hw : (if ¬(0 < W ∧ W < 53) then
         (if W = 53 then ¬(jan1 Y % 7 = 4 ∨ (jan1 Y % 7 = 3 ∧ isLeap Y = true)) else True) else False)
-    · rw [if_pos hw]; exact ⟨_, rfl, rfl⟩
+    · rw [if_pos hw]; exact fmtIntErr_valueError _ _
     · rw [if_neg hw]
       have hD : ¬(0 < D ∧ D < 8) := by
         intro hD; apply h
@@ -127,7 +127,7 @@ theorem isoweekToGregorianPy_err (Y W D : Int) (h : ¬ ValidIso Y W D) :
           · refine ⟨by omega, by omega, by omega, Or.inr ⟨by omega, Classical.not_not.mp hw⟩, by omega, by omega⟩
           · exact absurd trivial hw
         · exact ⟨by omega, by omega, by omega, Or.inl (by omega), by omega, by omega⟩
-      rw [if_pos hD]; exact ⟨_, rfl, rfl⟩
+      rw [if_pos hD]; exact fmtIntErr_valueError _ _
 
 theorem checkDate_inv (y m d : Int) (r : Int × Int × Int) (h : checkDate y m d = .ok r) :
     ValidDate y m d ∧ r = (y, m, d) := by
@@ -289,7 +289,7 @@ theorem fromisocalendarIsocalendar_proven : FromisocalendarIsocalendar := by
   constructor
   · unfold fromisocalendarPy
     rw [isoweekToGregorianPy_ok _ _ _ hv, ho, hrt]
-    exact checkDate_ok y m d h
+    exact (checkDatePy_ok_iff _ _ _ _).2 (checkDate_ok y m d h)
   · unfold fromisocalendarC
     have hf : fitsCInt (isocalendar y m d).1 ∧ fitsCInt (isocalendar y m d).2.1 ∧
         fitsCInt (isocalendar y m d).2.2 := by
@@ -310,7 +310,7 @@ theorem fromisocalendarExact_proven : FromisocalendarExact := by
     unfold fromisocalendarPy at hr
     rw [isoweekToGregorianPy_ok _ _ _ hv] at hr
     simp only [bind, Except.bind] at hr
-    obtain ⟨hvr, hrr⟩ := checkDate_inv _ _ _ r hr
+    obtain ⟨hvr, hrr⟩ := checkDate_inv _ _ _ r ((checkDatePy_ok_iff _ _ _ _).1 hr)
     subst hrr
     have hge : 1 ≤ isoOrd Y W D := by
       have := (isoOrd_range Y W D hv).1
@@ -363,7 +363,7 @@ theorem fromisocalendarTwinsCInt_proven : FromisocalendarTwinsCInt := by
   by_cases hv : ValidIso Y W D
   · unfold fromisocalendarPy fromisocalendarC
     rw [isoweekToGregorianPy_ok _ _ _ hv, if_neg (by simp [hf]), (isoToYmdC_eq _ _ _).1 hv]
-    exact sameOutcome_refl _
+    exact sameOutcome_checkDatePy _ _ _
   · obtain ⟨e, he, hc⟩ := isoweekToGregorianPy_err Y W D hv
     have hpy : fromisocalendarPy Y W D = .error e := by unfold fromisocalendarPy; rw [he]; rfl
     rw [hpy]

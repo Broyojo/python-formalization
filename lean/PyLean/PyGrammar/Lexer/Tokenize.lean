@@ -185,9 +185,13 @@ def isLineBreak (c : Nat) : Bool :=
   c == 10 || c == 13 || c == 11 || c == 12 || (28 ≤ c && c ≤ 30) || c == 0x85 || c == 0x2028
     || c == 0x2029
 
-/-- `token.splitlines()[-1]` of a non-empty token. -/
+/-- `token.splitlines()[-1]` of a non-empty token (`Lib/tokenize.py:258`): the text after the
+last line break, once a final line break is dropped. `\r\n` is one line break to
+`str.splitlines()` (`Objects/stringlib/split.h`, `STRINGLIB(splitlines)`), so a final `\r\n`
+is dropped whole. -/
 def lastLineOf (s : List Nat) : List Nat :=
   let t := match s.reverse with
+    | 10 :: 13 :: r => r
     | c :: r => if isLineBreak c then r else c :: r
     | [] => []
   (t.takeWhile (!isLineBreak ·)).reverse

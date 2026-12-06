@@ -51,7 +51,7 @@ theorem dateStrptimeCls_proven : DateStrptimeCls := by
     | error e => rfl
     | ok r =>
       simp only [bind, Except.bind, dateClsCallPy]
-      have : dateNewPy (.int r.year) (.int r.month) (.int r.day) = checkDate r.year r.month r.day := by
+      have : dateNewPy (.int r.year) (.int r.month) (.int r.day) = checkDatePy r.year r.month r.day := by
         simp [dateNewPy, checkDateFieldsArgPy, stateOf, pyIndex, bind, Except.bind]
       rw [this]
   · simp [datetimeDateStrptimeImplC, strptimeDateCls, hr, bind, Except.bind, dateClsCallPy]

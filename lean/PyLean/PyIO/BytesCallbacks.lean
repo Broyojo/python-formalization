@@ -52,7 +52,21 @@ def keyErr : PyExc := .keyError "'k'"
 /-- `type(x).__name__` of the harness's buffer class. -/
 def bufTypeName : String := "Buf"
 
-def notIterable (t : String) : PyExc := .typeError s!"'{t}' object is not iterable"
+/-- `%.Ns` of `PyUnicode_FromFormat` (`unicode_fromformat_write_utf8`,
+`Objects/unicodeobject.c:2623-2660`, as `TypeObj.truncUtf8`): at most `n` bytes of the UTF-8
+string, dropping an incomplete sequence at the cut, so the longest prefix of whole characters
+whose encoding fits in `n` bytes. -/
+def truncUtf8 : Nat → List Char → List Char
+  | _, [] => []
+  | n, c :: cs => if c.utf8Size ≤ n then c :: truncUtf8 (n - c.utf8Size) cs else []
+
+/-- A type name as `%.200s` writes it. -/
+def tname200 (t : String) : String := String.ofList (truncUtf8 200 t.toList)
+
+/-- `PyObject_GetIter` on a non-iterable, Objects/abstract.c:2822: `"'%.200s' object is not
+iterable"` (the C twin's `PyObject_GetIter`, bytesio.c, and the `for` loop of `_pyio`, through
+`GET_ITER`, both reach it), so a type name longer than 200 bytes is cut. -/
+def notIterable (t : String) : PyExc := .typeError s!"'{tname200 t}' object is not iterable"
 
 namespace C
 
@@ -231,7 +245,7 @@ on an open stream it is the run of `next(it)` and `write(item)` one after anothe
 stops at the first exception, whether `__next__` raised it (`KeyError`), `write` refused
 the item (a `str`, a non-buffer, a raising `__buffer__`), or an earlier `__next__` or
 `__buffer__` closed the stream or took a view; a non-iterable raises
-`TypeError("'T' object is not iterable")` and changes nothing; a closed stream raises
+`TypeError("'T' object is not iterable")`, `T` cut to 200 bytes, and changes nothing; a closed stream raises
 the closed-file `ValueError` before `iter()` is called. With items that are plain `bytes`
 and no actions it is the list-based `writelines` of `PyIO/BytesExtra.lean`. -/
 def BytesIOWritelinesIter : Prop := ∀ (s : BState),

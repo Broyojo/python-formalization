@@ -38,6 +38,12 @@ def arg (op : Array Json) (k : Nat) : Except String Json :=
   match op[k]? with
   | some v => .ok v
   | none => .error s!"missing argument {k}"
+/-- The type name of a `_bad` operand: `op[1]` when the case names one (a class made with that
+name, to reach the `%.200s` cut), else `dflt` (the harness's `5` or `[1]`). -/
+def badName (op : Array Json) (dflt : String) : String :=
+  match op[1]? with
+  | some j => (j.getStr?).toOption.getD dflt
+  | none => dflt
 def optArg (op : Array Json) (k : Nat) : Except String (Option Int) :=
   match op[k]? with
   | some v => jOptInt v
@@ -273,9 +279,9 @@ def stepDeque (s : DState) (op : Array Json) : Except String (Json × DState) :=
   | "extend_raise" => return pair (d.extendIter (.iter (← jElems (← arg op 1)) (some (.valueError "iter")))) (fun _ => unitJ)
   | "extendleft_raise" => return pair (d.extendleftIter (.iter (← jElems (← arg op 1)) (some (.valueError "iter")))) (fun _ => unitJ)
   | "extend_stop" => return pair (d.extendIter (.iter (← jElems (← arg op 1)) (some .stopIteration))) (fun _ => unitJ)
-  | "extend_bad" => return pair (d.extendIter (.notIterable "int")) (fun _ => unitJ)
-  | "extendleft_bad" => return pair (d.extendleftIter (.notIterable "int")) (fun _ => unitJ)
-  | "iadd_bad" => return pair (d.iadd (.notIterable "int")) slotJ
+  | "extend_bad" => return pair (d.extendIter (.notIterable (badName op "int"))) (fun _ => unitJ)
+  | "extendleft_bad" => return pair (d.extendleftIter (.notIterable (badName op "int"))) (fun _ => unitJ)
+  | "iadd_bad" => return pair (d.iadd (.notIterable (badName op "int"))) slotJ
   | "extend_re" => return pair (d.extendRe (← jReIter (← arg op 1) (← arg op 2))) (fun _ => unitJ)
   | "extendleft_re" => return pair (d.extendleftRe (← jReIter (← arg op 1) (← arg op 2))) (fun _ => unitJ)
   | "iadd_re" => return pair (d.iaddRe (← jReIter (← arg op 1) (← arg op 2))) slotJ
@@ -303,7 +309,7 @@ def stepDeque (s : DState) (op : Array Json) : Except String (Json × DState) :=
       | .error _ => throw "add: bad other deque"
     return same (pyJ dequeJ (d.concat (.ofDeque other)))
   | "add_self" => return same (pyJ dequeJ (d.concat (.ofDeque d)))
-  | "add_bad" => return same (pyJ dequeJ (d.concat (.notInst "list")))
+  | "add_bad" => return same (pyJ dequeJ (d.concat (.notInst (badName op "list"))))
   | "clear" => return (okJ unitJ, { s with d := d.clear })
   | "init" => return pair (d.init (.iter (← jElems (← arg op 1)) none) (← jMaxlen op 2)) (fun _ => unitJ)
   | "init_self" => return pair (d.init (.iter [] none) (← jMaxlen op 1)) (fun _ => unitJ)
@@ -706,13 +712,13 @@ def stepArr (s : AState) (op : Array Json) : Except String (Json × AState) := d
   | "imul" => return keep (arrIRepeat a (← jInt (← arg op 1))) (fun _ => unitJ) id
   | "mul" => return same (pyJ arrJ (arrRepeat a (← jInt (← arg op 1))))
   | "add" => return same (pyJ arrJ (arrConcat a (.inl (← arrOf (← jTC (← arg op 1)) (← jVals (← arg op 2))))))
-  | "add_bad" => return same (pyJ arrJ (arrConcat a (.inr "list")))
+  | "add_bad" => return same (pyJ arrJ (arrConcat a (.inr (badName op "list"))))
   | "iadd" => return keep (arrIConcat a (.inl (← arrOf (← jTC (← arg op 1)) (← jVals (← arg op 2))))) (fun _ => unitJ) id
-  | "iadd_bad" => return keep (arrIConcat a (.inr "list")) (fun _ => unitJ) id
+  | "iadd_bad" => return keep (arrIConcat a (.inr (badName op "list"))) (fun _ => unitJ) id
   | "iadd_self" => return keep (arrIConcat a (.inl a)) (fun _ => unitJ) id
   | "extend" => return optE (arrExtend a (.inr (.iter (← jVals (← arg op 1)) none)))
   | "extend_raise" => return optE (arrExtend a (.inr (.iter (← jVals (← arg op 1)) (some (.valueError "iter")))))
-  | "extend_bad" => return optE (arrExtend a (.inr (.notIterable "int")))
+  | "extend_bad" => return optE (arrExtend a (.inr (.notIterable (badName op "int"))))
   | "extend_arr" => return optE (arrExtend a (.inl (← arrOf (← jTC (← arg op 1)) (← jVals (← arg op 2)))))
   | "extend_self" => return optE (arrExtend a (.inl a))
   | "fromlist" =>

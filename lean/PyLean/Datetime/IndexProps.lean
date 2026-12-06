@@ -26,13 +26,23 @@ def CheckDateFieldsIndex : Prop :=
   ∀ (y m d : Arg) (yi mi di : Int) (e : PyExc) (x : Binary64.F64),
     (y.FitsC → m.FitsC → d.FitsC → checkDateFieldsArgPy y m d = datetimeDateClinicC [y, m, d]) ∧
     checkDateFieldsArgPy (.index (.ok (some yi))) (.index (.ok (some mi))) (.index (.ok (some di))) =
-      checkDate yi mi di ∧
-    checkDateFieldsArgPy (.int yi) (.int mi) (.int di) = checkDate yi mi di ∧
+      checkDatePy yi mi di ∧
+    checkDateFieldsArgPy (.int yi) (.int mi) (.int di) = checkDatePy yi mi di ∧
     checkDateFieldsArgPy (.index (.error e)) m d = .error e ∧
     checkDateFieldsArgPy (.int yi) (.index (.error e)) d = .error e ∧
     checkDateFieldsArgPy (.int yi) (.int mi) (.index (.error e)) = .error e ∧
     (checkDateFieldsArgPy (.index (.ok none)) m d).raises "TypeError" ∧
     (checkDateFieldsArgPy (.float x) m d).raises "TypeError"
+
+theorem pyIndex_fits (a : Arg) (h : a.FitsC) {v : Int} (hv : pyIndex a = .ok v) : fitsCInt v := by
+  cases a with
+  | int n => simp only [pyIndex] at hv; cases hv; exact h
+  | index r =>
+    rcases r with e | (_ | n)
+    · simp [pyIndex] at hv
+    · simp [pyIndex] at hv
+    · simp only [pyIndex] at hv; cases hv; exact h
+  | _ => simp [pyIndex] at hv
 
 theorem checkDateFieldsIndex_proven : CheckDateFieldsIndex := by
   intro y m d yi mi di e x
@@ -41,9 +51,9 @@ theorem checkDateFieldsIndex_proven : CheckDateFieldsIndex := by
       let y ← parseI y; let m ← parseI m; let d ← parseI d; datetimeDateImplC y m d) := rfl
   rw [hc, parseI_eq y hy, parseI_eq m hm, parseI_eq d hd]
   unfold checkDateFieldsArgPy datetimeDateImplC
-  cases pyIndex y <;> cases pyIndex m <;> cases pyIndex d <;> try rfl
+  cases hy' : pyIndex y <;> cases hm' : pyIndex m <;> cases hd' : pyIndex d <;> try rfl
   simp only [bind, Except.bind]
-  rw [checkDateC_eq]
+  rw [checkDateC_eq, checkDatePy_eq_C (pyIndex_fits _ hy hy') (pyIndex_fits _ hm hm') (pyIndex_fits _ hd hd')]
 
 /-- `date(a, b)` where `a.__index__()` raises `e` (and `b` is not `None`): Python binds
 `day=None` and runs `_check_date_fields`, whose first `_index` raises `e`; C's clinic wrapper
@@ -89,10 +99,10 @@ theorem checkTimeFieldsIndex_proven : CheckTimeFieldsIndex := by
   intro h mi s us a b c u f fold e
   refine ⟨?_, rfl, rfl, rfl, rfl, rfl, ⟨_, rfl, rfl⟩, fun hh hm hs hu hnp hf => ?_⟩
   · simp only [checkTimeFieldsArgPy, checkTimeFieldsPy, checkFoldArgPy, pyIndex]
-    cases hc : checkTime a b c u with
+    cases hc : checkTimePy a b c u with
     | error e => simp [hc, bind, Except.bind, Functor.map, Except.map]
     | ok v =>
-      obtain rfl := checkTime_ok_eq hc
+      obtain rfl := checkTime_ok_eq ((checkTimePy_ok_iff _ _ _ _ _).1 hc)
       cases hf : checkFold f <;> simp [hc, hf, bind, Except.bind, pure, Except.pure, Functor.map, Except.map]
   · have hst : stateOf "time" h = none := by
       cases h with
@@ -111,8 +121,11 @@ theorem checkTimeFieldsIndex_proven : CheckTimeFieldsIndex := by
       simp [timeNewC, hst, datetimeTimeClinicC, clinicArity]
     rw [hpy, hcc, parseI_eq h hh, parseI_eq mi hm, parseI_eq s hs, parseI_eq us hu, parseI_int f hf]
     unfold checkTimeFieldsArgPy datetimeTimeImplC
-    cases pyIndex h <;> cases pyIndex mi <;> cases pyIndex s <;> cases pyIndex us <;> try rfl
+    cases hh' : pyIndex h <;> cases hm' : pyIndex mi <;> cases hs' : pyIndex s <;> cases hu' : pyIndex us <;>
+      try rfl
     rename_i a1 a2 a3 a4
+    simp only [bind, Except.bind, checkTimePy_eq_C (pyIndex_fits _ hh hh') (pyIndex_fits _ hm hm')
+      (pyIndex_fits _ hs hs') (pyIndex_fits _ hu hu')]
     cases hc : checkTime a1 a2 a3 a4 with
     | error e => simp [bind, Except.bind, hc]
     | ok v =>
@@ -165,9 +178,9 @@ theorem timeFoldArg_proven : TimeFoldArg := by
       else .error (.valueError "~fold must be either 0 or 1, not <float>") := by
     simp only [timeCallPy, timeNewPy, checkTimeFieldsArgPy, checkFoldArgPy, stateOf, pyIndex]
     by_cases hz : (x.isZero || Binary64.F64.eq x Binary64.F64.one) = true
-    · simp [hz, checkTime, checkTzinfoArgPy, Arg.foldVal, bind, Except.bind, pure, Except.pure]
+    · simp [hz, checkTime, checkTimePy, checkTzinfoArgPy, Arg.foldVal, bind, Except.bind, pure, Except.pure]
     · simp only [Bool.not_eq_true] at hz
-      simp [hz, checkTime, bind, Except.bind]
+      simp [hz, checkTime, checkTimePy, bind, Except.bind]
   rw [e]
   by_cases hz : (x.isZero || Binary64.F64.eq x Binary64.F64.one) = true
   · simp only [hz, ↓reduceIte]

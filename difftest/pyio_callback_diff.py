@@ -68,7 +68,8 @@ def gen_case(rng):
         if k in ("writeitem", "reinititem"):
             op["x"] = gen_item(rng)
         elif rng.random() < 0.1:
-            op["notiter"] = rng.choice(["int", "NoneType"])
+            op["notiter"] = rng.choice(["int", "NoneType", "L" * 201, "\u00e9" * 101, "x" * 199 + "\u00e9",
+                                        "y" * 200])
         else:
             steps = []
             for _ in range(rng.randint(0, 4)):
@@ -120,7 +121,9 @@ def apply(f, op, fn, views):
     if k == "writelinesit":
         safe(f, fn)
         if "notiter" in op:
-            return f.writelines({"int": 5, "NoneType": None}[op["notiter"]])
+            t = op["notiter"]
+            return f.writelines({"int": 5, "NoneType": None}[t] if t in ("int", "NoneType")
+                                else type(t, (), {})())
         return f.writelines(steps_iter(f, op["steps"], views))
     return pyio_diff.apply(f, op, "bytesio_c" if fn == "bytescb_c" else "bytesio_py", views)
 
