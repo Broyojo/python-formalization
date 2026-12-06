@@ -2089,6 +2089,7 @@ typeobj-set-class-exact	proven	Objects/typeobject.c	object_set_class
 typeobj-find-name-in-mro-exact	proven	Objects/typeobject.c	find_name_in_mro
 typeobj-call-attribute-exact	proven	Objects/typeobject.c	call_attribute
 typeobj-getattr-hook-exact	proven	Objects/typeobject.c	_Py_slot_tp_getattr_hook
+typeobj-getattr-hook-generic-test	proven	Objects/typeobject.c	_Py_slot_tp_getattr_hook
 typeobj-do-super-lookup-exact	proven	Objects/typeobject.c	do_super_lookup
 typeobj-py-super-lookup-exact	proven	Objects/typeobject.c	_PySuper_Lookup
 typeobj-super-getattro-exact	proven	Objects/typeobject.c	super_getattro
@@ -2106,6 +2107,7 @@ typeobj-slots-must-be-str	proven	Objects/typeobject.c
 typeobj-lookup-first-in-mro	proven	Objects/typeobject.c	find_name_in_mro,_PyType_Lookup
 typeobj-getattr-data-descr	proven	Objects/object.c	_PyObject_GenericGetAttrWithDict
 typeobj-getattr-instance-dict	proven	Objects/object.c	_PyObject_GenericGetAttrWithDict,_PyObject_GetDictPtr
+typeobj-inst-dict-get-exact	proven	Objects/object.c	_PyObject_GetDictPtr,_PyObject_GenericGetAttrWithDict
 typeobj-getattr-nondata-descr	proven	Objects/object.c	_PyObject_GenericGetAttrWithDict
 typeobj-getattr-class-attr	proven	Objects/object.c	_PyObject_GenericGetAttrWithDict
 typeobj-getattr-suppress	proven	Objects/object.c	_PyObject_GenericGetAttrWithDict
