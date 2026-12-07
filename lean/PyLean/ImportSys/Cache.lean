@@ -12,7 +12,7 @@ namespace PyLean.ImportSys
 theorem findAndLoad_hit (env : Env) (imp : ImportFn) (fuel : Nat) (name : String) (h : Heap)
     (m : Nat) (hm : h.get? name = some (some m)) :
     findAndLoad env imp (fuel + 1) name h = ⟨h, [], .ok (some m)⟩ := by
-  simp only [findAndLoad, getH_bind]
+  simp only [findAndLoad, findAndLoadL, getH_bind]
   rw [hm]
   by_cases hi : isInitializing h (some m) = true
   · simp [hi, getH_bind, hm, findAndLoadFinish, bind_apply]
@@ -22,7 +22,7 @@ theorem findAndLoad_none (env : Env) (imp : ImportFn) (fuel : Nat) (name : Strin
     (hm : h.get? name = some none) :
     findAndLoad env imp (fuel + 1) name h =
       ⟨h, [], .error (.notFound s!"import of {name} halted; None in sys.modules" name)⟩ := by
-  simp only [findAndLoad, getH_bind]
+  simp only [findAndLoad, findAndLoadL, getH_bind]
   rw [hm]
   simp [isInitializing, getH_bind, hm, findAndLoadFinish]
 

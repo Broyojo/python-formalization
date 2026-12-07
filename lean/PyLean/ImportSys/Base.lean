@@ -8,9 +8,11 @@ Scope, stated once for the whole module:
 * One thread. `_ModuleLock.acquire` never raises `_DeadlockError` (a lock held by this thread is
   re-entered, `Lib/importlib/_bootstrap.py:304-370`), so `_lock_unlock_module`, the module-lock
   context managers and `_ImportLockContext` have no observable effect.
-* No audit hooks (`sys.audit`), no `-X importtime`, no `-v`, no lazy imports pending
-  (`sys.lazy_modules` empty, so `_imp._set_lazy_attributes` and `_PyImport_ClearLazySubmodule`
-  return at once, `Python/import.c:4305-4310`, `:5592-5604`).
+* No audit hooks (`sys.audit`), no `-X importtime`, no `-v`. Lazy imports: `sys.lazy_modules`
+  is modelled (`Heap.lazy`, the names `_imp._set_lazy_attributes` discards,
+  `Python/import.c:290-296`), but no lazy submodule is pending (`LAZY_PENDING_SUBMODULES` is empty,
+  so `_PyImport_ClearLazySubmodule` returns at `Python/import.c:4307-4310` and C's
+  `has_lazy_submodules` check of `:4060-4064` is off): no `lazy import` statement has run.
 * Warnings are recorded, never turned into errors (the "always" filter).
 * `sys.modules` is one dict that is never rebound; its values are module objects or `None`.
   A module's `__spec__` is absent, `None`, or a `ModuleSpec` whose `_initializing` is a bool;
@@ -174,17 +176,26 @@ inductive LoaderRef where
   | user (id : Nat)
   deriving Repr, DecidableEq, Inhabited
 
-/-- A `ModuleSpec`. `isPkg` is `submodule_search_locations is not None`. -/
+/-- A `ModuleSpec`. `isPkg` is `submodule_search_locations is not None`; `origin` is `None` or a
+str; `hasLocation` is `_set_fileattr`. -/
 structure SpecObj where
   name : String
   isPkg : Bool
   loader : LoaderRef
   initializing : Bool := false
   uninit : List String := []
+  origin : Option String := none
+  hasLocation : Bool := false
   deriving Repr, DecidableEq, Inhabited
 
-/-- A module object (`types.ModuleType`). `attrs` are the other names in its `__dict__` (the model
-does not need their values); `loaderSet` is `__loader__ is not None`. -/
+/-- `ModuleSpec.parent`, `_bootstrap.py:630-635`. -/
+def SpecObj.parent (sp : SpecObj) : String :=
+  if !sp.isPkg then rpartition0 sp.name else sp.name
+
+/-- A module object (`types.ModuleType`). `attrs` are the other names in its `__dict__`; `bound`
+holds the value of those the import system set to a module or `None` (`setattr(parent, child,
+module)`), the other attributes' values are not needed. `loaderSet` is `__loader__ is not None`;
+`package` is `__package__` (a fresh module has `None`); `file` is `__file__` (`none`: absent). -/
 structure ModObj where
   name : Val
   path : Bool := false
@@ -192,6 +203,9 @@ structure ModObj where
   all : Option (List Val) := none
   attrs : List String := []
   loaderSet : Bool := false
+  package : Val := .none
+  file : Option Val := none
+  bound : List (String × Option Nat) := []
   deriving Repr, DecidableEq, Inhabited
 
 /-- `sys.modules` in insertion order (a value `none` is a `None` entry), and every module and
@@ -200,6 +214,8 @@ structure Heap where
   modules : List (String × Option Nat)
   mods : List ModObj
   specs : List SpecObj
+  /-- `sys.lazy_modules`, a set of names. -/
+  lazy : List String := []
   deriving Repr, DecidableEq, Inhabited
 
 /-- `sys.modules.get(name, _NEEDS_LOADING)`: `none` for a missing key. -/
@@ -225,7 +241,7 @@ holds `__name__`, `__doc__`, `__package__`, `__loader__` and `__spec__`. -/
 def ModObj.has (m : ModObj) (x : String) : Bool :=
   x == "__name__" || x == "__doc__" || x == "__package__" || x == "__loader__"
   || (x == "__spec__" && m.spec != .absent) || (x == "__path__" && m.path)
-  || (x == "__all__" && m.all.isSome) || m.attrs.contains x
+  || (x == "__all__" && m.all.isSome) || (x == "__file__" && m.file.isSome) || m.attrs.contains x
 
 /-- A warning: category and message. -/
 abbrev Warn := String × String

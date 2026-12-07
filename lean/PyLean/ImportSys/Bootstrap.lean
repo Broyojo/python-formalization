@@ -78,27 +78,43 @@ def findSpec (env : Env) (name : String) (path : Option Nat) : M (Option Nat) :=
     let isReload := (← getH).contains name
     findSpecLoop env name path isReload mp
 
-/-- `_init_module_attrs(spec, module)` with `override=False`, `_bootstrap.py:713-776`, on the
-attributes the model tracks: `__name__`, `__loader__` (whether it is set, and the
-`NamespaceLoader` substitution of :726-742), `__spec__` and `__path__`. `__package__` and
-`__file__` are not tracked. -/
+/-- `_init_module_attrs(spec, module)` with `override=False`, `_bootstrap.py:713-776`. Setting an
+attribute on a module object never raises, so the `except AttributeError: pass` arms are not
+reached (scope: `create_module` returns module objects). -/
 def initModuleAttrs (s m : Nat) : M Unit := do
-  let h ← getH
-  let sp := h.spec s
   -- __name__ (:716-720)
-  if (h.mod m).name == .none then updMod m fun o => { o with name := .str sp.name }
+  if ((← getH).mod m).name == .none then
+    let n := ((← getH).spec s).name
+    updMod m fun o => { o with name := .str n }
   -- __loader__ (:722-748)
   if !((← getH).mod m).loaderSet then
+    let sp := (← getH).spec s
     let loader ←
-      if sp.loader == LoaderRef.none && sp.isPkg then do
-        updSpec s fun o => { o with loader := .ns }
-        pure LoaderRef.ns
+      if sp.loader == LoaderRef.none then
+        if sp.isPkg then do
+          -- `NamespaceLoader`, `spec.loader = loader`, `module.__file__ = None` (:726-742)
+          updSpec s fun o => { o with loader := .ns }
+          updMod m fun o => { o with file := some .none }
+          pure LoaderRef.ns
+        else pure LoaderRef.none
       else pure sp.loader
     updMod m fun o => { o with loaderSet := loader != LoaderRef.none }
+  -- __package__ (:750-754)
+  if ((← getH).mod m).package == .none then
+    let p := ((← getH).spec s).parent
+    updMod m fun o => { o with package := .str p }
   -- __spec__ (:755-759)
   updMod m fun o => { o with spec := .spec s }
   -- __path__ (:761-767)
-  if !((← getH).mod m).path && sp.isPkg then updMod m fun o => { o with path := true }
+  if !((← getH).mod m).path then
+    if ((← getH).spec s).isPkg then updMod m fun o => { o with path := true }
+  -- __file__ (:768-774): `getattr(module, '__file__', None) is None`
+  let sp := (← getH).spec s
+  if sp.hasLocation then
+    let f := ((← getH).mod m).file
+    if f == none || f == some .none then
+      updMod m fun o => { o with file := some (match sp.origin with
+        | some o => .str o | none => .none) }
 
 /-- `module_from_spec`, `_bootstrap.py:779-793`. `NamespaceLoader.create_module` returns `None`
 (`Lib/importlib/_bootstrap_external.py:1163-1164`); `hasattr(None, ...)` is false. -/
@@ -112,9 +128,10 @@ def moduleFromSpec (env : Env) (s : Nat) : M Nat := do
       else pure none
     | .ns => pure none
     | .none => pure none
+  -- `_new_module(spec.name)`, `spec.name` read after `create_module` (:791-792)
   let m ← match module with
     | some m => pure m
-    | none => newModule (.str sp.name)
+    | none => do newModule (.str ((← getH).spec s).name)
   initModuleAttrs s m
   pure m
 
@@ -130,30 +147,38 @@ def execModule (env : Env) (loader : LoaderRef) (m : Nat) : M Unit :=
 /-- `spec.name`, read afresh each time as the source does. -/
 def specName (s : Nat) : M String := do pure ((← getH).spec s).name
 
-/-- `_load_unlocked`, `_bootstrap.py:841-874`. -/
+/-- The inner `try` of `_load_unlocked`, `_bootstrap.py:851-856`. -/
+def loadExec (env : Env) (s module : Nat) : M Unit := do
+  let sp := (← getH).spec s
+  if sp.loader == .none then
+    if !sp.isPkg then raise (.importError "missing loader" (some sp.name))
+    -- a namespace package: nothing to execute (:855)
+  else execModule env sp.loader module
+
+/-- The `try` body of `_load_unlocked`, `_bootstrap.py:850-870`. -/
+def loadBody (env : Env) (s module : Nat) : M (Option Nat) := do
+  let name ← specName s
+  modifyH fun h => { h with modules := setEntry name (some module) h.modules }
+  catchM (loadExec env s module)
+    (fun e => do
+      -- `del sys.modules[spec.name]`, a KeyError ignored (:858-863)
+      let name ← specName s
+      modifyH fun h => { h with modules := delEntry name h.modules }
+      raise e)
+  -- move the module to the end of sys.modules (:867-868)
+  let name ← specName s
+  let v ← sysModulesItem name
+  let name ← specName s
+  modifyH fun h => { h with modules := setEntry name v (delEntry name h.modules) }
+  pure v
+
+/-- `_load_unlocked`, `_bootstrap.py:841-874`. `_verbose_message` prints nothing without `-v`
+(scope). -/
 def loadUnlocked (env : Env) (s : Nat) : M (Option Nat) := do
   let module ← moduleFromSpec env s
+  -- `spec._initializing = True` before `sys.modules[spec.name] = module` (:844-848)
   updSpec s fun o => { o with initializing := true }
-  finallyM (do
-    let name ← specName s
-    modifyH fun h => { h with modules := setEntry name (some module) h.modules }
-    catchM (do
-      let sp := (← getH).spec s
-      if sp.loader == .none then
-        if !sp.isPkg then raise (.importError "missing loader" (some sp.name))
-      else execModule env sp.loader module)
-      (fun e => do
-        -- `del sys.modules[spec.name]`, a KeyError ignored (:859-862)
-        let name ← specName s
-        modifyH fun h => { h with modules := delEntry name h.modules }
-        raise e)
-    -- move the module to the end of sys.modules (:867-868)
-    let name ← specName s
-    let v ← sysModulesItem name
-    let name ← specName s
-    modifyH fun h => { h with modules := setEntry name v (delEntry name h.modules) }
-    pure v)
-    (updSpec s fun o => { o with initializing := false })
+  finallyM (loadBody env s module) (updSpec s fun o => { o with initializing := false })
 
 /-- `parent_spec._uninitialized_submodules.pop()` (`IndexError` on an empty list). -/
 def popUninit (s : Nat) : M Unit := do
@@ -201,6 +226,18 @@ def unlockedParent (imp : ImportFn) (name parent : String) (lazy : Bool) : M Pre
   | some (some m) => pure (.done (some m))
   | _ => pure (.go (some pm) parentSpec (rpartition2 name))
 
+/-- `setattr(module, x, v)` for a module or `None` value `v`. -/
+def ModObj.setBound (x : String) (v : Option Nat) (o : ModObj) : ModObj :=
+  { o with attrs := if o.attrs.contains x then o.attrs else o.attrs ++ [x],
+           bound := (x, v) :: o.bound.filter (·.1 != x) }
+
+/-- `_imp._set_lazy_attributes(module, name)`, `Python/import.c:5592-5604`:
+`_PyImport_DiscardLazyModule` (`:290-296`, `PySet_Discard` of a str, which does not fail), then
+`_PyImport_ClearLazySubmodule(name, 0)`, which returns 0 at `:4307-4310` with no lazy submodule
+pending (scope). -/
+def setLazyAttributes (name : String) : M Unit :=
+  modifyH fun h => { h with lazy := h.lazy.filter (· != name) }
+
 /-- `_find_and_load_unlocked` from `_find_spec` on, `_bootstrap.py:1238-1267`. -/
 def unlockedLoad (env : Env) (name parent : String) (lazy : Bool) (path parentSpec : Option Nat)
     (child : String) : M (Option Nat) := do
@@ -220,13 +257,13 @@ def unlockedLoad (env : Env) (name parent : String) (lazy : Bool) (path parentSp
     -- `setattr(parent_module, child, module)`; `None` refuses it (:1253-1260)
     let parentModule ← sysModulesItem parent
     match parentModule with
-    | some pm =>
-      updMod pm (fun o =>
-        { o with attrs := if o.attrs.contains child then o.attrs else o.attrs ++ [child] })
+    | some pm => updMod pm (ModObj.setBound child module)
     | none =>
       warn "ImportWarning"
         s!"Cannot set an attribute on {reprStr parent} for child module {reprStr child}"
-  -- `_imp._set_lazy_attributes(module, name)`: nothing pending (scope), returns None (:1262-1266)
+  -- `_imp._set_lazy_attributes(module, name)` (:1262-1266)
+  catchM (setLazyAttributes name) fun e =>
+    warn "ImportWarning" s!"~Cannot set lazy attributes on {reprStr name}: {e.cls}"
   pure module
 
 /-- `_find_and_load_unlocked(name, import_, lazy_submodule=lazy)`, `_bootstrap.py:1205-1267`.
@@ -256,30 +293,40 @@ def findAndLoadFinish (name : String) : Option (Option Nat) → M (Option Nat)
   -- `_NEEDS_LOADING` never gets here
   | none => raise .unreachable
 
-/-- `_find_and_load`, `_bootstrap.py:1302-1370`, with `lazy_submodule=False`. The retry of
-:1363-1364 recurses; `fuel` bounds it. -/
-def findAndLoad (env : Env) (imp : ImportFn) : Nat → String → M (Option Nat)
+/-- `_find_and_load(name, import_, lazy_submodule=lazy)`, `_bootstrap.py:1302-1370`. One
+thread: `lock.acquire()` takes a lock that is free or already ours, never raising
+`_DeadlockError`, and `sys.audit` has no hook (scope). The retry of :1363-1364 recurses; `fuel`
+bounds it. -/
+def findAndLoadL (env : Env) (imp : ImportFn) (lazy : Bool) : Nat → String → M (Option Nat)
   | 0, _ => raise .fuel
   | fuel + 1, name => do
     let h ← getH
     let module := h.get? name
     if module.isNone || isInitializing h module.join then
-      -- wait for the thread executing the module: the lock is ours or free (:1309-1327)
+      -- wait for the thread executing the module, then look again under its lock (:1309-1327)
       let module ← if module.isSome then do pure ((← getH).get? name) else pure module
       if module.isNone then
         resolveParents imp name
         -- the lock is acquired (:1339-1356)
         let module := (← getH).get? name
-        if module.isNone then findAndLoadUnlocked env imp name
+        if module.isNone then findAndLoadUnlocked env imp name lazy
         else findAndLoadFinish name module
       else findAndLoadFinish name module
     else
       -- `sys.modules.get(name) is not module` (:1363-1364)
-      if ((← getH).get? name).join != module.join then findAndLoad env imp fuel name
+      if ((← getH).get? name).join != module.join then findAndLoadL env imp lazy fuel name
       else findAndLoadFinish name module
+
+/-- `_find_and_load(name, import_)`. -/
+def findAndLoad (env : Env) (imp : ImportFn) (fuel : Nat) (name : String) : M (Option Nat) :=
+  findAndLoadL env imp false fuel name
 
 /-- Fuel for the single retry of `_find_and_load`, which one thread never reaches. -/
 def retryFuel : Nat := 2
+
+/-- `_find_and_load_lazy_submodule(name, import_)`, `_bootstrap.py:1373-1374`. -/
+def findAndLoadLazySubmodule (env : Env) (imp : ImportFn) (name : String) : M (Option Nat) :=
+  findAndLoadL env imp true retryFuel name
 
 /-- `_gcd_import(name, package, level)`, `_bootstrap.py:1377-1389`. -/
 def gcdImport (env : Env) (imp : ImportFn) (name : Val) (package : Val := .none)

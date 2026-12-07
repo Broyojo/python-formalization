@@ -38,7 +38,8 @@ def getVals (j : Json) : Except String (List Val) := do
 `["none", k]`, `["new", k]`, `["self", k]`, `["raise", cls, msg, name]`. -/
 inductive Op where
   | name (v : Val) | attr (x : String) | all (l : List Val) | path
-  | del (k : String) | none (k : String) | new (k : String) | self (k : String)
+  | del (k : String) | none (k : String) | new (k : String) | newspec (k : String)
+  | self (k : String)
   | raise (e : Exc)
 
 def getExc (a : Array Json) : Except String Exc := do
@@ -58,14 +59,19 @@ def getOp (j : Json) : Except String Op := do
   | "del" => return .del (← s 1)
   | "none" => return .none (← s 1)
   | "new" => return .new (← s 1)
+  | "newspec" => return .newspec (← s 1)
   | "self" => return .self (← s 1)
   | "raise" => return .raise (← getExc a)
   | o => throw s!"unknown op {o}"
 
+def newSpec (sp : SpecObj) : M Nat := fun h =>
+  ⟨{ h with specs := h.specs ++ [sp] }, [], .ok h.specs.length⟩
+
 def runOp (self : Nat) : Op → M Unit
   | .name v => updMod self fun o => { o with name := v }
   | .attr x => updMod self fun o =>
-      { o with attrs := if o.attrs.contains x then o.attrs else o.attrs ++ [x] }
+      { o with attrs := if o.attrs.contains x then o.attrs else o.attrs ++ [x],
+               bound := o.bound.filter (·.1 != x) }
   | .all l => updMod self fun o => { o with all := some l }
   | .path => updMod self fun o => { o with path := true }
   | .del k => do
@@ -74,6 +80,11 @@ def runOp (self : Nat) : Op → M Unit
   | .none k => modifyH fun h => { h with modules := setEntry k none h.modules }
   | .new k => do
     let m ← newModule (.str k)
+    modifyH fun h => { h with modules := setEntry k (some m) h.modules }
+  | .newspec k => do
+    let m ← newModule (.str k)
+    let sp ← newSpec { name := k, isPkg := false, loader := .none }
+    updMod m fun o => { o with spec := .spec sp }
     modifyH fun h => { h with modules := setEntry k (some m) h.modules }
   | .self k => modifyH fun h => { h with modules := setEntry k (some self) h.modules }
   | .raise e => raise e
@@ -90,7 +101,8 @@ structure LoaderDesc where
 inductive RuleRes where
   | none
   | raise (e : Exc)
-  | spec (name : String) (pkg : Bool) (loader : Option LoaderDesc)
+  | spec (name : String) (pkg : Bool) (loader : Option LoaderDesc) (origin : Option String)
+      (loc : Bool)
 
 structure Rule where
   ops : List Op
@@ -113,7 +125,8 @@ def getRule (j : Json) : Except String Rule := do
     match ← (a.getD 0 .null).getStr? with
     | "raise" => pure (RuleRes.raise (← getExc a))
     | _ => pure (RuleRes.spec (← (a.getD 1 .null).getStr?) (← (a.getD 2 .null).getBool?)
-        (← getLoader (a.getD 3 .null)))
+        (← getLoader (a.getD 3 .null)) (a.getD 4 .null).getStr?.toOption
+        ((a.getD 5 .null).getBool?.toOption.getD false))
   return { ops, res }
 
 def getFinder (j : Json) : Except String FinderDesc := do
@@ -130,11 +143,8 @@ def ruleOfLoader (fs : List FinderDesc) (l : Nat) : Option Rule :=
 
 def loaderOf (fs : List FinderDesc) (l : Nat) : Option LoaderDesc :=
   match ruleOfLoader fs l with
-  | some { res := .spec _ _ ld, .. } => ld
+  | some { res := .spec _ _ ld _ _, .. } => ld
   | _ => none
-
-def newSpec (sp : SpecObj) : M Nat := fun h =>
-  ⟨{ h with specs := h.specs ++ [sp] }, [], .ok h.specs.length⟩
 
 def mkEnv (mp : Option (List FinderDesc)) : Env :=
   let fs := mp.getD []
@@ -150,9 +160,9 @@ def mkEnv (mp : Option (List FinderDesc)) : Env :=
         match rule.res with
         | .none => pure none
         | .raise e => raise e
-        | .spec sn pkg ld =>
+        | .spec sn pkg ld origin loc =>
           let loader := match ld with | some _ => LoaderRef.user (loaderId f r) | none => .none
-          some <$> newSpec { name := sn, isPkg := pkg, loader }
+          some <$> newSpec { name := sn, isPkg := pkg, loader, origin, hasLocation := loc }
     hasCreate := fun l => ((loaderOf fs l).map (·.create != 0)).getD false
     hasExec := fun l => ((loaderOf fs l).map (·.exec)).getD false
     loaderType := fun _ => "Ldr"
@@ -209,38 +219,69 @@ def encRef (order : List Nat) : Option Nat → Json
   | none => .null
   | some m => toJson (order.idxOf m)
 
+def encSpecObj (sp : SpecObj) : Json :=
+    Json.mkObj [("name", toJson sp.name), ("pkg", toJson sp.isPkg), ("init", toJson sp.initializing),
+      ("uninit", toJson sp.uninit),
+      ("loader", toJson (match sp.loader with | .none => "none" | .ns => "ns" | .user _ => "user")),
+      ("origin", match sp.origin with | some o => toJson o | none => .null),
+      ("loc", toJson sp.hasLocation)]
+
 def encSpec (h : Heap) : SpecAttr → Json
   | .absent => toJson "absent"
   | .none => .null
-  | .spec s =>
-    let sp := h.spec s
-    Json.mkObj [("name", toJson sp.name), ("pkg", toJson sp.isPkg), ("init", toJson sp.initializing),
-      ("uninit", toJson sp.uninit),
-      ("loader", toJson (match sp.loader with | .none => "none" | .ns => "ns" | .user _ => "user"))]
+  | .spec s => encSpecObj (h.spec s)
 
 def insertSorted (x : String) : List String → List String
   | [] => [x]
   | y :: ys => if decide (x < y) then x :: y :: ys else if x == y then y :: ys else y :: insertSorted x ys
 
-def encMod (h : Heap) (m : Nat) : Json :=
+/-- A reference to a module or `None` in an attribute: its number, or `"other"` for a module the
+outcome does not list. -/
+def encBind (order : List Nat) : Option Nat → Json
+  | none => .null
+  | some m => if order.contains m then toJson (order.idxOf m) else toJson "other"
+
+def insertSortedBy (lt : α → α → Bool) (x : α) : List α → List α
+  | [] => [x]
+  | y :: ys => if lt x y then x :: y :: ys else y :: insertSortedBy lt x ys
+
+def encMod (h : Heap) (order : List Nat) (m : Nat) : Json :=
   let o := h.mod m
+  let binds := (o.bound.foldr (insertSortedBy fun a b => decide (a.1 < b.1)) []).map fun (k, v) =>
+    Json.arr #[toJson k, encBind order v]
   Json.mkObj [("name", encVal o.name), ("path", toJson o.path), ("spec", encSpec h o.spec),
     ("all", match o.all with | some l => Json.arr (l.map encVal).toArray | none => .null),
-    ("attrs", toJson (o.attrs.foldr insertSorted [])), ("loader", toJson o.loaderSet)]
+    ("attrs", toJson (o.attrs.foldr insertSorted [])), ("loader", toJson o.loaderSet),
+    ("package", encVal o.package),
+    ("file", match o.file with | some v => encVal v | none => toJson "absent"),
+    ("binds", Json.arr binds.toArray)]
 
-def encOutcome (r : Res (Option (Option Nat))) : Json :=
+/-- What a call returns: a module reference (`none` is C `NULL`), or the spec `_find_spec`
+found (`none` is `None`). -/
+inductive Ret where
+  | mod (v : Option (Option Nat))
+  | spec (s : Option Nat)
+
+def encOutcome (name : String) (r : Res Ret) : Json :=
   let h := r.heap
-  let resRefs := match r.val with | .ok (some (some m)) => [m] | _ => []
+  let resRefs := match r.val with | .ok (.mod (some (some m))) => [m] | _ => []
   let order := firstSeen [] (resRefs ++ h.modules.filterMap (·.2))
   let val := match r.val with
-    | .ok none => Json.mkObj [("ok", toJson "NULL")]
-    | .ok (some v) => Json.mkObj [("ok", encRef order v)]
+    | .ok (.mod none) => Json.mkObj [("ok", toJson "NULL")]
+    | .ok (.mod (some v)) => Json.mkObj [("ok", encRef order v)]
+    | .ok (.spec none) => Json.mkObj [("ok", .null)]
+    | .ok (.spec (some s)) =>
+      let modspec := match h.get? name with
+        | some (some m) => (h.mod m).spec == SpecAttr.spec s
+        | _ => false
+      Json.mkObj [("ok", Json.mkObj [("spec", encSpecObj (h.spec s)), ("modspec", toJson modspec)])]
     | .error e => Json.mkObj [("exc", toJson e.cls), ("msg", toJson e.msg),
         ("name", match e.name with | some n => toJson n | none => .null)]
   Json.mkObj [("val", val),
     ("warns", Json.arr (r.warns.map fun (c, m) => Json.arr #[toJson c, toJson m]).toArray),
     ("modules", Json.arr (h.modules.map fun (k, v) => Json.arr #[toJson k, encRef order v]).toArray),
-    ("objs", Json.arr (order.map (encMod h)).toArray)]
+    ("objs", Json.arr (order.map (encMod h order)).toArray),
+    ("lazy", toJson (h.lazy.foldr insertSorted []))]
 
 def diffFuel : Nat := 40
 
@@ -252,24 +293,36 @@ def run (fn : String) (j : Json) : Except String Json := do
   let mp ← if metaJ.isNull then pure none else some <$> (← metaJ.getArr?).toList.mapM getFinder
   let env := mkEnv mp
   let name ← getVal (← j.getObjVal? "name")
-  let call : M (Option (Option Nat)) ← match fn with
-    | "getmodule" =>
-      match name with
-      | .str s => pure (pyImportGetModule s)
-      | _ => throw "getmodule needs a str"
+  let nameS := match name with | .str s => s | _ => ""
+  let lazy ← match j.getObjVal? "lazy" with
+    | .ok l => (← l.getArr?).toList.mapM (·.getStr?)
+    | .error _ => pure []
+  let call : M Ret ← match fn with
+    | "getmodule" => pure (Ret.mod <$> pyImportGetModule nameS)
+    | "lazysub" => pure ((Ret.mod ∘ some) <$> findAndLoadLazySubmodule env (pyKnot env diffFuel) nameS)
+    | "findspec" => pure (Ret.spec <$> findSpec env nameS none)
+    | "fromlist" =>
+      let key ← (← j.getObjVal? "key").getStr?
+      let fl ← getVals (← j.getObjVal? "fromlist")
+      let rec_ ← (← j.getObjVal? "recursive").getBool?
+      pure (do
+        let m ← sysModulesItem key
+        match m with
+        | some m => (Ret.mod ∘ some ∘ some) <$> handleFromlist (pyKnot env diffFuel) m fl rec_
+        | none => raise .unreachable)
     | _ =>
       let globals ← getGlobals ((j.getObjVal? "globals").toOption.getD (.str "absent"))
       let flJ ← j.getObjVal? "fromlist"
       let fromlist ← if flJ.isNull then pure none else some <$> getVals flJ
       let level ← (← j.getObjVal? "level").getInt?
       match fn with
-      | "c" => pure (some <$> builtinsImport env diffFuel name globals fromlist level)
-      | "py" => pure (some <$> importlibImport env diffFuel name globals fromlist level)
+      | "c" => pure ((Ret.mod ∘ some) <$> builtinsImport env diffFuel name globals fromlist level)
+      | "py" => pure ((Ret.mod ∘ some) <$> importlibImport env diffFuel name globals fromlist level)
       | o => throw s!"unknown fn {o}"
-  let h0 : Heap := { modules := [], mods := [], specs := [] }
+  let h0 : Heap := { modules := [], mods := [], specs := [], lazy }
   let r0 := setup init h0
   let r := call r0.heap
-  return Json.mkObj [("ok", encOutcome r)]
+  return Json.mkObj [("ok", encOutcome nameS r)]
 
 def handler : Handler := fun fn j => some (run fn j)
 
