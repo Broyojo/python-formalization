@@ -2135,6 +2135,13 @@ unicodeobj-ascii-decode	proven	Objects/unicodeobject.c	ascii_decode
 unicodeobj-codec-utf8-decode-exact	proven	Objects/unicodeobject.c	unicode_decode_utf8_impl
 unicodeobj-codec-utf8-decode-strict	proven	Objects/unicodeobject.c	unicode_decode_utf8_impl
 unicodeobj-codec-utf8-decode-std-handlers	proven	Objects/unicodeobject.c	unicode_decode_utf8_impl
+unicodeobj-codec-utf8-encode-fits	proven	Objects/stringlib/codecs.h	stringlib_utf8_encoder
+unicodeobj-codec-utf8-encode-exact	proven	Objects/unicodeobject.c	unicode_encode_utf8,unicode_fill_utf8
+unicodeobj-codec-utf8-encode-resume	proven	Objects/unicodeobject.c	unicode_encode_utf8,unicode_fill_utf8
+unicodeobj-codec-utf8-encode-std-handlers	proven	Objects/unicodeobject.c	unicode_encode_utf8
+unicodeobj-codec-utf8-encode-strict	proven	Objects/unicodeobject.c	PyUnicode_AsUTF8String,_PyUnicode_AsUTF8String,unicode_encode_utf8
+unicodeobj-codec-utf8-encode-roundtrip	proven	Objects/unicodeobject.c	unicode_encode_utf8
+unicodeobj-codec-utf8-encode-ex	proven	Objects/unicodeobject.c	_Py_EncodeUTF8Ex
 typeobj-c3-local-precedence	proven	Objects/typeobject.c	tail_contains,pmerge,mro_implementation_unlocked
 typeobj-c3-monotonic	proven	Objects/typeobject.c	pmerge,mro_implementation_unlocked
 typeobj-c3-monotonic-transitive	proven	Objects/typeobject.c	pmerge,mro_implementation_unlocked

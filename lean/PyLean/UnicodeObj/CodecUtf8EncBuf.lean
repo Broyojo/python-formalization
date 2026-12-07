@@ -275,7 +275,7 @@ theorem flat_len (gen : Nat → Bytes) (incr : Nat → Nat) : ∀ (l : List Nat)
     simp only [List.flatMap_cons, List.length_append, List.map_cons, List.sum_cons]
     rw [h c List.mem_cons_self, ih (fun x hx => h x (List.mem_cons_of_mem _ hx))]
 
-theorem escape_len (c : Nat) : (escapeEncodeChar c).length = bsIncr c := by
+theorem u8_escape_len (c : Nat) : (escapeEncodeChar c).length = bsIncr c := by
   unfold escapeEncodeChar bsIncr
   by_cases h1 : c ≤ 0xff
   · have h2 : c < 0x100 := by omega
@@ -477,7 +477,7 @@ theorem sur_budget (H : EH) (nameOf : Nat → Option Str) (input : Str) (mcs : N
       | error e => exact ⟨hf, by simp only [applyOps]; omega⟩
       | ok m =>
         have hm := replSize_ok _ _ _ _ hrs'
-        have hl := flat_len escapeEncodeChar bsIncr run (fun c _ => escape_len c)
+        have hl := flat_len escapeEncodeChar bsIncr run (fun c _ => u8_escape_len c)
         dsimp only
         refine ⟨hep, ?_⟩
         simp only [applyOps, Op.apply, U8W.put, U8W.grow, U8W.shrink, U8Inv, Bool.and_eq_true,
