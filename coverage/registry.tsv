@@ -862,6 +862,14 @@ pickle-loads-twins-exact	refuted	Modules/_pickle.c	_pickle_loads_impl,_loads
 pickle-loads-twins-accept	refuted	Modules/_pickle.c	_pickle_loads_impl,_loads
 pickle-memoize-twins	refuted	Modules/_pickle.c	
 pickle-loads-twins-narrow	open	Modules/_pickle.c	_pickle_loads_impl,_loads
+pickle-load-const-twins	proven	Modules/_pickle.c	load_none,load_bool,load_empty_list,load_empty_dict,load_empty_set,load_proto,load_mark,Pdata_push,_Unpickler.load_none,_Unpickler.load_true,_Unpickler.load_false,_Unpickler.load_empty_list,_Unpickler.load_empty_dictionary,_Unpickler.load_empty_set,_Unpickler.load_proto,_Unpickler.load_mark
+pickle-load-binint-twins	proven	Modules/_pickle.c	load_binint,load_binint1,load_binint2,load_binintx,calc_binint,_Unpickler.load_binint,_Unpickler.load_binint1,_Unpickler.load_binint2,_Unpickler.load_long1,_Unpickler.load_long4
+pickle-load-text-twins	proven	Modules/_pickle.c	load_string,load_counted_binstring,load_counted_binunicode,load_unicode,_Unpickler.load_string,_Unpickler.load_binstring,_Unpickler.load_short_binstring,_Unpickler.load_unicode,_Unpickler.load_binunicode,_Unpickler.load_short_binunicode,_Unpickler.load_binunicode8
+pickle-load-stack-twins	proven	Modules/_pickle.c	marker,Pdata_pop,Pdata_poptuple,Pdata_poplist,Pdata_stack_underflow,load_pop,load_pop_mark,load_dup,load_tuple,load_counted_tuple,load_list,load_frozenset,_Unpickler.pop_mark,_Unpickler.load_pop,_Unpickler.load_pop_mark,_Unpickler.load_dup,_Unpickler.load_tuple,_Unpickler.load_empty_tuple,_Unpickler.load_tuple1,_Unpickler.load_tuple2,_Unpickler.load_tuple3,_Unpickler.load_list,_Unpickler.load_frozenset
+pickle-load-fill-twins	proven	Modules/_pickle.c	do_append,load_append,load_appends,do_setitems,load_setitem,load_setitems,load_dict,load_additems,_Unpickler.load_append,_Unpickler.load_appends,_Unpickler.load_setitem,_Unpickler.load_setitems,_Unpickler.load_dict,_Unpickler.load_additems
+pickle-load-memo-twins	proven	Modules/_pickle.c	_Unpickler_MemoGet,_Unpickler_MemoPut,load_binget,load_long_binget,load_binput,load_long_binput,load_memoize,_Unpickler.load_binget,_Unpickler.load_long_binget,_Unpickler.load_binput,_Unpickler.load_long_binput,_Unpickler.load_memoize
+pickle-load-global-twins	proven	Modules/_pickle.c	load_global,load_stack_global,load_reduce,_Unpickler.load_global,_Unpickler.load_stack_global,_Unpickler.load_reduce
+pickle-reader-twins	proven	Lib/pickle.py	_Unframer.read,_Unframer.readline
 pickle-frame-twins	refuted	Lib/pickle.py	_Unframer.load_frame,load_frame
 pickle-frame-read	proven	Lib/pickle.py	_Unframer.load_frame,_Unframer._chunked_file_read,_Unpickler.load_frame,load_frame
 pickle-frame-chunk-twins	refuted	Modules/_pickle.c	
