@@ -237,6 +237,8 @@ def run_python(case):
         return run_deadlock(case)
     if case["fn"] in SPEC_FNS:
         return run_spec(case)
+    if case["fn"] in PYC_FNS:
+        return run_pyc(case)
     before = set(sys.modules)
     saved_meta = sys.meta_path
     try:
@@ -517,6 +519,157 @@ def gen_spec(rng):
     return {"mod": "importsys", "fn": fn, "x": x, "frozen": frozen}
 
 
+# --- pyc headers (ImportSys/Pyc.lean) -----------------------------------------------------
+
+import marshal
+import importlib._bootstrap_external as _be
+
+_CODE = compile("x = 1", "<difftest>", "exec")
+_BODY = list(marshal.dumps(_CODE))
+MAGIC = list(_be.MAGIC_NUMBER)
+PYC_NAMES = ["zq", "a.b", "it's", 'q"x', "", "t\tb"]
+INT_EDGES = [0, 1, -1, 3, 4, 255, 2**31 - 1, 2**31, 2**32 - 1, 2**32, 2**32 + 7, -2**32,
+             2**63, -2**63, 2**64 + 1, 10**30, -10**30]
+
+
+def py_arg(j):
+    if isinstance(j, dict):
+        return {"float": 2.5, "str": "x"}[j["tp"]]
+    return j
+
+
+def g_int(rng):
+    r = rng.random()
+    if r < 0.6:
+        return rng.choice(INT_EDGES)
+    if r < 0.7:
+        return rng.random() < 0.5
+    return rng.randrange(-2**40, 2**40)
+
+
+def g_operand(rng):
+    r = rng.random()
+    if r < 0.85:
+        return g_int(rng)
+    if r < 0.9:
+        return None
+    return {"tp": rng.choice(["float", "str"])}
+
+
+def g_pyc_data(rng):
+    r = rng.random()
+    if r < 0.3:
+        d = list(_be._code_to_timestamp_pyc(_CODE, g_int(rng) if True else 0, g_int(rng)))
+    elif r < 0.5:
+        d = list(_be._code_to_hash_pyc(_CODE, bytes(rng.randrange(256) for _ in range(8)),
+                                       rng.random() < 0.5))
+    elif r < 0.6:
+        d = MAGIC + [rng.choice([0, 1, 2, 3, 4, 255]) for _ in range(4)] + [
+            rng.randrange(256) for _ in range(rng.randint(0, 12))]
+    else:
+        d = [rng.randrange(256) for _ in range(rng.randint(0, 20))]
+        if rng.random() < 0.5:
+            d = MAGIC[:rng.randint(0, 4)] + d
+    r = rng.random()
+    if r < 0.2:
+        d = d[:rng.randint(0, 20)]
+    elif r < 0.3 and d:
+        i = rng.randrange(len(d))
+        d[i] = rng.randrange(256)
+    return d
+
+
+def gen_pyc(rng):
+    fn = rng.choice(["pack", "unpack", "classify", "classify", "vts", "vts", "vhash", "tspyc",
+                     "hashpyc", "compile"])
+    c = {"mod": "importsys", "fn": fn}
+    name = rng.choice(PYC_NAMES)
+    det = rng.choice([None, "zq"])
+    if fn == "pack":
+        c["x"] = g_int(rng) if rng.random() < 0.95 else None
+    elif fn == "unpack":
+        c["k"] = rng.choice([2, 4, 8])
+        n = c["k"] if rng.random() < 0.8 else rng.randint(0, 10)
+        c["data"] = [rng.choice([0, 1, 127, 128, 255, rng.randrange(256)]) for _ in range(n)]
+    elif fn == "classify":
+        c.update(data=g_pyc_data(rng), name=name, det=det)
+    elif fn == "vts":
+        m, sz = g_int(rng), g_int(rng)
+        data = list(_be._code_to_timestamp_pyc(_CODE, m, sz)) if rng.random() < 0.7 \
+            else g_pyc_data(rng)
+        mm = m + rng.choice([0, 0, 2**32, -2**32, 2**64]) if rng.random() < 0.6 else g_operand(rng)
+        if isinstance(mm, bool) is False and isinstance(m, bool) and mm == m:
+            mm = int(m)
+        r = rng.random()
+        ss = None if r < 0.3 else (sz + rng.choice([0, 2**32]) if r < 0.7 else g_operand(rng))
+        c.update(data=data, mtime=mm, size=ss, name=name, det=det)
+    elif fn == "vhash":
+        h = [rng.randrange(256) for _ in range(8)]
+        data = (list(_be._code_to_hash_pyc(_CODE, bytes(h), True)) if rng.random() < 0.8
+                else g_pyc_data(rng))
+        r = rng.random()
+        hh = h if r < 0.5 else ([rng.randrange(256) for _ in range(8)] if r < 0.8
+                                else h[:rng.randint(0, 9)])
+        c.update(data=data, hash=hh, name=name, det=det)
+    elif fn == "tspyc":
+        c.update(mtime=g_int(rng) if rng.random() < 0.95 else None,
+                 size=g_int(rng) if rng.random() < 0.95 else None, body=_BODY)
+    elif fn == "hashpyc":
+        checked = g_operand(rng)
+        if checked is None:
+            checked = True
+        c.update(checked=checked, hash=[rng.randrange(256) for _ in range(
+            8 if rng.random() < 0.85 else rng.randint(0, 10))], body=_BODY)
+    else:
+        r = rng.random()
+        if r < 0.5:
+            data = marshal.dumps(compile("", rng.choice(["<s>", "/x/a.py", "a"]), "exec"))
+        elif r < 0.8:
+            data = marshal.dumps(rng.choice([5, "x", None, (1,)]))
+        else:
+            data = rng.choice([b"", b"\xff", b"i\x01"])
+        try:
+            o = marshal.loads(data)
+            loads = ({"code": o.co_filename} if isinstance(o, type(_CODE))
+                     else {"other": type(o).__name__})
+        except Exception as e:  # noqa: BLE001
+            loads = {"exc": [type(e).__name__, str(e)]}
+        c.update(data=list(data), loads=loads, name=rng.choice([None, "zq"]),
+                 bp=rng.choice([None, "/x/__pycache__/a.cpython-315.pyc", "it's"]),
+                 sp=rng.choice([None, "/x/a.py"]))
+    return c
+
+
+def run_pyc(case):
+    fn = case["fn"]
+    det = {} if case.get("det") is None else {"name": case["det"]}
+    if fn == "pack":
+        return py_res(lambda: list(_be._pack_uint32(case["x"])))
+    if fn == "unpack":
+        f = {2: _be._unpack_uint16, 4: _be._unpack_uint32, 8: _be._unpack_uint64}[case["k"]]
+        return py_res(lambda: f(bytes(case["data"])))
+    if fn == "classify":
+        return py_res(lambda: _be._classify_pyc(bytes(case["data"]), case["name"], det))
+    if fn == "vts":
+        return py_res(lambda: _be._validate_timestamp_pyc(
+            bytes(case["data"]), py_arg(case["mtime"]), py_arg(case["size"]), case["name"], det))
+    if fn == "vhash":
+        return py_res(lambda: _be._validate_hash_pyc(bytes(case["data"]), bytes(case["hash"]),
+                                                     case["name"], det))
+    if fn == "tspyc":
+        return py_res(lambda: list(_be._code_to_timestamp_pyc(_CODE, case["mtime"], case["size"])))
+    if fn == "hashpyc":
+        return py_res(lambda: list(_be._code_to_hash_pyc(_CODE, bytes(case["hash"]),
+                                                         py_arg(case["checked"]))))
+    if fn == "compile":
+        return py_res(lambda: _be._compile_bytecode(bytes(case["data"]), case["name"], case["bp"],
+                                                    case["sp"]).co_filename)
+    raise ValueError(fn)
+
+
+PYC_FNS = {"pack", "unpack", "classify", "vts", "vhash", "tspyc", "hashpyc", "compile"}
+
+
 # --- generation -------------------------------------------------------------------------
 
 def g_name(rng):
@@ -632,6 +785,8 @@ def gen_case(rng):
         return gen_deadlock(rng)
     if r < 0.3:
         return gen_spec(rng)
+    if r < 0.45:
+        return gen_pyc(rng)
     init = []
     for k in POOL:
         if rng.random() < 0.25:
