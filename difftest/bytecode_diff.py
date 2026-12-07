@@ -879,9 +879,80 @@ def p_genflags(r):
     return "\n".join(out)
 
 
+def p_ceval(r):
+    """Error paths of `Python/ceval.c` helpers: `missing_arguments`/`format_missing` (names by
+    `repr`, so a ZWJ identifier is escaped; one, two and three-or-more names joined "A and B" /
+    "A, B, and C"; `__qualname__` read at the call), `_PyEval_MatchClass` (3.15 message, the
+    duplicate check only with a positional sub-pattern, `_Py_TPFLAGS_MATCH_SELF` inherited by
+    subclasses, `__match_args__` validation), `_PyEval_MatchKeys` (`PySet_Contains` then `PySet_Add`
+    hash each key twice; duplicates by equality; an unhashable key) and the `except*` type check."""
+    k = r.random()
+    if k < 0.35:
+        names = ["a", "b", "c", "d", "e", "\u00e9t\u00e9", "a\u200d", "\u01c5x", "_", "x1"]
+        r.shuffle(names)
+        npos = r.randint(0, 5)
+        nkw = r.randint(0, 4)
+        pos = names[:npos]
+        kw = names[npos:npos + nkw]
+        defaults = [f"{n}={i}" for i, n in enumerate(kw) if r.random() < 0.3]
+        dset = {d.split("=")[0] for d in defaults}
+        params = ", ".join(pos + (["*"] + [f"{n}=0" if n in dset else n for n in kw] if kw else []))
+        out = [f"def f({params}):\n    return 1"]
+        if r.random() < 0.3:
+            out.append(f"f.__qualname__ = {r.choice(['C.m', 'g', '<lambda>'])!r}")
+        if pos and r.random() < 0.3:
+            out.append(f"f.__defaults__ = {tuple(range(r.randint(1, len(pos))))!r}")
+        out.append("class C:\n    def m(self, " + (", ".join(pos) or "q") + "):\n        pass")
+        calls = ["f()", "f(1)", "f(1, 2)", "f(1, 2, 3)", "f(1, 2, 3, 4, 5)", "C().m()", "C().m(1)", "C.m()"]
+        for n in kw:
+            calls.append(f"f(*range({npos}), **{{{n!r}: 1}})")
+        calls.append("f(*range(%d))" % npos)
+        for c in r.sample(calls, min(len(calls), r.randint(3, 6))):
+            out.append(guarded(f"print({c})"))
+        return "\n".join(out)
+    if k < 0.65:
+        ma = r.choice(["('x', 'y')", "('x',)", "()", "['x']", "('x', 1)", "('x', 'x')", "('w',)", "T(('x', 'y'))",
+                       "('y', 'x', 'z')", None])
+        cls = "class T(tuple):\n    pass\nclass P:\n"
+        if ma is not None:
+            cls += f"    __match_args__ = {ma}\n"
+        cls += ("    def __init__(self):\n        self.x = 1\n        self.y = 2\n        self.z = 3\n"
+                "class MyInt(int):\n    tag = 't'\nclass MyStr(str):\n    __match_args__ = ('tag',)\n    tag = 'T'\n"
+                "class Sub(MyInt):\n    pass\n")
+        subj = r.choice(["P()", "MyInt(5)", "Sub(7)", "5", "True", "'abc'", "MyStr('q')", "[1, 2]", "(1,)", "{'a': 1}",
+                         "2.5", "b'x'", "None"])
+        pat = r.choice(["P(a)", "P(a, b)", "P(a, x=b)", "P(a, y=b)", "P(a, b, c)", "P(a, b, c, d)", "P(x=a, y=b)",
+                        "P(y=a, x=b)", "P()", "MyInt(v)", "MyInt(v, tag=w)", "MyInt(v, w)", "Sub(v)", "int(v)",
+                        "int(v, w)", "bool(v)", "str(v)", "MyStr(v)", "list(v)", "tuple(v)", "dict(v)", "float(v)",
+                        "bytes(v)", "len(v)", "C.f(v)", "C.g()", "object(v)", "object()", "Sub(tag=v)",
+                        "P(x=a, z=c)", "P(w=q)"])
+        body = (cls + "class C:\n    f = len\n    g = 3\n"
+                + guarded(f"match {subj}:\n    case {pat}:\n        print('m', {', '.join(sorted(set(c for c in 'abcdvwq' if c + ')' in pat or c + ',' in pat or c + '=' in pat))) or 1})\n"
+                          "    case _:\n        print('nm')"))
+        return body
+    if k < 0.9:
+        pre = ("class K:\n    def __init__(self, n):\n        self.n = n\n    def __repr__(self):\n        return 'K' + str(self.n)\n"
+               "    def __hash__(self):\n        print('hash', self.n)\n        return " + r.choice(["self.n % 2", "1", "self.n"]) + "\n"
+               "    def __eq__(self, o):\n        print('eq', self.n, getattr(o, 'n', o))\n        return "
+               + r.choice(["isinstance(o, K) and self.n == o.n", "True", "False", "1 // 0"]) + "\n"
+               "class H:\n    def __hash__(self):\n        raise " + r.choice(["ValueError('h')", "TypeError('t')"]) + "\n"
+               "class M(dict):\n    def get(self, k, d=None):\n        print('get', getattr(k, 'n', k))\n        return "
+               + r.choice(["dict.get(self, k, d)", "d", "7"]) + "\n"
+               "class C:\n    a = K(1)\n    b = K(1)\n    c = K(3)\n    l = [1]\n    s = 'x'\n    t = 'x'\n    one = 1.0\n    h = H()\n")
+        # a dict subclass only gets str and int keys: the model rehashes a dict copied into one
+        subj = r.choice(["{C.a: 1, C.c: 2}", "{}", "{'x': 1, 1: 2}", "M({1: 3, 'x': 4})", "M({'x': 5})", "{1: 'one'}", "[1]"])
+        pat = r.choice(["{C.a: x}", "{C.a: x, C.b: y}", "{C.a: x, C.c: y}", "{C.c: x, C.a: y}", "{C.l: x}", "{C.s: x, C.t: y}",
+                        "{1: x, C.one: y}", "{C.h: x}", "{'x': x}", "{'x': x, **rest}", "{C.a: x, C.c: y, C.b: z}", "{}"])
+        return pre + guarded(f"match {subj}:\n    case {pat}:\n        print('m')\n    case _:\n        print('nm')")
+    h = r.choice(["ExceptionGroup", "BaseExceptionGroup", "(ValueError, BaseExceptionGroup)", "(ValueError, ExceptionGroup)",
+                  "1", "(ValueError, 1)", "T((ValueError, ExceptionGroup))", "T((1,))", "(1, ExceptionGroup)"])
+    return ("class T(tuple):\n    pass\n"
+            + guarded(f"try:\n    raise ValueError(1)\nexcept* {h}:\n    print('caught')"))
+
+
 FAMILIES = [p_arith, p_seq, p_unpack, p_loops, p_calls, p_scope, p_exc, p_with, p_gen, p_class, p_comp, p_match, p_strs, p_async,
             p_agen, p_tb,
-            p_virtual, p_fastpath, p_messages, p_float_repr, p_long_names, p_builders, p_call_generic, p_genflags, p_binding]
+            p_virtual, p_fastpath, p_messages, p_float_repr, p_long_names, p_builders, p_call_generic, p_genflags, p_binding, p_ceval]
 
 
 def enc_const(c, table):

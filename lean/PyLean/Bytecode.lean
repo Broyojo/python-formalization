@@ -34,6 +34,7 @@ import PyLean.Bytecode.SpecGen
 import PyLean.Bytecode.KwDefaultsC
 import PyLean.Bytecode.SpecBinding
 import PyLean.Bytecode.SpecResume
+import PyLean.Bytecode.SpecCevalMsgs
 
 /-!
 The bytecode virtual machine: `Python/bytecodes.c`, `Python/ceval.c`, `Python/intrinsics.c`,
@@ -569,12 +570,12 @@ def entries : List Entry := GenObj.entries ++ [
   { id := "bytecode-unpack-sequence", pyFile := "Python/bytecodes.c"
     pyFns := [op "UNPACK_SEQUENCE", op "_UNPACK_SEQUENCE", op "UNPACK_SEQUENCE_TWO_TUPLE",
       op "_UNPACK_SEQUENCE_TWO_TUPLE", op "UNPACK_SEQUENCE_TUPLE", op "_UNPACK_SEQUENCE_TUPLE",
-      op "UNPACK_SEQUENCE_LIST", op "_UNPACK_SEQUENCE_LIST"]
+      op "UNPACK_SEQUENCE_LIST", op "_UNPACK_SEQUENCE_LIST", "_PyEval_UnpackIterableStackRef"]
     statement := "UNPACK_SEQUENCE n, for every object model, calls PyIter_Next on iter(v) one item at a time: with exactly n items and then the end it replaces v by them, item 0 on top, in the runtime the exhausting call left; fewer gives ValueError 'not enough values to unpack (expected n, got k)'; one more gives 'too many values to unpack (expected n, got len)' for an exact list, tuple or dict longer than n (its size read after the extra call) and '(expected n)' otherwise; an exception from __next__ propagates; a TypeError from iter() on a value with neither tp_iter nor the sequence protocol becomes 'cannot unpack non-iterable T object'; v is popped on every error. UNPACK_SEQUENCE_TUPLE, _LIST and _TWO_TUPLE unpack an exact tuple or list of exactly n (2) items the same way and on every other value are the generic UNPACK_SEQUENCE."
     source := "Python/bytecodes.c:2057-2146; _PyEval_UnpackIterableStackRef, Python/ceval.c:2357-2459"
     status := .proven, prop := ``UnpackRules, thm := some ``unpackRules_proven },
   { id := "bytecode-unpack-ex", pyFile := "Python/bytecodes.c"
-    pyFns := [op "UNPACK_EX"]
+    pyFns := [op "UNPACK_EX", "_PyEval_UnpackIterableStackRef"]
     statement := "UNPACK_EX (before | after << 8), for every object model: the first `before` items come one PyIter_Next call at a time; then PySequence_List(it) makes a new empty list L and calls _PyList_Extend(L, it) on the iterator itself (the object model's listExtend, which is where PyObject_GetIter(it), PyObject_LengthHint(it, 8) and the loop live), and the stack gets the first items (item 0 on top), L cut to all but its last `after` items, and those last items in order; too few items gives 'not enough values to unpack (expected at least before+after, got k)' with k counted as CPython counts it in each loop; exceptions from __next__ and from _PyList_Extend propagate; an exception from iter(v) propagates unless it is a TypeError on a value with neither tp_iter nor the sequence protocol, which becomes 'cannot unpack non-iterable T object' (a TypeError of an iterable value is kept); v is popped on every error."
     source := "Python/bytecodes.c:2148-2153; _PyEval_UnpackIterableStackRef, Python/ceval.c:2357-2451 (GetIter failure :2368-2378); PySequence_List, Objects/abstract.c:2081-2101"
     status := .proven, prop := ``UnpackExFull, thm := some ``unpackExFull_proven },
@@ -582,7 +583,7 @@ def entries : List Entry := GenObj.entries ++ [
   { id := "bytecode-builders", pyFile := "Python/bytecodes.c"
     pyFns := [op "LIST_EXTEND", op "_LIST_EXTEND", op "SET_UPDATE", op "_SET_UPDATE", op "DICT_UPDATE",
       op "_DICT_UPDATE", op "DICT_MERGE", op "_DICT_MERGE", op "SET_ADD", op "MAP_ADD", op "BUILD_SET",
-      op "BUILD_MAP"]
+      op "BUILD_MAP", "_PyEval_FormatKwargsError"]
     statement := "For every object model: LIST_EXTEND, SET_UPDATE, DICT_UPDATE and DICT_MERGE call _PyList_Extend, _PySet_Update, PyDict_Update and _PyDict_MergeUniq on the container oparg below the top, pop only the top on success and keep every operand on failure (ERROR_NO_POP); LIST_EXTEND rewrites a TypeError on a non-iterable to 'Value after * must be an iterable, not T'; DICT_UPDATE rewrites an AttributeError to \"'T' object is not a mapping\" exactly when update has no keys, restores it when it has, and chains it as __context__ when the probe raises; DICT_MERGE reports the duplicate key of _PyDict_MergeUniq as 'F got multiple values for keyword argument K' (F the _PyObject_FunctionStr or 'function'), and its AttributeError as 'Value after ** must be a mapping, not T' under the same keys rule, every other exception (a mapping's own KeyError included) unchanged. _PyObject_FunctionStr looks up __qualname__, then __module__, compares it with 'builtins', and only then runs str() of the module and of the qualname, returning NULL at the first exception (a raising lookup, Py_NE comparison or its truth test, str(module), str(qualname) in every branch, or str(x) with no __qualname__; so a raising __module__ lookup never calls str(qualname)); a raising str(dupkey) makes DICT_MERGE raise that exception, since _PyErr_FormatV sets nothing when PyUnicode_FromFormatV fails. SET_ADD refuses anything but an exact set with \"'T' object is not a set\" (3.15, gh-154902); on failure SET_ADD pops only the value and MAP_ADD only key and value, leaving the container and the items above it for the comprehension's cleanup handler. BUILD_SET and BUILD_MAP add the values (pairs) to a new set (dict) from the bottom up, each add in the runtime the previous left, stopping at the first failure with every value popped."
     source := "Python/bytecodes.c:1380-1392, :2511-2581, :2610-2666; Python/generated_cases.c.h:10292-10293, :11384-11396; _PyEval_FormatKwargsError, Python/ceval.c:3414-3446; _PyObject_FunctionStr, Objects/object.c:976-1009; _PyErr_FormatV, Python/errors.c:1219-1233"
     status := .proven, prop := ``BuildersRules, thm := some ``buildersRules_proven },
@@ -614,7 +615,8 @@ def entries : List Entry := GenObj.entries ++ [
     status := .proven, prop := ``CallSpecRules, thm := some ``callSpecRules_proven },
   { id := "bytecode-call-generic", pyFile := "Python/bytecodes.c"
     pyFns := [op "CALL", op "_MAYBE_EXPAND_METHOD", op "_DO_CALL", op "CALL_KW", op "_MAYBE_EXPAND_METHOD_KW",
-      op "_DO_CALL_KW", op "CALL_FUNCTION_EX", op "_MAKE_CALLARGS_A_TUPLE", op "_DO_CALL_FUNCTION_EX"]
+      op "_DO_CALL_KW", op "CALL_FUNCTION_EX", op "_MAKE_CALLARGS_A_TUPLE", op "_DO_CALL_FUNCTION_EX",
+      "_Py_Check_ArgsIterable"]
     statement := "For every object model and every live callable: CALL and CALL_KW first split a bound method object with a NULL self_or_null into im_func and im_self and are then exactly themselves on the split stack; a function object is inlined (operands popped, _PyEvalFramePushAndInit on self then the arguments, with kwnames for CALL_KW, return_offset = INSTRUCTION_SIZE, DISPATCH_INLINED), its frame-building error raised with the operands consumed; anything else goes to PyObject_Vectorcall, whose result replaces the operands (then _CHECK_PERIODIC_AT_END for CALL) and whose error pops them. CALL_FUNCTION_EX makes a non-tuple callargs a tuple after the 'Value after * must be an iterable, not T' check, keeping every operand on either failure, and is then itself on the tuple; with a tuple it inlines a function object with the kwargs dict unpacked after the positional items by _PyStack_UnpackDict, which takes every key whose type has Py_TPFLAGS_UNICODE_SUBCLASS (an exact str or any str-subclass instance, kept as the key object for initialize_locals to compare with PyObject_RichCompareBool) and otherwise raises 'keywords must be strings' after the loop, and hands anything else to PyObject_Call with the dict itself, result then _CHECK_PERIODIC_AT_END, error popping the operands."
     source := "Python/bytecodes.c:4373-4457, :5407-5472, :5565-5569, :5620-5732; _Py_Check_ArgsIterable, Python/ceval.c:3403-3412; _PyEvalFramePushAndInit_Ex, Python/ceval.c:2074-2125; _PyStack_UnpackDict, Objects/call.c:1013-1080; _PyObject_Call, Objects/call.c:333-367"
     status := .proven, prop := ``CallGenericFull, thm := some ``callGenericFull_proven },
@@ -883,6 +885,36 @@ def entries : List Entry := GenObj.entries ++ [
     source := "Python/ceval.c:1851-1876; Python/suggestions.c:122-180"
     status := .proven, prop := ``UnexpectedKeywordRules, thm := some ``unexpectedKeywordRules_proven
     notes := "Part of initialize_locals (bytecode-bind-keywords). The suggestion model is TypeObj.calcSuggestion, shared with getargs.c's message; checked on 3.15.2: h(abd=1) for h(abc, *, defg=1) suggests 'abc', h(1, xyz=3) suggests nothing." },
+  { id := "bytecode-missing-arguments", pyFile := "Python/ceval.c"
+    pyFns := ["missing_arguments", "format_missing"]
+    statement := "For every code object, defaults count, fast locals and qualname: when some required parameter is unset, missing_arguments raises TypeError 'Q() missing N required K argument[s]: L' where K is 'positional' (parameters 0..argcount-defcount) or 'keyword-only' (argcount..argcount+kwonlyargcount), the unset names are taken in parameter order, each rendered by PyObject_Repr (so quotes and non-printable characters are escaped as repr does), and L joins them as 'A', 'A and B', or 'A, B, ..., and Z' (format_missing's comma rule)."
+    source := "Python/ceval.c:1513-1613"
+    status := .proven, prop := ``CevalMsgs.MissingArgumentsMsg, thm := some ``CevalMsgs.missingArgumentsMsg_proven
+    notes := "Wrong-function test: a different joiner, a missing Oxford comma, str() instead of repr() of a name or the wrong range all change the message. Checked on 3.15.2: f() for f(a,b,c,d,e) gives \"'a', 'b', 'c', 'd', and 'e'\"; a ZWJ in a name prints as '\\u200d'. Difftest family p_ceval." },
+  { id := "bytecode-format-exc-check-arg", pyFile := "Python/ceval.c"
+    pyFns := ["_PyEval_FormatExcCheckArg", "_PyEval_FormatExcUnbound"]
+    statement := "For every code object, oparg and runtime: _PyEval_FormatExcUnbound raises UnboundLocalError 'cannot access local variable 'n' where it is not associated with a value' for an index below the first free variable and NameError 'cannot access free variable 'n' where it is not associated with a value in enclosing scope' otherwise; _PyEval_FormatExcCheckArg allocates the args tuple and then the exception object and raises it, setting .name to the name only for NameError (UnboundLocalError's name stays None)."
+    source := "Python/ceval.c:3449-3492; PyUnstable_Code_GetFirstFree, Objects/codeobject.c"
+    status := .proven, prop := ``CevalMsgs.FormatExcUnboundRules, thm := some ``CevalMsgs.formatExcUnboundRules_proven
+    notes := "The heap-level effect of _PyEval_FormatExcCheckArg is the companion theorem CevalMsgs.formatExcCheckArgRules_proven (FormatExcCheckArgRules). The _PyErr_Occurred guard at :3480 is unreachable from the three callers in bytecodes.c (they call it right after a NULL load with no error set), so it is not modelled." },
+  { id := "bytecode-check-except-type", pyFile := "Python/ceval.c"
+    pyFns := ["_PyEval_CheckExceptTypeValid", "_PyEval_CheckExceptStarTypeValid"]
+    statement := "For every right operand: _PyEval_CheckExceptTypeValid accepts an exception class, or a tuple (PyTuple_Check, subclasses included) all of whose items are exception classes, and otherwise raises TypeError 'catching classes that do not inherit from BaseException is not allowed'; _PyEval_CheckExceptStarTypeValid first runs that check (its error is the result) and then raises TypeError 'catching ExceptionGroup with except* is not allowed. Use except instead.' when the class, or any tuple item, is a subclass of BaseExceptionGroup."
+    source := "Python/ceval.c:3341-3400"
+    status := .proven, prop := ``CevalMsgs.CheckExceptStarRules, thm := some ``CevalMsgs.checkExceptStarRules_proven
+    notes := "The plain check alone is CevalMsgs.checkExceptTypeValidRules_proven (CheckExceptTypeValidRules), stated for any classifier p that isExcClass computes, so 'always accept' or 'check only the first item' fail it. Difftest family p_ceval." },
+  { id := "bytecode-match-class", pyFile := "Python/ceval.c"
+    pyFns := ["_PyEval_MatchClass", "match_class_attr"]
+    statement := "For every object model, subject, type, keyword names and count: a non-type is TypeError 'class pattern must refer to a class'; an isinstance error propagates and false is no match; with no positional sub-pattern the keyword attributes are looked up in order with no duplicate check (3.15: seen is NULL); with positional ones __match_args__ that is not an exact tuple is 'T.__match_args__ must be a tuple (got U)', a tuple of L < nargs items is 'T() accepts L positional sub-pattern[s] (nargs given)', and otherwise the names M[:nargs] ++ K are looked up in order: distinct names give the attributes, and the first name seen before is 'T() got multiple sub-patterns for attribute 'n'' after the lookups before it; with no __match_args__ only a _Py_TPFLAGS_MATCH_SELF type (bool, bytearray, bytes, dict, float, frozendict, frozenset, int, list, set, str, tuple or a subclass) accepts one positional sub-pattern, the subject itself."
+    source := "Python/ceval.c:528-669"
+    status := .proven, prop := ``CevalMsgs.MatchClassRules, thm := some ``CevalMsgs.matchClassRules_proven
+    notes := "Rewritten for 3.15.2 (message, nattrs==0 early return, seen only when nargs > 0 and nattrs > 1, MATCH_SELF inherited by subclasses). Checked on 3.15.2: a duplicated keyword with no positional pattern matches; a duplicate across __match_args__ and a keyword is the TypeError. Difftest family p_ceval." },
+  { id := "bytecode-match-keys", pyFile := "Python/ceval.c"
+    pyFns := ["_PyEval_MatchKeys"]
+    statement := "For every object model, mapping and keys tuple: no keys is the empty tuple and nothing is looked up; the error of looking up map.get is the result; then per key, PySet_Contains hashes it (an exact TypeError becomes 'cannot use 'T' as a set element (S)') and a key already seen is ValueError 'mapping pattern checks duplicate key (R)' with R its repr; otherwise PySet_Add hashes and looks it up again, adding it only if absent; then get(key, dummy) is called (with the bound self first) and a dummy result is None at once, other results are kept; after the last key the values in key order."
+    source := "Python/ceval.c:440-523; set_unhashable_type, Objects/setobject.c:346-359"
+    status := .proven, prop := ``CevalMsgs.MatchKeysRules, thm := some ``CevalMsgs.matchKeysRules_proven
+    notes := "The hash-error translation is CevalMsgs.setKeyHashRules_proven (SetKeyHashRules). The double hash is observable: a key's __hash__ runs twice per key, which the difftest prints. The seen set compares the stored key first (set_compare_entry); the shared Ceval.setContains used elsewhere compares the probe first, a known gap not used here. Difftest family p_ceval." },
   { id := "bytecode-resume", pyFile := "Python/bytecodes.c"
     pyFns := [op "RESUME", op "_CHECK_PERIODIC_IF_NOT_YIELD_FROM", op "RESUME_CHECK",
               op "_RESUME_CHECK", op "RESUME_CHECK_JIT"]

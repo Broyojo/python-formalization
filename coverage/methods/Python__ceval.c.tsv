@@ -3,19 +3,19 @@ Python/ceval.c	12	16	Py_GetRecursionLimit	Py_GetRecursionLimit(void)	todo
 Python/ceval.c	19	31	Py_SetRecursionLimit	Py_SetRecursionLimit(int new_limit)	todo		
 Python/ceval.c	34	55	_Py_ReachedRecursionLimitWithMargin	_Py_ReachedRecursionLimitWithMargin(PyThreadState *tstate, int margin_count)	todo		
 Python/ceval.c	58	69	_Py_EnterRecursiveCallUnchecked	_Py_EnterRecursiveCallUnchecked(PyThreadState *tstate)	todo		
-Python/ceval.c	110	115	pthread_getattr_np	int pthread_getattr_np(pthread_t thread, pthread_attr_t *attr) {	todo		
-Python/ceval.c	119	123	pthread_attr_getguardsize	int pthread_attr_getguardsize(const pthread_attr_t *restrict a, size_t *restrict size)	todo		
-Python/ceval.c	125	136	pthread_attr_getstack	int pthread_attr_getstack(const pthread_attr_t *restrict a, void **restrict addr, size_t *restrict size)	todo		
-Python/ceval.c	138	141	pthread_attr_destroy	int pthread_attr_destroy(pthread_attr_t *a)	todo		
+Python/ceval.c	110	115	pthread_getattr_np	int pthread_getattr_np(pthread_t thread, pthread_attr_t *attr) {	excluded		platform: Emscripten-only shim (reads the Emscripten stack base, end and default guard size); not built on the 3.15.2 POSIX target
+Python/ceval.c	119	123	pthread_attr_getguardsize	int pthread_attr_getguardsize(const pthread_attr_t *restrict a, size_t *restrict size)	excluded		platform: Emscripten-only musl copy for hardware_stack_limits; not built on the POSIX target
+Python/ceval.c	125	136	pthread_attr_getstack	int pthread_attr_getstack(const pthread_attr_t *restrict a, void **restrict addr, size_t *restrict size)	excluded		platform: Emscripten-only musl copy for hardware_stack_limits; not built on the POSIX target
+Python/ceval.c	138	141	pthread_attr_destroy	int pthread_attr_destroy(pthread_attr_t *a)	excluded		platform: Emscripten-only musl copy for hardware_stack_limits; not built on the POSIX target
 Python/ceval.c	146	204	hardware_stack_limits	hardware_stack_limits(uintptr_t *base, uintptr_t *top, uintptr_t sp)	todo		changed-in-3.15:
 Python/ceval.c	207	244	tstate_set_stack	tstate_set_stack(PyThreadState *tstate, uintptr_t base, uintptr_t top)	todo		changed-in-3.15:
 Python/ceval.c	248	259	_Py_InitializeRecursionLimits	_Py_InitializeRecursionLimits(PyThreadState *tstate)	todo		
 Python/ceval.c	263	277	PyUnstable_ThreadState_SetStackProtection	PyUnstable_ThreadState_SetStackProtection(PyThreadState *tstate, void *stack_start_addr, size_t stack_size)	todo		
 Python/ceval.c	281	292	PyUnstable_ThreadState_ResetStackProtection	PyUnstable_ThreadState_ResetStackProtection(PyThreadState *tstate)	todo		
 Python/ceval.c	298	336	_Py_CheckRecursiveCall	_Py_CheckRecursiveCall(PyThreadState *tstate, const char *where)	todo		
-Python/ceval.c	440	523	_PyEval_MatchKeys	_PyEval_MatchKeys(PyThreadState *tstate, PyObject *map, PyObject *keys)	todo		
-Python/ceval.c	529	549	match_class_attr	match_class_attr(PyThreadState *tstate, PyObject *subject, PyObject *type, PyObject *name, PyObject *seen)	todo		changed-in-3.15:
-Python/ceval.c	554	669	_PyEval_MatchClass	_PyEval_MatchClass(PyThreadState *tstate, PyObject *subject, PyObject *type, Py_ssize_t nargs, PyObject *kwargs)	todo		changed-in-3.15:
+Python/ceval.c	440	523	_PyEval_MatchKeys	_PyEval_MatchKeys(PyThreadState *tstate, PyObject *map, PyObject *keys)	modelled	bytecode-match-keys	
+Python/ceval.c	529	549	match_class_attr	match_class_attr(PyThreadState *tstate, PyObject *subject, PyObject *type, PyObject *name, PyObject *seen)	modelled	bytecode-match-class	
+Python/ceval.c	554	669	_PyEval_MatchClass	_PyEval_MatchClass(PyThreadState *tstate, PyObject *subject, PyObject *type, Py_ssize_t nargs, PyObject *kwargs)	modelled	bytecode-match-class	
 Python/ceval.c	675	704	PyEval_EvalCode	PyEval_EvalCode(PyObject *co, PyObject *globals, PyObject *locals)	todo		
 Python/ceval.c	710	715	PyEval_EvalFrame	PyEval_EvalFrame(PyFrameObject *f)	todo		
 Python/ceval.c	718	722	PyEval_EvalFrameEx	PyEval_EvalFrameEx(PyFrameObject *f, int throwflag)	todo		
@@ -31,15 +31,15 @@ Python/ceval.c	955	981	_Py_BuildMap_StackRefSteal	_Py_BuildMap_StackRefSteal( _P
 Python/ceval.c	984	1000	_Py_LoadAttr_StackRefSteal	_Py_LoadAttr_StackRefSteal( PyThreadState *tstate, _PyStackRef owner, PyObject *name, _PyStackRef *self_or_null)	todo		
 Python/ceval.c	1026	1045	_Py_CheckRecursiveCallPy	int _Py_CheckRecursiveCallPy( PyThreadState *tstate)	todo		
 Python/ceval.c	1066	1086	_PyObjectArray_FromStackRefArray	_PyObjectArray_FromStackRefArray(_PyStackRef *input, Py_ssize_t nargs, PyObject **scratch)	todo		changed-in-3.15:
-Python/ceval.c	1089	1094	_PyObjectArray_Free	_PyObjectArray_Free(PyObject **array, PyObject **scratch)	todo		
+Python/ceval.c	1089	1094	_PyObjectArray_Free	_PyObjectArray_Free(PyObject **array, PyObject **scratch)	excluded		no-behaviour: frees a heap array unless it is the caller's scratch buffer (PyMem_Free); allocator plumbing with no Python-visible effect
 Python/ceval.c	1099	1108	stop_tracing_and_jit	stop_tracing_and_jit(PyThreadState *tstate, _PyInterpreterFrame *frame)	todo		changed-in-3.15: new function
 Python/ceval.c	1131	1163	_PyEval_GetIter	_PyEval_GetIter(_PyStackRef iterable, _PyStackRef *index_or_null, int yield_from)	todo		changed-in-3.15: new function
 Python/ceval.c	1166	1175	_Py_ReachedRecursionLimit	_Py_ReachedRecursionLimit(PyThreadState *tstate) {	todo		changed-in-3.15: new function
 Python/ceval.c	1195	1215	dtrace_function_entry	dtrace_function_entry(_PyInterpreterFrame *frame)	todo		changed-in-3.15: new function
 Python/ceval.c	1218	1238	dtrace_function_return	dtrace_function_return(_PyInterpreterFrame *frame)	todo		changed-in-3.15: new function
 Python/ceval.c	1242	1369	_PyEval_EvalFrameDefault	_PyEval_EvalFrameDefault(PyThreadState *tstate, _PyInterpreterFrame *frame, int throwflag)	todo		changed-in-3.15:
-Python/ceval.c	1514	1574	format_missing	format_missing(PyThreadState *tstate, const char *kind, PyCodeObject *co, PyObject *names, PyObject *qualname)	todo		
-Python/ceval.c	1577	1613	missing_arguments	missing_arguments(PyThreadState *tstate, PyCodeObject *co, Py_ssize_t missing, Py_ssize_t defcount, _PyStackRef *localsplus, PyObject *qualname)	todo		
+Python/ceval.c	1514	1574	format_missing	format_missing(PyThreadState *tstate, const char *kind, PyCodeObject *co, PyObject *names, PyObject *qualname)	modelled	bytecode-missing-arguments	
+Python/ceval.c	1577	1613	missing_arguments	missing_arguments(PyThreadState *tstate, PyCodeObject *co, Py_ssize_t missing, Py_ssize_t defcount, _PyStackRef *localsplus, PyObject *qualname)	modelled	bytecode-missing-arguments	
 Python/ceval.c	1616	1671	too_many_positional	too_many_positional(PyThreadState *tstate, PyCodeObject *co, Py_ssize_t given, PyObject *defaults, _PyStackRef *localsplus, PyObject *qualname)	modelled	bytecode-too-many-positional,typeobj-too-many-positional-bound	
 Python/ceval.c	1674	1735	positional_only_passed_as_keyword	positional_only_passed_as_keyword(PyThreadState *tstate, PyCodeObject *co, Py_ssize_t kwcount, PyObject* kwnames, PyObject *qualname)	modelled	bytecode-posonly-keyword	
 Python/ceval.c	1738	1984	initialize_locals	initialize_locals(PyThreadState *tstate, PyFunctionObject *func, _PyStackRef *localsplus, _PyStackRef const *args, Py_ssize_t argcount, PyObject *kwnames)	modelled	bytecode-bind-keywords,bytecode-defaults-fill,bytecode-find-kw-slot,bytecode-initialize-locals,bytecode-kwonly-defaults,bytecode-kwonly-defaults-borrowed	review: InitializeLocalsRules (the **kwargs dict made first and stored at total_args, +1 with *args; *args packed at any argcount; the keyword loop's error first; too_many_positional; then defaultsFill and kwonlyStage), DefaultsFillRules, KwonlyStageRules/KwonlyFillRules (__kwdefaults__ re-read per slot through KwHooks.dictGet, its error the result, func_qualname read at missing_arguments), BindKeywordsRules (every keyword through setItem) and FindKwSlotRules now pin the whole body and fail for a body that skips the keyword-only fill, and probes on 3.15.2 agree (a raising colliding __eq__ propagates, one reassigning __kwdefaults__ gives (1, 20) from the old then the new dict, a __qualname__ change shows in the missing message, **kwargs is a fresh dict, a str-subclass key's __eq__ runs on the store and its error propagates); but the mirror drops the argcount == n branch of :1779-1780 (mkTuple [] allocates a fresh tuple where CPython stores the empty-tuple singleton: with def va(*a): return a, va() is tuple() and va(*[]) is tuple() are True on 3.15.2), the bytecode-find-kw-slot registry source still reads Python/ceval.c:1815-1838 (the loops are :1819-1839; :1815 is inside the 'keywords must be strings' format), and the bytecode-kwonly-defaults-borrowed note still says the machine's initializeLocals looks __kwdefaults__ up by string.
@@ -51,7 +51,7 @@ Python/ceval.c	2074	2137	_PyEvalFramePushAndInit_Ex	_PyEvalFramePushAndInit_Ex(P
 Python/ceval.c	2140	2183	_PyEval_Vector	_PyEval_Vector(PyThreadState *tstate, PyFunctionObject *func, PyObject *locals, PyObject* const* args, size_t argcount, PyObject *kwnames)	todo		changed-in-3.15:
 Python/ceval.c	2187	2257	PyEval_EvalCodeEx	PyEval_EvalCodeEx(PyObject *_co, PyObject *globals, PyObject *locals, PyObject *const *args, int argcount, PyObject *const *kws, int kwcount, PyObject *const *defs, int defcount, PyObject *kwdefs, PyObject *closure)	todo		changed-in-3.15:
 Python/ceval.c	2264	2348	_PyEval_ExceptionGroupMatch	_PyEval_ExceptionGroupMatch(_PyInterpreterFrame *frame, PyObject* exc_value, PyObject *match_type, PyObject **match, PyObject **rest)	modelled	bytecode-check-eg-match,bytecode-eg-match-handled	
-Python/ceval.c	2358	2459	_PyEval_UnpackIterableStackRef	_PyEval_UnpackIterableStackRef(PyThreadState *tstate, PyObject *v, int argcnt, int argcntafter, _PyStackRef *sp)	todo		
+Python/ceval.c	2358	2459	_PyEval_UnpackIterableStackRef	_PyEval_UnpackIterableStackRef(PyThreadState *tstate, PyObject *v, int argcnt, int argcntafter, _PyStackRef *sp)	modelled	bytecode-unpack-ex,bytecode-unpack-sequence	
 Python/ceval.c	2464	2471	_PyEval_MonitorRaise	_PyEval_MonitorRaise(PyThreadState *tstate, _PyInterpreterFrame *frame, _Py_CODEUNIT *instr)	todo		changed-in-3.15:
 Python/ceval.c	2474	2477	_PyEval_NoToolsForUnwind	_PyEval_NoToolsForUnwind(PyThreadState *tstate, _PyInterpreterFrame *frame)	todo		changed-in-3.15:
 Python/ceval.c	2481	2485	PyThreadState_EnterTracing	PyThreadState_EnterTracing(PyThreadState *tstate)	todo		
@@ -96,12 +96,12 @@ Python/ceval.c	3051	3086	check_lazy_import_compatibility	check_lazy_import_compa
 Python/ceval.c	3089	3093	is_lazy_import_module_level	is_lazy_import_module_level(void)	todo		changed-in-3.15: new function
 Python/ceval.c	3096	3164	_PyEval_LazyImportName	_PyEval_LazyImportName(PyThreadState *tstate, PyObject *builtins, PyObject *globals, PyObject *locals, PyObject *name, PyObject *fromlist, PyObject *level, int lazy)	todo		changed-in-3.15: new function
 Python/ceval.c	3167	3332	_PyEval_ImportFrom	_PyEval_ImportFrom(PyThreadState *tstate, PyObject *v, PyObject *name)	todo		changed-in-3.15:
-Python/ceval.c	3341	3363	_PyEval_CheckExceptTypeValid	_PyEval_CheckExceptTypeValid(PyThreadState *tstate, PyObject* right)	todo		
-Python/ceval.c	3366	3400	_PyEval_CheckExceptStarTypeValid	_PyEval_CheckExceptStarTypeValid(PyThreadState *tstate, PyObject* right)	todo		
-Python/ceval.c	3403	3412	_Py_Check_ArgsIterable	_Py_Check_ArgsIterable(PyThreadState *tstate, PyObject *func, PyObject *args)	todo		changed-in-3.15:
-Python/ceval.c	3415	3446	_PyEval_FormatKwargsError	_PyEval_FormatKwargsError(PyThreadState *tstate, PyObject *func, PyObject *kwargs, PyObject *dupkey)	todo		changed-in-3.15:
-Python/ceval.c	3449	3475	_PyEval_FormatExcCheckArg	_PyEval_FormatExcCheckArg(PyThreadState *tstate, PyObject *exc, const char *format_str, PyObject *obj)	todo		
-Python/ceval.c	3478	3492	_PyEval_FormatExcUnbound	_PyEval_FormatExcUnbound(PyThreadState *tstate, PyCodeObject *co, int oparg)	todo		
+Python/ceval.c	3341	3363	_PyEval_CheckExceptTypeValid	_PyEval_CheckExceptTypeValid(PyThreadState *tstate, PyObject* right)	modelled	bytecode-check-except-type	
+Python/ceval.c	3366	3400	_PyEval_CheckExceptStarTypeValid	_PyEval_CheckExceptStarTypeValid(PyThreadState *tstate, PyObject* right)	modelled	bytecode-check-except-type	
+Python/ceval.c	3403	3412	_Py_Check_ArgsIterable	_Py_Check_ArgsIterable(PyThreadState *tstate, PyObject *func, PyObject *args)	modelled	bytecode-call-generic	
+Python/ceval.c	3415	3446	_PyEval_FormatKwargsError	_PyEval_FormatKwargsError(PyThreadState *tstate, PyObject *func, PyObject *kwargs, PyObject *dupkey)	modelled	bytecode-builders	
+Python/ceval.c	3449	3475	_PyEval_FormatExcCheckArg	_PyEval_FormatExcCheckArg(PyThreadState *tstate, PyObject *exc, const char *format_str, PyObject *obj)	modelled	bytecode-format-exc-check-arg	
+Python/ceval.c	3478	3492	_PyEval_FormatExcUnbound	_PyEval_FormatExcUnbound(PyThreadState *tstate, PyCodeObject *co, int oparg)	modelled	bytecode-format-exc-check-arg	
 Python/ceval.c	3495	3511	_PyEval_FormatAwaitableError	_PyEval_FormatAwaitableError(PyThreadState *tstate, PyTypeObject *type, int oparg)	modelled	bytecode-get-awaitable	
 Python/ceval.c	3515	3542	PyUnstable_Eval_RequestCodeExtraIndex	PyUnstable_Eval_RequestCodeExtraIndex(freefunc free)	todo		
 Python/ceval.c	3547	3550	Py_EnterRecursiveCall	int Py_EnterRecursiveCall(const char *where)	todo		

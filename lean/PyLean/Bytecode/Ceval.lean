@@ -1,5 +1,6 @@
 import PyLean.Bytecode.ObjModel
 import PyLean.TypeObj.ExcCore
+import PyLean.UnicodeObj.Repr
 
 /-!
 Helpers of `Python/ceval.c` that the instruction bodies call, CPython 3.15.2:
@@ -242,15 +243,26 @@ def frameInitialize (c : Code) (codeIdx : Nat) (func : FuncObj) (funcv locals : 
     locals := locals, instrPtr := 0, returnOffset := 0,
     fast := Array.replicate c.nlocalsplus .null, stack := [], owner := .thread }
 
-/-- `repr(s)` for a keyword name in `format_missing`. -/
-def reprName (s : String) : String := "'" ++ s ++ "'"
+/-- `PyObject_Repr(raw)` of a name in `co_localsplusnames` (`missing_arguments`, line 1600): the
+names are exact `str`s (`_PyCode_Validate` and the compiler only store those), so this is
+`unicode_repr` (`Objects/unicodeobject.c:12707-12795`), `UnicodeObj.unicodeRepr` on the code points.
+Its quote and escapes show for names that `code.replace` can set and for identifiers the
+tokenizer accepts but `str.isprintable` refuses, such as `a\u200d` (ZWJ is `XID_Continue`). The
+`MemoryError` of `PyObject_Repr` is not modelled. -/
+def reprName (s : String) : String :=
+  String.ofList ((UnicodeObj.unicodeRepr (s.toList.map Char.toNat)).map Char.ofNat)
 
 def joinStrs (sep : String) : List String → String
   | [] => ""
   | [a] => a
   | a :: r => a ++ sep ++ joinStrs sep r
 
-/-- `format_missing`, lines 1514-1574. -/
+/-- `format_missing`, lines 1513-1574: one name as it is; two as "A and B" (`"%U and %U"`, :1530-1532);
+three or more as the first `len - 2` joined by ", " (`PyList_SetSlice` cuts the last two off,
+:1542, then `PyUnicode_Join`, :1553) followed by ", A, and B" (:1536-1538). Then the `TypeError`
+"Q() missing N required KIND argument(s): NAMES" (:1563-1569), the plural for `len != 1`. The
+caller always passes at least one name (`assert(len >= 1)`, :1522). The `NULL` returns are
+`MemoryError`s of the string builders, not modelled. -/
 def formatMissing {α : Type} (kind : String) (names : List String) (qualname : String) : RM α :=
   let len := names.length
   let nameStr :=
@@ -262,8 +274,12 @@ def formatMissing {α : Type} (kind : String) (names : List String) (qualname : 
       joinStrs ", " (names.take (len - 2)) ++ tail
   typeError s!"{qualname}() missing {len} required {kind} argument{if len == 1 then "" else "s"}: {nameStr}"
 
-/-- `missing_arguments`, lines 1577-1613. `defcount = none` is C's `-1`. `end = co_argcount -
-defcount` cannot be negative here: the caller has a missing name below it. -/
+/-- `missing_arguments`, lines 1576-1613. `defcount = none` is C's `-1`: then the kind is
+"keyword-only" and the range `co_argcount .. co_argcount + co_kwonlyargcount` (:1594-1596), else
+"positional" and `0 .. co_argcount - defcount` (:1590-1592); each empty slot of `localsplus` in the
+range, in order, gives `repr` of its name (:1598-1607). `end = co_argcount - defcount` cannot be
+negative here: the caller has a missing name below it. The `missing` count of the C signature only
+sizes the list (`assert(j == missing)`, :1610), so it is not an argument here. -/
 def missingArguments {α : Type} (co : Code) (defcount : Option Nat) (fast : Array Val)
     (qualname : String) : RM α :=
   let (kind, start, stop) :=
@@ -582,7 +598,13 @@ def unboundFreeMsg (n : String) : String :=
 /-- `PyUnstable_Code_GetFirstFree`. -/
 def firstFree (c : Code) : Nat := c.nlocalsplus - c.nfreevars
 
-/-- `_PyEval_FormatExcUnbound`, lines 3477-3492. -/
+/-- `_PyEval_FormatExcUnbound`, lines 3477-3492: the name is `co_localsplusnames[oparg]` (:3484); below
+`PyUnstable_Code_GetFirstFree(co)` (`co_nlocalsplus - co_nfreevars`) it is a local or cell variable and
+the error is `UnboundLocalError(UNBOUNDLOCAL_ERROR_MSG)`, else a free variable and
+`NameError(UNBOUNDFREE_ERROR_MSG)` with `.name` set (:3485-3491; the messages are
+`Python/ceval_macros.h:399-403`, `'%s'` uncut). The "don't stomp existing exception" return (:3481-3482)
+never fires from its callers, `DELETE_DEREF`, `LOAD_FROM_DICT_OR_DEREF` and `LOAD_DEREF`
+(`Python/bytecodes.c:2380-2431`), which call it with no exception set. -/
 def formatExcUnbound {α : Type} (co : Code) (oparg : Nat) : RM α :=
   let name := co.localsplusnames.getD oparg ""
   if oparg < firstFree co then formatExcCheckArg "UnboundLocalError" (unboundLocalMsg name) name
@@ -594,16 +616,25 @@ def catchMsg : String :=
   "catching classes that do not inherit from BaseException is not allowed"
 
 /-- `_PyEval_CheckExceptTypeValid`, `Python/ceval.c:3340-3363`: `PyTuple_Check`, so a `tuple` subclass
-instance is checked item by item. -/
+instance is checked item by item (:3343-3353); anything else must itself be an exception class
+(:3355-3361). The message is `CANNOT_CATCH_MSG` (:3334-3335). -/
 def checkExceptTypeValid (right : Val) : RM Unit := do
   match ← tupleCheckItems? right with
-  | some items =>
-    for e in items.toList do
-      if !(← isExcClass e) then typeError catchMsg
+  | some items => checkExcClasses items.toList
   | none =>
     if !(← isExcClass right) then typeError catchMsg
+where
+  /-- The loop of lines 3345-3352: the items in order, the first that is not an exception class
+  (`PyExceptionClass_Check`) raising. -/
+  checkExcClasses : List Val → RM Unit
+    | [] => pure ()
+    | e :: es => do
+      if !(← isExcClass e) then typeError catchMsg else checkExcClasses es
 
-/-- `_PyEval_CheckExceptStarTypeValid`, lines 3365-3400. -/
+/-- `_PyEval_CheckExceptStarTypeValid`, lines 3365-3400: `_PyEval_CheckExceptTypeValid` first (:3368-3370);
+then `PyObject_IsSubclass(exc, BaseExceptionGroup)` item by item, stopping at the first true one
+(:3375-3386; on exception classes it is `PyType_IsSubtype` and cannot fail), or on `right` itself
+(:3388-3392); a subclass gives `CANNOT_EXCEPT_STAR_EG` (:3337-3338, :3394-3398). -/
 def checkExceptStarTypeValid (right : Val) : RM Unit := do
   checkExceptTypeValid right
   let isSub ← match ← tupleCheckItems? right with

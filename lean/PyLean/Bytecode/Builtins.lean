@@ -2056,75 +2056,161 @@ def getANextImpl (o : Val) : RM Val := do
       setContext err e
       throw (.exc err)
 
-/-- `_PyEval_MatchKeys`, `Python/ceval.c:439-523`. -/
+/-- `_PyObject_HashFast(key)` then `set_unhashable_type(key)` (`Objects/setobject.c:346-359`), as
+`PySet_Contains` and `PySet_Add` (`:3066-3080`, `:601-609`) hash a key: an exact `TypeError` from
+`hash()` becomes `TypeError("cannot use 'T' as a set element (MSG)")` with `%T` the qualified type
+name and `%S` the old error's `str`; any other exception propagates. No frozenset special case:
+that is `_PySet_Contains`, not `PySet_Contains`. -/
+def setKeyHash (key : Val) : RM Int :=
+  tryExc (om.hash ctx key) fun e => do
+    if (← typeOf e) == .cls "TypeError" then
+      match ← om.str ctx e with
+      | .str m => typeError s!"cannot use '{← typeFullName key}' as a set element ({m})"
+      | _ => throw (.exc e)
+    else throw (.exc e)
+
+/-- `set_lookkey` over a set's entries (`set_compare_entry_lock_held`, `Objects/setobject.c:138-169`,
+and the probe loop of `set_do_lookup`, `:221-251`): only an entry with the same hash is compared,
+by identity, then `PyObject_RichCompareBool(startkey, key, Py_EQ)` with the stored key first; the
+first true one is found, an error of the comparison propagates. Entries with equal hashes share
+their probe sequence, so they are met in insertion order when nothing was deleted, which holds for
+`_PyEval_MatchKeys`'s private `seen` set. -/
+def seenLookup (seen : List (Int × Val)) (h : Int) (key : Val) : RM Bool :=
+  seen.anyM fun e => if e.1 == h then eqBool om ctx e.2 key else pure false
+
+/-- The loop of `_PyEval_MatchKeys` (:474-505) from one key on, with the `seen` set's entries in
+insertion order and the values so far reversed in `acc`. -/
+def matchKeysLoop (getm slf dummy : Val) : List Val → List (Int × Val) → List Val → RM Val
+  | [], _, acc => mkTuple acc.reverse
+  | k :: ks, seen, acc => do
+    let h ← setKeyHash om ctx k
+    if ← seenLookup om ctx seen h k then
+      valueError s!"mapping pattern checks duplicate key ({strOf (← om.repr ctx k)})"
+    else
+      let h2 ← setKeyHash om ctx k
+      let seen := if ← seenLookup om ctx seen h2 k then seen else seen ++ [(h2, k)]
+      let v ← om.call ctx getm (if slf != .null then [slf, k, dummy] else [k, dummy]) []
+      if v == dummy then pure .none else matchKeysLoop getm slf dummy ks seen (v :: acc)
+
+/-- `_PyEval_MatchKeys`, `Python/ceval.c:440-523`. No keys is a new empty tuple (:445-448). The
+method `get` is looked up first (`_PyObject_GetMethodStackRef`, :456-460) and a failure is the
+result; then, key by key in order, `PySet_Contains(seen, key) || PySet_Add(seen, key)` (:476):
+`PySet_Contains` hashes the key and looks it up, and a found key is
+`ValueError("mapping pattern checks duplicate key (%R)")` (:477-482); otherwise `PySet_Add` hashes
+the key again (so `__hash__` runs twice) and looks it up again (so a colliding key's `__eq__` runs
+again), adding it only when that second lookup finds nothing; an error of either hash or lookup is
+the result. Then `get(key, dummy)` is called (with `self` first when the lookup gave an unbound
+method, :486-492); its error is the result, and the dummy `object()` back means no match, which is
+`None` without looking at the remaining keys (:496-503). Otherwise the values in key order. -/
 def matchKeysImpl (m keys : Val) : RM Val := do
   let ks ← tupleItems keys
-  if ks.size == 0 then return ← mkTuple []
+  if ks.size == 0 then mkTuple [] else
   let (getm, slf) ← om.getMethod ctx m "get"
   let dummy ← alloc (.inst { cls := .cls "object" })
-  let mut seen : List Val := []
-  let mut vals : List Val := []
-  for k in ks.toList do
-    if ← seen.anyM (eqBool om ctx k) then
-      valueError s!"mapping pattern checks duplicate key ({strOf (← om.repr ctx k)})"
-    seen := k :: seen
-    let args := if slf != .null then [slf, k, dummy] else [k, dummy]
-    let v ← om.call ctx getm args []
-    if v == dummy then return .none
-    vals := v :: vals
-  mkTuple vals.reverse
+  matchKeysLoop om ctx getm slf dummy ks.toList [] []
 
-/-- `match_class_attr`, `Python/ceval.c:528-549`. -/
-def matchClassAttr (subject typ : Val) (name : String) (seen : List String) :
-    RM (Option Val × List String) := do
-  if seen.contains name then
-    typeError s!"{← typeNameOf typ}() got multiple sub-patterns for attribute {strRepr name}"
-  pure (← optAttr om ctx subject name, name :: seen)
+/-- `match_class_attr`, `Python/ceval.c:528-549`. With a `seen` set (`some`), a name already in it is
+`TypeError("%s() got multiple sub-patterns for attribute %R")` with the type's `tp_name` and the
+`repr` of the name (:534-545); the names are exact `str`s (:532), so the set test runs no Python
+code. Then `PyObject_GetOptionalAttr(subject, name)` (:547): its `AttributeError` is `none`, any other
+error propagates. Without a set (`none`) there is no duplicate test (:533). -/
+def matchClassAttr (subject typ : Val) (name : String) (seen : Option (List String)) :
+    RM (Option Val × Option (List String)) := do
+  let seen' ← match seen with
+    | some s =>
+      if s.contains name then
+        typeError s!"{← typeNameOf typ}() got multiple sub-patterns for attribute {reprName name}"
+      else pure (some (name :: s))
+    | none => pure none
+  pure (← optAttr om ctx subject name, seen')
 
-/-- Types that match themselves positionally, `_Py_TPFLAGS_MATCH_SELF`. -/
-def matchSelf (t : Val) : Bool :=
+/-- The types that set `_Py_TPFLAGS_MATCH_SELF` in their static definition (`Objects/boolobject.c`
+has `int` as its base): bool, bytearray, bytes, dict, float, frozenset, int, list, set, str, tuple,
+and the 3.15 `frozendict` (`Objects/dictobject.c:8559-8561`). -/
+def matchSelfNames : List String :=
+  ["bool", "bytearray", "bytes", "dict", "float", "frozendict", "frozenset", "int", "list", "set", "str",
+   "tuple"]
+
+/-- `PyType_HasFeature(type, _Py_TPFLAGS_MATCH_SELF)`. `inherit_special`
+(`Objects/typeobject.c:8854-8857`) copies the flag from `tp_base`, the solid base; every type above
+has its own instance layout, so a class has one of them as its solid base exactly when one of them
+is in its MRO, and the flag then reaches it along the `tp_base` chain. Scope: an `mro()` override
+that drops the builtin base is not modelled. -/
+def matchSelf (t : Val) : RM Bool := do
   match t with
-  | .cls n =>
-    ["bool", "bytearray", "bytes", "dict", "float", "frozenset", "int", "list", "set", "str",
-     "tuple"].contains n
-  | _ => false
+  | .cls n => pure (matchSelfNames.contains n)
+  | _ => return (← mroOf t).any fun b => match b with
+    | .cls n => matchSelfNames.contains n
+    | _ => false
 
-/-- `_PyEval_MatchClass`, `Python/ceval.c:553-669`. -/
+/-- `_PyEval_MatchClass`, `Python/ceval.c:553-669`, `none` being the no-match `NULL` without an
+error. A `type` that is not a class is `TypeError("class pattern must refer to a class")` (3.15,
+:556-560); then `PyObject_IsInstance(subject, type)`, whose error propagates and whose false is no
+match (:563-565); no sub-patterns at all is a new empty tuple (:567-571). The duplicate check runs
+only with at least one positional sub-pattern and two in all (:576-581). With positional
+sub-patterns, `__match_args__` is read from the type by `PyObject_GetOptionalAttr` (:591-593, its
+non-`AttributeError` error propagates): present, it must be an exact tuple
+(`"%s.__match_args__ must be a tuple (got %s)"`, :594-602); absent, it is `()` and the type matches
+itself when it has `_Py_TPFLAGS_MATCH_SELF` (:603-611). At most `1` (self) or `len(__match_args__)`
+positional sub-patterns are accepted (`"%s() accepts %zd positional sub-pattern%s (%zd given)"`,
+:613-620); with self the subject is the first attribute (:621-625), else the first `nargs` names,
+each an exact `str` (`"__match_args__ elements must be strings (got %s)"`, :628-634), go through
+`match_class_attr` (:635-640). Then the keyword names (:645-653). A missing attribute is no match
+right away. -/
 def matchClassImpl (subject typ : Val) (nargs : Nat) (kwargs : Val) : RM (Option Val) := do
-  if !(← isType typ) then typeError "called match pattern must be a class"
-  if !(← om.isInstance ctx subject typ) then return none
-  let mut seen : List String := []
-  let mut attrs : List Val := []
-  if nargs != 0 then
+  if !(← isType typ) then typeError "class pattern must refer to a class" else
+  if !(← om.isInstance ctx subject typ) then pure none else
+  let kws := (← tupleItems kwargs).toList.map strOf
+  let nattrs := nargs + kws.length
+  if nattrs == 0 then some <$> mkTuple [] else
+  let seen : Option (List String) := if nargs > 0 && nattrs > 1 then some [] else none
+  let pos ← if nargs == 0 then pure (some ([], seen)) else matchPositional subject typ nargs seen
+  match pos with
+  | none => pure none
+  | some (acc, seen) =>
+    match ← matchKwAttrs subject typ kws seen acc with
+    | none => pure none
+    | some acc => some <$> mkTuple acc.reverse
+where
+  /-- The keyword sub-patterns, :645-653, `acc` reversed. -/
+  matchKwAttrs (subject typ : Val) : List String → Option (List String) → List Val → RM (Option (List Val))
+    | [], _, acc => pure (some acc)
+    | n :: ns, seen, acc => do
+      let (a, s) ← matchClassAttr om ctx subject typ n seen
+      match a with
+      | some x => matchKwAttrs subject typ ns s (x :: acc)
+      | none => pure none
+  /-- The `__match_args__` names, :627-641: each must be an exact `str`, checked when it is reached. -/
+  matchPosAttrs (subject typ : Val) : List Val → Option (List String) → List Val →
+      RM (Option (List Val × Option (List String)))
+    | [], seen, acc => pure (some (acc, seen))
+    | nm :: rest, seen, acc => do
+      match nm with
+      | .str n =>
+        let (a, s) ← matchClassAttr om ctx subject typ n seen
+        match a with
+        | some x => matchPosAttrs subject typ rest s (x :: acc)
+        | none => pure none
+      | _ => typeError s!"__match_args__ elements must be strings (got {← tpName nm})"
+  /-- The positional sub-patterns, :586-643. -/
+  matchPositional (subject typ : Val) (nargs : Nat) (seen : Option (List String)) :
+      RM (Option (List Val × Option (List String))) := do
     let ma ← optAttr om ctx typ "__match_args__"
     let tn ← typeNameOf typ
-    let (names, selfMatch) ← match ma with
-      | some v =>
-        if !(← isExactTuple v) then
-          typeError s!"{tn}.__match_args__ must be a tuple (got {← tpName v})"
-        pure ((← tupleItems v).toList, false)
-      | none => pure ([], matchSelf typ)
-    let allowed := if selfMatch then 1 else names.length
-    if allowed < nargs then
-      typeError s!"{tn}() accepts {allowed} positional sub-pattern{if allowed == 1 then "" else "s"} ({nargs} given)"
-    if selfMatch then attrs := [subject]
-    else
-      for nm in names.take nargs do
-        match nm with
-        | .str n =>
-          let (a, s) ← matchClassAttr om ctx subject typ n seen
-          seen := s
-          match a with
-          | some x => attrs := x :: attrs
-          | none => return none
-        | _ => typeError s!"__match_args__ elements must be strings (got {← tpName nm})"
-  for nm in (← tupleItems kwargs).toList do
-    let (a, s) ← matchClassAttr om ctx subject typ (strOf nm) seen
-    seen := s
-    match a with
-    | some x => attrs := x :: attrs
-    | none => return none
-  pure (some (← mkTuple attrs.reverse))
+    match ma with
+    | some v =>
+      if !(← isExactTuple v) then
+        typeError s!"{tn}.__match_args__ must be a tuple (got {← tpName v})"
+      else
+        let names := (← tupleItems v).toList
+        if names.length < nargs then
+          typeError s!"{tn}() accepts {names.length} positional sub-pattern{if names.length == 1 then "" else "s"} ({nargs} given)"
+        else matchPosAttrs subject typ (names.take nargs) seen []
+    | none =>
+      let allowed := if ← matchSelf typ then 1 else 0
+      if allowed < nargs then
+        typeError s!"{tn}() accepts {allowed} positional sub-pattern{if allowed == 1 then "" else "s"} ({nargs} given)"
+      else pure (some ([subject], seen))
 
 /-- `tp_flags & Py_TPFLAGS_MAPPING`/`SEQUENCE`. -/
 def isMappingImpl (v : Val) : RM Bool := do
