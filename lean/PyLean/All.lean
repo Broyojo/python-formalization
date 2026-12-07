@@ -6,6 +6,7 @@ def PyLean.allEntries : List PyLean.Registry.Entry :=
   PyLean.Ipaddress.entries ++
   PyLean.ImportSys.entries ++
   PyLean.AsyncioLocks.entries ++
+  PyLean.ThreadingPrims.entries ++
   PyLean.Datetime.entries ++
   PyLean.Fractions.entries ++
   PyLean.RangeSlice.entries ++
