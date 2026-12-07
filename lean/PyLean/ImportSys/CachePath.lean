@@ -40,12 +40,20 @@ structure Env where
   /-- `_os.getcwd()`: the working directory, or the `OSError` it raises. -/
   cwd : PyE UStr
 
-/-- A `path` argument: a `str` (or an `os.PathLike` whose `__fspath__` gives one), a `bytes`
-(or a `PathLike` giving one), or an object of type `tp` that is neither. -/
+/-- What a user `__fspath__` returns: a `str`, a `bytes`, or an object of type `tp` that is
+neither. -/
+inductive FsRet where
+  | str (s : UStr)
+  | bytes
+  | other (tp : String)
+
+/-- A `path` argument: a `str`, a `bytes`, an object of type `tp` with no `__fspath__`, or an
+`os.PathLike` of type `tp` whose `__fspath__()` returns `r` or raises (user code). -/
 inductive PathArg where
   | str (s : UStr)
   | bytes
   | other (tp : String)
+  | pathlike (tp : String) (r : PyE FsRet)
 
 /-- `repr(s)`. -/
 def reprU (s : UStr) : UStr := UnicodeObj.unicodeRepr s
@@ -114,12 +122,19 @@ def rpartitionDot (s : UStr) : UStr × UStr × UStr :=
   | none => ([], [], s)
   | some i => (s.take i, [DOT], s.drop (i + 1))
 
-/-- `os.fspath(path)` followed by `_path_split`, the first use of the result: `bytes` fails in
-`bytes.rfind('/')`. -/
+/-- `os.fspath(path)` (`PyOS_FSPath`, `Modules/posixmodule.c:17371-17406`) followed by
+`_path_split`, the first use of the result: `bytes` fails in `bytes.rfind('/')`. A `str` or
+`bytes` passes through; otherwise `__fspath__` is looked up (none: `TypeError`), called (its
+exception propagates), and a result that is neither `str` nor `bytes` is `TypeError`. -/
 def fspathSplit : PathArg → PyE (UStr × UStr × UStr)
   | .str s => pure (s, pathSplit s)
   | .bytes => throw (.typeError "argument should be integer or bytes-like object, not 'str'")
   | .other tp => throw (.typeError s!"expected str, bytes or os.PathLike object, not {tp}")
+  | .pathlike tp r => do
+    match ← r with
+    | .str s => pure (s, pathSplit s)
+    | .bytes => throw (.typeError "argument should be integer or bytes-like object, not 'str'")
+    | .other rtp => throw (.typeError s!"expected {tp}.__fspath__() to return str or bytes, not {rtp}")
 
 /-- The `optimization` argument: `None`, or an object whose `str()` has this outcome. -/
 inductive OptArg where

@@ -277,6 +277,12 @@ def entries : List Entry := [
     prop := ``GlobalExactClass, thm := some ``globalExactClass_refuted
     bug := some "pickle-c-global-empty-line"
     notes := "The input \\n\\n after GLOBAL (stream b'c\\n\\n.'): C's len < 2 check raises UnpicklingError('pickle data was truncated'), Python ValueError('Empty module name')." },
+  { id := "pickle-calc-binsize", pyFile := "Modules/_pickle.c"
+    pyFns := ["calc_binsize"]
+    statement := "On 64-bit, for any byte string of at most 8 bytes, calc_binsize returns its little-endian unsigned value when that value is at most PY_SSIZE_T_MAX and -1 otherwise; it never returns -1 for at most 4 bytes, and for 8 bytes returns -1 exactly when the last byte is >= 0x80."
+    source := "Modules/_pickle.c:5575-5600 (the nbytes > sizeof(size_t) loop is dead on 64-bit: callers pass 1, 4 or 8)"
+    status := .proven, prop := ``CalcBinsizeRule, thm := some ``calcBinsizeRule_proven
+    notes := "Wrong-function test: always -1, big-endian, or rejecting any 4-byte size with the high bit set fail. Checked on 3.15.2: BINBYTES8 with length 2**63-1 reaches the read (truncated), 2**63 is OverflowError." },
   { id := "pickle-load-binunicode8-class", pyFile := "Modules/_pickle.c"
     pyFns := ["load_counted_binunicode", "calc_binsize", "_Unpickler.load_binunicode8"]
     statement := "From related states, the BINUNICODE8 handlers of the two unpicklers raise the same exception class whenever both raise."

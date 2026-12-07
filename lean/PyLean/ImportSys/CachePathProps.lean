@@ -278,4 +278,31 @@ theorem cacheRoundtripDotted_refuted : ¬CacheRoundtripDotted := by
   rw [hv] at this
   cases this
 
+/-- **`os.fspath` of a user `PathLike`** in `cache_from_source` and `source_from_cache`
+(`Lib/importlib/_bootstrap_external.py:253-254, :308-310`; `PyOS_FSPath`,
+`Modules/posixmodule.c:17371-17406`). `cache_from_source` calls `fspath` before anything else, so
+`__fspath__`'s exception propagates, a non-str/bytes result is
+`TypeError('expected P.__fspath__() to return str or bytes, not T')`, and a `str` or `bytes` result
+behaves exactly as that `str` or `bytes` passed directly. `source_from_cache` first raises
+`NotImplementedError` when `cache_tag` is `None` (before calling `__fspath__`), and otherwise does
+the same. -/
+def FspathPathlike : Prop :=
+  ∀ (E : Env) (opt : OptArg) (tp : String) (r : PyE FsRet),
+    let viaPath : (PathArg → PyE UStr) → PyE UStr := fun f => match r with
+      | .error e => .error e
+      | .ok (.str s) => f (.str s)
+      | .ok .bytes => f .bytes
+      | .ok (.other rtp) =>
+        .error (.typeError s!"expected {tp}.__fspath__() to return str or bytes, not {rtp}")
+    cacheFromSource E (.pathlike tp r) opt = viaPath (fun p => cacheFromSource E p opt) ∧
+    (E.tag = none → sourceFromCache E (.pathlike tp r) = .error Exc.notImpl) ∧
+    (E.tag ≠ none → sourceFromCache E (.pathlike tp r) = viaPath (sourceFromCache E))
+
+theorem fspathPathlike_proven : FspathPathlike := by
+  intro E opt tp r
+  refine ⟨?_, fun ht => by simp [sourceFromCache, ht], fun ht => ?_⟩
+  · rcases r with e | (s | _ | rtp) <;> rfl
+  · obtain ⟨t, ht'⟩ := Option.ne_none_iff_exists'.mp ht
+    rcases r with e | (s | _ | rtp) <;> simp [sourceFromCache, ht', fspathSplit, bind, Except.bind]
+
 end PyLean.ImportSys.CachePath

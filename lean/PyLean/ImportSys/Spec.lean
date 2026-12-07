@@ -61,19 +61,22 @@ structure ModuleSpec (α : Type) where
   setFileattr : Bool
   /-- `_cached`. -/
   cached : α
+  /-- `_uninitialized_submodules` (`:592`), the list `_find_and_load_unlocked` appends to. -/
+  uninitSub : List α := []
 
 section
 variable {α : Type} (O : Ops α)
 
 /-- `ModuleSpec.__init__(name, loader, *, origin, loader_state, is_package)`,
 `Lib/importlib/_bootstrap.py:583-594`: the attributes are set in order, and
-`[] if is_package else None` calls `bool(is_package)`, which may raise. -/
+`[] if is_package else None` calls `bool(is_package)`, which may raise; `_uninitialized_submodules`
+is a fresh empty list (:592). -/
 def specInit (cls : String) (name loader origin loaderState isPackage : α) :
     PyE (ModuleSpec α) := do
   let pkg ← O.truthy isPackage
   pure { cls, name, loader, origin, loaderState,
          smsl := if pkg then .list [] else .none,
-         setFileattr := false, cached := O.none }
+         setFileattr := false, cached := O.none, uninitSub := [] }
 
 /-- `str(xs)` of a list: `'[' + ', '.join(map(repr, xs)) + ']'`, left to right. -/
 def listStr (xs : List α) : PyE String := do

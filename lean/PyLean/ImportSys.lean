@@ -130,9 +130,15 @@ def entries : List Entry := [
     statement := "module_from_spec refuses a loader with exec_module but no create_module with ImportError before changing anything; without create_module it makes a fresh module with __name__, __spec__, __package__, __path__ (packages), __loader__ and __file__ from the spec; a module create_module returns gets _init_module_attrs on top of what the callback did."
     source := "importlib.util.module_from_spec docs; Lib/importlib/_bootstrap.py:779-793"
     status := .proven, prop := ``ModuleFromSpec, thm := some ``moduleFromSpec_proven },
+  { id := "importsys-module-spec-repr", pyFile := "Lib/importlib/_bootstrap.py"
+    pyFns := ["ModuleSpec.__repr__"]
+    statement := "For every ModuleSpec state (any name, loader, origin, class name, and submodule_search_locations None, a list or another object): repr(spec) takes repr(name), repr(loader), repr(origin) unless origin is None, then for a list '[' + ', '.join(map(repr, items)) + ']' (items left to right) or format(x, '') for any other object, the first exception being the result, and is cls(name=N, loader=L[, origin=O][, submodule_search_locations=S])."
+    source := "Lib/importlib/_bootstrap.py:596-602"
+    status := .proven, prop := ``Spec.SpecReprAny, thm := some ``Spec.specReprAny_proven
+    notes := "Wrong-function test: a repr that drops the search locations, prints a list with str() of its items, or skips origin=None checks fails. Checked on 3.15.2: ['p', \"q'\"] prints with repr of each item, a tuple and an object with __format__ print through format(), an item whose __repr__ raises propagates. Scope: a list subclass overriding __format__/__str__ is out of scope (Smsl.list is an exact list)." },
   { id := "importsys-module-spec", pyFile := "Lib/importlib/_bootstrap.py"
     pyFns := ["ModuleSpec.__init__", "ModuleSpec.__repr__", "ModuleSpec.parent", "ModuleSpec.has_location"]
-    statement := "For any objects name, loader, origin, loader_state, is_package: ModuleSpec(...) propagates bool(is_package)'s exception; otherwise the spec is a package iff bool(is_package), has_location is False, parent is the name for a package and name.rpartition('.')[0] otherwise (AttributeError for a non-str name), the has_location setter stores bool(value) (its exception propagates), and repr is cls(name=N, loader=L[, origin=O][, submodule_search_locations=[]]) with reprs taken in that order."
+    statement := "For any objects name, loader, origin, loader_state, is_package: ModuleSpec(...) propagates bool(is_package)'s exception; otherwise the spec stores name, loader, origin and loader_state as given, submodule_search_locations is [] iff bool(is_package) (else None), _uninitialized_submodules is a fresh [], _cached is None, has_location is False, parent is the name for a package and name.rpartition('.')[0] otherwise (AttributeError for a non-str name), the has_location setter stores bool(value) (its exception propagates), and repr is cls(name=N, loader=L[, origin=O][, submodule_search_locations=[]]) with reprs taken in that order."
     source := "ModuleSpec docstring; Lib/importlib/_bootstrap.py:583-643"
     status := .proven, prop := ``Spec.ModuleSpecBasics, thm := some ``Spec.moduleSpecBasics_proven
     notes := "Generic over an abstract object type with fallible repr/bool/getattr. ModuleSpec.__eq__ not modelled." },
@@ -192,6 +198,12 @@ def entries : List Entry := [
     source := "Lib/importlib/_bootstrap_external.py:299-336"
     status := .proven, prop := ``CachePath.SourceFromCacheRules, thm := some ``CachePath.sourceFromCacheRules_proven
     notes := "POSIX." },
+  { id := "importsys-cache-fspath-pathlike", pyFile := "Lib/importlib/_bootstrap_external.py"
+    pyFns := ["cache_from_source", "source_from_cache"]
+    statement := "For a path argument that is an os.PathLike of class P: cache_from_source calls __fspath__ first and propagates its exception, raises TypeError('expected P.__fspath__() to return str or bytes, not T') for any other result type, and otherwise behaves exactly as if the str or bytes result had been passed; source_from_cache does the same after its cache_tag is None check (NotImplementedError before __fspath__ is called)."
+    source := "Lib/importlib/_bootstrap_external.py:253-254, 308-310; Modules/posixmodule.c:17371-17406"
+    status := .proven, prop := ``CachePath.FspathPathlike, thm := some ``CachePath.fspathPathlike_proven
+    notes := "Difftest generates PathLike objects whose __fspath__ returns a str path, bytes, an int or raises ValueError. Wrong-function test: treating P as an unconvertible object, swallowing the __fspath__ exception, or calling __fspath__ before the tag check fails." },
   { id := "importsys-get-sourcefile", pyFile := "Lib/importlib/_bootstrap_external.py"
     pyFns := ["_get_sourcefile"]
     statement := "For every interpreter state, _path_isfile oracle and str path: '' gives None; no stem or an extension whose lowered [-3:-1] is not 'py' returns the path; otherwise source_from_cache(path), or path[:-1] when it raises NotImplementedError or ValueError (other exceptions propagate), is returned if _path_isfile says so, else the bytecode path."

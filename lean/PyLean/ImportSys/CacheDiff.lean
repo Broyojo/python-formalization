@@ -27,12 +27,24 @@ def getEnv (j : Json) : Except String Env := do
   pure { tag := ← optU (← j.getObjVal? "tag"), optimize := ← (← j.getObjVal? "optimize").getNat?,
          pfx := ← optU (← j.getObjVal? "pfx"), cwd }
 
+/-- `{"fsret": ...}`: a `PathLike` of class `P` whose `__fspath__` returns a str, `{"bytes": 1}`,
+`{"tp": T}` (an int) or raises `ValueError('boom-fspath')` (`{"raise": 1}`). -/
+def getFsRet (j : Json) : Except String (PyE FsRet) :=
+  match j.getStr? with
+  | .ok s => pure (.ok (.str (u s)))
+  | .error _ =>
+    if (j.getObjVal? "bytes").isOk then pure (.ok .bytes)
+    else if (j.getObjVal? "raise").isOk then pure (.error (.valueError "boom-fspath"))
+    else do pure (.ok (.other (← (← j.getObjVal? "tp").getStr?)))
+
 def getPath (j : Json) : Except String PathArg :=
   match j.getStr? with
   | .ok s => pure (.str (u s))
   | .error _ =>
     if (j.getObjVal? "bytes").isOk then pure .bytes
-    else do pure (.other (← (← j.getObjVal? "tp").getStr?))
+    else match j.getObjVal? "fsret" with
+      | .ok r => do pure (.pathlike "P" (← getFsRet r))
+      | .error _ => do pure (.other (← (← j.getObjVal? "tp").getStr?))
 
 /-- `optimization`: `null` is `None`; `{"str": s}` an object whose `str()` is `s`;
 `{"boom": 1}` one whose `__str__` raises `ValueError('boom-str')`. -/

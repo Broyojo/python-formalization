@@ -60,6 +60,33 @@ theorem calcBinsize_small {b : Bytes} (h : b.length ≤ 4) : calcBinsize b = som
   have h2 : 256 ^ b.length ≤ 256 ^ 4 := Nat.pow_le_pow_right (by decide) h
   rw [if_neg (by unfold ssizeMaxN; omega)]
 
+/-- **`calc_binsize`** (`Modules/_pickle.c:5575-5600`) on 64-bit, for every length the opcodes use
+(1, 4 or 8 bytes, any content): the value is the little-endian unsigned integer of the bytes, as
+`struct.unpack('<I'/'<Q')` in `pickle.py`, and the result is `-1` exactly when that value exceeds
+`PY_SSIZE_T_MAX`; for an 8-byte size this is exactly when the top byte has its high bit set, and a
+size of at most 4 bytes is never `-1`. -/
+def CalcBinsizeRule : Prop :=
+  (∀ b : Bytes, b.length ≤ 8 →
+    calcBinsize b = if leNat b ≤ 2 ^ 63 - 1 then some (leNat b) else none) ∧
+  (∀ b : Bytes, b.length ≤ 4 → calcBinsize b = some (leNat b)) ∧
+  (∀ b0 b1 b2 b3 b4 b5 b6 b7 : UInt8,
+    calcBinsize [b0, b1, b2, b3, b4, b5, b6, b7] = none ↔ 128 ≤ b7.toNat)
+
+theorem calcBinsizeRule_proven : CalcBinsizeRule := by
+  refine ⟨fun b _ => ?_, fun b h => calcBinsize_small h, fun b0 b1 b2 b3 b4 b5 b6 b7 => ?_⟩
+  · unfold calcBinsize ssizeMaxN
+    by_cases h : leNat b ≤ 2 ^ 63 - 1
+    · rw [if_neg (by omega), if_pos h]
+    · rw [if_pos (by omega), if_neg h]
+  · unfold calcBinsize ssizeMaxN
+    have hl : leNat [b0, b1, b2, b3, b4, b5, b6, b7] = b0.toNat + 256 * (b1.toNat + 256 * (b2.toNat +
+      256 * (b3.toNat + 256 * (b4.toNat + 256 * (b5.toNat + 256 * (b6.toNat + 256 * (b7.toNat + 256 * 0))))))) := rfl
+    have := b0.toNat_lt; have := b1.toNat_lt; have := b2.toNat_lt; have := b3.toNat_lt
+    have := b4.toNat_lt; have := b5.toNat_lt; have := b6.toNat_lt; have := b7.toNat_lt
+    by_cases h : 128 ≤ b7.toNat
+    · rw [if_pos (by omega)]; simp [h]
+    · rw [if_neg (by omega)]; simp [h]
+
 theorem pyRead_zero (p : PySt) : (pyRead 0).run p = .ok ([], p) := by
   obtain ⟨inp, pos, frame, stack, mt, memo, heap, proto⟩ := p
   cases frame with

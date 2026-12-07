@@ -82,7 +82,7 @@ partial def reprT : TObj → PyE String
   | .nsl _ => pure "~<NamespaceLoader object>"
   | .spec c n l o sm fa =>
     let smsl : Smsl TObj := match sm with | Option.some xs => .list xs | Option.none => .none
-    specRepr (mkOps reprT fmtT) ⟨c, n, l, o, .none, smsl, fa, .none⟩
+    specRepr (mkOps reprT fmtT) ⟨c, n, l, o, .none, smsl, fa, .none, []⟩
   | .mod .. => pure "~<module>"
   | .bi => pure "<class '_frozen_importlib.BuiltinImporter'>"
 

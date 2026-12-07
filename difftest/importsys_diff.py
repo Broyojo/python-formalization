@@ -721,11 +721,13 @@ def gen_cache(rng):
          "optimize": sys.flags.optimize}
     if fn == "cfs":
         r = rng.random()
-        c["path"] = g_path(rng) if r < 0.95 else rng.choice([{"bytes": 1}, {"tp": "int"}])
+        c["path"] = (g_path(rng) if r < 0.85 else g_pathlike(rng, g_path(rng)) if r < 0.95
+                     else rng.choice([{"bytes": 1}, {"tp": "int"}]))
         c["opt"] = rng.choice(OPTS)
     elif fn == "sfc":
         r = rng.random()
-        c["path"] = (g_cache_path(rng, tag, pfx) if r < 0.6 else g_path(rng) if r < 0.97
+        c["path"] = (g_cache_path(rng, tag, pfx) if r < 0.6 else g_path(rng) if r < 0.85
+                     else g_pathlike(rng, g_cache_path(rng, tag, pfx)) if r < 0.97
                      else rng.choice([{"bytes": 1}, {"tp": "int"}]))
     elif fn == "getsrc":
         p = g_cache_path(rng, tag, pfx) if rng.random() < 0.5 else g_path(rng)
@@ -750,12 +752,29 @@ class _StrObj:
         return self.s
 
 
+class P:
+    """An os.PathLike whose __fspath__ returns `ret`, or raises ValueError('boom-fspath')."""
+    def __init__(self, ret):
+        self.ret = ret
+
+    def __fspath__(self):
+        if isinstance(self.ret, dict) and "raise" in self.ret:
+            raise ValueError("boom-fspath")
+        return py_path(self.ret)
+
+
 def py_path(j):
     if isinstance(j, str):
         return j
     if "bytes" in j:
         return b"a/b.py"
+    if "fsret" in j:
+        return P(j["fsret"])
     return 5
+
+
+def g_pathlike(rng, p):
+    return {"fsret": rng.choice([p, p, {"bytes": 1}, {"tp": "int"}, {"raise": 1}])}
 
 
 def py_opt(j):

@@ -21,6 +21,8 @@ def ModuleSpecBasics : Prop :=
     (∀ e, O.truthy p = .error e → specInit O cls n l o ls p = .error e) ∧
     ∀ b, O.truthy p = .ok b →
       ∃ s, specInit O cls n l o ls p = .ok s ∧
+        s.cls = cls ∧ s.name = n ∧ s.loader = l ∧ s.origin = o ∧ s.loaderState = ls ∧
+        s.smsl = (if b then .list [] else .none) ∧ s.uninitSub = [] ∧ s.cached = O.none ∧
         hasLocationGet O s = O.ofBool false ∧
         specParent O s = (if b then .ok n else
           match O.asStr n with
@@ -40,8 +42,9 @@ def ModuleSpecBasics : Prop :=
 theorem moduleSpecBasics_proven : ModuleSpecBasics := by
   intro α O cls n l o ls p
   refine ⟨fun e he => by simp [specInit, he, bind, Except.bind], fun b hb => ?_⟩
-  let s : ModuleSpec α := ⟨cls, n, l, o, ls, (if b then .list [] else .none), false, O.none⟩
-  refine ⟨s, by simp [s, specInit, hb, bind, Except.bind, pure, Except.pure], rfl, ?_, ?_, ?_, ?_⟩
+  let s : ModuleSpec α := ⟨cls, n, l, o, ls, (if b then .list [] else .none), false, O.none, []⟩
+  refine ⟨s, by simp [s, specInit, hb, bind, Except.bind, pure, Except.pure], rfl, rfl, rfl, rfl, rfl,
+    rfl, rfl, rfl, rfl, ?_, ?_, ?_, ?_⟩
   · cases b <;> simp [s, specParent, pure, Except.pure]
     cases O.asStr n <;> rfl
   · intro v e he; simp [hasLocationSet, he, bind, Except.bind]
@@ -57,6 +60,48 @@ theorem moduleSpecBasics_proven : ModuleSpecBasics := by
     · cases hor : O.repr o <;> cases b <;>
         simp [ho, hor, Functor.map, Except.map, listStr, List.mapM, List.mapM.loop, pure,
           Except.pure, bind, Except.bind, String.append_assoc]
+
+/-- **`ModuleSpec.__repr__` of any spec** (`Lib/importlib/_bootstrap.py:596-602`), not only a fresh
+one: `repr(name)`, then `repr(loader)`, then `repr(origin)` unless `origin is None`, then the
+search locations unless `None`: a list prints as `str(list)`, `'[' + ', '.join(map(repr, xs)) +
+']'` with the items' `repr` left to right, any other object as `format(x, '')`; the first of
+these calls to raise is the result; the class name comes from `self.__class__.__name__`. -/
+def SpecReprAny : Prop :=
+  ∀ (α : Type) (O : Ops α) (s : ModuleSpec α),
+    specRepr O s = (do
+      let rn ← O.repr s.name
+      let rl ← O.repr s.loader
+      let ro ← if O.isNone s.origin then pure [] else (fun r => ["origin=" ++ r]) <$> O.repr s.origin
+      let rs ← match s.smsl with
+        | .none => pure []
+        | .list xs => (fun rs => ["submodule_search_locations=" ++ "[" ++ ", ".intercalate rs ++ "]"]) <$> xs.mapM O.repr
+        | .other x => (fun t => ["submodule_search_locations=" ++ t]) <$> O.fmt x
+      pure (s.cls ++ "(" ++ ", ".intercalate (["name=" ++ rn, "loader=" ++ rl] ++ ro ++ rs) ++ ")"))
+
+theorem specReprAny_proven : SpecReprAny := by
+  intro α O s
+  simp only [specRepr, listStr]
+  cases O.repr s.name <;> simp [bind, Except.bind]
+  cases O.repr s.loader <;> simp [pure, Except.pure]
+  by_cases ho : O.isNone s.origin
+  · cases hs : s.smsl with
+    | none => simp [ho, hs, pure, Except.pure, bind, Except.bind]
+    | list xs =>
+      simp only [hs, ho]
+      cases xs.mapM O.repr <;> simp [Functor.map, Except.map, pure, Except.pure, bind, Except.bind, String.append_assoc]
+      all_goals (rw [← String.append_assoc]; rfl)
+    | other x =>
+      simp only [hs, ho]
+      cases O.fmt x <;> simp [Functor.map, Except.map, pure, Except.pure, bind, Except.bind, String.append_assoc]
+  · cases O.repr s.origin <;> cases hs : s.smsl with
+    | none => simp [ho, hs, Functor.map, Except.map, pure, Except.pure, bind, Except.bind, String.append_assoc]
+    | list xs =>
+      simp only [hs, ho]
+      cases xs.mapM O.repr <;> simp [Functor.map, Except.map, pure, Except.pure, bind, Except.bind, String.append_assoc]
+      all_goals (rw [← String.append_assoc]; rfl)
+    | other x =>
+      simp only [hs, ho]
+      cases O.fmt x <;> simp [Functor.map, Except.map, pure, Except.pure, bind, Except.bind, String.append_assoc]
 
 /-! ### Module reprs -/
 
