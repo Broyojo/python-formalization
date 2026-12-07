@@ -22,27 +22,27 @@ Lib/threading.py	303	305	Condition._at_fork_reinit	_at_fork_reinit(self)	todo
 Lib/threading.py	307	308	Condition.__enter__	__enter__(self)	todo		
 Lib/threading.py	310	311	Condition.__exit__	__exit__(self, *args)	todo		
 Lib/threading.py	313	314	Condition.__repr__	__repr__(self)	todo		
-Lib/threading.py	316	317	Condition._release_save	_release_save(self)	todo		
-Lib/threading.py	319	320	Condition._acquire_restore	_acquire_restore(self, x)	todo		
-Lib/threading.py	322	329	Condition._is_owned	_is_owned(self)	todo		
-Lib/threading.py	331	378	Condition.wait	wait(self, timeout=None)	todo		changed-in-3.15:
+Lib/threading.py	316	317	Condition._release_save	_release_save(self)	modelled	threadingprims-condition-no-lost-wakeup	
+Lib/threading.py	319	320	Condition._acquire_restore	_acquire_restore(self, x)	modelled	threadingprims-condition-no-lost-wakeup	
+Lib/threading.py	322	329	Condition._is_owned	_is_owned(self)	modelled	threadingprims-condition-no-lost-wakeup	
+Lib/threading.py	331	378	Condition.wait	wait(self, timeout=None)	modelled	threadingprims-condition-no-lost-wakeup	
 Lib/threading.py	380	401	Condition.wait_for	wait_for(self, predicate, timeout=None)	todo		
-Lib/threading.py	403	431	Condition.notify	notify(self, n=1)	todo		
+Lib/threading.py	403	431	Condition.notify	notify(self, n=1)	modelled	threadingprims-condition-no-lost-wakeup	
 Lib/threading.py	433	440	Condition.notify_all	notify_all(self)	todo		
-Lib/threading.py	442	451	Condition.notifyAll	notifyAll(self)	todo		
-Lib/threading.py	466	470	Semaphore.__init__	__init__(self, value=1)	todo		
+Lib/threading.py	442	451	Condition.notifyAll	notifyAll(self)	excluded		deprecated: notifyAll() warns DeprecationWarning ('use notify_all() instead', Lib/threading.py:448-450) and calls notify_all()
+Lib/threading.py	466	470	Semaphore.__init__	__init__(self, value=1)	modelled	threadingprims-semaphore-conserve	
 Lib/threading.py	472	475	Semaphore.__repr__	__repr__(self)	todo		
-Lib/threading.py	477	520	Semaphore.acquire	acquire(self, blocking=True, timeout=None)	todo		
-Lib/threading.py	524	535	Semaphore.release	release(self, n=1)	todo		
+Lib/threading.py	477	520	Semaphore.acquire	acquire(self, blocking=True, timeout=None)	modelled	threadingprims-semaphore-conserve	
+Lib/threading.py	524	535	Semaphore.release	release(self, n=1)	modelled	threadingprims-semaphore-conserve	
 Lib/threading.py	537	538	Semaphore.__exit__	__exit__(self, t, v, tb)	todo		
-Lib/threading.py	558	560	BoundedSemaphore.__init__	__init__(self, value=1)	todo		
+Lib/threading.py	558	560	BoundedSemaphore.__init__	__init__(self, value=1)	modelled	threadingprims-boundedsemaphore-bound	
 Lib/threading.py	562	565	BoundedSemaphore.__repr__	__repr__(self)	todo		
-Lib/threading.py	567	583	BoundedSemaphore.release	release(self, n=1)	todo		
+Lib/threading.py	567	583	BoundedSemaphore.release	release(self, n=1)	modelled	threadingprims-boundedsemaphore-bound	
 Lib/threading.py	597	599	Event.__init__	__init__(self)	todo		
 Lib/threading.py	601	604	Event.__repr__	__repr__(self)	todo		
 Lib/threading.py	606	608	Event._at_fork_reinit	_at_fork_reinit(self)	todo		
-Lib/threading.py	610	612	Event.is_set	is_set(self)	todo		
-Lib/threading.py	614	623	Event.isSet	isSet(self)	todo		
+Lib/threading.py	610	612	Event.is_set	is_set(self)	excluded		trivial: the body is the single field read `return self._flag` (Lib/threading.py:612) with no branch
+Lib/threading.py	614	623	Event.isSet	isSet(self)	excluded		deprecated: isSet() warns DeprecationWarning ('use is_set() instead', Lib/threading.py:620-622) and returns is_set()
 Lib/threading.py	625	634	Event.set	set(self)	todo		
 Lib/threading.py	636	644	Event.clear	clear(self)	todo		
 Lib/threading.py	646	666	Event.wait	wait(self, timeout=None)	todo		
@@ -56,7 +56,7 @@ Lib/threading.py	780	785	Barrier._exit	_exit(self)	todo
 Lib/threading.py	787	805	Barrier.reset	reset(self)	todo		
 Lib/threading.py	807	815	Barrier.abort	abort(self)	todo		
 Lib/threading.py	817	821	Barrier._break	_break(self)	todo		
-Lib/threading.py	824	826	Barrier.parties	parties(self)	todo		
+Lib/threading.py	824	826	Barrier.parties	parties(self)	excluded		trivial: the property body is the single field read `return self._parties` (Lib/threading.py:826) with no branch
 Lib/threading.py	829	835	Barrier.n_waiting	n_waiting(self)	todo		
 Lib/threading.py	838	840	Barrier.broken	broken(self)	todo		
 Lib/threading.py	868	870	serialize_iterator.__init__	__init__(self, iterable)	todo		changed-in-3.15: new function
