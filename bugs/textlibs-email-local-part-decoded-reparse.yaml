@@ -1,0 +1,70 @@
+id: textlibs-email-local-part-decoded-reparse
+title: "email: get_local_part re-parses the decoded text of an encoded word, so an address domain can come from inside the encoded word (duplicate of gh-152519)"
+priority: P2
+kind: wrong-result
+module: textlibs
+files: [Lib/email/_header_value_parser.py]
+functions: ["get_local_part", "get_addr_spec"]
+summary: |
+  For an obsolete local part, `get_local_part` re-parses `str(local_part) + value` with
+  `get_obs_local_part` (:1518-1519). `str()` of an encoded word is its decoded text, so the
+  remainder it returns is cut out of the decoded text, not out of the input: for
+  `=?utf-8?q?a=40evil.com?=x` (the Q encoding of `a@evil.com`, followed by `x`) it returns the
+  local part `a` and the remainder `@evil.comx`, which is not in the header at all.
+  `get_addr_spec` then parses the domain `evil.comx` from it, and with the modern policy
+  `To: =?utf-8?q?a=40evil.com?=x` yields the address `a@evil.comx`, with only an
+  ObsoleteHeaderDefect ("local-part is not a dot-atom (contains CFWS)"). With `=3E` (`>`)
+  decoded as well, `get_addr_spec` returns the remainder `>x`. Every getter is documented to
+  return "the unparsed remainder of the input string" (:1000-1005).
+likelihood: |
+  Medium for crafted mail: the input is a single header token. The address a mail filter sees
+  in the raw header (no `@` at all) differs from the one `headerregistry` reports
+  (`a@evil.comx`), the classic shape of an address-spoofing parser differential. RFC 2047
+  section 5 forbids encoded words in an addr-spec, so legitimate mail never has it.
+maybe_intended: |
+  No. Decoding an encoded word in an addr-spec is already outside RFC 2047 section 5, and
+  re-parsing decoded text breaks the parser's own remainder contract.
+reproducer: |
+  import sys
+  import email
+  from email import policy, _header_value_parser as P
+  v = '=?utf-8?q?a=40evil.com?=x'
+  lp, rest = P.get_local_part(v)
+  a1, r1 = P.get_addr_spec(v)
+  a2, r2 = P.get_addr_spec('=?utf-8?q?a=40evil.com=3E?=x')
+  m = email.message_from_string('To: ' + v + '\n\nbody\n', policy=policy.default)
+  addrs = [(x.username, x.domain) for x in m['To'].addresses]
+  print(repr(str(lp)), repr(rest), repr(str(a1)), repr(r1), repr(str(a2)), repr(r2), addrs,
+        sys.version.split()[0])
+  if (not v.endswith(rest) and rest == '@evil.comx' and str(a1) == 'a@evil.comx'
+          and not '=?utf-8?q?a=40evil.com=3E?=x'.endswith(r2) and addrs == [('a', 'evil.comx')]):
+      print('REPRODUCED textlibs-email-local-part-decoded-reparse')
+expected: |
+  The remainder is a suffix of the input; an encoded word in a local part is not decoded (or the
+  address is reported invalid), and no domain is read from decoded text.
+observed: |
+  python3 3.15.2: 'a' '@evil.comx' 'a@evil.comx' '' 'a@evil.com' '>x' [('a', 'evil.comx')].
+  REPRODUCED.
+  main 3.16.0a2+dev (c76d734): the same. REPRODUCED.
+promised_by: |
+  Module comment Lib/email/_header_value_parser.py:1000-1005 (each get_XXX returns "the unparsed
+  remainder of the input string"); RFC 2047 section 5 (no encoded words in an addr-spec).
+cause: |
+  Lib/email/_header_value_parser.py:1518-1519: `get_obs_local_part(str(local_part) + value)`
+  renders the parsed tokens, decoding any encoded word that `get_dot_atom` (:1398-1404) took,
+  and parses the rendering instead of the source text.
+possible_fix: |
+  Re-parse the obsolete local part from the original text (keep the value before
+  `get_dot_atom`/`get_word` and parse that), as the PR for gh-152519 proposes; or do not decode
+  encoded words in local parts.
+duplicates: |
+  Duplicate of python/cpython#152519 (open, "email: RFC 2047 encoded-word in an addr-spec
+  local-part corrupts address parsing"; its examples end in the null address or HeaderParseError
+  "Invalid Domain"; this record adds a header whose parsed domain comes entirely from inside the
+  encoded word). Related: #136063 (quadratic re-parse, same line). Queries: gh search issues
+  --repo python/cpython: get_local_part encoded word; encoded word local part address;
+  obs_local_part str reparse; email address encoded-word domain spoof; headerregistry encoded word
+  addr-spec; rfc2047 local-part decoded (all empty with multi-word unquoted search);
+  "encoded word" (found #152519); email address encoded word local part (found #152519, #136063,
+  #122476). vendor/bugforge-results/README.md: no local-part entry.
+lean: lean/PyLean/TextLibs/EmailTokens.lean (LocalPartRest, localPartRest_refuted; AddrSpecRest, addrSpecRest_refuted; localPart_decoded_rest, addrSpec_decoded_domain, addrSpec_decoded_rest)

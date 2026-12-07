@@ -89,30 +89,30 @@ Lib/email/_header_value_parser.py	964	965	ValueTerminal.value	value(self)	modell
 Lib/email/_header_value_parser.py	967	968	ValueTerminal.startswith_fws	startswith_fws(self)	todo		
 Lib/email/_header_value_parser.py	974	975	EWWhiteSpaceTerminal.value	value(self)	todo		
 Lib/email/_header_value_parser.py	977	978	EWWhiteSpaceTerminal.__str__	__str__(self)	modelled	textlibs-email-unstructured-encoded-words	
-Lib/email/_header_value_parser.py	1026	1034	_validate_xtext	_validate_xtext(xtext)	todo		
+Lib/email/_header_value_parser.py	1026	1034	_validate_xtext	_validate_xtext(xtext)	modelled	textlibs-email-dot-atom-text,textlibs-email-run-atext,textlibs-email-run-attrtext,textlibs-email-run-extended-attrtext,textlibs-email-run-ttext,textlibs-email-validate-xtext	
 Lib/email/_header_value_parser.py	1036	1066	_get_ptext_to_endchars	_get_ptext_to_endchars(value, endchars)	modelled	textlibs-email-msgid-no-fold-literal-space,textlibs-email-quoting-round-trip,textlibs-email-ptext-had-qp,textlibs-email-comment-spec	
 Lib/email/_header_value_parser.py	1068	1078	get_fws	get_fws(value)	modelled	textlibs-email-unstructured,textlibs-email-quoting-round-trip,textlibs-email-comment-spec	
 Lib/email/_header_value_parser.py	1080	1127	get_encoded_word	get_encoded_word(value, terminal_type='vtext')	todo		review: getEncodedWord/ewHexFix/ewBuild follow :1084-1127, but UnstructuredEncodedWords only reaches the plain success path: GoodTok forbids '?=' in the token and every word is followed by whitespace or the end, so the =XX re-split of :1093-1099 (taken by every Q word whose text starts with an escape, '=?utf-8?q?=C3=A9?=' gives 'é' on 3.15.2) is never run, and the EncodedWord's own defects (whitespace inside, decode's defects, missing trailing whitespace) are never inspected; a get_encoded_word without the re-split or without any defect satisfies every entry.
 Lib/email/_header_value_parser.py	1129	1194	get_unstructured	get_unstructured(value)	todo		review: UnstructuredEncodedWords now pins decoded EncodedWords and the EWWhiteSpaceTerminal between two of them, but every value it covers starts with an encoded word and alternates with whitespace, and UnstructuredSpec has no word that decodes, so the 'missing whitespace before encoded word' defect and have_ws=False (:1170-1174, 'a=?utf-8?q?b?=') and the unstructured[-2] == 'encoded-word' test (:1175-1178, 'x =?utf-8?q?b?=' keeps its space on 3.15.2) are unpinned: a get_unstructured that turned every fws before an encoded word into an EWWhiteSpaceTerminal, or never added the defect, satisfies both entries.
 Lib/email/_header_value_parser.py	1196	1211	get_qp_ctext	get_qp_ctext(value)	modelled	textlibs-email-quoting-round-trip,textlibs-email-comment-spec	
 Lib/email/_header_value_parser.py	1213	1226	get_qcontent	get_qcontent(value)	modelled	textlibs-email-quoting-round-trip	
-Lib/email/_header_value_parser.py	1228	1242	get_atext	get_atext(value)	todo		
+Lib/email/_header_value_parser.py	1228	1242	get_atext	get_atext(value)	modelled	textlibs-email-atom,textlibs-email-dot-atom-text,textlibs-email-run-atext	
 Lib/email/_header_value_parser.py	1244	1284	get_bare_quoted_string	get_bare_quoted_string(value)	modelled	textlibs-email-quoted-string-reparse,textlibs-email-quoting-round-trip	
 Lib/email/_header_value_parser.py	1286	1309	get_comment	get_comment(value)	todo		review: CommentSpec now reaches the nested branch (:1300-1301), the end-of-header defect and the HeaderParseError, but getComment recurses on fuel with no recursion limit, and its first conjunct (every canonical body returns) is false on 3.15.2 by nesting depth 1000 (900 still parses): get_comment('('*1000 + ')'*1000) raises RecursionError (it also escapes HeaderRegistry()('To', ...)); bound the depth or model frames, as the tomllib model now does for arrays.
-Lib/email/_header_value_parser.py	1311	1322	get_cfws	get_cfws(value)	todo		
+Lib/email/_header_value_parser.py	1311	1322	get_cfws	get_cfws(value)	modelled	textlibs-email-atom,textlibs-email-attribute,textlibs-email-cfws,textlibs-email-extended-attribute,textlibs-email-token	
 Lib/email/_header_value_parser.py	1324	1340	get_quoted_string	get_quoted_string(value)	modelled	textlibs-email-quoted-string-reparse	
-Lib/email/_header_value_parser.py	1342	1367	get_atom	get_atom(value)	todo		
-Lib/email/_header_value_parser.py	1369	1386	get_dot_atom_text	get_dot_atom_text(value)	todo		
+Lib/email/_header_value_parser.py	1342	1367	get_atom	get_atom(value)	modelled	textlibs-email-atom	
+Lib/email/_header_value_parser.py	1369	1386	get_dot_atom_text	get_dot_atom_text(value)	modelled	textlibs-email-dot-atom-text	
 Lib/email/_header_value_parser.py	1388	1411	get_dot_atom	get_dot_atom(value)	todo		
 Lib/email/_header_value_parser.py	1413	1445	get_word	get_word(value)	todo		
 Lib/email/_header_value_parser.py	1447	1493	get_phrase	get_phrase(value)	todo		
-Lib/email/_header_value_parser.py	1495	1527	get_local_part	get_local_part(value)	todo		changed-in-3.15:
+Lib/email/_header_value_parser.py	1495	1527	get_local_part	get_local_part(value)	modelled	textlibs-email-local-part-rest	
 Lib/email/_header_value_parser.py	1529	1579	get_obs_local_part	get_obs_local_part(value)	todo		
 Lib/email/_header_value_parser.py	1581	1599	get_dtext	get_dtext(value)	modelled	textlibs-email-dtext-qp-defect	
 Lib/email/_header_value_parser.py	1601	1607	_check_for_early_dl_end	_check_for_early_dl_end(value, domain_literal)	todo		
 Lib/email/_header_value_parser.py	1609	1646	get_domain_literal	get_domain_literal(value)	todo		
 Lib/email/_header_value_parser.py	1648	1684	get_domain	get_domain(value)	todo		
-Lib/email/_header_value_parser.py	1686	1700	get_addr_spec	get_addr_spec(value)	todo		
+Lib/email/_header_value_parser.py	1686	1700	get_addr_spec	get_addr_spec(value)	modelled	textlibs-email-addr-spec-rest	
 Lib/email/_header_value_parser.py	1702	1743	get_obs_route	get_obs_route(value)	todo		
 Lib/email/_header_value_parser.py	1745	1789	get_angle_addr	get_angle_addr(value)	todo		
 Lib/email/_header_value_parser.py	1791	1803	get_display_name	get_display_name(value)	todo		
@@ -130,12 +130,12 @@ Lib/email/_header_value_parser.py	2178	2196	parse_message_id	parse_message_id(va
 Lib/email/_header_value_parser.py	2198	2222	parse_message_ids	parse_message_ids(value)	modelled	textlibs-email-msgids-no-fold-literal-space	
 Lib/email/_header_value_parser.py	2232	2298	parse_mime_version	parse_mime_version(value)	modelled	textlibs-email-mime-version-nondecimal-digit	
 Lib/email/_header_value_parser.py	2300	2316	get_invalid_parameter	get_invalid_parameter(value)	todo		
-Lib/email/_header_value_parser.py	2318	2335	get_ttext	get_ttext(value)	todo		
-Lib/email/_header_value_parser.py	2337	2358	get_token	get_token(value)	todo		
-Lib/email/_header_value_parser.py	2360	2377	get_attrtext	get_attrtext(value)	todo		
-Lib/email/_header_value_parser.py	2379	2400	get_attribute	get_attribute(value)	todo		
-Lib/email/_header_value_parser.py	2402	2418	get_extended_attrtext	get_extended_attrtext(value)	todo		
-Lib/email/_header_value_parser.py	2420	2440	get_extended_attribute	get_extended_attribute(value)	todo		
+Lib/email/_header_value_parser.py	2318	2335	get_ttext	get_ttext(value)	modelled	textlibs-email-run-ttext,textlibs-email-token	
+Lib/email/_header_value_parser.py	2337	2358	get_token	get_token(value)	modelled	textlibs-email-token	
+Lib/email/_header_value_parser.py	2360	2377	get_attrtext	get_attrtext(value)	modelled	textlibs-email-attribute,textlibs-email-run-attrtext	
+Lib/email/_header_value_parser.py	2379	2400	get_attribute	get_attribute(value)	modelled	textlibs-email-attribute	
+Lib/email/_header_value_parser.py	2402	2418	get_extended_attrtext	get_extended_attrtext(value)	modelled	textlibs-email-extended-attribute,textlibs-email-run-extended-attrtext	
+Lib/email/_header_value_parser.py	2420	2440	get_extended_attribute	get_extended_attribute(value)	modelled	textlibs-email-extended-attribute	
 Lib/email/_header_value_parser.py	2442	2469	get_section	get_section(value)	modelled	textlibs-email-section-nondecimal-digit	
 Lib/email/_header_value_parser.py	2472	2492	get_value	get_value(value)	todo		
 Lib/email/_header_value_parser.py	2494	2633	get_parameter	get_parameter(value)	modelled	textlibs-email-param-extended-marker-at-end	

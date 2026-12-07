@@ -44,6 +44,7 @@ import PyLean.TextLibs.TomlScen
 import PyLean.TextLibs.TomlLoads
 import PyLean.TextLibs.TomlInline
 import PyLean.TextLibs.EmailEw2
+import PyLean.TextLibs.EmailTokens
 import PyLean.TextLibs.ReEngineFast
 import PyLean.TextLibs.PlistDate
 
@@ -2446,6 +2447,92 @@ def entries : List Entry := [
     source := ":1168-1180 (missing whitespace defect and have_ws; the EWWhiteSpaceTerminal only after an encoded word), :1182-1189 (split at =? inside a word)", status := .proven
     prop := ``PyLean.TextLibs.Email.UnstructuredWordThenEw, thm := some ``PyLean.TextLibs.Email.unstructuredWordThenEw_proven
     notes := "With UnstructuredEncodedWords this pins both branches of the unstructured[-2] == 'encoded-word' test." }
+,
+  { id := "textlibs-email-validate-xtext", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["_validate_xtext"]
+    statement := "For every terminal (any class, text s, token type, existing defects), _validate_xtext keeps the class, text, type and existing defects and appends: a NonPrintableDefect listing the characters of s in [\\x00-\\x20\\x7F] in order exactly when there is one, then an UndecodableBytesDefect('Non-ASCII characters found in header token') exactly when s holds a lone surrogate; nothing else."
+    source := "docstring :1027 ('If input token contains ASCII non-printables, register a defect'); :1029-1034; Lib/email/errors.py:97-106 (NonPrintableDefect.__str__)", status := .proven
+    prop := ``PyLean.TextLibs.Email.XtextSpec, thm := some ``PyLean.TextLibs.Email.xtextSpec_proven
+    notes := "A lone surrogate is what utils._has_surrogates detects (s.encode() fails only on surrogates). Checked on 3.15.2 through the four run getters (random smoke test) and the email difftest." }
+,
+  { id := "textlibs-email-run-atext", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["get_atext", "_validate_xtext"]
+    statement := "For every non-empty text m of characters outside ATOM_ENDS (:87) and every rest r that is empty or starts with a character of that set, get_atext(m + r) returns r and ValueTerminal(m, 'atext') with exactly the _validate_xtext defects of m (XtextDefects); every value that is empty or starts with a character of the set raises HeaderParseError with the source's message. Every value is one of the two."
+    source := "docstring :1229-1233; :1234-1242 (_non_atom_end_matcher, :1016-1017)", status := .proven
+    prop := ``PyLean.TextLibs.Email.AtextSpec, thm := some ``PyLean.TextLibs.Email.atextSpec_proven }
+,
+  { id := "textlibs-email-run-ttext", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["get_ttext", "_validate_xtext"]
+    statement := "For every non-empty text m of characters outside TOKEN_ENDS (:92) and every rest r that is empty or starts with a character of that set, get_ttext(m + r) returns r and ValueTerminal(m, 'ttext') with exactly the _validate_xtext defects of m (XtextDefects); every value that is empty or starts with a character of the set raises HeaderParseError with the source's message. Every value is one of the two."
+    source := "docstring :2319-2326; :2327-2335 (_non_token_end_matcher, :1019-1020)", status := .proven
+    prop := ``PyLean.TextLibs.Email.TtextSpec, thm := some ``PyLean.TextLibs.Email.ttextSpec_proven }
+,
+  { id := "textlibs-email-run-attrtext", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["get_attrtext", "_validate_xtext"]
+    statement := "For every non-empty text m of characters outside ATTRIBUTE_ENDS (:94; the message uses {!r}) and every rest r that is empty or starts with a character of that set, get_attrtext(m + r) returns r and ValueTerminal(m, 'attrtext') with exactly the _validate_xtext defects of m (XtextDefects); every value that is empty or starts with a character of the set raises HeaderParseError with the source's message. Every value is one of the two."
+    source := "docstring :2361-2368; :2369-2377 (_non_attribute_end_matcher, :1021-1022)", status := .proven
+    prop := ``PyLean.TextLibs.Email.AttrtextSpec, thm := some ``PyLean.TextLibs.Email.attrtextSpec_proven }
+,
+  { id := "textlibs-email-run-extended-attrtext", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["get_extended_attrtext", "_validate_xtext"]
+    statement := "For every non-empty text m of characters outside EXTENDED_ATTRIBUTE_ENDS (:95, ATTRIBUTE_ENDS without %; the message uses {!r}) and every rest r that is empty or starts with a character of that set, get_extended_attrtext(m + r) returns r and ValueTerminal(m, 'extended-attrtext') with exactly the _validate_xtext defects of m (XtextDefects); every value that is empty or starts with a character of the set raises HeaderParseError with the source's message. Every value is one of the two."
+    source := "docstring :2403-2408; :2409-2418 (_non_extended_attribute_end_matcher, :1023-1024)", status := .proven
+    prop := ``PyLean.TextLibs.Email.ExtAttrtextSpec, thm := some ``PyLean.TextLibs.Email.extAttrtextSpec_proven }
+,
+  { id := "textlibs-email-dot-atom-text", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["get_dot_atom_text", "get_atext", "_validate_xtext"]
+    statement := "For all atext runs w, x1..xk (non-empty, no ATOM_ENDS character) and rest r: when r is empty or starts with an ATOM_ENDS character other than '.', get_dot_atom_text('w.x1...xk' + r) returns r and a DotAtomText of the atext terminals (with their _validate_xtext defects) with DOT between each two; when the runs are followed by '.' and then nothing or an ATOM_ENDS character, it raises \"expected atom at end of dot-atom-text but found '.<rest>'\"; a value that is empty or starts with an ATOM_ENDS character raises \"expected atom at a start of dot-atom-text but found '<value>'\". Every value is one of the three; fuel above the number of runs suffices."
+    source := "docstring :1370-1372 (dot-text = 1*atext *('.' 1*atext)); :1373-1386", status := .proven
+    prop := ``PyLean.TextLibs.Email.DotAtomTextSpec, thm := some ``PyLean.TextLibs.Email.dotAtomTextSpec_proven
+    notes := "Pins the loop's maximal munch, the '.' step (:1380-1382), the final 'dot_atom_text[-1] is DOT' check and both messages; '..' and a trailing '.' take the end-of-text error." }
+,
+  { id := "textlibs-email-cfws", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["get_cfws", "get_fws"]
+    statement := "For every non-empty list of CFWS pieces (whitespace runs: a space or tab then str.isspace characters, no two in a row; comments '(' + make_parenthesis_pairs(s) + ')' for any text s) and every rest r that may follow (empty, or no CFWS leader and, after a whitespace run, no str.isspace character), get_cfws(text + r) returns r and a CFWSList with one element per piece (WhiteSpaceTerminal(run, 'fws'), or a comment whose str() is the piece and whose content is s) whose str() is the text; a value not starting with a space, tab or '(' gives an empty CFWSList and the whole value. Fuel above the length of the text suffices."
+    source := "docstring :1312-1314 (CFWS = (1*([FWS] comment) [FWS]) / FWS); :1315-1322", status := .proven
+    prop := ``PyLean.TextLibs.Email.CfwsSpec, thm := some ``PyLean.TextLibs.Email.cfwsSpec_proven
+    notes := "Comments are flat here (any text, escaped): get_cfws's own branches are the whitespace run and the comment; nested comments and their recursion limit are get_comment's (textlibs-email-comment-spec, textlibs-email-nested-comment-recursion)." }
+,
+  { id := "textlibs-email-token", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["get_token", "get_ttext", "get_cfws"]
+    statement := "For every optional CFWS before (no pieces and no CFWS leader next, or pieces get_cfws takes whole), every run m of characters outside TOKEN_ENDS, every optional CFWS after and rest r (with no CFWS after, r empty or starting with a character of the set), get_token(pre + m + post + r) returns r and a Token of [pre's CFWSList,] the run's ValueTerminal with its _validate_xtext defects [, post's CFWSList], whose str() is pre + m + post; after the optional CFWS, an empty value raises get_ttext's HeaderParseError and a value starting with a character of the set raises \"expected token but found '<value>'\". Fuel above the length of the text suffices."
+    source := "docstring :2338-2345 (token = [CFWS] 1*ttext [CFWS]); :2346-2358", status := .proven
+    prop := ``PyLean.TextLibs.Email.TokenSpec, thm := some ``PyLean.TextLibs.Email.tokenSpec_proven }
+,
+  { id := "textlibs-email-attribute", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["get_attribute", "get_attrtext", "get_cfws"]
+    statement := "For every optional CFWS before (no pieces and no CFWS leader next, or pieces get_cfws takes whole), every run m of characters outside ATTRIBUTE_ENDS, every optional CFWS after and rest r (with no CFWS after, r empty or starting with a character of the set), get_attribute(pre + m + post + r) returns r and a Attribute of [pre's CFWSList,] the run's ValueTerminal with its _validate_xtext defects [, post's CFWSList], whose str() is pre + m + post; after the optional CFWS, an empty value raises get_attrtext's HeaderParseError and a value starting with a character of the set raises \"expected token but found '<value>'\". Fuel above the length of the text suffices."
+    source := "docstring :2380-2387; :2388-2400", status := .proven
+    prop := ``PyLean.TextLibs.Email.AttributeSpec, thm := some ``PyLean.TextLibs.Email.attributeSpec_proven }
+,
+  { id := "textlibs-email-extended-attribute", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["get_extended_attribute", "get_extended_attrtext", "get_cfws"]
+    statement := "For every optional CFWS before (no pieces and no CFWS leader next, or pieces get_cfws takes whole), every run m of characters outside EXTENDED_ATTRIBUTE_ENDS, every optional CFWS after and rest r (with no CFWS after, r empty or starting with a character of the set), get_extended_attribute(pre + m + post + r) returns r and a Attribute of [pre's CFWSList,] the run's ValueTerminal with its _validate_xtext defects [, post's CFWSList], whose str() is pre + m + post; after the optional CFWS, an empty value raises get_extended_attrtext's HeaderParseError and a value starting with a character of the set raises \"expected token but found '<value>'\". Fuel above the length of the text suffices."
+    source := "docstring :2421-2426; :2427-2440", status := .proven
+    prop := ``PyLean.TextLibs.Email.ExtAttributeSpec, thm := some ``PyLean.TextLibs.Email.extAttributeSpec_proven }
+,
+  { id := "textlibs-email-atom", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["get_atom", "get_atext", "get_cfws"]
+    statement := "For every _ew.decode, optional CFWS before and after and rest r: an atext run m that does not start with =? (or does, and get_encoded_word raises HeaderParseError on the value) gives r and the Atom of [pre's CFWSList,] ValueTerminal(m, 'atext') with its _validate_xtext defects [, post's CFWSList]; a value starting with =? on which get_encoded_word returns (t, post + r) gives r and the Atom of [pre's CFWSList,] t [, post's CFWSList]; another exception of get_encoded_word propagates; after the optional CFWS an empty value raises \"expected atext but found ''\" and a value starting with an ATOM_ENDS character raises \"expected atom but found '<value>'\". Fuel above the length of the CFWS text suffices."
+    source := "docstring :1343-1346 (atom = [CFWS] 1*atext [CFWS]; an atom could be an rfc2047 encoded word); :1347-1367", status := .proven
+    prop := ``PyLean.TextLibs.Email.AtomSpec, thm := some ``PyLean.TextLibs.Email.atomSpec_proven
+    notes := "get_encoded_word is a callee here, its result taken as given (its own spec: textlibs-email-encoded-word-spec); every branch of :1354-1362 is pinned: the =? test, the HeaderParseError fallback to get_atext (an invalid or non-encoded word), and the propagation of anything else." }
+,
+  { id := "textlibs-email-local-part-rest", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["get_local_part"]
+    statement := "For every value and every _ew.decode that raises only what get_encoded_word catches, the remainder get_local_part returns is a suffix of the value (it is the unparsed remainder of the input)."
+    source := "module comment :1000-1005 ('returns ... a token representing the construct plus the unparsed remainder of the input string')", status := .refuted
+    prop := ``PyLean.TextLibs.Email.LocalPartRest, thm := some ``PyLean.TextLibs.Email.localPartRest_refuted
+    bug := some "textlibs-email-local-part-decoded-reparse"
+    notes := "'=?utf-8?q?a=40evil.com?=x': get_dot_atom decodes the encoded word to 'a@evil.com', 'x' is not in PHRASE_ENDS, so :1518-1519 re-parse str(local_part) + value = 'a@evil.comx' and return the remainder '@evil.comx' (localPart_decoded_rest), with _ew.decode answering as CPython does. Duplicate of python/cpython#152519 (open)." }
+,
+  { id := "textlibs-email-addr-spec-rest", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["get_addr_spec"]
+    statement := "For every value and every _ew.decode that raises only what get_encoded_word catches, the remainder get_addr_spec returns is a suffix of the value."
+    source := "module comment :1000-1005", status := .refuted
+    prop := ``PyLean.TextLibs.Email.AddrSpecRest, thm := some ``PyLean.TextLibs.Email.addrSpecRest_refuted
+    bug := some "textlibs-email-local-part-decoded-reparse"
+    notes := "'=?utf-8?q?a=40evil.com=3E?=x' gives the addr-spec a@evil.com and the remainder '>x' (addrSpec_decoded_rest); '=?utf-8?q?a=40evil.com?=x' gives the addr-spec 'a@evil.comx', a domain that is not in the header (addrSpec_decoded_domain)." }
 ,
   { id := "textlibs-plist-loads-binary-invalid-only", pyFile := "Lib/plistlib.py"
     pyFns := ["loads", "load", "_BinaryPlistParser.parse", "_BinaryPlistParser._read_object",
