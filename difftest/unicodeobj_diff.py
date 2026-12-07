@@ -3609,6 +3609,89 @@ def run_u7_encode(c):
     return [list(b), n]
 
 
+# ==== 3.15 Latin-1/ASCII and charmap (slice "l1cm", fn names l1_*, cm_*) ====
+
+L1_ALPH = [0, 0x41, 0x7f, 0x80, 0xa9, 0xe9, 0xff, 0x100, 0x7ff, 0x20ac, 0xd800, 0xdbff, 0xdc00, 0xdc7f,
+           0xdc80, 0xdcc3, 0xdcff, 0xdd00, 0xdfff, 0xffff, 0x10000, 0x1f600, 0x10ffff]
+L1_LOW = [0, 0x41, 0x7f, 0x80, 0xe9, 0xff]
+
+
+def l1_str(rng):
+    pool = rng.sample(L1_ALPH, rng.choice([1, 2, 3, 5, len(L1_ALPH)]))
+    s = [rng.choice(pool) for _ in range(rng.randint(0, 8))]
+    if rng.random() < 0.3:
+        k = rng.randint(0, len(s))
+        s[k:k] = [rng.choice([0xdc80, 0xdcc3, 0xdcff]) for _ in range(rng.randint(1, 3))]
+    return s
+
+
+@gen("l1cm", 8)
+def gen_l1_encode(rng):
+    limit = rng.choice([128, 256])
+    s = l1_str(rng)
+    api = rng.choice(["str", "str", "codecs", "capi"])
+    c = {"mod": "unicodeobj", "fn": "l1_encode", "s": s, "limit": limit, "api": api}
+    if api == "capi":
+        if rng.random() < 0.15:
+            c["api"] = "capi_nonstr"
+        c["names"] = []
+        return c
+    if rng.random() < 0.45:
+        c["errors"] = rng.choice(U8E_NAMES)
+    else:
+        if rng.random() < 0.3:
+            # Many encodable characters, then a handler that moves back: the writer accounting.
+            s = [rng.choice(L1_LOW[:3] if limit == 128 else L1_LOW)] * rng.randint(1, 14)
+            s += [rng.choice([0x100, 0x20ac, 0xdc80, 0x1f600, 0xe9 if limit == 128 else 0x100])
+                  for _ in range(rng.randint(1, 3))] + l1_str(rng)[:3]
+            c["s"] = s
+        c["script"] = [u8e_step(rng, len(c["s"])) for _ in range(rng.randint(1, 7))]
+        if rng.random() < 0.03:
+            c["missing"] = True
+    c["names"] = char_names(c["s"])
+    return c
+
+
+@run("l1_encode")
+def run_l1_encode(c):
+    import codecs
+    import ctypes
+    s = s_of(c["s"])
+    latin = c["limit"] == 256
+    if c["api"] in ("capi", "capi_nonstr"):
+        f = ctypes.pythonapi.PyUnicode_AsLatin1String if latin else ctypes.pythonapi.PyUnicode_AsASCIIString
+        f.restype = ctypes.py_object
+        f.argtypes = [ctypes.py_object]
+        return list(f(s if c["api"] == "capi" else 12345))
+    if "errors" in c:
+        errors = c["errors"]
+    else:
+        codecs.register_error("uo_cb", enc_handler(c["script"]))
+        errors = "uo_nonesuch" if c.get("missing") else "uo_cb"
+    if c["api"] == "codecs":
+        b, n = (codecs.latin_1_encode if latin else codecs.ascii_encode)(s, errors)
+        return [list(b), n]
+    return list(s.encode("latin-1" if latin else "ascii", errors))
+
+
+@gen("l1cm", 2)
+def gen_l1_decode(rng):
+    n = rng.choice([0, 1, 1, 2, 3, 5, 12])
+    pool = rng.choice([[0, 0x41, 0x7f], [0x80, 0xe9, 0xff], list(range(256))])
+    b = [rng.choice(pool) for _ in range(n)]
+    return {"mod": "unicodeobj", "fn": "l1_decode", "b": b,
+            "errors": rng.choice(U8E_NAMES + ["uo_nonesuch", "bogusé"])}
+
+
+@run("l1_decode")
+def run_l1_decode(c):
+    import codecs
+    s, n = codecs.latin_1_decode(bytes(c["b"]), c["errors"])
+    return [cps_of(s), s.isascii(), n]
+
+# ==== end l1cm ====
+
+
 active = [(w, f) for s, w, f in GENS if SLICE in (None, s)]
 pending = [c for s, c in ONCE if SLICE in (None, s)]
 total_weight = sum(w for w, _ in active)

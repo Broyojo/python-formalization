@@ -60,7 +60,7 @@ Objects/unicodeobject.c	2055	2117	_PyUnicode_FromId	_PyUnicode_FromId(_Py_Identi
 Objects/unicodeobject.c	2121	2132	unicode_clear_identifiers	unicode_clear_identifiers(struct _Py_unicode_state *state)	excluded		internal-bootstrap: interpreter start-up or shutdown of the unicode state
 Objects/unicodeobject.c	2138	2154	_PyUnicode_FromASCII	_PyUnicode_FromASCII(const char *buffer, Py_ssize_t size)	todo		
 Objects/unicodeobject.c	2157	2169	kind_maxchar_limit	kind_maxchar_limit(int kind)	modelled	unicodeobj-object-slice-kind	
-Objects/unicodeobject.c	2172	2192	_PyUnicode_FromUCS1	_PyUnicode_FromUCS1(const Py_UCS1* u, Py_ssize_t size)	todo		
+Objects/unicodeobject.c	2172	2192	_PyUnicode_FromUCS1	_PyUnicode_FromUCS1(const Py_UCS1* u, Py_ssize_t size)	modelled	unicodeobj-codec-latin1-decode	
 Objects/unicodeobject.c	2195	2218	_PyUnicode_FromUCS2	_PyUnicode_FromUCS2(const Py_UCS2 *u, Py_ssize_t size)	todo		
 Objects/unicodeobject.c	2221	2267	_PyUnicode_FromUCS4	_PyUnicode_FromUCS4(const Py_UCS4 *u, Py_ssize_t size)	todo		changed-in-3.15:
 Objects/unicodeobject.c	2271	2330	PyUnicodeWriter_WriteUCS4	PyUnicodeWriter_WriteUCS4(PyUnicodeWriter *pub_writer, const Py_UCS4 *str, Py_ssize_t size)	todo		review: Its only entry, WriterPathsAgree, uses size = len(s), so the 'size must be positive' ValueError and a size shorter than the buffer never run (WriterText covers them but does not name this function).
@@ -159,16 +159,16 @@ Objects/unicodeobject.c	6821	6919	PyUnicode_AsUnicodeEscapeString	PyUnicode_AsUn
 Objects/unicodeobject.c	6924	7057	_PyUnicode_DecodeRawUnicodeEscapeStateful	_PyUnicode_DecodeRawUnicodeEscapeStateful(const char *s, Py_ssize_t size, const char *errors, Py_ssize_t *consumed)	todo		review: RawEscapeFailsAt and RawEscapeFailures only pin failing escapes and the backslash cases; a decoder that read uXXXX to the wrong character passes both (the round trip has no pyFns).
 Objects/unicodeobject.c	7060	7065	PyUnicode_DecodeRawUnicodeEscape	PyUnicode_DecodeRawUnicodeEscape(const char *s, Py_ssize_t size, const char *errors)	modelled	unicodeobj-raw-escape-fails-at	
 Objects/unicodeobject.c	7069	7131	PyUnicode_AsRawUnicodeEscapeString	PyUnicode_AsRawUnicodeEscapeString(PyObject *unicode)	todo		review: RawEscapeEncodeSpec only says Latin-1 is copied and other characters become printable ASCII, so an encoder writing '?' for every character above U+00FF satisfies it.
-Objects/unicodeobject.c	7136	7142	PyUnicode_DecodeLatin1	PyUnicode_DecodeLatin1(const char *s, Py_ssize_t size, const char *errors)	todo		
+Objects/unicodeobject.c	7136	7142	PyUnicode_DecodeLatin1	PyUnicode_DecodeLatin1(const char *s, Py_ssize_t size, const char *errors)	modelled	unicodeobj-codec-latin1-decode	
 Objects/unicodeobject.c	7146	7168	make_encode_exception	make_encode_exception(PyObject **exceptionObject, const char *encoding, PyObject *unicode, Py_ssize_t startpos, Py_ssize_t endpos, const char *reason)	modelled	unicodeobj-codec-callback-encode-position	
 Objects/unicodeobject.c	7172	7182	raise_encode_exception	raise_encode_exception(PyObject **exceptionObject, const char *encoding, PyObject *unicode, Py_ssize_t startpos, Py_ssize_t endpos, const char *reason)	modelled	unicodeobj-codec-ucs1-strict-error	
 Objects/unicodeobject.c	7189	7242	unicode_encode_call_errorhandler	unicode_encode_call_errorhandler(const char *errors, PyObject **errorHandler, const char *encoding, const char *reason, PyObject *unicode, PyObject **exceptionObject, Py_ssize_t startpos, Py_ssize_t endpos, Py_ssize_t *newpos)	modelled	unicodeobj-codec-callback-encode-position,unicodeobj-codec-ucs1-inline-callback	
 Objects/unicodeobject.c	7245	7425	unicode_encode_ucs1	unicode_encode_ucs1(PyObject *unicode, const char *errors, const Py_UCS4 limit)	todo		review: Its entries pin the strict span and inline-against-callback agreement only, so the copying of encodable characters (:7280-7284) is never checked: an encoder that drops them passes all three.
-Objects/unicodeobject.c	7428	7442	_PyUnicode_AsLatin1String	_PyUnicode_AsLatin1String(PyObject *unicode, const char *errors)	todo		
-Objects/unicodeobject.c	7445	7448	PyUnicode_AsLatin1String	PyUnicode_AsLatin1String(PyObject *unicode)	todo		
+Objects/unicodeobject.c	7428	7442	_PyUnicode_AsLatin1String	_PyUnicode_AsLatin1String(PyObject *unicode, const char *errors)	modelled	unicodeobj-codec-ucs1-exact,unicodeobj-codec-ucs1-resume,unicodeobj-codec-ucs1-std-handlers,unicodeobj-codec-ucs1-strict	
+Objects/unicodeobject.c	7445	7448	PyUnicode_AsLatin1String	PyUnicode_AsLatin1String(PyObject *unicode)	modelled	unicodeobj-codec-ucs1-strict	
 Objects/unicodeobject.c	7453	7549	PyUnicode_DecodeASCII	PyUnicode_DecodeASCII(const char *s, Py_ssize_t size, const char *errors)	modelled	unicodeobj-ascii-decode-spec	
-Objects/unicodeobject.c	7552	7564	_PyUnicode_AsASCIIString	_PyUnicode_AsASCIIString(PyObject *unicode, const char *errors)	todo		
-Objects/unicodeobject.c	7567	7570	PyUnicode_AsASCIIString	PyUnicode_AsASCIIString(PyObject *unicode)	todo		
+Objects/unicodeobject.c	7552	7564	_PyUnicode_AsASCIIString	_PyUnicode_AsASCIIString(PyObject *unicode, const char *errors)	modelled	unicodeobj-codec-ucs1-exact,unicodeobj-codec-ucs1-resume,unicodeobj-codec-ucs1-std-handlers,unicodeobj-codec-ucs1-strict	
+Objects/unicodeobject.c	7567	7570	PyUnicode_AsASCIIString	PyUnicode_AsASCIIString(PyObject *unicode)	modelled	unicodeobj-codec-ucs1-strict	
 Objects/unicodeobject.c	7591	7601	code_page_name	code_page_name(UINT code_page, PyObject **obj)	excluded		platform: inside #ifdef MS_WINDOWS, not compiled on Linux or macOS
 Objects/unicodeobject.c	7604	7612	decode_code_page_flags	decode_code_page_flags(UINT code_page)	excluded		platform: inside #ifdef MS_WINDOWS, not compiled on Linux or macOS
 Objects/unicodeobject.c	7622	7662	decode_code_page_strict	decode_code_page_strict(UINT code_page, wchar_t **buf, Py_ssize_t *bufsize, const char *in, int insize)	excluded		platform: inside #ifdef MS_WINDOWS, not compiled on Linux or macOS

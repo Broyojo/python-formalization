@@ -5,6 +5,7 @@ import PyLean.UnicodeObj.TextDiff
 import PyLean.UnicodeObj.MethDiff
 import PyLean.UnicodeObj.CodecsDiff
 import PyLean.UnicodeObj.Utf8EncDiff
+import PyLean.UnicodeObj.L1CmDiff
 
 /-! Differential-testing handler for `unicodeobj` cases (`"mod": "unicodeobj"`). -/
 
@@ -15,6 +16,6 @@ open Lean PyLean PyLean.Diff
 def handler : Handler := fun fn j =>
   (ObjectDiff.handler fn j) <|> (CodecDiff.handler fn j) <|> (FormatDiff.handler fn j)
     <|> (TextDiff.handler fn j) <|> (MethDiff.handler fn j) <|> (CodecsDiff.handler fn j)
-    <|> (Utf8EncDiff.handler fn j) <|> some (throw s!"unknown fn {fn}")
+    <|> (Utf8EncDiff.handler fn j) <|> (L1CmDiff.handler fn j) <|> some (throw s!"unknown fn {fn}")
 
 end PyLean.UnicodeObj
