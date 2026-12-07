@@ -2155,6 +2155,13 @@ unicodeobj-codec-ucs1-exact	proven	Objects/unicodeobject.c	unicode_encode_ucs1,_
 unicodeobj-codec-ucs1-std-handlers	proven	Objects/unicodeobject.c	unicode_encode_ucs1,_PyUnicode_AsLatin1String,_PyUnicode_AsASCIIString
 unicodeobj-codec-ucs1-strict	proven	Objects/unicodeobject.c	PyUnicode_AsLatin1String,PyUnicode_AsASCIIString,_PyUnicode_AsLatin1String,_PyUnicode_AsASCIIString,unicode_encode_ucs1
 unicodeobj-codec-latin1-decode	proven	Objects/unicodeobject.c	PyUnicode_DecodeLatin1,_PyUnicode_FromUCS1
+unicodeobj-codec-charmap-decode-exact	proven	Objects/unicodeobject.c	PyUnicode_DecodeCharmap,charmap_decode_string,charmap_decode_mapping
+unicodeobj-codec-charmap-decode-step	proven	Objects/unicodeobject.c	charmap_decode_string,charmap_decode_mapping
+unicodeobj-codec-charmap-decode-strict	proven	Objects/unicodeobject.c	PyUnicode_DecodeCharmap,charmap_decode_string,charmap_decode_mapping
+unicodeobj-codec-charmap-decode-std	proven	Objects/unicodeobject.c	PyUnicode_DecodeCharmap,charmap_decode_string,charmap_decode_mapping
+unicodeobj-codec-charmap-encode-fits	proven	Objects/unicodeobject.c	_PyUnicode_EncodeCharmap,charmapencode_output,charmap_encoding_error
+unicodeobj-codec-charmap-encode-error	proven	Objects/unicodeobject.c	charmap_encoding_error,charmapencode_lookup,charmapencode_output
+unicodeobj-codec-charmap-encode-step	proven	Objects/unicodeobject.c	_PyUnicode_EncodeCharmap,charmapencode_output,charmapencode_lookup,PyUnicode_AsCharmapString
 typeobj-c3-local-precedence	proven	Objects/typeobject.c	tail_contains,pmerge,mro_implementation_unlocked
 typeobj-c3-monotonic	proven	Objects/typeobject.c	pmerge,mro_implementation_unlocked
 typeobj-c3-monotonic-transitive	proven	Objects/typeobject.c	pmerge,mro_implementation_unlocked

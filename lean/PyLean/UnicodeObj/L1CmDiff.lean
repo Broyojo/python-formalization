@@ -1,5 +1,6 @@
 import PyLean.UnicodeObj.Utf8EncDiff
 import PyLean.UnicodeObj.CodecUcs1Thm
+import PyLean.UnicodeObj.CodecCharmapEncThm
 
 /-! Difftest handler for the 3.15 Latin-1/ASCII codecs and the charmap codec (`fn` names `l1_*`,
 `cm_*`; difftest/unicodeobj_diff.py, slice `l1cm`). -/
@@ -25,6 +26,55 @@ def run (fn : String) (j : Json) : Except String Json := do
     let b ← getSeq j "b"
     return encPy (fun (r : Str × Kind) => Json.arr #[toJson r.1, toJson (r.2 == .ascii), toJson b.length])
       (latin1DecodeC b (.std .strict))
+  | "cm_decode" =>
+    let b ← getSeq j "b"
+    let H ← getDHX j
+    let mp : CmDecMap ← match ← getStr j "k" with
+      | "none" => pure .none
+      | "str" => pure (.str (← getSeq j "table"))
+      | "strsub" =>
+        -- a `str` subclass is not exactly a `str`: its `__getitem__` gives one character, or
+        -- IndexError (a LookupError) past the end
+        let t ← getSeq j "table"
+        pure (.map fun x => if x < t.length then .str [t.getD x 0] else .missing)
+      | _ =>
+        let arr ← (← field j "items").getArr?
+        let items ← arr.toList.mapM fun e => do
+          let pair ← e.getArr?
+          let it ← match ← getStr pair[1]! "t" with
+            | "lookuperr" => pure MapItem.missing
+            | "true" => pure (MapItem.int 1)
+            | _ => getMapItem pair[1]!
+          return (← pair[0]!.getNat?, it)
+        pure (.map fun c => (items.lookup c).getD .missing)
+    return encPy (fun (s : Str) => Json.arr #[toJson s, toJson b.length])
+      (charmapDecodeC b mp H cbFuel)
+  | "cm_encode" =>
+    let s ← getSeq j "s"
+    let nameOf ← getCodeNames j
+    let mp : Option EncMap ← match ← getStr j "k" with
+      | "none" => pure none
+      | "build" => pure (some (← getEncMap (Json.mkObj [("k", "build"), ("table", ← field j "table")])))
+      | _ =>
+        let arr ← (← field j "items").getArr?
+        let items ← arr.toList.mapM fun e => do
+          let pair ← e.getArr?
+          let i := pair[1]!
+          let item : EncItem ← match ← getStr i "t" with
+            | "none" => pure .pyNone
+            | "int" => pure (.int (← getInt i "v"))
+            | "true" => pure (.int 1)
+            | "bytes" => pure (.bytes (← getSeq i "s"))
+            | "wrong" => pure (.wrong "float")
+            | "lookuperr" => pure .missing
+            | "raise" => pure (.raises (.valueError "boom"))
+            | t => throw s!"bad item {t}"
+          return (← pair[0]!.getNat?, item)
+        pure (some (.map fun c => (items.lookup c).getD .missing))
+    match ← getStr j "api" with
+    | "capi" => return encPy toJson (asCharmapString (.str s) mp nameOf cbFuel)
+    | "capi_nonstr" => return encPy toJson (asCharmapString .nonStr mp nameOf cbFuel)
+    | _ => return encPy toJson (charmapEncodeC s mp (← getEHX j) nameOf cbFuel)
   | _ => throw s!"unknown fn {fn}"
 
 def handler : PyLean.Diff.Handler := fun fn j =>

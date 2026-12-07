@@ -3689,6 +3689,157 @@ def run_l1_decode(c):
     s, n = codecs.latin_1_decode(bytes(c["b"]), c["errors"])
     return [cps_of(s), s.isascii(), n]
 
+
+CMD_WIDE = [0x41, 0xe9, 0xff, 0x100, 0x20ac, 0xfffe, 0xfffd, 0xffff, 0x1f600, 0x10ffff]
+
+
+def cmd_table(rng):
+    r = rng.random()
+    n = rng.choice([0, 1, 3, 70, 128, 255, 256, 256, 256, 257, 300])
+    if r < 0.25:
+        pool = [0, 0x41, 0x7f]
+    elif r < 0.5:
+        pool = [0x41, 0x80, 0xe9, 0xff]
+    elif r < 0.8:
+        pool = [0x41, 0xe9, 0x100, 0x20ac, 0xfffe, 0xffff]
+    else:
+        pool = CMD_WIDE
+    t = [rng.choice(pool) if rng.random() < 0.3 else i % 256 for i in range(n)]
+    if pool[-1] > 0xff and n and rng.random() < 0.5:
+        t[rng.randrange(n)] = 0xfffe
+    return t
+
+
+def cmd_item(rng):
+    r = rng.random()
+    if r < 0.4:
+        return {"t": "int", "v": rng.choice([0, 65, 233, 0x20ac, 0xfffe, 0x10ffff, 0x110000, -1, 2 ** 63, 2 ** 70])}
+    if r < 0.7:
+        return {"t": "str", "s": rng.choice([[], [65], [0xfffe], [0xe9], [0x20ac], [65, 66], [0xfffe, 65], [0x1f600]])}
+    return {"t": rng.choice(["none", "none", "wrong", "raise", "lookuperr", "true"])}
+
+
+@gen("l1cm", 6)
+def gen_cm_decode(rng):
+    n = rng.choice([0, 1, 1, 2, 3, 5, 9])
+    b = [rng.choice([0, 1, 0x41, 0x7f, 0x80, 0xc8, 0xfe, 0xff, rng.randrange(256)]) for _ in range(n)]
+    k = rng.choice(["str", "str", "str", "map", "map", "strsub", "none"])
+    c = {"mod": "unicodeobj", "fn": "cm_decode", "b": b, "k": k}
+    if k in ("str", "strsub"):
+        c["table"] = cmd_table(rng)
+    elif k == "map":
+        c["items"] = [[x, cmd_item(rng)] for x in sorted(set(b)) if rng.random() < 0.85]
+    u8_handler(rng, c)
+    return c
+
+
+class CmdStrSub(str):
+    pass
+
+
+class CmdMap:
+    def __init__(self, items):
+        self.d = dict(items)
+
+    def __getitem__(self, k):
+        v = self.d[k]
+        t = v["t"]
+        if t == "raise":
+            raise ValueError("boom")
+        if t == "lookuperr":
+            raise IndexError("x")
+        return {"none": None, "int": v.get("v"), "str": s_of(v.get("s", [])), "wrong": 1.5, "true": True}[t]
+
+
+@run("cm_decode")
+def run_cm_decode(c):
+    import codecs
+    k = c["k"]
+    m = (None if k == "none" else s_of(c["table"]) if k == "str" else CmdStrSub(s_of(c["table"]))
+         if k == "strsub" else CmdMap(c["items"]))
+    errors = u8_errors(c).decode()
+    s, n = codecs.charmap_decode(bytes(c["b"]), errors, m)
+    return [cps_of(s), n]
+
+
+CME_CHARS = [0x41, 0x42, 0x3f, 0x26, 0x23, 0x3b, 0x30, 0x31, 0x35, 0xe9, 0x20ac, 0xdc80, 0x1f600, 0]
+
+
+def cme_item(rng):
+    r = rng.random()
+    if r < 0.45:
+        return {"t": "int", "v": rng.choice([0, 63, 65, 255, 256, -1, 2 ** 63, 2 ** 70])}
+    if r < 0.75:
+        return {"t": "bytes", "s": rng.choice([[], [65], [65, 66], [0xff] * 5, list(range(20))])}
+    return {"t": rng.choice(["none", "none", "wrong", "raise", "lookuperr", "true"])}
+
+
+@gen("l1cm", 6)
+def gen_cm_encode(rng):
+    n = rng.choice([0, 1, 2, 3, 5, 9, 16])
+    s = [rng.choice(CME_CHARS) for _ in range(n)]
+    if rng.random() < 0.2:
+        # many encodable characters, then a handler that moves back: the writer accounting
+        s = [0x41] * rng.randint(1, 14) + [rng.choice([0x20ac, 0x1f600, 0xdc80])] * rng.randint(1, 3) + s[:3]
+    k = rng.choice(["build", "build", "map", "map", "map", "none"])
+    c = {"mod": "unicodeobj", "fn": "cm_encode", "s": s, "k": k, "api": "codecs"}
+    if k == "build":
+        c["table"] = cmd_table(rng) or [0]
+        if rng.random() < 0.5:
+            t = list(range(256))
+            for _ in range(rng.randint(0, 6)):
+                t[rng.randrange(256)] = rng.choice([0x41, 0x3f, 0x20ac, 0x1f600, 0xfffe, 0x26])
+            c["table"] = t
+    elif k == "map":
+        keys = sorted(set(s) | {63, 38, 35, 59, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57})
+        c["items"] = [[x, cme_item(rng)] for x in keys if rng.random() < 0.8]
+    r = rng.random()
+    if r < 0.08 and k != "none":
+        c["api"] = rng.choice(["capi", "capi_nonstr"])
+    elif r < 0.5:
+        c["errors"] = rng.choice(U8E_NAMES)
+    else:
+        c["script"] = [u8e_step(rng, len(s)) for _ in range(rng.randint(1, 7))]
+        if rng.random() < 0.03:
+            c["missing"] = True
+    c["names"] = char_names(s)
+    return c
+
+
+class CmdEncMap:
+    def __init__(self, items):
+        self.d = dict(items)
+
+    def __getitem__(self, k):
+        v = self.d[k]
+        t = v["t"]
+        if t == "raise":
+            raise ValueError("boom")
+        if t == "lookuperr":
+            raise IndexError("x")
+        return {"none": None, "int": v.get("v"), "bytes": bytes(v.get("s", [])), "wrong": 1.5, "true": True}[t]
+
+
+@run("cm_encode")
+def run_cm_encode(c):
+    import codecs
+    import ctypes
+    s = s_of(c["s"])
+    k = c["k"]
+    m = (None if k == "none" else codecs.charmap_build(s_of(c["table"])) if k == "build"
+         else CmdEncMap(c["items"]))
+    if c["api"] in ("capi", "capi_nonstr"):
+        f = ctypes.pythonapi.PyUnicode_AsCharmapString
+        f.restype = ctypes.py_object
+        f.argtypes = [ctypes.py_object, ctypes.py_object]
+        return list(f(s if c["api"] == "capi" else 12345, m))
+    if "errors" in c:
+        errors = c["errors"]
+    else:
+        codecs.register_error("uo_cb", enc_handler(c["script"]))
+        errors = "uo_nonesuch" if c.get("missing") else "uo_cb"
+    return list(codecs.charmap_encode(s, errors, m)[0])
+
 # ==== end l1cm ====
 
 
