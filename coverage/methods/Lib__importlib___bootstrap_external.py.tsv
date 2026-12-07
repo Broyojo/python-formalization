@@ -4,7 +4,7 @@ Lib/importlib/_bootstrap_external.py	79	81	_pack_uint32	_pack_uint32(x)	modelled
 Lib/importlib/_bootstrap_external.py	84	87	_unpack_uint64	_unpack_uint64(data)	modelled	importsys-pyc-uint	
 Lib/importlib/_bootstrap_external.py	89	92	_unpack_uint32	_unpack_uint32(data)	modelled	importsys-pyc-uint	
 Lib/importlib/_bootstrap_external.py	94	97	_unpack_uint16	_unpack_uint16(data)	modelled	importsys-pyc-uint	
-Lib/importlib/_bootstrap_external.py	101	128	_path_join	_path_join(*path_parts)	todo		
+Lib/importlib/_bootstrap_external.py	101	128	_path_join	_path_join(*path_parts)	todo		candidates:importsys-cache-roundtrip
 Lib/importlib/_bootstrap_external.py	131	134	_path_join	_path_join(*path_parts)	modelled	importsys-cache-roundtrip	
 Lib/importlib/_bootstrap_external.py	137	142	_path_split	_path_split(path)	modelled	importsys-cache-roundtrip	
 Lib/importlib/_bootstrap_external.py	145	152	_path_stat	_path_stat(path)	todo		
@@ -15,8 +15,8 @@ Lib/importlib/_bootstrap_external.py	177	182	_path_isabs	_path_isabs(path)	todo
 Lib/importlib/_bootstrap_external.py	185	187	_path_isabs	_path_isabs(path)	todo		
 Lib/importlib/_bootstrap_external.py	190	197	_path_abspath	_path_abspath(path)	todo		
 Lib/importlib/_bootstrap_external.py	200	219	_write_atomic	_write_atomic(path, data, mode=438)	todo		
-Lib/importlib/_bootstrap_external.py	239	296	cache_from_source	cache_from_source(path, *, optimization=None)	modelled	importsys-cache-from-source,importsys-cache-roundtrip,importsys-cache-roundtrip-dotted	
-Lib/importlib/_bootstrap_external.py	299	336	source_from_cache	source_from_cache(path)	modelled	importsys-cache-roundtrip,importsys-cache-roundtrip-dotted,importsys-source-from-cache	
+Lib/importlib/_bootstrap_external.py	239	296	cache_from_source	cache_from_source(path, *, optimization=None)	todo		review: PathArg has only str, bytes and non-path, so os.fspath on an os.PathLike whose __fspath__ raises, or returns a non-str/bytes (TypeError 'expected X.__fspath__() to return str or bytes'), cannot be expressed; the callback must be fallible.
+Lib/importlib/_bootstrap_external.py	299	336	source_from_cache	source_from_cache(path)	todo		review: Same os.fspath gap as cache_from_source: a raising or ill-typed __fspath__ is not representable in PathArg, so that failure path is not mirrored.
 Lib/importlib/_bootstrap_external.py	339	355	_get_sourcefile	_get_sourcefile(bytecode_path)	modelled	importsys-get-sourcefile	
 Lib/importlib/_bootstrap_external.py	358	367	_get_cached	_get_cached(filename)	modelled	importsys-get-cached	
 Lib/importlib/_bootstrap_external.py	370	379	_calc_mode	_calc_mode(path)	todo		

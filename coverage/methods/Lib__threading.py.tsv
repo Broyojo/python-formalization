@@ -23,19 +23,19 @@ Lib/threading.py	307	308	Condition.__enter__	__enter__(self)	todo
 Lib/threading.py	310	311	Condition.__exit__	__exit__(self, *args)	todo		
 Lib/threading.py	313	314	Condition.__repr__	__repr__(self)	todo		
 Lib/threading.py	316	317	Condition._release_save	_release_save(self)	modelled	threadingprims-condition-no-lost-wakeup	
-Lib/threading.py	319	320	Condition._acquire_restore	_acquire_restore(self, x)	modelled	threadingprims-condition-no-lost-wakeup	
+Lib/threading.py	319	320	Condition._acquire_restore	_acquire_restore(self, x)	todo		review: Modelled as the .acq park before wRestored (:320), but the refutation's world stops with thread 0 parked before that acquire, so the counterexample never runs this body, and no other entry covers it.
 Lib/threading.py	322	329	Condition._is_owned	_is_owned(self)	modelled	threadingprims-condition-no-lost-wakeup	
 Lib/threading.py	331	378	Condition.wait	wait(self, timeout=None)	modelled	threadingprims-condition-no-lost-wakeup	
 Lib/threading.py	380	401	Condition.wait_for	wait_for(self, predicate, timeout=None)	todo		
 Lib/threading.py	403	431	Condition.notify	notify(self, n=1)	modelled	threadingprims-condition-no-lost-wakeup	
 Lib/threading.py	433	440	Condition.notify_all	notify_all(self)	todo		
 Lib/threading.py	442	451	Condition.notifyAll	notifyAll(self)	excluded		deprecated: notifyAll() warns DeprecationWarning ('use notify_all() instead', Lib/threading.py:448-450) and calls notify_all()
-Lib/threading.py	466	470	Semaphore.__init__	__init__(self, value=1)	modelled	threadingprims-semaphore-conserve	
+Lib/threading.py	466	470	Semaphore.__init__	__init__(self, value=1)	todo		review: newSem mirrors :467-470, but SemConserve states conservation against the ghost init that newSem itself sets, and no clause ties _value to the argument; an __init__ that ignores value and stores 0 (init 0) passes every clause.
 Lib/threading.py	472	475	Semaphore.__repr__	__repr__(self)	todo		
 Lib/threading.py	477	520	Semaphore.acquire	acquire(self, blocking=True, timeout=None)	modelled	threadingprims-semaphore-conserve	
 Lib/threading.py	524	535	Semaphore.release	release(self, n=1)	modelled	threadingprims-semaphore-conserve	
 Lib/threading.py	537	538	Semaphore.__exit__	__exit__(self, t, v, tb)	todo		
-Lib/threading.py	558	560	BoundedSemaphore.__init__	__init__(self, value=1)	modelled	threadingprims-boundedsemaphore-bound	
+Lib/threading.py	558	560	BoundedSemaphore.__init__	__init__(self, value=1)	todo		review: newSem v true sets init := v (:559-560), but BSemBounded only compares _value with that same field; an __init__ storing any _initial_value >= value (or ignoring value) passes, so the bound's relation to the argument is unpinned.
 Lib/threading.py	562	565	BoundedSemaphore.__repr__	__repr__(self)	todo		
 Lib/threading.py	567	583	BoundedSemaphore.release	release(self, n=1)	modelled	threadingprims-boundedsemaphore-bound	
 Lib/threading.py	597	599	Event.__init__	__init__(self)	todo		

@@ -16,7 +16,7 @@ Python/import.c	272	280	_PyImport_InitLazyModules	_PyImport_InitLazyModules(PyIn
 Python/import.c	283	287	_PyImport_ClearLazyModules	_PyImport_ClearLazyModules(PyInterpreterState *interp)	todo		changed-in-3.15: new function
 Python/import.c	290	296	_PyImport_DiscardLazyModule	_PyImport_DiscardLazyModule(PyInterpreterState *interp, PyObject *name)	modelled	importsys-parent-binding	
 Python/import.c	299	309	get_importtime_name	get_importtime_name(PyObject *name)	todo		changed-in-3.15: new function
-Python/import.c	313	358	import_ensure_initialized	import_ensure_initialized(PyInterpreterState *interp, PyObject *mod, PyObject *name)	modelled	importsys-ensure-initialized-twin	
+Python/import.c	313	358	import_ensure_initialized	import_ensure_initialized(PyInterpreterState *interp, PyObject *mod, PyObject *name)	todo		review: EnsureInitializedTwin is a field read on both sides proved by rfl; the C body's error paths (PyObject_GetOptionalAttr on __spec__ or _initializing raising, PyObject_IsTrue failing, the _lock_unlock_module call failing) and its -1 return are neither modelled nor stated.
 Python/import.c	363	397	PyImport_GetModule	PyImport_GetModule(PyObject *name)	todo		
 Python/import.c	404	423	import_add_module_lock_held	import_add_module_lock_held(PyObject *modules, PyObject *name)	todo		
 Python/import.c	426	438	import_add_module	import_add_module(PyThreadState *tstate, PyObject *name)	todo		
@@ -131,7 +131,7 @@ Python/import.c	3761	3910	resolve_name	resolve_name(PyThreadState *tstate, PyObj
 Python/import.c	3913	3971	import_find_and_load_with_name	import_find_and_load_with_name(PyThreadState *tstate, PyObject *abs_name, PyObject *find_and_load, PyObject *not_found)	todo		changed-in-3.15: new function
 Python/import.c	3974	3978	import_find_and_load	import_find_and_load(PyThreadState *tstate, PyObject *abs_name)	todo		changed-in-3.15:
 Python/import.c	3981	3992	_PyImport_GetAbsName	_PyImport_GetAbsName(PyThreadState *tstate, PyObject *name, PyObject *globals, int level)	modelled	importsys-import-twins-except-tail	
-Python/import.c	3996	4155	PyImport_ImportModuleLevelObject	PyImport_ImportModuleLevelObject(PyObject *name, PyObject *globals, PyObject *locals, PyObject *fromlist, int level)	modelled	importsys-import-twins,importsys-import-twins-absolute,importsys-import-twins-except-tail,importsys-import-twins-relative	
+Python/import.c	3996	4155	PyImport_ImportModuleLevelObject	PyImport_ImportModuleLevelObject(PyObject *name, PyObject *globals, PyObject *locals, PyObject *fromlist, int level)	todo		review: the 3.15 fast-path branch `!initializing && has_lazy_submodules && _PyImport_ClearLazySubmodule(abs_name, 1)` (:4058-4064), which binds pending lazy submodules, is scoped out by assuming no lazy import ever ran, so the changed-in-3.15 part of the body is not mirrored.
 Python/import.c	4162	4199	lazy_modules_add	lazy_modules_add(PyThreadState *tstate, PyObject *name, PyObject **existing_mod_p)	todo		changed-in-3.15: new function
 Python/import.c	4204	4221	ensure_lazy_pending_submodules	ensure_lazy_pending_submodules(PyDictObject *lazy_modules, PyObject *parent)	todo		changed-in-3.15: new function
 Python/import.c	4228	4273	register_lazy_on_parent	register_lazy_on_parent(PyThreadState *tstate, PyObject *name, PyObject *source)	todo		changed-in-3.15: new function
@@ -177,6 +177,6 @@ Python/import.c	5429	5518	_imp_create_dynamic_impl	_imp_create_dynamic_impl(PyOb
 Python/import.c	5530	5534	_imp_exec_dynamic_impl	_imp_exec_dynamic_impl(PyObject *module, PyObject *mod) /*[clinic end generated code: output=f5720ac7b465877d input=9fdbfcb250280d3a]*/	todo		
 Python/import.c	5549	5553	_imp_exec_builtin_impl	_imp_exec_builtin_impl(PyObject *module, PyObject *mod) /*[clinic end generated code: output=0262447b240c038e input=7beed5a2f12a60ca]*/	todo		
 Python/import.c	5563	5581	_imp_source_hash_impl	_imp_source_hash_impl(PyObject *module, long key, Py_buffer *source) /*[clinic end generated code: output=edb292448cf399ea input=9aaad1e590089789]*/	todo		
-Python/import.c	5592	5604	_imp__set_lazy_attributes_impl	_imp__set_lazy_attributes_impl(PyObject *module, PyObject *modobj, PyObject *name) /*[clinic end generated code: output=3369bb3242b1f043 input=900339e013ab2b82]*/	modelled	importsys-parent-binding	
+Python/import.c	5592	5604	_imp__set_lazy_attributes_impl	_imp__set_lazy_attributes_impl(PyObject *module, PyObject *modobj, PyObject *name) /*[clinic end generated code: output=3369bb3242b1f043 input=900339e013ab2b82]*/	todo		review: only the _PyImport_DiscardLazyModule half is modelled; _PyImport_ClearLazySubmodule(name, 0), the part that clears or keeps pending lazy submodules, is assumed to return at once by scoping out every lazy import.
 Python/import.c	5635	5650	imp_module_exec	imp_module_exec(PyObject *module)	todo		
 Python/import.c	5671	5674	PyInit__imp	PyInit__imp(void)	todo		

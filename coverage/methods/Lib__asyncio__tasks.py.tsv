@@ -12,7 +12,7 @@ Lib/asyncio/tasks.py	152	153	Task.set_result	set_result(self, result)	todo
 Lib/asyncio/tasks.py	155	156	Task.set_exception	set_exception(self, exception)	todo		
 Lib/asyncio/tasks.py	158	179	Task.get_stack	get_stack(self, *, limit=None)	todo		
 Lib/asyncio/tasks.py	181	190	Task.print_stack	print_stack(self, *, limit=None, file=None)	todo		
-Lib/asyncio/tasks.py	192	232	Task.cancel	cancel(self, msg=None)	modelled	asynciofut-py-cancel-counts	
+Lib/asyncio/tasks.py	192	232	Task.cancel	cancel(self, msg=None)	todo		review: taskCancel mirrors :213-232, but CancelCountsPy assumes s.waiter = .none, which removes the branch that calls user code (_fut_waiter.cancel(msg), able to raise or re-enter, :223-228); only the no-waiter path is pinned.
 Lib/asyncio/tasks.py	234	240	Task.cancelling	cancelling(self)	todo		
 Lib/asyncio/tasks.py	242	254	Task.uncancel	uncancel(self)	modelled	asynciofut-py-cancel-counts	
 Lib/asyncio/tasks.py	256	273	Task.__eager_start	__eager_start(self)	todo		

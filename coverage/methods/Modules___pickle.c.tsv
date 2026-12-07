@@ -46,8 +46,8 @@ Modules/_pickle.c	1514	1562	_Unpickler_ReadInto	_Unpickler_ReadInto(PickleState 
 Modules/_pickle.c	1585	1599	_Unpickler_CopyLine	_Unpickler_CopyLine(UnpicklerObject *self, char *line, Py_ssize_t len, char **result)	todo		
 Modules/_pickle.c	1606	1637	_Unpickler_Readline	_Unpickler_Readline(PickleState *state, UnpicklerObject *self, char **result)	todo		changed-in-3.15: the file input path of Unpickler.load is not modelled, only pickle.loads on bytes
 Modules/_pickle.c	1642	1659	_Unpickler_ResizeMemoList	_Unpickler_ResizeMemoList(UnpicklerObject *self, size_t new_size)	todo		todo: CSt.memoSize is updated by cMemoPutD, but no theorem unfolds a mirror of this body (the new size and the zeroed tail). review: Not allocation only: it sets memo_size (:1657), which decides whether later keys go to memo_dict and so where MEMOIZE stores (pickle-c-memo-dict-unsynced); cMemoPutD models exactly that update.
-Modules/_pickle.c	1663	1692	_Unpickler_MemoGet	_Unpickler_MemoGet(PickleState *st, UnpicklerObject *self, size_t idx)	modelled	pickle-load-memo-twins	
-Modules/_pickle.c	1697	1736	_Unpickler_MemoPut	_Unpickler_MemoPut(UnpicklerObject *self, size_t idx, PyObject *value)	modelled	pickle-load-memo-twins	
+Modules/_pickle.c	1663	1692	_Unpickler_MemoGet	_Unpickler_MemoGet(PickleState *st, UnpicklerObject *self, size_t idx)	todo		review: cMemoGetD mirrors the array hit, the dict pop with migration and the dict lookup, but DR keeps memo_dict empty (DecSim.lean DR.memoDict), so the dict branches (:1671-1686) never run and a MemoGet that looks only in the array satisfies HandMemoTwins; pickle-memoize-twins, which reaches memo_dict, lists no pyFns.
+Modules/_pickle.c	1697	1736	_Unpickler_MemoPut	_Unpickler_MemoPut(UnpicklerObject *self, size_t idx, PyObject *value)	todo		review: cMemoPutD mirrors the dict branch, the resize to idx*2 and the memo_len count, but HandMemoTwins assumes the key is below 32 or at most 2*len(memo), so the memo_dict branch (:1702-1721) never runs and a MemoPut that dropped sparse keys satisfies it.
 Modules/_pickle.c	1739	1748	_Unpickler_NewMemo	_Unpickler_NewMemo(Py_ssize_t new_size)	excluded		no-behaviour: allocation only; the sole visible outcome is MemoryError on allocator failure
 Modules/_pickle.c	1752	1765	_Unpickler_MemoCleanup	_Unpickler_MemoCleanup(UnpicklerObject *self, PyObject **replacement)	todo		todo: UnpicklerMemoProxy.clear and the memo setter are not modelled, so the installed replacement memo has no mirror. review: Not only reference dropping: it installs the replacement memo (:1757), which is how UnpicklerMemoProxy.clear (:7735) and the memo setter (:7941) change what later GETs find.
 Modules/_pickle.c	1768	1824	_Unpickler_New	_Unpickler_New(PyObject *module)	todo		todo: CSt.memoSize := 32 and memoLen := 0 are the defaults the model starts from; no theorem states them as this function. review: Not allocation only: MEMO_SIZE = 32 and memo_len = 0 (:1790-1791) are the thresholds of _Unpickler_MemoPut that send BINPUT 200 to memo_dict (pickle-c-memo-dict-unsynced); the model's CSt.memoSize := 32 cites this function.
@@ -124,7 +124,7 @@ Modules/_pickle.c	5499	5511	marker	marker(PickleState *st, UnpicklerObject *self
 Modules/_pickle.c	5514	5518	load_none	load_none(PickleState *state, UnpicklerObject *self)	modelled	pickle-load-const-twins	
 Modules/_pickle.c	5521	5561	load_int	load_int(PickleState *state, UnpicklerObject *self)	modelled	pickle-int-line-twins,pickle-int-line-twins-narrow,pickle-int-line-twins-no-nul	
 Modules/_pickle.c	5564	5569	load_bool	load_bool(PickleState *state, UnpicklerObject *self, PyObject *boolean)	modelled	pickle-load-const-twins	
-Modules/_pickle.c	5575	5599	calc_binsize	calc_binsize(char *bytes, int nbytes)	modelled	pickle-load-binunicode8-class	
+Modules/_pickle.c	5575	5599	calc_binsize	calc_binsize(char *bytes, int nbytes)	todo		review: calcBinsize mirrors the little-endian value and the > PY_SSIZE_T_MAX test (the nbytes > sizeof(size_t) loop is 32-bit only), but its only entry, pickle-load-binunicode8-class, runs it once at 2**63, so a calc_binsize returning -1 always satisfies it; text-twins and memo-twins unfold it without listing it.
 Modules/_pickle.c	5607	5626	calc_binint	calc_binint(char *bytes, int nbytes)	modelled	pickle-load-binint-twins	
 Modules/_pickle.c	5629	5641	load_binintx	load_binintx(UnpicklerObject *self, char *s, int size)	modelled	pickle-load-binint-twins	
 Modules/_pickle.c	5644	5651	load_binint	load_binint(PickleState *state, UnpicklerObject *self)	modelled	pickle-load-binint-twins	
@@ -134,8 +134,8 @@ Modules/_pickle.c	5674	5697	load_long	load_long(PickleState *state, UnpicklerObj
 Modules/_pickle.c	5703	5734	load_counted_long	load_counted_long(PickleState *st, UnpicklerObject *self, int size)	modelled	pickle-load-counted-long	
 Modules/_pickle.c	5737	5763	load_float	load_float(PickleState *state, UnpicklerObject *self)	todo		
 Modules/_pickle.c	5766	5784	load_binfloat	load_binfloat(PickleState *state, UnpicklerObject *self)	todo		
-Modules/_pickle.c	5787	5831	load_string	load_string(PickleState *st, UnpicklerObject *self)	modelled	pickle-load-text-twins	
-Modules/_pickle.c	5834	5867	load_counted_binstring	load_counted_binstring(PickleState *st, UnpicklerObject *self, int nbytes)	modelled	pickle-load-text-twins	
+Modules/_pickle.c	5787	5831	load_string	load_string(PickleState *st, UnpicklerObject *self)	todo		review: cLoadString fixes encoding to ASCII and errors to strict, so the strcmp(self->encoding, \"bytes\") branch that pushes the bytes (:5817-5819) and other encodings and error handlers are not modelled.
+Modules/_pickle.c	5834	5867	load_counted_binstring	load_counted_binstring(PickleState *st, UnpicklerObject *self, int nbytes)	todo		review: cLoadCountedBinstring fixes encoding to ASCII/strict, so the encoding == 'bytes' branch (:5855-5857, PyBytes_FromStringAndSize) and other encodings and error handlers are not modelled.
 Modules/_pickle.c	5870	5912	load_counted_binbytes	load_counted_binbytes(PickleState *state, UnpicklerObject *self, int nbytes)	todo		changed-in-3.15: only the one 2 MiB witness of pickle-frame-chunk-twins runs this; missing a theorem over all sizes and frames, with the size overflow, truncation and frame-crossing failures
 Modules/_pickle.c	5915	5958	load_counted_bytearray	load_counted_bytearray(PickleState *state, UnpicklerObject *self)	todo		
 Modules/_pickle.c	5961	5980	load_next_buffer	load_next_buffer(PickleState *st, UnpicklerObject *self)	todo		
@@ -155,7 +155,7 @@ Modules/_pickle.c	6207	6233	load_obj	load_obj(PickleState *state, UnpicklerObjec
 Modules/_pickle.c	6236	6288	load_inst	load_inst(PickleState *state, UnpicklerObject *self)	todo		
 Modules/_pickle.c	6291	6297	newobj_unpickling_error	newobj_unpickling_error(PickleState *st, const char *msg, int use_kwargs, PyObject *arg)	todo		
 Modules/_pickle.c	6300	6366	load_newobj	load_newobj(PickleState *state, UnpicklerObject *self, int use_kwargs)	todo		
-Modules/_pickle.c	6369	6402	load_global	load_global(PickleState *state, UnpicklerObject *self)	modelled	pickle-load-global-twins	
+Modules/_pickle.c	6369	6402	load_global	load_global(PickleState *state, UnpicklerObject *self)	todo		review: cLoadGlobal omits both len < 2 bad_readline checks (:6379-6380, :6386-6389) and reads the second line before decoding the module name, which C decodes first (:6381): a bad UTF-8 module line with no second line is UnicodeDecodeError in C but 'pickle data was truncated' in the model; the twin passes because the Python mirror has the same wrong order.
 Modules/_pickle.c	6405	6435	load_stack_global	load_stack_global(PickleState *st, UnpicklerObject *self)	modelled	pickle-load-global-twins	
 Modules/_pickle.c	6438	6466	load_persid	load_persid(PickleState *st, UnpicklerObject *self)	todo		
 Modules/_pickle.c	6469	6484	load_binpersid	load_binpersid(PickleState *st, UnpicklerObject *self)	todo		
@@ -167,19 +167,19 @@ Modules/_pickle.c	6570	6588	load_binget	load_binget(PickleState *st, UnpicklerOb
 Modules/_pickle.c	6591	6609	load_long_binget	load_long_binget(PickleState *st, UnpicklerObject *self)	modelled	pickle-load-memo-twins	
 Modules/_pickle.c	6615	6698	load_extension	load_extension(PickleState *st, UnpicklerObject *self, int nbytes)	todo		
 Modules/_pickle.c	6701	6729	load_put	load_put(PickleState *state, UnpicklerObject *self)	modelled	pickle-put-twins	
-Modules/_pickle.c	6732	6748	load_binput	load_binput(PickleState *state, UnpicklerObject *self)	modelled	pickle-load-memo-twins	
-Modules/_pickle.c	6751	6772	load_long_binput	load_long_binput(PickleState *state, UnpicklerObject *self)	modelled	pickle-load-memo-twins	
-Modules/_pickle.c	6775	6784	load_memoize	load_memoize(PickleState *state, UnpicklerObject *self)	modelled	pickle-load-memo-twins	
-Modules/_pickle.c	6787	6857	do_append	do_append(PickleState *state, UnpicklerObject *self, Py_ssize_t x)	modelled	pickle-load-fill-twins	
-Modules/_pickle.c	6860	6865	load_append	load_append(PickleState *state, UnpicklerObject *self)	modelled	pickle-load-fill-twins	
-Modules/_pickle.c	6868	6874	load_appends	load_appends(PickleState *state, UnpicklerObject *self)	modelled	pickle-load-fill-twins	
+Modules/_pickle.c	6732	6748	load_binput	load_binput(PickleState *state, UnpicklerObject *self)	todo		review: cLoadBinput mirrors the read, the fence check and MemoPut, but HandMemoTwins assumes the key is below 32 or at most 2*len(memo), an undocumented restriction that drops the keys C sends to memo_dict, so a load_binput ignoring those keys satisfies it.
+Modules/_pickle.c	6751	6772	load_long_binput	load_long_binput(PickleState *state, UnpicklerObject *self)	todo		review: cLoadLongBinput mirrors the read, the fence check and MemoPut (the negative check is dead on 64-bit), but HandMemoTwins assumes the key is below 32 or at most 2*len(memo), so the sparse keys are assumed away.
+Modules/_pickle.c	6775	6784	load_memoize	load_memoize(PickleState *state, UnpicklerObject *self)	todo		review: cLoadMemoize uses memo_len as at :6783, but DR forces memo_len = len(memo) and an empty memo_dict, so a MEMOIZE that indexed by the number of stored cells also passes; where they differ (pickle-c-memo-dict-unsynced) the refutation pickle-memoize-twins lists no pyFns.
+Modules/_pickle.c	6787	6857	do_append	do_append(PickleState *state, UnpicklerObject *self, Py_ssize_t x)	todo		review: cDoAppend reduces the body to hasExtend over list/bytearray, so the append fallback (:6827-6850: GetAttr append, the per-item calls, Pdata_clear on failure) never runs and extend/append on user objects (Python callbacks that can raise) are not expressible; a do_append without the fallback satisfies HandFillTwins.
+Modules/_pickle.c	6860	6865	load_append	load_append(PickleState *state, UnpicklerObject *self)	todo		review: C APPEND goes through do_append (list fast path, else extend, else append) where Python calls .append; with targets limited to list/bytearray/dict/set HandFillTwins merges that duck-typing difference (an object with only extend is accepted by C and rejected by Python).
+Modules/_pickle.c	6868	6874	load_appends	load_appends(PickleState *state, UnpicklerObject *self)	todo		review: marker then do_append, whose append fallback and user extend/append callbacks are not modelled (no modelled type has append without extend), so HandFillTwins does not pin the fallback.
 Modules/_pickle.c	6877	6909	do_setitems	do_setitems(PickleState *st, UnpicklerObject *self, Py_ssize_t x)	modelled	pickle-load-fill-twins	
 Modules/_pickle.c	6912	6915	load_setitem	load_setitem(PickleState *state, UnpicklerObject *self)	modelled	pickle-load-fill-twins	
 Modules/_pickle.c	6918	6924	load_setitems	load_setitems(PickleState *state, UnpicklerObject *self)	modelled	pickle-load-fill-twins	
-Modules/_pickle.c	6927	6978	load_additems	load_additems(PickleState *state, UnpicklerObject *self)	modelled	pickle-load-fill-twins	
+Modules/_pickle.c	6927	6978	load_additems	load_additems(PickleState *state, UnpicklerObject *self)	todo		review: The non-set branch (:6955-6973, GetAttr add and per-item add calls with Pdata_clear on failure) is modelled only as the AttributeError, since no modelled type has add without being a set; a load_additems without the loop satisfies HandFillTwins.
 Modules/_pickle.c	6981	7089	load_build	load_build(PickleState *st, UnpicklerObject *self)	todo		
 Modules/_pickle.c	7092	7116	load_mark	load_mark(PickleState *state, UnpicklerObject *self)	modelled	pickle-load-const-twins	
-Modules/_pickle.c	7119	7140	load_reduce	load_reduce(PickleState *state, UnpicklerObject *self)	modelled	pickle-load-global-twins	
+Modules/_pickle.c	7119	7140	load_reduce	load_reduce(PickleState *state, UnpicklerObject *self)	todo		review: cLoadReduce raises the model-only Excluded unless func is one of five globals and args a tuple, so PyObject_CallObject's TypeError on non-tuple args (Python's func(*args) takes any iterable) and every other callable are vacuous in HandGlobTwins; only the two pops are pinned.
 Modules/_pickle.c	7146	7162	load_proto	load_proto(PickleState *state, UnpicklerObject *self)	modelled	pickle-load-const-twins	
 Modules/_pickle.c	7165	7204	load_frame	load_frame(PickleState *state, UnpicklerObject *self)	todo		
 Modules/_pickle.c	7207	7346	load	load(PickleState *st, UnpicklerObject *self)	todo		
