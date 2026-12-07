@@ -270,8 +270,10 @@ def u7HandlerX (H : DH) (hist : List DecView) (input : Bytes) (start stop : Nat)
     Py (List DecView × Bytes × Str × Nat) :=
   handlerStep H "utf7" .unknown reason input hist start stop
 
-/-- `utf7Loop` with any handler. -/
-def utf7LoopX (H : DH) (consumed : Bool) :
+/-- `utf7Loop` with any handler. `size` is the original length, which the end-of-string error reports as
+its end (`endinpos = size`, unicodeobject.c:4779) even after a handler replaced `exc.object`; the
+loop itself runs to the end of the current object (`e`, updated by the handler call). -/
+def utf7LoopX (H : DH) (consumed : Bool) (size : Nat) :
     Nat → Bytes → List DecView → Nat → List Nat → U7 → Str → Py (Str × U7 × Nat)
   | 0, _, _, _, _, _, _ => .error .modelFuel
   | fuel + 1, input, hist, pos, [], st, out =>
@@ -279,24 +281,24 @@ def utf7LoopX (H : DH) (consumed : Bool) :
       let st := { st with inShift := false }
       if st.surrogate != 0 || decide (st.base64bits ≥ 6) ||
           (decide (st.base64bits > 0) && st.base64buffer != 0) then
-        match u7HandlerX H hist input st.startinpos input.length "unterminated shift sequence" with
+        match u7HandlerX H hist input st.startinpos size "unterminated shift sequence" with
         | .error e => .error e
         | .ok (hist', input', rep, newpos) =>
-          utf7LoopX H consumed fuel input' hist' newpos (input'.drop newpos) st (out ++ rep)
+          utf7LoopX H consumed size fuel input' hist' newpos (input'.drop newpos) st (out ++ rep)
       else .ok (out, st, pos)
     else .ok (out, st, pos)
   | fuel + 1, input, hist, pos, ch :: t, st, out =>
     match u7Step st pos out.length ch t.head? with
-    | .go w n st' => utf7LoopX H consumed fuel input hist (pos + n) ((ch :: t).drop n) st' (out ++ w)
+    | .go w n st' => utf7LoopX H consumed size fuel input hist (pos + n) ((ch :: t).drop n) st' (out ++ w)
     | .fail reason n st' =>
       match u7HandlerX H hist input st'.startinpos (pos + n) reason with
       | .error e => .error e
       | .ok (hist', input', rep, newpos) =>
-        utf7LoopX H consumed fuel input' hist' newpos (input'.drop newpos) st' (out ++ rep)
+        utf7LoopX H consumed size fuel input' hist' newpos (input'.drop newpos) st' (out ++ rep)
 
 theorem utf7LoopX_std (input : Bytes) (h : ErrHandler) (consumed : Bool) :
     ∀ (fuel : Nat) (hist : List DecView) (pos : Nat) (rest : List Nat) (st : U7) (out : Str),
-      utf7LoopX (.std h) consumed fuel input hist pos rest st out =
+      utf7LoopX (.std h) consumed input.length fuel input hist pos rest st out =
         utf7Loop input h consumed fuel pos rest st out := by
   intro fuel
   induction fuel with
@@ -388,7 +390,7 @@ def charmapDecodeX (input : Bytes) (mapping : DecMap) (H : DH) (fuel : Nat) : Py
 def utf7DecodeX (input : Bytes) (H : DH) (final : Bool) (fuel : Nat) : Py (Str × Nat) :=
   if input.isEmpty then .ok ([], 0)
   else
-    match utf7LoopX H (!final) fuel input [] 0 input {} [] with
+    match utf7LoopX H (!final) input.length fuel input [] 0 input {} [] with
     | .error e => .error e
     | .ok (out, st, pos) =>
       if !final && st.inShift then .ok (out.take st.shiftOutStart, st.startinpos)

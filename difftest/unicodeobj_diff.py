@@ -3522,6 +3522,93 @@ def run_u8e_ex(c):
     return [r]
 
 
+U7X_PIECES = [b"+", b"-", b"+-", b"a", b"A", b".", b" ", b"~", b"\\", b"\xff", b"\x80", b"!", b"\x00",
+              b"\x7f", b"+AGE-", b"+AGE", b"+2AA", b"+2AA-", b"+2AA.", b"+2AA\xff", b"+2AA+", b"+2D3eAA-",
+              b"+3AA-", b"+2AAA", b"+A", b"+AA", b"+AAA", b"+AAB", b"+AAAA", b"+AB-", b"+AC-", b"+//8-",
+              b"+2D3cAA", b"+2D3cAA-", b"+ZeVnLIqe-", b"+2D3eAG4-", b"+AGEAYgBj-", b"+AGEAYgBjAGQ-", b"+/"]
+U7X_ALPH = [0, 9, 10, 13, 32, 33, 43, 45, 46, 47, 65, 92, 97, 126, 127, 0x80, 0xe9, 0xff, 0x100, 0x20ac,
+            0xd800, 0xdbff, 0xdc00, 0xdfff, 0xffff, 0x10000, 0x1f600, 0x10ffff]
+
+
+def u7x_bytes(rng):
+    if rng.random() < 0.35:
+        s = [rng.choice(U7X_ALPH) for _ in range(rng.randint(0, 6))]
+        b = bytearray(s_of(s).encode("utf-7"))
+        for _ in range(rng.choice([0, 0, 1, 2])):
+            k = rng.randint(0, len(b))
+            if b and rng.random() < 0.4:
+                del b[min(k, len(b) - 1)]
+            else:
+                b[k:k] = rng.choice(U7X_PIECES)
+        return list(b)
+    return list(b"".join(rng.choice(U7X_PIECES) for _ in range(rng.randint(0, 5))))
+
+
+def u7x_step(rng, n):
+    r = rng.random()
+    if r < 0.07:
+        return {"t": "raise"}
+    if r < 0.11:
+        return {"t": "bad", "form": rng.randint(0, 3)}
+    o = rng.random()
+    if o < 0.8:
+        obj = {"k": "keep"}
+    elif o < 0.94:
+        obj = {"k": "set", "b": u7x_bytes(rng)}
+    elif o < 0.97:
+        obj = {"k": "wrong"}
+    else:
+        obj = {"k": "del"}
+    q = rng.random()
+    if q < 0.55:
+        pos, rel = rng.choice([0, 0, 0, 1, 2, -1]), True
+    elif q < 0.85:
+        pos, rel = rng.randint(0, n), False          # anywhere, behind the error included
+    else:
+        pos, rel = rng.choice([-1, -2, -n, -n - 1, n + 1]), False
+    rep = rng.choice(["", "?", "xy", "\xe9", "\u20ac", "\ud800", "\U0001f600"])
+    return {"t": "ret", "rep": cps_of(rep), "pos": pos, "rel": rel, "obj": obj}
+
+
+@gen("utf87", 6)
+def gen_u7_decode(rng):
+    b = u7x_bytes(rng)
+    c = {"mod": "unicodeobj", "fn": "u7_decode", "b": b, "final": rng.random() < 0.5}
+    if rng.random() < 0.45:
+        c["handler"] = rng.choice(U8E_NAMES)
+    else:
+        c["script"] = [u7x_step(rng, len(b)) for _ in range(rng.randint(1, 6))]
+        if rng.random() < 0.03:
+            c["missing"] = True
+    return c
+
+
+@run("u7_decode")
+def run_u7_decode(c):
+    import codecs
+    if "handler" in c:
+        errors = c["handler"]
+    else:
+        codecs.register_error("uo_cb", dec_handler(c["script"]))
+        errors = "uo_nonesuch" if c.get("missing") else "uo_cb"
+    s, n = codecs.utf_7_decode(bytes(c["b"]), errors, c["final"])
+    return cps_of(s) if c["final"] else [cps_of(s), n]
+
+
+@gen("utf87", 3)
+def gen_u7_encode(rng):
+    pool = rng.sample(U7X_ALPH, rng.choice([1, 2, 3, 6, len(U7X_ALPH)]))
+    s = [rng.choice(pool) for _ in range(rng.randint(0, 9))]
+    return {"mod": "unicodeobj", "fn": "u7_encode", "s": s, "errors": rng.choice(U8E_NAMES)}
+
+
+@run("u7_encode")
+def run_u7_encode(c):
+    import codecs
+    b, n = codecs.utf_7_encode(s_of(c["s"]), c["errors"])
+    return [list(b), n]
+
+
 active = [(w, f) for s, w, f in GENS if SLICE in (None, s)]
 pending = [c for s, c in ONCE if SLICE in (None, s)]
 total_weight = sum(w for w, _ in active)

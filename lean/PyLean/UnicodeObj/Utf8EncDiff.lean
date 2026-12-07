@@ -1,5 +1,6 @@
 import PyLean.UnicodeObj.CodecDiff
 import PyLean.UnicodeObj.CodecUtf8Enc
+import PyLean.UnicodeObj.CodecUtf7EncThm
 
 /-! Difftest handler for the 3.15 UTF-8 encoder and UTF-7 (`fn` names `u8e_*`, `u7_*`;
 difftest/unicodeobj_diff.py, slice `utf87`). -/
@@ -29,6 +30,15 @@ def run (fn : String) (j : Json) : Except String Json := do
       | .noMemory => Json.arr #[toJson (-1 : Int)]
       | .badHandler => Json.arr #[toJson (-3 : Int)]
     return Json.mkObj [("ok", v)]
+  | "u7_decode" =>
+    let b ← getSeq j "b"
+    let final ← getBool j "final"
+    let r := utf7DecodeX b (← getDHX j) final cbFuel
+    -- with `final` codecs.utf_7_decode reports len(data), not the position: text only
+    if final then return encPy toJson (r.map (·.1)) else return encPy encPair r
+  | "u7_encode" =>
+    let s ← getSeq j "s"
+    return encPy (fun (b : Bytes) => Json.arr #[toJson b, toJson s.length]) (utf7EncodeC s)
   | _ => throw s!"unknown fn {fn}"
 
 def handler : PyLean.Diff.Handler := fun fn j =>
