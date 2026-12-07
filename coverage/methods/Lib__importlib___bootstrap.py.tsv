@@ -41,8 +41,8 @@ Lib/importlib/_bootstrap.py	638	639	ModuleSpec.has_location	has_location(self)	t
 Lib/importlib/_bootstrap.py	642	643	ModuleSpec.has_location	has_location(self, value)	todo		
 Lib/importlib/_bootstrap.py	646	672	spec_from_loader	spec_from_loader(name, loader, *, origin=None, is_package=None)	todo		
 Lib/importlib/_bootstrap.py	675	710	_spec_from_module	_spec_from_module(module, loader=None, origin=None)	todo		changed-in-3.15:
-Lib/importlib/_bootstrap.py	713	776	_init_module_attrs	_init_module_attrs(spec, module, *, override=False)	todo		
-Lib/importlib/_bootstrap.py	779	793	module_from_spec	module_from_spec(spec)	todo		
+Lib/importlib/_bootstrap.py	713	776	_init_module_attrs	_init_module_attrs(spec, module, *, override=False)	modelled	importsys-init-module-attrs	
+Lib/importlib/_bootstrap.py	779	793	module_from_spec	module_from_spec(spec)	modelled	importsys-module-from-spec	
 Lib/importlib/_bootstrap.py	796	814	_module_repr_from_spec	_module_repr_from_spec(spec)	todo		
 Lib/importlib/_bootstrap.py	818	839	_exec	_exec(spec, module)	todo		changed-in-3.15:
 Lib/importlib/_bootstrap.py	841	874	_load_unlocked	_load_unlocked(spec)	modelled	importsys-load-unlocked-cleanup	

@@ -64,6 +64,8 @@ importsys-parent-binding	proven	Lib/importlib/_bootstrap.py	_find_and_load_unloc
 importsys-ensure-initialized-twin	proven	Python/import.c	import_ensure_initialized,_is_initializing
 importsys-deadlock-detection	proven	Lib/importlib/_bootstrap.py	_has_deadlocked
 importsys-deadlock-complete	refuted	Lib/importlib/_bootstrap.py	_has_deadlocked
+importsys-init-module-attrs	proven	Lib/importlib/_bootstrap.py	_init_module_attrs
+importsys-module-from-spec	proven	Lib/importlib/_bootstrap.py	module_from_spec
 asynciolocks-lock-mutex	proven	Lib/asyncio/locks.py	Lock.acquire,Lock.release,Lock._wake_up_first
 asynciolocks-boundedsemaphore-bound	refuted	Lib/asyncio/locks.py	BoundedSemaphore.release,BoundedSemaphore.__init__,Semaphore.release,Semaphore._wake_up_next,Semaphore.acquire,Semaphore.locked
 asynciolocks-semaphore-conserve	open	Lib/asyncio/locks.py	Semaphore.acquire,Semaphore.release,Semaphore._wake_up_next,Semaphore.locked
