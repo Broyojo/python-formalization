@@ -1,0 +1,64 @@
+id: importsys-exec-sets-none-entry
+title: "import: a module whose exec_module stores None in sys.modules imports as None; importlib.__import__ raises"
+priority: P3
+kind: twin-disagreement
+module: importsys
+files: [Lib/importlib/_bootstrap.py, Python/import.c]
+functions: ["_find_and_load", "__import__", "PyImport_ImportModuleLevelObject"]
+status: new
+summary: |
+  When a loader's exec_module sets sys.modules[name] = None, `import name` (builtins.__import__)
+  binds name = None without error, while importlib.__import__(name) raises
+  ModuleNotFoundError('import of name halted; None in sys.modules'). _find_and_load returns what
+  _find_and_load_unlocked returns directly (Lib/importlib/_bootstrap.py:1353-1354), so the
+  "None in sys.modules" check at :1366-1368 runs only when the module was already present.
+  _load_unlocked re-reads sys.modules[spec.name] (:868-869) and returns None. The C front end
+  returns that None as the module (Python/import.c:4069-4073, :4092-4095), while importlib's
+  __import__ calls _gcd_import a second time for a name without a fromlist (:1478), and that call
+  meets the None entry and raises.
+likelihood: |
+  Low: a loader that deliberately blocks its own module by storing None during exec.
+maybe_intended: |
+  Partly: a None entry is documented to make the import raise ModuleNotFoundError; the first import silently returning None looks unintended, and the twins disagree.
+reproducer: |
+  import sys, importlib, importlib.machinery as M
+  class L:
+      def create_module(self, spec): return None
+      def exec_module(self, m): sys.modules[m.__name__] = None
+  class F:
+      def find_spec(self, name, path, target=None):
+          return M.ModuleSpec(name, L()) if name == 'zz_none' else None
+  sys.meta_path.insert(0, F())
+  def run(f):
+      sys.modules.pop('zz_none', None)
+      try: return ('ok', f())
+      except Exception as e: return (type(e).__name__, str(e))
+  c = run(lambda: __import__('zz_none'))
+  py = run(lambda: importlib.__import__('zz_none'))
+  def stmt():
+      import zz_none
+      return zz_none
+  s = run(stmt)
+  print('builtins:', c); print('importlib:', py); print('import statement:', s)
+  if c == ('ok', None) and s == ('ok', None) and py[0] == 'ModuleNotFoundError':
+      print('REPRODUCED importsys-exec-sets-none-entry')
+expected: |
+  builtins.__import__ and importlib.__import__ behave the same.
+observed: |
+  python3 3.15.2: builtins: ('ok', None); importlib: ('ModuleNotFoundError', 'import of zz_none halted; None in sys.modules'); import statement: ('ok', None). REPRODUCED.
+  main (vendor/cpython-main/python.exe, 3.16.0a2+dev c76d734): identical. REPRODUCED.
+promised_by: |
+  Language reference, The import system 5.3.1: "If the value at sys.modules[name] is None, the import raises ModuleNotFoundError." importlib.__import__ docs: "An implementation of the built-in __import__() function."
+cause: |
+  Lib/importlib/_bootstrap.py:1353-1354 returns before the None check at :1366-1368; Python/import.c:4092-4095 returns mod without re-reading sys.modules, while Lib/importlib/_bootstrap.py:1478 re-imports.
+possible_fix: |
+  Apply the None check to the value _find_and_load_unlocked returns (in _find_and_load), so both front ends raise ModuleNotFoundError.
+duplicates:
+  issues:
+    - {number: 75823, state: closed, relation: "related: a None already in sys.modules no longer blocked import (fixed 2017); this is None stored during exec"}
+    - {number: 151631, state: open, relation: "unrelated None-parent case"}
+  queries: ['gh search issues --repo python/cpython __import__ importlib differ (none)', 'gh search issues --repo python/cpython importlib __import__ (no match among top 15)', 'gh search issues --repo python/cpython None in sys.modules (75823, 151631; neither is this)', 'gh search issues --repo python/cpython import halted None in sys.modules exec_module (none)']
+  bugforge: "README has no import-system entries (grep -i import)"
+lean:
+  property: PyLean.ImportSys.ImportTwinsAgreeAbsolute
+  theorem: PyLean.ImportSys.importTwinsAgreeAbsolute_refuted

@@ -1,0 +1,50 @@
+id: importsys-level-c-int-overflow
+title: "import: __import__ with level >= 2**31 raises OverflowError in C, ImportError in importlib"
+priority: P4
+kind: twin-disagreement
+module: importsys
+files: [Python/bltinmodule.c, Lib/importlib/_bootstrap.py]
+functions: ["builtin___import___impl", "_resolve_name", "_sanity_check"]
+status: new
+summary: |
+  builtins.__import__ takes level as a C int (Argument Clinic `int level`, Python/bltinmodule.c:282),
+  so level >= 2**31 raises OverflowError('Python int too large to convert to C int') before any
+  lookup, while importlib.__import__ raises ImportError('attempted relative import beyond top-level
+  package') from _resolve_name (Lib/importlib/_bootstrap.py:1133-1135). At 2**31-1 both raise the
+  ImportError.
+likelihood: |
+  Very low: no real code passes such a level.
+maybe_intended: |
+  Yes, likely: argument conversion limits are normal for C builtins. Recorded so the excluded inputs of the proven twin theorem are on record.
+reproducer: |
+  import importlib
+  def run(f):
+      try: f(); return 'ok'
+      except Exception as e: return (type(e).__name__, str(e))
+  g = {'__package__': 'p'}
+  c = run(lambda: __import__('x', g, None, None, 2**31))
+  py = run(lambda: importlib.__import__('x', g, None, None, 2**31))
+  print('builtins:', c); print('importlib:', py)
+  small = run(lambda: __import__('x', g, None, None, 2**31 - 1))
+  print('builtins at 2**31-1:', small)
+  if c[0] == 'OverflowError' and py[0] == 'ImportError' and small[0] == 'ImportError':
+      print('REPRODUCED importsys-level-c-int-overflow')
+expected: |
+  builtins.__import__ and importlib.__import__ behave the same.
+observed: |
+  python3 3.15.2: builtins: OverflowError; importlib: ImportError; builtins at 2**31-1: ImportError. REPRODUCED.
+  main (vendor/cpython-main/python.exe, 3.16.0a2+dev c76d734): identical. REPRODUCED.
+promised_by: |
+  importlib.__import__ docs: "An implementation of the built-in __import__() function."
+cause: |
+  Python/bltinmodule.c:282 (clinic int converter) vs Lib/importlib/_bootstrap.py:1133-1135.
+possible_fix: |
+  None needed; or document the C int range for level.
+duplicates:
+  issues:
+    []
+  queries: ['gh search issues --repo python/cpython __import__ importlib differ (none)', 'gh search issues --repo python/cpython importlib __import__ (no match among top 15)', 'gh search issues --repo python/cpython __import__ level overflow (none)', 'gh search issues --repo python/cpython __import__ level OverflowError (none)', 'gh search issues --repo python/cpython import level int overflow (none relevant)']
+  bugforge: "README has no import-system entries (grep -i import)"
+lean:
+  property: PyLean.ImportSys.ImportTwinsAgreeValidArgs
+  theorem: PyLean.ImportSys.importTwinsAgreeValidArgs_refuted

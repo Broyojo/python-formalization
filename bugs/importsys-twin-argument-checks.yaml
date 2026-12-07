@@ -1,0 +1,54 @@
+id: importsys-twin-argument-checks
+title: "import: builtins.__import__ and importlib.__import__ validate globals, name and package differently"
+priority: P4
+kind: twin-disagreement
+module: importsys
+files: [Python/import.c, Lib/importlib/_bootstrap.py]
+functions: ["resolve_name", "_calc___package__", "__import__", "PyImport_ImportModuleLevelObject"]
+status: new
+summary: |
+  The two front ends raise different exception classes or messages for the same bad arguments.
+  globals {'__name__': 5}, level 1: C TypeError('__name__ must be a string') (Python/import.c:3845),
+  importlib AttributeError from 5.rpartition (Lib/importlib/_bootstrap.py:1452). globals=None, level 1:
+  C TypeError('globals must be a dict or a frozendict') (Python/import.c:3776), importlib KeyError('__name__')
+  (it substitutes {} at Lib/importlib/_bootstrap.py:1470). name=5: TypeError in both with different
+  messages; __package__=5: TypeError in both, different messages (Python/import.c:3793).
+likelihood: |
+  Low: only direct __import__ calls with malformed globals.
+maybe_intended: |
+  Partly: exception messages are not specified; the AttributeError from importlib is an unchecked type.
+reproducer: |
+  import importlib
+  def run(f):
+      try: f(); return 'ok'
+      except Exception as e: return (type(e).__name__, str(e))
+  cases = [
+      lambda imp: imp('x', {'__name__': 5}, None, None, 1),
+      lambda imp: imp('x', None, None, None, 1),
+      lambda imp: imp(5),
+      lambda imp: imp('x', {'__package__': 5}, None, None, 1),
+  ]
+  res = [(run(lambda: c(__import__)), run(lambda: c(importlib.__import__))) for c in cases]
+  for r in res: print(r)
+  cls = [(a[0], b[0]) for a, b in res]
+  if cls[0] == ('TypeError', 'AttributeError') and cls[1] == ('TypeError', 'KeyError'):
+      print('REPRODUCED importsys-twin-argument-checks')
+expected: |
+  builtins.__import__ and importlib.__import__ behave the same.
+observed: |
+  python3 3.15.2: the first two pairs differ in exception class, the last two in message. REPRODUCED.
+  main (vendor/cpython-main/python.exe, 3.16.0a2+dev c76d734): identical. REPRODUCED.
+promised_by: |
+  importlib.__import__ docs: "An implementation of the built-in __import__() function."
+cause: |
+  Python/import.c:3776, :3793, :3845 (resolve_name type checks) vs Lib/importlib/_bootstrap.py:1429-1453 and :1470.
+possible_fix: |
+  Add the str check for __name__ to _calc___package__; leave messages.
+duplicates:
+  issues:
+    []
+  queries: ['gh search issues --repo python/cpython __import__ importlib differ (none)', 'gh search issues --repo python/cpython importlib __import__ (no match among top 15)', 'gh search issues --repo python/cpython __import__ globals __name__ string (none relevant)', 'gh search issues --repo python/cpython __import__ globals None TypeError (none)']
+  bugforge: "README has no import-system entries (grep -i import)"
+lean:
+  property: PyLean.ImportSys.ImportTwinsAgree
+  theorem: PyLean.ImportSys.importTwinsAgree_refuted

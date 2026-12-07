@@ -49,6 +49,15 @@ ipaddress-v6-netmask-cache	refuted	Lib/ipaddress.py	_BaseV6._make_netmask
 ipaddress-v6-init-str	proven	Lib/ipaddress.py	IPv6Address.__init__,_BaseV6._split_scope_id
 ipaddress-v4-mask-doc-rule	refuted	Lib/ipaddress.py	_IPAddressBase._prefix_from_ip_string,_IPAddressBase._prefix_from_ip_int,_BaseV4._make_netmask
 ipaddress-v6-compress-rfc5952	proven	Lib/ipaddress.py	_BaseV6._compress_hextets,_BaseV6._string_from_ip_int
+importsys-resolve-name-twins	proven	Lib/importlib/_bootstrap.py	_resolve_name,resolve_name
+importsys-import-twins-except-tail	proven	Lib/importlib/_bootstrap.py	__import__,_calc___package__,_sanity_check,_resolve_name,_gcd_import,builtin___import___impl,PyImport_ImportModuleLevelObject,resolve_name,_PyImport_GetAbsName,import_get_module
+importsys-import-twins	refuted	Python/import.c	_calc___package__,resolve_name,PyImport_ImportModuleLevelObject
+importsys-import-twins-valid-args	refuted	Python/bltinmodule.c	builtin___import___impl,_resolve_name,_sanity_check
+importsys-import-twins-absolute	refuted	Lib/importlib/_bootstrap.py	__import__,PyImport_ImportModuleLevelObject
+importsys-import-twins-relative	refuted	Lib/importlib/_bootstrap.py	__import__,PyImport_ImportModuleLevelObject
+importsys-module-cache	proven	Lib/importlib/_bootstrap.py	
+importsys-find-spec-order	open	Lib/importlib/_bootstrap.py	
+importsys-handle-fromlist	open	Lib/importlib/_bootstrap.py	
 datetime-date-replace-cls	proven	Modules/_datetimemodule.c	C datetime_date_replace_impl,C new_date_subclass_ex,date.replace
 datetime-time-replace-cls	proven	Modules/_datetimemodule.c	C datetime_time_replace_impl,C new_time_subclass_fold_ex
 datetime-datetime-replace-cls	proven	Modules/_datetimemodule.c	C datetime_datetime_replace_impl,C new_datetime_subclass_fold_ex

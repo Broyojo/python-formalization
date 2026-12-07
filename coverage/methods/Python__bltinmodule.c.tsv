@@ -1,7 +1,7 @@
 file	line	endline	name	signature	status	entry	note
 Python/bltinmodule.c	29	98	update_bases	update_bases(PyObject *bases, PyObject *const *args, Py_ssize_t nargs)	todo		
 Python/bltinmodule.c	102	247	builtin___build_class__	builtin___build_class__(PyObject *self, PyObject *const *args, Py_ssize_t nargs, PyObject *kwnames)	todo		changed-in-3.15:
-Python/bltinmodule.c	282	288	builtin___import___impl	builtin___import___impl(PyObject *module, PyObject *name, PyObject *globals, PyObject *locals, PyObject *fromlist, int level) /*[clinic end generated code: output=4febeda88a0cd245 input=e3096a230383f72d]*/	todo		
+Python/bltinmodule.c	282	288	builtin___import___impl	builtin___import___impl(PyObject *module, PyObject *name, PyObject *globals, PyObject *locals, PyObject *fromlist, int level) /*[clinic end generated code: output=4febeda88a0cd245 input=e3096a230383f72d]*/	modelled	importsys-import-twins-except-tail,importsys-import-twins-valid-args	
 Python/bltinmodule.c	307	356	builtin___lazy_import___impl	builtin___lazy_import___impl(PyObject *module, PyObject *name, PyObject *globals, PyObject *locals, PyObject *fromlist, int level) /*[clinic end generated code: output=300f1771094b9e8c input=9c85cccd6a885b9b]*/	todo		changed-in-3.15: new function
 Python/bltinmodule.c	368	372	builtin_abs	builtin_abs(PyObject *module, PyObject *number) /*[clinic end generated code: output=861a9db97dee0595 input=a356196903543505]*/	todo		changed-in-3.15:
 Python/bltinmodule.c	386	421	builtin_all	builtin_all(PyObject *module, PyObject *iterable) /*[clinic end generated code: output=ca2a7127276f79b3 input=1a7c5d1bc3438a21]*/	todo		

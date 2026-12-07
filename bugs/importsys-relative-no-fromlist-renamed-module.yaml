@@ -1,0 +1,50 @@
+id: importsys-relative-no-fromlist-renamed-module
+title: "import: relative __import__ without fromlist slices the module __name__ in importlib, the absolute name in C"
+priority: P4
+kind: twin-disagreement
+module: importsys
+files: [Lib/importlib/_bootstrap.py, Python/import.c]
+functions: ["__import__", "PyImport_ImportModuleLevelObject"]
+status: new
+summary: |
+  For a relative import with no fromlist, importlib.__import__ returns
+  sys.modules[module.__name__[:len(module.__name__)-cut_off]] (Lib/importlib/_bootstrap.py:1481-1486),
+  reading the module's __name__, while C returns the module itself when the name has no dot, and
+  otherwise slices the resolved absolute name (Python/import.c:4092-4095, :4105-4127). A module
+  whose __name__ differs from its sys.modules key therefore gives KeyError in importlib and the
+  module in C: sys.modules['p.a'] with __name__ 'q', __import__('a', {'__package__': 'p'}, None, None, 1).
+likelihood: |
+  Very low: a module that renames itself, imported with a relative __import__ call and no fromlist (the statement form always passes a fromlist for relative imports).
+maybe_intended: |
+  Probably tolerated: C was written to avoid re-reading __name__. Recorded as a twin difference; low value upstream.
+reproducer: |
+  import sys, types, importlib
+  m = types.ModuleType('p.a'); m.__name__ = 'q'
+  sys.modules['p'] = types.ModuleType('p'); sys.modules['p.a'] = m
+  def run(f):
+      try: return f() is m
+      except Exception as e: return type(e).__name__
+  c = run(lambda: __import__('a', {'__package__': 'p'}, None, None, 1))
+  py = run(lambda: importlib.__import__('a', {'__package__': 'p'}, None, None, 1))
+  print('builtins:', c, 'importlib:', py)
+  if c is True and py == 'KeyError':
+      print('REPRODUCED importsys-relative-no-fromlist-renamed-module')
+expected: |
+  builtins.__import__ and importlib.__import__ behave the same.
+observed: |
+  python3 3.15.2: builtins: True (the module); importlib: KeyError. REPRODUCED.
+  main (vendor/cpython-main/python.exe, 3.16.0a2+dev c76d734): identical. REPRODUCED.
+promised_by: |
+  importlib.__import__ docs: "An implementation of the built-in __import__() function."
+cause: |
+  Lib/importlib/_bootstrap.py:1486 uses module.__name__; Python/import.c:4105-4127 uses abs_name.
+possible_fix: |
+  Slice the resolved absolute name in importlib, as C does.
+duplicates:
+  issues:
+    []
+  queries: ['gh search issues --repo python/cpython __import__ importlib differ (none)', 'gh search issues --repo python/cpython importlib __import__ (no match among top 15)', 'gh search issues --repo python/cpython relative import __name__ changed importlib (none)', 'gh search issues --repo python/cpython _handle_fromlist __name__ rpartition (none)']
+  bugforge: "README has no import-system entries (grep -i import)"
+lean:
+  property: PyLean.ImportSys.ImportTwinsAgreeRelative
+  theorem: PyLean.ImportSys.importTwinsAgreeRelative_refuted

@@ -63,18 +63,18 @@ Lib/importlib/_bootstrap.py	1105	1107	FrozenImporter.get_source	get_source(cls, 
 Lib/importlib/_bootstrap.py	1111	1113	FrozenImporter.is_package	is_package(cls, fullname)	todo		
 Lib/importlib/_bootstrap.py	1122	1124	_ImportLockContext.__enter__	__enter__(self)	todo		
 Lib/importlib/_bootstrap.py	1126	1128	_ImportLockContext.__exit__	__exit__(self, exc_type, exc_value, exc_traceback)	todo		
-Lib/importlib/_bootstrap.py	1131	1137	_resolve_name	_resolve_name(name, package, level)	todo		
+Lib/importlib/_bootstrap.py	1131	1137	_resolve_name	_resolve_name(name, package, level)	modelled	importsys-import-twins-except-tail,importsys-import-twins-valid-args,importsys-resolve-name-twins	
 Lib/importlib/_bootstrap.py	1140	1184	_find_spec	_find_spec(name, path, target=None)	todo		
-Lib/importlib/_bootstrap.py	1187	1200	_sanity_check	_sanity_check(name, package, level)	todo		
+Lib/importlib/_bootstrap.py	1187	1200	_sanity_check	_sanity_check(name, package, level)	modelled	importsys-import-twins-except-tail,importsys-import-twins-valid-args	
 Lib/importlib/_bootstrap.py	1205	1267	_find_and_load_unlocked	_find_and_load_unlocked(name, import_, *, lazy_submodule=False)	todo		changed-in-3.15:
 Lib/importlib/_bootstrap.py	1274	1275	_is_initializing	_is_initializing(module)	todo		changed-in-3.15: new function
 Lib/importlib/_bootstrap.py	1283	1299	_resolve_parents	_resolve_parents(name, import_)	todo		changed-in-3.15: new function
 Lib/importlib/_bootstrap.py	1302	1370	_find_and_load	_find_and_load(name, import_, *, lazy_submodule=False)	todo		changed-in-3.15:
 Lib/importlib/_bootstrap.py	1373	1374	_find_and_load_lazy_submodule	_find_and_load_lazy_submodule(name, import_)	todo		changed-in-3.15: new function
-Lib/importlib/_bootstrap.py	1377	1389	_gcd_import	_gcd_import(name, package=None, level=0)	todo		
+Lib/importlib/_bootstrap.py	1377	1389	_gcd_import	_gcd_import(name, package=None, level=0)	modelled	importsys-import-twins-except-tail	
 Lib/importlib/_bootstrap.py	1392	1426	_handle_fromlist	_handle_fromlist(module, fromlist, import_, *, recursive=False)	todo		
-Lib/importlib/_bootstrap.py	1429	1453	_calc___package__	_calc___package__(globals)	todo		
-Lib/importlib/_bootstrap.py	1456	1490	__import__	__import__(name, globals=None, locals=None, fromlist=(), level=0)	todo		
+Lib/importlib/_bootstrap.py	1429	1453	_calc___package__	_calc___package__(globals)	modelled	importsys-import-twins,importsys-import-twins-except-tail	
+Lib/importlib/_bootstrap.py	1456	1490	__import__	__import__(name, globals=None, locals=None, fromlist=(), level=0)	modelled	importsys-import-twins-absolute,importsys-import-twins-except-tail,importsys-import-twins-relative	
 Lib/importlib/_bootstrap.py	1493	1497	_builtin_from_name	_builtin_from_name(name)	todo		
 Lib/importlib/_bootstrap.py	1500	1537	_setup	_setup(sys_module, _imp_module)	todo		
 Lib/importlib/_bootstrap.py	1540	1545	_install	_install(sys_module, _imp_module)	todo		

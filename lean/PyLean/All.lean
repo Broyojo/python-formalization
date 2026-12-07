@@ -4,6 +4,7 @@ import PyLean
 
 def PyLean.allEntries : List PyLean.Registry.Entry :=
   PyLean.Ipaddress.entries ++
+  PyLean.ImportSys.entries ++
   PyLean.Datetime.entries ++
   PyLean.Fractions.entries ++
   PyLean.RangeSlice.entries ++
