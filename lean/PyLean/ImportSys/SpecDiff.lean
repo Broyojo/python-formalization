@@ -167,7 +167,8 @@ def runSpec (fn : String) (j : Json) : Except String Json := do
       | "get_code" => encR encT (builtinGetCode O bs x)
       | "get_source" => encR encT (builtinGetSource O bs x)
       | "is_package" => encR encT (builtinIsPackage O bs x)
-      | _ => encR encT (builtinCreateModule O bs (fun _ => throw .unreachable) x)
+      -- `_imp.create_builtin(spec)` for a built-in name returns the module object.
+      | _ => encR encT (builtinCreateModule O bs (fun _ => pure (.mod [] false)) x)
     return r
   | "frozen" =>
     let fs ← (← (← j.getObjVal? "frozen").getArr?).toList.mapM (·.getStr?)

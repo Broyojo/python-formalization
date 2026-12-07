@@ -1,0 +1,54 @@
+id: importsys-source-from-cache-dotted-stem
+title: "importlib: source_from_cache rejects the cache path cache_from_source gives for a dotted file name like a.b.py"
+priority: P4
+kind: round-trip
+module: importsys
+files: [Lib/importlib/_bootstrap_external.py]
+functions: ["source_from_cache", "cache_from_source"]
+status: new
+summary: |
+  cache_from_source('/d/a.b.py') returns '/d/__pycache__/a.b.cpython-315.pyc' (bpo-22966 made it
+  keep the dotted stem, :258-259 uses rpartition). source_from_cache (:299-336) counts the dots
+  of that name: three, so it treats 'cpython-315' (rsplit('.', 2)[-2]) as an optimization tag
+  and raises ValueError("optimization portion of filename does not start with 'opt-'")
+  (:326-330). Had the check passed, partition('.')[0] (:335) would still give 'a.py' instead of
+  'a.b.py'. The two functions are documented as inverses.
+likelihood: |
+  Low: a file named a.b.py cannot be imported by that name, but it can be run, compiled with
+  py_compile/compileall (which call cache_from_source), and tools that map a cache file back
+  with source_from_cache (for example _get_sourcefile, used for __file__ of sourceless runs) hit
+  the ValueError path and fall back to the .pyc path.
+maybe_intended: |
+  Possibly: dotted stems are not importable, and the 2-or-3-dot rule predates bpo-22966. But
+  cache_from_source accepts them on purpose since bpo-22966, and the error message is wrong.
+reproducer: |
+  import importlib.util as u
+  c = u.cache_from_source('/d/a.b.py')
+  print('cache_from_source:', repr(c))
+  try:
+      print('source_from_cache:', repr(u.source_from_cache(c)))
+  except ValueError as e:
+      print('ValueError:', e)
+      print('REPRODUCED importsys-source-from-cache-dotted-stem')
+expected: |
+  '/d/a.b.py'.
+observed: |
+  python3 3.15.2: '/d/__pycache__/a.b.cpython-315.pyc', then ValueError: optimization portion of filename does not start with 'opt-'. REPRODUCED.
+  main (vendor/cpython-main/python.exe, 3.16.0a2+dev c76d734): identical with cpython-316. REPRODUCED.
+promised_by: |
+  importlib.util.source_from_cache docs: "Given the path to a PEP 3147 file name, return the
+  associated source code file path"; PEP 3147.
+cause: |
+  Lib/importlib/_bootstrap_external.py:323-335 parses the name by dot count from the left,
+  which assumes a dot-free stem; cache_from_source (:258-259) splits at the last dot.
+possible_fix: |
+  Strip the known suffix (cache_tag, optional '.opt-N', '.pyc') from the right instead of
+  counting dots, and keep everything before it as the stem.
+duplicates:
+  issues:
+    - {number: 67155, state: closed, relation: "related: bpo-22966 fixed cache_from_source for dotted names, not source_from_cache"}
+  queries: ['gh search issues --repo python/cpython source_from_cache dots (none)', 'gh search issues --repo python/cpython source_from_cache dotted filename (none)', 'gh search issues --repo python/cpython source_from_cache (67155 and unrelated; none is this)', 'gh search issues --repo python/cpython cache_from_source (82916, 67155)']
+  bugforge: "README has no source_from_cache entries"
+lean:
+  property: PyLean.ImportSys.CachePath.CacheRoundtripDotted
+  theorem: PyLean.ImportSys.CachePath.cacheRoundtripDotted_refuted

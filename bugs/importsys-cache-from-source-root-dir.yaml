@@ -1,0 +1,60 @@
+id: importsys-cache-from-source-root-dir
+title: "importlib: cache_from_source('/b.py') returns a relative path, so a module in / caches its bytecode in the current directory"
+priority: P4
+kind: round-trip
+module: importsys
+files: [Lib/importlib/_bootstrap_external.py]
+functions: ["cache_from_source", "source_from_cache", "_path_split", "_path_join"]
+status: new
+summary: |
+  For a source file directly in the root directory, _path_split('/b.py') returns head '' (it
+  drops the separator it splits at, Lib/importlib/_bootstrap_external.py:137-142), and
+  _path_join skips empty parts (:131-134). cache_from_source (:239-296) therefore returns the
+  relative path '__pycache__/b.cpython-315.pyc' instead of '/__pycache__/b.cpython-315.pyc', and
+  source_from_cache of that gives 'b.py', so the round trip loses the root. SourceFileLoader
+  uses cache_from_source for the bytecode path, so a module loaded from /b.py reads and writes
+  its .pyc under <cwd>/__pycache__, which differs per working directory. With
+  sys.pycache_prefix set the same empty head goes through _path_abspath, so the cache path of a
+  file in / becomes prefix + cwd instead of prefix alone.
+likelihood: |
+  Low: needs Python sources directly in / (seen in minimal containers that COPY a script to /).
+  The pyc is still validated against the source's mtime and size, so a wrong one is mostly
+  rejected rather than run; the visible effect is __pycache__ directories created in whatever
+  the cwd is, and caching that misses.
+maybe_intended: |
+  Unlikely: os.path.split('/b.py') is ('/', 'b.py'), and _path_split is documented as its
+  replacement. gh-82916 fixed an IndexError for the same empty head in the prefix branch
+  without changing the result.
+reproducer: |
+  import importlib.util as u
+  c = u.cache_from_source('/b.py')
+  s = u.source_from_cache(c)
+  print('cache_from_source:', repr(c), 'source_from_cache:', repr(s))
+  if not c.startswith('/') and s != '/b.py':
+      print('REPRODUCED importsys-cache-from-source-root-dir')
+expected: |
+  '/__pycache__/b.cpython-315.pyc', and source_from_cache gives back '/b.py'.
+observed: |
+  python3 3.15.2: cache_from_source: '__pycache__/b.cpython-315.pyc' source_from_cache: 'b.py'. REPRODUCED.
+  main (vendor/cpython-main/python.exe, 3.16.0a2+dev c76d734): '__pycache__/b.cpython-316.pyc', 'b.py'. REPRODUCED.
+promised_by: |
+  PEP 3147 ("the pyc file is written to a __pycache__ directory next to the source"), the
+  importlib.util.cache_from_source docs ("Given a path to a source file, return the path to its
+  bytecode file"), and source_from_cache's ("return the path to its .py file").
+cause: |
+  Lib/importlib/_bootstrap_external.py:137-142: _path_split returns path[:i] with i the index of
+  the last separator, which is '' when that separator is the first character;
+  :131-134 _path_join then drops the empty head.
+possible_fix: |
+  In _path_split, return path[:i] or path[:1] when i == 0 (keep the root, as os.path.split does),
+  or special-case an empty head that came from a leading separator in cache_from_source.
+duplicates:
+  issues:
+    - {number: 82916, state: closed, relation: "related: IndexError for a file in / with pycache_prefix set (fixed); the wrong relative result remains"}
+    - {number: 67155, state: closed, relation: "unrelated: bpo-22966, dotted file names in cache_from_source"}
+    - {number: 87005, state: closed, relation: "unrelated: _path_split on Windows"}
+  queries: ['gh search issues --repo python/cpython cache_from_source root directory (none)', 'gh search issues --repo python/cpython cache_from_source relative path root (none)', 'gh search issues --repo python/cpython _path_split root (none)', 'gh search issues --repo python/cpython cache_from_source (82916, 67155, others; none is this)', 'gh search issues --repo python/cpython pycache root directory (none)', 'gh search issues --repo python/cpython __pycache__ current directory module in root (none)', 'gh search issues --repo python/cpython pyc root filesystem cwd (none)', 'gh search issues --repo python/cpython _path_split (87005, 67155)']
+  bugforge: "README has no cache_from_source or _path_split entries (grep -i 'cache_from_source\\|_path_split\\|pycache')"
+lean:
+  property: PyLean.ImportSys.CachePath.CacheRoundtrip
+  theorem: PyLean.ImportSys.CachePath.cacheRoundtrip_refuted

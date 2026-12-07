@@ -1,0 +1,54 @@
+id: importsys-module-repr-no-fallback
+title: "importlib: repr(module) raises when __spec__ is not a ModuleSpec, though the reference promises a fallback repr"
+priority: P4
+kind: doc-mismatch
+module: importsys
+files: [Lib/importlib/_bootstrap.py]
+functions: ["_module_repr", "_module_repr_from_spec"]
+status: new
+summary: |
+  _module_repr (Lib/importlib/_bootstrap.py:526-544, ModuleType.__repr__) calls
+  _module_repr_from_spec(spec) for any truthy __spec__ and returns its result directly (:529-530);
+  only the later attribute reads are inside try/except. _module_repr_from_spec (:796-814) reads
+  spec.name, so `m.__spec__ = object()` makes repr(m) raise AttributeError: 'object' object has
+  no attribute 'name'. The comment at :531 says the fall-through "always succeeds", and the
+  language reference (5.6, Module reprs) says that if generating the repr from the spec fails,
+  the import system crafts a default repr.
+likelihood: |
+  Low: needs a module whose __spec__ was replaced by a non-spec object. Errors in repr are
+  annoying in tracebacks and debuggers, which call repr on modules.
+maybe_intended: |
+  Possibly: the reference text dates from module_repr() loaders; since 3.12 the fallback for a
+  failing spec was not kept. Either the code or the reference sentence is off.
+reproducer: |
+  import types
+  m = types.ModuleType('m')
+  m.__spec__ = object()
+  try:
+      print(repr(m))
+  except AttributeError as e:
+      print('AttributeError:', e)
+      print('REPRODUCED importsys-module-repr-no-fallback')
+expected: |
+  "<module 'm'>" (the default repr crafted from the module's attributes).
+observed: |
+  python3 3.15.2: AttributeError: 'object' object has no attribute 'name'. REPRODUCED.
+  main (vendor/cpython-main/python.exe, 3.16.0a2+dev c76d734): identical. REPRODUCED.
+promised_by: |
+  Language reference 5.6: "If the module has a spec (__spec__), the import machinery will try to
+  generate a repr from it. If that fails or there is no spec, the import system will craft a
+  default repr using whatever information is available on the module."
+cause: |
+  Lib/importlib/_bootstrap.py:529-530 returns _module_repr_from_spec(spec) without a try.
+possible_fix: |
+  Wrap the call in try/except Exception and fall through to the attribute-based repr, or
+  reword the reference.
+duplicates:
+  issues:
+    - {number: 112414, state: closed, relation: "related: repr of a module with a NamespaceLoader lacking _path raised (fixed for that trigger only)"}
+    - {number: 98139, state: closed, relation: "unrelated: namespace package repr format"}
+  queries: ['gh search issues --repo python/cpython module repr __spec__ AttributeError (none)', 'gh search issues --repo python/cpython _module_repr spec fails (none)', 'gh search issues --repo python/cpython repr module bad __spec__ (none)', 'gh search issues --repo python/cpython module repr __spec__ (none relevant)', 'gh search issues --repo python/cpython _module_repr_from_spec (112414, 98139)']
+  bugforge: "README has no _module_repr entries"
+lean:
+  property: PyLean.ImportSys.Spec.ModuleReprFallback
+  theorem: PyLean.ImportSys.Spec.moduleReprFallback_refuted

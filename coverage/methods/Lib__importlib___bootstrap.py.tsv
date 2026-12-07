@@ -28,38 +28,38 @@ Lib/importlib/_bootstrap.py	429	463	_get_module_lock	_get_module_lock(name)	todo
 Lib/importlib/_bootstrap.py	466	480	_lock_unlock_module	_lock_unlock_module(name)	todo		
 Lib/importlib/_bootstrap.py	483	491	_call_with_frames_removed	_call_with_frames_removed(f, *args, **kwds)	todo		
 Lib/importlib/_bootstrap.py	494	499	_verbose_message	_verbose_message(message, *args, verbosity=1)	todo		
-Lib/importlib/_bootstrap.py	502	510	_requires_builtin	_requires_builtin(fxn)	todo		
-Lib/importlib/_bootstrap.py	513	521	_requires_frozen	_requires_frozen(fxn)	todo		
-Lib/importlib/_bootstrap.py	526	544	_module_repr	_module_repr(module)	todo		
-Lib/importlib/_bootstrap.py	583	594	ModuleSpec.__init__	__init__(self, name, loader, *, origin=None, loader_state=None, is_package=None)	todo		
-Lib/importlib/_bootstrap.py	596	602	ModuleSpec.__repr__	__repr__(self)	todo		
+Lib/importlib/_bootstrap.py	502	510	_requires_builtin	_requires_builtin(fxn)	modelled	importsys-builtin-importer	
+Lib/importlib/_bootstrap.py	513	521	_requires_frozen	_requires_frozen(fxn)	modelled	importsys-requires-frozen	
+Lib/importlib/_bootstrap.py	526	544	_module_repr	_module_repr(module)	modelled	importsys-module-repr,importsys-module-repr-fallback	
+Lib/importlib/_bootstrap.py	583	594	ModuleSpec.__init__	__init__(self, name, loader, *, origin=None, loader_state=None, is_package=None)	modelled	importsys-module-spec	
+Lib/importlib/_bootstrap.py	596	602	ModuleSpec.__repr__	__repr__(self)	modelled	importsys-module-spec	
 Lib/importlib/_bootstrap.py	604	614	ModuleSpec.__eq__	__eq__(self, other)	todo		
-Lib/importlib/_bootstrap.py	617	623	ModuleSpec.cached	cached(self)	todo		
-Lib/importlib/_bootstrap.py	626	627	ModuleSpec.cached	cached(self, cached)	todo		
-Lib/importlib/_bootstrap.py	630	635	ModuleSpec.parent	parent(self)	todo		
-Lib/importlib/_bootstrap.py	638	639	ModuleSpec.has_location	has_location(self)	todo		
-Lib/importlib/_bootstrap.py	642	643	ModuleSpec.has_location	has_location(self, value)	todo		
+Lib/importlib/_bootstrap.py	617	623	ModuleSpec.cached	cached(self)	modelled	importsys-get-cached	
+Lib/importlib/_bootstrap.py	626	627	ModuleSpec.cached	cached(self, cached)	excluded		trivial: setter body is `self._cached = cached`, one store with no branch
+Lib/importlib/_bootstrap.py	630	635	ModuleSpec.parent	parent(self)	modelled	importsys-module-spec	
+Lib/importlib/_bootstrap.py	638	639	ModuleSpec.has_location	has_location(self)	modelled	importsys-module-spec	
+Lib/importlib/_bootstrap.py	642	643	ModuleSpec.has_location	has_location(self, value)	modelled	importsys-module-spec	
 Lib/importlib/_bootstrap.py	646	672	spec_from_loader	spec_from_loader(name, loader, *, origin=None, is_package=None)	todo		
 Lib/importlib/_bootstrap.py	675	710	_spec_from_module	_spec_from_module(module, loader=None, origin=None)	todo		changed-in-3.15:
 Lib/importlib/_bootstrap.py	713	776	_init_module_attrs	_init_module_attrs(spec, module, *, override=False)	modelled	importsys-init-module-attrs	
 Lib/importlib/_bootstrap.py	779	793	module_from_spec	module_from_spec(spec)	modelled	importsys-module-from-spec	
-Lib/importlib/_bootstrap.py	796	814	_module_repr_from_spec	_module_repr_from_spec(spec)	todo		
+Lib/importlib/_bootstrap.py	796	814	_module_repr_from_spec	_module_repr_from_spec(spec)	modelled	importsys-module-repr,importsys-module-repr-fallback	
 Lib/importlib/_bootstrap.py	818	839	_exec	_exec(spec, module)	todo		changed-in-3.15:
 Lib/importlib/_bootstrap.py	841	874	_load_unlocked	_load_unlocked(spec)	modelled	importsys-load-unlocked-cleanup	
 Lib/importlib/_bootstrap.py	877	887	_load	_load(spec)	todo		
-Lib/importlib/_bootstrap.py	904	908	BuiltinImporter.find_spec	find_spec(cls, fullname, path=None, target=None)	todo		
-Lib/importlib/_bootstrap.py	911	916	BuiltinImporter.create_module	create_module(spec)	todo		
+Lib/importlib/_bootstrap.py	904	908	BuiltinImporter.find_spec	find_spec(cls, fullname, path=None, target=None)	modelled	importsys-builtin-importer	
+Lib/importlib/_bootstrap.py	911	916	BuiltinImporter.create_module	create_module(spec)	modelled	importsys-builtin-importer	
 Lib/importlib/_bootstrap.py	919	921	BuiltinImporter.exec_module	exec_module(module)	todo		
-Lib/importlib/_bootstrap.py	925	927	BuiltinImporter.get_code	get_code(cls, fullname)	todo		
-Lib/importlib/_bootstrap.py	931	933	BuiltinImporter.get_source	get_source(cls, fullname)	todo		
-Lib/importlib/_bootstrap.py	937	939	BuiltinImporter.is_package	is_package(cls, fullname)	todo		
+Lib/importlib/_bootstrap.py	925	927	BuiltinImporter.get_code	get_code(cls, fullname)	modelled	importsys-builtin-importer	
+Lib/importlib/_bootstrap.py	931	933	BuiltinImporter.get_source	get_source(cls, fullname)	modelled	importsys-builtin-importer	
+Lib/importlib/_bootstrap.py	937	939	BuiltinImporter.is_package	is_package(cls, fullname)	modelled	importsys-builtin-importer	
 Lib/importlib/_bootstrap.py	954	1020	FrozenImporter._fix_up_module	_fix_up_module(cls, module)	todo		
 Lib/importlib/_bootstrap.py	1023	1045	FrozenImporter._resolve_filename	_resolve_filename(cls, fullname, alias=None, ispkg=False)	todo		
 Lib/importlib/_bootstrap.py	1048	1075	FrozenImporter.find_spec	find_spec(cls, fullname, path=None, target=None)	todo		
 Lib/importlib/_bootstrap.py	1078	1088	FrozenImporter.create_module	create_module(spec)	todo		
 Lib/importlib/_bootstrap.py	1091	1095	FrozenImporter.exec_module	exec_module(module)	todo		
 Lib/importlib/_bootstrap.py	1099	1101	FrozenImporter.get_code	get_code(cls, fullname)	todo		
-Lib/importlib/_bootstrap.py	1105	1107	FrozenImporter.get_source	get_source(cls, fullname)	todo		
+Lib/importlib/_bootstrap.py	1105	1107	FrozenImporter.get_source	get_source(cls, fullname)	modelled	importsys-requires-frozen	
 Lib/importlib/_bootstrap.py	1111	1113	FrozenImporter.is_package	is_package(cls, fullname)	todo		
 Lib/importlib/_bootstrap.py	1122	1124	_ImportLockContext.__enter__	__enter__(self)	todo		
 Lib/importlib/_bootstrap.py	1126	1128	_ImportLockContext.__exit__	__exit__(self, exc_type, exc_value, exc_traceback)	todo		

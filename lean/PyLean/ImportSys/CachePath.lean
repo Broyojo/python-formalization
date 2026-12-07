@@ -133,6 +133,12 @@ def driveStrip (head : UStr) : UStr :=
 /-- `str(n)` of a non-negative `int`. -/
 def natStr (n : Nat) : UStr := u (toString n)
 
+/-- `optimization` after `:260-265`: `''` or `sys.flags.optimize` for `None`, then
+`str(optimization)`. -/
+def optStr (E : Env) : OptArg → PyE UStr
+  | .none => pure (if E.optimize = 0 then [] else natStr E.optimize)
+  | .obj r => r
+
 /-- `cache_from_source(path, *, optimization)`, `:239-296`. -/
 def cacheFromSource (E : Env) (path : PathArg) (opt : OptArg) : PyE UStr := do
   let (_, head, tail) ← fspathSplit path
@@ -141,9 +147,7 @@ def cacheFromSource (E : Env) (path : PathArg) (opt : OptArg) : PyE UStr := do
     | none => throw Exc.notImpl
     | some t => pure t
   let almost := (if base ≠ [] then base else rest) ++ sep ++ tag
-  let o ← match opt with
-    | .none => pure (if E.optimize = 0 then [] else natStr E.optimize)
-    | .obj r => r
+  let o ← optStr E opt
   let almost ← if o ≠ [] then do
       if !isAlnum o then throw (valueErr (reprU o ++ u " is not alphanumeric"))
       pure (almost ++ [DOT] ++ u "opt-" ++ o)
@@ -172,6 +176,23 @@ def rsplit2Mid (s : UStr) : UStr :=
 /-- `s.partition('.')[0]`. -/
 def partition0 (s : UStr) : UStr := s.takeWhile (· != DOT)
 
+/-- The end of `source_from_cache`, `:323-336`: the checks of the file name `fname` and the
+source path in directory `head`. -/
+def sfcFinish (head fname : UStr) : PyE UStr := do
+  let dots := countDot fname
+  if !(dots == 2 || dots == 3) then
+    throw (valueErr (u "expected only 2 or 3 dots in " ++ reprU fname))
+  else if dots == 3 then
+    let optimization := rsplit2Mid fname
+    if !(u "opt-").isPrefixOf optimization then
+      throw (valueErr (u "optimization portion of filename does not start with 'opt-'"))
+    let level := optimization.drop 4
+    if !isAlnum level then
+      throw (valueErr (u "optimization level " ++ reprU optimization ++
+        u " is not an alphanumeric value"))
+  let base := partition0 fname
+  pure (pathJoin [head, base ++ u ".py"])
+
 /-- `source_from_cache(path)`, `:299-336`. -/
 def sourceFromCache (E : Env) (path : PathArg) : PyE UStr := do
   if E.tag.isNone then throw Exc.notImpl
@@ -188,19 +209,7 @@ def sourceFromCache (E : Env) (path : PathArg) : PyE UStr := do
         throw (valueErr (u "__pycache__ not bottom-level directory in " ++ reprU p))
       pure head
     else pure head
-  let dots := countDot fname
-  if !(dots == 2 || dots == 3) then
-    throw (valueErr (u "expected only 2 or 3 dots in " ++ reprU fname))
-  else if dots == 3 then
-    let optimization := rsplit2Mid fname
-    if !(u "opt-").isPrefixOf optimization then
-      throw (valueErr (u "optimization portion of filename does not start with 'opt-'"))
-    let level := optimization.drop 4
-    if !isAlnum level then
-      throw (valueErr (u "optimization level " ++ reprU optimization ++
-        u " is not an alphanumeric value"))
-  let base := partition0 fname
-  pure (pathJoin [head, base ++ u ".py"])
+  sfcFinish head fname
 
 /-- `s[-3:-1]`. -/
 def sliceM3M1 (s : UStr) : UStr := (s.take (s.length - 1)).drop (s.length - 3)

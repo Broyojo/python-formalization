@@ -7,6 +7,9 @@ import PyLean.ImportSys.Refute
 import PyLean.ImportSys.Fromlist
 import PyLean.ImportSys.InitAttrs
 import PyLean.ImportSys.Deadlock
+import PyLean.ImportSys.SpecProps
+import PyLean.ImportSys.PycProps
+import PyLean.ImportSys.CachePathProps
 
 /-!
 The import system, CPython 3.15.2: `Lib/importlib/_bootstrap.py` (name resolution, `_find_spec`,
@@ -126,7 +129,94 @@ def entries : List Entry := [
     pyFns := ["module_from_spec"]
     statement := "module_from_spec refuses a loader with exec_module but no create_module with ImportError before changing anything; without create_module it makes a fresh module with __name__, __spec__, __package__, __path__ (packages), __loader__ and __file__ from the spec; a module create_module returns gets _init_module_attrs on top of what the callback did."
     source := "importlib.util.module_from_spec docs; Lib/importlib/_bootstrap.py:779-793"
-    status := .proven, prop := ``ModuleFromSpec, thm := some ``moduleFromSpec_proven }
+    status := .proven, prop := ``ModuleFromSpec, thm := some ``moduleFromSpec_proven },
+  { id := "importsys-module-spec", pyFile := "Lib/importlib/_bootstrap.py"
+    pyFns := ["ModuleSpec.__init__", "ModuleSpec.__repr__", "ModuleSpec.parent", "ModuleSpec.has_location"]
+    statement := "For any objects name, loader, origin, loader_state, is_package: ModuleSpec(...) propagates bool(is_package)'s exception; otherwise the spec is a package iff bool(is_package), has_location is False, parent is the name for a package and name.rpartition('.')[0] otherwise (AttributeError for a non-str name), the has_location setter stores bool(value) (its exception propagates), and repr is cls(name=N, loader=L[, origin=O][, submodule_search_locations=[]]) with reprs taken in that order."
+    source := "ModuleSpec docstring; Lib/importlib/_bootstrap.py:583-643"
+    status := .proven, prop := ``Spec.ModuleSpecBasics, thm := some ``Spec.moduleSpecBasics_proven
+    notes := "Generic over an abstract object type with fallible repr/bool/getattr. ModuleSpec.__eq__ not modelled." },
+  { id := "importsys-module-repr", pyFile := "Lib/importlib/_bootstrap.py"
+    pyFns := ["_module_repr", "_module_repr_from_spec"]
+    statement := "For any module once __loader__ and __spec__ read: a truthy __spec__ gives _module_repr_from_spec(spec); otherwise <module NAME from FILE>, <module NAME (LOADER)> or <module NAME>, with '?' for a missing name; _module_repr_from_spec gives <module N>, <module N (namespace) from [PATHS]>, <module N (LOADER)>, <module N from ORIGIN> or <module NAME (ORIGIN)> by origin, loader and has_location."
+    source := "reference 5.6 Module reprs; Lib/importlib/_bootstrap.py:526-544, 796-814"
+    status := .proven, prop := ``Spec.ModuleReprRules, thm := some ``Spec.moduleReprRules_proven },
+  { id := "importsys-module-repr-fallback", pyFile := "Lib/importlib/_bootstrap.py"
+    pyFns := ["_module_repr", "_module_repr_from_spec"]
+    statement := "When generating a module repr from its __spec__ fails, _module_repr still returns a default repr built from the module's attributes."
+    source := "reference 5.6: If that fails or there is no spec, the import system will craft a default repr"
+    status := .refuted, prop := ``Spec.ModuleReprFallback, thm := some ``Spec.moduleReprFallback_refuted
+    bug := some "importsys-module-repr-no-fallback"
+    notes := "m.__spec__ = object(): repr(m) raises AttributeError: 'object' object has no attribute 'name'." },
+  { id := "importsys-builtin-importer", pyFile := "Lib/importlib/_bootstrap.py"
+    pyFns := ["BuiltinImporter.find_spec", "BuiltinImporter.create_module", "BuiltinImporter.get_code", "BuiltinImporter.get_source", "BuiltinImporter.is_package", "_requires_builtin"]
+    statement := "For any object x: BuiltinImporter.find_spec raises TypeError from _imp.is_builtin for a non-str, gives None for a non-built-in name and ModuleSpec(x, BuiltinImporter, origin='built-in') for a built-in; get_code/get_source/is_package give None/None/False for a built-in name and ImportError(repr(x) + ' is not a built-in module', name=x) otherwise, non-str included; create_module raises that ImportError for a non-built-in spec.name before calling _imp.create_builtin."
+    source := "Lib/importlib/_bootstrap.py:502-510, 892-939"
+    status := .proven, prop := ``Spec.BuiltinImporterRules, thm := some ``Spec.builtinImporterRules_proven
+    notes := "Assumes bool(False) is False. BuiltinImporter.exec_module (a call to _imp.exec_builtin) is not modelled." },
+  { id := "importsys-requires-frozen", pyFile := "Lib/importlib/_bootstrap.py"
+    pyFns := ["_requires_frozen", "FrozenImporter.get_source"]
+    statement := "For any object x: FrozenImporter.get_source raises TypeError from _imp.is_frozen for a non-str (unlike _requires_builtin), ImportError(repr(x) + ' is not a frozen module', name=x) for a str that is not frozen, and returns None for a frozen name."
+    source := "Lib/importlib/_bootstrap.py:513-521, 1103-1107"
+    status := .proven, prop := ``Spec.RequiresFrozenRules, thm := some ``Spec.requiresFrozenRules_proven },
+  { id := "importsys-pyc-uint", pyFile := "Lib/importlib/_bootstrap_external.py"
+    pyFns := ["_pack_uint32", "_unpack_uint32", "_unpack_uint64", "_unpack_uint16"]
+    statement := "For every int n, _unpack_uint32(_pack_uint32(n)) == n & 0xFFFFFFFF and int()'s exception propagates; for every 4-byte d, _pack_uint32(_unpack_uint32(d)) == d; each unpacker raises AssertionError for a wrong length and reads little-endian (64 = 32 + 2**32*32, 32 = 16 + 2**16*16), below 2**(8k)."
+    source := "round trip; Lib/importlib/_bootstrap_external.py:79-97"
+    status := .proven, prop := ``Pyc.PycUint, thm := some ``Pyc.pycUint_proven },
+  { id := "importsys-pyc-timestamp", pyFile := "Lib/importlib/_bootstrap_external.py"
+    pyFns := ["_code_to_timestamp_pyc", "_classify_pyc", "_validate_timestamp_pyc"]
+    statement := "For every int mtime, source_size and body, _code_to_timestamp_pyc writes MAGIC, zero flags, mtime and source_size mod 2**32 and the body; _classify_pyc gives flags 0 for it; _validate_timestamp_pyc accepts exactly matching mtime and (None or matching) size mod 2**32, else ImportError('bytecode is stale for NAME'); fewer than 12 bytes is AssertionError, non-int mtime TypeError; _classify_pyc checks magic, then length (EOFError below 16), then flags."
+    source := "PEP 552 round trip; Lib/importlib/_bootstrap_external.py:413-471, 511-518"
+    status := .proven, prop := ``Pyc.PycTimestamp, thm := some ``Pyc.pycTimestamp_proven },
+  { id := "importsys-pyc-hash", pyFile := "Lib/importlib/_bootstrap_external.py"
+    pyFns := ["_code_to_hash_pyc", "_validate_hash_pyc", "_classify_pyc"]
+    statement := "For every int checked, 8-byte hash and body, _code_to_hash_pyc writes MAGIC, flags (1 | checked << 1) & 0xFFFFFFFF, the hash and body; _classify_pyc returns those flags when they fit in two bits and raises ImportError('invalid flags F in NAME') otherwise; _validate_hash_pyc accepts exactly the recorded hash; a non-8-byte hash is AssertionError and a non-int checked TypeError before anything is written."
+    source := "PEP 552 round trip; Lib/importlib/_bootstrap_external.py:474-495, 521-529"
+    status := .proven, prop := ``Pyc.PycHash, thm := some ``Pyc.pycHash_proven },
+  { id := "importsys-compile-bytecode", pyFile := "Lib/importlib/_bootstrap_external.py"
+    pyFns := ["_compile_bytecode"]
+    statement := "For every outcome of marshal.loads(data): its exception propagates; a code object is returned with co_filename replaced by source_path when given; any other object raises ImportError('Non-code object in BYTECODE_PATH', name=name)."
+    source := "Lib/importlib/_bootstrap_external.py:498-508"
+    status := .proven, prop := ``Pyc.CompileBytecode, thm := some ``Pyc.compileBytecode_proven
+    notes := "_imp._fix_co_filename is modelled as replacing co_filename." },
+  { id := "importsys-cache-from-source", pyFile := "Lib/importlib/_bootstrap_external.py"
+    pyFns := ["cache_from_source"]
+    statement := "For every interpreter state (cache_tag, sys.flags.optimize, sys.pycache_prefix, cwd), path and optimization: bytes and non-path arguments fail first, then NotImplementedError for a None cache_tag, then str(optimization)'s exception, then ValueError('O is not alphanumeric'); otherwise the name is (base or rest) + sep + tag [+ '.opt-' + O] + '.pyc' joined to head/__pycache__, or under the prefix with abspath(head) stripped of its drive and leading '/'."
+    source := "PEP 3147, PEP 488; Lib/importlib/_bootstrap_external.py:239-296"
+    status := .proven, prop := ``CachePath.CacheFromSourceRules, thm := some ``CachePath.cacheFromSourceRules_proven
+    notes := "POSIX (path_separators '/'). _path_split, _path_join and _path_abspath are mirrored but stated through, not characterized." },
+  { id := "importsys-source-from-cache", pyFile := "Lib/importlib/_bootstrap_external.py"
+    pyFns := ["source_from_cache"]
+    statement := "For every interpreter state and path: NotImplementedError for a None cache_tag before the path is read, then bytes/non-path errors; a head under the pycache prefix loses the prefix, else it must end in __pycache__ (ValueError '__pycache__ not bottom-level directory in PATH'); then the dot count must be 2 or 3, a 3-dot name needs 'opt-' then an alnum level, each with its own ValueError, and the result is directory + name.partition('.')[0] + '.py'."
+    source := "Lib/importlib/_bootstrap_external.py:299-336"
+    status := .proven, prop := ``CachePath.SourceFromCacheRules, thm := some ``CachePath.sourceFromCacheRules_proven
+    notes := "POSIX." },
+  { id := "importsys-get-sourcefile", pyFile := "Lib/importlib/_bootstrap_external.py"
+    pyFns := ["_get_sourcefile"]
+    statement := "For every interpreter state, _path_isfile oracle and str path: '' gives None; no stem or an extension whose lowered [-3:-1] is not 'py' returns the path; otherwise source_from_cache(path), or path[:-1] when it raises NotImplementedError or ValueError (other exceptions propagate), is returned if _path_isfile says so, else the bytecode path."
+    source := "Lib/importlib/_bootstrap_external.py:339-355"
+    status := .proven, prop := ``CachePath.GetSourcefileRules, thm := some ``CachePath.getSourcefileRules_proven },
+  { id := "importsys-get-cached", pyFile := "Lib/importlib/_bootstrap_external.py"
+    pyFns := ["_get_cached", "ModuleSpec.cached"]
+    statement := "_get_cached: a .py name gives cache_from_source(name) with NotImplementedError mapped to None and other exceptions propagating, a .pyc name is returned, anything else gives None. The ModuleSpec.cached getter returns a set _cached unchanged, else with _set_fileattr and a str origin computes, stores and returns _get_cached(origin), raises AttributeError for a non-str origin with _set_fileattr, and gives None otherwise."
+    source := "Lib/importlib/_bootstrap_external.py:358-367, Lib/importlib/_bootstrap.py:616-627"
+    status := .proven, prop := ``CachePath.GetCachedRules, thm := some ``CachePath.getCachedRules_proven
+    notes := "POSIX suffix lists; the cached setter is the plain store at :626-627." },
+  { id := "importsys-cache-roundtrip", pyFile := "Lib/importlib/_bootstrap_external.py"
+    pyFns := ["cache_from_source", "source_from_cache", "_path_split", "_path_join"]
+    statement := "With the default tag, no pycache_prefix and -O0, source_from_cache(cache_from_source(D + '/' + S + '.py')) == D + '/' + S + '.py' for every directory D and non-empty dot-free stem S."
+    source := "PEP 3147; importlib.util.source_from_cache docs"
+    status := .refuted, prop := ``CachePath.CacheRoundtrip, thm := some ``CachePath.cacheRoundtrip_refuted
+    bug := some "importsys-cache-from-source-root-dir"
+    notes := "/b.py: cache_from_source gives '__pycache__/b.cpython-315.pyc' (relative), source_from_cache gives 'b.py'." },
+  { id := "importsys-cache-roundtrip-dotted", pyFile := "Lib/importlib/_bootstrap_external.py"
+    pyFns := ["cache_from_source", "source_from_cache"]
+    statement := "With the default tag, no pycache_prefix and -O0, the round trip holds for a non-empty directory and any non-empty stem without '/', dotted stems included (cache_from_source accepts them since bpo-22966)."
+    source := "PEP 3147; importlib.util.source_from_cache docs"
+    status := .refuted, prop := ``CachePath.CacheRoundtripDotted, thm := some ``CachePath.cacheRoundtripDotted_refuted
+    bug := some "importsys-source-from-cache-dotted-stem"
+    notes := "d/a.b.py: source_from_cache raises ValueError(\"optimization portion of filename does not start with 'opt-'\")." }
 ]
 
 end PyLean.ImportSys

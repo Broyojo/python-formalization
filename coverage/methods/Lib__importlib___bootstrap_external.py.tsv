@@ -1,12 +1,12 @@
 file	line	endline	name	signature	status	entry	note
 Lib/importlib/_bootstrap_external.py	60	74	_make_relax_case	_make_relax_case()	todo		
-Lib/importlib/_bootstrap_external.py	79	81	_pack_uint32	_pack_uint32(x)	todo		
-Lib/importlib/_bootstrap_external.py	84	87	_unpack_uint64	_unpack_uint64(data)	todo		
-Lib/importlib/_bootstrap_external.py	89	92	_unpack_uint32	_unpack_uint32(data)	todo		
-Lib/importlib/_bootstrap_external.py	94	97	_unpack_uint16	_unpack_uint16(data)	todo		
+Lib/importlib/_bootstrap_external.py	79	81	_pack_uint32	_pack_uint32(x)	modelled	importsys-pyc-uint	
+Lib/importlib/_bootstrap_external.py	84	87	_unpack_uint64	_unpack_uint64(data)	modelled	importsys-pyc-uint	
+Lib/importlib/_bootstrap_external.py	89	92	_unpack_uint32	_unpack_uint32(data)	modelled	importsys-pyc-uint	
+Lib/importlib/_bootstrap_external.py	94	97	_unpack_uint16	_unpack_uint16(data)	modelled	importsys-pyc-uint	
 Lib/importlib/_bootstrap_external.py	101	128	_path_join	_path_join(*path_parts)	todo		
-Lib/importlib/_bootstrap_external.py	131	134	_path_join	_path_join(*path_parts)	todo		
-Lib/importlib/_bootstrap_external.py	137	142	_path_split	_path_split(path)	todo		
+Lib/importlib/_bootstrap_external.py	131	134	_path_join	_path_join(*path_parts)	modelled	importsys-cache-roundtrip	
+Lib/importlib/_bootstrap_external.py	137	142	_path_split	_path_split(path)	modelled	importsys-cache-roundtrip	
 Lib/importlib/_bootstrap_external.py	145	152	_path_stat	_path_stat(path)	todo		
 Lib/importlib/_bootstrap_external.py	155	161	_path_is_mode_type	_path_is_mode_type(path, mode)	todo		
 Lib/importlib/_bootstrap_external.py	164	166	_path_isfile	_path_isfile(path)	todo		
@@ -15,18 +15,18 @@ Lib/importlib/_bootstrap_external.py	177	182	_path_isabs	_path_isabs(path)	todo
 Lib/importlib/_bootstrap_external.py	185	187	_path_isabs	_path_isabs(path)	todo		
 Lib/importlib/_bootstrap_external.py	190	197	_path_abspath	_path_abspath(path)	todo		
 Lib/importlib/_bootstrap_external.py	200	219	_write_atomic	_write_atomic(path, data, mode=438)	todo		
-Lib/importlib/_bootstrap_external.py	239	296	cache_from_source	cache_from_source(path, *, optimization=None)	todo		changed-in-3.15:
-Lib/importlib/_bootstrap_external.py	299	336	source_from_cache	source_from_cache(path)	todo		
-Lib/importlib/_bootstrap_external.py	339	355	_get_sourcefile	_get_sourcefile(bytecode_path)	todo		
-Lib/importlib/_bootstrap_external.py	358	367	_get_cached	_get_cached(filename)	todo		
+Lib/importlib/_bootstrap_external.py	239	296	cache_from_source	cache_from_source(path, *, optimization=None)	modelled	importsys-cache-from-source,importsys-cache-roundtrip,importsys-cache-roundtrip-dotted	
+Lib/importlib/_bootstrap_external.py	299	336	source_from_cache	source_from_cache(path)	modelled	importsys-cache-roundtrip,importsys-cache-roundtrip-dotted,importsys-source-from-cache	
+Lib/importlib/_bootstrap_external.py	339	355	_get_sourcefile	_get_sourcefile(bytecode_path)	modelled	importsys-get-sourcefile	
+Lib/importlib/_bootstrap_external.py	358	367	_get_cached	_get_cached(filename)	modelled	importsys-get-cached	
 Lib/importlib/_bootstrap_external.py	370	379	_calc_mode	_calc_mode(path)	todo		
 Lib/importlib/_bootstrap_external.py	382	410	_check_name	_check_name(method)	todo		
-Lib/importlib/_bootstrap_external.py	413	443	_classify_pyc	_classify_pyc(data, name, exc_details)	todo		
-Lib/importlib/_bootstrap_external.py	446	471	_validate_timestamp_pyc	_validate_timestamp_pyc(data, source_mtime, source_size, name, exc_details)	todo		
-Lib/importlib/_bootstrap_external.py	474	495	_validate_hash_pyc	_validate_hash_pyc(data, source_hash, name, exc_details)	todo		
-Lib/importlib/_bootstrap_external.py	498	508	_compile_bytecode	_compile_bytecode(data, name=None, bytecode_path=None, source_path=None)	todo		
-Lib/importlib/_bootstrap_external.py	511	518	_code_to_timestamp_pyc	_code_to_timestamp_pyc(code, mtime=0, source_size=0)	todo		
-Lib/importlib/_bootstrap_external.py	521	529	_code_to_hash_pyc	_code_to_hash_pyc(code, source_hash, checked=True)	todo		
+Lib/importlib/_bootstrap_external.py	413	443	_classify_pyc	_classify_pyc(data, name, exc_details)	modelled	importsys-pyc-hash,importsys-pyc-timestamp	
+Lib/importlib/_bootstrap_external.py	446	471	_validate_timestamp_pyc	_validate_timestamp_pyc(data, source_mtime, source_size, name, exc_details)	modelled	importsys-pyc-timestamp	
+Lib/importlib/_bootstrap_external.py	474	495	_validate_hash_pyc	_validate_hash_pyc(data, source_hash, name, exc_details)	modelled	importsys-pyc-hash	
+Lib/importlib/_bootstrap_external.py	498	508	_compile_bytecode	_compile_bytecode(data, name=None, bytecode_path=None, source_path=None)	modelled	importsys-compile-bytecode	
+Lib/importlib/_bootstrap_external.py	511	518	_code_to_timestamp_pyc	_code_to_timestamp_pyc(code, mtime=0, source_size=0)	modelled	importsys-pyc-timestamp	
+Lib/importlib/_bootstrap_external.py	521	529	_code_to_hash_pyc	_code_to_hash_pyc(code, source_hash, checked=True)	modelled	importsys-pyc-hash	
 Lib/importlib/_bootstrap_external.py	532	540	decode_source	decode_source(source_bytes)	todo		changed-in-3.15:
 Lib/importlib/_bootstrap_external.py	548	615	spec_from_file_location	spec_from_file_location(name, location=None, *, loader=None, submodule_search_locations=_POPULATE)	todo		
 Lib/importlib/_bootstrap_external.py	618	667	_bless_my_loader	_bless_my_loader(module_globals)	todo		changed-in-3.15:
