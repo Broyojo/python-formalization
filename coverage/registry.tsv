@@ -2132,6 +2132,9 @@ unicodeobj-codec-utf32-encode-std-handlers	proven	Objects/unicodeobject.c	_PyUni
 unicodeobj-codec-utf32-encode-std	proven	Objects/unicodeobject.c	_PyUnicode_EncodeUTF32
 unicodeobj-find-first-nonascii	proven	Objects/unicodeobject.c	find_first_nonascii,load_unaligned
 unicodeobj-ascii-decode	proven	Objects/unicodeobject.c	ascii_decode
+unicodeobj-codec-utf8-decode-exact	proven	Objects/unicodeobject.c	unicode_decode_utf8_impl
+unicodeobj-codec-utf8-decode-strict	proven	Objects/unicodeobject.c	unicode_decode_utf8_impl
+unicodeobj-codec-utf8-decode-std-handlers	proven	Objects/unicodeobject.c	unicode_decode_utf8_impl
 typeobj-c3-local-precedence	proven	Objects/typeobject.c	tail_contains,pmerge,mro_implementation_unlocked
 typeobj-c3-monotonic	proven	Objects/typeobject.c	pmerge,mro_implementation_unlocked
 typeobj-c3-monotonic-transitive	proven	Objects/typeobject.c	pmerge,mro_implementation_unlocked
