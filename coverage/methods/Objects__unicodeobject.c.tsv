@@ -126,12 +126,12 @@ Objects/unicodeobject.c	4823	4910	_PyUnicode_EncodeUTF7	_PyUnicode_EncodeUTF7(Py
 Objects/unicodeobject.c	4921	4926	PyUnicode_DecodeUTF8	PyUnicode_DecodeUTF8(const char *s, Py_ssize_t size, const char *errors)	modelled	unicodeobj-decode-utf8-spec	
 Objects/unicodeobject.c	4962	4965	ctz	ctz(size_t v)	todo		
 Objects/unicodeobject.c	4969	4978	ctz	ctz(size_t v)	todo		
-Objects/unicodeobject.c	4986	5028	load_unaligned	load_unaligned(const unsigned char *p, size_t size)	todo		
-Objects/unicodeobject.c	5040	5100	find_first_nonascii	find_first_nonascii(const unsigned char *start, const unsigned char *end)	todo		
+Objects/unicodeobject.c	4986	5028	load_unaligned	load_unaligned(const unsigned char *p, size_t size)	modelled	unicodeobj-find-first-nonascii	
+Objects/unicodeobject.c	5040	5100	find_first_nonascii	find_first_nonascii(const unsigned char *start, const unsigned char *end)	modelled	unicodeobj-find-first-nonascii	
 Objects/unicodeobject.c	5103	5107	scalar_utf8_start_char	scalar_utf8_start_char(unsigned int ch)	todo		
 Objects/unicodeobject.c	5110	5113	vector_utf8_start_chars	vector_utf8_start_chars(size_t v)	todo		
 Objects/unicodeobject.c	5118	5151	utf8_count_codepoints	utf8_count_codepoints(const unsigned char *s, const unsigned char *end)	todo		
-Objects/unicodeobject.c	5154	5184	ascii_decode	ascii_decode(const char *start, const char *end, Py_UCS1 *dest)	todo		
+Objects/unicodeobject.c	5154	5184	ascii_decode	ascii_decode(const char *start, const char *end, Py_UCS1 *dest)	modelled	unicodeobj-ascii-decode	
 Objects/unicodeobject.c	5187	5306	unicode_decode_utf8_impl	unicode_decode_utf8_impl(_PyUnicodeWriter *writer, const char *starts, const char *s, const char *end, _Py_error_handler error_handler, const char *errors, Py_ssize_t *consumed)	todo		review: Utf8Chunks and Utf8StdIsCallback compare the loop only with itself (two chunks against one, inline handlers against the same spans via callback), so a wrong startinpos/endinpos at :5219-5239 or wrong text passes both.
 Objects/unicodeobject.c	5310	5399	unicode_decode_utf8	unicode_decode_utf8(const char *s, Py_ssize_t size, _Py_error_handler error_handler, const char *errors, Py_ssize_t *consumed)	modelled	unicodeobj-decode-utf8-spec	
 Objects/unicodeobject.c	5404	5441	_PyUnicode_DecodeUTF8Writer	_PyUnicode_DecodeUTF8Writer(_PyUnicodeWriter *writer, const char *s, Py_ssize_t size, _Py_error_handler error_handler, const char *errors, Py_ssize_t *consumed)	modelled	unicodeobj-writer-decode-any-handler	

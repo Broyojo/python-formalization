@@ -1,6 +1,7 @@
 import PyLean.Registry
 import PyLean.UnicodeObj.CodecWideDec
 import PyLean.UnicodeObj.CodecWideHandler
+import PyLean.UnicodeObj.CodecAsciiWord
 
 /-! Registry entries for the 3.15.2 UTF-16 and UTF-32 encoders and decoders
 (CodecWideEnc.lean, CodecWideDec.lean). -/
@@ -8,6 +9,7 @@ import PyLean.UnicodeObj.CodecWideHandler
 namespace PyLean.UnicodeObj
 
 open PyLean.Registry
+open PyLean.UnicodeObj.AsciiWord (FindFirstNonasciiSpec findFirstNonascii_proven AsciiDecodeWordSpec asciiDecodeW_proven)
 
 def wideEntries : List Entry := [
   { id := "unicodeobj-codec-utf16-encode-fits", pyFile := "Objects/unicodeobject.c"
@@ -97,7 +99,18 @@ def wideEntries : List Entry := [
     pyFns := ["_PyUnicode_EncodeUTF32"]
     statement := "The general form behind utf32-encode-std-handlers, for any standard handler that replaces each surrogate on its own."
     source := "codecs docs: error handlers"
-    status := .proven, prop := ``Utf32EncodeStd, thm := some ``utf32EncodeStd_proven }
+    status := .proven, prop := ``Utf32EncodeStd, thm := some ``utf32EncodeStd_proven },
+  { id := "unicodeobj-find-first-nonascii", pyFile := "Objects/unicodeobject.c"
+    pyFns := ["find_first_nonascii", "load_unaligned"]
+    statement := "find_first_nonascii, at the word level of a 64-bit little-endian build (first unaligned 8-byte read, realignment to the next multiple of 8, the aligned word loop, the load_unaligned tail, ASCII_CHAR_MASK and (ctz(u) - 7) / 8), returns the index of the first byte >= 0x80, or the length when there is none, for every byte string and every start address."
+    source := "the function's comment, unicodeobject.c:5030-5038"
+    status := .proven, prop := ``FindFirstNonasciiSpec, thm := some ``findFirstNonascii_proven
+    notes := "Scope: the `#else` branches (big-endian, no ctz) are not compiled on 64-bit little-endian builds and are not modelled." },
+  { id := "unicodeobj-ascii-decode", pyFile := "Objects/unicodeobject.c"
+    pyFns := ["ascii_decode"]
+    statement := "ascii_decode returns the length of the ASCII prefix and writes exactly those bytes to dest, through its aligned word-and-byte loops when start and dest are both 8-aligned and through find_first_nonascii otherwise, for every byte string and every pair of addresses."
+    source := "invariant: the fast paths agree with the byte-level definition"
+    status := .proven, prop := ``AsciiDecodeWordSpec, thm := some ``asciiDecodeW_proven }
 ]
 
 end PyLean.UnicodeObj
