@@ -3725,6 +3725,17 @@ textlibs-email-extended-attribute	proven	Lib/email/_header_value_parser.py	get_e
 textlibs-email-atom	proven	Lib/email/_header_value_parser.py	get_atom,get_atext,get_cfws
 textlibs-email-local-part-rest	refuted	Lib/email/_header_value_parser.py	get_local_part
 textlibs-email-addr-spec-rest	refuted	Lib/email/_header_value_parser.py	get_addr_spec
+textlibs-email-dot-atom	proven	Lib/email/_header_value_parser.py	get_dot_atom,get_dot_atom_text,get_cfws
+textlibs-email-word	proven	Lib/email/_header_value_parser.py	get_word,get_atom,get_quoted_string,get_cfws
+textlibs-email-domain-literal	proven	Lib/email/_header_value_parser.py	get_domain_literal,_check_for_early_dl_end,get_dtext,get_fws,get_cfws
+textlibs-email-domain	proven	Lib/email/_header_value_parser.py	get_domain,get_dot_atom,get_atom,get_domain_literal,get_cfws
+textlibs-email-angle-addr-rest	refuted	Lib/email/_header_value_parser.py	get_angle_addr
+textlibs-email-name-addr-rest	refuted	Lib/email/_header_value_parser.py	get_name_addr
+textlibs-email-mailbox-rest	refuted	Lib/email/_header_value_parser.py	get_mailbox
+textlibs-email-mailbox-list-rest	refuted	Lib/email/_header_value_parser.py	get_mailbox_list
+textlibs-email-group-list-rest	refuted	Lib/email/_header_value_parser.py	get_group_list
+textlibs-email-address-rest	refuted	Lib/email/_header_value_parser.py	get_address
+textlibs-email-value	proven	Lib/email/_header_value_parser.py	get_value,get_quoted_string,get_extended_attribute,get_cfws
 textlibs-plist-loads-binary-invalid-only	proven	Lib/plistlib.py	loads,load,_BinaryPlistParser.parse,_BinaryPlistParser._read_object,_BinaryPlistParser._get_size,_BinaryPlistParser._read,_BinaryPlistParser._read_ints,_BinaryPlistParser._read_refs,InvalidFileException.__init__
 textlibs-plist-loads-nesting-depth	refuted	Lib/plistlib.py	_BinaryPlistParser._read_object,_BinaryPlistParser.parse
 textlibs-plist-binary-round-trip	proven	Lib/plistlib.py	dumps,dump,loads,load,_BinaryPlistWriter.write,_BinaryPlistWriter._flatten,_BinaryPlistWriter._getrefnum,_BinaryPlistWriter._write_size,_BinaryPlistWriter._write_object,_BinaryPlistParser.parse,_BinaryPlistParser._read_object,_BinaryPlistParser._get_size,_BinaryPlistParser._read,_BinaryPlistParser._read_ints,_BinaryPlistParser._read_refs

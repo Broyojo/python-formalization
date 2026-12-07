@@ -103,26 +103,26 @@ Lib/email/_header_value_parser.py	1311	1322	get_cfws	get_cfws(value)	modelled	te
 Lib/email/_header_value_parser.py	1324	1340	get_quoted_string	get_quoted_string(value)	modelled	textlibs-email-quoted-string-reparse	
 Lib/email/_header_value_parser.py	1342	1367	get_atom	get_atom(value)	modelled	textlibs-email-atom	
 Lib/email/_header_value_parser.py	1369	1386	get_dot_atom_text	get_dot_atom_text(value)	modelled	textlibs-email-dot-atom-text	
-Lib/email/_header_value_parser.py	1388	1411	get_dot_atom	get_dot_atom(value)	todo		
-Lib/email/_header_value_parser.py	1413	1445	get_word	get_word(value)	todo		
+Lib/email/_header_value_parser.py	1388	1411	get_dot_atom	get_dot_atom(value)	modelled	textlibs-email-domain,textlibs-email-dot-atom	
+Lib/email/_header_value_parser.py	1413	1445	get_word	get_word(value)	modelled	textlibs-email-word	
 Lib/email/_header_value_parser.py	1447	1493	get_phrase	get_phrase(value)	todo		
 Lib/email/_header_value_parser.py	1495	1527	get_local_part	get_local_part(value)	modelled	textlibs-email-local-part-rest	
 Lib/email/_header_value_parser.py	1529	1579	get_obs_local_part	get_obs_local_part(value)	todo		
 Lib/email/_header_value_parser.py	1581	1599	get_dtext	get_dtext(value)	modelled	textlibs-email-dtext-qp-defect	
-Lib/email/_header_value_parser.py	1601	1607	_check_for_early_dl_end	_check_for_early_dl_end(value, domain_literal)	todo		
-Lib/email/_header_value_parser.py	1609	1646	get_domain_literal	get_domain_literal(value)	todo		
-Lib/email/_header_value_parser.py	1648	1684	get_domain	get_domain(value)	todo		
+Lib/email/_header_value_parser.py	1601	1607	_check_for_early_dl_end	_check_for_early_dl_end(value, domain_literal)	modelled	textlibs-email-domain-literal	
+Lib/email/_header_value_parser.py	1609	1646	get_domain_literal	get_domain_literal(value)	modelled	textlibs-email-domain,textlibs-email-domain-literal	
+Lib/email/_header_value_parser.py	1648	1684	get_domain	get_domain(value)	modelled	textlibs-email-domain	
 Lib/email/_header_value_parser.py	1686	1700	get_addr_spec	get_addr_spec(value)	modelled	textlibs-email-addr-spec-rest	
 Lib/email/_header_value_parser.py	1702	1743	get_obs_route	get_obs_route(value)	todo		
-Lib/email/_header_value_parser.py	1745	1789	get_angle_addr	get_angle_addr(value)	todo		
+Lib/email/_header_value_parser.py	1745	1789	get_angle_addr	get_angle_addr(value)	modelled	textlibs-email-angle-addr-rest	
 Lib/email/_header_value_parser.py	1791	1803	get_display_name	get_display_name(value)	todo		
-Lib/email/_header_value_parser.py	1806	1840	get_name_addr	get_name_addr(value)	todo		
-Lib/email/_header_value_parser.py	1842	1861	get_mailbox	get_mailbox(value)	todo		
+Lib/email/_header_value_parser.py	1806	1840	get_name_addr	get_name_addr(value)	modelled	textlibs-email-name-addr-rest	
+Lib/email/_header_value_parser.py	1842	1861	get_mailbox	get_mailbox(value)	modelled	textlibs-email-mailbox-rest	
 Lib/email/_header_value_parser.py	1863	1879	get_invalid_mailbox	get_invalid_mailbox(value, endchars)	todo		
-Lib/email/_header_value_parser.py	1881	1935	get_mailbox_list	get_mailbox_list(value)	todo		
-Lib/email/_header_value_parser.py	1938	1973	get_group_list	get_group_list(value)	todo		
+Lib/email/_header_value_parser.py	1881	1935	get_mailbox_list	get_mailbox_list(value)	modelled	textlibs-email-mailbox-list-rest	
+Lib/email/_header_value_parser.py	1938	1973	get_group_list	get_group_list(value)	modelled	textlibs-email-group-list-rest	
 Lib/email/_header_value_parser.py	1975	2003	get_group	get_group(value)	todo		
-Lib/email/_header_value_parser.py	2005	2032	get_address	get_address(value)	todo		
+Lib/email/_header_value_parser.py	2005	2032	get_address	get_address(value)	modelled	textlibs-email-address-rest	
 Lib/email/_header_value_parser.py	2034	2084	get_address_list	get_address_list(value)	todo		
 Lib/email/_header_value_parser.py	2087	2107	get_no_fold_literal	get_no_fold_literal(value)	modelled	textlibs-email-msgid-no-fold-literal-space	
 Lib/email/_header_value_parser.py	2109	2175	get_msg_id	get_msg_id(value)	modelled	textlibs-email-msgid-no-fold-literal-space	
@@ -137,7 +137,7 @@ Lib/email/_header_value_parser.py	2379	2400	get_attribute	get_attribute(value)	m
 Lib/email/_header_value_parser.py	2402	2418	get_extended_attrtext	get_extended_attrtext(value)	modelled	textlibs-email-extended-attribute,textlibs-email-run-extended-attrtext	
 Lib/email/_header_value_parser.py	2420	2440	get_extended_attribute	get_extended_attribute(value)	modelled	textlibs-email-extended-attribute	
 Lib/email/_header_value_parser.py	2442	2469	get_section	get_section(value)	modelled	textlibs-email-section-nondecimal-digit	
-Lib/email/_header_value_parser.py	2472	2492	get_value	get_value(value)	todo		
+Lib/email/_header_value_parser.py	2472	2492	get_value	get_value(value)	modelled	textlibs-email-value	
 Lib/email/_header_value_parser.py	2494	2633	get_parameter	get_parameter(value)	modelled	textlibs-email-param-extended-marker-at-end	
 Lib/email/_header_value_parser.py	2635	2685	parse_mime_parameters	parse_mime_parameters(value)	modelled	textlibs-email-param-extended-marker-at-end	
 Lib/email/_header_value_parser.py	2687	2701	_find_mime_parameters	_find_mime_parameters(tokenlist, value)	todo		

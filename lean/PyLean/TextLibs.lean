@@ -45,6 +45,9 @@ import PyLean.TextLibs.TomlLoads
 import PyLean.TextLibs.TomlInline
 import PyLean.TextLibs.EmailEw2
 import PyLean.TextLibs.EmailTokens
+import PyLean.TextLibs.EmailDomain
+import PyLean.TextLibs.EmailAddrRest
+import PyLean.TextLibs.EmailValue
 import PyLean.TextLibs.ReEngineFast
 import PyLean.TextLibs.PlistDate
 
@@ -2533,6 +2536,89 @@ def entries : List Entry := [
     prop := ``PyLean.TextLibs.Email.AddrSpecRest, thm := some ``PyLean.TextLibs.Email.addrSpecRest_refuted
     bug := some "textlibs-email-local-part-decoded-reparse"
     notes := "'=?utf-8?q?a=40evil.com=3E?=x' gives the addr-spec a@evil.com and the remainder '>x' (addrSpec_decoded_rest); '=?utf-8?q?a=40evil.com?=x' gives the addr-spec 'a@evil.comx', a domain that is not in the header (addrSpec_decoded_domain)." }
+,
+  { id := "textlibs-email-dot-atom", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["get_dot_atom", "get_dot_atom_text", "get_cfws"]
+    statement := "For every _ew.decode, optional CFWS before and after and rest r: atext runs w.x1...xk (not starting with =?, or get_encoded_word raises HeaderParseError on the value) followed by the CFWS and r (with no CFWS after, r empty or an ATOM_ENDS character other than '.') give r and the DotAtom of [pre's CFWSList,] the DotAtomText of the runs [, post's CFWSList]; the runs followed by '.' and then nothing or an ATOM_ENDS character raise \"expected atom at end of dot-atom-text but found '.<rest>'\"; a value starting with =? on which get_encoded_word returns (t, post + r) gives r and the DotAtom of [pre's CFWSList,] t [, post's CFWSList]; another exception of get_encoded_word propagates; the empty value raises IndexError; after the optional CFWS, nothing or an ATOM_ENDS character raises \"expected atom at a start of dot-atom-text but found '<rest>'\". Fuel above the number of runs and the CFWS length suffices."
+    source := "docstring :1389-1392 (dot-atom = [CFWS] dot-atom-text [CFWS]; an encoded word in its place); :1394-1411", status := .proven
+    prop := ``PyLean.TextLibs.Email.DotAtomSpec, thm := some ``PyLean.TextLibs.Email.dotAtomSpec_proven
+    notes := "EmailWords.lean. Every branch of :1395-1410 is pinned: value[0] (IndexError on ''), the CFWS leader, the =? test, the HeaderParseError fallback to get_dot_atom_text, propagation of other exceptions, the trailing CFWS. get_encoded_word is a callee taken as given (textlibs-email-encoded-word-spec)." }
+,
+  { id := "textlibs-email-word", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["get_word", "get_atom", "get_quoted_string", "get_cfws"]
+    statement := "For every _ew.decode, optional CFWS before and after and rest r: the empty value raises IndexError; CFWS and nothing raises \"Expected 'atom' or 'quoted-string' but found nothing.\"; after the optional CFWS a special other than '\"' raises \"Expected 'atom' or 'quoted-string' but found '<rest>'\"; an atext run (or an encoded word get_encoded_word parses) gives r and the Atom of [pre's CFWSList,] the atext terminal (with its _validate_xtext defects) or encoded word [, post's CFWSList], and another exception of get_encoded_word propagates; quote_string(s) for any text s, with no encoded word that decodes, gives r and the QuotedString of [pre's CFWSList,] a bare quoted string whose str() is quote_string(s) and whose value is s [, post's CFWSList]."
+    source := "docstring :1414-1428 (word = atom / quoted-string; leading CFWS spliced into the sub-token; HeaderParseError before the next special); :1429-1445", status := .proven
+    prop := ``PyLean.TextLibs.Email.WordSpec, thm := some ``PyLean.TextLibs.Email.wordSpec_proven
+    notes := "EmailWords.lean. The leader splice token[:0] = [leader] (:1443-1444) is pinned by the CFWSList appearing first inside the Atom/QuotedString; with a decoding encoded word inside the quotes see textlibs-email-quoted-string-reparse." }
+,
+  { id := "textlibs-email-domain-literal", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["get_domain_literal", "_check_for_early_dl_end", "get_dtext", "get_fws", "get_cfws"]
+    statement := "For every optional CFWS pre before '[' and post after ']', optional whitespace runs w1, w2 and dtext run d (no space, tab, bracket or backslash; d not starting with whitespace after w1; no w2 after an empty d) and rest r: pre + '[' + w1 + d + w2 + ']' + post + r gives r and the DomainLiteral of [pre's CFWSList,] '[', [WhiteSpaceTerminal(w1),] ValueTerminal(d, 'ptext') with its _validate_xtext defects, [WhiteSpaceTerminal(w2),] ']' [, post's CFWSList]; a value ending after '[' or after the parts gets 'end of input inside domain-literal' and the ']' terminal with an empty rest; the parts followed by a character other than ']' ('[' with no w2, any non-space after w2) raise \"expected ']' at end of domain-literal but found '<rest>'\"; '' raises IndexError, CFWS and nothing \"expected domain-literal\", another first character \"expected '[' at start of domain-literal but found '<rest>'\"."
+    source := "docstring :1610 (domain-literal = [CFWS] '[' *([FWS] dtext) [FWS] ']' [CFWS]); :1601-1607, :1613-1646", status := .proven
+    prop := ``PyLean.TextLibs.Email.DomainLiteralSpec, thm := some ``PyLean.TextLibs.Email.domainLiteralSpec_proven
+    notes := "EmailDomain.lean. get_dtext is called once (:1631), so only one dtext run is read: '[a b]' raises \"expected ']' ... found 'b]'\" on 3.15.2 although the docstring grammar allows FWS between dtext characters; the statement records what the code accepts and the exact error for the rest. Quoted pairs inside the literal are get_dtext's (textlibs-email-dtext-qp-defect)." }
+,
+  { id := "textlibs-email-domain", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["get_domain", "get_dot_atom", "get_atom", "get_domain_literal", "get_cfws"]
+    statement := "For every _ew.decode, optional CFWS pre and rest r: CFWS and nothing raises \"expected domain but found ''\"; a domain literal gives the Domain of the DomainLiteral with pre's CFWSList spliced in; a dot-atom (runs w.x1...xk, then CFWS post) followed by a rest starting with neither '.' nor '@' gives the Domain of the DotAtom with pre spliced in, and followed by '@' raises 'Invalid Domain'; an obs-domain (such a dot-atom with non-empty post, then '.' atom pieces, each [CFWS] atext [CFWS]) gives a Domain with the defect 'domain is not a dot-atom (contains CFWS)' whose elements are the dot-atom's elements followed by DOT and the Atom of each piece; a run w on which get_dot_atom raises HeaderParseError, followed by pieces, gives the Domain (same defect) of the Atom of w and then DOT and each piece's Atom."
+    source := "docstring :1649-1651 (domain = dot-atom / domain-literal / obs-domain; obs-domain = atom *('.' atom)); :1652-1684", status := .proven
+    prop := ``PyLean.TextLibs.Email.DomainSpec, thm := some ``PyLean.TextLibs.Email.domainSpec_proven
+    notes := "EmailDomain.lean. Pins the '[' dispatch, the get_dot_atom/get_atom fallback (:1667-1671), the '@' check, the leader splice, domain[:] = domain[0] only for a dot-atom (:1677-1678, 'a . b' vs 'a. b' on 3.15.2) and the while loop. Encoded words in a domain are get_atom's/get_dot_atom's branch." }
+,
+  { id := "textlibs-email-angle-addr-rest", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["get_angle_addr"]
+    statement := "For every value and every _ew.decode that raises only what get_encoded_word catches, the remainder get_angle_addr returns is a suffix of the value."
+    source := "module comment :1000-1005 ('returns ... the unparsed remainder of the input string')", status := .refuted
+    prop := ``PyLean.TextLibs.Email.AngleAddrRest, thm := some ``PyLean.TextLibs.Email.angleAddrRest_refuted
+    bug := some "textlibs-email-local-part-decoded-reparse"
+    notes := "'<=?utf-8?q?a=40b=3B?=x>' (=3B is ';'): the addr-spec re-parses 'a@b;x', the domain stops at the decoded ';', get_angle_addr records a missing '>' and returns ';x>' (angleAddr_semi, EmailAddrRest.lean), as 3.15.2 does. Same defect as get_local_part (dup gh-152519)." }
+,
+  { id := "textlibs-email-name-addr-rest", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["get_name_addr"]
+    statement := "For every value and every _ew.decode that raises only what get_encoded_word catches, the remainder get_name_addr returns is a suffix of the value."
+    source := "module comment :1000-1005", status := .refuted
+    prop := ``PyLean.TextLibs.Email.NameAddrRest, thm := some ``PyLean.TextLibs.Email.nameAddrRest_refuted
+    bug := some "textlibs-email-local-part-decoded-reparse"
+    notes := "'<=?utf-8?q?a=40b=3B?=x>' returns ';x>' (nameAddr_semi)." }
+,
+  { id := "textlibs-email-mailbox-rest", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["get_mailbox"]
+    statement := "For every value and every _ew.decode that raises only what get_encoded_word catches, the remainder get_mailbox returns is a suffix of the value."
+    source := "module comment :1000-1005", status := .refuted
+    prop := ``PyLean.TextLibs.Email.MailboxRest, thm := some ``PyLean.TextLibs.Email.mailboxRest_refuted
+    bug := some "textlibs-email-local-part-decoded-reparse"
+    notes := "'=?utf-8?q?a=40evil.com=3E?=x': get_name_addr raises HeaderParseError, the get_addr_spec fallback (:1850-1856) gives the mailbox a@evil.com and the remainder '>x' (mailbox_gt)." }
+,
+  { id := "textlibs-email-mailbox-list-rest", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["get_mailbox_list"]
+    statement := "For every value and every _ew.decode that raises only what get_encoded_word catches, the remainder get_mailbox_list returns is a suffix of the value."
+    source := "module comment :1000-1005", status := .refuted
+    prop := ``PyLean.TextLibs.Email.MailboxListRest, thm := some ``PyLean.TextLibs.Email.mailboxListRest_refuted
+    bug := some "textlibs-email-local-part-decoded-reparse"
+    notes := "'=?utf-8?q?a=40b=3B?=x': the decoded ';' ends the mailbox list (:1895) and comes back as its remainder ';x' (mailboxList_semi)." }
+,
+  { id := "textlibs-email-group-list-rest", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["get_group_list"]
+    statement := "For every value and every _ew.decode that raises only what get_encoded_word catches, the remainder get_group_list returns is a suffix of the value."
+    source := "module comment :1000-1005", status := .refuted
+    prop := ``PyLean.TextLibs.Email.GroupListRest, thm := some ``PyLean.TextLibs.Email.groupListRest_refuted
+    bug := some "textlibs-email-local-part-decoded-reparse"
+    notes := "'=?utf-8?q?a=40b=3B?=x' returns ';x' (groupList_semi): a decoded ';' would end the group." }
+,
+  { id := "textlibs-email-address-rest", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["get_address"]
+    statement := "For every value and every _ew.decode that raises only what get_encoded_word catches, the remainder get_address returns is a suffix of the value."
+    source := "module comment :1000-1005", status := .refuted
+    prop := ``PyLean.TextLibs.Email.AddressRest, thm := some ``PyLean.TextLibs.Email.addressRest_refuted
+    bug := some "textlibs-email-local-part-decoded-reparse"
+    notes := "'=?utf-8?q?a=40evil.com=3E?=x': get_group raises HeaderParseError, get_mailbox returns the remainder '>x' (address_gt)." }
+,
+  { id := "textlibs-email-value", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["get_value", "get_quoted_string", "get_extended_attribute", "get_cfws"]
+    statement := "For every _ew.decode, optional CFWS before and after and rest r: '' raises \"Expected value but found end of string\"; CFWS and nothing raises \"Expected value but found only <the CFWS text>\"; quote_string(s) for any text s (no encoded word that decodes) gives r and the Value of the QuotedString of [pre's CFWSList,] a bare quoted string whose str() is quote_string(s) and whose value is s [, post's CFWSList]; a run m outside EXTENDED_ATTRIBUTE_ENDS gives r and the Value of the Attribute of [pre's CFWSList,] ValueTerminal(m, 'extended-attrtext') with its _validate_xtext defects [, post's CFWSList]; after the optional CFWS a character of EXTENDED_ATTRIBUTE_ENDS other than '\"' raises \"expected token but found '<rest>'\"."
+    source := "docstring :2473 (value = quoted-string / attribute); :2476-2492", status := .proven
+    prop := ``PyLean.TextLibs.Email.ValueSpec, thm := some ``PyLean.TextLibs.Email.valueSpec_proven
+    notes := "EmailValue.lean. Pins both empty-value messages (the second formats str() of the CFWSList), the '\"' dispatch, the extended-attribute branch and the leader splice token[:0] = [leader]." }
 ,
   { id := "textlibs-plist-loads-binary-invalid-only", pyFile := "Lib/plistlib.py"
     pyFns := ["loads", "load", "_BinaryPlistParser.parse", "_BinaryPlistParser._read_object",

@@ -4,7 +4,8 @@ priority: P2
 kind: wrong-result
 module: textlibs
 files: [Lib/email/_header_value_parser.py]
-functions: ["get_local_part", "get_addr_spec"]
+functions: ["get_local_part", "get_addr_spec", "get_angle_addr", "get_name_addr", "get_mailbox",
+  "get_mailbox_list", "get_group_list", "get_address"]
 summary: |
   For an obsolete local part, `get_local_part` re-parses `str(local_part) + value` with
   `get_obs_local_part` (:1518-1519). `str()` of an encoded word is its decoded text, so the
@@ -16,6 +17,11 @@ summary: |
   ObsoleteHeaderDefect ("local-part is not a dot-atom (contains CFWS)"). With `=3E` (`>`)
   decoded as well, `get_addr_spec` returns the remainder `>x`. Every getter is documented to
   return "the unparsed remainder of the input string" (:1000-1005).
+  The decoded text leaks into every getter above: with `=3B` (`;`), `get_angle_addr` and
+  `get_name_addr` on `<=?utf-8?q?a=40b=3B?=x>` return the remainder `;x>` (the angle address
+  records a missing `>`), and `get_mailbox_list` and `get_group_list` on `=?utf-8?q?a=40b=3B?=x`
+  stop at the decoded `;` (the group terminator) and return `;x`; `get_mailbox` and
+  `get_address` on `=?utf-8?q?a=40evil.com=3E?=x` return `>x`.
 likelihood: |
   Medium for crafted mail: the input is a single header token. The address a mail filter sees
   in the raw header (no `@` at all) differs from the one `headerregistry` reports
@@ -36,16 +42,28 @@ reproducer: |
   addrs = [(x.username, x.domain) for x in m['To'].addresses]
   print(repr(str(lp)), repr(rest), repr(str(a1)), repr(r1), repr(str(a2)), repr(r2), addrs,
         sys.version.split()[0])
+  semi, gt = '=?utf-8?q?a=40b=3B?=x', '=?utf-8?q?a=40evil.com=3E?=x'
+  above = [(P.get_angle_addr, '<' + semi + '>', ';x>'), (P.get_name_addr, '<' + semi + '>', ';x>'),
+           (P.get_mailbox, gt, '>x'), (P.get_mailbox_list, semi, ';x'), (P.get_group_list, semi, ';x'),
+           (P.get_address, gt, '>x')]
+  ok_above = True
+  for f, arg, want in above:
+      t, r = f(arg)
+      print(f.__name__, repr(arg), '->', repr(str(t)), repr(r))
+      ok_above = ok_above and r == want and not arg.endswith(r)
+  print(P._ew.decode('=?utf-8?q?a=40b=3B?='))
   if (not v.endswith(rest) and rest == '@evil.comx' and str(a1) == 'a@evil.comx'
-          and not '=?utf-8?q?a=40evil.com=3E?=x'.endswith(r2) and addrs == [('a', 'evil.comx')]):
+          and not '=?utf-8?q?a=40evil.com=3E?=x'.endswith(r2) and addrs == [('a', 'evil.comx')] and ok_above):
       print('REPRODUCED textlibs-email-local-part-decoded-reparse')
 expected: |
   The remainder is a suffix of the input; an encoded word in a local part is not decoded (or the
   address is reported invalid), and no domain is read from decoded text.
 observed: |
-  python3 3.15.2: 'a' '@evil.comx' 'a@evil.comx' '' 'a@evil.com' '>x' [('a', 'evil.comx')].
-  REPRODUCED.
-  main 3.16.0a2+dev (c76d734): the same. REPRODUCED.
+  python3 3.15.2: 'a' '@evil.comx' 'a@evil.comx' '' 'a@evil.com' '>x' [('a', 'evil.comx')];
+  get_angle_addr and get_name_addr '<a@b>' ';x>'; get_mailbox 'a@evil.com' '>x';
+  get_mailbox_list and get_group_list 'a@b' ';x'; get_address 'a@evil.com' '>x';
+  _ew.decode('=?utf-8?q?a=40b=3B?=') == ('a@b;', 'utf-8', '', []). REPRODUCED.
+  main 3.16.0a2+dev (c76d734, 2026-12-06): the same. REPRODUCED.
 promised_by: |
   Module comment Lib/email/_header_value_parser.py:1000-1005 (each get_XXX returns "the unparsed
   remainder of the input string"); RFC 2047 section 5 (no encoded words in an addr-spec).
@@ -67,4 +85,4 @@ duplicates: |
   addr-spec; rfc2047 local-part decoded (all empty with multi-word unquoted search);
   "encoded word" (found #152519); email address encoded word local part (found #152519, #136063,
   #122476). vendor/bugforge-results/README.md: no local-part entry.
-lean: lean/PyLean/TextLibs/EmailTokens.lean (LocalPartRest, localPartRest_refuted; AddrSpecRest, addrSpecRest_refuted; localPart_decoded_rest, addrSpec_decoded_domain, addrSpec_decoded_rest)
+lean: lean/PyLean/TextLibs/EmailTokens.lean (LocalPartRest, localPartRest_refuted; AddrSpecRest, addrSpecRest_refuted; localPart_decoded_rest, addrSpec_decoded_domain, addrSpec_decoded_rest); lean/PyLean/TextLibs/EmailAddrRest.lean (AngleAddrRest, NameAddrRest, MailboxRest, MailboxListRest, GroupListRest, AddressRest and their *_refuted)

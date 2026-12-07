@@ -4870,7 +4870,8 @@ EMAIL_EW = ["=?utf-8?q?a?=", "=?utf-8?q?a_b?=", "=?utf-8?b?YWI=?=", "=?us-ascii?
             "=?utf-8?q?=20a=20?=", "=?utf-8?b?YQ?=", "=?utf-8?q?\udcff?=", "=?utf-8?q?=?=41?=", "=?utf-8?q?a?=b",
             "=?unknown-8bit?q?=E9?=", "=?utf-8?q?\t?=", "=?utf-8?b?!!?=", "=?utf-8?q?=00=7F?=", "=?", "?=",
             "=?utf-8?Q?=3D=3Futf-8=3Fq=3Fb=3F=3D?=", "=?utf-8?q?x\ny?=", "=?utf-8?q?a b?=", "=?latin-1?q?=E9?=",
-            "=?utf-16?b?AA?=", "=?idna?q?a..b?=", "=?utf-8?q?\"?="]
+            "=?utf-16?b?AA?=", "=?idna?q?a..b?=", "=?utf-8?q?\"?=", "=?utf-8?q?a=40b=3B?=",
+            "=?utf-8?q?a=40evil.com=3E?=", "=?utf-8?q?=3C=3E?=", "=?utf-8?q?=28=29?=", "=?utf-8?q?=0D=0A?="]
 EMAIL_ATOMS = ["a", "b", "xy", "1", "0", "é", "\xa0", " ", "\x00", "\x7f", "\udcff", "\n", "\r", "\x1c",
                "*", "%", "'", "=", "/", "?", "!", "#", "-"]
 EMAIL_SPECIAL = list('()<>@,:;.\\"[] \t') + ["  ", " \t", "\\\\", "\\\"", "\\(", "\\)", "\\ ", "\\[", "\\]", ".."]
@@ -4879,7 +4880,23 @@ EMAIL_STRUCT = ["(c)", "(a (b) c)", "((x)", "(\\()", "\"q\"", "\"a b\"", "\"a\\\
                 "[\\]]", "a.b", "a..b", ".a", "a.", "<a@[ x]>", "<a@b", "<a.b@c.d>", "<a@[x]>", "a b <c@d>",
                 "*0", "*1", "*01", "*0*", "*²", "*1²", "utf-8''a%41", "us-ascii'en'x", "''", "x=y",
                 "x*=utf-8''%E9", "x*0*=\"utf-8''a\"", "x*1*=\"a\"", "x*=\"'\"", "text/plain", "a/b; c=d",
-                "1.0", "1 . 0", "(c) 1.0", "².0", "1.²", "1", "1.0 x"]
+                "1.0", "1 . 0", "(c) 1.0", "².0", "1.²", "1", "1.0 x",
+                # nested comments, unbalanced quotes and angles, groups, routes
+                "((a)b(c))", "(a(b)", "(\\(a)", "\"a", "a\"", "<<a@b>", "a@b>", "<a@b>>", "<a@b", "< a @ b >",
+                "g:;", "g: a@b, (c) ;", "g: ;", "g:a@b;h:c@d;", ":;", "g:<a@b>;", "g: a@b", "a, ,b", ",,",
+                "<@a.b,,@c:x@y>", "<@[1.2.3.4]:a@b>", "@a,@b:", "<@a:>", "<@a b:c@d>", "<,@a:b@c>", "<@:a@b>",
+                # domains and domain literals
+                "[ a ]", "[a b]", "[\\[]", "[a", "[ ", "[\n]", "a . b", "a. b", "a.b. c", "a .b", "@[x]",
+                "a@b.c.", "a@.b", "a@b..c", "a@[a b]", "a@b@c", "a@(c)b", "a@b (c)",
+                # encoded words inside addresses
+                "=?utf-8?q?a=40b=3B?=x", "=?utf-8?q?a=40evil.com=3E?=", "<=?utf-8?q?a?=@b>", "=?utf-8?q?a?=@b",
+                "\"=?utf-8?q?a?=\"@b",
+                # RFC 2231 parameters with odd continuations
+                "a*0=x; a*1=y", "a*0*=utf-8''%41; a*1*=%42", "a*1=x; a*0=y", "a*=utf-8'en'", "a*0=\"x\"",
+                "a*2=z", "; ;", "a*0*=x; a*0=y", "a*=''", "a*=utf-8''%", "a*=utf-8''%G1", "a*00=x", "a*0*1=x",
+                "a=\"b; c\"", "a=b c", "a*=x'y'z'w", "a*=\"utf-8''%41\"", "A*0=x; a*1=y",
+                # CR and LF
+                "\r\n ", "a\r\nb", "\r", "\n\t", "\r\n", " \r\n\t"]
 
 
 def email_piece(r):
