@@ -131,3 +131,44 @@ theorem setS_run (s : Nat) (x : SemSt) (w : World) :
 theorem schedule_run (h : Handle) (w : World) :
     schedule h w = ({ w with ready := w.ready ++ [h] }, .ok ()) := rfl
 end PyLean.AsyncioLocks
+
+namespace PyLean.AsyncioLocks
+theorem discard_run {α} (m : M α) (w : World) :
+    (discard m : M Unit) w = match m w with
+      | (w', .ok _) => (w', .ok ())
+      | (w', .error e) => (w', .error e) := by
+  show (m >>= fun a => pure (Function.const _ () a)) w = _
+  rw [M.bind_run]; rcases m w with ⟨w', r⟩; cases r <;> rfl
+
+theorem awaitResume_state (f : Nat) (exc : Option Exc) (w : World) : (awaitResume f exc w).1 = w := by
+  unfold awaitResume
+  cases exc with
+  | some e => rfl
+  | none => simp only [M.bind_run, getFut_run]; cases (w.fut f).st <;> rfl
+
+/-- `await fut` once `fut` has a result and nothing is thrown in. -/
+theorem awaitResume_result (f : Nat) (v : Val) (w : World) (h : (w.fut f).st = .result v) :
+    awaitResume f none w = (w, .ok v) := by
+  simp only [awaitResume, M.bind_run, getFut_run, h]; rfl
+
+/-- `await fut` raises `CancelledError` when it is thrown in, or when `fut` was cancelled. -/
+theorem awaitResume_cancel (f : Nat) (exc : Option Exc) (w : World)
+    (h : exc = some .cancelled ∨ (exc = none ∧ (w.fut f).st = .cancelled)) :
+    awaitResume f exc w = (w, .error .cancelled) := by
+  rcases h with rfl | ⟨rfl, h⟩
+  · rfl
+  · simp only [awaitResume, M.bind_run, getFut_run, h]; rfl
+
+/-- With `exc` nothing or `CancelledError` and `fut` done, `await fut` either returns the result
+or raises `CancelledError`. -/
+theorem awaitResume_cases (f : Nat) (exc : Option Exc) (w : World)
+    (hexc : exc = none ∨ exc = some .cancelled) (hd : (w.fut f).st ≠ .pending) :
+    (exc = none ∧ ∃ v, (w.fut f).st = .result v ∧ awaitResume f exc w = (w, .ok v)) ∨
+    (¬ (exc = none ∧ ∃ v, (w.fut f).st = .result v) ∧ awaitResume f exc w = (w, .error .cancelled)) := by
+  rcases hexc with rfl | rfl
+  · cases h : (w.fut f).st with
+    | pending => exact absurd h hd
+    | result v => exact .inl ⟨rfl, v, rfl, awaitResume_result f v w h⟩
+    | cancelled => exact .inr ⟨by simp, awaitResume_cancel f none w (.inr ⟨rfl, h⟩)⟩
+  · exact .inr ⟨by simp, awaitResume_cancel f _ w (.inl rfl)⟩
+end PyLean.AsyncioLocks
