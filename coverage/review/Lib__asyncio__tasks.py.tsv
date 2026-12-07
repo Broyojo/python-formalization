@@ -1,0 +1,8 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/asyncio/tasks.py	192	Task.cancel	HOLLOW	yes	no	yes	taskCancel mirrors :213-232, but CancelCountsPy assumes s.waiter = .none, which removes the branch that calls user code (_fut_waiter.cancel(msg), able to raise or re-enter, :223-228); only the no-waiter path is pinned.
+Lib/asyncio/tasks.py	242	Task.uncancel	FAITHFUL	yes	yes	yes	taskUncancel mirrors :250-254; CancelCountsPy pins the returned count and _must_cancel cleared exactly when it reaches 0 (the count <= 0 no-op branch is not exercised).
+Lib/asyncio/tasks.py	275	Task.__step	FAITHFUL	yes	yes	yes	pyTaskStep mirrors :276-290 (done check, must_cancel, _fut_waiter, enter, try/finally leave whose error replaces the outcome); run by the twin-task refutation; bug asynciofut-twin-divergences.
+Lib/asyncio/tasks.py	292	Task.__step_run_and_handle_result	FAITHFUL	yes	yes	yes	finishStep .py/pyHandleResult mirror :293-364 in branch order (blocking test before 'result is self'); the refutation shows that order differs from C; bug yaml present.
+Lib/asyncio/tasks.py	1093	_enter_task	FAITHFUL	yes	yes	yes	pyEnterTask mirrors :1094-1098 incl. repr in the message; run by the twin-task counterexample.
+Lib/asyncio/tasks.py	1101	_leave_task	FAITHFUL	yes	yes	yes	pyLeaveTask mirrors :1102-1106 incl. the KeyError from del; run by the twin-task counterexample.
+Lib/asyncio/tasks.py	1109	_swap_current_task	FAITHFUL	yes	yes	yes	pySwapTask mirrors :1110-1115; the refutation is its KeyError from del with no entry vs C returning None; bug yaml present.

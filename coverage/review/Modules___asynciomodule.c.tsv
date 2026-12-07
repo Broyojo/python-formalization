@@ -1,0 +1,39 @@
+file	line	name	verdict	mirror	property	settled	reason
+Modules/_asynciomodule.c	196	get_asyncio_state	FAITHFUL	-	-	-	no-behaviour applies: module-state field read plus an assert.
+Modules/_asynciomodule.c	204	get_asyncio_state_by_cls	FAITHFUL	-	-	-	no-behaviour applies: module-state lookup from a type.
+Modules/_asynciomodule.c	214	get_asyncio_state_by_def	FAITHFUL	-	-	-	no-behaviour applies: module lookup by def, then a state read.
+Modules/_asynciomodule.c	239	clear_task_coro	HOLLOW	-	-	-	The note says it is called only from tp_clear, but task_eager_start also calls it (_asynciomodule.c:3527-3530) once an eager task is done, which makes task.get_coro() return None (Python twin: tasks.py:270); that is Python-visible.
+Modules/_asynciomodule.c	431	future_schedule_callbacks	FAITHFUL	yes	yes	yes	cScheduleCallbacks mirrors :444-495 (callback0 transfer, clear-all on a call_soon error, list transfer); the C no-lost-callback refutation runs it; bug yaml present.
+Modules/_asynciomodule.c	500	future_init	FAITHFUL	yes	yes	yes	cInit mirrors :503-521 (already-initialized error, state/flags reset, loop); get_debug() False is a stated scope limit; every C counterexample constructs through it.
+Modules/_asynciomodule.c	629	future_set_result	FAITHFUL	yes	yes	yes	cFutSetResult mirrors :633-649 (alive, 'invalid state', result, state, schedule); run by the C no-lost-callback and twin-future refutations.
+Modules/_asynciomodule.c	755	future_get_result	FAITHFUL	yes	yes	yes	cGetResult mirrors :760-785 (cancelled, 'Result is not set.', log_tb, exception vs result); the twin-future counterexample reads the result through it twice.
+Modules/_asynciomodule.c	789	future_add_done_callback	FAITHFUL	yes	yes	yes	cAddDoneCallback mirrors :794-856 (uninitialized check, done -> call_soon, callback0 / new list / append); run by the C no-lost-callback refutation.
+Modules/_asynciomodule.c	912	FutureObj_clear	FAITHFUL	-	-	-	no-behaviour (tp_clear policy) applies: only Py_CLEARs and the managed dict, reached from tp_clear and dealloc.
+Modules/_asynciomodule.c	932	FutureObj_traverse	FAITHFUL	-	-	-	no-behaviour (GC traversal policy) applies.
+Modules/_asynciomodule.c	963	_asyncio_Future_result_impl	FAITHFUL	yes	yes	yes	cResult mirrors :969-989 (InvalidStateError when uninitialized, then future_get_result); FutureIter calls it in the twin-future counterexample.
+Modules/_asynciomodule.c	1054	_asyncio_Future_set_result_impl	FAITHFUL	yes	yes	yes	ENSURE_FUTURE_ALIVE then future_set_result (:1059-1060), as dispatch/cFutSetResult; run by both C refutations.
+Modules/_asynciomodule.c	1105	_asyncio_Future_add_done_callback_impl	FAITHFUL	yes	yes	yes	Delegates to future_add_done_callback (:1110-1119; contexts are a stated scope limit); run by the C no-lost-callback refutation.
+Modules/_asynciomodule.c	1136	_asyncio_Future_remove_done_callback_impl	FAITHFUL	yes	yes	yes	cRemoveDoneCallback/cRemoveLoop mirror :1143-1243 (callback0 compare, len 0/1 paths, live-list loop with j/len, the j == 0 or NULL clear, SetSlice); the refutation is the len == 1 Py_CLEAR dropping a callback added inside __eq__; bug yaml present.
+Modules/_asynciomodule.c	1809	FutureIter_dealloc	FAITHFUL	-	-	-	no-behaviour (tp_dealloc policy) applies: untrack, tp_clear, freelist or free.
+Modules/_asynciomodule.c	1825	FutureIter_am_send_lock_held	FAITHFUL	yes	yes	yes	cIterNext mirrors :1832-1849 (pending: set blocking or 'await wasn't used with future'; else result_impl); the twin-future refutation returns the result again here; bug yaml present.
+Modules/_asynciomodule.c	1853	FutureIter_am_send	FAITHFUL	yes	yes	yes	cIterNext's `fut = none -> StopIteration` mirrors :1860-1868, then the lock-held body; run by the twin-future counterexample.
+Modules/_asynciomodule.c	1881	FutureIter_iternext	FAITHFUL	yes	yes	yes	The PYGEN_RETURN -> StopIteration(value) mapping (:1884-1894) is the model's .stopIter outcome of iterNext; run by the twin-future counterexample.
+Modules/_asynciomodule.c	1995	FutureIter_clear	FAITHFUL	-	-	-	no-behaviour (tp_clear policy) applies: one Py_CLEAR.
+Modules/_asynciomodule.c	2003	FutureIter_traverse	FAITHFUL	-	-	-	no-behaviour (GC traversal policy) applies.
+Modules/_asynciomodule.c	2041	future_new_iter	FAITHFUL	yes	yes	yes	dispatch .iter mirrors ENSURE_FUTURE_ALIVE then a new iterator holding the future (:2046-2058); run by the twin-future counterexample.
+Modules/_asynciomodule.c	2078	TaskStepMethWrapper_clear	FAITHFUL	-	-	-	no-behaviour (tp_clear policy) applies.
+Modules/_asynciomodule.c	2087	TaskStepMethWrapper_dealloc	FAITHFUL	-	-	-	no-behaviour (tp_dealloc policy) applies: untrack, clear, free.
+Modules/_asynciomodule.c	2119	TaskStepMethWrapper_traverse	FAITHFUL	-	-	-	no-behaviour (GC traversal policy) applies.
+Modules/_asynciomodule.c	2236	enter_task	FAITHFUL	yes	yes	yes	cEnterTask mirrors :2238-2253 (running-loop check, already-running task with repr, set); run by the twin-task counterexample.
+Modules/_asynciomodule.c	2257	leave_task	FAITHFUL	yes	yes	yes	cLeaveTask mirrors :2259-2273; run by the twin-task counterexample.
+Modules/_asynciomodule.c	2277	swap_current_task	FAITHFUL	yes	yes	yes	cSwapTask mirrors :2279-2294 (None clears, prev or None returned); the twin-current refutation; bug yaml present.
+Modules/_asynciomodule.c	2411	TaskObj_clear	FAITHFUL	-	-	-	no-behaviour (tp_clear policy) applies: reached only from tp_clear and TaskObj_dealloc.
+Modules/_asynciomodule.c	2423	TaskObj_traverse	FAITHFUL	-	-	-	no-behaviour (GC traversal policy) applies.
+Modules/_asynciomodule.c	2592	_asyncio_Task_cancel_impl	FAITHFUL	yes	yes	yes	taskCancel mirrors :2595-2634 with the C int wrap at :2601; the refutation (INT_MAX cancels -> negative count) runs it, waiter branch mirrored; bug asynciofut-c-cancelling-overflow.
+Modules/_asynciomodule.c	2668	_asyncio_Task_uncancel_impl	FAITHFUL	yes	yes	yes	taskUncancel mirrors :2672-2678; the overflow counterexample takes its count <= 0 branch and returns the negative count.
+Modules/_asynciomodule.c	3023	task_set_error_soon	FAITHFUL	yes	yes	yes	stepSoon with a RuntimeError mirrors :3030-3049 (call_soon is a fallible hook); the twin-task counterexample schedules 'Task cannot await on itself' through it.
+Modules/_asynciomodule.c	3067	task_step_impl	FAITHFUL	yes	yes	yes	cTaskStep/finishStep .c mirror :3072-3194 (already-done, must_cancel, waiter clear, send/throw, StopIteration/Cancelled/other); run by the twin-task counterexample.
+Modules/_asynciomodule.c	3198	task_step_handle_result_impl	FAITHFUL	yes	yes	yes	cHandleResult mirrors :3205-3443 in branch order (self-await first, exact future, None, future-compatible, generator, bad yield); the refutation is the self-await-first order; bug yaml present.
+Modules/_asynciomodule.c	3446	task_step	FAITHFUL	yes	yes	yes	cTaskStep wraps enter_task, the step and leave_task, leave's error replacing (:3452-3472); run by the twin-task counterexample.
+Modules/_asynciomodule.c	3887	_asyncio__swap_current_task_impl	FAITHFUL	yes	yes	yes	Delegates to swap_current_task (:3891-3892); the twin-current refutation.
+Modules/_asynciomodule.c	4207	module_traverse	FAITHFUL	-	-	-	no-behaviour (GC traversal policy) applies.

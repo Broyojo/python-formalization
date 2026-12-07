@@ -1,0 +1,15 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/asyncio/locks.py	86	Lock.locked	FAITHFUL	-	-	-	trivial: the body is `return self._locked` (locks.py:88), one field read with no branch.
+Lib/asyncio/locks.py	90	Lock.acquire	FAITHFUL	yes	yes	yes	lockAcquire0/lockAcquireResume (Model.lean) mirror :98-125 incl. the cancelled path's _wake_up_first; LockMutex pins the fast-path condition, the fresh pending waiter, and the acquire/release count invariant (a leaked cancelled acquire breaks it), proven.
+Lib/asyncio/locks.py	127	Lock.release	FAITHFUL	yes	yes	yes	lockRelease mirrors :138-142; LockMutex pins unlock on a locked lock and RuntimeError('Lock is not acquired.') with no state change on an unlocked one.
+Lib/asyncio/locks.py	144	Lock._wake_up_first	FAITHFUL	yes	yes	yes	lockWakeUpFirst mirrors :146-155; LockMutex's no-lost-wakeup clause (an unlocked lock's first waiter is never pending) fails for a version that never wakes.
+Lib/asyncio/locks.py	178	Event.is_set	FAITHFUL	-	-	-	trivial: `return self._value` (locks.py:180), one field read.
+Lib/asyncio/locks.py	182	Event.set	FAITHFUL	yes	yes	yes	evSet mirrors :187-192; EventNoLostWakeup pins flag true and every waiter done after set(), plus the invariant that a set event has no pending waiter.
+Lib/asyncio/locks.py	194	Event.clear	FAITHFUL	yes	yes	yes	evClear mirrors :198; EventNoLostWakeup pins flag false and _waiters unchanged.
+Lib/asyncio/locks.py	200	Event.wait	FAITHFUL	yes	yes	yes	evWait0/evWaitResume mirror :207-216; EventNoLostWakeup pins return True without suspending on a set event and one fresh pending future appended on a clear one (the post-await removal is covered only through the invariant proof).
+Lib/asyncio/locks.py	380	Semaphore.locked	FAITHFUL	yes	yes	yes	semLocked mirrors :383-384; SemConserve's acquire clauses use exactly its condition (_value != 0 and every waiter cancelled) to fix fast vs slow path.
+Lib/asyncio/locks.py	386	Semaphore.acquire	FAITHFUL	yes	yes	yes	semAcquire0/semAcquireResume mirror :395-426 incl. the cancelled give-back and the finally wake loop; SemConserve pins fast path, slow-path append, and permit conservation across cancellation (the finally wake loop itself is not pinned).
+Lib/asyncio/locks.py	428	Semaphore.release	FAITHFUL	yes	yes	yes	semRelease mirrors :434-435; SemConserve pins +1 with no pending waiter, else True handed to the first pending waiter with _value unchanged.
+Lib/asyncio/locks.py	437	Semaphore._wake_up_next	FAITHFUL	yes	yes	yes	semWakeUpNext/semWakeScan mirror :439-448; pinned through SemConserve's release clause (first pending waiter gets True, _value net unchanged).
+Lib/asyncio/locks.py	458	BoundedSemaphore.__init__	FAITHFUL	yes	yes	yes	semNew v true mirrors :459-460 plus Semaphore.__init__'s check; the refutation's semaphore must come from semNew, so a wrong bound would not give the counterexample; bug asynciolocks-boundedsemaphore-over-bound.
+Lib/asyncio/locks.py	462	BoundedSemaphore.release	FAITHFUL	yes	yes	yes	semRelease's bound check mirrors :463-465 with the exact message; BSemBounded is refuted by a FIFO-loop run through this body; bug yaml present.
