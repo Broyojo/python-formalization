@@ -255,6 +255,13 @@ def gen_codec_cb_encode(rng):
     c = {"mod": "unicodeobj", "fn": "codec_cb_encode", "codec": rng.choice(CB_ENC_CODECS), "s": s,
          "bo": rng.choice([-1, 0, 1]), "map": {"k": "build", "table": [0x41, 0x7a, 0xe9, 0x20ac]},
          "script": [gen_enc_step(rng) for _ in range(rng.randint(1, 6))]}
+    if rng.random() < 0.15:
+        # A handler that moves back over characters above U+FFFF (unicodeobject.c:6456).
+        n = rng.randint(1, 8)
+        c["codec"] = rng.choice(["utf-16", "utf-32", "utf-8"])
+        c["s"] = [0x1f600] * n + [rng.choice([0xd800, 0xdc80])] + [rng.choice(CB_CHARS) for _ in range(rng.randint(0, 3))]
+        c["script"] = [{"t": "str", "rep": cps_of(rng.choice(["", "?"])), "pos": rng.randint(0, n), "rel": False}] + \
+            [gen_enc_step(rng) for _ in range(rng.randint(0, 3))]
     if rng.random() < 0.03:
         c["missing"] = True
     return c

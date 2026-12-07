@@ -6,6 +6,7 @@ import PyLean.UnicodeObj.FormatReg
 import PyLean.UnicodeObj.TextReg
 import PyLean.UnicodeObj.MethReg
 import PyLean.UnicodeObj.CodecsEntries
+import PyLean.UnicodeObj.WideReg
 
 /-!
 All of `Objects/unicodeobject.c`, `Objects/unicode_writer.c`, `Objects/unicode_format.c`,
@@ -19,6 +20,6 @@ namespace PyLean.UnicodeObj
 
 open PyLean.Registry
 
-def entries : List Entry := objectEntries ++ codecEntries ++ formatEntries ++ textEntries ++ methEntries ++ codecsEntries
+def entries : List Entry := objectEntries ++ codecEntries ++ formatEntries ++ textEntries ++ methEntries ++ codecsEntries ++ wideEntries
 
 end PyLean.UnicodeObj

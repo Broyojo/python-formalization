@@ -2114,6 +2114,16 @@ unicodeobj-codecs-capi-matches-lib	proven	Lib/codecs.py	getencoder,getdecoder,ge
 unicodeobj-codecs-capi-matches-lib-all	refuted	Lib/codecs.py	getencoder,PyCodec_Encoder,codec_getitem
 unicodeobj-codecs-escape-round-trip	proven	Modules/_codecsmodule.c	_codecs_escape_encode_impl,_codecs_escape_decode_impl,codec_tuple
 unicodeobj-codecs-normalize-encoding-doc	refuted	Modules/_codecsmodule.c	_codecs__normalize_encoding_impl
+unicodeobj-codec-utf16-encode-fits	refuted	Objects/unicodeobject.c	_PyUnicode_EncodeUTF16
+unicodeobj-codec-utf16-encode-fits-forward	proven	Objects/unicodeobject.c	_PyUnicode_EncodeUTF16
+unicodeobj-codec-utf32-encode-fits	proven	Objects/unicodeobject.c	_PyUnicode_EncodeUTF32
+unicodeobj-codec-utf32-encode-exact	proven	Objects/unicodeobject.c	_PyUnicode_EncodeUTF32
+unicodeobj-codec-utf16-encode-exact	proven	Objects/unicodeobject.c	_PyUnicode_EncodeUTF16
+unicodeobj-codec-as-utf-wide-string	proven	Objects/unicodeobject.c	PyUnicode_AsUTF16String,PyUnicode_AsUTF32String
+unicodeobj-codec-utf32-bom	proven	Objects/unicodeobject.c	PyUnicode_DecodeUTF32Stateful
+unicodeobj-codec-utf16-bom	proven	Objects/unicodeobject.c	PyUnicode_DecodeUTF16Stateful
+unicodeobj-codec-utf32-decode-exact	proven	Objects/unicodeobject.c	PyUnicode_DecodeUTF32Stateful
+unicodeobj-codec-utf16-decode-exact	proven	Objects/unicodeobject.c	PyUnicode_DecodeUTF16Stateful
 typeobj-c3-local-precedence	proven	Objects/typeobject.c	tail_contains,pmerge,mro_implementation_unlocked
 typeobj-c3-monotonic	proven	Objects/typeobject.c	pmerge,mro_implementation_unlocked
 typeobj-c3-monotonic-transitive	proven	Objects/typeobject.c	pmerge,mro_implementation_unlocked

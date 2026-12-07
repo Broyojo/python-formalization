@@ -3,6 +3,7 @@ import PyLean.StrSearch.Diff
 import PyLean.UnicodeObj.CodecProps
 import PyLean.UnicodeObj.CodecCharmap
 import PyLean.UnicodeObj.CodecCallback
+import PyLean.UnicodeObj.CodecWideEnc
 import PyLean.UnicodeObj.ObjectAscii
 import PyLean.UnicodeObj.ObjectEscape
 
@@ -176,8 +177,9 @@ def run (fn : String) (j : Json) : Except String Json := do
     return encPy (fun (p : Str × Nat) => Json.arr #[toJson p.1, toJson p.2])
       (f (← getSeq j "b") (← getInt j "bo") (← getHandler j) (← getBool j "final"))
   | "codec_wide_encode" =>
-    let f := if (← getNat j "width") == 2 then utf16EncodeFull else utf32EncodeFull
-    return encPy toJson (f (← getSeq j "s") (← getInt j "bo") (← getHandler j) (fun _ => none))
+    let f := if (← getNat j "width") == 2 then utf16Encode315 else utf32Encode315
+    let s ← getSeq j "s"
+    return encPy toJson (f s (← getInt j "bo") (.std (← getHandler j)) (fun _ => none) (s.length + 1)).2
   | "codec_ucs1_encode" =>
     return encPy toJson (ucs1Encode (← getSeq j "s") (← getNat j "limit") (← getHandler j)
       (← getCodeNames j))
@@ -259,8 +261,8 @@ def run (fn : String) (j : Json) : Except String Json := do
     | "ascii" => return encPy toJson (ucs1EncodeLoopX s 128 H nameOf cbFuel [] 0 s [])
     | "latin-1" => return encPy toJson (ucs1EncodeLoopX s 256 H nameOf cbFuel [] 0 s [])
     | "utf-8" => return encPy toJson (utf8EncodeLoopX s H nameOf cbFuel [] 0 s [])
-    | "utf-16" => return encPy toJson (utf16EncodeX s (← getInt j "bo") H nameOf cbFuel)
-    | "utf-32" => return encPy toJson (utf32EncodeX s (← getInt j "bo") H nameOf cbFuel)
+    | "utf-16" => return encPy toJson (utf16Encode315 s (← getInt j "bo") H nameOf cbFuel).2
+    | "utf-32" => return encPy toJson (utf32Encode315 s (← getInt j "bo") H nameOf cbFuel).2
     | "charmap" =>
       return encPy toJson (charmapEncodeLoopX s (← getEncMap (← field j "map")) H nameOf cbFuel [] 0 s [])
     | c => throw s!"bad codec {c}"

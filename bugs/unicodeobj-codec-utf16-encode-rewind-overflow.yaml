@@ -1,0 +1,82 @@
+id: unicodeobj-codec-utf16-encode-rewind-overflow
+title: "UTF-16 encoder writes past its buffer when an error handler moves back over non-BMP characters"
+priority: P2
+kind: memory-safety
+module: unicodeobject
+files: [Objects/unicodeobject.c, Objects/stringlib/codecs.h, Objects/bytesobject.c]
+functions: ["_PyUnicode_EncodeUTF16"]
+summary: |
+  _PyUnicode_EncodeUTF16 reserves nsize = len + pairs (+1 for the BOM) code units, one per
+  character plus one per non-BMP character. When an error handler returns a position before the
+  error, the loop grows the writer by moreunits = units of the replacement + (pos - newpos):
+  one unit per character it goes back over. The characters are then encoded again, and a non-BMP
+  character takes two units, so each one in the rewound range is one unit short. The writes go
+  through the raw `out` pointer with no check. Within the writer's 256-byte inline buffer this
+  ends as ValueError("size larger than allocated size") from PyBytesWriter_FinishWithPointer;
+  past it, the encoder writes past the heap block and the process aborts or segfaults. UTF-32 has
+  the same growth formula and is correct, because every character takes one unit there.
+likelihood: |
+  Low. It needs a custom error handler that returns a position before exc.start, which the
+  codecs documentation allows and no standard handler does, and non-BMP characters before a lone
+  surrogate in the rewound range. A handler that is attacker-influenced is not a realistic
+  threat model, but the crash needs no C code.
+maybe_intended: |
+  No. The growth is meant to cover re-encoding; it undercounts.
+reproducer: |
+  import codecs
+  import subprocess
+  import sys
+  it = iter([("", 0), ("", 3)])
+  codecs.register_error("back", lambda e: next(it))
+  try:
+      r = "\U0001F600\U0001F600\ud800".encode("utf-16", "back")
+      print("ok", r)
+      msg = None
+  except ValueError as e:
+      print("ValueError:", e)
+      msg = str(e)
+  it = iter([("", 0), ("", 3)])
+  print("utf-32:", "\U0001F600\U0001F600\ud800".encode("utf-32", "back").hex())
+  child = ("import codecs\nit = iter([('', 0), ('', 101)])\n"
+           "codecs.register_error('back', lambda e: next(it))\n"
+           "print(len(('\\U0001F600' * 100 + '\\ud800').encode('utf-16', 'back')))\n")
+  p = subprocess.run([sys.executable, "-I", "-c", child], capture_output=True, text=True)
+  print("100 characters: exit code", p.returncode, (p.stdout + p.stderr).strip()[-120:])
+  if msg == "size larger than allocated size":
+      print("REPRODUCED unicodeobj-codec-utf16-encode-rewind-overflow")
+expected: |
+  b'\xff\xfe' followed by the two characters twice (18 bytes), as UTF-32 gives its equivalent:
+  the handler sent the encoder back to 0, then skipped the surrogate.
+observed: |
+  ValueError: size larger than allocated size. With 100 non-BMP characters the child process
+  dies with SIGABRT ("corrupted size vs. prev_size") on 3.15.2 and SIGSEGV on main.
+tested: "REPRODUCED on python3 3.15.2 (pc) and on main 3.16.0a2+dev c76d734 (exit -11 for the 100-character child)"
+promised_by: |
+  Doc/library/codecs.rst, codecs.register_error: the handler returns a tuple with a replacement
+  and "the position where encoding should continue"; negative and earlier positions are allowed.
+  No crash or internal ValueError is an undisputed invariant.
+cause: |
+  Objects/unicodeobject.c:6456-6466 (3.15.2): `moreunits += pos - newpos;` then
+  `PyBytesWriter_GrowAndUpdatePointer(writer, 2 * moreunits, out)`, one unit per character, while
+  ucs4lib_utf16_encode (Objects/stringlib/codecs.h:633-752) writes two units for each character
+  at or above U+10000 through `out` without a bound. The initial size, :6343-6356 and :6384,
+  counts the pairs once.
+possible_fix: |
+  Count the pairs in [newpos, pos) when newpos < pos (or reserve two units per rewound
+  character) before growing; or have the loop check the remaining space before each
+  utf16_encode call.
+lean: |
+  Refuted by utf16EncodeFits_refuted (lean/PyLean/UnicodeObj/CodecWideEnc.lean): the 3.15.2
+  mirror utf16Encode315 writes 18 bytes into a writer of 16. utf16EncodeFits_forward proves the
+  writes fit for every handler that does not move back, and utf32EncodeFits_proven proves the
+  UTF-32 encoder fits for every handler.
+duplicates:
+  issues:
+    - {number: 158925, state: open, relation: duplicate, reason: "same root cause and same line (moreunits += pos - newpos), filed 2026-10-06 with a 256-character PoC; no comments or fix yet"}
+    - {number: 81000, state: closed, relation: related, reason: "bpo-36819, an earlier crash in the UTF-16/32 encoders with a custom handler, fixed by growing on moreunits; this is the case that fix still undercounts"}
+  queries: ["utf-16 encode error handler heap overflow", "EncodeUTF16 moreunits",
+            "utf_16 encode errorhandler newpos buffer overflow", "utf-16 surrogate error handler crash encode",
+            "size larger than allocated size", "error handler position backwards encode crash",
+            "codecs error handler negative position", "unicode_encode_call_errorhandler newpos",
+            "utf-16 encoder buffer overflow", "UTF-16 encode crash", "UTF-16 encoder error handler"]
+  bugforge: "no match in vendor/bugforge-results/README.md"
