@@ -124,7 +124,7 @@ Modules/_pickle.c	5499	5511	marker	marker(PickleState *st, UnpicklerObject *self
 Modules/_pickle.c	5514	5518	load_none	load_none(PickleState *state, UnpicklerObject *self)	modelled	pickle-load-const-twins	
 Modules/_pickle.c	5521	5561	load_int	load_int(PickleState *state, UnpicklerObject *self)	modelled	pickle-int-line-twins,pickle-int-line-twins-narrow,pickle-int-line-twins-no-nul	
 Modules/_pickle.c	5564	5569	load_bool	load_bool(PickleState *state, UnpicklerObject *self, PyObject *boolean)	modelled	pickle-load-const-twins	
-Modules/_pickle.c	5575	5599	calc_binsize	calc_binsize(char *bytes, int nbytes)	todo		
+Modules/_pickle.c	5575	5599	calc_binsize	calc_binsize(char *bytes, int nbytes)	modelled	pickle-load-binunicode8-class	
 Modules/_pickle.c	5607	5626	calc_binint	calc_binint(char *bytes, int nbytes)	modelled	pickle-load-binint-twins	
 Modules/_pickle.c	5629	5641	load_binintx	load_binintx(UnpicklerObject *self, char *s, int size)	modelled	pickle-load-binint-twins	
 Modules/_pickle.c	5644	5651	load_binint	load_binint(PickleState *state, UnpicklerObject *self)	modelled	pickle-load-binint-twins	
