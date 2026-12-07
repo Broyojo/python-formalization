@@ -67,18 +67,71 @@ def SemConserve : Prop :=
         ((semRelease s w).1.fut f).st = .result (.bool true))
 
 /-- **Queue: size bound and `task_done`/`join` counting** (`queues.py`). For every program on
-queues (any kind, any `maxsize`) under every schedule: `qsize() <= maxsize` when `maxsize > 0`
-(`queues.py:114-123, :125-170`); `_unfinished_tasks >= 0` (`task_done` raises before going
-below zero, `queues.py:234-235`); and `_finished` is set exactly when `_unfinished_tasks == 0`,
-so `join()` (`queues.py:249-250`) blocks exactly while work is outstanding, including after
-`shutdown(immediate=True)` (`queues.py:264-271`). -/
+queues (any kind, any `maxsize`) under every schedule with cancellation: `qsize() <= maxsize`
+when `maxsize > 0` (`queues.py:114-123, :125-170`); `_unfinished_tasks >= 0` (`task_done` raises
+before going below zero, `queues.py:234-235`); and `_finished` is set exactly when
+`_unfinished_tasks == 0`, so `join()` (`queues.py:249-250`) blocks exactly while work is
+outstanding, including after `shutdown(immediate=True)` (`queues.py:264-271`).
+
+The function-level clauses pin the bodies, in every reachable world (so a queue that drops items,
+never counts, or never raises fails this):
+* `put_nowait` raises `QueueShutDown` after `shutdown()`, else `QueueFull` when `full()`, changing
+  nothing (`queues.py:163-166`); otherwise it adds one item and one unfinished task and clears
+  `_finished` (`:167-169`);
+* `get_nowait` on an empty queue raises `QueueShutDown` after `shutdown()`, else `QueueEmpty`
+  (`:212-215`); otherwise it removes one item, the leftmost for `Queue` (`:63-64, :216`);
+* `task_done` raises `ValueError` when no task is unfinished and otherwise counts one down
+  (`:234-236`);
+* `join` returns without waiting exactly when no task is unfinished (`:249-250`);
+* `shutdown(immediate=True)` leaves the queue empty (`:265-269`);
+* one test of `put`'s `while self.full()` loop: when not full it is `put_nowait`
+  (`:133, :154`); when full it raises `QueueShutDown` after `shutdown()` (`:134-135`), else
+  appends one fresh future to `_putters` and leaves the items alone (`:136-139`); `get`'s
+  `while self.empty()` loop likewise (`:180-186, :201`). -/
 def QueueCount : Prop :=
   ∀ (progs : List (List Op)) (qs : List (QKind × Int)) (w : World),
     (∀ p ∈ progs, ∀ op ∈ p, QueueOp qs.length op) →
     Reach (initWorld progs 0 0 [] [] qs) w → ∀ q < qs.length,
       ((w.queue q).maxsize > 0 → ((w.queue q).items.length : Int) ≤ (w.queue q).maxsize) ∧
       0 ≤ (w.queue q).unfinished ∧
-      ((w.queue q).finished.value = true ↔ (w.queue q).unfinished = 0)
+      ((w.queue q).finished.value = true ↔ (w.queue q).unfinished = 0) ∧
+      (∀ i, (w.queue q).isShutdown = true → qPutNowait q i w = (w, .error .queueShutDown)) ∧
+      (∀ i, (w.queue q).isShutdown = false → (w.queue q).full = true →
+        qPutNowait q i w = (w, .error .queueFull)) ∧
+      (∀ i, (w.queue q).isShutdown = false → (w.queue q).full = false →
+        (qPutNowait q i w).2 = .ok () ∧
+        ((qPutNowait q i w).1.queue q).items.length = (w.queue q).items.length + 1 ∧
+        ((qPutNowait q i w).1.queue q).unfinished = (w.queue q).unfinished + 1 ∧
+        ((qPutNowait q i w).1.queue q).finished.value = false) ∧
+      ((w.queue q).items = [] →
+        qGetNowait q w = (w, .error (if (w.queue q).isShutdown then .queueShutDown else .queueEmpty))) ∧
+      (∀ a t, (w.queue q).items = a :: t →
+        ((qGetNowait q w).1.queue q).items.length = t.length ∧
+        ((w.queue q).kind = .fifo → (qGetNowait q w).2 = .ok a)) ∧
+      ((w.queue q).unfinished = 0 →
+        qTaskDone q w = (w, .error (.valueError "task_done() called too many times"))) ∧
+      (0 < (w.queue q).unfinished → (qTaskDone q w).2 = .ok () ∧
+        ((qTaskDone q w).1.queue q).unfinished = (w.queue q).unfinished - 1) ∧
+      ((qJoinStart q w).2 = .ok (.ret .none) ↔ (w.queue q).unfinished = 0) ∧
+      (qShutdown q true w).2 = .ok () ∧ ((qShutdown q true w).1.queue q).items = [] ∧
+      (∀ i, ((w.queue q).full = false → qPutLoop q i w =
+          ((qPutNowait q i w).1, match (qPutNowait q i w).2 with
+            | .ok _ => .ok none | .error e => .error e)) ∧
+        ((w.queue q).full = true → (w.queue q).isShutdown = true →
+          qPutLoop q i w = (w, .error .queueShutDown)) ∧
+        ((w.queue q).full = true → (w.queue q).isShutdown = false →
+          (qPutLoop q i w).2 = .ok (some w.futs.length) ∧
+          ((qPutLoop q i w).1.queue q).putters = (w.queue q).putters ++ [w.futs.length] ∧
+          ((qPutLoop q i w).1.queue q).items = (w.queue q).items ∧
+          ((qPutLoop q i w).1.queue q).unfinished = (w.queue q).unfinished)) ∧
+      (((w.queue q).items ≠ [] → qGetLoop q w =
+          ((qGetNowait q w).1, match (qGetNowait q w).2 with
+            | .ok v => .ok (.inr v) | .error e => .error e)) ∧
+        ((w.queue q).items = [] → (w.queue q).isShutdown = true →
+          qGetLoop q w = (w, .error .queueShutDown)) ∧
+        ((w.queue q).items = [] → (w.queue q).isShutdown = false →
+          (qGetLoop q w).2 = .ok (.inl w.futs.length) ∧
+          ((qGetLoop q w).1.queue q).getters = (w.queue q).getters ++ [w.futs.length]))
 
 /-- **Event: no lost wakeup** (`locks.py:158-216`). Under every schedule, while an event is
 set, every future in its `_waiters` is done, so no `wait()` sleeps on a set event (class

@@ -5,6 +5,7 @@ import PyLean.AsyncioLocks.BoundedSem
 import PyLean.AsyncioLocks.Open
 import PyLean.AsyncioLocks.EventWake
 import PyLean.AsyncioLocks.SemConserve
+import PyLean.AsyncioLocks.QueueCount
 
 /-!
 asyncio's synchronization primitives (`Lib/asyncio/locks.py`) and queues
@@ -45,11 +46,11 @@ def entries : List Entry := [
     notes := "Smoke-tested on 3.15.2 (20000 random programs). Proof: runAt_pres instance (SemConserve.lean); the wake loop in acquire's outer finally gets fuel len(waiters)+1, which is shown to exceed the number of pending waiters, so modelFuel is unreachable." },
   { id := "asynciolocks-queue-count", pyFile := "Lib/asyncio/queues.py"
     pyFns := ["Queue.put", "Queue.put_nowait", "Queue.get", "Queue.get_nowait", "Queue.task_done",
-      "Queue.join", "Queue.shutdown", "Queue.full"]
-    statement := "For every queue program under every schedule: qsize() <= maxsize when maxsize > 0, _unfinished_tasks >= 0, and _finished is set exactly when _unfinished_tasks == 0."
-    source := "Queue docstrings (queues.py:114-123, :220-238, :252-262); invariant"
-    status := .open, prop := ``QueueCount
-    notes := "Smoke-tested on 3.15.2 (20000 random programs, all three queue kinds, shutdown both ways). Needs a runAt_pres instance for queues." },
+      "Queue.join", "Queue.shutdown", "Queue.full", "Queue._get"]
+    statement := "For every queue program (FIFO, LIFO, priority; any maxsize) under every schedule with cancellation: qsize() <= maxsize when maxsize > 0, _unfinished_tasks >= 0, and _finished is set exactly when _unfinished_tasks == 0; put_nowait raises QueueShutDown after shutdown, else QueueFull when full, else adds one item and one unfinished task and clears _finished; get_nowait on an empty queue raises QueueShutDown/QueueEmpty, else removes one item (the leftmost for Queue); task_done raises ValueError at zero, else counts down; join returns without waiting exactly when no task is unfinished; shutdown(immediate=True) empties the queue; one test of put's while-full loop is put_nowait when not full, raises QueueShutDown after shutdown, else appends one fresh future to _putters (get's while-empty loop likewise)."
+    source := "Queue docstrings (queues.py:114-123, :220-238, :252-262); invariant; queues.py:156-280"
+    status := .proven, prop := ``QueueCount, thm := some ``queueCount_proven
+    notes := "Smoke-tested on 3.15.2 (20000 random programs, all three queue kinds, shutdown both ways, clauses checked after every operation). Proof: runAt_pres instance (QueueCount.lean); the drain loop of shutdown(immediate=True) is given fuel qsize()+1, shown enough because every _get (heappop included) removes exactly one item. Not credited: _wakeup_next (no clause pins which waiter is woken), _put and the LIFO/priority _get (only item counts are pinned); shutdown(immediate=False) is pinned only through the invariant." },
   { id := "asynciolocks-event-no-lost-wakeup", pyFile := "Lib/asyncio/locks.py"
     pyFns := ["Event.set", "Event.clear", "Event.wait"]
     statement := "Under every schedule with cancellation, while an event is set every future in its _waiters is done; set() leaves the flag true with every waiter done; wait() on a set event returns True without suspending, on a clear one appends one fresh pending future; clear() leaves the flag false and _waiters unchanged."
