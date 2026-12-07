@@ -3,6 +3,7 @@ import PyLean.ImportSys.CImport
 import PyLean.ImportSys.Deadlock
 import PyLean.ImportSys.SpecDiff
 import PyLean.ImportSys.PycDiff
+import PyLean.ImportSys.CacheDiff
 
 /-!
 Differential-testing handler for the import system (`"mod": "importsys"`). A case sets up
@@ -310,6 +311,8 @@ def run (fn : String) (j : Json) : Except String Json := do
   if ["msinit", "mrfs", "modrepr", "builtin", "frozen"].contains fn then return ← Spec.runSpec fn j
   if ["pack", "unpack", "classify", "vts", "vhash", "tspyc", "hashpyc", "compile"].contains fn then
     return ← Pyc.runPyc fn j
+  if ["cfs", "sfc", "getsrc", "getcached", "speccached"].contains fn then
+    return ← CachePath.runCache fn j
   let init ← (← (← j.getObjVal? "init").getArr?).toList.mapM fun kv => do
     let a ← kv.getArr?
     pure ((← (a.getD 0 .null).getStr?), a.getD 1 .null)

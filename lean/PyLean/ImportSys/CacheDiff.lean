@@ -1,0 +1,80 @@
+import PyLean.DiffCore
+import PyLean.ImportSys.CachePath
+
+/-!
+Differential-testing handlers for `ImportSys/CachePath.lean`: `cfs` (`cache_from_source`),
+`sfc` (`source_from_cache`), `getsrc` (`_get_sourcefile` with a `_path_isfile` oracle),
+`getcached` (`_get_cached`) and `speccached` (the `ModuleSpec.cached` property). The case
+carries `sys.implementation.cache_tag` (`tag`), `sys.flags.optimize` (`optimize`),
+`sys.pycache_prefix` (`pfx`) and the outcome of `os.getcwd()` (`cwd`: a str, or `{"err": 1}`
+for `FileNotFoundError`).
+-/
+
+namespace PyLean.ImportSys.CachePath
+
+open Lean PyLean.Diff PyLean.ImportSys
+
+def ofU (s : UStr) : String := String.ofList (s.map Char.ofNat)
+
+def optU (j : Json) : Except String (Option UStr) :=
+  if j.isNull then pure none else (some ∘ u) <$> j.getStr?
+
+def getEnv (j : Json) : Except String Env := do
+  let cwdJ ← j.getObjVal? "cwd"
+  let cwd : PyE UStr := match cwdJ.getStr? with
+    | .ok s => .ok (u s)
+    | .error _ => .error { cls := "FileNotFoundError", msg := "[Errno 2] No such file or directory" }
+  pure { tag := ← optU (← j.getObjVal? "tag"), optimize := ← (← j.getObjVal? "optimize").getNat?,
+         pfx := ← optU (← j.getObjVal? "pfx"), cwd }
+
+def getPath (j : Json) : Except String PathArg :=
+  match j.getStr? with
+  | .ok s => pure (.str (u s))
+  | .error _ =>
+    if (j.getObjVal? "bytes").isOk then pure .bytes
+    else do pure (.other (← (← j.getObjVal? "tp").getStr?))
+
+/-- `optimization`: `null` is `None`; `{"str": s}` an object whose `str()` is `s`;
+`{"boom": 1}` one whose `__str__` raises `ValueError('boom-str')`. -/
+def getOpt (j : Json) : Except String OptArg :=
+  if j.isNull then pure .none
+  else match j.getObjVal? "str" with
+    | .ok s => do pure (.obj (.ok (u (← s.getStr?))))
+    | .error _ => pure (.obj (.error (.valueError "boom-str")))
+
+def encS {β : Type} (enc : β → Json) : PyE β → Json
+  | .ok v => Json.mkObj [("ok", enc v)]
+  | .error e => Json.mkObj [("exc", toJson e.cls), ("msg", toJson e.msg)]
+
+def encOptU : Option UStr → Json
+  | none => .null
+  | some s => toJson (ofU s)
+
+def runCache (fn : String) (j : Json) : Except String Json := do
+  let E ← getEnv j
+  let f k := j.getObjVal? k
+  match fn with
+  | "cfs" =>
+    let opt ← match j.getObjVal? "opt" with
+      | .ok o => getOpt o
+      | .error _ => pure .none
+    return encS (toJson ∘ ofU) (cacheFromSource E (← getPath (← f "path")) opt)
+  | "sfc" => return encS (toJson ∘ ofU) (sourceFromCache E (← getPath (← f "path")))
+  | "getsrc" =>
+    let files ← (← (← f "files").getArr?).toList.mapM fun x => do pure (u (← x.getStr?))
+    return encS encOptU (getSourcefile E (fun p => pure (files.contains p))
+      (u (← (← f "path").getStr?)))
+  | "getcached" => return encS encOptU (getCached E (u (← (← f "path").getStr?)))
+  | "speccached" =>
+    let oj ← f "origin"
+    let origin : Origin ← if oj.isNull then pure .none else
+      match oj.getStr? with
+      | .ok s => pure (.str (u s))
+      | .error _ => do pure (.other (← (← oj.getObjVal? "tp").getStr?))
+    let cached ← optU (← f "cached")
+    let fa ← (← f "fa").getBool?
+    return encS (fun (v, c) => Json.arr #[encOptU v, encOptU c])
+      (specCachedGet E (specCachedSet cached) origin fa)
+  | o => throw s!"unknown fn {o}"
+
+end PyLean.ImportSys.CachePath

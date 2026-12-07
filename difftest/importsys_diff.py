@@ -239,6 +239,8 @@ def run_python(case):
         return run_spec(case)
     if case["fn"] in PYC_FNS:
         return run_pyc(case)
+    if case["fn"] in CACHE_FNS:
+        return run_cache(case)
     before = set(sys.modules)
     saved_meta = sys.meta_path
     try:
@@ -670,6 +672,142 @@ def run_pyc(case):
 PYC_FNS = {"pack", "unpack", "classify", "vts", "vhash", "tspyc", "hashpyc", "compile"}
 
 
+# --- PEP 3147 cache paths (ImportSys/CachePath.lean) ----------------------------------------
+
+import posix as _posix
+
+COMPS = ["a", "b.py", "a.b.py", ".py", "x.pyc", "__pycache__", "b.cpython-315.pyc",
+         "b.cpython-315.opt-1.pyc", "b.cpython-315.opt-.pyc", "b.x.y.pyc", "b.x.opt-a b.pyc",
+         "é.py", "١", "", ".", "..", "c:", "b", "B.PYC", "b.Py", "b.pYİ",
+         "b.cpython-315.opt-١.pyc"]
+TAGS = ["cpython-315", "cpython-315", "cpython-315", None, "x.y", "", "a/b"]
+PFXS = [None, None, None, "/pfx", "/pfx/", "pfx", "/", "", "/a/__pycache__"]
+CWDS = ["/home/u", "/home/u/", "/", "C:", "rel", {"err": 1}]
+OPTS = [None, None, {"str": ""}, {"str": "1"}, {"str": "2"}, {"str": "a b"}, {"str": "x.y"},
+        {"str": "١"}, {"str": "é"}, {"str": " "}, {"str": "True"}, {"str": "/"},
+        {"boom": 1}]
+
+
+def g_path(rng):
+    n = rng.randint(0, 4)
+    parts = [rng.choice(COMPS) for _ in range(n)]
+    p = "/".join(parts)
+    r = rng.random()
+    if r < 0.3:
+        p = "/" + p
+    elif r < 0.35:
+        p = "//" + p
+    if rng.random() < 0.1:
+        p = p.replace("/", "//", 1)
+    if rng.random() < 0.05:
+        p += "/"
+    return p
+
+
+def g_cache_path(rng, tag, pfx):
+    d = g_path(rng) if rng.random() < 0.8 else rng.choice(["", "/"])
+    stem = rng.choice(["b", "a.b", "", "é", "B"])
+    opt = rng.choice(["", "", ".opt-1", ".opt-", ".opt-١", ".x"])
+    name = stem + "." + (tag if isinstance(tag, str) else "cpython-315") + opt + ".pyc"
+    if pfx and rng.random() < 0.5:
+        return pfx.rstrip("/") + "/" + d.lstrip("/") + "/" + name
+    return (d + "/" if d else "") + rng.choice(["__pycache__", "__pycache__", "x"]) + "/" + name
+
+
+def gen_cache(rng):
+    fn = rng.choice(["cfs", "cfs", "sfc", "sfc", "getsrc", "getcached", "speccached"])
+    tag, pfx = rng.choice(TAGS), rng.choice(PFXS)
+    c = {"mod": "importsys", "fn": fn, "tag": tag, "pfx": pfx, "cwd": rng.choice(CWDS),
+         "optimize": sys.flags.optimize}
+    if fn == "cfs":
+        r = rng.random()
+        c["path"] = g_path(rng) if r < 0.95 else rng.choice([{"bytes": 1}, {"tp": "int"}])
+        c["opt"] = rng.choice(OPTS)
+    elif fn == "sfc":
+        r = rng.random()
+        c["path"] = (g_cache_path(rng, tag, pfx) if r < 0.6 else g_path(rng) if r < 0.97
+                     else rng.choice([{"bytes": 1}, {"tp": "int"}]))
+    elif fn == "getsrc":
+        p = g_cache_path(rng, tag, pfx) if rng.random() < 0.5 else g_path(rng)
+        cands = [p[:-1], p.replace("__pycache__/", "").rsplit(".", 2)[0] + ".py", "/b.py", "b.py"]
+        c["path"] = p
+        c["files"] = [x for x in cands if rng.random() < 0.4]
+    elif fn == "getcached":
+        c["path"] = g_path(rng)
+    else:
+        r = rng.random()
+        c["origin"] = (g_path(rng) if r < 0.7 else None if r < 0.85 else {"tp": "int"})
+        c["cached"] = None if rng.random() < 0.7 else g_path(rng)
+        c["fa"] = rng.random() < 0.6
+    return c
+
+
+class _StrObj:
+    def __init__(self, s):
+        self.s = s
+
+    def __str__(self):
+        return self.s
+
+
+def py_path(j):
+    if isinstance(j, str):
+        return j
+    if "bytes" in j:
+        return b"a/b.py"
+    return 5
+
+
+def py_opt(j):
+    if j is None:
+        return None
+    if "boom" in j:
+        return Boom()
+    return _StrObj(j["str"])
+
+
+def run_cache(case):
+    impl = sys.implementation
+    saved = (impl.cache_tag, sys.pycache_prefix, _be._os, _be._path_isfile)
+    cwd = case["cwd"]
+
+    def getcwd():
+        if isinstance(cwd, dict):
+            raise FileNotFoundError(2, "No such file or directory")
+        return cwd
+
+    try:
+        impl.cache_tag = case["tag"]
+        sys.pycache_prefix = case["pfx"]
+        _be._os = types.SimpleNamespace(fspath=_posix.fspath, getcwd=getcwd)
+        fn = case["fn"]
+        if fn == "cfs":
+            return py_res(lambda: _be.cache_from_source(py_path(case["path"]),
+                                                        optimization=py_opt(case.get("opt"))))
+        if fn == "sfc":
+            return py_res(lambda: _be.source_from_cache(py_path(case["path"])))
+        if fn == "getsrc":
+            files = set(case["files"])
+            _be._path_isfile = lambda p: p in files
+            return py_res(lambda: _be._get_sourcefile(case["path"]))
+        if fn == "getcached":
+            return py_res(lambda: _be._get_cached(case["path"]))
+        o = case["origin"]
+
+        def run():
+            sp = _bs.ModuleSpec("m", None, origin=o if not isinstance(o, dict) else 5)
+            sp._set_fileattr = case["fa"]
+            sp.cached = case["cached"]
+            v = sp.cached
+            return [v, sp._cached]
+        return py_res(run)
+    finally:
+        impl.cache_tag, sys.pycache_prefix, _be._os, _be._path_isfile = saved
+
+
+CACHE_FNS = {"cfs", "sfc", "getsrc", "getcached", "speccached"}
+
+
 # --- generation -------------------------------------------------------------------------
 
 def g_name(rng):
@@ -787,6 +925,8 @@ def gen_case(rng):
         return gen_spec(rng)
     if r < 0.45:
         return gen_pyc(rng)
+    if r < 0.6:
+        return gen_cache(rng)
     init = []
     for k in POOL:
         if rng.random() < 0.25:
