@@ -7,6 +7,8 @@ import PyLean.ImportSys
 import PyLean.ImportSys.Diff
 import PyLean.AsyncioLocks
 import PyLean.AsyncioLocks.Diff
+import PyLean.AsyncioFut
+import PyLean.AsyncioFut.Diff
 import PyLean.ThreadingPrims
 import PyLean.ThreadingPrims.Diff
 import PyLean.Datetime

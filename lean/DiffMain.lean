@@ -14,6 +14,7 @@ def handlers : List (String × Handler) := [
   ("ipaddress", PyLean.Ipaddress.handler),
   ("importsys", PyLean.ImportSys.handler),
   ("asynciolocks", PyLean.AsyncioLocks.handler),
+  ("asynciofut", PyLean.AsyncioFut.handler),
   ("threadingprims", PyLean.ThreadingPrims.handler),
   ("datetime", PyLean.Datetime.handler),
   ("fractions", PyLean.Fractions.handler),
