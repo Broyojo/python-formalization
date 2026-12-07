@@ -1,0 +1,2 @@
+file	line	name	verdict	mirror	property	settled	reason
+Python/bltinmodule.c	282	builtin___import___impl	FAITHFUL	yes	yes	yes	builtinImport mirrors the clinic int converter (OverflowError outside C int) and the call into PyImport_ImportModuleLevelObject; the proven except-tail twin theorem and the valid-args refutation (bug importsys-level-c-int-overflow) cover it.
