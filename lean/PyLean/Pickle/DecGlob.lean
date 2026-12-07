@@ -17,15 +17,15 @@ theorem sim_proto_bind {f : Nat → PyM Unit} {g : Nat → CM Unit}
   rw [pyRun_get_bind, cRun_get_bind, h.proto]
   exact hfg p.proto p c h
 
-theorem sim_global : HSim pyLoadGlobal cLoadGlobal := by
+theorem dsim_global : HSim pyLoadGlobal cLoadGlobal := by
   unfold pyLoadGlobal cLoadGlobal
   refine MSim.bind sim_readline (fun a b hab => ?_) (fun _ => by keeps_tac)
   subst hab
   refine MSim.bind sim_readline (fun a2 b2 hab2 => ?_) (fun _ => by keeps_tac)
   subst hab2
-  refine MSim.bind (sim_lift _) (fun m m' hm => ?_) (fun _ => by keeps_tac)
+  refine MSim.bind (dsim_lift _) (fun m m' hm => ?_) (fun _ => by keeps_tac)
   subst hm
-  refine MSim.bind (sim_lift _) (fun n n' hn => ?_) (fun _ => by keeps_tac)
+  refine MSim.bind (dsim_lift _) (fun n n' hn => ?_) (fun _ => by keeps_tac)
   subst hn
   exact sim_proto_bind (f := fun pr => pyLift (findGlob pr m n) >>= fun g => push (.glob g))
     (g := fun pr => cLift (findGlob pr m n) >>= fun g => cPush (.glob g)) (fun _ => sim_lift_push _ _)
@@ -61,7 +61,7 @@ theorem cPop_err {p : PySt} {c : CSt} (h : DR p c) (hs : p.stack = []) : ∃ e, 
 
 /-- `load_reduce` pops `func` where `_Unpickler.load_reduce` reads `stack[-1]`
 and then replaces it; the two leave the same stack. -/
-theorem sim_reduce : HSim pyLoadReduce cLoadReduce := by
+theorem dsim_reduce : HSim pyLoadReduce cLoadReduce := by
   intro p c h
   unfold pyLoadReduce cLoadReduce
   rw [pyRun_bind, cRun_bind]

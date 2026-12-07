@@ -146,7 +146,7 @@ theorem sim_memoPut (i : Nat) (v : DV) (p : PySt) (c : CSt) (h : DR p c)
     have := h.memoSize32
     split <;> omega
 
-theorem sim_memoize : HSim pyLoadMemoize cLoadMemoize := by
+theorem dsim_memoize : HSim pyLoadMemoize cLoadMemoize := by
   unfold pyLoadMemoize cLoadMemoize
   refine MSim.bind sim_top (fun a b hab => ?_) (fun _ => by keeps_tac)
   subst hab

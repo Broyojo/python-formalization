@@ -304,7 +304,7 @@ theorem sim_frozenset : HSim pyLoadFrozenset cLoadFrozenset := by
   refine MSim.bind sim_popMarkTuple (fun a b hab => ?_) (fun _ => by keeps_tac)
   subst hab
   exact sim_heap_bind (f := fun hp => pyLift (mkFrozenset hp a) >>= fun v => push v)
-    (g := fun hp => cLift (mkFrozenset hp a) >>= fun v => cPush v) (fun hp => MSim.bind (sim_lift _) (fun x y hxy => by subst hxy; exact sim_push _)
+    (g := fun hp => cLift (mkFrozenset hp a) >>= fun v => cPush v) (fun hp => MSim.bind (dsim_lift _) (fun x y hxy => by subst hxy; exact sim_push _)
     (fun _ => keeps_push _))
 
 theorem sim_list : HSim pyLoadList cLoadList := by

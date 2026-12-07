@@ -93,7 +93,7 @@ theorem cLift_run {α : Type} (r : Py α) (c : CSt) :
 /-- The heap update both sides end with, from related states. -/
 theorem sim_liftHeap (r : Py Heap) :
     HSim (do setHeap (← pyLift r)) (do cSetHeap (← cLift r)) :=
-  MSim.bind (sim_lift r) (fun a b hab => by subst hab; exact sim_setHeap _) (fun _ => keeps_setHeap _)
+  MSim.bind (dsim_lift r) (fun a b hab => by subst hab; exact sim_setHeap _) (fun _ => keeps_setHeap _)
 
 /-- The tail of `do_append` once the items are off the stack. -/
 def cAppTail (h : Heap) (lst : DV) (items : List DV) : CM Unit :=

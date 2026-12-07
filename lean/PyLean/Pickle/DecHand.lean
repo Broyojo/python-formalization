@@ -25,7 +25,7 @@ theorem sim_unpack (k : Nat) : MSim (fun a b => a = b ∧ b.length = k) (pyUnpac
   refine MSim.bind (sim_read k) (fun a b hab => ?_) (fun _ => by keeps_tac)
   obtain ⟨rfl, hl⟩ := hab
   rw [if_pos hl]
-  exact sim_pure ⟨rfl, hl⟩
+  exact dsim_pure ⟨rfl, hl⟩
 
 theorem sim_read1 : MSim (fun a b => leNat b = a ∧ b.length = 1) pyRead1 (cRead 1) := by
   rw [cRead_bind_pure 1]
@@ -33,7 +33,7 @@ theorem sim_read1 : MSim (fun a b => leNat b = a ∧ b.length = 1) pyRead1 (cRea
   refine MSim.bind (sim_read 1) (fun a b hab => ?_) (fun d => by cases d <;> keeps_tac)
   obtain ⟨rfl, hl⟩ := hab
   match a, hl with
-  | [x], _ => exact sim_pure ⟨by simp [leNat], rfl⟩
+  | [x], _ => exact dsim_pure ⟨by simp [leNat], rfl⟩
 
 theorem calcBinint_1 {b : Bytes} (h : b.length = 1) : calcBinint b = leNat b := by
   unfold calcBinint; rw [if_neg (by omega)]
@@ -160,7 +160,7 @@ theorem sim_long4 : HSim pyLoadLong4 (cLoadCountedLong 4) := by
 
 theorem sim_lift_push {α : Type} (r : Py α) (f : α → DV) :
     HSim (do push (f (← pyLift r))) (do cPush (f (← cLift r))) :=
-  MSim.bind (sim_lift r) (fun a b hab => by subst hab; exact sim_push _) (fun _ => keeps_push _)
+  MSim.bind (dsim_lift r) (fun a b hab => by subst hab; exact sim_push _) (fun _ => keeps_push _)
 
 theorem sim_strPayload (n : Nat) (dec : Bytes → Py DV) :
     HSim (do push (← pyLift (dec (← pyRead n)))) (do cPush (← cLift (dec (← cRead n)))) :=
@@ -227,7 +227,7 @@ theorem sim_string : HSim pyLoadString cLoadString := by
   subst hab
   by_cases hq : quotedString a.dropLast
   · rw [if_pos hq, if_pos hq]
-    exact MSim.bind (sim_lift _) (fun x y hxy => by subst hxy; exact sim_lift_push _ id) (fun _ => by keeps_tac)
+    exact MSim.bind (dsim_lift _) (fun x y hxy => by subst hxy; exact sim_lift_push _ id) (fun _ => by keeps_tac)
   · rw [if_neg hq, if_neg hq]; exact sim_throw _ _
 
 end PyLean.Pickle

@@ -189,7 +189,7 @@ theorem DR.withHeap {p : PySt} {c : CSt} (h : DR p c) (hp : Heap) :
     DR { p with heap := hp } { c with heap := hp } :=
   ⟨h.inp, h.rr, h.stack, h.marks, h.memo, h.memoDict, h.memoLen, h.memoKeys, h.memoSize32, rfl, h.proto, h.size⟩
 
-theorem sim_pure {α β : Type} {R : α → β → Prop} {a : α} {b : β} (hr : R a b) :
+theorem dsim_pure {α β : Type} {R : α → β → Prop} {a : α} {b : β} (hr : R a b) :
     MSim R (pure a) (pure b) := fun _ _ h => ⟨hr, h⟩
 
 theorem sim_push (v : DV) : MSim (fun _ _ => True) (push v) (cPush v) := fun p c h =>
@@ -207,7 +207,7 @@ theorem sim_alloc (o : HObj) : MSim (· = ·) (pyAlloc o) (cAlloc o) := by
 theorem sim_setHeap (hp : Heap) : MSim (fun _ _ => True) (setHeap hp) (cSetHeap hp) := fun _ _ h =>
   ⟨trivial, h.withHeap hp⟩
 
-theorem sim_lift {α : Type} (r : Py α) : MSim (· = ·) (pyLift r) (cLift r) := by
+theorem dsim_lift {α : Type} (r : Py α) : MSim (· = ·) (pyLift r) (cLift r) := by
   intro p c h
   cases r with
   | ok a => exact ⟨rfl, h⟩
