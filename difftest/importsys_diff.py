@@ -217,7 +217,20 @@ _NULL = object()
 case_name = [None]
 
 
+def run_deadlock(case):
+    graph = {k: [types.SimpleNamespace(owner=o) for o in owners] for k, owners in case["graph"]}
+    seen = set(case["seen"])
+    try:
+        res = _bs._has_deadlocked(case["target"], seen_ids=seen, candidate_ids=case["cands"],
+                                  blocking_on=graph)
+    except Exception as e:  # noqa: BLE001
+        return {"exc": type(e).__name__, "msg": str(e)}
+    return {"ok": [res, sorted(seen)]}
+
+
 def run_python(case):
+    if case["fn"] == "deadlock":
+        return run_deadlock(case)
     before = set(sys.modules)
     saved_meta = sys.meta_path
     try:
@@ -374,7 +387,19 @@ def g_globals(rng):
     return {"dict": items}
 
 
+def gen_deadlock(rng):
+    n = rng.randint(1, 6)
+    owner = lambda: None if rng.random() < 0.1 else rng.randrange(n)
+    graph = [[k, [owner() for _ in range(rng.choice([0, 1, 1, 1, 2, 2, 3]))]]
+             for k in range(n) if rng.random() < 0.8]
+    return {"mod": "importsys", "fn": "deadlock", "graph": graph, "target": rng.randrange(n),
+            "seen": [k for k in range(n) if rng.random() < 0.1],
+            "cands": [owner() for _ in range(rng.choice([1, 1, 1, 2, 3]))]}
+
+
 def gen_case(rng):
+    if rng.random() < 0.1:
+        return gen_deadlock(rng)
     init = []
     for k in POOL:
         if rng.random() < 0.25:

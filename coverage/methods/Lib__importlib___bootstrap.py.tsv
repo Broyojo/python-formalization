@@ -10,7 +10,7 @@ Lib/importlib/_bootstrap.py	124	135	_WeakValueDictionary.setdefault	setdefault(s
 Lib/importlib/_bootstrap.py	158	160	_BlockingOnManager.__init__	__init__(self, thread_id, lock)	todo		
 Lib/importlib/_bootstrap.py	162	171	_BlockingOnManager.__enter__	__enter__(self)	todo		
 Lib/importlib/_bootstrap.py	173	175	_BlockingOnManager.__exit__	__exit__(self, *args, **kwargs)	todo		
-Lib/importlib/_bootstrap.py	183	223	_has_deadlocked	_has_deadlocked(target_id, *, seen_ids, candidate_ids, blocking_on)	todo		
+Lib/importlib/_bootstrap.py	183	223	_has_deadlocked	_has_deadlocked(target_id, *, seen_ids, candidate_ids, blocking_on)	modelled	importsys-deadlock-complete,importsys-deadlock-detection	
 Lib/importlib/_bootstrap.py	232	286	_ModuleLock.__init__	__init__(self, name)	todo		
 Lib/importlib/_bootstrap.py	288	302	_ModuleLock.has_deadlock	has_deadlock(self)	todo		
 Lib/importlib/_bootstrap.py	304	370	_ModuleLock.acquire	acquire(self)	todo		
@@ -41,11 +41,11 @@ Lib/importlib/_bootstrap.py	638	639	ModuleSpec.has_location	has_location(self)	t
 Lib/importlib/_bootstrap.py	642	643	ModuleSpec.has_location	has_location(self, value)	todo		
 Lib/importlib/_bootstrap.py	646	672	spec_from_loader	spec_from_loader(name, loader, *, origin=None, is_package=None)	todo		
 Lib/importlib/_bootstrap.py	675	710	_spec_from_module	_spec_from_module(module, loader=None, origin=None)	todo		changed-in-3.15:
-Lib/importlib/_bootstrap.py	713	776	_init_module_attrs	_init_module_attrs(spec, module, *, override=False)	todo		changed-in-3.15:
+Lib/importlib/_bootstrap.py	713	776	_init_module_attrs	_init_module_attrs(spec, module, *, override=False)	todo		
 Lib/importlib/_bootstrap.py	779	793	module_from_spec	module_from_spec(spec)	todo		
 Lib/importlib/_bootstrap.py	796	814	_module_repr_from_spec	_module_repr_from_spec(spec)	todo		
 Lib/importlib/_bootstrap.py	818	839	_exec	_exec(spec, module)	todo		changed-in-3.15:
-Lib/importlib/_bootstrap.py	841	874	_load_unlocked	_load_unlocked(spec)	todo		changed-in-3.15:
+Lib/importlib/_bootstrap.py	841	874	_load_unlocked	_load_unlocked(spec)	modelled	importsys-load-unlocked-cleanup	
 Lib/importlib/_bootstrap.py	877	887	_load	_load(spec)	todo		
 Lib/importlib/_bootstrap.py	904	908	BuiltinImporter.find_spec	find_spec(cls, fullname, path=None, target=None)	todo		
 Lib/importlib/_bootstrap.py	911	916	BuiltinImporter.create_module	create_module(spec)	todo		
@@ -64,15 +64,15 @@ Lib/importlib/_bootstrap.py	1111	1113	FrozenImporter.is_package	is_package(cls, 
 Lib/importlib/_bootstrap.py	1122	1124	_ImportLockContext.__enter__	__enter__(self)	todo		
 Lib/importlib/_bootstrap.py	1126	1128	_ImportLockContext.__exit__	__exit__(self, exc_type, exc_value, exc_traceback)	todo		
 Lib/importlib/_bootstrap.py	1131	1137	_resolve_name	_resolve_name(name, package, level)	modelled	importsys-import-twins-except-tail,importsys-import-twins-valid-args,importsys-resolve-name-twins	
-Lib/importlib/_bootstrap.py	1140	1184	_find_spec	_find_spec(name, path, target=None)	todo		
+Lib/importlib/_bootstrap.py	1140	1184	_find_spec	_find_spec(name, path, target=None)	modelled	importsys-find-spec-order	
 Lib/importlib/_bootstrap.py	1187	1200	_sanity_check	_sanity_check(name, package, level)	modelled	importsys-import-twins-except-tail,importsys-import-twins-valid-args	
-Lib/importlib/_bootstrap.py	1205	1267	_find_and_load_unlocked	_find_and_load_unlocked(name, import_, *, lazy_submodule=False)	todo		changed-in-3.15:
-Lib/importlib/_bootstrap.py	1274	1275	_is_initializing	_is_initializing(module)	todo		changed-in-3.15: new function
-Lib/importlib/_bootstrap.py	1283	1299	_resolve_parents	_resolve_parents(name, import_)	todo		changed-in-3.15: new function
-Lib/importlib/_bootstrap.py	1302	1370	_find_and_load	_find_and_load(name, import_, *, lazy_submodule=False)	todo		changed-in-3.15:
-Lib/importlib/_bootstrap.py	1373	1374	_find_and_load_lazy_submodule	_find_and_load_lazy_submodule(name, import_)	todo		changed-in-3.15: new function
+Lib/importlib/_bootstrap.py	1205	1267	_find_and_load_unlocked	_find_and_load_unlocked(name, import_, *, lazy_submodule=False)	modelled	importsys-find-and-load-rules,importsys-parent-binding	
+Lib/importlib/_bootstrap.py	1274	1275	_is_initializing	_is_initializing(module)	modelled	importsys-ensure-initialized-twin	
+Lib/importlib/_bootstrap.py	1283	1299	_resolve_parents	_resolve_parents(name, import_)	modelled	importsys-find-and-load-rules	
+Lib/importlib/_bootstrap.py	1302	1370	_find_and_load	_find_and_load(name, import_, *, lazy_submodule=False)	modelled	importsys-find-and-load-rules	
+Lib/importlib/_bootstrap.py	1373	1374	_find_and_load_lazy_submodule	_find_and_load_lazy_submodule(name, import_)	modelled	importsys-find-and-load-rules	
 Lib/importlib/_bootstrap.py	1377	1389	_gcd_import	_gcd_import(name, package=None, level=0)	modelled	importsys-import-twins-except-tail	
-Lib/importlib/_bootstrap.py	1392	1426	_handle_fromlist	_handle_fromlist(module, fromlist, import_, *, recursive=False)	todo		
+Lib/importlib/_bootstrap.py	1392	1426	_handle_fromlist	_handle_fromlist(module, fromlist, import_, *, recursive=False)	modelled	importsys-handle-fromlist	
 Lib/importlib/_bootstrap.py	1429	1453	_calc___package__	_calc___package__(globals)	modelled	importsys-import-twins,importsys-import-twins-except-tail	
 Lib/importlib/_bootstrap.py	1456	1490	__import__	__import__(name, globals=None, locals=None, fromlist=(), level=0)	modelled	importsys-import-twins-absolute,importsys-import-twins-except-tail,importsys-import-twins-relative	
 Lib/importlib/_bootstrap.py	1493	1497	_builtin_from_name	_builtin_from_name(name)	todo		

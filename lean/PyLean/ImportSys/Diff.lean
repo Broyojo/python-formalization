@@ -1,5 +1,6 @@
 import PyLean.DiffCore
 import PyLean.ImportSys.CImport
+import PyLean.ImportSys.Deadlock
 
 /-!
 Differential-testing handler for the import system (`"mod": "importsys"`). A case sets up
@@ -285,7 +286,25 @@ def encOutcome (name : String) (r : Res Ret) : Json :=
 
 def diffFuel : Nat := 40
 
+def getOwner (j : Json) : Except String (Option Nat) :=
+  if j.isNull then pure none else some <$> j.getNat?
+
+/-- `_has_deadlocked` on a graph `[[tid, [owner...]]...]`: the answer and `seen_ids` after. -/
+def runDeadlock (j : Json) : Except String Json := do
+  let graph ← (← (← j.getObjVal? "graph").getArr?).toList.mapM fun kv => do
+    let a ← kv.getArr?
+    pure ((← (a.getD 0 .null).getNat?), ← (← (a.getD 1 .null).getArr?).toList.mapM getOwner)
+  let target ← (← j.getObjVal? "target").getNat?
+  let seen ← (← (← j.getObjVal? "seen").getArr?).toList.mapM fun x => some <$> x.getNat?
+  let cands ← (← (← j.getObjVal? "cands").getArr?).toList.mapM getOwner
+  match Deadlock.hasDeadlocked graph target 50 seen cands with
+  | none => throw "deadlock fuel"
+  | some (b, s) =>
+    let ids := (s.filterMap id).foldr (insertSortedBy fun a b => decide (a < b)) []
+    return Json.mkObj [("ok", Json.arr #[toJson b, toJson ids.eraseDups])]
+
 def run (fn : String) (j : Json) : Except String Json := do
+  if fn == "deadlock" then return ← runDeadlock j
   let init ← (← (← j.getObjVal? "init").getArr?).toList.mapM fun kv => do
     let a ← kv.getArr?
     pure ((← (a.getD 0 .null).getStr?), a.getD 1 .null)

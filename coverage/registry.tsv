@@ -56,8 +56,14 @@ importsys-import-twins-valid-args	refuted	Python/bltinmodule.c	builtin___import_
 importsys-import-twins-absolute	refuted	Lib/importlib/_bootstrap.py	__import__,PyImport_ImportModuleLevelObject
 importsys-import-twins-relative	refuted	Lib/importlib/_bootstrap.py	__import__,PyImport_ImportModuleLevelObject
 importsys-module-cache	proven	Lib/importlib/_bootstrap.py	
-importsys-find-spec-order	open	Lib/importlib/_bootstrap.py	
-importsys-handle-fromlist	open	Lib/importlib/_bootstrap.py	
+importsys-find-spec-order	proven	Lib/importlib/_bootstrap.py	_find_spec
+importsys-handle-fromlist	proven	Lib/importlib/_bootstrap.py	_handle_fromlist
+importsys-load-unlocked-cleanup	proven	Lib/importlib/_bootstrap.py	_load_unlocked
+importsys-find-and-load-rules	proven	Lib/importlib/_bootstrap.py	_find_and_load,_find_and_load_unlocked,_resolve_parents,_find_and_load_lazy_submodule
+importsys-parent-binding	proven	Lib/importlib/_bootstrap.py	_find_and_load_unlocked,_imp__set_lazy_attributes_impl,_PyImport_DiscardLazyModule
+importsys-ensure-initialized-twin	proven	Python/import.c	import_ensure_initialized,_is_initializing
+importsys-deadlock-detection	proven	Lib/importlib/_bootstrap.py	_has_deadlocked
+importsys-deadlock-complete	refuted	Lib/importlib/_bootstrap.py	_has_deadlocked
 asynciolocks-lock-mutex	proven	Lib/asyncio/locks.py	Lock.acquire,Lock.release,Lock._wake_up_first
 asynciolocks-boundedsemaphore-bound	refuted	Lib/asyncio/locks.py	BoundedSemaphore.release,BoundedSemaphore.__init__,Semaphore.release,Semaphore._wake_up_next,Semaphore.acquire,Semaphore.locked
 asynciolocks-semaphore-conserve	open	Lib/asyncio/locks.py	Semaphore.acquire,Semaphore.release,Semaphore._wake_up_next,Semaphore.locked

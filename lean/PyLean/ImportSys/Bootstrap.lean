@@ -232,11 +232,28 @@ def ModObj.setBound (x : String) (v : Option Nat) (o : ModObj) : ModObj :=
            bound := (x, v) :: o.bound.filter (·.1 != x) }
 
 /-- `_imp._set_lazy_attributes(module, name)`, `Python/import.c:5592-5604`:
-`_PyImport_DiscardLazyModule` (`:290-296`, `PySet_Discard` of a str, which does not fail), then
+`_PyImport_DiscardLazyModule` (`:290-296`: `LAZY_MODULES` is not `NULL` between
+`_PyImport_InitLazyModules`, `:272-280`, and finalization, `:283-287`, and `PySet_Discard` of a
+str does not fail), then
 `_PyImport_ClearLazySubmodule(name, 0)`, which returns 0 at `:4307-4310` with no lazy submodule
 pending (scope). -/
 def setLazyAttributes (name : String) : M Unit :=
   modifyH fun h => { h with lazy := h.lazy.filter (· != name) }
+
+/-- The end of `_find_and_load_unlocked`, `_bootstrap.py:1253-1267`. -/
+def unlockedTail (name parent child : String) (module : Option Nat) : M (Option Nat) := do
+  if !parent.isEmpty then
+    -- `setattr(parent_module, child, module)`; `None` refuses it (:1253-1260)
+    let parentModule ← sysModulesItem parent
+    match parentModule with
+    | some pm => updMod pm (ModObj.setBound child module)
+    | none =>
+      warn "ImportWarning"
+        s!"Cannot set an attribute on {reprStr parent} for child module {reprStr child}"
+  -- `_imp._set_lazy_attributes(module, name)` (:1262-1266)
+  catchM (setLazyAttributes name) fun e =>
+    warn "ImportWarning" s!"~Cannot set lazy attributes on {reprStr name}: {e.cls}"
+  pure module
 
 /-- `_find_and_load_unlocked` from `_find_spec` on, `_bootstrap.py:1238-1267`. -/
 def unlockedLoad (env : Env) (name parent : String) (lazy : Bool) (path parentSpec : Option Nat)
@@ -253,18 +270,7 @@ def unlockedLoad (env : Env) (name parent : String) (lazy : Bool) (path parentSp
   | none => pure ()
   let module ← finallyM (loadUnlocked env s)
     (match parentSpec with | some ps => popUninit ps | none => pure ())
-  if !parent.isEmpty then
-    -- `setattr(parent_module, child, module)`; `None` refuses it (:1253-1260)
-    let parentModule ← sysModulesItem parent
-    match parentModule with
-    | some pm => updMod pm (ModObj.setBound child module)
-    | none =>
-      warn "ImportWarning"
-        s!"Cannot set an attribute on {reprStr parent} for child module {reprStr child}"
-  -- `_imp._set_lazy_attributes(module, name)` (:1262-1266)
-  catchM (setLazyAttributes name) fun e =>
-    warn "ImportWarning" s!"~Cannot set lazy attributes on {reprStr name}: {e.cls}"
-  pure module
+  unlockedTail name parent child module
 
 /-- `_find_and_load_unlocked(name, import_, lazy_submodule=lazy)`, `_bootstrap.py:1205-1267`.
 `none` is `None`. -/

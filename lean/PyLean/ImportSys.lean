@@ -4,12 +4,16 @@ import PyLean.ImportSys.Cache
 import PyLean.ImportSys.Resolve
 import PyLean.ImportSys.TwinsMain
 import PyLean.ImportSys.Refute
+import PyLean.ImportSys.Fromlist
+import PyLean.ImportSys.Bind
+import PyLean.ImportSys.Deadlock
 
 /-!
 The import system, CPython 3.15.2: `Lib/importlib/_bootstrap.py` (name resolution, `_find_spec`,
-`_load_unlocked`, `_find_and_load`, `_gcd_import`, `_handle_fromlist`, `__import__`) and its C
-twin in `Python/import.c` (`PyImport_ImportModuleLevelObject`, `resolve_name`, the
-`sys.modules` lookups). Scope: `ImportSys/Base.lean`.
+`_load_unlocked`, `_find_and_load` with 3.15's `lazy_submodule`, `_gcd_import`,
+`_handle_fromlist`, `__import__`, the deadlock detector `_has_deadlocked`) and its C twin in
+`Python/import.c` (`PyImport_ImportModuleLevelObject`, `resolve_name`, the `sys.modules` lookups,
+`_imp._set_lazy_attributes`). Scope: `ImportSys/Base.lean`.
 -/
 
 namespace PyLean.ImportSys
@@ -63,19 +67,55 @@ def entries : List Entry := [
     statement := "_find_and_load returns a module present in sys.modules (not initializing) without change, and raises ModuleNotFoundError('import of {name} halted; None in sys.modules') for a None entry; C's get-or-load equals _find_and_load in every state."
     source := "Lib/importlib/_bootstrap.py:1302-1370; Python/import.c:4030-4073"
     status := .proven, prop := ``ModuleCache, thm := some ``moduleCache_proven
-    notes := "Credits no row: _find_and_load and import_ensure_initialized are changed-in-3.15 rows whose lazy-submodule paths are out of scope; PyImport_GetModule's conjunct is a lookup." },
+    notes := "Credits no row: _find_and_load is credited by importsys-find-and-load-rules, import_ensure_initialized by importsys-ensure-initialized-twin; PyImport_GetModule's conjunct is a lookup." },
   { id := "importsys-find-spec-order", pyFile := "Lib/importlib/_bootstrap.py"
-    pyFns := []
-    statement := "_find_spec asks the meta_path finders in order; the first non-None spec wins, an exception propagates, sys.meta_path None raises ImportError and an empty meta_path warns ImportWarning."
-    source := "Lib/importlib/_bootstrap.py:1140-1184"
-    status := .open, prop := `PyLean.ImportSys.FindSpecOrder
-    notes := "Modelled (Bootstrap.findSpec, mirrors :1140-1184) and difftested; the property is not yet stated in Lean." },
+    pyFns := ["_find_spec"]
+    statement := "For any meta path of fallible finders: sys.meta_path None raises ImportError and changes nothing; an empty meta path warns ImportWarning; if the finders before f decline (no find_spec, or None), f's spec is returned (or the __spec__ of a module that appeared in sys.modules meanwhile, unless it was a reload) and later finders are never asked; f's exception propagates unchanged; if all decline, None."
+    source := "reference 5.3.3 The meta path; Lib/importlib/_bootstrap.py:1140-1184"
+    status := .proven, prop := ``FindSpecOrder, thm := some ``findSpecOrder_proven },
   { id := "importsys-handle-fromlist", pyFile := "Lib/importlib/_bootstrap.py"
-    pyFns := []
-    statement := "_handle_fromlist imports a missing attribute as a submodule, swallows ModuleNotFoundError only for exactly that submodule when sys.modules has no None entry for it, and raises TypeError for a non-str item."
-    source := "Lib/importlib/_bootstrap.py:1392-1426"
-    status := .open, prop := `PyLean.ImportSys.HandleFromlistImports
-    notes := "Modelled (Bootstrap.handleFromlist, mirrors :1392-1426) and difftested; the property is not yet stated in Lean." }
+    pyFns := ["_handle_fromlist"]
+    statement := "For any fallible import_ callback, _handle_fromlist returns the module; passes over an attribute the module has; imports a missing one as module.__name__ + '.' + x, propagating its exception except a ModuleNotFoundError named exactly that submodule while sys.modules holds no None for it; raises TypeError for a non-str item (naming the from list, or NAME.__all__ when recursive) before importing anything; and handles '*' through __all__ (recursively) only when not recursive."
+    source := "Lib/importlib/_bootstrap.py:1392-1426; reference 5.4.2 (from package import *)"
+    status := .proven, prop := ``HandleFromlistImports, thm := some ``handleFromlistImports_proven },
+  { id := "importsys-load-unlocked-cleanup", pyFile := "Lib/importlib/_bootstrap.py"
+    pyFns := ["_load_unlocked"]
+    statement := "Once module_from_spec has made the module, for any fallible loader: afterwards spec._initializing is False; after an exception sys.modules has no entry for spec.name; after success sys.modules[spec.name] is the value returned, as the last entry; exec_module runs with sys.modules[spec.name] = module and _initializing set, and its exception (or ImportError('missing loader') for a spec with neither loader nor search locations) is the one raised."
+    source := "reference 5.4.1 Loading; Lib/importlib/_bootstrap.py:841-874"
+    status := .proven, prop := ``LoadUnlockedCleanup, thm := some ``loadUnlockedCleanup_proven },
+  { id := "importsys-find-and-load-rules", pyFile := "Lib/importlib/_bootstrap.py"
+    pyFns := ["_find_and_load", "_find_and_load_unlocked", "_resolve_parents",
+      "_find_and_load_lazy_submodule"]
+    statement := "For any import_ and meta path, lazy or not: a None entry raises ModuleNotFoundError('import of NAME halted; None in sys.modules') and changes nothing; a submodule of a parent in sys.modules that is not initializing and is None or has no __path__ raises ModuleNotFoundError(\"No module named 'P.C'; 'P' is not a package\") (lazy: returns None) without calling anything; a missing parent is imported first and its exception propagates; a top-level name every finder declines raises ModuleNotFoundError(\"No module named 'N'\") (lazy: None); _find_and_load_lazy_submodule returns None for a submodule of a non-package."
+    source := "reference 5.3.1, 5.4.5; Lib/importlib/_bootstrap.py:1205-1374"
+    status := .proven, prop := ``FindAndLoadRules, thm := some ``findAndLoadRules_proven
+    notes := "One thread (locks never raise _DeadlockError), no audit hook, no lazy submodule pending." },
+  { id := "importsys-parent-binding", pyFile := "Lib/importlib/_bootstrap.py"
+    pyFns := ["_find_and_load_unlocked", "_imp__set_lazy_attributes_impl",
+      "_PyImport_DiscardLazyModule"]
+    statement := "After _find_and_load_unlocked (from _find_spec on) returns a value for a submodule, for any finders and loaders: that value is bound as attribute child of the parent module in sys.modules (a valid module reference), or the parent entry is None and ImportWarning('Cannot set an attribute on ...') was given; and the name is no longer in sys.lazy_modules."
+    source := "reference 5.4.2 Submodules; Lib/importlib/_bootstrap.py:1253-1267; Python/import.c:290-296, 5592-5604"
+    status := .proven, prop := ``ParentBinding, thm := some ``parentBinding_proven
+    notes := "No lazy submodule pending: _PyImport_ClearLazySubmodule returns at Python/import.c:4307-4310." },
+  { id := "importsys-ensure-initialized-twin", pyFile := "Python/import.c"
+    pyFns := ["import_ensure_initialized", "_is_initializing"]
+    statement := "C's import_ensure_initialized and importlib's _is_initializing agree on every module in every state: both report whether __spec__._initializing is true (absent or None __spec__: false), and the C function changes nothing."
+    source := "twin agreement; Python/import.c:313-358, Lib/importlib/_bootstrap.py:1274-1275"
+    status := .proven, prop := ``EnsureInitializedTwin, thm := some ``ensureInitializedTwin_proven
+    notes := "One thread: _lock_unlock_module returns at once; no -X importtime." },
+  { id := "importsys-deadlock-detection", pyFile := "Lib/importlib/_bootstrap.py"
+    pyFns := ["_has_deadlocked"]
+    statement := "For every blocking_on graph, seen_ids and candidate list, a True answer of _has_deadlocked is right (target_id is reachable from a candidate), and when every thread on a simple path from x to target_id (avoiding seen_ids) waits for exactly one lock, _has_deadlocked(target, seen_ids, [x]) answers True given recursion depth beyond the path length."
+    source := "_has_deadlocked docstring; Lib/importlib/_bootstrap.py:183-223"
+    status := .proven, prop := ``Deadlock.DeadlockDetection, thm := some ``Deadlock.deadlockDetection_proven
+    notes := "The recursion limit is not modelled." },
+  { id := "importsys-deadlock-complete", pyFile := "Lib/importlib/_bootstrap.py"
+    pyFns := ["_has_deadlocked"]
+    statement := "_has_deadlocked(target, seen_ids=set(), candidate_ids=[owner]) is True whenever target is reachable from owner in blocking_on."
+    source := "_has_deadlocked docstring: Check if 'target_id' is holding the same lock as another thread(s)"
+    status := .refuted, prop := ``Deadlock.DeadlockComplete, thm := some ``Deadlock.deadlockComplete_refuted
+    bug := some "importsys-deadlock-detector-misses-cycle"
+    notes := "blocking_on {1: [owner 1, owner 2], 2: [owner 0]}, target 0, candidates [1]: False, though 1 -> 2 -> 0." }
 ]
 
 end PyLean.ImportSys

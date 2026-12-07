@@ -1,0 +1,73 @@
+id: importsys-deadlock-detector-misses-cycle
+title: "importlib: _has_deadlocked stops at the first already-seen thread and misses a cycle through a later candidate"
+priority: P4
+kind: wrong-result
+module: importsys
+files: [Lib/importlib/_bootstrap.py]
+functions: ["_has_deadlocked"]
+status: new
+summary: |
+  _has_deadlocked (Lib/importlib/_bootstrap.py:183-223) walks the "blocking on" graph from the
+  owner of the lock a thread wants. When a candidate thread is already in seen_ids it executes
+  `return False` (:209-214, the bpo-38091 fix) instead of `continue`, so the remaining candidates
+  of that level are never looked at. A thread can wait for several locks at once (the comment at
+  :142-149: re-entrant imports from signal handlers or the garbage collector), and its own lock
+  can be in its list (_BlockingOnManager appends the lock before acquire checks the owner,
+  :304-311). With blocking_on = {1: [lock owned by 1, lock owned by 2], 2: [lock owned by 0]},
+  target 0 and candidates [1], the cycle 0 -> 1 -> 2 -> 0 exists but the answer is False: at the
+  level [1, 2], thread 1 is already seen and thread 2 is skipped. Then _ModuleLock.acquire does
+  not raise _DeadlockError and thread 0 waits on a cycle.
+likelihood: |
+  Very low: needs a thread that waits for two module locks at once (an import inside a signal
+  handler or a __del__ run while it is inside _ModuleLock.acquire) on a cycle with other
+  importing threads. Not reproduced end to end with threads; the reproducer calls the detector
+  on the graph directly.
+maybe_intended: |
+  Partly: the bpo-38091 comment argues that a seen thread means the chain "leads to a fixed point
+  or a cycle, but does not reach target_id", which holds for one lock per thread (proven in Lean
+  for that case: DeadlockDetection) but not for the multi-lock lists the data structure exists
+  for.
+reproducer: |
+  import types
+  from importlib import _bootstrap as b
+  L = lambda owner: types.SimpleNamespace(owner=owner)
+  graph = {1: [L(1), L(2)], 2: [L(0)]}
+  res = b._has_deadlocked(0, seen_ids=set(), candidate_ids=[1], blocking_on=graph)
+  # reachability 1 -> 2 -> 0 by a plain search over the same graph
+  todo, seen, reach = [1], set(), False
+  while todo:
+      t = todo.pop()
+      if t == 0:
+          reach = True
+          break
+      if t in seen:
+          continue
+      seen.add(t)
+      todo += [l.owner for l in graph.get(t, [])]
+  print('has_deadlocked:', res, 'reachable:', reach)
+  if reach and res is False:
+      print('REPRODUCED importsys-deadlock-detector-misses-cycle')
+expected: |
+  True: thread 0 is reachable from the owner (thread 1) through thread 2.
+observed: |
+  python3 3.15.2: has_deadlocked: False reachable: True. REPRODUCED.
+  main (vendor/cpython-main/python.exe, 3.16.0a2+dev c76d734): identical. REPRODUCED.
+promised_by: |
+  The _has_deadlocked docstring: "Check if 'target_id' is holding the same lock as another
+  thread(s)"; _ModuleLock.acquire: "If a potential deadlock is detected, a _DeadlockError is
+  raised."
+cause: |
+  Lib/importlib/_bootstrap.py:209-214 returns False for the whole candidate list on the first
+  seen candidate instead of skipping that candidate.
+possible_fix: |
+  Replace `return False` by `continue` at :214 (a seen thread was already searched, or is being
+  searched further up the stack); seen_ids still bounds the search.
+duplicates:
+  issues:
+    - {number: 82272, state: open, relation: "related: bpo-38091, the infinite recursion this early return was added to stop; not this false negative"}
+    - {number: 160045, state: open, relation: "unrelated: spurious _DeadlockError on package/submodule imports"}
+  queries: ['gh search issues --repo python/cpython has_deadlocked (none)', 'gh search issues --repo python/cpython importlib deadlock (82272, 160045, 159963, 161962, 125037; none is this)', 'gh search issues --repo python/cpython bpo-38091 (160045, 159963, 83065; none is this)', 'gh search issues --repo python/cpython module lock deadlock detected (82272)', 'gh search issues --repo python/cpython _DeadlockError false negative (none)']
+  bugforge: "README has no _bootstrap or deadlock entries (grep -i 'deadlock\\|_bootstrap')"
+lean:
+  property: PyLean.ImportSys.Deadlock.DeadlockComplete
+  theorem: PyLean.ImportSys.Deadlock.deadlockComplete_refuted
