@@ -40,7 +40,7 @@ def loadUnaligned (p : List Nat) (size : Nat) : Nat := wordLE (p.take (min size 
 /-- `*(const size_t *)p` and `memcpy(&u, p, sizeof(size_t))`. -/
 def readWord (b : Bytes) (p : Nat) : Nat := wordLE ((b.drop p).take 8)
 
-/-- `while (p <= e)` of `find_first_nonascii`, :5073-5085: `.inl` the index found, `.inr p` where
+/-- `while (p <= e)` of `find_first_nonascii`, :5068-5081: `.inl` the index found, `.inr p` where
 the loop stopped. `none` only when the fuel runs out. -/
 def ffnWords (b : Bytes) (e : Nat) : Nat → Nat → Option (Nat ⊕ Nat)
   | 0, _ => none
@@ -53,12 +53,12 @@ def ffnWords (b : Bytes) (e : Nat) : Nat → Nat → Option (Nat ⊕ Nat)
 /-- `find_first_nonascii(start, end)`, :5040-5100; `addr` is the address of `start`. -/
 def findFirstNonascii (b : Bytes) (addr : Nat) : Option Nat :=
   let n := b.length
-  -- :5087-5094
+  -- :5083-5090
   let tail (p : Nat) : Nat :=
     let u := loadUnaligned (b.drop p) (n - p) &&& asciiCharMask
     if u ≠ 0 then p + (ctz u - 7) / 8 else n
   if n ≥ 8 then
-    -- :5050-5057
+    -- :5051-5057
     let u := readWord b 0 &&& asciiCharMask
     if u ≠ 0 then some ((ctz u - 7) / 8)
     else
@@ -69,7 +69,7 @@ def findFirstNonascii (b : Bytes) (addr : Nat) : Option Nat :=
       | some (.inr p) => some (tail p)
   else some (tail 0)
 
-/-- The aligned word loop of `ascii_decode`, :5161-5168. -/
+/-- The aligned word loop of `ascii_decode`, :5164-5171. -/
 def adWords (b : Bytes) : Nat → Nat → Option Nat
   | 0, _ => none
   | f + 1, p =>
@@ -77,7 +77,7 @@ def adWords (b : Bytes) : Nat → Nat → Option Nat
       if readWord b p &&& asciiCharMask ≠ 0 then some p else adWords b f (p + 8)
     else some p
 
-/-- The byte loop of `ascii_decode`, :5170-5174. -/
+/-- The byte loop of `ascii_decode`, :5172-5176. -/
 def adBytes (b : Bytes) : Nat → Nat → Option Nat
   | 0, _ => none
   | f + 1, p =>
