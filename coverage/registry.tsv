@@ -86,6 +86,17 @@ asynciolocks-boundedsemaphore-bound	refuted	Lib/asyncio/locks.py	BoundedSemaphor
 asynciolocks-semaphore-conserve	proven	Lib/asyncio/locks.py	Semaphore.acquire,Semaphore.release,Semaphore._wake_up_next,Semaphore.locked
 asynciolocks-queue-count	proven	Lib/asyncio/queues.py	Queue.put,Queue.put_nowait,Queue.get,Queue.get_nowait,Queue.task_done,Queue.join,Queue.shutdown,Queue.full,Queue._get
 asynciolocks-event-no-lost-wakeup	proven	Lib/asyncio/locks.py	Event.set,Event.clear,Event.wait
+asynciofut-c-outcome-final	open	Modules/_asynciomodule.c	
+asynciofut-py-outcome-final	refuted	Lib/asyncio/futures.py	Future.__init__,Future.set_exception,Future.set_result,Future.__schedule_callbacks
+asynciofut-c-no-lost-callback	refuted	Modules/_asynciomodule.c	future_init,_asyncio_Future_add_done_callback_impl,future_add_done_callback,_asyncio_Future_remove_done_callback_impl,_asyncio_Future_set_result_impl,future_set_result,future_schedule_callbacks
+asynciofut-py-no-lost-callback	refuted	Lib/asyncio/futures.py	Future.__init__,Future.add_done_callback,Future.remove_done_callback,Future.set_result,Future.__schedule_callbacks
+asynciofut-c-result-after-set	open	Modules/_asynciomodule.c	
+asynciofut-py-result-after-set	refuted	Lib/asyncio/futures.py	Future.__init__,Future.set_exception,Future.set_result,Future.result
+asynciofut-twins-future	refuted	Modules/_asynciomodule.c	future_init,future_new_iter,FutureIter_iternext,FutureIter_am_send,FutureIter_am_send_lock_held,_asyncio_Future_set_result_impl,future_set_result,_asyncio_Future_result_impl,future_get_result,Future.__init__,Future.__await__,Future.set_result,Future.result
+asynciofut-twins-task	refuted	Modules/_asynciomodule.c	task_step,task_step_impl,task_step_handle_result_impl,task_set_error_soon,enter_task,leave_task,Task.__step,Task.__step_run_and_handle_result,_enter_task,_leave_task
+asynciofut-twins-current-task	refuted	Modules/_asynciomodule.c	swap_current_task,_asyncio__swap_current_task_impl,_swap_current_task
+asynciofut-py-cancel-counts	proven	Lib/asyncio/tasks.py	Task.cancel,Task.uncancel
+asynciofut-c-cancel-counts	refuted	Modules/_asynciomodule.c	_asyncio_Task_cancel_impl,_asyncio_Task_uncancel_impl
 threadingprims-semaphore-conserve	proven	Lib/threading.py	Semaphore.__init__,Semaphore.acquire,Semaphore.release
 threadingprims-boundedsemaphore-bound	proven	Lib/threading.py	BoundedSemaphore.__init__,BoundedSemaphore.release
 threadingprims-condition-no-lost-wakeup	refuted	Lib/threading.py	Condition.wait,Condition.notify,Condition._is_owned,Condition._release_save,Condition._acquire_restore

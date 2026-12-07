@@ -1,8 +1,8 @@
 file	line	endline	name	signature	status	entry	note
-Modules/_asynciomodule.c	196	201	get_asyncio_state	get_asyncio_state(PyObject *mod)	todo		
-Modules/_asynciomodule.c	204	209	get_asyncio_state_by_cls	get_asyncio_state_by_cls(PyTypeObject *cls)	todo		
-Modules/_asynciomodule.c	214	220	get_asyncio_state_by_def	get_asyncio_state_by_def(PyObject *self)	todo		
-Modules/_asynciomodule.c	239	242	clear_task_coro	clear_task_coro(TaskObj *task)	todo		
+Modules/_asynciomodule.c	196	201	get_asyncio_state	get_asyncio_state(PyObject *mod)	excluded		no-behaviour: module-state lookup (an assert and a field read); nothing Python-visible
+Modules/_asynciomodule.c	204	209	get_asyncio_state_by_cls	get_asyncio_state_by_cls(PyTypeObject *cls)	excluded		no-behaviour: module-state lookup from a type; nothing Python-visible
+Modules/_asynciomodule.c	214	220	get_asyncio_state_by_def	get_asyncio_state_by_def(PyObject *self)	excluded		no-behaviour: module-state lookup from an instance; nothing Python-visible
+Modules/_asynciomodule.c	239	242	clear_task_coro	clear_task_coro(TaskObj *task)	excluded		no-behaviour: one Py_CLEAR of task_coro, called only from tp_clear (policy: no finalization model)
 Modules/_asynciomodule.c	246	251	set_task_coro	set_task_coro(TaskObj *task, PyObject *coro)	todo		
 Modules/_asynciomodule.c	255	285	_is_coroutine	_is_coroutine(asyncio_state *state, PyObject *coro)	todo		
 Modules/_asynciomodule.c	289	315	is_coroutine	is_coroutine(asyncio_state *state, PyObject *coro)	todo		
@@ -11,25 +11,25 @@ Modules/_asynciomodule.c	343	363	get_event_loop	get_event_loop(asyncio_state *st
 Modules/_asynciomodule.c	367	398	call_soon	call_soon(asyncio_state *state, PyObject *loop, PyObject *func, PyObject *arg, PyObject *ctx)	todo		
 Modules/_asynciomodule.c	402	405	future_is_alive	future_is_alive(FutureObj *fut)	todo		
 Modules/_asynciomodule.c	409	417	future_ensure_alive	future_ensure_alive(FutureObj *fut)	todo		
-Modules/_asynciomodule.c	431	496	future_schedule_callbacks	future_schedule_callbacks(asyncio_state *state, FutureObj *fut)	todo		
-Modules/_asynciomodule.c	500	551	future_init	future_init(FutureObj *fut, PyObject *loop)	todo		changed-in-3.15:
+Modules/_asynciomodule.c	431	496	future_schedule_callbacks	future_schedule_callbacks(asyncio_state *state, FutureObj *fut)	modelled	asynciofut-c-no-lost-callback	
+Modules/_asynciomodule.c	500	551	future_init	future_init(FutureObj *fut, PyObject *loop)	modelled	asynciofut-c-no-lost-callback,asynciofut-twins-future	
 Modules/_asynciomodule.c	554	593	future_awaited_by_add	future_awaited_by_add(asyncio_state *state, FutureObj *fut, PyObject *thing)	todo		
 Modules/_asynciomodule.c	596	625	future_awaited_by_discard	future_awaited_by_discard(asyncio_state *state, FutureObj *fut, PyObject *thing)	todo		
-Modules/_asynciomodule.c	629	650	future_set_result	future_set_result(asyncio_state *state, FutureObj *fut, PyObject *res)	todo		
+Modules/_asynciomodule.c	629	650	future_set_result	future_set_result(asyncio_state *state, FutureObj *fut, PyObject *res)	modelled	asynciofut-c-no-lost-callback,asynciofut-twins-future	
 Modules/_asynciomodule.c	653	718	future_set_exception	future_set_exception(asyncio_state *state, FutureObj *fut, PyObject *exc)	todo		
 Modules/_asynciomodule.c	721	739	create_cancelled_error	create_cancelled_error(asyncio_state *state, FutureObj *fut)	todo		
 Modules/_asynciomodule.c	742	752	future_set_cancelled_error	future_set_cancelled_error(asyncio_state *state, FutureObj *fut)	todo		
-Modules/_asynciomodule.c	755	786	future_get_result	future_get_result(asyncio_state *state, FutureObj *fut, PyObject **result)	todo		
-Modules/_asynciomodule.c	789	859	future_add_done_callback	future_add_done_callback(asyncio_state *state, FutureObj *fut, PyObject *arg, PyObject *ctx)	todo		changed-in-3.15:
+Modules/_asynciomodule.c	755	786	future_get_result	future_get_result(asyncio_state *state, FutureObj *fut, PyObject **result)	modelled	asynciofut-twins-future	
+Modules/_asynciomodule.c	789	859	future_add_done_callback	future_add_done_callback(asyncio_state *state, FutureObj *fut, PyObject *arg, PyObject *ctx)	modelled	asynciofut-c-no-lost-callback	
 Modules/_asynciomodule.c	862	881	future_cancel	future_cancel(asyncio_state *state, FutureObj *fut, PyObject *msg)	todo		
-Modules/_asynciomodule.c	912	929	FutureObj_clear	FutureObj_clear(PyObject *op)	todo		
-Modules/_asynciomodule.c	932	948	FutureObj_traverse	FutureObj_traverse(PyObject *op, visitproc visit, void *arg)	todo		
-Modules/_asynciomodule.c	963	990	_asyncio_Future_result_impl	_asyncio_Future_result_impl(FutureObj *self) /*[clinic end generated code: output=f35f940936a4b1e5 input=ee20e126776cbb04]*/	todo		
+Modules/_asynciomodule.c	912	929	FutureObj_clear	FutureObj_clear(PyObject *op)	excluded		no-behaviour: tp_clear dropping references (policy: no finalization model)
+Modules/_asynciomodule.c	932	948	FutureObj_traverse	FutureObj_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: GC slot; nothing Python-visible
+Modules/_asynciomodule.c	963	990	_asyncio_Future_result_impl	_asyncio_Future_result_impl(FutureObj *self) /*[clinic end generated code: output=f35f940936a4b1e5 input=ee20e126776cbb04]*/	modelled	asynciofut-twins-future	
 Modules/_asynciomodule.c	1008	1037	_asyncio_Future_exception_impl	_asyncio_Future_exception_impl(FutureObj *self, PyTypeObject *cls) /*[clinic end generated code: output=ce75576b187c905b input=647d1fd1fc403301]*/	todo		
-Modules/_asynciomodule.c	1054	1061	_asyncio_Future_set_result_impl	_asyncio_Future_set_result_impl(FutureObj *self, PyTypeObject *cls, PyObject *result) /*[clinic end generated code: output=99afbbe78f99c32d input=4069306f03a3b6ee]*/	todo		
+Modules/_asynciomodule.c	1054	1061	_asyncio_Future_set_result_impl	_asyncio_Future_set_result_impl(FutureObj *self, PyTypeObject *cls, PyObject *result) /*[clinic end generated code: output=99afbbe78f99c32d input=4069306f03a3b6ee]*/	modelled	asynciofut-c-no-lost-callback,asynciofut-twins-future	
 Modules/_asynciomodule.c	1078	1085	_asyncio_Future_set_exception_impl	_asyncio_Future_set_exception_impl(FutureObj *self, PyTypeObject *cls, PyObject *exception) /*[clinic end generated code: output=0a5e8b5a52f058d6 input=b6eab43a389bc966]*/	todo		
-Modules/_asynciomodule.c	1105	1120	_asyncio_Future_add_done_callback_impl	_asyncio_Future_add_done_callback_impl(FutureObj *self, PyTypeObject *cls, PyObject *fn, PyObject *context) /*[clinic end generated code: output=922e9a4cbd601167 input=f4f6adb074cd3e0f]*/	todo		
-Modules/_asynciomodule.c	1136	1244	_asyncio_Future_remove_done_callback_impl	_asyncio_Future_remove_done_callback_impl(FutureObj *self, PyTypeObject *cls, PyObject *fn) /*[clinic end generated code: output=2da35ccabfe41b98 input=3afbc9f6a673091b]*/	todo		
+Modules/_asynciomodule.c	1105	1120	_asyncio_Future_add_done_callback_impl	_asyncio_Future_add_done_callback_impl(FutureObj *self, PyTypeObject *cls, PyObject *fn, PyObject *context) /*[clinic end generated code: output=922e9a4cbd601167 input=f4f6adb074cd3e0f]*/	modelled	asynciofut-c-no-lost-callback	
+Modules/_asynciomodule.c	1136	1244	_asyncio_Future_remove_done_callback_impl	_asyncio_Future_remove_done_callback_impl(FutureObj *self, PyTypeObject *cls, PyObject *fn) /*[clinic end generated code: output=2da35ccabfe41b98 input=3afbc9f6a673091b]*/	modelled	asynciofut-c-no-lost-callback	
 Modules/_asynciomodule.c	1262	1269	_asyncio_Future_cancel_impl	_asyncio_Future_cancel_impl(FutureObj *self, PyTypeObject *cls, PyObject *msg) /*[clinic end generated code: output=074956f35904b034 input=0c9157547a964c4c]*/	todo		
 Modules/_asynciomodule.c	1279	1288	_asyncio_Future_cancelled_impl	_asyncio_Future_cancelled_impl(FutureObj *self) /*[clinic end generated code: output=145197ced586357d input=9b8644819a675416]*/	todo		
 Modules/_asynciomodule.c	1301	1310	_asyncio_Future_done_impl	_asyncio_Future_done_impl(FutureObj *self) /*[clinic end generated code: output=244c5ac351145096 input=acf2c2347f3c01d8]*/	todo		
@@ -49,31 +49,31 @@ Modules/_asynciomodule.c	1634	1640	FutureObj_repr	FutureObj_repr(PyObject *op)	t
 Modules/_asynciomodule.c	1653	1658	_asyncio_Future__make_cancelled_error_impl	_asyncio_Future__make_cancelled_error_impl(FutureObj *self) /*[clinic end generated code: output=a5df276f6c1213de input=ccb90df8c3c18bcd]*/	todo		
 Modules/_asynciomodule.c	1661	1719	FutureObj_finalize	FutureObj_finalize(PyObject *op)	todo		
 Modules/_asynciomodule.c	1782	1797	FutureObj_dealloc	FutureObj_dealloc(PyObject *self)	todo		
-Modules/_asynciomodule.c	1809	1822	FutureIter_dealloc	FutureIter_dealloc(PyObject *it)	todo		
-Modules/_asynciomodule.c	1825	1850	FutureIter_am_send_lock_held	FutureIter_am_send_lock_held(FutureObj *fut, PyObject **result)	todo		changed-in-3.15:
-Modules/_asynciomodule.c	1853	1877	FutureIter_am_send	FutureIter_am_send(PyObject *op, PyObject *Py_UNUSED(arg), PyObject **result)	todo		changed-in-3.15:
-Modules/_asynciomodule.c	1881	1896	FutureIter_iternext	FutureIter_iternext(PyObject *it)	todo		
+Modules/_asynciomodule.c	1809	1822	FutureIter_dealloc	FutureIter_dealloc(PyObject *it)	excluded		no-behaviour: tp_dealloc that untracks, clears and frees or returns to the freelist (policy: no finalization model)
+Modules/_asynciomodule.c	1825	1850	FutureIter_am_send_lock_held	FutureIter_am_send_lock_held(FutureObj *fut, PyObject **result)	modelled	asynciofut-twins-future	
+Modules/_asynciomodule.c	1853	1877	FutureIter_am_send	FutureIter_am_send(PyObject *op, PyObject *Py_UNUSED(arg), PyObject **result)	modelled	asynciofut-twins-future	
+Modules/_asynciomodule.c	1881	1896	FutureIter_iternext	FutureIter_iternext(PyObject *it)	modelled	asynciofut-twins-future	
 Modules/_asynciomodule.c	1899	1905	FutureIter_send	FutureIter_send(PyObject *self, PyObject *unused)	todo		
 Modules/_asynciomodule.c	1908	1982	FutureIter_throw	FutureIter_throw(PyObject *op, PyObject *const *args, Py_ssize_t nargs)	todo		changed-in-3.15:
 Modules/_asynciomodule.c	1985	1992	FutureIter_close	FutureIter_close(PyObject *self, PyObject *arg)	todo		changed-in-3.15:
-Modules/_asynciomodule.c	1995	2000	FutureIter_clear	FutureIter_clear(PyObject *op)	todo		
-Modules/_asynciomodule.c	2003	2009	FutureIter_traverse	FutureIter_traverse(PyObject *op, visitproc visit, void *arg)	todo		
-Modules/_asynciomodule.c	2041	2059	future_new_iter	future_new_iter(PyObject *fut)	todo		
-Modules/_asynciomodule.c	2078	2084	TaskStepMethWrapper_clear	TaskStepMethWrapper_clear(PyObject *op)	todo		
-Modules/_asynciomodule.c	2087	2095	TaskStepMethWrapper_dealloc	TaskStepMethWrapper_dealloc(PyObject *op)	todo		
+Modules/_asynciomodule.c	1995	2000	FutureIter_clear	FutureIter_clear(PyObject *op)	excluded		no-behaviour: tp_clear dropping one reference (policy: no finalization model)
+Modules/_asynciomodule.c	2003	2009	FutureIter_traverse	FutureIter_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: GC slot; nothing Python-visible
+Modules/_asynciomodule.c	2041	2059	future_new_iter	future_new_iter(PyObject *fut)	modelled	asynciofut-twins-future	
+Modules/_asynciomodule.c	2078	2084	TaskStepMethWrapper_clear	TaskStepMethWrapper_clear(PyObject *op)	excluded		no-behaviour: tp_clear dropping references (policy: no finalization model)
+Modules/_asynciomodule.c	2087	2095	TaskStepMethWrapper_dealloc	TaskStepMethWrapper_dealloc(PyObject *op)	excluded		no-behaviour: tp_dealloc that only clears and frees (policy: no finalization model)
 Modules/_asynciomodule.c	2098	2116	TaskStepMethWrapper_call	TaskStepMethWrapper_call(PyObject *op, PyObject *args, PyObject *kwds)	todo		
-Modules/_asynciomodule.c	2119	2127	TaskStepMethWrapper_traverse	TaskStepMethWrapper_traverse(PyObject *op, visitproc visit, void *arg)	todo		
+Modules/_asynciomodule.c	2119	2127	TaskStepMethWrapper_traverse	TaskStepMethWrapper_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: GC slot; nothing Python-visible
 Modules/_asynciomodule.c	2130	2137	TaskStepMethWrapper_get___self__	TaskStepMethWrapper_get___self__(PyObject *op, void *Py_UNUSED(closure))	todo		
 Modules/_asynciomodule.c	2163	2177	TaskStepMethWrapper_new	TaskStepMethWrapper_new(TaskObj *task, PyObject *arg)	todo		
 Modules/_asynciomodule.c	2191	2200	register_task	register_task(_PyThreadStateImpl *ts, TaskObj *task)	todo		changed-in-3.15:
 Modules/_asynciomodule.c	2203	2211	unregister_task_safe	unregister_task_safe(TaskObj *task)	todo		
 Modules/_asynciomodule.c	2214	2233	unregister_task	unregister_task(TaskObj *task)	todo		
-Modules/_asynciomodule.c	2236	2254	enter_task	enter_task(_PyThreadStateImpl *ts, PyObject *loop, PyObject *task)	todo		changed-in-3.15:
-Modules/_asynciomodule.c	2257	2274	leave_task	leave_task(_PyThreadStateImpl *ts, PyObject *loop, PyObject *task)	todo		changed-in-3.15:
-Modules/_asynciomodule.c	2277	2295	swap_current_task	swap_current_task(_PyThreadStateImpl *ts, PyObject *loop, PyObject *task)	todo		changed-in-3.15:
+Modules/_asynciomodule.c	2236	2254	enter_task	enter_task(_PyThreadStateImpl *ts, PyObject *loop, PyObject *task)	modelled	asynciofut-twins-task	
+Modules/_asynciomodule.c	2257	2274	leave_task	leave_task(_PyThreadStateImpl *ts, PyObject *loop, PyObject *task)	modelled	asynciofut-twins-task	
+Modules/_asynciomodule.c	2277	2295	swap_current_task	swap_current_task(_PyThreadStateImpl *ts, PyObject *loop, PyObject *task)	modelled	asynciofut-twins-current-task	
 Modules/_asynciomodule.c	2313	2408	_asyncio_Task___init___impl	_asyncio_Task___init___impl(TaskObj *self, PyObject *coro, PyObject *loop, PyObject *name, PyObject *context, int eager_start) /*[clinic end generated code: output=7aced2d27836f1a1 input=18e3f113a51b829d]*/	todo		changed-in-3.15:
-Modules/_asynciomodule.c	2411	2420	TaskObj_clear	TaskObj_clear(PyObject *op)	todo		
-Modules/_asynciomodule.c	2423	2444	TaskObj_traverse	TaskObj_traverse(PyObject *op, visitproc visit, void *arg)	todo		
+Modules/_asynciomodule.c	2411	2420	TaskObj_clear	TaskObj_clear(PyObject *op)	excluded		no-behaviour: tp_clear dropping references (policy: no finalization model)
+Modules/_asynciomodule.c	2423	2444	TaskObj_traverse	TaskObj_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: GC slot; nothing Python-visible
 Modules/_asynciomodule.c	2453	2462	_asyncio_Task__log_destroy_pending_get_impl	_asyncio_Task__log_destroy_pending_get_impl(TaskObj *self) /*[clinic end generated code: output=e6c2a47d029ac93b input=17127298cd4c720b]*/	todo		
 Modules/_asynciomodule.c	2471	2480	_asyncio_Task__log_destroy_pending_set_impl	_asyncio_Task__log_destroy_pending_set_impl(TaskObj *self, PyObject *value) /*[clinic end generated code: output=7ebc030bb92ec5ce input=49b759c97d1216a4]*/	todo		changed-in-3.15:
 Modules/_asynciomodule.c	2490	2499	_asyncio_Task__must_cancel_get_impl	_asyncio_Task__must_cancel_get_impl(TaskObj *self) /*[clinic end generated code: output=70e79b900996c363 input=2d04529fb23feedf]*/	todo		
@@ -81,9 +81,9 @@ Modules/_asynciomodule.c	2508	2516	_asyncio_Task__coro_get_impl	_asyncio_Task__c
 Modules/_asynciomodule.c	2526	2534	_asyncio_Task__fut_waiter_get_impl	_asyncio_Task__fut_waiter_get_impl(TaskObj *self) /*[clinic end generated code: output=c4f966b847fefcdf input=4d1005d725e72db7]*/	todo		
 Modules/_asynciomodule.c	2537	2541	TaskObj_repr	TaskObj_repr(PyObject *task)	todo		
 Modules/_asynciomodule.c	2555	2560	_asyncio_Task__make_cancelled_error_impl	_asyncio_Task__make_cancelled_error_impl(TaskObj *self) /*[clinic end generated code: output=55a819e8b4276fab input=2d3213be0cb02390]*/	todo		
-Modules/_asynciomodule.c	2592	2635	_asyncio_Task_cancel_impl	_asyncio_Task_cancel_impl(TaskObj *self, PyObject *msg) /*[clinic end generated code: output=c66b60d41c74f9f1 input=6125d45b9a6a5abd]*/	todo		
+Modules/_asynciomodule.c	2592	2635	_asyncio_Task_cancel_impl	_asyncio_Task_cancel_impl(TaskObj *self, PyObject *msg) /*[clinic end generated code: output=c66b60d41c74f9f1 input=6125d45b9a6a5abd]*/	modelled	asynciofut-c-cancel-counts	
 Modules/_asynciomodule.c	2648	2653	_asyncio_Task_cancelling_impl	_asyncio_Task_cancelling_impl(TaskObj *self) /*[clinic end generated code: output=803b3af96f917d7e input=5ef89b1b38f080ee]*/ /*[clinic end generated code]*/	todo		
-Modules/_asynciomodule.c	2668	2679	_asyncio_Task_uncancel_impl	_asyncio_Task_uncancel_impl(TaskObj *self) /*[clinic end generated code: output=58184d236a817d3c input=cb3220b0e5afd61d]*/ /*[clinic end generated code]*/	todo		
+Modules/_asynciomodule.c	2668	2679	_asyncio_Task_uncancel_impl	_asyncio_Task_uncancel_impl(TaskObj *self) /*[clinic end generated code: output=58184d236a817d3c input=cb3220b0e5afd61d]*/ /*[clinic end generated code]*/	modelled	asynciofut-c-cancel-counts	
 Modules/_asynciomodule.c	2711	2719	_asyncio_Task_get_stack_impl	_asyncio_Task_get_stack_impl(TaskObj *self, PyTypeObject *cls, PyObject *limit) /*[clinic end generated code: output=6774dfc10d3857fa input=8e01c9b2618ae953]*/	todo		
 Modules/_asynciomodule.c	2740	2748	_asyncio_Task_print_stack_impl	_asyncio_Task_print_stack_impl(TaskObj *self, PyTypeObject *cls, PyObject *limit, PyObject *file) /*[clinic end generated code: output=b38affe9289ec826 input=150b35ba2d3a7dee]*/	todo		
 Modules/_asynciomodule.c	2758	2764	_asyncio_Task_set_result_impl	_asyncio_Task_set_result_impl(TaskObj *self, PyObject *result) /*[clinic end generated code: output=e9d8e3cdaf18e258 input=9d1a00c07be41bab]*/	todo		
@@ -95,11 +95,11 @@ Modules/_asynciomodule.c	2845	2859	_asyncio_Task_set_name_impl	_asyncio_Task_set
 Modules/_asynciomodule.c	2862	2922	TaskObj_finalize	TaskObj_finalize(PyObject *op)	todo		
 Modules/_asynciomodule.c	2986	3007	TaskObj_dealloc	TaskObj_dealloc(PyObject *self)	todo		
 Modules/_asynciomodule.c	3010	3020	task_call_step_soon	task_call_step_soon(asyncio_state *state, TaskObj *task, PyObject *arg)	todo		changed-in-3.15:
-Modules/_asynciomodule.c	3023	3050	task_set_error_soon	task_set_error_soon(asyncio_state *state, TaskObj *task, PyObject *et, const char *format, ...)	todo		
+Modules/_asynciomodule.c	3023	3050	task_set_error_soon	task_set_error_soon(asyncio_state *state, TaskObj *task, PyObject *et, const char *format, ...)	modelled	asynciofut-twins-task	
 Modules/_asynciomodule.c	3053	3064	gen_status_from_result	gen_status_from_result(PyObject **result)	todo		
-Modules/_asynciomodule.c	3067	3194	task_step_impl	task_step_impl(asyncio_state *state, TaskObj *task, PyObject *exc)	todo		
-Modules/_asynciomodule.c	3198	3443	task_step_handle_result_impl	task_step_handle_result_impl(asyncio_state *state, TaskObj *task, PyObject *result)	todo		
-Modules/_asynciomodule.c	3446	3473	task_step	task_step(asyncio_state *state, TaskObj *task, PyObject *exc)	todo		changed-in-3.15:
+Modules/_asynciomodule.c	3067	3194	task_step_impl	task_step_impl(asyncio_state *state, TaskObj *task, PyObject *exc)	modelled	asynciofut-twins-task	
+Modules/_asynciomodule.c	3198	3443	task_step_handle_result_impl	task_step_handle_result_impl(asyncio_state *state, TaskObj *task, PyObject *result)	modelled	asynciofut-twins-task	
+Modules/_asynciomodule.c	3446	3473	task_step	task_step(asyncio_state *state, TaskObj *task, PyObject *exc)	modelled	asynciofut-twins-task	
 Modules/_asynciomodule.c	3476	3533	task_eager_start	task_eager_start(_PyThreadStateImpl *ts, asyncio_state *state, TaskObj *task)	todo		changed-in-3.15:
 Modules/_asynciomodule.c	3536	3592	task_wakeup_lock_held	task_wakeup_lock_held(TaskObj *task, PyObject *o)	todo		
 Modules/_asynciomodule.c	3595	3603	task_wakeup	task_wakeup(PyObject *op, PyObject *arg)	todo		
@@ -113,7 +113,7 @@ Modules/_asynciomodule.c	3776	3791	_asyncio__unregister_task_impl	_asyncio__unre
 Modules/_asynciomodule.c	3804	3820	_asyncio__unregister_eager_task_impl	_asyncio__unregister_eager_task_impl(PyObject *module, PyObject *task) /*[clinic end generated code: output=a426922bd07f23d1 input=9d07401ef14ee048]*/	todo		
 Modules/_asynciomodule.c	3837	3845	_asyncio__enter_task_impl	_asyncio__enter_task_impl(PyObject *module, PyObject *loop, PyObject *task) /*[clinic end generated code: output=a22611c858035b73 input=de1b06dca70d8737]*/	todo		changed-in-3.15:
 Modules/_asynciomodule.c	3862	3870	_asyncio__leave_task_impl	_asyncio__leave_task_impl(PyObject *module, PyObject *loop, PyObject *task) /*[clinic end generated code: output=0ebf6db4b858fb41 input=51296a46313d1ad8]*/	todo		changed-in-3.15:
-Modules/_asynciomodule.c	3887	3893	_asyncio__swap_current_task_impl	_asyncio__swap_current_task_impl(PyObject *module, PyObject *loop, PyObject *task) /*[clinic end generated code: output=9f88de958df74c7e input=ec14ed25855e3068]*/	todo		changed-in-3.15:
+Modules/_asynciomodule.c	3887	3893	_asyncio__swap_current_task_impl	_asyncio__swap_current_task_impl(PyObject *module, PyObject *loop, PyObject *task) /*[clinic end generated code: output=9f88de958df74c7e input=ec14ed25855e3068]*/	modelled	asynciofut-twins-current-task	
 Modules/_asynciomodule.c	3906	3949	_asyncio_current_task_impl	_asyncio_current_task_impl(PyObject *module, PyObject *loop) /*[clinic end generated code: output=fe15ac331a7f981a input=58910f61a5627112]*/	todo		
 Modules/_asynciomodule.c	3953	3989	add_one_task	add_one_task(asyncio_state *state, PyObject *tasks, PyObject *task, PyObject *loop)	todo		
 Modules/_asynciomodule.c	3992	4013	add_tasks_llist	add_tasks_llist(struct llist_node *head, PyListObject *tasks)	todo		
@@ -121,7 +121,7 @@ Modules/_asynciomodule.c	4016	4041	add_tasks_interp	add_tasks_interp(PyInterpret
 Modules/_asynciomodule.c	4055	4148	_asyncio_all_tasks_impl	_asyncio_all_tasks_impl(PyObject *module, PyObject *loop) /*[clinic end generated code: output=0e107cbb7f72aa7b input=43a1b423c2d95bfa]*/	todo		
 Modules/_asynciomodule.c	4162	4177	_asyncio_future_add_to_awaited_by_impl	_asyncio_future_add_to_awaited_by_impl(PyObject *module, PyObject *fut, PyObject *waiter) /*[clinic end generated code: output=0ab9a1a63389e4df input=06e6eaac51f532b9]*/	todo		
 Modules/_asynciomodule.c	4189	4204	_asyncio_future_discard_from_awaited_by_impl	_asyncio_future_discard_from_awaited_by_impl(PyObject *module, PyObject *fut, PyObject *waiter) /*[clinic end generated code: output=a03b0b4323b779de input=3833f7639e88e483]*/	todo		
-Modules/_asynciomodule.c	4207	4234	module_traverse	module_traverse(PyObject *mod, visitproc visit, void *arg)	todo		
+Modules/_asynciomodule.c	4207	4234	module_traverse	module_traverse(PyObject *mod, visitproc visit, void *arg)	excluded		no-behaviour: GC slot; nothing Python-visible
 Modules/_asynciomodule.c	4237	4270	module_clear	module_clear(PyObject *mod)	todo		
 Modules/_asynciomodule.c	4273	4276	module_free	module_free(void *mod)	todo		
 Modules/_asynciomodule.c	4279	4357	module_init	module_init(asyncio_state *state)	todo		changed-in-3.15:

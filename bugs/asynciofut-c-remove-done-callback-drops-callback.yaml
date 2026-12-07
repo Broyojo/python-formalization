@@ -1,0 +1,97 @@
+id: asynciofut-c-remove-done-callback-drops-callback
+title: "asyncio C Future.remove_done_callback drops a callback added by __eq__ when one callback remains in fut_callbacks"
+priority: P3
+kind: logic-error
+module: asynciofut
+files: [Modules/_asynciomodule.c]
+functions: ["_asyncio_Future_remove_done_callback_impl", "future_add_done_callback", "future_schedule_callbacks"]
+status: new
+summary: |
+  _asyncio_Future_remove_done_callback_impl special-cases a fut_callbacks list of length 1
+  (Modules/_asynciomodule.c:1171-1190): it compares that single callback with fn and, on a match,
+  runs Py_CLEAR(self->fut_callbacks) (:1185), freeing the whole list. The comparison calls user
+  __eq__, which may call add_done_callback on the same future and append to fut_callbacks. That
+  new callback is never compared with fn but is dropped with the list, so it never runs when the
+  future completes. The general path (:1196-1238) re-reads the live list and would keep it, and
+  the pure-Python Future keeps it too.
+likelihood: |
+  Low. Needs a callback object whose __eq__ registers another callback on the same future while
+  remove_done_callback is running, with exactly one entry in fut_callbacks (two callbacks in all).
+maybe_intended: |
+  Unlikely: the same scenario through the general path or through _PyFuture keeps the new
+  callback, and the docstring promises only removal of callbacks equal to fn. Re-entrant
+  mutation in __eq__ is contrived, but this function already had crash fixes for exactly such
+  __eq__ (gh-126405, gh-97592), and the len == 1 path still assumes the list does not change.
+reproducer: |
+  import asyncio
+  from asyncio import futures
+
+  ran = []
+
+
+  class Key:
+      """A callback object compared by key; `hook` runs once inside __eq__."""
+      def __init__(self, key, hook=None):
+          self.key, self.hook = key, hook
+
+      def __call__(self, fut):
+          ran.append(self.key)
+
+      def __eq__(self, other):
+          if self.hook:
+              h, self.hook = self.hook, None
+              h()
+          return isinstance(other, Key) and self.key == other.key
+
+      __hash__ = object.__hash__
+
+
+  def run(cls):
+      ran.clear()
+      loop = asyncio.new_event_loop()
+      fut = cls(loop=loop)
+      late = Key("late")
+      fut.add_done_callback(Key("first"))
+      fut.add_done_callback(Key("x", hook=lambda: fut.add_done_callback(late)))
+      removed = fut.remove_done_callback(Key("x"))
+      fut.set_result(None)
+      loop.run_until_complete(asyncio.sleep(0))
+      loop.close()
+      return removed, list(ran)
+
+
+  c = run(futures._CFuture)
+  py = run(futures._PyFuture)
+  print("C  removed, ran:", c)
+  print("Py removed, ran:", py)
+  if "late" not in c[1] and "late" in py[1]:
+      print("REPRODUCED asynciofut-c-remove-done-callback-drops-callback")
+expected: |
+  The callback added inside __eq__ ("late") is scheduled when the future completes, as with
+  _PyFuture: ran == ['first', 'late'].
+observed: |
+  python3 3.15.2: C removed, ran: (1, ['first']); Py removed, ran: (1, ['first', 'late']). REPRODUCED.
+  main (vendor/cpython-main/python.exe, 3.16.0a2+dev c76d734): identical. REPRODUCED.
+promised_by: |
+  Lib/asyncio/futures.py:230-235 and :246-249 (same docstrings on the C methods):
+  add_done_callback "Add a callback to be run when the future becomes done";
+  remove_done_callback "Remove all instances of a callback from the 'call when done' list."
+cause: |
+  Modules/_asynciomodule.c:1171-1190: after PyObject_RichCompareBool (:1176-1177) returns 1 the
+  code clears fut_callbacks wholesale (:1185) instead of removing only the compared entry; any
+  entry appended during the comparison is lost.
+possible_fix: |
+  After a match on the len == 1 path, re-check the list: if PyList_GET_SIZE(fut_callbacks) is
+  still 1 (and item 0 is the compared tuple) clear it, otherwise delete only that tuple (or fall
+  through to the general loop).
+duplicates:
+  issues:
+    - {number: 126405, state: closed, relation: "related: UAF in the same len == 1 path via evil __eq__ (fixed with an incref); does not cover callbacks added during the comparison"}
+    - {number: 97592, state: closed, relation: "related: segfault from __eq__ mutating fut_callbacks in the general loop"}
+    - {number: 73149, state: closed, relation: "related: older use-after-free in the same function"}
+    - {number: 75011, state: closed, relation: "related: out-of-bounds write in the same function"}
+  queries: ['gh search issues --repo python/cpython remove_done_callback (11 results; crash reports listed above, none about lost callbacks)', 'gh search issues --repo python/cpython remove_done_callback evil (126405, 125789, 97592, 75011, 73149)', 'gh search issues --repo python/cpython remove_done_callback __eq__ (none)', 'gh search issues --repo python/cpython remove_done_callback mutate (none)', 'gh search issues --repo python/cpython remove_done_callback callback lost (none)', 'gh search issues --repo python/cpython remove_done_callback add_done_callback (none)', 'gh search issues --repo python/cpython _asynciomodule remove_done_callback (none)']
+  bugforge: "README has no asyncio, Future or Task entries (grep -i asyncio, future)"
+lean:
+  property: PyLean.AsyncioFut.NoLostCallbackC
+  theorem: PyLean.AsyncioFut.noLostCallbackC_refuted

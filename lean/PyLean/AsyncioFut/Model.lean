@@ -275,13 +275,20 @@ structure CoAct where
   resp : Resp
   deriving Repr, Inhabited
 
+instance : DecidableEq (Except PExc Obj)
+  | .ok a, .ok b => if h : a = b then .isTrue (h ▸ rfl) else .isFalse (fun e => h (Except.ok.inj e))
+  | .error a, .error b =>
+    if h : a = b then .isTrue (h ▸ rfl) else .isFalse (fun e => h (Except.error.inj e))
+  | .ok _, .error _ => .isFalse (fun e => nomatch e)
+  | .error _, .ok _ => .isFalse (fun e => nomatch e)
+
 inductive Ent where
   | op (r : Except PExc Obj)
   /-- A coroutine received `send(None)` (`none`) or `throw(e)`. -/
   | recv (c : Nat) (e : Option PExc)
   /-- The loop's handler caught an exception from a handle. -/
   | handler (e : PExc)
-  deriving Repr, Inhabited
+  deriving Repr, DecidableEq, Inhabited
 
 structure World where
   futs : List Fut := []
@@ -293,6 +300,12 @@ structure World where
   nextRid : Nat := 0
   /-- Ghost: registration ids in the order `call_soon` accepted them. -/
   sched : List Nat := []
+  /-- Ghost: `(future, registration id)` of every callback stored on a pending future. -/
+  regs : List (Nat × Nat) := []
+  /-- Ghost: registration ids `remove_done_callback` compared equal to its argument. -/
+  cmpd : List Nat := []
+  /-- Ghost: some `loop.call_soon` raised. -/
+  csFail : Bool := false
   /-- The loop `_set_running_loop` has installed. -/
   running : Nat := 0
   /-- C `ts->asyncio_running_task`. -/
@@ -351,6 +364,9 @@ def Fut.withSt (x : Fut) (s : FSt) : Fut :=
 
 def setSt (f : Nat) (s : FSt) : M Unit := modFut f (·.withSt s)
 
+def ghostReg (f rid : Nat) : M Unit := modify' fun w => { w with regs := w.regs ++ [(f, rid)] }
+def ghostCmpd (rid : Nat) : M Unit := modify' fun w => { w with cmpd := w.cmpd ++ [rid] }
+
 def logEnt (e : Ent) : M Unit := modify' fun w => { w with log := w.log ++ [e] }
 
 def freshRid : M Nat := fun w => ({ w with nextRid := w.nextRid + 1 }, .ok w.nextRid)
@@ -400,7 +416,9 @@ def cmpNePy (R : Rn) (x fn : Obj) : M Bool := do
 ghost `sched` records accepted callback registrations. -/
 def callSoon (R : Rn) (l : Nat) (h : Handle) : M Unit := do
   match ← hook R with
-  | .raise e => throwE e
+  | .raise e => do
+    modify' fun w => { w with csFail := true }
+    throwE e
   | _ =>
     modify' fun w => { w with
       ready := w.ready ++ [(l, h)]
@@ -552,6 +570,7 @@ def cAddDoneCallback (R : Rn) (f : Nat) (fn : Obj) (rid : Nat) : M Obj := do
     callSoon R x.loop (.cb fn f rid); pure .none
   else
     let c : Cb := { fn, rid }
+    ghostReg f rid
     match x.cbs, x.cb0 with
     | none, none => modFut f (fun y => { y with cb0 := some c }); pure .none
     | some l, _ => modFut f (fun y => { y with cbs := some (l ++ [c]) }); pure .none
@@ -571,7 +590,7 @@ def cRemoveLoop (R : Rn) (f : Nat) (fn : Obj) (len : Nat) :
       if h : i < l.length then do
         let item := l[i]
         let eq ← cmpEqC R item.fn fn
-        if eq then cRemoveLoop R f fn len n (i + 1) kept j
+        if eq then do ghostCmpd item.rid; cRemoveLoop R f fn len n (i + 1) kept j
         else if j < len then cRemoveLoop R f fn len n (i + 1) (kept ++ [item]) (j + 1)
         else cRemoveLoop R f fn len n (i + 1) (kept ++ [item]) j
       else pure (kept, j)
@@ -585,6 +604,7 @@ def cRemoveDoneCallback (R : Rn) (f : Nat) (fn : Obj) : M Obj := do
     | some c0 => do
       let cmp ← cmpEqC R c0.fn fn
       if cmp then do
+        ghostCmpd c0.rid
         modFut f fun y => { y with cb0 := none }
         pure 1
       else pure 0
@@ -602,6 +622,7 @@ def cRemoveDoneCallback (R : Rn) (f : Nat) (fn : Obj) : M Obj := do
       -- `:1175-1190`.
       let cmp ← cmpEqC R c.fn fn
       if cmp then do
+        ghostCmpd c.rid
         modFut f fun y => { y with cbs := none }
         pure (.int (1 + cleared))
       else pure (.int cleared)
@@ -736,7 +757,9 @@ def pyAddDoneCallback (R : Rn) (f : Nat) (fn : Obj) (rid : Nat) : M Obj := do
     else do callSoon R x.loop (.cb fn f rid); pure .none
   else match x.cbs with
     | none => attrErr "Future" "_callbacks"
-    | some l => do modFut f (fun y => { y with cbs := some (l ++ [{ fn, rid }]) }); pure .none
+    | some l => do
+      ghostReg f rid
+      modFut f (fun y => { y with cbs := some (l ++ [{ fn, rid }]) }); pure .none
 
 /-- The list comprehension of `remove_done_callback` (`futures.py:251-253`): iterates the live
 `self._callbacks` by index. -/
@@ -748,6 +771,7 @@ def pyFilterLoop (R : Rn) (f : Nat) (fn : Obj) : Nat → Nat → List Cb → M (
     if h : i < l.length then do
       let item := l[i]
       let ne ← cmpNePy R item.fn fn
+      if !ne then ghostCmpd item.rid
       pyFilterLoop R f fn n (i + 1) (if ne then kept ++ [item] else kept)
     else pure kept
 
@@ -849,12 +873,12 @@ def getTask (t : Nat) : M TaskSt := do pure ((← getFut t).task.getD default)
 def modTask (t : Nat) (g : TaskSt → TaskSt) : M Unit :=
   modFut t fun y => { y with task := y.task.map g }
 
-/-- C `int` arithmetic: `task_num_cancels_requested += 1` wraps (the build uses `-fwrapv`). -/
+/-- C `int` arithmetic: `task_num_cancels_requested += 1` wraps (signed overflow; the build uses `-fno-strict-overflow`). -/
 def wrapI32 (i : Int) : Int := (i + 2 ^ 31) % 2 ^ 32 - 2 ^ 31
 
 /-- `Task.cancel`: C `_asyncio_Task_cancel_impl` (`_asynciomodule.c:2592-2635`), Python
 `tasks.py:192-232`. The waiter's `cancel` is a method call (dispatched by its class). -/
-def taskCancel (R : Rn) (cancelObj : Obj → Obj → M Obj) (t : Nat) (msg : Obj) : M Obj := do
+def taskCancel (_R : Rn) (cancelObj : Obj → Obj → M Obj) (t : Nat) (msg : Obj) : M Obj := do
   let x ← getFut t
   modFut t fun y => { y with logTb := false }
   if x.st ≠ .pending then pure (.bool false)
@@ -1025,7 +1049,9 @@ where
       let msg := (← getFut t).cancelMsg
       let r ← cancelObj (.fut g) msg
       if r.truthy then modTask t fun s => { s with mustCancel := false }
-  badYield (t : Nat) (res : Obj) : M Unit :=
+  badYield (t : Nat) (res : Obj) : M Unit := do
+    -- The message's `%R` of the result (`:3373-3382`) can fail.
+    reprCheck res
     if res = .gen then stepSoon R t (rtErr "~yield was used instead of yield from for generator in task ")
     else stepSoon R t (rtErr "~Task got bad yield: ")
 
@@ -1057,9 +1083,12 @@ def pyHandleResult (R : Rn) (cancelObj : Obj → Obj → M Obj) (t : Nat) (res :
           if r.truthy then modTask t fun s => { s with mustCancel := false }
     else stepSoon R t (rtErr "~yield was used instead of yield from in task ")
   else if res = .none then stepSoon R t none
-  else if res = .gen then
-    stepSoon R t (rtErr "~yield was used instead of yield from for generator in task ")
-  else stepSoon R t (rtErr "~Task got bad yield: ")
+  else do
+    -- The f-string's `{result!r}` (`tasks.py:355-364`) can fail.
+    reprCheck res
+    if res = .gen then
+      stepSoon R t (rtErr "~yield was used instead of yield from for generator in task ")
+    else stepSoon R t (rtErr "~Task got bad yield: ")
 
 /-- What the coroutine's answer does to the task: C `task_step_impl` `:3127-3189`, Python
 `tasks.py:300-322`. -/

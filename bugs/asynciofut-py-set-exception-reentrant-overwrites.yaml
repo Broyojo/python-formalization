@@ -1,0 +1,80 @@
+id: asynciofut-py-set-exception-reentrant-overwrites
+title: "asyncio pure-Python Future.set_exception overwrites a result set while the exception class was being instantiated"
+priority: P4
+kind: logic-error
+module: asynciofut
+files: [Lib/asyncio/futures.py]
+functions: ["Future.set_exception"]
+status: new
+summary: |
+  Future.set_exception checks self._state != _PENDING (Lib/asyncio/futures.py:279-280) and only
+  then instantiates an exception class (:281-282). If the constructor completes the future (here
+  set_result(7)), set_exception goes on to store the exception, set _FINISHED again and schedule
+  callbacks: result() now raises the exception although set_result(7) already succeeded, and the
+  done callbacks saw a result that later changed. The C twin re-checks the state after the call
+  (future_set_exception) and raises InvalidStateError, keeping 7.
+likelihood: |
+  Very low: needs an exception class whose __init__ completes the same future.
+maybe_intended: |
+  Possibly tolerated as pathological. Recorded because the C implementation deliberately guards
+  against it and the done-is-final promise is broken in the Python twin.
+reproducer: |
+  import asyncio
+  from asyncio import futures
+
+
+  class Exc(Exception):
+      fut = None
+
+      def __init__(self):
+          super().__init__()
+          Exc.fut.set_result(7)      # the future becomes done inside set_exception
+
+
+  def run(cls):
+      loop = asyncio.new_event_loop()
+      fut = cls(loop=loop)
+      Exc.fut = fut
+      seen = []
+      fut.add_done_callback(lambda f: seen.append("callback"))
+      try:
+          fut.set_exception(Exc)
+          raised = None
+      except BaseException as e:
+          raised = type(e).__name__
+      try:
+          res = ("result", fut.result())
+      except BaseException as e:
+          res = ("raises", type(e).__name__)
+      loop.run_until_complete(asyncio.sleep(0))
+      loop.close()
+      return raised, fut._state, res, seen
+
+
+  py = run(futures._PyFuture)
+  c = run(futures._CFuture)
+  print("Py (set_exception raised, state, result(), callbacks run):", py)
+  print("C  (set_exception raised, state, result(), callbacks run):", c)
+  if py[0] is None and py[2] == ("raises", "Exc") and c[2] == ("result", 7):
+      print("REPRODUCED asynciofut-py-set-exception-reentrant-overwrites")
+expected: |
+  As in C: set_exception raises InvalidStateError and result() keeps returning 7.
+observed: |
+  python3 3.15.2: Py (None, 'FINISHED', ('raises', 'Exc'), ['callback']); C ('InvalidStateError', 'FINISHED', ('result', 7), ['callback']). REPRODUCED.
+  main (vendor/cpython-main/python.exe, 3.16.0a2+dev c76d734): identical. REPRODUCED.
+promised_by: |
+  Lib/asyncio/futures.py:274-277: "If the future is already done when this method is called,
+  raises InvalidStateError." (and set_result :262-265 "Mark the future done and set its result").
+cause: |
+  Lib/asyncio/futures.py:279-282: the state is tested before calling user code (the class
+  constructor) and not again before :289-293 overwrite _exception and _state.
+possible_fix: |
+  Instantiate the class first, then test the state (as the C twin does), or repeat the
+  _state != _PENDING check after the call.
+duplicates:
+  issues: []
+  queries: ['gh search issues --repo python/cpython set_exception exception class __init__ set_result (none)', 'gh search issues --repo python/cpython Future set_exception class instance (none)', 'gh search issues --repo python/cpython asyncio future set_exception (15 results; none is this)']
+  bugforge: "README has no asyncio, Future or Task entries (grep -i asyncio, future)"
+lean:
+  property: PyLean.AsyncioFut.OutcomeFinalPy
+  theorem: PyLean.AsyncioFut.outcomeFinalPy_refuted

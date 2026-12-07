@@ -1,0 +1,73 @@
+id: asynciofut-py-set-exception-non-exception
+title: "asyncio pure-Python Future.set_exception(42) stores 42 before failing, leaving a pending future whose result() then raises AttributeError"
+priority: P4
+kind: partial-state-change
+module: asynciofut
+files: [Lib/asyncio/futures.py]
+functions: ["Future.set_exception", "Future.result", "Future.exception"]
+status: new
+summary: |
+  The C Future.set_exception rejects a non-exception with TypeError('invalid exception object')
+  before changing anything. The pure-Python twin has no type check: it stores the object in
+  self._exception (Lib/asyncio/futures.py:290) and only then fails on exception.__traceback__
+  (:291) with AttributeError, leaving the future PENDING but with _exception = 42. A later
+  set_result(1) succeeds, and result() raises AttributeError ('int' object has no attribute
+  'with_traceback', :211-212) instead of returning 1; exception() returns 42.
+likelihood: |
+  Low: passing a non-exception is a caller error, but the failure is delayed and lands on an
+  unrelated caller of result().
+maybe_intended: |
+  The missing type check is a known twin difference (only C validates); the partial update is the
+  part that is surprising.
+reproducer: |
+  import asyncio
+  from asyncio import futures
+
+
+  def run(cls):
+      loop = asyncio.new_event_loop()
+      fut = cls(loop=loop)
+      try:
+          fut.set_exception(42)
+          first = "ok"
+      except BaseException as e:
+          first = f"{type(e).__name__}: {e}"
+      fut.set_result(1)
+      try:
+          res = ("result", fut.result())
+      except BaseException as e:
+          res = ("raises", f"{type(e).__name__}: {e}")
+      exc = fut.exception()
+      loop.close()
+      return first, res, exc
+
+
+  py = run(futures._PyFuture)
+  c = run(futures._CFuture)
+  print("Py (set_exception(42), result() after set_result(1), exception()):", py)
+  print("C  (set_exception(42), result() after set_result(1), exception()):", c)
+  if py[1][0] == "raises" and c[1] == ("result", 1):
+      print("REPRODUCED asynciofut-py-set-exception-non-exception")
+expected: |
+  set_exception(42) raises TypeError without changing the future (as C), so result() returns 1.
+observed: |
+  python3 3.15.2: Py ("AttributeError: 'int' object has no attribute '__traceback__'", ('raises', "AttributeError: 'int' object has no attribute 'with_traceback'"), 42); C ('TypeError: invalid exception object', ('result', 1), None). REPRODUCED.
+  main (vendor/cpython-main/python.exe, 3.16.0a2+dev c76d734): identical. REPRODUCED.
+promised_by: |
+  Lib/asyncio/futures.py:199-204 result(): "Return the result this future represents"; :262-265
+  set_result "Mark the future done and set its result". Twin: Modules/_asynciomodule.c
+  future_set_exception raises TypeError for non-exceptions.
+cause: |
+  Lib/asyncio/futures.py:290-291 assign self._exception before reading exception.__traceback__,
+  which raises for non-exceptions.
+possible_fix: |
+  Check isinstance(exception, BaseException) (raise TypeError like C) before assigning, or read
+  __traceback__ into a local before storing anything.
+duplicates:
+  issues:
+    - {number: 125789, state: closed, relation: "related: lack of type checks in asyncio.Future (C side crash); not this partial update"}
+  queries: ['gh search issues --repo python/cpython asyncio Future set_exception non-exception (none)', 'gh search issues --repo python/cpython set_exception AttributeError __traceback__ (none)', 'gh search issues --repo python/cpython asyncio future set_exception (15 results; none is this)']
+  bugforge: "README has no asyncio, Future or Task entries (grep -i asyncio, future)"
+lean:
+  property: PyLean.AsyncioFut.ResultAfterSetPy
+  theorem: PyLean.AsyncioFut.resultAfterSetPy_refuted

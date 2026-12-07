@@ -1,0 +1,101 @@
+id: asynciofut-twin-divergences
+title: "asyncio Future/Task: C and pure-Python twins disagree (await after done, self-yield message, _swap_current_task(None))"
+priority: P4
+kind: twin-divergence
+module: asynciofut
+files: [Modules/_asynciomodule.c, Lib/asyncio/futures.py, Lib/asyncio/tasks.py]
+functions: ["FutureIter_am_send_lock_held", "Future.__await__", "task_step_handle_result_impl", "Task.__step_run_and_handle_result", "swap_current_task", "_swap_current_task"]
+status: new
+summary: |
+  Twin ledger for asyncio Future/Task. Three observable differences, reproduced:
+  (1) Advancing an await iterator again after it returned: C FutureIter still holds the future and
+  returns its result again (Modules/_asynciomodule.c:1843-1847); the generator Future.__await__ is
+  exhausted and returns None. (2) A coroutine that yields its own task: C tests result == task
+  first (:3206-3209) and throws "Task cannot await on itself"; Python tests
+  _asyncio_future_blocking first (Lib/asyncio/tasks.py:318-347) and throws "yield was used
+  instead of yield from". (3) _swap_current_task(loop, None) with no current task: C returns None
+  (:2277-2295); Python raises KeyError from del _current_tasks[loop] (tasks.py:1109-1115).
+  Other differences the difftest normalises per flavour: C set_exception type-checks (TypeError)
+  where Python fails on __traceback__; C remove_done_callback compares with identity first
+  (PyObject_RichCompareBool) where Python uses !=; C stores _asyncio_future_blocking as a bool;
+  C reports a missing _callbacks as None, Python as an AttributeError; enter/leave error messages.
+likelihood: |
+  Low: (1) needs manual iteration of __await__, (2) a bare yield of the task, (3) a private helper.
+maybe_intended: |
+  Mostly accepted twin drift; recorded so every excluded case of the twin property is on file.
+reproducer: |
+  import asyncio
+  import types
+  from asyncio import futures, tasks
+
+  out = {}
+  # 1. iterate the await iterator again after the future finished
+  for name, cls in (("C", futures._CFuture), ("Py", futures._PyFuture)):
+      loop = asyncio.new_event_loop()
+      f = cls(loop=loop)
+      it = f.__await__()
+      next(it)
+      f.set_result(5)
+      vals = []
+      for _ in range(2):
+          try:
+              next(it)
+          except StopIteration as e:
+              vals.append(e.value)
+      out[("await-after-done", name)] = vals
+      loop.close()
+
+  # 2. a task whose coroutine yields the task itself
+  for name, cls in (("C", tasks._CTask), ("Py", tasks._PyTask)):
+      loop = asyncio.new_event_loop()
+      box = {}
+
+      @types.coroutine
+      def gen():
+          try:
+              yield box["t"]
+          except RuntimeError as e:
+              return str(e).split(" <")[0]
+
+      async def main():
+          return await gen()
+
+      t = cls(main(), loop=loop)
+      box["t"] = t
+      out[("self-yield", name)] = loop.run_until_complete(t)
+      loop.close()
+
+  # 3. _swap_current_task(loop, None) with no current task
+  loop = asyncio.new_event_loop()
+  asyncio.events._set_running_loop(loop)
+  for name, fn in (("C", tasks._c_swap_current_task), ("Py", tasks._py_swap_current_task)):
+      try:
+          out[("swap-none", name)] = repr(fn(loop, None))
+      except BaseException as e:
+          out[("swap-none", name)] = type(e).__name__
+  asyncio.events._set_running_loop(None)
+  loop.close()
+  for k, v in out.items():
+      print(k, v)
+  if all(out[(k, "C")] != out[(k, "Py")] for k in ("await-after-done", "self-yield", "swap-none")):
+      print("REPRODUCED asynciofut-twin-divergences")
+expected: |
+  The C and Python classes behave alike.
+observed: |
+  python3 3.15.2: await-after-done C [5, 5] Py [5, None]; self-yield C 'Task cannot await on itself:' Py 'yield was used instead of yield from in task'; swap-none C None Py KeyError. REPRODUCED.
+  main (vendor/cpython-main/python.exe, 3.16.0a2+dev c76d734): identical. REPRODUCED.
+promised_by: |
+  Lib/asyncio/futures.py:305-306 keeps the Python class as _PyFuture "for testing purposes";
+  tasks.py:386-395 and :1135-1153 swap the C class and functions in for the Python ones.
+cause: |
+  Independent implementations: see the line references in the summary.
+possible_fix: |
+  (1) Clear it->future once FutureIter returns (as the generator finishes); (2) test result is
+  self before blocking in Python, or match C's order; (3) use _current_tasks.pop(loop, None).
+duplicates:
+  issues: []
+  queries: ['gh search issues --repo python/cpython Task cannot await on itself (none)', 'gh search issues --repo python/cpython _swap_current_task KeyError (none)', 'gh search issues --repo python/cpython swap_current_task (155338, 120974, 121621; none is this)', 'gh search issues --repo python/cpython FutureIter result twice await (none)', 'gh search issues --repo python/cpython FutureIter after done (none)', 'gh search issues --repo python/cpython self await yield task (none)']
+  bugforge: "README has no asyncio, Future or Task entries (grep -i asyncio, future)"
+lean:
+  property: PyLean.AsyncioFut.TwinAgreeFuture
+  theorem: PyLean.AsyncioFut.twinAgreeFuture_refuted

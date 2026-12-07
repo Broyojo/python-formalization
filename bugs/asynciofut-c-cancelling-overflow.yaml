@@ -1,0 +1,59 @@
+id: asynciofut-c-cancelling-overflow
+title: "asyncio C Task.cancel: task_num_cancels_requested is an int and wraps negative after 2**31 cancel() calls"
+priority: P4
+kind: integer-overflow
+module: asynciofut
+files: [Modules/_asynciomodule.c]
+functions: ["_asyncio_Task_cancel_impl", "_asyncio_Task_uncancel_impl", "_asyncio_Task_cancelling_impl"]
+status: new
+summary: |
+  TaskObj.task_num_cancels_requested is a C int (Modules/_asynciomodule.c:64). Task.cancel does
+  self->task_num_cancels_requested += 1 (:2601) with no bound, so the 2**31-th call on a pending
+  task is signed int overflow (undefined behaviour in ISO C; it wraps under CPython's
+  -fno-strict-overflow). cancelling() then returns -2147483648, and uncancel() (:2672) never
+  decrements a non-positive count, so the count can never return to 0 and _must_cancel is never
+  cleared by uncancel. The pure-Python Task uses an unbounded int.
+likelihood: |
+  Very low: needs 2**31 cancel() calls on one pending task (about 30 s in a tight loop).
+maybe_intended: |
+  Likely accepted as unreachable in practice; recorded as a C/Python twin divergence and a signed
+  overflow.
+reproducer: |
+  import asyncio
+  import collections
+  import itertools
+
+
+  async def coro():
+      pass
+
+
+  loop = asyncio.new_event_loop()
+  t = loop.create_task(coro())
+  assert type(t) is asyncio.tasks._CTask
+  collections.deque(map(t.cancel, itertools.repeat(None, 2**31)), maxlen=0)
+  n = t.cancelling()
+  print("cancel() called 2**31 times; cancelling() =", n, "; uncancel() =", t.uncancel())
+  t._log_destroy_pending = False
+  loop.close()
+  if n < 0:
+      print("REPRODUCED asynciofut-c-cancelling-overflow")
+expected: |
+  cancelling() == 2**31 (as the pure-Python Task), or an OverflowError from cancel().
+observed: |
+  python3 3.15.2: cancel() called 2**31 times; cancelling() = -2147483648 ; uncancel() = -2147483648. REPRODUCED (28.9 s).
+  main (vendor/cpython-main/python.exe, 3.16.0a2+dev c76d734): identical. REPRODUCED (28.7 s).
+promised_by: |
+  Lib/asyncio/tasks.py:234-239 cancelling(): "Return the count of the task's cancellation
+  requests. This count is incremented when .cancel() is called".
+cause: |
+  Modules/_asynciomodule.c:64 declares the counter int; :2601 increments it unchecked.
+possible_fix: |
+  Use Py_ssize_t (or saturate at INT_MAX / raise OverflowError) for task_num_cancels_requested.
+duplicates:
+  issues: []
+  queries: ['gh search issues --repo python/cpython num_cancels_requested overflow (none)', 'gh search issues --repo python/cpython cancelling overflow int (none)', 'gh search issues --repo python/cpython uncancel cancelling negative (none)', 'gh search issues --repo python/cpython Task cancel counter (none)']
+  bugforge: "README has no asyncio, Future or Task entries (grep -i asyncio, future)"
+lean:
+  property: PyLean.AsyncioFut.CancelCountsC
+  theorem: PyLean.AsyncioFut.cancelCountsC_refuted

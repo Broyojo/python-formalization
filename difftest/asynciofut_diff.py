@@ -419,6 +419,9 @@ def run_python(case):
 
 # ---------------------------------------------------------------- comparison
 
+FUEL = "<model fuel exhausted>"
+
+
 def msg_ok(py, lean):
     if not lean.startswith("~"):
         return py == lean
@@ -619,24 +622,34 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--show", type=int, default=5)
     ap.add_argument("--full", action="store_true")
+    ap.add_argument("--only", type=int)
     args = ap.parse_args()
     rng = random.Random(args.seed)
     cases = [gen_case(rng) for _ in range(args.cases)]
+    if args.only is not None:
+        cases = [cases[args.only]]
     leans = []
     for i in range(0, len(cases), 2000):
         leans += run_lean(cases[i:i + 2000])
-    bad = 0
-    for c, lo in zip(cases, leans):
+    bad = skipped = 0
+    for n, (c, lo) in enumerate(zip(cases, leans)):
         py = run_python(c)
+        if FUEL in json.dumps(lo):
+            # The model ran out of fuel: an unbounded recursion (tasks cancelling each other in a
+            # cycle). CPython must have hit its recursion limit in the same run.
+            if "RecursionError" in json.dumps(py):
+                skipped += 1
+                continue
         if "harness_error" in lo or not same(py, lo):
             bad += 1
             if bad <= args.show:
-                print("MISMATCH", json.dumps(c) if args.full else "", file=sys.stderr)
+                print("MISMATCH", n, json.dumps(c) if args.full else "", file=sys.stderr)
                 print("  first diff:", first_diff(py, lo), file=sys.stderr)
                 if args.full:
                     print("  python:", json.dumps(py), file=sys.stderr)
                     print("  lean:  ", json.dumps(lo), file=sys.stderr)
-    print(f"python {sys.version.split()[0]} seed {args.seed}: {len(cases) - bad}/{len(cases)} agree")
+    print(f"python {sys.version.split()[0]} seed {args.seed}: {len(cases) - bad - skipped}/"
+          f"{len(cases) - skipped} agree ({skipped} unbounded-recursion cases skipped)")
     sys.exit(1 if bad else 0)
 
 

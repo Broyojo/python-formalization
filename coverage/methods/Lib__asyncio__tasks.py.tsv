@@ -12,12 +12,12 @@ Lib/asyncio/tasks.py	152	153	Task.set_result	set_result(self, result)	todo
 Lib/asyncio/tasks.py	155	156	Task.set_exception	set_exception(self, exception)	todo		
 Lib/asyncio/tasks.py	158	179	Task.get_stack	get_stack(self, *, limit=None)	todo		
 Lib/asyncio/tasks.py	181	190	Task.print_stack	print_stack(self, *, limit=None, file=None)	todo		
-Lib/asyncio/tasks.py	192	232	Task.cancel	cancel(self, msg=None)	todo		
+Lib/asyncio/tasks.py	192	232	Task.cancel	cancel(self, msg=None)	modelled	asynciofut-py-cancel-counts	
 Lib/asyncio/tasks.py	234	240	Task.cancelling	cancelling(self)	todo		
-Lib/asyncio/tasks.py	242	254	Task.uncancel	uncancel(self)	todo		
+Lib/asyncio/tasks.py	242	254	Task.uncancel	uncancel(self)	modelled	asynciofut-py-cancel-counts	
 Lib/asyncio/tasks.py	256	273	Task.__eager_start	__eager_start(self)	todo		
-Lib/asyncio/tasks.py	275	290	Task.__step	__step(self, exc=None)	todo		
-Lib/asyncio/tasks.py	292	366	Task.__step_run_and_handle_result	__step_run_and_handle_result(self, exc)	todo		
+Lib/asyncio/tasks.py	275	290	Task.__step	__step(self, exc=None)	modelled	asynciofut-twins-task	
+Lib/asyncio/tasks.py	292	366	Task.__step_run_and_handle_result	__step_run_and_handle_result(self, exc)	modelled	asynciofut-twins-task	
 Lib/asyncio/tasks.py	368	383	Task.__wakeup	__wakeup(self, future)	todo		
 Lib/asyncio/tasks.py	398	404	create_task	create_task(coro, **kwargs)	todo		
 Lib/asyncio/tasks.py	414	441	wait	wait(fs, *, timeout=None, return_when=ALL_COMPLETED)	todo		
@@ -46,8 +46,8 @@ Lib/asyncio/tasks.py	1019	1039	run_coroutine_threadsafe	run_coroutine_threadsafe
 Lib/asyncio/tasks.py	1042	1066	create_eager_task_factory	create_eager_task_factory(custom_task_constructor)	todo		
 Lib/asyncio/tasks.py	1083	1085	_register_task	_register_task(task)	todo		
 Lib/asyncio/tasks.py	1088	1090	_register_eager_task	_register_eager_task(task)	todo		
-Lib/asyncio/tasks.py	1093	1098	_enter_task	_enter_task(loop, task)	todo		
-Lib/asyncio/tasks.py	1101	1106	_leave_task	_leave_task(loop, task)	todo		
-Lib/asyncio/tasks.py	1109	1115	_swap_current_task	_swap_current_task(loop, task)	todo		
+Lib/asyncio/tasks.py	1093	1098	_enter_task	_enter_task(loop, task)	modelled	asynciofut-twins-task	
+Lib/asyncio/tasks.py	1101	1106	_leave_task	_leave_task(loop, task)	modelled	asynciofut-twins-task	
+Lib/asyncio/tasks.py	1109	1115	_swap_current_task	_swap_current_task(loop, task)	modelled	asynciofut-twins-current-task	
 Lib/asyncio/tasks.py	1118	1120	_unregister_task	_unregister_task(task)	todo		
 Lib/asyncio/tasks.py	1123	1125	_unregister_eager_task	_unregister_eager_task(task)	todo		

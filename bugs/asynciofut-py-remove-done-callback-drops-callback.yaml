@@ -1,0 +1,90 @@
+id: asynciofut-py-remove-done-callback-drops-callback
+title: "asyncio pure-Python Future.remove_done_callback loses a callback (and restores a removed one) when __eq__ removes callbacks"
+priority: P4
+kind: logic-error
+module: asynciofut
+files: [Lib/asyncio/futures.py]
+functions: ["Future.remove_done_callback"]
+status: new
+summary: |
+  Future.remove_done_callback (Lib/asyncio/futures.py:251-256) builds the filtered list by
+  iterating the live self._callbacks, calling f != fn (user __eq__) for each entry, then writes it
+  back with self._callbacks[:] = filtered_callbacks. If an __eq__ calls remove_done_callback on
+  the same future, the inner call rewrites self._callbacks in place; the outer comprehension then
+  stops early (the list got shorter) and writes back its partial list. With callbacks [a, b, c],
+  remove_done_callback(fn) where b.__eq__ removes a and answers True leaves [a]: c is lost and a,
+  which the inner call removed, is back. The C twin ends with [c].
+likelihood: |
+  Very low: needs a callback whose __eq__ itself calls remove_done_callback on the same future.
+  Only _PyFuture (the pure-Python class, used when _asyncio is unavailable) is affected.
+maybe_intended: |
+  Possibly tolerated as pathological re-entrancy. Recorded because the C twin handles the same
+  sequence (it re-reads the live list) and the result loses a registered callback silently.
+reproducer: |
+  import asyncio
+  from asyncio import futures
+
+  ran = []
+
+
+  class Key:
+      def __init__(self, key, hook=None, answer=None):
+          self.key, self.hook, self.answer = key, hook, answer
+
+      def __call__(self, fut):
+          ran.append(self.key)
+
+      def __eq__(self, other):
+          if self.hook:
+              h, self.hook = self.hook, None
+              h()
+              return self.answer
+          return isinstance(other, Key) and self.key == other.key
+
+      __hash__ = object.__hash__
+
+
+  def run(cls):
+      ran.clear()
+      loop = asyncio.new_event_loop()
+      fut = cls(loop=loop)
+      a = Key("a")
+      c = Key("c")
+      b = Key("b", hook=lambda: fut.remove_done_callback(a), answer=True)
+      for cb in (a, b, c):
+          fut.add_done_callback(cb)
+      removed = fut.remove_done_callback(Key("fn"))
+      fut.set_result(None)
+      loop.run_until_complete(asyncio.sleep(0))
+      loop.close()
+      return removed, list(ran)
+
+
+  py = run(futures._PyFuture)
+  cc = run(futures._CFuture)
+  print("Py removed, ran:", py)
+  print("C  removed, ran:", cc)
+  if "c" not in py[1]:
+      print("REPRODUCED asynciofut-py-remove-done-callback-drops-callback")
+expected: |
+  'c' still runs when the future completes (C twin: ran == ['c']).
+observed: |
+  python3 3.15.2: Py removed, ran: (1, ['a']); C removed, ran: (1, ['c']). REPRODUCED.
+  main (vendor/cpython-main/python.exe, 3.16.0a2+dev c76d734): identical. REPRODUCED.
+promised_by: |
+  Lib/asyncio/futures.py:230-235 add_done_callback "Add a callback to be run when the future
+  becomes done"; :246-249 remove_done_callback "Remove all instances of a callback".
+cause: |
+  Lib/asyncio/futures.py:251-253 iterates self._callbacks while user __eq__ may mutate it;
+  :254-256 computes removed_count from the mutated list and overwrites it with the stale filter.
+possible_fix: |
+  Iterate over a snapshot (list(self._callbacks)) and remove only the compared entries from the
+  live list afterwards, or document that __eq__ must not mutate the callback list.
+duplicates:
+  issues:
+    - {number: 97592, state: closed, relation: "related: the C crash from the same kind of __eq__ mutation"}
+  queries: ['gh search issues --repo python/cpython remove_done_callback (11 results; none about the Python twin)', 'gh search issues --repo python/cpython remove_done_callback __eq__ (none)', 'gh search issues --repo python/cpython asyncio future remove_done_callback reentrant (none)', 'gh search issues --repo python/cpython remove_done_callback callback lost (none)']
+  bugforge: "README has no asyncio, Future or Task entries (grep -i asyncio, future)"
+lean:
+  property: PyLean.AsyncioFut.NoLostCallbackPy
+  theorem: PyLean.AsyncioFut.noLostCallbackPy_refuted
