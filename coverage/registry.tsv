@@ -1181,9 +1181,9 @@ float-round-half-even	open	Objects/floatobject.c	float___round___impl
 float-as-integer-ratio	proven	Objects/floatobject.c	float_as_integer_ratio_impl
 float-struct-f-orders-agree	refuted	Objects/floatobject.c	PyFloat_Unpack4
 float-pack4-roundtrip	proven	Objects/floatobject.c	PyFloat_Pack4,PyFloat_Unpack4
-dtoa-quorem	open	Python/dtoa.c	quorem
-dtoa-d2b	open	Python/dtoa.c	d2b
-dtoa-b2d	open	Python/dtoa.c	b2d
+dtoa-quorem	proven	Python/dtoa.c	quorem
+dtoa-d2b	proven	Python/dtoa.c	d2b
+dtoa-b2d	proven	Python/dtoa.c	b2d
 dtoa-ratio	open	Python/dtoa.c	ratio
 complex-parts	proven	Objects/complexobject.c	_Py_c_sum,_Py_cr_sum,_Py_rc_sum,_Py_c_diff,_Py_cr_diff,_Py_rc_diff,_Py_c_neg,complex_neg,complex_pos,complex_conjugate_impl,complex___getnewargs___impl,complex___complex___impl
 complex-prod-shape	proven	Objects/complexobject.c	_Py_c_prod,_Py_cr_prod,_Py_rc_prod

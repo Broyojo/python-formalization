@@ -1,5 +1,6 @@
 import PyLean.Binary64.Dtoa
 import PyLean.Binary64.Round
+import PyLean.Binary64.BigintProps2
 
 /-!
 Statements stated and difftested but not yet settled. Each has a registry entry with
@@ -67,10 +68,14 @@ def Pack2RoundTrip : Prop :=
   ∀ b, b < 65536 → ∀ le : Bool,
     PyFloat_Pack2 (PyFloat_Unpack2 (layout 2 b le) le) le = .ok (layout 2 b le)
 
-/-- `quorem(b, S)` is the quotient digit, under the bound and normalization its callers keep:
-`b < 10 * S`, and the top limb of `S` has bit 27 set. -/
+/-- `quorem(b, S)` is the quotient digit, under what C keeps: 32-bit limbs (a `ULong`; a Lean
+`Bigint` holds any `Nat`), `b->wds <= S->wds` (quorem checks it itself under `#ifdef DEBUG`,
+dtoa.c:1149-1152), `b < 10 * S`, and the top limb of `S` normalized with bit 27 set
+(dtoa.c:1137-1139). Without the first two the statement is false, because `quorem` compares by limb
+count first: `quoremSpec_untrimmed_refuted` (`QuoremGap`). -/
 def QuoremSpec : Prop :=
-  ∀ b S : Bigint, S.val ≠ 0 → b.val < 10 * S.val → 2 ^ 27 ≤ S.top → S.top < 2 ^ 28 →
+  ∀ b S : Bigint, Limbs32 b.x → Limbs32 S.x → b.wds ≤ S.wds → 2 ^ 27 ≤ S.top → S.top < 2 ^ 28 →
+    b.val < 10 * S.val →
     let r := quorem b S
     b.val = r.1 * S.val + r.2.val ∧ r.2.val < S.val
 
@@ -82,9 +87,11 @@ def D2bSpec : Prop :=
     (r.1.val : Rat) * pw r.2.1 = x.toRat ∧ r.1.val % 2 = 1 ∧
       2 ^ (r.2.2 - 1) ≤ r.1.val ∧ r.1.val < 2 ^ r.2.2
 
-/-- `b2d` gives the leading bits of a Bigint as a double in `[1, 2)`, with the exponent. -/
+/-- `b2d` gives the leading bits of a Bigint as a double in `[1, 2)`, with the exponent, for
+32-bit limbs (a `ULong` in C; a Lean `Bigint` holds any `Nat`). Without that, a wide limb carries
+into the exponent field: `b2dSpec_wide_limbs_refuted` (`B2dGap`). -/
 def B2dSpec : Prop :=
-  ∀ a : Bigint, a.val ≠ 0 → (b2d a).1.bexp = 1023 ∧ (b2d a).2 = 32 - hi0bits a.top
+  ∀ a : Bigint, Limbs32 a.x → (b2d a).1.bexp = 1023 ∧ (b2d a).2 = 32 - hi0bits a.top
 
 /-- `ratio(a, b)` is within 2.5 ulps of `a / b`, as the comment at dtoa.c:1084-1085 says. -/
 def RatioBound : Prop :=
