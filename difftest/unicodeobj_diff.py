@@ -3404,6 +3404,124 @@ def size_ok(c):
     return True
 
 
+# ==== 3.15 UTF-8 encoder and UTF-7 (slice "utf87", fn names u8e_*, u7_*) ====
+# Run with UO_SLICE=utf87 and `python3 -X utf8` (u8e_ex reaches _Py_EncodeUTF8Ex through
+# _Py_EncodeLocaleEx, which takes it only in UTF-8 mode).
+
+U8E_ALPH = [0, 0x41, 0x7f, 0x80, 0xe9, 0xff, 0x100, 0x7ff, 0x800, 0x20ac, 0xd7ff, 0xd800, 0xdbff, 0xdc00,
+            0xdc7f, 0xdc80, 0xdcc3, 0xdcff, 0xdd00, 0xdfff, 0xe000, 0xffff, 0x10000, 0x1f600, 0x10ffff]
+U8E_SUR = [0xd800, 0xdbff, 0xdc00, 0xdc7f, 0xdc80, 0xdca9, 0xdcc3, 0xdcff, 0xdd00, 0xdfff]
+U8E_NAMES = ["strict", "ignore", "replace", "surrogateescape", "backslashreplace", "surrogatepass",
+             "xmlcharrefreplace", "namereplace"]
+U8E_EX_CODE = {"strict": 1, "surrogateescape": 2, "replace": 3, "ignore": 4, "backslashreplace": 5,
+               "surrogatepass": 6, "xmlcharrefreplace": 7, "namereplace": 8}
+
+
+def u8e_str(rng):
+    pool = rng.sample(U8E_ALPH, rng.choice([1, 2, 3, 5, len(U8E_ALPH)]))
+    s = [rng.choice(pool) for _ in range(rng.randint(0, 7))]
+    for _ in range(rng.choice([0, 1, 1, 2, 3])):
+        run = [rng.choice(U8E_SUR) for _ in range(rng.choice([1, 1, 2, 3]))]
+        k = rng.randint(0, len(s))
+        s[k:k] = run
+    return s
+
+
+def u8e_step(rng, n):
+    r = rng.random()
+    if r < 0.06:
+        return {"t": "raise"}
+    if r < 0.1:
+        return {"t": "bad", "form": rng.randint(0, 2)}
+    if r < 0.13:
+        return {"t": "badrep", "pos": rng.choice([0, 1, 2 ** 64])}
+    q = rng.random()
+    if q < 0.5:
+        pos, rel = rng.choice([0, 0, 0, 1, 2, -1]), True
+    elif q < 0.8:
+        pos, rel = rng.randint(0, n), False          # anywhere, behind the error included
+    else:
+        pos, rel = rng.choice([-1, -2, -n - 1, n + 1, -n - 2]), False
+    if rng.random() < 0.6:
+        rep = rng.choice(["", "?", "xy", "abcdefghij" * rng.randint(1, 3), "\xe9", "\u20ac", "\ud800"])
+        return {"t": "str", "rep": cps_of(rep), "pos": pos, "rel": rel}
+    rep = rng.choice([b"", b"x", b"xy", b"\xff\xfe", b"0123456789" * rng.randint(1, 4)])
+    return {"t": "bytes", "rep": list(rep), "pos": pos, "rel": rel}
+
+
+@gen("utf87", 6)
+def gen_u8e_encode(rng):
+    s = u8e_str(rng)
+    c = {"mod": "unicodeobj", "fn": "u8e_encode", "s": s, "filled": rng.random() < 0.3,
+         "api": rng.choice(["str", "codecs"])}
+    if rng.random() < 0.5:
+        c["errors"] = rng.choice(U8E_NAMES)
+    else:
+        if rng.random() < 0.25:
+            # Many characters of four bytes, then a handler that moves back: the buffer accounting.
+            s = [rng.choice([0x10000, 0x1f600, 0x10ffff, 0x800, 0xe9])] * rng.randint(1, 12)
+            s += [rng.choice(U8E_SUR) for _ in range(rng.randint(1, 3))] + u8e_str(rng)[:3]
+            c["s"] = s
+        c["script"] = [u8e_step(rng, len(c["s"])) for _ in range(rng.randint(1, 7))]
+        if rng.random() < 0.03:
+            c["missing"] = True
+    return c
+
+
+@run("u8e_encode")
+def run_u8e_encode(c):
+    import codecs
+    import ctypes
+    s = s_of(c["s"])
+    if c["filled"]:
+        f = ctypes.pythonapi.PyUnicode_AsUTF8AndSize
+        f.restype = ctypes.c_void_p
+        f.argtypes = [ctypes.py_object, ctypes.c_void_p]
+        try:
+            f(s, None)
+        except UnicodeEncodeError:
+            pass
+    if "errors" in c:
+        errors = c["errors"]
+    else:
+        codecs.register_error("uo_cb", enc_handler(c["script"]))
+        errors = "uo_nonesuch" if c.get("missing") else "uo_cb"
+    if c["api"] == "codecs":
+        b, n = codecs.utf_8_encode(s, errors)
+        return [list(b), n]
+    return list(s.encode("utf-8", errors))
+
+
+@gen("utf87", 2)
+def gen_u8e_ex(rng):
+    s = u8e_str(rng)
+    if rng.random() < 0.2:
+        s.insert(rng.randint(0, len(s)), 0)
+    return {"mod": "unicodeobj", "fn": "u8e_ex", "s": s, "errors": rng.choice(U8E_NAMES)}
+
+
+@run("u8e_ex")
+def run_u8e_ex(c):
+    import ctypes
+    assert sys.flags.utf8_mode, "run the utf87 slice with python3 -X utf8"
+    f = ctypes.pythonapi._Py_EncodeLocaleEx
+    f.restype = ctypes.c_int
+    f.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(ctypes.c_size_t),
+                  ctypes.POINTER(ctypes.c_char_p), ctypes.c_int, ctypes.c_int]
+    buf = ctypes.create_unicode_buffer(s_of(c["s"]), len(c["s"]) + 1)
+    out, pos, reason = ctypes.c_void_p(), ctypes.c_size_t(12345), ctypes.c_char_p()
+    r = f(ctypes.addressof(buf), ctypes.byref(out), ctypes.byref(pos), ctypes.byref(reason), 0,
+          U8E_EX_CODE[c["errors"]])
+    if r == 0:
+        b = ctypes.string_at(out.value)
+        ctypes.pythonapi.PyMem_RawFree(out)
+        return [0, list(b) + [0]]
+    if r == -2:
+        assert reason.value == b"encoding error"
+        return [-2, pos.value]
+    return [r]
+
+
 active = [(w, f) for s, w, f in GENS if SLICE in (None, s)]
 pending = [c for s, c in ONCE if SLICE in (None, s)]
 total_weight = sum(w for w, _ in active)
