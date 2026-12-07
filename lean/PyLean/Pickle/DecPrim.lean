@@ -171,14 +171,21 @@ theorem len_eq {p : PySt} {c : CSt} (h : DR p c) :
     c.stack.length = p.stack.length + p.metastack.flatten.length := by
   rw [h.stack, List.length_append]
 
-theorem cUnderflow_err {α : Type} (c : CSt) : ∃ e, (cUnderflow : CM α).run c = .error e := by
+/-- C's class for the stack errors (`UnpicklingError`) and Python's (`IndexError`). -/
+def UErr (e : PyExc) : Prop := e.className = "UnpicklingError"
+def IErr (e : PyExc) : Prop := e.className = "IndexError"
+
+theorem rel_ui {ep ec : PyExc} (hc : UErr ec) (hp : IErr ep) : ExcRel ep ec := Or.inr ⟨hc, hp⟩
+theorem rel_same {ep ec : PyExc} (h : ep.className = ec.className) : ExcRel ep ec := Or.inl h
+
+theorem cUnderflow_err {α : Type} (c : CSt) : ∃ e, UErr e ∧ (cUnderflow : CM α).run c = .error e := by
   by_cases hm : c.marks ≠ []
-  · exact ⟨_, by
+  · exact ⟨unpicklingError "unexpected MARK found", rfl, by
       simp only [StateT.run, cUnderflow, Bind.bind, StateT.bind, Except.bind, get, getThe, MonadStateOf.get,
-        StateT.get, pure, Except.pure, if_pos hm, cThrow, throw, throwThe, MonadExceptOf.throw, StateT.lift, Function.comp]; rfl⟩
-  · exact ⟨_, by
+        StateT.get, pure, Except.pure, if_pos hm, cThrow, throw, throwThe, MonadExceptOf.throw, StateT.lift, Function.comp]⟩
+  · exact ⟨unpicklingError "unpickling stack underflow", rfl, by
       simp only [StateT.run, cUnderflow, Bind.bind, StateT.bind, Except.bind, get, getThe, MonadStateOf.get,
-        StateT.get, pure, Except.pure, if_neg hm, cThrow, throw, throwThe, MonadExceptOf.throw, StateT.lift, Function.comp]; rfl⟩
+        StateT.get, pure, Except.pure, if_neg hm, cThrow, throw, throwThe, MonadExceptOf.throw, StateT.lift, Function.comp]⟩
 
 /-- `DR` survives a change of the two stacks that keeps them related. -/
 theorem DR.withStack {p : PySt} {c : CSt} (h : DR p c) (s : List DV) (cs : List DV)
@@ -211,10 +218,42 @@ theorem dsim_lift {α : Type} (r : Py α) : MSim (· = ·) (pyLift r) (cLift r) 
   intro p c h
   cases r with
   | ok a => exact ⟨rfl, h⟩
-  | error e => trivial
+  | error e => exact Or.inl (Or.inl rfl)
 
-theorem sim_throw {α β : Type} {R : α → β → Prop} (e e' : PyExc) :
-    MSim R (pyThrow e) (cThrow e') := fun _ _ _ => trivial
+theorem sim_throw {α β : Type} {R : α → β → Prop} (e e' : PyExc) (hr : ExcRel e e') :
+    MSim R (pyThrow e) (cThrow e') := fun _ _ _ => Or.inl hr
+
+/-- Sequencing from one pair of related states, with the first step's Python
+run at hand. -/
+theorem MSim.bind_at {α β γ δ : Type} {R : α → β → Prop} {S : γ → δ → Prop}
+    {mp : PyM α} {mc : CM β} {fp : α → PyM γ} {fc : β → CM δ}
+    (h : MSim R mp mc) (p : PySt) (c : CSt) (hdr : DR p c)
+    (hk : ∀ a b p1 c1, mp.run p = .ok (a, p1) → R a b → DR p1 c1 → DOut S ((fc b).run c1) ((fp a).run p1))
+    (hd : ∀ a, Keeps (fp a)) :
+    DOut S ((mc >>= fc).run c) ((mp >>= fp).run p) := by
+  have hb := h p c hdr
+  rw [pyRun_bind, cRun_bind]
+  cases hc : mc.run c with
+  | ok rc =>
+    obtain ⟨b, c'⟩ := rc
+    cases hq : mp.run p with
+    | ok rp =>
+      obtain ⟨a, p'⟩ := rp
+      rw [hc, hq] at hb
+      exact hk a b p' c' hq hb.1 hb.2
+    | error e => rw [hc, hq] at hb; exact hb.elim
+  | error e =>
+    cases hq : mp.run p with
+    | ok rp =>
+      obtain ⟨a, p'⟩ := rp
+      rw [hc, hq] at hb
+      show DOut S (Except.error e) ((fp a).run p')
+      cases hr : (fp a).run p' with
+      | ok r2 =>
+        obtain ⟨x, p2⟩ := r2
+        exact ⟨hd a p' x p2 hb.1 hr, hb.2⟩
+      | error e2 => exact Or.inr hb.2
+    | error e2 => rw [hc, hq] at hb; exact hb
 
 theorem sim_pop : MSim (· = ·) pyPop cPop := by
   intro p c h
@@ -223,7 +262,7 @@ theorem sim_pop : MSim (· = ·) pyPop cPop := by
   cases hs : p.stack with
   | nil =>
     have hle : c.stack.length ≤ cFence c := by rw [hl, hf, hs]; simp
-    obtain ⟨e, he⟩ := cUnderflow_err (α := DV) c
+    obtain ⟨e, hu, he⟩ := cUnderflow_err (α := DV) c
     have hc : cPop.run c = .error e := by
       simp only [StateT.run, cPop, Bind.bind, StateT.bind, Except.bind, get, getThe, MonadStateOf.get,
         StateT.get, pure, Except.pure, if_pos hle]
@@ -233,7 +272,7 @@ theorem sim_pop : MSim (· = ·) pyPop cPop := by
     obtain ⟨inp, pos, frame, stack, mt, memo, heap, proto⟩ := p
     simp only at hs
     subst hs
-    trivial
+    exact Or.inl (rel_ui hu rfl)
   | cons v r =>
     have hlt : ¬ c.stack.length ≤ cFence c := by rw [hl, hf, hs]; simp
     have hcs : c.stack = v :: (r ++ p.metastack.flatten) := by rw [h.stack, hs]; rfl
@@ -254,7 +293,7 @@ theorem sim_top : MSim (· = ·) pyTop cTopChecked := by
   cases hs : p.stack with
   | nil =>
     have hle : c.stack.length ≤ cFence c := by rw [hl, hf, hs]; simp
-    obtain ⟨e, he⟩ := cUnderflow_err (α := DV) c
+    obtain ⟨e, hu, he⟩ := cUnderflow_err (α := DV) c
     have hc : cTopChecked.run c = .error e := by
       simp only [StateT.run, cTopChecked, Bind.bind, StateT.bind, Except.bind, get, getThe, MonadStateOf.get,
         StateT.get, pure, Except.pure, if_pos hle]
@@ -263,7 +302,7 @@ theorem sim_top : MSim (· = ·) pyTop cTopChecked := by
     obtain ⟨inp, pos, frame, stack, mt, memo, heap, proto⟩ := p
     simp only at hs
     subst hs
-    trivial
+    exact Or.inl (rel_ui hu rfl)
   | cons v r =>
     have hlt : ¬ c.stack.length ≤ cFence c := by rw [hl, hf, hs]; simp
     have hcs : c.stack = v :: (r ++ p.metastack.flatten) := by rw [h.stack, hs]; rfl
@@ -280,11 +319,11 @@ theorem sim_top : MSim (· = ·) pyTop cTopChecked := by
 /-! ## Marks -/
 
 theorem marker_err {p : PySt} {c : CSt} (h : DR p c) (hm : p.metastack = []) :
-    ∃ e, (cMarker).run c = .error e := by
+    ∃ e, UErr e ∧ (cMarker).run c = .error e := by
   have : c.marks = [] := by rw [h.marks, hm]; rfl
-  exact ⟨_, by
+  exact ⟨unpicklingError "could not find MARK", rfl, by
     simp only [StateT.run, cMarker, Bind.bind, StateT.bind, Except.bind, get, getThe, MonadStateOf.get,
-      StateT.get, pure, Except.pure, this, cThrow, throw, throwThe, MonadExceptOf.throw, StateT.lift, Function.comp]; rfl⟩
+      StateT.get, pure, Except.pure, this, cThrow, throw, throwThe, MonadExceptOf.throw, StateT.lift, Function.comp]⟩
 
 theorem marker_ok {p : PySt} {c : CSt} {m : List DV} {r : List (List DV)} (h : DR p c)
     (hm : p.metastack = m :: r) :
@@ -300,11 +339,11 @@ theorem pyPopMark_ok {p : PySt} {m : List DV} {r : List (List DV)} (hm : p.metas
   subst hm
   rfl
 
-theorem pyPopMark_err {p : PySt} (hm : p.metastack = []) : ∃ e, pyPopMark.run p = .error e := by
+theorem pyPopMark_err {p : PySt} (hm : p.metastack = []) : ∃ e, IErr e ∧ pyPopMark.run p = .error e := by
   obtain ⟨inp, pos, frame, stack, mt, memo, heap, proto⟩ := p
   simp only at hm
   subst hm
-  exact ⟨_, rfl⟩
+  exact ⟨.indexError "pop from empty list", rfl, rfl⟩
 
 /-- After `marker`, the items above the mark split off as Python's `pop_mark` returns them. -/
 theorem splitAt_mark {p : PySt} {c : CSt} {m : List DV} {r : List (List DV)} (h : DR p c)
@@ -341,10 +380,10 @@ theorem sim_popMarkTuple : MSim (· = ·) pyPopMark (cMarker >>= fun i => cPopTu
   intro p c h
   cases hm : p.metastack with
   | nil =>
-    obtain ⟨e, he⟩ := marker_err h hm
+    obtain ⟨e, hu, he⟩ := marker_err h hm
     rw [cRun_bind, he]
-    obtain ⟨e2, he2⟩ := pyPopMark_err hm
-    rw [he2]; trivial
+    obtain ⟨e2, hi, he2⟩ := pyPopMark_err hm
+    rw [he2]; exact Or.inl (rel_ui hu hi)
   | cons m r =>
     rw [cRun_bind, marker_ok h hm, pyPopMark_ok hm]
     simp only

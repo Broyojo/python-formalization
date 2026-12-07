@@ -28,31 +28,37 @@ theorem pyRun_discard {α : Type} (m : PyM α) (p : PySt) :
   rw [pyRun_bind]
   cases m.run p <;> rfl
 
-/-- Run `C` from `c`, given that it fails. -/
+/-- C fails with `UnpicklingError` where Python fails with `IndexError`: the
+stated mapping of `ExcRel`. -/
 theorem dout_cerr {α β : Type} {R : α → β → Prop} {rc : Except PyExc (β × CSt)}
-    {rp : Except PyExc (α × PySt)} (hc : ∃ e, rc = .error e) (hp : ∃ e, rp = .error e) : DOut R rc rp := by
-  obtain ⟨e, rfl⟩ := hc; obtain ⟨e', rfl⟩ := hp; trivial
+    {rp : Except PyExc (α × PySt)} (hc : ∃ e, UErr e ∧ rc = .error e) (hp : ∃ e, IErr e ∧ rp = .error e) :
+    DOut R rc rp := by
+  obtain ⟨e, hu, rfl⟩ := hc; obtain ⟨e', hi, rfl⟩ := hp; exact Or.inl (rel_ui hu hi)
 
-theorem pyRun_bind_err {α β : Type} {m : PyM α} {f : α → PyM β} {p : PySt} (h : ∃ e, m.run p = .error e) :
-    ∃ e, (m >>= f).run p = .error e := by
-  obtain ⟨e, he⟩ := h; exact ⟨e, by rw [pyRun_bind, he]⟩
+/-- Both fail, with related classes. -/
+theorem dout_err {α β : Type} {R : α → β → Prop} {ec ep : PyExc} (hr : ExcRel ep ec) :
+    DOut R (.error ec : Except PyExc (β × CSt)) (.error ep : Except PyExc (α × PySt)) := Or.inl hr
 
-theorem cRun_bind_err {α β : Type} {m : CM α} {f : α → CM β} {c : CSt} (h : ∃ e, m.run c = .error e) :
-    ∃ e, (m >>= f).run c = .error e := by
-  obtain ⟨e, he⟩ := h; exact ⟨e, by rw [cRun_bind, he]⟩
+theorem pyRun_bind_err {α β : Type} {P : PyExc → Prop} {m : PyM α} {f : α → PyM β} {p : PySt}
+    (h : ∃ e, P e ∧ m.run p = .error e) : ∃ e, P e ∧ (m >>= f).run p = .error e := by
+  obtain ⟨e, hP, he⟩ := h; exact ⟨e, hP, by rw [pyRun_bind, he]⟩
 
-theorem pyPop_err {p : PySt} (hs : p.stack = []) : ∃ e, pyPop.run p = .error e := by
+theorem cRun_bind_err {α β : Type} {P : PyExc → Prop} {m : CM α} {f : α → CM β} {c : CSt}
+    (h : ∃ e, P e ∧ m.run c = .error e) : ∃ e, P e ∧ (m >>= f).run c = .error e := by
+  obtain ⟨e, hP, he⟩ := h; exact ⟨e, hP, by rw [cRun_bind, he]⟩
+
+theorem pyPop_err {p : PySt} (hs : p.stack = []) : ∃ e, IErr e ∧ pyPop.run p = .error e := by
   obtain ⟨inp, pos, frame, stack, mt, memo, heap, proto⟩ := p
-  simp only at hs; subst hs; exact ⟨_, rfl⟩
+  simp only at hs; subst hs; exact ⟨.indexError "pop from empty list", rfl, rfl⟩
 
 theorem pyPop_ok {p : PySt} {v : DV} {r : List DV} (hs : p.stack = v :: r) :
     pyPop.run p = .ok (v, { p with stack := r }) := by
   obtain ⟨inp, pos, frame, stack, mt, memo, heap, proto⟩ := p
   simp only at hs; subst hs; rfl
 
-theorem pyTop_err {p : PySt} (hs : p.stack = []) : ∃ e, pyTop.run p = .error e := by
+theorem pyTop_err {p : PySt} (hs : p.stack = []) : ∃ e, IErr e ∧ pyTop.run p = .error e := by
   obtain ⟨inp, pos, frame, stack, mt, memo, heap, proto⟩ := p
-  simp only at hs; subst hs; exact ⟨_, rfl⟩
+  simp only at hs; subst hs; exact ⟨.indexError "list index out of range", rfl, rfl⟩
 
 theorem pyTop_ok {p : PySt} {v : DV} {r : List DV} (hs : p.stack = v :: r) :
     pyTop.run p = .ok (v, p) := by
@@ -77,9 +83,9 @@ theorem sim_popMark : HSim pyLoadPopMark cLoadPopMark := by
   rw [pyRun_discard]
   cases hm : p.metastack with
   | nil =>
-    obtain ⟨e, he⟩ := pyPopMark_err hm
+    obtain ⟨e, hx_e, he⟩ := pyPopMark_err hm
     rw [he]
-    exact dout_cerr (cRun_bind_err (marker_err h hm)) ⟨e, rfl⟩
+    exact dout_cerr (cRun_bind_err (marker_err h hm)) ⟨e, hx_e, rfl⟩
   | cons m r =>
     rw [pyPopMark_ok hm, cRun_bind, marker_ok h hm]
     show True ∧ DR _ _
@@ -131,15 +137,15 @@ theorem sim_loadPop : HSim pyLoadPop cLoadPop := by
     rw [if_neg (by simp), pyRun_discard]
     cases hm : p.metastack with
     | nil =>
-      obtain ⟨e, he⟩ := pyPopMark_err hm
+      obtain ⟨e, hx_e, he⟩ := pyPopMark_err hm
       rw [he]
       have hcm : c.marks = [] := by rw [hmk, hm]; rfl
       have hle : c.stack.length ≤ cFence c := by rw [hl, hf, hs, hm]; simp
       have hle' := hle
       unfold cFence at hle'
       rw [hcm] at hle'
-      obtain ⟨e2, he2⟩ := cUnderflow_err (α := Unit) c
-      refine dout_cerr ⟨e2, ?_⟩ ⟨e, rfl⟩
+      obtain ⟨e2, hx_e2, he2⟩ := cUnderflow_err (α := Unit) c
+      refine dout_cerr ⟨e2, hx_e2, ?_⟩ ⟨e, hx_e, rfl⟩
       simp only [StateT.run, cLoadPop, Bind.bind, StateT.bind, Except.bind, get, getThe, MonadStateOf.get,
         StateT.get, pure, Except.pure, hcm, if_pos hle]
       exact he2
@@ -165,11 +171,11 @@ theorem sim_dup : HSim pyLoadDup cLoadDup := by
   rw [pyRun_bind]
   cases hs : p.stack with
   | nil =>
-    obtain ⟨e, he⟩ := pyTop_err hs
+    obtain ⟨e, hx_e, he⟩ := pyTop_err hs
     rw [he]
     have hle : c.stack.length ≤ cFence c := by rw [hl, hf, hs]; simp
-    obtain ⟨e2, he2⟩ := cUnderflow_err (α := Unit) c
-    refine dout_cerr ⟨e2, ?_⟩ ⟨e, rfl⟩
+    obtain ⟨e2, hx_e2, he2⟩ := cUnderflow_err (α := Unit) c
+    refine dout_cerr ⟨e2, hx_e2, ?_⟩ ⟨e, hx_e, rfl⟩
     simp only [StateT.run, cLoadDup, Bind.bind, StateT.bind, Except.bind, get, getThe, MonadStateOf.get,
       StateT.get, pure, Except.pure, if_pos hle]
     exact he2
@@ -214,18 +220,18 @@ theorem cCountedTuple_ok {p : PySt} {c : CSt} (h : DR p c) (k : Nat) (xs rest : 
     StateT.set, StateT.pure, cPush, modify, modifyGet, MonadStateOf.modifyGet, StateT.modifyGet]
 
 theorem cCountedTuple_err {p : PySt} {c : CSt} (h : DR p c) (k : Nat) (hs : p.stack.length < k) :
-    ∃ e, (cLoadCountedTuple k).run c = .error e := by
+    ∃ e, UErr e ∧ (cLoadCountedTuple k).run c = .error e := by
   have hf := fence_eq h
   have hl := len_eq h
   by_cases h1 : c.stack.length < k
-  · obtain ⟨e, he⟩ := cUnderflow_err (α := Unit) c
-    refine ⟨e, ?_⟩
+  · obtain ⟨e, hx_e, he⟩ := cUnderflow_err (α := Unit) c
+    refine ⟨e, hx_e, ?_⟩
     simp only [StateT.run, cLoadCountedTuple, Bind.bind, StateT.bind, Except.bind, get, getThe,
       MonadStateOf.get, StateT.get, pure, Except.pure, if_pos h1]
     exact he
   · have h2 : c.stack.length - k < cFence c := by rw [hl] at h1 ⊢; rw [hf]; omega
-    obtain ⟨e, he⟩ := cUnderflow_err (α := Unit) c
-    refine ⟨e, ?_⟩
+    obtain ⟨e, hx_e, he⟩ := cUnderflow_err (α := Unit) c
+    refine ⟨e, hx_e, ?_⟩
     simp only [StateT.run, cLoadCountedTuple, cPopTuple, Bind.bind, StateT.bind, Except.bind, get, getThe,
       MonadStateOf.get, StateT.get, pure, Except.pure, if_neg h1, if_pos h2]
     simp only [StateT.run] at he
@@ -247,7 +253,7 @@ theorem sim_tuple1 : HSim pyLoadTuple1 (cLoadCountedTuple 1) := by
     have hp : pyLoadTuple1.run p = .error (.indexError "list index out of range") := by
       obtain ⟨inp, pos, frame, stack, mt, memo, heap, proto⟩ := p
       simp only at hs; subst hs; rfl
-    rw [hp]; exact dout_cerr (cCountedTuple_err h 1 (by rw [hs]; simp)) ⟨_, rfl⟩
+    rw [hp]; exact dout_cerr (cCountedTuple_err h 1 (by rw [hs]; simp)) ⟨.indexError "list index out of range", rfl, rfl⟩
   | cons a r =>
     have hp : pyLoadTuple1.run p = .ok ((), { p with stack := .tuple [a] :: r }) := by
       obtain ⟨inp, pos, frame, stack, mt, memo, heap, proto⟩ := p
@@ -265,11 +271,14 @@ theorem sim_tuple2 : HSim pyLoadTuple2 (cLoadCountedTuple 2) := by
     rw [hp, cCountedTuple_ok h 2 [b, a] r hs rfl]
     exact ⟨trivial, dr_tuple h [a, b] r⟩
   | [] | [_] =>
-    have hp : ∃ e, pyLoadTuple2.run p = .error e := by
+    have hp : ∃ e, IErr e ∧ pyLoadTuple2.run p = .error e := by
       obtain ⟨inp, pos, frame, stack, mt, memo, heap, proto⟩ := p
-      simp only at hs; subst hs; exact ⟨_, rfl⟩
-    obtain ⟨e, he⟩ := hp
-    rw [he]; exact dout_cerr (cCountedTuple_err h 2 (by rw [hs]; simp)) ⟨_, rfl⟩
+      simp only at hs; subst hs <;>
+        first
+        | exact ⟨.indexError "pop from empty list", rfl, rfl⟩
+        | exact ⟨.indexError "list index out of range", rfl, rfl⟩
+    obtain ⟨e, hx_e, he⟩ := hp
+    rw [he]; exact dout_cerr (cCountedTuple_err h 2 (by rw [hs]; simp)) ⟨e, hx_e, rfl⟩
 
 theorem sim_tuple3 : HSim pyLoadTuple3 (cLoadCountedTuple 3) := by
   intro p c h
@@ -281,11 +290,14 @@ theorem sim_tuple3 : HSim pyLoadTuple3 (cLoadCountedTuple 3) := by
     rw [hp, cCountedTuple_ok h 3 [c3, b, a] r hs rfl]
     exact ⟨trivial, dr_tuple h [a, b, c3] r⟩
   | [] | [_] | [_, _] =>
-    have hp : ∃ e, pyLoadTuple3.run p = .error e := by
+    have hp : ∃ e, IErr e ∧ pyLoadTuple3.run p = .error e := by
       obtain ⟨inp, pos, frame, stack, mt, memo, heap, proto⟩ := p
-      simp only at hs; subst hs; exact ⟨_, rfl⟩
-    obtain ⟨e, he⟩ := hp
-    rw [he]; exact dout_cerr (cCountedTuple_err h 3 (by rw [hs]; simp)) ⟨_, rfl⟩
+      simp only at hs; subst hs <;>
+        first
+        | exact ⟨.indexError "pop from empty list", rfl, rfl⟩
+        | exact ⟨.indexError "list index out of range", rfl, rfl⟩
+    obtain ⟨e, hx_e, he⟩ := hp
+    rw [he]; exact dout_cerr (cCountedTuple_err h 3 (by rw [hs]; simp)) ⟨e, hx_e, rfl⟩
 
 /-! ## LIST and FROZENSET -/
 
@@ -313,9 +325,9 @@ theorem sim_list : HSim pyLoadList cLoadList := by
   rw [pyRun_bind, cRun_bind]
   cases hm : p.metastack with
   | nil =>
-    obtain ⟨e, he⟩ := pyPopMark_err hm
-    obtain ⟨e2, he2⟩ := marker_err h hm
-    rw [he, he2]; trivial
+    obtain ⟨e, hx_e, he⟩ := pyPopMark_err hm
+    obtain ⟨e2, hx_e2, he2⟩ := marker_err h hm
+    rw [he, he2]; exact Or.inl (rel_ui hx_e2 hx_e)
   | cons m r =>
     rw [pyPopMark_ok hm, marker_ok h hm]
     simp only

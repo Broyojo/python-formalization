@@ -61,12 +61,26 @@ structure DR (p : PySt) (c : CSt) : Prop where
   /-- Type invariant: a `bytes` object has at most `sys.maxsize` bytes. -/
   size : p.inp.length ≤ ssizeMaxN
 
+/-- The errors C's reader raises where Python's reads return what is left
+(`_Unpickler_ReadImpl`, `_Unpickler_LeaveFrame`, `Modules/_pickle.c:1280-1290`,
+:1464-1503). Python fails later, with a class of its own: pickle-loads-trunc-class. -/
+def ReadErr (e : PyExc) : Prop :=
+  e = truncated ∨ e = unpicklingError "pickle exhausted before end of frame" ∨
+    e = unpicklingError "read would overflow (invalid bytecode)"
+
+/-- The exception classes of a Python error `ep` and a C error `ec` that both
+twins raise from related states: the same class, or the one stated mapping, a
+raw `IndexError` from `list.pop`/`list[-1]`/odd item lists in Python where C
+raises `UnpicklingError` (pickle-loads-twins-exact). -/
+def ExcRel (ep ec : PyExc) : Prop :=
+  ep.className = ec.className ∨ (ec.className = "UnpicklingError" ∧ ep.className = "IndexError")
+
 /-- What a step of each may do from related states, for values related by `R`. -/
 def DOut {α β : Type} (R : α → β → Prop) :
     Except PyExc (β × CSt) → Except PyExc (α × PySt) → Prop
   | .ok (b, c'), .ok (a, p') => R a b ∧ DR p' c'
-  | .error _, .error _ => True
-  | .error _, .ok (_, p') => Doom p'
+  | .error ec, .error ep => ExcRel ep ec ∨ ReadErr ec
+  | .error ec, .ok (_, p') => Doom p' ∧ ReadErr ec
   | .ok _, .error _ => False
 
 /-- `mp` and `mc` run in step from all related states. -/
@@ -117,9 +131,9 @@ theorem MSim.bind {α β γ δ : Type} {R : α → β → Prop} {S : γ → δ �
       cases hr : (fp a).run p' with
       | ok r2 =>
         obtain ⟨x, p2⟩ := r2
-        exact hd a p' x p2 hb hr
-      | error e2 => exact trivial
-    | error e2 => exact trivial
+        exact ⟨hd a p' x p2 hb.1 hr, hb.2⟩
+      | error e2 => exact Or.inr hb.2
+    | error e2 => rw [hc, hq] at hb; exact hb
 
 theorem keeps_pure {α : Type} (a : α) : Keeps (pure a : PyM α) := by
   intro p x p' hd h
@@ -302,28 +316,28 @@ theorem cRead_fast (c : CSt) (n : Nat) (h : c.idx + n ≤ c.inputLen) :
   rfl
 
 theorem cRead_noframe (c : CSt) (n : Nat) (h : ¬ c.idx + n ≤ c.inputLen) (hf : c.frameEnd = none) :
-    ∃ e, (cRead n).run c = .error e := by
+    ∃ e, ReadErr e ∧ (cRead n).run c = .error e := by
   by_cases ho : c.idx > ssizeMaxN - n
-  · exact ⟨unpicklingError "read would overflow (invalid bytecode)", by
+  · exact ⟨unpicklingError "read would overflow (invalid bytecode)", Or.inr (Or.inr rfl), by
       simp only [StateT.run, cRead, Bind.bind, StateT.bind, Except.bind, get, getThe,
         MonadStateOf.get, StateT.get, set, MonadStateOf.set, StateT.set, pure, Except.pure, StateT.pure]
       simp only [if_neg h, if_pos ho]
       rfl⟩
-  · exact ⟨truncated, by
+  · exact ⟨truncated, Or.inl rfl, by
       simp only [StateT.run, cRead, Bind.bind, StateT.bind, Except.bind, get, getThe,
         MonadStateOf.get, StateT.get, set, MonadStateOf.set, StateT.set, pure, Except.pure, StateT.pure]
       simp only [if_neg h, if_neg ho, hf]
       rfl⟩
 
 theorem cRead_straddle (c : CSt) (n fe : Nat) (h : ¬ c.idx + n ≤ c.inputLen)
-    (hf : c.frameEnd = some fe) (hlt : c.idx < fe) : ∃ e, (cRead n).run c = .error e := by
+    (hf : c.frameEnd = some fe) (hlt : c.idx < fe) : ∃ e, ReadErr e ∧ (cRead n).run c = .error e := by
   by_cases ho : c.idx > ssizeMaxN - n
-  · exact ⟨unpicklingError "read would overflow (invalid bytecode)", by
+  · exact ⟨unpicklingError "read would overflow (invalid bytecode)", Or.inr (Or.inr rfl), by
       simp only [StateT.run, cRead, Bind.bind, StateT.bind, Except.bind, get, getThe,
         MonadStateOf.get, StateT.get, set, MonadStateOf.set, StateT.set, pure, Except.pure, StateT.pure]
       simp only [if_neg h, if_pos ho]
       rfl⟩
-  · exact ⟨unpicklingError "pickle exhausted before end of frame", by
+  · exact ⟨unpicklingError "pickle exhausted before end of frame", Or.inr (Or.inl rfl), by
       simp only [StateT.run, cRead, Bind.bind, StateT.bind, Except.bind, get, getThe,
         MonadStateOf.get, StateT.get, set, MonadStateOf.set, StateT.set, pure, Except.pure, StateT.pure]
       simp only [if_neg h, if_neg ho, hf, cLeaveFrame, decide_eq_true hlt]
@@ -549,7 +563,7 @@ theorem frameRead_proven : FrameRead := by
     have hlt : (body.take n).length < n := by
       rw [List.length_take]; omega
     refine ⟨by rw [hframe, hpy, if_pos hlt], ?_⟩
-    obtain ⟨e, he⟩ := cRead_noframe ({ inp := data, idx := 9, inputLen := data.length } : CSt) n
+    obtain ⟨e, -, he⟩ := cRead_noframe ({ inp := data, idx := 9, inputLen := data.length } : CSt) n
       (by dsimp only; omega) rfl
     exact ⟨e, by rw [hopen, cOpenFrame_err h3 he]⟩
   · intro hfull

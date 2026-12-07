@@ -36,7 +36,7 @@ theorem sim_stackGlobal : HSim pyLoadStackGlobal cLoadStackGlobal := by
   subst hab
   refine MSim.bind sim_pop (fun x y hxy => ?_) (fun x => by split <;> keeps_tac)
   subst hxy
-  cases x <;> cases a <;> try exact sim_throw _ _
+  cases x <;> cases a <;> try exact sim_throw _ _ (Or.inl rfl)
   rename_i m n
   exact sim_proto_bind (f := fun pr => pyLift (findGlob pr m n) >>= fun g => push (.glob g))
     (g := fun pr => cLift (findGlob pr m n) >>= fun g => cPush (.glob g)) (fun _ => sim_lift_push _ _)
@@ -51,10 +51,10 @@ theorem cPop_ok {p : PySt} {c : CSt} (h : DR p c) {v : DV} {r : List DV} (hs : p
   simp only [StateT.run, cPop, Bind.bind, StateT.bind, Except.bind, get, getThe, MonadStateOf.get,
     StateT.get, hcs, hlt2, if_false, set, MonadStateOf.set, StateT.set, pure, Except.pure, StateT.pure]
 
-theorem cPop_err {p : PySt} {c : CSt} (h : DR p c) (hs : p.stack = []) : ∃ e, cPop.run c = .error e := by
+theorem cPop_err {p : PySt} {c : CSt} (h : DR p c) (hs : p.stack = []) : ∃ e, UErr e ∧ cPop.run c = .error e := by
   have hle : c.stack.length ≤ cFence c := by rw [len_eq h, fence_eq h, hs]; simp
-  obtain ⟨e, he⟩ := cUnderflow_err (α := DV) c
-  exact ⟨e, by
+  obtain ⟨e, hx_e, he⟩ := cUnderflow_err (α := DV) c
+  exact ⟨e, hx_e, by
     simp only [StateT.run, cPop, Bind.bind, StateT.bind, Except.bind, get, getThe, MonadStateOf.get,
       StateT.get, pure, Except.pure, if_pos hle]
     exact he⟩
@@ -67,16 +67,16 @@ theorem dsim_reduce : HSim pyLoadReduce cLoadReduce := by
   rw [pyRun_bind, cRun_bind]
   match hs : p.stack with
   | [] =>
-    obtain ⟨e, he⟩ := pyPop_err hs
-    obtain ⟨e2, he2⟩ := cPop_err h hs
-    rw [he, he2]; trivial
+    obtain ⟨e, hx_e, he⟩ := pyPop_err hs
+    obtain ⟨e2, hx_e2, he2⟩ := cPop_err h hs
+    rw [he, he2]; exact Or.inl (rel_ui hx_e2 hx_e)
   | [a] =>
     rw [pyPop_ok hs, cPop_ok h hs]
     dsimp only
     have h1 := h.withStack [] _ rfl
-    obtain ⟨e, he⟩ := pyTop_err (p := { p with stack := [] }) rfl
-    obtain ⟨e2, he2⟩ := cPop_err h1 rfl
-    rw [pyRun_bind, cRun_bind, he, he2]; trivial
+    obtain ⟨e, hx_e, he⟩ := pyTop_err (p := { p with stack := [] }) rfl
+    obtain ⟨e2, hx_e2, he2⟩ := cPop_err h1 rfl
+    rw [pyRun_bind, cRun_bind, he, he2]; exact Or.inl (rel_ui hx_e2 hx_e)
   | a :: f :: r =>
     rw [pyPop_ok hs, cPop_ok h hs]
     dsimp only
@@ -84,7 +84,7 @@ theorem dsim_reduce : HSim pyLoadReduce cLoadReduce := by
     rw [pyRun_bind, cRun_bind, pyTop_ok (p := { p with stack := f :: r }) rfl, cPop_ok h1 rfl]
     dsimp only
     have h2 := h1.withStack r _ rfl
-    cases f <;> cases a <;> try trivial
+    cases f <;> cases a <;> try exact Or.inl (Or.inl rfl)
     rename_i g xs
     rw [pyRun_get_bind, cRun_get_bind, pyRun_bind, cRun_bind]
     dsimp only
@@ -92,7 +92,7 @@ theorem dsim_reduce : HSim pyLoadReduce cLoadReduce := by
     have hh : c.heap = p.heap := h.heap
     rw [hh]
     cases callGlob p.heap g xs with
-    | error e => trivial
+    | error e => exact Or.inl (Or.inl rfl)
     | ok res =>
       obtain ⟨h', v⟩ := res
       dsimp only

@@ -25,8 +25,15 @@ theorem append_ext {h : Heap} {lst : DV} (v : DV) (he : hasExtend h lst = true) 
     | set _ => rw [hg] at he; simp at he
   | _ => simp [hasExtend] at he
 
+/-- The class both twins raise for an `APPEND`/`APPENDS` target with neither
+`extend` nor `append`. -/
+def appCls (lst : DV) : String :=
+  match lst with
+  | .glob _ => "Excluded"
+  | _ => "AttributeError"
+
 theorem append_noext {h : Heap} {lst : DV} (v : DV) (he : hasExtend h lst = false) :
-    ∃ e, appendTo h lst v = .error e := by
+    ∃ e, appendTo h lst v = .error e ∧ e.className = appCls lst := by
   cases lst with
   | ref a =>
     simp only [hasExtend] at he
@@ -34,9 +41,9 @@ theorem append_noext {h : Heap} {lst : DV} (v : DV) (he : hasExtend h lst = fals
     cases hg : h.get a with
     | list xs => rw [hg] at he; simp at he
     | bytearray b => rw [hg] at he; simp at he
-    | dict _ => exact ⟨_, rfl⟩
-    | set _ => exact ⟨_, rfl⟩
-  | _ => exact ⟨_, rfl⟩
+    | dict _ => exact ⟨_, rfl, rfl⟩
+    | set _ => exact ⟨_, rfl, rfl⟩
+  | _ => exact ⟨_, rfl, rfl⟩
 
 theorem dictBuild_even (h : Heap) : ∀ (l : List DV) (acc : List (DV × DV)), l.length % 2 = 0 →
     dictBuild h acc l = cDictBuild h acc l
@@ -112,16 +119,16 @@ theorem cDoAppend_run (c : CSt) (k : Nat) (h1 : cFence c < k) (h2 : k ≤ c.stac
   rfl
 
 theorem pyExtend_err {lst : DV} {items : List DV} {p : PySt} (he : hasExtend p.heap lst = false) :
-    ∃ e, (pyExtendItems lst items).run p = .error e := by
+    ∃ e, e.className = appCls lst ∧ (pyExtendItems lst items).run p = .error e := by
   unfold pyExtendItems
   rw [pyRun_get_bind, if_neg (by simp [he])]
-  split <;> exact ⟨_, rfl⟩
+  cases lst <;> exact ⟨_, rfl, rfl⟩
 
 theorem cAppTail_err {h : Heap} {lst : DV} {items : List DV} {c : CSt} (he : hasExtend h lst = false) :
-    ∃ e, (cAppTail h lst items).run c = .error e := by
+    ∃ e, e.className = appCls lst ∧ (cAppTail h lst items).run c = .error e := by
   unfold cAppTail
   rw [if_neg (by simp [he])]
-  split <;> exact ⟨_, rfl⟩
+  cases lst <;> exact ⟨_, rfl, rfl⟩
 
 /-- `pyExtendItems` against the tail of `do_append`, from related states. -/
 theorem sim_extend (lst : DV) (items : List DV) :
@@ -129,7 +136,11 @@ theorem sim_extend (lst : DV) (items : List DV) :
   intro p c h
   rw [cRun_get_bind, h.heap]
   cases he : hasExtend p.heap lst with
-  | false => exact dout_cerr (cAppTail_err he) (pyExtend_err he)
+  | false =>
+    obtain ⟨ec, hc, hce⟩ := cAppTail_err (items := items) (c := c) he
+    obtain ⟨ep, hp, hpe⟩ := pyExtend_err (items := items) (p := p) he
+    rw [hce, hpe]
+    exact Or.inl (rel_same (hp.trans hc.symm))
   | true =>
     have hp : (pyExtendItems lst items).run p = (do setHeap (← pyLift (extendObj p.heap lst items))).run p := by
       unfold pyExtendItems
@@ -147,9 +158,9 @@ theorem sim_appends : HSim pyLoadAppends cLoadAppends := by
   rw [pyRun_bind, cRun_bind]
   cases hm : p.metastack with
   | nil =>
-    obtain ⟨e, he⟩ := pyPopMark_err hm
-    obtain ⟨e2, he2⟩ := marker_err h hm
-    rw [he, he2]; trivial
+    obtain ⟨e, hx_e, he⟩ := pyPopMark_err hm
+    obtain ⟨e2, hx_e2, he2⟩ := marker_err h hm
+    rw [he, he2]; exact Or.inl (rel_ui hx_e2 hx_e)
   | cons m r =>
     rw [pyPopMark_ok hm, marker_ok h hm]
     simp only
@@ -162,12 +173,11 @@ theorem sim_appends : HSim pyLoadAppends cLoadAppends := by
     rw [pyRun_bind]
     cases m with
     | nil =>
-      have hp : ∃ e, pyTop.run { p with stack := [], metastack := r } = .error e := pyTop_err rfl
-      obtain ⟨e, he⟩ := hp
+      obtain ⟨e, hx_e, he⟩ := pyTop_err (p := { p with stack := [], metastack := r }) rfl
       rw [he]
-      refine dout_cerr ?_ ⟨e, rfl⟩
-      obtain ⟨e2, he2⟩ := cUnderflow_err (α := Unit) { c with marks := marksOf r }
-      refine ⟨e2, ?_⟩
+      refine dout_cerr ?_ ⟨e, hx_e, rfl⟩
+      obtain ⟨e2, hx_e2, he2⟩ := cUnderflow_err (α := Unit) { c with marks := marksOf r }
+      refine ⟨e2, hx_e2, ?_⟩
       unfold cDoAppend
       rw [cRun_get_bind, if_pos (by right; simp [hfn])]
       exact he2
@@ -205,22 +215,22 @@ theorem sim_append : HSim pyLoadAppend cLoadAppend := by
   rw [pyRun_bind]
   match hs : p.stack with
   | [] =>
-    obtain ⟨e, he⟩ := pyPop_err hs
+    obtain ⟨e, hx_e, he⟩ := pyPop_err hs
     rw [he]
-    refine dout_cerr ?_ ⟨e, rfl⟩
+    refine dout_cerr ?_ ⟨e, hx_e, rfl⟩
     have hle : (c.stack.length : Int) - 1 ≤ cFence c := by rw [hl, hf, hs]; simp only [List.length_nil, List.length_cons, List.length_append]; omega
-    obtain ⟨e2, he2⟩ := cUnderflow_err (α := Unit) c
-    exact ⟨e2, by unfold cLoadAppend; rw [cRun_get_bind, if_pos hle]; exact he2⟩
+    obtain ⟨e2, hx_e2, he2⟩ := cUnderflow_err (α := Unit) c
+    exact ⟨e2, hx_e2, by unfold cLoadAppend; rw [cRun_get_bind, if_pos hle]; exact he2⟩
   | [v] =>
     rw [pyPop_ok hs]
     simp only
     rw [pyRun_bind]
-    obtain ⟨e, he⟩ := pyTop_err (p := { p with stack := [] }) rfl
+    obtain ⟨e, hx_e, he⟩ := pyTop_err (p := { p with stack := [] }) rfl
     rw [he]
-    refine dout_cerr ?_ ⟨e, rfl⟩
+    refine dout_cerr ?_ ⟨e, hx_e, rfl⟩
     have hle : (c.stack.length : Int) - 1 ≤ cFence c := by rw [hl, hf, hs]; simp only [List.length_nil, List.length_cons, List.length_append]; omega
-    obtain ⟨e2, he2⟩ := cUnderflow_err (α := Unit) c
-    exact ⟨e2, by unfold cLoadAppend; rw [cRun_get_bind, if_pos hle]; exact he2⟩
+    obtain ⟨e2, hx_e2, he2⟩ := cUnderflow_err (α := Unit) c
+    exact ⟨e2, hx_e2, by unfold cLoadAppend; rw [cRun_get_bind, if_pos hle]; exact he2⟩
   | v :: w :: r =>
     rw [pyPop_ok hs]
     simp only
@@ -248,11 +258,13 @@ theorem sim_append : HSim pyLoadAppend cLoadAppend := by
     have hh : ({ c with stack := w :: (r ++ p.metastack.flatten) } : CSt).heap = p.heap := h.heap
     cases he : hasExtend p.heap w with
     | false =>
-      obtain ⟨e, hp⟩ := append_noext (h := p.heap) v he
+      obtain ⟨e, hp, hcls⟩ := append_noext (h := p.heap) v he
       rw [pyRun_bind, pyLift_run, hp]
-      refine dout_cerr (cAppTail_err ?_) ⟨e, rfl⟩
-      show hasExtend c.heap w = false
-      rw [h.heap]; exact he
+      have he' : hasExtend c.heap w = false := by rw [h.heap]; exact he
+      obtain ⟨ec, hc, hce⟩ := cAppTail_err (items := [v])
+        (c := { c with stack := w :: (r ++ p.metastack.flatten) }) he'
+      rw [hce]
+      exact Or.inl (rel_same (hcls.trans hc.symm))
     | true =>
       rw [append_ext v he]
       have hc : (cAppTail c.heap w [v]).run { c with stack := w :: (r ++ p.metastack.flatten) } =
@@ -280,23 +292,29 @@ theorem cDoSetitems_run (c : CSt) (k : Nat) (h1 : cFence c < k) (h2 : k ≤ c.st
   rfl
 
 theorem cSetTail_odd (c : CSt) (k : Nat) (ho : (c.stack.length - k) % 2 ≠ 0) :
-    ∃ e, (cSetTail c k).run c = .error e := by
-  unfold cSetTail; rw [if_pos ho]; exact ⟨_, rfl⟩
+    ∃ e, UErr e ∧ (cSetTail c k).run c = .error e := by
+  unfold cSetTail; rw [if_pos ho]; exact ⟨unpicklingError "odd number of items for SETITEMS", rfl, rfl⟩
 
 theorem cSetTail_even (c : CSt) (k : Nat) (he : ¬ (c.stack.length - k) % 2 ≠ 0) :
     (cSetTail c k).run c = (do cSetHeap (← cLift (cSetitemsGo (c.stack.getD (c.stack.length - k) .none)
       c.heap (splitAt c k).1))).run { c with stack := (splitAt c k).2 } := by
   unfold cSetTail; rw [if_neg he]; rfl
 
-theorem sim_setitems : HSim pyLoadSetitems cLoadSetitems := by
-  intro p c h
+/-- `SETITEMS` in step, from related states where an odd item list fails in
+Python only at its missing last value: an `IndexError`. Otherwise Python can
+fail first on a pair (an unhashable key, a bad list index: `TypeError`) where C
+rejects the odd count with `UnpicklingError`: `setitemsOddExact_refuted`. -/
+theorem sim_setitems (p : PySt) (c : CSt) (h : DR p c)
+    (hk : ∀ l m' r, p.metastack = (l :: m') :: r → p.stack.length % 2 = 1 →
+      ∀ e, setitemsGo l p.heap p.stack.reverse = .error e → IErr e) :
+    DOut (fun _ _ => True) (cLoadSetitems.run c) (pyLoadSetitems.run p) := by
   unfold pyLoadSetitems cLoadSetitems
   rw [pyRun_bind, cRun_bind]
   cases hm : p.metastack with
   | nil =>
-    obtain ⟨e, he⟩ := pyPopMark_err hm
-    obtain ⟨e2, he2⟩ := marker_err h hm
-    rw [he, he2]; trivial
+    obtain ⟨e, hx_e, he⟩ := pyPopMark_err hm
+    obtain ⟨e2, hx_e2, he2⟩ := marker_err h hm
+    rw [he, he2]; exact Or.inl (rel_ui hx_e2 hx_e)
   | cons m r =>
     rw [pyPopMark_ok hm, marker_ok h hm]
     simp only
@@ -309,11 +327,11 @@ theorem sim_setitems : HSim pyLoadSetitems cLoadSetitems := by
     rw [pyRun_bind]
     cases m with
     | nil =>
-      obtain ⟨e, he⟩ := pyTop_err (p := { p with stack := [], metastack := r }) rfl
+      obtain ⟨e, hx_e, he⟩ := pyTop_err (p := { p with stack := [], metastack := r }) rfl
       rw [he]
-      refine dout_cerr ?_ ⟨e, rfl⟩
-      obtain ⟨e2, he2⟩ := cUnderflow_err (α := Unit) { c with marks := marksOf r }
-      refine ⟨e2, ?_⟩
+      refine dout_cerr ?_ ⟨e, hx_e, rfl⟩
+      obtain ⟨e2, hx_e2, he2⟩ := cUnderflow_err (α := Unit) { c with marks := marksOf r }
+      refine ⟨e2, hx_e2, ?_⟩
       unfold cDoSetitems
       rw [cRun_get_bind, if_pos (by right; simp [hfn])]
       exact he2
@@ -338,8 +356,9 @@ theorem sim_setitems : HSim pyLoadSetitems cLoadSetitems := by
         have hodd : (({ c with marks := marksOf r } : CSt).stack.length - (l :: m' ++ r.flatten).length)
             % 2 ≠ 0 := by rw [hlen]; exact ho
         obtain ⟨e, hpe⟩ := setitemsGo_odd l p.stack.reverse p.heap (by simp; omega)
+        have hi := hk l m' r hm (by omega) e hpe
         rw [pyRun_bind, pyLift_run, hpe]
-        exact dout_cerr (cSetTail_odd _ _ hodd) ⟨_, rfl⟩
+        exact dout_cerr (cSetTail_odd _ _ hodd) ⟨e, hi, rfl⟩
       · have hev : ¬ (({ c with marks := marksOf r } : CSt).stack.length - (l :: m' ++ r.flatten).length)
             % 2 ≠ 0 := by rw [hlen]; exact ho
         rw [cSetTail_even _ _ hev, splitAt_mark h hm]
@@ -354,9 +373,9 @@ theorem sim_setitems : HSim pyLoadSetitems cLoadSetitems := by
         exact sim_liftHeap _ _ _ hdr
 
 theorem cDoSetitems_under (c : CSt) (x : Int) (hle : x ≤ cFence c) :
-    ∃ e, (cDoSetitems x).run c = .error e := by
-  obtain ⟨e2, he2⟩ := cUnderflow_err (α := Unit) c
-  refine ⟨e2, ?_⟩
+    ∃ e, UErr e ∧ (cDoSetitems x).run c = .error e := by
+  obtain ⟨e2, hx_e2, he2⟩ := cUnderflow_err (α := Unit) c
+  refine ⟨e2, hx_e2, ?_⟩
   unfold cDoSetitems
   rw [cRun_get_bind, if_pos (Or.inr hle)]
   exact he2
@@ -397,36 +416,42 @@ theorem sim_setitem : HSim pyLoadSetitem cLoadSetitem := by
     rw [hgo]
     exact sim_liftHeap _ _ _ (h.withStack (d :: r) _ rfl)
   | [] =>
-    obtain ⟨e, he⟩ := pyPop_err hs
+    obtain ⟨e, hx_e, he⟩ := pyPop_err hs
     rw [he]
-    exact dout_cerr (cDoSetitems_under c _ (by rw [hl, hf, hs]; simp only [List.length_nil]; omega)) ⟨e, rfl⟩
+    exact dout_cerr (cDoSetitems_under c _ (by rw [hl, hf, hs]; simp only [List.length_nil]; omega)) ⟨e, hx_e, rfl⟩
   | [v] =>
     rw [pyPop_ok hs]; simp only
     rw [pyRun_bind]
-    obtain ⟨e, he⟩ := pyPop_err (p := { p with stack := [] }) rfl
+    obtain ⟨e, hx_e, he⟩ := pyPop_err (p := { p with stack := [] }) rfl
     rw [he]
     exact dout_cerr (cDoSetitems_under c _ (by rw [hl, hf, hs]; simp only [List.length_cons, List.length_nil]; omega))
-      ⟨e, rfl⟩
+      ⟨e, hx_e, rfl⟩
   | [v, k] =>
     rw [pyPop_ok hs]; simp only
     rw [pyRun_bind, pyPop_ok (p := { p with stack := [k] }) rfl]; simp only
     rw [pyRun_bind]
-    obtain ⟨e, he⟩ := pyTop_err (p := { p with stack := [] }) rfl
+    obtain ⟨e, hx_e, he⟩ := pyTop_err (p := { p with stack := [] }) rfl
     rw [he]
     exact dout_cerr (cDoSetitems_under c _ (by rw [hl, hf, hs]; simp only [List.length_cons, List.length_nil]; omega))
-      ⟨e, rfl⟩
+      ⟨e, hx_e, rfl⟩
 
 /-! ## DICT -/
 
-theorem sim_dict : HSim pyLoadDict cLoadDict := by
-  intro p c h
+/-- `DICT` in step, from related states where an odd item list fails in Python
+only at its missing last value (`IndexError`). Otherwise an unhashable key
+fails first in Python (`TypeError`) where C rejects the odd count with
+`UnpicklingError`: `dictOddExact_refuted`. -/
+theorem sim_dict (p : PySt) (c : CSt) (h : DR p c)
+    (hk : ∀ m r, p.metastack = m :: r → p.stack.length % 2 = 1 →
+      ∀ e, dictBuild p.heap [] p.stack.reverse = .error e → IErr e) :
+    DOut (fun _ _ => True) (cLoadDict.run c) (pyLoadDict.run p) := by
   unfold pyLoadDict cLoadDict
   rw [pyRun_bind, cRun_bind]
   cases hm : p.metastack with
   | nil =>
-    obtain ⟨e, he⟩ := pyPopMark_err hm
-    obtain ⟨e2, he2⟩ := marker_err h hm
-    rw [he, he2]; trivial
+    obtain ⟨e, hx_e, he⟩ := pyPopMark_err hm
+    obtain ⟨e2, hx_e2, he2⟩ := marker_err h hm
+    rw [he, he2]; exact Or.inl (rel_ui hx_e2 hx_e)
   | cons m r =>
     rw [pyPopMark_ok hm, marker_ok h hm]
     simp only
@@ -441,8 +466,9 @@ theorem sim_dict : HSim pyLoadDict cLoadDict := by
         rw [hlen]; exact ho
       rw [if_pos hodd]
       obtain ⟨e, hpe⟩ := dictBuild_odd p.heap p.stack.reverse [] (by simp; omega)
+      have hi := hk m r hm (by omega) e hpe
       rw [pyRun_bind, pyLift_run, hpe]
-      exact dout_cerr ⟨_, rfl⟩ ⟨_, rfl⟩
+      exact dout_cerr ⟨unpicklingError "odd number of items for DICT", rfl, rfl⟩ ⟨e, hi, rfl⟩
     · have hev : ¬ (c.stack.length - (m ++ r.flatten).length) % 2 ≠ 0 := by
         rw [hlen]; exact ho
       rw [if_neg hev, splitAt_mark h hm]
@@ -452,7 +478,7 @@ theorem sim_dict : HSim pyLoadDict cLoadDict := by
         rw [h.heap, dictBuild_even p.heap p.stack.reverse [] (by simp; omega)]
       rw [hb]
       cases cDictBuild c.heap [] p.stack.reverse with
-      | error e => trivial
+      | error e => exact Or.inl (Or.inl rfl)
       | ok kvs =>
         rw [cRun_bind, cLift_run]; dsimp only
         rw [cRun_modify_bind]

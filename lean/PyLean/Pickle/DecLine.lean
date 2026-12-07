@@ -98,17 +98,17 @@ theorem cReadline_found (c : CSt) (i : Nat)
 
 theorem cReadline_nf_noframe (c : CSt)
     (hw : ((c.inp.drop c.idx).take (c.inputLen - c.idx)).findIdx? (· == nl) = none)
-    (hf : c.frameEnd = none) : ∃ e, cReadline.run c = .error e := ⟨_, by
+    (hf : c.frameEnd = none) : ∃ e, ReadErr e ∧ cReadline.run c = .error e := ⟨_, Or.inl rfl, by
   simp only [StateT.run, cReadline, Bind.bind, StateT.bind, Except.bind, get, getThe, MonadStateOf.get,
     StateT.get, pure, Except.pure, StateT.pure, hw, hf, cThrow, throw, throwThe, MonadExceptOf.throw,
-    StateT.lift, Function.comp]; rfl⟩
+    StateT.lift, Function.comp]⟩
 
 theorem cReadline_straddle (c : CSt) (fe : Nat)
     (hw : ((c.inp.drop c.idx).take (c.inputLen - c.idx)).findIdx? (· == nl) = none)
-    (hf : c.frameEnd = some fe) (hlt : c.idx < fe) : ∃ e, cReadline.run c = .error e := ⟨_, by
+    (hf : c.frameEnd = some fe) (hlt : c.idx < fe) : ∃ e, ReadErr e ∧ cReadline.run c = .error e := ⟨_, Or.inr (Or.inl rfl), by
   simp only [StateT.run, cReadline, Bind.bind, StateT.bind, Except.bind, get, getThe, MonadStateOf.get,
     StateT.get, pure, Except.pure, StateT.pure, hw, hf, cLeaveFrame, decide_eq_true hlt, if_true, cThrow,
-    throw, throwThe, MonadExceptOf.throw, StateT.lift, Function.comp]; rfl⟩
+    throw, throwThe, MonadExceptOf.throw, StateT.lift, Function.comp]⟩
 
 theorem cReadline_leave (c : CSt) (fe : Nat)
     (hw : ((c.inp.drop c.idx).take (c.inputLen - c.idx)).findIdx? (· == nl) = none)
@@ -148,7 +148,7 @@ theorem flat_line {inp : Bytes} {pos0 pos : Nat} {fr0 : Option (Bytes × Nat)} {
     (hfound : ∀ i, (inp.drop pos).findIdx? (· == nl) = some i →
       r = .ok ((inp.drop pos).take (i + 1),
         ⟨inp, pos + i + 1, inp.length, none, sv, cstack, marks, cmemo, ms, ml, md, cheap, cproto⟩))
-    (hnf : (inp.drop pos).findIdx? (· == nl) = none → ∃ e, r = .error e) :
+    (hnf : (inp.drop pos).findIdx? (· == nl) = none → ∃ e, ReadErr e ∧ r = .error e) :
     DOut (· = ·) r (fileReadline.run ⟨inp, pos, none, stack, mt, memo, heap, proto⟩) := by
   rw [fileReadline_run]
   simp only
@@ -166,10 +166,10 @@ theorem flat_line {inp : Bytes} {pos0 pos : Nat} {fr0 : Option (Bytes × Nat)} {
     rw [e]
     exact h.rd (by simp only [RR, true_and]; omega)
   | none =>
-    obtain ⟨e, he⟩ := hnf hfi
+    obtain ⟨e, hre, he⟩ := hnf hfi
     rw [he]
-    show Doom _
-    refine ⟨?_, trivial⟩
+    show Doom _ ∧ _
+    refine ⟨⟨?_, trivial⟩, hre⟩
     show inp.length ≤ pos + _
     rw [List.length_drop]; omega
 
@@ -228,9 +228,9 @@ theorem sim_readline : MSim (· = ·) pyReadline cReadline := by
           obtain ⟨e1, he1⟩ := pyReadline_nonl (PySt.mk cinp inputLen (some (f, fp)) stack mt memo heap proto)
             f fp rfl hne hfi
           have hw : ((cinp.drop idx).take (inputLen - idx)).findIdx? (· == nl) = none := by rw [hwin]; exact hfi
-          obtain ⟨e2, he2⟩ := cReadline_straddle (CSt.mk cinp idx inputLen (some inputLen) cinp.length cstack
+          obtain ⟨e2, hre2, he2⟩ := cReadline_straddle (CSt.mk cinp idx inputLen (some inputLen) cinp.length cstack
             marks cmemo memoSize memoLen memoDict cheap cproto) inputLen hw rfl (by simp only; omega)
-          rw [he1, he2]; trivial
+          rw [he1, he2]; exact Or.inr hre2
       · have hfpe : fp = f.length := by omega
         have hr : f.drop fp = [] := by rw [hfpe, List.drop_length]
         rw [pyReadline_empty _ f fp rfl hr]
@@ -246,7 +246,7 @@ theorem sim_readline : MSim (· = ·) pyReadline cReadline := by
           simp only [hi]
         · intro hn
           simp only [hn]
-          exact ⟨_, rfl⟩
+          exact ⟨_, Or.inl rfl, rfl⟩
     · obtain ⟨hfpe, hfe, hidx, hil⟩ := hB
       subst hfe hidx hil hfpe
       have hr : f.drop f.length = [] := List.drop_length

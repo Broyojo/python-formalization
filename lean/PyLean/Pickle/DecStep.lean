@@ -101,11 +101,11 @@ theorem sim_read (n : Nat) : MSim (fun a b => a = b ∧ b.length = n) (pyRead n)
       refine ⟨⟨rfl, hl⟩, ?_⟩
       simp only [hl]
       exact h.rd (by simp only [RR, true_and]; omega)
-    · obtain ⟨e, he⟩ := cRead_noframe (CSt.mk cinp idx cinp.length none saved cstack marks cmemo memoSize
+    · obtain ⟨e, hre, he⟩ := cRead_noframe (CSt.mk cinp idx cinp.length none saved cstack marks cmemo memoSize
         memoLen memoDict cheap cproto) n hfit rfl
       rw [he]
-      show Doom _
-      refine ⟨?_, trivial⟩
+      show Doom _ ∧ _
+      refine ⟨⟨?_, trivial⟩, hre⟩
       show cinp.length ≤ idx + _
       simp only [List.length_take, List.length_drop]; omega
   | some fr =>
@@ -128,9 +128,9 @@ theorem sim_read (n : Nat) : MSim (fun a b => a = b ∧ b.length = n) (pyRead n)
             simp at this; omega
           have hsh : ((f.drop fp).take n).length < n := by rw [List.length_take, List.length_drop]; omega
           obtain ⟨e1, he1⟩ := read_frame_short (PySt.mk cinp inputLen (some (f, fp)) stack mt memo heap proto) f fp n rfl hne hsh
-          obtain ⟨e2, he2⟩ := cRead_straddle (CSt.mk cinp idx inputLen (some inputLen) cinp.length cstack marks cmemo
+          obtain ⟨e2, hre2, he2⟩ := cRead_straddle (CSt.mk cinp idx inputLen (some inputLen) cinp.length cstack marks cmemo
             memoSize memoLen memoDict cheap cproto) n inputLen (by simp only; omega) rfl (by simp only; omega)
-          rw [he1, he2]; trivial
+          rw [he1, he2]; exact Or.inr hre2
         · have hfpe : fp = f.length := by omega
           have hd : (f.drop fp).take n = [] := by rw [hfpe, List.drop_length, List.take_nil]
           have hn : n ≠ 0 := by omega
@@ -139,8 +139,8 @@ theorem sim_read (n : Nat) : MSim (fun a b => a = b ∧ b.length = n) (pyRead n)
           subst hidx'
           by_cases ho : idx > ssizeMaxN - n
           · rw [cRead_overflow _ n (by simp only; omega) ho]
-            show Doom _
-            refine ⟨?_, trivial⟩
+            show Doom _ ∧ _
+            refine ⟨⟨?_, trivial⟩, Or.inr (Or.inr rfl)⟩
             show cinp.length ≤ idx + _
             simp only [List.length_take, List.length_drop]; omega
           · rw [cRead_leave _ n idx (by simp only; omega) ho rfl (by simp only; omega)]
@@ -153,8 +153,8 @@ theorem sim_read (n : Nat) : MSim (fun a b => a = b ∧ b.length = n) (pyRead n)
               simp only [hl]
               exact h.rd (by simp only [RR, true_and]; omega)
             · rw [if_neg hle]
-              show Doom _
-              refine ⟨?_, trivial⟩
+              show Doom _ ∧ _
+              refine ⟨⟨?_, trivial⟩, Or.inl rfl⟩
               show cinp.length ≤ idx + _
               simp only [List.length_take, List.length_drop]; omega
     · obtain ⟨hfpe, hfe, hidx, hil⟩ := hB
@@ -175,11 +175,11 @@ theorem sim_read (n : Nat) : MSim (fun a b => a = b ∧ b.length = n) (pyRead n)
           refine ⟨⟨rfl, hl⟩, ?_⟩
           simp only [hl]
           exact h.rd (by simp only [RR, true_and]; omega)
-        · obtain ⟨e, he⟩ := cRead_noframe (CSt.mk cinp idx cinp.length none saved cstack marks cmemo memoSize
+        · obtain ⟨e, hre, he⟩ := cRead_noframe (CSt.mk cinp idx cinp.length none saved cstack marks cmemo memoSize
             memoLen memoDict cheap cproto) n hfit rfl
           rw [he]
-          show Doom _
-          refine ⟨?_, trivial⟩
+          show Doom _ ∧ _
+          refine ⟨⟨?_, trivial⟩, hre⟩
           show cinp.length ≤ idx + _
           simp only [List.length_take, List.length_drop]; omega
 

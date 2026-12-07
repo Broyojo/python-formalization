@@ -1,0 +1,58 @@
+id: pickle-loads-oversize-class
+title: "pickle: a BINUNICODE8/BINBYTES8/BYTEARRAY8 length above sys.maxsize is OverflowError in _pickle, UnpicklingError in pickle.py"
+priority: P3
+kind: twin-mismatch
+module: pickle
+files: [Modules/_pickle.c, Lib/pickle.py]
+functions: [load_counted_binunicode, load_counted_binbytes, load_counted_bytearray, calc_binsize, _Unpickler.load_binunicode8, _Unpickler.load_binbytes8, _Unpickler.load_bytearray8]
+summary: |
+  An 8-byte length above sys.maxsize in BINUNICODE8, BINBYTES8 or BYTEARRAY8 is rejected by both
+  unpicklers, but with different exception classes. The C unpickler raises OverflowError ("BINUNICODE
+  exceeds system's maximum size of 9223372036854775807 bytes"); its message also drops the "8" for
+  BINUNICODE8 and BINBYTES8. pickle.py raises UnpicklingError ("BINUNICODE8 exceeds ..."). Code that catches
+  UnpicklingError, which the documentation names as the error for a corrupted pickle, sees a different
+  exception from the default (C) unpickler.
+likelihood: |
+  Low. Only corrupted or hostile pickles of protocol 4 and up carry such a length.
+maybe_intended: |
+  Probably not. Both checks were added for the same purpose; C chose OverflowError for every counted
+  opcode, Python UnpicklingError for the 8-byte ones. The docs allow "other exceptions" during
+  unpickling, so it may be left as is.
+reproducer: |
+  import pickle
+  def r(f, s):
+      try: return ('ok', repr(f(s)))
+      except Exception as e: return (type(e).__name__, str(e))
+  ok = []
+  n = (2**63).to_bytes(8, 'little')
+  for op in (b'\x8d', b'\x8e', b'\x96'):   # BINUNICODE8, BINBYTES8, BYTEARRAY8
+      s = b'\x80\x05' + op + n + b'.'
+      c, p = r(pickle.loads, s), r(pickle._loads, s)
+      print(op, 'C', c, 'Python', p)
+      ok.append(c[0] == 'OverflowError' and p[0] == 'UnpicklingError')
+  if all(ok):
+      print('REPRODUCED pickle-loads-oversize-class')
+expected: |
+  The same exception class from both unpicklers; UnpicklingError fits the documented contract.
+observed: |
+  python3 3.15.2: REPRODUCED (C OverflowError, Python UnpicklingError, all three opcodes).
+  main (python.exe 3.16.0a2+dev): REPRODUCED, same behaviour.
+  3.14.7: not run.
+promised_by: |
+  Twin agreement only. Doc/library/pickle.rst says other exceptions may be raised while unpickling.
+cause: |
+  Modules/_pickle.c:5575-5599 (calc_binsize returns -1 above PY_SSIZE_T_MAX); load_counted_binunicode
+  :6029-6055, load_counted_binbytes :5870-5912 and load_counted_bytearray :5915-5958 turn that into
+  PyExc_OverflowError with the 4-byte opcode's name. Lib/pickle.py load_binunicode8, load_binbytes8 and
+  load_bytearray8 raise UnpicklingError when len > maxsize.
+possible_fix: |
+  Raise UnpicklingError in the three C handlers (or OverflowError in Python), and name the 8-byte opcode
+  in the C message.
+duplicates:
+  issues:
+    - {number: 55773, state: closed, relation: related (adding the 64-bit size checks), reason: "closed; not about the class"}
+  queries: ["pickle BINUNICODE8 OverflowError", "pickle exceeds system's maximum size", "pickle exceeds maximum size", "pickle UnpicklingError OverflowError", "BINBYTES8 maximum size", "pickle python c exception differences"]
+  bugforge: "no pickle entries in vendor/bugforge-results/README.md"
+lean:
+  property: PyLean.Pickle.Binunicode8Exact
+  theorem: PyLean.Pickle.binunicode8Exact_refuted

@@ -1,0 +1,52 @@
+id: pickle-c-odd-items-checked-first
+title: "pickle: DICT/SETITEMS with an odd item count and an unhashable key raise UnpicklingError in _pickle, TypeError in pickle.py"
+priority: P4
+kind: twin-mismatch
+module: pickle
+files: [Modules/_pickle.c, Lib/pickle.py]
+functions: [load_dict, do_setitems, _Unpickler.load_dict, _Unpickler.load_setitems]
+summary: |
+  For DICT and SETITEMS the C unpickler checks the item count before it stores anything and rejects an
+  odd count with UnpicklingError "odd number of items for DICT/SETITEMS". pickle.py stores pairs in
+  order: with an unhashable key before the missing value it raises TypeError (unhashable type), and
+  for SETITEMS it has already stored the earlier pairs into the target. With hashable keys it ends with
+  a raw IndexError (recorded in pickle-py-unpickler-raw-exceptions). Validation order differs between
+  the twins.
+likelihood: |
+  Low. Only malformed pickles.
+maybe_intended: |
+  Likely tolerated: the docs allow other exceptions during unpickling. Recorded because the class
+  differs, not only the message.
+reproducer: |
+  import pickle
+  def r(f, s):
+      try: return ('ok', repr(f(s)))
+      except Exception as e: return (type(e).__name__, str(e))
+  ok = []
+  for s, name in ((b'(]NNd.', 'DICT'), (b'}(]NNu.', 'SETITEMS')):  # three items, the first key a list
+      c, p = r(pickle.loads, s), r(pickle._loads, s)
+      print(s, 'C', c, 'Python', p)
+      ok.append(c == ('UnpicklingError', 'odd number of items for ' + name) and p[0] == 'TypeError')
+  if all(ok):
+      print('REPRODUCED pickle-c-odd-items-checked-first')
+expected: |
+  No promise; twin agreement only.
+observed: |
+  python3 3.15.2: REPRODUCED (C UnpicklingError, Python TypeError, for DICT and SETITEMS).
+  main (python.exe 3.16.0a2+dev): REPRODUCED, same behaviour.
+  3.14.7: not run.
+promised_by: |
+  Nothing; Doc/library/pickle.rst allows other exceptions during unpickling.
+cause: |
+  Modules/_pickle.c load_dict :6133-6162 and do_setitems :6877-6924 test `(j - i) % 2 != 0` first.
+  Lib/pickle.py load_dict :1611-1616 builds `{items[i]: items[i+1] ...}` and load_setitems :1836-1840
+  loops `dict[items[i]] = items[i + 1]`, so a bad key fails before the odd tail is reached.
+possible_fix: |
+  Check `len(items) % 2` first in pickle.py, raising UnpicklingError as C does.
+duplicates:
+  issues: []
+  queries: ["pickle odd number of items DICT", "pickle SETITEMS unhashable", "_pickle load_dict odd", "pickle loads odd number of items"]
+  bugforge: "no pickle entries in vendor/bugforge-results/README.md"
+lean:
+  property: PyLean.Pickle.DictOddExact
+  theorem: PyLean.Pickle.dictOddExact_refuted

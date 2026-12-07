@@ -111,7 +111,7 @@ theorem sim_proto : HSim pyLoadProto cLoadProto := by
     intro p c h
     exact ⟨trivial, ⟨h.inp, h.rr, h.stack, h.marks, h.memo, h.memoDict, h.memoLen, h.memoKeys, h.memoSize32,
       h.heap, rfl, h.size⟩⟩
-  · rw [if_neg hp, if_neg hp]; exact sim_throw _ _
+  · rw [if_neg hp, if_neg hp]; exact sim_throw _ _ (Or.inl rfl)
 
 /-- The payload of a counted opcode, read after the count. -/
 theorem sim_payload {f : Bytes → DV} (n : Nat) :
@@ -143,7 +143,7 @@ theorem sim_long4 : HSim pyLoadLong4 (cLoadCountedLong 4) := by
   obtain ⟨rfl, hl⟩ := hab
   rw [calcBinint_4 hl]
   by_cases hn : leInt a < 0
-  · rw [if_pos hn, if_pos hn]; exact sim_throw _ _
+  · rw [if_pos hn, if_pos hn]; exact sim_throw _ _ (Or.inl rfl)
   · rw [if_neg hn, if_neg hn]
     by_cases h0 : leInt a = 0
     · rw [if_pos h0, h0]
@@ -181,7 +181,7 @@ theorem sim_binstring : HSim pyLoadBinstring (cLoadCountedBinstring 4) := by
   obtain ⟨rfl, hl⟩ := hab
   rw [calcBinint_4 hl]
   by_cases hn : leInt a < 0
-  · rw [if_pos hn, if_pos hn]; exact sim_throw _ _
+  · rw [if_pos hn, if_pos hn]; exact sim_throw _ _ (Or.inl rfl)
   · rw [if_neg hn, if_neg hn]; exact sim_strPayload _ _
 
 theorem sim_unicodePayload (n : Nat) :
@@ -204,14 +204,18 @@ theorem sim_binunicode : HSim pyLoadBinunicode (cLoadCountedBinunicode 4) := by
   rw [calcBinsize_small (by omega)]
   exact sim_unicodePayload _
 
-theorem sim_binunicode8 : HSim pyLoadBinunicode8 (cLoadCountedBinunicode 8) := by
+/-- `BINUNICODE8` in step when the declared length is at most `sys.maxsize`.
+Above it C raises `OverflowError` and Python `UnpicklingError`:
+`binunicode8Exact_refuted`. -/
+theorem sim_binunicode8 (p : PySt) (c : CSt) (h : DR p c)
+    (hk : ∀ b p1, (pyUnpack 8).run p = .ok (b, p1) → leNat b ≤ ssizeMaxN) :
+    DOut (fun _ _ => True) ((cLoadCountedBinunicode 8).run c) (pyLoadBinunicode8.run p) := by
   unfold pyLoadBinunicode8 cLoadCountedBinunicode
-  refine MSim.bind (sim_unpack 8) (fun a b hab => ?_) (fun _ => by keeps_tac)
+  refine MSim.bind_at (sim_unpack 8) p c h (fun a b p1 c1 hq hab hdr1 => ?_) (fun _ => by keeps_tac)
   obtain ⟨rfl, _⟩ := hab
+  have hn : ¬ leNat a > ssizeMaxN := by have := hk a p1 hq; omega
   unfold calcBinsize
-  by_cases hn : leNat a > ssizeMaxN
-  · rw [if_pos hn, if_pos hn]; exact sim_throw _ _
-  · rw [if_neg hn, if_neg hn]; exact sim_unicodePayload _
+  rw [if_neg hn, if_neg hn]; exact sim_unicodePayload _ p1 c1 hdr1
 
 theorem sim_line_dec (dec : Bytes → Py DV) :
     HSim (do push (← pyLift (dec (← pyReadline).dropLast)))
@@ -228,6 +232,6 @@ theorem sim_string : HSim pyLoadString cLoadString := by
   by_cases hq : quotedString a.dropLast
   · rw [if_pos hq, if_pos hq]
     exact MSim.bind (dsim_lift _) (fun x y hxy => by subst hxy; exact sim_lift_push _ id) (fun _ => by keeps_tac)
-  · rw [if_neg hq, if_neg hq]; exact sim_throw _ _
+  · rw [if_neg hq, if_neg hq]; exact sim_throw _ _ (Or.inl rfl)
 
 end PyLean.Pickle

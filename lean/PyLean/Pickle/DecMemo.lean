@@ -62,7 +62,7 @@ theorem sim_memoGet (i : Nat) (shown : Int) : HSim (discard (memoGetPy i)) (cMem
   | none =>
     have hd : c.memoDict.lookup i = none := by rw [h.memoDict]; rfl
     simp only [hd]
-    exact dout_cerr ⟨_, rfl⟩ ⟨_, rfl⟩
+    exact Or.inl (Or.inl rfl)
 
 theorem sim_binget : HSim pyLoadBinget cLoadBinget := by
   unfold pyLoadBinget cLoadBinget
@@ -162,9 +162,9 @@ theorem sim_additems : HSim pyLoadAdditems cLoadAdditems := by
   rw [pyRun_bind, cRun_bind]
   cases hm : p.metastack with
   | nil =>
-    obtain ⟨e, he⟩ := pyPopMark_err hm
-    obtain ⟨e2, he2⟩ := marker_err h hm
-    rw [he, he2]; trivial
+    obtain ⟨e, hx_e, he⟩ := pyPopMark_err hm
+    obtain ⟨e2, hx_e2, he2⟩ := marker_err h hm
+    rw [he, he2]; exact Or.inl (rel_ui hx_e2 hx_e)
   | cons m r =>
     rw [pyPopMark_ok hm, marker_ok h hm]
     dsimp only
@@ -178,11 +178,11 @@ theorem sim_additems : HSim pyLoadAdditems cLoadAdditems := by
     dsimp only
     cases m with
     | nil =>
-      obtain ⟨e, he⟩ := pyTop_err (p := { p with stack := [], metastack := r }) rfl
+      obtain ⟨e, hx_e, he⟩ := pyTop_err (p := { p with stack := [], metastack := r }) rfl
       rw [he]
-      refine dout_cerr ?_ ⟨e, rfl⟩
-      obtain ⟨e2, he2⟩ := cUnderflow_err (α := Unit) { c with marks := marksOf r }
-      refine ⟨e2, ?_⟩
+      refine dout_cerr ?_ ⟨e, hx_e, rfl⟩
+      obtain ⟨e2, hx_e2, he2⟩ := cUnderflow_err (α := Unit) { c with marks := marksOf r }
+      refine ⟨e2, hx_e2, ?_⟩
       rw [if_pos (by right; rw [hfn]; simp)]
       exact he2
     | cons l m' =>
@@ -202,7 +202,7 @@ theorem sim_additems : HSim pyLoadAdditems cLoadAdditems := by
       rw [← h.heap]
       cases hs : isSetRef c.heap l with
       | false =>
-        exact dout_cerr ⟨_, rfl⟩ ⟨_, rfl⟩
+        exact Or.inl (Or.inl rfl)
       | true =>
         rw [if_pos rfl, if_pos rfl, cRun_bind, cPopTuple_mark h hm]
         dsimp only
@@ -218,38 +218,6 @@ theorem sim_additems : HSim pyLoadAdditems cLoadAdditems := by
 C sends a key at or above `MEMO_SIZE` and above twice `memo_len` to `memo_dict`
 (`_Unpickler_MemoPut`, `Modules/_pickle.c:1714-1736`); those keys are the
 `Hazard` on record. For every other key the two run in step. -/
-
-/-- Sequencing from one pair of related states, with the first step's Python
-run at hand. -/
-theorem MSim.bind_at {α β γ δ : Type} {R : α → β → Prop} {S : γ → δ → Prop}
-    {mp : PyM α} {mc : CM β} {fp : α → PyM γ} {fc : β → CM δ}
-    (h : MSim R mp mc) (p : PySt) (c : CSt) (hdr : DR p c)
-    (hk : ∀ a b p1 c1, mp.run p = .ok (a, p1) → R a b → DR p1 c1 → DOut S ((fc b).run c1) ((fp a).run p1))
-    (hd : ∀ a, Keeps (fp a)) :
-    DOut S ((mc >>= fc).run c) ((mp >>= fp).run p) := by
-  have hb := h p c hdr
-  rw [pyRun_bind, cRun_bind]
-  cases hc : mc.run c with
-  | ok rc =>
-    obtain ⟨b, c'⟩ := rc
-    cases hq : mp.run p with
-    | ok rp =>
-      obtain ⟨a, p'⟩ := rp
-      rw [hc, hq] at hb
-      exact hk a b p' c' hq hb.1 hb.2
-    | error e => rw [hc, hq] at hb; exact hb.elim
-  | error e =>
-    cases hq : mp.run p with
-    | ok rp =>
-      obtain ⟨a, p'⟩ := rp
-      rw [hc, hq] at hb
-      show DOut S (Except.error e) ((fp a).run p')
-      cases hr : (fp a).run p' with
-      | ok r2 =>
-        obtain ⟨x, p2⟩ := r2
-        exact hd a p' x p2 hb hr
-      | error e2 => exact trivial
-    | error e2 => exact trivial
 
 theorem read_memo {n : Nat} {p p1 : PySt} {a : Bytes} (hq : (pyRead n).run p = .ok (a, p1)) :
     p1.memo = p.memo := by
@@ -302,7 +270,7 @@ theorem unpack_memo {k : Nat} {p p1 : PySt} {b : Bytes} (hq : (pyUnpack k).run p
 
 theorem top_state {p p1 : PySt} {v : DV} (hq : pyTop.run p = .ok (v, p1)) : p1 = p := by
   cases hs : p.stack with
-  | nil => obtain ⟨e, he⟩ := pyTop_err hs; rw [he] at hq; cases hq
+  | nil => obtain ⟨e, hx_e, he⟩ := pyTop_err hs; rw [he] at hq; cases hq
   | cons w r => rw [pyTop_ok hs] at hq; cases hq; rfl
 
 /-- `load_binput` against `_Unpickler.load_binput`, from related states whose

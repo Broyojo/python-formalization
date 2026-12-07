@@ -230,49 +230,77 @@ def entries : List Entry := [
     notes := "Open: the readers and most handlers now run in step (pickle-reader-twins, pickle-load-*-twins). Still missing: INT, LONG, FLOAT, BINFLOAT, GET, PUT, the BINBYTES family and FRAME under the hazards, the dispatch over the tables, and the loop with HazFree." },
   { id := "pickle-load-const-twins", pyFile := "Modules/_pickle.c"
     pyFns := ["load_none", "load_bool", "load_empty_list", "load_empty_dict", "load_empty_set", "load_proto", "load_mark", "Pdata_push", "_Unpickler.load_none", "_Unpickler.load_true", "_Unpickler.load_false", "_Unpickler.load_empty_list", "_Unpickler.load_empty_dictionary", "_Unpickler.load_empty_set", "_Unpickler.load_proto", "_Unpickler.load_mark"]
-    statement := "NONE, NEWTRUE, NEWFALSE, EMPTY_LIST, EMPTY_DICT, EMPTY_SET, PROTO and MARK: From every pair of related unpickler states (same input position and frame, stack, marks, memo, heap, protocol), the C handler and the Python handler either both raise, or C raises where Python is already doomed to fail at end of input, or both succeed into related states. Exception classes are not compared (see pickle-loads-twins-exact)."
+    statement := "NONE, NEWTRUE, NEWFALSE, EMPTY_LIST, EMPTY_DICT, EMPTY_SET, PROTO and MARK: From every pair of related unpickler states (same input position and frame, stack, marks, memo, heap, protocol), the C handler and the Python handler both succeed into related states, or both raise with the same exception class or the one stated mapping (C UnpicklingError for Python's raw IndexError on an empty stack, a missing MARK or an odd item list: pickle-loads-twins-exact), or C raises a read error (input ran out: pickle-loads-trunc-class) while Python goes on with nothing left to read."
     source := "invariant: C accelerator vs pure-Python twin", status := .proven
     prop := ``HandConstTwins, thm := some ``handConstTwins_proven
     notes := "DecHand.lean, DecStack.lean. PROTO: both reject a byte above 5 (ValueError) and keep the byte otherwise; a wrong stored protocol breaks the relation." },
   { id := "pickle-load-binint-twins", pyFile := "Modules/_pickle.c"
     pyFns := ["load_binint", "load_binint1", "load_binint2", "load_binintx", "calc_binint", "_Unpickler.load_binint", "_Unpickler.load_binint1", "_Unpickler.load_binint2", "_Unpickler.load_long1", "_Unpickler.load_long4"]
-    statement := "BININT, BININT1, BININT2, LONG1 and LONG4: From every pair of related unpickler states (same input position and frame, stack, marks, memo, heap, protocol), the C handler and the Python handler either both raise, or C raises where Python is already doomed to fail at end of input, or both succeed into related states. Exception classes are not compared (see pickle-loads-twins-exact)."
+    statement := "BININT, BININT1, BININT2, LONG1 and LONG4: From every pair of related unpickler states (same input position and frame, stack, marks, memo, heap, protocol), the C handler and the Python handler both succeed into related states, or both raise with the same exception class or the one stated mapping (C UnpicklingError for Python's raw IndexError on an empty stack, a missing MARK or an odd item list: pickle-loads-twins-exact), or C raises a read error (input ran out: pickle-loads-trunc-class) while Python goes on with nothing left to read."
     source := "invariant: C accelerator vs pure-Python twin", status := .proven
     prop := ``HandBinIntTwins, thm := some ``handBinIntTwins_proven
     notes := "calc_binint is signed for 4 bytes and unsigned for 1 and 2 (calcBinint_1/_2/_4); LONG1/LONG4 go through load_counted_long, already credited by pickle-load-counted-long." },
   { id := "pickle-load-text-twins", pyFile := "Modules/_pickle.c"
     pyFns := ["load_string", "load_counted_binstring", "load_counted_binunicode", "load_unicode", "_Unpickler.load_string", "_Unpickler.load_binstring", "_Unpickler.load_short_binstring", "_Unpickler.load_unicode", "_Unpickler.load_binunicode", "_Unpickler.load_short_binunicode", "_Unpickler.load_binunicode8"]
-    statement := "STRING, BINSTRING, SHORT_BINSTRING, UNICODE, BINUNICODE, SHORT_BINUNICODE, BINUNICODE8: From every pair of related unpickler states (same input position and frame, stack, marks, memo, heap, protocol), the C handler and the Python handler either both raise, or C raises where Python is already doomed to fail at end of input, or both succeed into related states. Exception classes are not compared (see pickle-loads-twins-exact)."
+    statement := "STRING, BINSTRING, SHORT_BINSTRING, UNICODE, BINUNICODE, SHORT_BINUNICODE, and BINUNICODE8 with a length up to sys.maxsize (above it: pickle-load-binunicode8-class): From every pair of related unpickler states (same input position and frame, stack, marks, memo, heap, protocol), the C handler and the Python handler both succeed into related states, or both raise with the same exception class or the one stated mapping (C UnpicklingError for Python's raw IndexError on an empty stack, a missing MARK or an odd item list: pickle-loads-twins-exact), or C raises a read error (input ran out: pickle-loads-trunc-class) while Python goes on with nothing left to read."
     source := "invariant: C accelerator vs pure-Python twin", status := .proven
     prop := ``HandTextTwins, thm := some ``handTextTwins_proven
     notes := "Over the shared decoders of the model (ASCII/strict, raw-unicode-escape, UTF-8 surrogatepass). The NUL-in-line divergence is in INT/LONG/GET/PUT, not here." },
   { id := "pickle-load-stack-twins", pyFile := "Modules/_pickle.c"
     pyFns := ["marker", "Pdata_pop", "Pdata_poptuple", "Pdata_poplist", "Pdata_stack_underflow", "load_pop", "load_pop_mark", "load_dup", "load_tuple", "load_counted_tuple", "load_list", "load_frozenset", "_Unpickler.pop_mark", "_Unpickler.load_pop", "_Unpickler.load_pop_mark", "_Unpickler.load_dup", "_Unpickler.load_tuple", "_Unpickler.load_empty_tuple", "_Unpickler.load_tuple1", "_Unpickler.load_tuple2", "_Unpickler.load_tuple3", "_Unpickler.load_list", "_Unpickler.load_frozenset"]
-    statement := "POP, POP_MARK, DUP, TUPLE, EMPTY_TUPLE, TUPLE1-3, LIST and FROZENSET, including stack underflow against the fence and a missing MARK: From every pair of related unpickler states (same input position and frame, stack, marks, memo, heap, protocol), the C handler and the Python handler either both raise, or C raises where Python is already doomed to fail at end of input, or both succeed into related states. Exception classes are not compared (see pickle-loads-twins-exact)."
+    statement := "POP, POP_MARK, DUP, TUPLE, EMPTY_TUPLE, TUPLE1-3, LIST and FROZENSET, including stack underflow against the fence and a missing MARK: From every pair of related unpickler states (same input position and frame, stack, marks, memo, heap, protocol), the C handler and the Python handler both succeed into related states, or both raise with the same exception class or the one stated mapping (C UnpicklingError for Python's raw IndexError on an empty stack, a missing MARK or an odd item list: pickle-loads-twins-exact), or C raises a read error (input ran out: pickle-loads-trunc-class) while Python goes on with nothing left to read."
     source := "invariant: C accelerator vs pure-Python twin", status := .proven
     prop := ``HandStackTwins, thm := some ``handStackTwins_proven
     notes := "C keeps one stack with a fence (Pdata, marks); Python keeps a stack and a metastack. DR relates them: C stack = Python stack ++ flattened metastack, marks = cumulative sizes." },
   { id := "pickle-load-fill-twins", pyFile := "Modules/_pickle.c"
     pyFns := ["do_append", "load_append", "load_appends", "do_setitems", "load_setitem", "load_setitems", "load_dict", "load_additems", "_Unpickler.load_append", "_Unpickler.load_appends", "_Unpickler.load_setitem", "_Unpickler.load_setitems", "_Unpickler.load_dict", "_Unpickler.load_additems"]
-    statement := "APPEND, APPENDS, SETITEM, SETITEMS, DICT and ADDITEMS on lists, bytearrays, dicts and sets, with odd item counts, underflow and targets lacking extend/append/add: From every pair of related unpickler states (same input position and frame, stack, marks, memo, heap, protocol), the C handler and the Python handler either both raise, or C raises where Python is already doomed to fail at end of input, or both succeed into related states. Exception classes are not compared (see pickle-loads-twins-exact)."
+    statement := "APPEND, APPENDS, SETITEM and ADDITEMS on lists, bytearrays, dicts and sets, with underflow and targets lacking extend/append/add; SETITEMS and DICT on every state except an odd item list on which Python fails at a pair before the missing value (pickle-load-dict-odd-class, pickle-load-setitems-odd-class): From every pair of related unpickler states (same input position and frame, stack, marks, memo, heap, protocol), the C handler and the Python handler both succeed into related states, or both raise with the same exception class or the one stated mapping (C UnpicklingError for Python's raw IndexError on an empty stack, a missing MARK or an odd item list: pickle-loads-twins-exact), or C raises a read error (input ran out: pickle-loads-trunc-class) while Python goes on with nothing left to read."
     source := "invariant: C accelerator vs pure-Python twin", status := .proven
     prop := ``HandFillTwins, thm := some ``handFillTwins_proven
     notes := "do_append is called with Py_SIZE-1 by APPEND; the C list fast path and Python's extend agree on the modelled types (append_ext). A non-hashable key fails in both." },
   { id := "pickle-load-memo-twins", pyFile := "Modules/_pickle.c"
     pyFns := ["_Unpickler_MemoGet", "_Unpickler_MemoPut", "load_binget", "load_long_binget", "load_binput", "load_long_binput", "load_memoize", "_Unpickler.load_binget", "_Unpickler.load_long_binget", "_Unpickler.load_binput", "_Unpickler.load_long_binput", "_Unpickler.load_memoize"]
-    statement := "BINGET, LONG_BINGET and MEMOIZE from all related states, and BINPUT/LONG_BINPUT whenever the key is below 32 or at most twice len(memo) (the keys C keeps in its array): From every pair of related unpickler states (same input position and frame, stack, marks, memo, heap, protocol), the C handler and the Python handler either both raise, or C raises where Python is already doomed to fail at end of input, or both succeed into related states. Exception classes are not compared (see pickle-loads-twins-exact)."
+    statement := "BINGET, LONG_BINGET and MEMOIZE from all related states, and BINPUT/LONG_BINPUT whenever the key is below 32 or at most twice len(memo) (the keys C keeps in its array): From every pair of related unpickler states (same input position and frame, stack, marks, memo, heap, protocol), the C handler and the Python handler both succeed into related states, or both raise with the same exception class or the one stated mapping (C UnpicklingError for Python's raw IndexError on an empty stack, a missing MARK or an odd item list: pickle-loads-twins-exact), or C raises a read error (input ran out: pickle-loads-trunc-class) while Python goes on with nothing left to read."
     source := "invariant: C accelerator vs pure-Python twin", status := .proven
     prop := ``HandMemoTwins, thm := some ``handMemoTwins_proven
     notes := "The relation keeps memo_dict empty and every array key below memo_size (>= 32). The excluded keys go to memo_dict in C, which MEMOIZE ignores: pickle-memoize-twins, refuted. LONG_BINPUT's negative check is dead on 64-bit (calc_binsize of 4 bytes)." },
   { id := "pickle-load-global-twins", pyFile := "Modules/_pickle.c"
     pyFns := ["load_global", "load_stack_global", "load_reduce", "_Unpickler.load_global", "_Unpickler.load_stack_global", "_Unpickler.load_reduce"]
-    statement := "GLOBAL, STACK_GLOBAL and REDUCE over the five modelled globals: From every pair of related unpickler states (same input position and frame, stack, marks, memo, heap, protocol), the C handler and the Python handler either both raise, or C raises where Python is already doomed to fail at end of input, or both succeed into related states. Exception classes are not compared (see pickle-loads-twins-exact)."
+    statement := "GLOBAL, STACK_GLOBAL and REDUCE over the five modelled globals: From every pair of related unpickler states (same input position and frame, stack, marks, memo, heap, protocol), the C handler and the Python handler both succeed into related states, or both raise with the same exception class or the one stated mapping (C UnpicklingError for Python's raw IndexError on an empty stack, a missing MARK or an odd item list: pickle-loads-twins-exact), or C raises a read error (input ran out: pickle-loads-trunc-class) while Python goes on with nothing left to read."
     source := "invariant: C accelerator vs pure-Python twin", status := .proven
     prop := ``HandGlobTwins, thm := some ``handGlobTwins_proven
     notes := "C pops func where Python reads stack[-1] and overwrites it; same stack after. find_class and arbitrary globals are out of scope (Obj.lean findGlob)." },
+  { id := "pickle-load-binunicode8-class", pyFile := "Modules/_pickle.c"
+    pyFns := ["load_counted_binunicode", "calc_binsize", "_Unpickler.load_binunicode8"]
+    statement := "From related states, the BINUNICODE8 handlers of the two unpicklers raise the same exception class whenever both raise."
+    source := "invariant: C accelerator vs pure-Python twin", status := .refuted
+    prop := ``Binunicode8Exact, thm := some ``binunicode8Exact_refuted
+    bug := some "pickle-loads-oversize-class"
+    notes := "A length of 2**63: OverflowError in C, UnpicklingError in Python. BINBYTES8 and BYTEARRAY8 differ the same way (reproducer)." },
+  { id := "pickle-load-dict-odd-class", pyFile := "Modules/_pickle.c"
+    pyFns := ["load_dict", "_Unpickler.load_dict"]
+    statement := "From related states, the DICT handlers raise the same class, or C UnpicklingError for Python IndexError, whenever both raise."
+    source := "invariant: C accelerator vs pure-Python twin", status := .refuted
+    prop := ``DictOddExact, thm := some ``dictOddExact_refuted
+    bug := some "pickle-c-odd-items-checked-first"
+    notes := "MARK [] None None DICT: C rejects the odd count (UnpicklingError), Python first hashes the list key (TypeError)." },
+  { id := "pickle-load-setitems-odd-class", pyFile := "Modules/_pickle.c"
+    pyFns := ["do_setitems", "load_setitems", "_Unpickler.load_setitems"]
+    statement := "From related states, the SETITEMS handlers raise the same class, or C UnpicklingError for Python IndexError, whenever both raise."
+    source := "invariant: C accelerator vs pure-Python twin", status := .refuted
+    prop := ``SetitemsOddExact, thm := some ``setitemsOddExact_refuted
+    bug := some "pickle-c-odd-items-checked-first"
+    notes := "{} MARK [] None None SETITEMS: UnpicklingError in C, TypeError in Python." },
+  { id := "pickle-loads-trunc-class", pyFile := "Modules/_pickle.c"
+    pyFns := ["load_binint", "_Unpickler.load_binint"]
+    statement := "On every data-only stream on which pickle.loads raises UnpicklingError, pickle._loads raises UnpicklingError too."
+    source := "invariant: C accelerator vs pure-Python twin", status := .refuted
+    prop := ``LoadsTruncClass, thm := some ``loadsTruncClass_refuted
+    bug := some "pickle-py-unpickler-raw-exceptions"
+    notes := "J\\x01\\x02: C 'pickle data was truncated', Python struct.error. This is the ReadErr exemption of the per-opcode entries: where C's reader runs out, Python's class is not pinned." },
   { id := "pickle-reader-twins", pyFile := "Lib/pickle.py"
     pyFns := ["_Unframer.read", "_Unframer.readline"]
-    statement := "From every pair of related states over a bytes input, framed or not, read(n) and readline() of the Python unframer and the C reader both raise, or C raises where Python is doomed, or both return the same bytes into related states."
+    statement := "From every pair of related states over a bytes input, framed or not, read(n) and readline() of the Python unframer and the C reader return the same bytes into related states, or both raise UnpicklingError, or C raises a read error (input ran out) where Python returns what is left and is at the end of its input."
     source := "invariant: C accelerator vs pure-Python twin", status := .proven
     prop := ``ReaderTwins, thm := some ``readerTwins_proven
     notes := "DecStep.lean, DecLine.lean. The relation covers C still inside a frame and C having left a used-up frame. Payloads of 1 MiB or more read in chunks are pickle-frame-chunk-twins." },
