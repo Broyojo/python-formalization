@@ -79,7 +79,7 @@ theorem DR.rd {inp : Bytes} {pos pos' : Nat} {fr fr' : Option (Bytes × Nat)} {s
 
 /-- `_Unframer.read(n)` and `_Unpickler_Read(n)` from related states: the same bytes
 and related states, or C fails and Python fails too or is left with nothing to read. -/
-theorem sim_read (n : Nat) : MSim (· = ·) (pyRead n) (cRead n) := by
+theorem sim_read (n : Nat) : MSim (fun a b => a = b ∧ b.length = n) (pyRead n) (cRead n) := by
   intro p c h
   obtain ⟨inp, pos, frame, stack, mt, memo, heap, proto⟩ := p
   obtain ⟨cinp, idx, inputLen, frameEnd, saved, cstack, marks, cmemo, memoSize, memoLen, memoDict, cheap,
@@ -96,9 +96,9 @@ theorem sim_read (n : Nat) : MSim (· = ·) (pyRead n) (cRead n) := by
     rw [read_none _ rfl, fileRead_run]
     by_cases hfit : idx + n ≤ cinp.length
     · rw [cRead_fast _ n hfit]
-      show _ = _ ∧ DR _ _
-      refine ⟨rfl, ?_⟩
+      show (_ = _ ∧ _) ∧ DR _ _
       have hl : ((cinp.drop idx).take n).length = n := by simp only [List.length_take, List.length_drop]; omega
+      refine ⟨⟨rfl, hl⟩, ?_⟩
       simp only [hl]
       exact h.rd (by simp only [RR, true_and]; omega)
     · obtain ⟨e, he⟩ := cRead_noframe (CSt.mk cinp idx cinp.length none saved cstack marks cmemo memoSize
@@ -117,8 +117,8 @@ theorem sim_read (n : Nat) : MSim (· = ·) (pyRead n) (cRead n) := by
       by_cases hfit : fp + n ≤ f.length
       · have hl : ((f.drop fp).take n).length = n := by rw [List.length_take, List.length_drop]; omega
         rw [read_frame_ok _ f fp n rfl hl, cRead_fast _ n (by simp only; omega)]
-        show _ = _ ∧ DR _ _
-        refine ⟨frame_take hfs hfp hfl hidx (by omega), ?_⟩
+        show (_ = _ ∧ _) ∧ DR _ _
+        refine ⟨⟨frame_take hfs hfp hfl hidx (by omega), by rw [← frame_take hfs hfp hfl hidx (by omega)]; exact hl⟩, ?_⟩
         exact h.rd (by simp only [RR]; exact ⟨by omega, hpos, Or.inl ⟨trivial, hfl, by omega, trivial, trivial, hfs⟩⟩)
       · by_cases hmid : fp < f.length
         · have hne : (f.drop fp).take n ≠ [] := by
@@ -147,9 +147,9 @@ theorem sim_read (n : Nat) : MSim (· = ·) (pyRead n) (cRead n) := by
             simp only
             by_cases hle : n ≤ cinp.length - idx
             · rw [if_pos hle]
-              show _ = _ ∧ DR _ _
-              refine ⟨rfl, ?_⟩
+              show (_ = _ ∧ _) ∧ DR _ _
               have hl : ((cinp.drop idx).take n).length = n := by simp only [List.length_take, List.length_drop]; omega
+              refine ⟨⟨rfl, hl⟩, ?_⟩
               simp only [hl]
               exact h.rd (by simp only [RR, true_and]; omega)
             · rw [if_neg hle]
@@ -163,16 +163,16 @@ theorem sim_read (n : Nat) : MSim (· = ·) (pyRead n) (cRead n) := by
       · subst hn
         have hl : ((f.drop f.length).take 0).length = 0 := by simp
         rw [read_frame_ok _ f f.length 0 rfl hl, cRead_fast _ 0 (by simp only; omega)]
-        show _ = _ ∧ DR _ _
-        refine ⟨by simp, ?_⟩
+        show (_ = _ ∧ _) ∧ DR _ _
+        refine ⟨⟨by simp, by simp⟩, ?_⟩
         exact h.rd (by simp only [RR]; exact ⟨by omega, hpos, Or.inr ⟨by first | trivial | omega, by first | trivial | omega, by first | trivial | omega, by first | trivial | omega⟩⟩)
       · have hd : (f.drop f.length).take n = [] := by rw [List.drop_length, List.take_nil]
         rw [read_frame_empty _ f f.length n rfl hd hn, fileRead_run]
         by_cases hfit : idx + n ≤ cinp.length
         · rw [cRead_fast _ n hfit]
-          show _ = _ ∧ DR _ _
-          refine ⟨rfl, ?_⟩
+          show (_ = _ ∧ _) ∧ DR _ _
           have hl : ((cinp.drop idx).take n).length = n := by simp only [List.length_take, List.length_drop]; omega
+          refine ⟨⟨rfl, hl⟩, ?_⟩
           simp only [hl]
           exact h.rd (by simp only [RR, true_and]; omega)
         · obtain ⟨e, he⟩ := cRead_noframe (CSt.mk cinp idx cinp.length none saved cstack marks cmemo memoSize
