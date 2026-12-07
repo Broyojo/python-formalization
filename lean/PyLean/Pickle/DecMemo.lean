@@ -212,4 +212,123 @@ theorem sim_additems : HSim pyLoadAdditems cLoadAdditems := by
         rw [← h.heap] at this
         exact this
 
+
+/-! ## BINPUT and LONG_BINPUT
+
+C sends a key at or above `MEMO_SIZE` and above twice `memo_len` to `memo_dict`
+(`_Unpickler_MemoPut`, `Modules/_pickle.c:1714-1736`); those keys are the
+`Hazard` on record. For every other key the two run in step. -/
+
+/-- Sequencing from one pair of related states, with the first step's Python
+run at hand. -/
+theorem MSim.bind_at {α β γ δ : Type} {R : α → β → Prop} {S : γ → δ → Prop}
+    {mp : PyM α} {mc : CM β} {fp : α → PyM γ} {fc : β → CM δ}
+    (h : MSim R mp mc) (p : PySt) (c : CSt) (hdr : DR p c)
+    (hk : ∀ a b p1 c1, mp.run p = .ok (a, p1) → R a b → DR p1 c1 → DOut S ((fc b).run c1) ((fp a).run p1))
+    (hd : ∀ a, Keeps (fp a)) :
+    DOut S ((mc >>= fc).run c) ((mp >>= fp).run p) := by
+  have hb := h p c hdr
+  rw [pyRun_bind, cRun_bind]
+  cases hc : mc.run c with
+  | ok rc =>
+    obtain ⟨b, c'⟩ := rc
+    cases hq : mp.run p with
+    | ok rp =>
+      obtain ⟨a, p'⟩ := rp
+      rw [hc, hq] at hb
+      exact hk a b p' c' hq hb.1 hb.2
+    | error e => rw [hc, hq] at hb; exact hb.elim
+  | error e =>
+    cases hq : mp.run p with
+    | ok rp =>
+      obtain ⟨a, p'⟩ := rp
+      rw [hc, hq] at hb
+      show DOut S (Except.error e) ((fp a).run p')
+      cases hr : (fp a).run p' with
+      | ok r2 =>
+        obtain ⟨x, p2⟩ := r2
+        exact hd a p' x p2 hb hr
+      | error e2 => exact trivial
+    | error e2 => exact trivial
+
+theorem read_memo {n : Nat} {p p1 : PySt} {a : Bytes} (hq : (pyRead n).run p = .ok (a, p1)) :
+    p1.memo = p.memo := by
+  cases hf : p.frame with
+  | none =>
+    rw [read_none p hf, fileRead_run] at hq
+    cases hq; rfl
+  | some fr =>
+    obtain ⟨f, fp⟩ := fr
+    by_cases hl : ((f.drop fp).take n).length = n
+    · rw [read_frame_ok p f fp n hf hl] at hq
+      cases hq; rfl
+    · by_cases hd : (f.drop fp).take n = []
+      · have hn : n ≠ 0 := by intro h0; subst h0; simp at hl
+        rw [read_frame_empty p f fp n hf hd hn, fileRead_run] at hq
+        cases hq; rfl
+      · have := List.length_take_le n (f.drop fp)
+        obtain ⟨e, he⟩ := read_frame_short p f fp n hf hd (by omega)
+        rw [he] at hq; cases hq
+
+theorem read1_memo {p p1 : PySt} {i : Nat} (hq : pyRead1.run p = .ok (i, p1)) : p1.memo = p.memo := by
+  unfold pyRead1 at hq
+  rw [pyRun_bind] at hq
+  cases hr : (pyRead 1).run p with
+  | error e => rw [hr] at hq; cases hq
+  | ok r =>
+    obtain ⟨d, p'⟩ := r
+    rw [hr] at hq
+    cases d with
+    | nil => cases hq
+    | cons x t =>
+      cases hq
+      exact read_memo hr
+
+theorem unpack_memo {k : Nat} {p p1 : PySt} {b : Bytes} (hq : (pyUnpack k).run p = .ok (b, p1)) :
+    p1.memo = p.memo := by
+  unfold pyUnpack at hq
+  rw [pyRun_bind] at hq
+  cases hr : (pyRead k).run p with
+  | error e => rw [hr] at hq; cases hq
+  | ok r =>
+    obtain ⟨d, p'⟩ := r
+    rw [hr] at hq
+    by_cases hl : d.length = k
+    · simp only [if_pos hl] at hq
+      cases hq
+      exact read_memo hr
+    · simp only [if_neg hl] at hq
+      cases hq
+
+theorem top_state {p p1 : PySt} {v : DV} (hq : pyTop.run p = .ok (v, p1)) : p1 = p := by
+  cases hs : p.stack with
+  | nil => obtain ⟨e, he⟩ := pyTop_err hs; rw [he] at hq; cases hq
+  | cons w r => rw [pyTop_ok hs] at hq; cases hq; rfl
+
+/-- `load_binput` against `_Unpickler.load_binput`, from related states whose
+`BINPUT` key C stores in its array: `key < 32` or `key ≤ 2 * len(memo)`. -/
+theorem sim_binput (p : PySt) (c : CSt) (h : DR p c)
+    (hk : ∀ i p1, pyRead1.run p = .ok (i, p1) → i < 32 ∨ i ≤ p.memo.length * 2) :
+    DOut (fun _ _ => True) (cLoadBinput.run c) (pyLoadBinput.run p) := by
+  unfold pyLoadBinput cLoadBinput
+  refine MSim.bind_at sim_read1 p c h (fun a b p1 c1 hq hab hdr1 => ?_) (fun _ => by keeps_tac)
+  obtain ⟨rfl, _⟩ := hab
+  refine MSim.bind_at sim_top p1 c1 hdr1 (fun v w p2 c2 hq2 hvw hdr2 => ?_) (fun _ => keeps_memoPut _ _)
+  subst hvw
+  have hm : p2.memo = p.memo := by rw [top_state hq2, read1_memo hq]
+  exact sim_memoPut _ v p2 c2 hdr2 (by rw [hm]; exact hk _ _ hq)
+
+/-- `load_long_binput` against `_Unpickler.load_long_binput`, under the same
+condition on the key. -/
+theorem sim_longBinput (p : PySt) (c : CSt) (h : DR p c)
+    (hk : ∀ b p1, (pyUnpack 4).run p = .ok (b, p1) → leNat b < 32 ∨ leNat b ≤ p.memo.length * 2) :
+    DOut (fun _ _ => True) (cLoadLongBinput.run c) (pyLoadLongBinput.run p) := by
+  unfold pyLoadLongBinput cLoadLongBinput
+  refine MSim.bind_at (sim_unpack 4) p c h (fun a b p1 c1 hq hab hdr1 => ?_) (fun _ => by keeps_tac)
+  obtain ⟨rfl, _⟩ := hab
+  refine MSim.bind_at sim_top p1 c1 hdr1 (fun v w p2 c2 hq2 hvw hdr2 => ?_) (fun _ => keeps_memoPut _ _)
+  subst hvw
+  have hm : p2.memo = p.memo := by rw [top_state hq2, unpack_memo hq]
+  exact sim_memoPut _ v p2 c2 hdr2 (by rw [hm]; exact hk _ _ hq)
+
 end PyLean.Pickle
