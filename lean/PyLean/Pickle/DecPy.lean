@@ -491,12 +491,11 @@ def utf8Name (b : Bytes) : Py (List Nat) :=
   | some s => .ok s
   | Option.none => .error unicodeDecodeError
 
-/-- `load_global`, :1664-1669 (names decoded as UTF-8). -/
+/-- `load_global`, :1664-1669: `self.readline()[:-1].decode("utf-8")` for the module name, then
+for the name (the module name is decoded before the second line is read). -/
 def pyLoadGlobal : PyM Unit := do
-  let m := (← pyReadline).dropLast
-  let n := (← pyReadline).dropLast
-  let m ← pyLift (utf8Name m)
-  let n ← pyLift (utf8Name n)
+  let m ← pyLift (utf8Name (← pyReadline).dropLast)
+  let n ← pyLift (utf8Name (← pyReadline).dropLast)
   push (.glob (← pyLift (findGlob (← get).proto m n)))
 
 /-- `load_stack_global`, :1671-1677. -/

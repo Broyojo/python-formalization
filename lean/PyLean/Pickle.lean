@@ -269,7 +269,14 @@ def entries : List Entry := [
     statement := "GLOBAL, STACK_GLOBAL and REDUCE over the five modelled globals: From every pair of related unpickler states (same input position and frame, stack, marks, memo, heap, protocol), the C handler and the Python handler both succeed into related states, or both raise with the same exception class or the one stated mapping (C UnpicklingError for Python's raw IndexError on an empty stack, a missing MARK or an odd item list: pickle-loads-twins-exact), or C raises a read error (input ran out: pickle-loads-trunc-class) while Python goes on with nothing left to read."
     source := "invariant: C accelerator vs pure-Python twin", status := .proven
     prop := ``HandGlobTwins, thm := some ``handGlobTwins_proven
-    notes := "C pops func where Python reads stack[-1] and overwrites it; same stack after. find_class and arbitrary globals are out of scope (Obj.lean findGlob)." },
+    notes := "C pops func where Python reads stack[-1] and overwrites it; same stack after. find_class and arbitrary globals are out of scope (Obj.lean findGlob), except an empty module name, ValueError('Empty module name') from __import__(''). load_global mirrors C's two len < 2 bad_readline checks (:6379-6380, :6386-6389) and both twins decode the module name before reading the second line (:6381, pickle.py:1665); where C's check fires Python fails in find_class, so the ReadErr exemption applies and the class difference is pickle-load-global-empty-class (refuted). Checked on 3.15.2: b'c\\xff\\n' is UnicodeDecodeError in both before the missing second line." },
+  { id := "pickle-load-global-empty-class", pyFile := "Modules/_pickle.c"
+    pyFns := ["load_global", "_Unpickler.load_global"]
+    statement := "From related states, whenever both GLOBAL handlers raise, they raise the same exception class (or C UnpicklingError for Python IndexError)."
+    source := "invariant: C accelerator vs pure-Python twin", status := .refuted
+    prop := ``GlobalExactClass, thm := some ``globalExactClass_refuted
+    bug := some "pickle-c-global-empty-line"
+    notes := "The input \\n\\n after GLOBAL (stream b'c\\n\\n.'): C's len < 2 check raises UnpicklingError('pickle data was truncated'), Python ValueError('Empty module name')." },
   { id := "pickle-load-binunicode8-class", pyFile := "Modules/_pickle.c"
     pyFns := ["load_counted_binunicode", "calc_binsize", "_Unpickler.load_binunicode8"]
     statement := "From related states, the BINUNICODE8 handlers of the two unpicklers raise the same exception class whenever both raise."

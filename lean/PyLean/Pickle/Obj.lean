@@ -242,10 +242,13 @@ def callGlob (h : Heap) (g : Glob) (args : List DV) : Py (Heap × DV) :=
 
 /-- `find_class(module, name)` restricted to the five globals; with
 `fix_imports` and protocol < 3, `__builtin__` is `builtins`
-(`_compat_pickle.IMPORT_MAPPING`). -/
+(`_compat_pickle.IMPORT_MAPPING`). An empty module name is
+`ValueError('Empty module name')` from `__import__('', level=0)` (`Lib/pickle.py:1717`;
+C `PyImport_Import`, `Modules/_pickle.c:7501`), whatever the name. -/
 def findGlob (proto : Nat) (module name : List Nat) : Py Glob :=
   let m := if proto < 3 ∧ module = (ascii "__builtin__").map (·.toNat) then (ascii "builtins").map (·.toNat) else module
   let gs := [Glob.codecsEncode, .bytes, .bytearray, .set, .frozenset]
+  if m = [] then .error (.valueError "Empty module name") else
   match gs.find? (fun g => (ascii g.module).map (·.toNat) = m ∧ (ascii g.name).map (·.toNat) = name) with
   | some g => .ok g
   | none => .error (excluded "find_class")

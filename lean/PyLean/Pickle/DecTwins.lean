@@ -113,6 +113,21 @@ or an `UnpicklingError` to an `OverflowError`. -/
 theorem not_rel {ep ec : PyExc} (hc : ¬ ReadErr ec) (hr : ¬ ExcRel ep ec) :
     ¬ (ExcRel ep ec ∨ ReadErr ec) := fun h => h.elim hr hc
 
+/-- `GLOBAL` handlers raise the same class (or the stated mapping) from related states whenever
+both raise. -/
+def GlobalExactClass : Prop :=
+  ∀ p c, DR p c → ∀ ep ec, pyLoadGlobal.run p = .error ep → cLoadGlobal.run c = .error ec → ExcRel ep ec
+
+/-- An empty module line (`GLOBAL` followed by `\n\n`, the stream `b'c\n\n.'`): C's `len < 2`
+check raises `UnpicklingError('pickle data was truncated')` (`Modules/_pickle.c:6379-6380`);
+Python decodes the empty module name and `find_class` raises `ValueError('Empty module name')`
+from `__import__('')` (`Lib/pickle.py:1665-1667, :1717`). -/
+theorem globalExactClass_refuted : ¬ GlobalExactClass := by
+  intro hs
+  have h := hs _ _ (wDR [10, 10] [] [] [] (by unfold ssizeMaxN; decide))
+    (.valueError "Empty module name") truncated (by rfl) (by rfl)
+  unfold ExcRel at h; simp [truncated, unpicklingError, PyExc.className] at h
+
 /-- `BINUNICODE8` handlers raise the same class from related states. -/
 def Binunicode8Exact : Prop := HSim pyLoadBinunicode8 (cLoadCountedBinunicode 8)
 

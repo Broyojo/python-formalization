@@ -1,0 +1,59 @@
+id: pickle-c-global-empty-line
+title: "_pickle GLOBAL: an empty module or name line is 'pickle data was truncated' in C, ValueError/AttributeError in pickle.py"
+priority: P5
+kind: twin-mismatch
+module: pickle
+files: [Modules/_pickle.c, Lib/pickle.py]
+functions: [load_global, _Unpickler.load_global]
+summary: |
+  `load_global` in C rejects a module line or a name line that is only the newline (`len < 2`,
+  Modules/_pickle.c:6379-6380 and :6386-6389) with `bad_readline`, i.e. UnpicklingError
+  "pickle data was truncated", although nothing is truncated. pickle.py's `load_global`
+  (Lib/pickle.py:1664-1668) decodes the empty string and calls `find_class`, which raises
+  ValueError "Empty module name" from `__import__('')` for an empty module, or AttributeError for
+  an empty name. So `b'c\n\n.'` and `b'cbuiltins\n\n.'` fail with different classes and a misleading
+  C message.
+likelihood: |
+  Only on malformed or hand-made pickles; no pickler writes an empty GLOBAL line.
+maybe_intended: |
+  Largely: the classes raised for malformed input are not specified (Doc/library/pickle.rst lists
+  several possible exceptions), and see pickle-py-unpickler-raw-exceptions. The C message
+  "pickle data was truncated" is wrong for a complete stream, which is the only part worth a note.
+reproducer: |
+  import pickle
+  def outcome(f, b):
+      try:
+          f(b)
+          return 'ok'
+      except Exception as e:
+          return (type(e).__name__, str(e))
+  a = outcome(pickle.loads, b'c\n\n.')
+  b = outcome(pickle._loads, b'c\n\n.')
+  c = outcome(pickle.loads, b'cbuiltins\n\n.')
+  d = outcome(pickle._loads, b'cbuiltins\n\n.')
+  print(a, b, c, d)
+  if (a == ('UnpicklingError', 'pickle data was truncated') and b == ('ValueError', 'Empty module name')
+          and c == a and d[0] == 'AttributeError'):
+      print('REPRODUCED pickle-c-global-empty-line')
+expected: |
+  Both unpicklers fail alike on an empty GLOBAL line, and C does not call a complete stream truncated.
+observed: |
+  python3 3.15.2: C ('UnpicklingError', 'pickle data was truncated') for both streams; Python
+  ('ValueError', 'Empty module name') and ('AttributeError', "module 'builtins' has no attribute ''").
+  REPRODUCED. main (vendor/cpython-main/python.exe): REPRODUCED.
+promised_by: |
+  Nothing explicit; C accelerator and pure-Python twin are meant to behave alike (PEP 399).
+cause: |
+  Modules/_pickle.c:6379-6380 and :6386-6389 (`if (len < 2) return bad_readline(state);`) have no
+  counterpart in Lib/pickle.py:1665-1666.
+possible_fix: |
+  Leave as is, or give C's check its own message ("GLOBAL module/name is empty").
+duplicates:
+  issues:
+    - {number: 69947, state: closed, relation: related (unpickling error handling), reason: "general cleanup, does not cover this case"}
+  queries: ["pickle GLOBAL empty module name truncated", "_pickle load_global bad_readline",
+            "pickle \"Empty module name\"", "pickle C python unpickler different exception"]
+  bugforge: "no pickle entries in vendor/bugforge-results/README.md"
+lean:
+  property: PyLean.Pickle.GlobalExactClass
+  theorem: PyLean.Pickle.globalExactClass_refuted

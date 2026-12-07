@@ -504,12 +504,16 @@ def cLoadFrame : CM Unit := do
 def cLoadTrue : CM Unit := cPush (.bool true)
 def cLoadFalse : CM Unit := cPush (.bool false)
 
-/-- `load_global`, :6369-6402. -/
+/-- `load_global`, :6369-6402: a line shorter than 2 bytes (just the newline) is
+`bad_readline` (:6379-6380, :6386-6389); the module name is decoded (:6381) before the second
+line is read (:6385). -/
 def cLoadGlobal : CM Unit := do
-  let m := (← cReadline).dropLast
-  let n := (← cReadline).dropLast
-  let m ← cLift (utf8Name m)
-  let n ← cLift (utf8Name n)
+  let l1 ← cReadline
+  if l1.length < 2 then cThrow truncated
+  let m ← cLift (utf8Name l1.dropLast)
+  let l2 ← cReadline
+  if l2.length < 2 then cThrow truncated
+  let n ← cLift (utf8Name l2.dropLast)
   cPush (.glob (← cLift (findGlob (← get).proto m n)))
 
 /-- `load_stack_global`, :6405-6435. -/
