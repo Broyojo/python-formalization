@@ -124,24 +124,54 @@ theorem formatExcCheckArgRules_proven : FormatExcCheckArgRules := by
       excData, setExcData, getObj, setObj, excObjWith, heapAfterExc, Array.getElem_push, Array.setIfInBounds, Array.set_push]
   · simp [formatExcCheckArg, newExc, mkTuple, alloc, bind, EStateM.bind, pure, EStateM.pure, excObjWith, heapAfterExc]
 
+/-- The name as `'%s'` prints it: up to its first NUL (`strlen`). The `.name` attribute keeps the
+whole name. -/
 def FormatExcUnboundRules : Prop :=
   ∀ (co : Code) (oparg : Nat) (rt : Rt),
     let n := co.localsplusnames.getD oparg ""
+    let shown := String.ofList (n.toList.takeWhile (· ≠ '\x00'))
     (oparg < co.nlocalsplus - co.nfreevars →
       formatExcUnbound (α := Unit) co oparg rt =
         formatExcCheckArg "UnboundLocalError"
-          s!"cannot access local variable '{n}' where it is not associated with a value" n rt) ∧
+          s!"cannot access local variable '{shown}' where it is not associated with a value" n rt) ∧
     (co.nlocalsplus - co.nfreevars ≤ oparg →
       formatExcUnbound (α := Unit) co oparg rt =
         formatExcCheckArg "NameError"
-          s!"cannot access free variable '{n}' where it is not associated with a value in enclosing scope" n rt)
+          s!"cannot access free variable '{shown}' where it is not associated with a value in enclosing scope" n rt)
 
 theorem formatExcUnboundRules_proven : FormatExcUnboundRules := by
   intro co oparg rt
   refine ⟨fun h => ?_, fun h => ?_⟩
-  · simp [formatExcUnbound, firstFree, h, unboundLocalMsg]
+  · simp [formatExcUnbound, firstFree, h, unboundLocalMsg, cstrS]
   · have : ¬ oparg < co.nlocalsplus - co.nfreevars := by omega
-    simp [formatExcUnbound, firstFree, this, unboundFreeMsg]
+    simp [formatExcUnbound, firstFree, this, unboundFreeMsg, cstrS]
+
+/-- The message names the whole variable: `_PyEval_FormatExcUnbound`'s `UnboundLocalError` is
+'cannot access local variable 'n' where it is not associated with a value' with `n` the full
+`co_localsplusnames` entry. Refuted: a NUL in the name ends the `%s`. -/
+def FormatExcUnboundWholeName : Prop :=
+  ∀ (co : Code) (oparg : Nat) (rt : Rt),
+    let n := co.localsplusnames.getD oparg ""
+    oparg < co.nlocalsplus - co.nfreevars →
+      formatExcUnbound (α := Unit) co oparg rt =
+        formatExcCheckArg "UnboundLocalError"
+          s!"cannot access local variable '{n}' where it is not associated with a value" n rt
+
+/-- The first heap cell after a result: the args tuple `_PyErr_Format` allocated first. -/
+def firstCell : EStateM.Result Err Rt Unit → Option Obj
+  | .ok _ s => s.heap[0]?
+  | .error _ s => s.heap[0]?
+
+/-- `co_varnames = ('a\x00b',)`, the local unbound: the message says `'a'` (probe on 3.15.2:
+"cannot access local variable 'a' where it is not associated with a value"). -/
+theorem formatExcUnboundWholeName_refuted : ¬ FormatExcUnboundWholeName := by
+  intro h
+  have := congrArg firstCell
+    (h { localsplusnames := #["a\x00b"], nlocalsplus := 1, nfreevars := 0 } 0 {} (by decide))
+  revert this
+  simp [formatExcUnbound, firstFree, unboundLocalMsg, cstrS, formatExcCheckArg, newExc, mkTuple, alloc,
+    raiseVal, setObject, topmostExc, topmostExc.go, firstCell, bind, EStateM.bind, pure, EStateM.pure,
+    throw, throwThe, MonadExcept.throw, EStateM.throw, MonadExceptOf.throw, toString_str]
 
 def catchMsgSpec : String := "catching classes that do not inherit from BaseException is not allowed"
 def exceptStarMsgSpec : String := "catching ExceptionGroup with except* is not allowed. Use except instead."

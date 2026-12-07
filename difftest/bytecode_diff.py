@@ -317,6 +317,10 @@ def p_scope(r):
         "for fn in (f, g, h):\n    try:\n        fn()\n    except NameError as e:\n        print(type(e).__name__, e.name)\n"
         "try:\n    del nope_r\nexcept NameError as e:\n    print(e.name)\nprint(NameError('m').name)",
         "def f():\n    x = 5\n    r = [x for x in range(2)]\n    return x, r\nprint(f())",
+        # a NUL in the name (`NUL_`, see `mark_iterable_coroutines`): the message is cut there
+        "def f():\n    print(aNUL_b)\n    aNUL_b = 1\ndef g():\n    def k():\n        return cNUL_d\n    k()\n    cNUL_d = 1\n"
+        "def h():\n    return eNUL_f\n"
+        "for fn in (f, g, h):\n    try:\n        fn()\n    except NameError as e:\n        print(type(e).__name__, str(e), repr(e.name))\n",
         "def f():\n    try:\n        return [1 / i for i in [1, 0]]\n    except ZeroDivisionError:\n        return i\n" + guarded("f()"),
     ])
 
@@ -1011,7 +1015,11 @@ def mark_iterable_coroutines(co):
     # to exactly <hex>, as `code.replace(co_flags=...)` can
     if co.co_name.startswith("flags_"):
         flags = (flags & ~0x2a0) | int(co.co_name.split("_")[1], 16)
-    return co.replace(co_consts=consts, co_flags=flags)
+    # `NUL_` in a variable or global name becomes a NUL character, as `code.replace` can: the
+    # `'%s'` of `_PyEval_FormatExcCheckArg` stops there, `.name` keeps the whole name
+    nul = lambda ns: tuple(n.replace("NUL_", "\x00") for n in ns)
+    return co.replace(co_consts=consts, co_flags=flags, co_varnames=nul(co.co_varnames),
+                      co_cellvars=nul(co.co_cellvars), co_freevars=nul(co.co_freevars), co_names=nul(co.co_names))
 
 
 def gen_case(rng):

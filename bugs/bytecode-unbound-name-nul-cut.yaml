@@ -1,0 +1,63 @@
+id: bytecode-unbound-name-nul-cut
+title: "UnboundLocalError/NameError for an unbound local or free variable cuts the name at an embedded NUL (and a lone surrogate replaces the error with UnicodeEncodeError)"
+priority: P5
+kind: wrong-result
+module: bytecode
+files: [Python/ceval.c]
+functions: ["_PyEval_FormatExcCheckArg", "_PyEval_FormatExcUnbound"]
+summary: |
+  `_PyEval_FormatExcCheckArg` (Python/ceval.c:3449-3475 on 3.15.2) formats the variable name with
+  `PyUnicode_AsUTF8(obj)` and a plain `'%s'` (UNBOUNDLOCAL_ERROR_MSG / UNBOUNDFREE_ERROR_MSG,
+  Python/ceval_macros.h:399-403). `%s` reads the C string up to `strlen`
+  (`unicode_fromformat_write_utf8`, Objects/unicodeobject.c:2623-2649), so a name with an embedded
+  NUL -- possible in a code object built with `code.replace(co_varnames=...)` -- is cut there: the
+  message names `'a'` for the variable `'a\x00b'`, while the NameError's `.name` keeps the whole
+  name. A name with a lone surrogate makes `PyUnicode_AsUTF8` fail, and its `UnicodeEncodeError`
+  replaces the UnboundLocalError/NameError altogether (ceval.c:3457-3459). The same holds for
+  `name '%.200s' is not defined` from LOAD_GLOBAL/LOAD_NAME.
+likelihood: |
+  Very low. Identifiers from source can contain neither NUL nor surrogates; only a hand-built code
+  object (code.replace, types.CodeType, marshal) can. Recorded as a model finding, not for filing
+  on its own.
+maybe_intended: |
+  Probably tolerated: CPython does not validate names in code objects, and `PyUnicode_AsUTF8` +
+  `%s` is the usual idiom. `%U` with the name object would keep the whole name.
+reproducer: |
+  def f():
+      x
+      x = 1
+  g = type(f)(f.__code__.replace(co_varnames=('a\x00b',)), {})
+  try:
+      g()
+  except UnboundLocalError as e:
+      msg = str(e)
+  print(repr(msg))
+  if msg == "cannot access local variable 'a' where it is not associated with a value":
+      print('REPRODUCED bytecode-unbound-name-nul-cut')
+expected: |
+  "cannot access local variable 'a\x00b' where it is not associated with a value" (the whole name,
+  as `%U` or `%R` of the name object would give), as the `.name` attribute of the NameError keeps it.
+observed: |
+  python3 3.15.2: "cannot access local variable 'a' where it is not associated with a value".
+  REPRODUCED. A free variable gives "cannot access free variable 'a' ..." with e.name 'a\x00b';
+  the name 'a\ud800b' gives UnicodeEncodeError "'utf-8' codec can't encode character '\ud800' in
+  position 1: surrogates not allowed" for a local, a free and a global name (probe).
+  main (vendor/cpython-main/python.exe): same, REPRODUCED.
+promised_by: |
+  Nothing explicit; the message is meant to name the variable (UNBOUNDLOCAL_ERROR_MSG).
+cause: |
+  Python/ceval.c:3457-3461: `obj_str = PyUnicode_AsUTF8(obj); if (!obj_str) return;
+  _PyErr_Format(tstate, exc, format_str, obj_str);` -- a C string loses everything after a NUL,
+  and the encode failure is left as the raised exception.
+possible_fix: |
+  Format with `%U` (or `%R`) of the name object instead of `%s` of its UTF-8, as most newer error
+  paths do.
+duplicates:
+  issues: []
+  queries: ["UnboundLocalError NUL name message", "_PyEval_FormatExcCheckArg",
+            "PyUnicode_AsUTF8 NameError surrogate", "\"null character\" variable name error message",
+            "code replace varnames null", "NameError surrogate UnicodeEncodeError"]
+  note: "No match in python/cpython or vendor/bugforge-results/README.md."
+lean:
+  property: PyLean.Bytecode.CevalMsgs.FormatExcUnboundWholeName
+  theorem: PyLean.Bytecode.CevalMsgs.formatExcUnboundWholeName_refuted

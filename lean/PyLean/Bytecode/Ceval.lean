@@ -582,18 +582,28 @@ def trunc100 (s : String) : String := String.ofList (truncUtf8 100 s.toList)
 
 /-- `_PyEval_FormatExcCheckArg`, `Python/ceval.c:3449-3475`: raise `cls` with the formatted
 message, and when `cls` is `NameError` itself (`exc == PyExc_NameError`, so not its subclass
-`UnboundLocalError`) set the new exception's `name` to `obj`, to offer suggestions later. The
-`PyUnicode_AsUTF8` failure cannot happen to a `String`. -/
+`UnboundLocalError`) set the new exception's `name` to `obj` (the whole name, NUL included), to
+offer suggestions later. Scope: names are `String`s, which hold no lone surrogate, so the
+`PyUnicode_AsUTF8` failure (`:3457-3459`, which leaves its `UnicodeEncodeError` as the result:
+probe, a `co_varnames` entry `'a\ud800b'`) is outside the model's inputs. -/
 def formatExcCheckArg {α : Type} (cls msg obj : String) : RM α := do
   let v ← newExc (.cls cls) [.str msg]
   if cls == "NameError" then setExcData v { ← excData v with name := .str obj }
   raiseVal v
 
+/-- `%s` with no precision of a C string, `unicode_fromformat_write_utf8`
+(`Objects/unicodeobject.c:2623-2649`): `strlen` stops at the first NUL, so a name with an embedded
+NUL is cut there. The UTF-8 of a `String` is valid, so the "replace" decoding changes nothing. -/
+def cstrS (s : String) : String := String.ofList (s.toList.takeWhile (· ≠ '\x00'))
+
 def nameErrorMsg (n : String) : String := s!"name '{trunc200 n}' is not defined"
+/-- `UNBOUNDLOCAL_ERROR_MSG`, `Python/ceval_macros.h:399-400`, formatted with `'%s'` of
+`PyUnicode_AsUTF8(name)` (`Python/ceval.c:3457-3461`): cut at the first NUL. -/
 def unboundLocalMsg (n : String) : String :=
-  s!"cannot access local variable '{n}' where it is not associated with a value"
+  s!"cannot access local variable '{cstrS n}' where it is not associated with a value"
+/-- `UNBOUNDFREE_ERROR_MSG`, `Python/ceval_macros.h:401-403`, cut at the first NUL as above. -/
 def unboundFreeMsg (n : String) : String :=
-  s!"cannot access free variable '{n}' where it is not associated with a value in enclosing scope"
+  s!"cannot access free variable '{cstrS n}' where it is not associated with a value in enclosing scope"
 
 /-- `PyUnstable_Code_GetFirstFree`. -/
 def firstFree (c : Code) : Nat := c.nlocalsplus - c.nfreevars
@@ -602,7 +612,7 @@ def firstFree (c : Code) : Nat := c.nlocalsplus - c.nfreevars
 `PyUnstable_Code_GetFirstFree(co)` (`co_nlocalsplus - co_nfreevars`) it is a local or cell variable and
 the error is `UnboundLocalError(UNBOUNDLOCAL_ERROR_MSG)`, else a free variable and
 `NameError(UNBOUNDFREE_ERROR_MSG)` with `.name` set (:3485-3491; the messages are
-`Python/ceval_macros.h:399-403`, `'%s'` uncut). The "don't stomp existing exception" return (:3481-3482)
+`Python/ceval_macros.h:399-403`, `'%s'` with no precision, so cut only at a NUL). The "don't stomp existing exception" return (:3481-3482)
 never fires from its callers, `DELETE_DEREF`, `LOAD_FROM_DICT_OR_DEREF` and `LOAD_DEREF`
 (`Python/bytecodes.c:2380-2431`), which call it with no exception set. -/
 def formatExcUnbound {α : Type} (co : Code) (oparg : Nat) : RM α :=
