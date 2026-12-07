@@ -5,7 +5,7 @@ import PyLean.ImportSys.Resolve
 import PyLean.ImportSys.TwinsMain
 import PyLean.ImportSys.Refute
 import PyLean.ImportSys.Fromlist
-import PyLean.ImportSys.Bind
+import PyLean.ImportSys.InitAttrs
 import PyLean.ImportSys.Deadlock
 
 /-!
@@ -115,7 +115,18 @@ def entries : List Entry := [
     source := "_has_deadlocked docstring: Check if 'target_id' is holding the same lock as another thread(s)"
     status := .refuted, prop := ``Deadlock.DeadlockComplete, thm := some ``Deadlock.deadlockComplete_refuted
     bug := some "importsys-deadlock-detector-misses-cycle"
-    notes := "blocking_on {1: [owner 1, owner 2], 2: [owner 0]}, target 0, candidates [1]: False, though 1 -> 2 -> 0." }
+    notes := "blocking_on {1: [owner 1, owner 2], 2: [owner 0]}, target 0, candidates [1]: False, though 1 -> 2 -> 0." },
+  { id := "importsys-init-module-attrs", pyFile := "Lib/importlib/_bootstrap.py"
+    pyFns := ["_init_module_attrs"]
+    statement := "For a valid module and spec, _init_module_attrs (override=False) sets __spec__ and fills each of __name__ (spec.name), __loader__, __package__ (spec.parent), __path__ (packages only) and __file__ (spec.origin, when spec.has_location) only where it is missing or None; a package spec without loader gets a NamespaceLoader on spec and module and __file__ = None; nothing else changes, no warning, no exception."
+    source := "reference 5.4.4; Lib/importlib/_bootstrap.py:713-776"
+    status := .proven, prop := ``InitModuleAttrs, thm := some ``initModuleAttrs_proven
+    notes := "Setting a module attribute never raises (create_module returns module objects); __cached__ is gone in 3.15." },
+  { id := "importsys-module-from-spec", pyFile := "Lib/importlib/_bootstrap.py"
+    pyFns := ["module_from_spec"]
+    statement := "module_from_spec refuses a loader with exec_module but no create_module with ImportError before changing anything; without create_module it makes a fresh module with __name__, __spec__, __package__, __path__ (packages), __loader__ and __file__ from the spec; a module create_module returns gets _init_module_attrs on top of what the callback did."
+    source := "importlib.util.module_from_spec docs; Lib/importlib/_bootstrap.py:779-793"
+    status := .proven, prop := ``ModuleFromSpec, thm := some ``moduleFromSpec_proven }
 ]
 
 end PyLean.ImportSys
