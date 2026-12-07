@@ -218,7 +218,7 @@ inductive U8ExResult where
   | badHandler
   deriving Repr, DecidableEq
 
-/-- The `for (i = 0; i < len; )` loop of `_Py_EncodeUTF8Ex`, unicodeobject.c:5648-5697, on a
+/-- The `for (i = 0; i < len; )` loop of `_Py_EncodeUTF8Ex`, unicodeobject.c:5648-5703, on a
 `wchar_t` of 32 bits (the `sizeof(wchar_t) == 2` pairing of :5652-5659 is for Windows). -/
 def u8ExLoop (se sp : Bool) : Nat → List Nat → Bytes → U8ExResult
   | _, [], out => .ok (out ++ [0])
