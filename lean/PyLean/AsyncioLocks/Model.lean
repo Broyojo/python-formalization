@@ -703,8 +703,10 @@ modelled). -/
 def taskCancel (j : Nat) : M Bool := do
   let x ← getT j
   if x.done != .pending then return false
-  if let some f := x.futWaiter then
-    if ← futCancel f then return true
+  let cancelled ← match x.futWaiter with
+    | some f => futCancel f
+    | none => pure false
+  if cancelled then return true
   let x ← getT j
   setT j { x with mustCancel := true }
   return true
@@ -848,18 +850,29 @@ def logOp (t : Nat) (r : Except Exc Val) : M Unit := do
   let x ← getT t
   setT t { x with pc := x.pc + 1 }
 
-/-- The coroutine yielded future `f` (`tasks.py:322-342`): register `__wakeup`, set
-`_fut_waiter`, and cancel `f` at once if `_must_cancel` is set. -/
-def suspendOn (t f : Nat) (fr : Frame) (rest : List Op) : M Unit := do
+def setFrame (t : Nat) (fr : Frame) (rest : List Op) : M Unit := do
   let x ← getT t
   setT t { x with frame := fr, rest }
-  futAddDoneCb f t
+
+def setWaiter (t f : Nat) : M Unit := do
   let x ← getT t
   setT t { x with futWaiter := some f }
+
+/-- `if self._must_cancel: if self._fut_waiter.cancel(): self._must_cancel = False`. -/
+def cancelIfMust (t f : Nat) : M Unit := do
+  let x ← getT t
   if x.mustCancel then
     if ← futCancel f then
       let x ← getT t
       setT t { x with mustCancel := false }
+
+/-- The coroutine yielded future `f` (`tasks.py:322-342`): register `__wakeup`, set
+`_fut_waiter`, and cancel `f` at once if `_must_cancel` is set. -/
+def suspendOn (t f : Nat) (fr : Frame) (rest : List Op) : M Unit := do
+  setFrame t fr rest
+  futAddDoneCb f t
+  setWaiter t f
+  cancelIfMust t f
 
 /-- The coroutine returned (`StopIteration`, `tasks.py:299-305`). -/
 def finishTask (t : Nat) : M Unit := do
@@ -875,8 +888,7 @@ def afterOp (t : Nat) (r : Except Exc Susp) (rest : List Op) (next : M Unit) : M
   | .error e => do logOp t (.error e); next
   | .ok (.wait f fr) => suspendOn t f fr rest
   | .ok .bare => do
-    let x ← getT t
-    setT t { x with frame := .sleep0, rest }
+    setFrame t .sleep0 rest
     schedule (.step t none)
 
 /-- Run operations of task `t` until one suspends or the program ends. -/
@@ -886,21 +898,25 @@ def runOps (t : Nat) : List Op → M Unit
     let r ← capture (opStart t op)
     afterOp t r rest (runOps t rest)
 
+/-- `if self._must_cancel: if not isinstance(exc, CancelledError): exc = ...CancelledError()`,
+`tasks.py:279-282`. -/
+def adjExc (mustCancel : Bool) (exc : Option Exc) : Option Exc :=
+  if mustCancel then (if exc == some .cancelled then exc else some .cancelled) else exc
+
 /-- `Task.__step(exc)`, `tasks.py:275-366`. -/
 def taskStep (t : Nat) (exc : Option Exc) : M Unit := do
   let x ← getT t
   if x.done != .pending then throw (.invalidState "~already done")
-  let exc := if x.mustCancel then (if exc == some .cancelled then exc else some .cancelled) else exc
+  let exc := adjExc x.mustCancel exc
   setT t { x with mustCancel := false, futWaiter := none }
-  match x.frame with
-  | .start =>
-    match exc with
-    | some .cancelled => do
+  if x.frame == .start then
+    -- `coro.throw(CancelledError)` into an unstarted coroutine raises at once (`tasks.py:306-309`)
+    if exc == some .cancelled then
       let x ← getT t
       setT t { x with frame := .finished, done := .cancelled }
-    | _ => runOps t x.rest
-  | fr => do
-    let r ← capture (resumeFrame fr exc)
+    else runOps t x.rest
+  else
+    let r ← capture (resumeFrame x.frame exc)
     afterOp t r x.rest (runOps t x.rest)
 
 /-- Run one handle: `Task.__step` or `Task.__wakeup` (`tasks.py:368-381`). -/
