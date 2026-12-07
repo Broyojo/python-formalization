@@ -124,7 +124,7 @@ Modules/_pickle.c	5499	5511	marker	marker(PickleState *st, UnpicklerObject *self
 Modules/_pickle.c	5514	5518	load_none	load_none(PickleState *state, UnpicklerObject *self)	modelled	pickle-load-const-twins	
 Modules/_pickle.c	5521	5561	load_int	load_int(PickleState *state, UnpicklerObject *self)	modelled	pickle-int-line-twins,pickle-int-line-twins-narrow,pickle-int-line-twins-no-nul	
 Modules/_pickle.c	5564	5569	load_bool	load_bool(PickleState *state, UnpicklerObject *self, PyObject *boolean)	modelled	pickle-load-const-twins	
-Modules/_pickle.c	5575	5599	calc_binsize	calc_binsize(char *bytes, int nbytes)	todo		review: calcBinsize mirrors the little-endian value and the > PY_SSIZE_T_MAX test (the nbytes > sizeof(size_t) loop is 32-bit only), but its only entry, pickle-load-binunicode8-class, runs it once at 2**63, so a calc_binsize returning -1 always satisfies it; text-twins and memo-twins unfold it without listing it.
+Modules/_pickle.c	5575	5599	calc_binsize	calc_binsize(char *bytes, int nbytes)	modelled	pickle-calc-binsize,pickle-load-binunicode8-class	review: calcBinsize mirrors the little-endian value and the > PY_SSIZE_T_MAX test (the nbytes > sizeof(size_t) loop is 32-bit only), but its only entry, pickle-load-binunicode8-class, runs it once at 2**63, so a calc_binsize returning -1 always satisfies it; text-twins and memo-twins unfold it without listing it.
 Modules/_pickle.c	5607	5626	calc_binint	calc_binint(char *bytes, int nbytes)	modelled	pickle-load-binint-twins	
 Modules/_pickle.c	5629	5641	load_binintx	load_binintx(UnpicklerObject *self, char *s, int size)	modelled	pickle-load-binint-twins	
 Modules/_pickle.c	5644	5651	load_binint	load_binint(PickleState *state, UnpicklerObject *self)	modelled	pickle-load-binint-twins	
@@ -155,7 +155,7 @@ Modules/_pickle.c	6207	6233	load_obj	load_obj(PickleState *state, UnpicklerObjec
 Modules/_pickle.c	6236	6288	load_inst	load_inst(PickleState *state, UnpicklerObject *self)	todo		
 Modules/_pickle.c	6291	6297	newobj_unpickling_error	newobj_unpickling_error(PickleState *st, const char *msg, int use_kwargs, PyObject *arg)	todo		
 Modules/_pickle.c	6300	6366	load_newobj	load_newobj(PickleState *state, UnpicklerObject *self, int use_kwargs)	todo		
-Modules/_pickle.c	6369	6402	load_global	load_global(PickleState *state, UnpicklerObject *self)	todo		review: cLoadGlobal omits both len < 2 bad_readline checks (:6379-6380, :6386-6389) and reads the second line before decoding the module name, which C decodes first (:6381): a bad UTF-8 module line with no second line is UnicodeDecodeError in C but 'pickle data was truncated' in the model; the twin passes because the Python mirror has the same wrong order.
+Modules/_pickle.c	6369	6402	load_global	load_global(PickleState *state, UnpicklerObject *self)	modelled	pickle-load-global-empty-class,pickle-load-global-twins	review: cLoadGlobal omits both len < 2 bad_readline checks (:6379-6380, :6386-6389) and reads the second line before decoding the module name, which C decodes first (:6381): a bad UTF-8 module line with no second line is UnicodeDecodeError in C but 'pickle data was truncated' in the model; the twin passes because the Python mirror has the same wrong order.
 Modules/_pickle.c	6405	6435	load_stack_global	load_stack_global(PickleState *st, UnpicklerObject *self)	modelled	pickle-load-global-twins	
 Modules/_pickle.c	6438	6466	load_persid	load_persid(PickleState *st, UnpicklerObject *self)	todo		
 Modules/_pickle.c	6469	6484	load_binpersid	load_binpersid(PickleState *st, UnpicklerObject *self)	todo		

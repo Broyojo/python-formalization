@@ -97,7 +97,7 @@ Lib/pickle.py	1635	1639	_Unpickler.load_inst	load_inst(self)	todo
 Lib/pickle.py	1642	1646	_Unpickler.load_obj	load_obj(self)	todo		
 Lib/pickle.py	1649	1653	_Unpickler.load_newobj	load_newobj(self)	todo		
 Lib/pickle.py	1656	1661	_Unpickler.load_newobj_ex	load_newobj_ex(self)	todo		
-Lib/pickle.py	1664	1668	_Unpickler.load_global	load_global(self)	todo		review: pyLoadGlobal reads both lines before decoding, but :1665 decodes the module name before the second readline, which can raise 'pickle exhausted before end of frame' inside a frame; real Python then raises UnicodeDecodeError and the model UnpicklingError, and the C mirror shares the error so the twin does not see it.
+Lib/pickle.py	1664	1668	_Unpickler.load_global	load_global(self)	modelled	pickle-load-global-empty-class,pickle-load-global-twins	review: pyLoadGlobal reads both lines before decoding, but :1665 decodes the module name before the second readline, which can raise 'pickle exhausted before end of frame' inside a frame; real Python then raises UnicodeDecodeError and the model UnpicklingError, and the C mirror shares the error so the twin does not see it.
 Lib/pickle.py	1671	1676	_Unpickler.load_stack_global	load_stack_global(self)	modelled	pickle-load-global-twins	
 Lib/pickle.py	1679	1681	_Unpickler.load_ext1	load_ext1(self)	todo		
 Lib/pickle.py	1684	1686	_Unpickler.load_ext2	load_ext2(self)	todo		
