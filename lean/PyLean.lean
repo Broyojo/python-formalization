@@ -5,6 +5,8 @@ import PyLean.Ipaddress
 import PyLean.Ipaddress.Diff
 import PyLean.ImportSys
 import PyLean.ImportSys.Diff
+import PyLean.AsyncioLocks
+import PyLean.AsyncioLocks.Diff
 import PyLean.Datetime
 import PyLean.Datetime.Diff
 import PyLean.Fractions

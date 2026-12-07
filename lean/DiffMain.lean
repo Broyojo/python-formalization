@@ -13,6 +13,7 @@ open Lean PyLean.Diff
 def handlers : List (String × Handler) := [
   ("ipaddress", PyLean.Ipaddress.handler),
   ("importsys", PyLean.ImportSys.handler),
+  ("asynciolocks", PyLean.AsyncioLocks.handler),
   ("datetime", PyLean.Datetime.handler),
   ("fractions", PyLean.Fractions.handler),
   ("rangeslice", PyLean.RangeSlice.handler),
