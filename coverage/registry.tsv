@@ -58,6 +58,11 @@ importsys-import-twins-relative	refuted	Lib/importlib/_bootstrap.py	__import__,P
 importsys-module-cache	proven	Lib/importlib/_bootstrap.py	
 importsys-find-spec-order	open	Lib/importlib/_bootstrap.py	
 importsys-handle-fromlist	open	Lib/importlib/_bootstrap.py	
+asynciolocks-lock-mutex	proven	Lib/asyncio/locks.py	Lock.acquire,Lock.release,Lock._wake_up_first
+asynciolocks-boundedsemaphore-bound	refuted	Lib/asyncio/locks.py	BoundedSemaphore.release,BoundedSemaphore.__init__,Semaphore.release,Semaphore._wake_up_next,Semaphore.acquire,Semaphore.locked
+asynciolocks-semaphore-conserve	open	Lib/asyncio/locks.py	Semaphore.acquire,Semaphore.release,Semaphore._wake_up_next,Semaphore.locked
+asynciolocks-queue-count	open	Lib/asyncio/queues.py	Queue.put,Queue.put_nowait,Queue.get,Queue.get_nowait,Queue.task_done,Queue.join,Queue.shutdown,Queue.full
+asynciolocks-event-no-lost-wakeup	open	Lib/asyncio/locks.py	Event.set,Event.clear,Event.wait
 datetime-date-replace-cls	proven	Modules/_datetimemodule.c	C datetime_date_replace_impl,C new_date_subclass_ex,date.replace
 datetime-time-replace-cls	proven	Modules/_datetimemodule.c	C datetime_time_replace_impl,C new_time_subclass_fold_ex
 datetime-datetime-replace-cls	proven	Modules/_datetimemodule.c	C datetime_datetime_replace_impl,C new_datetime_subclass_fold_ex

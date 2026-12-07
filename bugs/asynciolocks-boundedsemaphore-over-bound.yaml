@@ -1,0 +1,77 @@
+id: asynciolocks-boundedsemaphore-over-bound
+title: "asyncio.BoundedSemaphore: an extra release() while a woken waiter is cancelled leaves _value above the bound"
+priority: P3
+kind: logic-error
+module: asynciolocks
+files: [Lib/asyncio/locks.py]
+functions: ["BoundedSemaphore.release", "Semaphore.release", "Semaphore.acquire", "Semaphore._wake_up_next"]
+status: new
+summary: |
+  BoundedSemaphore.release() refuses a release only when _value >= _bound_value
+  (Lib/asyncio/locks.py:462-465). Semaphore._wake_up_next (:437-448) hands a permit to a waiter
+  by decrementing _value and setting the waiter's future, so while that permit is in flight
+  _value under-counts the permits outstanding and an extra release() is accepted. If the woken
+  waiter is then cancelled before it runs, Semaphore.acquire's except branch (:412-417) gives
+  the permit back with self._value += 1. A BoundedSemaphore(1) ends with _value == 2: the
+  over-release was never reported, and two tasks can then hold the semaphore at once.
+likelihood: |
+  Low. It needs a release() without a matching acquire() (a bug in user code, which is what
+  BoundedSemaphore exists to catch) that happens while a waiter has been woken but not yet run,
+  plus a cancellation of that waiter in the same window.
+maybe_intended: |
+  Possibly tolerated: the over-release is a user error. But the class's purpose is to detect it,
+  and here it goes undetected and the bound is silently lost for the rest of the program.
+reproducer: |
+  import asyncio
+  async def main():
+      sem = asyncio.BoundedSemaphore(1)
+      await sem.acquire()
+      async def waiter():
+          await sem.acquire()
+      t = asyncio.create_task(waiter())
+      await asyncio.sleep(0)       # t waits on a future
+      sem.release()                # permit handed to t: _value 0
+      sem.release()                # extra release accepted: _value 1
+      t.cancel()                   # t cancelled before it runs: _value 2
+      try:
+          await t
+      except asyncio.CancelledError:
+          pass
+      value = sem._value
+      holders = 0
+      for _ in range(3):
+          if not sem.locked():
+              await sem.acquire()
+              holders += 1
+      print('value', value, 'bound 1', 'immediate acquires', holders)
+      if value > 1 and holders > 1:
+          print('REPRODUCED asynciolocks-boundedsemaphore-over-bound')
+  asyncio.run(main())
+expected: |
+  Either the second release() raises ValueError('BoundedSemaphore released too many times'),
+  or the semaphore's value never exceeds 1.
+observed: |
+  python3 3.15.2: value 2 bound 1 immediate acquires 2. REPRODUCED.
+  main (vendor/cpython-main/python.exe, 3.16.0a2+dev c76d734): identical. REPRODUCED.
+promised_by: |
+  Lib/asyncio/locks.py:452-455 (class docstring): "This raises ValueError in release() if it
+  would increase the value above the initial value." Doc/library/asyncio-sync.rst:349-351:
+  "Bounded Semaphore is a version of Semaphore that raises a ValueError in release() if it
+  increases the internal counter above the initial value."
+cause: |
+  Lib/asyncio/locks.py:463 compares only _value with the bound; permits handed out by
+  _wake_up_next (:446) but not yet consumed are invisible to it, and :412-417 later returns such
+  a permit to _value unconditionally.
+possible_fix: |
+  In BoundedSemaphore.release, count woken-but-not-yet-run waiters (futures in _waiters that are
+  done and not cancelled) together with _value when comparing against _bound_value; or clamp the
+  give-back at :417 for a bounded semaphore and raise there.
+duplicates:
+  issues:
+    - {number: 90155, state: closed, relation: "related: the Semaphore fairness rewrite that introduced the current hand-off and give-back code; does not discuss BoundedSemaphore"}
+    - {number: 63357, state: closed, relation: "unrelated: threading.BoundedSemaphore.release race"}
+  queries: ['gh search issues --repo python/cpython BoundedSemaphore cancel release asyncio (none)', 'gh search issues --repo python/cpython BoundedSemaphore released too many times asyncio (none)', 'gh search issues --repo python/cpython asyncio Semaphore cancelled value exceeds (none)', 'gh search issues --repo python/cpython asyncio BoundedSemaphore value bound (none)', 'gh search issues --repo python/cpython asyncio semaphore cancel wake_up_next (none)', 'gh search issues --repo python/cpython BoundedSemaphore (30 results; only 63357 and multiprocessing issues)', 'gh search issues --repo python/cpython asyncio semaphore (90155 and others; none is this)']
+  bugforge: "README has no asyncio or semaphore entries (grep -i semaphore, asyncio)"
+lean:
+  property: PyLean.AsyncioLocks.BSemBounded
+  theorem: PyLean.AsyncioLocks.bSemBounded_refuted
