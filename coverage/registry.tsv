@@ -2124,6 +2124,12 @@ unicodeobj-codec-utf32-bom	proven	Objects/unicodeobject.c	PyUnicode_DecodeUTF32S
 unicodeobj-codec-utf16-bom	proven	Objects/unicodeobject.c	PyUnicode_DecodeUTF16Stateful
 unicodeobj-codec-utf32-decode-exact	proven	Objects/unicodeobject.c	PyUnicode_DecodeUTF32Stateful
 unicodeobj-codec-utf16-decode-exact	proven	Objects/unicodeobject.c	PyUnicode_DecodeUTF16Stateful
+unicodeobj-codec-utf16-encode-one-call	proven	Objects/unicodeobject.c	_PyUnicode_EncodeUTF16
+unicodeobj-codec-utf16-encode-std-handlers	proven	Objects/unicodeobject.c	_PyUnicode_EncodeUTF16
+unicodeobj-codec-utf16-encode-std	proven	Objects/unicodeobject.c	_PyUnicode_EncodeUTF16
+unicodeobj-codec-utf32-encode-one-call	proven	Objects/unicodeobject.c	_PyUnicode_EncodeUTF32
+unicodeobj-codec-utf32-encode-std-handlers	proven	Objects/unicodeobject.c	_PyUnicode_EncodeUTF32
+unicodeobj-codec-utf32-encode-std	proven	Objects/unicodeobject.c	_PyUnicode_EncodeUTF32
 typeobj-c3-local-precedence	proven	Objects/typeobject.c	tail_contains,pmerge,mro_implementation_unlocked
 typeobj-c3-monotonic	proven	Objects/typeobject.c	pmerge,mro_implementation_unlocked
 typeobj-c3-monotonic-transitive	proven	Objects/typeobject.c	pmerge,mro_implementation_unlocked

@@ -122,13 +122,37 @@ def utf32Encode315 (s : Str) (byteorder : Int) (H : EH) (nameOf : Nat → Option
       (if le then .utf32le else .utf32be) s fuel (s.length + nb)
       (if byteorder = 0 then utf32Char le 0xFEFF else []) (kind == .ascii || kind == .ucs1)
 
-/-- `PyUnicode_AsUTF16String`, unicodeobject.c:6497-6500. -/
-def asUtf16String (s : Str) (fuel : Nat) : Py Bytes :=
-  (utf16Encode315 s 0 (.std .strict) (fun _ => none) fuel).2
+/-- The `PyObject *str` both encoders take: a `str` (a subclass included, `PyUnicode_Check`) or
+any other object. From Python, `codecs.utf_16_encode` accepts only `str` (Argument Clinic), but the
+public C API functions below take any object. -/
+inductive EncArg where
+  | str (s : Str)
+  | nonStr
+
+/-- `PyErr_BadArgument()`, Python/errors.c:804-810. -/
+def badArgument : PyExc := .typeError "bad argument type for built-in operation"
+
+/-- `_PyUnicode_EncodeUTF16` with its `PyUnicode_Check`, unicodeobject.c:6335-6338. -/
+def utf16EncodeArg (a : EncArg) (byteorder : Int) (H : EH) (nameOf : Nat → Option Str) (fuel : Nat) :
+    Py Bytes :=
+  match a with
+  | .str s => (utf16Encode315 s byteorder H nameOf fuel).2
+  | .nonStr => .error badArgument
+
+/-- `_PyUnicode_EncodeUTF32` with its `PyUnicode_Check`, unicodeobject.c:6009-6012. -/
+def utf32EncodeArg (a : EncArg) (byteorder : Int) (H : EH) (nameOf : Nat → Option Str) (fuel : Nat) :
+    Py Bytes :=
+  match a with
+  | .str s => (utf32Encode315 s byteorder H nameOf fuel).2
+  | .nonStr => .error badArgument
+
+/-- `PyUnicode_AsUTF16String`, unicodeobject.c:6497-6500: `errors` NULL (strict), byteorder 0. -/
+def asUtf16String (a : EncArg) (fuel : Nat) : Py Bytes :=
+  utf16EncodeArg a 0 (.std .strict) (fun _ => none) fuel
 
 /-- `PyUnicode_AsUTF32String`, unicodeobject.c:6159-6162. -/
-def asUtf32String (s : Str) (fuel : Nat) : Py Bytes :=
-  (utf32Encode315 s 0 (.std .strict) (fun _ => none) fuel).2
+def asUtf32String (a : EncArg) (fuel : Nat) : Py Bytes :=
+  utf32EncodeArg a 0 (.std .strict) (fun _ => none) fuel
 
 /-! ## The buffer -/
 
@@ -776,21 +800,25 @@ theorem utf16EncodeExact_proven : Utf16EncodeExact := by
       rw [oneByte_false he hc]
       exact wideEncBody_strict _ _ _ _ _ _ _ _ _ pre post c he hp hc hf
 
-/-- `PyUnicode_AsUTF16String` and `PyUnicode_AsUTF32String`: the strict encoders with a BOM. -/
+/-- `PyUnicode_AsUTF16String` and `PyUnicode_AsUTF32String`: `TypeError` for an object that is not
+a `str`; for a `str`, the strict encoders with a BOM. -/
 def AsUtfWideString : Prop :=
+  (∀ fuel, asUtf16String .nonStr fuel = .error badArgument ∧
+    asUtf32String .nonStr fuel = .error badArgument) ∧
   ∀ (s : Str) (fuel : Nat), Str.Valid s → s.length < fuel →
     ((∀ c ∈ s, isSurrogate c = false) →
-      asUtf16String s fuel = (if (s.length : Int) > ssizeMax / 2 - utf16Pairs s - 1
+      asUtf16String (.str s) fuel = (if (s.length : Int) > ssizeMax / 2 - utf16Pairs s - 1
         then .error wideMemoryError else .ok (specUtf16 true 0xFEFF ++ s.flatMap (specUtf16 true))) ∧
-      asUtf32String s fuel = (if (s.length : Int) > ssizeMax / 4 - 1
+      asUtf32String (.str s) fuel = (if (s.length : Int) > ssizeMax / 4 - 1
         then .error wideMemoryError else .ok (specUtf32 true 0xFEFF ++ s.flatMap (specUtf32 true)))) ∧
     (∀ pre c post, s = pre ++ c :: post → (∀ x ∈ pre, isSurrogate x = false) → isSurrogate c = true →
-      asUtf16String s fuel = (if (s.length : Int) > ssizeMax / 2 - utf16Pairs s - 1
+      asUtf16String (.str s) fuel = (if (s.length : Int) > ssizeMax / 2 - utf16Pairs s - 1
         then .error wideMemoryError else .error (encodeError "utf-16" s pre.length (pre.length + 1) "surrogates not allowed")) ∧
-      asUtf32String s fuel = (if (s.length : Int) > ssizeMax / 4 - 1
+      asUtf32String (.str s) fuel = (if (s.length : Int) > ssizeMax / 4 - 1
         then .error wideMemoryError else .error (encodeError "utf-32" s pre.length (pre.length + 1) "surrogates not allowed")))
 
 theorem asUtfWideString_proven : AsUtfWideString := by
+  refine ⟨fun _ => ⟨rfl, rfl⟩, ?_⟩
   intro s fuel hv hf
   have a := utf16EncodeExact_proven s 0 (.std .strict) (fun _ => none) fuel hv hf
   have b := utf32EncodeExact_proven s 0 (.std .strict) (fun _ => none) fuel hf
