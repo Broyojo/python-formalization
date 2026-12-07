@@ -2,7 +2,7 @@ file	line	endline	name	signature	status	entry	note
 Modules/_asynciomodule.c	196	201	get_asyncio_state	get_asyncio_state(PyObject *mod)	excluded		no-behaviour: module-state lookup (an assert and a field read); nothing Python-visible
 Modules/_asynciomodule.c	204	209	get_asyncio_state_by_cls	get_asyncio_state_by_cls(PyTypeObject *cls)	excluded		no-behaviour: module-state lookup from a type; nothing Python-visible
 Modules/_asynciomodule.c	214	220	get_asyncio_state_by_def	get_asyncio_state_by_def(PyObject *self)	excluded		no-behaviour: module-state lookup from an instance; nothing Python-visible
-Modules/_asynciomodule.c	239	242	clear_task_coro	clear_task_coro(TaskObj *task)	excluded		no-behaviour: one Py_CLEAR of task_coro, called only from tp_clear (policy: no finalization model)
+Modules/_asynciomodule.c	239	242	clear_task_coro	clear_task_coro(TaskObj *task)	todo		todo: not only tp_clear: task_eager_start calls it once an eager task is done (_asynciomodule.c:3527-3530), so task.get_coro() returns None afterwards (Python twin: tasks.py:270 sets self._coro = None); eager start (eager_start=True) is not modelled yet.
 Modules/_asynciomodule.c	246	251	set_task_coro	set_task_coro(TaskObj *task, PyObject *coro)	todo		
 Modules/_asynciomodule.c	255	285	_is_coroutine	_is_coroutine(asyncio_state *state, PyObject *coro)	todo		
 Modules/_asynciomodule.c	289	315	is_coroutine	is_coroutine(asyncio_state *state, PyObject *coro)	todo		

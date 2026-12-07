@@ -6,6 +6,7 @@ import PyLean.AsyncioLocks.Open
 import PyLean.AsyncioLocks.EventWake
 import PyLean.AsyncioLocks.SemConserve
 import PyLean.AsyncioLocks.QueueCount
+import PyLean.AsyncioLocks.QueueShutdown
 
 /-!
 asyncio's synchronization primitives (`Lib/asyncio/locks.py`) and queues
@@ -51,6 +52,12 @@ def entries : List Entry := [
     source := "Queue docstrings (queues.py:114-123, :220-238, :252-262); invariant; queues.py:156-280"
     status := .proven, prop := ``QueueCount, thm := some ``queueCount_proven
     notes := "Smoke-tested on 3.15.2 (20000 random programs, all three queue kinds, shutdown both ways, clauses checked after every operation). Proof: runAt_pres instance (QueueCount.lean); the drain loop of shutdown(immediate=True) is given fuel qsize()+1, shown enough because every _get (heappop included) removes exactly one item. Not credited: _wakeup_next (no clause pins which waiter is woken), _put and the LIFO/priority _get (only item counts are pinned); shutdown(immediate=False) is pinned only through the invariant." },
+  { id := "asynciolocks-queue-full-shutdown", pyFile := "Lib/asyncio/queues.py"
+    pyFns := ["Queue.full", "Queue.shutdown"]
+    statement := "For every queue program under every schedule, in every reachable world, for every queue: full() is False when maxsize <= 0, and with maxsize > 0 it is True exactly when the queue holds maxsize items; shutdown() (immediate=False) returns None and leaves the same queue with _is_shutdown set and _getters and _putters empty (items, count and _finished kept), other queues unchanged, every former getter and putter future done, and every other future's state unchanged."
+    source := "Queue.full docstring (queues.py:114-123); Queue.shutdown docstring (queues.py:252-262); queues.py:264-280"
+    status := .proven, prop := ``QueueFullShutdown, thm := some ``queueFullShutdown_proven
+    notes := "Wrong-function test: full = always True fails the maxsize <= 0 clause, always False the bounded clause; a no-op shutdown() fails the _is_shutdown and release clauses; one that drains the items fails the kept-items clause; one that cancels other futures fails the last clause. Checked on 3.15.2: full() of Queue(0)/Queue(-1) stays False after 3 puts, Queue(2) becomes True at 2 items; after shutdown() a blocked put and get raise QueueShutDown, items and _unfinished_tasks are kept. Hypothesis on futures: index in range (made by create_future)." },
   { id := "asynciolocks-event-no-lost-wakeup", pyFile := "Lib/asyncio/locks.py"
     pyFns := ["Event.set", "Event.clear", "Event.wait"]
     statement := "Under every schedule with cancellation, while an event is set every future in its _waiters is done; set() leaves the flag true with every waiter done; wait() on a set event returns True without suspending, on a clear one appends one fresh pending future; clear() leaves the flag false and _waiters unchanged."

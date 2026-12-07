@@ -35,6 +35,18 @@ def entries : List Entry := [
     source := "BoundedSemaphore docstring (threading.py:544-545); compare asynciolocks-boundedsemaphore-bound (refuted)"
     status := .proven, prop := ``BSemBounded, thm := some ``bSemBounded_proven
     notes := "Unlike asyncio's BoundedSemaphore, a woken waiter holds no permit outside _value: it re-tests _value after re-acquiring the lock (threading.py:506-519), so release() racing with a waiter cannot push _value over the bound." },
+  { id := "threadingprims-semaphore-init", pyFile := "Lib/threading.py"
+    pyFns := ["Semaphore.__init__", "BoundedSemaphore.__init__"]
+    statement := "For every world, int value and class: Semaphore(value) and BoundedSemaphore(value) with value < 0 raise ValueError('semaphore initial value must be >= 0') and create nothing; otherwise the new semaphore has _value = value, _initial_value = value, the class asked for, and a fresh Condition(Lock()) on a new unlocked lock with no waiters, and the existing semaphores are unchanged."
+    source := "Lib/threading.py:466-470, :558-560"
+    status := .proven, prop := ``SemInit, thm := some ``semInit_proven
+    notes := "Wrong-function test: an __init__ storing 0 or a constant, or an _initial_value other than value, fails the _value/_initial_value clause; with threadingprims-semaphore-conserve and threadingprims-boundedsemaphore-bound this ties every later _value to the argument. Checked on 3.15.2: Semaphore(3)._value == 3, BoundedSemaphore(2) has _value 2 and _initial_value 2, both refuse -1 with that message. Scope: int values (Semaphore(2.5) is accepted by CPython; the model's value is Int)." },
+  { id := "threadingprims-condition-acquire-restore", pyFile := "Lib/threading.py"
+    pyFns := ["Condition._acquire_restore", "Condition.wait"]
+    statement := "For a thread in Condition.wait() parked at _acquire_restore's self._lock.acquire() (after its waiter returned gotit and a pending result): while the condition's lock is held it cannot run; when it runs the lock was free and it now holds the lock, wait's finally removes its waiter from _waiters exactly when gotit is false, and wait returns the pending result."
+    source := "Lib/threading.py:319-320, :373-378"
+    status := .proven, prop := ``AcquireRestore, thm := some ``acquireRestore_proven
+    notes := "Wrong-function test: an _acquire_restore that does not take the lock, or takes it non-blocking, fails the blocking or the holder clause; a finally that always (or never) removes the waiter fails the _waiters clause. Checked on 3.15.2: wait(0) inside `with c` returns False with _waiters empty and the lock held." },
   { id := "threadingprims-condition-no-lost-wakeup", pyFile := "Lib/threading.py"
     pyFns := ["Condition.wait", "Condition.notify", "Condition._is_owned", "Condition._release_save",
       "Condition._acquire_restore"]

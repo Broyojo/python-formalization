@@ -95,6 +95,12 @@ def entries : List Entry := [
     source := "Task.cancelling/uncancel docstrings (tasks.py:234-249)"
     status := .proven, prop := ``CancelCountsPy, thm := some ``cancelCountsPy_proven
     notes := "Quantified over every world. The waiter branch (fut_waiter.cancel) is mirrored but not pinned here. The INT_MAX bound is there so that the same statement applies to the C int counter." },
+  { id := "asynciofut-py-cancel-waiter", pyFile := "Lib/asyncio/tasks.py"
+    pyFns := ["Task.cancel"]
+    statement := "For every pending _PyTask with a _fut_waiter, every message and every waiter cancel hook (user code that may raise, re-enter or change the world): cancel(msg) clears _log_traceback and adds 1 to the count before calling _fut_waiter.cancel(msg=msg); an exception from that call is cancel()'s result with the count left raised; a true result returns True without touching _must_cancel or the message; a false one sets _must_cancel, stores msg on the world the hook left, and returns True."
+    source := "Lib/asyncio/tasks.py:213-232"
+    status := .proven, prop := ``CancelWaiterPy, thm := some ``cancelWaiterPy_proven
+    notes := "The waiter branch that asynciofut-py-cancel-counts assumes away. Wrong-function test: skipping the waiter call, swallowing its exception, raising the count after it, or setting _must_cancel on a true result each fail one clause. Checked on 3.15.2 with tasks._PyTask and a Future subclass whose cancel raises / returns True, False, 0, 'x': the hook sees cancelling() == 1 and _log_traceback False; raise propagates with cancelling() 1; falsy results set _must_cancel and _cancel_message. Scope: the hook's result is a model Obj, whose truth test cannot raise (a __bool__ that raises is not modelled)." },
   { id := "asynciofut-c-cancel-counts", pyFile := "Modules/_asynciomodule.c"
     pyFns := ["_asyncio_Task_cancel_impl", "_asyncio_Task_uncancel_impl"]
     statement := "For every pending _CTask with no task_fut_waiter and 0 <= cancelling() <= INT_MAX: cancel(msg) returns True, adds 1 to the count, stores msg; uncancel() right after returns the old count and leaves _must_cancel set exactly when that count is non-zero."

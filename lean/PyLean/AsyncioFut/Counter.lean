@@ -59,4 +59,83 @@ theorem cancelCountsC_refuted : ¬ CancelCountsC := fun h =>
   ceCnt_eval (h ⟨fun _ => pure (), 1⟩ (fun _ _ => pure .none) ceCntWorld 0 .none
     { coro := 0, numCancels := 2 ^ 31 - 1 } (by decide) rfl rfl rfl rfl (by decide) (by decide)).2.1
 
+
+/-- **`cancel()` on a pending task with a `_fut_waiter` cancels the waiter first** (`tasks.py:213-232`).
+For every world, task state, message and every `cancel` hook (the waiter's `cancel(msg=msg)`, user
+code that may raise, re-enter or change the world): `_log_traceback` is cleared and the count is
+raised by one before the waiter's `cancel` runs (`:213, :216`), in the world `W1` below; an exception
+from the waiter's `cancel` is the result of `cancel()` (the count stays raised); a true result
+returns `True` and leaves `_must_cancel` and the message alone (`:223-228`); a false one sets
+`_must_cancel` and stores the message on the world the hook left (`:230-232`) and returns `True`.
+Hypotheses: the task is a live `_PyTask` (type invariant), pending (the `done()` early return is
+`CancelCountsPy`'s companion), with a waiter (the case the clause is about). -/
+def CancelWaiterPy : Prop :=
+  ∀ (R : Rn) (co : Obj → Obj → M Obj) (w : World) (t : Nat) (msg : Obj) (s : TaskSt),
+    t < w.futs.length → (w.fut t).flav = .py → (w.fut t).st = .pending →
+    (w.fut t).task = some s → s.waiter ≠ .none →
+    let W1 : World := { w with futs := (w.futs.set t
+      { w.fut t with logTb := false, task := some { s with numCancels := s.numCancels + 1 } }) }
+    taskCancel R co t msg w =
+      match co s.waiter msg W1 with
+      | (w2, .error e) => (w2, .error e)
+      | (w2, .ok r) =>
+        if r.truthy then (w2, .ok (.bool true))
+        else ({ w2 with futs := (w2.futs.modify t fun y =>
+                { y with task := y.task.map ({ · with mustCancel := true }), cancelMsg := msg }) },
+              .ok (.bool true))
+
+theorem modify_modify_eq_set {α} [Inhabited α] (l : List α) (i : Nat) (f g : α → α) (h : i < l.length) :
+    (l.modify i f).modify i g = l.set i (g (f (l.getD i default))) := by
+  apply List.ext_getElem (by simp)
+  intro n h1 h2
+  simp only [List.getElem_modify, List.getElem_set, List.getD_eq_getElem?_getD]
+  by_cases e : i = n
+  · subst e; simp [List.getElem?_eq_getElem h]
+  · simp [e]
+
+theorem modify_modify_same {α} (l : List α) (i : Nat) (f g : α → α) :
+    (l.modify i f).modify i g = l.modify i (fun x => g (f x)) := by
+  apply List.ext_getElem (by simp)
+  intro n h1 h2
+  simp only [List.getElem_modify]
+  by_cases e : i = n <;> simp [e]
+
+theorem cancelWaiterPy_proven : CancelWaiterPy := by
+  intro R co w t msg s ht hfl hst htk hwt
+  simp only [World.fut] at hfl hst htk
+  have hg : w.futs.getD t default = w.futs[t] := by simp [ht]
+  rw [hg] at hfl hst htk
+  have hW : ({ w with futs := ((w.futs.modify t fun y => { y with logTb := false }).modify t
+      fun y => { y with task := y.task.map fun s => { s with numCancels := s.numCancels + 1 } }) } : World) =
+      { w with futs := (w.futs.set t
+        { w.fut t with logTb := false, task := some { s with numCancels := s.numCancels + 1 } }) } := by
+    rw [modify_modify_eq_set _ _ _ _ ht]
+    simp [World.fut, List.getElem?_eq_getElem ht, htk]
+  have hget : ((w.futs.modify t fun y => { y with logTb := false }).modify t
+      fun y => { y with task := y.task.map fun s => { s with numCancels := s.numCancels + 1 } })[t]?.getD default
+      = { w.futs[t] with logTb := false, task := some { s with numCancels := s.numCancels + 1 } } := by
+    simp [List.getElem?_modify, ht, htk]
+  have hpend : ¬ (w.futs[t]?.getD default).st ≠ FSt.pending := by
+    simp [List.getElem?_eq_getElem ht, hst]
+  unfold taskCancel
+  simp only [M.bind_run, getFut, read, World.fut, List.getD_eq_getElem?_getD]
+  rw [if_neg hpend]
+  simp only [M.bind_run, modTask, modFut, modify', getTask, getFut, read, World.fut, List.getD_eq_getElem?_getD,
+    List.getElem?_eq_getElem ht, Option.getD_some, hfl, reduceCtorEq, ite_false, hget, Option.getD_some]
+  rw [modify_modify_eq_set _ _ _ _ ht]
+  simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem ht, Option.getD_some, htk, Option.map_some,
+    List.getElem?_set_self, List.length_set, ht, hfl]
+  cases hw : s.waiter with
+  | none => exact absurd hw hwt
+  | _ =>
+    simp only [M.pure_run, M.bind_run]
+    split
+    · rename_i w2 r h
+      rw [h]
+      by_cases hr : r.truthy = true
+      · simp [hr]
+      · simp [hr, modify', modify_modify_same]
+    · rename_i w2 e h
+      rw [h]
+
 end PyLean.AsyncioFut
