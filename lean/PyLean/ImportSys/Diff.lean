@@ -1,6 +1,7 @@
 import PyLean.DiffCore
 import PyLean.ImportSys.CImport
 import PyLean.ImportSys.Deadlock
+import PyLean.ImportSys.SpecDiff
 
 /-!
 Differential-testing handler for the import system (`"mod": "importsys"`). A case sets up
@@ -305,6 +306,7 @@ def runDeadlock (j : Json) : Except String Json := do
 
 def run (fn : String) (j : Json) : Except String Json := do
   if fn == "deadlock" then return ← runDeadlock j
+  if ["msinit", "mrfs", "modrepr", "builtin", "frozen"].contains fn then return ← Spec.runSpec fn j
   let init ← (← (← j.getObjVal? "init").getArr?).toList.mapM fun kv => do
     let a ← kv.getArr?
     pure ((← (a.getD 0 .null).getStr?), a.getD 1 .null)

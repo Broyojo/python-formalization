@@ -14,6 +14,7 @@ Values (globals entries, fromlist items, module __name__): JSON string -> str, n
 null -> None, {"ns": v} -> SimpleNamespace(parent=v), {"ns0": true} -> SimpleNamespace().
 """
 
+import _imp
 import builtins
 import ctypes
 import importlib
@@ -228,9 +229,14 @@ def run_deadlock(case):
     return {"ok": [res, sorted(seen)]}
 
 
+SPEC_FNS = {"msinit", "mrfs", "modrepr", "builtin", "frozen"}
+
+
 def run_python(case):
     if case["fn"] == "deadlock":
         return run_deadlock(case)
+    if case["fn"] in SPEC_FNS:
+        return run_spec(case)
     before = set(sys.modules)
     saved_meta = sys.meta_path
     try:
@@ -286,6 +292,229 @@ def run_python(case):
         for k in list(sys.modules):
             if k not in before:
                 del sys.modules[k]
+
+
+# --- ModuleSpec, module reprs, BuiltinImporter (ImportSys/Spec.lean) ---------------------
+
+class Boom:
+    def __repr__(self):
+        raise ValueError("boom-repr")
+
+    def __str__(self):
+        raise ValueError("boom-str")
+
+    def __bool__(self):
+        raise ValueError("boom-bool")
+
+
+class MySpec(_bs.ModuleSpec):
+    pass
+
+
+def _ga(name):
+    raise ValueError("ga")
+
+
+def mk_t(j):
+    if j is None or isinstance(j, (bool, int, str)):
+        return j
+    if "list" in j:
+        return [mk_t(x) for x in j["list"]]
+    if "boom" in j:
+        return Boom()
+    if "ns" in j:
+        return types.SimpleNamespace(**{k: mk_t(v) for k, v in j["ns"]})
+    if "nsl" in j:
+        ld = _NSLOADER("n", [], None)
+        ld._path = list(j["nsl"])
+        return ld
+    if "spec" in j:
+        sp = j["spec"]
+        cls = MySpec if sp["cls"] == "MySpec" else _bs.ModuleSpec
+        s = cls(mk_t(sp["name"]), mk_t(sp["loader"]), origin=mk_t(sp["origin"]))
+        s.submodule_search_locations = (None if sp["smsl"] is None
+                                         else [mk_t(x) for x in sp["smsl"]])
+        s.has_location = sp["fa"]
+        return s
+    if "mod" in j:
+        m = types.ModuleType("m")
+        m.__dict__.clear()
+        for k, v in j["mod"]:
+            m.__dict__[k] = mk_t(v)
+        if j["ga"]:
+            m.__dict__["__getattr__"] = _ga
+        return m
+    if "bi" in j:
+        return _bs.BuiltinImporter
+    raise ValueError(j)
+
+
+def enc_t(v):
+    if v is None or isinstance(v, (bool, int, str)):
+        return v
+    if isinstance(v, types.SimpleNamespace):
+        return {"other": "types.SimpleNamespace"}
+    return {"other": type(v).__name__}
+
+
+def py_res(thunk):
+    try:
+        return {"ok": thunk()}
+    except Exception as e:  # noqa: BLE001
+        return {"exc": type(e).__name__, "msg": str(e)}
+
+
+def enc_spec_b(s):
+    if s is None:
+        return None
+    return {"name": enc_t(s.name),
+            "loader": "BI" if s.loader is _bs.BuiltinImporter else enc_t(s.loader),
+            "origin": enc_t(s.origin), "ls": enc_t(s.loader_state),
+            "smsl": None if s.submodule_search_locations is None
+            else [enc_t(x) for x in s.submodule_search_locations],
+            "fa": s.has_location}
+
+
+def run_spec(case):
+    fn = case["fn"]
+    if fn == "msinit":
+        cls = MySpec if case["cls"] == "MySpec" else _bs.ModuleSpec
+        try:
+            s = cls(mk_t(case["name"]), mk_t(case["loader"]), origin=mk_t(case["origin"]),
+                    is_package=mk_t(case["pkg"]))
+        except Exception as e:  # noqa: BLE001
+            return {"exc": type(e).__name__, "msg": str(e)}
+        r = py_res(lambda: repr(s))
+        p = py_res(lambda: enc_t(s.parent))
+        h = None
+        if "hl" in case:
+            def seth():
+                s.has_location = mk_t(case["hl"])
+                return enc_t(s.has_location)
+            h = py_res(seth)
+        return {"ok": [r, p, h]}
+    if fn == "mrfs":
+        return py_res(lambda: _bs._module_repr_from_spec(mk_t(case["spec"])))
+    if fn == "modrepr":
+        return py_res(lambda: repr(mk_t(case["m"])))
+    if fn == "builtin":
+        x = mk_t(case["x"])
+        bi = _bs.BuiltinImporter
+        op = case["op"]
+        if op == "find_spec":
+            return py_res(lambda: enc_spec_b(bi.find_spec(x)))
+        if op == "create_module":
+            return py_res(lambda: enc_t(bi.create_module(x)))
+        return py_res(lambda: enc_t(getattr(bi, op)(x)))
+    if fn == "frozen":
+        return py_res(lambda: enc_t(_bs.FrozenImporter.get_source(mk_t(case["x"]))))
+    raise ValueError(fn)
+
+
+SPEC_STRS = ["a", "a.b", "a.b.c", "", ".", "p.", "it's", 'q"x', "t\tb", "n\nl", "x\\y", "sys",
+             "math", "_imp", "zq", "os", "zipimport", "__hello__", "abc", "built-in", "/o.py"]
+ATTR_KEYS = ["name", "origin", "loader", "has_location"]
+
+
+def g_t(rng, depth=0, strs=SPEC_STRS):
+    r = rng.random()
+    if r < 0.12:
+        return None
+    if r < 0.2:
+        return rng.random() < 0.5
+    if r < 0.3:
+        return rng.choice([0, 1, -1, 7, 2**64])
+    if r < 0.7 or depth > 1:
+        return rng.choice(strs)
+    if r < 0.8:
+        return {"list": [g_t(rng, depth + 1) for _ in range(rng.randint(0, 2))]}
+    if r < 0.9:
+        return {"boom": 1}
+    return {"ns": [[k, g_t(rng, depth + 1)] for k in ATTR_KEYS if rng.random() < 0.5]}
+
+
+def g_spec_t(rng, nsl_ok):
+    loader = g_t(rng, 1)
+    if nsl_ok and rng.random() < 0.25:
+        loader = {"nsl": [rng.choice(SPEC_STRS) for _ in range(rng.randint(0, 2))]}
+    return {"spec": {"cls": rng.choice(["ModuleSpec", "MySpec"]), "name": g_t(rng, 1),
+                     "loader": loader, "origin": None if rng.random() < 0.4 else g_t(rng, 1),
+                     "smsl": None if rng.random() < 0.6 else [g_t(rng, 2)
+                                                             for _ in range(rng.randint(0, 2))],
+                     "fa": rng.random() < 0.5}}
+
+
+def g_specish(rng):
+    r = rng.random()
+    if r < 0.6:
+        return g_spec_t(rng, True)
+    if r < 0.85:
+        items = []
+        for k in ATTR_KEYS:
+            if rng.random() < 0.8:
+                v = g_t(rng, 1)
+                if k == "loader" and rng.random() < 0.2:
+                    v = {"nsl": ["/p"]}
+                if k == "origin" and rng.random() < 0.4:
+                    v = None
+                items.append([k, v])
+        return {"ns": items}
+    return g_t(rng, 1)
+
+
+FROZEN_CANDS = ["os", "zipimport", "abc", "codecs", "__hello__", "__phello__", "math", "zq", "",
+                "importlib._bootstrap", "_frozen_importlib"]
+
+
+def gen_spec(rng):
+    fn = rng.choice(["msinit", "msinit", "mrfs", "modrepr", "modrepr", "builtin", "builtin",
+                     "frozen"])
+    if fn == "msinit":
+        c = {"mod": "importsys", "fn": fn, "cls": rng.choice(["ModuleSpec", "MySpec"]),
+             "name": g_t(rng), "loader": g_t(rng), "origin": None if rng.random() < 0.4
+             else g_t(rng), "pkg": g_t(rng)}
+        if rng.random() < 0.6:
+            c["hl"] = g_t(rng)
+        return c
+    if fn == "mrfs":
+        return {"mod": "importsys", "fn": fn, "spec": g_specish(rng)}
+    if fn == "modrepr":
+        items = []
+        for k in ["__name__", "__file__", "__loader__", "__spec__"]:
+            if rng.random() < 0.6:
+                if k == "__spec__":
+                    v = (rng.choice([None, False, 0, "", "x", 1]) if rng.random() < 0.4
+                         else g_specish(rng))
+                elif k == "__loader__":
+                    v = g_t(rng)
+                else:
+                    v = g_t(rng)
+                items.append([k, v])
+        rng.shuffle(items)
+        return {"mod": "importsys", "fn": fn, "m": {"mod": items, "ga": rng.random() < 0.2}}
+    if fn == "builtin":
+        names = list(sys.builtin_module_names)
+        op = rng.choice(["find_spec", "get_code", "get_source", "is_package", "create_module"])
+        if op == "create_module":
+            r = rng.random()
+            nm = g_t(rng)
+            while isinstance(nm, str) and nm in names:
+                nm = g_t(rng)
+            if r < 0.5:
+                x = {"spec": {"cls": "ModuleSpec", "name": nm, "loader": None, "origin": None,
+                              "smsl": None, "fa": False}}
+            elif r < 0.8:
+                x = {"ns": [["name", nm]] if rng.random() < 0.8 else []}
+            else:
+                x = g_t(rng)
+                while isinstance(x, str) and x in names:
+                    x = g_t(rng)
+        else:
+            x = g_t(rng) if rng.random() < 0.6 else rng.choice(names)
+        return {"mod": "importsys", "fn": fn, "op": op, "x": x, "builtins": names}
+    frozen = [n for n in FROZEN_CANDS if _imp.is_frozen(n)]
+    x = g_t(rng) if rng.random() < 0.5 else rng.choice(FROZEN_CANDS)
+    return {"mod": "importsys", "fn": fn, "x": x, "frozen": frozen}
 
 
 # --- generation -------------------------------------------------------------------------
@@ -398,8 +627,11 @@ def gen_deadlock(rng):
 
 
 def gen_case(rng):
-    if rng.random() < 0.1:
+    r = rng.random()
+    if r < 0.1:
         return gen_deadlock(rng)
+    if r < 0.3:
+        return gen_spec(rng)
     init = []
     for k in POOL:
         if rng.random() < 0.25:

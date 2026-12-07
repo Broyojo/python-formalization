@@ -1,0 +1,276 @@
+import PyLean.ImportSys.Spec
+
+/-!
+Properties of `ModuleSpec`, the module reprs and `BuiltinImporter` (`ImportSys/Spec.lean`),
+for every object type and every behaviour of `repr`, `format`, `bool` and `getattr` on it.
+-/
+
+namespace PyLean.ImportSys.Spec
+
+open PyLean.ImportSys
+
+/-- `ModuleSpec(name, loader, origin=o, loader_state=ls, is_package=p)` (of class `cls`),
+`Lib/importlib/_bootstrap.py:583-643`, as its docstring describes it: an exception of `bool(p)`
+propagates; otherwise the spec is a package iff `bool(p)`, `has_location` is `False`, `parent`
+is the name itself for a package and `name.rpartition('.')[0]` otherwise (`AttributeError` for a
+non-`str` name), the `has_location` setter stores `bool(value)` (its exception propagates), and
+the repr is `cls(name=N, loader=L[, origin=O][, submodule_search_locations=[]])` with `origin`
+shown iff it is not `None`, the reprs taken in that order and the first exception propagating. -/
+def ModuleSpecBasics : Prop :=
+  ∀ (α : Type) (O : Ops α) (cls : String) (n l o ls p : α),
+    (∀ e, O.truthy p = .error e → specInit O cls n l o ls p = .error e) ∧
+    ∀ b, O.truthy p = .ok b →
+      ∃ s, specInit O cls n l o ls p = .ok s ∧
+        hasLocationGet O s = O.ofBool false ∧
+        specParent O s = (if b then .ok n else
+          match O.asStr n with
+          | some t => .ok (O.ofStr (rpartition0 t))
+          | none => .error (attrErr (O.tpName n) "rpartition")) ∧
+        (∀ v e, O.truthy v = .error e → hasLocationSet O s v = .error e) ∧
+        (∀ v c, O.truthy v = .ok c → ∃ s', hasLocationSet O s v = .ok s' ∧
+          hasLocationGet O s' = O.ofBool c ∧ s'.smsl = s.smsl ∧ s'.name = s.name ∧
+          s'.origin = s.origin) ∧
+        specRepr O s = (do
+          let rn ← O.repr n
+          let rl ← O.repr l
+          let ro ← if O.isNone o then pure [] else (fun r => ["origin=" ++ r]) <$> O.repr o
+          pure (cls ++ "(" ++ ", ".intercalate (["name=" ++ rn, "loader=" ++ rl] ++ ro ++
+            (if b then ["submodule_search_locations=[]"] else [])) ++ ")"))
+
+theorem moduleSpecBasics_proven : ModuleSpecBasics := by
+  intro α O cls n l o ls p
+  refine ⟨fun e he => by simp [specInit, he, bind, Except.bind], fun b hb => ?_⟩
+  let s : ModuleSpec α := ⟨cls, n, l, o, ls, (if b then .list [] else .none), false, O.none⟩
+  refine ⟨s, by simp [s, specInit, hb, bind, Except.bind, pure, Except.pure], rfl, ?_, ?_, ?_, ?_⟩
+  · cases b <;> simp [s, specParent, pure, Except.pure]
+    cases O.asStr n <;> rfl
+  · intro v e he; simp [hasLocationSet, he, bind, Except.bind]
+  · intro v c hc
+    exact ⟨{ s with setFileattr := c },
+      by simp [hasLocationSet, hc, bind, Except.bind, pure, Except.pure], rfl, rfl, rfl, rfl⟩
+  · simp only [specRepr, s]
+    cases hn : O.repr n <;> simp [bind, Except.bind]
+    cases hl : O.repr l <;> simp [pure, Except.pure]
+    by_cases ho : O.isNone o
+    · cases b <;> simp [ho, listStr, List.mapM, List.mapM.loop, pure, Except.pure, bind,
+        Except.bind, String.append_assoc]
+    · cases hor : O.repr o <;> cases b <;>
+        simp [ho, hor, Functor.map, Except.map, listStr, List.mapM, List.mapM.loop, pure,
+          Except.pure, bind, Except.bind, String.append_assoc]
+
+/-! ### Module reprs -/
+
+/-- The reference's rules for module reprs (5.6, "Module reprs") as `_module_repr`,
+`Lib/importlib/_bootstrap.py:526-544`, implements them, for any module object `m` once
+`getattr(m, '__loader__', None)` and `getattr(m, '__spec__', None)` have given `loader` and
+`spec`: a truthy `__spec__` gives `_module_repr_from_spec(spec)`; otherwise `__name__` (or `'?'`
+when missing) with `__file__` gives `<module NAME from FILE>`, without `__file__` a non-`None`
+loader gives `<module NAME (LOADER)>`, else `<module NAME>`, reprs taken in that order.
+`_module_repr_from_spec` (`:796-814`), for a spec whose `name`, `origin`, `loader` and
+`has_location` read as `n`, `o`, `ld`, `hl`: with origin `None`, a `None` loader gives
+`<module N>`, a `NamespaceLoader` `<module N (namespace) from [PATHS]>`, another loader
+`<module N (LOADER)>`, where `N` is `repr(n)` or `'?'` for a `None` name; with an origin,
+`has_location` true gives `<module N from ORIGIN>` and false `<module NAME (ORIGIN)>` with
+`repr(n)` (`'None'` for a `None` name) and `format(origin)`. -/
+def ModuleReprRules : Prop :=
+  ∀ (α : Type) (O : Ops α) (m loader spec : α),
+    getattrD O m "__loader__" = .ok loader → getattrD O m "__spec__" = .ok spec →
+    (O.truthy spec = .ok true → moduleRepr O m = moduleReprFromSpec O spec) ∧
+    (O.truthy spec = .ok false → ∀ nm0 : Option α, getattrOpt O m "__name__" = .ok nm0 →
+      let name := nm0.getD (O.ofStr "?")
+      (∀ f, getattrOpt O m "__file__" = .ok (some f) →
+        moduleRepr O m = (do
+          let rn ← O.repr name; let rf ← O.repr f
+          pure ("<module " ++ rn ++ " from " ++ rf ++ ">"))) ∧
+      (getattrOpt O m "__file__" = .ok none →
+        moduleRepr O m = if O.isNone loader then (fun rn => "<module " ++ rn ++ ">") <$> O.repr name
+          else (do
+            let rn ← O.repr name; let rl ← O.repr loader
+            pure ("<module " ++ rn ++ " (" ++ rl ++ ")>")))) ∧
+    ∀ (sp n o ld hl : α), O.getattr sp "name" = .ok n → O.getattr sp "origin" = .ok o →
+      O.getattr sp "loader" = .ok ld → O.getattr sp "has_location" = .ok hl →
+      let nm := if O.isNone n then O.ofStr "?" else n
+      (O.isNone o → O.isNone ld →
+        moduleReprFromSpec O sp = (fun r => "<module " ++ r ++ ">") <$> O.repr nm) ∧
+      (O.isNone o → O.isNone ld = false → ∀ p, O.nsPath ld = some p →
+        moduleReprFromSpec O sp = (do
+          let rn ← O.repr nm; let t ← p
+          pure ("<module " ++ rn ++ " (namespace) from " ++ t ++ ">"))) ∧
+      (O.isNone o → O.isNone ld = false → O.nsPath ld = none →
+        moduleReprFromSpec O sp = (do
+          let rn ← O.repr nm; let rl ← O.repr ld
+          pure ("<module " ++ rn ++ " (" ++ rl ++ ")>"))) ∧
+      (O.isNone o = false → O.truthy hl = .ok true →
+        moduleReprFromSpec O sp = (do
+          let rn ← O.repr nm; let ro ← O.repr o
+          pure ("<module " ++ rn ++ " from " ++ ro ++ ">"))) ∧
+      (O.isNone o = false → O.truthy hl = .ok false →
+        moduleReprFromSpec O sp = (do
+          let rn ← O.repr n; let fo ← O.fmt o
+          pure ("<module " ++ rn ++ " (" ++ fo ++ ")>")))
+
+theorem moduleReprRules_proven : ModuleReprRules := by
+  intro α O m loader spec hL hS
+  refine ⟨fun ht => by simp [moduleRepr, hL, hS, ht, bind, Except.bind], fun hf nm0 hn => ?_, ?_⟩
+  · refine ⟨fun f hfile => ?_, fun hfile => ?_⟩
+    · cases nm0 <;> simp [moduleRepr, hL, hS, hf, hn, hfile, bind, Except.bind, pure, Except.pure]
+    · cases nm0 <;> cases hnone : O.isNone loader <;>
+        simp [moduleRepr, hL, hS, hf, hn, hfile, hnone, bind, Except.bind, pure, Except.pure,
+          Functor.map, Except.map] <;>
+        split <;> rfl
+  · intro sp n o ld hl hn ho hld hhl
+    refine ⟨fun h1 h2 => ?_, fun h1 h2 p hp => ?_, fun h1 h2 hp => ?_, fun h1 h2 => ?_,
+      fun h1 h2 => ?_⟩
+    · simp [moduleReprFromSpec, hn, ho, hld, h1, h2, bind, Except.bind, Functor.map, Except.map]
+      split <;> rfl
+    · simp [moduleReprFromSpec, hn, ho, hld, h1, h2, hp, bind, Except.bind]
+    · simp [moduleReprFromSpec, hn, ho, hld, h1, h2, hp, bind, Except.bind]
+    · simp [moduleReprFromSpec, hn, ho, hld, hhl, h1, h2, bind, Except.bind]
+    · simp [moduleReprFromSpec, hn, ho, hld, hhl, h1, h2, bind, Except.bind]
+
+/-- The reference, 5.6: "If the module has a spec (`__spec__`), the import machinery will try to
+generate a repr from it. If that fails or there is no spec, the import system will craft a default
+repr using whatever information is available on the module." Stated for any module whose
+attributes read without any exception other than `AttributeError` and whose attributes' reprs
+succeed: when `_module_repr_from_spec(__spec__)` fails, `_module_repr` still returns a repr. -/
+def ModuleReprFallback : Prop :=
+  ∀ (α : Type) (O : Ops α) (m spec : α) (e : Exc),
+    (∀ k e', O.getattr m k = .error e' → e'.cls = "AttributeError") →
+    (∀ x, ∃ r, O.repr x = .ok r) →
+    getattrD O m "__spec__" = .ok spec → moduleReprFromSpec O spec = .error e →
+    ∃ r, moduleRepr O m = .ok r
+
+/-- A module whose `__spec__` is a plain `object()` and an `object()` lacking every attribute:
+the objects of the counterexample. -/
+inductive Mini where
+  | none | obj | mod | str (s : String) | bool (b : Bool)
+  deriving DecidableEq
+
+def miniOps : Ops Mini where
+  repr
+    | .none => .ok "None" | .obj => .ok "<object object>" | .mod => .ok "<module 'm'>"
+    | .str s => .ok (reprStr s) | .bool b => .ok (if b then "True" else "False")
+  fmt
+    | .str s => .ok s
+    | _ => .ok "?"
+  truthy
+    | .none => .ok false | .str s => .ok (!s.isEmpty) | .bool b => .ok b | _ => .ok true
+  isNone x := x == .none
+  getattr
+    | .mod, "__spec__" => .ok .obj
+    | .mod, "__name__" => .ok (.str "m")
+    | .mod, "__loader__" => .ok .none
+    | .mod, k => .error (.attrError s!"module 'm' has no attribute '{k}'")
+    | .obj, k => .error (attrErr "object" k)
+    | .none, k => .error (attrErr "NoneType" k)
+    | .str _, k => .error (attrErr "str" k)
+    | .bool _, k => .error (attrErr "bool" k)
+  nsPath _ := none
+  asStr | .str s => some s | _ => none
+  tpName
+    | .none => "NoneType" | .obj => "object" | .mod => "module" | .str _ => "str" | .bool _ => "bool"
+  none := .none
+  ofBool := .bool
+  ofStr := .str
+
+/-- `m = types.ModuleType('m'); m.__spec__ = object(); repr(m)` raises
+`AttributeError: 'object' object has no attribute 'name'` instead of falling back to
+`<module 'm'>`. -/
+theorem moduleReprFallback_refuted : ¬ ModuleReprFallback := by
+  intro H
+  have hga : ∀ k e', miniOps.getattr .mod k = .error e' → e'.cls = "AttributeError" := by
+    intro k e' h
+    by_cases h1 : k = "__spec__"
+    · subst h1; simp [miniOps] at h
+    by_cases h2 : k = "__name__"
+    · subst h2; simp [miniOps] at h
+    by_cases h3 : k = "__loader__"
+    · subst h3; simp [miniOps] at h
+    simp [miniOps, h1, h2, h3] at h
+    subst h; rfl
+  have hr : ∀ x, ∃ r, miniOps.repr x = .ok r := by
+    intro x; cases x <;> exact ⟨_, rfl⟩
+  have hm : moduleRepr miniOps .mod = .error (attrErr "object" "name") := rfl
+  obtain ⟨r, hr'⟩ := H Mini miniOps .mod .obj (attrErr "object" "name") hga hr rfl rfl
+  rw [hm] at hr'
+  cases hr'
+
+/-! ### `BuiltinImporter` and `_requires_builtin` -/
+
+/-- `BuiltinImporter`, `Lib/importlib/_bootstrap.py:892-939`, for any object `x`, the list
+`builtins` that is both the inittab and `sys.builtin_module_names`, and any
+`_imp.create_builtin`. `find_spec(x)`: a non-`str` is a `TypeError` from `_imp.is_builtin`; a
+name not built in gives `None`; a built-in name gives `ModuleSpec(x, BuiltinImporter,
+origin='built-in')`, not a package, without location (assuming `bool(False)` is `False`).
+`get_code`, `get_source` and `is_package` (through `_requires_builtin`) answer `None`, `None`
+and `False` for a built-in name and raise `ImportError("X is not a built-in module", name=x)`
+with `X = repr(x)` for anything else, a non-`str` included (repr's exception propagates).
+`create_module(spec)` raises that `ImportError` for a non-built-in `spec.name` without calling
+`_imp.create_builtin`, and returns what that gives otherwise. -/
+def BuiltinImporterRules : Prop :=
+  ∀ (α : Type) (O : Ops α) (builtins : List String) (cls x : α) (create : α → PyE α),
+    O.truthy (O.ofBool false) = .ok false →
+    (O.asStr x = none →
+      builtinFindSpec O builtins cls x =
+        .error (.typeError s!"is_builtin() argument must be str, not {clinicTp O x}")) ∧
+    (∀ s, O.asStr x = some s → s ∉ builtins → builtinFindSpec O builtins cls x = .ok none) ∧
+    (∀ s, O.asStr x = some s → s ∈ builtins →
+      builtinFindSpec O builtins cls x = .ok (some
+        { cls := "ModuleSpec", name := x, loader := cls, origin := O.ofStr "built-in",
+          loaderState := O.none, smsl := .none, setFileattr := false, cached := O.none })) ∧
+    (inBuiltins O builtins x = true →
+      builtinGetCode O builtins x = .ok O.none ∧ builtinGetSource O builtins x = .ok O.none ∧
+      builtinIsPackage O builtins x = .ok (O.ofBool false)) ∧
+    (inBuiltins O builtins x = false →
+      let err : PyE α := (do
+        let r ← O.repr x
+        throw (Exc.importError (r ++ " is not a built-in module") (O.asStr x)))
+      builtinGetCode O builtins x = err ∧ builtinGetSource O builtins x = err ∧
+      builtinIsPackage O builtins x = err) ∧
+    (∀ e, O.getattr x "name" = .error e → builtinCreateModule O builtins create x = .error e) ∧
+    (∀ n, O.getattr x "name" = .ok n →
+      builtinCreateModule O builtins create x =
+        if inBuiltins O builtins n then create x
+        else (do
+          let r ← O.repr n
+          throw (Exc.importError (r ++ " is not a built-in module") (O.asStr n))))
+
+theorem builtinImporterRules_proven : BuiltinImporterRules := by
+  intro α O builtins cls x create hF
+  refine ⟨fun h => ?_, fun s h hs => ?_, fun s h hs => ?_, fun h => ?_, fun h => ?_,
+    fun e h => ?_, fun n h => ?_⟩
+  · simp [builtinFindSpec, impIsBuiltin, h, bind, Except.bind]; rfl
+  · simp [builtinFindSpec, impIsBuiltin, h, hs, bind, Except.bind, pure, Except.pure]
+  · have hin : inBuiltins O builtins x = true := by simp [inBuiltins, h, hs]
+    simp [builtinFindSpec, impIsBuiltin, h, hs, bind, Except.bind, specFromBuiltinLoader,
+      builtinIsPackage, requiresBuiltin, hin, specInit, hF, pure, Except.pure, Functor.map,
+      Except.map]
+  · simp [builtinGetCode, builtinGetSource, builtinIsPackage, requiresBuiltin, h, pure,
+      Except.pure]
+  · simp [builtinGetCode, builtinGetSource, builtinIsPackage, requiresBuiltin, h, notModule]
+  · simp [builtinCreateModule, h, bind, Except.bind]
+  · simp only [builtinCreateModule, h, bind, Except.bind, notModule]
+    cases inBuiltins O builtins n <;> simp
+
+/-- `_requires_frozen`, `Lib/importlib/_bootstrap.py:513-521`, through
+`FrozenImporter.get_source` (`:1103-1107`): for any object `x` and any answer `isFrozen` of
+`_imp.is_frozen`, a non-`str` is a `TypeError` from `_imp.is_frozen` (unlike
+`_requires_builtin`, which raises `ImportError` for it), a `str` that is not frozen raises
+`ImportError("X is not a frozen module", name=x)`, and a frozen name gives `None`. -/
+def RequiresFrozenRules : Prop :=
+  ∀ (α : Type) (O : Ops α) (isFrozen : String → Bool) (x : α),
+    (O.asStr x = none → frozenGetSource O isFrozen x =
+      .error (.typeError s!"is_frozen() argument must be str, not {clinicTp O x}")) ∧
+    (∀ s, O.asStr x = some s → isFrozen s = false → frozenGetSource O isFrozen x = (do
+        let r ← O.repr x
+        throw (Exc.importError (r ++ " is not a frozen module") (some s)))) ∧
+    (∀ s, O.asStr x = some s → isFrozen s = true → frozenGetSource O isFrozen x = .ok O.none)
+
+theorem requiresFrozenRules_proven : RequiresFrozenRules := by
+  intro α O isFrozen x
+  refine ⟨fun h => ?_, fun s h hs => ?_, fun s h hs => ?_⟩
+  · simp [frozenGetSource, requiresFrozen, h]; rfl
+  · simp [frozenGetSource, requiresFrozen, h, hs, notModule]
+  · simp [frozenGetSource, requiresFrozen, h, hs, pure, Except.pure]
+
+end PyLean.ImportSys.Spec

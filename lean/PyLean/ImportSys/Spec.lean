@@ -1,0 +1,266 @@
+import PyLean.ImportSys.Base
+
+/-!
+`ModuleSpec`, module reprs and `BuiltinImporter`, `Lib/importlib/_bootstrap.py` (CPython 3.15.2),
+over arbitrary Python objects.
+
+The objects these functions touch (a spec's name, loader and origin, a module's attributes, a
+`fullname`) can be anything, so the model is generic over an element type `α` with the
+operations the code applies to it (`Ops`), each of them fallible: `repr(x)`, `format(x, '')`,
+`bool(x)` and `getattr(x, k)` may raise any exception, as user classes may. The assumptions on
+`Ops` are stated where used. Scope: `getattr(x, k, default)` and `try/except AttributeError`
+catch exactly the exceptions whose class is `AttributeError` (subclasses of it are out of
+scope); a `str` subclass that overrides `rpartition` or `__eq__` is out of scope.
+-/
+
+namespace PyLean.ImportSys.Spec
+
+open PyLean.ImportSys
+
+abbrev PyE := Except Exc
+
+/-- The operations on Python objects the code below uses. -/
+structure Ops (α : Type) where
+  /-- `repr(x)`. -/
+  repr : α → PyE String
+  /-- `format(x, '')`, as an f-string inserts `{x}`. -/
+  fmt : α → PyE String
+  /-- `bool(x)`. -/
+  truthy : α → PyE Bool
+  /-- `x is None`. -/
+  isNone : α → Bool
+  /-- `x.k` (a missing attribute raises an `AttributeError`). -/
+  getattr : α → String → PyE α
+  /-- For an instance of `NamespaceLoader`, the text of `list(x._path)` as an f-string inserts
+  it; `none` for any other object. -/
+  nsPath : α → Option (PyE String)
+  /-- The value of a `str` instance; `none` for any other object. -/
+  asStr : α → Option String
+  /-- `Py_TYPE(x)->tp_name`, as error messages print it. -/
+  tpName : α → String
+  /-- `None`, `True`/`False` and a new `str` object. -/
+  none : α
+  ofBool : Bool → α
+  ofStr : String → α
+
+/-- `ModuleSpec.submodule_search_locations`: `None`, a list, or another object (never `None`). -/
+inductive Smsl (α : Type) where
+  | none
+  | list (xs : List α)
+  | other (x : α)
+
+/-- A `ModuleSpec` instance (or of a subclass named `cls`): its instance attributes. -/
+structure ModuleSpec (α : Type) where
+  cls : String
+  name : α
+  loader : α
+  origin : α
+  loaderState : α
+  smsl : Smsl α
+  /-- `_set_fileattr`, which the `has_location` setter stores as `bool(value)`. -/
+  setFileattr : Bool
+  /-- `_cached`. -/
+  cached : α
+
+section
+variable {α : Type} (O : Ops α)
+
+/-- `ModuleSpec.__init__(name, loader, *, origin, loader_state, is_package)`,
+`Lib/importlib/_bootstrap.py:583-594`: the attributes are set in order, and
+`[] if is_package else None` calls `bool(is_package)`, which may raise. -/
+def specInit (cls : String) (name loader origin loaderState isPackage : α) :
+    PyE (ModuleSpec α) := do
+  let pkg ← O.truthy isPackage
+  pure { cls, name, loader, origin, loaderState,
+         smsl := if pkg then .list [] else .none,
+         setFileattr := false, cached := O.none }
+
+/-- `str(xs)` of a list: `'[' + ', '.join(map(repr, xs)) + ']'`, left to right. -/
+def listStr (xs : List α) : PyE String := do
+  let rs ← xs.mapM O.repr
+  pure ("[" ++ ", ".intercalate rs ++ "]")
+
+/-- `ModuleSpec.__repr__`, `:596-602`. -/
+def specRepr (s : ModuleSpec α) : PyE String := do
+  let n ← O.repr s.name
+  let l ← O.repr s.loader
+  let args := ["name=" ++ n, "loader=" ++ l]
+  let args ← if O.isNone s.origin then pure args
+    else do let o ← O.repr s.origin; pure (args ++ ["origin=" ++ o])
+  let args ← match s.smsl with
+    | .none => pure args
+    | .list xs => do let t ← listStr O xs; pure (args ++ ["submodule_search_locations=" ++ t])
+    | .other x => do let t ← O.fmt x; pure (args ++ ["submodule_search_locations=" ++ t])
+  pure (s.cls ++ "(" ++ ", ".intercalate args ++ ")")
+
+/-- The type an Argument Clinic error message names: `None` for `None`, else `tp_name`
+(`_PyArg_BadArgument`, `Python/getargs.c`). -/
+def clinicTp (x : α) : String := if O.isNone x then "None" else O.tpName x
+
+/-- `AttributeError` for `x.k` on a non-module object. -/
+def attrErr (tp k : String) : Exc := .attrError s!"'{tp}' object has no attribute '{k}'"
+
+/-- `ModuleSpec.parent`, `:630-635`: `self.name.rpartition('.')[0]` unless a package. -/
+def specParent (s : ModuleSpec α) : PyE α :=
+  match s.smsl with
+  | .none =>
+    match O.asStr s.name with
+    | some n => pure (O.ofStr (rpartition0 n))
+    | none => throw (attrErr (O.tpName s.name) "rpartition")
+  | _ => pure s.name
+
+/-- `ModuleSpec.has_location` getter, `:637-639`. -/
+def hasLocationGet (s : ModuleSpec α) : α := O.ofBool s.setFileattr
+
+/-- `ModuleSpec.has_location` setter, `:641-643`: `self._set_fileattr = bool(value)`. -/
+def hasLocationSet (s : ModuleSpec α) (v : α) : PyE (ModuleSpec α) := do
+  let b ← O.truthy v
+  pure { s with setFileattr := b }
+
+/-- `getattr(x, k, None)`: an `AttributeError` gives `None`, other exceptions propagate. -/
+def getattrD (x : α) (k : String) : PyE α :=
+  match O.getattr x k with
+  | .error e => if e.cls = "AttributeError" then pure O.none else throw e
+  | .ok v => pure v
+
+/-- `_module_repr_from_spec(spec)`, `:796-814`, for any object `spec` (read through
+`getattr`; a real `ModuleSpec` answers `has_location` with a bool). -/
+def moduleReprFromSpec (spec : α) : PyE String := do
+  let n0 ← O.getattr spec "name"
+  let name := if O.isNone n0 then O.ofStr "?" else n0
+  let origin ← O.getattr spec "origin"
+  if O.isNone origin then
+    let loader ← O.getattr spec "loader"
+    if O.isNone loader then
+      let rn ← O.repr name
+      pure ("<module " ++ rn ++ ">")
+    else
+      match O.nsPath loader with
+      | some p => do
+        let rn ← O.repr name
+        let t ← p
+        pure ("<module " ++ rn ++ " (namespace) from " ++ t ++ ">")
+      | none => do
+        let rn ← O.repr name
+        let rl ← O.repr loader
+        pure ("<module " ++ rn ++ " (" ++ rl ++ ")>")
+  else
+    let hl ← O.getattr spec "has_location"
+    if ← O.truthy hl then
+      let rn ← O.repr name
+      let o ← O.getattr spec "origin"
+      let ro ← O.repr o
+      pure ("<module " ++ rn ++ " from " ++ ro ++ ">")
+    else
+      let n ← O.getattr spec "name"
+      let rn ← O.repr n
+      let o ← O.getattr spec "origin"
+      let fo ← O.fmt o
+      pure ("<module " ++ rn ++ " (" ++ fo ++ ")>")
+
+/-- `try: v = x.k except AttributeError: <handler>`: `none` when the attribute is missing. -/
+def getattrOpt (x : α) (k : String) : PyE (Option α) :=
+  match O.getattr x k with
+  | .error e => if e.cls = "AttributeError" then pure none else throw e
+  | .ok v => pure (some v)
+
+/-- `_module_repr(module)`, `:526-544`, the implementation of `ModuleType.__repr__`. -/
+def moduleRepr (m : α) : PyE String := do
+  let loader ← getattrD O m "__loader__"
+  let spec ← getattrD O m "__spec__"
+  if ← O.truthy spec then
+    moduleReprFromSpec O spec
+  else
+    let name ← match ← getattrOpt O m "__name__" with
+      | some n => pure n
+      | none => pure (O.ofStr "?")
+    match ← getattrOpt O m "__file__" with
+    | none =>
+      if O.isNone loader then
+        let rn ← O.repr name
+        pure ("<module " ++ rn ++ ">")
+      else
+        let rn ← O.repr name
+        let rl ← O.repr loader
+        pure ("<module " ++ rn ++ " (" ++ rl ++ ")>")
+    | some f =>
+      let rn ← O.repr name
+      let rf ← O.repr f
+      pure ("<module " ++ rn ++ " from " ++ rf ++ ">")
+
+/-! ### `BuiltinImporter` -/
+
+/-- `ImportError(f'{fullname!r}' + tail, name=fullname)`: the repr may raise.
+`ImportError.name` is recorded when it is a `str`. -/
+def notModule (tail : String) (fullname : α) : PyE β := do
+  let r ← O.repr fullname
+  throw (Exc.importError (r ++ tail) (O.asStr fullname))
+
+/-- `fullname in sys.builtin_module_names`: a tuple of `str`, compared with `==` (a non-`str`
+never equals one). -/
+def inBuiltins (builtins : List String) (fullname : α) : Bool :=
+  match O.asStr fullname with
+  | some s => builtins.contains s
+  | none => false
+
+/-- `_requires_builtin(fxn)`'s wrapper, `:502-510`. -/
+def requiresBuiltin (builtins : List String) (fxn : α → PyE β) (fullname : α) : PyE β :=
+  if !inBuiltins O builtins fullname then notModule O " is not a built-in module" fullname
+  else fxn fullname
+
+/-- `BuiltinImporter.get_code`, `get_source`, `is_package`, `:923-939`. -/
+def builtinGetCode (builtins : List String) : α → PyE α :=
+  requiresBuiltin O builtins fun _ => pure O.none
+def builtinGetSource (builtins : List String) : α → PyE α :=
+  requiresBuiltin O builtins fun _ => pure O.none
+def builtinIsPackage (builtins : List String) : α → PyE α :=
+  requiresBuiltin O builtins fun _ => pure (O.ofBool false)
+
+/-- `_imp.is_builtin(name)`, `Python/import.c` (`_imp_is_builtin_impl`, clinic `str` converter):
+non-`str` is a `TypeError`; the result is truthy iff the name is in the inittab, which is the
+list `sys.builtin_module_names` is made from. -/
+def impIsBuiltin (builtins : List String) (fullname : α) : PyE Bool :=
+  match O.asStr fullname with
+  | some s => pure (builtins.contains s)
+  | none => throw (.typeError s!"is_builtin() argument must be str, not {clinicTp O fullname}")
+
+/-- `spec_from_loader(fullname, cls, origin=cls._ORIGIN)` as `BuiltinImporter.find_spec` calls
+it, `:646-672`: the origin `'built-in'` is truthy, so the `get_filename` branch is skipped;
+`is_package` is `None` and `cls` has `is_package`, so `cls.is_package(fullname)` decides. -/
+def specFromBuiltinLoader (builtins : List String) (fullname cls : α) : PyE (ModuleSpec α) := do
+  let origin := O.ofStr "built-in"
+  let isPkg ← match builtinIsPackage O builtins fullname with
+    | .error e => if e.cls = "ImportError" then pure O.none else throw e
+    | .ok v => pure v
+  specInit O "ModuleSpec" fullname cls origin O.none isPkg
+
+/-- `BuiltinImporter.find_spec(fullname)`, `:903-908`. -/
+def builtinFindSpec (builtins : List String) (cls fullname : α) : PyE (Option (ModuleSpec α)) := do
+  if ← impIsBuiltin O builtins fullname then
+    some <$> specFromBuiltinLoader O builtins fullname cls
+  else pure none
+
+/-- `BuiltinImporter.create_module(spec)`, `:910-916`; `createBuiltin` is
+`_imp.create_builtin(spec)`. -/
+def builtinCreateModule (builtins : List String) (createBuiltin : α → PyE α) (spec : α) :
+    PyE α := do
+  let n ← O.getattr spec "name"
+  if !inBuiltins O builtins n then
+    let n' ← O.getattr spec "name"
+    notModule O " is not a built-in module" n'
+  else createBuiltin spec
+
+/-- `_requires_frozen(fxn)`'s wrapper, `:513-521`: `_imp.is_frozen(fullname)` (clinic `str`
+converter, so a non-`str` is a `TypeError`); `isFrozen` is its answer. -/
+def requiresFrozen (isFrozen : String → Bool) (fxn : α → PyE β) (fullname : α) : PyE β :=
+  match O.asStr fullname with
+  | none => throw (.typeError s!"is_frozen() argument must be str, not {clinicTp O fullname}")
+  | some s => if !isFrozen s then notModule O " is not a frozen module" fullname else fxn fullname
+
+/-- `FrozenImporter.get_source`, `:1103-1107`. -/
+def frozenGetSource (isFrozen : String → Bool) : α → PyE α :=
+  requiresFrozen O isFrozen fun _ => pure O.none
+
+end
+
+end PyLean.ImportSys.Spec

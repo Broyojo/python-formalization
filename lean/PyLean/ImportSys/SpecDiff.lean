@@ -1,0 +1,178 @@
+import PyLean.DiffCore
+import PyLean.ImportSys.Spec
+
+/-!
+Differential-testing objects for `ImportSys/Spec.lean`: a concrete object type `TObj` with the
+Python behaviour of the objects `difftest/importsys_diff.py` builds, and the handlers for the
+cases `msinit`, `mrfs`, `modrepr`, `builtin` and `frozen`.
+-/
+
+namespace PyLean.ImportSys.Spec
+
+open Lean PyLean.Diff PyLean.ImportSys
+
+/-- The test objects: `None`, `bool`, `int`, `str`, a `list`, a `Boom()` (its `__repr__`,
+`__str__` and `__bool__` raise `ValueError`), a `types.SimpleNamespace`, a `NamespaceLoader`
+whose `_path` is a list of `str`, a `ModuleSpec` (or the subclass `MySpec`), a module with the
+given `__dict__` (`ga`: a module `__getattr__` raising `ValueError('ga')`), and the class
+`BuiltinImporter`. -/
+inductive TObj where
+  | none | bool (b : Bool) | int (n : Int) | str (s : String)
+  | list (xs : List TObj)
+  | boom
+  | ns (attrs : List (String × TObj))
+  | nsl (paths : List String)
+  | spec (cls : String) (name loader origin : TObj) (smsl : Option (List TObj)) (fa : Bool)
+  | mod (attrs : List (String × TObj)) (ga : Bool)
+  | bi
+  deriving Inhabited
+
+def TObj.tpName : TObj → String
+  | .none => "NoneType" | .bool _ => "bool" | .int _ => "int" | .str _ => "str"
+  | .list _ => "list" | .boom => "Boom" | .ns _ => "types.SimpleNamespace"
+  | .nsl _ => "NamespaceLoader" | .spec c .. => c | .mod .. => "module" | .bi => "type"
+
+def TObj.isNone : TObj → Bool | .none => true | _ => false
+
+def TObj.truthy : TObj → PyE Bool
+  | .none => pure false | .bool b => pure b | .int n => pure (n != 0)
+  | .str s => pure (!s.isEmpty) | .list xs => pure (!xs.isEmpty)
+  | .boom => throw (.valueError "boom-bool")
+  | _ => pure true
+
+def TObj.getattr : TObj → String → PyE TObj
+  | .ns attrs, k => match attrs.lookup k with
+    | Option.some v => pure v
+    | Option.none => throw (attrErr "types.SimpleNamespace" k)
+  | .spec c n l o sm fa, k =>
+    match k with
+    | "name" => pure n | "loader" => pure l | "origin" => pure o
+    | "has_location" => pure (.bool fa)
+    | "submodule_search_locations" =>
+      pure (match sm with | Option.some xs => TObj.list xs | Option.none => TObj.none)
+    | _ => throw (attrErr c k)
+  | .mod attrs ga, k => match attrs.lookup k with
+    | Option.some v => pure v
+    | Option.none => if ga then throw (.valueError "ga") else throw (.attrError s!"~module has no attribute '{k}'")
+  | o, k => throw (attrErr o.tpName k)
+
+def TObj.asStr : TObj → Option String | .str s => Option.some s | _ => Option.none
+
+def mkOps (r f : TObj → PyE String) : Ops TObj :=
+  { repr := r, fmt := f, truthy := TObj.truthy, isNone := TObj.isNone,
+    getattr := TObj.getattr,
+    nsPath := fun
+      | .nsl ps => Option.some (pure ("[" ++ ", ".intercalate (ps.map reprStr) ++ "]"))
+      | _ => Option.none,
+    asStr := TObj.asStr, tpName := TObj.tpName, none := .none, ofBool := .bool, ofStr := .str }
+
+mutual
+partial def reprT : TObj → PyE String
+  | .none => pure "None"
+  | .bool b => pure (if b then "True" else "False")
+  | .int n => pure (toString n)
+  | .str s => pure (reprStr s)
+  | .list xs => do
+    let rs ← xs.mapM reprT
+    pure ("[" ++ ", ".intercalate rs ++ "]")
+  | .boom => throw (.valueError "boom-repr")
+  | .ns attrs => do
+    let parts ← attrs.mapM fun (k, v) => do pure (k ++ "=" ++ (← reprT v))
+    pure ("namespace(" ++ ", ".intercalate parts ++ ")")
+  | .nsl _ => pure "~<NamespaceLoader object>"
+  | .spec c n l o sm fa =>
+    let smsl : Smsl TObj := match sm with | Option.some xs => .list xs | Option.none => .none
+    specRepr (mkOps reprT fmtT) ⟨c, n, l, o, .none, smsl, fa, .none⟩
+  | .mod .. => pure "~<module>"
+  | .bi => pure "<class '_frozen_importlib.BuiltinImporter'>"
+
+partial def fmtT : TObj → PyE String
+  | .str s => pure s
+  | .boom => throw (.valueError "boom-str")
+  | o => reprT o
+
+end
+
+def tops : Ops TObj := mkOps reprT fmtT
+
+partial def getT (j : Json) : Except String TObj :=
+  match j with
+  | .null => pure .none
+  | .bool b => pure (.bool b)
+  | .num _ => .int <$> j.getInt?
+  | .str s => pure (.str s)
+  | _ => do
+    if let .ok xs := j.getObjVal? "list" then
+      return .list (← (← xs.getArr?).toList.mapM getT)
+    if (j.getObjVal? "boom").isOk then return .boom
+    if let .ok kv := j.getObjVal? "ns" then
+      return .ns (← getKVs kv)
+    if let .ok ps := j.getObjVal? "nsl" then
+      return .nsl (← (← ps.getArr?).toList.mapM (·.getStr?))
+    if let .ok sp := j.getObjVal? "spec" then
+      let sm ← sp.getObjVal? "smsl"
+      return .spec (← (← sp.getObjVal? "cls").getStr?) (← getT (← sp.getObjVal? "name"))
+        (← getT (← sp.getObjVal? "loader")) (← getT (← sp.getObjVal? "origin"))
+        (← if sm.isNull then pure none else some <$> (← sm.getArr?).toList.mapM getT)
+        (← (← sp.getObjVal? "fa").getBool?)
+    if let .ok kv := j.getObjVal? "mod" then
+      return .mod (← getKVs kv) (← (← j.getObjVal? "ga").getBool?)
+    if (j.getObjVal? "bi").isOk then return .bi
+    throw "bad TObj"
+where
+  getKVs (kv : Json) : Except String (List (String × TObj)) := do
+    (← kv.getArr?).toList.mapM fun p => do
+      let a ← p.getArr?
+      pure ((← (a.getD 0 .null).getStr?), ← getT (a.getD 1 .null))
+
+/-- A returned object: `None`, a bool, an int, a str, or `{"other": tp_name}`. -/
+def encT : TObj → Json
+  | .none => .null | .bool b => toJson b | .int n => toJson n | .str s => toJson s
+  | o => Json.mkObj [("other", toJson o.tpName)]
+
+def encR {β : Type} (enc : β → Json) : PyE β → Json
+  | .ok v => Json.mkObj [("ok", enc v)]
+  | .error e => Json.mkObj [("exc", toJson e.cls), ("msg", toJson e.msg)]
+
+def encSpec (s : ModuleSpec TObj) : Json :=
+  Json.mkObj [("name", encT s.name),
+    ("loader", match s.loader with | .bi => toJson "BI" | o => encT o),
+    ("origin", encT s.origin), ("ls", encT s.loaderState),
+    ("smsl", match s.smsl with | .none => .null | .list xs => toJson (xs.map encT) | .other x => encT x),
+    ("fa", toJson s.setFileattr)]
+
+def runSpec (fn : String) (j : Json) : Except String Json := do
+  let O := tops
+  match fn with
+  | "msinit" =>
+    let cls ← (← j.getObjVal? "cls").getStr?
+    let x k := do getT (← j.getObjVal? k)
+    match specInit O cls (← x "name") (← x "loader") (← x "origin") .none (← x "pkg") with
+    | .error e => return Json.mkObj [("exc", toJson e.cls), ("msg", toJson e.msg)]
+    | .ok s =>
+      let hl ← match j.getObjVal? "hl" with
+        | .ok v => do
+          let v ← getT v
+          pure (encR (fun s' => encT (hasLocationGet O s')) (hasLocationSet O s v))
+        | .error _ => pure .null
+      return Json.mkObj [("ok", Json.arr #[encR toJson (specRepr O s), encR encT (specParent O s), hl])]
+  | "mrfs" => return encR toJson (moduleReprFromSpec O (← getT (← j.getObjVal? "spec")))
+  | "modrepr" => return encR toJson (moduleRepr O (← getT (← j.getObjVal? "m")))
+  | "builtin" =>
+    let bs ← (← (← j.getObjVal? "builtins").getArr?).toList.mapM (·.getStr?)
+    let x ← getT (← j.getObjVal? "x")
+    let r : Json := match (← (← j.getObjVal? "op").getStr?) with
+      | "find_spec" => encR (fun o => match o with | some s => encSpec s | none => .null)
+          (builtinFindSpec O bs .bi x)
+      | "get_code" => encR encT (builtinGetCode O bs x)
+      | "get_source" => encR encT (builtinGetSource O bs x)
+      | "is_package" => encR encT (builtinIsPackage O bs x)
+      | _ => encR encT (builtinCreateModule O bs (fun _ => throw .unreachable) x)
+    return r
+  | "frozen" =>
+    let fs ← (← (← j.getObjVal? "frozen").getArr?).toList.mapM (·.getStr?)
+    let x ← getT (← j.getObjVal? "x")
+    return (encR encT (frozenGetSource O (fun s => fs.contains s) x))
+  | o => throw s!"unknown fn {o}"
+
+end PyLean.ImportSys.Spec
