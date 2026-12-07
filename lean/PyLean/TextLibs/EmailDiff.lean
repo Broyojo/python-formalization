@@ -154,14 +154,15 @@ def run (fn : String) (j : Json) : Except String Json := do
   | _ => throw s!"unknown fn {fn}"
 
 /-- `emailfr.get_comment` cases: `get_comment(v)` with `r` frames left, then `str()` and
-`content` of the comment with `r` frames left. -/
+`content` of the comment with `r` frames left. The cases nest at most a few hundred levels, far
+inside any C stack, so the C stack capacity is taken as unbounded (`cs` = 10^9). -/
 def runFrames (j : Json) : Except String Json := do
   let v ← natsJ (← field j "v")
   let r ← getNat j "r"
   let n := 8 * v.length + 64
   return Json.mkObj [("ok", match getCommentR r n v with
     | .ok (c, rest) => Json.mkObj [("t", tokJ c), ("rest", strJ rest),
-        ("s", valJ (commentStrR r c)), ("c", valJ (commentContentR r c))]
+        ("s", valJ (commentStrR r (10^9) c)), ("c", valJ (commentContentR r (10^9) c))]
     | .error e => errJ e)]
 
 end PyLean.TextLibs.Email

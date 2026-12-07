@@ -18,6 +18,9 @@ Python calls it makes needs more frames than are left. `fooN` is that depth for 
 input, its own frame included, and `need r (fooN ..) foo` is the call made with `r` frames left
 (the `r` is `py_recursion_remaining` when `foo` is called). The difftest checks these depths
 against CPython: it runs each case with exactly `r` frames left.
+
+`get_comment` recurses Python to Python only, which uses no C stack (it parses 100000 levels with the
+limit raised); `str()` and `content` also need the C stack (`needC`).
 -/
 
 namespace PyLean.TextLibs.Email
@@ -103,10 +106,24 @@ def contentN (c : Tok) : Nat := 2 + kidsStrN c.kids
 /-- `get_comment(value)` with `r` frames left. -/
 def getCommentR (r n : Nat) (value : Str) : EPy (Tok × Str) := need r (commentN n value) (getComment n value)
 
-/-- `str(c)` with `r` frames left. -/
-def commentStrR (r : Nat) (c : Tok) : EPy Str := need r (commentStrN c) (.ok c.str)
+/-- A call whose chain is `n` deep, made with `cs` left on the C stack. `str()` goes through
+`PyObject_Str`, which checks the C stack at every level (`_Py_EnterRecursiveCallTstate`,
+Objects/object.c:824; `_Py_CheckRecursiveCall`, Python/ceval.c:298-330), and so does every call
+from C into a Python `__str__` or generator. Unlike Python frames this limit is not raised by
+`sys.setrecursionlimit`: on 3.15.2 with the limit at 10**6, `str()` of a comment nested 30000 deep
+raises `RecursionError("Stack overflow (used 8160 kB) while getting the str of an object")`
+(8 MB main-thread stack, x86-64 Linux) and 10000 deep returns. How many levels fit depends on the
+platform and on what is already on the stack, so `cs` is that capacity measured in levels of the
+same chain (`commentStrN`/`contentN`, whose C stack use grows with them, one `__str__` entered
+from C per level): a parameter, not a number. When both limits are exceeded CPython raises
+whichever check it reaches first; both are `RecursionError`, and the model reports the Python one. -/
+def needC {α : Type} (cs n : Nat) (x : EPy α) : EPy α := if n ≤ cs then x else throw .cStack
 
-/-- `c.content` with `r` frames left. -/
-def commentContentR (r : Nat) (c : Tok) : EPy Str := need r (contentN c) (.ok (strs c.kids))
+/-- `str(c)` with `r` frames left and `cs` levels of C stack. -/
+def commentStrR (r cs : Nat) (c : Tok) : EPy Str := need r (commentStrN c) (needC cs (commentStrN c) (.ok c.str))
+
+/-- `c.content` with `r` frames left and `cs` levels of C stack. -/
+def commentContentR (r cs : Nat) (c : Tok) : EPy Str :=
+  need r (contentN c) (needC cs (contentN c) (.ok (strs c.kids)))
 
 end PyLean.TextLibs.Email

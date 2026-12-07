@@ -1106,55 +1106,65 @@ theorem commentLGN (n : Nat) :
     simp only [initN]
     omega
 
-/-- `get_comment` on comments, nested ones included, with the recursion limit. `r` is
-`py_recursion_remaining` when `get_comment`, `str()` or `content` is called (the recursion
-limit less the Python frames already on the stack; the default limit is 1000):
+/-- `get_comment` on comments, nested ones included, with the recursion limit and the C stack.
+`r` is `py_recursion_remaining` when `get_comment`, `str()` or `content` is called (the
+recursion limit less the Python frames already on the stack; the default limit is 1000), and
+`cs` the C stack left to `str()` and `content`, in levels of their chain (`needC`; it depends on
+the platform, and `sys.setrecursionlimit` does not raise it):
 * for every canonical body `b` (escaped text with nested comments, `depth` levels of nesting)
   and rest `rest`, when `2 * depth + 6 ≤ r`: `get_comment('(' + b + ')' + rest)` returns `rest`
+  (it recurses Python to Python, which uses no C stack)
   and a comment whose `str()` is `'(' + b + ')'` and whose `content` is `b` with its top-level
   text unescaped, its elements `WhiteSpaceTerminal`s (whitespace and ctext, `get_qp_ctext`'s
   class, :1204-1209) and nested comments. `get_comment` needs one frame per level and
   `str()` and `content` two (`Comment.__str__` and `Comment.quote`, :289-301), so the bound is
-  sufficient; `CommentNestingUnbounded` is refuted, and the difftest checks the exact frame
+  sufficient; `str()` and `content` return when moreover `2 * depth + 6 ≤ cs`; `CommentNestingUnbounded` is refuted, and the difftest checks the exact frame
   counts (`commentN`, `commentStrN`, `contentN`) against CPython;
 * a comment that the value ends inside, `'(' + make_parenthesis_pairs(s)`, needs at most 6
   frames, gets the defect "end of header inside comment" and its closing parenthesis back in
   `str()` (:1305-1308);
 * a non-empty value that does not start with `(` raises
-  `HeaderParseError("expected '(' but found '<value>'")` (:1292-1294), with one frame.
+  `HeaderParseError("expected '(' but found '<value>'")` (:1292-1294), with one frame;
+* when the frames suffice but the C stack does not, `str()` and `content` raise
+  `RecursionError` ("Stack overflow ...", 3.15.2 at depth 30000 with the limit at 10**6).
 The docstring: "comment = "(" *([FWS] ccontent) [FWS] ")"; ccontent = ctext / quoted-pair /
 comment. We handle nested comments here, and quoted-pair in our qp-ctext routine." -/
 def CommentSpec : Prop :=
-  (∀ (r n : Nat) (b : CB) (rest : Str), b.render.length + 1 < n → 2 * b.depth + 6 ≤ r →
+  (∀ (r cs n : Nat) (b : CB) (rest : Str), b.render.length + 1 < n → 2 * b.depth + 6 ≤ r →
     ∃ c, getCommentR r n ([40] ++ b.render ++ [41] ++ rest) = .ok (c, rest) ∧
-      commentStrR r c = .ok ([40] ++ b.render ++ [41]) ∧ commentContentR r c = .ok b.content ∧
+      (2 * b.depth + 6 ≤ cs → commentStrR r cs c = .ok ([40] ++ b.render ++ [41]) ∧
+        commentContentR r cs c = .ok b.content) ∧
       ∀ k ∈ c.kids, (∃ s ty ds, k = .term .ws s ty ds) ∨ k.ty = "comment") ∧
-  (∀ (r n : Nat) (s : Str), s.length + 1 < n → 6 ≤ r →
+  (∀ (r cs n : Nat) (s : Str), s.length + 1 < n → 6 ≤ r → 6 ≤ cs →
     ∃ c, getCommentR r n ([40] ++ makeParenPairs s) = .ok (c, []) ∧
-      commentStrR r c = .ok ([40] ++ makeParenPairs s ++ [41]) ∧ commentContentR r c = .ok s ∧
+      commentStrR r cs c = .ok ([40] ++ makeParenPairs s ++ [41]) ∧ commentContentR r cs c = .ok s ∧
       c.ds = [invalidHeader (S "end of header inside comment")]) ∧
   (∀ (r n : Nat) (v : Str), 1 ≤ r → 0 < n → v ≠ [] → v.head? ≠ some 40 →
-    getCommentR r n v = .error (.hpe (S "expected '(' but found '" ++ v ++ S "'")))
+    getCommentR r n v = .error (.hpe (S "expected '(' but found '" ++ v ++ S "'"))) ∧
+  (∀ (r cs : Nat) (c : Tok), commentStrN c ≤ r → cs < commentStrN c →
+    commentStrR r cs c = .error .cStack) ∧
+  (∀ (r cs : Nat) (c : Tok), contentN c ≤ r → cs < contentN c →
+    commentContentR r cs c = .error .cStack)
 
 theorem commentSpec_proven : CommentSpec := by
-  refine ⟨?_, ?_, ?_⟩
-  · intro r n b rest hlen hr
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · intro r cs n b rest hlen hr
     obtain ⟨ks', h1, h2, h3, h4, h5, h6⟩ := (commentLG n).2 b rest hlen
     have hN := (commentLGN n).2 b rest hlen
-    refine ⟨.node .comment "comment" ks' [] [], ?_, ?_, ?_, ?_⟩
+    refine ⟨.node .comment "comment" ks' [] [], ?_, fun hcs => ⟨?_, ?_⟩, ?_⟩
     · unfold getCommentR need
       rw [if_pos (by omega), h1]
-    · unfold commentStrR need
-      rw [if_pos (by simp only [commentStrN]; omega)]
+    · unfold commentStrR need needC
+      rw [if_pos (by simp only [commentStrN]; omega), if_pos (by simp only [commentStrN]; omega)]
       simp [Tok.str, h2]
-    · unfold commentContentR need
-      rw [if_pos (by simp only [contentN, Tok.kids]; omega)]
+    · unfold commentContentR need needC
+      rw [if_pos (by simp only [contentN, Tok.kids]; omega), if_pos (by simp only [contentN, Tok.kids]; omega)]
       simp [Tok.kids, h3]
     · intro k hk
       rcases h4 k hk with ⟨s, ty, ds, rfl, _⟩ | h
       · exact .inl ⟨s, ty, ds, rfl⟩
       · exact .inr h
-  · intro r n s hlen hr
+  · intro r cs n s hlen hr hcs
     obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
     obtain ⟨j, ks', hj, h1, h2, h3, hN⟩ := commentLoop_text [] (by simp) pt_end m s "comment" [] [] []
       (by have := escWith_length_ge Eparen s; omega)
@@ -1188,12 +1198,14 @@ theorem commentSpec_proven : CommentSpec := by
       ?_, ?_, ?_, rfl⟩
     · unfold getCommentR need
       rw [if_pos (by omega), hc]
-    · unfold commentStrR need
-      rw [if_pos (by have := quoteN_ws ks' h3; simp only [commentStrN]; omega)]
+    · unfold commentStrR need needC
+      rw [if_pos (by have := quoteN_ws ks' h3; simp only [commentStrN]; omega),
+        if_pos (by have := quoteN_ws ks' h3; simp only [commentStrN]; omega)]
       simp only [Tok.str]
       rw [commentStrs_ws ks' h3, h2, makeParenPairs_eq]
-    · unfold commentContentR need
-      rw [if_pos (by simp only [contentN, Tok.kids, kidsStrN_ws ks' h3]; omega)]
+    · unfold commentContentR need needC
+      rw [if_pos (by simp only [contentN, Tok.kids, kidsStrN_ws ks' h3]; omega),
+        if_pos (by simp only [contentN, Tok.kids, kidsStrN_ws ks' h3]; omega)]
       simp [Tok.kids, h2]
   · intro r n v hr hn hv hh
     obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
@@ -1202,6 +1214,14 @@ theorem commentSpec_proven : CommentSpec := by
     unfold getCommentR need
     rw [if_pos (by rw [commentN]; simp [headIs, hx]; omega)]
     exact commentShape.2.2 (m + 1) (x :: xs) hn hv hh
+  · intro r cs c hr hc
+    unfold commentStrR need needC
+    rw [if_pos hr, if_neg (by omega)]
+    rfl
+  · intro r cs c hr hc
+    unfold commentContentR need needC
+    rw [if_pos hr, if_neg (by omega)]
+    rfl
 
 /-- Nested empty comments: `'(' * k + ')' * k` as a body. -/
 def nestCB : Nat → CB
@@ -1209,11 +1229,12 @@ def nestCB : Nat → CB
   | k + 1 => .nest [] (nestCB k) (.text [])
 
 /-- The unbounded reading: given the frames any comment without nesting needs (six),
-`get_comment` returns for every nesting depth, and so does `str()` of the comment it returns. -/
+`get_comment` returns for every nesting depth, and so does `str()` of the comment it returns
+(even with C stack to spare). -/
 def CommentNestingUnbounded : Prop :=
   ∀ (r n : Nat) (b : CB) (rest : Str), 6 ≤ r → b.render.length + 1 < n →
     (match getCommentR r n ([40] ++ b.render ++ [41] ++ rest) with
-     | .ok (c, _) => noRaise (commentStrR r c)
+     | .ok (c, _) => noRaise (commentStrR r (10^9) c)
      | .error e => noRaise (.error e : EPy Unit)) = true
 
 /-- Seven levels, `'(' * 7 + ')' * 7`, with 8 frames left: `get_comment` needs 8 (one per level
@@ -1222,7 +1243,7 @@ the innermost `Comment.__str__`) and raises `RecursionError`. With 7 frames `get
 itself raises. -/
 theorem comment_depth7 :
     (match getCommentR 8 100 ([40] ++ (nestCB 6).render ++ [41]) with
-      | .ok (c, _) => errOf (commentStrR 8 c)
+      | .ok (c, _) => errOf (commentStrR 8 (10^9) c)
       | .error _ => none) = some .recursionError ∧
     errOf (getCommentR 7 100 ([40] ++ (nestCB 6).render ++ [41])) = some .recursionError := by
   decide +kernel
@@ -1231,7 +1252,7 @@ theorem commentNestingUnbounded_refuted : ¬ CommentNestingUnbounded := by
   intro h
   have h1 := h 8 100 (nestCB 6) [] (by decide) (by decide +kernel)
   have h2 : (match getCommentR 8 100 ([40] ++ (nestCB 6).render ++ [41] ++ []) with
-     | .ok (c, _) => noRaise (commentStrR 8 c)
+     | .ok (c, _) => noRaise (commentStrR 8 (10^9) c)
      | .error e => noRaise (.error e : EPy Unit)) = false := by decide +kernel
   rw [h2] at h1
   exact Bool.false_ne_true h1

@@ -615,7 +615,13 @@ theorem dotsText_head {ps : List APiece} (h : ps ≠ []) (r : Str) : ∃ y, dots
   (`domain[:] = domain[0]`, :1677-1678) and then `DOT` and the `Atom` of each piece;
 * an atext run `w` on which `get_dot_atom` raises `HeaderParseError` (the dot-atom-text ends in
   `.`) followed by pieces gives the `Domain` (same defect) of the `Atom` of `w` (with `pre`'s
-  CFWSList) and then `DOT` and the `Atom` of each piece.
+  CFWSList) and then `DOT` and the `Atom` of each piece;
+* `get_atom` raising propagates, in the fallback (:1670) and in the `.` loop (:1682): after the
+  optional CFWS, a value starting with an `ATOM_ENDS` character other than `[` raises
+  "expected atom but found '<value>'" (`get_dot_atom` and then `get_atom` refuse it, e.g. `.b`);
+  an atext run `w` followed by `.` and then optional CFWS `q` and nothing raises
+  "expected atext but found ''" (`a.`), and followed by `.`, `q` and an `ATOM_ENDS` character
+  raises "expected atom but found '<rest>'" (`a..b`, `a.@`).
 Fuel above the number of runs and pieces and the length of the CFWS text suffices. -/
 def DomainSpec : Prop :=
   (∀ (cfg : Cfg) (n : Nat) (pre : List Seg), OptCfws pre [] → (segsText pre).length < n →
@@ -661,7 +667,69 @@ def DomainSpec : Prop :=
     ∃ ds kpre ts, getDomain cfg n (segsText pre ++ w ++ dotsText ps ++ r) =
         .ok (.node .domain "domain" (.node .atom "atom" (kpre ++ [.term .val w "atext" ds]) [] [] :: ts)
           [obsDomain] [], r) ∧
-      XtextDefects w ds ∧ CfwsToks pre kpre ∧ DotAtoms ps ts)
+      XtextDefects w ds ∧ CfwsToks pre kpre ∧ DotAtoms ps ts) ∧
+  (∀ (cfg : Cfg) (n : Nat) (pre : List Seg) (u : Str), OptCfws pre u → (segsText pre).length < n →
+    headIs (fun c => isAtomEnd c && c != 91) u = true →
+    getDomain cfg n (segsText pre ++ u) = .error (.hpe (S "expected atom but found '" ++ u ++ S "'"))) ∧
+  (∀ (cfg : Cfg) (n : Nat) (pre : List Seg) (w : Str) (q : List Seg) (u : Str),
+    OptCfws pre w → AtextRun w → startsWith w (S "=?") = false → OptCfws q u →
+    (segsText pre).length + 1 < n → (segsText q).length + 2 < n →
+    (u = [] → getDomain cfg n (segsText pre ++ w ++ 46 :: (segsText q ++ u)) =
+      .error (.hpe (S "expected atext but found ''"))) ∧
+    (headIs isAtomEnd u = true → getDomain cfg n (segsText pre ++ w ++ 46 :: (segsText q ++ u)) =
+      .error (.hpe (S "expected atom but found '" ++ u ++ S "'"))))
+
+theorem optCfws_head {pre : List Seg} {u : Str} (h : OptCfws pre u) : headIs isCfwsLeader u = false := by
+  rcases h with ⟨_, h⟩ | ⟨_, _, h | ⟨h, _⟩⟩
+  · exact h
+  · subst h; rfl
+  · exact h
+
+/-- `get_domain` on `w` `.` `q` `u`: `get_atom` of the loop gets `q ++ u`. -/
+theorem domain_dot_tail (cfg : Cfg) (n : Nat) {pre : List Seg} {w : Str} {q : List Seg} {u : Str}
+    (hpre : OptCfws pre w) (hw : AtextRun w) (hs : startsWith w (S "=?") = false) (hq : OptCfws q u)
+    (hu : u = [] ∨ headIs isAtomEnd u = true)
+    (hn : (segsText pre).length + 1 < n) :
+    ∃ m, ∃ d : Tok, n = m + 1 ∧ getDomain cfg n (segsText pre ++ w ++ 46 :: (segsText q ++ u)) =
+      (getAtom cfg m (segsText q ++ u) >>= fun p => domainDotLoop cfg m p.2 ((d.push DOT).push p.1)) := by
+  obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
+  have hpre' : OptCfws pre (w ++ 46 :: (segsText q ++ u)) := by
+    rcases hpre with ⟨h1, _⟩ | ⟨h1, h2, h3⟩
+    · refine .inl ⟨h1, ?_⟩
+      obtain ⟨c, t, hct, _, _, hl⟩ := atext_head hw (46 :: (segsText q ++ u))
+      rw [hct]; simpa [headIs] using hl
+    · exact .inr ⟨h1, h2, follows_append _ hw.1 h3⟩
+  obtain ⟨kpre, hk, h⟩ := getDomain_pre cfg (m + 1) hpre' (by omega)
+  have hX : segsText q ++ u = [] ∨ headIs isAtomEnd (segsText q ++ u) = true :=
+    segsText_ends leader_atomEnd hq (fun _ => hu)
+  have hw0 : OptCfws [] w := by
+    refine .inl ⟨rfl, ?_⟩
+    obtain ⟨c, t, hct, _, _, hl⟩ := atext_head hw []
+    simp only [List.append_nil] at hct; rw [hct]; simpa [headIs] using hl
+  have hdot := dotAtomSpec_proven.2.1 cfg (m + 1) [] w [] (segsText q ++ u) hw0 hw (by simp)
+    (.inl hs) hX (by simp; omega) (by simp [segsText])
+  obtain ⟨ds, kpre', kpost, e1, _, e3, e4⟩ := atomSpec_proven.1 cfg (m + 1) [] w [] (46 :: (segsText q ++ u))
+    hw0 hw (.inl hs) (.inl ⟨rfl, rfl⟩) (fun _ => .inr (by simp only [headIs]; decide)) (by simp [segsText])
+  simp only [CfwsToks] at e3 e4
+  subst e3; subst e4
+  refine ⟨m, .node .domain "domain" [.node .atom "atom" (kpre ++ [.term .val w "atext" ds]) [] []]
+    [obsDomain] [], rfl, ?_⟩
+  simp only [List.append_assoc] at h ⊢
+  rw [h]
+  obtain ⟨c, t, hct, h34, hsp, _⟩ := atext_head hw (46 :: (segsText q ++ u))
+  have hc : c ≠ 91 := by
+    rintro rfl; exact absurd hsp (by decide)
+  rw [domBody_cons cfg (m + 1) _ hct hc]
+  simp only [segsText, List.nil_append, List.append_nil, joinDots] at hdot e1
+  rw [hdot]
+  simp only [EExc.isHpe, ↓reduceIte]
+  rw [e1]
+  simp only [bind, Except.bind, pure, Except.pure]
+  rw [domAfter_dot, prependAll_node hk]
+  simp only [Tok.ty, List.nil_append, show ("atom" == "dot-atom") = false from rfl,
+    Bool.false_eq_true, ↓reduceIte]
+  simp only [domainDotLoop]
+  rfl
 
 theorem joinDots_not91 {w : Str} {xs : List Str} (hw : AtextRun w) (X : Str) :
     ∃ c t, joinDots w xs ++ X = c :: t ∧ c ≠ 91 := by
@@ -680,7 +748,7 @@ theorem optCfws_nil_joinDots {w : Str} (xs : List Str) (hw : AtextRun w) : OptCf
   · rw [leader_atomEnd c hl] at hc; cases hc
 
 theorem domainSpec_proven : DomainSpec := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro cfg n pre hpre hn
     obtain ⟨kpre, _, h⟩ := getDomain_pre cfg n hpre hn
     simp only [List.append_nil] at h
@@ -796,5 +864,34 @@ theorem domainSpec_proven : DomainSpec := by
       Bool.false_eq_true, ↓reduceIte]
     rw [← hy, l1]
     simp
+  · intro cfg n pre u hpre hn hu
+    obtain ⟨kpre, _, h⟩ := getDomain_pre cfg n hpre hn
+    rw [h]
+    cases u with
+    | nil => simp [headIs] at hu
+    | cons c t =>
+      simp only [headIs, Bool.and_eq_true, bne_iff_ne, ne_eq] at hu
+      rw [domBody_cons cfg n _ rfl hu.2]
+      have hl := optCfws_head hpre
+      have h0 : OptCfws [] (c :: t) := .inl ⟨rfl, hl⟩
+      have hd := dotAtomSpec_proven.2.2.2.2.2 cfg n [] (c :: t) h0 (by simp [segsText]; omega)
+        (by simp [segsText]) (.inr (by simpa [headIs] using hu.1))
+      simp only [segsText, List.nil_append] at hd
+      rw [hd]
+      have ha := (atomSpec_proven.2.2.2 cfg n [] (c :: t) h0 (by simp [segsText]; omega)).2
+        (by simpa [headIs] using hu.1)
+      simp only [segsText, List.nil_append] at ha
+      simp only [EExc.isHpe, ↓reduceIte]
+      rw [ha]
+      rfl
+  · intro cfg n pre w q u hpre hw hs hq hn1 hn2
+    refine ⟨fun hu => ?_, fun hu => ?_⟩
+    · subst hu
+      obtain ⟨m, d, rfl, h⟩ := domain_dot_tail cfg n hpre hw hs hq (.inl rfl) hn1
+      rw [h, ((atomSpec_proven.2.2.2 cfg m q [] hq (by omega)).1 rfl)]
+      rfl
+    · obtain ⟨m, d, rfl, h⟩ := domain_dot_tail cfg n hpre hw hs hq (.inr hu) hn1
+      rw [h, ((atomSpec_proven.2.2.2 cfg m q u hq (by omega)).2 hu)]
+      rfl
 
 end PyLean.TextLibs.Email

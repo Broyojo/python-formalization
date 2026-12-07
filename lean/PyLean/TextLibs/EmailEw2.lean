@@ -28,8 +28,15 @@ inside encoded word" when the token holds two words (:1100-1102), `_ew.decode`'s
 (:1112), and "missing trailing whitespace after encoded-word" when the rest does not start
 with a space or tab (:1124-1126). When `_ew.decode` raises `ValueError`/`KeyError` it raises
 `_InvalidEwError("encoded word format invalid: '<value>'")` (:1107-1109); another exception
-propagates. -/
+propagates. Its own refusals (:1085-1091): a value that does not start with `=?`, and one that
+does but has no `?=` after it, raise `HeaderParseError("expected encoded word but found
+<value>")` (no quotes) without calling `_ew.decode`. -/
 def EncodedWordSpec : Prop :=
+  (∀ (cfg : Cfg) (v : Str) (ty : String), startsWith v (S "=?") = false →
+    getEncodedWord cfg v ty = .error (.hpe (S "expected encoded word but found " ++ v))) ∧
+  (∀ (cfg : Cfg) (a : Str) (ty : String), ¬ Occurs a [63, 61] →
+    getEncodedWord cfg (61 :: 63 :: a) ty =
+      .error (.hpe (S "expected encoded word but found " ++ 61 :: 63 :: a))) ∧
   ∀ (cfg : Cfg) (cs txt y : Str) (e : Nat) (ty : String),
     63 ∉ cs → 63 ∉ txt → e ≠ 63 → e ≠ 61 → TxtStart txt →
     match cfg.dec (ewWord cs e txt) with
@@ -162,7 +169,27 @@ theorem getEncodedWord_eq {cfg : Cfg} {cs txt : Str} {e : Nat} (y : Str) (ty : S
       ewWord cs e (61 :: a :: b :: t') by simp [ewWord, S]]
     rfl
 
+theorem split1_noOcc {s sep : Str} (h : ¬ Occurs s sep) : split1 s sep = (s, none) := by
+  cases hs : (split1 s sep).2 with
+  | some a =>
+    have := split1_some (sep := sep) (s := s) (b := (split1 s sep).1) (a := a) (by rw [← hs])
+    exact absurd ⟨_, _, this.symm⟩ h
+  | none =>
+    have h1 := split1_none_fst hs
+    ext1 <;> simp [h1, hs]
+
 theorem encodedWordSpec_proven : EncodedWordSpec := by
+  refine ⟨?_, ?_, ?_⟩
+  · intro cfg v ty hv
+    unfold getEncodedWord
+    simp [hv]; rfl
+  · intro cfg a ty ha
+    unfold getEncodedWord
+    have h1 : startsWith (61 :: 63 :: a) (S "=?") = true := rfl
+    have h2 : split1 a (S "?=") = (a, none) := split1_noOcc ha
+    simp only [h1, Bool.not_true, Bool.false_eq_true, ↓reduceIte, List.drop_succ_cons, List.drop_zero, h2,
+      beq_self_eq_true]
+    rfl
   intro cfg cs txt y e ty hcs htxt he63 he61 hs
   have heq := getEncodedWord_eq (cfg := cfg) y ty hcs htxt he63 he61 hs
   split
@@ -288,7 +315,7 @@ theorem ewAttempt_word {cfg : Cfg} {cs txt : Str} {e : Nat} {t chs l : Str} {ds 
       tokClass ew = "EncodedWord" := by
   have he63 : e ≠ 63 := by rintro rfl; revert he; decide
   have he61 : e ≠ 61 := by rintro rfl; revert he; decide
-  have hspec := encodedWordSpec_proven cfg cs txt [] e "utext" hcs htxt he63 he61 hs
+  have hspec := encodedWordSpec_proven.2.2 cfg cs txt [] e "utext" hcs htxt he63 he61 hs
   rw [hdec] at hspec
   obtain ⟨ew, h1, h2, -, h3, -⟩ := hspec
   rw [List.append_nil] at h1

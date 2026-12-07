@@ -49,6 +49,11 @@ inductive EExc where
   /-- `RecursionError("maximum recursion depth exceeded")`: a Python call found no frame left
   (`_Py_CheckRecursiveCallPy`, Python/ceval.c). -/
   | recursionError
+  /-- `RecursionError` from the C stack check (`_Py_CheckRecursiveCall`, Python/ceval.c:298-330,
+  reached through `PyObject_Str`, Objects/object.c:824, and calls from C into Python): its
+  message, "Stack overflow (used N kB)" and the caller's context, depends on the platform's
+  stack, so the model keeps the class and only that prefix. -/
+  | cStack
   /-- Not a Python exception: the model's loop fuel ran out. -/
   | fuel
   deriving Repr, DecidableEq, Inhabited
@@ -70,6 +75,7 @@ def EExc.cls : EExc → String
   | .assertionError _ => "AssertionError"
   | .decRaise c _ => c
   | .recursionError => "RecursionError"
+  | .cStack => "RecursionError"
   | .fuel => "<model fuel exhausted>"
 
 /-- `str(e)`. -/
@@ -77,6 +83,7 @@ def EExc.msg : EExc → Str
   | .hpe m | .invalidEw m | .valueError m | .assertionError m | .decRaise _ m => m
   | .indexError m | .unboundLocal m => S m
   | .recursionError => S "maximum recursion depth exceeded"
+  | .cStack => S "Stack overflow"
   | .fuel => []
 
 def strIndexError : EExc := .indexError "string index out of range"
