@@ -3,6 +3,8 @@ import PyLean.AsyncioLocks.Model
 import PyLean.AsyncioLocks.Lock
 import PyLean.AsyncioLocks.BoundedSem
 import PyLean.AsyncioLocks.Open
+import PyLean.AsyncioLocks.EventWake
+import PyLean.AsyncioLocks.SemConserve
 
 /-!
 asyncio's synchronization primitives (`Lib/asyncio/locks.py`) and queues
@@ -37,10 +39,10 @@ def entries : List Entry := [
     notes := "BoundedSemaphore(1): acquire; a waiter is woken by release(); a second release() is accepted while the permit is in flight; cancelling the woken waiter gives the permit back, so _value is 2. Computed on the FIFO loop (runLoop)." },
   { id := "asynciolocks-semaphore-conserve", pyFile := "Lib/asyncio/locks.py"
     pyFns := ["Semaphore.acquire", "Semaphore.release", "Semaphore._wake_up_next", "Semaphore.locked"]
-    statement := "For plain semaphores under every schedule: _value >= 0, and _value + waiters handed a permit + successful acquire()s = initial value + successful release()s."
-    source := "Semaphore docstring (locks.py:356-357); invariant"
-    status := .open, prop := ``SemConserve
-    notes := "Smoke-tested on 3.15.2 (20000 random programs). Needs a runAt_pres instance for the semaphore; the wake loop in acquire's finally carries fuel." },
+    statement := "For plain semaphores (Semaphore(v), v >= 0) under every schedule with cancellation: _value >= 0, and _value + waiters handed a permit + successful acquire()s = initial value + successful release()s; acquire() takes a permit at once exactly when _value != 0 and every waiter is cancelled, else appends one fresh pending future; release() adds one to _value when no waiter is pending, else hands True to the first pending waiter and leaves _value unchanged."
+    source := "Semaphore docstring (locks.py:356-357); invariant; locks.py:380-448"
+    status := .proven, prop := ``SemConserve, thm := some ``semConserve_proven
+    notes := "Smoke-tested on 3.15.2 (20000 random programs). Proof: runAt_pres instance (SemConserve.lean); the wake loop in acquire's outer finally gets fuel len(waiters)+1, which is shown to exceed the number of pending waiters, so modelFuel is unreachable." },
   { id := "asynciolocks-queue-count", pyFile := "Lib/asyncio/queues.py"
     pyFns := ["Queue.put", "Queue.put_nowait", "Queue.get", "Queue.get_nowait", "Queue.task_done",
       "Queue.join", "Queue.shutdown", "Queue.full"]
@@ -50,10 +52,10 @@ def entries : List Entry := [
     notes := "Smoke-tested on 3.15.2 (20000 random programs, all three queue kinds, shutdown both ways). Needs a runAt_pres instance for queues." },
   { id := "asynciolocks-event-no-lost-wakeup", pyFile := "Lib/asyncio/locks.py"
     pyFns := ["Event.set", "Event.clear", "Event.wait"]
-    statement := "Under every schedule, while an event is set every future in its _waiters is done."
-    source := "Event docstring (locks.py:159-165); invariant"
-    status := .open, prop := ``EventNoLostWakeup
-    notes := "Smoke-tested on 3.15.2 (20000 random programs). Needs a runAt_pres instance for events." }
+    statement := "Under every schedule with cancellation, while an event is set every future in its _waiters is done; set() leaves the flag true with every waiter done; wait() on a set event returns True without suspending, on a clear one appends one fresh pending future; clear() leaves the flag false and _waiters unchanged."
+    source := "Event docstring (locks.py:159-165), set docstring (:183-186); locks.py:182-216"
+    status := .proven, prop := ``EventNoLostWakeup, thm := some ``eventNoLostWakeup_proven
+    notes := "Smoke-tested on 3.15.2 (20000 random programs). Proof: runAt_pres instance (EventWake.lean). Event.is_set is `return self._value` (trivial)." }
 ]
 
 end PyLean.AsyncioLocks
