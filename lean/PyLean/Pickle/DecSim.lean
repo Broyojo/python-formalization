@@ -52,6 +52,10 @@ structure DR (p : PySt) (c : CSt) : Prop where
   /-- No key has gone to `memo_dict`, so `memo_len` is `len(memo)`. -/
   memoDict : c.memoDict = []
   memoLen : c.memoLen = p.memo.length
+  /-- The array holds every key it stores: `_Unpickler_ResizeMemoList` grows it first. -/
+  memoKeys : ∀ kv ∈ c.memo, kv.1 < c.memoSize
+  /-- The array never shrinks below `MEMO_SIZE`. -/
+  memoSize32 : 32 ≤ c.memoSize
   heap : c.heap = p.heap
   proto : c.proto = p.proto
   /-- Type invariant: a `bytes` object has at most `sys.maxsize` bytes. -/
