@@ -1,0 +1,112 @@
+id: threadingprims-condition-notify-timed-out-waiter
+title: "threading.Condition.notify() can spend its wakeup on a wait() that has timed out, leaving another waiter asleep (duplicate of gh-160414)"
+priority: P3
+kind: concurrency
+module: threadingprims
+status: duplicate
+duplicate_of: python/cpython#160414 (open; PR gh-160503 open)
+files: [Lib/threading.py]
+functions: ["Condition.wait", "Condition.notify", "Condition._release_save", "Condition._acquire_restore", "Condition._is_owned"]
+summary: |
+  Condition.wait(timeout) leaves its waiter lock in self._waiters after
+  waiter.acquire(True, timeout) (or waiter.acquire(False) for timeout <= 0) has failed, until it
+  has re-acquired the condition's lock and removed it in the finally block
+  (Lib/threading.py:366-378). A notify() that runs in that window (the notifier holds the lock,
+  so the timed-out thread is blocked in _acquire_restore) takes waiters[0], releases it,
+  counts it against n and removes it (:416-431). The timed-out wait() then returns False
+  (gotit is False; its remove raises ValueError, which is swallowed). notify(1) has woken no
+  thread whose wait() reports a wakeup, and a second waiter that was registered before the
+  notify() stays blocked.
+likelihood: |
+  Needs a timed wait whose timeout expires while another thread holds the condition's lock and
+  then calls notify(n) with n smaller than the number of waiters. Timed waits on a condition
+  shared by several waiters, with notify() rather than notify_all(), are common (queue-like
+  code, thread pools); the window is the time between the timeout and the re-acquire, which is
+  as long as any other thread holds the lock. Code that loops on a predicate and re-waits
+  recovers only if another notify() comes.
+maybe_intended: |
+  Possibly considered inherent to timeouts. But asyncio.Condition.wait handles the same case by
+  notifying another waiter when it leaves with an error after a notify may have picked it
+  (Lib/asyncio/locks.py:294-300), and the maintainers re-opened gh-160414 "for the pending fix"
+  (PR gh-160503: a timed-out wait() passes the notification on).
+reproducer: |
+  import threading, time
+
+  def trial():
+      cond = threading.Condition()
+      res = {}
+
+      def w1():
+          with cond:
+              res["w1"] = cond.wait(timeout=0.05)
+
+      def w2():
+          with cond:
+              res["w2"] = cond.wait()
+
+      a = threading.Thread(target=w1)
+      a.start()
+      while True:
+          with cond:
+              if len(cond._waiters) == 1:
+                  break
+          time.sleep(0.001)
+      b = threading.Thread(target=w2)
+      b.start()
+      while True:
+          with cond:
+              if len(cond._waiters) == 2:
+                  break
+          time.sleep(0.001)
+      with cond:
+          time.sleep(0.3)          # w1's timeout expires while we hold the lock
+          cond.notify(1)           # one waiter registered before this call must wake
+      a.join()
+      b.join(timeout=1.0)
+      lost = b.is_alive()
+      left = len(cond._waiters)
+      with cond:
+          cond.notify_all()
+      b.join()
+      return res.get("w1"), lost, left
+
+  ok = 0
+  for i in range(5):
+      w1, lost, left = trial()
+      print("w1 returned", w1, "| w2 still waiting 1 s after notify(1):", lost, "| waiters left:", left)
+      ok += (w1 is False and lost and left == 1)
+  if ok == 5:
+      print("REPRODUCED threadingprims-condition-notify-timed-out-waiter")
+expected: |
+  notify(1) wakes one waiting thread: either w1's wait() returns True, or w2 is woken.
+observed: |
+  python3 3.15.2: 5/5 trials: w1 returned False, w2 still waiting 1 s after notify(1), one
+  waiter left in _waiters. REPRODUCED.
+  main (vendor/cpython-main/python.exe, 3.16.0a2+dev c76d734): identical. REPRODUCED.
+promised_by: |
+  Condition.notify docstring (Lib/threading.py:404): "Wake up one or more threads waiting on
+  this condition, if any." Doc/library/threading.rst:1077: "By default, wake up one thread
+  waiting on this condition, if any." Condition.wait, Doc/library/threading.rst:1046-1047: "The
+  return value is True unless a given timeout expired, in which case it is False."
+cause: |
+  Lib/threading.py:366-378: a failed waiter.acquire leaves the waiter in _waiters until the
+  finally block re-acquires the lock; :416-431 cannot tell such a waiter from a sleeping one.
+possible_fix: |
+  PR gh-160503: when wait() times out but its waiter is gone from _waiters (notify already took
+  it), pass the notification on with self.notify(1) before returning; or return True in that
+  case (the wakeup did arrive).
+duplicates:
+  issues: ["#160414"]
+  queries: ["gh search issues --repo python/cpython Condition notify timeout lost wakeup (none)",
+            "gh search issues --repo python/cpython Condition wait timeout notify race (none)",
+            "gh search issues --repo python/cpython threading Condition notify timed out waiter (none)",
+            "gh search issues --repo python/cpython Condition notify (160414, 117470, 90968, 92530, ...)",
+            "gh search issues --repo python/cpython lost wakeup (112202 asyncio, others unrelated)",
+            "gh search issues --repo python/cpython Condition.wait timeout (none about this)"]
+  note: |
+    Duplicate of gh-160414 ("Possible lost notification in threading.Condition when a waiter
+    times out", open, re-opened for PR gh-160503). gh-92530 is the related KeyboardInterrupt
+    case (fixed by the except RuntimeError at :420-425). bugforge README has no threading entry.
+lean:
+  property: PyLean.ThreadingPrims.CondNoLostWakeup
+  theorem: PyLean.ThreadingPrims.condNoLostWakeup_refuted
