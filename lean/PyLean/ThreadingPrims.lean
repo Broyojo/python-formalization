@@ -48,26 +48,26 @@ def entries : List Entry := [
     statement := "Under every schedule every lock in a condition's _waiters is locked and the deque has no duplicates, and notify(n) by the lock holder releases and removes exactly the first min(n, len(_waiters)) waiter locks and returns None."
     source := "Condition.notify docstring (threading.py:403-410); invariant"
     status := .open, prop := ``CondNotifyExact
-    notes := "Smoke-tested on 3.15.2 (k untimed waiters, notify(n) wakes exactly min(n, k)). Needs the frame invariant described in ThreadingPrims/Open.lean." },
+    notes := "Smoke-tested on 3.15.2 (k untimed waiters, notify(n) wakes exactly min(n, k)). Still open. Missing: an invariant tying each waiter lock wl in a _waiters deque to the unique thread whose ctl stack holds wBlocked c wl or wTried c wl (parked on .acq wl or .tryW wl), with every such wl locked and its id above every cond lock (allocLock order), and a Guar lemma that a segment of thread t releases another thread's waiter lock only inside notifyLoop, together with its removal. With it, notifyLoop's lockRelease never raises, so the except RuntimeError (:420-425) is dead and the loop consumes exactly min(n, len) waiters." },
   { id := "threadingprims-condition-wakeup", pyFile := "Lib/threading.py"
     pyFns := ["Condition.wait", "Condition.notify"]
     statement := "Under every schedule, a thread blocked in Condition.wait() (no timeout) at waiter.acquire() can run exactly when its waiter is no longer in _waiters."
     source := "Condition.wait/notify docstrings (threading.py:331-431); invariant"
     status := .open, prop := ``CondWakeup
-    notes := "The untimed half of the refuted threadingprims-condition-no-lost-wakeup. Smoke-tested on 3.15.2. Needs the frame invariant described in ThreadingPrims/Open.lean." },
+    notes := "The untimed half of the refuted threadingprims-condition-no-lost-wakeup. Smoke-tested on 3.15.2. Still open; needs the waiter-lock ownership invariant of threadingprims-condition-notify-exact, plus: a thread parked at .acq wl under head frame wBlocked c wl has wl in _waiters iff wl is locked (wl leaves the deque only through notify, which releases it in the same segment, or through the thread's own removeWaiter after it ran)." },
   { id := "threadingprims-event-wakeup", pyFile := "Lib/threading.py"
     pyFns := ["Event.set", "Event.clear", "Event.wait"]
     statement := "Under every schedule, while an Event is set its condition has no registered waiter, so every thread blocked in its wait() can run (and that wait() returns True)."
     source := "Event.set docstring (threading.py:626-629); invariant"
     status := .open, prop := ``EventWakeup
-    notes := "Smoke-tested on 3.15.2 (k waiters, set() then optionally clear(): all return True). Needs the frame invariant of threadingprims-condition-wakeup." },
+    notes := "Smoke-tested on 3.15.2 (k waiters, set() then optionally clear(): all return True). Still open; needs the invariant of threadingprims-condition-wakeup, then: evSetBody's notifyAll empties the event condition's _waiters (fuel = length), and a waiter registers (evWaitBody's waitBegin) only while the flag is false under the condition lock." },
   { id := "threadingprims-barrier-state", pyFile := "Lib/threading.py"
     pyFns := ["Barrier.wait", "Barrier._enter", "Barrier._release", "Barrier._wait", "Barrier._exit",
       "Barrier.reset", "Barrier.abort", "Barrier._break"]
     statement := "Under every schedule every Barrier has 0 <= _count <= parties, _state in {0, 1, -1, -2}, and _count < parties while filling."
     source := "Barrier comments (threading.py:669-679); invariant"
     status := .open, prop := ``BarrierState
-    notes := "Smoke-tested on 3.15.2 with free-running threads (timeouts, reset, abort, raising actions), sampling under the lock. Needs a frame invariant for threads inside Barrier.wait (their count contribution)." }
+    notes := "Smoke-tested on 3.15.2 with free-running threads (timeouts, reset, abort, raising actions), sampling under the lock. Still open. Missing: (1) the ghost count _count = number of barWaitForWaited b frames over all threads' ctl stacks, which needs a per-segment accounting lemma through ret/barFinally (a park keeps the frames below and adds one barWaitForWaited exactly when barAfterEnter incremented; a finished finally decrements once); (2) from it, _count >= 0 at barFinally's decrement; (3) _state = 0 -> _count < parties, because barAfterEnter's last arrival runs barRelease (callAction, then state 1 or barBreak) in the same segment (callAction and notifyAll never park)." }
 ]
 
 end PyLean.ThreadingPrims

@@ -83,9 +83,9 @@ importsys-cache-roundtrip	refuted	Lib/importlib/_bootstrap_external.py	cache_fro
 importsys-cache-roundtrip-dotted	refuted	Lib/importlib/_bootstrap_external.py	cache_from_source,source_from_cache
 asynciolocks-lock-mutex	proven	Lib/asyncio/locks.py	Lock.acquire,Lock.release,Lock._wake_up_first
 asynciolocks-boundedsemaphore-bound	refuted	Lib/asyncio/locks.py	BoundedSemaphore.release,BoundedSemaphore.__init__,Semaphore.release,Semaphore._wake_up_next,Semaphore.acquire,Semaphore.locked
-asynciolocks-semaphore-conserve	open	Lib/asyncio/locks.py	Semaphore.acquire,Semaphore.release,Semaphore._wake_up_next,Semaphore.locked
-asynciolocks-queue-count	open	Lib/asyncio/queues.py	Queue.put,Queue.put_nowait,Queue.get,Queue.get_nowait,Queue.task_done,Queue.join,Queue.shutdown,Queue.full
-asynciolocks-event-no-lost-wakeup	open	Lib/asyncio/locks.py	Event.set,Event.clear,Event.wait
+asynciolocks-semaphore-conserve	proven	Lib/asyncio/locks.py	Semaphore.acquire,Semaphore.release,Semaphore._wake_up_next,Semaphore.locked
+asynciolocks-queue-count	proven	Lib/asyncio/queues.py	Queue.put,Queue.put_nowait,Queue.get,Queue.get_nowait,Queue.task_done,Queue.join,Queue.shutdown,Queue.full,Queue._get
+asynciolocks-event-no-lost-wakeup	proven	Lib/asyncio/locks.py	Event.set,Event.clear,Event.wait
 threadingprims-semaphore-conserve	proven	Lib/threading.py	Semaphore.__init__,Semaphore.acquire,Semaphore.release
 threadingprims-boundedsemaphore-bound	proven	Lib/threading.py	BoundedSemaphore.__init__,BoundedSemaphore.release
 threadingprims-condition-no-lost-wakeup	refuted	Lib/threading.py	Condition.wait,Condition.notify,Condition._is_owned,Condition._release_save,Condition._acquire_restore
