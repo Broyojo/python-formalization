@@ -3729,6 +3729,12 @@ textlibs-email-dot-atom	proven	Lib/email/_header_value_parser.py	get_dot_atom,ge
 textlibs-email-word	proven	Lib/email/_header_value_parser.py	get_word,get_atom,get_quoted_string,get_cfws
 textlibs-email-domain-literal	proven	Lib/email/_header_value_parser.py	get_domain_literal,_check_for_early_dl_end,get_dtext,get_fws,get_cfws
 textlibs-email-domain	proven	Lib/email/_header_value_parser.py	get_domain,get_dot_atom,get_atom,get_domain_literal,get_cfws
+textlibs-email-addr-spec	proven	Lib/email/_header_value_parser.py	get_addr_spec,get_local_part,get_dot_atom,get_word,get_domain,get_cfws
+textlibs-email-obs-route	proven	Lib/email/_header_value_parser.py	get_obs_route,get_domain
+textlibs-email-angle-addr	proven	Lib/email/_header_value_parser.py	get_angle_addr,get_addr_spec,get_obs_route,get_local_part,get_cfws
+textlibs-email-phrase	proven	Lib/email/_header_value_parser.py	get_phrase,get_word,get_atom,get_cfws
+textlibs-email-name-addr	proven	Lib/email/_header_value_parser.py	get_name_addr,get_display_name,get_phrase,get_angle_addr,get_cfws
+textlibs-email-mailbox	proven	Lib/email/_header_value_parser.py	get_mailbox,get_name_addr,get_addr_spec
 textlibs-email-angle-addr-rest	refuted	Lib/email/_header_value_parser.py	get_angle_addr
 textlibs-email-name-addr-rest	refuted	Lib/email/_header_value_parser.py	get_name_addr
 textlibs-email-mailbox-rest	refuted	Lib/email/_header_value_parser.py	get_mailbox
