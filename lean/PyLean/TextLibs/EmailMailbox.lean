@@ -139,22 +139,21 @@ def LpPlain : LP → Prop
 
 /-- `get_name_addr` refuses an addr-spec: its local part read as a display name is followed by
 `@`, and `get_angle_addr` refuses that. -/
-theorem na_addr (cfg : Cfg) (n : Nat) (a : Addr) (R : Str) (ha : a.Ok cfg R) (hp : LpPlain a.lp)
-    (hn : (a.text ++ R).length < n) :
-    ∃ e, getNameAddr cfg n (a.text ++ R) = .error e ∧ e.isHpe = true := by
-  obtain ⟨hl, hd⟩ := ha
-  have hV : headIs (fun c => isPhraseEnd c && c != 60) (64 :: (a.dom.text ++ R)) = true := by
+theorem na_lp (cfg : Cfg) (n : Nat) (p : LP) (Z : Str) (hl : p.Ok cfg (64 :: Z)) (hp : LpPlain p)
+    (hn : (p.text ++ 64 :: Z).length < n) :
+    ∃ e, getNameAddr cfg n (p.text ++ 64 :: Z) = .error e ∧ e.isHpe = true := by
+  have hV : headIs (fun c => isPhraseEnd c && c != 60) (64 :: Z) = true := by
     simp only [headIs]; decide
-  cases hlp : a.lp with
+  cases hlp : p with
   | runs pre w xs post =>
     rw [hlp] at hl hp
     obtain ⟨h1, h2, h3, h4, h5⟩ := hl
     have htext := runPieces_text post w xs
     have hjl := joinDots_len w xs h2.1 h3
-    have hlen : (a.text ++ R).length = (segsText pre).length + (joinDots w xs).length +
-        (segsText post).length + 1 + (a.dom.text ++ R).length := by
-      simp [Addr.text, hlp, LP.text]; omega
-    have hw : (runWord w xs post).Ok cfg (ppsText (runPieces xs post) ++ 64 :: (a.dom.text ++ R)) := by
+    have hlen : (p.text ++ 64 :: Z).length = (segsText pre).length + (joinDots w xs).length +
+        (segsText post).length + 1 + Z.length := by
+      simp [hlp, LP.text]; omega
+    have hw : (runWord w xs post).Ok cfg (ppsText (runPieces xs post) ++ 64 :: Z) := by
       refine ⟨atext_optNil h2, h2, ?_, ?_, ?_⟩
       · rcases h4 with h4 | ⟨e, he, hh⟩
         · left
@@ -165,7 +164,7 @@ theorem na_addr (cfg : Cfg) (n : Nat) (a : Addr) (R : Str) (ha : a.Ok cfg R) (hp
               simp only [joinDots]; exact startsWith_run h2 (.inr (dot_atomEnd _))
             rw [← this]; exact h4
         · right; refine ⟨e, ?_, hh⟩
-          have := congrArg (· ++ 64 :: (a.dom.text ++ R)) htext
+          have := congrArg (· ++ 64 :: Z) htext
           simp only [runWord, PW.text, segsText, List.nil_append, List.append_assoc] at this he ⊢
           rw [this]; exact he
       · cases xs with
@@ -175,7 +174,7 @@ theorem na_addr (cfg : Cfg) (n : Nat) (a : Addr) (R : Str) (ha : a.Ok cfg R) (hp
         cases xs with
         | nil => right; simp [runPieces, ppsText, headIs]; decide
         | cons y ys => right; simp [runPieces, ppsText, PP.text, headIs]; decide
-    have hps := runPieces_ok cfg post (64 :: (a.dom.text ++ R)) (by simp only [headIs]; decide) h5 xs h3 hp
+    have hps := runPieces_ok cfg post (64 :: Z) (by simp only [headIs]; decide) h5 xs h3 hp
     have hf : phraseFuel (runWord w xs post) (runPieces xs post) n := by
       refine ⟨?_, ?_, ?_⟩
       · simp only [runWord, PW.fuel, segsText, List.nil_append]
@@ -194,34 +193,42 @@ theorem na_addr (cfg : Cfg) (n : Nat) (a : Addr) (R : Str) (ha : a.Ok cfg R) (hp
         · simp [runWord, PW.text, segsText]
         · cases xs <;> simp [joinDots, runWord, PW.text, segsText]
     have e := nameAddrSpec_proven.2.2.2.2.2.2.2 cfg n pre (runWord w xs post) (runPieces xs post)
-      (64 :: (a.dom.text ++ R)) hpre rfl hw hps hf (by omega) hV
-    refine ⟨.hpe (S "expected angle-addr but found '" ++ 64 :: (a.dom.text ++ R) ++ S "'"), ?_, rfl⟩
-    have ht : a.text ++ R = segsText pre ++ (runWord w xs post).text ++ ppsText (runPieces xs post) ++
-        64 :: (a.dom.text ++ R) := by
-      simp only [Addr.text, hlp, LP.text, List.append_assoc]
+      (64 :: Z) hpre rfl hw hps hf (by omega) hV
+    refine ⟨.hpe (S "expected angle-addr but found '" ++ 64 :: Z ++ S "'"), ?_, rfl⟩
+    have ht : p.text ++ 64 :: Z = segsText pre ++ (runWord w xs post).text ++ ppsText (runPieces xs post) ++
+        64 :: Z := by
+      simp only [hlp, LP.text, List.append_assoc]
       rw [← List.append_assoc (runWord w xs post).text, htext]
       simp
-    rw [ht, e]
+    rw [← hlp, ht, e]
   | ew pre e post =>
     rw [hlp] at hl
     obtain ⟨h1, h2, ⟨t, h3⟩, h4⟩ := hl
-    have hlen : (a.text ++ R).length = (segsText pre).length + e.length + (segsText post).length + 1 +
-        (a.dom.text ++ R).length := by
-      simp [Addr.text, hlp, LP.text]; omega
-    have hw : (PW.ew [] e post).Ok cfg (ppsText [] ++ 64 :: (a.dom.text ++ R)) := by
+    have hlen : (p.text ++ 64 :: Z).length = (segsText pre).length + e.length + (segsText post).length + 1 +
+        Z.length := by
+      simp [hlp, LP.text]; omega
+    have hw : (PW.ew [] e post).Ok cfg (ppsText [] ++ 64 :: Z) := by
       obtain ⟨e', rfl⟩ := startsWith_eq_head h2
       exact ⟨.inl ⟨rfl, rfl⟩, h2, ⟨t, by simpa [ppsText] using h3⟩, by simpa [ppsText] using h4⟩
     have hpre : OptCfws pre (PW.ew [] e post).text := by
       obtain ⟨e', rfl⟩ := startsWith_eq_head h2
       exact optCfws_sameHead (by simp) (by simp [PW.text, segsText]) (by simp [PW.text, segsText]) h1
     have ex := nameAddrSpec_proven.2.2.2.2.2.2.2 cfg n pre (PW.ew [] e post) []
-      (64 :: (a.dom.text ++ R)) hpre rfl hw (.inr (by simp only [headIs]; decide))
+      (64 :: Z) hpre rfl hw (.inr (by simp only [headIs]; decide))
       ⟨by simp [PW.fuel, segsText]; omega, by simp; omega, by simp⟩ (by omega) hV
-    refine ⟨.hpe (S "expected angle-addr but found '" ++ 64 :: (a.dom.text ++ R) ++ S "'"), ?_, rfl⟩
-    have ht : a.text ++ R = segsText pre ++ (PW.ew [] e post).text ++ ppsText [] ++
-        64 :: (a.dom.text ++ R) := by
-      simp [Addr.text, hlp, LP.text, PW.text, segsText, ppsText]
-    rw [ht, ex]
+    refine ⟨.hpe (S "expected angle-addr but found '" ++ 64 :: Z ++ S "'"), ?_, rfl⟩
+    have ht : p.text ++ 64 :: Z = segsText pre ++ (PW.ew [] e post).text ++ ppsText [] ++
+        64 :: Z := by
+      simp [hlp, LP.text, PW.text, segsText, ppsText]
+    rw [← hlp, ht, ex]
+
+/-- `get_name_addr` refuses an addr-spec (`na_lp` before its domain). -/
+theorem na_addr (cfg : Cfg) (n : Nat) (a : Addr) (R : Str) (ha : a.Ok cfg R) (hp : LpPlain a.lp)
+    (hn : (a.text ++ R).length < n) :
+    ∃ e, getNameAddr cfg n (a.text ++ R) = .error e ∧ e.isHpe = true := by
+  have ht : a.text ++ R = a.lp.text ++ 64 :: (a.dom.text ++ R) := by simp [Addr.text]
+  rw [ht] at hn ⊢
+  exact na_lp cfg n a.lp (a.dom.text ++ R) ha.1 hp hn
 
 /-- An encoded-word local part with no domain, read as a display name with nothing after it:
 `get_name_addr` refuses it. -/

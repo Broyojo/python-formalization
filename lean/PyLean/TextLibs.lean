@@ -49,6 +49,7 @@ import PyLean.TextLibs.EmailDomain
 import PyLean.TextLibs.EmailAddrRest
 import PyLean.TextLibs.EmailAngle2
 import PyLean.TextLibs.EmailMailbox
+import PyLean.TextLibs.EmailPhrase2
 import PyLean.TextLibs.EmailValue
 import PyLean.TextLibs.ReEngineFast
 import PyLean.TextLibs.PlistDate
@@ -2579,21 +2580,21 @@ def entries : List Entry := [
     statement := "On '@d1,@d2,...,@dk' (each a [CFWS] dot-atom or domain literal) followed by V: V = ':' + Y gives Y and the ObsRoute of RouteComponentMarker, the first Domain, then ListSeparator, RouteComponentMarker and the Domain of each further one, and ValueTerminal(':', 'end-of-obs-route-marker'); V empty raises 'end of header while parsing obs-route'; V starting with a character other than ',' or ':' raises \"expected ':' marking end of obs-route but found '<V>'\"; a value starting with none of '@', ',' or CFWS (or empty) raises \"expected obs-route domain but found '<value>'\"."
     source := "docstring :1703-1707 (obs-route = obs-domain-list ':'; obs-domain-list = *(CFWS / ',') '@' domain *(',' [CFWS] ['@' domain])); :1709-1743", status := .proven
     prop := ``PyLean.TextLibs.Email.ObsRouteSpec, thm := some ``PyLean.TextLibs.Email.obsRouteSpec_proven
-    notes := "EmailAngle2.lean. Not yet pinned: the leading *(CFWS / ',') of the first loop (:1710-1716), and CFWS or an empty element after ',' in the second loop (:1725-1731)." }
+    notes := "EmailAngle2.lean. The full grammar (leading CFWS and commas, CFWS after ',', empty elements, a trailing ',') is textlibs-email-obs-route-full (EmailRoute.lean)." }
 ,
   { id := "textlibs-email-angle-addr", pyFile := "Lib/email/_header_value_parser.py"
     pyFns := ["get_angle_addr", "get_addr_spec", "get_obs_route", "get_local_part", "get_cfws"]
     statement := "For every _ew.decode and CFWS pre before '<': after the CFWS, a value not starting with '<' raises \"expected angle-addr but found '<value>'\"; '<>' gives the rest after it and the AngleAddr of pre's CFWSList, '<', '>' with the defect 'null addr-spec in angle-addr'; '<' addr-spec '>' post (addr-spec as textlibs-email-addr-spec) gives the rest and the AngleAddr of pre's CFWSList, '<', the AddrSpec, '>' and post's CFWSList; '<' addr-spec followed by a rest not starting with '>' gives that rest, no trailing CFWS, and the defect \"missing trailing '>' on angle-addr\"; '<' obs-route addr-spec '>' post gives the AngleAddr of pre's CFWSList, '<', the ObsRoute, the AddrSpec, '>', post's CFWSList with the defect 'obsolete route specification in angle-addr'; '<' followed by nothing or one of ) < : ; [ ] raises \"expected addr-spec or obs-route but found '<rest>'\"; a non-HeaderParseError of get_encoded_word after '<' propagates."
     source := "docstring :1746-1747 (angle-addr = [CFWS] '<' addr-spec '>' [CFWS] / obs-angle-addr; obs-angle-addr = [CFWS] '<' obs-route addr-spec '>' [CFWS]); :1750-1789", status := .proven
     prop := ``PyLean.TextLibs.Email.AngleAddrSpec, thm := some ``PyLean.TextLibs.Email.angleAddrSpec_proven
-    notes := "EmailAngle2.lean. Scope as textlibs-email-addr-spec: addr-specs whose local part takes no obs-local-part branch, the scope of the remainder defect refuted in textlibs-email-angle-addr-rest (gh-152519). Every branch of get_angle_addr is pinned: CFWS leader, '<' check, '<>', get_addr_spec success, HeaderParseError -> get_obs_route success and failure, other exceptions, '>' present or missing, trailing CFWS." }
+    notes := "EmailAngle2.lean. Scope as textlibs-email-addr-spec: addr-specs whose local part takes no obs-local-part branch, the scope of the remainder defect refuted in textlibs-email-angle-addr-rest (gh-152519). Every branch of get_angle_addr is pinned: CFWS leader, '<' check, '<>', get_addr_spec success, HeaderParseError -> get_obs_route success and failure, other exceptions, '>' present or missing, trailing CFWS. get_addr_spec failing after a route (:1775) and get_obs_route raising another exception: textlibs-email-angle-addr-route." }
 ,
   { id := "textlibs-email-phrase", pyFile := "Lib/email/_header_value_parser.py"
     pyFns := ["get_phrase", "get_word", "get_atom", "get_cfws"]
     statement := "For every _ew.decode, on a phrase of a first word (an atom [CFWS] atext [CFWS], or an encoded word get_encoded_word reads) followed by periods and atoms, ending at nothing or a PHRASE_ENDS character r: get_phrase returns r and the Phrase of the first word's Atom, DOT for each period and the Atom of each atom, with one ObsoleteHeaderDefect \"period in 'phrase'\" per period. A phrase starting with a period gives the same without a first word, the defects led by InvalidHeaderDefect 'phrase does not start with word'. A non-HeaderParseError of get_encoded_word on the first word propagates."
     source := "docstring :1448-1456 (phrase = 1*word / obs-phrase; obs-phrase = word *(word / '.' / CFWS); a phrase starting with CFWS and a dot is an InvalidHeaderDefect); :1459-1493", status := .proven
     prop := ``PyLean.TextLibs.Email.PhraseSpec, thm := some ``PyLean.TextLibs.Email.phraseSpec_proven
-    notes := "EmailPhrase.lean. Pinned: the first-word try/except (:1460-1465, both arms and the re-raise), the loop's end test (:1466), the period arm (:1467-1471), the word arm with the ew-after-ew check false (:1473-1483). Not yet pinned: quoted strings, encoded words after the first word (the EWWhiteSpaceTerminal splice, :1474-1483) and CFWS no word follows (:1484-1490)." }
+    notes := "EmailPhrase.lean. Pinned: the first-word try/except (:1460-1465, both arms and the re-raise), the loop's end test (:1466), the period arm (:1467-1471), the word arm with the ew-after-ew check false (:1473-1483). CFWS no word follows and the re-raise (:1484-1490): textlibs-email-phrase-cfws; the EWWhiteSpaceTerminal splice (:1474-1483): textlibs-email-phrase-ew-splice. Not yet pinned: quoted strings after the first word." }
 ,
   { id := "textlibs-email-name-addr", pyFile := "Lib/email/_header_value_parser.py"
     pyFns := ["get_name_addr", "get_display_name", "get_phrase", "get_angle_addr", "get_cfws"]
@@ -2607,7 +2608,7 @@ def entries : List Entry := [
     statement := "For every _ew.decode: whatever get_name_addr returns, get_mailbox returns in a Mailbox typed 'invalid-mailbox' exactly when the token holds an InvalidHeaderDefect (and so for CFWS and '<' addr-spec '>'); an addr-spec whose later local-part runs do not start with '=?' is refused by get_name_addr and gives the rest and the Mailbox of the AddrSpec; an encoded-word local part with no domain gives an 'invalid-mailbox' of the AddrSpec with 'addr-spec local part with no domain'; CFWS alone, or CFWS and a PHRASE_ENDS character other than '<' and backslash, raises \"expected mailbox but found '<value>'\"; a non-HeaderParseError of the first encoded word propagates."
     source := "docstring :1843 (mailbox = name-addr / addr-spec); :1842-1861", status := .proven
     prop := ``PyLean.TextLibs.Email.MailboxSpec, thm := some ``PyLean.TextLibs.Email.mailboxSpec_proven
-    notes := "EmailMailbox.lean. Scope as textlibs-email-addr-spec (gh-152519, refuted in textlibs-email-mailbox-rest). Not yet pinned: get_addr_spec raising another exception after get_name_addr refused (:1853)." }
+    notes := "EmailMailbox.lean. Scope as textlibs-email-addr-spec (gh-152519, refuted in textlibs-email-mailbox-rest). get_addr_spec raising another exception after get_name_addr refused (:1853): textlibs-email-mailbox-raise." }
 ,
   { id := "textlibs-email-angle-addr-rest", pyFile := "Lib/email/_header_value_parser.py"
     pyFns := ["get_angle_addr"]
@@ -2656,6 +2657,40 @@ def entries : List Entry := [
     prop := ``PyLean.TextLibs.Email.AddressRest, thm := some ``PyLean.TextLibs.Email.addressRest_refuted
     bug := some "textlibs-email-local-part-decoded-reparse"
     notes := "'=?utf-8?q?a=40evil.com=3E?=x': get_group raises HeaderParseError, get_mailbox returns the remainder '>x' (address_gt)." }
+,
+  { id := "textlibs-email-obs-route-full", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["get_obs_route", "get_domain", "get_cfws"]
+    statement := "For every _ew.decode, leading items ls (commas and CFWS runs), '@', a domain d, elements es (',' then optional CFWS then optional '@' domain; empty and CFWS-only elements included) and V: V = ':' + Y gives Y and the ObsRoute of ListSeparator/CFWSList per leading item, RouteComponentMarker, d's Domain, per element ListSeparator, its CFWSList and (with a domain) RouteComponentMarker and the Domain, then the end-of-obs-route-marker; V empty raises 'end of header while parsing obs-route'; V starting with neither ',' nor ':' raises \"expected ':' marking end of obs-route but found '<V>'\"; leading items followed by a value not starting with '@', ',' or CFWS raise \"expected obs-route domain but found '<value>'\"."
+    source := "docstring :1703-1704 (obs-domain-list = *(CFWS / \",\") \"@\" domain *(\",\" [CFWS] [\"@\" domain])); :1709-1743", status := .proven
+    prop := ``PyLean.TextLibs.Email.ObsRouteFullSpec, thm := some ``PyLean.TextLibs.Email.obsRouteFullSpec_proven
+    notes := "EmailRoute.lean. Smoke-tested on 3.15.2: ' ,(c), @a , , (x) ,@b:rest', ',@a,:x', '@a,', '@a, ', '@a,(c)', '@a ,x', '(c)x', ',,x'." }
+,
+  { id := "textlibs-email-angle-addr-route", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["get_angle_addr", "get_obs_route", "get_addr_spec", "get_domain"]
+    statement := "For every _ew.decode, CFWS before '<' and an obs-route of ObsRouteFullSpec followed by Y: Y an addr-spec, '>' and CFWS gives the AngleAddr of the CFWSList, '<', the ObsRoute, the AddrSpec, '>' and the CFWSList with 'obsolete route specification in angle-addr'; whatever get_addr_spec(Y) raises propagates (:1775), e.g. '<@a:>' raises \"Expected 'atom' or 'quoted-string' but found '>'\"; a route whose first domain is an encoded word on which _ew.decode raises another exception than HeaderParseError raises that exception (get_addr_spec refuses the route, get_obs_route raises, :1773 catches only HeaderParseError)."
+    source := "docstring :1746-1747 (obs-angle-addr = [CFWS] \"<\" obs-route addr-spec \">\" [CFWS]); :1766-1789", status := .proven
+    prop := ``PyLean.TextLibs.Email.AngleRouteSpec, thm := some ``PyLean.TextLibs.Email.angleRouteSpec_proven
+    notes := "EmailRoute.lean. Smoke-tested on 3.15.2: '<@a:>', '<@a: >', '<,@a,,@b:x@y>z'." }
+,
+  { id := "textlibs-email-mailbox-raise", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["get_mailbox", "get_name_addr", "get_addr_spec", "get_domain"]
+    statement := "For every _ew.decode, a local part p (later runs not starting with '=?'), '@', optional CFWS and an encoded word on which _ew.decode raises an exception e other than HeaderParseError: get_name_addr refuses with HeaderParseError (the '@' after the display name), get_addr_spec raises e from get_domain, and get_mailbox raises e (:1853, not swallowed into 'expected mailbox')."
+    source := "Lib/email/_header_value_parser.py:1849-1856 (only HeaderParseError is caught)", status := .proven
+    prop := ``PyLean.TextLibs.Email.MailboxRaiseSpec, thm := some ``PyLean.TextLibs.Email.mailboxRaiseSpec_proven }
+,
+  { id := "textlibs-email-phrase-cfws", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["get_phrase", "get_word", "get_cfws"]
+    statement := "For every _ew.decode, pieces after the first word that are atoms, periods, or CFWS followed by nothing or a special other than '\"' (e.g. 'a. (c).b'), before a rest that is empty or starts with PHRASE_ENDS: the Phrase holds the first word's Atom and DOT/Atom/CFWSList per piece, with \"period in 'phrase'\" per period and 'comment found without atom' per CFWS piece in order; pieces starting with a period or CFWS give the same without a first word, led by 'phrase does not start with word'; an encoded word (after optional CFWS) on which _ew.decode raises another exception than HeaderParseError raises it (:1489-1490)."
+    source := "docstring :1448-1456; :1466-1493", status := .proven
+    prop := ``PyLean.TextLibs.Email.PhraseCfwsSpec, thm := some ``PyLean.TextLibs.Email.phraseCfwsSpec_proven
+    notes := "EmailPhrase2.lean. Smoke-tested on 3.15.2: 'a. (c)', 'a. (c).b', 'a. (c) <x>', ' (c).a', '.(c) .a'. A HeaderParseError from get_word on a non-CFWS character is not reachable with these pieces: get_atom falls back to get_atext, which accepts any atext." }
+,
+  { id := "textlibs-email-phrase-ew-splice", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["get_phrase", "get_word"]
+    statement := "For every _ew.decode, two encoded words get_encoded_word reads separated by a whitespace run w and followed by CFWS and a rest that is empty or starts with PHRASE_ENDS: get_phrase gives a Phrase of two Atoms, the first [EncodedWord, EWWhiteSpaceTerminal(<the first atom>, 'fws')] in place of the CFWSList of w (:1474-1483), the second the second EncodedWord and the trailing CFWSList."
+    source := "Lib/email/_header_value_parser.py:1473-1483 ('linear ws between ews needs special handing'); RFC 2047 section 6.2", status := .proven
+    prop := ``PyLean.TextLibs.Email.PhraseEwSpliceSpec, thm := some ``PyLean.TextLibs.Email.phraseEwSpliceSpec_proven
+    notes := "EmailPhrase2.lean. Smoke-tested on 3.15.2: '=?utf-8?q?a?= =?utf-8?q?b?=' gives EWWhiteSpaceTerminal('a ') as the first atom's last element and str() 'ab'." }
 ,
   { id := "textlibs-email-value", pyFile := "Lib/email/_header_value_parser.py"
     pyFns := ["get_value", "get_quoted_string", "get_extended_attribute", "get_cfws"]
