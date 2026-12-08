@@ -18,7 +18,7 @@ it); each function here takes it and returns the new one.
 
 Identity. `ListSeparator` (:989-991) is the one terminal with `as_ew_allowed` and
 `syntactic_break` false; the parser makes no other terminal of token type `list-separator`,
-so that type identifies it. The sentinel `end_ew_not_allowed` (:2915) is `Item.endBlock`.
+so that type identifies it. The sentinel `end_ew_not_allowed` (:2916) is `Item.endBlock`.
 -/
 
 namespace PyLean.TextLibs.Email
@@ -128,7 +128,7 @@ def encodeUtf8 (esc : Bool) (s : Str) : FPy (List Nat) :=
         pure (utf8Of c ++ rest)
   go (s.length + 1) 0 s
 
-/-- `tstr.encode(encoding)` succeeds, for `encoding` `us-ascii` or `utf-8` (:2865, :2939). -/
+/-- `tstr.encode(encoding)` succeeds, for `encoding` `us-ascii` or `utf-8` (:2864, :2937). -/
 def encodable (enc : Str) (s : Str) : Bool :=
   if enc == S "utf-8" then !s.any isSurr else s.all (· < 128)
 
@@ -311,7 +311,7 @@ def refoldWithout (pol : Pol) (maxlen : Nat) : Nat → List Tok → List Str →
 
 /-! ## `_fold_as_ew`, :3065-3141 -/
 
-/-- The `while excess > 0` loop of :3129-3134: drop the last character until the encoded word
+/-- The `while excess > 0` loop of :3128-3133: drop the last character until the encoded word
 fits. -/
 def shrinkWord (cs : Str) (remaining : Nat) : Nat → Str → FPy (Str × Str)
   | 0, _ => throw (.base .fuel)
@@ -343,19 +343,10 @@ def ewLoop (maxlen chrome : Nat) (cs : Str) : Nat → Str → List Str → Nat �
     if toEnc.isEmpty then pure (lines, nle)
     else ewLoop maxlen chrome cs n toEnc (lines ++ [[32]]) 1
 
-/-- `_fold_as_ew(to_encode, lines, maxlen, last_ew, ew_combine_allowed, charset,
-last_word_is_ew)`: the new lines and the returned `last_ew`. -/
-def foldAsEw (cfg : Cfg) (fuel : Nat) (toEnc : Str) (lines : List Str) (maxlen : Nat)
-    (lastEw : Option Nat) (combine : Bool) (charset : Str) (lastWordIsEw : Bool) :
-    FPy (List Str × Option Nat) := do
-  let (toEnc, lines) ← match lastEw with
-    | some k =>
-      if combine then do
-        let last ← lastLine lines
-        let u ← lift (getUnstructured cfg fuel (last.drop k ++ toEnc))
-        pure (u.str, ← setLast lines (last.take k))
-      else plain toEnc lines
-    | none => plain toEnc lines
+/-- :3099-3141, after the first `if`/`elif` chain of `_fold_as_ew`: the trailing blank (:3099-3103),
+`new_last_ew` (:3104), the chrome check (:3106-3114), the chunk loop and the return value. -/
+def foldAsEwTail (fuel : Nat) (maxlen : Nat) (lastEw : Option Nat) (combine : Bool) (charset : Str)
+    (toEnc : Str) (lines : List Str) : FPy (List Str × Option Nat) := do
   let (toEnc, trailing) ← match toEnc.getLast? with
     | some c => pure (if isWsp c then (toEnc.dropLast, [c]) else (toEnc, []))
     | none => throw (.base strIndexError)
@@ -369,26 +360,44 @@ def foldAsEw (cfg : Cfg) (fuel : Nat) (toEnc : Str) (lines : List Str) (maxlen :
   let (lines, nle) ← ewLoop maxlen chrome encAs fuel toEnc lines nle
   let lines ← addLast lines trailing
   pure (lines, if combine then some nle else none)
-where
-  /-- The `elif last_word_is_ew` and `elif to_encode[0] in WSP` arms, :3080-3101. -/
-  plain (toEnc : Str) (lines : List Str) : FPy (Str × List Str) := do
-    if lastWordIsEw then
-      let last ← lastLine lines
-      let keep := rstripWsp last
-      let lead := last.drop keep.length
-      pure (lead ++ toEnc, ← setLast lines (keep ++ (if lead.isEmpty then [] else [32])))
-    else
-      match toEnc with
-      | c :: rest =>
-        if isWsp c then do
-          let last ← lastLine lines
-          let lines ← if last.length == maxlen then
-              let (nl, ls) := steal lines
-              pure (ls ++ [nl])
-            else pure lines
-          pure (rest, ← addLast lines [c])
-        else pure (toEnc, lines)
-      | [] => throw (.base strIndexError)
+
+/-- The `elif last_word_is_ew` and `elif to_encode[0] in WSP` arms of `_fold_as_ew`, :3080-3097,
+and the fall-through. -/
+def foldAsEwPlain (maxlen : Nat) (lastWordIsEw : Bool) (toEnc : Str) (lines : List Str) :
+    FPy (Str × List Str) := do
+  if lastWordIsEw then
+    let last ← lastLine lines
+    let keep := rstripWsp last
+    let lead := last.drop keep.length
+    pure (lead ++ toEnc, ← setLast lines (keep ++ (if lead.isEmpty then [] else [32])))
+  else
+    match toEnc with
+    | c :: rest =>
+      if isWsp c then do
+        let last ← lastLine lines
+        let lines ← if last.length == maxlen then
+            let (nl, ls) := steal lines
+            pure (ls ++ [nl])
+          else pure lines
+        pure (rest, ← addLast lines [c])
+      else pure (toEnc, lines)
+    | [] => throw (.base strIndexError)
+
+/-- `_fold_as_ew(to_encode, lines, maxlen, last_ew, ew_combine_allowed, charset,
+last_word_is_ew)`, :3065-3141: the new lines and the returned `last_ew`. The first arm
+(:3076-3079) decodes the previous encoded word with the new text through `get_unstructured`. -/
+def foldAsEw (cfg : Cfg) (fuel : Nat) (toEnc : Str) (lines : List Str) (maxlen : Nat)
+    (lastEw : Option Nat) (combine : Bool) (charset : Str) (lastWordIsEw : Bool) :
+    FPy (List Str × Option Nat) := do
+  let (toEnc, lines) ← match lastEw with
+    | some k =>
+      if combine then do
+        let last ← lastLine lines
+        let u ← lift (getUnstructured cfg fuel (last.drop k ++ toEnc))
+        pure (u.str, ← setLast lines (last.take k))
+      else foldAsEwPlain maxlen lastWordIsEw toEnc lines
+    | none => foldAsEwPlain maxlen lastWordIsEw toEnc lines
+  foldAsEwTail fuel maxlen lastEw combine charset toEnc lines
 
 /-! ## `_refold_with_ew`, :2906-3063 -/
 
@@ -414,7 +423,7 @@ def hasNl (s : Str) : Bool := s.any (fun c => c == 10 || c == 13)
 
 /-- `ValueTerminal(make_quoted_pairs(p), 'ptext')` on an element of a bare quoted string, and
 `ValueTerminal(make_parenthesis_pairs(p), 'ptext')` on a `ptext` element of a comment
-(:3028-3041). Both helpers start from `str(value)` (:100-108), so a token list contributes its
+(:3029-3042). Both helpers start from `str(value)` (:100-108), so a token list contributes its
 `str()` (an `EncodedWord` its decoded text) and an `EWWhiteSpaceTerminal` the empty string. -/
 def pairsOf (f : Str → Str) (p : Tok) : Tok := VT (f p.str) "ptext"
 
@@ -446,7 +455,7 @@ def foldCut (cfg : Cfg) (pol : Pol) : Nat → Tok → FPy Str
         pure (pol.linesep.intercalate ls ++ pol.linesep)
     pure (if pol.linesep.isEmpty then [] else s.take (s.length - pol.linesep.length))
 
-/-- The `while parts:` loop of `_refold_with_ew`, :2916-3061. -/
+/-- The `while parts:` loop of `_refold_with_ew`, :2918-3061. -/
 def refoldWith (cfg : Cfg) (pol : Pol) : Nat → List Item → List Str → WState → FPy (List Str)
   | 0, _, _, _ => throw (.base .fuel)
   | _ + 1, [], lines, _ => pure lines
@@ -467,7 +476,7 @@ def refoldWith (cfg : Cfg) (pol : Pol) : Nat → List Item → List Str → WSta
       | .node _ _ ks _ _ =>
         let st' := { st with want := false }
         if ks.any (fun x => !x.asEw) then
-          -- :2950-2972
+          -- :2950-2971
           let st' := { st' with lastEw := none }
           if part.synBreak then
             let enc ← foldCut cfg pol n part
@@ -483,7 +492,7 @@ def refoldWith (cfg : Cfg) (pol : Pol) : Nat → List Item → List Str → WSta
         else refoldWith cfg pol n (ks.map .t ++ parts) lines st'
       | .term .. =>
         if part.asEw then
-          -- :2977-2995
+          -- :2977-2997
           let lastEw := if st.lastEw.isSome && some charset != st.lastCharset &&
               (st.lastCharset == some (S "unknown-8bit") ||
                 st.lastCharset == some (S "utf-8") && charset != S "us-ascii") then none
@@ -495,7 +504,7 @@ def refoldWith (cfg : Cfg) (pol : Pol) : Nat → List Item → List Str → WSta
         else tailPart cfg pol n part tstr parts lines { st with lastEw := none, want := false }
     else tailPart cfg pol n part tstr parts lines { st with want := want }
 
-/-- :3003-3061, after the encoding decision. -/
+/-- :3005-3061, after the encoding decision. -/
 def tailPart (cfg : Cfg) (pol : Pol) : Nat → Tok → Str → List Item → List Str → WState →
     FPy (List Str)
   | 0, _, _, _, _, _ => throw (.base .fuel)
@@ -505,7 +514,7 @@ def tailPart (cfg : Cfg) (pol : Pol) : Nat → Tok → Str → List Item → Lis
     if tstr.length + last.length ≤ maxlen then
       return ← refoldWith cfg pol n parts (← setLast lines (last ++ tstr))
         { st with lastWordIsEw := st.lastWordIsEw && !hasNonWsp tstr }
-    -- :3013-3022
+    -- :3013-3021
     if part.synBreak && tstr.length + 1 ≤ maxlen then
       let (nl, ls) := steal lines
       if ← newlineOr part nl then
@@ -513,7 +522,7 @@ def tailPart (cfg : Cfg) (pol : Pol) : Nat → Tok → Str → List Item → Lis
           { st with lastWordIsEw := st.lastWordIsEw && !hasNonWsp (nl ++ tstr), lastEw := none }
     match part with
     | .node _ ty ks _ _ =>
-      -- :3023-3046
+      -- :3022-3047
       if ty == "bare-quoted-string" then
         let mid := ks.map (pairsOf makeQuotedPairs)
         let lines ← refoldWithout pol maxlen n ([dq] ++ mid ++ [dq]) lines
@@ -529,10 +538,10 @@ def tailPart (cfg : Cfg) (pol : Pol) : Nat → Tok → Str → List Item → Lis
         else refoldWith cfg pol n (newparts.map .t ++ parts) lines st
     | .term .. =>
       if part.asEw && st.blocked == 0 then
-        -- :3048-3052
+        -- :3048-3053
         refoldWith cfg pol n (.t part :: parts) lines { st with want := true }
       else
-        -- :3053-3061
+        -- :3054-3061
         let (nl, ls) := steal lines
         let lines ← if ← newlineOr part nl then pure (ls ++ [nl ++ tstr]) else addLast ls tstr
         refoldWith cfg pol n parts lines

@@ -5156,6 +5156,16 @@ EMAIL_FOLD_QPIECES = ["a", "x" * 30, "y" * 80, " ", " " * 40, "\t", "=?utf-8?q?_
                       "=?utf-8?q?a_b?=", "=?utf-8?b?w7g=?=", "\\\"", "\\\\", "\xe9", "\udcff", "(", ")", ","]
 
 
+# Last lines and text pieces for direct _fold_as_ew calls.
+EMAIL_FEW_LINES = ["", " ", "\t", "Subject:", "Subject: ", "Subject: x", "To: a,", "a  \t",
+                   "=?utf-8?q?a?=", "x =?utf-8?q?=C3=A9?=", "x =?utf-8?q?=C3=A9?= ", "=?utf-8?b?w7g=?=",
+                   "Subject: =?utf-8?q?a_b?=", "=?unknown-8bit?q?=FF?=", "x =?utf-8?q?a?=b", "y" * 77,
+                   "y" * 78, "y" * 66, "=?utf-8?q?bad"]
+EMAIL_FEW_PIECES = ["", " ", "\t", "a", "b c", "x" * 20, "y" * 70, "\xe9", "\xe9" * 30, "\u65e5\u672c",
+                    "\U0001F600", "\udcff", "\ud800", " \xe9 ", "  a", "a  ", "=?utf-8?q?a?=", "?=", "_",
+                    "\x00", "\n"]
+
+
 class _FoldHang(Exception):
     pass
 
@@ -5183,7 +5193,47 @@ class EmailFoldArea:
         return h
 
     @classmethod
+    def fold_as_ew(cls, c):
+        lines = [txt(l) for l in c["lines"]]
+        old = _signal.signal(_signal.SIGALRM, _fold_alarm)
+        _signal.setitimer(_signal.ITIMER_REAL, 0.25)
+        try:
+            try:
+                r = HVP._fold_as_ew(txt(c["te"]), lines, c["maxlen"], c["lew"], c["comb"],
+                                    txt(c["cs"]), c["lwe"])
+                return {"r": [[cps(l) for l in lines], r]}
+            except _FoldHang:
+                return {"hang": True}
+            except MemoryError:
+                return {"hang": True}
+            except Exception as e:
+                return {"err": email_exc_j(e)}
+        finally:
+            _signal.setitimer(_signal.ITIMER_REAL, 0)
+            _signal.signal(_signal.SIGALRM, old)
+
+    @classmethod
+    def gen_fold_as_ew(cls, r):
+        """A direct _fold_as_ew call (:3065-3141): every arm of its prelude (combine with the
+        previous encoded word, the last_word_is_ew whitespace move, a leading blank, on a full
+        line or not), the trailing blank, the max_line_length check and the chunk loop."""
+        last = r.choice(EMAIL_FEW_LINES)
+        if r.random() < 0.3:
+            last = last + r.choice(["x", " ", "\t", "a b "]) * r.randint(0, 40)
+        lines = [r.choice(["", "To: a", "x "]) for _ in range(r.randint(0, 2))] + [last]
+        maxlen = r.choice([1, 5, 12, 13, 14, 15, 16, 18, 20, 21, 22, 25, 30, 40, 78, 78, 100,
+                           len(last), len(last), len(last) + 1, len(last) + 13, len(last) + 20])
+        pos = [i for i in range(len(last)) if last.startswith("=?", i)]
+        lew = r.choice([None, None, r.randint(0, len(last) + 2)] + pos * 3)
+        te = "".join(r.choice(EMAIL_FEW_PIECES) for _ in range(r.randint(0, 4)))
+        return {"lines": [cps(l) for l in lines], "maxlen": maxlen, "lew": lew,
+                "comb": r.random() < 0.6, "cs": cps(r.choice(["us-ascii", "utf-8", "unknown-8bit"])),
+                "lwe": r.random() < 0.4, "te": cps(te)}
+
+    @classmethod
     def fold(cls, c):
+        if c["fn"] == "emailfold._fold_as_ew":
+            return cls.fold_as_ew(c)
         tree = EMAIL_FOLD_PARSERS[c["fn"][10:]](txt(c["v"]))
         if email_has_mp(tree):
             return None
@@ -5208,22 +5258,35 @@ class EmailFoldArea:
         while True:
             fn = r.choice(list(EMAIL_FOLD_PARSERS) + ["get_unstructured", "get_address_list"] * 3)
             x = r.random()
-            if x < 0.2:
+            if x < 0.3:
+                fn = "_fold_as_ew"
+                c = cls.gen_fold_as_ew(r)
+                v = ""
+            elif x < 0.4:
+                # A comment inside a display name, too long for the line: :3034-3041.
+                fn = "get_address_list"
+                v = ("B" + r.choice(["", "ob", " x"]) + " (" +
+                     " ".join(r.choice(["c", "cc", "c" * 12, "\\(", "\xe9"]) for _ in range(r.randint(1, 12))) +
+                     r.choice(["", " "]) + ") <a@b>" + r.choice(["", ", d@e"]))
+            elif x < 0.55:
                 o, c_ = r.choice([('"', '"'), ('(', ')')])
                 q = "".join(r.choice(EMAIL_FOLD_QPIECES) for _ in range(r.randint(1, 8)))
                 if o == '(':
                     q = q.replace("(", "").replace(")", "")
                 v = (r.choice(["", "Bob ", "B\xf8b ", "a@b "]) + o + q + c_ +
                      r.choice(["@c", " <a@b>", "", "@c, d@e", " x"]))
-            elif x < 0.6:
+            elif x < 0.8:
                 v = "".join(r.choice(EMAIL_FOLD_WORDS) + r.choice(["", " ", ",", ", ", " "])
                             for _ in range(r.randint(1, 8)))
             else:
                 v = email_text(r, r.choice([3, 6, 10, 16]))
-            c = {"mod": "textlibs", "fn": "emailfold." + fn, "v": cps(v), "maxd": 4300,
-                 "name": cps(r.choice(EMAIL_FOLD_NAMES)),
-                 "mll": r.choice([0, 78, 78, 78, 10, 12, 13, 14, 15, 16, 18, 20, 22, 25, 30, 40, 60, 100]),
-                 "utf8": r.random() < 0.3, "ls": cps(r.choice(["\n", "\r\n", "\r\n", "\r"]))}
+            if fn == "_fold_as_ew":
+                c.update({"mod": "textlibs", "fn": "emailfold._fold_as_ew", "maxd": 4300})
+            else:
+                c = {"mod": "textlibs", "fn": "emailfold." + fn, "v": cps(v), "maxd": 4300,
+                     "name": cps(r.choice(EMAIL_FOLD_NAMES)),
+                     "mll": r.choice([0, 78, 78, 78, 10, 12, 13, 14, 15, 16, 18, 20, 22, 25, 30, 40, 60, 100]),
+                     "utf8": r.random() < 0.3, "ls": cps(r.choice(["\n", "\r\n", "\r\n", "\r"]))}
             table = {}
             orig = _EW.decode
 

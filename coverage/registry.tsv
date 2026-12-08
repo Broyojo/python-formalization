@@ -3756,6 +3756,9 @@ textlibs-email-fold-steal	proven	Lib/email/_header_value_parser.py	_steal_traili
 textlibs-email-fold-without	proven	Lib/email/_header_value_parser.py	_refold_without_ew
 textlibs-email-fold-empty-ew	refuted	Lib/email/_header_value_parser.py	_fold_as_ew,_refold_with_ew,_refold_parse_tree,TokenList.fold
 textlibs-email-fold-bare-lf-utf8	refuted	Lib/email/_header_value_parser.py	_refold_parse_tree,_refold_without_ew
+textlibs-email-fold-as-ew	proven	Lib/email/_header_value_parser.py	_fold_as_ew
+textlibs-email-refold-with	proven	Lib/email/_header_value_parser.py	_refold_with_ew
+textlibs-email-fold-comment-parens-ew	refuted	Lib/email/_header_value_parser.py	_refold_with_ew,_fold_as_ew
 textlibs-email-phrase-splice-cases	proven	Lib/email/_header_value_parser.py	get_phrase
 textlibs-plist-loads-binary-invalid-only	proven	Lib/plistlib.py	loads,load,_BinaryPlistParser.parse,_BinaryPlistParser._read_object,_BinaryPlistParser._get_size,_BinaryPlistParser._read,_BinaryPlistParser._read_ints,_BinaryPlistParser._read_refs,InvalidFileException.__init__
 textlibs-plist-loads-nesting-depth	refuted	Lib/plistlib.py	_BinaryPlistParser._read_object,_BinaryPlistParser.parse

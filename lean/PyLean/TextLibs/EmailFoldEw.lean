@@ -1,0 +1,728 @@
+import PyLean.TextLibs.EmailFoldSpec
+
+/-!
+`_fold_as_ew` (Lib/email/_header_value_parser.py:3065-3141, CPython 3.15.2) over all inputs.
+
+Its docstring (:3066-3074): "If there is already an encoded word in the last line of lines
+(indicated by a non-None value for last_ew) and ew_combine_allowed is true, decode the existing
+ew, combine it with to_encode, and re-encode. Otherwise, encode to_encode. In either case, split
+to_encode as necessary so that the encoded segments fit within maxlen." and "Return the new value
+for last_ew, or None if ew_combine_allowed is False."
+
+`Words` and `LoopOut` say what the chunk loop (:3116-3139) writes, without running it: the text
+is cut into consecutive pieces, each piece is written as `_ew.encode(piece)`, the first on the
+current line (or on a new line when the current one has no room for the chrome), every later one
+on a new line `' '`, and each piece is the longest prefix of what is left, of at most
+`text_space` characters, whose encoded word fits the room left on its line (the shrink loop,
+:3128-3133).
+-/
+
+namespace PyLean.TextLibs.Email
+
+open PyLean.UnicodeObj
+
+/-! ## What the chunk loop writes -/
+
+/-- The piece `w` (encoded as `e`) the shrink loop takes from `rest` with `room` columns left
+and `space = room - chrome` (:3125-3133): a prefix of `rest` of at most `space` characters whose
+encoded word fits, and every longer prefix within `space` has an encoded word that does not fit. -/
+def Picks (cs : Str) (space room : Nat) (rest w e : Str) : Prop :=
+  w = rest.take w.length ∧ w.length ≤ space ∧ ewEncode cs w = .ok e ∧ e.length ≤ room ∧
+  ∀ j, w.length < j → j ≤ space → j ≤ rest.length →
+    ∃ e', ewEncode cs (rest.take j) = .ok e' ∧ room < e'.length
+
+/-- `Words cs maxlen chrome room rest es`: the encoded words `es` the loop writes for `rest`, the
+first with `room` columns left on its line, each later one on a new line `' '` (so with
+`maxlen - 1` columns left). -/
+def Words (cs : Str) (maxlen chrome : Nat) : Nat → Str → List Str → Prop
+  | _, _, [] => False
+  | room, rest, [e] => Picks cs (room - chrome) room rest rest e
+  | room, rest, e :: e' :: es => ∃ w, w.length < rest.length ∧ Picks cs (room - chrome) room rest w e ∧
+      Words cs maxlen chrome (maxlen - 1) (rest.drop w.length) (e' :: es)
+
+/-- What the `while to_encode:` loop (:3116-3139) does to `lines` for the text `toEnc`, with
+`new_last_ew = nle` on entry: nothing for an empty text; otherwise, when the last line has no room
+beyond the chrome (`text_space <= 0`, :3119-3123) a new line starts with the blank stolen from
+the last line, or `' '`; the encoded words `e :: es` are written, the first after the last line,
+each later one on a new line `' '` (:3137-3139); `new_last_ew` is the start of the last of them. -/
+def LoopOut (maxlen chrome : Nat) (cs : Str) (lines : List Str) (nle : Nat) (toEnc : Str)
+    (out : List Str) (nle' : Nat) : Prop :=
+  if toEnc = [] then out = lines ∧ nle' = nle else
+  let last := lines.getLast?.getD []
+  let full := decide (maxlen ≤ last.length + chrome)
+  let start := if full then (steal lines).2 else lines.dropLast
+  let l := if full then (if (steal lines).1 = [] then [32] else (steal lines).1) else last
+  let n0 := if full then l.length else nle
+  ∃ e es, Words cs maxlen chrome (maxlen - l.length) toEnc (e :: es) ∧
+    out = start ++ [l ++ e] ++ es.map (fun x => [32] ++ x) ∧ nle' = (if es = [] then n0 else 1)
+
+/-- What `_fold_as_ew` does after its first `if`/`elif` chain, from the lines `ls` and the text
+`t` that chain leaves: `t[-1]` raises `IndexError` on an empty text (so `t` is not empty); a
+trailing blank is kept out of the encoded words and written after them (:3099-3103); the chrome
+check passed (:3112-3114); the chunk loop wrote `LoopOut`; `last_ew` is returned only when
+combining is allowed (:3141). -/
+def AfterPrelude (maxlen : Nat) (charset : Str) (lastEw : Option Nat) (combine : Bool)
+    (ls : List Str) (t : Str) (out : List Str) (r : Option Nat) : Prop :=
+  t ≠ [] ∧
+  let c := t.getLast?.getD 0
+  let body := if isWsp c then t.dropLast else t
+  let trail := if isWsp c then [c] else []
+  let encAs := if charset = S "us-ascii" then S "utf-8" else charset
+  encAs.length + 8 < maxlen ∧
+  ∃ out0 nle', LoopOut maxlen (encAs.length + 7) encAs ls (lastEw.getD (ls.getLast?.getD []).length)
+      body out0 nle' ∧
+    out = out0.dropLast ++ [(out0.getLast?.getD []) ++ trail] ∧ r = (if combine then some nle' else none)
+
+/-! ## The shrink loop -/
+
+theorem take_take_le {α} (l : List α) {i j : Nat} (h : i ≤ j) : (l.take j).take i = l.take i := by
+  rw [List.take_take]; congr 1; omega
+
+theorem shrinkWord_spec (cs : Str) (room : Nat) : ∀ (k : Nat) (w w' e : Str),
+    shrinkWord cs room k w = .ok (w', e) →
+    w' = w.take w'.length ∧ ewEncode cs w' = .ok e ∧ e.length ≤ room ∧
+    ∀ j, w'.length < j → j ≤ w.length → ∃ e', ewEncode cs (w.take j) = .ok e' ∧ room < e'.length
+  | 0, _, _, _, h => by simp [shrinkWord] at h
+  | k + 1, w, w', e, h => by
+    unfold shrinkWord at h
+    cases hE : ewEncode cs w with
+    | error x => simp [hE, bind, Except.bind] at h
+    | ok ew =>
+      simp only [hE, bind, Except.bind] at h
+      by_cases hl : ew.length > room
+      · simp only [hl, ↓reduceIte] at h
+        obtain ⟨h1, h2, h3, h4⟩ := shrinkWord_spec cs room k w.dropLast w' e h
+        have hlen : w'.length ≤ w.length - 1 := by
+          have := congrArg List.length h1
+          simp only [List.length_take, List.length_dropLast] at this
+          omega
+        have hdl : ∀ i, i ≤ w.length - 1 → w.dropLast.take i = w.take i := by
+          intro i hi
+          rw [List.dropLast_eq_take, take_take_le _ hi]
+        refine ⟨?_, h2, h3, ?_⟩
+        · rw [← hdl _ hlen]; exact h1
+        · intro j hj hjw
+          by_cases hj' : j ≤ w.length - 1
+          · have := h4 j hj (by simp [List.length_dropLast]; omega)
+            rwa [hdl _ hj'] at this
+          · have : j = w.length := by omega
+            subst this
+            exact ⟨ew, by simpa using hE, hl⟩
+      · simp only [hl, ↓reduceIte, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h
+        refine ⟨by simp, hE, by omega, ?_⟩
+        intro j hj hjw
+        omega
+
+/-! ## The chunk loop -/
+
+theorem steal_fst_len (lines : List Str) : (steal lines).1.length ≤ 1 := by
+  unfold steal
+  split
+  · split
+    · split <;> simp
+    · simp
+  · simp
+
+theorem steal_snd_ne (lines : List Str) (l : Str) : (steal lines).2 ++ [l] ≠ [] := by simp
+
+/-- The loop when the last line has room beyond the chrome. -/
+theorem ewLoop_room (maxlen chrome : Nat) (cs : Str) (hc : chrome + 1 < maxlen) :
+    ∀ (fuel : Nat) (toEnc : Str) (lines : List Str) (nle : Nat) (out : List Str) (nle' : Nat),
+    toEnc ≠ [] → lines ≠ [] → (lines.getLast?.getD []).length + chrome < maxlen →
+    ewLoop maxlen chrome cs fuel toEnc lines nle = .ok (out, nle') →
+    ∃ e es, Words cs maxlen chrome (maxlen - (lines.getLast?.getD []).length) toEnc (e :: es) ∧
+      out = lines.dropLast ++ [(lines.getLast?.getD []) ++ e] ++ es.map (fun x => [32] ++ x) ∧
+      nle' = (if es = [] then nle else 1)
+  | 0, _, _, _, _, _, _, _, _, h => by simp [ewLoop] at h
+  | f + 1, toEnc, lines, nle, out, nle', hte, hne, hroom, h => by
+    obtain ⟨c, cs', rfl⟩ := List.exists_cons_of_ne_nil hte
+    generalize hlast : lines.getLast?.getD [] = last at hroom ⊢
+    unfold ewLoop at h
+    simp only [lastLine_ok hne, hlast, bind, Except.bind] at h
+    have hts : ¬ ((maxlen : Int) - (last.length : Int) - (chrome : Int) ≤ 0) := by omega
+    simp only [hts, ↓reduceIte] at h
+    generalize hw0 : List.take ((maxlen : Int) - (last.length : Int) - (chrome : Int)).toNat (c :: cs') = w0 at h
+    have hw0' : List.take (maxlen - last.length - chrome) (c :: cs') = w0 := by
+      rw [← hw0]; try (congr 1; omega)
+    clear hw0
+    split at h
+    · cases h
+    · rename_i p hsw
+      obtain ⟨w, ew⟩ := p
+      obtain ⟨s1, s2, s3, s4⟩ := shrinkWord_spec cs _ _ w0 w ew hsw
+      have hwlen : w.length ≤ w0.length := by
+        have := congrArg List.length s1; simp at this; omega
+      have hw0len : w0.length = min (maxlen - last.length - chrome) (cs'.length + 1) := by
+        rw [← hw0']; simp
+      have hle : w.length ≤ maxlen - last.length - chrome := by omega
+      have hpre : w = (c :: cs').take w.length :=
+        s1.trans (by rw [← hw0', take_take_le _ hle])
+      have hpick : Picks cs (maxlen - last.length - chrome) (maxlen - last.length) (c :: cs') w ew := by
+        refine ⟨hpre, hle, s2, ?_, ?_⟩
+        · omega
+        · intro j hj hjs hjr
+          have := s4 j hj (by rw [hw0len]; simp at hjr; omega)
+          rw [← hw0', take_take_le _ hjs] at this
+          obtain ⟨e', he', hl'⟩ := this
+          exact ⟨e', he', by omega⟩
+      split at h
+      · simp [throw, throwThe, MonadExceptOf.throw] at h
+      · rename_i hemp
+        simp only [setLast_ok hne] at h
+        split at h
+        · rename_i hdone
+          simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+          obtain ⟨rfl, rfl⟩ := h
+          have hweq : w = c :: cs' := by
+            rw [hpre]; exact List.take_of_length_le (by simpa using hdone)
+          refine ⟨ew, [], ?_, by simp, by simp⟩
+          simp only [Words]
+          rw [hweq] at hpick; exact hpick
+        · rename_i hdone
+          have hne' : (c :: cs').drop w.length ≠ [] := by simp at hdone ⊢; omega
+          obtain ⟨e2, es2, hW, hout, hn⟩ := ewLoop_room maxlen chrome cs hc f _ _ 1 out nle' hne'
+            (by simp) (by simp; omega) h
+          refine ⟨ew, e2 :: es2, ?_, ?_, ?_⟩
+          · simp only [Words]
+            refine ⟨w, by simp at hdone ⊢; omega, hpick, ?_⟩
+            simpa using hW
+          · rw [hout]; simp
+          · simp [hn]
+
+/-- Every run of the loop that returns, from non-empty lines, wrote `LoopOut`. -/
+theorem ewLoop_spec (maxlen chrome : Nat) (cs : Str) (hc : chrome + 1 < maxlen) (fuel : Nat)
+    (toEnc : Str) (lines : List Str) (nle : Nat) (out : List Str) (nle' : Nat) (hne : lines ≠ [])
+    (h : ewLoop maxlen chrome cs fuel toEnc lines nle = .ok (out, nle')) :
+    LoopOut maxlen chrome cs lines nle toEnc out nle' := by
+  unfold LoopOut
+  by_cases hte : toEnc = []
+  · subst hte
+    cases fuel with
+    | zero => simp [ewLoop] at h
+    | succ f =>
+      simp only [ewLoop, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+      simp [h.1, h.2]
+  · simp only [hte, ↓reduceIte]
+    generalize hlast : lines.getLast?.getD [] = last
+    by_cases hfull : maxlen ≤ last.length + chrome
+    · simp only [hfull, decide_true, ↓reduceIte]
+      cases fuel with
+      | zero => simp [ewLoop] at h
+      | succ f =>
+        obtain ⟨c, cs', rfl⟩ := List.exists_cons_of_ne_nil hte
+        unfold ewLoop at h
+        simp only [lastLine_ok hne, hlast, bind, Except.bind] at h
+        have hts : ((maxlen : Int) - (last.length : Int) - (chrome : Int) ≤ 0) := by omega
+        simp only [hts, ↓reduceIte] at h
+        rcases hst : steal lines with ⟨nl, ls⟩
+        have hnl := steal_fst_len lines
+        rw [hst] at hnl
+        simp only [hst] at h ⊢
+        have hl : (if nl = [] then [32] else nl).length ≤ 1 := by split <;> simp_all
+        have hlsimp : (if nl.isEmpty = true then [32] else nl) = (if nl = [] then [32] else nl) := by
+          simp [List.isEmpty_iff]
+        rw [hlsimp] at h
+        obtain ⟨e, es, hW, hout, hn⟩ := ewLoop_room maxlen chrome cs hc f _ _ _ out nle' hte
+          (by simp) (by simp; omega) h
+        refine ⟨e, es, by simpa using hW, by rw [hout]; simp, by simpa using hn⟩
+    · simp only [hfull, decide_false, Bool.false_eq_true, ↓reduceIte]
+      obtain ⟨e, es, hW, hout, hn⟩ := ewLoop_room maxlen chrome cs hc fuel _ _ _ out nle' hte hne
+        (by rw [hlast]; omega) h
+      rw [hlast] at hW hout
+      exact ⟨e, es, hW, hout, hn⟩
+
+theorem loopOut_ne {maxlen chrome : Nat} {cs : Str} {lines : List Str} {nle : Nat} {toEnc : Str}
+    {out : List Str} {nle' : Nat} (hne : lines ≠ []) (h : LoopOut maxlen chrome cs lines nle toEnc out nle') :
+    out ≠ [] := by
+  unfold LoopOut at h
+  split at h
+  · rw [h.1]; exact hne
+  · obtain ⟨e, es, _, hout, _⟩ := h
+    rw [hout]; simp
+
+/-! ## After the prelude -/
+
+theorem foldAsEwTail_spec (fuel maxlen : Nat) (lastEw : Option Nat) (combine : Bool) (charset t : Str)
+    (ls out : List Str) (r : Option Nat) (hne : ls ≠ [])
+    (h : foldAsEwTail fuel maxlen lastEw combine charset t ls = .ok (out, r)) :
+    AfterPrelude maxlen charset lastEw combine ls t out r := by
+  unfold foldAsEwTail at h
+  cases hl : t.getLast? with
+  | none => simp [hl, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+  | some c =>
+    have ht : t ≠ [] := by rintro rfl; simp at hl
+    refine ⟨ht, ?_⟩
+    have hE' : (if (charset == S "us-ascii") = true then S "utf-8" else charset) =
+        (if charset = S "us-ascii" then S "utf-8" else charset) := by simp
+    cases lastEw <;>
+      simp only [hl, Option.getD_some, Option.getD_none, lastLine_ok hne, bind, Except.bind, pure,
+        Except.pure, hE'] at h ⊢
+    all_goals
+      generalize (if charset = S "us-ascii" then S "utf-8" else charset) = encAs at h ⊢
+      by_cases hch : encAs.length + 7 + 1 ≥ maxlen
+      · simp [hch, throw, throwThe, MonadExceptOf.throw] at h
+      · simp only [hch, ↓reduceIte] at h
+        refine ⟨by omega, ?_⟩
+        have hc1 : encAs.length + 7 + 1 < maxlen := by omega
+        split at h
+        · cases h
+        · rename_i p hloop
+          obtain ⟨out0, nle'⟩ := p
+          have hlo := ewLoop_spec maxlen _ _ hc1 fuel _ ls _ out0 nle' hne hloop
+          have hne0 := loopOut_ne hne hlo
+          refine ⟨out0, nle', ?_, ?_⟩
+          · by_cases hw : isWsp c = true <;> simpa [hw] using hlo
+          · by_cases hw : isWsp c = true <;>
+              simp [hw, addLast, lastLine_ok hne0, setLast_ok hne0, bind, Except.bind] at h <;>
+              exact ⟨by simp [hw, ← h.1], by simp [← h.2]⟩
+
+/-! ## Encoding succeeds without surrogates, and one character fits in 12 -/
+
+theorem encodeUtf8_go_ok (esc : Bool) (s : Str) : ∀ (cs : Str) (f i : Nat), cs.length < f →
+    cs.all (fun c => !isSurr c) = true → encodeUtf8.go esc s f i cs = .ok (cs.flatMap utf8Of)
+  | [], f + 1, _, _, _ => rfl
+  | c :: cs, f + 1, i, hf, h => by
+    have hc : isSurr c = false := by simp at h; simpa using h.1
+    have hcs : cs.all (fun c => !isSurr c) = true := by simp at h ⊢; exact h.2
+    unfold encodeUtf8.go
+    simp only [hc, Bool.false_eq_true, ↓reduceIte,
+      encodeUtf8_go_ok esc s cs f (i + 1) (by simp at hf; omega) hcs, bind, Except.bind, pure,
+      Except.pure, List.flatMap_cons]
+  | _ :: _, 0, _, hf, _ => by simp at hf
+
+theorem ewEncode_ok (cs s : Str) (h : s.all (fun c => !isSurr c) = true) :
+    ∃ e, ewEncode cs s = .ok e := by
+  simp only [ewEncode, encodeUtf8, encodeUtf8_go_ok _ s s (s.length + 1) 0 (by omega) h, bind, Except.bind, pure,
+    Except.pure]
+  exact ⟨_, rfl⟩
+
+theorem ewEncode_nil (cs : Str) : ∃ e, ewEncode cs [] = .ok e ∧ e.length = cs.length + 7 := by
+  refine ⟨_, rfl, ?_⟩
+  simp [ewEncode, encodeUtf8, encodeUtf8.go, lenQ, lenB, encodeQ, S]
+
+theorem qByte_len (b : Nat) : (qByte b).length ≤ 3 := by
+  unfold qByte; split
+  · simp
+  · split <;> simp
+
+theorem encodeQ_len : ∀ bs : List Nat, (encodeQ bs).length ≤ 3 * bs.length
+  | [] => by simp [encodeQ]
+  | b :: bs => by
+    have := encodeQ_len bs
+    have := qByte_len b
+    simp only [encodeQ, List.flatMap_cons, List.length_append, List.length_cons] at *
+    omega
+
+theorem b64_len : ∀ bs : List Nat, (b64 bs).length ≤ 4 * ((bs.length + 2) / 3)
+  | a :: b :: c :: rest => by
+    have := b64_len rest
+    simp only [b64, List.length_append, List.length_cons, List.length_nil] at *
+    omega
+  | [a, b] => by simp [b64]
+  | [a] => by simp [b64]
+  | [] => by simp [b64]
+
+theorem utf8Of_len (c : Nat) : (utf8Of c).length ≤ 4 := by
+  unfold utf8Of; split
+  · simp
+  · split
+    · simp
+    · split <;> simp
+
+/-- A single character other than a surrogate encodes to at most chrome + 12 characters. -/
+theorem ewEncode_one (cs : Str) (c : Nat) (hc : isSurr c = false) :
+    ∃ e, ewEncode cs [c] = .ok e ∧ e.length ≤ cs.length + 7 + 12 := by
+  have hg := encodeUtf8_go_ok (cs == S "unknown-8bit") [c] [c] 2 0 (by simp) (by simp [hc])
+  refine ⟨_, by simp only [ewEncode, encodeUtf8, List.length_singleton, hg, bind, Except.bind]; rfl, ?_⟩
+  have hu := utf8Of_len c
+  have hq := encodeQ_len (utf8Of c)
+  have hb := b64_len (utf8Of c)
+  simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, encodeB, S] at hq hb ⊢
+  split
+  · simp; omega
+  · simp
+    have : (b64 (utf8Of c)).length ≤ 8 := by
+      have : (utf8Of c).length + 2 ≤ 6 := by omega
+      have : ((utf8Of c).length + 2) / 3 ≤ 2 := by omega
+      omega
+    omega
+
+/-! ## The loop returns -/
+
+theorem all_take {p : Nat → Bool} {s : Str} (h : s.all p = true) (n : Nat) : (s.take n).all p = true := by
+  rw [List.all_eq_true] at h ⊢
+  exact fun x hx => h x (List.mem_of_mem_take hx)
+
+theorem all_drop {p : Nat → Bool} {s : Str} (h : s.all p = true) (n : Nat) : (s.drop n).all p = true := by
+  rw [List.all_eq_true] at h ⊢
+  exact fun x hx => h x (List.mem_of_mem_drop hx)
+
+theorem shrinkWord_ok (cs : Str) (room : Nat) (hroom : cs.length + 7 ≤ room) :
+    ∀ (k : Nat) (w : Str), w.length < k → w.all (fun c => !isSurr c) = true →
+      ∃ r, shrinkWord cs room k w = .ok r
+  | 0, _, hk, _ => absurd hk (by omega)
+  | k + 1, w, hk, hs => by
+    obtain ⟨e, he⟩ := ewEncode_ok cs w hs
+    unfold shrinkWord
+    simp only [he, bind, Except.bind]
+    by_cases hl : e.length > room
+    · simp only [hl, ↓reduceIte]
+      have hw : w ≠ [] := by
+        rintro rfl
+        obtain ⟨e0, he0, hl0⟩ := ewEncode_nil cs
+        rw [he0] at he; simp only [Except.ok.injEq] at he; rw [← he] at hl; omega
+      have hpos : 0 < w.length := by
+        cases w with
+        | nil => exact absurd rfl hw
+        | cons _ _ => simp
+      refine shrinkWord_ok cs room hroom k w.dropLast (by simp; omega) ?_
+      rw [List.dropLast_eq_take]; exact all_take hs _
+    · simp only [hl, ↓reduceIte]; exact ⟨_, rfl⟩
+
+/-- With room for the chrome and 13 more columns after a `' '`, the loop returns for every text
+without surrogates, given one step per character and two more. -/
+theorem ewLoop_ok_room (maxlen : Nat) (cs : Str) (hc : cs.length + 7 + 13 ≤ maxlen) :
+    ∀ (fuel : Nat) (toEnc : Str) (lines : List Str) (nle : Nat), lines ≠ [] →
+      toEnc.all (fun c => !isSurr c) = true →
+      (lines.getLast?.getD []).length + cs.length + 7 < maxlen →
+      toEnc.length + (if lines.getLast?.getD [] = [32] then 1 else 2) ≤ fuel →
+      ∃ res, ewLoop maxlen (cs.length + 7) cs fuel toEnc lines nle = .ok res
+  | 0, _, _, _, _, _, _, hf => by split at hf <;> omega
+  | f + 1, [], lines, nle, _, _, _, _ => ⟨_, rfl⟩
+  | f + 1, c :: cs', lines, nle, hne, hs, hroom, hf => by
+    generalize hlast : lines.getLast?.getD [] = last at hroom hf
+    unfold ewLoop
+    simp only [lastLine_ok hne, hlast, bind, Except.bind]
+    have hts : ¬ ((maxlen : Int) - (last.length : Int) - ((cs.length + 7 : Nat) : Int) ≤ 0) := by omega
+    simp only [hts, ↓reduceIte]
+    generalize hw0 : List.take ((maxlen : Int) - (last.length : Int) - ((cs.length + 7 : Nat) : Int)).toNat (c :: cs') = w0
+    have hw0' : List.take (maxlen - last.length - (cs.length + 7)) (c :: cs') = w0 := by
+      rw [← hw0]; try (congr 1; omega)
+    have hs0 : w0.all (fun c => !isSurr c) = true := by rw [← hw0']; exact all_take hs _
+    obtain ⟨p, hp⟩ := shrinkWord_ok cs ((maxlen : Int) - (last.length : Int)).toNat (by omega)
+      (w0.length + 1) w0 (by omega) hs0
+    obtain ⟨w, ew⟩ := p
+    obtain ⟨s1, s2, s3, s4⟩ := shrinkWord_spec cs _ _ w0 w ew hp
+    have hw0len : w0.length = min (maxlen - last.length - (cs.length + 7)) (cs'.length + 1) := by
+      rw [← hw0']; simp
+    -- after a lone ' ' the first character always fits, so the piece is not empty
+    have hprog : last = [32] → w ≠ [] := by
+      rintro rfl rfl
+      have hc0 : isSurr c = false := by simp at hs; simpa using hs.1
+      obtain ⟨e1, he1, hl1⟩ := ewEncode_one cs c hc0
+      obtain ⟨e', he', hl'⟩ := s4 1 (by simp) (by rw [hw0len]; simp; omega)
+      have : w0.take 1 = [c] := by rw [← hw0', take_take_le _ (by simp; omega)]; simp
+      rw [this, he1] at he'; cases he'
+      simp at hl'; omega
+    rw [hp]
+    simp only
+    split
+    · rename_i hemp
+      simp at hemp
+      exact absurd hemp.1 (hprog hemp.2)
+    · simp only [setLast_ok hne]
+      split
+      · exact ⟨_, rfl⟩
+      · rename_i hdone
+        have hwlen : w.length ≤ cs'.length + 1 := by
+          have := congrArg List.length s1; simp at this; omega
+        refine ewLoop_ok_room maxlen cs hc f _ _ 1 (by simp) (all_drop hs _) (by simp; omega) ?_
+        simp only [List.getLast?_append, List.getLast?_singleton, Option.some_or, Option.getD_some,
+          ↓reduceIte, List.length_drop, List.length_cons]
+        by_cases hl : last = [32]
+        · have hw := hprog hl
+          have hpos : 0 < w.length := by
+            cases w with
+            | nil => exact absurd rfl hw
+            | cons _ _ => simp
+          simp [hl] at hf; omega
+        · simp [hl] at hf; omega
+
+theorem ewLoop_ok (maxlen : Nat) (cs : Str) (hc : cs.length + 7 + 13 ≤ maxlen) (fuel : Nat)
+    (toEnc : Str) (lines : List Str) (nle : Nat) (hne : lines ≠ [])
+    (hs : toEnc.all (fun c => !isSurr c) = true) (hf : toEnc.length + 3 ≤ fuel) :
+    ∃ res, ewLoop maxlen (cs.length + 7) cs fuel toEnc lines nle = .ok res := by
+  generalize hlast : lines.getLast?.getD [] = last
+  by_cases hroom : last.length + cs.length + 7 < maxlen
+  · exact ewLoop_ok_room maxlen cs hc fuel toEnc lines nle hne hs (by rw [hlast]; omega)
+      (by rw [hlast]; split <;> omega)
+  · obtain ⟨f, rfl⟩ : ∃ f, fuel = f + 1 := ⟨fuel - 1, by omega⟩
+    cases toEnc with
+    | nil => exact ⟨_, rfl⟩
+    | cons c cs' =>
+      unfold ewLoop
+      simp only [lastLine_ok hne, hlast, bind, Except.bind]
+      have hts : ((maxlen : Int) - (last.length : Int) - ((cs.length + 7 : Nat) : Int) ≤ 0) := by omega
+      simp only [hts, ↓reduceIte]
+      rcases hst : steal lines with ⟨nl, ls⟩
+      have hnl := steal_fst_len lines
+      rw [hst] at hnl
+      simp only [hst]
+      refine ewLoop_ok_room maxlen cs hc f _ _ _ (by simp) hs ?_ ?_
+      · by_cases hn : nl.isEmpty = true <;> simp_all <;> omega
+      · by_cases hn : nl.isEmpty = true <;> simp_all <;> (try split) <;> omega
+
+/-! ## The prelude -/
+
+theorem lead_wsp (last : Str) : ∀ c ∈ last.drop (rstripWsp last).length, isWsp c = true := by
+  intro c hc
+  have e : last = (last.reverse.dropWhile isWsp).reverse ++ (last.reverse.takeWhile isWsp).reverse := by
+    rw [← List.reverse_append, List.takeWhile_append_dropWhile, List.reverse_reverse]
+  have hr : rstripWsp last = (last.reverse.dropWhile isWsp).reverse := rfl
+  have hB : ∀ x ∈ (last.reverse.takeWhile isWsp).reverse, isWsp x = true := by
+    intro x hx; exact List.all_eq_true.mp List.all_takeWhile x (List.mem_reverse.mp hx)
+  rw [hr] at hc
+  generalize (last.reverse.dropWhile isWsp).reverse = A at e hc
+  generalize (last.reverse.takeWhile isWsp).reverse = B at e hB
+  subst e
+  rw [List.drop_left] at hc
+  exact hB c hc
+
+theorem plain_lwe (maxlen : Nat) (toEnc : Str) (lines : List Str) (hne : lines ≠ []) :
+    foldAsEwPlain maxlen true toEnc lines =
+      let last := lines.getLast?.getD []
+      let keep := rstripWsp last
+      let lead := last.drop keep.length
+      .ok (lead ++ toEnc, lines.dropLast ++ [keep ++ (if lead = [] then [] else [32])]) := by
+  simp [foldAsEwPlain, lastLine_ok hne, setLast_ok hne, bind, Except.bind, pure, Except.pure]
+
+theorem plain_wsp (maxlen : Nat) (c : Nat) (rest : Str) (lines : List Str) (hne : lines ≠ [])
+    (hc : isWsp c = true) :
+    foldAsEwPlain maxlen false (c :: rest) lines =
+      let last := lines.getLast?.getD []
+      let ls1 := if last.length = maxlen then (steal lines).2 ++ [(steal lines).1] else lines
+      .ok (rest, ls1.dropLast ++ [(ls1.getLast?.getD []) ++ [c]]) := by
+  simp only [foldAsEwPlain, hc, Bool.false_eq_true, ↓reduceIte, lastLine_ok hne, bind, Except.bind,
+    beq_iff_eq]
+  by_cases hm : (lines.getLast?.getD []).length = maxlen
+  · simp only [hm, ↓reduceIte, pure, Except.pure, addLast]
+    rcases hst : steal lines with ⟨nl, ls⟩
+    simp [lastLine_ok (show ls ++ [nl] ≠ [] by simp), setLast_ok (show ls ++ [nl] ≠ [] by simp),
+      bind, Except.bind]
+  · simp [hm, pure, Except.pure, addLast, lastLine_ok hne, setLast_ok hne, bind, Except.bind]
+
+theorem plain_other (maxlen : Nat) (c : Nat) (rest : Str) (lines : List Str) (hc : isWsp c = false) :
+    foldAsEwPlain maxlen false (c :: rest) lines = .ok (c :: rest, lines) := by
+  simp [foldAsEwPlain, hc, pure, Except.pure]
+
+/-! ## The statement -/
+
+/-- `_fold_as_ew(to_encode, lines, maxlen, last_ew, ew_combine_allowed, charset,
+last_word_is_ew)` over all inputs, `lines` not empty (`_refold_parse_tree` starts it as `['']`,
+:2851, and nothing removes the last line):
+
+1. Combining (:3076-3079): with `last_ew = k` and combining allowed, the text from column `k` of
+   the last line (the previous encoded word) and `to_encode` are decoded together by
+   `get_unstructured` and written again as encoded words starting at column `k`.
+2. After an encoded word (:3080-3089): the blanks ending the last line are moved into the text to
+   encode, and one `' '` stays when there were any (white space between two encoded words is
+   dropped when decoding).
+3. A leading blank (:3090-3097) stays unencoded on the current line; on a full line
+   (`len(lines[-1]) == maxlen`) it starts a new line, after the blank stolen from the old one.
+4. Otherwise `to_encode` is encoded as it is.
+In 1-4, `AfterPrelude`: a trailing blank stays unencoded after the encoded words, and the words
+are `LoopOut`: consecutive pieces of the text, each the longest that fits its line, the first on
+the current line when it has room beyond the chrome, every later one on a new line `' '`.
+5. `to_encode[0]` and `to_encode[-1]` raise `IndexError` on an empty text (:3090, :3100), and a
+   `maxlen` with no room for the chrome and one character raises
+   `HeaderParseError("max_line_length is too small to fit an encoded word")` (:3112-3114).
+6. For a text with a character other than a blank and no surrogate, without combining, with
+   room for the chrome and 13 more columns, and fuel for one step per character (the model's
+   loops; CPython has none), it returns. -/
+def FoldAsEwSpec : Prop :=
+  (∀ (cfg : Cfg) (fuel : Nat) (toEnc : Str) (lines : List Str) (maxlen k : Nat) (charset : Str)
+      (lwe : Bool) (out : List Str) (r : Option Nat),
+    lines ≠ [] → foldAsEw cfg fuel toEnc lines maxlen (some k) true charset lwe = .ok (out, r) →
+    ∃ u, getUnstructured cfg fuel ((lines.getLast?.getD []).drop k ++ toEnc) = .ok u ∧
+      AfterPrelude maxlen charset (some k) true
+        (lines.dropLast ++ [(lines.getLast?.getD []).take k]) u.str out r) ∧
+  (∀ (cfg : Cfg) (fuel : Nat) (toEnc : Str) (lines : List Str) (maxlen : Nat) (lastEw : Option Nat)
+      (combine : Bool) (charset : Str) (out : List Str) (r : Option Nat),
+    lines ≠ [] → (lastEw = none ∨ combine = false) →
+    foldAsEw cfg fuel toEnc lines maxlen lastEw combine charset true = .ok (out, r) →
+    let last := lines.getLast?.getD []
+    let lead := last.drop (rstripWsp last).length
+    AfterPrelude maxlen charset lastEw combine
+      (lines.dropLast ++ [rstripWsp last ++ (if lead = [] then [] else [32])]) (lead ++ toEnc) out r) ∧
+  (∀ (cfg : Cfg) (fuel : Nat) (c : Nat) (rest : Str) (lines : List Str) (maxlen : Nat)
+      (lastEw : Option Nat) (combine : Bool) (charset : Str) (out : List Str) (r : Option Nat),
+    lines ≠ [] → (lastEw = none ∨ combine = false) → isWsp c = true →
+    foldAsEw cfg fuel (c :: rest) lines maxlen lastEw combine charset false = .ok (out, r) →
+    let last := lines.getLast?.getD []
+    let ls1 := if last.length = maxlen then (steal lines).2 ++ [(steal lines).1] else lines
+    AfterPrelude maxlen charset lastEw combine (ls1.dropLast ++ [(ls1.getLast?.getD []) ++ [c]])
+      rest out r) ∧
+  (∀ (cfg : Cfg) (fuel : Nat) (c : Nat) (rest : Str) (lines : List Str) (maxlen : Nat)
+      (lastEw : Option Nat) (combine : Bool) (charset : Str) (out : List Str) (r : Option Nat),
+    lines ≠ [] → (lastEw = none ∨ combine = false) → isWsp c = false →
+    foldAsEw cfg fuel (c :: rest) lines maxlen lastEw combine charset false = .ok (out, r) →
+    AfterPrelude maxlen charset lastEw combine lines (c :: rest) out r) ∧
+  (∀ (cfg : Cfg) (fuel : Nat) (lines : List Str) (maxlen : Nat) (lastEw : Option Nat)
+      (combine : Bool) (charset : Str),
+    (lastEw = none ∨ combine = false) →
+    foldAsEw cfg fuel [] lines maxlen lastEw combine charset false = .error (.base strIndexError)) ∧
+  (∀ (cfg : Cfg) (fuel : Nat) (c : Nat) (lines : List Str) (maxlen : Nat) (lastEw : Option Nat)
+      (combine : Bool) (charset : Str),
+    lines ≠ [] → (lastEw = none ∨ combine = false) → isWsp c = true →
+    foldAsEw cfg fuel [c] lines maxlen lastEw combine charset false = .error (.base strIndexError)) ∧
+  (∀ (cfg : Cfg) (fuel : Nat) (toEnc : Str) (lines : List Str) (maxlen : Nat) (lastEw : Option Nat)
+      (combine : Bool) (charset : Str) (lwe : Bool),
+    lines ≠ [] → (lastEw = none ∨ combine = false) → toEnc.any (fun c => !isWsp c) = true →
+    maxlen ≤ (if charset = S "us-ascii" then S "utf-8" else charset).length + 8 →
+    foldAsEw cfg fuel toEnc lines maxlen lastEw combine charset lwe =
+      .error (.base (.hpe (S "max_line_length is too small to fit an encoded word")))) ∧
+  (∀ (cfg : Cfg) (fuel : Nat) (toEnc : Str) (lines : List Str) (maxlen : Nat) (lastEw : Option Nat)
+      (combine : Bool) (charset : Str) (lwe : Bool),
+    lines ≠ [] → (lastEw = none ∨ combine = false) → toEnc.any (fun c => !isWsp c) = true →
+    toEnc.all (fun c => !isSurr c) = true →
+    (if charset = S "us-ascii" then S "utf-8" else charset).length + 20 ≤ maxlen →
+    (lines.getLast?.getD []).length + toEnc.length + 3 ≤ fuel →
+    ∃ res, foldAsEw cfg fuel toEnc lines maxlen lastEw combine charset lwe = .ok res)
+
+/-- Without combining, `_fold_as_ew` is its plain prelude followed by the tail. -/
+theorem foldAsEw_plain (cfg : Cfg) (fuel : Nat) (toEnc : Str) (lines : List Str) (maxlen : Nat)
+    (lastEw : Option Nat) (combine : Bool) (charset : Str) (lwe : Bool)
+    (h : lastEw = none ∨ combine = false) :
+    foldAsEw cfg fuel toEnc lines maxlen lastEw combine charset lwe =
+      (do let (t, ls) ← foldAsEwPlain maxlen lwe toEnc lines
+          foldAsEwTail fuel maxlen lastEw combine charset t ls) := by
+  rcases h with rfl | rfl
+  · rfl
+  · cases lastEw <;> rfl
+
+theorem tail_hpe (fuel maxlen : Nat) (lastEw : Option Nat) (combine : Bool) (charset t : Str)
+    (ls : List Str) (hne : ls ≠ []) (ht : t ≠ [])
+    (hm : maxlen ≤ (if charset = S "us-ascii" then S "utf-8" else charset).length + 8) :
+    foldAsEwTail fuel maxlen lastEw combine charset t ls =
+      .error (.base (.hpe (S "max_line_length is too small to fit an encoded word"))) := by
+  obtain ⟨c, hc⟩ : ∃ c, t.getLast? = some c := by
+    cases h : t.getLast? with
+    | none => simp at h; exact absurd h ht
+    | some c => exact ⟨c, rfl⟩
+  have hE' : (if (charset == S "us-ascii") = true then S "utf-8" else charset) =
+      (if charset = S "us-ascii" then S "utf-8" else charset) := by simp
+  unfold foldAsEwTail
+  cases lastEw <;>
+    simp only [hc, lastLine_ok hne, bind, Except.bind, pure, Except.pure, hE'] <;>
+    simp [show (if charset = S "us-ascii" then S "utf-8" else charset).length + 7 + 1 ≥ maxlen by omega,
+      throw, throwThe, MonadExceptOf.throw]
+
+theorem tail_ok (fuel maxlen : Nat) (lastEw : Option Nat) (combine : Bool) (charset t : Str)
+    (ls : List Str) (hne : ls ≠ []) (ht : t ≠ []) (hs : t.all (fun c => !isSurr c) = true)
+    (hm : (if charset = S "us-ascii" then S "utf-8" else charset).length + 20 ≤ maxlen)
+    (hf : t.length + 3 ≤ fuel) :
+    ∃ res, foldAsEwTail fuel maxlen lastEw combine charset t ls = .ok res := by
+  obtain ⟨c, hc⟩ : ∃ c, t.getLast? = some c := by
+    cases h : t.getLast? with
+    | none => simp at h; exact absurd h ht
+    | some c => exact ⟨c, rfl⟩
+  have hE' : (if (charset == S "us-ascii") = true then S "utf-8" else charset) =
+      (if charset = S "us-ascii" then S "utf-8" else charset) := by simp
+  have hbody : ∀ b : Str, (b = t ∨ b = t.dropLast) → ∀ nle,
+      ∃ res, ewLoop maxlen ((if charset = S "us-ascii" then S "utf-8" else charset).length + 7)
+        (if charset = S "us-ascii" then S "utf-8" else charset) fuel b ls nle = .ok res := by
+    intro b hb nle
+    have hbs : b.all (fun c => !isSurr c) = true := by
+      rcases hb with rfl | rfl
+      · exact hs
+      · rw [List.dropLast_eq_take]; exact all_take hs _
+    have hbl : b.length ≤ t.length := by rcases hb with rfl | rfl <;> simp
+    exact ewLoop_ok maxlen _ (by omega) fuel b ls nle hne hbs (by omega)
+  unfold foldAsEwTail
+  cases lastEw <;>
+    simp only [hc, lastLine_ok hne, bind, Except.bind, pure, Except.pure, hE']
+  all_goals
+    generalize hE : (if charset = S "us-ascii" then S "utf-8" else charset) = encAs at hbody hm
+    have hch : ¬ (encAs.length + 7 + 1 ≥ maxlen) := by omega
+    simp only [hch, ↓reduceIte]
+    by_cases hw : isWsp c = true
+    · simp only [hw, ↓reduceIte]
+      split
+      · rename_i e heq
+        obtain ⟨res, hres⟩ := hbody t.dropLast (Or.inr rfl) _
+        rw [hres] at heq; cases heq
+      · rename_i p heq
+        obtain ⟨out0, n0⟩ := p
+        have hne0 := loopOut_ne hne (ewLoop_spec maxlen _ _ (by omega) _ _ _ _ out0 n0 hne heq)
+        simp [addLast, lastLine_ok hne0, setLast_ok hne0, bind, Except.bind]
+    · simp only [hw, Bool.false_eq_true, ↓reduceIte]
+      split
+      · rename_i e heq
+        obtain ⟨res, hres⟩ := hbody t (Or.inl rfl) _
+        rw [hres] at heq; cases heq
+      · rename_i p heq
+        obtain ⟨out0, n0⟩ := p
+        have hne0 := loopOut_ne hne (ewLoop_spec maxlen _ _ (by omega) _ _ _ _ out0 n0 hne heq)
+        simp [addLast, lastLine_ok hne0, setLast_ok hne0, bind, Except.bind]
+
+theorem any_ne {p : Nat → Bool} {s : Str} (h : s.any p = true) : s ≠ [] := by
+  rintro rfl; simp at h
+
+theorem foldAsEwSpec_proven : FoldAsEwSpec := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro cfg fuel toEnc lines maxlen k charset lwe out r hne h
+    simp only [foldAsEw, ↓reduceIte, lastLine_ok hne, bind, Except.bind, lift] at h
+    cases hu : getUnstructured cfg fuel ((lines.getLast?.getD []).drop k ++ toEnc) with
+    | error e => simp [hu, Except.mapError] at h
+    | ok u =>
+      simp only [hu, Except.mapError, setLast_ok hne, pure, Except.pure] at h
+      exact ⟨u, rfl, foldAsEwTail_spec _ _ _ _ _ _ _ _ _ (by simp) h⟩
+  · intro cfg fuel toEnc lines maxlen lastEw combine charset out r hne hc h
+    rw [foldAsEw_plain _ _ _ _ _ _ _ _ _ hc, plain_lwe _ _ _ hne] at h
+    exact foldAsEwTail_spec _ _ _ _ _ _ _ _ _ (by simp) h
+  · intro cfg fuel c rest lines maxlen lastEw combine charset out r hne hc hw h
+    rw [foldAsEw_plain _ _ _ _ _ _ _ _ _ hc, plain_wsp _ _ _ _ hne hw] at h
+    exact foldAsEwTail_spec _ _ _ _ _ _ _ _ _ (by simp) h
+  · intro cfg fuel c rest lines maxlen lastEw combine charset out r hne hc hw h
+    rw [foldAsEw_plain _ _ _ _ _ _ _ _ _ hc, plain_other _ _ _ _ hw] at h
+    exact foldAsEwTail_spec _ _ _ _ _ _ _ _ _ hne h
+  · intro cfg fuel lines maxlen lastEw combine charset hc
+    rw [foldAsEw_plain _ _ _ _ _ _ _ _ _ hc]
+    simp [foldAsEwPlain, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
+  · intro cfg fuel c lines maxlen lastEw combine charset hne hc hw
+    rw [foldAsEw_plain _ _ _ _ _ _ _ _ _ hc, plain_wsp _ _ _ _ hne hw]
+    simp only [bind, Except.bind]
+    unfold foldAsEwTail
+    simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
+  · intro cfg fuel toEnc lines maxlen lastEw combine charset lwe hne hc ha hm
+    have hte := any_ne ha
+    rw [foldAsEw_plain _ _ _ _ _ _ _ _ _ hc]
+    cases lwe with
+    | true =>
+      rw [plain_lwe _ _ _ hne]
+      exact tail_hpe _ _ _ _ _ _ _ (by simp) (by simp [hte]) hm
+    | false =>
+      obtain ⟨c, rest, rfl⟩ := List.exists_cons_of_ne_nil hte
+      by_cases hw : isWsp c = true
+      · rw [plain_wsp _ _ _ _ hne hw]
+        have : rest ≠ [] := by rintro rfl; simp [hw] at ha
+        exact tail_hpe _ _ _ _ _ _ _ (by simp) this hm
+      · rw [plain_other _ _ _ _ (by simpa using hw)]
+        exact tail_hpe _ _ _ _ _ (c :: rest) _ hne (by simp) hm
+  · intro cfg fuel toEnc lines maxlen lastEw combine charset lwe hne hc ha hs hm hf
+    have hte := any_ne ha
+    rw [foldAsEw_plain _ _ _ _ _ _ _ _ _ hc]
+    cases lwe with
+    | true =>
+      rw [plain_lwe _ _ _ hne]
+      have hlead := lead_wsp (lines.getLast?.getD [])
+      refine tail_ok _ _ _ _ _ _ _ (by simp) (by simp [hte]) ?_ hm ?_
+      · simp only [List.all_append, hs, Bool.and_true, List.all_eq_true]
+        intro x hx
+        have := hlead x hx
+        simp only [isWsp] at this
+        simp only [isSurr]
+        revert this; cases x <;> simp <;> omega
+      · simp; omega
+    | false =>
+      obtain ⟨c, rest, rfl⟩ := List.exists_cons_of_ne_nil hte
+      by_cases hw : isWsp c = true
+      · rw [plain_wsp _ _ _ _ hne hw]
+        have : rest ≠ [] := by rintro rfl; simp [hw] at ha
+        refine tail_ok _ _ _ _ _ _ _ (by simp) this ?_ hm (by simp at hf; omega)
+        simp at hs ⊢; exact hs.2
+      · rw [plain_other _ _ _ _ (by simpa using hw)]
+        exact tail_ok _ _ _ _ _ (c :: rest) _ hne (by simp) hs hm (by omega)
+
+end PyLean.TextLibs.Email

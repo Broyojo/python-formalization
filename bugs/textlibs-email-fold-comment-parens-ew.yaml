@@ -1,0 +1,80 @@
+id: textlibs-email-fold-comment-parens-ew
+title: "email: folding a long comment in a display name writes its parentheses as encoded words, so the comment becomes part of the name"
+priority: P3
+kind: wrong-result
+module: textlibs
+files: [Lib/email/_header_value_parser.py]
+functions: ["_refold_with_ew", "_fold_as_ew"]
+summary: |
+  When a comment inside a display name does not fit on the current line, `_refold_with_ew`
+  replaces it with `ValueTerminal('(', 'ptext')`, its parts and `ValueTerminal(')', 'ptext')`
+  (:3036-3042, added for gh-143935). The display name may be encoded, so each part is checked
+  again: a `ptext` terminal containing a special wants encoding (:2931-2932), and `(` and `)` are
+  specials. Each parenthesis is then written by `_fold_as_ew` as an encoded word
+  (`=?utf-8?q?=28?=`, `=?utf-8?q?=29?=`), and the plain comment text after the first one is
+  appended with no space. On reading the header back, the "comment" is ordinary display-name text:
+  `To: Bob (cc cc ... cc ) <a@b>` (display name 'Bob') is written as
+  `To: Bob =?utf-8?q?=28?=cc cc ...\n cc ... =?utf-8?q?=29?= <a@b>` and parses back with
+  display name 'Bob (cc cc ... cc )' and the defect "missing trailing whitespace after
+  encoded-word". With max_line_length=25, `B (cc cc cc cc cc cc cc cc) <a@b>` folds to
+  `To: B =?utf-8?q?=28?=cc\n cc cc cc cc cc cc cc\n =?utf-8?q?=29?= <a@b>`.
+likelihood: |
+  Low to medium: needs a comment inside a display name ("Name (comment) <addr>") long enough
+  not to fit on the line, which the default policy hits at about 60 characters of comment.
+maybe_intended: |
+  No. The gh-143935 change wraps the comment's parts in parenthesis terminals precisely so that
+  the folded comment stays a comment; outside an encodable phrase (after an addr-spec, where
+  wrapping is blocked) it works, e.g. 'a@b (cc cc ...)' folds with its parentheses intact.
+reproducer: |
+  import email
+  from email import policy
+  from email.message import EmailMessage
+  m = EmailMessage(policy=policy.default)
+  m['To'] = 'Bob (' + 'cc ' * 30 + ') <a@b>'
+  out = m.as_string()
+  print(repr(out.split('\n\n')[0]))
+  back = email.message_from_string(out, policy=policy.default)['To']
+  print(repr(m['To'].addresses[0].display_name), repr(back.addresses[0].display_name), back.defects)
+  if '=?utf-8?q?=28?=' in out and back.addresses[0].display_name != 'Bob':
+      print('REPRODUCED textlibs-email-fold-comment-parens-ew')
+expected: |
+  'To: Bob (cc cc ... cc\n cc ... cc ) <a@b>' (the comment folded at a blank, parentheses kept),
+  reading back with display name 'Bob'.
+observed: |
+  python3 3.15.2: 'To: Bob =?utf-8?q?=28?=cc cc cc cc cc cc cc cc cc cc cc cc cc cc cc cc cc cc\n
+  cc cc cc cc cc cc cc cc cc cc cc cc =?utf-8?q?=29?= <a@b>'; read back, display name
+  'Bob (cc cc ... cc )' with InvalidHeaderDefect('missing trailing whitespace after
+  encoded-word'). REPRODUCED.
+  main 3.16.0a2+dev: the same. REPRODUCED.
+promised_by: |
+  Lib/email/headerregistry.py:226-238 (BaseHeader.fold folds "according to RFC5322 rules");
+  RFC 5322 section 3.2.2 (a comment is delimited by parentheses; folding only inserts CRLF before
+  white space); RFC 2047 section 5 (3) (an encoded word in a phrase "MUST be separated from any
+  adjacent 'word', 'text' or 'special' by 'linear-white-space'") and section 5 (2) (an encoded
+  word may appear within a comment delimited by '(' and ')', so the parentheses stay literal).
+cause: |
+  Lib/email/_header_value_parser.py:3036-3042 builds the parenthesis terminals as
+  ValueTerminal(..., 'ptext') and puts them back on `parts` without blocking wrapping as encoded
+  words (Comment.as_ew_allowed is true, so :3043-3045 do not block); on the next pass
+  :2929-2932 sets want_encoding for them because '(' and ')' are in SPECIALS, and :2977-2997
+  sends them to _fold_as_ew. The text after the first encoded word fits and is appended at
+  :3005-3008 with no separating blank.
+possible_fix: |
+  Keep the parentheses out of encoding: give the parenthesis terminals a token type that
+  :2929-2935 does not treat as encodable text, or block wrapping for the comment's own
+  delimiters (for example push end_ew_not_allowed around them, or write '(' and ')' directly to
+  lines[-1]), and keep a blank between an encoded word and following text.
+duplicates: |
+  Not a duplicate as far as found. Related: gh-162125 (open, "A non-ASCII comment loses its
+  parentheses when a header is folded with an encoded word"): there a non-ASCII comment is
+  unpacked by the want_encoding arm (:2972-2976) without any parentheses; here an ASCII comment
+  that only does not fit goes through the gh-143935 comment arm, which adds the parentheses and
+  then encodes them. The open PR gh-162163 for gh-162125 adds a comment arm taken when
+  want_encoding is set or the comment is nested and too long; by reading, a top-level ASCII
+  comment that does not fit still takes the :3036-3042 path (not run). gh-143935 (closed)
+  introduced the comment arm. Not in bugforge. Queries (gh search issues --repo python/cpython,
+  unquoted words): email fold comment; email display name comment encoded; email comment
+  parenthesis encoded word; email as_string comment display_name changes; email refold comment
+  phrase; email comment becomes part of display name; headerregistry comment encoded-word fold;
+  email comment folded encoded; email header folding comment; fold long comment email.
+lean: lean/PyLean/TextLibs/EmailFoldWith.lean (FoldEwSeparated, foldEwSeparated_refuted; RefoldWithSpec conjunct 9)
