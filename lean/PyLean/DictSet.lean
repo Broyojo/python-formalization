@@ -24,6 +24,7 @@ import PyLean.DictSet.Update315
 import PyLean.DictSet.Iter315
 import PyLean.DictSet.Geometry315
 import PyLean.DictSet.Views315
+import PyLean.DictSet.ViewOps315Props
 
 /-!
 `Objects/dictobject.c`, `Objects/setobject.c`, `Objects/odictobject.c`, CPython 3.15.2.
@@ -849,7 +850,54 @@ def entries : List Entry := [
   { id := "dict-items-contains-refines", pyFile := "Objects/dictobject.c", pyFns := ["dictitems_contains"]
     statement := "(key, value) in d.items() is 'key in d and d[key] == value': for an honest key protocol and a well-formed dict, with any value comparison, a key the dict does not hold gives False with nothing changed, and one it holds with value w gives what w == value gives on the dict as it was."
     source := "Doc/library/stdtypes.rst dictionary view objects: items views are set-like", status := .proven
-    prop := ``ItemsContainsRefines, thm := some ``itemsContainsRefines_proven }
+    prop := ``ItemsContainsRefines, thm := some ``itemsContainsRefines_proven },
+  { id := "dict-view-all-contained-body", pyFile := "Objects/dictobject.c", pyFns := ["all_contained_in"]
+    statement := "For every world, whose iterators and containment tests may raise and may change anything: a failed iter(self) is the result; each turn a raising next() is the result, the end is True, and an item is tested by PySequence_Contains(other, item) in the state next() left, whose exception or False is the result and whose True goes on from the state it left."
+    source := "dictobject.c:6483-6504", status := .proven
+    prop := ``ViewAllContainedBody, thm := some ``viewAllContainedBody_proven },
+  { id := "dict-view-richcompare-body", pyFile := "Objects/dictobject.c",
+    pyFns := ["dictview_richcompare", "all_contained_in"]
+    statement := "For every world: an other that is neither a set nor a keys or items view is NotImplemented with nothing run; otherwise len(self), then len(other), either exception being the result; then, when the operator's length test (== and != equal, < <= > >= as written) fails the answer is False (True for !=); when it holds, all_contained_in(self, other), or (other, self) for > and >=, from the state the sizes left, its exception being the result and its answer the answer, negated for !=."
+    source := "dictobject.c:6507-6563; checked on 3.15.2: a set subclass whose __len__ raises makes every operator raise, != included", status := .proven
+    prop := ``ViewRichcompareBody, thm := some ``viewRichcompareBody_proven },
+  { id := "dict-view-compare-refines", pyFile := "Objects/dictobject.c",
+    pyFns := ["dictview_richcompare", "all_contained_in"]
+    statement := "Views compare as sets: for a keys or items view and a set or view that behave as finite sets xs and ys under an equivalence (len, iter and in agree and change nothing, no two elements equal), ==, !=, <, <=, >, >= answer xs = ys, xs != ys, proper subset, subset, proper superset, superset, although the body tests one direction and the lengths (pigeonhole)."
+    source := "Doc/library/stdtypes.rst dictionary view objects: keys views are set-like; checked on 3.15.2 for 20000 random int dicts and sets, keys and items views, and frozensets", status := .proven
+    prop := ``ViewCompareRefines, thm := some ``viewCompareRefines_proven },
+  { id := "dict-view-isdisjoint-body", pyFile := "Objects/dictobject.c", pyFns := ["dictviews_isdisjoint"]
+    statement := "For every world: self is other answers len(view) == 0 with nothing run; for a set or keys or items view other, the view's length is read before len(other) runs, len(other)'s exception is the result, and the two swap when other is longer; then iter() of the one iterated, whose failure is the result, and each turn a raising next() is the result, the end is True, and an item tested by PySequence_Contains against the other operand gives its exception, False on a hit, or goes on from the state it left."
+    source := "dictobject.c:6904-6952; checked on 3.15.2: a set subclass whose __len__ grows the dict is still swapped by the old length (its __contains__ is called, not its __iter__)", status := .proven
+    prop := ``ViewIsdisjointBody, thm := some ``viewIsdisjointBody_proven },
+  { id := "dict-view-disjoint-refines", pyFile := "Objects/dictobject.c", pyFns := ["dictviews_isdisjoint"]
+    statement := "isdisjoint is 'no element in common': for a keys or items view and a distinct operand that behave as finite sets xs and ys under an equivalence, view.isdisjoint(other) is True exactly when no element of ys equals one of xs, whichever of the two the body iterates."
+    source := "isdisjoint docstring (dictobject.c:6954-6955); checked on 3.15.2 for 20000 random cases, sets and lists", status := .proven
+    prop := ``ViewDisjointRefines, thm := some ``viewDisjointRefines_proven },
+  { id := "dict-view-intersect-body", pyFile := "Objects/dictobject.c", pyFns := ["_PyDictView_Intersect"]
+    statement := "For every world: the operands swap when self is not a keys or items view; with n the view's length on entry, an exact set other with n <= len(other) is other.intersection(self); otherwise a keys or items view other longer than n swaps with self, then PySet_New(NULL) and iter() of the one iterated, each failure the result, and the loop: a raising next() is the result, the end gives the new set, an item is tested against the view (its exception the result), a miss goes on, a hit is PySet_Add(result, item), whose failure is the result."
+    source := "dictobject.c:6661-6743", status := .proven
+    prop := ``ViewIntersectBody, thm := some ``viewIntersectBody_proven
+    notes := "No refinement to set semantics: the loop's PySet_Add effect would need a result-set model in the abstract world; the difftest runs it in envWorld." },
+  { id := "dict-view-setops-body", pyFile := "Objects/dictobject.c",
+    pyFns := ["dictviews_to_set", "dictviews_sub", "dictviews_or", "dictviews_xor"]
+    statement := "For every world: dictviews_to_set is PySet_New of the dict for a keys view of an exact dict or frozendict and of the object itself otherwise; -, | and a ^ not between two items views are that set (its failure the result) then difference_update(other), _PySet_Update or symmetric_difference_update(other) from the state it left (its failure the result), and otherwise the set; ^ between two items views is dictitems_xor of their dicts."
+    source := "dictobject.c:6625-6655, :6746-6758, :6863-6882", status := .proven
+    prop := ``ViewSetOpsBody, thm := some ``viewSetOpsBody_proven },
+  { id := "dict-view-setops-model", pyFile := "Objects/dictobject.c",
+    pyFns := ["dictviews_to_set", "dictviews_sub", "dictviews_or", "dictviews_xor"]
+    statement := "Run with the dict and set models as callees, d.keys() - o, d.keys() | o and (unless both are items views) d.keys() ^ o are makeNewSet from the dict (exact keys view) or from iterating the view, then setDifferenceUpdateMulti, setUpdate or setSymmetricDifferenceUpdate with o, each failure the result."
+    source := "dictobject.c:6625-6655, :6746-6758, :6863-6882", status := .proven
+    prop := ``ViewSetOpsModel, thm := some ``viewSetOpsModel_proven },
+  { id := "dict-items-xor-body", pyFile := "Objects/dictobject.c",
+    pyFns := ["dictitems_xor_lock_held", "dictitems_xor"]
+    statement := "For every world: copy d1 to temp, then PySet_New(NULL), each failure the result; the loop reads d2 by _PyDict_Next as each turn finds it (no size check): the key is looked up in temp with d2's stored hash (exception the result), a hit compares temp's value with d2's, temp's on the left (exception the result); an equal pair is deleted from temp, an unequal pair or a miss is added to the result as a new tuple, each failure the result; then temp.items() and _PySet_Update(result, remaining), each failure the result."
+    source := "dictobject.c:6761-6860; checked on 3.15.2: d2 cleared and refilled by a value's __eq__ mid-walk gives no RuntimeError", status := .proven
+    prop := ``ItemsXorBody, thm := some ``itemsXorBody_proven },
+  { id := "dict-view-repr-body", pyFile := "Objects/dictobject.c", pyFns := ["dictview_repr"]
+    statement := "For every world: a failed Py_ReprEnter is the result and a view already being printed is '...', neither leaving; otherwise a failed list(view) or a failed repr of the list is the result, and success is '<type name>(<repr of the list>)', with Py_ReprLeave the last thing done on each of these paths, on the state the last call left."
+    source := "dictobject.c:6566-6587; checked on 3.15.2: d[1] = d.values() prints dict_values([dict_values([...])]), and a view whose element's repr raised prints normally afterwards", status := .proven
+    prop := ``ViewReprBody, thm := some ``viewReprBody_proven
+    notes := "The allocation failure of the '...' string and of the formatted result is not modelled." }
 ]
 
 end PyLean.DictSet

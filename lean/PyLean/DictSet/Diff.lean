@@ -4,6 +4,7 @@ import PyLean.DictSet.ODictPy
 import PyLean.DictSet.Managed
 import PyLean.DictSet.Ops315
 import PyLean.DictSet.Views315
+import PyLean.DictSet.ViewOps315
 
 /-! Differential-testing handler for `dictset` cases (`"mod": "dictset"`).
 
@@ -918,34 +919,41 @@ def stepSet (st : St) (name : String) (a : Array Json) : Except String (Option (
     return some (toSlot2 st (frozensetVectorcall P id [← setArg st (← arg a 2)] false))
   | _ => return none
 
+/-! ### The view set operations (`ViewOps315`), run in `envWorld dEnv` -/
+
+def vWorld (id : Nat) (same : Bool) : ViewWorld (VO DObj DObj) Unit (VSt DObj DObj) :=
+  envWorld dEnv id same
+
+
+def vFuel : Nat := 100000
+
 def stepView (st : St) (name : String) (a : Array Json) : Except String (Option (Json × St)) := do
-  let E := dEnv
   match name with
   | "v_sub" | "v_or" | "v_xor" | "v_and" =>
     let v ← viewArg st (← arg a 1)
     let o ← viewArg st (← arg a 2)
     let (id, st) := fresh st
-    let r : Py DS := match name, v with
-      | "v_sub", _ => dictviewsSub E v o id
-      | "v_or", _ => dictviewsOr E v o id
-      | "v_xor", _ => dictviewsXor E v o id
-      | _, .view self => dictviewIntersect E self o id
-      | _, _ => .error .modelFuel
+    let W := vWorld id false
+    let r : Py DS := match name with
+      | "v_sub" => vRunSet (dictviewsSub315 W (.arg v) (.arg o))
+      | "v_or" => vRunSet (dictviewsOr315 W (.arg v) (.arg o))
+      | "v_xor" => vRunSet (dictviewsXor315 W (.arg v) (.arg o) vFuel)
+      | _ => vRunSet (dictviewIntersect315 W (.arg v) (.arg o) vFuel)
     return some (toSlot2 st r)
   | "v_cmp" =>
     let v ← viewArg st (← arg a 1)
     let o ← viewArg st (← arg a 2)
     let op ← cmpOf (← (← arg a 3).getStr?)
-    match v with
-    | .view self => return some (enc1 toJson (dictviewRichcompare E self o op), st)
-    | _ => throw "v_cmp"
+    let r : Py Bool := match (dictviewRichcompare315 (vWorld 0 false) (.arg v) (.arg o) op vFuel {}).1 with
+      | .ok (some b) => .ok b
+      | .ok none => .error vNone
+      | .error e => .error e
+    return some (enc1 toJson r, st)
   | "v_disj" =>
     let v ← viewArg st (← arg a 1)
     let o ← viewArg st (← arg a 2)
     let same ← (← arg a 3).getBool?
-    match v with
-    | .view self => return some (enc1 toJson (dictviewsIsdisjoint E self o same), st)
-    | _ => throw "v_disj"
+    return some (enc1 toJson (dictviewsIsdisjoint315 (vWorld 0 same) (.arg v) (.arg o) vFuel {}).1, st)
   | "v_in" =>
     let v ← viewArg st (← arg a 1)
     let x ← obj st (← arg a 2)
@@ -963,6 +971,21 @@ def stepView (st : St) (name : String) (a : Array Json) : Except String (Option 
     match ← viewArg st (← arg a 1) with
     | .view self => return some (okJ (toJson (dictviewLen self)), st)
     | _ => throw "v_len"
+  | "v_repr" =>
+    match ← viewArg st (← arg a 1) with
+    | .view self =>
+      let tp := match self.kind with
+        | .keys => "dict_keys"
+        | .items => "dict_items"
+        | .values => "dict_values"
+      let items : List DObj := match self.kind with
+        | .keys => dictKeysList self.d
+        | .items => (dictItemsList self.d).map fun p => DObj.tuple p.1 p.2
+        | .values => dictValuesList self.d
+      let r := (dictviewRepr315 tp (fun (s : Unit) => (.ok false, s)) (fun s => (.ok items, s))
+        (fun xs s => (.ok ("[" ++ ", ".intercalate (xs.map DObj.reprStr) ++ "]"), s)) id ()).1
+      return some (enc1 toJson r, st)
+    | _ => throw "v_repr"
   | _ => return none
 
 /-- `__map`'s comparison: a plain dict of the same keys. -/

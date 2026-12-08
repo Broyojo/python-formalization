@@ -226,11 +226,11 @@ Objects/dictobject.c	6507	6563	dictview_richcompare	dictview_richcompare(PyObjec
 Objects/dictobject.c	6566	6587	dictview_repr	dictview_repr(PyObject *self)	todo		
 Objects/dictobject.c	6592	6599	dictkeys_iter	dictkeys_iter(PyObject *self)	modelled	dict-view-iter-order	
 Objects/dictobject.c	6602	6608	dictkeys_contains	dictkeys_contains(PyObject *self, PyObject *obj)	todo		changed-in-3.15: withdrawn: theorem is rfl on a thin definition
-Objects/dictobject.c	6625	6636	dictviews_to_set	dictviews_to_set(PyObject *self)	todo		changed-in-3.15:
+Objects/dictobject.c	6625	6636	dictviews_to_set	dictviews_to_set(PyObject *self)	todo		
 Objects/dictobject.c	6639	6655	dictviews_sub	dictviews_sub(PyObject *self, PyObject *other)	todo		
 Objects/dictobject.c	6661	6743	_PyDictView_Intersect	_PyDictView_Intersect(PyObject* self, PyObject *other)	todo		
 Objects/dictobject.c	6746	6758	dictviews_or	dictviews_or(PyObject* self, PyObject *other)	todo		
-Objects/dictobject.c	6761	6844	dictitems_xor_lock_held	dictitems_xor_lock_held(PyObject *d1, PyObject *d2)	todo		changed-in-3.15:
+Objects/dictobject.c	6761	6844	dictitems_xor_lock_held	dictitems_xor_lock_held(PyObject *d1, PyObject *d2)	todo		
 Objects/dictobject.c	6847	6860	dictitems_xor	dictitems_xor(PyObject *self, PyObject *other)	todo		
 Objects/dictobject.c	6863	6882	dictviews_xor	dictviews_xor(PyObject* self, PyObject *other)	todo		
 Objects/dictobject.c	6904	6952	dictviews_isdisjoint	dictviews_isdisjoint(PyObject *self, PyObject *other)	todo		

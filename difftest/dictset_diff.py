@@ -756,33 +756,46 @@ def set_op(rng, n):
     return [rng.choice(["sinit", "snew", "fnew"]), s, a]
 
 
-def view_arg(rng, n, sets=True):
+def view_arg(rng, n, sets=True, safe=None):
     o = rng.random()
     if o < 0.5:
         return ["v", rng.choice("ki"), rng.randrange(3)]
-    if o < 0.8:
+    if o < 0.75:
         return ["s", rng.randrange(3)]
-    return ["l", [rng.randrange(n) if rng.random() < 0.6
-                  else [rng.randrange(n), rng.randrange(n)] for _ in range(rng.randint(0, 6))]]
+    el = lambda: (rng.randrange(n) if rng.random() < 0.6
+                  else [rng.randrange(n), rng.randrange(n)])
+    if safe and o < 0.8:
+        # a set subclass whose __iter__ yields its own list; its contents are hashable
+        return ["S", [rng.choice(safe) for _ in range(rng.randint(0, 5))], [el() for _ in range(rng.randint(0, 5))]]
+    if o < 0.84:
+        # a generator that raises ValueError at the end
+        return ["g", [el() for _ in range(rng.randint(0, 4))]]
+    if o < 0.86:
+        return ["n"]
+    if o < 0.89:
+        return ["d", rng.randrange(3)]
+    return ["l", [el() for _ in range(rng.randint(0, 6))]]
 
 
-def view_op(rng, n):
+def view_op(rng, n, safe=None):
     v = ["v", rng.choice("ki"), rng.randrange(3)]
     o = rng.random()
     if o < 0.5:
-        return [rng.choice(["v_sub", "v_or", "v_xor", "v_and"]), v, view_arg(rng, n)]
+        return [rng.choice(["v_sub", "v_or", "v_xor", "v_and"]), v, view_arg(rng, n, safe=safe)]
     if o < 0.65:
-        a = view_arg(rng, n)
-        if a[0] == "l":
+        a = view_arg(rng, n, safe=safe)
+        if a[0] not in ("v", "s", "S"):
             a = ["s", 0]
         return ["v_cmp", v, a, rng.choice(["lt", "le", "eq", "ne", "gt", "ge"])]
     if o < 0.8:
-        return ["v_disj", v, view_arg(rng, n), False]
+        if rng.random() < 0.1:
+            return ["v_disj", v, v, True]
+        return ["v_disj", v, view_arg(rng, n, safe=safe), False]
     if o < 0.9:
         return ["v_in", v, rng.randrange(n)]
     if o < 0.97:
         return ["v_intup", v, rng.randrange(n), rng.randrange(n)]
-    return ["v_len", v]
+    return [rng.choice(["v_len", "v_repr"]), v]
 
 
 def iter_op(rng, n):
@@ -935,13 +948,16 @@ def gen_views(rng):
     pool = Pool()
     mixed_pool(pool, rng)
     n = len(pool.specs)
+    # objects that hash and compare without raising, for the contents of a set subclass
+    safe = [i for i, s in enumerate(pool.specs)
+            if s["py"][0] in ("int", "str", "strsub", "float", "bool", "nan", "K")]
     ops = []
     for _ in range(rng.randint(3, 12)):
         ops.append(["set", rng.randrange(2), rng.randrange(n), rng.randrange(n)])
     for _ in range(rng.randint(2, 8)):
         ops.append(["sadd", rng.randrange(2), rng.randrange(n)])
     for _ in range(rng.randint(5, 30)):
-        ops.append(view_op(rng, n))
+        ops.append(view_op(rng, n, safe))
     return pool, ops
 
 
@@ -2019,13 +2035,15 @@ class Runner:
             return {"lt": lambda: v < o, "le": lambda: v <= o, "eq": lambda: v == o,
                     "ne": lambda: v != o, "gt": lambda: v > o, "ge": lambda: v >= o}[op[3]]()
         elif name == "v_disj":
-            return v.isdisjoint(self.view_arg(op[2]))
+            return v.isdisjoint(v if op[3] else self.view_arg(op[2]))
         elif name == "v_in":
             return self.pool[op[2]] in v
         elif name == "v_intup":
             return (self.pool[op[2]], self.pool[op[3]]) in v
         elif name == "v_len":
             return len(v)
+        elif name == "v_repr":
+            return repr(v)
         else:
             raise ValueError(name)
         return None
