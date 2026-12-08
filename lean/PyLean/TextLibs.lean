@@ -49,7 +49,7 @@ import PyLean.TextLibs.EmailDomain
 import PyLean.TextLibs.EmailAddrRest
 import PyLean.TextLibs.EmailAngle2
 import PyLean.TextLibs.EmailMailbox
-import PyLean.TextLibs.EmailPhrase2
+import PyLean.TextLibs.EmailMbList
 import PyLean.TextLibs.EmailValue
 import PyLean.TextLibs.ReEngineFast
 import PyLean.TextLibs.PlistDate
@@ -2691,6 +2691,13 @@ def entries : List Entry := [
     source := "Lib/email/_header_value_parser.py:1473-1483 ('linear ws between ews needs special handing'); RFC 2047 section 6.2", status := .proven
     prop := ``PyLean.TextLibs.Email.PhraseEwSpliceSpec, thm := some ``PyLean.TextLibs.Email.phraseEwSpliceSpec_proven
     notes := "EmailPhrase2.lean. Smoke-tested on 3.15.2: '=?utf-8?q?a?= =?utf-8?q?b?=' gives EWWhiteSpaceTerminal('a ') as the first atom's last element and str() 'ab'." }
+,
+  { id := "textlibs-email-invalid-mailbox", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["get_invalid_mailbox", "get_phrase"]
+    statement := "For every _ew.decode and endchars made of PHRASE_ENDS characters, items (PHRASE_ENDS characters outside endchars, and phrases as PhraseCfwsSpec reads them) followed by a rest that is empty or starts with one of endchars give that rest and an InvalidMailbox of ValueTerminal(c, 'misplaced-special') per special and the Phrase per phrase, in order, with no defect of its own; an encoded word on which _ew.decode raises another exception than HeaderParseError after the items raises it."
+    source := "docstring :1864 ('Read everything up to one of the chars in endchars'); :1863-1879", status := .proven
+    prop := ``PyLean.TextLibs.Email.InvalidMailboxSpec, thm := some ``PyLean.TextLibs.Email.invalidMailboxSpec_proven
+    notes := "EmailMbList.lean. Smoke-tested on 3.15.2: ')a b.c >d,rest', ',x', '', 'a. (c)@x;y', ':=?utf-8?q?a?= b' with ',;'." }
 ,
   { id := "textlibs-email-value", pyFile := "Lib/email/_header_value_parser.py"
     pyFns := ["get_value", "get_quoted_string", "get_extended_attribute", "get_cfws"]
