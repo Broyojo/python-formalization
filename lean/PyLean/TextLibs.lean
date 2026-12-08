@@ -56,6 +56,7 @@ import PyLean.TextLibs.EmailFoldSpec
 import PyLean.TextLibs.EmailFoldWith
 import PyLean.TextLibs.EmailFoldMime
 import PyLean.TextLibs.EmailPhrase3
+import PyLean.TextLibs.EmailMimeSpec
 import PyLean.TextLibs.ReEngineFast
 import PyLean.TextLibs.PlistDate
 
@@ -2703,6 +2704,27 @@ def entries : List Entry := [
     source := "docstring :1864 ('Read everything up to one of the chars in endchars'); :1863-1879", status := .proven
     prop := ``PyLean.TextLibs.Email.InvalidMailboxSpec, thm := some ``PyLean.TextLibs.Email.invalidMailboxSpec_proven
     notes := "EmailMbList.lean. Smoke-tested on 3.15.2: ')a b.c >d,rest', ',x', '', 'a. (c)@x;y', ':=?utf-8?q?a?= b' with ',;'." }
+,
+  { id := "textlibs-email-invalid-parameter", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["get_invalid_parameter"]
+    statement := "For every _ew.decode, items (PHRASE_ENDS characters other than ';', ',' included, and phrases as PhraseCfwsSpec reads them) followed by a rest that is empty or starts with ';' give that rest and an InvalidParameter (token type 'invalid-parameter') of ValueTerminal(c, 'misplaced-special') per special and the Phrase per phrase, in order, with no defect of its own; an encoded word on which _ew.decode raises another exception than HeaderParseError after the items raises it."
+    source := "docstring :2301-2305 ('Read everything up to the next ';''); :2300-2316", status := .proven
+    prop := ``PyLean.TextLibs.Email.InvalidParameterSpec, thm := some ``PyLean.TextLibs.Email.invalidParameterSpec_proven
+    notes := "EmailMimeSpec.lean; model invalidParameterLoop/getInvalidParameter in EmailMime.lean, shown equal to get_invalid_mailbox's loop with endchars ';' (ipLoop_eq, by induction) and stated over any number of items. Wrong functions: consuming nothing or always raising fails the first conjunct on any item; stopping at ',' (get_invalid_mailbox's endchars) fails it on a ',' item; swallowing the decoder's exception fails the second. Phrases are limited to get_phrase's pinned pieces, as for get_invalid_mailbox; no branch of this body is dropped. Smoke-tested on 3.15.2: ')a b.c >d;rest' -> [')', Phrase, '>', Phrase] and ';rest' (the phrase's 'period in phrase' defect stays on the phrase); ';x' and '' -> empty, unchanged; 'a. (c)@x,y;z' -> 5 elements, ';z'; ':=?utf-8?q?a?= b' -> ':a b', ''." }
+,
+  { id := "textlibs-email-find-mime-params", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["_find_mime_parameters"]
+    statement := "For every _ew.decode and token list (any class, type, elements, defects and attributes) and items as for get_invalid_parameter: items alone are appended and nothing else; items then ';' and any v append the items, ValueTerminal(';', 'parameter-separator') and parse_mime_parameters(v) (the text after the ';'), whose exception propagates; an encoded word on which _ew.decode raises another exception than HeaderParseError after the items propagates; 'x; a=b' gives [Phrase, ';', MimeParameters([Parameter])] with no defect."
+    source := "docstring :2688 ('Do our best to find the parameters in an invalid MIME header'); :2687-2701", status := .proven
+    prop := ``PyLean.TextLibs.Email.FindMimeParamsSpec, thm := some ``PyLean.TextLibs.Email.findMimeParamsSpec_proven
+    notes := "EmailMimeSpec.lean; model findParamsLoop/findMimeParameters in EmailHeaders.lean (fpLoop_eq: the same loop as get_invalid_mailbox's with ';'). Wrong functions: never appending the parameters fails 2; passing value instead of value[1:] to parse_mime_parameters fails the concrete run (it would add 'parameter entry with no content'); consuming nothing fails 1; swallowing errors fails 3. parse_mime_parameters has its own entries. Smoke-tested on 3.15.2 with direct calls on TokenList(): 'x; a=b' -> ['phrase', 'parameter-separator', 'mime-parameters'] with one parameter and no defects; 'x ,y' -> ['phrase', 'misplaced-special', 'phrase']." }
+,
+  { id := "textlibs-email-cte", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["parse_content_transfer_encoding_header"]
+    statement := "For every _ew.decode and value: '' gives a ContentTransferEncoding with only HeaderMissingRequiredValue('Missing content transfer encoding'); when get_token reads a token and leaves items (PHRASE_ENDS characters, ';' included, and phrases), the token comes first, cte = token.value.strip().lower(), and each item follows with one InvalidHeaderDefect('Extra text after content transfer encoding'); when get_token raises HeaderParseError the defect 'Expected content transfer encoding but found {value!r}' comes first, cte stays unset, and each item of the whole value follows with its defect; any other exception of get_token propagates; 'base64 x;y' gives [token, Phrase, ';', Phrase], three defects and cte 'base64'."
+    source := "docstring :2790 ('mechanism'); :2789-2818", status := .proven
+    prop := ``PyLean.TextLibs.Email.CteSpec, thm := some ``PyLean.TextLibs.Email.cteSpec_proven
+    notes := "EmailMimeSpec.lean; model cteLoop/parseCteHeader in EmailHeaders.lean, the loop stated over any number of items (cteLoopG, by induction). Wrong functions: always raising or dropping the extra text fails 2 and 3; one defect for all extra text, or none, fails 2 (one per item); stopping at ';' fails the run; catching every exception of get_token fails 4; setting cte when get_token failed fails 3. Smoke-tested on 3.15.2: '' -> the missing-value defect; 'base64' and ' 7bit (c)' -> cte 'base64'/'7bit', no defect; 'base64 x;y' -> 3 'Extra text' defects; '\"x\"' and '@x' -> 'Expected content transfer encoding but found ...' then one 'Extra text' defect per item, cte the class default '7bit'; 'base64 =?utf-8?q?a?=' -> str 'base64 a', one defect." }
 ,
   { id := "textlibs-email-mailbox-list", pyFile := "Lib/email/_header_value_parser.py"
     pyFns := ["get_mailbox_list", "get_mailbox", "get_invalid_mailbox", "get_cfws"]
