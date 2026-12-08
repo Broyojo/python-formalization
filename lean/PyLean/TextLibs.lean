@@ -60,6 +60,7 @@ import PyLean.TextLibs.EmailMimeSpec
 import PyLean.TextLibs.EmailParamsSpec
 import PyLean.TextLibs.EmailParamsGen
 import PyLean.TextLibs.EmailAddrList
+import PyLean.TextLibs.EmailAccessAddr
 import PyLean.TextLibs.ReEngineFast
 import PyLean.TextLibs.PlistDate
 
@@ -2759,10 +2760,10 @@ def entries : List Entry := [
 ,
   { id := "textlibs-email-mime-params-all-lists", pyFile := "Lib/email/_header_value_parser.py"
     pyFns := ["MimeParameters.params"]
-    statement := "For every _ew.decode and codec and every MimeParameters-like node whose elements are each a non-parameter or a parameter described by PView, list(mp.params) yields and raises what paramsRef gives, and leaves its defects when nothing is raised. paramsRef: names in order of first appearance, each with its own parameters; a name's parts in the stable order of their section numbers (List.mergeSort); the first part's charset; when the first part is not extended and the second also has section 0, only the first, with 'duplicate parameter name; duplicate(s) ignored' on the second; otherwise a part is used iff it is extended or its section number is the number of parts used before it, an unused one gets 'duplicate parameter name; duplicate ignored', a used one off that count 'inconsistent RFC2231 parameter numbering', an undecodable one UndecodableBytesDefect; the used values joined; the first exception stops the generator after the names before it. Through parse_mime_parameters: 'a*0=x; a*2=y; a*2=z' -> [('a','x')], 'a*0=x; a*1=y; a*1=z; a*2=w' -> 'xyw', 'a*2=x; a*0=y; a*1=z' -> 'yzx', 'a=x; a=y; a=z' -> 'x', 'a*0=x; a*0=y; a*1=z' -> 'x', 'a*1=x; a*2=y' -> '', 'a=1; b=2; a*1=3' -> [('a','13'), ('b','2')]."
+    statement := "For every _ew.decode and codec and every MimeParameters-like node whose elements are each one params skips (a type not ending in 'parameter', or ending in it with a first element that is not an 'attribute', as get_invalid_parameter's InvalidParameter starting with a misplaced special or CFWS, :764-767) or a parameter described by PView, list(mp.params) yields and raises what paramsRef gives, and leaves its defects when nothing is raised. paramsRef: names in order of first appearance, each with its own parameters; a name's parts in the stable order of their section numbers (List.mergeSort); the first part's charset; when the first part is not extended and the second also has section 0, only the first, with 'duplicate parameter name; duplicate(s) ignored' on the second; otherwise a part is used iff it is extended or its section number is the number of parts used before it, an unused one gets 'duplicate parameter name; duplicate ignored', a used one off that count 'inconsistent RFC2231 parameter numbering', an undecodable one UndecodableBytesDefect; the used values joined; the first exception stops the generator after the names before it. Through parse_mime_parameters: 'a*0=x; a*2=y; a*2=z' -> [('a','x')], 'a*0=x; a*1=y; a*1=z; a*2=w' -> 'xyw', 'a*2=x; a*0=y; a*1=z' -> 'yzx', 'a=x; a=y; a=z' -> 'x', 'a*0=x; a*0=y; a*1=z' -> 'x', 'a*1=x; a*2=y' -> '', 'a=1; b=2; a*1=3' -> [('a','13'), ('b','2')], '@x' -> nothing, 'a=1; (c)@x' -> [('a','1')]."
     source := "comments at :757-761 ('the RFC 2231 pieces can come in any order', 'output them in the order that we first see a given name') and :776-778 ('ignore duplicate parameters, ... use appearance order if there are duplicate rfc 2231 parts, and to ignore gaps'); RFC 2231 section 3 (continuations numbered 0, 1, 2, ...); :755-827", status := .proven
     prop := ``PyLean.TextLibs.Email.MimeParamsAllLists, thm := some ``PyLean.TextLibs.Email.mimeParamsAllLists_proven
-    notes := "EmailParamsGen.lean. paramsRef is written from the comments, not the loop: sortParts (the model's stable insertion, :773) is proven equal to List.mergeSort by the uniqueness of a stable sort (sortParts_eq), the counter i of :787-800 becomes 'the number of parts used before it' (refStep: used.count true), the grouping dict of :762-771 becomes firstNames/occ over the elements' positions; decoding is decodeExt, whose every outcome MimeParametersSpec 2 pins. Proven by induction over every list (groupLoop_ref, parts_ref, nameValue_ref, names_ref). Wrong functions: i += 1 before the continue at :796 gives 'xz' for 'a*0=x; a*2=y; a*2=z' (CPython 'x'); keeping only the first two sorted parts gives 'xy' for the 'xyw' run; appearance order gives 'xyz' for 'yzx'; a defect for every duplicate section 0 or reading all of them fails 'a*0=x; a*0=y; a*1=z' ('x'). The tree after an exception is not stated (the defects appended before it). Smoke-tested on 3.15.2 with the defects: 'a*0=x; a*2=y; a*2=z' -> duplicate ignored on both a*2; 'a*0=x; a*1=y; a*1=z; a*2=w' -> on the second a*1 only; 'a*0=x; a*0=y; a*1=z' -> duplicate(s) ignored on the second a*0 and nothing on a*1; \"a*0*=utf-8''%41; a*1=b; a*3*=%43\" -> 'AbC' with inconsistent numbering on a*3; \"a*1*=latin-1''%E9; a*0*=utf-8''%C3%A9\" -> 'é\\udce9' (section 0's charset) with UndecodableBytesDefect on a*1; 'a=x; a*1=y' and 'a*1=y; a=x' -> 'xy'." }
+    notes := "EmailParamsGen.lean. paramsRef is written from the comments, not the loop: sortParts (the model's stable insertion, :773) is proven equal to List.mergeSort by the uniqueness of a stable sort (sortParts_eq), the counter i of :787-800 becomes 'the number of parts used before it' (refStep: used.count true), the grouping dict of :762-771 becomes firstNames/occ over the elements' positions; decoding is decodeExt, whose every outcome MimeParametersSpec 2 pins. Proven by induction over every list (groupLoop_ref, parts_ref, nameValue_ref, names_ref; group_skip_nonattr for the :766-767 skip). Wrong functions: without the :766-767 check, naming by token[0].value.strip() yields ('@', '') for '@x' (CPython nothing), which the '@x' run and the general statement (such an element is a none in AllV) refute; i += 1 before the continue at :796 gives 'xz' for 'a*0=x; a*2=y; a*2=z' (CPython 'x'); keeping only the first two sorted parts gives 'xy' for the 'xyw' run; appearance order gives 'xyz' for 'yzx'; a defect for every duplicate section 0 or reading all of them fails 'a*0=x; a*0=y; a*1=z' ('x'). The tree after an exception is not stated (the defects appended before it). Smoke-tested on 3.15.2 with the defects: 'a*0=x; a*2=y; a*2=z' -> duplicate ignored on both a*2; 'a*0=x; a*1=y; a*1=z; a*2=w' -> on the second a*1 only; 'a*0=x; a*0=y; a*1=z' -> duplicate(s) ignored on the second a*0 and nothing on a*1; \"a*0*=utf-8''%41; a*1=b; a*3*=%43\" -> 'AbC' with inconsistent numbering on a*3; \"a*1*=latin-1''%E9; a*0*=utf-8''%C3%A9\" -> 'é\\udce9' (section 0's charset) with UndecodableBytesDefect on a*1; 'a=x; a*1=y' and 'a*1=y; a=x' -> 'xy'." }
 ,
   { id := "textlibs-email-mime-params-str", pyFile := "Lib/email/_header_value_parser.py"
     pyFns := ["MimeParameters.__str__"]
@@ -3045,6 +3046,133 @@ def entries : List Entry := [
     source := "Doc/library/plistlib.rst (datetime.datetime is supported; aware_datetime converts to UTC); Lib/plistlib.py:587-595, :808-815", status := .proven
     prop := ``Plist.DateWholeSeconds, thm := some ``Plist.dateWholeSeconds_proven
     notes := "Uses the exact model of timedelta(seconds=float) (accum, leftover rounding, microseconds_to_delta_ex) and the binary64 model. Datetimes with microseconds are not all kept: textlibs-plist-binary-datetime refutes the general round trip at datetime.max (InvalidFileException), and far from 2001 microseconds are lost. ReadTokenSpec ties token 0x33 to this computation." }
+,
+  { id := "textlibs-email-terminal-copy", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["Terminal.__new__", "Terminal.__getnewargs__"]
+    statement := "For every terminal class, text and type, Terminal(text, type) is that text and type with no defects; for every WhiteSpaceTerminal or ValueTerminal (any text, type, defects) copy.copy and pickling give back the class, text, type and defects; for an EWWhiteSpaceTerminal the copy keeps class, type and defects but its text is '' (its __str__, which __getnewargs__ passes to __new__)."
+    source := ":911-915, :947-948, :977-978; Lib/copyreg.py __newobj__, Lib/copy.py _reconstruct", status := .proven
+    prop := ``PyLean.TextLibs.Email.TerminalCopySpec, thm := some ``PyLean.TextLibs.Email.terminalCopySpec_proven
+    notes := "EmailAccess.lean (termNew, termGetnewargs, termCopy), EmailAccessSpec.lean. Wrong functions: __getnewargs__ giving (token_type, str(self)) swaps text and type; giving str.__str__(self) keeps ' ' for an EW whitespace terminal (3.15.2 copies it to '', and ew == copy.copy(ew) is False). Scope: a non-str value (str() of it) and instance attributes beyond token_type/defects are not modelled. Smoke-tested on 3.15.2 (copy.copy, pickle, deepcopy of ValueTerminal and EWWhiteSpaceTerminal); the emailacc difftest copies every terminal of every parsed tree." }
+,
+  { id := "textlibs-email-terminal-startswith-fws", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["WhiteSpaceTerminal.startswith_fws", "ValueTerminal.startswith_fws"]
+    statement := "For every text, type and defects: ValueTerminal.startswith_fws() is False (even for ' '); a WhiteSpaceTerminal or EWWhiteSpaceTerminal with an empty text returns itself (the empty str), otherwise whether its first character is a space or tab (its text, not its __str__); the truth value is the folder's Tok.startsFws."
+    source := ":957-958, :967-968; callers :2888, :2898, :3016, :3056", status := .proven
+    prop := ``PyLean.TextLibs.Email.TerminalStartsFwsSpec, thm := some ``PyLean.TextLibs.Email.terminalStartsFwsSpec_proven
+    notes := "EmailAccess.lean termStartsFws (Sum Tok Bool: the object itself or a bool), EmailAccessSpec.lean. Wrong functions: returning False for the empty text (Python returns the falsy str), reading __str__ (EW whitespace would answer ''), a ValueTerminal checking its text. Smoke-tested on 3.15.2: WhiteSpaceTerminal('', 'fws') -> WhiteSpaceTerminal(''), ValueTerminal(' ', 'x') -> False, '\\t' -> True." }
+,
+  { id := "textlibs-email-all-defects", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["TokenList.all_defects", "Terminal.all_defects", "TokenList.__init__"]
+    statement := "For every tree, all_defects is the defects of every token in preorder (each token's own list in order); TokenList(xs) of every class has its own empty defects and the elements xs, so its all_defects are the elements' only; get_address_list('x y')[0].all_defects is [addr-spec local part with no domain, local-part is not dot-atom..., missing '.' between words]."
+    source := ":138-140, :154-155, :924-925; module docstring :56-58 (a terminal's defects are its all_defects)", status := .proven
+    prop := ``PyLean.TextLibs.Email.AllDefectsSpec, thm := some ``PyLean.TextLibs.Email.allDefectsSpec_proven
+    notes := "EmailBase.lean Tok.allDefects/mkL, EmailAccessSpec.lean (allDefects_sub by mutual induction against Tok.sub). Wrong functions: leaving out self.defects, or children before self, fails the preorder statement and the run; an __init__ copying a source list's defects fails mkL. Scope: object identity (sum(..., self.defects) returns self.defects itself for an empty list) is not modelled. Smoke-tested on 3.15.2; emailacc difftest compares all_defects at every token." }
+,
+  { id := "textlibs-email-contains-token-type", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["TokenList.contains_token_type", "Terminal.contains_token_type"]
+    statement := "For every tree and list of type names, contains_token_type is True iff some token of the tree (itself included) has one of the types (a TokenList of type None has none); for one type it equals the folder's Tok.hasTy; runs: get_domain_literal('[1.2.3.4]') contains 'ptext', not 'atext', and one of ('domain-literal','x'); get_address_list('a@b') contains 'mailbox', not 'group'."
+    source := ":169-175 (new in 3.15), :944-945; caller :2930", status := .proven
+    prop := ``PyLean.TextLibs.Email.ContainsTySpec, thm := some ``PyLean.TextLibs.Email.containsTySpec_proven
+    notes := "EmailAccess.lean Tok.containsTy, EmailAccessSpec.lean (mutual induction). Wrong functions: checking only the elements (not self), only the first level, or treating None as 'None' fail the general statement. Smoke-tested on 3.15.2; emailacc difftest asks 12 queries at every token." }
+,
+  { id := "textlibs-email-comments", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["TokenList.comments", "WhiteSpaceTokenList.comments", "Comment.comments", "Terminal.comments"]
+    statement := "For every tree whose CFWS lists hold only terminals and Comments (as get_cfws builds them), comments is the content of each outermost comment in order; for every element list a CFWSList reads content of its 'comment' elements only, a Comment answers [its content], a terminal []; get_cfws(' (a(b)c) (d) x') -> ['a(b)c', 'd'], get_phrase('a (x) b (y)') -> ['x', 'y']."
+    source := ":163-167, :211-212, :303-309, :941-942", status := .proven
+    prop := ``PyLean.TextLibs.Email.CommentsSpec, thm := some ``PyLean.TextLibs.Email.commentsSpec_proven
+    notes := "EmailAccess.lean Tok.comments/wsComments/contentOf (QuotedString.content for a 'comment'-typed QuotedString, AttributeError for other classes), EmailAccessSpec.lean (comments_outer by mutual induction). Wrong functions: listing nested comments separately, or a CFWSList recursing, fails the general statement and the first run. Recursion depth on deep nesting is modelled only for Comment.__str__/content (EmailFrames.lean). Smoke-tested on 3.15.2; emailacc difftest at every token." }
+,
+  { id := "textlibs-email-quoted-content", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["QuotedString.content", "QuotedString.quoted_value", "LocalPart.value"]
+    statement := "For every quoted string of the grammar's shape ([CFWS] bare-quoted-string [CFWS]), content is the bare quoted string's text and quoted_value quote_string of it with each CFWS as one space; without a bare quoted string content is None; LocalPart.value is self[0].quoted_value for a 'quoted-string' first element and self[0].value otherwise (IndexError when empty); runs: ' \"a\\\"b\" (c)' -> content 'a\"b', quoted_value ' \"a\\\"b\" '; local parts '\"a\\\"b\"' and '\"a b\"' keep their quotes in value."
+    source := ":250-264, :633-637; docstring :1281-1283", status := .proven
+    prop := ``PyLean.TextLibs.Email.QuotedStringSpec, thm := some ``PyLean.TextLibs.Email.quotedStringSpec_proven
+    notes := "EmailAccess.lean contentOf/quotedValue/localPartValue, EmailAccessSpec.lean. Wrong functions: quoted_value using .value of the bare string drops the quotes; content returning str() keeps them; LocalPart.value always .value drops the quoting of a quoted local part. Smoke-tested on 3.15.2; emailacc difftest (content, quoted_value, value at every token)." }
+,
+  { id := "textlibs-email-whitespace-value", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["WhiteSpaceTokenList.value", "EWWhiteSpaceTerminal.value"]
+    statement := "For every CFWSList or Comment (any elements) value is ' '; for every EWWhiteSpaceTerminal value and str() are '' whatever its text, while a WhiteSpaceTerminal's value is ' '; get_phrase('a (x)  b').value is 'a b', TokenList([ValueTerminal('a'), EWWhiteSpaceTerminal(' '), ValueTerminal('b')]).value 'ab'."
+    source := ":207-208, :974-978; RFC 2047 section 6.2 (white space between adjacent encoded words is ignored)", status := .proven
+    prop := ``PyLean.TextLibs.Email.WhitespaceValueSpec, thm := some ``PyLean.TextLibs.Email.whitespaceValueSpec_proven
+    notes := "EmailBase.lean valueF, EmailAccessSpec.lean. Wrong functions: CFWS value as the join of its elements' values gives 'a   b'; EW whitespace inheriting ' ' gives 'a b'. Smoke-tested on 3.15.2." }
+,
+  { id := "textlibs-email-pp", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["TokenList._pp", "TokenList.ppstr", "TokenList.pprint", "Terminal._pp", "Terminal.pprint",
+      "TokenList.__repr__", "Terminal.__repr__"]
+    statement := "For every tree and indent, _pp gives one line per terminal and two per token list, each starting with the indent; exact text through the runs: ppstr of get_obs_local_part('a..b') (nested indents, the Defects suffix with the defect's repr), of get_unstructured('a\\x01b') (a terminal's [NonPrintableDefect(['\\x01'])]), pprint of ValueTerminal('a','atext') ('ValueTerminal/atext\\n') and of get_dot_atom('a'), repr of get_dot_atom('a.b')."
+    source := ":145-147, :180-201, :917-934; Lib/email/errors.py:40-43, :100-106 (defect repr)", status := .proven
+    prop := ``PyLean.TextLibs.Email.PpSpec, thm := some ``PyLean.TextLibs.Email.ppSpec_proven
+    notes := "EmailAccess.lean Tok.pp/ppstr/pprintOut/defectRepr, EmailBase.lean Tok.repr; EmailAccessSpec.lean. Wrong functions: indenting children by a fixed amount, printing Terminal.pprint like _pp, str() instead of repr of the text fail the runs; the line count pins one open and one close line per list. Scope: the '!! invalid element' line (:190-192) needs a non-token element, which a Tok cannot hold and the parser never appends. Smoke-tested on 3.15.2; emailacc difftest compares repr and pprint output of every parsed root and _pp of every terminal." }
+,
+  { id := "textlibs-email-mailboxes", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["AddressList.addresses", "AddressList.mailboxes", "AddressList.all_mailboxes", "Address.mailboxes",
+      "Address.all_mailboxes", "MailboxList.mailboxes", "MailboxList.all_mailboxes", "GroupList.mailboxes",
+      "GroupList.all_mailboxes", "Group.mailboxes", "Group.all_mailboxes"]
+    statement := "For every tree, mailboxes is all_mailboxes without the elements of type 'invalid-mailbox', every element of all_mailboxes is of type 'mailbox' or 'invalid-mailbox', and one raises iff the other does; an address list's are those of its 'address' elements; addresses are its 'address' elements; runs: get_address_list('a@b, x y, g: c@d, bad, e@f;, h@i') mailboxes a@b, c@d, e@f, h@i, all_mailboxes adding the invalid '\"x y\"' and 'bad' in place, 4 addresses; get_group('g:;') none."
+    source := ":316-400; headerregistry.py:338-345 (groups built from all_mailboxes)", status := .proven
+    prop := ``PyLean.TextLibs.Email.MailboxesSpec, thm := some ``PyLean.TextLibs.Email.mailboxesSpec_proven
+    notes := "EmailAccess.lean Tok.mbs (class dispatch, IndexError and AttributeError paths), EmailAccessAddr.lean (mbs_rel by mutual induction). Wrong functions: Address.mailboxes keeping an invalid mailbox, MailboxList.all_mailboxes dropping them, GroupList/Group ignoring their guards: each fails the relation or the runs. Smoke-tested on 3.15.2; emailacc difftest at every token." }
+,
+  { id := "textlibs-email-display-names", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["Address.display_name", "Group.display_name", "NameAddr.display_name", "Mailbox.display_name",
+      "InvalidMailbox.display_name"]
+    statement := "For every element list: an address answers its group's display name and None for anything else first; a group its first element's; a name-addr None with one element, else its first element's; a mailbox its name-addr's, None for a bare addr-spec; an invalid mailbox None; an empty address, group, name-addr or mailbox raises IndexError; runs: the addresses of 'a@b, x y, g: c@d, bad, e@f;, h@i' -> None, None, 'g', None; 'Foo Bar <@r1,@r2:a.b@[1.2.3.4]>' -> 'Foo Bar'; 'a@b' -> None; group 'g:;' -> 'g'."
+    source := ":335-337, :403-404, :412-415, :483-485, :510-511", status := .proven
+    prop := ``PyLean.TextLibs.Email.DisplayNameSpec, thm := some ``PyLean.TextLibs.Email.displayNameSpec_proven
+    notes := "EmailAccess.lean Tok.dispName (DisplayName.display_name is the reviewed displayName), EmailAccessAddr.lean. Wrong functions: NameAddr answering self[0] for one element (the angle-addr has no display_name: AttributeError), Mailbox not checking for a name-addr, Address answering a mailbox's. Smoke-tested on 3.15.2; emailacc difftest." }
+,
+  { id := "textlibs-email-mailbox-parts", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["NameAddr.local_part", "NameAddr.domain", "NameAddr.route", "NameAddr.addr_spec", "AngleAddr.local_part",
+      "AngleAddr.domain", "AngleAddr.route", "AngleAddr.addr_spec", "ObsRoute.domains", "Mailbox.local_part",
+      "Mailbox.domain", "Mailbox.route", "Mailbox.addr_spec"]
+    statement := "For every element list: a name-addr answers its last element's local_part, domain, route, addr_spec (IndexError when empty); an angle-addr the first 'addr-spec' element's local part and domain (None without), the first 'obs-route' element's domains as route (None without), and as addr_spec that element's when its local part is truthy, else quote_string(local_part) + addr_spec, '<>' without one; a mailbox its first element's (route only of a name-addr); an invalid mailbox None for all; an obs-route's domains the domain of each 'domain' element; runs: 'Foo Bar <@r1,@r2:a.b@[1.2.3.4]>' -> ('a.b', '[1.2.3.4]', ['r1','r2'], 'a.b@[1.2.3.4]'), 'a@b' -> ('a', 'b', None, 'a@b'), '<\"\"@x>' -> local part '' and addr_spec '\"\"@x', get_angle_addr('<>') -> (None, None, None, '<>')."
+    source := ":418-431, :440-466, :474-475, :488-502, :515", status := .proven
+    prop := ``PyLean.TextLibs.Email.MailboxPartsSpec, thm := some ``PyLean.TextLibs.Email.mailboxPartsSpec_proven
+    notes := "EmailAccess.lean Tok.localPart/domain/route/addrSpec, domainsOf, EmailAccessAddr.lean (list lemmas lpLast_eq ... asAngle_eq). Wrong functions: AngleAddr.addr_spec without the empty-local-part quoting gives '@x' for '<\"\"@x>'; Mailbox.route answering a bare addr-spec's (AttributeError) or NameAddr using self[0]. Smoke-tested on 3.15.2; emailacc difftest." }
+,
+  { id := "textlibs-email-addr-spec-parts", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["AddrSpec.local_part", "AddrSpec.domain", "AddrSpec.value", "AddrSpec.addr_spec", "Domain.domain",
+      "DomainLiteral.domain", "DomainLiteral.ip"]
+    statement := "For every element list: an addr-spec's local part is its first element's (IndexError when empty), its domain None with fewer than three elements else the last's; its value self[0].value.rstrip() + self[1].value + self[2].value.lstrip() with three or more (any fuel); addr_spec raises TypeError for a None local part, else quotes the local part iff it holds a DOT_ATOM_ENDS character and adds '@' + domain unless None; Domain/DomainLiteral.domain is TokenList.value without whitespace (so never holds any); ip the value of the first 'ptext' element; runs through get_addr_spec ('\"a b\"@x', '\"a.b\"@x', 'a', 'a (c) @ (d) b'), get_domain(' a . b (c)') and get_domain_literal('[ 1.2.3.4 ]')."
+    source := ":522-523, :546-570, :669-676", status := .proven
+    prop := ``PyLean.TextLibs.Email.AddrSpecPartsSpec, thm := some ``PyLean.TextLibs.Email.addrSpecPartsSpec_proven
+    notes := "EmailAccess.lean addrSpecAS/Tok.domain/domainIp, EmailBase.lean valueF (AddrSpec branch), EmailAccessAddr.lean. Wrong functions: always quoting gives '\"a.b\"@x' for '\"a.b\"@x' (CPython 'a.b@x'); not stripping around '@' gives 'a @ b' for 'a (c) @ (d) b'. The quoting rule's gaps are refuted in textlibs-email-addr-spec-round-trip. Smoke-tested on 3.15.2; emailacc difftest." }
+,
+  { id := "textlibs-email-addr-spec-round-trip", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["AddrSpec.addr_spec", "AddrSpec.local_part", "AddrSpec.domain", "LocalPart.local_part", "Domain.domain"]
+    statement := "For every value whose addr-spec get_addr_spec parses without defects (no encoded word decoded), get_addr_spec(addr_spec) parses all of it without defects to the same local part and domain."
+    source := "Doc/library/email.headerregistry.rst Address.addr_spec ('correctly quoted for use as a bare address specification'); RFC 5322 3.4.1 (local-part = dot-atom / quoted-string)", status := .refuted
+    prop := ``PyLean.TextLibs.Email.AddrSpecRoundTrip, thm := some ``PyLean.TextLibs.Email.addrSpecRoundTrip_refuted
+    bug := some "textlibs-email-addr-spec-unquoted-local-part"
+    notes := "EmailAccessAddr.lean. '\"\"@x' gives '@x', which get_addr_spec rejects (addrSpec_empty_lp); '\".\"@x' gives '.@x' and '\"a..b\"@x' 'a..b@x', which parse with defects (addrSpec_dot_lp, addrSpec_dots_lp): :564 quotes only on DOT_ATOM_ENDS characters, not for an empty local part or one whose dots do not separate atoms. Duplicate of python/cpython#82413 (open, empty local part) and #158706 (closed not planned, leading dots in headerregistry.Address)." }
+,
+  { id := "textlibs-email-local-part", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["LocalPart.local_part"]
+    statement := "For every local part whose first element is a token list holding, apart from CFWS anywhere, one token list w (not CFWS, not a dot) that neither starts nor ends with CFWS (a dot-atom or quoted string), local_part is w's value; empty raises IndexError, a terminal first element TypeError; runs on obsolete local parts: ' a (c) . (d) b (e) ' -> 'a.b', '\"a b\"' -> 'a b', 'x y' -> 'x y', 'a\\\\b.c' -> 'a\\\\b.c', '\"a\\\"b\"' -> 'a\"b'."
+    source := ":640-660 (comment :642 'Strip whitespace from front, back, and around dots'); RFC 5322 3.4.1", status := .proven
+    prop := ``PyLean.TextLibs.Email.LocalPartSpec, thm := some ``PyLean.TextLibs.Email.localPartSpec_proven
+    notes := "EmailAccess.lean lpLoop/localPartLP (every branch: the cfws skip, the res[-1] replacement, the leading strip, last[-1] on a terminal), EmailAccessAddr.lean (lpLoop_cfws). Wrong functions: not stripping the first word's leading CFWS gives ' a.b'; stripping CFWS between words without a dot gives 'xy' for 'x y'; .value instead gives '\"a b\"'. Smoke-tested on 3.15.2; emailacc difftest at every LocalPart." }
+,
+  { id := "textlibs-email-section-number", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["Parameter.section_number"]
+    statement := "For every parameter: 0 when not sectioned whatever its elements; when sectioned, IndexError with fewer than two elements, the second element's number attribute when set (equal to the sectionNumber params reads), None for a Section without one; get_parameter('a*2=x') -> 2, 'a=x' and 'a*0*=x' -> 0."
+    source := ":694-697", status := .proven
+    prop := ``PyLean.TextLibs.Email.SectionNumberSpec, thm := some ``PyLean.TextLibs.Email.sectionNumberSpec_proven
+    notes := "EmailAccess.lean sectionNumberE (instance attribute or class default for both reads; AttributeError for a second element of another class), EmailAccessAddr.lean. Wrong functions: reading self[0] gives the attribute's (no number), ignoring sectioned indexes unsectioned parameters. Smoke-tested on 3.15.2; emailacc difftest at every Parameter." }
+,
+  { id := "textlibs-email-msgid-fold", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["MsgID.fold", "MessageIDList.message_ids"]
+    statement := "For every MsgID, MessageID or InvalidMessageID and line separator, fold is str() + linesep, never folded; message_ids are the 'msg-id' elements; runs: parse_message_id('<a@b> (' + 'x '*50 + ')') folds to its 108-character str() and '\\n' (TokenList.fold breaks it), parse_message_ids('<a@b> junk <c@d>').message_ids is ['<a@b> ']."
+    source := ":878-880 ('message-id tokens may not be folded'), :894-895", status := .proven
+    prop := ``PyLean.TextLibs.Email.MsgIdSpec, thm := some ``PyLean.TextLibs.Email.msgIdSpec_proven
+    notes := "EmailAccess.lean msgIdFold/messageIdsOf, EmailAccessAddr.lean. Wrong function: inheriting TokenList.fold gives two lines on 3.15.2 for the run. Smoke-tested on 3.15.2; emailacc difftest folds every MsgID." }
+,
+  { id := "textlibs-email-obs-local-part", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["get_obs_local_part"]
+    statement := "For every _ew.decode and value, what get_obs_local_part returns is a non-empty ObsLocalPart of type 'obs-local-part' without defects and 'invalid-obs-local-part' with some; when the loop takes nothing it raises \"expected obs-local-part but found '<rest>'\"; runs pin the loop and edge defects: 'a.b' none, 'a..b' and 'a. .b' repeated '.', '.a' and ' .a' leading '.', 'a.' trailing '.', 'a b' missing '.', '\\\\a' misplaced backslash then missing '.'."
+    source := ":1529-1579 (docstring obs-local-part = word *(\".\" word))", status := .proven
+    prop := ``PyLean.TextLibs.Email.ObsLocalPartSpec, thm := some ``PyLean.TextLibs.Email.obsLocalPartSpec_proven
+    notes := "EmailLex.lean obsLocalLoop/getObsLocalPart (difftested in the email area), EmailAccessAddr.lean (obsLoop_shape by induction on the loop). Wrong functions: resetting last_non_ws_was_dot on CFWS fails 'a. .b'; testing only obs_local_part[0] for a leading dot fails ' .a'; setting the type without defects fails the general statement. Smoke-tested on 3.15.2." }
 ]
 
 end PyLean.TextLibs

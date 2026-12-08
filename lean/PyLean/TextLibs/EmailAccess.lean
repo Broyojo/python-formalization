@@ -73,9 +73,6 @@ def fwsTruthy : Sum Tok Bool → Bool
   | .inl _ => false
   | .inr b => b
 
-/-- `Terminal.pop_trailing_ws`, :936-938: `None`. -/
-def termPopTrailingWs (_ : Tok) : Option Tok := none
-
 /-! ## Walking the tree -/
 
 mutual

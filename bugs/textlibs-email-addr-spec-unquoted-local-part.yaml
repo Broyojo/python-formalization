@@ -1,0 +1,92 @@
+id: textlibs-email-addr-spec-unquoted-local-part
+title: "email: AddrSpec.addr_spec leaves an empty local part, or one with misplaced dots, unquoted, so the address does not parse back (duplicate of gh-82413; see gh-158706)"
+priority: P3
+kind: wrong-result
+module: textlibs
+files: [Lib/email/_header_value_parser.py]
+functions: ["AddrSpec.addr_spec", "AddrSpec.local_part", "AddrSpec.domain", "LocalPart.local_part", "Domain.domain",
+  "Mailbox.addr_spec"]
+summary: |
+  `AddrSpec.addr_spec` (:562-570) quotes the local part only when it holds a `DOT_ATOM_ENDS`
+  character (:563-564). A local part can need quoting without holding one: the empty local part
+  of `""@x`, and local parts whose dots do not separate atoms (`"."@x`, `".a"@x`, `"a."@x`,
+  `"a..b"@x`). For those, `get_addr_spec` parses the quoted form without any defect, but
+  `addr_spec` writes `@x`, `.@x`, `.a@x`, `a.@x`, `a..b@x`: the first is rejected by
+  `get_addr_spec` (HeaderParseError "Expected 'atom' or 'quoted-string' but found '@x'"), the
+  others parse back only as obsolete local parts with InvalidHeaderDefects ("Invalid leading '.'",
+  "invalid repeated '.'", ...). The class disagrees with itself: `AngleAddr.addr_spec` (:458-466)
+  does quote an empty local part, so `get_mailbox('<""@x>').addr_spec` is '""@x' while
+  `get_mailbox('""@x').addr_spec` is '@x'. Through `headerregistry`, `To: "."@x` gives the address
+  with addr_spec '.@x' (headerregistry.Address.addr_spec has the same test).
+likelihood: |
+  Low: empty or dot-edged quoted local parts are rare in real mail, and the addresses survive
+  parsing; the harm is regenerating a header (or an SMTP envelope address from addr_spec) that is
+  not RFC 5322 and that the same library parses differently or rejects.
+maybe_intended: |
+  Partly. The test is a cheap approximation of "is a dot-atom"; the maintainers closed the
+  headerregistry.Address variant (#158706) as not planned during an issue flood, without a ruling
+  on the behaviour, and #82413 (empty local part) is still open.
+reproducer: |
+  import sys
+  from email import _header_value_parser as P
+  from email import policy, message_from_string
+  out = []
+  for v in ['""@x', '"."@x', '"a..b"@x']:
+      a, _ = P.get_addr_spec(v)
+      s = a.addr_spec
+      try:
+          b, r = P.get_addr_spec(s)
+          out.append((v, [str(d) for d in a.all_defects], s, b.local_part, b.domain, r, [str(d) for d in b.all_defects]))
+      except Exception as e:
+          out.append((v, [str(d) for d in a.all_defects], s, type(e).__name__, str(e)))
+  for o in out:
+      print(o)
+  m1, _ = P.get_mailbox('""@x')
+  m2, _ = P.get_mailbox('<""@x>')
+  print(repr(m1.addr_spec), repr(m2.addr_spec), sys.version.split()[0])
+  m = message_from_string('To: "."@x\n\n', policy=policy.default)
+  print([a.addr_spec for a in m['To'].addresses], repr(str(m['To'])))
+  ok = (out[0][2] == '@x' and out[0][3] == 'HeaderParseError' and not out[0][1]
+        and out[1][2] == '.@x' and out[1][6] and not out[1][1]
+        and out[2][2] == 'a..b@x' and out[2][6] and not out[2][1]
+        and m1.addr_spec == '@x' and m2.addr_spec == '""@x')
+  if ok:
+      print('REPRODUCED textlibs-email-addr-spec-unquoted-local-part')
+expected: |
+  addr_spec quotes every local part that is not a dot-atom ('""@x', '"."@x', '"a..b"@x'), so that
+  it parses back, without defects, to the same local part and domain.
+observed: |
+  3.15.2:
+  ('""@x', [], '@x', 'HeaderParseError', "Expected 'atom' or 'quoted-string' but found '@x'")
+  ('"."@x', [], '.@x', '.', 'x', '', ['local-part is not dot-atom, quoted-string, or obs-local-part', "Invalid leading '.' in local part", "Invalid trailing '.' in local part"])
+  ('"a..b"@x', [], 'a..b@x', 'a..b', 'x', '', ['local-part is not dot-atom, quoted-string, or obs-local-part', "invalid repeated '.'"])
+  '@x' '""@x' 3.15.2
+  ['.@x'] '.@x'
+  REPRODUCED textlibs-email-addr-spec-unquoted-local-part
+  main 3.16.0a2+dev (c76d734): the same. REPRODUCED.
+promised_by: |
+  Doc/library/email.headerregistry.rst, Address.addr_spec: "The username@domain portion of the
+  address, correctly quoted for use as a bare address specification"; RFC 5322 section 3.4.1
+  (local-part = dot-atom / quoted-string / obs-local-part; a dot-atom has no empty atoms).
+cause: |
+  Lib/email/_header_value_parser.py:563-564: `nameset = set(self.local_part)` and
+  `len(nameset) > len(nameset-DOT_ATOM_ENDS)` look only at the characters; DOT_ATOM_ENDS (:88)
+  excludes '.', so neither an empty local part nor a leading, trailing or doubled dot triggers
+  quoting. AngleAddr.addr_spec (:462-464) patches only the empty case.
+possible_fix: |
+  Quote unless the local part matches dot-atom-text (non-empty atoms of atext separated by single
+  dots), e.g. a regex `[^DOT_ATOM_ENDS]+(\.[^DOT_ATOM_ENDS]+)*`, in AddrSpec.addr_spec and in
+  headerregistry.Address.addr_spec; then AngleAddr.addr_spec's special case can go.
+duplicates: |
+  Duplicate of python/cpython#82413 (open, bpo-38232, "empty local-part in addr_spec displayed
+  incorrectly": the same test in headerregistry.Address.addr_spec drops '""'). The dot cases are
+  python/cpython#158706 ("email.headerregistry.Address fails to quote usernames with leading
+  dots"), closed not planned as part of an issue flood (comment on #158748), for headerregistry
+  rather than the parser class. Queries: gh search issues --repo python/cpython: addr_spec quote
+  local part dot; email Address addr_spec empty local part; headerregistry Address username dot
+  quoted; addr_spec consecutive dots; email quote_string local part leading dot; email addr_spec
+  round trip; DOT_ATOM_ENDS; email empty quoted local part (all empty); email addr_spec (found
+  #82413, #158706, #72118, #66725); email local part quoted (found #82413, #158706, #158781).
+  vendor/bugforge-results/README.md: parseaddr entries only (consecutive dots accepted by
+  parseaddr(strict=True), a different function).
+lean: lean/PyLean/TextLibs/EmailAccessAddr.lean (AddrSpecRoundTrip, addrSpecRoundTrip_refuted, addrSpec_empty_lp, addrSpec_dot_lp, addrSpec_dots_lp)

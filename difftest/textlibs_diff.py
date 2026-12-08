@@ -5175,6 +5175,126 @@ class EmailMpArea:
         return {"ok": {"p": [out, err, email_tok_j(mp), s, hp, herr]}}
 
 
+
+EACC_FNS = ["get_address_list", "get_address_list", "get_address_list", "get_mailbox", "get_mailbox_list",
+            "get_address", "get_group", "get_name_addr", "get_angle_addr", "get_addr_spec", "get_local_part",
+            "get_obs_local_part", "get_domain", "get_domain_literal", "get_quoted_string", "get_cfws",
+            "get_phrase", "get_display_name", "get_obs_route", "get_parameter", "get_unstructured",
+            "parse_message_id", "parse_message_ids", "parse_mime_parameters", "parse_content_type_header"]
+EACC_TYS = ["cfws", "comment", "dot", "atext", "quoted-string", "mailbox", "vtext", "ptext", "None",
+            "encoded-word", "invalid-mailbox"]
+EACC_ATTRS = ["display_name", "local_part", "domain", "route", "addr_spec", "mailboxes", "all_mailboxes",
+              "addresses", "content", "quoted_value", "ip", "section_number", "message_ids", "domains"]
+EACC_FRAGS = ['"', '""', '"."', '"a b"', '" "', ".", "..", "(c)", " ", "@", "a", "b.c", "<", ">", ",", ":", ";",
+              "\\", "[1.2.3.4]", "[ a ]", "@r:", "=?utf-8?q?a?=", " =?utf-8?q?b?=", "x y", "*2=", "=x", "<a@b>"]
+
+
+def eacc_val(v):
+    if v is None:
+        return None
+    if isinstance(v, bool):
+        return {"b": v}
+    if isinstance(v, int):
+        return {"n": str(v)}
+    if isinstance(v, str):
+        return {"s": cps(str.__str__(v))}
+    return {"l": [eacc_val(x) if (x is None or not isinstance(x, (list, HVP.Terminal))) else {"t": cps(repr(x))}
+                  for x in v]}
+
+
+def eacc_res(f):
+    try:
+        return {"v": eacc_val(f())}
+    except Exception as e:
+        return {"e": email_exc_j(e)}
+
+
+def eacc_pre(t):
+    yield t
+    if isinstance(t, list):
+        for x in t:
+            yield from eacc_pre(x)
+
+
+def eacc_node(x):
+    import copy as _copy
+    import email.policy as _pol
+    out = {"ad": [email_defect_j(d) for d in x.all_defects],
+           "cm": eacc_res(lambda: x.comments),
+           "ct": [x.contains_token_type(ty) for ty in EACC_TYS] + [x.contains_token_type(*EACC_TYS[:4])],
+           "val": eacc_res(lambda: x.value),
+           "acc": [eacc_res(lambda a=a: getattr(x, a)) for a in EACC_ATTRS]}
+    if isinstance(x, HVP.Terminal):
+        r = x.startswith_fws()
+        out["sw"] = {"b": r} if isinstance(r, bool) else {"s": cps(str.__str__(r))}
+        c = _copy.copy(x)
+        out["cp"] = [type(c).__name__, cps(str.__str__(c)), c.token_type, [email_defect_j(d) for d in c.defects]]
+        out["pp"] = cps(x._pp()[0])
+    if isinstance(x, HVP.MsgID):
+        out["fold"] = eacc_res(lambda: x.fold(policy=_pol.default))
+    return out
+
+
+@area("emailacc", 3)
+class EmailAccArea:
+    """The token accessors over the trees the parsers build (TextLibs/EmailAccess*.lean): for every
+    token (preorder) all_defects, comments, contains_token_type, value and the address/quoting/
+    parameter accessors; for terminals startswith_fws, copy.copy and _pp; MsgID.fold; for the root
+    repr, ppstr and pprint's output."""
+
+    @staticmethod
+    def gen(r):
+        fn = r.choice(EACC_FNS)
+        if r.random() < 0.5:
+            v = "".join(r.choice(EACC_FRAGS) for _ in range(r.randint(1, 8)))
+        else:
+            v = email_text(r, r.choice([3, 6, 10]))
+        if r.random() < 0.3:
+            v = EmailArea.PREFIX.get(fn, "") + v
+        c = {"mod": "textlibs", "fn": "emailacc." + fn, "v": cps(v), "maxd": 4300}
+        table = {}
+        orig = _EW.decode
+
+        def rec(s):
+            try:
+                out = orig(s)
+            except (ValueError, KeyError):
+                table.setdefault(s, {"caught": 0})
+                raise
+            except Exception as e:
+                table.setdefault(s, {"raise": [type(e).__name__, cps(str(e))]})
+                raise
+            text, charset, lang, defects = out
+            table.setdefault(s, {"ok": [cps(text), cps(charset), cps(lang), [email_defect_j(d) for d in defects]]})
+            return out
+        _EW.decode = rec
+        try:
+            try:
+                EmailArea.call(fn, v, [])
+            except Exception:
+                pass
+        finally:
+            _EW.decode = orig
+        c["dec"] = [[cps(k), o] for k, o in table.items()]
+        return c
+
+    @staticmethod
+    def run(c):
+        import io as _io
+        import contextlib as _cl
+        fn = c["fn"][9:]
+        v = txt(c["v"])
+        try:
+            res = EmailArea.call(fn, v, [])
+        except Exception as e:
+            return {"ok": {"err": email_exc_j(e)}}
+        t = res if fn in EmailArea.WHOLE else res[0]
+        f = _io.StringIO()
+        with _cl.redirect_stdout(f):
+            t.pprint()
+        return {"ok": {"repr": cps(repr(t)), "pp": cps(f.getvalue()),
+                       "nodes": [eacc_node(x) for x in eacc_pre(t)]}}
+
 def email_frame_depth():
     f, d = sys._getframe(1), 0
     while f is not None:
