@@ -1,0 +1,60 @@
+id: textlibs-email-fold-mime-long-name
+title: "email: folding a MIME parameter with a long name loops forever (duplicate of gh-138223)"
+priority: P3
+kind: hang
+module: textlibs
+files: [Lib/email/_header_value_parser.py]
+functions: ["_fold_mime_parameters"]
+summary: |
+  `_fold_mime_parameters` splits a parameter that fits on no line into RFC 2231 sections. When the
+  chrome of a section (name, section number, `*=`, the charset) leaves fewer than 4 columns it
+  sets maxlen to 78 (:3196-3201), but a name long enough that the first section's chrome exceeds
+  76 columns (63 characters with the `us-ascii''` prefix, when name=value does not fit on a line
+  of its own) leaves `maxchars = maxlen - chrome_len - 2`
+  negative, and the `while True` loop (:3203-3209) never
+  finds a piece, not even '', whose quoted form is at most maxchars long. Folding a header with
+  `Content-Type: text/plain; nnn...n=v` (80 n's) never returns; so does `as_string()`.
+likelihood: |
+  Low in normal mail (RFC 6838 limits parameter names to 127 characters, but real names are
+  short); any program serializing untrusted parameter names (add_attachment(params=...), a
+  parsed message re-serialized) can be made to hang.
+maybe_intended: |
+  No: the comment at :3197-3200 says the fallback is there so that "we'd be stuck" does not
+  happen.
+reproducer: |
+  import signal
+  from email import policy
+  from email.message import EmailMessage
+  def alarm(*a):
+      raise TimeoutError
+  signal.signal(signal.SIGALRM, alarm)
+  signal.alarm(3)
+  try:
+      m = EmailMessage(policy=policy.default)
+      m['Content-Type'] = 'text/plain; ' + 'n' * 80 + '=v'
+      m.as_string()
+      print('returned')
+  except TimeoutError:
+      print('REPRODUCED textlibs-email-fold-mime-long-name')
+expected: |
+  The header folded (the parameter on a line of its own, over-long), or an error.
+observed: |
+  python3 3.15.2: as_string() and a direct _fold_mime_parameters call still running after 3 s.
+  REPRODUCED.
+  main 3.16.0a2+dev: the same. REPRODUCED.
+promised_by: |
+  Invariant: folding a header returns. The comment at :3197-3200 ("If we don't have that, we'd
+  be stuck, so in that case fall back to the RFC standard width").
+cause: |
+  Lib/email/_header_value_parser.py:3196-3209: the fallback sets maxlen to 78 without checking
+  that 78 leaves room for the chrome; with chrome_len > 76, maxchars < 0 and
+  len(encoded_value) <= maxchars never holds, while splitpoint decreases forever.
+possible_fix: |
+  Check maxchars after the fallback and write the section unsplit (or raise HeaderWriteError)
+  when it is below 1, as the open PRs for gh-138223 do.
+duplicates: |
+  Duplicate of gh-138223 (open; "Infinite loop in email._header_value_parser._fold_mime_parameters
+  when parameter names are too long"), PRs gh-138226, gh-138227, gh-138231. Not in bugforge.
+  Queries (gh search issues --repo python/cpython): fold_mime_parameters; email infinite loop
+  parameter name fold.
+lean: lean/PyLean/TextLibs/EmailFoldMime.lean (MimeParamsReturns, mimeParamsReturns_refuted)

@@ -75,7 +75,14 @@ def IsValTerm (p : Tok) : Prop := ∃ s ty ds, p = .term .val s ty ds ∧ ty ≠
 * under `utf8=True` the `UnicodeEncodeError` of `tstr.encode('utf-8')` is re-raised (:2870-2872);
 * a token list that fits on no line of its own (or is no major syntactic break) is replaced by
   its elements (:2891-2895), and one that fits on a new line after stolen whitespace goes
-  there (:2886-2890). -/
+  there (:2886-2890);
+* a major syntactic break that does not fit but fits on a line by itself, with no blank to steal,
+  goes on a new line when it starts with folding white space (`or part.startswith_fws()`, :2887),
+  and `startswith_fws`'s `IndexError` (an empty token list, :157-158) propagates;
+* a terminal that does not fit goes on a new line after the stolen blank, or on a new line by
+  itself when it starts with folding white space, and is appended to the current line only when
+  neither holds (:2884-2890 and the give-up arm :2896-2902, `or part.startswith_fws()` at :2899).
+  The two arms agree on a terminal, so one statement covers both. -/
 def RefoldWithoutSpec : Prop :=
   (∀ (pol : Pol) (maxlen fuel : Nat) (ps : List Tok) (lines : List Str),
     lines ≠ [] → ps.length < fuel → (∀ p ∈ ps, IsValTerm p) →
@@ -100,7 +107,25 @@ def RefoldWithoutSpec : Prop :=
     maxlen < part.str.length + (lines.getLast?.getD []).length →
     part.synBreak = true → part.str.length + 1 ≤ maxlen → steal lines = (w, ls) → w ≠ [] →
     refoldWithout pol maxlen (n + 1) (part :: parts) lines =
-      refoldWithout pol maxlen n parts (ls ++ [w ++ part.str]))
+      refoldWithout pol maxlen n parts (ls ++ [w ++ part.str])) ∧
+  (∀ (pol : Pol) (maxlen n : Nat) (part : Tok) (parts : List Tok) (lines : List Str),
+    lines ≠ [] → encodable pol.encoding part.str = true →
+    maxlen < part.str.length + (lines.getLast?.getD []).length →
+    part.synBreak = true → part.str.length + 1 ≤ maxlen → (steal lines).1 = [] →
+    (part.startsFws = .ok true →
+      refoldWithout pol maxlen (n + 1) (part :: parts) lines =
+        refoldWithout pol maxlen n parts (lines ++ [part.str])) ∧
+    (∀ e, part.startsFws = .error e →
+      refoldWithout pol maxlen (n + 1) (part :: parts) lines = .error e)) ∧
+  (∀ (pol : Pol) (maxlen n : Nat) (c : TC) (s : Str) (ty : String) (ds : List Defect) (b : Bool)
+      (parts : List Tok) (lines : List Str),
+    let part := Tok.term c s ty ds
+    lines ≠ [] → encodable pol.encoding part.str = true →
+    maxlen < part.str.length + (lines.getLast?.getD []).length → part.startsFws = .ok b →
+    refoldWithout pol maxlen (n + 1) (part :: parts) lines =
+      refoldWithout pol maxlen n parts
+        (if (steal lines).1 ≠ [] ∨ b = true then (steal lines).2 ++ [(steal lines).1 ++ part.str]
+         else lines.dropLast ++ [(lines.getLast?.getD []) ++ part.str]))
 
 theorem lastLine_ok {lines : List Str} (h : lines ≠ []) :
     lastLine lines = .ok (lines.getLast?.getD []) := by
@@ -143,7 +168,7 @@ theorem encodable_utf8_false {s : Str} (h : encodable (S "utf-8") s = false) :
   exact h
 
 theorem refoldWithoutSpec_proven : RefoldWithoutSpec := by
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro pol maxlen fuel ps
     induction ps generalizing fuel with
     | nil =>
@@ -217,6 +242,34 @@ theorem refoldWithoutSpec_proven : RefoldWithoutSpec := by
     | cons c w =>
       simp [hce, lastLine_ok hne, bind, Except.bind, pure, Except.pure, h1, hsb, hown, hst,
         newlineOr]
+  · intro pol maxlen n part parts lines hne he hlong hsb hown hs
+    have hce : checkEncode pol part part.str = .ok () := by simp [checkEncode, he]; rfl
+    have h1 : ¬ (part.str.length + (lines.getLast?.getD []).length ≤ maxlen) := by omega
+    have hst : steal lines = ([], lines) := by
+      rcases h : steal lines with ⟨w, ls⟩
+      rw [h] at hs; simp only at hs; subst hs; rw [steal_nil h]
+    refine ⟨fun hf => ?_, fun e hf => ?_⟩
+    · conv => lhs; unfold refoldWithout
+      simp [hce, lastLine_ok hne, bind, Except.bind, pure, Except.pure, h1, hsb, hown, hst,
+        newlineOr, hf]
+    · conv => lhs; unfold refoldWithout
+      simp [hce, lastLine_ok hne, bind, Except.bind, pure, Except.pure, h1, hsb, hown, hst,
+        newlineOr, hf]
+  · intro pol maxlen n c s ty ds b parts lines part hne he hlong hf
+    have hce : checkEncode pol part part.str = .ok () := by simp [checkEncode, he]; rfl
+    have h1 : ¬ (part.str.length + (lines.getLast?.getD []).length ≤ maxlen) := by omega
+    simp only [part] at hce h1 hf ⊢
+    conv => lhs; unfold refoldWithout
+    rcases hst : steal lines with ⟨w, ls⟩
+    cases w with
+    | nil =>
+      have := steal_nil hst; subst this
+      cases b <;>
+        simp [hce, lastLine_ok hne, bind, Except.bind, pure, Except.pure, h1, hst, newlineOr, hf,
+          addLast, setLast_ok hne] <;> split <;> simp_all
+    | cons x w =>
+      simp [hce, lastLine_ok hne, bind, Except.bind, pure, Except.pure, h1, hst, newlineOr] <;>
+        split <;> simp_all
 
 /-! ## `_fold_as_ew`: no empty encoded word -/
 

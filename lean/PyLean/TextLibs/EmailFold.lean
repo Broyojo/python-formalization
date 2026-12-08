@@ -8,9 +8,11 @@ attributes the folder reads (`as_ew_allowed`, `syntactic_break`, `ew_combine_all
 `startswith_fws`, `contains_token_type`), `_ew.encode` (Lib/email/_encoded_words.py:72-117,
 194-233) and `BaseHeader.fold` (Lib/email/headerregistry.py:225-253).
 
-Scope. A tree holding a `mime-parameters` node is out of scope: `_fold_mime_parameters` and
-`MimeParameters.__str__` start from `MimeParameters.params` (RFC 2231 decoding through
-`urllib.parse` and codecs), which is not modelled; `refoldParseTree` refuses such a tree with
+Scope. `MimeParameters.params` (RFC 2231 decoding through `urllib.parse` and codecs) is not
+modelled: `_fold_mime_parameters` (:3143-3216) is mirrored over the pairs it yields, taken from
+`Cfg.params`, and `_refold_with_ew` hands a `mime-parameters` part to it (:2923-2927). But
+`MimeParameters.__str__` (:829-837) also renders those values, and every enclosing node's `str()`
+holds it, so `refoldParseTree` refuses a whole tree holding a `mime-parameters` node with
 `FExc.scope`, which is not a Python outcome. Everything else is mirrored, failure paths included.
 
 `lines` is the folder's list of output lines, shared by the recursive calls (Python mutates
@@ -34,6 +36,8 @@ inductive FExc where
   | base (e : EExc)
   | hwe (msg : Str)
   | uee (msg : Str)
+  /-- An exception raised by `MimeParameters.params` (`Cfg.params`, not modelled). -/
+  | raised (cls : String) (msg : Str)
   | scope
   deriving Repr, DecidableEq, Inhabited
 
@@ -45,11 +49,12 @@ def FExc.cls : FExc → String
   | .base e => e.cls
   | .hwe _ => "HeaderWriteError"
   | .uee _ => "UnicodeEncodeError"
+  | .raised c _ => c
   | .scope => "<out of scope: mime-parameters>"
 
 def FExc.msg : FExc → Str
   | .base e => e.msg
-  | .hwe m | .uee m => m
+  | .hwe m | .uee m | .raised _ m => m
   | .scope => []
 
 /-- The policy attributes the folder reads: `max_line_length` (`0` for `0` or `None`), `utf8`
@@ -399,6 +404,108 @@ def foldAsEw (cfg : Cfg) (fuel : Nat) (toEnc : Str) (lines : List Str) (maxlen :
     | none => foldAsEwPlain maxlen lastWordIsEw toEnc lines
   foldAsEwTail fuel maxlen lastEw combine charset toEnc lines
 
+/-! ## `_fold_mime_parameters`, :3143-3216 -/
+
+/-- `_Quoter.__missing__` with `safe=''` (Lib/urllib/parse.py:1014-1018): a byte of
+`_ALWAYS_SAFE` (:992-995, ASCII letters, digits and `_.-~`) is itself, any other `%XX` with
+upper-case hex digits. -/
+def pctByte (b : Nat) : Str :=
+  if (65 ≤ b && b ≤ 90) || (97 ≤ b && b ≤ 122) || (48 ≤ b && b ≤ 57) || mem "_.-~" b then [b]
+  else [37, hexU (b / 16), hexU (b % 16)]
+
+/-- `urllib.parse.quote(s, safe='', errors=eh)` (Lib/urllib/parse.py:1020-1072, 1096-1121) with
+`eh` `'strict'`, or `'surrogateescape'` when `esc`: `''` for `''` (:1060-1061); otherwise
+`s.encode('utf-8', eh)` (:1062-1066, which may raise `UnicodeEncodeError`) and every byte through
+the quoter. The all-safe fast path (:1112-1113) and the chunked path for 200,000 bytes or more
+(:1115-1121) write the same text. -/
+def pctQuote (esc : Bool) (s : Str) : FPy Str :=
+  if s.isEmpty then pure [] else do
+    let bs ← encodeUtf8 esc s
+    pure (bs.flatMap pctByte)
+
+/-- `str(n)`. -/
+def natStr (n : Nat) : Str := S (toString n)
+
+/-- The `while True:` loop of :3202-3209: from `splitpoint`, cut the piece by one character until
+its quoted form is at most `maxchars` long. `value[:0]` quotes to `''`, so with fuel `maxchars + 1`
+from `splitpoint = maxchars` it never runs out. Returns `splitpoint` and the quoted piece. -/
+def mpSplit (esc : Bool) (value : Str) (maxchars : Nat) : Nat → Nat → FPy (Nat × Str)
+  | 0, _ => throw (.base .fuel)
+  | f + 1, sp => do
+    let ev ← pctQuote esc (value.take sp)
+    if ev.length ≤ maxchars then pure (sp, ev) else mpSplit esc value maxchars f (sp - 1)
+
+/-- The `while value:` loop of :3192-3216, one RFC 2231 section per round: returns the lines and
+`maxlen`, which :3196-3201 may have set to 78 for the rest of the call. -/
+def mpSections (name : Str) (esc : Bool) :
+    Nat → Nat → Nat → Str → Str → List Str → FPy (List Str × Nat)
+  | 0, _, _, _, _, _ => throw (.base .fuel)
+  | f + 1, maxlen, sec, extra, value, lines =>
+    if value.isEmpty then pure (lines, maxlen) else do
+    let chrome := name.length + (natStr sec).length + 3 + extra.length
+    let maxlen := if maxlen ≤ chrome + 3 then 78 else maxlen
+    -- `maxchars = maxlen - chrome_len - 2` is negative: no piece, not even `''`, fits, and the
+    -- `while True` loop never ends (python/cpython#138223). Same outcome as running out of fuel.
+    if maxlen < chrome + 2 then throw (.base .fuel)
+    let maxchars := maxlen - chrome - 2
+    let (sp, ev) ← mpSplit esc value maxchars (maxchars + 1) maxchars
+    let lines := lines ++ [S " " ++ name ++ S "*" ++ natStr sec ++ S "*=" ++ extra ++ ev]
+    let value := value.drop sp
+    let lines ← if value.isEmpty then pure lines else addLast lines [59]
+    mpSections name esc f maxlen (sec + 1) [] value lines
+
+/-- :3164-3165: `lines[-1] += ';'` unless `lines[-1].rstrip()` ends with `;`. -/
+def mpSemi (lines : List Str) : FPy (List Str) := do
+  let last ← lastLine lines
+  if (rstrip last).getLast? == some 59 then pure lines else setLast lines (last ++ [59])
+
+/-- The charset of a value that does not encode: `unknown-8bit` when `utils._has_surrogates`
+(`value.encode()` fails: a surrogate), else `utf-8`, :3171-3177. -/
+def mpCs (value : Str) : Str := if value.any isSurr then S "unknown-8bit" else S "utf-8"
+
+/-- `charset` after :3166-3177. -/
+def mpCharset (enc value : Str) : Str := if encodable enc value then enc else mpCs value
+
+/-- `error_handler == 'surrogateescape'` after :3167-3177. -/
+def mpEsc (enc value : Str) : Bool := !encodable enc value && value.any isSurr
+
+/-- `tstr`, :3168-3183: `name="value"` when `value.encode(encoding)` succeeds, else
+`name*=charset''` and `urllib.parse.quote(value, safe='', errors=error_handler)`. -/
+def mpTstr (encoding name value : Str) : FPy Str :=
+  if !encodable encoding value then do
+    let ev ← pctQuote (mpEsc encoding value) value
+    pure (name ++ S "*=" ++ mpCharset encoding value ++ S "''" ++ ev)
+  else pure (name ++ [61] ++ quoteString value)
+
+/-- One round of `for name, value in part.params:`, :3158-3216: returns the lines and `maxlen`. -/
+def mpOne (encoding : Str) (fuel : Nat) (name value : Str) (lines : List Str) (maxlen : Nat) :
+    FPy (List Str × Nat) := do
+  let lines ← mpSemi lines
+  let tstr ← mpTstr encoding name value
+  -- :3184-3189
+  let last ← lastLine lines
+  if last.length + tstr.length + 1 < maxlen then
+    return (← setLast lines (last ++ [32] ++ tstr), maxlen)
+  if tstr.length + 2 ≤ maxlen then return (lines ++ [[32] ++ tstr], maxlen)
+  -- :3190-3216
+  mpSections name (mpEsc encoding value) fuel maxlen 0 (mpCharset encoding value ++ S "''") value lines
+
+/-- The `for` loop over the pairs `part.params` yields. -/
+def mpLoop (encoding : Str) (fuel : Nat) : List (Str × Str) → List Str → Nat → FPy (List Str)
+  | [], lines, _ => pure lines
+  | (name, value) :: ps, lines, maxlen => do
+    let (lines, maxlen) ← mpOne encoding fuel name value lines maxlen
+    mpLoop encoding fuel ps lines maxlen
+
+/-- `_fold_mime_parameters(part, lines, maxlen, encoding)`, :3143-3216: the loop over the pairs
+`part.params` yields (`cfg.params part`), then the exception the generator raises, if any. -/
+def foldMimeParams (cfg : Cfg) (fuel : Nat) (part : Tok) (lines : List Str) (maxlen : Nat)
+    (encoding : Str) : FPy (List Str) := do
+  let lines ← mpLoop encoding fuel (cfg.params part).1 lines maxlen
+  match (cfg.params part).2 with
+  | some (c, m) => throw (.raised c m)
+  | none => pure lines
+
 /-! ## `_refold_with_ew`, :2906-3063 -/
 
 /-- An element of `parts`: a token or the sentinel `end_ew_not_allowed`. -/
@@ -462,7 +569,10 @@ def refoldWith (cfg : Cfg) (pol : Pol) : Nat → List Item → List Str → WSta
   | n + 1, .endBlock :: parts, lines, st =>
     refoldWith cfg pol n parts lines { st with blocked := st.blocked - 1 }
   | n + 1, .t part :: parts, lines, st => do
-    if part.ty == "mime-parameters" then throw .scope
+    -- :2923-2927
+    if part.ty == "mime-parameters" then
+      let lines ← foldMimeParams cfg n part lines pol.maxlen pol.encoding
+      return ← refoldWith cfg pol n parts lines { st with lastWordIsEw := false }
     let tstr := part.str
     -- :2929-2935
     let want := if st.want then true
@@ -549,7 +659,8 @@ def tailPart (cfg : Cfg) (pol : Pol) : Nat → Tok → Str → List Item → Lis
 end
 
 /-- `_refold_parse_tree(parse_tree, policy=policy)`: `policy.linesep.join(lines) +
-policy.linesep`. A tree with a `mime-parameters` node is out of scope. -/
+policy.linesep`. A tree with a `mime-parameters` node is out of scope: `Tok.str` is not
+`MimeParameters.__str__` there. -/
 def refoldParseTree (cfg : Cfg) (pol : Pol) (n : Nat) (t : Tok) : FPy Str := do
   if hasMpT t then throw .scope
   let ls ← refoldLines cfg pol n t

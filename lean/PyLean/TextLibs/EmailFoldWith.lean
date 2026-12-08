@@ -5,8 +5,8 @@ import PyLean.TextLibs.EmailFoldEw
 its loop, stated as what it writes or what it hands on, over all parts, lines and states; and a
 refutation on its comment branch (:3036-3042).
 
-Scope: a part of token type `mime-parameters` (:2923-2927, `_fold_mime_parameters`) is out of
-scope; the model refuses it with `FExc.scope`, and every statement here is about other parts.
+A part of token type `mime-parameters` is handed to `_fold_mime_parameters` (:2923-2927), which is
+mirrored over the pairs `MimeParameters.params` yields (`Cfg.params`, not modelled).
 -/
 
 namespace PyLean.TextLibs.Email
@@ -44,6 +44,10 @@ def lastEwFor (st : WState) (cs : Str) : Option Nat :=
 /-- The `while parts:` loop of `_refold_with_ew`, for every policy, part, list of parts and
 state, with `lines` not empty (it starts as `['']`, :2851) and enough fuel for the steps named:
 
+0. A `mime-parameters` part is folded by `_fold_mime_parameters(part, lines, maxlen, encoding)`
+   with the policy's `maxlen` and encoding, before its `str()` or encoding is looked at; then
+   `last_word_is_ew` is false and nothing else of the state changes (:2923-2927).
+
 1. A plain part that fits is appended to the current line (:3005-3008).
 2. While wrapping as encoded words is blocked (inside a part that may not be encoded), a part
    whose text does not encode is still written as text, and `want_encoding` stays set for the
@@ -57,7 +61,9 @@ state, with `lines` not empty (it starts as `['']`, :2851) and enough fuel for t
    stolen blank (:2950-2971); otherwise its parts are folded one by one.
 5. A token list that must be encoded and holds no such part is replaced by its parts (:2972-2976).
 6. A major syntactic break that does not fit but fits on a line of its own goes on a new line
-   after the blank stolen from the current one (:3013-3021).
+   after the blank stolen from the current one, or, with none to steal, on a new line by itself
+   when it starts with folding white space (`or part.startswith_fws()`, :3016); with none to
+   steal, `startswith_fws`'s `IndexError` on an empty token list propagates (:3013-3021).
 7. A terminal that may be encoded, with no room anywhere, is written as encoded words in the
    policy's encoding even though it needs no encoding (:3048-3053).
 8. A bare quoted string with no room is folded by `_refold_without_ew` as its quotes and its
@@ -66,9 +72,18 @@ state, with `lines` not empty (it starts as `['']`, :2851) and enough fuel for t
    escaped, make_parenthesis_pairs) and `)` (:3036-3042).
 10. A token list that may not be encoded, with no room, is replaced by its parts and wrapping as
    encoded words is blocked until they are done (:3043-3047, :2920-2922).
-11. A terminal that may not be encoded (or is inside a block), with no room, no blank to steal
-   and no leading blank, is appended to the current line anyway (:3054-3061). -/
+11. A terminal that may not be encoded (or is inside a block), with no room on the current line
+   and not taken by 6, goes on a new line after the stolen blank, or on a new line by itself when
+   it starts with folding white space, and is appended to the current line anyway only when
+   neither holds (:3054-3061, `or part.startswith_fws()` at :3056). -/
 def RefoldWithSpec : Prop :=
+  -- 0
+  (∀ (cfg : Cfg) (pol : Pol) (n : Nat) (part : Tok) (parts : List Item) (lines : List Str)
+      (st : WState),
+    part.ty = "mime-parameters" →
+    refoldWith cfg pol (n + 1) (.t part :: parts) lines st =
+      (do let ls ← foldMimeParams cfg n part lines pol.maxlen pol.encoding
+          refoldWith cfg pol n parts ls { st with lastWordIsEw := false })) ∧
   -- 1
   (∀ (cfg : Cfg) (pol : Pol) (n : Nat) (part : Tok) (parts : List Item) (lines : List Str)
       (st : WState),
@@ -126,11 +141,19 @@ def RefoldWithSpec : Prop :=
       (st : WState),
     lines ≠ [] → part.ty ≠ "mime-parameters" → Plain pol st part →
     pol.maxlen < part.str.length + (lines.getLast?.getD []).length →
-    part.synBreak = true → part.str.length + 1 ≤ pol.maxlen → (steal lines).1 ≠ [] →
+    part.synBreak = true → part.str.length + 1 ≤ pol.maxlen →
+    ((steal lines).1 ≠ [] ∨ part.startsFws = .ok true) →
     refoldWith cfg pol (n + 2) (.t part :: parts) lines st =
       refoldWith cfg pol n parts ((steal lines).2 ++ [(steal lines).1 ++ part.str])
         { st with lastEw := none,
                   lastWordIsEw := st.lastWordIsEw && !hasNonWsp ((steal lines).1 ++ part.str) }) ∧
+  (∀ (cfg : Cfg) (pol : Pol) (n : Nat) (part : Tok) (parts : List Item) (lines : List Str)
+      (st : WState) (e : FExc),
+    lines ≠ [] → part.ty ≠ "mime-parameters" → Plain pol st part →
+    pol.maxlen < part.str.length + (lines.getLast?.getD []).length →
+    part.synBreak = true → part.str.length + 1 ≤ pol.maxlen → (steal lines).1 = [] →
+    part.startsFws = .error e →
+    refoldWith cfg pol (n + 2) (.t part :: parts) lines st = .error e) ∧
   -- 7
   (∀ (cfg : Cfg) (pol : Pol) (n : Nat) (c : TC) (s : Str) (ty : String) (ds : List Defect)
       (parts : List Item) (lines : List Str) (st : WState),
@@ -176,13 +199,16 @@ def RefoldWithSpec : Prop :=
       refoldWith cfg pol n parts lines { st with blocked := st.blocked - 1 }) ∧
   -- 11
   (∀ (cfg : Cfg) (pol : Pol) (n : Nat) (c : TC) (s : Str) (ty : String) (ds : List Defect)
-      (parts : List Item) (lines : List Str) (st : WState),
+      (b : Bool) (parts : List Item) (lines : List Str) (st : WState),
     let part := Tok.term c s ty ds
-    lines ≠ [] → ty ≠ "mime-parameters" → Plain pol st part → NoRoom pol lines part →
-    (part.asEw = false ∨ st.blocked ≠ 0) →
-    (steal lines).1 = [] → part.startsFws = .ok false →
+    lines ≠ [] → ty ≠ "mime-parameters" → Plain pol st part →
+    pol.maxlen < part.str.length + (lines.getLast?.getD []).length →
+    (part.asEw = false ∨ st.blocked ≠ 0) → part.startsFws = .ok b →
+    (part.synBreak = false ∨ pol.maxlen < part.str.length + 1 ∨ ((steal lines).1 = [] ∧ b = false)) →
     refoldWith cfg pol (n + 2) (.t part :: parts) lines st =
-      refoldWith cfg pol n parts (lines.dropLast ++ [(lines.getLast?.getD []) ++ part.str])
+      refoldWith cfg pol n parts
+        (if (steal lines).1 ≠ [] ∨ b = true then (steal lines).2 ++ [(steal lines).1 ++ part.str]
+         else lines.dropLast ++ [(lines.getLast?.getD []) ++ part.str])
         { st with lastWordIsEw := st.lastWordIsEw && !hasNonWsp part.str })
 
 /-! ## One step of the loop -/
@@ -221,7 +247,8 @@ theorem tail_fit (cfg : Cfg) (pol : Pol) (n : Nat) (part : Tok) (parts : List It
 theorem tail_newline (cfg : Cfg) (pol : Pol) (n : Nat) (part : Tok) (parts : List Item)
     (lines : List Str) (st : WState) (hne : lines ≠ [])
     (hlong : pol.maxlen < part.str.length + (lines.getLast?.getD []).length)
-    (hsb : part.synBreak = true) (hown : part.str.length + 1 ≤ pol.maxlen) (hnl : (steal lines).1 ≠ []) :
+    (hsb : part.synBreak = true) (hown : part.str.length + 1 ≤ pol.maxlen)
+    (hnl : (steal lines).1 ≠ [] ∨ part.startsFws = .ok true) :
     tailPart cfg pol (n + 1) part part.str parts lines st =
       refoldWith cfg pol n parts ((steal lines).2 ++ [(steal lines).1 ++ part.str])
         { st with lastEw := none,
@@ -229,9 +256,28 @@ theorem tail_newline (cfg : Cfg) (pol : Pol) (n : Nat) (part : Tok) (parts : Lis
   have h1 : ¬ (part.str.length + (lines.getLast?.getD []).length ≤ pol.maxlen) := by omega
   rcases hst : steal lines with ⟨nl, ls⟩
   rw [hst] at hnl
-  have hnl' : nl.isEmpty = false := by cases nl <;> simp_all
   unfold tailPart
-  simp [lastLine_ok hne, h1, hsb, hown, hst, newlineOr, hnl', bind, Except.bind, pure, Except.pure]
+  cases nl with
+  | cons x nl =>
+    simp [lastLine_ok hne, h1, hsb, hown, hst, newlineOr, bind, Except.bind, pure, Except.pure]
+  | nil =>
+    have hf : part.startsFws = .ok true := by simpa using hnl
+    have := steal_nil hst; subst this
+    simp [lastLine_ok hne, h1, hsb, hown, hst, newlineOr, hf, bind, Except.bind, pure, Except.pure]
+
+theorem tail_fwsErr (cfg : Cfg) (pol : Pol) (n : Nat) (part : Tok) (parts : List Item)
+    (lines : List Str) (st : WState) (hne : lines ≠ []) (e : FExc)
+    (hlong : pol.maxlen < part.str.length + (lines.getLast?.getD []).length)
+    (hsb : part.synBreak = true) (hown : part.str.length + 1 ≤ pol.maxlen)
+    (hs : (steal lines).1 = []) (hf : part.startsFws = .error e) :
+    tailPart cfg pol (n + 1) part part.str parts lines st = .error e := by
+  have h1 : ¬ (part.str.length + (lines.getLast?.getD []).length ≤ pol.maxlen) := by omega
+  rcases hst : steal lines with ⟨nl, ls⟩
+  rw [hst] at hs
+  simp only at hs
+  subst hs
+  unfold tailPart
+  simp [lastLine_ok hne, h1, hsb, hown, hst, newlineOr, hf, bind, Except.bind, pure, Except.pure]
 
 /-- What `tailPart` does past its own-line arm (:3022-3061), as in the model. -/
 def tailRest (cfg : Cfg) (pol : Pol) (n : Nat) (part : Tok) (tstr : Str) (parts : List Item)
@@ -347,7 +393,12 @@ theorem encodable_dq (pol : Pol) : encodable pol.encoding [34] = true := by
   cases h : pol.utf8 <;> simp [Pol.encoding, h, encodable, S, isSurr]
 
 theorem refoldWithSpec_proven : RefoldWithSpec := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  -- 0
+  · intro cfg pol n part parts lines st hty
+    have hty' : (part.ty == "mime-parameters") = true := by simpa using hty
+    rw [refoldWith]
+    simp only [hty', ↓reduceIte]
   -- 1
   · intro cfg pol n part parts lines st hne hty hp hfit
     show refoldWith cfg pol (n + 1 + 1) _ _ _ = _
@@ -410,6 +461,11 @@ theorem refoldWithSpec_proven : RefoldWithSpec := by
     show refoldWith cfg pol (n + 1 + 1) _ _ _ = _
     rw [step_plain cfg pol (n + 1) part parts lines st hty hp,
       tail_newline _ _ _ _ _ _ _ hne hlong hsb hown hnl]
+  -- 6, the IndexError
+  · intro cfg pol n part parts lines st e hne hty hp hlong hsb hown hs hf
+    show refoldWith cfg pol (n + 1 + 1) _ _ _ = _
+    rw [step_plain cfg pol (n + 1) part parts lines st hty hp,
+      tail_fwsErr _ _ _ _ _ _ _ hne e hlong hsb hown hs hf]
   -- 7
   · intro cfg pol n c s ty ds parts lines st
     dsimp only
@@ -475,20 +531,31 @@ theorem refoldWithSpec_proven : RefoldWithSpec := by
   · intro cfg pol n parts lines st
     rw [refoldWith]
   -- 11
-  · intro cfg pol n c s ty ds parts lines st
+  · intro cfg pol n c s ty ds b parts lines st
     dsimp only
-    intro hne hty hp hNR hor hs hf
+    intro hne hty hp hlong hor hf hno
+    have hNR : NoRoom pol lines (Tok.term c s ty ds) := by
+      refine ⟨hlong, ?_⟩
+      rcases hno with h | h | ⟨h1, h2⟩
+      · exact Or.inl h
+      · exact Or.inr (Or.inl h)
+      · subst h2; exact Or.inr (Or.inr ⟨h1, hf⟩)
     show refoldWith cfg pol (n + 1 + 1) _ _ _ = _
     rw [step_plain cfg pol (n + 1) _ parts lines st (by simpa [Tok.ty] using hty) hp,
       tail_noroom _ _ _ _ _ _ _ hne hNR]
     unfold tailRest
-    have hsl : steal lines = ([], lines) := by
-      rcases hst : steal lines with ⟨nl, ls⟩
-      rw [hst] at hs; subst hs; rw [steal_nil hst]
     have hnb : ((Tok.term c s ty ds).asEw && st.blocked == 0) = false := by
       rcases hor with h | h <;> simp [h]
-    simp only [hnb, Bool.false_eq_true, ↓reduceIte, hsl, newlineOr, List.isEmpty_nil, hf, bind,
-      Except.bind, addLast, lastLine_ok hne, setLast_ok hne]
+    simp only [hnb, Bool.false_eq_true, ↓reduceIte]
+    rcases hst : steal lines with ⟨nl, ls⟩
+    cases nl with
+    | nil =>
+      have := steal_nil hst; subst this
+      cases b <;>
+        simp [newlineOr, hf, bind, Except.bind, addLast, lastLine_ok hne, setLast_ok hne, pure,
+          Except.pure]
+    | cons x nl =>
+      simp [newlineOr, bind, Except.bind, pure, Except.pure]
 
 /-! ## The comment branch: a comment's parentheses are written as encoded words -/
 

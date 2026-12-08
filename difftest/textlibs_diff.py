@@ -5166,6 +5166,44 @@ EMAIL_FEW_PIECES = ["", " ", "\t", "a", "b c", "x" * 20, "y" * 70, "\xe9", "\xe9
                     "\x00", "\n"]
 
 
+# Parameters for direct _fold_mime_parameters calls (:3143-3216) and mime-parameter values for
+# direct _refold_with_ew calls (:2923-2927).
+EMAIL_FMP_NAMES = ["a", "name", "filename", "title", "n" * 20, "n" * 60, "n" * 70, "n" * 76, "n" * 80]
+EMAIL_FMP_VALUES = ["", "x", "b c", "v" * 40, "v" * 70, "v" * 100, "\xe9", "\xe9" * 30, "\u65e5\u672c" * 10,
+                    "\U0001F600" * 5, "\udcff", "\udcff" * 20, "a\udcffb", "\ud800", "x\ud800\udcff",
+                    "a\"b\\c", "%;= ~._-", "x\u2003", "a b " * 15]
+EMAIL_FMP_LINES = ["", "Content-Type: text/plain", "x;", "x; ", "x;\u2003", "x ;", "a" * 70, "a" * 76 + ";",
+                   "a" * 77, "Content-Disposition: attachment"]
+EMAIL_MP_VALUES = ["; a=b", "; name=\"" + "v" * 80 + "\"", "; title*=utf-8''%C3%A9" + "%C3%A9" * 30,
+                   "; a*0=x; a*1=y", "; title*=us-ascii'en'This%20is%20%2A%2A%2Afun%2A%2A%2A",
+                   "; filename=\"caf\xe9.txt\"", "; " + "n" * 80 + "=v", "; " + "n" * 80 + "=\"\"",
+                   "; a=\"\"", "; a*=unknown-8bit''%FF%FE", "; a*=idna''x", "; a=b; c=d; e=" + "f" * 60,
+                   "; charset=us-ascii", "; x", ";"]
+
+
+class _MpParams:
+    """A part whose params generator yields the given pairs, then raises if asked."""
+
+    def __init__(self, pairs, err):
+        self.pairs, self.err = pairs, err
+
+    @property
+    def params(self):
+        yield from self.pairs
+        if self.err:
+            raise ValueError(self.err)
+
+
+def _mp_gen_j(node):
+    pairs, err = [], None
+    try:
+        for n, v in node.params:
+            pairs.append([cps(n), cps(v)])
+    except Exception as e:
+        err = email_exc_j(e)
+    return [cps("".join(str(x) for x in node)), pairs, err]
+
+
 class _FoldHang(Exception):
     pass
 
@@ -5231,9 +5269,72 @@ class EmailFoldArea:
                 "lwe": r.random() < 0.4, "te": cps(te)}
 
     @classmethod
+    def timed(cls, f):
+        old = _signal.signal(_signal.SIGALRM, _fold_alarm)
+        _signal.setitimer(_signal.ITIMER_REAL, 0.25)
+        try:
+            try:
+                return f()
+            except _FoldHang:
+                return {"hang": True}
+            except MemoryError:
+                return {"hang": True}
+            except Exception as e:
+                return {"err": email_exc_j(e)}
+        finally:
+            _signal.setitimer(_signal.ITIMER_REAL, 0)
+            _signal.signal(_signal.SIGALRM, old)
+
+    @classmethod
+    def fold_mime(cls, c):
+        lines = [txt(l) for l in c["lines"]]
+
+        def f():
+            HVP._fold_mime_parameters(_MpParams([(txt(n), txt(v)) for n, v in c["ps"]], c["perr"]),
+                                      lines, c["maxlen"], txt(c["enc"]))
+            return {"r": [cps(l) for l in lines]}
+        return cls.timed(f)
+
+    @classmethod
+    def refold_with_mp(cls, c):
+        pol = cls.policy(c)
+        parts = (list(HVP.get_unstructured(txt(c["pre"]))) + [HVP.parse_mime_parameters(txt(c["v"]))] +
+                 list(HVP.get_unstructured(txt(c["post"]))))
+        if "params" not in c:
+            c["params"] = [_mp_gen_j(parts[i]) for i in range(len(parts)) if isinstance(parts[i], HVP.MimeParameters)]
+        lines = [txt(l) for l in c["lines"]]
+        maxlen = pol.max_line_length or sys.maxsize
+
+        def f():
+            HVP._refold_with_ew(parts, lines, maxlen, 'utf-8' if pol.utf8 else 'us-ascii', policy=pol)
+            return {"r": [cps(l) for l in lines]}
+        return cls.timed(f)
+
+    @classmethod
+    def gen_fold_mime(cls, r):
+        """A direct _fold_mime_parameters call: the ';' rule, plain and RFC 2231 values, the two
+        one-line arms, the sections loop with its maxlen fallback, surrogates, gh-138223."""
+        ps = [[cps(r.choice(EMAIL_FMP_NAMES)), cps(r.choice(EMAIL_FMP_VALUES))] for _ in range(r.randint(0, 3))]
+        lines = [r.choice(["", "To: a"]) for _ in range(r.randint(0, 1))] + [r.choice(EMAIL_FMP_LINES)]
+        return {"ps": ps, "perr": r.choice([None] * 5 + ["boom"]), "lines": [cps(l) for l in lines],
+                "maxlen": r.choice([1, 5, 10, 15, 20, 25, 30, 40, 50, 60, 78, 78, 78, 100, sys.maxsize]),
+                "enc": cps(r.choice(["us-ascii", "utf-8"]))}
+
+    @classmethod
+    def gen_refold_mp(cls, r):
+        """A direct _refold_with_ew call on parts holding a mime-parameters node (:2923-2927)."""
+        return {"pre": cps(r.choice(["", "text/plain", "x \xe9", "\xe9", "a" * 70, "attachment "])),
+                "v": cps(r.choice(EMAIL_MP_VALUES)), "post": cps(r.choice(["", "", " x", " \xe9", " =?utf-8?q?a?="])),
+                "lines": [cps(r.choice(["", "Content-Type: ", "x =?utf-8?q?a?=", "a" * 75]))]}
+
+    @classmethod
     def fold(cls, c):
         if c["fn"] == "emailfold._fold_as_ew":
             return cls.fold_as_ew(c)
+        if c["fn"] == "emailfold._fold_mime_parameters":
+            return cls.fold_mime(c)
+        if c["fn"] == "emailfold._refold_with_ew":
+            return cls.refold_with_mp(c)
         tree = EMAIL_FOLD_PARSERS[c["fn"][10:]](txt(c["v"]))
         if email_has_mp(tree):
             return None
@@ -5258,7 +5359,16 @@ class EmailFoldArea:
         while True:
             fn = r.choice(list(EMAIL_FOLD_PARSERS) + ["get_unstructured", "get_address_list"] * 3)
             x = r.random()
-            if x < 0.3:
+            y = r.random()
+            if y < 0.12:
+                fn = "_fold_mime_parameters"
+                c = cls.gen_fold_mime(r)
+                v = ""
+            elif y < 0.24:
+                fn = "_refold_with_ew"
+                c = cls.gen_refold_mp(r)
+                v = ""
+            elif x < 0.3:
                 fn = "_fold_as_ew"
                 c = cls.gen_fold_as_ew(r)
                 v = ""
@@ -5280,8 +5390,12 @@ class EmailFoldArea:
                             for _ in range(r.randint(1, 8)))
             else:
                 v = email_text(r, r.choice([3, 6, 10, 16]))
-            if fn == "_fold_as_ew":
-                c.update({"mod": "textlibs", "fn": "emailfold._fold_as_ew", "maxd": 4300})
+            if fn in ("_fold_as_ew", "_fold_mime_parameters"):
+                c.update({"mod": "textlibs", "fn": "emailfold." + fn, "maxd": 4300})
+            elif fn == "_refold_with_ew":
+                c.update({"mod": "textlibs", "fn": "emailfold." + fn, "maxd": 4300,
+                          "mll": r.choice([0, 78, 78, 30, 40, 60, 100]), "utf8": r.random() < 0.3,
+                          "ls": cps(r.choice(["\n", "\r\n"]))})
             else:
                 c = {"mod": "textlibs", "fn": "emailfold." + fn, "v": cps(v), "maxd": 4300,
                      "name": cps(r.choice(EMAIL_FOLD_NAMES)),

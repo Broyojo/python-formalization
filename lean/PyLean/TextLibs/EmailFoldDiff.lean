@@ -44,9 +44,73 @@ def runFoldAsEw (cfg : Cfg) (j : Json) : Except String Json := do
     | .error e => Json.mkObj [("err", Json.arr #[toJson e.cls, strJ e.msg])]
   return Json.mkObj [("ok", out)]
 
+/-- `[cls, msg]` or `null`. -/
+def optErrJ (j : Json) : Except String (Option (String × Str)) :=
+  match j with
+  | .null => pure none
+  | x => do
+    let a ← x.getArr?
+    pure (some (← (a.getD 0 Json.null).getStr?, ← natsJ (a.getD 1 Json.null)))
+
+/-- `[[name, value], ...]`. -/
+def pairsJ (j : Json) : Except String (List (Str × Str)) := do
+  (← j.getArr?).toList.mapM (fun p => do
+    let a ← p.getArr?
+    pure (← natsJ (a.getD 0 Json.null), ← natsJ (a.getD 1 Json.null)))
+
+/-- The lines a direct call left, or its exception or hang. -/
+def linesOut (r : FPy (List Str)) : Json :=
+  match r with
+  | .ok ls => Json.mkObj [("r", Json.arr (ls.map strJ).toArray)]
+  | .error (.base .fuel) => Json.mkObj [("hang", toJson true)]
+  | .error e => Json.mkObj [("err", Json.arr #[toJson e.cls, strJ e.msg])]
+
+/-- A direct `_fold_mime_parameters(part, lines, maxlen, enc)` call, `part.params` yielding `ps`
+and then raising `ValueError(perr)` when `perr` is not null. -/
+def runFoldMime (cfg : Cfg) (j : Json) : Except String Json := do
+  let ps ← pairsJ (← field j "ps")
+  let perr : Option (String × Str) ← match (← field j "perr") with
+    | .null => pure none
+    | x => pure (some ("ValueError", S (← x.getStr?)))
+  let lines ← (← (← field j "lines").getArr?).toList.mapM natsJ
+  let cfg := { cfg with params := fun _ => (ps, perr) }
+  let fuel := 20 * (ps.map (fun p => p.1.length + p.2.length)).sum + 2000
+  let r := foldMimeParams cfg fuel (.node .mimeParameters "mime-parameters" [] [] []) lines
+    (← getNat j "maxlen") (← natsJ (← field j "enc"))
+  return Json.mkObj [("ok", linesOut r)]
+
+/-- A direct `_refold_with_ew(parts, lines, maxlen, encoding, policy=policy)` call, `parts` the
+elements of `get_unstructured(pre)`, the node `parse_mime_parameters(v)` and the elements of
+`get_unstructured(post)`; `params` gives `MimeParameters.params` of a node by its text. -/
+def runRefoldMp (cfg : Cfg) (j : Json) : Except String Json := do
+  let tbl ← (← (← field j "params").getArr?).toList.mapM (fun e => do
+    let a ← e.getArr?
+    pure (← natsJ (a.getD 0 Json.null), ← pairsJ (a.getD 1 Json.null), ← optErrJ (a.getD 2 Json.null)))
+  let cfg := { cfg with params := fun t => match tbl.find? (·.1 == strs t.kids) with
+    | some (_, ps, e) => (ps, e)
+    | none => ([], some ("OracleMiss", strs t.kids)) }
+  let pre ← natsJ (← field j "pre")
+  let v ← natsJ (← field j "v")
+  let post ← natsJ (← field j "post")
+  let lines ← (← (← field j "lines").getArr?).toList.mapM natsJ
+  let pol : Pol := { mll := ← getNat j "mll", utf8 := ← getBool j "utf8", linesep := ← natsJ (← field j "ls") }
+  let n := 8 * (pre.length + v.length + post.length) + 64
+  let parsed : EPy (List Tok) := do
+    let a ← getUnstructured cfg n pre
+    let m ← parseMimeParameters cfg n v
+    let b ← getUnstructured cfg n post
+    pure (a.kids ++ [m] ++ b.kids)
+  let fuel := 40 * (pre.length + v.length + post.length + (lines.map List.length).sum) + 2000
+  let out := match parsed with
+    | .error e => Json.mkObj [("err", excJ e)]
+    | .ok parts => linesOut (refoldWith cfg pol fuel (parts.map .t) lines {})
+  return Json.mkObj [("ok", out)]
+
 def runFold (fn : String) (j : Json) : Except String Json := do
   let cfg ← cfgJ j
   if fn == "emailfold._fold_as_ew" then return ← runFoldAsEw cfg j
+  if fn == "emailfold._fold_mime_parameters" then return ← runFoldMime cfg j
+  if fn == "emailfold._refold_with_ew" then return ← runRefoldMp cfg j
   let v ← natsJ (← field j "v")
   let name ← natsJ (← field j "name")
   let pol : Pol := { mll := ← getNat j "mll", utf8 := ← getBool j "utf8", linesep := ← natsJ (← field j "ls") }

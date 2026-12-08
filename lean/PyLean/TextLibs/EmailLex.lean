@@ -32,6 +32,10 @@ inductive DecOut where
 structure Cfg where
   dec : Str → DecOut
   maxd : Nat := 4300
+  /-- `MimeParameters.params` (:755-827), not modelled (RFC 2231 decoding through `urllib.parse`
+  and codecs), as a function of the node: the `(name, value)` pairs the generator yields, then
+  the exception (class and message) it raises, if any. Only `_fold_mime_parameters` reads it. -/
+  params : Tok → List (Str × Str) × Option (String × Str) := fun _ => ([], none)
 
 /-- `_wsp_splitter(value, 1)`, :1015, as `fragment, ''.join(remainder)`: the text before the
 first run of `[ \t]` and the rest (the run included). -/

@@ -508,6 +508,18 @@ theorem plain_other (maxlen : Nat) (c : Nat) (rest : Str) (lines : List Str) (hc
 
 /-! ## The statement -/
 
+/-- The text `_fold_as_ew`'s first `if`/`elif` chain works on: with `last_ew = k` and combining
+allowed, `str(get_unstructured(lines[-1][k:] + to_encode))` (:3076-3079); otherwise `to_encode`. -/
+def CombText (cfg : Cfg) (fuel : Nat) (toEnc : Str) (lines : List Str) (lastEw : Option Nat)
+    (combine : Bool) (t : Str) : Prop :=
+  (∃ k u, lastEw = some k ∧ combine = true ∧
+    getUnstructured cfg fuel ((lines.getLast?.getD []).drop k ++ toEnc) = .ok u ∧ u.str = t) ∨
+  ((lastEw = none ∨ combine = false) ∧ t = toEnc)
+
+/-- `_ew.decode` for the one encoded word of `combineRun`: `=?utf-8?q?=C3=A9?=` is `é`. -/
+def cfgE : Cfg :=
+  { dec := fun s => if s = S "=?utf-8?q?=C3=A9?=" then .ok [0xE9] (S "utf-8") [] [] else .caught }
+
 /-- `_fold_as_ew(to_encode, lines, maxlen, last_ew, ew_combine_allowed, charset,
 last_word_is_ew)` over all inputs, `lines` not empty (`_refold_parse_tree` starts it as `['']`,
 :2851, and nothing removes the last line):
@@ -527,9 +539,15 @@ the current line when it has room beyond the chrome, every later one on a new li
 5. `to_encode[0]` and `to_encode[-1]` raise `IndexError` on an empty text (:3090, :3100), and a
    `maxlen` with no room for the chrome and one character raises
    `HeaderParseError("max_line_length is too small to fit an encoded word")` (:3112-3114).
-6. For a text with a character other than a blank and no surrogate, without combining, with
-   room for the chrome and 13 more columns, and fuel for one step per character (the model's
-   loops; CPython has none), it returns. -/
+   With combining, an exception of `get_unstructured` propagates, and an empty decoded text
+   raises `IndexError` (:3100).
+6. For every run, combining or not, whose text (`CombText`: the decoded old word and new text
+   when combining, else `to_encode`) has a character other than a blank: with no room for the
+   chrome and one character it raises the `HeaderParseError` above; with no surrogate, room for
+   the chrome and 13 more columns, and fuel for one step per character (the model's loops;
+   CPython has none), it returns.
+7. A combining run: `'ü'` after `Subject: =?utf-8?q?=C3=A9?=` with `last_ew = 9` rewrites the
+   old word as `=?utf-8?q?=C3=A9=C3=BC?=` and returns 9 (checked on 3.15.2). -/
 def FoldAsEwSpec : Prop :=
   (∀ (cfg : Cfg) (fuel : Nat) (toEnc : Str) (lines : List Str) (maxlen k : Nat) (charset : Str)
       (lwe : Bool) (out : List Str) (r : Option Nat),
@@ -566,19 +584,27 @@ def FoldAsEwSpec : Prop :=
       (combine : Bool) (charset : Str),
     lines ≠ [] → (lastEw = none ∨ combine = false) → isWsp c = true →
     foldAsEw cfg fuel [c] lines maxlen lastEw combine charset false = .error (.base strIndexError)) ∧
-  (∀ (cfg : Cfg) (fuel : Nat) (toEnc : Str) (lines : List Str) (maxlen : Nat) (lastEw : Option Nat)
-      (combine : Bool) (charset : Str) (lwe : Bool),
-    lines ≠ [] → (lastEw = none ∨ combine = false) → toEnc.any (fun c => !isWsp c) = true →
-    maxlen ≤ (if charset = S "us-ascii" then S "utf-8" else charset).length + 8 →
-    foldAsEw cfg fuel toEnc lines maxlen lastEw combine charset lwe =
-      .error (.base (.hpe (S "max_line_length is too small to fit an encoded word")))) ∧
-  (∀ (cfg : Cfg) (fuel : Nat) (toEnc : Str) (lines : List Str) (maxlen : Nat) (lastEw : Option Nat)
-      (combine : Bool) (charset : Str) (lwe : Bool),
-    lines ≠ [] → (lastEw = none ∨ combine = false) → toEnc.any (fun c => !isWsp c) = true →
-    toEnc.all (fun c => !isSurr c) = true →
-    (if charset = S "us-ascii" then S "utf-8" else charset).length + 20 ≤ maxlen →
-    (lines.getLast?.getD []).length + toEnc.length + 3 ≤ fuel →
-    ∃ res, foldAsEw cfg fuel toEnc lines maxlen lastEw combine charset lwe = .ok res)
+  (∀ (cfg : Cfg) (fuel : Nat) (toEnc : Str) (lines : List Str) (maxlen k : Nat) (charset : Str)
+      (lwe : Bool) (e : EExc),
+    lines ≠ [] → getUnstructured cfg fuel ((lines.getLast?.getD []).drop k ++ toEnc) = .error e →
+    foldAsEw cfg fuel toEnc lines maxlen (some k) true charset lwe = .error (.base e)) ∧
+  (∀ (cfg : Cfg) (fuel : Nat) (toEnc : Str) (lines : List Str) (maxlen k : Nat) (charset : Str)
+      (lwe : Bool) (u : Tok),
+    lines ≠ [] → getUnstructured cfg fuel ((lines.getLast?.getD []).drop k ++ toEnc) = .ok u →
+    u.str = [] →
+    foldAsEw cfg fuel toEnc lines maxlen (some k) true charset lwe = .error (.base strIndexError)) ∧
+  (∀ (cfg : Cfg) (fuel : Nat) (toEnc t : Str) (lines : List Str) (maxlen : Nat)
+      (lastEw : Option Nat) (combine : Bool) (charset : Str) (lwe : Bool),
+    lines ≠ [] → CombText cfg fuel toEnc lines lastEw combine t → t.any (fun c => !isWsp c) = true →
+    (maxlen ≤ (if charset = S "us-ascii" then S "utf-8" else charset).length + 8 →
+      foldAsEw cfg fuel toEnc lines maxlen lastEw combine charset lwe =
+        .error (.base (.hpe (S "max_line_length is too small to fit an encoded word")))) ∧
+    (t.all (fun c => !isSurr c) = true →
+      (if charset = S "us-ascii" then S "utf-8" else charset).length + 20 ≤ maxlen →
+      (lines.getLast?.getD []).length + t.length + 3 ≤ fuel →
+      ∃ res, foldAsEw cfg fuel toEnc lines maxlen lastEw combine charset lwe = .ok res)) ∧
+  foldAsEw cfgE 100 [0xFC] [S "Subject: =?utf-8?q?=C3=A9?="] 78 (some 9) true (S "utf-8") false =
+    .ok ([S "Subject: =?utf-8?q?=C3=A9=C3=BC?="], some 9)
 
 /-- Without combining, `_fold_as_ew` is its plain prelude followed by the tail. -/
 theorem foldAsEw_plain (cfg : Cfg) (fuel : Nat) (toEnc : Str) (lines : List Str) (maxlen : Nat)
@@ -659,8 +685,85 @@ theorem tail_ok (fuel maxlen : Nat) (lastEw : Option Nat) (combine : Bool) (char
 theorem any_ne {p : Nat → Bool} {s : Str} (h : s.any p = true) : s ≠ [] := by
   rintro rfl; simp at h
 
+/-- With combining, `_fold_as_ew` is `get_unstructured` on the old word and the new text, then the
+tail on its `str()` from column `k`. -/
+theorem foldAsEw_comb (cfg : Cfg) (fuel : Nat) (toEnc : Str) (lines : List Str) (maxlen k : Nat)
+    (charset : Str) (lwe : Bool) (hne : lines ≠ []) :
+    foldAsEw cfg fuel toEnc lines maxlen (some k) true charset lwe =
+      match getUnstructured cfg fuel ((lines.getLast?.getD []).drop k ++ toEnc) with
+      | .error e => .error (.base e)
+      | .ok u => foldAsEwTail fuel maxlen (some k) true charset u.str
+          (lines.dropLast ++ [(lines.getLast?.getD []).take k]) := by
+  simp only [foldAsEw, ↓reduceIte, lastLine_ok hne, bind, Except.bind, lift]
+  cases hu : getUnstructured cfg fuel ((lines.getLast?.getD []).drop k ++ toEnc) with
+  | error e => rfl
+  | ok u => simp only [Except.mapError, setLast_ok hne, pure, Except.pure]
+
+/-- The plain arms' part of 6, as before: the text is `to_encode`. -/
+theorem foldAsEw_plain_hpe (cfg : Cfg) (fuel : Nat) (toEnc : Str) (lines : List Str) (maxlen : Nat)
+    (lastEw : Option Nat) (combine : Bool) (charset : Str) (lwe : Bool)
+    (hne : lines ≠ []) (hc : lastEw = none ∨ combine = false) (ha : toEnc.any (fun c => !isWsp c) = true)
+    (hm : maxlen ≤ (if charset = S "us-ascii" then S "utf-8" else charset).length + 8) :
+    foldAsEw cfg fuel toEnc lines maxlen lastEw combine charset lwe =
+      .error (.base (.hpe (S "max_line_length is too small to fit an encoded word"))) := by
+  have hte := any_ne ha
+  rw [foldAsEw_plain _ _ _ _ _ _ _ _ _ hc]
+  cases lwe with
+  | true =>
+    rw [plain_lwe _ _ _ hne]
+    exact tail_hpe _ _ _ _ _ _ _ (by simp) (by simp [hte]) hm
+  | false =>
+    obtain ⟨c, rest, rfl⟩ := List.exists_cons_of_ne_nil hte
+    by_cases hw : isWsp c = true
+    · rw [plain_wsp _ _ _ _ hne hw]
+      have : rest ≠ [] := by rintro rfl; simp [hw] at ha
+      exact tail_hpe _ _ _ _ _ _ _ (by simp) this hm
+    · rw [plain_other _ _ _ _ (by simpa using hw)]
+      exact tail_hpe _ _ _ _ _ (c :: rest) _ hne (by simp) hm
+
+theorem foldAsEw_plain_ok (cfg : Cfg) (fuel : Nat) (toEnc : Str) (lines : List Str) (maxlen : Nat)
+    (lastEw : Option Nat) (combine : Bool) (charset : Str) (lwe : Bool)
+    (hne : lines ≠ []) (hc : lastEw = none ∨ combine = false) (ha : toEnc.any (fun c => !isWsp c) = true)
+    (hs : toEnc.all (fun c => !isSurr c) = true)
+    (hm : (if charset = S "us-ascii" then S "utf-8" else charset).length + 20 ≤ maxlen)
+    (hf : (lines.getLast?.getD []).length + toEnc.length + 3 ≤ fuel) :
+    ∃ res, foldAsEw cfg fuel toEnc lines maxlen lastEw combine charset lwe = .ok res := by
+  have hte := any_ne ha
+  rw [foldAsEw_plain _ _ _ _ _ _ _ _ _ hc]
+  cases lwe with
+  | true =>
+    rw [plain_lwe _ _ _ hne]
+    have hlead := lead_wsp (lines.getLast?.getD [])
+    refine tail_ok _ _ _ _ _ _ _ (by simp) (by simp [hte]) ?_ hm ?_
+    · simp only [List.all_append, hs, Bool.and_true, List.all_eq_true]
+      intro x hx
+      have := hlead x hx
+      simp only [isWsp] at this
+      simp only [isSurr]
+      revert this; cases x <;> simp <;> omega
+    · simp; omega
+  | false =>
+    obtain ⟨c, rest, rfl⟩ := List.exists_cons_of_ne_nil hte
+    by_cases hw : isWsp c = true
+    · rw [plain_wsp _ _ _ _ hne hw]
+      have : rest ≠ [] := by rintro rfl; simp [hw] at ha
+      refine tail_ok _ _ _ _ _ _ _ (by simp) this ?_ hm (by simp at hf; omega)
+      simp at hs ⊢; exact hs.2
+    · rw [plain_other _ _ _ _ (by simpa using hw)]
+      exact tail_ok _ _ _ _ _ (c :: rest) _ hne (by simp) hs hm (by omega)
+
+theorem combineRun :
+    foldAsEw cfgE 100 [0xFC] [S "Subject: =?utf-8?q?=C3=A9?="] 78 (some 9) true (S "utf-8") false =
+      .ok ([S "Subject: =?utf-8?q?=C3=A9=C3=BC?="], some 9) := by
+  have h : (foldAsEw cfgE 100 [0xFC] [S "Subject: =?utf-8?q?=C3=A9?="] 78 (some 9) true (S "utf-8")
+      false).toOption = some ([S "Subject: =?utf-8?q?=C3=A9=C3=BC?="], some 9) := by
+    decide +kernel
+  revert h
+  cases foldAsEw cfgE 100 [0xFC] [S "Subject: =?utf-8?q?=C3=A9?="] 78 (some 9) true (S "utf-8") false <;>
+    simp [Except.toOption]
+
 theorem foldAsEwSpec_proven : FoldAsEwSpec := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, combineRun⟩
   · intro cfg fuel toEnc lines maxlen k charset lwe out r hne h
     simp only [foldAsEw, ↓reduceIte, lastLine_ok hne, bind, Except.bind, lift] at h
     cases hu : getUnstructured cfg fuel ((lines.getLast?.getD []).drop k ++ toEnc) with
@@ -685,44 +788,22 @@ theorem foldAsEwSpec_proven : FoldAsEwSpec := by
     simp only [bind, Except.bind]
     unfold foldAsEwTail
     simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
-  · intro cfg fuel toEnc lines maxlen lastEw combine charset lwe hne hc ha hm
-    have hte := any_ne ha
-    rw [foldAsEw_plain _ _ _ _ _ _ _ _ _ hc]
-    cases lwe with
-    | true =>
-      rw [plain_lwe _ _ _ hne]
-      exact tail_hpe _ _ _ _ _ _ _ (by simp) (by simp [hte]) hm
-    | false =>
-      obtain ⟨c, rest, rfl⟩ := List.exists_cons_of_ne_nil hte
-      by_cases hw : isWsp c = true
-      · rw [plain_wsp _ _ _ _ hne hw]
-        have : rest ≠ [] := by rintro rfl; simp [hw] at ha
-        exact tail_hpe _ _ _ _ _ _ _ (by simp) this hm
-      · rw [plain_other _ _ _ _ (by simpa using hw)]
-        exact tail_hpe _ _ _ _ _ (c :: rest) _ hne (by simp) hm
-  · intro cfg fuel toEnc lines maxlen lastEw combine charset lwe hne hc ha hs hm hf
-    have hte := any_ne ha
-    rw [foldAsEw_plain _ _ _ _ _ _ _ _ _ hc]
-    cases lwe with
-    | true =>
-      rw [plain_lwe _ _ _ hne]
-      have hlead := lead_wsp (lines.getLast?.getD [])
-      refine tail_ok _ _ _ _ _ _ _ (by simp) (by simp [hte]) ?_ hm ?_
-      · simp only [List.all_append, hs, Bool.and_true, List.all_eq_true]
-        intro x hx
-        have := hlead x hx
-        simp only [isWsp] at this
-        simp only [isSurr]
-        revert this; cases x <;> simp <;> omega
-      · simp; omega
-    | false =>
-      obtain ⟨c, rest, rfl⟩ := List.exists_cons_of_ne_nil hte
-      by_cases hw : isWsp c = true
-      · rw [plain_wsp _ _ _ _ hne hw]
-        have : rest ≠ [] := by rintro rfl; simp [hw] at ha
-        refine tail_ok _ _ _ _ _ _ _ (by simp) this ?_ hm (by simp at hf; omega)
-        simp at hs ⊢; exact hs.2
-      · rw [plain_other _ _ _ _ (by simpa using hw)]
-        exact tail_ok _ _ _ _ _ (c :: rest) _ hne (by simp) hs hm (by omega)
+  · intro cfg fuel toEnc lines maxlen k charset lwe e hne hu
+    rw [foldAsEw_comb _ _ _ _ _ _ _ _ hne, hu]
+  · intro cfg fuel toEnc lines maxlen k charset lwe u hne hu he
+    rw [foldAsEw_comb _ _ _ _ _ _ _ _ hne, hu]
+    simp only [he]
+    unfold foldAsEwTail
+    simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
+  · intro cfg fuel toEnc t lines maxlen lastEw combine charset lwe hne hT ha
+    rcases hT with ⟨k, u, rfl, rfl, hu, rfl⟩ | ⟨hc, rfl⟩
+    · have hte := any_ne ha
+      refine ⟨fun hm => ?_, fun hs hm hf => ?_⟩
+      · rw [foldAsEw_comb _ _ _ _ _ _ _ _ hne, hu]
+        exact tail_hpe _ _ _ _ _ _ _ (by simp) hte hm
+      · rw [foldAsEw_comb _ _ _ _ _ _ _ _ hne, hu]
+        exact tail_ok _ _ _ _ _ _ _ (by simp) hte hs hm (by omega)
+    · exact ⟨foldAsEw_plain_hpe _ _ _ _ _ _ _ _ _ hne hc ha,
+        foldAsEw_plain_ok _ _ _ _ _ _ _ _ _ hne hc ha⟩
 
 end PyLean.TextLibs.Email
