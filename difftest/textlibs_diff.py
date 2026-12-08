@@ -5056,6 +5056,125 @@ class EmailArea:
         return {"ok": out}
 
 
+import codecs as _codecs  # noqa: E402
+import urllib.parse as _uparse  # noqa: E402
+
+EMP_NAMES = ["a", "b", "A", " a", "a ", "x-y"]
+EMP_SECS = ["", "", "*0", "*1", "*2", "*00", "*3", "*0", "*1"]
+EMP_CS = ["utf-8", "us-ascii", "latin-1", "utf-16", "utf-7", "idna", "nosuch", "unicode_escape", "ascii",
+          "", "UTF-8", "punycode", "utf-32", "\udcff", "base64", "rot13", "iso-2022-jp"]
+EMP_VALS = ["x", "%41", "%C3%A9", "%FF", "%4", "%%", "%zz", "%c3", "é", "\udcff", "\udcff%41", "a b", "%5C",
+            "%2BA", "a", "%00", "", "%E9", "abc"]
+
+
+def emp_value(r):
+    k = r.random()
+    if k < 0.3:
+        return "".join(r.choice(EMP_VALS) for _ in range(r.randint(0, 3)))
+    if k < 0.5:
+        return '"' + "".join(r.choice(EMP_VALS + ["\\\"", " "]) for _ in range(r.randint(0, 3))) + '"'
+    if k < 0.8:
+        lang = r.choice(["", "", "en"])
+        return r.choice(EMP_CS) + "'" + lang + "'" + "".join(r.choice(EMP_VALS) for _ in range(r.randint(0, 3)))
+    lang = r.choice(["", "en"])
+    return '"' + r.choice(EMP_CS) + "'" + lang + "'" + "".join(r.choice(EMP_VALS) for _ in range(r.randint(0, 2))) + '"'
+
+
+def emp_param(r):
+    if r.random() < 0.08:
+        return r.choice(["", " ", "(c)", "x", "@", "a*", "a*0*", "=x", "a=\"b", "a=b c"])
+    ext = "*" if r.random() < 0.5 else ""
+    return r.choice(EMP_NAMES) + r.choice(EMP_SECS) + ext + "=" + emp_value(r)
+
+
+@area("emailmp", 3)
+class EmailMpArea:
+    """MimeParameters.params / __str__ and ParameterizedHeaderValue.params over
+    parse_mime_parameters(v) (TextLibs/EmailParams.lean). `codec` tabulates, for each
+    (charset, bytes) the parser asked codecs.lookup + bytes.decode(charset, 'surrogateescape')
+    about, what that did."""
+
+    @staticmethod
+    def gen(r):
+        n = r.randint(1, 5)
+        v = r.choice(["; ", ";", " ; "]).join(emp_param(r) for _ in range(n))
+        c = {"mod": "textlibs", "fn": "emailmp.params", "v": cps(v), "maxd": 4300}
+        table, codec = {}, {}
+        orig, olookup, ou2b = _EW.decode, _codecs.lookup, _uparse.unquote_to_bytes
+        last = [None]
+
+        def rec(s):
+            try:
+                out = orig(s)
+            except (ValueError, KeyError):
+                table.setdefault(s, {"caught": 0})
+                raise
+            except Exception as e:
+                table.setdefault(s, {"raise": [type(e).__name__, cps(str(e))]})
+                raise
+            text, charset, lang, defects = out
+            table.setdefault(s, {"ok": [cps(text), cps(charset), cps(lang), [email_defect_j(d) for d in defects]]})
+            return out
+
+        def u2b(x):
+            b = ou2b(x)
+            last[0] = b
+            return b
+
+        def lk(cs):
+            if last[0] is not None:
+                codec.setdefault((cs, last[0]), None)
+            return olookup(cs)
+        _EW.decode, _codecs.lookup, _uparse.unquote_to_bytes = rec, lk, u2b
+        try:
+            for f in (lambda: list(HVP.parse_mime_parameters(v).params),
+                      lambda: list(HVP.parse_content_type_header("text/plain;" + v).params)):
+                try:
+                    f()
+                except Exception:
+                    pass
+        finally:
+            _EW.decode, _codecs.lookup, _uparse.unquote_to_bytes = orig, olookup, ou2b
+        rows = []
+        for (cs, b) in codec:
+            try:
+                _codecs.lookup(cs)
+                o = {"ok": cps(b.decode(cs, "surrogateescape"))}
+            except (LookupError, UnicodeEncodeError):
+                o = {"caught": 0}
+            except Exception as e:
+                o = {"raise": [type(e).__name__, cps(str(e))]}
+            rows.append([cps(cs), list(b), o])
+        c["dec"] = [[cps(k), o] for k, o in table.items()]
+        c["codec"] = rows
+        return c
+
+    @staticmethod
+    def run(c):
+        v = txt(c["v"])
+        try:
+            mp = HVP.parse_mime_parameters(v)
+        except Exception as e:
+            return {"ok": {"err": email_exc_j(e)}}
+        out, err = [], None
+        try:
+            for name, val in mp.params:
+                out.append([cps(name), cps(val)])
+        except Exception as e:
+            err = email_exc_j(e)
+        try:
+            s = {"v": cps(str(HVP.parse_mime_parameters(v)))}
+        except Exception as e:
+            s = {"e": email_exc_j(e)}
+        hp, herr = [], None
+        try:
+            for name, val in HVP.parse_content_type_header("text/plain;" + v).params:
+                hp.append([cps(name), cps(val)])
+        except Exception as e:
+            herr = email_exc_j(e)
+        return {"ok": {"p": [out, err, email_tok_j(mp), s, hp, herr]}}
+
+
 def email_frame_depth():
     f, d = sys._getframe(1), 0
     while f is not None:

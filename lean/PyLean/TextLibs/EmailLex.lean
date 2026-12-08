@@ -29,12 +29,25 @@ inductive DecOut where
   | raise (cls : String) (msg : Str)
   deriving Repr, DecidableEq, Inhabited
 
+/-- What `codecs.lookup(charset)` then `bytes.decode(charset, 'surrogateescape')` do
+(_header_value_parser.py:815-816): the text, a `LookupError` or `UnicodeEncodeError` (caught at
+:817), or another exception (a `UnicodeDecodeError` the error handler cannot repair, a
+`UnicodeError` for a codec without `surrogateescape`), which propagates. -/
+inductive CodecOut where
+  | ok (s : Str)
+  | caught
+  | raise (cls : String) (msg : Str)
+  deriving Repr, DecidableEq, Inhabited
+
 structure Cfg where
   dec : Str → DecOut
   maxd : Nat := 4300
-  /-- `MimeParameters.params` (:755-827), not modelled (RFC 2231 decoding through `urllib.parse`
-  and codecs), as a function of the node: the `(name, value)` pairs the generator yields, then
-  the exception (class and message) it raises, if any. Only `_fold_mime_parameters` reads it. -/
+  /-- The codec machinery for a charset and the bytes to decode (`CodecOut`); every codec is
+  allowed, as `dec` allows every `_ew.decode`. -/
+  codec : Str → List Nat → CodecOut := fun _ _ => .caught
+  /-- What `MimeParameters.params` yields for a node and the exception it then raises, as the
+  folder sees it (`_fold_mime_parameters` reads only this). `MimeParameters.params` itself is
+  modelled as `mimeParams` (EmailParams.lean). -/
   params : Tok → List (Str × Str) × Option (String × Str) := fun _ => ([], none)
 
 /-- `_wsp_splitter(value, 1)`, :1015, as `fragment, ''.join(remainder)`: the text before the

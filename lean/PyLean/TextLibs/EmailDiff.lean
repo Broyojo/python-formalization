@@ -1,6 +1,7 @@
 import PyLean.DiffCore
 import PyLean.TextLibs.EmailHeaders
 import PyLean.TextLibs.EmailFrames
+import PyLean.TextLibs.EmailParams
 
 /-! `email.*` difftest cases; see `EmailArea` in `difftest/textlibs_diff.py`.
 
@@ -83,7 +84,22 @@ def cfgJ (j : Json) : Except String Cfg := do
   let dec : Str → DecOut := fun s => match tbl.find? (·.1 == s) with
     | some (_, o) => o
     | none => .raise "OracleMiss" s
-  pure { dec, maxd := ← getNat j "maxd" }
+  let ctbl ← match j.getObjVal? "codec" with
+    | .ok cj => (← cj.getArr?).toList.mapM (fun e => do
+        let p ← e.getArr?
+        let o := p.getD 2 Json.null
+        let out ← match o.getObjVal? "ok", o.getObjVal? "raise" with
+          | .ok t, _ => pure (CodecOut.ok (← natsJ t))
+          | _, .ok r => do
+            let a ← r.getArr?
+            pure (CodecOut.raise (← (a.getD 0 Json.null).getStr?) (← natsJ (a.getD 1 Json.null)))
+          | _, _ => pure CodecOut.caught
+        pure ((← natsJ (p.getD 0 Json.null), ← natsJ (p.getD 1 Json.null)), out))
+    | .error _ => pure []
+  let codec : Str → List Nat → CodecOut := fun cs bs => match ctbl.find? (·.1 == (cs, bs)) with
+    | some (_, o) => o
+    | none => .raise "OracleMiss" (cs ++ [124] ++ bs)
+  pure { dec, maxd := ← getNat j "maxd", codec }
 
 def run (fn : String) (j : Json) : Except String Json := do
   let cfg ← cfgJ j
@@ -152,6 +168,29 @@ def run (fn : String) (j : Json) : Except String Json := do
     return outJ (fun (r : Str × Str × Bool) => Json.mkObj [("p", Json.arr #[strJ r.1, strJ r.2.1,
       toJson r.2.2])]) (getPtextToEndchars v (endc.contains ·))
   | _ => throw s!"unknown fn {fn}"
+
+/-- `emailmp.params` cases: `parse_mime_parameters(v)`, then `list(mp.params)` (pairs, the
+exception, the tree after), `str()` of a fresh parse, and `list(params)` of
+`parse_content_type_header('text/plain;' + v)` (`ParameterizedHeaderValue.params`). -/
+def runMp (j : Json) : Except String Json := do
+  let cfg ← cfgJ j
+  let v ← natsJ (← field j "v")
+  let n := 8 * v.length + 64
+  let pairsJ (ps : List (Str × Str)) : Json :=
+    Json.arr (ps.map (fun (a, b) => Json.arr #[strJ a, strJ b])).toArray
+  let errO : Option EExc → Json
+    | some e => excJ e
+    | none => Json.null
+  match parseMimeParameters cfg n v with
+  | .error e => return Json.mkObj [("ok", errJ e)]
+  | .ok mp =>
+    let (out, err, mp') := mimeParams cfg mp
+    let s := valJ (mimeParamsStr cfg mp)
+    let (hp, herr) ← match parseContentTypeHeader cfg n ((S "text/plain;") ++ v) with
+      | .ok ct => pure (headerParams cfg ct)
+      | .error e => pure ([], some e)
+    return Json.mkObj [("ok", Json.mkObj [("p", Json.arr #[pairsJ out, errO err, tokJ mp', s,
+      pairsJ hp, errO herr])])]
 
 /-- `emailfr.get_comment` cases: `get_comment(v)` with `r` frames left, then `str()` and
 `content` of the comment with `r` frames left. The cases nest at most a few hundred levels, far
