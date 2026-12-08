@@ -3741,6 +3741,10 @@ textlibs-email-mailbox-rest	refuted	Lib/email/_header_value_parser.py	get_mailbo
 textlibs-email-mailbox-list-rest	refuted	Lib/email/_header_value_parser.py	get_mailbox_list
 textlibs-email-group-list-rest	refuted	Lib/email/_header_value_parser.py	get_group_list
 textlibs-email-address-rest	refuted	Lib/email/_header_value_parser.py	get_address
+textlibs-email-group-list	proven	Lib/email/_header_value_parser.py	get_group_list
+textlibs-email-group	proven	Lib/email/_header_value_parser.py	get_group
+textlibs-email-address	proven	Lib/email/_header_value_parser.py	get_address
+textlibs-email-address-list	proven	Lib/email/_header_value_parser.py	get_address_list
 textlibs-email-obs-route-full	proven	Lib/email/_header_value_parser.py	get_obs_route,get_domain,get_cfws
 textlibs-email-angle-addr-route	proven	Lib/email/_header_value_parser.py	get_angle_addr,get_obs_route,get_addr_spec,get_domain
 textlibs-email-mailbox-raise	proven	Lib/email/_header_value_parser.py	get_mailbox,get_name_addr,get_addr_spec,get_domain
@@ -3750,6 +3754,11 @@ textlibs-email-invalid-mailbox	proven	Lib/email/_header_value_parser.py	get_inva
 textlibs-email-invalid-parameter	proven	Lib/email/_header_value_parser.py	get_invalid_parameter
 textlibs-email-find-mime-params	proven	Lib/email/_header_value_parser.py	_find_mime_parameters
 textlibs-email-mime-params	proven	Lib/email/_header_value_parser.py	MimeParameters.params,MimeParameters.__str__
+textlibs-email-mime-params-all-lists	proven	Lib/email/_header_value_parser.py	MimeParameters.params
+textlibs-email-mime-params-str	proven	Lib/email/_header_value_parser.py	MimeParameters.__str__
+textlibs-email-param-value	proven	Lib/email/_header_value_parser.py	Parameter.param_value
+textlibs-email-value-stripped	proven	Lib/email/_header_value_parser.py	Value.stripped_value,QuotedString.stripped_value,Attribute.stripped_value
+textlibs-email-header-params	proven	Lib/email/_header_value_parser.py	ParameterizedHeaderValue.params
 textlibs-email-params-empty-quoted-extended	refuted	Lib/email/_header_value_parser.py	MimeParameters.params,Parameter.param_value,Value.stripped_value
 textlibs-email-params-codec-decode-error	refuted	Lib/email/_header_value_parser.py	MimeParameters.params
 textlibs-email-cte	proven	Lib/email/_header_value_parser.py	parse_content_transfer_encoding_header

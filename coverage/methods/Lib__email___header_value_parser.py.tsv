@@ -18,7 +18,7 @@ Lib/email/_header_value_parser.py	207	208	WhiteSpaceTokenList.value	value(self)	
 Lib/email/_header_value_parser.py	211	212	WhiteSpaceTokenList.comments	comments(self)	todo		
 Lib/email/_header_value_parser.py	251	254	QuotedString.content	content(self)	todo		
 Lib/email/_header_value_parser.py	257	264	QuotedString.quoted_value	quoted_value(self)	todo		
-Lib/email/_header_value_parser.py	267	270	QuotedString.stripped_value	stripped_value(self)	todo		
+Lib/email/_header_value_parser.py	267	270	QuotedString.stripped_value	stripped_value(self)	modelled	textlibs-email-value-stripped	
 Lib/email/_header_value_parser.py	277	278	BareQuotedString.__str__	__str__(self)	modelled	textlibs-email-quoted-string-reparse,textlibs-email-quoting-round-trip	
 Lib/email/_header_value_parser.py	281	282	BareQuotedString.value	value(self)	modelled	textlibs-email-quoting-round-trip	
 Lib/email/_header_value_parser.py	289	294	Comment.__str__	__str__(self)	modelled	textlibs-email-comment-spec,textlibs-email-nested-comment-recursion,textlibs-email-quoting-round-trip	
@@ -67,11 +67,11 @@ Lib/email/_header_value_parser.py	669	670	DomainLiteral.domain	domain(self)	todo
 Lib/email/_header_value_parser.py	673	676	DomainLiteral.ip	ip(self)	todo		
 Lib/email/_header_value_parser.py	694	697	Parameter.section_number	section_number(self)	todo		
 Lib/email/_header_value_parser.py	700	711	Parameter.param_value	param_value(self)	todo		review: paramValueL mirrors :702-711 and the only entry is the a*=\"''\" refutation, which runs just the quoted-string branch (:705-710) into an empty Value; MimeParametersSpec abstracts param_value through PView, so a param_value without the top-level 'value' check (:703-704), or returning None instead of '' at :711, still refutes and is pinned by nothing else.
-Lib/email/_header_value_parser.py	724	727	Attribute.stripped_value	stripped_value(self)	todo		
+Lib/email/_header_value_parser.py	724	727	Attribute.stripped_value	stripped_value(self)	modelled	textlibs-email-value-stripped	
 Lib/email/_header_value_parser.py	740	747	Value.stripped_value	stripped_value(self)	todo		review: valueStripped mirrors :741-747 and the only entry is the a*=\"''\" refutation, which needs only self[0] (:741) to raise IndexError on an empty Value: a stripped_value that drops the cfws skip (:742-743) and the quoted-string/attribute dispatch (:744-746), i.e. token = self[0]; return self.value, still refutes and is pinned by nothing else.
 Lib/email/_header_value_parser.py	756	827	MimeParameters.params	params(self)	todo		review: mimeParams mirrors the 3.15.2 body (codecs.lookup :815 and the :817 except folded into one codec oracle), but MimeParametersSpec only states inputs with one or two parameters, so the parts loop's counter across three or more sections is unpinned: a params that does i += 1 before the continue at :796 (giving 'xz' instead of 'x' for a*0=x; a*2=y; a*2=z) or keeps only the first two sorted parts of a name satisfies every conjunct, params_runs and both refutations (single-parameter counterexamples).
 Lib/email/_header_value_parser.py	829	837	MimeParameters.__str__	__str__(self)	todo		review: mimeParamsStr mirrors :829-837, but conjunct 10 states only one parameter, so the '; ' separator of :836 and the '' result for no parameters (:837) are unpinned: a __str__ joining with ';' or ', ', or returning ' ' for an empty node, satisfies it.
-Lib/email/_header_value_parser.py	847	851	ParameterizedHeaderValue.params	params(self)	todo		
+Lib/email/_header_value_parser.py	847	851	ParameterizedHeaderValue.params	params(self)	modelled	textlibs-email-header-params	
 Lib/email/_header_value_parser.py	878	880	MsgID.fold	fold(self, policy)	todo		
 Lib/email/_header_value_parser.py	894	895	MessageIDList.message_ids	message_ids(self)	todo		
 Lib/email/_header_value_parser.py	911	915	Terminal.__new__	__new__(cls, value, token_type)	todo		
@@ -121,9 +121,9 @@ Lib/email/_header_value_parser.py	1842	1861	get_mailbox	get_mailbox(value)	model
 Lib/email/_header_value_parser.py	1863	1879	get_invalid_mailbox	get_invalid_mailbox(value, endchars)	modelled	textlibs-email-invalid-mailbox,textlibs-email-mailbox-list	
 Lib/email/_header_value_parser.py	1881	1935	get_mailbox_list	get_mailbox_list(value)	modelled	textlibs-email-mailbox-list,textlibs-email-mailbox-list-rest	
 Lib/email/_header_value_parser.py	1938	1973	get_group_list	get_group_list(value)	todo		review: getGroupList mirrors :1942-1973, but groupList_semi has no leader and a non-empty list, so it only forwards get_mailbox_list's rest; the end-of-header defects, the leader-then-';' return, the 'group-list with empty entries' branch and the leader splice are unpinned, and 'return GroupList([get_mailbox_list(value)])' satisfies the entry.
-Lib/email/_header_value_parser.py	1975	2003	get_group	get_group(value)	todo		
+Lib/email/_header_value_parser.py	1975	2003	get_group	get_group(value)	modelled	textlibs-email-group	
 Lib/email/_header_value_parser.py	2005	2032	get_address	get_address(value)	todo		review: getAddress mirrors :2026-2032, but address_gt only forwards get_mailbox's rest after get_group raises; the 'expected address' refusal and propagation of other exceptions are unpinned, and a get_address that tried get_mailbox alone satisfies the entry.
-Lib/email/_header_value_parser.py	2034	2084	get_address_list	get_address_list(value)	todo		
+Lib/email/_header_value_parser.py	2034	2084	get_address_list	get_address_list(value)	modelled	textlibs-email-address-list	
 Lib/email/_header_value_parser.py	2087	2107	get_no_fold_literal	get_no_fold_literal(value)	modelled	textlibs-email-msgid-no-fold-literal-space	
 Lib/email/_header_value_parser.py	2109	2175	get_msg_id	get_msg_id(value)	modelled	textlibs-email-msgid-no-fold-literal-space	
 Lib/email/_header_value_parser.py	2178	2196	parse_message_id	parse_message_id(value)	modelled	textlibs-email-msgid-no-fold-literal-space	
