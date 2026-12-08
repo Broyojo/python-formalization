@@ -23,6 +23,7 @@ import PyLean.DictSet.FromKeys315
 import PyLean.DictSet.Update315
 import PyLean.DictSet.Iter315
 import PyLean.DictSet.Geometry315
+import PyLean.DictSet.Views315
 
 /-!
 `Objects/dictobject.c`, `Objects/setobject.c`, `Objects/odictobject.c`, CPython 3.15.2.
@@ -818,7 +819,37 @@ def entries : List Entry := [
   { id := "dict-update-uniq-run", pyFile := "Objects/dictobject.c", pyFns := ["PyDict_Update", "_PyDict_MergeUniq"]
     statement := "For an honest key protocol and a well-formed dict b on the fast route: PyDict_Update refuses what is not a dict and a frozendict, and otherwise stores every pair of b over the receiver's in order, the fold of d[k] = v, or MemoryError; _PyDict_MergeUniq on a non-empty dict that holds the key of b's first pair stops with -2 and that key in dupkey, or MemoryError."
     source := "Doc/c-api/dict.rst PyDict_Update; dictobject.c:4379-4396, :4227-4243", status := .proven
-    prop := ``UpdateUniqRun, thm := some ``updateUniqRun_proven }
+    prop := ``UpdateUniqRun, thm := some ``updateUniqRun_proven },
+  { id := "dict-frozendict-hash-body", pyFile := "Objects/dictobject.c",
+    pyFns := ["frozendict_hash", "frozendict_pair_hash", "_shuffle_bits"]
+    statement := "For every value hash, which may raise and may change the frozendict: a stored ma_hash is the answer with nothing run; a failed recursion guard is the result; the loop takes the next item by _PyDict_Next on the table as the last value hash left it, a raising value hash is the result in the state it left with nothing stored, a value hash of -1 reported as success is SystemError, and otherwise the pair hash of the stored key hash and the value hash is shuffled into the accumulator; at the end the result is the finish of the accumulator and ma_used as the loop left it, stored in ma_hash."
+    source := "dictobject.c:8362-8449", status := .proven
+    prop := ``FrozendictHashBody, thm := some ``frozendictHashBody_proven },
+  { id := "dict-frozendict-pair-is-tuple", pyFile := "Objects/dictobject.c",
+    pyFns := ["frozendict_pair_hash"]
+    statement := "For any element type and element hash: when two elements hash to ha and hb, neither -1, tuple_hash of a fresh 2-tuple of them (the BytesObj.Seq model of Objects/tupleobject.c:371-414) is the frozendict_pair_hash of ha and hb, and is cached in the tuple."
+    source := "dictobject.c:8366-8398 ('Code copied from tuple_hash()')", status := .proven
+    prop := ``FrozendictPairIsTuple, thm := some ``frozendictPairIsTuple_proven },
+  { id := "dict-frozendict-hash-frozenset", pyFile := "Objects/dictobject.c",
+    pyFns := ["frozendict_hash", "frozendict_pair_hash", "_shuffle_bits"]
+    statement := "hash(frozendict(d)) == hash(frozenset(d.items())): for a well-formed frozendict, combined or split, with no stored hash, and value hashes that answer (never -1) without touching it, frozendict_hash answers frozensetHashOf of the pair hashes of its items and stores it, so every well-formed frozenset whose stored hashes are those pair hashes in any order has the same frozenset_hash."
+    source := "dictobject.c:8400-8449 ('Code copied from frozenset_hash()'); setobject.c:979-1027; checked on 3.15.2 for int, str, tuple and None items", status := .proven
+    prop := ``FrozendictHashIsFrozensetHash, thm := some ``frozendictHashIsFrozensetHash_proven
+    notes := "The fuel is any amount above the size of the table, so it is no assumption about the frozendict." },
+  { id := "dict-ctor-body", pyFile := "Objects/dictobject.c",
+    pyFns := ["anydict_new_untracked", "frozendict_new_untracked", "dict_vectorcall", "frozendict_vectorcall",
+      "frozendict_new", "PyFrozenDict_New"]
+    statement := "For every key protocol and argument: dict(...) and frozendict(...) with more than one positional argument raise TypeError('<name> expected at most 1 argument, got N') before allocating; frozendict(x) for an exact frozendict x, no keywords and the exact type is x itself, a subclass or a keyword giving a new object; a failed allocation is the result; the new object is empty (Py_EMPTY_KEYS, ma_used 0, ma_hash -1 for a frozendict); a failed update from the argument is the result and stops the keywords, which are then stored in turn (PyDict_SetItem, _PyAnyDict_SetItem), the first failure being the result; frozendict_new is dict_update_common named 'frozendict' on a new object; PyFrozenDict_New(x) is x for an exact frozendict, else frozendict_new on (x,) after a PyTuple_Pack that may fail, or on () for NULL."
+    source := "dictobject.c:5313-5436, :8454-8512; checked on 3.15.2: frozendict(x) is x, a subclass S(x) is not", status := .proven
+    prop := ``CtorBody, thm := some ``ctorBody_proven },
+  { id := "dict-items-contains-body", pyFile := "Objects/dictobject.c", pyFns := ["dictitems_contains"]
+    statement := "For every key protocol and every value comparison, which may raise and may change the dict: an object that is not a 2-tuple is not in d.items(), with nothing run; otherwise a failed PyDict_GetItemRef on its first item is the result in the state it left, a missing key is False, and a present one answers found == value, found on the left, in the state the lookup left."
+    source := "dictobject.c:7038-7056", status := .proven
+    prop := ``ItemsContainsBody, thm := some ``itemsContainsBody_proven },
+  { id := "dict-items-contains-refines", pyFile := "Objects/dictobject.c", pyFns := ["dictitems_contains"]
+    statement := "(key, value) in d.items() is 'key in d and d[key] == value': for an honest key protocol and a well-formed dict, with any value comparison, a key the dict does not hold gives False with nothing changed, and one it holds with value w gives what w == value gives on the dict as it was."
+    source := "Doc/library/stdtypes.rst dictionary view objects: items views are set-like", status := .proven
+    prop := ``ItemsContainsRefines, thm := some ``itemsContainsRefines_proven }
 ]
 
 end PyLean.DictSet

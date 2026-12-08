@@ -188,12 +188,12 @@ Objects/dictobject.c	5235	5244	dict_contains	dict_contains(PyObject *op, PyObjec
 Objects/dictobject.c	5248	5256	PyDict_Contains	PyDict_Contains(PyObject *op, PyObject *key)	modelled	dict-checks,dict-readers-faithful	
 Objects/dictobject.c	5259	5268	PyDict_ContainsString	PyDict_ContainsString(PyObject *op, const char *key)	todo		withdrawn: theorem is rfl on a thin definition
 Objects/dictobject.c	5272	5292	_PyDict_Contains_KnownHash	_PyDict_Contains_KnownHash(PyObject *op, PyObject *key, Py_hash_t hash)	modelled	dict-readers-faithful	
-Objects/dictobject.c	5314	5334	anydict_new_untracked	anydict_new_untracked(PyTypeObject *type)	todo		changed-in-3.15: new function
+Objects/dictobject.c	5314	5334	anydict_new_untracked	anydict_new_untracked(PyTypeObject *type)	modelled	dict-ctor-body	
 Objects/dictobject.c	5337	5342	dict_new_untracked	dict_new_untracked(PyTypeObject *type)	todo		changed-in-3.15: new function
 Objects/dictobject.c	5345	5354	dict_new	dict_new(PyTypeObject *type, PyObject *Py_UNUSED(args), PyObject *Py_UNUSED(kwds))	todo		changed-in-3.15: withdrawn: theorem is rfl on a thin definition
 Objects/dictobject.c	5357	5360	dict_init	dict_init(PyObject *self, PyObject *args, PyObject *kwds)	todo		
-Objects/dictobject.c	5363	5392	dict_vectorcall	dict_vectorcall(PyObject *type, PyObject * const*args, size_t nargsf, PyObject *kwnames)	todo		changed-in-3.15:
-Objects/dictobject.c	5395	5436	frozendict_vectorcall	frozendict_vectorcall(PyObject *type, PyObject * const*args, size_t nargsf, PyObject *kwnames)	todo		changed-in-3.15: new function
+Objects/dictobject.c	5363	5392	dict_vectorcall	dict_vectorcall(PyObject *type, PyObject * const*args, size_t nargsf, PyObject *kwnames)	modelled	dict-ctor-body	
+Objects/dictobject.c	5395	5436	frozendict_vectorcall	frozendict_vectorcall(PyObject *type, PyObject * const*args, size_t nargsf, PyObject *kwnames)	modelled	dict-ctor-body	
 Objects/dictobject.c	5439	5443	dict_iter	dict_iter(PyObject *self)	modelled	dict-iter-order,dict-iter-yields	
 Objects/dictobject.c	5506	5521	PyDict_GetItemString	PyDict_GetItemString(PyObject *v, const char *key)	todo		
 Objects/dictobject.c	5524	5534	PyDict_GetItemStringRef	PyDict_GetItemStringRef(PyObject *v, const char *key, PyObject **result)	todo		withdrawn: theorem is rfl on a thin definition
@@ -237,7 +237,7 @@ Objects/dictobject.c	6904	6952	dictviews_isdisjoint	dictviews_isdisjoint(PyObjec
 Objects/dictobject.c	7010	7014	dict_keys_impl	dict_keys_impl(PyDictObject *self) /*[clinic end generated code: output=aac2830c62990358 input=42f48a7a771212a7]*/	todo		withdrawn: theorem is rfl on a thin definition
 Objects/dictobject.c	7017	7024	dictkeys_reversed	dictkeys_reversed(PyObject *self, PyObject *Py_UNUSED(ignored))	modelled	dict-view-iter-order	
 Objects/dictobject.c	7029	7036	dictitems_iter	dictitems_iter(PyObject *self)	modelled	dict-view-iter-order	
-Objects/dictobject.c	7039	7056	dictitems_contains	dictitems_contains(PyObject *self, PyObject *obj)	todo		
+Objects/dictobject.c	7039	7056	dictitems_contains	dictitems_contains(PyObject *self, PyObject *obj)	modelled	dict-items-contains-body,dict-items-contains-refines	
 Objects/dictobject.c	7122	7126	dict_items_impl	dict_items_impl(PyDictObject *self) /*[clinic end generated code: output=88c7db7150c7909a input=87c822872eb71f5a]*/	todo		withdrawn: theorem is rfl on a thin definition
 Objects/dictobject.c	7129	7136	dictitems_reversed	dictitems_reversed(PyObject *self, PyObject *Py_UNUSED(ignored))	modelled	dict-view-iter-order	
 Objects/dictobject.c	7141	7148	dictvalues_iter	dictvalues_iter(PyObject *self)	modelled	dict-view-iter-order	
@@ -283,10 +283,10 @@ Objects/dictobject.c	8254	8277	_PyDict_SendEvent	_PyDict_SendEvent(int watcher_b
 Objects/dictobject.c	8281	8297	_PyObject_InlineValuesConsistencyCheck	_PyObject_InlineValuesConsistencyCheck(PyObject *obj)	excluded		no-behaviour: debug-only, compiled out or only asserts in release builds
 Objects/dictobject.c	8303	8311	frozendict_getnewargs	frozendict_getnewargs(PyObject *op, PyObject *Py_UNUSED(dummy))	todo		changed-in-3.15: new function
 Objects/dictobject.c	8342	8360	frozendict_repr	frozendict_repr(PyObject *self)	modelled	dict-repr-body	
-Objects/dictobject.c	8363	8366	_shuffle_bits	_shuffle_bits(Py_uhash_t h)	todo		changed-in-3.15: new function
-Objects/dictobject.c	8371	8398	frozendict_pair_hash	frozendict_pair_hash(Py_hash_t key_hash, PyObject *value)	todo		changed-in-3.15: new function
-Objects/dictobject.c	8403	8449	frozendict_hash	frozendict_hash(PyObject *op)	todo		changed-in-3.15: new function
-Objects/dictobject.c	8455	8466	frozendict_new_untracked	frozendict_new_untracked(PyTypeObject *type)	todo		changed-in-3.15: new function
-Objects/dictobject.c	8469	8488	frozendict_new	frozendict_new(PyTypeObject *type, PyObject *args, PyObject *kwds)	todo		changed-in-3.15: new function
-Objects/dictobject.c	8492	8512	PyFrozenDict_New	PyFrozenDict_New(PyObject *iterable)	todo		changed-in-3.15: new function
+Objects/dictobject.c	8363	8366	_shuffle_bits	_shuffle_bits(Py_uhash_t h)	modelled	dict-frozendict-hash-body,dict-frozendict-hash-frozenset	
+Objects/dictobject.c	8371	8398	frozendict_pair_hash	frozendict_pair_hash(Py_hash_t key_hash, PyObject *value)	modelled	dict-frozendict-hash-body,dict-frozendict-hash-frozenset,dict-frozendict-pair-is-tuple	
+Objects/dictobject.c	8403	8449	frozendict_hash	frozendict_hash(PyObject *op)	modelled	dict-frozendict-hash-body,dict-frozendict-hash-frozenset	
+Objects/dictobject.c	8455	8466	frozendict_new_untracked	frozendict_new_untracked(PyTypeObject *type)	modelled	dict-ctor-body	
+Objects/dictobject.c	8469	8488	frozendict_new	frozendict_new(PyTypeObject *type, PyObject *args, PyObject *kwds)	modelled	dict-ctor-body	
+Objects/dictobject.c	8492	8512	PyFrozenDict_New	PyFrozenDict_New(PyObject *iterable)	modelled	dict-ctor-body	
 Objects/dictobject.c	8521	8535	frozendict_copy_impl	frozendict_copy_impl(PyFrozenDictObject *self) /*[clinic end generated code: output=e580fd91d9fc2cf7 input=35f6abeaa08fd4bc]*/	modelled	dict-copy-body	

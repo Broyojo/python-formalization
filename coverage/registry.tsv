@@ -1371,6 +1371,12 @@ dict-setdefault-split-fallthrough	proven	Objects/dictobject.c	dict_setdefault_re
 dict-setdefault-refines	proven	Objects/dictobject.c	dict_setdefault_ref_lock_held
 dict-setdefault-split-str	proven	Objects/dictobject.c	dict_setdefault_ref_lock_held
 dict-update-uniq-run	proven	Objects/dictobject.c	PyDict_Update,_PyDict_MergeUniq
+dict-frozendict-hash-body	proven	Objects/dictobject.c	frozendict_hash,frozendict_pair_hash,_shuffle_bits
+dict-frozendict-pair-is-tuple	proven	Objects/dictobject.c	frozendict_pair_hash
+dict-frozendict-hash-frozenset	proven	Objects/dictobject.c	frozendict_hash,frozendict_pair_hash,_shuffle_bits
+dict-ctor-body	proven	Objects/dictobject.c	anydict_new_untracked,frozendict_new_untracked,dict_vectorcall,frozendict_vectorcall,frozendict_new,PyFrozenDict_New
+dict-items-contains-body	proven	Objects/dictobject.c	dictitems_contains
+dict-items-contains-refines	proven	Objects/dictobject.c	dictitems_contains
 longobj-normalize	proven	Objects/longobject.c	long_normalize
 longobj-from-stwodigits	proven	Objects/longobject.c	_PyLong_FromSTwoDigits,_PyLong_FromMedium,_PyLong_FromLarge,is_medium_int
 longobj-x-add	proven	Objects/longobject.c	x_add

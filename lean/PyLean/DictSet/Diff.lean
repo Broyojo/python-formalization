@@ -3,6 +3,7 @@ import PyLean.DictSet.Objects
 import PyLean.DictSet.ODictPy
 import PyLean.DictSet.Managed
 import PyLean.DictSet.Ops315
+import PyLean.DictSet.Views315
 
 /-! Differential-testing handler for `dictset` cases (`"mod": "dictset"`).
 
@@ -353,6 +354,26 @@ def evilVeq (pool : Array DObj) (onSelf : Bool) : DObj → DObj → DM DObj DObj
 def evilRepr (pool : Array DObj) (acts : Bool) : DObj → DM DObj DObj String := fun x s =>
   (.ok x.reprStr, if acts && x.reprAct != 0 then evilAct pool x.reprAct s else s)
 
+/-- `x in view`, with `dictitems_contains` as the 3.15.2 model has it. -/
+def viewContains315 (self : View DObj DObj) (x : DObj) : Py Bool :=
+  match self.kind with
+  | .items =>
+    let probe : ItemsProbe DObj DObj := match dEnv.unpair x with
+      | some (k, v) => .pair k v
+      | none => .other
+    (dictitemsContains315 dEnv.D (fun a b s => (dEnv.veq a b, s)) probe self.d).1
+  | _ => viewContains dEnv self x
+
+/-- The object a constructor result stands for: `.same` is the argument, an exact dict or
+frozendict. -/
+def ctorRes (u : UpdateArg DObj DObj) (r : Py (CtorRes DObj DObj)) : Py DD :=
+  match r with
+  | .ok (.fresh d) => .ok d
+  | .ok .same => match u with
+    | .exact x => .ok x
+    | _ => .error (.named "ctorRes" "")
+  | .error e => .error e
+
 /-- `frozendict(d)` for an exact dict `d`. -/
 def frozenOf (d : DD) (id : Nat) : DD :=
   match frozendictVectorcall dProto ({ ident := id, frozen := true } : DD) [.exact d] [] with
@@ -569,15 +590,19 @@ def stepFz (st : St) (name : String) (a : Array Json) : Except String (Option (J
   match name with
   | "fz" =>
     let (id, st) := fresh st
-    let shell : DD := { ident := id, frozen := true }
     let u ← updArg st (← arg a 1)
-    return some (toSlot (frozendictVectorcall P shell [u] (← kwOf (← arg a 2))) st)
+    let ex := match u with
+      | .exact x => x.frozen
+      | _ => false
+    let r := frozendictVectorcall315 P true (.ok id) [(u, ex)] (← kwOf (← arg a 2))
+    return some (toSlot (ctorRes u r) st)
   | "fz0" =>
     let (id, st) := fresh st
-    return some (toSlot (frozendictVectorcall P ({ ident := id, frozen := true } : DD) [] []) st)
+    let u : UpdateArg DObj DObj := .exact {}
+    return some (toSlot (ctorRes u (frozendictVectorcall315 P true (.ok id) [] [])) st)
   | "fz2" =>
     let u ← updArg st (← arg a 1)
-    return some (toSlot (frozendictVectorcall P ({ frozen := true } : DD) [u, u] []) st)
+    return some (toSlot (ctorRes u (frozendictVectorcall315 P true (.ok 0) [(u, false), (u, false)] [])) st)
   | "f_or" =>
     let j ← argN a 1
     let (id, st) := fresh st
@@ -591,7 +616,8 @@ def stepFz (st : St) (name : String) (a : Array Json) : Except String (Option (J
     | .error e => return some (errJ e, st)
   | "f_hash" =>
     if !d.frozen then return some (errJ (.typeError "unhashable type: 'dict'"), st)
-    let (r, d') := frozendictHash DObj.hash d
+    let (r, d') := frozendictHash315 (.ok ()) (fun v s => (DObj.hash v, s))
+      (d.body.nentries + d.used + 1) d
     return some (enc1 toJson r, { st with ds := st.ds.set! 2 d' })
   | "f_fromkeys" =>
     let v ← obj st (← arg a 2)
@@ -924,14 +950,14 @@ def stepView (st : St) (name : String) (a : Array Json) : Except String (Option 
     let v ← viewArg st (← arg a 1)
     let x ← obj st (← arg a 2)
     match v with
-    | .view self => return some (enc1 toJson (viewContains E self x), st)
+    | .view self => return some (enc1 toJson (viewContains315 self x), st)
     | _ => throw "v_in"
   | "v_intup" =>
     -- `(k, v) in d.items()`
     let v ← viewArg st (← arg a 1)
     let x := DObj.tuple (← obj st (← arg a 2)) (← obj st (← arg a 3))
     match v with
-    | .view self => return some (enc1 toJson (viewContains E self x), st)
+    | .view self => return some (enc1 toJson (viewContains315 self x), st)
     | _ => throw "v_intup"
   | "v_len" =>
     match ← viewArg st (← arg a 1) with
