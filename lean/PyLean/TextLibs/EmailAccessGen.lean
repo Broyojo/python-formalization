@@ -313,7 +313,7 @@ theorem lpLoop_total : ∀ (toks res : List Tok) (last : Tok) (b : Bool), (b = t
         split <;> simp_all [plainL, mkL, Tok.isList]
 
 /-- What `local_part` keeps of a word between two dots (or the ends): `TokenList(w[1:])` when it
-starts with CFWS (:651-653), then without its last element when that is CFWS (:648-650). -/
+starts with CFWS (:652-654), then without its last element when that is CFWS (:648-650). -/
 def lpLead (w : Tok) : Tok :=
   if tokTruthy w && (w.kids.headD default).ty == "cfws" then plainL w.kids.tail else w
 def lpTrail (w : Tok) : Tok :=
@@ -406,8 +406,8 @@ theorem lpLead_ty_ne {w : Tok} (h : w.ty ≠ "dot") : (lpLead w).ty ≠ "dot" :=
   · exact h
 
 /-- One step of the loop (:645-657) on an element that is neither CFWS nor a dot, for every
-state: it is appended, without a leading CFWS element (`TokenList(tok[1:])`, :651-653) only when
-the previous kept element is a dot (`last.token_type == 'dot'`, :651), and it becomes `last`. -/
+state: it is appended, without a leading CFWS element (`TokenList(tok[1:])`, :652-654) only when
+the previous kept element is a dot (`last.token_type == 'dot'`, :652), and it becomes `last`. -/
 theorem lpLoop_nondot (tok : Tok) (h1 : tok.ty ≠ "cfws") (h2 : tok.ty ≠ "dot") (rest res : List Tok)
     (last : Tok) (b : Bool) :
     lpLoop (tok :: rest) res last b =
@@ -467,12 +467,12 @@ every local part whose first element is a token list:
 list, `last_is_tl`, that is not empty), so `local_part` raises only what the `.value` of a kept
 element raises;
 (3) when, apart from CFWS, the elements are words (token lists) separated by terminals of type
-'dot', each word loses one leading CFWS element (`TokenList(tok[1:])`, :651-653) and then one
+'dot', each word loses one leading CFWS element (`TokenList(tok[1:])`, :652-654) and then one
 trailing CFWS element (`res[-1] = TokenList(last[:-1])`, :648-650) and the result is the value of
 the words and dots in order;
 (4) for every state of the loop, an element that is neither CFWS nor a dot is kept, without its
 leading CFWS element only when the previous kept element is a dot (`last.token_type == 'dot'`,
-:651), and becomes `last`;
+:652), and becomes `last`;
 (5) when, apart from CFWS, no element is a dot, only the first element loses a leading CFWS
 element (it follows the initial `DOT`), every later one keeps it (it follows a non-dot), and the
 last token list loses one trailing CFWS element.
@@ -800,7 +800,7 @@ theorem count_rd_add (ds : List Defect) (d : Defect) (h : d ≠ rdD) :
     (ds ++ [d]).count rdD = ds.count rdD := by
   simp [List.count_append, List.count_singleton]; exact h
 
-/-- The "missing '.'" check of :1549-1551. -/
+/-- The "missing '.'" check of :1551-1553. -/
 def olpMissing (o : Tok) : Tok :=
   match o.kids.getLast? with
   | some l => if l.ty != "dot" then o.addDefect (invalidHeader (S "missing '.' between words")) else o
@@ -890,7 +890,7 @@ theorem obsLoop_rd (cfg : Cfg) : ∀ (n : Nat) (v : Str) (o : Tok) (b : Bool) (o
             · simp only [h4, Bool.false_eq_true, ↓reduceIte] at h
               exact absurd h (by simp [throw, throwThe, MonadExceptOf.throw])
 
-/-- `get_obs_local_part`, :1529-1579, the loop's "invalid repeated '.'" (:1537-1539), for every
+/-- `get_obs_local_part`, :1529-1579, the loop's "invalid repeated '.'" (:1536-1538), for every
 `_ew.decode` and every value it parses: the result carries that defect exactly once for each of
 its dots whose previous non-CFWS element is a dot (so a word or a misplaced backslash between two
 dots clears it, CFWS does not), and never otherwise; so it has the defect iff some dot follows a
@@ -937,6 +937,173 @@ theorem obsLocalRepeatSpec_proven : ObsLocalRepeatSpec := by
       have e2 : (if olpTrail ks = true then [olpTrailD] else []).count rdD = 0 := by
         split <;> decide
       rw [e1, e2]; rfl
+
+def mdD : Defect := invalidHeader (S "missing '.' between words")
+
+/-- The number of "missing '.' between words" defects :1551-1553 adds while building `ks`, read
+off the elements: every element that is neither a dot nor a misplaced backslash (a word or CFWS,
+the elements the check runs before) counts once when `b`, there is a previous element and it is not
+a dot; after an element, `b` is "it is not a dot". -/
+def mdCount : Bool → List Tok → Nat
+  | _, [] => 0
+  | b, t :: ts =>
+    if t.ty = "dot" then mdCount false ts
+    else if t.ty = "misplaced-special" then mdCount true ts
+    else (if b then 1 else 0) + mdCount true ts
+
+/-- `obs_local_part and obs_local_part[-1].token_type != 'dot'` (:1551). -/
+def lastND (ks : List Tok) : Bool :=
+  match ks.getLast? with
+  | some l => l.ty != "dot"
+  | none => false
+
+theorem lastND_concat (ks : List Tok) (t : Tok) : lastND (ks ++ [t]) = (t.ty != "dot") := by
+  simp [lastND]
+
+theorem count_md_add (ds : List Defect) (d : Defect) (h : d ≠ mdD) :
+    (ds ++ [d]).count mdD = ds.count mdD := by
+  simp [List.count_append, List.count_singleton]; exact h
+
+theorem olpMissing_md (o : Tok) :
+    (olpMissing o).ds.count mdD = o.ds.count mdD + (if lastND o.kids then 1 else 0) := by
+  unfold olpMissing lastND
+  split
+  · rename_i l _
+    by_cases hl : (l.ty != "dot") = true
+    · simp only [hl, ↓reduceIte]
+      cases o <;> simp [Tok.addDefect, Tok.ds, List.count_append, mdD]
+    · simp only [hl, Bool.false_eq_true, ↓reduceIte, Nat.add_zero]
+  · rfl
+
+theorem obsLoop_md (cfg : Cfg) : ∀ (n : Nat) (v : Str) (o : Tok) (b : Bool) (o' : Tok) (r : Str),
+    o.isList = true → obsLocalLoop cfg n v o b = .ok (o', r) →
+    ∃ new, o'.kids = o.kids ++ new ∧ o'.ds.count mdD = o.ds.count mdD + mdCount (lastND o.kids) new
+  | 0, _, _, _, _, _, _, h => by simp [obsLocalLoop, throw, throwThe, MonadExceptOf.throw] at h
+  | n + 1, [], o, b, o', r, ho, h => by
+    simp only [obsLocalLoop, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+    rw [← h.1]; exact ⟨[], by simp, by simp [mdCount]⟩
+  | n + 1, ch :: rest, o, b, o', r, ho, h => by
+    simp only [obsLocalLoop] at h
+    by_cases h1 : (!(ch == 92 || !isPhraseEnd ch)) = true
+    · simp only [h1, ↓reduceIte, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+      rw [← h.1]; exact ⟨[], by simp, by simp [mdCount]⟩
+    · simp only [h1, Bool.false_eq_true, ↓reduceIte] at h
+      by_cases h2 : (ch == 46) = true
+      · simp only [h2, ↓reduceIte] at h
+        cases b with
+        | true =>
+          have hA := addD_props o rdD
+          have hP := push_props (hA.2.2.trans ho) DOT
+          obtain ⟨new, hk, hc⟩ := obsLoop_md cfg n rest ((o.addDefect rdD).push DOT) true o' r hP.2.2 h
+          refine ⟨DOT :: new, by rw [hk, hP.1, hA.1]; simp, ?_⟩
+          rw [hc, hP.2.1, hA.2.1, count_md_add _ _ (by decide), hP.1, hA.1, lastND_concat]
+          simp [mdCount, DOT, VT, Tok.ty]
+        | false =>
+          have hP := push_props ho DOT
+          obtain ⟨new, hk, hc⟩ := obsLoop_md cfg n rest (o.push DOT) true o' r hP.2.2 h
+          refine ⟨DOT :: new, by rw [hk, hP.1]; simp, ?_⟩
+          rw [hc, hP.2.1, hP.1, lastND_concat]
+          simp [mdCount, DOT, VT, Tok.ty]
+      · simp only [h2, Bool.false_eq_true, ↓reduceIte] at h
+        by_cases h3 : (ch == 92) = true
+        · simp only [h3, ↓reduceIte] at h
+          have hP := push_props ho (VT [92] "misplaced-special")
+          have hA := addD_props (o.push (VT [92] "misplaced-special"))
+            (invalidHeader (S "'\\' character outside of quoted-string/ccontent"))
+          obtain ⟨new, hk, hc⟩ := obsLoop_md cfg n rest _ false o' r (hA.2.2.trans hP.2.2) h
+          refine ⟨VT [92] "misplaced-special" :: new, by rw [hk, hA.1, hP.1]; simp, ?_⟩
+          rw [hc, hA.2.1, count_md_add _ _ (by decide), hP.2.1, hA.1, hP.1, lastND_concat]
+          simp [mdCount, VT, Tok.ty]
+        · simp only [h3, Bool.false_eq_true, ↓reduceIte] at h
+          have hM := olpMissing_props o
+          have hMd := olpMissing_md o
+          cases hw : getWord cfg n (ch :: rest) with
+          | ok p =>
+            obtain ⟨tok, v⟩ := p
+            simp only [hw] at h
+            have hP := push_props (hM.2.2.trans ho) tok
+            obtain ⟨new, hk, hc⟩ := obsLoop_md cfg n v ((olpMissing o).push tok) false o' r hP.2.2 h
+            refine ⟨tok :: new, by rw [hk, hP.1, hM.1]; simp, ?_⟩
+            have hty := getWord_ty hw
+            have hd : tok.ty ≠ "dot" := by rcases hty with h | h <;> rw [h] <;> decide
+            have hms : tok.ty ≠ "misplaced-special" := by rcases hty with h | h <;> rw [h] <;> decide
+            have hb : (tok.ty != "dot") = true := by simpa using hd
+            rw [hc, hP.2.1, hMd, hP.1, hM.1, lastND_concat, hb]
+            simp only [mdCount, hd, hms, ↓reduceIte]
+            omega
+          | error e =>
+            simp only [hw] at h
+            by_cases h4 : (e.isHpe && isCfwsLeader ch) = true
+            · simp only [h4, ↓reduceIte] at h
+              obtain ⟨⟨tok, v⟩, hcw, h⟩ := bind_ok_inv h
+              have hP := push_props (hM.2.2.trans ho) tok
+              obtain ⟨new, hk, hc⟩ := obsLoop_md cfg n v ((olpMissing o).push tok) b o' r hP.2.2 h
+              refine ⟨tok :: new, by rw [hk, hP.1, hM.1]; simp, ?_⟩
+              have hty : tok.ty = "cfws" := getCfws_ty hcw
+              rw [hc, hP.2.1, hMd, hP.1, hM.1, lastND_concat]
+              simp only [mdCount, hty]
+              simp; omega
+            · simp only [h4, Bool.false_eq_true, ↓reduceIte] at h
+              exact absurd h (by simp [throw, throwThe, MonadExceptOf.throw])
+
+/-- `get_obs_local_part`, :1529-1579, the loop's "missing '.' between words" (:1551-1553), for
+every `_ew.decode` and every value it parses, at every position: the result carries that defect
+exactly once for each word or CFWS element (the elements the check runs before; a dot or a
+misplaced backslash is appended without it) whose previous element exists and is not a dot (a word,
+CFWS or a misplaced backslash), and never otherwise (docstring: `obs-local-part = word *("." word)`).
+On 3.15.2 'a.b c' (elements atom, dot, atom, atom) has one such defect, 'a b c' and 'a.b c.d e'
+two, 'a (c) b' one (the comment is the first word's trailing CFWS), '"a"b' one, '\\(c)' and
+'a.\\b' the backslash defect then one (after a misplaced backslash), 'a.b.c', 'a.(c)b', '(c)a'
+and 'a (c).b' none, 'a.(c)' only the trailing-dot defect (CFWS after a dot). -/
+def ObsLocalMissingSpec : Prop :=
+  (∀ (cfg : Cfg) (n : Nat) (v : Str) (o : Tok) (r : Str), getObsLocalPart cfg n v = .ok (o, r) →
+    o.ds.count mdD = mdCount false o.kids) ∧
+  olpOf "a.b c" = some ("invalid-obs-local-part", [S "missing '.' between words"]) ∧
+  olpOf "a b c" = some ("invalid-obs-local-part",
+    [S "missing '.' between words", S "missing '.' between words"]) ∧
+  olpOf "a.b c.d e" = some ("invalid-obs-local-part",
+    [S "missing '.' between words", S "missing '.' between words"]) ∧
+  olpOf "a (c) b" = some ("invalid-obs-local-part", [S "missing '.' between words"]) ∧
+  olpOf "\"a\"b" = some ("invalid-obs-local-part", [S "missing '.' between words"]) ∧
+  olpOf "\\(c)" = some ("invalid-obs-local-part",
+    [S "'\\' character outside of quoted-string/ccontent", S "missing '.' between words"]) ∧
+  olpOf "a.\\b" = some ("invalid-obs-local-part",
+    [S "'\\' character outside of quoted-string/ccontent", S "missing '.' between words"]) ∧
+  olpOf "a.b.c" = some ("obs-local-part", []) ∧
+  olpOf "a.(c)b" = some ("obs-local-part", []) ∧
+  olpOf "(c)a" = some ("obs-local-part", []) ∧
+  olpOf "a (c).b" = some ("obs-local-part", []) ∧
+  olpOf "a.(c)" = some ("invalid-obs-local-part", [S "Invalid trailing '.' in local part"])
+
+theorem obsLocalMissingSpec_proven : ObsLocalMissingSpec := by
+  refine ⟨?_, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
+    by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
+    by decide +kernel, by decide +kernel, by decide +kernel⟩
+  intro cfg n v o r h
+  rw [getObsLocalPart_eq] at h
+  cases hl : obsLocalLoop cfg n v (mkL .obsLocalPart) false with
+  | error e => rw [hl] at h; exact absurd h (by simp [bind, Except.bind])
+  | ok p =>
+    obtain ⟨o0, r0⟩ := p
+    obtain ⟨new, hk0, hc⟩ := obsLoop_md cfg n v (mkL .obsLocalPart) false o0 r0 rfl hl
+    obtain ⟨ks, ds, rfl⟩ := obsLoop_shape cfg n v _ false o0 r0 ⟨[], [], rfl⟩ hl
+    simp only [Tok.kids, Tok.ds, mkL, List.nil_append, List.count_nil, Nat.zero_add] at hk0 hc
+    rw [← hk0] at hc
+    rw [hl] at h
+    simp only [bind, Except.bind, Tok.kids] at h
+    by_cases hk : ks.isEmpty = true
+    · simp only [hk, ↓reduceIte] at h
+      exact absurd h (by simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind])
+    · simp only [hk, Bool.false_eq_true, ↓reduceIte, pure, Except.pure, Except.ok.injEq,
+        Prod.mk.injEq] at h
+      obtain ⟨rfl, -⟩ := h
+      obtain ⟨hk1, hk2⟩ := olpFinish_eq "obs-local-part" ks ds []
+      rw [hk1, hk2, List.count_append, List.count_append, hc]
+      have e1 : (if olpLead ks = true then [olpLeadD] else []).count mdD = 0 := by
+        split <;> decide
+      have e2 : (if olpTrail ks = true then [olpTrailD] else []).count mdD = 0 := by
+        split <;> decide
+      rw [e1, e2]; simp [lastND]
 
 /-! ## `AddrSpec.value`, `LocalPart.value` -/
 
@@ -1048,10 +1215,13 @@ theorem localPartValueSpec_proven : LocalPartValueSpec := by
 
 /-- `get_obs_local_part` (:1529-1579): `ObsLocalPartSpec` (shape, type, the empty-loop message,
 the loop's defects through runs), `ObsLocalEdgeSpec` (both edge checks for every value) and the
-edge runs, and `ObsLocalRepeatSpec` ("invalid repeated '.'" for every value). -/
-def ObsLocalPartFull : Prop := ObsLocalPartSpec ∧ ObsLocalEdgeSpec ∧ ObsLocalEdgeRuns ∧ ObsLocalRepeatSpec
+edge runs, `ObsLocalRepeatSpec` ("invalid repeated '.'" for every value) and `ObsLocalMissingSpec`
+("missing '.' between words" for every value, at every position). -/
+def ObsLocalPartFull : Prop :=
+  ObsLocalPartSpec ∧ ObsLocalEdgeSpec ∧ ObsLocalEdgeRuns ∧ ObsLocalRepeatSpec ∧ ObsLocalMissingSpec
 
 theorem obsLocalPartFull_proven : ObsLocalPartFull :=
-  ⟨obsLocalPartSpec_proven, obsLocalEdgeSpec_proven, obsLocalEdgeRuns_proven, obsLocalRepeatSpec_proven⟩
+  ⟨obsLocalPartSpec_proven, obsLocalEdgeSpec_proven, obsLocalEdgeRuns_proven, obsLocalRepeatSpec_proven,
+    obsLocalMissingSpec_proven⟩
 
 end PyLean.TextLibs.Email
