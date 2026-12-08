@@ -3741,6 +3741,13 @@ textlibs-email-mailbox-rest	refuted	Lib/email/_header_value_parser.py	get_mailbo
 textlibs-email-mailbox-list-rest	refuted	Lib/email/_header_value_parser.py	get_mailbox_list
 textlibs-email-group-list-rest	refuted	Lib/email/_header_value_parser.py	get_group_list
 textlibs-email-address-rest	refuted	Lib/email/_header_value_parser.py	get_address
+textlibs-email-obs-route-full	proven	Lib/email/_header_value_parser.py	get_obs_route,get_domain,get_cfws
+textlibs-email-angle-addr-route	proven	Lib/email/_header_value_parser.py	get_angle_addr,get_obs_route,get_addr_spec,get_domain
+textlibs-email-mailbox-raise	proven	Lib/email/_header_value_parser.py	get_mailbox,get_name_addr,get_addr_spec,get_domain
+textlibs-email-phrase-cfws	proven	Lib/email/_header_value_parser.py	get_phrase,get_word,get_cfws
+textlibs-email-phrase-ew-splice	proven	Lib/email/_header_value_parser.py	get_phrase,get_word
+textlibs-email-invalid-mailbox	proven	Lib/email/_header_value_parser.py	get_invalid_mailbox,get_phrase
+textlibs-email-mailbox-list	proven	Lib/email/_header_value_parser.py	get_mailbox_list,get_mailbox,get_invalid_mailbox,get_cfws
 textlibs-email-value	proven	Lib/email/_header_value_parser.py	get_value,get_quoted_string,get_extended_attribute,get_cfws
 textlibs-plist-loads-binary-invalid-only	proven	Lib/plistlib.py	loads,load,_BinaryPlistParser.parse,_BinaryPlistParser._read_object,_BinaryPlistParser._get_size,_BinaryPlistParser._read,_BinaryPlistParser._read_ints,_BinaryPlistParser._read_refs,InvalidFileException.__init__
 textlibs-plist-loads-nesting-depth	refuted	Lib/plistlib.py	_BinaryPlistParser._read_object,_BinaryPlistParser.parse

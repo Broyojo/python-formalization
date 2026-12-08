@@ -4983,6 +4983,8 @@ class EmailArea:
               "get_quoted_string": '"', "get_domain_literal": "[", "get_no_fold_literal": "[",
               "get_msg_id": "<", "parse_message_id": "<", "parse_message_ids": "<", "get_section": "*",
               "get_angle_addr": "<", "get_obs_route": "@"}
+    FRAGS = [",", " ", "(c)", " (x) ", "@a", "@b.c", ":", "<", ">", "a", "b.c", ".", ";", "x@y",
+             "=?utf-8?q?a?=", " =?utf-8?q?b?=", "=?utf-8?q?c=40d?=", '"q"', "\\", "[1]", "\t", ")"]
 
     @staticmethod
     def call(fn, v, endc):
@@ -4997,6 +4999,10 @@ class EmailArea:
         v = email_text(r, r.choice([3, 6, 10, 16]))
         if r.random() < 0.3:
             v = cls.PREFIX.get(fn, "") + v
+        elif r.random() < 0.35:
+            # grammar-shaped values: obs-routes with commas and CFWS, phrases with CFWS after a
+            # period and adjacent encoded words, mailbox lists with empty and invalid elements
+            v = "".join(r.choice(cls.FRAGS) for _ in range(r.randint(1, 9)))
         c = {"mod": "textlibs", "fn": "email." + fn, "v": cps(v), "maxd": 4300}
         if fn == "get_invalid_mailbox":
             c["endc"] = cps(r.choice([",;", ","]))
