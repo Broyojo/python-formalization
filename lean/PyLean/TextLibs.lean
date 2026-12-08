@@ -47,6 +47,7 @@ import PyLean.TextLibs.EmailEw2
 import PyLean.TextLibs.EmailTokens
 import PyLean.TextLibs.EmailDomain
 import PyLean.TextLibs.EmailAddrRest
+import PyLean.TextLibs.EmailAngle2
 import PyLean.TextLibs.EmailValue
 import PyLean.TextLibs.ReEngineFast
 import PyLean.TextLibs.PlistDate
@@ -2564,6 +2565,27 @@ def entries : List Entry := [
     source := "docstring :1649-1651 (domain = dot-atom / domain-literal / obs-domain; obs-domain = atom *('.' atom)); :1652-1684", status := .proven
     prop := ``PyLean.TextLibs.Email.DomainSpec, thm := some ``PyLean.TextLibs.Email.domainSpec_proven
     notes := "EmailDomain.lean. Pins the '[' dispatch, the get_dot_atom/get_atom fallback (:1667-1671), the '@' check, the leader splice, domain[:] = domain[0] only for a dot-atom (:1677-1678, 'a . b' vs 'a. b' on 3.15.2) and the while loop. Encoded words in a domain are get_atom's/get_dot_atom's branch." }
+,
+  { id := "textlibs-email-addr-spec", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["get_addr_spec", "get_local_part", "get_dot_atom", "get_word", "get_domain", "get_cfws"]
+    statement := "For every _ew.decode: a local part ([CFWS] atext runs w.x1...xk [CFWS], not an encoded word or one get_encoded_word refuses with HeaderParseError; or [CFWS] an encoded word get_encoded_word reads exactly [CFWS]), '@' and a domain ([CFWS] atext runs [CFWS], or a domain literal) before a rest R the domain allows give R and the AddrSpec of the LocalPart (the DotAtom with the leader CFWSList spliced in), ValueTerminal('@', 'address-at-symbol') and the Domain; a local part followed by nothing or a PHRASE_ENDS character other than '@' and backslash gives that rest and the AddrSpec of the LocalPart alone with the defect 'addr-spec local part with no domain'; CFWS and nothing raises \"expected local-part but found ''\"; after the CFWS a PHRASE_ENDS character other than backslash raises \"Expected 'atom' or 'quoted-string' but found '<rest>'\"; another exception of get_encoded_word than HeaderParseError propagates."
+    source := "docstrings :1687 (addr-spec = local-part '@' domain) and :1496 (local-part = dot-atom / quoted-string / obs-local-part); :1499-1527, :1690-1700", status := .proven
+    prop := ``PyLean.TextLibs.Email.AddrSpecSpec, thm := some ``PyLean.TextLibs.Email.addrSpecSpec_proven
+    notes := "EmailAngle.lean. Scope: local parts followed by nothing or a PHRASE_ENDS character other than backslash (LpEnd), which take no obs-local-part branch; that branch (:1519-1526) re-reads str(local_part), decoded encoded words included, and is refuted (textlibs-email-local-part-rest, textlibs-email-addr-spec-rest; gh-152519). Pins the leader splice, the empty check, get_dot_atom success, the get_word re-raise for PHRASE_ENDS, the propagation of non-HeaderParseError, and both '@' branches of get_addr_spec." }
+,
+  { id := "textlibs-email-obs-route", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["get_obs_route", "get_domain"]
+    statement := "On '@d1,@d2,...,@dk' (each a [CFWS] dot-atom or domain literal) followed by V: V = ':' + Y gives Y and the ObsRoute of RouteComponentMarker, the first Domain, then ListSeparator, RouteComponentMarker and the Domain of each further one, and ValueTerminal(':', 'end-of-obs-route-marker'); V empty raises 'end of header while parsing obs-route'; V starting with a character other than ',' or ':' raises \"expected ':' marking end of obs-route but found '<V>'\"; a value starting with none of '@', ',' or CFWS (or empty) raises \"expected obs-route domain but found '<value>'\"."
+    source := "docstring :1703-1707 (obs-route = obs-domain-list ':'; obs-domain-list = *(CFWS / ',') '@' domain *(',' [CFWS] ['@' domain])); :1709-1743", status := .proven
+    prop := ``PyLean.TextLibs.Email.ObsRouteSpec, thm := some ``PyLean.TextLibs.Email.obsRouteSpec_proven
+    notes := "EmailAngle2.lean. Not yet pinned: the leading *(CFWS / ',') of the first loop (:1710-1716), and CFWS or an empty element after ',' in the second loop (:1725-1731)." }
+,
+  { id := "textlibs-email-angle-addr", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["get_angle_addr", "get_addr_spec", "get_obs_route", "get_local_part", "get_cfws"]
+    statement := "For every _ew.decode and CFWS pre before '<': after the CFWS, a value not starting with '<' raises \"expected angle-addr but found '<value>'\"; '<>' gives the rest after it and the AngleAddr of pre's CFWSList, '<', '>' with the defect 'null addr-spec in angle-addr'; '<' addr-spec '>' post (addr-spec as textlibs-email-addr-spec) gives the rest and the AngleAddr of pre's CFWSList, '<', the AddrSpec, '>' and post's CFWSList; '<' addr-spec followed by a rest not starting with '>' gives that rest, no trailing CFWS, and the defect \"missing trailing '>' on angle-addr\"; '<' obs-route addr-spec '>' post gives the AngleAddr of pre's CFWSList, '<', the ObsRoute, the AddrSpec, '>', post's CFWSList with the defect 'obsolete route specification in angle-addr'; '<' followed by nothing or one of ) < : ; [ ] raises \"expected addr-spec or obs-route but found '<rest>'\"; a non-HeaderParseError of get_encoded_word after '<' propagates."
+    source := "docstring :1746-1747 (angle-addr = [CFWS] '<' addr-spec '>' [CFWS] / obs-angle-addr; obs-angle-addr = [CFWS] '<' obs-route addr-spec '>' [CFWS]); :1750-1789", status := .proven
+    prop := ``PyLean.TextLibs.Email.AngleAddrSpec, thm := some ``PyLean.TextLibs.Email.angleAddrSpec_proven
+    notes := "EmailAngle2.lean. Scope as textlibs-email-addr-spec: addr-specs whose local part takes no obs-local-part branch, the scope of the remainder defect refuted in textlibs-email-angle-addr-rest (gh-152519). Every branch of get_angle_addr is pinned: CFWS leader, '<' check, '<>', get_addr_spec success, HeaderParseError -> get_obs_route success and failure, other exceptions, '>' present or missing, trailing CFWS." }
 ,
   { id := "textlibs-email-angle-addr-rest", pyFile := "Lib/email/_header_value_parser.py"
     pyFns := ["get_angle_addr"]
