@@ -2732,6 +2732,7 @@ def entries : List Entry := [
     statement := "For every _ew.decode and every codec raising only what :817 catches, list(mp.params) of what parse_mime_parameters returns raises nothing."
     source := "Lib/email/headerregistry.py:169-174 ('The parser should not, insofar as practical, raise any errors. Defects should be added to the list instead.')", status := .refuted
     prop := ``PyLean.TextLibs.Email.MimeParamsNoRaise, thm := some ``PyLean.TextLibs.Email.mimeParamsNoRaise_refuted
+    bug := some "textlibs-email-params-empty-quoted-extended"
     notes := "EmailParamsSpec.lean. Counterexample a*=\"''\": get_parameter appends an empty Value (:2614-2624), params asks param_value (:801), which hands it to Value.stripped_value, whose self[0] (:741) raises IndexError; msg['Content-Type'] raises the same under policy.default. Reproduced on 3.15.2 and main; bug textlibs-email-params-empty-quoted-extended (duplicate of gh-151857, instance 3)." }
 ,
   { id := "textlibs-email-params-codec-decode-error", pyFile := "Lib/email/_header_value_parser.py"
@@ -2739,6 +2740,7 @@ def entries : List Entry := [
     statement := "For every _ew.decode and every codec, list(mp.params) of what parse_mime_parameters returns raises nothing: an undecodable extended value becomes a defect (:817-824)."
     source := "the fallback and comment at :817-824; Lib/email/headerregistry.py:169-174", status := .refuted
     prop := ``PyLean.TextLibs.Email.MimeParamsCodecNoRaise, thm := some ``PyLean.TextLibs.Email.mimeParamsCodecNoRaise_refuted
+    bug := some "textlibs-email-params-codec-decode-error"
     notes := "EmailParamsSpec.lean. Counterexample a*=utf-16''a with the codec answering what CPython's utf-16 does on b'a' (UnicodeDecodeError 'truncated data': surrogateescape repairs only bytes >= 0x80, and :817 catches only LookupError and UnicodeEncodeError). Also utf-7, utf-32, unicode_escape, iso-2022-jp, and idna/punycode (UnicodeError: no surrogateescape). Reproduced on 3.15.2 and main; bug textlibs-email-params-codec-decode-error (duplicate of gh-132794)." }
 ,
   { id := "textlibs-email-cte", pyFile := "Lib/email/_header_value_parser.py"

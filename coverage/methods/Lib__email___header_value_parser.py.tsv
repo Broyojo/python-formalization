@@ -66,11 +66,11 @@ Lib/email/_header_value_parser.py	640	660	LocalPart.local_part	local_part(self)	
 Lib/email/_header_value_parser.py	669	670	DomainLiteral.domain	domain(self)	todo		
 Lib/email/_header_value_parser.py	673	676	DomainLiteral.ip	ip(self)	todo		
 Lib/email/_header_value_parser.py	694	697	Parameter.section_number	section_number(self)	todo		
-Lib/email/_header_value_parser.py	700	711	Parameter.param_value	param_value(self)	todo		
+Lib/email/_header_value_parser.py	700	711	Parameter.param_value	param_value(self)	modelled	textlibs-email-params-empty-quoted-extended	
 Lib/email/_header_value_parser.py	724	727	Attribute.stripped_value	stripped_value(self)	todo		
-Lib/email/_header_value_parser.py	740	747	Value.stripped_value	stripped_value(self)	todo		
-Lib/email/_header_value_parser.py	756	827	MimeParameters.params	params(self)	todo		changed-in-3.15:
-Lib/email/_header_value_parser.py	829	837	MimeParameters.__str__	__str__(self)	todo		
+Lib/email/_header_value_parser.py	740	747	Value.stripped_value	stripped_value(self)	modelled	textlibs-email-params-empty-quoted-extended	
+Lib/email/_header_value_parser.py	756	827	MimeParameters.params	params(self)	modelled	textlibs-email-mime-params,textlibs-email-params-codec-decode-error,textlibs-email-params-empty-quoted-extended	
+Lib/email/_header_value_parser.py	829	837	MimeParameters.__str__	__str__(self)	modelled	textlibs-email-mime-params	
 Lib/email/_header_value_parser.py	847	851	ParameterizedHeaderValue.params	params(self)	todo		
 Lib/email/_header_value_parser.py	878	880	MsgID.fold	fold(self, policy)	todo		
 Lib/email/_header_value_parser.py	894	895	MessageIDList.message_ids	message_ids(self)	todo		
@@ -129,7 +129,7 @@ Lib/email/_header_value_parser.py	2109	2175	get_msg_id	get_msg_id(value)	modelle
 Lib/email/_header_value_parser.py	2178	2196	parse_message_id	parse_message_id(value)	modelled	textlibs-email-msgid-no-fold-literal-space	
 Lib/email/_header_value_parser.py	2198	2222	parse_message_ids	parse_message_ids(value)	modelled	textlibs-email-msgids-no-fold-literal-space	
 Lib/email/_header_value_parser.py	2232	2298	parse_mime_version	parse_mime_version(value)	modelled	textlibs-email-mime-version-nondecimal-digit	
-Lib/email/_header_value_parser.py	2300	2316	get_invalid_parameter	get_invalid_parameter(value)	todo		
+Lib/email/_header_value_parser.py	2300	2316	get_invalid_parameter	get_invalid_parameter(value)	modelled	textlibs-email-invalid-parameter	
 Lib/email/_header_value_parser.py	2318	2335	get_ttext	get_ttext(value)	modelled	textlibs-email-run-ttext,textlibs-email-token	
 Lib/email/_header_value_parser.py	2337	2358	get_token	get_token(value)	modelled	textlibs-email-token	
 Lib/email/_header_value_parser.py	2360	2377	get_attrtext	get_attrtext(value)	modelled	textlibs-email-attribute,textlibs-email-run-attrtext	
@@ -140,10 +140,10 @@ Lib/email/_header_value_parser.py	2442	2469	get_section	get_section(value)	model
 Lib/email/_header_value_parser.py	2472	2492	get_value	get_value(value)	modelled	textlibs-email-value	
 Lib/email/_header_value_parser.py	2494	2633	get_parameter	get_parameter(value)	modelled	textlibs-email-param-extended-marker-at-end	
 Lib/email/_header_value_parser.py	2635	2685	parse_mime_parameters	parse_mime_parameters(value)	modelled	textlibs-email-param-extended-marker-at-end	
-Lib/email/_header_value_parser.py	2687	2701	_find_mime_parameters	_find_mime_parameters(tokenlist, value)	todo		
+Lib/email/_header_value_parser.py	2687	2701	_find_mime_parameters	_find_mime_parameters(tokenlist, value)	modelled	textlibs-email-find-mime-params	
 Lib/email/_header_value_parser.py	2703	2757	parse_content_type_header	parse_content_type_header(value)	modelled	textlibs-email-param-extended-marker-at-end	
 Lib/email/_header_value_parser.py	2759	2787	parse_content_disposition_header	parse_content_disposition_header(value)	modelled	textlibs-email-disposition-extended-marker-at-end	
-Lib/email/_header_value_parser.py	2789	2818	parse_content_transfer_encoding_header	parse_content_transfer_encoding_header(value)	todo		
+Lib/email/_header_value_parser.py	2789	2818	parse_content_transfer_encoding_header	parse_content_transfer_encoding_header(value)	modelled	textlibs-email-cte	
 Lib/email/_header_value_parser.py	2836	2844	_steal_trailing_WSP_if_exists	_steal_trailing_WSP_if_exists(lines)	modelled	textlibs-email-fold-missing-fws,textlibs-email-fold-steal	
 Lib/email/_header_value_parser.py	2847	2856	_refold_parse_tree	_refold_parse_tree(parse_tree, *, policy)	modelled	textlibs-email-fold-bare-lf,textlibs-email-fold-bare-lf-utf8,textlibs-email-fold-empty-ew,textlibs-email-fold-missing-fws	
 Lib/email/_header_value_parser.py	2858	2903	_refold_without_ew	_refold_without_ew(parse_tree, lines, maxlen, encoding, *, policy)	modelled	textlibs-email-fold-bare-lf,textlibs-email-fold-bare-lf-utf8,textlibs-email-fold-without	

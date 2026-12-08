@@ -170,7 +170,9 @@ def inconsistentNum : Defect := invalidHeader (S "inconsistent RFC2231 parameter
 def undecodableD : Defect := ⟨"UndecodableBytesDefect", []⟩
 
 /-- The decoding of an extended part, :802-824: `unquote_to_bytes`, or `unquote(..., 'latin-1')`
-on its `UnicodeEncodeError`; else the codec, `us-ascii` with `surrogateescape` on a caught error;
+on its `UnicodeEncodeError`; else the codec (3.15's `codecs.lookup(charset)` at :815 then
+`value.decode(charset, 'surrogateescape')` at :816, one oracle call: `.caught` is a `LookupError`
+or `UnicodeEncodeError` from either, :817), `us-ascii` with `surrogateescape` on a caught error;
 the flag is the `UndecodableBytesDefect` of :823-824 (only on the codec side). `None` reaches
 `string.split` (parse.py:800). -/
 def decodeExt (cfg : Cfg) (charset : Str) (pv : Option Str) : EPy (Str × Bool) :=
