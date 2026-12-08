@@ -1377,6 +1377,16 @@ dict-frozendict-hash-frozenset	proven	Objects/dictobject.c	frozendict_hash,froze
 dict-ctor-body	proven	Objects/dictobject.c	anydict_new_untracked,frozendict_new_untracked,dict_vectorcall,frozendict_vectorcall,frozendict_new,PyFrozenDict_New
 dict-items-contains-body	proven	Objects/dictobject.c	dictitems_contains
 dict-items-contains-refines	proven	Objects/dictobject.c	dictitems_contains
+dict-view-all-contained-body	proven	Objects/dictobject.c	all_contained_in
+dict-view-richcompare-body	proven	Objects/dictobject.c	dictview_richcompare,all_contained_in
+dict-view-compare-refines	proven	Objects/dictobject.c	dictview_richcompare,all_contained_in
+dict-view-isdisjoint-body	proven	Objects/dictobject.c	dictviews_isdisjoint
+dict-view-disjoint-refines	proven	Objects/dictobject.c	dictviews_isdisjoint
+dict-view-intersect-body	proven	Objects/dictobject.c	_PyDictView_Intersect
+dict-view-setops-body	proven	Objects/dictobject.c	dictviews_to_set,dictviews_sub,dictviews_or,dictviews_xor
+dict-view-setops-model	proven	Objects/dictobject.c	dictviews_to_set,dictviews_sub,dictviews_or,dictviews_xor
+dict-items-xor-body	proven	Objects/dictobject.c	dictitems_xor_lock_held,dictitems_xor
+dict-view-repr-body	proven	Objects/dictobject.c	dictview_repr
 longobj-normalize	proven	Objects/longobject.c	long_normalize
 longobj-from-stwodigits	proven	Objects/longobject.c	_PyLong_FromSTwoDigits,_PyLong_FromMedium,_PyLong_FromLarge,is_medium_int
 longobj-x-add	proven	Objects/longobject.c	x_add
