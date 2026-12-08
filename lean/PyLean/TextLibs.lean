@@ -49,7 +49,7 @@ import PyLean.TextLibs.EmailDomain
 import PyLean.TextLibs.EmailAddrRest
 import PyLean.TextLibs.EmailAngle2
 import PyLean.TextLibs.EmailMailbox
-import PyLean.TextLibs.EmailMbList
+import PyLean.TextLibs.EmailMbList2
 import PyLean.TextLibs.EmailValue
 import PyLean.TextLibs.ReEngineFast
 import PyLean.TextLibs.PlistDate
@@ -2698,6 +2698,13 @@ def entries : List Entry := [
     source := "docstring :1864 ('Read everything up to one of the chars in endchars'); :1863-1879", status := .proven
     prop := ``PyLean.TextLibs.Email.InvalidMailboxSpec, thm := some ``PyLean.TextLibs.Email.invalidMailboxSpec_proven
     notes := "EmailMbList.lean. Smoke-tested on 3.15.2: ')a b.c >d,rest', ',x', '', 'a. (c)@x;y', ':=?utf-8?q?a?= b' with ',;'." }
+,
+  { id := "textlibs-email-mailbox-list", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["get_mailbox_list", "get_mailbox", "get_invalid_mailbox", "get_cfws"]
+    statement := "For every _ew.decode, elements each followed by ',', an optional last element and a rest that is empty or starts with ';', each element an addr-spec mailbox (optionally followed by more text before the next ',' or ';'), nothing before a ',', CFWS alone, or optional CFWS and a PHRASE_ENDS character other than ',;<\\' with more items: get_mailbox_list gives the rest and the MailboxList of, per element, the Mailbox (typed 'invalid-mailbox' and extended by the InvalidMailbox's elements when text follows it), nothing, the CFWSList, or the InvalidMailbox with the CFWSList spliced in, ListSeparator after each ',', and per element no defect, 'invalid mailbox in mailbox-list', 'empty element in mailbox-list' (twice: no element and CFWS alone) or 'invalid mailbox in mailbox-list', in order; after such elements, an exception other than HeaderParseError from get_mailbox propagates."
+    source := "docstring :1882-1890 (mailbox-list = (mailbox *(\",\" mailbox)) / obs-mbox-list; the list ends only at the end or at ';'; invalid mailboxes become InvalidMailbox tokens and parsing continues); :1893-1935", status := .proven
+    prop := ``PyLean.TextLibs.Email.MailboxListSpec, thm := some ``PyLean.TextLibs.Email.mailboxListSpec_proven
+    notes := "EmailMbList2.lean. Scope as textlibs-email-addr-spec for the mailboxes (no obs-local-part branch; gh-152519 refuted in textlibs-email-mailbox-list-rest); name-addr mailboxes are not among the elements here. Smoke-tested on 3.15.2: 'a@b, c@d', 'a@b c, (x) , ,@,', ' >x , a@b;rest', 'a@b,', 'a@b, (c)', ',a@b', 'a@b >, @c ,d@e'." }
 ,
   { id := "textlibs-email-value", pyFile := "Lib/email/_header_value_parser.py"
     pyFns := ["get_value", "get_quoted_string", "get_extended_attribute", "get_cfws"]
