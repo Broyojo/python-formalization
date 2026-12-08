@@ -66,7 +66,10 @@ splicing one. For every `_ew.decode` (`cfg`):
   encoded word: nothing is spliced (`phrase[-1][-2]` is not an encoded word);
 * with `_ew.decode` rejecting everything, an atom `m` with optional CFWS `mid`, then a quoted
   string of `s`: the `Phrase` is the `Atom` and the `QuotedString`, whose bare quoted string has
-  value `s` (no splice: `token[0]` is not an encoded word). -/
+  value `s` (no splice: `token[0]` is not an encoded word);
+* two encoded words with nothing between them (`=?utf-8?q?a?==?utf-8?q?b?=`): the first `Atom`
+  is the encoded word alone, so `len(phrase[-1]) > 1` (:1478) is false and the phrase is the two
+  atoms, with no splice and no `IndexError` from `phrase[-1][-2]`. -/
 def PhraseSpliceCases : Prop :=
   (∀ (cfg : Cfg) (n : Nat) (e1 : Str) (mid : List Seg) (e2 : Str) (post : List Seg) (r : Str)
       (t1 t2 : Tok),
@@ -99,10 +102,19 @@ def PhraseSpliceCases : Prop :=
         .ok (.node .phrase "phrase" [.node .atom "atom" (.term .val m "atext" ds :: kmid) [] [],
           .node .quotedString "quoted-string" (b :: kpost) [] []] [] [], r) ∧
       XtextDefects m ds ∧ CfwsToks mid kmid ∧ b.str = quoteString s ∧ b.value = .ok s ∧
-      CfwsToks post kpost)
+      CfwsToks post kpost) ∧
+  (∀ (cfg : Cfg) (n : Nat) (e1 e2 : Str) (post : List Seg) (r : Str) (t1 t2 : Tok),
+    startsWith e1 (S "=?") = true → startsWith e2 (S "=?") = true →
+    getEncodedWord cfg (e1 ++ e2 ++ segsText post ++ r) "vtext" = .ok (t1, e2 ++ segsText post ++ r) →
+    getEncodedWord cfg (e2 ++ segsText post ++ r) "vtext" = .ok (t2, segsText post ++ r) →
+    OptCfws post r → (r = [] ∨ headIs isPhraseEnd r = true) →
+    (segsText post).length + 2 < n →
+    ∃ kpost, getPhrase cfg n (e1 ++ e2 ++ segsText post ++ r) =
+        .ok (.node .phrase "phrase" [.node .atom "atom" [t1] [] [],
+          .node .atom "atom" (t2 :: kpost) [] []] [] [], r) ∧ CfwsToks post kpost)
 
 theorem phraseSpliceCases_proven : PhraseSpliceCases := by
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_⟩
   · intro cfg n e1 mid e2 post r t1 t2 hs1 hs2 hne hok h1 h2 hpost hr hn
     obtain ⟨e2', rfl⟩ := startsWith_eq_head hs2
     obtain ⟨e1', rfl⟩ := startsWith_eq_head hs1
@@ -220,6 +232,43 @@ theorem phraseSpliceCases_proven : PhraseSpliceCases := by
       | cons g gs =>
         obtain ⟨cs, rfl, -⟩ := w3
         simp [ewAfterEw, Tok.kids, Tok.ty] <;> rfl
+    simp only [Tok.kids]
+    rw [hx]
+    simp only [Bool.false_eq_true, ↓reduceIte, pure, Except.pure, Tok.push]
+    rw [phraseLoop_end cfg (by omega) hr]
+    rfl
+  · intro cfg n e1 e2 post r t1 t2 hs1 hs2 h1 h2 hpost hr hn
+    obtain ⟨e2', rfl⟩ := startsWith_eq_head hs2
+    obtain ⟨e1', rfl⟩ := startsWith_eq_head hs1
+    have hmid : OptCfws [] (61 :: 63 :: e2' ++ segsText post ++ r) :=
+      .inl ⟨rfl, by simp [headIs]; decide⟩
+    obtain ⟨kpre1, kpost1, w1, w2, w3⟩ := wordSpec_proven.2.2.2.2.1 cfg n [] (61 :: 63 :: e1' ++
+      segsText [] ++ (61 :: 63 :: e2' ++ segsText post ++ r)) t1 []
+      (61 :: 63 :: e2' ++ segsText post ++ r)
+      (.inl ⟨rfl, rfl⟩) rfl (by simpa [segsText, List.append_assoc] using h1) hmid
+      (by simp [segsText]; omega)
+    simp only [CfwsToks] at w2 w3; subst w2; subst w3
+    obtain ⟨n1, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
+    obtain ⟨kpre2, kpost2, v1, v2, v3⟩ := wordSpec_proven.2.2.2.2.1 cfg n1 [] (61 :: 63 :: e2' ++
+      segsText post ++ r) t2 post r (.inl ⟨rfl, rfl⟩) rfl (by simpa [List.append_assoc] using h2)
+      hpost (by simp [segsText]; omega)
+    simp only [CfwsToks] at v2; subst v2
+    refine ⟨kpost2, ?_, v3⟩
+    obtain ⟨ks1, ds1, a1, rfl⟩ := ew_node h1
+    obtain ⟨ks2, ds2, a2, rfl⟩ := ew_node h2
+    unfold getPhrase
+    simp only [segsText, List.nil_append, List.append_nil, List.append_assoc, List.cons_append]
+      at w1 v1 ⊢
+    rw [w1]
+    simp only [mkL, LC.defTy, Tok.push, List.nil_append]
+    simp only [phraseLoop, show isPhraseEnd 61 = false from rfl, show (61 == 46) = false from rfl,
+      Bool.false_eq_true, ↓reduceIte]
+    rw [v1]
+    simp only [bind, Except.bind]
+    -- `len(phrase[-1]) > 1` fails: the first atom is the encoded word alone.
+    have hx : ewAfterEw (Tok.node .atom "atom" (Tok.node .encodedWord "encoded-word" ks2 ds2 a2 :: kpost2) [] [])
+        [Tok.node .atom "atom" [Tok.node .encodedWord "encoded-word" ks1 ds1 a1] [] []] = .ok false := by
+      simp [ewAfterEw, Tok.kids, Tok.ty]; rfl
     simp only [Tok.kids]
     rw [hx]
     simp only [Bool.false_eq_true, ↓reduceIte, pure, Except.pure, Tok.push]

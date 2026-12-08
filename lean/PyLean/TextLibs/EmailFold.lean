@@ -28,13 +28,12 @@ open PyLean.UnicodeObj
 /-! ## Exceptions and policy -/
 
 /-- What the folder raises: the parser's exceptions (`HeaderParseError` from `_fold_as_ew` or
-from `get_unstructured`, `IndexError`, fuel), `HeaderWriteError`, `UnicodeEncodeError`,
-`AttributeError`, and the scope limit (not a Python outcome). -/
+from `get_unstructured`, `IndexError`, fuel), `HeaderWriteError`, `UnicodeEncodeError`, and the
+scope limit (not a Python outcome). -/
 inductive FExc where
   | base (e : EExc)
   | hwe (msg : Str)
   | uee (msg : Str)
-  | attr (msg : String)
   | scope
   deriving Repr, DecidableEq, Inhabited
 
@@ -46,13 +45,11 @@ def FExc.cls : FExc → String
   | .base e => e.cls
   | .hwe _ => "HeaderWriteError"
   | .uee _ => "UnicodeEncodeError"
-  | .attr _ => "AttributeError"
   | .scope => "<out of scope: mime-parameters>"
 
 def FExc.msg : FExc → Str
   | .base e => e.msg
   | .hwe m | .uee m => m
-  | .attr m => S m
   | .scope => []
 
 /-- The policy attributes the folder reads: `max_line_length` (`0` for `0` or `None`), `utf8`
@@ -415,14 +412,11 @@ def hasSpecialNl (s : Str) : Bool := s.any (fun c => isSpecial c || c == 10 || c
 /-- `NLSET.isdisjoint(s)` is false. -/
 def hasNl (s : Str) : Bool := s.any (fun c => c == 10 || c == 13)
 
-/-- `make_quoted_pairs(p)` on an element of a bare quoted string, and
-`make_parenthesis_pairs(p)` on a `ptext` element of a comment (:3028-3041): `str.replace` reads
-the text of a terminal (an `EWWhiteSpaceTerminal`'s whitespace too); a token list has no
-`replace`. -/
-def pairsOf (f : Str → Str) : Tok → FPy Tok
-  | .term _ s _ _ => pure (VT (f s) "ptext")
-  | .node c .. => throw (.attr s!"'{c.name}' object has no attribute 'replace'")
-
+/-- `ValueTerminal(make_quoted_pairs(p), 'ptext')` on an element of a bare quoted string, and
+`ValueTerminal(make_parenthesis_pairs(p), 'ptext')` on a `ptext` element of a comment
+(:3028-3041). Both helpers start from `str(value)` (:100-108), so a token list contributes its
+`str()` (an `EncodedWord` its decoded text) and an `EWWhiteSpaceTerminal` the empty string. -/
+def pairsOf (f : Str → Str) (p : Tok) : Tok := VT (f p.str) "ptext"
 
 /-- `sep in s`. -/
 def occursIn (sep : Str) : Str → Bool
@@ -521,14 +515,14 @@ def tailPart (cfg : Cfg) (pol : Pol) : Nat → Tok → Str → List Item → Lis
     | .node _ ty ks _ _ =>
       -- :3023-3046
       if ty == "bare-quoted-string" then
-        let mid ← ks.mapM (pairsOf makeQuotedPairs)
+        let mid := ks.map (pairsOf makeQuotedPairs)
         let lines ← refoldWithout pol maxlen n ([dq] ++ mid ++ [dq]) lines
         refoldWith cfg pol n parts lines st
       else
-        let newparts ← if ty == "comment" then do
-            let mid ← ks.mapM (fun p => if p.ty == "ptext" then pairsOf makeParenPairs p else pure p)
-            pure ([VT [40] "ptext"] ++ mid ++ [VT [41] "ptext"])
-          else pure ks
+        let newparts := if ty == "comment" then
+            [VT [40] "ptext"] ++ ks.map (fun p => if p.ty == "ptext" then pairsOf makeParenPairs p else p) ++
+              [VT [41] "ptext"]
+          else ks
         if !part.asEw then
           refoldWith cfg pol n (newparts.map .t ++ [.endBlock] ++ parts) lines
             { st with blocked := st.blocked + 1 }

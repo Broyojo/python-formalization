@@ -52,6 +52,7 @@ import PyLean.TextLibs.EmailMailbox
 import PyLean.TextLibs.EmailMbList2
 import PyLean.TextLibs.EmailValue
 import PyLean.TextLibs.EmailFoldProps
+import PyLean.TextLibs.EmailFoldSpec
 import PyLean.TextLibs.EmailPhrase3
 import PyLean.TextLibs.ReEngineFast
 import PyLean.TextLibs.PlistDate
@@ -2724,12 +2725,12 @@ def entries : List Entry := [
     notes := "EmailFold.lean (model), EmailFoldProps.lean. 'To: a@=?utf-8?q?b=0A?=' under SMTP folds to 'To: a@b\\n\\r\\n' (fold_bareLf): the mailbox is folded on its own because its AddrSpec may not be an encoded word, _refold_without_ew writes the decoded 'b\\n', and the single-line test is 'policy.linesep not in encoded_part' (:2958). The generator's verify_generated_headers check misses an LF right before the final linesep. Reproduced on 3.15.2 and main, also for the header copied from a parsed message and for a value ending in '\\n'. Scope of the fold model: trees without a mime-parameters node (_fold_mime_parameters and MimeParameters.__str__ need MimeParameters.params, not modelled)." }
 ,
   { id := "textlibs-email-fold-missing-fws", pyFile := "Lib/email/_header_value_parser.py"
-    pyFns := ["_refold_with_ew", "_steal_trailing_WSP_if_exists", "_fold_as_ew", "_refold_parse_tree"]
+    pyFns := ["_refold_with_ew", "_steal_trailing_WSP_if_exists", "_fold_as_ew", "_refold_parse_tree", "TokenList.fold"]
     statement := "For every address-header value with no CR and no LF that get_address_list reads whole, every such _ew.decode and header name and every policy whose linesep is LF or CRLF, every line break of the folded header but the last is followed by a space or tab."
     source := "Lib/email/headerregistry.py:226-238 (fold 'according to RFC5322 rules'); RFC 5322 2.2.3; the XXX comment at :2963", status := .refuted
     prop := ``PyLean.TextLibs.Email.FoldContinuationFws, thm := some ``PyLean.TextLibs.Email.foldContinuationFws_refuted
     bug := some "textlibs-email-fold-missing-fws"
-    notes := "EmailFoldProps.lean. 'x@' + 'y'*66 + ',Bøb <a@b>' under the default policy folds to '...,\\n=?utf-8?q?B=C3=B8b?= <a@b>\\n' (fold_noFws): the name-addr is folded on its own (_fold_as_ew encodes 'Bøb'), does not fit on the current line, and _steal_trailing_WSP_if_exists finds no whitespace after the ',' so the new line starts without any (:2961-2965). as_string() raises HeaderWriteError. Reproduced on 3.15.2 and main." }
+    notes := "EmailFoldProps.lean. 'x@' + 'y'*66 + ',Bøb <a@b>' under the default policy folds to '...,\\n=?utf-8?q?B=C3=B8b?= <a@b>\\n' (fold_noFws): the name-addr is folded on its own (_fold_as_ew encodes 'Bøb'), does not fit on the current line, and _steal_trailing_WSP_if_exists finds no whitespace after the ',' so the new line starts without any (:2961-2965). as_string() raises HeaderWriteError. Reproduced on 3.15.2 and main. TokenList.fold (:177-178) is the part.fold(policy=policy) of :2957 (foldCut): checked on 3.15.2 that with TokenList.fold replaced by str(self) + linesep for the name-addr (the header still refolded) the output is 'To:\\n x@yyy...,Bøb <a@b>\\n', which has FWS after every break, so the counterexample depends on the delegation to _refold_parse_tree and the encoded word it writes." }
 ,
   { id := "textlibs-email-fold-empty-comment", pyFile := "Lib/email/_header_value_parser.py"
     pyFns := ["TokenList.startswith_fws", "_refold_with_ew"]
@@ -2739,12 +2740,42 @@ def entries : List Entry := [
     bug := some "textlibs-email-fold-empty-comment"
     notes := "EmailFoldProps.lean. 'Reply-To: ' + 'W'*76 + '(' (fold_emptyComment): TokenList.startswith_fws indexes an empty Comment (:157-158). Duplicate of python/cpython#159621 (open, PR #159622)." }
 ,
+  { id := "textlibs-email-fold-steal", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["_steal_trailing_WSP_if_exists"]
+    statement := "For every list of lines: when the last line ends in a space or tab c, _steal_trailing_WSP_if_exists returns c and removes it from that line, dropping the line when nothing is left of it; when there are no lines, the last line is empty or ends in anything else, it returns '' and leaves the lines alone."
+    source := "the function's name; the gh-142006 comment at :2841-2843; :2836-2844", status := .proven
+    prop := ``PyLean.TextLibs.Email.StealSpec, thm := some ``PyLean.TextLibs.Email.stealSpec_proven
+    notes := "EmailFoldSpec.lean. Both sides quantified over all lists: lambda lines: '' fails the first conjunct, a version without the gh-142006 pop fails it on a last line of one space, and one that strips more than one character or any non-WSP fails the second. Smoke-tested on 3.15.2: [] , [''], ['a '] -> ['a'], [' '] -> [], ['x', '\\t'] -> ['x'], ['a,'] unchanged." }
+,
+  { id := "textlibs-email-fold-without", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["_refold_without_ew"]
+    statement := "With lines not empty: a list of ValueTerminals (not list separators) whose texts encode in the policy's encoding or which carry an UndecodableBytesDefect is folded greedily (a word that fits is appended; one that does not starts a new line with the whitespace stolen from the end of the current line, or, with none to steal, is appended anyway); a part that does not encode under utf8=False and has no such defect raises the HeaderWriteError 'Non-ASCII <token_type> '<part>' is invalid under current policy setting (utf8=False)'; under utf8=True its UnicodeEncodeError is re-raised; a token list that does not fit and is no major syntactic break or does not fit on a line of its own is replaced by its elements; one that fits on a new line after stolen whitespace goes there."
+    source := "comments at :2868-2869, :2882-2884, :2892, :2896, :2901; :2858-2903", status := .proven
+    prop := ``PyLean.TextLibs.Email.RefoldWithoutSpec, thm := some ``PyLean.TextLibs.Email.refoldWithoutSpec_proven
+    notes := "EmailFoldSpec.lean. Every arm of the loop: fits-and-append, own-line, unpack and give-up (the own-line and give-up arms agree on a terminal, so greedyW states both), the UndecodableBytesDefect pass, the utf8 re-raise and the HeaderWriteError. An append-everything function fails the first conjunct on any word that does not fit after a space; one that never unpacks fails the fourth. The ValueTerminal list is what _refold_with_ew hands it for a quoted string (:3028-3033). Smoke-tested on 3.15.2 with direct calls: ['aaa ', 'bbbb'] at maxlen 5 -> ['aaa', ' bbbb'], ['aaa,', 'bbbb'] -> ['aaa,bbbb'], a non-ASCII part under utf8=False -> HeaderWriteError." }
+,
+  { id := "textlibs-email-fold-empty-ew", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["_fold_as_ew", "_refold_with_ew", "_refold_parse_tree", "TokenList.fold"]
+    statement := "For every unstructured header value and header name with no CR, LF or '?', every _ew.decode raising nothing get_encoded_word does not catch and every policy, no encoded word in the folded header has empty encoded text ('?q??=' or '?b??=')."
+    source := "RFC 2047 section 2 (encoded-text = 1*<printable ASCII other than '?' or SPACE>); Lib/email/headerregistry.py:233-234 (non-ASCII text is 'CTE encoded using charset utf-8')", status := .refuted
+    prop := ``PyLean.TextLibs.Email.FoldEwNonEmpty, thm := some ``PyLean.TextLibs.Email.foldEwNonEmpty_refuted
+    bug := some "textlibs-email-fold-empty-ew"
+    notes := "EmailFoldSpec.lean. 'Subject: ' + 'a'*51 + ' é b' under the default policy folds to '... =?utf-8?q??=\\n =?utf-8?q?=C3=A9?= b\\n' (fold_emptyEw): _refold_with_ew sends the non-ASCII terminal to _fold_as_ew (charset utf-8, :2936-2947, :2977-2995), whose shrink loop (:3128-3133) cuts 'é' to '' and writes _ew.encode('') (:3134), then splits to a new line (:3137-3139). Wrong-function checks on 3.15.2: with TokenList.fold = str(self) + linesep, or encoding 'utf-8' regardless of policy.utf8 (:2850), nothing is encoded and no empty word appears; a _fold_as_ew without the shrink loop or writing to_encode unencoded writes no empty word. Duplicate of python/cpython#136052 (open, PR #136099). Reproduced on 3.15.2 and main." }
+,
+  { id := "textlibs-email-fold-bare-lf-utf8", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["_refold_parse_tree", "_refold_without_ew"]
+    statement := "As textlibs-email-fold-bare-lf (every CR and LF of a folded address header is part of a linesep), refuted under utf8=True and max_line_length None."
+    source := "Lib/email/headerregistry.py:236-238; Doc/library/email.policy.rst:230-238; Lib/email/policy.py:141-144", status := .refuted
+    prop := ``PyLean.TextLibs.Email.FoldNoBareNewline, thm := some ``PyLean.TextLibs.Email.foldNoBareNewline_refuted'
+    bug := some "textlibs-email-fold-bare-lf"
+    notes := "EmailFoldSpec.lean. 'To: é@=?utf-8?q?b=0A?=' under SMTPUTF8.clone(max_line_length=None) folds to 'To: é@b\\n\\r\\n' (fold_bareLf_utf8None). This counterexample pins _refold_parse_tree's two choices (:2849-2850), checked on 3.15.2 by replacing them: with encoding 'us-ascii' regardless of policy.utf8, _refold_without_ew re-raises UnicodeEncodeError for 'é' (:2870-2872); with maxlen = max_line_length or 0, _fold_as_ew raises 'max_line_length is too small to fit an encoded word'. Neither variant refutes at this input. It runs _refold_without_ew's encode check on the utf-8 side." }
+,
   { id := "textlibs-email-phrase-splice-cases", pyFile := "Lib/email/_header_value_parser.py"
     pyFns := ["get_phrase"]
-    statement := "For every _ew.decode: two encoded words separated by any non-empty CFWS give a Phrase of two Atoms whose first atom's CFWSList is replaced by EWWhiteSpaceTerminal(<first atom>, 'fws') exactly when the CFWS holds no comment; a plain atom (not starting with '=?') with CFWS after it, then an encoded word, gives two Atoms with nothing spliced; with _ew.decode rejecting everything, an atom with optional CFWS and then a quoted string of any text s gives the Atom and the QuotedString, whose bare quoted string has value s; in each case the rest is the empty or PHRASE_ENDS-led rest."
+    statement := "For every _ew.decode: two encoded words separated by any non-empty CFWS give a Phrase of two Atoms whose first atom's CFWSList is replaced by EWWhiteSpaceTerminal(<first atom>, 'fws') exactly when the CFWS holds no comment; a plain atom (not starting with '=?') with CFWS after it, then an encoded word, gives two Atoms with nothing spliced; with _ew.decode rejecting everything, an atom with optional CFWS and then a quoted string of any text s gives the Atom and the QuotedString, whose bare quoted string has value s; two encoded words with nothing between them give two Atoms, the first holding the encoded word alone, with nothing spliced; in each case the rest is the empty or PHRASE_ENDS-led rest."
     source := "docstring :1448-1449 (phrase = 1*word / obs-phrase); comment at :1482 ('linear ws between ews needs special handing'); :1466-1483", status := .proven
     prop := ``PyLean.TextLibs.Email.PhraseSpliceCases, thm := some ``PyLean.TextLibs.Email.phraseSpliceCases_proven
-    notes := "EmailPhrase3.lean. Pins every conjunct of the splice condition (:1475-1481) on its refusing side: the comments check (CFWS with a comment between two encoded words), phrase[-1][-2] not an encoded word (an atom before the encoded word), and token[0] not an encoded word (a quoted string after the first word). Smoke-tested on 3.15.2: '=?utf-8?q?a?= (c) =?utf-8?q?b?=' keeps the CFWSList, '=?utf-8?q?a?= =?utf-8?q?b?=' splices, 'x =?utf-8?q?b?=' keeps the CFWSList, 'x \"a b\"' gives [Atom, QuotedString]." }
+    notes := "EmailPhrase3.lean. Pins every conjunct of the splice condition (:1475-1481) on its refusing side: the comments check (CFWS with a comment between two encoded words), phrase[-1][-2] not an encoded word (an atom before the encoded word), and token[0] not an encoded word (a quoted string after the first word). The fourth conjunct puts len(phrase[-1]) > 1 (:1478) on its refusing side: two encoded words with nothing between them leave the first Atom as [EncodedWord] alone, and the phrase is the two atoms with no splice; a get_phrase without that conjunct raises IndexError at phrase[-1][-2]. Smoke-tested on 3.15.2: '=?utf-8?q?a?= (c) =?utf-8?q?b?=' keeps the CFWSList, '=?utf-8?q?a?= =?utf-8?q?b?=' splices, 'x =?utf-8?q?b?=' keeps the CFWSList, 'x \"a b\"' gives [Atom, QuotedString], '=?utf-8?q?a?==?utf-8?q?b?=' gives [Atom([EncodedWord]), Atom([EncodedWord])]." }
 ,
   { id := "textlibs-plist-loads-binary-invalid-only", pyFile := "Lib/plistlib.py"
     pyFns := ["loads", "load", "_BinaryPlistParser.parse", "_BinaryPlistParser._read_object",

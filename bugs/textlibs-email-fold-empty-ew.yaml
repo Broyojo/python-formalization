@@ -1,0 +1,51 @@
+id: textlibs-email-fold-empty-ew
+title: "email: folding writes an empty encoded word '=?utf-8?q??=' (duplicate of gh-136052)"
+priority: P3
+kind: wrong-result
+module: textlibs
+files: [Lib/email/_header_value_parser.py]
+functions: ["_fold_as_ew", "_refold_with_ew", "_refold_parse_tree", "TokenList.fold"]
+summary: |
+  When a non-ASCII word must be encoded and the current line has room for the encoded-word
+  chrome but not for the encoded first character, `_fold_as_ew` takes `text_space` characters,
+  finds the encoded word too long, and its shrink loop (:3128-3133) cuts the chunk down to ''
+  and writes `_ew.encode('')`, '=?utf-8?q??=', before moving the word to the next line
+  (:3134-3139). RFC 2047 section 2 requires at least one character of encoded-text. For
+  `Subject: ` + 'a'*51 + ' é b' the default policy writes
+  'Subject: aaa...a =?utf-8?q??=\n =?utf-8?q?=C3=A9?= b\n'.
+likelihood: |
+  Medium: any long subject with a non-ASCII word that lands near the end of a line, at
+  about one column position in eighteen.
+maybe_intended: |
+  No; the PR for gh-136052 removes it.
+reproducer: |
+  from email import policy
+  from email.message import EmailMessage
+  m = EmailMessage(policy=policy.default)
+  m['Subject'] = 'a' * 51 + ' é b'
+  out = m.as_string().split('\n\n')[0]
+  print(repr(out))
+  if '=?utf-8?q??=' in out:
+      print('REPRODUCED textlibs-email-fold-empty-ew')
+expected: |
+  'Subject: aaa...a\n =?utf-8?q?=C3=A9?= b' (the word moved to the next line whole).
+observed: |
+  python3 3.15.2: 'Subject: aaa...a =?utf-8?q??=\n =?utf-8?q?=C3=A9?= b'. REPRODUCED.
+  main 3.16.0a2+dev: the same. REPRODUCED.
+promised_by: |
+  RFC 2047 section 2 (encoded-text = 1*<Any printable ASCII character other than "?" or
+  SPACE>); Lib/email/headerregistry.py:233-234 (non-ASCII text is "CTE encoded using charset
+  utf-8").
+cause: |
+  Lib/email/_header_value_parser.py:3128-3134: the shrink loop stops at an empty chunk (whose
+  encoded word, the bare chrome, always fits because text_space > 0) and the empty encoded word
+  is appended to the line.
+possible_fix: |
+  When the shrunk chunk is empty, start a new line (as for text_space <= 0) instead of writing
+  the encoded word, as the open PR gh-136099 does.
+duplicates: |
+  Duplicate of gh-136052 (open; "email.message generates invalid encoded header", the same
+  '=?utf-8?q??=' under SMTP), PR gh-136099 open, gh-136098 closed. Not in bugforge. Queries
+  (gh search issues --repo python/cpython): empty encoded word fold; encoded word empty
+  _fold_as_ew; =?utf-8?q??=; fold_as_ew empty; email header fold empty encoded-word.
+lean: lean/PyLean/TextLibs/EmailFoldSpec.lean (FoldEwNonEmpty, foldEwNonEmpty_refuted)

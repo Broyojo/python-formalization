@@ -5147,7 +5147,13 @@ EMAIL_FOLD_WORDS = ["a", "bob", "x" * 20, "y" * 70, "z" * 100, "Bøb", "café", 
                     "=?utf-8?q?a?=", "=?utf-8?b?w7g=?=", "=?unknown-8bit?q?=FF?=", "\"q s\"", "\"a\\\"b\"",
                     "(c)", "(a (b))", "(", "<a@b>", "a@b", "x@y.z", ",", ", ", ";", ":", "\t", " ", "  ",
                     "a@=?utf-8?q?b=0A?=", "=?utf-8?q?x?= =?utf-8?q?y?=", "\"=?utf-8?q?a?= b\"@c", "<a@[1.2]>",
-                    "g: a@b;", "1.0", "base64", "text/plain", "attachment", "<id@host>", " ", "\x85"]
+                    "g: a@b;", "1.0", "base64", "text/plain", "attachment", "<id@host>", " ", "\x85",
+                    "=?utf-8?q?_?=", "\"   =?utf-8?q?_?=" + " " * 80 + "\"@c",
+                    "\"" + "a" * 80 + " =?utf-8?q?x?= b\"@c", "(=?utf-8?q?a?= " + "c" * 80 + ")"]
+# Pieces of a quoted string (or comment) built whole by the generator: encoded words inside
+# quotes reach _refold_with_ew's bare-quoted-string and comment branches (:3023-3041).
+EMAIL_FOLD_QPIECES = ["a", "x" * 30, "y" * 80, " ", " " * 40, "\t", "=?utf-8?q?_?=", "=?utf-8?q?a?=",
+                      "=?utf-8?q?a_b?=", "=?utf-8?b?w7g=?=", "\\\"", "\\\\", "\xe9", "\udcff", "(", ")", ","]
 
 
 class _FoldHang(Exception):
@@ -5201,7 +5207,15 @@ class EmailFoldArea:
     def gen(cls, r):
         while True:
             fn = r.choice(list(EMAIL_FOLD_PARSERS) + ["get_unstructured", "get_address_list"] * 3)
-            if r.random() < 0.5:
+            x = r.random()
+            if x < 0.2:
+                o, c_ = r.choice([('"', '"'), ('(', ')')])
+                q = "".join(r.choice(EMAIL_FOLD_QPIECES) for _ in range(r.randint(1, 8)))
+                if o == '(':
+                    q = q.replace("(", "").replace(")", "")
+                v = (r.choice(["", "Bob ", "B\xf8b ", "a@b "]) + o + q + c_ +
+                     r.choice(["@c", " <a@b>", "", "@c, d@e", " x"]))
+            elif x < 0.6:
                 v = "".join(r.choice(EMAIL_FOLD_WORDS) + r.choice(["", " ", ",", ", ", " "])
                             for _ in range(r.randint(1, 8)))
             else:
