@@ -768,11 +768,11 @@ def svOf (v : Str) : Option (Option (Option Str) × Option Str) :=
 
 /-- `Parameter.param_value` (:699-711) for every list of elements: the inner loops find the
 first `value` element among the elements of the parameter's `bare-quoted-string` elements, in
-order (:706-709); the outer loop takes the first element that is a `value` (:703-704) or a
-`quoted-string` in which the inner loops find one (:705-709), and returns that value's
+order (:706-710); the outer loop takes the first element that is a `value` (:703-704) or a
+`quoted-string` in which the inner loops find one (:705-710), and returns that value's
 `stripped_value`; with none, `''` (:711), not `None`. Through `get_parameter` on 3.15.2: 'a=x'
 gives 'x' (the top-level `value`), 'a=(c)x' 'x', `a*="utf-8''%41"` '%41' (the quoted extended
-value: a `quoted-string` element, :705-709), and 'a' (no value) ''. -/
+value: a `quoted-string` element, :705-710), and 'a' (no value) ''. -/
 def ParamValueSpec : Prop :=
   (∀ ks : List Tok, bqsValue ks =
     ((ks.filter (·.ty == "bare-quoted-string")).flatMap Tok.kids).find? (·.ty == "value")) ∧

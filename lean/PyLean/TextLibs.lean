@@ -59,6 +59,7 @@ import PyLean.TextLibs.EmailPhrase3
 import PyLean.TextLibs.EmailMimeSpec
 import PyLean.TextLibs.EmailParamsSpec
 import PyLean.TextLibs.EmailParamsGen
+import PyLean.TextLibs.EmailAddrList
 import PyLean.TextLibs.ReEngineFast
 import PyLean.TextLibs.PlistDate
 
@@ -2665,6 +2666,34 @@ def entries : List Entry := [
     prop := ``PyLean.TextLibs.Email.AddressRest, thm := some ``PyLean.TextLibs.Email.addressRest_refuted
     bug := some "textlibs-email-local-part-decoded-reparse"
     notes := "'=?utf-8?q?a=40evil.com=3E?=x': get_group raises HeaderParseError, get_mailbox returns the remainder '>x' (address_gt)." }
+,
+  { id := "textlibs-email-group-list", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["get_group_list"]
+    statement := "For every _ew.decode, fuel and value: '' gives an empty GroupList with 'end of header before group-list'; a CFWS leader get_cfws reads to the end gives [leader] with 'end of header in group-list'; a CFWS leader then ';' gives [leader] and the rest from the ';'; otherwise get_mailbox_list's list ml and rest (after the leader, if any) give, when no element of ml is typed 'mailbox' or 'invalid-mailbox', the leader and ml's elements (not ml's defects) with 'group-list with empty entries', else [ml] with the leader spliced in front of ml's elements; an exception of get_cfws or get_mailbox_list propagates; runs: '' , ' (c)', ' ;x', ' , ,;x', ';x', 'a@b, c@d;x', ' a@b;x' as on 3.15.2."
+    source := "docstring :1939-1940 (group-list = mailbox-list / CFWS / obs-group-list; obs-group-list = 1*([CFWS] \",\") [CFWS]); :1938-1973", status := .proven
+    prop := ``PyLean.TextLibs.Email.GroupListSpec, thm := some ``PyLean.TextLibs.Email.groupListSpec_proven
+    notes := "EmailGroup.lean. Stated over what get_cfws and get_mailbox_list return (each with its own reviewed spec: textlibs-email-cfws, textlibs-email-mailbox-list), so every branch holds for every input; the re-parse defect (gh-152519) is in get_mailbox_list's remainder, refuted in textlibs-email-group-list-rest. MailboxList.all_mailboxes is used only for emptiness and stated declaratively (NoMailbox). Wrong functions: 'return GroupList([get_mailbox_list(value)])' fails 1, 2, 3 and the empty-entries branch; dropping the leader splice fails the mailbox branch; keeping ml whole in the empty branch fails it; swallowing errors fails 5. Smoke-tested on 3.15.2 (the runs, with types and defects); the empty-entries branch drops get_mailbox_list's 'empty element in mailbox-list' defects (extend copies elements only), as CPython does." }
+,
+  { id := "textlibs-email-group", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["get_group"]
+    statement := "For every _ew.decode, fuel and value: an exception of get_display_name propagates; after its display name dn and rest, a rest not starting with ':' raises \"expected ':' at end of group display name but found '<rest>'\"; ':' then ';' gives [dn, ':', ';'] and what follows, with no CFWS read; otherwise get_group_list's exception propagates and its list gl and rest give: '' -> [dn, ':', gl, ';'] with 'end of header in group'; a rest starting with another character than ';' -> raises \"expected ';' at end of group but found <rest>\"; ';' then w -> [dn, ':', gl, ';'] and w, or with get_cfws(w)'s token appended and its rest when w starts with a CFWS leader (its exception propagating); runs 'g:;x', 'g: a@b;  (c) x', 'g: a@b', 'g' as on 3.15.2."
+    source := "docstring :1976 (group = display-name \":\" [group-list] \";\" [CFWS]); :1975-2003", status := .proven
+    prop := ``PyLean.TextLibs.Email.GroupSpec, thm := some ``PyLean.TextLibs.Email.groupSpec_proven
+    notes := "EmailGroup.lean. Stated over what get_display_name, get_group_list and get_cfws return. Wrong functions: reading CFWS after an immediate ';' fails 'g:;x' (CPython does not); not appending the ';' terminator at end of header fails 'g: a@b' (CPython appends it, str() 'g: a@b;'); quoting the second message or raising at end of header fails their branches. Smoke-tested on 3.15.2: also 'g: a@b x' -> end of header in group, 'g x' -> found '' (the phrase takes 'g x'), ' g : , ; rest' -> trailing cfws and 'rest'." }
+,
+  { id := "textlibs-email-address", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["get_address"]
+    statement := "For every _ew.decode, fuel and value: get_group's group and rest go into an Address; its exception other than HeaderParseError propagates; on its HeaderParseError, get_mailbox's mailbox and rest go into an Address, its exception other than HeaderParseError propagates, and its HeaderParseError becomes \"expected address but found '<value>'\"; runs 'a@b' -> Address[Mailbox], 'g: a@b;' -> Address[Group], ',' -> \"expected address but found ','\", '' -> IndexError (from get_display_name), as on 3.15.2."
+    source := "docstring :2006-2014 (address = mailbox / group); comment :2015-2021 ('we try each one in turn'); :2005-2032", status := .proven
+    prop := ``PyLean.TextLibs.Email.AddressSpec, thm := some ``PyLean.TextLibs.Email.addressSpec_proven
+    notes := "EmailGroup.lean. Stated over what get_group and get_mailbox return. Wrong functions: trying get_mailbox alone fails 1 ('g: a@b;'); catching every exception of get_group fails 2 ('' raises IndexError); not rewording get_mailbox's refusal fails 3. get_address('') raising IndexError is not a finding: get_address_list never calls it on ''." }
+,
+  { id := "textlibs-email-address-list", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["get_address_list"]
+    statement := "For every _ew.decode and fuel, and elements (one per branch of the loop body: an address; an address and text get_invalid_mailbox(…, ',') reads; CFWS alone; CFWS then an invalid mailbox; nothing; an invalid mailbox), each described by what get_address, get_cfws and get_invalid_mailbox return on it with the fuel the loop passes and followed by ',': then nothing, or a last element, gives the AddressList of each element's tokens (the Address; it and Address([InvalidMailbox]); the CFWSList; Address([InvalidMailbox]) with the CFWSList spliced in; nothing; Address([InvalidMailbox])) with ListSeparator after each ',', and per element no defect, 'invalid address in address-list', 'address-list entry with no content', 'invalid address in address-list', 'empty element in address-list' or 'invalid address in address-list', in order, and the rest ''; then text on which an iteration raises (get_address other than HeaderParseError, get_cfws, get_invalid_mailbox in each of its three places) raises that; runs 'a@b, c@d', 'a@b c, (x) , ,@,', ' (x) ', ',', 'g: a@b;, c@d', '@x , y' as on 3.15.2."
+    source := "docstring :2035-2043 (address_list = (address *(\",\" address)) / obs-addr-list; parse to the end, skipping invalid addresses); :2034-2084", status := .proven
+    prop := ``PyLean.TextLibs.Email.AddressListSpec, thm := some ``PyLean.TextLibs.Email.addressListSpec_proven
+    notes := "EmailAddrList.lean; induction over the elements (aes_loop, one al_step per kind). Scope: elements whose get_address remainder is a suffix of the input (not so under the gh-152519 re-parse, refuted in textlibs-email-address-rest). The prop also checks that each element kind occurs, with the callee outcomes AEOk asks for, on 'a@b, c@d', 'a@b c, d', ' (x) , y', ', y', '@x , y'. Wrong functions: stopping at ';' or at the first invalid address fails the runs; dropping the crap-after-address branch (:2074-2080) or the leader splice fails 1/2; one defect per list fails the run with four. Smoke-tested on 3.15.2 (the runs with types and defects; 'a@b,' -> address, ',')." }
 ,
   { id := "textlibs-email-obs-route-full", pyFile := "Lib/email/_header_value_parser.py"
     pyFns := ["get_obs_route", "get_domain", "get_cfws"]
