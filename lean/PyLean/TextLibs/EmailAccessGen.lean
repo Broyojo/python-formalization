@@ -381,6 +381,85 @@ theorem lpLoop_dotted : ∀ (ps : List (Tok × Tok)) (w0 : Tok) (res : List Tok)
     rw [this]
     simp [dottedOut, lpWord, List.append_assoc]
 
+theorem lp_filter_dot (k0s : List Tok) :
+    lpLoop (k0s ++ [DOT]) [DOT] DOT false = lpLoop (k0s.filter (·.ty != "cfws") ++ [DOT]) [DOT] DOT false := by
+  rw [lpLoop_filter, List.filter_append]
+  simp [DOT, VT, Tok.ty]
+
+/-- A terminal is never a token list, so `lpLead`/`lpTrail` leave it alone. -/
+theorem lpLead_term (c : TC) (s : Str) (ty : String) (ds : List Defect) :
+    lpLead (.term c s ty ds) = .term c s ty ds := by
+  have h : (default : Tok).ty = "" := rfl
+  simp [lpLead, Tok.kids, h]
+
+theorem lpTrail_term (c : TC) (s : Str) (ty : String) (ds : List Defect) :
+    lpTrail (.term c s ty ds) = .term c s ty ds := by
+  simp [lpTrail, Tok.kids]
+
+theorem lpLead_isList_eq : ∀ w : Tok, (lpLead w).isList = w.isList
+  | .term c s ty ds => by rw [lpLead_term]
+  | .node .. => by unfold lpLead; split <;> rfl
+
+theorem lpLead_ty_ne {w : Tok} (h : w.ty ≠ "dot") : (lpLead w).ty ≠ "dot" := by
+  unfold lpLead; split
+  · simp [plainL, mkL, Tok.ty, LC.defTy]
+  · exact h
+
+/-- One step of the loop (:645-657) on an element that is neither CFWS nor a dot, for every
+state: it is appended, without a leading CFWS element (`TokenList(tok[1:])`, :651-653) only when
+the previous kept element is a dot (`last.token_type == 'dot'`, :651), and it becomes `last`. -/
+theorem lpLoop_nondot (tok : Tok) (h1 : tok.ty ≠ "cfws") (h2 : tok.ty ≠ "dot") (rest res : List Tok)
+    (last : Tok) (b : Bool) :
+    lpLoop (tok :: rest) res last b =
+      lpLoop rest (res ++ [if last.ty = "dot" then lpLead tok else tok])
+        (if last.ty = "dot" then lpLead tok else tok) tok.isList := by
+  have h1' : (tok.ty == "cfws") = false := by simpa using h1
+  have h2' : (tok.ty == "dot") = false := by simpa using h2
+  cases tok with
+  | term c s ty ds =>
+    by_cases hd : last.ty = "dot" <;>
+      simp [lpLoop, h1', h2', hd, lpLead_term, Tok.isList, pure, Except.pure, bind, Except.bind]
+  | node c ty ks ds a =>
+    by_cases hd : last.ty = "dot" <;>
+      simp [lpLoop, h1', h2', hd, lpLead, Tok.isList, Tok.kids, pure, Except.pure, bind, Except.bind]
+
+/-- The final `DOT` of `self[0] + [DOT]` strips one trailing CFWS element of the last kept token
+list (:647-650). -/
+theorem lpLoop_end (pre : List Tok) : ∀ last : Tok,
+    lpLoop [DOT] (pre ++ [last]) last last.isList = .ok (pre ++ [lpTrail last, DOT])
+  | .node c ty ks ds a => by
+    exact (lpLoop_dot DOT DOT_isDot [] pre _ rfl).trans rfl
+  | .term c s ty ds => by
+    simp [lpLoop, DOT, VT, Tok.ty, Tok.isList, lpTrail_term, pure, Except.pure, bind, Except.bind]
+
+/-- The kept elements with the last one's trailing CFWS stripped. -/
+def trailLast : Tok → List Tok → List Tok
+  | l, [] => [lpTrail l]
+  | l, e :: es => l :: trailLast e es
+
+theorem lpLoop_plain : ∀ (es pre : List Tok) (last : Tok), last.ty ≠ "dot" →
+    (∀ e ∈ es, e.ty ≠ "cfws" ∧ e.ty ≠ "dot") →
+    lpLoop (es ++ [DOT]) (pre ++ [last]) last last.isList = .ok (pre ++ trailLast last es ++ [DOT])
+  | [], pre, last, _, _ => by simpa [trailLast] using lpLoop_end pre last
+  | e :: es, pre, last, hl, he => by
+    have h := he e (by simp)
+    rw [List.cons_append, lpLoop_nondot e h.1 h.2, if_neg hl,
+      lpLoop_plain es (pre ++ [last]) e h.2 (fun x hx => he x (by simp [hx]))]
+    simp [trailLast]
+
+theorem localPartLP_plain (c : LC) (ty : String) (k0s : List Tok) (ds : List Defect)
+    (a : List (String × AV)) (rest : List Tok) (e0 : Tok) (es : List Tok)
+    (hf : k0s.filter (·.ty != "cfws") = e0 :: es) (he : ∀ e ∈ e0 :: es, e.ty ≠ "cfws" ∧ e.ty ≠ "dot") :
+    localPartLP (.node c ty k0s ds a :: rest) = valuesJoin (trailLast (lpLead e0) es) := by
+  show (do let res ← lpLoop (k0s ++ [DOT]) [DOT] DOT false
+           valuesJoin (res.drop 1).dropLast) = _
+  have h0 := he e0 (by simp)
+  have hD : DOT.ty = "dot" := rfl
+  rw [lp_filter_dot, hf, List.cons_append, lpLoop_nondot e0 h0.1 h0.2, if_pos hD,
+    ← lpLead_isList_eq e0,
+    lpLoop_plain es [DOT] (lpLead e0) (lpLead_ty_ne h0.2) (fun e he' => he e (by simp [he']))]
+  simp [bind, Except.bind]
+
 /-- `LocalPart.local_part`, :640-660 ("Strip whitespace from front, back, and around dots"), for
 every local part whose first element is a token list:
 (1) its top-level CFWS elements never matter (:645-646), wherever they are;
@@ -390,12 +469,20 @@ element raises;
 (3) when, apart from CFWS, the elements are words (token lists) separated by terminals of type
 'dot', each word loses one leading CFWS element (`TokenList(tok[1:])`, :651-653) and then one
 trailing CFWS element (`res[-1] = TokenList(last[:-1])`, :648-650) and the result is the value of
-the words and dots in order.
+the words and dots in order;
+(4) for every state of the loop, an element that is neither CFWS nor a dot is kept, without its
+leading CFWS element only when the previous kept element is a dot (`last.token_type == 'dot'`,
+:651), and becomes `last`;
+(5) when, apart from CFWS, no element is a dot, only the first element loses a leading CFWS
+element (it follows the initial `DOT`), every later one keeps it (it follows a non-dot), and the
+last token list loses one trailing CFWS element.
 An empty local part raises IndexError, a terminal first element `TypeError` (`str + list`).
 On 3.15.2 (obsolete local parts, whose words carry their own CFWS): `get_local_part(v)[0].local_part`
 is 'a.b' for ' a (c) . (d) b (e) ', 'a..b' for 'a..b' (a dot after a dot: no `last[-1]`), 'a.b'
 for 'a.(c)b' and for '"a" . b', 'a b' for '"a b"', 'x y' for 'x y' (no dot: the CFWS between the
-words stays as one space), 'a\\b.c' for 'a\\b.c', 'a"b' for '"a\\"b"'. -/
+words stays as one space), 'a\\b.c' for 'a\\b.c', 'a"b' for '"a\\"b"'; where a word starting with
+CFWS follows a misplaced backslash (no dot before it, so it keeps the CFWS): '\\ y' for '\\ y',
+'\\ y z' for '\\ y z', '\\ y' for '\\(c)y', '\\a' for '\\a (c)'. -/
 def LocalPartSpec : Prop :=
   (∀ (k0s : List Tok), lpLoop (k0s ++ [DOT]) [DOT] DOT false =
     lpLoop (k0s.filter (·.ty != "cfws") ++ [DOT]) [DOT] DOT false) ∧
@@ -406,6 +493,14 @@ def LocalPartSpec : Prop :=
       (w0 : Tok) (ps : List (Tok × Tok)),
     k0s.filter (·.ty != "cfws") = dotted w0 ps → IsWord w0 → (∀ p ∈ ps, IsDot p.1 ∧ IsWord p.2) →
     localPartLP (.node c ty k0s ds a :: rest) = valuesJoin (dottedOut w0 ps)) ∧
+  (∀ (tok : Tok) (rest res : List Tok) (last : Tok) (b : Bool), tok.ty ≠ "cfws" → tok.ty ≠ "dot" →
+    lpLoop (tok :: rest) res last b =
+      lpLoop rest (res ++ [if last.ty = "dot" then lpLead tok else tok])
+        (if last.ty = "dot" then lpLead tok else tok) tok.isList) ∧
+  (∀ (c : LC) (ty : String) (k0s : List Tok) (ds : List Defect) (a : List (String × AV)) (rest : List Tok)
+      (e0 : Tok) (es : List Tok),
+    k0s.filter (·.ty != "cfws") = e0 :: es → (∀ e ∈ e0 :: es, e.ty ≠ "cfws" ∧ e.ty ≠ "dot") →
+    localPartLP (.node c ty k0s ds a :: rest) = valuesJoin (trailLast (lpLead e0) es)) ∧
   localPartLP [] = .error listIndexError ∧
   (∀ (c : TC) (s : Str) (ty : String) (ds : List Defect) (rest : List Tok),
     localPartLP (.term c s ty ds :: rest) = .error (typeErr "can only concatenate str (not \"list\") to str")) ∧
@@ -416,17 +511,18 @@ def LocalPartSpec : Prop :=
   lpOf "\"a b\"" = some (S "a b") ∧
   lpOf "x y" = some (S "x y") ∧
   lpOf "a\\b.c" = some (S "a\\b.c") ∧
-  lpOf "\"a\\\"b\"" = some (S "a\"b")
-
-theorem lp_filter_dot (k0s : List Tok) :
-    lpLoop (k0s ++ [DOT]) [DOT] DOT false = lpLoop (k0s.filter (·.ty != "cfws") ++ [DOT]) [DOT] DOT false := by
-  rw [lpLoop_filter, List.filter_append]
-  simp [DOT, VT, Tok.ty]
+  lpOf "\"a\\\"b\"" = some (S "a\"b") ∧
+  lpOf "\\ y" = some (S "\\ y") ∧
+  lpOf "\\ y z" = some (S "\\ y z") ∧
+  lpOf "\\(c)y" = some (S "\\ y") ∧
+  lpOf "\\a (c)" = some (S "\\a")
 
 theorem localPartSpec_proven : LocalPartSpec := by
-  refine ⟨lp_filter_dot, ?_, ?_, rfl, fun _ _ _ _ _ => rfl, by decide +kernel, by decide +kernel,
+  refine ⟨lp_filter_dot, ?_, ?_,
+    fun tok rest res last b h1 h2 => lpLoop_nondot tok h1 h2 rest res last b, localPartLP_plain,
+    rfl, fun _ _ _ _ _ => rfl, by decide +kernel, by decide +kernel,
     by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
-    by decide +kernel⟩
+    by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
   · intro c ty k0s ds a rest
     obtain ⟨r, hr⟩ := lpLoop_total (k0s ++ [DOT]) [DOT] DOT false (by simp)
     refine ⟨r, hr, ?_⟩
@@ -616,6 +712,232 @@ def ObsLocalEdgeRuns : Prop :=
 theorem obsLocalEdgeRuns_proven : ObsLocalEdgeRuns :=
   ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
 
+/-! ## `get_obs_local_part`: repeated dots -/
+
+theorem bind_ok_inv {α β : Type} {m : EPy α} {f : α → EPy β} {b : β} (h : (m >>= f) = .ok b) :
+    ∃ x, m = .ok x ∧ f x = .ok b := by
+  cases m with
+  | error e => exact absurd h (by simp [bind, Except.bind])
+  | ok x => exact ⟨x, rfl, h⟩
+
+theorem push_ty (x y : Tok) : (x.push y).ty = x.ty := by cases x <;> rfl
+theorem prepend_ty (x y : Tok) : (x.prepend y).ty = x.ty := by cases x <;> rfl
+
+theorem optCfws_ty {n : Nat} {x : Tok} {v : Str} {y : Tok} {r : Str} (h : optCfws n x v = .ok (y, r)) :
+    y.ty = x.ty := by
+  unfold optCfws at h
+  split at h
+  · obtain ⟨⟨tok, v'⟩, -, h⟩ := bind_ok_inv h
+    simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+    rw [← h.1, push_ty]
+  · simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+    rw [← h.1]
+
+theorem getQuotedString_ty {cfg : Cfg} {n : Nat} {v : Str} {t : Tok} {r : Str}
+    (h : getQuotedString cfg n v = .ok (t, r)) : t.ty = "quoted-string" := by
+  unfold getQuotedString at h
+  obtain ⟨⟨q, v3⟩, hq, h⟩ := bind_ok_inv h
+  obtain ⟨⟨b, v4⟩, -, h⟩ := bind_ok_inv h
+  rw [optCfws_ty h, push_ty, optCfws_ty hq]; rfl
+
+theorem getAtom_ty {cfg : Cfg} {n : Nat} {v : Str} {p : Tok × Str}
+    (h : getAtom cfg n v = .ok p) : p.1.ty = "atom" := by
+  unfold getAtom at h
+  obtain ⟨⟨a, v3⟩, ha, h⟩ := bind_ok_inv h
+  simp only [bind, Except.bind, pure, Except.pure] at h
+  repeat' split at h
+  all_goals first
+    | (rw [optCfws_ty h, push_ty, optCfws_ty ha]; rfl)
+    | (simp [throw, throwThe, MonadExceptOf.throw] at h; done)
+    | (simp at h; done)
+
+theorem getQuotedString_ty2 {cfg : Cfg} {n : Nat} {v : Str} {p : Tok × Str}
+    (h : getQuotedString cfg n v = .ok p) : p.1.ty = "quoted-string" := getQuotedString_ty h
+
+theorem getWord_ty {cfg : Cfg} {n : Nat} {v : Str} {t : Tok} {r : Str} (h : getWord cfg n v = .ok (t, r)) :
+    t.ty = "atom" ∨ t.ty = "quoted-string" := by
+  unfold getWord at h
+  simp only [bind, Except.bind, pure, Except.pure] at h
+  repeat' split at h
+  all_goals first
+    | (simp [throw, throwThe, MonadExceptOf.throw] at *; done)
+    | (simp only [Except.ok.injEq, Prod.mk.injEq] at h
+       obtain ⟨rfl, -⟩ := h
+       first
+        | (left; rw [prepend_ty]; exact getAtom_ty ‹getAtom _ _ _ = _›)
+        | (right; rw [prepend_ty]; exact getQuotedString_ty2 ‹getQuotedString _ _ _ = _›)
+        | (left; exact getAtom_ty ‹getAtom _ _ _ = _›)
+        | (right; exact getQuotedString_ty2 ‹getQuotedString _ _ _ = _›))
+    | (simp at h; done)
+
+theorem cfwsLoop_ty : ∀ (n : Nat) (v : Str) (t t' : Tok) (r : Str), cfwsLoop n v t = .ok (t', r) → t'.ty = t.ty
+  | 0, _, _, _, _, h => by simp [cfwsLoop, throw, throwThe, MonadExceptOf.throw] at h
+  | n + 1, [], t, t', r, h => by
+    simp only [cfwsLoop, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+    rw [← h.1]
+  | n + 1, c :: rest, t, t', r, h => by
+    simp only [cfwsLoop] at h
+    split at h
+    · split at h
+      · rw [cfwsLoop_ty n _ _ _ _ h, push_ty]
+      · obtain ⟨⟨tok, v⟩, -, h⟩ := bind_ok_inv h
+        rw [cfwsLoop_ty n _ _ _ _ h, push_ty]
+    · simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+      rw [← h.1]
+
+theorem getCfws_ty {n : Nat} {v : Str} {p : Tok × Str} (h : getCfws n v = .ok p) : p.1.ty = "cfws" :=
+  (cfwsLoop_ty n v _ p.1 p.2 h).trans rfl
+
+def rdD : Defect := invalidHeader (S "invalid repeated '.'")
+
+def rdCount : Bool → List Tok → Nat
+  | _, [] => 0
+  | b, t :: ts =>
+    if t.ty = "dot" then (if b then 1 else 0) + rdCount true ts
+    else if t.ty = "cfws" then rdCount b ts else rdCount false ts
+
+theorem count_rd_add (ds : List Defect) (d : Defect) (h : d ≠ rdD) :
+    (ds ++ [d]).count rdD = ds.count rdD := by
+  simp [List.count_append, List.count_singleton]; exact h
+
+/-- The "missing '.'" check of :1549-1551. -/
+def olpMissing (o : Tok) : Tok :=
+  match o.kids.getLast? with
+  | some l => if l.ty != "dot" then o.addDefect (invalidHeader (S "missing '.' between words")) else o
+  | none => o
+
+theorem olpMissing_props (o : Tok) : (olpMissing o).kids = o.kids ∧
+    (olpMissing o).ds.count rdD = o.ds.count rdD ∧ (olpMissing o).isList = o.isList := by
+  unfold olpMissing
+  split
+  · split
+    · cases o <;> simp [Tok.addDefect, Tok.kids, Tok.ds, Tok.isList, count_rd_add _ _ (by decide : invalidHeader (S "missing '.' between words") ≠ rdD)]
+    · exact ⟨rfl, rfl, rfl⟩
+  · exact ⟨rfl, rfl, rfl⟩
+
+theorem push_props {o : Tok} (h : o.isList = true) (y : Tok) :
+    (o.push y).kids = o.kids ++ [y] ∧ (o.push y).ds = o.ds ∧ (o.push y).isList = true := by
+  cases o with
+  | term => simp [Tok.isList] at h
+  | node => exact ⟨rfl, rfl, rfl⟩
+
+theorem addD_props (o : Tok) (d : Defect) :
+    (o.addDefect d).kids = o.kids ∧ (o.addDefect d).ds = o.ds ++ [d] ∧ (o.addDefect d).isList = o.isList := by
+  cases o <;> exact ⟨rfl, rfl, rfl⟩
+
+theorem obsLoop_rd (cfg : Cfg) : ∀ (n : Nat) (v : Str) (o : Tok) (b : Bool) (o' : Tok) (r : Str),
+    o.isList = true → obsLocalLoop cfg n v o b = .ok (o', r) →
+    ∃ new, o'.kids = o.kids ++ new ∧ o'.ds.count rdD = o.ds.count rdD + rdCount b new ∧ o'.isList = true
+  | 0, _, _, _, _, _, _, h => by simp [obsLocalLoop, throw, throwThe, MonadExceptOf.throw] at h
+  | n + 1, [], o, b, o', r, ho, h => by
+    simp only [obsLocalLoop, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+    rw [← h.1]; exact ⟨[], by simp, by simp [rdCount], ho⟩
+  | n + 1, ch :: rest, o, b, o', r, ho, h => by
+    simp only [obsLocalLoop] at h
+    by_cases h1 : (!(ch == 92 || !isPhraseEnd ch)) = true
+    · simp only [h1, ↓reduceIte, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
+      rw [← h.1]; exact ⟨[], by simp, by simp [rdCount], ho⟩
+    · simp only [h1, Bool.false_eq_true, ↓reduceIte] at h
+      by_cases h2 : (ch == 46) = true
+      · simp only [h2, ↓reduceIte] at h
+        cases b with
+        | true =>
+          have hA := addD_props o rdD
+          have hP := push_props (hA.2.2.trans ho) DOT
+          obtain ⟨new, hk, hc, hl⟩ := obsLoop_rd cfg n rest ((o.addDefect rdD).push DOT) true o' r hP.2.2 h
+          refine ⟨DOT :: new, by rw [hk, hP.1, hA.1]; simp, ?_, hl⟩
+          rw [hc, hP.2.1, hA.2.1, List.count_append]
+          simp [rdCount, DOT, VT, Tok.ty]; omega
+        | false =>
+          have hP := push_props ho DOT
+          obtain ⟨new, hk, hc, hl⟩ := obsLoop_rd cfg n rest (o.push DOT) true o' r hP.2.2 h
+          refine ⟨DOT :: new, by rw [hk, hP.1]; simp, ?_, hl⟩
+          rw [hc, hP.2.1]
+          simp [rdCount, DOT, VT, Tok.ty]
+      · simp only [h2, Bool.false_eq_true, ↓reduceIte] at h
+        by_cases h3 : (ch == 92) = true
+        · simp only [h3, ↓reduceIte] at h
+          have hP := push_props ho (VT [92] "misplaced-special")
+          have hA := addD_props (o.push (VT [92] "misplaced-special"))
+            (invalidHeader (S "'\\' character outside of quoted-string/ccontent"))
+          obtain ⟨new, hk, hc, hl⟩ := obsLoop_rd cfg n rest _ false o' r (hA.2.2.trans hP.2.2) h
+          refine ⟨VT [92] "misplaced-special" :: new, by rw [hk, hA.1, hP.1]; simp, ?_, hl⟩
+          rw [hc, hA.2.1, count_rd_add _ _ (by decide), hP.2.1]
+          simp [rdCount, VT, Tok.ty]
+        · simp only [h3, Bool.false_eq_true, ↓reduceIte] at h
+          have hM := olpMissing_props o
+          cases hw : getWord cfg n (ch :: rest) with
+          | ok p =>
+            obtain ⟨tok, v⟩ := p
+            simp only [hw] at h
+            have hP := push_props (hM.2.2.trans ho) tok
+            obtain ⟨new, hk, hc, hl⟩ := obsLoop_rd cfg n v ((olpMissing o).push tok) false o' r hP.2.2 h
+            refine ⟨tok :: new, by rw [hk, hP.1, hM.1]; simp, ?_, hl⟩
+            have hty := getWord_ty hw
+            have hd : tok.ty ≠ "dot" := by rcases hty with h | h <;> rw [h] <;> decide
+            have hcf : tok.ty ≠ "cfws" := by rcases hty with h | h <;> rw [h] <;> decide
+            rw [hc, hP.2.1, hM.2.1]; simp [rdCount, hd, hcf]
+          | error e =>
+            simp only [hw] at h
+            by_cases h4 : (e.isHpe && isCfwsLeader ch) = true
+            · simp only [h4, ↓reduceIte] at h
+              obtain ⟨⟨tok, v⟩, hcw, h⟩ := bind_ok_inv h
+              have hP := push_props (hM.2.2.trans ho) tok
+              obtain ⟨new, hk, hc, hl⟩ := obsLoop_rd cfg n v ((olpMissing o).push tok) b o' r hP.2.2 h
+              refine ⟨tok :: new, by rw [hk, hP.1, hM.1]; simp, ?_, hl⟩
+              have hty : tok.ty = "cfws" := getCfws_ty hcw
+              rw [hc, hP.2.1, hM.2.1]; simp [rdCount, hty]
+            · simp only [h4, Bool.false_eq_true, ↓reduceIte] at h
+              exact absurd h (by simp [throw, throwThe, MonadExceptOf.throw])
+
+/-- `get_obs_local_part`, :1529-1579, the loop's "invalid repeated '.'" (:1537-1539), for every
+`_ew.decode` and every value it parses: the result carries that defect exactly once for each of
+its dots whose previous non-CFWS element is a dot (so a word or a misplaced backslash between two
+dots clears it, CFWS does not), and never otherwise; so it has the defect iff some dot follows a
+dot across only CFWS (docstring: `obs-local-part = word *("." word)`). On 3.15.2 'a.b.c',
+'a. b. c' and 'a.b.c.d' have no defect, 'a.b..c', 'a..b.c' and 'a.(c).b' one "invalid repeated
+'.'", '\\.a.b' and 'a.\\.b' (a backslash between two dots) only the backslash defect. -/
+def ObsLocalRepeatSpec : Prop :=
+  (∀ (cfg : Cfg) (n : Nat) (v : Str) (o : Tok) (r : Str), getObsLocalPart cfg n v = .ok (o, r) →
+    o.ds.count rdD = rdCount false o.kids) ∧
+  olpOf "a.b.c" = some ("obs-local-part", []) ∧
+  olpOf "a. b. c" = some ("obs-local-part", []) ∧
+  olpOf "a.b.c.d" = some ("obs-local-part", []) ∧
+  olpOf "a.b..c" = some ("invalid-obs-local-part", [S "invalid repeated '.'"]) ∧
+  olpOf "a..b.c" = some ("invalid-obs-local-part", [S "invalid repeated '.'"]) ∧
+  olpOf "a.(c).b" = some ("invalid-obs-local-part", [S "invalid repeated '.'"]) ∧
+  olpOf "\\.a.b" = some ("invalid-obs-local-part", [S "'\\' character outside of quoted-string/ccontent"]) ∧
+  olpOf "a.\\.b" = some ("invalid-obs-local-part", [S "'\\' character outside of quoted-string/ccontent"])
+
+theorem obsLocalRepeatSpec_proven : ObsLocalRepeatSpec := by
+  refine ⟨?_, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
+    by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
+  intro cfg n v o r h
+  rw [getObsLocalPart_eq] at h
+  cases hl : obsLocalLoop cfg n v (mkL .obsLocalPart) false with
+  | error e => rw [hl] at h; exact absurd h (by simp [bind, Except.bind])
+  | ok p =>
+    obtain ⟨o0, r0⟩ := p
+    obtain ⟨new, hk0, hc, -⟩ := obsLoop_rd cfg n v (mkL .obsLocalPart) false o0 r0 rfl hl
+    obtain ⟨ks, ds, rfl⟩ := obsLoop_shape cfg n v _ false o0 r0 ⟨[], [], rfl⟩ hl
+    simp only [Tok.kids, Tok.ds, mkL, List.nil_append, List.count_nil, Nat.zero_add] at hk0 hc
+    rw [← hk0] at hc
+    rw [hl] at h
+    simp only [bind, Except.bind, Tok.kids] at h
+    by_cases hk : ks.isEmpty = true
+    · simp only [hk, ↓reduceIte] at h
+      exact absurd h (by simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind])
+    · simp only [hk, Bool.false_eq_true, ↓reduceIte, pure, Except.pure, Except.ok.injEq,
+        Prod.mk.injEq] at h
+      obtain ⟨rfl, -⟩ := h
+      obtain ⟨hk1, hk2⟩ := olpFinish_eq "obs-local-part" ks ds []
+      rw [hk1, hk2, List.count_append, List.count_append, hc]
+      have e1 : (if olpLead ks = true then [olpLeadD] else []).count rdD = 0 := by
+        split <;> decide
+      have e2 : (if olpTrail ks = true then [olpTrailD] else []).count rdD = 0 := by
+        split <;> decide
+      rw [e1, e2]; rfl
+
 /-! ## `AddrSpec.value`, `LocalPart.value` -/
 
 def asValueOf (v : String) : Option Str :=
@@ -676,8 +998,13 @@ the grammar's shape (an optional CFWS, a bare quoted string, an optional CFWS; d
 (not `quote_string(content)` alone), and `Tok.value`'s `LocalPart` branch, which every enclosing
 value uses, gives the same at every fuel. A first element of type 'quoted-string' of a class
 without `quoted_value` raises `AttributeError`; any other first element gives its own `.value`.
+Every branch of :634-637 for every input: an empty local part raises `IndexError` (`self[0]`),
+both through `LocalPart.value` and through `Tok.value`'s `LocalPart` branch; a first element of
+type 'quoted-string' of class `QuotedString` or `BareQuotedString` gives its `quoted_value`
+whatever it holds (`quotedValue`, :257-264), so a 'quoted-string' first element never falls to
+`.value`.
 On 3.15.2 `get_local_part(' "a b" (c)')[0].value` is ' "a b" ', of '(c) "a" ' ' "a" ', of '"a"'
-'"a"'. -/
+'"a"'; `LocalPart().value` raises `IndexError('list index out of range')`. -/
 def LocalPartValueSpec : Prop :=
   (∀ (ty : String) (pre post bks rest : List Tok) (bds qds ds : List Defect) (ba qa a : List (String × AV)),
     CfwsOpt pre → CfwsOpt post →
@@ -688,12 +1015,19 @@ def LocalPartValueSpec : Prop :=
     c ≠ .quotedString → c ≠ .bareQuotedString →
     localPartValue (.node c "quoted-string" ks ds a :: rest) = .error (attrErr c.name "quoted_value")) ∧
   (∀ (k : Tok) (rest : List Tok), k.ty ≠ "quoted-string" → localPartValue (k :: rest) = k.value) ∧
+  (∀ (c : LC) (qs rest : List Tok) (ds : List Defect) (a : List (String × AV)),
+    (c = .quotedString ∨ c = .bareQuotedString) →
+    localPartValue (.node c "quoted-string" qs ds a :: rest) = quotedValue qs) ∧
+  localPartValue [] = .error listIndexError ∧
+  (∀ (m : Nat) (ty : String) (ds : List Defect) (a : List (String × AV)),
+    valueF (m + 1) (.node .localPart ty [] ds a) = .error listIndexError) ∧
   lpValuesOf " \"a b\" (c)" = some (some (S " \"a b\" "), some (S " \"a b\" ")) ∧
   lpValuesOf "(c) \"a\" " = some (some (S " \"a\" "), some (S " \"a\" ")) ∧
   lpValuesOf "\"a\"" = some (some (S "\"a\""), some (S "\"a\""))
 
 theorem localPartValueSpec_proven : LocalPartValueSpec := by
-  refine ⟨?_, ?_, ?_, by decide +kernel, by decide +kernel, by decide +kernel⟩
+  refine ⟨?_, ?_, ?_, ?_, rfl, fun _ _ _ _ => rfl, by decide +kernel, by decide +kernel,
+    by decide +kernel⟩
   · intro ty pre post bks rest bds qds ds ba qa a hpre hpost
     have hq := (quotedStringSpec_proven.1 "quoted-string" pre post bks bds qds ba qa hpre hpost).1
     refine ⟨?_, fun m => ?_⟩
@@ -709,13 +1043,15 @@ theorem localPartValueSpec_proven : LocalPartValueSpec := by
   · intro k rest hk
     have : (k.ty == "quoted-string") = false := by simpa using hk
     simp [localPartValue, this]
+  · intro c qs rest ds a h
+    rcases h with rfl | rfl <;> rfl
 
 /-- `get_obs_local_part` (:1529-1579): `ObsLocalPartSpec` (shape, type, the empty-loop message,
 the loop's defects through runs), `ObsLocalEdgeSpec` (both edge checks for every value) and the
-edge runs. -/
-def ObsLocalPartFull : Prop := ObsLocalPartSpec ∧ ObsLocalEdgeSpec ∧ ObsLocalEdgeRuns
+edge runs, and `ObsLocalRepeatSpec` ("invalid repeated '.'" for every value). -/
+def ObsLocalPartFull : Prop := ObsLocalPartSpec ∧ ObsLocalEdgeSpec ∧ ObsLocalEdgeRuns ∧ ObsLocalRepeatSpec
 
 theorem obsLocalPartFull_proven : ObsLocalPartFull :=
-  ⟨obsLocalPartSpec_proven, obsLocalEdgeSpec_proven, obsLocalEdgeRuns_proven⟩
+  ⟨obsLocalPartSpec_proven, obsLocalEdgeSpec_proven, obsLocalEdgeRuns_proven, obsLocalRepeatSpec_proven⟩
 
 end PyLean.TextLibs.Email
