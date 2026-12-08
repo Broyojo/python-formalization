@@ -30,6 +30,8 @@ import PyLean.DictSet.Sizeof315
 import PyLean.DictSet.Readers315
 import PyLean.DictSet.Init315
 import PyLean.DictSet.Getnewargs315
+import PyLean.DictSet.Reduce315
+import PyLean.DictSet.StrKeys315
 
 /-!
 `Objects/dictobject.c`, `Objects/setobject.c`, `Objects/odictobject.c`, CPython 3.15.2.
@@ -941,8 +943,8 @@ def entries : List Entry := [
     prop := ``ClearWrappersSpec, thm := some ``clearWrappersSpec_proven },
   { id := "dict-keys-values-items-lists", pyFile := "Objects/dictobject.c",
     pyFns := ["keys_lock_held", "values_lock_held", "items_lock_held", "PyDict_Keys", "PyDict_Values", "PyDict_Items"]
-    statement := "For every allocation, which may fail and may run finalizers that change the dict: a non-dict is SystemError with nothing done; each turn allocates for ma_used entries (a failure the result in the state it left), starts over if ma_used moved, else fills the list by a walk of the dict as the allocation left it; while finalizers keep the dict well formed (combined or split) the fill never has the wrong length and the list is the dict's keys, values or pairs in order; with an allocation that runs nothing it is the given dict's, unchanged."
-    source := "Doc/c-api/dict.rst PyDict_Keys, PyDict_Values, PyDict_Items; dictobject.c:3811-3970, the comment at :3830-3833", status := .proven
+    statement := "For each of keys_lock_held, values_lock_held, items_lock_held, PyDict_Keys, PyDict_Values and PyDict_Items, with every allocation (PyList_New, and for items each PyTuple_New(2)), which may fail and may run finalizers that change the dict: a non-dict is SystemError with nothing done; a failed allocation of a turn is the result in the state it left (for items, the list first, then the tuples one by one, the first failure ending it); the loop starts over if ma_used moved, else fills the list by a walk of the dict as the allocation left it; while finalizers keep the dict well formed (combined or split) the fill never has the wrong length and the list is the dict's keys, values or pairs in order; with allocations that run nothing it is the given dict's, unchanged."
+    source := "Doc/c-api/dict.rst PyDict_Keys, PyDict_Values, PyDict_Items; dictobject.c:3811-3970, the comment at :3830-3833; checked on 3.15.2 through _testlimitedcapi.dict_keys/dict_values/dict_items (list, int and str raise SystemError); the difftest calls them on dicts, frozendicts and lists", status := .proven
     prop := ``ListsSpec, thm := some ``listsSpec_proven
     notes := "The retry loop has no bound in C; the model's fuel is not a Python outcome." },
   { id := "dict-init-is-update", pyFile := "Objects/dictobject.c", pyFns := ["dict_init"]
@@ -950,13 +952,21 @@ def entries : List Entry := [
     source := "dict docs; dictobject.c:4007-4039, :5356-5360; checked on 3.15.2: d = {1: 2}; d.__init__({3: 4}, x=5) gives {1: 2, 3: 4, 'x': 5}; the difftest runs d.__init__ beside d.update", status := .proven
     prop := ``InitIsUpdate, thm := some ``initIsUpdate_proven },
   { id := "dict-frozendict-getnewargs", pyFile := "Objects/dictobject.c", pyFns := ["frozendict_getnewargs"]
-    statement := "For an honest key protocol and a well-formed exact frozendict fd: fd.__getnewargs__() fails with a failed allocation of the new dict, and otherwise gives a new plain dict, not frozen, holding exactly fd's pairs in fd's order, or MemoryError; so frozendict(*fd.__getnewargs__()) has fd's items."
-    source := "pickle protocol (object.__getnewargs__); comment at dictobject.c:8305; checked on 3.15.2: frozendict({2: 3, 1: 4}).__getnewargs__() is ({2: 3, 1: 4},); the difftest runs it", status := .proven
+    statement := "For an honest key protocol and a well-formed frozendict fd, exact or a subclass instance: a failed allocation of the new dict is the result; for an exact frozendict or a subclass keeping __iter__ (keys() and __getitem__ never called) the result is MemoryError or the 1-tuple of a new plain dict holding exactly fd's pairs in fd's order, the tuple's allocation failure being the result; for a subclass a failing lookup of keys is the result; for a subclass overriding __iter__ a raising keys() is the result, and keys() answering ks with self[k] answering vs gives, unless MemoryError, the 1-tuple of a new dict holding those pairs stored in that order."
+    source := "pickle protocol (object.__getnewargs__); comment at dictobject.c:8305; checked on 3.15.2: frozendict({2: 3, 1: 4}).__getnewargs__() is ({2: 3, 1: 4},), as is F({2: 3, 1: 4}).__getnewargs__() for class F(frozendict), and pickle (protocols 2-5), copy.copy and copy.deepcopy give back an F with its items; a subclass overriding keys()/__getitem__ only still gets its table, one overriding __iter__ too gets keys()/self[k], a raising keys() or __getattribute__('keys') propagates; the difftest runs it on frozendicts and on both kinds of subclass", status := .proven
     prop := ``GetnewargsSpec, thm := some ``getnewargsSpec_proven },
   { id := "dict-next", pyFile := "Objects/dictobject.c", pyFns := ["PyDict_Next", "_PyDict_Next"]
-    statement := "For every dict and position: PyDict_Next and _PyDict_Next answer 0 at once on what is not a dict or frozendict, and on a negative position; a call that answers moves the position forward; on a well-formed dict, combined or split, the documented loop from 0 visits its pairs in order, ma_used of them, then answers 0."
-    source := "Doc/c-api/dict.rst PyDict_Next; dictobject.c:3144-3230; the difftest calls _testlimitedcapi.dict_next with positions -2**63 to 2**63-1", status := .proven
-    prop := ``NextSpec, thm := some ``nextSpec_proven }
+    statement := "For every dict and position: PyDict_Next and _PyDict_Next answer 0 at once on what is not a dict or frozendict, and on a negative position; a call that answers moves the position forward; on a well-formed dict, combined or split, the documented loop from 0 visits its pairs in order, ma_used of them, then answers 0; _PyDict_Next's *phash is, at every position of a well-formed dict, the hash of the key it reports, and its loop gives each pair with the hash of its key."
+    source := "Doc/c-api/dict.rst PyDict_Next; dictobject.c:3144-3230; checked on 3.15.2: set(d) uses the hash _PyDict_Next reports (a key whose __hash__ changed after insertion is found in set(d) only under its old hash); the difftest calls _testlimitedcapi.dict_next with positions -2**63 to 2**63-1", status := .proven
+    prop := ``NextSpec, thm := some ``nextSpec_proven },
+  { id := "dict-iter-reduce", pyFile := "Objects/dictobject.c", pyFns := ["dictiter_reduce"]
+    statement := "For every dict, every state of each of the six dict iterators and every outcome of the builtins lookup and tuple allocation: it.__reduce__() gives what list(it) would give then, without advancing it; a failing list is the result even if builtins.iter is gone, then a failed lookup of builtins.iter, then a failed allocation; a dict that changed size gives RuntimeError('dictionary changed size during iteration'), an exhausted iterator []; on a well-formed dict, combined or split, a new forward iterator gives the list in order and a reverse one the list reversed."
+    source := "pickle protocol (__reduce__); dictobject.c:6360-6373; checked on 3.15.2: iter({1: 2, 3: 4, 5: 6}).__reduce__() is (iter, ([1, 3, 5],)), after one next (iter, ([3, 5],)) with list(it) still [3, 5], exhausted (iter, ([],)), after d[7] = 8 RuntimeError, with builtins.iter deleted AttributeError unless the size changed; the difftest runs it_reduce on all six iterators", status := .proven
+    prop := ``ReduceSpec, thm := some ``reduceSpec_proven },
+  { id := "dict-has-only-string-keys", pyFile := "Objects/dictobject.c", pyFns := ["_PyDict_HasOnlyStringKeys"]
+    statement := "For every key type in which an exact str passes PyUnicode_Check and every well-formed dict, combined or split: _PyDict_HasOnlyStringKeys answers whether every key is a str or an instance of a str subclass; the shortcut for a unicode or split table agrees with the walk, and a general table that has lost its non-str keys answers 1."
+    source := "Doc/c-api/arg.rst PyArg_ValidateKeywordArguments; dictobject.c:1797-1810; checked on 3.15.2: types.SimpleNamespace({1: 2}) and SimpleNamespace({'a': 1, 2: 3}) raise TypeError: keywords must be strings, SimpleNamespace accepts a str-subclass key, a dict that held 1 and lost it, and an instance __dict__", status := .proven
+    prop := ``HasOnlyStringKeysSpec, thm := some ``hasOnlyStringKeysSpec_proven }
 ]
 
 end PyLean.DictSet

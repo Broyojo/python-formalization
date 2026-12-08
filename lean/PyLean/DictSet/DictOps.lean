@@ -987,9 +987,22 @@ def dictiterToList (d : PyDict K V) (di : DictIter) : Py (List (K × V)) × Dict
   | .error e => (.error e, di)
   | .ok _ => dictiterDrain d (d.body.nentries + d.used + 2) di []
 
-/-- `dictiter_reduce` (:6360-6373): drain a copy, leaving `di` itself untouched. -/
-def dictiterReduce (d : PyDict K V) (di : DictIter) : Py (List (K × V)) :=
-  (dictiterToList d di).1
+/-- `dictiter_reduce` (:6360-6373): `PySequence_List` of a copy `tmp` of the iterator (:6365-6367),
+so `di` itself is untouched (the function returns no iterator) and the copy's progress is dropped;
+its failure is the result (:6369-6371). Then `Py_BuildValue("N(N)", _PyEval_GetBuiltin(iter), list)`
+(:6372): `iterB` is the lookup of `iter` in the builtins, which fails (`AttributeError`) when
+`builtins.iter` is gone, and `pack` the allocation of the two tuples. The result is the list, the
+argument of `iter` in `(iter, (list,))`. -/
+def dictiterReduce (d : PyDict K V) (di : DictIter) (iterB pack : Py Unit) : Py (List (K × V)) :=
+  match (dictiterToList d di).1 with
+  | .error e => .error e
+  | .ok l =>
+    match iterB with
+    | .error e => .error e
+    | .ok () =>
+      match pack with
+      | .error e => .error e
+      | .ok () => .ok l
 
 /-- `_PyDict_NewPresized` and `dict_new_presized` (:2307-2339). -/
 def dictNewPresized (id minused : Nat) (unicode : Bool) : PyDict K V :=

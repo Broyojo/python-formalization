@@ -544,7 +544,7 @@ def stepC (st : St) (name : String) (a : Array Json) : Except String (Option (Js
     return some (encPy encs (pyDictValues315 isAny quietAlloc 256 d).1, st)
   | "c_items" =>
     return some (encPy (fun l => Json.arr (l.map encPair).toArray)
-      (pyDictItems315 isAny quietAlloc 256 d).1, st)
+      (pyDictItems315 isAny quietAlloc quietTuple 256 d).1, st)
   | "c_kw" =>
     let j ← argN a 2
     let (r1, s1) := dictMerge P (.dict d) 2 ({ ident := 0 } : DD)
@@ -723,11 +723,26 @@ def stepDict (st : St) (name : String) (a : Array Json) : Except String (Option 
     | .ok none => throw "or"
     | .error e => return some (errJ e, st)
   | "f_gna" =>
-    -- `['f_gna']`: `ds[2] = ds[2].__getnewargs__()[0]` when slot 2 holds a frozendict.
+    -- `['f_gna', kind]`: `t = S(ds[2]).__getnewargs__(); ds[2] = t[0]`, answering `len(t)`, when
+    -- slot 2 holds a frozendict; `S` is nothing (kind 0), the plain subclass `FSub` (1), or `FKSub`
+    -- (2), which overrides `__iter__` and `keys()` (keys reversed), so `dict(self)` goes through
+    -- `keys()` and `self[key]`.
     let d := st.ds[2]!
     if !d.frozen then return some (okJ (toJson "skip"), st)
+    let kind ← if a.size > 1 then argN a 1 else pure 0
+    let (_, sub) := dictMerge dProto (.dict d) 1 ({ ident := 78, frozen := true } : DD)
+    let op : FdSelf DObj DObj :=
+      if kind == 0 then .exact d
+      else if kind == 1 then
+        .sub sub (pure true) true (pure (ReIter.ofKeys [])) (fun _ => M.throw .modelFuel) { steps := [] }
+      else
+        .sub sub (pure true) false (pure (ReIter.ofKeys (dictKeysList sub).reverse))
+          (fun key s => ((dictSubscript dProto none key sub).1, s)) { steps := [] }
     let (id, st) := fresh st
-    return some (toDSlot2 st (frozendictGetnewargs P (.ok id) (.exact d)))
+    match frozendictGetnewargs P (.ok id) (.ok ()) op with
+    | .ok [r] => return some (okJ (toJson (1 : Nat)), { st with ds := st.ds.set! 2 r })
+    | .ok l => return some (okJ (toJson l.length), st)
+    | .error e => return some (errJ e, st)
   | "copy" =>
     let (id, st) := fresh st
     let d := st.ds[i]!
@@ -838,7 +853,7 @@ def stepIter (st : St) (name : String) (a : Array Json) : Except String (Option 
     match st.its[n]! with
     | none => throw "no iterator"
     | some (.d slot di) =>
-      let r := dictiterReduce st.ds[slot]! di
+      let r := dictiterReduce st.ds[slot]! di (.ok ()) (.ok ())
       return some (enc1 (fun l => Json.arr (l.map (encKV di.kind)).toArray) r, st)
     | some (.s slot si) =>
       return some (enc1 encs (setiterReduce st.ss[slot]! si), st)

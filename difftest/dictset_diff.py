@@ -181,6 +181,20 @@ class KSub(dict):
         return list(dict.keys(self))[::-1]
 
 
+class FSub(frozendict):
+    """A plain frozendict subclass: `dict(self)` reads its table (`tp_iter` is still `dict_iter`)."""
+
+
+class FKSub(frozendict):
+    """Overrides `__iter__` and `keys()`, so `dict(self)` goes through `keys()` and `self[key]`."""
+
+    def __iter__(self):
+        return iter(list(frozendict.keys(self))[::-1])
+
+    def keys(self):
+        return list(frozendict.keys(self))[::-1]
+
+
 class HClear:
     """`__hash__` clears the target dict, then raises: the dict is changed before the error."""
     __slots__ = ("u",)
@@ -643,10 +657,10 @@ def fz_op(rng, n, specs):
         return ["getd", 2, k(), k()]
     if o < 0.93:
         return [rng.choice(["len", "keys", "values", "items"]), 2]
-    if o < 0.95:
+    if o < 0.94:
         return ["copy", 2]
     if o < 0.96:
-        return ["f_gna"]
+        return ["f_gna", rng.choice([0, 1, 2])]
     if o < 0.98:
         return ["eq", 2, rng.randrange(3), rng.random() < 0.3]
     return ["m_get", rng.random() < 0.5, rng.randrange(3), k(), rng.randrange(4), k()]
@@ -1837,7 +1851,10 @@ class Runner:
         elif name == "f_gna":
             if not isinstance(ds[2], frozendict):
                 return "skip"
-            ds[2] = ds[2].__getnewargs__()[0]
+            src = ds[2] if op[1] == 0 else (FSub if op[1] == 1 else FKSub)(ds[2])
+            t = src.__getnewargs__()
+            ds[2] = t[0]
+            return len(t)
         elif name == "f_fromkeys":
             t = op[1]
             src = (ds[t[1]] if t[0] == "d" else ss[t[1]] if t[0] == "s"
