@@ -434,98 +434,13 @@ theorem addrSpec_dots_lp : roundTrips (S "\"a..b\"@x") = false := by decide +ker
 theorem addrSpecRoundTrip_refuted : ¬ AddrSpecRoundTrip := fun h => by
   have := h (S "\"\"@x"); rw [addrSpec_empty_lp] at this; exact Bool.false_ne_true this
 
-/-! ## `LocalPart.local_part` -/
-
-theorem lpLoop_cfws : ∀ (pre rest res : List Tok) (last : Tok) (b : Bool), (∀ x ∈ pre, x.ty = "cfws") →
-    lpLoop (pre ++ rest) res last b = lpLoop rest res last b
-  | [], _, _, _, _, _ => rfl
-  | x :: pre, rest, res, last, b, h => by
-    have hx : (x.ty == "cfws") = true := by simpa using h x (by simp)
-    simp only [List.cons_append, lpLoop, hx, ↓reduceIte]
-    exact lpLoop_cfws pre rest res last b (fun y hy => h y (by simp [hy]))
-
-/-- The word step of `LocalPart.local_part`'s loop: after the leading `DOT`, a token list that
-is not CFWS and does not start with CFWS is appended unchanged. -/
-theorem lpLoop_word (wc : LC) (wty : String) (wks : List Tok) (wds : List Defect)
-    (wa : List (String × AV)) (rest : List Tok) (hc : wty ≠ "cfws")
-    (hh : (wks.head?.map Tok.ty) ≠ some "cfws") :
-    lpLoop (Tok.node wc wty wks wds wa :: rest) [DOT] DOT false =
-      lpLoop rest [DOT, Tok.node wc wty wks wds wa] (Tok.node wc wty wks wds wa) true := by
-  have hc' : (wty == "cfws") = false := by simpa using hc
-  cases wks with
-  | nil => simp [lpLoop, Tok.ty, hc', tokTruthy, Tok.isList, pure, Except.pure, bind, Except.bind]
-  | cons k ks =>
-    have hk : (k.ty == "cfws") = false := by simpa using hh
-    have hty : (Tok.node wc wty (k :: ks) wds wa).ty = wty := rfl
-    have hdt : DOT.ty = "dot" := rfl
-    simp [lpLoop, hty, hdt, hc', tokTruthy, Tok.isList, Tok.kids, hk, pure, Except.pure, bind, Except.bind]
-
-/-- The closing step: the trailing `DOT` after a token list `w` not ending in CFWS. -/
-theorem lpLoop_close (wc : LC) (wty : String) (wks : List Tok) (wds : List Defect)
-    (wa : List (String × AV)) (hl : (wks.getLast?.map Tok.ty) ≠ some "cfws") :
-    lpLoop [DOT] [DOT, Tok.node wc wty wks wds wa] (Tok.node wc wty wks wds wa) true =
-      pure [DOT, Tok.node wc wty wks wds wa, DOT] := by
-  cases h : wks.getLast? with
-  | none =>
-    have : wks = [] := by simpa using h
-    subst this
-    simp [lpLoop, DOT, VT, Tok.ty, tokTruthy, Tok.isList, pure, Except.pure, bind, Except.bind]
-  | some l =>
-    have hne : wks ≠ [] := by intro e; subst e; simp at h
-    have hlt : (l.ty == "cfws") = false := by simpa [h] using hl
-    have ht : wks.isEmpty = false := by simpa using hne
-    have hdt : DOT.ty = "dot" := rfl
-    have hdl : DOT.isList = false := rfl
-    simp [lpLoop, hdt, hdl, tokTruthy, lastElemTy, h, hlt, ht, pure, Except.pure,
-      bind, Except.bind]
+/-! ## `LocalPart.local_part` (properties in EmailAccessGen.lean) -/
 
 /-- `get_local_part(v)[0].local_part`. -/
 def lpOf (v : String) : Option Str :=
   match getLocalPart cfgCaught 100 (S v) with
   | .ok (t, _) => (localPartLP t.kids).toOption
   | .error _ => none
-
-/-- `LocalPart.local_part`, :640-660 ("Strip whitespace from front, back, and around dots"). For
-every local part whose first element is a token list holding, apart from CFWS anywhere, one token
-list `w` (not CFWS, not a dot) that neither starts nor ends with CFWS (what `get_dot_atom` and
-`get_quoted_string` give: `dot-atom = [CFWS] dot-atom-text [CFWS]`, `quoted-string = [CFWS]
-bare-quoted-string [CFWS]`), the local part is `w`'s value: the CFWS is dropped and a quoted
-string gives its unquoted content. An empty local part raises IndexError, a terminal first
-element `TypeError` (`str + list`). On 3.15.2 (obsolete local parts, whose words carry their own
-CFWS): `get_local_part(' a (c) . (d) b (e) ')` has the local part 'a.b' (value ' a . b '),
-'"a b"' 'a b', 'x y' 'x y' (no dot: the CFWS between the words stays, as one space), 'a\\b.c'
-'a\\b.c', '"a\\"b"' 'a"b'. -/
-def LocalPartSpec : Prop :=
-  (∀ (c : LC) (ty : String) (pre post : List Tok) (w : Tok) (ds : List Defect) (a : List (String × AV))
-      (rest : List Tok), (∀ x ∈ pre ++ post, x.ty = "cfws") → w.isList = true → w.ty ≠ "cfws" → w.ty ≠ "dot" →
-    (w.kids.head?.map Tok.ty) ≠ some "cfws" → (w.kids.getLast?.map Tok.ty) ≠ some "cfws" →
-    localPartLP (.node c ty (pre ++ w :: post) ds a :: rest) = valuesJoin [w]) ∧
-  localPartLP [] = .error listIndexError ∧
-  (∀ (c : TC) (s : Str) (ty : String) (ds : List Defect) (rest : List Tok),
-    localPartLP (.term c s ty ds :: rest) = .error (typeErr "can only concatenate str (not \"list\") to str")) ∧
-  lpOf " a (c) . (d) b (e) " = some (S "a.b") ∧
-  lpOf "\"a b\"" = some (S "a b") ∧
-  lpOf "x y" = some (S "x y") ∧
-  lpOf "a\\b.c" = some (S "a\\b.c") ∧
-  lpOf "\"a\\\"b\"" = some (S "a\"b")
-
-theorem localPartSpec_proven : LocalPartSpec := by
-  refine ⟨?_, rfl, fun _ _ _ _ _ => rfl, by decide +kernel, by decide +kernel, by decide +kernel,
-    by decide +kernel, by decide +kernel⟩
-  intro c ty pre post w ds a rest hcf hl hc hd hh hlast
-  obtain ⟨wc, wty, wks, wds, wa, rfl⟩ : ∃ wc wty wks wds wa, w = .node wc wty wks wds wa := by
-    cases w with
-    | term => simp [Tok.isList] at hl
-    | node wc wty wks wds wa => exact ⟨wc, wty, wks, wds, wa, rfl⟩
-  have hpre : ∀ x ∈ pre, x.ty = "cfws" := fun x hx => hcf x (by simp [hx])
-  have hpost : ∀ x ∈ post, x.ty = "cfws" := fun x hx => hcf x (by simp [hx])
-  have e1 : pre ++ Tok.node wc wty wks wds wa :: post ++ [DOT] =
-      pre ++ (Tok.node wc wty wks wds wa :: (post ++ [DOT])) := by simp
-  show (do let res ← lpLoop (pre ++ Tok.node wc wty wks wds wa :: post ++ [DOT]) [DOT] DOT false
-           valuesJoin (res.drop 1).dropLast) = _
-  rw [e1, lpLoop_cfws pre _ _ _ _ hpre, lpLoop_word wc wty wks wds wa _ hc hh,
-    lpLoop_cfws post _ _ _ _ hpost, lpLoop_close wc wty wks wds wa hlast]
-  rfl
 
 /-! ## `Parameter.section_number` -/
 

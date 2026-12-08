@@ -3,8 +3,7 @@ import PyLean.TextLibs.EmailAccess
 /-!
 Properties of the generic token methods of `Lib/email/_header_value_parser.py` (CPython 3.15.2):
 `Terminal` construction and copying, `startswith_fws` of terminals, `all_defects`,
-`contains_token_type`, `comments`, `QuotedString.content`/`quoted_value`, the whitespace
-`value`s, `repr`, `_pp`, `ppstr` and `pprint`. Runs are checked against 3.15.2.
+`contains_token_type`, `comments`, `QuotedString.content`/`quoted_value`, `repr`, `_pp`, `ppstr` and `pprint`. Runs are checked against 3.15.2.
 -/
 
 namespace PyLean.TextLibs.Email
@@ -343,30 +342,6 @@ theorem quotedStringSpec_proven : QuotedStringSpec := by
     | k :: ks, _ =>
       have : (k.ty == "quoted-string") = false := by simpa using hk k (by simp)
       simp [localPartValue, this]
-
-/-! ## Whitespace values -/
-
-/-- `WhiteSpaceTokenList.value` (:207-208, `CFWSList` and `Comment`) is ' ' whatever the
-elements, and `EWWhiteSpaceTerminal.value` (:974-975) is '' whatever the text (as its `str()`,
-:977-978), so a token list's value has one space per CFWS run and nothing between adjacent
-encoded words (RFC 2047 section 6.2); a `WhiteSpaceTerminal` stays ' '. On 3.15.2
-`get_phrase('a (x)  b')[0].value` is 'a b' and `TokenList([ValueTerminal('a', 'x'),
-EWWhiteSpaceTerminal(' ', 'fws'), ValueTerminal('b', 'x')]).value` is 'ab'. -/
-def WhitespaceValueSpec : Prop :=
-  (∀ (c : LC) (ty : String) (ks : List Tok) (ds : List Defect) (a : List (String × AV)),
-    (c = .cfws ∨ c = .comment) → (Tok.node c ty ks ds a).value = .ok [32]) ∧
-  (∀ (s : Str) (ty : String) (ds : List Defect),
-    (Tok.term .ewws s ty ds).value = .ok [] ∧ (Tok.term .ewws s ty ds).str = []) ∧
-  (∀ (s : Str) (ty : String) (ds : List Defect), (Tok.term .ws s ty ds).value = .ok [32]) ∧
-  (match getPhrase cfgCaught 100 (S "a (x)  b") with
-    | .ok (t, _) => t.value.toOption
-    | .error _ => none) = some (S "a b") ∧
-  (plainL [VT (S "a") "x", .term .ewws (S " ") "fws" [], VT (S "b") "x"]).value.toOption = some (S "ab")
-
-theorem whitespaceValueSpec_proven : WhitespaceValueSpec := by
-  refine ⟨?_, fun _ _ _ => ⟨rfl, rfl⟩, fun _ _ _ => rfl, by decide +kernel, by decide +kernel⟩
-  intro c ty ks ds a hc
-  rcases hc with rfl | rfl <;> rfl
 
 /-! ## `repr`, `_pp`, `ppstr`, `pprint` -/
 

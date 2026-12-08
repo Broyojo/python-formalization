@@ -5,7 +5,10 @@ import PyLean.TextLibs.EmailAccess
 the named function, then for the root `repr` and what `pprint()` writes, and for every token of
 the tree in preorder `all_defects`, `comments`, `contains_token_type` of each of `EACC_TYS` and
 of the first four together, `value`, and the accessors `EACC_ATTRS` (`{"v": value}` or
-`{"e": [cls, msg]}`); for a terminal also `startswith_fws()`, `copy.copy` and `_pp()`; for a
+`{"e": [cls, msg]}`) and `repr`; for a terminal also `startswith_fws()`, `copy.copy`, `_pp()` and
+what `pprint()` writes; for the root also `ppstr(ind)` and `pprint(ind)` at the case's indent and
+`TokenList(g)` for a generator `g` over the root's elements that raises `ValueError('boom')` on
+reaching index `rk` (never when `rk` is negative or past the end); for a
 `MsgID` `fold(policy=policy.default)`. A value is `null` (None), `{"s": text}`, `{"n": int}`,
 `{"b": bool}` or `{"l": [...]}` whose tokens are `{"t": repr}`. -/
 
@@ -58,7 +61,8 @@ def nodeJ (x : Tok) : Json :=
      ("ct", Json.arr ((accTys.map (fun ty => x.containsTy [ty])) ++ [x.containsTy (accTys.take 4)]
         |>.map toJson).toArray),
      ("val", accResJ vS x.value),
-     ("acc", Json.arr (accOf x).toArray)]
+     ("acc", Json.arr (accOf x).toArray),
+     ("rp", strJ x.repr)]
   let term : List (String × Json) := match x with
     | .term .. =>
       [("sw", match termStartsFws x with
@@ -69,7 +73,8 @@ def nodeJ (x : Tok) : Json :=
           | some (.term c' s' ty' ds') => Json.arr #[toJson c'.name, strJ s', toJson ty',
               Json.arr (ds'.map defectJ).toArray]
           | _ => Json.null),
-       ("pp", strJ ((x.pp []).headD []))]
+       ("pp", strJ ((x.pp []).headD [])),
+       ("tpp", strJ (pprintOut [] x))]
     | .node .. => []
   let fold : List (String × Json) := match x with
     | .node .msgId .. | .node .messageId .. | .node .invalidMessageId .. =>
@@ -112,7 +117,19 @@ def runAcc (fn : String) (j : Json) : Except String Json := do
   match ← accParse cfg n ((fn.drop 9).toString) v with
   | .error e => return Json.mkObj [("ok", errJ e)]
   | .ok t =>
+    let ind ← natsJ (← field j "ind")
+    let rk ← getInt j "rk"
+    let boom : EExc := .decRaise "ValueError" (S "boom")
+    let ks := t.kids
+    let steps : List (EPy Tok) :=
+      if rk < 0 || rk.toNat > ks.length then ks.map pure
+      else (ks.take rk.toNat).map pure ++ [.error boom]
+    let init := match tokenListInit [(⟨pure (), pure (), steps⟩ : PyIterable Tok)] [] with
+      | .ok (xs, ds) => Json.mkObj [("v", Json.arr #[strJ (Tok.node .plain "None" xs ds []).repr,
+          Json.arr (ds.map defectJ).toArray])]
+      | .error e => Json.mkObj [("e", excJ e)]
     return Json.mkObj [("ok", Json.mkObj [("repr", strJ t.repr), ("pp", strJ (pprintOut [] t)),
+      ("psi", strJ (ppstr ind t)), ("ppi", strJ (pprintOut ind t)), ("init", init),
       ("nodes", Json.arr (t.sub.map nodeJ).toArray)])]
 
 end PyLean.TextLibs.Email

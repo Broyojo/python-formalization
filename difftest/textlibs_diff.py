@@ -5223,8 +5223,15 @@ def eacc_node(x):
            "cm": eacc_res(lambda: x.comments),
            "ct": [x.contains_token_type(ty) for ty in EACC_TYS] + [x.contains_token_type(*EACC_TYS[:4])],
            "val": eacc_res(lambda: x.value),
-           "acc": [eacc_res(lambda a=a: getattr(x, a)) for a in EACC_ATTRS]}
+           "acc": [eacc_res(lambda a=a: getattr(x, a)) for a in EACC_ATTRS],
+           "rp": cps(repr(x))}
     if isinstance(x, HVP.Terminal):
+        import io as _io
+        import contextlib as _cl
+        f = _io.StringIO()
+        with _cl.redirect_stdout(f):
+            x.pprint()
+        out["tpp"] = cps(f.getvalue())
         r = x.startswith_fws()
         out["sw"] = {"b": r} if isinstance(r, bool) else {"s": cps(str.__str__(r))}
         c = _copy.copy(x)
@@ -5251,7 +5258,8 @@ class EmailAccArea:
             v = email_text(r, r.choice([3, 6, 10]))
         if r.random() < 0.3:
             v = EmailArea.PREFIX.get(fn, "") + v
-        c = {"mod": "textlibs", "fn": "emailacc." + fn, "v": cps(v), "maxd": 4300}
+        c = {"mod": "textlibs", "fn": "emailacc." + fn, "v": cps(v), "maxd": 4300,
+             "ind": cps(r.choice(["", "", " ", "    ", ">", "\t", "ab"])), "rk": r.choice([-1, -1, 0, 1, 2, 3, 5])}
         table = {}
         orig = _EW.decode
 
@@ -5292,7 +5300,25 @@ class EmailAccArea:
         f = _io.StringIO()
         with _cl.redirect_stdout(f):
             t.pprint()
+        ind, rk = txt(c["ind"]), c["rk"]
+        fi = _io.StringIO()
+        with _cl.redirect_stdout(fi):
+            t.pprint(ind)
+
+        def gen():
+            for i, x in enumerate(t):
+                if i == rk:
+                    raise ValueError("boom")
+                yield x
+            if rk == len(t):
+                raise ValueError("boom")
+        try:
+            u = HVP.TokenList(gen())
+            init = {"v": [cps(repr(u)), [email_defect_j(d) for d in u.defects]]}
+        except Exception as e:
+            init = {"e": email_exc_j(e)}
         return {"ok": {"repr": cps(repr(t)), "pp": cps(f.getvalue()),
+                       "psi": cps(t.ppstr(ind)), "ppi": cps(fi.getvalue()), "init": init,
                        "nodes": [eacc_node(x) for x in eacc_pre(t)]}}
 
 def email_frame_depth():

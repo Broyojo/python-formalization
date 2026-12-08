@@ -31,6 +31,56 @@ open PyLean.UnicodeObj
 /-- `TypeError(msg)`. -/
 def typeErr (m : String) : EExc := .decRaise "TypeError" (S m)
 
+/-! ## `TokenList(*args, **kw)` -/
+
+/-- An object handed to `list.__init__` as its iterable, over an abstract element type: what
+`iter(x)` does (`TypeError("'<cls>' object is not iterable")` for a non-iterable, or what its
+`__iter__` raises), what `PyObject_LengthHint(x, 8)` does (an exception other than `TypeError`
+from `__len__` or `__length_hint__`), then each `next()` in order until `StopIteration`; a step
+that raises ends the iteration with that exception and no later step is asked for. -/
+structure PyIterable (α : Type) where
+  getIter : EPy Unit
+  hint : EPy Unit
+  steps : List (EPy α)
+
+/-- An exact `list` or `tuple`: `_list_extend` copies it without calling anything
+(Objects/listobject.c:1488-1497). -/
+def PyIterable.ofList {α : Type} (xs : List α) : PyIterable α := ⟨pure (), pure (), xs.map pure⟩
+
+/-- The `for (;;)` loop of `list_extend_iter_lock_held` (Objects/listobject.c:1338-1359): append
+each item; `StopIteration` ends it, any other exception is raised. -/
+def drainSteps {α : Type} : List (EPy α) → EPy (List α)
+  | [] => pure []
+  | s :: ss => do
+    let x ← s
+    let xs ← drainSteps ss
+    pure (x :: xs)
+
+/-- `_list_extend(self, iterable)` on the fresh empty list (Objects/listobject.c:1478-1531), the
+generic path `list_extend_iter_lock_held` (:1301-1359): `PyObject_GetIter` (:1303-1306), then
+`PyObject_LengthHint` (:1310-1314), then the loop. -/
+def listExtend {α : Type} (it : PyIterable α) : EPy (List α) := do
+  it.getIter
+  it.hint
+  drainSteps it.steps
+
+/-- `TokenList(*args, **kw)` for a subclass `TokenList` or one of its subclasses, none of which
+defines `__new__`: `list`'s `tp_new` makes an empty list, then `TokenList.__init__` (:138-140)
+calls `list.__init__(*args, **kw)` (Objects/clinic/listobject.c.h:411-434: keywords are refused
+first, as the class's `tp_new` is `list`'s; then at most one positional argument;
+`list___init___impl`, Objects/listobject.c:3544-3565, extends the list, whose `list_clear` finds
+nothing on a fresh object) and only then sets `self.defects = []`. The result is the elements
+and the instance's `defects`. Keyword names are listed, their values never read. -/
+def tokenListInit {α : Type} (args : List (PyIterable α)) (kw : List String) :
+    EPy (List α × List Defect) :=
+  if !kw.isEmpty then throw (typeErr "list() takes no keyword arguments")
+  else match args with
+    | [] => pure ([], [])
+    | [it] => do
+      let xs ← listExtend it
+      pure (xs, [])
+    | _ => throw (typeErr s!"list expected at most 1 argument, got {args.length}")
+
 /-! ## Terminals -/
 
 /-- `Terminal.__new__(cls, value, token_type)`, :911-915, for a `str` value: `str.__new__`
