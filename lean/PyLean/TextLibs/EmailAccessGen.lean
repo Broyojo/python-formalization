@@ -1213,15 +1213,4 @@ theorem localPartValueSpec_proven : LocalPartValueSpec := by
   · intro c qs rest ds a h
     rcases h with rfl | rfl <;> rfl
 
-/-- `get_obs_local_part` (:1529-1579): `ObsLocalPartSpec` (shape, type, the empty-loop message,
-the loop's defects through runs), `ObsLocalEdgeSpec` (both edge checks for every value) and the
-edge runs, `ObsLocalRepeatSpec` ("invalid repeated '.'" for every value) and `ObsLocalMissingSpec`
-("missing '.' between words" for every value, at every position). -/
-def ObsLocalPartFull : Prop :=
-  ObsLocalPartSpec ∧ ObsLocalEdgeSpec ∧ ObsLocalEdgeRuns ∧ ObsLocalRepeatSpec ∧ ObsLocalMissingSpec
-
-theorem obsLocalPartFull_proven : ObsLocalPartFull :=
-  ⟨obsLocalPartSpec_proven, obsLocalEdgeSpec_proven, obsLocalEdgeRuns_proven, obsLocalRepeatSpec_proven,
-    obsLocalMissingSpec_proven⟩
-
 end PyLean.TextLibs.Email
