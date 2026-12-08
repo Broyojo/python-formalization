@@ -61,8 +61,8 @@ Lib/email/_header_value_parser.py	556	559	AddrSpec.value	value(self)	modelled	te
 Lib/email/_header_value_parser.py	562	570	AddrSpec.addr_spec	addr_spec(self)	modelled	textlibs-email-addr-spec-parts,textlibs-email-addr-spec-round-trip	
 Lib/email/_header_value_parser.py	585	601	DisplayName.display_name	display_name(self)	modelled	textlibs-email-display-name-only-cfws	
 Lib/email/_header_value_parser.py	604	624	DisplayName.value	value(self)	modelled	textlibs-email-display-name-value-only-cfws	
-Lib/email/_header_value_parser.py	633	637	LocalPart.value	value(self)	todo		review: textlibs-email-local-part-value states only non-empty local parts (the empty-list IndexError conjunct stayed in QuotedStringSpec, whose pyFns no longer list LocalPart.value), so `return self[0].value if self else ''` (no IndexError for LocalPart().value) passes every conjunct.
-Lib/email/_header_value_parser.py	640	660	LocalPart.local_part	local_part(self)	todo		review: The dotted conjunct only has words after dots and no run has a CFWS-led word after a non-dot element, so dropping `last.token_type == 'dot' and` at :651 (strip a word's leading CFWS after any element) passes; it gives 'y' for get_local_part(' y') (ObsLocalPart [misplaced-special '', Atom[CFWS ' ', 'y']]) where 3.15.2 gives ' y'.
+Lib/email/_header_value_parser.py	633	637	LocalPart.value	value(self)	modelled	textlibs-email-local-part-value	
+Lib/email/_header_value_parser.py	640	660	LocalPart.local_part	local_part(self)	modelled	textlibs-email-addr-spec-round-trip,textlibs-email-local-part	
 Lib/email/_header_value_parser.py	669	670	DomainLiteral.domain	domain(self)	modelled	textlibs-email-addr-spec-parts	
 Lib/email/_header_value_parser.py	673	676	DomainLiteral.ip	ip(self)	modelled	textlibs-email-addr-spec-parts	
 Lib/email/_header_value_parser.py	694	697	Parameter.section_number	section_number(self)	modelled	textlibs-email-section-number	
@@ -107,7 +107,7 @@ Lib/email/_header_value_parser.py	1388	1411	get_dot_atom	get_dot_atom(value)	mod
 Lib/email/_header_value_parser.py	1413	1445	get_word	get_word(value)	modelled	textlibs-email-word	
 Lib/email/_header_value_parser.py	1447	1493	get_phrase	get_phrase(value)	modelled	textlibs-email-invalid-mailbox,textlibs-email-name-addr,textlibs-email-phrase,textlibs-email-phrase-cfws,textlibs-email-phrase-ew-splice,textlibs-email-phrase-splice-cases	
 Lib/email/_header_value_parser.py	1495	1527	get_local_part	get_local_part(value)	modelled	textlibs-email-local-part-rest	
-Lib/email/_header_value_parser.py	1529	1579	get_obs_local_part	get_obs_local_part(value)	todo		review: ObsLocalEdgeSpec now pins both edge checks generally, but the loop's defects are pinned only by runs, none with a word between two dots, so dropping `last_non_ws_was_dot = False` after get_word (:1555) passes every conjunct while flagging \"invalid repeated '.'\" for 'a.b.c', which 3.15.2 parses without defects.
+Lib/email/_header_value_parser.py	1529	1579	get_obs_local_part	get_obs_local_part(value)	todo		review: ObsLocalRepeatSpec now pins \"invalid repeated '.'\" for every value, but \"missing '.' between words\" (:1551-1553) is pinned only by the runs 'a b' and '\\a', both at the second element, so `if len(obs_local_part) == 1 and obs_local_part[-1].token_type != 'dot'` passes every conjunct while 3.15.2 flags 'a.b c' (the backslash defect is likewise pinned only by runs); inner citations also drift (:1552 is :1549, :1555 is :1556, repeated '.' is :1536-1538).
 Lib/email/_header_value_parser.py	1581	1599	get_dtext	get_dtext(value)	modelled	textlibs-email-dtext-qp-defect	
 Lib/email/_header_value_parser.py	1601	1607	_check_for_early_dl_end	_check_for_early_dl_end(value, domain_literal)	modelled	textlibs-email-domain-literal	
 Lib/email/_header_value_parser.py	1609	1646	get_domain_literal	get_domain_literal(value)	modelled	textlibs-email-domain,textlibs-email-domain-literal	
