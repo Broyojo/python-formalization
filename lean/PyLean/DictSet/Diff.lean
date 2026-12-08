@@ -5,6 +5,11 @@ import PyLean.DictSet.Managed
 import PyLean.DictSet.Ops315
 import PyLean.DictSet.Views315
 import PyLean.DictSet.ViewOps315
+import PyLean.DictSet.WatchDiff
+import PyLean.DictSet.Sizeof315
+import PyLean.DictSet.Readers315
+import PyLean.DictSet.Init315
+import PyLean.DictSet.Getnewargs315
 
 /-! Differential-testing handler for `dictset` cases (`"mod": "dictset"`).
 
@@ -55,7 +60,7 @@ def enc : DObj → Json
 def encs (l : List DObj) : Json := Json.arr (l.map enc).toArray
 
 def encDict (d : DD) : Json :=
-  Json.arr #[encs (dictKeysList d), encs (dictValuesList d), toJson (dictSizeOf d)]
+  Json.arr #[encs (dictKeysList d), encs (dictValuesList d), toJson (dictSizeofStd d)]
 
 def encSet (s : DS) : Json :=
   Json.arr #[encs ((setEntries s).map (·.1)), toJson s.sizeOf]
@@ -522,19 +527,24 @@ def stepC (st : St) (name : String) (a : Array Json) : Except String (Option (Js
     return some (resJ unitJ (withD st i
       (pyDictMergeFromSeq2C P isAny (ReIter.ofIterable { items }) ov)))
   | "c_clear" =>
-    return some (okJ Json.null, { st with ds := st.ds.set! i (dictClearChecked (isAny && !d.frozen) d) })
+    return some (okJ Json.null, { st with ds := st.ds.set! i (pyDictClear315 (isAny && !d.frozen) d) })
   | "c_copy" =>
     let (id, st) := fresh st
     return some (toDSlot2 st (pyDictCopyC P isAny d id true (.dict d)))
   | "c_size" =>
     return some ((if isAny then okJ (toJson d.used) else errJ badInternalCall), st)
+  | "c_next" =>
+    let pos ← (← arg a 2).getInt?
+    return some ((match pyDictNext315 isAny d pos with
+      | some (p, k, v) => okJ (Json.arr #[toJson p, enc k, enc v])
+      | none => okJ Json.null), st)
   | "c_keys" =>
-    return some ((if isAny then okJ (encs (dictKeysList d)) else errJ badInternalCall), st)
+    return some (encPy encs (pyDictKeys315 isAny quietAlloc 256 d).1, st)
   | "c_values" =>
-    return some ((if isAny then okJ (encs (dictValuesList d)) else errJ badInternalCall), st)
+    return some (encPy encs (pyDictValues315 isAny quietAlloc 256 d).1, st)
   | "c_items" =>
-    return some ((if isAny then okJ (Json.arr ((dictItemsList d).map encPair).toArray)
-      else errJ badInternalCall), st)
+    return some (encPy (fun l => Json.arr (l.map encPair).toArray)
+      (pyDictItems315 isAny quietAlloc 256 d).1, st)
   | "c_kw" =>
     let j ← argN a 2
     let (r1, s1) := dictMerge P (.dict d) 2 ({ ident := 0 } : DD)
@@ -657,12 +667,13 @@ def stepDict (st : St) (name : String) (a : Array Json) : Except String (Option 
   | "get" => return some (resJ enc (withD st i (dictSubscript P none (← k 2))))
   | "del" => return some (resJ unitJ (withD st i (dictDelItem P (← k 2))))
   | "in" => return some (resJ toJson (withD st i (pyDictContains P (← k 2))))
+  | "cin" => return some (resJ toJson (withD st i (dictContainsImpl315 P (← k 2))))
   | "getd" => return some (resJ enc (withD st i (dictGet P (← k 2) (← k 3))))
   | "sdef" => return some (resJ enc (withD st i (dictSetdefault P (← k 2) (← k 3))))
   | "pop" => return some (resJ enc (withD st i (dictPopDefault P (← k 2) none)))
   | "popd" => return some (resJ enc (withD st i (dictPopDefault P (← k 2) (some (← k 3)))))
   | "popitem" => return some (resJ encPair (withD st i dictPopitem))
-  | "clear" => return some (okJ Json.null, { st with ds := st.ds.set! i (dictClear st.ds[i]!) })
+  | "clear" => return some (okJ Json.null, { st with ds := st.ds.set! i (dictClearImpl315 st.ds[i]!).2 })
   | "len" => return some (okJ (toJson st.ds[i]!.used), st)
   | "keys" => return some (okJ (encs (dictKeysList st.ds[i]!)), st)
   | "values" => return some (okJ (encs (dictValuesList st.ds[i]!)), st)
@@ -685,6 +696,17 @@ def stepDict (st : St) (name : String) (a : Array Json) : Except String (Option 
         | .ok d => some d
         | .error _ => none
     return some (takeNote i (resJ unitJ (withD st i (dictUpdate P [u] kwd))))
+  | "init" =>
+    let us ← (← arrOf (← arg a 2)).mapM (updArg st)
+    let kw ← (← arrOf (← arg a 3)).mapM fun p => do
+      let q ← p.getArr?
+      return ((← obj st (← arg q 0)), (← obj st (← arg q 1)))
+    let kwd : Option DD :=
+      if kw.isEmpty then none
+      else match dictFromItems P 0 kw with
+        | .ok d => some d
+        | .error _ => none
+    return some (takeNote i (resJ unitJ (withD st i (dictInit315 P us kwd))))
   | "ior" =>
     let u ← updArg st (← arg a 2)
     return some (takeNote i (resJ (fun _ => Json.null) (withD st i (pyDictIOr P u))))
@@ -700,6 +722,12 @@ def stepDict (st : St) (name : String) (a : Array Json) : Except String (Option 
     | .ok (some r) => return some (okJ Json.null, { st with ds := st.ds.set! 2 r })
     | .ok none => throw "or"
     | .error e => return some (errJ e, st)
+  | "f_gna" =>
+    -- `['f_gna']`: `ds[2] = ds[2].__getnewargs__()[0]` when slot 2 holds a frozendict.
+    let d := st.ds[2]!
+    if !d.frozen then return some (okJ (toJson "skip"), st)
+    let (id, st) := fresh st
+    return some (toDSlot2 st (frozendictGetnewargs P (.ok id) (.exact d)))
   | "copy" =>
     let (id, st) := fresh st
     let d := st.ds[i]!
@@ -1422,6 +1450,6 @@ def run (fn : String) (j : Json) : Except String Json := do
     return okJ (Json.arr (← runOps st))
   | _ => throw s!"unknown fn {fn}"
 
-def handler : Handler := fun fn j => some (run fn j)
+def handler : Handler := fun fn j => some (if fn == "watchers" then watchRun j else run fn j)
 
 end PyLean.DictSet

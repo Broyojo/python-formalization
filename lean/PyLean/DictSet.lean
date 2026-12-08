@@ -25,6 +25,11 @@ import PyLean.DictSet.Iter315
 import PyLean.DictSet.Geometry315
 import PyLean.DictSet.Views315
 import PyLean.DictSet.ViewOps315Props
+import PyLean.DictSet.Watch315
+import PyLean.DictSet.Sizeof315
+import PyLean.DictSet.Readers315
+import PyLean.DictSet.Init315
+import PyLean.DictSet.Getnewargs315
 
 /-!
 `Objects/dictobject.c`, `Objects/setobject.c`, `Objects/odictobject.c`, CPython 3.15.2.
@@ -897,7 +902,61 @@ def entries : List Entry := [
     statement := "For every world: a failed Py_ReprEnter is the result and a view already being printed is '...', neither leaving; otherwise a failed list(view) or a failed repr of the list is the result, and success is '<type name>(<repr of the list>)', with Py_ReprLeave the last thing done on each of these paths, on the state the last call left."
     source := "dictobject.c:6566-6587; checked on 3.15.2: d[1] = d.values() prints dict_values([dict_values([...])]), and a view whose element's repr raised prints normally afterwards", status := .proven
     prop := ``ViewReprBody, thm := some ``viewReprBody_proven
-    notes := "The allocation failure of the '...' string and of the formatted result is not modelled." }
+    notes := "The allocation failure of the '...' string and of the formatted result is not modelled." },
+  { id := "dict-watch-unwatch", pyFile := "Objects/dictobject.c",
+    pyFns := ["PyDict_Watch", "PyDict_Unwatch", "validate_watcher_id"]
+    statement := "For every watcher table, id and tag: PyDict_Watch and PyDict_Unwatch refuse a non-dict with 'Cannot watch non-dictionary' whatever the id; then an id outside 0..7 is 'Invalid dict watcher ID <id>' and an empty slot 'No dict watcher set for ID <id>'; otherwise watch sets bit id of _ma_watcher_tag and no other bit, and unwatch clears bit id and keeps the other 63."
+    source := "Doc/c-api/dict.rst PyDict_Watch, PyDict_Unwatch; dictobject.c:8150-8199; checked on 3.15.2 through _testcapi (ids -2**31, -1, 8, 2**31-1, list and frozendict targets)", status := .proven
+    prop := ``WatchUnwatchSpec, thm := some ``watchUnwatchSpec_proven
+    notes := "GIL build: the FT_ATOMIC_OR/AND of the free-threaded build are plain stores." },
+  { id := "dict-add-clear-watcher", pyFile := "Objects/dictobject.c",
+    pyFns := ["PyDict_AddWatcher", "PyDict_ClearWatcher", "validate_watcher_id"]
+    statement := "For every watcher table and callback: PyDict_AddWatcher stores the callback in the lowest empty slot from 3 on and returns its id, no other slot changed, and with slots 3 to 7 taken raises 'no more dict watcher IDs available' with the table unchanged; PyDict_ClearWatcher of an id validate_watcher_id refuses is that error with the table unchanged, otherwise empties that slot only; clearing the id just added gives back the original table."
+    source := "Doc/c-api/dict.rst PyDict_AddWatcher, PyDict_ClearWatcher; dictobject.c:8201-8238; checked on 3.15.2: slots 0 and 2 are taken at startup, the first ids are 3, 4, 5", status := .proven
+    prop := ``AddClearWatcherSpec, thm := some ``addClearWatcherSpec_proven
+    notes := "GIL build: watcher_mutex is a no-op there." },
+  { id := "dict-send-event", pyFile := "Objects/dictobject.c",
+    pyFns := ["_PyDict_SendEvent", "dict_event_name"]
+    statement := "For every world, watcher table, callbacks (which may fail and may change the world, the table included) and unraisable hook: _PyDict_SendEvent walks slots 0 to 7 in order and slot i runs its callback exactly when bit i of watcher_bits is set and the table, as the world stands then, holds one; a failing callback goes to the unraisable hook as 'Exception ignored in PyDict_EVENT_<EVENT> watcher callback for <dict at %p>' and the walk goes on. The six event names are distinct, each PyDict_EVENT_ and the event."
+    source := "Doc/c-api/dict.rst PyDict_WatchCallback; dictobject.c:8240-8279; checked on 3.15.2 through _testcapi with logging, raising and 'second' callbacks", status := .proven
+    prop := ``SendEventSpec, thm := some ``sendEventSpec_proven },
+  { id := "dict-sizeof", pyFile := "Objects/dictobject.c",
+    pyFns := ["dict___sizeof___impl", "_PyDict_SizeOf", "_PyDict_SizeOf_LockHeld", "_PyDict_KeysSize"]
+    statement := "For every type size, keys reference count and dict: d.__sizeof__() of a combined dict owning its keys is the type size plus 32 + 2**log2_index_bytes + USABLE_FRACTION(2**log2_size) entries of 24 (general) or 16 bytes; with Py_EMPTY_KEYS it is the type size; a split dict adds 8 bytes per slot the shared keys can hold, and the keys object only when it is their sole owner; after d.clear() it is the type size, unless the values are embedded in the object, which keeps the size."
+    source := "dict.__sizeof__ docstring; comment at dictobject.c:5096-5097; checked on 3.15.2: {} 48, {1: 1} 208, cleared 48, frozendict() 56, an orphaned instance dict 280 then 1048 once its class is collected; the difftest compares __sizeof__ after every step", status := .proven
+    prop := ``SizeofSpec, thm := some ``sizeofSpec_proven
+    notes := "tp_basicsize and dk_refcnt are inputs: the model has no type objects and no reference counts." },
+  { id := "dict-unhashable-type", pyFile := "Objects/dictobject.c", pyFns := ["dict_unhashable_type"]
+    statement := "For every key protocol, dict or frozendict, key and exception: an exception of exactly TypeError becomes TypeError(\"cannot use '<type>' as a dict key (<str of it>)\"), 'frozendict key' for a frozendict; any other exception, a TypeError subclass included, passes unchanged; a failed hash at the opening of an entry point fails that way in the state __hash__ left."
+    source := "dictobject.c:2441-2460; checked on 3.15.2: {}[[]], frozendict()[[]], a __hash__ raising TypeError('a', 'b'), a TypeError subclass, ValueError", status := .proven
+    prop := ``UnhashableSpec, thm := some ``unhashableSpec_proven },
+  { id := "dict-contains-impl", pyFile := "Objects/dictobject.c", pyFns := ["dict___contains___impl"]
+    statement := "For every key protocol: d.__contains__(key) with a failing hash is dict_unhashable_type's error in the state __hash__ left, with a raising lookup that error in the state it left; for an honest key on a well-formed dict, combined or split, it is whether the list holds the key, the dict unchanged."
+    source := "dict.__contains__ docstring; dictobject.c:4725-4737, :5234-5244; the difftest runs d.__contains__(k)", status := .proven
+    prop := ``ContainsImplSpec, thm := some ``containsImplSpec_proven },
+  { id := "dict-clear-wrappers", pyFile := "Objects/dictobject.c",
+    pyFns := ["dict_clear_impl", "PyDict_Clear", "_PyDict_Clear_LockHeld"]
+    statement := "For every well-formed dict, combined or split (embedded values or not): dict.clear() returns None and leaves a well-formed dict with an empty list, as do PyDict_Clear and _PyDict_Clear_LockHeld; on anything PyDict_Check refuses, a frozendict included, those two change nothing."
+    source := "dict.clear docstring; Doc/c-api/dict.rst PyDict_Clear; dictobject.c:3126-3137, :4924-4929; checked on 3.15.2 with _testlimitedcapi.dict_clear on a frozendict", status := .proven
+    prop := ``ClearWrappersSpec, thm := some ``clearWrappersSpec_proven },
+  { id := "dict-keys-values-items-lists", pyFile := "Objects/dictobject.c",
+    pyFns := ["keys_lock_held", "values_lock_held", "items_lock_held", "PyDict_Keys", "PyDict_Values", "PyDict_Items"]
+    statement := "For every allocation, which may fail and may run finalizers that change the dict: a non-dict is SystemError with nothing done; each turn allocates for ma_used entries (a failure the result in the state it left), starts over if ma_used moved, else fills the list by a walk of the dict as the allocation left it; while finalizers keep the dict well formed (combined or split) the fill never has the wrong length and the list is the dict's keys, values or pairs in order; with an allocation that runs nothing it is the given dict's, unchanged."
+    source := "Doc/c-api/dict.rst PyDict_Keys, PyDict_Values, PyDict_Items; dictobject.c:3811-3970, the comment at :3830-3833", status := .proven
+    prop := ``ListsSpec, thm := some ``listsSpec_proven
+    notes := "The retry loop has no bound in C; the model's fuel is not a Python outcome." },
+  { id := "dict-init-is-update", pyFile := "Objects/dictobject.c", pyFns := ["dict_init"]
+    statement := "For every key protocol (which may raise or change the dict), argument, keyword dict and dict: dict.__init__(d, *args, **kwds) with at most one positional argument does exactly what d.update(*args, **kwds) does, results, exceptions and resulting dict alike, so it adds to a non-empty dict; with more, each raises TypeError naming itself ('dict expected at most 1 argument, got N', 'update ...') and changes nothing."
+    source := "dict docs; dictobject.c:4007-4039, :5356-5360; checked on 3.15.2: d = {1: 2}; d.__init__({3: 4}, x=5) gives {1: 2, 3: 4, 'x': 5}; the difftest runs d.__init__ beside d.update", status := .proven
+    prop := ``InitIsUpdate, thm := some ``initIsUpdate_proven },
+  { id := "dict-frozendict-getnewargs", pyFile := "Objects/dictobject.c", pyFns := ["frozendict_getnewargs"]
+    statement := "For an honest key protocol and a well-formed exact frozendict fd: fd.__getnewargs__() fails with a failed allocation of the new dict, and otherwise gives a new plain dict, not frozen, holding exactly fd's pairs in fd's order, or MemoryError; so frozendict(*fd.__getnewargs__()) has fd's items."
+    source := "pickle protocol (object.__getnewargs__); comment at dictobject.c:8305; checked on 3.15.2: frozendict({2: 3, 1: 4}).__getnewargs__() is ({2: 3, 1: 4},); the difftest runs it", status := .proven
+    prop := ``GetnewargsSpec, thm := some ``getnewargsSpec_proven },
+  { id := "dict-next", pyFile := "Objects/dictobject.c", pyFns := ["PyDict_Next", "_PyDict_Next"]
+    statement := "For every dict and position: PyDict_Next and _PyDict_Next answer 0 at once on what is not a dict or frozendict, and on a negative position; a call that answers moves the position forward; on a well-formed dict, combined or split, the documented loop from 0 visits its pairs in order, ma_used of them, then answers 0."
+    source := "Doc/c-api/dict.rst PyDict_Next; dictobject.c:3144-3230; the difftest calls _testlimitedcapi.dict_next with positions -2**63 to 2**63-1", status := .proven
+    prop := ``NextSpec, thm := some ``nextSpec_proven }
 ]
 
 end PyLean.DictSet

@@ -524,7 +524,7 @@ def dict_op(rng, n):
     if o < 0.40:
         return ["del", d, k()]
     if o < 0.47:
-        return [rng.choice(["get", "in"]), d, k()]
+        return [rng.choice(["get", "in", "cin"]), d, k()]
     if o < 0.52:
         return ["getd", d, k(), k()]
     if o < 0.58:
@@ -643,8 +643,10 @@ def fz_op(rng, n, specs):
         return ["getd", 2, k(), k()]
     if o < 0.93:
         return [rng.choice(["len", "keys", "values", "items"]), 2]
-    if o < 0.96:
+    if o < 0.95:
         return ["copy", 2]
+    if o < 0.96:
+        return ["f_gna"]
     if o < 0.98:
         return ["eq", 2, rng.randrange(3), rng.random() < 0.3]
     return ["m_get", rng.random() < 0.5, rng.randrange(3), k(), rng.randrange(4), k()]
@@ -696,8 +698,11 @@ def capi_op(rng, n, specs):
         return ["c_clear", t]
     if o < 0.83:
         return ["c_copy", t]
-    if o < 0.87:
+    if o < 0.85:
         return [rng.choice(["c_size", "c_keys", "c_values", "c_items"]), t]
+    if o < 0.87:
+        return ["c_next", t, rng.choice([-2 ** 63, -1, 0, 0, 1, 2, 3, 5, 8, 13, 2 ** 63 - 1,
+                                         rng.randrange(40)])]
     if o < 0.92:
         return ["c_kw", rng.randrange(3), rng.randrange(3)]
     s = rng.choice([0, 0, 1, 2, -1])
@@ -829,6 +834,10 @@ def gen_dict(rng):
         op = dict_op(rng, n)
         if op is None:
             op = dict_op2(rng, n, pool.specs)
+            if op[0] == "upd" and rng.random() < 0.3:
+                # dict.__init__ beside update, with 0 to 2 positional arguments.
+                op = ["init", op[1], [upd_arg(rng, n) for _ in range(rng.choice([0, 1, 1, 1, 2]))],
+                      op[3]]
         ops.append(op)
     return pool, ops
 
@@ -1376,9 +1385,11 @@ def gen_case(rng):
     elif r < 0.89:
         pool, ops = gen_pyod(rng)
         case = {"fn": "pyod"}
-    else:
+    elif r < 0.97:
         pool, ops, names = gen_instances(rng)
         case = {"fn": "instances", "fork": True, "names": names}
+    else:
+        return gen_watch(rng)
     c = {"mod": "dictset", "fn": "scenario", "pool": pool.specs, "ops": ops, "target": target}
     c.update(case or {})
     return c
@@ -1775,6 +1786,9 @@ class Runner:
             self.ds[2] = tl.dict_copy(d)
         elif name == "c_size":
             return tl.dict_size(d)
+        elif name == "c_next":
+            r = tl.dict_next(d, op[2])
+            return None if r is None else [r[1], self.E(r[2]), self.E(r[3])]
         elif name == "c_keys":
             return self.Es(tl.dict_keys(d))
         elif name == "c_values":
@@ -1820,6 +1834,10 @@ class Runner:
             ds[2] = ds[2] | ds[op[1]]
         elif name == "f_hash":
             return hash(ds[2])
+        elif name == "f_gna":
+            if not isinstance(ds[2], frozendict):
+                return "skip"
+            ds[2] = ds[2].__getnewargs__()[0]
         elif name == "f_fromkeys":
             t = op[1]
             src = (ds[t[1]] if t[0] == "d" else ss[t[1]] if t[0] == "s"
@@ -1858,6 +1876,8 @@ class Runner:
             return None
         if name == "in":
             return P[op[2]] in ds[op[1]]
+        if name == "cin":
+            return ds[op[1]].__contains__(P[op[2]])
         if name == "getd":
             return self.E(ds[op[1]].get(P[op[2]], P[op[3]]))
         if name == "sdef":
@@ -1881,6 +1901,11 @@ class Runner:
             return [self.E(x) for x in ds[op[1]].items()]
         if name == "repr":
             return repr(ds[op[1]])
+        if name == "init":
+            kw = {P[a]: P[b] for a, b in op[3]}
+            with self.noting():
+                ds[op[1]].__init__(*[self.upd_arg(x, ds[op[1]]) for x in op[2]], **kw)
+            return None
         if name == "upd":
             kw = {P[a]: P[b] for a, b in op[3]}
             with self.noting():
@@ -2080,7 +2105,108 @@ def run_forked(case):
     return {"ok": out}
 
 
+def watch_preset():
+    """Which watcher slots CPython itself filled before the test (ids 0 and 2 on 3.15.2)."""
+    import _testcapi
+    out = []
+    for i in range(8):
+        try:
+            _testcapi.watch_dict(i, {})
+            out.append(True)
+        except ValueError:
+            out.append(False)
+    return out
+
+
+PRESET = []
+
+
+def gen_watch(rng):
+    """The dict watcher C API through _testcapi: ids in and out of range, slots taken and free,
+    non-dict targets, three callback kinds (log, raise, log "second"), and mutations that send
+    ADDED, MODIFIED, DELETED and CLEARED to watchers of either dict."""
+    if not PRESET:
+        PRESET.extend(watch_preset())
+    free = [i for i in range(8) if not PRESET[i]]
+    ids = free + [-1, 8, 9, 2 ** 31 - 1, -2 ** 31]
+    likely = free[1:4] if len(free) > 3 else free
+    ops = [["add", rng.choice([0, 0, 1, 2])] for _ in range(rng.randint(0, 3))]
+    for _ in range(rng.randint(1, 40)):
+        r = rng.random()
+        if r < 0.2:
+            ops.append(["add", rng.choice([0, 0, 1, 2])])
+        elif r < 0.3:
+            ops.append(["clear", rng.choice(ids)])
+        elif r < 0.5:
+            ops.append([rng.choice(["watch", "watch", "unwatch"]),
+                        rng.choice(likely) if rng.random() < 0.7 else rng.choice(ids),
+                        rng.choice([0, 0, 1, 1, 2, 3])])
+        elif r < 0.8:
+            ops.append(["set", rng.randint(0, 1), rng.randint(0, 3), rng.randint(0, 3)])
+        elif r < 0.92:
+            ops.append(["del", rng.randint(0, 1), rng.randint(0, 3)])
+        else:
+            ops.append(["dclear", rng.randint(0, 1)])
+    return {"mod": "dictset", "fn": "watchers", "preset": list(PRESET), "ops": ops}
+
+
+def run_watchers(case):
+    import _testcapi as T
+    import re
+    d = [{}, {}]
+    others = [[], frozendict()]
+    mine = set()
+    unr = []
+    old = sys.unraisablehook
+
+    def hook(u):
+        unr.append([re.sub(r"0x[0-9a-fA-F]+", "%p", u.err_msg or ""),
+                    type(u.exc_value).__name__, str(u.exc_value)])
+
+    sys.unraisablehook = hook
+    out = []
+    try:
+        for op in case["ops"]:
+            def act():
+                o = op[0]
+                if o == "add":
+                    i = T.add_dict_watcher(op[1])
+                    mine.add(i)
+                    return i
+                if o == "clear":
+                    T.clear_dict_watcher(op[1])
+                    mine.discard(op[1])
+                    return None
+                if o in ("watch", "unwatch"):
+                    obj = d[op[2]] if op[2] < 2 else others[op[2] - 2]
+                    (T.watch_dict if o == "watch" else T.unwatch_dict)(op[1], obj)
+                    return None
+                if o == "set":
+                    d[op[1]][op[2]] = op[3]
+                elif o == "del":
+                    del d[op[1]][op[2]]
+                elif o == "dclear":
+                    d[op[1]].clear()
+                return None
+            res = common.py_result(act)
+            try:
+                ev = list(T.get_dict_watcher_events())
+            except RuntimeError:
+                ev = None
+            out.append([res, ev, [list(x) for x in unr]])
+    finally:
+        for i in sorted(mine):
+            try:
+                T.clear_dict_watcher(i)
+            except Exception:
+                pass
+        sys.unraisablehook = old
+    return {"ok": out}
+
+
 def run_python(case):
+    if case["fn"] == "watchers":
+        return run_watchers(case)
     if case.get("fork"):
         return run_forked(case)
     r = Runner(case)
