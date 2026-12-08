@@ -54,6 +54,19 @@ def Secs (name : Str) (esc : Bool) : Nat → Nat → Str → Str → List Str �
         (if (a :: v).drop w.length = [] then [] else [59]) ∧
       Secs name esc ml (sec + 1) [] ((a :: v).drop w.length) out m'
 
+/-- `chrome_len` of section `k` (:3195): the name, the section number, `*` `*=` `;` and, on the
+first section only, `extra` (`charset''`). -/
+def secChrome (name extra : Str) (k : Nat) : Nat :=
+  name.length + (natStr k).length + 3 + (if k = 0 then extra.length else 0)
+
+/-- Every section of a value of `n` characters (there are at most `n` when each takes at least one)
+leaves room for 12 quoted characters, the most one character quotes to (`%XX` four times): its
+chrome and 14 columns fit in 78, and in `maxlen` too unless the first section already falls back to
+78 (:3196-3201), after which every section is cut at 78. -/
+def SecRoom (name extra : Str) (maxlen n : Nat) : Prop :=
+  ∀ k ≤ n, secChrome name extra k + 14 ≤ 78 ∧
+    (maxlen ≤ secChrome name extra 0 + 3 ∨ secChrome name extra k + 14 ≤ maxlen)
+
 /-- `_fold_mime_parameters(part, lines, maxlen, encoding)` for every `cfg`, `part`, list of
 parameters, `lines` not empty (`_refold_with_ew` starts it as `['']`, :2851) and fuel:
 
@@ -67,7 +80,16 @@ parameters, `lines` not empty (`_refold_with_ew` starts it as `['']`, :2851) and
    `surrogateescape` cannot write), that exception propagates (:3178-3180).
 4. Otherwise every run that returns splits the value into RFC 2231 sections (`Secs`), each the
    longest prefix whose quoted form fits, on lines of their own after `;`, and folds the rest of
-   the parameters from there with `maxlen` as the sections left it. -/
+   the parameters from there with `maxlen` as the sections left it.
+5. The sections arm (:3190-3216) terminates and raises nothing whenever every section has room
+   for one quoted character (`SecRoom`), given fuel for one step per character of the value: the
+   value goes into the sections `Secs` describes and the rest of the parameters are folded from
+   there. Its only exception is the `urllib.parse.quote` error of 3, raised before it (:3180).
+   Outside `SecRoom` it may loop forever: a name whose first section's chrome passes 76 columns
+   (gh-138223, `mimeParamsReturns_refuted`), or a section with room for fewer quoted characters
+   than the character it starts with (`mimeParamsReturns78_refuted`).
+6. A sections run: `a="vvv..."` (100 `v`s) after `Content-Type: text/plain` at 78 columns becomes
+   ` a*0*=us-ascii''` with 61 `v`s and `;`, then ` a*1*=` with the other 39 (checked on 3.15.2). -/
 def MimeParamsSpec : Prop :=
   (∀ (cfg : Cfg) (fuel : Nat) (part : Tok) (lines : List Str) (maxlen : Nat) (enc : Str),
     foldMimeParams (withParams cfg [] none) fuel part lines maxlen enc = .ok lines ∧
@@ -90,7 +112,20 @@ def MimeParamsSpec : Prop :=
   (∀ (cfg : Cfg) (fuel : Nat) (part : Tok) (lines : List Str) (maxlen : Nat) (enc name value : Str)
       (ps : List (Str × Str)) (err : Option (String × Str)) (e : FExc),
     lines ≠ [] → encodable enc value = false → pctQuote (value.any isSurr) value = .error e →
-    foldMimeParams (withParams cfg ((name, value) :: ps) err) fuel part lines maxlen enc = .error e)
+    foldMimeParams (withParams cfg ((name, value) :: ps) err) fuel part lines maxlen enc = .error e) ∧
+  (∀ (cfg : Cfg) (fuel : Nat) (part : Tok) (lines : List Str) (maxlen : Nat) (enc name value t : Str)
+      (ps : List (Str × Str)) (err : Option (String × Str)),
+    lines ≠ [] → TstrOf enc name value t →
+    let l := semi (lines.getLast?.getD [])
+    maxlen ≤ l.length + t.length + 1 → maxlen < t.length + 2 → value.length < fuel →
+    SecRoom name (mpCharset enc value ++ S "''") maxlen value.length →
+    ∃ secs m', Secs name (mpEsc enc value) maxlen 0 (mpCharset enc value ++ S "''") value secs m' ∧
+      foldMimeParams (withParams cfg ((name, value) :: ps) err) fuel part lines maxlen enc =
+        foldMimeParams (withParams cfg ps err) fuel part (lines.dropLast ++ [l] ++ secs) m' enc) ∧
+  foldMimeParams (withParams cfgCaught [(S "a", List.replicate 100 118)] none) 200 default
+      [S "Content-Type: text/plain"] 78 (S "us-ascii") =
+    .ok [S "Content-Type: text/plain;", S " a*0*=us-ascii''" ++ List.replicate 61 118 ++ S ";",
+      S " a*1*=" ++ List.replicate 39 118]
 
 /-! ## Proofs -/
 
@@ -249,8 +284,184 @@ theorem mpSections_spec (name : Str) (esc : Bool) : ∀ (f maxlen sec : Nat) (ex
             · rw [← hd, ← hline]; simp [hv2]
             · rw [← hd]; exact hsecs
 
+/-! ## The sections arm terminates -/
+
+theorem pctByte_len (b : Nat) : (pctByte b).length ≤ 3 := by
+  unfold pctByte; split <;> simp
+
+theorem flatMap_pctByte_len : ∀ bs : List Nat, (bs.flatMap pctByte).length ≤ 3 * bs.length
+  | [] => by simp
+  | b :: bs => by
+    have := flatMap_pctByte_len bs
+    have := pctByte_len b
+    simp only [List.flatMap_cons, List.length_append, List.length_cons] at *
+    omega
+
+theorem pctQuote_okb (esc : Bool) (s : Str) (h : s.any (badC esc) = false) :
+    ∃ q, pctQuote esc s = .ok q ∧ q.length ≤ 12 * s.length := by
+  unfold pctQuote
+  by_cases he : s.isEmpty = true
+  · simp only [he, ↓reduceIte]; exact ⟨[], rfl, by simp⟩
+  · simp only [he, Bool.false_eq_true, ↓reduceIte]
+    obtain ⟨bs, hbs, hlen⟩ := encodeUtf8_go_okb esc s (s.length + 1) s 0 (by omega) h
+    simp only [encodeUtf8, hbs, bind, Except.bind, pure, Except.pure]
+    refine ⟨_, rfl, ?_⟩
+    have := flatMap_pctByte_len bs
+    omega
+
+theorem noBad_of_pctQuote {esc : Bool} {s q : Str} (h : pctQuote esc s = .ok q) :
+    s.any (badC esc) = false := by
+  cases hb : s.any (badC esc)
+  · rfl
+  · exfalso
+    obtain ⟨j, k, hjk⟩ := encodeUtf8_go_bad esc s (s.length + 1) s 0 (by omega) hb
+    have hne : s.isEmpty = false := by
+      cases s with
+      | nil => simp at hb
+      | cons _ _ => rfl
+    simp [pctQuote, hne, encodeUtf8, hjk, bind, Except.bind] at h
+
+theorem noBad_of_encodable {enc s : Str} (esc : Bool) (h : encodable enc s = true) :
+    s.any (badC esc) = false := by
+  rw [List.any_eq_false]
+  intro x hx
+  unfold encodable at h
+  split at h
+  · simp only [Bool.not_eq_true', List.any_eq_false] at h
+    have := h x hx
+    simp [badC, this]
+  · rw [List.all_eq_true] at h
+    have := h x hx
+    simp only [decide_eq_true_eq] at this
+    simp [badC, isSurr]; omega
+
+/-- The value of a parameter whose `tstr` was built has no character `quote` cannot write. -/
+theorem noBad_of_tstr {enc name value t : Str} (ht : TstrOf enc name value t) :
+    value.any (badC (mpEsc enc value)) = false := by
+  unfold TstrOf at ht
+  by_cases he : encodable enc value = true
+  · exact noBad_of_encodable _ he
+  · have he' : encodable enc value = false := by simpa using he
+    simp only [he', Bool.false_eq_true, ↓reduceIte] at ht
+    obtain ⟨q, hq, _⟩ := ht
+    have hesc : mpEsc enc value = value.any isSurr := by simp [mpEsc, he']
+    rw [hesc]; exact noBad_of_pctQuote hq
+
+theorem mpSplit_ok (esc : Bool) (value : Str) (maxchars : Nat) (hv : value.any (badC esc) = false) :
+    ∀ (f sp : Nat), sp < f → ∃ r, mpSplit esc value maxchars f sp = .ok r
+  | 0, _, h => absurd h (by omega)
+  | f + 1, sp, hf => by
+    have hpre : (value.take sp).any (badC esc) = false := by
+      rw [List.any_eq_false] at hv ⊢
+      intro x hx; exact hv x (List.mem_of_mem_take hx)
+    obtain ⟨q, hq, _⟩ := pctQuote_okb esc _ hpre
+    unfold mpSplit
+    simp only [hq, bind, Except.bind]
+    by_cases hl : q.length ≤ maxchars
+    · simp only [hl, ↓reduceIte]; exact ⟨_, rfl⟩
+    · simp only [hl, ↓reduceIte]
+      have hsp : sp ≠ 0 := by
+        rintro rfl
+        simp only [List.take_zero, pctQuote, List.isEmpty_nil, ↓reduceIte, pure, Except.pure,
+          Except.ok.injEq] at hq
+        subst hq; simp at hl
+      exact mpSplit_ok esc value maxchars hv f (sp - 1) (by omega)
+
+/-- The sections loop from section `sec` returns when every section from `sec` on has room for 12
+quoted characters, the value has no character `quote` cannot write, and there is fuel for one
+round a character. -/
+theorem mpSections_ok (name : Str) (esc : Bool) : ∀ (f maxlen sec : Nat) (extra value : Str)
+    (lines : List Str), value.length < f → value.any (badC esc) = false →
+    (∀ k, sec ≤ k → k ≤ sec + value.length →
+      name.length + (natStr k).length + 3 + (if k = sec then extra.length else 0) + 14 ≤ 78 ∧
+      (maxlen ≤ name.length + (natStr sec).length + 3 + extra.length + 3 ∨
+        name.length + (natStr k).length + 3 + (if k = sec then extra.length else 0) + 14 ≤ maxlen)) →
+    ∃ r, mpSections name esc f maxlen sec extra value lines = .ok r
+  | 0, _, _, _, _, _, hf, _, _ => absurd hf (by omega)
+  | f + 1, maxlen, sec, extra, [], lines, _, _, _ => ⟨_, rfl⟩
+  | f + 1, maxlen, sec, extra, a :: v, lines, hf, hv, hroom => by
+    have h0 := hroom sec (Nat.le_refl _) (by omega)
+    simp only [↓reduceIte] at h0
+    unfold mpSections
+    simp only [List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte]
+    generalize hch : name.length + (natStr sec).length + 3 + extra.length = chrome at h0 ⊢
+    generalize hml : (if maxlen ≤ chrome + 3 then 78 else maxlen) = ml
+    have hmlc : chrome + 14 ≤ ml := by rw [← hml]; split <;> omega
+    have hroom' : ¬ ml < chrome + 2 := by omega
+    simp only [hroom', ↓reduceIte, bind, Except.bind]
+    obtain ⟨p, hs⟩ := mpSplit_ok esc (a :: v) (ml - chrome - 2) hv (ml - chrome - 2 + 1) (ml - chrome - 2)
+      (by omega)
+    obtain ⟨sp, ev⟩ := p
+    rw [hs]
+    have hpick := mpSplit_spec esc (a :: v) (ml - chrome - 2) _ _ sp ev (Nat.le_refl _)
+      (fun j hj hjm _ => absurd hjm (by omega)) hs
+    -- the piece holds at least one character: [a] quotes to at most 12
+    have hsp : 1 ≤ sp := by
+      rcases Nat.eq_zero_or_pos sp with h | h
+      · subst h
+        obtain ⟨_, _, _, _, hmax⟩ := hpick
+        have ha : [a].any (badC esc) = false := by
+          rw [List.any_eq_false] at hv ⊢
+          intro x hx; exact hv x (by simp at hx; simp [hx])
+        obtain ⟨q1, hq1, hl1⟩ := pctQuote_okb esc [a] ha
+        obtain ⟨e', he', hl'⟩ := hmax 1 (by simp) (by omega) (by simp)
+        simp only [List.take_succ_cons, List.take_zero] at he'
+        rw [hq1] at he'; cases he'
+        simp at hl1; omega
+      · exact h
+    have hrest : ((a :: v).drop sp).any (badC esc) = false := by
+      rw [List.any_eq_false] at hv ⊢
+      intro x hx; exact hv x (List.mem_of_mem_drop hx)
+    have hIH : ∀ ls : List Str, ∃ r, mpSections name esc f ml (sec + 1) [] ((a :: v).drop sp) ls = .ok r := by
+      intro ls
+      refine mpSections_ok name esc f ml (sec + 1) [] _ ls (by simp at hf ⊢; omega) hrest ?_
+      intro k hk1 hk2
+      have hk := hroom k (by omega) (by simp at hk2 ⊢; omega)
+      have hks : (k = sec) = False := by simp; omega
+      simp only [hks, if_false, List.length_nil, ite_self, Nat.add_zero] at hk ⊢
+      refine ⟨hk.1, ?_⟩
+      right
+      by_cases hm : maxlen ≤ chrome + 3
+      · rw [← hml]; simp only [hm, ↓reduceIte]; exact hk.1
+      · rw [← hml]; simp only [hm, ↓reduceIte]
+        rcases hk.2 with h | h
+        · omega
+        · exact h
+    have hne' : lines ++ [S " " ++ name ++ S "*" ++ natStr sec ++ S "*=" ++ extra ++ ev] ≠ [] := by simp
+    by_cases he : ((a :: v).drop sp).isEmpty = true
+    · simp only [he, ↓reduceIte, pure, Except.pure]
+      exact hIH _
+    · have he' : ((a :: v).drop sp).isEmpty = false := by simpa using he
+      simp only [he', Bool.false_eq_true, ↓reduceIte, addLast, lastLine_ok hne', setLast_ok hne',
+        bind, Except.bind]
+      exact hIH _
+
+theorem mpSections_ok0 (name : Str) (esc : Bool) (f maxlen : Nat) (extra value : Str) (lines : List Str)
+    (hf : value.length < f) (hv : value.any (badC esc) = false)
+    (hroom : SecRoom name extra maxlen value.length) :
+    ∃ r, mpSections name esc f maxlen 0 extra value lines = .ok r := by
+  refine mpSections_ok name esc f maxlen 0 extra value lines hf hv ?_
+  intro k _ hk
+  have := hroom k (by omega)
+  unfold secChrome at this
+  simpa using this
+
+theorem mimeSectionsRun :
+    foldMimeParams (withParams cfgCaught [(S "a", List.replicate 100 118)] none) 200 default
+        [S "Content-Type: text/plain"] 78 (S "us-ascii") =
+      .ok [S "Content-Type: text/plain;", S " a*0*=us-ascii''" ++ List.replicate 61 118 ++ S ";",
+        S " a*1*=" ++ List.replicate 39 118] := by
+  have h : (foldMimeParams (withParams cfgCaught [(S "a", List.replicate 100 118)] none) 200 default
+      [S "Content-Type: text/plain"] 78 (S "us-ascii")).toOption =
+      some [S "Content-Type: text/plain;", S " a*0*=us-ascii''" ++ List.replicate 61 118 ++ S ";",
+        S " a*1*=" ++ List.replicate 39 118] := by
+    decide +kernel
+  revert h
+  cases foldMimeParams (withParams cfgCaught [(S "a", List.replicate 100 118)] none) 200 default
+      [S "Content-Type: text/plain"] 78 (S "us-ascii") <;> simp [Except.toOption]
+
 theorem mimeParamsSpec_proven : MimeParamsSpec := by
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, mimeSectionsRun⟩
   · intro cfg fuel part lines maxlen enc
     exact ⟨rfl, fun c m => rfl⟩
   · intro cfg fuel part lines maxlen enc name value t ps err hne ht
@@ -280,6 +491,18 @@ theorem mimeParamsSpec_proven : MimeParamsSpec := by
       simp only [he, Bool.not_false, ↓reduceIte, Bool.true_and, hq, bind, Except.bind]
     unfold mpOne
     simp only [mpSemi_ok lines hne, hT, bind, Except.bind]
+  · intro cfg fuel part lines maxlen enc name value t ps err hne ht
+    dsimp only
+    intro hn hown hf hroom
+    have h1 : ¬ ((semi (lines.getLast?.getD [])).length + t.length + 1 < maxlen) := by omega
+    have h2 : ¬ (t.length + 2 ≤ maxlen) := by omega
+    obtain ⟨p, hs⟩ := mpSections_ok0 name (mpEsc enc value) fuel maxlen _ value
+      (lines.dropLast ++ [semi (lines.getLast?.getD [])]) hf (noBad_of_tstr ht) hroom
+    obtain ⟨ls, m'⟩ := p
+    obtain ⟨secs, hout, hsecs⟩ := mpSections_spec _ _ _ _ _ _ _ _ _ _ hs
+    refine ⟨secs, m', hsecs, ?_⟩
+    rw [fmp_cons, mpOne_eq _ _ _ _ _ _ _ hne ht]
+    simp only [h1, h2, ↓reduceIte, hs, bind, Except.bind, hout]
 
 /-! ## gh-138223: a long parameter name hangs -/
 
@@ -307,5 +530,90 @@ theorem mimeParamsReturns_refuted : ¬ MimeParamsReturns := by
     (S "us-ascii") (by simp) (by decide)
   rw [mimeParams_longName] at hr
   cases hr
+
+/-! ## No room for one quoted character: an endless run of empty sections -/
+
+/-- For every list of parameters whose generator raises nothing, whose names have at most 62
+characters (so the first section's chrome, at most 62 + 1 + 3 + 10, leaves the long-name hang of
+gh-138223 out at 78 columns) and whose values hold no surrogate, every non-empty list of lines and
+encoding, `_fold_mime_parameters` at the default 78 columns returns (for some fuel). -/
+def MimeParamsReturns78 : Prop :=
+  ∀ (cfg : Cfg) (part : Tok) (ps : List (Str × Str)) (lines : List Str) (enc : Str),
+    lines ≠ [] → (∀ p ∈ ps, p.1.length ≤ 62 ∧ p.2.all (fun c => !isSurr c) = true) →
+    ∃ fuel r, foldMimeParams (withParams cfg ps none) fuel part lines 78 enc = .ok r
+
+theorem pctQuote_emoji : pctQuote false [0x1F600] = .ok (S "%F0%9F%98%80") := by rfl
+
+/-- The inner loop on `'😀'` with room for at most 11 quoted characters: `'😀'` quotes to 12, so
+the piece is `''` (:3203-3209). -/
+theorem mpSplit_emoji (mc : Nat) (hmc : mc ≤ 11) :
+    ∀ f sp, sp < f → mpSplit false [0x1F600] mc f sp = .ok (0, [])
+  | 0, _, h => absurd h (by omega)
+  | f + 1, 0, _ => by
+    simp [mpSplit, pctQuote, pure, Except.pure, bind, Except.bind]
+  | f + 1, sp + 1, h => by
+    unfold mpSplit
+    have h1 : List.take (sp + 1) [0x1F600] = [0x1F600] := by simp
+    have h12 : (S "%F0%9F%98%80").length = 12 := by decide
+    rw [h1, pctQuote_emoji]
+    simp only [bind, Except.bind, h12, show ¬ (12 ≤ mc) by omega, ↓reduceIte, Nat.add_sub_cancel]
+    exact mpSplit_emoji mc hmc f sp (by omega)
+
+/-- The sections loop for the value `'😀'` and a name of 62 characters never returns: every
+section's chrome is at least 65 columns, so at most 11 are left for the quoted piece (with
+`maxlen` at most 78, the fallback included), the piece is `''`, the value stays `'😀'`, and the
+next section starts over; once the chrome passes 76 the inner loop hangs as in gh-138223. -/
+theorem mpSections_emoji (name : Str) (hn : name.length = 62) : ∀ (f maxlen sec : Nat) (extra : Str)
+    (lines : List Str), maxlen ≤ 78 →
+    mpSections name false f maxlen sec extra [0x1F600] lines = .error (.base .fuel)
+  | 0, _, _, _, _, _ => rfl
+  | f + 1, maxlen, sec, extra, lines, hm => by
+    unfold mpSections
+    simp only [List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte]
+    generalize hch : name.length + (natStr sec).length + 3 + extra.length = chrome
+    generalize hml : (if maxlen ≤ chrome + 3 then 78 else maxlen) = ml
+    have hml78 : ml ≤ 78 := by rw [← hml]; split <;> omega
+    by_cases hroom : ml < chrome + 2
+    · simp [hroom, throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
+    · simp only [hroom, ↓reduceIte, bind, Except.bind]
+      rw [mpSplit_emoji (ml - chrome - 2) (by omega) _ _ (by omega)]
+      have hne' : lines ++ [S " " ++ name ++ S "*" ++ natStr sec ++ S "*=" ++ extra ++ []] ≠ [] := by
+        simp
+      simp only [List.drop_zero, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte, addLast,
+        lastLine_ok hne', setLast_ok hne', bind, Except.bind]
+      exact mpSections_emoji name hn f ml (sec + 1) [] _ hml78
+
+/-- `[('n' * 62, '😀')]` after `['x']` at 78 columns, for every fuel: `name="😀"` does not
+encode in `us-ascii`, so `tstr` is `nnn...*=utf-8''%F0%9F%98%80` (83 characters), which fits on
+no line, and the sections loop never returns (`mpSections_emoji`). -/
+theorem mimeParams_emoji (cfg : Cfg) (part : Tok) (fuel : Nat) :
+    foldMimeParams (withParams cfg [(List.replicate 62 110, [0x1F600])] none) fuel part [S "x"] 78
+      (S "us-ascii") = .error (.base .fuel) := by
+  rw [fmp_cons]
+  have ht : TstrOf (S "us-ascii") (List.replicate 62 110) [0x1F600]
+      (List.replicate 62 110 ++ S "*=" ++ mpCs [0x1F600] ++ S "''" ++ S "%F0%9F%98%80") := by
+    unfold TstrOf
+    have he : encodable (S "us-ascii") [0x1F600] = false := by decide
+    have hs : ([0x1F600] : Str).any isSurr = false := by decide
+    simp only [he, Bool.false_eq_true, ↓reduceIte, hs]
+    exact ⟨_, pctQuote_emoji, rfl⟩
+  rw [mpOne_eq _ _ _ _ _ _ _ (by simp) ht]
+  have hesc : mpEsc (S "us-ascii") [0x1F600] = false := by decide
+  have h1 : ¬ ((semi (([S "x"] : List Str).getLast?.getD [])).length +
+      (List.replicate 62 110 ++ S "*=" ++ mpCs [0x1F600] ++ S "''" ++ S "%F0%9F%98%80").length + 1 < 78) := by
+    decide
+  have h2 : ¬ ((List.replicate 62 110 ++ S "*=" ++ mpCs [0x1F600] ++ S "''" ++ S "%F0%9F%98%80").length + 2
+      ≤ 78) := by decide
+  simp only [h1, h2, ↓reduceIte, hesc]
+  rw [mpSections_emoji _ (by simp) _ _ _ _ _ (by omega)]
+  rfl
+
+theorem mimeParamsReturns78_refuted : ¬ MimeParamsReturns78 := by
+  intro h
+  obtain ⟨fuel, r, hr⟩ := h cfgCaught default [(List.replicate 62 110, [0x1F600])] [S "x"]
+    (S "us-ascii") (by simp) (by intro p hp; simp at hp; subst hp; decide)
+  rw [mimeParams_emoji] at hr
+  cases hr
+
 
 end PyLean.TextLibs.Email

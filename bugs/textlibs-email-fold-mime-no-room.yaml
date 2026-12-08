@@ -1,0 +1,77 @@
+id: textlibs-email-fold-mime-no-room
+title: "email: folding a MIME parameter loops forever when one quoted character does not fit a section (duplicate of gh-138223)"
+priority: P3
+kind: hang
+module: textlibs
+files: [Lib/email/_header_value_parser.py]
+functions: ["_fold_mime_parameters"]
+summary: |
+  `_fold_mime_parameters` splits a parameter that fits on no line into RFC 2231 sections, each
+  the longest prefix of the value whose percent-encoded form is at most
+  `maxchars = maxlen - chrome_len - 2` long (:3202-3209). When `maxchars` is at least 0 but
+  smaller than the quoted form of the value's next character (up to 12 for an astral character,
+  `%F0%9F%98%80`), the longest such prefix is '', the section line is written empty, the value
+  does not shrink, and the `while value:` loop (:3192-3216) starts over with the next section
+  number. With a 62-character name at the default 78 columns every section leaves at most 11
+  columns, so `Content-Type: text/plain; nnn...n*=utf-8''%F0%9F%98%80` (62 n's) never folds;
+  memory grows by one empty section line per round. Once the section number has 12 digits the
+  chrome passes 76 columns and the inner loop hangs as in gh-138223. The name is not what
+  matters: `[('a', '\U0001F600')]` at maxlen 16 loops the same way.
+likelihood: |
+  Low: it needs a parameter name of 61-63 characters at 78 columns (or a small
+  max_line_length) and a value whose next character quotes to more than the room left, such as
+  an emoji in a filename. Any program serializing untrusted parameters can be made to hang.
+maybe_intended: |
+  No: the comment at :3197-3200 says the fallback to 78 exists so that "we'd be stuck" does not
+  happen, and the loop is meant to consume the value.
+reproducer: |
+  import resource, signal
+  from email import policy
+  from email.message import EmailMessage
+  resource.setrlimit(resource.RLIMIT_AS, (2 << 30, 2 << 30))
+  def alarm(*a):
+      raise TimeoutError
+  signal.signal(signal.SIGALRM, alarm)
+  signal.alarm(2)
+  try:
+      m = EmailMessage(policy=policy.default)
+      m['Content-Type'] = 'text/plain; ' + 'n' * 62 + "*=utf-8''%F0%9F%98%80"
+      m.as_string()
+      signal.alarm(0)
+      print('returned')
+  except (TimeoutError, MemoryError):
+      signal.alarm(0)
+      print('REPRODUCED textlibs-email-fold-mime-no-room')
+expected: |
+  The header folded (the character written in a section of its own even if it runs over
+  maxlen), or an error.
+observed: |
+  python3 3.15.2: as_string() and a direct _fold_mime_parameters([('n'*62, '\U0001F600')],
+  ['x'], 78, 'us-ascii') call still running after 2 s; also [('a', '\U0001F600')] at maxlen 16.
+  REPRODUCED.
+  main 3.16.0a2+dev (vendor/cpython-main/python.exe): the same. REPRODUCED.
+promised_by: |
+  Invariant: folding a header returns. The comment at :3197-3200 ("If we don't have that, we'd
+  be stuck, so in that case fall back to the RFC standard width").
+cause: |
+  Lib/email/_header_value_parser.py:3196-3216: the check at :3196 only asks for room for "at
+  least one character of the value" in columns (maxlen <= chrome_len + 3), not for the quoted
+  form of that character, which can be 12 columns; when maxchars is between 0 and the quoted
+  length of value[0], the `while True` loop stops at splitpoint 0 (''), `value = value[0:]` is
+  unchanged and `while value:` never ends.
+possible_fix: |
+  Write at least one character per section (splitpoint = max(splitpoint, 1)), as the open PR
+  gh-138231 for gh-138223 does (its else branch "Write it anyway, exceeding maxlen, so that the
+  value always gets shorter").
+duplicates: |
+  Duplicate of gh-138223 (open; "Infinite loop in email._header_value_parser._fold_mime_parameters
+  when parameter names are too long"): its open PR gh-138231 writes one character whenever none
+  fits and so fixes this case too, but the report, the PR title and the fix the issue suggests
+  (`while splitpoint >= 1`) are about maxchars < 0 from a long name; here maxchars >= 0 and the
+  name can be one character. Related: textlibs-email-fold-mime-long-name (the long-name case).
+  bpo-36564 (gh-80745, closed) added the fallback to 78 for a short max_line_length. Not in
+  bugforge. Queries (gh search issues --repo python/cpython, unquoted words): fold mime
+  parameters; infinite loop _fold_mime_parameters; email rfc2231 fold emoji; mime parameter
+  section infinite loop; _fold_mime_parameters splitpoint; email parameter fold hang non-ascii
+  filename; email infinite loop parameter name fold. Only gh-138223 matches.
+lean: lean/PyLean/TextLibs/EmailFoldMime.lean (MimeParamsReturns78, mimeParamsReturns78_refuted)

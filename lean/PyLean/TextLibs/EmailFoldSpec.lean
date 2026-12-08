@@ -78,7 +78,9 @@ def IsValTerm (p : Tok) : Prop := ∃ s ty ds, p = .term .val s ty ds ∧ ty ≠
   there (:2886-2890);
 * a major syntactic break that does not fit but fits on a line by itself, with no blank to steal,
   goes on a new line when it starts with folding white space (`or part.startswith_fws()`, :2887),
-  and `startswith_fws`'s `IndexError` (an empty token list, :157-158) propagates;
+  and `startswith_fws`'s `IndexError` (an empty token list, :157-158) propagates; a token list
+  that does not start with folding white space falls through to the unpack (:2891-2895): it is
+  replaced by its elements, not put on a new line;
 * a terminal that does not fit goes on a new line after the stolen blank, or on a new line by
   itself when it starts with folding white space, and is appended to the current line only when
   neither holds (:2884-2890 and the give-up arm :2896-2902, `or part.startswith_fws()` at :2899).
@@ -116,7 +118,10 @@ def RefoldWithoutSpec : Prop :=
       refoldWithout pol maxlen (n + 1) (part :: parts) lines =
         refoldWithout pol maxlen n parts (lines ++ [part.str])) ∧
     (∀ e, part.startsFws = .error e →
-      refoldWithout pol maxlen (n + 1) (part :: parts) lines = .error e)) ∧
+      refoldWithout pol maxlen (n + 1) (part :: parts) lines = .error e) ∧
+    (∀ c ty ks ds a, part = Tok.node c ty ks ds a → part.startsFws = .ok false →
+      refoldWithout pol maxlen (n + 1) (part :: parts) lines =
+        refoldWithout pol maxlen n (ks ++ parts) lines)) ∧
   (∀ (pol : Pol) (maxlen n : Nat) (c : TC) (s : Str) (ty : String) (ds : List Defect) (b : Bool)
       (parts : List Tok) (lines : List Str),
     let part := Tok.term c s ty ds
@@ -248,11 +253,15 @@ theorem refoldWithoutSpec_proven : RefoldWithoutSpec := by
     have hst : steal lines = ([], lines) := by
       rcases h : steal lines with ⟨w, ls⟩
       rw [h] at hs; simp only at hs; subst hs; rw [steal_nil h]
-    refine ⟨fun hf => ?_, fun e hf => ?_⟩
+    refine ⟨fun hf => ?_, fun e hf => ?_, fun c ty ks ds a hp hf => ?_⟩
     · conv => lhs; unfold refoldWithout
       simp [hce, lastLine_ok hne, bind, Except.bind, pure, Except.pure, h1, hsb, hown, hst,
         newlineOr, hf]
     · conv => lhs; unfold refoldWithout
+      simp [hce, lastLine_ok hne, bind, Except.bind, pure, Except.pure, h1, hsb, hown, hst,
+        newlineOr, hf]
+    · subst hp
+      conv => lhs; unfold refoldWithout
       simp [hce, lastLine_ok hne, bind, Except.bind, pure, Except.pure, h1, hsb, hown, hst,
         newlineOr, hf]
   · intro pol maxlen n c s ty ds b parts lines part hne he hlong hf

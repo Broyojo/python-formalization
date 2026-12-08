@@ -463,6 +463,310 @@ theorem ewLoop_ok (maxlen : Nat) (cs : Str) (hc : cs.length + 7 + 13 ≤ maxlen)
       · by_cases hn : nl.isEmpty = true <;> simp_all <;> omega
       · by_cases hn : nl.isEmpty = true <;> simp_all <;> (try split) <;> omega
 
+/-! ## A character `_ew.encode` cannot write: `UnicodeEncodeError` -/
+
+/-- A character `s.encode('utf-8', eh)` cannot write: a surrogate, unless the handler is
+`surrogateescape` (`esc`) and it is in U+DC80..U+DCFF (Objects/stringlib/codecs.h). -/
+def badC (esc : Bool) (c : Nat) : Bool := isSurr c && !(esc && (0xDC80 ≤ c && c ≤ 0xDCFF))
+
+theorem badC_wsp {esc : Bool} {c : Nat} (h : badC esc c = true) : isWsp c = false := by
+  simp only [badC, isSurr, Bool.and_eq_true, decide_eq_true_eq] at h
+  simp only [isWsp, Bool.or_eq_false_iff, beq_eq_false_iff_ne]
+  omega
+
+theorem any_drop_of {p : Nat → Bool} {l : Str} (m : Nat) (h : l.any p = true)
+    (ht : (l.take m).any p = false) : (l.drop m).any p = true := by
+  rw [← List.take_append_drop m l, List.any_append, ht] at h
+  simpa using h
+
+/-- The surrogate run of `encodeUtf8.go` starts with `c`, so it is not empty. -/
+theorem takeWhile_surr_len {c : Nat} {cs : Str} (h : isSurr c = true) :
+    1 ≤ ((c :: cs).takeWhile isSurr).length := by
+  simp [List.takeWhile_cons, h]
+
+theorem take_takeWhile_len {p : Nat → Bool} (l : Str) : l.take (l.takeWhile p).length = l.takeWhile p := by
+  calc l.take (l.takeWhile p).length
+      = (l.takeWhile p ++ l.dropWhile p).take (l.takeWhile p).length := by
+        rw [List.takeWhile_append_dropWhile]
+    _ = l.takeWhile p := List.take_left
+
+theorem surr_mem_takeWhile {p : Nat → Bool} : ∀ {l : Str} {x : Nat}, x ∈ l.takeWhile p → p x = true ∧ x ∈ l
+  | [], _, h => by simp at h
+  | a :: l, x, h => by
+    by_cases ha : p a = true
+    · simp only [List.takeWhile_cons, ha, ↓reduceIte, List.mem_cons] at h
+      rcases h with rfl | h
+      · exact ⟨ha, by simp⟩
+      · have := surr_mem_takeWhile h; exact ⟨this.1, by simp [this.2]⟩
+    · simp [List.takeWhile_cons, ha] at h
+
+theorem surr_length_takeWhile_le (p : Nat → Bool) : ∀ l : Str, (l.takeWhile p).length ≤ l.length
+  | [] => by simp
+  | a :: l => by
+    have := surr_length_takeWhile_le p l
+    by_cases ha : p a = true <;> simp [List.takeWhile_cons, ha] <;> omega
+
+/-- `encodeUtf8.go` on a text holding a character it cannot write raises `UnicodeEncodeError`
+with reason `surrogates not allowed`. -/
+theorem encodeUtf8_go_bad (esc : Bool) (s : Str) : ∀ (f : Nat) (cs : Str) (i : Nat), cs.length < f →
+    cs.any (badC esc) = true →
+    ∃ j k, encodeUtf8.go esc s f i cs = .error (.uee (ueeMsg "utf-8" s j k "surrogates not allowed"))
+  | 0, _, _, hf, _ => absurd hf (by omega)
+  | _ + 1, [], _, _, h => by simp at h
+  | f + 1, c :: cs, i, hf, h => by
+    unfold encodeUtf8.go
+    by_cases hs : isSurr c = true
+    · simp only [hs, ↓reduceIte]
+      cases esc with
+      | false => exact ⟨_, _, rfl⟩
+      | true =>
+        simp only [↓reduceIte]
+        split
+        · exact ⟨_, _, rfl⟩
+        · rename_i hn
+          have hrun : ((c :: cs).takeWhile isSurr).any (badC true) = false := by
+            rw [List.any_eq_false]
+            intro x hx
+            have h1 := List.findIdx?_eq_none_iff.mp hn x hx
+            simp only [Bool.not_eq_false'] at h1
+            simp [badC, h1]
+          have hd := any_drop_of ((c :: cs).takeWhile isSurr).length h (by
+            rw [take_takeWhile_len]; exact hrun)
+          have hl := takeWhile_surr_len (cs := cs) hs
+          obtain ⟨j, k, hjk⟩ := encodeUtf8_go_bad true s f _ (i + ((c :: cs).takeWhile isSurr).length)
+            (by simp only [List.length_drop, List.length_cons] at hf ⊢; omega) hd
+          simp only [hjk, bind, Except.bind]
+          exact ⟨j, k, rfl⟩
+    · have hs' : isSurr c = false := by simpa using hs
+      have hcs : cs.any (badC esc) = true := by
+        simp only [List.any_cons, badC, hs', Bool.false_and, Bool.false_or] at h; exact h
+      obtain ⟨j, k, hjk⟩ := encodeUtf8_go_bad esc s f cs (i + 1) (by simp at hf; omega) hcs
+      simp only [hs', Bool.false_eq_true, ↓reduceIte, hjk, bind, Except.bind]
+      exact ⟨j, k, rfl⟩
+
+/-- `encodeUtf8.go` on a text holding no such character returns at most 4 bytes a character. -/
+theorem encodeUtf8_go_okb (esc : Bool) (s : Str) : ∀ (f : Nat) (cs : Str) (i : Nat), cs.length < f →
+    cs.any (badC esc) = false → ∃ bs, encodeUtf8.go esc s f i cs = .ok bs ∧ bs.length ≤ 4 * cs.length
+  | 0, _, _, hf, _ => absurd hf (by omega)
+  | _ + 1, [], _, _, _ => ⟨[], rfl, by simp⟩
+  | f + 1, c :: cs, i, hf, h => by
+    unfold encodeUtf8.go
+    by_cases hs : isSurr c = true
+    · have hesc : esc = true := by
+        cases esc
+        · simp [badC, hs] at h
+        · rfl
+      subst hesc
+      simp only [hs, ↓reduceIte]
+      have hn : ((c :: cs).takeWhile isSurr).findIdx? (fun x => !(0xDC80 ≤ x && x ≤ 0xDCFF)) = none := by
+        rw [List.findIdx?_eq_none_iff]
+        intro x hx
+        have hxs : isSurr x = true := (surr_mem_takeWhile hx).1
+        have hxm : x ∈ c :: cs := (surr_mem_takeWhile hx).2
+        rw [List.any_eq_false] at h
+        have := h x hxm
+        simp only [badC, hxs, Bool.true_and] at this
+        simpa using this
+      simp only [hn]
+      have hl := takeWhile_surr_len (cs := cs) hs
+      have hd : ((c :: cs).drop ((c :: cs).takeWhile isSurr).length).any (badC true) = false := by
+        rw [List.any_eq_false] at h ⊢
+        intro x hx; exact h x (List.mem_of_mem_drop hx)
+      obtain ⟨bs, hbs, hlen⟩ := encodeUtf8_go_okb true s f _ (i + ((c :: cs).takeWhile isSurr).length)
+        (by simp only [List.length_drop, List.length_cons] at hf ⊢; omega) hd
+      simp only [hbs, bind, Except.bind, pure, Except.pure]
+      refine ⟨_, rfl, ?_⟩
+      have hle := surr_length_takeWhile_le isSurr (c :: cs)
+      simp only [List.length_append, List.length_map, List.length_drop, List.length_cons] at hlen hle ⊢
+      omega
+    · have hs' : isSurr c = false := by simpa using hs
+      have hcs : cs.any (badC esc) = false := by
+        simp only [List.any_cons, Bool.or_eq_false_iff] at h; exact h.2
+      obtain ⟨bs, hbs, hlen⟩ := encodeUtf8_go_okb esc s f cs (i + 1) (by simp at hf; omega) hcs
+      simp only [hs', Bool.false_eq_true, ↓reduceIte, hbs, bind, Except.bind, pure, Except.pure]
+      refine ⟨_, rfl, ?_⟩
+      have := utf8Of_len c
+      simp only [List.length_append, List.length_cons] at hlen ⊢
+      omega
+
+/-- The charset `_fold_as_ew` encodes with (:3107) uses `surrogateescape` exactly when `charset`
+is `unknown-8bit` (Lib/email/_encoded_words.py:221-224). -/
+theorem encAs_esc (charset : Str) :
+    ((if charset = S "us-ascii" then S "utf-8" else charset) == S "unknown-8bit") =
+      (charset == S "unknown-8bit") := by
+  by_cases h : charset = S "us-ascii"
+  · subst h; decide
+  · simp [h]
+
+theorem ewEncode_bad (cs s : Str) (h : s.any (badC (cs == S "unknown-8bit")) = true) :
+    ∃ j k, ewEncode cs s = .error (.uee (ueeMsg "utf-8" s j k "surrogates not allowed")) := by
+  obtain ⟨j, k, hjk⟩ := encodeUtf8_go_bad _ s (s.length + 1) s 0 (by omega) h
+  exact ⟨j, k, by simp only [ewEncode, encodeUtf8, hjk, bind, Except.bind]⟩
+
+theorem ewEncode_okb (cs s : Str) (h : s.any (badC (cs == S "unknown-8bit")) = false) :
+    ∃ e, ewEncode cs s = .ok e := by
+  obtain ⟨bs, hbs, _⟩ := encodeUtf8_go_okb _ s (s.length + 1) s 0 (by omega) h
+  exact ⟨_, by simp only [ewEncode, encodeUtf8, hbs, bind, Except.bind]; rfl⟩
+
+/-- One character `_ew.encode` can write encodes to at most chrome + 12 characters. -/
+theorem ewEncode_one' (cs : Str) (c : Nat) (hc : badC (cs == S "unknown-8bit") c = false) :
+    ∃ e, ewEncode cs [c] = .ok e ∧ e.length ≤ cs.length + 7 + 12 := by
+  obtain ⟨bs, hg, hlen⟩ := encodeUtf8_go_okb (cs == S "unknown-8bit") [c] 2 [c] 0 (by simp)
+    (by simp [hc])
+  refine ⟨_, by simp only [ewEncode, encodeUtf8, List.length_singleton, hg, bind, Except.bind]; rfl, ?_⟩
+  have hq := encodeQ_len bs
+  have hb := b64_len bs
+  simp only [List.length_singleton] at hlen
+  simp only [encodeB, S] at hb ⊢
+  split
+  · simp; omega
+  · simp
+    have : (b64 bs).length ≤ 8 := by
+      have : (bs.length + 2) / 3 ≤ 2 := by omega
+      omega
+    omega
+
+theorem shrinkWord_okb (cs : Str) (room : Nat) (hroom : cs.length + 7 ≤ room) :
+    ∀ (k : Nat) (w : Str), w.length < k → w.any (badC (cs == S "unknown-8bit")) = false →
+      ∃ r, shrinkWord cs room k w = .ok r
+  | 0, _, hk, _ => absurd hk (by omega)
+  | k + 1, w, hk, hs => by
+    obtain ⟨e, he⟩ := ewEncode_okb cs w hs
+    unfold shrinkWord
+    simp only [he, bind, Except.bind]
+    by_cases hl : e.length > room
+    · simp only [hl, ↓reduceIte]
+      have hw : w ≠ [] := by
+        rintro rfl
+        obtain ⟨e0, he0, hl0⟩ := ewEncode_nil cs
+        rw [he0] at he; simp only [Except.ok.injEq] at he; rw [← he] at hl; omega
+      have hpos : 0 < w.length := by
+        cases w with
+        | nil => exact absurd rfl hw
+        | cons _ _ => simp
+      refine shrinkWord_okb cs room hroom k w.dropLast (by simp; omega) ?_
+      rw [List.dropLast_eq_take]
+      rw [List.any_eq_false] at hs ⊢
+      intro x hx; exact hs x (List.mem_of_mem_take hx)
+    · simp only [hl, ↓reduceIte]; exact ⟨_, rfl⟩
+
+theorem shrinkWord_bad (cs : Str) (room k : Nat) (w : Str)
+    (h : w.any (badC (cs == S "unknown-8bit")) = true) :
+    ∃ j l, shrinkWord cs room (k + 1) w = .error (.uee (ueeMsg "utf-8" w j l "surrogates not allowed")) := by
+  obtain ⟨j, l, hjl⟩ := ewEncode_bad cs w h
+  exact ⟨j, l, by unfold shrinkWord; simp only [hjl, bind, Except.bind]⟩
+
+/-- With room for the chrome and 13 more columns after a `' '`, the loop raises
+`UnicodeEncodeError` for every text holding a character `_ew.encode` cannot write: every piece
+before it is written, and the piece that holds it is encoded before it is shrunk. -/
+theorem ewLoop_err_room (maxlen : Nat) (cs : Str) (hc : cs.length + 7 + 13 ≤ maxlen) :
+    ∀ (fuel : Nat) (toEnc : Str) (lines : List Str) (nle : Nat), lines ≠ [] →
+      toEnc.any (badC (cs == S "unknown-8bit")) = true →
+      (lines.getLast?.getD []).length + cs.length + 7 < maxlen →
+      toEnc.length + (if lines.getLast?.getD [] = [32] then 1 else 2) ≤ fuel →
+      ∃ w j k, ewLoop maxlen (cs.length + 7) cs fuel toEnc lines nle =
+        .error (.uee (ueeMsg "utf-8" w j k "surrogates not allowed"))
+  | 0, _, _, _, _, _, _, hf => by split at hf <;> omega
+  | f + 1, [], lines, nle, _, hs, _, _ => by simp at hs
+  | f + 1, c :: cs', lines, nle, hne, hs, hroom, hf => by
+    generalize hlast : lines.getLast?.getD [] = last at hroom hf
+    unfold ewLoop
+    simp only [lastLine_ok hne, hlast, bind, Except.bind]
+    have hts : ¬ ((maxlen : Int) - (last.length : Int) - ((cs.length + 7 : Nat) : Int) ≤ 0) := by omega
+    simp only [hts, ↓reduceIte]
+    generalize hw0 : List.take ((maxlen : Int) - (last.length : Int) - ((cs.length + 7 : Nat) : Int)).toNat (c :: cs') = w0
+    have hw0' : List.take (maxlen - last.length - (cs.length + 7)) (c :: cs') = w0 := by
+      rw [← hw0]; try (congr 1; omega)
+    by_cases hb : w0.any (badC (cs == S "unknown-8bit")) = true
+    · obtain ⟨j, l, hjl⟩ := shrinkWord_bad cs ((maxlen : Int) - (last.length : Int)).toNat w0.length w0 hb
+      rw [hjl]
+      exact ⟨w0, j, l, rfl⟩
+    have hb' : w0.any (badC (cs == S "unknown-8bit")) = false := by simpa using hb
+    obtain ⟨p, hp⟩ := shrinkWord_okb cs ((maxlen : Int) - (last.length : Int)).toNat (by omega)
+      (w0.length + 1) w0 (by omega) hb'
+    obtain ⟨w, ew⟩ := p
+    obtain ⟨s1, s2, s3, s4⟩ := shrinkWord_spec cs _ _ w0 w ew hp
+    have hw0len : w0.length = min (maxlen - last.length - (cs.length + 7)) (cs'.length + 1) := by
+      rw [← hw0']; simp
+    have hprog : last = [32] → w ≠ [] := by
+      rintro rfl rfl
+      have h0 : w0.take 1 = [c] := by rw [← hw0', take_take_le _ (by simp; omega)]; simp
+      have hc0 : badC (cs == S "unknown-8bit") c = false := by
+        have hm : c ∈ w0 := by
+          have : c ∈ w0.take 1 := by rw [h0]; simp
+          exact List.mem_of_mem_take this
+        rw [List.any_eq_false] at hb'
+        simpa using hb' c hm
+      obtain ⟨e1, he1, hl1⟩ := ewEncode_one' cs c hc0
+      obtain ⟨e', he', hl'⟩ := s4 1 (by simp) (by rw [hw0len]; simp; omega)
+      rw [h0, he1] at he'; cases he'
+      simp at hl'; omega
+    have hwl : w.length ≤ w0.length := by
+      have := congrArg List.length s1; simp at this; omega
+    have hwt : (c :: cs').take w.length = w := by
+      have e1 : w = (c :: cs').take (min w.length (maxlen - last.length - (cs.length + 7))) := by
+        conv => lhs; rw [s1, ← hw0']
+        rw [List.take_take]
+      have e2 : min w.length (maxlen - last.length - (cs.length + 7)) = w.length := by
+        rw [hw0len] at hwl; omega
+      rw [e2] at e1; exact e1.symm
+    have hrest : ((c :: cs').drop w.length).any (badC (cs == S "unknown-8bit")) = true := by
+      refine any_drop_of _ hs ?_
+      rw [hwt, s1]
+      rw [List.any_eq_false] at hb' ⊢
+      intro x hx; exact hb' x (List.mem_of_mem_take hx)
+    rw [hp]
+    simp only
+    split
+    · rename_i hemp
+      simp at hemp
+      exact absurd hemp.1 (hprog hemp.2)
+    · simp only [setLast_ok hne]
+      split
+      · rename_i hdone
+        have : (c :: cs').drop w.length ≠ [] := by intro h; rw [h] at hrest; simp at hrest
+        simp only [List.isEmpty_iff] at hdone
+        exact absurd hdone this
+      · rename_i hdone
+        have hwlen : w.length ≤ cs'.length + 1 := by
+          have := congrArg List.length s1; simp at this; omega
+        refine ewLoop_err_room maxlen cs hc f _ _ 1 (by simp) hrest (by simp; omega) ?_
+        simp only [List.getLast?_append, List.getLast?_singleton, Option.some_or, Option.getD_some,
+          ↓reduceIte, List.length_drop, List.length_cons]
+        by_cases hl : last = [32]
+        · have hw := hprog hl
+          have hpos : 0 < w.length := by
+            cases w with
+            | nil => exact absurd rfl hw
+            | cons _ _ => simp
+          simp [hl] at hf; omega
+        · simp [hl] at hf; omega
+
+theorem ewLoop_err (maxlen : Nat) (cs : Str) (hc : cs.length + 7 + 13 ≤ maxlen) (fuel : Nat)
+    (toEnc : Str) (lines : List Str) (nle : Nat) (hne : lines ≠ [])
+    (hs : toEnc.any (badC (cs == S "unknown-8bit")) = true) (hf : toEnc.length + 3 ≤ fuel) :
+    ∃ w j k, ewLoop maxlen (cs.length + 7) cs fuel toEnc lines nle =
+      .error (.uee (ueeMsg "utf-8" w j k "surrogates not allowed")) := by
+  generalize hlast : lines.getLast?.getD [] = last
+  by_cases hroom : last.length + cs.length + 7 < maxlen
+  · exact ewLoop_err_room maxlen cs hc fuel toEnc lines nle hne hs (by rw [hlast]; omega)
+      (by rw [hlast]; split <;> omega)
+  · obtain ⟨f, rfl⟩ : ∃ f, fuel = f + 1 := ⟨fuel - 1, by omega⟩
+    cases toEnc with
+    | nil => simp at hs
+    | cons c cs' =>
+      unfold ewLoop
+      simp only [lastLine_ok hne, hlast, bind, Except.bind]
+      have hts : ((maxlen : Int) - (last.length : Int) - ((cs.length + 7 : Nat) : Int) ≤ 0) := by omega
+      simp only [hts, ↓reduceIte]
+      rcases hst : steal lines with ⟨nl, ls⟩
+      have hnl := steal_fst_len lines
+      rw [hst] at hnl
+      simp only [hst]
+      refine ewLoop_err_room maxlen cs hc f _ _ _ (by simp) hs ?_ ?_
+      · by_cases hn : nl.isEmpty = true <;> simp_all <;> omega
+      · by_cases hn : nl.isEmpty = true <;> simp_all <;> (try split) <;> omega
+
 /-! ## The prelude -/
 
 theorem lead_wsp (last : Str) : ∀ c ∈ last.drop (rstripWsp last).length, isWsp c = true := by
@@ -546,7 +850,14 @@ the current line when it has room beyond the chrome, every later one on a new li
    chrome and one character it raises the `HeaderParseError` above; with no surrogate, room for
    the chrome and 13 more columns, and fuel for one step per character (the model's loops;
    CPython has none), it returns.
-7. A combining run: `'ü'` after `Subject: =?utf-8?q?=C3=A9?=` with `last_ew = 9` rewrites the
+7. For every such run whose text holds a character `_ew.encode` cannot write (`badC`: a surrogate
+   under charset `us-ascii` or `utf-8`, encoded strictly as `utf-8`; one outside U+DC80..U+DCFF
+   under `unknown-8bit`, encoded with `surrogateescape`; Lib/email/_encoded_words.py:221-224),
+   with room for the chrome and 13 more columns and the same fuel: the `UnicodeEncodeError`
+   (`'utf-8' codec can't encode ...: surrogates not allowed`) of `_ew.encode` at :3126 or :3132
+   propagates. It is neither caught nor taken for "does not fit": the pieces before the
+   character are written, and the piece holding it is encoded before any shrinking.
+8. A combining run: `'ü'` after `Subject: =?utf-8?q?=C3=A9?=` with `last_ew = 9` rewrites the
    old word as `=?utf-8?q?=C3=A9=C3=BC?=` and returns 9 (checked on 3.15.2). -/
 def FoldAsEwSpec : Prop :=
   (∀ (cfg : Cfg) (fuel : Nat) (toEnc : Str) (lines : List Str) (maxlen k : Nat) (charset : Str)
@@ -603,6 +914,14 @@ def FoldAsEwSpec : Prop :=
       (if charset = S "us-ascii" then S "utf-8" else charset).length + 20 ≤ maxlen →
       (lines.getLast?.getD []).length + t.length + 3 ≤ fuel →
       ∃ res, foldAsEw cfg fuel toEnc lines maxlen lastEw combine charset lwe = .ok res)) ∧
+  (∀ (cfg : Cfg) (fuel : Nat) (toEnc t : Str) (lines : List Str) (maxlen : Nat)
+      (lastEw : Option Nat) (combine : Bool) (charset : Str) (lwe : Bool),
+    lines ≠ [] → CombText cfg fuel toEnc lines lastEw combine t →
+    t.any (badC (charset == S "unknown-8bit")) = true →
+    (if charset = S "us-ascii" then S "utf-8" else charset).length + 20 ≤ maxlen →
+    (lines.getLast?.getD []).length + t.length + 3 ≤ fuel →
+    ∃ w j k, foldAsEw cfg fuel toEnc lines maxlen lastEw combine charset lwe =
+      .error (.uee (ueeMsg "utf-8" w j k "surrogates not allowed"))) ∧
   foldAsEw cfgE 100 [0xFC] [S "Subject: =?utf-8?q?=C3=A9?="] 78 (some 9) true (S "utf-8") false =
     .ok ([S "Subject: =?utf-8?q?=C3=A9=C3=BC?="], some 9)
 
@@ -752,6 +1071,82 @@ theorem foldAsEw_plain_ok (cfg : Cfg) (fuel : Nat) (toEnc : Str) (lines : List S
     · rw [plain_other _ _ _ _ (by simpa using hw)]
       exact tail_ok _ _ _ _ _ (c :: rest) _ hne (by simp) hs hm (by omega)
 
+theorem badC_of_wsp {esc : Bool} {c : Nat} (hw : isWsp c = true) : badC esc c = false := by
+  cases h : badC esc c
+  · rfl
+  · have := badC_wsp h; rw [hw] at this; cases this
+
+theorem ewTail_err (fuel maxlen : Nat) (lastEw : Option Nat) (combine : Bool) (charset t : Str)
+    (ls : List Str) (hne : ls ≠ []) (hb : t.any (badC (charset == S "unknown-8bit")) = true)
+    (hm : (if charset = S "us-ascii" then S "utf-8" else charset).length + 20 ≤ maxlen)
+    (hf : t.length + 3 ≤ fuel) :
+    ∃ w j k, foldAsEwTail fuel maxlen lastEw combine charset t ls =
+      .error (.uee (ueeMsg "utf-8" w j k "surrogates not allowed")) := by
+  have ht := any_ne hb
+  obtain ⟨c, hc⟩ : ∃ c, t.getLast? = some c := by
+    cases h : t.getLast? with
+    | none => simp at h; exact absurd h ht
+    | some c => exact ⟨c, rfl⟩
+  have hE' : (if (charset == S "us-ascii") = true then S "utf-8" else charset) =
+      (if charset = S "us-ascii" then S "utf-8" else charset) := by simp
+  have hesc := encAs_esc charset
+  have hbody : ∀ b : Str, (b = t ∨ b = t.dropLast) → b.any (badC (charset == S "unknown-8bit")) = true →
+      ∀ nle, ∃ w j k, ewLoop maxlen ((if charset = S "us-ascii" then S "utf-8" else charset).length + 7)
+        (if charset = S "us-ascii" then S "utf-8" else charset) fuel b ls nle =
+          .error (.uee (ueeMsg "utf-8" w j k "surrogates not allowed")) := by
+    intro b hb' hbb nle
+    have hbl : b.length ≤ t.length := by rcases hb' with rfl | rfl <;> simp
+    exact ewLoop_err maxlen _ (by omega) fuel b ls nle hne (by rw [hesc]; exact hbb) (by omega)
+  have hdl : isWsp c = true → t.dropLast.any (badC (charset == S "unknown-8bit")) = true := by
+    intro hw
+    have e : t = t.dropLast ++ [c] := by
+      have h1 := List.dropLast_concat_getLast ht
+      rw [List.getLast?_eq_getLast ht] at hc
+      simp only [Option.some.injEq] at hc
+      rw [hc] at h1
+      exact h1.symm
+    have hb2 := hb
+    rw [e, List.any_append] at hb2
+    simpa [badC_of_wsp hw] using hb2
+  unfold foldAsEwTail
+  cases lastEw <;>
+    simp only [hc, lastLine_ok hne, bind, Except.bind, pure, Except.pure, hE']
+  all_goals
+    generalize hE : (if charset = S "us-ascii" then S "utf-8" else charset) = encAs at hbody hm
+    have hch : ¬ (encAs.length + 7 + 1 ≥ maxlen) := by omega
+    simp only [hch, ↓reduceIte]
+    by_cases hw : isWsp c = true
+    · simp only [hw, ↓reduceIte]
+      obtain ⟨w, j, k, h⟩ := hbody t.dropLast (Or.inr rfl) (hdl hw) _
+      rw [h]; exact ⟨w, j, k, rfl⟩
+    · simp only [hw, Bool.false_eq_true, ↓reduceIte]
+      obtain ⟨w, j, k, h⟩ := hbody t (Or.inl rfl) hb _
+      rw [h]; exact ⟨w, j, k, rfl⟩
+
+theorem foldAsEw_plain_err (cfg : Cfg) (fuel : Nat) (toEnc : Str) (lines : List Str) (maxlen : Nat)
+    (lastEw : Option Nat) (combine : Bool) (charset : Str) (lwe : Bool)
+    (hne : lines ≠ []) (hc : lastEw = none ∨ combine = false)
+    (hb : toEnc.any (badC (charset == S "unknown-8bit")) = true)
+    (hm : (if charset = S "us-ascii" then S "utf-8" else charset).length + 20 ≤ maxlen)
+    (hf : (lines.getLast?.getD []).length + toEnc.length + 3 ≤ fuel) :
+    ∃ w j k, foldAsEw cfg fuel toEnc lines maxlen lastEw combine charset lwe =
+      .error (.uee (ueeMsg "utf-8" w j k "surrogates not allowed")) := by
+  have hte := any_ne hb
+  rw [foldAsEw_plain _ _ _ _ _ _ _ _ _ hc]
+  cases lwe with
+  | true =>
+    rw [plain_lwe _ _ _ hne]
+    exact ewTail_err _ _ _ _ _ _ _ (by simp) (by simp [List.any_append, hb]) hm (by simp; omega)
+  | false =>
+    obtain ⟨c, rest, rfl⟩ := List.exists_cons_of_ne_nil hte
+    by_cases hw : isWsp c = true
+    · rw [plain_wsp _ _ _ _ hne hw]
+      have hr : rest.any (badC (charset == S "unknown-8bit")) = true := by
+        simpa [badC_of_wsp hw] using hb
+      exact ewTail_err _ _ _ _ _ _ _ (by simp) hr hm (by simp at hf; omega)
+    · rw [plain_other _ _ _ _ (by simpa using hw)]
+      exact ewTail_err _ _ _ _ _ (c :: rest) _ hne hb hm (by omega)
+
 theorem combineRun :
     foldAsEw cfgE 100 [0xFC] [S "Subject: =?utf-8?q?=C3=A9?="] 78 (some 9) true (S "utf-8") false =
       .ok ([S "Subject: =?utf-8?q?=C3=A9=C3=BC?="], some 9) := by
@@ -763,7 +1158,7 @@ theorem combineRun :
     simp [Except.toOption]
 
 theorem foldAsEwSpec_proven : FoldAsEwSpec := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, combineRun⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, combineRun⟩
   · intro cfg fuel toEnc lines maxlen k charset lwe out r hne h
     simp only [foldAsEw, ↓reduceIte, lastLine_ok hne, bind, Except.bind, lift] at h
     cases hu : getUnstructured cfg fuel ((lines.getLast?.getD []).drop k ++ toEnc) with
@@ -805,5 +1200,10 @@ theorem foldAsEwSpec_proven : FoldAsEwSpec := by
         exact tail_ok _ _ _ _ _ _ _ (by simp) hte hs hm (by omega)
     · exact ⟨foldAsEw_plain_hpe _ _ _ _ _ _ _ _ _ hne hc ha,
         foldAsEw_plain_ok _ _ _ _ _ _ _ _ _ hne hc ha⟩
+  · intro cfg fuel toEnc t lines maxlen lastEw combine charset lwe hne hT hb hm hf
+    rcases hT with ⟨k, u, rfl, rfl, hu, rfl⟩ | ⟨hc, rfl⟩
+    · rw [foldAsEw_comb _ _ _ _ _ _ _ _ hne, hu]
+      exact ewTail_err _ _ _ _ _ _ _ (by simp) hb hm (by omega)
+    · exact foldAsEw_plain_err _ _ _ _ _ _ _ _ _ hne hc hb hm hf
 
 end PyLean.TextLibs.Email

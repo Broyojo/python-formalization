@@ -58,7 +58,9 @@ state, with `lines` not empty (it starts as `['']`, :2851) and enough fuel for t
 4. A token list that must be encoded but holds a part that may not be (an `AngleAddr`, an
    `AddrSpec`...) and is a major syntactic break is folded on its own with `part.fold`; when that
    is one line it goes on the current line or, if it does not fit, on a new line after the
-   stolen blank (:2950-2971); otherwise its parts are folded one by one.
+   stolen blank (:2950-2971); otherwise its parts are folded one by one. When `part.fold` raises
+   (e.g. `_fold_as_ew`'s `HeaderParseError` for a small `max_line_length`, or an `IndexError`),
+   that exception propagates out of the loop (:2957 is outside any `try`), whatever the lines.
 5. A token list that must be encoded and holds no such part is replaced by its parts (:2972-2976).
 6. A major syntactic break that does not fit but fits on a line of its own goes on a new line
    after the blank stolen from the current one, or, with none to steal, on a new line by itself
@@ -128,6 +130,13 @@ def RefoldWithSpec : Prop :=
             (steal lines).2 ++ [(steal lines).1 ++ enc]
           else lines.dropLast ++ [(lines.getLast?.getD []) ++ enc])
           { st with want := false, lastEw := none, lastWordIsEw := false }) ∧
+  -- 4, part.fold raising
+  (∀ (cfg : Cfg) (pol : Pol) (n : Nat) (c : LC) (ty : String) (ks : List Tok) (ds : List Defect)
+      (a : List (String × AV)) (parts : List Item) (lines : List Str) (st : WState) (e : FExc),
+    let part := Tok.node c ty ks ds a
+    ty ≠ "mime-parameters" → st.blocked = 0 → (st.want = true ∨ wantOf part = true) →
+    ks.any (fun x => !x.asEw) = true → part.synBreak = true → foldCut cfg pol n part = .error e →
+    refoldWith cfg pol (n + 1) (.t part :: parts) lines st = .error e) ∧
   -- 5
   (∀ (cfg : Cfg) (pol : Pol) (n : Nat) (c : LC) (ty : String) (ks : List Tok) (ds : List Defect)
       (a : List (String × AV)) (parts : List Item) (lines : List Str) (st : WState),
@@ -393,7 +402,7 @@ theorem encodable_dq (pol : Pol) : encodable pol.encoding [34] = true := by
   cases h : pol.utf8 <;> simp [Pol.encoding, h, encodable, S, isSurr]
 
 theorem refoldWithSpec_proven : RefoldWithSpec := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   -- 0
   · intro cfg pol n part parts lines st hty
     have hty' : (part.ty == "mime-parameters") = true := by simpa using hty
@@ -442,6 +451,16 @@ theorem refoldWithSpec_proven : RefoldWithSpec := by
       · have hfit' : ¬ (enc.length + (lines.getLast?.getD []).length > pol.maxlen) := hfit
         simp only [hfit', ↓reduceIte, pure, Except.pure, addLast, lastLine_ok hne, setLast_ok hne]
         simp [hfit, hb, bind, Except.bind]
+  -- 4, part.fold raising
+  · intro cfg pol n c ty ks ds a parts lines st e
+    dsimp only
+    intro hty hb hw hany hsb hfc
+    rw [refoldWith_step _ _ _ _ _ _ _ (by simpa [Tok.ty] using hty)]
+    have hwf : wantFull pol st (Tok.node c ty ks ds a) = true := by
+      rcases hw with h | h <;> simp [wantFull, h]
+    simp only [hwf, hb, beq_self_eq_true, Bool.and_self, ↓reduceIte]
+    unfold wantArm
+    simp only [hany, hsb, ↓reduceIte, hfc, bind, Except.bind]
   -- 5
   · intro cfg pol n c ty ks ds a parts lines st
     dsimp only

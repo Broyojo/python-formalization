@@ -106,8 +106,25 @@ def runRefoldMp (cfg : Cfg) (j : Json) : Except String Json := do
     | .ok parts => linesOut (refoldWith cfg pol fuel (parts.map .t) lines {})
   return Json.mkObj [("ok", out)]
 
+/-- A direct `_refold_with_ew(parts, lines, ...)` (`w`) or `_refold_without_ew(parts, lines, ...)`
+call on the elements of the tree the parser `pfn` reads from `v`. -/
+def runRefoldTree (cfg : Cfg) (j : Json) : Except String Json := do
+  let v ← natsJ (← field j "v")
+  let lines ← (← (← field j "lines").getArr?).toList.mapM natsJ
+  let pol : Pol := { mll := ← getNat j "mll", utf8 := ← getBool j "utf8", linesep := ← natsJ (← field j "ls") }
+  let w ← getBool j "w"
+  let n := 8 * v.length + 64
+  let tree ← parseFor cfg n (← getStr j "pfn") v
+  let fuel := 40 * (v.length + (lines.map List.length).sum) + 400
+  let out := match tree with
+    | .error e => Json.mkObj [("err", excJ e)]
+    | .ok t => linesOut (if w then refoldWith cfg pol fuel (t.kids.map .t) lines {}
+        else refoldWithout pol pol.maxlen fuel t.kids lines)
+  return Json.mkObj [("ok", out)]
+
 def runFold (fn : String) (j : Json) : Except String Json := do
   let cfg ← cfgJ j
+  if fn == "emailfold._refold_tree" then return ← runRefoldTree cfg j
   if fn == "emailfold._fold_as_ew" then return ← runFoldAsEw cfg j
   if fn == "emailfold._fold_mime_parameters" then return ← runFoldMime cfg j
   if fn == "emailfold._refold_with_ew" then return ← runRefoldMp cfg j

@@ -5149,7 +5149,8 @@ EMAIL_FOLD_WORDS = ["a", "bob", "x" * 20, "y" * 70, "z" * 100, "Bøb", "café", 
                     "a@=?utf-8?q?b=0A?=", "=?utf-8?q?x?= =?utf-8?q?y?=", "\"=?utf-8?q?a?= b\"@c", "<a@[1.2]>",
                     "g: a@b;", "1.0", "base64", "text/plain", "attachment", "<id@host>", " ", "\x85",
                     "=?utf-8?q?_?=", "\"   =?utf-8?q?_?=" + " " * 80 + "\"@c",
-                    "\"" + "a" * 80 + " =?utf-8?q?x?= b\"@c", "(=?utf-8?q?a?= " + "c" * 80 + ")"]
+                    "\"" + "a" * 80 + " =?utf-8?q?x?= b\"@c", "(=?utf-8?q?a?= " + "c" * 80 + ")",
+                    "<(\xe9) a@b>", "B\xf8b <a@b>", "x\ud800 y"]
 # Pieces of a quoted string (or comment) built whole by the generator: encoded words inside
 # quotes reach _refold_with_ew's bare-quoted-string and comment branches (:3023-3041).
 EMAIL_FOLD_QPIECES = ["a", "x" * 30, "y" * 80, " ", " " * 40, "\t", "=?utf-8?q?_?=", "=?utf-8?q?a?=",
@@ -5168,7 +5169,8 @@ EMAIL_FEW_PIECES = ["", " ", "\t", "a", "b c", "x" * 20, "y" * 70, "\xe9", "\xe9
 
 # Parameters for direct _fold_mime_parameters calls (:3143-3216) and mime-parameter values for
 # direct _refold_with_ew calls (:2923-2927).
-EMAIL_FMP_NAMES = ["a", "name", "filename", "title", "n" * 20, "n" * 60, "n" * 70, "n" * 76, "n" * 80]
+EMAIL_FMP_NAMES = ["a", "name", "filename", "title", "n" * 20, "n" * 60, "n" * 61, "n" * 62, "n" * 63,
+                   "n" * 70, "n" * 76, "n" * 80]
 EMAIL_FMP_VALUES = ["", "x", "b c", "v" * 40, "v" * 70, "v" * 100, "\xe9", "\xe9" * 30, "\u65e5\u672c" * 10,
                     "\U0001F600" * 5, "\udcff", "\udcff" * 20, "a\udcffb", "\ud800", "x\ud800\udcff",
                     "a\"b\\c", "%;= ~._-", "x\u2003", "a b " * 15]
@@ -5317,7 +5319,8 @@ class EmailFoldArea:
         ps = [[cps(r.choice(EMAIL_FMP_NAMES)), cps(r.choice(EMAIL_FMP_VALUES))] for _ in range(r.randint(0, 3))]
         lines = [r.choice(["", "To: a"]) for _ in range(r.randint(0, 1))] + [r.choice(EMAIL_FMP_LINES)]
         return {"ps": ps, "perr": r.choice([None] * 5 + ["boom"]), "lines": [cps(l) for l in lines],
-                "maxlen": r.choice([1, 5, 10, 15, 20, 25, 30, 40, 50, 60, 78, 78, 78, 100, sys.maxsize]),
+                "maxlen": r.choice([1, 5, 10, 15, 16, 17, 18, 19, 20, 22, 25, 30, 40, 50, 60, 78, 78, 78, 100,
+                                    sys.maxsize]),
                 "enc": cps(r.choice(["us-ascii", "utf-8"]))}
 
     @classmethod
@@ -5328,7 +5331,31 @@ class EmailFoldArea:
                 "lines": [cps(r.choice(["", "Content-Type: ", "x =?utf-8?q?a?=", "a" * 75]))]}
 
     @classmethod
+    def refold_tree(cls, c):
+        """A direct _refold_with_ew or _refold_without_ew call (w) on the elements of a parse tree,
+        after the given lines: reaches the own-line arm's startswith_fws sides on token lists
+        (:2884-2895, :3013-3021) and part.fold's exceptions at :2957 on any line position."""
+        pol = cls.policy(c)
+        tree = EMAIL_FOLD_PARSERS[c["pfn"]](txt(c["v"]))
+        if email_has_mp(tree):
+            return None
+        parts = list(tree)
+        lines = [txt(l) for l in c["lines"]]
+        maxlen = pol.max_line_length or sys.maxsize
+        enc = 'utf-8' if pol.utf8 else 'us-ascii'
+
+        def f():
+            if c["w"]:
+                HVP._refold_with_ew(parts, lines, maxlen, enc, policy=pol)
+            else:
+                HVP._refold_without_ew(parts, lines, maxlen, enc, policy=pol)
+            return {"r": [cps(l) for l in lines]}
+        return cls.timed(f)
+
+    @classmethod
     def fold(cls, c):
+        if c["fn"] == "emailfold._refold_tree":
+            return cls.refold_tree(c)
         if c["fn"] == "emailfold._fold_as_ew":
             return cls.fold_as_ew(c)
         if c["fn"] == "emailfold._fold_mime_parameters":
@@ -5401,6 +5428,13 @@ class EmailFoldArea:
                      "name": cps(r.choice(EMAIL_FOLD_NAMES)),
                      "mll": r.choice([0, 78, 78, 78, 10, 12, 13, 14, 15, 16, 18, 20, 22, 25, 30, 40, 60, 100]),
                      "utf8": r.random() < 0.3, "ls": cps(r.choice(["\n", "\r\n", "\r\n", "\r"]))}
+                if r.random() < 0.25:
+                    # A direct refold of the tree's elements after other text (EmailFoldSpec,
+                    # EmailFoldWith): without_ew on any tree, with_ew from any line position.
+                    last = r.choice(EMAIL_FEW_LINES + ["", "", "x" * r.randint(1, 30), "To: a,"])
+                    c.update({"fn": "emailfold._refold_tree", "pfn": fn, "w": r.random() < 0.5,
+                              "lines": [cps(l) for l in [r.choice(["", "To: a"])] * r.randint(0, 1) + [last]],
+                              "mll": r.choice([0, 78, 10, 12, 13, 16, 20, 25, 30, 40, 60])})
             table = {}
             orig = _EW.decode
 
