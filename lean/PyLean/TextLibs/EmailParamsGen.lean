@@ -177,8 +177,10 @@ theorem sortParts_eq (P : List (Nat × Nat)) : sortParts P = stableSort P := by
 
 /-! ## The reference -/
 
-/-- What `params` reads of an element (`PView`), or `none` for an element whose type does not
-end in `parameter`. -/
+/-- What `params` reads of an element (`PView`), or `none` for an element it skips: one whose
+type does not end in `parameter` (:764-765), or one whose type does but whose first element is
+not an 'attribute' (:766-767), as the `InvalidParameter` of `get_invalid_parameter` starting
+with a misplaced special or CFWS. -/
 structure PV where
   name : Str
   sec : Nat
@@ -187,7 +189,8 @@ structure PV where
   deriving Inhabited
 
 def ElemV (t : Tok) : Option PV → Prop
-  | none => endsW t.ty "parameter" = false
+  | none => endsW t.ty "parameter" = false ∨
+      ∃ c ty k0 ks ds a, t = .node c ty (k0 :: ks) ds a ∧ k0.ty ≠ "attribute"
   | some v => PView t v.name v.sec v.ext v.pv
 
 /-- Element by element, `ElemV`. -/
@@ -290,7 +293,11 @@ theorem ty_addDefect (t : Tok) (d : Defect) : (t.addDefect d).ty = t.ty := by
 
 theorem elemV_addDefect {t : Tok} {o : Option PV} (h : ElemV t o) (d : Defect) : ElemV (t.addDefect d) o := by
   cases o with
-  | none => simp only [ElemV] at h ⊢; rw [ty_addDefect]; exact h
+  | none =>
+    simp only [ElemV] at h ⊢
+    rcases h with h | ⟨c, ty, k0, ks, ds, a, rfl, hk⟩
+    · left; rw [ty_addDefect]; exact h
+    · right; exact ⟨c, ty, k0, ks, ds ++ [d], a, rfl, hk⟩
   | some v => exact view_addDefect h d
 
 theorem forall2_modify {ks : List Tok} {vs : List (Option PV)} (h : AllV ks vs) (d : Defect) :
@@ -316,6 +323,14 @@ theorem forall2_getD {ks : List Tok} {vs : List (Option PV)} (h : AllV ks vs) :
     | zero => simp at hv ⊢; subst hv; exact hx
     | succ j => simp at hv ⊢; exact ih j v (by simpa using hv)
 
+theorem group_skip_nonattr {c : LC} {ty : String} {k0 : Tok} {ks : List Tok} {ds : List Defect}
+    {a : List (String × AV)} (hk : k0.ty ≠ "attribute") (ts : List Tok) (i : Nat)
+    (acc : List (Str × List (Nat × Nat))) :
+    groupLoop (.node c ty (k0 :: ks) ds a :: ts) i acc = groupLoop ts (i + 1) acc := by
+  have : (k0.ty != "attribute") = true := by simpa using hk
+  have hty : (Tok.node c ty (k0 :: ks) ds a).ty = ty := rfl
+  cases h : endsW ty "parameter" <;> simp [groupLoop, hty, h, this]
+
 theorem groupLoop_views : ∀ {ks : List Tok} {vs : List (Option PV)}, AllV ks vs →
     ∀ (i : Nat) (acc : List (Str × List (Nat × Nat))),
     groupLoop ks i acc = .ok (((vs.zipIdx i).filterMap
@@ -325,8 +340,11 @@ theorem groupLoop_views : ∀ {ks : List Tok} {vs : List (Option PV)}, AllV ks v
     cases o with
     | none =>
       simp only [ElemV] at hx
-      rw [group_skip hx, groupLoop_views hr]
-      simp [List.zipIdx_cons]
+      rcases hx with hx | ⟨c, ty, k0, ks, ds, a, rfl, hk⟩
+      · rw [group_skip hx, groupLoop_views hr]
+        simp [List.zipIdx_cons]
+      · rw [group_skip_nonattr hk, groupLoop_views hr]
+        simp [List.zipIdx_cons]
     | some v =>
       rw [group_view hx, groupLoop_views hr]
       simp [List.zipIdx_cons, insG]
@@ -662,8 +680,9 @@ theorem names_ref (cfg : Cfg) (vs : List (Option PV)) : ∀ (ns : List Str) (ks 
 
 /-- `MimeParameters.params` (:755-827) over every parameter list: for every `_ew.decode` and
 codec (`cfg`), every `MimeParameters`-like node (any class, type, defects, attributes) whose
-elements are, each, either an element whose type does not end in `parameter` or a parameter
-described by what `params` reads of it (`PView`: an `Attribute` first whose `.value.strip()`
+elements are, each, an element `params` skips (a type not ending in `parameter`, or such a
+type with a first element that is not an 'attribute', :764-767) or a parameter described by
+what `params` reads of it (`PView`: an `Attribute` first whose `.value.strip()`
 is the name, `section_number`, `extended`, `param_value`), `list(mp.params)` yields what
 `paramsRef` gives, raises what it raises, and, when nothing is raised, leaves the defects it
 gives on the elements. `paramsRef` follows the comments rather than the loop (:757-761 "the
@@ -686,7 +705,8 @@ Then the same through `parse_mime_parameters` on 3.15.2: 'a*0=x; a*2=y; a*2=z' g
 [('a', 'x')] (a part that is not used does not count: `i += 1` before the `continue` at :796
 would give 'xz'), 'a*0=x; a*1=y; a*1=z; a*2=w' gives 'xyw', 'a*2=x; a*0=y; a*1=z' gives
 'yzx', 'a=x; a=y; a=z' gives 'x', 'a*0=x; a*0=y; a*1=z' gives 'x', 'a*1=x; a*2=y' gives '',
-'a=1; b=2; a*1=3' gives [('a', '13'), ('b', '2')]. -/
+'a=1; b=2; a*1=3' gives [('a', '13'), ('b', '2')], and '@x' (an `InvalidParameter` whose first
+element is the misplaced special '@') and 'a=1; (c)@x' give nothing for it. -/
 def MimeParamsAllLists : Prop :=
   (∀ (cfg : Cfg) (c0 : LC) (ty0 : String) (ks : List Tok) (ds0 : List Defect)
       (a0 : List (String × AV)) (vs : List (Option PV)), AllV ks vs →
@@ -700,11 +720,13 @@ def MimeParamsAllLists : Prop :=
   paramsOf cfgCaught (S "a=x; a=y; a=z") = some ([(S "a", S "x")], none) ∧
   paramsOf cfgCaught (S "a*0=x; a*0=y; a*1=z") = some ([(S "a", S "x")], none) ∧
   paramsOf cfgCaught (S "a*1=x; a*2=y") = some ([(S "a", [])], none) ∧
-  paramsOf cfgCaught (S "a=1; b=2; a*1=3") = some ([(S "a", S "13"), (S "b", S "2")], none)
+  paramsOf cfgCaught (S "a=1; b=2; a*1=3") = some ([(S "a", S "13"), (S "b", S "2")], none) ∧
+  paramsOf cfgCaught (S "@x") = some ([], none) ∧
+  paramsOf cfgCaught (S "a=1; (c)@x") = some ([(S "a", S "1")], none)
 
 theorem mimeParamsAllLists_proven : MimeParamsAllLists := by
   refine ⟨?_, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
-    by decide +kernel, by decide +kernel, by decide +kernel⟩
+    by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
   intro cfg c0 ty0 ks ds0 a0 vs h
   have := names_ref cfg vs (firstNames ((entries vs).map (·.1))) ks [] h
   unfold mimeParams
