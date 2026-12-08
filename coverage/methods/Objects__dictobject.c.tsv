@@ -116,7 +116,7 @@ Objects/dictobject.c	3066	3078	clear_embedded_values	clear_embedded_values(PyDic
 Objects/dictobject.c	3081	3124	clear_lock_held	clear_lock_held(PyObject *op)	modelled	dict-checks,dict-clear,dict-split-refines	
 Objects/dictobject.c	3127	3129	_PyDict_Clear_LockHeld	_PyDict_Clear_LockHeld(PyObject *op) {	modelled	dict-clear-wrappers	
 Objects/dictobject.c	3132	3137	PyDict_Clear	PyDict_Clear(PyObject *op)	modelled	dict-clear-wrappers	
-Objects/dictobject.c	3145	3205	_PyDict_Next	_PyDict_Next(PyObject *op, Py_ssize_t *ppos, PyObject **pkey, PyObject **pvalue, Py_hash_t *phash)	modelled	dict-next	
+Objects/dictobject.c	3145	3205	_PyDict_Next	_PyDict_Next(PyObject *op, Py_ssize_t *ppos, PyObject **pkey, PyObject **pvalue, Py_hash_t *phash)	todo		review: The old withdrawal (PyAnyDict_Check not mirrored) is fixed, but the *phash output, the only thing this function adds over PyDict_Next, is in no theorem: a _PyDict_Next returning hash 0 for every entry (pyDictNextInternal315 mapping the 4th component to 0) satisfies NextSpec.
 Objects/dictobject.c	3226	3229	PyDict_Next	PyDict_Next(PyObject *op, Py_ssize_t *ppos, PyObject **pkey, PyObject **pvalue)	modelled	dict-next	
 Objects/dictobject.c	3234	3275	_PyDict_Pop_KnownHash	_PyDict_Pop_KnownHash(PyDictObject *mp, PyObject *key, Py_hash_t hash, PyObject **result)	modelled	dict-pop-body	
 Objects/dictobject.c	3278	3311	pop_lock_held	pop_lock_held(PyObject *op, PyObject *key, PyObject **result)	modelled	dict-checks,dict-pop-body	
@@ -136,12 +136,12 @@ Objects/dictobject.c	3750	3753	frozendict_length	frozendict_length(PyObject *sel
 Objects/dictobject.c	3756	3783	_PyDict_SubscriptKnownHash	_PyDict_SubscriptKnownHash(PyObject *self, PyObject *key, Py_hash_t hash)	modelled	dict-readers-faithful,dict-subscript-body	
 Objects/dictobject.c	3786	3794	_PyDict_Subscript	_PyDict_Subscript(PyObject *self, PyObject *key)	modelled	dict-readers-faithful,dict-subscript-body	
 Objects/dictobject.c	3797	3803	_PyDict_StoreSubscript	_PyDict_StoreSubscript(PyObject *mp, PyObject *v, PyObject *w)	todo		changed-in-3.15: new function
-Objects/dictobject.c	3812	3847	keys_lock_held	keys_lock_held(PyObject *dict)	modelled	dict-keys-values-items-lists	
-Objects/dictobject.c	3850	3858	PyDict_Keys	PyDict_Keys(PyObject *dict)	modelled	dict-keys-values-items-lists	
-Objects/dictobject.c	3861	3896	values_lock_held	values_lock_held(PyObject *dict)	modelled	dict-keys-values-items-lists	
-Objects/dictobject.c	3899	3906	PyDict_Values	PyDict_Values(PyObject *dict)	modelled	dict-keys-values-items-lists	
-Objects/dictobject.c	3909	3959	items_lock_held	items_lock_held(PyObject *dict)	modelled	dict-keys-values-items-lists	
-Objects/dictobject.c	3962	3970	PyDict_Items	PyDict_Items(PyObject *dict)	modelled	dict-keys-values-items-lists	
+Objects/dictobject.c	3812	3847	keys_lock_held	keys_lock_held(PyObject *dict)	todo		review: The retry loop is mirrored in listAgain, but the allocation-failure, retry and finalizer conjuncts are stated about listAgain only; for this function only the non-dict SystemError and the quietAlloc success are pinned, so keysLockHeld315 isAny alloc := listLockHeld isAny quietAlloc Prod.fst (ignores the allocation, never raises MemoryError) passes ListsSpec.
+Objects/dictobject.c	3850	3858	PyDict_Keys	PyDict_Keys(PyObject *dict)	todo		review: Split branch now proved (old withdrawal fixed), but as for keys_lock_held the allocation-failure and retry paths are pinned only for the helper listAgain: a PyDict_Keys that calls listLockHeld with quietAlloc instead of alloc passes ListsSpec.
+Objects/dictobject.c	3861	3896	values_lock_held	values_lock_held(PyObject *dict)	todo		review: Allocation-failure, retry and finalizer conjuncts are about listAgain only; valuesLockHeld315 isAny alloc := listLockHeld isAny quietAlloc Prod.snd (never fails) passes ListsSpec.
+Objects/dictobject.c	3899	3906	PyDict_Values	PyDict_Values(PyObject *dict)	todo		review: Split branch now proved (old withdrawal fixed), but the failure paths are pinned only for listAgain: a PyDict_Values ignoring alloc (listLockHeld with quietAlloc) passes ListsSpec.
+Objects/dictobject.c	3909	3959	items_lock_held	items_lock_held(PyObject *dict)	todo		review: Allocation-failure (the list or any PyTuple_New(2)), retry and finalizer conjuncts are about listAgain only; itemsLockHeld315 isAny alloc := listLockHeld isAny quietAlloc id passes ListsSpec.
+Objects/dictobject.c	3962	3970	PyDict_Items	PyDict_Items(PyObject *dict)	todo		review: Split branch now proved (old withdrawal fixed), but the failure paths are pinned only for listAgain: a PyDict_Items ignoring alloc (listLockHeld with quietAlloc) passes ListsSpec.
 Objects/dictobject.c	3984	3988	dict_fromkeys_impl	dict_fromkeys_impl(PyTypeObject *type, PyObject *iterable, PyObject *value) /*[clinic end generated code: output=8fb98e4b10384999 input=3903715eb48b287e]*/	modelled	dict-fromkeys-frozen-stable	
 Objects/dictobject.c	3992	4005	dict_update_arg	dict_update_arg(PyObject *self, PyObject *arg)	modelled	dict-update-arg-routes	
 Objects/dictobject.c	4008	4028	dict_update_common	dict_update_common(PyObject *self, PyObject *args, PyObject *kwds, const char *methname)	modelled	dict-update-body	
@@ -281,7 +281,7 @@ Objects/dictobject.c	8225	8239	PyDict_ClearWatcher	PyDict_ClearWatcher(int watch
 Objects/dictobject.c	8242	8251	dict_event_name	dict_event_name(PyDict_WatchEvent event) {	modelled	dict-send-event	
 Objects/dictobject.c	8254	8277	_PyDict_SendEvent	_PyDict_SendEvent(int watcher_bits, PyDict_WatchEvent event, PyDictObject *mp, PyObject *key, PyObject *value)	modelled	dict-send-event	
 Objects/dictobject.c	8281	8297	_PyObject_InlineValuesConsistencyCheck	_PyObject_InlineValuesConsistencyCheck(PyObject *obj)	excluded		no-behaviour: debug-only, compiled out or only asserts in release builds
-Objects/dictobject.c	8303	8311	frozendict_getnewargs	frozendict_getnewargs(PyObject *op, PyObject *Py_UNUSED(dummy))	modelled	dict-frozendict-getnewargs	
+Objects/dictobject.c	8303	8311	frozendict_getnewargs	frozendict_getnewargs(PyObject *op, PyObject *Py_UNUSED(dummy))	todo		review: GetnewargsSpec covers only an exact frozendict (.exact fd), not a documented precondition: a frozendict subclass, pickled through the same method, reaches the .other route, so a frozendictGetnewargs returning .error memoryError for every .other argument passes; the 1-tuple of Py_BuildValue is also not modelled.
 Objects/dictobject.c	8342	8360	frozendict_repr	frozendict_repr(PyObject *self)	modelled	dict-repr-body	
 Objects/dictobject.c	8363	8366	_shuffle_bits	_shuffle_bits(Py_uhash_t h)	modelled	dict-frozendict-hash-body,dict-frozendict-hash-frozenset	
 Objects/dictobject.c	8371	8398	frozendict_pair_hash	frozendict_pair_hash(Py_hash_t key_hash, PyObject *value)	modelled	dict-frozendict-hash-body,dict-frozendict-hash-frozenset,dict-frozendict-pair-is-tuple	
