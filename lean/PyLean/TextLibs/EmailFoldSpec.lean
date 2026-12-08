@@ -84,7 +84,12 @@ def IsValTerm (p : Tok) : Prop := ∃ s ty ds, p = .term .val s ty ds ∧ ty ≠
 * a terminal that does not fit goes on a new line after the stolen blank, or on a new line by
   itself when it starts with folding white space, and is appended to the current line only when
   neither holds (:2884-2890 and the give-up arm :2896-2902, `or part.startswith_fws()` at :2899).
-  The two arms agree on a terminal, so one statement covers both. -/
+  The two arms agree on a terminal, so one statement covers both.
+* (8) every part that fits on the current line, whatever its kind (a token list, a
+  `WhiteSpaceTerminal`, a `ValueTerminal`), and whose text encodes in the policy's encoding or
+  which carries an `UndecodableBytesDefect`, is appended to the current line as `str(part)`
+  (:2878-2880), and the loop goes on with the remaining parts: it is not unpacked, and not
+  written on a new line. -/
 def RefoldWithoutSpec : Prop :=
   (∀ (pol : Pol) (maxlen fuel : Nat) (ps : List Tok) (lines : List Str),
     lines ≠ [] → ps.length < fuel → (∀ p ∈ ps, IsValTerm p) →
@@ -130,7 +135,13 @@ def RefoldWithoutSpec : Prop :=
     refoldWithout pol maxlen (n + 1) (part :: parts) lines =
       refoldWithout pol maxlen n parts
         (if (steal lines).1 ≠ [] ∨ b = true then (steal lines).2 ++ [(steal lines).1 ++ part.str]
-         else lines.dropLast ++ [(lines.getLast?.getD []) ++ part.str]))
+         else lines.dropLast ++ [(lines.getLast?.getD []) ++ part.str])) ∧
+  -- 8
+  (∀ (pol : Pol) (maxlen n : Nat) (part : Tok) (parts : List Tok) (lines : List Str),
+    lines ≠ [] → (encodable pol.encoding part.str = true ∨ undecodable part = true) →
+    part.str.length + (lines.getLast?.getD []).length ≤ maxlen →
+    refoldWithout pol maxlen (n + 1) (part :: parts) lines =
+      refoldWithout pol maxlen n parts (lines.dropLast ++ [(lines.getLast?.getD []) ++ part.str]))
 
 theorem lastLine_ok {lines : List Str} (h : lines ≠ []) :
     lastLine lines = .ok (lines.getLast?.getD []) := by
@@ -173,7 +184,7 @@ theorem encodable_utf8_false {s : Str} (h : encodable (S "utf-8") s = false) :
   exact h
 
 theorem refoldWithoutSpec_proven : RefoldWithoutSpec := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro pol maxlen fuel ps
     induction ps generalizing fuel with
     | nil =>
@@ -279,6 +290,16 @@ theorem refoldWithoutSpec_proven : RefoldWithoutSpec := by
     | cons x w =>
       simp [hce, lastLine_ok hne, bind, Except.bind, pure, Except.pure, h1, hst, newlineOr] <;>
         split <;> simp_all
+  -- 8
+  · intro pol maxlen n part parts lines hne he hfit
+    have hce : checkEncode pol part part.str = .ok () := by
+      rcases he with h | h
+      · simp only [checkEncode, h, ↓reduceIte]; rfl
+      · simp only [checkEncode, h, Bool.true_or, ↓reduceIte]
+        split <;> rfl
+    conv => lhs; unfold refoldWithout
+    simp only [hce, lastLine_ok hne, bind, Except.bind, pure, Except.pure, hfit, ↓reduceIte,
+      setLast_ok hne]
 
 /-! ## `_fold_as_ew`: no empty encoded word -/
 

@@ -55,6 +55,13 @@ state, with `lines` not empty (it starts as `['']`, :2851) and enough fuel for t
 3. A terminal whose text does not encode (or carries an `UndecodableBytesDefect`) is written by
    `_fold_as_ew` with charset `utf-8` (or `unknown-8bit`), combining with the previous encoded
    word only as `lastEwFor` allows (:2936-2947, :2977-2997).
+3b. A terminal that may be encoded and whose text encodes in the policy's encoding, but which
+   wants encoding (it holds CR or LF, :2934-2935; it is `ptext` or holds `vtext` and holds a
+   special, :2931-2932; or `want_encoding` is carried over from a part written inside a block),
+   is written by `_fold_as_ew` with charset = the policy's encoding (:2937-2938, :2977-2997), not
+   appended as text. Two runs: `ValueTerminal('a\nb', 'vtext')` and
+   `ValueTerminal('a\rb', 'atext')` after `To: x` give `To: x=?utf-8?q?a=0Ab?=` and
+   `To: x=?utf-8?q?a=0Db?=`.
 4. A token list that must be encoded but holds a part that may not be (an `AngleAddr`, an
    `AddrSpec`...) and is a major syntactic break is folded on its own with `part.fold`; when that
    is one line it goes on the current line or, if it does not fit, on a new line after the
@@ -114,6 +121,23 @@ def RefoldWithSpec : Prop :=
             st.lastWordIsEw
           refoldWith cfg pol n parts ls
             { st with lastEw := le, lastWordIsEw := true, lastCharset := some cs, want := false })) ∧
+  -- 3b
+  (∀ (cfg : Cfg) (pol : Pol) (n : Nat) (c : TC) (s : Str) (ty : String) (ds : List Defect)
+      (parts : List Item) (lines : List Str) (st : WState),
+    let part := Tok.term c s ty ds
+    ty ≠ "mime-parameters" → part.asEw = true → st.blocked = 0 →
+    encodable pol.encoding part.str = true → (st.want = true ∨ wantOf part = true) →
+    refoldWith cfg pol (n + 1) (.t part :: parts) lines st =
+      (do let (ls, le) ← foldAsEw cfg n part.str lines pol.maxlen (lastEwFor st pol.encoding)
+            part.ewCombine pol.encoding st.lastWordIsEw
+          refoldWith cfg pol n parts ls
+            { st with lastEw := le, lastWordIsEw := true, lastCharset := some pol.encoding,
+                      want := false })) ∧
+  -- 3b, two runs
+  ((refoldWith cfgCaught polDefault 20 [.t (VT (S "a\nb") "vtext")] [S "To: x"] {}).toOption =
+      some [S "To: x=?utf-8?q?a=0Ab?="] ∧
+    (refoldWith cfgCaught polDefault 20 [.t (VT (S "a\rb") "atext")] [S "To: x"] {}).toOption =
+      some [S "To: x=?utf-8?q?a=0Db?="]) ∧
   -- 4
   (∀ (cfg : Cfg) (pol : Pol) (n : Nat) (c : LC) (ty : String) (ks : List Tok) (ds : List Defect)
       (a : List (String × AV)) (parts : List Item) (lines : List Str) (st : WState) (enc : Str),
@@ -402,7 +426,7 @@ theorem encodable_dq (pol : Pol) : encodable pol.encoding [34] = true := by
   cases h : pol.utf8 <;> simp [Pol.encoding, h, encodable, S, isSurr]
 
 theorem refoldWithSpec_proven : RefoldWithSpec := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   -- 0
   · intro cfg pol n part parts lines st hty
     have hty' : (part.ty == "mime-parameters") = true := by simpa using hty
@@ -428,6 +452,20 @@ theorem refoldWithSpec_proven : RefoldWithSpec := by
     simp only [hwf, hb, beq_self_eq_true, Bool.and_self, ↓reduceIte, hcs]
     unfold wantArm lastEwFor
     simp only [hew, ↓reduceIte, hb]
+  -- 3b
+  · intro cfg pol n c s ty ds parts lines st
+    dsimp only
+    intro hty hew hb he hw
+    rw [refoldWith_step _ _ _ _ _ _ _ (by simpa [Tok.ty] using hty)]
+    have hwf : wantFull pol st (Tok.term c s ty ds) = true := by
+      rcases hw with h | h <;> simp [wantFull, h]
+    have hcs : charsetOf pol (Tok.term c s ty ds) = pol.encoding := by
+      simp [charsetOf, he]
+    simp only [hwf, hb, beq_self_eq_true, Bool.and_self, ↓reduceIte, hcs]
+    unfold wantArm lastEwFor
+    simp only [hew, ↓reduceIte, hb]
+  -- 3b, two runs
+  · exact ⟨by decide +kernel, by decide +kernel⟩
   -- 4
   · intro cfg pol n c ty ks ds a parts lines st enc
     dsimp only
