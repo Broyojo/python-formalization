@@ -1,0 +1,66 @@
+id: textlibs-email-fold-missing-fws
+title: "email: folding a non-ASCII display name after a comma with no space starts a line without whitespace; as_string() raises HeaderWriteError"
+priority: P3
+kind: crash
+module: textlibs
+files: [Lib/email/_header_value_parser.py]
+functions: ["_refold_with_ew", "_steal_trailing_WSP_if_exists", "_fold_as_ew", "_refold_parse_tree"]
+summary: |
+  `_refold_with_ew` folds a part that must be encoded and has an element that may not be an
+  encoded word (here the NameAddr, whose AngleAddr may not) on its own; if the result fits on a
+  line but not on the current one, it starts a new line with whatever whitespace
+  `_steal_trailing_WSP_if_exists` took from the previous line, and when there is none it starts
+  the line with no whitespace at all (:2961-2965, which carries the comment "XXX what if
+  encoded_part has no leading FWS?"). `To: x@yyy...,Bøb <a@b>` (no space after the comma, the
+  first address long enough) folds to '...,\n=?utf-8?q?B=C3=B8b?= <a@b>\n': the second line is not
+  a continuation line. The generator's check then raises HeaderWriteError from as_string(),
+  as_bytes() and smtplib.send_message for a header value with no CR or LF; with
+  verify_generated_headers=False the line is written as is.
+likelihood: |
+  Low-medium: a comma without a following space is legal and common in machine-written address
+  lists, and any non-ASCII (or otherwise encoded) display name after a long first address hits it.
+maybe_intended: |
+  No: the XXX comment marks it as unhandled, and BaseHeader.fold promises a folded header.
+reproducer: |
+  from email import policy
+  from email.errors import HeaderWriteError
+  from email.message import EmailMessage
+  v = 'x@' + 'y' * 66 + ',Bøb <a@b>'      # two addresses, no space after the comma
+  m = EmailMessage(policy=policy.default)
+  m['To'] = v
+  m.set_content('x')
+  folded = policy.default.fold('To', m._headers[0][1])
+  print(repr(folded[-40:]))
+  try:
+      m.as_string()
+      err = None
+  except HeaderWriteError as e:
+      err = str(e)
+  print(err and err[:60])
+  # with the check off, the second address starts a line of its own, unfolded
+  raw = m.as_string(policy=policy.default.clone(verify_generated_headers=False))
+  print(repr(raw.split('\n')[1]))
+  if folded.endswith(',\n=?utf-8?q?B=C3=B8b?= <a@b>\n') and err and err.startswith('folded header contains newline'):
+      print('REPRODUCED textlibs-email-fold-missing-fws')
+expected: |
+  '...,\n =?utf-8?q?B=C3=B8b?= <a@b>' (a leading space on the new line), as for 'Bob <a@b>',
+  which folds to '...,Bob\n <a@b>'.
+observed: |
+  python3 3.15.2: HeaderWriteError("folded header contains newline: ..."). REPRODUCED.
+  main 3.16.0a2+dev (c76d734): the same. REPRODUCED.
+promised_by: |
+  Lib/email/headerregistry.py:226-238 (BaseHeader.fold folds "according to RFC5322 rules");
+  RFC 5322 2.2.3 (a folded line continues with WSP).
+cause: |
+  Lib/email/_header_value_parser.py:2961-2965: `lines.append(newline)` with newline == '' when the
+  previous line has no trailing whitespace; the parts before (the ListSeparator) carry none.
+possible_fix: |
+  `lines.append(newline or ' ')`, as _fold_as_ew does at :3121, or skip the move when
+  `encoded_part` does not start with whitespace.
+duplicates: |
+  Not found. Related: gh-142006 (closed; extra newline from _steal_trailing_WSP_if_exists), open
+  gh-159621 (IndexError in startswith_fws). Not in bugforge. Queries (gh search issues/prs --repo
+  python/cpython): HeaderWriteError display name; HeaderWriteError folded header contains newline;
+  folded header contains newline; email fold no leading whitespace continuation; email address
+  comma without space non-ascii fold; what if encoded_part has no leading FWS.
+lean: lean/PyLean/TextLibs/EmailFoldProps.lean (FoldContinuationFws, foldContinuationFws_refuted)

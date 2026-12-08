@@ -1,0 +1,111 @@
+id: textlibs-email-fold-bare-lf
+title: "email: folding an address header writes a bare LF before the final CRLF, which verify_generated_headers lets through"
+priority: P2
+kind: wrong-result
+module: textlibs
+files: [Lib/email/_header_value_parser.py, Lib/email/generator.py, Lib/email/policy.py]
+functions: ["_refold_parse_tree", "_refold_with_ew", "_refold_without_ew", "TokenList.fold"]
+summary: |
+  When an address header part must be encoded (its text holds CR or LF, specials in a vtext, or
+  non-ASCII) and one of its elements may not be an encoded word (an AddrSpec, LocalPart, Domain,
+  AngleAddr, ...), `_refold_with_ew` folds the whole part on its own and keeps the result as is
+  when it "fits on a single line", which it decides with `policy.linesep not in encoded_part`
+  (:2958). A part whose text ends in a bare LF passes that test under any policy whose linesep is
+  '\r\n' (SMTP, SMTPUTF8, and every flatten(linesep='\r\n'), which smtplib.send_message uses), so
+  the folded header is 'To: a@b\n\r\n'. The generator's check (generator.py:229-236) strips the final
+  linesep before searching for a newline not followed by whitespace, so an LF right before it is
+  never seen. Three ways in: an encoded word in the domain whose text ends in a newline
+  ('a@=?utf-8?q?b=0A?=', which has no CR or LF at all), the same header read from a parsed
+  message and copied, and a value ending in '\n', which `header_store_parse` accepts because it
+  checks `len(value.splitlines()) > 1` (policy.py:150).
+likelihood: |
+  Medium. Any program that copies or re-sends headers of received mail with the modern policy
+  through smtplib.send_message writes what the sender put in an encoded word. A receiver that
+  takes a bare LF as a line end (many MTAs normalise bare LF to CRLF) sees an empty line after
+  To:, so every later header becomes body text. With an LF reader the reproducer loses Subject.
+maybe_intended: |
+  No. verify_generated_headers exists to refuse a header "that is improperly folded or
+  delimited, such that it would be parsed as multiple headers or joined with adjacent data"
+  (Doc/library/email.policy.rst), and header_store_parse promises a ValueError for CR or LF.
+reproducer: |
+  import email, io
+  from email import policy, generator
+  from email.message import EmailMessage
+
+  def wire(m):
+      # What smtplib.send_message does (Lib/smtplib.py:985): flatten with linesep='\r\n'.
+      # verify_generated_headers is on (the default) and does not object.
+      buf = io.BytesIO()
+      generator.BytesGenerator(buf).flatten(m, linesep='\r\n')
+      return buf.getvalue()
+
+  # 1. A header value with no CR or LF at all: an encoded word in the domain decodes to 'b\n'.
+  m = EmailMessage(policy=policy.default)
+  m['To'] = 'a@=?utf-8?q?b=0A?='
+  m['Subject'] = 'hello'
+  m.set_content('body')
+  w1 = wire(m)
+  print(repr(w1[:40]))
+  print(repr(policy.SMTP.fold('To', m._headers[0][1])))
+
+  # 2. The same header arriving in a parsed message and copied into a new one.
+  src = b'To: a@=?utf-8?q?b=0A?=\r\nSubject: hi\r\n\r\nbody\r\n'
+  old = email.message_from_bytes(src, policy=policy.default)
+  new = EmailMessage(policy=policy.default)
+  new['To'] = old['To']
+  new['Subject'] = old['Subject']
+  w2 = wire(new)
+  print(repr(w2[:40]))
+
+  # 3. A trailing '\n' passes msg[h] = v, which checks len(value.splitlines()) > 1.
+  m3 = EmailMessage(policy=policy.default)
+  m3['To'] = 'victim@example.com\n'
+  m3['Subject'] = 'hello'
+  w3 = wire(m3)
+  print(repr(w3[:48]))
+
+  # A reader that takes a bare LF as a line end sees the header block end after To:.
+  lost = [email.message_from_bytes(w.replace(b'\r\n', b'\n'), policy=policy.default)['Subject'] for w in (w1, w2, w3)]
+  print('Subject seen by an LF reader:', lost)
+  if (w1.startswith(b'To: a@b\n\r\nSubject') and w2.startswith(b'To: a@b\n\r\nSubject')
+          and w3.startswith(b'To: victim@example.com\n\r\nSubject') and lost == [None, None, None]):
+      print('REPRODUCED textlibs-email-fold-bare-lf')
+expected: |
+  The decoded newline re-encoded (as the default policy, whose linesep is '\n', does:
+  'To: a@=?utf-8?q?b=0A?=' style output), or HeaderWriteError; and msg[h] = v raising ValueError
+  for a value ending in '\n'.
+observed: |
+  python3 3.15.2: b'To: a@b\n\r\nSubject: hello\r\n...' for all three, and Subject disappears for a
+  reader that takes LF as a line end. REPRODUCED.
+  main 3.16.0a2+dev (c76d734): the same. REPRODUCED.
+promised_by: |
+  Lib/email/headerregistry.py:236-238 (BaseHeader.fold: "The returned value is an ASCII-only
+  string possibly containing linesep characters, and ending with a linesep character");
+  Doc/library/email.policy.rst, verify_generated_headers; Lib/email/policy.py:141-144
+  (header_store_parse: "a ValueError is raised if the input value contains CR or LF characters").
+cause: |
+  Lib/email/_header_value_parser.py:2956-2967: the single-line test is `policy.linesep not in
+  encoded_part`, not "no CR and no LF in encoded_part"; :2858-2903 (_refold_without_ew, used for
+  the AddrSpec) writes the part's text, decoded encoded words included, without looking for
+  newlines. Lib/email/generator.py:234 searches `folded.removesuffix(linesep)` with
+  r'\r\n[^ \t]|\r[^ \n\t]|\n[^ \t]', which needs a character after the LF. policy.py:150 uses
+  splitlines, which does not count a final line break.
+possible_fix: |
+  Test `NLSET.isdisjoint(encoded_part)` at :2958 (and fall through to the per-element folding,
+  which encodes the newline); in the generator, reject any CR or LF in `folded[:-len(linesep)]`
+  that is not part of linesep followed by space or tab; in header_store_parse, reject any '\r' or
+  '\n' in the value.
+duplicates: |
+  Not found. Related, fixed: gh-121650 / CVE-2024-6923 (newlines in parsed headers; added
+  verify_generated_headers), gh-144125 (BytesGenerator), gh-132105 (duplicate of 121650),
+  gh-142006 (extra newline in address headers, fixed in _steal_trailing_WSP_if_exists). Open
+  gh-76787 is about email.header's _embedded_header regex. Not in bugforge. Queries (gh search
+  issues/prs --repo python/cpython): email header injection newline; verify_generated_headers;
+  email fold linesep newline; trailing newline header value email; HeaderWriteError; email address
+  header bare LF; email splitlines header value trailing newline; header_store_parse newline;
+  email policy SMTP newline fold; _refold_parse_tree linesep; header injection; CVE-2024-6923;
+  bare LF email; linefeed header email; Header values may not contain linefeed; email newline
+  address; email CRLF folding; email trailing newline; smtplib bare LF; email domain newline;
+  email header newline; email linesep encoded_part; verify_generated_headers bypass; email bare
+  newline; email newline; email header CR LF; email policy linefeed; header_store_parse; 22233.
+lean: lean/PyLean/TextLibs/EmailFoldProps.lean (FoldNoBareNewline, foldNoBareNewline_refuted)

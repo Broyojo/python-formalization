@@ -5127,6 +5127,123 @@ class EmailFramesArea:
         return {"ok": {"t": email_tok_j(t), "rest": cps(rest), "s": s, "c": cont}}
 
 
+import email.policy as _EPOL  # noqa: E402
+import signal as _signal  # noqa: E402
+
+EMAIL_FOLD_PARSERS = {
+    "get_unstructured": HVP.get_unstructured,
+    "get_address_list": lambda v: HVP.get_address_list(v)[0],
+    "parse_message_id": HVP.parse_message_id,
+    "parse_message_ids": HVP.parse_message_ids,
+    "parse_mime_version": HVP.parse_mime_version,
+    "parse_content_transfer_encoding_header": HVP.parse_content_transfer_encoding_header,
+    "parse_content_type_header": HVP.parse_content_type_header,
+    "parse_content_disposition_header": HVP.parse_content_disposition_header,
+}
+EMAIL_FOLD_NAMES = ["Subject", "To", "Cc", "From", "Message-ID", "References", "MIME-Version",
+                    "Content-Type", "X", "X-A-Rather-Long-Header-Name-For-Folding"]
+EMAIL_FOLD_WORDS = ["a", "bob", "x" * 20, "y" * 70, "z" * 100, "Bøb", "café", "日本",
+                    "\U0001F600", "\udcff", "\udcffx", "\x00", "\n", "\r", "\r\n", "=?utf-8?q?b=0A?=",
+                    "=?utf-8?q?a?=", "=?utf-8?b?w7g=?=", "=?unknown-8bit?q?=FF?=", "\"q s\"", "\"a\\\"b\"",
+                    "(c)", "(a (b))", "(", "<a@b>", "a@b", "x@y.z", ",", ", ", ";", ":", "\t", " ", "  ",
+                    "a@=?utf-8?q?b=0A?=", "=?utf-8?q?x?= =?utf-8?q?y?=", "\"=?utf-8?q?a?= b\"@c", "<a@[1.2]>",
+                    "g: a@b;", "1.0", "base64", "text/plain", "attachment", "<id@host>", " ", "\x85"]
+
+
+class _FoldHang(Exception):
+    pass
+
+
+def _fold_alarm(*a):
+    raise _FoldHang()
+
+
+@area("emailfold", 4)
+class EmailFoldArea:
+    """BaseHeader.fold of a parse tree (_refold_parse_tree and below; TextLibs/EmailFold.lean)."""
+
+    @staticmethod
+    def policy(c):
+        return _EPOL.default.clone(max_line_length=c["mll"] or None, utf8=c["utf8"],
+                                   linesep=txt(c["ls"]))
+
+    @staticmethod
+    def header(name, tree):
+        h = HVP.Header([HVP.HeaderLabel([HVP.ValueTerminal(name, 'header-name'),
+                                         HVP.ValueTerminal(':', 'header-sep')])])
+        if tree:
+            h.append(HVP.CFWSList([HVP.WhiteSpaceTerminal(' ', 'fws')]))
+        h.append(tree)
+        return h
+
+    @classmethod
+    def fold(cls, c):
+        tree = EMAIL_FOLD_PARSERS[c["fn"][10:]](txt(c["v"]))
+        if email_has_mp(tree):
+            return None
+        h = cls.header(txt(c["name"]), tree)
+        old = _signal.signal(_signal.SIGALRM, _fold_alarm)
+        _signal.setitimer(_signal.ITIMER_REAL, 0.25)
+        try:
+            try:
+                return {"f": cps(h.fold(policy=cls.policy(c)))}
+            except _FoldHang:
+                return {"hang": True}
+            except MemoryError:
+                return {"hang": True}
+            except Exception as e:
+                return {"err": email_exc_j(e)}
+        finally:
+            _signal.setitimer(_signal.ITIMER_REAL, 0)
+            _signal.signal(_signal.SIGALRM, old)
+
+    @classmethod
+    def gen(cls, r):
+        while True:
+            fn = r.choice(list(EMAIL_FOLD_PARSERS) + ["get_unstructured", "get_address_list"] * 3)
+            if r.random() < 0.5:
+                v = "".join(r.choice(EMAIL_FOLD_WORDS) + r.choice(["", " ", ",", ", ", " "])
+                            for _ in range(r.randint(1, 8)))
+            else:
+                v = email_text(r, r.choice([3, 6, 10, 16]))
+            c = {"mod": "textlibs", "fn": "emailfold." + fn, "v": cps(v), "maxd": 4300,
+                 "name": cps(r.choice(EMAIL_FOLD_NAMES)),
+                 "mll": r.choice([0, 78, 78, 78, 10, 12, 13, 14, 15, 16, 18, 20, 22, 25, 30, 40, 60, 100]),
+                 "utf8": r.random() < 0.3, "ls": cps(r.choice(["\n", "\r\n", "\r\n", "\r"]))}
+            table = {}
+            orig = _EW.decode
+
+            def rec(s):
+                try:
+                    out = orig(s)
+                except (ValueError, KeyError):
+                    table.setdefault(s, {"caught": 0})
+                    raise
+                except Exception as e:
+                    table.setdefault(s, {"raise": [type(e).__name__, cps(str(e))]})
+                    raise
+                text, charset, lang, defects = out
+                table.setdefault(s, {"ok": [cps(text), cps(charset), cps(lang),
+                                            [email_defect_j(d) for d in defects]]})
+                return out
+            _EW.decode = rec
+            try:
+                try:
+                    out = cls.fold(c)
+                except Exception:
+                    out = None
+            finally:
+                _EW.decode = orig
+            if out is None:
+                continue
+            c["dec"] = [[cps(k), o] for k, o in table.items()]
+            return c
+
+    @classmethod
+    def run(cls, c):
+        return {"ok": cls.fold(c)}
+
+
 # ---- plist -----------------------------------------------------------------
 
 import datetime as _pl_dt  # noqa: E402

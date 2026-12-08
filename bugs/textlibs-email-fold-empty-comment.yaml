@@ -1,0 +1,48 @@
+id: textlibs-email-fold-empty-comment
+title: "email: folding an address header with an empty comment raises IndexError (duplicate of gh-159621)"
+priority: P3
+kind: crash
+module: textlibs
+files: [Lib/email/_header_value_parser.py]
+functions: ["TokenList.startswith_fws", "_refold_with_ew"]
+summary: |
+  An unclosed '(' after a word parses as an empty Comment at the head of a CFWSList. When that
+  part does not fit on the current line and the line has no trailing whitespace,
+  `_refold_with_ew` asks `part.startswith_fws()` (:3015-3016), and `TokenList.startswith_fws`
+  returns `self[0].startswith_fws()` (:157-158), which indexes the empty comment: IndexError
+  from as_string(), as_bytes() and smtplib.send_message for `Reply-To: WWW...W(`.
+likelihood: |
+  Low-medium: a stray '(' in an address header of more than one line's length.
+maybe_intended: |
+  No.
+reproducer: |
+  from email import policy
+  from email.message import EmailMessage
+  m = EmailMessage(policy=policy.default)
+  m['Reply-To'] = 'W' * 76 + '('          # an unclosed comment after a long word
+  try:
+      m.as_string()
+      err = None
+  except IndexError as e:
+      err = str(e)
+  print(err)
+  if err == 'list index out of range':
+      print('REPRODUCED textlibs-email-fold-empty-comment')
+expected: |
+  A folded header (the comment written as '()').
+observed: |
+  python3 3.15.2: IndexError('list index out of range'). REPRODUCED.
+  main 3.16.0a2+dev (c76d734): the same. REPRODUCED.
+promised_by: |
+  Lib/email/headerregistry.py:226-238 (BaseHeader.fold returns the folded header).
+cause: |
+  Lib/email/_header_value_parser.py:157-158: `self[0]` on an empty TokenList.
+possible_fix: |
+  `return bool(self) and self[0].startswith_fws()`, as PR gh-159622 does.
+duplicates: |
+  Duplicate of gh-159621 (open; "email: IndexError when folding address headers containing empty
+  comments"), with PR gh-159622 (open). Not in bugforge. Queries (gh search issues/prs --repo
+  python/cpython): startswith_fws IndexError; email fold IndexError; IndexError list index out of
+  range email header comment; email unclosed comment fold; email header parenthesis IndexError;
+  as_string IndexError; startswith_fws.
+lean: lean/PyLean/TextLibs/EmailFoldProps.lean (FoldNoIndexError, foldNoIndexError_refuted)

@@ -7,10 +7,10 @@ Lib/email/_header_value_parser.py	142	143	TokenList.__str__	__str__(self)	modell
 Lib/email/_header_value_parser.py	145	147	TokenList.__repr__	__repr__(self)	todo		
 Lib/email/_header_value_parser.py	150	151	TokenList.value	value(self)	modelled	textlibs-email-unstructured	
 Lib/email/_header_value_parser.py	154	155	TokenList.all_defects	all_defects(self)	todo		
-Lib/email/_header_value_parser.py	157	158	TokenList.startswith_fws	startswith_fws(self)	todo		
+Lib/email/_header_value_parser.py	157	158	TokenList.startswith_fws	startswith_fws(self)	modelled	textlibs-email-fold-empty-comment	
 Lib/email/_header_value_parser.py	163	167	TokenList.comments	comments(self)	todo		
 Lib/email/_header_value_parser.py	169	175	TokenList.contains_token_type	contains_token_type(self, *token_types)	todo		changed-in-3.15: new function
-Lib/email/_header_value_parser.py	177	178	TokenList.fold	fold(self, *, policy)	todo		
+Lib/email/_header_value_parser.py	177	178	TokenList.fold	fold(self, *, policy)	modelled	textlibs-email-fold-bare-lf	
 Lib/email/_header_value_parser.py	180	181	TokenList.pprint	pprint(self, indent='')	todo		
 Lib/email/_header_value_parser.py	183	184	TokenList.ppstr	ppstr(self, indent='')	todo		
 Lib/email/_header_value_parser.py	186	201	TokenList._pp	_pp(self, indent='')	todo		
@@ -144,9 +144,9 @@ Lib/email/_header_value_parser.py	2687	2701	_find_mime_parameters	_find_mime_par
 Lib/email/_header_value_parser.py	2703	2757	parse_content_type_header	parse_content_type_header(value)	modelled	textlibs-email-param-extended-marker-at-end	
 Lib/email/_header_value_parser.py	2759	2787	parse_content_disposition_header	parse_content_disposition_header(value)	modelled	textlibs-email-disposition-extended-marker-at-end	
 Lib/email/_header_value_parser.py	2789	2818	parse_content_transfer_encoding_header	parse_content_transfer_encoding_header(value)	todo		
-Lib/email/_header_value_parser.py	2836	2844	_steal_trailing_WSP_if_exists	_steal_trailing_WSP_if_exists(lines)	todo		
-Lib/email/_header_value_parser.py	2847	2856	_refold_parse_tree	_refold_parse_tree(parse_tree, *, policy)	todo		changed-in-3.15:
-Lib/email/_header_value_parser.py	2858	2903	_refold_without_ew	_refold_without_ew(parse_tree, lines, maxlen, encoding, *, policy)	todo		changed-in-3.15: new function
-Lib/email/_header_value_parser.py	2906	3063	_refold_with_ew	_refold_with_ew(parse_tree, lines, maxlen, encoding, *, policy)	todo		changed-in-3.15: new function
-Lib/email/_header_value_parser.py	3065	3141	_fold_as_ew	_fold_as_ew(to_encode, lines, maxlen, last_ew, ew_combine_allowed, charset, last_word_is_ew)	todo		
+Lib/email/_header_value_parser.py	2836	2844	_steal_trailing_WSP_if_exists	_steal_trailing_WSP_if_exists(lines)	modelled	textlibs-email-fold-missing-fws	
+Lib/email/_header_value_parser.py	2847	2856	_refold_parse_tree	_refold_parse_tree(parse_tree, *, policy)	modelled	textlibs-email-fold-bare-lf,textlibs-email-fold-missing-fws	
+Lib/email/_header_value_parser.py	2858	2903	_refold_without_ew	_refold_without_ew(parse_tree, lines, maxlen, encoding, *, policy)	modelled	textlibs-email-fold-bare-lf	
+Lib/email/_header_value_parser.py	2906	3063	_refold_with_ew	_refold_with_ew(parse_tree, lines, maxlen, encoding, *, policy)	modelled	textlibs-email-fold-bare-lf,textlibs-email-fold-empty-comment,textlibs-email-fold-missing-fws	
+Lib/email/_header_value_parser.py	3065	3141	_fold_as_ew	_fold_as_ew(to_encode, lines, maxlen, last_ew, ew_combine_allowed, charset, last_word_is_ew)	modelled	textlibs-email-fold-missing-fws	
 Lib/email/_header_value_parser.py	3143	3216	_fold_mime_parameters	_fold_mime_parameters(part, lines, maxlen, encoding)	todo		

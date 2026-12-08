@@ -12,7 +12,7 @@ import PyLean.TextLibs.DifflibDiff
 import PyLean.TextLibs.EtreeDiff
 import PyLean.TextLibs.UrlDiff
 import PyLean.TextLibs.TomlDiff
-import PyLean.TextLibs.EmailDiff
+import PyLean.TextLibs.EmailFoldDiff
 import PyLean.TextLibs.PlistDiff
 import PyLean.TextLibs.SimpleQueueDiff
 
@@ -42,6 +42,7 @@ def run (fn : String) (j : Json) : Except String Json :=
   else if fn.startsWith "toml." then Toml.run fn j
   else if fn.startsWith "email." then Email.run fn j
   else if fn.startsWith "emailfr." then Email.runFrames j
+  else if fn.startsWith "emailfold." then Email.runFold fn j
   else if fn.startsWith "plist." then Plist.run fn j
   else if fn.startsWith "sq." then SQ.run fn j
   else throw s!"unknown fn {fn}"

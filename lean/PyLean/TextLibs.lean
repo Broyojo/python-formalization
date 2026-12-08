@@ -51,6 +51,8 @@ import PyLean.TextLibs.EmailAngle2
 import PyLean.TextLibs.EmailMailbox
 import PyLean.TextLibs.EmailMbList2
 import PyLean.TextLibs.EmailValue
+import PyLean.TextLibs.EmailFoldProps
+import PyLean.TextLibs.EmailPhrase3
 import PyLean.TextLibs.ReEngineFast
 import PyLean.TextLibs.PlistDate
 
@@ -2712,6 +2714,37 @@ def entries : List Entry := [
     source := "docstring :2473 (value = quoted-string / attribute); :2476-2492", status := .proven
     prop := ``PyLean.TextLibs.Email.ValueSpec, thm := some ``PyLean.TextLibs.Email.valueSpec_proven
     notes := "EmailValue.lean. Pins both empty-value messages (the second formats str() of the CFWSList), the '\"' dispatch, the extended-attribute branch and the leader splice token[:0] = [leader]." }
+,
+  { id := "textlibs-email-fold-bare-lf", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["_refold_parse_tree", "_refold_with_ew", "_refold_without_ew", "TokenList.fold"]
+    statement := "For every address-header value with no CR and no LF that get_address_list reads whole, every _ew.decode raising nothing get_encoded_word does not catch, every header name without CR or LF and every policy whose linesep is LF or CRLF, the header BaseHeader.fold builds folds to text in which every CR and LF is part of a linesep."
+    source := "Lib/email/headerregistry.py:236-238 (fold returns an ASCII-only string 'possibly containing linesep characters, and ending with a linesep character'); Doc/library/email.policy.rst:230-238 (verify_generated_headers refuses headers 'parsed as multiple headers'); Lib/email/policy.py:141-144 (no CR or LF in a stored value)", status := .refuted
+    prop := ``PyLean.TextLibs.Email.FoldNoBareNewline, thm := some ``PyLean.TextLibs.Email.foldNoBareNewline_refuted
+    bug := some "textlibs-email-fold-bare-lf"
+    notes := "EmailFold.lean (model), EmailFoldProps.lean. 'To: a@=?utf-8?q?b=0A?=' under SMTP folds to 'To: a@b\\n\\r\\n' (fold_bareLf): the mailbox is folded on its own because its AddrSpec may not be an encoded word, _refold_without_ew writes the decoded 'b\\n', and the single-line test is 'policy.linesep not in encoded_part' (:2958). The generator's verify_generated_headers check misses an LF right before the final linesep. Reproduced on 3.15.2 and main, also for the header copied from a parsed message and for a value ending in '\\n'. Scope of the fold model: trees without a mime-parameters node (_fold_mime_parameters and MimeParameters.__str__ need MimeParameters.params, not modelled)." }
+,
+  { id := "textlibs-email-fold-missing-fws", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["_refold_with_ew", "_steal_trailing_WSP_if_exists", "_fold_as_ew", "_refold_parse_tree"]
+    statement := "For every address-header value with no CR and no LF that get_address_list reads whole, every such _ew.decode and header name and every policy whose linesep is LF or CRLF, every line break of the folded header but the last is followed by a space or tab."
+    source := "Lib/email/headerregistry.py:226-238 (fold 'according to RFC5322 rules'); RFC 5322 2.2.3; the XXX comment at :2963", status := .refuted
+    prop := ``PyLean.TextLibs.Email.FoldContinuationFws, thm := some ``PyLean.TextLibs.Email.foldContinuationFws_refuted
+    bug := some "textlibs-email-fold-missing-fws"
+    notes := "EmailFoldProps.lean. 'x@' + 'y'*66 + ',Bøb <a@b>' under the default policy folds to '...,\\n=?utf-8?q?B=C3=B8b?= <a@b>\\n' (fold_noFws): the name-addr is folded on its own (_fold_as_ew encodes 'Bøb'), does not fit on the current line, and _steal_trailing_WSP_if_exists finds no whitespace after the ',' so the new line starts without any (:2961-2965). as_string() raises HeaderWriteError. Reproduced on 3.15.2 and main." }
+,
+  { id := "textlibs-email-fold-empty-comment", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["TokenList.startswith_fws", "_refold_with_ew"]
+    statement := "For every address-header value with no CR and no LF that get_address_list reads whole and every such _ew.decode, folding the header does not raise IndexError."
+    source := "Lib/email/headerregistry.py:226-238 (fold returns the folded header); invariant: no internal error", status := .refuted
+    prop := ``PyLean.TextLibs.Email.FoldNoIndexError, thm := some ``PyLean.TextLibs.Email.foldNoIndexError_refuted
+    bug := some "textlibs-email-fold-empty-comment"
+    notes := "EmailFoldProps.lean. 'Reply-To: ' + 'W'*76 + '(' (fold_emptyComment): TokenList.startswith_fws indexes an empty Comment (:157-158). Duplicate of python/cpython#159621 (open, PR #159622)." }
+,
+  { id := "textlibs-email-phrase-splice-cases", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["get_phrase"]
+    statement := "For every _ew.decode: two encoded words separated by any non-empty CFWS give a Phrase of two Atoms whose first atom's CFWSList is replaced by EWWhiteSpaceTerminal(<first atom>, 'fws') exactly when the CFWS holds no comment; a plain atom (not starting with '=?') with CFWS after it, then an encoded word, gives two Atoms with nothing spliced; with _ew.decode rejecting everything, an atom with optional CFWS and then a quoted string of any text s gives the Atom and the QuotedString, whose bare quoted string has value s; in each case the rest is the empty or PHRASE_ENDS-led rest."
+    source := "docstring :1448-1449 (phrase = 1*word / obs-phrase); comment at :1482 ('linear ws between ews needs special handing'); :1466-1483", status := .proven
+    prop := ``PyLean.TextLibs.Email.PhraseSpliceCases, thm := some ``PyLean.TextLibs.Email.phraseSpliceCases_proven
+    notes := "EmailPhrase3.lean. Pins every conjunct of the splice condition (:1475-1481) on its refusing side: the comments check (CFWS with a comment between two encoded words), phrase[-1][-2] not an encoded word (an atom before the encoded word), and token[0] not an encoded word (a quoted string after the first word). Smoke-tested on 3.15.2: '=?utf-8?q?a?= (c) =?utf-8?q?b?=' keeps the CFWSList, '=?utf-8?q?a?= =?utf-8?q?b?=' splices, 'x =?utf-8?q?b?=' keeps the CFWSList, 'x \"a b\"' gives [Atom, QuotedString]." }
 ,
   { id := "textlibs-plist-loads-binary-invalid-only", pyFile := "Lib/plistlib.py"
     pyFns := ["loads", "load", "_BinaryPlistParser.parse", "_BinaryPlistParser._read_object",

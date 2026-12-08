@@ -1,0 +1,568 @@
+import PyLean.TextLibs.EmailHeaders
+
+/-!
+Header folding of `Lib/email/_header_value_parser.py`, CPython 3.15.2, :2820-3141:
+`_steal_trailing_WSP_if_exists`, `_refold_parse_tree`, `_refold_without_ew`, `_refold_with_ew`,
+`_fold_as_ew`, the `fold` methods of `TokenList` (:177-178) and `MsgID` (:878-880), the token
+attributes the folder reads (`as_ew_allowed`, `syntactic_break`, `ew_combine_allowed`,
+`startswith_fws`, `contains_token_type`), `_ew.encode` (Lib/email/_encoded_words.py:72-117,
+194-233) and `BaseHeader.fold` (Lib/email/headerregistry.py:225-253).
+
+Scope. A tree holding a `mime-parameters` node is out of scope: `_fold_mime_parameters` and
+`MimeParameters.__str__` start from `MimeParameters.params` (RFC 2231 decoding through
+`urllib.parse` and codecs), which is not modelled; `refoldParseTree` refuses such a tree with
+`FExc.scope`, which is not a Python outcome. Everything else is mirrored, failure paths included.
+
+`lines` is the folder's list of output lines, shared by the recursive calls (Python mutates
+it); each function here takes it and returns the new one.
+
+Identity. `ListSeparator` (:989-991) is the one terminal with `as_ew_allowed` and
+`syntactic_break` false; the parser makes no other terminal of token type `list-separator`,
+so that type identifies it. The sentinel `end_ew_not_allowed` (:2915) is `Item.endBlock`.
+-/
+
+namespace PyLean.TextLibs.Email
+
+open PyLean.UnicodeObj
+
+/-! ## Exceptions and policy -/
+
+/-- What the folder raises: the parser's exceptions (`HeaderParseError` from `_fold_as_ew` or
+from `get_unstructured`, `IndexError`, fuel), `HeaderWriteError`, `UnicodeEncodeError`,
+`AttributeError`, and the scope limit (not a Python outcome). -/
+inductive FExc where
+  | base (e : EExc)
+  | hwe (msg : Str)
+  | uee (msg : Str)
+  | attr (msg : String)
+  | scope
+  deriving Repr, DecidableEq, Inhabited
+
+abbrev FPy (α : Type) := Except FExc α
+
+def lift {α : Type} (r : EPy α) : FPy α := r.mapError .base
+
+def FExc.cls : FExc → String
+  | .base e => e.cls
+  | .hwe _ => "HeaderWriteError"
+  | .uee _ => "UnicodeEncodeError"
+  | .attr _ => "AttributeError"
+  | .scope => "<out of scope: mime-parameters>"
+
+def FExc.msg : FExc → Str
+  | .base e => e.msg
+  | .hwe m | .uee m => m
+  | .attr m => S m
+  | .scope => []
+
+/-- The policy attributes the folder reads: `max_line_length` (`0` for `0` or `None`), `utf8`
+and `linesep`. -/
+structure Pol where
+  mll : Nat
+  utf8 : Bool
+  linesep : Str
+  deriving Repr, DecidableEq
+
+/-- `sys.maxsize`. -/
+def sysMaxsize : Nat := 9223372036854775807
+
+/-- `maxlen = policy.max_line_length or sys.maxsize`, :2849. -/
+def Pol.maxlen (p : Pol) : Nat := if p.mll = 0 then sysMaxsize else p.mll
+
+/-- `encoding = 'utf-8' if policy.utf8 else 'us-ascii'`, :2850. -/
+def Pol.encoding (p : Pol) : Str := if p.utf8 then S "utf-8" else S "us-ascii"
+
+/-! ## `str.encode` -/
+
+def isSurr (c : Nat) : Bool := 0xD800 ≤ c && c ≤ 0xDFFF
+
+/-- One UTF-8 encoded code point. -/
+def utf8Of (c : Nat) : List Nat :=
+  if c < 0x80 then [c]
+  else if c < 0x800 then [0xC0 + c / 64, 0x80 + c % 64]
+  else if c < 0x10000 then [0xE0 + c / 4096, 0x80 + (c / 64) % 64, 0x80 + c % 64]
+  else [0xF0 + c / 262144, 0x80 + (c / 4096) % 64, 0x80 + (c / 64) % 64, 0x80 + c % 64]
+
+/-- Lower-case hex digits of `n`, at least `w` of them. -/
+def hexW (w n : Nat) : Str :=
+  let ds := (Nat.toDigits 16 n).map Char.toNat
+  List.replicate (w - ds.length) 48 ++ ds
+
+/-- `str(UnicodeEncodeError(enc, s, start, end, reason))`, Objects/exceptions.c
+(`UnicodeEncodeError_str`): one character is shown as `\xhh`, `\uhhhh` or `\Uhhhhhhhh`,
+a longer range as `start-(end-1)`. -/
+def ueeMsg (enc : String) (s : Str) (start stop : Nat) (reason : String) : Str :=
+  if stop = start + 1 then
+    let c := s.getD start 0
+    let shown := if c ≤ 0xFF then S "\\x" ++ hexW 2 c
+      else if c ≤ 0xFFFF then S "\\u" ++ hexW 4 c else S "\\U" ++ hexW 8 c
+    S s!"'{enc}' codec can't encode character '" ++ shown ++
+      S s!"' in position {start}: {reason}"
+  else S s!"'{enc}' codec can't encode characters in position {start}-{stop - 1}: {reason}"
+
+/-- The index of the first character satisfying `p`. -/
+def findIdx (p : Nat → Bool) (s : Str) : Option Nat :=
+  match s.findIdx? p with
+  | some i => some i
+  | none => none
+
+/-- `s.encode('utf-8')` (strict): a run of surrogates is reported as one error,
+Objects/stringlib/codecs.h (`utf8_encoder`: `endpos` advances over the run). With
+`surrogateescape` (`esc`), `U+DC80..U+DCFF` become the bytes `0x80..0xFF`, and the error starts at
+the first other surrogate of the run and ends where the run ends. The fuel (one step per
+character, more than enough) never runs out. -/
+def encodeUtf8 (esc : Bool) (s : Str) : FPy (List Nat) :=
+  let rec go : Nat → Nat → Str → FPy (List Nat)
+    | 0, _, _ => throw (.base .fuel)
+    | _ + 1, _, [] => pure []
+    | f + 1, i, c :: cs =>
+      if isSurr c then
+        let run := (c :: cs).takeWhile isSurr
+        let stop := i + run.length
+        if esc then
+          match run.findIdx? (fun x => !(0xDC80 ≤ x && x ≤ 0xDCFF)) with
+          | some k => throw (.uee (ueeMsg "utf-8" s (i + k) stop "surrogates not allowed"))
+          | none => do
+            let rest ← go f stop ((c :: cs).drop run.length)
+            pure (run.map (· % 256) ++ rest)
+        else throw (.uee (ueeMsg "utf-8" s i stop "surrogates not allowed"))
+      else do
+        let rest ← go f (i + 1) cs
+        pure (utf8Of c ++ rest)
+  go (s.length + 1) 0 s
+
+/-- `tstr.encode(encoding)` succeeds, for `encoding` `us-ascii` or `utf-8` (:2865, :2939). -/
+def encodable (enc : Str) (s : Str) : Bool :=
+  if enc == S "utf-8" then !s.any isSurr else s.all (· < 128)
+
+/-! ## `_ew.encode` (Lib/email/_encoded_words.py) -/
+
+/-- `_QByteMap.safe`, :75. -/
+def qSafe (b : Nat) : Bool :=
+  (65 ≤ b && b ≤ 90) || (97 ≤ b && b ≤ 122) || (48 ≤ b && b ≤ 57) || mem "-!*+/" b
+
+def hexU (b : Nat) : Nat := if b < 10 then 48 + b else 55 + b
+
+/-- `_q_byte_map[b]`, :72-87: a safe byte is itself, a space is `_`, any other `=XX`. -/
+def qByte (b : Nat) : Str :=
+  if b == 32 then [95] else if qSafe b then [b] else [61, hexU (b / 16), hexU (b % 16)]
+
+/-- `encode_q`, :89-90. -/
+def encodeQ (bs : List Nat) : Str := bs.flatMap qByte
+
+/-- `len_q`, :92-93. -/
+def lenQ (bs : List Nat) : Nat := (bs.map (fun b => (qByte b).length)).sum
+
+def b64Char (v : Nat) : Nat :=
+  if v < 26 then 65 + v else if v < 52 then 71 + v else if v < 62 then v - 4
+  else if v == 62 then 43 else 47
+
+/-- `base64.b64encode(bs).decode('ascii')`. -/
+def b64 : List Nat → Str
+  | a :: b :: c :: rest =>
+    [b64Char (a / 4), b64Char ((a % 4) * 16 + b / 16), b64Char ((b % 16) * 4 + c / 64),
+      b64Char (c % 64)] ++ b64 rest
+  | [a, b] => [b64Char (a / 4), b64Char ((a % 4) * 16 + b / 16), b64Char ((b % 16) * 4), 61]
+  | [a] => [b64Char (a / 4), b64Char ((a % 4) * 16), 61, 61]
+  | [] => []
+
+/-- `encode_b`, :105-106. -/
+def encodeB (bs : List Nat) : Str := b64 bs
+
+/-- `len_b`, :108-111. -/
+def lenB (bs : List Nat) : Nat := (bs.length / 3) * 4 + (if bs.length % 3 == 0 then 0 else 4)
+
+/-- `_ew.encode(string, charset=cs)`, :204-233, for the charsets `_fold_as_ew` passes
+(`utf-8`, `unknown-8bit`): `q` unless it is at least 5 characters longer than `b`. -/
+def ewEncode (cs : Str) (s : Str) : FPy Str := do
+  let bs ← encodeUtf8 (cs == S "unknown-8bit") s
+  let useQ := decide ((lenQ bs : Int) - lenB bs < 5)
+  pure (S "=?" ++ cs ++ [63] ++ (if useQ then [113] else [98]) ++ [63] ++
+    (if useQ then encodeQ bs else encodeB bs) ++ S "?=")
+
+/-! ## Token attributes -/
+
+/-- `x.as_ew_allowed`: `TokenList` and `Terminal` say yes (:160, :907); `AngleAddr`, `Domain`,
+`NoFoldLiteral`, `AddrSpec`, `ObsLocalPart`, `LocalPart`, `DomainLiteral` and `MsgID` with its
+subclasses say no (:437, :519, :537, :543, :576, :630, :666, :876); `DotAtomText` yes (:532);
+`ListSeparator` no (:990). -/
+def Tok.asEw : Tok → Bool
+  | .term _ _ ty _ => ty != "list-separator"
+  | .node c .. => !([LC.angleAddr, .domain, .noFoldLiteral, .addrSpec, .obsLocalPart, .localPart,
+      .domainLiteral, .msgId, .messageId, .invalidMessageId].contains c)
+
+/-- `x.syntactic_break`: yes for `TokenList` and `Terminal` (:135, :909), no for
+`MimeParameters` (:753), `ParameterizedHeaderValue` and its subclasses (:844) and
+`ListSeparator` (:991). -/
+def Tok.synBreak : Tok → Bool
+  | .term _ _ ty _ => ty != "list-separator"
+  | .node c .. => !([LC.mimeParameters, .contentType, .contentDisposition].contains c)
+
+/-- `x.ew_combine_allowed`: no for `DisplayName` (:582), else yes (:136, :908). -/
+def Tok.ewCombine : Tok → Bool
+  | .node .displayName .. => false
+  | _ => true
+
+/-- `x.startswith_fws()`: `TokenList` asks its first element (:157-158, `IndexError` when it has
+none), `WhiteSpaceTerminal` (and `EWWhiteSpaceTerminal`) looks at its own text, whose `str()`
+the latter hides (:957-958), `ValueTerminal` says no (:967-968). -/
+def Tok.startsFws : Tok → FPy Bool
+  | .term .val .. => pure false
+  | .term _ s _ _ => pure (headIs isWsp s)
+  | .node _ _ (k :: _) _ _ => k.startsFws
+  | .node _ _ [] _ _ => throw (.base listIndexError)
+
+mutual
+/-- `x.contains_token_type(t)`, :169-175 and :944-945. -/
+def Tok.hasTy (t : String) : Tok → Bool
+  | .term _ _ ty _ => ty == t
+  | .node _ ty ks _ _ => ty == t || hasTyL t ks
+def hasTyL (t : String) : List Tok → Bool
+  | [] => false
+  | k :: ks => k.hasTy t || hasTyL t ks
+end
+
+/-- The tree holds a `mime-parameters` node. -/
+def hasMpT : Tok → Bool
+  | .node .mimeParameters .. => true
+  | .node _ _ ks _ _ => hasMpL ks
+  | .term .. => false
+where hasMpL : List Tok → Bool
+  | [] => false
+  | k :: ks => hasMpT k || hasMpL ks
+
+/-! ## `lines` -/
+
+/-- `lines[-1]`. -/
+def lastLine (lines : List Str) : FPy Str :=
+  match lines.getLast? with
+  | some l => pure l
+  | none => throw (.base listIndexError)
+
+/-- `lines[-1] = l` (`IndexError` on an empty list). -/
+def setLast (lines : List Str) (l : Str) : FPy (List Str) :=
+  if lines.isEmpty then throw (.base listIndexError) else pure (lines.dropLast ++ [l])
+
+/-- `lines[-1] += s`. -/
+def addLast (lines : List Str) (s : Str) : FPy (List Str) := do
+  setLast lines ((← lastLine lines) ++ s)
+
+/-- `_steal_trailing_WSP_if_exists(lines)`, :2836-2844: the stolen whitespace and the new
+lines. A line left empty is removed (gh-142006). -/
+def steal (lines : List Str) : Str × List Str :=
+  match lines.getLast? with
+  | some l =>
+    match l.getLast? with
+    | some c =>
+      if isWsp c then
+        ([c], if l.dropLast.isEmpty then lines.dropLast else lines.dropLast ++ [l.dropLast])
+      else ([], lines)
+    | none => ([], lines)
+  | none => ([], lines)
+
+/-- `s.strip(_WSP)` is not empty. -/
+def hasNonWsp (s : Str) : Bool := s.any (fun c => !isWsp c)
+
+/-- `s.rstrip(_WSP)`. -/
+def rstripWsp (s : Str) : Str := (s.reverse.dropWhile isWsp).reverse
+
+/-- `any(isinstance(x, errors.UndecodableBytesDefect) for x in part.all_defects)`. -/
+def undecodable (t : Tok) : Bool := t.allDefects.any (·.cls == "UndecodableBytesDefect")
+
+/-! ## `_refold_without_ew`, :2858-2903 -/
+
+/-- The `HeaderWriteError` of :2875-2878. -/
+def nonAsciiErr (t : Tok) : FExc :=
+  .hwe (S "Non-ASCII " ++ S t.ty ++ S " '" ++ t.str ++
+    S "' is invalid under current policy setting (utf8=False)")
+
+/-- The `try: tstr.encode(encoding)` blocks of :2862-2879: nothing, or the exception. -/
+def checkEncode (pol : Pol) (part : Tok) (tstr : Str) : FPy Unit :=
+  if encodable pol.encoding tstr then pure ()
+  else if undecodable part then pure ()
+  else if pol.utf8 then do
+    let _ ← encodeUtf8 false tstr
+    pure ()
+  else throw (nonAsciiErr part)
+
+/-- `if newline or part.startswith_fws(): lines.append(newline + tstr)`, else `fallback`. -/
+def newlineOr (part : Tok) (newline : Str) : FPy Bool :=
+  if newline.isEmpty then part.startsFws else pure true
+
+/-- The `while parts:` loop of `_refold_without_ew`. -/
+def refoldWithout (pol : Pol) (maxlen : Nat) : Nat → List Tok → List Str → FPy (List Str)
+  | 0, _, _ => throw (.base .fuel)
+  | _ + 1, [], lines => pure lines
+  | n + 1, part :: parts, lines => do
+    let tstr := part.str
+    checkEncode pol part tstr
+    let last ← lastLine lines
+    if tstr.length + last.length ≤ maxlen then
+      return ← refoldWithout pol maxlen n parts (← setLast lines (last ++ tstr))
+    -- :2884-2890, a major syntactic break that fits on a line of its own
+    if part.synBreak && tstr.length + 1 ≤ maxlen then
+      let (newline, lines') := steal lines
+      if ← newlineOr part newline then
+        return ← refoldWithout pol maxlen n parts (lines' ++ [newline ++ tstr])
+    match part with
+    | .node _ _ ks _ _ => refoldWithout pol maxlen n (ks ++ parts) lines
+    | .term .. =>
+      let (newline, lines') := steal lines
+      if ← newlineOr part newline then
+        refoldWithout pol maxlen n parts (lines' ++ [newline ++ tstr])
+      else refoldWithout pol maxlen n parts (← addLast lines' tstr)
+
+/-! ## `_fold_as_ew`, :3065-3141 -/
+
+/-- The `while excess > 0` loop of :3129-3134: drop the last character until the encoded word
+fits. -/
+def shrinkWord (cs : Str) (remaining : Nat) : Nat → Str → FPy (Str × Str)
+  | 0, _ => throw (.base .fuel)
+  | n + 1, w => do
+    let ew ← ewEncode cs w
+    if ew.length > remaining then shrinkWord cs remaining n w.dropLast
+    else pure (w, ew)
+
+/-- The `while to_encode:` loop of :3116-3139; returns the lines and `new_last_ew`. -/
+def ewLoop (maxlen chrome : Nat) (cs : Str) : Nat → Str → List Str → Nat → FPy (List Str × Nat)
+  | 0, _, _, _ => throw (.base .fuel)
+  | _ + 1, [], lines, nle => pure (lines, nle)
+  | n + 1, toEnc, lines, nle => do
+    let last ← lastLine lines
+    let remaining : Int := (maxlen : Int) - last.length
+    let textSpace : Int := remaining - chrome
+    if textSpace ≤ 0 then
+      let (newline, lines') := steal lines
+      let l := if newline.isEmpty then [32] else newline
+      return ← ewLoop maxlen chrome cs n toEnc (lines' ++ [l]) l.length
+    let w0 := toEnc.take textSpace.toNat
+    let (w, ew) ← shrinkWord cs remaining.toNat (w0.length + 1) w0
+    -- Nothing fits after a lone ' ': the next round starts from this same state (last line ' ',
+    -- same `to_encode`), so CPython loops forever (python/cpython#107862). Same outcome as running
+    -- the fuel out, reached without paying for it.
+    if w.isEmpty && last == [32] then throw (.base .fuel)
+    let lines ← setLast lines (last ++ ew)
+    let toEnc := toEnc.drop w.length
+    if toEnc.isEmpty then pure (lines, nle)
+    else ewLoop maxlen chrome cs n toEnc (lines ++ [[32]]) 1
+
+/-- `_fold_as_ew(to_encode, lines, maxlen, last_ew, ew_combine_allowed, charset,
+last_word_is_ew)`: the new lines and the returned `last_ew`. -/
+def foldAsEw (cfg : Cfg) (fuel : Nat) (toEnc : Str) (lines : List Str) (maxlen : Nat)
+    (lastEw : Option Nat) (combine : Bool) (charset : Str) (lastWordIsEw : Bool) :
+    FPy (List Str × Option Nat) := do
+  let (toEnc, lines) ← match lastEw with
+    | some k =>
+      if combine then do
+        let last ← lastLine lines
+        let u ← lift (getUnstructured cfg fuel (last.drop k ++ toEnc))
+        pure (u.str, ← setLast lines (last.take k))
+      else plain toEnc lines
+    | none => plain toEnc lines
+  let (toEnc, trailing) ← match toEnc.getLast? with
+    | some c => pure (if isWsp c then (toEnc.dropLast, [c]) else (toEnc, []))
+    | none => throw (.base strIndexError)
+  let nle ← match lastEw with
+    | some k => pure k
+    | none => do pure (← lastLine lines).length
+  let encAs := if charset == S "us-ascii" then S "utf-8" else charset
+  let chrome := encAs.length + 7
+  if chrome + 1 ≥ maxlen then
+    throw (.base (.hpe (S "max_line_length is too small to fit an encoded word")))
+  let (lines, nle) ← ewLoop maxlen chrome encAs fuel toEnc lines nle
+  let lines ← addLast lines trailing
+  pure (lines, if combine then some nle else none)
+where
+  /-- The `elif last_word_is_ew` and `elif to_encode[0] in WSP` arms, :3080-3101. -/
+  plain (toEnc : Str) (lines : List Str) : FPy (Str × List Str) := do
+    if lastWordIsEw then
+      let last ← lastLine lines
+      let keep := rstripWsp last
+      let lead := last.drop keep.length
+      pure (lead ++ toEnc, ← setLast lines (keep ++ (if lead.isEmpty then [] else [32])))
+    else
+      match toEnc with
+      | c :: rest =>
+        if isWsp c then do
+          let last ← lastLine lines
+          let lines ← if last.length == maxlen then
+              let (nl, ls) := steal lines
+              pure (ls ++ [nl])
+            else pure lines
+          pure (rest, ← addLast lines [c])
+        else pure (toEnc, lines)
+      | [] => throw (.base strIndexError)
+
+/-! ## `_refold_with_ew`, :2906-3063 -/
+
+/-- An element of `parts`: a token or the sentinel `end_ew_not_allowed`. -/
+inductive Item where
+  | t (x : Tok)
+  | endBlock
+  deriving Repr, Inhabited
+
+/-- The state of `_refold_with_ew` besides `parts` and `lines`. -/
+structure WState where
+  lastWordIsEw : Bool := false
+  lastEw : Option Nat := none
+  lastCharset : Option Str := none
+  blocked : Nat := 0
+  want : Bool := false
+  deriving Repr, Inhabited
+
+/-- `SPECIALSNL.isdisjoint(s)` is false. -/
+def hasSpecialNl (s : Str) : Bool := s.any (fun c => isSpecial c || c == 10 || c == 13)
+/-- `NLSET.isdisjoint(s)` is false. -/
+def hasNl (s : Str) : Bool := s.any (fun c => c == 10 || c == 13)
+
+/-- `make_quoted_pairs(p)` on an element of a bare quoted string, and
+`make_parenthesis_pairs(p)` on a `ptext` element of a comment (:3028-3041): `str.replace` reads
+the text of a terminal (an `EWWhiteSpaceTerminal`'s whitespace too); a token list has no
+`replace`. -/
+def pairsOf (f : Str → Str) : Tok → FPy Tok
+  | .term _ s _ _ => pure (VT (f s) "ptext")
+  | .node c .. => throw (.attr s!"'{c.name}' object has no attribute 'replace'")
+
+
+/-- `sep in s`. -/
+def occursIn (sep : Str) : Str → Bool
+  | [] => sep.isEmpty
+  | c :: cs => sep.isPrefixOf (c :: cs) || occursIn sep cs
+
+def dq : Tok := VT [34] "ptext"
+
+mutual
+/-- `_refold_parse_tree(parse_tree, policy=policy)`, :2847-2856, as its list of lines. -/
+def refoldLines (cfg : Cfg) (pol : Pol) : Nat → Tok → FPy (List Str)
+  | 0, _ => throw (.base .fuel)
+  | n + 1, t =>
+    if t.asEw then refoldWith cfg pol n (t.kids.map .t) [[]] {}
+    else refoldWithout pol pol.maxlen n t.kids [[]]
+
+/-- `part.fold(policy=policy)[:-len(policy.linesep)]`: `MsgID.fold` (:878-880) is
+`str(self) + policy.linesep`, `TokenList.fold` (:177-178) is `_refold_parse_tree`. -/
+def foldCut (cfg : Cfg) (pol : Pol) : Nat → Tok → FPy Str
+  | 0, _ => throw (.base .fuel)
+  | n + 1, t => do
+    let s ← match t with
+      | .node .msgId .. | .node .messageId .. | .node .invalidMessageId .. =>
+        pure (t.str ++ pol.linesep)
+      | _ => do
+        let ls ← refoldLines cfg pol n t
+        pure (pol.linesep.intercalate ls ++ pol.linesep)
+    pure (if pol.linesep.isEmpty then [] else s.take (s.length - pol.linesep.length))
+
+/-- The `while parts:` loop of `_refold_with_ew`, :2916-3061. -/
+def refoldWith (cfg : Cfg) (pol : Pol) : Nat → List Item → List Str → WState → FPy (List Str)
+  | 0, _, _, _ => throw (.base .fuel)
+  | _ + 1, [], lines, _ => pure lines
+  | n + 1, .endBlock :: parts, lines, st =>
+    refoldWith cfg pol n parts lines { st with blocked := st.blocked - 1 }
+  | n + 1, .t part :: parts, lines, st => do
+    if part.ty == "mime-parameters" then throw .scope
+    let tstr := part.str
+    -- :2929-2935
+    let want := if st.want then true
+      else if part.ty == "ptext" || part.hasTy "vtext" then hasSpecialNl tstr else hasNl tstr
+    -- :2936-2947
+    let (charset, want) :=
+      if encodable pol.encoding tstr then (pol.encoding, want)
+      else if undecodable part then (S "unknown-8bit", true) else (S "utf-8", true)
+    if want && st.blocked == 0 then
+      match part with
+      | .node _ _ ks _ _ =>
+        let st' := { st with want := false }
+        if ks.any (fun x => !x.asEw) then
+          -- :2950-2972
+          let st' := { st' with lastEw := none }
+          if part.synBreak then
+            let enc ← foldCut cfg pol n part
+            if !pol.linesep.isEmpty && !occursIn pol.linesep enc then
+              let last ← lastLine lines
+              let lines ← if enc.length + last.length > pol.maxlen then
+                  let (nl, ls) := steal lines
+                  pure (ls ++ [nl])
+                else pure lines
+              let lines ← addLast lines enc
+              return ← refoldWith cfg pol n parts lines { st' with lastWordIsEw := false }
+          refoldWith cfg pol n (ks.map .t ++ parts) lines st'
+        else refoldWith cfg pol n (ks.map .t ++ parts) lines st'
+      | .term .. =>
+        if part.asEw then
+          -- :2977-2995
+          let lastEw := if st.lastEw.isSome && some charset != st.lastCharset &&
+              (st.lastCharset == some (S "unknown-8bit") ||
+                st.lastCharset == some (S "utf-8") && charset != S "us-ascii") then none
+            else st.lastEw
+          let (lines, le) ← foldAsEw cfg n tstr lines pol.maxlen lastEw part.ewCombine charset
+            st.lastWordIsEw
+          refoldWith cfg pol n parts lines
+            { st with lastEw := le, lastWordIsEw := true, lastCharset := some charset, want := false }
+        else tailPart cfg pol n part tstr parts lines { st with lastEw := none, want := false }
+    else tailPart cfg pol n part tstr parts lines { st with want := want }
+
+/-- :3003-3061, after the encoding decision. -/
+def tailPart (cfg : Cfg) (pol : Pol) : Nat → Tok → Str → List Item → List Str → WState →
+    FPy (List Str)
+  | 0, _, _, _, _, _ => throw (.base .fuel)
+  | n + 1, part, tstr, parts, lines, st => do
+    let maxlen := pol.maxlen
+    let last ← lastLine lines
+    if tstr.length + last.length ≤ maxlen then
+      return ← refoldWith cfg pol n parts (← setLast lines (last ++ tstr))
+        { st with lastWordIsEw := st.lastWordIsEw && !hasNonWsp tstr }
+    -- :3013-3022
+    if part.synBreak && tstr.length + 1 ≤ maxlen then
+      let (nl, ls) := steal lines
+      if ← newlineOr part nl then
+        return ← refoldWith cfg pol n parts (ls ++ [nl ++ tstr])
+          { st with lastWordIsEw := st.lastWordIsEw && !hasNonWsp (nl ++ tstr), lastEw := none }
+    match part with
+    | .node _ ty ks _ _ =>
+      -- :3023-3046
+      if ty == "bare-quoted-string" then
+        let mid ← ks.mapM (pairsOf makeQuotedPairs)
+        let lines ← refoldWithout pol maxlen n ([dq] ++ mid ++ [dq]) lines
+        refoldWith cfg pol n parts lines st
+      else
+        let newparts ← if ty == "comment" then do
+            let mid ← ks.mapM (fun p => if p.ty == "ptext" then pairsOf makeParenPairs p else pure p)
+            pure ([VT [40] "ptext"] ++ mid ++ [VT [41] "ptext"])
+          else pure ks
+        if !part.asEw then
+          refoldWith cfg pol n (newparts.map .t ++ [.endBlock] ++ parts) lines
+            { st with blocked := st.blocked + 1 }
+        else refoldWith cfg pol n (newparts.map .t ++ parts) lines st
+    | .term .. =>
+      if part.asEw && st.blocked == 0 then
+        -- :3048-3052
+        refoldWith cfg pol n (.t part :: parts) lines { st with want := true }
+      else
+        -- :3053-3061
+        let (nl, ls) := steal lines
+        let lines ← if ← newlineOr part nl then pure (ls ++ [nl ++ tstr]) else addLast ls tstr
+        refoldWith cfg pol n parts lines
+          { st with lastWordIsEw := st.lastWordIsEw && !hasNonWsp tstr }
+end
+
+/-- `_refold_parse_tree(parse_tree, policy=policy)`: `policy.linesep.join(lines) +
+policy.linesep`. A tree with a `mime-parameters` node is out of scope. -/
+def refoldParseTree (cfg : Cfg) (pol : Pol) (n : Nat) (t : Tok) : FPy Str := do
+  if hasMpT t then throw .scope
+  let ls ← refoldLines cfg pol n t
+  pure (pol.linesep.intercalate ls ++ pol.linesep)
+
+/-- The tree `BaseHeader.fold` (Lib/email/headerregistry.py:225-253) folds: a `Header` holding a
+`HeaderLabel` (name and `:`), a `CFWSList` with one space when the parse tree is not empty, and
+the parse tree. `Header` and `HeaderLabel` are `TokenList` subclasses that change only
+`token_type`, so they are `TokenList` nodes with that type here. -/
+def headerTree (name : Str) (t : Tok) : Tok :=
+  .node .plain "header"
+    ([.node .plain "header-label" [VT name "header-name", VT [58] "header-sep"] [] []] ++
+      (if t.kids.isEmpty then [] else [.node .cfws "cfws" [WT [32] "fws"] [] []]) ++ [t]) [] []
+
+/-- `BaseHeader.fold(policy=policy)` of a header named `name` whose parse tree is `t`. -/
+def headerFold (cfg : Cfg) (pol : Pol) (n : Nat) (name : Str) (t : Tok) : FPy Str :=
+  refoldParseTree cfg pol n (headerTree name t)
+
+end PyLean.TextLibs.Email

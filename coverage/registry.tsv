@@ -3749,6 +3749,10 @@ textlibs-email-phrase-ew-splice	proven	Lib/email/_header_value_parser.py	get_phr
 textlibs-email-invalid-mailbox	proven	Lib/email/_header_value_parser.py	get_invalid_mailbox,get_phrase
 textlibs-email-mailbox-list	proven	Lib/email/_header_value_parser.py	get_mailbox_list,get_mailbox,get_invalid_mailbox,get_cfws
 textlibs-email-value	proven	Lib/email/_header_value_parser.py	get_value,get_quoted_string,get_extended_attribute,get_cfws
+textlibs-email-fold-bare-lf	refuted	Lib/email/_header_value_parser.py	_refold_parse_tree,_refold_with_ew,_refold_without_ew,TokenList.fold
+textlibs-email-fold-missing-fws	refuted	Lib/email/_header_value_parser.py	_refold_with_ew,_steal_trailing_WSP_if_exists,_fold_as_ew,_refold_parse_tree
+textlibs-email-fold-empty-comment	refuted	Lib/email/_header_value_parser.py	TokenList.startswith_fws,_refold_with_ew
+textlibs-email-phrase-splice-cases	proven	Lib/email/_header_value_parser.py	get_phrase
 textlibs-plist-loads-binary-invalid-only	proven	Lib/plistlib.py	loads,load,_BinaryPlistParser.parse,_BinaryPlistParser._read_object,_BinaryPlistParser._get_size,_BinaryPlistParser._read,_BinaryPlistParser._read_ints,_BinaryPlistParser._read_refs,InvalidFileException.__init__
 textlibs-plist-loads-nesting-depth	refuted	Lib/plistlib.py	_BinaryPlistParser._read_object,_BinaryPlistParser.parse
 textlibs-plist-binary-round-trip	proven	Lib/plistlib.py	dumps,dump,loads,load,_BinaryPlistWriter.write,_BinaryPlistWriter._flatten,_BinaryPlistWriter._getrefnum,_BinaryPlistWriter._write_size,_BinaryPlistWriter._write_object,_BinaryPlistParser.parse,_BinaryPlistParser._read_object,_BinaryPlistParser._get_size,_BinaryPlistParser._read,_BinaryPlistParser._read_ints,_BinaryPlistParser._read_refs
