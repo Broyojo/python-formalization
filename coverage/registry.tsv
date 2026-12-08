@@ -1387,6 +1387,17 @@ dict-view-setops-body	proven	Objects/dictobject.c	dictviews_to_set,dictviews_sub
 dict-view-setops-model	proven	Objects/dictobject.c	dictviews_to_set,dictviews_sub,dictviews_or,dictviews_xor
 dict-items-xor-body	proven	Objects/dictobject.c	dictitems_xor_lock_held,dictitems_xor
 dict-view-repr-body	proven	Objects/dictobject.c	dictview_repr
+dict-watch-unwatch	proven	Objects/dictobject.c	PyDict_Watch,PyDict_Unwatch,validate_watcher_id
+dict-add-clear-watcher	proven	Objects/dictobject.c	PyDict_AddWatcher,PyDict_ClearWatcher,validate_watcher_id
+dict-send-event	proven	Objects/dictobject.c	_PyDict_SendEvent,dict_event_name
+dict-sizeof	proven	Objects/dictobject.c	dict___sizeof___impl,_PyDict_SizeOf,_PyDict_SizeOf_LockHeld,_PyDict_KeysSize
+dict-unhashable-type	proven	Objects/dictobject.c	dict_unhashable_type
+dict-contains-impl	proven	Objects/dictobject.c	dict___contains___impl
+dict-clear-wrappers	proven	Objects/dictobject.c	dict_clear_impl,PyDict_Clear,_PyDict_Clear_LockHeld
+dict-keys-values-items-lists	proven	Objects/dictobject.c	keys_lock_held,values_lock_held,items_lock_held,PyDict_Keys,PyDict_Values,PyDict_Items
+dict-init-is-update	proven	Objects/dictobject.c	dict_init
+dict-frozendict-getnewargs	proven	Objects/dictobject.c	frozendict_getnewargs
+dict-next	proven	Objects/dictobject.c	PyDict_Next,_PyDict_Next
 longobj-normalize	proven	Objects/longobject.c	long_normalize
 longobj-from-stwodigits	proven	Objects/longobject.c	_PyLong_FromSTwoDigits,_PyLong_FromMedium,_PyLong_FromLarge,is_medium_int
 longobj-x-add	proven	Objects/longobject.c	x_add

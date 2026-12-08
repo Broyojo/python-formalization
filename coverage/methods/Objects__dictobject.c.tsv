@@ -82,7 +82,7 @@ Objects/dictobject.c	2336	2339	_PyDict_NewPresized	_PyDict_NewPresized(Py_ssize_
 Objects/dictobject.c	2342	2377	_PyDict_FromItems	_PyDict_FromItems(PyObject *const *keys, Py_ssize_t keys_offset, PyObject *const *values, Py_ssize_t values_offset, Py_ssize_t length)	todo		changed-in-3.15:
 Objects/dictobject.c	2390	2431	dict_getitem	dict_getitem(PyObject *op, PyObject *key, const char *warnmsg)	modelled	dict-getitem-body,dict-getitem-link	
 Objects/dictobject.c	2434	2439	PyDict_GetItem	PyDict_GetItem(PyObject *op, PyObject *key)	todo		withdrawn: one-line call of dict_getitem, no theorem of its own
-Objects/dictobject.c	2442	2460	dict_unhashable_type	dict_unhashable_type(PyObject *op, PyObject *key)	todo		changed-in-3.15:
+Objects/dictobject.c	2442	2460	dict_unhashable_type	dict_unhashable_type(PyObject *op, PyObject *key)	modelled	dict-unhashable-type	
 Objects/dictobject.c	2463	2476	_PyDict_LookupIndexAndValue	_PyDict_LookupIndexAndValue(PyDictObject *mp, PyObject *key, PyObject **value)	todo		changed-in-3.15: new function
 Objects/dictobject.c	2479	2483	_PyDict_LookupIndex	_PyDict_LookupIndex(PyDictObject *mp, PyObject *key)	todo		changed-in-3.15:
 Objects/dictobject.c	2490	2509	_PyDict_GetItem_KnownHash	_PyDict_GetItem_KnownHash(PyObject *op, PyObject *key, Py_hash_t hash)	todo		changed-in-3.15: withdrawn: Honest makes hashing total, so the failure path of this body is assumed away
@@ -114,10 +114,10 @@ Objects/dictobject.c	3024	3034	_PyDict_DelItemIf	_PyDict_DelItemIf(PyObject *op,
 Objects/dictobject.c	3037	3063	_PyDict_ReplaceItemIf	_PyDict_ReplaceItemIf(PyObject *op, PyObject *key, PyObject *expected, PyObject *replacement)	todo		changed-in-3.15: new function
 Objects/dictobject.c	3066	3078	clear_embedded_values	clear_embedded_values(PyDictValues *values, Py_ssize_t nentries)	modelled	dict-split-refines	
 Objects/dictobject.c	3081	3124	clear_lock_held	clear_lock_held(PyObject *op)	modelled	dict-checks,dict-clear,dict-split-refines	
-Objects/dictobject.c	3127	3129	_PyDict_Clear_LockHeld	_PyDict_Clear_LockHeld(PyObject *op) {	todo		withdrawn: theorem covers combined tables only; the split branch of this body is unproved
-Objects/dictobject.c	3132	3137	PyDict_Clear	PyDict_Clear(PyObject *op)	todo		withdrawn: theorem covers combined tables only; the split branch of this body is unproved
-Objects/dictobject.c	3145	3205	_PyDict_Next	_PyDict_Next(PyObject *op, Py_ssize_t *ppos, PyObject **pkey, PyObject **pvalue, Py_hash_t *phash)	todo		changed-in-3.15: withdrawn: both table shapes are proved, but its PyDict_Check return is not mirrored
-Objects/dictobject.c	3226	3229	PyDict_Next	PyDict_Next(PyObject *op, Py_ssize_t *ppos, PyObject **pkey, PyObject **pvalue)	todo		one-line call of _PyDict_Next
+Objects/dictobject.c	3127	3129	_PyDict_Clear_LockHeld	_PyDict_Clear_LockHeld(PyObject *op) {	modelled	dict-clear-wrappers	
+Objects/dictobject.c	3132	3137	PyDict_Clear	PyDict_Clear(PyObject *op)	modelled	dict-clear-wrappers	
+Objects/dictobject.c	3145	3205	_PyDict_Next	_PyDict_Next(PyObject *op, Py_ssize_t *ppos, PyObject **pkey, PyObject **pvalue, Py_hash_t *phash)	modelled	dict-next	
+Objects/dictobject.c	3226	3229	PyDict_Next	PyDict_Next(PyObject *op, Py_ssize_t *ppos, PyObject **pkey, PyObject **pvalue)	modelled	dict-next	
 Objects/dictobject.c	3234	3275	_PyDict_Pop_KnownHash	_PyDict_Pop_KnownHash(PyDictObject *mp, PyObject *key, Py_hash_t hash, PyObject **result)	modelled	dict-pop-body	
 Objects/dictobject.c	3278	3311	pop_lock_held	pop_lock_held(PyObject *op, PyObject *key, PyObject **result)	modelled	dict-checks,dict-pop-body	
 Objects/dictobject.c	3314	3322	PyDict_Pop	PyDict_Pop(PyObject *op, PyObject *key, PyObject **result)	modelled	dict-pop-body	withdrawn: Honest makes hashing total, so the failure path of this body is assumed away
@@ -136,12 +136,12 @@ Objects/dictobject.c	3750	3753	frozendict_length	frozendict_length(PyObject *sel
 Objects/dictobject.c	3756	3783	_PyDict_SubscriptKnownHash	_PyDict_SubscriptKnownHash(PyObject *self, PyObject *key, Py_hash_t hash)	modelled	dict-readers-faithful,dict-subscript-body	
 Objects/dictobject.c	3786	3794	_PyDict_Subscript	_PyDict_Subscript(PyObject *self, PyObject *key)	modelled	dict-readers-faithful,dict-subscript-body	
 Objects/dictobject.c	3797	3803	_PyDict_StoreSubscript	_PyDict_StoreSubscript(PyObject *mp, PyObject *v, PyObject *w)	todo		changed-in-3.15: new function
-Objects/dictobject.c	3812	3847	keys_lock_held	keys_lock_held(PyObject *dict)	todo		changed-in-3.15: the allocation retry at the head of the body is not mirrored
-Objects/dictobject.c	3850	3858	PyDict_Keys	PyDict_Keys(PyObject *dict)	todo		withdrawn: theorem covers combined tables only; the split branch of this body is unproved
-Objects/dictobject.c	3861	3896	values_lock_held	values_lock_held(PyObject *dict)	todo		changed-in-3.15: the allocation retry at the head of the body is not mirrored
-Objects/dictobject.c	3899	3906	PyDict_Values	PyDict_Values(PyObject *dict)	todo		withdrawn: theorem covers combined tables only; the split branch of this body is unproved
-Objects/dictobject.c	3909	3959	items_lock_held	items_lock_held(PyObject *dict)	todo		changed-in-3.15: the allocation retry at the head of the body is not mirrored
-Objects/dictobject.c	3962	3970	PyDict_Items	PyDict_Items(PyObject *dict)	todo		withdrawn: theorem covers combined tables only; the split branch of this body is unproved
+Objects/dictobject.c	3812	3847	keys_lock_held	keys_lock_held(PyObject *dict)	modelled	dict-keys-values-items-lists	
+Objects/dictobject.c	3850	3858	PyDict_Keys	PyDict_Keys(PyObject *dict)	modelled	dict-keys-values-items-lists	
+Objects/dictobject.c	3861	3896	values_lock_held	values_lock_held(PyObject *dict)	modelled	dict-keys-values-items-lists	
+Objects/dictobject.c	3899	3906	PyDict_Values	PyDict_Values(PyObject *dict)	modelled	dict-keys-values-items-lists	
+Objects/dictobject.c	3909	3959	items_lock_held	items_lock_held(PyObject *dict)	modelled	dict-keys-values-items-lists	
+Objects/dictobject.c	3962	3970	PyDict_Items	PyDict_Items(PyObject *dict)	modelled	dict-keys-values-items-lists	
 Objects/dictobject.c	3984	3988	dict_fromkeys_impl	dict_fromkeys_impl(PyTypeObject *type, PyObject *iterable, PyObject *value) /*[clinic end generated code: output=8fb98e4b10384999 input=3903715eb48b287e]*/	modelled	dict-fromkeys-frozen-stable	
 Objects/dictobject.c	3992	4005	dict_update_arg	dict_update_arg(PyObject *self, PyObject *arg)	modelled	dict-update-arg-routes	
 Objects/dictobject.c	4008	4028	dict_update_common	dict_update_common(PyObject *self, PyObject *args, PyObject *kwds, const char *methname)	modelled	dict-update-body	
@@ -165,22 +165,22 @@ Objects/dictobject.c	4608	4615	PyDict_Size	PyDict_Size(PyObject *mp)	todo		chang
 Objects/dictobject.c	4622	4681	dict_equal_lock_held	dict_equal_lock_held(PyDictObject *a, PyDictObject *b)	modelled	dict-equal-body	
 Objects/dictobject.c	4684	4692	dict_equal	dict_equal(PyDictObject *a, PyDictObject *b)	modelled	dict-equal-body	
 Objects/dictobject.c	4695	4712	dict_richcompare	dict_richcompare(PyObject *v, PyObject *w, int op)	modelled	dict-richcompare-body	
-Objects/dictobject.c	4726	4737	dict___contains___impl	dict___contains___impl(PyDictObject *self, PyObject *key) /*[clinic end generated code: output=1b314e6da7687dae input=fe1cb42ad831e820]*/	todo		changed-in-3.15: withdrawn: converts PyDict_Contains to a bool object, no definition or theorem of its own
+Objects/dictobject.c	4726	4737	dict___contains___impl	dict___contains___impl(PyDictObject *self, PyObject *key) /*[clinic end generated code: output=1b314e6da7687dae input=fe1cb42ad831e820]*/	modelled	dict-contains-impl	
 Objects/dictobject.c	4750	4769	dict_get_impl	dict_get_impl(PyDictObject *self, PyObject *key, PyObject *default_value) /*[clinic end generated code: output=bba707729dee05bf input=279ddb5790b6b107]*/	modelled	dict-readers-faithful	
 Objects/dictobject.c	4772	4871	dict_setdefault_ref_lock_held	dict_setdefault_ref_lock_held(PyObject *d, PyObject *key, PyObject *default_value, PyObject **result, int incref_result)	todo		review: The mirror is exact, frozendict check included, but its theorems pin only the entry checks and the one crash path; the empty-keys insert, the split-str insert_split_key branch, the insert_combined_dict branch and the already-present return satisfy no theorem, so a setdefault that never stores the default passes.
 Objects/dictobject.c	4874	4882	PyDict_SetDefaultRef	PyDict_SetDefaultRef(PyObject *d, PyObject *key, PyObject *default_value, PyObject **result)	modelled	dict-setdefaultref-no-crash	withdrawn: the counterexample does not run this function
 Objects/dictobject.c	4885	4892	PyDict_SetDefault	PyDict_SetDefault(PyObject *d, PyObject *key, PyObject *defaultobj)	modelled	dict-setdefault-c-contract	
 Objects/dictobject.c	4908	4915	dict_setdefault_impl	dict_setdefault_impl(PyDictObject *self, PyObject *key, PyObject *default_value) /*[clinic end generated code: output=f8c1101ebf69e220 input=9237af9a0a224302]*/	modelled	dict-setdefault-no-crash	
-Objects/dictobject.c	4925	4930	dict_clear_impl	dict_clear_impl(PyDictObject *self) /*[clinic end generated code: output=5139a830df00830a input=0bf729baba97a4c2]*/	todo		withdrawn: theorem covers combined tables only; the split branch of this body is unproved
+Objects/dictobject.c	4925	4930	dict_clear_impl	dict_clear_impl(PyDictObject *self) /*[clinic end generated code: output=5139a830df00830a input=0bf729baba97a4c2]*/	modelled	dict-clear-wrappers	
 Objects/dictobject.c	4947	4951	dict_pop_impl	dict_pop_impl(PyDictObject *self, PyObject *key, PyObject *default_value) /*[clinic end generated code: output=3abb47b89f24c21c input=d409c7eb2de67e38]*/	modelled	dict-pop-body	withdrawn: Honest makes hashing total, so the failure path of this body is assumed away
 Objects/dictobject.c	4964	5045	dict_popitem_impl	dict_popitem_impl(PyDictObject *self) /*[clinic end generated code: output=e65fcb04420d230d input=ef28b4da5f0f762e]*/	modelled	dict-popitem-lifo,dict-split-refines	
 Objects/dictobject.c	5048	5077	dict_traverse	dict_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal or GC clear hook, no effect on the object's Python-level behaviour
 Objects/dictobject.c	5080	5084	dict_tp_clear	dict_tp_clear(PyObject *op)	excluded		no-behaviour: GC traversal or GC clear hook, no effect on the object's Python-level behaviour
-Objects/dictobject.c	5089	5104	_PyDict_SizeOf_LockHeld	_PyDict_SizeOf_LockHeld(PyDictObject *mp)	todo		
+Objects/dictobject.c	5089	5104	_PyDict_SizeOf_LockHeld	_PyDict_SizeOf_LockHeld(PyDictObject *mp)	modelled	dict-sizeof	
 Objects/dictobject.c	5107	5113	_PyDict_ClearKeysVersionLockHeld	_PyDict_ClearKeysVersionLockHeld(PyObject *op)	todo		changed-in-3.15: new function
-Objects/dictobject.c	5116	5124	_PyDict_SizeOf	_PyDict_SizeOf(PyDictObject *mp)	todo		
-Objects/dictobject.c	5127	5135	_PyDict_KeysSize	_PyDict_KeysSize(PyDictKeysObject *keys)	todo		
-Objects/dictobject.c	5144	5148	dict___sizeof___impl	dict___sizeof___impl(PyDictObject *self) /*[clinic end generated code: output=44279379b3824bda input=4fec4ddfc44a4d1a]*/	todo		
+Objects/dictobject.c	5116	5124	_PyDict_SizeOf	_PyDict_SizeOf(PyDictObject *mp)	modelled	dict-sizeof	
+Objects/dictobject.c	5127	5135	_PyDict_KeysSize	_PyDict_KeysSize(PyDictKeysObject *keys)	modelled	dict-sizeof	
+Objects/dictobject.c	5144	5148	dict___sizeof___impl	dict___sizeof___impl(PyDictObject *self) /*[clinic end generated code: output=44279379b3824bda input=4fec4ddfc44a4d1a]*/	modelled	dict-sizeof	
 Objects/dictobject.c	5151	5166	_PyDict_Or	_PyDict_Or(PyObject *self, PyObject *other)	modelled	dict-or-body,dict-or-refines	
 Objects/dictobject.c	5169	5188	frozendict_or	frozendict_or(PyObject *self, PyObject *other)	modelled	dict-or-body	
 Objects/dictobject.c	5192	5198	_PyDict_IOr	_PyDict_IOr(PyObject *self, PyObject *other)	modelled	dict-or-body	
@@ -191,7 +191,7 @@ Objects/dictobject.c	5272	5292	_PyDict_Contains_KnownHash	_PyDict_Contains_Known
 Objects/dictobject.c	5314	5334	anydict_new_untracked	anydict_new_untracked(PyTypeObject *type)	modelled	dict-ctor-body	
 Objects/dictobject.c	5337	5342	dict_new_untracked	dict_new_untracked(PyTypeObject *type)	todo		changed-in-3.15: new function
 Objects/dictobject.c	5345	5354	dict_new	dict_new(PyTypeObject *type, PyObject *Py_UNUSED(args), PyObject *Py_UNUSED(kwds))	todo		changed-in-3.15: withdrawn: theorem is rfl on a thin definition
-Objects/dictobject.c	5357	5360	dict_init	dict_init(PyObject *self, PyObject *args, PyObject *kwds)	todo		
+Objects/dictobject.c	5357	5360	dict_init	dict_init(PyObject *self, PyObject *args, PyObject *kwds)	modelled	dict-init-is-update	
 Objects/dictobject.c	5363	5392	dict_vectorcall	dict_vectorcall(PyObject *type, PyObject * const*args, size_t nargsf, PyObject *kwnames)	modelled	dict-ctor-body	
 Objects/dictobject.c	5395	5436	frozendict_vectorcall	frozendict_vectorcall(PyObject *type, PyObject * const*args, size_t nargsf, PyObject *kwnames)	modelled	dict-ctor-body	
 Objects/dictobject.c	5439	5443	dict_iter	dict_iter(PyObject *self)	modelled	dict-iter-order,dict-iter-yields	
@@ -273,15 +273,15 @@ Objects/dictobject.c	8097	8100	_PyDictKeys_DecRef	_PyDictKeys_DecRef(PyDictKeysO
 Objects/dictobject.c	8103	8122	get_next_dict_keys_version	get_next_dict_keys_version(PyInterpreterState *interp)	todo		
 Objects/dictobject.c	8127	8137	_PyDictKeys_GetVersionForCurrentState	_PyDictKeys_GetVersionForCurrentState(PyInterpreterState *interp, PyDictKeysObject *dictkeys)	todo		
 Objects/dictobject.c	8140	8148	_PyDict_GetKeysVersionForCurrentState	_PyDict_GetKeysVersionForCurrentState(PyInterpreterState *interp, PyDictObject *dict)	todo		
-Objects/dictobject.c	8151	8164	validate_watcher_id	validate_watcher_id(PyInterpreterState *interp, int watcher_id)	todo		
-Objects/dictobject.c	8171	8184	PyDict_Watch	PyDict_Watch(int watcher_id, PyObject* dict)	todo		
-Objects/dictobject.c	8187	8200	PyDict_Unwatch	PyDict_Unwatch(int watcher_id, PyObject* dict)	todo		
-Objects/dictobject.c	8203	8222	PyDict_AddWatcher	PyDict_AddWatcher(PyDict_WatchCallback callback)	todo		changed-in-3.15:
-Objects/dictobject.c	8225	8239	PyDict_ClearWatcher	PyDict_ClearWatcher(int watcher_id)	todo		
-Objects/dictobject.c	8242	8251	dict_event_name	dict_event_name(PyDict_WatchEvent event) {	todo		
-Objects/dictobject.c	8254	8277	_PyDict_SendEvent	_PyDict_SendEvent(int watcher_bits, PyDict_WatchEvent event, PyDictObject *mp, PyObject *key, PyObject *value)	todo		
+Objects/dictobject.c	8151	8164	validate_watcher_id	validate_watcher_id(PyInterpreterState *interp, int watcher_id)	modelled	dict-add-clear-watcher,dict-watch-unwatch	
+Objects/dictobject.c	8171	8184	PyDict_Watch	PyDict_Watch(int watcher_id, PyObject* dict)	modelled	dict-watch-unwatch	
+Objects/dictobject.c	8187	8200	PyDict_Unwatch	PyDict_Unwatch(int watcher_id, PyObject* dict)	modelled	dict-watch-unwatch	
+Objects/dictobject.c	8203	8222	PyDict_AddWatcher	PyDict_AddWatcher(PyDict_WatchCallback callback)	modelled	dict-add-clear-watcher	
+Objects/dictobject.c	8225	8239	PyDict_ClearWatcher	PyDict_ClearWatcher(int watcher_id)	modelled	dict-add-clear-watcher	
+Objects/dictobject.c	8242	8251	dict_event_name	dict_event_name(PyDict_WatchEvent event) {	modelled	dict-send-event	
+Objects/dictobject.c	8254	8277	_PyDict_SendEvent	_PyDict_SendEvent(int watcher_bits, PyDict_WatchEvent event, PyDictObject *mp, PyObject *key, PyObject *value)	modelled	dict-send-event	
 Objects/dictobject.c	8281	8297	_PyObject_InlineValuesConsistencyCheck	_PyObject_InlineValuesConsistencyCheck(PyObject *obj)	excluded		no-behaviour: debug-only, compiled out or only asserts in release builds
-Objects/dictobject.c	8303	8311	frozendict_getnewargs	frozendict_getnewargs(PyObject *op, PyObject *Py_UNUSED(dummy))	todo		changed-in-3.15: new function
+Objects/dictobject.c	8303	8311	frozendict_getnewargs	frozendict_getnewargs(PyObject *op, PyObject *Py_UNUSED(dummy))	modelled	dict-frozendict-getnewargs	
 Objects/dictobject.c	8342	8360	frozendict_repr	frozendict_repr(PyObject *self)	modelled	dict-repr-body	
 Objects/dictobject.c	8363	8366	_shuffle_bits	_shuffle_bits(Py_uhash_t h)	modelled	dict-frozendict-hash-body,dict-frozendict-hash-frozenset	
 Objects/dictobject.c	8371	8398	frozendict_pair_hash	frozendict_pair_hash(Py_hash_t key_hash, PyObject *value)	modelled	dict-frozendict-hash-body,dict-frozendict-hash-frozenset,dict-frozendict-pair-is-tuple	
