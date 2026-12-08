@@ -66,29 +66,29 @@ def IsValTerm (p : Tok) : Prop := ∃ s ty ds, p = .term .val s ty ds ∧ ty ≠
 /-- `_refold_without_ew(parts, lines, maxlen, encoding, policy=policy)` with `lines` not empty
 (it starts as `['']`, :2851) and fuel beyond the number of parts:
 * for `ValueTerminal`s whose text encodes in the policy's encoding, or which carry an
-  `UndecodableBytesDefect` (passed through, :2865-2869), it fills lines greedily (`greedyW`): the
-  fits-and-append arm (:2878-2880), the own-line arm (:2885-2890) and the give-up arm
+  `UndecodableBytesDefect` (passed through, :2866-2870), it fills lines greedily (`greedyW`): the
+  fits-and-append arm (:2879-2881), the own-line arm (:2885-2890) and the give-up arm
   (:2896-2902) agree for a terminal, which cannot be unpacked;
 * a part whose text does not encode in `us-ascii` under `utf8=False` and has no such defect
   raises `HeaderWriteError("Non-ASCII <token_type> '<part>' is invalid under current policy
-  setting (utf8=False)")` (:2873-2877), before anything is written;
-* under `utf8=True` the `UnicodeEncodeError` of `tstr.encode('utf-8')` is re-raised (:2870-2872);
+  setting (utf8=False)")` (:2874-2878), before anything is written;
+* under `utf8=True` the `UnicodeEncodeError` of `tstr.encode('utf-8')` is re-raised (:2871-2873);
 * a token list that fits on no line of its own (or is no major syntactic break) is replaced by
   its elements (:2891-2895), and one that fits on a new line after stolen whitespace goes
-  there (:2886-2890);
+  there (:2885-2890);
 * a major syntactic break that does not fit but fits on a line by itself, with no blank to steal,
-  goes on a new line when it starts with folding white space (`or part.startswith_fws()`, :2887),
+  goes on a new line when it starts with folding white space (`or part.startswith_fws()`, :2888),
   and `startswith_fws`'s `IndexError` (an empty token list, :157-158) propagates; a token list
   that does not start with folding white space falls through to the unpack (:2891-2895): it is
   replaced by its elements, not put on a new line;
 * a terminal that does not fit goes on a new line after the stolen blank, or on a new line by
   itself when it starts with folding white space, and is appended to the current line only when
-  neither holds (:2884-2890 and the give-up arm :2896-2902, `or part.startswith_fws()` at :2899).
+  neither holds (:2885-2890 and the give-up arm :2896-2902, `or part.startswith_fws()` at :2898).
   The two arms agree on a terminal, so one statement covers both.
 * (8) every part that fits on the current line, whatever its kind (a token list, a
   `WhiteSpaceTerminal`, a `ValueTerminal`), and whose text encodes in the policy's encoding or
   which carries an `UndecodableBytesDefect`, is appended to the current line as `str(part)`
-  (:2878-2880), and the loop goes on with the remaining parts: it is not unpacked, and not
+  (:2879-2881), and the loop goes on with the remaining parts: it is not unpacked, and not
   written on a new line. -/
 def RefoldWithoutSpec : Prop :=
   (∀ (pol : Pol) (maxlen fuel : Nat) (ps : List Tok) (lines : List Str),
@@ -351,7 +351,7 @@ def polUtf8None : Pol := { mll := 0, utf8 := true, linesep := [13, 10] }
 /-- The bare-LF fold again, with a non-ASCII local part under `utf8=True` and no line length
 limit: `To: é@=?utf-8?q?b=0A?=` folds to `To: é@b\n\r\n`. The addr-spec is written by
 `_refold_without_ew` with `encoding = 'utf-8'` (:2850; with `us-ascii` it would re-raise the
-`UnicodeEncodeError`, :2870-2872) and `maxlen = sys.maxsize` (:2849; with `0` the encoded mailbox
+`UnicodeEncodeError`, :2871-2873) and `maxlen = sys.maxsize` (:2849; with `0` the encoded mailbox
 would raise "max_line_length is too small to fit an encoded word"). -/
 theorem fold_bareLf_utf8None :
     foldAddrStr cfgNl polUtf8None 200 400 (S "To") ([0xE9] ++ S "@=?utf-8?q?b=0A?=") =

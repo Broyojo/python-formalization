@@ -278,7 +278,7 @@ def nonAsciiErr (t : Tok) : FExc :=
   .hwe (S "Non-ASCII " ++ S t.ty ++ S " '" ++ t.str ++
     S "' is invalid under current policy setting (utf8=False)")
 
-/-- The `try: tstr.encode(encoding)` blocks of :2862-2879: nothing, or the exception. -/
+/-- The `try: tstr.encode(encoding)` blocks of :2863-2878: nothing, or the exception. -/
 def checkEncode (pol : Pol) (part : Tok) (tstr : Str) : FPy Unit :=
   if encodable pol.encoding tstr then pure ()
   else if undecodable part then pure ()
@@ -301,7 +301,7 @@ def refoldWithout (pol : Pol) (maxlen : Nat) : Nat → List Tok → List Str →
     let last ← lastLine lines
     if tstr.length + last.length ≤ maxlen then
       return ← refoldWithout pol maxlen n parts (← setLast lines (last ++ tstr))
-    -- :2884-2890, a major syntactic break that fits on a line of its own
+    -- :2885-2890, a major syntactic break that fits on a line of its own
     if part.synBreak && tstr.length + 1 ≤ maxlen then
       let (newline, lines') := steal lines
       if ← newlineOr part newline then
