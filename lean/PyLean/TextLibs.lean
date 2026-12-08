@@ -48,6 +48,7 @@ import PyLean.TextLibs.EmailTokens
 import PyLean.TextLibs.EmailDomain
 import PyLean.TextLibs.EmailAddrRest
 import PyLean.TextLibs.EmailAngle2
+import PyLean.TextLibs.EmailMailbox
 import PyLean.TextLibs.EmailValue
 import PyLean.TextLibs.ReEngineFast
 import PyLean.TextLibs.PlistDate
@@ -2586,6 +2587,27 @@ def entries : List Entry := [
     source := "docstring :1746-1747 (angle-addr = [CFWS] '<' addr-spec '>' [CFWS] / obs-angle-addr; obs-angle-addr = [CFWS] '<' obs-route addr-spec '>' [CFWS]); :1750-1789", status := .proven
     prop := ``PyLean.TextLibs.Email.AngleAddrSpec, thm := some ``PyLean.TextLibs.Email.angleAddrSpec_proven
     notes := "EmailAngle2.lean. Scope as textlibs-email-addr-spec: addr-specs whose local part takes no obs-local-part branch, the scope of the remainder defect refuted in textlibs-email-angle-addr-rest (gh-152519). Every branch of get_angle_addr is pinned: CFWS leader, '<' check, '<>', get_addr_spec success, HeaderParseError -> get_obs_route success and failure, other exceptions, '>' present or missing, trailing CFWS." }
+,
+  { id := "textlibs-email-phrase", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["get_phrase", "get_word", "get_atom", "get_cfws"]
+    statement := "For every _ew.decode, on a phrase of a first word (an atom [CFWS] atext [CFWS], or an encoded word get_encoded_word reads) followed by periods and atoms, ending at nothing or a PHRASE_ENDS character r: get_phrase returns r and the Phrase of the first word's Atom, DOT for each period and the Atom of each atom, with one ObsoleteHeaderDefect \"period in 'phrase'\" per period. A phrase starting with a period gives the same without a first word, the defects led by InvalidHeaderDefect 'phrase does not start with word'. A non-HeaderParseError of get_encoded_word on the first word propagates."
+    source := "docstring :1448-1456 (phrase = 1*word / obs-phrase; obs-phrase = word *(word / '.' / CFWS); a phrase starting with CFWS and a dot is an InvalidHeaderDefect); :1459-1493", status := .proven
+    prop := ``PyLean.TextLibs.Email.PhraseSpec, thm := some ``PyLean.TextLibs.Email.phraseSpec_proven
+    notes := "EmailPhrase.lean. Pinned: the first-word try/except (:1460-1465, both arms and the re-raise), the loop's end test (:1466), the period arm (:1467-1471), the word arm with the ew-after-ew check false (:1473-1483). Not yet pinned: quoted strings, encoded words after the first word (the EWWhiteSpaceTerminal splice, :1474-1483) and CFWS no word follows (:1484-1490)." }
+,
+  { id := "textlibs-email-name-addr", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["get_name_addr", "get_display_name", "get_phrase", "get_angle_addr", "get_cfws"]
+    statement := "For every _ew.decode and optional CFWS pre: '' raises \"expected name-addr but found ''\"; CFWS alone raises \"expected name-addr but found '<CFWS>'\"; a PHRASE_ENDS character other than '<' after the CFWS raises \"expected name-addr but found '<rest>'\"; a display name (textlibs-email-phrase) followed by '<' addr-spec '>' post gives the rest and the NameAddr of the DisplayName (the phrase's elements and defects, pre's CFWSList spliced into the first Atom) and the AngleAddr (textlibs-email-angle-addr); a display name starting with a period puts pre's CFWSList before the DOT and leads with 'phrase does not start with word'; with no display name, the NameAddr of the AngleAddr with pre's CFWSList first; a display name then nothing raises \"expected name-addr but found '<str(display name)>'\"; a display name then a PHRASE_ENDS character other than '<' raises get_angle_addr's \"expected angle-addr but found '<rest>'\"."
+    source := "docstring :1807 (name-addr = [display-name] angle-addr); :1791-1803, :1806-1840", status := .proven
+    prop := ``PyLean.TextLibs.Email.NameAddrSpec, thm := some ``PyLean.TextLibs.Email.nameAddrSpec_proven
+    notes := "EmailNameAddr.lean. Scope as textlibs-email-addr-spec (no obs-local-part branch; gh-152519 refuted in textlibs-email-name-addr-rest) and as textlibs-email-phrase for the display name. Every branch of get_name_addr's body is pinned: empty, CFWS leader then nothing, not '<' and PHRASE_ENDS, display name then empty, the leader splice into token[0] (both the list and the DOT case, :1828-1832), '<' directly with the leader prepended (:1836-1838), get_angle_addr failing." }
+,
+  { id := "textlibs-email-mailbox", pyFile := "Lib/email/_header_value_parser.py"
+    pyFns := ["get_mailbox", "get_name_addr", "get_addr_spec"]
+    statement := "For every _ew.decode: whatever get_name_addr returns, get_mailbox returns in a Mailbox typed 'invalid-mailbox' exactly when the token holds an InvalidHeaderDefect (and so for CFWS and '<' addr-spec '>'); an addr-spec whose later local-part runs do not start with '=?' is refused by get_name_addr and gives the rest and the Mailbox of the AddrSpec; an encoded-word local part with no domain gives an 'invalid-mailbox' of the AddrSpec with 'addr-spec local part with no domain'; CFWS alone, or CFWS and a PHRASE_ENDS character other than '<' and backslash, raises \"expected mailbox but found '<value>'\"; a non-HeaderParseError of the first encoded word propagates."
+    source := "docstring :1843 (mailbox = name-addr / addr-spec); :1842-1861", status := .proven
+    prop := ``PyLean.TextLibs.Email.MailboxSpec, thm := some ``PyLean.TextLibs.Email.mailboxSpec_proven
+    notes := "EmailMailbox.lean. Scope as textlibs-email-addr-spec (gh-152519, refuted in textlibs-email-mailbox-rest). Not yet pinned: get_addr_spec raising another exception after get_name_addr refused (:1853)." }
 ,
   { id := "textlibs-email-angle-addr-rest", pyFile := "Lib/email/_header_value_parser.py"
     pyFns := ["get_angle_addr"]
