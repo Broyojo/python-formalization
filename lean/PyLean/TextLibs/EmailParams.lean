@@ -55,6 +55,10 @@ def asciiSE (bs : List Nat) : Str := bs.map (fun b => if b < 128 then b else 0xD
 
 /-! ## `stripped_value` and `param_value` -/
 
+/-- `str.endswith`, over the characters (`String.endsWith` works on UTF-8 positions, which the
+kernel evaluates slowly). -/
+def endsW (s suf : String) : Bool := suf.toList.reverse.isPrefixOf s.toList.reverse
+
 /-- `AttributeError` of a missing attribute, as `decRaise` (an exception the model passes on). -/
 def attrErr (cls : String) (attr : String) : EExc :=
   .decRaise "AttributeError" (S ("'" ++ cls ++ "' object has no attribute '" ++ attr ++ "'"))
@@ -74,7 +78,7 @@ def leafStripped (t : Tok) : EPy (Option Str) :=
     | some b => some <$> b.value
     | none => pure none
   | .node .attribute _ ks _ _ =>
-    match ks.find? (·.ty.endsWith "attrtext") with
+    match ks.find? (fun x => endsW x.ty "attrtext") with
     | some x => some <$> x.value
     | none => pure none
   | t => throw (attrErr t.clsName "stripped_value")
@@ -91,8 +95,8 @@ def valueStripped (v : Tok) : EPy (Option Str) := do
         | k1 :: _ => pure k1
         | [] => throw listIndexError
       else pure k
-  if t.ty.endsWith "quoted-string" || t.ty.endsWith "attribute" ||
-      t.ty.endsWith "extended-attribute" then leafStripped t
+  if endsW t.ty "quoted-string" || endsW t.ty "attribute" ||
+      endsW t.ty "extended-attribute" then leafStripped t
   else some <$> v.value
 
 /-- The first `value` element of the first `bare-quoted-string` element that has one
@@ -133,7 +137,7 @@ grouped by name in order of first appearance. `token[0]` of an empty token list 
 def groupLoop : List Tok → Nat → List (Str × List (Nat × Nat)) → EPy (List (Str × List (Nat × Nat)))
   | [], _, acc => pure acc
   | t :: ts, i, acc => do
-    if !t.ty.endsWith "parameter" then return ← groupLoop ts (i + 1) acc
+    if !endsW t.ty "parameter" then return ← groupLoop ts (i + 1) acc
     match t with
     | .term _ s _ _ =>
       if s.isEmpty then throw strIndexError

@@ -1,0 +1,68 @@
+id: textlibs-email-params-codec-decode-error
+title: "email: an RFC 2231 charset whose decoder raises (utf-16, utf-7, idna, ...) makes MimeParameters.params raise (duplicate of gh-132794)"
+priority: P3
+kind: crash
+module: textlibs
+files: [Lib/email/_header_value_parser.py]
+functions: ["MimeParameters.params"]
+summary: |
+  For an extended parameter `name*=charset'lang'value`, `MimeParameters.params` percent-decodes
+  the value and calls `value.decode(charset, 'surrogateescape')` (:815-816), catching only
+  `LookupError` and `UnicodeEncodeError` (:817) before falling back to us-ascii with
+  surrogateescape and an UndecodableBytesDefect. `surrogateescape` only repairs bytes >= 0x80,
+  so a decoder that fails on ASCII bytes raises `UnicodeDecodeError` (utf-16 or utf-32 on an odd
+  length, utf-7 on an unterminated shift, unicode_escape on a trailing backslash, a stateful
+  iso-2022-jp sequence split across sections), and codecs without surrogateescape support
+  (idna, punycode) raise `UnicodeError`. None is caught: `msg['Content-Type']` raises under
+  email.policy.default for `Content-Type: text/plain; name*=utf-16''a`.
+likelihood: |
+  Low-medium: needs a crafted or broken charset in an RFC 2231 parameter of untrusted mail
+  (gh-132794 reports it from a real client splitting iso-2022-jp across sections).
+maybe_intended: |
+  No: the comment at :818-821 treats an undecodable value as a silent defect, not an error.
+reproducer: |
+  import email
+  from email import policy, _header_value_parser as P
+  out = []
+  for cs, v in (('utf-16', 'a'), ('idna', 'abc'), ('utf-7', '%2BA')):
+      try:
+          list(P.parse_mime_parameters("a*=%s''%s" % (cs, v)).params)
+          out.append(None)
+      except UnicodeError as e:
+          out.append(type(e).__name__)
+  try:
+      m = email.message_from_string("Content-Type: text/plain; name*=utf-16''a\n\nbody\n", policy=policy.default)
+      m['Content-Type']
+      e2 = None
+  except UnicodeError as e:
+      e2 = type(e).__name__
+  print(out, e2)
+  if all(out) and e2:
+      print('REPRODUCED textlibs-email-params-codec-decode-error')
+expected: |
+  The value decoded as us-ascii with surrogateescape (or with 'replace') and an
+  UndecodableBytesDefect, as for an unknown charset.
+observed: |
+  python3 3.15.2: ['UnicodeDecodeError', 'UnicodeError', 'UnicodeDecodeError'] and
+  UnicodeDecodeError from msg['Content-Type']. REPRODUCED.
+  main 3.16.0a2+dev (c76d734): the same. REPRODUCED.
+promised_by: |
+  Lib/email/headerregistry.py:169-174 ("The parser should not, insofar as practical, raise any
+  errors. Defects should be added to the list instead."); the fallback and comment at
+  _header_value_parser.py:817-824.
+cause: |
+  Lib/email/_header_value_parser.py:817 catches (LookupError, UnicodeEncodeError) but not
+  UnicodeDecodeError or the UnicodeError of a codec that does not support surrogateescape.
+possible_fix: |
+  Catch UnicodeError (the base of both) at :817, or decode with errors='replace' as
+  email.utils.collapse_rfc2231_value does.
+duplicates: |
+  Duplicate of gh-132794 (open; "UnicodeDecodeError is still unhandled", an iso-2022-jp value
+  split across RFC 2231 sections) and the older gh-116705 it supersedes. Not in bugforge.
+  Queries: gh search issues --repo python/cpython rfc2231 charset UnicodeDecodeError params;
+  email header params UnicodeDecodeError utf-16; MimeParameters params decode charset;
+  surrogateescape idna email; email Content-Type charset utf-7 UnicodeDecodeError;
+  _header_value_parser params decode LookupError; email parameter charset decode error crash;
+  rfc2231 unknown charset email policy default; email params decode; rfc2231;
+  email UnicodeDecodeError charset; _header_value_parser.
+lean: lean/PyLean/TextLibs/EmailParamsSpec.lean (MimeParamsCodecNoRaise, mimeParamsCodecNoRaise_refuted)

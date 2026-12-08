@@ -1,0 +1,65 @@
+id: textlibs-email-params-empty-quoted-extended
+title: "email: an empty quoted RFC 2231 value (name*=\"''\") makes MimeParameters.params raise IndexError (duplicate of gh-151857)"
+priority: P3
+kind: crash
+module: textlibs
+files: [Lib/email/_header_value_parser.py]
+functions: ["MimeParameters.params", "Parameter.param_value", "Value.stripped_value"]
+summary: |
+  For `name*="''"` (charset and language delimiters inside quotes, nothing after them)
+  `get_parameter` takes its quoted-extended-value recovery path and appends an empty `Value()`
+  (:2614-2624, the `while value:` loop never runs). `MimeParameters.params` asks
+  `param.param_value`, which returns that Value's `stripped_value`, and `Value.stripped_value`
+  starts with `token = self[0]` (:741) on the empty list: IndexError. `params` runs when the
+  header object is built (`ParameterizedMIMEHeader.parse` calls `str(parse_tree)`, whose
+  `MimeParameters.__str__` iterates `params`), so `msg['Content-Type']` raises under
+  email.policy.default.
+likelihood: |
+  Low-medium: a malformed (truncated or empty) RFC 2231 filename in an attachment header from
+  untrusted mail. Any code reading that header with the modern policy gets IndexError.
+maybe_intended: |
+  No.
+reproducer: |
+  import email
+  from email import policy, _header_value_parser as P
+  mp = P.parse_mime_parameters('a*="\'\'"')
+  try:
+      list(mp.params)
+      e1 = None
+  except IndexError as e:
+      e1 = str(e)
+  try:
+      m = email.message_from_string('Content-Type: text/plain; name*="\'\'"\n\nbody\n', policy=policy.default)
+      m['Content-Type']
+      e2 = None
+  except IndexError as e:
+      e2 = str(e)
+  print(e1, e2)
+  if e1 and e2:
+      print('REPRODUCED textlibs-email-params-empty-quoted-extended')
+expected: |
+  The parameter is kept with an empty value (or dropped) and a defect is recorded.
+observed: |
+  python3 3.15.2: IndexError: list index out of range, from list(mp.params) and from
+  msg['Content-Type']. REPRODUCED.
+  main 3.16.0a2+dev (c76d734): the same. REPRODUCED.
+promised_by: |
+  Lib/email/headerregistry.py:169-174: "The parser should not, insofar as practical, raise any
+  errors. Defects should be added to the list instead."
+cause: |
+  Lib/email/_header_value_parser.py:741 (`token = self[0]` in Value.stripped_value) on the empty
+  Value that get_parameter builds at :2614-2624 when the quoted extended value is only the
+  charset/language delimiters; Parameter.param_value (:701-702) hands it on, and
+  MimeParameters.params calls param_value at :801.
+possible_fix: |
+  Return '' from Value.stripped_value for an empty Value (or do not append an empty Value in
+  get_parameter), as gh-151858 proposes.
+duplicates: |
+  Duplicate of gh-151857 (open; "Instance 3: empty quoted RFC 2231 extended value", the same
+  `name*="''"` input), PR gh-151858. Not in bugforge. Queries: gh search issues --repo
+  python/cpython IndexError param_value stripped_value; rfc2231 empty quoted value IndexError;
+  email filename empty IndexError list index out of range Content-Disposition; stripped_value
+  IndexError Value; email params IndexError extended parameter quoted; stripped_value;
+  param_value; IndexError headerregistry; IndexError rfc2231; email IndexError;
+  _header_value_parser.
+lean: lean/PyLean/TextLibs/EmailParamsSpec.lean (MimeParamsNoRaise, mimeParamsNoRaise_refuted)
