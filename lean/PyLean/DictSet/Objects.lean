@@ -56,11 +56,16 @@ def Atom.special (a : Atom) : Bool := a.raises || a.act != 0
 special, `b`'s type is never a strict subclass of `a`'s, so `a.__eq__` runs first and answers (or
 raises) without `NotImplemented`: `b`'s hook never runs. Otherwise a special `b` decides: either its
 type is a strict subclass of `a`'s (`K`, whose subclasses run first), or `a.__eq__` answers
-`NotImplemented` (`int`, `str`, `K` against `KRaise`/`KEvil`) and the reflected `b.__eq__` runs. Scope:
-a `K` subclass with `K.__eq__` (`KRep`, `KH`) on the left answers `False` to a `KRaiseK` on the right;
-the test never puts them in one pool. -/
+`NotImplemented` (`int`, `str`, `K` against `KRaise`/`KEvil`) and the reflected `b.__eq__` runs. The
+exception: a strict `K` subclass that keeps `K.__eq__` (`KRep`, `KH`) on the left answers `False` to a
+`KRaiseK` on the right, which is neither a subclass of it nor a `KRaise`/`KEvil`, so `KRaiseK.__eq__`
+never runs. -/
 def Atom.decider (a b : Atom) : Option Atom :=
-  if a.special then some a else if b.special then some b else none
+  if a.special then some a
+  else if b.special then
+    if b.rk && (a.tname == "KRep" || a.tname == "KH" || a.tname.endsWith ".KH") then none
+    else some b
+  else none
 
 /-- What the deciding `__eq__` raises: `KESub('eq')` for `KRaiseK`, `ValueError('eq')` otherwise. -/
 def Atom.eqErr (r : Atom) : PyExc :=
