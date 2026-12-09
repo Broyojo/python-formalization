@@ -1,0 +1,127 @@
+id: dictset-specializer-lookupindex-error-leaks
+title: "LOAD_ATTR specialization runs a stored key's __eq__ through _PyDict_LookupIndex and leaves its exception set"
+priority: P2
+kind: error-handling
+module: dictset
+files: [Python/specialize.c, Objects/dictobject.c]
+functions: ["_PyDict_LookupIndex", "_PyDict_LookupIndexAndValue", "specialize_dict_access_hint", "instance_has_key"]
+summary: |
+  `specialize_dict_access_hint` (Python/specialize.c:663-690) calls `_PyDict_LookupIndex(dict, name)`
+  (Objects/dictobject.c:2479-2483) on an instance's materialized `__dict__` without first requiring a
+  unicode-keys table, unlike the other callers (:417-419, :1361-1366, :1404-1409). On a general table
+  the lookup runs `__eq__` of every stored key whose hash equals the name's. If that `__eq__` raises,
+  `_PyDict_LookupIndex` returns `DKIX_ERROR` (-1) with the exception set; :681 treats -1 like
+  `DKIX_EMPTY` (`index != (uint16_t)index`), records a specialization failure and returns 0, and the
+  exception stays set while the interpreter goes on executing the generic `LOAD_ATTR`. The next C
+  check sees a result together with a pending exception: `SystemError: <function E.__eq__>
+  returned a result with an exception set`. A debug build would assert. `instance_has_key`
+  (:779-783, for managed-dict types without inline values) has the same unchecked call.
+likelihood: |
+  Low. It needs an instance `__dict__` holding a non-str key whose hash equals an attribute name's
+  hash and whose `__eq__` raises exactly when the specializer runs (the reproducer counts calls).
+  An `__eq__` that always raises makes the generic lookup raise too, which hides the leak. Pure
+  Python; no ctypes or threads.
+maybe_intended: |
+  No. The specializer must not run with an exception set nor leave one behind; every other caller of
+  `_PyDict_LookupIndexAndValue` checks for `DKIX_ERROR` or requires a unicode table, on which no
+  Python code runs. Specialization is meant to be invisible.
+reproducer: |
+  import sys
+
+  calls = [0, 0]   # [calls so far, the call that raises]
+
+
+  class E:
+      """A key with the hash of the attribute name 'x', whose __eq__ raises once."""
+
+      def __hash__(self):
+          return hash("x")
+
+      def __eq__(self, other):
+          calls[0] += 1
+          if calls[0] == calls[1]:
+              raise ValueError("from __eq__")
+          return False
+
+
+  class C:
+      pass
+
+
+  C().x = 1            # 'x' goes into C's shared keys
+
+
+  def attempt(n):
+      calls[0], calls[1] = 0, n
+      c = C()
+      c.__dict__[E()] = 0  # a general table; E sits before 'x' on the probe path
+      c.x = 5
+      ns = {"c": c}
+      # a fresh code object, so its LOAD_ATTR is specialized afresh
+      exec("def f():\n"
+           "    out = []\n"
+           "    for i in range(40):\n"
+           "        try:\n"
+           "            out.append(c.x)\n"
+           "        except ValueError:\n"
+           "            out.append('VE')\n"
+           "    return out\n", ns)
+      try:
+          ns["f"]()
+      except SystemError as e:
+          return e
+      return None
+
+
+  for n in range(1, 30):
+      try:
+          e = attempt(n)
+      except ValueError:
+          continue         # the raise hit c.x = 5, before the loop
+      if e is not None:
+          print(f"n={n}: SystemError: {e}")
+          print("REPRODUCED dictset-specializer-lookupindex-error-leaks")
+          break
+  else:
+      print("not reproduced")
+expected: |
+  Every `c.x` answers 5, or raises the ValueError that `__eq__` raised during that very access; no
+  SystemError.
+observed: |
+  python3 3.15.2: `n=4: SystemError: <function E.__eq__ at 0x...> returned a result with an exception
+  set`. REPRODUCED.
+  main (3.16.0a2+dev, c76d734): identical. REPRODUCED.
+promised_by: |
+  Invariant of the C API: a function that returns a result has no exception set
+  (`_Py_CheckFunctionResult`). The specializer's own contract: specialization does not change
+  behaviour. Doc/c-api/exceptions.rst: an error indicator must be handled or reported.
+cause: |
+  Python/specialize.c:680-686: `Py_ssize_t index = _PyDict_LookupIndex(dict, name); if (index !=
+  (uint16_t)index) { SPECIALIZATION_FAIL(...); return 0; }` with no `DKIX_ERROR` case and no
+  `PyErr_Clear()`; the dict is not required to have unicode keys (only not split, :675-678).
+  Objects/dictobject.c:2463-2476 can fail through `_Py_dict_lookup`'s comparison. Python/specialize.c:781
+  (`instance_has_key`) has the same pattern.
+possible_fix: |
+  In `specialize_dict_access_hint` (and `instance_has_key`), refuse a dict whose keys are not
+  `DICT_KEYS_UNICODE` before the lookup, as `specialize_module_load_attr_lock_held` (:417-420) does;
+  a unicode table with an exact str name never runs Python code. Alternatively handle `DKIX_ERROR` by
+  `PyErr_Clear()` and failing the specialization, but running user `__eq__` in the specializer is
+  itself undesirable (it can mutate the dict or the type mid-specialization).
+duplicates:
+  issues: []
+  prs: []
+  queries: ["specializer exception", "specialization __eq__ dict", "specialize __eq__ SystemError",
+            "LOAD_ATTR specialization raises", "specializer runs Python code",
+            "specialize dict lookup error ignored", "exception set specialize attribute",
+            "specializer __eq__ side effects", "specialization __eq__", "specializer __eq__",
+            "specialize escaping", "specialization SystemError", "LOAD_ATTR_WITH_HINT",
+            "specialize_dict_access", "specializing exception", "instance_has_key",
+            "PRs: LookupIndex", "bugforge README: no specializer or LookupIndex entry"]
+  note: |
+    `gh search issues --repo python/cpython` with unquoted words. Related but different:
+    gh-155962 (LOAD_ATTR does not specialize after replacing `__dict__`), gh-163296 (specialize
+    LOAD_ATTR on materialized dicts), gh-96046 (crash in specialize_dict_access on a pybind11 type,
+    NULL cached keys). None reports an exception leaked by the specializer's dict lookup.
+lean:
+  property: PyLean.DictSet.LookupIndexNoFail
+  theorem: PyLean.DictSet.lookupIndexNoFail_refuted

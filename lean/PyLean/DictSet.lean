@@ -28,6 +28,7 @@ import PyLean.DictSet.ViewOps315Props
 import PyLean.DictSet.Watch315
 import PyLean.DictSet.Sizeof315
 import PyLean.DictSet.Readers315
+import PyLean.DictSet.LookupIndex315
 import PyLean.DictSet.Init315
 import PyLean.DictSet.Getnewargs315
 import PyLean.DictSet.Reduce315
@@ -809,7 +810,7 @@ def entries : List Entry := [
     notes := "ma_used and len are Py_ssize_t, below 2**63: a type invariant." },
   { id := "dict-table-geometry", pyFile := "Objects/dictobject.c",
     pyFns := ["new_keys_object", "insert_to_emptydict", "insertion_resize", "insert_combined_dict"]
-    statement := "For every key protocol: new_keys_object gives 2**l empty slots, no entry, USABLE_FRACTION(2**l) usable, the asked kind, and indices of 1, 2, 4 or 8 bytes as 2**l is below 2**8, below 2**16, at least 2**32, or between, which is its __sizeof__; insert_to_emptydict the 8-slot table, unicode exactly for an exact str key, 4 usable and the one entry; insertion_resize a table of calculate_log2_keysize(GROWTH_RATE(used)) with USABLE_FRACTION of it less used usable, unicode exactly when the dict was and the caller allows it; insert_combined_dict makes a general table for a non-str key into a unicode one, split ones included, of size calculate_log2_keysize(GROWTH_RATE(used)) whatever its size was; otherwise with room it keeps size and kind and appends with one usable fewer, and with no room it takes the insertion_resize size, unicode exactly when the table was; the entry is always last."
+    statement := "For every key protocol: new_keys_object gives 2**l empty slots, no entry, USABLE_FRACTION(2**l) usable, the asked kind, and indices of 1, 2, 4 or 8 bytes as 2**l is below 2**8, below 2**16, at least 2**32, or between, which is its __sizeof__; insert_to_emptydict the 8-slot table, unicode exactly for an exact str key, 4 usable and the one entry; insertion_resize a table of calculate_log2_keysize(GROWTH_RATE(used)) with USABLE_FRACTION of it less used usable, unicode exactly when the dict was and the caller allows it; insert_combined_dict makes a general table for a non-str key into a unicode one, split ones included, of size calculate_log2_keysize(GROWTH_RATE(used)) whatever its size was, with USABLE_FRACTION of that size less used and the new entry usable (so a 5-key str dict given d[1] = 2 then d[2] = 3 stays at 16 slots); otherwise with room it keeps size and kind and appends with one usable fewer, and with no room it takes the insertion_resize size, unicode exactly when the table was, with the same usable count; the entry is always last."
     source := "dictobject.c:794-847, :1861-1909, :2051-2095; visible through sys.getsizeof", status := .proven
     prop := ``TableGeometry, thm := some ``tableGeometry_proven
     notes := "Checked on 3.15.2: __sizeof__ of dict.fromkeys(range(85)) is 2248 = 48+32+2**7+85*24, of range(86) 4672 = 48+32+2**9+170*24; six str keys give the unicode 256, not the general 336; a str dict of 20 keys deleted down to one is 464 and becomes 224 (8 slots, general) on d[1] = 2, not the 632 of a conversion at its 32 slots." },
@@ -1002,7 +1003,29 @@ def entries : List Entry := [
   { id := "dict-getitemstring", pyFile := "Objects/dictobject.c", pyFns := ["PyDict_GetItemString"]
     statement := "For every key protocol, receiver and outcome of decoding the C string: a failed decoding is reported to sys.unraisablehook and the answer is NULL with the receiver untouched, even for a non-dict; otherwise it is dict_getitem on the decoded key: a non-dict NULL silently, a failed hash or a lookup error other than KeyError reported, and for an honest protocol on a well-formed dict, combined or split, the dict's value for the key, unchanged, nothing reported."
     source := "Doc/c-api/dict.rst PyDict_GetItemString; dictobject.c:5505-5520; checked on 3.15.2 through _testlimitedcapi.dict_getitemstring: b'\\xff' reports UnicodeDecodeError ('Exception ignored in PyDict_GetItemString(); consider using PyDict_GetItemStringRef()') for a dict and for [], ([], b'a') is silent, a key __eq__ raising ValueError is reported and one raising KeyError is not; the difftest runs c_gets", status := .proven
-    prop := ``GetItemStringSpec, thm := some ``getItemStringSpec_proven }
+    prop := ``GetItemStringSpec, thm := some ``getItemStringSpec_proven },
+  { id := "dict-lookup-index-body", pyFile := "Objects/dictobject.c",
+    pyFns := ["_PyDict_LookupIndexAndValue", "_PyDict_LookupIndex", "_Py_dict_lookup_threadsafe", "_Py_dict_lookup_threadsafe_stackref", "_PyDict_GetMethodStackRef"]
+    statement := "For every key protocol, __hash__ and __eq__ that raise or change the dict included: _PyDict_LookupIndexAndValue and _PyDict_LookupIndex give a failing hash reworded by dict_unhashable_type in the state __hash__ left, and otherwise the lookup under that hash from that state, its failure included, with the index (and value) it found; the default-build threadsafe lookups are _Py_dict_lookup; _PyDict_GetMethodStackRef answers -1 with *method cleared and the lookup's exception for a failing lookup, 1 and the value for a slot with a value, and 0 with *method as it was otherwise."
+    source := "dictobject.c:1726-1795, :2463-2483; checked on 3.15.2: a LOAD_ATTR specialization on an instance dict holding a key with the name's hash runs that key's __eq__ once more than the generic path (43 calls for 40 loads)", status := .proven
+    prop := ``LookupIndexBody, thm := some ``lookupIndexBody_proven },
+  { id := "dict-lookup-index-no-fail", pyFile := "Objects/dictobject.c",
+    pyFns := ["_PyDict_LookupIndexAndValue", "_PyDict_LookupIndex"]
+    statement := "_PyDict_LookupIndex on an exact str key never fails, as specialize_dict_access_hint (Python/specialize.c:680) assumes for an instance dict that is not split."
+    source := "the specializer's assumption; the other callers (specialize.c:420, :1366, :1409) first require a unicode table", status := .refuted
+    prop := ``LookupIndexNoFail, thm := some ``lookupIndexNoFail_refuted
+    bug := some "dictset-specializer-lookupindex-error-leaks"
+    notes := "The counterexample is the reproducer's dict: d[E()] = 0 on an empty dict, E's hash equal to the name's and its __eq__ raising; the general-table lookup of the name runs E.__eq__." },
+  { id := "dict-load-global-body", pyFile := "Objects/dictobject.c",
+    pyFns := ["_PyDict_LoadGlobalStackRef", "_PyDict_LoadBuiltinsFromGlobals", "_Py_dict_lookup_threadsafe_stackref"]
+    statement := "For every key protocol on each dict: _PyDict_LoadGlobalStackRef gives a failing hash with neither dict touched, a failing globals lookup with builtins untouched, a globals value without probing builtins, and otherwise the builtins lookup's failure, value, or NULL with no exception (NameError); _PyDict_LoadBuiltinsFromGlobals refuses a non-dict with SystemError, gives a failing lookup of __builtins__, the current builtins on a miss, a module's dict for a module and any other value itself."
+    source := "dictobject.c:2668-2726, Python/ceval.c:3597-3609; checked on 3.15.2: types.FunctionType(code, g).__builtins__ is m.__dict__ for g['__builtins__'] = m a module, the object itself for {} and 5, builtins.__dict__ without the key; with a key whose hash is hash('s0') and whose __eq__ raises ValueError, LOAD_GLOBAL s0 raises it; the difftest runs lglob", status := .proven
+    prop := ``LoadGlobalBody, thm := some ``loadGlobalBody_proven
+    notes := "Scope: each lookup's __eq__ acts on the dict it probes; a builtins key whose __eq__ changes globals is not modelled." },
+  { id := "dict-store-subscript", pyFile := "Objects/dictobject.c", pyFns := ["_PyDict_StoreSubscript"]
+    statement := "For an honest key protocol and a well-formed dict: d[key] = v stores as assocSet or raises MemoryError changing nothing when the table cannot grow; del d[key] deletes as assocDel or raises KeyError(key) changing nothing when the key is absent."
+    source := "language reference: subscription assignment and deletion on a mapping; dictobject.c:3797-3803", status := .proven
+    prop := ``StoreSubscriptRefines, thm := some ``storeSubscriptRefines_proven }
 ]
 
 end PyLean.DictSet

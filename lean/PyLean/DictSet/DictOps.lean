@@ -95,12 +95,6 @@ def dictGetItemWithErrorUnchecked (key : K) : DM K V (Option V) := do
   let hash ← hashCall P key
   dictGetItemKnownHash P true key hash
 
-/-- `_PyDict_LookupIndex` (:2462-2483). -/
-def dictLookupIndex (key : K) : DM K V Int := do
-  let hash ← hashKey P key
-  let r ← dictLookup P key hash
-  return r.1
-
 /-- Key made from a C string (`PyUnicode_FromString`, which may fail), then an action:
 `_PyDict_GetItemStringWithError` (:2654-2665), `PyDict_GetItemStringRef` (:5523-5534),
 `PyDict_DelItemString` (:5551-5562), `PyDict_SetItemString` (:5536-5549),

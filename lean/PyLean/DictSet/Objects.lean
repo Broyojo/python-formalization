@@ -47,10 +47,28 @@ structure Atom where
   wr : Nat := 0
   deriving DecidableEq, Repr, Inhabited
 
-/-- What `a == b` raises when one of them raises: the left operand's `__eq__` runs first. -/
-def Atom.eqExc (a b : Atom) : PyExc :=
-  let r := if a.raises then a else b
+/-- `__eq__` of this object raises or changes a container: `KRaise`, `KRaiseK` or `KEvil` in the
+test. None of these classes has a subclass in the test, and none answers `NotImplemented`. -/
+def Atom.special (a : Atom) : Bool := a.raises || a.act != 0
+
+/-- Whose `__eq__` decides `a == b`, as `PyObject_RichCompare(a, b, Py_EQ)` (`do_richcompare`,
+`Objects/object.c`) runs it, with `a` the stored key on the left as `do_lookup` calls it. When `a` is
+special, `b`'s type is never a strict subclass of `a`'s, so `a.__eq__` runs first and answers (or
+raises) without `NotImplemented`: `b`'s hook never runs. Otherwise a special `b` decides: either its
+type is a strict subclass of `a`'s (`K`, whose subclasses run first), or `a.__eq__` answers
+`NotImplemented` (`int`, `str`, `K` against `KRaise`/`KEvil`) and the reflected `b.__eq__` runs. Scope:
+a `K` subclass with `K.__eq__` (`KRep`, `KH`) on the left answers `False` to a `KRaiseK` on the right;
+the test never puts them in one pool. -/
+def Atom.decider (a b : Atom) : Option Atom :=
+  if a.special then some a else if b.special then some b else none
+
+/-- What the deciding `__eq__` raises: `KESub('eq')` for `KRaiseK`, `ValueError('eq')` otherwise. -/
+def Atom.eqErr (r : Atom) : PyExc :=
   if r.rk then .named "KESub" "'eq'" else .valueError "eq"
+
+/-- What a special `__eq__` answers once it has acted: it raises if flagged so, else `False`. -/
+def Atom.specialAnswer (r : Atom) : Py Bool :=
+  if r.raises then .error r.eqErr else .ok false
 
 /-- `PyErr_GivenExceptionMatches(e, PyExc_KeyError)` for what the test objects raise. -/
 def isKeyErrorTest (e : PyExc) : Bool :=
@@ -95,7 +113,9 @@ def eq (x y : DObj) : Py Bool :=
   if x = y then .ok true else
   match x, y with
   | .atom a, .atom b =>
-    if a.raises || b.raises then .error (Atom.eqExc a b) else .ok (a.cls == b.cls)
+    match Atom.decider a b with
+    | some r => r.specialAnswer
+    | none => .ok (a.cls == b.cls)
   | .tuple a b, .tuple c d =>
     match eq a c with
     | .error e => .error e
@@ -107,13 +127,17 @@ def eq (x y : DObj) : Py Bool :=
 def plainEq (x y : DObj) : Py Bool :=
   match x, y with
   | .atom a, .atom b =>
-    if a.raises || b.raises then .error (Atom.eqExc a b)
-    else .ok (a.cls == b.cls && !a.nan && !b.nan)
+    match Atom.decider a b with
+    | some r => r.specialAnswer
+    | none => .ok (a.cls == b.cls && !a.nan && !b.nan)
   | _, _ => eq x y
 
-/-- Which mutation `x == y` performs. -/
+/-- Which mutation `x == y` performs: the deciding `__eq__`'s, and no other. -/
 def action : DObj → DObj → Nat
-  | .atom a, .atom b => if a.act != 0 then a.act else b.act
+  | .atom a, .atom b =>
+    match Atom.decider a b with
+    | some r => r.act
+    | none => 0
   | _, _ => 0
 
 def isStr : DObj → Bool
@@ -145,6 +169,16 @@ def reprAct : DObj → Nat
 
 end DObj
 
+/-- What `x == y` answers when its deciding `__eq__` is a mutating one: that `KEvil.__eq__` answers
+`False`, or raises once it has acted if it is flagged so. -/
+def evilAnswer (a b : DObj) : Py Bool :=
+  match a, b with
+  | .atom x, .atom y =>
+    match Atom.decider x y with
+    | some r => r.specialAnswer
+    | none => .ok false
+  | _, _ => .ok false
+
 def dKeyOps : KeyOps DObj :=
   { hash := DObj.hash, isStr := DObj.isStr, isStrLike := DObj.isStrLike, strEq := DObj.strEq
     reprStr := DObj.reprStr, repr := fun k => .ok k.reprStr, typeName := DObj.typeName }
@@ -164,10 +198,10 @@ def dProto : Proto DObj DD :=
     hashEff := fun k s => if k.hashClears then dictClear s else s
     eq := fun a b s =>
       match DObj.action a b with
-      | 1 => (.ok false, dictClear s)
+      | 1 => (evilAnswer a b, dictClear s)
       | 2 =>
         match dictPopitem s with
-        | (_, s') => (.ok false, s')
+        | (_, s') => (evilAnswer a b, s')
       | _ => (DObj.eq a b, s) }
 
 /-- A comparison with no side effect, for the insertion inside `evilAct`. -/
@@ -184,12 +218,6 @@ def evilAct (pool : Array DObj) (n : Nat) (t : DD) : DD :=
     match dictPopitem t with
     | (.ok (_, v), t') => (dictSetItem plainProto pool[n - 10]! v t').2
     | (.error _, t') => t'
-
-/-- `KEvil.__eq__` answers `False`, or raises once it has acted if the key is flagged so. -/
-def evilAnswer (a b : DObj) : Py Bool :=
-  match a, b with
-  | .atom x, .atom y => if x.raises || y.raises then .error (Atom.eqExc x y) else .ok false
-  | _, _ => .ok false
 
 /-- `__eq__` acting on the dict being probed. -/
 def selfProto (pool : Array DObj) : Proto DObj DD :=
@@ -254,10 +282,10 @@ def sProto : Proto DObj DS :=
       | _ => (DObj.hash k, s)
     eq := fun a b s =>
       match DObj.action a b with
-      | 1 => (.ok false, setClearInternal s)
+      | 1 => (evilAnswer a b, setClearInternal s)
       | 2 =>
         match setPop s with
-        | (_, s') => (.ok false, s')
+        | (_, s') => (evilAnswer a b, s')
       | _ => (DObj.eq a b, s) }
 
 /-- What `evil_act` in the test does to a set. -/

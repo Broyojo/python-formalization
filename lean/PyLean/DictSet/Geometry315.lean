@@ -1,4 +1,5 @@
 import PyLean.DictSet.Body
+import PyLean.DictSet.Assoc
 
 /-!
 The table sizes that `sys.getsizeof` and the timing of the next resize show: what
@@ -59,7 +60,8 @@ theorem icd_rest [DecidableEq K] {mp1 s : PyDict K V} {k1 : Keys K V} {key : K} 
         | .split _ _ => (.error .modelFuel, mp2) : Py Unit × PyDict K V) = (.ok (), s)) :
     ∃ k', s.body = .combined k' ∧ k'.entries.getLast? = some (some ⟨key, hash, value⟩) ∧
       (k1.usable ≤ 0 → k'.log2Size = calculateLog2Keysize (growthRate mp1.used) ∧
-        k'.kind = (if k1.kind != .general then .unicode else .general)) ∧
+        k'.kind = (if k1.kind != .general then .unicode else .general) ∧
+        k'.usable = (usableFraction (2 ^ calculateLog2Keysize (growthRate mp1.used)) : Int) - mp1.used - 1) ∧
       (¬ k1.usable ≤ 0 → k'.log2Size = k1.log2Size ∧ k'.usable = k1.usable - 1 ∧ k'.kind = k1.kind ∧
         k'.entries = k1.entries ++ [some ⟨key, hash, value⟩]) := by
   have hu1 : mp1.body.usable = k1.usable := by simp [Body.usable, hb]
@@ -69,15 +71,16 @@ theorem icd_rest [DecidableEq K] {mp1 s : PyDict K V} {k1 : Keys K V} {key : K} 
     split at h
     · simp at h
     · rename_i a mp2 hr
-      obtain ⟨k2, hk2, hl2, _, _, hkind⟩ := dictResize_ok (by simpa [insertionResize] using hr)
+      obtain ⟨k2, hk2, hl2, hus2, _, hkind⟩ := dictResize_ok (by simpa [insertionResize] using hr)
       rw [hk2] at h
       simp only at h
       split at h
       · rename_i k' hk
         simp only [Prod.mk.injEq] at h
         obtain ⟨-, rfl⟩ := h
-        obtain ⟨a1, a2, _, a4⟩ := appendEntry_ok hk
-        refine ⟨k', rfl, by simp [a4], fun _ => ⟨by rw [a1, hl2], ?_⟩, fun h' => absurd hu h'⟩
+        obtain ⟨a1, a2, a3, a4⟩ := appendEntry_ok hk
+        refine ⟨k', rfl, by simp [a4], fun _ => ⟨by rw [a1, hl2], ?_, by rw [a3, hus2]⟩,
+          fun h' => absurd hu h'⟩
         rw [a2, hkind, hU]
         cases (k1.kind != .general) <;> rfl
       · simp at h
@@ -106,9 +109,11 @@ an exact `str` key, with 4 usable left and the one entry. `insertion_resize` giv
 exactly when the dict was and the caller allows it. `insert_combined_dict`: with a non-`str` key into
 a unicode table (split ones included) the result is a general table of the `insertion_resize` size
 for the items the dict holds (gh-140551, :1873-1877), whatever size the table had, so a 32-slot `str`
-dict deleted down to one key shrinks to 8 slots on `d[1] = 2`; otherwise, with room it keeps the
-size and kind and appends with one usable fewer, and with no room it first takes the
-`insertion_resize` size, unicode exactly when the table was; in every case the entry is the last. -/
+dict deleted down to one key shrinks to 8 slots on `d[1] = 2`, and `USABLE_FRACTION` of that size
+less the items and the new entry usable (:1902), so a 5-key `str` dict given `d[1] = 2` then
+`d[2] = 3` stays at 16 slots; otherwise, with room it keeps the size and kind and appends with one
+usable fewer, and with no room it first takes the `insertion_resize` size, unicode exactly when the
+table was, with the same usable count; in every case the entry is the last. -/
 def TableGeometry : Prop :=
   ∀ (K V : Type) [DecidableEq K] (P : Proto K (PyDict K V)) (KO : KeyOps K) (id l : Nat) (u : Bool)
     (key : K) (hash : Int) (value : V) (mp s : PyDict K V),
@@ -131,6 +136,7 @@ def TableGeometry : Prop :=
     ((mp.body.isUnicode && !KO.isStr key) = true → insertCombinedDict KO hash key value mp = (.ok (), s) →
       ∃ k', s.body = .combined k' ∧ k'.kind = .general ∧
         k'.log2Size = calculateLog2Keysize (growthRate mp.used) ∧
+        k'.usable = (usableFraction (2 ^ calculateLog2Keysize (growthRate mp.used)) : Int) - mp.used - 1 ∧
         k'.entries.getLast? = some (some ⟨key, hash, value⟩)) ∧
     (∀ k, mp.body = .combined k → (k.kind != .general && !KO.isStr key) = false → 0 < k.usable →
       insertCombinedDict KO hash key value mp = (.ok (), s) →
@@ -140,6 +146,7 @@ def TableGeometry : Prop :=
       insertCombinedDict KO hash key value mp = (.ok (), s) →
       ∃ k', s.body = .combined k' ∧ k'.log2Size = calculateLog2Keysize (growthRate mp.used) ∧
         k'.kind = (if mp.body.isUnicode then .unicode else .general) ∧
+        k'.usable = (usableFraction (2 ^ calculateLog2Keysize (growthRate mp.used)) : Int) - mp.used - 1 ∧
         k'.entries.getLast? = some (some ⟨key, hash, value⟩))
 
 theorem tableGeometry_proven : TableGeometry := by
@@ -160,16 +167,18 @@ theorem tableGeometry_proven : TableGeometry := by
     split at h
     · simp at h
     · rename_i a mp1 hr
-      obtain ⟨k1, hk1, hl1, _, hused, hkind⟩ := dictResize_ok (by simpa [insertionResize] using hr)
+      obtain ⟨k1, hk1, hl1, hus1, hused, hkind⟩ := dictResize_ok (by simpa [insertionResize] using hr)
       have hg : k1.kind = .general := by rw [hkind]; cases mp.body.isUnicode <;> rfl
-      obtain ⟨k', a1, a2, a3, a4⟩ := icd_rest hk1 h
-      refine ⟨k', a1, ?_, ?_, a2⟩
-      · by_cases hu : k1.usable ≤ 0
-        · rw [(a3 hu).2, hg]; rfl
-        · rw [(a4 hu).2.2.1, hg]
-      · by_cases hu : k1.usable ≤ 0
-        · rw [(a3 hu).1, hused]
-        · rw [(a4 hu).1, hl1]
+      -- The converted table always has room (`growth_room`), so the second resize never runs.
+      have hu : ¬ k1.usable ≤ 0 := by
+        have := growth_room mp.used
+        rw [hus1]; omega
+      obtain ⟨k', a1, a2, -, a4⟩ := icd_rest hk1 h
+      obtain ⟨b1, b2, b3, -⟩ := a4 hu
+      refine ⟨k', a1, ?_, ?_, ?_, a2⟩
+      · rw [b3, hg]
+      · rw [b1, hl1]
+      · rw [b2, hus1]
   · have hU : mp.body.isUnicode = (k.kind != .general) := by simp [Body.isUnicode, Body.kind, hb]
     have hs' : (mp.body.isUnicode && !KO.isStr key) = false := by rw [hU]; exact hs
     simp only [insertCombinedDict, hs', Bool.false_eq_true, if_false] at h
@@ -181,15 +190,15 @@ theorem tableGeometry_proven : TableGeometry := by
     split at h
     · simp at h
     · rename_i a mp2 hr
-      obtain ⟨k2, hk2, hl2, _, _, hkind⟩ := dictResize_ok (by simpa [insertionResize] using hr)
+      obtain ⟨k2, hk2, hl2, hus2, _, hkind⟩ := dictResize_ok (by simpa [insertionResize] using hr)
       rw [hk2] at h
       simp only at h
       split at h
       · rename_i k' hk
         simp only [Prod.mk.injEq] at h
         obtain ⟨-, rfl⟩ := h
-        obtain ⟨a1, a2, _, a4⟩ := appendEntry_ok hk
-        refine ⟨k', rfl, by rw [a1, hl2], ?_, by simp [a4]⟩
+        obtain ⟨a1, a2, a3, a4⟩ := appendEntry_ok hk
+        refine ⟨k', rfl, by rw [a1, hl2], ?_, by rw [a3, hus2], by simp [a4]⟩
         rw [a2, hkind]
         cases mp.body.isUnicode <;> rfl
       · simp at h

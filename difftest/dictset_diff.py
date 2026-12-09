@@ -15,6 +15,7 @@ Slots 0 and 1 keep their object; slot 2 receives results, so iterators stay vali
 
 import importlib.util
 import itertools
+import types
 import contextlib
 import ctypes
 import json
@@ -115,6 +116,15 @@ class NextRaises:
 
 
 TARGET = [None]
+LGLOB = {}
+
+
+def lglob_code(name):
+    """The code of `def f(): return <name>`, one per name, whose body is LOAD_GLOBAL name."""
+    if name not in LGLOB:
+        src = "def f():\n return " + name + "\n"
+        LGLOB[name] = compile(src, "<lglob>", "exec").co_consts[0]
+    return LGLOB[name]
 POOL = [None]
 
 
@@ -1041,6 +1051,15 @@ def gen_iters(rng):
     return pool, ops
 
 
+def raisers(pool, rng, h):
+    """Keys whose `__eq__` raises, mixed with the mutating ones: the stored key's `__eq__` runs
+    first, so a raising stored key stops a mutating probe before it acts, and the reverse acts."""
+    if rng.random() < 0.4:
+        pool.add("Kr", [99, h], r=True)
+    if rng.random() < 0.2:
+        pool.add("Krk", [98, h], r=True, rk=True)
+
+
 def gen_evil(rng):
     pool = Pool()
     h = rng.choice([0, 1, 8, 16])
@@ -1049,19 +1068,28 @@ def gen_evil(rng):
     act = rng.choice([1, 2])
     for i in range(rng.randint(1, 2)):
         pool.add("Kev", [100 + i, h, act], a=act)
+    raisers(pool, rng, h)
     int_pool(pool, rng, 3, 8)
     n = len(pool.specs)
     if rng.random() < 0.5:
         target = "d"
         if rng.random() < 0.5:
             pool.add("hclr", 0)
-            n = len(pool.specs)
+        # A global name, and keys with its hash whose `__eq__` mutates or raises: LOAD_GLOBAL runs it.
+        nm = pool.add("str", "s0", ("str", 0))
+        hn = hash("s0")
+        for i in range(rng.randint(0, 2)):
+            pool.add("Kev", [150 + i, hn, act], a=act)
+        if rng.random() < 0.3:
+            pool.add("Kr", [97, hn], r=True)
+        n = len(pool.specs)
+        hb = hash("__builtins__")
         ops = []
         for _ in range(rng.randint(4, 30)):
             k = rng.randrange(n)
             ops.append(rng.choice([["set", 0, k, k], ["set", 0, k, k], ["get", 0, k], ["in", 0, k],
                                    ["del", 0, k], ["getd", 0, k, 0], ["sdef", 0, k, k],
-                                   ["popd", 0, k, 0]]))
+                                   ["popd", 0, k, 0], ["lglob", 0, nm, hb], ["set", 0, nm, k]]))
     else:
         target = "s"
         ops = []
@@ -1085,6 +1113,7 @@ def gen_merge(rng):
     rs = rng.random() < 0.2
     for i in range(rng.randint(1, 3)):
         pool.add("Kev", [100 + i, h, act, rs], ("Kev", i), a=act, r=rs)
+    raisers(pool, rng, h)
     int_pool(pool, rng, 3, 8)
     n = len(pool.specs)
     ops = []
@@ -1125,6 +1154,7 @@ def gen_reent(rng):
     for i in range(rng.randint(0, 2)):
         ra = rng.choice([1, 2])
         pool.add("Krep", [200 + i, h, ra], ra=ra)
+    raisers(pool, rng, h)
     int_pool(pool, rng, 3, 8)
     n = len(pool.specs)
     ops = []
@@ -1171,6 +1201,7 @@ def gen_set_evil(rng):
     rs = rng.random() < 0.2
     for i in range(rng.randint(1, 3)):
         pool.add("Kev", [100 + i, h, act, rs], ("Kev", i), a=act, r=rs)
+    raisers(pool, rng, h)
     int_pool(pool, rng, 3, 8)
     n = len(pool.specs)
     ops = []
@@ -1398,14 +1429,11 @@ def gen_delif(rng):
     h = rng.choice([0, 1, 8, 16])
     for i in range(rng.randint(2, 6)):
         pool.add("K", [i, h if rng.random() < 0.7 else i], ("K", i))
-    # Not both kinds of key: the test's protocol orders the hooks of a raising and a mutating
-    # `__eq__` only when one side is a plain key, as the other generators use them.
     if rng.random() < 0.5:
         act = rng.choice([1, 2])
         for i in range(rng.randint(1, 2)):
             pool.add("Kev", [100 + i, h, act], a=act)
-    elif rng.random() < 0.5:
-        pool.add("Kr", [99, h], r=True)
+    raisers(pool, rng, h)
     if rng.random() < 0.3:
         pool.add("list", 0)
     if rng.random() < 0.3:
@@ -1991,6 +2019,10 @@ class Runner:
             return None
         if name == "get":
             return self.E(ds[op[1]][P[op[2]]])
+        if name == "lglob":
+            # A function over slot op[1] as globals: making it runs _PyDict_LoadBuiltinsFromGlobals
+            # (no `__builtins__` key, so the running builtins), calling it LOAD_GLOBAL of the name.
+            return self.E(types.FunctionType(lglob_code(P[op[2]]), ds[op[1]])())
         if name == "del":
             del ds[op[1]][P[op[2]]]
             return None

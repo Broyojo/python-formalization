@@ -14,6 +14,7 @@ import PyLean.DictSet.GetItemString315
 import PyLean.DictSet.DelItemIf315
 import PyLean.DictSet.StringApi315
 import PyLean.DictSet.KnownHash315
+import PyLean.DictSet.LookupIndex315
 
 /-! Differential-testing handler for `dictset` cases (`"mod": "dictset"`).
 
@@ -728,6 +729,28 @@ def stepDict (st : St) (name : String) (a : Array Json) : Except String (Option 
   | "in" => return some (resJ toJson (withD st i (pyDictContains P (← k 2))))
   | "cin" => return some (resJ toJson (withD st i (dictContainsImpl315 P (← k 2))))
   | "getd" => return some (resJ enc (withD st i (dictGet P (← k 2) (← k 3))))
+  | "lglob" =>
+    -- `['lglob', target, name, hash('__builtins__')]`: `types.FunctionType(code, d)()` for
+    -- `def f(): return name`. Making it looks `__builtins__` up in `d`; calling it is LOAD_GLOBAL on
+    -- `d` and the running builtins, an exact dict holding none of the pool's names.
+    let hb ← (← arg a 3).getInt?
+    let bkAtom : Atom :=
+      { uid := 999999, cls := 999999, hash := hb, isStr := true, isStrLike := true
+        rep := "'__builtins__'", tname := "str" }
+    let bk := DObj.atom bkAtom
+    let key ← k 2
+    let run : DM DObj DObj DObj := fun d =>
+      match loadBuiltinsFromGlobals P true bk hb (fun _ => none) d with
+      | (.error e, d') => (.error e, d')
+      | (.ok (.obj _), d') => (.error (.named "Model" "builtins"), d')
+      | (.ok .current, d') =>
+        match loadGlobalStackRef P P (P.hash key) key d' ({ ident := 999999 } : DD) with
+        | (.error e, g, _) => (.error e, g)
+        | (.ok (.globals v), g, _) => (.ok v, g)
+        | (.ok (.builtins v), g, _) => (.ok v, g)
+        | (.ok .missing, g, _) =>
+          (.error (.named "NameError" s!"name {key.reprStr} is not defined"), g)
+    return some (resJ enc (withD st i run))
   | "sdef" => return some (resJ enc (withD st i (dictSetdefault P (← k 2) (← k 3))))
   | "dif" => return some (resJ (fun _ => Json.null) (withD st i (dictDelItemIf P isDeadWeakref (← k 2))))
   | "pop" => return some (resJ enc (withD st i (dictPopDefault P (← k 2) none)))
