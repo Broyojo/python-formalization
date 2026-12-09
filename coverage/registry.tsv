@@ -1407,6 +1407,10 @@ dict-string-api	proven	Objects/dictobject.c	PyDict_GetItemStringRef,PyDict_SetIt
 dict-known-hash-body	proven	Objects/dictobject.c	_PyDict_GetItem_KnownHash,_PyDict_SetItem_KnownHash,_PyDict_SetItem_KnownHash_LockHeld
 dict-known-hash-refines	proven	Objects/dictobject.c	_PyDict_GetItem_KnownHash,_PyDict_SetItem_KnownHash,_PyDict_SetItem_KnownHash_LockHeld
 dict-getitemstring	proven	Objects/dictobject.c	PyDict_GetItemString
+dict-lookup-index-body	proven	Objects/dictobject.c	_PyDict_LookupIndexAndValue,_PyDict_LookupIndex,_Py_dict_lookup_threadsafe,_Py_dict_lookup_threadsafe_stackref,_PyDict_GetMethodStackRef
+dict-lookup-index-no-fail	refuted	Objects/dictobject.c	_PyDict_LookupIndexAndValue,_PyDict_LookupIndex
+dict-load-global-body	proven	Objects/dictobject.c	_PyDict_LoadGlobalStackRef,_PyDict_LoadBuiltinsFromGlobals,_Py_dict_lookup_threadsafe_stackref
+dict-store-subscript	proven	Objects/dictobject.c	_PyDict_StoreSubscript
 longobj-normalize	proven	Objects/longobject.c	long_normalize
 longobj-from-stwodigits	proven	Objects/longobject.c	_PyLong_FromSTwoDigits,_PyLong_FromMedium,_PyLong_FromLarge,is_medium_int
 longobj-x-add	proven	Objects/longobject.c	x_add
