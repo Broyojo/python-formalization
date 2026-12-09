@@ -24,6 +24,7 @@ import sys
 from collections import OrderedDict
 
 import _testcapi as tc
+import _testinternalcapi as ti
 import _weakref
 import weakref
 import _testlimitedcapi as tl
@@ -723,6 +724,10 @@ def capi_op(rng, n, specs):
                 rng.choice(strs) if strs and rng.random() < 0.9 else -1, k()]
     if o < 0.64:
         return [rng.choice(["c_sdef", "c_sdefr"]), t, k(), k()]
+    if o < 0.67:
+        key = k()
+        h = specs[key]["h"] if rng.random() < 0.7 else edge_hashes(rng)
+        return ["c_gkh", t, key, h]
     if o < 0.69:
         return ["c_merge", t, capi_arg(rng, n), rng.choice([0, 1, 2, -1, 5])]
     if o < 0.72:
@@ -1863,6 +1868,14 @@ class Runner:
                 tl.dict_delitemstring(d, key)
                 return None
             return bool(tc.dict_containsstring(d, key))
+        elif name == "c_gkh":
+            key = P[op[2]]
+            try:
+                return self.E(ti.dict_getitem_knownhash(d, key, op[3]))
+            except KeyError as e:
+                if type(e) is KeyError and len(e.args) == 1 and e.args[0] is key:
+                    return None
+                raise
         elif name == "c_gets":
             key = P[op[2]].encode() if op[2] >= 0 else b"\xff"
             got = []

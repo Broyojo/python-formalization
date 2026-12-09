@@ -13,6 +13,7 @@ import PyLean.DictSet.Getnewargs315
 import PyLean.DictSet.GetItemString315
 import PyLean.DictSet.DelItemIf315
 import PyLean.DictSet.StringApi315
+import PyLean.DictSet.KnownHash315
 
 /-! Differential-testing handler for `dictset` cases (`"mod": "dictset"`).
 
@@ -560,6 +561,12 @@ def stepC (st : St) (name : String) (a : Array Json) : Except String (Option (Js
     | "c_sets" => return some (resJ unitJ (withD st i (pyDictSetItemString P isAny mk intern (← k 3))))
     | "c_dels" => return some (resJ unitJ (withD st i (pyDictDelItemString P isAny mk)))
     | _ => return some (resJ toJson (withD st i (pyDictContainsString P isAny mk)))
+  | "c_gkh" =>
+    -- `['c_gkh', target, key, hash]`: `_PyDict_GetItem_KnownHash` through
+    -- `_testinternalcapi.dict_getitem_knownhash`, with the key's hash or another; the helper's own
+    -- `KeyError(key)` for NULL without an exception is `null` here.
+    let h ← (← arg a 3).getInt?
+    return some (resJ encOpt (withD st i (dictGetItemKnownHash P isAny (← k 2) h)))
   | "c_merge" =>
     let ov ← (← arg a 3).getInt?
     let b ← mergeObj st (← arg a 2)

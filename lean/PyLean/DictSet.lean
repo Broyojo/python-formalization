@@ -35,6 +35,7 @@ import PyLean.DictSet.StrKeys315
 import PyLean.DictSet.GetItemString315
 import PyLean.DictSet.DelItemIf315
 import PyLean.DictSet.StringApi315
+import PyLean.DictSet.KnownHash315
 
 /-!
 `Objects/dictobject.c`, `Objects/setobject.c`, `Objects/odictobject.c`, CPython 3.15.2.
@@ -988,6 +989,16 @@ def entries : List Entry := [
     statement := "For every key protocol, receiver, value and outcome of PyUnicode_FromString: a failed decoding is the result with the receiver untouched, a list included; a decoded key goes to PyDict_GetItemRef, PyDict_SetItem on the interned key, PyDict_DelItem or PyDict_Contains, the readers refusing a non-dict with SystemError; for an honest protocol and a well-formed dict that is not frozen, GetItemStringRef answers the value held for the key, ContainsString whether it is held, SetItemString stores under the interned key as d[key] = value would or raises MemoryError when the table cannot grow, DelItemString deletes as del d[key] would or raises KeyError(key) changing nothing."
     source := "Doc/c-api/dict.rst (same as the object-API function, key as UTF-8 const char*); dictobject.c:5258-5268, :5523-5562; checked on 3.15.2 through _testlimitedcapi.dict_setitemstring/dict_delitemstring and _testcapi.dict_getitemstringref/dict_containsstring: b'\\xff' raises UnicodeDecodeError on a dict and a list alike, ([], b'a') SystemError, a frozendict refuses the writers and answers the readers, the stored key is the interned str while an equal key already present stays, deleting a missing key raises KeyError; the difftest runs all four", status := .proven
     prop := ``StringApiSpec, thm := some ``stringApiSpec_proven },
+  { id := "dict-known-hash-body", pyFile := "Objects/dictobject.c",
+    pyFns := ["_PyDict_GetItem_KnownHash", "_PyDict_SetItem_KnownHash", "_PyDict_SetItem_KnownHash_LockHeld"]
+    statement := "For every key protocol and every hash the caller passes, the key's or not: _PyDict_GetItem_KnownHash refuses what is not a dict or frozendict with SystemError, and otherwise never calls __hash__, a failing lookup being the result in the state it left and otherwise the value found (NULL for none) in that state; _PyDict_SetItem_KnownHash refuses a non-dict with SystemError and a frozendict with TypeError, and otherwise, without calling __hash__, stores by insert_to_emptydict on the empty keys and insertdict otherwise under the hash given."
+    source := "dictobject.c:2489-2509, :2828-2862; checked on 3.15.2 through _testinternalcapi.dict_getitem_knownhash: the key 1 with hash 5 misses in {1: 2}, a frozendict answers, a list raises SystemError; the difftest calls it with the key's hash and others, and OrderedDict.__setitem__ runs _PyDict_SetItem_KnownHash_LockHeld", status := .proven
+    prop := ``KnownHashBody, thm := some ``knownHashBody_proven },
+  { id := "dict-known-hash-refines", pyFile := "Objects/dictobject.c",
+    pyFns := ["_PyDict_GetItem_KnownHash", "_PyDict_SetItem_KnownHash", "_PyDict_SetItem_KnownHash_LockHeld"]
+    statement := "For an honest key protocol and a well-formed dict, with the key's own hash: _PyDict_GetItem_KnownHash answers the value the dict holds for the key, the dict unchanged; _PyDict_SetItem_KnownHash on a dict that is not frozen stores the pair as d[key] = value would, or raises MemoryError when the table is too big to grow."
+    source := "dictobject.c:2489-2509, :2828-2862 (the comments: 'This returns NULL *with* an exception set if an exception occurred'); checked on 3.15.2: dict_getitem_knownhash({1: 2, 'a': 3}, 'a', hash('a')) is 3", status := .proven
+    prop := ``KnownHashRefines, thm := some ``knownHashRefines_proven },
   { id := "dict-getitemstring", pyFile := "Objects/dictobject.c", pyFns := ["PyDict_GetItemString"]
     statement := "For every key protocol, receiver and outcome of decoding the C string: a failed decoding is reported to sys.unraisablehook and the answer is NULL with the receiver untouched, even for a non-dict; otherwise it is dict_getitem on the decoded key: a non-dict NULL silently, a failed hash or a lookup error other than KeyError reported, and for an honest protocol on a well-formed dict, combined or split, the dict's value for the key, unchanged, nothing reported."
     source := "Doc/c-api/dict.rst PyDict_GetItemString; dictobject.c:5505-5520; checked on 3.15.2 through _testlimitedcapi.dict_getitemstring: b'\\xff' reports UnicodeDecodeError ('Exception ignored in PyDict_GetItemString(); consider using PyDict_GetItemStringRef()') for a dict and for [], ([], b'a') is silent, a key __eq__ raising ValueError is reported and one raising KeyError is not; the difftest runs c_gets", status := .proven
