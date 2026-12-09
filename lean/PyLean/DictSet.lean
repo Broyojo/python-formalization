@@ -32,6 +32,7 @@ import PyLean.DictSet.Init315
 import PyLean.DictSet.Getnewargs315
 import PyLean.DictSet.Reduce315
 import PyLean.DictSet.StrKeys315
+import PyLean.DictSet.GetItemString315
 
 /-!
 `Objects/dictobject.c`, `Objects/setobject.c`, `Objects/odictobject.c`, CPython 3.15.2.
@@ -966,7 +967,11 @@ def entries : List Entry := [
   { id := "dict-has-only-string-keys", pyFile := "Objects/dictobject.c", pyFns := ["_PyDict_HasOnlyStringKeys"]
     statement := "For every key type in which an exact str passes PyUnicode_Check and every well-formed dict, combined or split: _PyDict_HasOnlyStringKeys answers whether every key is a str or an instance of a str subclass; the shortcut for a unicode or split table agrees with the walk, and a general table that has lost its non-str keys answers 1."
     source := "Doc/c-api/arg.rst PyArg_ValidateKeywordArguments; dictobject.c:1797-1810; checked on 3.15.2: types.SimpleNamespace({1: 2}) and SimpleNamespace({'a': 1, 2: 3}) raise TypeError: keywords must be strings, SimpleNamespace accepts a str-subclass key, a dict that held 1 and lost it, and an instance __dict__", status := .proven
-    prop := ``HasOnlyStringKeysSpec, thm := some ``hasOnlyStringKeysSpec_proven }
+    prop := ``HasOnlyStringKeysSpec, thm := some ``hasOnlyStringKeysSpec_proven },
+  { id := "dict-getitemstring", pyFile := "Objects/dictobject.c", pyFns := ["PyDict_GetItemString"]
+    statement := "For every key protocol, receiver and outcome of decoding the C string: a failed decoding is reported to sys.unraisablehook and the answer is NULL with the receiver untouched, even for a non-dict; otherwise it is dict_getitem on the decoded key: a non-dict NULL silently, a failed hash or a lookup error other than KeyError reported, and for an honest protocol on a well-formed dict, combined or split, the dict's value for the key, unchanged, nothing reported."
+    source := "Doc/c-api/dict.rst PyDict_GetItemString; dictobject.c:5505-5520; checked on 3.15.2 through _testlimitedcapi.dict_getitemstring: b'\\xff' reports UnicodeDecodeError ('Exception ignored in PyDict_GetItemString(); consider using PyDict_GetItemStringRef()') for a dict and for [], ([], b'a') is silent, a key __eq__ raising ValueError is reported and one raising KeyError is not; the difftest runs c_gets", status := .proven
+    prop := ``GetItemStringSpec, thm := some ``getItemStringSpec_proven }
 ]
 
 end PyLean.DictSet

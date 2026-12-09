@@ -10,6 +10,7 @@ import PyLean.DictSet.Sizeof315
 import PyLean.DictSet.Readers315
 import PyLean.DictSet.Init315
 import PyLean.DictSet.Getnewargs315
+import PyLean.DictSet.GetItemString315
 
 /-! Differential-testing handler for `dictset` cases (`"mod": "dictset"`).
 
@@ -467,6 +468,26 @@ def stepC (st : St) (name : String) (a : Array Json) : Except String (Option (Js
   | "c_in" => return some (resJ toJson (withD st i (pyDictContainsChecked P isAny (← k 2))))
   | "c_get" =>
     let (r, st') := withD st i (dictGetitemFull P isKeyErrorTest isAny (← k 2))
+    let f : Option DObj × Option PyExc → Json := fun p =>
+      Json.arr #[match p.1 with
+        | some v => enc v
+        | none => Json.null,
+        match p.2 with
+        | some e => Json.arr #[toJson e.className, toJson e.message]
+        | none => Json.null]
+    return some (enc1 f r, st')
+  | "c_gets" =>
+    -- `['c_gets', target, key or -1]`: `PyDict_GetItemString` with the text of a str in the pool,
+    -- which makes a new str object, or with bytes that are not UTF-8; the report is what
+    -- `sys.unraisablehook` received.
+    let kj ← (← arg a 2).getInt?
+    let mk : Py DObj :=
+      if kj < 0 then .error (.named "UnicodeDecodeError"
+        "'utf-8' codec can't decode byte 0xff in position 0: invalid start byte")
+      else match st.pool[kj.toNat]! with
+        | .atom x => .ok (.atom { x with uid := 1000000 + x.uid })
+        | o => .ok o
+    let (r, st') := withD st i (pyDictGetItemStringFull P isKeyErrorTest isAny mk)
     let f : Option DObj × Option PyExc → Json := fun p =>
       Json.arr #[match p.1 with
         | some v => enc v

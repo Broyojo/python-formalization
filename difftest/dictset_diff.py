@@ -698,7 +698,8 @@ def capi_op(rng, n, specs):
         return ["c_pop", t, k()]
     if o < 0.56:
         strs = [s["u"] for s in specs if s["s"]]
-        return ["c_pops", t, rng.choice(strs) if strs and rng.random() < 0.9 else -1]
+        return [rng.choice(["c_pops", "c_gets"]), t,
+                rng.choice(strs) if strs and rng.random() < 0.9 else -1]
     if o < 0.62:
         return [rng.choice(["c_sdef", "c_sdefr"]), t, k(), k()]
     if o < 0.69:
@@ -1784,6 +1785,17 @@ class Runner:
             key = P[op[2]].encode() if op[2] >= 0 else b"\xff"
             r = tc.dict_popstring(d, key)
             return [r[0], self.E(r[1]) if r[0] else None]
+        elif name == "c_gets":
+            key = P[op[2]].encode() if op[2] >= 0 else b"\xff"
+            got = []
+            old = sys.unraisablehook
+            sys.unraisablehook = lambda u: got.append(u.exc_value)
+            try:
+                r = tl.dict_getitemstring(d, key)
+            finally:
+                sys.unraisablehook = old
+            e = got[0] if got else None
+            return [E0(r), [type(e).__name__, str(e)] if e is not None else None]
         elif name == "c_merge":
             a = op[2]
             b = None if a[0] == "n" else self.ds[a[1]] if a[0] == "d" else self.upd_arg(a)
