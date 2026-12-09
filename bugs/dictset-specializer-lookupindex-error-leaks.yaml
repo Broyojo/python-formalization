@@ -10,8 +10,9 @@ summary: |
   (Objects/dictobject.c:2479-2483) on an instance's materialized `__dict__` without first requiring a
   unicode-keys table, unlike the other callers (:417-419, :1361-1366, :1404-1409). On a general table
   the lookup runs `__eq__` of every stored key whose hash equals the name's. If that `__eq__` raises,
-  `_PyDict_LookupIndex` returns `DKIX_ERROR` (-1) with the exception set; :681 treats -1 like
-  `DKIX_EMPTY` (`index != (uint16_t)index`), records a specialization failure and returns 0, and the
+  `_PyDict_LookupIndex` returns `DKIX_ERROR` (-3, Include/internal/pycore_dict.h:191) with the
+  exception set; :681 rejects it as it rejects any index outside uint16_t (`index !=
+  (uint16_t)index`), records `SPEC_FAIL_OUT_OF_RANGE` and returns 0, and the
   exception stays set while the interpreter goes on executing the generic `LOAD_ATTR`. The next C
   check sees a result together with a pending exception: `SystemError: <function E.__eq__>
   returned a result with an exception set`. A debug build would assert. `instance_has_key`
