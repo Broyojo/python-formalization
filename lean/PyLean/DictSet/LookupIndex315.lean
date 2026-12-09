@@ -267,6 +267,40 @@ theorem storeSubscriptRefines_proven : StoreSubscriptRefines := by
   intro K V _ P hf eqv H d hd key
   exact ⟨fun v => dictSetItem_spec H d hd key v, dictDelItem_spec H d hd key⟩
 
+/-- `_PyDict_StoreSubscript` (:3797-3803) for every key protocol, so a `__hash__` or `__eq__` that
+raises or changes the dict included. A failing `__hash__` gives its exception, rewritten by
+`dict_unhashable_type` (:2442-2460) only when it is an exact `TypeError`, in the state `__hash__` left
+and nothing else done (`PyDict_DelItem` :2929-2933, `setitem_take2_lock_held` :2751-2757). With a hash,
+`del d[key]` runs `_Py_dict_lookup` (:2958): its failure (a stored key's `__eq__` raising) is the
+result in the state the lookup left, and a miss is `KeyError(key)` there (:2959-2963). `d[key] = v`
+on a combined table with keys runs `insertdict`'s lookup (:2020) and gives its failure the same way.
+Checked on 3.15.2: `d[[]] = 1` and `del d[[]]` raise `TypeError: cannot use 'list' as a dict key
+(unhashable type: 'list')` with `d` still `{}`; a `__hash__` raising `ValueError` passes through
+unchanged; a key whose `__eq__` raises `RuntimeError` against a stored key of equal hash makes both
+`d[k] = 2` and `del d[k]` raise it, `d` keeping its one item. -/
+def StoreSubscriptFailure : Prop :=
+  ∀ (K V : Type) [DecidableEq K] (P : Proto K (PyDict K V)) (d : PyDict K V) (key : K),
+    (∀ e w, P.hash key = .error e →
+      dictAssSub P key w d =
+        (.error (dictUnhashableType P (P.hashEff key d).frozen key e), P.hashEff key d)) ∧
+    (∀ h, P.hash key = .ok h →
+      (∀ e s, dictLookup P key h (P.hashEff key d) = (.error e, s) →
+        dictAssSub P key none d = (.error e, s) ∧
+        (∀ (ks : Keys K V) (v : V), (P.hashEff key d).body = .combined ks →
+          (P.hashEff key d).body.isEmptyKeys = false →
+          dictAssSub P key (some v) d = (.error e, s))) ∧
+      (∀ ix s, dictLookup P key h (P.hashEff key d) = (.ok (ix, none), s) →
+        dictAssSub P key none d = (.error (keyErr P key), s)))
+
+theorem storeSubscriptFailure_proven : StoreSubscriptFailure := by
+  intro K V _ P d key
+  refine ⟨fun e w he => ?_, fun h hh => ⟨fun e s hl => ⟨?_, fun ks v hb hne => ?_⟩, fun ix s hl => ?_⟩⟩
+  · cases w <;> simp [dictAssSub, dictSetItem, dictDelItem, he]
+  · simp [dictAssSub, dictDelItem, dictDelItemKnownHash, hh, hl]
+  · rw [hb] at hne
+    simp [dictAssSub, dictSetItem, insertDict, hh, hl, hb, hne]
+  · simp [dictAssSub, dictDelItem, dictDelItemKnownHash, hh, hl]
+
 /-- A stored key whose `__eq__` raises: `1` stands for it, `0` for an exact `str` name, both with
 the hash 5. -/
 def raiseEqProto : Proto Nat (PyDict Nat Nat) :=
@@ -281,9 +315,10 @@ def raiseEqProto : Proto Nat (PyDict Nat Nat) :=
 
 /-- What `Python/specialize.c:680` (`specialize_dict_access_hint`) assumes of `_PyDict_LookupIndex`
 on an instance dict that is not split, with an exact `str` attribute name: it answers an index or
-`DKIX_EMPTY` and never fails: a failure (`DKIX_ERROR`, -1) passes the test
-`index != (uint16_t)index` (:681) as `DKIX_EMPTY` does, and the specializer gives up with the
-exception still set, which the next C call that checks reports as `SystemError`. The other
+`DKIX_EMPTY` and never fails: a failure (`DKIX_ERROR`, -3, `Include/internal/pycore_dict.h:191`)
+fails the test `index != (uint16_t)index` (:681) as any index outside `uint16_t` does, so it is
+recorded as `SPEC_FAIL_OUT_OF_RANGE` (:682-685) and the specializer gives up with the exception
+still set, which the next C call that checks reports as `SystemError`. The other
 callers (:420, :1366, :1409) first require a unicode table, on which the lookup runs no `__eq__`. -/
 def LookupIndexNoFail : Prop :=
   ∀ (K V : Type) [DecidableEq K] (P : Proto K (PyDict K V)) (key : K) (d : PyDict K V),

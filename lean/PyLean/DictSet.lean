@@ -195,7 +195,7 @@ def entries : List Entry := [
     statement := "d.pop(key[, default]) returns and removes the list's value; if absent it returns default, or raises KeyError(key) when there is none, changing nothing."
     source := "dict.pop docstring, dictobject.c:4940-4943", status := .proven
     prop := ``PopDefaultSpec, thm := some ``popDefaultSpec_proven },
-  { id := "dict-ass-sub", pyFile := "Objects/dictobject.c", pyFns := []
+  { id := "dict-ass-sub", pyFile := "Objects/dictobject.c", pyFns := ["_PyDict_StoreSubscript"]
     statement := "mp_ass_subscript deletes when the value is NULL and sets otherwise."
     source := "dictobject.c:3796-3803", status := .proven
     prop := ``AssSubDispatch, thm := some ``assSubDispatch_proven },
@@ -1025,7 +1025,11 @@ def entries : List Entry := [
   { id := "dict-store-subscript", pyFile := "Objects/dictobject.c", pyFns := ["_PyDict_StoreSubscript"]
     statement := "For an honest key protocol and a well-formed dict: d[key] = v stores as assocSet or raises MemoryError changing nothing when the table cannot grow; del d[key] deletes as assocDel or raises KeyError(key) changing nothing when the key is absent."
     source := "language reference: subscription assignment and deletion on a mapping; dictobject.c:3797-3803", status := .proven
-    prop := ``StoreSubscriptRefines, thm := some ``storeSubscriptRefines_proven }
+    prop := ``StoreSubscriptRefines, thm := some ``storeSubscriptRefines_proven },
+  { id := "dict-store-subscript-fail", pyFile := "Objects/dictobject.c", pyFns := ["_PyDict_StoreSubscript"]
+    statement := "For every key protocol: d[key] = v and del d[key] with a failing __hash__ raise its exception (an exact TypeError rewritten by dict_unhashable_type) in the state __hash__ left; with a hash, a failing lookup (a raising __eq__) is the result of del, and of the store on a combined table with keys, in the state the lookup left; del of a key the lookup misses raises KeyError(key) there."
+    source := "dictobject.c:3797-3803, :2442-2460, :2749-2760, :2926-2963, :2000-2049; checked on 3.15.2: d[[]] = 1 and del d[[]] raise TypeError: cannot use 'list' as a dict key (unhashable type: 'list') with d == {}; a raising __hash__ and a raising __eq__ pass through", status := .proven
+    prop := ``StoreSubscriptFailure, thm := some ``storeSubscriptFailure_proven }
 ]
 
 end PyLean.DictSet
