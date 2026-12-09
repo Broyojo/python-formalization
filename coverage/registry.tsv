@@ -1398,6 +1398,9 @@ dict-keys-values-items-lists	proven	Objects/dictobject.c	keys_lock_held,values_l
 dict-init-is-update	proven	Objects/dictobject.c	dict_init
 dict-frozendict-getnewargs	proven	Objects/dictobject.c	frozendict_getnewargs
 dict-next	proven	Objects/dictobject.c	PyDict_Next,_PyDict_Next
+dict-iter-reduce	proven	Objects/dictobject.c	dictiter_reduce
+dict-has-only-string-keys	proven	Objects/dictobject.c	_PyDict_HasOnlyStringKeys
+dict-getitemstring	proven	Objects/dictobject.c	PyDict_GetItemString
 longobj-normalize	proven	Objects/longobject.c	long_normalize
 longobj-from-stwodigits	proven	Objects/longobject.c	_PyLong_FromSTwoDigits,_PyLong_FromMedium,_PyLong_FromLarge,is_medium_int
 longobj-x-add	proven	Objects/longobject.c	x_add

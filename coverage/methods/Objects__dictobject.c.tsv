@@ -62,7 +62,7 @@ Objects/dictobject.c	1700	1721	_Py_dict_lookup_threadsafe_stackref	_Py_dict_look
 Objects/dictobject.c	1726	1731	_Py_dict_lookup_threadsafe	_Py_dict_lookup_threadsafe(PyDictObject *mp, PyObject *key, Py_hash_t hash, PyObject **value_addr)	todo		
 Objects/dictobject.c	1734	1745	_Py_dict_lookup_threadsafe_stackref	_Py_dict_lookup_threadsafe_stackref(PyDictObject *mp, PyObject *key, Py_hash_t hash, _PyStackRef *value_addr)	todo		
 Objects/dictobject.c	1752	1795	_PyDict_GetMethodStackRef	_PyDict_GetMethodStackRef(PyDictObject *mp, PyObject *key, _PyStackRef *method)	todo		
-Objects/dictobject.c	1798	1810	_PyDict_HasOnlyStringKeys	_PyDict_HasOnlyStringKeys(PyObject *dict)	todo		
+Objects/dictobject.c	1798	1810	_PyDict_HasOnlyStringKeys	_PyDict_HasOnlyStringKeys(PyObject *dict)	modelled	dict-has-only-string-keys	
 Objects/dictobject.c	1813	1830	_PyDict_EnablePerThreadRefcounting	_PyDict_EnablePerThreadRefcounting(PyObject *op)	excluded		platform: body is empty unless Py_GIL_DISABLED
 Objects/dictobject.c	1833	1840	is_unusable_slot	is_unusable_slot(Py_ssize_t ix)	modelled	dict-setitem-refines	
 Objects/dictobject.c	1846	1859	find_empty_slot	find_empty_slot(PyDictKeysObject *keys, Py_hash_t hash)	modelled	dict-setitem-refines	
@@ -195,7 +195,7 @@ Objects/dictobject.c	5357	5360	dict_init	dict_init(PyObject *self, PyObject *arg
 Objects/dictobject.c	5363	5392	dict_vectorcall	dict_vectorcall(PyObject *type, PyObject * const*args, size_t nargsf, PyObject *kwnames)	modelled	dict-ctor-body	
 Objects/dictobject.c	5395	5436	frozendict_vectorcall	frozendict_vectorcall(PyObject *type, PyObject * const*args, size_t nargsf, PyObject *kwnames)	modelled	dict-ctor-body	
 Objects/dictobject.c	5439	5443	dict_iter	dict_iter(PyObject *self)	modelled	dict-iter-order,dict-iter-yields	
-Objects/dictobject.c	5506	5521	PyDict_GetItemString	PyDict_GetItemString(PyObject *v, const char *key)	todo		
+Objects/dictobject.c	5506	5521	PyDict_GetItemString	PyDict_GetItemString(PyObject *v, const char *key)	modelled	dict-getitemstring	
 Objects/dictobject.c	5524	5534	PyDict_GetItemStringRef	PyDict_GetItemStringRef(PyObject *v, const char *key, PyObject **result)	todo		withdrawn: theorem is rfl on a thin definition
 Objects/dictobject.c	5537	5549	PyDict_SetItemString	PyDict_SetItemString(PyObject *v, const char *key, PyObject *item)	todo		withdrawn: theorem is rfl on a thin definition
 Objects/dictobject.c	5552	5562	PyDict_DelItemString	PyDict_DelItemString(PyObject *v, const char *key)	todo		withdrawn: theorem is rfl on a thin definition
@@ -215,7 +215,7 @@ Objects/dictobject.c	6146	6179	dictiter_iternextitem	dictiter_iternextitem(PyObj
 Objects/dictobject.c	6218	6314	dictreviter_iter_lock_held	dictreviter_iter_lock_held(PyDictObject *d, PyObject *self)	modelled	dict-iter-failure,dict-iter-order,dict-iter-yields,dict-reviter-len	
 Objects/dictobject.c	6317	6331	dictreviter_iternext	dictreviter_iternext(PyObject *self)	modelled	dict-iter-order	
 Objects/dictobject.c	6353	6358	dict___reversed___impl	dict___reversed___impl(PyDictObject *self) /*[clinic end generated code: output=e674483336d1ed51 input=23210ef3477d8c4d]*/	modelled	dict-iter-order,dict-iter-yields	
-Objects/dictobject.c	6361	6373	dictiter_reduce	dictiter_reduce(PyObject *self, PyObject *Py_UNUSED(ignored))	todo		
+Objects/dictobject.c	6361	6373	dictiter_reduce	dictiter_reduce(PyObject *self, PyObject *Py_UNUSED(ignored))	modelled	dict-iter-reduce	
 Objects/dictobject.c	6406	6413	dictview_dealloc	dictview_dealloc(PyObject *self)	excluded		no-behaviour: deallocation, runs when no reference remains
 Objects/dictobject.c	6416	6421	dictview_traverse	dictview_traverse(PyObject *self, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal or GC clear hook, no effect on the object's Python-level behaviour
 Objects/dictobject.c	6424	6431	dictview_len	dictview_len(PyObject *self)	todo		changed-in-3.15: withdrawn: theorem is rfl on a thin definition
