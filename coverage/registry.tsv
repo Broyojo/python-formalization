@@ -1370,6 +1370,7 @@ dict-table-geometry	proven	Objects/dictobject.c	new_keys_object,insert_to_emptyd
 dict-setdefault-split-fallthrough	proven	Objects/dictobject.c	dict_setdefault_ref_lock_held
 dict-setdefault-refines	proven	Objects/dictobject.c	dict_setdefault_ref_lock_held
 dict-setdefault-split-str	proven	Objects/dictobject.c	dict_setdefault_ref_lock_held
+dict-setdefault-hash-combined	proven	Objects/dictobject.c	dict_setdefault_ref_lock_held
 dict-update-uniq-run	proven	Objects/dictobject.c	PyDict_Update,_PyDict_MergeUniq
 dict-frozendict-hash-body	proven	Objects/dictobject.c	frozendict_hash,frozendict_pair_hash,_shuffle_bits
 dict-frozendict-pair-is-tuple	proven	Objects/dictobject.c	frozendict_pair_hash
@@ -1400,6 +1401,11 @@ dict-frozendict-getnewargs	proven	Objects/dictobject.c	frozendict_getnewargs
 dict-next	proven	Objects/dictobject.c	PyDict_Next,_PyDict_Next
 dict-iter-reduce	proven	Objects/dictobject.c	dictiter_reduce
 dict-has-only-string-keys	proven	Objects/dictobject.c	_PyDict_HasOnlyStringKeys
+dict-delitemif-body	proven	Objects/dictobject.c	delitemif_lock_held,_PyDict_DelItemIf
+dict-delitemif-refines	proven	Objects/dictobject.c	delitemif_lock_held,_PyDict_DelItemIf
+dict-string-api	proven	Objects/dictobject.c	PyDict_GetItemStringRef,PyDict_SetItemString,PyDict_DelItemString,PyDict_ContainsString
+dict-known-hash-body	proven	Objects/dictobject.c	_PyDict_GetItem_KnownHash,_PyDict_SetItem_KnownHash,_PyDict_SetItem_KnownHash_LockHeld
+dict-known-hash-refines	proven	Objects/dictobject.c	_PyDict_GetItem_KnownHash,_PyDict_SetItem_KnownHash,_PyDict_SetItem_KnownHash_LockHeld
 dict-getitemstring	proven	Objects/dictobject.c	PyDict_GetItemString
 longobj-normalize	proven	Objects/longobject.c	long_normalize
 longobj-from-stwodigits	proven	Objects/longobject.c	_PyLong_FromSTwoDigits,_PyLong_FromMedium,_PyLong_FromLarge,is_medium_int

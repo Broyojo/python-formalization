@@ -85,7 +85,7 @@ Objects/dictobject.c	2434	2439	PyDict_GetItem	PyDict_GetItem(PyObject *op, PyObj
 Objects/dictobject.c	2442	2460	dict_unhashable_type	dict_unhashable_type(PyObject *op, PyObject *key)	modelled	dict-unhashable-type	
 Objects/dictobject.c	2463	2476	_PyDict_LookupIndexAndValue	_PyDict_LookupIndexAndValue(PyDictObject *mp, PyObject *key, PyObject **value)	todo		changed-in-3.15: new function
 Objects/dictobject.c	2479	2483	_PyDict_LookupIndex	_PyDict_LookupIndex(PyDictObject *mp, PyObject *key)	todo		changed-in-3.15:
-Objects/dictobject.c	2490	2509	_PyDict_GetItem_KnownHash	_PyDict_GetItem_KnownHash(PyObject *op, PyObject *key, Py_hash_t hash)	todo		
+Objects/dictobject.c	2490	2509	_PyDict_GetItem_KnownHash	_PyDict_GetItem_KnownHash(PyObject *op, PyObject *key, Py_hash_t hash)	modelled	dict-known-hash-body,dict-known-hash-refines	
 Objects/dictobject.c	2516	2532	_PyDict_GetItemRef_KnownHash_LockHeld	_PyDict_GetItemRef_KnownHash_LockHeld(PyDictObject *op, PyObject *key, Py_hash_t hash, PyObject **result)	todo		withdrawn: near-copy of _PyDict_GetItemRef_KnownHash, no definition or theorem of its own
 Objects/dictobject.c	2539	2562	_PyDict_GetItemRef_KnownHash	_PyDict_GetItemRef_KnownHash(PyDictObject *op, PyObject *key, Py_hash_t hash, PyObject **result)	modelled	dict-readers-faithful	
 Objects/dictobject.c	2565	2581	PyDict_GetItemRef	PyDict_GetItemRef(PyObject *op, PyObject *key, PyObject **result)	modelled	dict-readers-faithful	
@@ -102,15 +102,15 @@ Objects/dictobject.c	2773	2780	_PyDict_SetItem_Take2_KnownHash	_PyDict_SetItem_T
 Objects/dictobject.c	2789	2806	PyDict_SetItem	PyDict_SetItem(PyObject *op, PyObject *key, PyObject *value)	modelled	dict-checks	
 Objects/dictobject.c	2809	2816	_PyAnyDict_SetItem	_PyAnyDict_SetItem(PyObject *op, PyObject *key, PyObject *value)	todo		changed-in-3.15: new function
 Objects/dictobject.c	2819	2825	setitem_lock_held	setitem_lock_held(PyDictObject *mp, PyObject *key, PyObject *value)	todo		withdrawn: reference-counting wrapper sharing setitem_take2_lock_held's definition, no theorem of its own
-Objects/dictobject.c	2829	2837	_PyDict_SetItem_KnownHash_LockHeld	_PyDict_SetItem_KnownHash_LockHeld(PyDictObject *mp, PyObject *key, PyObject *value, Py_hash_t hash)	todo		
-Objects/dictobject.c	2840	2862	_PyDict_SetItem_KnownHash	_PyDict_SetItem_KnownHash(PyObject *op, PyObject *key, PyObject *value, Py_hash_t hash)	todo		
+Objects/dictobject.c	2829	2837	_PyDict_SetItem_KnownHash_LockHeld	_PyDict_SetItem_KnownHash_LockHeld(PyDictObject *mp, PyObject *key, PyObject *value, Py_hash_t hash)	modelled	dict-known-hash-body,dict-known-hash-refines	
+Objects/dictobject.c	2840	2862	_PyDict_SetItem_KnownHash	_PyDict_SetItem_KnownHash(PyObject *op, PyObject *key, PyObject *value, Py_hash_t hash)	modelled	dict-known-hash-body,dict-known-hash-refines	
 Objects/dictobject.c	2865	2880	delete_index_from_values	delete_index_from_values(PyDictValues *values, Py_ssize_t ix)	modelled	dict-split-refines	
 Objects/dictobject.c	2883	2923	delitem_common	delitem_common(PyDictObject *mp, Py_hash_t hash, Py_ssize_t ix, PyObject *old_value)	modelled	dict-delitem-refines,dict-split-refines	
 Objects/dictobject.c	2926	2936	PyDict_DelItem	PyDict_DelItem(PyObject *op, PyObject *key)	modelled	dict-delitem-refines,dict-hash-failure	
 Objects/dictobject.c	2939	2969	_PyDict_DelItem_KnownHash_LockHeld	_PyDict_DelItem_KnownHash_LockHeld(PyObject *op, PyObject *key, Py_hash_t hash)	modelled	dict-checks,dict-del-known-hash-body,dict-delitem-refines	
 Objects/dictobject.c	2972	2979	_PyDict_DelItem_KnownHash	_PyDict_DelItem_KnownHash(PyObject *op, PyObject *key, Py_hash_t hash)	todo		withdrawn: critical-section wrapper sharing the _LockHeld definition, no theorem of its own
-Objects/dictobject.c	2982	3017	delitemif_lock_held	delitemif_lock_held(PyObject *op, PyObject *key, int (*predicate)(PyObject *value, void *arg), void *arg)	todo		
-Objects/dictobject.c	3024	3034	_PyDict_DelItemIf	_PyDict_DelItemIf(PyObject *op, PyObject *key, int (*predicate)(PyObject *value, void *arg), void *arg)	todo		
+Objects/dictobject.c	2982	3017	delitemif_lock_held	delitemif_lock_held(PyObject *op, PyObject *key, int (*predicate)(PyObject *value, void *arg), void *arg)	modelled	dict-delitemif-body,dict-delitemif-refines	
+Objects/dictobject.c	3024	3034	_PyDict_DelItemIf	_PyDict_DelItemIf(PyObject *op, PyObject *key, int (*predicate)(PyObject *value, void *arg), void *arg)	modelled	dict-delitemif-body,dict-delitemif-refines	
 Objects/dictobject.c	3037	3063	_PyDict_ReplaceItemIf	_PyDict_ReplaceItemIf(PyObject *op, PyObject *key, PyObject *expected, PyObject *replacement)	todo		changed-in-3.15: new function
 Objects/dictobject.c	3066	3078	clear_embedded_values	clear_embedded_values(PyDictValues *values, Py_ssize_t nentries)	modelled	dict-split-refines	
 Objects/dictobject.c	3081	3124	clear_lock_held	clear_lock_held(PyObject *op)	modelled	dict-checks,dict-clear,dict-split-refines	
@@ -167,7 +167,7 @@ Objects/dictobject.c	4684	4692	dict_equal	dict_equal(PyDictObject *a, PyDictObje
 Objects/dictobject.c	4695	4712	dict_richcompare	dict_richcompare(PyObject *v, PyObject *w, int op)	modelled	dict-richcompare-body	
 Objects/dictobject.c	4726	4737	dict___contains___impl	dict___contains___impl(PyDictObject *self, PyObject *key) /*[clinic end generated code: output=1b314e6da7687dae input=fe1cb42ad831e820]*/	modelled	dict-contains-impl	
 Objects/dictobject.c	4750	4769	dict_get_impl	dict_get_impl(PyDictObject *self, PyObject *key, PyObject *default_value) /*[clinic end generated code: output=bba707729dee05bf input=279ddb5790b6b107]*/	modelled	dict-readers-faithful	
-Objects/dictobject.c	4772	4871	dict_setdefault_ref_lock_held	dict_setdefault_ref_lock_held(PyObject *d, PyObject *key, PyObject *default_value, PyObject **result, int incref_result)	todo		review: SetdefaultSplitFallthrough now covers the split fall-throughs, but the failing hash at :4794-4801 and a raising or re-entrant _Py_dict_lookup on a combined table (:4834-4840) are in no theorem (SplitStr and Fallthrough assume P.hash key = .ok, Refines needs Honest, DictChecks stops at the type tests), so a version returning the raw hash exception without dict_unhashable_type ({}.setdefault([], 1) then lacks "cannot use 'list' as a dict key") passes.
+Objects/dictobject.c	4772	4871	dict_setdefault_ref_lock_held	dict_setdefault_ref_lock_held(PyObject *d, PyObject *key, PyObject *default_value, PyObject **result, int incref_result)	todo		review: SetdefaultSplitFallthrough now covers the split fall-throughs, but the failing hash at :4794-4801 and a raising or re-entrant _Py_dict_lookup on a combined table (:4834-4840) are in no theorem (SplitStr and Fallthrough assume P.hash key = .ok, Refines needs Honest, DictChecks stops at the type tests), so a version returning the raw hash exception without dict_unhashable_type ({}.setdefault([], 1) then lacks \"cannot use 'list' as a dict key\") passes.
 Objects/dictobject.c	4874	4882	PyDict_SetDefaultRef	PyDict_SetDefaultRef(PyObject *d, PyObject *key, PyObject *default_value, PyObject **result)	modelled	dict-setdefaultref-no-crash	withdrawn: the counterexample does not run this function
 Objects/dictobject.c	4885	4892	PyDict_SetDefault	PyDict_SetDefault(PyObject *d, PyObject *key, PyObject *defaultobj)	modelled	dict-setdefault-c-contract	
 Objects/dictobject.c	4908	4915	dict_setdefault_impl	dict_setdefault_impl(PyDictObject *self, PyObject *key, PyObject *default_value) /*[clinic end generated code: output=f8c1101ebf69e220 input=9237af9a0a224302]*/	modelled	dict-setdefault-no-crash	
@@ -186,7 +186,7 @@ Objects/dictobject.c	5169	5188	frozendict_or	frozendict_or(PyObject *self, PyObj
 Objects/dictobject.c	5192	5198	_PyDict_IOr	_PyDict_IOr(PyObject *self, PyObject *other)	modelled	dict-or-body	
 Objects/dictobject.c	5235	5244	dict_contains	dict_contains(PyObject *op, PyObject *key)	modelled	dict-readers-faithful	
 Objects/dictobject.c	5248	5256	PyDict_Contains	PyDict_Contains(PyObject *op, PyObject *key)	modelled	dict-checks,dict-readers-faithful	
-Objects/dictobject.c	5259	5268	PyDict_ContainsString	PyDict_ContainsString(PyObject *op, const char *key)	todo		
+Objects/dictobject.c	5259	5268	PyDict_ContainsString	PyDict_ContainsString(PyObject *op, const char *key)	modelled	dict-string-api	
 Objects/dictobject.c	5272	5292	_PyDict_Contains_KnownHash	_PyDict_Contains_KnownHash(PyObject *op, PyObject *key, Py_hash_t hash)	modelled	dict-readers-faithful	
 Objects/dictobject.c	5314	5334	anydict_new_untracked	anydict_new_untracked(PyTypeObject *type)	modelled	dict-ctor-body	
 Objects/dictobject.c	5337	5342	dict_new_untracked	dict_new_untracked(PyTypeObject *type)	todo		changed-in-3.15: new function
@@ -196,9 +196,9 @@ Objects/dictobject.c	5363	5392	dict_vectorcall	dict_vectorcall(PyObject *type, P
 Objects/dictobject.c	5395	5436	frozendict_vectorcall	frozendict_vectorcall(PyObject *type, PyObject * const*args, size_t nargsf, PyObject *kwnames)	modelled	dict-ctor-body	
 Objects/dictobject.c	5439	5443	dict_iter	dict_iter(PyObject *self)	modelled	dict-iter-order,dict-iter-yields	
 Objects/dictobject.c	5506	5521	PyDict_GetItemString	PyDict_GetItemString(PyObject *v, const char *key)	modelled	dict-getitemstring	
-Objects/dictobject.c	5524	5534	PyDict_GetItemStringRef	PyDict_GetItemStringRef(PyObject *v, const char *key, PyObject **result)	todo		
-Objects/dictobject.c	5537	5549	PyDict_SetItemString	PyDict_SetItemString(PyObject *v, const char *key, PyObject *item)	todo		
-Objects/dictobject.c	5552	5562	PyDict_DelItemString	PyDict_DelItemString(PyObject *v, const char *key)	todo		
+Objects/dictobject.c	5524	5534	PyDict_GetItemStringRef	PyDict_GetItemStringRef(PyObject *v, const char *key, PyObject **result)	modelled	dict-string-api	
+Objects/dictobject.c	5537	5549	PyDict_SetItemString	PyDict_SetItemString(PyObject *v, const char *key, PyObject *item)	modelled	dict-string-api	
+Objects/dictobject.c	5552	5562	PyDict_DelItemString	PyDict_DelItemString(PyObject *v, const char *key)	modelled	dict-string-api	
 Objects/dictobject.c	5576	5614	dictiter_new	dictiter_new(PyDictObject *dict, PyTypeObject *itertype)	modelled	dict-iter-order,dict-reviter-len	
 Objects/dictobject.c	5617	5625	dictiter_dealloc	dictiter_dealloc(PyObject *self)	excluded		no-behaviour: deallocation, runs when no reference remains
 Objects/dictobject.c	5628	5634	dictiter_traverse	dictiter_traverse(PyObject *self, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal or GC clear hook, no effect on the object's Python-level behaviour
