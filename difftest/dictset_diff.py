@@ -717,7 +717,11 @@ def capi_op(rng, n, specs):
         strs = [s["u"] for s in specs if s["s"]]
         return [rng.choice(["c_pops", "c_gets"]), t,
                 rng.choice(strs) if strs and rng.random() < 0.9 else -1]
-    if o < 0.62:
+    if o < 0.60:
+        strs = [s["u"] for s in specs if s["s"]]
+        return [rng.choice(["c_getsr", "c_sets", "c_sets", "c_dels", "c_ins"]), t,
+                rng.choice(strs) if strs and rng.random() < 0.9 else -1, k()]
+    if o < 0.64:
         return [rng.choice(["c_sdef", "c_sdefr"]), t, k(), k()]
     if o < 0.69:
         return ["c_merge", t, capi_arg(rng, n), rng.choice([0, 1, 2, -1, 5])]
@@ -1847,6 +1851,18 @@ class Runner:
             key = P[op[2]].encode() if op[2] >= 0 else b"\xff"
             r = tc.dict_popstring(d, key)
             return [r[0], self.E(r[1]) if r[0] else None]
+        elif name in ("c_getsr", "c_sets", "c_dels", "c_ins"):
+            key = P[op[2]].encode() if op[2] >= 0 else b"\xff"
+            if name == "c_getsr":
+                r = tc.dict_getitemstringref(d, key)
+                return None if r is KeyError else self.E(r)
+            if name == "c_sets":
+                tl.dict_setitemstring(d, key, P[op[3]])
+                return None
+            if name == "c_dels":
+                tl.dict_delitemstring(d, key)
+                return None
+            return bool(tc.dict_containsstring(d, key))
         elif name == "c_gets":
             key = P[op[2]].encode() if op[2] >= 0 else b"\xff"
             got = []

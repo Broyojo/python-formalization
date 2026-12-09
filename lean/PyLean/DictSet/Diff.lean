@@ -12,6 +12,7 @@ import PyLean.DictSet.Init315
 import PyLean.DictSet.Getnewargs315
 import PyLean.DictSet.GetItemString315
 import PyLean.DictSet.DelItemIf315
+import PyLean.DictSet.StringApi315
 
 /-! Differential-testing handler for `dictset` cases (`"mod": "dictset"`).
 
@@ -537,6 +538,28 @@ def stepC (st : St) (name : String) (a : Array Json) : Except String (Option (Js
       | some v => Json.arr #[toJson (1 : Nat), enc v]
       | none => Json.arr #[toJson (0 : Nat), Json.null]
     return some (resJ enco (withD st i (pyDictPopString P isAny mk)))
+  | "c_getsr" | "c_sets" | "c_dels" | "c_ins" =>
+    -- `[name, target, key or -1, value]`: the C-string entry points with the text of a str in the
+    -- pool, which makes a new str object, or with bytes that are not UTF-8. Every str of the pool
+    -- is interned, so `PyDict_SetItemString` stores the pool object itself.
+    let kj ← (← arg a 2).getInt?
+    let mk : Py DObj :=
+      if kj < 0 then .error (.named "UnicodeDecodeError"
+        "'utf-8' codec can't decode byte 0xff in position 0: invalid start byte")
+      else match st.pool[kj.toNat]! with
+        | .atom x => .ok (.atom { x with uid := 1000000 + x.uid })
+        | o => .ok o
+    let intern : DObj → DObj := fun o => match o with
+      | .atom x => if 1000000 ≤ x.uid then st.pool[x.uid - 1000000]! else o
+      | _ => o
+    let enco : Option DObj → Json := fun o => match o with
+      | some v => enc v
+      | none => Json.null
+    match name with
+    | "c_getsr" => return some (resJ enco (withD st i (pyDictGetItemStringRef P isAny mk)))
+    | "c_sets" => return some (resJ unitJ (withD st i (pyDictSetItemString P isAny mk intern (← k 3))))
+    | "c_dels" => return some (resJ unitJ (withD st i (pyDictDelItemString P isAny mk)))
+    | _ => return some (resJ toJson (withD st i (pyDictContainsString P isAny mk)))
   | "c_merge" =>
     let ov ← (← arg a 3).getInt?
     let b ← mergeObj st (← arg a 2)

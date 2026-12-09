@@ -34,6 +34,7 @@ import PyLean.DictSet.Reduce315
 import PyLean.DictSet.StrKeys315
 import PyLean.DictSet.GetItemString315
 import PyLean.DictSet.DelItemIf315
+import PyLean.DictSet.StringApi315
 
 /-!
 `Objects/dictobject.c`, `Objects/setobject.c`, `Objects/odictobject.c`, CPython 3.15.2.
@@ -982,6 +983,11 @@ def entries : List Entry := [
     statement := "For an honest key protocol, a well-formed dict and a predicate that only answers (as is_dead_weakref): an absent key answers 0 and leaves the dict; a present key whose value fails the predicate answers 0 and leaves it; one whose value passes is deleted as del d[key] would, answering 1."
     source := "_weakref._remove_dead_weakref docstring ('Atomically remove key from dict if it points to a dead weakref'); checked on 3.15.2: with d = {1: dead, 2: live, 3: 7} the call on 1 removes it, on 2 and 9 changes nothing, on 3 raises TypeError('not a weakref') with d unchanged", status := .proven
     prop := ``DelItemIfRefines, thm := some ``delItemIfRefines_proven },
+  { id := "dict-string-api", pyFile := "Objects/dictobject.c",
+    pyFns := ["PyDict_GetItemStringRef", "PyDict_SetItemString", "PyDict_DelItemString", "PyDict_ContainsString"]
+    statement := "For every key protocol, receiver, value and outcome of PyUnicode_FromString: a failed decoding is the result with the receiver untouched, a list included; a decoded key goes to PyDict_GetItemRef, PyDict_SetItem on the interned key, PyDict_DelItem or PyDict_Contains, the readers refusing a non-dict with SystemError; for an honest protocol and a well-formed dict that is not frozen, GetItemStringRef answers the value held for the key, ContainsString whether it is held, SetItemString stores under the interned key as d[key] = value would or raises MemoryError when the table cannot grow, DelItemString deletes as del d[key] would or raises KeyError(key) changing nothing."
+    source := "Doc/c-api/dict.rst (same as the object-API function, key as UTF-8 const char*); dictobject.c:5258-5268, :5523-5562; checked on 3.15.2 through _testlimitedcapi.dict_setitemstring/dict_delitemstring and _testcapi.dict_getitemstringref/dict_containsstring: b'\\xff' raises UnicodeDecodeError on a dict and a list alike, ([], b'a') SystemError, a frozendict refuses the writers and answers the readers, the stored key is the interned str while an equal key already present stays, deleting a missing key raises KeyError; the difftest runs all four", status := .proven
+    prop := ``StringApiSpec, thm := some ``stringApiSpec_proven },
   { id := "dict-getitemstring", pyFile := "Objects/dictobject.c", pyFns := ["PyDict_GetItemString"]
     statement := "For every key protocol, receiver and outcome of decoding the C string: a failed decoding is reported to sys.unraisablehook and the answer is NULL with the receiver untouched, even for a non-dict; otherwise it is dict_getitem on the decoded key: a non-dict NULL silently, a failed hash or a lookup error other than KeyError reported, and for an honest protocol on a well-formed dict, combined or split, the dict's value for the key, unchanged, nothing reported."
     source := "Doc/c-api/dict.rst PyDict_GetItemString; dictobject.c:5505-5520; checked on 3.15.2 through _testlimitedcapi.dict_getitemstring: b'\\xff' reports UnicodeDecodeError ('Exception ignored in PyDict_GetItemString(); consider using PyDict_GetItemStringRef()') for a dict and for [], ([], b'a') is silent, a key __eq__ raising ValueError is reported and one raising KeyError is not; the difftest runs c_gets", status := .proven
