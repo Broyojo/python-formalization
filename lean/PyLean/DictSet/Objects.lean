@@ -43,6 +43,8 @@ structure Atom where
   hres : Nat := 0
   /-- For a `set` object (`PySet_Check`): its elements, distinct ints added in this order. -/
   sbody : Option (List Int) := none
+  /-- 0: not a weak reference; 1: a live `weakref.ref`; 2: a dead one. -/
+  wr : Nat := 0
   deriving DecidableEq, Repr, Inhabited
 
 /-- What `a == b` raises when one of them raises: the left operand's `__eq__` runs first. -/

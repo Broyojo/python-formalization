@@ -11,6 +11,7 @@ import PyLean.DictSet.Readers315
 import PyLean.DictSet.Init315
 import PyLean.DictSet.Getnewargs315
 import PyLean.DictSet.GetItemString315
+import PyLean.DictSet.DelItemIf315
 
 /-! Differential-testing handler for `dictset` cases (`"mod": "dictset"`).
 
@@ -92,7 +93,8 @@ def parseAtom (j : Json) : Except String Atom := do
            rk := (j.getObjValAs? Bool "rk").toOption.getD false
            hact := (j.getObjValAs? Nat "ha").toOption.getD 0
            hres := (j.getObjValAs? Nat "hr").toOption.getD 0
-           sbody := (j.getObjValAs? (List Int) "sb").toOption }
+           sbody := (j.getObjValAs? (List Int) "sb").toOption
+           wr := (j.getObjValAs? Nat "wr").toOption.getD 0 }
 
 def arg (op : Array Json) (k : Nat) : Except String Json :=
   match op[k]? with
@@ -679,6 +681,12 @@ def stepFz (st : St) (name : String) (a : Array Json) : Except String (Option (J
     return some (enc1 enc r, st)
   | _ => return none
 
+/-- `is_dead_weakref` (`Modules/_weakref.c:33-41`), the predicate `_weakref._remove_dead_weakref`
+gives `_PyDict_DelItemIf`, on the test's objects: what is not a weak reference raises. -/
+def isDeadWeakref : DObj → DM DObj DObj Bool
+  | .atom a => if a.wr == 0 then M.throw (.typeError "not a weakref") else pure (a.wr == 2)
+  | .tuple _ _ => M.throw (.typeError "not a weakref")
+
 def stepDict (st : St) (name : String) (a : Array Json) : Except String (Option (Json × St)) := do
   let i := (a[1]?.bind fun j => j.getNat?.toOption).getD 0
   let k (n : Nat) : Except String DObj := do obj st (← arg a n)
@@ -691,6 +699,7 @@ def stepDict (st : St) (name : String) (a : Array Json) : Except String (Option 
   | "cin" => return some (resJ toJson (withD st i (dictContainsImpl315 P (← k 2))))
   | "getd" => return some (resJ enc (withD st i (dictGet P (← k 2) (← k 3))))
   | "sdef" => return some (resJ enc (withD st i (dictSetdefault P (← k 2) (← k 3))))
+  | "dif" => return some (resJ (fun _ => Json.null) (withD st i (dictDelItemIf P isDeadWeakref (← k 2))))
   | "pop" => return some (resJ enc (withD st i (dictPopDefault P (← k 2) none)))
   | "popd" => return some (resJ enc (withD st i (dictPopDefault P (← k 2) (some (← k 3)))))
   | "popitem" => return some (resJ encPair (withD st i dictPopitem))

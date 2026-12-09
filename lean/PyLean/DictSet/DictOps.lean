@@ -162,20 +162,6 @@ def dictGet (key : K) (dflt : V) : DM K V V := do
   | some v => return (if r.1 == DKIX_EMPTY then dflt else v)
   | none => return dflt
 
-/-- `delitemif_lock_held` (:2981-3017) and `_PyDict_DelItemIf`: `pred` may raise. -/
-def dictDelItemIf (pred : V → Py Bool) (key : K) : DM K V Bool := do
-  let hash ← hashCall P key
-  let r ← dictLookup P key hash
-  match r.2 with
-  | none => return false
-  | some old =>
-    if r.1 == DKIX_EMPTY then return false
-    let res ← M.lift (pred old)
-    if res then
-      delitemCommon hash r.1.toNat
-      return true
-    else return false
-
 /-- `_PyDict_Pop_KnownHash` (:3232-3275): `some v` is 1, `none` is 0. -/
 def dictPopKnownHash (key : K) (hash : Int) : DM K V (Option V) := fun mp =>
   if mp.used == 0 then (.ok none, mp) else

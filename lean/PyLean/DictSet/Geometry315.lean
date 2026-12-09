@@ -104,7 +104,9 @@ is the `__sizeof__` of the table. `insert_to_emptydict` gives the 8-slot table, 
 an exact `str` key, with 4 usable left and the one entry. `insertion_resize` gives a table of
 `calculate_log2_keysize(GROWTH_RATE(used))`, with `USABLE_FRACTION` of it less `used` usable, unicode
 exactly when the dict was and the caller allows it. `insert_combined_dict`: with a non-`str` key into
-a unicode table (split ones included) the result is a general table; otherwise, with room it keeps the
+a unicode table (split ones included) the result is a general table of the `insertion_resize` size
+for the items the dict holds (gh-140551, :1873-1877), whatever size the table had, so a 32-slot `str`
+dict deleted down to one key shrinks to 8 slots on `d[1] = 2`; otherwise, with room it keeps the
 size and kind and appends with one usable fewer, and with no room it first takes the
 `insertion_resize` size, unicode exactly when the table was; in every case the entry is the last. -/
 def TableGeometry : Prop :=
@@ -128,6 +130,7 @@ def TableGeometry : Prop :=
         k'.kind = (if (if mp.body.isUnicode then u else false) then .unicode else .general)) ∧
     ((mp.body.isUnicode && !KO.isStr key) = true → insertCombinedDict KO hash key value mp = (.ok (), s) →
       ∃ k', s.body = .combined k' ∧ k'.kind = .general ∧
+        k'.log2Size = calculateLog2Keysize (growthRate mp.used) ∧
         k'.entries.getLast? = some (some ⟨key, hash, value⟩)) ∧
     (∀ k, mp.body = .combined k → (k.kind != .general && !KO.isStr key) = false → 0 < k.usable →
       insertCombinedDict KO hash key value mp = (.ok (), s) →
@@ -157,13 +160,16 @@ theorem tableGeometry_proven : TableGeometry := by
     split at h
     · simp at h
     · rename_i a mp1 hr
-      obtain ⟨k1, hk1, _, _, _, hkind⟩ := dictResize_ok (by simpa [insertionResize] using hr)
+      obtain ⟨k1, hk1, hl1, _, hused, hkind⟩ := dictResize_ok (by simpa [insertionResize] using hr)
       have hg : k1.kind = .general := by rw [hkind]; cases mp.body.isUnicode <;> rfl
       obtain ⟨k', a1, a2, a3, a4⟩ := icd_rest hk1 h
-      refine ⟨k', a1, ?_, a2⟩
-      by_cases hu : k1.usable ≤ 0
-      · rw [(a3 hu).2, hg]; rfl
-      · rw [(a4 hu).2.2.1, hg]
+      refine ⟨k', a1, ?_, ?_, a2⟩
+      · by_cases hu : k1.usable ≤ 0
+        · rw [(a3 hu).2, hg]; rfl
+        · rw [(a4 hu).2.2.1, hg]
+      · by_cases hu : k1.usable ≤ 0
+        · rw [(a3 hu).1, hused]
+        · rw [(a4 hu).1, hl1]
   · have hU : mp.body.isUnicode = (k.kind != .general) := by simp [Body.isUnicode, Body.kind, hb]
     have hs' : (mp.body.isUnicode && !KO.isStr key) = false := by rw [hU]; exact hs
     simp only [insertCombinedDict, hs', Bool.false_eq_true, if_false] at h

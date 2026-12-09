@@ -329,3 +329,56 @@ theorem setdefaultSplitFallthrough_proven : SetdefaultSplitFallthrough := by
     cases a <;> rfl
 
 end PyLean.DictSet
+
+namespace PyLean.DictSet
+
+open PyLean
+
+/-- `dict_setdefault_ref_lock_held` (:4772-4871) where it hashes, and on a combined table, for every
+key protocol, including a `__hash__` that raises or changes the dict and an `__eq__` that raises or
+changes it (`d1` is the dict as `__hash__` left it). A failed hash (:4794-4801) goes through
+`dict_unhashable_type`: a `TypeError` is reworded to "cannot use 'T' as a dict key (...)", and any
+other exception passes as it is. On the empty keys (:4803-4815) the default goes in by
+`insert_to_emptydict`, status 0. On a combined table, `_Py_dict_lookup` (:4834-4840) runs: its failure
+is the result, in the state its `__eq__` calls left; a miss inserts the default by
+`insert_combined_dict` into that state (:4843-4862), status 0; a hit gives status 1 and the value
+(:4865-4870), the dict as the lookup left it. Checked on 3.15.2: `{}.setdefault([], 1)` and
+`{1: 2}.setdefault([], 1)` raise `TypeError("cannot use 'list' as a dict key (unhashable type:
+'list')")`, a `__hash__` raising `ValueError('h')` gives that `ValueError`, an `__eq__` raising
+`ValueError('eq')` against a colliding key gives it with the dict unchanged, and an `__eq__` that
+clears the dict and answers `False` leaves the default as the only item. -/
+def SetdefaultHashCombined : Prop :=
+  ∀ (K V : Type) [DecidableEq K] (P : Proto K (PyDict K V)) (key : K) (dflt : V) (r i : Bool)
+    (mp : PyDict K V),
+    let d1 := P.hashEff key mp
+    (∀ e, P.hash key = .error e →
+      dictSetdefaultRef P key dflt r i mp = (.error (dictUnhashableType P d1.frozen key e), d1)) ∧
+    (∀ h, P.hash key = .ok h → d1.body.isEmptyKeys = true →
+      dictSetdefaultRef P key dflt r i mp =
+        (do insertToEmptyDict P key h dflt; return ((0 : Nat), some dflt)) d1) ∧
+    (∀ h k, P.hash key = .ok h → d1.body = .combined k → d1.body.isEmptyKeys = false →
+      (∀ e s, dictLookup P key h d1 = (.error e, s) →
+        dictSetdefaultRef P key dflt r i mp = (.error e, s)) ∧
+      (∀ v s, dictLookup P key h d1 = (.ok (DKIX_EMPTY, v), s) →
+        dictSetdefaultRef P key dflt r i mp = setdefaultInsert P key h dflt s) ∧
+      (∀ ix w s, ix ≠ DKIX_EMPTY → dictLookup P key h d1 = (.ok (ix, some w), s) →
+        dictSetdefaultRef P key dflt r i mp = (.ok (1, some w), s)))
+
+theorem setdefaultHashCombined_proven : SetdefaultHashCombined := by
+  intro K V _ P key dflt r i mp
+  refine ⟨fun e he => ?_, fun h hh hE => ?_, fun h k hh hb hE => ⟨fun e s hl => ?_, fun v s hl => ?_,
+    fun ix w s hne hl => ?_⟩⟩
+  · simp [dictSetdefaultRef, M.bind_run, hashKey, he]
+  · simp only [dictSetdefaultRef, M.bind_run, M.get_run, hashKey, hh, hE, if_true]
+  · have hEk : (Body.combined k : Body K V).isEmptyKeys = false := hb ▸ hE
+    simp [dictSetdefaultRef, M.bind_run, hashKey, hh, hEk, hb, hl]
+  · have hEk : (Body.combined k : Body K V).isEmptyKeys = false := hb ▸ hE
+    simp only [dictSetdefaultRef, M.bind_run, M.get_run, hashKey, hh, hEk, hb, hl,
+      Bool.false_eq_true, if_false, beq_self_eq_true, if_true, setdefaultInsert]
+    rcases insertCombinedDict P.toKeyOps h key dflt s with ⟨a, t⟩
+    cases a <;> rfl
+  · have hEk : (Body.combined k : Body K V).isEmptyKeys = false := hb ▸ hE
+    have hne2 : (ix == DKIX_EMPTY) = false := by simpa using hne
+    simp [dictSetdefaultRef, M.bind_run, hashKey, hh, hEk, hb, hl, hne, hne2]
+
+end PyLean.DictSet

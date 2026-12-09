@@ -24,6 +24,8 @@ import sys
 from collections import OrderedDict
 
 import _testcapi as tc
+import _weakref
+import weakref
 import _testlimitedcapi as tl
 
 import common
@@ -423,7 +425,20 @@ def build(spec):
         return KH(p[0], p[1], u, p[2], p[3])
     if kind == "sh":
         return SH(p[0], p[1], p[2])
+    if kind == "wr":
+        # 1: a live weak reference (its referent kept in LIVE), 2: a dead one.
+        o = Referent()
+        if p == 1:
+            LIVE.append(o)
+        return weakref.ref(o)
     raise ValueError(kind)
+
+
+class Referent:
+    pass
+
+
+LIVE = []
 
 
 class Pool:
@@ -469,6 +484,8 @@ class Pool:
         except ValueError:
             spec["h"] = 0
             spec["hk"] = 2
+        if kind == "wr":
+            spec["wr"] = p
         spec["s"] = type(o) is str
         spec["sl"] = isinstance(o, str)
         # A KRep's repr acts on a dict, so its text is written here instead.
@@ -1364,6 +1381,49 @@ def gen_instances(rng):
     return pool, ops, names
 
 
+def gen_delif(rng):
+    """`_weakref._remove_dead_weakref`, which is `_PyDict_DelItemIf` with `is_dead_weakref`: values
+    that are dead weak references, live ones, or not weak references; keys sharing a hash, keys
+    whose `__eq__` raises or changes the dict, unhashable keys and a `__hash__` that raises."""
+    pool = Pool()
+    h = rng.choice([0, 1, 8, 16])
+    for i in range(rng.randint(2, 6)):
+        pool.add("K", [i, h if rng.random() < 0.7 else i], ("K", i))
+    # Not both kinds of key: the test's protocol orders the hooks of a raising and a mutating
+    # `__eq__` only when one side is a plain key, as the other generators use them.
+    if rng.random() < 0.5:
+        act = rng.choice([1, 2])
+        for i in range(rng.randint(1, 2)):
+            pool.add("Kev", [100 + i, h, act], a=act)
+    elif rng.random() < 0.5:
+        pool.add("Kr", [99, h], r=True)
+    if rng.random() < 0.3:
+        pool.add("list", 0)
+    if rng.random() < 0.3:
+        pool.add("hraise", 0)
+    int_pool(pool, rng, rng.randint(1, 4), 8)
+    str_pool(pool, rng, rng.randint(0, 3))
+    nk = len(pool.specs)
+    for _ in range(rng.randint(1, 4)):
+        pool.add("wr", rng.choice([1, 2, 2]))
+    n = len(pool.specs)
+    ops = []
+    for _ in range(rng.randint(2, 12)):
+        ops.append(["set", 0, rng.randrange(nk), rng.randrange(n)])
+    for _ in range(rng.randint(2, 20)):
+        r = rng.random()
+        k = rng.randrange(nk)
+        if r < 0.5:
+            ops.append(["dif", 0, k])
+        elif r < 0.8:
+            ops.append(["set", 0, k, rng.randrange(n)])
+        elif r < 0.9:
+            ops.append(["del", 0, k])
+        else:
+            ops.append(["sdef", 0, k, rng.randrange(n)])
+    return pool, ops, "d"
+
+
 def gen_case(rng):
     r = rng.random()
     target = None
@@ -1394,6 +1454,8 @@ def gen_case(rng):
         pool, ops, target = gen_reent(rng)
     elif r < 0.72:
         pool, ops, target = gen_set_evil(rng)
+    elif r < 0.74:
+        pool, ops, target = gen_delif(rng)
     elif r < 0.81:
         pool, ops = gen_odict(rng)
         case = {"fn": "odict", "fork": True}
@@ -1911,6 +1973,8 @@ class Runner:
             return self.E(ds[op[1]].get(P[op[2]], P[op[3]]))
         if name == "sdef":
             return self.E(ds[op[1]].setdefault(P[op[2]], P[op[3]]))
+        if name == "dif":
+            return _weakref._remove_dead_weakref(ds[op[1]], P[op[2]])
         if name == "pop":
             return self.E(ds[op[1]].pop(P[op[2]]))
         if name == "popd":
