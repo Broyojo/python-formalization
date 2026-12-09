@@ -67,7 +67,7 @@ Objects/dictobject.c	1813	1830	_PyDict_EnablePerThreadRefcounting	_PyDict_Enable
 Objects/dictobject.c	1833	1840	is_unusable_slot	is_unusable_slot(Py_ssize_t ix)	modelled	dict-setitem-refines	
 Objects/dictobject.c	1846	1859	find_empty_slot	find_empty_slot(PyDictKeysObject *keys, Py_hash_t hash)	modelled	dict-setitem-refines	
 Objects/dictobject.c	1862	1865	insertion_resize	insertion_resize(PyDictObject *mp, int unicode)	modelled	dict-setitem-refines,dict-table-geometry	
-Objects/dictobject.c	1868	1909	insert_combined_dict	insert_combined_dict(PyDictObject *mp, Py_hash_t hash, PyObject *key, PyObject *value)	todo		review: The gh-140551 conversion now pins size calculate_log2_keysize(GROWTH_RATE(used)) and kind, but not dk_usable: TableGeometry's conversion conjunct states only body, kind, log2Size and the last entry, and SetItemRefines' WF bounds usable only from above, so a version that converts correctly and then stores dk_usable 0 passes both, though a 5-key str dict given d[1] = 2 then d[2] = 3 grows to 32 slots instead of staying at 16, visible in sys.getsizeof.
+Objects/dictobject.c	1868	1909	insert_combined_dict	insert_combined_dict(PyDictObject *mp, Py_hash_t hash, PyObject *key, PyObject *value)	modelled	dict-setitem-refines,dict-table-geometry	
 Objects/dictobject.c	1912	1940	insert_split_key	insert_split_key(PyDictKeysObject *keys, PyObject *key, Py_hash_t hash)	modelled	dict-split-refines	
 Objects/dictobject.c	1943	1963	_PyDict_InsertSplitValue	_PyDict_InsertSplitValue(PyDictObject *mp, PyObject *key, PyObject *value, Py_ssize_t ix)	modelled	dict-split-refines	
 Objects/dictobject.c	1967	1992	replace_value	replace_value(PyDictObject *mp, PyObject *key, Py_ssize_t ix, PyObject *old_value, PyObject *value)	modelled	dict-setitem-refines,dict-split-refines	
@@ -135,7 +135,7 @@ Objects/dictobject.c	3744	3747	dict_length	dict_length(PyObject *self)	excluded	
 Objects/dictobject.c	3750	3753	frozendict_length	frozendict_length(PyObject *self)	excluded		trivial: returns mp->ma_used, one field, no branch
 Objects/dictobject.c	3756	3783	_PyDict_SubscriptKnownHash	_PyDict_SubscriptKnownHash(PyObject *self, PyObject *key, Py_hash_t hash)	modelled	dict-readers-faithful,dict-subscript-body	
 Objects/dictobject.c	3786	3794	_PyDict_Subscript	_PyDict_Subscript(PyObject *self, PyObject *key)	modelled	dict-readers-faithful,dict-subscript-body	
-Objects/dictobject.c	3797	3803	_PyDict_StoreSubscript	_PyDict_StoreSubscript(PyObject *mp, PyObject *v, PyObject *w)	modelled	dict-store-subscript	
+Objects/dictobject.c	3797	3803	_PyDict_StoreSubscript	_PyDict_StoreSubscript(PyObject *mp, PyObject *v, PyObject *w)	todo		review: StoreSubscriptRefines assumes Honest, which makes __hash__ and __eq__ total, so a dispatcher that swallows a failing hash (fun key w d => if P.hash key is an error then (.ok (), d) else dictAssSub P key w d, so d[[]] = 1 succeeds) passes; the existing dict-ass-sub entry (AssSubDispatch, equality with dictDelItem/dictSetItem for every protocol) would pin it but is not listed for this row.
 Objects/dictobject.c	3812	3847	keys_lock_held	keys_lock_held(PyObject *dict)	modelled	dict-keys-values-items-lists	
 Objects/dictobject.c	3850	3858	PyDict_Keys	PyDict_Keys(PyObject *dict)	modelled	dict-keys-values-items-lists	
 Objects/dictobject.c	3861	3896	values_lock_held	values_lock_held(PyObject *dict)	modelled	dict-keys-values-items-lists	
