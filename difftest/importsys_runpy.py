@@ -1145,7 +1145,8 @@ def gen_runpy_all(rng):
         return gen_pkg(rng)
     c = gen_pyc(rng)
     c["w"]["sxfmt"] = {f: "".join(traceback.format_exception_only(SyntaxError, syntax_err(f)))
-                       for f in ["/s/m.py", "m.py", "/s/p.x.py", "/s/m", "shown.py", "<string>"]}
+                       for f in ["/s/m.py", "m.py", "/s/p.x.py", "/s/m", "shown.py", "<string>"]
+                       + list(c["a"].get("names", [])) + c["a"].get("stdin", "").split("\n")}
     c["w"]["dumps"] = {k: list(marshal.dumps(v)) for k, v in CODE_OBJ.items()}
     return c
 

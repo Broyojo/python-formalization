@@ -1,0 +1,59 @@
+id: importsys-resolve-name-trailing-newline
+title: "pkgutil.resolve_name accepts a trailing newline ('os:path\\n' resolves even with strict=True) because its patterns end in $"
+priority: P4
+kind: validation
+module: importsys
+files: [Lib/pkgutil.py]
+functions: ["resolve_name"]
+status: new
+summary: |
+  resolve_name (Lib/pkgutil.py:407-492) validates the name with
+  ^(?P<pkg>{dotted_words})(?P<cln>:(?P<obj>{dotted_words})?)?$ (lenient) or the strict variant
+  (:446-460) and pattern.match (:462). `$` also matches before a final newline, so a name
+  ending in "\n" passes. With a colon the groups exclude the newline, so
+  resolve_name('os:path\n', strict=True) returns os.path although the name is in no documented
+  format. Without a colon the code uses name.split('.') (:469), which keeps the newline:
+  resolve_name('os\n') raises ModuleNotFoundError: No module named 'os\n', and
+  resolve_name('os.path\n') AttributeError, instead of ValueError("invalid format").
+likelihood: |
+  Low to moderate: names often come from configuration files or environment variables, where
+  a stray newline is common. The lenient result is a confusing error; the strict one silently
+  succeeds, which strict mode is meant to prevent.
+maybe_intended: |
+  Unlikely: the docs list the accepted formats and say ValueError is raised for others; `$`
+  instead of `\Z` (or re.fullmatch) is a well-known regex pitfall.
+reproducer: |
+  import pkgutil
+  r = []
+  for name, strict in [('os:path\n', True), ('os.path\n', False), ('os\n', False)]:
+      try:
+          v = pkgutil.resolve_name(name, strict=strict)
+          r.append((name, strict, 'returned', getattr(v, '__name__', v)))
+      except Exception as e:
+          r.append((name, strict, type(e).__name__, str(e)))
+  for x in r:
+      print(x)
+  if r[0][2] == 'returned' and r[2][2] == 'ModuleNotFoundError':
+      print('REPRODUCED importsys-resolve-name-trailing-newline')
+expected: |
+  ValueError: invalid format: 'os:path\n' (and the same for the other two names).
+observed: |
+  python3 3.15.2: ('os:path\n', True, 'returned', 'posixpath'); ('os.path\n', False,
+  'AttributeError', "module 'os' has no attribute 'path\n'"); ('os\n', False,
+  'ModuleNotFoundError', "No module named 'os\\n'"). REPRODUCED.
+  main (vendor/cpython-main/python.exe, 3.16.0a2+dev): same. REPRODUCED.
+promised_by: |
+  pkgutil.resolve_name docs: the accepted forms W(.W)* and W(.W)*:(W(.W)*)?, "ValueError - if
+  name isn't in a recognised format"; strict=True requires the colon form.
+cause: |
+  Lib/pkgutil.py:446-460: both patterns end in `$`; :462 uses pattern.match. `$` matches at
+  the end of the string and before a newline at the end.
+possible_fix: |
+  Use `\Z` instead of `$`, or pattern.fullmatch(name).
+duplicates:
+  issues: []
+  queries: ['gh search issues --repo python/cpython resolve_name newline (none)', 'gh search issues --repo python/cpython pkgutil resolve_name (none relevant)', 'gh search issues --repo python/cpython resolve_name strict (none relevant)', 'gh search issues --repo python/cpython resolve_name invalid format (none)', 'gh search issues --repo python/cpython pkgutil resolve_name ValueError (none relevant)']
+  bugforge: "README has no pkgutil entries (grep -i 'pkgutil\\|resolve_name')"
+lean:
+  property: PyLean.ImportSys.Run.ResolveNameRejectsNewline
+  theorem: PyLean.ImportSys.Run.resolveNameRejectsNewline_refuted

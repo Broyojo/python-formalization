@@ -1,0 +1,61 @@
+id: importsys-runpy-hint-format-braces
+title: "runpy: run_module('{}.py') raises IndexError instead of ImportError, because the '.py' hint is put into the template before str.format"
+priority: P4
+kind: wrong-exception
+module: importsys
+files: [Lib/runpy.py]
+functions: ["_get_module_details", "run_module", "_run_module_as_main"]
+status: new
+summary: |
+  When importlib.util.find_spec raises ImportError, AttributeError, TypeError or ValueError,
+  _get_module_details (Lib/runpy.py:131-142) builds msg = "Error while finding module
+  specification for {!r} ({}: {})" and, for a name ending in ".py", appends the hint
+  f". Try using '{mod_name[:-3]}' instead of '{mod_name}' as the module name." with an f-string
+  (:137-140), then calls msg.format(mod_name, type(ex).__name__, ex) (:141). The module name is
+  therefore part of the format template: braces in it are replacement fields. run_module('{}.py')
+  raises IndexError ("Replacement index 3 out of range for positional args tuple"),
+  run_module('{x}.py') KeyError: 'x', run_module('{0}.py') ValueError ("cannot switch from
+  automatic field numbering to manual field specification"), instead of the ImportError
+  (or _Error / SystemExit for python -m) the code means to raise. The find_spec error is lost
+  (no __cause__).
+likelihood: |
+  Low: module names with braces are not identifiers, so this needs a mistyped or generated
+  name (python -m '{}.py' prints a traceback of runpy internals instead of "No module named
+  ..."). No crash, only the wrong exception and message.
+maybe_intended: |
+  No: the hint was added to help users (gh-84289); the f-string only has to be appended after
+  .format, or have its braces escaped.
+reproducer: |
+  import runpy
+  try:
+      runpy.run_module('{}.py')
+  except ImportError as e:
+      print('ImportError:', e)
+  except Exception as e:
+      print(type(e).__name__ + ':', e)
+      print('REPRODUCED importsys-runpy-hint-format-braces')
+expected: |
+  ImportError: Error while finding module specification for '{}.py' (ModuleNotFoundError: No
+  module named '{}'). Try using '{}' instead of '{}.py' as the module name.
+observed: |
+  python3 3.15.2: IndexError: Replacement index 3 out of range for positional args tuple. REPRODUCED.
+  main (vendor/cpython-main/python.exe, 3.16.0a2+dev): same. REPRODUCED.
+promised_by: |
+  The code itself (:131-142 converts these four exception classes into `error`), and the
+  run_module docs ("the module's code is first located using the standard import mechanism";
+  a failure to locate it is an ImportError).
+cause: |
+  Lib/runpy.py:137-141: `msg += (f". Try using '{mod_name[:-3]}' instead of "
+  f"'{mod_name}' as the module name.")` runs before `raise error(msg.format(mod_name,
+  type(ex).__name__, ex)) from ex`, so mod_name lands in the template.
+possible_fix: |
+  Format first, then append the hint; or escape braces in the hint
+  (`mod_name.replace('{', '{{').replace('}', '}}')`).
+duplicates:
+  issues:
+    - {number: 84289, state: closed, relation: "related: added the '.py' hint (bpo-40108); this is a defect of that change"}
+  queries: ['gh search issues --repo python/cpython runpy format (none relevant)', 'gh search issues --repo python/cpython runpy braces (none)', 'gh search issues --repo python/cpython runpy IndexError (none relevant)', 'gh search issues --repo python/cpython find module specification format (84289)', 'gh search issues --repo python/cpython runpy Error while finding module specification (84289, others unrelated)']
+  bugforge: "README has no runpy entries (grep -i 'runpy')"
+lean:
+  property: PyLean.ImportSys.Run.SpecErrorWrapped
+  theorem: PyLean.ImportSys.Run.specErrorWrapped_refuted
