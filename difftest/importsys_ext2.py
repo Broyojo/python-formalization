@@ -146,7 +146,135 @@ def gen_s2c(rng):
             "ret": g_out(rng, rng.randrange(100), 0.8, ["SyntaxError", "ValueError"])}
 
 
-EXT2_FNS = {"slgc", "s2c"}
+# --- spec_from_file_location, FileFinder._get_spec -----------------------------------------
+
+class _P:
+    def __init__(self, j):
+        self.j = j
+
+    def __fspath__(self):
+        return _fs_val(outcome(self.j))
+
+
+def _fs_val(j):
+    if "str" in j:
+        return j["str"]
+    if "bytes" in j:
+        return j["bytes"].encode()
+    return 5
+
+
+def mk_loc(j):
+    if j is None:
+        return None
+    if "pl" in j:
+        return type("P", (_P,), {})(j["pl"])
+    return _fs_val(j)
+
+
+class _BoolRaise:
+    def __bool__(self):
+        raise ValueError("boom")
+
+
+def _raiser(self):
+    raise ValueError("boom")
+
+
+def mk_loader_cls(c):
+    ns = {}
+    if c["hg"] == "present":
+        ns["get_filename"] = lambda self, n: outcome(c["gf"])
+    elif c["hg"] == "raise":
+        ns["get_filename"] = property(_raiser)
+    if c["hi"] == "present":
+        def is_package(self, n):
+            r = outcome(c["ip"])
+            return _BoolRaise() if r == "boolraise" else [0] * r
+        ns["is_package"] = is_package
+    elif c["hi"] == "raise":
+        ns["is_package"] = property(_raiser)
+    return type("Ld", (), ns)
+
+
+def enc_sp(sp):
+    if sp is None:
+        return None
+    return {"name": sp.name, "loader": getattr(sp.loader, "_id", "?"), "origin": sp.origin,
+            "smsl": sp.submodule_search_locations, "fa": sp._set_fileattr}
+
+
+def run_sffl(c):
+    Ld = mk_loader_cls(c)
+
+    def mk_cls(i):
+        def make(name, location):
+            if name != "m":
+                raise AssertionError("name")
+            outcome(c["mk"][i])
+            o = Ld()
+            o._id = i + 10
+            return o
+        return make
+
+    def getcwd():
+        return outcome(c["cwd"])
+    fake_os = types.SimpleNamespace(getcwd=getcwd, fspath=_be._os.fspath)
+    kw = {}
+    if c["loader"]:
+        o = Ld()
+        o._id = 1
+        kw["loader"] = o
+    if c["smsl"] != "<populate>":
+        kw["submodule_search_locations"] = (None if c["smsl"] is None else list(c["smsl"]))
+    sfl = [(mk_cls(i), sfx) for i, sfx in enumerate(c["sfl"])]
+    with Patch(_os=fake_os, _get_supported_file_loaders=lambda: sfl):
+        if c["fn"] == "ffgs":
+            ff = object.__new__(_be.FileFinder)
+            return res(lambda: enc_sp(ff._get_spec(mk_cls(c["cls"]), "m", c["path"], kw.get(
+                "submodule_search_locations"), None)))
+        loc = mk_loc(c["loc"])
+        args = ["m"] if c["loc"] is None and c["omit"] else ["m", loc]
+        return res(lambda: enc_sp(_be.spec_from_file_location(*args, **kw)))
+
+
+SPATHS = ["/a/m.py", "/a/b/__init__.py", "rel/m.pyc", "./x.so", "", "m", "/a/m.txt", "/",
+          "/a/m.py/", "a/b.abi3.so"]
+SFXS = [".py", ".pyc", ".so", ".abi3.so", "", "m", ".txt"]
+
+
+def gen_sffl(rng):
+    c = {"mod": "importsys", "fn": rng.choice(["sffl", "sffl", "sffl", "ffgs"])}
+    r = rng.random()
+    if r < 0.2:
+        c["loc"] = None
+    elif r < 0.75:
+        c["loc"] = {"str": rng.choice(SPATHS)}
+    elif r < 0.82:
+        c["loc"] = {"bytes": rng.choice(SPATHS)}
+    elif r < 0.86:
+        c["loc"] = {"other": "int"}
+    else:
+        c["loc"] = {"pl": g_out(rng, rng.choice([{"str": rng.choice(SPATHS)}, {"bytes": "/a"},
+                                                  {"other": "int"}]), 0.85, ["ValueError"])}
+    c["omit"] = rng.random() < 0.5
+    c["loader"] = rng.random() < 0.5
+    c["hg"] = rng.choice(["absent", "present", "present", "raise"])
+    c["gf"] = g_out(rng, rng.choice(SPATHS), 0.7, ["ImportError", "ModuleNotFoundError",
+                                                    "ValueError"])
+    c["hi"] = rng.choice(["absent", "present", "present", "raise"])
+    c["ip"] = g_out(rng, rng.choice([0, 1, 2, "boolraise"]), 0.75, ["ImportError", "ValueError"])
+    c["smsl"] = rng.choice(["<populate>", "<populate>", None, [], ["/z"]])
+    c["sfl"] = [[rng.choice(SFXS) for _ in range(rng.randint(0, 2))]
+                for _ in range(rng.randint(0, 3))]
+    c["mk"] = [g_out(rng, None, 0.85, ["ValueError"]) for _ in range(4)]
+    c["cwd"] = g_out(rng, rng.choice(["/cwd", "/", "/c/d"]), 0.8, ["OSError", "ValueError"])
+    c["cls"] = rng.randrange(4)
+    c["path"] = rng.choice(SPATHS)
+    return c
+
+
+EXT2_FNS = {"slgc", "s2c", "sffl", "ffgs"}
 
 
 def run_ext2(case):
@@ -155,11 +283,15 @@ def run_ext2(case):
         return run_slgc(case)
     if fn == "s2c":
         return run_s2c(case)
+    if fn in ("sffl", "ffgs"):
+        return run_sffl(case)
     raise ValueError(fn)
 
 
 def gen_ext2(rng):
-    fn = rng.choice(["slgc", "slgc", "slgc", "s2c"])
+    fn = rng.choice(["slgc", "slgc", "slgc", "s2c", "sffl", "sffl", "sffl"])
     if fn == "slgc":
         return gen_slgc(rng)
+    if fn == "sffl":
+        return gen_sffl(rng)
     return gen_s2c(rng)

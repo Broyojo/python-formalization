@@ -1,5 +1,6 @@
 import PyLean.ImportSys.ExtDiff
 import PyLean.ImportSys.ExtGetCode
+import PyLean.ImportSys.ExtSffl
 
 /-!
 Differential-testing handlers for `ImportSys/ExtGetCode.lean` and `ImportSys/ExtMisc.lean`
@@ -65,9 +66,67 @@ def runS2c (j : Json) : Except String Json := do
   let r := slSourceToCode (fun (_ : CompileCall Json Json Json) => ret) data path fullname opt
   return Json.mkObj [("ok", Json.arr #[recJ, encR id r])]
 
-def ext2Fns : List String := ["slgc", "s2c"]
+def getFsVal (j : Json) : Except String FsRet := do
+  match j.getObjVal? "str" with
+  | .ok s => pure (.str (u (← s.getStr?)))
+  | .error _ => match j.getObjVal? "bytes" with
+    | .ok _ => pure .bytes
+    | .error _ => pure (.other "int")
+
+def runSffl (fn : String) (j : Json) : Except String Json := do
+  let f k := j.getObjVal? k
+  let locJ ← f "loc"
+  let loc : Option CachePath.PathArg ← if locJ.isNull then pure none else
+    match locJ.getObjVal? "pl" with
+    | .ok o => do pure (some (CachePath.PathArg.pathlike "P" (← getOutcome getFsVal o)))
+    | .error _ => do
+      match ← getFsVal locJ with
+      | .str s => pure (some (CachePath.PathArg.str s))
+      | .bytes => pure (some CachePath.PathArg.bytes)
+      | .other t => pure (some (CachePath.PathArg.other t))
+  let loader : Option Nat := if (← (← f "loader").getBool?) then some 1 else none
+  let has (k : String) : Except String (PyE Bool) := do
+    match ← (← f k).getStr? with
+    | "absent" => pure (.ok false)
+    | "present" => pure (.ok true)
+    | _ => pure (.error (boomE "ValueError"))
+  let hg ← has "hg"
+  let hi ← has "hi"
+  let gf ← getStrOut (← f "gf")
+  let ip ← getOutcome (fun a => match a with
+    | .str _ => pure (.error (boomE "ValueError"))
+    | _ => do pure (.ok ((← a.getNat?) != 0))) (← f "ip")
+  let mk ← (← (← f "mk").getArr?).toList.mapM (getOutcome (fun _ => pure ()))
+  let cwd ← getOutcome getU (← f "cwd")
+  let sflJ ← (← (← f "sfl").getArr?).toList.mapM fun a => do
+    (← a.getArr?).toList.mapM getU
+  let smslJ ← f "smsl"
+  let smsl : SmslArg ← if smslJ == toJson "<populate>" then pure .populate
+    else if smslJ.isNull then pure (.given none)
+    else do pure (.given (some (← (← smslJ.getArr?).toList.mapM getU)))
+  let E : SfflEnv :=
+    { fs := { stat := fun _ => .error (boomE "OSError"), getcwd := cwd }
+      hasGetFilename := fun _ => hg, getFilename := fun _ => gf.map u
+      loaders := sflJ.zipIdx.map fun (sfx, i) => (i, sfx)
+      mkLoader := fun cls _ => (mk.getD cls (.ok ())).map fun () => cls + 10
+      hasIsPackage := fun _ => hi, isPackage := fun _ => ip }
+  let enc : Option SfflSpec → Json
+    | none => .null
+    | some sp => Json.mkObj [("name", toJson sp.name),
+        ("loader", match sp.loader with | some l => toJson l | none => toJson "?"),
+        ("origin", toJson (ofU sp.origin)),
+        ("smsl", match sp.smsl with | some xs => toJson (xs.map ofU) | none => .null),
+        ("fa", toJson true)]
+  if fn == "ffgs" then
+    let cls ← (← f "cls").getNat?
+    let path ← getU (← f "path")
+    let sm := match smsl with | .given v => v | .populate => none
+    return encR enc (ffGetSpecImpl E cls "m" path sm)
+  return encR enc (sffl E "m" loc loader smsl)
+
+def ext2Fns : List String := ["slgc", "s2c", "sffl", "ffgs"]
 
 def runExt2 (fn : String) (j : Json) : Except String Json :=
-  if fn == "slgc" then runSlgc j else runS2c j
+  if fn == "slgc" then runSlgc j else if fn == "s2c" then runS2c j else runSffl fn j
 
 end PyLean.ImportSys.Ext
