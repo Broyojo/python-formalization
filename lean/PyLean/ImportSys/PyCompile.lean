@@ -111,44 +111,67 @@ def pycBytes (O : Ops U) (mode : IMode) (file : String) (src : List Nat) (code :
     let body ← O.dumps code
     pure (hdr ++ body)
 
-/-- `compile(file, cfile, dfile, doraise, optimize, invalidation_mode, quiet)`,
-`Lib/py_compile.py:79-173`; the result is the `cfile` written, or `None`. -/
-def pyCompile (O : Ops U) (file : String) (cfile dfile : Option String) (doraise : Bool)
-    (optimize : Int) (mode : IMode) (quiet : Int) : RM U (Option String) := do
+/-- `:124-132`: the invalidation mode (`None` → `_get_default_invalidation_mode()`) and `cfile`
+(`None` → `importlib.util.cache_from_source(file, optimization=...)`: `optimization=''` for
+`optimize == 0`, the integer for `optimize >= 1`, no argument for `optimize < 0`). -/
+def pcTarget (O : Ops U) (file : String) (cfile : Option String) (optimize : Int) (mode : IMode) :
+    RM U (IMode × String) := do
   let mode ← if mode = .none then defaultMode O else pure mode
   let cfile ← match cfile with
     | some c => pure c
     | none =>
       if optimize ≥ 0 then O.cacheFromSource file (if optimize ≥ 1 then .int optimize else .empty)
       else O.cacheFromSource file .absent
+  pure (mode, cfile)
+
+/-- `:133-140`: the symlink and non-regular-file checks. -/
+def pcCheck (O : Ops U) (cfile : String) : RM U Unit := do
   let l ← O.islink cfile
   if l then raise (mkE "FileExistsError" (symlinkMsg cfile))
   else do
     let e ← O.pexists cfile
     let nonreg ← if e then do let f ← O.isfile cfile; pure !f else pure false
     if nonreg then raise (mkE "FileExistsError" (nonRegularMsg cfile))
-    else do
-      let src ← O.getData file
-      let df := match dfile with
-        | some d => if d.isEmpty then file else d
-        | none => file
-      let r ← tryE (do let c ← O.sourceToCode src df optimize; pure (Sum.inr c))
-        (fun err => if err.isA "Exception" then pure (Sum.inl err) else raise err)
-      match r with
-      | .inl err => do
-        let p ← pceInit O err.mro err df ""
-        if quiet < 2 then
-          if doraise then raise p.exc
-          else do
-            writeErr (p.msg ++ "\n")
-            pure none
-        else pure none
-      | .inr code => do
-        makeParent O cfile
-        let bc ← pycBytes O mode file src code
-        let m ← O.calcMode file
-        O.writeAtomic cfile bc m
-        pure (some cfile)
+    else pure ()
+
+/-- `:154-173`: after a successful compile. -/
+def pcFinish (O : Ops U) (file cfile : String) (mode : IMode) (src : List Nat) (code : Obj) :
+    RM U (Option String) := do
+  makeParent O cfile
+  let bc ← pycBytes O mode file src code
+  let m ← O.calcMode file
+  O.writeAtomic cfile bc m
+  pure (some cfile)
+
+/-- `dfile or file`. -/
+def dfOr (file : String) : Option String → String
+  | some d => if d.isEmpty then file else d
+  | none => file
+
+/-- `:133-173`, from the symlink check on. -/
+def pcAfter (O : Ops U) (file cfile : String) (dfile : Option String) (doraise : Bool)
+    (optimize : Int) (mode : IMode) (quiet : Int) : RM U (Option String) := do
+  pcCheck O cfile
+  let src ← O.getData file
+  let r ← tryE (do let c ← O.sourceToCode src (dfOr file dfile) optimize; pure (Sum.inr c))
+    (fun err => if err.isA "Exception" then pure (Sum.inl err) else raise err)
+  match r with
+  | .inl err => do
+    let p ← pceInit O err.mro err (dfOr file dfile) ""
+    if quiet < 2 then
+      if doraise then raise p.exc
+      else do
+        writeErr (p.msg ++ "\n")
+        pure none
+    else pure none
+  | .inr code => pcFinish O file cfile mode src code
+
+/-- `compile(file, cfile, dfile, doraise, optimize, invalidation_mode, quiet)`,
+`Lib/py_compile.py:79-173`; the result is the `cfile` written, or `None`. -/
+def pyCompile (O : Ops U) (file : String) (cfile dfile : Option String) (doraise : Bool)
+    (optimize : Int) (mode : IMode) (quiet : Int) : RM U (Option String) := do
+  let (mode, cfile) ← pcTarget O file cfile optimize mode
+  pcAfter O file cfile dfile doraise optimize mode quiet
 
 /-! ### `main` -/
 

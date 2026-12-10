@@ -1,5 +1,6 @@
 import PyLean.Registry
 import PyLean.ImportSys.ResolveNameProps
+import PyLean.ImportSys.PyCompileProps
 
 /-!
 Registry entries for `Lib/runpy.py`, `Lib/pkgutil.py` and `Lib/py_compile.py` (CPython 3.15.2).
@@ -60,7 +61,25 @@ def runpyEntries : List Entry := [
     source := "pkgutil.resolve_name docs (accepted formats; ValueError otherwise)"
     status := .refuted, prop := ``ResolveNameRejectsNewline, thm := some ``resolveNameRejectsNewline_refuted
     bug := some "importsys-resolve-name-trailing-newline"
-    notes := "Both patterns end in `$`, which matches before a final newline: rxMatch sreR true \"os:path\\n\" = some (\"os\", some (some \"path\")), so the name resolves. Confirmed on 3.15.2 and main." }
+    notes := "Both patterns end in `$`, which matches before a final newline: rxMatch sreR true \"os:path\\n\" = some (\"os\", some (some \"path\")), so the name resolves. Confirmed on 3.15.2 and main." },
+  { id := "importsys-pycompile-error-init-mode", pyFile := "Lib/py_compile.py"
+    pyFns := ["PyCompileError.__init__", "_get_default_invalidation_mode"]
+    statement := "PyCompileError(exc_type, exc_value, file, msg): for SyntaxError the text of traceback.format_exception_only with every 'File \"<string>\"' replaced by the file (the formatter's exception propagating); otherwise 'Sorry: <type name>: <value>'; a non-empty msg replaces it. _get_default_invalidation_mode is CHECKED_HASH exactly when SOURCE_DATE_EPOCH is set and non-empty, TIMESTAMP otherwise."
+    source := "Lib/py_compile.py:46-60, 72-76"
+    status := .proven, prop := ``PceModeRules, thm := some ``pceModeRules_proven
+    notes := "Wrong-function test: returning CHECKED_HASH for an empty SOURCE_DATE_EPOCH fails clause 3; formatting non-SyntaxError exceptions with the traceback fails clause 2 (no callback is called there). Difftest ccomp, cmode at 100%." },
+  { id := "importsys-pycompile-compile", pyFile := "Lib/py_compile.py"
+    pyFns := ["compile"]
+    statement := "compile(file, cfile, dfile, doraise, optimize, invalidation_mode, quiet): the default mode and cfile (cache_from_source with optimization=optimize, '' or nothing); FileExistsError for a symlink or an existing non-regular cfile, before the source is read; an Exception from source_to_code becomes PyCompileError(type, err, dfile or file), raised when quiet < 2 and doraise, written to stderr with a newline when quiet < 2 and not doraise, silent when quiet >= 2 (doraise ignored), result None; a BaseException that is not an Exception propagates; on success the parent directory is made (FileExistsError ignored), the timestamp or hash header (checked only for CHECKED_HASH) plus marshal.dumps(code) written atomically with _calc_mode(file), and cfile returned."
+    source := "Lib/py_compile.py:79-173"
+    status := .proven, prop := ``CompileRules, thm := some ``compileRules_proven
+    notes := "Every callback is fallible and pinned at its state; the header bytes are Pyc.codeToTimestampPyc / codeToHashPyc (ImportSys/Pyc.lean). Wrong-function test: raising under quiet=2 with doraise fails clause 6; checking isfile before islink fails clause 4; catching BaseException fails clause 6; ignoring every makedirs error fails clause 8; an unchecked header for CHECKED_HASH fails clause 10. Difftest ccomp at 100% (symlinks, directories, missing files, syntax errors, NUL bytes, optimize -5..2, all modes, quiet 0..2)." },
+  { id := "importsys-pycompile-main", pyFile := "Lib/py_compile.py"
+    pyFns := ["main"]
+    statement := "py_compile.main(): ['-'] reads the file names from stdin with the newline stripped; for each name compile(name, cfile, doraise=True) with cfile None when sys.implementation.cache_tag is true and rpartition('.')[0] + '.pyc' otherwise; the first PyCompileError or OSError ends the run with SystemExit(1), its message written to stderr unless --quiet (or empty); other exceptions propagate."
+    source := "Lib/py_compile.py:176-210; Lib/argparse.py (ArgumentParser.exit)"
+    status := .proven, prop := ``MainRules, thm := some ``mainRules_proven
+    notes := "Wrong-function test: continuing after a failing file fails clause 5; writing the message under --quiet fails clause 5; using rpartition when cache_tag is set fails clause 5. Difftest cmain at 100% (stdin lists, missing files, syntax errors, cache_tag None)." }
 ]
 
 end PyLean.ImportSys.Run
