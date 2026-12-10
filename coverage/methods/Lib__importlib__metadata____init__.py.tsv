@@ -9,7 +9,7 @@ Lib/importlib/metadata/__init__.py	218	225	EntryPoint.load	load(self)	modelled	i
 Lib/importlib/metadata/__init__.py	228	229	EntryPoint.module	module(self)	excluded		trivial: `return self._match.module`, one read of the cached `_match` (stored in the instance dict by `__init__`) and one field of it, no branch; nothing to prove, no credit (the parse itself is `EntryPoint._match`).
 Lib/importlib/metadata/__init__.py	232	233	EntryPoint.attr	attr(self)	excluded		trivial: `return self._match.attr`, one read of the cached `_match` (stored in the instance dict by `__init__`) and one field of it, no branch; nothing to prove, no credit (the parse itself is `EntryPoint._match`).
 Lib/importlib/metadata/__init__.py	236	237	EntryPoint.extras	extras(self)	modelled	importsys-meta-entrypoint	
-Lib/importlib/metadata/__init__.py	240	249	EntryPoint._match	_match(self)	todo		
+Lib/importlib/metadata/__init__.py	240	249	EntryPoint._match	_match(self)	modelled	importsys-meta-entrypoint	
 Lib/importlib/metadata/__init__.py	251	253	EntryPoint._for	_for(self, dist)	modelled	importsys-meta-entrypoint	
 Lib/importlib/metadata/__init__.py	255	277	EntryPoint.matches	matches(self, **params)	modelled	importsys-meta-entrypoint	
 Lib/importlib/metadata/__init__.py	280	293	EntryPoint._disallow_dist	_disallow_dist(params)	modelled	importsys-meta-entrypoint	
@@ -55,7 +55,7 @@ Lib/importlib/metadata/__init__.py	685	687	Distribution._read_egg_info_reqs	_rea
 Lib/importlib/metadata/__init__.py	690	691	Distribution._deps_from_requires_text	_deps_from_requires_text(cls, source)	modelled	importsys-meta-distribution	
 Lib/importlib/metadata/__init__.py	694	726	Distribution._convert_egg_info_reqs_to_simple_reqs	_convert_egg_info_reqs_to_simple_reqs(sections)	modelled	importsys-meta-distribution	
 Lib/importlib/metadata/__init__.py	729	730	Distribution.origin	origin(self)	modelled	importsys-meta-loadjson	
-Lib/importlib/metadata/__init__.py	732	739	Distribution._load_json	_load_json(self, filename)	todo		
+Lib/importlib/metadata/__init__.py	732	739	Distribution._load_json	_load_json(self, filename)	modelled	importsys-meta-loadjson	
 Lib/importlib/metadata/__init__.py	779	780	DistributionFinder.Context.__init__	__init__(self, **kwargs)	todo		
 Lib/importlib/metadata/__init__.py	783	791	DistributionFinder.Context.path	path(self)	modelled	importsys-meta-discover	
 Lib/importlib/metadata/__init__.py	794	801	DistributionFinder.find_distributions	find_distributions(self, context=Context())	excluded		no-behaviour: `@abc.abstractmethod` whose body is only a docstring (`:794-801`; the default `Context()` is evaluated once at class creation, not by the function): only an explicit `super().find_distributions(...)` runs it, returning None; the behaviour is the subclasses' (MetadataPathFinder.find_distributions is modelled)
