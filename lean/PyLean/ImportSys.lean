@@ -11,6 +11,7 @@ import PyLean.ImportSys.SpecProps
 import PyLean.ImportSys.SpecEq
 import PyLean.ImportSys.SpecMore
 import PyLean.ImportSys.InitAttrsGen
+import PyLean.ImportSys.ExecGen
 import PyLean.ImportSys.PycProps
 import PyLean.ImportSys.CachePathProps
 import PyLean.ImportSys.LocksProps
@@ -131,6 +132,12 @@ def entries : List Entry := [
     source := "Lib/importlib/_bootstrap.py:713-776"
     status := .proven, prop := ``Spec.InitModuleAttrsRules, thm := some ``Spec.initModuleAttrsRules_proven
     notes := "Generic model Spec.initModuleAttrsG over a fallible module (ModOps: get and set may raise) and any spec; value expressions inside a try (spec.name, spec.parent, spec.submodule_search_locations for __path__, spec.origin) have their AttributeError swallowed, the reads outside (spec.loader, the smsl tests, spec.has_location) propagate. Wrong-function test: ignoring override fails the first clause for a module with existing attributes, guarding the __file__ = None store fails the read-only namespace clause, catching every exception fails the last, storing __loader__ before __file__ fails the namespace order. Smoke-tested and difftest initattrs on 3.15.2: plain modules, modules with a raising __getattr__, a ModuleType subclass whose __setattr__ raises AttributeError / ValueError / AttributeError for __spec__ only, SimpleNamespace specs with missing attributes, _bootstrap_external patched to None." },
+  { id := "importsys-exec", pyFile := "Lib/importlib/_bootstrap.py"
+    pyFns := ["_exec"]
+    statement := "For any spec object, any sys.modules behaviour and any _init_module_attrs and exec_module callbacks (which may change sys.modules and raise): an exception reading spec.name, from the module-lock lookup of it or from sys.modules.get propagates with nothing changed; when sys.modules.get(name) is not the module, ImportError(f'module {name!r} not in sys.modules', name=name) with nothing changed; otherwise the body (ImportError('missing loader', name=spec.name) when loader and submodule_search_locations are both None, else _init_module_attrs(spec, module, override=True) and, after it succeeds and with a loader, spec.loader.exec_module(module)) is always followed by the finally (pop spec.name and re-insert it): an exception of the finally replaces the outcome, otherwise the body's exception propagates or the popped object is returned."
+    source := "Lib/importlib/_bootstrap.py:817-839; Lib/importlib/__init__.py:129"
+    status := .proven, prop := ``Spec.ExecRules, thm := some ``Spec.execRules_proven
+    notes := "Scope: one thread; the module lock is modelled only by the fallible lookup of name in _module_locks (lockKey), acquire/release of a lock no other thread holds change nothing (ImportSys/Locks*.lean). Wrong-function test: no finally fails the error clauses (the entry is not moved to the end), returning the module argument instead of the popped object fails for an exec_module that replaces the entry, running exec_module after a failed _init_module_attrs fails the body clause. Difftest exec on 3.15.2: exec_module deleting the entry (KeyError replaces success and ValueError), replacing it, raising; None or other objects in sys.modules; int and None names." },
   { id := "importsys-init-module-attrs", pyFile := "Lib/importlib/_bootstrap.py"
     pyFns := []
     statement := "For a valid module and spec, _init_module_attrs (override=False) sets __spec__ and fills each of __name__ (spec.name), __loader__, __package__ (spec.parent), __path__ (packages only) and __file__ (spec.origin, when spec.has_location) only where it is missing or None; a package spec without loader gets a NamespaceLoader on spec and module and __file__ = None; nothing else changes, no warning, no exception."

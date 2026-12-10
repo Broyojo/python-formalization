@@ -230,7 +230,7 @@ def run_deadlock(case):
 
 
 SPEC_FNS = {"msinit", "mrfs", "modrepr", "builtin", "frozen", "speceq", "objname", "verbose",
-            "sfl", "isinit", "newmod", "resolvefn", "frozmeth", "lockrepr", "initattrs"}
+            "sfl", "isinit", "newmod", "resolvefn", "frozmeth", "lockrepr", "initattrs", "exec"}
 
 
 def run_python(case):
@@ -455,6 +455,41 @@ def run_resolvefn(case):
             fi._SEP = saved_sep
 
 
+def run_exec(case):
+    name = mk_t(case["name"])
+    mods = [types.ModuleType("zq_ex0"), types.ModuleType("zq_ex1")]
+    key = name if isinstance(name, str) else None
+    op = case["op"]
+
+    def idx(v):
+        return None if v is None else mods.index(v) if v in mods else "other"
+
+    class Ldr:
+        def exec_module(self, m):
+            if op in ("del", "delraise"):
+                sys.modules.pop(key, None)
+            elif op in ("swap", "swapraise"):
+                sys.modules[key] = mods[1]
+            if op in ("raise", "delraise", "swapraise"):
+                raise ValueError("boom-exec")
+
+    spec = types.SimpleNamespace(name=name, loader=Ldr() if case["loader"] else None,
+                                 submodule_search_locations=mk_t(case["smsl"]),
+                                 has_location=False)
+    if key is not None:
+        sys.modules.pop(key, None)
+        if case["cur"] is not None:
+            sys.modules[key] = None if case["cur"] == "None" else mods[case["cur"]]
+    try:
+        r = py_res_n(lambda: idx(_bs._exec(spec, mods[0])))
+        after = "absent" if key not in sys.modules else idx(sys.modules[key])
+        last = list(sys.modules)[-1] == key
+        return {"ok": {"r": r, "after": after, "last": last}}
+    finally:
+        if key is not None:
+            sys.modules.pop(key, None)
+
+
 def _fake_sffl(name, loader=None, **kw):
     if not kw:
         return "sffl:none"
@@ -562,6 +597,8 @@ def run_spec(case):
     if fn == "frozmeth":
         fi = _bs.FrozenImporter
         return py_res_n(lambda: enc_t(getattr(fi, case["op"])(mk_t(case["x"]))))
+    if fn == "exec":
+        return run_exec(case)
     if fn == "initattrs":
         saved = _bs._bootstrap_external
         if not case["boot"]:
@@ -757,8 +794,14 @@ RF_NAMES = ["", "a", "a.b", "<a", "<a.b", "<", "x.y.z", "a\\b", "..", "<.", "os.
 
 def gen_more(rng):
     fn = rng.choice(["isinit", "newmod", "resolvefn", "frozmeth", "lockrepr", "initattrs",
-                     "initattrs", "initattrs"])
+                     "initattrs", "initattrs", "exec", "exec", "exec"])
     c = {"mod": "importsys", "fn": fn}
+    if fn == "exec":
+        c.update({"name": "zq_ex" if rng.random() < 0.85 else rng.choice([5, None, "zq.ex"]),
+                  "cur": rng.choice([None, 0, 0, 0, 1, "None"]),
+                  "loader": rng.random() < 0.7, "smsl": rng.choice([None, {"list": []}]),
+                  "op": rng.choice(["ok", "del", "swap", "raise", "delraise", "swapraise"])})
+        return c
     if fn == "initattrs":
         def iv():
             return rng.choice([None, None, "a", "", "p.q", 0, True, {"list": ["/x"]},
@@ -1109,7 +1152,8 @@ def gen_cache(rng):
                                  [g_path(rng), g_path(rng), {"bytes": 1}, {"tp": "int"},
                                   {"raise": 1}])})
         r = rng.random()
-        c["cached"] = None if r < 0.65 else g_path(rng) if r < 0.9 else {"obj": rng.randint(0, 9)}
+        # not 5: py_path's int origin is 5, and small ints are one object (enc's "self" test)
+        c["cached"] = None if r < 0.65 else g_path(rng) if r < 0.9 else {"obj": rng.choice([0, 1, 2, 3, 4, 6, 7, 8, 9])}
         c["fa"] = rng.random() < 0.6
     return c
 

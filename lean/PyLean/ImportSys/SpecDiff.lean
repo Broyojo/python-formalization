@@ -3,6 +3,7 @@ import PyLean.ImportSys.Spec
 import PyLean.ImportSys.SpecEq
 import PyLean.ImportSys.SpecMore
 import PyLean.ImportSys.InitAttrsGen
+import PyLean.ImportSys.ExecGen
 
 /-!
 Differential-testing objects for `ImportSys/Spec.lean`: a concrete object type `TObj` with the
@@ -360,6 +361,46 @@ def runSpec (fn : String) (j : Json) : Except String Json := do
         | Option.some ld => encT ld
         | Option.none => match TObj.getattr spec "loader" with
           | .ok v => encT v | .error _ => toJson "<missing>"]) r
+  | "exec" =>
+    -- `sys.modules` restricted to the test name: entries in order, after an "other" entry;
+    -- modules are `.int i` tokens (identity: the index).
+    let key : TObj → Option String := fun | .str s => some s | _ => none
+    let SM : SysMods (List (String × TObj)) TObj :=
+      { get := fun st k => pure (match key k with | some s => st.lookup s | none => none)
+        pop := fun st k => match key k with
+          | some s => match st.lookup s with
+            | some v => (st.filter (·.1 != s), pure v)
+            | none => (st, throw (.keyError (reprStr s)))
+          | none => (st, throw (.keyError "~key"))
+        set := fun st k v => match key k with
+          | some s => (if st.any (·.1 == s) then st.map (fun p => if p.1 == s then (s, v) else p)
+              else st ++ [(s, v)], pure ())
+          | none => (st, pure ()) }
+    let name ← getT (← j.getObjVal? "name")
+    let nm := match key name with | some s => s | none => ""
+    let cur ← j.getObjVal? "cur"
+    let curV ← (match cur with | .str _ => pure TObj.none | .null => pure TObj.none | _ => getT cur)
+    let st0 : List (String × TObj) := [("other", .none)] ++
+      (if cur.isNull || (key name).isNone then [] else [(nm, curV)])
+    let op ← (← j.getObjVal? "op").getStr?
+    let execMod : TObj → TObj → List (String × TObj) → List (String × TObj) × PyE Unit :=
+      fun _ _ st =>
+        let st := if op == "del" || op == "delraise" then st.filter (·.1 != nm)
+          else if op == "swap" || op == "swapraise" then
+            (if st.any (·.1 == nm) then st.map (fun p => if p.1 == nm then (nm, .int 1) else p)
+             else st ++ [(nm, .int 1)])
+          else st
+        (st, if op == "raise" || op == "delraise" || op == "swapraise" then
+          throw (.valueError "boom-exec") else pure ())
+    let spec : TObj := .ns [("name", name),
+      ("loader", if (← (← j.getObjVal? "loader").getBool?) then .ldr none false "none" false else .none),
+      ("submodule_search_locations", ← getT (← j.getObjVal? "smsl"))]
+    let (st, r) := execG O SM (fun _ => pure ()) (fun a b => match a, b with
+        | .int x, .int y => x == y | _, _ => false)
+      (fun _ _ st => (st, pure ())) execMod spec (.int 0) st0
+    return Json.mkObj [("ok", Json.mkObj [("r", encRR encT r),
+      ("after", match st.lookup nm with | some v => encT v | none => toJson "absent"),
+      ("last", toJson ((st.getLast?.map (·.1)) == some nm))])]
   | "lockrepr" =>
     return encR toJson (lockRepr O (← (← j.getObjVal? "cls").getStr?) (← getT (← j.getObjVal? "name")) 0)
   | "frozen" =>
