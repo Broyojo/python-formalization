@@ -130,15 +130,18 @@ theorem fromPackageRules_proven : FromPackageRules (S := S) (O := O) := by
 with `not (fi.filename == stack[0].filename)` and then `not (fi.function == 'wrapper')`
 (`filterfalse` twice, lazily: `is_wrapper` runs only on entries `is_this_file` lets through; each
 `==` and truth test may raise), `.frame` of it; no such entry: `StopIteration`. `resolve(cand)`:
-by the type of `cand`, a `str` (or subclass) is `importlib.import_module(cand)`, `None` is
-`resolve(_infer_caller().f_globals['__name__'])`, anything else is returned unchanged. Clauses:
+`singledispatch`'s wrapper reads `cand.__class__` (may raise) and dispatches on it over the
+registry `object` → default, `str` → `importlib.import_module(cand)`, `NoneType` →
+`resolve(_infer_caller().f_globals['__name__'])` (`dispatch` may raise); the default returns
+`cand` unchanged. Clauses:
 1. the stack raising propagates; an empty stack is `StopIteration`;
 2. walking the entries: the filename test raising propagates; equal: skipped (`is_wrapper` not
    run); else the function test raising propagates; equal to `'wrapper'`: skipped; else its
    frame; the end of the list is `StopIteration`;
-3. dispatch: an exact `str` and an opaque `str` instance go to `import_module`, `None` to the
-   caller's frame, every other value is returned as it is, in the same state;
-4. `None`: `_infer_caller` raising propagates, `f_globals` raising propagates, the item lookup
+3. dispatch: the `__class__` read raising propagates (nothing dispatched); `dispatch` over exactly
+   that registry raising propagates; the default gives `cand` in that state, `str` gives
+   `import_module(cand)`, `NoneType` the caller's frame;
+4. `NoneType`: `_infer_caller` raising propagates, `f_globals` raising propagates, the item lookup
    raising propagates; otherwise `resolve` of the name found;
 5. `files(anchor)`: `resolve` raising propagates; otherwise `from_package` of its result. -/
 def ResolveRules : Prop :=
@@ -162,20 +165,24 @@ def ResolveRules : Prop :=
     (∀ s1 s2, eqTest d fn first s = (s1, .ok false) →
       eqTest d fu (.str (u "wrapper")) s1 = (s2, .ok false) →
       inferCallerFrom d first ((fn, fu, fr) :: rest) s = (s2, .ok fr))) ∧
-  (∀ n (t : UStr), resolve d X (n + 1) (.str t) s = X.importModule (.str t) s) ∧
-  (∀ n (o : O), X.isStr o = true → resolve d X (n + 1) (.obj o) s = X.importModule (.obj o) s) ∧
-  (∀ n (o : O), X.isStr o = false → resolve d X (n + 1) (.obj o) s = (s, .ok (.obj o))) ∧
-  (∀ n (c : V O), (∀ t, c ≠ .str t) → (∀ o, c ≠ .obj o) → c ≠ .none →
-    resolve d X (n + 1) c s = (s, .ok c)) ∧
-  (∀ n s1 e, inferCaller d X s = (s1, .error e) → resolve d X (n + 1) .none s = (s1, .error e)) ∧
-  (∀ n s1 fr s2 e, inferCaller d X s = (s1, .ok fr) → d.getattr fr "f_globals" s1 = (s2, .error e) →
-    resolve d X (n + 1) .none s = (s2, .error e)) ∧
-  (∀ n s1 fr s2 g s3 e, inferCaller d X s = (s1, .ok fr) → d.getattr fr "f_globals" s1 = (s2, .ok g) →
-    X.getitem g (.str (u "__name__")) s2 = (s3, .error e) →
-    resolve d X (n + 1) .none s = (s3, .error e)) ∧
-  (∀ n s1 fr s2 g s3 nm, inferCaller d X s = (s1, .ok fr) → d.getattr fr "f_globals" s1 = (s2, .ok g) →
-    X.getitem g (.str (u "__name__")) s2 = (s3, .ok nm) →
-    resolve d X (n + 1) .none s = resolve d X n nm s3) ∧
+  (∀ n cand s1 e, d.getattr cand "__class__" s = (s1, .error e) →
+    resolve d X (n + 1) cand s = (s1, .error e)) ∧
+  (∀ n cand s1 c s2 e, d.getattr cand "__class__" s = (s1, .ok c) → X.dispatch c resolveRegistry s1 = (s2, .error e) →
+    resolve d X (n + 1) cand s = (s2, .error e)) ∧
+  (∀ n cand s1 c s2, d.getattr cand "__class__" s = (s1, .ok c) → X.dispatch c resolveRegistry s1 = (s2, .ok .dflt) →
+    resolve d X (n + 1) cand s = (s2, .ok cand)) ∧
+  (∀ n cand s1 c s2, d.getattr cand "__class__" s = (s1, .ok c) → X.dispatch c resolveRegistry s1 = (s2, .ok .str) →
+    resolve d X (n + 1) cand s = X.importModule cand s2) ∧
+  (∀ n cand s1 c s2, d.getattr cand "__class__" s = (s1, .ok c) → X.dispatch c resolveRegistry s1 = (s2, .ok .none) →
+    (∀ s3 e, inferCaller d X s2 = (s3, .error e) → resolve d X (n + 1) cand s = (s3, .error e)) ∧
+    (∀ s3 fr s4 e, inferCaller d X s2 = (s3, .ok fr) → d.getattr fr "f_globals" s3 = (s4, .error e) →
+      resolve d X (n + 1) cand s = (s4, .error e)) ∧
+    (∀ s3 fr s4 g s5 e, inferCaller d X s2 = (s3, .ok fr) → d.getattr fr "f_globals" s3 = (s4, .ok g) →
+      X.getitem g (.str (u "__name__")) s4 = (s5, .error e) →
+      resolve d X (n + 1) cand s = (s5, .error e)) ∧
+    (∀ s3 fr s4 g s5 nm, inferCaller d X s2 = (s3, .ok fr) → d.getattr fr "f_globals" s3 = (s4, .ok g) →
+      X.getitem g (.str (u "__name__")) s4 = (s5, .ok nm) →
+      resolve d X (n + 1) cand s = resolve d X n nm s5)) ∧
   (∀ n anchor s1 e, resolve d X n anchor s = (s1, .error e) → files d X n anchor s = (s1, .error e)) ∧
   (∀ n anchor s1 m, resolve d X n anchor s = (s1, .ok m) → files d X n anchor s = fromPackage d m s1)
 
@@ -184,9 +191,11 @@ theorem resolveRules_proven : ResolveRules (S := S) (O := O) := by
   refine ⟨fun s1 e h => ?_, fun s1 h => ?_, fun s1 fn0 fu0 fr0 rest h => ?_, fun _ => rfl,
     fun first fn fu fr rest => ⟨fun s1 e h => ?_, fun s1 h => ?_, fun s1 s2 e h h2 => ?_,
       fun s1 s2 h h2 => ?_, fun s1 s2 h h2 => ?_⟩,
-    fun n t => rfl, fun n o h => ?_, fun n o h => ?_, fun n c h1 h2 h3 => ?_,
-    fun n s1 e h => ?_, fun n s1 fr s2 e h h2 => ?_, fun n s1 fr s2 g s3 e h h2 h3 => ?_,
-    fun n s1 fr s2 g s3 nm h h2 h3 => ?_, fun n a s1 e h => ?_, fun n a s1 m h => ?_⟩
+    fun n cand s1 e h => ?_, fun n cand s1 c s2 e h h2 => ?_, fun n cand s1 c s2 h h2 => ?_,
+    fun n cand s1 c s2 h h2 => ?_,
+    fun n cand s1 c s2 h h2 => ⟨fun s3 e h3 => ?_, fun s3 fr s4 e h3 h4 => ?_,
+      fun s3 fr s4 g s5 e h3 h4 h5 => ?_, fun s3 fr s4 g s5 nm h3 h4 h5 => ?_⟩,
+    fun n a s1 e h => ?_, fun n a s1 m h => ?_⟩
   · simp [inferCaller, h]
   · simp [inferCaller, h]
   · simp [inferCaller, h]
@@ -195,17 +204,14 @@ theorem resolveRules_proven : ResolveRules (S := S) (O := O) := by
   · simp [inferCallerFrom, h, h2]
   · simp [inferCallerFrom, h, h2]
   · simp [inferCallerFrom, h, h2]
-  · simp [resolve, resolveKind, h]
-  · simp [resolve, resolveKind, h]
-  · cases c with
-    | str t => exact absurd rfl (h1 t)
-    | obj o => exact absurd rfl (h2 o)
-    | none => exact absurd rfl h3
-    | _ => rfl
-  · simp [resolve, resolveKind, h]
-  · simp [resolve, resolveKind, h, h2]
-  · simp [resolve, resolveKind, h, h2, h3]
-  · simp [resolve, resolveKind, h, h2, h3]
+  · simp [resolve, h]
+  · simp [resolve, h, h2]
+  · simp [resolve, h, h2]
+  · simp [resolve, h, h2]
+  · simp [resolve, h, h2, h3]
+  · simp [resolve, h, h2, h3, h4]
+  · simp [resolve, h, h2, h3, h4, h5]
+  · simp [resolve, h, h2, h3, h4, h5]
   · simp [files, h]
   · simp [files, h]
 
@@ -287,7 +293,8 @@ evaluated and `iter()`ed at once). Clauses:
 1. is_resource: `_get_resource` raising a `TraversalError` (or subclass): `False`; another
    exception propagates; `is_file()` raising likewise; its value is returned as it is (not
    forced to `bool`);
-2. contents: the warning, category `DeprecationWarning` with the exact message, comes first and
+2. contents: the warning, category `DeprecationWarning` with the exact message and the default
+   `stacklevel` 1 (no `stacklevel` argument, `_functional.py:57-61`), comes first and
    its exception propagates with nothing else run; then `_get_resource`, `iterdir()` and
    `iter()` raising propagate; otherwise the generator of `.name` over that iterator;
 3. the generator: `next` of the iterator (exception propagates, end ends), then `.name` of the
@@ -303,9 +310,9 @@ def IsResourceContentsRules : Prop :=
   (∀ s1 r s2 v, getResource d X fuel anchor names s = (s1, .ok r) →
     callm d r "is_file" [] [] s1 = (s2, .ok v) → isResource d X fuel anchor names s = (s2, .ok v)) ∧
   (∀ s1 e, X.warn "DeprecationWarning"
-      "importlib.resources.contents is deprecated. Use files(anchor).iterdir() instead." s =
+      "importlib.resources.contents is deprecated. Use files(anchor).iterdir() instead." 1 s =
       (s1, .error e) → contents d X fuel anchor names s = (s1, .error e)) ∧
-  (∀ s1, X.warn "DeprecationWarning" contentsMsg s = (s1, .ok ()) →
+  (∀ s1, X.warn "DeprecationWarning" contentsMsg 1 s = (s1, .ok ()) →
     (∀ s2 e, getResource d X fuel anchor names s1 = (s2, .error e) →
       contents d X fuel anchor names s = (s2, .error e)) ∧
     (∀ s2 r s3 e, getResource d X fuel anchor names s1 = (s2, .ok r) →

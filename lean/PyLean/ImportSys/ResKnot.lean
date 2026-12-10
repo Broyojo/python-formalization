@@ -23,6 +23,7 @@ structure OExt (S O : Type) where
   next : O → R S O (Option (V O))
   fmt : O → R S O UStr
   eq : O → V O → R S O (V O)
+  split : PE O → String → R S O (Option (PE O))
   cm : CM S O
 
 /-- `type(v).__name__` for the values that are not opaque. -/
@@ -32,7 +33,7 @@ def V.tname : V O → String
   | .specPath _ _ => "SpecPath" | .compat _ => "CompatibilityFiles"
   | .trl _ => "TraversableResourcesLoader" | .trlClass => "type" | .dfltAdapter => "function"
   | .sla _ _ => "SpecLoaderAdapter" | .bound _ _ => "method" | .emptyIt => "tuple_iterator"
-  | .childGen _ _ | .nameGen _ => "generator"
+  | .childGen _ _ | .nameGen _ => "generator" | .cls _ => "type"
 
 def noAttr (v : V O) (a : String) : R S O (V O) :=
   RE.raise (mkE "AttributeError" s!"'{v.tname}' object has no attribute '{a}'")
@@ -40,16 +41,11 @@ def noAttr (v : V O) (a : String) : R S O (V O) :=
 def travMethods : List String :=
   ["iterdir", "is_file", "is_dir", "joinpath", "open", "read_bytes", "read_text", "__truediv__"]
 
-/-- Positional-or-keyword parameter `p` with a default: its value and the arguments left. -/
-def bindParam (p : String) (dflt : V O) (args : List (V O)) (kw : List (String × V O)) :
-    V O × List (V O) × List (String × V O) :=
-  match args with
-  | a :: rest => (a, rest, kw)
-  | [] => ((kw.lookup p).getD dflt, [], kw.filter (·.1 != p))
-
 def knotGetattr (k : D S O) (X : OExt S O) (v : V O) (a : String) : R S O (V O) :=
   match v with
   | .obj o => X.getattr o a
+  | .none => if a = "__class__" then pure (.cls "NoneType") else noAttr v a
+  | .str _ => if a = "__class__" then pure (.cls "str") else noAttr v a
   | .sla sp l => if a = "spec" then pure sp else if a = "loader" then pure l
       else slaGetattr k sp a
   | .trl sp => if a = "spec" then pure sp
@@ -167,7 +163,7 @@ def knotEq (X : OExt S O) : V O → V O → R S O (V O)
 def fuelD : D S O :=
   ⟨fun _ _ => RE.raise fuelE, fun _ _ _ => RE.raise fuelE, fun _ => RE.raise fuelE,
    fun _ => RE.raise fuelE, fun _ => RE.raise fuelE, fun _ => RE.raise fuelE,
-   fun _ _ => RE.raise fuelE, fun _ => RE.raise fuelE⟩
+   fun _ _ => RE.raise fuelE, fun _ => RE.raise fuelE, fun _ _ => RE.raise fuelE⟩
 
 /-- The dispatcher with `n` levels of nested calls. -/
 def knot (X : OExt S O) (T : Ext S O) : Nat → D S O
@@ -178,6 +174,6 @@ def knot (X : OExt S O) (T : Ext S O) : Nat → D S O
      fun v => match v with
        | .obj o => X.next o
        | _ => genNext k v,
-     knotFmt X, knotEq X, fun _ => pure (u "~")⟩
+     knotFmt X, knotEq X, fun _ => pure (u "~"), X.split⟩
 
 end PyLean.ImportSys.Rsrc

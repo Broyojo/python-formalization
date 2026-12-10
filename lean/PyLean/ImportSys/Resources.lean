@@ -63,6 +63,8 @@ inductive V (O : Type) where
   | childGen (reader it : V O)
   /-- A generator `(x.name for x in it)`. -/
   | nameGen (it : V O)
+  /-- A builtin class, by name (`str`, `NoneType`, ...): `v.__class__` of the values above. -/
+  | cls (name : String)
 
 /-- An exception: its class's MRO (most derived first) and its `args`. -/
 structure PE (O : Type) where
@@ -112,6 +114,9 @@ structure D (S O : Type) where
   fmt : V O → R S O UStr
   eq : V O → V O → R S O (V O)
   repr : V O → R S O UStr
+  /-- `rest` of `e.split(C)` for an exception group `e` (`None` when every leaf exception is a
+  `C`); `split` runs `derive` (user code) and may raise. -/
+  split : PE O → String → R S O (Option (PE O))
 
 variable {S O β : Type}
 
@@ -139,14 +144,44 @@ def hasattrD (d : D S O) (v : V O) (a : String) : R S O Bool :=
 def getattrDflt (d : D S O) (v : V O) (a : String) : R S O (V O) :=
   catchC "AttributeError" (d.getattr v a) (fun _ => pure .none)
 
+/-- `with contextlib.suppress(C): x` where `x` ends in `return v` (`Lib/contextlib.py:521-534`):
+`suppress.__exit__` returns true when the exception is a `C`; when it is a `BaseExceptionGroup`,
+`match, rest = exc.split(C)` (may raise): `rest is None` suppresses, otherwise `raise rest`; any
+other exception propagates. A suppressed exception falls off the `with`: `None`. -/
+def suppressExit (d : D S O) (c : String) (e : PE O) : R S O (V O) :=
+  if e.isA c then pure .none
+  else if e.isA "BaseExceptionGroup" then do
+    match ← d.split e c with
+    | none => pure .none
+    | some r => RE.raise r
+  else RE.raise e
+
+def suppressC (d : D S O) (c : String) (x : R S O (V O)) : R S O (V O) :=
+  RE.catchIf (fun _ => true) x (suppressExit d c)
+
+/-- Positional-or-keyword parameter `p` with a default: its value (the first positional
+argument, else the keyword, else the default) and the arguments left. -/
+def bindParam (p : String) (dflt : V O) (args : List (V O)) (kw : List (String × V O)) :
+    V O × List (V O) × List (String × V O) :=
+  match args with
+  | a :: rest => (a, rest, kw)
+  | [] => ((kw.lookup p).getD dflt, [], kw.filter (·.1 != p))
+
+/-- Which implementation of the `singledispatch` function `resolve` runs (`_common.py:41-53`):
+the one registered for `str` (also `str` subclasses), for `NoneType`, or the default. -/
+inductive Disp where
+  | str | none | dflt
+  deriving DecidableEq
+
 /-- Functions outside `importlib.resources` that this code calls. -/
 structure Ext (S O : Type) where
   /-- `importlib.import_module(name)`. -/
   importModule : V O → R S O (V O)
   /-- `io.TextIOWrapper(file, *args, **kwargs)`. -/
   textIO : V O → List (V O) → List (String × V O) → R S O (V O)
-  /-- `warnings.warn(message, category)`. -/
-  warn : String → String → R S O Unit
+  /-- `warnings.warn(message, category, stacklevel)` (category name, message, stacklevel; the
+  default stacklevel is 1). -/
+  warn : String → String → Nat → R S O Unit
   /-- `inspect.stack()`: each frame's `FrameInfo` as `(filename, function, frame)`. -/
   stack : R S O (List (V O × V O × V O))
   /-- `obj[key]` on a frame's `f_globals`. -/
@@ -155,6 +190,10 @@ structure Ext (S O : Type) where
   isStr : O → Bool
   /-- `isinstance(o, pathlib.Path)` (the type `as_file` dispatches on); no user code. -/
   isPath : O → Bool
+  /-- `singledispatch`'s `dispatch(cls)` (`Lib/functools.py:950-972`) over a registry (class
+  name, implementation): the implementation registered for the nearest class in `cls`'s MRO
+  (the MRO walk and the cache may raise). -/
+  dispatch : V O → List (String × Disp) → R S O Disp
 
 /-! ### `_adapters.py` -/
 
@@ -175,6 +214,13 @@ def ioWrapper (d : D S O) (X : Ext S O) (file mode : V O) (args : List (V O))
   else
     let m ← d.fmt mode
     RE.raise (mkEA "ValueError" [.str (u "Invalid mode value '" ++ m ++ u "', only 'r' and 'rb' are supported")])
+
+/-- A call `_io_wrapper(file, *args, **kwargs)` binding `mode` (`_adapters.py:32`): the second
+positional argument, else the keyword `mode`, else the default `'r'`. -/
+def ioWrapperCall (d : D S O) (X : Ext S O) (file : V O) (args : List (V O))
+    (kw : List (String × V O)) : R S O (V O) :=
+  let (mode, rest, kw1) := bindParam "mode" (.str (u "r")) args kw
+  ioWrapper d X file mode rest kw1
 
 /-- `SpecPath.iterdir()`, `:56-62`. -/
 def specIterdir (d : D S O) (reader : V O) : R S O (V O) := do
@@ -234,13 +280,14 @@ def orphanName (parts : List (V O)) : R S O (V O) :=
   | none => RE.raise (mkE "IndexError" "tuple index out of range")
 
 /-- `CompatibilityFiles._reader`, `:144-147`: `self.spec.loader.get_resource_reader(
-self.spec.name)` under `suppress(AttributeError)`; a suppressed exception gives `None`. -/
+self.spec.name)` under `suppress(AttributeError)` (`suppressC`: also an exception group of
+only `AttributeError`s); a suppressed exception gives `None`. -/
 def compatReader (d : D S O) (spec : V O) : R S O (V O) :=
-  catchC "AttributeError" (do
+  suppressC d "AttributeError" (do
     let l ← d.getattr spec "loader"
     let f ← d.getattr l "get_resource_reader"
     let n ← d.getattr spec "name"
-    d.call f [n] []) (fun _ => pure .none)
+    d.call f [n] [])
 
 /-- `CompatibilityFiles._native()`, `:149-154`. -/
 def compatNative (d : D S O) (spec : V O) : R S O (V O) := do
@@ -309,28 +356,37 @@ def travReadText (d : D S O) (C : CM S O) (self encoding errors : V O) : R S O (
   let cm ← callm d self "open" [] [("encoding", encoding), ("errors", errors)]
   withReturn d C cm (fun strm => callm d strm "read" [])
 
-/-- `pathlib.PurePosixPath(d).parts` for each descendant, as an `Ext`-style callback. -/
+/-- `pathlib.PurePosixPath(d).parts` for each descendant, as an `Ext`-style callback. The
+constructor runs inside `map(pathlib.PurePosixPath, descendants)` (`.parts` runs no user code),
+so a `StopIteration` it raises (from a descendant's `__fspath__`) is the end of the `map` for the
+`for` of the generator at `abc.py:124-126` (`FOR_ITER`), which then finishes: `names` ends and
+the descendants after it are never converted. -/
 abbrev PartsFn (S O : Type) := V O → R S O (List (V O))
 
 /-- `next(names)` over `chain.from_iterable(PurePosixPath(p).parts for p in rest)`: the parts of
-the descendants still to convert are computed one descendant at a time. Returns the next name
-and the state of the chain (the parts left of the current descendant, the descendants left). -/
+the descendants still to convert are computed one descendant at a time; a `StopIteration` from a
+conversion ends the generator (`none`). Returns the next name and the state of the chain (the
+parts left of the current descendant, the descendants left). -/
 def chainNext (parts : PartsFn S O) :
     List (V O) → List (V O) → R S O (Option (V O × List (V O) × List (V O)))
   | p :: cur, rest => pure (some (p, cur, rest))
   | [], [] => pure none
-  | [], x :: rest => do
-    let ps ← parts x
-    chainNext parts ps rest
+  | [], x :: rest => fun s =>
+    match parts x s with
+    | (s1, .error e) => if e.isA "StopIteration" then (s1, .ok none) else (s1, .error e)
+    | (s1, .ok ps) => chainNext parts ps rest s1
 termination_by cur rest => (rest.length, cur.length)
 
-/-- `list(names)`: the rest of the chain. -/
+/-- `list(names)`: the rest of the chain; a `StopIteration` from a conversion ends it there. -/
 def chainRest (parts : PartsFn S O) : List (V O) → List (V O) → R S O (List (V O))
   | cur, [] => pure cur
-  | cur, x :: rest => do
-    let ps ← parts x
-    let r ← chainRest parts ps rest
-    pure (cur ++ r)
+  | cur, x :: rest => fun s =>
+    match parts x s with
+    | (s1, .error e) => if e.isA "StopIteration" then (s1, .ok cur) else (s1, .error e)
+    | (s1, .ok ps) =>
+      match chainRest parts ps rest s1 with
+      | (s2, .ok r) => (s2, .ok (cur ++ r))
+      | (s2, .error e) => (s2, .error e)
 
 /-- Inside a generator, a `StopIteration` raised by the code it runs becomes
 `RuntimeError('generator raised StopIteration')` (PEP 479, `Objects/genobject.c`). -/
@@ -449,26 +505,20 @@ def inferCaller (d : D S O) (X : Ext S O) : R S O (V O) := do
   | [] => RE.raise (mkE0 "StopIteration")
   | (fn0, _, _) :: _ => inferCallerFrom d fn0 st
 
-/-- Which implementation of the `singledispatch` function `resolve` runs for `cand`
-(`_common.py:41-53`): the one registered for `str` (also `str` subclasses), for `NoneType`, or
-the default. -/
-inductive Disp where
-  | str | none | dflt
-  deriving DecidableEq
+/-- `resolve`'s registry: the default for `object` (`_common.py:41-43`), `str` (`:46-48`) and
+`NoneType` (`:51-53`, the annotation `None`). -/
+def resolveRegistry : List (String × Disp) := [("object", .dflt), ("str", .str), ("NoneType", .none)]
 
-def resolveKind (X : Ext S O) : V O → Disp
-  | .str _ => .str
-  | .none => .none
-  | .obj o => if X.isStr o then .str else .dflt
-  | _ => .dflt
-
-/-- `resolve(cand)`, `_common.py:41-53`: the default returns `cand`; `str`:
+/-- `resolve(cand)`, `_common.py:41-53`, through `singledispatch`'s `wrapper`
+(`Lib/functools.py:999-1003`): `dispatch(args[0].__class__)` (the `__class__` read and the
+dispatch may raise), then the implementation chosen: the default returns `cand`; `str`:
 `importlib.import_module(cand)`; `None`: `resolve(_infer_caller().f_globals['__name__'])`.
 Fuel bounds the `None` recursion (a caller frame whose `__name__` is `None` again). -/
 def resolve (d : D S O) (X : Ext S O) : Nat → V O → R S O (V O)
   | 0, _ => RE.raise fuelE
-  | n + 1, cand =>
-    match resolveKind X cand with
+  | n + 1, cand => do
+    let c ← d.getattr cand "__class__"
+    match ← X.dispatch c resolveRegistry with
     | .dflt => pure cand
     | .str => X.importModule cand
     | .none => do
@@ -528,6 +578,18 @@ def readText (d : D S O) (X : Ext S O) (fuel : Nat) (anchor : V O) (names : List
   let r ← getResource d X fuel anchor names
   callm d r "read_text" [] [("encoding", enc), ("errors", errors)]
 
+/-- A call `open_text(anchor, *path_names, encoding=..., errors=...)` binding the keyword-only
+parameters: `encoding` omitted is `_MISSING` (`none`), `errors` omitted is `'strict'` (`:16`). -/
+def openTextCall (d : D S O) (X : Ext S O) (fuel : Nat) (anchor : V O) (names : List (V O))
+    (encoding errors : Option (V O)) : R S O (V O) :=
+  openText d X fuel anchor names encoding (errors.getD (.str (u "strict")))
+
+/-- A call `read_text(anchor, *path_names, encoding=..., errors=...)`, the same defaults
+(`:28`). -/
+def readTextCall (d : D S O) (X : Ext S O) (fuel : Nat) (anchor : V O) (names : List (V O))
+    (encoding errors : Option (V O)) : R S O (V O) :=
+  readText d X fuel anchor names encoding (errors.getD (.str (u "strict")))
+
 /-- `is_resource(anchor, *path_names)`, `:40-48`: the `try` covers `_get_resource` too. -/
 def isResource (d : D S O) (X : Ext S O) (fuel : Nat) (anchor : V O) (names : List (V O)) :
     R S O (V O) :=
@@ -543,7 +605,7 @@ def contentsMsg : String :=
 `_get_resource(...).iterdir()` is evaluated and `iter()`ed at once. -/
 def contents (d : D S O) (X : Ext S O) (fuel : Nat) (anchor : V O) (names : List (V O)) :
     R S O (V O) := do
-  X.warn "DeprecationWarning" contentsMsg
+  X.warn "DeprecationWarning" contentsMsg 1
   let r ← getResource d X fuel anchor names
   let c ← callm d r "iterdir" []
   let it ← d.iter c

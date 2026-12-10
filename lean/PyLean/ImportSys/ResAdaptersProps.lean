@@ -215,8 +215,8 @@ theorem orphanRules_proven : OrphanRules (S := S) (O := O) := by
 attr)`); `files()` (`SpecPath(self.spec, self._reader)`); and
 `TraversableResourcesLoader.get_resource_reader(name)` (`CompatibilityFiles(self.spec)._native()`,
 `name` unused). Clauses:
-1. _reader: each of the four steps raising an `AttributeError` (or subclass) gives `None`, in the
-   state it left; raising anything else propagates; all succeed: the call's value;
+1. _reader: each of the four steps raising `e` goes to `suppress.__exit__` (`suppressExit`) in
+   the state it left; all succeed: the call's value;
 2. _native: `_reader`'s exception propagates; `hasattr(reader, 'files')`: the lookup raising
    `AttributeError` gives the `CompatibilityFiles` itself, other exceptions propagate, success
    gives the reader;
@@ -226,17 +226,17 @@ attr)`); `files()` (`SpecPath(self.spec, self._reader)`); and
 def CompatRules : Prop :=
   ∀ (d : D S O) (spec : V O) (s : S),
   (∀ s1 e, d.getattr spec "loader" s = (s1, .error e) →
-    compatReader d spec s = (s1, if e.isA "AttributeError" then .ok .none else .error e)) ∧
+    compatReader d spec s = suppressExit d "AttributeError" e s1) ∧
   (∀ s1 l s2 e, d.getattr spec "loader" s = (s1, .ok l) →
     d.getattr l "get_resource_reader" s1 = (s2, .error e) →
-    compatReader d spec s = (s2, if e.isA "AttributeError" then .ok .none else .error e)) ∧
+    compatReader d spec s = suppressExit d "AttributeError" e s2) ∧
   (∀ s1 l s2 f s3 e, d.getattr spec "loader" s = (s1, .ok l) →
     d.getattr l "get_resource_reader" s1 = (s2, .ok f) → d.getattr spec "name" s2 = (s3, .error e) →
-    compatReader d spec s = (s3, if e.isA "AttributeError" then .ok .none else .error e)) ∧
+    compatReader d spec s = suppressExit d "AttributeError" e s3) ∧
   (∀ s1 l s2 f s3 n s4 e, d.getattr spec "loader" s = (s1, .ok l) →
     d.getattr l "get_resource_reader" s1 = (s2, .ok f) → d.getattr spec "name" s2 = (s3, .ok n) →
     d.call f [n] [] s3 = (s4, .error e) →
-    compatReader d spec s = (s4, if e.isA "AttributeError" then .ok .none else .error e)) ∧
+    compatReader d spec s = suppressExit d "AttributeError" e s4) ∧
   (∀ s1 l s2 f s3 n s4 r, d.getattr spec "loader" s = (s1, .ok l) →
     d.getattr l "get_resource_reader" s1 = (s2, .ok f) → d.getattr spec "name" s2 = (s3, .ok n) →
     d.call f [n] [] s3 = (s4, .ok r) → compatReader d spec s = (s4, .ok r)) ∧
@@ -253,6 +253,36 @@ def CompatRules : Prop :=
   (∀ s1 r, compatReader d spec s = (s1, .ok r) → compatFiles d spec s = (s1, .ok (.specPath spec r))) ∧
   (∀ name, trlGetResourceReader d spec name s = compatNative d spec s)
 
+/-- `contextlib.suppress(C).__exit__` (`Lib/contextlib.py:521-534`) on an exception `e`, as
+`CompatibilityFiles._reader` uses it with `C = AttributeError`. Branches: `issubclass(exctype,
+C)`: suppressed; else `issubclass(exctype, BaseExceptionGroup)`: `match, rest = e.split(C)` (may
+raise, its exception propagating), `rest is None`: suppressed, else `raise rest`; else not
+suppressed (`e` propagates). Clauses: 1. a `C`: `None`, nothing called; 2. a group: the split's
+exception propagates; no rest: `None`; a rest `r`: `r` raised (not `e`); 3. neither: `e`;
+4. the body succeeding gives its value with `__exit__` not consulted. -/
+def SuppressRules : Prop :=
+  ∀ (d : D S O) (c : String) (e : PE O) (s : S),
+  (e.isA c = true → suppressExit d c e s = (s, .ok .none)) ∧
+  (e.isA c = false → e.isA "BaseExceptionGroup" = true →
+    (∀ s1 e', d.split e c s = (s1, .error e') → suppressExit d c e s = (s1, .error e')) ∧
+    (∀ s1, d.split e c s = (s1, .ok none) → suppressExit d c e s = (s1, .ok .none)) ∧
+    (∀ s1 r, d.split e c s = (s1, .ok (some r)) → suppressExit d c e s = (s1, .error r))) ∧
+  (e.isA c = false → e.isA "BaseExceptionGroup" = false → suppressExit d c e s = (s, .error e)) ∧
+  (∀ (x : R S O (V O)) s1 v, x s = (s1, .ok v) → suppressC d c x s = (s1, .ok v)) ∧
+  (∀ (x : R S O (V O)) s1, x s = (s1, .error e) → suppressC d c x s = suppressExit d c e s1)
+
+theorem suppressRules_proven : SuppressRules (S := S) (O := O) := by
+  intro d c e s
+  refine ⟨fun h => ?_, fun h1 h2 => ⟨fun s1 e' h => ?_, fun s1 h => ?_, fun s1 r h => ?_⟩,
+    fun h1 h2 => ?_, fun x s1 v h => ?_, fun x s1 h => ?_⟩
+  · simp [suppressExit, h]
+  · simp [suppressExit, h1, h2, h]
+  · simp [suppressExit, h1, h2, h]
+  · simp [suppressExit, h1, h2, h]
+  · simp [suppressExit, h1, h2]
+  · simp [suppressC, h]
+  · simp [suppressC, h]
+
 theorem compatRules_proven : CompatRules (S := S) (O := O) := by
   intro d spec s
   refine ⟨fun s1 e h => ?_, fun s1 l s2 e h h2 => ?_, fun s1 l s2 f s3 e h h2 h3 => ?_,
@@ -260,15 +290,11 @@ theorem compatRules_proven : CompatRules (S := S) (O := O) := by
     fun s1 e h => ?_, fun s1 r s2 e h h2 => ?_, fun s1 r s2 x h h2 => ?_,
     fun attr s1 e h => ?_, fun attr s1 r h => ?_, fun s1 e h => ?_, fun s1 r h => ?_,
     fun _ => rfl⟩
-  · simp only [compatReader, catchC, RE.catchIf_apply, RE.bind_apply, h]
-    by_cases hA : e.isA "AttributeError" = true <;> simp_all
-  · simp only [compatReader, catchC, RE.catchIf_apply, RE.bind_apply, h, h2]
-    by_cases hA : e.isA "AttributeError" = true <;> simp_all
-  · simp only [compatReader, catchC, RE.catchIf_apply, RE.bind_apply, h, h2, h3]
-    by_cases hA : e.isA "AttributeError" = true <;> simp_all
-  · simp only [compatReader, catchC, RE.catchIf_apply, RE.bind_apply, h, h2, h3, h4]
-    by_cases hA : e.isA "AttributeError" = true <;> simp_all
-  · simp [compatReader, catchC, h, h2, h3, h4]
+  · simp [compatReader, suppressC, h]
+  · simp [compatReader, suppressC, h, h2]
+  · simp [compatReader, suppressC, h, h2, h3]
+  · simp [compatReader, suppressC, h, h2, h3, h4]
+  · simp [compatReader, suppressC, h, h2, h3, h4]
   · simp [compatNative, h]
   · simp only [compatNative, hasattrD, catchC, RE.catchIf_apply, RE.bind_apply, h, h2]
     by_cases hA : e.isA "AttributeError" = true <;> simp_all

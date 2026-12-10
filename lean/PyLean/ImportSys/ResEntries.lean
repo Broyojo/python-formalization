@@ -2,6 +2,7 @@ import PyLean.Registry
 import PyLean.ImportSys.ResAdaptersProps
 import PyLean.ImportSys.ResCommonProps
 import PyLean.ImportSys.ResAbcProps
+import PyLean.ImportSys.ResDefaults
 
 /-!
 Registry entries for `importlib.resources` (`Lib/importlib/resources/{_adapters,_common,
@@ -33,8 +34,11 @@ theorem childPathRulesAll_proven : ChildPathRulesAll := fun _ _ => childPathRule
 def OrphanRulesAll : Prop := ∀ (S O : Type), OrphanRules (S := S) (O := O)
 theorem orphanRulesAll_proven : OrphanRulesAll := fun _ _ => orphanRules_proven
 
-def CompatRulesAll : Prop := ∀ (S O : Type), CompatRules (S := S) (O := O)
-theorem compatRulesAll_proven : CompatRulesAll := fun _ _ => compatRules_proven
+def CompatRulesAll : Prop := ∀ (S O : Type), CompatRules (S := S) (O := O) ∧ SuppressRules (S := S) (O := O)
+theorem compatRulesAll_proven : CompatRulesAll := fun _ _ => ⟨compatRules_proven, suppressRules_proven⟩
+
+def DefaultsRulesAll : Prop := ∀ (S O : Type), DefaultsRules (S := S) (O := O)
+theorem defaultsRulesAll_proven : DefaultsRulesAll := fun _ _ => defaultsRules_proven
 
 def GetResourceReaderRulesAll : Prop := ∀ (S O : Type), GetResourceReaderRules (S := S) (O := O)
 theorem getResourceReaderRulesAll_proven : GetResourceReaderRulesAll := fun _ _ => getResourceReaderRules_proven
@@ -104,10 +108,10 @@ def resEntries : List Entry := [
   { id := "importsys-res-compat", pyFile := "Lib/importlib/resources/_adapters.py"
     pyFns := ["CompatibilityFiles._reader", "CompatibilityFiles._native",
       "CompatibilityFiles.__getattr__", "CompatibilityFiles.files"]
-    statement := "CompatibilityFiles(spec)._reader reads spec.loader, looks up get_resource_reader, reads spec.name, calls it, and gives None when any of the four raises an AttributeError (others propagate); _native is the reader when hasattr(reader, 'files') (an AttributeError from the lookup means False, other exceptions propagate) and the CompatibilityFiles otherwise; __getattr__(a) is getattr(_reader, a); files() evaluates _reader again and is SpecPath(spec, reader)."
+    statement := "CompatibilityFiles(spec)._reader reads spec.loader, looks up get_resource_reader, reads spec.name, calls it, and any exception of the four goes to suppress(AttributeError).__exit__: an AttributeError gives None, an exception group is split (split raising propagates; no rest gives None; a rest is raised), anything else propagates; _native is the reader when hasattr(reader, 'files') (an AttributeError from the lookup means False, other exceptions propagate) and the CompatibilityFiles otherwise; __getattr__(a) is getattr(_reader, a); files() evaluates _reader again and is SpecPath(spec, reader)."
     source := "Lib/importlib/resources/_adapters.py:144-160"
     status := .proven, prop := ``CompatRulesAll, thm := some ``compatRulesAll_proven
-    notes := "Wrong-function test: catching every exception in _reader fails clause 1 (a ValueError must propagate); reading name before the method lookup fails clause 1's order; caching _reader fails the difftest log (files() calls get_resource_reader twice). Difftest rf." },
+    notes := "Review fix: suppress's ExceptionGroup branch (Lib/contextlib.py:528-532) modelled (suppressExit, SuppressRules); a plain except AttributeError fails SuppressRules clause 2. Wrong-function test: catching every exception in _reader fails SuppressRules clause 3 (a ValueError must propagate); reading name before the method lookup fails clause 1's order; caching _reader fails the difftest log (files() calls get_resource_reader twice). Difftest rf." },
   { id := "importsys-res-get-resource-reader", pyFile := "Lib/importlib/resources/_common.py"
     pyFns := ["get_resource_reader"]
     statement := "get_resource_reader(package): package.__spec__ and spec.loader raising propagate; getattr(loader, 'get_resource_reader', None) gives None on AttributeError (other exceptions propagate); a None reader is None with spec.name not read; otherwise reader(spec.name), spec.name's exception propagating."
@@ -122,10 +126,10 @@ def resEntries : List Entry := [
     notes := "Mirrors the 3.15.2 bodies (_assert_spec is new in 3.15). Wrong-function test: using repr for the name fails clause 3 (format callback); skipping the second __spec__ read fails clause 6. Difftest rf (every op; __spec__ None, missing, raising)." },
   { id := "importsys-res-resolve", pyFile := "Lib/importlib/resources/_common.py"
     pyFns := ["_infer_caller", "resolve", "files"]
-    statement := "_infer_caller: inspect.stack() raising propagates; the frame of the first entry whose filename differs from stack[0]'s (== and truth tested, exceptions propagating) and whose function is not 'wrapper' (tested only for entries the first test lets through), else StopIteration. resolve: a str or str subclass goes to import_module, None to resolve(_infer_caller().f_globals['__name__']) (each step's exception propagating), anything else is returned unchanged with nothing called. files(anchor) is from_package(resolve(anchor))."
+    statement := "_infer_caller: inspect.stack() raising propagates; the frame of the first entry whose filename differs from stack[0]'s (== and truth tested, exceptions propagating) and whose function is not 'wrapper' (tested only for entries the first test lets through), else StopIteration. resolve: singledispatch reads cand.__class__ (raising propagates) and dispatches on it over the registry object: default, str: import_module(cand), NoneType: resolve(_infer_caller().f_globals['__name__']) (each step's exception propagating); the default returns cand unchanged. files(anchor) is from_package(resolve(anchor))."
     source := "Lib/importlib/resources/_common.py:18-22, 41-71"
     status := .proven, prop := ``ResolveRulesAll, thm := some ``resolveRulesAll_proven
-    notes := "The two registered '_' implementations are modelled inside resolve (resolveKind) but not listed, since '_' also names as_file's registration. Fuel bounds the None recursion (resolve's fuel). Wrong-function test: testing 'wrapper' on every entry fails clause 2's state; dispatching str subclasses to the default fails clause 3. Difftest rf with module objects and an unimportable str anchor." },
+    notes := "Review fix: the wrapper's args[0].__class__ read (Lib/functools.py:1003) is modelled; dispatching on type(cand) without it fails clause 3. The two registered '_' implementations (cand: str, cand: None) are the str and NoneType branches, credited by hand since '_' also names as_file's registration. Fuel bounds the None recursion (resolve's fuel). Wrong-function test: testing 'wrapper' on every entry fails clause 2's state; a registry without NoneType fails clause 3. Difftest rf with module objects and an unimportable str anchor." },
   { id := "importsys-res-get-resource", pyFile := "Lib/importlib/resources/_functional.py"
     pyFns := ["_get_encoding_arg", "_get_resource"]
     statement := "_get_encoding_arg: a missing encoding with more than one path name is TypeError(\"'encoding' argument required with multiple path names\"), with at most one it is 'utf-8', a given one is returned as is; _get_resource: anchor None is TypeError('anchor must be module or string, got None') with nothing called, else files(anchor).joinpath(*path_names)."
@@ -140,10 +144,10 @@ def resEntries : List Entry := [
     notes := "Wrong-function test: checking the anchor before the encoding fails clause 1 (anchor None with two names and no encoding is the encoding TypeError); passing mode 'r' to read_text fails clause 4. Difftest rf." },
   { id := "importsys-res-is-resource-contents", pyFile := "Lib/importlib/resources/_functional.py"
     pyFns := ["is_resource", "contents"]
-    statement := "is_resource: _get_resource(...).is_file(), a TraversalError from either step giving False and other exceptions propagating, the value returned as is; contents: warnings.warn('importlib.resources.contents is deprecated. Use files(anchor).iterdir() instead.', DeprecationWarning) first, then _get_resource, iterdir() and iter() at once, giving the generator of .name (a StopIteration from .name becomes RuntimeError)."
+    statement := "is_resource: _get_resource(...).is_file(), a TraversalError from either step giving False and other exceptions propagating, the value returned as is; contents: warnings.warn('importlib.resources.contents is deprecated. Use files(anchor).iterdir() instead.', DeprecationWarning) with the default stacklevel 1 first, then _get_resource, iterdir() and iter() at once, giving the generator of .name (a StopIteration from .name becomes RuntimeError)."
     source := "Lib/importlib/resources/_functional.py:40-63"
     status := .proven, prop := ``IsResourceContentsRulesAll, thm := some ``isResourceContentsRulesAll_proven
-    notes := "Mirrors the 3.15.2 is_resource (try around _get_resource and is_file). Wrong-function test: catching only around is_file fails clause 1; warning after _get_resource fails clause 2's order. Difftest rf (contents drained with list())." },
+    notes := "Review fix: the warn callback carries stacklevel; stacklevel=2 fails clause 2. Mirrors the 3.15.2 is_resource (try around _get_resource and is_file). Wrong-function test: catching only around is_file fails clause 1; warning after _get_resource fails clause 2's order. Difftest rf (contents drained with list())." },
   { id := "importsys-res-trav-read", pyFile := "Lib/importlib/resources/abc.py"
     pyFns := ["Traversable.read_bytes", "Traversable.read_text"]
     statement := "read_bytes: with self.open('rb') as strm: return strm.read(); read_text: with self.open(encoding=encoding, errors=errors) as strm: return strm.read(); the open call, __enter__, read, __exit__ and the truth test of __exit__'s result each propagate their exception; an exception from read with a true __exit__ result is suppressed and the method returns None."
@@ -152,10 +156,10 @@ def resEntries : List Entry := [
     notes := "Mirrors the 3.15.2 read_text (keyword-only encoding and errors, no mode). Wrong-function test: passing mode 'r' to open in read_text fails clause 2; ignoring __exit__'s result fails clause 5. Difftest rf (read_bytes/read_text of ChildPath and SpecPath, files with scripted __enter__/__exit__)." },
   { id := "importsys-res-trav-joinpath", pyFile := "Lib/importlib/resources/abc.py"
     pyFns := ["Traversable.joinpath"]
-    statement := "Traversable.joinpath(*descendants): none is self; otherwise the first path part of the descendants (converted lazily), then self.iterdir() and iter() at once, the first child whose .name == target (StopIteration inside becomes RuntimeError), TraversalError('Target not found during traversal.', target, rest) when none, else match.joinpath(*rest) with the method looked up before the rest is converted; descendants with no parts let StopIteration escape."
+    statement := "Traversable.joinpath(*descendants): none is self; otherwise the first path part of the descendants (converted lazily), then self.iterdir() and iter() at once, the first child whose .name == target (StopIteration inside becomes RuntimeError), TraversalError('Target not found during traversal.', target, rest) when none, else match.joinpath(*rest) with the method looked up before the rest is converted; descendants with no parts let StopIteration escape; a StopIteration from converting a descendant (its __fspath__) ends names there (a fresh StopIteration as target, or the rest truncated)."
     source := "Lib/importlib/resources/abc.py:114-137"
     status := .proven, prop := ``JoinpathRulesAll, thm := some ``joinpathRulesAll_proven
-    notes := "Smoke-tested on 3.15.2: TraversalError args ('Target not found during traversal.', 'x', ['y', 'z']) for joinpath('x/y', 'z'), RuntimeError for a name raising StopIteration, StopIteration for ''. Wrong-function test: converting every descendant before iterdir fails clause 4 (the state iterdir starts from); a TraversalError without the rest fails clause 4; taking the last match fails clause 5." },
+    notes := "Review fix: PurePosixPath runs inside map() in the generator, so its StopIteration ends names (FOR_ITER) instead of propagating (clauses 2 and 7). Smoke-tested on 3.15.2: TraversalError args ('Target not found during traversal.', 'x', ['y', 'z']) for joinpath('x/y', 'z'), RuntimeError for a name raising StopIteration, StopIteration for ''. Wrong-function test: converting every descendant before iterdir fails clause 4 (the state iterdir starts from); a TraversalError without the rest fails clause 4; taking the last match fails clause 5." },
   { id := "importsys-res-trav-resources", pyFile := "Lib/importlib/resources/abc.py"
     pyFns := ["TraversableResources.open_resource", "TraversableResources.is_resource",
       "TraversableResources.contents"]
@@ -163,6 +167,13 @@ def resEntries : List Entry := [
     source := "Lib/importlib/resources/abc.py:179-189"
     status := .proven, prop := ``TrResRulesAll, thm := some ``trResRulesAll_proven
     notes := "Mirrors the 3.15.2 open_resource. Wrong-function test: open() without 'rb' fails clause 3; a contents calling iterdir lazily fails clause 5." },
+  { id := "importsys-res-defaults", pyFile := "Lib/importlib/resources/_adapters.py"
+    pyFns := ["SpecLoaderAdapter.__init__", "_io_wrapper", "CompatibilityFiles.SpecPath.open",
+      "CompatibilityFiles.ChildPath.open", "Traversable.read_text", "open_text", "read_text"]
+    statement := "Omitted arguments: SpecLoaderAdapter(spec) reads spec.loader for loader; _io_wrapper, SpecPath.open and ChildPath.open use mode 'r'; Traversable.read_text() opens with encoding=None, errors=None; open_text/read_text use errors='strict' and, with at most one path name and no encoding, call open('r', encoding='utf-8', errors='strict') / read_text(encoding='utf-8', errors='strict')."
+    source := "Lib/importlib/resources/_adapters.py:12, 32, 78, 107; abc.py:93-94; _functional.py:16, 28"
+    status := .proven, prop := ``DefaultsRulesAll, thm := some ``defaultsRulesAll_proven
+    notes := "Review fix for the seven parameter-default rows. Wrong-function test: a default adapter lambda spec: spec gives loader = spec and fails clause 1; a default mode 'rb' fails clauses 2-3; encoding='utf-8' by default fails clause 4; errors='ignore' by default fails clause 5. Difftest rf calls open_text/read_text without errors, and read_text()/open() of ChildPath and SpecPath without arguments." },
   { id := "importsys-res-joinpath-stopiteration", pyFile := "Lib/importlib/resources/abc.py"
     pyFns := ["Traversable.joinpath"]
     statement := "Traversable.joinpath never lets StopIteration escape (pathlib's joinpath('') and joinpath('.') return the path itself)."

@@ -167,6 +167,9 @@ def run_out(out, dflt):
         return dflt()
     if "r" in out:
         cls, msg = out["r"]
+        if cls == "EG":
+            leaves = [AttributeError("a")] + ([ValueError("v")] if msg == "mixed" else [])
+            raise ExceptionGroup("g", leaves)
         raise EXC[cls](msg)
     return val(out["v"])
 
@@ -180,6 +183,9 @@ class Obj:
     def __getattribute__(self, a):
         s = object.__getattribute__(self, "s")
         i = object.__getattribute__(self, "i")
+        if a == "__class__" and "cls" in s:
+            LOG.append(f"get:o{i}:{a}")
+            return run_out(s["cls"], lambda: None)
         if a.startswith("__") and a.endswith("__") and a not in ("__spec__", "__name__", "__truediv__"):
             return object.__getattribute__(self, a)
         LOG.append(f"get:o{i}:{a}")
@@ -198,7 +204,7 @@ class Obj:
         s, i = object.__getattribute__(self, "s"), object.__getattribute__(self, "i")
         LOG.append(f"bool:o{i}")
         v = run_out(s.get("bool"), lambda: True)
-        return v if isinstance(v, bool) else True
+        return v if type(v) is bool else True
 
     def __iter__(self):
         s, i = object.__getattribute__(self, "s"), object.__getattribute__(self, "i")
@@ -247,7 +253,7 @@ def fake_textio(f, *args, **kw):
 
 
 def fake_warn(msg, cat, stacklevel=1):
-    LOG.append(f"warn:{cat.__name__}:{msg}")
+    LOG.append(f"warn:{cat.__name__}:{msg}:{stacklevel}")
 
 
 _rad.TextIOWrapper = fake_textio
@@ -282,10 +288,10 @@ def run_rf(case):
         else:
             v = getattr(_rfun, op)(anchor, *names)
         t = case.get("then")
-        if t is not None and not (v is None or isinstance(v, (bool, str))):
+        if t is not None and not (v is None or type(v) in (bool, str)):
             m, args = t
             v = v.name if m == "name" else getattr(v, m)(*[val(x) for x in args])
-        if isinstance(v, (types.GeneratorType,)) or type(v).__name__ == "tuple_iterator":
+        if type(v) is types.GeneratorType or type(v).__name__ == "tuple_iterator":
             xs = []
             for x in v:
                 xs.append(enc(x))
@@ -299,7 +305,8 @@ def run_rf(case):
 
 
 RF_EXC = [["ValueError", "boom"], ["AttributeError", "nope"], ["KeyError", "k"],
-          ["TraversalError", "tr"], ["StopIteration", "st"], ["FileNotFoundError", "fnf"]]
+          ["TraversalError", "tr"], ["StopIteration", "st"], ["FileNotFoundError", "fnf"],
+          ["EG", "attr"], ["EG", "mixed"]]
 RF_STRS = ["", "a", "r", "rb", "x.txt", "sub", "utf-8", "w"]
 
 
@@ -339,6 +346,8 @@ def g_obj(rng, n):
         s["exit"] = g_out(rng, n)
     if rng.random() < 0.3:
         s["fmt"] = rng.choice(RF_STRS)
+    if rng.random() < 0.06:
+        s["cls"] = {"r": rng.choice(RF_EXC)}
     return s
 
 

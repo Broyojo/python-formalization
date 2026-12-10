@@ -95,6 +95,7 @@ partial def encV : V Nat → String
   | .compat sp => s!"compat({encV sp})"
   | .trl sp => s!"trl({encV sp})"
   | .sla sp l => s!"sla({encV sp},{encV l})"
+  | .cls n => n
   | v => v.tname
 
 def encKw (kw : List (String × V Nat)) : String :=
@@ -109,10 +110,17 @@ def jVal (j : Json) : V Nat :=
     | _, .ok i => .obj i
     | _, _ => .none
 
+def egMro : List String := ["ExceptionGroup", "BaseExceptionGroup", "Exception", "BaseException"]
+
+/-- `ExceptionGroup('g', [C(...) for C in leaves])`. -/
+def mkEG (leaves : List String) : PE Nat :=
+  { mro := egMro, args := [.str (u "g"), .tup (leaves.map .cls)] }
+
 def jExcP (a : Json) : PE Nat :=
   let cls := ((a.getArrVal? 0).toOption.bind (·.getStr?.toOption)).getD "ValueError"
   let msg := ((a.getArrVal? 1).toOption.bind (·.getStr?.toOption)).getD ""
-  mkE cls msg
+  if cls == "EG" then mkEG (if msg == "mixed" then ["AttributeError", "ValueError"] else ["AttributeError"])
+  else mkE cls msg
 
 def logR (ev : String) : R RS Nat Unit := fun s => ({ s with log := s.log ++ [ev] }, .ok ())
 
@@ -129,7 +137,12 @@ def field (objs : Array Json) (i : Nat) (k : String) : Option Json :=
   ((objOf objs i).getObjVal? k).toOption
 
 def scriptX (objs : Array Json) : OExt RS Nat where
-  getattr o a := do
+  getattr o a :=
+    if a == "__class__" then
+      match field objs o "cls" with
+      | none => pure (.cls "Obj")
+      | some c => do logR s!"get:o{o}:{a}"; runOut (some c) (pure .none)
+    else do
     logR s!"get:o{o}:{a}"
     runOut ((field objs o "a").bind (fun t => (t.getObjVal? a).toOption))
       (RE.raise (mkE "AttributeError" s!"'Obj' object has no attribute '{a}'"))
@@ -155,7 +168,8 @@ def scriptX (objs : Array Json) : OExt RS Nat where
     if h : p < items.size then
       match (runOut (some items[p]) (pure .none)) s' with
       | (s2, .ok v) => (s2, .ok (some v))
-      | (s2, .error e) => (s2, .error e)
+      -- `__next__` raising `StopIteration` is the end of the iteration (`D.next`'s `none`)
+      | (s2, .error e) => if e.isA "StopIteration" then (s2, .ok none) else (s2, .error e)
     else (s, .ok none)
   fmt o := do
     logR s!"fmt:o{o}"
@@ -163,6 +177,11 @@ def scriptX (objs : Array Json) : OExt RS Nat where
   eq o b := do
     logR s!"eq:o{o}:{encV b}"
     runOut (field objs o "eq") (pure (.bool false))
+  split e c := pure (match e.args with
+    | [g, .tup ls] =>
+      let rest := ls.filter (fun l => match l with | .cls n => (mroOf n).contains c = false | _ => true)
+      if rest.isEmpty then none else some { mro := egMro, args := [g, .tup rest] }
+    | _ => none)
   cm := {
     enter := fun v => match v with
       | .obj o => do logR s!"enter:o{o}"; runOut (field objs o "enter") (pure v)
@@ -180,11 +199,14 @@ def scriptT : Ext RS Nat where
   textIO f args kw := do
     logR s!"textio:{encV f}:{",".intercalate (args.map encV)}:{encKw kw}"
     pure (.str (u "TEXT"))
-  warn cat msg := logR s!"warn:{cat}:{msg}"
+  warn cat msg lvl := logR s!"warn:{cat}:{msg}:{lvl}"
   stack := RE.raise (mkE "RuntimeError" "~stack")
   getitem _ _ := RE.raise (mkE "RuntimeError" "~getitem")
   isStr _ := false
   isPath _ := false
+  dispatch c reg := pure (match c with
+    | .cls n => (reg.lookup n).getD ((reg.lookup "object").getD .dflt)
+    | _ => (reg.lookup "object").getD .dflt)
 
 def encPE (e : PE Nat) : Json :=
   Json.mkObj [("exc", toJson e.cls), ("args", toJson (e.args.map encV))]
@@ -209,12 +231,12 @@ def runRf (j : Json) : Except String Json := do
   let anchor := jVal ((j.getObjVal? "anchor").toOption.getD .null)
   let names := ((← (← j.getObjVal? "names").getArr?).toList.map jVal)
   let enc := (j.getObjVal? "encoding").toOption.map jVal
-  let errors := jVal ((j.getObjVal? "errors").toOption.getD (Json.mkObj [("s", "strict")]))
+  let errors := (j.getObjVal? "errors").toOption.map jVal
   let call : R RS Nat (V Nat) := match op with
     | "open_binary" => openBinary d scriptT 5 anchor names
-    | "open_text" => openText d scriptT 5 anchor names enc errors
+    | "open_text" => openTextCall d scriptT 5 anchor names enc errors
     | "read_binary" => readBinary d scriptT 5 anchor names
-    | "read_text" => readText d scriptT 5 anchor names enc errors
+    | "read_text" => readTextCall d scriptT 5 anchor names enc errors
     | "is_resource" => isResource d scriptT 5 anchor names
     | "contents" => contents d scriptT 5 anchor names
     | "get_resource_reader" => getResourceReader d anchor

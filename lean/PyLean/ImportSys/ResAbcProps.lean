@@ -68,7 +68,9 @@ theorem readRules_proven : ReadRules (S := S) (O := O) := by
 
 /-- `Traversable.joinpath(*descendants)` (`abc.py:114-137`) and `__truediv__` (`:139-143`).
 Steps: no descendants: `self`. `names` chains `PurePosixPath(p).parts` over the descendants,
-converting one descendant at a time as names are taken; `target = next(names)` (a conversion may
+converting one descendant at a time as names are taken; a conversion raising `StopIteration`
+ends `map(PurePosixPath, ...)` for the generator's `for`, so `names` ends there (later
+descendants never converted); `target = next(names)` (a conversion may
 raise; no name at all lets `StopIteration` escape); the generator `matches` evaluates
 `self.iterdir()` and `iter()` of it at once (each may raise); `next(matches)` walks the iterator
 (its exception propagates) testing `t.name == target` (a `StopIteration` raised by the name read
@@ -76,8 +78,9 @@ or test becomes `RuntimeError`); none: `TraversalError('Target not found during 
 target, list(names))` after converting the rest; a match: `match.joinpath` looked up, the rest
 converted, then called with the rest. Clauses:
 1. no descendants: `self`, nothing called;
-2. the first descendants with no parts: the next one is converted; all without parts:
-   `StopIteration()` escapes;
+2. the first conversion raising `StopIteration` gives a fresh `StopIteration()` (`next(names)`
+   on the finished chain), any other exception propagates; the first descendants with no parts:
+   the next one is converted; all without parts: `StopIteration()` escapes;
 3. with a target, `iterdir` raising, then `iter` raising, propagate;
 4. the search's outcome: its exception propagates; no match gives `TraversalError` with exactly
    the three arguments (message, the target, the list of the remaining names, in order) once the
@@ -86,12 +89,16 @@ converted, then called with the rest. Clauses:
    (later items not read); a different one moves on; the name read or test raising
    `StopIteration` becomes `RuntimeError('generator raised StopIteration')`, other exceptions
    propagate;
-6. `__truediv__(child)` is `self.joinpath(child)` (looked up on `self`). -/
+6. `__truediv__(child)` is `self.joinpath(child)` (looked up on `self`);
+7. the chain: parts left are taken first; else the next descendant is converted; `list` of the
+   rest: a conversion raising `StopIteration` ends it with what was taken (the descendants after
+   it not converted), another exception propagates, otherwise the parts are appended in order. -/
 def JoinpathRules : Prop :=
   ∀ (d : D S O) (parts : PartsFn S O) (fuel : Nat) (self : V O) (s : S),
   travJoinpath d parts fuel self [] s = (s, .ok self) ∧
   (∀ x rest s1 e, parts x s = (s1, .error e) →
-    travJoinpath d parts fuel self (x :: rest) s = (s1, .error e)) ∧
+    travJoinpath d parts fuel self (x :: rest) s =
+      (s1, .error (if e.isA "StopIteration" then mkE0 "StopIteration" else e))) ∧
   (∀ (xs : List (V O)), (∀ x ∈ xs, ∀ t, parts x t = (t, .ok [])) → xs ≠ [] →
     travJoinpath d parts fuel self xs s = (s, .error (mkE0 "StopIteration"))) ∧
   (∀ x rest s1 target cur s2 e, chainNext parts [] (x :: rest) s = (s1, .ok (some (target, cur, rest))) →
@@ -133,7 +140,27 @@ def JoinpathRules : Prop :=
     (∀ s1 t s2 nm s3, d.next it s = (s1, .ok (some t)) → d.getattr t "name" s1 = (s2, .ok nm) →
       eqTest d nm target s2 = (s3, .ok false) →
       findMatch d target it (n + 1) s = findMatch d target it n s3)) ∧
-  (∀ child, travTruediv d self child s = callm d self "joinpath" [child] [] s)
+  (∀ child, travTruediv d self child s = callm d self "joinpath" [child] [] s) ∧
+  ((∀ p cur rest, chainNext parts (p :: cur) rest s = (s, .ok (some (p, cur, rest)))) ∧
+   (∀ x rest s1 ps, parts x s = (s1, .ok ps) →
+      chainNext parts [] (x :: rest) s = chainNext parts ps rest s1) ∧
+   (∀ cur, chainRest parts cur [] s = (s, .ok cur)) ∧
+   (∀ cur x rest s1 e, parts x s = (s1, .error e) →
+      chainRest parts cur (x :: rest) s = (s1, if e.isA "StopIteration" then .ok cur else .error e)) ∧
+   (∀ cur x rest s1 ps s2 e, parts x s = (s1, .ok ps) → chainRest parts ps rest s1 = (s2, .error e) →
+      chainRest parts cur (x :: rest) s = (s2, .error e)) ∧
+   (∀ cur x rest s1 ps s2 r, parts x s = (s1, .ok ps) → chainRest parts ps rest s1 = (s2, .ok r) →
+      chainRest parts cur (x :: rest) s = (s2, .ok (cur ++ r))))
+
+theorem chainNext_nil_cons (parts : PartsFn S O) (x : V O) (rest : List (V O)) (s : S) :
+    chainNext parts [] (x :: rest) s = (match parts x s with
+      | (s1, .error e) => if e.isA "StopIteration" then (s1, .ok none) else (s1, .error e)
+      | (s1, .ok ps) => chainNext parts ps rest s1) := by
+  rw [chainNext]; rfl
+
+theorem chainNext_nil_nil (parts : PartsFn S O) (s : S) :
+    chainNext parts [] [] s = (s, .ok none) := by
+  rw [chainNext]; rfl
 
 theorem chainNext_empty (parts : PartsFn S O) :
     ∀ (xs : List (V O)) (s : S), (∀ x ∈ xs, ∀ t, parts x t = (t, .ok [])) →
@@ -149,8 +176,10 @@ theorem joinpathRules_proven : JoinpathRules (S := S) (O := O) := by
   refine ⟨rfl, fun x rest s1 e h => ?_, fun xs hall hne => ?_,
     fun x rest s1 target cur s2 e h h2 => ?_, fun x rest s1 target cur rest' s2 c s3 e h h2 h3 => ?_,
     fun x rest s1 target cur rest' s2 c s3 it h h2 h3 => ⟨?_, ?_, ?_, ?_, ?_, ?_⟩,
-    fun target it n => ⟨?_, ?_, ?_, ?_, ?_⟩, fun _ => rfl⟩
-  · simp [travJoinpath, chainNext, h]
+    fun target it n => ⟨?_, ?_, ?_, ?_, ?_⟩, fun _ => rfl,
+    ⟨fun p cur rest => ?_, fun x rest s1 ps h => ?_, fun cur => ?_, fun cur x rest s1 e h => ?_,
+     fun cur x rest s1 ps s2 e h h2 => ?_, fun cur x rest s1 ps s2 r h h2 => ?_⟩⟩
+  · by_cases hA : e.isA "StopIteration" = true <;> simp [travJoinpath, chainNext_nil_cons, h, hA]
   · cases xs with
     | nil => exact absurd rfl hne
     | cons x rest => simp [travJoinpath, chainNext_empty parts (x :: rest) s hall]
@@ -168,6 +197,12 @@ theorem joinpathRules_proven : JoinpathRules (S := S) (O := O) := by
     by_cases hA : e.isA "StopIteration" = true <;> simp [findMatch, genGuard, catchC, h, h2, hA]
   · intro s1 t s2 nm s3 h h2 h3; simp [findMatch, genGuard, catchC, h, h2, h3]
   · intro s1 t s2 nm s3 h h2 h3; simp [findMatch, genGuard, catchC, h, h2, h3]
+  · simp [chainNext]
+  · rw [chainNext]; simp [h]
+  · simp [chainRest]
+  · by_cases hA : e.isA "StopIteration" = true <;> simp [chainRest, h, hA]
+  · simp [chainRest, h, h2]
+  · simp [chainRest, h, h2]
 
 /-- The default `TraversableResources` methods (`abc.py:179-189`): `open_resource(resource)`
 is `self.files().joinpath(resource).open('rb')`; `is_resource(path)` is
@@ -229,9 +264,9 @@ theorem joinpathNoStopIteration_refuted :
   intro h
   let d : D Unit Unit := ⟨fun _ _ => pure .none, fun _ _ _ => pure .none,
     fun _ => pure true, fun v => pure v, fun _ => pure none,
-    fun _ => pure [], fun _ _ => pure .none, fun _ => pure []⟩
+    fun _ => pure [], fun _ _ => pure .none, fun _ => pure [], fun _ _ => pure none⟩
   have := h d (fun _ => pure []) 1 .none [.str []] () ()
-    (mkE0 "StopIteration") (by simp [travJoinpath, chainNext])
+    (mkE0 "StopIteration") (by simp [travJoinpath, chainNext_nil_cons, chainNext_nil_nil])
   exact this rfl
 
 end PyLean.ImportSys.Rsrc
