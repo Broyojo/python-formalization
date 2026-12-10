@@ -19,6 +19,7 @@ import builtins
 import ctypes
 import importlib
 import importlib.machinery
+import importlib.util
 import sys
 import types
 import warnings
@@ -140,7 +141,9 @@ def add_init(d):
     for a in d.get("attrs", []):
         setattr(m, a, 1)
     s = d.get("spec")
-    if s is not None:
+    if s == "absent":
+        del m.__spec__
+    elif s is not None:
         sp = importlib.machinery.ModuleSpec(s["name"], None, is_package=s["pkg"])
         sp._initializing = s["init"]
         m.__spec__ = sp
@@ -206,11 +209,19 @@ def outcome(val_, res, warns, before, lazy, kind=None):
             v = {"ok": {"spec": enc_spec_obj(res),
                         "modspec": res is vars(m).get("__spec__")
                         if isinstance(m, types.ModuleType) else False}}
+    elif val_ == "ok" and kind == "str":
+        v = {"ok": {"str": res}}
     elif val_ == "ok":
         v = {"ok": "NULL" if res is _NULL else ref(res)}
     else:
         e = res
-        v = {"exc": type(e).__name__, "msg": str(e),
+        msg = str(e)
+        # The model does not render module_getattro's message (Objects/moduleobject.c:
+        # 1410-1515 has several forms); it writes "~module has no attribute '__spec__'".
+        if (type(e) is AttributeError and msg.startswith("module ")
+                and msg.endswith(" has no attribute '__spec__'")):
+            msg = "~module has no attribute '__spec__'"
+        v = {"exc": type(e).__name__, "msg": msg,
              "name": e.name if isinstance(e, ImportError) else None}
     return {"val": v, "warns": [[w.category.__name__, str(w.message)] for w in warns],
             "modules": [[k, ref(m)] for k, m in entries], "objs": [enc_mod(o, ref) for o in order],
@@ -283,6 +294,29 @@ def run_python(case):
                 elif case["fn"] == "findspec":
                     kind = "spec"
                     res = _bs._find_spec(name, None)
+                elif case["fn"] == "ufind":
+                    kind = "spec"
+                    res = importlib.util.find_spec(name, val(case["package"]))
+                elif case["fn"] == "ufsfp":
+                    kind = "spec"
+                    res = importlib.util._find_spec_from_path(name)
+                elif case["fn"] == "impmod":
+                    res = importlib.import_module(name, val(case["package"]))
+                elif case["fn"] == "uresolve":
+                    kind = "str"
+                    res = importlib.util.resolve_name(name, val(case["package"]))
+                elif case["fn"] == "machga":
+                    # The two globals hold the same list (BYTECODE_SUFFIXES,
+                    # _bootstrap_external.py:237); distinct stand-ins show which is read.
+                    kind = "str"
+                    mach = importlib.machinery
+                    saved = mach._DEBUG_BYTECODE_SUFFIXES, mach._OPTIMIZED_BYTECODE_SUFFIXES
+                    mach._DEBUG_BYTECODE_SUFFIXES, mach._OPTIMIZED_BYTECODE_SUFFIXES = \
+                        ["debug"], ["optimized"]
+                    try:
+                        res = mach.__getattr__(name)[0]
+                    finally:
+                        mach._DEBUG_BYTECODE_SUFFIXES, mach._OPTIMIZED_BYTECODE_SUFFIXES = saved
                 elif case["fn"] == "fromlist":
                     res = _bs._handle_fromlist(
                         sys.modules[case["key"]], [val(x) for x in case["fromlist"]],
@@ -2369,7 +2403,26 @@ def gen_boot(rng):
     return gen_load(rng)
 
 
+def heap_env(rng):
+    init = []
+    for k in POOL:
+        if rng.random() < 0.25:
+            init.append([k, g_init_mod(rng, k)])
+    rng.shuffle(init)
+    if rng.random() < 0.03:
+        meta = None
+    else:
+        meta = []
+        for _ in range(rng.choice([0, 1, 1, 2, 2, 3])):
+            rules = [g_rule(rng, n) for n in POOL + ["zq.x", ""] if rng.random() < 0.6]
+            meta.append({"fs": rng.random() < 0.9, "rules": rules})
+    lazy = [n for n in POOL + ["zq.x"] if rng.random() < 0.15]
+    return init, meta, lazy
+
+
 def gen_case(rng):
+    if rng.random() < 0.25:
+        return gen_util_heap(rng, *heap_env(rng))
     if rng.random() < 0.2:
         return gen_ext3(rng)
     if rng.random() < 0.25:
@@ -2389,19 +2442,7 @@ def gen_case(rng):
         return gen_pyc(rng)
     if r < 0.6:
         return gen_cache(rng)
-    init = []
-    for k in POOL:
-        if rng.random() < 0.25:
-            init.append([k, g_init_mod(rng, k)])
-    rng.shuffle(init)
-    if rng.random() < 0.03:
-        meta = None
-    else:
-        meta = []
-        for _ in range(rng.choice([0, 1, 1, 2, 2, 3])):
-            rules = [g_rule(rng, n) for n in POOL + ["zq.x", ""] if rng.random() < 0.6]
-            meta.append({"fs": rng.random() < 0.9, "rules": rules})
-    lazy = [n for n in POOL + ["zq.x"] if rng.random() < 0.15]
+    init, meta, lazy = heap_env(rng)
     fn = rng.choice(["c", "c", "py", "py", "getmodule", "lazysub", "fromlist", "findspec"])
     if fn in ("getmodule", "lazysub", "findspec"):
         return {"mod": "importsys", "fn": fn, "init": init, "meta": meta, "lazy": lazy,
@@ -2432,6 +2473,30 @@ def gen_case(rng):
         fromlist = [rng.choice(ATTRS + ["*", 3, "zz"]) for _ in range(rng.randint(1, 3))]
     return {"mod": "importsys", "fn": fn, "init": init, "meta": meta, "name": name, "lazy": lazy,
             "globals": g_globals(rng), "fromlist": fromlist, "level": level}
+
+
+# --- importlib.util / import_module / machinery.__getattr__ (ImportSys/Util.lean) ----------
+
+UREL_NAMES = POOL + ["", ".", "..", "...", ".a", "..a", ".zq", "..zq.a", ".a.b", "zq.x", "a",
+                     "..x", ".zq."]
+UPKGS = ["zq", "zq.a", "zq.a.c", "", None, 0, 3, "zq.", ".zq", "zq..a", {"ns0": True},
+         {"ns": "zq"}]
+MACH_NAMES = ["DEBUG_BYTECODE_SUFFIXES", "OPTIMIZED_BYTECODE_SUFFIXES", "BYTECODE_SUFFIXES",
+              "debug_bytecode_suffixes", "x", "", 5, None, {"ns0": True}]
+
+
+def gen_util_heap(rng, init, meta, lazy):
+    fn = rng.choice(["ufind", "ufind", "ufsfp", "impmod", "impmod", "uresolve", "machga"])
+    for _, d in init:
+        if d is not None and rng.random() < 0.25:
+            d["spec"] = "absent"
+    base = {"mod": "importsys", "fn": fn, "init": init, "meta": meta, "lazy": lazy}
+    if fn == "ufsfp":
+        return {**base, "name": rng.choice(POOL + ["zq.x", ""])}
+    if fn == "machga":
+        return {**base, "name": rng.choice(MACH_NAMES)}
+    name = rng.choice(UREL_NAMES) if rng.random() < 0.95 else rng.choice([5, None])
+    return {**base, "name": name, "package": rng.choice(UPKGS)}
 
 
 if __name__ == "__main__":

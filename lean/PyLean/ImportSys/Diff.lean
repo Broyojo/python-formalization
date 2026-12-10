@@ -9,6 +9,7 @@ import PyLean.ImportSys.BootRestDiff
 import PyLean.ImportSys.ExtDiff
 import PyLean.ImportSys.ExtDiff2
 import PyLean.ImportSys.ExtRestDiff
+import PyLean.ImportSys.Util
 
 /-!
 Differential-testing handler for the import system (`"mod": "importsys"`). A case sets up
@@ -190,7 +191,7 @@ def addInit (j : Json) : M (Option Nat) := do
   let all := if (get "all").isNull then none else (getVals (get "all")).toOption
   let attrs := ((get "attrs").getArr?.toOption.getD #[]).toList.filterMap (·.getStr?.toOption)
   let sj := get "spec"
-  let spec ← if sj.isNull then pure SpecAttr.none else do
+  let spec ← if sj.isNull then pure SpecAttr.none else if sj == toJson "absent" then pure SpecAttr.absent else do
     let sname := ((sj.getObjVal? "name").toOption.bind (·.getStr?.toOption)).getD ""
     let pkg := ((sj.getObjVal? "pkg").toOption.bind (·.getBool?.toOption)).getD false
     let init := ((sj.getObjVal? "init").toOption.bind (·.getBool?.toOption)).getD false
@@ -270,6 +271,7 @@ found (`none` is `None`). -/
 inductive Ret where
   | mod (v : Option (Option Nat))
   | spec (s : Option Nat)
+  | str (s : String)
 
 def encOutcome (name : String) (r : Res Ret) : Json :=
   let h := r.heap
@@ -279,6 +281,7 @@ def encOutcome (name : String) (r : Res Ret) : Json :=
     | .ok (.mod none) => Json.mkObj [("ok", toJson "NULL")]
     | .ok (.mod (some v)) => Json.mkObj [("ok", encRef order v)]
     | .ok (.spec none) => Json.mkObj [("ok", .null)]
+    | .ok (.str s) => Json.mkObj [("ok", Json.mkObj [("str", toJson s)])]
     | .ok (.spec (some s)) =>
       let modspec := match h.get? name with
         | some (some m) => (h.mod m).spec == SpecAttr.spec s
@@ -339,6 +342,19 @@ def run (fn : String) (j : Json) : Except String Json := do
     | "getmodule" => pure (Ret.mod <$> pyImportGetModule nameS)
     | "lazysub" => pure ((Ret.mod ∘ some) <$> findAndLoadLazySubmodule env (pyKnot env diffFuel) nameS)
     | "findspec" => pure (Ret.spec <$> findSpec env nameS none)
+    | "ufind" =>
+      let pkg ← getVal (← j.getObjVal? "package")
+      pure (Ret.spec <$> utilFindSpec env diffFuel name pkg)
+    | "ufsfp" => pure (Ret.spec <$> findSpecFromPath env nameS none)
+    | "impmod" =>
+      let pkg ← getVal (← j.getObjVal? "package")
+      pure ((Ret.mod ∘ some) <$> importModule env diffFuel name pkg)
+    | "uresolve" =>
+      let pkg ← getVal (← j.getObjVal? "package")
+      pure (Ret.str <$> utilResolveName name pkg)
+    | "machga" =>
+      pure ((fun a => Ret.str (match a with | .debug => "debug" | .optimized => "optimized"))
+        <$> machineryGetattr name)
     | "fromlist" =>
       let key ← (← j.getObjVal? "key").getStr?
       let fl ← getVals (← j.getObjVal? "fromlist")
