@@ -9,7 +9,7 @@ status: new
 summary: |
   walk_packages (Lib/pkgutil.py:40-94) filters each package's __path__ with
   `path = [p for p in path if not seen(p)]` (:92) under the comment "don't traverse path items
-  we've seen before" (:91). `seen` is a nested function `def seen(p, m={})` (:67-70): its
+  we've seen before" (:91). `seen` is a nested function `def seen(p, m={})` (:69-72): its
   default dict is created each time the `def` statement runs, i.e. once per call of
   walk_packages, and the recursion `yield from walk_packages(path, info.name+'.', onerror)`
   (:94) is a new call. So every recursion level starts with an empty `seen`, and an item seen
@@ -62,7 +62,7 @@ promised_by: |
   undisputed invariant (a walk over a finite set of directories terminates); gh-127318, where a
   core developer calls seen the recursion guard.
 cause: |
-  Lib/pkgutil.py:67-70: `def seen(p, m={})` is nested in walk_packages, so m is created per
+  Lib/pkgutil.py:69-72: `def seen(p, m={})` is nested in walk_packages, so m is created per
   call; :94 recurses through a new call, which gets a new m.
 possible_fix: |
   Pass the seen set down the recursion: give walk_packages a private helper that takes the
