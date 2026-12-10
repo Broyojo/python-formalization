@@ -1,0 +1,11 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/importlib/resources/simple.py	21	SimpleReader.package	FAITHFUL	-	-	-	no-behaviour applies: an abstractmethod whose body is only its docstring.
+Lib/importlib/resources/simple.py	27	SimpleReader.children	FAITHFUL	-	-	-	no-behaviour applies: an abstractmethod whose body is only its docstring.
+Lib/importlib/resources/simple.py	34	SimpleReader.resources	FAITHFUL	-	-	-	no-behaviour applies: an abstractmethod whose body is only its docstring.
+Lib/importlib/resources/simple.py	40	SimpleReader.open_binary	FAITHFUL	-	-	-	no-behaviour applies: an abstractmethod whose body is only its docstring.
+Lib/importlib/resources/simple.py	58	ResourceContainer.is_dir	FAITHFUL	-	-	-	trivial applies: `return True` (:59), a constant.
+Lib/importlib/resources/simple.py	61	ResourceContainer.is_file	FAITHFUL	-	-	-	trivial applies: `return False` (:62), a constant.
+Lib/importlib/resources/simple.py	69	ResourceContainer.open	FAITHFUL	-	-	-	trivial applies: the constant raise IsADirectoryError() (:70), no branch.
+Lib/importlib/resources/simple.py	82	ResourceHandle.is_file	FAITHFUL	-	-	-	trivial applies: `return True` (:83), a constant.
+Lib/importlib/resources/simple.py	85	ResourceHandle.is_dir	FAITHFUL	-	-	-	trivial applies: `return False` (:86), a constant.
+Lib/importlib/resources/simple.py	94	ResourceHandle.joinpath	FAITHFUL	-	-	-	trivial applies: the constant raise RuntimeError("Cannot traverse into a resource") (:95), no branch.
