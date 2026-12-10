@@ -5,6 +5,7 @@
 Every case logs the Python-level callbacks it runs, in order; the outcome is
 {"ok": {"log": [...], "val": v}} or {"ok": {"log": [...], "exc": cls, "msg": m}}.
 """
+import os
 import pathlib
 import zipimport
 
@@ -118,9 +119,10 @@ import importlib.resources._adapters as _rad
 import importlib.resources._common as _rcom
 import importlib.resources.readers as _rrd
 import importlib.resources.simple as _rsim
+import importlib.resources._itertools as _rit
 from importlib.resources.abc import TraversalError
 
-EXC = {"ValueError": ValueError, "AttributeError": AttributeError, "KeyError": KeyError,
+EXC = {"TypeError": TypeError, "ValueError": ValueError, "AttributeError": AttributeError, "KeyError": KeyError,
        "TraversalError": TraversalError, "StopIteration": StopIteration,
        "FileNotFoundError": FileNotFoundError, "RuntimeError": RuntimeError,
        "IsADirectoryError": IsADirectoryError, "NotADirectoryError": NotADirectoryError,
@@ -153,6 +155,10 @@ def enc(v):
         return f"zipreader({enc(v.prefix)},{enc(v.archive)})"
     if issubclass(type(v), _rsim.ResourceHandle):
         return f"rh({enc(v.parent)},{enc(v.name)})"
+    if issubclass(type(v), _rrd.MultiplexedPath):
+        return "mplex(" + ",".join(enc(x) for x in v._paths) + ")"
+    if type(v) is _rrd.NamespaceReader:
+        return f"nsreader({enc(v.path)})"
     if type(v) is _rsim.ResourceContainer:
         return f"rc({enc(v.reader)})"
     if isinstance(v, Obj):
@@ -183,7 +189,7 @@ def val(j):
     if "t" in j:
         return tuple(val(x) for x in j["t"])
     if "c" in j:
-        return SSub
+        return SSub if j["c"] == "strsub" else EXC[j["c"]]
     if "i" in j:
         return j["i"]
     return OBJS[j["o"]]
@@ -278,7 +284,19 @@ class Obj:
         LOG.append(f"eq:o{i}:{enc(other)}")
         return run_out(s.get("eq"), lambda: False)
 
-    __hash__ = object.__hash__
+    def __hash__(self):
+        s, i = object.__getattribute__(self, "s"), object.__getattribute__(self, "i")
+        if "hash" not in s:
+            return 1000000 + i
+        LOG.append(f"hash:o{i}")
+        return run_out(s["hash"], None)
+
+    def __repr__(self):
+        s, i = object.__getattribute__(self, "s"), object.__getattribute__(self, "i")
+        if "repr" not in s:
+            return object.__repr__(self)
+        LOG.append(f"repr:o{i}")
+        return run_out(s["repr"], None)
 
     def __enter__(self):
         s, i = object.__getattribute__(self, "s"), object.__getattribute__(self, "i")
@@ -614,6 +632,14 @@ class RHnp(RHn):
         return run_out(ENV.get("PAR"), lambda: object.__getattribute__(self, "_p"))
 
 
+class MPx(_rrd.MultiplexedPath):
+    """`iterdir()` is `OBJS[K].iterdir()` (the model's `mpxD`)."""
+    K = 0
+
+    def iterdir(self):
+        return OBJS[MPx.K].iterdir()
+
+
 class Plain:
     pass
 
@@ -697,6 +723,23 @@ def run_rd(case):
                 object.__setattr__(h, "_p", a[0])
                 object.__setattr__(h, "_n", a[1])
             return h.open(*a[2:], **ckw)
+        if op == "rm_dups":
+            return list(_rrd.remove_duplicates(a[0]))
+        if op == "mp_init":
+            return _rrd.MultiplexedPath(*a)
+        if op == "mp_iterdir":
+            m = object.__new__(_rrd.MultiplexedPath)
+            m._paths = list(a)
+            return list(m.iterdir())
+        if op == "mp_join":
+            MPx.K = case["k"]
+            m = object.__new__(MPx)
+            m._paths = list(a)
+            return m.joinpath(*[val(x) for x in case.get("desc", [])])
+        if op == "ns_init":
+            return _rrd.NamespaceReader(a[0])
+        if op == "only":
+            return _rit.only(*a, **ckw)
         if op == "rh_init":
             return [RHd, RHp, RHs][case["k"] % 3](*a, **ckw)
         if op == "io_wrapper":
@@ -723,7 +766,10 @@ def run_rd(case):
     try:
         res = {"val": enc(thunk())}
     except Exception as e:
-        res = {"exc": type(e).__name__, "args": [enc(x) for x in e.args]}
+        args = e.args
+        if isinstance(e, TypeError) and str(e).startswith("'<' not supported"):
+            args = ("~sort",)
+        res = {"exc": type(e).__name__, "args": [enc(x) for x in args]}
     return {"ok": {"log": list(LOG), "res": res}}
 
 
@@ -920,12 +966,121 @@ def gen_rd(rng):
     return case
 
 
+MX_OPS = ["rm_dups", "mp_init", "mp_iterdir", "mp_iterdir", "mp_join", "ns_init", "only"]
+MX_NAMES = ["a", "b", "c"]
+
+
+def mx_obj(rng, n):
+    """A scripted object that may also hash (colliding small values), compare and repr."""
+    sc = rd_obj(rng, n)
+    if rng.random() < 0.5:
+        sc["hash"] = {"v": {"i": rng.choice([0, 0, 1, -1, -2, 5])}} if rng.random() < 0.9 \
+            else {"r": rng.choice(RD_EXC)}
+    if rng.random() < 0.6:
+        r = rng.random()
+        sc["eq"] = {"v": rng.random() < 0.4} if r < 0.8 else \
+            {"r": rng.choice(RD_EXC)} if r < 0.9 else {"v": {"o": rng.randrange(n)}}
+    if rng.random() < 0.5:
+        sc["repr"] = {"v": {"s": "R" + str(rng.randrange(3))}} if rng.random() < 0.85 \
+            else {"r": rng.choice(RD_EXC)}
+    return sc
+
+
+def gen_mx(rng):
+    n = 9
+    objs = [mx_obj(rng, n) for _ in range(n)]
+    objs.append({"call": {"v": True}})    # 9: is_dir() true
+    objs.append({"call": {"v": False}})   # 10: is_dir() false
+    op = rng.choice(MX_OPS)
+    case = {"mod": "importsys", "fn": "rd", "objs": objs, "op": op, "rm": 0, "env": {},
+            "shash": [[t, hash(t)] for t in sorted(set(MX_NAMES + RD_STRS))]}
+    env = case["env"]
+
+    def ref():
+        r = rng.random()
+        return {"o": rng.randrange(1, n)} if r < 0.8 else {"s": rng.choice(MX_NAMES)}
+
+    def dirattr(o):
+        r = rng.random()
+        objs[o]["a"]["is_dir"] = {"v": {"o": 9}} if r < 0.75 else {"v": {"o": 10}} if r < 0.9 \
+            else rd_out(rng, n, 0.5, strs=False)
+    for o in range(1, n):
+        if rng.random() < 0.85:
+            dirattr(o)
+    env["P"] = {"v": {"o": rng.randrange(1, n)}} if rng.random() < 0.9 else rd_out(rng, n, 0.5, False)
+    env["Z"] = {"v": {"o": rng.randrange(1, n)}} if rng.random() < 0.5 else rd_out(rng, n, 0.5, False)
+    if op == "rm_dups":
+        objs[0]["items"] = [{"v": ref()} if rng.random() < 0.93 else {"r": rng.choice(RD_EXC)}
+                            for _ in range(rng.randint(0, 9))]
+        if rng.random() < 0.05:
+            objs[0].pop("items")
+        case["args"] = [{"o": 0}]
+    elif op == "mp_init":
+        case["args"] = [ref() for _ in range(rng.choice([0, 1, 2, 3, 4, 6, 7, 8]))]
+    elif op in ("mp_iterdir", "mp_join"):
+        k = rng.choice([0, 1, 1, 2, 2, 3]) if op == "mp_iterdir" else rng.choice([0, 1, 1, 2])
+        for j in range(3):
+            objs.append({"call": {"v": {"o": 14 + j}}} if rng.random() < 0.93 else {"call": rd_out(rng, n, 1.0)})
+        for j in range(3):
+            items = [{"v": {"o": rng.randrange(3, n)}} if rng.random() < 0.95 else {"r": rng.choice(RD_EXC)}
+                     for _ in range(rng.choice([0, 1, 2, 2, 3, 4]))]
+            objs.append({"items": items})
+        for c in range(3, n):
+            r = rng.random()
+            objs[c]["a"]["name"] = {"v": {"s": rng.choice(MX_NAMES)}} if r < 0.9 else \
+                {"v": None} if r < 0.93 else {"r": rng.choice(RD_EXC)}
+        if op == "mp_iterdir":
+            for j in range(k):
+                objs[j]["a"]["iterdir"] = {"v": {"o": 11 + j}}
+            case["args"] = [{"o": j} for j in range(k)]
+        else:
+            objs[2]["a"]["iterdir"] = {"v": {"o": 11}}
+            case["k"] = 2
+            case["args"] = [{"o": j} for j in range(k)]
+            case["desc"] = [{"s": rng.choice(["a", "b", "a/b", "c", "x"])}
+                            for _ in range(rng.choice([0, 1, 1, 2]))]
+    elif op == "ns_init":
+        r = rng.random()
+        objs[0]["str"] = {"v": {"s": rng.choice(["_NamespacePath(['/x'])", "NamespacePath", "x", ""])}} \
+            if r < 0.93 else {"r": rng.choice(RD_EXC)}
+        objs[0]["items"] = [{"v": {"s": rng.choice(RD_STRS)}} if rng.random() < 0.93
+                            else {"r": rng.choice(RD_EXC)} for _ in range(rng.randint(0, 3))]
+        objs[0].pop("cls", None)
+        case["args"] = [{"o": 0}]
+    elif op == "only":
+        objs[0]["items"] = [{"v": rng.choice([{"o": rng.randrange(1, n)}, {"o": rng.randrange(1, n)}, None, True])}
+                            if rng.random() < 0.93 else {"r": rng.choice(RD_EXC)}
+                            for _ in range(rng.choice([0, 1, 1, 2, 2, 3]))]
+        for o in range(1, n):
+            objs[o]["repr"] = {"v": {"s": f"R{o}"}} if rng.random() < 0.9 else {"r": rng.choice(RD_EXC)}
+        tl = [None, {"c": "TypeError"}, {"c": "KeyError"}, {"o": rng.randrange(1, n)}]
+        args = [{"o": 0}]
+        kw = []
+        r = rng.random()
+        if r < 0.3:
+            args.append(rng.choice([None, {"s": "dflt"}, {"o": rng.randrange(1, n)}]))
+            if rng.random() < 0.5:
+                args.append(rng.choice(tl))
+        elif r < 0.6:
+            kw = [[k, rng.choice(tl) if k == "too_long" else {"s": "dflt"}]
+                  for k in rng.sample(["default", "too_long"], rng.choice([1, 2]))]
+        elif r < 0.65:
+            kw = [["iterable", None]]
+        case["args"] = args
+        case["kw"] = kw
+    return case
+
+
 def gen_res(rng):
+    if os.environ.get("RES_ONLY") == "mx":
+        return gen_mx(rng)
     r = rng.random()
-    if r < 0.2:
+    if r < 0.15:
         return gen_zrepr(rng)
-    if r < 0.6:
+    if r < 0.45:
         return gen_rd(rng)
+    if r < 0.75:
+        return gen_mx(rng)
     return gen_rf(rng)
 
 

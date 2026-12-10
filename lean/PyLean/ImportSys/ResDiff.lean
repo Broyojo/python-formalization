@@ -3,6 +3,7 @@ import PyLean.ImportSys.ZipDiff
 import PyLean.ImportSys.ZipReprObj
 import PyLean.ImportSys.ResKnot
 import PyLean.ImportSys.ResReaders
+import PyLean.ImportSys.ResMplex
 
 /-!
 Differential-testing handler for `zipimporter.__repr__` over arbitrary attribute values
@@ -103,6 +104,8 @@ partial def encV : V Nat → String
   | .resHandle par nm => s!"rh({encV par},{encV nm})"
   | .resCont r => s!"rc({encV r})"
   | .clsAttr _ a => "clsattr:" ++ a
+  | .mplex ps => "mplex(" ++ ",".intercalate (ps.map encV) ++ ")"
+  | .nsReader p => s!"nsreader({encV p})"
   | v => v.tname
 
 def encKw (kw : List (String × V Nat)) : String :=
@@ -398,6 +401,84 @@ def rhD (d : D RS Nat) (env : Json) (k : Nat) : D RS Nat :=
       else d.getattr v a
     | _ => d.getattr v a }
 
+/-- The externals of `ResMplex.lean` over the scripted objects: `__hash__` of an object with a
+`"hash"` entry is logged (`hash:o<i>`) and scripted (`-1` read as `-2`), else its identity hash
+(`1000000 + i`, as the Python side's default); the
+`is` test is the object number; a `str` hashes as the Python process did (the case's `shash`); `list.sort` on keys that are not all `str` meets an object
+without `__lt__` or `None` and raises (`TypeError`, its message normalised to `~sort` on both
+sides); `raise C` of an exception class raises `C()`, of anything else `TypeError`. -/
+def scriptM (objs : Array Json) (shash : List (UStr × Int)) : MX RS Nat where
+  hash v := match v with
+    | .obj o => match field objs o "hash" with
+      | some h => do
+        logR s!"hash:o{o}"
+        let r ← runOut (some h) (pure .none)
+        match r with
+        | .int i => pure (if i = -1 then -2 else i)
+        | _ => RE.raise (mkE "TypeError" "__hash__ method should return an integer")
+      | none => pure (1000000 + o)
+    | .str t => pure ((shash.lookup t).getD 0)
+    | .none => pure 7777777
+    | .bool b => pure (if b then 1 else 0)
+    | .int i => pure (if i = -1 then -2 else i)
+    | _ => pure 9999999
+  isId a b := match a, b with
+    | .obj x, .obj y => x == y
+    | .none, .none => true
+    | .bool x, .bool y => x == y
+    | _, _ => false
+  sortRest _ := RE.raise (mkE "TypeError" "~sort")
+  raiseObj v := match v with
+    | .cls c => pure (mkE0 c)
+    | _ => pure (mkE "TypeError" "exceptions must derive from BaseException")
+  resolveOther _ := RE.raise (mkE "RuntimeError" "~resolve")
+
+/-- `repr()` of the scripted values: an object with a `"repr"` entry logs `repr:o<i>` and runs it. -/
+def reprD (objs : Array Json) (d : D RS Nat) : D RS Nat :=
+  { d with repr := fun v => match v with
+    | .obj o => match field objs o "repr" with
+      | some j => do
+        logR s!"repr:o{o}"
+        let r ← runOut (some j) (pure .none)
+        match r with
+        | .str t => pure t
+        | _ => RE.raise (mkE "TypeError" "__repr__ returned non-string")
+      | none => pure (u "~")
+    | .none => pure (u "None")
+    | .bool b => pure (u (if b then "True" else "False"))
+    | .str t => pure (u "'" ++ t ++ u "'")
+    | _ => pure (u "~") }
+
+/-- `MultiplexedPath` subclass `MPx` of the `mp_join` cases: `iterdir()` is `OBJS[k].iterdir()`. -/
+def mpxD (d : D RS Nat) (k : Nat) : D RS Nat :=
+  { d with
+    getattr := fun v a => match v with
+      | .mplex _ => if a == "iterdir" then pure (.bound v a) else d.getattr v a
+      | _ => d.getattr v a
+    call := fun f args kw => match f with
+      | .bound (.mplex _) "iterdir" => callm d (.obj k) "iterdir" []
+      | _ => d.call f args kw }
+
+/-- `PurePosixPath(t).parts` for the relative descendants the cases use (`a`, `a/b`). -/
+def simpleParts : PartsFn RS Nat := fun v => match v with
+  | .str t => pure (((t.splitOn 47).filter (fun p => p ≠ [] ∧ p ≠ [46])).map .str)
+  | _ => RE.raise (mkE "TypeError" "~parts")
+
+def drainOd (d : D RS Nat) (M : MX RS Nat) : Nat → OIt Nat → List (V Nat) → R RS Nat (List (V Nat))
+  | 0, _, _ => RE.raise fuelE
+  | n + 1, it, acc => do
+    match ← pyNext (odIterNext d M it) with
+    | none => pure acc
+    | some (k, it1) => drainOd d M n it1 (acc ++ [k])
+
+def drainMp (d : D RS Nat) (X : Ext RS Nat) (M : MX RS Nat) :
+    Nat → List (V Nat) → R (RS × GB Nat) Nat (List (V Nat))
+  | 0, _ => RE.raise fuelE
+  | n + 1, acc => do
+    match ← pyNext (mpIterNext d X M 60) with
+    | none => pure acc
+    | some v => drainMp d X M n (acc ++ [v])
+
 def runRd (j : Json) : Except String Json := do
   let objs ← (← j.getObjVal? "objs").getArr?
   let env := (j.getObjVal? "env").toOption.getD (Json.mkObj [])
@@ -406,6 +487,12 @@ def runRd (j : Json) : Except String Json := do
   let T := scriptT objs env rm
   let d := knot X T 40
   let C := X.cm
+  let shash : List (UStr × Int) := (((j.getObjVal? "shash").toOption.bind (·.getArr?.toOption)).getD #[]).toList.filterMap fun p =>
+    match (p.getArrVal? 0).toOption.bind (·.getStr?.toOption), (p.getArrVal? 1).toOption.bind (·.getInt?.toOption) with
+    | some t, some h => some (u t, h)
+    | _, _ => none
+  let M := scriptM objs shash
+  let dR := reprD objs d
   let op ← (← j.getObjVal? "op").getStr?
   let a : List (V Nat) :=
     (((j.getObjVal? "args").toOption.bind (·.getArr?.toOption)).getD #[]).toList.map jVal
@@ -441,6 +528,20 @@ def runRd (j : Json) : Except String Json := do
       | v => pure v
     | "tr_files" => travReaderFiles
     | "rh_open" => rhOpenCall (rhD d env k) T (.resHandle a0 a1) (a.drop 2) kw
+    | "rm_dups" => do
+      let it ← removeDuplicates dR M 60 a0
+      let xs ← drainOd dR M 60 it []
+      pure (.tup xs)
+    | "mp_init" => mplexInit dR T M 60 a
+    | "mp_iterdir" => fun s => match mpIterdir dR M 60 a s with
+      | (s1, .error e) => (s1, .error e)
+      | (s1, .ok g) => match drainMp dR T M 60 [] (s1, g) with
+        | ((s2, _), .ok xs) => (s2, .ok (.tup xs))
+        | ((s2, _), .error e) => (s2, .error e)
+    | "mp_join" => mplexJoinpath (mpxD dR k) simpleParts 60 (.mplex a) a
+        ((((j.getObjVal? "desc").toOption.bind (·.getArr?.toOption)).getD #[]).toList.map jVal)
+    | "ns_init" => nsReaderInit dR T M 60 a0
+    | "only" => onlyCall dR M a kw
     | "rh_init" =>
       let setter : SetSlot RS Nat := .desc (fun v => do
         logR s!"set:name:{encV v}"
