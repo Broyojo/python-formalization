@@ -2,30 +2,30 @@ file	line	endline	name	signature	status	entry	note
 Lib/importlib/_bootstrap.py	23	27	_object_name	_object_name(obj)	todo		
 Lib/importlib/_bootstrap.py	40	45	_wrap	_wrap(new, old)	todo		
 Lib/importlib/_bootstrap.py	48	49	_new_module	_new_module(name)	todo		
-Lib/importlib/_bootstrap.py	64	94	_WeakValueDictionary.__init__	__init__(self)	todo		
-Lib/importlib/_bootstrap.py	96	99	_WeakValueDictionary.clear	clear(self)	todo		
-Lib/importlib/_bootstrap.py	101	109	_WeakValueDictionary._commit_removals	_commit_removals(self)	todo		
-Lib/importlib/_bootstrap.py	111	122	_WeakValueDictionary.get	get(self, key, default=None)	todo		
-Lib/importlib/_bootstrap.py	124	135	_WeakValueDictionary.setdefault	setdefault(self, key, default=None)	todo		
-Lib/importlib/_bootstrap.py	158	160	_BlockingOnManager.__init__	__init__(self, thread_id, lock)	todo		
-Lib/importlib/_bootstrap.py	162	171	_BlockingOnManager.__enter__	__enter__(self)	todo		
+Lib/importlib/_bootstrap.py	64	94	_WeakValueDictionary.__init__	__init__(self)	modelled	importsys-weak-value-dict	
+Lib/importlib/_bootstrap.py	96	99	_WeakValueDictionary.clear	clear(self)	modelled	importsys-weak-value-dict	
+Lib/importlib/_bootstrap.py	101	109	_WeakValueDictionary._commit_removals	_commit_removals(self)	modelled	importsys-weak-value-dict	
+Lib/importlib/_bootstrap.py	111	122	_WeakValueDictionary.get	get(self, key, default=None)	modelled	importsys-weak-value-dict	
+Lib/importlib/_bootstrap.py	124	135	_WeakValueDictionary.setdefault	setdefault(self, key, default=None)	modelled	importsys-weak-value-dict	
+Lib/importlib/_bootstrap.py	158	160	_BlockingOnManager.__init__	__init__(self, thread_id, lock)	modelled	importsys-module-lock-acquire	
+Lib/importlib/_bootstrap.py	162	171	_BlockingOnManager.__enter__	__enter__(self)	modelled	importsys-module-lock-acquire	
 Lib/importlib/_bootstrap.py	173	175	_BlockingOnManager.__exit__	__exit__(self, *args, **kwargs)	todo		
 Lib/importlib/_bootstrap.py	183	223	_has_deadlocked	_has_deadlocked(target_id, *, seen_ids, candidate_ids, blocking_on)	modelled	importsys-deadlock-complete,importsys-deadlock-detection	
-Lib/importlib/_bootstrap.py	232	286	_ModuleLock.__init__	__init__(self, name)	todo		
-Lib/importlib/_bootstrap.py	288	302	_ModuleLock.has_deadlock	has_deadlock(self)	todo		
-Lib/importlib/_bootstrap.py	304	370	_ModuleLock.acquire	acquire(self)	todo		
-Lib/importlib/_bootstrap.py	372	383	_ModuleLock.release	release(self)	todo		
+Lib/importlib/_bootstrap.py	232	286	_ModuleLock.__init__	__init__(self, name)	modelled	importsys-module-lock-registry	
+Lib/importlib/_bootstrap.py	288	302	_ModuleLock.has_deadlock	has_deadlock(self)	modelled	importsys-module-lock-acquire	
+Lib/importlib/_bootstrap.py	304	370	_ModuleLock.acquire	acquire(self)	modelled	importsys-module-lock-acquire	
+Lib/importlib/_bootstrap.py	372	383	_ModuleLock.release	release(self)	modelled	importsys-module-lock-release	
 Lib/importlib/_bootstrap.py	385	386	_ModuleLock.locked	locked(self)	todo		
 Lib/importlib/_bootstrap.py	388	389	_ModuleLock.__repr__	__repr__(self)	todo		
-Lib/importlib/_bootstrap.py	396	398	_DummyModuleLock.__init__	__init__(self, name)	todo		
-Lib/importlib/_bootstrap.py	400	402	_DummyModuleLock.acquire	acquire(self)	todo		
-Lib/importlib/_bootstrap.py	404	407	_DummyModuleLock.release	release(self)	todo		
+Lib/importlib/_bootstrap.py	396	398	_DummyModuleLock.__init__	__init__(self, name)	modelled	importsys-dummy-import-lock	
+Lib/importlib/_bootstrap.py	400	402	_DummyModuleLock.acquire	acquire(self)	modelled	importsys-dummy-import-lock	
+Lib/importlib/_bootstrap.py	404	407	_DummyModuleLock.release	release(self)	modelled	importsys-dummy-import-lock	
 Lib/importlib/_bootstrap.py	409	410	_DummyModuleLock.__repr__	__repr__(self)	todo		
-Lib/importlib/_bootstrap.py	415	417	_ModuleLockManager.__init__	__init__(self, name)	todo		
-Lib/importlib/_bootstrap.py	419	421	_ModuleLockManager.__enter__	__enter__(self)	todo		
-Lib/importlib/_bootstrap.py	423	424	_ModuleLockManager.__exit__	__exit__(self, *args, **kwargs)	todo		
-Lib/importlib/_bootstrap.py	429	463	_get_module_lock	_get_module_lock(name)	todo		
-Lib/importlib/_bootstrap.py	466	480	_lock_unlock_module	_lock_unlock_module(name)	todo		
+Lib/importlib/_bootstrap.py	415	417	_ModuleLockManager.__init__	__init__(self, name)	modelled	importsys-module-lock-registry	
+Lib/importlib/_bootstrap.py	419	421	_ModuleLockManager.__enter__	__enter__(self)	modelled	importsys-module-lock-registry	
+Lib/importlib/_bootstrap.py	423	424	_ModuleLockManager.__exit__	__exit__(self, *args, **kwargs)	modelled	importsys-module-lock-registry	
+Lib/importlib/_bootstrap.py	429	463	_get_module_lock	_get_module_lock(name)	modelled	importsys-module-lock-registry	
+Lib/importlib/_bootstrap.py	466	480	_lock_unlock_module	_lock_unlock_module(name)	modelled	importsys-module-lock-registry	
 Lib/importlib/_bootstrap.py	483	491	_call_with_frames_removed	_call_with_frames_removed(f, *args, **kwds)	todo		
 Lib/importlib/_bootstrap.py	494	499	_verbose_message	_verbose_message(message, *args, verbosity=1)	todo		
 Lib/importlib/_bootstrap.py	502	510	_requires_builtin	_requires_builtin(fxn)	todo		review: `fullname not in sys.builtin_module_names` compares a non-str with == (tuple contains falls back to the object's reflected __eq__), so an object whose __eq__ returns True or raises is found or propagates; inBuiltins answers false for every non-str (Spec.lean scopes out only str subclasses).
@@ -61,8 +61,8 @@ Lib/importlib/_bootstrap.py	1091	1095	FrozenImporter.exec_module	exec_module(mod
 Lib/importlib/_bootstrap.py	1099	1101	FrozenImporter.get_code	get_code(cls, fullname)	todo		
 Lib/importlib/_bootstrap.py	1105	1107	FrozenImporter.get_source	get_source(cls, fullname)	modelled	importsys-requires-frozen	
 Lib/importlib/_bootstrap.py	1111	1113	FrozenImporter.is_package	is_package(cls, fullname)	todo		
-Lib/importlib/_bootstrap.py	1122	1124	_ImportLockContext.__enter__	__enter__(self)	todo		
-Lib/importlib/_bootstrap.py	1126	1128	_ImportLockContext.__exit__	__exit__(self, exc_type, exc_value, exc_traceback)	todo		
+Lib/importlib/_bootstrap.py	1122	1124	_ImportLockContext.__enter__	__enter__(self)	modelled	importsys-dummy-import-lock	
+Lib/importlib/_bootstrap.py	1126	1128	_ImportLockContext.__exit__	__exit__(self, exc_type, exc_value, exc_traceback)	modelled	importsys-dummy-import-lock	
 Lib/importlib/_bootstrap.py	1131	1137	_resolve_name	_resolve_name(name, package, level)	modelled	importsys-import-twins-except-tail,importsys-import-twins-valid-args,importsys-resolve-name-twins	
 Lib/importlib/_bootstrap.py	1140	1184	_find_spec	_find_spec(name, path, target=None)	modelled	importsys-find-spec-order	
 Lib/importlib/_bootstrap.py	1187	1200	_sanity_check	_sanity_check(name, package, level)	modelled	importsys-import-twins-except-tail,importsys-import-twins-valid-args	
@@ -76,6 +76,6 @@ Lib/importlib/_bootstrap.py	1392	1426	_handle_fromlist	_handle_fromlist(module, 
 Lib/importlib/_bootstrap.py	1429	1453	_calc___package__	_calc___package__(globals)	modelled	importsys-import-twins,importsys-import-twins-except-tail	
 Lib/importlib/_bootstrap.py	1456	1490	__import__	__import__(name, globals=None, locals=None, fromlist=(), level=0)	modelled	importsys-import-twins-absolute,importsys-import-twins-except-tail,importsys-import-twins-relative	
 Lib/importlib/_bootstrap.py	1493	1497	_builtin_from_name	_builtin_from_name(name)	todo		
-Lib/importlib/_bootstrap.py	1500	1537	_setup	_setup(sys_module, _imp_module)	todo		
-Lib/importlib/_bootstrap.py	1540	1545	_install	_install(sys_module, _imp_module)	todo		
-Lib/importlib/_bootstrap.py	1548	1553	_install_external_importers	_install_external_importers()	todo		
+Lib/importlib/_bootstrap.py	1500	1537	_setup	_setup(sys_module, _imp_module)	excluded		internal-bootstrap: run once by Python/pylifecycle.c while the interpreter starts, to inject sys, _imp, _thread, _warnings, _weakref into the frozen module and fix up already-imported builtin and frozen modules; calling it again rebinds the module globals of the running import system
+Lib/importlib/_bootstrap.py	1540	1545	_install	_install(sys_module, _imp_module)	excluded		internal-bootstrap: interpreter start-up only (pylifecycle.c init_importlib): _setup plus appending BuiltinImporter and FrozenImporter to sys.meta_path
+Lib/importlib/_bootstrap.py	1548	1553	_install_external_importers	_install_external_importers()	excluded		internal-bootstrap: interpreter start-up only (pylifecycle.c init_importlib_external): imports _frozen_importlib_external and calls its _install(sys.modules[__name__])
