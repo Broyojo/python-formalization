@@ -176,6 +176,12 @@ def eqT : TObj → TObj → PyE TObj
   | _, .weq k => weqRes k
   | a, b => pure (.bool (pyEqT a b))
 
+/-- `item == x` for a `str` item of `sys.builtin_module_names` and a test object `x`, then
+`bool()`: `str.__eq__` gives `NotImplemented` for a non-`str`, so `WEq` decides reflected. -/
+def reflEqT (x : TObj) (b : String) : PyE Bool := do
+  let r ← eqT (.str b) x
+  TObj.truthy r
+
 def teq : EqOps TObj :=
   { eq := eqT, truthy := TObj.truthy, getattr := TObj.getattr, notImplemented := .notimpl,
     ofBool := .bool }
@@ -216,12 +222,18 @@ def runSpec (fn : String) (j : Json) : Except String Json := do
     let x ← getT (← j.getObjVal? "x")
     let r : Json := match (← (← j.getObjVal? "op").getStr?) with
       | "find_spec" => encR (fun o => match o with | some s => encSpec s | none => .null)
-          (builtinFindSpec O bs .bi x)
-      | "get_code" => encR encT (builtinGetCode O bs x)
-      | "get_source" => encR encT (builtinGetSource O bs x)
-      | "is_package" => encR encT (builtinIsPackage O bs x)
-      -- `_imp.create_builtin(spec)` for a built-in name returns the module object.
-      | _ => encR encT (builtinCreateModule O bs (fun _ => pure (.mod [] false)) x)
+          (builtinFindSpec O reflEqT bs .bi x)
+      | "get_code" => encR encT (builtinGetCode O reflEqT bs x)
+      | "get_source" => encR encT (builtinGetSource O reflEqT bs x)
+      | "is_package" => encR encT (builtinIsPackage O reflEqT bs x)
+      -- `_imp.create_builtin(spec)` (`Python/import.c:5078-5106`): a non-`str` `spec.name`
+      -- (reached when its reflected `__eq__` matched) is a `TypeError`; a built-in name returns
+      -- the module object.
+      | _ => encR encT (builtinCreateModule O reflEqT bs (fun sp => do
+          let n ← TObj.getattr sp "name"
+          match n with
+          | .str _ => pure (.mod [] false)
+          | _ => throw (.typeError s!"name must be string, not {n.tpName}")) x)
     return r
   | "frozen" =>
     let fs ← (← (← j.getObjVal? "frozen").getArr?).toList.mapM (·.getStr?)

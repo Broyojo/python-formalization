@@ -203,25 +203,40 @@ def notModule (tail : String) (fullname : α) : PyE β := do
   let r ← O.repr fullname
   throw (Exc.importError (r ++ tail) (O.asStr fullname))
 
-/-- `fullname in sys.builtin_module_names`: a tuple of `str`, compared with `==` (a non-`str`
-never equals one). -/
-def inBuiltins (builtins : List String) (fullname : α) : Bool :=
-  match O.asStr fullname with
-  | some s => builtins.contains s
-  | none => false
+/-- `x in t` for a tuple `t` of `str` and a non-`str` `x` (`tuplecontains`,
+`Objects/tupleobject.c`): each item in order through `PyObject_RichCompareBool(item, x, Py_EQ)`;
+an item is never `x` itself, `str.__eq__` answers `NotImplemented`, so the reflected
+`x.__eq__(item)` decides, then `bool()` of its result (`reflEq x item`, fallible: it may raise,
+and is `False` when it too answers `NotImplemented`). The first true one ends the search; an
+exception propagates. -/
+def strIn (reflEq : α → String → PyE Bool) (x : α) : List String → PyE Bool
+  | [] => pure false
+  | b :: bs => do
+    if ← reflEq x b then pure true else strIn reflEq x bs
 
-/-- `_requires_builtin(fxn)`'s wrapper, `:502-510`. -/
-def requiresBuiltin (builtins : List String) (fxn : α → PyE β) (fullname : α) : PyE β :=
-  if !inBuiltins O builtins fullname then notModule O " is not a built-in module" fullname
+/-- `fullname in sys.builtin_module_names`: a tuple of `str`. A `str` (exact; a subclass
+overriding `__eq__` is out of scope) compares by value; any other object goes through `strIn`. -/
+def inBuiltins (reflEq : α → String → PyE Bool) (builtins : List String) (fullname : α) :
+    PyE Bool :=
+  match O.asStr fullname with
+  | some s => pure (builtins.contains s)
+  | none => strIn reflEq fullname builtins
+
+/-- `_requires_builtin(fxn)`'s wrapper, `:502-510`: `if fullname not in sys.builtin_module_names:
+raise ImportError(...)` (the membership test's exception propagates), else `fxn(self, fullname)`. -/
+def requiresBuiltin (reflEq : α → String → PyE Bool) (builtins : List String) (fxn : α → PyE β)
+    (fullname : α) : PyE β := do
+  if !(← inBuiltins O reflEq builtins fullname) then
+    notModule O " is not a built-in module" fullname
   else fxn fullname
 
 /-- `BuiltinImporter.get_code`, `get_source`, `is_package`, `:923-939`. -/
-def builtinGetCode (builtins : List String) : α → PyE α :=
-  requiresBuiltin O builtins fun _ => pure O.none
-def builtinGetSource (builtins : List String) : α → PyE α :=
-  requiresBuiltin O builtins fun _ => pure O.none
-def builtinIsPackage (builtins : List String) : α → PyE α :=
-  requiresBuiltin O builtins fun _ => pure (O.ofBool false)
+def builtinGetCode (reflEq : α → String → PyE Bool) (builtins : List String) : α → PyE α :=
+  requiresBuiltin O reflEq builtins fun _ => pure O.none
+def builtinGetSource (reflEq : α → String → PyE Bool) (builtins : List String) : α → PyE α :=
+  requiresBuiltin O reflEq builtins fun _ => pure O.none
+def builtinIsPackage (reflEq : α → String → PyE Bool) (builtins : List String) : α → PyE α :=
+  requiresBuiltin O reflEq builtins fun _ => pure (O.ofBool false)
 
 /-- `_imp.is_builtin(name)`, `Python/import.c` (`_imp_is_builtin_impl`, clinic `str` converter):
 non-`str` is a `TypeError`; the result is truthy iff the name is in the inittab, which is the
@@ -234,25 +249,27 @@ def impIsBuiltin (builtins : List String) (fullname : α) : PyE Bool :=
 /-- `spec_from_loader(fullname, cls, origin=cls._ORIGIN)` as `BuiltinImporter.find_spec` calls
 it, `:646-672`: the origin `'built-in'` is truthy, so the `get_filename` branch is skipped;
 `is_package` is `None` and `cls` has `is_package`, so `cls.is_package(fullname)` decides. -/
-def specFromBuiltinLoader (builtins : List String) (fullname cls : α) : PyE (ModuleSpec α) := do
+def specFromBuiltinLoader (reflEq : α → String → PyE Bool) (builtins : List String)
+    (fullname cls : α) : PyE (ModuleSpec α) := do
   let origin := O.ofStr "built-in"
-  let isPkg ← match builtinIsPackage O builtins fullname with
+  let isPkg ← match builtinIsPackage O reflEq builtins fullname with
     | .error e => if e.cls = "ImportError" then pure O.none else throw e
     | .ok v => pure v
   specInit O "ModuleSpec" fullname cls origin O.none isPkg
 
 /-- `BuiltinImporter.find_spec(fullname)`, `:903-908`. -/
-def builtinFindSpec (builtins : List String) (cls fullname : α) : PyE (Option (ModuleSpec α)) := do
+def builtinFindSpec (reflEq : α → String → PyE Bool) (builtins : List String) (cls fullname : α) :
+    PyE (Option (ModuleSpec α)) := do
   if ← impIsBuiltin O builtins fullname then
-    some <$> specFromBuiltinLoader O builtins fullname cls
+    some <$> specFromBuiltinLoader O reflEq builtins fullname cls
   else pure none
 
 /-- `BuiltinImporter.create_module(spec)`, `:910-916`; `createBuiltin` is
 `_imp.create_builtin(spec)`. -/
-def builtinCreateModule (builtins : List String) (createBuiltin : α → PyE α) (spec : α) :
-    PyE α := do
+def builtinCreateModule (reflEq : α → String → PyE Bool) (builtins : List String)
+    (createBuiltin : α → PyE α) (spec : α) : PyE α := do
   let n ← O.getattr spec "name"
-  if !inBuiltins O builtins n then
+  if !(← inBuiltins O reflEq builtins n) then
     let n' ← O.getattr spec "name"
     notModule O " is not a built-in module" n'
   else createBuiltin spec

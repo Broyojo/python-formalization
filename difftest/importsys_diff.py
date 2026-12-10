@@ -579,6 +579,9 @@ def gen_spec(rng):
             nm = g_t(rng)
             while isinstance(nm, str) and nm in names:
                 nm = g_t(rng)
+            if rng.random() < 0.2:
+                # a non-str name whose reflected __eq__ decides `in` (or raises)
+                nm = {"weq": rng.choice(WEQ_KINDS)}
             if r < 0.5:
                 x = {"spec": {"cls": "ModuleSpec", "name": nm, "loader": None, "origin": None,
                               "smsl": None, "fa": False}}
@@ -589,7 +592,9 @@ def gen_spec(rng):
                 while isinstance(x, str) and x in names:
                     x = g_t(rng)
         else:
-            x = g_t(rng) if rng.random() < 0.6 else rng.choice(names)
+            r = rng.random()
+            x = (g_t(rng) if r < 0.5 else {"weq": rng.choice(WEQ_KINDS)} if r < 0.7
+                 else rng.choice(names))
         return {"mod": "importsys", "fn": fn, "op": op, "x": x, "builtins": names}
     frozen = [n for n in FROZEN_CANDS if _imp.is_frozen(n)]
     x = g_t(rng) if rng.random() < 0.5 else rng.choice(FROZEN_CANDS)
