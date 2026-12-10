@@ -35,7 +35,7 @@ Lib/importlib/metadata/__init__.py	411	431	Distribution.read_text	read_text(self
 Lib/importlib/metadata/__init__.py	434	449	Distribution.locate_file	locate_file(self, path: str | os.PathLike[str])	excluded		no-behaviour: `@abc.abstractmethod` whose body is only a docstring (`:434-449`): only an explicit `super().locate_file(...)` runs it, returning None with no other effect; the behaviour is the subclasses' (PathDistribution.locate_file)
 Lib/importlib/metadata/__init__.py	452	467	Distribution.from_name	from_name(cls, name: str)	modelled	importsys-meta-discover	
 Lib/importlib/metadata/__init__.py	470	487	Distribution.discover	discover(cls, *, context: DistributionFinder.Context | None=None, **kwargs)	modelled	importsys-meta-discover	
-Lib/importlib/metadata/__init__.py	490	502	Distribution._prefer_valid	_prefer_valid(dists: Iterable[Distribution])	todo		changed-in-3.15: new function
+Lib/importlib/metadata/__init__.py	490	502	Distribution._prefer_valid	_prefer_valid(dists: Iterable[Distribution])	todo		
 Lib/importlib/metadata/__init__.py	505	511	Distribution.at	at(path: str | os.PathLike[str])	modelled	importsys-meta-loadjson	
 Lib/importlib/metadata/__init__.py	514	519	Distribution._discover_resolvers	_discover_resolvers()	modelled	importsys-meta-discover	
 Lib/importlib/metadata/__init__.py	522	543	Distribution.metadata	metadata(self)	modelled	importsys-meta-distribution	

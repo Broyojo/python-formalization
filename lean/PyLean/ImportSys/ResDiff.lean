@@ -88,6 +88,14 @@ structure RS where
   pos : List (Nat × Nat) := []
   /-- The state of the map `MultiplexedPath.iterdir()` returned (`mp_iterdir`), at the lens `mpL`. -/
   mp : MapSt Nat := { gb := { rest := [] }, gen := .done }
+  /-- The `mds` cases of `importsys_meta.py` (`MetaDiffS.lean`): a `bucket`'s cache, its
+  `_get_values` generators, its `__iter__` generator (state, keys iterator) and the
+  `_prefer_valid` chain's position. -/
+  bk : List (V Nat × List (V Nat)) := []
+  gens : List GenSt := []
+  bitGen : GenSt := .ready
+  bitKeys : Option (Nat × Nat × Nat) := none
+  pvc : Nat := 0
 
 partial def encV : V Nat → String
   | .none => "N" | .bool b => if b then "T" else "F"
