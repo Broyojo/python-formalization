@@ -10,7 +10,8 @@ import importlib.util
 import sys
 import types
 
-UTIL_FNS = {"lazy", "lzldr", "agc", "pst", "areg", "inv", "iemr", "allsfx"}
+UTIL_FNS = {"lazy", "lzldr", "agc", "pst", "areg", "inv", "iemr", "allsfx", "reload", "srchash",
+             "ispkg"}
 
 LZ_NAME = "zq_lazy"
 LZ_KEYS = ["a", "b", "c", "x"]
@@ -510,7 +511,269 @@ def gen_allsfx(rng):
     return {"mod": "importsys", "fn": "allsfx", "src": g(), "bc": g(), "ext": g()}
 
 
-GENS = [gen_allsfx, gen_lazy, gen_lzldr, gen_agc, gen_pst, gen_areg, gen_inv, gen_iemr]
+# --- importlib.reload (ImportSys/Reload.lean) ----------------------------------------------
+
+RL_KEYS = ["zq_r", "zq_p", "zq_p.c", "zq_p.q", "zq_p.q.c", "", ".zq", "zq_p.", 7, None]
+RL_NAMES = ["zq_r", "zq_p.c", "zq_p.q.c", "", ".zq", "zq_p.", 7, None, {"ns0": True}]
+
+
+def _rl_val(j):
+    return types.SimpleNamespace() if isinstance(j, dict) else j
+
+
+def _rl_enc(v):
+    return {"ns0": True} if isinstance(v, types.SimpleNamespace) else v
+
+
+def _rl_is_key(k):
+    return any(type(k) is type(x) and k == x for x in RL_KEYS)
+
+
+class _RSpec:
+    def __init__(self, mode, v=None):
+        object.__setattr__(self, "mode", mode)
+        object.__setattr__(self, "v", v)
+
+    def __getattribute__(self, a):
+        if a == "name":
+            mode = object.__getattribute__(self, "mode")
+            if mode == "rattr":
+                raise AttributeError("name")
+            if mode == "rval":
+                raise ValueError("name")
+            return object.__getattribute__(self, "v")
+        return object.__getattribute__(self, a)
+
+
+class RMod:
+    def __init__(self, st):
+        object.__setattr__(self, "_st", st)
+
+    def __getattribute__(self, a):
+        st = object.__getattribute__(self, "_st")
+        if a == "__spec__":
+            sp = st["spec"]
+            if sp in ("absent", "rattr"):
+                raise AttributeError("__spec__")
+            if sp == "rval":
+                raise ValueError("spec")
+            return None if sp == "none" else sp
+        if a == "__name__":
+            n = st["mname"]
+            if n == "absent":
+                raise AttributeError("__name__")
+            if n == "rval":
+                raise ValueError("mname")
+            return n[0]
+        return object.__getattribute__(self, a)
+
+    def __setattr__(self, a, v):
+        st = object.__getattribute__(self, "_st")
+        if a == "__spec__":
+            st["log"].append(["set", None if v is None else v.name])
+            if st["setraise"]:
+                raise ValueError("set")
+            st["spec"] = "none" if v is None else v
+        else:
+            object.__setattr__(self, a, v)
+
+
+class _PathRaise:
+    @property
+    def __path__(self):
+        raise ValueError("path")
+
+
+def _rl_exc(e):
+    d = {"exc": type(e).__name__, "msg": str(e)}
+    if isinstance(e, ImportError):
+        d["name"] = _rl_enc(e.name)
+    return d
+
+
+def run_reload(case):
+    log = []
+    st = {"log": log, "setraise": case["setraise"], "mname": case["mname"]}
+    sp = case["spec"]
+    if isinstance(sp, str):
+        st["spec"] = sp
+    elif "name" in sp:
+        st["spec"] = _RSpec("val", _rl_val(sp["name"]))
+    else:
+        st["spec"] = _RSpec(sp["nmode"])
+    if isinstance(st["mname"], dict):
+        st["mname"] = [_rl_val(st["mname"]["v"])]
+    M = RMod(st)
+    path_obj = ["/p"]
+    objs = [M, object(), types.SimpleNamespace(__path__=path_obj), types.SimpleNamespace(),
+            _PathRaise()]
+
+    def ident(o):
+        if o is None:
+            return None
+        for i, x in enumerate(objs):
+            if o is x:
+                return i
+        return "?"
+    calls = {"exec": 0}
+
+    def find_spec(name, path, target):
+        log.append(["fs", name, "P" if path is path_obj else (None if path is None else "?"),
+                    target is M])
+        f = case["fs"]
+        if f == "raise":
+            raise ValueError("fs")
+        if f == "none":
+            return None
+        if f == "delmod":
+            sys.modules.pop(name, None)
+        return _RSpec("val", name)
+
+    def exec_(spec, mod):
+        calls["exec"] += 1
+        n = spec.name
+        log.append(["exec", n, mod is M])
+        if calls["exec"] > 1:
+            return
+        for a in case["ex"]:
+            if a == "raise":
+                raise ValueError("exec")
+            if a == "delmod":
+                sys.modules.pop(n, None)
+            elif a == "replace":
+                sys.modules[n] = objs[1]
+            elif a == "setnone":
+                sys.modules[n] = None
+            elif a == "delrel":
+                importlib._RELOADING.pop(n, None)
+            elif a == "nested":
+                try:
+                    log.append(["nested", {"ok": ident(importlib.reload(mod))}])
+                except Exception as e:  # noqa: BLE001
+                    log.append(["nested", _rl_exc(e)])
+    saved_mods = {k: sys.modules[k] for k in list(sys.modules) if _rl_is_key(k)}
+    saved_rel = dict(importlib._RELOADING)
+    saved_bs = importlib._bootstrap
+    for k in saved_mods:
+        del sys.modules[k]
+    try:
+        for k, i in case["mods"]:
+            sys.modules[_rl_val(k)] = None if i is None else objs[i]
+        importlib._RELOADING.clear()
+        for k, i in case["rel"]:
+            importlib._RELOADING[_rl_val(k)] = objs[i]
+        importlib._bootstrap = types.SimpleNamespace(_find_spec=find_spec, _exec=exec_)
+        try:
+            r = {"ok": ident(importlib.reload(M))}
+        except Exception as e:  # noqa: BLE001
+            r = _rl_exc(e)
+        finally:
+            importlib._bootstrap = saved_bs
+        mods = [[_rl_enc(k), ident(v)] for k, v in sys.modules.items() if _rl_is_key(k)]
+        rel = [[_rl_enc(k), ident(v)] for k, v in importlib._RELOADING.items()]
+        fsp = st["spec"]
+        if not isinstance(fsp, str):
+            m = object.__getattribute__(fsp, "mode")
+            fsp = ["obj", m, _rl_enc(object.__getattribute__(fsp, "v")) if m == "val" else None]
+        return {"ok": {"r": r, "mods": mods, "rel": rel, "spec": fsp, "log": log}}
+    finally:
+        importlib._bootstrap = saved_bs
+        for k in [k for k in sys.modules if _rl_is_key(k)]:
+            del sys.modules[k]
+        sys.modules.update(saved_mods)
+        importlib._RELOADING.clear()
+        importlib._RELOADING.update(saved_rel)
+
+
+def gen_reload(rng):
+    name = rng.choice(RL_NAMES)
+    r = rng.random()
+    if r < 0.45:
+        spec = {"name": name}
+    elif r < 0.55:
+        spec = {"name": rng.choice(RL_NAMES)}
+    elif r < 0.65:
+        spec = {"nmode": rng.choice(["rattr", "rval"])}
+    else:
+        spec = rng.choice(["absent", "none", "rattr", "rval"])
+    r = rng.random()
+    mname = ({"v": name} if r < 0.6 else {"v": rng.choice(RL_NAMES)} if r < 0.75
+             else rng.choice(["absent", "rval"]))
+    mods = []
+    for k in RL_KEYS:
+        is_name = type(k) is type(name) and k == name
+        parent = isinstance(name, str) and k == name.rpartition(".")[0]
+        if is_name and rng.random() < 0.75:
+            mods.append([k, 0])
+        elif parent and rng.random() < 0.7:
+            mods.append([k, 2 if rng.random() < 0.7 else rng.choice([None, 0, 1, 3, 4])])
+        elif rng.random() < 0.15:
+            mods.append([k, rng.choice([None, 0, 1, 2, 3, 4])])
+    rng.shuffle(mods)
+    rel = []
+    for k in RL_KEYS:
+        if rng.random() < (0.15 if type(k) is type(name) and k == name else 0.05):
+            rel.append([k, rng.choice([0, 1])])
+    return {"mod": "importsys", "fn": "reload", "spec": spec, "mname": mname, "mods": mods,
+            "rel": rel, "setraise": rng.random() < 0.12,
+            "fs": rng.choice(["spec", "spec", "spec", "none", "raise", "delmod"]),
+            "ex": [rng.choice(["raise", "delmod", "replace", "setnone", "delrel", "nested",
+                               "nested"]) for _ in range(rng.randint(0, 3))]}
+
+
+# --- importlib.util.source_hash ----------------------------------------------------------------
+
+def run_srchash(case):
+    import array
+    data = bytes(case["data"])
+    k = case["kind"]
+    arg = {"bytes": lambda: data, "bytearray": lambda: bytearray(data),
+           "mv": lambda: memoryview(data), "array": lambda: array.array("B", data),
+           "mvslice": lambda: memoryview(b"xy" + data)[2:],
+           "nc": lambda: memoryview(data)[::2], "str": lambda: data.decode("latin-1"),
+           "int": lambda: len(data), "none": lambda: None, "list": lambda: list(data)}[k]()
+    try:
+        return {"ok": {"ok": list(importlib.util.source_hash(arg))}}
+    except Exception as e:  # noqa: BLE001
+        return {"ok": {"exc": type(e).__name__, "msg": str(e)}}
+
+
+def gen_srchash(rng):
+    n = rng.choice([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 15, 16, 17, 24, 31, 32, 33, rng.randint(0, 200)])
+    data = [rng.choice([0, 255, rng.randrange(256)]) for _ in range(n)]
+    kind = rng.choice(["bytes", "bytes", "bytes", "bytearray", "mv", "array", "mvslice", "nc",
+                       "str", "int", "none", "list"])
+    if kind == "nc" and n < 4:
+        kind = "bytes"
+    return {"mod": "importsys", "fn": "srchash", "data": data, "kind": kind}
+
+
+# --- InspectLoader.is_package default ------------------------------------------------------
+
+def run_ispkg(case):
+    class L(importlib.abc.InspectLoader):
+        def get_source(self, fullname):
+            return None
+    name = case["name"]
+    try:
+        r = (importlib.abc.InspectLoader.is_package(L(), name) if case["direct"]
+             else L().is_package(name))
+        d = {"ok": r}
+    except Exception as e:  # noqa: BLE001
+        d = {"exc": type(e).__name__, "msg": str(e), "args": list(e.args),
+             "name": getattr(e, "name", "-")}
+    sp = importlib.util.spec_from_file_location(name, "/x/m.py", loader=L())
+    return {"ok": {"r": d, "smsl": sp.submodule_search_locations, "spname": sp.name,
+                   "origin": sp.origin}}
+
+
+def gen_ispkg(rng):
+    return {"mod": "importsys", "fn": "ispkg", "name": rng.choice(["m", "a.b", "", "zq_p.c"]),
+            "direct": rng.random() < 0.5}
+
+
+GENS = [gen_allsfx, gen_lazy, gen_lzldr, gen_agc, gen_pst, gen_areg, gen_inv, gen_iemr,
+        gen_reload, gen_reload, gen_srchash, gen_ispkg]
 
 
 def gen_util(rng):
@@ -525,6 +788,7 @@ def run_util(case):
         return run_lazy(case)
     if fn == "lzldr":
         return run_lzldr(case)
-    if fn in ("agc", "pst", "areg", "inv", "iemr", "allsfx"):
+    if fn in ("agc", "pst", "areg", "inv", "iemr", "allsfx", "reload", "srchash",
+              "ispkg"):
         return globals()["run_" + fn](case)
     raise ValueError(fn)

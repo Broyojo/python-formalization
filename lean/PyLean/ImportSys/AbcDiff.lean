@@ -155,10 +155,18 @@ def runIemr (j : Json) : Except String Json := do
     let i0 : Interp := ⟨mode == "main" || mode == "real", mode == "ft", ovr0⟩
     let step : (Ctx × Interp) × List Json → String → (Ctx × Interp) × List Json :=
       fun ((c, i), out) op =>
-        let ((c', i'), r) := if op == "enter" then ctxEnter c i else ctxExit c i
-        let rj := match r with
-          | .ok () => Json.mkObj [("ok", if op == "enter" then toJson true else Json.null)]
-          | .error e => excMJ e
+        -- `self` is object 7; the Python side reports `r is cm`.
+        let (ci, rj) := if op == "enter" then
+            let (ci, r) := ctxEnter (7 : Nat) c i
+            (ci, match r with
+              | .ok o => Json.mkObj [("ok", toJson (o == 7))]
+              | .error e => excMJ e)
+          else
+            let (ci, r) := ctxExit c i
+            (ci, match r with
+              | .ok () => Json.mkObj [("ok", Json.null)]
+              | .error e => excMJ e)
+        let (c', i') := ci
         let sj := Json.mkObj [("old", match c'.old with | some o => toJson o | none => "absent"),
           ("ovr", toJson i'.ovr)]
         ((c', i'), out ++ [rj, sj])

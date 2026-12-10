@@ -46,11 +46,16 @@ and package value. Branches of the body:
   ' (required for relative module names)')` without a `name` attribute (clause 3);
 * the loop `:30-34` counts the leading dots, and `_resolve_name(name[level:], package, level)`
   (`:35`) needs `package.rsplit`: a true non-`str` package raises `AttributeError` (clause 4);
-* for a `str` package: `level` is exactly the number of leading dots and the rest of the name is
-  passed on, so the result is C's `resolve_name` tail (`Python/import.c:3872-3898`, `resolveTail`)
-  for that rest and level: the same absolute name, or the same `ImportError` (clause 5; the C
-  function's `level` is an `int`, hence `level <= INT_MAX`);
-* one leading dot and a non-empty rest: `package + '.' + rest` (clause 6, the docs' example
+* for a `str` package: `level` is exactly the number of leading dots, however many (no bound:
+  a `str` of more than `2**31` dots is a valid argument), and the rest of the name is passed on,
+  so the result is `_resolve_name(rest, package, level)` (`Lib/importlib/_bootstrap.py:1131-1137`,
+  `resolveName`): the same heap, warnings, absolute name or exception (clause 5). A count that
+  stops or wraps at any bound gives a different `level` for some name, and `resolveName` tells
+  levels apart for a package with enough dots, so it fails this clause;
+* twin, separately: when `level <= INT_MAX` (C's `level` is an `int`), that is also C's
+  `resolve_name` tail (`Python/import.c:3872-3898`, `resolveTail`) for the same rest and level
+  (clause 6);
+* one leading dot and a non-empty rest: `package + '.' + rest` (clause 7, the docs' example
   `resolve_name('.b', 'a')`). -/
 def UtilResolveNameRules : Prop :=
   ∀ (name package : Val) (h : Heap),
@@ -61,6 +66,9 @@ def UtilResolveNameRules : Prop :=
         s!"no package specified for {reprStr n} (required for relative module names)")⟩) ∧
     (∀ n, name = .str n → startsDot n = true → package.truthy = true → (∀ p, package ≠ .str p) →
       utilResolveName name package h = ⟨h, [], .error (noAttr package "rsplit")⟩) ∧
+    (∀ (n rest p : String) (k : Nat), n.toList = List.replicate (k + 1) '.' ++ rest.toList →
+      startsDot rest = false → p ≠ "" →
+      utilResolveName (.str n) (.str p) h = resolveName rest p (k + 1) h) ∧
     (∀ (n rest p : String) (k : Nat), n.toList = List.replicate (k + 1) '.' ++ rest.toList →
       startsDot rest = false → p ≠ "" → (k + 1 : Int) ≤ intMax →
       utilResolveName (.str n) (.str p) h = resolveTail rest p (k + 1) h) ∧
@@ -81,6 +89,7 @@ theorem utilResolve_rel (n rest p : String) (k : Nat) (h : Heap)
 theorem utilResolveNameRules_proven : UtilResolveNameRules := by
   intro name package h
   refine ⟨fun hn => ?_, fun n hn hs => ?_, fun n hn hs ht => ?_, fun n hn hs ht hp => ?_,
+    fun n rest p k hk hr hpe => utilResolve_rel n rest p k h hk hr hpe,
     fun n rest p k hk hr hpe hmax => ?_, fun n rest p hk hr hre hpe => ?_⟩
   · cases name with
     | str n => exact absurd rfl (hn n)

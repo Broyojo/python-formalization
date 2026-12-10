@@ -200,12 +200,14 @@ def ctxInit (truth : PyE Bool) : PyE Ctx := do
 /-- `override` property: `-1 if self.disable_check else 1`. -/
 def ctxOverride (c : Ctx) : Int := if c.disableCheck then -1 else 1
 
-/-- `__enter__`: `self.old = _imp._override_multi_interp_extensions_check(self.override)`,
-then `return self`. -/
-def ctxEnter (c : Ctx) (i : Interp) : (Ctx × Interp) × PyE Unit :=
+/-- `__enter__(self)`, `util.py:153-155`: `self.old =
+_imp._override_multi_interp_extensions_check(self.override)` (`:154`), then `return self`
+(`:155`). `self` is the object by identity, of any type `O` (`c` holds its attributes), so the
+value `with ... as x` binds is the object itself, not a copy of its state. -/
+def ctxEnter {O : Type} (self : O) (c : Ctx) (i : Interp) : (Ctx × Interp) × PyE O :=
   match overrideCheck (ctxOverride c) i with
   | (i1, .error e) => ((c, i1), .error e)
-  | (i1, .ok old) => (({ c with old := some old }, i1), .ok ())
+  | (i1, .ok old) => (({ c with old := some old }, i1), .ok self)
 
 /-- `__exit__(self, *args)`: `old = self.old`, `del self.old`, then the call with `old`; returns
 `None`, so an exception in the block is not suppressed. -/

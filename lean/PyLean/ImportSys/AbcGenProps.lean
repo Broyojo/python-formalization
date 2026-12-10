@@ -199,22 +199,24 @@ theorem invalidateCachesRules_proven : InvalidateCachesRules := by
 `__init__`: bool(disable_check) raising propagates, else stored with no `old`. `override`:
 -1 when disable_check else 1. `__enter__`: main interpreter → RuntimeError('... cannot be used
 in the main interpreter'), free-threaded → RuntimeError('... free-threaded build'), nothing
-changed, no `old`; otherwise the interpreter's override becomes `override` and `old` its
-previous value. `__exit__`: no `old` → AttributeError, nothing changed; else `old` is deleted
+changed, no `old`; otherwise the interpreter's override becomes `override`, `old` its
+previous value, and the result is `self` itself (`:155`, for every object `self` of any type, so
+a body returning `None` or anything but `self` fails). `__exit__`: no `old` → AttributeError, nothing changed; else `old` is deleted
 first, then the same refusals, else the override is restored to `old`. Round trip: in a
 subinterpreter of a GIL build, enter then exit restores the interpreter's override and leaves
 no `old`; a second exit raises AttributeError. -/
 def IncompatRules : Prop :=
-  ∀ (truth : PyE Bool) (c : Ctx) (i : Interp),
+  ∀ (O : Type) (self : O) (truth : PyE Bool) (c : Ctx) (i : Interp),
     (∀ e, truth = .error e → ctxInit truth = .error e) ∧
     (∀ b, truth = .ok b → ctxInit truth = .ok { disableCheck := b, old := none }) ∧
     ctxOverride c = (if c.disableCheck then -1 else 1) ∧
-    (i.isMain = true → ctxEnter c i = ((c, i), .error (runtimeErr
+    (i.isMain = true → ctxEnter self c i = ((c, i), .error (runtimeErr
       "_imp._override_multi_interp_extensions_check() cannot be used in the main interpreter"))) ∧
-    (i.isMain = false → i.freeThreaded = true → ctxEnter c i = ((c, i), .error (runtimeErr
+    (i.isMain = false → i.freeThreaded = true → ctxEnter self c i = ((c, i), .error (runtimeErr
       "_imp._override_multi_interp_extensions_check() cannot be used in the free-threaded build"))) ∧
     (i.isMain = false → i.freeThreaded = false →
-      ctxEnter c i = (({ c with old := some i.ovr }, { i with ovr := ctxOverride c }), .ok ())) ∧
+      ctxEnter self c i = (({ c with old := some i.ovr }, { i with ovr := ctxOverride c }),
+        .ok self)) ∧
     (c.old = none → ctxExit c i = ((c, i), .error noOldErr)) ∧
     (∀ old, c.old = some old →
       (i.isMain = true → (ctxExit c i).1.1.old = none ∧ (ctxExit c i).1.2 = i ∧
@@ -224,12 +226,12 @@ def IncompatRules : Prop :=
       (i.isMain = false → i.freeThreaded = false →
         ctxExit c i = (({ c with old := none }, { i with ovr := old }), .ok ()))) ∧
     (c.old = none → i.isMain = false → i.freeThreaded = false →
-      let (ci, _) := ctxEnter c i
+      let (ci, _) := ctxEnter self c i
       let (cj, _) := ctxExit ci.1 ci.2
       cj.2 = i ∧ cj.1.old = none ∧ (ctxExit cj.1 cj.2).2 = .error noOldErr)
 
 theorem incompatRules_proven : IncompatRules := by
-  intro truth c i
+  intro O self truth c i
   refine ⟨fun e h => by simp [ctxInit, h, bind, Except.bind],
     fun b h => by simp [ctxInit, h, bind, Except.bind, pure, Except.pure], rfl,
     fun hm => by simp [ctxEnter, overrideCheck, hm],
