@@ -108,11 +108,18 @@ def etExit (d : D S O) (issub : V O → V O → R S O Bool) (excs : V O) (excInf
       let b ← issub ty excs
       pure (.bool b, if b then excInfo else cur)
 
-/-- `type`/`value`/`tb` (`_context.py:50-60`): `self.exc_info[i]`, `IndexError` past its end. -/
+/-- `self.exc_info[i]`, `IndexError` past its end. -/
 def etField (excInfo : List (V O)) (i : Nat) : R S O (V O) :=
   match excInfo[i]? with
   | some v => pure v
   | none => RE.raise (mkE "IndexError" "tuple index out of range")
+
+/-- `ExceptionTrap.type`, `_context.py:50-52`: `self.exc_info[0]`. -/
+def etType (excInfo : List (V O)) : R S O (V O) := etField excInfo 0
+/-- `ExceptionTrap.value`, `_context.py:54-56`: `self.exc_info[1]`. -/
+def etValue (excInfo : List (V O)) : R S O (V O) := etField excInfo 1
+/-- `ExceptionTrap.tb`, `_context.py:58-60`: `self.exc_info[2]`. -/
+def etTb (excInfo : List (V O)) : R S O (V O) := etField excInfo 2
 
 /-- `ExceptionTrap.__bool__`, `_context.py:69-70`: `bool(self.type)`. -/
 def etBool (d : D S O) (excInfo : List (V O)) : R S O Bool := do
@@ -130,6 +137,14 @@ def etRaises (d : D S O) (excs : List String) (negate : Bool) (func : V O) (args
   let trapped ← RE.catchIf (fun e => excs.any e.isA) (do let _ ← d.call func args kw; pure false)
     (fun _ => pure true)
   pure (if negate then !trapped else trapped)
+
+/-- `ExceptionTrap.raises(func, *, _test=bool)`'s wrapper, `_context.py:72-97`: `_test=bool`. -/
+def etRaisesW (d : D S O) (excs : List String) (func : V O) (args : List (V O))
+    (kw : List (String × V O)) : R S O Bool := etRaises d excs false func args kw
+
+/-- `ExceptionTrap.passes(func)`, `_context.py:99-118`: `self.raises(func, _test=operator.not_)`. -/
+def etPasses (d : D S O) (excs : List String) (func : V O) (args : List (V O))
+    (kw : List (String × V O)) : R S O Bool := etRaises d excs true func args kw
 
 /-! ### `_collections.FreezableDefaultDict` -/
 
@@ -174,23 +189,38 @@ def fcCmp (d : D S O) (M : MM S O) (op : String) (self : UStr) (other : V O) : R
   | "==" => d.eq (.str (lowerS self)) b
   | o => M.cmp o (.str (lowerS self)) b
 
+/-- `FoldedCase.__lt__`, `_text.py:67-68`. -/
+def fcLt (d : D S O) (M : MM S O) (self : UStr) (other : V O) : R S O (V O) := fcCmp d M "<" self other
+/-- `FoldedCase.__gt__`, `_text.py:70-71`. -/
+def fcGt (d : D S O) (M : MM S O) (self : UStr) (other : V O) : R S O (V O) := fcCmp d M ">" self other
+/-- `FoldedCase.__eq__`, `_text.py:73-74`. -/
+def fcEq (d : D S O) (M : MM S O) (self : UStr) (other : V O) : R S O (V O) := fcCmp d M "==" self other
+/-- `FoldedCase.__ne__`, `_text.py:76-77`. -/
+def fcNe (d : D S O) (M : MM S O) (self : UStr) (other : V O) : R S O (V O) := fcCmp d M "!=" self other
+
 /-- `FoldedCase.__hash__`, `:79-80`: `hash(self.lower())`. -/
 def fcHash (M : MM S O) (self : UStr) : R S O Int := M.hash (.str (lowerS self))
 
 /-- `isInfix`: `sub in s` for `str`s. -/
 def strIn (sub s : UStr) : Bool := (List.range (s.length + 1)).any (fun i => sub.isPrefixOf (s.drop i))
 
-/-- `str.__contains__(s, x)` (`PyUnicode_Contains`): a non-`str` `x` is `TypeError`. -/
-def strContainsV (s : UStr) (x : V O) : R S O Bool :=
+/-- `str.__contains__(s, x)` (`PyUnicode_Contains`, `Objects/unicodeobject.c:11297-11309`): a `str`
+or `str`-subclass `x` is a substring test on its code points; anything else is `TypeError("'in
+<string>' requires string as left operand, not <tp_name>")`. -/
+def strContainsV (M : MM S O) (s : UStr) (x : V O) : R S O Bool :=
+  let bad (n : String) : R S O Bool :=
+    RE.raise (mkE "TypeError" ("'in <string>' requires string as left operand, not " ++ n))
   match x with
   | .str t => pure (strIn t s)
-  | .obj _ => RE.raise (mkE "TypeError" "~'in <string>' requires string as left operand")
-  | v => RE.raise (mkE "TypeError" ("'in <string>' requires string as left operand, not " ++ v.tname))
+  | .obj o => match M.strSub o with
+    | some t => pure (strIn t s)
+    | none => bad (M.tpName o)
+  | v => bad v.tname
 
 /-- `FoldedCase.__contains__(other)`, `:82-83`: `super().lower().__contains__(other.lower())`. -/
-def fcContains (d : D S O) (self : UStr) (other : V O) : R S O Bool := do
+def fcContains (d : D S O) (M : MM S O) (self : UStr) (other : V O) : R S O Bool := do
   let b ← otherLower d other
-  strContainsV (lowerS self) b
+  strContainsV M (lowerS self) b
 
 /-- `FoldedCase.in_(other)`, `:85-87`: `self in FoldedCase(other)`: `str(other)`, then that
 text's `__contains__(self)`, i.e. `self.lower()` in its lower case. -/
@@ -198,20 +228,31 @@ def fcIn (X : Ext S O) (self : UStr) (other : V O) : R S O Bool := do
   let t ← X.strOf other
   pure (strIn (lowerS self) (lowerS t))
 
-/-- `str.index(sub)` (`unicode_index`): the first position, `ValueError('substring not found')`;
-a non-`str` argument is `TypeError`. -/
-def strIndexV (s : UStr) (x : V O) : R S O Nat :=
-  match x with
-  | .str t => match (List.range (s.length + 1)).find? (fun i => t.isPrefixOf (s.drop i)) with
+/-- The first position of `t` in `s`. -/
+def strFind (s t : UStr) : Option Nat := (List.range (s.length + 1)).find? (fun i => t.isPrefixOf (s.drop i))
+
+/-- `str.index(sub)` (`unicode_index`, `Objects/unicodeobject.c:11758-11771`, its clinic wrapper
+`Objects/clinic/unicodeobject.c.h:451-453`): a `str` or `str`-subclass `sub` gives the first
+position, `ValueError('substring not found')` when absent; any other argument is
+`_PyArg_BadArgument`'s `TypeError('index() argument 1 must be str, not <tp_name>')` (`None` for
+`None`, `Python/getargs.c:663-670`). -/
+def strIndexV (M : MM S O) (s : UStr) (x : V O) : R S O Nat :=
+  let found (t : UStr) : R S O Nat := match strFind s t with
     | some i => pure i
     | none => RE.raise (mkE "ValueError" "substring not found")
-  | .obj _ => RE.raise (mkE "TypeError" "~must be str")
-  | v => RE.raise (mkE "TypeError" ("must be str, not " ++ v.tname))
+  let bad (n : String) : R S O Nat := RE.raise (mkE "TypeError" ("index() argument 1 must be str, not " ++ n))
+  match x with
+  | .str t => found t
+  | .obj o => match M.strSub o with
+    | some t => found t
+    | none => bad (M.tpName o)
+  | .none => bad "None"
+  | v => bad v.tname
 
 /-- `FoldedCase.index(sub)`, `:94-95`: `self.lower().index(sub.lower())`. -/
-def fcIndex (d : D S O) (self : UStr) (sub : V O) : R S O Nat := do
+def fcIndex (d : D S O) (M : MM S O) (self : UStr) (sub : V O) : R S O Nat := do
   let b ← otherLower d sub
-  strIndexV (lowerS self) b
+  strIndexV M (lowerS self) b
 
 /-! ### `_adapters.Message` -/
 
@@ -245,20 +286,21 @@ decreasing_by all_goals simp_wf; all_goals (have := (List.dropWhile_suffix (l :=
 def dictPut (acc : List (UStr × V O)) (k : UStr) (v : V O) : List (UStr × V O) :=
   if acc.any (·.1 == k) then acc.map fun p => if p.1 == k then (k, v) else p else acc ++ [(k, v)]
 
-/-- `Message.json`, `_adapters.py:122-136`: per header key (in `self`'s order, each a `str`),
-`transform`: a multiple-use key reads `get_all`, another `self[key]` (`msgGetitem`); a key equal
-to `Keywords` (case-insensitively) splits its value on `\s+` (a non-`str` value: `re`'s
-`TypeError`); the key lower-cased with `-` as `_`. -/
-def msgJson (getAll get : V O → R S O (V O)) : List UStr → List (UStr × V O) → R S O (List (UStr × V O))
+/-- `Message.json`, `_adapters.py:122-136`: `dict(map(transform, map(FoldedCase, self)))`, per
+header key (in `self`'s order, each a `str`), `transform`: a multiple-use key reads `get_all`,
+another `self[key]` (`msgGetitem`); a key equal to `Keywords` (case-insensitively) is
+`re.split(r'\s+', value)`: `re`'s view of the value (`reText`: a `str` or `str` subclass, else
+`TypeError`/`ValueError`), split into a new `list`; the key lower-cased with `-` as `_`, stored
+by `dict` (an equal key replaces the value in place). Every key read before the first exception
+is lost with it (the `dict` is never returned). -/
+def msgJson (M : MM S O) (getAll get : V O → R S O (V O)) : List UStr → List (UStr × V O) → R S O (List (UStr × V O))
   | [], acc => pure acc
   | k :: ks, acc => do
     let value ← if multipleUseLower.contains (lowerS k) then getAll (.str k) else msgGetitem get (.str k)
-    let value ← if lowerS k = u "keywords" then
-        match value with
-        | .str t => pure (.tup ((splitSpaceRe t).map .str))
-        | .obj _ => RE.raise (mkE "TypeError" "~expected string or bytes-like object")
-        | v => RE.raise (mkE "TypeError" ("expected string or bytes-like object, got '" ++ v.tname ++ "'"))
+    let value ← if lowerS k = u "keywords" then do
+        let t ← reText M value
+        M.mkList ((splitSpaceRe t).map .str)
       else pure value
-    msgJson getAll get ks (dictPut acc (replaceCh 45 95 (lowerS k)) value)
+    msgJson M getAll get ks (dictPut acc (replaceCh 45 95 (lowerS k)) value)
 
 end PyLean.ImportSys.Meta

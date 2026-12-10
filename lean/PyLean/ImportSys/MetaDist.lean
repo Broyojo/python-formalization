@@ -40,10 +40,16 @@ def distMetadata (d : D S O) (M : MM S O) (self : V O) : R S O (V O) := do
   let t ← ensureMetadata text
   M.assemble t
 
-/-- `Distribution.name`/`version`, `:559-571`: `self.metadata[key]`. -/
+/-- `self.metadata[key]`. -/
 def distKey (d : D S O) (X : Ext S O) (self : V O) (key : String) : R S O (V O) := do
   let md ← d.getattr self "metadata"
   X.getitem md (.str (u key))
+
+/-- `Distribution.name`, `:558-561`: `self.metadata['Name']`. -/
+def distName (d : D S O) (X : Ext S O) (self : V O) : R S O (V O) := distKey d X self "Name"
+
+/-- `Distribution.version`, `:568-571`: `self.metadata['Version']`. -/
+def distVersion (d : D S O) (X : Ext S O) (self : V O) : R S O (V O) := distKey d X self "Version"
 
 /-- `Distribution.entry_points`, `:574-581`. -/
 def distEntryPoints (d : D S O) (M : MM S O) (self : V O) : R S O (List (EP O)) := do
@@ -69,43 +75,54 @@ def depsFromRequires (d : D S O) (M : MM S O) (source : V O) : R S O (List UStr)
   let ps ← readLoop d none lines none []
   pure (convertReqs ps)
 
+/-- `Distribution._read_egg_info_reqs`, `:685-687`: `source = self.read_text('requires.txt')`, then
+`pass_none(self._deps_from_requires_text)(source)`: `None` for a `None` source, otherwise the
+generator (drained here: `requires` drains it with `list`, `:680`). -/
+def readEggInfoReqs (d : D S O) (M : MM S O) (self : V O) : R S O (Option (List UStr)) := do
+  let src ← readText d self "requires.txt"
+  match src with
+  | .none => pure none
+  | s => do
+    let rs ← depsFromRequires d M s
+    pure (some rs)
+
 /-- `Distribution.requires`, `:677-680`: `reqs = self._read_dist_info_reqs() or
-self._read_egg_info_reqs()`, then `reqs and list(reqs)`. `_read_egg_info_reqs` (`:685-687`) is
-`None` when `requires.txt` is missing, else a generator (true; drained by `list`). The
-dist-info result's truth is taken twice when it is true. -/
-def distRequires (d : D S O) (M : MM S O) (fuel : Nat) (self : V O) : R S O (Option (List (V O))) := do
+self._read_egg_info_reqs()`, then `reqs and list(reqs)`: `.inl v` is a value returned as it is
+(a false `reqs`), `.inr xs` the new list. A true dist-info result has its truth taken a second
+time by `and`; a false one is replaced by the egg-info result: `None` (false: returned as it
+is) or a generator (true without user code: drained). -/
+def distRequires (d : D S O) (M : MM S O) (fuel : Nat) (self : V O) : R S O (V O ⊕ List (V O)) := do
   let r1 ← readDistInfoReqs d self
   if ← d.truth r1 then do
     if ← d.truth r1 then do
       let xs ← drainV d fuel r1
-      pure (some xs)
-    else pure none
+      pure (.inr xs)
+    else pure (.inl r1)
   else do
-    let src ← readText d self "requires.txt"
-    match src with
-    | .none => pure none
-    | s => do
-      let rs ← depsFromRequires d M s
-      pure (some (rs.map .str))
+    match ← readEggInfoReqs d M self with
+    | none => pure (.inl .none)
+    | some rs => pure (.inr (rs.map .str))
 
-/-- `Distribution._read_files_distinfo`, `:626-631`: `text and text.splitlines()`. -/
-def readFilesDistinfo (d : D S O) (M : MM S O) (self : V O) : R S O (Option (List UStr)) := do
+/-- `Distribution._read_files_distinfo`, `:626-631`: `text and text.splitlines()`: a false text is
+returned as it is (`.inl`: `None`, `''`, ...), a true one gives its lines (`.inr`). -/
+def readFilesDistinfo (d : D S O) (M : MM S O) (self : V O) : R S O (V O ⊕ List UStr) := do
   let t ← readText d self "RECORD"
-  if !(← d.truth t) then pure none
+  if !(← d.truth t) then pure (.inl t)
   else match t with
-    | .str s => pure (some (splitlinesS s))
-    | v => do let ls ← M.linesOther v; pure (some ls)
+    | .str s => pure (.inr (splitlinesS s))
+    | v => do let ls ← M.linesOther v; pure (.inr ls)
 
 /-- `Distribution._read_files_egginfo_sources`, `:661-674`: `text and map('"{}"'.format,
-text.splitlines())` (drained). -/
-def readFilesSources (d : D S O) (M : MM S O) (self : V O) : R S O (Option (List UStr)) := do
+text.splitlines())`: a false text as it is (`.inl`), else the lines quoted (`.inr`; the `map`
+drained: formatting a `str` runs no user code). -/
+def readFilesSources (d : D S O) (M : MM S O) (self : V O) : R S O (V O ⊕ List UStr) := do
   let t ← readText d self "SOURCES.txt"
-  if !(← d.truth t) then pure none
+  if !(← d.truth t) then pure (.inl t)
   else do
     let ls ← match t with
       | .str s => pure (splitlinesS s)
       | v => M.linesOther v
-    pure (some (ls.map fun l => [34] ++ l ++ [34]))
+    pure (.inr (ls.map fun l => [34] ++ l ++ [34]))
 
 /-! ### `from_name`, `discover`, `_discover_resolvers` -/
 
@@ -146,27 +163,43 @@ def discover (d : D S O) (M : MM S O) (cls context : V O) (kwargs : List (String
     let it ← d.iter rs
     pure { ctx, src := it }
 
-/-- `next()` of that chain (`chain_next`, `Modules/itertoolsmodule.c`): the current sub-iterator's
-next item (a `StopIteration` from it moves on, another exception propagates); else the
-generator's next (`PyIter_Next` on it: its end ends the chain): `next(resolvers)` (its end ends
-the generator), `resolver(context)` (a `StopIteration` there is `RuntimeError`, PEP 479), and
-`iter()` of the result, whose exception propagates. -/
-def chainNext (d : D S O) : Nat → Chain O → R S O (Option (V O) × Chain O)
+/-- Run `x`, its exception returned as a value. -/
+def tryR {β : Type} (x : R S O β) : R S O (Except (PE O) β) :=
+  RE.catchIf (fun _ => true) (do let v ← x; pure (.ok v)) (fun e => pure (.error e))
+
+/-- `next()` of that chain (`chain_next_lock_held`, `Modules/itertoolsmodule.c:1966-2003`), with the
+chain object after the call (it is mutated whether or not the call raises): while `source` is
+set (`done` false): without an active iterator, `PyIter_Next(source)` on the generator, i.e.
+`next(resolvers)` then `resolver(context)` (a `StopIteration` from the call is `RuntimeError`,
+PEP 479); its end or its exception clears `source` (`:1977-1980`); then `iter()` of the result,
+whose failure clears `source` too (`:1982-1986`); then the active iterator's `next`: an item is
+returned, a `StopIteration` drops the active iterator and loops, another exception propagates
+leaving the chain as it was (`:1989-1999`). Scope: a resolver re-entering `next()` on this same
+chain is not modelled (the chain object is not part of the state). -/
+def chainNext (d : D S O) : Nat → Chain O → R S O (Except (PE O) (Option (V O)) × Chain O)
   | 0, _ => RE.raise fuelE
   | n + 1, c =>
-    if c.done then pure (none, c)
+    if c.done then pure (.ok none, c)
     else match c.cur with
     | some it => do
-      match ← pyNext (d.next it) with
-      | some x => pure (some x, c)
-      | none => chainNext d n { c with cur := none }
+      match ← tryR (pyNext (d.next it)) with
+      | .ok (some x) => pure (.ok (some x), c)
+      | .ok none => chainNext d n { c with cur := none }
+      | .error e => pure (.error e, c)
     | none => do
-      match ← pyNext (d.next c.src) with
-      | none => pure (none, { c with done := true })
-      | some r => do
-        let res ← genGuard (d.call r [c.ctx] [])
-        let it ← d.iter res
-        chainNext d n { c with cur := some it }
+      let r ← tryR (do
+        match ← pyNext (d.next c.src) with
+        | none => pure none
+        | some r => do
+          let res ← genGuard (d.call r [c.ctx] [])
+          pure (some res))
+      match r with
+      | .error e => pure (.error e, { c with done := true })
+      | .ok none => pure (.ok none, { c with done := true })
+      | .ok (some res) => do
+        match ← tryR (d.iter res) with
+        | .error e => pure (.error e, { c with done := true })
+        | .ok it => chainNext d n { c with cur := some it }
 
 /-- `filter(None, (getattr(finder, 'find_distributions', None) for finder in sys.meta_path))`
 (`_discover_resolvers`, `:514-519`) read once: `next(finders)` (its end is the end), the
@@ -299,20 +332,43 @@ def ppReadBinary (d : D S O) (self : V O) : R S O (V O) := do
 
 /-! ### `MetadataPathFinder.find_distributions` and the module functions -/
 
+/-- The `map(PathDistribution, found)` object: the iterator of `found`. -/
+structure PDMap (O : Type) where
+  it : V O
+
 /-- `MetadataPathFinder.find_distributions(context)`, `:985-997`: `context.name`, then
 `context.path`, then `cls._search_paths(name, path)`; the result is `map(PathDistribution,
-found)` (`iter()` of `found` taken now). -/
-def mpfFind (d : D S O) (cls context : V O) : R S O (V O) := do
+found)`, whose construction takes `iter(found)` (`map_new`). -/
+def mpfFind (d : D S O) (cls context : V O) : R S O (PDMap O) := do
   let n ← d.getattr context "name"
   let p ← d.getattr context "path"
   let found ← callm d cls "_search_paths" [n, p]
-  d.iter found
+  let it ← d.iter found
+  pure ⟨it⟩
+
+/-- `next()` of that `map` (`map_next`): `next` of the iterator (its end and exceptions as they
+are), then `PathDistribution(item)`. -/
+def pdMapNext (d : D S O) (M : MM S O) (m : PDMap O) : R S O (Option (V O)) := do
+  match ← d.next m.it with
+  | none => pure none
+  | some x => do
+    let pd ← M.mkPathDist x
+    pure (some pd)
 
 /-- `distribution(name)` (`:1067-1073`) is `Distribution.from_name(name)`; `metadata`, `version`,
 `files`, `requires` (`:1084-1144`) read that attribute of it. -/
 def modAttr (d : D S O) (distCls name : V O) (attr : String) : R S O (V O) := do
   let dist ← fromName d distCls name
   d.getattr dist attr
+
+/-- `metadata(distribution_name)`, `:1084-1091`: `Distribution.from_name(name).metadata`. -/
+def modMetadata (d : D S O) (distCls name : V O) : R S O (V O) := modAttr d distCls name "metadata"
+/-- `version(distribution_name)`, `:1094-1101`: `distribution(name).version`. -/
+def modVersion (d : D S O) (distCls name : V O) : R S O (V O) := modAttr d distCls name "version"
+/-- `files(distribution_name)`, `:1128-1134`: `distribution(name).files`. -/
+def modFiles (d : D S O) (distCls name : V O) : R S O (V O) := modAttr d distCls name "files"
+/-- `requires(distribution_name)`, `:1137-1144`: `distribution(name).requires`. -/
+def modRequires (d : D S O) (distCls name : V O) : R S O (V O) := modAttr d distCls name "requires"
 
 /-- `distributions(**kwargs)`, `:1076-1081`: `Distribution.discover(**kwargs)`. -/
 def distributions (d : D S O) (distCls : V O) (kwargs : List (String × V O)) : R S O (V O) :=

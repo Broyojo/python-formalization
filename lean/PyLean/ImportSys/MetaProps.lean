@@ -125,8 +125,9 @@ theorem sectionRules_proven : SectionRules (S := S) (O := O) := by
 
 /-- `EntryPoint` (`__init__.py:144-314`), per body:
 `_match`/`__init__`: a `str` value that matches stores the three groups (1), one that does not is
-`ValueError(msg, value)` (2), a non-`str` value is `TypeError` (3); `module`/`attr`/`extras` read
-the cached groups (`attr` `None` when absent, `extras` its words) (4);
+`ValueError(msg, value)` (2), a `str` subclass is matched on its code points the same way (3; the
+other values: `MetaFix.EpInitRules`); `module`/`attr`/`extras` read the cached groups (`attr`
+`None` when absent, `extras` a new list of its words) (4);
 `load`: `import_module` raising propagates (5), else each `getattr` of the dotted attribute's
 non-empty parts in turn (6), the first raising propagating (7), no attribute giving the module (8);
 `_for` stores `dist` (9); `matches`: a `dist` parameter is `ValueError` before any `getattr` (10);
@@ -138,15 +139,18 @@ propagates (17), else the tuple comparison with that result (18, 19); `__setattr
 order, the first raising stopping it (21, 22); `__hash__`: `tuple.__hash__` of the key, an item's
 hash raising propagating (23), equal item hashes giving equal hashes (24). -/
 def EntryPointRules : Prop :=
-  (∀ (n g : V O) (s : UStr) m a e, epParse s = some (m, a, e) →
-    epInit n (.str s) g = .ok { name := n, value := .str s, group := g, module := m, attr := a, extras := e }) ∧
-  (∀ (n g : V O) (s : UStr), epParse s = none →
-    epInit n (.str s) g = .error (mkEA "ValueError" [.str (u epMsg), .str s])) ∧
-  (∀ (n v g : V O), (∀ t, v ≠ .str t) → ∃ e : PE O, epInit n v g = .error e ∧ e.cls = "TypeError") ∧
+  (∀ (M : MM S O) (n g : V O) (s : UStr) m a e (st : S), epParse s = some (m, a, e) →
+    epInit M n (.str s) g st = (st, .ok { name := n, value := .str s, group := g, module := m, attr := a, extras := e })) ∧
+  (∀ (M : MM S O) (n g : V O) (s : UStr) (st : S), epParse s = none →
+    epInit M n (.str s) g st = (st, .error (mkEA "ValueError" [.str (u epMsg), .str s]))) ∧
+  (∀ (M : MM S O) (n g : V O) (o : O) (t : UStr) (st : S), M.strSub o = some t →
+    epInit M n (.obj o) g st = (st, match epParse t with
+      | some (m, a, e) => .ok { name := n, value := .obj o, group := g, module := m, attr := a, extras := e }
+      | none => .error (mkEA "ValueError" [.str (u epMsg), .obj o]))) ∧
   (∀ (M : MM S O) (ep : EP O) (s : S),
     epGetattr M ep "module" s = (s, .ok (.str ep.module)) ∧
     epGetattr M ep "attr" s = (s, .ok (match ep.attr with | some a => .str a | none => .none)) ∧
-    epGetattr M ep "extras" s = (s, .ok (.tup ((findWords (ep.extras.getD [])).map .str)))) ∧
+    epGetattr M ep "extras" s = M.mkList ((findWords (ep.extras.getD [])).map .str) s) ∧
   (∀ (d : D S O) (M : MM S O) (ep : EP O) (s s1 : S) e, M.importModule (.str ep.module) s = (s1, .error e) →
     epLoad d M ep s = (s1, .error e)) ∧
   (∀ (d : D S O) (M : MM S O) (ep : EP O) (s s1 : S) m, M.importModule (.str ep.module) s = (s1, .ok m) →
@@ -185,9 +189,9 @@ def EntryPointRules : Prop :=
       toSigned (if acc = 2 ^ 64 - 1 then 1546275796 else acc))))
 
 theorem entryPointRules_proven : EntryPointRules (S := S) (O := O) := by
-  refine ⟨fun n g s m a e h => by simp [epInit, epMatch, h]; rfl,
-    fun n g s h => by simp [epInit, epMatch, h]; rfl,
-    fun n v g hv => ?_, fun M ep s => ⟨rfl, rfl, rfl⟩,
+  refine ⟨fun M n g s m a e st h => by simp [epInit, epMatch, reText, epMatchStr, h],
+    fun M n g s st h => by simp [epInit, epMatch, reText, epMatchStr, h],
+    fun M n g o t st h => ?_, fun M ep s => ⟨rfl, rfl, by simp [epGetattr, epExtras]⟩,
     fun d M ep s s1 e h => by simp [epLoad, h],
     fun d M ep s s1 m h => by simp [epLoad, h],
     fun d o p ps s s1 e h => by simp [getattrChain, h],
@@ -206,10 +210,9 @@ theorem entryPointRules_proven : EntryPointRules (S := S) (O := O) := by
     fun d ep s s1 s2 s3 a b c h h2 h3 => by simp [epRepr, h, h2, h3],
     fun M ep s s1 e h => by simp [epHash, tupleHash, hashLanes, h],
     fun M ep s s1 s2 s3 a b c h h2 h3 => by simp [epHash, tupleHash, hashLanes, h, h2, h3]⟩
-  · cases v with
-    | str t => exact absurd rfl (hv t)
-    | obj o => exact ⟨_, rfl, rfl⟩
-    | _ => exact ⟨_, rfl, rfl⟩
+  · cases hp : epParse t with
+    | none => simp [epInit, epMatch, reText, epMatchStr, h, hp]
+    | some r => obtain ⟨m, a, e⟩ := r; simp [epInit, epMatch, reText, epMatchStr, h, hp]
   · by_cases he : e.isA "StopIteration" = true
     · simp [matchLoop, genGuard, catchC, h, he]
     · simp at he; simp [matchLoop, genGuard, catchC, h, he]
@@ -246,17 +249,17 @@ def EntryPointsRules : Prop :=
     epsAttrSet d M attr (ep :: eps) acc s = (s1, .error e)) ∧
   (∀ (d : D S O) (M : MM S O) attr ep eps acc (s s1 : S) x, d.getattr ep attr s = (s1, .ok x) →
     epsAttrSet d M attr (ep :: eps) acc s = (do let a1 ← M.setAdd acc x; epsAttrSet d M attr eps a1) s1) ∧
-  (∀ (d : D S O) (s : S), epsRepr d [] s = (s, .ok (u "EntryPoints(())"))) ∧
-  (∀ (d : D S O) x (s s1 : S) r, d.repr x s = (s1, .ok r) → epsRepr d [x] s = (s1, .ok (u "EntryPoints(" ++ (u "(" ++ r ++ u ",)") ++ u ")"))) ∧
-  (∀ (d : D S O) x y (s s1 s2 : S) r1 r2, d.repr x s = (s1, .ok r1) → d.repr y s1 = (s2, .ok r2) →
-    epsRepr d [x, y] s = (s2, .ok (u "EntryPoints(" ++ (u "(" ++ (r1 ++ u ", " ++ r2) ++ u ")") ++ u ")"))) ∧
-  (∀ (d : D S O) x xs (s s1 : S) e, d.repr x s = (s1, .error e) → epsRepr d (x :: xs) s = (s1, .error e)) ∧
+  (∀ (d : D S O) cn (s : S), epsRepr d cn [] s = (s, .ok (cn ++ u "(())"))) ∧
+  (∀ (d : D S O) cn x (s s1 : S) r, d.repr x s = (s1, .ok r) → epsRepr d cn [x] s = (s1, .ok (cn ++ u "(" ++ (u "(" ++ r ++ u ",)") ++ u ")"))) ∧
+  (∀ (d : D S O) cn x y (s s1 s2 : S) r1 r2, d.repr x s = (s1, .ok r1) → d.repr y s1 = (s2, .ok r2) →
+    epsRepr d cn [x, y] s = (s2, .ok (cn ++ u "(" ++ (u "(" ++ (r1 ++ u ", " ++ r2) ++ u ")") ++ u ")"))) ∧
+  (∀ (d : D S O) cn x xs (s s1 : S) e, d.repr x s = (s1, .error e) → epsRepr d cn (x :: xs) s = (s1, .error e)) ∧
   (∀ (d : D S O) (M : MM S O) text dist (s s1 : S), d.truth text s = (s1, .ok false) →
     epsFromTextFor d M text dist s = (s1, .ok [])) ∧
-  (∀ (dist : V O) n v ps a b ep, pairParse (O := O) v = .ok (a, b) → epInit (.str a) (.str b) (.str n) = .ok ep →
+  (∀ (dist : V O) n v ps a b ep, pairParse (O := O) v = .ok (a, b) → epInitStr (.str a) b (.str n) = .ok ep →
     epsFromPairs dist ((n, v) :: ps) = (do let rest ← epsFromPairs dist ps; pure (epFor ep dist :: rest))) ∧
   (∀ (dist : V O) n v ps e, pairParse v = .error e → epsFromPairs dist ((n, v) :: ps) = .error e) ∧
-  (∀ (dist : V O) n v ps a b e, pairParse (O := O) v = .ok (a, b) → epInit (.str a) (.str b) (.str n) = .error e →
+  (∀ (dist : V O) n v ps a b e, pairParse (O := O) v = .ok (a, b) → epInitStr (.str a) b (.str n) = .error e →
     epsFromPairs dist ((n, v) :: ps) = .error e) ∧
   (∀ (x : V O) (s : S), pnfName [x] s = (s, .ok x)) ∧
   (∀ (s : S), pnfName (O := O) [] s = (s, .error (mkE "ValueError" "not enough values to unpack (expected 1, got 0)"))) ∧
@@ -276,10 +279,10 @@ theorem entryPointsRules_proven : EntryPointsRules (S := S) (O := O) := by
     fun d eps name s s1 e h he => by simp [epsGetitem, catchC, h, he],
     fun d M attr ep eps acc s s1 e h => by simp [epsAttrSet, h],
     fun d M attr ep eps acc s s1 x h => by simp [epsAttrSet, h],
-    fun d s => by simp [epsRepr, tupleRepr, reprAll]; rfl,
-    fun d x s s1 r h => by simp [epsRepr, tupleRepr, reprAll, h],
-    fun d x y s s1 s2 r1 r2 h h2 => by simp [epsRepr, tupleRepr, reprAll, h, h2, List.intercalate],
-    fun d x xs s s1 e h => by simp [epsRepr, tupleRepr, reprAll, h],
+    fun d cn s => by simp [epsRepr, tupleRepr, reprAll]; rfl,
+    fun d cn x s s1 r h => by simp [epsRepr, tupleRepr, reprAll, h],
+    fun d cn x y s s1 s2 r1 r2 h h2 => by simp [epsRepr, tupleRepr, reprAll, h, h2, List.intercalate],
+    fun d cn x xs s s1 e h => by simp [epsRepr, tupleRepr, reprAll, h],
     fun d M text dist s s1 h => by simp [epsFromTextFor, textLines, h, namedLines, readValid, epsFromPairs],
     fun dist n v ps a b ep h h2 => by simp only [epsFromPairs, h, bind, Except.bind, h2],
     fun dist n v ps e h => by simp only [epsFromPairs, h, bind, Except.bind],

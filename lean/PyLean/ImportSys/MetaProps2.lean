@@ -48,26 +48,26 @@ def DistRules : Prop :=
     readDistInfoReqs d self s = callm d md "get_all" [.str (u "Requires-Dist")] [] s1) ∧
   (∀ (d : D S O) (M : MM S O) fuel self (s s1 s2 s3 : S) r, readDistInfoReqs d self s = (s1, .ok r) →
     d.truth r s1 = (s2, .ok true) → d.truth r s2 = (s3, .ok true) →
-    distRequires d M fuel self s = (do let xs ← drainV d fuel r; pure (some xs)) s3) ∧
+    distRequires d M fuel self s = (do let xs ← drainV d fuel r; pure (Sum.inr xs : V O ⊕ List (V O))) s3) ∧
   (∀ (d : D S O) (M : MM S O) fuel self (s s1 s2 s3 : S) r, readDistInfoReqs d self s = (s1, .ok r) →
-    d.truth r s1 = (s2, .ok true) → d.truth r s2 = (s3, .ok false) → distRequires d M fuel self s = (s3, .ok none)) ∧
+    d.truth r s1 = (s2, .ok true) → d.truth r s2 = (s3, .ok false) → distRequires d M fuel self s = (s3, .ok (.inl r))) ∧
   (∀ (d : D S O) (M : MM S O) fuel self (s s1 s2 s3 : S) r, readDistInfoReqs d self s = (s1, .ok r) →
     d.truth r s1 = (s2, .ok false) → readText d self "requires.txt" s2 = (s3, .ok .none) →
-    distRequires d M fuel self s = (s3, .ok none)) ∧
+    distRequires d M fuel self s = (s3, .ok (.inl .none))) ∧
   (∀ (d : D S O) (M : MM S O) fuel self (s s1 s2 s3 : S) r t, readDistInfoReqs d self s = (s1, .ok r) →
     d.truth r s1 = (s2, .ok false) → readText d self "requires.txt" s2 = (s3, .ok (.str t)) →
-    distRequires d M fuel self s = (s3, .ok (some ((convertReqs ((readLoop d none (splitlinesS t) none [] s3).2.toOption.getD [])).map .str)))) ∧
+    distRequires d M fuel self s = (s3, .ok (.inr ((convertReqs ((readLoop d none (splitlinesS t) none [] s3).2.toOption.getD [])).map .str)))) ∧
   (∀ (d : D S O) (M : MM S O) (t : UStr) (s : S),
     depsFromRequires d M (.str t) s = (s, .ok (convertReqs ((readLoop d none (splitlinesS t) none [] s).2.toOption.getD [])))) ∧
   (∀ (d : D S O) (M : MM S O) self (s s1 s2 : S) t, readText d self "RECORD" s = (s1, .ok t) →
-    d.truth t s1 = (s2, .ok false) → readFilesDistinfo d M self s = (s2, .ok none)) ∧
+    d.truth t s1 = (s2, .ok false) → readFilesDistinfo d M self s = (s2, .ok (.inl t))) ∧
   (∀ (d : D S O) (M : MM S O) self (s s1 s2 : S) t, readText d self "RECORD" s = (s1, .ok (.str t)) →
-    d.truth (.str t) s1 = (s2, .ok true) → readFilesDistinfo d M self s = (s2, .ok (some (splitlinesS t)))) ∧
+    d.truth (.str t) s1 = (s2, .ok true) → readFilesDistinfo d M self s = (s2, .ok (.inr (splitlinesS t)))) ∧
   (∀ (d : D S O) (M : MM S O) self (s s1 s2 : S) t, readText d self "SOURCES.txt" s = (s1, .ok t) →
-    d.truth t s1 = (s2, .ok false) → readFilesSources d M self s = (s2, .ok none)) ∧
+    d.truth t s1 = (s2, .ok false) → readFilesSources d M self s = (s2, .ok (.inl t))) ∧
   (∀ (d : D S O) (M : MM S O) self (s s1 s2 : S) t, readText d self "SOURCES.txt" s = (s1, .ok (.str t)) →
     d.truth (.str t) s1 = (s2, .ok true) →
-    readFilesSources d M self s = (s2, .ok (some ((splitlinesS t).map fun l => [34] ++ l ++ [34])))) ∧
+    readFilesSources d M self s = (s2, .ok (.inr ((splitlinesS t).map fun l => [34] ++ l ++ [34])))) ∧
   (∀ (d : D S O) (M : MM S O) self (s s1 : S) e, readText d self "entry_points.txt" s = (s1, .error e) →
     distEntryPoints d M self s = (s1, .error e)) ∧
   (∀ (d : D S O) (M : MM S O) self (s s1 : S) t, readText d self "entry_points.txt" s = (s1, .ok t) →
@@ -98,7 +98,7 @@ theorem distRules_proven : DistRules (S := S) (O := O) := by
     fun d self s s1 md h => by simp [readDistInfoReqs, h],
     fun d M fuel self s s1 s2 s3 r h h2 h3 => by simp [distRequires, h, h2, h3],
     fun d M fuel self s s1 s2 s3 r h h2 h3 => by simp [distRequires, h, h2, h3],
-    fun d M fuel self s s1 s2 s3 r h h2 h3 => by simp [distRequires, h, h2, h3],
+    fun d M fuel self s s1 s2 s3 r h h2 h3 => by simp [distRequires, readEggInfoReqs, h, h2, h3],
     fun d M fuel self s s1 s2 s3 r t h h2 h3 => ?_,
     fun d M t s => ?_,
     fun d M self s s1 s2 t h h2 => by simp [readFilesDistinfo, h, h2],
@@ -110,7 +110,7 @@ theorem distRules_proven : DistRules (S := S) (O := O) := by
   · cases t with
     | none => exact absurd rfl ht
     | _ => rfl
-  · simp only [distRequires, RE.bind_apply, h, h2, Bool.false_eq_true, ↓reduceIte, h3]
+  · simp only [distRequires, readEggInfoReqs, RE.bind_apply, h, h2, Bool.false_eq_true, ↓reduceIte, h3]
     simp only [depsFromRequires, RE.bind_apply, RE.pure_apply]
     rw [readLoop_none_pure d (splitlinesS t) none [] s3]; rfl
   · simp only [depsFromRequires, RE.bind_apply, RE.pure_apply]
@@ -125,9 +125,10 @@ propagates (4); the first item is returned (5).
 kwargs')` (6); otherwise the context's truth is taken again: true keeps it, false builds
 `Context(**kwargs)` (7, 8), then `cls._discover_resolvers()` and `iter()` of it; nothing is
 called on a resolver yet (9).
-The chain's `next`: an item of the current sub-iterator (10); its end moves to the next resolver
-(11); the resolvers' end ends the chain (12); a resolver's call raising `StopIteration` is
-`RuntimeError` (13); `iter()` of its result raising propagates (14).
+The chain's `next` (with the chain after the call): an item of the current sub-iterator (10); its
+end moves to the next resolver (11); the resolvers' end ends the chain (12); a resolver's call
+raising propagates (`StopIteration` as `RuntimeError`) and clears the source (13); `iter()` of
+its result raising propagates and clears the source (14). The other steps: `MetaFix`.
 `_discover_resolvers`' filter: a finder without `find_distributions` or with a false one is
 skipped (15), a true one returned (16), `getattr` raising other than `AttributeError` propagates
 (`StopIteration` as `RuntimeError`) (17).
@@ -162,17 +163,18 @@ def DiscoverRules : Prop :=
   (∀ (d : D S O) (M : MM S O) cls ctx kw (s s1 s2 s3 : S) e, d.truth ctx s = (s1, .ok false) → d.truth ctx s1 = (s2, .ok false) →
     callm d cls "_discover_resolvers" [] [] s2 = (s3, .error e) → discover d M cls ctx kw s = (s3, .error e)) ∧
   (∀ (d : D S O) n (c : Chain O) it (s s1 : S) x, c.done = false → c.cur = some it → d.next it s = (s1, .ok (some x)) →
-    chainNext d (n + 1) c s = (s1, .ok (some x, c))) ∧
+    chainNext d (n + 1) c s = (s1, .ok (.ok (some x), c))) ∧
   (∀ (d : D S O) n (c : Chain O) it (s s1 : S), c.done = false → c.cur = some it → d.next it s = (s1, .ok none) →
     chainNext d (n + 1) c s = chainNext d n { c with cur := none } s1) ∧
   (∀ (d : D S O) n (c : Chain O) (s s1 : S), c.done = false → c.cur = none → d.next c.src s = (s1, .ok none) →
-    chainNext d (n + 1) c s = (s1, .ok (none, { c with done := true }))) ∧
+    chainNext d (n + 1) c s = (s1, .ok (.ok none, { c with done := true }))) ∧
   (∀ (d : D S O) n (c : Chain O) (s s1 s2 : S) r e, c.done = false → c.cur = none → d.next c.src s = (s1, .ok (some r)) →
-    d.call r [c.ctx] [] s1 = (s2, .error e) → e.isA "StopIteration" = true →
-    chainNext d (n + 1) c s = (s2, .error (mkE "RuntimeError" "generator raised StopIteration"))) ∧
+    d.call r [c.ctx] [] s1 = (s2, .error e) →
+    chainNext d (n + 1) c s = (s2, .ok (.error (if e.isA "StopIteration" then
+      mkE "RuntimeError" "generator raised StopIteration" else e), { c with done := true }))) ∧
   (∀ (d : D S O) n (c : Chain O) (s s1 s2 s3 : S) r res e, c.done = false → c.cur = none →
     d.next c.src s = (s1, .ok (some r)) → d.call r [c.ctx] [] s1 = (s2, .ok res) → d.iter res s2 = (s3, .error e) →
-    chainNext d (n + 1) c s = (s3, .error e)) ∧
+    chainNext d (n + 1) c s = (s3, .ok (.error e, { c with done := true }))) ∧
   (∀ (d : D S O) it n (s s1 s2 s3 : S) f r, d.next it s = (s1, .ok (some f)) →
     getattrDflt d f "find_distributions" s1 = (s2, .ok r) → d.truth r s2 = (s3, .ok false) →
     resolversNext d it (n + 1) s = resolversNext d it n s3) ∧
@@ -197,11 +199,14 @@ theorem discoverRules_proven : DiscoverRules (S := S) (O := O) := by
     fun d M cls ctx kw s s1 s2 h hk h2 => by simp [discover, h, hk, h2],
     fun d M cls ctx kw s s1 s2 h h2 => by simp [discover, h, h2],
     fun d M cls ctx kw s s1 s2 s3 e h h2 h3 => by simp [discover, h, h2, h3],
-    fun d n c it s s1 x hd hc h => by simp [chainNext, hd, hc, pyNext, catchC, h],
-    fun d n c it s s1 hd hc h => by simp [chainNext, hd, hc, pyNext, catchC, h],
-    fun d n c s s1 hd hc h => by simp [chainNext, hd, hc, pyNext, catchC, h],
-    fun d n c s s1 s2 r e hd hc h h2 he => by simp [chainNext, hd, hc, pyNext, catchC, genGuard, h, h2, he],
-    fun d n c s s1 s2 s3 r res e hd hc h h2 h3 => by simp [chainNext, hd, hc, pyNext, catchC, genGuard, h, h2, h3],
+    fun d n c it s s1 x hd hc h => by simp [chainNext, tryR, hd, hc, pyNext, catchC, h],
+    fun d n c it s s1 hd hc h => by simp [chainNext, tryR, hd, hc, pyNext, catchC, h],
+    fun d n c s s1 hd hc h => by simp [chainNext, tryR, hd, hc, pyNext, catchC, h],
+    fun d n c s s1 s2 r e hd hc h h2 => by
+      by_cases he : e.isA "StopIteration" = true
+      · simp [chainNext, tryR, hd, hc, pyNext, catchC, genGuard, h, h2, he]
+      · simp at he; simp [chainNext, tryR, hd, hc, pyNext, catchC, genGuard, h, h2, he],
+    fun d n c s s1 s2 s3 r res e hd hc h h2 h3 => by simp [chainNext, tryR, hd, hc, pyNext, catchC, genGuard, h, h2, h3],
     fun d it n s s1 s2 s3 f r h h2 h3 => by simp [resolversNext, pyNext, catchC, genGuard, h, h2, h3],
     fun d it n s s1 s2 s3 f r h h2 h3 => by simp [resolversNext, pyNext, catchC, genGuard, h, h2, h3],
     fun d it n s s1 s2 f e h h2 he => ?_,
@@ -293,7 +298,7 @@ def PathDistRules : Prop :=
     ppReadText d self enc s = callm d p "read_text" [] [("encoding", enc)] s1) ∧
   (∀ (d : D S O) self (s s1 : S) p, ppLocate d self s = (s1, .ok p) → ppReadBinary d self s = callm d p "read_bytes" [] [] s1) ∧
   (∀ (d : D S O) cls ctx (s s1 s2 : S) n p, d.getattr ctx "name" s = (s1, .ok n) → d.getattr ctx "path" s1 = (s2, .ok p) →
-    mpfFind d cls ctx s = (do let f ← callm d cls "_search_paths" [n, p]; d.iter f) s2) ∧
+    mpfFind d cls ctx s = (do let f ← callm d cls "_search_paths" [n, p]; let it ← d.iter f; pure (⟨it⟩ : PDMap O)) s2) ∧
   (∀ (d : D S O) dc name attr (s s1 : S) dist, fromName d dc name s = (s1, .ok dist) → modAttr d dc name attr s = d.getattr dist attr s1) ∧
   (∀ (d : D S O) dc name attr (s s1 : S) e, fromName d dc name s = (s1, .error e) → modAttr d dc name attr s = (s1, .error e)) ∧
   (∀ (d : D S O) (M : MM S O) dist (s s1 s2 : S) t, readText d dist "top_level.txt" s = (s1, .ok t) → d.truth t s1 = (s2, .ok false) →
@@ -468,7 +473,8 @@ theorem helperRules_proven : HelperRules (S := S) (O := O) := by
 the comparisons call `other.lower()` (raising propagates: 1) and compare `self.lower()` with its
 result: `<` (2), `==` (3), any other operator through its rich comparison (4); `__hash__` hashes
 `self.lower()` (5); `__contains__`: `other.lower()` raising (6), a `str` result tested as a
-substring of `self.lower()` (7), another `TypeError` (8); `in_`: `str(other)` raising (9), else
+substring of `self.lower()` (7), an object that is not a `str` (subclass) `TypeError` naming its
+type (8; `str` subclasses and the other values: `MetaFix`); `in_`: `str(other)` raising (9), else
 `self.lower()` in its `lower()` (10); `index`: the first position of `sub.lower()` in
 `self.lower()` (11), `ValueError('substring not found')` when absent (12).
 `Message.__getitem__`: the parent lookup raising (13), `None` is `KeyError(item)` (14), a value as
@@ -485,34 +491,33 @@ def TextAdapterRules : Prop :=
   (∀ (d : D S O) (M : MM S O) op self other (s s1 : S) b, op ≠ "<" → op ≠ "==" → callm d other "lower" [] [] s = (s1, .ok b) →
     fcCmp d M op self other s = M.cmp op (.str (lowerS self)) b s1) ∧
   (∀ (M : MM S O) self (s : S), fcHash M self s = M.hash (.str (lowerS self)) s) ∧
-  (∀ (d : D S O) self other (s s1 : S) e, callm d other "lower" [] [] s = (s1, .error e) → fcContains d self other s = (s1, .error e)) ∧
-  (∀ (d : D S O) self other (s s1 : S) t, callm d other "lower" [] [] s = (s1, .ok (.str t)) →
-    fcContains d self other s = (s1, .ok (strIn t (lowerS self)))) ∧
-  (∀ (d : D S O) self other (s s1 : S) b, (∀ t, b ≠ .str t) → callm d other "lower" [] [] s = (s1, .ok b) →
-    ∃ e : PE O, fcContains d self other s = (s1, .error e) ∧ e.cls = "TypeError") ∧
+  (∀ (d : D S O) (M : MM S O) self other (s s1 : S) e, callm d other "lower" [] [] s = (s1, .error e) → fcContains d M self other s = (s1, .error e)) ∧
+  (∀ (d : D S O) (M : MM S O) self other (s s1 : S) t, callm d other "lower" [] [] s = (s1, .ok (.str t)) →
+    fcContains d M self other s = (s1, .ok (strIn t (lowerS self)))) ∧
+  (∀ (d : D S O) (M : MM S O) self other (s s1 : S) o, M.strSub o = none → callm d other "lower" [] [] s = (s1, .ok (.obj o)) →
+    fcContains d M self other s = (s1, .error (mkE "TypeError" ("'in <string>' requires string as left operand, not " ++ M.tpName o)))) ∧
   (∀ (X : Ext S O) self other (s s1 : S) e, X.strOf other s = (s1, .error e) → fcIn X self other s = (s1, .error e)) ∧
   (∀ (X : Ext S O) self other (s s1 : S) t, X.strOf other s = (s1, .ok t) → fcIn X self other s = (s1, .ok (strIn (lowerS self) (lowerS t)))) ∧
-  (∀ (d : D S O) self sub (s s1 : S) t i, callm d sub "lower" [] [] s = (s1, .ok (.str t)) →
+  (∀ (d : D S O) (M : MM S O) self sub (s s1 : S) t i, callm d sub "lower" [] [] s = (s1, .ok (.str t)) →
     (List.range ((lowerS self).length + 1)).find? (fun i => t.isPrefixOf ((lowerS self).drop i)) = some i →
-    fcIndex d self sub s = (s1, .ok i)) ∧
-  (∀ (d : D S O) self sub (s s1 : S) t, callm d sub "lower" [] [] s = (s1, .ok (.str t)) →
+    fcIndex d M self sub s = (s1, .ok i)) ∧
+  (∀ (d : D S O) (M : MM S O) self sub (s s1 : S) t, callm d sub "lower" [] [] s = (s1, .ok (.str t)) →
     (List.range ((lowerS self).length + 1)).find? (fun i => t.isPrefixOf ((lowerS self).drop i)) = none →
-    fcIndex d self sub s = (s1, .error (mkE "ValueError" "substring not found"))) ∧
+    fcIndex d M self sub s = (s1, .error (mkE "ValueError" "substring not found"))) ∧
   (∀ (get : V O → R S O (V O)) item (s s1 : S) e, get item s = (s1, .error e) → msgGetitem get item s = (s1, .error e)) ∧
   (∀ (get : V O → R S O (V O)) item (s s1 : S), get item s = (s1, .ok .none) → msgGetitem get item s = (s1, .error (mkEA "KeyError" [item]))) ∧
   (∀ (get : V O → R S O (V O)) item (s s1 : S) r, r ≠ .none → get item s = (s1, .ok r) → msgGetitem get item s = (s1, .ok r)) ∧
-  (∀ (getAll get : V O → R S O (V O)) k ks acc (s s1 : S) v, multipleUseLower.contains (lowerS k) = true →
+  (∀ (M : MM S O) (getAll get : V O → R S O (V O)) k ks acc (s s1 : S) v, multipleUseLower.contains (lowerS k) = true →
     lowerS k ≠ u "keywords" → getAll (.str k) s = (s1, .ok v) →
-    msgJson getAll get (k :: ks) acc s = msgJson getAll get ks (dictPut acc (replaceCh 45 95 (lowerS k)) v) s1) ∧
-  (∀ (getAll get : V O → R S O (V O)) k ks acc (s s1 : S) v, multipleUseLower.contains (lowerS k) = false →
+    msgJson M getAll get (k :: ks) acc s = msgJson M getAll get ks (dictPut acc (replaceCh 45 95 (lowerS k)) v) s1) ∧
+  (∀ (M : MM S O) (getAll get : V O → R S O (V O)) k ks acc (s s1 : S) v, multipleUseLower.contains (lowerS k) = false →
     lowerS k ≠ u "keywords" → msgGetitem get (.str k) s = (s1, .ok v) →
-    msgJson getAll get (k :: ks) acc s = msgJson getAll get ks (dictPut acc (replaceCh 45 95 (lowerS k)) v) s1) ∧
-  (∀ (getAll get : V O → R S O (V O)) k ks acc (s s1 : S) t, multipleUseLower.contains (lowerS k) = false →
-    lowerS k = u "keywords" → msgGetitem get (.str k) s = (s1, .ok (.str t)) →
-    msgJson getAll get (k :: ks) acc s =
-      msgJson getAll get ks (dictPut acc (replaceCh 45 95 (lowerS k)) (.tup ((splitSpaceRe t).map .str))) s1) ∧
-  (∀ (getAll get : V O → R S O (V O)) k ks acc (s s1 : S) e, multipleUseLower.contains (lowerS k) = false →
-    msgGetitem get (.str k) s = (s1, .error e) → msgJson getAll get (k :: ks) acc s = (s1, .error e)) ∧
+    msgJson M getAll get (k :: ks) acc s = msgJson M getAll get ks (dictPut acc (replaceCh 45 95 (lowerS k)) v) s1) ∧
+  (∀ (M : MM S O) (getAll get : V O → R S O (V O)) k ks acc (s s1 s2 : S) t l, multipleUseLower.contains (lowerS k) = false →
+    lowerS k = u "keywords" → msgGetitem get (.str k) s = (s1, .ok (.str t)) → M.mkList ((splitSpaceRe t).map .str) s1 = (s2, .ok l) →
+    msgJson M getAll get (k :: ks) acc s = msgJson M getAll get ks (dictPut acc (replaceCh 45 95 (lowerS k)) l) s2) ∧
+  (∀ (M : MM S O) (getAll get : V O → R S O (V O)) k ks acc (s s1 : S) e, multipleUseLower.contains (lowerS k) = false →
+    msgGetitem get (.str k) s = (s1, .error e) → msgJson M getAll get (k :: ks) acc s = (s1, .error e)) ∧
   (∀ (acc : List (UStr × V O)) k v, (∀ p ∈ acc, p.1 ≠ k) → dictPut acc k v = acc ++ [(k, v)])
 
 theorem textAdapterRules_proven : TextAdapterRules (S := S) (O := O) := by
@@ -521,37 +526,32 @@ theorem textAdapterRules_proven : TextAdapterRules (S := S) (O := O) := by
     fun d M self other s s1 b h => by simp [fcCmp, otherLower, h],
     fun d M op self other s s1 b h1 h2 h => ?_,
     fun M self s => rfl,
-    fun d self other s s1 e h => by simp [fcContains, otherLower, h],
-    fun d self other s s1 t h => by simp [fcContains, otherLower, h, strContainsV],
-    fun d self other s s1 b hb h => ?_,
+    fun d M self other s s1 e h => by simp [fcContains, otherLower, h],
+    fun d M self other s s1 t h => by simp [fcContains, otherLower, h, strContainsV],
+    fun d M self other s s1 o ho h => by simp [fcContains, otherLower, h, strContainsV, ho],
     fun X self other s s1 e h => by simp [fcIn, h],
     fun X self other s s1 t h => by simp [fcIn, h],
-    fun d self sub s s1 t i h h2 => by simp [fcIndex, otherLower, h, strIndexV, h2],
-    fun d self sub s s1 t h h2 => by simp [fcIndex, otherLower, h, strIndexV, h2],
+    fun d M self sub s s1 t i h h2 => by simp [fcIndex, otherLower, h, strIndexV, strFind, h2],
+    fun d M self sub s s1 t h h2 => by simp [fcIndex, otherLower, h, strIndexV, strFind, h2],
     fun get item s s1 e h => by simp [msgGetitem, h],
     fun get item s s1 h => by simp [msgGetitem, h],
     fun get item s s1 r hr h => ?_,
-    fun getAll get k ks acc s s1 v h1 h2 h3 => by
+    fun M getAll get k ks acc s s1 v h1 h2 h3 => by
       have h1' : lowerS k ∈ multipleUseLower := by simpa using h1
       simp [msgJson, h1', h2, h3],
-    fun getAll get k ks acc s s1 v h1 h2 h3 => by
+    fun M getAll get k ks acc s s1 v h1 h2 h3 => by
       have h1' : lowerS k ∉ multipleUseLower := by simpa using h1
       simp [msgJson, h1', h2, h3],
-    fun getAll get k ks acc s s1 t h1 h2 h3 => by
+    fun M getAll get k ks acc s s1 s2 t l h1 h2 h3 h4 => by
       have h1' : lowerS k ∉ multipleUseLower := by simpa using h1
       rw [h2] at h1'
-      simp [msgJson, h1', h2, h3],
-    fun getAll get k ks acc s s1 e h1 h3 => by
+      simp [msgJson, reText, h1', h2, h3, h4],
+    fun M getAll get k ks acc s s1 e h1 h3 => by
       have h1' : lowerS k ∉ multipleUseLower := by simpa using h1
       simp [msgJson, h1', h3],
     fun acc k v h => ?_⟩
   · simp only [fcCmp, otherLower, RE.bind_apply, h]
     try (split <;> simp_all)
-  · simp only [fcContains, otherLower, RE.bind_apply, h]
-    cases b with
-    | str t => exact absurd rfl (hb t)
-    | obj o => exact ⟨_, rfl, rfl⟩
-    | _ => exact ⟨_, rfl, rfl⟩
   · simp only [msgGetitem, RE.bind_apply, h]
     cases r with
     | none => exact absurd rfl hr

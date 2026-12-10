@@ -44,7 +44,11 @@ def dummyMM : MM Unit Empty where
   assemble _ := pure .none
   linesOther _ := pure []
   mkContext _ := .none
-  mkPathDist _ := .none
+  mkPathDist _ := pure .none
+  strSub _ := none
+  tpName _ := "object"
+  getBuffer _ st := (st, none)
+  mkList xs := pure (.tup xs)
 
 def encExc (e : PE Empty) : Json :=
   let msg := match e.args with
@@ -62,7 +66,7 @@ def runMeta (fn : String) (j : Json) : Except String Json := do
   let ok (x : Json) := Json.mkObj [("ok", x)]
   match fn with
   | "md_ep" =>
-    match epInit (O := Empty) (.str [110]) (.str t) (.str [103]) with
+    match epInitStr (O := Empty) (.str [110]) t (.str [103]) with
     | .ok ep => return ok (Json.arr #[encU ep.module, encOU ep.attr, encOU ep.extras,
         toJson ((epExtras ep).map encU)])
     | .error e =>

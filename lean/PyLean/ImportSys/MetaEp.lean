@@ -47,8 +47,21 @@ structure MM (S O : Type) where
   /-- `DistributionFinder.Context(**kwargs)`: a new object whose instance dictionary is
   `kwargs`. -/
   mkContext : List (String × V O) → V O
-  /-- `PathDistribution(path)`: a new object holding `path`. -/
-  mkPathDist : V O → V O
+  /-- `PathDistribution(path)` (`__init__.py:1013-1018`): allocates a new object whose `_path` is
+  `path` (no user code). -/
+  mkPathDist : V O → R S O (V O)
+  /-- The code points of an instance of a `str` subclass (`PyUnicode_Check` without
+  `PyUnicode_CheckExact`; reading them runs no user code); `none` for any other object. -/
+  strSub : O → Option UStr
+  /-- `Py_TYPE(o)->tp_name` of an opaque object. -/
+  tpName : O → String
+  /-- `PyObject_GetBuffer(o, view, PyBUF_SIMPLE)` for an object that is not a `str`: `none` when
+  it fails (its exception is discarded by the caller), `some null` when it succeeds, `null`
+  telling whether `view->buf` is `NULL`; a Python `__buffer__`/`__release_buffer__` may run and
+  change the state. -/
+  getBuffer : O → S → S × Option Bool
+  /-- A new `list` object holding the items (allocation, no user code). -/
+  mkList : List (V O) → R S O (V O)
 
 /-- `UStr` as the name `getattr` takes. -/
 def toStr (s : UStr) : String := String.mk (s.map Char.ofNat)
@@ -74,23 +87,52 @@ structure EP (O : Type) where
   attr : Option UStr
   extras : Option UStr
 
-/-- `_match` (`__init__.py:239-249`): `self.pattern.match(self.value)`; no match raises
-`ValueError(msg, self.value)`. `re` refuses a value that is not a `str`: `TypeError` (bytes-like:
-'cannot use a string pattern on a bytes-like object'; others 'expected string or bytes-like
-object, got ...'). -/
-def epMatch (value : V O) : Except (PE O) (UStr × Option UStr × Option UStr) :=
-  match value with
-  | .str s => match epParse s with
-    | some r => .ok r
-    | none => .error (mkEA "ValueError" [.str (u epMsg), value])
-  | .obj _ => .error (mkE "TypeError" "~expected string or bytes-like object")
-  | v => .error (mkE "TypeError" ("expected string or bytes-like object, got '" ++ v.tname ++ "'"))
+/-- `_match` (`__init__.py:239-249`) for an exact or subclass `str` value with code points `s`:
+`self.pattern.match(self.value)` (`epParse`); no match raises `ValueError(msg, self.value)`. -/
+def epMatchStr (value : V O) (s : UStr) : Except (PE O) (UStr × Option UStr × Option UStr) :=
+  match epParse s with
+  | some r => .ok r
+  | none => .error (mkEA "ValueError" [.str (u epMsg), value])
 
-/-- `EntryPoint(name, value, group)`, `__init__.py:214-216`: the three stored, then `self.module`
-(computing and caching `_match`). -/
-def epInit (name value group : V O) : Except (PE O) (EP O) := do
-  let (m, a, e) ← epMatch value
+/-- The code points `re` matches a `str` pattern against (`getstring`, `Modules/_sre/sre.c:500-535`,
+and `state_init`, `:560-568`): an exact `str` or a `str` subclass gives its code points (no user
+code); any other object must export a buffer: when `PyObject_GetBuffer` fails, `TypeError
+("expected string or bytes-like object, got '<tp_name>'")`; a `NULL` buffer is `ValueError
+('Buffer is NULL')`; any other buffer meets the `str` pattern: `TypeError('cannot use a string
+pattern on a bytes-like object')`. The values other than `str` and opaque objects (`None`,
+`bool`, `int`, the tuples and instances this code builds) export no buffer. -/
+def reText (M : MM S O) (v : V O) : R S O UStr :=
+  match v with
+  | .str s => pure s
+  | .obj o =>
+    match M.strSub o with
+    | some t => pure t
+    | none => fun st =>
+      match M.getBuffer o st with
+      | (st1, none) => (st1, .error (mkE "TypeError"
+          ("expected string or bytes-like object, got '" ++ M.tpName o ++ "'")))
+      | (st1, some true) => (st1, .error (mkE "ValueError" "Buffer is NULL"))
+      | (st1, some false) => (st1, .error (mkE "TypeError" "cannot use a string pattern on a bytes-like object"))
+  | v => RE.raise (mkE "TypeError" ("expected string or bytes-like object, got '" ++ v.tname ++ "'"))
+
+/-- `_match` on any value (`:239-249`): `self.pattern.match(self.value)` on the value's code points
+(`reText`), then `epMatchStr`. -/
+def epMatch (M : MM S O) (value : V O) : R S O (UStr × Option UStr × Option UStr) := do
+  let s ← reText M value
+  match epMatchStr value s with
+  | .ok r => pure r
+  | .error e => RE.raise e
+
+/-- `EntryPoint(name, value, group)`, `__init__.py:214-216`: `vars(self).update(...)` stores the
+three (no user code), then `self.module` computes and caches `_match`. -/
+def epInit (M : MM S O) (name value group : V O) : R S O (EP O) := do
+  let (m, a, e) ← epMatch M value
   pure { name, value, group, module := m, attr := a, extras := e }
+
+/-- `EntryPoint(name, value, group)` for an exact `str` value (no user code runs). -/
+def epInitStr (name : V O) (s : UStr) (group : V O) : Except (PE O) (EP O) := do
+  let (m, a, e) ← epMatchStr (.str s) s
+  pure { name, value := .str s, group, module := m, attr := a, extras := e }
 
 /-- `EntryPoint.extras`, `:235-237`: `re.findall(r'\w+', self._match.extras or '')`. -/
 def epExtras (ep : EP O) : List UStr := findWords (ep.extras.getD [])
@@ -102,7 +144,7 @@ def epGetattr (M : MM S O) (ep : EP O) (k : String) : R S O (V O) :=
   match k with
   | "module" => pure (.str ep.module)
   | "attr" => pure (match ep.attr with | some a => .str a | none => .none)
-  | "extras" => pure (.tup ((epExtras ep).map .str))
+  | "extras" => M.mkList ((epExtras ep).map .str)
   | "name" => pure ep.name
   | "value" => pure ep.value
   | "group" => pure ep.group
@@ -266,10 +308,13 @@ def tupleRepr (d : D S O) (xs : List (V O)) : R S O UStr := do
   | [r] => pure (u "(" ++ r ++ u ",)")
   | rs => pure (u "(" ++ (u ", ").intercalate rs ++ u ")")
 
-/-- `EntryPoints.__repr__`, `:333-338`: `'%s(%r)' % (self.__class__.__name__, tuple(self))`. -/
-def epsRepr (d : D S O) (eps : List (V O)) : R S O UStr := do
+/-- `EntryPoints.__repr__`, `:333-338`: `'%s(%r)' % (self.__class__.__name__, tuple(self))`, with
+`cn` the class's `__name__` (`EntryPoints` or a subclass's; scope: classes by identity, no
+metaclass overriding `__name__`); `tuple(self)` copies the items (no user code: `EntryPoints`
+does not override `__iter__`). -/
+def epsRepr (d : D S O) (cn : UStr) (eps : List (V O)) : R S O UStr := do
   let t ← tupleRepr d eps
-  pure (u "EntryPoints(" ++ t ++ u ")")
+  pure (cn ++ u "(" ++ t ++ u ")")
 
 /-- The lines `EntryPoints._from_text` reads: `text or ''` (its truth), then
 `Sectioned.section_pairs`'s `text.splitlines()`. -/
@@ -287,7 +332,7 @@ def epsFromPairs (dist : V O) : List (UStr × UStr) → Except (PE O) (List (EP 
   | [] => .ok []
   | (n, v) :: ps => do
     let (a, b) ← pairParse v
-    let ep ← epInit (.str a) (.str b) (.str n)
+    let ep ← epInitStr (.str a) b (.str n)
     let rest ← epsFromPairs dist ps
     pure (epFor ep dist :: rest)
 
