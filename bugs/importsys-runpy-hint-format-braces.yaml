@@ -16,8 +16,8 @@ summary: |
   raises IndexError ("Replacement index 3 out of range for positional args tuple"),
   run_module('{x}.py') KeyError: 'x', run_module('{0}.py') ValueError ("cannot switch from
   automatic field numbering to manual field specification"), instead of the ImportError
-  (or _Error / SystemExit for python -m) the code means to raise. The find_spec error is lost
-  (no __cause__).
+  (or _Error / SystemExit for python -m) the code means to raise. The find_spec error survives
+  only as the implicit __context__ (no __cause__).
 likelihood: |
   Low: module names with braces are not identifiers, so this needs a mistyped or generated
   name (python -m '{}.py' prints a traceback of runpy internals instead of "No module named

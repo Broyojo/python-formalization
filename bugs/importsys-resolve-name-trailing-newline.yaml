@@ -12,7 +12,7 @@ summary: |
   (:446-460) and pattern.match (:462). `$` also matches before a final newline, so a name
   ending in "\n" passes. With a colon the groups exclude the newline, so
   resolve_name('os:path\n', strict=True) returns os.path although the name is in no documented
-  format. Without a colon the code uses name.split('.') (:469), which keeps the newline:
+  format. Without a colon the code uses name.split('.') (:473), which keeps the newline:
   resolve_name('os\n') raises ModuleNotFoundError: No module named 'os\n', and
   resolve_name('os.path\n') AttributeError, instead of ValueError("invalid format").
 likelihood: |
