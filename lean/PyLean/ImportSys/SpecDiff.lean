@@ -30,13 +30,18 @@ inductive TObj where
   (`list`), or raises `AttributeError('weq')` (`attr`) or `ValueError('weq')` (`val`). -/
   | weq (k : String)
   | notimpl
+  /-- An `Ldr` instance for `spec_from_loader`: class attribute `_ORIGIN` (when given),
+  a `get_filename` method (`gf`), an `is_package` method whose behaviour is `ip` (`none`: no
+  such attribute), and a `__getattr__` raising `ValueError('ldr-ga')` for any other missing
+  attribute (`ga`). -/
+  | ldr (origin : Option TObj) (gf : Bool) (ip : String) (ga : Bool)
   deriving Inhabited
 
 def TObj.tpName : TObj → String
   | .none => "NoneType" | .bool _ => "bool" | .int _ => "int" | .str _ => "str"
   | .list _ => "list" | .boom => "Boom" | .ns _ => "types.SimpleNamespace"
   | .nsl _ => "NamespaceLoader" | .spec c .. => c | .mod .. => "module" | .bi => "type"
-  | .weq _ => "WEq" | .notimpl => "NotImplementedType"
+  | .weq _ => "WEq" | .notimpl => "NotImplementedType" | .ldr .. => "Ldr"
 
 def TObj.isNone : TObj → Bool | .none => true | _ => false
 
@@ -60,6 +65,16 @@ def TObj.getattr : TObj → String → PyE TObj
   | .mod attrs ga, k => match attrs.lookup k with
     | Option.some v => pure v
     | Option.none => if ga then throw (.valueError "ga") else throw (.attrError s!"~module has no attribute '{k}'")
+  | .bi, "is_package" => pure .bi
+  | .bi, "_ORIGIN" => pure (.str "built-in")
+  | .ldr o gf ip ga, k =>
+    match k, o with
+    | "_ORIGIN", Option.some v => pure v
+    | "get_filename", _ => if gf then pure .none else
+        if ga then throw (.valueError "ldr-ga") else throw (attrErr "Ldr" k)
+    | "is_package", _ => if ip != "none" then pure .none else
+        if ga then throw (.valueError "ldr-ga") else throw (attrErr "Ldr" k)
+    | _, _ => if ga then throw (.valueError "ldr-ga") else throw (attrErr "Ldr" k)
   | o, k => throw (attrErr o.tpName k)
 
 def TObj.asStr : TObj → Option String | .str s => Option.some s | _ => Option.none
@@ -91,8 +106,9 @@ partial def reprT : TObj → PyE String
     specRepr (mkOps reprT fmtT) ⟨c, n, l, o, .none, smsl, fa, .none, []⟩
   | .mod .. => pure "~<module>"
   | .bi => pure "<class '_frozen_importlib.BuiltinImporter'>"
-  | .weq _ => pure "~<WEq>"
+  | .weq k => pure ("WEq(" ++ reprStr k ++ ")")
   | .notimpl => pure "NotImplemented"
+  | .ldr .. => pure "~<Ldr>"
 
 partial def fmtT : TObj → PyE String
   | .str s => pure s
@@ -127,6 +143,12 @@ partial def getT (j : Json) : Except String TObj :=
       return .mod (← getKVs kv) (← (← j.getObjVal? "ga").getBool?)
     if (j.getObjVal? "bi").isOk then return .bi
     if let .ok k := j.getObjVal? "weq" then return .weq (← k.getStr?)
+    if let .ok l := j.getObjVal? "ldr" then
+      let o ← l.getObjVal? "origin"
+      return .ldr (← if (← (← l.getObjVal? "has_origin").getBool?) then some <$> getT o
+          else pure none)
+        (← (← l.getObjVal? "gf").getBool?) (← (← l.getObjVal? "ip").getStr?)
+        (← (← l.getObjVal? "ga").getBool?)
     throw "bad TObj"
 where
   getKVs (kv : Json) : Except String (List (String × TObj)) := do
@@ -142,6 +164,20 @@ def encT : TObj → Json
 def encR {β : Type} (enc : β → Json) : PyE β → Json
   | .ok v => Json.mkObj [("ok", enc v)]
   | .error e => Json.mkObj [("exc", toJson e.cls), ("msg", toJson e.msg)]
+
+/-- An outcome that may be the `ImportError(msg, name=obj)` the importer raises. An
+`ImportError` (or subclass) is reported as `{"ok": {"raised": cls, "msg": .., "name": ..}}` so
+that `common.agree` compares its `name` object too. -/
+def encRR {β : Type} (enc : β → Json) : PyR TObj β → Json
+  | .ok v => Json.mkObj [("ok", enc v)]
+  | .error (.exc e) =>
+    if isImportErrorCls e.cls then
+      Json.mkObj [("ok", Json.mkObj [("raised", toJson e.cls), ("msg", toJson e.msg),
+        ("name", match e.name with | Option.some n => toJson n | Option.none => Json.null)])]
+    else Json.mkObj [("exc", toJson e.cls), ("msg", toJson e.msg)]
+  | .error (.importError m n) =>
+    Json.mkObj [("ok", Json.mkObj [("raised", toJson "ImportError"), ("msg", toJson m),
+      ("name", encT n)])]
 
 def encSpec (s : ModuleSpec TObj) : Json :=
   Json.mkObj [("name", encT s.name),
@@ -230,24 +266,45 @@ def runSpec (fn : String) (j : Json) : Except String Json := do
     let bs ← (← (← j.getObjVal? "builtins").getArr?).toList.mapM (·.getStr?)
     let x ← getT (← j.getObjVal? "x")
     let r : Json := match (← (← j.getObjVal? "op").getStr?) with
-      | "find_spec" => encR (fun o => match o with | some s => encSpec s | none => .null)
-          (builtinFindSpec O reflEqT bs .bi x)
-      | "get_code" => encR encT (builtinGetCode O reflEqT bs x)
-      | "get_source" => encR encT (builtinGetSource O reflEqT bs x)
-      | "is_package" => encR encT (builtinIsPackage O reflEqT bs x)
+      | "find_spec" => encRR (fun o => match o with
+            | some (.spec s) => encSpec s | some (.file v) => encT v | none => .null)
+          (builtinFindSpec O true (fun _ _ _ => throw (.valueError "sffl")) reflEqT bs .bi x)
+      | "get_code" => encRR encT (builtinGetCode O reflEqT bs x)
+      | "get_source" => encRR encT (builtinGetSource O reflEqT bs x)
+      | "is_package" => encRR encT (builtinIsPackage O reflEqT bs x)
       -- `_imp.create_builtin(spec)` (`Python/import.c:5078-5106`): a non-`str` `spec.name`
       -- (reached when its reflected `__eq__` matched) is a `TypeError`; a built-in name returns
       -- the module object.
-      | _ => encR encT (builtinCreateModule O reflEqT bs (fun sp => do
+      | _ => encRR encT (builtinCreateModule O reflEqT bs (fun sp => do
           let n ← TObj.getattr sp "name"
           match n with
           | .str _ => pure (.mod [] false)
           | _ => throw (.typeError s!"name must be string, not {n.tpName}")) x)
     return r
+  | "sfl" =>
+    let bs ← (← (← j.getObjVal? "builtins").getArr?).toList.mapM (·.getStr?)
+    let x k := do getT (← j.getObjVal? k)
+    let boot ← (← j.getObjVal? "boot").getBool?
+    -- the difftest's stand-in for `_bootstrap_external.spec_from_file_location`
+    let sffl : TObj → TObj → Option Bool → PyE TObj := fun _ _ kw =>
+      pure (.str ("sffl:" ++ match kw with
+        | Option.none => "none" | Option.some true => "[]" | Option.some false => "None"))
+    -- `loader.is_package(name)` of the test loaders
+    let ipc : TObj → TObj → PyR TObj TObj := fun l n => match l with
+      | .bi => builtinIsPackage O reflEqT bs n
+      | .ldr _ _ ip _ => match ip with
+        | "t" => pure (.bool true) | "f" => pure (.bool false) | "x" => pure (.str "x")
+        | "boom" => pure .boom
+        | "imp" => throw (.exc (Exc.importError "ip"))
+        | "mnf" => throw (.exc { cls := "ModuleNotFoundError", msg := "ip" })
+        | _ => throw (.exc (.valueError "ip"))
+      | _ => throw (.exc .unreachable)
+    return encRR (fun o => match o with | .spec s => encSpec s | .file v => encT v)
+      (specFromLoader O boot sffl ipc (← x "name") (← x "loader") (← x "origin") (← x "pkg"))
   | "frozen" =>
     let fs ← (← (← j.getObjVal? "frozen").getArr?).toList.mapM (·.getStr?)
     let x ← getT (← j.getObjVal? "x")
-    return (encR encT (frozenGetSource O (fun s => fs.contains s) x))
+    return (encRR encT (frozenGetSource O (fun s => fs.contains s) x))
   | "objname" =>
     -- `type(x).__qualname__` of the test objects.
     let tq : TObj → String := fun

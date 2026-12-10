@@ -302,24 +302,39 @@ theorem strIn_false {α : Type} (reflEq : α → String → PyE Bool) (x : α) :
     simp only [strIn, hp, bind, Except.bind]
     exact strIn_false reflEq x bs (fun q hq => h q (by simp [hq]))
 
+/-- The `ImportError` `_requires_builtin` and `create_module` raise for `x`:
+`ImportError(f'{x!r} is not a built-in module', name=x)`, with `repr`'s exception propagating and
+the exception's `name` the object `x` itself. -/
+def notBuiltinErr {α β : Type} (O : Ops α) (x : α) : PyR α β :=
+  match O.repr x with
+  | .error e => .error (.exc e)
+  | .ok r => .error (.importError (r ++ " is not a built-in module") x)
+
 /-- `BuiltinImporter`, `Lib/importlib/_bootstrap.py:892-939`, and `_requires_builtin`, `:502-510`,
 for any object `x`, the list `builtins` that is both the inittab and `sys.builtin_module_names`,
-any `_imp.create_builtin`, and any reflected `x.__eq__(item)` + `bool()` (`reflEq`, fallible).
+any `_imp.create_builtin`, any `spec_from_file_location` and any reflected `x.__eq__(item)` +
+`bool()` (`reflEq`, fallible). Hypotheses (facts of the object model and of the class
+`BuiltinImporter`): `bool(False)` is `False`, `bool('built-in')` is `True`, `'built-in'` is not
+`None`, `None` is `None`, and `cls.is_package` can be looked up.
 * `x in sys.builtin_module_names`: a `str` by value; for any other object the items in order, the
   first whose comparison is true answers `True`, an exception before it propagates, all false is
   `False`.
 * `find_spec(x)`: a non-`str` is a `TypeError` from `_imp.is_builtin` (no comparison runs); a name
   not built in gives `None`; a built-in name gives `ModuleSpec(x, BuiltinImporter,
-  origin='built-in')`, not a package, without location (assuming `bool(False)` is `False`).
+  origin='built-in')`, not a package, without location.
 * `get_code`, `get_source`, `is_package` answer `None`, `None`, `False` when `x` is in the tuple,
-  raise `ImportError("X is not a built-in module", name=x)` with `X = repr(x)` (whose exception
-  propagates) when it is not, and propagate the membership test's exception.
+  raise `ImportError(repr(x) + " is not a built-in module", name=x)` when it is not (the
+  exception's `name` is `x` itself, a non-`str` object included; `repr`'s exception propagates),
+  and propagate the membership test's exception. In particular a non-`str` `x` whose reflected
+  `__eq__` is false for every item raises that `ImportError` with `name` the object `x`.
 * `create_module(spec)` does the same with `spec.name` (an exception reading it propagates),
   calling `_imp.create_builtin(spec)` only for a member. -/
 def BuiltinImporterRules : Prop :=
-  ∀ (α : Type) (O : Ops α) (reflEq : α → String → PyE Bool) (builtins : List String)
-    (cls x : α) (create : α → PyE α),
-    O.truthy (O.ofBool false) = .ok false →
+  ∀ (α : Type) (O : Ops α) (bootExt : Bool) (sffl : α → α → Option Bool → PyE α)
+    (reflEq : α → String → PyE Bool) (builtins : List String) (cls x : α) (create : α → PyE α),
+    O.truthy (O.ofBool false) = .ok false → O.truthy (O.ofStr "built-in") = .ok true →
+    O.isNone (O.ofStr "built-in") = false → O.isNone O.none = true →
+    (∃ v, O.getattr cls "is_package" = .ok v) →
     -- membership
     (∀ s, O.asStr x = some s → inBuiltins O reflEq builtins x = .ok (builtins.contains s)) ∧
     (O.asStr x = none → (∀ p ∈ builtins, reflEq x p = .ok false) →
@@ -330,44 +345,48 @@ def BuiltinImporterRules : Prop :=
       (∀ e, reflEq x b = .error e → inBuiltins O reflEq builtins x = .error e)) ∧
     -- find_spec
     (O.asStr x = none →
-      builtinFindSpec O reflEq builtins cls x =
-        .error (.typeError s!"is_builtin() argument must be str, not {clinicTp O x}")) ∧
-    (∀ s, O.asStr x = some s → s ∉ builtins → builtinFindSpec O reflEq builtins cls x = .ok none) ∧
+      builtinFindSpec O bootExt sffl reflEq builtins cls x =
+        .error (.exc (.typeError s!"is_builtin() argument must be str, not {clinicTp O x}"))) ∧
+    (∀ s, O.asStr x = some s → s ∉ builtins →
+      builtinFindSpec O bootExt sffl reflEq builtins cls x = .ok none) ∧
     (∀ s, O.asStr x = some s → s ∈ builtins →
-      builtinFindSpec O reflEq builtins cls x = .ok (some
+      builtinFindSpec O bootExt sffl reflEq builtins cls x = .ok (some (.spec
         { cls := "ModuleSpec", name := x, loader := cls, origin := O.ofStr "built-in",
-          loaderState := O.none, smsl := .none, setFileattr := false, cached := O.none })) ∧
+          loaderState := O.none, smsl := .none, setFileattr := false, cached := O.none }))) ∧
     -- `_requires_builtin` methods
     (inBuiltins O reflEq builtins x = .ok true →
       builtinGetCode O reflEq builtins x = .ok O.none ∧
       builtinGetSource O reflEq builtins x = .ok O.none ∧
       builtinIsPackage O reflEq builtins x = .ok (O.ofBool false)) ∧
     (inBuiltins O reflEq builtins x = .ok false →
-      let err : PyE α := (do
-        let r ← O.repr x
-        throw (Exc.importError (r ++ " is not a built-in module") (O.asStr x)))
-      builtinGetCode O reflEq builtins x = err ∧ builtinGetSource O reflEq builtins x = err ∧
-      builtinIsPackage O reflEq builtins x = err) ∧
+      builtinGetCode O reflEq builtins x = notBuiltinErr O x ∧
+      builtinGetSource O reflEq builtins x = notBuiltinErr O x ∧
+      builtinIsPackage O reflEq builtins x = notBuiltinErr O x) ∧
+    (O.asStr x = none → (∀ p ∈ builtins, reflEq x p = .ok false) → ∀ r, O.repr x = .ok r →
+      builtinGetCode O reflEq builtins x = .error (.importError (r ++ " is not a built-in module") x) ∧
+      builtinGetSource O reflEq builtins x = .error (.importError (r ++ " is not a built-in module") x) ∧
+      builtinIsPackage O reflEq builtins x = .error (.importError (r ++ " is not a built-in module") x)) ∧
     (∀ e, inBuiltins O reflEq builtins x = .error e →
-      builtinGetCode O reflEq builtins x = .error e ∧
-      builtinGetSource O reflEq builtins x = .error e ∧
-      builtinIsPackage O reflEq builtins x = .error e) ∧
+      builtinGetCode O reflEq builtins x = .error (.exc e) ∧
+      builtinGetSource O reflEq builtins x = .error (.exc e) ∧
+      builtinIsPackage O reflEq builtins x = .error (.exc e)) ∧
     -- create_module
-    (∀ e, O.getattr x "name" = .error e → builtinCreateModule O reflEq builtins create x = .error e) ∧
+    (∀ e, O.getattr x "name" = .error e →
+      builtinCreateModule O reflEq builtins create x = .error (.exc e)) ∧
     (∀ n, O.getattr x "name" = .ok n →
       (inBuiltins O reflEq builtins n = .ok true →
-        builtinCreateModule O reflEq builtins create x = create x) ∧
+        builtinCreateModule O reflEq builtins create x = liftR (create x)) ∧
       (inBuiltins O reflEq builtins n = .ok false →
-        builtinCreateModule O reflEq builtins create x = (do
-          let r ← O.repr n
-          throw (Exc.importError (r ++ " is not a built-in module") (O.asStr n)))) ∧
+        builtinCreateModule O reflEq builtins create x = notBuiltinErr O n) ∧
       (∀ e, inBuiltins O reflEq builtins n = .error e →
-        builtinCreateModule O reflEq builtins create x = .error e))
+        builtinCreateModule O reflEq builtins create x = .error (.exc e)))
 
 theorem builtinImporterRules_proven : BuiltinImporterRules := by
-  intro α O reflEq builtins cls x create hF
+  intro α O bootExt sffl reflEq builtins cls x create hF hB hBn hN hIP
+  obtain ⟨ipv, hIP⟩ := hIP
   refine ⟨fun s h => ?_, fun h hall => ?_, fun h pre b post hb hpre => ⟨fun ht => ?_, fun e he => ?_⟩,
-    fun h => ?_, fun s h hs => ?_, fun s h hs => ?_, fun h => ?_, fun h => ?_, fun e h => ?_,
+    fun h => ?_, fun s h hs => ?_, fun s h hs => ?_, fun h => ?_, fun h => ?_,
+    fun h hall r hr => ?_, fun e h => ?_,
     fun e h => ?_, fun n h => ⟨fun hi => ?_, fun hi => ?_, fun e hi => ?_⟩⟩
   · simp [inBuiltins, h, pure, Except.pure]
   · simp only [inBuiltins, h]; exact strIn_false reflEq x builtins hall
@@ -375,43 +394,52 @@ theorem builtinImporterRules_proven : BuiltinImporterRules := by
       Except.bind]; rfl
   · simp only [inBuiltins, h, hb, strIn_prefix reflEq x b post pre hpre, strIn, he, bind,
       Except.bind]
-  · simp [builtinFindSpec, impIsBuiltin, h, bind, Except.bind]; rfl
-  · simp [builtinFindSpec, impIsBuiltin, h, hs, bind, Except.bind, pure, Except.pure]
+  · simp [builtinFindSpec, impIsBuiltin, h, bind, Except.bind, liftR]; rfl
+  · simp [builtinFindSpec, impIsBuiltin, h, hs, bind, Except.bind, pure, Except.pure, liftR]
   · have hin : inBuiltins O reflEq builtins x = .ok true := by
       simp [inBuiltins, h, hs, pure, Except.pure]
-    simp [builtinFindSpec, impIsBuiltin, h, hs, bind, Except.bind, specFromBuiltinLoader,
-      builtinIsPackage, requiresBuiltin, hin, specInit, hF, pure, Except.pure, Functor.map,
-      Except.map]
+    simp [builtinFindSpec, impIsBuiltin, h, hs, bind, Except.bind, specFromLoader,
+      builtinIsPackage, requiresBuiltin, hin, specInit, hF, hB, hBn, hN, pure, Except.pure,
+      Functor.map, Except.map, liftR, hasattrO, hIP, sflOrigin]
   · simp [builtinGetCode, builtinGetSource, builtinIsPackage, requiresBuiltin, h, bind,
-      Except.bind, pure, Except.pure]
-  · simp [builtinGetCode, builtinGetSource, builtinIsPackage, requiresBuiltin, h, notModule,
-      bind, Except.bind]
+      Except.bind, pure, Except.pure, liftR]
+  · simp only [builtinGetCode, builtinGetSource, builtinIsPackage, requiresBuiltin, h, notModule,
+      notBuiltinErr, liftR, bind, Except.bind]
+    cases O.repr x <;> simp [throw, throwThe, MonadExceptOf.throw]
+  · have hin : inBuiltins O reflEq builtins x = .ok false := by
+      simp only [inBuiltins, h]; exact strIn_false reflEq x builtins hall
+    simp [builtinGetCode, builtinGetSource, builtinIsPackage, requiresBuiltin, hin, notModule,
+      liftR, hr, bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
   · simp [builtinGetCode, builtinGetSource, builtinIsPackage, requiresBuiltin, h, bind,
-      Except.bind]
-  · simp [builtinCreateModule, h, bind, Except.bind]
-  · simp [builtinCreateModule, h, hi, bind, Except.bind]
-  · simp [builtinCreateModule, h, hi, bind, Except.bind, notModule]
-  · simp [builtinCreateModule, h, hi, bind, Except.bind]
+      Except.bind, liftR]
+  · simp [builtinCreateModule, h, bind, Except.bind, liftR]
+  · simp [builtinCreateModule, h, hi, bind, Except.bind, liftR]
+  · simp only [builtinCreateModule, h, hi, notBuiltinErr, liftR, bind, Except.bind]
+    cases O.repr n <;> simp [throw, throwThe, MonadExceptOf.throw]
+  · simp [builtinCreateModule, h, hi, bind, Except.bind, liftR]
 
 /-- `_requires_frozen`, `Lib/importlib/_bootstrap.py:513-521`, through
 `FrozenImporter.get_source` (`:1103-1107`): for any object `x` and any answer `isFrozen` of
 `_imp.is_frozen`, a non-`str` is a `TypeError` from `_imp.is_frozen` (unlike
 `_requires_builtin`, which raises `ImportError` for it), a `str` that is not frozen raises
-`ImportError("X is not a frozen module", name=x)`, and a frozen name gives `None`. -/
+`ImportError("X is not a frozen module", name=x)` with `name` the object `x`, and a frozen name
+gives `None`. -/
 def RequiresFrozenRules : Prop :=
   ∀ (α : Type) (O : Ops α) (isFrozen : String → Bool) (x : α),
     (O.asStr x = none → frozenGetSource O isFrozen x =
-      .error (.typeError s!"is_frozen() argument must be str, not {clinicTp O x}")) ∧
-    (∀ s, O.asStr x = some s → isFrozen s = false → frozenGetSource O isFrozen x = (do
-        let r ← O.repr x
-        throw (Exc.importError (r ++ " is not a frozen module") (some s)))) ∧
+      .error (.exc (.typeError s!"is_frozen() argument must be str, not {clinicTp O x}"))) ∧
+    (∀ s, O.asStr x = some s → isFrozen s = false → frozenGetSource O isFrozen x =
+      match O.repr x with
+      | .error e => .error (.exc e)
+      | .ok r => .error (.importError (r ++ " is not a frozen module") x)) ∧
     (∀ s, O.asStr x = some s → isFrozen s = true → frozenGetSource O isFrozen x = .ok O.none)
 
 theorem requiresFrozenRules_proven : RequiresFrozenRules := by
   intro α O isFrozen x
   refine ⟨fun h => ?_, fun s h hs => ?_, fun s h hs => ?_⟩
   · simp [frozenGetSource, requiresFrozen, h]; rfl
-  · simp [frozenGetSource, requiresFrozen, h, hs, notModule]
+  · simp only [frozenGetSource, requiresFrozen, h, hs, notModule, liftR]
+    cases O.repr x <;> simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind]
   · simp [frozenGetSource, requiresFrozen, h, hs, pure, Except.pure]
 
 /-- `_object_name(obj)`, `Lib/importlib/_bootstrap.py:23-27`, for any object and any attribute

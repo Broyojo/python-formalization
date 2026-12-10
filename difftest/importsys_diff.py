@@ -229,7 +229,8 @@ def run_deadlock(case):
     return {"ok": [res, sorted(seen)]}
 
 
-SPEC_FNS = {"msinit", "mrfs", "modrepr", "builtin", "frozen", "speceq", "objname", "verbose"}
+SPEC_FNS = {"msinit", "mrfs", "modrepr", "builtin", "frozen", "speceq", "objname", "verbose",
+            "sfl"}
 
 
 def run_python(case):
@@ -319,6 +320,9 @@ class WEq:
     def __init__(self, k):
         self.k = k
 
+    def __repr__(self):
+        return f"WEq({self.k!r})"
+
     def __eq__(self, other):
         k = self.k
         if k == "boom":
@@ -375,7 +379,59 @@ def mk_t(j):
         return _bs.BuiltinImporter
     if "weq" in j:
         return WEq(j["weq"])
+    if "ldr" in j:
+        return mk_ldr(j["ldr"])
     raise ValueError(j)
+
+
+def mk_ldr(d):
+    ns = {}
+    if d["has_origin"]:
+        ns["_ORIGIN"] = mk_t(d["origin"])
+    if d["gf"]:
+        ns["get_filename"] = lambda self, n: None
+    ip = d["ip"]
+    if ip != "none":
+        def is_package(self, n):
+            if ip == "t":
+                return True
+            if ip == "f":
+                return False
+            if ip == "x":
+                return "x"
+            if ip == "boom":
+                return Boom()
+            if ip == "imp":
+                raise ImportError("ip")
+            if ip == "mnf":
+                raise ModuleNotFoundError("ip")
+            raise ValueError("ip")
+        ns["is_package"] = is_package
+    if d["ga"]:
+        def __getattr__(self, k):
+            raise ValueError("ldr-ga")
+        ns["__getattr__"] = __getattr__
+    return type("Ldr", (), ns)()
+
+
+def _fake_sffl(name, loader=None, **kw):
+    if not kw:
+        return "sffl:none"
+    return "sffl:[]" if kw["submodule_search_locations"] == [] else "sffl:None"
+
+
+def run_sfl(case):
+    saved = _bs._bootstrap_external
+    _bs._bootstrap_external = (types.SimpleNamespace(spec_from_file_location=_fake_sffl)
+                               if case["boot"] else None)
+    try:
+        def go():
+            r = _bs.spec_from_loader(mk_t(case["name"]), mk_t(case["loader"]),
+                                     origin=mk_t(case["origin"]), is_package=mk_t(case["pkg"]))
+            return enc_t(r) if isinstance(r, str) else enc_spec_b(r)
+        return py_res_n(go)
+    finally:
+        _bs._bootstrap_external = saved
 
 
 def enc_t(v):
@@ -389,6 +445,17 @@ def enc_t(v):
 def py_res(thunk):
     try:
         return {"ok": thunk()}
+    except Exception as e:  # noqa: BLE001
+        return {"exc": type(e).__name__, "msg": str(e)}
+
+
+def py_res_n(thunk):
+    """py_res, but an ImportError is reported under "ok" with its name attribute, so that
+    common.agree compares the name object too."""
+    try:
+        return {"ok": thunk()}
+    except ImportError as e:
+        return {"ok": {"raised": type(e).__name__, "msg": str(e), "name": enc_t(e.name)}}
     except Exception as e:  # noqa: BLE001
         return {"exc": type(e).__name__, "msg": str(e)}
 
@@ -438,12 +505,14 @@ def run_spec(case):
         bi = _bs.BuiltinImporter
         op = case["op"]
         if op == "find_spec":
-            return py_res(lambda: enc_spec_b(bi.find_spec(x)))
+            return py_res_n(lambda: enc_spec_b(bi.find_spec(x)))
         if op == "create_module":
-            return py_res(lambda: enc_t(bi.create_module(x)))
-        return py_res(lambda: enc_t(getattr(bi, op)(x)))
+            return py_res_n(lambda: enc_t(bi.create_module(x)))
+        return py_res_n(lambda: enc_t(getattr(bi, op)(x)))
+    if fn == "sfl":
+        return run_sfl(case)
     if fn == "frozen":
-        return py_res(lambda: enc_t(_bs.FrozenImporter.get_source(mk_t(case["x"]))))
+        return py_res_n(lambda: enc_t(_bs.FrozenImporter.get_source(mk_t(case["x"]))))
     if fn == "objname":
         return py_res(lambda: enc_t(_bs._object_name(mk_t(case["x"]))))
     if fn == "verbose":
@@ -587,7 +656,28 @@ def gen_speceq(rng):
             "origin": origin, "smsl": smsl, "cached": cached, "fa": fa, "other": other}
 
 
+def g_ldr(rng):
+    return {"ldr": {"has_origin": rng.random() < 0.4,
+                    "origin": rng.choice([None, "", "o", 0, 1, False, {"boom": 1}]),
+                    "gf": rng.random() < 0.4,
+                    "ip": rng.choice(["none", "t", "f", "x", "boom", "imp", "mnf", "val"]),
+                    "ga": rng.random() < 0.2}}
+
+
+def gen_sfl(rng):
+    r = rng.random()
+    loader = g_ldr(rng) if r < 0.6 else {"bi": 1} if r < 0.75 else g_t(rng)
+    name = (rng.choice(list(sys.builtin_module_names)) if rng.random() < 0.2
+            else {"weq": rng.choice(WEQ_KINDS)} if rng.random() < 0.1 else g_t(rng))
+    return {"mod": "importsys", "fn": "sfl", "name": name, "loader": loader,
+            "origin": None if rng.random() < 0.5 else rng.choice([None, "", "o", 0, 1, {"boom": 1}]),
+            "pkg": None if rng.random() < 0.5 else rng.choice([None, True, False, 0, "x", {"boom": 1}]),
+            "boot": rng.random() < 0.9, "builtins": list(sys.builtin_module_names)}
+
+
 def gen_spec(rng):
+    if rng.random() < 0.15:
+        return gen_sfl(rng)
     if rng.random() < 0.25:
         return gen_speceq(rng)
     if rng.random() < 0.2:
