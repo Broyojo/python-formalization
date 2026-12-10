@@ -230,7 +230,7 @@ def run_deadlock(case):
 
 
 SPEC_FNS = {"msinit", "mrfs", "modrepr", "builtin", "frozen", "speceq", "objname", "verbose",
-            "sfl", "isinit", "newmod", "resolvefn", "frozmeth", "lockrepr"}
+            "sfl", "isinit", "newmod", "resolvefn", "frozmeth", "lockrepr", "initattrs"}
 
 
 def run_python(case):
@@ -338,6 +338,16 @@ class WEq:
         return []
 
 
+class RoMod(types.ModuleType):
+    def __setattr__(self, k, v):
+        mode = self.__dict__["_mode"]
+        if mode == "attr" or (mode == "spec" and k == "__spec__"):
+            raise AttributeError("ro")
+        if mode == "val":
+            raise ValueError("ro")
+        super().__setattr__(k, v)
+
+
 class MySpec(_bs.ModuleSpec):
     pass
 
@@ -381,6 +391,13 @@ def mk_t(j):
         return WEq(j["weq"])
     if "ldr" in j:
         return mk_ldr(j["ldr"])
+    if "romod" in j:
+        m = RoMod("m")
+        m.__dict__.clear()
+        for k, v in j["romod"]:
+            m.__dict__[k] = mk_t(v)
+        m.__dict__["_mode"] = j["mode"]
+        return m
     raise ValueError(j)
 
 
@@ -545,6 +562,22 @@ def run_spec(case):
     if fn == "frozmeth":
         fi = _bs.FrozenImporter
         return py_res_n(lambda: enc_t(getattr(fi, case["op"])(mk_t(case["x"]))))
+    if fn == "initattrs":
+        saved = _bs._bootstrap_external
+        if not case["boot"]:
+            _bs._bootstrap_external = None
+        try:
+            m, spec = mk_t(case["m"]), mk_t(case["spec"])
+
+            def go():
+                r = _bs._init_module_attrs(spec, m, override=case["override"])
+                assert r is m
+                return [[[k, enc_t(v)] for k, v in m.__dict__.items()
+                         if k not in ("_mode", "__getattr__")],
+                        enc_t(getattr(spec, "loader", "<missing>"))]
+            return py_res(go)
+        finally:
+            _bs._bootstrap_external = saved
     if fn == "lockrepr":
         cls = _bs._ModuleLock if case["cls"] == "_ModuleLock" else _bs._DummyModuleLock
 
@@ -723,9 +756,29 @@ RF_NAMES = ["", "a", "a.b", "<a", "<a.b", "<", "x.y.z", "a\\b", "..", "<.", "os.
 
 
 def gen_more(rng):
-    fn = rng.choice(["isinit", "newmod", "resolvefn", "frozmeth", "lockrepr"])
+    fn = rng.choice(["isinit", "newmod", "resolvefn", "frozmeth", "lockrepr", "initattrs",
+                     "initattrs", "initattrs"])
     c = {"mod": "importsys", "fn": fn}
-    if fn == "isinit":
+    if fn == "initattrs":
+        def iv():
+            return rng.choice([None, None, "a", "", "p.q", 0, True, {"list": ["/x"]},
+                               {"list": []}, {"boom": 1}])
+        mattrs = [[k, iv()] for k in ["__name__", "__loader__", "__package__", "__path__",
+                                      "__file__", "__spec__", "x"] if rng.random() < 0.4]
+        r = rng.random()
+        c["m"] = ({"mod": mattrs, "ga": rng.random() < 0.15} if r < 0.6
+                  else {"romod": mattrs, "mode": rng.choice(["attr", "val", "spec", "ok"])})
+        sattrs = []
+        for k in ["name", "loader", "parent", "submodule_search_locations", "has_location",
+                  "origin"]:
+            if rng.random() < 0.85:
+                v = (rng.choice([None, None, {"list": ["/p"]}, {"list": []}, "s"])
+                     if k == "submodule_search_locations" else iv())
+                sattrs.append([k, v])
+        c["spec"] = {"ns": sattrs}
+        c["override"] = rng.random() < 0.5
+        c["boot"] = rng.random() < 0.85
+    elif fn == "isinit":
         sp = rng.random()
         if sp < 0.5:
             spec = {"ns": ([["_initializing", g_t(rng, 1)]] if rng.random() < 0.7 else [])}

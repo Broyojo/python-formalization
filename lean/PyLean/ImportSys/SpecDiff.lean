@@ -2,6 +2,7 @@ import PyLean.DiffCore
 import PyLean.ImportSys.Spec
 import PyLean.ImportSys.SpecEq
 import PyLean.ImportSys.SpecMore
+import PyLean.ImportSys.InitAttrsGen
 
 /-!
 Differential-testing objects for `ImportSys/Spec.lean`: a concrete object type `TObj` with the
@@ -36,13 +37,16 @@ inductive TObj where
   such attribute), and a `__getattr__` raising `ValueError('ldr-ga')` for any other missing
   attribute (`ga`). -/
   | ldr (origin : Option TObj) (gf : Bool) (ip : String) (ga : Bool)
+  /-- A `RoMod` module whose `__setattr__` raises `AttributeError('ro')` (`attr`),
+  `ValueError('ro')` (`val`), or `AttributeError('ro')` for `__spec__` only (`spec`). -/
+  | romod (attrs : List (String × TObj)) (mode : String)
   deriving Inhabited
 
 def TObj.tpName : TObj → String
   | .none => "NoneType" | .bool _ => "bool" | .int _ => "int" | .str _ => "str"
   | .list _ => "list" | .boom => "Boom" | .ns _ => "types.SimpleNamespace"
   | .nsl _ => "NamespaceLoader" | .spec c .. => c | .mod .. => "module" | .bi => "type"
-  | .weq _ => "WEq" | .notimpl => "NotImplementedType" | .ldr .. => "Ldr"
+  | .weq _ => "WEq" | .notimpl => "NotImplementedType" | .ldr .. => "Ldr" | .romod .. => "RoMod"
 
 def TObj.isNone : TObj → Bool | .none => true | _ => false
 
@@ -67,6 +71,9 @@ def TObj.getattr : TObj → String → PyE TObj
     | Option.some v => pure v
     | Option.none => if ga then throw (.valueError "ga") else throw (.attrError s!"~module has no attribute '{k}'")
   | .bi, "is_package" => pure .bi
+  | .romod attrs _, k => match attrs.lookup k with
+    | Option.some v => pure v
+    | Option.none => throw (.attrError s!"~module has no attribute '{k}'")
   | .bi, "_ORIGIN" => pure (.str "built-in")
   | .ldr o gf ip ga, k =>
     match k, o with
@@ -110,6 +117,7 @@ partial def reprT : TObj → PyE String
   | .weq k => pure ("WEq(" ++ reprStr k ++ ")")
   | .notimpl => pure "NotImplemented"
   | .ldr .. => pure "~<Ldr>"
+  | .romod .. => pure "~<module>"
 
 partial def fmtT : TObj → PyE String
   | .str s => pure s
@@ -144,6 +152,8 @@ partial def getT (j : Json) : Except String TObj :=
       return .mod (← getKVs kv) (← (← j.getObjVal? "ga").getBool?)
     if (j.getObjVal? "bi").isOk then return .bi
     if let .ok k := j.getObjVal? "weq" then return .weq (← k.getStr?)
+    if let .ok kv := j.getObjVal? "romod" then
+      return .romod (← getKVs kv) (← (← j.getObjVal? "mode").getStr?)
     if let .ok l := j.getObjVal? "ldr" then
       let o ← l.getObjVal? "origin"
       return .ldr (← if (← (← l.getObjVal? "has_origin").getBool?) then some <$> getT o
@@ -327,6 +337,29 @@ def runSpec (fn : String) (j : Json) : Except String Json := do
     else
       return encRR encT (frozenIsPackage O (fun s => fs.contains s)
         (fun y => match y with | .str n => pure (.bool (pkgs.contains n)) | _ => pure .none) x)
+  | "initattrs" =>
+    let setKV (attrs : List (String × TObj)) (k : String) (v : TObj) : List (String × TObj) :=
+      if attrs.any (·.1 == k) then attrs.map fun p => if p.1 == k then (k, v) else p
+      else attrs ++ [(k, v)]
+    let MO : ModOps TObj TObj :=
+      { get := TObj.getattr
+        set := fun m k v => match m with
+          | .mod attrs ga => pure (.mod (setKV attrs k v) ga)
+          | .romod attrs mode =>
+            if mode == "attr" || (mode == "spec" && k == "__spec__") then throw (.attrError "ro")
+            else if mode == "val" then throw (.valueError "ro")
+            else pure (.romod (setKV attrs k v) mode)
+          | o => throw (attrErr o.tpName k) }
+    let spec ← getT (← j.getObjVal? "spec")
+    let r := initModuleAttrsG O MO (← (← j.getObjVal? "boot").getBool?) (fun _ => pure (.nsl []))
+      (fun _ _ => pure ()) spec (← getT (← j.getObjVal? "m")) (← (← j.getObjVal? "override").getBool?)
+    return encR (fun (m, stored) =>
+      let attrs := match m with | .mod a _ => a | .romod a _ => a | _ => []
+      Json.arr #[toJson (attrs.map fun (k, v) => Json.arr #[toJson k, encT v]),
+        match stored with
+        | Option.some ld => encT ld
+        | Option.none => match TObj.getattr spec "loader" with
+          | .ok v => encT v | .error _ => toJson "<missing>"]) r
   | "lockrepr" =>
     return encR toJson (lockRepr O (← (← j.getObjVal? "cls").getStr?) (← getT (← j.getObjVal? "name")) 0)
   | "frozen" =>

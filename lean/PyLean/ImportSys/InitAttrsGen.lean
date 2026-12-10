@@ -1,0 +1,220 @@
+import PyLean.ImportSys.SpecMore
+
+/-!
+`_init_module_attrs(spec, module, *, override=False)`, `Lib/importlib/_bootstrap.py:713-776`
+(CPython 3.15.2), for any spec object, any module object (whose attribute stores may raise) and
+both values of `override`.
+-/
+
+namespace PyLean.ImportSys.Spec
+
+open PyLean.ImportSys
+
+/-- A module object's attribute access, with state `σ`: `module.k` and `module.k = v`, both
+fallible (a module type may refuse a store with `AttributeError` or anything else). -/
+structure ModOps (σ α : Type) where
+  get : σ → String → PyE α
+  set : σ → String → α → PyE σ
+
+section
+variable {σ α : Type} (O : Ops α) (MO : ModOps σ α)
+
+/-- `getattr(module, k, None)`. -/
+def getattrDM (m : σ) (k : String) : PyE α :=
+  match MO.get m k with
+  | .error e => if e.cls = "AttributeError" then pure O.none else throw e
+  | .ok v => pure v
+
+/-- `override or getattr(module, k, None) is None` (the lookup only without `override`). -/
+def needSet (override : Bool) (m : σ) (k : String) : PyE Bool :=
+  if override then pure true else do
+    let v ← getattrDM O MO m k
+    pure (O.isNone v)
+
+/-- `try: module.k = <val> except AttributeError: pass`: the value expression is inside the
+`try`, so an `AttributeError` computing it is swallowed too. -/
+def trySet (m : σ) (k : String) (val : PyE α) : PyE σ :=
+  match (do let v ← val; MO.set m k v) with
+  | .error e => if e.cls = "AttributeError" then pure m else throw e
+  | .ok m' => pure m'
+
+/-- `_init_module_attrs(spec, module, *, override)`, `:713-776`. `bootExt` is
+`_bootstrap_external is not None`; `mkNs path` is `NamespaceLoader.__new__(NamespaceLoader)` with
+`_path = path` (`:734-735`); `setSpecLoader spec v` is `spec.loader = v` (`:736`, fallible).
+Returns the module's state and the loader stored on the spec, if any. -/
+def initModuleAttrsG (bootExt : Bool) (mkNs : α → PyE α) (setSpecLoader : α → α → PyE Unit)
+    (spec : α) (m : σ) (override : Bool) : PyE (σ × Option α) := do
+  -- __name__, :716-720
+  let m ← if ← needSet O MO override m "__name__" then
+      trySet MO m "__name__" (O.getattr spec "name") else pure m
+  -- __loader__, :722-750
+  let (m, stored) ← if ← needSet O MO override m "__loader__" then do
+      let loader ← O.getattr spec "loader"
+      let (loader, m, stored) ← if O.isNone loader then do
+          let smsl ← O.getattr spec "submodule_search_locations"
+          if !O.isNone smsl then do
+            if !bootExt then throw { cls := "NotImplementedError", msg := "" }
+            let path ← O.getattr spec "submodule_search_locations"
+            let ld ← mkNs path
+            setSpecLoader spec ld
+            -- :746, outside any `try`
+            let m ← MO.set m "__file__" O.none
+            pure (ld, m, some ld)
+          else pure (loader, m, none)
+        else pure (loader, m, none)
+      let m ← trySet MO m "__loader__" (pure loader)
+      pure (m, stored)
+    else pure (m, none)
+  -- __package__, :752-756
+  let m ← if ← needSet O MO override m "__package__" then
+      trySet MO m "__package__" (O.getattr spec "parent") else pure m
+  -- __spec__, :758-761
+  let m ← trySet MO m "__spec__" (pure spec)
+  -- __path__, :763-769
+  let m ← if ← needSet O MO override m "__path__" then do
+      let smsl ← O.getattr spec "submodule_search_locations"
+      if !O.isNone smsl then
+        trySet MO m "__path__" (O.getattr spec "submodule_search_locations")
+      else pure m
+    else pure m
+  -- __file__, :771-776
+  let hl ← O.getattr spec "has_location"
+  let m ← if ← O.truthy hl then
+      if ← needSet O MO override m "__file__" then
+        trySet MO m "__file__" (O.getattr spec "origin") else pure m
+    else pure m
+  pure (m, stored)
+
+end
+
+/-- A plain module (`types.ModuleType`): its `__dict__`, every store succeeds. -/
+def plainMod (α : Type) : ModOps (ModRec α) α where
+  get m k := match m.dict.lookup k with
+    | some v => pure v
+    | none => throw (.attrError s!"~module has no attribute '{k}'")
+  set m k v := pure (m.set k v)
+
+/-- `_init_module_attrs`, `Lib/importlib/_bootstrap.py:713-776`, for any spec object (attribute
+reads may raise), any `NamespaceLoader` construction and `spec.loader` store:
+* `override=True`, a plain module, a spec whose attributes read as `n`, `l` (not `None`), `p`,
+  `smsl`, `hl`, `o`: the module gets `__name__ = n`, `__loader__ = l`, `__package__ = p`,
+  `__spec__ = spec`, then `__path__ = smsl` unless it is `None`, then `__file__ = o` when
+  `bool(hl)`, in that order, whatever it held before;
+* namespace package (`override=True`, plain module, `loader is None`, `smsl` not `None`): without
+  `_bootstrap_external` `NotImplementedError`; otherwise a `NamespaceLoader` over `smsl` is stored
+  on the spec and the module, and `__file__ = None` is set before `__loader__`;
+* `override=False`, any module whose five attributes are all present and not `None`: only
+  `__spec__` is stored (`spec.has_location` is still read);
+* a module that refuses every store with `AttributeError` and a spec with a loader: nothing is
+  stored and no exception escapes; but with a namespace spec the unguarded
+  `module.__file__ = None` (`:746`) raises that `AttributeError`;
+* a store raising anything else propagates (`__name__` first). -/
+def InitModuleAttrsRules : Prop :=
+  ∀ (α : Type) (O : Ops α) (bootExt : Bool) (mkNs : α → PyE α) (setSL : α → α → PyE Unit)
+    (spec : α),
+    -- override=True on a plain module
+    (∀ (m : ModRec α) (n l p smsl hl o : α) (b : Bool),
+      O.getattr spec "name" = .ok n → O.getattr spec "loader" = .ok l → O.isNone l = false →
+      O.getattr spec "parent" = .ok p → O.getattr spec "submodule_search_locations" = .ok smsl →
+      O.getattr spec "has_location" = .ok hl → O.truthy hl = .ok b → O.getattr spec "origin" = .ok o →
+      initModuleAttrsG O (plainMod α) bootExt mkNs setSL spec m true =
+        let m1 := (((m.set "__name__" n).set "__loader__" l).set "__package__" p).set "__spec__" spec
+        let m2 := if O.isNone smsl then m1 else m1.set "__path__" smsl
+        .ok (if b then m2.set "__file__" o else m2, none)) ∧
+    -- namespace package, override=True on a plain module
+    (∀ (m : ModRec α) (n smsl : α),
+      O.getattr spec "name" = .ok n → O.getattr spec "loader" = .ok O.none → O.isNone O.none = true →
+      O.getattr spec "submodule_search_locations" = .ok smsl → O.isNone smsl = false →
+      (bootExt = false → initModuleAttrsG O (plainMod α) bootExt mkNs setSL spec m true =
+        .error { cls := "NotImplementedError", msg := "" }) ∧
+      (∀ ld p hl, bootExt = true → mkNs smsl = .ok ld → setSL spec ld = .ok () →
+        O.getattr spec "parent" = .ok p → O.getattr spec "has_location" = .ok hl →
+        O.truthy hl = .ok false →
+        initModuleAttrsG O (plainMod α) bootExt mkNs setSL spec m true =
+          .ok (((((((m.set "__name__" n).set "__file__" O.none).set "__loader__" ld).set
+            "__package__" p).set "__spec__" spec).set "__path__" smsl), some ld))) ∧
+    -- override=False keeps present attributes
+    (∀ (σ : Type) (MO : ModOps σ α) (m m' : σ) (hl : α) (b : Bool),
+      (∀ k, k ∈ ["__name__", "__loader__", "__package__", "__path__", "__file__"] →
+        ∃ v, MO.get m k = .ok v ∧ O.isNone v = false) →
+      MO.set m "__spec__" spec = .ok m' →
+      (∀ k, k ∈ ["__path__", "__file__"] → ∃ v, MO.get m' k = .ok v ∧ O.isNone v = false) →
+      O.getattr spec "has_location" = .ok hl → O.truthy hl = .ok b →
+      initModuleAttrsG O MO bootExt mkNs setSL spec m false = .ok (m', none)) ∧
+    -- a module refusing every store with AttributeError
+    (∀ (σ : Type) (MO : ModOps σ α) (m : σ) (ov : Bool) (l hl : α) (b : Bool),
+      (∀ k v, ∃ e, MO.set m k v = .error e ∧ e.cls = "AttributeError") →
+      (∀ k, MO.get m k = .ok O.none) → O.isNone O.none = true →
+      O.getattr spec "loader" = .ok l → O.isNone l = false →
+      O.getattr spec "has_location" = .ok hl → O.truthy hl = .ok b →
+      (∃ smsl, O.getattr spec "submodule_search_locations" = .ok smsl) →
+      (∀ k, k ∈ ["name", "parent", "origin"] → (∃ v, O.getattr spec k = .ok v) ∨
+        ∃ e, O.getattr spec k = .error e ∧ e.cls = "AttributeError") →
+      initModuleAttrsG O MO bootExt mkNs setSL spec m ov = .ok (m, none)) ∧
+    (∀ (σ : Type) (MO : ModOps σ α) (m : σ) (n smsl ld : α) (e e' : Exc),
+      MO.get m "__name__" = .ok O.none → MO.get m "__loader__" = .ok O.none →
+      O.isNone O.none = true → O.getattr spec "name" = .ok n →
+      MO.set m "__name__" n = .error e' → e'.cls = "AttributeError" →
+      O.getattr spec "loader" = .ok O.none →
+      O.getattr spec "submodule_search_locations" = .ok smsl → O.isNone smsl = false →
+      bootExt = true → mkNs smsl = .ok ld → setSL spec ld = .ok () →
+      MO.set m "__file__" O.none = .error e →
+      initModuleAttrsG O MO bootExt mkNs setSL spec m false = .error e) ∧
+    -- another exception from a store propagates
+    (∀ (σ : Type) (MO : ModOps σ α) (m : σ) (n : α) (e : Exc),
+      O.getattr spec "name" = .ok n → MO.set m "__name__" n = .error e → e.cls ≠ "AttributeError" →
+      initModuleAttrsG O MO bootExt mkNs setSL spec m true = .error e)
+
+theorem trySet_refuse {σ α : Type} (MO : ModOps σ α) (m : σ) (k : String)
+    (val : PyE α) (hs : ∀ v, ∃ e, MO.set m k v = .error e ∧ e.cls = "AttributeError")
+    (hv : (∃ v, val = .ok v) ∨ ∃ e, val = .error e ∧ e.cls = "AttributeError") :
+    trySet MO m k val = .ok m := by
+  rcases hv with ⟨v, hv⟩ | ⟨e, hv, hc⟩
+  · obtain ⟨e, he, hc⟩ := hs v
+    simp [trySet, hv, he, hc, bind, Except.bind, pure, Except.pure]
+  · simp [trySet, hv, hc, bind, Except.bind, pure, Except.pure]
+
+theorem initModuleAttrsRules_proven : InitModuleAttrsRules := by
+  intro α O bootExt mkNs setSL spec
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro m n l p smsl hl o b hn hl0 hln hp hs hh hb ho
+    by_cases hsn : O.isNone smsl <;> cases b <;>
+      simp [initModuleAttrsG, needSet, trySet, plainMod, hn, hl0, hln, hp, hs, hh, hb, ho, hsn,
+        bind, Except.bind, pure, Except.pure]
+  · intro m n smsl hn hl0 hnn hs hsn
+    refine ⟨fun hb => ?_, fun ld p hl hb hmk hset hp hh hhf => ?_⟩
+    · simp [initModuleAttrsG, needSet, trySet, plainMod, hn, hl0, hnn, hs, hsn, hb,
+        bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
+    · simp [initModuleAttrsG, needSet, trySet, plainMod, hn, hl0, hnn, hs, hsn, hb, hmk, hset, hp,
+        hh, hhf, bind, Except.bind, pure, Except.pure]
+  · intro σ MO m m' hl b hpres hset hpres' hh hb
+    obtain ⟨v1, h1, n1⟩ := hpres "__name__" (by simp)
+    obtain ⟨v2, h2, n2⟩ := hpres "__loader__" (by simp)
+    obtain ⟨v3, h3, n3⟩ := hpres "__package__" (by simp)
+    obtain ⟨v4, h4, n4⟩ := hpres' "__path__" (by simp)
+    obtain ⟨v5, h5, n5⟩ := hpres' "__file__" (by simp)
+    cases b <;>
+      simp [initModuleAttrsG, needSet, getattrDM, trySet, h1, n1, h2, n2, h3, n3, h4, n4, h5, n5,
+        hset, hh, hb, bind, Except.bind, pure, Except.pure]
+  · intro σ MO m ov l hl b hs hg hnn hl0 hln hh hb ⟨smsl, hsm⟩ hattrs
+    have t1 := trySet_refuse MO m "__name__" (O.getattr spec "name") (hs "__name__")
+      (hattrs "name" (by simp))
+    have t2 := trySet_refuse MO m "__loader__" (Except.ok l) (hs "__loader__") (.inl ⟨l, rfl⟩)
+    have t3 := trySet_refuse MO m "__package__" (O.getattr spec "parent") (hs "__package__")
+      (hattrs "parent" (by simp))
+    have t4 := trySet_refuse MO m "__spec__" (Except.ok spec) (hs "__spec__") (.inl ⟨spec, rfl⟩)
+    have t5 := trySet_refuse MO m "__path__" (Except.ok smsl)
+      (hs "__path__") (.inl ⟨smsl, rfl⟩)
+    have t6 := trySet_refuse MO m "__file__" (O.getattr spec "origin") (hs "__file__")
+      (hattrs "origin" (by simp))
+    cases ov <;> cases b <;> by_cases hsn : O.isNone smsl <;>
+      simp [initModuleAttrsG, needSet, getattrDM, hg, hnn, hl0, hln, hh, hb, hsm, hsn,
+        t1, t2, t3, t4, t5, t6, bind, Except.bind, pure, Except.pure]
+  · intro σ MO m n smsl ld e e' hg1 hg2 hnn hn hs hc hl0 hsm hsn hb hmk hset hf
+    simp [initModuleAttrsG, needSet, getattrDM, trySet, hg1, hg2, hnn, hn, hs, hc, hl0, hsm, hsn,
+      hb, hmk, hset, hf, bind, Except.bind, pure, Except.pure]
+  · intro σ MO m n e hn hs hc
+    simp [initModuleAttrsG, needSet, trySet, hn, hs, hc, bind, Except.bind, pure, Except.pure,
+      throw, throwThe, MonadExceptOf.throw]
+
+end PyLean.ImportSys.Spec
