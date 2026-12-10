@@ -146,6 +146,17 @@ importsys-ext-module	proven	Lib/importlib/_bootstrap_external.py	ExtensionFileLo
 importsys-ns-get-code	proven	Lib/importlib/_bootstrap_external.py	NamespaceLoader.get_code
 importsys-sl-get-code	proven	Lib/importlib/_bootstrap_external.py	SourceLoader.get_code
 importsys-sl-source-to-code	proven	Lib/importlib/_bootstrap_external.py	SourceLoader.source_to_code
+importsys-get-supported-file-loaders	proven	Lib/importlib/_bootstrap_external.py	_get_supported_file_loaders
+importsys-decode-source	proven	Lib/importlib/_bootstrap_external.py	decode_source
+importsys-fl-resource-reader	proven	Lib/importlib/_bootstrap_external.py	FileLoader.get_resource_reader,_check_name
+importsys-namespace-loader	proven	Lib/importlib/_bootstrap_external.py	NamespaceLoader.__init__,NamespaceLoader.get_resource_reader,NamespacePath.__init__
+importsys-find-distributions	proven	Lib/importlib/_bootstrap_external.py	PathFinder.find_distributions
+importsys-ff-find-children	proven	Lib/importlib/_bootstrap_external.py	FileFinder._find_children
+importsys-ff-discover	proven	Lib/importlib/_bootstrap_external.py	FileFinder.discover
+importsys-ff-repr	proven	Lib/importlib/_bootstrap_external.py	FileFinder.__repr__
+importsys-pf-discover	proven	Lib/importlib/_bootstrap_external.py	PathFinder.discover
+importsys-ext-fix-up-module	proven	Lib/importlib/_bootstrap_external.py	_fix_up_module
+importsys-filefinder-discover-dotted	refuted	Lib/importlib/_bootstrap_external.py	FileFinder._find_children,FileFinder.discover
 asynciolocks-lock-mutex	proven	Lib/asyncio/locks.py	Lock.acquire,Lock.release,Lock._wake_up_first
 asynciolocks-boundedsemaphore-bound	refuted	Lib/asyncio/locks.py	BoundedSemaphore.release,BoundedSemaphore.__init__,Semaphore.release,Semaphore._wake_up_next,Semaphore.acquire,Semaphore.locked
 asynciolocks-semaphore-conserve	proven	Lib/asyncio/locks.py	Semaphore.acquire,Semaphore.release,Semaphore._wake_up_next,Semaphore.locked
