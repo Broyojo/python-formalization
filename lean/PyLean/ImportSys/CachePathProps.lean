@@ -198,9 +198,12 @@ theorem getSourcefileRules_proven : GetSourcefileRules := by
 `Lib/importlib/_bootstrap.py:616-623` (POSIX, after `_setup`): a name ending in `.py` gives
 `cache_from_source(filename)` with its `NotImplementedError` mapped to `None` and any other
 exception propagating; one ending in `.pyc` is returned; anything else gives `None`. The getter
-returns a set `_cached` unchanged; otherwise, with `_set_fileattr` and a `str` origin, it
-computes, stores and returns `_get_cached(origin)`; a non-`str` origin with `_set_fileattr`
-raises `AttributeError` from `origin.endswith`; else `None` (not stored). -/
+returns a set `_cached` (any object but `None`) unchanged; otherwise, with `_set_fileattr` and an
+origin that is not `None`, it computes, stores and returns `_get_cached(origin)`, which for a
+non-`str` origin calls `origin.endswith(('.py',))` and then `origin.endswith(('.pyc',))` on the
+object (either may raise: no such method, `bytes`, a user method), runs `cache_from_source(origin)`
+for a source suffix and returns the origin object itself for a bytecode one; without
+`_set_fileattr` or an origin it returns `None` without storing. -/
 def GetCachedRules : Prop :=
   ∀ (E : Env) (f : UStr),
     (endsWith f (u ".py") = true →
@@ -210,18 +213,32 @@ def GetCachedRules : Prop :=
         getCached E f = .error e)) ∧
     (endsWith f (u ".py") = false → endsWith f (u ".pyc") = true → getCached E f = .ok (some f)) ∧
     (endsWith f (u ".py") = false → endsWith f (u ".pyc") = false → getCached E f = .ok none) ∧
-    (∀ origin fa, specCachedGet E (some f) origin fa = .ok (some f, some f)) ∧
-    (specCachedGet E none (.str f) true = (fun v => (v, v)) <$> getCached E f) ∧
-    (specCachedGet E none (.str f) false = .ok (none, none)) ∧
-    (∀ fa, specCachedGet E none .none fa = .ok (none, none)) ∧
-    (∀ tp, specCachedGet E none (.other tp) true =
-      .error (.attrError s!"'{tp}' object has no attribute 'endswith'")) ∧
-    (∀ tp, specCachedGet E none (.other tp) false = .ok (none, none))
+    (∀ c origin fa, c ≠ .none → specCachedGet E c origin fa = .ok (c, c)) ∧
+    (specCachedGet E .none (.str f) true =
+      (fun v => (CV.ofOpt v, CV.ofOpt v)) <$> getCached E f) ∧
+    (specCachedGet E .none (.str f) false = .ok (.none, .none)) ∧
+    (∀ fa, specCachedGet E .none .none fa = .ok (.none, .none)) ∧
+    (∀ p ends, specCachedGet E .none (.other p ends) false = .ok (.none, .none)) ∧
+    ∀ p ends,
+      (∀ e, ends [".py"] = .error e → specCachedGet E .none (.other p ends) true = .error e) ∧
+      (ends [".py"] = .ok true →
+        (∀ v, cacheFromSource E p .none = .ok v →
+          specCachedGet E .none (.other p ends) true = .ok (.str v, .str v)) ∧
+        (∀ e, cacheFromSource E p .none = .error e → e.cls = "NotImplementedError" →
+          specCachedGet E .none (.other p ends) true = .ok (.none, .none)) ∧
+        (∀ e, cacheFromSource E p .none = .error e → e.cls ≠ "NotImplementedError" →
+          specCachedGet E .none (.other p ends) true = .error e)) ∧
+      (ends [".py"] = .ok false →
+        (∀ e, ends [".pyc"] = .error e → specCachedGet E .none (.other p ends) true = .error e) ∧
+        (ends [".pyc"] = .ok true →
+          specCachedGet E .none (.other p ends) true = .ok (.origin, .origin)) ∧
+        (ends [".pyc"] = .ok false →
+          specCachedGet E .none (.other p ends) true = .ok (.none, .none)))
 
 theorem getCachedRules_proven : GetCachedRules := by
   intro E f
   refine ⟨fun hpy => ⟨fun v hv => ?_, fun ht => ?_, fun e he hn => ?_⟩, fun h1 h2 => ?_,
-    fun h1 h2 => ?_, fun _ _ => rfl, ?_, rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl⟩
+    fun h1 h2 => ?_, fun c _ _ hc => ?_, ?_, rfl, fun _ => rfl, fun _ _ => rfl, fun p ends => ?_⟩
   · simp [getCached, hpy, hv]
   · have : cacheFromSource E (.str f) .none = .error Exc.notImpl :=
       (cacheFromSourceRules_proven E .none).2.2 f |>.1 ht
@@ -229,8 +246,12 @@ theorem getCachedRules_proven : GetCachedRules := by
   · simp [getCached, hpy, he, hn]
   · simp [getCached, h1, h2]
   · simp [getCached, h1, h2]
+  · cases c <;> first | exact absurd rfl hc | rfl
   · simp only [specCachedGet, if_true]
     cases getCached E f <;> rfl
+  · refine ⟨fun e he => ?_, fun ht => ⟨fun v hv => ?_, fun e he hn => ?_, fun e he hn => ?_⟩,
+      fun hf => ⟨fun e he => ?_, fun ht => ?_, fun ht => ?_⟩⟩
+    all_goals simp_all [specCachedGet, getCachedObj, bind, Except.bind, pure, Except.pure]
 
 /-! ### The round trip `source_from_cache(cache_from_source(p)) == p` -/
 

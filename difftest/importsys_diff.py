@@ -818,8 +818,14 @@ def gen_cache(rng):
         c["path"] = g_path(rng)
     else:
         r = rng.random()
-        c["origin"] = (g_path(rng) if r < 0.7 else None if r < 0.85 else {"tp": "int"})
-        c["cached"] = None if rng.random() < 0.7 else g_path(rng)
+        c["origin"] = (g_path(rng) if r < 0.55 else None if r < 0.65
+                       else rng.choice([{"tp": "int"}, {"bytes": 1}]) if r < 0.75
+                       else {"ends": rng.choice([".py", ".pyc", "x", "raise", "obj"]),
+                             "fs": None if rng.random() < 0.4 else rng.choice(
+                                 [g_path(rng), g_path(rng), {"bytes": 1}, {"tp": "int"},
+                                  {"raise": 1}])})
+        r = rng.random()
+        c["cached"] = None if r < 0.65 else g_path(rng) if r < 0.9 else {"obj": rng.randint(0, 9)}
         c["fa"] = rng.random() < 0.6
     return c
 
@@ -841,6 +847,37 @@ class P:
         if isinstance(self.ret, dict) and "raise" in self.ret:
             raise ValueError("boom-fspath")
         return py_path(self.ret)
+
+
+class EO:
+    """An origin with `endswith`: True iff `mode` is one of the suffixes; `raise` raises
+    ValueError('boom-ends'); `obj` returns Boom(), whose bool() raises."""
+    def __init__(self, mode):
+        self.mode = mode
+
+    def endswith(self, sfx):
+        if self.mode == "raise":
+            raise ValueError("boom-ends")
+        if self.mode == "obj":
+            return Boom()
+        return self.mode in sfx
+
+
+class EP(P):
+    """An os.PathLike origin with `endswith` (see EO)."""
+    def __init__(self, ret, mode):
+        super().__init__(ret)
+        self.mode = mode
+
+    endswith = EO.endswith
+
+
+def py_origin(j):
+    if j is None or isinstance(j, str):
+        return j
+    if "ends" in j:
+        return EO(j["ends"]) if j["fs"] is None else EP(j["fs"], j["ends"])
+    return py_path(j)
 
 
 def py_path(j):
@@ -891,14 +928,22 @@ def run_cache(case):
             return py_res(lambda: _be._get_sourcefile(case["path"]))
         if fn == "getcached":
             return py_res(lambda: _be._get_cached(case["path"]))
-        o = case["origin"]
+        o = py_origin(case["origin"])
+        cj = case["cached"]
+
+        def enc(v):
+            if v is o and v is not None and not isinstance(v, str):
+                return {"self": 1}
+            if isinstance(v, int):
+                return {"obj": v}
+            return v
 
         def run():
-            sp = _bs.ModuleSpec("m", None, origin=o if not isinstance(o, dict) else 5)
+            sp = _bs.ModuleSpec("m", None, origin=o)
             sp._set_fileattr = case["fa"]
-            sp.cached = case["cached"]
+            sp.cached = cj["obj"] if isinstance(cj, dict) else cj
             v = sp.cached
-            return [v, sp._cached]
+            return [enc(v), enc(sp._cached)]
         return py_res(run)
     finally:
         impl.cache_tag, sys.pycache_prefix, _be._os, _be._path_isfile = saved

@@ -258,32 +258,62 @@ def getCached (E : Env) (filename : UStr) : PyE (Option UStr) :=
   else if endsWith filename (u ".pyc") then pure (some filename)
   else pure none
 
-/-- `ModuleSpec.origin` as `cached` reads it: `None`, a `str`, or another object. -/
+/-- A value `ModuleSpec._cached` can hold: `None`, a `str`, the spec's origin object itself (what
+`_get_cached` returns for a bytecode name), or any other object (the setter stores anything). -/
+inductive CV where
+  | none
+  | str (s : UStr)
+  | origin
+  | other (tag : Nat)
+  deriving DecidableEq
+
+def CV.ofOpt : Option UStr → CV
+  | Option.some s => .str s
+  | Option.none => .none
+
+/-- `ModuleSpec.origin` as `cached` reads it: `None`, a `str`, or another object `p` (as
+`cache_from_source` takes it: `bytes`, an `os.PathLike`, or anything else) whose
+`p.endswith(suffixes)` followed by `bool()` is `ends suffixes`, fallible: `AttributeError` without
+such a method, `bytes.endswith`'s `TypeError` for a tuple of `str`, or whatever a user method and
+its result's `__bool__` do. A `str` subclass is out of scope. -/
 inductive Origin where
   | none
   | str (s : UStr)
-  | other (tp : String)
+  | other (p : PathArg) (ends : List String → PyE Bool)
+
+/-- `_get_cached(filename)`, `:358-367`, for a non-`str` `filename` (the same body as `getCached`,
+with each `endswith` a call on the object): a source suffix gives `cache_from_source(filename)`
+(its `NotImplementedError` gives `None`), else a bytecode suffix gives `filename` itself, else
+`None`. -/
+def getCachedObj (E : Env) (p : PathArg) (ends : List String → PyE Bool) : PyE CV := do
+  if ← ends [".py"] then
+    match cacheFromSource E p .none with
+    | .ok v => pure (.str v)
+    | .error e => if e.cls = "NotImplementedError" then pure .none else throw e
+  else if ← ends [".pyc"] then pure .origin
+  else pure .none
 
 /-- The `ModuleSpec.cached` getter, `Lib/importlib/_bootstrap.py:616-623` (after `_setup`, so
-`_bootstrap_external` is set): `cached` is `_cached` (`None` or a `str`), `fa` is
-`_set_fileattr`. Returns the value and the new `_cached`. -/
-def specCachedGet (E : Env) (cached : Option UStr) (origin : Origin) (fa : Bool) :
-    PyE (Option UStr × Option UStr) :=
+`_bootstrap_external` is set): `cached` is `_cached`, `fa` is `_set_fileattr`. Returns the value
+and the new `_cached`. -/
+def specCachedGet (E : Env) (cached : CV) (origin : Origin) (fa : Bool) : PyE (CV × CV) :=
   match cached with
-  | some c => pure (some c, some c)
-  | none =>
+  | .none =>
     match origin with
-    | .none => pure (none, none)
+    | .none => pure (.none, .none)
     | .str o =>
       if fa then do
         let v ← getCached E o
+        pure (CV.ofOpt v, CV.ofOpt v)
+      else pure (.none, .none)
+    | .other p ends =>
+      if fa then do
+        let v ← getCachedObj E p ends
         pure (v, v)
-      else pure (none, none)
-    | .other tp =>
-      if fa then throw (.attrError s!"'{tp}' object has no attribute 'endswith'")
-      else pure (none, none)
+      else pure (.none, .none)
+  | c => pure (c, c)
 
 /-- The `ModuleSpec.cached` setter, `:625-627`: `self._cached = cached`. -/
-def specCachedSet (c : Option UStr) : Option UStr := c
+def specCachedSet (c : CV) : CV := c
 
 end PyLean.ImportSys.CachePath

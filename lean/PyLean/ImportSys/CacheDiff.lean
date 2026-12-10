@@ -82,10 +82,37 @@ def runCache (fn : String) (j : Json) : Except String Json := do
     let origin : Origin ← if oj.isNull then pure .none else
       match oj.getStr? with
       | .ok s => pure (.str (u s))
-      | .error _ => do pure (.other (← (← oj.getObjVal? "tp").getStr?))
-    let cached ← optU (← f "cached")
+      | .error _ =>
+        match oj.getObjVal? "ends" with
+        | .ok m => do
+          let mode ← m.getStr?
+          let fs ← oj.getObjVal? "fs"
+          let p : PathArg ← if fs.isNull then pure (.other "EO") else
+            do pure (.pathlike "EP" (← getFsRet fs))
+          -- `EO.endswith`: `raise` raises, `obj` returns `Boom()` whose `bool()` raises.
+          let ends : List String → PyE Bool := fun sfx =>
+            if mode == "raise" then throw (.valueError "boom-ends")
+            else if mode == "obj" then throw (.valueError "boom-bool")
+            else pure (sfx.contains mode)
+          pure (.other p ends)
+        | .error _ => do
+          let p ← getPath oj
+          match p with
+          | .bytes => pure (.other p fun _ => throw (.typeError "a bytes-like object is required, not 'str'"))
+          | .other tp => pure (.other p fun _ => throw (.attrError s!"'{tp}' object has no attribute 'endswith'"))
+          | _ => throw "unexpected origin"
+    let cj ← f "cached"
+    let cached : CV ← if cj.isNull then pure .none else
+      match cj.getStr? with
+      | .ok s => pure (.str (u s))
+      | .error _ => do pure (.other (← (← cj.getObjVal? "obj").getNat?))
     let fa ← (← f "fa").getBool?
-    return encS (fun (v, c) => Json.arr #[encOptU v, encOptU c])
+    let enc : CV → Json := fun
+      | .none => .null
+      | .str s => toJson (ofU s)
+      | .origin => Json.mkObj [("self", toJson (1 : Nat))]
+      | .other n => Json.mkObj [("obj", toJson n)]
+    return encS (fun (v, c) => Json.arr #[enc v, enc c])
       (specCachedGet E (specCachedSet cached) origin fa)
   | o => throw s!"unknown fn {o}"
 
