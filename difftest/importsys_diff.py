@@ -28,6 +28,7 @@ from common import main
 from importsys_ext import EXT_FNS, gen_ext, run_ext
 from importsys_ext2 import EXT2_FNS, gen_ext2, run_ext2
 from importsys_ext3 import EXT3_FNS, gen_ext3, run_ext3
+from importsys_util import UTIL_FNS, gen_util, run_util
 
 import importlib._bootstrap as _bs
 from importlib._bootstrap_external import NamespaceLoader as _NSLOADER
@@ -248,6 +249,8 @@ SPEC_FNS = {"msinit", "mrfs", "modrepr", "builtin", "frozen", "speceq", "objname
 
 
 def run_python(case):
+    if case["fn"] in UTIL_FNS:
+        return run_util(case)
     if case["fn"] in EXT_FNS:
         return run_ext(case)
     if case["fn"] in EXT2_FNS:
@@ -2421,8 +2424,11 @@ def heap_env(rng):
 
 
 def gen_case(rng):
-    if rng.random() < 0.25:
+    r = rng.random()
+    if r < 0.2:
         return gen_util_heap(rng, *heap_env(rng))
+    if r < 0.4:
+        return gen_util(rng)
     if rng.random() < 0.2:
         return gen_ext3(rng)
     if rng.random() < 0.25:

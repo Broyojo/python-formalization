@@ -1,0 +1,95 @@
+id: importsys-lazy-delattr-recursion
+title: "importlib.util.LazyLoader: del on a module that is loading (or whose load failed) raises RecursionError"
+priority: P3
+kind: crash
+module: importsys
+files: [Lib/importlib/util.py]
+functions: ["_LazyModule.__delattr__", "_LazyModule.__getattribute__"]
+status: new
+summary: |
+  _LazyModule.__delattr__ (Lib/importlib/util.py:226-231) is
+      self.__getattribute__(attr)
+      delattr(self, attr)
+  and relies on the first line to finish the load and restore the module's class, so that
+  delattr() then reaches ModuleType's __delattr__. Since the re-entrancy guard of
+  _LazyModule.__getattribute__ (:185-186, is_loading), the first line does not load when
+  is_loading is already true: it returns the attribute through the saved class and leaves the
+  class _LazyModule. delattr(self, attr) then calls _LazyModule.__delattr__ again, which recurses
+  until RecursionError. is_loading is true (a) while the real loader's exec_module runs (:208),
+  so any `del module.x` / delattr(module, 'x') on the module object during its own lazy load
+  fails, and the RecursionError aborts the load; and (b) forever after a load that raised
+  (exec_module's exception, or the "substituted in sys.modules" ValueError at :211-215), since
+  is_loading is never reset and the class never restored, so every later `del module.x` raises
+  RecursionError.
+likelihood: |
+  Low to moderate. LazyLoader is used by tools that defer imports (Mercurial-style lazy
+  importers, scientific packages' lazy_loader). Code run during a module's execution that deletes
+  attributes through the module object (cleanup helpers doing `del sys.modules[__name__].tmp`,
+  delattr in decorators or registries) breaks only when the module is imported lazily; and once a
+  lazy load has failed, `del` on the module can never work again.
+maybe_intended: |
+  Unlikely: RecursionError is never an intended outcome, and __getattribute__ in the same state
+  answers normally (:185-186 was added so re-entrant access "must be allowed to proceed").
+reproducer: |
+  import importlib.abc, importlib.util, sys
+
+  class Loader(importlib.abc.Loader):
+      def create_module(self, spec):
+          return None
+      def exec_module(self, module):
+          module.helper = 1
+          del module.helper          # delete an attribute of the module being loaded
+
+  spec = importlib.util.spec_from_loader("lazymod", importlib.util.LazyLoader(Loader()))
+  module = importlib.util.module_from_spec(spec)
+  sys.modules["lazymod"] = module
+  spec.loader.exec_module(module)    # module is now lazy
+  try:
+      module.anything                # first attribute access runs Loader.exec_module
+  except RecursionError:
+      print(sys.version.split()[0], "RecursionError from del inside a lazy load")
+      print("REPRODUCED importsys-lazy-delattr-recursion")
+  except AttributeError:
+      print(sys.version.split()[0], "AttributeError (expected: the module has no 'anything')")
+expected: |
+  The load completes (helper set, then deleted) and module.anything raises AttributeError, as
+  with an eager import of the same module.
+observed: |
+  python3 3.15.2: RecursionError from del inside a lazy load. REPRODUCED.
+  main (vendor/cpython-main/python.exe, 3.16.0a2+dev c76d734): same. REPRODUCED.
+  Also on 3.15.2 (scratch probe): after exec_module raised ValueError, `module.x` returns the
+  half-initialised attribute and `del module.x` raises RecursionError.
+promised_by: |
+  Obvious invariant (no RecursionError from a single del); the comment at
+  Lib/importlib/util.py:181-184: "Reentrant calls from the same thread must be allowed to proceed
+  without triggering the load again ... in any case we must return something to avoid deadlock."
+cause: |
+  Lib/importlib/util.py:226-231: __delattr__ re-dispatches to delattr(self, attr) assuming
+  :230 restored the class; with is_loading true, :185-186 returns without restoring it
+  (the is_loading guard came with gh-117179, the fix for gh-117178 after the lock of gh-114781/gh-114763), so type(self).__delattr__ is
+  still _LazyModule.__delattr__.
+possible_fix: |
+  In __delattr__, after the __getattribute__ call, delete through the original class when the
+  module is still lazy, e.g.
+      self.__getattribute__(attr)
+      if object.__getattribute__(self, '__class__') is _LazyModule:
+          loader_state = object.__getattribute__(self, '__spec__').loader_state
+          loader_state['__class__'].__delattr__(self, attr)
+      else:
+          delattr(self, attr)
+related: |
+  Not filed separately: after a lazy load that raised, is_loading stays True and the class stays
+  _LazyModule (:187 sets it before exec_module, nothing resets it on failure), so the error is
+  reported once and every later attribute access silently returns the partially executed
+  module's attributes (an eager import would have removed the module from sys.modules).
+duplicates:
+  issues:
+    - {number: 117178, state: closed, relation: "related: 3.13.0a5 broke LazyLoader; its fix (PR 117179, per the issue comments) is where the re-entrant path __delattr__ does not handle comes from"}
+    - {number: 114763, state: closed, relation: "related: thread-safety fix that added the lock"}
+    - {number: 161962, state: open, relation: "unrelated cause: LazyLoader deadlock with two threads in an import cycle"}
+    - {number: 86439, state: open, relation: "unrelated: AttributeError with LazyLoader (2020, threads)"}
+  queries: ['gh search issues --repo python/cpython LazyLoader (20 results, none about del/delattr/RecursionError)', 'gh search issues --repo python/cpython LazyLoader delattr (none)', 'gh search issues --repo python/cpython LazyLoader RecursionError (none)', 'gh search issues --repo python/cpython _LazyModule __delattr__ (none)', 'gh search issues --repo python/cpython lazy module delattr (none relevant)', 'gh search issues --repo python/cpython lazy exec_module raises (161962, 159963: unrelated)', 'gh search issues --repo python/cpython LazyModule recursion (none)', 'gh search issues --repo python/cpython LazyLoader exception exec_module (none)']
+  bugforge: "README has no LazyLoader/_LazyModule entries (grep -i 'lazy')"
+lean:
+  property: PyLean.ImportSys.Lazy.LazyDelattrNoRecursion
+  theorem: PyLean.ImportSys.Lazy.lazyDelattrNoRecursion_refuted
