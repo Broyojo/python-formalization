@@ -275,6 +275,16 @@ def gmd (O : Ops U) (error : List String) (modName : String) : RM U Details :=
 def containsStr (s t : String) : Bool :=
   (List.range (s.length + 1)).any (fun i => startsWith (String.ofList (s.toList.drop i)) t)
 
+/-- The `except ImportError as exc` clause of `Lib/runpy.py:242-250`. -/
+def mainHandler (error : List String) (e : PExc) : RM U Details :=
+  if e.isA "ImportError" then
+    if containsStr e.msg "__main__" then do
+      let p ← path0
+      raise { errOf error "__main__" s!"can't find '__main__' module in {p.repr}" with
+        cause := some e.cls }
+    else raise e
+  else raise e
+
 /-- `_get_main_module_details(error)`, `Lib/runpy.py:234-252`: `sys.modules['__main__']` is
 saved and deleted; `_get_module_details('__main__')` (with `ImportError`); an `ImportError`
 whose text contains `__main__` becomes `error("can't find '__main__' module in " +
@@ -282,16 +292,7 @@ repr(sys.path[0]))`, others propagate; `finally` puts the saved module back. -/
 def getMainModuleDetails (O : Ops U) (error : List String) : RM U Details := do
   let saved ← modItem "__main__"
   modDel "__main__"
-  finallyE
-    (tryE (gmd O importErrorMro "__main__") (fun e =>
-      if e.isA "ImportError" then
-        if containsStr e.msg "__main__" then do
-          let p ← path0
-          raise { errOf error "__main__" s!"can't find '__main__' module in {p.repr}" with
-            cause := some e.cls }
-        else raise e
-      else raise e))
-    (modSet "__main__" saved)
+  finallyE (tryE (gmd O importErrorMro "__main__") (mainHandler error)) (modSet "__main__" saved)
 
 /-- `_run_module_as_main(mod_name, alter_argv)`, `Lib/runpy.py:177-202`. -/
 def runModuleAsMain (O : Ops U) (modName : String) (alterArgv : Bool) : RM U Nat := do

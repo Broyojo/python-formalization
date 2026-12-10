@@ -1,6 +1,7 @@
 import PyLean.Registry
 import PyLean.ImportSys.ResolveNameProps
 import PyLean.ImportSys.PyCompileProps
+import PyLean.ImportSys.RunpyMore
 
 /-!
 Registry entries for `Lib/runpy.py`, `Lib/pkgutil.py` and `Lib/py_compile.py` (CPython 3.15.2).
@@ -42,6 +43,30 @@ def runpyEntries : List Entry := [
     source := "Lib/runpy.py:104-168"
     status := .proven, prop := ``GmdRules, thm := some ``gmdRules_proven
     notes := "GmdParentRules (the branches of :109-129), GmdCoreRules (every later branch, each given the callback outcome at the exact state), gmdCore_main_indep (the recursive call for X.__main__ is never made). Wrong-function test: ignoring every parent ImportError fails GmdParentRules clause 2; wrapping a KeyError from find_spec fails clause 3; adding the package suffix when mod_name is absent fails clause 7; returning a None code fails clause 9. Difftest rgmd, rrunmod, rasmain, rmainmd at 100%." },
+  { id := "importsys-runpy-run-code", pyFile := "Lib/runpy.py"
+    pyFns := ["_run_code"]
+    statement := "_run_code: init_globals (when given) updates run_globals first; with mod_spec None, __file__ is script_name, __loader__ None and __package__ pkg_name with no attribute read; otherwise spec.loader, spec.origin, spec.cached are read in that order and spec.parent only when pkg_name is None, each exception propagating at its state; then __name__, __file__, __doc__ (None), __loader__, __package__, __spec__ are set in that order (no __cached__ in 3.15), exec(code, run_globals) runs and run_globals is returned, exec's exception propagating with the updates kept."
+    source := "Lib/runpy.py:65-88"
+    status := .proven, prop := ``RunCodeRules, thm := some ``runCodeRules_proven
+    notes := "Wrong-function test: reading parent when pkg_name is given fails clause 2d; skipping the cached read fails clause 2c; setting __cached__ (the 3.14 body) changes the dict in every clause. Difftest rruncode at 100%." },
+  { id := "importsys-runpy-run-module", pyFile := "Lib/runpy.py"
+    pyFns := ["run_module"]
+    statement := "run_module(mod_name, init_globals, run_name, alter_sys): _get_module_details' exception propagates; run_name None means the module name; with alter_sys the code runs through _run_module_code, otherwise through _run_code on a new empty dict."
+    source := "Lib/runpy.py:204-232"
+    status := .proven, prop := ``RunModuleRules, thm := some ``runModuleRules_proven
+    notes := "Composes with GmdRules, RunCodeRules and WithRules. Wrong-function test: reusing an existing dict instead of a new one fails clause 2b; ignoring run_name fails both success clauses. Difftest rrunmod at 100%." },
+  { id := "importsys-runpy-get-main-module-details", pyFile := "Lib/runpy.py"
+    pyFns := ["_get_main_module_details"]
+    statement := "_get_main_module_details(error): KeyError when sys.modules has no __main__; otherwise it is removed, _get_module_details('__main__') runs, an ImportError whose message contains '__main__' becomes error(\"can't find '__main__' module in \" + repr(sys.path[0])) from it (IndexError for an empty sys.path), others propagate, and the saved module is put back in every case."
+    source := "Lib/runpy.py:234-252"
+    status := .proven, prop := ``GetMainRules, thm := some ``getMainRules_proven
+    notes := "Wrong-function test: not restoring __main__ on success fails clause 2; converting every ImportError fails clause 2 (message test). Difftest rmainmd at 100%." },
+  { id := "importsys-runpy-run-module-as-main", pyFile := "Lib/runpy.py"
+    pyFns := ["_run_module_as_main"]
+    statement := "_run_module_as_main(mod_name, alter_argv): _get_module_details(mod_name, _Error) unless alter_argv is false and the name is __main__ (then _get_main_module_details); _Error becomes SystemExit('<sys.executable>: <msg>'), other exceptions propagate; KeyError without sys.modules['__main__']; with alter_argv sys.argv[0] = spec.origin (IndexError on an empty argv); then _run_code in __main__'s dict with name '__main__' and no init_globals."
+    source := "Lib/runpy.py:177-202"
+    status := .proven, prop := ``RunAsMainRules, thm := some ``runAsMainRules_proven
+    notes := "Wrong-function test: converting non-_Error exceptions to SystemExit fails clause 1; setting argv[0] without alter_argv fails clause 2b. Difftest rasmain at 100%." },
   { id := "importsys-runpy-spec-error-wrapped", pyFile := "Lib/runpy.py"
     pyFns := ["_get_module_details"]
     statement := "When find_spec raises ImportError, _get_module_details raises `error` (ImportError) with the 'Error while finding module specification' message, for every module name."
