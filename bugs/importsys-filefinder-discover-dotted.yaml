@@ -11,7 +11,7 @@ summary: |
   yields, for every file, its name with each matching loader suffix removed (:1467-1472). Unlike
   the directory branch (:1463-1465), which skips names containing '.', the file branch keeps
   them, so 'a.b.py' yields the child 'a.b'. FileFinder.discover (:1478-1485) then calls
-  self.find_spec('a.b'), and find_spec only looks at fullname.rpartition('.')[2] (:1359), i.e.
+  self.find_spec('a.b'), and find_spec only looks at fullname.rpartition('.')[2] (:1362), i.e.
   'b'. When the directory also has b.py, discover(None) yields a spec named 'a.b' whose origin
   is b.py: a name that is not top-level and a spec for a different file. The same happens for
   suffixes that are themselves dotted: 'x.abi3.so' matches both '.abi3.so' and '.so' and yields
@@ -46,7 +46,7 @@ promised_by: |
 cause: |
   Lib/importlib/_bootstrap_external.py:1467-1472: the file branch of _find_children has no
   "'.' not in name" test after removing the suffix (the directory branch at :1464 has one), and
-  :1483-1484 passes the child to find_spec, which keys on the last dotted component (:1359).
+  :1483-1484 passes the child to find_spec, which keys on the last dotted component (:1362).
 possible_fix: |
   In the file branch, yield entry.name.removesuffix(suffix) only when the result contains no
   '.' (and is not empty); this also drops 'x.abi3' for 'x.abi3.so'.
