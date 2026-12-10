@@ -270,6 +270,9 @@ importsys-meta-collections	proven	Lib/importlib/metadata/_collections.py	Freezab
 importsys-meta-foldedcase	proven	Lib/importlib/metadata/_text.py	FoldedCase.__lt__,FoldedCase.__gt__,FoldedCase.__eq__,FoldedCase.__ne__,FoldedCase.__hash__,FoldedCase.__contains__,FoldedCase.in_,FoldedCase.index
 importsys-meta-loadjson	proven	Lib/importlib/metadata/__init__.py	Distribution._load_json,Distribution.origin,Distribution.at
 importsys-meta-message	proven	Lib/importlib/metadata/_adapters.py	Message.__getitem__,Message.json
+importsys-meta-distfn	proven	Lib/importlib/metadata/__init__.py	distribution,distributions
+importsys-meta-etstate	proven	Lib/importlib/metadata/_context.py	ExceptionTrap.__init__,ExceptionTrap.__bool__
+importsys-meta-topname	proven	Lib/importlib/metadata/__init__.py	_topmost,_get_toplevel_name
 asynciolocks-lock-mutex	proven	Lib/asyncio/locks.py	Lock.acquire,Lock.release,Lock._wake_up_first
 asynciolocks-boundedsemaphore-bound	refuted	Lib/asyncio/locks.py	BoundedSemaphore.release,BoundedSemaphore.__init__,Semaphore.release,Semaphore._wake_up_next,Semaphore.acquire,Semaphore.locked
 asynciolocks-semaphore-conserve	proven	Lib/asyncio/locks.py	Semaphore.acquire,Semaphore.release,Semaphore._wake_up_next,Semaphore.locked
