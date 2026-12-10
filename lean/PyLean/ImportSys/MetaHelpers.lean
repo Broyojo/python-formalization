@@ -1,0 +1,264 @@
+import PyLean.ImportSys.MetaDist
+
+/-!
+`importlib.metadata`'s helper modules (CPython 3.15.2): `_functools.pass_none`/`passthrough`
+(`_functools.py:91-136`), `_itertools.unique_everseen`/`always_iterable` (`_itertools.py:5-74`),
+`_context.ExceptionTrap` (`_context.py:8-118`), `_collections.FreezableDefaultDict`
+(`_collections.py:6-25`), `_text.FoldedCase` (`_text.py:7-99`) and `_adapters.Message.__getitem__`
+/`json` (`_adapters.py:90-136`). Generic over the objects involved: calls, `iter`/`next`, set
+membership and comparisons go through the dispatcher and the externals and may raise.
+-/
+
+namespace PyLean.ImportSys.Meta
+
+open PyLean.ImportSys.Rsrc PyLean.ImportSys.CachePath
+
+variable {S O : Type}
+
+/-! ### `_functools` -/
+
+/-- The wrapper `pass_none(func)` returns (`_functools.py:101-104`): `func(param, *args,
+**kwargs)` unless `param is None`, which gives `None` without calling. -/
+def passNone (d : D S O) (func param : V O) (args : List (V O)) (kw : List (String × V O)) :
+    R S O (V O) :=
+  match param with
+  | .none => pure .none
+  | p => d.call func (p :: args) kw
+
+/-- The wrapper `passthrough(func)` returns (`_functools.py:131-134`): `func(first, *args,
+**kwargs)` for its effect, then `first`. -/
+def passthrough (d : D S O) (func first : V O) (args : List (V O)) (kw : List (String × V O)) :
+    R S O (V O) := do
+  let _ ← d.call func (first :: args) kw
+  pure first
+
+/-! ### `_itertools` -/
+
+/-- `filterfalse(seen.__contains__, it)`'s `next`: items until one not in `seen` (the membership
+test's exception propagates, a `StopIteration` from it too, so the `for` loop above ends). -/
+def ffNext (d : D S O) (M : MM S O) (seen : List (V O)) (it : V O) : Nat → R S O (Option (V O))
+  | 0 => RE.raise fuelE
+  | n + 1 => do
+    match ← d.next it with
+    | none => pure none
+    | some x => if ← M.setHas seen x then ffNext d M seen it n else pure (some x)
+
+/-- `list(unique_everseen(iterable, key))`, `_itertools.py:5-20`, the generator drained. Without
+a key: `for element in filterfalse(seen.__contains__, iterable)` (a `StopIteration` out of the
+`filterfalse` ends the loop), then `seen.add(element)` (in the generator: `StopIteration` is
+`RuntimeError`). With a key: `for element in iterable`, `k = key(element)`, `k not in seen`,
+`seen.add(k)`, each in the generator. -/
+def ueLoop (d : D S O) (M : MM S O) (key : V O) (it : V O) :
+    Nat → List (V O) → List (V O) → R S O (List (V O))
+  | 0, _, _ => RE.raise fuelE
+  | n + 1, seen, acc =>
+    match key with
+    | .none => do
+      match ← pyNext (ffNext d M seen it (n + 1)) with
+      | none => pure acc
+      | some x => do
+        let seen1 ← genGuard (M.setAdd seen x)
+        ueLoop d M key it n seen1 (acc ++ [x])
+    | k => do
+      match ← pyNext (d.next it) with
+      | none => pure acc
+      | some x => do
+        let kv ← genGuard (d.call k [x] [])
+        if ← genGuard (M.setHas seen kv) then ueLoop d M key it n seen acc
+        else do
+          let seen1 ← genGuard (M.setAdd seen kv)
+          ueLoop d M key it n seen1 (acc ++ [x])
+
+def uniqueEverseen (d : D S O) (M : MM S O) (fuel : Nat) (iterable key : V O) : R S O (List (V O)) := do
+  let it ← genGuard (d.iter iterable)
+  ueLoop d M key it fuel [] []
+
+/-- What `always_iterable` returns: `iter(())`, `iter((obj,))`, or `iter(obj)`. -/
+inductive AIt (O : Type) where
+  | empty
+  | single (v : V O)
+  | of (it : V O)
+
+/-- `always_iterable(obj, base_type)`, `_itertools.py:24-74`: `None` is empty; an instance of
+`base_type` (when it is not `None`; `isinstance` may raise) is one item; else `iter(obj)`, a
+`TypeError` (or subclass) from it giving one item. -/
+def alwaysIterable (d : D S O) (isinst : V O → V O → R S O Bool) (obj baseType : V O) : R S O (AIt O) :=
+  match obj with
+  | .none => pure .empty
+  | _ => do
+    let inst ← match baseType with
+      | .none => pure false
+      | bt => isinst obj bt
+    if inst then pure (.single obj)
+    else catchC "TypeError" (do let it ← d.iter obj; pure (.of it)) (fun _ => pure (.single obj))
+
+/-! ### `_context.ExceptionTrap` -/
+
+/-- `ExceptionTrap.__exit__(*exc_info)`, `_context.py:62-67`: `type = exc_info[0]` (`IndexError`
+without arguments); `matches = type and issubclass(type, self.exceptions)` (the class's truth,
+then the subclass test); a true `matches` stores `exc_info`. Returns `matches` and the new
+`exc_info`. -/
+def etExit (d : D S O) (issub : V O → V O → R S O Bool) (excs : V O) (excInfo : List (V O))
+    (cur : List (V O)) : R S O (V O × List (V O)) := do
+  match excInfo with
+  | [] => RE.raise (mkE "IndexError" "tuple index out of range")
+  | ty :: _ => do
+    if !(← d.truth ty) then pure (ty, cur)
+    else do
+      let b ← issub ty excs
+      pure (.bool b, if b then excInfo else cur)
+
+/-- `type`/`value`/`tb` (`_context.py:50-60`): `self.exc_info[i]`, `IndexError` past its end. -/
+def etField (excInfo : List (V O)) (i : Nat) : R S O (V O) :=
+  match excInfo[i]? with
+  | some v => pure v
+  | none => RE.raise (mkE "IndexError" "tuple index out of range")
+
+/-- `ExceptionTrap.__bool__`, `_context.py:69-70`: `bool(self.type)`. -/
+def etBool (d : D S O) (excInfo : List (V O)) : R S O Bool := do
+  let t ← etField excInfo 0
+  d.truth t
+
+/-- The wrapper `raises(func, _test=t)` returns (`_context.py:91-95`), for `self.exceptions` a
+class or tuple of classes named `excs` (scope: plain classes, no `__subclasscheck__`):
+`with ExceptionTrap(self.exceptions) as trap: func(*args, **kwargs)`; an exception that is an
+instance of one of them is trapped (the trap's type is its class: true), others propagate; then
+`_test(trap)`: `bool` gives whether one was trapped, `operator.not_` (`passes`, `:99-118`) the
+opposite. -/
+def etRaises (d : D S O) (excs : List String) (negate : Bool) (func : V O) (args : List (V O))
+    (kw : List (String × V O)) : R S O Bool := do
+  let trapped ← RE.catchIf (fun e => excs.any e.isA) (do let _ ← d.call func args kw; pure false)
+    (fun _ => pure true)
+  pure (if negate then !trapped else trapped)
+
+/-! ### `_collections.FreezableDefaultDict` -/
+
+/-- A `FreezableDefaultDict`: its items, `default_factory`, and whether `freeze` set `_frozen`. -/
+structure FDD (O : Type) where
+  items : List (V O × V O)
+  factory : V O
+  frozen : Bool := false
+
+/-- `FreezableDefaultDict.__missing__(key)`, `_collections.py:21-22`: after `freeze` (`:24-25`)
+the `_frozen` lambda, `self.default_factory()` (a `None` factory: `TypeError`), nothing stored;
+before it `defaultdict.__missing__`: a `None` factory raises `KeyError(key)`, else
+`default_factory()` and `self[key] = value` (`dset`: hashing and storing, may raise). -/
+def fddMissing (d : D S O) (dset : List (V O × V O) → V O → V O → R S O (List (V O × V O)))
+    (dd : FDD O) (key : V O) : R S O (V O × FDD O) :=
+  if dd.frozen then
+    match dd.factory with
+    | .none => RE.raise (mkE "TypeError" "'NoneType' object is not callable")
+    | f => do let v ← d.call f [] []; pure (v, dd)
+  else
+    match dd.factory with
+    | .none => RE.raise (mkEA "KeyError" [key])
+    | f => do
+      let v ← d.call f [] []
+      let items ← dset dd.items key v
+      pure (v, { dd with items := items })
+
+/-- `FreezableDefaultDict.freeze()`. -/
+def fddFreeze (dd : FDD O) : FDD O := { dd with frozen := true }
+
+/-! ### `_text.FoldedCase` (a `str` subclass; `self` is its text) -/
+
+/-- `other.lower()`. -/
+def otherLower (d : D S O) (other : V O) : R S O (V O) := callm d other "lower" []
+
+/-- `__lt__`/`__gt__`/`__eq__`/`__ne__` (`_text.py:67-77`): `self.lower() OP other.lower()`, its
+result object (`self.lower()` is the cached `str.lower`, `:90-92`). -/
+def fcCmp (d : D S O) (M : MM S O) (op : String) (self : UStr) (other : V O) : R S O (V O) := do
+  let b ← otherLower d other
+  match op with
+  | "<" => M.lt (.str (lowerS self)) b
+  | "==" => d.eq (.str (lowerS self)) b
+  | o => M.cmp o (.str (lowerS self)) b
+
+/-- `FoldedCase.__hash__`, `:79-80`: `hash(self.lower())`. -/
+def fcHash (M : MM S O) (self : UStr) : R S O Int := M.hash (.str (lowerS self))
+
+/-- `isInfix`: `sub in s` for `str`s. -/
+def strIn (sub s : UStr) : Bool := (List.range (s.length + 1)).any (fun i => sub.isPrefixOf (s.drop i))
+
+/-- `str.__contains__(s, x)` (`PyUnicode_Contains`): a non-`str` `x` is `TypeError`. -/
+def strContainsV (s : UStr) (x : V O) : R S O Bool :=
+  match x with
+  | .str t => pure (strIn t s)
+  | .obj _ => RE.raise (mkE "TypeError" "~'in <string>' requires string as left operand")
+  | v => RE.raise (mkE "TypeError" ("'in <string>' requires string as left operand, not " ++ v.tname))
+
+/-- `FoldedCase.__contains__(other)`, `:82-83`: `super().lower().__contains__(other.lower())`. -/
+def fcContains (d : D S O) (self : UStr) (other : V O) : R S O Bool := do
+  let b ← otherLower d other
+  strContainsV (lowerS self) b
+
+/-- `FoldedCase.in_(other)`, `:85-87`: `self in FoldedCase(other)`: `str(other)`, then that
+text's `__contains__(self)`, i.e. `self.lower()` in its lower case. -/
+def fcIn (X : Ext S O) (self : UStr) (other : V O) : R S O Bool := do
+  let t ← X.strOf other
+  pure (strIn (lowerS self) (lowerS t))
+
+/-- `str.index(sub)` (`unicode_index`): the first position, `ValueError('substring not found')`;
+a non-`str` argument is `TypeError`. -/
+def strIndexV (s : UStr) (x : V O) : R S O Nat :=
+  match x with
+  | .str t => match (List.range (s.length + 1)).find? (fun i => t.isPrefixOf (s.drop i)) with
+    | some i => pure i
+    | none => RE.raise (mkE "ValueError" "substring not found")
+  | .obj _ => RE.raise (mkE "TypeError" "~must be str")
+  | v => RE.raise (mkE "TypeError" ("must be str, not " ++ v.tname))
+
+/-- `FoldedCase.index(sub)`, `:94-95`: `self.lower().index(sub.lower())`. -/
+def fcIndex (d : D S O) (self : UStr) (sub : V O) : R S O Nat := do
+  let b ← otherLower d sub
+  strIndexV (lowerS self) b
+
+/-! ### `_adapters.Message` -/
+
+/-- `Message.__getitem__(item)`, `_adapters.py:90-103`: `email.message.Message.__getitem__`
+(`get`, may raise), `KeyError(item)` when it is `None`. -/
+def msgGetitem (get : V O → R S O (V O)) (item : V O) : R S O (V O) := do
+  let res ← get item
+  match res with
+  | .none => RE.raise (mkEA "KeyError" [item])
+  | r => pure r
+
+/-- The keys of `multiple_use_keys` (`_adapters.py:57-73`), lower-cased (a `FoldedCase` set:
+membership is by `lower()`). -/
+def multipleUseLower : List UStr :=
+  ["classifier", "obsoletes-dist", "platform", "project-url", "provides-dist", "provides-extra",
+   "requires-dist", "requires-external", "supported-platform", "dynamic"].map u
+
+/-- `re.split(r'\s+', v)`: the pieces between maximal whitespace runs (empty pieces at a leading
+or trailing run kept). -/
+def splitSpaceRe : UStr → List UStr
+  | [] => [[]]
+  | c :: cs =>
+    if isSp c then [] :: splitSpaceRe (cs.dropWhile isSp)
+    else match splitSpaceRe cs with
+      | w :: ws => (c :: w) :: ws
+      | [] => [[c]]
+termination_by s => s.length
+decreasing_by all_goals simp_wf; all_goals (have := (List.dropWhile_suffix (l := cs) isSp).length_le; omega)
+
+/-- `dict` built from pairs: a later equal key replaces the value in place. -/
+def dictPut (acc : List (UStr × V O)) (k : UStr) (v : V O) : List (UStr × V O) :=
+  if acc.any (·.1 == k) then acc.map fun p => if p.1 == k then (k, v) else p else acc ++ [(k, v)]
+
+/-- `Message.json`, `_adapters.py:122-136`: per header key (in `self`'s order, each a `str`),
+`transform`: a multiple-use key reads `get_all`, another `self[key]` (`msgGetitem`); a key equal
+to `Keywords` (case-insensitively) splits its value on `\s+` (a non-`str` value: `re`'s
+`TypeError`); the key lower-cased with `-` as `_`. -/
+def msgJson (getAll get : V O → R S O (V O)) : List UStr → List (UStr × V O) → R S O (List (UStr × V O))
+  | [], acc => pure acc
+  | k :: ks, acc => do
+    let value ← if multipleUseLower.contains (lowerS k) then getAll (.str k) else msgGetitem get (.str k)
+    let value ← if lowerS k = u "keywords" then
+        match value with
+        | .str t => pure (.tup ((splitSpaceRe t).map .str))
+        | .obj _ => RE.raise (mkE "TypeError" "~expected string or bytes-like object")
+        | v => RE.raise (mkE "TypeError" ("expected string or bytes-like object, got '" ++ v.tname ++ "'"))
+      else pure value
+    msgJson getAll get ks (dictPut acc (replaceCh 45 95 (lowerS k)) value)
+
+end PyLean.ImportSys.Meta
