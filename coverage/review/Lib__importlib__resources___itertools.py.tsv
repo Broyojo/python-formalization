@@ -1,0 +1,2 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/importlib/resources/_itertools.py	2	only	FAITHFUL	yes	yes	yes	only/onlyBody mirror :24-38: iter(), next(it, default) with StopIteration (subclasses) giving default, the second next with StopIteration passing, both reprs in order before too_long's truth (None false without user code), raise too_long via do_raise or ValueError with the exact message; OnlyRules pins every branch over any fallible next and OnlyBindRules the binding, so 'always take the first' or swapping the repr order fails.

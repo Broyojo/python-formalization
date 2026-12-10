@@ -1,5 +1,5 @@
 file	line	endline	name	signature	status	entry	note
-Lib/importlib/resources/readers.py	17	18	remove_duplicates	remove_duplicates(items)	modelled	importsys-res-remove-dups	
+Lib/importlib/resources/readers.py	17	18	remove_duplicates	remove_duplicates(items)	todo		review: The probe-sequence model matches 3.15.2 (do_lookup, find_empty_slot, insert_combined_dict, dictresize, _odict_resize, odictiter_nextkey) and is not over-specified, but RemoveDupRules never unfolds removeDupsFrom, dictLookup (start slot hash&mask, perturb=hash), odIterNew, odResize/rawIndex or DK.append/resize, only using them in hypotheses or restating them, and states nothing about deduplication: a dictLookup that always returns none (remove_duplicates keeping every duplicate) or a removeDupsFrom that ignores the items passes every clause.
 Lib/importlib/resources/readers.py	22	23	FileReader.__init__	__init__(self, loader)	modelled	importsys-res-file-reader	
 Lib/importlib/resources/readers.py	25	31	FileReader.resource_path	resource_path(self, resource)	modelled	importsys-res-file-reader	
 Lib/importlib/resources/readers.py	33	34	FileReader.files	files(self)	excluded		trivial: the body returns one field, `self.path` (readers.py:34), with no branch
@@ -8,7 +8,7 @@ Lib/importlib/resources/readers.py	45	49	ZipReader.open_resource	open_resource(s
 Lib/importlib/resources/readers.py	51	57	ZipReader.is_resource	is_resource(self, path)	modelled	importsys-res-zip-reader	
 Lib/importlib/resources/readers.py	59	60	ZipReader.files	files(self)	modelled	importsys-res-zip-reader	
 Lib/importlib/resources/readers.py	71	77	MultiplexedPath.__init__	__init__(self, *paths)	modelled	importsys-res-mplex-init	
-Lib/importlib/resources/readers.py	79	83	MultiplexedPath.iterdir	iterdir(self)	modelled	importsys-res-mplex-iterdir	
+Lib/importlib/resources/readers.py	79	83	MultiplexedPath.iterdir	iterdir(self)	todo		review: IterdirRules pins mpIterdir only when mpChildren and sortByName both succeed and mpChildren only when drainIt succeeds, so an iterdir that swallows a child iterator's or a name getter's exception and returns an empty map passes; also the groupby state is Lean data that callbacks cannot touch, yet the returned map is user-reachable, so a re-entrant next(m) from a child's is_dir/__repr__/__eq__ during _follow (advancing groupby and staling the grouper) or from a name's __eq__ inside the generator ('generator already executing') is not expressible.
 Lib/importlib/resources/readers.py	85	86	MultiplexedPath.read_bytes	read_bytes(self)	modelled	importsys-res-mplex	
 Lib/importlib/resources/readers.py	88	89	MultiplexedPath.read_text	read_text(self, *args, **kwargs)	modelled	importsys-res-mplex	
 Lib/importlib/resources/readers.py	91	92	MultiplexedPath.is_dir	is_dir(self)	excluded		trivial: the body is the single constant `return True` (readers.py:92) with no branch
