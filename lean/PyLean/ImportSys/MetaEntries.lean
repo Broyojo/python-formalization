@@ -1,5 +1,5 @@
 import PyLean.Registry
-import PyLean.ImportSys.MetaFix4
+import PyLean.ImportSys.MetaRest
 
 /-!
 Registry entries for `importlib.metadata` (`Lib/importlib/metadata/{__init__,_text,_adapters,
@@ -70,6 +70,12 @@ def TextAdapterRulesAll : Prop := ∀ (S O : Type), TextAdapterRules (S := S) (O
   FcIndexAbsentRules (S := S) (O := O)
 theorem textAdapterRulesAll_proven : TextAdapterRulesAll :=
   fun _ _ => ⟨textAdapterRules_proven, foldedCaseRules_proven, fcIndexAbsentRules_proven⟩
+
+def DistFnAll : Prop := ∀ (S O : Type), DistFnRules (S := S) (O := O)
+theorem distFnAll_proven : DistFnAll := fun _ _ => distFnRules_proven
+
+def EtStateAll : Prop := ∀ (S O : Type), EtStateRules (S := S) (O := O)
+theorem etStateAll_proven : EtStateAll := fun _ _ => etStateRules_proven
 
 def metaEntries : List Entry := [
   { id := "importsys-meta-sectioned", pyFile := "Lib/importlib/metadata/__init__.py"
@@ -177,7 +183,19 @@ def metaEntries : List Entry := [
     statement := "Message.__getitem__(item) propagates the email lookup's exception, raises KeyError(item) for a None result and returns any other value; Message.json reads get_all(key) for a multiple-use key (case-insensitive, 'Keywords' aside), self[key] otherwise, and stores it under key.lower() with '-' as '_', a later equal key replacing the value in place. Second round (FoldedCaseRules 12-15): json ends with the dict built, propagates get_all and re's refusal of a Keywords value, splits Keywords into a new list, and a repeated key replaces its value in place."
     source := "Lib/importlib/metadata/_adapters.py:90-103, 122-136"
     status := .proven, prop := ``TextAdapterRulesAll, thm := some ``textAdapterRulesAll_proven
-    notes := "Clauses 13-18 of TextAdapterRules; the email.message.Message lookups are parameters. Wrong-function test: returning None from __getitem__ fails 14, a json keeping '-' or reading self[key] for Requires-Dist fails 16-17. Second round: a json returning {} fails FoldedCaseRules 12. Smoke on 3.15.2: json of 'Name: x / Keywords: a  b / Requires-Dist: p, q' is {'name': 'x', 'keywords': ['a', 'b'], 'requires_dist': ['p', 'q']} with a list for keywords." }
+    notes := "Clauses 13-18 of TextAdapterRules; the email.message.Message lookups are parameters. Wrong-function test: returning None from __getitem__ fails 14, a json keeping '-' or reading self[key] for Requires-Dist fails 16-17. Second round: a json returning {} fails FoldedCaseRules 12. Smoke on 3.15.2: json of 'Name: x / Keywords: a  b / Requires-Dist: p, q' is {'name': 'x', 'keywords': ['a', 'b'], 'requires_dist': ['p', 'q']} with a list for keywords." },
+  { id := "importsys-meta-distfn", pyFile := "Lib/importlib/metadata/__init__.py"
+    pyFns := ["distribution", "distributions"]
+    statement := "distribution(name) is Distribution.from_name(name): a false name is ValueError('A distribution name is required.') before any search, the truth test raising propagates, the search's StopIteration is PackageNotFoundError(name) and its other exceptions propagate; distributions(**kwargs) is Distribution.discover(**kwargs): a context keyword binds discover's context, a true context with any other keyword is ValueError('cannot accept context and kwargs') before _discover_resolvers, otherwise Context(**rest) (or the context) then _discover_resolvers() and iter(), nothing read."
+    source := "Lib/importlib/metadata/__init__.py:470-487, 1067-1081"
+    status := .proven, prop := ``DistFnAll, thm := some ``distFnAll_proven
+    notes := "MetaRest.DistFnRules, unfolding from_name (fromName/fromNameBody) and discover. Wrong-function test: a distribution returning None for a missing name fails 3; one searching a false name fails 1; a distributions passing context into Context(**kwargs) fails 5/6. Smoke on 3.15.2: distribution('') and distribution(None) ValueError, distribution('zzz-no-such') PackageNotFoundError, distributions(context=Context(), name='x') ValueError cannot accept context and kwargs, distributions(name='x') an itertools.chain." },
+  { id := "importsys-meta-etstate", pyFile := "Lib/importlib/metadata/_context.py"
+    pyFns := ["ExceptionTrap.__init__", "ExceptionTrap.__bool__"]
+    statement := "ExceptionTrap(exceptions=(Exception,)) binds exceptions positionally or by keyword (CPython's TypeErrors for a repeated or surplus argument) and stores it, exc_info staying the class default (None, None, None); bool(trap) is the truth of exc_info[0] (IndexError for an empty exc_info, the truth test's exception propagating): False by default, True after __exit__ stored a matching exception."
+    source := "Lib/importlib/metadata/_context.py:42-70"
+    status := .proven, prop := ``EtStateAll, thm := some ``etStateAll_proven
+    notes := "MetaRest.EtStateRules; binding is the shared bindArgs (initialize_locals). Wrong-function test: an __init__ ignoring the keyword fails 3; a __bool__ testing exc_info against the default fails 8; one reading exc_info[1] fails 7. Smoke on 3.15.2: ExceptionTrap().exceptions == (Exception,), ExceptionTrap(1, exceptions=2) and ExceptionTrap(1, 2) give the stated TypeErrors, bool(ExceptionTrap()) False and True after with t: raise ValueError, a type whose __bool__ raises KeyError propagates it, exc_info = () IndexError. ExceptionTrap.__enter__ (return self) is excluded as trivial." }
 ]
 
 end PyLean.ImportSys.Meta

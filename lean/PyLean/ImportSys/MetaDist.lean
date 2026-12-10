@@ -166,6 +166,13 @@ def discover (d : D S O) (M : MM S O) (cls context : V O) (kwargs : List (String
     let it ← d.iter rs
     pure { ctx, src := it }
 
+/-- `distributions(**kwargs)`, `:1076-1081`: `Distribution.discover(**kwargs)` (the module's class
+`Distribution`, its classmethod read without user code). `discover(cls, *, context=None,
+**kwargs)` (`:470`) binds a `context` keyword to its keyword-only parameter and keeps the others
+in its own `**kwargs` (binding cannot fail: every keyword is accepted). -/
+def distributions (d : D S O) (M : MM S O) (distCls : V O) (kwargs : List (String × V O)) : R S O (Chain O) :=
+  discover d M distCls ((kwargs.lookup "context").getD .none) (kwargs.filter (·.1 != "context"))
+
 /-- Run `x`, its exception returned as a value. -/
 def tryR {β : Type} (x : R S O β) : R S O (Except (PE O) β) :=
   RE.catchIf (fun _ => true) (do let v ← x; pure (.ok v)) (fun e => pure (.error e))
@@ -376,9 +383,6 @@ def modFiles (d : D S O) (distCls name : V O) : R S O (V O) := modAttr d distCls
 /-- `requires(distribution_name)`, `:1137-1144`: `distribution(name).requires`. -/
 def modRequires (d : D S O) (distCls name : V O) : R S O (V O) := modAttr d distCls name "requires"
 
-/-- `distributions(**kwargs)`, `:1076-1081`: `Distribution.discover(**kwargs)`. -/
-def distributions (d : D S O) (distCls : V O) (kwargs : List (String × V O)) : R S O (V O) :=
-  callm d distCls "discover" [] kwargs
 
 /-- `_top_level_declared(dist)`, `:1164-1165`: `(dist.read_text('top_level.txt') or '').split()`
 for a `str` or false result. -/

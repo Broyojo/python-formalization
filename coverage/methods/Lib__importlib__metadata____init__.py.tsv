@@ -31,8 +31,8 @@ Lib/importlib/metadata/__init__.py	383	384	PackagePath.read_binary	read_binary(s
 Lib/importlib/metadata/__init__.py	386	388	PackagePath.locate	locate(self)	modelled	importsys-meta-pathdist	
 Lib/importlib/metadata/__init__.py	392	393	FileHash.__init__	__init__(self, spec: str)	modelled	importsys-meta-sectioned	
 Lib/importlib/metadata/__init__.py	395	396	FileHash.__repr__	__repr__(self)	modelled	importsys-meta-sectioned	
-Lib/importlib/metadata/__init__.py	411	431	Distribution.read_text	read_text(self, filename)	todo		changed-in-3.15:
-Lib/importlib/metadata/__init__.py	434	449	Distribution.locate_file	locate_file(self, path: str | os.PathLike[str])	todo		
+Lib/importlib/metadata/__init__.py	411	431	Distribution.read_text	read_text(self, filename)	excluded		no-behaviour: `@abc.abstractmethod` whose body is only a docstring (`:411-431`): it cannot run on a concrete instance except through an explicit `super().read_text(...)`, which returns None with no other effect; the behaviour is the subclasses' (PathDistribution.read_text is modelled)
+Lib/importlib/metadata/__init__.py	434	449	Distribution.locate_file	locate_file(self, path: str | os.PathLike[str])	excluded		no-behaviour: `@abc.abstractmethod` whose body is only a docstring (`:434-449`): only an explicit `super().locate_file(...)` runs it, returning None with no other effect; the behaviour is the subclasses' (PathDistribution.locate_file)
 Lib/importlib/metadata/__init__.py	452	467	Distribution.from_name	from_name(cls, name: str)	modelled	importsys-meta-discover	
 Lib/importlib/metadata/__init__.py	470	487	Distribution.discover	discover(cls, *, context: DistributionFinder.Context | None=None, **kwargs)	modelled	importsys-meta-discover	
 Lib/importlib/metadata/__init__.py	490	502	Distribution._prefer_valid	_prefer_valid(dists: Iterable[Distribution])	todo		changed-in-3.15: new function
@@ -58,7 +58,7 @@ Lib/importlib/metadata/__init__.py	729	730	Distribution.origin	origin(self)	mode
 Lib/importlib/metadata/__init__.py	732	739	Distribution._load_json	_load_json(self, filename)	todo		review: loadJson reads json.loads through the dispatcher (any object, sys.modules['json'] included) but skips pass_none(json.loads)'s functools.wraps (_functools.py:101, update_wrapper's getattr/setattr of __module__/__name__/.../__dict__), which runs before self.read_text: a _load_json without that step passes LoadJsonRules, yet a loads whose __name__ is 3 raises TypeError before read_text.
 Lib/importlib/metadata/__init__.py	779	780	DistributionFinder.Context.__init__	__init__(self, **kwargs)	todo		
 Lib/importlib/metadata/__init__.py	783	791	DistributionFinder.Context.path	path(self)	modelled	importsys-meta-discover	
-Lib/importlib/metadata/__init__.py	794	801	DistributionFinder.find_distributions	find_distributions(self, context=Context())	todo		
+Lib/importlib/metadata/__init__.py	794	801	DistributionFinder.find_distributions	find_distributions(self, context=Context())	excluded		no-behaviour: `@abc.abstractmethod` whose body is only a docstring (`:794-801`; the default `Context()` is evaluated once at class creation, not by the function): only an explicit `super().find_distributions(...)` runs it, returning None; the behaviour is the subclasses' (MetadataPathFinder.find_distributions is modelled)
 Lib/importlib/metadata/__init__.py	805	815	_clear_after_fork	_clear_after_fork(cached)	todo		changed-in-3.15: new function
 Lib/importlib/metadata/__init__.py	836	837	FastPath.__new__	__new__(cls, root)	todo		
 Lib/importlib/metadata/__init__.py	839	840	FastPath.__init__	__init__(self, root)	todo		
