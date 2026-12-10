@@ -4,6 +4,7 @@ import PyLean.ImportSys.ExtLoadProps
 import PyLean.ImportSys.ExtPathProps
 import PyLean.ImportSys.ExtBless
 import PyLean.ImportSys.ExtFinder
+import PyLean.ImportSys.ExtGetCodeProps
 
 /-!
 Registry entries for `Lib/importlib/_bootstrap_external.py` beyond the pyc and cache-path
@@ -182,7 +183,19 @@ def extEntries : List Entry := [
     statement := "For every state and finder behaviour, PathFinder.invalidate_caches() goes over a copy of sys.path_importer_cache's items, deleting entries whose finder is None or whose name is relative (KeyError(name) if a callback already removed one) and calling invalidate_caches() on the other finders that have it (its exception stopping everything); then NamespacePath._epoch is incremented and MetadataPathFinder.invalidate_caches() runs."
     source := "Lib/importlib/_bootstrap_external.py:1185-1200"
     status := .proven, prop := ``Ext.InvalidateRules, thm := some ``Ext.invalidateRules_proven
-    notes := "MetadataPathFinder.invalidate_caches (and the import of importlib.metadata) is a callback. Wrong-function test: deleting absolute entries fails clause 6; incrementing the epoch before the loop fails clause 8 for a raising finder; checking membership before del fails clause 4. Difftest pinval on 3.15.2 (finders that pop '/a' from the cache, raise, or lack the method; a raising MetadataPathFinder.invalidate_caches)." }
+    notes := "MetadataPathFinder.invalidate_caches (and the import of importlib.metadata) is a callback. Wrong-function test: deleting absolute entries fails clause 6; incrementing the epoch before the loop fails clause 8 for a raising finder; checking membership before del fails clause 4. Difftest pinval on 3.15.2 (finders that pop '/a' from the cache, raise, or lack the method; a raising MetadataPathFinder.invalidate_caches)." },
+  { id := "importsys-sl-get-code", pyFile := "Lib/importlib/_bootstrap_external.py"
+    pyFns := ["SourceLoader.get_code"]
+    statement := "For every behaviour of get_filename, cache_from_source, path_stats (and its st['mtime']/st['size'] reads), get_data, source_to_code, _cache_bytecode, marshal.loads/dumps, _imp.source_hash, check_hash_based_pycs and sys.dont_write_bytecode: get_filename's exception propagates; cache_from_source's NotImplementedError skips the pyc (compile the source, write nothing), its other exceptions propagate; path_stats' OSError compiles the source and writes nothing, others propagate; int(st['mtime'])'s exception propagates; get_data(bytecode_path)'s OSError compiles the source and writes the pyc, others propagate; the pyc is classified and validated (timestamp: st['size'] and _validate_timestamp_pyc; hash-based: checked unless the mode is 'never' or the pyc is unchecked and the mode not 'always', reading the source and hashing it); success returns _compile_bytecode(data[16:], name, bytecode_path, source_path) without writing; ImportError/EOFError fall back to the source, reusing the source bytes and hash already computed, any other exception propagates; the source path reads the source unless already read, calls source_to_code, and unless dont_write_bytecode writes a hash-based pyc with the same check_source flag (saved or fresh hash) or a timestamp pyc with the mtime and len(source) through _cache_bytecode, whose NotImplementedError is ignored and other exceptions propagate after the call."
+    source := "Lib/importlib/_bootstrap_external.py:814-897"
+    status := .proven, prop := ``Ext.GetCodeRules, thm := some ``Ext.getCodeRules_proven
+    notes := "Scope: every callback is a function of its arguments (a get_data that answers differently on a second read of the source is not represented, so 'reuses source_bytes' is pinned only through the state, clause 18); paths str, contents bytes; -v off. Wrong-function test: catching every exception in the try fails clause 11; validating unchecked hash pycs in 'default' mode fails clause 14; writing a timestamp pyc after a hash mismatch fails clauses 10/17/23; swallowing every _cache_bytecode exception fails clause 22; writing when path_stats raised OSError fails clause 4; catching OSError from get_data(source_path) inside the try fails clause 15. Difftest slgc on 3.15.2: a SourceLoader subclass with scripted methods, marshal/_imp/sys/cache_from_source replaced, pycs with valid/invalid magic, short headers, flags 0-4 and 255, matching and stale timestamps and hashes, 7-byte hashes (AssertionError when writing), all three check modes." },
+  { id := "importsys-sl-source-to-code", pyFile := "Lib/importlib/_bootstrap_external.py"
+    pyFns := ["SourceLoader.source_to_code"]
+    statement := "For every compile behaviour and argument types, SourceLoader.source_to_code(data, path, fullname=None, *, _optimize=-1) returns or raises what compile(data, path, 'exec', dont_inherit=True, optimize=_optimize, module=fullname) does, and distinct (data, path, fullname, _optimize) reach compile as distinct calls."
+    source := "Lib/importlib/_bootstrap_external.py:805-812"
+    status := .proven, prop := ``Ext.SourceToCodeRules, thm := some ``Ext.sourceToCodeRules_proven
+    notes := "The body is one call, so the statement is the call's arguments: compile is any fallible function of them (_call_with_frames_removed only forwards). New in 3.15: fullname and module=. Wrong-function test: the 3.14 body (no module=) fails clause 2 for two fullnames; a fixed optimize=-1 fails clause 2. Difftest s2c on 3.15.2 with the module global compile replaced by a recorder: str and bytes data, fullname omitted, None, 'm', 'a.b', _optimize omitted, -1, 0, 1, 2, compile raising." }
 ]
 
 end PyLean.ImportSys
