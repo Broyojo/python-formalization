@@ -35,7 +35,7 @@ Lib/importlib/metadata/__init__.py	411	431	Distribution.read_text	read_text(self
 Lib/importlib/metadata/__init__.py	434	449	Distribution.locate_file	locate_file(self, path: str | os.PathLike[str])	excluded		no-behaviour: `@abc.abstractmethod` whose body is only a docstring (`:434-449`): only an explicit `super().locate_file(...)` runs it, returning None with no other effect; the behaviour is the subclasses' (PathDistribution.locate_file)
 Lib/importlib/metadata/__init__.py	452	467	Distribution.from_name	from_name(cls, name: str)	modelled	importsys-meta-discover	
 Lib/importlib/metadata/__init__.py	470	487	Distribution.discover	discover(cls, *, context: DistributionFinder.Context | None=None, **kwargs)	modelled	importsys-meta-discover	
-Lib/importlib/metadata/__init__.py	490	502	Distribution._prefer_valid	_prefer_valid(dists: Iterable[Distribution])	todo		
+Lib/importlib/metadata/__init__.py	490	502	Distribution._prefer_valid	_prefer_valid(dists: Iterable[Distribution])	modelled	importsys-meta-prefer-valid	
 Lib/importlib/metadata/__init__.py	505	511	Distribution.at	at(path: str | os.PathLike[str])	modelled	importsys-meta-loadjson	
 Lib/importlib/metadata/__init__.py	514	519	Distribution._discover_resolvers	_discover_resolvers()	modelled	importsys-meta-discover	
 Lib/importlib/metadata/__init__.py	522	543	Distribution.metadata	metadata(self)	modelled	importsys-meta-distribution	
@@ -59,15 +59,15 @@ Lib/importlib/metadata/__init__.py	732	739	Distribution._load_json	_load_json(se
 Lib/importlib/metadata/__init__.py	779	780	DistributionFinder.Context.__init__	__init__(self, **kwargs)	todo		
 Lib/importlib/metadata/__init__.py	783	791	DistributionFinder.Context.path	path(self)	modelled	importsys-meta-discover	
 Lib/importlib/metadata/__init__.py	794	801	DistributionFinder.find_distributions	find_distributions(self, context=Context())	excluded		no-behaviour: `@abc.abstractmethod` whose body is only a docstring (`:794-801`; the default `Context()` is evaluated once at class creation, not by the function): only an explicit `super().find_distributions(...)` runs it, returning None; the behaviour is the subclasses' (MetadataPathFinder.find_distributions is modelled)
-Lib/importlib/metadata/__init__.py	805	815	_clear_after_fork	_clear_after_fork(cached)	todo		
-Lib/importlib/metadata/__init__.py	836	837	FastPath.__new__	__new__(cls, root)	todo		
-Lib/importlib/metadata/__init__.py	839	840	FastPath.__init__	__init__(self, root)	todo		
-Lib/importlib/metadata/__init__.py	842	843	FastPath.joinpath	joinpath(self, child)	todo		
-Lib/importlib/metadata/__init__.py	845	850	FastPath.children	children(self)	todo		
-Lib/importlib/metadata/__init__.py	852	860	FastPath.zip_children	zip_children(self)	todo		
-Lib/importlib/metadata/__init__.py	862	863	FastPath.search	search(self, name)	todo		
-Lib/importlib/metadata/__init__.py	866	869	FastPath.mtime	mtime(self)	todo		
-Lib/importlib/metadata/__init__.py	872	873	FastPath.lookup	lookup(self, mtime)	todo		
+Lib/importlib/metadata/__init__.py	805	815	_clear_after_fork	_clear_after_fork(cached)	modelled	importsys-meta-fastpath	
+Lib/importlib/metadata/__init__.py	836	837	FastPath.__new__	__new__(cls, root)	modelled	importsys-meta-fastpath	
+Lib/importlib/metadata/__init__.py	839	840	FastPath.__init__	__init__(self, root)	modelled	importsys-meta-fastpath	
+Lib/importlib/metadata/__init__.py	842	843	FastPath.joinpath	joinpath(self, child)	modelled	importsys-meta-fastpath	
+Lib/importlib/metadata/__init__.py	845	850	FastPath.children	children(self)	modelled	importsys-meta-fastpath	
+Lib/importlib/metadata/__init__.py	852	860	FastPath.zip_children	zip_children(self)	modelled	importsys-meta-fastpath	
+Lib/importlib/metadata/__init__.py	862	863	FastPath.search	search(self, name)	modelled	importsys-meta-fastpath	
+Lib/importlib/metadata/__init__.py	866	869	FastPath.mtime	mtime(self)	modelled	importsys-meta-fastpath	
+Lib/importlib/metadata/__init__.py	872	873	FastPath.lookup	lookup(self, mtime)	modelled	importsys-meta-fastpath	
 Lib/importlib/metadata/__init__.py	881	908	Lookup.__init__	__init__(self, path: FastPath)	modelled	importsys-meta-prepared-lookup	
 Lib/importlib/metadata/__init__.py	910	924	Lookup.search	search(self, prepared: Prepared)	modelled	importsys-meta-prepared-lookup	
 Lib/importlib/metadata/__init__.py	950	955	Prepared.__init__	__init__(self, name: str | None)	modelled	importsys-meta-prepared-lookup	
@@ -75,8 +75,8 @@ Lib/importlib/metadata/__init__.py	958	969	Prepared.normalize	normalize(name)	mo
 Lib/importlib/metadata/__init__.py	972	977	Prepared.legacy_normalize	legacy_normalize(name)	modelled	importsys-meta-prepared-lookup	
 Lib/importlib/metadata/__init__.py	979	980	Prepared.__bool__	__bool__(self)	modelled	importsys-meta-prepared-lookup	
 Lib/importlib/metadata/__init__.py	985	997	MetadataPathFinder.find_distributions	find_distributions(cls, context=DistributionFinder.Context())	modelled	importsys-meta-pathdist	
-Lib/importlib/metadata/__init__.py	1000	1005	MetadataPathFinder._search_paths	_search_paths(cls, name, paths)	todo		
-Lib/importlib/metadata/__init__.py	1008	1009	MetadataPathFinder.invalidate_caches	invalidate_caches(cls)	todo		
+Lib/importlib/metadata/__init__.py	1000	1005	MetadataPathFinder._search_paths	_search_paths(cls, name, paths)	modelled	importsys-meta-fastpath	
+Lib/importlib/metadata/__init__.py	1008	1009	MetadataPathFinder.invalidate_caches	invalidate_caches(cls)	modelled	importsys-meta-fastpath	
 Lib/importlib/metadata/__init__.py	1013	1018	PathDistribution.__init__	__init__(self, path: SimplePath)	todo		
 Lib/importlib/metadata/__init__.py	1020	1030	PathDistribution.read_text	read_text(self, filename: str | os.PathLike[str])	modelled	importsys-meta-pathdist	
 Lib/importlib/metadata/__init__.py	1034	1035	PathDistribution.locate_file	locate_file(self, path: str | os.PathLike[str])	modelled	importsys-meta-pathdist	

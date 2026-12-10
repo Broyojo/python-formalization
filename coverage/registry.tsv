@@ -273,6 +273,10 @@ importsys-meta-message	proven	Lib/importlib/metadata/_adapters.py	Message.__geti
 importsys-meta-distfn	proven	Lib/importlib/metadata/__init__.py	distribution,distributions
 importsys-meta-etstate	proven	Lib/importlib/metadata/_context.py	ExceptionTrap.__init__,ExceptionTrap.__bool__
 importsys-meta-topname	proven	Lib/importlib/metadata/__init__.py	_topmost,_get_toplevel_name
+importsys-meta-bucket	proven	Lib/importlib/metadata/_itertools.py	bucket.__init__,bucket.__contains__,bucket._get_values,bucket.__iter__,bucket.__getitem__
+importsys-meta-prefer-valid	proven	Lib/importlib/metadata/__init__.py	Distribution._prefer_valid
+importsys-meta-fastpath	proven	Lib/importlib/metadata/__init__.py	_clear_after_fork,FastPath.__new__,FastPath.__init__,FastPath.joinpath,FastPath.children,FastPath.zip_children,FastPath.search,FastPath.mtime,FastPath.lookup,MetadataPathFinder._search_paths,MetadataPathFinder.invalidate_caches
+importsys-meta-method-cache	proven	Lib/importlib/metadata/_functools.py	method_cache
 asynciolocks-lock-mutex	proven	Lib/asyncio/locks.py	Lock.acquire,Lock.release,Lock._wake_up_first
 asynciolocks-boundedsemaphore-bound	refuted	Lib/asyncio/locks.py	BoundedSemaphore.release,BoundedSemaphore.__init__,Semaphore.release,Semaphore._wake_up_next,Semaphore.acquire,Semaphore.locked
 asynciolocks-semaphore-conserve	proven	Lib/asyncio/locks.py	Semaphore.acquire,Semaphore.release,Semaphore._wake_up_next,Semaphore.locked
