@@ -202,8 +202,11 @@ a dict; then a receiver that is neither a dict nor a frozendict is `SystemError`
 failure is the result, or its value (NULL for none), in the state it left. For an honest protocol
 and a well-formed dict, combined or split, it is the value the dict holds, the dict unchanged.
 `_PyDict_GetItemStringWithError` fails with the decoding's exception before it looks at the receiver,
-and otherwise is `PyDict_GetItemWithError` on the new str: `SystemError` for a non-dict, and for an
-honest protocol on a well-formed dict the value held, NULL for none, the dict unchanged. Checked on
+and otherwise is `PyDict_GetItemWithError` on the new str, for every key protocol: `SystemError` for a
+non-dict; a failing hash reworded by `dict_unhashable_type` in the state the hash left; a failing
+lookup (a stored key with the str's hash whose `__eq__` raises) is that exception, in the state the
+lookup left, never NULL without an exception; otherwise the value found (NULL for none) in that
+state. For an honest protocol on a well-formed dict the value held, NULL for none, the dict unchanged. Checked on
 3.15.2 through `ctypes.pythonapi._PyDict_GetItemStringWithError`: `({'a': 1}, b'a')` gives 1,
 `b'b'` NULL without an exception, `b'\xff'` raises `UnicodeDecodeError`, also on a list, and
 `([], b'a')` raises `SystemError`. -/
@@ -219,6 +222,15 @@ def GetItemWithErrorInternalSpec : Prop :=
         dictGetItemWithErrorInternal P true key d = (.ok r.2, s))) ∧
     (∀ e, dictGetItemStringWithError P isAny (.error e) d = (.error e, d)) ∧
     (∀ kv, dictGetItemStringWithError P false (.ok kv) d = (.error badInternalCall, d)) ∧
+    (∀ kv,
+      (∀ e, P.hash kv = .error e →
+        dictGetItemStringWithError P true (.ok kv) d =
+          (.error (dictUnhashableType P (P.hashEff kv d).frozen kv e), P.hashEff kv d)) ∧
+      (∀ h, P.hash kv = .ok h →
+        (∀ e s, dictLookup P kv h (P.hashEff kv d) = (.error e, s) →
+          dictGetItemStringWithError P true (.ok kv) d = (.error e, s)) ∧
+        (∀ r s, dictLookup P kv h (P.hashEff kv d) = (.ok r, s) →
+          dictGetItemStringWithError P true (.ok kv) d = (.ok r.2, s)))) ∧
     (∀ hf eqv, Honest P hf eqv → (DictInv hf eqv P.isStr d ∨ SplitInv hf eqv P.isStr d) → ∀ key,
       dictGetItemWithErrorInternal P true key d = (.ok (assocGet eqv (dictAssoc d) key), d) ∧
       dictGetItemStringWithError P true (.ok key) d = (.ok (assocGet eqv (dictAssoc d) key), d))
@@ -226,7 +238,8 @@ def GetItemWithErrorInternalSpec : Prop :=
 theorem getItemWithErrorInternalSpec_proven : GetItemWithErrorInternalSpec := by
   intro K V _ P isAny d
   refine ⟨fun key e he => ?_, fun key h hh => ⟨?_, fun e s hl => ?_, fun r s hl => ?_⟩,
-    fun e => rfl, fun kv => ?_, fun hf eqv H hd key => ?_⟩
+    fun e => rfl, fun kv => ?_, fun kv => ⟨fun e he => ?_, fun h hh => ⟨fun e s hl => ?_,
+      fun r s hl => ?_⟩⟩, fun hf eqv H hd key => ?_⟩
   · simp [dictGetItemWithErrorInternal, he]
   · simp only [dictGetItemWithErrorInternal, hh, dictGetItemKnownHash, Bool.not_false, ite_true]
     rfl
@@ -240,6 +253,21 @@ theorem getItemWithErrorInternalSpec_proven : GetItemWithErrorInternalSpec := by
     simp only [M.bind_run, M.pure_run, hl]
   · simp only [dictGetItemStringWithError, pyDictGetItemWithError, Bool.not_false, ite_true]
     rfl
+  · simp only [dictGetItemStringWithError, pyDictGetItemWithError, Bool.not_true,
+      Bool.false_eq_true, ite_false]
+    show (pure PUnit.unit >>= fun _ => hashKey P kv >>= fun hash =>
+      dictLookup P kv hash >>= fun r => pure r.2) _ = _
+    simp only [M.bind_run, M.pure_run, hashKey, he]
+  · simp only [dictGetItemStringWithError, pyDictGetItemWithError, Bool.not_true,
+      Bool.false_eq_true, ite_false]
+    show (pure PUnit.unit >>= fun _ => hashKey P kv >>= fun hash =>
+      dictLookup P kv hash >>= fun r => pure r.2) _ = _
+    simp only [M.bind_run, M.pure_run, hashKey, hh, hl]
+  · simp only [dictGetItemStringWithError, pyDictGetItemWithError, Bool.not_true,
+      Bool.false_eq_true, ite_false]
+    show (pure PUnit.unit >>= fun _ => hashKey P kv >>= fun hash =>
+      dictLookup P kv hash >>= fun r => pure r.2) _ = _
+    simp only [M.bind_run, M.pure_run, hashKey, hh, hl]
   · obtain ⟨ix, hl, _⟩ := lookup_any H d hd key
     have hq : P.hashEff key d = d := H.hash_quiet key d
     refine ⟨?_, ?_⟩
@@ -270,7 +298,14 @@ the list's `assocSet` (or `MemoryError` with nothing changed when the table cann
 deleter deletes as `assocDel`, or raises `KeyError(key)` with nothing changed. Checked on 3.15.2 through
 `ctypes.pythonapi`: `_PyDict_SetItem_Take2_KnownHash(d, k, v, hash(k))` is `d[k] = v`, and with a
 wrong hash a second equal key is stored; `_PyDict_DelItem_KnownHash` on a frozendict raises that
-`TypeError`, and on a missing key `KeyError`. -/
+`TypeError`, and on a missing key `KeyError`. Branch by branch, for every key protocol:
+`_PyAnyDict_SetItem` is `_PyDict_SetItem_Take2` after the hash (`insert_to_emptydict` on the empty
+keys, `insertdict` otherwise), so on a combined table, or a split one with a key that is not an
+exact `str`, a failing lookup (a stored key's `__eq__` raising) is that exception in the state the
+lookup left, not a success with nothing stored, and a good lookup hands its answer to the tail of
+`insertdict` in that state. `_PyDict_DelItem_KnownHash` on a hit runs `delitem_common` at the index
+found on the dict as the lookup left it (a `__eq__` that mutates the dict included), not on the dict
+it was given. -/
 def SetDelWrappersSpec : Prop :=
   ∀ (K V : Type) [DecidableEq K] (P : Proto K (PyDict K V)) (key : K) (value : V) (d : PyDict K V),
     let d1 := P.hashEff key d
@@ -279,7 +314,15 @@ def SetDelWrappersSpec : Prop :=
       anyDictSetItem P key value d = (.error (dictUnhashableType P d1.frozen key e), d1)) ∧
     (∀ h, P.hash key = .ok h →
       (d1.body.isEmptyKeys = true → dictSetItemTake2 P key value d = insertToEmptyDict P key h value d1) ∧
-      (d1.body.isEmptyKeys = false → dictSetItemTake2 P key value d = insertDict P key h value d1)) ∧
+      (d1.body.isEmptyKeys = false → dictSetItemTake2 P key value d = insertDict P key h value d1) ∧
+      (d1.body.isEmptyKeys = true → anyDictSetItem P key value d = insertToEmptyDict P key h value d1) ∧
+      (d1.body.isEmptyKeys = false → anyDictSetItem P key value d = insertDict P key h value d1) ∧
+      (d1.body.isEmptyKeys = false → (d1.body.isSplit = false ∨ P.isStr key = false) →
+        (∀ e s, dictLookup P key h d1 = (.error e, s) →
+          anyDictSetItem P key value d = (.error e, s) ∧ dictSetItemTake2 P key value d = (.error e, s)) ∧
+        (∀ ix old s, dictLookup P key h d1 = (.ok (ix, old), s) →
+          anyDictSetItem P key value d = insertAfterLookup P key h value ix old s ∧
+          dictSetItemTake2 P key value d = insertAfterLookup P key h value ix old s))) ∧
     (∀ h, dictSetItemTake2KnownHash P key value h d =
       if d.body.isEmptyKeys then insertToEmptyDict P key h value d else insertDict P key h value d) ∧
     (∀ h, dictDelItemKnownHashApi P false key h d = (.error badInternalCall, d)) ∧
@@ -289,7 +332,9 @@ def SetDelWrappersSpec : Prop :=
       (∀ e s, dictLookup P key h d = (.error e, s) →
         dictDelItemKnownHashApi P true key h d = (.error e, s)) ∧
       (∀ ix old s, dictLookup P key h d = (.ok (ix, old), s) → (ix = DKIX_EMPTY ∨ old = none) →
-        dictDelItemKnownHashApi P true key h d = (.error (keyErr P key), s))) ∧
+        dictDelItemKnownHashApi P true key h d = (.error (keyErr P key), s)) ∧
+      (∀ ix v s, dictLookup P key h d = (.ok (ix, some v), s) → ix ≠ DKIX_EMPTY →
+        dictDelItemKnownHashApi P true key h d = delitemCommon h ix.toNat s)) ∧
     (∀ hf eqv, Honest P hf eqv → DictInv hf eqv P.isStr d →
       (∀ f : V → DM K V Unit,
         (f = (fun v => dictSetItemTake2 P key v) ∨ f = (fun v => anyDictSetItem P key v) ∨
@@ -307,19 +352,47 @@ def SetDelWrappersSpec : Prop :=
 theorem setDelWrappersSpec_proven : SetDelWrappersSpec := by
   intro K V _ P key value d
   dsimp only
-  refine ⟨fun e he => ⟨?_, ?_⟩, fun h hh => ⟨fun hE => ?_, fun hE => ?_⟩, fun h => rfl,
-    fun h => rfl, fun h hfz => ?_, fun h hfz => ⟨fun e s hl => ?_, fun ix old s hl hc => ?_⟩,
+  refine ⟨fun e he => ⟨?_, ?_⟩, fun h hh => ⟨fun hE => ?_, fun hE => ?_, fun hE => ?_, fun hE => ?_,
+      fun hE hS => ⟨fun e s hl => ?_, fun ix old s hl => ?_⟩⟩, fun h => rfl,
+    fun h => rfl, fun h hfz => ?_, fun h hfz => ⟨fun e s hl => ?_, fun ix old s hl hc => ?_,
+      fun ix v s hl hne => ?_⟩,
     fun hf eqv H hd => ⟨fun f hf' => ?_, fun hfz => ?_⟩⟩
   · simp [dictSetItemTake2, dictSetItem, he]
   · simp [anyDictSetItem, dictSetItemTake2, dictSetItem, he]
   · simp [dictSetItemTake2, dictSetItem, hh, hE]
   · simp [dictSetItemTake2, dictSetItem, hh, hE]
+  · simp [anyDictSetItem, dictSetItemTake2, dictSetItem, hh, hE]
+  · simp [anyDictSetItem, dictSetItemTake2, dictSetItem, hh, hE]
+  · have hi : insertDict P key h value (P.hashEff key d) = (.error e, s) := by
+      unfold insertDict
+      cases hb : (P.hashEff key d).body with
+      | combined k => simp [hl]
+      | split ks vs =>
+        rw [hb] at hS
+        simp only [Body.isSplit, Bool.true_eq_false, false_or] at hS
+        simp [hS, hl]
+    have h2 : dictSetItemTake2 P key value d = (.error e, s) := by
+      simp only [dictSetItemTake2, dictSetItem, hh, hE, Bool.false_eq_true, ite_false]; exact hi
+    exact ⟨h2, h2⟩
+  · have hi : insertDict P key h value (P.hashEff key d) = insertAfterLookup P key h value ix old s := by
+      unfold insertDict
+      cases hb : (P.hashEff key d).body with
+      | combined k => simp [hl]
+      | split ks vs =>
+        rw [hb] at hS
+        simp only [Body.isSplit, Bool.true_eq_false, false_or] at hS
+        simp [hS, hl]
+    have h2 : dictSetItemTake2 P key value d = insertAfterLookup P key h value ix old s := by
+      simp only [dictSetItemTake2, dictSetItem, hh, hE, Bool.false_eq_true, ite_false]; exact hi
+    exact ⟨h2, h2⟩
   · simp [dictDelItemKnownHashApi, dictDelItemKnownHashChecked, hfz]
   · simp [dictDelItemKnownHashApi, dictDelItemKnownHashChecked, hfz, dictDelItemKnownHash, hl]
   · rcases hc with rfl | rfl
     · cases old <;> simp [dictDelItemKnownHashApi, dictDelItemKnownHashChecked, hfz,
         dictDelItemKnownHash, hl]
     · simp [dictDelItemKnownHashApi, dictDelItemKnownHashChecked, hfz, dictDelItemKnownHash, hl]
+  · have : (ix == DKIX_EMPTY) = false := by simpa using hne
+    simp [dictDelItemKnownHashApi, dictDelItemKnownHashChecked, hfz, dictDelItemKnownHash, hl, this]
   · have hs : ∀ v, dictSetItemTake2KnownHash P key v (hf key) d = dictSetItem P key v d := by
       intro v
       simp only [dictSetItemTake2KnownHash, dictSetItem, H.hash_ok, H.hash_quiet]

@@ -507,7 +507,7 @@ def stepC (st : St) (name : String) (a : Array Json) : Except String (Option (Js
     -- `_PyDict_NewPresized(n)` into slot 2.
     let n ← (← arg a 2).getInt?
     let (id, st) := fresh st
-    return some (toDSlot2 st (dictNewPresized315 (.ok id) (.ok ()) n false))
+    return some (toDSlot2 st (pyDictNewPresized315 (.ok id) (.ok ()) n))
   | "c_dkh" =>
     let h ← (← arg a 3).getInt?
     return some (resJ unitJ (withD st i (dictDelItemKnownHashApi P isAny (← k 2) h)))
@@ -788,6 +788,13 @@ def stepDict (st : St) (name : String) (a : Array Json) : Except String (Option 
   | "popitem" => return some (resJ encPair (withD st i dictPopitem))
   | "clear" => return some (okJ Json.null, { st with ds := st.ds.set! i (dictClearImpl315 st.ds[i]!).2 })
   | "len" => return some (okJ (toJson st.ds[i]!.used), st)
+  | "dnew" =>
+    -- `['dnew', sub, args, kw]`: `dict.__new__(DSub if sub else dict, *args, **kw)`; the type is
+    -- the name of the type given.
+    let tp : String := if (← (← arg a 1).getInt?) == 0 then "dict" else "DSub"
+    let r : Py (DictInst String DObj DObj) := dictNewT (fun _ => .ok 0) tp () ()
+    return some (enc1 (fun o => Json.arr #[toJson o.tp, encs (dictKeysList o.d), toJson o.d.used]) r,
+      st)
   | "keys" => return some (okJ (encs (dictKeysList st.ds[i]!)), st)
   | "values" => return some (okJ (encs (dictValuesList st.ds[i]!)), st)
   | "items" => return some (okJ (Json.arr ((dictItemsList st.ds[i]!).map encPair).toArray), st)

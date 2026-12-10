@@ -66,6 +66,11 @@ def dictNewPresized315 (alloc : Py Nat) (keysAlloc : Py Unit) (minused : Int) (u
     | .error e => .error e
     | .ok () => newDict alloc (.combined (newKeysObject 1 log2 unicode)) 0 2
 
+/-- `_PyDict_NewPresized` (:2336-2339): `dict_new_presized(minused, false)`, a table for keys of any
+type. -/
+def pyDictNewPresized315 (alloc : Py Nat) (keysAlloc : Py Unit) (minused : Int) : Py (PyDict K V) :=
+  dictNewPresized315 alloc keysAlloc minused false
+
 section
 variable [DecidableEq K] (P : Proto K (PyDict K V))
 
@@ -248,6 +253,97 @@ theorem newDictBody_proven : NewDictBody := by
         obtain ⟨_, h3, h4, h5⟩ := hs
         simp only [newKeysObject, log2, this, ite_false]
         refine ⟨by omega, h3, fun h => by have := h5 h; omega⟩
+
+/-- `dict.__new__(type, *args, **kwds)`, for every type and every allocation outcome:
+`dict_new_untracked(type)` and `dict_new(type, args, kwds)` fail exactly when
+`_PyType_AllocNoTrack(type, 0)` does, with its exception; otherwise the object is an instance of
+`type` itself (a subclass `Sub` gives a `Sub`, not an exact dict) that is a well-formed empty dict,
+not frozen, on `Py_EMPTY_KEYS`. The arguments are ignored: any `args` and `kwds` give the same
+object. On `PyDict_Type` this is `dictNew315`, the allocation `dict_vectorcall` makes. Checked on
+3.15.2: `type(dict.__new__(Sub, [(1, 2)], a=3)) is Sub` and the object is `{}` (`Sub.__init__` is
+not run); `dict.__new__(dict, 5)` is `{}`. -/
+def DictNewTypedSpec : Prop :=
+  ∀ (K V T A B : Type) [DecidableEq K] (allocNoTrack : T → Py Nat) (type : T),
+    (∀ e, allocNoTrack type = .error e →
+      (dictNewUntrackedT allocNoTrack type : Py (DictInst T K V)) = .error e ∧
+      ∀ (a : A) (b : B), (dictNewT allocNoTrack type a b : Py (DictInst T K V)) = .error e) ∧
+    (∀ id, allocNoTrack type = .ok id →
+      (dictNewUntrackedT allocNoTrack type : Py (DictInst T K V)) =
+        .ok { tp := type, d := { ident := id, used := 0, body := .combined emptyKeys } } ∧
+      (∀ (a : A) (b : B), (dictNewT allocNoTrack type a b : Py (DictInst T K V)) =
+        .ok { tp := type, d := { ident := id, used := 0, body := .combined emptyKeys } }) ∧
+      ∀ (hf : K → Int) (eqv : K → K → Bool) (isStr : K → Bool),
+        DictInv hf eqv isStr ({ ident := id, used := 0, body := .combined emptyKeys } : PyDict K V) ∧
+        dictAssoc ({ ident := id, used := 0, body := .combined emptyKeys } : PyDict K V) = []) ∧
+    (∀ (a a' : A) (b b' : B),
+      (dictNewT allocNoTrack type a b : Py (DictInst T K V)) = dictNewT allocNoTrack type a' b') ∧
+    (dictNew315 (allocNoTrack type) : Py (PyDict K V)) =
+      (dictNewT allocNoTrack type () () : Py (DictInst T K V)).map DictInst.d
+
+theorem dictNewTypedSpec_proven : DictNewTypedSpec := by
+  intro K V T A B _ allocNoTrack type
+  refine ⟨fun e he => ⟨?_, fun a b => ?_⟩, fun id hid => ⟨?_, fun a b => ?_, fun hf eqv isStr => ?_⟩,
+    fun a a' b b' => rfl, ?_⟩
+  · simp [dictNewUntrackedT, anydictNewUntrackedT, he]
+  · simp [dictNewT, dictNewUntrackedT, anydictNewUntrackedT, he]
+  · simp [dictNewUntrackedT, anydictNewUntrackedT, hid]
+  · simp [dictNewT, dictNewUntrackedT, anydictNewUntrackedT, hid]
+  · exact ⟨dictInv_new hf eqv isStr id 1, by simp [dictAssoc, Keys.items, liveEntries, emptyKeys]⟩
+  · cases h : allocNoTrack type <;>
+      simp [dictNew315, dictNewUntracked315, anydictNewUntracked, dictNewT, dictNewUntrackedT,
+        anydictNewUntrackedT, h, Except.map]
+
+/-- `_PyDict_NewPresized(minused)`, for every allocation outcome: `dict_new_presized` with `unicode`
+false. Up to 5 items (`USABLE_FRACTION(8)`, a negative count included) it is `PyDict_New()`; above
+that it fails with the keys allocation, then with the object's, and otherwise is the empty dict on a
+new keys object of kind `DICT_KEYS_GENERAL` (never a unicode table, whatever keys will be stored)
+of `2**17` slots when `minused > 87381` (`USABLE_FRACTION(2**17)`) and otherwise
+`estimate_log2_keysize(minused)`, well formed, with room for `minused` items when
+`minused <= 87381`. Checked on 3.15.2: `sys.getsizeof(ctypes.pythonapi._PyDict_NewPresized(6))` is
+352, the size of a 16-slot general table (a unicode one is smaller); the difftest compares
+`__sizeof__` of the result for counts at every boundary. -/
+def NewPresizedSpec : Prop :=
+  ∀ (K V : Type) [DecidableEq K] (alloc : Py Nat) (keysAlloc : Py Unit) (minused : Int),
+    (minused ≤ 5 → (pyDictNewPresized315 alloc keysAlloc minused : Py (PyDict K V)) = pyDictNew alloc) ∧
+    (5 < minused →
+      (∀ e, keysAlloc = .error e →
+        (pyDictNewPresized315 alloc keysAlloc minused : Py (PyDict K V)) = .error e) ∧
+      (∀ e, keysAlloc = .ok () → alloc = .error e →
+        (pyDictNewPresized315 alloc keysAlloc minused : Py (PyDict K V)) = .error e) ∧
+      (∀ id, keysAlloc = .ok () → alloc = .ok id →
+        let log2 := if minused > 87381 then 17 else estimateLog2Keysize minused.toNat
+        let k : Keys K V := newKeysObject 1 log2 false
+        let d : PyDict K V := { ident := id, used := 0, body := .combined k, nextId := 2 }
+        pyDictNewPresized315 alloc keysAlloc minused = .ok d ∧ k.kind = .general ∧
+        (∀ (hf : K → Int) (eqv : K → K → Bool) (isStr : K → Bool), DictInv hf eqv isStr d) ∧
+        (minused ≤ 87381 → minused ≤ k.usable)))
+
+theorem newPresizedSpec_proven : NewPresizedSpec := by
+  intro K V _ alloc keysAlloc minused
+  have nb := (newDictBody_proven K V alloc (.combined emptyKeys) 0 1).2.2 keysAlloc minused false
+  refine ⟨fun hm => nb.1 hm, fun hm => ⟨fun e he => (nb.2 hm).1 e he,
+    fun e hk he => (nb.2 hm).2.1 e hk he, fun id hk hid => ?_⟩⟩
+  have hU : (usableFraction (2 ^ log2MaxPresize) : Int) = 87381 := by
+    simp [usableFraction, log2MaxPresize]
+  have hn : ¬ minused ≤ (usableFraction PyDict_MINSIZE : Int) := by
+    simp [usableFraction, PyDict_MINSIZE]; omega
+  have heq : pyDictNewPresized315 alloc keysAlloc minused =
+      .ok ({ ident := id, used := 0, body := .combined (newKeysObject 1
+        (if minused > 87381 then 17 else estimateLog2Keysize minused.toNat) false), nextId := 2 } :
+        PyDict K V) := by
+    simp only [pyDictNewPresized315, dictNewPresized315, hn, ite_false, hk, newDict,
+      newDictImpl, hid, Bool.false_eq_true]
+    rw [hU]
+    rfl
+  obtain ⟨k, h1, h2, -, -, -, h5⟩ := (nb.2 hm).2.2 id hk hid
+  have hk' : k = newKeysObject 1 (if minused > 87381 then 17 else estimateLog2Keysize minused.toNat)
+      false := by
+    have := h1.symm.trans heq
+    simp only [Except.ok.injEq, PyDict.mk.injEq, Body.combined.injEq, true_and, and_true] at this
+    exact this
+  subst hk'
+  dsimp only
+  refine ⟨heq, by simp [newKeysObject], h2, fun hle => (h5 hle).1⟩
 
 /-- `{k0: v0, k1: v1, ...}` (`BUILD_MAP`, through `_PyDict_FromItems`), for every key protocol: the
 allocation's failure is the result before any key is hashed; otherwise the pairs are stored in order

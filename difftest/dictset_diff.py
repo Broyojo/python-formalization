@@ -49,6 +49,12 @@ CAPI_DKH.restype = ctypes.c_int
 CAPI_DKH.argtypes = [ctypes.py_object, ctypes.py_object, ctypes.c_ssize_t]
 
 
+class DSub(dict):
+    """A dict subclass whose __init__ must not run under dict.__new__."""
+    def __init__(self, *a, **k):
+        raise AssertionError("DSub.__init__ ran")
+
+
 def kwf(**kw):
     """`f(**a, **b)` is DICT_MERGE, which is `_PyDict_MergeUniq`: override 2 with a dupkey."""
     return kw
@@ -597,6 +603,9 @@ def dict_op(rng, n):
         return ["clear", d]
     if o < 0.76:
         return [rng.choice(["len", "keys", "values", "items", "repr"]), d]
+    if o < 0.78:
+        # dict.__new__(dict or a subclass, *args, **kw): the arguments are ignored.
+        return ["dnew", rng.randrange(2), [k() for _ in range(rng.randint(0, 2))], rng.choice([-1, k()])]
     return None
 
 
@@ -2068,6 +2077,10 @@ class Runner:
             return None
         if name == "get":
             return self.E(ds[op[1]][P[op[2]]])
+        if name == "dnew":
+            o = dict.__new__(DSub if op[1] else dict, *[P[j] for j in op[2]],
+                             **({"a": P[op[3]]} if op[3] >= 0 else {}))
+            return [type(o).__name__, self.Es(o.keys()), len(o)]
         if name == "lglob":
             # A function over slot op[1] as globals: making it runs _PyDict_LoadBuiltinsFromGlobals
             # (no `__builtins__` key, so the running builtins), calling it LOAD_GLOBAL of the name.

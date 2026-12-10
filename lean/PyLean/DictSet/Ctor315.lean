@@ -30,11 +30,45 @@ def anydictNewUntracked (alloc : Py Nat) (frozen : Bool) : Py (PyDict K V) :=
   | .error e => .error e
   | .ok id => .ok { ident := id, used := 0, body := .combined emptyKeys, frozen := frozen }
 
-/-- `dict_new_untracked` (:5336-5342). -/
+/-- `dict_new_untracked` (:5336-5342) on `PyDict_Type` itself, as `dict_vectorcall` calls it
+(`dictNewUntrackedT` below is the function over every type). -/
 def dictNewUntracked315 (alloc : Py Nat) : Py (PyDict K V) := anydictNewUntracked alloc false
 
-/-- `dict_new` (:5344-5354): `tp_new` ignores its arguments; tracking is not visible here. -/
+/-- `dict_new` (:5344-5354) on `PyDict_Type` itself, as `dict_vectorcall` (:5370) calls it: tracking
+is not visible here. -/
 def dictNew315 (alloc : Py Nat) : Py (PyDict K V) := dictNewUntracked315 alloc
+
+/-- An object `_PyType_AllocNoTrack(type, 0)` made: an instance of `tp` laid out as a
+`PyDictObject`, whose dict part is `d`. Instance attributes of a subclass (its `__dict__`, zeroed by
+the allocator, `Objects/typeobject.c:2582`) are not modelled. -/
+structure DictInst (T K V : Type) where
+  tp : T
+  d : PyDict K V
+
+/-- `anydict_new_untracked(type)` (:5313-5334) over every type: `_PyType_AllocNoTrack(type, 0)`
+(`allocNoTrack type`: the new object's address, or the `MemoryError` of `PyErr_NoMemory`,
+`Objects/typeobject.c:2568-2571`) is an instance of `type`; then `ma_used = 0`,
+`ma_keys = Py_EMPTY_KEYS`, `ma_values = NULL`. `frozen` is `PyFrozenDict_Check` of the new object,
+which its type decides. -/
+def anydictNewUntrackedT {T : Type} (allocNoTrack : T → Py Nat) (type : T) (frozen : Bool) :
+    Py (DictInst T K V) :=
+  match allocNoTrack type with
+  | .error e => .error e
+  | .ok id => .ok { tp := type, d := { ident := id, used := 0, body := .combined emptyKeys, frozen } }
+
+/-- `dict_new_untracked(type)` (:5336-5342): asserts `type` is a subclass of `dict`, then
+`anydict_new_untracked(type)`; so the object is not a frozendict. -/
+def dictNewUntrackedT {T : Type} (allocNoTrack : T → Py Nat) (type : T) : Py (DictInst T K V) :=
+  anydictNewUntrackedT allocNoTrack type false
+
+/-- `dict_new(type, args, kwds)` (:5344-5354), the `tp_new` of `dict`: `args` and `kwds` are unused
+(`Py_UNUSED`, consumed by `dict_init`); `dict_new_untracked(type)`, its NULL the result; then
+`_PyObject_GC_TRACK(self)`, which is not visible here. -/
+def dictNewT {T A B : Type} (allocNoTrack : T → Py Nat) (type : T) (_args : A) (_kwds : B) :
+    Py (DictInst T K V) :=
+  match dictNewUntrackedT allocNoTrack type with
+  | .error e => .error e
+  | .ok self => .ok self
 
 /-- `frozendict_new_untracked` (:8454-8466): `ma_hash = -1` on the new object. -/
 def frozendictNewUntracked315 (alloc : Py Nat) : Py (PyDict K V) :=

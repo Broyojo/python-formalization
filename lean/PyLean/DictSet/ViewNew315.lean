@@ -45,11 +45,19 @@ def dictViewNew315 (kind : ViewKind) (src : ViewSrc K V) (alloc : Py Nat) : Py (
       | .error e => .error e
       | .ok id => .ok { kind, d, ident := id }
 
-/-- `dict_keys_impl`, `dict_items_impl`, `dict_values_impl` (:7010-7014, :7122-7126, :7212-7216):
-`_PyDictView_New(self, &PyDict<Kind>_Type)` on the dict or frozendict the method is bound to. -/
-def dictViewImpl (kind : ViewKind) (self : PyDict K V) (tpName : String) (alloc : Py Nat) :
-    Py (View K V) :=
-  dictViewNew315 kind (.obj true tpName self) alloc
+/-- `dict_keys_impl` (:7010-7014): `_PyDictView_New((PyObject *)self, &PyDictKeys_Type)` on the
+dict or frozendict the method is bound to (`tpName` is its type's name, which the check never
+reaches). -/
+def dictKeysImpl (self : PyDict K V) (tpName : String) (alloc : Py Nat) : Py (View K V) :=
+  dictViewNew315 .keys (.obj true tpName self) alloc
+
+/-- `dict_items_impl` (:7122-7126): `_PyDictView_New((PyObject *)self, &PyDictItems_Type)`. -/
+def dictItemsImpl (self : PyDict K V) (tpName : String) (alloc : Py Nat) : Py (View K V) :=
+  dictViewNew315 .items (.obj true tpName self) alloc
+
+/-- `dict_values_impl` (:7212-7216): `_PyDictView_New((PyObject *)self, &PyDictValues_Type)`. -/
+def dictValuesImpl (self : PyDict K V) (tpName : String) (alloc : Py Nat) : Py (View K V) :=
+  dictViewNew315 .values (.obj true tpName self) alloc
 
 /-- `dictview_len` (:6424-6431): 0 for a view without a dict, otherwise `GET_USED` of the dict as
 it is now. -/
@@ -75,7 +83,8 @@ end
 that is neither a dict nor a frozendict it is `TypeError("dict_keys() requires a dict argument, not
 'list'")` (the view type's name, then the object's), before anything is allocated; a failed
 allocation is the result; otherwise the view of that kind over that very dict. `d.keys()`,
-`d.items()` and `d.values()` are that on the dict, so they fail only with the allocation. Checked on
+`d.items()` and `d.values()` are that on the dict, each with its own view type (`dict_keys`,
+`dict_items`, `dict_values`), so they fail only with the allocation. Checked on
 3.15.2: `type(d.keys()).__name__` is `dict_keys`, and `d.keys().mapping` is a `mappingproxy` of `d`
 (`d.keys().mapping == d`, and it sees later changes to `d`); `dictview_mapping` hands the view's own
 dict to `PyDictProxy_New`. -/
@@ -86,18 +95,23 @@ def ViewNewBody : Prop :=
       .error (.typeError s!"{viewTypeName kind}() requires a dict argument, not '{tpName}'")) ∧
     (∀ e tpName (d : PyDict K V), alloc = .error e →
       dictViewNew315 kind (.obj true tpName d) alloc = .error e ∧
-      dictViewImpl kind d tpName alloc = .error e) ∧
+      dictKeysImpl d tpName alloc = .error e ∧ dictItemsImpl d tpName alloc = .error e ∧
+      dictValuesImpl d tpName alloc = .error e) ∧
     (∀ id tpName (d : PyDict K V), alloc = .ok id →
       dictViewNew315 kind (.obj true tpName d) alloc = .ok { kind, d, ident := id } ∧
-      dictViewImpl kind d tpName alloc = .ok { kind, d, ident := id }) ∧
+      dictKeysImpl d tpName alloc = .ok { kind := .keys, d, ident := id } ∧
+      dictItemsImpl d tpName alloc = .ok { kind := .items, d, ident := id } ∧
+      dictValuesImpl d tpName alloc = .ok { kind := .values, d, ident := id }) ∧
+    viewTypeName .keys = "dict_keys" ∧ viewTypeName .items = "dict_items" ∧
+    viewTypeName .values = "dict_values" ∧
     (∀ {α : Type} (v : View K V) (proxyNew : Nat → Py α), dictviewMapping v proxyNew = proxyNew v.d.ident)
 
 theorem viewNewBody_proven : ViewNewBody := by
   intro K V kind alloc
   refine ⟨rfl, fun tpName d => rfl, fun e tpName d he => ?_, fun id tpName d hid => ?_,
-    fun v proxyNew => rfl⟩
-  · subst he; exact ⟨rfl, rfl⟩
-  · subst hid; exact ⟨rfl, rfl⟩
+    rfl, rfl, rfl, fun v proxyNew => rfl⟩
+  · subst he; exact ⟨rfl, rfl, rfl, rfl⟩
+  · subst hid; exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- `len(view)` and `key in d.keys()` read the dict as it is when they run, for every key protocol.
 `dictview_len` is 0 without a dict and otherwise `ma_used` of the dict now, which for a well-formed
