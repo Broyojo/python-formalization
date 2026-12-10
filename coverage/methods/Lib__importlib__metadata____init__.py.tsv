@@ -9,9 +9,9 @@ Lib/importlib/metadata/__init__.py	218	225	EntryPoint.load	load(self)	modelled	i
 Lib/importlib/metadata/__init__.py	228	229	EntryPoint.module	module(self)	excluded		trivial: `return self._match.module`, one read of the cached `_match` (stored in the instance dict by `__init__`) and one field of it, no branch; nothing to prove, no credit (the parse itself is `EntryPoint._match`).
 Lib/importlib/metadata/__init__.py	232	233	EntryPoint.attr	attr(self)	excluded		trivial: `return self._match.attr`, one read of the cached `_match` (stored in the instance dict by `__init__`) and one field of it, no branch; nothing to prove, no credit (the parse itself is `EntryPoint._match`).
 Lib/importlib/metadata/__init__.py	236	237	EntryPoint.extras	extras(self)	modelled	importsys-meta-entrypoint	
-Lib/importlib/metadata/__init__.py	240	249	EntryPoint._match	_match(self)	todo		review: The str-subclass/buffer branches now match sre.c:502-568, but the $ anchor is pinned only for a bad code point right after the module (EpParseRules 6) or 'm:' plus spaces (7); nothing covers trailing text after whitespace, so a parse accepting 'm x' or 'm:a x' as ('m', ...) passes.
-Lib/importlib/metadata/__init__.py	251	253	EntryPoint._for	_for(self, dist)	todo		review: epFor returns a new record and EpMatchRules 1 states record-field equality, which cannot express that _for mutates vars(self) and returns self (AGENTS: no = on value structures for identity); a _for returning a fresh copy and leaving self.dist unchanged passes.
-Lib/importlib/metadata/__init__.py	255	277	EntryPoint.matches	matches(self, **params)	todo		review: matchLoop propagates every exception of `value == attr` (EntryPointRules 12), but a StopIteration there ends map_next and builtin_all clears it and returns True (Python/bltinmodule.c:399-420); the clause is false about CPython for an __eq__ raising StopIteration.
+Lib/importlib/metadata/__init__.py	240	249	EntryPoint._match	_match(self)	todo		review: EpParseTrailRules pins $ only after whitespace (clauses 1-2) and EpParseRules 6 only right after the module; a code point right after the attr ('m:a!') or after the extras ('m [x]y') is unstated, so a parse returning ('m','a',None) or ('m',None,'[x]') there passes every clause, where sre gives no match.
+Lib/importlib/metadata/__init__.py	251	253	EntryPoint._for	_for(self, dist)	modelled	importsys-meta-entrypoint	
+Lib/importlib/metadata/__init__.py	255	277	EntryPoint.matches	matches(self, **params)	modelled	importsys-meta-entrypoint	
 Lib/importlib/metadata/__init__.py	280	293	EntryPoint._disallow_dist	_disallow_dist(params)	modelled	importsys-meta-entrypoint	
 Lib/importlib/metadata/__init__.py	295	296	EntryPoint._key	_key(self)	excluded		trivial: `return self.name, self.value, self.group`, three instance-dict reads packed in a tuple, no branch; nothing to prove, no credit (its users `__eq__`/`__lt__`/`__hash__` are modelled).
 Lib/importlib/metadata/__init__.py	298	299	EntryPoint.__lt__	__lt__(self, other)	modelled	importsys-meta-entrypoint	
@@ -33,7 +33,7 @@ Lib/importlib/metadata/__init__.py	392	393	FileHash.__init__	__init__(self, spec
 Lib/importlib/metadata/__init__.py	395	396	FileHash.__repr__	__repr__(self)	modelled	importsys-meta-sectioned	
 Lib/importlib/metadata/__init__.py	411	431	Distribution.read_text	read_text(self, filename)	todo		changed-in-3.15:
 Lib/importlib/metadata/__init__.py	434	449	Distribution.locate_file	locate_file(self, path: str | os.PathLike[str])	todo		
-Lib/importlib/metadata/__init__.py	452	467	Distribution.from_name	from_name(cls, name: str)	todo		review: fromNameBody calls discover before looking up _prefer_valid, but `cls._prefer_valid(cls.discover(name=name))` loads the _prefer_valid attribute first; for a subclass whose _prefer_valid lookup raises, CPython never calls discover and DiscoverRules2 1 states discover's exception.
+Lib/importlib/metadata/__init__.py	452	467	Distribution.from_name	from_name(cls, name: str)	modelled	importsys-meta-discover	
 Lib/importlib/metadata/__init__.py	470	487	Distribution.discover	discover(cls, *, context: DistributionFinder.Context | None=None, **kwargs)	modelled	importsys-meta-discover	
 Lib/importlib/metadata/__init__.py	490	502	Distribution._prefer_valid	_prefer_valid(dists: Iterable[Distribution])	todo		changed-in-3.15: new function
 Lib/importlib/metadata/__init__.py	505	511	Distribution.at	at(path: str | os.PathLike[str])	modelled	importsys-meta-loadjson	
@@ -55,7 +55,7 @@ Lib/importlib/metadata/__init__.py	685	687	Distribution._read_egg_info_reqs	_rea
 Lib/importlib/metadata/__init__.py	690	691	Distribution._deps_from_requires_text	_deps_from_requires_text(cls, source)	modelled	importsys-meta-distribution	
 Lib/importlib/metadata/__init__.py	694	726	Distribution._convert_egg_info_reqs_to_simple_reqs	_convert_egg_info_reqs_to_simple_reqs(sections)	modelled	importsys-meta-distribution	
 Lib/importlib/metadata/__init__.py	729	730	Distribution.origin	origin(self)	modelled	importsys-meta-loadjson	
-Lib/importlib/metadata/__init__.py	732	739	Distribution._load_json	_load_json(self, filename)	modelled	importsys-meta-loadjson	
+Lib/importlib/metadata/__init__.py	732	739	Distribution._load_json	_load_json(self, filename)	todo		review: loadJson reads json.loads through the dispatcher (any object, sys.modules['json'] included) but skips pass_none(json.loads)'s functools.wraps (_functools.py:101, update_wrapper's getattr/setattr of __module__/__name__/.../__dict__), which runs before self.read_text: a _load_json without that step passes LoadJsonRules, yet a loads whose __name__ is 3 raises TypeError before read_text.
 Lib/importlib/metadata/__init__.py	779	780	DistributionFinder.Context.__init__	__init__(self, **kwargs)	todo		
 Lib/importlib/metadata/__init__.py	783	791	DistributionFinder.Context.path	path(self)	modelled	importsys-meta-discover	
 Lib/importlib/metadata/__init__.py	794	801	DistributionFinder.find_distributions	find_distributions(self, context=Context())	todo		
@@ -74,14 +74,14 @@ Lib/importlib/metadata/__init__.py	950	955	Prepared.__init__	__init__(self, name
 Lib/importlib/metadata/__init__.py	958	969	Prepared.normalize	normalize(name)	modelled	importsys-meta-prepared-lookup	
 Lib/importlib/metadata/__init__.py	972	977	Prepared.legacy_normalize	legacy_normalize(name)	modelled	importsys-meta-prepared-lookup	
 Lib/importlib/metadata/__init__.py	979	980	Prepared.__bool__	__bool__(self)	modelled	importsys-meta-prepared-lookup	
-Lib/importlib/metadata/__init__.py	985	997	MetadataPathFinder.find_distributions	find_distributions(cls, context=DistributionFinder.Context())	todo		review: The map(PathDistribution) is fixed, but mpfFind reads context.name and context.path before looking up cls._search_paths, which `cls._search_paths(context.name, context.path)` loads first; for a cls whose _search_paths lookup raises, PathDistRules2 7 states context.name's exception instead.
+Lib/importlib/metadata/__init__.py	985	997	MetadataPathFinder.find_distributions	find_distributions(cls, context=DistributionFinder.Context())	modelled	importsys-meta-pathdist	
 Lib/importlib/metadata/__init__.py	1000	1005	MetadataPathFinder._search_paths	_search_paths(cls, name, paths)	todo		
 Lib/importlib/metadata/__init__.py	1008	1009	MetadataPathFinder.invalidate_caches	invalidate_caches(cls)	todo		
 Lib/importlib/metadata/__init__.py	1013	1018	PathDistribution.__init__	__init__(self, path: SimplePath)	todo		
-Lib/importlib/metadata/__init__.py	1020	1030	PathDistribution.read_text	read_text(self, filename: str | os.PathLike[str])	todo		review: PathDistRules 3 and PathDistRules2 5 assume the exception is not a BaseExceptionGroup and no clause states suppress's split (rest None gives None, else raise rest), so a read_text letting ExceptionGroup('', [FileNotFoundError()]) escape passes.
+Lib/importlib/metadata/__init__.py	1020	1030	PathDistribution.read_text	read_text(self, filename: str | os.PathLike[str])	modelled	importsys-meta-pathdist	
 Lib/importlib/metadata/__init__.py	1034	1035	PathDistribution.locate_file	locate_file(self, path: str | os.PathLike[str])	modelled	importsys-meta-pathdist	
 Lib/importlib/metadata/__init__.py	1038	1047	PathDistribution._normalized_name	_normalized_name(self)	todo		
-Lib/importlib/metadata/__init__.py	1050	1064	PathDistribution._name_from_stem	_name_from_stem(stem)	todo		review: PathDistRules2 14 covers a leading-dot stem only with '.dist-info'; a _name_from_stem returning None for '.foo.egg-info' (CPython '.foo') passes, as does one returning '.' for '..dist-info' (CPython None).
+Lib/importlib/metadata/__init__.py	1050	1064	PathDistribution._name_from_stem	_name_from_stem(stem)	modelled	importsys-meta-pathdist	
 Lib/importlib/metadata/__init__.py	1067	1073	distribution	distribution(distribution_name: str)	todo		
 Lib/importlib/metadata/__init__.py	1076	1081	distributions	distributions(**kwargs)	todo		
 Lib/importlib/metadata/__init__.py	1084	1091	metadata	metadata(distribution_name: str)	modelled	importsys-meta-discover	hand credit: importsys-meta-discover (ModRules; prefill cannot match the ambiguous name)
@@ -90,7 +90,7 @@ Lib/importlib/metadata/__init__.py	1113	1125	entry_points	entry_points(**params)
 Lib/importlib/metadata/__init__.py	1128	1134	files	files(distribution_name: str)	modelled	importsys-meta-discover	hand credit: importsys-meta-discover (ModRules; prefill cannot match the ambiguous name)
 Lib/importlib/metadata/__init__.py	1137	1144	requires	requires(distribution_name: str)	modelled	importsys-meta-discover	hand credit: importsys-meta-discover (ModRules; prefill cannot match the ambiguous name)
 Lib/importlib/metadata/__init__.py	1147	1161	packages_distributions	packages_distributions()	todo		changed-in-3.15:
-Lib/importlib/metadata/__init__.py	1164	1165	_top_level_declared	_top_level_declared(dist)	todo		review: PathDistRules2 17-19 pin str.split() only for a word followed by whitespace; a final word with no trailing whitespace is unstated, so a split returning [] for a top_level.txt of 'foo' (no newline) passes, against the entry's 'fully pinned' claim.
+Lib/importlib/metadata/__init__.py	1164	1165	_top_level_declared	_top_level_declared(dist)	modelled	importsys-meta-pathdist	
 Lib/importlib/metadata/__init__.py	1168	1173	_topmost	_topmost(name: PackagePath)	todo		changed-in-3.15:
 Lib/importlib/metadata/__init__.py	1176	1197	_get_toplevel_name	_get_toplevel_name(name: PackagePath)	todo		changed-in-3.15:
 Lib/importlib/metadata/__init__.py	1200	1206	_top_level_inferred	_top_level_inferred(dist)	todo		

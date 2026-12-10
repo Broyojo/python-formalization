@@ -4,7 +4,7 @@ Lib/importlib/metadata/_context.py	47	48	ExceptionTrap.__enter__	__enter__(self)
 Lib/importlib/metadata/_context.py	51	52	ExceptionTrap.type	type(self)	modelled	importsys-meta-context	
 Lib/importlib/metadata/_context.py	55	56	ExceptionTrap.value	value(self)	modelled	importsys-meta-context	
 Lib/importlib/metadata/_context.py	59	60	ExceptionTrap.tb	tb(self)	modelled	importsys-meta-context	
-Lib/importlib/metadata/_context.py	62	67	ExceptionTrap.__exit__	__exit__(self, *exc_info)	todo		review: For a false type etExit returns at once, but `matches = type and ...` then `if matches:` takes type's truth a second time (a second __bool__ call, which may raise, or return True and store exc_info); HelperRules 17 states one truth test, false about CPython for a stateful __bool__.
+Lib/importlib/metadata/_context.py	62	67	ExceptionTrap.__exit__	__exit__(self, *exc_info)	modelled	importsys-meta-context	
 Lib/importlib/metadata/_context.py	69	70	ExceptionTrap.__bool__	__bool__(self)	todo		changed-in-3.15: new function
-Lib/importlib/metadata/_context.py	72	97	ExceptionTrap.raises	raises(self, func, *, _test=bool)	todo		review: functools.wraps(func) at decoration time (update_wrapper's getattr of func's __module__/__name__/__doc__/__dict__ etc., which may raise, and the copied metadata and __wrapped__) is not modelled; etRaises only models a call of the wrapper, so a raises returning an unwrapped wrapper passes.
-Lib/importlib/metadata/_context.py	99	118	ExceptionTrap.passes	passes(self, func)	todo		review: passes is self.raises(func, _test=operator.not_): functools.wraps(func) at decoration time (update_wrapper's getattr of func's __module__/__name__/__doc__/__dict__ etc., which may raise, and the copied metadata and __wrapped__) is not modelled; etRaises only models a call of the wrapper, so a raises returning an unwrapped wrapper passes.
+Lib/importlib/metadata/_context.py	72	97	ExceptionTrap.raises	raises(self, func, *, _test=bool)	modelled	importsys-meta-context	
+Lib/importlib/metadata/_context.py	99	118	ExceptionTrap.passes	passes(self, func)	modelled	importsys-meta-context	
