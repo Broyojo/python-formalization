@@ -1,6 +1,6 @@
 id: importsys-zip64-extra-missing-value
 title: "zipimport: a zip64 extra with fewer values than 0xFFFFFFFF fields raises IndexError instead of ZipImportError"
-priority: P4
+priority: P3
 kind: wrong-exception
 module: importsys
 files: [Lib/zipimport.py]
@@ -18,6 +18,10 @@ summary: |
 likelihood: |
   Low: needs a corrupt or hand-made archive. It matters for code that guards zipimport with
   except ZipImportError, as _get_files does.
+  Impact checked 2026-12-10: with such an archive on sys.path, FileFinder-style path hook
+  dispatch (_path_hooks catches only ImportError) lets the IndexError escape, so every later
+  import that reaches the entry fails, e.g. `import colorsys` and `import nonexistent_mod_xyz`
+  both raise IndexError: pop from empty list (3.15.2 and main).
 maybe_intended: |
   No: the module raises ZipImportError for the other malformed zip64 fields (:460-467).
 reproducer: |
