@@ -522,4 +522,43 @@ theorem fcIndexAbsentRules_proven : FcIndexAbsentRules (S := S) (O := O) := by
   have hf : strFind (lowerS (u "abc")) (u "zz") = none := by decide
   simp [fcIndex, otherLower, h, strIndexV, ho, hf]
 
+/-! ### `Distribution._load_json`, `origin`, `at` -/
+
+/-- `_load_json(filename)` (`:732-739`): `read_text` raising propagates (1); a `None` text is
+`None` and `json.loads` is never called (2); any other text, `''` included, is `json.loads` of it,
+its value or exception as they are (3). `origin` (`:729-730`) looks up and calls
+`self._load_json('direct_url.json')`: the lookup raising propagates (4); with `_load_json` the
+class's own (a bound `loadJson`), `origin` reads exactly `direct_url.json` (5). `at(path)`
+(`:505-511`): `pathlib.Path(path)` raising propagates (6), else a `PathDistribution` of that path,
+not of `path` itself (7). Smoke on 3.15.2: `origin` with `read_text` `None` is `None` after
+reading `['direct_url.json']`; `'{"url": "x", ...}'` a `SimpleNamespace`; `''`
+`JSONDecodeError`; `at('some/dir')._path` is `PosixPath('some/dir')`; `at(3)` `TypeError`. -/
+def LoadJsonRules : Prop :=
+  (∀ (d : D S O) jl self fname (s s1 : S) e, callm d self "read_text" [fname] [] s = (s1, .error e) →
+    loadJson d jl self fname s = (s1, .error e)) ∧
+  (∀ (d : D S O) jl self fname (s s1 : S), callm d self "read_text" [fname] [] s = (s1, .ok .none) →
+    loadJson d jl self fname s = (s1, .ok .none)) ∧
+  (∀ (d : D S O) jl self fname (s s1 : S) t, callm d self "read_text" [fname] [] s = (s1, .ok t) → t ≠ .none →
+    loadJson d jl self fname s = jl t s1) ∧
+  (∀ (d : D S O) self (s s1 : S) e, d.getattr self "_load_json" s = (s1, .error e) → distOrigin d self s = (s1, .error e)) ∧
+  (∀ (d : D S O) jl self (s s1 : S) f, d.getattr self "_load_json" s = (s1, .ok f) →
+    (∀ args kw t, d.call f args kw t = (match args with
+      | [fname] => loadJson d jl self fname t
+      | _ => (t, .error (mkE "TypeError" "_load_json() takes 2 positional arguments")))) →
+    distOrigin d self s = loadJson d jl self (.str (u "direct_url.json")) s1) ∧
+  (∀ (X : Ext S O) (M : MM S O) path (s s1 : S) e, X.pathOf path s = (s1, .error e) → distAt X M path s = (s1, .error e)) ∧
+  (∀ (X : Ext S O) (M : MM S O) path (s s1 : S) p, X.pathOf path s = (s1, .ok p) → distAt X M path s = M.mkPathDist p s1)
+
+theorem loadJsonRules_proven : LoadJsonRules (S := S) (O := O) := by
+  refine ⟨fun d jl self fname s s1 e h => by simp [loadJson, h],
+    fun d jl self fname s s1 h => by simp [loadJson, h],
+    fun d jl self fname s s1 t h ht => ?_,
+    fun d self s s1 e h => by simp [distOrigin, callm, h],
+    fun d jl self s s1 f h hf => by simp [distOrigin, callm, h, hf],
+    fun X M path s s1 e h => by simp [distAt, h],
+    fun X M path s s1 p h => by simp [distAt, h]⟩
+  cases t with
+  | none => exact absurd rfl ht
+  | _ => simp [loadJson, h]
+
 end PyLean.ImportSys.Meta

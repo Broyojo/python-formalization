@@ -63,6 +63,9 @@ def HelperRulesAll : Prop := ∀ (S O : Type), HelperRules (S := S) (O := O) ∧
 theorem helperRulesAll_proven : HelperRulesAll := fun _ _ => ⟨helperRules_proven, itertoolsRules_proven,
   contextRules_proven, etExitRules_proven, wrapsRules_proven, ueStopRules_proven⟩
 
+def LoadJsonAll : Prop := ∀ (S O : Type), LoadJsonRules (S := S) (O := O)
+theorem loadJsonAll_proven : LoadJsonAll := fun _ _ => loadJsonRules_proven
+
 def TextAdapterRulesAll : Prop := ∀ (S O : Type), TextAdapterRules (S := S) (O := O) ∧ FoldedCaseRules (S := S) (O := O) ∧
   FcIndexAbsentRules (S := S) (O := O)
 theorem textAdapterRulesAll_proven : TextAdapterRulesAll :=
@@ -163,6 +166,12 @@ def metaEntries : List Entry := [
     source := "Lib/importlib/metadata/_text.py:67-95"
     status := .proven, prop := ``TextAdapterRulesAll, thm := some ``textAdapterRulesAll_proven
     notes := "Clauses 1-12 of TextAdapterRules; self is a str (FoldedCase subclasses str), lower() of self is str.lower (FoldedCase.lower is the same through method_cache). Wrong-function test: comparing without lowering self fails 2-3, a __contains__ returning False for a non-str fails 8, an index returning -1 fails 12. Second round: a __gt__ using '<=' fails FoldedCaseRules 1; an index rejecting a str subclass fails 9. Smoke on 3.15.2: FoldedCase('Hello').index(L(S('ll'))) 2, index of 5 \"index() argument 1 must be str, not int\", of None '... not None', __contains__ of 5 \"'in <string>' requires string as left operand, not int\". Third round (FcIndexAbsentRules): an absent str-subclass (or str) substring is ValueError('substring not found'), not -1 (smoke on 3.15.2: FoldedCase('abc').index of a lower() returning SS('zz') raises it)." },
+  { id := "importsys-meta-loadjson", pyFile := "Lib/importlib/metadata/__init__.py"
+    pyFns := ["Distribution._load_json", "Distribution.origin", "Distribution.at"]
+    statement := "_load_json(filename): read_text raising propagates; a None text is None without calling json.loads; any other text ('' included) is json.loads(text, object_hook=...) with its value or exception; origin looks up self._load_json (its exception propagating) and, for the class's own method, reads exactly 'direct_url.json'; at(path) is PathDistribution(pathlib.Path(path)), Path's exception propagating."
+    source := "Lib/importlib/metadata/__init__.py:505-511, 729-739; Lib/importlib/metadata/_functools.py:101-104"
+    status := .proven, prop := ``LoadJsonAll, thm := some ``loadJsonAll_proven
+    notes := "MetaFix3.LoadJsonRules; json.loads and pathlib.Path are externals (jsonLoads, Ext.pathOf). Wrong-function test: a _load_json that parses None (or skips '') fails 2/3; an origin reading 'direct_url' or 'METADATA' fails 5; an at returning PathDistribution(path) without the Path conversion fails 7, one ignoring Path's TypeError fails 6. Smoke on 3.15.2: origin None after reading ['direct_url.json'], a JSON object gives a SimpleNamespace, '' gives JSONDecodeError, a read_text KeyError propagates, at('some/dir')._path is PosixPath('some/dir'), at(3) TypeError." },
   { id := "importsys-meta-message", pyFile := "Lib/importlib/metadata/_adapters.py"
     pyFns := ["Message.__getitem__", "Message.json"]
     statement := "Message.__getitem__(item) propagates the email lookup's exception, raises KeyError(item) for a None result and returns any other value; Message.json reads get_all(key) for a multiple-use key (case-insensitive, 'Keywords' aside), self[key] otherwise, and stores it under key.lower() with '-' as '_', a later equal key replacing the value in place. Second round (FoldedCaseRules 12-15): json ends with the dict built, propagates get_all and re's refusal of a Keywords value, splits Keywords into a new list, and a repeated key replaces its value in place."
