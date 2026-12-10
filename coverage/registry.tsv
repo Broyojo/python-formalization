@@ -61,10 +61,12 @@ importsys-handle-fromlist	proven	Lib/importlib/_bootstrap.py	_handle_fromlist
 importsys-load-unlocked-cleanup	proven	Lib/importlib/_bootstrap.py	_load_unlocked
 importsys-find-and-load-rules	proven	Lib/importlib/_bootstrap.py	_find_and_load,_find_and_load_unlocked,_resolve_parents,_find_and_load_lazy_submodule
 importsys-parent-binding	proven	Lib/importlib/_bootstrap.py	_find_and_load_unlocked,_imp__set_lazy_attributes_impl,_PyImport_DiscardLazyModule
-importsys-ensure-initialized-twin	proven	Python/import.c	import_ensure_initialized,_is_initializing
+importsys-ensure-initialized-twin	proven	Python/import.c	import_ensure_initialized
 importsys-deadlock-detection	proven	Lib/importlib/_bootstrap.py	_has_deadlocked
 importsys-deadlock-complete	refuted	Lib/importlib/_bootstrap.py	_has_deadlocked
-importsys-init-module-attrs	proven	Lib/importlib/_bootstrap.py	_init_module_attrs
+importsys-init-module-attrs-gen	proven	Lib/importlib/_bootstrap.py	_init_module_attrs
+importsys-exec	proven	Lib/importlib/_bootstrap.py	_exec
+importsys-init-module-attrs	proven	Lib/importlib/_bootstrap.py	
 importsys-module-from-spec	proven	Lib/importlib/_bootstrap.py	module_from_spec
 importsys-module-spec-repr	proven	Lib/importlib/_bootstrap.py	ModuleSpec.__repr__
 importsys-module-spec	proven	Lib/importlib/_bootstrap.py	ModuleSpec.__init__,ModuleSpec.__repr__,ModuleSpec.has_location
@@ -75,6 +77,12 @@ importsys-spec-eq	proven	Lib/importlib/_bootstrap.py	ModuleSpec.__eq__
 importsys-module-repr	proven	Lib/importlib/_bootstrap.py	_module_repr,_module_repr_from_spec
 importsys-module-repr-fallback	refuted	Lib/importlib/_bootstrap.py	_module_repr,_module_repr_from_spec
 importsys-builtin-importer	proven	Lib/importlib/_bootstrap.py	BuiltinImporter.find_spec,BuiltinImporter.create_module,BuiltinImporter.get_code,BuiltinImporter.get_source,BuiltinImporter.is_package,_requires_builtin
+importsys-spec-from-loader	proven	Lib/importlib/_bootstrap.py	spec_from_loader
+importsys-is-initializing	proven	Lib/importlib/_bootstrap.py	_is_initializing,_PyModuleSpec_IsInitializing
+importsys-new-module	proven	Lib/importlib/_bootstrap.py	_new_module,FrozenImporter.create_module
+importsys-resolve-filename	proven	Lib/importlib/_bootstrap.py	FrozenImporter._resolve_filename
+importsys-frozen-methods	proven	Lib/importlib/_bootstrap.py	FrozenImporter.get_code,FrozenImporter.is_package
+importsys-lock-repr	proven	Lib/importlib/_bootstrap.py	_ModuleLock.__repr__,_DummyModuleLock.__repr__
 importsys-requires-frozen	proven	Lib/importlib/_bootstrap.py	_requires_frozen,FrozenImporter.get_source
 importsys-pyc-uint	proven	Lib/importlib/_bootstrap_external.py	_pack_uint32,_unpack_uint32,_unpack_uint64,_unpack_uint16
 importsys-pyc-timestamp	proven	Lib/importlib/_bootstrap_external.py	_code_to_timestamp_pyc,_classify_pyc,_validate_timestamp_pyc

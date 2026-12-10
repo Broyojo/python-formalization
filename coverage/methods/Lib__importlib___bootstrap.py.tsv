@@ -1,7 +1,7 @@
 file	line	endline	name	signature	status	entry	note
 Lib/importlib/_bootstrap.py	23	27	_object_name	_object_name(obj)	modelled	importsys-object-name	
 Lib/importlib/_bootstrap.py	40	45	_wrap	_wrap(new, old)	todo		
-Lib/importlib/_bootstrap.py	48	49	_new_module	_new_module(name)	todo		
+Lib/importlib/_bootstrap.py	48	49	_new_module	_new_module(name)	modelled	importsys-new-module	
 Lib/importlib/_bootstrap.py	64	94	_WeakValueDictionary.__init__	__init__(self)	modelled	importsys-keyedref-remove,importsys-weak-value-dict	
 Lib/importlib/_bootstrap.py	96	99	_WeakValueDictionary.clear	clear(self)	modelled	importsys-weak-value-dict	
 Lib/importlib/_bootstrap.py	101	109	_WeakValueDictionary._commit_removals	_commit_removals(self)	modelled	importsys-weak-value-dict	
@@ -16,11 +16,11 @@ Lib/importlib/_bootstrap.py	288	302	_ModuleLock.has_deadlock	has_deadlock(self)	
 Lib/importlib/_bootstrap.py	304	370	_ModuleLock.acquire	acquire(self)	modelled	importsys-module-lock-acquire,importsys-module-lock-acquire-exit	
 Lib/importlib/_bootstrap.py	372	383	_ModuleLock.release	release(self)	modelled	importsys-module-lock-release	
 Lib/importlib/_bootstrap.py	385	386	_ModuleLock.locked	locked(self)	modelled	importsys-module-lock-acquire-exit,importsys-module-lock-release	
-Lib/importlib/_bootstrap.py	388	389	_ModuleLock.__repr__	__repr__(self)	todo		
+Lib/importlib/_bootstrap.py	388	389	_ModuleLock.__repr__	__repr__(self)	modelled	importsys-lock-repr	
 Lib/importlib/_bootstrap.py	396	398	_DummyModuleLock.__init__	__init__(self, name)	modelled	importsys-dummy-import-lock	
 Lib/importlib/_bootstrap.py	400	402	_DummyModuleLock.acquire	acquire(self)	modelled	importsys-dummy-import-lock	
 Lib/importlib/_bootstrap.py	404	407	_DummyModuleLock.release	release(self)	modelled	importsys-dummy-import-lock	
-Lib/importlib/_bootstrap.py	409	410	_DummyModuleLock.__repr__	__repr__(self)	todo		
+Lib/importlib/_bootstrap.py	409	410	_DummyModuleLock.__repr__	__repr__(self)	modelled	importsys-lock-repr	
 Lib/importlib/_bootstrap.py	415	417	_ModuleLockManager.__init__	__init__(self, name)	modelled	importsys-module-lock-manager,importsys-module-lock-registry	
 Lib/importlib/_bootstrap.py	419	421	_ModuleLockManager.__enter__	__enter__(self)	modelled	importsys-module-lock-manager,importsys-module-lock-registry	
 Lib/importlib/_bootstrap.py	423	424	_ModuleLockManager.__exit__	__exit__(self, *args, **kwargs)	modelled	importsys-module-lock-manager,importsys-module-lock-registry	
@@ -39,12 +39,12 @@ Lib/importlib/_bootstrap.py	626	627	ModuleSpec.cached	cached(self, cached)	exclu
 Lib/importlib/_bootstrap.py	630	635	ModuleSpec.parent	parent(self)	modelled	importsys-spec-parent	
 Lib/importlib/_bootstrap.py	638	639	ModuleSpec.has_location	has_location(self)	modelled	importsys-module-spec	
 Lib/importlib/_bootstrap.py	642	643	ModuleSpec.has_location	has_location(self, value)	modelled	importsys-module-spec	
-Lib/importlib/_bootstrap.py	646	672	spec_from_loader	spec_from_loader(name, loader, *, origin=None, is_package=None)	todo		
+Lib/importlib/_bootstrap.py	646	672	spec_from_loader	spec_from_loader(name, loader, *, origin=None, is_package=None)	modelled	importsys-spec-from-loader	
 Lib/importlib/_bootstrap.py	675	710	_spec_from_module	_spec_from_module(module, loader=None, origin=None)	todo		changed-in-3.15:
 Lib/importlib/_bootstrap.py	713	776	_init_module_attrs	_init_module_attrs(spec, module, *, override=False)	todo		review: initModuleAttrs models only override=False, so every `override or ...` arm (the importlib.reload path through _exec) is missing, and the except AttributeError arms plus the unguarded module.__file__ = None (:742) are unreachable because model modules always accept setattr; InitModuleAttrs quantifies only over override=False.
 Lib/importlib/_bootstrap.py	779	793	module_from_spec	module_from_spec(spec)	modelled	importsys-module-from-spec	
 Lib/importlib/_bootstrap.py	796	814	_module_repr_from_spec	_module_repr_from_spec(spec)	modelled	importsys-module-repr,importsys-module-repr-fallback	
-Lib/importlib/_bootstrap.py	818	839	_exec	_exec(spec, module)	todo		changed-in-3.15:
+Lib/importlib/_bootstrap.py	818	839	_exec	_exec(spec, module)	modelled	importsys-exec	
 Lib/importlib/_bootstrap.py	841	874	_load_unlocked	_load_unlocked(spec)	modelled	importsys-load-unlocked-cleanup	
 Lib/importlib/_bootstrap.py	877	887	_load	_load(spec)	todo		
 Lib/importlib/_bootstrap.py	904	908	BuiltinImporter.find_spec	find_spec(cls, fullname, path=None, target=None)	modelled	importsys-builtin-importer	
@@ -54,13 +54,13 @@ Lib/importlib/_bootstrap.py	925	927	BuiltinImporter.get_code	get_code(cls, fulln
 Lib/importlib/_bootstrap.py	931	933	BuiltinImporter.get_source	get_source(cls, fullname)	todo		review: ImportError's name= keeps the object, but Exc.name is an Option String filled only through O.asStr, so for a non-str fullname that the reflected __eq__ finds absent (the path this fix opened) the model drops name, and `raise ImportError(f'{fullname!r} is not a built-in module', name=fullname if isinstance(fullname, str) else None)` passes every clause though e.name is then None, not the object; carry the name object.
 Lib/importlib/_bootstrap.py	937	939	BuiltinImporter.is_package	is_package(cls, fullname)	todo		review: ImportError's name= keeps the object, but Exc.name is an Option String filled only through O.asStr, so for a non-str fullname that the reflected __eq__ finds absent (the path this fix opened) the model drops name, and `raise ImportError(f'{fullname!r} is not a built-in module', name=fullname if isinstance(fullname, str) else None)` passes every clause though e.name is then None, not the object; carry the name object.
 Lib/importlib/_bootstrap.py	954	1020	FrozenImporter._fix_up_module	_fix_up_module(cls, module)	todo		
-Lib/importlib/_bootstrap.py	1023	1045	FrozenImporter._resolve_filename	_resolve_filename(cls, fullname, alias=None, ispkg=False)	todo		
+Lib/importlib/_bootstrap.py	1023	1045	FrozenImporter._resolve_filename	_resolve_filename(cls, fullname, alias=None, ispkg=False)	modelled	importsys-resolve-filename	
 Lib/importlib/_bootstrap.py	1048	1075	FrozenImporter.find_spec	find_spec(cls, fullname, path=None, target=None)	todo		
-Lib/importlib/_bootstrap.py	1078	1088	FrozenImporter.create_module	create_module(spec)	todo		
+Lib/importlib/_bootstrap.py	1078	1088	FrozenImporter.create_module	create_module(spec)	modelled	importsys-new-module	
 Lib/importlib/_bootstrap.py	1091	1095	FrozenImporter.exec_module	exec_module(module)	todo		
-Lib/importlib/_bootstrap.py	1099	1101	FrozenImporter.get_code	get_code(cls, fullname)	todo		
+Lib/importlib/_bootstrap.py	1099	1101	FrozenImporter.get_code	get_code(cls, fullname)	modelled	importsys-frozen-methods	
 Lib/importlib/_bootstrap.py	1105	1107	FrozenImporter.get_source	get_source(cls, fullname)	modelled	importsys-requires-frozen	
-Lib/importlib/_bootstrap.py	1111	1113	FrozenImporter.is_package	is_package(cls, fullname)	todo		
+Lib/importlib/_bootstrap.py	1111	1113	FrozenImporter.is_package	is_package(cls, fullname)	modelled	importsys-frozen-methods	
 Lib/importlib/_bootstrap.py	1122	1124	_ImportLockContext.__enter__	__enter__(self)	modelled	importsys-dummy-import-lock	
 Lib/importlib/_bootstrap.py	1126	1128	_ImportLockContext.__exit__	__exit__(self, exc_type, exc_value, exc_traceback)	modelled	importsys-dummy-import-lock	
 Lib/importlib/_bootstrap.py	1131	1137	_resolve_name	_resolve_name(name, package, level)	modelled	importsys-import-twins-except-tail,importsys-import-twins-valid-args,importsys-resolve-name-twins	
