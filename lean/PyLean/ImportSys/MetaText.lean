@@ -65,15 +65,15 @@ def replaceCh (a b : Nat) (s : UStr) : UStr := s.map (fun c => if c = a then b e
 
 /-- `value.replace("__", "_")`: left to right, non-overlapping. -/
 def replUU : UStr → UStr
-  | 95 :: 95 :: r => 95 :: replUU r
-  | c :: r => c :: replUU r
   | [] => []
+  | c :: r => if c = 95 ∧ r.head? = some 95 then 95 :: replUU r.tail else c :: replUU r
+termination_by s => s.length
+decreasing_by all_goals simp_wf; all_goals (cases r <;> simp <;> omega)
 
 /-- `"__" in value`. -/
 def hasUU : UStr → Bool
-  | 95 :: 95 :: _ => true
-  | _ :: r => hasUU r
   | [] => false
+  | c :: r => (c = 95 ∧ r.head? = some 95) || hasUU r
 
 /-- `while "__" in value: value = value.replace("__", "_")`. Fuel bounds the loop (each pass
 shortens the value, so `len + 1` passes always suffice: `normalize_fuel_enough`). -/
@@ -92,10 +92,11 @@ def legacyNormalize (name : UStr) : UStr := replaceCh 45 95 (lowerS name)
 /-! ### `os.path.splitext` and `_name_from_stem` -/
 
 /-- `p.rfind(c)` for one code point: the last index, `-1` when absent. -/
-def rfindCh (c : Nat) (p : UStr) : Int :=
-  match (p.zipIdx.filter (·.1 = c)).getLast? with
-  | some (_, i) => i
-  | none => -1
+def rfindAux (c : Nat) : UStr → Nat → Int → Int
+  | [], _, best => best
+  | x :: xs, i, best => rfindAux c xs (i + 1) (if x = c then i else best)
+
+def rfindCh (c : Nat) (p : UStr) : Int := rfindAux c p 0 (-1)
 
 /-- The leading-dot loop of `genericpath._splitext` (`Lib/genericpath.py:182-186`): a position
 before the dot that is not `.` splits there. -/
@@ -137,12 +138,14 @@ def fileHashRepr (mode value : UStr) : UStr :=
 /-- The end of a match at a position: `$` (end of string, or a final `\n`). -/
 def dollarOk (r : UStr) : Bool := r = [] || r = [10]
 
-/-- The `]` positions of `t` (after the `[`) that `\[.*\]\s*$` can end at: before the first
-`\n`, with only whitespace after; the last such is the first one `sre` tries. -/
-def lastClose (t : UStr) : Option Nat :=
-  let line := t.takeWhile (· ≠ 10)
-  let cands := (line.zipIdx.filter fun p => p.1 = 93 && (t.drop (p.2 + 1)).all isSp).map (·.2)
-  cands.getLast?
+/-- The `]` of `t` (after the `[`) that `\[.*\]\s*$` ends at: the last one before the first
+`\n` with only whitespace after it, the first one `sre`'s backtracking tries. -/
+def lastCloseAux : UStr → Nat → Option Nat → Option Nat
+  | [], _, best => best
+  | c :: cs, i, best =>
+    if c = 10 then best else lastCloseAux cs (i + 1) (if c = 93 ∧ cs.all isSp then some i else best)
+
+def lastClose (t : UStr) : Option Nat := lastCloseAux t 0 none
 
 /-- The extras group and `$` from a position: `((?P<extras>\[.*\])\s*)?$`. -/
 def extrasEnd (r : UStr) : Option (Option UStr) :=
