@@ -248,6 +248,13 @@ importsys-res-adapter-lookup	proven	Lib/importlib/resources/_adapters.py	SpecLoa
 importsys-res-truediv	proven	Lib/importlib/resources/abc.py	Traversable.__truediv__
 importsys-res-compat-joinpath-multi	refuted	Lib/importlib/resources/_adapters.py	CompatibilityFiles.SpecPath.joinpath
 importsys-res-simple-abstract	refuted	Lib/importlib/resources/simple.py	TraversableReader.files
+importsys-res-only	proven	Lib/importlib/resources/_itertools.py	only
+importsys-res-remove-dups	proven	Lib/importlib/resources/readers.py	remove_duplicates
+importsys-res-mplex-init	proven	Lib/importlib/resources/readers.py	MultiplexedPath.__init__
+importsys-res-mplex-iterdir	proven	Lib/importlib/resources/readers.py	MultiplexedPath.iterdir
+importsys-res-mplex-follow	proven	Lib/importlib/resources/readers.py	MultiplexedPath._follow
+importsys-res-mplex-joinpath	proven	Lib/importlib/resources/readers.py	MultiplexedPath.joinpath
+importsys-res-ns-init	proven	Lib/importlib/resources/readers.py	NamespaceReader.__init__
 asynciolocks-lock-mutex	proven	Lib/asyncio/locks.py	Lock.acquire,Lock.release,Lock._wake_up_first
 asynciolocks-boundedsemaphore-bound	refuted	Lib/asyncio/locks.py	BoundedSemaphore.release,BoundedSemaphore.__init__,Semaphore.release,Semaphore._wake_up_next,Semaphore.acquire,Semaphore.locked
 asynciolocks-semaphore-conserve	proven	Lib/asyncio/locks.py	Semaphore.acquire,Semaphore.release,Semaphore._wake_up_next,Semaphore.locked
