@@ -34,7 +34,7 @@ Lib/importlib/_bootstrap_external.py	685	689	WindowsRegistryFinder._open_registr
 Lib/importlib/_bootstrap_external.py	692	704	WindowsRegistryFinder._search_registry	_search_registry(cls, fullname)	excluded		platform: WindowsRegistryFinder exists only where winreg imports (Windows); _search_registry reads the registry through winreg.
 Lib/importlib/_bootstrap_external.py	707	726	WindowsRegistryFinder.find_spec	find_spec(cls, fullname, path=None, target=None)	excluded		platform: WindowsRegistryFinder exists only where winreg imports (Windows); find_spec consults the registry.
 Lib/importlib/_bootstrap_external.py	734	740	_LoaderBasics.is_package	is_package(self, fullname)	modelled	importsys-lb-is-package	
-Lib/importlib/_bootstrap_external.py	742	743	_LoaderBasics.create_module	create_module(self, spec)	excluded		no-behaviour: docstring-only body; returns None so module_from_spec uses default creation.
+Lib/importlib/_bootstrap_external.py	742	743	_LoaderBasics.create_module	create_module(self, spec)	todo		review: no-behaviour: does not apply: the None it returns is Python-visible, module_from_spec branches on it to pick default creation (as the note itself says); trivial: at best.
 Lib/importlib/_bootstrap_external.py	745	751	_LoaderBasics.exec_module	exec_module(self, module)	modelled	importsys-lb-exec-module	
 Lib/importlib/_bootstrap_external.py	756	762	SourceLoader.path_mtime	path_mtime(self, path)	modelled	importsys-path-stats	
 Lib/importlib/_bootstrap_external.py	764	776	SourceLoader.path_stats	path_stats(self, path)	modelled	importsys-path-stats	
@@ -43,30 +43,30 @@ Lib/importlib/_bootstrap_external.py	788	792	SourceLoader.set_data	set_data(self
 Lib/importlib/_bootstrap_external.py	795	803	SourceLoader.get_source	get_source(self, fullname)	modelled	importsys-get-source	
 Lib/importlib/_bootstrap_external.py	805	812	SourceLoader.source_to_code	source_to_code(self, data, path, fullname=None, *, _optimize=-1)	todo		changed-in-3.15:
 Lib/importlib/_bootstrap_external.py	814	897	SourceLoader.get_code	get_code(self, fullname)	todo		changed-in-3.15:
-Lib/importlib/_bootstrap_external.py	905	909	FileLoader.__init__	__init__(self, fullname, path)	modelled	importsys-loader-eq-hash	
-Lib/importlib/_bootstrap_external.py	911	913	FileLoader.__eq__	__eq__(self, other)	modelled	importsys-loader-eq-hash	
+Lib/importlib/_bootstrap_external.py	905	909	FileLoader.__init__	__init__(self, fullname, path)	todo		review: LoaderEqHashRules uses flInit only through equality and hashing, both symmetric in name and path, so an __init__ storing fullname under 'path' and path under 'name' passes every clause.
+Lib/importlib/_bootstrap_external.py	911	913	FileLoader.__eq__	__eq__(self, other)	todo		review: Clause 2 compares only freshly initialised loaders, so an __eq__ comparing class, name and path while ignoring other __dict__ entries (after l.x = 1 CPython's loaders are unequal) passes.
 Lib/importlib/_bootstrap_external.py	915	916	FileLoader.__hash__	__hash__(self)	modelled	importsys-loader-eq-hash	
-Lib/importlib/_bootstrap_external.py	919	921	FileLoader.get_filename	get_filename(self, fullname)	modelled	importsys-check-name	
+Lib/importlib/_bootstrap_external.py	919	921	FileLoader.get_filename	get_filename(self, fullname)	todo		review: CheckNameRules clauses 6-7 state getFilename only when self.name reads and matches, so a get_filename without @_check_name (returning self.path for a mismatched name or a raising self.name) passes.
 Lib/importlib/_bootstrap_external.py	923	930	FileLoader.get_data	get_data(self, path)	modelled	importsys-get-data	
 Lib/importlib/_bootstrap_external.py	933	935	FileLoader.get_resource_reader	get_resource_reader(self, module)	todo		
 Lib/importlib/_bootstrap_external.py	942	945	SourceFileLoader.path_stats	path_stats(self, path)	modelled	importsys-path-stats	
 Lib/importlib/_bootstrap_external.py	947	950	SourceFileLoader._cache_bytecode	_cache_bytecode(self, source_path, bytecode_path, data)	modelled	importsys-cache-bytecode	
 Lib/importlib/_bootstrap_external.py	952	980	SourceFileLoader.set_data	set_data(self, path, data, *, _mode=438)	modelled	importsys-set-data	
 Lib/importlib/_bootstrap_external.py	987	1001	SourcelessFileLoader.get_code	get_code(self, fullname)	modelled	importsys-sourceless-get-code	
-Lib/importlib/_bootstrap_external.py	1003	1005	SourcelessFileLoader.get_source	get_source(self, fullname)	excluded		no-behaviour: body is `return None` with no branch or argument use.
-Lib/importlib/_bootstrap_external.py	1016	1018	ExtensionFileLoader.__init__	__init__(self, name, path)	modelled	importsys-loader-eq-hash	
-Lib/importlib/_bootstrap_external.py	1020	1022	ExtensionFileLoader.__eq__	__eq__(self, other)	modelled	importsys-loader-eq-hash	
+Lib/importlib/_bootstrap_external.py	1003	1005	SourcelessFileLoader.get_source	get_source(self, fullname)	todo		review: no-behaviour: does not apply: the documented None result is Python-visible (get_source callers such as linecache and inspect branch on it); trivial: at best.
+Lib/importlib/_bootstrap_external.py	1016	1018	ExtensionFileLoader.__init__	__init__(self, name, path)	todo		review: Same as FileLoader.__init__: an __init__ swapping name and path satisfies every LoaderEqHashRules clause.
+Lib/importlib/_bootstrap_external.py	1020	1022	ExtensionFileLoader.__eq__	__eq__(self, other)	todo		review: Same as FileLoader.__eq__: comparing only class, name and path passes because clause 2 covers fresh loaders only.
 Lib/importlib/_bootstrap_external.py	1024	1025	ExtensionFileLoader.__hash__	__hash__(self)	modelled	importsys-loader-eq-hash	
 Lib/importlib/_bootstrap_external.py	1027	1033	ExtensionFileLoader.create_module	create_module(self, spec)	todo		
 Lib/importlib/_bootstrap_external.py	1035	1039	ExtensionFileLoader.exec_module	exec_module(self, module)	todo		
 Lib/importlib/_bootstrap_external.py	1041	1045	ExtensionFileLoader.is_package	is_package(self, fullname)	modelled	importsys-ext-is-package	
-Lib/importlib/_bootstrap_external.py	1047	1049	ExtensionFileLoader.get_code	get_code(self, fullname)	excluded		no-behaviour: body is `return None` with no branch or argument use.
-Lib/importlib/_bootstrap_external.py	1051	1053	ExtensionFileLoader.get_source	get_source(self, fullname)	excluded		no-behaviour: body is `return None` with no branch or argument use.
-Lib/importlib/_bootstrap_external.py	1056	1058	ExtensionFileLoader.get_filename	get_filename(self, fullname)	modelled	importsys-check-name	
-Lib/importlib/_bootstrap_external.py	1078	1083	NamespacePath.__init__	__init__(self, name, path, path_finder)	modelled	importsys-namespace-recalc	
+Lib/importlib/_bootstrap_external.py	1047	1049	ExtensionFileLoader.get_code	get_code(self, fullname)	todo		review: no-behaviour: does not apply: the None result is Python-visible (runpy raises 'No code object available' on it); trivial: at best.
+Lib/importlib/_bootstrap_external.py	1051	1053	ExtensionFileLoader.get_source	get_source(self, fullname)	todo		review: no-behaviour: does not apply: the documented None result is Python-visible to get_source callers; trivial: at best.
+Lib/importlib/_bootstrap_external.py	1056	1058	ExtensionFileLoader.get_filename	get_filename(self, fullname)	todo		review: Same as FileLoader.get_filename: no clause states the mismatched-name or raising-self.name cases for getFilename, so dropping @_check_name passes.
+Lib/importlib/_bootstrap_external.py	1078	1083	NamespacePath.__init__	__init__(self, name, path, path_finder)	todo		review: tuple(self._get_parent_path()) is modelled over a list __path__ only (ModV.mod); for nested namespace packages the parent __path__ is a NamespacePath whose iteration runs its _recalculate (re-entrant, can raise), which the model cannot express.
 Lib/importlib/_bootstrap_external.py	1085	1093	NamespacePath._find_parent_path_names	_find_parent_path_names(self)	modelled	importsys-namespace-parent-path	
 Lib/importlib/_bootstrap_external.py	1095	1105	NamespacePath._get_parent_path	_get_parent_path(self)	modelled	importsys-namespace-parent-path	
-Lib/importlib/_bootstrap_external.py	1107	1119	NamespacePath._recalculate	_recalculate(self)	modelled	importsys-namespace-recalc	
+Lib/importlib/_bootstrap_external.py	1107	1119	NamespacePath._recalculate	_recalculate(self)	todo		review: Same gap as __init__: tuple(parent path) of a NamespacePath parent (nested namespace packages) recalculates the parent, re-entrantly and fallibly, but the model's parent __path__ is always a plain list.
 Lib/importlib/_bootstrap_external.py	1121	1122	NamespacePath.__iter__	__iter__(self)	modelled	importsys-namespace-methods	
 Lib/importlib/_bootstrap_external.py	1124	1125	NamespacePath.__getitem__	__getitem__(self, index)	modelled	importsys-namespace-methods	
 Lib/importlib/_bootstrap_external.py	1127	1128	NamespacePath.__setitem__	__setitem__(self, index, path)	modelled	importsys-namespace-methods	
@@ -75,16 +75,16 @@ Lib/importlib/_bootstrap_external.py	1133	1134	NamespacePath.__repr__	__repr__(s
 Lib/importlib/_bootstrap_external.py	1136	1137	NamespacePath.__contains__	__contains__(self, item)	modelled	importsys-namespace-methods	
 Lib/importlib/_bootstrap_external.py	1139	1140	NamespacePath.append	append(self, item)	modelled	importsys-namespace-methods	
 Lib/importlib/_bootstrap_external.py	1151	1152	NamespaceLoader.__init__	__init__(self, name, path, path_finder)	todo		changed-in-3.15:
-Lib/importlib/_bootstrap_external.py	1154	1155	NamespaceLoader.is_package	is_package(self, fullname)	excluded		no-behaviour: body is `return True` with no branch or argument use.
-Lib/importlib/_bootstrap_external.py	1157	1158	NamespaceLoader.get_source	get_source(self, fullname)	excluded		no-behaviour: body is `return ''` with no branch or argument use.
+Lib/importlib/_bootstrap_external.py	1154	1155	NamespaceLoader.is_package	is_package(self, fullname)	todo		review: no-behaviour: does not apply: the constant True is Python-visible (runpy and pkgutil branch on is_package); trivial: at best.
+Lib/importlib/_bootstrap_external.py	1157	1158	NamespaceLoader.get_source	get_source(self, fullname)	todo		review: no-behaviour: does not apply: the '' result is Python-visible (an empty source, not None); trivial: at best.
 Lib/importlib/_bootstrap_external.py	1160	1161	NamespaceLoader.get_code	get_code(self, fullname)	todo		changed-in-3.15:
-Lib/importlib/_bootstrap_external.py	1163	1164	NamespaceLoader.create_module	create_module(self, spec)	excluded		no-behaviour: docstring-only body; returns None so module_from_spec uses default creation.
+Lib/importlib/_bootstrap_external.py	1163	1164	NamespaceLoader.create_module	create_module(self, spec)	todo		review: no-behaviour: does not apply: its None selects default creation in module_from_spec, a Python-visible result; trivial: at best.
 Lib/importlib/_bootstrap_external.py	1166	1167	NamespaceLoader.exec_module	exec_module(self, module)	excluded		no-behaviour: body is `pass`.
 Lib/importlib/_bootstrap_external.py	1169	1171	NamespaceLoader.get_resource_reader	get_resource_reader(self, module)	todo		
 Lib/importlib/_bootstrap_external.py	1185	1200	PathFinder.invalidate_caches	invalidate_caches()	modelled	importsys-pf-invalidate-caches	
-Lib/importlib/_bootstrap_external.py	1203	1213	PathFinder._path_hooks	_path_hooks(path)	modelled	importsys-path-hooks	
+Lib/importlib/_bootstrap_external.py	1203	1213	PathFinder._path_hooks	_path_hooks(path)	todo		review: warn cannot raise in the model, but _warnings.warn('sys.path_hooks is empty', ImportWarning) raises under an error filter (-W error), so CPython raises ImportWarning where clause 2 says None is returned.
 Lib/importlib/_bootstrap_external.py	1216	1235	PathFinder._path_importer_cache	_path_importer_cache(cls, path)	modelled	importsys-path-importer-cache	
-Lib/importlib/_bootstrap_external.py	1238	1264	PathFinder._get_spec	_get_spec(cls, fullname, path, target=None)	modelled	importsys-pf-get-spec	
+Lib/importlib/_bootstrap_external.py	1238	1264	PathFinder._get_spec	_get_spec(cls, fullname, path, target=None)	todo		review: path is a plain List PEntry, so `for entry in path` cannot raise or re-enter, but find_spec passes a namespace parent's NamespacePath here, whose __iter__ runs _recalculate (calling _get_spec re-entrantly, possibly raising ModuleNotFoundError).
 Lib/importlib/_bootstrap_external.py	1267	1288	PathFinder.find_spec	find_spec(cls, fullname, path=None, target=None)	modelled	importsys-pf-find-spec	
 Lib/importlib/_bootstrap_external.py	1291	1305	PathFinder.discover	discover(cls, parent=None)	todo		changed-in-3.15: new function
 Lib/importlib/_bootstrap_external.py	1308	1318	PathFinder.find_distributions	find_distributions(*args, **kwargs)	todo		
