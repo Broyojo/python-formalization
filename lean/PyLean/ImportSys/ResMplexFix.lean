@@ -22,11 +22,12 @@ full-period property of `i -> 5i + 1 mod 2^n` once `perturb` is `0`), which is n
 raising mid-way, a later path raising, and a child's `name` raising, each propagating out of
 `iterdir()` unchanged; so an `iterdir` that swallows any of them fails.
 
-Scope (stated limit): re-entrancy. The `groupby`, its `_grouper`s and the generator over them are
-Lean data threaded alongside the state, not objects of the dispatcher, so a callback (a child's
-`name`, `__eq__`, `is_dir`, `__repr__`) that calls `next()` on the very map `iterdir()` returned
-(advancing the `groupby` under a running `_follow`, or entering the running generator, which
-raises `ValueError('generator already executing')`) is not expressible in this model.
+Re-entrancy: here the `groupby`, its `_grouper`s and the generator over them are Lean data threaded
+alongside the state, so a callback that calls `next()` on the very map `iterdir()` returned is
+not expressible in this file; `ResMplexReent.lean` models the map with its state inside the
+interpreter state (`mpIterNextL`) and states those paths (`IterdirReentRules`: the running
+generator's `ValueError('generator already executing')`, the finished generator, the stale
+`_grouper`).
 -/
 
 namespace PyLean.ImportSys.Rsrc

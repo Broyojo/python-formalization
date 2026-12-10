@@ -10,6 +10,7 @@ import PyLean.ImportSys.ResBind
 import PyLean.ImportSys.ResBugs
 import PyLean.ImportSys.ResMplexProps
 import PyLean.ImportSys.ResMplexFix
+import PyLean.ImportSys.ResMplexReent
 
 /-!
 Registry entries for `importlib.resources` (`Lib/importlib/resources/{_adapters,_common,
@@ -112,8 +113,9 @@ def RemoveDupAll : Prop := ∀ (S O : Type), RemoveDupRules (S := S) (O := O) �
 theorem removeDupAll_proven : RemoveDupAll := fun _ _ => ⟨removeDupRules_proven, removeDupFix_proven⟩
 def MplexInitAll : Prop := ∀ (S O : Type), MplexInitRules (S := S) (O := O)
 theorem mplexInitAll_proven : MplexInitAll := fun _ _ => mplexInitRules_proven
-def IterdirAll : Prop := ∀ (S O : Type), IterdirRules (S := S) (O := O) ∧ IterdirFix (S := S) (O := O)
-theorem iterdirAll_proven : IterdirAll := fun _ _ => ⟨iterdirRules_proven, iterdirFix_proven⟩
+def IterdirAll : Prop := ∀ (S O : Type), IterdirRules (S := S) (O := O) ∧ IterdirFix (S := S) (O := O) ∧
+  IterdirReentRules (S := S) (O := O)
+theorem iterdirAll_proven : IterdirAll := fun _ _ => ⟨iterdirRules_proven, iterdirFix_proven, iterdirReentRules_proven⟩
 def FollowAll : Prop := ∀ (S O : Type), FollowRules (S := S) (O := O)
 theorem followAll_proven : FollowAll := fun _ _ => followRules_proven
 def MplexJoinAll : Prop := ∀ (S O : Type), MplexJoinRules (S := S) (O := O)
@@ -366,7 +368,7 @@ def resEntries : List Entry := [
     notes := "Difftest rd (RES_ONLY=mx: scripted objects with logging __hash__, __eq__, __repr__, __bool__, name, is_dir, iterdir, joinpath; str hashes taken from the Python process). Op mp_init with repeated, str (DeprecationWarning path) and scripted paths. Smoke-tested on 3.15.2: MultiplexedPath() raises FileNotFoundError with that message. Wrong-function test: checking is_dir before the empty test fails clause 3; any() instead of all() fails clause 18; letting the StopIteration from is_dir out fails clause 14." },
   { id := "importsys-res-mplex-iterdir", pyFile := "Lib/importlib/resources/readers.py"
     pyFns := ["MultiplexedPath.iterdir"]
-    statement := "MultiplexedPath.iterdir(): every path's iterdir() drained in path order (a StopIteration from iterdir() or iter() is RuntimeError), all child .name keys read first, then the sort (fewer than two: unchanged; exact-str names: a stable code-point sort without user code, keeping every child; other names: list.sort's comparisons), then groupby on .name (a key compared with the target by identity then ==, a new group on a difference, a stale _grouper ending) and _follow on each group's _grouper, lazily per next()."
+    statement := "MultiplexedPath.iterdir(): every path's iterdir() drained in path order (a StopIteration from iterdir() or iter() is RuntimeError), all child .name keys read first, then the sort (fewer than two: unchanged; exact-str names: a stable code-point sort without user code, keeping every child; other names: list.sort's comparisons), then groupby on .name (a key compared with the target by identity then ==, a new group on a difference, a stale _grouper ending) and _follow on each group's _grouper, lazily per next(). Re-entrancy (ResMplexReent, the map's state inside the interpreter state): next() while the generator runs is ValueError('generator already executing'), a finished generator is the end, a name callback calling next() on the same map makes that next() raise ValueError and finishes the generator, an exception out of the groupby finishes it, _follow runs with the generator suspended so its callbacks' next() advances the shared groupby and leaves _follow's _grouper stale."
     source := "Lib/importlib/resources/readers.py:79-83; Modules/itertoolsmodule.c:430-720; Python/bltinmodule.c:2745-2775; Objects/listobject.c:3012-3110"
     status := .proven, prop := ``IterdirAll, thm := some ``iterdirAll_proven
     notes := "Difftest rd (RES_ONLY=mx: scripted objects with logging __hash__, __eq__, __repr__, __bool__, name, is_dir, iterdir, joinpath; str hashes taken from the Python process). Op mp_iterdir drains the map (children named from a small pool so groups of 1-3 occur, names sometimes non-str or raising). Smoke-tested on 3.15.2 with two directories sharing 'sub': yields MultiplexedPath('sub'), then x, then y. Scope: sorting non-str names is an external (MX.sortRest), its comparisons not mirrored. Wrong-function test: sorting per path instead of across paths fails clause 6+9; grouping by equality without identity first fails clause 19 for objects whose __eq__ is false; reading names lazily during the sort fails clause 7's state. Second round (IterdirFix, ResMplexFix.lean): the raising paths are pinned: gathering the children raising, a child's name raising, iter() of a path's iterdir() result raising StopIteration (RuntimeError), a child iterator raising mid-way, a later path raising, each out of iterdir() unchanged; swallowing any of them (returning an empty map) fails. Scope (stated limit): re-entrancy, a callback calling next() on the returned map (advancing the groupby under a running _follow, or entering the running generator), is not expressible: the groupby and generator are Lean data threaded beside the state." },
