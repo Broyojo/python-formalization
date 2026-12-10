@@ -1,3 +1,3 @@
 file	line	name	verdict	mirror	property	settled	reason
 Lib/importlib/metadata/_adapters.py	90	Message.__getitem__	FAITHFUL	yes	yes	yes	msgGetitem mirrors :90-103; TextAdapterRules 13-15 pin the email lookup raising, KeyError(item) for None and any other value returned.
-Lib/importlib/metadata/_adapters.py	123	Message.json	HOLLOW	yes	no	yes	msgJson's end of keys is unstated (16-17 only unfold a step), as are get_all raising, a non-str Keywords value and dictPut replacing an equal key, so a json returning {} passes.
+Lib/importlib/metadata/_adapters.py	123	Message.json	FAITHFUL	yes	yes	yes	msgJson mirrors dict(map(transform, map(FoldedCase, self))); TextAdapterRules 16-20 and FoldedCaseRules 12-15 fix each key kind, Keywords split, get_all/getitem/re raising, the end and dict's in-place replacement.
