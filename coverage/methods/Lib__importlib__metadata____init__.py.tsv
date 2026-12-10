@@ -39,13 +39,13 @@ Lib/importlib/metadata/__init__.py	490	502	Distribution._prefer_valid	_prefer_va
 Lib/importlib/metadata/__init__.py	505	511	Distribution.at	at(path: str | os.PathLike[str])	modelled	importsys-meta-loadjson	
 Lib/importlib/metadata/__init__.py	514	519	Distribution._discover_resolvers	_discover_resolvers()	modelled	importsys-meta-discover	
 Lib/importlib/metadata/__init__.py	522	543	Distribution.metadata	metadata(self)	modelled	importsys-meta-distribution	
-Lib/importlib/metadata/__init__.py	546	550	Distribution._assemble_message	_assemble_message(text: str)	todo		changed-in-3.15: new function
+Lib/importlib/metadata/__init__.py	546	550	Distribution._assemble_message	_assemble_message(text: str)	todo		
 Lib/importlib/metadata/__init__.py	552	556	Distribution._ensure_metadata_present	_ensure_metadata_present(self, text: str | None)	modelled	importsys-meta-distribution	
 Lib/importlib/metadata/__init__.py	559	561	Distribution.name	name(self)	modelled	importsys-meta-distribution	
 Lib/importlib/metadata/__init__.py	564	566	Distribution._normalized_name	_normalized_name(self)	todo		
 Lib/importlib/metadata/__init__.py	569	571	Distribution.version	version(self)	modelled	importsys-meta-distribution	
 Lib/importlib/metadata/__init__.py	574	581	Distribution.entry_points	entry_points(self)	modelled	importsys-meta-distribution	
-Lib/importlib/metadata/__init__.py	584	624	Distribution.files	files(self)	todo		changed-in-3.15:
+Lib/importlib/metadata/__init__.py	584	624	Distribution.files	files(self)	todo		
 Lib/importlib/metadata/__init__.py	626	631	Distribution._read_files_distinfo	_read_files_distinfo(self)	modelled	importsys-meta-distribution	
 Lib/importlib/metadata/__init__.py	633	659	Distribution._read_files_egginfo_installed	_read_files_egginfo_installed(self)	todo		
 Lib/importlib/metadata/__init__.py	661	674	Distribution._read_files_egginfo_sources	_read_files_egginfo_sources(self)	modelled	importsys-meta-distribution	
@@ -89,7 +89,7 @@ Lib/importlib/metadata/__init__.py	1094	1101	version	version(distribution_name: 
 Lib/importlib/metadata/__init__.py	1113	1125	entry_points	entry_points(**params)	todo		
 Lib/importlib/metadata/__init__.py	1128	1134	files	files(distribution_name: str)	modelled	importsys-meta-discover	hand credit: importsys-meta-discover (ModRules; prefill cannot match the ambiguous name)
 Lib/importlib/metadata/__init__.py	1137	1144	requires	requires(distribution_name: str)	modelled	importsys-meta-discover	hand credit: importsys-meta-discover (ModRules; prefill cannot match the ambiguous name)
-Lib/importlib/metadata/__init__.py	1147	1161	packages_distributions	packages_distributions()	todo		changed-in-3.15:
+Lib/importlib/metadata/__init__.py	1147	1161	packages_distributions	packages_distributions()	todo		
 Lib/importlib/metadata/__init__.py	1164	1165	_top_level_declared	_top_level_declared(dist)	modelled	importsys-meta-pathdist	
 Lib/importlib/metadata/__init__.py	1168	1173	_topmost	_topmost(name: PackagePath)	modelled	importsys-meta-topname	
 Lib/importlib/metadata/__init__.py	1176	1197	_get_toplevel_name	_get_toplevel_name(name: PackagePath)	modelled	importsys-meta-topname	
