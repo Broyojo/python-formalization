@@ -10,6 +10,7 @@ import PyLean.ImportSys.Deadlock
 import PyLean.ImportSys.SpecProps
 import PyLean.ImportSys.PycProps
 import PyLean.ImportSys.CachePathProps
+import PyLean.ImportSys.LocksProps
 
 /-!
 The import system, CPython 3.15.2: `Lib/importlib/_bootstrap.py` (name resolution, `_find_spec`,
@@ -228,7 +229,40 @@ def entries : List Entry := [
     source := "PEP 3147; importlib.util.source_from_cache docs"
     status := .refuted, prop := ``CachePath.CacheRoundtripDotted, thm := some ``CachePath.cacheRoundtripDotted_refuted
     bug := some "importsys-source-from-cache-dotted-stem"
-    notes := "d/a.b.py: source_from_cache raises ValueError(\"optimization portion of filename does not start with 'opt-'\")." }
+    notes := "d/a.b.py: source_from_cache raises ValueError(\"optimization portion of filename does not start with 'opt-'\")." },
+  { id := "importsys-weak-value-dict", pyFile := "Lib/importlib/_bootstrap.py"
+    pyFns := ["_WeakValueDictionary.__init__", "_WeakValueDictionary.clear",
+      "_WeakValueDictionary._commit_removals", "_WeakValueDictionary.get",
+      "_WeakValueDictionary.setdefault"]
+    statement := "For any key type and any liveness of the values: __init__ and clear leave an empty dictionary; _commit_removals empties _pending_removals and removes exactly the pending keys whose weak reference is dead; get(k) returns the live referent of k's weak reference or the default; setdefault returns a live referent without any change, otherwise commits pending removals and stores a weak reference to the default (TypeError for one without weak references, after the commit); and every dead entry's key is pending, an invariant that every method, the KeyedRef.remove callback of a dying value and changes of _iterating/_pending_removals preserve, so no dead entry survives get or _commit_removals."
+    source := "weakref.WeakValueDictionary semantics; Lib/importlib/_bootstrap.py:61-135, Modules/_weakref.c:55-63"
+    status := .proven, prop := ``Locks.WeakValueDictRules, thm := some ``Locks.weakValueDictRules_proven
+    notes := "Scope: a live object is the value of at most one key (true of _blocking_on), so the order of weakref callbacks of one object does not show. Wrong-function test: a get that does not commit leaves dead entries, a remove callback that neither queues nor deletes breaks the invariant, a setdefault that overwrites a live value fails the third clause. Difftest wvd: scripts of mk/del/setdefault/get/clear/commit/_iterating/_pending_removals on a real _WeakValueDictionary." },
+  { id := "importsys-module-lock-acquire", pyFile := "Lib/importlib/_bootstrap.py"
+    pyFns := ["_ModuleLock.acquire", "_ModuleLock.has_deadlock", "_BlockingOnManager.__init__",
+      "_BlockingOnManager.__enter__"]
+    statement := "One thread, any state whose _blocking_on values are existing lists: acquire() takes a lock with an empty count or owned by this thread (owner = me, one more level, returns True, no other lock changed); for a lock another thread holds it first registers this thread as waiting for it (_blocking_on.get(me) is a live list containing the lock), then raises _DeadlockError('deadlock detected by ' + repr(lock)) with every lock unchanged if the search on that graph answers True, in which case this thread is reachable from the lock's owner (never a spurious error), or takes wakeup if free, counts a waiter and blocks if it answers False; has_deadlock() is True for a lock this thread owns."
+    source := "_ModuleLock.acquire docstring; Lib/importlib/_bootstrap.py:155-175, 183-223, 288-370"
+    status := .proven, prop := ``Locks.ModuleLockAcquire, thm := some ``Locks.moduleLockAcquire_proven
+    notes := "A blocking wait is the model outcome `blocked` (the loop's later turns need another thread). The detector's recursion fuel (keys + 2) is not proven sufficient; the statement covers both answers. _BlockingOnManager.__exit__ is not credited: the theorem does not pin that the waiting entry is removed. Difftest locks: scripts of get/new/acquire/release/drop/fabricated owners and waiting lists/_lock_unlock_module/_ModuleLockManager on the real classes, with a wakeup lock that reports a block instead of hanging." },
+  { id := "importsys-module-lock-release", pyFile := "Lib/importlib/_bootstrap.py"
+    pyFns := ["_ModuleLock.release"]
+    statement := "In every state of the lock: a thread that does not own it gets RuntimeError('cannot release un-acquired lock') and nothing changes; an owner with an empty count fails the assert; otherwise one level is released, and the last level clears owner and wakes one waiter by releasing wakeup, whose RuntimeError('release unlocked lock') propagates with the lock already updated when wakeup was free."
+    source := "Lib/importlib/_bootstrap.py:372-386"
+    status := .proven, prop := ``Locks.ModuleLockRelease, thm := some ``Locks.moduleLockRelease_proven },
+  { id := "importsys-module-lock-registry", pyFile := "Lib/importlib/_bootstrap.py"
+    pyFns := ["_get_module_lock", "_lock_unlock_module", "_ModuleLock.__init__",
+      "_ModuleLockManager.__init__", "_ModuleLockManager.__enter__", "_ModuleLockManager.__exit__"]
+    statement := "_get_module_lock(name) returns the live lock registered under name (only its reference count grows), else registers a new unowned, empty _ModuleLock(name) under name with the other names untouched, leaving the import lock as found; its weakref callback deletes _module_locks[name] only while it is still that lock's reference (bpo-31070); _lock_unlock_module and `with _ModuleLockManager(name): pass` re-entered by the thread holding the lock return normally and leave owner and count; _lock_unlock_module swallows the _DeadlockError of a lock whose owner chain reaches this thread, leaving the lock unchanged."
+    source := "Lib/importlib/_bootstrap.py:413-480; _lock_unlock_module docstring"
+    status := .proven, prop := ``Locks.ModuleLockRegistry, thm := some ``Locks.moduleLockRegistry_proven
+    notes := "Object lifetime follows reference counting (a lock dies with its last reference, running cb); `_thread` is set, so _DummyModuleLock is not made here." },
+  { id := "importsys-dummy-import-lock", pyFile := "Lib/importlib/_bootstrap.py"
+    pyFns := ["_DummyModuleLock.__init__", "_DummyModuleLock.acquire", "_DummyModuleLock.release",
+      "_ImportLockContext.__enter__", "_ImportLockContext.__exit__"]
+    statement := "_DummyModuleLock: from a new lock k acquires then k releases succeed and one more release raises RuntimeError('cannot release un-acquired lock'); acquire adds one and returns True, release subtracts one unless the count is 0, for any count (negative ones too). _ImportLockContext: __enter__ takes the import lock one level deeper, __exit__ (any arguments) releases one level or raises RuntimeError('not holding the import lock') when this thread holds none."
+    source := "Lib/importlib/_bootstrap.py:392-410, 1116-1128; Python/import.c:5014-5042"
+    status := .proven, prop := ``Locks.DummyAndImportLock, thm := some ``Locks.dummyAndImportLock_proven }
 ]
 
 end PyLean.ImportSys

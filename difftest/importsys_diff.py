@@ -235,6 +235,10 @@ SPEC_FNS = {"msinit", "mrfs", "modrepr", "builtin", "frozen"}
 def run_python(case):
     if case["fn"] == "deadlock":
         return run_deadlock(case)
+    if case["fn"] == "locks":
+        return run_locks(case)
+    if case["fn"] == "wvd":
+        return run_wvd(case)
     if case["fn"] in SPEC_FNS:
         return run_spec(case)
     if case["fn"] in PYC_FNS:
@@ -936,10 +940,409 @@ def gen_deadlock(rng):
             "cands": [owner() for _ in range(rng.choice([1, 1, 1, 2, 3]))]}
 
 
+# --- module locks and _WeakValueDictionary (ImportSys/Locks.lean) -------------------------
+
+import _thread
+import weakref
+
+LK_BIG = 10**12
+LK_NAMES = ["zq", "zq.a", "zr"]
+
+
+class Blocked(BaseException):
+    pass
+
+
+class LkCtx:
+    def __init__(self):
+        self.created = []   # weakrefs to every _ModuleLock made, in order
+        self.held = []      # the test's references (None once dropped)
+        self.keep = {}      # tid -> the _List the test made for it
+        self.dummies = []
+        self.blocked = None
+        self.me = _thread.get_ident()
+
+    def tid(self, k):
+        return self.me if k == 0 else LK_BIG + k
+
+    def enc_tid(self, t):
+        if t is None:
+            return None
+        return 0 if t == self.me else t - LK_BIG
+
+    def lidx(self, l):
+        for i, r in enumerate(self.created):
+            if r() is l:
+                return i
+        return -1
+
+    def fix(self, msg):
+        for i, r in enumerate(self.created):
+            o = r()
+            if o is not None:
+                msg = msg.replace(str(id(o)), f"<id {i}>")
+        for i, d in enumerate(self.dummies):
+            msg = msg.replace(str(id(d)), f"<did {i}>")
+        return msg
+
+    def snapshot(self):
+        held = []
+        for l in self.held:
+            held.append(None if l is None else
+                        [self.lidx(l), l.name, self.enc_tid(l.owner), len(l.count),
+                         len(l.waiters), l.wakeup.held])
+        ml = [[k, None if r() is None else self.lidx(r())] for k, r in _bs._module_locks.items()]
+        bo = _bs._blocking_on
+        bl = [[self.enc_tid(k), None if r() is None else [self.lidx(x) for x in r()]]
+              for k, r in bo.data.items()]
+        return {"held": held, "ml": ml, "bo": bl,
+                "pend": [self.enc_tid(k) for k in bo._pending_removals],
+                "iter": bool(bo._iterating), "imp": _imp.lock_held(),
+                "dummies": [d.count for d in self.dummies]}
+
+
+_LK = [None]
+
+
+class FakeWakeup:
+    """A `_thread.allocate_lock()` that reports a blocking wait instead of hanging."""
+
+    def __init__(self):
+        self.held = False
+
+    def acquire(self, blocking=True):
+        if not self.held:
+            self.held = True
+            return True
+        if not blocking:
+            return False
+        # Recorded here: an __exit__ on the way out may replace the Blocked exception.
+        _LK[0].blocked = _LK[0].snapshot()
+        raise Blocked()
+
+    def release(self):
+        if not self.held:
+            raise RuntimeError("release unlocked lock")
+        self.held = False
+
+
+_REAL_MODULE_LOCK = _bs._ModuleLock
+
+
+class _TLock(_REAL_MODULE_LOCK):
+    def __init__(self, name):
+        super().__init__(name)
+        _LK[0].created.append(weakref.ref(self))
+
+
+def lk_res(ctx, thunk):
+    try:
+        return {"ok": thunk()}
+    except Exception as e:  # noqa: BLE001
+        return {"exc": type(e).__name__, "msg": ctx.fix(str(e))}
+
+
+def lk_op(ctx, op):
+    k = op[0]
+    held = ctx.held
+    # A slot whose `get` never ran (its `mgr` failed to enter) or that was dropped: skip.
+    if k in ("acq", "rel", "locked", "repr", "hd", "own", "wake", "drop") and (
+            op[1] >= len(held) or held[op[1]] is None):
+        return {"ok": "skip"}
+    if k in ("dacq", "drel", "drepr", "dset") and op[1] >= len(ctx.dummies):
+        return {"ok": "skip"}
+    if k == "blk":
+        op = [k, op[1], [h for h in op[2] if h < len(held) and held[h] is not None]]
+    if k == "new":
+        held.append(_bs._ModuleLock(op[1]))
+        return {"ok": None}
+    if k == "get":
+        def g():
+            held.append(_bs._get_module_lock(op[1]))
+            return ctx.lidx(held[-1])
+        return lk_res(ctx, g)
+    if k == "drop":
+        held[op[1]] = None
+        return {"ok": None}
+    if k == "acq":
+        return lk_res(ctx, lambda: held[op[1]].acquire())
+    if k == "rel":
+        return lk_res(ctx, lambda: held[op[1]].release())
+    if k == "locked":
+        return lk_res(ctx, lambda: held[op[1]].locked())
+    if k == "repr":
+        return lk_res(ctx, lambda: ctx.fix(repr(held[op[1]])))
+    if k == "hd":
+        return lk_res(ctx, lambda: held[op[1]].has_deadlock())
+    if k == "own":
+        l = held[op[1]]
+        l.owner = ctx.tid(op[2])
+        l.count = [True] * op[3]
+        return {"ok": None}
+    if k == "wake":
+        l = held[op[1]]
+        l.wakeup.held = op[2]
+        l.waiters = [None] * op[3]
+        return {"ok": None}
+    if k == "blk":
+        lst = _bs._List(held[h] for h in op[2])
+        t = ctx.tid(op[1])
+        _bs._blocking_on.data[t] = _bs._blocking_on._KeyedRef(lst, t)
+        ctx.keep[op[1]] = lst
+        lst = None
+        return {"ok": None}
+    if k == "dropl":
+        del ctx.keep[op[1]]
+        return {"ok": None}
+    if k == "iter":
+        _bs._blocking_on._iterating = {1} if op[1] else set()
+        return {"ok": None}
+    if k == "pend":
+        _bs._blocking_on._pending_removals.append(ctx.tid(op[1]))
+        return {"ok": None}
+    if k == "llm":
+        return lk_res(ctx, lambda: _bs._lock_unlock_module(op[1]))
+    if k == "mgr":
+        def m():
+            with _bs._ModuleLockManager(op[1]):
+                inner = [lk_op(ctx, o) for o in op[2]]
+            return inner
+        return lk_res(ctx, m)
+    if k == "dnew":
+        ctx.dummies.append(_bs._DummyModuleLock(op[1]))
+        return {"ok": None}
+    if k == "dacq":
+        return lk_res(ctx, lambda: ctx.dummies[op[1]].acquire())
+    if k == "drel":
+        return lk_res(ctx, lambda: ctx.dummies[op[1]].release())
+    if k == "drepr":
+        return lk_res(ctx, lambda: ctx.fix(repr(ctx.dummies[op[1]])))
+    if k == "dset":
+        ctx.dummies[op[1]].count = op[2]
+        return {"ok": None}
+    if k == "ilce":
+        return lk_res(ctx, lambda: _bs._ImportLockContext().__enter__())
+    if k == "ilcx":
+        return lk_res(ctx, lambda: _bs._ImportLockContext().__exit__(None, None, None))
+    raise ValueError(op)
+
+
+def run_locks(case):
+    ctx = LkCtx()
+    _LK[0] = ctx
+    saved = (_bs._thread, _bs._ModuleLock, _bs._module_locks, _bs._blocking_on)
+    _bs._thread = types.SimpleNamespace(RLock=_thread.RLock, allocate_lock=FakeWakeup,
+                                        get_ident=_thread.get_ident)
+    _bs._ModuleLock = _TLock
+    _bs._module_locks = {}
+    _bs._blocking_on = _bs._WeakValueDictionary()
+    res = []
+    try:
+        try:
+            for op in case["ops"]:
+                r = lk_op(ctx, op)
+                if ctx.blocked is not None:
+                    break
+                res.append(r)
+        except Blocked:
+            pass
+        if ctx.blocked is not None:
+            return {"ok": {"res": res, "blocked": ctx.blocked}}
+        return {"ok": {"res": res, "end": ctx.snapshot()}}
+    finally:
+        while _imp.lock_held():
+            _imp.release_lock()
+        ctx.held.clear()
+        ctx.keep.clear()
+        (_bs._thread, _bs._ModuleLock, _bs._module_locks, _bs._blocking_on) = saved
+
+
+class WObj:
+    pass
+
+
+_WDFLT = object()
+
+
+def run_wvd(case):
+    w = _bs._WeakValueDictionary()
+    objs, made = [], []
+
+    def idx(o):
+        for i, r in enumerate(made):
+            if r() is o:
+                return i
+        return -1
+    res = []
+    for op in case["ops"]:
+        k = op[0]
+        try:
+            r = None
+            if k == "mk":
+                o = WObj()
+                objs.append(o)
+                made.append(weakref.ref(o))
+                o = None
+            elif k == "del":
+                objs[op[1]] = None
+            elif k == "sd":
+                r = idx(w.setdefault(op[1], None if op[2] is None else objs[op[2]]))
+            elif k == "get":
+                o = w.get(op[1], _WDFLT)
+                r = "dflt" if o is _WDFLT else idx(o)
+                o = None
+            elif k == "clear":
+                w.clear()
+            elif k == "commit":
+                w._commit_removals()
+            elif k == "iter":
+                w._iterating = {1} if op[1] else set()
+            elif k == "pend":
+                w._pending_removals.append(op[1])
+            res.append({"ok": r})
+        except Exception as e:  # noqa: BLE001
+            res.append({"exc": type(e).__name__, "msg": str(e)})
+    data = [[k, None if r() is None else idx(r())] for k, r in w.data.items()]
+    return {"ok": {"res": res, "data": data, "pend": list(w._pending_removals),
+                   "iter": bool(w._iterating)}}
+
+
+def gen_wvd(rng):
+    # Scope (Locks.lean): a live object is the value of at most one key, as in _blocking_on.
+    ops, live, val = [], [], {}
+    for _ in range(rng.randint(1, 14)):
+        alive = [i for i, a in enumerate(live) if a]
+        r = rng.random()
+        if 0.35 <= r < 0.6:
+            k = rng.randrange(4)
+            cur = val.get(k)
+            if cur is not None and live[cur]:
+                ops.append(["sd", k, rng.choice(alive + [None])])
+                continue
+            used = {v for kk, v in val.items() if kk != k and v is not None and live[v]}
+            cands = [i for i in alive if i not in used]
+            v = None if (rng.random() < 0.1 or not cands) else rng.choice(cands)
+            ops.append(["sd", k, v])
+            if v is not None:
+                val[k] = v
+            continue
+        if 0.8 <= r < 0.84:
+            val = {}
+        if r < 0.2 or not live:
+            ops.append(["mk"])
+            live.append(True)
+        elif r < 0.35:
+            if alive:
+                i = rng.choice(alive)
+                ops.append(["del", i])
+                live[i] = False
+        elif r < 0.8:
+            ops.append(["get", rng.randrange(4)])
+        elif r < 0.84:
+            ops.append(["clear"])
+        elif r < 0.88:
+            ops.append(["commit"])
+        elif r < 0.94:
+            ops.append(["iter", rng.random() < 0.5])
+        else:
+            ops.append(["pend", rng.randrange(4)])
+    return {"mod": "importsys", "fn": "wvd", "ops": ops}
+
+
+def gen_lk_ops(rng, st, depth):
+    ops = []
+    for _ in range(rng.randint(1, 7 if depth == 0 else 3)):
+        live = [i for i, a in enumerate(st["held"]) if a]
+        r = rng.random()
+        if r < 0.12 or not live:
+            ops.append(["get" if rng.random() < 0.8 else "new", rng.choice(LK_NAMES)])
+            st["held"].append(True)
+        elif r < 0.3:
+            ops.append(["acq", rng.choice(live)])
+        elif r < 0.42:
+            ops.append(["rel", rng.choice(live)])
+        elif r < 0.48:
+            h = rng.choice(live)
+            ops.append(["drop", h])
+            st["held"][h] = False
+        elif r < 0.57:
+            ops.append(["own", rng.choice(live), rng.choice([0, 1, 1, 2, 3]),
+                        rng.choice([0, 1, 1, 2])])
+        elif r < 0.6:
+            ops.append(["wake", rng.choice(live), rng.random() < 0.5, rng.choice([0, 0, 1, 2])])
+        elif r < 0.67:
+            free = [t for t in range(4) if t not in st["blk"]]
+            if free:
+                t = rng.choice(free)
+                ops.append(["blk", t, [rng.choice(live) for _ in range(rng.choice([0, 1, 1, 2]))]])
+                st["blk"].add(t)
+        elif r < 0.69:
+            if st["blk"]:
+                t = rng.choice(sorted(st["blk"]))
+                ops.append(["dropl", t])
+                st["blk"].discard(t)
+        elif r < 0.75:
+            ops.append(["llm", rng.choice(LK_NAMES)])
+        elif r < 0.8 and depth < 2:
+            ops.append(["mgr", rng.choice(LK_NAMES), gen_lk_ops(rng, st, depth + 1)])
+        elif r < 0.83:
+            ops.append([rng.choice(["hd", "locked", "repr"]), rng.choice(live)])
+        elif r < 0.85:
+            ops.append(["iter", rng.random() < 0.5])
+        elif r < 0.87:
+            ops.append(["pend", rng.randrange(4)])
+        elif r < 0.94:
+            if st["dum"] == 0 or rng.random() < 0.3:
+                ops.append(["dnew", rng.choice(LK_NAMES + ["it's"])])
+                st["dum"] += 1
+            else:
+                d = rng.randrange(st["dum"])
+                c = rng.random()
+                if c < 0.35:
+                    ops.append(["dacq", d])
+                elif c < 0.75:
+                    ops.append(["drel", d])
+                elif c < 0.85:
+                    ops.append(["drepr", d])
+                else:
+                    ops.append(["dset", d, rng.choice([-2, -1, 0, 1, 3])])
+        else:
+            ops.append([rng.choice(["ilce", "ilcx"])])
+    return ops
+
+
+def gen_locks(rng):
+    st = {"held": [], "blk": set(), "dum": 0}
+    pre = []
+    if rng.random() < 0.35:
+        # A wait chain: this thread owns lock 0; thread t_k owns lock k and waits for lock k-1
+        # (or for nothing at the end), then this thread asks for the last lock.
+        names = rng.sample(LK_NAMES, 3)
+        n = rng.choice([1, 1, 2])
+        pre += [["get", names[0]], ["acq", 0]]
+        st["held"].append(True)
+        for k in range(1, n + 1):
+            pre += [["get", names[k]], ["own", k, k, rng.choice([1, 2])]]
+            st["held"].append(True)
+            if rng.random() < 0.85:
+                pre.append(["blk", k, [k - 1] if rng.random() < 0.8 else [k - 1, 0]])
+                st["blk"].add(k)
+        last = rng.choice([["acq", n], ["llm", names[n]], ["hd", n],
+                           ["mgr", names[n], [["acq", 0]]]])
+        if rng.random() < 0.2:
+            pre.append(["iter", True])
+        if rng.random() < 0.2:
+            pre.append(["pend", rng.randrange(4)])
+        pre.append(last)
+    return {"mod": "importsys", "fn": "locks", "ops": pre + gen_lk_ops(rng, st, 0)}
+
+
 def gen_case(rng):
     r = rng.random()
     if r < 0.1:
         return gen_deadlock(rng)
+    if r < 0.2:
+        return gen_locks(rng) if rng.random() < 0.7 else gen_wvd(rng)
     if r < 0.3:
         return gen_spec(rng)
     if r < 0.45:

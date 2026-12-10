@@ -4,6 +4,7 @@ import PyLean.ImportSys.Deadlock
 import PyLean.ImportSys.SpecDiff
 import PyLean.ImportSys.PycDiff
 import PyLean.ImportSys.CacheDiff
+import PyLean.ImportSys.LocksDiff
 
 /-!
 Differential-testing handler for the import system (`"mod": "importsys"`). A case sets up
@@ -308,6 +309,7 @@ def runDeadlock (j : Json) : Except String Json := do
 
 def run (fn : String) (j : Json) : Except String Json := do
   if fn == "deadlock" then return ← runDeadlock j
+  if fn == "locks" || fn == "wvd" then return ← Locks.runLocks fn j
   if ["msinit", "mrfs", "modrepr", "builtin", "frozen"].contains fn then return ← Spec.runSpec fn j
   if ["pack", "unpack", "classify", "vts", "vhash", "tspyc", "hashpyc", "compile"].contains fn then
     return ← Pyc.runPyc fn j
