@@ -1432,6 +1432,23 @@ def gen_instances(rng):
     made = {o[1] for o in ops}
     for _ in range(rng.randint(5, 50)):
         i = rng.choice(sorted(made))
+        q = rng.random()
+        if q < 0.06:
+            # o.__getstate__(): _PyObject_IsInstanceDictEmpty, then PyObject_GenericGetDict.
+            ops.append(["i_state", i])
+            continue
+        if q < 0.18:
+            # A function object: its __dict__ is a tp_dictoffset slot, not a managed dict.
+            r2 = rng.random()
+            if r2 < 0.45:
+                ops.append(["x_set", nm(), v()])
+            elif r2 < 0.7:
+                ops.append(["x_del", nm()])
+            elif r2 < 0.9:
+                ops.append(["x_get", nm()])
+            else:
+                ops.append(["x_dict"])
+            continue
         r = rng.random()
         if r < 0.40:
             ops.append(["i_set", i, nm(), v()])
@@ -1567,6 +1584,10 @@ class Runner:
         self.names = [self.pool[i] for i in case.get("names", [])]
         self.C = type("C", (), {})
         self.objs = [None] * 3 if self.fn == "instances" else []
+
+        def f():
+            pass
+        self.f = f if self.fn == "instances" else None
         self.touched = [False] * 3
         self.unr = []
         POOL[0] = self.pool
@@ -1642,7 +1663,11 @@ class Runner:
                 insts.append([attrs, [self.Es(d.keys()), self.Es(d.values()), d.__sizeof__()]])
             else:
                 insts.append([attrs, None])
-        return [base, ods, pods, insts]
+        fd = None
+        if self.f is not None:
+            d = self.f.__dict__
+            fd = [self.Es(d.keys()), self.Es(d.values())]
+        return [base, ods, pods, insts, fd]
 
     def od_arg(self, a):
         t = a[0]
@@ -1761,6 +1786,13 @@ class Runner:
         elif name == "i_dict":
             o.__dict__
             self.touched[n] = True
+        elif name == "i_state":
+            r = o.__getstate__()
+            if r is None:
+                return None
+            assert r is o.__dict__
+            self.touched[n] = True
+            return [self.Es(r.keys()), self.Es(r.values()), r.__sizeof__()]
         elif name == "i_deldict":
             del o.__dict__
             self.touched[n] = False
@@ -2072,6 +2104,17 @@ class Runner:
             return self.step_odx(op)
         if name[:2] == "i_":
             return self.step_inst(op)
+        if name[:2] == "x_":
+            f = self.f
+            if name == "x_set":
+                setattr(f, P[op[1]], P[op[2]])
+            elif name == "x_del":
+                delattr(f, P[op[1]])
+            elif name == "x_get":
+                return self.E(getattr(f, P[op[1]]))
+            else:
+                f.__dict__
+            return None
         if name == "set":
             ds[op[1]][P[op[2]]] = P[op[3]]
             return None

@@ -1430,6 +1430,17 @@ dict-keys-version	proven	Objects/dictobject.c	get_next_dict_keys_version,_PyDict
 dict-insert-split-key	proven	Objects/dictobject.c	insert_split_key,split_keys_entry_added
 dict-index-switch	proven	Objects/dictobject.c	dictkeys_get_index,dictkeys_set_index
 dict-new-values	proven	Objects/dictobject.c	new_values,values_size_from_count
+dict-clone-combined-keys	proven	Objects/dictobject.c	clone_combined_dict_keys
+dict-new-keys-for-class	proven	Objects/dictobject.c	_PyDict_NewKeysForClass
+dict-new-keys-for-class-null	refuted	Objects/dictobject.c	_PyDict_NewKeysForClass
+dict-init-inline-values	proven	Objects/dictobject.c	_PyObject_InitInlineValues
+dict-materialize-managed	proven	Objects/dictobject.c	make_dict_from_instance_attributes,_PyObject_MaterializeManagedDict_LockHeld,_PyObject_MaterializeManagedDict,ensure_managed_dict
+dict-generic-get-dict	proven	Objects/dictobject.c	ensure_nonmanaged_dict,PyObject_GenericGetDict
+dict-instance-dict-empty	proven	Objects/dictobject.c	_PyObject_IsInstanceDictEmpty
+dict-setitem-lockheld	proven	Objects/dictobject.c	_PyDict_SetItem_LockHeld,_PyObjectDict_SetItem
+dict-try-get-instance-attr	proven	Objects/dictobject.c	_PyObject_TryGetInstanceAttribute
+dict-store-instance-attr	proven	Objects/dictobject.c	store_instance_attr_lock_held,store_instance_attr_dict,_PyObject_StoreInstanceAttribute
+dict-set-managed-dict	proven	Objects/dictobject.c	clear_inline_values,set_dict_inline_values,_PyObject_SetManagedDict,detach_dict_from_object,PyObject_ClearManagedDict,_PyDict_DetachFromObject
 longobj-normalize	proven	Objects/longobject.c	long_normalize
 longobj-from-stwodigits	proven	Objects/longobject.c	_PyLong_FromSTwoDigits,_PyLong_FromMedium,_PyLong_FromLarge,is_medium_int
 longobj-x-add	proven	Objects/longobject.c	x_add

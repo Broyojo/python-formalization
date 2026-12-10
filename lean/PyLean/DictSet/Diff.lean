@@ -1,7 +1,7 @@
 import PyLean.DiffCore
 import PyLean.DictSet.Objects
 import PyLean.DictSet.ODictPy
-import PyLean.DictSet.Managed
+import PyLean.DictSet.Managed315
 import PyLean.DictSet.Ops315
 import PyLean.DictSet.Views315
 import PyLean.DictSet.ViewOps315
@@ -54,6 +54,9 @@ structure St where
   touched : Array Bool := #[]
   nextDict : Nat := 1000
   names : List DObj := []
+  /-- The `__dict__` slot of the scenario's function object (`none` outside the instance scenarios):
+  `*_PyObject_ComputedDictPointer(f)`. -/
+  fslot : Option (Option DD) := none
   /-- The dict slot that a mutating `__eq__` acts on, when the test names one. -/
   tgt : Option Nat := none
   /-- The set slot that a mutating `__eq__` acts on. -/
@@ -1385,12 +1388,37 @@ def withI {α : Type} (st : St) (n : Nat) (m : IM DObj DObj α) : Py α × St :=
   (r, putObj st n s)
 
 /-- `object.__delattr__`: a `KeyError` from the dict becomes `AttributeError`
-(`_PyObject_GenericSetAttrWithDict`). -/
-def delAttrErr (st : St) (name : DObj) (r : Json × St) : Json × St :=
+(`_PyObject_GenericSetAttrWithDict`, `Objects/object.c:2100-2105`). -/
+def delAttrErrT (tp : String) (name : DObj) (r : Json × St) : Json × St :=
   match r.1.getObjVal? "exc" with
   | .ok (.str "KeyError") =>
-    (errJ (attributeError s!"'C' object has no attribute {name.reprStr}"), r.2)
+    (errJ (attributeError s!"'{tp}' object has no attribute {name.reprStr}"), r.2)
   | _ => r
+
+def delAttrErr (_st : St) (name : DObj) (r : Json × St) : Json × St := delAttrErrT "C" name r
+
+/-- Every allocation succeeds in the difftest. -/
+def mallocOk : Nat → Option (RawValuesBlock DObj) := fun _ => some { valid := true, slots := fun _ => none }
+
+/-- No string in the difftest is assumed to have its hash cached: `tp_hash` is asked. -/
+def noCache : DObj → Option Int := fun _ => none
+
+/-- The instance branch of `_PyObject_GenericGetAttrWithDict` (`Objects/object.c:1935-1975`), for a
+type with inline values and no descriptor of the name: an exact `str` name is read from valid inline
+values (`_PyObject_TryGetInstanceAttribute`), and otherwise the dict is materialized and read. -/
+def genericGetAttr315 (P : Proto DObj DD) (name : DObj) : IM DObj DObj (Option DObj) := fun s =>
+  let viaDict : IM DObj DObj (Option DObj) := fun s =>
+    match materializeManagedDict315 (.ok ()) s with
+    | (.error e, s') => (.error e, s')
+    | (.ok d, s') => ((pyDictGetItemRef P true name (refreshKeys s'.keys d)).1, s')
+  if P.isStr name then
+    match tryGetInstanceAttribute315 P noCache s name with
+    | .error e => (.error e, s)
+    | .ok (some r) => (.ok r, s)
+    | .ok none => viaDict s
+  else viaDict s
+
+def ensureDict315 : IM DObj DObj DD := ensureManagedDict315 true mallocOk (.ok ())
 
 def stepInst (st : St) (name : String) (a : Array Json) : Except String (Option (Json × St)) := do
   let n := (a[1]?.bind fun j => j.getNat?.toOption).getD 0
@@ -1399,27 +1427,43 @@ def stepInst (st : St) (name : String) (a : Array Json) : Except String (Option 
   let touch (st : St) : St := { st with touched := st.touched.set! n true }
   match name with
   | "i_new" =>
-    let (keys', inst) := initInlineValues st.keys
+    let (keys', inst) := initInlineValues315 st.keys
     return some (okJ Json.null, { st with
       keys := keys', insts := st.insts.set! n (some inst), touched := st.touched.set! n false })
   | "i_set" =>
-    return some (resJ unitJ (withI st n (storeInstanceAttribute P "C" (← k 2) (some (← k 3)))))
+    return some (resJ unitJ (withI st n
+      (storeInstanceAttribute315 P noCache mallocOk (.ok ()) "C" (← k 2) (some (← k 3)))))
   | "i_del" =>
     let nm ← k 2
-    let r := resJ unitJ (withI st n (storeInstanceAttribute P "C" nm none))
+    let r := resJ unitJ (withI st n (storeInstanceAttribute315 P noCache mallocOk (.ok ()) "C" nm none))
     return some (delAttrErr st nm r)
   | "i_get" =>
     let nm ← k 2
-    let (r, st') := withI st n (genericGetAttr P nm)
+    let (r, st') := withI st n (genericGetAttr315 P nm)
     match r with
     | .ok (some v) => return some (okJ (enc v), st')
     | .ok none => return some (errJ (attributeError s!"'C' object has no attribute {nm.reprStr}"), st')
     | .error e => return some (errJ e, st')
   | "i_dict" =>
-    return some (resJ (fun _ => Json.null) (withI (touch st) n ensureManagedDict))
+    return some (resJ (fun _ => Json.null) (withI (touch st) n ensureDict315))
+  | "i_state" =>
+    -- `o.__getstate__()`: `object_getstate_default` (`Objects/typeobject.c:7978-8003`), `None` when
+    -- `_PyObject_IsInstanceDictEmpty`, else `PyObject_GenericGetDict(o)` itself.
+    let s := objSt st n
+    if isInstanceDictEmpty315 (.managed true) s none then
+      return some (okJ Json.null, st)
+    else
+      match genericGetDict315 (.managed true) mallocOk (.ok ()) none s none with
+      | (.ok d, s', _) =>
+        let st' := touch (putObj st n s')
+        return some (okJ (encDict (refreshKeys st'.keys d)), st')
+      | (.error e, s', _) => return some (errJ e, putObj st n s')
   | "i_deldict" =>
-    let st' := putObj st n (setManagedDict (objSt st n) none)
-    return some (okJ Json.null, { st' with touched := st'.touched.set! n false })
+    let (r, s', _) := setManagedDict315 true mallocOk (objSt st n) none
+    let st' := putObj st n s'
+    match r with
+    | .ok () => return some (okJ Json.null, { st' with touched := st'.touched.set! n false })
+    | .error e => return some (errJ e, st')
   | "i_setdict" =>
     let ps ← (← arrOf (← arg a 2)).mapM fun p => do
       let q ← p.getArr?
@@ -1428,17 +1472,20 @@ def stepInst (st : St) (name : String) (a : Array Json) : Except String (Option 
     match dictFromItems P id ps with
     | .error e => return some (errJ e, st)
     | .ok d =>
-      let st' := putObj st n (setManagedDict (objSt st n) (some d))
-      return some (okJ Json.null, touch st')
+      let (r, s', _) := setManagedDict315 true mallocOk (objSt st n) (some d)
+      let st' := putObj st n s'
+      match r with
+      | .ok () => return some (okJ Json.null, touch st')
+      | .error e => return some (errJ e, st')
   | "i_copy" =>
     let (id, st) := fresh st
-    let (r, st') := withI (touch st) n ensureManagedDict
+    let (r, st') := withI (touch st) n ensureDict315
     match r with
     | .error e => return some (errJ e, st')
     | .ok d => return some (toDSlot2 st' (dictCopy P (refreshKeys st'.keys d) id false (.dict d)))
   | "i_d" =>
     -- A dict operation on `o.__dict__`: run the dict handler with the dict in a scratch slot.
-    let (r, st') := withI (touch st) n ensureManagedDict
+    let (r, st') := withI (touch st) n ensureDict315
     match r with
     | .error e => return some (errJ e, st')
     | .ok d =>
@@ -1456,6 +1503,39 @@ def stepInst (st : St) (name : String) (a : Array Json) : Except String (Option 
         return some (res, touch (putObj { st3 with ds := st3.ds.set! 2 st'.ds[2]! } n s'))
   | _ => return none
 
+/-- A function object `f`, whose `__dict__` is a slot (`tp_dictoffset`, no managed dict, not a heap
+type so no cached keys). `x_set`/`x_del` are `setattr`/`delattr` (`_PyObjectDict_SetItem`, a
+`KeyError` becoming `AttributeError`), `x_get` is `getattr` (the slot's dict, if any, read by
+`PyDict_GetItemRef`), `x_dict` is `f.__dict__` (`PyObject_GenericGetDict`). -/
+def stepFn (st : St) (name : String) (a : Array Json) : Except String (Option (Json × St)) := do
+  let k (i : Nat) : Except String DObj := do obj st (← arg a i)
+  let P := dProto
+  let slot := st.fslot.getD none
+  match name with
+  | "x_set" | "x_del" =>
+    let nm ← k 1
+    let value ← if name == "x_set" then pure (some (← k 2)) else pure none
+    let (r, slot') := objectDictSetItem315 P mallocOk (.ok ()) st.nextDict none slot nm value
+    let st' := { st with fslot := some slot',
+                         nextDict := if slot.isSome then st.nextDict else st.nextDict + 1 }
+    return some (delAttrErrT "function" nm (enc1 unitJ r, st'))
+  | "x_get" =>
+    let nm ← k 1
+    let miss := errJ (attributeError s!"'function' object has no attribute {nm.reprStr}")
+    match slot with
+    | none => return some (miss, st)
+    | some d =>
+      let (r, d') := pyDictGetItemRef P true nm d
+      let st' := { st with fslot := some (some d') }
+      match r with
+      | .ok (some v) => return some (okJ (enc v), st')
+      | .ok none => return some (miss, st')
+      | .error e => return some (errJ e, st')
+  | "x_dict" =>
+    let (r, s', slot') := genericGetDict315 .slot mallocOk (.ok ()) none (objSt st 0) slot
+    return some (enc1 (fun _ => Json.null) r, { st with fslot := some slot', nextDict := s'.nextDict })
+  | _ => return none
+
 def step (st : St) (op : Json) : Except String (Json × St) := do
   let a ← op.getArr?
   let name ← (← arg a 0).getStr?
@@ -1468,6 +1548,7 @@ def step (st : St) (op : Json) : Except String (Json × St) := do
   if let some r := ← stepOD st name a then return r
   if let some r := ← stepPOD st name a then return r
   if let some r := ← stepInst st name a then return r
+  if let some r := ← stepFn st name a then return r
   throw s!"unknown op {name}"
 
 /-- `[__sizeof__, dict.keys(od), list(od)]`. `list(od)` can rebuild `od_fast_nodes`, so the
@@ -1491,13 +1572,13 @@ def digestInst (st : St) (n : Nat) : Except String (Json × St) := do
     let mut attrs : Array Json := #[]
     -- `getattr` may materialize a dict, so the state is threaded.
     for nm in st.names do
-      let (r, st') := withI st n (genericGetAttr dProto nm)
+      let (r, st') := withI st n (genericGetAttr315 dProto nm)
       st := st'
       attrs := attrs.push (match r with
         | .ok (some v) => enc v
         | _ => Json.null)
     if st.touched[n]! then
-      let (r, st') := withI st n ensureManagedDict
+      let (r, st') := withI st n ensureDict315
       match r with
       | .ok d => return (Json.arr #[Json.arr attrs, encDict (refreshKeys st'.keys d)], st')
       | .error _ => throw "digest"
@@ -1517,7 +1598,11 @@ def digest (st : St) : Except String (Json × St) := do
     insts := insts.push j
   -- A copy of a split dict shares the class's keys, which may have moved on.
   let base := digestBase { st with ds := st.ds.map (refreshKeys st.keys) }
-  return (Json.arr #[base, Json.arr ods, Json.arr (st.pods.map digestPOD), Json.arr insts], st)
+  let fd := match st.fslot with
+    | none => Json.null
+    | some none => Json.arr #[encs [], encs []]
+    | some (some d) => Json.arr #[encs (dictKeysList d), encs (dictValuesList d)]
+  return (Json.arr #[base, Json.arr ods, Json.arr (st.pods.map digestPOD), Json.arr insts, fd], st)
 
 /-- A crash ends the scenario, as it does the process. -/
 def isCrash (r : Json) : Bool :=
@@ -1544,7 +1629,7 @@ def initSt (pool : Array DObj) (names : List DObj) : St :=
     ss := #[{ ident := 11 }, { ident := 12 }, { ident := 13 }]
     its := #[none, none, none, none]
     next := 100
-    keys := dictNewKeysForClass dProto [] }
+    keys := newClassKeys0 }
 
 def run (fn : String) (j : Json) : Except String Json := do
   let poolJ ← arrOf (← field j "pool")
@@ -1586,7 +1671,8 @@ def run (fn : String) (j : Json) : Except String Json := do
     let st := { st with
       names
       insts := #[none, none, none]
-      touched := #[false, false, false] }
+      touched := #[false, false, false]
+      fslot := some none }
     return okJ (Json.arr (← runOps st))
   | _ => throw s!"unknown fn {fn}"
 

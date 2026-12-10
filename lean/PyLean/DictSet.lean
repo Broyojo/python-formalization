@@ -38,6 +38,7 @@ import PyLean.DictSet.DelItemIf315
 import PyLean.DictSet.StringApi315
 import PyLean.DictSet.KnownHash315
 import PyLean.DictSet.Api315
+import PyLean.DictSet.Managed315Props
 import PyLean.DictSet.NewDict315
 import PyLean.DictSet.ViewNew315
 import PyLean.DictSet.KeysLookup315
@@ -1115,7 +1116,58 @@ def entries : List Entry := [
   { id := "dict-new-values", pyFile := "Objects/dictobject.c", pyFns := ["new_values", "values_size_from_count"]
     statement := "For every allocator and capacity: new_values asks PyMem_Malloc for exactly values_size_from_count(size) bytes and answers NULL when that allocation fails; otherwise it answers that block with capacity size (size < 256, the assert), no insertion order, not embedded, and the slots and the valid byte left as the block held them (this body does not initialise them; new_dict_with_shared_keys sets the slots to NULL). For a capacity 1 <= count <= 120 (the asserts), values_size_from_count is (count + 1) pointers followed by a suffix rounded up to a pointer multiple that holds the count one-byte insertion-order entries: at least count bytes, fewer than count + 8, under 128."
     source := "dictobject.c:866-891, :975-982; Include/internal/pycore_dict.h:257-263; Include/pymacro.h _Py_SIZE_ROUND_UP", status := .proven
-    prop := ``NewValuesSpec, thm := some ``newValuesSpec_proven }
+    prop := ``NewValuesSpec, thm := some ``newValuesSpec_proven },
+  { id := "dict-clone-combined-keys", pyFile := "Objects/dictobject.c", pyFns := ["clone_combined_dict_keys"]
+    statement := "For every allocator, identity and keys object: clone_combined_dict_keys asks PyMem_Malloc for exactly _PyDict_KeysSize bytes and is MemoryError when that fails; otherwise the clone is the keys object (size, kind, dk_usable, index table, entries) under a new identity with dk_version 0, so the next version handed out for it is never the original's while the counter is above it; it is the keys object of dict.copy's fast path."
+    source := "comment at dictobject.c:1007-1009 ('The keys version must be unique per keys object'); dictobject.c:987-1050", status := .proven
+    prop := ``CloneKeysSpec, thm := some ``cloneKeysSpec_proven },
+  { id := "dict-new-keys-for-class", pyFile := "Objects/dictobject.c", pyFns := ["_PyDict_NewKeysForClass"]
+    statement := "For every key protocol, hash cache and __static_attributes__: when new_keys_object fails and no attribute is an exact str with a cached hash, the answer is NULL with no exception; when it succeeds, for an honest protocol, the keys are well-formed shared keys (SharedOK) whose every entry is a static attribute that is an exact str with a cached hash, and every such attribute is in them unless they are full."
+    source := "comment at dictobject.c:7229-7230; Doc/reference/datamodel.rst __static_attributes__; dictobject.c:7231-7259", status := .proven
+    prop := ``NewKeysForClassSpec, thm := some ``newKeysForClassSpec_proven },
+  { id := "dict-new-keys-for-class-null", pyFile := "Objects/dictobject.c", pyFns := ["_PyDict_NewKeysForClass"]
+    statement := "_PyDict_NewKeysForClass never crashes, whatever the allocator does."
+    source := "invariant (no crash); comment at dictobject.c:7229-7230 ('Returns NULL if cannot allocate a new PyDictKeysObject')", status := .refuted
+    prop := ``NewKeysForClassNoCrash, thm := some ``newKeysForClassNoCrash_refuted
+    bug := some "dictset-newkeysforclass-null-keys"
+    notes := "When new_keys_object fails, keys is NULL but the __static_attributes__ loop still runs; the first exact str with a cached hash reaches insert_split_key(NULL, ...). Known: gh-153182 (closed); main rewrote the function to return early." },
+  { id := "dict-init-inline-values", pyFile := "Objects/dictobject.c", pyFns := ["_PyObject_InitInlineValues"]
+    statement := "For every shared keys object: the keys give up one usable slot while more than one is left and are otherwise unchanged; the instance has no dict and valid, embedded inline values in no order, every slot NULL, with exactly shared_keys_usable_size of the keys afterwards slots (below 256); its __dict__ counts as empty."
+    source := "dictobject.c:7261-7295", status := .proven
+    prop := ``InitInlineSpec, thm := some ``initInlineSpec_proven },
+  { id := "dict-materialize-managed", pyFile := "Objects/dictobject.c",
+    pyFns := ["make_dict_from_instance_attributes", "_PyObject_MaterializeManagedDict_LockHeld",
+      "_PyObject_MaterializeManagedDict", "ensure_managed_dict"]
+    statement := "For every allocation outcome and instance state: an attached dict is the answer, nothing changing; with none and valid inline values, a failed allocation is the error with the pointer NULL, and otherwise the dict holds the instance's own inline values and the shared keys with ma_used the number of attributes, a well-formed split dict, published, the same dict answered next time; with invalid inline values materializing gives an empty PyDict_New() and ensure_managed_dict new_dict_with_shared_keys, which asks for values_size_from_count(shared_keys_usable_size) bytes (MemoryError) and then the object, and gives an empty split dict with every slot NULL."
+    source := "Doc/reference/datamodel.rst object.__dict__; dictobject.c:970-984, :7297-7358, :7994-8024; difftest: o.__dict__, vars, copies and dict operations on it, o.__getstate__()", status := .proven
+    prop := ``MaterializeSpec, thm := some ``materializeSpec_proven },
+  { id := "dict-generic-get-dict", pyFile := "Objects/dictobject.c", pyFns := ["ensure_nonmanaged_dict", "PyObject_GenericGetDict"]
+    statement := "For every allocation outcome and object: PyObject_GenericGetDict is ensure_managed_dict for a managed dict; AttributeError('This object has no __dict__') with nothing changed when there is no __dict__ slot; otherwise the slot's dict, or a new one published in it (PyDict_New(), an empty dict, without cached keys; new_dict_with_shared_keys with them), a failure leaving the slot NULL."
+    source := "dictobject.c:8026-8074; difftest: a function object's __dict__", status := .proven
+    prop := ``GenericGetDictSpec, thm := some ``genericGetDictSpec_proven },
+  { id := "dict-instance-dict-empty", pyFile := "Objects/dictobject.c", pyFns := ["_PyObject_IsInstanceDictEmpty"]
+    statement := "For every object state: no __dict__ slot is empty; a dict (managed or in the slot) is empty when ma_used is 0, no dict being empty; valid inline values well formed with n attributes are empty exactly when n = 0, which is when the dict they would materialize is empty."
+    source := "Objects/typeobject.c:7991-7999 (object.__getstate__ gives None for an empty instance dict); dictobject.c:7669-7701; difftest: o.__getstate__()", status := .proven
+    prop := ``IsInstanceDictEmptySpec, thm := some ``isInstanceDictEmptySpec_proven },
+  { id := "dict-setitem-lockheld", pyFile := "Objects/dictobject.c", pyFns := ["_PyDict_SetItem_LockHeld", "_PyObjectDict_SetItem"]
+    statement := "For every key protocol and object: _PyDict_SetItem_LockHeld refuses a non-dict with SystemError and a frozendict with TypeError (item deletion / item assignment) before hashing; on a dict a store is PyDict_SetItem and a deletion PyDict_DelItem exactly, so on a well-formed split dict with an honest protocol a store does assocSet (or MemoryError for a table too big) and a deletion assocDel, a missing key raising KeyError with the dict unchanged; _PyObjectDict_SetItem stores into the slot's dict, made first by ensure_nonmanaged_dict, whose failure is the answer."
+    source := "dictobject.c:7360-7388, :8076-8094; difftest: setattr/delattr on a function object", status := .proven
+    prop := ``SetItemLockHeldSpec, thm := some ``setItemLockHeldSpec_proven },
+  { id := "dict-try-get-instance-attr", pyFile := "Objects/dictobject.c", pyFns := ["_PyObject_TryGetInstanceAttribute"]
+    statement := "For every key protocol, hash cache and instance state: invalid inline values answer 'look in the dict'; for valid ones, an honest protocol, an exact str name and well-placed split keys, the answer is the slot under the shared key equal to the name (NULL: absent), or absent when no shared key equals it."
+    source := "comment at dictobject.c:7588-7589 ('Attempts to get an instance attribute from the inline values'); dictobject.c:7589-7667; difftest: getattr", status := .proven
+    prop := ``TryGetSpec, thm := some ``tryGetSpec_proven },
+  { id := "dict-store-instance-attr", pyFile := "Objects/dictobject.c",
+    pyFns := ["store_instance_attr_lock_held", "store_instance_attr_dict", "_PyObject_StoreInstanceAttribute"]
+    statement := "For every key protocol, hash cache, allocation outcome and instance state, branch by branch: invalid inline values send the store to the dict (attached, or made by PyObject_GenericGetDict, whose failure is the answer); a dict not on the inline values gets _PyDict_SetItem_LockHeld; a name not an exact str, with no dict, goes into a dict made from the inline values that is published only if the store succeeds. For an honest protocol and an exact str name on valid inline values with well-formed shared keys and at least shared_keys_usable_size slots, where the keys hold the name or have room: setattr succeeds, the values stay valid and the inline read then answers the value; delattr of a name with no value raises AttributeError('<type>' object has no attribute '<name>')."
+    source := "Doc/library/functions.rst setattr/getattr ('setattr(x, \"foobar\", 123) is equivalent to x.foobar = 123'); dictobject.c:7390-7555; difftest: setattr, delattr, getattr on instances", status := .proven
+    prop := ``StoreInstanceSpec, thm := some ``storeInstanceSpec_proven },
+  { id := "dict-set-managed-dict", pyFile := "Objects/dictobject.c",
+    pyFns := ["clear_inline_values", "set_dict_inline_values", "_PyObject_SetManagedDict", "detach_dict_from_object",
+      "PyObject_ClearManagedDict", "_PyDict_DetachFromObject"]
+    statement := "For every allocator, instance state and new dict: without inline values the pointer is replaced or cleared; with no dict yet the new one is published and valid inline values become invalid with every slot NULL; a dict not on the inline values is replaced unchanged; the dict on them is detached first: if copy_values cannot allocate values_size_from_count(capacity), o.__dict__ = new raises MemoryError with nothing changed and freeing reports an unraisable MemoryError and empties that dict; otherwise the old dict keeps every slot and the insertion order in a non-embedded copy, the inline values are invalidated and cleared, and the pointer holds the new dict or NULL."
+    source := "Doc/reference/datamodel.rst object.__dict__; Doc/c-api/object.rst PyObject_ClearManagedDict; dictobject.c:7728-7750, :7827-7992; difftest: o.__dict__ = {...}, del o.__dict__", status := .proven
+    prop := ``SetManagedDictSpec, thm := some ``setManagedDictSpec_proven }
 ]
 
 end PyLean.DictSet

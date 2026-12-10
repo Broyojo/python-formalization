@@ -1,0 +1,72 @@
+id: dictset-newkeysforclass-null-keys
+title: "dict: _PyDict_NewKeysForClass passes NULL keys to insert_split_key when allocation fails (known, fixed on main)"
+priority: P3
+kind: crash
+module: dictset
+files: [Objects/dictobject.c, Objects/typeobject.c]
+functions: ["_PyDict_NewKeysForClass", "insert_split_key"]
+summary: |
+  _PyDict_NewKeysForClass (Objects/dictobject.c:7231-7259) clears the error when
+  new_keys_object fails and goes on with keys == NULL. The __static_attributes__ loop
+  still runs, and the first attribute that is an exact str with a cached hash reaches
+  insert_split_key(NULL, key, hash), which dereferences NULL (dictobject.c:1927).
+  Creating a class whose __static_attributes__ holds such a str segfaults when that one
+  allocation fails. With a non-str attribute, or with no cached hash, the NULL is returned
+  as the comment at :7229-7230 says. This is already known upstream as gh-153182, closed,
+  and main restructured the function to return NULL early (PR #152914, gh-150490); 3.15.2
+  still has it. Recorded for the Lean refutation only; nothing to file.
+likelihood: |
+  Needs an allocation failure at exactly that point while a class is created. Low.
+maybe_intended: |
+  No: the comment says the function returns NULL on failure, and main fixed it.
+reproducer: |
+  import subprocess, sys
+  code = r"""
+  import sys, resource
+  resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+  import _testcapi
+  key = 'attr_x'
+  hash(key)
+  ns = {'__static_attributes__': (key,)}
+  N = int(sys.argv[1])
+  _testcapi.set_nomemory(N, N + 1)
+  try:
+      type('C', (), ns)
+  except MemoryError:
+      pass
+  _testcapi.remove_mem_hooks()
+  print('ok', flush=True)
+  """
+  crashed = []
+  for n in range(0, 40):
+      r = subprocess.run([sys.executable, '-I', '-c', code, str(n)], capture_output=True, text=True)
+      if r.returncode < 0:
+          crashed.append((n, r.returncode))
+  print('crashes (N, signal):', crashed)
+  if any(rc == -11 for _, rc in crashed):
+      print('REPRODUCED dictset-newkeysforclass-null-keys')
+expected: |
+  type() raises MemoryError or succeeds without shared keys; no crash.
+observed: |
+  python3 3.15.2: SIGSEGV (-11) for N = 4 and 5; addr2line: insert_split_key
+  (dictobject.c:1927) <- _PyDict_NewKeysForClass (:7251) <- type_ready_managed_dict
+  (typeobject.c:9536). With __static_attributes__ = (1,) no crash. REPRODUCED.
+  main (vendor/cpython-main/python.exe, 3.16.0a2+dev c76d734): no crash for any N in 0..39. Not reproduced (fixed).
+promised_by: |
+  Comment at Objects/dictobject.c:7229-7230: "Returns NULL if cannot allocate a new
+  PyDictKeysObject, but does not set an error". Invariant: no crash.
+cause: |
+  Objects/dictobject.c:7234-7237 leaves keys NULL after PyErr_Clear(); :7244-7256 then
+  loops over __static_attributes__ and calls insert_split_key(keys, ...) at :7251 without
+  checking keys.
+possible_fix: |
+  Return NULL right after PyErr_Clear() (what main does).
+duplicates:
+  issues:
+    - {number: 153182, state: closed, relation: "duplicate; fixed on main"}
+    - {number: 150490, state: closed, relation: "main's restructuring (PR #152914)"}
+  queries: ["NewKeysForClass", "insert_split_key NULL", "static_attributes memory crash"]
+  bugforge: "no match in vendor/bugforge-results/README.md"
+lean:
+  property: PyLean.DictSet.NewKeysForClassNoCrash
+  theorem: PyLean.DictSet.newKeysForClassNoCrash_refuted

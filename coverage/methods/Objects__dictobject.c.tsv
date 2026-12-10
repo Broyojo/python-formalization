@@ -29,7 +29,7 @@ Objects/dictobject.c	936	946	new_dict	new_dict(PyDictKeysObject *keys, PyDictVal
 Objects/dictobject.c	950	960	new_dict_untracked	new_dict_untracked(PyDictKeysObject *keys, PyDictValues *values, Py_ssize_t used, int free_values_on_failure)	modelled	dict-new-body	
 Objects/dictobject.c	964	969	new_frozendict_untracked	new_frozendict_untracked(PyDictKeysObject *keys, PyDictValues *values, Py_ssize_t used, int free_values_on_failure)	modelled	dict-new-body	
 Objects/dictobject.c	972	984	new_dict_with_shared_keys	new_dict_with_shared_keys(PyDictKeysObject *keys)	modelled	dict-split-fresh	
-Objects/dictobject.c	988	1050	clone_combined_dict_keys	clone_combined_dict_keys(PyDictObject *orig)	todo		changed-in-3.15: the C body is reference counting and allocation failure; the model is a copy with a new ident
+Objects/dictobject.c	988	1050	clone_combined_dict_keys	clone_combined_dict_keys(PyDictObject *orig)	modelled	dict-clone-combined-keys	
 Objects/dictobject.c	1053	1057	PyDict_New	PyDict_New(void)	modelled	dict-new-body	
 Objects/dictobject.c	1061	1079	lookdict_index	lookdict_index(PyDictKeysObject *k, Py_hash_t hash, Py_ssize_t index)	modelled	dict-delitem-refines	
 Objects/dictobject.c	1082	1123	do_lookup	do_lookup(PyDictObject *mp, PyDictKeysObject *dk, PyObject *key, Py_hash_t hash, int (*check_lookup)(PyDictObject *, PyDictKeysObject *, void *, Py_ssize_t ix, PyObject *key, Py_hash_t))	modelled	dict-do-lookup-body,dict-lookup-found,dict-lookup-index-valid,dict-lookup-missing,dict-lookup-no-mutate	
@@ -243,32 +243,32 @@ Objects/dictobject.c	7129	7136	dictitems_reversed	dictitems_reversed(PyObject *s
 Objects/dictobject.c	7141	7148	dictvalues_iter	dictvalues_iter(PyObject *self)	modelled	dict-view-iter-order	
 Objects/dictobject.c	7212	7216	dict_values_impl	dict_values_impl(PyDictObject *self) /*[clinic end generated code: output=ce9f2e9e8a959dd4 input=b46944f85493b230]*/	modelled	dict-view-new	
 Objects/dictobject.c	7219	7226	dictvalues_reversed	dictvalues_reversed(PyObject *self, PyObject *Py_UNUSED(ignored))	modelled	dict-view-iter-order	
-Objects/dictobject.c	7232	7259	_PyDict_NewKeysForClass	_PyDict_NewKeysForClass(PyHeapTypeObject *cls)	todo		changed-in-3.15:
-Objects/dictobject.c	7262	7295	_PyObject_InitInlineValues	_PyObject_InitInlineValues(PyObject *obj, PyTypeObject *tp)	todo		
-Objects/dictobject.c	7298	7311	make_dict_from_instance_attributes	make_dict_from_instance_attributes(PyDictKeysObject *keys, PyDictValues *values)	todo		changed-in-3.15:
-Objects/dictobject.c	7314	7332	_PyObject_MaterializeManagedDict_LockHeld	_PyObject_MaterializeManagedDict_LockHeld(PyObject *obj)	todo		changed-in-3.15:
-Objects/dictobject.c	7335	7358	_PyObject_MaterializeManagedDict	_PyObject_MaterializeManagedDict(PyObject *obj)	todo		
-Objects/dictobject.c	7361	7388	_PyDict_SetItem_LockHeld	_PyDict_SetItem_LockHeld(PyDictObject *dict, PyObject *name, PyObject *value)	todo		changed-in-3.15:
-Objects/dictobject.c	7394	7489	store_instance_attr_lock_held	store_instance_attr_lock_held(PyObject *obj, PyDictValues *values, PyObject *name, PyObject *value)	todo		changed-in-3.15:
-Objects/dictobject.c	7492	7505	store_instance_attr_dict	store_instance_attr_dict(PyObject *obj, PyDictObject *dict, PyObject *name, PyObject *value)	todo		
-Objects/dictobject.c	7508	7555	_PyObject_StoreInstanceAttribute	_PyObject_StoreInstanceAttribute(PyObject *obj, PyObject *name, PyObject *value)	todo		
+Objects/dictobject.c	7232	7259	_PyDict_NewKeysForClass	_PyDict_NewKeysForClass(PyHeapTypeObject *cls)	modelled	dict-new-keys-for-class,dict-new-keys-for-class-null	
+Objects/dictobject.c	7262	7295	_PyObject_InitInlineValues	_PyObject_InitInlineValues(PyObject *obj, PyTypeObject *tp)	modelled	dict-init-inline-values	
+Objects/dictobject.c	7298	7311	make_dict_from_instance_attributes	make_dict_from_instance_attributes(PyDictKeysObject *keys, PyDictValues *values)	modelled	dict-materialize-managed	
+Objects/dictobject.c	7314	7332	_PyObject_MaterializeManagedDict_LockHeld	_PyObject_MaterializeManagedDict_LockHeld(PyObject *obj)	modelled	dict-materialize-managed	
+Objects/dictobject.c	7335	7358	_PyObject_MaterializeManagedDict	_PyObject_MaterializeManagedDict(PyObject *obj)	modelled	dict-materialize-managed	
+Objects/dictobject.c	7361	7388	_PyDict_SetItem_LockHeld	_PyDict_SetItem_LockHeld(PyDictObject *dict, PyObject *name, PyObject *value)	modelled	dict-setitem-lockheld	
+Objects/dictobject.c	7394	7489	store_instance_attr_lock_held	store_instance_attr_lock_held(PyObject *obj, PyDictValues *values, PyObject *name, PyObject *value)	modelled	dict-store-instance-attr	
+Objects/dictobject.c	7492	7505	store_instance_attr_dict	store_instance_attr_dict(PyObject *obj, PyDictObject *dict, PyObject *name, PyObject *value)	modelled	dict-store-instance-attr	
+Objects/dictobject.c	7508	7555	_PyObject_StoreInstanceAttribute	_PyObject_StoreInstanceAttribute(PyObject *obj, PyObject *name, PyObject *value)	modelled	dict-store-instance-attr	
 Objects/dictobject.c	7562	7585	_PyObject_ManagedDictValidityCheck	_PyObject_ManagedDictValidityCheck(PyObject *obj)	excluded		no-behaviour: inside #if 0, not compiled
-Objects/dictobject.c	7591	7667	_PyObject_TryGetInstanceAttribute	_PyObject_TryGetInstanceAttribute(PyObject *obj, PyObject *name, PyObject **attr)	todo		
-Objects/dictobject.c	7670	7701	_PyObject_IsInstanceDictEmpty	_PyObject_IsInstanceDictEmpty(PyObject *obj)	todo		changed-in-3.15:
+Objects/dictobject.c	7591	7667	_PyObject_TryGetInstanceAttribute	_PyObject_TryGetInstanceAttribute(PyObject *obj, PyObject *name, PyObject **attr)	modelled	dict-try-get-instance-attr	
+Objects/dictobject.c	7670	7701	_PyObject_IsInstanceDictEmpty	_PyObject_IsInstanceDictEmpty(PyObject *obj)	modelled	dict-instance-dict-empty	
 Objects/dictobject.c	7704	7726	PyObject_VisitManagedDict	PyObject_VisitManagedDict(PyObject *obj, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal or GC clear hook, no effect on the object's Python-level behaviour
-Objects/dictobject.c	7729	7737	clear_inline_values	clear_inline_values(PyDictValues *values)	todo		
-Objects/dictobject.c	7740	7750	set_dict_inline_values	set_dict_inline_values(PyObject *obj, PyDictObject *new_dict)	todo		
+Objects/dictobject.c	7729	7737	clear_inline_values	clear_inline_values(PyDictValues *values)	modelled	dict-set-managed-dict	
+Objects/dictobject.c	7740	7750	set_dict_inline_values	set_dict_inline_values(PyObject *obj, PyDictObject *new_dict)	modelled	dict-set-managed-dict	
 Objects/dictobject.c	7758	7788	try_set_dict_inline_only_or_other_dict	try_set_dict_inline_only_or_other_dict(PyObject *obj, PyObject *new_dict, PyDictObject **cur_dict)	excluded		platform: free-threaded build only (Py_GIL_DISABLED); the GIL build the model covers has no such code
 Objects/dictobject.c	7794	7812	replace_dict_probably_inline_materialized	replace_dict_probably_inline_materialized(PyObject *obj, PyDictObject *inline_dict, PyDictObject *cur_dict, PyObject *new_dict)	excluded		platform: free-threaded build only (Py_GIL_DISABLED); the GIL build the model covers has no such code
 Objects/dictobject.c	7817	7825	decref_maybe_delay	decref_maybe_delay(PyObject *obj, bool delay)	excluded		no-behaviour: chooses delayed or immediate decref
-Objects/dictobject.c	7828	7907	_PyObject_SetManagedDict	_PyObject_SetManagedDict(PyObject *obj, PyObject *new_dict)	todo		
-Objects/dictobject.c	7910	7939	detach_dict_from_object	detach_dict_from_object(PyDictObject *mp, PyObject *obj)	todo		
-Objects/dictobject.c	7943	7984	PyObject_ClearManagedDict	PyObject_ClearManagedDict(PyObject *obj)	todo		changed-in-3.15:
-Objects/dictobject.c	7987	7992	_PyDict_DetachFromObject	_PyDict_DetachFromObject(PyDictObject *mp, PyObject *obj)	todo		
-Objects/dictobject.c	7995	8024	ensure_managed_dict	ensure_managed_dict(PyObject *obj)	todo		changed-in-3.15:
-Objects/dictobject.c	8027	8055	ensure_nonmanaged_dict	ensure_nonmanaged_dict(PyObject *obj, PyObject **dictptr)	todo		changed-in-3.15:
-Objects/dictobject.c	8058	8074	PyObject_GenericGetDict	PyObject_GenericGetDict(PyObject *obj, void *context)	todo		
-Objects/dictobject.c	8077	8094	_PyObjectDict_SetItem	_PyObjectDict_SetItem(PyTypeObject *tp, PyObject *obj, PyObject **dictptr, PyObject *key, PyObject *value)	todo		
+Objects/dictobject.c	7828	7907	_PyObject_SetManagedDict	_PyObject_SetManagedDict(PyObject *obj, PyObject *new_dict)	modelled	dict-set-managed-dict	
+Objects/dictobject.c	7910	7939	detach_dict_from_object	detach_dict_from_object(PyDictObject *mp, PyObject *obj)	modelled	dict-set-managed-dict	
+Objects/dictobject.c	7943	7984	PyObject_ClearManagedDict	PyObject_ClearManagedDict(PyObject *obj)	modelled	dict-set-managed-dict	
+Objects/dictobject.c	7987	7992	_PyDict_DetachFromObject	_PyDict_DetachFromObject(PyDictObject *mp, PyObject *obj)	modelled	dict-set-managed-dict	
+Objects/dictobject.c	7995	8024	ensure_managed_dict	ensure_managed_dict(PyObject *obj)	modelled	dict-materialize-managed	
+Objects/dictobject.c	8027	8055	ensure_nonmanaged_dict	ensure_nonmanaged_dict(PyObject *obj, PyObject **dictptr)	modelled	dict-generic-get-dict	
+Objects/dictobject.c	8058	8074	PyObject_GenericGetDict	PyObject_GenericGetDict(PyObject *obj, void *context)	modelled	dict-generic-get-dict	
+Objects/dictobject.c	8077	8094	_PyObjectDict_SetItem	_PyObjectDict_SetItem(PyTypeObject *tp, PyObject *obj, PyObject **dictptr, PyObject *key, PyObject *value)	modelled	dict-setitem-lockheld	
 Objects/dictobject.c	8097	8100	_PyDictKeys_DecRef	_PyDictKeys_DecRef(PyDictKeysObject *keys)	excluded		no-behaviour: reference counting of the keys object, no Python-visible effect
 Objects/dictobject.c	8103	8122	get_next_dict_keys_version	get_next_dict_keys_version(PyInterpreterState *interp)	modelled	dict-keys-version	
 Objects/dictobject.c	8127	8137	_PyDictKeys_GetVersionForCurrentState	_PyDictKeys_GetVersionForCurrentState(PyInterpreterState *interp, PyDictKeysObject *dictkeys)	modelled	dict-keys-version	
