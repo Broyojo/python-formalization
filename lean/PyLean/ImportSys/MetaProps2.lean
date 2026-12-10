@@ -473,7 +473,8 @@ substring of `self.lower()` (7), another `TypeError` (8); `in_`: `str(other)` ra
 `self.lower()` (11), `ValueError('substring not found')` when absent (12).
 `Message.__getitem__`: the parent lookup raising (13), `None` is `KeyError(item)` (14), a value as
 it is (15). `Message.json`: a multiple-use key (case-insensitively) reads `get_all` (16), another
-`self[key]` (17); the stored key is lower-cased with `-` as `_` (18). -/
+`self[key]` (17); `Keywords` (any case) is split on `\s+` (18); a lookup raising propagates (19);
+the stored key is lower-cased with `-` as `_`, appended when new (20). -/
 def TextAdapterRules : Prop :=
   (∀ (d : D S O) (M : MM S O) op self other (s s1 : S) e, callm d other "lower" [] [] s = (s1, .error e) →
     fcCmp d M op self other s = (s1, .error e)) ∧
@@ -506,6 +507,12 @@ def TextAdapterRules : Prop :=
   (∀ (getAll get : V O → R S O (V O)) k ks acc (s s1 : S) v, multipleUseLower.contains (lowerS k) = false →
     lowerS k ≠ u "keywords" → msgGetitem get (.str k) s = (s1, .ok v) →
     msgJson getAll get (k :: ks) acc s = msgJson getAll get ks (dictPut acc (replaceCh 45 95 (lowerS k)) v) s1) ∧
+  (∀ (getAll get : V O → R S O (V O)) k ks acc (s s1 : S) t, multipleUseLower.contains (lowerS k) = false →
+    lowerS k = u "keywords" → msgGetitem get (.str k) s = (s1, .ok (.str t)) →
+    msgJson getAll get (k :: ks) acc s =
+      msgJson getAll get ks (dictPut acc (replaceCh 45 95 (lowerS k)) (.tup ((splitSpaceRe t).map .str))) s1) ∧
+  (∀ (getAll get : V O → R S O (V O)) k ks acc (s s1 : S) e, multipleUseLower.contains (lowerS k) = false →
+    msgGetitem get (.str k) s = (s1, .error e) → msgJson getAll get (k :: ks) acc s = (s1, .error e)) ∧
   (∀ (acc : List (UStr × V O)) k v, (∀ p ∈ acc, p.1 ≠ k) → dictPut acc k v = acc ++ [(k, v)])
 
 theorem textAdapterRules_proven : TextAdapterRules (S := S) (O := O) := by
@@ -530,6 +537,13 @@ theorem textAdapterRules_proven : TextAdapterRules (S := S) (O := O) := by
     fun getAll get k ks acc s s1 v h1 h2 h3 => by
       have h1' : lowerS k ∉ multipleUseLower := by simpa using h1
       simp [msgJson, h1', h2, h3],
+    fun getAll get k ks acc s s1 t h1 h2 h3 => by
+      have h1' : lowerS k ∉ multipleUseLower := by simpa using h1
+      rw [h2] at h1'
+      simp [msgJson, h1', h2, h3],
+    fun getAll get k ks acc s s1 e h1 h3 => by
+      have h1' : lowerS k ∉ multipleUseLower := by simpa using h1
+      simp [msgJson, h1', h3],
     fun acc k v h => ?_⟩
   · simp only [fcCmp, otherLower, RE.bind_apply, h]
     try (split <;> simp_all)

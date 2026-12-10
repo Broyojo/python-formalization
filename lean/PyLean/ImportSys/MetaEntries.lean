@@ -1,0 +1,152 @@
+import PyLean.Registry
+import PyLean.ImportSys.MetaProps2
+
+/-!
+Registry entries for `importlib.metadata` (`Lib/importlib/metadata/{__init__,_text,_adapters,
+_collections,_context,_functools,_itertools}.py`, CPython 3.15.2). Model: `ImportSys/MetaText.lean`
+(the string parsers), `MetaEp.lean` (`EntryPoint`, `EntryPoints`), `MetaDist.lean`
+(`Distribution`, `discover`, `Prepared`, `Lookup`, `PathDistribution`), `MetaHelpers.lean` (the
+helper modules), all over the `Rsrc` dispatcher, so every attribute read, call, truth test,
+`==`, `repr` and `hash` may raise or run user code. Properties: `MetaTextProps*.lean`,
+`MetaProps*.lean`. Difftest: `md_*` in `difftest/importsys_meta.py` (the parsers, `Pair`,
+`Sectioned`, the requirement conversion, `EntryPoints` from text, `Lookup`, `quoted_marker`).
+Scope: re-entrancy of user callbacks into the same object is not modelled beyond the state they
+thread; `email` parsing (`_assemble_message`, `Message.__new__`) is an external.
+-/
+
+namespace PyLean.ImportSys.Meta
+
+open PyLean.Registry
+
+def SectionRulesAll : Prop := ∀ (S O : Type), SectionRules (S := S) (O := O) ∧ FileHashPairRules
+theorem sectionRulesAll_proven : SectionRulesAll := fun _ _ => ⟨sectionRules_proven, fileHashPairRules_proven⟩
+
+def EntryPointRulesAll : Prop := ∀ (S O : Type), EntryPointRules (S := S) (O := O) ∧ EpParseRules
+theorem entryPointRulesAll_proven : EntryPointRulesAll := fun _ _ => ⟨entryPointRules_proven, epParseRules_proven⟩
+
+def EntryPointsRulesAll : Prop := ∀ (S O : Type), EntryPointsRules (S := S) (O := O)
+theorem entryPointsRulesAll_proven : EntryPointsRulesAll := fun _ _ => entryPointsRules_proven
+
+def DistRulesAll : Prop := ∀ (S O : Type), DistRules (S := S) (O := O) ∧ QuotedMarkerRules
+theorem distRulesAll_proven : DistRulesAll := fun _ _ => ⟨distRules_proven, quotedMarkerRules_proven⟩
+
+def DiscoverRulesAll : Prop := ∀ (S O : Type), DiscoverRules (S := S) (O := O)
+theorem discoverRulesAll_proven : DiscoverRulesAll := fun _ _ => discoverRules_proven
+
+def PreparedLookupRulesAll : Prop := ∀ (S O : Type), PreparedLookupRules (S := S) (O := O) ∧ NormalizeRules
+theorem preparedLookupRulesAll_proven : PreparedLookupRulesAll :=
+  fun _ _ => ⟨preparedLookupRules_proven, normalizeRules_proven⟩
+
+def PathDistRulesAll : Prop := ∀ (S O : Type), PathDistRules (S := S) (O := O) ∧ NameFromStemRules
+theorem pathDistRulesAll_proven : PathDistRulesAll := fun _ _ => ⟨pathDistRules_proven, nameFromStemRules_proven⟩
+
+def HelperRulesAll : Prop := ∀ (S O : Type), HelperRules (S := S) (O := O)
+theorem helperRulesAll_proven : HelperRulesAll := fun _ _ => helperRules_proven
+
+def TextAdapterRulesAll : Prop := ∀ (S O : Type), TextAdapterRules (S := S) (O := O)
+theorem textAdapterRulesAll_proven : TextAdapterRulesAll := fun _ _ => textAdapterRules_proven
+
+def metaEntries : List Entry := [
+  { id := "importsys-meta-sectioned", pyFile := "Lib/importlib/metadata/__init__.py"
+    pyFns := ["Sectioned.read", "Sectioned.valid", "Sectioned.section_pairs", "FileHash.__init__",
+      "FileHash.__repr__"]
+    statement := "Sectioned.read strips each line, calls filter_ (any callable; StopIteration from it ends the generator, other exceptions propagate), skips rejected lines, turns a kept [name] line into the current section and yields Pair(section, line) for the others; filter_=None keeps the non-empty lines; valid is the empty line itself, False for '#...', True otherwise; section_pairs drops lines before the first section and the first Pair.parse failure propagates. FileHash(spec) splits at the first '=' (no '=' gives value ''), repr '<FileHash mode: M value: V>'. Pair.parse and extras' findall(r'\\w+') are pinned too."
+    source := "Lib/importlib/metadata/__init__.py:116-137, 392-396; Lib/importlib/metadata/_collections.py:32-34"
+    status := .proven, prop := ``SectionRulesAll, thm := some ``sectionRulesAll_proven
+    notes := "Wrong-function test: a read that yields section headers, keeps rejected lines or swallows a filter exception fails clauses 3-6; a valid returning True for '#x' fails 9; FileHash splitting at the last '=' fails clause 1 on 'a=b=c'. Smoke on 3.15.2: FileHash('sha256') repr '<FileHash mode: sha256 value: >', Pair.parse('x') TypeError 'Pair.__new__() missing 1 required positional argument: 'value''. Difftest md_read, md_pair, md_fh, md_sp." },
+  { id := "importsys-meta-pair", pyFile := "Lib/importlib/metadata/_collections.py"
+    pyFns := ["Pair.parse"]
+    statement := "Pair.parse(text): with an '=', Pair(name.strip(), value.strip()) of the parts before and after the first '='; without one, the namedtuple's TypeError (missing 'value')."
+    source := "Lib/importlib/metadata/_collections.py:32-34"
+    status := .proven, prop := ``SectionRulesAll, thm := some ``sectionRulesAll_proven
+    notes := "Clauses 4-5 of FileHashPairRules. Wrong-function test: splitting at the last '=' or not stripping fails clause 4; returning (text, '') without '=' fails clause 5. Difftest md_pair." },
+  { id := "importsys-meta-entrypoint", pyFile := "Lib/importlib/metadata/__init__.py"
+    pyFns := ["EntryPoint.__init__", "EntryPoint._match", "EntryPoint.module", "EntryPoint.attr",
+      "EntryPoint.extras", "EntryPoint.load", "EntryPoint._for", "EntryPoint.matches",
+      "EntryPoint._disallow_dist", "EntryPoint._key", "EntryPoint.__lt__", "EntryPoint.__eq__",
+      "EntryPoint.__setattr__", "EntryPoint.__repr__", "EntryPoint.__hash__"]
+    statement := "EntryPoint(name, value, group) matches the pattern (?P<module>[\\w.]+)\\s*(:\\s*(?P<attr>[\\w.]+)\\s*)?((?P<extras>\\[.*\\])\\s*)?$ as sre does (greedy extras up to the last ']', a final '\\n' allowed), a non-matching str is ValueError(msg, value), a non-str TypeError; module/attr/extras read the groups; load imports the module (exception propagates) then getattr per non-empty dotted part (first exception propagates); matches raises ValueError for dist= before reading attributes, compares each parameter with ==, stops at the first false truth, StopIteration from getattr becomes RuntimeError; __eq__/__lt__ call other._key() (exception propagates) and compare tuples; __setattr__ always raises AttributeError('EntryPoint objects are immutable.'); __repr__ reprs name, value, group in order; __hash__ is tuple_hash of the three hashes (xxHash lanes)."
+    source := "Lib/importlib/metadata/__init__.py:144-314; Objects/tupleobject.c (tuple_hash)"
+    status := .proven, prop := ``EntryPointRulesAll, thm := some ``entryPointRulesAll_proven
+    notes := "Wrong-function test: a parse taking extras up to the first ']' fails EpParseRules 4 ('m [x] [y]'); a matches that does not stop at the first false (or lets dist through) fails 10/13; an __eq__ ignoring other._key's exception fails 17; a repr with value/group swapped fails 22; a hash ignoring item order fails 24. Smoke on 3.15.2: 'mod:a [x] [y]' extras ['x','y'], 'mod[x\\n]' ValueError, bytes value TypeError 'cannot use a string pattern on a bytes-like object', int value \"expected string or bytes-like object, got 'int'\", matches(dist=1) ValueError, matches(foo=1) AttributeError, ep < 5 AttributeError '_key', setattr AttributeError. Difftest md_ep (100k+ cases over Unicode \\w/\\s)." },
+  { id := "importsys-meta-entrypoints", pyFile := "Lib/importlib/metadata/__init__.py"
+    pyFns := ["EntryPoints.select", "EntryPoints.__getitem__", "EntryPoints.names", "EntryPoints.groups",
+      "EntryPoints.__repr__", "EntryPoints._from_text_for", "EntryPoints._from_text",
+      "PackageNotFoundError.name", "PackageNotFoundError.__str__"]
+    statement := "select keeps, in order, the elements whose matches(**params) is true (its exception propagates, StopIteration as RuntimeError); [name] is the first selected or KeyError(name); names/groups add getattr(ep, attr) per element (exception propagates); repr is EntryPoints(()), EntryPoints((r,)) or EntryPoints((r1, r2, ...)), stopping at a raising repr; _from_text_for(text, dist) is no entry point for a false text and otherwise EntryPoint(line's name, value, section)._for(dist) per valid named section line, the first Pair.parse or EntryPoint failure propagating. PackageNotFoundError.name unpacks the single argument (ValueError 'not enough/too many values to unpack' otherwise); __str__ is 'No package metadata was found for <name>'."
+    source := "Lib/importlib/metadata/__init__.py:59-68, 317-370"
+    status := .proven, prop := ``EntryPointsRulesAll, thm := some ``entryPointsRulesAll_proven
+    notes := "Wrong-function test: a select keeping all or the last match fails 2-3; __getitem__ returning None for no match fails 5; a repr without the 1-tuple comma fails 10; a _from_text_for that skips bad lines fails 15-16. Smoke on 3.15.2: EntryPoints(())['zz'] KeyError, repr formats, PackageNotFoundError().name ValueError 'not enough values to unpack (expected 1, got 0)'. Difftest md_eps." },
+  { id := "importsys-meta-distribution", pyFile := "Lib/importlib/metadata/__init__.py"
+    pyFns := ["Distribution.metadata", "Distribution._ensure_metadata_present", "Distribution.name",
+      "Distribution.version", "Distribution.entry_points", "Distribution.requires",
+      "Distribution._read_dist_info_reqs", "Distribution._read_egg_info_reqs",
+      "Distribution._deps_from_requires_text", "Distribution._convert_egg_info_reqs_to_simple_reqs",
+      "Distribution._read_files_distinfo", "Distribution._read_files_egginfo_sources"]
+    statement := "metadata reads METADATA, then PKG-INFO, then '' (truth of each tested, exceptions propagate), None is MetadataNotFound('No package metadata was found.'); name/version are metadata[key]; entry_points is _from_text_for(read_text('entry_points.txt'), self); requires is the drained get_all('Requires-Dist') when true, else requires.txt (None gives None) parsed by Sectioned.read and converted: each requirement plus ' ' when it holds '@', then '; extra == \"x\"', '; m' or '; (m) and extra == \"x\"' by its section; RECORD's lines; SOURCES.txt lines quoted."
+    source := "Lib/importlib/metadata/__init__.py:522-581, 626-631, 661-726"
+    status := .proven, prop := ``DistRulesAll, thm := some ``distRulesAll_proven
+    notes := "_assemble_message (email parsing) is the external M.assemble. Wrong-function test: a metadata skipping PKG-INFO fails 3; an ensure that accepts None fails 5; requires taking the egg-info path for a true dist-info result fails 10; a marker '; m and extra == \"x\"' (no parentheses) fails QuotedMarkerRules 5. Smoke on 3.15.2: the conversion gives ['a','b; extra == \"x\"','c@u ; m','d; (z) and extra == \"y\"','e']. Difftest md_reqs, md_qm." },
+  { id := "importsys-meta-discover", pyFile := "Lib/importlib/metadata/__init__.py"
+    pyFns := ["Distribution.from_name", "Distribution.discover", "Distribution._discover_resolvers",
+      "DistributionFinder.Context.path", "metadata", "version", "files", "requires"]
+    statement := "from_name raises ValueError('A distribution name is required.') for a false name, turns a StopIteration from anywhere in next(iter(_prefer_valid(discover(name=name)))) into PackageNotFoundError(name), propagates other exceptions and returns the first item; discover raises ValueError('cannot accept context and kwargs') for a true context with kwargs, else chains finder(context) over _discover_resolvers() lazily (nothing called before next; a resolver raising StopIteration is RuntimeError; iter of its result raising propagates); _discover_resolvers skips finders without a true find_distributions; Context.path is the path keyword or sys.path; metadata/version/files/requires(name) are from_name(name) then the attribute, its errors propagating."
+    source := "Lib/importlib/metadata/__init__.py:452-487, 514-519, 779-791, 1084-1144"
+    status := .proven, prop := ``DiscoverRulesAll, thm := some ``discoverRulesAll_proven
+    notes := "Wrong-function test: a from_name that lets StopIteration through fails 2-3; one that converts every exception fails 4; a discover that calls resolvers eagerly fails 9 (state), one that accepts both fails 6. Smoke on 3.15.2: from_name('') ValueError, missing name PackageNotFoundError, discover(context=1, x=2) ValueError." },
+  { id := "importsys-meta-prepared-lookup", pyFile := "Lib/importlib/metadata/__init__.py"
+    pyFns := ["Prepared.__init__", "Prepared.normalize", "Prepared.legacy_normalize", "Prepared.__bool__",
+      "Lookup.__init__", "Lookup.search"]
+    statement := "normalize lower-cases, maps '-' and '.' to '_' and the while-'__' loop merges every run of '_' (no '__', '-', '.' remain); legacy_normalize lower-cases and maps '-' to '_' only; Prepared(None) keeps None, Prepared(name) both normalizations; bool is bool(name). Lookup files a .dist-info/.egg-info child (any case) under normalize(stem before first '-') and an egg-info child of a .egg root under legacy_normalize; joinpath raising propagates; search with a true query reads the two keyed lists (missing is empty), with a false one every list, infos first."
+    source := "Lib/importlib/metadata/__init__.py:881-924, 950-980"
+    status := .proven, prop := ``PreparedLookupRulesAll, thm := some ``preparedLookupRulesAll_proven
+    notes := "Wrong-function test: a single replace('__','_') pass fails NormalizeRules 1 on 'a___b'; filing eggs under normalize fails 6; a search returning eggs first fails 10. Smoke on 3.15.2: normalize('A--B..c___d') = 'a_b_c_d'. Difftest md_norm, md_lookup." },
+  { id := "importsys-meta-pathdist", pyFile := "Lib/importlib/metadata/__init__.py"
+    pyFns := ["PathDistribution.read_text", "PathDistribution.locate_file", "PathDistribution._name_from_stem",
+      "PackagePath.locate", "PackagePath.read_text", "PackagePath.read_binary",
+      "MetadataPathFinder.find_distributions", "_top_level_declared"]
+    statement := "PathDistribution.read_text is joinpath(filename).read_text(encoding='utf-8') under suppress(FileNotFoundError, IsADirectoryError, KeyError, NotADirectoryError, PermissionError): those give None, others propagate; locate_file is parent / path; _name_from_stem gives the stem's name before the first '-' for exactly '.dist-info'/'.egg-info' extensions (splitext rules: a leading dot is not an extension) and None otherwise; PackagePath.locate is dist.locate_file(self), read_text/read_binary read it; MetadataPathFinder.find_distributions reads context.name, then context.path, then iterates _search_paths; _top_level_declared splits top_level.txt on whitespace ([] for a false text)."
+    source := "Lib/importlib/metadata/__init__.py:380-388, 985-997, 1020-1064, 1164-1165"
+    status := .proven, prop := ``PathDistRulesAll, thm := some ``pathDistRulesAll_proven
+    notes := "Wrong-function test: a read_text suppressing every OSError fails 3; _name_from_stem accepting '.DIST-INFO' fails NameFromStemRules 6, one splitting at the last '-' fails 1. Smoke on 3.15.2: _name_from_stem('.dist-info') None, ('a-b-c.dist-info') 'a'. Difftest md_stem, md_split." },
+  { id := "importsys-meta-itertools", pyFile := "Lib/importlib/metadata/_itertools.py"
+    pyFns := ["unique_everseen", "always_iterable"]
+    statement := "unique_everseen yields, in order, items whose key (or, without a key, the item) is not yet seen, adding it; iter() raising propagates (StopIteration as RuntimeError), a key call raising propagates; always_iterable: None is empty, an instance of base_type (when not None) is one item, iter(obj) raising TypeError is one item, other iter() exceptions propagate, else iter(obj)."
+    source := "Lib/importlib/metadata/_itertools.py:5-74"
+    status := .proven, prop := ``HelperRulesAll, thm := some ``helperRulesAll_proven
+    notes := "Clauses 5-16 of HelperRules; seen-set membership and insertion are the externals M.setHas/M.setAdd (hash/eq of the keys may raise). Wrong-function test: keeping duplicates fails 7, keeping the item but not adding its key fails 8, treating a str as iterable fails 12, swallowing a non-TypeError from iter fails 15." },
+  { id := "importsys-meta-functools", pyFile := "Lib/importlib/metadata/_functools.py"
+    pyFns := ["pass_none", "passthrough"]
+    statement := "pass_none(func)'s wrapper returns None for a None first argument without calling func, and otherwise func(param, *args, **kwargs) with its outcome (value or exception); passthrough(func)'s wrapper calls func(first, *args, **kwargs), propagates its exception and returns first."
+    source := "Lib/importlib/metadata/_functools.py:91-106, 122-136"
+    status := .proven, prop := ``HelperRulesAll, thm := some ``helperRulesAll_proven
+    notes := "Clauses 1-4 of HelperRules. Wrong-function test: calling func on None fails 1, returning the call's result in passthrough fails 4, swallowing its exception fails 3." },
+  { id := "importsys-meta-context", pyFile := "Lib/importlib/metadata/_context.py"
+    pyFns := ["ExceptionTrap.__exit__", "ExceptionTrap.type", "ExceptionTrap.value", "ExceptionTrap.tb",
+      "ExceptionTrap.raises", "ExceptionTrap.passes"]
+    statement := "ExceptionTrap.__exit__(*exc_info): no arguments is IndexError; a false type returns that type and keeps exc_info; a true one returns issubclass(type, self.exceptions) (its exception propagating) and stores exc_info exactly when it holds; type/value/tb are exc_info[0..2] (IndexError past the end); raises(func)'s wrapper gives True for a trapped exception, propagates an untrapped one and gives False on return; passes is the same with the results negated."
+    source := "Lib/importlib/metadata/_context.py:44-118"
+    status := .proven, prop := ``HelperRulesAll, thm := some ``helperRulesAll_proven
+    notes := "Clauses 17-23 of HelperRules; exceptions is a tuple of classes tested by isA (a non-class element is out of scope). Wrong-function test: storing exc_info on a mismatch fails 18, a raises that traps every exception fails 22, passes not negating fails 21/23." },
+  { id := "importsys-meta-collections", pyFile := "Lib/importlib/metadata/_collections.py"
+    pyFns := ["FreezableDefaultDict.__missing__", "FreezableDefaultDict.freeze"]
+    statement := "FreezableDefaultDict.__missing__(key): before freeze, defaultdict's __missing__ (KeyError(key) for a None factory, else the factory's value stored under key; the factory raising propagates); after freeze(), the factory's value returned without storing it (TypeError for a None factory)."
+    source := "Lib/importlib/metadata/_collections.py:21-25"
+    status := .proven, prop := ``HelperRulesAll, thm := some ``helperRulesAll_proven
+    notes := "Clauses 24-28 of HelperRules. Wrong-function test: a frozen __missing__ that stores fails 27, a freeze that is a no-op fails 27, a KeyError after freeze fails 28." },
+  { id := "importsys-meta-foldedcase", pyFile := "Lib/importlib/metadata/_text.py"
+    pyFns := ["FoldedCase.__lt__", "FoldedCase.__gt__", "FoldedCase.__eq__", "FoldedCase.__ne__",
+      "FoldedCase.__hash__", "FoldedCase.__contains__", "FoldedCase.in_", "FoldedCase.index"]
+    statement := "FoldedCase comparisons call other.lower() (its exception propagates) and compare self.lower() with the result by the operator (any object returned as it is); __hash__ hashes self.lower(); __contains__ is a substring test of other.lower() in self.lower() (a non-str result TypeError); in_ is self.lower() in str(other).lower() (str raising propagates); index is the first position of sub.lower() in self.lower(), ValueError('substring not found') when absent."
+    source := "Lib/importlib/metadata/_text.py:67-95"
+    status := .proven, prop := ``TextAdapterRulesAll, thm := some ``textAdapterRulesAll_proven
+    notes := "Clauses 1-12 of TextAdapterRules; self is a str (FoldedCase subclasses str), lower() of self is str.lower (FoldedCase.lower is the same through method_cache). Wrong-function test: comparing without lowering self fails 2-3, a __contains__ returning False for a non-str fails 8, an index returning -1 fails 12." },
+  { id := "importsys-meta-message", pyFile := "Lib/importlib/metadata/_adapters.py"
+    pyFns := ["Message.__getitem__", "Message.json"]
+    statement := "Message.__getitem__(item) propagates the email lookup's exception, raises KeyError(item) for a None result and returns any other value; Message.json reads get_all(key) for a multiple-use key (case-insensitive, 'Keywords' aside), self[key] otherwise, and stores it under key.lower() with '-' as '_', a later equal key replacing the value in place."
+    source := "Lib/importlib/metadata/_adapters.py:90-103, 122-136"
+    status := .proven, prop := ``TextAdapterRulesAll, thm := some ``textAdapterRulesAll_proven
+    notes := "Clauses 13-18 of TextAdapterRules; the email.message.Message lookups are parameters. Wrong-function test: returning None from __getitem__ fails 14, a json keeping '-' or reading self[key] for Requires-Dist fails 16-17." }
+]
+
+end PyLean.ImportSys.Meta
