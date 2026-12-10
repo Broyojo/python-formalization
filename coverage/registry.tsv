@@ -57,7 +57,7 @@ importsys-import-twins-absolute	refuted	Lib/importlib/_bootstrap.py	__import__,P
 importsys-import-twins-relative	refuted	Lib/importlib/_bootstrap.py	__import__,PyImport_ImportModuleLevelObject
 importsys-module-cache	proven	Lib/importlib/_bootstrap.py	
 importsys-find-spec-order	proven	Lib/importlib/_bootstrap.py	_find_spec
-importsys-handle-fromlist	proven	Lib/importlib/_bootstrap.py	_handle_fromlist
+importsys-handle-fromlist	proven	Lib/importlib/_bootstrap.py	
 importsys-load-unlocked-cleanup	proven	Lib/importlib/_bootstrap.py	_load_unlocked
 importsys-find-and-load-rules	proven	Lib/importlib/_bootstrap.py	_find_and_load,_find_and_load_unlocked,_resolve_parents,_find_and_load_lazy_submodule
 importsys-parent-binding	proven	Lib/importlib/_bootstrap.py	_find_and_load_unlocked,_imp__set_lazy_attributes_impl,_PyImport_DiscardLazyModule
@@ -105,6 +105,14 @@ importsys-blocking-on-manager	proven	Lib/importlib/_bootstrap.py	_BlockingOnMana
 importsys-has-deadlock	proven	Lib/importlib/_bootstrap.py	_ModuleLock.has_deadlock
 importsys-module-lock-acquire-exit	proven	Lib/importlib/_bootstrap.py	_ModuleLock.acquire,_ModuleLock.locked,_BlockingOnManager.__exit__
 importsys-module-lock-manager	proven	Lib/importlib/_bootstrap.py	_ModuleLockManager.__init__,_ModuleLockManager.__enter__,_ModuleLockManager.__exit__,_lock_unlock_module
+importsys-wrap	proven	Lib/importlib/_bootstrap.py	_wrap
+importsys-builtin-exec-module	proven	Lib/importlib/_bootstrap.py	BuiltinImporter.exec_module,_call_with_frames_removed
+importsys-frozen-exec-module	proven	Lib/importlib/_bootstrap.py	FrozenImporter.exec_module,_call_with_frames_removed
+importsys-frozen-find-spec	proven	Lib/importlib/_bootstrap.py	FrozenImporter.find_spec,_call_with_frames_removed
+importsys-spec-from-module	proven	Lib/importlib/_bootstrap.py	_spec_from_module
+importsys-handle-fromlist-gen	proven	Lib/importlib/_bootstrap.py	_handle_fromlist,_call_with_frames_removed
+importsys-fix-up-module	proven	Lib/importlib/_bootstrap.py	FrozenImporter._fix_up_module
+importsys-load	proven	Lib/importlib/_bootstrap.py	_load
 asynciolocks-lock-mutex	proven	Lib/asyncio/locks.py	Lock.acquire,Lock.release,Lock._wake_up_first
 asynciolocks-boundedsemaphore-bound	refuted	Lib/asyncio/locks.py	BoundedSemaphore.release,BoundedSemaphore.__init__,Semaphore.release,Semaphore._wake_up_next,Semaphore.acquire,Semaphore.locked
 asynciolocks-semaphore-conserve	proven	Lib/asyncio/locks.py	Semaphore.acquire,Semaphore.release,Semaphore._wake_up_next,Semaphore.locked

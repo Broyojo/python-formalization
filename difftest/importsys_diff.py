@@ -246,6 +246,8 @@ def run_python(case):
         return run_pyc(case)
     if case["fn"] in CACHE_FNS:
         return run_cache(case)
+    if case["fn"] in BOOT_FNS:
+        return run_boot(case)
     before = set(sys.modules)
     saved_meta = sys.meta_path
     try:
@@ -1786,7 +1788,581 @@ def gen_locks(rng):
     return {"mod": "importsys", "fn": "locks", "ops": pre + gen_lk_ops(rng, st, 0)}
 
 
+# --- the rest of _bootstrap (ImportSys/BootRest.lean) -------------------------------------
+#
+# _imp, sys and _load_unlocked are module globals of importlib._bootstrap looked up at call
+# time; a case replaces them by stand-ins (the abstract frozen table, _stdlib_dir) and restores
+# them.
+
+BOOT_FNS = {"wrap", "biexec", "fzexec", "fzfind", "sfm", "hfl2", "fixup", "load"}
+WRAP_KEYS = ["__module__", "__name__", "__qualname__", "__doc__"]
+
+
+def _fake_imp(**kw):
+    """The real _imp with some functions replaced (the import machinery keeps working)."""
+    ns = types.SimpleNamespace(**{k: getattr(_imp, k) for k in dir(_imp) if not k.startswith("__")})
+    ns.__dict__.update(kw)
+    return ns
+
+
+class _Patch:
+    def __init__(self, **kw):
+        self.kw = kw
+
+    def __enter__(self):
+        self.saved = {k: getattr(_bs, k) for k in self.kw}
+        for k, v in self.kw.items():
+            setattr(_bs, k, v)
+
+    def __exit__(self, *a):
+        for k, v in self.saved.items():
+            setattr(_bs, k, v)
+
+
+def run_wrap(case):
+    modes = dict(case["old"])           # key -> ["v", value] | ["attr"] | ["err"]
+    odict = {k: mk_t(v) for k, v in case["odict"]}
+
+    class Old:
+        def __getattribute__(self, k):
+            m = modes.get(k)
+            if k == "__dict__":
+                if case["dmode"] == "err":
+                    raise ValueError("w")
+                if case["dmode"] == "attr":
+                    raise AttributeError("w")
+                return odict
+            if m is None:
+                return object.__getattribute__(self, k)
+            if m[0] == "v":
+                return mk_t(m[1])
+            if m[0] == "attr":
+                raise AttributeError("w")
+            raise ValueError("w")
+
+    fail = case["fail"]                 # [key, "attr"|"val"] or None
+
+    if case["cls"]:
+        class Meta(type):
+            def __setattr__(cls, k, v):
+                if fail is not None and k == fail[0]:
+                    raise (AttributeError if fail[1] == "attr" else ValueError)("set")
+                type.__setattr__(cls, k, v)
+        new = Meta("N", (), {"__module__": "m0", "__doc__": None})
+    else:
+        class NewI:
+            def __setattr__(self, k, v):
+                if fail is not None and k == fail[0]:
+                    raise (AttributeError if fail[1] == "attr" else ValueError)("set")
+                object.__setattr__(self, k, v)
+        new = NewI()
+    r = py_res(lambda: enc_t(_bs._wrap(new, Old())))
+    if case["cls"]:
+        st = [[k, enc_t(getattr(new, k))] for k in WRAP_KEYS]
+    else:
+        st = [[k, enc_t(v)] for k, v in new.__dict__.items()]
+    return {"ok": [r, st]}
+
+
+def gen_wrap(rng):
+    old = []
+    for k in WRAP_KEYS:
+        r = rng.random()
+        if r < 0.55:
+            v = rng.choice(["a", "b.c", "", None, 3]) if k in ("__module__", "__doc__") \
+                else rng.choice(["a", "b.c", ""])
+            old.append([k, ["v", v]])
+        elif r < 0.85:
+            old.append([k, ["attr"]])
+        else:
+            old.append([k, ["err"]])
+    odict = [[k, rng.choice(["d", 1, None])] for k in ["x", "__name__", "y"]
+             if rng.random() < 0.4]
+    fail = None
+    if rng.random() < 0.3:
+        fail = [rng.choice(WRAP_KEYS + ["x"]), rng.choice(["attr", "val"])]
+    return {"mod": "importsys", "fn": "wrap", "old": old, "odict": odict,
+            "dmode": rng.choice(["ok"] * 8 + ["err", "attr"]), "fail": fail,
+            "cls": rng.random() < 0.3}
+
+
+def run_biexec(case):
+    seen = []
+
+    def exb(m):
+        seen.append(m is mod)
+        if case["r"] == "raise":
+            raise ValueError("exb")
+        return mk_t(case["r"])
+    mod = types.ModuleType("zq_bi")
+    with _Patch(_imp=_fake_imp(exec_builtin=exb)):
+        r = py_res(lambda: enc_t(_bs.BuiltinImporter.exec_module(mod)))
+    return {"ok": [r, seen]}
+
+
+_CODES = {"x1": "x = 1", "raise": "raise ValueError('c')", "imp": "import zq_nope_q"}
+
+
+def run_fzexec(case):
+    calls = []
+
+    def gfo(name):
+        if not isinstance(name, str):
+            return _imp.get_frozen_object(name)
+        calls.append(name)
+        k = case["table"].get(name)
+        if k is None:
+            raise ImportError(f"No such frozen object named {name!r}", name=name)
+        return compile(_CODES[k], "<frozen>", "exec")
+
+    class DMod(types.ModuleType):
+        @property
+        def __dict__(self):
+            raise ValueError("dict")
+    m = (DMod if case["dict_raise"] else types.ModuleType)("zq_fz")
+    if case["spec"] is not None:
+        m.__spec__ = mk_t(case["spec"])
+    else:
+        del m.__spec__
+    with _Patch(_imp=_fake_imp(get_frozen_object=gfo)):
+        r = py_res_n(lambda: enc_t(_bs.FrozenImporter.exec_module(m)))
+    if r.get("exc") == "AttributeError" and r["msg"].startswith("module "):
+        r["msg"] = "~"
+    return {"ok": [r, calls, enc_t(m.__dict__.get("x")) if not case["dict_raise"] else None]}
+
+
+def gen_fzexec(rng):
+    names = ["zq_f", "zq_g"]
+    table = {n: rng.choice(["x1", "raise", "imp"]) for n in names if rng.random() < 0.7}
+    r = rng.random()
+    spec = (None if r < 0.1 else {"ns": []} if r < 0.2
+            else {"ns": [["name", rng.choice(names + [3, None])]]})
+    return {"mod": "importsys", "fn": "fzexec", "table": table, "spec": spec,
+            "dict_raise": rng.random() < 0.15}
+
+
+FZ_NAMES = ["zq", "zq.a", "<zq", "zq_p", "", "os.path"]
+
+
+def _fake_frozen(table):
+    def find_frozen(name):
+        if not isinstance(name, str):
+            return _imp.find_frozen(name)
+        e = table.get(name)
+        if e is None:
+            return None
+        if e == "err":
+            raise ImportError(f"Excluded frozen object named {name!r}", name=name)
+        return (None, e[0], e[1])
+    return find_frozen
+
+
+def _fake_sys(case):
+    fake = types.SimpleNamespace(platform="win32" if case["win32"] else "linux",
+                                 implementation=sys.implementation)
+    if case["stdlib"] is not None:
+        fake._stdlib_dir = case["stdlib"]
+    return fake
+
+
+class _SubFI(_bs.FrozenImporter):
+    _ORIGIN = None
+
+
+def _sep_reset(case):
+    fi = _bs.FrozenImporter
+    for c in (fi, _SubFI):
+        if "_SEP" in c.__dict__:
+            delattr(c, "_SEP")
+    if case["sep"] is not None:
+        fi._SEP = case["sep"]
+
+
+def _sep_get():
+    return [c.__dict__.get("_SEP") for c in (_bs.FrozenImporter, _SubFI)]
+
+
+def run_fzfind(case):
+    cls = _SubFI if case["sub"] else _bs.FrozenImporter
+    _sep_reset(case)
+    try:
+        with _Patch(_imp=_fake_imp(find_frozen=_fake_frozen(dict(case["table"]))),
+                    sys=_fake_sys(case)):
+            def go():
+                s = cls.find_spec(mk_t(case["x"]))
+                if s is None:
+                    return None
+                ls = s.loader_state
+                return [enc_t(s.name), s.loader is cls, enc_t(s.origin),
+                        None if s.submodule_search_locations is None
+                        else [enc_t(x) for x in s.submodule_search_locations],
+                        [enc_t(ls.filename), enc_t(ls.origname)], s.has_location,
+                        enc_t(s.cached)]
+            r = py_res_n(go)
+        return {"ok": [r, _sep_get()]}
+    finally:
+        _sep_reset({"sep": None})
+
+
+def gen_fzfind(rng):
+    table = []
+    for n in FZ_NAMES:
+        if rng.random() < 0.6:
+            e = "err" if rng.random() < 0.1 else [rng.random() < 0.4,
+                                                  rng.choice([n, n, None, "zq", "<zq"])]
+            table.append([n, e])
+    x = rng.choice(FZ_NAMES) if rng.random() < 0.85 else rng.choice([3, None, {"list": []}])
+    return {"mod": "importsys", "fn": "fzfind", "table": table, "x": x,
+            "sub": rng.random() < 0.15, "stdlib": rng.choice(["/lib", "/lib", "", None]),
+            "win32": rng.random() < 0.2, "sep": rng.choice([None, None, "/", "::"])}
+
+
+class _BadIter:
+    def __iter__(self):
+        raise AttributeError("iter")
+
+
+def mk_sfm(j):
+    if isinstance(j, dict) and "badit" in j:
+        return _BadIter()
+    if isinstance(j, dict) and "sfmldr" in j:
+        o = j["sfmldr"]
+        return type("Ldr", (), {} if o is False else {"_ORIGIN": mk_t(o)})()
+    return mk_t(j)
+
+
+def enc_sfm_ldr(v):
+    if type(v).__name__ == "Ldr":
+        return {"ldr": enc_t(getattr(v, "_ORIGIN", "<none>"))}
+    return enc_t(v)
+
+
+def run_sfm(case):
+    m = types.ModuleType("m")
+    m.__dict__.clear()
+    for k, v in case["m"]:
+        m.__dict__[k] = mk_sfm(v)
+    if case["ga"]:
+        m.__dict__["__getattr__"] = _ga
+    loader, origin = mk_sfm(case["loader"]), mk_sfm(case["origin"])
+
+    def go():
+        s = _bs._spec_from_module(m, loader, origin)
+        if not isinstance(s, _bs.ModuleSpec) or s is m.__dict__.get("__spec__"):
+            return {"existing": enc_t(s)}
+        return [enc_t(s.name), enc_sfm_ldr(s.loader), enc_t(s.origin),
+                None if s.submodule_search_locations is None
+                else [enc_t(x) for x in s.submodule_search_locations],
+                enc_t(s._cached), enc_t(s._set_fileattr), enc_t(s.loader_state),
+                s._uninitialized_submodules == []]
+    return py_res(go)
+
+
+def gen_sfm(rng):
+    def v():
+        return rng.choice([None, "a", "", "f.py", 0, {"list": ["/p"]}, {"weq": "one"},
+                           {"weq": "val"}, {"boom": 1}])
+    items = []
+    r = rng.random()
+    if r < 0.15:
+        items.append(["__spec__", rng.choice(["s", 1, {"ns": []}])])
+    elif r < 0.4:
+        items.append(["__spec__", None])
+    if rng.random() < 0.92:
+        items.append(["__name__", rng.choice(["zq", "a.b", 3])])
+    if rng.random() < 0.4:
+        items.append(["__loader__", rng.choice([None, {"sfmldr": "o"}, {"sfmldr": ""},
+                                                {"sfmldr": False}, "L"])])
+    if rng.random() < 0.6:
+        items.append(["__file__", v()])
+    if rng.random() < 0.5:
+        items.append(["__path__", rng.choice([{"list": ["/p", "/q"]}, {"list": []}, "ab", None,
+                                              3, {"badit": 1}, {"boom": 1}])])
+    rng.shuffle(items)
+    return {"mod": "importsys", "fn": "sfm", "m": items, "ga": rng.random() < 0.15,
+            "loader": rng.choice([None, None, {"sfmldr": "o"}, {"sfmldr": ""}, {"sfmldr": False},
+                                  {"sfmldr": None}, {"sfmldr": {"boom": 1}}]),
+            "origin": rng.choice([None, None, None, "org", "", {"weq": "zero"}])}
+
+
+HFL_ATTRS = ["a", "b", "c", "zz_app"]
+HFL_ACTS = ["bind", "ok", "mnf", "mnfo", "mnfnone", "val", "append"]
+
+
+class _RIter:
+    def __init__(self, items, k):
+        self.items, self.k, self.i = items, k, 0
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        if self.i == self.k:
+            raise ValueError("it")
+        if self.i >= len(self.items):
+            raise StopIteration
+        self.i += 1
+        return self.items[self.i - 1]
+
+
+def hfl_iterable(d, store):
+    if d["kind"] == "list":
+        lst = [mk_t(x) for x in d["items"]]
+        store.append(lst)
+        return lst
+    if d["kind"] == "riter":
+        return _RIter([mk_t(x) for x in d["items"]], d["k"])
+    return mk_t(d["v"])
+
+
+def run_hfl2(case):
+    name = mk_t(case["name"])
+    m = types.ModuleType("zqh")
+    m.__name__ = name
+    for k in case["attrs"]:
+        setattr(m, k, 0)
+    if case["ga"]:
+        m.__dict__["__getattr__"] = _ga
+    store = []
+    if case["all"] is not None:
+        m.__all__ = hfl_iterable(case["all"], [])
+    fl = hfl_iterable(case["fl"], store)
+    acts = case["acts"]
+    calls = []
+    keys = [f"{name}.{x}" for x in HFL_ATTRS]
+    saved = {k: sys.modules[k] for k in keys if k in sys.modules}
+    for k in keys:
+        sys.modules.pop(k, None)
+    for k in case["sm"]:
+        sys.modules[f"{name}.{k}"] = None if case["sm"][k] is None else m
+
+    def imp(fn):
+        calls.append(fn)
+        x = fn.rpartition(".")[2]
+        a = acts.get(x, "ok")
+        if a == "bind":
+            setattr(m, x, 1)
+        elif a == "mnf":
+            raise ModuleNotFoundError(f"No module named {fn!r}", name=fn)
+        elif a == "mnfo":
+            raise ModuleNotFoundError(f"No module named {fn!r}", name="zq_other")
+        elif a == "mnfnone":
+            sys.modules[fn] = None
+            raise ModuleNotFoundError(f"No module named {fn!r}", name=fn)
+        elif a == "val":
+            raise ValueError("imp")
+        elif a == "append":
+            if store:
+                store[0].append("zz_app")
+        return m
+    try:
+        r = py_res(lambda: "M" if _bs._handle_fromlist(m, fl, imp, recursive=case["rc"]) is m
+                   else "other")
+        attrs = [[x, enc_t(m.__dict__.get(x))] for x in HFL_ATTRS if x in m.__dict__]
+        sm = [[k, None if sys.modules[k] is None else "M"] for k in keys if k in sys.modules]
+        return {"ok": [r, calls, attrs, sm]}
+    finally:
+        for k in keys:
+            sys.modules.pop(k, None)
+        sys.modules.update(saved)
+
+
+def gen_hfl2(rng):
+    def items():
+        return [rng.choice(HFL_ATTRS[:3] + ["*", 3, None, "*"]) for _ in range(rng.randint(0, 3))]
+
+    def iterable(allow_int):
+        r = rng.random()
+        if r < 0.7:
+            return {"kind": "list", "items": items()}
+        if r < 0.85 or not allow_int:
+            it = items()
+            return {"kind": "riter", "items": it, "k": rng.randint(0, len(it) + 1)}
+        return {"kind": "v", "v": rng.choice([3, None])}
+    a = rng.random()
+    return {"mod": "importsys", "fn": "hfl2",
+            "name": "zqh" if rng.random() < 0.85 else rng.choice([5, None]),
+            "attrs": [x for x in HFL_ATTRS[:3] if rng.random() < 0.3],
+            "ga": rng.random() < 0.1,
+            "all": None if a < 0.4 else iterable(True),
+            "fl": iterable(True), "rc": rng.random() < 0.2,
+            "acts": {x: rng.choice(HFL_ACTS) for x in HFL_ATTRS[:3]} | {"zz_app": "bind"},
+            "sm": {x: rng.choice([None, "M"]) for x in HFL_ATTRS[:3] if rng.random() < 0.15}}
+
+
+_FIX_EXACT = {"see PyImport_ImportFrozenModuleObject()", "True", "False", ""}
+
+
+class _FixMod(types.ModuleType):
+    def __setattr__(self, k, v):
+        mode = self.__dict__.get("_fmode")
+        if k == "__file__" and mode in ("attr", "val"):
+            raise (AttributeError if mode == "attr" else ValueError)("ro")
+        super().__setattr__(k, v)
+
+
+def run_fixup(case):
+    sl = case["smsl"]
+    smsl = None if sl is None else list(sl)
+    ls = case["ls"]
+    lsobj = None if ls is None else types.SimpleNamespace(**dict(ls))
+    spec = types.SimpleNamespace(name=case["sname"], loader_state=lsobj,
+                                 submodule_search_locations=smsl,
+                                 has_location=case["hl"])
+    m = _FixMod("zq_fix")
+    m.__dict__.clear()
+    m.__dict__["__name__"] = case["mname"]
+    m.__dict__["__spec__"] = spec
+    m.__dict__["_fmode"] = case["fmode"]
+    if case["orig"] is not None:
+        m.__dict__["__origname__"] = case["orig"]
+    if case["file"] is not None:
+        m.__dict__["__file__"] = case["file"]
+    p = case["path"]
+    if p == "alias":
+        m.__dict__["__path__"] = smsl
+    elif p is not None:
+        m.__dict__["__path__"] = list(p)
+    table = dict(case["table"])
+
+    def ifp(name):
+        if name not in table:
+            raise ImportError(f"No such frozen object named {name!r}", name=name)
+        return table[name]
+    _sep_reset(case)
+    try:
+        with _Patch(_imp=_fake_imp(is_frozen_package=ifp), sys=_fake_sys(case)):
+            r = py_res(lambda: enc_t(_bs.FrozenImporter._fix_up_module(m)))
+        # an assertion whose message is a formatted object compares by class only
+        if r.get("exc") == "AssertionError" and r["msg"] not in _FIX_EXACT:
+            r["msg"] = "~"
+        if r.get("exc") == "AttributeError" and r["msg"].startswith("module "):
+            r["msg"] = "~"
+        d = m.__dict__
+        st = spec.loader_state
+        return {"ok": [r, enc_t(d.get("__file__", "<absent>")),
+                       None if "__path__" not in d else
+                       "None" if d["__path__"] is None else [enc_t(x) for x in d["__path__"]],
+                       "__origname__" in d,
+                       None if st is None else sorted([k, enc_t(v)] for k, v in vars(st).items()),
+                       None if spec.submodule_search_locations is None
+                       else list(spec.submodule_search_locations), _sep_get()]}
+    finally:
+        _sep_reset({"sep": None})
+
+
+def gen_fixup(rng):
+    fresh = rng.random() < 0.6
+    ispkg = rng.random() < 0.4
+    mname = rng.choice(["zq", "zq.a", "<zq"])
+    if fresh:
+        ls = None
+        smsl = [] if ispkg else None
+        if rng.random() < 0.1:
+            smsl = rng.choice([None, [], ["/x"]])
+    else:
+        ls = [["filename", rng.choice([None, "/lib/zq.py", "/lib/zq/__init__.py", "x"])],
+              ["origname", rng.choice([None, "zq", "zq", "", "<zq"])]]
+        if rng.random() < 0.1:
+            ls.append(["extra", 1])
+        smsl = rng.choice([None, [], ["/lib/zq"]]) if rng.random() < 0.3 else \
+            (["/lib/zq"] if ispkg else None)
+    path = None
+    if ispkg:
+        path = rng.choice(["alias", "alias", [], ["/lib/zq"], ["/q"]])
+    elif rng.random() < 0.1:
+        path = rng.choice(["alias", []])
+    return {"mod": "importsys", "fn": "fixup", "fresh": fresh, "mname": mname,
+            "sname": rng.choice([mname, mname, "zr"]), "ls": ls, "smsl": smsl, "path": path,
+            "orig": (rng.choice(["zq", "zq", "<zq", "", None]) if fresh else
+                     rng.choice([None, None, "zq"])),
+            "file": rng.choice([None, None, None, "/lib/zq.py", "f"]),
+            "hl": rng.random() < 0.1, "fmode": rng.choice(["ok"] * 6 + ["attr", "val"]),
+            "table": [[n, rng.random() < 0.5 if rng.random() < 0.3 else ispkg]
+                      for n in ["zq", "zq.a", "<zq"] if rng.random() < 0.85],
+            "stdlib": rng.choice(["/lib", "/lib", "", None]), "win32": rng.random() < 0.1,
+            "sep": rng.choice([None, None, "/"])}
+
+
+def run_load(case):
+    spec = mk_t(case["spec"])
+    name = getattr(spec, "name", None)
+
+    def lu(s):
+        held = False
+        try:
+            lk = _bs._module_locks[name]()
+            held = lk.owner == _thread_ident() and lk.count == [True]
+        except Exception:  # noqa: BLE001
+            pass
+        if case["raise"]:
+            raise ValueError("lu-held" if held else "lu")
+        return held
+    with _Patch(_load_unlocked=lu):
+        r = py_res(lambda: enc_t(_bs._load(spec)))
+    gone = True
+    try:
+        gone = name not in _bs._module_locks
+    except TypeError:
+        pass
+    return {"ok": [r, gone]}
+
+
+def _thread_ident():
+    import _thread
+    return _thread.get_ident()
+
+
+def gen_load(rng):
+    r = rng.random()
+    spec = ({"ns": [["name", rng.choice(["zq_ld", "zq_ld.b", 5, {"list": []}])]]} if r < 0.9
+            else {"ns": []})
+    return {"mod": "importsys", "fn": "load", "spec": spec, "raise": rng.random() < 0.4}
+
+
+def run_boot(case):
+    fn = case["fn"]
+    if fn == "wrap":
+        return run_wrap(case)
+    if fn == "biexec":
+        return run_biexec(case)
+    if fn == "fzexec":
+        return run_fzexec(case)
+    if fn == "fzfind":
+        return run_fzfind(case)
+    if fn == "sfm":
+        return run_sfm(case)
+    if fn == "hfl2":
+        return run_hfl2(case)
+    if fn == "fixup":
+        return run_fixup(case)
+    return run_load(case)
+
+
+def gen_boot(rng):
+    fn = rng.choice(["wrap", "wrap", "biexec", "fzexec", "fzfind", "fzfind", "sfm", "sfm",
+                     "hfl2", "hfl2", "hfl2", "fixup", "fixup", "fixup", "load"])
+    if fn == "wrap":
+        return gen_wrap(rng)
+    if fn == "biexec":
+        return {"mod": "importsys", "fn": fn,
+                "r": rng.choice([None, 0, -1, "s", "raise"])}
+    if fn == "fzexec":
+        return gen_fzexec(rng)
+    if fn == "fzfind":
+        return gen_fzfind(rng)
+    if fn == "sfm":
+        return gen_sfm(rng)
+    if fn == "hfl2":
+        return gen_hfl2(rng)
+    if fn == "fixup":
+        return gen_fixup(rng)
+    return gen_load(rng)
+
+
 def gen_case(rng):
+    if rng.random() < 0.25:
+        return gen_boot(rng)
     r = rng.random()
     if r < 0.1:
         return gen_deadlock(rng)
