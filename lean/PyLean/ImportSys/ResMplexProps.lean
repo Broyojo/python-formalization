@@ -520,14 +520,8 @@ Branches: the children generator per path: `path.iterdir()` or `iter()` of it ra
 `sorted(key=by_name)`: a `child.name` raising (7); fewer than two children (8: unchanged, no
 compare); all names exact `str` (9: the stable code-point sort, no user code); otherwise
 `list.sort`'s comparisons (10). The sort keeps every child (11: a permutation).
-`groupby_step`: no item left (12); `item.name` raising (13: the item consumed); the item and key
-made current (14). `groupby.__next__`'s loop: no current value and no step (15: end), a step
-(16); a current value with no target (17: a new group of its key); its key compared to the
-target: raising (18), equal (19: the next item), different (20: a new group).
-`_grouper.__next__`: a later group made current (21: this one ends); a step needed and none
-(22); the current key compared with the group's: raising (23), equal (24: the value, consumed),
-different (25: the end). The `map`'s `next`: the `groupby` ending (26, a `StopIteration` too),
-raising (27), a group followed (28: `_follow` over that group's `_grouper`). -/
+The `groupby`, its `_grouper`s and the generator/`map` around them are `ResMplex.mpIterNextL`
+(the map's state at a lens in the interpreter state), stated by `IterdirReentRules`. -/
 def IterdirRules : Prop :=
   ∀ (d : D S O) (X : Ext S O) (M : MX S O) (fuel : Nat) (s : S),
   (∀ paths s1 xs s2 ys, mpChildren d fuel paths s = (s1, .ok xs) → sortByName d M xs s1 = (s2, .ok ys) →
@@ -555,38 +549,7 @@ def IterdirRules : Prop :=
     (items.length < 2 → sortByName d M items s = (s1, .ok items)) ∧
     (¬ items.length < 2 → keys.all isExactStr → sortByName d M items s = (s1, .ok ((sortStr (keys.zip items)).map (·.2)))) ∧
     (¬ items.length < 2 → keys.all isExactStr = false → sortByName d M items s = M.sortRest (keys.zip items) s1)) ∧
-  (∀ ps : List (V O × V O), (sortStr ps).Perm ps) ∧
-  (∀ (g : GB O),
-    (g.rest = [] → gbStep d (s, g) = ((s, g), .ok false)) ∧
-    (∀ v r, g.rest = v :: r →
-      (∀ s1 e, d.getattr v "name" s = (s1, .error e) → gbStep d (s, g) = ((s1, { g with rest := r }), .error e)) ∧
-      (∀ s1 k, d.getattr v "name" s = (s1, .ok k) →
-        gbStep d (s, g) = ((s1, { g with rest := r, curr := some (v, k) }), .ok true)))) ∧
-  (∀ (g : GB O) n,
-    (g.curr = none → gbStep d (s, g) = ((s, g), .ok false) → gbNextLoop d M (n + 1) (s, g) = ((s, g), .ok none)) ∧
-    (g.curr = none → ∀ x, gbStep d (s, g) = (x, .ok true) → gbNextLoop d M (n + 1) (s, g) = gbNextLoop d M n x) ∧
-    (∀ v ck, g.curr = some (v, ck) →
-      (g.tgt = none → gbNextLoop d M (n + 1) (s, g) =
-        ((s, { g with tgt := some ck, grp := g.ngrp + 1, ngrp := g.ngrp + 1 }), .ok (some (ck, g.ngrp + 1)))) ∧
-      (∀ tk, g.tgt = some tk →
-        (∀ s1 e, richEqB d M tk ck s = (s1, .error e) → gbNextLoop d M (n + 1) (s, g) = ((s1, g), .error e)) ∧
-        (∀ s1, richEqB d M tk ck s = (s1, .ok true) → gbNextLoop d M (n + 1) (s, g) = (do
-            if ← gbStep d then gbNextLoop d M n else pure none) (s1, g)) ∧
-        (∀ s1, richEqB d M tk ck s = (s1, .ok false) → gbNextLoop d M (n + 1) (s, g) =
-          ((s1, { g with tgt := some ck, grp := g.ngrp + 1, ngrp := g.ngrp + 1 }), .ok (some (ck, g.ngrp + 1))))))) ∧
-  (∀ (g : GB O) gid tk,
-    (g.grp ≠ gid → grouperNext d M gid tk (s, g) = ((s, g), .ok none)) ∧
-    (g.grp = gid → g.curr = none → ∀ x, gbStep d (s, g) = (x, .ok false) → grouperNext d M gid tk (s, g) = (x, .ok none)) ∧
-    (g.grp = gid → ∀ v ck, g.curr = some (v, ck) →
-      (∀ s1 e, richEqB d M tk ck s = (s1, .error e) → grouperNext d M gid tk (s, g) = ((s1, g), .error e)) ∧
-      (∀ s1, richEqB d M tk ck s = (s1, .ok true) → grouperNext d M gid tk (s, g) = ((s1, { g with curr := none }), .ok (some v))) ∧
-      (∀ s1, richEqB d M tk ck s = (s1, .ok false) → grouperNext d M gid tk (s, g) = ((s1, g), .ok none)))) ∧
-  (∀ x,
-    (∀ y, (gbNext d M fuel x = (y, .ok none) ∨ ∃ e : PE O, gbNext d M fuel x = (y, .error e) ∧ e.isA "StopIteration") →
-      mpIterNext d X M fuel x = (y, .ok none)) ∧
-    (∀ y e, gbNext d M fuel x = (y, .error e) → e.isA "StopIteration" = false → mpIterNext d X M fuel x = (y, .error e)) ∧
-    (∀ y k gid, gbNext d M fuel x = (y, .ok (some (k, gid))) →
-      mpIterNext d X M fuel x = (do let r ← follow d X M fuel (grouperNext d M gid k); pure (some r)) y))
+  (∀ ps : List (V O × V O), (sortStr ps).Perm ps)
 
 theorem insStr_perm (x : V O × V O) : ∀ l : List (V O × V O), (insStr x l).Perm (x :: l)
   | [] => List.Perm.refl _
@@ -619,12 +582,7 @@ theorem iterdirRules_proven : IterdirRules (S := S) (O := O) := by
     fun items s1 keys h => ⟨fun hl => by simp [sortByName, h, hl],
       fun hl ha => by simp only [sortByName, RE.bind_apply, h, hl, ha, ↓reduceIte]; rfl,
       fun hl ha => by simp only [sortByName, RE.bind_apply, h, hl, ha, ↓reduceIte, Bool.false_eq_true]⟩,
-    sortStr_perm, fun g => ⟨fun hr => ?_, fun v r hr => ⟨fun s1 e h => ?_, fun s1 k h => ?_⟩⟩,
-    fun g n => ⟨fun hc hs => ?_, fun hc x hs => ?_, fun v ck hc => ⟨fun ht => ?_, fun tk ht =>
-      ⟨fun s1 e h => ?_, fun s1 h => ?_, fun s1 h => ?_⟩⟩⟩,
-    fun g gid tk => ⟨fun hg => ?_, fun hg hc x hs => ?_, fun hg v ck hc => ⟨fun s1 e h => ?_,
-      fun s1 h => ?_, fun s1 h => ?_⟩⟩,
-    fun x => ⟨fun y h => ?_, fun y e h he => ?_, fun y k gid h => ?_⟩⟩
+    sortStr_perm⟩
   · simp [mpChildren, genGuard, catchC, h, he]
   · simp [mpChildren, genGuard, catchC, h, he]
   · simp [mpChildren, genGuard, catchC, h, h2, he]
@@ -634,24 +592,5 @@ theorem iterdirRules_proven : IterdirRules (S := S) (O := O) := by
     · simp [drainIt, pyNext, catchC, h, he]
   · simp [drainIt, pyNext, catchC, h, he]
   · simp [drainIt, pyNext, catchC, h]
-  · simp [gbStep, hr]
-  · simp [gbStep, hr, h]
-  · simp [gbStep, hr, h]
-  · simp only [gbNextLoop, RE.bind_apply, RE.getL_apply, hc]; simp [hs]
-  · simp only [gbNextLoop, RE.bind_apply, RE.getL_apply, hc]; simp [hs]
-  · simp [gbNextLoop, hc, ht]
-  · simp [gbNextLoop, hc, ht, h]
-  · simp [gbNextLoop, hc, ht, h]
-  · simp [gbNextLoop, hc, ht, h]
-  · simp [grouperNext, hg]
-  · simp only [grouperNext, RE.bind_apply, RE.getL_apply, hg, hc]; simp [hs]
-  · simp [grouperNext, hg, hc, h]
-  · simp [grouperNext, hg, hc, h]
-  · simp [grouperNext, hg, hc, h]
-  · rcases h with h | ⟨e, h, he⟩
-    · simp [mpIterNext, pyNext, catchC, h]
-    · simp [mpIterNext, pyNext, catchC, h, he]
-  · simp [mpIterNext, pyNext, catchC, h, he]
-  · simp [mpIterNext, pyNext, catchC, h]
 
 end PyLean.ImportSys.Rsrc

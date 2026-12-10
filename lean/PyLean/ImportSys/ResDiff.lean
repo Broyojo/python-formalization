@@ -86,6 +86,8 @@ positions). Each callback appends to the log exactly what the Python side logs. 
 structure RS where
   log : List String := []
   pos : List (Nat × Nat) := []
+  /-- The state of the map `MultiplexedPath.iterdir()` returned (`mp_iterdir`), at the lens `mpL`. -/
+  mp : MapSt Nat := { gb := { rest := [] }, gen := .done }
 
 partial def encV : V Nat → String
   | .none => "N" | .bool b => if b then "T" else "F"
@@ -471,11 +473,16 @@ def drainOd (d : D RS Nat) (M : MX RS Nat) : Nat → OIt Nat → List (V Nat) �
     | none => pure acc
     | some (k, it1) => drainOd d M n it1 (acc ++ [k])
 
+/-- The place `RS` holds the `mp_iterdir` map's state. -/
+def mpL : Lens RS (MapSt Nat) := ⟨(·.mp), fun s m => { s with mp := m }⟩
+
+/-- `list(m.iterdir())`: `mpIterNextL` until the end (a `StopIteration` out of `map_next` is the
+end too, `list_extend`). -/
 def drainMp (d : D RS Nat) (X : Ext RS Nat) (M : MX RS Nat) :
-    Nat → List (V Nat) → R (RS × GB Nat) Nat (List (V Nat))
+    Nat → List (V Nat) → R RS Nat (List (V Nat))
   | 0, _ => RE.raise fuelE
   | n + 1, acc => do
-    match ← pyNext (mpIterNext d X M 60) with
+    match ← pyNext (mpIterNextL d X M mpL 60) with
     | none => pure acc
     | some v => drainMp d X M n (acc ++ [v])
 
@@ -533,11 +540,10 @@ def runRd (j : Json) : Except String Json := do
       let xs ← drainOd dR M 60 it []
       pure (.tup xs)
     | "mp_init" => mplexInit dR T M 60 a
-    | "mp_iterdir" => fun s => match mpIterdir dR M 60 a s with
-      | (s1, .error e) => (s1, .error e)
-      | (s1, .ok g) => match drainMp dR T M 60 [] (s1, g) with
-        | ((s2, _), .ok xs) => (s2, .ok (.tup xs))
-        | ((s2, _), .error e) => (s2, .error e)
+    | "mp_iterdir" => do
+      mpIterdirL dR M mpL 60 a
+      let xs ← drainMp dR T M 60 []
+      pure (.tup xs)
     | "mp_join" => mplexJoinpath (mpxD dR k) simpleParts 60 (.mplex a) a
         ((((j.getObjVal? "desc").toOption.bind (·.getArr?.toOption)).getD #[]).toList.map jVal)
     | "ns_init" => nsReaderInit dR T M 60 a0

@@ -489,78 +489,148 @@ structure GB (O : Type) where
   grp : Nat := 0
   ngrp : Nat := 0
 
-/-- `groupby_step` (`:506-529`): the next item (none: the end), then its key `item.name` (its
-exception propagates, the item lost). -/
-def gbStep (d : D S O) : R (S × GB O) O Bool := do
-  let g ← RE.getL
-  match g.rest with
+/-- The generator's frame state. -/
+inductive GenSt where
+  | ready
+  | running
+  | done
+  deriving DecidableEq
+
+/-- The state of the map object `iterdir()` returned: its `groupby` and its generator. -/
+structure MapSt (O : Type) where
+  gb : GB O
+  gen : GenSt
+
+/-- Where the interpreter state holds the map's state. -/
+structure Lens (S T : Type) where
+  get : S → T
+  set : S → T → S
+
+/-- The lens laws (a property of the place `L` names, not of any input): reading back what was
+written, and a write replacing the previous one. -/
+def Lens.Lawful {T : Type} (L : Lens S T) : Prop :=
+  (∀ s t, L.get (L.set s t) = t) ∧ (∀ s t t', L.set (L.set s t) t' = L.set s t')
+
+def rdL {T : Type} (L : Lens S T) : R S O T := fun s => (s, .ok (L.get s))
+def wrL {T : Type} (L : Lens S T) (t : T) : R S O Unit := fun s => (L.set s t, .ok ())
+
+/-- `groupby_step` (`Modules/itertoolsmodule.c:506-529`) on the map's `groupby`: the next item of
+the sorted list (none: the end), then its key `item.name` (any user code; it may re-enter the
+map), then `currvalue`/`currkey` stored in the `groupby` as it is after the callback. -/
+def gbStepL (d : D S O) (L : Lens S (MapSt O)) : R S O Bool := do
+  let m ← rdL L
+  match m.gb.rest with
   | [] => pure false
   | v :: r => do
-    RE.putL { g with rest := r }
-    let k ← RE.lift1 (d.getattr v "name")
-    let g1 ← RE.getL
-    RE.putL { g1 with curr := some (v, k) }
+    wrL L { m with gb := { m.gb with rest := r } }
+    let k ← d.getattr v "name"
+    let m1 ← rdL L
+    wrL L { m1 with gb := { m1.gb with curr := some (v, k) } }
     pure true
 
-/-- The loop of `groupby_next` (`:532-575`): skip while the current key equals the target
-(`PyObject_RichCompareBool(tgtkey, currkey)`), then the new target and a new `_grouper`. -/
-def gbNextLoop (d : D S O) (M : MX S O) : Nat → R (S × GB O) O (Option (V O × Nat))
+/-- The loop of `groupby_next` (`Modules/itertoolsmodule.c:532-575`) on the map's `groupby`:
+no `currkey`: a step (`:540-541`, `:564-565`); no `tgtkey`: break (`:542-543`); else
+`tgtkey == currkey` on the keys read before it (`:549-554`), raising propagates (`:558-559`), false
+breaks (`:560-561`), true steps; after the break the key read AFTER the comparison becomes
+`tgtkey` and a new `_grouper` is made current (`:567-574`). -/
+def gbNextLoopL (d : D S O) (M : MX S O) (L : Lens S (MapSt O)) : Nat → R S O (Option (V O × Nat))
   | 0 => RE.raise fuelE
   | n + 1 => do
-    let g ← RE.getL
-    let brk ← match g.curr, g.tgt with
+    let m ← rdL L
+    let brk ← match m.gb.curr, m.gb.tgt with
       | none, _ => pure false
       | some _, none => pure true
       | some (_, ck), some tk => do
-        let eq ← RE.lift1 (richEqB d M tk ck)
+        let eq ← richEqB d M tk ck
         pure (!eq)
     if brk then do
-      let g1 ← RE.getL
-      match g1.curr with
+      let m1 ← rdL L
+      match m1.gb.curr with
       | some (_, ck) => do
-        RE.putL { g1 with tgt := some ck, grp := g1.ngrp + 1, ngrp := g1.ngrp + 1 }
-        pure (some (ck, g1.ngrp + 1))
+        wrL L { m1 with gb := { m1.gb with tgt := some ck, grp := m1.gb.ngrp + 1, ngrp := m1.gb.ngrp + 1 } }
+        pure (some (ck, m1.gb.ngrp + 1))
       | none => pure none
-    else if ← gbStep d then gbNextLoop d M n
+    else if ← gbStepL d L then gbNextLoopL d M L n
     else pure none
 
-/-- `groupby.__next__`: `currgrouper = NULL`, then the loop; the key and the new grouper. -/
-def gbNext (d : D S O) (M : MX S O) (fuel : Nat) : R (S × GB O) O (Option (V O × Nat)) := do
-  let g ← RE.getL
-  RE.putL { g with grp := 0 }
-  gbNextLoop d M fuel
+/-- `groupby.__next__`: `currgrouper = NULL`, then the loop. -/
+def gbNextL (d : D S O) (M : MX S O) (L : Lens S (MapSt O)) (fuel : Nat) : R S O (Option (V O × Nat)) := do
+  let m ← rdL L
+  wrL L { m with gb := { m.gb with grp := 0 } }
+  gbNextLoopL d M L fuel
 
-/-- `_grouper.__next__` (`:662-700`) of grouper `gid` with target `tk`: stale when another grouper
-is current; a step when no current value; the end when the current key differs (or the
-comparison raises, propagating); else the current value, consumed. -/
-def grouperNext (d : D S O) (M : MX S O) (gid : Nat) (tk : V O) : R (S × GB O) O (Option (V O)) := do
-  let g ← RE.getL
-  if g.grp ≠ gid then pure none
+/-- `_grouper.__next__` (`Modules/itertoolsmodule.c:662-696`) of grouper `gid` with target `tk` on
+the map's `groupby`: stale (the end) when another grouper is current (`:669-670`); no current value:
+`groupby_step` (`:671-674`); then `tgtkey == currkey` (`:681-685`, any user code, which may re-enter
+the map and advance the `groupby`): an error or a false result is the end (`:687-689`); a true one
+returns `gbo->currvalue` as it is AFTER the comparison, `NULL` (the end) when a re-entrant call
+cleared it, and clears `currvalue`/`currkey` (`:691-695`). -/
+def grouperNextL (d : D S O) (M : MX S O) (L : Lens S (MapSt O)) (gid : Nat) (tk : V O) : R S O (Option (V O)) := do
+  let m ← rdL L
+  if m.gb.grp ≠ gid then pure none
   else
-    let ok ← match g.curr with
-      | none => gbStep d
+    let ok ← match m.gb.curr with
+      | none => gbStepL d L
       | some _ => pure true
     if !ok then pure none
     else do
-      let g1 ← RE.getL
-      match g1.curr with
+      let m1 ← rdL L
+      match m1.gb.curr with
       | none => pure none
-      | some (v, ck) => do
-        if ← RE.lift1 (richEqB d M tk ck) then do
-          let g2 ← RE.getL
-          RE.putL { g2 with curr := none }
-          pure (some v)
+      | some (_, ck) => do
+        if ← richEqB d M tk ck then do
+          let m2 ← rdL L
+          match m2.gb.curr with
+          | none => pure none
+          | some (v2, _) => do
+            wrL L { m2 with gb := { m2.gb with curr := none } }
+            pure (some v2)
         else pure none
 
-/-- `next()` of the object `iterdir` returns, `map(self._follow, (locs for name, locs in groups))`:
-the generator's `FOR_ITER` over the `groupby` (a `StopIteration` is its end), then
-`_follow(locs)`, whose exceptions propagate. -/
-def mpIterNext (d : D S O) (X : Ext S O) (M : MX S O) (fuel : Nat) : R (S × GB O) O (Option (V O)) := do
-  match ← pyNext (gbNext d M fuel) with
-  | none => pure none
-  | some (k, gid) => do
-    let r ← follow d X M fuel (grouperNext d M gid k)
-    pure (some r)
+/-- Code on `S` run where `ResMplex.follow` expects code on `S × σ` (`σ = Unit`: the map's state
+is in `S`). -/
+def liftU (x : R S O β) : R (S × Unit) O β := fun p =>
+  match x p.1 with
+  | (s1, r) => ((s1, ()), r)
+
+def lowerU (x : R (S × Unit) O β) : R S O β := fun s =>
+  match x (s, ()) with
+  | ((s1, _), r) => (s1, r)
+
+/-- Run `x`, its exception returned as a value. -/
+def tryRL (x : R S O β) : R S O (Except (PE O) β) :=
+  RE.catchIf (fun _ => true) (do let v ← x; pure (.ok v)) (fun e => pure (.error e))
+
+/-- `next()` of the map `iterdir()` returned (`map_next`, `Python/bltinmodule.c:1571-1620`), with
+re-entrancy: `map_next` calls the generator's `tp_iternext` (`gen_iternext`): running is
+`ValueError('generator already executing')`; finished is the end (`NULL` without an exception);
+otherwise the frame runs (running), its `FOR_ITER` over the `groupby` (a `StopIteration` from it is
+the loop's end, `pyNext`); an exception leaving the frame finishes the generator and propagates;
+the loop's end finishes it (the end); a group is yielded (the generator suspended: ready), then
+`map_next` calls `self._follow(locs)` (`ResMplex.follow`, over that group's `_grouper`), whose
+exception propagates. -/
+def mpIterNextL (d : D S O) (X : Ext S O) (M : MX S O) (L : Lens S (MapSt O)) (fuel : Nat) :
+    R S O (Option (V O)) := do
+  let m ← rdL L
+  match m.gen with
+  | .running => RE.raise (mkE "ValueError" "generator already executing")
+  | .done => pure none
+  | .ready => do
+    wrL L { m with gen := .running }
+    let r ← tryRL (pyNext (gbNextL d M L fuel))
+    let m1 ← rdL L
+    match r with
+    | .error e => do
+      wrL L { m1 with gen := .done }
+      RE.raise e
+    | .ok none => do
+      wrL L { m1 with gen := .done }
+      pure none
+    | .ok (some (k, gid)) => do
+      wrL L { m1 with gen := .ready }
+      let v ← lowerU (follow d X M fuel (liftU (grouperNextL d M L gid k)))
+      pure (some v)
+
 
 /-- The generator `(child for path in self._paths for child in path.iterdir())` drained by
 `sorted` (`PySequence_List`): per path, `path.iterdir()` and `iter()` of it in the frame (a
@@ -614,11 +684,19 @@ def sortByName (d : D S O) (M : MX S O) (items : List (V O)) : R S O (List (V O)
 
 /-- `MultiplexedPath.iterdir()`, `readers.py:79-83`: the children of every path drained and
 sorted by name at once; the result is the lazy `map`, here its `groupby`'s starting state
-(`next` of it is `mpIterNext`). -/
+(`next` of it is `mpIterNextL`, with the state at a lens). -/
 def mpIterdir (d : D S O) (M : MX S O) (fuel : Nat) (paths : List (V O)) : R S O (GB O) := do
   let items ← mpChildren d fuel paths
   let sorted ← sortByName d M items
   pure { rest := sorted }
+
+/-- `MultiplexedPath.iterdir()` (`readers.py:79-83`) making the map at `L`: the children gathered and
+sorted at once (`ResMplex.mpIterdir`), then the new map's state: the `groupby` over the sorted
+list, the generator created (ready). -/
+def mpIterdirL (d : D S O) (M : MX S O) (L : Lens S (MapSt O)) (fuel : Nat) (paths : List (V O)) :
+    R S O Unit := do
+  let g ← mpIterdir d M fuel paths
+  wrL L { gb := g, gen := .ready }
 
 /-! ### `MultiplexedPath.joinpath` and `NamespaceReader.__init__` -/
 
