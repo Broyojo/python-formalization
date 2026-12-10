@@ -11,6 +11,8 @@ import PyLean.ImportSys.SpecProps
 import PyLean.ImportSys.PycProps
 import PyLean.ImportSys.CachePathProps
 import PyLean.ImportSys.LocksProps
+import PyLean.ImportSys.LocksPins
+import PyLean.ImportSys.LocksExit
 
 /-!
 The import system, CPython 3.15.2: `Lib/importlib/_bootstrap.py` (name resolution, `_find_spec`,
@@ -244,7 +246,7 @@ def entries : List Entry := [
     statement := "One thread, any state whose _blocking_on values are existing lists: acquire() takes a lock with an empty count or owned by this thread (owner = me, one more level, returns True, no other lock changed); for a lock another thread holds it first registers this thread as waiting for it (_blocking_on.get(me) is a live list containing the lock), then raises _DeadlockError('deadlock detected by ' + repr(lock)) with every lock unchanged if the search on that graph answers True, in which case this thread is reachable from the lock's owner (never a spurious error), or takes wakeup if free, counts a waiter and blocks if it answers False; has_deadlock() is True for a lock this thread owns."
     source := "_ModuleLock.acquire docstring; Lib/importlib/_bootstrap.py:155-175, 183-223, 288-370"
     status := .proven, prop := ``Locks.ModuleLockAcquire, thm := some ``Locks.moduleLockAcquire_proven
-    notes := "A blocking wait is the model outcome `blocked` (the loop's later turns need another thread). The detector's recursion fuel (keys + 2) is not proven sufficient; the statement covers both answers. _BlockingOnManager.__exit__ is not credited: the theorem does not pin that the waiting entry is removed. Difftest locks: scripts of get/new/acquire/release/drop/fabricated owners and waiting lists/_lock_unlock_module/_ModuleLockManager on the real classes, with a wakeup lock that reports a block instead of hanging." },
+    notes := "A blocking wait is the model outcome `blocked` (the loop's later turns need another thread). The detector's recursion bound is proven sufficient and its answer pinned in importsys-has-deadlock; the _blocking_on cleanup on exit is importsys-module-lock-acquire-exit. Difftest locks: scripts of get/new/acquire/release/drop/fabricated owners and waiting lists/_lock_unlock_module/_ModuleLockManager on the real classes, with a wakeup lock that reports a block instead of hanging." },
   { id := "importsys-module-lock-release", pyFile := "Lib/importlib/_bootstrap.py"
     pyFns := ["_ModuleLock.release"]
     statement := "In every state of the lock: a thread that does not own it gets RuntimeError('cannot release un-acquired lock') and nothing changes; an owner with an empty count fails the assert; otherwise one level is released, and the last level clears owner and wakes one waiter by releasing wakeup, whose RuntimeError('release unlocked lock') propagates with the lock already updated when wakeup was free."
@@ -262,7 +264,38 @@ def entries : List Entry := [
       "_ImportLockContext.__enter__", "_ImportLockContext.__exit__"]
     statement := "_DummyModuleLock: from a new lock k acquires then k releases succeed and one more release raises RuntimeError('cannot release un-acquired lock'); acquire adds one and returns True, release subtracts one unless the count is 0, for any count (negative ones too). _ImportLockContext: __enter__ takes the import lock one level deeper, __exit__ (any arguments) releases one level or raises RuntimeError('not holding the import lock') when this thread holds none."
     source := "Lib/importlib/_bootstrap.py:392-410, 1116-1128; Python/import.c:5014-5042"
-    status := .proven, prop := ``Locks.DummyAndImportLock, thm := some ``Locks.dummyAndImportLock_proven }
+    status := .proven, prop := ``Locks.DummyAndImportLock, thm := some ``Locks.dummyAndImportLock_proven },
+  { id := "importsys-keyedref-remove", pyFile := "Lib/importlib/_bootstrap.py"
+    pyFns := ["_WeakValueDictionary.__init__"]
+    statement := "The KeyedRef.remove callback defined in _WeakValueDictionary.__init__, run when a value dies: while _iterating it appends the keys whose entry was that value to _pending_removals and leaves data alone; otherwise it leaves _pending_removals alone, deletes every key whose entry was the dead value and leaves every other key's entry; __init__ leaves _iterating false."
+    source := "Lib/importlib/_bootstrap.py:64-99, Modules/_weakref.c:55-63"
+    status := .proven, prop := ``Locks.KeyedRefRemove, thm := some ``Locks.keyedRefRemove_proven
+    notes := "Wrong-function test: a callback that always queues leaves the dead key in data (third clause); one that always deletes changes data while iterating (first clause). Smoke-tested on 3.15.2 with _iterating set and empty." },
+  { id := "importsys-blocking-on-manager", pyFile := "Lib/importlib/_bootstrap.py"
+    pyFns := ["_BlockingOnManager.__init__", "_BlockingOnManager.__enter__", "_BlockingOnManager.__exit__"]
+    statement := "__enter__ (setdefault then append): a thread that already has a live waiting list gets that same list back, its earlier locks kept and the lock appended, _blocking_on and the other lists unchanged; otherwise a new list holding just the lock becomes its entry. __exit__ removes the first occurrence of the lock, or raises ValueError('list.remove(x): x not in list') changing nothing."
+    source := "Lib/importlib/_bootstrap.py:155-175"
+    status := .proven, prop := ``Locks.BlockingOnManagerRules, thm := some ``Locks.blockingOnManagerRules_proven
+    notes := "Wrong-function test: replacing an existing list by _List([lock]) or appending twice fails the first clause; a no-op or remove-all __exit__ fails the third." },
+  { id := "importsys-has-deadlock", pyFile := "Lib/importlib/_bootstrap.py"
+    pyFns := ["_ModuleLock.has_deadlock"]
+    statement := "has_deadlock() is True for a lock this thread owns; otherwise it commits _blocking_on's pending removals and always returns (the search needs at most as many levels as _blocking_on has entries + 1, inside the model's bound) the answer of _has_deadlocked(me, seen_ids=set(), candidate_ids=[owner]) on that graph: True only if this thread is reachable from the owner along waits-for-a-lock-owned-by edges, and True whenever it is reachable along a chain of threads each waiting for one lock."
+    source := "Lib/importlib/_bootstrap.py:183-223, 288-302"
+    status := .proven, prop := ``Locks.HasDeadlockRules, thm := some ``Locks.hasDeadlockRules_proven
+    notes := "General completeness is false (bpo-38091 return False on a seen thread): entry importsys-deadlock-complete. Wrong-function test: `owner == me` fails chain completeness (owner waits for one lock that this thread owns), a fuel error fails the termination clause." },
+  { id := "importsys-module-lock-acquire-exit", pyFile := "Lib/importlib/_bootstrap.py"
+    pyFns := ["_ModuleLock.acquire", "_ModuleLock.locked", "_BlockingOnManager.__exit__"]
+    statement := "Whenever acquire() returns or raises, this thread's _blocking_on entry is as before the call: a list it already had is live again with the lock's first occurrence removed, a list made for the call is freed and the thread has no live entry; while it blocks its live entry lists the lock; a lock with an empty count or owned by this thread is taken and locked() is then True."
+    source := "Lib/importlib/_bootstrap.py:155-175, 304-370, 385-386"
+    status := .proven, prop := ``Locks.ModuleLockAcquireExit, thm := some ``Locks.moduleLockAcquireExit_proven
+    notes := "With importsys-module-lock-acquire (owner/count, the exact _DeadlockError, wakeup/waiters) and importsys-module-lock-release (locked() = count != 0 in every state). Wrong-function test: an acquire without the `with` exit leaves the lock in the list. Smoke-tested on 3.15.2 (re-entrant list kept and restored, fresh list gone)." },
+  { id := "importsys-module-lock-manager", pyFile := "Lib/importlib/_bootstrap.py"
+    pyFns := ["_ModuleLockManager.__init__", "_ModuleLockManager.__enter__", "_ModuleLockManager.__exit__",
+      "_lock_unlock_module"]
+    statement := "For L the lock _get_module_lock(name) returns: when L is free or this thread's, the body of `with _ModuleLockManager(name)` runs with L owned by this thread one level deeper, and for every body that returns or raises the statement's outcome is the body's (an exception passes through) with L as release() leaves it, or release()'s exception; _lock_unlock_module likewise acquires then releases. When another thread holds L: on a True deadlock search the with statement raises _DeadlockError without running the body, L unchanged; on False both the with statement and _lock_unlock_module wait, having taken wakeup and counted a waiter."
+    source := "Lib/importlib/_bootstrap.py:413-424, 466-480; _lock_unlock_module docstring"
+    status := .proven, prop := ``Locks.ModuleLockManagerRules, thm := some ``Locks.moduleLockManagerRules_proven
+    notes := "Wrong-function test: no-op __enter__ runs the body on an unowned lock, no-op __exit__ leaves the lock owned, a swallowing __exit__ turns the body's exception into a return, `def _lock_unlock_module(name): pass` returns instead of waiting for another thread's lock." }
 ]
 
 end PyLean.ImportSys
