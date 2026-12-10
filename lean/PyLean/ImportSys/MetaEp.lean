@@ -94,6 +94,15 @@ def epMatchStr (value : V O) (s : UStr) : Except (PE O) (UStr × Option UStr × 
   | some r => .ok r
   | none => .error (mkEA "ValueError" [.str (u epMsg), value])
 
+/-- `getstring`'s buffer path for an object that is not a `str`: it always fails here (see
+`reText`), with the state `PyObject_GetBuffer` left. -/
+def bufText (M : MM S O) (o : O) : R S O UStr := fun st =>
+  match M.getBuffer o st with
+  | (st1, none) => (st1, .error (mkE "TypeError"
+      ("expected string or bytes-like object, got '" ++ M.tpName o ++ "'")))
+  | (st1, some true) => (st1, .error (mkE "ValueError" "Buffer is NULL"))
+  | (st1, some false) => (st1, .error (mkE "TypeError" "cannot use a string pattern on a bytes-like object"))
+
 /-- The code points `re` matches a `str` pattern against (`getstring`, `Modules/_sre/sre.c:500-535`,
 and `state_init`, `:560-568`): an exact `str` or a `str` subclass gives its code points (no user
 code); any other object must export a buffer: when `PyObject_GetBuffer` fails, `TypeError
@@ -107,12 +116,7 @@ def reText (M : MM S O) (v : V O) : R S O UStr :=
   | .obj o =>
     match M.strSub o with
     | some t => pure t
-    | none => fun st =>
-      match M.getBuffer o st with
-      | (st1, none) => (st1, .error (mkE "TypeError"
-          ("expected string or bytes-like object, got '" ++ M.tpName o ++ "'")))
-      | (st1, some true) => (st1, .error (mkE "ValueError" "Buffer is NULL"))
-      | (st1, some false) => (st1, .error (mkE "TypeError" "cannot use a string pattern on a bytes-like object"))
+    | none => bufText M o
   | v => RE.raise (mkE "TypeError" ("expected string or bytes-like object, got '" ++ v.tname ++ "'"))
 
 /-- `_match` on any value (`:239-249`): `self.pattern.match(self.value)` on the value's code points
