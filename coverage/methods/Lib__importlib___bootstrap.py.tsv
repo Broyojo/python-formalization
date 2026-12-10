@@ -41,7 +41,7 @@ Lib/importlib/_bootstrap.py	638	639	ModuleSpec.has_location	has_location(self)	m
 Lib/importlib/_bootstrap.py	642	643	ModuleSpec.has_location	has_location(self, value)	modelled	importsys-module-spec	
 Lib/importlib/_bootstrap.py	646	672	spec_from_loader	spec_from_loader(name, loader, *, origin=None, is_package=None)	modelled	importsys-spec-from-loader	
 Lib/importlib/_bootstrap.py	675	710	_spec_from_module	_spec_from_module(module, loader=None, origin=None)	modelled	importsys-spec-from-module	
-Lib/importlib/_bootstrap.py	713	776	_init_module_attrs	_init_module_attrs(spec, module, *, override=False)	todo		review: initModuleAttrsG mirrors :713-776 and the new clause pins the override=False probes for __package__, __path__ and __file__, but the __name__ and __loader__ probes remain partly unpinned: `getattr(module, '__loader__', 0) is None` (an absent __loader__ left unset) passes, since no override=False clause has module.__loader__ raising AttributeError, and so does `hasattr(module, '__name__')` (a __name__ of None kept), since the only override=False clauses with __name__ None have its store refused.
+Lib/importlib/_bootstrap.py	713	776	_init_module_attrs	_init_module_attrs(spec, module, *, override=False)	modelled	importsys-init-module-attrs-gen	
 Lib/importlib/_bootstrap.py	779	793	module_from_spec	module_from_spec(spec)	modelled	importsys-module-from-spec	
 Lib/importlib/_bootstrap.py	796	814	_module_repr_from_spec	_module_repr_from_spec(spec)	modelled	importsys-module-repr,importsys-module-repr-fallback	
 Lib/importlib/_bootstrap.py	818	839	_exec	_exec(spec, module)	modelled	importsys-exec	
@@ -53,7 +53,7 @@ Lib/importlib/_bootstrap.py	919	921	BuiltinImporter.exec_module	exec_module(modu
 Lib/importlib/_bootstrap.py	925	927	BuiltinImporter.get_code	get_code(cls, fullname)	modelled	importsys-builtin-importer	
 Lib/importlib/_bootstrap.py	931	933	BuiltinImporter.get_source	get_source(cls, fullname)	modelled	importsys-builtin-importer	
 Lib/importlib/_bootstrap.py	937	939	BuiltinImporter.is_package	is_package(cls, fullname)	modelled	importsys-builtin-importer	
-Lib/importlib/_bootstrap.py	954	1020	FrozenImporter._fix_up_module	_fix_up_module(cls, module)	todo		review: fixUpModule mirrors :953-1020 and FixUpCheckRules plus the conditional pkgdir clause close the earlier gaps, but no clause has _imp.is_frozen_package or cls._resolve_filename raise (every fresh clause assumes .ok), so a function catching is_frozen_package's ImportError for a non-frozen name (treating it as ispkg) or swallowing _resolve_filename's exception passes.
+Lib/importlib/_bootstrap.py	954	1020	FrozenImporter._fix_up_module	_fix_up_module(cls, module)	modelled	importsys-fix-up-module	
 Lib/importlib/_bootstrap.py	1023	1045	FrozenImporter._resolve_filename	_resolve_filename(cls, fullname, alias=None, ispkg=False)	modelled	importsys-resolve-filename	
 Lib/importlib/_bootstrap.py	1048	1075	FrozenImporter.find_spec	find_spec(cls, fullname, path=None, target=None)	modelled	importsys-frozen-find-spec	
 Lib/importlib/_bootstrap.py	1078	1088	FrozenImporter.create_module	create_module(spec)	modelled	importsys-new-module	
