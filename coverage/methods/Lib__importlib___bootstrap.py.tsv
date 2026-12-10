@@ -28,7 +28,7 @@ Lib/importlib/_bootstrap.py	429	463	_get_module_lock	_get_module_lock(name)	mode
 Lib/importlib/_bootstrap.py	466	480	_lock_unlock_module	_lock_unlock_module(name)	modelled	importsys-module-lock-manager,importsys-module-lock-registry	
 Lib/importlib/_bootstrap.py	483	491	_call_with_frames_removed	_call_with_frames_removed(f, *args, **kwds)	todo		
 Lib/importlib/_bootstrap.py	494	499	_verbose_message	_verbose_message(message, *args, verbosity=1)	modelled	importsys-verbose-message	
-Lib/importlib/_bootstrap.py	502	510	_requires_builtin	_requires_builtin(fxn)	todo		review: ImportError's name= keeps the object, but Exc.name is an Option String filled only through O.asStr, so for a non-str fullname that the reflected __eq__ finds absent (the path this fix opened) the model drops name, and `raise ImportError(f'{fullname!r} is not a built-in module', name=fullname if isinstance(fullname, str) else None)` passes every clause though e.name is then None, not the object; carry the name object.
+Lib/importlib/_bootstrap.py	502	510	_requires_builtin	_requires_builtin(fxn)	modelled	importsys-builtin-importer	
 Lib/importlib/_bootstrap.py	513	521	_requires_frozen	_requires_frozen(fxn)	modelled	importsys-requires-frozen	
 Lib/importlib/_bootstrap.py	526	544	_module_repr	_module_repr(module)	modelled	importsys-module-repr,importsys-module-repr-fallback	
 Lib/importlib/_bootstrap.py	583	594	ModuleSpec.__init__	__init__(self, name, loader, *, origin=None, loader_state=None, is_package=None)	modelled	importsys-module-spec	review: specInit omits `self._uninitialized_submodules = []` (:592, an observable attribute that _find_and_load_unlocked appends to), and ModuleSpecBasics never mentions loader_state, so an __init__ that drops loader_state satisfies it.
@@ -41,18 +41,18 @@ Lib/importlib/_bootstrap.py	638	639	ModuleSpec.has_location	has_location(self)	m
 Lib/importlib/_bootstrap.py	642	643	ModuleSpec.has_location	has_location(self, value)	modelled	importsys-module-spec	
 Lib/importlib/_bootstrap.py	646	672	spec_from_loader	spec_from_loader(name, loader, *, origin=None, is_package=None)	modelled	importsys-spec-from-loader	
 Lib/importlib/_bootstrap.py	675	710	_spec_from_module	_spec_from_module(module, loader=None, origin=None)	todo		changed-in-3.15:
-Lib/importlib/_bootstrap.py	713	776	_init_module_attrs	_init_module_attrs(spec, module, *, override=False)	todo		review: initModuleAttrs models only override=False, so every `override or ...` arm (the importlib.reload path through _exec) is missing, and the except AttributeError arms plus the unguarded module.__file__ = None (:742) are unreachable because model modules always accept setattr; InitModuleAttrs quantifies only over override=False.
+Lib/importlib/_bootstrap.py	713	776	_init_module_attrs	_init_module_attrs(spec, module, *, override=False)	modelled	importsys-init-module-attrs-gen	
 Lib/importlib/_bootstrap.py	779	793	module_from_spec	module_from_spec(spec)	modelled	importsys-module-from-spec	
 Lib/importlib/_bootstrap.py	796	814	_module_repr_from_spec	_module_repr_from_spec(spec)	modelled	importsys-module-repr,importsys-module-repr-fallback	
 Lib/importlib/_bootstrap.py	818	839	_exec	_exec(spec, module)	modelled	importsys-exec	
 Lib/importlib/_bootstrap.py	841	874	_load_unlocked	_load_unlocked(spec)	modelled	importsys-load-unlocked-cleanup	
 Lib/importlib/_bootstrap.py	877	887	_load	_load(spec)	todo		
 Lib/importlib/_bootstrap.py	904	908	BuiltinImporter.find_spec	find_spec(cls, fullname, path=None, target=None)	modelled	importsys-builtin-importer	
-Lib/importlib/_bootstrap.py	911	916	BuiltinImporter.create_module	create_module(spec)	todo		review: ImportError's name= keeps the object, but Exc.name is an Option String filled only through O.asStr, so for a non-str spec.name that the reflected __eq__ finds absent (the path this fix opened) the model drops name, and `raise ImportError(f'{spec.name!r} is not a built-in module', name=spec.name if isinstance(spec.name, str) else None)` passes every clause though e.name is then None, not the object; carry the name object.
+Lib/importlib/_bootstrap.py	911	916	BuiltinImporter.create_module	create_module(spec)	modelled	importsys-builtin-importer	
 Lib/importlib/_bootstrap.py	919	921	BuiltinImporter.exec_module	exec_module(module)	todo		
-Lib/importlib/_bootstrap.py	925	927	BuiltinImporter.get_code	get_code(cls, fullname)	todo		review: ImportError's name= keeps the object, but Exc.name is an Option String filled only through O.asStr, so for a non-str fullname that the reflected __eq__ finds absent (the path this fix opened) the model drops name, and `raise ImportError(f'{fullname!r} is not a built-in module', name=fullname if isinstance(fullname, str) else None)` passes every clause though e.name is then None, not the object; carry the name object.
-Lib/importlib/_bootstrap.py	931	933	BuiltinImporter.get_source	get_source(cls, fullname)	todo		review: ImportError's name= keeps the object, but Exc.name is an Option String filled only through O.asStr, so for a non-str fullname that the reflected __eq__ finds absent (the path this fix opened) the model drops name, and `raise ImportError(f'{fullname!r} is not a built-in module', name=fullname if isinstance(fullname, str) else None)` passes every clause though e.name is then None, not the object; carry the name object.
-Lib/importlib/_bootstrap.py	937	939	BuiltinImporter.is_package	is_package(cls, fullname)	todo		review: ImportError's name= keeps the object, but Exc.name is an Option String filled only through O.asStr, so for a non-str fullname that the reflected __eq__ finds absent (the path this fix opened) the model drops name, and `raise ImportError(f'{fullname!r} is not a built-in module', name=fullname if isinstance(fullname, str) else None)` passes every clause though e.name is then None, not the object; carry the name object.
+Lib/importlib/_bootstrap.py	925	927	BuiltinImporter.get_code	get_code(cls, fullname)	modelled	importsys-builtin-importer	
+Lib/importlib/_bootstrap.py	931	933	BuiltinImporter.get_source	get_source(cls, fullname)	modelled	importsys-builtin-importer	
+Lib/importlib/_bootstrap.py	937	939	BuiltinImporter.is_package	is_package(cls, fullname)	modelled	importsys-builtin-importer	
 Lib/importlib/_bootstrap.py	954	1020	FrozenImporter._fix_up_module	_fix_up_module(cls, module)	todo		
 Lib/importlib/_bootstrap.py	1023	1045	FrozenImporter._resolve_filename	_resolve_filename(cls, fullname, alias=None, ispkg=False)	modelled	importsys-resolve-filename	
 Lib/importlib/_bootstrap.py	1048	1075	FrozenImporter.find_spec	find_spec(cls, fullname, path=None, target=None)	todo		
@@ -67,7 +67,7 @@ Lib/importlib/_bootstrap.py	1131	1137	_resolve_name	_resolve_name(name, package,
 Lib/importlib/_bootstrap.py	1140	1184	_find_spec	_find_spec(name, path, target=None)	modelled	importsys-find-spec-order	
 Lib/importlib/_bootstrap.py	1187	1200	_sanity_check	_sanity_check(name, package, level)	modelled	importsys-import-twins-except-tail,importsys-import-twins-valid-args	
 Lib/importlib/_bootstrap.py	1205	1267	_find_and_load_unlocked	_find_and_load_unlocked(name, import_, *, lazy_submodule=False)	modelled	importsys-find-and-load-rules,importsys-parent-binding	
-Lib/importlib/_bootstrap.py	1274	1275	_is_initializing	_is_initializing(module)	todo		review: EnsureInitializedTwin is proved by `cases spec <;> rfl`: under the scope (__spec__ absent/None/ModuleSpec with a bool _initializing) both sides are the same field read, so it pins nothing about the getattr defaults or a non-bool/raising _initializing, where importlib returns the raw object and C calls PyObject_IsTrue.
+Lib/importlib/_bootstrap.py	1274	1275	_is_initializing	_is_initializing(module)	modelled	importsys-is-initializing	
 Lib/importlib/_bootstrap.py	1283	1299	_resolve_parents	_resolve_parents(name, import_)	modelled	importsys-find-and-load-rules	
 Lib/importlib/_bootstrap.py	1302	1370	_find_and_load	_find_and_load(name, import_, *, lazy_submodule=False)	modelled	importsys-find-and-load-rules	
 Lib/importlib/_bootstrap.py	1373	1374	_find_and_load_lazy_submodule	_find_and_load_lazy_submodule(name, import_)	modelled	importsys-find-and-load-rules	
