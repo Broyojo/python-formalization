@@ -1,6 +1,7 @@
 import PyLean.ImportSys.ExtDiff
 import PyLean.ImportSys.ExtGetCode
 import PyLean.ImportSys.ExtSffl
+import PyLean.ImportSys.ExtMisc
 
 /-!
 Differential-testing handlers for `ImportSys/ExtGetCode.lean` and `ImportSys/ExtMisc.lean`
@@ -124,9 +125,34 @@ def runSffl (fn : String) (j : Json) : Except String Json := do
     return encR enc (ffGetSpecImpl E cls "m" path sm)
   return encR enc (sffl E "m" loc loader smsl)
 
-def ext2Fns : List String := ["slgc", "s2c", "sffl", "ffgs"]
+def runExtMod (fn : String) (j : Json) : Except String Json := do
+  let f k := j.getObjVal? k
+  let dyn ← getOutcome (·.getInt?) (← f "dyn")
+  let sname ← getStrOut (← f "sname")
+  let name ← getStrOut (← f "name")
+  let path ← getStrOut (← f "path")
+  if fn == "extcm" then
+    return encR toJson (extCreateModule (fun (_ : Unit) => dyn) sname path ())
+  return encR (fun (_ : Unit) => Json.null) (extExecModule (fun (_ : Unit) => dyn) name path ())
+
+def runNsgc (j : Json) : Except String Json := do
+  let fullname ← j.getObjVal? "fullname"
+  let ret ← getOutcome pure (← j.getObjVal? "ret")
+  let recJ := match nsGetCode (fun c => (.ok c : PyE (CompileCall String String Json))) fullname with
+    | .ok c => Json.arr #[toJson c.source, toJson c.filename, toJson c.mode,
+        toJson c.dontInherit, toJson c.optimize, c.module, Json.arr #[]]
+    | .error _ => Json.null
+  let realJ := match nsGetCode (fun c => (.ok c : PyE (CompileCall String String Json))) fullname with
+    | .ok c => Json.mkObj [("ok", toJson c.filename)]
+    | .error _ => Json.null
+  let r := nsGetCode (fun (_ : CompileCall String String Json) => ret) fullname
+  return Json.mkObj [("ok", Json.arr #[recJ, encR id r, realJ])]
+
+def ext2Fns : List String := ["slgc", "s2c", "sffl", "ffgs", "extcm", "extem", "nsgc"]
 
 def runExt2 (fn : String) (j : Json) : Except String Json :=
-  if fn == "slgc" then runSlgc j else if fn == "s2c" then runS2c j else runSffl fn j
+  if fn == "slgc" then runSlgc j else if fn == "s2c" then runS2c j
+  else if fn == "extcm" || fn == "extem" then runExtMod fn j
+  else if fn == "nsgc" then runNsgc j else runSffl fn j
 
 end PyLean.ImportSys.Ext

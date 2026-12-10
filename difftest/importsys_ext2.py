@@ -274,7 +274,51 @@ def gen_sffl(rng):
     return c
 
 
-EXT2_FNS = {"slgc", "s2c", "sffl", "ffgs"}
+# --- ExtensionFileLoader.create_module/exec_module, NamespaceLoader.get_code ---------------
+
+def run_extmod(c):
+    from importsys_ext import mk_obj
+    o = mk_obj(_be.ExtensionFileLoader, {"name": c["name"], "path": c["path"]})
+    imp = types.SimpleNamespace(create_dynamic=lambda spec: outcome(c["dyn"]),
+                                exec_dynamic=lambda m: outcome(c["dyn"]))
+    with Patch(_imp=imp):
+        if c["fn"] == "extcm":
+            spec = type("S", (), {"name": property(lambda self: outcome(c["sname"]))})()
+            return res(lambda: o.create_module(spec))
+        return res(lambda: o.exec_module(object()))
+
+
+def gen_extmod(rng):
+    return {"mod": "importsys", "fn": rng.choice(["extcm", "extem"]),
+            "dyn": g_out(rng, rng.randrange(100), 0.75, ["ImportError", "ValueError"]),
+            "sname": g_out(rng, "m", 0.8, ["AttributeError", "ValueError"]),
+            "name": g_out(rng, "m", 0.8, ["AttributeError", "ValueError"]),
+            "path": g_out(rng, "/a/m.so", 0.8, ["AttributeError", "ValueError"])}
+
+
+def run_nsgc(c):
+    seen = []
+
+    def fake_compile(source, filename, mode, dont_inherit=False, optimize=-1, module="<unset>",
+                     **kw):
+        seen.append([source, filename, mode, dont_inherit, optimize, module, sorted(kw)])
+        return outcome(c["ret"])
+    ld = object.__new__(_be.NamespaceLoader)
+    _be.__dict__["compile"] = fake_compile
+    try:
+        r = res(lambda: ld.get_code(c["fullname"]))
+    finally:
+        del _be.__dict__["compile"]
+    real = res(lambda: ld.get_code(c["fullname"]).co_filename)
+    return {"ok": [seen[0] if seen else None, r, real]}
+
+
+def gen_nsgc(rng):
+    return {"mod": "importsys", "fn": "nsgc", "fullname": rng.choice(["m", "a.b", "", None]),
+            "ret": g_out(rng, rng.randrange(100), 0.8, ["SyntaxError", "ValueError"])}
+
+
+EXT2_FNS = {"slgc", "s2c", "sffl", "ffgs", "extcm", "extem", "nsgc"}
 
 
 def run_ext2(case):
@@ -285,13 +329,21 @@ def run_ext2(case):
         return run_s2c(case)
     if fn in ("sffl", "ffgs"):
         return run_sffl(case)
+    if fn in ("extcm", "extem"):
+        return run_extmod(case)
+    if fn == "nsgc":
+        return run_nsgc(case)
     raise ValueError(fn)
 
 
 def gen_ext2(rng):
-    fn = rng.choice(["slgc", "slgc", "slgc", "s2c", "sffl", "sffl", "sffl"])
+    fn = rng.choice(["slgc", "slgc", "slgc", "s2c", "sffl", "sffl", "sffl", "extmod", "nsgc"])
     if fn == "slgc":
         return gen_slgc(rng)
     if fn == "sffl":
         return gen_sffl(rng)
+    if fn == "extmod":
+        return gen_extmod(rng)
+    if fn == "nsgc":
+        return gen_nsgc(rng)
     return gen_s2c(rng)
