@@ -31,6 +31,7 @@ from importsys_ext2 import EXT2_FNS, gen_ext2, run_ext2
 from importsys_ext3 import EXT3_FNS, gen_ext3, run_ext3
 from importsys_util import UTIL_FNS, gen_util, run_util
 from importsys_zip import ZIP_FNS, gen_zip, run_zip
+from importsys_runpy import RUNPY_FNS, gen_runpy_all, run_runpy_all
 
 import importlib._bootstrap as _bs
 from importlib._bootstrap_external import NamespaceLoader as _NSLOADER
@@ -251,6 +252,8 @@ SPEC_FNS = {"msinit", "mrfs", "modrepr", "builtin", "frozen", "speceq", "objname
 
 
 def run_python(case):
+    if case["fn"] in RUNPY_FNS:
+        return run_runpy_all(case)
     if case["fn"] in ZIP_FNS:
         return run_zip(case)
     if case["fn"] in UTIL_FNS:
@@ -2430,6 +2433,10 @@ def heap_env(rng):
 def gen_case(rng):
     if os.environ.get("IMPORTSYS_ONLY") == "zip":
         return gen_zip(rng)
+    if os.environ.get("IMPORTSYS_ONLY") == "runpy":
+        return gen_runpy_all(rng)
+    if rng.random() < 0.1:
+        return gen_runpy_all(rng)
     if rng.random() < 0.12:
         return gen_zip(rng)
     r = rng.random()
