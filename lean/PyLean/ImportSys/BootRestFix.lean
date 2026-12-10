@@ -72,10 +72,13 @@ any frozen-module table (`_imp.is_frozen_package`, abstract) and any `cls._resol
 * a fresh non-package: `spec.loader_state = namespace(filename=f, origname=origname)` for the
   `f` that `cls._resolve_filename(origname, spec.name, False)` gives, then `module.__file__ = f`
   when `f` is true, a store refused with `AttributeError` being passed over; then `None`;
-* a fresh package: the same `loader_state`, then (`spec.submodule_search_locations == []`) a true
-  `pkgdir` inserted at the front of `spec.submodule_search_locations`, `__file__` stored; then
-  when `module.__path__ != __path__` is false (the module's list is the spec's) nothing more, and
-  when true (a separate empty list) it is extended by the spec's list;
+* a fresh package: the same `loader_state`, then (`spec.submodule_search_locations == []`) a
+  `pkgdir` inserted at the front of `spec.submodule_search_locations` only when it is true, and
+  `__file__` stored only when the filename is true; then when `module.__path__ != __path__` is
+  false (the module's list is the spec's) nothing more, when true and `module.__path__ == []` it
+  is extended by the spec's list, and otherwise `AssertionError`;
+* fresh-branch assertions: a package's spec list not `[]`, a module's not `None`, or a module
+  already having `__file__`, raise `AssertionError` (`:971`, `:975`, `:979`);
 * a module already fixed up (`loader_state` not `None`) is only checked: if `==`, `vars()` and
   `_resolve_filename` change nothing, no outcome changes the state. -/
 def FixUpRules : Prop :=
@@ -112,19 +115,52 @@ def FixUpRules : Prop :=
               else s5 = s4) →
             F.getA s5 spec "has_location" = .ok hl → O.truthy hl = .ok false →
             fixUpModule O F s = (s5, .ok O.none)) ∧
-          -- a fresh package
-          (∀ mp0 nm s2 sn s3 fn pd s4 path s5 p2 s6 eF s7 mp s8,
+          -- a fresh non-package whose spec list is not None
+          (∀ eP nm s2 sn s3 fn pd s4 path,
+            O.truthy orn = .ok true →
+            F.getM s1 "__path__" = .error eP → eP.cls = "AttributeError" →
+            F.getM s1 "__name__" = .ok nm → F.isFrozenPkg nm s1 = (s2, .ok false) →
+            F.getA s2 spec "name" = .ok sn → F.resolve orn sn false s2 = (s3, .ok (fn, pd)) →
+            F.setA spec "loader_state" (F.mkState fn orn) s3 = (s4, .ok ()) →
+            F.getA s4 spec "submodule_search_locations" = .ok path → O.isNone path = false →
+            fixUpModule O F s = (s4, .error (assertErr "~__path__"))) ∧
+          -- a fresh non-package that already has __file__
+          (∀ eP nm s2 sn s3 fn pd s4 path v,
+            O.truthy orn = .ok true →
+            F.getM s1 "__path__" = .error eP → eP.cls = "AttributeError" →
+            F.getM s1 "__name__" = .ok nm → F.isFrozenPkg nm s1 = (s2, .ok false) →
+            F.getA s2 spec "name" = .ok sn → F.resolve orn sn false s2 = (s3, .ok (fn, pd)) →
+            F.setA spec "loader_state" (F.mkState fn orn) s3 = (s4, .ok ()) →
+            F.getA s4 spec "submodule_search_locations" = .ok path → O.isNone path = true →
+            F.getM s4 "__file__" = .ok v →
+            fixUpModule O F s = (s4, .error (assertErr "~module attribute"))) ∧
+          -- a fresh package whose spec list is not []
+          (∀ mp0 nm s2 sn s3 fn pd s4 path s5,
             O.truthy orn = .ok true →
             F.getM s1 "__path__" = .ok mp0 →
             F.getM s1 "__name__" = .ok nm → F.isFrozenPkg nm s1 = (s2, .ok true) →
             F.getA s2 spec "name" = .ok sn → F.resolve orn sn true s2 = (s3, .ok (fn, pd)) →
             F.setA spec "loader_state" (F.mkState fn orn) s3 = (s4, .ok ()) →
             F.getA s4 spec "submodule_search_locations" = .ok path →
-            F.eqB path (F.mkList []) s4 = (s5, .ok true) → O.truthy pd = .ok true →
-            F.getA s5 spec "submodule_search_locations" = .ok p2 →
-            F.insert0 p2 pd s5 = (s6, .ok ()) →
+            F.eqB path (F.mkList []) s4 = (s5, .ok false) →
+            fixUpModule O F s = (s5, .error (assertErr "~__path__"))) ∧
+          -- a fresh package: pkgdir inserted only when true, __file__ stored only when true
+          (∀ mp0 nm s2 sn s3 fn pd s4 path s5 bp s6 eF bf s7 mp s8,
+            O.truthy orn = .ok true →
+            F.getM s1 "__path__" = .ok mp0 →
+            F.getM s1 "__name__" = .ok nm → F.isFrozenPkg nm s1 = (s2, .ok true) →
+            F.getA s2 spec "name" = .ok sn → F.resolve orn sn true s2 = (s3, .ok (fn, pd)) →
+            F.setA spec "loader_state" (F.mkState fn orn) s3 = (s4, .ok ()) →
+            F.getA s4 spec "submodule_search_locations" = .ok path →
+            F.eqB path (F.mkList []) s4 = (s5, .ok true) → O.truthy pd = .ok bp →
+            (if bp then ∃ p2, F.getA s5 spec "submodule_search_locations" = .ok p2 ∧
+                F.insert0 p2 pd s5 = (s6, .ok ())
+              else s6 = s5) →
             F.getM s6 "__file__" = .error eF → eF.cls = "AttributeError" →
-            O.truthy fn = .ok true → F.setM "__file__" fn s6 = (s7, .ok ()) →
+            O.truthy fn = .ok bf →
+            (if bf then F.setM "__file__" fn s6 = (s7, .ok ()) ∨
+                ∃ e, F.setM "__file__" fn s6 = (s7, .error e) ∧ e.cls = "AttributeError"
+              else s7 = s6) →
             F.getM s7 "__path__" = .ok mp →
             (∀ hl, F.neB mp path s7 = (s8, .ok false) →
               F.getA s8 spec "has_location" = .ok hl → O.truthy hl = .ok false →
@@ -133,13 +169,80 @@ def FixUpRules : Prop :=
               F.getM s8 "__path__" = .ok mp2 → F.eqB mp2 (F.mkList []) s8 = (s9, .ok true) →
               F.getM s9 "__path__" = .ok mp3 → F.extend mp3 path s9 = (s10, .ok ()) →
               F.getA s10 spec "has_location" = .ok hl → O.truthy hl = .ok false →
-              fixUpModule O F s = (s10, .ok O.none)))
+              fixUpModule O F s = (s10, .ok O.none)) ∧
+            (∀ mp2 s9 v, F.neB mp path s7 = (s8, .ok true) →
+              F.getM s8 "__path__" = .ok mp2 → F.eqB mp2 (F.mkList []) s8 = (s9, .ok false) →
+              F.getM s9 "__path__" = .ok v →
+              fixUpModule O F s = (s9, .error (assertErr "~module.__path__"))))
+
+/-- The already-fixed-up branch of `FrozenImporter._fix_up_module`, `:989-1020`, for ops that
+change nothing and answer as given (`a == b` is `eqf a b`, `sorted(vars(state)) == [...]` is
+`vb`; the spec's and state's attribute reads succeed; the module's raise or not): it only
+asserts, and each assertion that fails raises `AssertionError` with nothing changed:
+* `sorted(vars(state)) == ['filename', 'origname']`;
+* a false `state.origname`: `state.filename is None`, then `__path__ == ([] if ispkg else None)`
+  (`ispkg` is `spec.submodule_search_locations is not None`), and `__file__` is `None`;
+* a true one: `state.filename == __file__` for the `__file__, pkgdir` that
+  `cls._resolve_filename(state.origname, spec.name, ispkg)` gives, then `__path__ == [pkgdir]`
+  when `pkgdir` is true, else `__path__ == ([] if ispkg else None)`;
+* a true `__file__`: `module.__file__` exists (a bare assert) and equals it; a false one:
+  `module` has no `__file__`;
+* a package: `module.__path__` exists and equals `__path__`; a module: it has no `__path__`;
+* `not spec.has_location`; with every assertion true the result is `None`. -/
+def FixUpCheckRules : Prop :=
+  ∀ (S α : Type) (O : Ops α) (F : FixOps S α) (s : S) (spec st path orn fl : α)
+    (eqf : α → α → Bool) (vb bo : Bool),
+    O.isNone O.none = true → O.truthy O.none = .ok false →
+    F.getM s "__spec__" = .ok spec → F.getA s spec "loader_state" = .ok st → O.isNone st = false →
+    F.getA s spec "submodule_search_locations" = .ok path →
+    (∀ a b, F.eqB a b s = (s, .ok (eqf a b))) → F.varsOk st s = (s, .ok vb) →
+    F.getA s st "origname" = .ok orn → O.truthy orn = .ok bo → F.getA s st "filename" = .ok fl →
+    let ispkg := !O.isNone path
+    let dflt := if ispkg then F.mkList [] else O.none
+    let r := fixUpModule O F s
+    (vb = false → r = (s, .error (assertErr "~"))) ∧
+    (vb = true →
+      (bo = false → O.isNone fl = false → r = (s, .error (assertErr "~"))) ∧
+      (bo = false → O.isNone fl = true → eqf path dflt = false →
+        r = (s, .error (assertErr "~"))) ∧
+      (∀ sn file pd bp, bo = true → F.getA s spec "name" = .ok sn →
+        F.resolve orn sn ispkg s = (s, .ok (file, pd)) → O.truthy pd = .ok bp →
+        (eqf fl file = false → r = (s, .error (assertErr "~"))) ∧
+        (eqf fl file = true → bp = true → eqf path (F.mkList [pd]) = false →
+          r = (s, .error (assertErr "~"))) ∧
+        (eqf fl file = true → bp = false → eqf path dflt = false →
+          r = (s, .error (assertErr "~")))) ∧
+      -- the state checks passed, with `__file__` the expected file
+      ∀ file bfile,
+        ((bo = false ∧ O.isNone fl = true ∧ eqf path dflt = true ∧ file = O.none) ∨
+          (bo = true ∧ ∃ sn pd bp, F.getA s spec "name" = .ok sn ∧
+            F.resolve orn sn ispkg s = (s, .ok (file, pd)) ∧ O.truthy pd = .ok bp ∧
+            eqf fl file = true ∧ eqf path (if bp then F.mkList [pd] else dflt) = true)) →
+        O.truthy file = .ok bfile →
+        (bfile = true → ∀ e, F.getM s "__file__" = .error e → e.cls = "AttributeError" →
+          r = (s, .error (assertErr ""))) ∧
+        (bfile = true → ∀ v, F.getM s "__file__" = .ok v → eqf v file = false →
+          r = (s, .error (assertErr "~"))) ∧
+        (bfile = false → ∀ v, F.getM s "__file__" = .ok v →
+          r = (s, .error (assertErr "~module attribute"))) ∧
+        (((bfile = true ∧ ∃ v, F.getM s "__file__" = .ok v ∧ eqf v file = true) ∨
+            (bfile = false ∧ ∃ e, F.getM s "__file__" = .error e ∧ e.cls = "AttributeError")) →
+          (ispkg = true → ∀ e, F.getM s "__path__" = .error e → e.cls = "AttributeError" →
+            r = (s, .error (assertErr ""))) ∧
+          (ispkg = true → ∀ v, F.getM s "__path__" = .ok v → eqf v path = false →
+            r = (s, .error (assertErr "~"))) ∧
+          (ispkg = false → ∀ v, F.getM s "__path__" = .ok v →
+            r = (s, .error (assertErr "~module attribute"))) ∧
+          (((ispkg = true ∧ ∃ v, F.getM s "__path__" = .ok v ∧ eqf v path = true) ∨
+              (ispkg = false ∧ ∃ e, F.getM s "__path__" = .error e ∧ e.cls = "AttributeError")) →
+            ∀ hl bh, F.getA s spec "has_location" = .ok hl → O.truthy hl = .ok bh →
+            r = (s, if bh then .error (assertErr "") else .ok O.none))))
 
 theorem fixUpRules_proven : FixUpRules := by
   intro S α O F s
   refine ⟨fun e h => ?_, fun spec hsp => ⟨fun e h => ?_, fun st0 hst hn hEq hV hR => ?_,
     fun st0 hst hn => ⟨fun s1 e hp => ?_, fun s1 orn hp => ⟨fun ho => ?_,
-    fun ho ispkg nm s2 hnm hpath hfp => ?_, ?_, ?_⟩⟩⟩⟩
+    fun ho ispkg nm s2 hnm hpath hfp => ?_, ?_, ?_, ?_, ?_, ?_⟩⟩⟩⟩
   · simp [fixUpModule, fGetM, h]
   · simp [fixUpModule, fGetM, fGetA, hsp, h]
   · have hk := fixUpCheck_keeps O F hEq hV hR spec st0 s
@@ -171,15 +274,83 @@ theorem fixUpRules_proven : FixUpRules := by
       · simp [fixUpModule, fixUpFresh, fixUpTail, fAssertNoAttr, fSetSwallow, fGetM, fGetA, fHasM,
           fTruthy, hsp, hst, hn, hp, ho, hpa, hpc, hnm, hfp, hsn, hres, hset, hpath, hpn, hf, hfc,
           hb, hhl, hhlf, h5, hc5]
-  · intro mp0 nm s2 sn s3 fn pd s4 path s5 p2 s6 eF s7 mp s8 ho hpa hnm hfp hsn hres hset hpath
-      heq hpd hp2 hins hf hfc hfn hsf hmp
-    refine ⟨fun hl hne hhl hhlf => ?_, fun mp2 s9 mp3 s10 hl hne hm2 he2 hm3 hext hhl hhlf => ?_⟩
-    · simp [fixUpModule, fixUpFresh, fixUpTail, fAssertNoAttr, fSetSwallow, fGetM, fGetA, fHasM,
-        fTruthy, hsp, hst, hn, hp, ho, hpa, hnm, hfp, hsn, hres, hset, hpath, heq, hpd, hp2, hins,
-        hf, hfc, hfn, hsf, hmp, hne, hhl, hhlf]
-    · simp [fixUpModule, fixUpFresh, fixUpTail, fAssertNoAttr, fSetSwallow, fGetM, fGetA, fHasM,
-        fTruthy, hsp, hst, hn, hp, ho, hpa, hnm, hfp, hsn, hres, hset, hpath, heq, hpd, hp2, hins,
-        hf, hfc, hfn, hsf, hmp, hne, hm2, he2, hm3, hext, hhl, hhlf]
+  · intro eP nm s2 sn s3 fn pd s4 path ho hpa hpc hnm hfp hsn hres hset hpath hpn
+    simp [fixUpModule, fixUpFresh, fGetM, fGetA, fHasM, fTruthy, hsp, hst, hn, hp, ho, hpa, hpc,
+      hnm, hfp, hsn, hres, hset, hpath, hpn]
+  · intro eP nm s2 sn s3 fn pd s4 path v ho hpa hpc hnm hfp hsn hres hset hpath hpn hf
+    simp [fixUpModule, fixUpFresh, fAssertNoAttr, fGetM, fGetA, fHasM, fTruthy, hsp, hst, hn, hp,
+      ho, hpa, hpc, hnm, hfp, hsn, hres, hset, hpath, hpn, hf]
+  · intro mp0 nm s2 sn s3 fn pd s4 path s5 ho hpa hnm hfp hsn hres hset hpath heq
+    simp [fixUpModule, fixUpFresh, fGetM, fGetA, fHasM, fTruthy, hsp, hst, hn, hp, ho, hpa, hnm,
+      hfp, hsn, hres, hset, hpath, heq]
+  · intro mp0 nm s2 sn s3 fn pd s4 path s5 bp s6 eF bf s7 mp s8 ho hpa hnm hfp hsn hres hset
+      hpath heq hpd hins hf hfc hfn hsf hmp
+    cases bp <;> cases bf <;> simp only [ite_true, ite_false, Bool.false_eq_true] at hins hsf
+    all_goals first
+      | (subst hins; subst hsf)
+      | (obtain ⟨p2, hp2, hi⟩ := hins; subst hsf)
+      | (subst hins; rcases hsf with hsf | ⟨e7, hsf, hc7⟩)
+      | (obtain ⟨p2, hp2, hi⟩ := hins; rcases hsf with hsf | ⟨e7, hsf, hc7⟩)
+    all_goals
+      refine ⟨fun hl hne hhl hhlf => ?_, fun mp2 s9 mp3 s10 hl hne hm2 he2 hm3 hext hhl hhlf => ?_,
+        fun mp2 s9 v hne hm2 he2 hv => ?_⟩
+    all_goals simp [fixUpModule, fixUpFresh, fixUpTail, fAssertNoAttr, fSetSwallow, fGetM, fGetA,
+      fHasM, fTruthy, hsp, hst, hn, hp, ho, hpa, hnm, hfp, hsn, hres, hset, hpath, heq, hpd, hf,
+      hfc, hfn, hmp, *]
+
+theorem fixUpCheckRules_proven : FixUpCheckRules := by
+  intro S α O F s spec st path orn fl eqf vb bo hnn hnt hsp hst hsn hpath hE hV horn hbo hfl
+  dsimp only
+  have base : fixUpModule O F s = (fixUpCheck O F spec st >>= fun _ => fixUpTail O F spec) s := by
+    simp [fixUpModule, fGetM, fGetA, hsp, hst, hsn]
+  rw [base]; clear base
+  refine ⟨fun hv => ?_, fun hv => ⟨fun h1 h2 => ?_, fun h1 h2 h3 => ?_,
+    fun sn file pd bp h1 hsn' hr hb => ⟨fun h4 => ?_, fun h4 h5 h6 => ?_, fun h4 h5 h6 => ?_⟩,
+    fun file bfile hpre hbf => ?last⟩⟩
+  case last =>
+    rcases hpre with ⟨h0, hfn, hpd, rfl⟩ | ⟨h0, sn, pd, bp, hsn', hr, hb, he1, he2⟩ <;> cases h0
+    all_goals (try (rw [hnt] at hbf; cases hbf))
+    all_goals refine ⟨fun h1 e he hc => ?_, fun h1 v hv h2 => ?_, fun h1 v hv => ?_,
+      fun hfile => ⟨fun h3 e' he' hc' => ?_, fun h3 v' hv' h4 => ?_, fun h3 v' hv' => ?_,
+        fun hpth hl bh hh hhb => ?_⟩⟩
+    all_goals (try cases h1)
+    all_goals (try rcases hfile with ⟨hb1, vf, hvf, hef⟩ | ⟨hb1, ef, hef, hcf⟩)
+    all_goals (try cases hb1)
+    all_goals (try rcases hpth with ⟨hp1, vp, hvp, hep⟩ | ⟨hp1, ep, hep, hcp⟩)
+    all_goals (try cases bp)
+    all_goals (try cases bh)
+    all_goals by_cases hpn : O.isNone path
+    all_goals (try simp only [hpn, Bool.not_true, Bool.not_false, Bool.false_eq_true,
+      Bool.true_eq_false] at hp1)
+    all_goals (try simp only [hpn, Bool.not_true, Bool.not_false, Bool.false_eq_true,
+      Bool.true_eq_false] at h3)
+    all_goals (try simp only [hpn, Bool.not_true, Bool.not_false, Bool.false_eq_true,
+      Bool.true_eq_false, ite_true, ite_false] at hpd)
+    all_goals (try simp only [hpn, Bool.not_true, Bool.not_false, Bool.false_eq_true,
+      Bool.true_eq_false, ite_true, ite_false] at he2)
+    all_goals (try simp only [hpn, Bool.not_true, Bool.not_false] at hr)
+    all_goals simp [fixUpCheck, fixUpTail, fAssert, fAssertNoAttr, fHasM, fGetM, fGetA, fTruthy,
+      hpath, hV, hv, hE, horn, hbo, hfl, hnn, hnt, hpn, *]
+  · subst hv
+    simp [fixUpCheck, fAssert, fGetA, hpath, hV]
+  · subst hv h1
+    simp [fixUpCheck, fAssert, fGetA, fTruthy, hpath, hV, horn, hbo, hfl, h2]
+  · subst hv h1
+    by_cases hpn : O.isNone path <;> simp only [hpn, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.true_eq_false, ite_true, ite_false] at h3 <;>
+      simp [fixUpCheck, fAssert, fGetA, fTruthy, hpath, hV, horn, hbo, hfl, h2, hE, h3, hpn]
+  all_goals subst hv h1
+  all_goals by_cases hpn : O.isNone path
+  all_goals (try simp only [hpn, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.true_eq_false, ite_true, ite_false] at hr)
+  all_goals (try simp only [hpn, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.true_eq_false, ite_true, ite_false] at h6)
+  all_goals (try subst h5)
+  all_goals simp [fixUpCheck, fAssert, fGetA, fTruthy, hpath, hV, horn, hbo, hfl, hE, hpn, hsn',
+    hr, hb, *]
+
+/-- `FrozenImporter._fix_up_module`: the fresh branch and propagation (`FixUpRules`) and the
+checking branch (`FixUpCheckRules`). -/
+def FixUpModuleRules : Prop := FixUpRules ∧ FixUpCheckRules
+
+theorem fixUpModuleRules_proven : FixUpModuleRules := ⟨fixUpRules_proven, fixUpCheckRules_proven⟩
 
 /-! ### `_load` -/
 

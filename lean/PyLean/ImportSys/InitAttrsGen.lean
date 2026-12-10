@@ -112,6 +112,11 @@ reads may raise), any `NamespaceLoader` construction and `spec.loader` store:
 * the reads outside any `try` propagate whatever they raise, `AttributeError` included:
   `spec.loader` (`:724`), `spec.has_location` and its `bool()` (`:772`), so neither is
   `getattr(spec, k, default)`;
+* `override=False` on a plain module whose `__name__` and `__loader__` are set: `__package__`,
+  `__path__` (if `spec.submodule_search_locations` is not `None`) and `__file__` (if
+  `bool(spec.has_location)`) are each stored when the module lacks the attribute or holds `None`
+  there, and left as they are when it holds anything else (`:752`, `:764`, `:773`), so
+  `module_from_spec`'s fresh module (`__package__ = None`) gets `spec.parent`;
 * the probe `getattr(module, k, None)` (`:717`) turns only an `AttributeError` into `None` (the
   store is then attempted, so its non-`AttributeError` exception escapes) and propagates any other
   exception. -/
@@ -189,7 +194,25 @@ def InitModuleAttrsRules : Prop :=
       MO.get m "__name__" = .error e → e.cls = "AttributeError" → O.isNone O.none = true →
       O.getattr spec "name" = .ok n →
       MO.set m "__name__" n = .error e' → e'.cls ≠ "AttributeError" →
-      initModuleAttrsG O MO bootExt mkNs setSL spec m false = .error e')
+      initModuleAttrsG O MO bootExt mkNs setSL spec m false = .error e') ∧
+    -- override=False on a plain module with `__name__` and `__loader__` set: each of
+    -- `__package__`, `__path__` (when `smsl` is not `None`) and `__file__` (when `bool(hl)`) is
+    -- stored exactly when the module lacks it or holds `None`, and kept otherwise
+    (∀ (m : ModRec α) (vn vl p smsl hl o : α) (b : Bool),
+      O.isNone O.none = true →
+      m.dict.lookup "__name__" = some vn → O.isNone vn = false →
+      m.dict.lookup "__loader__" = some vl → O.isNone vl = false →
+      O.getattr spec "parent" = .ok p → O.getattr spec "submodule_search_locations" = .ok smsl →
+      O.getattr spec "has_location" = .ok hl → O.truthy hl = .ok b →
+      O.getattr spec "origin" = .ok o →
+      let need (k : String) : Bool := match m.dict.lookup k with
+        | some v => O.isNone v
+        | none => true
+      let m1 := if need "__package__" then m.set "__package__" p else m
+      let m2 := m1.set "__spec__" spec
+      let m3 := if need "__path__" && !O.isNone smsl then m2.set "__path__" smsl else m2
+      initModuleAttrsG O (plainMod α) bootExt mkNs setSL spec m false =
+        .ok (if b && need "__file__" then m3.set "__file__" o else m3, none))
 
 theorem trySet_refuse {σ α : Type} (MO : ModOps σ α) (m : σ) (k : String)
     (val : PyE α) (hs : ∀ v, ∃ e, MO.set m k v = .error e ∧ e.cls = "AttributeError")
@@ -200,9 +223,41 @@ theorem trySet_refuse {σ α : Type} (MO : ModOps σ α) (m : σ) (k : String)
     simp [trySet, hv, he, hc, bind, Except.bind, pure, Except.pure]
   · simp [trySet, hv, hc, bind, Except.bind, pure, Except.pure]
 
+theorem beq_false_of_ne {k k' : String} (h : k ≠ k') : (k' == k) = false := by
+  cases hh : (k' == k)
+  · rfl
+  · exact absurd (beq_iff_eq.mp hh).symm h
+
+theorem lookup_map_set_ne {α : Type} (k k' : String) (v : α) (h : k ≠ k') :
+    ∀ l : List (String × α),
+      (l.map fun p => if p.1 == k then (k, v) else p).lookup k' = l.lookup k'
+  | [] => rfl
+  | (a, b) :: t => by
+    have ih := lookup_map_set_ne k k' v h t
+    simp only [List.map_cons]
+    by_cases ha : (a == k) = true
+    · have hak : a = k := beq_iff_eq.mp ha
+      subst hak
+      simp only [ha, ite_true, List.lookup, beq_false_of_ne h, ih]
+    · simp only [ha, Bool.false_eq_true, ite_false, List.lookup, ih]
+
+theorem lookup_append_ne {α : Type} (k k' : String) (v : α) (h : k ≠ k') :
+    ∀ l : List (String × α), (l ++ [(k, v)]).lookup k' = l.lookup k'
+  | [] => by simp only [List.nil_append, List.lookup, beq_false_of_ne h]
+  | (a, b) :: t => by
+    have ih := lookup_append_ne k k' v h t
+    simp only [List.cons_append, List.lookup, ih]
+
+theorem ModRec.lookup_set_ne {α : Type} (m : ModRec α) (k k' : String) (v : α) (h : k ≠ k') :
+    (m.set k v).dict.lookup k' = m.dict.lookup k' := by
+  unfold ModRec.set
+  split
+  · exact lookup_map_set_ne k k' v h m.dict
+  · exact lookup_append_ne k k' v h m.dict
+
 theorem initModuleAttrsRules_proven : InitModuleAttrsRules := by
   intro α O bootExt mkNs setSL spec
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro m n l p smsl hl o b hn hl0 hln hp hs hh hb ho
     by_cases hsn : O.isNone smsl <;> cases b <;>
       simp [initModuleAttrsG, needSet, trySet, plainMod, hn, hl0, hln, hp, hs, hh, hb, ho, hsn,
@@ -258,5 +313,23 @@ theorem initModuleAttrsRules_proven : InitModuleAttrsRules := by
   · intro σ MO m n e e' hg hc hnn hn hs hc'
     simp [initModuleAttrsG, needSet, getattrDM, trySet, hg, hc, hnn, hn, hs, hc', bind, Except.bind,
       pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
+  · intro m vn vl p smsl hl o b hnn hgn hvn hgl hvl hp hs hh hb ho
+    dsimp only
+    have ne1 : ("__package__" : String) ≠ "__path__" := by decide
+    have ne2 : ("__package__" : String) ≠ "__file__" := by decide
+    have ne3 : ("__spec__" : String) ≠ "__path__" := by decide
+    have ne4 : ("__spec__" : String) ≠ "__file__" := by decide
+    have ne5 : ("__path__" : String) ≠ "__file__" := by decide
+    have sp : ∀ k, m.dict.lookup k = none ∨ ∃ v, m.dict.lookup k = some v := by
+      intro k; cases m.dict.lookup k <;> simp
+    rcases sp "__package__" with hP | ⟨vp, hP⟩ <;>
+    rcases sp "__path__" with hQ | ⟨vq, hQ⟩ <;>
+    rcases sp "__file__" with hF | ⟨vf, hF⟩ <;>
+    cases b <;> by_cases hsn : O.isNone smsl <;>
+    (try by_cases hvp : O.isNone vp) <;> (try by_cases hvq : O.isNone vq) <;>
+    (try by_cases hvf : O.isNone vf) <;>
+      simp [initModuleAttrsG, needSet, getattrDM, trySet, plainMod, hgn, hvn, hgl, hvl, hp, hs, hh,
+        hb, ho, hnn, hsn, hP, hQ, hF, ModRec.lookup_set_ne, ne1, ne2, ne3, ne4, ne5,
+        Exc.attrError, bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw, *]
 
 end PyLean.ImportSys.Spec

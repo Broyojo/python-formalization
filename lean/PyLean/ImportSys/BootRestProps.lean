@@ -192,6 +192,9 @@ theorem frozenFindSpecRules_proven : FrozenFindSpecRules := by
 * without a loader argument `module.__loader__` is used, `None` when missing (`AttributeError`),
   and another exception of it propagates;
 * an origin argument (not `None`) is kept as given, even when false, and `_ORIGIN` is not read;
+* without a loader argument or an origin, `module.__loader__._ORIGIN` is the origin (so
+  `_spec_from_module(sys)` gets `'built-in'`); `getattr(loader, '_ORIGIN', None)` raising
+  anything but `AttributeError`, or `bool()` of the origin raising, propagates;
 * `module.__file__` missing: `_set_fileattr` is `False`, the origin stays; another exception of
   it propagates;
 * `module.__path__`, or `list()` of it, raising `AttributeError` gives no search locations;
@@ -232,6 +235,24 @@ def SpecFromModuleRules : Prop :=
           false, O.none, []⟩ fa)) ∧
       (∀ e, O.isNone loader = true → O.getattr module "__loader__" = .error e →
         e.cls ≠ "AttributeError" → r = .error e) ∧
+      -- no loader argument, module.__loader__ present, no origin: the origin is that loader's
+      -- `_ORIGIN` (`_spec_from_module(sys)` gets 'built-in'), true or not when there is no
+      -- __file__
+      (∀ l o b eF eP, O.isNone loader = true → O.getattr module "__loader__" = .ok l →
+        O.isNone l = false → O.isNone origin = true →
+        getattrD O l "_ORIGIN" = .ok o → O.truthy o = .ok b →
+        O.getattr module "__file__" = .error eF → eF.cls = "AttributeError" →
+        O.getattr module "__path__" = .error eP → eP.cls = "AttributeError" →
+        r = .ok (.built ⟨"ModuleSpec", n, l, o, O.none, .none, false, O.none, []⟩
+          (O.ofBool false))) ∧
+      -- `getattr(loader, '_ORIGIN', None)` raising (not AttributeError), or `bool()` of the
+      -- origin raising, propagates
+      (∀ e, O.isNone loader = false → O.isNone origin = true →
+        ((∃ loc, O.getattr module "__file__" = .ok loc) ∨
+          ∃ eF, O.getattr module "__file__" = .error eF ∧ eF.cls = "AttributeError") →
+        (getattrD O loader "_ORIGIN" = .error e ∨
+          ∃ o, getattrD O loader "_ORIGIN" = .ok o ∧ O.truthy o = .error e) →
+        r = .error e) ∧
       -- __file__, __path__, list() and == raising otherwise propagate
       (∀ e, O.isNone loader = false → O.getattr module "__file__" = .error e →
         e.cls ≠ "AttributeError" → r = .error e) ∧
@@ -265,7 +286,9 @@ theorem specFromModuleRules_proven : SpecFromModuleRules := by
   · refine ⟨fun o b loc p xs fa hl ho hgo hb hf hfn hp hx he => ?_,
       fun l eF eP hl hgl ho hf hcf hp hcp => ?_,
       fun eL loc p eP fa hl hgl hcl ho hf hfn hp hx hcx he => ?_,
-      fun e hl hgl hc => ?_, fun e hl hf hc => ?_,
+      fun e hl hgl hc => ?_,
+      fun l o b eF eP hl hgl hln ho hgo hb hf hcf hp hcp => ?_,
+      fun e hl ho hf hor => ?_, fun e hl hf hc => ?_,
       fun eF hl ho hf hcf => ⟨fun e hp hc => ?_, fun p e hp hx hc => ?_⟩,
       fun loc p xs e hl ho hf hfn hp hx he => ?_⟩
     · refine nospec (· = _) hns ?_
@@ -273,8 +296,14 @@ theorem specFromModuleRules_proven : SpecFromModuleRules := by
         simp [sfmBuild, getattrOpt, specInit, hn, hl, ho, hgo, hb, hf, hfn, hp, hx, he, hnt,
           bind, Except.bind, pure, Except.pure]
     all_goals refine nospec (· = _) hns ?_
-    all_goals simp [sfmBuild, getattrOpt, getattrD, specInit, hn, hnn, hnt, *, bind, Except.bind,
-      pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
+    all_goals first
+      | (cases b <;> simp [sfmBuild, getattrOpt, specInit, hn, hl, hgl, hln, ho, hgo, hb, hf,
+          hcf, hp, hcp, hnn, hnt, bind, Except.bind, pure, Except.pure]; done)
+      | (rcases hf with ⟨loc, hf⟩ | ⟨eF, hf, hcf⟩ <;> rcases hor with hor | ⟨o, hor, hb⟩ <;>
+          simp [sfmBuild, getattrOpt, hn, hl, ho, hf, hor, hnn, bind, Except.bind, pure,
+            Except.pure, throw, throwThe, MonadExceptOf.throw, *]; done)
+      | simp [sfmBuild, getattrOpt, getattrD, specInit, hn, hnn, hnt, *, bind, Except.bind,
+          pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
 
 /-! ### `_handle_fromlist` -/
 
