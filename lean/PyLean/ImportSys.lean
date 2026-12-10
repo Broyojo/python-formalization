@@ -255,7 +255,7 @@ def entries : List Entry := [
     status := .proven, prop := ``Locks.ModuleLockAcquire, thm := some ``Locks.moduleLockAcquire_proven
     notes := "A blocking wait is the model outcome `blocked` (the loop's later turns need another thread). The detector's recursion bound is proven sufficient and its answer pinned in importsys-has-deadlock; the _blocking_on cleanup on exit is importsys-module-lock-acquire-exit. Difftest locks: scripts of get/new/acquire/release/drop/fabricated owners and waiting lists/_lock_unlock_module/_ModuleLockManager on the real classes, with a wakeup lock that reports a block instead of hanging." },
   { id := "importsys-module-lock-release", pyFile := "Lib/importlib/_bootstrap.py"
-    pyFns := ["_ModuleLock.release"]
+    pyFns := ["_ModuleLock.release", "_ModuleLock.locked"]
     statement := "In every state of the lock: a thread that does not own it gets RuntimeError('cannot release un-acquired lock') and nothing changes; an owner with an empty count fails the assert; otherwise one level is released, and the last level clears owner and wakes one waiter by releasing wakeup, whose RuntimeError('release unlocked lock') propagates with the lock already updated when wakeup was free."
     source := "Lib/importlib/_bootstrap.py:372-386"
     status := .proven, prop := ``Locks.ModuleLockRelease, thm := some ``Locks.moduleLockRelease_proven },

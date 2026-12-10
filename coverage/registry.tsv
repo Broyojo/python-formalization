@@ -68,6 +68,7 @@ importsys-init-module-attrs	proven	Lib/importlib/_bootstrap.py	_init_module_attr
 importsys-module-from-spec	proven	Lib/importlib/_bootstrap.py	module_from_spec
 importsys-module-spec-repr	proven	Lib/importlib/_bootstrap.py	ModuleSpec.__repr__
 importsys-module-spec	proven	Lib/importlib/_bootstrap.py	ModuleSpec.__init__,ModuleSpec.__repr__,ModuleSpec.parent,ModuleSpec.has_location
+importsys-spec-eq	proven	Lib/importlib/_bootstrap.py	ModuleSpec.__eq__
 importsys-module-repr	proven	Lib/importlib/_bootstrap.py	_module_repr,_module_repr_from_spec
 importsys-module-repr-fallback	refuted	Lib/importlib/_bootstrap.py	_module_repr,_module_repr_from_spec
 importsys-builtin-importer	proven	Lib/importlib/_bootstrap.py	BuiltinImporter.find_spec,BuiltinImporter.create_module,BuiltinImporter.get_code,BuiltinImporter.get_source,BuiltinImporter.is_package,_requires_builtin
@@ -85,9 +86,14 @@ importsys-cache-roundtrip	refuted	Lib/importlib/_bootstrap_external.py	cache_fro
 importsys-cache-roundtrip-dotted	refuted	Lib/importlib/_bootstrap_external.py	cache_from_source,source_from_cache
 importsys-weak-value-dict	proven	Lib/importlib/_bootstrap.py	_WeakValueDictionary.__init__,_WeakValueDictionary.clear,_WeakValueDictionary._commit_removals,_WeakValueDictionary.get,_WeakValueDictionary.setdefault
 importsys-module-lock-acquire	proven	Lib/importlib/_bootstrap.py	_ModuleLock.acquire,_ModuleLock.has_deadlock,_BlockingOnManager.__init__,_BlockingOnManager.__enter__
-importsys-module-lock-release	proven	Lib/importlib/_bootstrap.py	_ModuleLock.release
+importsys-module-lock-release	proven	Lib/importlib/_bootstrap.py	_ModuleLock.release,_ModuleLock.locked
 importsys-module-lock-registry	proven	Lib/importlib/_bootstrap.py	_get_module_lock,_lock_unlock_module,_ModuleLock.__init__,_ModuleLockManager.__init__,_ModuleLockManager.__enter__,_ModuleLockManager.__exit__
 importsys-dummy-import-lock	proven	Lib/importlib/_bootstrap.py	_DummyModuleLock.__init__,_DummyModuleLock.acquire,_DummyModuleLock.release,_ImportLockContext.__enter__,_ImportLockContext.__exit__
+importsys-keyedref-remove	proven	Lib/importlib/_bootstrap.py	_WeakValueDictionary.__init__
+importsys-blocking-on-manager	proven	Lib/importlib/_bootstrap.py	_BlockingOnManager.__init__,_BlockingOnManager.__enter__,_BlockingOnManager.__exit__
+importsys-has-deadlock	proven	Lib/importlib/_bootstrap.py	_ModuleLock.has_deadlock
+importsys-module-lock-acquire-exit	proven	Lib/importlib/_bootstrap.py	_ModuleLock.acquire,_ModuleLock.locked,_BlockingOnManager.__exit__
+importsys-module-lock-manager	proven	Lib/importlib/_bootstrap.py	_ModuleLockManager.__init__,_ModuleLockManager.__enter__,_ModuleLockManager.__exit__,_lock_unlock_module
 asynciolocks-lock-mutex	proven	Lib/asyncio/locks.py	Lock.acquire,Lock.release,Lock._wake_up_first
 asynciolocks-boundedsemaphore-bound	refuted	Lib/asyncio/locks.py	BoundedSemaphore.release,BoundedSemaphore.__init__,Semaphore.release,Semaphore._wake_up_next,Semaphore.acquire,Semaphore.locked
 asynciolocks-semaphore-conserve	proven	Lib/asyncio/locks.py	Semaphore.acquire,Semaphore.release,Semaphore._wake_up_next,Semaphore.locked
