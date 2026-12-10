@@ -1,5 +1,5 @@
 file	line	endline	name	signature	status	entry	note
-Lib/importlib/_bootstrap.py	23	27	_object_name	_object_name(obj)	todo		
+Lib/importlib/_bootstrap.py	23	27	_object_name	_object_name(obj)	modelled	importsys-object-name	
 Lib/importlib/_bootstrap.py	40	45	_wrap	_wrap(new, old)	todo		
 Lib/importlib/_bootstrap.py	48	49	_new_module	_new_module(name)	todo		
 Lib/importlib/_bootstrap.py	64	94	_WeakValueDictionary.__init__	__init__(self)	modelled	importsys-keyedref-remove,importsys-weak-value-dict	
@@ -27,7 +27,7 @@ Lib/importlib/_bootstrap.py	423	424	_ModuleLockManager.__exit__	__exit__(self, *
 Lib/importlib/_bootstrap.py	429	463	_get_module_lock	_get_module_lock(name)	modelled	importsys-module-lock-registry	
 Lib/importlib/_bootstrap.py	466	480	_lock_unlock_module	_lock_unlock_module(name)	modelled	importsys-module-lock-manager,importsys-module-lock-registry	
 Lib/importlib/_bootstrap.py	483	491	_call_with_frames_removed	_call_with_frames_removed(f, *args, **kwds)	todo		
-Lib/importlib/_bootstrap.py	494	499	_verbose_message	_verbose_message(message, *args, verbosity=1)	todo		
+Lib/importlib/_bootstrap.py	494	499	_verbose_message	_verbose_message(message, *args, verbosity=1)	modelled	importsys-verbose-message	
 Lib/importlib/_bootstrap.py	502	510	_requires_builtin	_requires_builtin(fxn)	todo		review: `fullname not in sys.builtin_module_names` compares a non-str with == (tuple contains falls back to the object's reflected __eq__), so an object whose __eq__ returns True or raises is found or propagates; inBuiltins answers false for every non-str (Spec.lean scopes out only str subclasses).
 Lib/importlib/_bootstrap.py	513	521	_requires_frozen	_requires_frozen(fxn)	modelled	importsys-requires-frozen	
 Lib/importlib/_bootstrap.py	526	544	_module_repr	_module_repr(module)	modelled	importsys-module-repr,importsys-module-repr-fallback	

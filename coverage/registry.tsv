@@ -67,7 +67,10 @@ importsys-deadlock-complete	refuted	Lib/importlib/_bootstrap.py	_has_deadlocked
 importsys-init-module-attrs	proven	Lib/importlib/_bootstrap.py	_init_module_attrs
 importsys-module-from-spec	proven	Lib/importlib/_bootstrap.py	module_from_spec
 importsys-module-spec-repr	proven	Lib/importlib/_bootstrap.py	ModuleSpec.__repr__
-importsys-module-spec	proven	Lib/importlib/_bootstrap.py	ModuleSpec.__init__,ModuleSpec.__repr__,ModuleSpec.parent,ModuleSpec.has_location
+importsys-module-spec	proven	Lib/importlib/_bootstrap.py	ModuleSpec.__init__,ModuleSpec.__repr__,ModuleSpec.has_location
+importsys-spec-parent	proven	Lib/importlib/_bootstrap.py	ModuleSpec.parent
+importsys-object-name	proven	Lib/importlib/_bootstrap.py	_object_name
+importsys-verbose-message	proven	Lib/importlib/_bootstrap.py	_verbose_message
 importsys-spec-eq	proven	Lib/importlib/_bootstrap.py	ModuleSpec.__eq__
 importsys-module-repr	proven	Lib/importlib/_bootstrap.py	_module_repr,_module_repr_from_spec
 importsys-module-repr-fallback	refuted	Lib/importlib/_bootstrap.py	_module_repr,_module_repr_from_spec
