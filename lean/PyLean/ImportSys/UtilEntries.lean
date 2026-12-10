@@ -2,6 +2,7 @@ import PyLean.Registry
 import PyLean.ImportSys.UtilProps
 import PyLean.ImportSys.LazyProps
 import PyLean.ImportSys.AbcGenProps
+import PyLean.ImportSys.UtilMisc
 
 /-!
 Registry entries for `Lib/importlib/util.py`, `abc.py`, `_abc.py`, `machinery.py` and
@@ -109,7 +110,13 @@ def utilEntries : List Entry := [
     statement := "__init__ stores bool(disable_check) (its exception propagating); override is -1 if disable_check else 1; __enter__ in the main interpreter or the free-threaded build raises RuntimeError with _imp's message and changes nothing, else swaps the interpreter's override and stores the old value; __exit__ without old raises AttributeError, else deletes old first, then the same refusals, else restores it. In a GIL subinterpreter enter then exit restores the interpreter's override and a second exit raises AttributeError."
     source := "Lib/importlib/util.py:150-164; Python/import.c:5398-5414"
     status := .proven, prop := ``AbcGen.IncompatRules, thm := some ``AbcGen.incompatRules_proven
-    notes := "Wrong-function test: restoring before deleting old leaves old after a refused exit (clause on the main interpreter); override 0 for False fails the override clause; storing old when refused fails the enter clauses. Difftest iemr on 3.15.2: the real _imp in the main interpreter, and a stand-in _imp following overrideCheck for main, free-threaded and subinterpreter, with enter/exit sequences and disable_check True/False/0/'x'/raising __bool__. The stand-in checks the Python glue only; overrideCheck itself was smoke-tested in a subinterpreter (concurrent.interpreters) on 3.15.2: old 0, override -1 while active, 0 after exit, AttributeError on a second exit." }
+    notes := "Wrong-function test: restoring before deleting old leaves old after a refused exit (clause on the main interpreter); override 0 for False fails the override clause; storing old when refused fails the enter clauses. Difftest iemr on 3.15.2: the real _imp in the main interpreter, and a stand-in _imp following overrideCheck for main, free-threaded and subinterpreter, with enter/exit sequences and disable_check True/False/0/'x'/raising __bool__. The stand-in checks the Python glue only; overrideCheck itself was smoke-tested in a subinterpreter (concurrent.interpreters) on 3.15.2: old 0, override -1 while active, 0 after exit, AttributeError on a second exit." },
+  { id := "importsys-machinery-all-suffixes", pyFile := "Lib/importlib/machinery.py"
+    pyFns := ["all_suffixes"]
+    statement := "all_suffixes() is SOURCE_SUFFIXES + BYTECODE_SUFFIXES + EXTENSION_SUFFIXES in that order; with the globals _bootstrap_external set up, off iOS/tvOS/watchOS with _imp.create_dynamic it is a permutation of the suffixes of _get_supported_file_loaders() (the path hook's loaders, extension suffixes first there), without create_dynamic the loaders lack the extension suffixes, and on iOS/tvOS/watchOS the loaders also list the .fwork forms all_suffixes() omits."
+    source := "Lib/importlib/machinery.py:22-24; Lib/importlib/_bootstrap_external.py:1563-1578"
+    status := .proven, prop := ``UtilMisc.AllSuffixesRules, thm := some ``UtilMisc.allSuffixesRules_proven
+    notes := "Smoke-tested on 3.15.2 (Linux): Counter of the loaders' suffixes equals Counter(all_suffixes()). Wrong-function test: SOURCE + BYTECODE alone fails the permutation clause; the loaders' order (EXTENSION first) fails the order clause. Difftest allsfx on 3.15.2: the three machinery globals rebound to random lists." }
 ]
 
 end PyLean.ImportSys

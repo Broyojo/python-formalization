@@ -10,7 +10,7 @@ import importlib.util
 import sys
 import types
 
-UTIL_FNS = {"lazy", "lzldr", "agc", "pst", "areg", "inv", "iemr"}
+UTIL_FNS = {"lazy", "lzldr", "agc", "pst", "areg", "inv", "iemr", "allsfx"}
 
 LZ_NAME = "zq_lazy"
 LZ_KEYS = ["a", "b", "c", "x"]
@@ -494,7 +494,23 @@ def gen_iemr(rng):
             "ops": [rng.choice(["enter", "exit"]) for _ in range(rng.randint(1, 4))]}
 
 
-GENS = [gen_lazy, gen_lzldr, gen_agc, gen_pst, gen_areg, gen_inv, gen_iemr]
+def run_allsfx(case):
+    m = importlib.machinery
+    saved = (m.SOURCE_SUFFIXES, m.BYTECODE_SUFFIXES, m.EXTENSION_SUFFIXES)
+    m.SOURCE_SUFFIXES, m.BYTECODE_SUFFIXES, m.EXTENSION_SUFFIXES = case["src"], case["bc"], case["ext"]
+    try:
+        return {"ok": m.all_suffixes()}
+    finally:
+        m.SOURCE_SUFFIXES, m.BYTECODE_SUFFIXES, m.EXTENSION_SUFFIXES = saved
+
+
+def gen_allsfx(rng):
+    def g():
+        return [rng.choice([".py", ".pyc", ".so", ".pyw", ""]) for _ in range(rng.randint(0, 3))]
+    return {"mod": "importsys", "fn": "allsfx", "src": g(), "bc": g(), "ext": g()}
+
+
+GENS = [gen_allsfx, gen_lazy, gen_lzldr, gen_agc, gen_pst, gen_areg, gen_inv, gen_iemr]
 
 
 def gen_util(rng):
@@ -509,6 +525,6 @@ def run_util(case):
         return run_lazy(case)
     if fn == "lzldr":
         return run_lzldr(case)
-    if fn in ("agc", "pst", "areg", "inv", "iemr"):
+    if fn in ("agc", "pst", "areg", "inv", "iemr", "allsfx"):
         return globals()["run_" + fn](case)
     raise ValueError(fn)

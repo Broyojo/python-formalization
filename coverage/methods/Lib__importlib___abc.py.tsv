@@ -1,2 +1,2 @@
 file	line	endline	name	signature	status	entry	note
-Lib/importlib/_abc.py	10	18	Loader.create_module	create_module(self, spec)	todo		
+Lib/importlib/_abc.py	10	18	Loader.create_module	create_module(self, spec)	excluded		trivial: returns None with no branch (_abc.py:10-18); module_from_spec then creates the module
