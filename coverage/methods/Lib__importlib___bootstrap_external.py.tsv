@@ -29,7 +29,7 @@ Lib/importlib/_bootstrap_external.py	511	518	_code_to_timestamp_pyc	_code_to_tim
 Lib/importlib/_bootstrap_external.py	521	529	_code_to_hash_pyc	_code_to_hash_pyc(code, source_hash, checked=True)	modelled	importsys-pyc-hash	
 Lib/importlib/_bootstrap_external.py	532	540	decode_source	decode_source(source_bytes)	todo		changed-in-3.15:
 Lib/importlib/_bootstrap_external.py	548	615	spec_from_file_location	spec_from_file_location(name, location=None, *, loader=None, submodule_search_locations=_POPULATE)	todo		
-Lib/importlib/_bootstrap_external.py	618	667	_bless_my_loader	_bless_my_loader(module_globals)	todo		changed-in-3.15:
+Lib/importlib/_bootstrap_external.py	618	667	_bless_my_loader	_bless_my_loader(module_globals)	todo		
 Lib/importlib/_bootstrap_external.py	685	689	WindowsRegistryFinder._open_registry	_open_registry(key)	excluded		platform: WindowsRegistryFinder exists only where winreg imports (Windows); _open_registry is a winreg.OpenKey wrapper.
 Lib/importlib/_bootstrap_external.py	692	704	WindowsRegistryFinder._search_registry	_search_registry(cls, fullname)	excluded		platform: WindowsRegistryFinder exists only where winreg imports (Windows); _search_registry reads the registry through winreg.
 Lib/importlib/_bootstrap_external.py	707	726	WindowsRegistryFinder.find_spec	find_spec(cls, fullname, path=None, target=None)	excluded		platform: WindowsRegistryFinder exists only where winreg imports (Windows); find_spec consults the registry.

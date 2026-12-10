@@ -2,6 +2,7 @@ import PyLean.DiffCore
 import PyLean.ImportSys.ExtFs
 import PyLean.ImportSys.ExtLoad
 import PyLean.ImportSys.ExtPath
+import PyLean.ImportSys.ExtBless
 import PyLean.ImportSys.CacheDiff
 
 /-!
@@ -481,12 +482,59 @@ def runPf (fn : String) (j : Json) : Except String Json := do
 
 def pfFns : List String := ["pfind", "phooks", "pcache", "pinval", "np"]
 
+/-! ### `_bless_my_loader` -/
+
+/-- A scripted truth value: a bool, or `{"raise": C}` / `{"badbool": C}` (`bool()` raises). -/
+def getBoolOut (j : Json) : PyE Bool :=
+  match j.getBool? with
+  | .ok b => .ok b
+  | .error _ =>
+    match (j.getObjVal? "raise").toOption <|> (j.getObjVal? "badbool").toOption with
+    | some c => .error (boomE (c.getStr?.toOption.getD ""))
+    | none => .error harnessE
+
+def runBless (j : Json) : Except String Json := do
+  let f k := j.getObjVal? k
+  let objs ← f "objs"
+  let o (i : Nat) (k : String) : Json :=
+    ((objs.getObjVal? (toString i)).toOption.bind (·.getObjVal? k |>.toOption)).getD .null
+  let entry (k : String) : Except String (Option (Option Nat)) := do
+    let v ← f k
+    if v == toJson "absent" then pure none
+    else if v.isNull then pure (some none) else pure (some (some (← v.getNat?)))
+  let nj ← f "name"
+  let nameIsMain : PyE Bool :=
+    if nj == toJson "absent" then .ok false
+    else match nj.getStr? with
+      | .ok s => .ok (s == "__main__")
+      | .error _ => getBoolOut ((nj.getObjVal? "obj").toOption.getD .null)
+  let warnErr := ((j.getObjVal? "warnerr").toOption.bind (·.getBool?.toOption)).getD false
+  let E : BEnv := {
+    nameIsMain
+    specLoader := fun i =>
+      let l := o i "loader"
+      if l.isNull then .ok none
+      else match l.getNat? with
+        | .ok n => .ok (some n)
+        | .error _ => .error (boomE ((l.getObjVal? "raise").toOption.bind (·.getStr?.toOption) |>.getD ""))
+    eqTo := fun i t => getBoolOut (o i (if t = .missing then "eqm" else "eqn"))
+    ne := fun a b => getBoolOut (((o a "ne").getObjVal? (toString b)).toOption.getD (toJson true))
+    warn := fun msg => if warnErr then .error { cls := "DeprecationWarning", msg } else .ok () }
+  let g : BGlobals := { loader := ← entry "loader", spec := ← entry "spec" }
+  let (ws, r) := blessMyLoader E (← (← f "isdict").getBool?) g
+  let encB : BObj → Json
+    | .none => .null
+    | .missing => toJson "missing"
+    | .obj i => toJson i
+  return Json.mkObj [("ok", Json.arr #[toJson ws, encR encB r])]
+
 def fsFns : List String := ["relax", "isfile", "isdir", "ismode", "calcmode", "abspath", "watomic"]
 def loadFns : List String := ["checkname", "lbispkg", "extispkg", "lbexec", "pathstats",
   "sflpathstats", "cachebc", "setdata", "getsource", "slessgc", "fleq", "flhash", "getdata"]
-def extFns : List String := fsFns ++ loadFns ++ pfFns
+def blessFns : List String := ["bless"]
+def extFns : List String := fsFns ++ loadFns ++ pfFns ++ blessFns
 
 def runExt (fn : String) (j : Json) : Except String Json :=
-  if fsFns.contains fn then runFs fn j else if pfFns.contains fn then runPf fn j else runLoad fn j
+  if blessFns.contains fn then runBless j else if fsFns.contains fn then runFs fn j else if pfFns.contains fn then runPf fn j else runLoad fn j
 
 end PyLean.ImportSys.Ext

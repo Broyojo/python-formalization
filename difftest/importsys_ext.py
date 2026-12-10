@@ -816,7 +816,108 @@ def gen_pf(rng):
 
 PF_FNS = {"pfind", "phooks", "pcache", "pinval", "np"}
 
-EXT_FNS = FS_FNS | LOAD_FNS | PF_FNS
+# --- _bless_my_loader ---------------------------------------------------------------------
+
+
+class BadBool:
+    def __init__(self, cls):
+        self.cls = cls
+
+    def __bool__(self):
+        raise boom(self.cls)
+
+
+def truth(j):
+    """A scripted == / != result: a bool, {"raise": C} raises, {"badbool": C} returns an object
+    whose __bool__ raises."""
+    if isinstance(j, dict) and "badbool" in j:
+        return BadBool(j["badbool"])
+    return outcome(j)
+
+
+class BObj:
+    def __init__(self, i, script, table):
+        self.i, self.s, self.t = i, script, table
+
+    @property
+    def loader(self):
+        r = outcome(self.s["loader"])
+        return None if r is None else self.t[r]
+
+    def __eq__(self, other):
+        if other is None:
+            return truth(self.s["eqn"])
+        if isinstance(other, str):
+            return truth(self.s["eqmain"])
+        if type(other) is object:
+            return truth(self.s["eqm"])
+        raise AssertionError("unexpected ==")
+
+    def __ne__(self, other):
+        return truth(self.s["ne"].get(str(other.i), True))
+
+    __hash__ = object.__hash__
+
+
+def run_bless(case):
+    table = {}
+    for k, sc in case["objs"].items():
+        table[int(k)] = BObj(int(k), sc, table)
+
+    def ent(v):
+        return None if v is None else table[v]
+    if case["isdict"]:
+        g = {}
+        if case["loader"] != "absent":
+            g["__loader__"] = ent(case["loader"])
+        if case["spec"] != "absent":
+            g["__spec__"] = ent(case["spec"])
+        n = case["name"]
+        if n != "absent":
+            g["__name__"] = n if isinstance(n, str) else BObj(99, {"eqmain": n["obj"]}, table)
+    else:
+        g = types.SimpleNamespace()
+    import warnings
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        if case["warnerr"]:
+            warnings.simplefilter("error", DeprecationWarning)
+
+        def go():
+            r = _be._bless_my_loader(g)
+            return None if r is None else "missing" if type(r) is object else r.i
+        r = res(go)
+        ws = [str(x.message) for x in w if x.category is DeprecationWarning]
+    return {"ok": [ws, r]}
+
+
+def gen_bless(rng):
+    def tv():
+        r = rng.random()
+        if r < 0.8:
+            return rng.random() < 0.3
+        return {"raise": "ValueError"} if r < 0.9 else {"badbool": "TypeError"}
+    ids = [0, 1, 2]
+    objs = {}
+    for i in ids:
+        r = rng.random()
+        ld = (rng.choice([None, 0, 1, 2]) if r < 0.75 else
+              {"raise": rng.choice(["AttributeError", "ValueError"])})
+        objs[str(i)] = {"loader": ld, "eqm": tv(), "eqn": tv(),
+                        "ne": {str(j): tv() if rng.random() < 0.7 else rng.random() < 0.5
+                               for j in ids}}
+    ent = lambda: rng.choice(["absent", None, 0, 1, 2])
+    r = rng.random()
+    name = ("absent" if r < 0.3 else rng.choice(["__main__", "m", ""]) if r < 0.8
+            else {"obj": tv()})
+    return {"mod": "importsys", "fn": "bless", "isdict": rng.random() < 0.93,
+            "loader": ent(), "spec": ent(), "name": name, "objs": objs,
+            "warnerr": rng.random() < 0.25}
+
+
+BLESS_FNS = {"bless"}
+
+EXT_FNS = FS_FNS | LOAD_FNS | PF_FNS | BLESS_FNS
 
 
 def run_ext(case):
@@ -826,6 +927,8 @@ def run_ext(case):
         return run_load(case)
     if case["fn"] in PF_FNS:
         return run_pf(case)
+    if case["fn"] in BLESS_FNS:
+        return run_bless(case)
     raise ValueError(case["fn"])
 
 
@@ -835,4 +938,6 @@ def gen_ext(rng):
         return gen_fs(rng)
     if r < 0.5:
         return gen_load(rng)
+    if r < 0.6:
+        return gen_bless(rng)
     return gen_pf(rng)
