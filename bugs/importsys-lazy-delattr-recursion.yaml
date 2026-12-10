@@ -1,7 +1,7 @@
 id: importsys-lazy-delattr-recursion
 title: "importlib.util.LazyLoader: del on a module that is loading (or whose load failed) raises RecursionError"
 priority: P3
-kind: crash
+kind: wrong-exception
 module: importsys
 files: [Lib/importlib/util.py]
 functions: ["_LazyModule.__delattr__", "_LazyModule.__getattribute__"]
@@ -66,7 +66,8 @@ promised_by: |
 cause: |
   Lib/importlib/util.py:226-231: __delattr__ re-dispatches to delattr(self, attr) assuming
   :230 restored the class; with is_loading true, :185-186 returns without restoring it
-  (the is_loading guard came with gh-117179, the fix for gh-117178 after the lock of gh-114781/gh-114763), so type(self).__delattr__ is
+  (PR 114781 for gh-114763 added the lock and an is_loading guard for dunder names only; PR
+  117179, the fix for gh-117178, extended the guard to every attribute), so type(self).__delattr__ is
   still _LazyModule.__delattr__.
 possible_fix: |
   In __delattr__, after the __getattribute__ call, delete through the original class when the
