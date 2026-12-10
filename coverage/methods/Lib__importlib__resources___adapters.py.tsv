@@ -1,16 +1,16 @@
 file	line	endline	name	signature	status	entry	note
 Lib/importlib/resources/_adapters.py	12	14	SpecLoaderAdapter.__init__	__init__(self, spec, adapter=lambda spec: spec.loader)	todo		review: slaInit mirrors :13-14 and SlaRules pins the call of adapter(spec) and its raising path, but only for an adapter passed in: the default adapter=lambda spec: spec.loader (:12) is in no clause, so an __init__ whose default is lambda spec: spec passes every statement.
 Lib/importlib/resources/_adapters.py	16	17	SpecLoaderAdapter.__getattr__	__getattr__(self, name)	todo		candidates:calstat-calendar-module-getattr
-Lib/importlib/resources/_adapters.py	25	26	TraversableResourcesLoader.__init__	__init__(self, spec)	todo		
+Lib/importlib/resources/_adapters.py	25	26	TraversableResourcesLoader.__init__	__init__(self, spec)	excluded		trivial: store-only __init__, `self.spec = spec` (_adapters.py:26), no branch and no user code
 Lib/importlib/resources/_adapters.py	28	29	TraversableResourcesLoader.get_resource_reader	get_resource_reader(self, name)	todo		
 Lib/importlib/resources/_adapters.py	32	37	_io_wrapper	_io_wrapper(file, mode='r', *args, **kwargs)	todo		review: ioWrapper and IoWrapperRules pin every branch of :33-37 (== and truth raising, TextIOWrapper passthrough, file for 'rb', the formatted ValueError) for a given mode, but the default mode='r' (:32) is in no clause, so an _io_wrapper defaulting to mode='rb' passes.
-Lib/importlib/resources/_adapters.py	52	54	CompatibilityFiles.SpecPath.__init__	__init__(self, spec, reader)	todo		
+Lib/importlib/resources/_adapters.py	52	54	CompatibilityFiles.SpecPath.__init__	__init__(self, spec, reader)	excluded		trivial: store-only __init__, `self._spec = spec; self._reader = reader` (_adapters.py:53-54), no branch and no user code
 Lib/importlib/resources/_adapters.py	56	62	CompatibilityFiles.SpecPath.iterdir	iterdir(self)	modelled	importsys-res-specpath	
 Lib/importlib/resources/_adapters.py	64	65	CompatibilityFiles.SpecPath.is_file	is_file(self)	excluded		trivial: the body is the single constant `return False` (_adapters.py:65) with no branch (is_dir is the same function)
 Lib/importlib/resources/_adapters.py	69	72	CompatibilityFiles.SpecPath.joinpath	joinpath(self, other)	modelled	importsys-res-specpath	
 Lib/importlib/resources/_adapters.py	75	76	CompatibilityFiles.SpecPath.name	name(self)	excluded		trivial: the property is `return self._spec.name` (_adapters.py:76), one attribute read with no branch
 Lib/importlib/resources/_adapters.py	78	79	CompatibilityFiles.SpecPath.open	open(self, mode='r', *args, **kwargs)	todo		review: specOpen mirrors :79 (open_resource(None), then _io_wrapper with mode and arguments) for a given mode, but the default mode='r' (:78), which Traversable.read_text reaches through self.open(encoding=..., errors=...), is only in knot's bindParam and in no clause, so an open defaulting to 'rb' passes.
-Lib/importlib/resources/_adapters.py	87	89	CompatibilityFiles.ChildPath.__init__	__init__(self, reader, name)	todo		
+Lib/importlib/resources/_adapters.py	87	89	CompatibilityFiles.ChildPath.__init__	__init__(self, reader, name)	excluded		trivial: store-only __init__, `self._reader = reader; self._name = name` (_adapters.py:88-89), no branch and no user code
 Lib/importlib/resources/_adapters.py	91	92	CompatibilityFiles.ChildPath.iterdir	iterdir(self)	excluded		trivial: the body is the single constant `return iter(())` (_adapters.py:92) with no branch
 Lib/importlib/resources/_adapters.py	94	95	CompatibilityFiles.ChildPath.is_file	is_file(self)	modelled	importsys-res-childpath	
 Lib/importlib/resources/_adapters.py	97	98	CompatibilityFiles.ChildPath.is_dir	is_dir(self)	modelled	importsys-res-childpath	
@@ -23,7 +23,7 @@ Lib/importlib/resources/_adapters.py	126	127	CompatibilityFiles.OrphanPath.is_fi
 Lib/importlib/resources/_adapters.py	131	132	CompatibilityFiles.OrphanPath.joinpath	joinpath(self, other)	modelled	importsys-res-orphan	
 Lib/importlib/resources/_adapters.py	135	136	CompatibilityFiles.OrphanPath.name	name(self)	modelled	importsys-res-orphan	
 Lib/importlib/resources/_adapters.py	138	139	CompatibilityFiles.OrphanPath.open	open(self, mode='r', *args, **kwargs)	excluded		trivial: the body is the branch-free `raise FileNotFoundError(\"Can't open orphan path\")` (_adapters.py:139), a fixed exception
-Lib/importlib/resources/_adapters.py	141	142	CompatibilityFiles.__init__	__init__(self, spec)	todo		
+Lib/importlib/resources/_adapters.py	141	142	CompatibilityFiles.__init__	__init__(self, spec)	excluded		trivial: store-only __init__, `self.spec = spec` (_adapters.py:142), no branch and no user code
 Lib/importlib/resources/_adapters.py	145	147	CompatibilityFiles._reader	_reader(self)	todo		review: compatReader models suppress(AttributeError) as a plain except, but contextlib.suppress.__exit__ (Lib/contextlib.py:526-530) also splits a BaseExceptionGroup: get_resource_reader raising ExceptionGroup('g', [AttributeError()]) gives None in CPython and a mixed group re-raises only the rest, while CompatRules clause 1 says every non-AttributeError propagates unchanged.
 Lib/importlib/resources/_adapters.py	149	154	CompatibilityFiles._native	_native(self)	modelled	importsys-res-compat	
 Lib/importlib/resources/_adapters.py	156	157	CompatibilityFiles.__getattr__	__getattr__(self, attr)	modelled	importsys-res-compat	candidates:calstat-calendar-module-getattr

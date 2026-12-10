@@ -1,0 +1,77 @@
+id: importsys-resources-compat-joinpath-multi
+title: "importlib.resources: read_binary(pkg, 'pics', 'painting.png') raises TypeError for packages with a legacy resource reader"
+priority: P4
+kind: doc-mismatch
+module: importsys
+files: [Lib/importlib/resources/_adapters.py, Lib/importlib/resources/_functional.py]
+functions: ["CompatibilityFiles.SpecPath.joinpath", "CompatibilityFiles.ChildPath.joinpath", "CompatibilityFiles.OrphanPath.joinpath", "_get_resource"]
+status: new
+summary: |
+  The functional API (3.13+) documents read_binary(my_module, "pics/painting.png") and
+  read_binary(my_module, "pics", "painting.png") as equivalent, and passes the names on as
+  files(anchor).joinpath(*path_names) (Lib/importlib/resources/_functional.py:81-84). When the
+  package's loader only provides a legacy ResourceReader (no files()), files() is the stdlib's own
+  adapter CompatibilityFiles.SpecPath, whose joinpath(self, other) takes exactly one name
+  (_adapters.py:69; ChildPath :100 and OrphanPath :131 likewise). So the single-name form works
+  and the multi-name form raises "TypeError: CompatibilityFiles.SpecPath.joinpath() takes 2
+  positional arguments but 3 were given" (likewise open_binary/open_text/read_text/is_resource/
+  path, and files(pkg).joinpath('a', 'b') itself).
+likelihood: |
+  Low: needs a third-party loader whose get_resource_reader returns a pre-files() ResourceReader
+  (ResourceReader is deprecated) and a caller using several path names.
+maybe_intended: |
+  Partly: Doc/library/importlib.resources.abc.rst:135-140 says some Traversable implementations
+  "might not be updated to the latest version of the protocol" and advises one argument per
+  joinpath call. But the stdlib's functional API itself passes several arguments, to the stdlib's
+  own compatibility adapter, which was never updated to the 3.11 joinpath(*descendants) protocol.
+reproducer: |
+  import importlib.machinery, importlib.resources as ir, importlib.resources.abc as rabc, io, sys, types
+
+  class LegacyReader(rabc.ResourceReader):  # a pre-files() reader
+      def open_resource(self, resource):
+          return io.BytesIO(b"hello: " + resource.encode())
+      def resource_path(self, resource):
+          raise FileNotFoundError(resource)
+      def is_resource(self, name):
+          return True
+      def contents(self):
+          return iter(["pics"])
+
+  class Loader:
+      def get_resource_reader(self, name):
+          return LegacyReader()
+
+  mod = types.ModuleType("legacypkg")
+  mod.__spec__ = importlib.machinery.ModuleSpec("legacypkg", Loader(), is_package=True)
+  sys.modules["legacypkg"] = mod
+
+  print("one name:", ir.read_text(mod, "pics/painting.txt"))
+  try:
+      print("two names:", ir.read_text(mod, "pics", "painting.txt", encoding="utf-8"))
+  except TypeError as e:
+      print("two names: TypeError:", e)
+      print("REPRODUCED importsys-resources-compat-joinpath-multi")
+expected: |
+  Both calls read the same resource ("hello: pics/painting.txt"), as documented.
+observed: |
+  python3 3.15.2: one name works; two names: TypeError: CompatibilityFiles.SpecPath.joinpath()
+  takes 2 positional arguments but 3 were given. REPRODUCED.
+  main (vendor/cpython-main/python.exe, 3.16.0a2+dev c76d734): same. REPRODUCED.
+promised_by: |
+  Doc/library/importlib.resources.rst:127-130 ("the following are equivalent"), and the
+  Traversable.joinpath(*pathsegments) protocol (importlib.resources.abc.rst:122-133, changed in
+  3.11) that CompatibilityFiles' path classes subclass.
+cause: |
+  Lib/importlib/resources/_adapters.py:69, 100, 131: def joinpath(self, other) on SpecPath,
+  ChildPath and OrphanPath; _functional.py:84 calls joinpath(*path_names).
+possible_fix: |
+  Give the three adapters joinpath(self, *descendants), folding the names (splitting each on '/')
+  through the existing one-name logic, as importlib_resources' compatibility paths could; or have
+  _get_resource join the names with '/' before a single joinpath call.
+duplicates:
+  issues: []
+  queries: ['gh search issues --repo python/cpython CompatibilityFiles joinpath (none)', 'gh search issues --repo python/cpython read_text path_names legacy reader TypeError (none)', 'gh search issues --repo python/cpython SpecPath joinpath takes 2 positional arguments (none)', 'gh search issues --repo python/cpython importlib resources joinpath multiple arguments CompatibilityFiles (none)', 'gh search issues --repo python/cpython ChildPath joinpath (none)', 'gh search issues --repo python/cpython OrphanPath joinpath (none)', 'gh search issues --repo python/importlib_resources joinpath multiple (257: MultiplexedPath in 3.10, fixed; not this adapter)', 'gh search issues --repo python/importlib_resources CompatibilityFiles (226, 80: unrelated)']
+  bugforge: "README has no CompatibilityFiles, _adapters or importlib.resources entries (grep -i)"
+lean:
+  property: PyLean.ImportSys.Rsrc.CompatJoinpathMulti
+  theorem: PyLean.ImportSys.Rsrc.compatJoinpathMulti_refuted

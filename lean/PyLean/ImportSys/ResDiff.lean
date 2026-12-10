@@ -2,6 +2,7 @@ import PyLean.DiffCore
 import PyLean.ImportSys.ZipDiff
 import PyLean.ImportSys.ZipReprObj
 import PyLean.ImportSys.ResKnot
+import PyLean.ImportSys.ResReaders
 
 /-!
 Differential-testing handler for `zipimporter.__repr__` over arbitrary attribute values
@@ -96,19 +97,29 @@ partial def encV : V Nat → String
   | .trl sp => s!"trl({encV sp})"
   | .sla sp l => s!"sla({encV sp},{encV l})"
   | .cls n => n
+  | .int i => s!"i:{i}"
+  | .fileReader p => s!"filereader({encV p})"
+  | .zipReader p a => s!"zipreader({encV p},{encV a})"
+  | .resHandle par nm => s!"rh({encV par},{encV nm})"
+  | .resCont r => s!"rc({encV r})"
   | v => v.tname
 
 def encKw (kw : List (String × V Nat)) : String :=
   ",".intercalate (kw.map fun (k, v) => k ++ "=" ++ encV v)
 
-def jVal (j : Json) : V Nat :=
+instance : Inhabited (V Nat) := ⟨.none⟩
+
+partial def jVal (j : Json) : V Nat :=
   match j with
   | .null => .none
   | .bool b => .bool b
   | _ => match j.getObjValAs? String "s", j.getObjValAs? Nat "o" with
     | .ok t, _ => .str (u t)
     | _, .ok i => .obj i
-    | _, _ => .none
+    | _, _ => match j.getObjValAs? (Array Json) "t", j.getObjValAs? String "c" with
+      | .ok xs, _ => .tup (xs.toList.map jVal)
+      | _, .ok c => .cls c
+      | _, _ => .none
 
 def egMro : List String := ["ExceptionGroup", "BaseExceptionGroup", "Exception", "BaseException"]
 
@@ -139,6 +150,7 @@ def field (objs : Array Json) (i : Nat) (k : String) : Option Json :=
 def scriptX (objs : Array Json) : OExt RS Nat where
   getattr o a :=
     if a == "__class__" then
+      if (field objs o "ispath").isSome then pure (.cls "Path") else
       match field objs o "cls" with
       | none => pure (.cls "Obj")
       | some c => do logR s!"get:o{o}:{a}"; runOut (some c) (pure .none)
@@ -173,13 +185,20 @@ def scriptX (objs : Array Json) : OExt RS Nat where
     else (s, .ok none)
   fmt o := do
     logR s!"fmt:o{o}"
-    pure (u (((field objs o "fmt").bind (·.getStr?.toOption)).getD s!"obj{o}"))
+    match field objs o "fmt" with
+    | some (.str t) => pure (u t)
+    | some j => do
+      let v ← runOut (some j) (pure .none)
+      match v with
+      | .str t => pure t
+      | _ => pure (u "~")
+    | none => pure (u s!"obj{o}")
   eq o b := do
     logR s!"eq:o{o}:{encV b}"
     runOut (field objs o "eq") (pure (.bool false))
-  split e c := pure (match e.args with
+  split e cs := pure (match e.args with
     | [g, .tup ls] =>
-      let rest := ls.filter (fun l => match l with | .cls n => (mroOf n).contains c = false | _ => true)
+      let rest := ls.filter (fun l => match l with | .cls n => !(cs.any (mroOf n).contains) | _ => true)
       if rest.isEmpty then none else some { mro := egMro, args := [g, .tup rest] }
     | _ => none)
   cm := {
@@ -192,7 +211,18 @@ def scriptX (objs : Array Json) : OExt RS Nat where
         runOut (field objs o "exit") (pure .none)
       | _ => pure .none }
 
-def scriptT : Ext RS Nat where
+/-- `type(v).__name__` for the scripted values (`Obj` for the scripted class). -/
+def pyTN : V Nat → String
+  | .obj _ => "Obj"
+  | v => v.tname
+
+def envOut (env : Json) (k : String) : Option Json := (env.getObjVal? k).toOption
+
+/-- The external functions: `importlib.import_module` refuses; `TextIOWrapper`, `warnings.warn`,
+`pathlib.Path`, `zipfile.Path`, `tempfile.mkstemp`, `os.write`, `os.close` and
+`tempfile.TemporaryDirectory` are the logging fakes of `difftest/importsys_res.py`, the last six
+running the case's `env` entries `P`, `Z`, `MK`, `W`, `CL`, `TD`; `_os_remove` is object `rm`. -/
+def scriptT (objs : Array Json) (env : Json) (rm : Nat) : Ext RS Nat where
   importModule v := match v with
     | .str t => RE.raise (mkE "ModuleNotFoundError" s!"No module named '{toS t}'")
     | _ => RE.raise (mkE "TypeError" "~import")
@@ -201,12 +231,59 @@ def scriptT : Ext RS Nat where
     pure (.str (u "TEXT"))
   warn cat msg lvl := logR s!"warn:{cat}:{msg}:{lvl}"
   stack := RE.raise (mkE "RuntimeError" "~stack")
-  getitem _ _ := RE.raise (mkE "RuntimeError" "~getitem")
+  getitem ps _ := match ps with
+    | .str t => match t.getLast? with
+      | some c => pure (.str [c])
+      | none => RE.raise (mkE "IndexError" "string index out of range")
+    | .tup xs => match xs.getLast? with
+      | some x => pure x
+      | none => RE.raise (mkE "IndexError" "tuple index out of range")
+    | v => RE.raise (mkE "TypeError" s!"'{pyTN v}' object is not subscriptable")
   isStr _ := false
   isPath _ := false
   dispatch c reg := pure (match c with
     | .cls n => (reg.lookup n).getD ((reg.lookup "object").getD .dflt)
     | _ => (reg.lookup "object").getD .dflt)
+  pathOf v := do logR s!"pathof:{encV v}"; runOut (envOut env "P") (pure v)
+  zipPath a b := do logR s!"zippath:{encV a}:{encV b}"; runOut (envOut env "Z") (pure .none)
+  strOf v := match v with
+    | .str t => pure t
+    | .none => pure (u "None")
+    | .bool b => pure (u (if b then "True" else "False"))
+    | .obj o => do
+      logR s!"str:o{o}"
+      let r ← runOut (field objs o "str") (pure (.str (u s!"obj{o}")))
+      match r with
+      | .str t => pure t
+      | x => RE.raise (mkE "TypeError" s!"__str__ returned non-string (type {pyTN x})")
+    | _ => RE.raise (mkE "RuntimeError" "~str")
+  binop op a b := match a, b with
+    | .str x, .str y => pure (.str (x ++ y))
+    | .obj o, _ => do
+      logR s!"binop:{op}:o{o}:{encV b}"
+      runOut (field objs o "add") (pure .none)
+    | .str _, _ => RE.raise (mkE "TypeError" s!"can only concatenate str (not \"{pyTN b}\") to str")
+    | _, _ => RE.raise (mkE "TypeError" s!"unsupported operand type(s) for {op}: '{pyTN a}' and '{pyTN b}'")
+  contains _ v := RE.raise (mkE "TypeError" s!"argument of type '{pyTN v}' is not a container or iterable")
+  clsSubStr _ c := match c with
+    | .cls "strsub" => true
+    | _ => false
+  mkstemp suf := do
+    logR s!"mkstemp:{encV suf}"
+    let v ← runOut (envOut env "MK") (pure (.tup [.str (u "fd"), .str (u "raw")]))
+    match v with
+    | .tup [a, b] => pure (a, b)
+    | _ => RE.raise (mkE "RuntimeError" "~mkstemp")
+  osWrite fd data := do
+    logR s!"write:{encV fd}:{encV data}"
+    let _ ← runOut (envOut env "W") (pure .none)
+    pure ()
+  osClose fd := do
+    logR s!"close:{encV fd}"
+    let _ ← runOut (envOut env "CL") (pure .none)
+    pure ()
+  osRemove := .obj rm
+  tempDir := do logR "tempdir"; runOut (envOut env "TD") (pure .none)
 
 def encPE (e : PE Nat) : Json :=
   Json.mkObj [("exc", toJson e.cls), ("args", toJson (e.args.map encV))]
@@ -226,6 +303,7 @@ def isGen : V Nat → Bool
 def runRf (j : Json) : Except String Json := do
   let objs ← (← j.getObjVal? "objs").getArr?
   let X := scriptX objs
+  let scriptT := scriptT objs (Json.mkObj []) 0
   let d := knot X scriptT 40
   let op ← (← j.getObjVal? "op").getStr?
   let anchor := jVal ((j.getObjVal? "anchor").toOption.getD .null)
@@ -260,12 +338,78 @@ def runRf (j : Json) : Except String Json := do
   pure (Json.mkObj [("ok", Json.mkObj [("log", toJson r.1.log),
     ("res", match r.2 with | .ok v => Json.mkObj [("val", v)] | .error e => encPE e)])])
 
-def resFns : List String := ["zrepr", "rf"]
+/-! ### `rd`: the `readers.py`, `simple.py` and `_common.py` bodies called directly
+
+`objs` as in `rf` (plus `"str"`: `__str__`, `"add"`: `__add__`/`__iadd__`, `"fmt"` may raise,
+`"ispath"`: a real `pathlib.Path`); `env` scripts the fakes; `args` are the arguments; `body` is
+the with-block (`body:<p>` logged, then the `OUT`). -/
+
+def runRd (j : Json) : Except String Json := do
+  let objs ← (← j.getObjVal? "objs").getArr?
+  let env := (j.getObjVal? "env").toOption.getD (Json.mkObj [])
+  let rm := (j.getObjValAs? Nat "rm").toOption.getD 0
+  let X := scriptX objs
+  let T := scriptT objs env rm
+  let d := knot X T 40
+  let C := X.cm
+  let op ← (← j.getObjVal? "op").getStr?
+  let a : List (V Nat) :=
+    (((j.getObjVal? "args").toOption.bind (·.getArr?.toOption)).getD #[]).toList.map jVal
+  let kw : List (String × V Nat) := match (j.getObjVal? "kw").toOption with
+    | some (.obj m) => m.toList.map (fun (k, v) => (k, jVal v))
+    | _ => []
+  let k := (j.getObjValAs? Nat "k").toOption.getD 0
+  let bodyJ := (j.getObjVal? "body").toOption
+  let body : V Nat → R RS Nat (V Nat) := fun p => do
+    logR s!"body:{encV p}"
+    runOut bodyJ (pure .none)
+  let a0 := a.getD 0 .none
+  let a1 := a.getD 1 .none
+  let call : R RS Nat (V Nat) := match op with
+    | "fr_init" => fileReaderInit d T a0
+    | "fr_rp" | "ns_rp" => pathResourcePath d T a0 a1
+    | "zr_init" => zipReaderInit d T a0 a1
+    | "zr_files" => zipFiles T a0 a1
+    | "zr_open" => zipOpenResource d (.obj k) a0
+    | "zr_isres" => zipIsResource d (.obj k) a0
+    | "mp_repr" => do let r ← mplexRepr d a; pure (.str r)
+    | "mp_nf" => mplexNotFile d a
+    | "mp_name" => mplexName d a
+    | "ns_resolve" => match a0 with
+      | .str t => nsResolve d T t
+      | _ => RE.raise (mkE "RuntimeError" "~ns")
+    | "ensure" => ensureTraversable d T a0
+    | "simple_name" => simpleName d T a0
+    | "rc_list" => do
+      let c ← rcIterdir d (.resCont a0) a0
+      match c with
+      | .rcChain _ it it2 => do
+        let xs ← rcDrain d it it2
+        pure (.tup xs)
+      | v => pure v
+    | "tr_files" => travReaderFiles
+    | "rh_open" => rhOpen d T a0 a1 (a.getD 2 (.str (u "r"))) (a.drop 3) kw
+    | "tempfile" => tempfileRun d T a0 a1 body
+    | "temp_file" => tempFileRun d T a0 body
+    | "is_present_dir" => isPresentDir d a0
+    | "temp_path" => tempPathRun d T C a0 body
+    | "temp_dir" => tempDirRun d T C 60 a0 body
+    | "as_file" => asFileRun d T C 60 a0 body
+    | "fpath" => pathRun d T C 60 a0 (a.drop 1) body
+    | _ => RE.raise (mkE "RuntimeError" "~op")
+  let r := call {}
+  pure (Json.mkObj [("ok", Json.mkObj [("log", toJson r.1.log),
+    ("res", match r.2 with
+      | .ok v => Json.mkObj [("val", toJson (encV v))]
+      | .error e => encPE e)])])
+
+def resFns : List String := ["zrepr", "rf", "rd"]
 
 def runRes (fn : String) (j : Json) : Except String Json := do
   match fn with
   | "zrepr" => runZRepr j
   | "rf" => runRf j
+  | "rd" => runRd j
   | o => throw s!"unknown fn {o}"
 
 end PyLean.ImportSys.Rsrc

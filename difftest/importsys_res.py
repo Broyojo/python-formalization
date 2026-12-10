@@ -8,7 +8,7 @@ Every case logs the Python-level callbacks it runs, in order; the outcome is
 import pathlib
 import zipimport
 
-RES_FNS = {"zrepr", "rf"}
+RES_FNS = {"zrepr", "rf", "rd"}
 
 LOG = []
 
@@ -116,16 +116,27 @@ import types
 import importlib.resources._functional as _rfun
 import importlib.resources._adapters as _rad
 import importlib.resources._common as _rcom
+import importlib.resources.readers as _rrd
+import importlib.resources.simple as _rsim
 from importlib.resources.abc import TraversalError
 
 EXC = {"ValueError": ValueError, "AttributeError": AttributeError, "KeyError": KeyError,
        "TraversalError": TraversalError, "StopIteration": StopIteration,
-       "FileNotFoundError": FileNotFoundError, "RuntimeError": RuntimeError}
+       "FileNotFoundError": FileNotFoundError, "RuntimeError": RuntimeError,
+       "IsADirectoryError": IsADirectoryError, "NotADirectoryError": NotADirectoryError,
+       "PermissionError": PermissionError}
+
+
+class SSub(str):
+    pass
 
 OBJS = []
 
 
 def enc(v):
+    for i, o in enumerate(OBJS):
+        if v is o and not isinstance(v, Obj):
+            return f"o{i}"
     if v is None:
         return "N"
     if v is True:
@@ -134,6 +145,16 @@ def enc(v):
         return "F"
     if type(v) is str:
         return "s:" + v
+    if type(v) is int:
+        return f"i:{v}"
+    if type(v) is _rrd.FileReader:
+        return f"filereader({enc(v.path)})"
+    if type(v) is _rrd.ZipReader:
+        return f"zipreader({enc(v.prefix)},{enc(v.archive)})"
+    if type(v) is _rsim.ResourceHandle:
+        return f"rh({enc(v.parent)},{enc(v.name)})"
+    if type(v) is _rsim.ResourceContainer:
+        return f"rc({enc(v.reader)})"
     if isinstance(v, Obj):
         return f"o{object.__getattribute__(v, 'i')}"
     if isinstance(v, (tuple, list)):
@@ -159,6 +180,10 @@ def val(j):
         return j
     if "s" in j:
         return j["s"]
+    if "t" in j:
+        return tuple(val(x) for x in j["t"])
+    if "c" in j:
+        return SSub
     return OBJS[j["o"]]
 
 
@@ -226,7 +251,23 @@ class Obj:
     def __format__(self, spec):
         s, i = object.__getattribute__(self, "s"), object.__getattribute__(self, "i")
         LOG.append(f"fmt:o{i}")
-        return s.get("fmt", f"obj{i}")
+        f = s.get("fmt", f"obj{i}")
+        return run_out(f, None) if isinstance(f, dict) else f
+
+    def __str__(self):
+        s, i = object.__getattribute__(self, "s"), object.__getattribute__(self, "i")
+        LOG.append(f"str:o{i}")
+        return run_out(s.get("str"), lambda: f"obj{i}")
+
+    def __add__(self, b):
+        s, i = object.__getattribute__(self, "s"), object.__getattribute__(self, "i")
+        LOG.append(f"binop:+:o{i}:{enc(b)}")
+        return run_out(s.get("add"), lambda: None)
+
+    def __iadd__(self, b):
+        s, i = object.__getattribute__(self, "s"), object.__getattribute__(self, "i")
+        LOG.append(f"binop:+=:o{i}:{enc(b)}")
+        return run_out(s.get("add"), lambda: None)
 
     def __eq__(self, other):
         s, i = object.__getattribute__(self, "s"), object.__getattribute__(self, "i")
@@ -403,9 +444,320 @@ def gen_rf(rng):
     return case
 
 
-def gen_res(rng):
+# --- rd: readers.py, simple.py and the _common.py context managers, called directly ---------
+
+ENV = {}
+
+
+def env_out(k, dflt):
+    return run_out(ENV.get(k), dflt)
+
+
+def fake_path(x):
+    LOG.append(f"pathof:{enc(x)}")
+    return env_out("P", lambda: x)
+
+
+def fake_zip(root, at):
+    LOG.append(f"zippath:{enc(root)}:{enc(at)}")
+    return env_out("Z", lambda: None)
+
+
+def fake_mkstemp(suffix=None):
+    LOG.append(f"mkstemp:{enc(suffix)}")
+    return env_out("MK", lambda: ("fd", "raw"))
+
+
+def fake_write(fd, data):
+    LOG.append(f"write:{enc(fd)}:{enc(data)}")
+    env_out("W", lambda: None)
+
+
+def fake_close(fd):
+    LOG.append(f"close:{enc(fd)}")
+    env_out("CL", lambda: None)
+
+
+def fake_tmpdir():
+    LOG.append("tempdir")
+    return env_out("TD", lambda: None)
+
+
+_rrd.pathlib = types.SimpleNamespace(Path=fake_path)
+_rrd.zipfile = types.SimpleNamespace(Path=fake_zip)
+_rrd.warnings = types.SimpleNamespace(warn=fake_warn)
+_rsim.io = types.SimpleNamespace(TextIOWrapper=fake_textio)
+_rcom.pathlib = types.SimpleNamespace(Path=fake_path)
+_rcom.tempfile = types.SimpleNamespace(mkstemp=fake_mkstemp, TemporaryDirectory=fake_tmpdir)
+_rcom.os = types.SimpleNamespace(write=fake_write, close=fake_close)
+
+
+class FZ(_rrd.ZipReader):
+    """A ZipReader whose files() is OBJS[k].files() (the model's `callm self "files"`)."""
+
+    def __init__(self, k):
+        self.k = k
+
+    def files(self):
+        return OBJS[self.k].files()
+
+
+class RH(_rsim.ResourceHandle):
+    """The concrete subclass `ResourceHandle.open` needs (the class itself is abstract)."""
+    name = None
+
+    def iterdir(self):
+        return iter(())
+
+
+RD_OPS = ["fr_init", "fr_rp", "ns_rp", "zr_init", "zr_files", "zr_open", "zr_isres", "mp_repr",
+          "mp_nf", "mp_name", "ns_resolve", "ensure", "simple_name", "rc_list", "tr_files", "rh_open",
+          "tempfile", "temp_file", "is_present_dir", "temp_path", "temp_dir", "as_file", "fpath"]
+
+
+def run_rd(case):
+    OBJS.clear()
+    for i, sc in enumerate(case["objs"]):
+        OBJS.append(pathlib.Path("/nonexistent/p") if sc.get("ispath") else Obj(i, sc))
+    ENV.clear()
+    ENV.update(case.get("env", {}))
+    _rcom._tempfile.__wrapped__.__kwdefaults__["_os_remove"] = OBJS[case.get("rm", 0)]
+    op = case["op"]
+    a = [val(x) for x in case.get("args", [])]
+    body = case.get("body")
+    LOG.clear()
+
+    def run_with(cm):
+        with cm as p:
+            LOG.append(f"body:{enc(p)}")
+            return run_out(body, lambda: None)
+
+    def thunk():
+        if op == "fr_init":
+            return _rrd.FileReader(a[0])
+        if op in ("fr_rp", "ns_rp"):
+            r = object.__new__(_rrd.FileReader if op == "fr_rp" else _rrd.NamespaceReader)
+            r.path = a[0]
+            return r.resource_path(a[1])
+        if op == "zr_init":
+            return _rrd.ZipReader(a[0], a[1])
+        if op == "zr_files":
+            r = object.__new__(_rrd.ZipReader)
+            r.prefix, r.archive = a[0], a[1]
+            return r.files()
+        if op == "zr_open":
+            return _rrd.ZipReader.open_resource(FZ(case["k"]), a[0])
+        if op == "zr_isres":
+            return _rrd.ZipReader.is_resource(FZ(case["k"]), a[0])
+        if op in ("mp_repr", "mp_nf", "mp_name"):
+            m = object.__new__(_rrd.MultiplexedPath)
+            m._paths = list(a)
+            if op == "mp_repr":
+                return repr(m)
+            if op == "mp_name":
+                return m.name
+            k = case["k"] % 3
+            return m.read_bytes() if k == 0 else m.read_text() if k == 1 else m.open()
+        if op == "ns_resolve":
+            return _rrd.NamespaceReader._resolve(a[0])
+        if op == "ensure":
+            return _rrd._ensure_traversable(a[0])
+        if op == "simple_name":
+            return _rsim.SimpleReader.name.fget(a[0])
+        if op == "rc_list":
+            # ResourceContainer cannot be instantiated (abstract `name`); run its iterdir body
+            return list(_rsim.ResourceContainer.iterdir(types.SimpleNamespace(reader=a[0])))
+        if op == "tr_files":
+            return _rsim.TraversableReader.files(a[0])
+        if op == "rh_open":
+            h = RH(a[0], a[1])
+            kw = {k: val(v) for k, v in case.get("kw", {}).items()}
+            return h.open(*a[2:], **kw)
+        if op == "tempfile":
+            return run_with(_rcom._tempfile(a[0], suffix=a[1]))
+        if op == "temp_file":
+            return run_with(_rcom._temp_file(a[0]))
+        if op == "is_present_dir":
+            return _rcom._is_present_dir(a[0])
+        if op == "temp_path":
+            return run_with(_rcom._temp_path(a[0]))
+        if op == "temp_dir":
+            return run_with(_rcom._temp_dir(a[0]))
+        if op == "as_file":
+            return run_with(_rcom.as_file(a[0]))
+        if op == "fpath":
+            return run_with(_rfun.path(a[0], *a[1:]))
+        raise ValueError(op)
+    try:
+        res = {"val": enc(thunk())}
+    except Exception as e:
+        res = {"exc": type(e).__name__, "args": [enc(x) for x in e.args]}
+    return {"ok": {"log": list(LOG), "res": res}}
+
+
+RD_EXC = RF_EXC + [["IsADirectoryError", "isd"], ["NotADirectoryError", "nd"],
+                   ["PermissionError", "perm"]]
+RD_STRS = ["", "a", "a.b", "pkg.sub", "r", "rb", "b", "x/y", "/foo/baz.zip/inner_dir",
+           "foo\\baz.zip\\in\\sub", "z.zip/", "/", "\\"]
+
+
+def rd_out(rng, n, p_raise=0.12, strs=True):
+    if rng.random() < p_raise:
+        return {"r": rng.choice(RD_EXC)}
+    r = rng.random()
+    if not strs:
+        return {"v": {"o": rng.randrange(n)}} if r < 0.7 else {"v": None} if r < 0.85 else \
+            {"v": rng.random() < 0.5}
+    if r < 0.5:
+        return {"v": {"o": rng.randrange(n)}}
+    if r < 0.8:
+        return {"v": {"s": rng.choice(RD_STRS)}}
+    if r < 0.9:
+        return {"v": None}
+    return {"v": rng.random() < 0.5}
+
+
+RD_ATTRS = ["path", "parent", "joinpath", "prefix", "replace", "is_package", "rpartition",
+            "archive", "files", "open", "is_file", "exists", "name", "is_dir", "package", "split",
+            "resources", "children", "reader", "open_binary", "read_bytes", "mkdir", "iterdir",
+            "write_bytes"]
+
+
+def rd_obj(rng, n):
+    """A scripted object; attribute values are strings only for `name`/`archive`, since every
+    other attribute's value has a method called on it or is iterated."""
+    sc = {"a": {}}
+    for a in RD_ATTRS:
+        if rng.random() < 0.5:
+            sc["a"][a] = rd_out(rng, n, strs=a in ("name", "archive"))
+    if rng.random() < 0.8:
+        # no str results: they get iterated (the knot iterates only the empty str)
+        sc["call"] = rd_out(rng, n, strs=False)
+    if rng.random() < 0.4:
+        sc["bool"] = {"v": rng.random() < 0.5} if rng.random() < 0.85 else {"r": rng.choice(RD_EXC)}
+    if rng.random() < 0.4:
+        sc["items"] = [rd_out(rng, n, 0.08) for _ in range(rng.randint(0, 3))]
     if rng.random() < 0.25:
+        sc["enter"] = rd_out(rng, n)
+    if rng.random() < 0.25:
+        sc["exit"] = rd_out(rng, n) if rng.random() < 0.3 else {"v": rng.random() < 0.5}
+    if rng.random() < 0.3:
+        sc["fmt"] = rng.choice(RD_STRS) if rng.random() < 0.8 else {"r": rng.choice(RD_EXC)}
+    if rng.random() < 0.3:
+        sc["str"] = {"v": {"s": rng.choice(RD_STRS)}} if rng.random() < 0.8 else {"r": rng.choice(RD_EXC)}
+    if rng.random() < 0.3:
+        sc["add"] = rd_out(rng, n)
+    if rng.random() < 0.05:
+        sc["cls"] = {"r": rng.choice(RD_EXC)} if rng.random() < 0.5 else {"v": {"c": "strsub"}}
+    return sc
+
+
+def gen_rd(rng):
+    n = 9
+    objs = [rd_obj(rng, n) for _ in range(n)]
+    op = rng.choice(RD_OPS)
+
+    def o():
+        return {"o": rng.randrange(n)}
+
+    def rs():
+        return {"s": rng.choice(RD_STRS)}
+
+    def anyv():
+        return rng.choice([o(), o(), rs(), None, True])
+    case = {"mod": "importsys", "fn": "rd", "objs": objs, "op": op, "rm": rng.randrange(n),
+            "env": {}}
+    env = case["env"]
+    for k in ("P", "Z", "W", "CL", "TD"):
+        if rng.random() < 0.7:
+            env[k] = rd_out(rng, n, 0.15, strs=False)
+    if rng.random() < 0.85:
+        env["MK"] = {"v": {"t": [rng.choice([{"s": "fd"}, o()]), rng.choice([{"s": "/t/raw"}, o()])]}}
+    else:
+        env["MK"] = {"r": rng.choice(RD_EXC)}
+    if op == "fr_init":
+        case["args"] = [{"o": 0}]
+    elif op in ("fr_rp", "ns_rp"):
+        case["args"] = [o(), anyv()]
+    elif op == "zr_init":
+        if rng.random() < 0.9:
+            objs[0]["a"]["is_package"] = {"v": {"o": 1}}
+            objs[1]["call"] = {"v": rng.random() < 0.6} if rng.random() < 0.85 else rd_out(rng, n)
+        objs[2]["a"]["replace"] = {"v": {"o": 3}}
+        objs[3]["call"] = rd_out(rng, n, 0.1)
+        # the callable returning a tuple is object 9, which no random reference reaches
+        objs[4]["a"]["rpartition"] = {"v": {"o": 9}}
+        r = rng.random()
+        if r < 0.6:
+            objs.append({"call": {"v": {"t": [anyv() for _ in range(rng.choice([3, 3, 3, 2, 4]))]}}})
+        elif r < 0.8:
+            objs.append({"call": {"v": rs()}})
+        else:
+            objs.append({"call": rd_out(rng, n)})
+        objs[0]["a"]["prefix"] = {"v": {"o": 2}} if rng.random() < 0.8 else rd_out(rng, n, 0.1, False)
+        case["args"] = [{"o": 0}, {"o": 4} if rng.random() < 0.9 else o()]
+    elif op == "zr_files":
+        case["args"] = [anyv(), anyv()]
+    elif op in ("zr_open", "zr_isres"):
+        case["k"] = rng.randrange(n)
+        case["args"] = [anyv()]
+    elif op in ("mp_repr", "mp_nf", "mp_name"):
+        case["k"] = rng.randrange(3)
+        case["args"] = [rng.choice([o(), o(), rs()]) for _ in range(rng.randint(0, 3))]
+    elif op == "ns_resolve":
+        case["args"] = [rs()]
+    elif op == "ensure":
+        case["args"] = [rng.choice([o(), o(), rs(), None])]
+    elif op == "simple_name":
+        objs[0]["a"]["package"] = {"v": {"o": 1}}
+        objs[1]["a"]["split"] = {"v": {"o": 9}}
+        objs.append({"call": rng.choice([{"v": {"t": [anyv() for _ in range(rng.randint(0, 3))]}},
+                                         {"v": rs()}, rd_out(rng, n)])})
+        case["args"] = [{"o": 0} if rng.random() < 0.9 else o()]
+    elif op in ("rc_list", "tr_files"):
+        case["args"] = [o()]
+    elif op == "rh_open":
+        case["args"] = [o(), anyv()]
+        if rng.random() < 0.7:
+            case["args"].append(rng.choice([{"s": "r"}, {"s": "rb"}, {"s": "b"}, {"s": ""}, None]))
+            if rng.random() < 0.4:
+                case["args"].append(anyv())
+        if rng.random() < 0.3:
+            case["kw"] = {"encoding": rng.choice([{"s": "utf-8"}, None])}
+    elif op == "tempfile":
+        case["args"] = [o(), rng.choice([rs(), None, o()])]
+    elif op in ("temp_file", "is_present_dir", "temp_path", "temp_dir"):
+        case["args"] = [o()]
+    elif op == "as_file":
+        if rng.random() < 0.15:
+            objs[1] = {"ispath": True}
+            case["args"] = [{"o": 1}]
+        else:
+            case["args"] = [o()]
+    elif op == "fpath":
+        objs[0].pop("cls", None)  # a str-subclass anchor goes to import_module (rf's scope)
+        objs[0]["a"]["__spec__"] = {"v": {"o": 1}}
+        objs[0]["a"]["__name__"] = {"v": {"s": "pkg"}}
+        objs[1]["a"]["loader"] = {"v": {"o": 2}}
+        objs[1]["a"]["name"] = {"v": {"s": "pkg"}}
+        objs[2]["a"]["get_resource_reader"] = {"v": {"o": 3}}
+        objs[3]["call"] = {"v": {"o": 4}}
+        objs[4]["a"]["files"] = {"v": {"o": 5}}
+        objs[5]["call"] = {"v": {"o": 6}}
+        objs[6]["a"]["joinpath"] = {"v": {"o": 7}}
+        objs[7]["call"] = rd_out(rng, n, 0.1, strs=False)
+        case["args"] = [{"o": 0}] + [rs() for _ in range(rng.choice([0, 1, 1, 2]))]
+    if op in ("tempfile", "temp_file", "temp_path", "temp_dir", "as_file", "fpath"):
+        case["body"] = rd_out(rng, n, 0.35)
+    return case
+
+
+def gen_res(rng):
+    r = rng.random()
+    if r < 0.2:
         return gen_zrepr(rng)
+    if r < 0.6:
+        return gen_rd(rng)
     return gen_rf(rng)
 
 
@@ -414,5 +766,7 @@ def run_res(case):
         return run_zrepr(case)
     if case["fn"] == "rf":
         return run_rf(case)
+    if case["fn"] == "rd":
+        return run_rd(case)
     raise ValueError(case["fn"])
 

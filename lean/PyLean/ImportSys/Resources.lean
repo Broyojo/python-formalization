@@ -65,6 +65,24 @@ inductive V (O : Type) where
   | nameGen (it : V O)
   /-- A builtin class, by name (`str`, `NoneType`, ...): `v.__class__` of the values above. -/
   | cls (name : String)
+  /-- An exact `int`. -/
+  | int (i : Int)
+  /-- `readers.FileReader` with its `path` (`readers.py:21-34`). -/
+  | fileReader (path : V O)
+  /-- `readers.ZipReader` with its `prefix` and `archive` (`readers.py:37-60`). -/
+  | zipReader (pfx archive : V O)
+  /-- `readers.MultiplexedPath` with its `_paths` (`readers.py:63-133`). -/
+  | mplex (paths : List (V O))
+  /-- `readers.NamespaceReader` with its `path` (`readers.py:136-184`). -/
+  | nsReader (path : V O)
+  /-- `simple.ResourceContainer(reader)` (`simple.py:50-70`). -/
+  | resCont (reader : V O)
+  /-- `simple.ResourceHandle(parent, name)` (`simple.py:73-95`). -/
+  | resHandle (parent name : V O)
+  /-- `itertools.chain(files, dirs)` built by `ResourceContainer.iterdir` (`simple.py:64-67`):
+  `files` is the generator `(ResourceHandle(self, name) for name in it)` over the iterator `it`,
+  `dirs` is `map(ResourceContainer, dirs)` over the iterator `dirs`. -/
+  | rcChain (self it dirs : V O)
 
 /-- An exception: its class's MRO (most derived first) and its `args`. -/
 structure PE (O : Type) where
@@ -116,7 +134,7 @@ structure D (S O : Type) where
   repr : V O → R S O UStr
   /-- `rest` of `e.split(C)` for an exception group `e` (`None` when every leaf exception is a
   `C`); `split` runs `derive` (user code) and may raise. -/
-  split : PE O → String → R S O (Option (PE O))
+  split : PE O → List String → R S O (Option (PE O))
 
 variable {S O β : Type}
 
@@ -148,16 +166,16 @@ def getattrDflt (d : D S O) (v : V O) (a : String) : R S O (V O) :=
 `suppress.__exit__` returns true when the exception is a `C`; when it is a `BaseExceptionGroup`,
 `match, rest = exc.split(C)` (may raise): `rest is None` suppresses, otherwise `raise rest`; any
 other exception propagates. A suppressed exception falls off the `with`: `None`. -/
-def suppressExit (d : D S O) (c : String) (e : PE O) : R S O (V O) :=
-  if e.isA c then pure .none
+def suppressExit (d : D S O) (cs : List String) (e : PE O) : R S O (V O) :=
+  if cs.any e.isA then pure .none
   else if e.isA "BaseExceptionGroup" then do
-    match ← d.split e c with
+    match ← d.split e cs with
     | none => pure .none
     | some r => RE.raise r
   else RE.raise e
 
-def suppressC (d : D S O) (c : String) (x : R S O (V O)) : R S O (V O) :=
-  RE.catchIf (fun _ => true) x (suppressExit d c)
+def suppressC (d : D S O) (cs : List String) (x : R S O (V O)) : R S O (V O) :=
+  RE.catchIf (fun _ => true) x (suppressExit d cs)
 
 /-- Positional-or-keyword parameter `p` with a default: its value (the first positional
 argument, else the keyword, else the default) and the arguments left. -/
@@ -171,6 +189,8 @@ def bindParam (p : String) (dflt : V O) (args : List (V O)) (kw : List (String �
 the one registered for `str` (also `str` subclasses), for `NoneType`, or the default. -/
 inductive Disp where
   | str | none | dflt
+  /-- `as_file`'s registration for `pathlib.Path` (`_common.py:154-160`). -/
+  | path
   deriving DecidableEq
 
 /-- Functions outside `importlib.resources` that this code calls. -/
@@ -194,6 +214,29 @@ structure Ext (S O : Type) where
   name, implementation): the implementation registered for the nearest class in `cls`'s MRO
   (the MRO walk and the cache may raise). -/
   dispatch : V O → List (String × Disp) → R S O Disp
+  /-- `pathlib.Path(x)` (`os.fspath` of `x` may run user code and raise). -/
+  pathOf : V O → R S O (V O)
+  /-- `zipfile.Path(root, at)` (opens the archive; may raise `OSError`s). -/
+  zipPath : V O → V O → R S O (V O)
+  /-- `str(x)`. -/
+  strOf : V O → R S O UStr
+  /-- A binary operator on two values: `"+"` is `a + b`, `"+="` is `a += b`. -/
+  binop : String → V O → V O → R S O (V O)
+  /-- `x in y` for a `y` other than an exact `str`. -/
+  contains : V O → V O → R S O Bool
+  /-- `isinstance(x, str)`'s `__class__` fallback (`Objects/abstract.c:2603-2622`): the class
+  object read from `x.__class__` is a type other than `type(x)` and a subclass of `str`. -/
+  clsSubStr : V O → V O → Bool
+  /-- `tempfile.mkstemp(suffix=suffix)`: `(fd, raw_path)`; creates the file. -/
+  mkstemp : V O → R S O (V O × V O)
+  /-- `os.write(fd, data)`. -/
+  osWrite : V O → V O → R S O Unit
+  /-- `os.close(fd)`. -/
+  osClose : V O → R S O Unit
+  /-- The function object `os.remove`, `_tempfile`'s default `_os_remove` (`_common.py:108`). -/
+  osRemove : V O
+  /-- `tempfile.TemporaryDirectory()`: the object (creates the directory; may raise). -/
+  tempDir : R S O (V O)
 
 /-! ### `_adapters.py` -/
 
@@ -283,7 +326,7 @@ def orphanName (parts : List (V O)) : R S O (V O) :=
 self.spec.name)` under `suppress(AttributeError)` (`suppressC`: also an exception group of
 only `AttributeError`s); a suppressed exception gives `None`. -/
 def compatReader (d : D S O) (spec : V O) : R S O (V O) :=
-  suppressC d "AttributeError" (do
+  suppressC d ["AttributeError"] (do
     let l ← d.getattr spec "loader"
     let f ← d.getattr l "get_resource_reader"
     let n ← d.getattr spec "name"
@@ -519,7 +562,7 @@ def resolve (d : D S O) (X : Ext S O) : Nat → V O → R S O (V O)
   | n + 1, cand => do
     let c ← d.getattr cand "__class__"
     match ← X.dispatch c resolveRegistry with
-    | .dflt => pure cand
+    | .dflt | .path => pure cand
     | .str => X.importModule cand
     | .none => do
       let fr ← inferCaller d X

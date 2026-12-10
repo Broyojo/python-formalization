@@ -23,7 +23,7 @@ structure OExt (S O : Type) where
   next : O → R S O (Option (V O))
   fmt : O → R S O UStr
   eq : O → V O → R S O (V O)
-  split : PE O → String → R S O (Option (PE O))
+  split : PE O → List String → R S O (Option (PE O))
   cm : CM S O
 
 /-- `type(v).__name__` for the values that are not opaque. -/
@@ -33,7 +33,10 @@ def V.tname : V O → String
   | .specPath _ _ => "SpecPath" | .compat _ => "CompatibilityFiles"
   | .trl _ => "TraversableResourcesLoader" | .trlClass => "type" | .dfltAdapter => "function"
   | .sla _ _ => "SpecLoaderAdapter" | .bound _ _ => "method" | .emptyIt => "tuple_iterator"
-  | .childGen _ _ | .nameGen _ => "generator" | .cls _ => "type"
+  | .childGen _ _ | .nameGen _ => "generator" | .cls _ => "type" | .int _ => "int"
+  | .fileReader _ => "FileReader" | .zipReader _ _ => "ZipReader" | .mplex _ => "MultiplexedPath"
+  | .nsReader _ => "NamespaceReader" | .resCont _ => "ResourceContainer"
+  | .resHandle _ _ => "ResourceHandle" | .rcChain _ _ _ => "itertools.chain"
 
 def noAttr (v : V O) (a : String) : R S O (V O) :=
   RE.raise (mkE "AttributeError" s!"'{v.tname}' object has no attribute '{a}'")
@@ -46,6 +49,7 @@ def knotGetattr (k : D S O) (X : OExt S O) (v : V O) (a : String) : R S O (V O) 
   | .obj o => X.getattr o a
   | .none => if a = "__class__" then pure (.cls "NoneType") else noAttr v a
   | .str _ => if a = "__class__" then pure (.cls "str") else noAttr v a
+  | .bool _ => if a = "__class__" then pure (.cls "bool") else noAttr v a
   | .sla sp l => if a = "spec" then pure sp else if a = "loader" then pure l
       else slaGetattr k sp a
   | .trl sp => if a = "spec" then pure sp

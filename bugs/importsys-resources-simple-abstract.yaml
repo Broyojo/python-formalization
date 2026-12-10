@@ -1,0 +1,59 @@
+id: importsys-resources-simple-abstract
+title: "importlib.resources.simple: ResourceContainer and ResourceHandle cannot be instantiated, so TraversableReader.files() always raises TypeError"
+priority: P3
+kind: crash
+module: importsys
+files: [Lib/importlib/resources/simple.py, Lib/importlib/resources/abc.py]
+functions: ["TraversableReader.files", "ResourceContainer.iterdir"]
+status: duplicate
+summary: |
+  Traversable declares iterdir and name abstract (Lib/importlib/resources/abc.py:80-81,
+  162-163). ResourceContainer (simple.py:50-71) defines iterdir but not name, and ResourceHandle
+  (simple.py:73-96) defines neither, so both classes refuse instantiation in object_new.
+  TraversableReader.files() is `return ResourceContainer(self)` (simple.py:105-106), so every
+  TraversableReader raises TypeError from files(), and ResourceContainer.iterdir (on a subclass
+  that defines name) raises the same TypeError at its first resource or child.
+likelihood: |
+  Medium for users of simple.TraversableReader (the module's documented purpose: "an
+  implementation of TraversableResources from a simple reader"); no stdlib loader uses it.
+maybe_intended: |
+  No: the classes are meant to be instantiated by files() and iterdir().
+reproducer: |
+  import io, importlib.resources.simple as s
+
+  class R(s.TraversableReader):
+      package = 'pkg'
+      resources = ['a.txt']
+      def children(self):
+          return []
+      def open_binary(self, r):
+          return io.BytesIO(b'hi')
+
+  try:
+      R().files()
+  except TypeError as e:
+      print("TypeError:", e)
+      print("REPRODUCED importsys-resources-simple-abstract")
+expected: |
+  A ResourceContainer for the reader.
+observed: |
+  python3 3.15.2: TypeError: Can't instantiate abstract class ResourceContainer without an
+  implementation for abstract method 'name'. REPRODUCED.
+  main (vendor/cpython-main/python.exe, 3.16.0a2+dev c76d734): same. REPRODUCED.
+promised_by: |
+  simple.py module and TraversableReader docstrings ("a TraversableResources implementation from
+  a simple reader"); TraversableResources.files() returning a Traversable.
+cause: |
+  Lib/importlib/resources/abc.py:162-163 (name abstract) with simple.py:50-96 not defining it;
+  simple.py:105-106 instantiates ResourceContainer.
+possible_fix: |
+  Define name on ResourceContainer (reader.name) and name/iterdir on ResourceHandle, as gh-145263
+  proposes.
+duplicates:
+  issues:
+    - {number: 145260, state: open, relation: "duplicate: importlib.resources.simple ResourceContainer/ResourceHandle cannot be instantiated (linked PR gh-145263)"}
+  queries: ['gh search issues --repo python/cpython ResourceContainer abstract name (145260)', 'gh search issues --repo python/cpython TraversableReader files (88361: unrelated, 3.9)', 'gh search issues --repo python/importlib_resources ResourceContainer (none relevant)']
+  bugforge: "README has no ResourceContainer, ResourceHandle, TraversableReader or simple.py entries (grep -i)"
+lean:
+  property: PyLean.ImportSys.Rsrc.TraversableReaderFiles
+  theorem: PyLean.ImportSys.Rsrc.traversableReaderFiles_refuted

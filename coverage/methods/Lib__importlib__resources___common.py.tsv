@@ -2,8 +2,8 @@ file	line	endline	name	signature	status	entry	note
 Lib/importlib/resources/_common.py	18	22	files	files(anchor: Optional[Anchor]=None)	modelled	importsys-res-resolve	
 Lib/importlib/resources/_common.py	25	38	get_resource_reader	get_resource_reader(package: types.ModuleType)	modelled	importsys-res-get-resource-reader	
 Lib/importlib/resources/_common.py	42	43	resolve	resolve(cand: Optional[Anchor])	todo		review: resolveKind dispatches through X.isStr, documented as running no user code, but singledispatch's wrapper reads args[0].__class__ (Lib/functools.py:1003), a user-visible attribute that can raise or run code (CPython propagates; the model returns the object and goes on to read __spec__), so a resolve dispatching on type(cand) without that read passes every clause.
-Lib/importlib/resources/_common.py	47	48	_	_(cand: str)	todo		
-Lib/importlib/resources/_common.py	52	53	_	_(cand: None)	todo		
+Lib/importlib/resources/_common.py	47	48	_	_(cand: str)	modelled	importsys-res-resolve	
+Lib/importlib/resources/_common.py	52	53	_	_(cand: None)	modelled	importsys-res-resolve	
 Lib/importlib/resources/_common.py	56	71	_infer_caller	_infer_caller()	modelled	importsys-res-resolve	
 Lib/importlib/resources/_common.py	74	84	_assert_spec	_assert_spec(package: types.ModuleType)	modelled	importsys-res-from-package	
 Lib/importlib/resources/_common.py	87	98	from_package	from_package(package: types.ModuleType)	modelled	importsys-res-from-package	
@@ -11,7 +11,7 @@ Lib/importlib/resources/_common.py	102	125	_tempfile	_tempfile(reader, suffix=''
 Lib/importlib/resources/_common.py	128	129	_temp_file	_temp_file(path)	todo		
 Lib/importlib/resources/_common.py	132	142	_is_present_dir	_is_present_dir(path: Traversable)	todo		
 Lib/importlib/resources/_common.py	146	151	as_file	as_file(path)	todo		
-Lib/importlib/resources/_common.py	156	160	_	_(path)	todo		
+Lib/importlib/resources/_common.py	156	160	_	_(path)	modelled	importsys-res-as-file	
 Lib/importlib/resources/_common.py	164	169	_temp_path	_temp_path(dir: tempfile.TemporaryDirectory)	todo		
 Lib/importlib/resources/_common.py	173	180	_temp_dir	_temp_dir(path)	todo		
 Lib/importlib/resources/_common.py	183	191	_write_contents	_write_contents(target, source)	todo		

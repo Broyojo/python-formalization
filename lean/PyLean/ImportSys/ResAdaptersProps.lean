@@ -226,17 +226,17 @@ attr)`); `files()` (`SpecPath(self.spec, self._reader)`); and
 def CompatRules : Prop :=
   ∀ (d : D S O) (spec : V O) (s : S),
   (∀ s1 e, d.getattr spec "loader" s = (s1, .error e) →
-    compatReader d spec s = suppressExit d "AttributeError" e s1) ∧
+    compatReader d spec s = suppressExit d ["AttributeError"] e s1) ∧
   (∀ s1 l s2 e, d.getattr spec "loader" s = (s1, .ok l) →
     d.getattr l "get_resource_reader" s1 = (s2, .error e) →
-    compatReader d spec s = suppressExit d "AttributeError" e s2) ∧
+    compatReader d spec s = suppressExit d ["AttributeError"] e s2) ∧
   (∀ s1 l s2 f s3 e, d.getattr spec "loader" s = (s1, .ok l) →
     d.getattr l "get_resource_reader" s1 = (s2, .ok f) → d.getattr spec "name" s2 = (s3, .error e) →
-    compatReader d spec s = suppressExit d "AttributeError" e s3) ∧
+    compatReader d spec s = suppressExit d ["AttributeError"] e s3) ∧
   (∀ s1 l s2 f s3 n s4 e, d.getattr spec "loader" s = (s1, .ok l) →
     d.getattr l "get_resource_reader" s1 = (s2, .ok f) → d.getattr spec "name" s2 = (s3, .ok n) →
     d.call f [n] [] s3 = (s4, .error e) →
-    compatReader d spec s = suppressExit d "AttributeError" e s4) ∧
+    compatReader d spec s = suppressExit d ["AttributeError"] e s4) ∧
   (∀ s1 l s2 f s3 n s4 r, d.getattr spec "loader" s = (s1, .ok l) →
     d.getattr l "get_resource_reader" s1 = (s2, .ok f) → d.getattr spec "name" s2 = (s3, .ok n) →
     d.call f [n] [] s3 = (s4, .ok r) → compatReader d spec s = (s4, .ok r)) ∧
@@ -261,18 +261,18 @@ suppressed (`e` propagates). Clauses: 1. a `C`: `None`, nothing called; 2. a gro
 exception propagates; no rest: `None`; a rest `r`: `r` raised (not `e`); 3. neither: `e`;
 4. the body succeeding gives its value with `__exit__` not consulted. -/
 def SuppressRules : Prop :=
-  ∀ (d : D S O) (c : String) (e : PE O) (s : S),
-  (e.isA c = true → suppressExit d c e s = (s, .ok .none)) ∧
-  (e.isA c = false → e.isA "BaseExceptionGroup" = true →
-    (∀ s1 e', d.split e c s = (s1, .error e') → suppressExit d c e s = (s1, .error e')) ∧
-    (∀ s1, d.split e c s = (s1, .ok none) → suppressExit d c e s = (s1, .ok .none)) ∧
-    (∀ s1 r, d.split e c s = (s1, .ok (some r)) → suppressExit d c e s = (s1, .error r))) ∧
-  (e.isA c = false → e.isA "BaseExceptionGroup" = false → suppressExit d c e s = (s, .error e)) ∧
-  (∀ (x : R S O (V O)) s1 v, x s = (s1, .ok v) → suppressC d c x s = (s1, .ok v)) ∧
-  (∀ (x : R S O (V O)) s1, x s = (s1, .error e) → suppressC d c x s = suppressExit d c e s1)
+  ∀ (d : D S O) (cs : List String) (e : PE O) (s : S),
+  (cs.any e.isA = true → suppressExit d cs e s = (s, .ok .none)) ∧
+  (cs.any e.isA = false → e.isA "BaseExceptionGroup" = true →
+    (∀ s1 e', d.split e cs s = (s1, .error e') → suppressExit d cs e s = (s1, .error e')) ∧
+    (∀ s1, d.split e cs s = (s1, .ok none) → suppressExit d cs e s = (s1, .ok .none)) ∧
+    (∀ s1 r, d.split e cs s = (s1, .ok (some r)) → suppressExit d cs e s = (s1, .error r))) ∧
+  (cs.any e.isA = false → e.isA "BaseExceptionGroup" = false → suppressExit d cs e s = (s, .error e)) ∧
+  (∀ (x : R S O (V O)) s1 v, x s = (s1, .ok v) → suppressC d cs x s = (s1, .ok v)) ∧
+  (∀ (x : R S O (V O)) s1, x s = (s1, .error e) → suppressC d cs x s = suppressExit d cs e s1)
 
 theorem suppressRules_proven : SuppressRules (S := S) (O := O) := by
-  intro d c e s
+  intro d cs e s
   refine ⟨fun h => ?_, fun h1 h2 => ⟨fun s1 e' h => ?_, fun s1 h => ?_, fun s1 r h => ?_⟩,
     fun h1 h2 => ?_, fun x s1 v h => ?_, fun x s1 h => ?_⟩
   · simp [suppressExit, h]
