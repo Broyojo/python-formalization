@@ -36,7 +36,7 @@ Lib/importlib/metadata/__init__.py	434	449	Distribution.locate_file	locate_file(
 Lib/importlib/metadata/__init__.py	452	467	Distribution.from_name	from_name(cls, name: str)	todo		review: fromNameBody calls discover before looking up _prefer_valid, but `cls._prefer_valid(cls.discover(name=name))` loads the _prefer_valid attribute first; for a subclass whose _prefer_valid lookup raises, CPython never calls discover and DiscoverRules2 1 states discover's exception.
 Lib/importlib/metadata/__init__.py	470	487	Distribution.discover	discover(cls, *, context: DistributionFinder.Context | None=None, **kwargs)	modelled	importsys-meta-discover	
 Lib/importlib/metadata/__init__.py	490	502	Distribution._prefer_valid	_prefer_valid(dists: Iterable[Distribution])	todo		changed-in-3.15: new function
-Lib/importlib/metadata/__init__.py	505	511	Distribution.at	at(path: str | os.PathLike[str])	todo		
+Lib/importlib/metadata/__init__.py	505	511	Distribution.at	at(path: str | os.PathLike[str])	modelled	importsys-meta-loadjson	
 Lib/importlib/metadata/__init__.py	514	519	Distribution._discover_resolvers	_discover_resolvers()	modelled	importsys-meta-discover	
 Lib/importlib/metadata/__init__.py	522	543	Distribution.metadata	metadata(self)	modelled	importsys-meta-distribution	
 Lib/importlib/metadata/__init__.py	546	550	Distribution._assemble_message	_assemble_message(text: str)	todo		changed-in-3.15: new function
@@ -54,8 +54,8 @@ Lib/importlib/metadata/__init__.py	682	683	Distribution._read_dist_info_reqs	_re
 Lib/importlib/metadata/__init__.py	685	687	Distribution._read_egg_info_reqs	_read_egg_info_reqs(self)	modelled	importsys-meta-distribution	
 Lib/importlib/metadata/__init__.py	690	691	Distribution._deps_from_requires_text	_deps_from_requires_text(cls, source)	modelled	importsys-meta-distribution	
 Lib/importlib/metadata/__init__.py	694	726	Distribution._convert_egg_info_reqs_to_simple_reqs	_convert_egg_info_reqs_to_simple_reqs(sections)	modelled	importsys-meta-distribution	
-Lib/importlib/metadata/__init__.py	729	730	Distribution.origin	origin(self)	todo		
-Lib/importlib/metadata/__init__.py	732	739	Distribution._load_json	_load_json(self, filename)	todo		changed-in-3.15:
+Lib/importlib/metadata/__init__.py	729	730	Distribution.origin	origin(self)	modelled	importsys-meta-loadjson	
+Lib/importlib/metadata/__init__.py	732	739	Distribution._load_json	_load_json(self, filename)	modelled	importsys-meta-loadjson	
 Lib/importlib/metadata/__init__.py	779	780	DistributionFinder.Context.__init__	__init__(self, **kwargs)	todo		
 Lib/importlib/metadata/__init__.py	783	791	DistributionFinder.Context.path	path(self)	modelled	importsys-meta-discover	
 Lib/importlib/metadata/__init__.py	794	801	DistributionFinder.find_distributions	find_distributions(self, context=Context())	todo		

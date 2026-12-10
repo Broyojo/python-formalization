@@ -257,7 +257,7 @@ importsys-res-mplex-joinpath	proven	Lib/importlib/resources/readers.py	Multiplex
 importsys-res-ns-init	proven	Lib/importlib/resources/readers.py	NamespaceReader.__init__
 importsys-meta-sectioned	proven	Lib/importlib/metadata/__init__.py	Sectioned.read,Sectioned.valid,Sectioned.section_pairs,FileHash.__init__,FileHash.__repr__
 importsys-meta-pair	proven	Lib/importlib/metadata/_collections.py	Pair.parse
-importsys-meta-entrypoint	proven	Lib/importlib/metadata/__init__.py	EntryPoint.__init__,EntryPoint._match,EntryPoint.module,EntryPoint.attr,EntryPoint.extras,EntryPoint.load,EntryPoint._for,EntryPoint.matches,EntryPoint._disallow_dist,EntryPoint._key,EntryPoint.__lt__,EntryPoint.__eq__,EntryPoint.__setattr__,EntryPoint.__repr__,EntryPoint.__hash__
+importsys-meta-entrypoint	proven	Lib/importlib/metadata/__init__.py	EntryPoint.__init__,EntryPoint._match,EntryPoint.extras,EntryPoint.load,EntryPoint._for,EntryPoint.matches,EntryPoint._disallow_dist,EntryPoint.__lt__,EntryPoint.__eq__,EntryPoint.__setattr__,EntryPoint.__repr__,EntryPoint.__hash__
 importsys-meta-entrypoints	proven	Lib/importlib/metadata/__init__.py	EntryPoints.select,EntryPoints.__getitem__,EntryPoints.names,EntryPoints.groups,EntryPoints.__repr__,EntryPoints._from_text_for,EntryPoints._from_text,PackageNotFoundError.name,PackageNotFoundError.__str__
 importsys-meta-distribution	proven	Lib/importlib/metadata/__init__.py	Distribution.metadata,Distribution._ensure_metadata_present,Distribution.name,Distribution.version,Distribution.entry_points,Distribution.requires,Distribution._read_dist_info_reqs,Distribution._read_egg_info_reqs,Distribution._deps_from_requires_text,Distribution._convert_egg_info_reqs_to_simple_reqs,Distribution._read_files_distinfo,Distribution._read_files_egginfo_sources
 importsys-meta-discover	proven	Lib/importlib/metadata/__init__.py	Distribution.from_name,Distribution.discover,Distribution._discover_resolvers,DistributionFinder.Context.path,metadata,version,files,requires
@@ -268,6 +268,7 @@ importsys-meta-functools	proven	Lib/importlib/metadata/_functools.py	pass_none,p
 importsys-meta-context	proven	Lib/importlib/metadata/_context.py	ExceptionTrap.__exit__,ExceptionTrap.type,ExceptionTrap.value,ExceptionTrap.tb,ExceptionTrap.raises,ExceptionTrap.passes
 importsys-meta-collections	proven	Lib/importlib/metadata/_collections.py	FreezableDefaultDict.__missing__,FreezableDefaultDict.freeze
 importsys-meta-foldedcase	proven	Lib/importlib/metadata/_text.py	FoldedCase.__lt__,FoldedCase.__gt__,FoldedCase.__eq__,FoldedCase.__ne__,FoldedCase.__hash__,FoldedCase.__contains__,FoldedCase.in_,FoldedCase.index
+importsys-meta-loadjson	proven	Lib/importlib/metadata/__init__.py	Distribution._load_json,Distribution.origin,Distribution.at
 importsys-meta-message	proven	Lib/importlib/metadata/_adapters.py	Message.__getitem__,Message.json
 asynciolocks-lock-mutex	proven	Lib/asyncio/locks.py	Lock.acquire,Lock.release,Lock._wake_up_first
 asynciolocks-boundedsemaphore-bound	refuted	Lib/asyncio/locks.py	BoundedSemaphore.release,BoundedSemaphore.__init__,Semaphore.release,Semaphore._wake_up_next,Semaphore.acquire,Semaphore.locked

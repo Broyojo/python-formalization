@@ -391,18 +391,22 @@ def topLevelDeclared (d : D S O) (M : MM S O) (dist : V O) : R S O (List UStr) :
 
 /-! ### `Distribution._load_json`, `origin`, `at` -/
 
-/-- `Distribution._load_json(filename)`, `__init__.py:732-739`: `pass_none(json.loads)` is built
-first (no user code: `functools.wraps` of the Python function `json.loads`), then
-`self.read_text(filename)` (its exception propagates), then the wrapper: a `None` text gives
-`None` without parsing (`pass_none`, `_functools.py:101-104`: `is None`, so `''` is parsed);
-anything else is `json.loads(text, object_hook=lambda data: SimpleNamespace(**data))`
-(`jsonLoads`: decoding errors such as `JSONDecodeError`, a non-text argument's `TypeError`, and
-the hook's calls are its own). -/
-def loadJson (d : D S O) (jsonLoads : V O → R S O (V O)) (self fname : V O) : R S O (V O) := do
+/-- `Distribution._load_json(filename)`, `__init__.py:732-739` (3.15.2): the deferred `import json`
+(`imp`: the module, from `sys.modules` once imported; its exception propagates); then the
+expression `pass_none(json.loads)(self.read_text(filename), object_hook=hook)` in Python's order:
+`json.loads` read off the module (may raise), `pass_none` of it (no user code: `functools.wraps`
+of a plain function), `self.read_text(filename)` (its exception propagates), the lambda `hook`
+(`lambda data: types.SimpleNamespace(**data)`, no user code to make), then the wrapper: a `None`
+text gives `None` without calling `loads` (`pass_none`, `_functools.py:101-104`: `is None`, so
+`''` is parsed); anything else is `loads(text, object_hook=hook)` (decoding errors such as
+`JSONDecodeError`, a non-text argument's `TypeError`, and the hook's calls are its own). -/
+def loadJson (d : D S O) (imp : R S O (V O)) (hook : V O) (self fname : V O) : R S O (V O) := do
+  let j ← imp
+  let loads ← d.getattr j "loads"
   let t ← callm d self "read_text" [fname]
   match t with
   | .none => pure .none
-  | t => jsonLoads t
+  | t => d.call loads [t] [("object_hook", hook)]
 
 /-- `Distribution.origin`, `:729-730`: `self._load_json('direct_url.json')` (the method looked
 up on `self`; for a class that does not override `_load_json` it is `loadJson`). -/
