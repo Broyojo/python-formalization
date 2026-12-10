@@ -1,0 +1,3 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/importlib/metadata/diagnose.py	6	inspect	FAITHFUL	yes	yes	yes	mdInspect mirrors diagnose.py:6-12 (print, list(Distribution.discover(path=[path])), early return, print with end=' ', every dist.name then ', '.join and print); DiagnoseRules 1-5 pin each failure, the empty case and the rest of the body after the count.
+Lib/importlib/metadata/diagnose.py	15	run	FAITHFUL	yes	yes	yes	mdRun/runLoop mirror diagnose.py:15-17 (sys.path, iter, inspect each in order); DiagnoseRules 6-10 pin both setup failures, the end, inspection order and an exception stopping the loop.

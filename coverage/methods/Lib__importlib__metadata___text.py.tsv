@@ -8,4 +8,4 @@ Lib/importlib/metadata/_text.py	82	83	FoldedCase.__contains__	__contains__(self,
 Lib/importlib/metadata/_text.py	85	87	FoldedCase.in_	in_(self, other)	modelled	importsys-meta-foldedcase	
 Lib/importlib/metadata/_text.py	91	92	FoldedCase.lower	lower(self)	modelled	importsys-meta-folded-case	
 Lib/importlib/metadata/_text.py	94	95	FoldedCase.index	index(self, sub)	modelled	importsys-meta-foldedcase	
-Lib/importlib/metadata/_text.py	97	99	FoldedCase.split	split(self, splitter=' ', maxsplit=0)	modelled	importsys-meta-folded-case	candidates:strsearch-split-char-fast-path,strsearch-split-rsplit-agree
+Lib/importlib/metadata/_text.py	97	99	FoldedCase.split	split(self, splitter=' ', maxsplit=0)	todo		review: FcSplitRules 5 equates the success with reSplit, whose behaviour is stated only for a negative maxsplit (6), no match (7) and four examples with one-character or empty patterns (8); a reSplit resuming the search at i+1 instead of i+len(pattern) after a match of a multi-character splitter passes every statement.

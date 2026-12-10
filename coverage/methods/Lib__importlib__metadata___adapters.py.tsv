@@ -1,8 +1,8 @@
 file	line	endline	name	signature	status	entry	note
-Lib/importlib/metadata/_adapters.py	10	17	RawPolicy.fold	fold(self, name, value)	modelled	importsys-meta-message-repair	
+Lib/importlib/metadata/_adapters.py	10	17	RawPolicy.fold	fold(self, name, value)	todo		review: rawFold reads self.linesep the second time before formatting name, but the f-string at :17 evaluates and formats left to right (name FORMAT_SIMPLE, then folded, then LOAD_ATTR linesep), so for a name whose format() raises and a linesep that raises the model surfaces the wrong exception, and the model's scope admits any-object names.
 Lib/importlib/metadata/_adapters.py	78	81	Message.__new__	__new__(cls, orig: email.message.Message)	modelled	importsys-meta-message-repair	
-Lib/importlib/metadata/_adapters.py	83	84	Message.__init__	__init__(self, *args, **kwargs)	modelled	importsys-meta-message-repair	
-Lib/importlib/metadata/_adapters.py	87	88	Message.__iter__	__iter__(self)	excluded		no-behaviour: `return super().__iter__()` is exactly the inherited email.message.Message.__iter__ (iterating the header names); the override adds nothing to model
+Lib/importlib/metadata/_adapters.py	83	84	Message.__init__	__init__(self, *args, **kwargs)	todo		review: MessageRules 21 and MessageCallRules state __init__ only when _repair_headers succeeds; no clause says its exception propagates with _headers unwritten, so an msgInit that catches a repair error (KeyError('_headers'), a ValueError from unpacking) and stores [] passes every statement.
+Lib/importlib/metadata/_adapters.py	87	88	Message.__iter__	__iter__(self)	todo		review: not no-behaviour: `return super().__iter__()` returns an iterator over the instance's (repaired) header names, including the 'Description' key _repair_headers appended; it is observable (Message.json iterates self through it) and needs a model, not an exclusion.
 Lib/importlib/metadata/_adapters.py	90	103	Message.__getitem__	__getitem__(self, item)	modelled	importsys-meta-message	
 Lib/importlib/metadata/_adapters.py	105	117	Message._repair_headers	_repair_headers(self)	modelled	importsys-meta-message-repair	
 Lib/importlib/metadata/_adapters.py	119	120	Message.as_string	as_string(self)	modelled	importsys-meta-message-repair	

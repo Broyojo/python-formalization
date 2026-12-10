@@ -45,9 +45,9 @@ Lib/importlib/metadata/__init__.py	559	561	Distribution.name	name(self)	modelled
 Lib/importlib/metadata/__init__.py	564	566	Distribution._normalized_name	_normalized_name(self)	modelled	importsys-meta-dist-names	
 Lib/importlib/metadata/__init__.py	569	571	Distribution.version	version(self)	modelled	importsys-meta-distribution	
 Lib/importlib/metadata/__init__.py	574	581	Distribution.entry_points	entry_points(self)	modelled	importsys-meta-distribution	
-Lib/importlib/metadata/__init__.py	584	624	Distribution.files	files(self)	modelled	importsys-meta-files	
+Lib/importlib/metadata/__init__.py	584	624	Distribution.files	files(self)	todo		review: FilesRules 22-23 state make_file only when every step succeeds and with hash and size both non-empty or both empty, and no clause says a make_file exception propagates out of files; a make_file that maps an int() ValueError (a corrupt RECORD size field) to size None, or a filesStep skipping rows whose make_file raises, passes every statement.
 Lib/importlib/metadata/__init__.py	626	631	Distribution._read_files_distinfo	_read_files_distinfo(self)	modelled	importsys-meta-distribution	
-Lib/importlib/metadata/__init__.py	633	659	Distribution._read_files_egginfo_installed	_read_files_egginfo_installed(self)	modelled	importsys-meta-files	
+Lib/importlib/metadata/__init__.py	633	659	Distribution._read_files_egginfo_installed	_read_files_egginfo_installed(self)	todo		review: FilesRules 6 states the generator item only when every step succeeds and 7 only that an eggPath error reaches srcPull; nothing says a step's error escapes eggPath, so an eggPath that catches relative_to's ValueError (a path on another drive) and yields the resolved absolute path passes every statement.
 Lib/importlib/metadata/__init__.py	661	674	Distribution._read_files_egginfo_sources	_read_files_egginfo_sources(self)	modelled	importsys-meta-distribution	
 Lib/importlib/metadata/__init__.py	677	680	Distribution.requires	requires(self)	modelled	importsys-meta-distribution	
 Lib/importlib/metadata/__init__.py	682	683	Distribution._read_dist_info_reqs	_read_dist_info_reqs(self)	modelled	importsys-meta-distribution	
@@ -61,13 +61,13 @@ Lib/importlib/metadata/__init__.py	783	791	DistributionFinder.Context.path	path(
 Lib/importlib/metadata/__init__.py	794	801	DistributionFinder.find_distributions	find_distributions(self, context=Context())	excluded		no-behaviour: `@abc.abstractmethod` whose body is only a docstring (`:794-801`; the default `Context()` is evaluated once at class creation, not by the function): only an explicit `super().find_distributions(...)` runs it, returning None; the behaviour is the subclasses' (MetadataPathFinder.find_distributions is modelled)
 Lib/importlib/metadata/__init__.py	805	815	_clear_after_fork	_clear_after_fork(cached)	modelled	importsys-meta-fastpath	
 Lib/importlib/metadata/__init__.py	836	837	FastPath.__new__	__new__(cls, root)	modelled	importsys-meta-fastpath	
-Lib/importlib/metadata/__init__.py	839	840	FastPath.__init__	__init__(self, root)	todo		
+Lib/importlib/metadata/__init__.py	839	840	FastPath.__init__	__init__(self, root)	modelled	importsys-meta-fastpath	
 Lib/importlib/metadata/__init__.py	842	843	FastPath.joinpath	joinpath(self, child)	modelled	importsys-meta-fastpath	
-Lib/importlib/metadata/__init__.py	845	850	FastPath.children	children(self)	todo		
+Lib/importlib/metadata/__init__.py	845	850	FastPath.children	children(self)	modelled	importsys-meta-fastpath	
 Lib/importlib/metadata/__init__.py	852	860	FastPath.zip_children	zip_children(self)	modelled	importsys-meta-fastpath	
-Lib/importlib/metadata/__init__.py	862	863	FastPath.search	search(self, name)	todo		
+Lib/importlib/metadata/__init__.py	862	863	FastPath.search	search(self, name)	modelled	importsys-meta-fastpath	
 Lib/importlib/metadata/__init__.py	866	869	FastPath.mtime	mtime(self)	modelled	importsys-meta-fastpath	
-Lib/importlib/metadata/__init__.py	872	873	FastPath.lookup	lookup(self, mtime)	todo		
+Lib/importlib/metadata/__init__.py	872	873	FastPath.lookup	lookup(self, mtime)	modelled	importsys-meta-fastpath	
 Lib/importlib/metadata/__init__.py	881	908	Lookup.__init__	__init__(self, path: FastPath)	modelled	importsys-meta-prepared-lookup	
 Lib/importlib/metadata/__init__.py	910	924	Lookup.search	search(self, prepared: Prepared)	modelled	importsys-meta-prepared-lookup	
 Lib/importlib/metadata/__init__.py	950	955	Prepared.__init__	__init__(self, name: str | None)	modelled	importsys-meta-prepared-lookup	
@@ -86,11 +86,11 @@ Lib/importlib/metadata/__init__.py	1067	1073	distribution	distribution(distribut
 Lib/importlib/metadata/__init__.py	1076	1081	distributions	distributions(**kwargs)	modelled	importsys-meta-distfn	
 Lib/importlib/metadata/__init__.py	1084	1091	metadata	metadata(distribution_name: str)	modelled	importsys-meta-discover	hand credit: importsys-meta-discover (ModRules; prefill cannot match the ambiguous name)
 Lib/importlib/metadata/__init__.py	1094	1101	version	version(distribution_name: str)	modelled	importsys-meta-discover	hand credit: importsys-meta-discover (ModRules; prefill cannot match the ambiguous name)
-Lib/importlib/metadata/__init__.py	1113	1125	entry_points	entry_points(**params)	todo		candidates:importsys-meta-entry-points-pkgs
+Lib/importlib/metadata/__init__.py	1113	1125	entry_points	entry_points(**params)	modelled	importsys-meta-entry-points-pkgs	hand credit: importsys-meta-entry-points-pkgs (EntryPointsFnRules; prefill cannot match the name, which clashes with Distribution.entry_points)
 Lib/importlib/metadata/__init__.py	1128	1134	files	files(distribution_name: str)	modelled	importsys-meta-discover	hand credit: importsys-meta-discover (ModRules; prefill cannot match the ambiguous name)
 Lib/importlib/metadata/__init__.py	1137	1144	requires	requires(distribution_name: str)	modelled	importsys-meta-discover	hand credit: importsys-meta-discover (ModRules; prefill cannot match the ambiguous name)
-Lib/importlib/metadata/__init__.py	1147	1161	packages_distributions	packages_distributions()	modelled	importsys-meta-entry-points-pkgs	
+Lib/importlib/metadata/__init__.py	1147	1161	packages_distributions	packages_distributions()	todo		review: PkgDistRules 8-14 state packages_distributions only when distributions() and iter() succeed and pkgLoop only on success and the end; no clause says an exception from next(), _top_level_declared or _top_level_inferred propagates, so a loop that treats any such exception as the end and returns the dict so far passes every statement.
 Lib/importlib/metadata/__init__.py	1164	1165	_top_level_declared	_top_level_declared(dist)	modelled	importsys-meta-pathdist	
 Lib/importlib/metadata/__init__.py	1168	1173	_topmost	_topmost(name: PackagePath)	modelled	importsys-meta-topname	
 Lib/importlib/metadata/__init__.py	1176	1197	_get_toplevel_name	_get_toplevel_name(name: PackagePath)	modelled	importsys-meta-topname	
-Lib/importlib/metadata/__init__.py	1200	1206	_top_level_inferred	_top_level_inferred(dist)	modelled	importsys-meta-entry-points-pkgs	
+Lib/importlib/metadata/__init__.py	1200	1206	_top_level_inferred	_top_level_inferred(dist)	todo		review: PkgDistRules 1-7 state the fill only on success, the end, a duplicate and a next() error; a non-StopIteration error from _get_toplevel_name (the ValueError of `top, *rest = name.parts` for an empty RECORD name) and the always_iterable .single branch are unstated, so a fill skipping an item whose name raises passes every statement.
