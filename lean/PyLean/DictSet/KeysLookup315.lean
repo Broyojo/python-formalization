@@ -259,7 +259,8 @@ answers the same and the second time changes nothing; two keys objects without a
 turn, get different nonzero versions while the counter is below `2**32 - 1`; and a counter that
 reaches `2**32 - 1` hands that out and is exhausted. `_PyDict_GetKeysVersionForCurrentState` is
 that on the dict's keys object (shared keys for a split table), the dict otherwise unchanged;
-`_PyDict_ClearKeysVersionLockHeld` sets it to 0, after which the next request takes a new version
+`_PyDict_ClearKeysVersionLockHeld` sets it to 0 and changes nothing else (the dict's other fields,
+its keys' entries and indices, a split table's values are as they were), after which the next request takes a new version
 from the counter. Source: the comments at `Include/internal/pycore_dict.h` ("Returns the version
 number, or zero if it was not possible to get a version number") and the specializer's use of a
 version as a cache tag (`Python/specialize.c`). -/
@@ -280,6 +281,11 @@ def KeysVersionSpec : Prop :=
       (.ok (2 ^ 32 - 1, { dk with version := 2 ^ 32 - 1 }), 0)) ∧
     (∀ d : PyDict K V,
       bodyVersion (dictClearKeysVersionLockHeld d) = 0 ∧
+      { dictClearKeysVersionLockHeld d with body := d.body } = d ∧
+      (∀ k, d.body = .combined k →
+        (dictClearKeysVersionLockHeld d).body = .combined { k with version := 0 }) ∧
+      (∀ k vals, d.body = .split k vals →
+        (dictClearKeysVersionLockHeld d).body = .split { k with version := 0 } vals) ∧
       (∀ k, d.body = .combined k →
         dictGetKeysVersionForCurrentState d nxt =
           match dictKeysGetVersionForCurrentState k nxt with
@@ -300,8 +306,8 @@ theorem keysVersionSpec_proven : KeysVersionSpec := by
     fun h => by
       have hd : ({ dk with version := 0 } : Keys K W) = dk := by cases dk; simp_all
       simp [dictKeysGetVersionForCurrentState, getNextDictKeysVersion, h, hd],
-    fun v dk' nxt' hr => ?_, fun dk2 h1 h2 hp hlt => ?_, fun h => ?_, fun d => ⟨?_, fun k hb => ?_,
-      fun k vals hb => ?_, fun hn => ?_⟩⟩
+    fun v dk' nxt' hr => ?_, fun dk2 h1 h2 hp hlt => ?_, fun h => ?_, fun d => ⟨?_, ?_, fun k hb => ?_,
+      fun k vals hb => ?_, fun k hb => ?_, fun k vals hb => ?_, fun hn => ?_⟩⟩
   · by_cases h : dk.version = 0
     · by_cases hn : nxt = 0
       · right
@@ -328,6 +334,10 @@ theorem keysVersionSpec_proven : KeysVersionSpec := by
   · simp [dictKeysGetVersionForCurrentState, getNextDictKeysVersion, h]
   · unfold dictClearKeysVersionLockHeld bodyVersion
     cases d.body <;> simp
+  · obtain ⟨i, u, b, n, p, no, f, h, dk⟩ := d
+    cases b <;> rfl
+  · simp [dictClearKeysVersionLockHeld, hb]
+  · simp [dictClearKeysVersionLockHeld, hb]
   · simp [dictGetKeysVersionForCurrentState, hb]
   · simp [dictGetKeysVersionForCurrentState, hb]
   · unfold dictClearKeysVersionLockHeld
@@ -472,35 +482,55 @@ theorem indexSwitchSpec_proven : IndexSwitchSpec := by
 
 /-! ## The values array of a split table -/
 
-/-- `new_values(size)` (:878-891): `PyMem_Malloc(values_size_from_count(size))` (`alloc`), NULL on
-failure (the callers raise `MemoryError`); then `embedded = 0`, `size = 0` (no insertion order
-yet), `capacity = size`. The slots are NULL as `new_dict_with_shared_keys` (:980-982) sets them. -/
-def newValues315 (alloc : Py Unit) (size : Nat) : Py (Values V) :=
-  match alloc with
-  | .error e => .error e
-  | .ok () => .ok (Values.new size)
+/-- What `PyMem_Malloc(n)` hands back when it succeeds: a block nobody has written yet. Of the
+fields `new_values` reads later, only the `valid` byte and the slot pointers are not set by the body
+(`struct _dictvalues`, `Include/internal/pycore_dict.h:257-263`), so the block is the `valid` byte
+and the slot pointers as they happen to be. -/
+structure RawValuesBlock (V : Type) where
+  valid : Bool
+  slots : Nat → Option V
 
-/-- `new_values` and `values_size_from_count`, for every allocation outcome and capacity. A failed
-allocation is the result; otherwise the values array has the capacity asked for, no insertion order,
-is not embedded, and every slot is NULL. For a capacity `1 <= count <= 120` (the asserts at
-:869-871; shared keys hold at most `SHARED_KEYS_MAX_SIZE` = 30), the size allocated is the header
-and `count` pointers, `(count + 1) * sizeof(PyObject *)`, followed by a suffix rounded up to a
-multiple of `sizeof(PyObject *)` that holds the `count` one-byte insertion-order entries: at least
-`count` bytes, fewer than `count + 8`, and under 128. -/
+/-- `new_values(size)` (:878-891). `malloc n` is `PyMem_Malloc(n)`: `none` is NULL. The body asks
+for `n = values_size_from_count(size)` (:880-881), answers NULL when the allocation fails (:882-884;
+the callers raise `MemoryError`), and otherwise writes `embedded = 0`, `size = 0` (no insertion
+order yet) and `capacity = (uint8_t)size` (:885-888). It does not write the slots or `valid`: they
+are whatever the block held (`new_dict_with_shared_keys`, :980-982, sets the slots to NULL, and
+`valid` is set by the callers). -/
+def newValues315 (malloc : Nat → Option (RawValuesBlock V)) (size : Nat) : Option (Values V) :=
+  let n := valuesSizeFromCount size
+  match malloc n with
+  | none => none
+  | some raw =>
+    some { values := (List.range (size % 256)).map raw.slots, order := [], embedded := false,
+           valid := raw.valid }
+
+/-- `new_values` and `values_size_from_count`, for every allocator and capacity. The allocation
+asked for is exactly `values_size_from_count(size)`: when `PyMem_Malloc` fails for that size the
+answer is NULL, and when it gives a block the answer is that block, with capacity `size` (for the
+`size < 256` the assert at :887 requires), no insertion order and not embedded; the slots and the
+`valid` byte are left as the block held them (this body initialises neither). For a capacity
+`1 <= count <= 120` (the asserts at :869-871; shared keys hold at most `SHARED_KEYS_MAX_SIZE` = 30),
+the size requested is the header and `count` pointers, `(count + 1) * sizeof(PyObject *)`, followed
+by a suffix rounded up to a multiple of `sizeof(PyObject *)` that holds the `count` one-byte
+insertion-order entries: at least `count` bytes, fewer than `count + 8`, and under 128. So the block
+asked for holds the header, all `size` slots and the insertion order. -/
 def NewValuesSpec : Prop :=
-  ∀ (V : Type) (alloc : Py Unit) (size : Nat),
-    (∀ e, alloc = .error e → (newValues315 alloc size : Py (Values V)) = .error e) ∧
-    (alloc = .ok () → ∃ v : Values V, newValues315 alloc size = .ok v ∧ v.capacity = size ∧
-      v.order = [] ∧ v.embedded = false ∧ ∀ j, v.get j = none) ∧
+  ∀ (V : Type) (malloc : Nat → Option (RawValuesBlock V)) (size : Nat),
+    (malloc (valuesSizeFromCount size) = none → newValues315 malloc size = none) ∧
+    (∀ raw, malloc (valuesSizeFromCount size) = some raw → size < 256 →
+      ∃ v : Values V, newValues315 malloc size = some v ∧ v.capacity = size ∧
+        v.order = [] ∧ v.embedded = false ∧ v.valid = raw.valid ∧ ∀ j < size, v.get j = raw.slots j) ∧
     (1 ≤ size → size ≤ 120 → ∃ suffix, valuesSizeFromCount size = (size + 1) * 8 + suffix ∧
       suffix % 8 = 0 ∧ size ≤ suffix ∧ suffix < size + 8 ∧ suffix < 128)
 
 theorem newValuesSpec_proven : NewValuesSpec := by
-  intro V alloc size
-  refine ⟨fun e he => by simp [newValues315, he], fun h => ⟨Values.new size, by simp [newValues315, h],
-    by simp [Values.capacity, Values.new], rfl, rfl, fun j => ?_⟩, fun h1 h2 => ?_⟩
-  · simp only [Values.get, Values.new]
-    by_cases hj : j < size <;> simp [hj]
+  intro V malloc size
+  refine ⟨fun h => by simp [newValues315, h], fun raw h hs => ?_, fun h1 h2 => ?_⟩
+  · have hm : size % 256 = size := Nat.mod_eq_of_lt hs
+    refine ⟨{ values := (List.range (size % 256)).map raw.slots, order := [], embedded := false,
+              valid := raw.valid }, by simp only [newValues315, h], ?_, rfl, rfl, rfl, fun j hj => ?_⟩
+    · simp [Values.capacity, hm]
+    · simp [Values.get, hm, hj]
   · refine ⟨(size + 7) / 8 * 8, rfl, by omega, by omega, by omega, by omega⟩
 
 end PyLean.DictSet

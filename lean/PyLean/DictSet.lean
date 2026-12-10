@@ -1101,7 +1101,7 @@ def entries : List Entry := [
   { id := "dict-keys-version", pyFile := "Objects/dictobject.c",
     pyFns := ["get_next_dict_keys_version", "_PyDictKeys_GetVersionForCurrentState",
       "_PyDict_GetKeysVersionForCurrentState", "_PyDict_ClearKeysVersionLockHeld"]
-    statement := "For every counter and keys object: a keys object with a version keeps it and nothing changes; one without gets the counter's value stored in it and the counter goes up by one as a uint32_t; a counter at 0 gives 0 and stays 0; asking twice answers the same, the second time changing nothing; two keys objects without a version asked in turn get different nonzero versions while the counter is below 2**32 - 1; the counter at 2**32 - 1 hands that out and is exhausted. _PyDict_GetKeysVersionForCurrentState is that on the dict's keys (shared keys of a split table), and _PyDict_ClearKeysVersionLockHeld sets the version to 0, so the next request takes a new one from the counter."
+    statement := "For every counter and keys object: a keys object with a version keeps it and nothing changes; one without gets the counter's value stored in it and the counter goes up by one as a uint32_t; a counter at 0 gives 0 and stays 0; asking twice answers the same, the second time changing nothing; two keys objects without a version asked in turn get different nonzero versions while the counter is below 2**32 - 1; the counter at 2**32 - 1 hands that out and is exhausted. _PyDict_GetKeysVersionForCurrentState is that on the dict's keys (shared keys of a split table), and _PyDict_ClearKeysVersionLockHeld sets the version to 0 and changes nothing else (every other field of the dict, the keys' entries and indices, a split table's values unchanged), so the next request takes a new one from the counter."
     source := "dictobject.c:5106-5113, :8102-8148; Include/internal/pycore_dict_state.h:15, :23", status := .proven
     prop := ``KeysVersionSpec, thm := some ``keysVersionSpec_proven },
   { id := "dict-insert-split-key", pyFile := "Objects/dictobject.c", pyFns := ["insert_split_key", "split_keys_entry_added"]
@@ -1113,8 +1113,8 @@ def entries : List Entry := [
     source := "asserts at dictobject.c:551, :555, :564; dictobject.c:20-37, :517-567, :803-816", status := .proven
     prop := ``IndexSwitchSpec, thm := some ``indexSwitchSpec_proven },
   { id := "dict-new-values", pyFile := "Objects/dictobject.c", pyFns := ["new_values", "values_size_from_count"]
-    statement := "For every allocation outcome and capacity: new_values fails with the allocation; otherwise the values array has the capacity asked for, no insertion order, is not embedded, and every slot is NULL. For a capacity 1 <= count <= 120 (the asserts), values_size_from_count is (count + 1) pointers followed by a suffix rounded up to a pointer multiple that holds the count one-byte insertion-order entries: at least count bytes, fewer than count + 8, under 128."
-    source := "dictobject.c:866-891, :975-982; Include/pymacro.h _Py_SIZE_ROUND_UP", status := .proven
+    statement := "For every allocator and capacity: new_values asks PyMem_Malloc for exactly values_size_from_count(size) bytes and answers NULL when that allocation fails; otherwise it answers that block with capacity size (size < 256, the assert), no insertion order, not embedded, and the slots and the valid byte left as the block held them (this body does not initialise them; new_dict_with_shared_keys sets the slots to NULL). For a capacity 1 <= count <= 120 (the asserts), values_size_from_count is (count + 1) pointers followed by a suffix rounded up to a pointer multiple that holds the count one-byte insertion-order entries: at least count bytes, fewer than count + 8, under 128."
+    source := "dictobject.c:866-891, :975-982; Include/internal/pycore_dict.h:257-263; Include/pymacro.h _Py_SIZE_ROUND_UP", status := .proven
     prop := ``NewValuesSpec, thm := some ``newValuesSpec_proven }
 ]
 
