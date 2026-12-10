@@ -3,26 +3,26 @@ Objects/dictobject.c	198	202	load_keys_nentries	load_keys_nentries(PyDictObject 
 Objects/dictobject.c	205	209	set_keys	set_keys(PyDictObject *mp, PyDictKeysObject *keys)	excluded		platform: free-threaded build only (Py_GIL_DISABLED); the GIL build the model covers has no such code
 Objects/dictobject.c	212	216	set_values	set_values(PyDictObject *mp, PyDictValues *values)	excluded		platform: free-threaded build only (Py_GIL_DISABLED); the GIL build the model covers has no such code
 Objects/dictobject.c	233	241	split_keys_entry_added	static inline void split_keys_entry_added(PyDictKeysObject *keys)	excluded		platform: free-threaded build only (Py_GIL_DISABLED); the GIL build the model covers has no such code
-Objects/dictobject.c	265	269	split_keys_entry_added	static inline void split_keys_entry_added(PyDictKeysObject *keys)	todo		
+Objects/dictobject.c	265	269	split_keys_entry_added	static inline void split_keys_entry_added(PyDictKeysObject *keys)	modelled	dict-insert-split-key	
 Objects/dictobject.c	272	275	set_keys	set_keys(PyDictObject *mp, PyDictKeysObject *keys)	excluded		trivial: stores keys in mp->ma_keys, one field, no branch, no result (the GIL twin of the row at :205)
 Objects/dictobject.c	278	281	set_values	set_values(PyDictObject *mp, PyDictValues *values)	excluded		trivial: stores values in mp->ma_values, one field, no branch, no result (the GIL twin of the row at :212)
 Objects/dictobject.c	284	287	load_keys_nentries	load_keys_nentries(PyDictObject *mp)	excluded		trivial: returns mp->ma_keys->dk_nentries, one field, no branch (the GIL twin of the Py_GIL_DISABLED row at :198)
 Objects/dictobject.c	296	313	can_modify_dict	can_modify_dict(PyDictObject *mp)	excluded		no-behaviour: only asserts, compiled under #ifndef NDEBUG
-Objects/dictobject.c	441	444	unicode_get_hash	unicode_get_hash(PyObject *o)	todo		changed-in-3.15: withdrawn: theorem is rfl on a thin definition
+Objects/dictobject.c	441	444	unicode_get_hash	unicode_get_hash(PyObject *o)	excluded		trivial: returns PyUnstable_Unicode_GET_CACHED_HASH(o), the hash field cached in the str, with no branch; hash_unicode_key and _PyDictKeys_StringLookupSplit, which test it for -1, are modelled under dict-keys-string-lookup
 Objects/dictobject.c	448	456	_PyDict_DebugMallocStats	_PyDict_DebugMallocStats(FILE *out)	excluded		no-behaviour: prints allocator statistics for sys._debugmallocstats
 Objects/dictobject.c	472	482	dictkeys_incref	dictkeys_incref(PyDictKeysObject *dk)	excluded		no-behaviour: reference counting of the keys object, no Python-visible effect
 Objects/dictobject.c	485	514	dictkeys_decref	dictkeys_decref(PyDictKeysObject *dk, bool use_qsbr)	excluded		no-behaviour: reference counting of the keys object, no Python-visible effect
-Objects/dictobject.c	518	539	dictkeys_get_index	dictkeys_get_index(const PyDictKeysObject *keys, Py_ssize_t i)	todo		withdrawn: the C width switch is not mirrored, and the theorem is arithmetic on USABLE_FRACTION
-Objects/dictobject.c	543	567	dictkeys_set_index	dictkeys_set_index(PyDictKeysObject *keys, Py_ssize_t i, Py_ssize_t ix)	todo		withdrawn: the C width switch is not mirrored, and the theorem is arithmetic on USABLE_FRACTION
+Objects/dictobject.c	518	539	dictkeys_get_index	dictkeys_get_index(const PyDictKeysObject *keys, Py_ssize_t i)	modelled	dict-index-switch	
+Objects/dictobject.c	543	567	dictkeys_set_index	dictkeys_set_index(PyDictKeysObject *keys, Py_ssize_t i, Py_ssize_t ix)	modelled	dict-index-switch	
 Objects/dictobject.c	585	604	calculate_log2_keysize	calculate_log2_keysize(Py_ssize_t minsize)	modelled	dict-keysize-smallest	
 Objects/dictobject.c	612	615	estimate_log2_keysize	estimate_log2_keysize(Py_ssize_t n)	modelled	dict-estimate-smallest	
-Objects/dictobject.c	663	669	get_index_from_order	get_index_from_order(PyDictObject *mp, Py_ssize_t i)	todo		
+Objects/dictobject.c	663	669	get_index_from_order	get_index_from_order(PyDictObject *mp, Py_ssize_t i)	modelled	dict-iter-order	
 Objects/dictobject.c	673	685	dump_entries	dump_entries(PyDictKeysObject *dk)	excluded		no-behaviour: printf under #ifdef DEBUG_PYDICT
 Objects/dictobject.c	689	790	_PyDict_CheckConsistency	_PyDict_CheckConsistency(PyObject *op, int check_content)	excluded		no-behaviour: debug-only, compiled out or only asserts in release builds
 Objects/dictobject.c	794	847	new_keys_object	new_keys_object(uint8_t log2_size, bool unicode)	modelled	dict-setitem-refines,dict-table-geometry	
 Objects/dictobject.c	850	864	free_keys_object	free_keys_object(PyDictKeysObject *keys, bool use_qsbr)	excluded		no-behaviour: allocator plumbing, frees memory only
-Objects/dictobject.c	867	874	values_size_from_count	values_size_from_count(size_t count)	todo		
-Objects/dictobject.c	879	891	new_values	new_values(size_t size)	todo		
+Objects/dictobject.c	867	874	values_size_from_count	values_size_from_count(size_t count)	modelled	dict-new-values	
+Objects/dictobject.c	879	891	new_values	new_values(size_t size)	modelled	dict-new-values	
 Objects/dictobject.c	894	904	free_values	free_values(PyDictValues *values, bool use_qsbr)	excluded		no-behaviour: allocator plumbing, frees memory only
 Objects/dictobject.c	907	932	new_dict_impl	new_dict_impl(PyDictObject *mp, PyDictKeysObject *keys, PyDictValues *values, Py_ssize_t used, int free_values_on_failure, int frozendict, int gc_track)	modelled	dict-new-body	
 Objects/dictobject.c	936	946	new_dict	new_dict(PyDictKeysObject *keys, PyDictValues *values, Py_ssize_t used, int free_values_on_failure)	modelled	dict-new-body	
@@ -36,15 +36,15 @@ Objects/dictobject.c	1082	1123	do_lookup	do_lookup(PyDictObject *mp, PyDictKeysO
 Objects/dictobject.c	1126	1151	compare_unicode_generic	compare_unicode_generic(PyDictObject *mp, PyDictKeysObject *dk, void *ep0, Py_ssize_t ix, PyObject *key, Py_hash_t hash)	modelled	dict-compare-unicode-failure,dict-lookup-found,dict-lookup-index-valid,dict-lookup-missing,dict-lookup-no-mutate	
 Objects/dictobject.c	1155	1158	unicodekeys_lookup_generic	unicodekeys_lookup_generic(PyDictObject *mp, PyDictKeysObject* dk, PyObject *key, Py_hash_t hash)	modelled	dict-lookup-found,dict-lookup-no-mutate	
 Objects/dictobject.c	1161	1173	compare_unicode_unicode	compare_unicode_unicode(PyDictObject *mp, PyDictKeysObject *dk, void *ep0, Py_ssize_t ix, PyObject *key, Py_hash_t hash)	modelled	dict-lookup-found,dict-lookup-missing	
-Objects/dictobject.c	1176	1179	unicodekeys_lookup_unicode	unicodekeys_lookup_unicode(PyDictKeysObject* dk, PyObject *key, Py_hash_t hash)	todo		
+Objects/dictobject.c	1176	1179	unicodekeys_lookup_unicode	unicodekeys_lookup_unicode(PyDictKeysObject* dk, PyObject *key, Py_hash_t hash)	modelled	dict-keys-string-lookup	
 Objects/dictobject.c	1182	1207	compare_generic	compare_generic(PyDictObject *mp, PyDictKeysObject *dk, void *ep0, Py_ssize_t ix, PyObject *key, Py_hash_t hash)	modelled	dict-compare-generic-failure,dict-lookup-found,dict-lookup-index-valid,dict-lookup-missing,dict-lookup-no-mutate	
 Objects/dictobject.c	1210	1213	dictkeys_generic_lookup	dictkeys_generic_lookup(PyDictObject *mp, PyDictKeysObject* dk, PyObject *key, Py_hash_t hash)	modelled	dict-lookup-found,dict-lookup-no-mutate	
-Objects/dictobject.c	1216	1219	check_keys_unicode	check_keys_unicode(PyDictKeysObject *dk, PyObject *key)	todo		
-Objects/dictobject.c	1222	1231	hash_unicode_key	hash_unicode_key(PyObject *key)	todo		
-Objects/dictobject.c	1240	1260	unicodekeys_lookup_split	unicodekeys_lookup_split(PyDictKeysObject* dk, PyObject *key, Py_hash_t hash)	todo		
-Objects/dictobject.c	1269	1276	_PyDictKeys_StringLookup	_PyDictKeys_StringLookup(PyDictKeysObject* dk, PyObject *key)	todo		
-Objects/dictobject.c	1279	1291	_PyDictKeys_StringLookupAndVersion	_PyDictKeys_StringLookupAndVersion(PyDictKeysObject *dk, PyObject *key, uint32_t *version)	todo		
-Objects/dictobject.c	1297	1310	_PyDictKeys_StringLookupSplit	_PyDictKeys_StringLookupSplit(PyDictKeysObject* dk, PyObject *key)	todo		
+Objects/dictobject.c	1216	1219	check_keys_unicode	check_keys_unicode(PyDictKeysObject *dk, PyObject *key)	modelled	dict-keys-string-lookup	
+Objects/dictobject.c	1222	1231	hash_unicode_key	hash_unicode_key(PyObject *key)	modelled	dict-keys-string-lookup	
+Objects/dictobject.c	1240	1260	unicodekeys_lookup_split	unicodekeys_lookup_split(PyDictKeysObject* dk, PyObject *key, Py_hash_t hash)	modelled	dict-keys-string-lookup	
+Objects/dictobject.c	1269	1276	_PyDictKeys_StringLookup	_PyDictKeys_StringLookup(PyDictKeysObject* dk, PyObject *key)	modelled	dict-keys-string-lookup	
+Objects/dictobject.c	1279	1291	_PyDictKeys_StringLookupAndVersion	_PyDictKeys_StringLookupAndVersion(PyDictKeysObject *dk, PyObject *key, uint32_t *version)	modelled	dict-keys-string-lookup	
+Objects/dictobject.c	1297	1310	_PyDictKeys_StringLookupSplit	_PyDictKeys_StringLookupSplit(PyDictKeysObject* dk, PyObject *key)	modelled	dict-keys-string-lookup	
 Objects/dictobject.c	1323	1391	_Py_dict_lookup	_Py_dict_lookup() is general-purpose, and may return DKIX_ERROR if (and only if) a comparison raises an exception. When the key isn't found a DKIX_EMPTY is returned. */ Py_ssize_t _Py_dict_lookup(PyDictObject *mp, PyObject *key, Py_hash_t hash, PyObject **value_addr)	modelled	dict-lookup-control,dict-lookup-found,dict-lookup-index-valid,dict-lookup-missing,dict-split-refines	
 Objects/dictobject.c	1395	1408	ensure_shared_on_read	ensure_shared_on_read(PyDictObject *mp)	excluded		platform: free-threaded build only (Py_GIL_DISABLED); the GIL build the model covers has no such code
 Objects/dictobject.c	1411	1414	_PyDict_EnsureSharedOnRead	_PyDict_EnsureSharedOnRead(PyDictObject *mp)	excluded		platform: free-threaded build only (Py_GIL_DISABLED); the GIL build the model covers has no such code
@@ -177,7 +177,7 @@ Objects/dictobject.c	4964	5045	dict_popitem_impl	dict_popitem_impl(PyDictObject 
 Objects/dictobject.c	5048	5077	dict_traverse	dict_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal or GC clear hook, no effect on the object's Python-level behaviour
 Objects/dictobject.c	5080	5084	dict_tp_clear	dict_tp_clear(PyObject *op)	excluded		no-behaviour: GC traversal or GC clear hook, no effect on the object's Python-level behaviour
 Objects/dictobject.c	5089	5104	_PyDict_SizeOf_LockHeld	_PyDict_SizeOf_LockHeld(PyDictObject *mp)	modelled	dict-sizeof	
-Objects/dictobject.c	5107	5113	_PyDict_ClearKeysVersionLockHeld	_PyDict_ClearKeysVersionLockHeld(PyObject *op)	todo		changed-in-3.15: new function
+Objects/dictobject.c	5107	5113	_PyDict_ClearKeysVersionLockHeld	_PyDict_ClearKeysVersionLockHeld(PyObject *op)	modelled	dict-keys-version	
 Objects/dictobject.c	5116	5124	_PyDict_SizeOf	_PyDict_SizeOf(PyDictObject *mp)	modelled	dict-sizeof	
 Objects/dictobject.c	5127	5135	_PyDict_KeysSize	_PyDict_KeysSize(PyDictKeysObject *keys)	modelled	dict-sizeof	
 Objects/dictobject.c	5144	5148	dict___sizeof___impl	dict___sizeof___impl(PyDictObject *self) /*[clinic end generated code: output=44279379b3824bda input=4fec4ddfc44a4d1a]*/	modelled	dict-sizeof	
@@ -270,9 +270,9 @@ Objects/dictobject.c	8027	8055	ensure_nonmanaged_dict	ensure_nonmanaged_dict(PyO
 Objects/dictobject.c	8058	8074	PyObject_GenericGetDict	PyObject_GenericGetDict(PyObject *obj, void *context)	todo		
 Objects/dictobject.c	8077	8094	_PyObjectDict_SetItem	_PyObjectDict_SetItem(PyTypeObject *tp, PyObject *obj, PyObject **dictptr, PyObject *key, PyObject *value)	todo		
 Objects/dictobject.c	8097	8100	_PyDictKeys_DecRef	_PyDictKeys_DecRef(PyDictKeysObject *keys)	excluded		no-behaviour: reference counting of the keys object, no Python-visible effect
-Objects/dictobject.c	8103	8122	get_next_dict_keys_version	get_next_dict_keys_version(PyInterpreterState *interp)	todo		
-Objects/dictobject.c	8127	8137	_PyDictKeys_GetVersionForCurrentState	_PyDictKeys_GetVersionForCurrentState(PyInterpreterState *interp, PyDictKeysObject *dictkeys)	todo		
-Objects/dictobject.c	8140	8148	_PyDict_GetKeysVersionForCurrentState	_PyDict_GetKeysVersionForCurrentState(PyInterpreterState *interp, PyDictObject *dict)	todo		
+Objects/dictobject.c	8103	8122	get_next_dict_keys_version	get_next_dict_keys_version(PyInterpreterState *interp)	modelled	dict-keys-version	
+Objects/dictobject.c	8127	8137	_PyDictKeys_GetVersionForCurrentState	_PyDictKeys_GetVersionForCurrentState(PyInterpreterState *interp, PyDictKeysObject *dictkeys)	modelled	dict-keys-version	
+Objects/dictobject.c	8140	8148	_PyDict_GetKeysVersionForCurrentState	_PyDict_GetKeysVersionForCurrentState(PyInterpreterState *interp, PyDictObject *dict)	modelled	dict-keys-version	
 Objects/dictobject.c	8151	8164	validate_watcher_id	validate_watcher_id(PyInterpreterState *interp, int watcher_id)	modelled	dict-add-clear-watcher,dict-watch-unwatch	
 Objects/dictobject.c	8171	8184	PyDict_Watch	PyDict_Watch(int watcher_id, PyObject* dict)	modelled	dict-watch-unwatch	
 Objects/dictobject.c	8187	8200	PyDict_Unwatch	PyDict_Unwatch(int watcher_id, PyObject* dict)	modelled	dict-watch-unwatch	

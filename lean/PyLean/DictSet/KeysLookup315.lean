@@ -470,4 +470,37 @@ theorem indexSwitchSpec_proven : IndexSwitchSpec := by
         · rw [Nat.pow_add]; simp only [Nat.reducePow]; omega
         · rw [Nat.pow_add]; simp only [Nat.reducePow]; omega
 
+/-! ## The values array of a split table -/
+
+/-- `new_values(size)` (:878-891): `PyMem_Malloc(values_size_from_count(size))` (`alloc`), NULL on
+failure (the callers raise `MemoryError`); then `embedded = 0`, `size = 0` (no insertion order
+yet), `capacity = size`. The slots are NULL as `new_dict_with_shared_keys` (:980-982) sets them. -/
+def newValues315 (alloc : Py Unit) (size : Nat) : Py (Values V) :=
+  match alloc with
+  | .error e => .error e
+  | .ok () => .ok (Values.new size)
+
+/-- `new_values` and `values_size_from_count`, for every allocation outcome and capacity. A failed
+allocation is the result; otherwise the values array has the capacity asked for, no insertion order,
+is not embedded, and every slot is NULL. For a capacity `1 <= count <= 120` (the asserts at
+:869-871; shared keys hold at most `SHARED_KEYS_MAX_SIZE` = 30), the size allocated is the header
+and `count` pointers, `(count + 1) * sizeof(PyObject *)`, followed by a suffix rounded up to a
+multiple of `sizeof(PyObject *)` that holds the `count` one-byte insertion-order entries: at least
+`count` bytes, fewer than `count + 8`, and under 128. -/
+def NewValuesSpec : Prop :=
+  ∀ (V : Type) (alloc : Py Unit) (size : Nat),
+    (∀ e, alloc = .error e → (newValues315 alloc size : Py (Values V)) = .error e) ∧
+    (alloc = .ok () → ∃ v : Values V, newValues315 alloc size = .ok v ∧ v.capacity = size ∧
+      v.order = [] ∧ v.embedded = false ∧ ∀ j, v.get j = none) ∧
+    (1 ≤ size → size ≤ 120 → ∃ suffix, valuesSizeFromCount size = (size + 1) * 8 + suffix ∧
+      suffix % 8 = 0 ∧ size ≤ suffix ∧ suffix < size + 8 ∧ suffix < 128)
+
+theorem newValuesSpec_proven : NewValuesSpec := by
+  intro V alloc size
+  refine ⟨fun e he => by simp [newValues315, he], fun h => ⟨Values.new size, by simp [newValues315, h],
+    by simp [Values.capacity, Values.new], rfl, rfl, fun j => ?_⟩, fun h1 h2 => ?_⟩
+  · simp only [Values.get, Values.new]
+    by_cases hj : j < size <;> simp [hj]
+  · refine ⟨(size + 7) / 8 * 8, rfl, by omega, by omega, by omega, by omega⟩
+
 end PyLean.DictSet

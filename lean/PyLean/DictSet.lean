@@ -1111,7 +1111,11 @@ def entries : List Entry := [
   { id := "dict-index-switch", pyFile := "Objects/dictobject.c", pyFns := ["dictkeys_get_index", "dictkeys_set_index"]
     statement := "For every keys object of fewer than 2**64 slots, with the width switch mirrored (int8 below 2**8 slots, int16 below 2**16, int64 from 2**32, int32 otherwise) and STORE_INDEX truncating to that width: dictkeys_set_index then dictkeys_get_index gives back every index a slot can hold (DKIX_DUMMY, DKIX_EMPTY and every entry index below USABLE_FRACTION(DK_SIZE)), so nothing is truncated and the model's plain index storage agrees with C; and DK_SIZE slots of the width read are exactly the 2**dk_log2_index_bytes bytes new_keys_object allocates."
     source := "asserts at dictobject.c:551, :555, :564; dictobject.c:20-37, :517-567, :803-816", status := .proven
-    prop := ``IndexSwitchSpec, thm := some ``indexSwitchSpec_proven }
+    prop := ``IndexSwitchSpec, thm := some ``indexSwitchSpec_proven },
+  { id := "dict-new-values", pyFile := "Objects/dictobject.c", pyFns := ["new_values", "values_size_from_count"]
+    statement := "For every allocation outcome and capacity: new_values fails with the allocation; otherwise the values array has the capacity asked for, no insertion order, is not embedded, and every slot is NULL. For a capacity 1 <= count <= 120 (the asserts), values_size_from_count is (count + 1) pointers followed by a suffix rounded up to a pointer multiple that holds the count one-byte insertion-order entries: at least count bytes, fewer than count + 8, under 128."
+    source := "dictobject.c:866-891, :975-982; Include/pymacro.h _Py_SIZE_ROUND_UP", status := .proven
+    prop := ``NewValuesSpec, thm := some ``newValuesSpec_proven }
 ]
 
 end PyLean.DictSet

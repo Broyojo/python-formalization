@@ -1238,7 +1238,7 @@ dict-subscript	proven	Objects/dictobject.c
 dict-pop	proven	Objects/dictobject.c	
 dict-clear	proven	Objects/dictobject.c	clear_lock_held
 dict-len	proven	Objects/dictobject.c	
-dict-iter-order	proven	Objects/dictobject.c	dictiter_new,dict_iter,dict___reversed___impl,dictiter_iternextkey_lock_held,dictiter_iternextkey,dictiter_iternextvalue_lock_held,dictiter_iternextvalue,dictiter_iternextitem_lock_held,dictiter_iternextitem,dictreviter_iter_lock_held,dictreviter_iternext
+dict-iter-order	proven	Objects/dictobject.c	dictiter_new,dict_iter,dict___reversed___impl,dictiter_iternextkey_lock_held,dictiter_iternextkey,dictiter_iternextvalue_lock_held,dictiter_iternextvalue,dictiter_iternextitem_lock_held,dictiter_iternextitem,dictreviter_iter_lock_held,dictreviter_iternext,get_index_from_order
 dict-iter-failure	proven	Objects/dictobject.c	dictiter_iternextkey_lock_held,dictiter_iternextvalue_lock_held,dictiter_iternextitem_lock_held,dictreviter_iter_lock_held
 dict-pop-default	proven	Objects/dictobject.c	
 dict-ass-sub	proven	Objects/dictobject.c	_PyDict_StoreSubscript
@@ -1417,12 +1417,19 @@ dict-getitem-witherror-internal	proven	Objects/dictobject.c	_PyDict_GetItemWithE
 dict-setdel-wrappers	proven	Objects/dictobject.c	_PyDict_SetItem_Take2,_PyDict_SetItem_Take2_KnownHash,_PyDict_DelItem_KnownHash,_PyAnyDict_SetItem
 dict-replace-item-if-body	proven	Objects/dictobject.c	_PyDict_ReplaceItemIf
 dict-replace-item-if-refines	proven	Objects/dictobject.c	_PyDict_ReplaceItemIf
-dict-new-body	proven	Objects/dictobject.c	new_dict_impl,new_dict,new_dict_untracked,new_frozendict_untracked,PyDict_New,dict_new,dict_new_untracked,dict_new_presized,_PyDict_NewPresized
+dict-new-body	proven	Objects/dictobject.c	new_dict_impl,new_dict,new_dict_untracked,new_frozendict_untracked,PyDict_New,dict_new_presized
+dict-new-typed	proven	Objects/dictobject.c	dict_new,dict_new_untracked
+dict-new-presized-api	proven	Objects/dictobject.c	_PyDict_NewPresized
 dict-from-items	proven	Objects/dictobject.c	_PyDict_FromItems,setitem_lock_held
 dict-view-new	proven	Objects/dictobject.c	_PyDictView_New,dict_keys_impl,dict_items_impl,dict_values_impl,dictview_mapping
 dict-view-reads	proven	Objects/dictobject.c	dictview_len,dictkeys_contains
 dict-getitemref-lockheld	proven	Objects/dictobject.c	_PyDict_GetItemRef_KnownHash_LockHeld,_PyDict_GetItemRef_Unicode_LockHeld
 dict-store-subscript-fail	proven	Objects/dictobject.c	_PyDict_StoreSubscript
+dict-keys-string-lookup	proven	Objects/dictobject.c	unicodekeys_lookup_unicode,check_keys_unicode,hash_unicode_key,unicodekeys_lookup_split,_PyDictKeys_StringLookup,_PyDictKeys_StringLookupAndVersion,_PyDictKeys_StringLookupSplit
+dict-keys-version	proven	Objects/dictobject.c	get_next_dict_keys_version,_PyDictKeys_GetVersionForCurrentState,_PyDict_GetKeysVersionForCurrentState,_PyDict_ClearKeysVersionLockHeld
+dict-insert-split-key	proven	Objects/dictobject.c	insert_split_key,split_keys_entry_added
+dict-index-switch	proven	Objects/dictobject.c	dictkeys_get_index,dictkeys_set_index
+dict-new-values	proven	Objects/dictobject.c	new_values,values_size_from_count
 longobj-normalize	proven	Objects/longobject.c	long_normalize
 longobj-from-stwodigits	proven	Objects/longobject.c	_PyLong_FromSTwoDigits,_PyLong_FromMedium,_PyLong_FromLarge,is_medium_int
 longobj-x-add	proven	Objects/longobject.c	x_add
