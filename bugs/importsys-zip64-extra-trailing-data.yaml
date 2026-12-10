@@ -62,7 +62,7 @@ promised_by: |
   (file comment is a separate field); zipimport docs: imports from ZIP archives, including zip64.
 cause: |
   Lib/zipimport.py:421-422 reads extra field and comment together; :463-467 count values from
-  len(extra_data) instead of the block's size (read at :458).
+  len(extra_data) instead of the block's size (read at :459).
 possible_fix: |
   Use the block: block = extra_data[4:4+size]; require size % 8 == 0 and size // 8 <= 3; unpack
   from block. Optionally read extra_size bytes and skip comment_size separately.

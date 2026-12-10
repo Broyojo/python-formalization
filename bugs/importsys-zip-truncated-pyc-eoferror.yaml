@@ -9,7 +9,7 @@ status: new
 summary: |
   _get_module_code tries m.pyc before m.py and wraps _unmarshal_code in except ImportError
   (Lib/zipimport.py:833-836), continuing with the next suffix on a rejection ("bad magic number
-  or non-matching mtime in byte code, try next", :838-840). _classify_pyc raises EOFError, not
+  or non-matching mtime in byte code, try next", :840-841). _classify_pyc raises EOFError, not
   ImportError, for a header shorter than 16 bytes, so a truncated m.pyc next to a good m.py makes
   get_code, get_filename and 'import m' raise EOFError. SourceFileLoader handles the same
   rejection by catching (ImportError, EOFError) around _classify_pyc and recompiling the source.
@@ -45,11 +45,11 @@ observed: |
   python3 3.15.2: get_code: EOFError: reached EOF while reading pyc header of 'm'; import m: EOFError. REPRODUCED.
   main (vendor/cpython-main/python.exe, 3.16.0a2+dev): identical. REPRODUCED.
 promised_by: |
-  The fallback comment at Lib/zipimport.py:838-840; consistency with
-  SourceLoader.get_code (Lib/importlib/_bootstrap_external.py, except (ImportError, EOFError)).
+  The fallback comment at Lib/zipimport.py:840-841; consistency with
+  SourceLoader.get_code (Lib/importlib/_bootstrap_external.py:847-872, except (ImportError, EOFError) at :871).
 cause: |
   Lib/zipimport.py:833-836 catch only ImportError; _classify_pyc raises EOFError for a short
-  header (Lib/importlib/_bootstrap_external.py, _classify_pyc).
+  header (Lib/importlib/_bootstrap_external.py:434-437, _classify_pyc).
 possible_fix: |
   except (ImportError, EOFError) as exc: import_error = exc (or treat EOFError as a stale pyc).
 duplicates:
