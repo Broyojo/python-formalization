@@ -1,0 +1,4 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/importlib/metadata/_functools.py	91	pass_none	FAITHFUL	yes	yes	yes	passNone mirrors the wrapper (:101-104); HelperRules 1-2 pin None without calling and func(param, *args, **kwargs)'s outcome as an equation otherwise.
+Lib/importlib/metadata/_functools.py	110	noop	FAITHFUL	-	-	-	trivial: applies in substance: the body is only a docstring (:110-115), so it returns the constant None with no branch or effect (no-behaviour: would fit equally); no credit either way.
+Lib/importlib/metadata/_functools.py	122	passthrough	FAITHFUL	yes	yes	yes	passthrough mirrors the wrapper (:131-134); HelperRules 3-4 pin func's exception propagating and `first` returned otherwise.

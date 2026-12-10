@@ -1,0 +1,7 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/importlib/metadata/_context.py	51	ExceptionTrap.type	HOLLOW	yes	no	yes	etField is stated for an arbitrary index (HelperRules 20); nothing fixes index 0, so a type reading another element of exc_info passes.
+Lib/importlib/metadata/_context.py	55	ExceptionTrap.value	HOLLOW	yes	no	yes	etField is stated for an arbitrary index (HelperRules 20); nothing fixes index 1, so a value reading another element of exc_info passes.
+Lib/importlib/metadata/_context.py	59	ExceptionTrap.tb	HOLLOW	yes	no	yes	etField is stated for an arbitrary index (HelperRules 20); nothing fixes index 2, so a tb reading another element of exc_info passes.
+Lib/importlib/metadata/_context.py	62	ExceptionTrap.__exit__	HOLLOW	yes	no	yes	etExit mirrors :62-67 but clause 18 assumes issubclass succeeds; __exit__ is in scope with direct arguments (clause 19), and an __exit__ swallowing issubclass's TypeError (e.g. __exit__(5)) passes.
+Lib/importlib/metadata/_context.py	72	ExceptionTrap.raises	HOLLOW	yes	no	yes	etRaises is stated for an arbitrary negate flag (21-23); nothing fixes raises to the non-negated _test=bool, so a raises with the negation passes.
+Lib/importlib/metadata/_context.py	99	ExceptionTrap.passes	HOLLOW	yes	no	yes	etRaises is stated for an arbitrary negate flag (21-23); nothing fixes passes to _test=operator.not_ (:118), so a passes without the negation passes.

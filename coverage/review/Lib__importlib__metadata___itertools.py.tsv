@@ -1,0 +1,3 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/importlib/metadata/_itertools.py	5	unique_everseen	HOLLOW	yes	no	yes	uniqueEverseen is stated only for iter() raising (5); its success path (iter then ueLoop) is never unfolded, ffNext (filterfalse's skip of seen items) is unstated, and the key path's end and set errors are missing, so a unique_everseen returning [] after a successful iter() passes.
+Lib/importlib/metadata/_itertools.py	24	always_iterable	HOLLOW	yes	no	yes	With a non-None base_type and a non-instance, only iter() succeeding is stated (16); the TypeError fallback is stated only for base_type=None (14), so an always_iterable propagating iter(1)'s TypeError with the default base_type (the docstring's always_iterable(1) == [1]) passes.

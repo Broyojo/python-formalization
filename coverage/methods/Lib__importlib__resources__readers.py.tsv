@@ -1,5 +1,5 @@
 file	line	endline	name	signature	status	entry	note
-Lib/importlib/resources/readers.py	17	18	remove_duplicates	remove_duplicates(items)	todo		review: The probe-sequence model matches 3.15.2 (do_lookup, find_empty_slot, insert_combined_dict, dictresize, _odict_resize, odictiter_nextkey) and is not over-specified, but RemoveDupRules never unfolds removeDupsFrom, dictLookup (start slot hash&mask, perturb=hash), odIterNew, odResize/rawIndex or DK.append/resize, only using them in hypotheses or restating them, and states nothing about deduplication: a dictLookup that always returns none (remove_duplicates keeping every duplicate) or a removeDupsFrom that ignores the items passes every clause.
+Lib/importlib/resources/readers.py	17	18	remove_duplicates	remove_duplicates(items)	modelled	importsys-res-remove-dups	
 Lib/importlib/resources/readers.py	22	23	FileReader.__init__	__init__(self, loader)	modelled	importsys-res-file-reader	
 Lib/importlib/resources/readers.py	25	31	FileReader.resource_path	resource_path(self, resource)	modelled	importsys-res-file-reader	
 Lib/importlib/resources/readers.py	33	34	FileReader.files	files(self)	excluded		trivial: the body returns one field, `self.path` (readers.py:34), with no branch

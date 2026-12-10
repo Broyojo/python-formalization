@@ -1,0 +1,4 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/importlib/metadata/_collections.py	21	FreezableDefaultDict.__missing__	HOLLOW	yes	no	yes	fddMissing mirrors :21-22 and defdict_missing, but clause 25 assumes `self[key] = value` succeeds; a __missing__ swallowing that setitem's exception (dd.__missing__([]) is TypeError: unhashable) passes.
+Lib/importlib/metadata/_collections.py	24	FreezableDefaultDict.freeze	FAITHFUL	yes	yes	yes	fddFreeze sets _frozen; HelperRules 27-28 pin its effect: afterwards __missing__ returns the factory's value without storing it, TypeError for a None factory (a no-op freeze fails 27).
+Lib/importlib/metadata/_collections.py	33	Pair.parse	FAITHFUL	yes	yes	yes	pairParse mirrors cls(*map(str.strip, text.split('=', 1))) (:32-34); FileHashPairRules 4-5 pin the first-'=' split with stripping and the namedtuple TypeError without '='.
