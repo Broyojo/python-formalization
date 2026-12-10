@@ -1,6 +1,7 @@
 import PyLean.Registry
 import PyLean.ImportSys.ZipRefute
 import PyLean.ImportSys.ZipCodeProps
+import PyLean.ImportSys.ZipReprObj
 
 /-!
 Registry entries for `Lib/zipimport.py` (CPython 3.15.2). Model: `ImportSys/Zip.lean`
@@ -93,10 +94,10 @@ def zipEntries : List Entry := [
     notes := "OSError(0, '', key) is compared by its str, '[Errno 0] : ' + repr(key). Wrong-function test: not stripping the archive prefix fails clause 1; returning b'' for a missing key fails clause 4; raising for a None entry fails clause 5. Difftest zdata on 3.15.2 with absolute, relative and directory paths." },
   { id := "importsys-zip-repr", pyFile := "Lib/zipimport.py"
     pyFns := ["zipimporter.__repr__"]
-    statement := "repr(zipimporter) is '<zipimporter object \"' + archive + '/' + prefix + '\">' for every archive and prefix (no escaping); it is injective in each field with the other fixed; for every successful zipimporter(p) it is the archive and stripped elements __init__ found, '/', then the prefix (the elements joined plus '/', or empty), so zipimporter('x.zip') shows 'x.zip/'."
-    source := "Lib/zipimport.py:234-235"
-    status := .proven, prop := ``ZReprRules, thm := some ``zReprRules_proven
-    notes := "Scope: archive and prefix are exact str (as __init__ makes them), POSIX path_sep. Wrong-function test: swapping archive and prefix, or using another separator or os.sep doubled, fails clause 1 (and the example clause); dropping the separator when the prefix is empty fails clause 4. Difftest zinit compares repr(z) on 3.15.2 for archive paths with and without inner prefixes." },
+    statement := "repr(zipimporter), for any values of self.archive, the global path_sep and self.prefix: the steps read archive, format it, read path_sep, format it, read prefix, format it, in that order, an exception at any step propagating with nothing after it run; FORMAT_SIMPLE uses an exact str as is and otherwise calls __format__(v, '') once, propagating its exception, using a str result and raising TypeError('<T>.__format__() must return a str, not <R>') for a non-str one; the result is '<zipimporter object \"' + archive + path_sep + prefix + '\">' of the three formatted texts. With exact-str attributes and path_sep '/' this is ZReprRules: exact text, injective per field, and composed with __init__."
+    source := "Lib/zipimport.py:234-235; Python/bytecodes.c:5883-5897; Objects/abstract.c:853-908"
+    status := .proven, prop := ``ZReprFull, thm := some ``zReprFull_proven
+    notes := "Model ZipReprObj.lean (zreprObj, fmtSimple); the __format__ lookup and the exact-int fast path are the fmtCall callback. Wrong-function test: a str + join (no __format__ call) fails clause 9 and zreprObj_formats_object; swapping archive and prefix fails clause 7; reading prefix before path_sep fails clauses 3-5 (state order); a hard-coded '/' instead of the global fails clause 7. Difftest zrepr on 3.15.2: archive, prefix and path_sep set to exact strs, str subclasses with their own __format__, pathlib paths, ints, objects whose __format__ raises or returns a non-str, and deleted attributes." },
   { id := "importsys-zip-init", pyFile := "Lib/zipimport.py"
     pyFns := ["zipimporter.__init__"]
     statement := "zipimporter(path): a non-str is TypeError('expected str, not ' + repr(type(path))), '' is ZipImportError('archive path is empty', path=''); the loop stats the path and on OSError/ValueError backs up one element with _path_split ('not a Zip file' when that does not shorten it), propagates other exceptions, rejects a non-regular file with 'not a Zip file'; the archive is read with _read_directory only when not cached (its exception propagates with the cache unchanged); prefix is the stripped elements joined in path order plus '/' when not empty."
