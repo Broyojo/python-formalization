@@ -4,5 +4,5 @@ Lib/importlib/metadata/_itertools.py	24	74	always_iterable	always_iterable(obj, 
 Lib/importlib/metadata/_itertools.py	114	118	bucket.__init__	__init__(self, iterable, key, validator=None)	modelled	importsys-meta-bucket	
 Lib/importlib/metadata/_itertools.py	120	131	bucket.__contains__	__contains__(self, value)	modelled	importsys-meta-bucket	
 Lib/importlib/metadata/_itertools.py	133	157	bucket._get_values	_get_values(self, value)	modelled	importsys-meta-bucket	
-Lib/importlib/metadata/_itertools.py	159	165	bucket.__iter__	__iter__(self)	todo		review: bkFill, the whole `for item in self._it` loop (:160-163: key, validator, append), appears in no clause except as an opaque hypothesis of BucketRules 36, and the end on an empty cache after the fill and the fill raising are unstated, so a bkFill that returns without reading the source (or caches every item, ignoring the validator) passes every statement.
+Lib/importlib/metadata/_itertools.py	159	165	bucket.__iter__	__iter__(self)	todo		
 Lib/importlib/metadata/_itertools.py	167	171	bucket.__getitem__	__getitem__(self, value)	modelled	importsys-meta-bucket	

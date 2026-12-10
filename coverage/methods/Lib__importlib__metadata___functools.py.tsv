@@ -1,5 +1,5 @@
 file	line	endline	name	signature	status	entry	note
-Lib/importlib/metadata/_functools.py	8	87	method_cache	method_cache(method, cache_wrapper=None)	todo		review: mcInit/mcWrapper mirror :75-87 and LruMcRules 13-17 pin every failure of the user cache_wrapper path, but the default path (cw = none, the module's only use) is stated only on success (18): a wrapper whose lru_cache() path swallows a setattr, __name__ or lruWrap error and calls the method anyway (say for a __slots__ instance) passes every statement; the lru semantics (lruCall) reach the wrapper only through FastPath.lookup's specialization.
+Lib/importlib/metadata/_functools.py	8	87	method_cache	method_cache(method, cache_wrapper=None)	todo		
 Lib/importlib/metadata/_functools.py	91	106	pass_none	pass_none(func)	modelled	importsys-meta-functools	
 Lib/importlib/metadata/_functools.py	110	115	noop	noop(*args, **kwargs)	excluded		trivial: noop's body is only its docstring (_functools.py:110-115), so it returns the constant None with no branch and no user code
 Lib/importlib/metadata/_functools.py	122	136	passthrough	passthrough(func: Callable[..., object])	modelled	importsys-meta-functools	
