@@ -22,7 +22,7 @@ Objects/dictobject.c	689	790	_PyDict_CheckConsistency	_PyDict_CheckConsistency(P
 Objects/dictobject.c	794	847	new_keys_object	new_keys_object(uint8_t log2_size, bool unicode)	modelled	dict-setitem-refines,dict-table-geometry	
 Objects/dictobject.c	850	864	free_keys_object	free_keys_object(PyDictKeysObject *keys, bool use_qsbr)	excluded		no-behaviour: allocator plumbing, frees memory only
 Objects/dictobject.c	867	874	values_size_from_count	values_size_from_count(size_t count)	modelled	dict-new-values	
-Objects/dictobject.c	879	891	new_values	new_values(size_t size)	modelled	dict-new-values	
+Objects/dictobject.c	879	891	new_values	new_values(size_t size)	todo		review: newValues315 drops n = values_size_from_count(size) (the allocation is an opaque Py Unit), so new_values allocating PyMem_Malloc(values_size_from_count(1)) for every size (a heap overflow for size > 1) passes every conjunct; the all-NULL slots it states are set by new_dict_with_shared_keys, not by this body.
 Objects/dictobject.c	894	904	free_values	free_values(PyDictValues *values, bool use_qsbr)	excluded		no-behaviour: allocator plumbing, frees memory only
 Objects/dictobject.c	907	932	new_dict_impl	new_dict_impl(PyDictObject *mp, PyDictKeysObject *keys, PyDictValues *values, Py_ssize_t used, int free_values_on_failure, int frozendict, int gc_track)	modelled	dict-new-body	
 Objects/dictobject.c	936	946	new_dict	new_dict(PyDictKeysObject *keys, PyDictValues *values, Py_ssize_t used, int free_values_on_failure)	modelled	dict-new-body	
@@ -78,7 +78,7 @@ Objects/dictobject.c	2116	2129	build_indices_unicode	build_indices_unicode(PyDic
 Objects/dictobject.c	2132	2139	invalidate_and_clear_inline_values	invalidate_and_clear_inline_values(PyDictValues *values)	modelled	dict-resize-invalidates-inline	
 Objects/dictobject.c	2156	2305	dictresize	dictresize(PyDictObject *mp, uint8_t log2_newsize, int unicode)	modelled	dict-insert-failure,dict-resize-refines,dict-split-refines	
 Objects/dictobject.c	2308	2333	dict_new_presized	dict_new_presized(Py_ssize_t minused, bool unicode)	modelled	dict-new-body	
-Objects/dictobject.c	2336	2339	_PyDict_NewPresized	_PyDict_NewPresized(Py_ssize_t minused)	todo		review: There is no Lean definition for it and NewDictBody quantifies over unicode, so the wrong function minused => dict_new_presized(minused, true) (a unicode table, observable through sys.getsizeof) passes; its one behaviour, unicode = false, is only in a docstring.
+Objects/dictobject.c	2336	2339	_PyDict_NewPresized	_PyDict_NewPresized(Py_ssize_t minused)	modelled	dict-new-presized-api	
 Objects/dictobject.c	2342	2377	_PyDict_FromItems	_PyDict_FromItems(PyObject *const *keys, Py_ssize_t keys_offset, PyObject *const *values, Py_ssize_t values_offset, Py_ssize_t length)	modelled	dict-from-items	
 Objects/dictobject.c	2390	2431	dict_getitem	dict_getitem(PyObject *op, PyObject *key, const char *warnmsg)	modelled	dict-getitem-body,dict-getitem-link	
 Objects/dictobject.c	2434	2439	PyDict_GetItem	PyDict_GetItem(PyObject *op, PyObject *key)	modelled	dict-getitem-api	
@@ -92,7 +92,7 @@ Objects/dictobject.c	2565	2581	PyDict_GetItemRef	PyDict_GetItemRef(PyObject *op,
 Objects/dictobject.c	2584	2609	_PyDict_GetItemRef_Unicode_LockHeld	_PyDict_GetItemRef_Unicode_LockHeld(PyDictObject *op, PyObject *key, PyObject **result)	modelled	dict-getitemref-lockheld	
 Objects/dictobject.c	2616	2641	PyDict_GetItemWithError	PyDict_GetItemWithError(PyObject *op, PyObject *key)	modelled	dict-readers-faithful	
 Objects/dictobject.c	2644	2652	_PyDict_GetItemWithError	_PyDict_GetItemWithError(PyObject *dp, PyObject *kv)	modelled	dict-getitem-witherror-internal	
-Objects/dictobject.c	2655	2665	_PyDict_GetItemStringWithError	_PyDict_GetItemStringWithError(PyObject *v, const char *key)	todo		review: After a successful decode on a dict only the honest result is stated, so a version that turns a failing lookup (a stored key with the str's hash whose __eq__ raises) into NULL with no exception, (.ok none, s), passes every conjunct; the delegation to PyDict_GetItemWithError is not stated for every protocol.
+Objects/dictobject.c	2655	2665	_PyDict_GetItemStringWithError	_PyDict_GetItemStringWithError(PyObject *v, const char *key)	modelled	dict-getitem-witherror-internal	
 Objects/dictobject.c	2668	2692	_PyDict_LoadGlobalStackRef	_PyDict_LoadGlobalStackRef(PyDictObject *globals, PyDictObject *builtins, PyObject *key, _PyStackRef *res)	modelled	dict-load-global-body	
 Objects/dictobject.c	2695	2726	_PyDict_LoadBuiltinsFromGlobals	_PyDict_LoadBuiltinsFromGlobals(PyObject *globals)	modelled	dict-load-global-body	
 Objects/dictobject.c	2734	2746	setitem_take2_lock_held_known_hash	setitem_take2_lock_held_known_hash(PyDictObject *mp, PyObject *key, PyObject *value, Py_hash_t hash)	modelled	dict-setitem-refines	
@@ -100,7 +100,7 @@ Objects/dictobject.c	2749	2760	setitem_take2_lock_held	setitem_take2_lock_held(P
 Objects/dictobject.c	2763	2770	_PyDict_SetItem_Take2	_PyDict_SetItem_Take2(PyDictObject *mp, PyObject *key, PyObject *value)	modelled	dict-setdel-wrappers	
 Objects/dictobject.c	2773	2780	_PyDict_SetItem_Take2_KnownHash	_PyDict_SetItem_Take2_KnownHash(PyDictObject *mp, PyObject *key, PyObject *value, Py_hash_t hash)	modelled	dict-setdel-wrappers	
 Objects/dictobject.c	2789	2806	PyDict_SetItem	PyDict_SetItem(PyObject *op, PyObject *key, PyObject *value)	modelled	dict-checks	
-Objects/dictobject.c	2809	2816	_PyAnyDict_SetItem	_PyAnyDict_SetItem(PyObject *op, PyObject *key, PyObject *value)	todo		review: Only the hash failure and the honest result are stated for anyDictSetItem (the empty-keys/insertdict conjunct is about dictSetItemTake2 only), so a version that turns a failing lookup (a raising __eq__) into success with nothing stored passes every conjunct.
+Objects/dictobject.c	2809	2816	_PyAnyDict_SetItem	_PyAnyDict_SetItem(PyObject *op, PyObject *key, PyObject *value)	modelled	dict-setdel-wrappers	
 Objects/dictobject.c	2819	2825	setitem_lock_held	setitem_lock_held(PyDictObject *mp, PyObject *key, PyObject *value)	modelled	dict-from-items	
 Objects/dictobject.c	2829	2837	_PyDict_SetItem_KnownHash_LockHeld	_PyDict_SetItem_KnownHash_LockHeld(PyDictObject *mp, PyObject *key, PyObject *value, Py_hash_t hash)	modelled	dict-known-hash-body,dict-known-hash-refines	
 Objects/dictobject.c	2840	2862	_PyDict_SetItem_KnownHash	_PyDict_SetItem_KnownHash(PyObject *op, PyObject *key, PyObject *value, Py_hash_t hash)	modelled	dict-known-hash-body,dict-known-hash-refines	
@@ -108,7 +108,7 @@ Objects/dictobject.c	2865	2880	delete_index_from_values	delete_index_from_values
 Objects/dictobject.c	2883	2923	delitem_common	delitem_common(PyDictObject *mp, Py_hash_t hash, Py_ssize_t ix, PyObject *old_value)	modelled	dict-delitem-refines,dict-split-refines	
 Objects/dictobject.c	2926	2936	PyDict_DelItem	PyDict_DelItem(PyObject *op, PyObject *key)	modelled	dict-delitem-refines,dict-hash-failure	
 Objects/dictobject.c	2939	2969	_PyDict_DelItem_KnownHash_LockHeld	_PyDict_DelItem_KnownHash_LockHeld(PyObject *op, PyObject *key, Py_hash_t hash)	modelled	dict-checks,dict-del-known-hash-body,dict-delitem-refines	
-Objects/dictobject.c	2972	2979	_PyDict_DelItem_KnownHash	_PyDict_DelItem_KnownHash(PyObject *op, PyObject *key, Py_hash_t hash)	todo		review: The hit path is stated only for an honest protocol, whose lookup leaves the dict unchanged, so a version that on a hit runs delitem_common on the pre-lookup dict d instead of the state s the lookup left (a mutating __eq__) passes every conjunct; StoreSubscriptFailure states this branch for PyDict_DelItem but SetDelWrappersSpec does not.
+Objects/dictobject.c	2972	2979	_PyDict_DelItem_KnownHash	_PyDict_DelItem_KnownHash(PyObject *op, PyObject *key, Py_hash_t hash)	modelled	dict-setdel-wrappers	
 Objects/dictobject.c	2982	3017	delitemif_lock_held	delitemif_lock_held(PyObject *op, PyObject *key, int (*predicate)(PyObject *value, void *arg), void *arg)	modelled	dict-delitemif-body,dict-delitemif-refines	
 Objects/dictobject.c	3024	3034	_PyDict_DelItemIf	_PyDict_DelItemIf(PyObject *op, PyObject *key, int (*predicate)(PyObject *value, void *arg), void *arg)	modelled	dict-delitemif-body,dict-delitemif-refines	
 Objects/dictobject.c	3037	3063	_PyDict_ReplaceItemIf	_PyDict_ReplaceItemIf(PyObject *op, PyObject *key, PyObject *expected, PyObject *replacement)	modelled	dict-replace-item-if-body,dict-replace-item-if-refines	
@@ -177,7 +177,7 @@ Objects/dictobject.c	4964	5045	dict_popitem_impl	dict_popitem_impl(PyDictObject 
 Objects/dictobject.c	5048	5077	dict_traverse	dict_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal or GC clear hook, no effect on the object's Python-level behaviour
 Objects/dictobject.c	5080	5084	dict_tp_clear	dict_tp_clear(PyObject *op)	excluded		no-behaviour: GC traversal or GC clear hook, no effect on the object's Python-level behaviour
 Objects/dictobject.c	5089	5104	_PyDict_SizeOf_LockHeld	_PyDict_SizeOf_LockHeld(PyDictObject *mp)	modelled	dict-sizeof	
-Objects/dictobject.c	5107	5113	_PyDict_ClearKeysVersionLockHeld	_PyDict_ClearKeysVersionLockHeld(PyObject *op)	modelled	dict-keys-version	
+Objects/dictobject.c	5107	5113	_PyDict_ClearKeysVersionLockHeld	_PyDict_ClearKeysVersionLockHeld(PyObject *op)	todo		review: KeysVersionSpec only says the cleared dict has version 0 and then takes a fresh version (d' existential), so a version that also empties the dict ({d with body := .combined {emptyKeys with version := 0}, used := 0}) passes; that the keys and items are otherwise unchanged is not stated.
 Objects/dictobject.c	5116	5124	_PyDict_SizeOf	_PyDict_SizeOf(PyDictObject *mp)	modelled	dict-sizeof	
 Objects/dictobject.c	5127	5135	_PyDict_KeysSize	_PyDict_KeysSize(PyDictKeysObject *keys)	modelled	dict-sizeof	
 Objects/dictobject.c	5144	5148	dict___sizeof___impl	dict___sizeof___impl(PyDictObject *self) /*[clinic end generated code: output=44279379b3824bda input=4fec4ddfc44a4d1a]*/	modelled	dict-sizeof	
@@ -189,8 +189,8 @@ Objects/dictobject.c	5248	5256	PyDict_Contains	PyDict_Contains(PyObject *op, PyO
 Objects/dictobject.c	5259	5268	PyDict_ContainsString	PyDict_ContainsString(PyObject *op, const char *key)	modelled	dict-string-api	
 Objects/dictobject.c	5272	5292	_PyDict_Contains_KnownHash	_PyDict_Contains_KnownHash(PyObject *op, PyObject *key, Py_hash_t hash)	modelled	dict-readers-faithful	
 Objects/dictobject.c	5314	5334	anydict_new_untracked	anydict_new_untracked(PyTypeObject *type)	modelled	dict-ctor-body	
-Objects/dictobject.c	5337	5342	dict_new_untracked	dict_new_untracked(PyTypeObject *type)	todo		review: As for dict_new: the type argument is dropped, so allocating an exact dict regardless of type (PyDict_New()) satisfies NewDictBody.
-Objects/dictobject.c	5345	5354	dict_new	dict_new(PyTypeObject *type, PyObject *Py_UNUSED(args), PyObject *Py_UNUSED(kwds))	todo		review: The model drops the type argument (dictNew315 takes only an allocation outcome), so the wrong function fun type _ _ => PyDict_New(), an exact dict for dict.__new__(Sub), satisfies NewDictBody; the subclass instance tp_new allocates is never stated.
+Objects/dictobject.c	5337	5342	dict_new_untracked	dict_new_untracked(PyTypeObject *type)	modelled	dict-new-typed	
+Objects/dictobject.c	5345	5354	dict_new	dict_new(PyTypeObject *type, PyObject *Py_UNUSED(args), PyObject *Py_UNUSED(kwds))	modelled	dict-new-typed	
 Objects/dictobject.c	5357	5360	dict_init	dict_init(PyObject *self, PyObject *args, PyObject *kwds)	modelled	dict-init-is-update	
 Objects/dictobject.c	5363	5392	dict_vectorcall	dict_vectorcall(PyObject *type, PyObject * const*args, size_t nargsf, PyObject *kwnames)	modelled	dict-ctor-body	
 Objects/dictobject.c	5395	5436	frozendict_vectorcall	frozendict_vectorcall(PyObject *type, PyObject * const*args, size_t nargsf, PyObject *kwnames)	modelled	dict-ctor-body	
@@ -234,14 +234,14 @@ Objects/dictobject.c	6761	6844	dictitems_xor_lock_held	dictitems_xor_lock_held(P
 Objects/dictobject.c	6847	6860	dictitems_xor	dictitems_xor(PyObject *self, PyObject *other)	modelled	dict-items-xor-body	
 Objects/dictobject.c	6863	6882	dictviews_xor	dictviews_xor(PyObject* self, PyObject *other)	modelled	dict-view-setops-body,dict-view-setops-model	
 Objects/dictobject.c	6904	6952	dictviews_isdisjoint	dictviews_isdisjoint(PyObject *self, PyObject *other)	modelled	dict-view-disjoint-refines,dict-view-isdisjoint-body	
-Objects/dictobject.c	7010	7014	dict_keys_impl	dict_keys_impl(PyDictObject *self) /*[clinic end generated code: output=aac2830c62990358 input=42f48a7a771212a7]*/	todo		review: dictViewImpl takes the view kind as a parameter and nothing ties dict_keys_impl to .keys, so dict_keys_impl self = _PyDictView_New(self, &PyDictValues_Type) passes ViewNewBody.
+Objects/dictobject.c	7010	7014	dict_keys_impl	dict_keys_impl(PyDictObject *self) /*[clinic end generated code: output=aac2830c62990358 input=42f48a7a771212a7]*/	modelled	dict-view-new	
 Objects/dictobject.c	7017	7024	dictkeys_reversed	dictkeys_reversed(PyObject *self, PyObject *Py_UNUSED(ignored))	modelled	dict-view-iter-order	
 Objects/dictobject.c	7029	7036	dictitems_iter	dictitems_iter(PyObject *self)	modelled	dict-view-iter-order	
 Objects/dictobject.c	7039	7056	dictitems_contains	dictitems_contains(PyObject *self, PyObject *obj)	modelled	dict-items-contains-body,dict-items-contains-refines	
-Objects/dictobject.c	7122	7126	dict_items_impl	dict_items_impl(PyDictObject *self) /*[clinic end generated code: output=88c7db7150c7909a input=87c822872eb71f5a]*/	todo		review: dictViewImpl takes the view kind as a parameter and nothing ties dict_items_impl to .items, so dict_items_impl self = _PyDictView_New(self, &PyDictKeys_Type) passes ViewNewBody.
+Objects/dictobject.c	7122	7126	dict_items_impl	dict_items_impl(PyDictObject *self) /*[clinic end generated code: output=88c7db7150c7909a input=87c822872eb71f5a]*/	modelled	dict-view-new	
 Objects/dictobject.c	7129	7136	dictitems_reversed	dictitems_reversed(PyObject *self, PyObject *Py_UNUSED(ignored))	modelled	dict-view-iter-order	
 Objects/dictobject.c	7141	7148	dictvalues_iter	dictvalues_iter(PyObject *self)	modelled	dict-view-iter-order	
-Objects/dictobject.c	7212	7216	dict_values_impl	dict_values_impl(PyDictObject *self) /*[clinic end generated code: output=ce9f2e9e8a959dd4 input=b46944f85493b230]*/	todo		review: dictViewImpl takes the view kind as a parameter and nothing ties dict_values_impl to .values, so dict_values_impl self = _PyDictView_New(self, &PyDictItems_Type) passes ViewNewBody.
+Objects/dictobject.c	7212	7216	dict_values_impl	dict_values_impl(PyDictObject *self) /*[clinic end generated code: output=ce9f2e9e8a959dd4 input=b46944f85493b230]*/	modelled	dict-view-new	
 Objects/dictobject.c	7219	7226	dictvalues_reversed	dictvalues_reversed(PyObject *self, PyObject *Py_UNUSED(ignored))	modelled	dict-view-iter-order	
 Objects/dictobject.c	7232	7259	_PyDict_NewKeysForClass	_PyDict_NewKeysForClass(PyHeapTypeObject *cls)	todo		changed-in-3.15:
 Objects/dictobject.c	7262	7295	_PyObject_InitInlineValues	_PyObject_InitInlineValues(PyObject *obj, PyTypeObject *tp)	todo		
