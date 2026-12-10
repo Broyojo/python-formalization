@@ -1,0 +1,66 @@
+id: importsys-filefinder-discover-dotted
+title: "importlib: FileFinder.discover() turns a file a.b.py into a spec named 'a.b' that loads b.py"
+priority: P3
+kind: doc-contract
+module: importsys
+files: [Lib/importlib/_bootstrap_external.py]
+functions: ["FileFinder._find_children", "FileFinder.discover", "FileFinder.find_spec"]
+status: new
+summary: |
+  FileFinder._find_children (new in 3.15, Lib/importlib/_bootstrap_external.py:1456-1476)
+  yields, for every file, its name with each matching loader suffix removed (:1467-1472). Unlike
+  the directory branch (:1463-1465), which skips names containing '.', the file branch keeps
+  them, so 'a.b.py' yields the child 'a.b'. FileFinder.discover (:1478-1485) then calls
+  self.find_spec('a.b'), and find_spec only looks at fullname.rpartition('.')[2] (:1359), i.e.
+  'b'. When the directory also has b.py, discover(None) yields a spec named 'a.b' whose origin
+  is b.py: a name that is not top-level and a spec for a different file. The same happens for
+  suffixes that are themselves dotted: 'x.abi3.so' matches both '.abi3.so' and '.so' and yields
+  the child 'x.abi3', which find_spec resolves through 'abi3'.
+likelihood: |
+  Low to moderate: dotted file names are not importable and are rare on sys.path, but they do
+  occur (versioned scripts such as setup.cfg-era 'foo.v2.py', vendored files); the wrong spec
+  needs a second file named after the last component. discover() is new in 3.15, so tools built
+  on it (module listings, completion) would show a module 'a.b' that import cannot load.
+maybe_intended: |
+  Unlikely: the docs say discover(None) "will search for top-level modules", and the package
+  branch already filters dotted names. A spec whose name and origin disagree is never what
+  find_spec returns for an importable name.
+reproducer: |
+  import importlib.machinery as m, os, sys, tempfile
+  d = tempfile.mkdtemp()
+  for f in ('a.b.py', 'b.py'):
+      open(os.path.join(d, f), 'w').close()
+  ff = m.FileFinder(d, (m.SourceFileLoader, ['.py']))
+  specs = [(s.name, os.path.basename(s.origin)) for s in ff.discover()]
+  print(sys.version.split()[0], sorted(specs))
+  if ('a.b', 'b.py') in specs:
+      print('REPRODUCED importsys-filefinder-discover-dotted')
+expected: |
+  Only top-level names: [('b', 'b.py')] (a.b.py is not an importable module).
+observed: |
+  python3 3.15.2: [('a.b', 'b.py'), ('b', 'b.py')]. REPRODUCED.
+  main (vendor/cpython-main/python.exe, 3.16.0a2+dev c76d734): [('a.b', 'b.py'), ('b', 'b.py')]. REPRODUCED.
+promised_by: |
+  Doc/library/importlib.rst:329-337, PathEntryFinder.discover: "If *parent* is *None*, ...
+  will search for top-level modules. Returns an iterable of possible specs."
+cause: |
+  Lib/importlib/_bootstrap_external.py:1467-1472: the file branch of _find_children has no
+  "'.' not in name" test after removing the suffix (the directory branch at :1464 has one), and
+  :1483-1484 passes the child to find_spec, which keys on the last dotted component (:1359).
+possible_fix: |
+  In the file branch, yield entry.name.removesuffix(suffix) only when the result contains no
+  '.' (and is not empty); this also drops 'x.abi3' for 'x.abi3.so'.
+related: |
+  Not filed separately, seen while modelling the same functions: discover yields a module twice
+  when two files share a stem (m.py and m.pyc, or m.py and m.cpython-315-x86_64-linux-gnu.so,
+  as mypyc wheels ship), because each entry has its own set; and PathFinder.discover() raises
+  FileNotFoundError from _os.scandir when a directory cached in sys.path_importer_cache has been
+  removed (find_spec treats a missing directory as empty).
+duplicates:
+  issues:
+    - {number: 147990, state: open, relation: "related: the feature issue that added discover(); its comments do not mention dotted names, duplicates or scandir errors"}
+  queries: ['gh search issues --repo python/cpython discover FileFinder (147990 and unrelated)', 'gh search issues --repo python/cpython importlib discover find_children (none relevant)', 'gh search issues --repo python/cpython discover duplicate specs (none relevant)', 'gh search issues --repo python/cpython FileFinder discover dotted (none)', 'gh issue view 147990 --comments, grep duplicate/dot/FileNotFound/scandir/pyc/abi3 (no hits)']
+  bugforge: "README has no discover or _find_children entries (grep -i 'discover\\|_find_children')"
+lean:
+  property: PyLean.ImportSys.Ext.FfDiscoverTopLevel
+  theorem: PyLean.ImportSys.Ext.ffDiscoverTopLevel_refuted

@@ -27,7 +27,7 @@ Lib/importlib/_bootstrap_external.py	474	495	_validate_hash_pyc	_validate_hash_p
 Lib/importlib/_bootstrap_external.py	498	508	_compile_bytecode	_compile_bytecode(data, name=None, bytecode_path=None, source_path=None)	modelled	importsys-compile-bytecode	
 Lib/importlib/_bootstrap_external.py	511	518	_code_to_timestamp_pyc	_code_to_timestamp_pyc(code, mtime=0, source_size=0)	modelled	importsys-pyc-timestamp	
 Lib/importlib/_bootstrap_external.py	521	529	_code_to_hash_pyc	_code_to_hash_pyc(code, source_hash, checked=True)	modelled	importsys-pyc-hash	
-Lib/importlib/_bootstrap_external.py	532	540	decode_source	decode_source(source_bytes)	todo		changed-in-3.15:
+Lib/importlib/_bootstrap_external.py	532	540	decode_source	decode_source(source_bytes)	todo		
 Lib/importlib/_bootstrap_external.py	548	615	spec_from_file_location	spec_from_file_location(name, location=None, *, loader=None, submodule_search_locations=_POPULATE)	todo		review: SfflEnv's getFilename, isPackage and mkLoader take no name argument, so the model cannot express what loader.get_filename(name), loader.is_package(name) and loader_class(name, location) receive: a spec_from_file_location that calls loader_class(location, location) or get_filename(None) / is_package('') passes every SfflRules clause, though FileLoader.name and _check_name observe it.
 Lib/importlib/_bootstrap_external.py	618	667	_bless_my_loader	_bless_my_loader(module_globals)	modelled	importsys-bless-my-loader	
 Lib/importlib/_bootstrap_external.py	685	689	WindowsRegistryFinder._open_registry	_open_registry(key)	excluded		platform: WindowsRegistryFinder exists only where winreg imports (Windows); _open_registry is a winreg.OpenKey wrapper.
@@ -74,7 +74,7 @@ Lib/importlib/_bootstrap_external.py	1130	1131	NamespacePath.__len__	__len__(sel
 Lib/importlib/_bootstrap_external.py	1133	1134	NamespacePath.__repr__	__repr__(self)	modelled	importsys-namespace-methods	
 Lib/importlib/_bootstrap_external.py	1136	1137	NamespacePath.__contains__	__contains__(self, item)	modelled	importsys-namespace-methods	
 Lib/importlib/_bootstrap_external.py	1139	1140	NamespacePath.append	append(self, item)	modelled	importsys-namespace-methods	
-Lib/importlib/_bootstrap_external.py	1151	1152	NamespaceLoader.__init__	__init__(self, name, path, path_finder)	todo		changed-in-3.15:
+Lib/importlib/_bootstrap_external.py	1151	1152	NamespaceLoader.__init__	__init__(self, name, path, path_finder)	todo		
 Lib/importlib/_bootstrap_external.py	1154	1155	NamespaceLoader.is_package	is_package(self, fullname)	excluded		trivial: returns the constant True with no branch and no call, whatever fullname is; callers (runpy, pkgutil) observe it, but there is nothing to prove about the method itself.
 Lib/importlib/_bootstrap_external.py	1157	1158	NamespaceLoader.get_source	get_source(self, fullname)	excluded		trivial: returns the constant '' (an empty source, not None) with no branch and no call, whatever fullname is; callers observe it, but there is nothing to prove about the method itself.
 Lib/importlib/_bootstrap_external.py	1160	1161	NamespaceLoader.get_code	get_code(self, fullname)	modelled	importsys-ns-get-code	
@@ -86,7 +86,7 @@ Lib/importlib/_bootstrap_external.py	1203	1213	PathFinder._path_hooks	_path_hook
 Lib/importlib/_bootstrap_external.py	1216	1235	PathFinder._path_importer_cache	_path_importer_cache(cls, path)	modelled	importsys-path-importer-cache	
 Lib/importlib/_bootstrap_external.py	1238	1264	PathFinder._get_spec	_get_spec(cls, fullname, path, target=None)	modelled	importsys-pf-get-spec	
 Lib/importlib/_bootstrap_external.py	1267	1288	PathFinder.find_spec	find_spec(cls, fullname, path=None, target=None)	modelled	importsys-pf-find-spec	
-Lib/importlib/_bootstrap_external.py	1291	1305	PathFinder.discover	discover(cls, parent=None)	todo		changed-in-3.15: new function
+Lib/importlib/_bootstrap_external.py	1291	1305	PathFinder.discover	discover(cls, parent=None)	todo		
 Lib/importlib/_bootstrap_external.py	1308	1318	PathFinder.find_distributions	find_distributions(*args, **kwargs)	todo		
 Lib/importlib/_bootstrap_external.py	1330	1345	FileFinder.__init__	__init__(self, path, *loader_details)	modelled	importsys-filefinder-init	
 Lib/importlib/_bootstrap_external.py	1347	1349	FileFinder.invalidate_caches	invalidate_caches(self)	modelled	importsys-filefinder-find-spec	
@@ -94,11 +94,11 @@ Lib/importlib/_bootstrap_external.py	1351	1354	FileFinder._get_spec	_get_spec(se
 Lib/importlib/_bootstrap_external.py	1356	1405	FileFinder.find_spec	find_spec(self, fullname, target=None)	todo		review: No clause unfolds ffMtime (every clause takes its result as a hypothesis), so a find_spec whose mtime read lets stat's OSError propagate, or stats self.path without the getcwd() fallback, passes; and FFGetSpec has no target argument, so one that calls self._get_spec(..., None) instead of target (observable by an overriding subclass, which the scope allows) passes too.
 Lib/importlib/_bootstrap_external.py	1407	1436	FileFinder._fill_cache	_fill_cache(self)	todo		review: Every clause takes ffListed's result as a hypothesis and none unfolds it, so a _fill_cache that calls _os.listdir(self.path) without the `or _os.getcwd()` fallback, or calls getcwd() outside the try (its FileNotFoundError then propagating, contrary to the statement's 'from getcwd too'), passes every clause.
 Lib/importlib/_bootstrap_external.py	1439	1454	FileFinder.path_hook	path_hook(cls, *loader_details)	modelled	importsys-filefinder-init	
-Lib/importlib/_bootstrap_external.py	1456	1476	FileFinder._find_children	_find_children(self)	todo		changed-in-3.15: new function
-Lib/importlib/_bootstrap_external.py	1478	1485	FileFinder.discover	discover(self, parent=None)	todo		changed-in-3.15: new function
+Lib/importlib/_bootstrap_external.py	1456	1476	FileFinder._find_children	_find_children(self)	todo		
+Lib/importlib/_bootstrap_external.py	1478	1485	FileFinder.discover	discover(self, parent=None)	todo		
 Lib/importlib/_bootstrap_external.py	1487	1488	FileFinder.__repr__	__repr__(self)	todo		
 Lib/importlib/_bootstrap_external.py	1495	1535	AppleFrameworkLoader.create_module	create_module(self, spec)	excluded		platform: AppleFrameworkLoader is used only on iOS/tvOS/watchOS (`_get_supported_file_loaders`, `:1568-1573`), resolving .fwork files into an app bundle's Frameworks folder.
-Lib/importlib/_bootstrap_external.py	1539	1560	_fix_up_module	_fix_up_module(ns, name, pathname, cpathname=None)	todo		changed-in-3.15:
+Lib/importlib/_bootstrap_external.py	1539	1560	_fix_up_module	_fix_up_module(ns, name, pathname, cpathname=None)	todo		
 Lib/importlib/_bootstrap_external.py	1563	1578	_get_supported_file_loaders	_get_supported_file_loaders()	todo		
 Lib/importlib/_bootstrap_external.py	1581	1583	_set_bootstrap_module	_set_bootstrap_module(_bootstrap_module)	excluded		internal-bootstrap: rebinds the module global _bootstrap once during interpreter start-up (`_install`, importlib/__init__.py).
 Lib/importlib/_bootstrap_external.py	1586	1591	_install	_install(_bootstrap_module)	excluded		internal-bootstrap: run once by the interpreter at start-up to append FileFinder.path_hook and PathFinder to sys.path_hooks/sys.meta_path.

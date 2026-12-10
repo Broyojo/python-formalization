@@ -533,6 +533,25 @@ class Finder:
                     outcome(inval)
             self.invalidate_caches = invalidate_caches
 
+        disc = script.get("disc")
+        if disc == "falsy":
+            self.discover = 0
+        elif isinstance(disc, dict) and "raise" in disc:
+            raise_cls = disc["raise"]
+            self._disc_raise = raise_cls
+        elif isinstance(disc, dict):
+            def discover(parent):
+                for it in disc["items"]:
+                    yield it + 1000 * (0 if parent is None else parent.pid)
+                if disc["end"] is not None:
+                    outcome(disc["end"])
+            self.discover = discover
+
+    def __getattribute__(self, k):
+        if k == "discover" and "_disc_raise" in object.__getattribute__(self, "__dict__"):
+            raise boom(object.__getattribute__(self, "_disc_raise"))
+        return object.__getattribute__(self, k)
+
     def find_spec(self, fullname, target=None):
         return mk_spec(fullname, outcome(self.script.get("spec")))
 
@@ -713,6 +732,52 @@ def run_pf_call(case, fsys):
                 fsys.path = list(op[1])
                 out.append({"ok": None})
         return {"ok": [out, enc_np(np)]}
+    if fn == "nsl":
+        script = case["pf"]
+
+        def pf(name, parent_path):
+            return mk_spec(name, outcome(script[len(parent_path) % len(script)]))
+        import importlib.readers as _rd
+        saved = _rd.NamespaceReader
+        holder = []
+
+        def reader(p):
+            outcome(case["rd"])
+            return {"np": enc_np(p), "same": p is holder[0]._path, "cls": type(p).__name__}
+        _rd.NamespaceReader = reader
+        try:
+            r0 = res_n(lambda: holder.append(_be.NamespaceLoader(case["name"], list(case["path"]),
+                                                                 pf)))
+            if not holder:
+                return r0
+            return res_n(lambda: holder[0].get_resource_reader(case["module"]))
+        finally:
+            _rd.NamespaceReader = saved
+    if fn == "pdisc":
+        pj = case["parent"]
+        parent = None
+        if pj is not None:
+            reads = []
+
+            class Parent:
+                pid = 1
+
+                @property
+                def submodule_search_locations(self):
+                    v = outcome(pj["ssl"][len(reads)])
+                    reads.append(1)
+                    return v
+
+                def __str__(self):
+                    return outcome(pj["str"])
+            parent = Parent()
+        out = []
+
+        def run():
+            for x in _be.PathFinder.discover(parent):
+                out.append(x)
+        r = res_n(run)
+        return [out, r]
     raise ValueError(fn)
 
 
@@ -737,7 +802,7 @@ def g_specj(rng):
 
 def gen_pf(rng):
     fn = rng.choice(["pfind", "pfind", "pfind", "phooks", "pcache", "pcache", "pinval", "np",
-                     "np", "np"])
+                     "np", "np", "nsl", "nsl", "pdisc", "pdisc", "pdisc"])
     c = {"mod": "importsys", "fn": fn}
     r = rng.random()
     c["hooks"] = None if r < 0.08 else [] if r < 0.15 else [rng.randrange(3)
@@ -752,7 +817,12 @@ def gen_pf(rng):
     keys = [k for k in ["/a", "/b", "rel", "/cwd", "", "/c"] if rng.random() < 0.3]
     c["cache"] = [[k, rng.choice([None, 10, 11, 12])] for k in keys]
     c["finders"] = {str(f): {"spec": g_specj(rng),
-                             "inval": rng.choice([None, None, "ok", "pop", {"raise": "ValueError"}])}
+                             "inval": rng.choice([None, None, "ok", "pop", {"raise": "ValueError"}]),
+                             "disc": rng.choice([None, "falsy", {"raise": "ValueError"},
+                                                 {"raise": "AttributeError"},
+                                                 {"items": [], "end": None},
+                                                 {"items": [f, f + 1], "end": None},
+                                                 {"items": [f], "end": {"raise": "OSError"}}])}
                     for f in (10, 11, 12)}
     c["syspath"] = g_plist(rng, 4)
     # heap NamespacePaths: 0 'p' and 2 'q' are top-level, 1 'p.q' has parent 'p'; 'p' only ever
@@ -812,10 +882,29 @@ def gen_pf(rng):
             else:
                 ops.append([k])
         c["ops"] = ops
+    elif fn == "nsl":
+        c["name"] = rng.choice(NAMES)
+        c["path"] = g_plist(rng)
+        c["pf"] = [g_specj(rng) for _ in range(rng.randint(1, 2))]
+        c["rd"] = None if rng.random() < 0.8 else {"raise": "ValueError"}
+        c["module"] = rng.choice([None, "m", 5])
+    elif fn == "pdisc":
+        r = rng.random()
+        if r < 0.5:
+            c["parent"] = None
+            vals = c["syspath"]
+        else:
+            l1 = g_plist(rng, 4)
+            c["parent"] = {"ssl": [rng.choice([None, g_plist(rng), g_plist(rng),
+                                               {"raise": "ValueError"}]),
+                                   rng.choice([l1, l1, l1, None, {"raise": "LookupError"}])],
+                           "str": "P" if rng.random() < 0.8 else {"raise": "RuntimeError"}}
+            vals = l1
+        c["order"] = list(set(vals))
     return c
 
 
-PF_FNS = {"pfind", "phooks", "pcache", "pinval", "np"}
+PF_FNS = {"pfind", "phooks", "pcache", "pinval", "np", "nsl", "pdisc"}
 
 # --- _bless_my_loader ---------------------------------------------------------------------
 
