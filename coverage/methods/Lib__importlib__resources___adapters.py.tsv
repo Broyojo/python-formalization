@@ -1,8 +1,8 @@
 file	line	endline	name	signature	status	entry	note
 Lib/importlib/resources/_adapters.py	12	14	SpecLoaderAdapter.__init__	__init__(self, spec, adapter=lambda spec: spec.loader)	todo		review: slaInit mirrors :13-14 and SlaRules pins the call of adapter(spec) and its raising path, but only for an adapter passed in: the default adapter=lambda spec: spec.loader (:12) is in no clause, so an __init__ whose default is lambda spec: spec passes every statement.
-Lib/importlib/resources/_adapters.py	16	17	SpecLoaderAdapter.__getattr__	__getattr__(self, name)	todo		candidates:calstat-calendar-module-getattr
+Lib/importlib/resources/_adapters.py	16	17	SpecLoaderAdapter.__getattr__	__getattr__(self, name)	modelled	importsys-res-adapter-lookup	candidates:calstat-calendar-module-getattr
 Lib/importlib/resources/_adapters.py	25	26	TraversableResourcesLoader.__init__	__init__(self, spec)	excluded		trivial: store-only __init__, `self.spec = spec` (_adapters.py:26), no branch and no user code
-Lib/importlib/resources/_adapters.py	28	29	TraversableResourcesLoader.get_resource_reader	get_resource_reader(self, name)	todo		
+Lib/importlib/resources/_adapters.py	28	29	TraversableResourcesLoader.get_resource_reader	get_resource_reader(self, name)	modelled	importsys-res-adapter-lookup	
 Lib/importlib/resources/_adapters.py	32	37	_io_wrapper	_io_wrapper(file, mode='r', *args, **kwargs)	todo		review: ioWrapper and IoWrapperRules pin every branch of :33-37 (== and truth raising, TextIOWrapper passthrough, file for 'rb', the formatted ValueError) for a given mode, but the default mode='r' (:32) is in no clause, so an _io_wrapper defaulting to mode='rb' passes.
 Lib/importlib/resources/_adapters.py	52	54	CompatibilityFiles.SpecPath.__init__	__init__(self, spec, reader)	excluded		trivial: store-only __init__, `self._spec = spec; self._reader = reader` (_adapters.py:53-54), no branch and no user code
 Lib/importlib/resources/_adapters.py	56	62	CompatibilityFiles.SpecPath.iterdir	iterdir(self)	modelled	importsys-res-specpath	
