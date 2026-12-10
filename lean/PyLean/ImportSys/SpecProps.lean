@@ -61,6 +61,49 @@ theorem moduleSpecBasics_proven : ModuleSpecBasics := by
         simp [ho, hor, Functor.map, Except.map, listStr, List.mapM, List.mapM.loop, pure,
           Except.pure, bind, Except.bind, String.append_assoc]
 
+theorem rfindChar_spec (c : Char) : ∀ l : List Char,
+    (rfindChar c l = none ∧ c ∉ l) ∨
+    ∃ i, rfindChar c l = some i ∧ l = l.take i ++ c :: l.drop (i + 1) ∧ c ∉ l.drop (i + 1)
+  | [] => .inl ⟨rfl, by simp⟩
+  | x :: xs => by
+    rcases rfindChar_spec c xs with ⟨h, hn⟩ | ⟨i, h, he, hn⟩
+    · by_cases hx : x = c
+      · subst hx; right; exact ⟨0, by simp [rfindChar, h], by simp, by simpa using hn⟩
+      · left
+        refine ⟨by simp [rfindChar, h, hx], ?_⟩
+        simp only [List.mem_cons, not_or]; exact ⟨fun h => hx h.symm, hn⟩
+    · right
+      refine ⟨i + 1, by simp [rfindChar, h], ?_, by simpa using hn⟩
+      simp only [List.take_succ_cons, List.drop_succ_cons, List.cons_append]
+      exact congrArg _ he
+
+/-- **`ModuleSpec.parent` of any spec** (`Lib/importlib/_bootstrap.py:630-635`), whatever its
+`submodule_search_locations` (an empty or non-empty list, any other object, or `None`): a spec
+whose `submodule_search_locations` is not `None` (a package) answers its name itself (the same
+object); otherwise a `str` name gives the text before its last `'.'` (`''` when it has none), and
+a non-`str` name gives whatever `name.rpartition('.')[0]` gives, its exception included. -/
+def SpecParentAny : Prop :=
+  ∀ (α : Type) (O : Ops α) (rpartGen : α → PyE α) (s : ModuleSpec α),
+    (∀ xs, s.smsl = .list xs → specParent O rpartGen s = .ok s.name) ∧
+    (∀ x, s.smsl = .other x → specParent O rpartGen s = .ok s.name) ∧
+    (s.smsl = .none →
+      (∀ n, O.asStr s.name = some n → ∃ p, specParent O rpartGen s = .ok (O.ofStr p) ∧
+        (('.' ∉ n.toList ∧ p = "") ∨
+          ∃ q, n.toList = p.toList ++ '.' :: q ∧ '.' ∉ q)) ∧
+      (O.asStr s.name = none → specParent O rpartGen s = rpartGen s.name))
+
+theorem specParentAny_proven : SpecParentAny := by
+  intro α O rpartGen s
+  refine ⟨fun xs h => by simp [specParent, h, pure, Except.pure],
+    fun x h => by simp [specParent, h, pure, Except.pure], fun h => ⟨fun n hn => ?_, fun hn => ?_⟩⟩
+  · refine ⟨rpartition0 n, by simp [specParent, h, hn, pure, Except.pure], ?_⟩
+    unfold rpartition0
+    rcases rfindChar_spec '.' n.toList with ⟨h1, h2⟩ | ⟨i, h1, h2, h3⟩
+    · rw [h1]; exact .inl ⟨h2, rfl⟩
+    · rw [h1]; refine .inr ⟨n.toList.drop (i + 1), ?_, h3⟩
+      simp only [String.toList_ofList]; exact h2
+  · simp [specParent, h, hn]
+
 /-- **`ModuleSpec.__repr__` of any spec** (`Lib/importlib/_bootstrap.py:596-602`), not only a fresh
 one: `repr(name)`, then `repr(loader)`, then `repr(origin)` unless `origin is None`, then the
 search locations unless `None`: a list prints as `str(list)`, `'[' + ', '.join(map(repr, xs)) +

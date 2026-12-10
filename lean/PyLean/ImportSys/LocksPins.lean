@@ -205,12 +205,59 @@ theorem bomEnter_fresh (tid L : Nat) (s : LS) (hwf : WF s)
   refine ⟨_, rfl, rfl, ?_, rfl, rfl, rfl⟩
   simp only; rw [lookup_setKey, if_pos rfl]
 
+theorem lookup_commitIfPending_sub {κ : Type} [DecidableEq κ] (al : Nat → Bool) (w : WVD κ)
+    (k : κ) (r : Nat) (h : (commitIfPending al w).data.lookup k = some r) :
+    w.data.lookup k = some r := by
+  unfold commitIfPending commitRemovals at h
+  split at h
+  · exact h
+  · simp only at h
+    rw [lookup_commitLoop] at h
+    split at h
+    · unfold liveLookup at h
+      cases hl : w.data.lookup k with
+      | none => rw [hl] at h; cases h
+      | some r' => rw [hl] at h; simp only at h; split at h <;> simp_all
+    · exact h
+
+theorem liveLookup_setKey_ne {κ : Type} [DecidableEq κ] (al : Nat → Bool) (d : List (κ × Nat))
+    (k t : κ) (v : Nat) (h : t ≠ k) : liveLookup al (setKey k v d) t = liveLookup al d t := by
+  unfold liveLookup; rw [lookup_setKey, if_neg h]
+
+/-- `__enter__` when this thread has no live waiting list leaves every other thread's
+`_blocking_on.get(t)` as it was: `setdefault` only commits pending removals of dead entries and
+stores under `tid`. -/
+theorem bomEnter_fresh_other (tid L : Nat) (s : LS) (hwf : WF s)
+    (hl : blockingView s tid = none) (t : Nat) (ht : t ≠ tid) :
+    blockingView (bomEnter tid L s).1 t = blockingView s t := by
+  have hA : ∀ r, s.blocking.data.lookup t = some r →
+      s.listAlive r = ({ s with lists := s.lists ++ [({} : LList)] } : LS).listAlive r :=
+    fun r hr => (listAlive_ext s r (hwf t r hr)).symm
+  have hl' : liveLookup ({ s with lists := s.lists ++ [({} : LList)] } : LS).listAlive
+      s.blocking.data tid = none := by
+    rw [liveLookup_congr _ s.listAlive]
+    · exact hl
+    · intro r hr; exact listAlive_ext s r (hwf tid r hr)
+  unfold bomEnter; dsimp only
+  simp only [wvdSetdefault, hl', ite_true]
+  simp only [blockingView]
+  rw [liveLookup_setKey_ne _ _ _ _ _ ht,
+    liveLookup_congr _ ({ s with lists := s.lists ++ [({} : LList)] } : LS).listAlive,
+    liveLookup_commitIfPending, liveLookup_congr _ s.listAlive]
+  · intro r hr; exact (hA r hr).symm
+  · intro r hr
+    have hlt := hwf t r (lookup_commitIfPending_sub _ _ _ _ hr)
+    simp only [LS.listAlive, LS.list]
+    rw [getD_modify_ne _ _ _ _ _ (Nat.ne_of_lt hlt)]
+
 /-- `_BlockingOnManager(tid, L)`, `Lib/importlib/_bootstrap.py:155-175`, for any state whose
 `_blocking_on` values are existing lists:
 * `__init__` + `__enter__` (`_blocking_on.setdefault(tid, _List())` then `append(lock)`): when the
   thread already has a live list `l` (a re-entrant import), `blocked_on` is `l` itself, which keeps
   its earlier locks and gains `L` at the end, `_blocking_on` unchanged and every other list as it
-  was; otherwise a new list holding just `L` is stored under the thread and becomes its live entry;
+  was; otherwise a new list holding just `L` is stored under the thread and becomes its live entry,
+  and every other thread's `_blocking_on.get(t)` is unchanged (only this thread's key is touched,
+  as the `:164-168` comment says; committing pending removals drops only dead entries);
 * `__exit__` (`self.blocked_on.remove(self.lock)`) removes the first occurrence of the lock, or
   raises `ValueError('list.remove(x): x not in list')` with nothing changed when it is absent. -/
 def BlockingOnManagerRules : Prop :=
@@ -224,7 +271,8 @@ def BlockingOnManagerRules : Prop :=
       ∃ s', bomEnter tid L s = (s', .ok (s.lists.length, true)) ∧
         (s'.list s.lists.length).items = [L] ∧ blockingView s' tid = some s.lists.length ∧
         s'.locks = s.locks ∧ s'.me = s.me ∧ s'.lists.length = s.lists.length + 1 ∧
-        ∀ i, i < s.lists.length → s'.list i = s.list i) ∧
+        (∀ i, i < s.lists.length → s'.list i = s.list i) ∧
+        ∀ t, t ≠ tid → blockingView s' t = blockingView s t) ∧
     (∀ lid, L ∈ (s.list lid).items →
       bomExit lid L s = ({ s with lists := s.lists.modify lid fun l => { l with items := l.items.erase L } }, .ok ())) ∧
     (∀ lid, L ∉ (s.list lid).items →
@@ -252,7 +300,7 @@ theorem blockingOnManagerRules_proven : BlockingOnManagerRules := by
         getD_append_lt _ _ _ _ hi]
   · obtain ⟨s', he, hls, hlk, hlo, hme, -⟩ := bomEnter_fresh tid L s hwf hl
     have hn : s.lists.length < (s.lists ++ [({} : LList)]).length := by simp
-    refine ⟨s', he, ?_, ?_, hlo, hme, by simp [hls], fun i hi => ?_⟩
+    refine ⟨s', he, ?_, ?_, hlo, hme, by simp [hls], fun i hi => ?_, fun t ht => ?_⟩
     · simp only [LS.list, hls]
       rw [getD_modify_eq _ _ _ _ hn, getD_append_len]; rfl
     · simp only [blockingView]
@@ -261,6 +309,8 @@ theorem blockingOnManagerRules_proven : BlockingOnManagerRules := by
       rw [getD_modify_eq _ _ _ _ hn, getD_append_len]
     · simp only [LS.list, hls]
       rw [getD_modify_ne _ _ _ _ _ (Nat.ne_of_lt hi), getD_append_lt _ _ _ _ hi]
+    · have := bomEnter_fresh_other tid L s hwf hl t ht
+      rw [he] at this; exact this
   · simp only [bomExit, bindL_apply, getS_apply]
     rw [iteL, if_neg h]; rfl
 

@@ -63,61 +63,80 @@ propagates. -/
 def eqCatch {α : Type} (E : EqOps α) (e : Exc) : PyE α :=
   if e.cls = "AttributeError" then pure E.notImplemented else throw e
 
+/-- `self_side == other.k` came out true: `other.k` read, `==` gave `v`, `bool(v)` is `True`. -/
+def AllTrue {α : Type} (E : EqOps α) (other : α) : List (α × String) → Prop
+  | [] => True
+  | (a, k) :: ps =>
+    (∃ o v, E.getattr other k = .ok o ∧ E.eq a o = .ok v ∧ E.truthy v = .ok true) ∧ AllTrue E other ps
+
+/-- What `r`, the result of `__eq__`, is when the comparison `a == other.k` is the one reached:
+`other.k` raising, or `==` raising, ends it (`eqCatch`); a value `v` is the result when it is false
+or this is the last operand of the `and` chain (whatever object `v` is); `bool(v)` raising on a
+non-last operand ends it. -/
+def StepRules {α : Type} (E : EqOps α) (r : PyE α) (other a : α) (k : String) (last : Bool) : Prop :=
+  (∀ e, E.getattr other k = .error e → r = eqCatch E e) ∧
+  (∀ o e, E.getattr other k = .ok o → E.eq a o = .error e → r = eqCatch E e) ∧
+  (∀ o v, E.getattr other k = .ok o → E.eq a o = .ok v → (last = true ∨ E.truthy v = .ok false) →
+    r = .ok v) ∧
+  (last = false → ∀ o v e, E.getattr other k = .ok o → E.eq a o = .ok v → E.truthy v = .error e →
+    r = eqCatch E e)
+
 /-- `ModuleSpec.__eq__`, `Lib/importlib/_bootstrap.py:604-614`, for every object type and every
-behaviour of `==`, `bool()`, `other`'s attributes and the `cached` property:
-* the comparisons run in the order `name`, `loader`, `origin`, `submodule_search_locations`,
-  `cached`, `has_location`, each reading `self`'s side, then `other`'s, then `==`;
-* the result is the first comparison whose value is false (later attributes, `self.cached`
-  included, are never read), else the last comparison's value, whatever objects `==` returns;
-* an exception at any step (a missing attribute of `other`, `==`, `bool()` of a comparison
-  result, the `cached` property) ends it: `NotImplemented` for an `AttributeError`, otherwise the
-  exception propagates. -/
+behaviour of `==`, `bool()`, `other`'s attributes and the `cached` property, at each of the six
+comparisons once the earlier ones came out true:
+* `self.name == other.name`, then `self.loader == other.loader`, `self.origin == other.origin`,
+  `smsl == other.submodule_search_locations` (`smsl` read before the `try`, `:605`), then the
+  `self.cached` property (`:610`; its exception ends `__eq__` there), `== other.cached`, then
+  `self.has_location == other.has_location`;
+* at the comparison reached, a missing/raising attribute of `other`, a raising `==`, or a raising
+  `bool()` of a non-last result ends it: `NotImplemented` for an `AttributeError`, otherwise the
+  exception propagates; a false result is returned as is (later attributes never read), and the
+  last comparison's value is returned as is. -/
 def SpecEqRules : Prop :=
   ∀ (α : Type) (E : EqOps α) (s : ModuleSpec α) (smsl : α) (cached : PyE α) (other : α),
-    -- `other.name` raising
-    (∀ e, E.getattr other "name" = .error e → specEq E s smsl cached other = eqCatch E e) ∧
-    -- `self.name == other.name` raising
-    (∀ b e, E.getattr other "name" = .ok b → E.eq s.name b = .error e →
-      specEq E s smsl cached other = eqCatch E e) ∧
-    -- a false first comparison is the result, nothing else read
-    (∀ b v, E.getattr other "name" = .ok b → E.eq s.name b = .ok v → E.truthy v = .ok false →
-      specEq E s smsl cached other = .ok v) ∧
-    -- `bool()` of the first comparison raising
-    (∀ b v e, E.getattr other "name" = .ok b → E.eq s.name b = .ok v → E.truthy v = .error e →
-      specEq E s smsl cached other = eqCatch E e) ∧
-    -- the first four comparisons true: `self.cached` runs next, and its exception counts
-    (∀ (o : String → α) (v : String → α),
-      (∀ k, k ∈ ["name", "loader", "origin", "submodule_search_locations"] →
-        E.getattr other k = .ok (o k) ∧ E.truthy (v k) = .ok true) →
-      E.eq s.name (o "name") = .ok (v "name") → E.eq s.loader (o "loader") = .ok (v "loader") →
-      E.eq s.origin (o "origin") = .ok (v "origin") →
-      E.eq smsl (o "submodule_search_locations") = .ok (v "submodule_search_locations") →
+    StepRules E (specEq E s smsl cached other) other s.name "name" false ∧
+    (AllTrue E other [(s.name, "name")] →
+      StepRules E (specEq E s smsl cached other) other s.loader "loader" false) ∧
+    (AllTrue E other [(s.name, "name"), (s.loader, "loader")] →
+      StepRules E (specEq E s smsl cached other) other s.origin "origin" false) ∧
+    (AllTrue E other [(s.name, "name"), (s.loader, "loader"), (s.origin, "origin")] →
+      StepRules E (specEq E s smsl cached other) other smsl "submodule_search_locations" false) ∧
+    (AllTrue E other [(s.name, "name"), (s.loader, "loader"), (s.origin, "origin"),
+        (smsl, "submodule_search_locations")] →
       (∀ e, cached = .error e → specEq E s smsl cached other = eqCatch E e) ∧
-      -- all six comparisons: five true ones then the last one's value
-      ∀ c oc vc oh vh, cached = .ok c → E.getattr other "cached" = .ok oc → E.eq c oc = .ok vc →
-        E.getattr other "has_location" = .ok oh → E.eq (E.ofBool s.setFileattr) oh = .ok vh →
-        (E.truthy vc = .ok true → specEq E s smsl cached other = .ok vh) ∧
-        (E.truthy vc = .ok false → specEq E s smsl cached other = .ok vc))
+      ∀ c, cached = .ok c →
+        StepRules E (specEq E s smsl cached other) other c "cached" false ∧
+        (AllTrue E other [(c, "cached")] →
+          StepRules E (specEq E s smsl cached other) other (E.ofBool s.setFileattr) "has_location"
+            true))
 
 theorem specEqRules_proven : SpecEqRules := by
   intro α E s smsl cached other
-  refine ⟨fun e he => ?_, fun b e hb he => ?_, fun b v hb hv ht => ?_, fun b v e hb hv ht => ?_,
-    fun o v hk h1 h2 h3 h4 => ⟨fun e hc => ?_, fun c oc vc oh vh hc ho hv hh hvh => ⟨fun ht => ?_,
-      fun ht => ?_⟩⟩⟩
-  · simp [specEq, andChain, eqAttr, he, bind, Except.bind, eqCatch]
-  · simp [specEq, andChain, eqAttr, hb, he, bind, Except.bind, eqCatch]
-  · simp [specEq, andChain, eqAttr, hb, hv, ht, bind, Except.bind, pure, Except.pure]
-  · simp [specEq, andChain, eqAttr, hb, hv, ht, bind, Except.bind, eqCatch]
-  all_goals
-    obtain ⟨g1, t1⟩ := hk "name" (by simp)
-    obtain ⟨g2, t2⟩ := hk "loader" (by simp)
-    obtain ⟨g3, t3⟩ := hk "origin" (by simp)
-    obtain ⟨g4, t4⟩ := hk "submodule_search_locations" (by simp)
-  · simp [specEq, andChain, eqAttr, g1, g2, g3, g4, t1, t2, t3, t4, h1, h2, h3, h4, hc, bind,
-      Except.bind, eqCatch]
-  · simp [specEq, andChain, eqAttr, g1, g2, g3, g4, t1, t2, t3, t4, h1, h2, h3, h4, hc, ho, hv,
-      ht, hh, hvh, bind, Except.bind, pure, Except.pure]
-  · simp [specEq, andChain, eqAttr, g1, g2, g3, g4, t1, t2, t3, t4, h1, h2, h3, h4, hc, ho, hv,
-      ht, bind, Except.bind, pure, Except.pure]
+  refine ⟨?_, fun h => ?_, fun h => ?_, fun h => ?_, fun h => ?_⟩
+  all_goals try simp only [AllTrue] at h
+  · refine ⟨fun e he => ?_, fun o e ho he => ?_, fun o v ho hv ht => ?_, fun _ o v e ho hv ht => ?_⟩
+    all_goals simp_all [specEq, andChain, eqAttr, bind, Except.bind, eqCatch, pure, Except.pure]
+  · obtain ⟨⟨o1, v1, g1, e1, t1⟩, -⟩ := h
+    refine ⟨fun e he => ?_, fun o e ho he => ?_, fun o v ho hv ht => ?_, fun _ o v e ho hv ht => ?_⟩
+    all_goals simp_all [specEq, andChain, eqAttr, bind, Except.bind, eqCatch, pure, Except.pure]
+  · obtain ⟨⟨o1, v1, g1, e1, t1⟩, ⟨o2, v2, g2, e2, t2⟩, -⟩ := h
+    refine ⟨fun e he => ?_, fun o e ho he => ?_, fun o v ho hv ht => ?_, fun _ o v e ho hv ht => ?_⟩
+    all_goals simp_all [specEq, andChain, eqAttr, bind, Except.bind, eqCatch, pure, Except.pure]
+  · obtain ⟨⟨o1, v1, g1, e1, t1⟩, ⟨o2, v2, g2, e2, t2⟩, ⟨o3, v3, g3, e3, t3⟩, -⟩ := h
+    refine ⟨fun e he => ?_, fun o e ho he => ?_, fun o v ho hv ht => ?_, fun _ o v e ho hv ht => ?_⟩
+    all_goals simp_all [specEq, andChain, eqAttr, bind, Except.bind, eqCatch, pure, Except.pure]
+  · obtain ⟨⟨o1, v1, g1, e1, t1⟩, ⟨o2, v2, g2, e2, t2⟩, ⟨o3, v3, g3, e3, t3⟩,
+      ⟨o4, v4, g4, e4, t4⟩, -⟩ := h
+    refine ⟨fun e hc => ?_, fun c hc => ⟨?_, fun h5 => ?_⟩⟩
+    · simp_all [specEq, andChain, eqAttr, bind, Except.bind, eqCatch]
+    · refine ⟨fun e he => ?_, fun o e ho he => ?_, fun o v ho hv ht => ?_,
+        fun _ o v e ho hv ht => ?_⟩
+      all_goals simp_all [specEq, andChain, eqAttr, bind, Except.bind, eqCatch, pure, Except.pure]
+    · simp only [AllTrue] at h5
+      obtain ⟨⟨o5, v5, g5, e5, t5⟩, -⟩ := h5
+      refine ⟨fun e he => ?_, fun o e ho he => ?_, fun o v ho hv _ => ?_, fun hl => ?_⟩
+      all_goals first
+        | cases hl
+        | simp_all [specEq, andChain, eqAttr, bind, Except.bind, eqCatch, pure, Except.pure]
 
 end PyLean.ImportSys.Spec
