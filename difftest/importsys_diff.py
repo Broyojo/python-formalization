@@ -229,7 +229,7 @@ def run_deadlock(case):
     return {"ok": [res, sorted(seen)]}
 
 
-SPEC_FNS = {"msinit", "mrfs", "modrepr", "builtin", "frozen", "speceq"}
+SPEC_FNS = {"msinit", "mrfs", "modrepr", "builtin", "frozen", "speceq", "objname", "verbose"}
 
 
 def run_python(case):
@@ -444,7 +444,51 @@ def run_spec(case):
         return py_res(lambda: enc_t(getattr(bi, op)(x)))
     if fn == "frozen":
         return py_res(lambda: enc_t(_bs.FrozenImporter.get_source(mk_t(case["x"]))))
+    if fn == "objname":
+        return py_res(lambda: enc_t(_bs._object_name(mk_t(case["x"]))))
+    if fn == "verbose":
+        return run_verbose(case)
     raise ValueError(fn)
+
+
+class _FakeErr:
+    def __init__(self, mode):
+        self.mode, self.w = mode, []
+
+    def write(self, t):
+        if (self.mode == "t" and t != "\n") or (self.mode == "nl" and t == "\n"):
+            raise ValueError("boom-write")
+        self.w.append(t)
+
+
+def run_verbose(case):
+    err = _FakeErr(case["wmode"])
+    fake = types.SimpleNamespace(flags=types.SimpleNamespace(verbose=case["verbose"]), stderr=err)
+    saved = _bs.sys
+    _bs.sys = fake
+    try:
+        _bs._verbose_message(case["message"], *case["args"], verbosity=case["verbosity"])
+        return {"w": err.w, "ok": None}
+    except Exception as e:  # noqa: BLE001
+        return {"w": err.w, "exc": type(e).__name__, "msg": str(e)}
+    finally:
+        _bs.sys = saved
+
+
+VERBOSE_MSGS = ["", "#", "# x", "#x {}", "import ", "import {}", "importx", "imports {}", "x",
+                "{}", "{} {}", "a{}b{}c", " #x", "import", "Import x", "{}{}{}"]
+
+
+def gen_misc(rng):
+    if rng.random() < 0.5:
+        r = rng.random()
+        x = (g_t(rng) if r < 0.5 else {"weq": rng.choice(WEQ_KINDS)} if r < 0.6
+             else {"ns": [["__qualname__", g_t(rng, 1)]] + ([["a", 1]] if rng.random() < 0.3 else [])})
+        return {"mod": "importsys", "fn": "objname", "x": x}
+    return {"mod": "importsys", "fn": "verbose", "verbose": rng.choice([0, 1, 2, 3, -1]),
+            "verbosity": rng.choice([0, 1, 1, 2, 3, -1]), "message": rng.choice(VERBOSE_MSGS),
+            "args": [rng.choice(["#a", "import y", "", "q", "{}"]) for _ in range(rng.randint(0, 3))],
+            "wmode": rng.choice(["ok", "ok", "ok", "t", "nl"])}
 
 
 SPEC_STRS = ["a", "a.b", "a.b.c", "", ".", "p.", "it's", 'q"x', "t\tb", "n\nl", "x\\y", "sys",
@@ -546,6 +590,8 @@ def gen_speceq(rng):
 def gen_spec(rng):
     if rng.random() < 0.25:
         return gen_speceq(rng)
+    if rng.random() < 0.2:
+        return gen_misc(rng)
     fn = rng.choice(["msinit", "msinit", "mrfs", "modrepr", "modrepr", "builtin", "builtin",
                      "frozen"])
     if fn == "msinit":

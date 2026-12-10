@@ -152,6 +152,18 @@ def entries : List Entry := [
     source := "Lib/importlib/_bootstrap.py:630-635"
     status := .proven, prop := ``Spec.SpecParentAny, thm := some ``Spec.specParentAny_proven
     notes := "Wrong-function test: `name if smsl == [] else name.rpartition('.')[0]` fails the first clause for a non-empty list; partitioning at the first '.' fails the last-dot clause ('.' not in q); always returning the name fails it for 'a.b'. Checked on 3.15.2: parent of a spec with submodule_search_locations ['x'] or a tuple is its name; 'a.b.c' gives 'a.b', 'abc' gives ''." },
+  { id := "importsys-object-name", pyFile := "Lib/importlib/_bootstrap.py"
+    pyFns := ["_object_name"]
+    statement := "For any object and attribute behaviour: _object_name(obj) is obj.__qualname__ when it can be read, type(obj).__qualname__ when reading it raises AttributeError, and any other exception propagates."
+    source := "Lib/importlib/_bootstrap.py:23-27"
+    status := .proven, prop := ``Spec.ObjectNameRules, thm := some ``Spec.objectNameRules_proven
+    notes := "Wrong-function test: always returning type(obj).__qualname__ fails the first clause; catching every exception fails the third. Difftest objname on 3.15.2 (None, ints, strs, lists, Boom, WEq, SimpleNamespace with a __qualname__ attribute)." },
+  { id := "importsys-verbose-message", pyFile := "Lib/importlib/_bootstrap.py"
+    pyFns := ["_verbose_message"]
+    statement := "For a str message, any verbose/verbosity ints, any str.format outcome and any sys.stderr.write: below the level nothing is formatted or written; otherwise the template (the message, with '# ' in front unless it starts with '#' or 'import ') is formatted, a format error propagating with nothing written, then the text and '\\n' are written by two write calls, a failing write ending it."
+    source := "Lib/importlib/_bootstrap.py:494-499"
+    status := .proven, prop := ``Spec.VerboseMessageRules, thm := some ``Spec.verboseMessageRules_proven
+    notes := "Scope: message is a str (every caller passes a literal). Wrong-function test: formatting before the prefix check (template '{}' with argument '#a' must print '# #a'), '>' for '>=', or one write of text + '\\n' fails. Difftest verbose on 3.15.2 with a fake sys (flags.verbose, a stderr whose write can raise) and templates with '{}' (IndexError when arguments run out)." },
   { id := "importsys-spec-eq", pyFile := "Lib/importlib/_bootstrap.py"
     pyFns := ["ModuleSpec.__eq__"]
     statement := "For any object type, ==, bool(), attributes of other and outcome of the cached property, at each of the six comparisons (name, loader, origin, submodule_search_locations, cached, has_location, in that order) once the earlier ones are true: other's attribute raising, == raising, or bool() of a non-last result raising gives NotImplemented for an AttributeError and propagates otherwise; a false result is returned as is (later attributes, self.cached included, never read); the last comparison's value is returned as is; self.cached raising after four true comparisons ends it the same way."

@@ -310,7 +310,7 @@ def runDeadlock (j : Json) : Except String Json := do
 def run (fn : String) (j : Json) : Except String Json := do
   if fn == "deadlock" then return ← runDeadlock j
   if fn == "locks" || fn == "wvd" then return ← Locks.runLocks fn j
-  if ["msinit", "mrfs", "modrepr", "builtin", "frozen", "speceq"].contains fn then return ← Spec.runSpec fn j
+  if ["msinit", "mrfs", "modrepr", "builtin", "frozen", "speceq", "objname", "verbose"].contains fn then return ← Spec.runSpec fn j
   if ["pack", "unpack", "classify", "vts", "vhash", "tspyc", "hashpyc", "compile"].contains fn then
     return ← Pyc.runPyc fn j
   if ["cfs", "sfc", "getsrc", "getcached", "speccached"].contains fn then

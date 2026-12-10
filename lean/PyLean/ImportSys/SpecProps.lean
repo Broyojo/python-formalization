@@ -414,4 +414,54 @@ theorem requiresFrozenRules_proven : RequiresFrozenRules := by
   · simp [frozenGetSource, requiresFrozen, h, hs, notModule]
   · simp [frozenGetSource, requiresFrozen, h, hs, pure, Except.pure]
 
+/-- `_object_name(obj)`, `Lib/importlib/_bootstrap.py:23-27`, for any object and any attribute
+behaviour: `obj.__qualname__` when it can be read, `type(obj).__qualname__` when reading it raises
+an `AttributeError`, and any other exception propagates. -/
+def ObjectNameRules : Prop :=
+  ∀ (α : Type) (O : Ops α) (typeQual : α → String) (obj : α),
+    (∀ v, O.getattr obj "__qualname__" = .ok v → objectName O typeQual obj = .ok v) ∧
+    (∀ e, O.getattr obj "__qualname__" = .error e → e.cls = "AttributeError" →
+      objectName O typeQual obj = .ok (O.ofStr (typeQual obj))) ∧
+    (∀ e, O.getattr obj "__qualname__" = .error e → e.cls ≠ "AttributeError" →
+      objectName O typeQual obj = .error e)
+
+theorem objectNameRules_proven : ObjectNameRules := by
+  intro α O typeQual obj
+  refine ⟨fun v h => ?_, fun e h hc => ?_, fun e h hc => ?_⟩
+  · simp [objectName, h, pure, Except.pure]
+  · simp [objectName, h, hc, pure, Except.pure]
+  · simp [objectName, h, hc, throw, throwThe, MonadExceptOf.throw]
+
+/-- `_verbose_message(message, *args, verbosity=1)`, `Lib/importlib/_bootstrap.py:494-499`, for
+any `str` message, verbosity levels, `str.format` outcome and `sys.stderr.write` behaviour:
+below the level nothing runs (no formatting, no write); otherwise the template is the message,
+with `'# '` in front unless it starts with `'#'` or `'import '`, and it is that template (not the
+formatted text) that is checked and formatted; a formatting error writes nothing and propagates;
+then the text and `'\n'` are written in two calls, a failing write ending it. -/
+def VerboseMessageRules : Prop :=
+  ∀ (verbose verbosity : Int) (fmt : String → PyE String) (write : String → PyE Unit)
+    (message : String),
+    (verbose < verbosity → verboseMessage verbose verbosity fmt write message = ([], .ok ())) ∧
+    (verbosity ≤ verbose →
+      let tmpl := if message.startsWith "#" || message.startsWith "import " then message
+        else "# " ++ message
+      (∀ e, fmt tmpl = .error e → verboseMessage verbose verbosity fmt write message = ([], .error e)) ∧
+      ∀ t, fmt tmpl = .ok t →
+        (∀ e, write t = .error e → verboseMessage verbose verbosity fmt write message = ([], .error e)) ∧
+        (write t = .ok () → ∀ e, write "\n" = .error e →
+          verboseMessage verbose verbosity fmt write message = ([t], .error e)) ∧
+        (write t = .ok () → write "\n" = .ok () →
+          verboseMessage verbose verbosity fmt write message = ([t, "\n"], .ok ())))
+
+theorem verboseMessageRules_proven : VerboseMessageRules := by
+  intro verbose verbosity fmt write message
+  refine ⟨fun h => ?_, fun h => ⟨fun e he => ?_, fun t ht => ⟨fun e hw => ?_, fun hw e hn => ?_,
+    fun hw hn => ?_⟩⟩⟩
+  · simp [verboseMessage, Int.not_le.mpr h]
+  · simp only [verboseMessage, if_pos h, he]
+  · simp only [verboseMessage, if_pos h, ht, hw]
+  · simp only [verboseMessage, if_pos h, ht, hw, hn]
+  · simp only [verboseMessage, if_pos h, ht, hw, hn]
+
+
 end PyLean.ImportSys.Spec

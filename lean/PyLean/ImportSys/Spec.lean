@@ -285,6 +285,37 @@ def requiresFrozen (isFrozen : String → Bool) (fxn : α → PyE β) (fullname 
 def frozenGetSource (isFrozen : String → Bool) : α → PyE α :=
   requiresFrozen O isFrozen fun _ => pure O.none
 
+/-! ### `_object_name` and `_verbose_message` -/
+
+/-- `_object_name(obj)`, `Lib/importlib/_bootstrap.py:23-27`: `obj.__qualname__`, or on an
+`AttributeError` `type(obj).__qualname__` (`typeQual obj`; reading it from a type does not
+raise); any other exception propagates. -/
+def objectName (typeQual : α → String) (obj : α) : PyE α :=
+  match O.getattr obj "__qualname__" with
+  | .ok v => pure v
+  | .error e => if e.cls = "AttributeError" then pure (O.ofStr (typeQual obj)) else throw e
+
+/-- `_verbose_message(message, *args, verbosity=1)`, `:494-499`, for a `str` message (every
+caller passes a literal): when `sys.flags.verbose >= verbosity`, a message not starting with `'#'`
+or `'import '` gets `'# '` in front, then `message.format(*args)` (`fmt`, fallible) is printed to
+`sys.stderr`: `print` calls `write(text)` then `write('\n')` (`write`, fallible). Returns the
+strings written and the outcome. -/
+def verboseMessage (verbose verbosity : Int) (fmt : String → PyE String)
+    (write : String → PyE Unit) (message : String) : List String × PyE Unit :=
+  if verbose ≥ verbosity then
+    let message :=
+      if message.startsWith "#" || message.startsWith "import " then message else "# " ++ message
+    match fmt message with
+    | .error e => ([], .error e)
+    | .ok t =>
+      match write t with
+      | .error e => ([], .error e)
+      | .ok () =>
+        match write "\n" with
+        | .error e => ([t], .error e)
+        | .ok () => ([t, "\n"], .ok ())
+  else ([], .ok ())
+
 end
 
 end PyLean.ImportSys.Spec

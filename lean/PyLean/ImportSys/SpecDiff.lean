@@ -186,6 +186,15 @@ def teq : EqOps TObj :=
   { eq := eqT, truthy := TObj.truthy, getattr := TObj.getattr, notImplemented := .notimpl,
     ofBool := .bool }
 
+/-- `template.format(*args)` for the difftest's templates, whose only braces are `{}` pairs. -/
+def fmtBraces (n : Nat) (xs : List String) : List Char → PyE String
+  | '{' :: '}' :: rest => match xs with
+    | a :: xs' => do let r ← fmtBraces (n + 1) xs' rest; pure (a ++ r)
+    | [] => throw (Exc.mk "IndexError"
+        s!"Replacement index {n} out of range for positional args tuple" none)
+  | c :: rest => do let r ← fmtBraces n xs rest; pure (String.singleton c ++ r)
+  | [] => pure ""
+
 def runSpec (fn : String) (j : Json) : Except String Json := do
   let O := tops
   match fn with
@@ -239,6 +248,27 @@ def runSpec (fn : String) (j : Json) : Except String Json := do
     let fs ← (← (← j.getObjVal? "frozen").getArr?).toList.mapM (·.getStr?)
     let x ← getT (← j.getObjVal? "x")
     return (encR encT (frozenGetSource O (fun s => fs.contains s) x))
+  | "objname" =>
+    -- `type(x).__qualname__` of the test objects.
+    let tq : TObj → String := fun
+      | .none => "NoneType" | .bool _ => "bool" | .int _ => "int" | .str _ => "str"
+      | .list _ => "list" | .boom => "Boom" | .ns _ => "SimpleNamespace" | .weq _ => "WEq"
+      | o => o.tpName
+    return encR encT (objectName O tq (← getT (← j.getObjVal? "x")))
+  | "verbose" =>
+    let v ← (← j.getObjVal? "verbose").getInt?
+    let lvl ← (← j.getObjVal? "verbosity").getInt?
+    let msg ← (← j.getObjVal? "message").getStr?
+    let args ← (← (← j.getObjVal? "args").getArr?).toList.mapM (·.getStr?)
+    let wmode ← (← j.getObjVal? "wmode").getStr?
+    let write : String → PyE Unit := fun t =>
+      if (wmode == "t" && t != "\n") || (wmode == "nl" && t == "\n") then
+        throw (.valueError "boom-write")
+      else pure ()
+    let (ws, r) := verboseMessage v lvl (fun m => fmtBraces 0 args m.toList) write msg
+    return Json.mkObj ([("w", toJson ws)] ++ match r with
+      | .ok () => [("ok", Json.null)]
+      | .error e => [("exc", toJson e.cls), ("msg", toJson e.msg)])
   | o => throw s!"unknown fn {o}"
 
 end PyLean.ImportSys.Spec
