@@ -24,6 +24,7 @@ import types
 import warnings
 
 from common import main
+from importsys_ext import EXT_FNS, gen_ext, run_ext
 
 import importlib._bootstrap as _bs
 from importlib._bootstrap_external import NamespaceLoader as _NSLOADER
@@ -234,6 +235,8 @@ SPEC_FNS = {"msinit", "mrfs", "modrepr", "builtin", "frozen", "speceq", "objname
 
 
 def run_python(case):
+    if case["fn"] in EXT_FNS:
+        return run_ext(case)
     if case["fn"] == "deadlock":
         return run_deadlock(case)
     if case["fn"] == "locks":
@@ -2361,6 +2364,8 @@ def gen_boot(rng):
 
 
 def gen_case(rng):
+    if rng.random() < 0.4:
+        return gen_ext(rng)
     if rng.random() < 0.25:
         return gen_boot(rng)
     r = rng.random()
