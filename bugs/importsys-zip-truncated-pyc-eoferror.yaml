@@ -1,0 +1,61 @@
+id: importsys-zip-truncated-pyc-eoferror
+title: "zipimport: a truncated .pyc in a zip raises EOFError instead of falling back to the .py"
+priority: P4
+kind: wrong-exception
+module: importsys
+files: [Lib/zipimport.py]
+functions: ["_get_module_code"]
+status: new
+summary: |
+  _get_module_code tries m.pyc before m.py and wraps _unmarshal_code in except ImportError
+  (Lib/zipimport.py:833-836), continuing with the next suffix on a rejection ("bad magic number
+  or non-matching mtime in byte code, try next", :838-840). _classify_pyc raises EOFError, not
+  ImportError, for a header shorter than 16 bytes, so a truncated m.pyc next to a good m.py makes
+  get_code, get_filename and 'import m' raise EOFError. SourceFileLoader handles the same
+  rejection by catching (ImportError, EOFError) around _classify_pyc and recompiling the source.
+likelihood: |
+  Low: a truncated .pyc (interrupted write, partial copy) inside an archive that also ships the
+  source.
+maybe_intended: |
+  Unlikely: the loop exists to fall back from bad bytecode to source, and importlib's own source
+  loader treats EOFError as such a rejection.
+reproducer: |
+  import importlib.util, os, sys, tempfile, zipfile, zipimport
+
+  with tempfile.TemporaryDirectory() as d:
+      p = os.path.join(d, 'a.zip')
+      with zipfile.ZipFile(p, 'w') as z:
+          z.writestr('m.pyc', importlib.util.MAGIC_NUMBER + b'\0\0')  # truncated header
+          z.writestr('m.py', 'x = 1\n')
+      zi = zipimport.zipimporter(p)
+      try:
+          print('get_code:', zi.get_code('m'))
+      except EOFError as e:
+          print('get_code: EOFError:', e)
+          print('REPRODUCED importsys-zip-truncated-pyc-eoferror')
+      sys.path.insert(0, p)
+      try:
+          import m
+          print('import m: x =', m.x)
+      except Exception as e:
+          print('import m: %s: %s' % (type(e).__name__, e))
+expected: |
+  get_code returns m.py's code; import m gives x = 1 (as for a directory with the same files).
+observed: |
+  python3 3.15.2: get_code: EOFError: reached EOF while reading pyc header of 'm'; import m: EOFError. REPRODUCED.
+  main (vendor/cpython-main/python.exe, 3.16.0a2+dev): identical. REPRODUCED.
+promised_by: |
+  The fallback comment at Lib/zipimport.py:838-840; consistency with
+  SourceLoader.get_code (Lib/importlib/_bootstrap_external.py, except (ImportError, EOFError)).
+cause: |
+  Lib/zipimport.py:833-836 catch only ImportError; _classify_pyc raises EOFError for a short
+  header (Lib/importlib/_bootstrap_external.py, _classify_pyc).
+possible_fix: |
+  except (ImportError, EOFError) as exc: import_error = exc (or treat EOFError as a stale pyc).
+duplicates:
+  issues: []
+  queries: ['gh search issues --repo python/cpython zipimport EOFError (none relevant)', 'gh search issues --repo python/cpython zipimport truncated pyc (120932, 63627, 81568, 47330, 85433, 85366, 85924; none is this)']
+  bugforge: "README has no zipimport entries"
+lean:
+  property: PyLean.ImportSys.Zip.PycRejectSkipped
+  theorem: PyLean.ImportSys.Zip.pycRejectSkipped_refuted

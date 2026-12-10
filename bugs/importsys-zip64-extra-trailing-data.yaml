@@ -1,0 +1,76 @@
+id: importsys-zip64-extra-trailing-data
+title: "zipimport: a zip64 extra field followed by a file comment or another extra block is rejected as 'can't read header extra'"
+priority: P3
+kind: wrong-exception
+module: importsys
+files: [Lib/zipimport.py]
+functions: ["_read_directory"]
+status: new
+summary: |
+  _read_directory reads the extra field and the file comment of a central-directory record as
+  one buffer (extra_data_len = header_size - name_size, Lib/zipimport.py:421-422, where
+  header_size includes comment_size). When it finds the zip64 block (tag 1) it sizes the value
+  list from everything left in that buffer, not from the block's own size field:
+  (len(extra_data) - 4) % 8 must be 0 and (len(extra_data) - 4) // 8 at most 3 (:463-467). So
+  any data after the zip64 block (a file comment, or a further extra block, such as a timestamp
+  block placed after it) makes zipimport raise ZipImportError("can't read
+  header extra: ..."), and the archive cannot be imported from, although zipfile reads it. With
+  8-byte-aligned trailing data the extra bytes are instead unpacked as further values (up to 3).
+likelihood: |
+  Low to moderate: needs a member over 4 GiB or a writer that always emits zip64 extras (some
+  tools do for streaming), plus a per-file comment or a later extra block. The archive is valid
+  per APPNOTE and readable with zipfile.
+maybe_intended: |
+  No: the loop already reads tag and size of each block and steps over other blocks by size; the
+  zip64 branch alone ignores size.
+reproducer: |
+  import os, struct, tempfile, zipfile, zipimport, zlib
+
+  def archive(comment):
+      src, name = b'x = 1\n', b'm.py'
+      crc = zlib.crc32(src)
+      local = struct.pack('<4s5H3L2H', b'PK\x03\x04', 45, 0, 0, 0, 33, crc, len(src), len(src),
+                          len(name), 0) + name + src
+      extra = struct.pack('<HHQ', 1, 8, len(src))  # zip64 block: uncompressed size
+      cd = struct.pack('<4s6H3L5H2L', b'PK\x01\x02', 45, 45, 0, 0, 0, 33, crc, len(src),
+                       0xFFFFFFFF, len(name), len(extra), len(comment), 0, 0, 0, 0)
+      cd += name + extra + comment
+      return local + cd + struct.pack('<4s4H2LH', b'PK\x05\x06', 0, 0, 1, 1, len(cd), len(local), 0)
+
+  with tempfile.TemporaryDirectory() as d:
+      out = {}
+      for comment in (b'', b'cm'):
+          p = os.path.join(d, 'a%d.zip' % len(comment))
+          with open(p, 'wb') as f:
+              f.write(archive(comment))
+          zf = zipfile.ZipFile(p).read('m.py')
+          try:
+              r = zipimport.zipimporter(p).get_source('m')
+          except Exception as e:
+              r = '%s: %s' % (type(e).__name__, e)
+          print('comment=%r zipfile=%r zipimport=%r' % (comment, zf, r))
+          out[comment] = r
+      if out[b''] == 'x = 1\n' and str(out[b'cm']).startswith('ZipImportError'):
+          print('REPRODUCED importsys-zip64-extra-trailing-data')
+expected: |
+  get_source('m') == 'x = 1\n' for both archives (zipfile reads both).
+observed: |
+  python3 3.15.2: without the comment 'x = 1\n'; with the comment ZipImportError: can't read header extra. REPRODUCED.
+  main (vendor/cpython-main/python.exe, 3.16.0a2+dev): identical. REPRODUCED.
+promised_by: |
+  APPNOTE.TXT 4.5.1 (the extra field is a sequence of self-sized header/data blocks) and 4.3.12
+  (file comment is a separate field); zipimport docs: imports from ZIP archives, including zip64.
+cause: |
+  Lib/zipimport.py:421-422 reads extra field and comment together; :463-467 count values from
+  len(extra_data) instead of the block's size (read at :458).
+possible_fix: |
+  Use the block: block = extra_data[4:4+size]; require size % 8 == 0 and size // 8 <= 3; unpack
+  from block. Optionally read extra_size bytes and skip comment_size separately.
+duplicates:
+  issues:
+    - {number: 118107, state: closed, relation: "related: added zip64 support to zipimport; not this defect"}
+  queries: ['gh search issues --repo python/cpython zipimport zip64 (73199, 113931, 95706, 120560, 77140, 58883, 64082, 43003; none is this)', 'gh search issues --repo python/cpython zipimport extra field (none)', 'gh search issues --repo python/cpython zipimport "header extra" (none)', 'gh search issues --repo python/cpython zipimport comment zip64 (64082, 75074, 70227; none is this)', 'gh search prs --repo python/cpython zipimport zip64 (4023, 120564, 94146, 118108)']
+  bugforge: "README has no zipimport entries"
+lean:
+  property: PyLean.ImportSys.Zip.Zip64ExtraLocal
+  theorem: PyLean.ImportSys.Zip.zip64ExtraLocal_refuted

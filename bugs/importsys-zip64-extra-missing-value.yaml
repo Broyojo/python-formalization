@@ -1,0 +1,72 @@
+id: importsys-zip64-extra-missing-value
+title: "zipimport: a zip64 extra with fewer values than 0xFFFFFFFF fields raises IndexError instead of ZipImportError"
+priority: P4
+kind: wrong-exception
+module: importsys
+files: [Lib/zipimport.py]
+functions: ["_read_directory"]
+status: new
+summary: |
+  When a central-directory size or offset is 0xFFFFFFFF, _read_directory pops the replacement
+  from the zip64 block's values (Lib/zipimport.py:475-480: file_size = values.pop(0), ...). It
+  checks that there are at most 3 values (:465-467) but not that there are enough for the
+  0xFFFFFFFF fields, so a zip64 block with too few values raises IndexError('pop from empty
+  list'). The other malformations are reported as ZipImportError (EOFError for a truncated
+  central-directory header), and zipimporter._get_files catches ZipImportError (:223); this
+  IndexError escapes zipimporter() and _get_files instead. zipfile reports the
+  same archive as BadZipFile('Corrupt zip64 extra field. File size not found.').
+likelihood: |
+  Low: needs a corrupt or hand-made archive. It matters for code that guards zipimport with
+  except ZipImportError, as _get_files does.
+maybe_intended: |
+  No: the module raises ZipImportError for the other malformed zip64 fields (:460-467).
+reproducer: |
+  import os, struct, tempfile, zipfile, zipimport, zlib
+
+  src, name = b'x = 1\n', b'm.py'
+  crc = zlib.crc32(src)
+  local = struct.pack('<4s5H3L2H', b'PK\x03\x04', 20, 0, 0, 0, 33, crc, len(src), len(src),
+                      len(name), 0) + name + src
+  extra = struct.pack('<HH', 1, 0)  # zip64 block with no value
+  cd = struct.pack('<4s6H3L5H2L', b'PK\x01\x02', 45, 45, 0, 0, 0, 33, crc, len(src),
+                   0xFFFFFFFF, len(name), len(extra), 0, 0, 0, 0, 0) + name + extra
+  data = local + cd + struct.pack('<4s4H2LH', b'PK\x05\x06', 0, 0, 1, 1, len(cd), len(local), 0)
+
+  with tempfile.TemporaryDirectory() as d:
+      p = os.path.join(d, 'a.zip')
+      with open(p, 'wb') as f:
+          f.write(data)
+      try:
+          zipfile.ZipFile(p)
+          print('zipfile: opened')
+      except Exception as e:
+          print('zipfile: %s: %s' % (type(e).__name__, e))
+      try:
+          zipimport.zipimporter(p)
+          print('zipimport: opened')
+      except IndexError as e:
+          print('zipimport: IndexError:', e)
+          print('REPRODUCED importsys-zip64-extra-missing-value')
+      except Exception as e:
+          print('zipimport: %s: %s' % (type(e).__name__, e))
+expected: |
+  ZipImportError (e.g. "can't read header extra: ...").
+observed: |
+  python3 3.15.2: zipfile BadZipFile: Corrupt zip64 extra field. File size not found.; zipimport IndexError: pop from empty list. REPRODUCED.
+  main (vendor/cpython-main/python.exe, 3.16.0a2+dev): identical. REPRODUCED.
+promised_by: |
+  Module convention (every malformed-archive check raises ZipImportError) and _get_files'
+  except ZipImportError (:223).
+cause: |
+  Lib/zipimport.py:475-480 pop without checking len(values) against the number of 0xFFFFFFFF
+  fields.
+possible_fix: |
+  Before popping, count the fields equal to MAX_UINT32 and raise ZipImportError("can't read
+  header extra: ...") when values is shorter.
+duplicates:
+  issues: []
+  queries: ['gh search issues --repo python/cpython zipimport IndexError (none relevant)', 'gh search issues --repo python/cpython zipimport pop empty list (151763, 134082, 139588, 130328, 89346; 89346 is a missing-archive KeyError, not this)', 'gh search issues --repo python/cpython zipimport zip64 (73199, 113931, 95706, 120560, 77140, 58883, 64082, 43003; none is this)']
+  bugforge: "README has no zipimport entries"
+lean:
+  property: PyLean.ImportSys.Zip.ReadDirErrors
+  theorem: PyLean.ImportSys.Zip.readDirErrors_refuted

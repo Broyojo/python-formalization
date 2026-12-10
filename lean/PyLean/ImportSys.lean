@@ -23,6 +23,7 @@ import PyLean.ImportSys.LocksPins
 import PyLean.ImportSys.LocksExit
 import PyLean.ImportSys.ExtEntries
 import PyLean.ImportSys.UtilEntries
+import PyLean.ImportSys.ZipEntries
 
 /-!
 The import system, CPython 3.15.2: `Lib/importlib/_bootstrap.py` (name resolution, `_find_spec`,
@@ -428,6 +429,6 @@ def entries : List Entry := [
     source := "Lib/importlib/_bootstrap.py:413-424, 429-463, 877-887"
     status := .proven, prop := ``Spec.LoadRules, thm := some ``Spec.loadRules_proven
     notes := "The lock is Locks.withModuleLock (importsys-module-lock-manager); _load_unlocked is a parameter (its model, importsys-load-unlocked-cleanup, is over the heap model). Names are compared as their keys. Wrong-function test: calling _load_unlocked without the lock fails the held-lock and deadlock clauses; skipping the spec.name read fails the first clause. Difftest load on 3.15.2 with _bootstrap._load_unlocked replaced by a function that checks the lock is owned once by this thread and returns or raises: str, int, unhashable and missing names; the _module_locks entry is gone afterwards." }
-] ++ extEntries ++ utilEntries
+] ++ extEntries ++ utilEntries ++ Zip.zipEntries
 
 end PyLean.ImportSys

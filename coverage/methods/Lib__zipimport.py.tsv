@@ -1,28 +1,28 @@
 file	line	endline	name	signature	status	entry	note
-Lib/zipimport.py	62	95	zipimporter.__init__	__init__(self, path)	todo		
-Lib/zipimport.py	98	123	zipimporter.find_spec	find_spec(self, fullname, target=None)	todo		
-Lib/zipimport.py	125	132	zipimporter.get_code	get_code(self, fullname)	todo		
-Lib/zipimport.py	135	154	zipimporter.get_data	get_data(self, pathname)	todo		
-Lib/zipimport.py	158	168	zipimporter.get_filename	get_filename(self, fullname)	todo		changed-in-3.15:
-Lib/zipimport.py	171	193	zipimporter.get_source	get_source(self, fullname)	todo		
-Lib/zipimport.py	197	206	zipimporter.is_package	is_package(self, fullname)	todo		
-Lib/zipimport.py	209	213	zipimporter.get_resource_reader	get_resource_reader(self, fullname)	todo		
-Lib/zipimport.py	216	226	zipimporter._get_files	_get_files(self)	todo		
-Lib/zipimport.py	229	231	zipimporter.invalidate_caches	invalidate_caches(self)	todo		
+Lib/zipimport.py	62	95	zipimporter.__init__	__init__(self, path)	modelled	importsys-zip-init	
+Lib/zipimport.py	98	123	zipimporter.find_spec	find_spec(self, fullname, target=None)	modelled	importsys-zip-find-spec	
+Lib/zipimport.py	125	132	zipimporter.get_code	get_code(self, fullname)	modelled	importsys-zip-module-code	
+Lib/zipimport.py	135	154	zipimporter.get_data	get_data(self, pathname)	modelled	importsys-zip-get-data	
+Lib/zipimport.py	158	168	zipimporter.get_filename	get_filename(self, fullname)	modelled	importsys-zip-module-code	
+Lib/zipimport.py	171	193	zipimporter.get_source	get_source(self, fullname)	modelled	importsys-zip-get-source	
+Lib/zipimport.py	197	206	zipimporter.is_package	is_package(self, fullname)	modelled	importsys-zip-module-info	
+Lib/zipimport.py	209	213	zipimporter.get_resource_reader	get_resource_reader(self, fullname)	modelled	importsys-zip-find-spec	
+Lib/zipimport.py	216	226	zipimporter._get_files	_get_files(self)	modelled	importsys-zip-get-files	
+Lib/zipimport.py	229	231	zipimporter.invalidate_caches	invalidate_caches(self)	modelled	importsys-zip-get-files	
 Lib/zipimport.py	234	235	zipimporter.__repr__	__repr__(self)	todo		
-Lib/zipimport.py	252	253	_get_module_path	_get_module_path(self, fullname)	todo		
-Lib/zipimport.py	256	262	_is_dir	_is_dir(self, path)	todo		
-Lib/zipimport.py	265	271	_get_module_info	_get_module_info(self, fullname)	todo		
-Lib/zipimport.py	296	523	_read_directory	_read_directory(archive)	todo		changed-in-3.15:
-Lib/zipimport.py	566	588	_get_zlib_decompress_func	_get_zlib_decompress_func()	todo		changed-in-3.15: new function
-Lib/zipimport.py	597	622	_get_zstd_decompressor_class	_get_zstd_decompressor_class()	todo		changed-in-3.15: new function
-Lib/zipimport.py	625	646	_zstd_decompress	_zstd_decompress(data)	todo		changed-in-3.15: new function
-Lib/zipimport.py	650	697	_get_data	_get_data(archive, toc_entry)	todo		changed-in-3.15:
-Lib/zipimport.py	703	705	_eq_mtime	_eq_mtime(t1, t2)	todo		
-Lib/zipimport.py	711	749	_unmarshal_code	_unmarshal_code(self, pathname, fullpath, fullname, data)	todo		
-Lib/zipimport.py	756	759	_normalize_line_endings	_normalize_line_endings(source)	todo		
-Lib/zipimport.py	763	765	_compile_source	_compile_source(pathname, source, module)	todo		changed-in-3.15:
-Lib/zipimport.py	769	777	_parse_dostime	_parse_dostime(d, t)	todo		
-Lib/zipimport.py	782	795	_get_mtime_and_size_of_source	_get_mtime_and_size_of_source(self, path)	todo		
-Lib/zipimport.py	801	811	_get_pyc_source	_get_pyc_source(self, path)	todo		
-Lib/zipimport.py	816	849	_get_module_code	_get_module_code(self, fullname, *, compile_source=True)	todo		changed-in-3.15:
+Lib/zipimport.py	252	253	_get_module_path	_get_module_path(self, fullname)	modelled	importsys-zip-module-info	
+Lib/zipimport.py	256	262	_is_dir	_is_dir(self, path)	modelled	importsys-zip-module-info	
+Lib/zipimport.py	265	271	_get_module_info	_get_module_info(self, fullname)	modelled	importsys-zip-module-info	
+Lib/zipimport.py	296	523	_read_directory	_read_directory(archive)	modelled	importsys-zip-read-directory,importsys-zip-read-directory-errors,importsys-zip64-extra-local	
+Lib/zipimport.py	566	588	_get_zlib_decompress_func	_get_zlib_decompress_func()	modelled	importsys-zip-get-data-internal	
+Lib/zipimport.py	597	622	_get_zstd_decompressor_class	_get_zstd_decompressor_class()	modelled	importsys-zip-get-data-internal	
+Lib/zipimport.py	625	646	_zstd_decompress	_zstd_decompress(data)	modelled	importsys-zip-get-data-internal	
+Lib/zipimport.py	650	697	_get_data	_get_data(archive, toc_entry)	modelled	importsys-zip-get-data-internal	
+Lib/zipimport.py	703	705	_eq_mtime	_eq_mtime(t1, t2)	modelled	importsys-zip-unmarshal-code	
+Lib/zipimport.py	711	749	_unmarshal_code	_unmarshal_code(self, pathname, fullpath, fullname, data)	modelled	importsys-zip-unmarshal-code	
+Lib/zipimport.py	756	759	_normalize_line_endings	_normalize_line_endings(source)	modelled	importsys-zip-module-code	
+Lib/zipimport.py	763	765	_compile_source	_compile_source(pathname, source, module)	modelled	importsys-zip-module-code	
+Lib/zipimport.py	769	777	_parse_dostime	_parse_dostime(d, t)	modelled	importsys-zip-unmarshal-code	
+Lib/zipimport.py	782	795	_get_mtime_and_size_of_source	_get_mtime_and_size_of_source(self, path)	modelled	importsys-zip-unmarshal-code	
+Lib/zipimport.py	801	811	_get_pyc_source	_get_pyc_source(self, path)	modelled	importsys-zip-unmarshal-code	
+Lib/zipimport.py	816	849	_get_module_code	_get_module_code(self, fullname, *, compile_source=True)	modelled	importsys-zip-module-code,importsys-zip-pyc-reject-skipped	
