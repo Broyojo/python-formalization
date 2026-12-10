@@ -152,10 +152,11 @@ def runLoad (fn : String) (j : Json) : Except String Json := do
   match fn with
   | "checkname" =>
     let sn ← getOutcome getV (← f "name")
+    let sn2 ← getOutcome getV (← f "name2")
     let sp ← getStrOut (← f "path")
     let arg ← f "arg"
     let name ← if arg.isNull then pure none else some <$> arg.getStr?
-    return encN toJson (getFilename sn sp name)
+    return encN toJson (getFilename sn sn2 sp name)
   | "lbispkg" =>
     let g ← getOutcome getU (← f "fn_ret")
     return encR toJson (lbIsPackage g (← getU (← f "fullname")))
@@ -225,9 +226,22 @@ def runLoad (fn : String) (j : Json) : Except String Json := do
     return encN (fun | .code fnm => toJson fnm | .other tp => toJson tp)
       (slessGetCode g (fun _ => d) loads (← (← f "fullname").getStr?))
   | "fleq" =>
-    let a := flInit (← (← f "c1").getNat?) (← getV (← f "n1")) (← getV (← f "p1"))
-    let b := flInit (← (← f "c2").getNat?) (← getV (← f "n2")) (← getV (← f "p2"))
-    return encR toJson (.ok (flEq a b) : PyE Bool)
+    -- each loader: `__init__` on a fresh instance, extra attribute stores, and for the first
+    -- optionally `__init__` run again on it
+    let xs (key : String) : Except String (List (String × Val)) := do
+      (← (← f key).getArr?).toList.mapM fun kv => do
+        let a ← kv.getArr?
+        pure ((← (a.getD 0 .null).getStr?), ← getV (a.getD 1 .null))
+    let a := (← xs "x1").foldl (fun o (k, v) => setAttr o k v)
+      (flInit (← (← f "c1").getNat?) (← getV (← f "n1")) (← getV (← f "p1")))
+    let re ← f "re"
+    let a ← if re.isNull then pure a else do
+      let r ← re.getArr?
+      pure (flInitOn a (← getV (r.getD 0 .null)) (← getV (r.getD 1 .null)))
+    let b := (← xs "x2").foldl (fun o (k, v) => setAttr o k v)
+      (flInit (← (← f "c2").getNat?) (← getV (← f "n2")) (← getV (← f "p2")))
+    return Json.mkObj [("ok", Json.arr #[toJson (flEq a b),
+      Json.arr (a.dict.map fun (k, v) => Json.arr #[toJson k, toJson v.repr]).toArray])]
   | "getdata" =>
     -- the fake readers prefix the data with the branch and the argument they got
     let cls ← (← f "cls").getNat?
@@ -296,8 +310,24 @@ def getM (j : Json) : Except String (List (String × ModV)) := do
     let k ← (a.getD 0 .null).getStr?
     let v := a.getD 1 .null
     if v.isNull then pure (k, ModV.none) else
-      let p ← v.getObjVal? "path"
-      if p.isNull then pure (k, ModV.mod none) else pure (k, ModV.mod (some (← getPList p)))
+      match v.getObjVal? "nsid" with
+      | .ok i => pure (k, ModV.ns (← i.getNat?))
+      | .error _ =>
+        let p ← v.getObjVal? "path"
+        if p.isNull then pure (k, ModV.mod none) else pure (k, ModV.mod (some (← getPList p)))
+
+/-- A heap `NamespacePath`: `{name, path, last, le, finder}` (`finder` null: `_get_spec`). -/
+def getNP (j : Json) : Except String NP := do
+  let fj ← j.getObjVal? "finder"
+  pure { name := ← (← j.getObjVal? "name").getStr?, path := ← getPList (← j.getObjVal? "path"),
+         lastParent := ← getPList (← j.getObjVal? "last"), lastEpoch := ← (← j.getObjVal? "le").getNat?,
+         finder := ← if fj.isNull then pure none else some <$> fj.getNat? }
+
+/-- A `path` argument: a list, or `{"nsid": k}`. -/
+def getPathArg (j : Json) : Except String PathArg :=
+  match j.getObjVal? "nsid" with
+  | .ok i => do pure (.ns (← i.getNat?))
+  | .error _ => do pure (.list (← getPList j))
 
 def getSt (j : Json) : Except String St := do
   let hj ← j.getObjVal? "hooks"
@@ -307,8 +337,19 @@ def getSt (j : Json) : Except String St := do
     let a ← kv.getArr?
     let v := a.getD 1 .null
     pure ((← (a.getD 0 .null).getStr?), ← if v.isNull then pure none else some <$> v.getNat?)
+  let nps ← (← (← j.getObjVal? "nps").getArr?).toList.mapM fun kv => do
+    let a ← kv.getArr?
+    pure ((← (a.getD 0 .null).getNat?), ← getNP (a.getD 1 .null))
   pure { hooks, cache, modules := ← getM (← j.getObjVal? "mods"),
-         sysPath := ← getPList (← j.getObjVal? "syspath"), epoch := ← (← j.getObjVal? "epoch").getNat? }
+         sysPath := ← getPList (← j.getObjVal? "syspath"), epoch := ← (← j.getObjVal? "epoch").getNat?,
+         nps }
+
+/-- A scripted path finder: the script entry chosen by the parent path's length. -/
+def scriptPf (script : Array Json) : String → List PEntry → M (Option SpecR) := fun name pp s =>
+  let o := script.getD (pp.length % script.size) .null
+  match o.getObjVal? "bump" with
+  | .ok _ => (decSpec name ((o.getObjVal? "r").toOption.getD .null), { s with epoch := s.epoch + 1 })
+  | .error _ => (decSpec name o, s)
 
 def outM {α : Type} (r : PyE α) : M α := fun s => (r, s)
 
@@ -335,7 +376,13 @@ def getEnv (j : Json) : Except String Env := do
     else some (M.throw (match ij.getObjVal? "raise" with
       | .ok c => boomE (c.getStr?.toOption.getD "")
       | .error _ => harnessE))
-  pure { hook, findSpec, inval, getcwd := outM cwd, metaInval := outM metaO }
+  let warnErr := ((j.getObjVal? "warnerr").toOption.bind (·.getBool?.toOption)).getD false
+  let upf ← j.getObjVal? "upf"
+  let pathFinder : Nat → String → List PEntry → M (Option SpecR) := fun f =>
+    scriptPf (((upf.getObjVal? (toString f)).toOption.bind (·.getArr?.toOption)).getD #[.null])
+  pure { hook, findSpec, inval, getcwd := outM cwd, metaInval := outM metaO,
+         warn := fun msg => if warnErr then M.throw { cls := "ImportWarning", msg } else warnRecord msg,
+         pathFinder }
 
 def encSpecR (sp : SpecR) : Json :=
   Json.mkObj [("name", toJson sp.name), ("loader", match sp.loader with | some l => toJson l | none => .null),
@@ -355,14 +402,8 @@ def encFid : Option Nat → Json
   | some f => toJson f
   | none => .null
 
-/-- The `np` case's path finder: the script entry chosen by the parent path's length. -/
-def scriptPf (script : Array Json) : String → List PEntry → M (Option SpecR) := fun name pp s =>
-  let o := script.getD (pp.length % script.size) .null
-  match o.getObjVal? "bump" with
-  | .ok _ => (decSpec name ((o.getObjVal? "r").toOption.getD .null), { s with epoch := s.epoch + 1 })
-  | .error _ => (decSpec name o, s)
 
-def runNpOps (pf : String → List PEntry → M (Option SpecR)) :
+def runNpOps (E : Env) (pf : String → List PEntry → M (Option SpecR)) :
     List Json → St → NP → Except String (List Json × St × NP)
   | [], s, np => pure ([], s, np)
   | op :: ops, s, np => do
@@ -371,7 +412,7 @@ def runNpOps (pf : String → List PEntry → M (Option SpecR)) :
     let arg (i : Nat) := a.getD i .null
     let (r, s, np) : Json × St × NP ← match k with
       | "iter" | "len" | "contains" =>
-        let (res, s') := recalc pf np s
+        let (res, s') := recalc E pf np s
         match res with
         | .error e => pure (encN (fun (_ : Unit) => Json.null) (.error e), s', np)
         | .ok (p, np') =>
@@ -381,7 +422,7 @@ def runNpOps (pf : String → List PEntry → M (Option SpecR)) :
             let item ← getPE (arg 1)
             pure (Json.mkObj [("ok", toJson (p.contains item))], s', np')
       | "get" =>
-        let (res, s') := npGetitem pf np (← (arg 1).getInt?) s
+        let (res, s') := npGetitem E pf np (← (arg 1).getInt?) s
         match res with
         | .error e => pure (encN (fun (_ : Unit) => Json.null) (.error e), s', np)
         | .ok (v, np') => pure (encN encPE v, s', np')
@@ -397,11 +438,13 @@ def runNpOps (pf : String → List PEntry → M (Option SpecR)) :
         let v := arg 2
         let mods ← if v == toJson "del" then pure (s.modules.filter (·.1 != name))
           else if v.isNull then pure (dictSet s.modules name ModV.none)
-          else do pure (dictSet s.modules name (ModV.mod (some (← getPList v))))
+          else match v.getObjVal? "nsid" with
+            | .ok i => do pure (dictSet s.modules name (ModV.ns (← i.getNat?)))
+            | .error _ => do pure (dictSet s.modules name (ModV.mod (some (← getPList v))))
         pure (Json.mkObj [("ok", .null)], { s with modules := mods }, np)
       | "syspath" => pure (Json.mkObj [("ok", .null)], { s with sysPath := ← getPList (arg 1) }, np)
       | o => throw s!"unknown op {o}"
-    let (rs, s, np) ← runNpOps pf ops s np
+    let (rs, s, np) ← runNpOps E pf ops s np
     pure (r :: rs, s, np)
 
 def runPf (fn : String) (j : Json) : Except String Json := do
@@ -410,7 +453,7 @@ def runPf (fn : String) (j : Json) : Except String Json := do
   let (r, s) : Json × St ← match fn with
     | "pfind" =>
       let pj ← j.getObjVal? "path"
-      let path ← if pj.isNull then pure none else some <$> getPList pj
+      let path ← if pj.isNull then pure none else some <$> getPathArg pj
       let (r, s) := pfFindSpec E (← (← j.getObjVal? "fullname").getStr?) path s0
       pure (encN encFS r, s)
     | "phooks" =>
@@ -425,15 +468,16 @@ def runPf (fn : String) (j : Json) : Except String Json := do
     | "np" =>
       let pf := scriptPf (← (← j.getObjVal? "pf").getArr?)
       let name ← (← j.getObjVal? "name").getStr?
-      let (r, s) := npInit name (← getPList (← j.getObjVal? "path")) s0
+      let (r, s) := npInit E name (← getPList (← j.getObjVal? "path")) s0
       match r with
       | .error e => pure (encN (fun (_ : Unit) => Json.null) (.error e), s)
       | .ok np =>
-        let (outs, s, np) ← runNpOps pf (← (← j.getObjVal? "ops").getArr?).toList s np
+        let (outs, s, np) ← runNpOps E pf (← (← j.getObjVal? "ops").getArr?).toList s np
         pure (Json.mkObj [("ok", Json.arr #[Json.arr outs.toArray, encNP np])], s)
     | o => throw s!"unknown fn {o}"
   let cache := Json.arr (s.cache.map fun (k, v) => Json.arr #[toJson k, encFid v]).toArray
-  return Json.mkObj [("ok", Json.arr #[r, cache, toJson s.warns, toJson s.epoch])]
+  let heap := Json.arr (s.nps.map fun (k, np) => Json.arr #[toJson k, encNP np]).toArray
+  return Json.mkObj [("ok", Json.arr #[r, cache, toJson s.warns, toJson s.epoch, heap])]
 
 def pfFns : List String := ["pfind", "phooks", "pcache", "pinval", "np"]
 

@@ -198,7 +198,13 @@ def pyval(j):
 
 
 def attr_prop(key):
-    return property(lambda self: pyval(outcome(self._s[key])))
+    def get(self):
+        # the second read of `name` follows the script's "name2" (the _check_name message read)
+        n = self._reads.get(key, 0)
+        self._reads[key] = n + 1
+        k = key + "2" if n >= 1 and key + "2" in self._s else key
+        return pyval(outcome(self._s[k]))
+    return property(get)
 
 
 def mk_obj(base, script, **methods):
@@ -209,6 +215,7 @@ def mk_obj(base, script, **methods):
     cls = type("L", (base,), ns)
     o = object.__new__(cls)
     o._s = script
+    o._reads = {}
     return o
 
 
@@ -217,7 +224,7 @@ def run_load(case):
     s = case
     if fn == "checkname":
         base = _be.FileLoader if s["ext"] is False else _be.ExtensionFileLoader
-        o = mk_obj(base, {"name": s["name"], "path": s["path"]})
+        o = mk_obj(base, {"name": s["name"], "name2": s["name2"], "path": s["path"]})
         if s["arg"] is None and s["omit"]:
             return res_n(lambda: o.get_filename())
         return res_n(lambda: o.get_filename(s["arg"]))
@@ -292,8 +299,14 @@ def run_load(case):
         classes = [_be.FileLoader, _be.ExtensionFileLoader, _be.SourceFileLoader,
                    _be.SourcelessFileLoader]
         a = classes[s["c1"]](pyval(s["n1"]), pyval(s["p1"]))
+        for k, v in s["x1"]:
+            setattr(a, k, pyval(v))
+        if s["re"] is not None:
+            type(a).__init__(a, pyval(s["re"][0]), pyval(s["re"][1]))
         b = classes[s["c2"]](pyval(s["n2"]), pyval(s["p2"]))
-        return res(lambda: a == b)
+        for k, v in s["x2"]:
+            setattr(b, k, pyval(v))
+        return {"ok": [a == b, [[k, repr(v)] for k, v in vars(a).items()]]}
     if fn == "getdata":
         class CM:
             def __init__(self, tag):
@@ -402,6 +415,8 @@ def gen_load(rng):
     if fn == "checkname":
         c["ext"] = rng.random() < 0.5
         c["name"] = g_out(rng, rng.choice(VALS), 0.9, ["AttributeError", "ValueError"])
+        c["name2"] = (c["name"] if rng.random() < 0.5 else
+                      g_out(rng, rng.choice(VALS), 0.7, ["AttributeError", "ValueError"]))
         c["path"] = g_out(rng, rng.choice(["/a/b.py", "x", ""]), 0.9, ["AttributeError"])
         c["arg"] = rng.choice([None, None, "m", "a.b", "", "x", "0"])
         c["omit"] = rng.random() < 0.5
@@ -473,6 +488,10 @@ def gen_load(rng):
         c["n1"], c["p1"] = rng.choice(VALS), rng.choice(VALS)
         c["n2"] = c["n1"] if rng.random() < 0.5 else rng.choice(VALS)
         c["p2"] = c["p1"] if rng.random() < 0.5 else rng.choice(VALS)
+        keys = ["x", "name", "path", "y"]
+        c["x1"] = [[rng.choice(keys), rng.choice(VALS)] for _ in range(rng.choice([0, 0, 1, 2]))]
+        c["x2"] = [[rng.choice(keys), rng.choice(VALS)] for _ in range(rng.choice([0, 0, 1, 2]))]
+        c["re"] = None if rng.random() < 0.7 else [rng.choice(VALS), rng.choice(VALS)]
     elif fn == "getdata":
         c["cls"] = rng.randrange(5)
         c["path"] = rng.choice(["s", "b", "i", "bad"])
@@ -541,6 +560,15 @@ def enc_np(np):
             "le": np._last_epoch}
 
 
+_CTX = {}
+
+
+def py_patharg(case, p):
+    if isinstance(p, dict):
+        return _CTX["heap"][p["nsid"]]
+    return p
+
+
 def run_pf(case):
     fsys = types.ModuleType("sys")
     finders = {}
@@ -564,15 +592,38 @@ def run_pf(case):
     fsys.path_hooks = None if case["hooks"] is None else [mk_hook(h) for h in case["hooks"]]
     fsys.path_importer_cache = {k: finder(v) for k, v in case["cache"]}
     fsys.path = list(case["syspath"])
+
+    def script_pf(script):
+        def pf(name, parent_path):
+            o = script[len(parent_path) % len(script)]
+            if isinstance(o, dict) and o.get("bump"):
+                _be.NamespacePath._epoch += 1
+            return mk_spec(name, outcome(o["r"] if isinstance(o, dict) and "r" in o else o))
+        return pf
+    # heap NamespacePath objects (namespace packages' __path__), built field by field
+    heap = {}
+    for k, d in case["nps"]:
+        np = object.__new__(_be.NamespacePath)
+        np._name = d["name"]
+        np._path = list(d["path"])
+        np._last_parent_path = tuple(d["last"])
+        np._last_epoch = d["le"]
+        np._path_finder = (_be.PathFinder._get_spec if d["finder"] is None
+                           else script_pf(case["upf"][str(d["finder"])]))
+        heap[k] = np
+
+    def mk_mod(k, v):
+        m = types.ModuleType(k)
+        if "nsid" in v:
+            m.__path__ = heap[v["nsid"]]
+        elif v["path"] is not None:
+            m.__path__ = list(v["path"])
+        return m
+    _CTX["mk_mod"] = mk_mod
+    _CTX["heap"] = heap
     mods = {"sys": fsys}
     for k, v in case["mods"]:
-        if v is None:
-            mods[k] = None
-        else:
-            m = types.ModuleType(k)
-            if v["path"] is not None:
-                m.__path__ = list(v["path"])
-            mods[k] = m
+        mods[k] = None if v is None else mk_mod(k, v)
     fsys.modules = mods
     saved_epoch = _be.NamespacePath._epoch
     saved_inval = _md.MetadataPathFinder.__dict__["invalidate_caches"]
@@ -582,10 +633,13 @@ def run_pf(case):
     try:
         with Patch(sys=fsys, _os=fos), warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always")
+            if case.get("warnerr"):
+                warnings.simplefilter("error", ImportWarning)
             r = run_pf_call(case, fsys)
             warns = [str(x.message) for x in w if x.category is ImportWarning]
         cache = [[k, None if v is None else v.i] for k, v in fsys.path_importer_cache.items()]
-        return {"ok": [r, cache, warns, _be.NamespacePath._epoch]}
+        hp = [[k, enc_np(np)] for k, np in heap.items()]
+        return {"ok": [r, cache, warns, _be.NamespacePath._epoch, hp]}
     finally:
         _be.NamespacePath._epoch = saved_epoch
         _md.MetadataPathFinder.invalidate_caches = saved_inval
@@ -599,7 +653,7 @@ def run_pf_call(case, fsys):
     fn = case["fn"]
     PF = _be.PathFinder
     if fn == "pfind":
-        return res_n(lambda: enc_spec(PF.find_spec(case["fullname"], case["path"])))
+        return res_n(lambda: enc_spec(PF.find_spec(case["fullname"], py_patharg(case, case["path"]))))
     if fn == "phooks":
         return res_n(lambda: fid(PF._path_hooks(case["arg"])))
     if fn == "pcache":
@@ -647,6 +701,8 @@ def run_pf_call(case, fsys):
                     fsys.modules.pop(op[1], None)
                 elif op[2] is None:
                     fsys.modules[op[1]] = None
+                elif isinstance(op[2], dict):
+                    fsys.modules[op[1]] = _CTX["mk_mod"](op[1], op[2])
                 else:
                     m = types.ModuleType(op[1])
                     m.__path__ = list(op[2])
@@ -698,15 +754,30 @@ def gen_pf(rng):
                              "inval": rng.choice([None, None, "ok", "pop", {"raise": "ValueError"}])}
                     for f in (10, 11, 12)}
     c["syspath"] = g_plist(rng, 4)
-    c["mods"] = [[k, rng.choice([None, {"path": None}, {"path": g_plist(rng)}])]
-                 for k in ["p", "p.q", "q"] if rng.random() < 0.6]
+    # heap NamespacePaths: 0 'p' and 2 'q' are top-level, 1 'p.q' has parent 'p'; 'p' only ever
+    # refers to 0 or 2, so parent chains are acyclic
+    c["upf"] = {str(f): [g_specj(rng) for _ in range(rng.randint(1, 2))] for f in (0, 1)}
+    c["nps"] = [[k, {"name": nm, "path": g_plist(rng, 2),
+                     "last": g_plist(rng, 2) if rng.random() < 0.5 else [],
+                     "le": rng.randrange(3), "finder": rng.choice([None, None, 0, 1])}]
+                for k, nm in [(0, "p"), (1, "p.q"), (2, "q")]]
+
+    def g_mod(k):
+        r = rng.random()
+        if r < 0.3:
+            return {"nsid": rng.choice([0, 2] if k == "p" else [0, 1, 2])}
+        return rng.choice([None, {"path": None}, {"path": g_plist(rng)}])
+    c["mods"] = [[k, g_mod(k)] for k in ["p", "p.q", "q"] if rng.random() < 0.7]
+    c["warnerr"] = rng.random() < 0.3
     c["epoch"] = rng.randrange(3)
     c["cwd"] = "/cwd" if rng.random() < 0.8 else {"raise": rng.choice(
         ["FileNotFoundError", "PermissionError", "OSError", "ValueError"])}
     c["meta"] = None if rng.random() < 0.85 else {"raise": "ValueError"}
     if fn == "pfind":
         c["fullname"] = rng.choice(NAMES)
-        c["path"] = None if rng.random() < 0.5 else g_plist(rng, 4)
+        r = rng.random()
+        c["path"] = (None if r < 0.4 else {"nsid": rng.randrange(3)} if r < 0.6
+                     else g_plist(rng, 4))
     elif fn in ("phooks", "pcache"):
         c["arg"] = rng.choice(["/a", "/b", "rel", "", "/c", "/cwd"])
     elif fn == "np":
@@ -731,8 +802,10 @@ def gen_pf(rng):
             elif k == "append":
                 ops.append([k, rng.choice(PENTS)])
             elif k == "mod":
-                ops.append([k, rng.choice(["p", "p.q", "q"]),
-                            rng.choice([None, "del", g_plist(rng)])])
+                mk = rng.choice(["p", "p.q", "q"])
+                ops.append([k, mk, rng.choice([None, "del", g_plist(rng),
+                                               {"nsid": rng.choice([0, 2] if mk == "p"
+                                                                   else [0, 1, 2])}])])
             elif k == "syspath":
                 ops.append([k, g_plist(rng)])
             else:

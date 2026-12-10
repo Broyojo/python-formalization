@@ -92,34 +92,59 @@ theorem rpartTail_eq (s T : UStr) : rpartTail s = T ↔
 
 /-! ### `_check_name`, `get_filename` -/
 
-/-- The `_check_name` wrapper (`:390-396`) and the two `get_filename` methods it wraps
-(`FileLoader`, `:918-921`; `ExtensionFileLoader`, `:1055-1058`), for every `self.name` read
-(fallible), `self.path` read, method and name. Branches of the wrapper:
-* `name is None`: `self.name` is read (its exception propagates, clause 1) and the method gets
-  it (clause 2);
-* `name` given: `self.name` is read (clause 3); `self.name != name` raises
-  `ImportError('loader for SELF cannot handle NAME', name=NAME)` without calling the method
-  (clause 4); otherwise the method gets `name` (clause 5).
-`get_filename` then returns `self.path` (its read's exception propagating), whatever name it was
-passed (clauses 6-7). -/
+/-- The `_check_name` wrapper (`:388-394`) and the two `get_filename` methods it wraps
+(`FileLoader`, `:918-921`; `ExtensionFileLoader`, `:1055-1058`), for every pair of `self.name`
+reads (each any value or exception, independently), `self.path` read, method and name.
+Branches of the wrapper:
+* `name is None` (`:389-390`): `self.name` is read, its exception propagating (clause 1), and
+  the method gets it (clause 2);
+* `name` given (`:391`): `self.name` is read, its exception propagating (clause 3); when
+  `self.name != name` the message reads `self.name` again (`:393`), that read's exception
+  propagating (clause 4), else `ImportError('loader for SELF cannot handle NAME', name=NAME)` is
+  raised with SELF from the second read, without calling the method (clause 5); otherwise the
+  method gets `name` (clause 6).
+`get_filename` is the wrapper around `return self.path`: the same six outcomes with the method's
+result being the `self.path` read, whatever name it was passed (clauses 7-12). -/
 def CheckNameRules : Prop :=
-  ∀ {α β : Type} (selfName : PyE Val) (selfPath : PyE α) (method : Val → PyE β),
-    (∀ e, selfName = .error e → checkName selfName none method = .error e) ∧
-    (∀ v, selfName = .ok v → checkName selfName none method = method v) ∧
-    (∀ n e, selfName = .error e → checkName selfName (some n) method = .error e) ∧
-    (∀ n v, selfName = .ok v → v.pyEq (.str n) = false →
-      checkName selfName (some n) method = .error (Exc.importError
-        s!"loader for {v.fmt} cannot handle {n}" (some n))) ∧
+  ∀ {α β : Type} (selfName selfName2 : PyE Val) (selfPath : PyE α) (method : Val → PyE β),
+    (∀ e, selfName = .error e → checkName selfName selfName2 none method = .error e) ∧
+    (∀ v, selfName = .ok v → checkName selfName selfName2 none method = method v) ∧
+    (∀ n e, selfName = .error e → checkName selfName selfName2 (some n) method = .error e) ∧
+    (∀ n v e, selfName = .ok v → v.pyEq (.str n) = false → selfName2 = .error e →
+      checkName selfName selfName2 (some n) method = .error e) ∧
+    (∀ n v v2, selfName = .ok v → v.pyEq (.str n) = false → selfName2 = .ok v2 →
+      checkName selfName selfName2 (some n) method = .error (Exc.importError
+        s!"loader for {v2.fmt} cannot handle {n}" (some n))) ∧
     (∀ n v, selfName = .ok v → v.pyEq (.str n) = true →
-      checkName selfName (some n) method = method (.str n)) ∧
-    (∀ v, selfName = .ok v → getFilename selfName selfPath none = selfPath) ∧
-    (∀ n, selfName = .ok (.str n) → getFilename selfName selfPath (some n) = selfPath)
+      checkName selfName selfName2 (some n) method = method (.str n)) ∧
+    (∀ e, selfName = .error e → getFilename selfName selfName2 selfPath none = .error e) ∧
+    (∀ v, selfName = .ok v → getFilename selfName selfName2 selfPath none = selfPath) ∧
+    (∀ n e, selfName = .error e → getFilename selfName selfName2 selfPath (some n) = .error e) ∧
+    (∀ n v e, selfName = .ok v → v.pyEq (.str n) = false → selfName2 = .error e →
+      getFilename selfName selfName2 selfPath (some n) = .error e) ∧
+    (∀ n v v2, selfName = .ok v → v.pyEq (.str n) = false → selfName2 = .ok v2 →
+      getFilename selfName selfName2 selfPath (some n) = .error (Exc.importError
+        s!"loader for {v2.fmt} cannot handle {n}" (some n))) ∧
+    (∀ n v, selfName = .ok v → v.pyEq (.str n) = true →
+      getFilename selfName selfName2 selfPath (some n) = selfPath)
 
 theorem checkNameRules_proven : CheckNameRules := by
-  intro α β selfName selfPath method
-  refine ⟨fun e h => ?_, fun v h => ?_, fun n e h => ?_, fun n v h hn => ?_, fun n v h hn => ?_,
-    fun v h => ?_, fun n h => ?_⟩ <;>
-    simp [checkName, getFilename, h, checkNameMsg, Val.pyEq] <;> simp [hn]
+  intro α β selfName selfName2 selfPath method
+  refine ⟨fun e h => ?_, fun v h => ?_, fun n e h => ?_, fun n v e h hn h2 => ?_,
+    fun n v v2 h hn h2 => ?_, fun n v h hn => ?_, fun e h => ?_, fun v h => ?_, fun n e h => ?_,
+    fun n v e h hn h2 => ?_, fun n v v2 h hn h2 => ?_, fun n v h hn => ?_⟩
+  · simp [checkName, h]
+  · simp [checkName, h]
+  · simp [checkName, h]
+  · simp [checkName, h, hn, h2]
+  · simp [checkName, h, hn, h2, checkNameMsg]
+  · simp [checkName, h, hn]
+  · simp [getFilename, checkName, h]
+  · simp [getFilename, checkName, h]
+  · simp [getFilename, checkName, h]
+  · simp [getFilename, checkName, h, hn, h2]
+  · simp [getFilename, checkName, h, hn, h2, checkNameMsg]
+  · simp [getFilename, checkName, h, hn]
 
 /-! ### `is_package` -/
 
@@ -407,17 +432,65 @@ theorem getDataRules_proven : GetDataRules := by
 
 /-! ### `__init__`, `__eq__`, `__hash__` -/
 
+theorem dictLookup_store_same (d : List (String × Val)) (k : String) (v : Val) :
+    dictLookup (dictStore d k v) k = some v := by
+  induction d with
+  | nil => simp [dictStore, dictLookup]
+  | cons p d ih => by_cases hp : p.1 = k <;> simp [dictStore, dictLookup, hp, ih]
+
+theorem dictLookup_store_other (d : List (String × Val)) (k k' : String) (v : Val)
+    (hk : k' ≠ k) : dictLookup (dictStore d k v) k' = dictLookup d k' := by
+  induction d with
+  | nil => simp [dictStore, dictLookup, Ne.symm hk]
+  | cons p d ih =>
+    by_cases hp : p.1 = k
+    · have : p.1 ≠ k' := by rw [hp]; exact Ne.symm hk
+      simp [dictStore, dictLookup, hp, Ne.symm hk, this]
+    · by_cases hp' : p.1 = k'
+      · rw [dictStore, if_neg hp, dictLookup, if_pos hp', dictLookup, if_pos hp']
+      · rw [dictStore, if_neg hp, dictLookup, if_neg hp', dictLookup, if_neg hp', ih]
+
+theorem dictGet_setAttr_same (o : LoaderObj) (k : String) (v : Val) :
+    dictGet (setAttr o k v) k = some v := dictLookup_store_same _ _ _
+
+theorem dictGet_setAttr_other (o : LoaderObj) (k k' : String) (v : Val) (hk : k' ≠ k) :
+    dictGet (setAttr o k v) k' = dictGet o k' := dictLookup_store_other _ _ _ _ hk
+
 /-- `FileLoader`/`ExtensionFileLoader` `__init__` (`:905-909`, `:1016-1018`), `__eq__`
-(`:911-913`, `:1020-1022`) and `__hash__` (`:915-916`, `:1024-1025`), for every class and
-attribute values. Branches of `__eq__`: different classes give `False` whatever the dicts
-(clause 1); the same class compares the `__dict__`s, so two freshly initialised loaders are equal
-exactly when their names and paths are (clause 2). `__hash__`: the `self.name` read (clause 3),
-`hash(name)` (clause 4), the `self.path` read (clause 5) and `hash(path)` (clause 6) raise in
-that order, else `hash(name) ^ hash(path)` (clause 7); so for a `hash` that respects `==`, equal
-fresh loaders hash equally (clause 8). -/
+(`:911-913`, `:1020-1022`) and `__hash__` (`:915-916`, `:1024-1025`).
+`__init__` has no branch: two attribute stores, `self.name = <first argument>` then
+`self.path = <second argument>`. On a fresh instance the `__dict__` is exactly
+`{'name': name, 'path': path}` in that order (clause 1); on any instance (re-running `__init__`)
+`self.name` reads the first argument, `self.path` the second, the class is kept and every other
+attribute is untouched (clause 2).
+`__eq__`: `self.__class__ == other.__class__` false gives `False` whatever the dicts (clause 3);
+otherwise the result is `self.__dict__ == other.__dict__` for arbitrary dict contents (clause 4),
+which (`dict_equal`, `Objects/dictobject.c`) is `False` for different sizes (clause 5), `False`
+when a key of `self`'s dict is missing from `other`'s (clause 6) or maps to an unequal value
+(clause 7), and `True` when the sizes agree and every key maps to an equal value (clause 8).
+So two fresh loaders of a class are equal exactly when name and path are (clause 9), and a loader
+with any extra attribute differs from a fresh one (clause 10).
+`__hash__`: the `self.name` read (clause 11), `hash(name)` (clause 12), the `self.path` read
+(clause 13) and `hash(path)` (clause 14) raise in that order, else `hash(name) ^ hash(path)`
+(clause 15); so for a `hash` that respects `==`, equal fresh loaders hash equally (clause 16). -/
 def LoaderEqHashRules : Prop :=
+  (∀ c n p, (flInit c n p).dict = [("name", n), ("path", p)]) ∧
+  (∀ (o : LoaderObj) n p, dictGet (flInitOn o n p) "name" = some n ∧
+    dictGet (flInitOn o n p) "path" = some p ∧ (flInitOn o n p).cls = o.cls ∧
+    ∀ k, k ≠ "name" → k ≠ "path" → dictGet (flInitOn o n p) k = dictGet o k) ∧
   (∀ a b : LoaderObj, a.cls ≠ b.cls → flEq a b = false) ∧
+  (∀ a b : LoaderObj, a.cls = b.cls → flEq a b = dictEq a.dict b.dict) ∧
+  (∀ d1 d2 : List (String × Val), d1.length ≠ d2.length → dictEq d1 d2 = false) ∧
+  (∀ (d1 d2 : List (String × Val)) k v, (k, v) ∈ d1 → d2.find? (·.1 == k) = none →
+    dictEq d1 d2 = false) ∧
+  (∀ (d1 d2 : List (String × Val)) k v k' v2, (k, v) ∈ d1 → d2.find? (·.1 == k) = some (k', v2) →
+    v.pyEq v2 = false → dictEq d1 d2 = false) ∧
+  (∀ d1 d2 : List (String × Val), d1.length = d2.length →
+    (∀ k v, (k, v) ∈ d1 → ∃ k' v2, d2.find? (·.1 == k) = some (k', v2) ∧ v.pyEq v2 = true) →
+    dictEq d1 d2 = true) ∧
   (∀ c n p n' p', flEq (flInit c n p) (flInit c n' p') = (n.pyEq n' && p.pyEq p')) ∧
+  (∀ c n p n' p' k v, k ≠ "name" → k ≠ "path" →
+    flEq (setAttr (flInit c n p) k v) (flInit c n' p') = false) ∧
   ∀ (hash : Val → PyE Int) (selfName selfPath : PyE Val),
     (∀ e, selfName = .error e → flHash hash selfName selfPath = .error e) ∧
     (∀ n e, selfName = .ok n → hash n = .error e → flHash hash selfName selfPath = .error e) ∧
@@ -432,16 +505,32 @@ def LoaderEqHashRules : Prop :=
       flHash hash (.ok n) (.ok p) = flHash hash (.ok n') (.ok p'))
 
 theorem loaderEqHashRules_proven : LoaderEqHashRules := by
-  refine ⟨fun a b h => by simp [flEq, h], fun c n p n' p' => ?_, fun hash selfName selfPath =>
+  refine ⟨fun c n p => ?_, fun o n p => ⟨?_, ?_, rfl, fun k h1 h2 => ?_⟩, fun a b h => by simp [flEq, h],
+    fun a b h => by simp [flEq, h], fun d1 d2 h => by simp [dictEq, h],
+    fun d1 d2 k v hm hf => ?_, fun d1 d2 k v k' v2 hm hf hv => ?_, fun d1 d2 hl hall => ?_,
+    fun c n p n' p' => ?_, fun c n p n' p' k v h1 h2 => ?_, fun hash selfName selfPath =>
     ⟨fun e h => ?_, fun n e h hn => ?_, fun n a e h hn hp => ?_, fun n a p e h hn hp hh => ?_,
      fun n a p b h hn hp hh => ?_, fun hh c n p n' p' he => ?_⟩⟩
-  · simp [flEq, flInit, dictEq]
+  · simp [flInit, flInitOn, setAttr, dictStore]
+  · simp only [flInitOn]; rw [dictGet_setAttr_other _ _ _ _ (by decide), dictGet_setAttr_same]
+  · simp only [flInitOn]; rw [dictGet_setAttr_same]
+  · simp only [flInitOn]; rw [dictGet_setAttr_other _ _ _ _ h2, dictGet_setAttr_other _ _ _ _ h1]
+  · simp only [dictEq, Bool.and_eq_false_iff]; right
+    simp only [List.all_eq_false]; exact ⟨(k, v), hm, by simp [hf]⟩
+  · simp only [dictEq, Bool.and_eq_false_iff]; right
+    simp only [List.all_eq_false]; exact ⟨(k, v), hm, by simp [hf, hv]⟩
+  · simp only [dictEq, hl, beq_self_eq_true, Bool.true_and, List.all_eq_true]
+    intro x hx
+    obtain ⟨k', v2, hf, hv⟩ := hall x.1 x.2 hx
+    simp [hf, hv]
+  · simp [flEq, flInit, flInitOn, setAttr, dictStore, dictEq]
+  · simp [flEq, flInit, flInitOn, setAttr, dictStore, dictEq, Ne.symm h1, Ne.symm h2]
   · simp [flHash, h]
   · simp [flHash, h, hn]
   · simp [flHash, h, hn, hp]
   · simp [flHash, h, hn, hp, hh]
   · simp [flHash, h, hn, hp, hh]
-  · simp [flEq, flInit, dictEq] at he
+  · simp [flEq, flInit, flInitOn, setAttr, dictStore, dictEq] at he
     simp [flHash, hh n n' he.1, hh p p' he.2]
 
 end PyLean.ImportSys.Ext

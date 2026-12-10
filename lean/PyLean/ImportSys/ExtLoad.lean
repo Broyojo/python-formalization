@@ -25,10 +25,12 @@ abbrev Bytes := List Nat
 def checkNameMsg (selfName : Val) (name : String) : String :=
   s!"loader for {selfName.fmt} cannot handle {name}"
 
-/-- The wrapper `_check_name(method)` returns, `:390-396`, called with `name` (`none`: omitted
-or `None`). `selfName` is the read of `self.name`; `method` gets the name the wrapper passes on. -/
-def checkName {β : Type} (selfName : PyE Val) (name : Option String) (method : Val → PyE β) :
-    PyE β :=
+/-- The wrapper `_check_name(method)` returns, `:388-394`, called with `name` (`none`: omitted
+or `None`). `selfName` is the first read of `self.name` (`:390` or `:391`) and `selfName2` the
+second read, made only for the message on the raising branch (`:392-393`, `% (self.name, name)`);
+the two reads may differ (a property). `method` gets the name the wrapper passes on. -/
+def checkName {β : Type} (selfName selfName2 : PyE Val) (name : Option String)
+    (method : Val → PyE β) : PyE β :=
   match name with
   | none => do
     let n ← selfName
@@ -36,14 +38,15 @@ def checkName {β : Type} (selfName : PyE Val) (name : Option String) (method : 
   | some n => do
     let sn ← selfName
     if !(sn.pyEq (.str n)) then
-      throw (Exc.importError (checkNameMsg sn n) (some n))
+      let sn2 ← selfName2
+      throw (Exc.importError (checkNameMsg sn2 n) (some n))
     method (.str n)
 
 /-- `FileLoader.get_filename` (`:918-921`) and `ExtensionFileLoader.get_filename`
 (`:1055-1058`): `@_check_name`, then `return self.path`. -/
-def getFilename {α : Type} (selfName : PyE Val) (selfPath : PyE α) (name : Option String) :
-    PyE α :=
-  checkName selfName name fun _ => selfPath
+def getFilename {α : Type} (selfName selfName2 : PyE Val) (selfPath : PyE α)
+    (name : Option String) : PyE α :=
+  checkName selfName selfName2 name fun _ => selfPath
 
 /-! ### `is_package` -/
 
@@ -234,15 +237,39 @@ def flGetData {P : Type} (known : Bool) (strOf : P → PyE String)
 /-! ### `FileLoader.__init__`, `__eq__`, `__hash__` -/
 
 /-- A `FileLoader` or `ExtensionFileLoader` instance: its class (by identity) and `__dict__`
-(insertion order is not observable through `==`). -/
+in insertion order (`vars()` shows the order; `==` ignores it). -/
 structure LoaderObj where
   cls : Nat
   dict : List (String × Val)
 
-/-- `FileLoader.__init__(fullname, path)` (`:905-909`) and `ExtensionFileLoader.__init__(name,
-path)` (`:1016-1018`) on a fresh instance of class `cls`: `self.name`, then `self.path`. -/
+/-- `d[k] = v` on a dict with distinct keys: the entry for `k` is replaced in place, or
+appended. -/
+def dictStore : List (String × Val) → String → Val → List (String × Val)
+  | [], k, v => [(k, v)]
+  | p :: d, k, v => if p.1 = k then (k, v) :: d else p :: dictStore d k v
+
+/-- `d[k]`, `none` for a missing key. -/
+def dictLookup : List (String × Val) → String → Option Val
+  | [], _ => none
+  | p :: d, k => if p.1 = k then some p.2 else dictLookup d k
+
+/-- `self.k = v` on an instance whose class defines no `__setattr__` and no data descriptor
+`k`: a store into the instance `__dict__`. -/
+def setAttr (o : LoaderObj) (k : String) (v : Val) : LoaderObj :=
+  { o with dict := dictStore o.dict k v }
+
+/-- The instance `__dict__` entry `k` (`self.k` when the class has no attribute `k`). -/
+def dictGet (o : LoaderObj) (k : String) : Option Val := dictLookup o.dict k
+
+/-- `FileLoader.__init__(self, fullname, path)` (`:905-909`) and `ExtensionFileLoader.__init__
+(self, name, path)` (`:1016-1018`) on an instance `o`: `self.name = fullname`, then
+`self.path = path`. -/
+def flInitOn (o : LoaderObj) (name path : Val) : LoaderObj :=
+  setAttr (setAttr o "name" name) "path" path
+
+/-- `__init__` on a fresh instance of class `cls` (empty `__dict__`). -/
 def flInit (cls : Nat) (name path : Val) : LoaderObj :=
-  { cls, dict := [("name", name), ("path", path)] }
+  flInitOn { cls, dict := [] } name path
 
 /-- `d1 == d2` for two attribute dicts with distinct keys: the same keys, and equal values. -/
 def dictEq (d1 d2 : List (String × Val)) : Bool :=

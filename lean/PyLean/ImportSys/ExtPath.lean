@@ -17,8 +17,19 @@ Scope:
   and change the state (re-entrancy), except that they do not rebind or mutate the
   `sys.path_hooks` list or the path list being iterated, which the loops iterate as a snapshot.
 * Path entries are `str` or `int` (any non-`str` object); specs a finder returns have a loader
-  (by identity, or `None`), `submodule_search_locations` (`None` or a list) and an origin. A
-  parent's `__path__` is a list (not itself a `NamespacePath`).
+  (by identity, or `None`), `submodule_search_locations` (`None` or a list) and an origin.
+* A parent's `__path__` is a list or a `NamespacePath` (nested namespace packages: `a.b`'s parent
+  `a` is itself a namespace package). The `NamespacePath` objects reachable from `sys.modules`
+  live in a heap `St.nps` and are named by id; `tuple()` or `for` over one runs its
+  `__iter__`, that is its `_recalculate`, which reads its own parent path (recursively, through
+  the parent's `NamespacePath`), may call its path finder (`PathFinder._get_spec` or a callback),
+  can raise at every step, and updates the object in the heap. The `path` argument of
+  `PathFinder.find_spec`/`_get_spec` is likewise a list or a heap `NamespacePath` (what
+  `_bootstrap._find_spec` passes for a submodule of a namespace package). The parent chain is
+  finite and acyclic, and no callback modifies the `NamespacePath` being recalculated (a cycle
+  is a `RecursionError` in CPython; the model then runs out of fuel).
+* `_warnings.warn(msg, ImportWarning)` is a stateful fallible callback (`Env.warn`): it records the
+  warning, or raises it under an `error` filter, or runs a user `showwarning`.
 -/
 
 namespace PyLean.ImportSys.Ext
@@ -51,10 +62,30 @@ structure SpecR where
   origin : Option String := none
   deriving Repr, DecidableEq, Inhabited
 
-/-- A `sys.modules` value: `None`, or a module with a list `__path__` or none. -/
+/-- A `sys.modules` value: `None`, a module with a list `__path__` or none, or a module whose
+`__path__` is the heap `NamespacePath` `id`. -/
 inductive ModV where
   | none
   | mod (path : Option (List PEntry))
+  | ns (id : Nat)
+  deriving Repr, DecidableEq
+
+/-- A `NamespacePath` object (`:1078-1083`): `_name`, `_path`, `_last_parent_path`,
+`_last_epoch`, and its `_path_finder`: `none` for `PathFinder._get_spec` (what
+`PathFinder.find_spec` passes), `some f` for the callback `Env.pathFinder f`. -/
+structure NP where
+  name : String
+  path : List PEntry
+  lastParent : List PEntry
+  lastEpoch : Nat
+  finder : Option Nat := none
+  deriving Repr, DecidableEq
+
+/-- What `PathFinder.find_spec`/`_get_spec` iterate as `path`: a list (`sys.path`, a package's
+list `__path__`, a tuple) or a heap `NamespacePath`. -/
+inductive PathArg where
+  | list (l : List PEntry)
+  | ns (id : Nat)
   deriving Repr, DecidableEq
 
 structure St where
@@ -64,6 +95,8 @@ structure St where
   sysPath : List PEntry
   epoch : Nat
   warns : List String := []
+  /-- The `NamespacePath` objects reachable from `sys.modules` or a `path` argument. -/
+  nps : List (Nat × NP) := []
   deriving Repr, DecidableEq
 
 /-- A computation on the interpreter state: its outcome and the state afterwards (an exception
@@ -98,12 +131,17 @@ structure Env where
   getcwd : M String
   /-- `from importlib.metadata import MetadataPathFinder; MetadataPathFinder.invalidate_caches()`. -/
   metaInval : M Unit
+  /-- `_warnings.warn(msg, ImportWarning)`. -/
+  warn : String → M Unit
+  /-- A user path finder `f` of a heap `NamespacePath`, called as `f(name, parent_path)`. -/
+  pathFinder : Nat → String → List PEntry → M (Option SpecR)
 
 /-- `isinstance(e, ImportError)` for the built-in subclasses. -/
 def isImportError (e : Exc) : Bool :=
   e.cls == "ImportError" || e.cls == "ModuleNotFoundError" || e.cls == "ZipImportError"
 
-def warn (msg : String) : M Unit := fun s => (.ok (), { s with warns := s.warns ++ [msg] })
+/-- `_warnings.warn` under the default filters: the warning is recorded. -/
+def warnRecord (msg : String) : M Unit := fun s => (.ok (), { s with warns := s.warns ++ [msg] })
 
 /-! ### `PathFinder._path_hooks`, `_path_importer_cache` -/
 
@@ -121,7 +159,7 @@ def pathHooks (E : Env) (path : String) : M (Option Nat) := do
   match s.hooks with
   | none => M.throw (.typeError "'NoneType' object is not iterable")
   | some hs =>
-    if hs.isEmpty then warn "sys.path_hooks is empty"
+    if hs.isEmpty then E.warn "sys.path_hooks is empty"
     hookLoop E path hs
 
 /-- `d[k] = v` on an insertion-ordered dict. -/
@@ -167,21 +205,7 @@ def getSpecLoop (E : Env) (fullname : String) : List PEntry → List PEntry → 
           | none => M.throw (Exc.importError "spec missing loader")
           | some portions => getSpecLoop E fullname rest (ns ++ portions)
 
-/-- `PathFinder._get_spec(fullname, path, target)`, `:1238-1264`: the finder's spec with a
-loader, or a fresh `ModuleSpec(fullname, None)` whose `submodule_search_locations` collects the
-portions. -/
-def getSpec (E : Env) (fullname : String) (path : List PEntry) : M SpecR :=
-  getSpecLoop E fullname path []
-
 /-! ### `NamespacePath` -/
-
-/-- A `NamespacePath` object; its path finder is passed to the methods that call it. -/
-structure NP where
-  name : String
-  path : List PEntry
-  lastParent : List PEntry
-  lastEpoch : Nat
-  deriving Repr, DecidableEq
 
 /-- `NamespacePath._find_parent_path_names`, `:1085-1093`. -/
 def findParentPathNames (name : String) : String × String :=
@@ -189,8 +213,9 @@ def findParentPathNames (name : String) : String × String :=
   | none => ("sys", "path")
   | some i => (String.ofList (name.toList.take i), "__path__")
 
-/-- `NamespacePath._get_parent_path`, `:1095-1105`, followed by `tuple()`. -/
-def getParentPath (name : String) : M (List PEntry) := do
+/-- `NamespacePath._get_parent_path`, `:1095-1105`, followed by the `tuple()` of its callers
+(`:1080`, `:1109`); `iterNs k` is `tuple()` of the heap `NamespacePath` `k`. -/
+def getParentPathWith (iterNs : Nat → M (List PEntry)) (name : String) : M (List PEntry) := do
   let (pm, attr) := findParentPathNames name
   let s ← M.get
   if pm = "sys" then
@@ -203,17 +228,13 @@ def getParentPath (name : String) : M (List PEntry) := do
     | some (_, .none) => M.throw (.attrError s!"'NoneType' object has no attribute '{attr}'")
     | some (_, .mod none) => M.throw (.attrError s!"module '{pm}' has no attribute '{attr}'")
     | some (_, .mod (some l)) => pure l
+    | some (_, .ns k) => iterNs k
 
-/-- `NamespacePath(name, path, path_finder)`, `:1078-1083`. -/
-def npInit (name : String) (path : List PEntry) : M NP := do
-  let lp ← getParentPath name
-  let s ← M.get
-  pure { name, path, lastParent := lp, lastEpoch := s.epoch }
-
-/-- `NamespacePath._recalculate`, `:1107-1119`; `pf` is the path finder. Returns `self._path`
-and the object afterwards. -/
-def recalc (pf : String → List PEntry → M (Option SpecR)) (np : NP) : M (List PEntry × NP) := do
-  let pp ← getParentPath np.name
+/-- `NamespacePath._recalculate`, `:1107-1119`, with `gpp` the parent-path read and `pf` the
+path finder. Returns `self._path` and the object afterwards. -/
+def recalcWith (gpp : String → M (List PEntry)) (pf : String → List PEntry → M (Option SpecR))
+    (np : NP) : M (List PEntry × NP) := do
+  let pp ← gpp np.name
   let s ← M.get
   if pp != np.lastParent || s.epoch != np.lastEpoch then
     let spec ← pf np.name pp
@@ -229,6 +250,70 @@ def recalc (pf : String → List PEntry → M (Option SpecR)) (np : NP) : M (Lis
     let np := { np with lastParent := pp, lastEpoch := s.epoch }
     pure (np.path, np)
   else pure (np.path, np)
+
+/-- The heap `NamespacePath` `k`. -/
+def heapGet (k : Nat) : M NP := do
+  let s ← M.get
+  match s.nps.find? (·.1 == k) with
+  | some (_, np) => pure np
+  | none => M.throw Exc.unreachable
+
+/-- Store the updated heap `NamespacePath` `k`. -/
+def heapPut (k : Nat) (np : NP) : M Unit := do
+  let s ← M.get
+  M.set { s with nps := s.nps.map fun p => if p.1 == k then (k, np) else p }
+
+/-- `PathFinder._get_spec(name, parent_path)` as a path finder: always a spec. -/
+def getSpecPf (E : Env) (name : String) (pp : List PEntry) : M (Option SpecR) := do
+  let sp ← getSpecLoop E name pp []
+  pure (some sp)
+
+/-- The path finder of a heap `NamespacePath`. -/
+def pfOf (E : Env) (np : NP) : String → List PEntry → M (Option SpecR) :=
+  match np.finder with
+  | none => getSpecPf E
+  | some f => E.pathFinder f
+
+/-- `tuple(np)` / `for x in np` on the heap `NamespacePath` `k`: `__iter__` (`:1121-1122`)
+runs `_recalculate` once, whose parent-path read iterates the parent's `NamespacePath` in turn;
+the updated object is stored back. `fuel` bounds the parent chain. -/
+def iterNsF (E : Env) : Nat → Nat → M (List PEntry)
+  | 0, _ => M.throw Exc.fuel
+  | n + 1, k => do
+    let np ← heapGet k
+    let (p, np') ← recalcWith (getParentPathWith (iterNsF E n)) (pfOf E np) np
+    heapPut k np'
+    pure p
+
+/-- Fuel for the parent chain (CPython's recursion limit is 1000). -/
+def nsFuel : Nat := 1000
+
+/-- `_get_parent_path()` with `tuple()`. -/
+def getParentPath (E : Env) (name : String) : M (List PEntry) :=
+  getParentPathWith (iterNsF E nsFuel) name
+
+/-- `iter(path)`: a list as it is; a `NamespacePath` recalculated. -/
+def iterPath (E : Env) : PathArg → M (List PEntry)
+  | .list l => pure l
+  | .ns k => iterNsF E nsFuel k
+
+/-- `PathFinder._get_spec(fullname, path, target)`, `:1238-1264`: `for entry in path` first
+iterates `path` (`:1243`), then the loop; the finder's spec with a loader, or a fresh
+`ModuleSpec(fullname, None)` whose `submodule_search_locations` collects the portions. -/
+def getSpec (E : Env) (fullname : String) (path : PathArg) : M SpecR := do
+  let l ← iterPath E path
+  getSpecLoop E fullname l []
+
+/-- `NamespacePath(name, path, path_finder)`, `:1078-1083`. -/
+def npInit (E : Env) (name : String) (path : List PEntry) : M NP := do
+  let lp ← getParentPath E name
+  let s ← M.get
+  pure { name, path, lastParent := lp, lastEpoch := s.epoch }
+
+/-- `NamespacePath._recalculate` on an object held directly, with path finder `pf`. -/
+def recalc (E : Env) (pf : String → List PEntry → M (Option SpecR)) (np : NP) :
+    M (List PEntry × NP) :=
+  recalcWith (getParentPath E) pf np
 
 /-- `list[i]` (`IndexError` out of range; negative from the end). -/
 def listGet {α : Type} (l : List α) (i : Int) : PyE α :=
@@ -249,25 +334,27 @@ def liftE {α : Type} : PyE α → M α
   | .error e => M.throw e
 
 /-- `NamespacePath.__iter__` (`:1121-1122`), as the list it iterates. -/
-def npIter (pf : String → List PEntry → M (Option SpecR)) (np : NP) : M (List PEntry × NP) :=
-  recalc pf np
+def npIter (E : Env) (pf : String → List PEntry → M (Option SpecR)) (np : NP) :
+    M (List PEntry × NP) :=
+  recalc E pf np
 
 /-- `NamespacePath.__getitem__(index)`, `:1124-1125`, for an int index: the recalculation's
 update of the object stays when the indexing raises. -/
-def npGetitem (pf : String → List PEntry → M (Option SpecR)) (np : NP) (i : Int) :
+def npGetitem (E : Env) (pf : String → List PEntry → M (Option SpecR)) (np : NP) (i : Int) :
     M (PyE PEntry × NP) := do
-  let (p, np) ← recalc pf np
+  let (p, np) ← recalc E pf np
   pure (listGet p i, np)
 
 /-- `NamespacePath.__len__`, `:1130-1131`. -/
-def npLen (pf : String → List PEntry → M (Option SpecR)) (np : NP) : M (Nat × NP) := do
-  let (p, np) ← recalc pf np
+def npLen (E : Env) (pf : String → List PEntry → M (Option SpecR)) (np : NP) :
+    M (Nat × NP) := do
+  let (p, np) ← recalc E pf np
   pure (p.length, np)
 
 /-- `NamespacePath.__contains__(item)`, `:1136-1137`. -/
-def npContains (pf : String → List PEntry → M (Option SpecR)) (np : NP) (item : PEntry) :
-    M (Bool × NP) := do
-  let (p, np) ← recalc pf np
+def npContains (E : Env) (pf : String → List PEntry → M (Option SpecR)) (np : NP)
+    (item : PEntry) : M (Bool × NP) := do
+  let (p, np) ← recalc E pf np
   pure (p.contains item, np)
 
 /-- `NamespacePath.__setitem__(index, path)`, `:1127-1128`: no recalculation. -/
@@ -293,16 +380,16 @@ inductive FSRes where
   deriving Repr, DecidableEq
 
 /-- `PathFinder.find_spec(fullname, path, target)`, `:1267-1288` (`path = none`: `sys.path`). -/
-def pfFindSpec (E : Env) (fullname : String) (path : Option (List PEntry)) : M FSRes := do
+def pfFindSpec (E : Env) (fullname : String) (path : Option PathArg) : M FSRes := do
   let s ← M.get
-  let path := path.getD s.sysPath
+  let path := path.getD (.list s.sysPath)
   let spec ← getSpec E fullname path
   if spec.loader.isNone then
     match spec.ssl with
     | some l =>
       if l.isEmpty then pure .none
       else do
-        let np ← npInit fullname l
+        let np ← npInit E fullname l
         pure (.ns spec.name np)
     | none => pure .none
   else pure (.found spec)
