@@ -9,7 +9,7 @@ summary: |
   _PyDict_NewKeysForClass (Objects/dictobject.c:7231-7259) clears the error when
   new_keys_object fails and goes on with keys == NULL. The __static_attributes__ loop
   still runs, and the first attribute that is an exact str with a cached hash reaches
-  insert_split_key(NULL, key, hash), which dereferences NULL (dictobject.c:1927).
+  insert_split_key(NULL, key, hash), which reads through NULL in unicodekeys_lookup_unicode -> do_lookup (dictobject.c:1926).
   Creating a class whose __static_attributes__ holds such a str segfaults when that one
   allocation fails. With a non-str attribute, or with no cached hash, the NULL is returned
   as the comment at :7229-7230 says. This is already known upstream as gh-153182, closed,
