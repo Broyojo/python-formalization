@@ -1,0 +1,78 @@
+id: importsys-walk-packages-seen-per-call
+title: "pkgutil.walk_packages's seen guard is reset at every recursion level, so a package whose __path__ leads back to an enclosing directory is walked without end (until RecursionError)"
+priority: P4
+kind: hang
+module: importsys
+files: [Lib/pkgutil.py]
+functions: ["walk_packages"]
+status: new
+summary: |
+  walk_packages (Lib/pkgutil.py:40-94) filters each package's __path__ with
+  `path = [p for p in path if not seen(p)]` (:92) under the comment "don't traverse path items
+  we've seen before" (:91). `seen` is a nested function `def seen(p, m={})` (:67-70): its
+  default dict is created each time the `def` statement runs, i.e. once per call of
+  walk_packages, and the recursion `yield from walk_packages(path, info.name+'.', onerror)`
+  (:94) is a new call. So every recursion level starts with an empty `seen`, and an item seen
+  at an outer level is not filtered at an inner one. A package b inside directory A whose
+  __path__ is [A] makes the walk list a, a.b, a.b.b, a.b.b.b, ... and import each of them,
+  until the nested generators hit RecursionError (about 990 levels on 3.15.2); a consumer that
+  stops early never sees the end. With one `seen` shared across the recursion (the guard the
+  comment describes) the walk would stop after a.b: A was already seen when a.b's __path__ is
+  filtered.
+likelihood: |
+  Low: it needs a package whose __path__ names a directory the walk is already inside
+  (an explicit __path__ assignment or a path-manipulating namespace setup). Tools that call
+  walk_packages over arbitrary installed code (pydoc, test discovery, plugin loaders) can meet
+  such packages. A symlink loop gives distinct path strings, so seen cannot catch it either
+  way; the OS ends that one with ELOOP.
+maybe_intended: |
+  Partly: per-call state keeps two separate top-level walks independent, which a module-level
+  dict would not. But the comment and the maintainer reading in gh-127318 ("The reason why it
+  keeps track of seen modules is to avoid recursion issues (i.e. it can be regarded as a
+  recursive guard)") describe a guard across the recursion, which this one is not.
+reproducer: |
+  import itertools, os, pkgutil, signal, sys, tempfile
+  signal.alarm(60)
+  d = tempfile.mkdtemp()
+  A = os.path.join(d, 'a')
+  os.makedirs(os.path.join(A, 'b'))
+  open(os.path.join(A, '__init__.py'), 'w').close()
+  with open(os.path.join(A, 'b', '__init__.py'), 'w') as f:
+      f.write('import os\n__path__ = [os.path.dirname(os.path.dirname(__file__))]\n')
+  sys.path.insert(0, d)
+  names = []
+  try:
+      for info in itertools.islice(pkgutil.walk_packages([d]), 200):
+          names.append(info.name)
+  except RecursionError:
+      names.append('<RecursionError>')
+  print(len(names), names[:4], names[-1][:40])
+  if len(names) == 200 and names[-1].count('.b') == 199:
+      print('REPRODUCED importsys-walk-packages-seen-per-call')
+expected: |
+  ['a', 'a.b'] and the walk ends: a.b's __path__ is [A], which was seen when a's __path__ was
+  walked.
+observed: |
+  python3 3.15.2: 200 ['a', 'a.b', 'a.b.b', 'a.b.b.b'] a.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.b.
+  REPRODUCED. Without islice: 990 names, then RecursionError: maximum recursion depth exceeded
+  (2.5 s).
+  main (vendor/cpython-main/python.exe, 3.16.0a2+dev): same. REPRODUCED.
+promised_by: |
+  The comment at Lib/pkgutil.py:91 ("don't traverse path items we've seen before"); an
+  undisputed invariant (a walk over a finite set of directories terminates); gh-127318, where a
+  core developer calls seen the recursion guard.
+cause: |
+  Lib/pkgutil.py:67-70: `def seen(p, m={})` is nested in walk_packages, so m is created per
+  call; :94 recurses through a new call, which gets a new m.
+possible_fix: |
+  Pass the seen set down the recursion: give walk_packages a private helper that takes the
+  set (`_walk_packages(path, prefix, onerror, seen)`) and have the public function create it
+  once.
+duplicates:
+  issues: [127318]
+  note: "gh-127318 (closed by its author) asked about the mutable default itself, for a different symptom; the maintainer reply describes seen as a recursion guard. Not a duplicate."
+  queries: ['gh search issues --repo python/cpython walk_packages seen (59563 only, unrelated)', 'gh search issues --repo python/cpython walk_packages infinite (none)', 'gh search issues --repo python/cpython walk_packages recursion (68070, unrelated)', 'gh search issues --repo python/cpython pkgutil walk_packages loop (103288, unrelated)', 'gh search issues --repo python/cpython walk_packages RecursionError (none)', 'gh search issues --repo python/cpython walk_packages path cycle (none)', 'gh search issues --repo python/cpython pkgutil seen mutable default (127318, 89183)']
+  bugforge: "README has no pkgutil or walk_packages entries (grep -ci 'pkgutil\\|walk_packages' = 0)"
+lean:
+  property: PyLean.ImportSys.Run.WalkTerminates
+  theorem: PyLean.ImportSys.Run.walkTerminates_refuted

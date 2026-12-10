@@ -149,14 +149,17 @@ def hookLoop (O : Ops U) (item : String) : Nat → Nat → RM U Obj
       | (s1, .error e) =>
         if e.isA "ImportError" then hookLoop O item f (n + 1) s1 else (s1, .error e)
 
+/-- `sys.path_importer_cache[p]` (`none`: `KeyError`). -/
+def picGet (p : String) : RM U (Option Obj) := fun s => (s, .ok (lk p s.pic))
+
 /-- `get_importer(path_item)`, `Lib/pkgutil.py:213-235`: `os.fsdecode`, then the cached value
 of `sys.path_importer_cache` (even `None`), else the hooks. -/
 def getImporter (O : Ops U) (fuel : Nat) (pathItem : Obj) : RM U Obj := do
   let p ← O.fsdecode pathItem
-  fun s =>
-    match lk p s.pic with
-    | some imp => (s, .ok imp)
-    | none => hookLoop O p fuel 0 s
+  let c ← picGet p
+  match c with
+  | some imp => pure imp
+  | none => hookLoop O p fuel 0
 
 /-- `iter_importers(fullname)`, `Lib/pkgutil.py:238-264`, run with loop body `k`. -/
 def iterImporters (O : Ops U) (fuel : Nat) (fullname : String) (k : σ → Obj → RM U σ)
@@ -310,14 +313,20 @@ inductive PathArg where
   | list (l : List Obj)
   | obj (o : Obj)
 
+/-- The body of `iter_modules`' inner loop, `:117-120`, for importer `i` and one `(name,
+ispkg)`, with `yielded`: a name already yielded is skipped; otherwise `ModuleInfo(i, name,
+ispkg)` is yielded and the name recorded. -/
+def imStep (k : σ → ModInfo → RM U σ) (i : Obj) (st : List String × σ) (np : NP) :
+    RM U (List String × σ) :=
+  if st.1.contains np.1 then pure st
+  else do
+    let acc ← k st.2 { finder := i, name := np.1, ispkg := np.2 }
+    pure (st.1 ++ [np.1], acc)
+
 /-- The body of `iter_modules`' outer loop for importer `i`, `:116-120`, with `yielded`. -/
 def imBody (O : Ops U) (fuel : Nat) (pre : String) (k : σ → ModInfo → RM U σ)
     (st : List String × σ) (i : Obj) : RM U (List String × σ) :=
-  iterImporterModules O fuel i pre (fun (st : List String × σ) (np : NP) =>
-    if st.1.contains np.1 then pure st
-    else do
-      let acc ← k st.2 { finder := i, name := np.1, ispkg := np.2 }
-      pure (st.1 ++ [np.1], acc)) st
+  iterImporterModules O fuel i pre (imStep k i) st
 
 /-- `iter_modules(path, prefix)`, `Lib/pkgutil.py:97-120`, run with loop body `k`: `None` →
 the importers of `iter_importers()`; a `str` → `ValueError`; otherwise `map(get_importer,
@@ -351,36 +360,49 @@ def unseen (O : Ops U) (src : Src) : Nat → Nat → List Obj → List Obj → R
       if seen.contains p then unseen O src f (n + 1) seen out
       else unseen O src f (n + 1) (seen ++ [p]) (out ++ [p])
 
+/-- The `try: __import__(info.name)` of `:75-85`: `true` when the import succeeded; an
+`ImportError` calls `onerror(info.name)` when given; another `Exception` calls it when given and
+propagates otherwise; a `BaseException` propagates. -/
+def walkImport (O : Ops U) (onerror : Obj) (name : String) : RM U Bool :=
+  tryE (do O.import_ name; pure true) (fun e =>
+    if e.isA "ImportError" then
+      (if onerror = .none then pure false else do let _ ← O.call onerror [.str name]; pure false)
+    else if e.isA "Exception" then
+      (if onerror = .none then raise e else do let _ ← O.call onerror [.str name]; pure false)
+    else raise e)
+
+/-- The body of `walk_packages`' loop for one `info`, `:71-94`, with this call's `seen` items
+and the recursive call `rec` (`yield from walk_packages(path, info.name + '.', onerror)`): the
+`yield`, then for a package the import, `getattr(sys.modules[info.name], '__path__', None) or
+[]`, the unseen items, and the recursion. -/
+def walkStep (O : Ops U) (fuel : Nat) (onerror : Obj) (k : σ → ModInfo → RM U σ)
+    (rec : List Obj → String → σ → RM U σ) (st : List Obj × σ) (info : ModInfo) :
+    RM U (List Obj × σ) := do
+  let acc ← k st.2 info
+  let ispkg ← truthyM O info.ispkg
+  if !ispkg then pure (st.1, acc)
+  else do
+    let r ← walkImport O onerror info.name
+    if !r then pure (st.1, acc)
+    else do
+      let m ← modItem info.name
+      let p ← getattrD O m "__path__" .none
+      let t ← truthyM O p
+      let (seen, l) ← if t then unseen O (.obj p) fuel 0 st.1 [] else pure (st.1, [])
+      let acc ← rec l (info.name ++ ".") acc
+      pure (seen, acc)
+
 /-- `walk_packages(path, prefix, onerror)`, `Lib/pkgutil.py:40-94`, run with loop body `k`.
-`seen` is local to each call (its default `{}` is evaluated each time the `def` runs). For each
-`info` of `iter_modules(path, prefix)`: the body runs (the `yield`); then, for a package,
-`__import__(info.name)`: an `ImportError` calls `onerror(info.name)` when given; another
-`Exception` calls it when given and propagates otherwise; a `BaseException` propagates; on
-success `getattr(sys.modules[info.name], '__path__', None) or []`, minus the items this call
-has seen, is walked with pre `info.name + '.'`. `depth` bounds the recursion. -/
+`seen` is local to each call: the nested `def seen(p, m={})` is executed, and its default `{}`
+evaluated, each time `walk_packages` runs, so the recursive call starts with an empty one. For
+each `info` of `iter_modules(path, prefix)`, `walkStep`. `depth` bounds the recursion. -/
 def walk (O : Ops U) (fuel : Nat) (onerror : Obj) (k : σ → ModInfo → RM U σ) :
     Nat → PathArg → String → σ → RM U σ
   | 0, _, _, _ => raise fuelE
   | depth + 1, path, pre, acc => do
-    let (_, acc) ← iterModules O fuel path pre (fun (st : List Obj × σ) info => do
-      let acc ← k st.2 info
-      let ispkg ← truthyM O info.ispkg
-      if !ispkg then pure (st.1, acc)
-      else do
-        let r ← tryE (do O.import_ info.name; pure true) (fun e =>
-          if e.isA "ImportError" then
-            (if onerror = .none then pure false else do let _ ← O.call onerror [.str info.name]; pure false)
-          else if e.isA "Exception" then
-            (if onerror = .none then raise e else do let _ ← O.call onerror [.str info.name]; pure false)
-          else raise e)
-        if !r then pure (st.1, acc)
-        else do
-          let m ← modItem info.name
-          let p ← getattrD O m "__path__" .none
-          let t ← truthyM O p
-          let (seen, l) ← if t then unseen O (.obj p) fuel 0 st.1 [] else pure (st.1, [])
-          let acc ← walk O fuel onerror k depth (.list l) (info.name ++ ".") acc
-          pure (seen, acc)) ([], acc)
+    let (_, acc) ← iterModules O fuel path pre
+      (walkStep O fuel onerror k (fun l pre acc => walk O fuel onerror k depth (.list l) pre acc))
+      ([], acc)
     pure acc
 
 /-! ### `get_data` -/
@@ -443,40 +465,54 @@ def pkgLines (O : Ops U) (fuel : Nat) (f : Obj) (path : List Obj) : RM U (List O
       pure (if l.isEmpty || startsWith l "#" then p else p ++ [.str l])
     | _ => raise (scopeE "a line not a str")) fuel 0 path
 
-/-- One `dir` of the search path, `:320-356`. -/
+/-- `:325-339` for a `str` `dir`: `get_importer(dir)`; for a finder, the portions of
+`find_spec(final_name).submodule_search_locations` (when `find_spec` exists) or of
+`find_loader(final_name)` (when only that exists), each appended when not in `path`. -/
+def extendPortions (O : Ops U) (fuel : Nat) (final : String) (path : List Obj) (d : String) :
+    RM U (List Obj) := do
+  let finder ← getImporter O fuel (.str d)
+  if finder = .none then pure path else do
+    let hs ← hasattrM O finder "find_spec"
+    let portions ← if hs then do
+        let spec ← callM O finder "find_spec" [.str final]
+        if spec = .none then pure none else do
+          let ssl ← O.getAttr spec "submodule_search_locations"
+          let t ← truthyM O ssl
+          pure (if t then some ssl else none)
+      else do
+        let hl ← hasattrM O finder "find_loader"
+        if hl then do
+          let r ← callM O finder "find_loader" [.str final]
+          let (_, p) ← O.unpack2 r
+          pure (some p)
+        else pure none
+    addPortions O fuel portions path
+
+/-- `:341-356` for a `str` `dir`: the `<name>.pkg` file in `dir`, when `os.path.isfile`: an
+`OSError` of `open` is reported on `sys.stderr`; otherwise its lines are appended and the file
+closed. -/
+def extendPkgFile (O : Ops U) (fuel : Nat) (sname : String) (path : List Obj) (d : String) :
+    RM U (List Obj) := do
+  let pkgfile := joinAll d [sname]
+  let isf ← O.isfile pkgfile
+  if !isf then pure path
+  else do
+    let fo ← tryE (do let f ← O.openText pkgfile; pure (some f)) (fun e =>
+      if e.isA "OSError" then do
+        writeErr s!"Can't open {pkgfile}: {e.msg}\n"
+        pure none
+      else raise e)
+    match fo with
+    | none => pure path
+    | some f => finallyE (pkgLines O fuel f path) (O.close f)
+
+/-- One `dir` of the search path, `:320-356`: a non-`str` is skipped. -/
 def extendDir (O : Ops U) (fuel : Nat) (sname final : String) (path : List Obj) (dir : Obj) :
     RM U (List Obj) :=
   match dir with
   | .str d => do
-    let finder ← getImporter O fuel (.str d)
-    let path ← if finder = .none then pure path else do
-      let hs ← hasattrM O finder "find_spec"
-      let portions ← if hs then do
-          let spec ← callM O finder "find_spec" [.str final]
-          if spec = .none then pure none else do
-            let ssl ← O.getAttr spec "submodule_search_locations"
-            let t ← truthyM O ssl
-            pure (if t then some ssl else none)
-        else do
-          let hl ← hasattrM O finder "find_loader"
-          if hl then do
-            let r ← callM O finder "find_loader" [.str final]
-            let (_, p) ← O.unpack2 r
-            pure (some p)
-          else pure none
-      addPortions O fuel portions path
-    let pkgfile := joinAll d [sname]
-    let isf ← O.isfile pkgfile
-    if !isf then pure path
-    else do
-      let fo ← tryE (do let f ← O.openText pkgfile; pure (some f)) (fun e =>
-        if e.isA "OSError" then do
-          writeErr s!"Can't open {pkgfile}: {e.msg}\n"
-          pure none
-        else raise e)
-      match fo with
-      | none => pure path
-      | some f => finallyE (pkgLines O fuel f path) (O.close f)
+    let path ← extendPortions O fuel final path d
+    extendPkgFile O fuel sname path d
   | _ => pure path
 
 /-- `extend_path(path, name)`, `Lib/pkgutil.py:267-358`: a non-list `path` is returned as is;

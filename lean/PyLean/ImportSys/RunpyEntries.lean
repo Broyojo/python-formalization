@@ -2,6 +2,7 @@ import PyLean.Registry
 import PyLean.ImportSys.ResolveNameProps
 import PyLean.ImportSys.PyCompileProps
 import PyLean.ImportSys.RunpyMore
+import PyLean.ImportSys.RunpyPath
 
 /-!
 Registry entries for `Lib/runpy.py`, `Lib/pkgutil.py` and `Lib/py_compile.py` (CPython 3.15.2).
