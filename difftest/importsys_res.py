@@ -591,6 +591,29 @@ class RHs(_rsim.ResourceHandle):
         return iter(())
 
 
+class RHn(_rsim.ResourceHandle):
+    """`name` a logging property (`open` reads it after looking up `open_binary`)."""
+    @property
+    def parent(self):
+        return object.__getattribute__(self, "_p")
+
+    @property
+    def name(self):
+        LOG.append("get:name")
+        return run_out(ENV.get("NAME"), lambda: object.__getattribute__(self, "_n"))
+
+    def iterdir(self):
+        return iter(())
+
+
+class RHnp(RHn):
+    """`parent` and `name` both logging properties."""
+    @property
+    def parent(self):
+        LOG.append("get:parent")
+        return run_out(ENV.get("PAR"), lambda: object.__getattribute__(self, "_p"))
+
+
 class Plain:
     pass
 
@@ -666,7 +689,13 @@ def run_rd(case):
         if op == "tr_files":
             return _rsim.TraversableReader.files(a[0])
         if op == "rh_open":
-            h = RH(a[0], a[1])
+            k = case.get("k", 0) % 3
+            if k == 0:
+                h = RH(a[0], a[1])
+            else:
+                h = object.__new__(RHn if k == 1 else RHnp)
+                object.__setattr__(h, "_p", a[0])
+                object.__setattr__(h, "_n", a[1])
             return h.open(*a[2:], **ckw)
         if op == "rh_init":
             return [RHd, RHp, RHs][case["k"] % 3](*a, **ckw)
@@ -832,6 +861,9 @@ def gen_rd(rng):
     elif op in ("rc_list", "tr_files"):
         case["args"] = [o()]
     elif op == "rh_open":
+        case["k"] = rng.randrange(3)
+        env["NAME"] = rd_out(rng, n, 0.3)
+        env["PAR"] = rd_out(rng, n, 0.2, strs=False)
         case["args"] = [o(), anyv()]
         if rng.random() < 0.7:
             case["args"].append(rng.choice([{"s": "r"}, {"s": "rb"}, {"s": "b"}, {"s": ""}, None]))

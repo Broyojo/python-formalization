@@ -480,20 +480,32 @@ def SimpleRules : Prop :=
     "Can't instantiate abstract class ResourceContainer without an implementation for abstract method 'name'" ∧
   rhAbstractE (O := O) = mkE "TypeError"
     "Can't instantiate abstract class ResourceHandle without an implementation for abstract methods 'iterdir', 'name'" ∧
-  (∀ parent name mode args kw s1 e, d.getattr parent "reader" s = (s1, .error e) →
-    rhOpen d X parent name mode args kw s = (s1, .error e)) ∧
-  (∀ parent name mode args kw s1 r s2 e, d.getattr parent "reader" s = (s1, .ok r) →
-    callm d r "open_binary" [name] [] s1 = (s2, .error e) → rhOpen d X parent name mode args kw s = (s2, .error e)) ∧
-  (∀ parent name m args kw s1 r s2 st, d.getattr parent "reader" s = (s1, .ok r) →
-    callm d r "open_binary" [name] [] s1 = (s2, .ok st) →
-    rhOpen d X parent name (.str m) args kw s =
-      if m.contains 98 then (s2, .ok st) else X.textIO st args kw s2) ∧
-  (∀ parent name (o : O) args kw s1 r s2 st, d.getattr parent "reader" s = (s1, .ok r) →
-    callm d r "open_binary" [name] [] s1 = (s2, .ok st) →
-    rhOpen d X parent name (.obj o) args kw s = (match X.contains (.str (u "b")) (.obj o) s2 with
-      | (s3, .error e) => (s3, .error e)
-      | (s3, .ok true) => (s3, .ok st)
-      | (s3, .ok false) => X.textIO st args kw s3))
+  (∀ self mode args kw s1 e, d.getattr self "parent" s = (s1, .error e) →
+    rhOpen d X self mode args kw s = (s1, .error e)) ∧
+  (∀ self mode args kw s1 p s2 e, d.getattr self "parent" s = (s1, .ok p) →
+    d.getattr p "reader" s1 = (s2, .error e) → rhOpen d X self mode args kw s = (s2, .error e)) ∧
+  (∀ self mode args kw s1 p s2 r s3 e, d.getattr self "parent" s = (s1, .ok p) →
+    d.getattr p "reader" s1 = (s2, .ok r) → d.getattr r "open_binary" s2 = (s3, .error e) →
+    rhOpen d X self mode args kw s = (s3, .error e)) ∧
+  (∀ self mode args kw s1 p s2 r s3 f s4 e, d.getattr self "parent" s = (s1, .ok p) →
+    d.getattr p "reader" s1 = (s2, .ok r) → d.getattr r "open_binary" s2 = (s3, .ok f) →
+    d.getattr self "name" s3 = (s4, .error e) → rhOpen d X self mode args kw s = (s4, .error e)) ∧
+  (∀ self mode args kw s1 p s2 r s3 f s4 nm s5 e, d.getattr self "parent" s = (s1, .ok p) →
+    d.getattr p "reader" s1 = (s2, .ok r) → d.getattr r "open_binary" s2 = (s3, .ok f) →
+    d.getattr self "name" s3 = (s4, .ok nm) → d.call f [nm] [] s4 = (s5, .error e) →
+    rhOpen d X self mode args kw s = (s5, .error e)) ∧
+  (∀ self m args kw s1 p s2 r s3 f s4 nm s5 st, d.getattr self "parent" s = (s1, .ok p) →
+    d.getattr p "reader" s1 = (s2, .ok r) → d.getattr r "open_binary" s2 = (s3, .ok f) →
+    d.getattr self "name" s3 = (s4, .ok nm) → d.call f [nm] [] s4 = (s5, .ok st) →
+    rhOpen d X self (.str m) args kw s =
+      if m.contains 98 then (s5, .ok st) else X.textIO st args kw s5) ∧
+  (∀ self (o : O) args kw s1 p s2 r s3 f s4 nm s5 st, d.getattr self "parent" s = (s1, .ok p) →
+    d.getattr p "reader" s1 = (s2, .ok r) → d.getattr r "open_binary" s2 = (s3, .ok f) →
+    d.getattr self "name" s3 = (s4, .ok nm) → d.call f [nm] [] s4 = (s5, .ok st) →
+    rhOpen d X self (.obj o) args kw s = (match X.contains (.str (u "b")) (.obj o) s5 with
+      | (s6, .error e) => (s6, .error e)
+      | (s6, .ok true) => (s6, .ok st)
+      | (s6, .ok false) => X.textIO st args kw s6))
 
 theorem simpleRules_proven : SimpleRules (S := S) (O := O) := by
   intro d X s
@@ -503,8 +515,12 @@ theorem simpleRules_proven : SimpleRules (S := S) (O := O) := by
     fun self r s1 rs s2 it s3 ch s4 it2 h h2 h3 h4 => ?_,
     fun it it2 => ⟨fun s1 e h => ?_, fun s1 h => ?_, fun s1 nm h => ?_⟩,
     fun it2 => ⟨fun s1 e h => ?_, fun s1 h => ?_, fun s1 c h => ?_⟩, rfl, rfl, rfl,
-    fun parent name mode args kw s1 e h => ?_, fun parent name mode args kw s1 r s2 e h h2 => ?_,
-    fun parent name m args kw s1 r s2 st h h2 => ?_, fun parent name o args kw s1 r s2 st h h2 => ?_⟩
+    fun _ _ _ _ _ _ h => ?_, fun _ _ _ _ _ _ _ _ h h2 => ?_,
+    fun _ _ _ _ _ _ _ _ _ _ h h2 h3 => ?_,
+    fun _ _ _ _ _ _ _ _ _ _ _ _ h h2 h3 h4 => ?_,
+    fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ h h2 h3 h4 h5 => ?_,
+    fun _ m _ _ _ _ _ _ _ _ _ _ _ _ h h2 h3 h4 h5 => ?_,
+    fun _ o _ _ _ _ _ _ _ _ _ _ s5 _ h h2 h3 h4 h5 => ?_⟩
   · simp [simpleName, h]
   · simp [simpleName, h, h2]
   · simp [simpleName, h, h2]
@@ -521,7 +537,11 @@ theorem simpleRules_proven : SimpleRules (S := S) (O := O) := by
   · simp [rcDrainDirs, h]
   · simp [rhOpen, h]
   · simp [rhOpen, h, h2]
-  · by_cases hb : 98 ∈ m <;> simp [rhOpen, h, h2, hb]
-  · rcases hc : X.contains (.str (u "b")) (.obj o) s2 with ⟨s3, _ | _ | _⟩ <;> simp [rhOpen, h, h2, hc]
+  · simp [rhOpen, h, h2, h3]
+  · simp [rhOpen, h, h2, h3, h4]
+  · simp [rhOpen, h, h2, h3, h4, h5]
+  · by_cases hb : 98 ∈ m <;> simp [rhOpen, h, h2, h3, h4, h5, hb]
+  · rcases hc : X.contains (.str (u "b")) (.obj o) s5 with ⟨s7, _ | _ | _⟩ <;>
+      simp [rhOpen, h, h2, h3, h4, h5, hc]
 
 end PyLean.ImportSys.Rsrc

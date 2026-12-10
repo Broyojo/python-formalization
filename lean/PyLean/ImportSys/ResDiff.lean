@@ -385,6 +385,19 @@ def runRf (j : Json) : Except String Json := do
 `"ispath"`: a real `pathlib.Path`); `env` scripts the fakes; `args` are the arguments; `body` is
 the with-block (`body:<p>` logged, then the `OUT`). -/
 
+/-- The `ResourceHandle` subclasses of the `rh_open` cases (`RH`, `RHn`, `RHnp` for `k % 3` =
+0, 1, 2): `parent` and `name` in the instance `__dict__`, `name` a logging property (`get:name`,
+then the case's `NAME` entry, else the stored name), or both properties (`get:parent`, `PAR`). -/
+def rhD (d : D RS Nat) (env : Json) (k : Nat) : D RS Nat :=
+  { d with getattr := fun v a => match v with
+    | .resHandle p n =>
+      if a == "parent" then
+        if k % 3 == 2 then do logR "get:parent"; runOut (envOut env "PAR") (pure p) else pure p
+      else if a == "name" then
+        if k % 3 == 0 then pure n else do logR "get:name"; runOut (envOut env "NAME") (pure n)
+      else d.getattr v a
+    | _ => d.getattr v a }
+
 def runRd (j : Json) : Except String Json := do
   let objs ← (← j.getObjVal? "objs").getArr?
   let env := (j.getObjVal? "env").toOption.getD (Json.mkObj [])
@@ -427,7 +440,7 @@ def runRd (j : Json) : Except String Json := do
         pure (.tup xs)
       | v => pure v
     | "tr_files" => travReaderFiles
-    | "rh_open" => rhOpenCall d T a0 a1 (a.drop 2) kw
+    | "rh_open" => rhOpenCall (rhD d env k) T (.resHandle a0 a1) (a.drop 2) kw
     | "rh_init" =>
       let setter : SetSlot RS Nat := .desc (fun v => do
         logR s!"set:name:{encV v}"

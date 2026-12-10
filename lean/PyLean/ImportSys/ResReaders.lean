@@ -290,25 +290,31 @@ def rcDrain (d : D S O) (it it2 : V O) : R S O (List (V O)) := do
   | none => rcDrainDirs d it2
   | some _ => RE.raise rhAbstractE
 
-/-- `ResourceHandle.open(mode='r', *args, **kwargs)`, `simple.py:88-92`:
-`self.parent.reader.open_binary(self.name)`, then `TextIOWrapper(stream, *args, **kwargs)` unless
-`'b' in mode`. -/
-def rhOpen (d : D S O) (X : Ext S O) (parent name mode : V O) (args : List (V O))
+/-- `ResourceHandle.open(mode='r', *args, **kwargs)`, `simple.py:88-92`, on the instance `self`
+(of a concrete subclass, whose `name` is typically a property: its getter runs here).
+`stream = self.parent.reader.open_binary(self.name)` evaluates, in bytecode order, `self.parent`,
+`.reader`, the method lookup `.open_binary`, then the argument `self.name`, then the call; each
+step may raise and stops the rest. Then `TextIOWrapper(stream, *args, **kwargs)` unless
+`'b' in mode` (`str.__contains__` for an exact `str` mode, else the mode's `__contains__`). -/
+def rhOpen (d : D S O) (X : Ext S O) (self mode : V O) (args : List (V O))
     (kw : List (String × V O)) : R S O (V O) := do
+  let parent ← d.getattr self "parent"
   let reader ← d.getattr parent "reader"
-  let stream ← callm d reader "open_binary" [name]
+  let f ← d.getattr reader "open_binary"
+  let name ← d.getattr self "name"
+  let stream ← d.call f [name] []
   let hasB ← match mode with
     | .str m => pure (m.contains 98)
     | _ => X.contains (.str (u "b")) mode
   if !hasB then X.textIO stream args kw else pure stream
 
-/-- `h.open(*args, **kwargs)` on a `ResourceHandle` (subclass) instance whose `parent` and
-`name` read as given: `def open(self, mode='r', *args, **kwargs)` (`simple.py:88`) bound
-(`mode` defaults to `'r'`), then the body. -/
-def rhOpenCall (d : D S O) (X : Ext S O) (parent name : V O) (args : List (V O))
+/-- `h.open(*args, **kwargs)` on a `ResourceHandle` (subclass) instance `h`:
+`def open(self, mode='r', *args, **kwargs)` (`simple.py:88`) bound (`mode` defaults to `'r'`),
+then the body. -/
+def rhOpenCall (d : D S O) (X : Ext S O) (self : V O) (args : List (V O))
     (kw : List (String × V O)) : R S O (V O) :=
-  callBound (sigXMode "ResourceHandle.open" "self") (.none :: args) kw (fun b =>
-    rhOpen d X parent name (b.pos.getD 1 .none) b.rest b.kws)
+  callBound (sigXMode "ResourceHandle.open" "self") (self :: args) kw (fun b =>
+    rhOpen d X self (b.pos.getD 1 .none) b.rest b.kws)
 
 /-- What `self.<attr> = v` (`PyObject_GenericSetAttr`) finds on the class of the instance. -/
 inductive SetSlot (S O : Type) where

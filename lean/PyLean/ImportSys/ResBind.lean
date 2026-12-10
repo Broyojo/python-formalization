@@ -356,10 +356,10 @@ def RhRules : Prop :=
   rhInit qn ps ns [p, nm, v] [] s = (s, .error (mkE "TypeError"
     "ResourceHandle.__init__() takes 3 positional arguments but 4 were given")) ∧
   (KwFree "self" kw → KwFree "self" kw1 → KwFree "self" kw2 →
-    rhOpenCall d X p nm [] kw s = rhOpen d X p nm (.str (u "r")) [] kw s ∧
-    rhOpenCall d X p nm (m :: rest) kw s = rhOpen d X p nm m rest kw s ∧
-    rhOpenCall d X p nm [] (kw1 ++ ("mode", m) :: kw2) s = rhOpen d X p nm m [] (kw1 ++ kw2) s ∧
-    rhOpenCall d X p nm (m :: rest) (kw1 ++ ("mode", v) :: kw2) s =
+    rhOpenCall d X p [] kw s = rhOpen d X p (.str (u "r")) [] kw s ∧
+    rhOpenCall d X p (m :: rest) kw s = rhOpen d X p m rest kw s ∧
+    rhOpenCall d X p [] (kw1 ++ ("mode", m) :: kw2) s = rhOpen d X p m [] (kw1 ++ kw2) s ∧
+    rhOpenCall d X p (m :: rest) (kw1 ++ ("mode", v) :: kw2) s =
       (s, .error (mkE "TypeError" "ResourceHandle.open() got multiple values for argument 'mode'")))
 
 theorem rhRules_proven : RhRules (S := S) (O := O) := by
