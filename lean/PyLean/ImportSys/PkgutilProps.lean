@@ -594,7 +594,10 @@ theorem getDataRules_proven : GetDataRules := by
 returned as is, nothing called (1); for a list, `sname = name + '.pkg'`, the copy `l`, and
 `name.rpartition('.')`: no parent searches `sys.path` (live) with `extendDir` (2); a parent:
 `sys.modules[parent]` absent returns the copy (3); `.__path__` raising `AttributeError` returns
-the copy (4), another exception propagates (5), otherwise its items are searched (6). One `dir`
+the copy (4), raising `KeyError` (e.g. from a module `__getattr__`; the same `except (KeyError,
+AttributeError)` of `:310-316` catches it) returns the copy (4b), another exception propagates
+(5), otherwise its items are searched (6). The body's only other `except` is the `OSError` of
+`open()` (19-20). One `dir`
 (`extendDir`, 7-8): not a `str`: skipped (7); a `str`: `extendPortions` then `extendPkgFile`
 (8). `extendPortions` (9-17): `get_importer(dir)` raising propagates (9); `None` adds nothing
 (10); `hasattr(finder, 'find_spec')` raising propagates (11); true: `find_spec(final_name)`
@@ -621,6 +624,8 @@ def ExtendPathRules : Prop :=
       (lk (rpartition0 name) s.modules = none → extendPath O fuel (.list l) name s = (s, .ok (.list l))) ∧
       (∀ m, lk (rpartition0 name) s.modules = some m →
         (∀ s1 e, O.getAttr m "__path__" s = (s1, .error e) → e.isA "AttributeError" = true →
+          extendPath O fuel (.list l) name s = (s1, .ok (.list l))) ∧
+        (∀ s1 e, O.getAttr m "__path__" s = (s1, .error e) → e.isA "KeyError" = true →
           extendPath O fuel (.list l) name s = (s1, .ok (.list l))) ∧
         (∀ s1 e, O.getAttr m "__path__" s = (s1, .error e) → e.isA "AttributeError" = false →
           e.isA "KeyError" = false → extendPath O fuel (.list l) name s = (s1, .error e)) ∧
@@ -689,7 +694,7 @@ def ExtendPathRules : Prop :=
 theorem extendPathRules_proven : ExtendPathRules := by
   intro U O fuel name s
   refine ⟨fun o => ⟨rfl, rfl, fun ob => rfl⟩, fun l hp => ?_, fun l hp => ⟨fun hm => ?_,
-    fun m hm => ⟨fun s1 e hg he => ?_, fun s1 e hg he hk => ?_, fun s1 p hg => ?_⟩⟩,
+    fun m hm => ⟨fun s1 e hg he => ?_, fun s1 e hg hk => ?_, fun s1 e hg he hk => ?_, fun s1 p hg => ?_⟩⟩,
     fun sname final path dir hd => ?_, fun sname final path d => ?_,
     fun final path d => ⟨fun s1 e hi => ?_, fun s1 hi => ?_, fun s1 fi hi hn =>
       ⟨fun s2 e hs => ?_, fun s2 hs => ⟨fun s3 e hc => ?_, fun s3 hc => ?_, fun s3 spec hc hsn =>
@@ -704,6 +709,7 @@ theorem extendPathRules_proven : ExtendPathRules := by
     rcases forSrc O .sysPath _ fuel 0 l s with ⟨s1, _ | _⟩ <;> rfl
   · simp [extendPath, hp, hm, keyErr, mkE, PExc.isA, mroOf]
   · simp [extendPath, hp, hm, hg, he]
+  · simp [extendPath, hp, hm, hg, hk]
   · simp [extendPath, hp, hm, hg, he, hk]
   · simp only [extendPath, hp, Bool.false_eq_true, if_false, tryE_run, bind_run, modItem_run, hm, hg,
       pure_run]

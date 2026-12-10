@@ -91,6 +91,12 @@ def zipEntries : List Entry := [
     source := "Lib/zipimport.py:135-154"
     status := .proven, prop := ``GetDataRules, thm := some ``getDataRules_proven
     notes := "OSError(0, '', key) is compared by its str, '[Errno 0] : ' + repr(key). Wrong-function test: not stripping the archive prefix fails clause 1; returning b'' for a missing key fails clause 4; raising for a None entry fails clause 5. Difftest zdata on 3.15.2 with absolute, relative and directory paths." },
+  { id := "importsys-zip-repr", pyFile := "Lib/zipimport.py"
+    pyFns := ["zipimporter.__repr__"]
+    statement := "repr(zipimporter) is '<zipimporter object \"' + archive + '/' + prefix + '\">' for every archive and prefix (no escaping); it is injective in each field with the other fixed; for every successful zipimporter(p) it is the archive and stripped elements __init__ found, '/', then the prefix (the elements joined plus '/', or empty), so zipimporter('x.zip') shows 'x.zip/'."
+    source := "Lib/zipimport.py:234-235"
+    status := .proven, prop := ``ZReprRules, thm := some ``zReprRules_proven
+    notes := "Scope: archive and prefix are exact str (as __init__ makes them), POSIX path_sep. Wrong-function test: swapping archive and prefix, or using another separator or os.sep doubled, fails clause 1 (and the example clause); dropping the separator when the prefix is empty fails clause 4. Difftest zinit compares repr(z) on 3.15.2 for archive paths with and without inner prefixes." },
   { id := "importsys-zip-init", pyFile := "Lib/zipimport.py"
     pyFns := ["zipimporter.__init__"]
     statement := "zipimporter(path): a non-str is TypeError('expected str, not ' + repr(type(path))), '' is ZipImportError('archive path is empty', path=''); the loop stats the path and on OSError/ValueError backs up one element with _path_split ('not a Zip file' when that does not shorten it), propagates other exceptions, rejects a non-regular file with 'not a Zip file'; the archive is read with _read_directory only when not cached (its exception propagates with the cache unchanged); prefix is the stripped elements joined in path order plus '/' when not empty."

@@ -553,6 +553,61 @@ theorem zinitRules_proven : ZinitRules := by
   · simp [zinit, hp, h, hc, hr]
   · simp [zinit, hp, h, hc, hr]
 
+/-- `zipimporter.__repr__()`, `Lib/zipimport.py:234-235`:
+`f'<zipimporter object "{self.archive}{path_sep}{self.prefix}">'`. The body has no branch; scope:
+`archive` and `prefix` are exact `str`s (as `__init__` makes them; an f-string field of a `str`
+is the string itself) and `path_sep` is POSIX `'/'` (code point 47). Clauses:
+1. for every archive `a` and prefix `p`, the repr is `<zipimporter object "` (`"` is 34), then
+   `a`, then one `/`, then `p`, then `">` (no escaping, no quoting of either field);
+2. with the archive fixed, different prefixes give different reprs; with the prefix fixed,
+   different archives give different reprs;
+3. composed with `__init__`: for every `zipimporter(p)` that succeeds, the repr is that of the
+   archive `a` and the stripped elements `pre` `backUp` found, `/` and the prefix (`pre` joined in
+   path order with `/` plus a trailing `/`, or empty), so `zipimporter('x.zip')` shows `x.zip/`
+   and `zipimporter('x.zip/a/b')` shows `x.zip/a/b/`;
+4. the example `archive='/t/a.zip'`, `prefix='pkg/'` (checked on 3.15.2). -/
+def ZReprRules : Prop :=
+  (∀ a p : UStr, zrepr { archive := a, pfx := p } =
+    [60] ++ u "zipimporter object " ++ [34] ++ a ++ [47] ++ p ++ [34, 62]) ∧
+  (∀ a p q : UStr, zrepr { archive := a, pfx := p } = zrepr { archive := a, pfx := q } → p = q) ∧
+  (∀ a b p : UStr, a ≠ b →
+    zrepr { archive := a, pfx := p } ≠ zrepr { archive := b, pfx := p }) ∧
+  (∀ {S R : Type} (E : ZImpEnv S R) (s s' : ZState) (p : UStr) (z : Zimp),
+    zinit E (.str p) s = (s', .ok z) →
+    ∃ a pre, backUp E (p.length + 1) p [] = .ok (a, pre) ∧
+      zrepr z = u "<zipimporter object \"" ++ a ++ [SEP] ++
+        (if pathJoin pre.reverse ≠ [] then pathJoin pre.reverse ++ [SEP] else []) ++ u "\">") ∧
+  zrepr { archive := u "/t/a.zip", pfx := u "pkg/" } = u "<zipimporter object \"/t/a.zip/pkg/\">"
+
+theorem zReprRules_proven : ZReprRules := by
+  have h1 : u "<zipimporter object \"" = [60] ++ u "zipimporter object " ++ [34] := by decide
+  have h2 : u "\">" = [34, 62] := by decide
+  refine ⟨fun a p => ?_, fun a p q h => ?_, fun a b p hne h => ?_, fun E s s' p z h => ?_, ?_⟩
+  · simp only [zrepr, h1, h2, SEP, List.append_assoc]
+  · simpa [zrepr] using h
+  · exact hne (by simpa [zrepr] using h)
+  · obtain ⟨-, h0, hrest⟩ := zinitRules_proven E s
+    by_cases hp : p = []
+    · subst hp; rw [h0] at h; cases (Prod.mk.inj h).2
+    · have hr' := hrest p hp
+      simp only at hr'
+      obtain ⟨he, hc1, hc2, hc3⟩ := hr'
+      rcases hb : backUp E (p.length + 1) p [] with e | ⟨a, pre⟩
+      · rw [he e hb] at h; cases (Prod.mk.inj h).2
+      · refine ⟨a, pre, rfl, ?_⟩
+        have fin : zrepr (Zimp.mk a (if pathJoin pre.reverse ≠ [] then
+              pathJoin pre.reverse ++ [SEP] else pathJoin pre.reverse)) =
+            u "<zipimporter object \"" ++ a ++ [SEP] ++
+              (if pathJoin pre.reverse ≠ [] then pathJoin pre.reverse ++ [SEP] else []) ++
+              u "\">" := by
+          by_cases hj : pathJoin pre.reverse = [] <;> simp [zrepr, hj]
+        rcases hl : s.cache.lookup a with _ | f
+        · rcases hr : readDirectory E.toZEnv a with e | f
+          · rw [hc2 a pre e hb hl hr] at h; cases (Prod.mk.inj h).2
+          · rw [hc3 a pre f hb hl hr] at h; cases (Prod.mk.inj h).2; exact fin
+        · rw [hc1 a pre f hb hl] at h; cases (Prod.mk.inj h).2; exact fin
+  · simp only [zrepr]; decide
+
 /-! ### Refuted: a rejected `.pyc` header does not always fall through -/
 
 /-- The `_get_module_code` loop skips a `.pyc` whose header the pyc checks reject (the comment at

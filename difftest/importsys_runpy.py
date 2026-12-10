@@ -951,8 +951,13 @@ def gen_pkg(rng):
         if rng.random() < 0.6:
             m = g.obj()
             pi = g.obj()
-            if rng.random() < 0.8:
+            r = rng.random()
+            if r < 0.7:
                 g.attr(m, "__path__", {"o": pi})
+            elif r < 0.85:
+                # .__path__ raising: KeyError and AttributeError are caught (:310-316).
+                g.attr(m, "__path__", {"r": ["KeyError", "key"]} if rng.random() < 0.5
+                       else g_raise(rng))
             g.w["iters"].append([pi, rng.sample(["/d1", "/d2", 5, "/x"], rng.randint(0, 3))])
             mods.append(["a", {"o": m}])
         w["mods"] = mods

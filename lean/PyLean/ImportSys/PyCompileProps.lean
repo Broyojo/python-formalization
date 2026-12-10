@@ -46,9 +46,15 @@ theorem pceModeRules_proven : PceModeRules := by
     | ok v => cases v <;> simp
 
 /-- `compile(...)`, `Lib/py_compile.py:124-173`, for every callback and state. Branches:
-1. mode `None` → `_get_default_invalidation_mode()`; `cfile` `None` →
-   `cache_from_source(file, optimization=o)`, `o` the integer for `optimize >= 1`, `''` for `0`,
-   no argument for `optimize < 0` (`:124-132`);
+1. `pcTarget` (`:124-132`). Its branches: `invalidation_mode is None` (a) or not (b), times
+   `cfile is None` (c) or not (d); under (c), `optimize >= 1` (c1: `optimization=optimize`),
+   `optimize == 0` (c0: `optimization=''`), `optimize < 0` (c-: `cache_from_source(file)`, no
+   `optimization` argument). (b,d): clause 1, nothing called; (a,d): clause 2,
+   `SOURCE_DATE_EPOCH` read (`TIMESTAMP` when unset or empty, `CHECKED_HASH` otherwise; its
+   exception propagates); (b,c1/c0/c-): clause 3, `cache_from_source` with that argument, its
+   exception propagating; (a,c1/c0/c-): clause 14, for every `optimize`: `SOURCE_DATE_EPOCH` read
+   first (its exception propagates, nothing else called), then `cache_from_source` with that
+   argument (its exception propagates), the pair returned;
 2. `os.path.islink(cfile)`: `FileExistsError(symlinkMsg)`; else `os.path.exists(cfile) and not
    os.path.isfile(cfile)`: `FileExistsError(nonRegularMsg)` (`:133-140`); each call's exception
    propagates;
@@ -69,7 +75,7 @@ theorem pceModeRules_proven : PceModeRules := by
    `optimize=-1`, `doraise=False`, `quiet=0`) reads `SOURCE_DATE_EPOCH` first (`TIMESTAMP` when
    unset or empty, `CHECKED_HASH` otherwise; `getenv`'s exception propagates, nothing else
    called), then `cache_from_source(file)` with no `optimization` argument (its exception
-   propagates), then `pcAfter` with that mode and path. -/
+   propagates), then `pcAfter` with that mode and path (clause 13). -/
 def CompileRules : Prop :=
   ∀ (U : Type) (O : Ops U) (file : String) (s : St U),
     (∀ cf opt m, m ≠ .none → pcTarget O file (some cf) opt m s = (s, .ok (m, cf))) ∧
@@ -164,11 +170,20 @@ def CompileRules : Prop :=
           match O.cacheFromSource file .absent s1 with
           | (s2, .error x) => (s2, .error x)
           | (s2, .ok c) => pcAfter O file c none false (-1)
-              (match v with | some x => if x.isEmpty then .ts else .checked | none => .ts) 0 s2)
+              (match v with | some x => if x.isEmpty then .ts else .checked | none => .ts) 0 s2) ∧
+    (∀ opt s1 r, O.getenv "SOURCE_DATE_EPOCH" s = (s1, r) →
+      pcTarget O file none opt .none s = match r with
+        | .error x => (s1, .error x)
+        | .ok v =>
+          match O.cacheFromSource file
+              (if opt ≥ 0 then (if opt ≥ 1 then .int opt else .empty) else .absent) s1 with
+          | (s2, .error x) => (s2, .error x)
+          | (s2, .ok c) =>
+            (s2, .ok (match v with | some x => if x.isEmpty then .ts else .checked | none => .ts, c)))
 
 theorem compileRules_proven : CompileRules := by
   intro U O file s
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro cf opt m hm; simp [pcTarget, hm]
   · intro cf opt s1 r h
     rw [pcTarget, if_pos rfl]; simp only [bind_run, defaultMode, h]
@@ -255,6 +270,19 @@ theorem compileRules_proven : CompileRules := by
     | ok v =>
       rcases h2 : O.cacheFromSource file .absent s1 with ⟨s2, _ | c⟩ <;>
       cases v <;> simp [pyCompile, pcTarget, defaultMode, h, h2]
+  · intro opt s1 r h
+    cases r with
+    | error x => simp [pcTarget, defaultMode, h]
+    | ok v =>
+      rw [pcTarget, if_pos rfl]; simp only [bind_run, defaultMode, h]
+      by_cases h0 : opt ≥ 0
+      · by_cases h1 : opt ≥ 1
+        · simp only [if_pos h0, if_pos h1]
+          rcases h3 : O.cacheFromSource file (.int opt) s1 with ⟨s2, _ | c⟩ <;> cases v <;> simp [h3]
+        · simp only [if_pos h0, if_neg h1]
+          rcases h3 : O.cacheFromSource file .empty s1 with ⟨s2, _ | c⟩ <;> cases v <;> simp [h3]
+      · simp only [if_neg h0]
+        rcases h3 : O.cacheFromSource file .absent s1 with ⟨s2, _ | c⟩ <;> cases v <;> simp [h3]
 
 /-- `main()`, `Lib/py_compile.py:176-210`, for every callback and state. Branches:
 1. `filenames == ['-']`: the names are `sys.stdin.readlines()` with `rstrip('\n')`; otherwise
