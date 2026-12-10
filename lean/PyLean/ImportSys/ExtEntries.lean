@@ -1,6 +1,7 @@
 import PyLean.Registry
 import PyLean.ImportSys.ExtFsProps
 import PyLean.ImportSys.ExtLoadProps
+import PyLean.ImportSys.ExtPathProps
 
 /-!
 Registry entries for `Lib/importlib/_bootstrap_external.py` beyond the pyc and cache-path
@@ -107,7 +108,55 @@ def extEntries : List Entry := [
     statement := "__init__ sets name then path; __eq__ is False for different classes and otherwise compares __dict__, so two fresh loaders of one class are equal exactly when name == name' and path == path'; __hash__ reads self.name, hashes it, reads self.path, hashes it (each exception propagating in that order) and returns hash(name) ^ hash(path); for a hash that respects ==, equal fresh loaders hash equally."
     source := "Lib/importlib/_bootstrap_external.py:905-916, 1016-1025"
     status := .proven, prop := ``Ext.LoaderEqHashRules, thm := some ``Ext.loaderEqHashRules_proven
-    notes := "Scope: classes by identity; values are Val (str, int, None, SimpleNamespace); ^ is Python's two's-complement xor (Ext.ixor). The method's result is compared, not builtins.hash(), which maps -1 to -2. Wrong-function test: comparing only names fails clause 2; ignoring the class fails clause 1; hash(name) + hash(path) fails clause 7. Difftest fleq (four classes) and flhash on 3.15.2." }
+    notes := "Scope: classes by identity; values are Val (str, int, None, SimpleNamespace); ^ is Python's two's-complement xor (Ext.ixor). The method's result is compared, not builtins.hash(), which maps -1 to -2. Wrong-function test: comparing only names fails clause 2; ignoring the class fails clause 1; hash(name) + hash(path) fails clause 7. Difftest fleq (four classes) and flhash on 3.15.2." },
+  { id := "importsys-path-hooks", pyFile := "Lib/importlib/_bootstrap_external.py"
+    pyFns := ["PathFinder._path_hooks"]
+    statement := "For every state and hook behaviour, PathFinder._path_hooks(path): sys.path_hooks None raises TypeError(\"'NoneType' object is not iterable\") with no warning; an empty list warns ImportWarning('sys.path_hooks is empty') and returns None; otherwise the hooks run in order, the first result (None included) is returned, an ImportError (or subclass) moves to the next hook keeping its effects, any other exception propagates, and no hook left gives None."
+    source := "Lib/importlib/_bootstrap_external.py:1203-1213"
+    status := .proven, prop := ``Ext.PathHooksRules, thm := some ``Ext.pathHooksRules_proven
+    notes := "Scope (ImportSys/ExtPath.lean): hooks are stateful fallible callbacks that do not rebind or mutate sys.path_hooks while it is iterated. Wrong-function test: skipping a None result fails clause 5; catching every exception fails clause 7; warning for None fails clause 1. Difftest phooks on 3.15.2 with _bootstrap_external.sys replaced (None, empty and scripted hook lists; ImportError, ModuleNotFoundError, ValueError; a hook writing to path_importer_cache)." },
+  { id := "importsys-path-importer-cache", pyFile := "Lib/importlib/_bootstrap_external.py"
+    pyFns := ["PathFinder._path_importer_cache"]
+    statement := "For every state, hook behaviour and getcwd, PathFinder._path_importer_cache(path): '' is replaced by _os.getcwd(), whose FileNotFoundError or PermissionError gives None with nothing cached and whose other exceptions propagate; a cached entry (finder or None) is returned without running hooks; otherwise _path_hooks runs, its exception propagates with nothing cached, and its result is stored under the path (replacing an entry a hook added there, else appended) and returned."
+    source := "Lib/importlib/_bootstrap_external.py:1216-1235"
+    status := .proven, prop := ``Ext.PathImporterCacheRules, thm := some ``Ext.pathImporterCacheRules_proven
+    notes := "Wrong-function test: caching the getcwd failure fails clause 2; caching after a hook exception fails CacheStep's second branch; re-running hooks for a cached None fails the first. Difftest pcache on 3.15.2 (cwd raising FileNotFoundError, PermissionError, OSError, ValueError; cached None entries; hooks that poke the cache)." },
+  { id := "importsys-pf-get-spec", pyFile := "Lib/importlib/_bootstrap_external.py"
+    pyFns := ["PathFinder._get_spec"]
+    statement := "For every state and callback, PathFinder._get_spec(fullname, path) walks path: non-str entries and entries whose finder is None or whose find_spec gives None are skipped; _path_importer_cache's and find_spec's exceptions propagate; the first spec with a loader is returned; a loaderless spec with submodule_search_locations None raises ImportError('spec missing loader'), otherwise its portions are collected; at the end ModuleSpec(fullname, None) with the collected portions is returned."
+    source := "Lib/importlib/_bootstrap_external.py:1238-1264"
+    status := .proven, prop := ``Ext.GetSpecRules, thm := some ``Ext.getSpecRules_proven
+    notes := "Wrong-function test: returning a loaderless spec fails clause 9; skipping a portions-None spec fails clause 8; restarting the portion list fails clause 9. Difftest pfind on 3.15.2 (scripted finders returning specs with and without loaders, portions None, [] and lists, raising)." },
+  { id := "importsys-pf-find-spec", pyFile := "Lib/importlib/_bootstrap_external.py"
+    pyFns := ["PathFinder.find_spec"]
+    statement := "For every state and callback, PathFinder.find_spec(fullname, path) uses sys.path for None; _get_spec's exception propagates; a spec with a loader is returned; a loaderless spec with no or empty portions gives None; otherwise NamespacePath(fullname, portions, cls._get_spec) is built, whose exception propagates (in 3.15 ModuleNotFoundError(\"'P' must be imported before finding 'P.X'.\", name='P') when the parent package P is not in sys.modules), and the spec is returned with origin None and that path."
+    source := "Lib/importlib/_bootstrap_external.py:1267-1288"
+    status := .proven, prop := ``Ext.PfFindSpecRules, thm := some ``Ext.pfFindSpecRules_proven
+    notes := "The 3.15.2 body (NamespacePath, not _NamespacePath). Wrong-function test: returning a namespace spec for empty portions fails clause 3; catching the NamespacePath error fails clause 4. Difftest pfind on 3.15.2, with parents present, missing, None and without __path__." },
+  { id := "importsys-namespace-parent-path", pyFile := "Lib/importlib/_bootstrap_external.py"
+    pyFns := ["NamespacePath._find_parent_path_names", "NamespacePath._get_parent_path"]
+    statement := "_find_parent_path_names gives ('sys', 'path') for a dot-free name and (P, '__path__') with P the text before the last dot otherwise; _get_parent_path returns sys.path for ('sys', 'path'), raises AttributeError for the sys module's __path__, ModuleNotFoundError(\"'P' must be imported before finding 'N'.\", name='P') for a parent missing from sys.modules, AttributeError for a None entry or a module without __path__, and returns the module's __path__ list otherwise, changing nothing."
+    source := "Lib/importlib/_bootstrap_external.py:1085-1105"
+    status := .proven, prop := ``Ext.ParentPathRules, thm := some ``Ext.parentPathRules_proven
+    notes := "The name characterisation is proved through Spec.rfindChar_spec. Scope: sys.modules['sys'] is the sys module; a parent __path__ is a list. Wrong-function test: splitting at the first dot fails clause 1 for 'p.q.m'; the 3.14 body (KeyError) fails clause 4. Difftest np on 3.15.2." },
+  { id := "importsys-namespace-recalc", pyFile := "Lib/importlib/_bootstrap_external.py"
+    pyFns := ["NamespacePath.__init__", "NamespacePath._recalculate"]
+    statement := "For every state and path finder: NamespacePath(name, path, pf) saves the parent path (its exception propagating) and the current epoch; _recalculate re-reads the parent path (exception propagating), and when neither it nor the epoch changed returns _path without calling pf; otherwise pf(name, parent_path) is called, its exception propagating with nothing saved, and _path becomes the result's submodule_search_locations only for a loaderless spec with a non-empty list, after which the parent path and the epoch read after the call are saved."
+    source := "Lib/importlib/_bootstrap_external.py:1078-1083, 1107-1119"
+    status := .proven, prop := ``Ext.RecalcRules, thm := some ``Ext.recalcRules_proven
+    notes := "Scope: pf is a stateful fallible callback (may bump the epoch); the new _path is a copy (list identity not modelled). Wrong-function test: always calling pf fails clause 4; taking a spec with a loader fails newPath's second case; saving the epoch read before the call fails clause 6 for a pf that bumps it. Difftest np on 3.15.2: sequences of iter/len/get/contains after epoch bumps, sys.path and parent __path__ changes, with scripted path finders." },
+  { id := "importsys-namespace-methods", pyFile := "Lib/importlib/_bootstrap_external.py"
+    pyFns := ["NamespacePath.__iter__", "NamespacePath.__getitem__", "NamespacePath.__setitem__", "NamespacePath.__len__", "NamespacePath.__repr__", "NamespacePath.__contains__", "NamespacePath.append"]
+    statement := "__iter__, __getitem__, __len__ and __contains__ recalculate first (its exception propagating, its update kept even when indexing then raises IndexError('list index out of range')) and answer on the recalculated _path with Python indexing; __setitem__, append and __repr__ act on _path as it stands without recalculating: assignment with IndexError('list assignment index out of range'), appending, and 'NamespacePath(' + repr(list) + ')'."
+    source := "Lib/importlib/_bootstrap_external.py:1121-1140"
+    status := .proven, prop := ``Ext.NpMethodRules, thm := some ``Ext.npMethodRules_proven
+    notes := "Scope: int indexes (no slices); items are str or int. Wrong-function test: recalculating in __repr__ or append fails clauses 5-6 (the difftest observes it through a path finder that would change _path); dropping the update on IndexError fails clause 2; the 3.14 repr '_NamespacePath(...)' fails clause 6. Difftest np on 3.15.2." },
+  { id := "importsys-pf-invalidate-caches", pyFile := "Lib/importlib/_bootstrap_external.py"
+    pyFns := ["PathFinder.invalidate_caches"]
+    statement := "For every state and finder behaviour, PathFinder.invalidate_caches() goes over a copy of sys.path_importer_cache's items, deleting entries whose finder is None or whose name is relative (KeyError(name) if a callback already removed one) and calling invalidate_caches() on the other finders that have it (its exception stopping everything); then NamespacePath._epoch is incremented and MetadataPathFinder.invalidate_caches() runs."
+    source := "Lib/importlib/_bootstrap_external.py:1185-1200"
+    status := .proven, prop := ``Ext.InvalidateRules, thm := some ``Ext.invalidateRules_proven
+    notes := "MetadataPathFinder.invalidate_caches (and the import of importlib.metadata) is a callback. Wrong-function test: deleting absolute entries fails clause 6; incrementing the epoch before the loop fails clause 8 for a raising finder; checking membership before del fails clause 4. Difftest pinval on 3.15.2 (finders that pop '/a' from the cache, raise, or lack the method; a raising MetadataPathFinder.invalidate_caches)." }
 ]
 
 end PyLean.ImportSys
