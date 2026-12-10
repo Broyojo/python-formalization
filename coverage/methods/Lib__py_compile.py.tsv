@@ -2,5 +2,5 @@ file	line	endline	name	signature	status	entry	note
 Lib/py_compile.py	46	60	PyCompileError.__init__	__init__(self, exc_type, exc_value, file, msg='')	modelled	importsys-pycompile-error-init-mode	
 Lib/py_compile.py	62	63	PyCompileError.__str__	__str__(self)	excluded		trivial: returns self.msg, one field, no branch
 Lib/py_compile.py	72	76	_get_default_invalidation_mode	_get_default_invalidation_mode()	modelled	importsys-pycompile-error-init-mode	
-Lib/py_compile.py	79	173	compile	compile(file, cfile=None, dfile=None, doraise=False, optimize=-1, invalidation_mode=None, quiet=0)	modelled	importsys-pycompile-compile	
-Lib/py_compile.py	176	210	main	main()	modelled	importsys-pycompile-main	
+Lib/py_compile.py	79	173	compile	compile(file, cfile=None, dfile=None, doraise=False, optimize=-1, invalidation_mode=None, quiet=0)	todo		review: CompileRules never mentions pyCompile itself, and its pcTarget clauses all assume cfile is given or invalidation_mode is not None, so a compile that uses TIMESTAMP without reading SOURCE_DATE_EPOCH for the default call compile(file) passes; pycBytes and pcFinish are stated only on success, so a pcFinish that swallows makedirs, path_stats or _calc_mode errors passes too.
+Lib/py_compile.py	176	210	main	main()	todo		review: MainRules has no clause for parse_args, sys.stdin.readlines() or bool(cache_tag) raising (its docstring says \"an exception of either propagates\", but the statement omits it), so a main that treats a failing readlines() as an empty list, or a raising cache_tag truth test as false, passes.
