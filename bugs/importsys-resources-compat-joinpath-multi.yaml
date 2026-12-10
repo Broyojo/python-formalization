@@ -5,7 +5,7 @@ kind: doc-mismatch
 module: importsys
 files: [Lib/importlib/resources/_adapters.py, Lib/importlib/resources/_functional.py]
 functions: ["CompatibilityFiles.SpecPath.joinpath", "CompatibilityFiles.ChildPath.joinpath", "CompatibilityFiles.OrphanPath.joinpath", "_get_resource"]
-status: new
+status: duplicate
 summary: |
   The functional API (3.13+) documents read_binary(my_module, "pics/painting.png") and
   read_binary(my_module, "pics", "painting.png") as equivalent, and passes the names on as
@@ -24,6 +24,7 @@ maybe_intended: |
   "might not be updated to the latest version of the protocol" and advises one argument per
   joinpath call. But the stdlib's functional API itself passes several arguments, to the stdlib's
   own compatibility adapter, which was never updated to the 3.11 joinpath(*descendants) protocol.
+  The maintainer on gh-127337 treats the adapter's one-argument joinpath as the bug.
 reproducer: |
   import importlib.machinery, importlib.resources as ir, importlib.resources.abc as rabc, io, sys, types
 
@@ -69,8 +70,9 @@ possible_fix: |
   through the existing one-name logic, as importlib_resources' compatibility paths could; or have
   _get_resource join the names with '/' before a single joinpath call.
 duplicates:
-  issues: []
-  queries: ['gh search issues --repo python/cpython CompatibilityFiles joinpath (none)', 'gh search issues --repo python/cpython read_text path_names legacy reader TypeError (none)', 'gh search issues --repo python/cpython SpecPath joinpath takes 2 positional arguments (none)', 'gh search issues --repo python/cpython importlib resources joinpath multiple arguments CompatibilityFiles (none)', 'gh search issues --repo python/cpython ChildPath joinpath (none)', 'gh search issues --repo python/cpython OrphanPath joinpath (none)', 'gh search issues --repo python/importlib_resources joinpath multiple (257: MultiplexedPath in 3.10, fixed; not this adapter)', 'gh search issues --repo python/importlib_resources CompatibilityFiles (226, 80: unrelated)']
+  issues:
+    - {number: 127337, state: open, relation: "duplicate: same root cause (CompatibilityFiles path classes keep joinpath(self, other), never updated to joinpath(*descendants)); reported for the zero-name case (contents(pkg)), and the linked open PR gh-154919 makes all three accept several names and tests files.joinpath('a', 'b'); jaraco there: 'the proper fix at this stage is to expand the CompatibilityFiles interface to match the new protocol'"}
+  queries: ['gh search issues --repo python/cpython SpecPath joinpath (127337: importlib.resources regression for custom ResourceReader, open)', 'gh search issues --repo python/cpython CompatibilityFiles joinpath (none)', 'gh search issues --repo python/cpython read_text path_names legacy reader TypeError (none)', 'gh search issues --repo python/cpython SpecPath joinpath takes 2 positional arguments (none)', 'gh search issues --repo python/cpython importlib resources joinpath multiple arguments CompatibilityFiles (none)', 'gh search issues --repo python/cpython ChildPath joinpath (none)', 'gh search issues --repo python/cpython OrphanPath joinpath (none)', 'gh search issues --repo python/importlib_resources joinpath multiple (257: MultiplexedPath in 3.10, fixed; not this adapter)', 'gh search issues --repo python/importlib_resources CompatibilityFiles (226, 80: unrelated)']
   bugforge: "README has no CompatibilityFiles, _adapters or importlib.resources entries (grep -i)"
 lean:
   property: PyLean.ImportSys.Rsrc.CompatJoinpathMulti

@@ -8,8 +8,8 @@ functions: ["TraversableReader.files", "ResourceContainer.iterdir"]
 status: duplicate
 summary: |
   Traversable declares iterdir and name abstract (Lib/importlib/resources/abc.py:80-81,
-  162-163). ResourceContainer (simple.py:50-71) defines iterdir but not name, and ResourceHandle
-  (simple.py:73-96) defines neither, so both classes refuse instantiation in object_new.
+  162-163). ResourceContainer (simple.py:50-70) defines iterdir but not name, and ResourceHandle
+  (simple.py:73-95) defines neither, so both classes refuse instantiation in object_new.
   TraversableReader.files() is `return ResourceContainer(self)` (simple.py:105-106), so every
   TraversableReader raises TypeError from files(), and ResourceContainer.iterdir (on a subclass
   that defines name) raises the same TypeError at its first resource or child.
@@ -44,7 +44,7 @@ promised_by: |
   simple.py module and TraversableReader docstrings ("a TraversableResources implementation from
   a simple reader"); TraversableResources.files() returning a Traversable.
 cause: |
-  Lib/importlib/resources/abc.py:162-163 (name abstract) with simple.py:50-96 not defining it;
+  Lib/importlib/resources/abc.py:162-163 (name abstract) with simple.py:50-95 not defining it;
   simple.py:105-106 instantiates ResourceContainer.
 possible_fix: |
   Define name on ResourceContainer (reader.name) and name/iterdir on ResourceHandle, as gh-145263
