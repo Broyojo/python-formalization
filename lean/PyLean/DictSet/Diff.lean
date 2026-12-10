@@ -57,6 +57,12 @@ structure St where
   /-- The `__dict__` slot of the scenario's function object (`none` outside the instance scenarios):
   `*_PyObject_ComputedDictPointer(f)`. -/
   fslot : Option (Option DD) := none
+  /-- The scenario's `x_` object is a `D(int)` instance (a heap type with a managed dict and no
+  inline values) rather than a function; `fkeys` is `CACHED_KEYS(D)`, and `ftouched` whether its
+  `__dict__` has been asked for (the digest reads it only then). -/
+  fint : Bool := false
+  fkeys : Keys DObj Unit := default
+  ftouched : Bool := false
   /-- The dict slot that a mutating `__eq__` acts on, when the test names one. -/
   tgt : Option Nat := none
   /-- The set slot that a mutating `__eq__` acts on. -/
@@ -1518,7 +1524,11 @@ def stepInst (st : St) (name : String) (a : Array Json) : Except String (Option 
 /-- A function object `f`, whose `__dict__` is a slot (`tp_dictoffset`, no managed dict, not a heap
 type so no cached keys). `x_set`/`x_del` are `setattr`/`delattr` (`_PyObjectDict_SetItem`, a
 `KeyError` becoming `AttributeError`), `x_get` is `getattr` (the slot's dict, if any, read by
-`PyDict_GetItemRef`), `x_dict` is `f.__dict__` (`PyObject_GenericGetDict`). -/
+`PyDict_GetItemRef`), `x_dict` is `f.__dict__` (`PyObject_GenericGetDict`). With `fint` the object
+is a `D(int)` instance instead: `setattr` reaches `_PyObjectDict_SetItem` on the managed dict pointer
+(`Objects/object.c:2062-2093`), whose `ensure_nonmanaged_dict` makes `new_dict_with_shared_keys` of
+the cached keys; `getattr` with no dict is a miss with no lookup; `o.__dict__` is
+`ensure_managed_dict` (no inline values). -/
 def stepFn (st : St) (name : String) (a : Array Json) : Except String (Option (Json × St)) := do
   let k (i : Nat) : Except String DObj := do obj st (← arg a i)
   let P := dProto
@@ -1527,15 +1537,18 @@ def stepFn (st : St) (name : String) (a : Array Json) : Except String (Option (J
   | "x_set" | "x_del" =>
     let nm ← k 1
     let value ← if name == "x_set" then pure (some (← k 2)) else pure none
-    let (r, slot') := objectDictSetItem315 P mallocOk (.ok ()) st.nextDict none slot nm value
+    let cached := if st.fint then some st.fkeys else none
+    let (r, slot') := objectDictSetItem315 P mallocOk (.ok ()) st.nextDict cached slot nm value
     let st' := { st with fslot := some slot',
                          nextDict := if slot.isSome then st.nextDict else st.nextDict + 1 }
-    return some (delAttrErrT "function" nm (enc1 unitJ r, st'))
+    return some (delAttrErrT (if st.fint then "D" else "function") nm (enc1 unitJ r, st'))
   | "x_get" =>
     let nm ← k 1
-    let miss := errJ (attributeError s!"'function' object has no attribute {nm.reprStr}")
+    let miss := errJ (attributeError
+      s!"'{if st.fint then "D" else "function"}' object has no attribute {nm.reprStr}")
     match slot with
     | none =>
+      if st.fint then return some (miss, st)
       -- The test's digest reads `f.__dict__` after every operation, so in CPython the slot already
       -- holds an empty dict, which `getattr` looks the name up in (hashing it); the model's digest
       -- does not make one. Same answer, an error from the name's `__hash__` included.
@@ -1550,6 +1563,12 @@ def stepFn (st : St) (name : String) (a : Array Json) : Except String (Option (J
       | .ok none => return some (miss, st')
       | .error e => return some (errJ e, st')
   | "x_dict" =>
+    if st.fint then
+      let s0 : ObjSt DObj DObj :=
+        { keys := st.fkeys, inst := { inlineV := default, dict := slot }, nextDict := st.nextDict }
+      let (r, s') := ensureManagedDict315 false mallocOk (.ok ()) s0
+      return some (enc1 (fun _ => Json.null) r,
+        { st with fslot := some s'.inst.dict, nextDict := s'.nextDict, ftouched := true })
     let (r, s', slot') := genericGetDict315 .slot mallocOk (.ok ()) none (objSt st 0) slot
     return some (enc1 (fun _ => Json.null) r, { st with fslot := some slot', nextDict := s'.nextDict })
   | _ => return none
@@ -1618,8 +1637,11 @@ def digest (st : St) : Except String (Json × St) := do
   let base := digestBase { st with ds := st.ds.map (refreshKeys st.keys) }
   let fd := match st.fslot with
     | none => Json.null
-    | some none => Json.arr #[encs [], encs []]
-    | some (some d) => Json.arr #[encs (dictKeysList d), encs (dictValuesList d)]
+    | some _ =>
+      if st.fint && !st.ftouched then Json.null
+      else match st.fslot with
+        | some (some d) => Json.arr #[encs (dictKeysList d), encs (dictValuesList d)]
+        | _ => Json.arr #[encs [], encs []]
   return (Json.arr #[base, Json.arr ods, Json.arr (st.pods.map digestPOD), Json.arr insts, fd], st)
 
 /-- A crash ends the scenario, as it does the process. -/
@@ -1708,7 +1730,11 @@ def run (fn : String) (j : Json) : Except String Json := do
       names
       insts := #[none, none, none]
       touched := #[false, false, false]
-      fslot := some none }
+      fslot := some none
+      -- `D = type("D", (int,), {})`: no `__static_attributes__`, so `CACHED_KEYS(D)` is the empty
+      -- shared keys of `_PyDict_NewKeysForClass`.
+      fint := (j.getObjValAs? Bool "fint").toOption.getD false
+      fkeys := newClassKeys0 }
     return okJ (Json.arr (← runOps st))
   | _ => throw s!"unknown fn {fn}"
 

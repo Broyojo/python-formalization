@@ -1485,6 +1485,11 @@ def gen_instances(rng):
             for _ in range(rng.randint(0, 4)):
                 static.insert(rng.randint(0, len(static)), rng.choice(names + others))
         extra = {"static": static, "staticList": rng.random() < 0.1, "nocache": nocache}
+    if rng.random() < 0.5:
+        # The x_ object is an instance of `class D(int)`: a heap type with a managed dict but no
+        # inline values (tp_itemsize != 0), so its first setattr is _PyObjectDict_SetItem with
+        # the slot empty and the class's cached keys (new_dict_with_shared_keys).
+        extra["fint"] = True
     ops = [["i_new", 0]]
     if rng.random() < 0.7:
         ops.append(["i_new", 1])
@@ -1659,6 +1664,12 @@ class Runner:
         def f():
             pass
         self.f = f if self.fn == "instances" else None
+        # fint: the x_ object is a `D(int)` instance, whose __dict__ the digest reads only once an
+        # x_dict op has (reading it would make the dict the first setattr is to make).
+        self.fint = bool(case.get("fint"))
+        self.ftouched = False
+        if self.fint and self.f is not None:
+            self.f = type("D", (int,), {})()
         self.touched = [False] * 3
         self.unr = []
         POOL[0] = self.pool
@@ -1740,7 +1751,7 @@ class Runner:
             else:
                 insts.append([attrs, None])
         fd = None
-        if self.f is not None:
+        if self.f is not None and (not self.fint or self.ftouched):
             d = self.f.__dict__
             fd = [self.Es(d.keys()), self.Es(d.values())]
         return [base, ods, pods, insts, fd]
@@ -2195,6 +2206,7 @@ class Runner:
                 return self.E(getattr(f, P[op[1]]))
             else:
                 f.__dict__
+                self.ftouched = True
             return None
         if name == "set":
             ds[op[1]][P[op[2]]] = P[op[3]]
