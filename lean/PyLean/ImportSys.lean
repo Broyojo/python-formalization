@@ -106,7 +106,7 @@ def entries : List Entry := [
     status := .proven, prop := ``ParentBinding, thm := some ``parentBinding_proven
     notes := "No lazy submodule pending: _PyImport_ClearLazySubmodule returns at Python/import.c:4307-4310." },
   { id := "importsys-ensure-initialized-twin", pyFile := "Python/import.c"
-    pyFns := ["import_ensure_initialized", "_is_initializing"]
+    pyFns := ["import_ensure_initialized"]
     statement := "C's import_ensure_initialized and importlib's _is_initializing agree on every module in every state: both report whether __spec__._initializing is true (absent or None __spec__: false), and the C function changes nothing."
     source := "twin agreement; Python/import.c:313-358, Lib/importlib/_bootstrap.py:1274-1275"
     status := .proven, prop := ``EnsureInitializedTwin, thm := some ``ensureInitializedTwin_proven
@@ -195,6 +195,36 @@ def entries : List Entry := [
     source := "Lib/importlib/_bootstrap.py:646-672"
     status := .proven, prop := ``Spec.SpecFromLoaderRules, thm := some ``Spec.specFromLoaderRules_proven
     notes := "except ImportError catches ImportError, ModuleNotFoundError and ImportCycleError (built-in subclasses); a user subclass is out of scope. Wrong-function test: `origin is None` for `not origin` fails the get_filename clause with origin '', catching every exception of is_package fails the last clause, skipping the _ORIGIN lookup fails the sflOrigin clauses for a loader with _ORIGIN. Difftest sfl on 3.15.2 with a fake _bootstrap_external (or None) and loaders with _ORIGIN, get_filename, is_package returning or raising (ImportError, ModuleNotFoundError, ValueError) and a raising __getattr__." },
+  { id := "importsys-is-initializing", pyFile := "Lib/importlib/_bootstrap.py"
+    pyFns := ["_is_initializing", "_PyModuleSpec_IsInitializing"]
+    statement := "For any module object and attribute behaviour: _is_initializing(m) returns m.__spec__._initializing as is (any object, not converted to bool), False when __spec__ is missing or _initializing raises AttributeError, and propagates any other exception of either lookup; bool() of that result equals C's _PyModuleSpec_IsInitializing on the module's __spec__ (GetOptionalAttr then PyObject_IsTrue), exceptions included."
+    source := "twin agreement; Lib/importlib/_bootstrap.py:1272-1273, 1288-1297; Objects/moduleobject.c:1178-1190; Python/import.c:322-326"
+    status := .proven, prop := ``Spec.IsInitializingRules, thm := some ``Spec.isInitializingRules_proven
+    notes := "Twin hypotheses: None._initializing is an AttributeError, bool(False) is False. Wrong-function test: returning bool(v) fails the as-is clause for a non-bool _initializing (smoke-tested on 3.15.2: _initializing='yes' gives 'yes'); catching every exception fails the propagation clauses. Difftest isinit on 3.15.2 (modules with a raising __getattr__, SimpleNamespace and module specs with any _initializing)." },
+  { id := "importsys-new-module", pyFile := "Lib/importlib/_bootstrap.py"
+    pyFns := ["_new_module", "FrozenImporter.create_module"]
+    statement := "For any object: _new_module(name) raises TypeError('module() argument 'name' must be str, not T') for a non-str and otherwise gives a module whose __dict__ is __name__, __doc__, __package__, __loader__, __spec__ in that order (name, then None); FrozenImporter.create_module(spec) builds _new_module(spec.name), then reads spec.loader_state.filename: an AttributeError from either lookup gives the bare module, another exception propagates, and a filename sets __file__ (added last) exactly when bool() of it is true, bool()'s exception propagating."
+    source := "Lib/importlib/_bootstrap.py:48-49, 1077-1088; Objects/clinic/moduleobject.c.h:46-47; Objects/moduleobject.c:147-169"
+    status := .proven, prop := ``Spec.NewModuleRules, thm := some ``Spec.newModuleRules_proven
+    notes := "Wrong-function test: setting __file__ for a false filename, catching every exception of the loader_state lookup, or a dict without __doc__ fails. Smoke-tested and difftest newmod on 3.15.2 (non-str names, missing or raising loader_state, false filenames)." },
+  { id := "importsys-resolve-filename", pyFile := "Lib/importlib/_bootstrap.py"
+    pyFns := ["FrozenImporter._resolve_filename"]
+    statement := "For every fullname (str or None), alias (str or None), ispkg, sys._stdlib_dir (str, None or missing), platform and cached _SEP: (None, None) with _SEP untouched when fullname or _stdlib_dir is empty or None; otherwise _SEP is the cached one or '\\' on win32 and '/' elsewhere and is cached; with fullname == alias a package gives (stdlib/rel/__init__.py, stdlib/rel) and a module (stdlib/rel.py, None), rel being fullname with '.' replaced by _SEP; for another alias a '<'-prefixed name drops the '<' and resolves to an __init__.py file (a non-package gets '.__init__' appended, no pkgdir), any other name resolves as a module."
+    source := "Lib/importlib/_bootstrap.py:1022-1045"
+    status := .proven, prop := ``Spec.ResolveFilenameRules, thm := some ``Spec.resolveFilenameRules_proven
+    notes := "Scope: the argument types its callers pass (fullname is _imp.find_frozen's origname, a str or None; alias a str or None; ispkg a bool). Wrong-function test: ignoring the '<' prefix, keeping ispkg for a different alias, or not caching _SEP fails. Difftest resolvefn on 3.15.2 with a fake sys (_stdlib_dir, platform) and _SEP set or deleted." },
+  { id := "importsys-frozen-methods", pyFile := "Lib/importlib/_bootstrap.py"
+    pyFns := ["FrozenImporter.get_code", "FrozenImporter.is_package"]
+    statement := "For any object x and any _imp.is_frozen answer: FrozenImporter.get_code and is_package raise _imp.is_frozen's TypeError for a non-str, ImportError(repr(x) + ' is not a frozen module', name=x) for a str that is not frozen, both without calling _imp, and otherwise give the outcome of _imp.get_frozen_object(x) / _imp.is_frozen_package(x)."
+    source := "Lib/importlib/_bootstrap.py:513-521, 1097-1113"
+    status := .proven, prop := ``Spec.FrozenMethodsRules, thm := some ``Spec.frozenMethodsRules_proven
+    notes := "The _imp calls are callbacks (C functions). Wrong-function test: calling _imp before the frozen check fails the not-frozen clause. Difftest frozmeth on 3.15.2." },
+  { id := "importsys-lock-repr", pyFile := "Lib/importlib/_bootstrap.py"
+    pyFns := ["_ModuleLock.__repr__", "_DummyModuleLock.__repr__"]
+    statement := "For any name object and id: repr(_ModuleLock(name)) is '_ModuleLock(' + repr(name) + ') at ' + str(id(lock)), and likewise _DummyModuleLock; repr(name)'s exception propagates."
+    source := "Lib/importlib/_bootstrap.py:388-389, 409-410"
+    status := .proven, prop := ``Spec.LockReprRules, thm := some ``Spec.lockReprRules_proven
+    notes := "id(self) is a parameter. Wrong-function test: str(name) for repr(name) fails for a str name. Difftest lockrepr on 3.15.2 (the id replaced by 0 on both sides; Boom names raise)." },
   { id := "importsys-requires-frozen", pyFile := "Lib/importlib/_bootstrap.py"
     pyFns := ["_requires_frozen", "FrozenImporter.get_source"]
     statement := "For any object x: FrozenImporter.get_source raises TypeError from _imp.is_frozen for a non-str (unlike _requires_builtin), ImportError(repr(x) + ' is not a frozen module', name=x) for a str that is not frozen, and returns None for a frozen name."

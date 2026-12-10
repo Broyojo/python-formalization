@@ -1,6 +1,7 @@
 import PyLean.DiffCore
 import PyLean.ImportSys.Spec
 import PyLean.ImportSys.SpecEq
+import PyLean.ImportSys.SpecMore
 
 /-!
 Differential-testing objects for `ImportSys/Spec.lean`: a concrete object type `TObj` with the
@@ -301,6 +302,33 @@ def runSpec (fn : String) (j : Json) : Except String Json := do
       | _ => throw (.exc .unreachable)
     return encRR (fun o => match o with | .spec s => encSpec s | .file v => encT v)
       (specFromLoader O boot sffl ipc (← x "name") (← x "loader") (← x "origin") (← x "pkg"))
+  | "isinit" => return encR encT (isInitializing O (← getT (← j.getObjVal? "m")))
+  | "newmod" =>
+    let encM (m : ModRec TObj) : Json := toJson (m.dict.map fun (k, v) => Json.arr #[toJson k, encT v])
+    let x ← getT (← j.getObjVal? "x")
+    return (if (← (← j.getObjVal? "frozen").getBool?) then encR encM (frozenCreateModule O x)
+      else encR encM (newModuleO O x))
+  | "resolvefn" =>
+    let os k : Except String (Option String) := do
+      let v ← j.getObjVal? k
+      if v.isNull then pure none else some <$> v.getStr?
+    let ((fn, pd), sep) := resolveFilename (← os "stdlib") (← os "sep")
+      (← (← j.getObjVal? "win32").getBool?) (← os "fullname") (← os "alias")
+      (← (← j.getObjVal? "ispkg").getBool?)
+    return Json.mkObj [("ok", Json.arr #[toJson fn, toJson pd, toJson sep])]
+  | "frozmeth" =>
+    let fs ← (← (← j.getObjVal? "frozen").getArr?).toList.mapM (·.getStr?)
+    let pkgs ← (← (← j.getObjVal? "pkgs").getArr?).toList.mapM (·.getStr?)
+    let x ← getT (← j.getObjVal? "x")
+    if (← (← j.getObjVal? "op").getStr?) == "get_code" then
+      -- `_imp.get_frozen_object` returns a code object, reported as {"other": "code"}
+      return encRR (fun _ => Json.mkObj [("other", toJson "code")])
+        (frozenGetCode O (fun s => fs.contains s) (fun _ => pure .none) x)
+    else
+      return encRR encT (frozenIsPackage O (fun s => fs.contains s)
+        (fun y => match y with | .str n => pure (.bool (pkgs.contains n)) | _ => pure .none) x)
+  | "lockrepr" =>
+    return encR toJson (lockRepr O (← (← j.getObjVal? "cls").getStr?) (← getT (← j.getObjVal? "name")) 0)
   | "frozen" =>
     let fs ← (← (← j.getObjVal? "frozen").getArr?).toList.mapM (·.getStr?)
     let x ← getT (← j.getObjVal? "x")

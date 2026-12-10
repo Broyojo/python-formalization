@@ -230,7 +230,7 @@ def run_deadlock(case):
 
 
 SPEC_FNS = {"msinit", "mrfs", "modrepr", "builtin", "frozen", "speceq", "objname", "verbose",
-            "sfl"}
+            "sfl", "isinit", "newmod", "resolvefn", "frozmeth", "lockrepr"}
 
 
 def run_python(case):
@@ -414,6 +414,30 @@ def mk_ldr(d):
     return type("Ldr", (), ns)()
 
 
+def run_resolvefn(case):
+    fi = _bs.FrozenImporter
+    saved_sys, saved_sep = _bs.sys, fi.__dict__.get("_SEP")
+    fake = types.SimpleNamespace(platform="win32" if case["win32"] else "linux")
+    if case["stdlib"] is not None or case["stdlib_none_attr"]:
+        fake._stdlib_dir = case["stdlib"]
+    _bs.sys = fake
+    if case["sep"] is None:
+        if "_SEP" in fi.__dict__:
+            del fi._SEP
+    else:
+        fi._SEP = case["sep"]
+    try:
+        fn, pd = fi._resolve_filename(case["fullname"], case["alias"], case["ispkg"])
+        return {"ok": [fn, pd, fi.__dict__.get("_SEP")]}
+    finally:
+        _bs.sys = saved_sys
+        if saved_sep is None:
+            if "_SEP" in fi.__dict__:
+                del fi._SEP
+        else:
+            fi._SEP = saved_sep
+
+
 def _fake_sffl(name, loader=None, **kw):
     if not kw:
         return "sffl:none"
@@ -511,6 +535,26 @@ def run_spec(case):
         return py_res_n(lambda: enc_t(getattr(bi, op)(x)))
     if fn == "sfl":
         return run_sfl(case)
+    if fn == "isinit":
+        return py_res(lambda: enc_t(_bs._is_initializing(mk_t(case["m"]))))
+    if fn == "newmod":
+        f = _bs.FrozenImporter.create_module if case["frozen"] else _bs._new_module
+        return py_res(lambda: [[k, enc_t(v)] for k, v in f(mk_t(case["x"])).__dict__.items()])
+    if fn == "resolvefn":
+        return run_resolvefn(case)
+    if fn == "frozmeth":
+        fi = _bs.FrozenImporter
+        return py_res_n(lambda: enc_t(getattr(fi, case["op"])(mk_t(case["x"]))))
+    if fn == "lockrepr":
+        cls = _bs._ModuleLock if case["cls"] == "_ModuleLock" else _bs._DummyModuleLock
+
+        def lr():
+            lk = cls(mk_t(case["name"]))
+            r = repr(lk)
+            t = f" at {id(lk)}"
+            assert r.endswith(t)
+            return r[:-len(t)] + " at 0"
+        return py_res(lr)
     if fn == "frozen":
         return py_res_n(lambda: enc_t(_bs.FrozenImporter.get_source(mk_t(case["x"]))))
     if fn == "objname":
@@ -675,7 +719,58 @@ def gen_sfl(rng):
             "boot": rng.random() < 0.9, "builtins": list(sys.builtin_module_names)}
 
 
+RF_NAMES = ["", "a", "a.b", "<a", "<a.b", "<", "x.y.z", "a\\b", "..", "<.", "os.path"]
+
+
+def gen_more(rng):
+    fn = rng.choice(["isinit", "newmod", "resolvefn", "frozmeth", "lockrepr"])
+    c = {"mod": "importsys", "fn": fn}
+    if fn == "isinit":
+        sp = rng.random()
+        if sp < 0.5:
+            spec = {"ns": ([["_initializing", g_t(rng, 1)]] if rng.random() < 0.7 else [])}
+        elif sp < 0.6:
+            spec = {"mod": ([["_initializing", g_t(rng, 1)]] if rng.random() < 0.5 else []),
+                    "ga": rng.random() < 0.5}
+        else:
+            spec = g_t(rng)
+        items = [["__spec__", spec]] if rng.random() < 0.8 else []
+        c["m"] = {"mod": items, "ga": rng.random() < 0.2}
+    elif fn == "newmod":
+        c["frozen"] = rng.random() < 0.6
+        if c["frozen"]:
+            attrs = []
+            if rng.random() < 0.9:
+                attrs.append(["name", g_t(rng, 1)])
+            if rng.random() < 0.7:
+                r = rng.random()
+                ls = ({"ns": [["filename", g_t(rng, 1)]] if rng.random() < 0.8 else []} if r < 0.7
+                      else {"mod": [], "ga": True} if r < 0.8 else g_t(rng, 1))
+                attrs.append(["loader_state", ls])
+            c["x"] = {"ns": attrs} if rng.random() < 0.85 else {"mod": attrs, "ga": True}
+        else:
+            c["x"] = g_t(rng)
+    elif fn == "resolvefn":
+        fullname = rng.choice(RF_NAMES + [None])
+        c.update({"stdlib": rng.choice([None, "", "/lib", "C:\\py"]),
+                  "stdlib_none_attr": rng.random() < 0.5,
+                  "sep": rng.choice([None, None, "/", "\\", "::"]),
+                  "win32": rng.random() < 0.3, "fullname": fullname,
+                  "alias": fullname if rng.random() < 0.5 else rng.choice(RF_NAMES + [None]),
+                  "ispkg": rng.random() < 0.5})
+    elif fn == "frozmeth":
+        frozen = [n for n in FROZEN_CANDS if _imp.is_frozen(n)]
+        c.update({"op": rng.choice(["get_code", "is_package"]),
+                  "x": g_t(rng) if rng.random() < 0.4 else rng.choice(FROZEN_CANDS),
+                  "frozen": frozen, "pkgs": [n for n in frozen if _imp.is_frozen_package(n)]})
+    else:
+        c.update({"cls": rng.choice(["_ModuleLock", "_DummyModuleLock"]), "name": g_t(rng)})
+    return c
+
+
 def gen_spec(rng):
+    if rng.random() < 0.3:
+        return gen_more(rng)
     if rng.random() < 0.15:
         return gen_sfl(rng)
     if rng.random() < 0.25:
