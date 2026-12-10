@@ -165,8 +165,10 @@ theorem getMainRules_proven : GetMainRules := by
 or a name other than `__main__` → `_get_module_details(mod_name, _Error)`, else
 `_get_main_module_details(_Error)`; an `_Error` becomes `SystemExit("%s: %s" % (sys.executable,
 exc))`, other exceptions propagate; `sys.modules["__main__"]` absent → `KeyError`; its
-`__dict__`; with `alter_argv`, `sys.argv[0] = mod_spec.origin` (`IndexError` on an empty list);
-then `_run_code(code, main_globals, None, "__main__", mod_spec)`. -/
+`__dict__` (its exception propagates, nothing run); with `alter_argv`, `mod_spec.origin` (its
+exception propagates, `sys.argv` untouched and nothing run), then `sys.argv[0] = origin`
+(`IndexError` on an empty list); then `_run_code(code, main_globals, None, "__main__",
+mod_spec)`. -/
 def RunAsMainRules : Prop :=
   ∀ (U : Type) (O : Ops U) (n : String) (alter : Bool) (s : St U),
     let det : RM U Details := if alter || n != "__main__" then gmd O runpyErrorMro n
@@ -175,7 +177,11 @@ def RunAsMainRules : Prop :=
       (s1, .error (if e.isA "_Error" then mkE "SystemExit" s!"{O.executable}: {e.msg}" else e))) ∧
     (∀ s1 d, det s = (s1, .ok d) →
       (lk "__main__" s1.modules = none → runModuleAsMain O n alter s = (s1, .error (keyErr "__main__"))) ∧
+      (∀ m s2 e, lk "__main__" s1.modules = some m → dictOfM O m s1 = (s2, .error e) →
+        runModuleAsMain O n alter s = (s2, .error e)) ∧
       (∀ m s2 gd, lk "__main__" s1.modules = some m → dictOfM O m s1 = (s2, .ok gd) →
+        (alter = true → ∀ s3 e, O.getAttr d.spec "origin" s2 = (s3, .error e) →
+          runModuleAsMain O n alter s = (s3, .error e)) ∧
         (alter = false → runModuleAsMain O n alter s =
           runCode O d.code gd none (.str "__main__") d.spec .none .none s2) ∧
         (alter = true → ∀ s3 o, O.getAttr d.spec "origin" s2 = (s3, .ok o) →
@@ -198,10 +204,13 @@ theorem runAsMainRules_proven : RunAsMainRules := by
           else raise e) s = (s1, .ok d) := by
       simp only [tryE_run]; rw [show ((if (alter || n != "__main__") = true then gmd O runpyErrorMro n
         else getMainModuleDetails O runpyErrorMro) : RM U Details) s = (s1, .ok d) from h]
-    refine ⟨?_, ?_⟩
+    refine ⟨?_, ?_, ?_⟩
     · intro hm; simp only [runModuleAsMain, bind_run, h', modItem_run, hm]
+    · intro m s2 e hm hd; simp only [runModuleAsMain, bind_run, h', modItem_run, hm, hd]
     · intro m s2 gd hm hd
-      refine ⟨?_, ?_⟩
+      refine ⟨?_, ?_, ?_⟩
+      · intro ha s3 e ho; subst ha
+        simp only [runModuleAsMain, bind_run, h', modItem_run, hm, hd, if_true, ho]
       · intro ha; subst ha
         simp only [runModuleAsMain, bind_run, h', modItem_run, hm, hd]; rfl
       · intro ha s3 o ho; subst ha

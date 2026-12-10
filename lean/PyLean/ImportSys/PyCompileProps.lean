@@ -61,7 +61,15 @@ theorem pceModeRules_proven : PceModeRules := by
    `FileExistsError` ignored and others propagated; the header of `_code_to_timestamp_pyc`
    (TIMESTAMP, from `path_stats`) or `_code_to_hash_pyc` (otherwise, from `source_hash`, checked
    exactly for CHECKED_HASH) followed by `marshal.dumps(code)`; written with `_calc_mode(file)`;
-   `cfile` returned. -/
+   `cfile` returned; an exception of `makedirs` (other than `FileExistsError`), `path_stats`,
+   `source_hash`, a header writer, `marshal.dumps`, `_calc_mode` or `_write_atomic` propagates
+   and stops the steps after it;
+5. `compile` itself is `pcTarget` then `pcAfter` on its result, `pcTarget`'s exception
+   propagating; the default call `compile(file)` (`cfile`, `dfile`, `invalidation_mode` `None`,
+   `optimize=-1`, `doraise=False`, `quiet=0`) reads `SOURCE_DATE_EPOCH` first (`TIMESTAMP` when
+   unset or empty, `CHECKED_HASH` otherwise; `getenv`'s exception propagates, nothing else
+   called), then `cache_from_source(file)` with no `optimization` argument (its exception
+   propagates), then `pcAfter` with that mode and path. -/
 def CompileRules : Prop :=
   ∀ (U : Type) (O : Ops U) (file : String) (s : St U),
     (∀ cf opt m, m ≠ .none → pcTarget O file (some cf) opt m s = (s, .ok (m, cf))) ∧
@@ -115,23 +123,52 @@ def CompileRules : Prop :=
       makeParent O cfile s = (s1, match r with
         | .ok () => .ok ()
         | .error x => if x.isA "FileExistsError" then .ok () else .error x)) ∧
-    (∀ code src s1 mt sz hdr s2 body, O.pathStats file s = (s1, .ok (mt, sz)) →
-      Pyc.codeToTimestampPyc (.ok mt) (.ok sz) (.ok []) = .ok hdr → O.dumps code s1 = (s2, .ok body) →
-      pycBytes O .ts file src code s = (s2, .ok (hdr ++ body))) ∧
-    (∀ mode code src s1 h hdr s2 body, mode ≠ .ts → O.sourceHash src s = (s1, .ok h) →
-      Pyc.codeToHashPyc (.int (if mode = .checked then 1 else 0)) h (.ok []) = .ok hdr →
-      O.dumps code s1 = (s2, .ok body) →
-      pycBytes O mode file src code s = (s2, .ok (hdr ++ body))) ∧
-    (∀ cfile mode src code s1 bc s2 m s3 s4 r, makeParent O cfile s = (s1, .ok ()) →
-      pycBytes O mode file src code s1 = (s2, .ok bc) → O.calcMode file s2 = (s3, .ok m) →
-      O.writeAtomic cfile bc m s3 = (s4, r) →
-      pcFinish O file cfile mode src code s = (s4, match r with
-        | .ok () => .ok (some cfile)
-        | .error x => .error x))
+    (∀ code src, pycBytes O .ts file src code s = match O.pathStats file s with
+      | (s1, .error x) => (s1, .error x)
+      | (s1, .ok (mt, sz)) =>
+        match Pyc.codeToTimestampPyc (.ok mt) (.ok sz) (.ok []) with
+        | .error x => (s1, .error (mkE x.cls x.msg))
+        | .ok hdr =>
+          match O.dumps code s1 with
+          | (s2, .ok body) => (s2, .ok (hdr ++ body))
+          | (s2, .error x) => (s2, .error x)) ∧
+    (∀ mode code src, mode ≠ .ts → pycBytes O mode file src code s = match O.sourceHash src s with
+      | (s1, .error x) => (s1, .error x)
+      | (s1, .ok h) =>
+        match Pyc.codeToHashPyc (.int (if mode = .checked then 1 else 0)) h (.ok []) with
+        | .error x => (s1, .error (mkE x.cls x.msg))
+        | .ok hdr =>
+          match O.dumps code s1 with
+          | (s2, .ok body) => (s2, .ok (hdr ++ body))
+          | (s2, .error x) => (s2, .error x)) ∧
+    (∀ cfile mode src code, pcFinish O file cfile mode src code s = match makeParent O cfile s with
+      | (s1, .error x) => (s1, .error x)
+      | (s1, .ok ()) =>
+        match pycBytes O mode file src code s1 with
+        | (s2, .error x) => (s2, .error x)
+        | (s2, .ok bc) =>
+          match O.calcMode file s2 with
+          | (s3, .error x) => (s3, .error x)
+          | (s3, .ok m) =>
+            match O.writeAtomic cfile bc m s3 with
+            | (s4, .ok ()) => (s4, .ok (some cfile))
+            | (s4, .error x) => (s4, .error x)) ∧
+    (∀ cfile dfile doraise opt mode quiet, pyCompile O file cfile dfile doraise opt mode quiet s =
+      match pcTarget O file cfile opt mode s with
+      | (s1, .error x) => (s1, .error x)
+      | (s1, .ok (m, c)) => pcAfter O file c dfile doraise opt m quiet s1) ∧
+    (∀ s1 r, O.getenv "SOURCE_DATE_EPOCH" s = (s1, r) →
+      pyCompile O file none none false (-1) .none 0 s = match r with
+        | .error x => (s1, .error x)
+        | .ok v =>
+          match O.cacheFromSource file .absent s1 with
+          | (s2, .error x) => (s2, .error x)
+          | (s2, .ok c) => pcAfter O file c none false (-1)
+              (match v with | some x => if x.isEmpty then .ts else .checked | none => .ts) 0 s2)
 
 theorem compileRules_proven : CompileRules := by
   intro U O file s
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro cf opt m hm; simp [pcTarget, hm]
   · intro cf opt s1 r h
     rw [pcTarget, if_pos rfl]; simp only [bind_run, defaultMode, h]
@@ -185,17 +222,44 @@ theorem compileRules_proven : CompileRules := by
     cases r with
     | ok u => rfl
     | error x => by_cases hx : x.isA "FileExistsError" <;> simp [hx]
-  · intro code src s1 mt sz hdr s2 body hs hh hd
-    simp [pycBytes, hs, hh, liftPyc, hd]
-  · intro mode code src s1 h hdr s2 body hm hs hh hd
-    simp [pycBytes, hm, hs, hh, liftPyc, hd]
-  · intro cfile mode src code s1 bc s2 m s3 s4 r h1 h2 h3 h4
-    simp only [pcFinish, bind_run, h1, h2, h3, h4]
-    cases r <;> rfl
+  · intro code src
+    rcases h1 : O.pathStats file s with ⟨s1, _ | ⟨mt, sz⟩⟩
+    · simp [pycBytes, h1]
+    · rcases h2 : Pyc.codeToTimestampPyc (.ok mt) (.ok sz) (.ok []) with _ | hdr
+      · simp [pycBytes, h1, h2, liftPyc]
+      · rcases h3 : O.dumps code s1 with ⟨s2, _ | _⟩ <;> simp [pycBytes, h1, h2, h3, liftPyc]
+  · intro mode code src hm
+    rcases h1 : O.sourceHash src s with ⟨s1, _ | h⟩
+    · simp [pycBytes, hm, h1]
+    · rcases h2 : Pyc.codeToHashPyc (.int (if mode = .checked then 1 else 0)) h (.ok []) with _ | hdr
+      · simp [pycBytes, hm, h1, h2, liftPyc]
+      · rcases h3 : O.dumps code s1 with ⟨s2, _ | _⟩ <;> simp [pycBytes, hm, h1, h2, h3, liftPyc]
+  · intro cfile mode src code
+    simp only [pcFinish, bind_run]
+    rcases makeParent O cfile s with ⟨s1, _ | ⟨⟩⟩
+    · rfl
+    · simp only
+      rcases pycBytes O mode file src code s1 with ⟨s2, _ | bc⟩
+      · rfl
+      · simp only
+        rcases O.calcMode file s2 with ⟨s3, _ | m⟩
+        · rfl
+        · simp only
+          rcases O.writeAtomic cfile bc m s3 with ⟨s4, _ | ⟨⟩⟩ <;> rfl
+  · intro cfile dfile doraise opt mode quiet
+    simp only [pyCompile, bind_run]
+    rcases pcTarget O file cfile opt mode s with ⟨s1, _ | ⟨m, c⟩⟩ <;> rfl
+  · intro s1 r h
+    cases r with
+    | error x => simp [pyCompile, pcTarget, defaultMode, h]
+    | ok v =>
+      rcases h2 : O.cacheFromSource file .absent s1 with ⟨s2, _ | c⟩ <;>
+      cases v <;> simp [pyCompile, pcTarget, defaultMode, h, h2]
 
 /-- `main()`, `Lib/py_compile.py:176-210`, for every callback and state. Branches:
 1. `filenames == ['-']`: the names are `sys.stdin.readlines()` with `rstrip('\n')`; otherwise
-   the arguments (an exception of either propagates);
+   the arguments; `parse_args()` raising (clause 1) or `readlines()` raising (clause 4)
+   propagates, nothing compiled;
 2. the loop over the names: none left → done; `sys.implementation.cache_tag` (its truth test
    included) decides `cfile` (`None` when true, `rpartition('.')[0] + '.pyc'` when false);
    `compile(filename, cfile, doraise=True)` succeeding goes on with the next name; its
@@ -204,12 +268,17 @@ theorem compileRules_proven : CompileRules := by
    exception propagates. -/
 def MainRules : Prop :=
   ∀ (U : Type) (O : Ops U) (s : St U),
+    (∀ s1 x, O.parseArgs s = (s1, .error x) → pyCompileMain O s = (s1, .error x)) ∧
     (∀ s1 q names, O.parseArgs s = (s1, .ok (q, names)) → names ≠ ["-"] →
       pyCompileMain O s = mainLoop O q names s1) ∧
     (∀ s1 q s2 ls, O.parseArgs s = (s1, .ok (q, ["-"])) → O.stdinLines s1 = (s2, .ok ls) →
       pyCompileMain O s = mainLoop O q (ls.map (rstripC '\n')) s2) ∧
+    (∀ s1 q s2 x, O.parseArgs s = (s1, .ok (q, ["-"])) → O.stdinLines s1 = (s2, .error x) →
+      pyCompileMain O s = (s2, .error x)) ∧
     (∀ q, mainLoop O q [] s = (s, .ok ())) ∧
     (∀ q f rest s1 x, O.cacheTag s = (s1, .error x) → mainLoop O q (f :: rest) s = (s1, .error x)) ∧
+    (∀ q f rest s1 tag s2 x, O.cacheTag s = (s1, .ok tag) → truthyM O tag s1 = (s2, .error x) →
+      mainLoop O q (f :: rest) s = (s2, .error x)) ∧
     (∀ q f rest s1 tag s2 t s3 r, O.cacheTag s = (s1, .ok tag) → truthyM O tag s1 = (s2, .ok t) →
       pyCompile O f (if t then none else some (rpartition0 f ++ ".pyc")) none true (-1) .none 0 s2 = (s3, r) →
       mainLoop O q (f :: rest) s = match r with
@@ -222,15 +291,20 @@ def MainRules : Prop :=
 
 theorem mainRules_proven : MainRules := by
   intro U O s
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro s1 x h; simp [pyCompileMain, h]
   · intro s1 q names h hn
     simp only [pyCompileMain, bind_run, h]
     rw [if_neg hn]; rfl
   · intro s1 q s2 ls h hl
     simp only [pyCompileMain, bind_run, h]
     rw [if_pos trivial]; simp only [bind_run, hl]; rfl
+  · intro s1 q s2 x h hl
+    simp only [pyCompileMain, bind_run, h]
+    rw [if_pos trivial]; simp only [bind_run, hl]
   · intro q; rfl
   · intro q f rest s1 x h; simp [mainLoop, h]
+  · intro q f rest s1 tag s2 x h1 h2; simp [mainLoop, h1, h2]
   · intro q f rest s1 tag s2 t s3 r h1 h2 h3
     simp only [mainLoop, bind_run, h1, h2, tryE_run, h3]
     cases r with

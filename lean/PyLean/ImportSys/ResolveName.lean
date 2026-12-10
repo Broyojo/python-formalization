@@ -11,9 +11,10 @@ The two patterns (`:446-460`) are
     strict:   ^(?P<pkg>{dotted_words})(?P<cln>:(?P<obj>{dotted_words}))$
 
 `pattern.match(name)` is modelled by a scanner (`rxMatch`) over the character classes `\w` and
-`\d` (`RxClass`); `ResolveNameProps.lean` proves it equal to the grammar: `pkg` and `obj` are
-dot-joined words, a word being word characters not starting with a digit, and `$` matches at the
-end or before one final `\n`. `sreR` is `_sre`'s class for `str` patterns
+`\d` (`RxClass`), written to follow the grammar: `pkg` and `obj` are dot-joined words, a word
+being word characters not starting with a digit, and `$` matches at the end or before one final
+`\n`. That the scanner equals `re`'s matcher on these patterns is not proven; it is only checked
+by the difftest (`pres`). `ResolveNameProps.lean` states `resolve_name` given `pattern.match`. `sreR` is `_sre`'s class for `str` patterns
 (`Modules/_sre/sre.c:167-171`: `\d` is `Py_UNICODE_ISDECIMAL`, `\w` is `Py_UNICODE_ISALNUM` or
 `_`), over the `UnicodeObj` tables. The compiled patterns are cached in `_LENIENT_PATTERN` /
 `_STRICT_PATTERN` (`:445-460`); compiling cannot fail and the cache has no other effect, so it
