@@ -7,6 +7,6 @@ Lib/pkgutil.py	131	169	_iter_file_finder_modules	_iter_file_finder_modules(impor
 Lib/pkgutil.py	179	205	iter_zipimport_modules	iter_zipimport_modules(importer, prefix='')	modelled	importsys-pkgutil-iter-zipimport-modules	
 Lib/pkgutil.py	213	235	get_importer	get_importer(path_item)	modelled	importsys-pkgutil-get-importer	
 Lib/pkgutil.py	238	264	iter_importers	iter_importers(fullname='')	modelled	importsys-pkgutil-iter-importers	
-Lib/pkgutil.py	267	358	extend_path	extend_path(path, name)	todo		review: ExtendPathRules pins the sys.modules KeyError and an AttributeError from .__path__ returning the copy, and other exceptions propagating only when they are neither AttributeError nor KeyError; a KeyError raised by the .__path__ read itself (e.g. a module __getattr__ raising KeyError), which :310-316 catches, is stated nowhere, so an extend_path that lets that KeyError propagate passes every clause.
+Lib/pkgutil.py	267	358	extend_path	extend_path(path, name)	modelled	importsys-pkgutil-extend-path	
 Lib/pkgutil.py	361	401	get_data	get_data(package, resource)	modelled	importsys-pkgutil-get-data	
 Lib/pkgutil.py	407	492	resolve_name	resolve_name(name, *, strict=False)	modelled	importsys-pkgutil-resolve-name,importsys-pkgutil-resolve-name-newline	

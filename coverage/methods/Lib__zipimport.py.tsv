@@ -9,7 +9,7 @@ Lib/zipimport.py	197	206	zipimporter.is_package	is_package(self, fullname)	model
 Lib/zipimport.py	209	213	zipimporter.get_resource_reader	get_resource_reader(self, fullname)	modelled	importsys-zip-find-spec	
 Lib/zipimport.py	216	226	zipimporter._get_files	_get_files(self)	modelled	importsys-zip-get-files	
 Lib/zipimport.py	229	231	zipimporter.invalidate_caches	invalidate_caches(self)	modelled	importsys-zip-get-files	
-Lib/zipimport.py	234	235	zipimporter.__repr__	__repr__(self)	modelled	importsys-zip-repr	
+Lib/zipimport.py	234	235	zipimporter.__repr__	__repr__(self)	todo		review: zrepr takes archive and prefix as UStr and concatenates them, but :235 is an f-string that calls format() on whatever self.archive and self.prefix hold (plain writable instance attributes, documented for archive; also absent when __init__ did not run), so a __repr__ that concatenates with str + (TypeError for z.archive = pathlib.Path('a.zip'), where CPython prints the path) or ignores a str subclass's __format__ passes every clause; the 'exact str' scope is not a type invariant.
 Lib/zipimport.py	252	253	_get_module_path	_get_module_path(self, fullname)	modelled	importsys-zip-module-info	
 Lib/zipimport.py	256	262	_is_dir	_is_dir(self, path)	modelled	importsys-zip-module-info	
 Lib/zipimport.py	265	271	_get_module_info	_get_module_info(self, fullname)	modelled	importsys-zip-module-info	
