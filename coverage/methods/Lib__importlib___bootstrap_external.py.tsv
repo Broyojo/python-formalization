@@ -29,7 +29,7 @@ Lib/importlib/_bootstrap_external.py	511	518	_code_to_timestamp_pyc	_code_to_tim
 Lib/importlib/_bootstrap_external.py	521	529	_code_to_hash_pyc	_code_to_hash_pyc(code, source_hash, checked=True)	modelled	importsys-pyc-hash	
 Lib/importlib/_bootstrap_external.py	532	540	decode_source	decode_source(source_bytes)	todo		changed-in-3.15:
 Lib/importlib/_bootstrap_external.py	548	615	spec_from_file_location	spec_from_file_location(name, location=None, *, loader=None, submodule_search_locations=_POPULATE)	todo		
-Lib/importlib/_bootstrap_external.py	618	667	_bless_my_loader	_bless_my_loader(module_globals)	todo		
+Lib/importlib/_bootstrap_external.py	618	667	_bless_my_loader	_bless_my_loader(module_globals)	modelled	importsys-bless-my-loader	
 Lib/importlib/_bootstrap_external.py	685	689	WindowsRegistryFinder._open_registry	_open_registry(key)	excluded		platform: WindowsRegistryFinder exists only where winreg imports (Windows); _open_registry is a winreg.OpenKey wrapper.
 Lib/importlib/_bootstrap_external.py	692	704	WindowsRegistryFinder._search_registry	_search_registry(cls, fullname)	excluded		platform: WindowsRegistryFinder exists only where winreg imports (Windows); _search_registry reads the registry through winreg.
 Lib/importlib/_bootstrap_external.py	707	726	WindowsRegistryFinder.find_spec	find_spec(cls, fullname, path=None, target=None)	excluded		platform: WindowsRegistryFinder exists only where winreg imports (Windows); find_spec consults the registry.
@@ -88,12 +88,12 @@ Lib/importlib/_bootstrap_external.py	1238	1264	PathFinder._get_spec	_get_spec(cl
 Lib/importlib/_bootstrap_external.py	1267	1288	PathFinder.find_spec	find_spec(cls, fullname, path=None, target=None)	modelled	importsys-pf-find-spec	
 Lib/importlib/_bootstrap_external.py	1291	1305	PathFinder.discover	discover(cls, parent=None)	todo		changed-in-3.15: new function
 Lib/importlib/_bootstrap_external.py	1308	1318	PathFinder.find_distributions	find_distributions(*args, **kwargs)	todo		
-Lib/importlib/_bootstrap_external.py	1330	1345	FileFinder.__init__	__init__(self, path, *loader_details)	todo		
-Lib/importlib/_bootstrap_external.py	1347	1349	FileFinder.invalidate_caches	invalidate_caches(self)	todo		
+Lib/importlib/_bootstrap_external.py	1330	1345	FileFinder.__init__	__init__(self, path, *loader_details)	modelled	importsys-filefinder-init	
+Lib/importlib/_bootstrap_external.py	1347	1349	FileFinder.invalidate_caches	invalidate_caches(self)	modelled	importsys-filefinder-find-spec	
 Lib/importlib/_bootstrap_external.py	1351	1354	FileFinder._get_spec	_get_spec(self, loader_class, fullname, path, smsl, target)	todo		
-Lib/importlib/_bootstrap_external.py	1356	1405	FileFinder.find_spec	find_spec(self, fullname, target=None)	todo		
-Lib/importlib/_bootstrap_external.py	1407	1436	FileFinder._fill_cache	_fill_cache(self)	todo		
-Lib/importlib/_bootstrap_external.py	1439	1454	FileFinder.path_hook	path_hook(cls, *loader_details)	todo		
+Lib/importlib/_bootstrap_external.py	1356	1405	FileFinder.find_spec	find_spec(self, fullname, target=None)	modelled	importsys-filefinder-find-spec	
+Lib/importlib/_bootstrap_external.py	1407	1436	FileFinder._fill_cache	_fill_cache(self)	modelled	importsys-filefinder-find-spec	
+Lib/importlib/_bootstrap_external.py	1439	1454	FileFinder.path_hook	path_hook(cls, *loader_details)	modelled	importsys-filefinder-init	
 Lib/importlib/_bootstrap_external.py	1456	1476	FileFinder._find_children	_find_children(self)	todo		changed-in-3.15: new function
 Lib/importlib/_bootstrap_external.py	1478	1485	FileFinder.discover	discover(self, parent=None)	todo		changed-in-3.15: new function
 Lib/importlib/_bootstrap_external.py	1487	1488	FileFinder.__repr__	__repr__(self)	todo		

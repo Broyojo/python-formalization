@@ -3,6 +3,7 @@ import PyLean.ImportSys.ExtFs
 import PyLean.ImportSys.ExtLoad
 import PyLean.ImportSys.ExtPath
 import PyLean.ImportSys.ExtBless
+import PyLean.ImportSys.ExtFinder
 import PyLean.ImportSys.CacheDiff
 
 /-!
@@ -528,13 +529,89 @@ def runBless (j : Json) : Except String Json := do
     | .obj i => toJson i
   return Json.mkObj [("ok", Json.arr #[toJson ws, encR encB r])]
 
+/-! ### `FileFinder` -/
+
+def lookupOut {α : Type} (dec : Json → Except String α) (tbl : Json) (k : UStr) : PyE α :=
+  let hit := ((tbl.getArr?.toOption.getD #[]).toList.find? fun kv =>
+    ((kv.getArr?.toOption.getD #[]).getD 0 .null) == toJson (ofU k))
+  match hit with
+  | none => .error (boomE "FileNotFoundError")
+  | some kv =>
+    let v := (kv.getArr?.toOption.getD #[]).getD 1 .null
+    match v.getObjVal? "raise" with
+    | .ok c => .error (boomE (c.getStr?.toOption.getD ""))
+    | .error _ => match dec v with
+      | .ok a => .ok a
+      | .error _ => .error harnessE
+
+def encFF (ff : FF) : Json :=
+  let srt (l : List UStr) : Json := toJson ((l.map ofU).eraseDups.mergeSort (fun a b => decide (a ≤ b)))
+  Json.mkObj [("path", toJson (ofU ff.path)), ("mtime", toJson ff.mtime), ("cache", srt ff.cache),
+    ("relaxed", srt ff.relaxed),
+    ("loaders", Json.arr (ff.loaders.map fun (s, c) => Json.arr #[toJson (ofU s), toJson c]).toArray),
+    ("repr", toJson (ofU (ffRepr ff)))]
+
+def runFFOps (plat : String) (relax : Bool) (gsT : Json) :
+    List Json → Json × Json × Option FF → Except String (List Json × Option FF)
+  | [], _ => pure ([], none)
+  | op :: ops, (st, ls, ff) => do
+    let a ← op.getArr?
+    let k ← (a.getD 0 .null).getStr?
+    let arg (i : Nat) := a.getD i .null
+    let o : FFS := {
+      fs := { stat := fun p => lookupOut (fun v => do
+                pure { mode := ← (← v.getObjVal? "mode").getNat?, mtime := ← (← v.getObjVal? "mtime").getInt? }) st p
+              getcwd := (match ls.getObjVal? "__cwd" with
+                | .ok c => match c.getStr? with
+                  | .ok s => .ok (u s)
+                  | .error _ => .error (boomE ((c.getObjVal? "raise").toOption.bind (·.getStr?.toOption) |>.getD ""))
+                | .error _ => .error harnessE) }
+      listdir := fun p => lookupOut (fun v => do (← v.getArr?).toList.mapM getU) (ls.getObjValD "t") p }
+    let gs : FFGetSpec := fun cls _ path smsl =>
+      (lookupOut (fun v => pure v) gsT path).map fun v =>
+        if v.isNull then none else some (cls * 2 + (if smsl.isSome then 1 else 0))
+    let details : Except String (List (Nat × List UStr)) := do
+      (← (arg 2).getArr?).toList.mapM fun d => do
+        let da ← d.getArr?
+        pure ((← (da.getD 0 .null).getNat?), ← (← (da.getD 1 .null).getArr?).toList.mapM getU)
+    let (r, st, ls, ff) : Json × Json × Json × Option FF ← match k, ff with
+      | "init", _ =>
+        match ffInit o.fs (← getU (arg 1)) (← details) with
+        | .ok f => pure (Json.mkObj [("ok", encFF f)], st, ls, some f)
+        | .error e => pure (encN (fun (_ : Unit) => Json.null) (.error e), st, ls, ff)
+      | "hook", _ =>
+        match ffPathHook o.fs (← details) (← getU (arg 1)) with
+        | .ok f => pure (Json.mkObj [("ok", encFF f)], st, ls, some f)
+        | .error e => pure (Json.mkObj [("ok", Json.mkObj [("raised", toJson e.cls), ("msg", toJson e.msg),
+            ("path", match e.path with | some p => toJson p | none => .null)])], st, ls, ff)
+      | "find", some f =>
+        let (res, f') := ffFindSpec o plat relax gs f (← getU (arg 1))
+        let enc : FFRes → Json
+          | .none => .null
+          | .spec none => .null
+          | .spec (some i) => Json.mkObj [("spec", toJson i)]
+          | .ns b => Json.mkObj [("ns", toJson (ofU b))]
+        pure (Json.arr #[encN enc res, encFF f'], st, ls, some f')
+      | "inval", some f => pure (Json.mkObj [("ok", encFF (ffInvalidate f))], st, ls, some (ffInvalidate f))
+      | "setls", _ => pure (Json.mkObj [("ok", .null)], st, arg 1, ff)
+      | "setstat", _ => pure (Json.mkObj [("ok", .null)], arg 1, ls, ff)
+      | _, _ => pure (.null, st, ls, ff)
+    let (rs, ff) ← runFFOps plat relax gsT ops (st, ls, ff)
+    pure (r :: rs, ff)
+
+def runFF (j : Json) : Except String Json := do
+  let f k := j.getObjVal? k
+  let (rs, _) ← runFFOps (← (← f "plat").getStr?) (← (← f "relax").getBool?) (← f "gs")
+    (← (← f "ops").getArr?).toList (← f "stat", ← f "ls", none)
+  return Json.mkObj [("ok", Json.arr rs.toArray)]
+
 def fsFns : List String := ["relax", "isfile", "isdir", "ismode", "calcmode", "abspath", "watomic"]
 def loadFns : List String := ["checkname", "lbispkg", "extispkg", "lbexec", "pathstats",
   "sflpathstats", "cachebc", "setdata", "getsource", "slessgc", "fleq", "flhash", "getdata"]
-def blessFns : List String := ["bless"]
+def blessFns : List String := ["bless", "ff"]
 def extFns : List String := fsFns ++ loadFns ++ pfFns ++ blessFns
 
 def runExt (fn : String) (j : Json) : Except String Json :=
-  if blessFns.contains fn then runBless j else if fsFns.contains fn then runFs fn j else if pfFns.contains fn then runPf fn j else runLoad fn j
+  if fn == "ff" then runFF j else if blessFns.contains fn then runBless j else if fsFns.contains fn then runFs fn j else if pfFns.contains fn then runPf fn j else runLoad fn j
 
 end PyLean.ImportSys.Ext

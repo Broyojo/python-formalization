@@ -23,13 +23,15 @@ Scope, stated once for the whole module:
 
 namespace PyLean.ImportSys
 
-/-- A raised exception: class name, `str()` of it, and `ImportError.name` for `ImportError` and
-`ModuleNotFoundError` (none otherwise). A message starting with `~` is text the model does not
+/-- A raised exception: class name, `str()` of it, and `ImportError.name` and `.path` for
+`ImportError` and `ModuleNotFoundError` (none otherwise). A message starting with `~` is text the model does not
 render exactly. -/
 structure Exc where
   cls : String
   msg : String
   name : Option String := none
+  /-- `ImportError.path` (none otherwise). -/
+  path : Option String := none
   deriving Repr, DecidableEq, Inhabited
 
 def Exc.importError (msg : String) (name : Option String := none) : Exc :=

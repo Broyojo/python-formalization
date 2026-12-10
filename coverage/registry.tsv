@@ -135,6 +135,10 @@ importsys-pf-get-spec	proven	Lib/importlib/_bootstrap_external.py	PathFinder._ge
 importsys-pf-find-spec	proven	Lib/importlib/_bootstrap_external.py	PathFinder.find_spec
 importsys-namespace-parent-path	proven	Lib/importlib/_bootstrap_external.py	NamespacePath._find_parent_path_names,NamespacePath._get_parent_path
 importsys-namespace-recalc	proven	Lib/importlib/_bootstrap_external.py	NamespacePath.__init__,NamespacePath._recalculate
+importsys-namespace-iter-nested	proven	Lib/importlib/_bootstrap_external.py	NamespacePath.__iter__,NamespacePath._recalculate,NamespacePath._get_parent_path
+importsys-bless-my-loader	proven	Lib/importlib/_bootstrap_external.py	_bless_my_loader
+importsys-filefinder-init	proven	Lib/importlib/_bootstrap_external.py	FileFinder.__init__,FileFinder.path_hook
+importsys-filefinder-find-spec	proven	Lib/importlib/_bootstrap_external.py	FileFinder.find_spec,FileFinder._fill_cache,FileFinder.invalidate_caches
 importsys-namespace-methods	proven	Lib/importlib/_bootstrap_external.py	NamespacePath.__iter__,NamespacePath.__getitem__,NamespacePath.__setitem__,NamespacePath.__len__,NamespacePath.__repr__,NamespacePath.__contains__,NamespacePath.append
 importsys-pf-invalidate-caches	proven	Lib/importlib/_bootstrap_external.py	PathFinder.invalidate_caches
 asynciolocks-lock-mutex	proven	Lib/asyncio/locks.py	Lock.acquire,Lock.release,Lock._wake_up_first

@@ -239,7 +239,7 @@ def fmtBraces (n : Nat) (xs : List String) : List Char → PyE String
   | '{' :: '}' :: rest => match xs with
     | a :: xs' => do let r ← fmtBraces (n + 1) xs' rest; pure (a ++ r)
     | [] => throw (Exc.mk "IndexError"
-        s!"Replacement index {n} out of range for positional args tuple" none)
+        s!"Replacement index {n} out of range for positional args tuple" none none)
   | c :: rest => do let r ← fmtBraces n xs rest; pure (String.singleton c ++ r)
   | [] => pure ""
 

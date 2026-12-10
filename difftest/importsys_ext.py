@@ -677,7 +677,8 @@ def run_pf_call(case, fsys):
         for op in case["ops"]:
             k = op[0]
             if k == "iter":
-                out.append(res_n(lambda: list(np)))
+                # one __iter__ call: list(np) would also call __len__ (a second recalculation)
+                out.append(res_n(lambda: list(iter(np))))
             elif k == "len":
                 out.append(res_n(lambda: len(np)))
             elif k == "get":
@@ -915,7 +916,144 @@ def gen_bless(rng):
             "warnerr": rng.random() < 0.25}
 
 
-BLESS_FNS = {"bless"}
+# --- FileFinder -----------------------------------------------------------------------------
+
+
+class SpecTag:
+    def __init__(self, v):
+        self.v = v
+
+
+def run_ff(case):
+    state = {"stat": case["stat"], "ls": case["ls"]}
+
+    def look(tbl, p):
+        for k, v in tbl:
+            if k == p:
+                return outcome(v)
+        raise FileNotFoundError("boom")
+
+    def stat(p):
+        v = look(state["stat"], p)
+        return types.SimpleNamespace(st_mode=v["mode"], st_mtime=v["mtime"])
+
+    def getcwd():
+        return outcome(state["ls"]["__cwd"])
+
+    def listdir(p):
+        return list(look(state["ls"]["t"], p))
+    gst = case["gs"]
+
+    def get_spec(cls, fullname, path, smsl, target):
+        v = look(gst, path)
+        if v is None:
+            return None
+        if smsl is not None and smsl != [path.rpartition("/")[0]]:
+            return SpecTag(-999)
+        return SpecTag(cls * 2 + (0 if smsl is None else 1))
+
+    def enc_ff(f):
+        return {"path": f.path, "mtime": f._path_mtime, "cache": sorted(set(f._path_cache)),
+                "relaxed": sorted(set(f._relaxed_path_cache)),
+                "loaders": [[sf, c] for sf, c in f._loaders], "repr": repr(f)}
+
+    def enc_res(r):
+        if r is None:
+            return None
+        if isinstance(r, SpecTag):
+            return {"spec": r.v}
+        if r is None or r.__class__.__name__ == "ModuleSpec" and r.loader is None:
+            return {"ns": r.submodule_search_locations[0]}
+        raise AssertionError(r)
+    FF = _be.FileFinder
+    ff = None
+    out = []
+    with Patch(_os=types.SimpleNamespace(stat=stat, getcwd=getcwd, listdir=listdir),
+               sys=types.SimpleNamespace(platform=case["plat"]),
+               _relax_case=lambda: case["relax"]):
+        for op in case["ops"]:
+            k = op[0]
+            if k == "init":
+                try:
+                    f = FF(op[1], *[tuple(d) for d in op[2]])
+                    f._get_spec = get_spec
+                    ff = f
+                    out.append({"ok": enc_ff(f)})
+                except Exception as e:  # noqa: BLE001
+                    out.append(res_n(lambda: (_ for _ in ()).throw(e)))
+            elif k == "hook":
+                try:
+                    f = FF.path_hook(*[tuple(d) for d in op[2]])(op[1])
+                    f._get_spec = get_spec
+                    ff = f
+                    out.append({"ok": enc_ff(f)})
+                except Exception as e:  # noqa: BLE001
+                    out.append({"ok": {"raised": type(e).__name__, "msg": str(e),
+                                       "path": getattr(e, "path", None)}})
+            elif k == "find" and ff is not None:
+                r = res_n(lambda: enc_res(ff.find_spec(op[1])))
+                out.append([r, enc_ff(ff)])
+            elif k == "inval" and ff is not None:
+                ff.invalidate_caches()
+                out.append({"ok": enc_ff(ff)})
+            elif k == "setls":
+                state["ls"] = op[1]
+                out.append({"ok": None})
+            elif k == "setstat":
+                state["stat"] = op[1]
+                out.append({"ok": None})
+            else:
+                out.append(None)
+    return {"ok": out}
+
+
+FF_NAMES = ["m.py", "p", "M.PY", "q.so", "p.Py", "x.pyc", "__init__.py", "r", "a.b.py"]
+FF_PATHS = ["/d/m.py", "/d/p", "/d/p/__init__.py", "/d/q.so", "/d/x.pyc", "/d/r", "/d/M.PY",
+            "/d/p/__init__.so", "/cwd", "/cwd/m.py", "/d", "/d/r/__init__.py", "/d/a.b.py"]
+
+
+def gen_ff(rng):
+    def g_stat():
+        t = [[p, {"mode": rng.choice([0o100644, 0o040755, 0o100644, 0o120777]),
+                  "mtime": rng.choice([0, 1, 5, -1])} if rng.random() < 0.9 else
+              {"raise": rng.choice(["PermissionError", "ValueError"])}]
+             for p in FF_PATHS if rng.random() < 0.6]
+        return t
+
+    def g_ls():
+        t = [[p, sorted(rng.sample(FF_NAMES, rng.randint(0, 5))) if rng.random() < 0.8 else
+              {"raise": rng.choice(["FileNotFoundError", "PermissionError", "NotADirectoryError",
+                                    "OSError", "ValueError"])}]
+             for p in ["/d", "/cwd", "/d/p"] if rng.random() < 0.8]
+        cwd = "/cwd" if rng.random() < 0.85 else {"raise": rng.choice(["FileNotFoundError",
+                                                                          "ValueError"])}
+        return {"t": t, "__cwd": cwd}
+
+    def g_details():
+        pool = [[1, [".py"]], [2, [".so", ".pyc"]], [3, []], [4, [".PY"]], [1, [".pyc"]]]
+        return [rng.choice(pool) for _ in range(rng.randint(0, 3))]
+    ops = [[rng.choice(["init", "hook"]), rng.choice(["/d", "", ".", "d", "/d/m.py", "/cwd"]),
+            g_details()]]
+    for _ in range(rng.randint(1, 6)):
+        k = rng.choice(["find", "find", "find", "inval", "setls", "setstat", "init"])
+        if k == "find":
+            ops.append([k, rng.choice(["m", "a.m", "p", "M", "q", "x.p", "r", "x", "a.b"])])
+        elif k == "setls":
+            ops.append([k, g_ls()])
+        elif k == "setstat":
+            ops.append([k, g_stat()])
+        elif k == "init":
+            ops.append([rng.choice(["init", "hook"]), rng.choice(["/d", "", "/cwd"]), g_details()])
+        else:
+            ops.append([k])
+    gs = [[p, None if rng.random() < 0.2 else {"raise": "ValueError"} if rng.random() < 0.1 else 1]
+          for p in FF_PATHS]
+    return {"mod": "importsys", "fn": "ff", "plat": rng.choice(["linux", "darwin", "win32",
+                                                                  "cygwin", "freebsd"]),
+            "relax": rng.random() < 0.3, "stat": g_stat(), "ls": g_ls(), "gs": gs, "ops": ops}
+
+
+BLESS_FNS = {"bless", "ff"}
 
 EXT_FNS = FS_FNS | LOAD_FNS | PF_FNS | BLESS_FNS
 
@@ -927,6 +1065,8 @@ def run_ext(case):
         return run_load(case)
     if case["fn"] in PF_FNS:
         return run_pf(case)
+    if case["fn"] == "ff":
+        return run_ff(case)
     if case["fn"] in BLESS_FNS:
         return run_bless(case)
     raise ValueError(case["fn"])
@@ -939,5 +1079,5 @@ def gen_ext(rng):
     if r < 0.5:
         return gen_load(rng)
     if r < 0.6:
-        return gen_bless(rng)
+        return gen_bless(rng) if rng.random() < 0.5 else gen_ff(rng)
     return gen_pf(rng)
