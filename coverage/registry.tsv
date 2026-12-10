@@ -141,6 +141,11 @@ importsys-filefinder-init	proven	Lib/importlib/_bootstrap_external.py	FileFinder
 importsys-filefinder-find-spec	proven	Lib/importlib/_bootstrap_external.py	FileFinder.find_spec,FileFinder._fill_cache,FileFinder.invalidate_caches
 importsys-namespace-methods	proven	Lib/importlib/_bootstrap_external.py	NamespacePath.__iter__,NamespacePath.__getitem__,NamespacePath.__setitem__,NamespacePath.__len__,NamespacePath.__repr__,NamespacePath.__contains__,NamespacePath.append
 importsys-pf-invalidate-caches	proven	Lib/importlib/_bootstrap_external.py	PathFinder.invalidate_caches
+importsys-sffl	proven	Lib/importlib/_bootstrap_external.py	spec_from_file_location,FileFinder._get_spec
+importsys-ext-module	proven	Lib/importlib/_bootstrap_external.py	ExtensionFileLoader.create_module,ExtensionFileLoader.exec_module
+importsys-ns-get-code	proven	Lib/importlib/_bootstrap_external.py	NamespaceLoader.get_code
+importsys-sl-get-code	proven	Lib/importlib/_bootstrap_external.py	SourceLoader.get_code
+importsys-sl-source-to-code	proven	Lib/importlib/_bootstrap_external.py	SourceLoader.source_to_code
 asynciolocks-lock-mutex	proven	Lib/asyncio/locks.py	Lock.acquire,Lock.release,Lock._wake_up_first
 asynciolocks-boundedsemaphore-bound	refuted	Lib/asyncio/locks.py	BoundedSemaphore.release,BoundedSemaphore.__init__,Semaphore.release,Semaphore._wake_up_next,Semaphore.acquire,Semaphore.locked
 asynciolocks-semaphore-conserve	proven	Lib/asyncio/locks.py	Semaphore.acquire,Semaphore.release,Semaphore._wake_up_next,Semaphore.locked
