@@ -1,0 +1,3 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/importlib/machinery.py	22	all_suffixes	FAITHFUL	yes	yes	yes	allSuffixes is :24's concatenation in order and AllSuffixesRules relates it to _get_supported_file_loaders (a permutation off Apple mobile, no extension suffixes without create_dynamic, extra .fwork forms on iOS/tvOS/watchOS); a reordered concatenation or a missing list fails.
+Lib/importlib/machinery.py	35	__getattr__	FAITHFUL	yes	yes	yes	machineryGetattr mirrors :38-51 (equality tests in order, one DeprecationWarning each with the exact message, the global read at call time, AttributeError with repr); MachineryGetattrRules pins all three branches. Warnings filters are out of scope (Base.lean: 'always').

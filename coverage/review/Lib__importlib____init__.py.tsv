@@ -1,0 +1,3 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/importlib/__init__.py	63	invalidate_caches	FAITHFUL	yes	yes	yes	invalidateCaches mirrors :66-68 with a stateful fallible iterator, hasattr and call; InvalidateCachesRules pins every step's propagation, the skip on False and the continuation, so skipping hasattr or swallowing the call's error fails.
+Lib/importlib/__init__.py	71	import_module	FAITHFUL	yes	yes	yes	importModule mirrors :79-88 (startswith, TypeError for a false package, leading-dot level, _gcd_import(name[level:], package, level)); ImportModuleRules pins each branch for every level (no INT_MAX bound) and the resolve_name twin.

@@ -1,0 +1,2 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/importlib/_abc.py	10	Loader.create_module	FAITHFUL	-	-	-	trivial applies as the project uses it: the constant `return None` (:18), no branch; module_from_spec then creates the module.

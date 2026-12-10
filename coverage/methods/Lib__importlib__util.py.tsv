@@ -1,10 +1,10 @@
 file	line	endline	name	signature	status	entry	note
 Lib/importlib/util.py	18	20	source_hash	source_hash(source_bytes)	todo		
-Lib/importlib/util.py	23	35	resolve_name	resolve_name(name, package)	modelled	importsys-util-resolve-name	
+Lib/importlib/util.py	23	35	resolve_name	resolve_name(name, package)	todo		review: utilResolveName mirrors :23-35, but the only clause pinning the leading-dot count for k >= 2 (clause 5, against C's resolveTail) assumes level <= INT_MAX, so a count saturating at 2**31-1 passes every clause for a str name of 2**31+ dots (a 2 GB str Python accepts); state clause 5 against Python's resolveName without the C bound and keep the bounded twin separately.
 Lib/importlib/util.py	38	66	_find_spec_from_path	_find_spec_from_path(name, path=None)	modelled	importsys-util-find-spec-from-path	
 Lib/importlib/util.py	69	111	find_spec	find_spec(name, package=None)	modelled	importsys-util-find-spec	
 Lib/importlib/util.py	150	151	_incompatible_extension_module_restrictions.__init__	__init__(self, *, disable_check)	modelled	importsys-incompatible-ext-restrictions	
-Lib/importlib/util.py	153	155	_incompatible_extension_module_restrictions.__enter__	__enter__(self)	modelled	importsys-incompatible-ext-restrictions	
+Lib/importlib/util.py	153	155	_incompatible_extension_module_restrictions.__enter__	__enter__(self)	todo		review: ctxEnter returns PyE Unit (None under the model's convention) while :155 returns self, so `with ... as c` is not modelled and an __enter__ returning None passes every clause; the swap/refusal of :154 is otherwise pinned against overrideCheck (import.c:5398-5414).
 Lib/importlib/util.py	157	160	_incompatible_extension_module_restrictions.__exit__	__exit__(self, *args)	modelled	importsys-incompatible-ext-restrictions	
 Lib/importlib/util.py	163	164	_incompatible_extension_module_restrictions.override	override(self)	modelled	importsys-incompatible-ext-restrictions	
 Lib/importlib/util.py	171	224	_LazyModule.__getattribute__	__getattribute__(self, attr)	modelled	importsys-lazy-delattr-recursion,importsys-lazy-getattribute	
