@@ -9,4 +9,4 @@ Lib/pkgutil.py	213	235	get_importer	get_importer(path_item)	todo
 Lib/pkgutil.py	238	264	iter_importers	iter_importers(fullname='')	todo		
 Lib/pkgutil.py	267	358	extend_path	extend_path(path, name)	todo		
 Lib/pkgutil.py	361	401	get_data	get_data(package, resource)	todo		
-Lib/pkgutil.py	407	492	resolve_name	resolve_name(name, *, strict=False)	todo		changed-in-3.15:
+Lib/pkgutil.py	407	492	resolve_name	resolve_name(name, *, strict=False)	modelled	importsys-pkgutil-resolve-name,importsys-pkgutil-resolve-name-newline	
