@@ -1,0 +1,64 @@
+id: importsys-resources-joinpath-stopiteration
+title: "importlib.resources: Traversable.joinpath('') / joinpath('.') lets a bare StopIteration escape (namespace packages)"
+priority: P4
+kind: invariant
+module: importsys
+files: [Lib/importlib/resources/abc.py, Lib/importlib/resources/readers.py]
+functions: ["Traversable.joinpath", "MultiplexedPath.joinpath"]
+status: duplicate
+summary: |
+  The default Traversable.joinpath (Lib/importlib/resources/abc.py:114-137) takes
+  target = next(names) where names chains PurePosixPath(d).parts over the descendants. When every
+  descendant has no parts ('' or '.'), next() raises StopIteration and nothing catches it.
+  MultiplexedPath.joinpath (readers.py:97-103) calls super().joinpath and catches only
+  TraversalError, so files(namespace_package) / '.' and .joinpath('') raise StopIteration,
+  while pathlib.Path (regular packages) returns the path itself. A StopIteration escaping a plain
+  function silently ends an enclosing map() or generator-based loop: in the reproducer
+  list(map(t.joinpath, ['a.txt', '', 'b.txt'])) returns one element and no error.
+likelihood: |
+  Low: needs joinpath with an empty or '.' segment on a namespace package (or any Traversable
+  using the default joinpath). Seen in practice (Fedora rebuild, gh-106614).
+maybe_intended: |
+  Partly: in gh-106614 the maintainer said the case "wasn't considered ... isn't explicitly
+  supported" and closed it; in python/importlib_resources#263 the same maintainer wrote "you
+  shouldn't get a StopIteration by attempting to join a path" but could not reproduce it (his
+  test used a regular package). The leaking StopIteration (rather than a TraversalError or self)
+  is the part not discussed.
+reproducer: |
+  import os, sys, tempfile, importlib.resources as ir
+  root = tempfile.mkdtemp()
+  for d in ("a", "b"):
+      os.makedirs(os.path.join(root, d, "nsres"))
+      open(os.path.join(root, d, "nsres", d + ".txt"), "w").write(d)
+  sys.path[:0] = [os.path.join(root, "a"), os.path.join(root, "b")]
+  t = ir.files("nsres")
+  try:
+      print("joined:", t / ".")
+  except StopIteration:
+      names = list(map(lambda n: t.joinpath(n), ["a.txt", "", "b.txt"]))
+      print("map stopped early:", [p.name for p in names])
+      print("REPRODUCED importsys-resources-joinpath-stopiteration")
+expected: |
+  The namespace package's MultiplexedPath (or at least a TraversalError), as pathlib.Path gives
+  the directory itself; and the map yields three paths.
+observed: |
+  python3 3.15.2: StopIteration from joinpath('.'); map stopped early: ['a.txt']. REPRODUCED.
+  main (vendor/cpython-main/python.exe, 3.16.0a2+dev c76d734): same. REPRODUCED.
+promised_by: |
+  Traversable.joinpath docstring ("Return Traversable resolved with any descendants applied"),
+  and the general rule that StopIteration must not escape outside iterator protocol (PEP 479).
+cause: |
+  Lib/importlib/resources/abc.py:127: target = next(names) with no default or handler;
+  readers.py:98-103 catches only abc.TraversalError.
+possible_fix: |
+  In Traversable.joinpath, `target = next(names, None)` and `return self` when None (matching
+  pathlib), or raise TraversalError.
+duplicates:
+  issues:
+    - {number: 106614, state: closed, relation: "duplicate: MultiplexedPath.joinpath('') raises StopIteration in 3.12; closed as an unsupported use-case"}
+    - {repo: python/importlib_resources, number: 263, state: closed, relation: "duplicate: joinpath with '.' causes StopIteration; closed invalid (not reproduced)"}
+  queries: ['gh search issues --repo python/cpython joinpath StopIteration (106614)', 'gh search issues --repo python/cpython MultiplexedPath joinpath empty (106614)', 'gh search issues --repo python/importlib_resources joinpath StopIteration (263, 253)', 'gh search issues --repo python/cpython importlib resources joinpath dot namespace (none)', 'gh search issues --repo python/cpython Traversable joinpath StopIteration (none)']
+  bugforge: "README has no joinpath, MultiplexedPath or Traversable entries (grep -i)"
+lean:
+  property: PyLean.ImportSys.Rsrc.JoinpathNoStopIterationAll
+  theorem: PyLean.ImportSys.Rsrc.joinpathNoStopIterationAll_refuted
