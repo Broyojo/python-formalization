@@ -1,5 +1,5 @@
 file	line	endline	name	signature	status	entry	note
-Lib/importlib/resources/readers.py	17	18	remove_duplicates	remove_duplicates(items)	todo		open: iter(OrderedDict.fromkeys(items)) needs a model of odict insertion (hash, two lookups per key, __eq__ re-entrancy); not modelled yet
+Lib/importlib/resources/readers.py	17	18	remove_duplicates	remove_duplicates(items)	modelled	importsys-res-remove-dups	
 Lib/importlib/resources/readers.py	22	23	FileReader.__init__	__init__(self, loader)	modelled	importsys-res-file-reader	
 Lib/importlib/resources/readers.py	25	31	FileReader.resource_path	resource_path(self, resource)	modelled	importsys-res-file-reader	
 Lib/importlib/resources/readers.py	33	34	FileReader.files	files(self)	excluded		trivial: the body returns one field, `self.path` (readers.py:34), with no branch
@@ -7,18 +7,18 @@ Lib/importlib/resources/readers.py	38	43	ZipReader.__init__	__init__(self, loade
 Lib/importlib/resources/readers.py	45	49	ZipReader.open_resource	open_resource(self, resource)	modelled	importsys-res-zip-reader	
 Lib/importlib/resources/readers.py	51	57	ZipReader.is_resource	is_resource(self, path)	modelled	importsys-res-zip-reader	
 Lib/importlib/resources/readers.py	59	60	ZipReader.files	files(self)	modelled	importsys-res-zip-reader	
-Lib/importlib/resources/readers.py	71	77	MultiplexedPath.__init__	__init__(self, *paths)	todo		open: depends on remove_duplicates (OrderedDict.fromkeys) and all() over a generator; _ensure_traversable and is_dir are modelled (importsys-res-ensure), the odict part is not
-Lib/importlib/resources/readers.py	79	83	MultiplexedPath.iterdir	iterdir(self)	todo		open: sorted() with key=attrgetter('name') and itertools.groupby over arbitrary names (needs a comparison model of user __lt__/__eq__); not modelled yet
+Lib/importlib/resources/readers.py	71	77	MultiplexedPath.__init__	__init__(self, *paths)	modelled	importsys-res-mplex-init	
+Lib/importlib/resources/readers.py	79	83	MultiplexedPath.iterdir	iterdir(self)	modelled	importsys-res-mplex-iterdir	
 Lib/importlib/resources/readers.py	85	86	MultiplexedPath.read_bytes	read_bytes(self)	modelled	importsys-res-mplex	
 Lib/importlib/resources/readers.py	88	89	MultiplexedPath.read_text	read_text(self, *args, **kwargs)	modelled	importsys-res-mplex	
 Lib/importlib/resources/readers.py	91	92	MultiplexedPath.is_dir	is_dir(self)	excluded		trivial: the body is the single constant `return True` (readers.py:92) with no branch
 Lib/importlib/resources/readers.py	94	95	MultiplexedPath.is_file	is_file(self)	excluded		trivial: the body is the single constant `return False` (readers.py:95) with no branch
-Lib/importlib/resources/readers.py	97	103	MultiplexedPath.joinpath	joinpath(self, *descendants)	todo		open: super().joinpath (modelled, importsys-res-trav-joinpath) then the TraversalError fallback through iterdir/_follow, which are not modelled yet
-Lib/importlib/resources/readers.py	106	122	MultiplexedPath._follow	_follow(cls, children)	todo		open: itertools.tee and only() over the grouped children; needs the groupby/only models first
+Lib/importlib/resources/readers.py	97	103	MultiplexedPath.joinpath	joinpath(self, *descendants)	modelled	importsys-res-mplex-joinpath	
+Lib/importlib/resources/readers.py	106	122	MultiplexedPath._follow	_follow(cls, children)	modelled	importsys-res-mplex-follow	
 Lib/importlib/resources/readers.py	124	125	MultiplexedPath.open	open(self, *args, **kwargs)	modelled	importsys-res-mplex	
 Lib/importlib/resources/readers.py	128	129	MultiplexedPath.name	name(self)	modelled	importsys-res-mplex	
 Lib/importlib/resources/readers.py	131	133	MultiplexedPath.__repr__	__repr__(self)	modelled	importsys-res-mplex	
-Lib/importlib/resources/readers.py	137	140	NamespaceReader.__init__	__init__(self, namespace_path)	todo		open: 'NamespacePath' in str(namespace_path), then MultiplexedPath(*filter(bool, map(_resolve, ...))); _resolve is modelled (importsys-res-ns-resolve), MultiplexedPath.__init__ is not
+Lib/importlib/resources/readers.py	137	140	NamespaceReader.__init__	__init__(self, namespace_path)	modelled	importsys-res-ns-init	
 Lib/importlib/resources/readers.py	143	156	NamespaceReader._resolve	_resolve(cls, path_str)	modelled	importsys-res-ns-resolve	
 Lib/importlib/resources/readers.py	159	161	NamespaceReader._candidate_paths	_candidate_paths(cls, path_str: str)	modelled	importsys-res-ns-resolve	
 Lib/importlib/resources/readers.py	164	173	NamespaceReader._resolve_zip_path	_resolve_zip_path(path_str: str)	modelled	importsys-res-ns-resolve	

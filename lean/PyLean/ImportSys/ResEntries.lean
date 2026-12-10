@@ -8,11 +8,12 @@ import PyLean.ImportSys.ResTempProps
 import PyLean.ImportSys.ResKnotProps
 import PyLean.ImportSys.ResBind
 import PyLean.ImportSys.ResBugs
+import PyLean.ImportSys.ResMplexProps
 
 /-!
 Registry entries for `importlib.resources` (`Lib/importlib/resources/{_adapters,_common,
 _functional,abc}.py`, CPython 3.15.2). Model: `ImportSys/Resources.lean` (bodies over any
-dispatcher), `ImportSys/ResKnot.lean` (the dispatcher for the classes of `_adapters.py`).
+dispatcher), `ImportSys/ResKnot.lean` (the dispatcher for the classes of `_adapters.py`), `ImportSys/ResMplex.lean` (`OrderedDict.fromkeys`, `tee`, `groupby`, `only` and the `MultiplexedPath`/`NamespaceReader` bodies; properties in `ResMplexProps.lean`).
 Difftest: `rf` in `difftest/importsys_res.py` (scripted modules, specs, loaders, readers and
 files; every attribute read, call, truth test, iteration, `==`, `with` and `TextIOWrapper`
 logged and compared in order).
@@ -103,6 +104,21 @@ theorem nsResolveRulesAll_proven : NsResolveRulesAll :=
 
 def EnsureRulesAll : Prop := ∀ (S O : Type), EnsureRules (S := S) (O := O)
 theorem ensureRulesAll_proven : EnsureRulesAll := fun _ _ => ensureRules_proven
+
+def OnlyAll : Prop := ∀ (S O : Type), OnlyRules (S := S) (O := O) ∧ OnlyBindRules (S := S) (O := O)
+theorem onlyAll_proven : OnlyAll := fun _ _ => ⟨onlyRules_proven, onlyBindRules_proven⟩
+def RemoveDupAll : Prop := ∀ (S O : Type), RemoveDupRules (S := S) (O := O)
+theorem removeDupAll_proven : RemoveDupAll := fun _ _ => removeDupRules_proven
+def MplexInitAll : Prop := ∀ (S O : Type), MplexInitRules (S := S) (O := O)
+theorem mplexInitAll_proven : MplexInitAll := fun _ _ => mplexInitRules_proven
+def IterdirAll : Prop := ∀ (S O : Type), IterdirRules (S := S) (O := O)
+theorem iterdirAll_proven : IterdirAll := fun _ _ => iterdirRules_proven
+def FollowAll : Prop := ∀ (S O : Type), FollowRules (S := S) (O := O)
+theorem followAll_proven : FollowAll := fun _ _ => followRules_proven
+def MplexJoinAll : Prop := ∀ (S O : Type), MplexJoinRules (S := S) (O := O)
+theorem mplexJoinAll_proven : MplexJoinAll := fun _ _ => mplexJoinRules_proven
+def NsInitAll : Prop := ∀ (S O : Type), NsInitRules (S := S) (O := O)
+theorem nsInitAll_proven : NsInitAll := fun _ _ => nsInitRules_proven
 
 def SimpleRulesAll : Prop := ∀ (S O : Type), SimpleRules (S := S) (O := O) ∧
   RhRules (S := S) (O := O) ∧ Init2BindRules (O := O) ∧ XModeBindRules (O := O)
@@ -328,7 +344,49 @@ def resEntries : List Entry := [
     source := "Lib/importlib/resources/simple.py:98-106"
     status := .refuted, prop := ``TraversableReaderFiles, thm := some ``traversableReaderFiles_refuted
     bug := some "importsys-resources-simple-abstract"
-    notes := "ResourceContainer and ResourceHandle leave Traversable.name (and ResourceHandle iterdir) abstract, so both refuse instantiation: every TraversableReader.files() raises TypeError. Duplicate of gh-145260 (open, PR gh-145263). Reproduces on 3.15.2 and main." }
+    notes := "ResourceContainer and ResourceHandle leave Traversable.name (and ResourceHandle iterdir) abstract, so both refuse instantiation: every TraversableReader.files() raises TypeError. Duplicate of gh-145260 (open, PR gh-145263). Reproduces on 3.15.2 and main." },
+  { id := "importsys-res-only", pyFile := "Lib/importlib/resources/_itertools.py"
+    pyFns := ["only"]
+    statement := "only(iterable, default=None, too_long=None): iter(iterable); first = next(it, default) (a StopIteration is the end); a second next ending (or raising StopIteration) returns first, any other exception propagates; a second item: repr(first), repr(second), then raise too_long or ValueError('Expected exactly one item in iterable, but got {first!r}, {second!r}, and perhaps more.'), too_long's truth tested (None false), a falsy too_long giving the ValueError, a truthy one raised (TypeError when it is not an exception). The call binds CPython's signature and messages."
+    source := "Lib/importlib/resources/_itertools.py:2-38"
+    status := .proven, prop := ``OnlyAll, thm := some ``onlyAll_proven
+    notes := "Difftest rd (RES_ONLY=mx: scripted objects with logging __hash__, __eq__, __repr__, __bool__, name, is_dir, iterdir, joinpath; str hashes taken from the Python process). Smoke-tested on 3.15.2: a falsy too_long object gives the ValueError; too_long=KeyError('k') raises it; only([], default=7) is 7; a StopIteration from the second next is the end. Wrong-function test: returning default whenever the second next ends fails clause 4 (item case); using `too_long is not None` instead of its truth fails clause 10; repr'ing second before first fails clauses 6-7 (state)." },
+  { id := "importsys-res-remove-dups", pyFile := "Lib/importlib/resources/readers.py"
+    pyFns := ["remove_duplicates"]
+    statement := "remove_duplicates(items) = iter(OrderedDict.fromkeys(items)), modelled down to the C: OrderedDict() then iter(items); per item __hash__, the dict insertion (insert_to_emptydict for the first key; else the lookup along CPython's probe sequence, i = (5i + perturb + 1) mod size with perturb >>= 5, comparing an entry by identity, then equal hash and ==, unicode tables comparing exact str keys by text without user code; unicode-to-general conversion and growth resizes), then the odict node (fast_nodes rebuilt by re-looking-up every node's key when the keys object changed; a failure deleting the entry again, KeyError(key) when that lookup finds nothing). The iterator hashes and re-looks-up the current key on every next (KeyError when the node is gone). Each exception propagates with the state at that point."
+    source := "Lib/importlib/resources/readers.py:17-18; Objects/dictobject.c:1082-1173, 1846-1859, 1868-1910, 2001-2090, 2101-2130, 2156-2290, 3417-3575; Objects/odictobject.c:536-615, 682-712, 873-879, 1637-1663, 1740-1790, 1939-1975"
+    status := .proven, prop := ``RemoveDupAll, thm := some ``removeDupAll_proven
+    notes := "Difftest rd (RES_ONLY=mx: scripted objects with logging __hash__, __eq__, __repr__, __bool__, name, is_dir, iterdir, joinpath; str hashes taken from the Python process). The difftest compares every __hash__ and __eq__ call in order: with colliding hashes CPython re-compares a key once per probe visit (up to 14 times for one slot in a size-8 table), which the probe model reproduces (an earlier model comparing each same-hash entry once disagreed). Smoke-tested on 3.15.2: (p, p) calls __hash__ three times and __eq__ never; (p, q) equal with one hash calls __eq__ twice (the insertion lookup, then _odict_get_index's lookup) and keeps p. Scope: a key's hash is constant (hash called once per use, as CPython does; the model uses the returned value). Wrong-function test: comparing each same-hash entry once fails clause 22 (the probe revisits); == before identity fails clause 26; omitting the odict re-index fails clause 31; a KeyError-free iterator fails clause 34." },
+  { id := "importsys-res-mplex-init", pyFile := "Lib/importlib/resources/readers.py"
+    pyFns := ["MultiplexedPath.__init__"]
+    statement := "MultiplexedPath(*paths): self._paths = list(map(_ensure_traversable, remove_duplicates(paths))) (the tuple iterated without user code; a StopIteration from the iterator or from _ensure_traversable ends the list; other exceptions propagate); empty -> FileNotFoundError('MultiplexedPath must contain at least one path') with no is_dir call; else all(path.is_dir() for path in self._paths): a StopIteration from is_dir is RuntimeError (PEP 479), each result's truth tested, the first false stopping the rest and raising NotADirectoryError('MultiplexedPath only supports directories')."
+    source := "Lib/importlib/resources/readers.py:71-77"
+    status := .proven, prop := ``MplexInitAll, thm := some ``mplexInitAll_proven
+    notes := "Difftest rd (RES_ONLY=mx: scripted objects with logging __hash__, __eq__, __repr__, __bool__, name, is_dir, iterdir, joinpath; str hashes taken from the Python process). Op mp_init with repeated, str (DeprecationWarning path) and scripted paths. Smoke-tested on 3.15.2: MultiplexedPath() raises FileNotFoundError with that message. Wrong-function test: checking is_dir before the empty test fails clause 3; any() instead of all() fails clause 18; letting the StopIteration from is_dir out fails clause 14." },
+  { id := "importsys-res-mplex-iterdir", pyFile := "Lib/importlib/resources/readers.py"
+    pyFns := ["MultiplexedPath.iterdir"]
+    statement := "MultiplexedPath.iterdir(): every path's iterdir() drained in path order (a StopIteration from iterdir() or iter() is RuntimeError), all child .name keys read first, then the sort (fewer than two: unchanged; exact-str names: a stable code-point sort without user code, keeping every child; other names: list.sort's comparisons), then groupby on .name (a key compared with the target by identity then ==, a new group on a difference, a stale _grouper ending) and _follow on each group's _grouper, lazily per next()."
+    source := "Lib/importlib/resources/readers.py:79-83; Modules/itertoolsmodule.c:430-720; Python/bltinmodule.c:2745-2775; Objects/listobject.c:3012-3110"
+    status := .proven, prop := ``IterdirAll, thm := some ``iterdirAll_proven
+    notes := "Difftest rd (RES_ONLY=mx: scripted objects with logging __hash__, __eq__, __repr__, __bool__, name, is_dir, iterdir, joinpath; str hashes taken from the Python process). Op mp_iterdir drains the map (children named from a small pool so groups of 1-3 occur, names sometimes non-str or raising). Smoke-tested on 3.15.2 with two directories sharing 'sub': yields MultiplexedPath('sub'), then x, then y. Scope: sorting non-str names is an external (MX.sortRest), its comparisons not mirrored. Wrong-function test: sorting per path instead of across paths fails clause 6+9; grouping by equality without identity first fails clause 19 for objects whose __eq__ is false; reading names lazily during the sort fails clause 7's state." },
+  { id := "importsys-res-mplex-follow", pyFile := "Lib/importlib/resources/readers.py"
+    pyFns := ["MultiplexedPath._follow"]
+    statement := "MultiplexedPath._follow(children): tee(children, 3) sharing one buffer; only(one_dir) returns a single child; its ValueError (two or more children) is caught: cls(*subdirs) re-reads the children from the buffer start, and its NotADirectoryError is caught: next(one_file) returns the first child (StopIteration() at the end). Any other exception propagates; a tee iterator reads the source only past the buffer."
+    source := "Lib/importlib/resources/readers.py:105-122; Modules/itertoolsmodule.c:740-1060"
+    status := .proven, prop := ``FollowAll, thm := some ``followAll_proven
+    notes := "Difftest rd (RES_ONLY=mx: scripted objects with logging __hash__, __eq__, __repr__, __bool__, name, is_dir, iterdir, joinpath; str hashes taken from the Python process). Covered through mp_iterdir and mp_join (groups of one child, several directories, and mixed file/directory). Scope: cls is MultiplexedPath (its __init__ model); a subclass overriding __init__ is out of scope. Wrong-function test: re-pulling the source for subdirs instead of the buffer fails clause 8; catching Exception instead of ValueError fails clause 2; returning the last child instead of next(one_file) fails clause 5." },
+  { id := "importsys-res-mplex-joinpath", pyFile := "Lib/importlib/resources/readers.py"
+    pyFns := ["MultiplexedPath.joinpath"]
+    statement := "MultiplexedPath.joinpath(*descendants): super().joinpath (Traversable.joinpath over self, modelled in importsys-res-trav-joinpath); a TraversalError (or subclass) falls back to self._paths[0].joinpath(*descendants) (IndexError with no path), its outcome returned; other exceptions propagate."
+    source := "Lib/importlib/resources/readers.py:97-103"
+    status := .proven, prop := ``MplexJoinAll, thm := some ``mplexJoinAll_proven
+    notes := "Difftest rd (RES_ONLY=mx: scripted objects with logging __hash__, __eq__, __repr__, __bool__, name, is_dir, iterdir, joinpath; str hashes taken from the Python process). Op mp_join with 0-2 paths and a descendant from a, b, a/b, c, x over scripted children (found, missing, nested). Smoke-tested on 3.15.2: a missing name returns paths[0] / name. Wrong-function test: catching every exception fails clause 4; falling back to the last path fails clause 2." },
+  { id := "importsys-res-ns-init", pyFile := "Lib/importlib/resources/readers.py"
+    pyFns := ["NamespaceReader.__init__"]
+    statement := "NamespaceReader(namespace_path): str(namespace_path) must contain 'NamespacePath' (else ValueError('Invalid path'), nothing iterated); then iter(namespace_path), each item resolved by _resolve (str items by the importsys-res-ns-resolve model), filtered by truth, collected into a tuple (a StopIteration ends it, other exceptions propagate) and passed to MultiplexedPath(*...), whose outcome is the reader's path."
+    source := "Lib/importlib/resources/readers.py:137-140"
+    status := .proven, prop := ``NsInitAll, thm := some ``nsInitAll_proven
+    notes := "Difftest rd (RES_ONLY=mx: scripted objects with logging __hash__, __eq__, __repr__, __bool__, name, is_dir, iterdir, joinpath; str hashes taken from the Python process). Op ns_init with _NamespacePath-like and plain objects. Smoke-tested on 3.15.2: NamespaceReader(['/x']) raises ValueError('Invalid path'). Scope: __str__ returns an exact str; non-str items go through MX.resolveOther. Wrong-function test: iterating before the str check fails clause 2; dropping the truth filter fails clause 8; an `in` test on the repr instead of str fails clause 1's state." }
 ]
 
 end PyLean.ImportSys.Rsrc

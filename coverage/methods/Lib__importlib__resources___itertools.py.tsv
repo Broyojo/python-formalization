@@ -1,2 +1,2 @@
 file	line	endline	name	signature	status	entry	note
-Lib/importlib/resources/_itertools.py	2	38	only	only(iterable, default=None, too_long=None)	todo		open: iter, next with a sentinel, then a second next and too_long's construction; small, deferred with MultiplexedPath._follow (its only caller)
+Lib/importlib/resources/_itertools.py	2	38	only	only(iterable, default=None, too_long=None)	modelled	importsys-res-only	
