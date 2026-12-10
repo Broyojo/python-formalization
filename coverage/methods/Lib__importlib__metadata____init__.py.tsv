@@ -61,13 +61,13 @@ Lib/importlib/metadata/__init__.py	783	791	DistributionFinder.Context.path	path(
 Lib/importlib/metadata/__init__.py	794	801	DistributionFinder.find_distributions	find_distributions(self, context=Context())	excluded		no-behaviour: `@abc.abstractmethod` whose body is only a docstring (`:794-801`; the default `Context()` is evaluated once at class creation, not by the function): only an explicit `super().find_distributions(...)` runs it, returning None; the behaviour is the subclasses' (MetadataPathFinder.find_distributions is modelled)
 Lib/importlib/metadata/__init__.py	805	815	_clear_after_fork	_clear_after_fork(cached)	modelled	importsys-meta-fastpath	
 Lib/importlib/metadata/__init__.py	836	837	FastPath.__new__	__new__(cls, root)	modelled	importsys-meta-fastpath	
-Lib/importlib/metadata/__init__.py	839	840	FastPath.__init__	__init__(self, root)	modelled	importsys-meta-fastpath	
+Lib/importlib/metadata/__init__.py	839	840	FastPath.__init__	__init__(self, root)	todo		review: `self.root = root` is the root write inside fpCall, stated only by FastPathRules clause 1, which is `rfl` on fpCall's definition; FastPathIdentityRules and SearchPathsRules hold just as well for an fpCall that skips the root write (or stores .none), so no property pins __init__.
 Lib/importlib/metadata/__init__.py	842	843	FastPath.joinpath	joinpath(self, child)	modelled	importsys-meta-fastpath	
-Lib/importlib/metadata/__init__.py	845	850	FastPath.children	children(self)	modelled	importsys-meta-fastpath	
+Lib/importlib/metadata/__init__.py	845	850	FastPath.children	children(self)	todo		review: fpChildren mirrors :845-850, but FastPathRules 4-6 state only success and failures of class Exception: no clause says a non-Exception (KeyboardInterrupt, SystemExit) from listdir or zip_children propagates, so a children() using suppress(BaseException) in either block passes every statement.
 Lib/importlib/metadata/__init__.py	852	860	FastPath.zip_children	zip_children(self)	modelled	importsys-meta-fastpath	
-Lib/importlib/metadata/__init__.py	862	863	FastPath.search	search(self, name)	modelled	importsys-meta-fastpath	
+Lib/importlib/metadata/__init__.py	862	863	FastPath.search	search(self, name)	todo		review: The only clause for fpSearch is FastPathRules 18, `fun self name => rfl` on its one-line definition, and SearchPathsRules uses fpSearch opaquely, so an fpSearch that calls lookup(None) without reading mtime (or skips .search) passes every other statement.
 Lib/importlib/metadata/__init__.py	866	869	FastPath.mtime	mtime(self)	modelled	importsys-meta-fastpath	
-Lib/importlib/metadata/__init__.py	872	873	FastPath.lookup	lookup(self, mtime)	modelled	importsys-meta-fastpath	
+Lib/importlib/metadata/__init__.py	872	873	FastPath.lookup	lookup(self, mtime)	todo		review: FastPathRules 17 restates fpLookup as its own body (unfold and case split), and no clause states lookup's behaviour (lru_then_hit is about lruCall in general, not fpLookup), so an fpLookup that builds a fresh empty cache on every call (rebuilding Lookup and calling children() each time) passes every other statement.
 Lib/importlib/metadata/__init__.py	881	908	Lookup.__init__	__init__(self, path: FastPath)	modelled	importsys-meta-prepared-lookup	
 Lib/importlib/metadata/__init__.py	910	924	Lookup.search	search(self, prepared: Prepared)	modelled	importsys-meta-prepared-lookup	
 Lib/importlib/metadata/__init__.py	950	955	Prepared.__init__	__init__(self, name: str | None)	modelled	importsys-meta-prepared-lookup	

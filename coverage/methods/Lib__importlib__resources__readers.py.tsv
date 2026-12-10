@@ -8,7 +8,7 @@ Lib/importlib/resources/readers.py	45	49	ZipReader.open_resource	open_resource(s
 Lib/importlib/resources/readers.py	51	57	ZipReader.is_resource	is_resource(self, path)	modelled	importsys-res-zip-reader	
 Lib/importlib/resources/readers.py	59	60	ZipReader.files	files(self)	modelled	importsys-res-zip-reader	
 Lib/importlib/resources/readers.py	71	77	MultiplexedPath.__init__	__init__(self, *paths)	modelled	importsys-res-mplex-init	
-Lib/importlib/resources/readers.py	79	83	MultiplexedPath.iterdir	iterdir(self)	todo		
+Lib/importlib/resources/readers.py	79	83	MultiplexedPath.iterdir	iterdir(self)	modelled	importsys-res-mplex-iterdir	
 Lib/importlib/resources/readers.py	85	86	MultiplexedPath.read_bytes	read_bytes(self)	modelled	importsys-res-mplex	
 Lib/importlib/resources/readers.py	88	89	MultiplexedPath.read_text	read_text(self, *args, **kwargs)	modelled	importsys-res-mplex	
 Lib/importlib/resources/readers.py	91	92	MultiplexedPath.is_dir	is_dir(self)	excluded		trivial: the body is the single constant `return True` (readers.py:92) with no branch
