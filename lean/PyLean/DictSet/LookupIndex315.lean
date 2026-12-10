@@ -267,39 +267,71 @@ theorem storeSubscriptRefines_proven : StoreSubscriptRefines := by
   intro K V _ P hf eqv H d hd key
   exact ⟨fun v => dictSetItem_spec H d hd key v, dictDelItem_spec H d hd key⟩
 
-/-- `_PyDict_StoreSubscript` (:3797-3803) for every key protocol, so a `__hash__` or `__eq__` that
-raises or changes the dict included. A failing `__hash__` gives its exception, rewritten by
-`dict_unhashable_type` (:2442-2460) only when it is an exact `TypeError`, in the state `__hash__` left
-and nothing else done (`PyDict_DelItem` :2929-2933, `setitem_take2_lock_held` :2751-2757). With a hash,
-`del d[key]` runs `_Py_dict_lookup` (:2958): its failure (a stored key's `__eq__` raising) is the
-result in the state the lookup left, and a miss is `KeyError(key)` there (:2959-2963). `d[key] = v`
-on a combined table with keys runs `insertdict`'s lookup (:2020) and gives its failure the same way.
+/-- `_PyDict_StoreSubscript` (:3797-3803) branch by branch, for every key protocol, so a `__hash__` or
+`__eq__` that raises or changes the dict included; `d1` is the dict as `__hash__` left it. A failing
+`__hash__` gives its exception, rewritten by `dict_unhashable_type` (:2442-2460) only when it is an
+exact `TypeError`, in `d1` and nothing else done (`PyDict_DelItem` :2929-2933,
+`setitem_take2_lock_held` :2751-2757). With a hash, `del d[key]` runs `_Py_dict_lookup` (:2958): its
+failure (a stored key's `__eq__` raising) is the result in the state the lookup left; a miss or a
+slot with no value is `KeyError(key)` there (:2959-2963); a hit hands the slot to `delitem_common`
+on that state (:2965-2967). `d[key] = v` on the empty keys inserts by `insert_to_emptydict` with no
+lookup (:2739-2741); otherwise, unless the table is split and the key an exact `str` (:2009-2018),
+it runs `insertdict`'s lookup (:2020): its failure is the result in the state the lookup left
+(:2021-2022), and its answer goes to the tail of `insertdict` on that state (:2025-2043).
 Checked on 3.15.2: `d[[]] = 1` and `del d[[]]` raise `TypeError: cannot use 'list' as a dict key
 (unhashable type: 'list')` with `d` still `{}`; a `__hash__` raising `ValueError` passes through
 unchanged; a key whose `__eq__` raises `RuntimeError` against a stored key of equal hash makes both
-`d[k] = 2` and `del d[k]` raise it, `d` keeping its one item. -/
+`d[k] = 2` and `del d[k]` raise it, `d` keeping its one item; on an instance `__dict__` (split) a
+non-`str` key with such an `__eq__` raises it on `d[k] = 2` too. -/
 def StoreSubscriptFailure : Prop :=
   ∀ (K V : Type) [DecidableEq K] (P : Proto K (PyDict K V)) (d : PyDict K V) (key : K),
+    let d1 := P.hashEff key d
     (∀ e w, P.hash key = .error e →
-      dictAssSub P key w d =
-        (.error (dictUnhashableType P (P.hashEff key d).frozen key e), P.hashEff key d)) ∧
+      dictAssSub P key w d = (.error (dictUnhashableType P d1.frozen key e), d1)) ∧
     (∀ h, P.hash key = .ok h →
-      (∀ e s, dictLookup P key h (P.hashEff key d) = (.error e, s) →
+      (∀ v, d1.body.isEmptyKeys = true → dictAssSub P key (some v) d = insertToEmptyDict P key h v d1) ∧
+      (∀ e s, dictLookup P key h d1 = (.error e, s) →
         dictAssSub P key none d = (.error e, s) ∧
-        (∀ (ks : Keys K V) (v : V), (P.hashEff key d).body = .combined ks →
-          (P.hashEff key d).body.isEmptyKeys = false →
+        (∀ v : V, d1.body.isEmptyKeys = false → (d1.body.isSplit = false ∨ P.isStr key = false) →
           dictAssSub P key (some v) d = (.error e, s))) ∧
-      (∀ ix s, dictLookup P key h (P.hashEff key d) = (.ok (ix, none), s) →
-        dictAssSub P key none d = (.error (keyErr P key), s)))
+      (∀ ix old s, dictLookup P key h d1 = (.ok (ix, old), s) →
+        ((ix = DKIX_EMPTY ∨ old = none) → dictAssSub P key none d = (.error (keyErr P key), s)) ∧
+        (ix ≠ DKIX_EMPTY → old.isSome → dictAssSub P key none d = delitemCommon h ix.toNat s) ∧
+        (∀ v : V, d1.body.isEmptyKeys = false → (d1.body.isSplit = false ∨ P.isStr key = false) →
+          dictAssSub P key (some v) d = insertAfterLookup P key h v ix old s)))
 
 theorem storeSubscriptFailure_proven : StoreSubscriptFailure := by
   intro K V _ P d key
-  refine ⟨fun e w he => ?_, fun h hh => ⟨fun e s hl => ⟨?_, fun ks v hb hne => ?_⟩, fun ix s hl => ?_⟩⟩
+  dsimp only
+  refine ⟨fun e w he => ?_, fun h hh => ⟨fun v hE => ?_, fun e s hl => ⟨?_, fun v hne hs => ?_⟩,
+    fun ix old s hl => ⟨fun hc => ?_, fun hne hso => ?_, fun v hne hs => ?_⟩⟩⟩
   · cases w <;> simp [dictAssSub, dictSetItem, dictDelItem, he]
+  · simp [dictAssSub, dictSetItem, hh, hE]
   · simp [dictAssSub, dictDelItem, dictDelItemKnownHash, hh, hl]
-  · rw [hb] at hne
-    simp [dictAssSub, dictSetItem, insertDict, hh, hl, hb, hne]
-  · simp [dictAssSub, dictDelItem, dictDelItemKnownHash, hh, hl]
+  · simp only [dictAssSub, dictSetItem, hh, hne, Bool.false_eq_true, if_false, insertDict, hl]
+    cases hb : (P.hashEff key d).body with
+    | combined ks => rfl
+    | split ks vs =>
+      rw [hb] at hs
+      rcases hs with hs | hs
+      · simp [Body.isSplit] at hs
+      · simp [hs]
+  · rcases hc with rfl | rfl
+    · cases old <;> simp [dictAssSub, dictDelItem, dictDelItemKnownHash, hh, hl]
+    · simp [dictAssSub, dictDelItem, dictDelItemKnownHash, hh, hl]
+  · cases old with
+    | none => simp at hso
+    | some w =>
+      have e1 : (ix == DKIX_EMPTY) = false := by simpa using hne
+      simp [dictAssSub, dictDelItem, dictDelItemKnownHash, hh, hl, e1]
+  · simp only [dictAssSub, dictSetItem, hh, hne, Bool.false_eq_true, if_false, insertDict, hl]
+    cases hb : (P.hashEff key d).body with
+    | combined ks => rfl
+    | split ks vs =>
+      rw [hb] at hs
+      rcases hs with hs | hs
+      · simp [Body.isSplit] at hs
+      · simp [hs]
 
 /-- A stored key whose `__eq__` raises: `1` stands for it, `0` for an exact `str` name, both with
 the hash 5. -/

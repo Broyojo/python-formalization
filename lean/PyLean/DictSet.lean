@@ -1027,8 +1027,8 @@ def entries : List Entry := [
     source := "language reference: subscription assignment and deletion on a mapping; dictobject.c:3797-3803", status := .proven
     prop := ``StoreSubscriptRefines, thm := some ``storeSubscriptRefines_proven },
   { id := "dict-store-subscript-fail", pyFile := "Objects/dictobject.c", pyFns := ["_PyDict_StoreSubscript"]
-    statement := "For every key protocol: d[key] = v and del d[key] with a failing __hash__ raise its exception (an exact TypeError rewritten by dict_unhashable_type) in the state __hash__ left; with a hash, a failing lookup (a raising __eq__) is the result of del, and of the store on a combined table with keys, in the state the lookup left; del of a key the lookup misses raises KeyError(key) there."
-    source := "dictobject.c:3797-3803, :2442-2460, :2749-2760, :2926-2963, :2000-2049; checked on 3.15.2: d[[]] = 1 and del d[[]] raise TypeError: cannot use 'list' as a dict key (unhashable type: 'list') with d == {}; a raising __hash__ and a raising __eq__ pass through", status := .proven
+    statement := "For every key protocol, branch by branch: d[key] = v and del d[key] with a failing __hash__ raise its exception (an exact TypeError rewritten by dict_unhashable_type) in the state __hash__ left; with a hash, del gives a failing lookup's exception, KeyError(key) on a miss, and delitem_common on a hit, each in the state the lookup left; the store inserts by insert_to_emptydict on the empty keys, and otherwise (unless a split table meets an exact str) gives the lookup's failure or hands its answer to the tail of insertdict in the state it left."
+    source := "dictobject.c:3797-3803, :2442-2460, :2735-2760, :2926-2967, :2000-2049; checked on 3.15.2: d[[]] = 1 and del d[[]] raise TypeError: cannot use 'list' as a dict key (unhashable type: 'list') with d == {}; a raising __eq__ passes through on a combined and on a split (instance __dict__) table", status := .proven
     prop := ``StoreSubscriptFailure, thm := some ``storeSubscriptFailure_proven }
 ]
 
