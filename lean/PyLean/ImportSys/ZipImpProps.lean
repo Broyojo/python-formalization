@@ -152,7 +152,10 @@ def hitInfo (f : Files) (p : UStr) : Option Bool :=
 `None`; no state change (clause 3). Not cached: when `_read_directory` gives `f` it is stored by
 the first `_get_files` and the answer is the same (clause 4); its `ZipImportError` makes every
 lookup see `{}`, so `None` (clause 5); another exception propagates (clause 6).
-`_is_dir`, `:256-262`: the path plus `/` is a key (clause 7). -/
+`_is_dir`, `:256-262`, in every cache state: it calls `_get_files` and tests whether the path
+plus `/` is a key: cached as `f`, no state change (clause 7); not cached and `_read_directory`
+gives `f`, which is stored (clause 8); its `ZipImportError` gives `False`, nothing stored
+(clause 9); another exception propagates (clause 10). -/
 def ModuleInfoRules : Prop :=
   ∀ {S R : Type} (E : ZImpEnv S R) (z : Zimp) (s : ZState) (fn : UStr),
     ((∀ c, c ∈ fn → c ≠ DOT) → getModulePath z fn = z.pfx ++ fn) ∧
@@ -166,7 +169,13 @@ def ModuleInfoRules : Prop :=
       e.cls = "ZipImportError" → getModuleInfo E z fn s = (s, .ok none)) ∧
     (∀ e, s.cache.lookup z.archive = none → readDirectory E.toZEnv z.archive = .error e →
       e.cls ≠ "ZipImportError" → getModuleInfo E z fn s = (s, .error e)) ∧
-    (∀ f p, s.cache.lookup z.archive = some f → isDir E z p s = (s, .ok (dget (p ++ [SEP]) f).isSome))
+    (∀ f p, s.cache.lookup z.archive = some f → isDir E z p s = (s, .ok (dget (p ++ [SEP]) f).isSome)) ∧
+    (∀ f p, s.cache.lookup z.archive = none → readDirectory E.toZEnv z.archive = .ok f →
+      isDir E z p s = ({ s with cache := cacheSet z.archive f s.cache }, .ok (dget (p ++ [SEP]) f).isSome)) ∧
+    (∀ e p, s.cache.lookup z.archive = none → readDirectory E.toZEnv z.archive = .error e →
+      e.cls = "ZipImportError" → isDir E z p s = (s, .ok false)) ∧
+    (∀ e p, s.cache.lookup z.archive = none → readDirectory E.toZEnv z.archive = .error e →
+      e.cls ≠ "ZipImportError" → isDir E z p s = (s, .error e))
 
 theorem rfind_none_of (c : Nat) : ∀ (l : UStr), (∀ x, x ∈ l → x ≠ c) → rfind c l = none := by
   intro l h
@@ -196,7 +205,10 @@ theorem moduleInfoRules_proven : ModuleInfoRules := by
     by_cases h4 : (dget (getModulePath z fn ++ u ".py") f).isSome <;>
     simp [h1, h2, h3, h4, getFiles, h]
   refine ⟨fun h => ?_, fun a b hb he => ?_, hit, fun f h hr => ?_, fun e h hr hc => ?_,
-    fun e h hr hc => ?_, fun f p h => by simp [isDir, getFiles, h]⟩
+    fun e h hr hc => ?_, fun f p h => by simp [isDir, getFiles, h],
+    fun f p h hr => by simp [isDir, getFiles, h, hr],
+    fun e p h hr hc => by simp [isDir, getFiles, h, hr, hc, dget, List.lookup],
+    fun e p h hr hc => by simp [isDir, getFiles, h, hr, hc]⟩
   · simp [getModulePath, rpartitionDot, rfind_none_of DOT fn h]
   · subst he
     simp [getModulePath, rpartitionDot, rfind_append DOT a b hb]
@@ -230,40 +242,65 @@ theorem isPackageRules_proven : IsPackageRules := by
   intro S R E z s fn
   refine ⟨fun s' h => ?_, fun s' b h => ?_, fun s' e h => ?_⟩ <;> simp [isPackage, h]
 
-/-- `zipimporter.find_spec(fullname, target=None)`, `:98-123`, after `_get_module_info`
-(state `s'`):
+/-- `zipimporter.find_spec(fullname, target=None)`, `:98-123`, in every cache state. After
+`_get_module_info` (state `s'`):
 * it found the module: `spec_from_loader(fullname, self, is_package=ispkg)` with exactly these
   arguments, its outcome and state as they are (clause 1);
-* it did not: with `_is_dir(self, modpath)` true (the archive cached as `f`, so `modpath + '/'`
-  is a key), a namespace portion `ModuleSpec(fullname, None, is_package=True)` whose search
-  locations are `[archive + '/' + modpath]` (clause 2); false: `None` (clause 3);
-* its exception propagates, `spec_from_loader` not called (clause 4). -/
+* it did not: `_is_dir(self, modpath)` runs from `s'` (calling `_get_files` again, so an archive
+  that is not cached is read again); true: a namespace portion `ModuleSpec(fullname, None,
+  is_package=True)` whose search locations are `[archive + '/' + modpath]` (clause 2); false:
+  `None` (clause 3); its exception propagates (clause 4);
+* its exception propagates, `spec_from_loader` not called (clause 5).
+From the whole state, for an archive not cached (after `invalidate_caches`): `_read_directory`
+raising `ZipImportError` (the archive is unreadable now) gives `None`, nothing cached
+(clause 6), another exception propagates (clause 7); `_read_directory` giving `f` where no
+module file is found gives the namespace spec exactly when `modpath + '/'` is a key of `f`,
+else `None`, `f` cached either way (clause 8). -/
 def FindSpecRules : Prop :=
   ∀ {S R : Type} (E : ZImpEnv S R) (z : Zimp) (s : ZState) (fn : UStr),
     (∀ s' b, getModuleInfo E z fn s = (s', .ok (some b)) →
       findSpec E z fn s = (match E.specFromLoader z fn b s' with
         | (s2, .ok v) => (s2, .ok (.loader v))
         | (s2, .error e) => (s2, .error e))) ∧
-    (∀ s' f, getModuleInfo E z fn s = (s', .ok none) → s'.cache.lookup z.archive = some f →
-      (dget (getModulePath z fn ++ [SEP]) f).isSome →
-      ∃ v, findSpec E z fn s = (s', .ok v) ∧
-        match v with
-        | .ns n p => n = fn ∧ p = z.archive ++ [SEP] ++ getModulePath z fn
-        | _ => False) ∧
-    (∀ s' f, getModuleInfo E z fn s = (s', .ok none) → s'.cache.lookup z.archive = some f →
-      (dget (getModulePath z fn ++ [SEP]) f).isSome = false →
-      ∃ v, findSpec E z fn s = (s', .ok v) ∧ match v with | .none => True | _ => False) ∧
-    (∀ s' e, getModuleInfo E z fn s = (s', .error e) → findSpec E z fn s = (s', .error e))
+    (∀ s' s2, getModuleInfo E z fn s = (s', .ok none) → isDir E z (getModulePath z fn) s' = (s2, .ok true) →
+      findSpec E z fn s = (s2, .ok (.ns fn (z.archive ++ [SEP] ++ getModulePath z fn)))) ∧
+    (∀ s' s2, getModuleInfo E z fn s = (s', .ok none) → isDir E z (getModulePath z fn) s' = (s2, .ok false) →
+      findSpec E z fn s = (s2, .ok .none)) ∧
+    (∀ s' s2 e, getModuleInfo E z fn s = (s', .ok none) → isDir E z (getModulePath z fn) s' = (s2, .error e) →
+      findSpec E z fn s = (s2, .error e)) ∧
+    (∀ s' e, getModuleInfo E z fn s = (s', .error e) → findSpec E z fn s = (s', .error e)) ∧
+    (∀ e, s.cache.lookup z.archive = none → readDirectory E.toZEnv z.archive = .error e →
+      e.cls = "ZipImportError" → findSpec E z fn s = (s, .ok .none)) ∧
+    (∀ e, s.cache.lookup z.archive = none → readDirectory E.toZEnv z.archive = .error e →
+      e.cls ≠ "ZipImportError" → findSpec E z fn s = (s, .error e)) ∧
+    (∀ f, s.cache.lookup z.archive = none → readDirectory E.toZEnv z.archive = .ok f →
+      hitInfo f (getModulePath z fn) = none →
+      findSpec E z fn s = ({ s with cache := cacheSet z.archive f s.cache },
+        .ok (if (dget (getModulePath z fn ++ [SEP]) f).isSome
+          then .ns fn (z.archive ++ [SEP] ++ getModulePath z fn) else .none)))
 
 theorem findSpecRules_proven : FindSpecRules := by
   intro S R E z s fn
-  refine ⟨fun s' b h => ?_, fun s' f h hc hd => ?_, fun s' f h hc hd => ?_, fun s' e h => ?_⟩
+  have MI := moduleInfoRules_proven E z s fn
+  refine ⟨fun s' b h => ?_, fun s' s2 h hd => ?_, fun s' s2 h hd => ?_, fun s' s2 e h hd => ?_,
+    fun s' e h => ?_, fun e h hr hc => ?_, fun e h hr hc => ?_, fun f h hr hn => ?_⟩
   · simp only [findSpec, zm_bind, h, zm_map]
-  · refine ⟨.ns fn (z.archive ++ [SEP] ++ getModulePath z fn), ?_, rfl, rfl⟩
-    simp [findSpec, h, isDir, getFiles, hc, hd]
-  · refine ⟨.none, ?_, trivial⟩
-    simp [findSpec, h, isDir, getFiles, hc, hd]
+  · simp [findSpec, h, hd]
+  · simp [findSpec, h, hd]
+  · simp [findSpec, h, hd]
   · simp [findSpec, h]
+  · have h1 := MI.2.2.2.2.1 e h hr hc
+    have h2 := (moduleInfoRules_proven E z s fn).2.2.2.2.2.2.2.2.1 e (getModulePath z fn) h hr hc
+    simp [findSpec, h1, h2]
+  · have h1 := MI.2.2.2.2.2.1 e h hr hc
+    simp [findSpec, h1]
+  · have h1 := MI.2.2.2.1 f h hr
+    rw [hn] at h1
+    have hc' : ({ s with cache := cacheSet z.archive f s.cache } : ZState).cache.lookup z.archive =
+        some f := cacheSet_same _ _ _
+    have h2 := (moduleInfoRules_proven E z { s with cache := cacheSet z.archive f s.cache } fn).2.2.2.2.2.2.1
+      f (getModulePath z fn) hc'
+    cases hd : (dget (getModulePath z fn ++ [SEP]) f).isSome <;> simp_all [findSpec]
 
 /-- `zipimporter.get_resource_reader(fullname)`, `:209-213`: the `from importlib.readers import
 ZipReader` failing propagates and no reader is made (clause 1); otherwise `ZipReader(self,

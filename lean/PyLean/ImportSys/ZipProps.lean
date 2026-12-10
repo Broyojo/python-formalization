@@ -606,21 +606,243 @@ theorem addParents_new (fuel : Nat) : ∀ (name : UStr) (f : Files) (k : UStr) (
         · subst hk; rw [dget_dset_none] at this; cases this
         · rwa [dget_dset_ne _ _ _ _ hk] at this
 
-/-- The implicit directories, `:508-519`: an entry the archive listed keeps its value (clause 1);
-every entry the loop adds is `None` (clause 2); for one name, a parent cut (`name.rstrip('/')`
-has its last `/` at `i`) adds `name[:i + 1]` as `None` and goes on from it unless it is already
-present, where it stops (clauses 3-5). -/
+/-- `k` is a key of `files`. -/
+abbrev mem (k : UStr) (f : Files) : Bool := (dget k f).isSome
+
+/-- The parent directory one step of the `while` loop of `:511-517` computes from `name`:
+`name[:i + 1]` with `i = name.rstrip('/').rfind('/')`, none when `i < 0`. -/
+def parentDir (name : UStr) : Option UStr := (parentCut name).map (fun i => name.take (i + 1))
+
+/-- `a` is reached from `n` by one or more steps of `parentDir`: the directories the loop
+would add for `n` if none were present. -/
+inductive IsAnc : UStr → UStr → Prop
+  | parent {n p : UStr} : parentDir n = some p → IsAnc p n
+  | up {a n q : UStr} : IsAnc a n → parentDir a = some q → IsAnc q n
+
+theorem rfind_lt (c : Nat) : ∀ (s : UStr) (i : Nat), rfind c s = some i → i < s.length ∧ s[i]? = some c
+  | [], i, h => by simp [rfind] at h
+  | x :: xs, i, h => by
+    simp only [rfind] at h
+    cases hr : rfind c xs with
+    | some j =>
+      rw [hr] at h; simp at h; subst h
+      have := rfind_lt c xs j hr
+      simp only [List.length_cons, List.getElem?_cons_succ]
+      exact ⟨by omega, this.2⟩
+    | none =>
+      rw [hr] at h; simp at h; obtain ⟨hx, rfl⟩ := h
+      simp [hx]
+
+theorem head_dropWhile (p : Nat → Bool) : ∀ (l : List Nat) (y : Nat),
+    (l.dropWhile p).head? = some y → p y = false
+  | [], y, h => by simp at h
+  | x :: xs, y, h => by
+    simp only [List.dropWhile_cons] at h
+    split at h
+    · exact head_dropWhile p xs y h
+    · simp at h; subst h; simp_all
+
+theorem length_dropWhile_le (p : Nat → Bool) : ∀ (l : List Nat), (l.dropWhile p).length ≤ l.length
+  | [] => by simp
+  | x :: xs => by
+    simp only [List.dropWhile_cons]
+    split
+    · have := length_dropWhile_le p xs; simp; omega
+    · simp
+
+/-- Each step of the loop shortens the name, so `len(name) + 1` steps suffice. -/
+theorem parentDir_shorter (c p : UStr) (h : parentDir c = some p) : p.length < c.length := by
+  simp only [parentDir, Option.map_eq_some_iff] at h
+  obtain ⟨i, hi, rfl⟩ := h
+  simp only [parentCut] at hi
+  have ⟨hlt, hget⟩ := rfind_lt _ _ _ hi
+  have hle : (rstripSep c).length ≤ c.length := by
+    have := length_dropWhile_le (· == SEP) c.reverse
+    simpa [rstripSep] using this
+  have hne : i + 1 ≠ (rstripSep c).length := by
+    intro he
+    have hl : (rstripSep c).getLast? = some SEP := by
+      rw [List.getLast?_eq_getElem?, ← he]; simpa using hget
+    have hh : ((c.reverse).dropWhile (· == SEP)).head? = some SEP := by
+      rw [← hl]; simp [rstripSep, List.getLast?_reverse]
+    have := head_dropWhile _ _ _ hh
+    simp at this
+  simp only [List.length_take]
+  omega
+
+theorem mem_dset_none (k p : UStr) (f : Files) : mem k (dset p none f) = (k == p || mem k f) := by
+  by_cases hk : k = p
+  · subst hk; simp [mem, dget_dset_none]
+  · simp [mem, dget_dset_ne _ _ _ _ hk, hk]
+
+theorem mem_of_key (f : Files) : ∀ k, k ∈ f.map (·.1) → mem k f = true := by
+  induction f with
+  | nil => simp
+  | cons kv r ih =>
+    obtain ⟨k1, w⟩ := kv
+    intro k hk
+    simp only [mem, dget, lookup_cons']
+    by_cases h : k = k1
+    · simp [h]
+    · simp only [h, ite_false]
+      simp only [List.map_cons, List.mem_cons, h, false_or] at hk
+      exact ih k hk
+
+theorem key_of_mem (f : Files) : ∀ k, mem k f = true → k ∈ f.map (·.1) := by
+  induction f with
+  | nil => simp [mem, dget]
+  | cons kv r ih =>
+    obtain ⟨k1, w⟩ := kv
+    intro k hk
+    simp only [mem, dget, lookup_cons'] at hk
+    by_cases h : k = k1
+    · simp [h]
+    · simp only [h, ite_false] at hk
+      simp [ih k hk]
+
+theorem addParents_mono (fuel : Nat) (name : UStr) (f : Files) (k : UStr) (h : mem k f = true) :
+    mem k (addParents fuel name f) = true := by
+  simp only [mem, Option.isSome_iff_exists] at h ⊢
+  obtain ⟨v, hv⟩ := h
+  exact ⟨v, addParents_keeps _ _ _ _ _ hv⟩
+
+/-- One name `n` of the `for` loop: started at `c` (the name itself or a directory just added
+above it), with enough fuel, the loop keeps every added key an ancestor of a listed name and
+leaves every key it is responsible for with its parent present. -/
+theorem addParents_closes (f0 : Files) (D : List UStr) (n : UStr) (hn : mem n f0 = true) :
+    ∀ (fuel : Nat) (c : UStr) (f : Files), c.length < fuel → mem c f = true →
+    (c = n ∨ IsAnc c n) →
+    (∀ k, mem k f = true → mem k f0 = true ∨ ∃ m, mem m f0 = true ∧ IsAnc k m) →
+    (∀ k, mem k f = true → (k ∈ D ∨ mem k f0 = false ∨ k = n) → k ≠ c →
+      ∀ p, parentDir k = some p → mem p f = true) →
+    (∀ k, mem k (addParents fuel c f) = true → mem k f0 = true ∨ ∃ m, mem m f0 = true ∧ IsAnc k m) ∧
+    (∀ k, mem k (addParents fuel c f) = true → (k ∈ D ∨ mem k f0 = false ∨ k = n) →
+      ∀ p, parentDir k = some p → mem p (addParents fuel c f) = true) := by
+  intro fuel
+  induction fuel with
+  | zero => intro c f h; omega
+  | succ m ih =>
+    intro c f hlen hc hanc hsound hcl
+    simp only [addParents]
+    cases hpc : parentCut c with
+    | none =>
+      refine ⟨hsound, fun k hk hD p hp => ?_⟩
+      by_cases hkc : k = c
+      · subst hkc; simp [parentDir, hpc] at hp
+      · exact hcl k hk hD hkc p hp
+    | some i =>
+      have hpar : parentDir c = some (c.take (i + 1)) := by simp [parentDir, hpc]
+      simp only
+      split
+      · rename_i hin
+        refine ⟨hsound, fun k hk hD p hp => ?_⟩
+        by_cases hkc : k = c
+        · subst hkc; rw [hpar] at hp; cases hp; simpa [mem] using hin
+        · exact hcl k hk hD hkc p hp
+      · rename_i hnot
+        have hshort := parentDir_shorter _ _ hpar
+        have hpanc : IsAnc (c.take (i + 1)) n := by
+          rcases hanc with h | h
+          · subst h; exact .parent hpar
+          · exact .up h hpar
+        apply ih
+        · omega
+        · simp [mem_dset_none]
+        · exact Or.inr hpanc
+        · intro k hk
+          rw [mem_dset_none] at hk
+          by_cases hkp : k = c.take (i + 1)
+          · exact Or.inr ⟨n, hn, hkp ▸ hpanc⟩
+          · simp [hkp] at hk; exact hsound k hk
+        · intro k hk hD hkp p hp
+          rw [mem_dset_none] at hk
+          simp [hkp] at hk
+          rw [mem_dset_none]
+          by_cases hkc : k = c
+          · subst hkc; rw [hpar] at hp; cases hp; simp
+          · simp [hcl k hk hD hkc p hp]
+
+theorem implicitDirs_fold (f0 : Files) : ∀ (ks : List UStr) (D : List UStr) (f : Files),
+    (∀ k, k ∈ ks → mem k f0 = true) →
+    (∀ k, mem k f0 = true → mem k f = true) →
+    (∀ k, mem k f = true → mem k f0 = true ∨ ∃ m, mem m f0 = true ∧ IsAnc k m) →
+    (∀ k, mem k f = true → (k ∈ D ∨ mem k f0 = false) → ∀ p, parentDir k = some p → mem p f = true) →
+    (∀ k, mem k f0 = true → mem k (ks.foldl (fun f name => addParents (name.length + 1) name f) f) = true) ∧
+    (∀ k, mem k (ks.foldl (fun f name => addParents (name.length + 1) name f) f) = true →
+      mem k f0 = true ∨ ∃ m, mem m f0 = true ∧ IsAnc k m) ∧
+    (∀ k, mem k (ks.foldl (fun f name => addParents (name.length + 1) name f) f) = true →
+      (k ∈ D ∨ k ∈ ks ∨ mem k f0 = false) → ∀ p, parentDir k = some p →
+      mem p (ks.foldl (fun f name => addParents (name.length + 1) name f) f) = true)
+  | [], D, f, _, hk, hs, hc => by
+    refine ⟨hk, hs, fun k h hD => hc k h (by simpa using hD)⟩
+  | n :: ks, D, f, hks, hk, hs, hc => by
+    have hn := hks n (by simp)
+    have hf := hk n hn
+    have step := addParents_closes f0 D n hn (n.length + 1) n f (by omega) hf (Or.inl rfl) hs
+      (fun k h hD hkn p hp => hc k h (by
+        rcases hD with h | h | h
+        · exact Or.inl h
+        · exact Or.inr h
+        · exact absurd h hkn) p hp)
+    have := implicitDirs_fold f0 ks (n :: D) (addParents (n.length + 1) n f)
+      (fun k h => hks k (by simp [h])) (fun k h => addParents_mono _ _ _ _ (hk k h)) step.1
+      (fun k h hD p hp => step.2 k h (by
+        rcases hD with h | h
+        · simp only [List.mem_cons] at h
+          rcases h with h | h
+          · exact Or.inr (Or.inr h)
+          · exact Or.inl h
+        · exact Or.inr (Or.inl h)) p hp)
+    simp only [List.foldl_cons]
+    refine ⟨this.1, this.2.1, fun k h hD p hp => this.2.2 k h ?_ p hp⟩
+    simp only [List.mem_cons] at hD ⊢
+    rcases hD with h | (h | h) | h
+    · exact Or.inl (Or.inr h)
+    · exact Or.inl (Or.inl h)
+    · exact Or.inr (Or.inl h)
+    · exact Or.inr (Or.inr h)
+
+/-- The implicit directories, `:508-519`, for every `files` dict: an entry the archive listed
+keeps its value (clause 1); every entry the loop adds is `None` (clause 2); and the keys after
+the loop are exactly the listed names and every directory reached from a listed name by
+repeating `name[:name.rstrip('/').rfind('/') + 1]` (clause 3), so every parent directory of
+every entry is added, and nothing else, whatever the order of the names and wherever the inner
+loop stops early at a key already present. The loop body for one name: no parent cut (4), a
+parent already present (5), or the parent added as `None` and the loop going on from it (6).
+Wrong functions: adding no parent directories, or only the immediate parent, fails clause 3
+for `a/b/c`; adding `a/b` without the slash fails clause 3; adding a `Toc` fails clause 2. -/
 def ImplicitDirsRules : Prop :=
   (∀ (f : Files) (k : UStr) (v : Option Toc), dget k f = some v → dget k (implicitDirs f) = some v) ∧
   (∀ (f : Files) (k : UStr) (t : Toc), dget k (implicitDirs f) = some (some t) → dget k f = some (some t)) ∧
+  (∀ (f : Files) (k : UStr), mem k (implicitDirs f) = true ↔
+    (mem k f = true ∨ ∃ n, mem n f = true ∧ IsAnc k n)) ∧
   (∀ fuel name f, parentCut name = none → addParents (fuel + 1) name f = f) ∧
   (∀ fuel name f i, parentCut name = some i → (dget (name.take (i + 1)) f).isSome →
     addParents (fuel + 1) name f = f) ∧
   (∀ fuel name f i, parentCut name = some i → dget (name.take (i + 1)) f = none →
     addParents (fuel + 1) name f = addParents fuel (name.take (i + 1)) (dset (name.take (i + 1)) none f))
 
+theorem implicitDirs_keys (f : Files) (k : UStr) : mem k (implicitDirs f) = true ↔
+    (mem k f = true ∨ ∃ n, mem n f = true ∧ IsAnc k n) := by
+  have H := implicitDirs_fold f (f.map (·.1)) [] f (mem_of_key f) (fun _ h => h)
+    (fun k h => Or.inl h) (fun k h hD => by simp_all)
+  have hcl : ∀ k, mem k (implicitDirs f) = true → ∀ p, parentDir k = some p →
+      mem p (implicitDirs f) = true := by
+    intro k hk p hp
+    apply H.2.2 k hk _ p hp
+    cases hm : mem k f
+    · exact Or.inr (Or.inr rfl)
+    · exact Or.inr (Or.inl (key_of_mem f k hm))
+  constructor
+  · exact H.2.1 k
+  · rintro (h | ⟨n, hn, ha⟩)
+    · exact H.1 k h
+    · induction ha with
+      | parent hp => exact hcl _ (H.1 _ hn) _ hp
+      | up _ hq ih => exact hcl _ (ih hn) _ hq
+
 theorem implicitDirsRules_proven : ImplicitDirsRules := by
-  refine ⟨fun f k v h => ?_, fun f k t h => ?_, fun fuel name f h => by simp [addParents, h],
+  refine ⟨fun f k v h => ?_, fun f k t h => ?_, implicitDirs_keys, fun fuel name f h => by simp [addParents, h],
     fun fuel name f i h hs => by simp [addParents, h, hs],
     fun fuel name f i h hs => by simp [addParents, h, hs]⟩
   · unfold implicitDirs

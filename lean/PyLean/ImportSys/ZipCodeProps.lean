@@ -205,21 +205,81 @@ theorem pycSourceRules_proven : PycSourceRules := by
   · rcases hx : getDataZ E z.archive t s' with ⟨s2, _ | _⟩ <;>
       simp [getPycSource, lookupKey, zcatch_apply, h, hg, hd, hx]
 
-/-- `_normalize_line_endings(source)`, `:756-759`: `\r\n` becomes `\n`, then every remaining
-`\r` becomes `\n`, on concrete inputs including the `\r\r\n` and `\n\r` cases (the order of the
-two replaces matters: `b'\r\r\n'` gives two newlines, not three). `_compile_source(pathname,
-source, module)`, `:763-765`, compiles exactly the normalized bytes, with `pathname` and
-`module`. -/
+/-- `bytes.replace(old, new)` does not depend on the fuel once it exceeds the length. -/
+theorem bytesReplace_fuel (old new : Bytes) (hne : old ≠ []) : ∀ (f1 f2 : Nat) (b : Bytes),
+    b.length < f1 → b.length < f2 → bytesReplace old new f1 b = bytesReplace old new f2 b := by
+  intro f1
+  induction f1 with
+  | zero => intro f2 b h; omega
+  | succ n ih =>
+    intro f2 b h1 h2
+    obtain ⟨m, rfl⟩ : ∃ m, f2 = m + 1 := ⟨f2 - 1, by omega⟩
+    cases b with
+    | nil => simp [bytesReplace]
+    | cons x xs =>
+      simp only [bytesReplace]
+      have hl : old.length ≥ 1 := by cases old <;> simp_all
+      split
+      · rw [ih m _ (by simp at h1 ⊢; omega) (by simp at h2 ⊢; omega)]
+      · rw [ih m _ (by simp at h1; omega) (by simp at h2; omega)]
+
+/-- The first pass, `source.replace(b'\r\n', b'\n')`. -/
+abbrev rep1 (b : Bytes) : Bytes := bytesReplace [13, 10] [10] (b.length + 1) b
+/-- The second pass, `source.replace(b'\r', b'\n')`. -/
+abbrev rep2 (b : Bytes) : Bytes := bytesReplace [13] [10] (b.length + 1) b
+
+theorem rep1_crlf (r : Bytes) : rep1 (13 :: 10 :: r) = 10 :: rep1 r := by
+  simp only [rep1, bytesReplace, List.isPrefixOf, List.length_cons]
+  simp only [beq_self_eq_true, Bool.and_true, ite_true, List.drop, List.singleton_append]
+  congr 1
+  exact bytesReplace_fuel _ _ (by simp) _ _ _ (by simp; omega) (by simp)
+
+theorem rep1_other (x : Nat) (r : Bytes) (h : ¬ (x = 13 ∧ r.head? = some 10)) :
+    rep1 (x :: r) = x :: rep1 r := by
+  have hp : List.isPrefixOf [13, 10] (x :: r) = false := by
+    cases r with
+    | nil => simp [List.isPrefixOf]
+    | cons y ys =>
+      simp only [List.head?_cons, Option.some.injEq] at h
+      simp only [List.isPrefixOf, Bool.and_eq_false_iff, beq_eq_false_iff_ne, ne_eq]
+      by_cases hx : x = 13
+      · right; left; exact fun hy => h ⟨hx, hy.symm⟩
+      · left; exact fun e => hx e.symm
+  simp only [rep1, bytesReplace, List.length_cons, hp]
+  simp
+
+theorem rep2_cr (r : Bytes) : rep2 (13 :: r) = 10 :: rep2 r := by
+  simp only [rep2, bytesReplace, List.isPrefixOf, List.length_cons]
+  simp
+
+theorem rep2_other (x : Nat) (r : Bytes) (h : x ≠ 13) : rep2 (x :: r) = x :: rep2 r := by
+  have hp : List.isPrefixOf [13] (x :: r) = false := by
+    simp [List.isPrefixOf]; exact fun e => h e.symm
+  simp only [rep2, bytesReplace, List.length_cons, hp]
+  simp
+
+theorem normalize_eq (b : Bytes) : normalizeLineEndings b = rep2 (rep1 b) := rfl
+
+/-- `_normalize_line_endings(source)`, `:756-759`, for every byte string: the four equations
+determine the function (by recursion on the input), and say that every `\r\n` becomes one
+`\n` (clause 2), every `\r` not followed by `\n` becomes `\n` (clause 3), every other byte is
+kept in place (clause 4), and the empty string stays empty (clause 1). `_compile_source(pathname,
+source, module)`, `:763-765`, compiles exactly the normalized bytes, with `pathname` and `module`
+(clause 5). Wrong functions: replacing `\r` before `\r\n` fails clause 2 (it gives two `\n`);
+replacing only the first `\r\n` fails clause 2 on `\r\n\r\n`; keeping a lone `\r` fails
+clause 3. -/
 def LineEndingRules : Prop :=
-  normalizeLineEndings [97, 13, 10, 98] = [97, 10, 98] ∧
-  normalizeLineEndings [13, 13, 10] = [10, 10] ∧
-  normalizeLineEndings [10, 13] = [10, 10] ∧
-  normalizeLineEndings [13] = [10] ∧ normalizeLineEndings [] = [] ∧
-  normalizeLineEndings [120, 13, 13] = [120, 10, 10] ∧
+  normalizeLineEndings [] = [] ∧
+  (∀ r, normalizeLineEndings (13 :: 10 :: r) = 10 :: normalizeLineEndings r) ∧
+  (∀ r, r.head? ≠ some 10 → normalizeLineEndings (13 :: r) = 10 :: normalizeLineEndings r) ∧
+  (∀ x r, x ≠ 13 → normalizeLineEndings (x :: r) = x :: normalizeLineEndings r) ∧
   (∀ {S R : Type} (E : ZImpEnv S R) p src m, compileSource E p src m = E.compile (normalizeLineEndings src) p m)
 
-theorem lineEndingRules_proven : LineEndingRules :=
-  ⟨by decide, by decide, by decide, by decide, by decide, by decide, fun _ _ _ _ => rfl⟩
+theorem lineEndingRules_proven : LineEndingRules := by
+  refine ⟨by decide, fun r => ?_, fun r h => ?_, fun x r h => ?_, fun _ _ _ _ => rfl⟩
+  · rw [normalize_eq, normalize_eq, rep1_crlf, rep2_other _ _ (by decide)]
+  · rw [normalize_eq, normalize_eq, rep1_other _ _ (by simp [h]), rep2_cr]
+  · rw [normalize_eq, normalize_eq, rep1_other _ _ (by simp [h]), rep2_other _ _ h]
 
 theorem lookupKey_rules (E : ZImpEnv S R) (z : Zimp) (key : UStr) (s : ZState) :
     (∀ s' e, getFiles E z s = (s', .error e) →
