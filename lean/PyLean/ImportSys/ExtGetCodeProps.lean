@@ -11,7 +11,9 @@ open PyLean.ImportSys PyLean.ImportSys.CachePath
 
 /-- `SourceLoader.get_code(fullname)`, `:814-897`, for every behaviour of the callbacks it runs.
 Branches of the body, in source order, each with its clause:
-* `self.get_filename(fullname)` raises: propagates, nothing written (clause 1);
+* `self.get_filename(fullname)` (called with the `fullname` argument; every later clause takes
+  its result for that argument, so a call with another name such as `self.name` fails them for
+  some `E`) raises: propagates, nothing written (clause 1);
 * `cache_from_source(source_path)` (`:827-830`) raises `NotImplementedError`: no pyc is read
   and nothing is written; the result is `source_to_code(get_data(source_path), ...)`, either
   exception propagating (clause 2); another exception propagates (clause 3);
@@ -46,35 +48,35 @@ exception propagates (clause 24); else a timestamp pyc with `source_mtime` and
 `len(source_bytes)` (clause 25). -/
 def GetCodeRules : Prop :=
   ∀ (E : SLEnv) (fn : String),
-    (∀ e, E.getFilename = .error e → slGetCode E fn = (none, .error e)) ∧
-    (∀ sp e, E.getFilename = .ok sp → E.cacheFromSource sp = .error e →
+    (∀ e, E.getFilename fn = .error e → slGetCode E fn = (none, .error e)) ∧
+    (∀ sp e, E.getFilename fn = .ok sp → E.cacheFromSource sp = .error e →
       e.cls = "NotImplementedError" →
       slGetCode E fn = (none, (E.getData sp >>= fun sb => (E.sourceToCode sb sp fn).map .src))) ∧
-    (∀ sp e, E.getFilename = .ok sp → E.cacheFromSource sp = .error e →
+    (∀ sp e, E.getFilename fn = .ok sp → E.cacheFromSource sp = .error e →
       e.cls ≠ "NotImplementedError" → slGetCode E fn = (none, .error e)) ∧
-    (∀ sp bp e, E.getFilename = .ok sp → E.cacheFromSource sp = .ok bp →
+    (∀ sp bp e, E.getFilename fn = .ok sp → E.cacheFromSource sp = .ok bp →
       E.pathStats sp = .error e → isOSError e = true →
       slGetCode E fn = (none, (E.getData sp >>= fun sb => (E.sourceToCode sb sp fn).map .src))) ∧
-    (∀ sp bp e, E.getFilename = .ok sp → E.cacheFromSource sp = .ok bp →
+    (∀ sp bp e, E.getFilename fn = .ok sp → E.cacheFromSource sp = .ok bp →
       E.pathStats sp = .error e → isOSError e = false → slGetCode E fn = (none, .error e)) ∧
-    (∀ sp bp st e, E.getFilename = .ok sp → E.cacheFromSource sp = .ok bp →
+    (∀ sp bp st e, E.getFilename fn = .ok sp → E.cacheFromSource sp = .ok bp →
       E.pathStats sp = .ok st → st.mtime = .error e → slGetCode E fn = (none, .error e)) ∧
-    (∀ sp bp st mt e, E.getFilename = .ok sp → E.cacheFromSource sp = .ok bp →
+    (∀ sp bp st mt e, E.getFilename fn = .ok sp → E.cacheFromSource sp = .ok bp →
       E.pathStats sp = .ok st → st.mtime = .ok mt → E.getData bp = .error e →
       isOSError e = true → slGetCode E fn = slFromSource E fn sp (some bp) (some mt) {}) ∧
-    (∀ sp bp st mt e, E.getFilename = .ok sp → E.cacheFromSource sp = .ok bp →
+    (∀ sp bp st mt e, E.getFilename fn = .ok sp → E.cacheFromSource sp = .ok bp →
       E.pathStats sp = .ok st → st.mtime = .ok mt → E.getData bp = .error e →
       isOSError e = false → slGetCode E fn = (none, .error e)) ∧
-    (∀ sp bp st mt data s, E.getFilename = .ok sp → E.cacheFromSource sp = .ok bp →
+    (∀ sp bp st mt data s, E.getFilename fn = .ok sp → E.cacheFromSource sp = .ok bp →
       E.pathStats sp = .ok st → st.mtime = .ok mt → E.getData bp = .ok data →
       slValidate E fn sp mt st data = (s, .ok ()) →
       slGetCode E fn = (none, (Pyc.compileBytecode (E.loads (data.drop 16)) (some fn) (some bp)
         (some sp)).map .pyc)) ∧
-    (∀ sp bp st mt data s e, E.getFilename = .ok sp → E.cacheFromSource sp = .ok bp →
+    (∀ sp bp st mt data s e, E.getFilename fn = .ok sp → E.cacheFromSource sp = .ok bp →
       E.pathStats sp = .ok st → st.mtime = .ok mt → E.getData bp = .ok data →
       slValidate E fn sp mt st data = (s, .error e) → isImpOrEof e = true →
       slGetCode E fn = slFromSource E fn sp (some bp) (some mt) s) ∧
-    (∀ sp bp st mt data s e, E.getFilename = .ok sp → E.cacheFromSource sp = .ok bp →
+    (∀ sp bp st mt data s e, E.getFilename fn = .ok sp → E.cacheFromSource sp = .ok bp →
       E.pathStats sp = .ok st → st.mtime = .ok mt → E.getData bp = .ok data →
       slValidate E fn sp mt st data = (s, .error e) → isImpOrEof e = false →
       slGetCode E fn = (none, .error e)) ∧

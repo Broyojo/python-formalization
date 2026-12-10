@@ -53,16 +53,16 @@ def winLowerSuffix (item : UStr) : PyE UStr :=
     let sfx ← lower (item.drop (i + 1))
     pure (item.take i ++ [DOT] ++ sfx)
 
-/-- The classes `_fill_cache` catches around `listdir` (`:1413`); none has a built-in subclass. -/
+/-- The classes `_fill_cache` catches around `listdir` (`:1412`); none has a built-in subclass. -/
 def fillCaught (e : Exc) : Bool :=
   e.cls = "FileNotFoundError" || e.cls = "PermissionError" || e.cls = "NotADirectoryError"
 
-/-- `_os.listdir(path or _os.getcwd())`, `:1412`. -/
+/-- `_os.listdir(path or _os.getcwd())`, `:1411`. -/
 def ffListed (o : FFS) (ff : FF) : PyE (List UStr) := do
   let d ← if ff.path = [] then o.fs.getcwd else pure ff.path
   o.listdir d
 
-/-- `contents` of `_fill_cache`, `:1411-1417`: the listing, or `[]` for the caught classes. -/
+/-- `contents` of `_fill_cache`, `:1410-1415`: the listing, or `[]` for the caught classes. -/
 def ffContents (o : FFS) (ff : FF) : PyE (List UStr) :=
   match ffListed o ff with
   | .ok c => pure c
@@ -89,30 +89,31 @@ inductive FFRes where
   | ns (base : UStr)
   deriving Repr, DecidableEq
 
-/-- `self._get_spec(loader_class, fullname, path, smsl, target)`. -/
-abbrev FFGetSpec := Nat → UStr → UStr → Option (List UStr) → PyE (Option Nat)
+/-- `self._get_spec(loader_class, fullname, path, smsl, target)`: a function of all five
+arguments; `target` is `None` or an object by identity. -/
+abbrev FFGetSpec := Nat → UStr → UStr → Option (List UStr) → Option Nat → PyE (Option Nat)
 
 /-- The package loop of `find_spec`, `:1381-1385`: the first `__init__` + suffix that is a file;
 `none` when the loop ends without `return`. -/
-def ffPkgLoop (o : FFS) (gs : FFGetSpec) (fullname base : UStr) :
+def ffPkgLoop (o : FFS) (gs : FFGetSpec) (target : Option Nat) (fullname base : UStr) :
     List (UStr × Nat) → PyE (Option FFRes)
   | [] => pure none
   | (sfx, cls) :: rest => do
     let full := pathJoin [base, u "__init__" ++ sfx]
     if ← pathIsfile o.fs full then
-      return some (.spec (← gs cls fullname full (some [base])))
-    ffPkgLoop o gs fullname base rest
+      return some (.spec (← gs cls fullname full (some [base]) target))
+    ffPkgLoop o gs target fullname base rest
 
 /-- The module loop of `find_spec`, `:1390-1399`. -/
-def ffModLoop (o : FFS) (gs : FFGetSpec) (dir fullname tail cm : UStr) (cache : List UStr) :
+def ffModLoop (o : FFS) (gs : FFGetSpec) (target : Option Nat) (dir fullname tail cm : UStr) (cache : List UStr) :
     List (UStr × Nat) → PyE (Option FFRes)
   | [] => pure none
   | (sfx, cls) :: rest => do
     let full := pathJoin [dir, tail ++ sfx]
     if cache.contains (cm ++ sfx) then
       if ← pathIsfile o.fs full then
-        return some (.spec (← gs cls fullname full none))
-    ffModLoop o gs dir fullname tail cm cache rest
+        return some (.spec (← gs cls fullname full none target))
+    ffModLoop o gs target dir fullname tail cm cache rest
 
 /-- The directory's mtime read of `find_spec`, `:1363-1366`: `_path_stat(self.path or
 _os.getcwd()).st_mtime`, `-1` on any `OSError` (of `getcwd` too). -/
@@ -128,32 +129,32 @@ def ffMtime (o : FFS) (ff : FF) : PyE Int :=
 package directory test and loop (`:1378-1388`), the module loop (`:1390-1399`) and the namespace
 or `None` tail (`:1400-1405`). `base_path` and every `full_path` use `tail_module` in its
 original casing (`:1370`); the cache lookups use `cm`. -/
-def ffSearchIn (o : FFS) (gs : FFGetSpec) (ff : FF) (fullname : UStr) (cache : List UStr)
+def ffSearchIn (o : FFS) (gs : FFGetSpec) (target : Option Nat) (ff : FF) (fullname : UStr) (cache : List UStr)
     (cm : UStr) : PyE FFRes := do
   let tail := rpartTail fullname
   let basePath := pathJoin [ff.path, tail]
   let isNs ← if cache.contains cm then do
-      match ← ffPkgLoop o gs fullname basePath ff.loaders with
+      match ← ffPkgLoop o gs target fullname basePath ff.loaders with
       | some r => return r
       | none => pathIsdir o.fs basePath
     else pure false
-  match ← ffModLoop o gs ff.path fullname tail cm cache ff.loaders with
+  match ← ffModLoop o gs target ff.path fullname tail cm cache ff.loaders with
   | some r => return r
   | none => if isNs then return .ns basePath else return .none
 
 /-- The search after the cache is current, `:1370-1405`, on the finder `ff`: `tail_module =
 fullname.rpartition('.')[2]` (`:1359`), then `_relaxed_path_cache` and `tail_module.lower()`
 when `_relax_case()` is true, else `_path_cache` and `tail_module` (`:1371-1376`). -/
-def ffSearch (o : FFS) (relax : Bool) (gs : FFGetSpec) (ff : FF) (fullname : UStr) :
+def ffSearch (o : FFS) (relax : Bool) (gs : FFGetSpec) (target : Option Nat) (ff : FF) (fullname : UStr) :
     PyE FFRes := do
   let tail := rpartTail fullname
   let (cache, cm) ← if relax then do pure (ff.relaxed, ← lower tail) else pure (ff.cache, tail)
-  ffSearchIn o gs ff fullname cache cm
+  ffSearchIn o gs target ff fullname cache cm
 
 /-- `FileFinder.find_spec(fullname, target)`, `:1356-1405`; `relax` is `_relax_case()`. Returns
 the result and the finder afterwards (the refilled cache and new mtime stay when the search then
 raises). -/
-def ffFindSpec (o : FFS) (plat : String) (relax : Bool) (gs : FFGetSpec) (ff : FF)
+def ffFindSpec (o : FFS) (plat : String) (relax : Bool) (gs : FFGetSpec) (target : Option Nat) (ff : FF)
     (fullname : UStr) : PyE FFRes × FF :=
   match ffMtime o ff with
   | .error e => (.error e, ff)
@@ -162,7 +163,7 @@ def ffFindSpec (o : FFS) (plat : String) (relax : Bool) (gs : FFGetSpec) (ff : F
         (ffFill o plat ff).map ({ · with mtime := mtime }) else .ok ff
     match filled with
     | .error e => (.error e, ff)
-    | .ok ff => (ffSearch o relax gs ff fullname, ff)
+    | .ok ff => (ffSearch o relax gs target ff fullname, ff)
 
 /-- `FileFinder.path_hook(*loader_details)`'s closure, `:1450-1454`. -/
 def ffPathHook (fs : FS) (details : List (Nat × List UStr)) (path : UStr) : PyE FF := do
@@ -242,7 +243,7 @@ is a file gives `self._get_spec(..., None)` (clause 11); else the namespace spec
 `_path_isdir` and `_get_spec` exception propagates (they are steps of `do` blocks, clauses 14-15
 for the loops). -/
 def FfFindBase : Prop :=
-  ∀ (o : FFS) (plat : String) (relax : Bool) (gs : FFGetSpec) (ff : FF) (fullname : UStr),
+  ∀ (o : FFS) (plat : String) (relax : Bool) (gs : FFGetSpec) (target : Option Nat) (ff : FF) (fullname : UStr),
     let listed := ffListed o ff
     (∀ e, listed = .error e → fillCaught e = false → ffFill o plat ff = .error e) ∧
     ((∀ c, listed = .ok c → "win".isPrefixOf plat = false → startsWithAny plat caseInsensitive = false →
@@ -254,45 +255,45 @@ def FfFindBase : Prop :=
     (∀ c r, listed = .ok c → "win".isPrefixOf plat = false →
       startsWithAny plat caseInsensitive = true → c.mapM lower = .ok r →
       ffFill o plat ff = .ok { ff with cache := c, relaxed := r }) ∧
-    (∀ e, ffMtime o ff = .error e → ffFindSpec o plat relax gs ff fullname = (.error e, ff)) ∧
+    (∀ e, ffMtime o ff = .error e → ffFindSpec o plat relax gs target ff fullname = (.error e, ff)) ∧
     (∀ m e, ffMtime o ff = .ok m → m ≠ ff.mtime → ffFill o plat ff = .error e →
-      ffFindSpec o plat relax gs ff fullname = (.error e, ff)) ∧
+      ffFindSpec o plat relax gs target ff fullname = (.error e, ff)) ∧
     (∀ m ff', ffMtime o ff = .ok m → m ≠ ff.mtime → ffFill o plat ff = .ok ff' →
-      ffFindSpec o plat relax gs ff fullname =
-        (ffSearch o relax gs { ff' with mtime := m } fullname, { ff' with mtime := m })) ∧
+      ffFindSpec o plat relax gs target ff fullname =
+        (ffSearch o relax gs target { ff' with mtime := m } fullname, { ff' with mtime := m })) ∧
     (ffMtime o ff = .ok ff.mtime →
-      ffFindSpec o plat relax gs ff fullname = (ffSearch o relax gs ff fullname, ff)) ∧
+      ffFindSpec o plat relax gs target ff fullname = (ffSearch o relax gs target ff fullname, ff)) ∧
     (ffMtime o (ffInvalidate ff) = .ok (-1) →
-      ffFindSpec o plat relax gs (ffInvalidate ff) fullname =
-        (ffSearch o relax gs (ffInvalidate ff) fullname, ffInvalidate ff)) ∧
+      ffFindSpec o plat relax gs target (ffInvalidate ff) fullname =
+        (ffSearch o relax gs target (ffInvalidate ff) fullname, ffInvalidate ff)) ∧
     (∀ base sfx cls rest,
       pathIsfile o.fs (pathJoin [base, u "__init__" ++ sfx]) = .ok true →
-      ffPkgLoop o gs fullname base ((sfx, cls) :: rest) =
-        (gs cls fullname (pathJoin [base, u "__init__" ++ sfx]) (some [base])).map
+      ffPkgLoop o gs target fullname base ((sfx, cls) :: rest) =
+        (gs cls fullname (pathJoin [base, u "__init__" ++ sfx]) (some [base]) target).map
           (fun r => some (.spec r))) ∧
     (∀ dir tail cm cache sfx cls rest, cache.contains (cm ++ sfx) = true →
       pathIsfile o.fs (pathJoin [dir, tail ++ sfx]) = .ok true →
-      ffModLoop o gs dir fullname tail cm cache ((sfx, cls) :: rest) =
-        (gs cls fullname (pathJoin [dir, tail ++ sfx]) none).map (fun r => some (.spec r))) ∧
+      ffModLoop o gs target dir fullname tail cm cache ((sfx, cls) :: rest) =
+        (gs cls fullname (pathJoin [dir, tail ++ sfx]) none target).map (fun r => some (.spec r))) ∧
     (relax = false → (ff.cache.contains (rpartTail fullname)) = true →
-      ffPkgLoop o gs fullname (pathJoin [ff.path, rpartTail fullname]) ff.loaders = .ok none →
+      ffPkgLoop o gs target fullname (pathJoin [ff.path, rpartTail fullname]) ff.loaders = .ok none →
       pathIsdir o.fs (pathJoin [ff.path, rpartTail fullname]) = .ok true →
-      ffModLoop o gs ff.path fullname (rpartTail fullname) (rpartTail fullname) ff.cache
+      ffModLoop o gs target ff.path fullname (rpartTail fullname) (rpartTail fullname) ff.cache
         ff.loaders = .ok none →
-      ffSearch o relax gs ff fullname = .ok (.ns (pathJoin [ff.path, rpartTail fullname]))) ∧
+      ffSearch o relax gs target ff fullname = .ok (.ns (pathJoin [ff.path, rpartTail fullname]))) ∧
     (relax = false → (ff.cache.contains (rpartTail fullname)) = false →
-      ffModLoop o gs ff.path fullname (rpartTail fullname) (rpartTail fullname) ff.cache
+      ffModLoop o gs target ff.path fullname (rpartTail fullname) (rpartTail fullname) ff.cache
         ff.loaders = .ok none →
-      ffSearch o relax gs ff fullname = .ok .none) ∧
+      ffSearch o relax gs target ff fullname = .ok .none) ∧
     (∀ base sfx cls rest, pathIsfile o.fs (pathJoin [base, u "__init__" ++ sfx]) = .ok false →
-      ffPkgLoop o gs fullname base ((sfx, cls) :: rest) = ffPkgLoop o gs fullname base rest) ∧
+      ffPkgLoop o gs target fullname base ((sfx, cls) :: rest) = ffPkgLoop o gs target fullname base rest) ∧
     (∀ dir tail cm cache sfx cls rest,
       (cache.contains (cm ++ sfx) = false ∨ pathIsfile o.fs (pathJoin [dir, tail ++ sfx]) = .ok false) →
-      ffModLoop o gs dir fullname tail cm cache ((sfx, cls) :: rest) =
-        ffModLoop o gs dir fullname tail cm cache rest)
+      ffModLoop o gs target dir fullname tail cm cache ((sfx, cls) :: rest) =
+        ffModLoop o gs target dir fullname tail cm cache rest)
 
 theorem ffFindBase_proven : FfFindBase := by
-  intro o plat relax gs ff fullname listed
+  intro o plat relax gs target ff fullname listed
   refine ⟨fun e h hc => ?_, ⟨fun c h hw hci => ?_, fun e h hc hw hci => ?_⟩,
     fun c pc h hw hp r hr => ?_, fun c r h hw hci hr => ?_, fun e h => ?_, fun m e h hm hf => ?_,
     fun m ff' h hm hf => ?_, fun h => ?_, fun h => ?_, fun base sfx cls rest hf => ?_,
@@ -312,10 +313,10 @@ theorem ffFindBase_proven : FfFindBase := by
   · simp [ffFindSpec, h, hm, hf, Except.map]
   · simp [ffFindSpec, h]
   · rw [ffFindSpec, h]; simp [ffInvalidate]
-  · cases hg : gs cls fullname (pathJoin [base, u "__init__" ++ sfx]) (some [base]) <;>
+  · cases hg : gs cls fullname (pathJoin [base, u "__init__" ++ sfx]) (some [base]) target <;>
       simp [ffPkgLoop, hf, hg, bind, Except.bind, pure, Except.pure, Except.map]
   · have hc' : cm ++ sfx ∈ cache := by simpa using hc
-    cases hg : gs cls fullname (pathJoin [dir, tail ++ sfx]) none <;>
+    cases hg : gs cls fullname (pathJoin [dir, tail ++ sfx]) none target <;>
       simp [ffModLoop, hc', hf, hg, bind, Except.bind, pure, Except.pure, Except.map]
   · have hc' : rpartTail fullname ∈ ff.cache := by simpa using hc
     simp [ffSearch, ffSearchIn, hr, hc', hp, hd, hm, bind, Except.bind, pure, Except.pure]
@@ -338,47 +339,47 @@ def FfKey (relax : Bool) (ff : FF) (fullname : UStr) (cache : List UStr) (cm : U
   (relax = false ∧ cache = ff.cache ∧ cm = rpartTail fullname) ∨
   (relax = true ∧ cache = ff.relaxed ∧ lower (rpartTail fullname) = .ok cm)
 
-theorem ffSearch_key {o : FFS} {relax : Bool} {gs : FFGetSpec} {ff : FF} {fullname : UStr}
+theorem ffSearch_key {o : FFS} {relax : Bool} {gs : FFGetSpec} {target : Option Nat} {ff : FF} {fullname : UStr}
     {cache : List UStr} {cm : UStr} (h : FfKey relax ff fullname cache cm) :
-    ffSearch o relax gs ff fullname = ffSearchIn o gs ff fullname cache cm := by
+    ffSearch o relax gs target ff fullname = ffSearchIn o gs target ff fullname cache cm := by
   rcases h with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, hl⟩
   · simp [ffSearch, bind, Except.bind, pure, Except.pure]
   · simp [ffSearch, hl, bind, Except.bind, pure, Except.pure]
 
-theorem ffPkgLoop_prefix (o : FFS) (gs : FFGetSpec) (fullname base : UStr) (sfx : UStr) (cls : Nat)
+theorem ffPkgLoop_prefix (o : FFS) (gs : FFGetSpec) (target : Option Nat) (fullname base : UStr) (sfx : UStr) (cls : Nat)
     (rest : List (UStr × Nat))
     (hf : pathIsfile o.fs (pathJoin [base, u "__init__" ++ sfx]) = .ok true) :
     ∀ pre : List (UStr × Nat),
       (∀ p ∈ pre, pathIsfile o.fs (pathJoin [base, u "__init__" ++ p.1]) = .ok false) →
-      ffPkgLoop o gs fullname base (pre ++ (sfx, cls) :: rest) =
-        (gs cls fullname (pathJoin [base, u "__init__" ++ sfx]) (some [base])).map
+      ffPkgLoop o gs target fullname base (pre ++ (sfx, cls) :: rest) =
+        (gs cls fullname (pathJoin [base, u "__init__" ++ sfx]) (some [base]) target).map
           (fun r => some (.spec r))
   | [], _ => by
-    cases hg : gs cls fullname (pathJoin [base, u "__init__" ++ sfx]) (some [base]) <;>
+    cases hg : gs cls fullname (pathJoin [base, u "__init__" ++ sfx]) (some [base]) target <;>
       simp [ffPkgLoop, hf, hg, bind, Except.bind, pure, Except.pure, Except.map]
   | p :: pre, h => by
     have hp := h p (by simp)
-    have ih := ffPkgLoop_prefix o gs fullname base sfx cls rest hf pre
+    have ih := ffPkgLoop_prefix o gs target fullname base sfx cls rest hf pre
       (fun q hq => h q (by simp [hq]))
     simp only [List.cons_append]
     rw [← ih]
     simp [ffPkgLoop, hp, bind, Except.bind, pure, Except.pure]
 
-theorem ffModLoop_prefix (o : FFS) (gs : FFGetSpec) (dir fullname tail cm : UStr)
+theorem ffModLoop_prefix (o : FFS) (gs : FFGetSpec) (target : Option Nat) (dir fullname tail cm : UStr)
     (cache : List UStr) (sfx : UStr) (cls : Nat) (rest : List (UStr × Nat))
     (hc : cache.contains (cm ++ sfx) = true)
     (hf : pathIsfile o.fs (pathJoin [dir, tail ++ sfx]) = .ok true) :
     ∀ pre : List (UStr × Nat),
       (∀ p ∈ pre, cache.contains (cm ++ p.1) = false ∨
         pathIsfile o.fs (pathJoin [dir, tail ++ p.1]) = .ok false) →
-      ffModLoop o gs dir fullname tail cm cache (pre ++ (sfx, cls) :: rest) =
-        (gs cls fullname (pathJoin [dir, tail ++ sfx]) none).map (fun r => some (.spec r))
+      ffModLoop o gs target dir fullname tail cm cache (pre ++ (sfx, cls) :: rest) =
+        (gs cls fullname (pathJoin [dir, tail ++ sfx]) none target).map (fun r => some (.spec r))
   | [], _ => by
     have hc' : cm ++ sfx ∈ cache := by simpa using hc
-    cases hg : gs cls fullname (pathJoin [dir, tail ++ sfx]) none <;>
+    cases hg : gs cls fullname (pathJoin [dir, tail ++ sfx]) none target <;>
       simp [ffModLoop, hc', hf, hg, bind, Except.bind, pure, Except.pure, Except.map]
   | p :: pre, h => by
-    have ih := ffModLoop_prefix o gs dir fullname tail cm cache sfx cls rest hc hf pre
+    have ih := ffModLoop_prefix o gs target dir fullname tail cm cache sfx cls rest hc hf pre
       (fun q hq => h q (by simp [hq]))
     simp only [List.cons_append]
     rw [← ih]
@@ -414,46 +415,46 @@ propagation only):
 on a case-insensitive platform (Windows, darwin, cygwin, iOS, ...), `_relaxed_path_cache` too; on
 the others `_relaxed_path_cache` is kept (clause 11). -/
 def FfSearchRules : Prop :=
-  ∀ (o : FFS) (relax : Bool) (gs : FFGetSpec) (ff : FF) (fullname : UStr),
+  ∀ (o : FFS) (relax : Bool) (gs : FFGetSpec) (target : Option Nat) (ff : FF) (fullname : UStr),
     let tail := rpartTail fullname
     let base := pathJoin [ff.path, tail]
-    (∀ e, relax = true → lower tail = .error e → ffSearch o relax gs ff fullname = .error e) ∧
+    (∀ e, relax = true → lower tail = .error e → ffSearch o relax gs target ff fullname = .error e) ∧
     (∀ cache cm, FfKey relax ff fullname cache cm →
       (cache.contains cm = true → ∀ pre sfx cls rest, ff.loaders = pre ++ (sfx, cls) :: rest →
         (∀ p ∈ pre, pathIsfile o.fs (pathJoin [base, u "__init__" ++ p.1]) = .ok false) →
         pathIsfile o.fs (pathJoin [base, u "__init__" ++ sfx]) = .ok true →
-        ffSearch o relax gs ff fullname =
-          (gs cls fullname (pathJoin [base, u "__init__" ++ sfx]) (some [base])).map .spec) ∧
-      (cache.contains cm = true → ∀ e, ffPkgLoop o gs fullname base ff.loaders = .error e →
-        ffSearch o relax gs ff fullname = .error e) ∧
-      (cache.contains cm = true → ffPkgLoop o gs fullname base ff.loaders = .ok none →
-        ∀ e, pathIsdir o.fs base = .error e → ffSearch o relax gs ff fullname = .error e) ∧
-      (∀ b, ((cache.contains cm = true ∧ ffPkgLoop o gs fullname base ff.loaders = .ok none ∧
+        ffSearch o relax gs target ff fullname =
+          (gs cls fullname (pathJoin [base, u "__init__" ++ sfx]) (some [base]) target).map .spec) ∧
+      (cache.contains cm = true → ∀ e, ffPkgLoop o gs target fullname base ff.loaders = .error e →
+        ffSearch o relax gs target ff fullname = .error e) ∧
+      (cache.contains cm = true → ffPkgLoop o gs target fullname base ff.loaders = .ok none →
+        ∀ e, pathIsdir o.fs base = .error e → ffSearch o relax gs target ff fullname = .error e) ∧
+      (∀ b, ((cache.contains cm = true ∧ ffPkgLoop o gs target fullname base ff.loaders = .ok none ∧
             pathIsdir o.fs base = .ok b) ∨ (cache.contains cm = false ∧ b = false)) →
         (∀ pre sfx cls rest, ff.loaders = pre ++ (sfx, cls) :: rest →
           (∀ p ∈ pre, cache.contains (cm ++ p.1) = false ∨
             pathIsfile o.fs (pathJoin [ff.path, tail ++ p.1]) = .ok false) →
           cache.contains (cm ++ sfx) = true →
           pathIsfile o.fs (pathJoin [ff.path, tail ++ sfx]) = .ok true →
-          ffSearch o relax gs ff fullname =
-            (gs cls fullname (pathJoin [ff.path, tail ++ sfx]) none).map .spec) ∧
-        (∀ e, ffModLoop o gs ff.path fullname tail cm cache ff.loaders = .error e →
-          ffSearch o relax gs ff fullname = .error e) ∧
-        (ffModLoop o gs ff.path fullname tail cm cache ff.loaders = .ok none →
-          ffSearch o relax gs ff fullname = .ok (if b then .ns base else .none)))) ∧
-    (∀ bs, ffPkgLoop o gs fullname bs [] = .ok none ∧
-      ∀ cm cache, ffModLoop o gs ff.path fullname tail cm cache [] = .ok none) ∧
+          ffSearch o relax gs target ff fullname =
+            (gs cls fullname (pathJoin [ff.path, tail ++ sfx]) none target).map .spec) ∧
+        (∀ e, ffModLoop o gs target ff.path fullname tail cm cache ff.loaders = .error e →
+          ffSearch o relax gs target ff fullname = .error e) ∧
+        (ffModLoop o gs target ff.path fullname tail cm cache ff.loaders = .ok none →
+          ffSearch o relax gs target ff fullname = .ok (if b then .ns base else .none)))) ∧
+    (∀ bs, ffPkgLoop o gs target fullname bs [] = .ok none ∧
+      ∀ cm cache, ffModLoop o gs target ff.path fullname tail cm cache [] = .ok none) ∧
     (∀ bs sfx cls rest e, pathIsfile o.fs (pathJoin [bs, u "__init__" ++ sfx]) = .error e →
-      ffPkgLoop o gs fullname bs ((sfx, cls) :: rest) = .error e) ∧
+      ffPkgLoop o gs target fullname bs ((sfx, cls) :: rest) = .error e) ∧
     (∀ cm cache sfx cls rest e, cache.contains (cm ++ sfx) = true →
       pathIsfile o.fs (pathJoin [ff.path, tail ++ sfx]) = .error e →
-      ffModLoop o gs ff.path fullname tail cm cache ((sfx, cls) :: rest) = .error e) ∧
+      ffModLoop o gs target ff.path fullname tail cm cache ((sfx, cls) :: rest) = .error e) ∧
     (∀ plat e, ffListed o ff = .error e → fillCaught e = true →
       ffFill o plat ff = .ok
         { ff with cache := [], relaxed := (if startsWithAny plat caseInsensitive then [] else ff.relaxed) })
 
 theorem ffSearchRules_proven : FfSearchRules := by
-  intro o relax gs ff fullname tail base
+  intro o relax gs target ff fullname tail base
   refine ⟨fun e hr hl => ?_, fun cache cm hk => ?_, fun bs => ⟨rfl, fun _ _ => rfl⟩,
     fun bs sfx cls rest e hf => ?_, fun cm cache sfx cls rest e hc hf => ?_, fun plat e h hc => ?_⟩
   · subst hr; simp [ffSearch, show lower (rpartTail fullname) = _ from hl, bind, Except.bind]
@@ -461,22 +462,22 @@ theorem ffSearchRules_proven : FfSearchRules := by
     refine ⟨fun hc pre sfx cls rest hl hpre hf => ?_, fun hc e hp => ?_, fun hc hp e hd => ?_,
       fun b hb => ⟨fun pre sfx cls rest hl hpre hc2 hf => ?_, fun e hm => ?_, fun hm => ?_⟩⟩
     · have hc' : cm ∈ cache := by simpa using hc
-      have hp := ffPkgLoop_prefix o gs fullname base sfx cls rest hf pre hpre
+      have hp := ffPkgLoop_prefix o gs target fullname base sfx cls rest hf pre hpre
       rw [← hl] at hp
-      cases hg : gs cls fullname (pathJoin [base, u "__init__" ++ sfx]) (some [base]) <;>
+      cases hg : gs cls fullname (pathJoin [base, u "__init__" ++ sfx]) (some [base]) target <;>
         simp_all [ffSearchIn, base, tail, bind, Except.bind, pure, Except.pure, Except.map]
     · have hc' : cm ∈ cache := by simpa using hc
       simp_all [ffSearchIn, base, tail, bind, Except.bind]
     · have hc' : cm ∈ cache := by simpa using hc
       simp_all [ffSearchIn, base, tail, bind, Except.bind, pure, Except.pure]
-    · have hm := ffModLoop_prefix o gs ff.path fullname tail cm cache sfx cls rest hc2 hf pre hpre
+    · have hm := ffModLoop_prefix o gs target ff.path fullname tail cm cache sfx cls rest hc2 hf pre hpre
       rw [← hl] at hm
       rcases hb with ⟨hc, hp, hd⟩ | ⟨hc, rfl⟩
       · have hc' : cm ∈ cache := by simpa using hc
-        cases hg : gs cls fullname (pathJoin [ff.path, tail ++ sfx]) none <;>
+        cases hg : gs cls fullname (pathJoin [ff.path, tail ++ sfx]) none target <;>
           simp_all [ffSearchIn, base, tail, bind, Except.bind, pure, Except.pure, Except.map]
       · have hc' : cm ∉ cache := by simpa using hc
-        cases hg : gs cls fullname (pathJoin [ff.path, tail ++ sfx]) none <;>
+        cases hg : gs cls fullname (pathJoin [ff.path, tail ++ sfx]) none target <;>
           simp_all [ffSearchIn, base, tail, bind, Except.bind, pure, Except.pure, Except.map]
     · rcases hb with ⟨hc, hp, hd⟩ | ⟨hc, rfl⟩
       · have hc' : cm ∈ cache := by simpa using hc
@@ -500,11 +501,95 @@ theorem ffSearchRules_proven : FfSearchRules := by
     · cases hci : startsWithAny plat caseInsensitive <;>
         simp [ffFill, ffContents, h, hc, hw, hci, bind, Except.bind, pure, Except.pure, List.mapM_nil]
 
-/-- `FileFinder.find_spec` and `_fill_cache`: the refill and mtime rules and the loop steps
-(`FfFindBase`) and the search end to end with `_relax_case()` and `_fill_cache`'s caught listing
-on every platform (`FfSearchRules`). -/
-def FfFindRules : Prop := FfFindBase ∧ FfSearchRules
+/-! ### The directory reads: `ffMtime` and `ffListed` unfolded -/
 
-theorem ffFindRules_proven : FfFindRules := ⟨ffFindBase_proven, ffSearchRules_proven⟩
+/-- The two reads of the directory, unfolded. Branches:
+`find_spec`'s `mtime = _path_stat(self.path or _os.getcwd()).st_mtime` inside
+`try: ... except OSError: mtime = -1` (`:1363-1366`):
+* a nonempty path is stat'ed itself (no `getcwd` call): its `st_mtime` (clause 1), its `OSError`
+  (a subclass included) read as `-1`, another exception propagating (clause 2);
+* an empty path calls `_os.getcwd()` inside the `try`: its `OSError` is `-1`, another exception
+  propagates (clause 3); its result is stat'ed, with the same two outcomes (clauses 4-5);
+`_fill_cache`'s `contents = _os.listdir(path or _os.getcwd())` inside `try: ... except
+(FileNotFoundError, PermissionError, NotADirectoryError): contents = []` (`:1410-1415`):
+* a nonempty path is listed itself (clause 6);
+* an empty path lists `_os.getcwd()` (clause 8), and `getcwd`'s exception is the listing's
+  (clause 7), so it is caught like `listdir`'s: a caught class gives empty caches (clause 9), any
+  other propagates (clause 10).
+End to end through `find_spec` (`:1367-1369`): a stat `OSError` is mtime `-1`, so a finder whose
+`_path_mtime` is `-1` (fresh or invalidated) searches without refilling (clause 11), and one whose
+mtime differs refills and stores `-1` (clause 12); a non-`OSError` from stat propagates with the
+finder unchanged (clause 13). -/
+def FfDirReads : Prop :=
+  ∀ (o : FFS) (plat : String) (relax : Bool) (gs : FFGetSpec) (target : Option Nat) (ff : FF)
+    (fullname : UStr),
+    (ff.path ≠ [] → ∀ s, o.fs.stat ff.path = .ok s → ffMtime o ff = .ok s.mtime) ∧
+    (ff.path ≠ [] → ∀ e, o.fs.stat ff.path = .error e →
+      ffMtime o ff = if isOSError e then .ok (-1) else .error e) ∧
+    (ff.path = [] → ∀ e, o.fs.getcwd = .error e →
+      ffMtime o ff = if isOSError e then .ok (-1) else .error e) ∧
+    (ff.path = [] → ∀ c s, o.fs.getcwd = .ok c → o.fs.stat c = .ok s →
+      ffMtime o ff = .ok s.mtime) ∧
+    (ff.path = [] → ∀ c e, o.fs.getcwd = .ok c → o.fs.stat c = .error e →
+      ffMtime o ff = if isOSError e then .ok (-1) else .error e) ∧
+    (ff.path ≠ [] → ffListed o ff = o.listdir ff.path) ∧
+    (ff.path = [] → ∀ e, o.fs.getcwd = .error e → ffListed o ff = .error e) ∧
+    (ff.path = [] → ∀ c, o.fs.getcwd = .ok c → ffListed o ff = o.listdir c) ∧
+    (ff.path = [] → ∀ e, o.fs.getcwd = .error e → fillCaught e = true →
+      ffFill o plat ff = .ok { ff with cache := [], relaxed := (if startsWithAny plat caseInsensitive then [] else ff.relaxed) }) ∧
+    (ff.path = [] → ∀ e, o.fs.getcwd = .error e → fillCaught e = false →
+      ffFill o plat ff = .error e) ∧
+    (ff.path ≠ [] → ∀ e, o.fs.stat ff.path = .error e → isOSError e = true → ff.mtime = -1 →
+      ffFindSpec o plat relax gs target ff fullname =
+        (ffSearch o relax gs target ff fullname, ff)) ∧
+    (ff.path ≠ [] → ∀ e, o.fs.stat ff.path = .error e → isOSError e = true → ff.mtime ≠ -1 →
+      ∀ ff', ffFill o plat ff = .ok ff' →
+      ffFindSpec o plat relax gs target ff fullname =
+        (ffSearch o relax gs target { ff' with mtime := -1 } fullname, { ff' with mtime := -1 })) ∧
+    (ff.path ≠ [] → ∀ e, o.fs.stat ff.path = .error e → isOSError e = false →
+      ffFindSpec o plat relax gs target ff fullname = (.error e, ff))
+
+theorem ffDirReads_proven : FfDirReads := by
+  intro o plat relax gs target ff fullname
+  have hmt : ∀ e, ff.path ≠ [] → o.fs.stat ff.path = .error e →
+      ffMtime o ff = if isOSError e then .ok (-1) else .error e := by
+    intro e hp h
+    cases ho : isOSError e <;> simp [ffMtime, hp, h, ho, bind, Except.bind, pure, Except.pure]
+  refine ⟨fun hp s h => ?_, fun hp e h => hmt e hp h, fun hp e h => ?_, fun hp c s hc h => ?_,
+    fun hp c e hc h => ?_, fun hp => ?_, fun hp e h => ?_, fun hp c h => ?_,
+    fun hp e h hc => ?_, fun hp e h hc => ?_, fun hp e h ho hm => ?_,
+    fun hp e h ho hm ff' hf => ?_, fun hp e h ho => ?_⟩
+  · simp [ffMtime, hp, h, bind, Except.bind, pure, Except.pure]
+  · cases ho : isOSError e <;> simp [ffMtime, hp, h, ho, bind, Except.bind]
+  · simp [ffMtime, hp, h, hc, bind, Except.bind, pure, Except.pure]
+  · cases ho : isOSError e <;> simp [ffMtime, hp, h, hc, ho, bind, Except.bind, pure, Except.pure]
+  · simp [ffListed, hp, bind, Except.bind, pure, Except.pure]
+  · simp [ffListed, hp, h, bind, Except.bind]
+  · simp [ffListed, hp, h, bind, Except.bind, pure, Except.pure]
+  · have hl : ffListed o ff = .error e := by simp [ffListed, hp, h, bind, Except.bind]
+    exact (ffSearchRules_proven o relax gs target ff fullname).2.2.2.2.2 plat e hl hc
+  · have hl : ffListed o ff = .error e := by simp [ffListed, hp, h, bind, Except.bind]
+    exact (ffFindBase_proven o plat relax gs target ff fullname).1 e hl hc
+  · have h1 := hmt e hp h
+    rw [ho] at h1
+    simp only [ite_true] at h1
+    rw [← hm] at h1
+    exact (ffFindBase_proven o plat relax gs target ff fullname).2.2.2.2.2.2.2.1 h1
+  · have h1 := hmt e hp h
+    rw [ho] at h1
+    simp only [ite_true] at h1
+    exact (ffFindBase_proven o plat relax gs target ff fullname).2.2.2.2.2.2.1 (-1) ff' h1
+      (fun h => hm h.symm) hf
+  · have h1 := hmt e hp h
+    rw [ho] at h1
+    exact (ffFindBase_proven o plat relax gs target ff fullname).2.2.2.2.1 e h1
+
+/-- `FileFinder.find_spec` and `_fill_cache`: the refill and mtime rules and the loop steps
+(`FfFindBase`), the search end to end with `_relax_case()` and `_fill_cache`'s caught listing
+on every platform (`FfSearchRules`), and the directory reads unfolded (`FfDirReads`). -/
+def FfFindRules : Prop := FfFindBase ∧ FfSearchRules ∧ FfDirReads
+
+theorem ffFindRules_proven : FfFindRules :=
+  ⟨ffFindBase_proven, ffSearchRules_proven, ffDirReads_proven⟩
 
 end PyLean.ImportSys.Ext

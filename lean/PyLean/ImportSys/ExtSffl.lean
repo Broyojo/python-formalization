@@ -33,14 +33,16 @@ inductive SmslArg where
 structure SfflEnv where
   fs : FS
   hasGetFilename : Nat → PyE Bool
-  getFilename : Nat → PyE UStr
+  /-- `loader.get_filename(name)`: the loader, then the argument. -/
+  getFilename : Nat → String → PyE UStr
   /-- `_get_supported_file_loaders()`. -/
   loaders : List (Nat × List UStr)
-  /-- `loader_class(name, location)`. -/
-  mkLoader : Nat → UStr → PyE Nat
+  /-- `loader_class(name, location)`: the class, then both arguments. -/
+  mkLoader : Nat → String → UStr → PyE Nat
   hasIsPackage : Nat → PyE Bool
-  /-- `loader.is_package(name)`, then `bool()` of what it returned. -/
-  isPackage : Nat → PyE (PyE Bool)
+  /-- `loader.is_package(name)`, then `bool()` of what it returned: the loader, then the
+  argument. -/
+  isPackage : Nat → String → PyE (PyE Bool)
 
 structure SfflSpec where
   name : String
@@ -71,14 +73,15 @@ def fspathStr : PathArg → PyE UStr
 /-- The location, `:559-575`: with none given, `'<unknown>'` or `loader.get_filename(name)`
 when the loader has it (its `ImportError` ignored); else `_os.fspath(location)` made absolute
 (an `OSError` of `_path_abspath`, from `getcwd`, keeps it relative). -/
-def sfflLoc (E : SfflEnv) (loc : Option PathArg) (loader : Option Nat) : PyE UStr :=
+def sfflLoc (E : SfflEnv) (name : String) (loc : Option PathArg) (loader : Option Nat) :
+    PyE UStr :=
   match loc with
   | none =>
     match loader with
     | none => pure (u "<unknown>")
     | some l => do
       if ← E.hasGetFilename l then
-        match E.getFilename l with
+        match E.getFilename l name with
         | .ok s => pure s
         | .error e => if isImpErr e then pure (u "<unknown>") else throw e
       else pure (u "<unknown>")
@@ -105,12 +108,12 @@ def sfflRest (E : SfflEnv) (name : String) (location : UStr) (loader : Option Na
       match sfflFind location E.loaders with
       | none => return none
       | some cls => do
-        let l ← E.mkLoader cls location
+        let l ← E.mkLoader cls name location
         pure ({ spec0 with loader := some l }, l)
   let spec ← match smsl with
     | .populate => do
       if ← E.hasIsPackage ldr then
-        match E.isPackage ldr with
+        match E.isPackage ldr name with
         | .error e => if isImpErr e then pure spec else throw e
         | .ok b => if ← b then pure { spec with smsl := some [] } else pure spec
       else pure spec
@@ -123,7 +126,7 @@ def sfflRest (E : SfflEnv) (name : String) (location : UStr) (loader : Option Na
 `:546-615`. -/
 def sffl (E : SfflEnv) (name : String) (loc : Option PathArg) (loader : Option Nat)
     (smsl : SmslArg) : PyE (Option SfflSpec) := do
-  let location ← sfflLoc E loc loader
+  let location ← sfflLoc E name loc loader
   sfflRest E name location loader smsl
 
 /-- `FileFinder._get_spec(loader_class, fullname, path, smsl, target)`, `:1351-1354`:
@@ -131,7 +134,7 @@ def sffl (E : SfflEnv) (name : String) (loc : Option PathArg) (loader : Option N
 submodule_search_locations=smsl)`. -/
 def ffGetSpecImpl (E : SfflEnv) (cls : Nat) (fullname : String) (path : UStr)
     (smsl : Option (List UStr)) : PyE (Option SfflSpec) := do
-  let l ← E.mkLoader cls path
+  let l ← E.mkLoader cls fullname path
   sffl E fullname (some (.str path)) (some l) (.given smsl)
 
 end PyLean.ImportSys.Ext

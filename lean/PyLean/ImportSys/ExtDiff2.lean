@@ -16,6 +16,7 @@ def runSlgc (j : Json) : Except String Json := do
   let f k := j.getObjVal? k
   let unit : Json → Except String Unit := fun _ => pure ()
   let fnRet ← getStrOut (← f "fn_ret")
+  let fullname ← (← f "fullname").getStr?
   let cfs ← getStrOut (← f "cfs")
   let ps ← getOutcome unit (← f "ps")
   let stM ← getOutcome (·.getInt?) (← f "st_mtime")
@@ -32,14 +33,16 @@ def runSlgc (j : Json) : Except String Json := do
   let dw ← (← f "dw").getBool?
   let cb ← getOutcome unit (← f "cb")
   let E : SLEnv :=
-    { getFilename := fnRet, cacheFromSource := fun _ => cfs
+    { getFilename := fun n => if n == fullname then fnRet
+        else .error { cls := "AssertionError", msg := "arg" }
+      cacheFromSource := fun _ => cfs
       pathStats := fun _ => ps.map fun () => { mtime := stM, size := stS }
       getData := fun p => if p == "/x/__pycache__/m.pyc" then dpyc else dsrc
       checkHash := mode, sourceHash := fun _ => hash
       loads := fun _ => lo.map fun k => if k == "code" then .code "orig" else .other "int"
       sourceToCode := fun _ _ _ => s2c, dumps := fun _ => dumps, dontWrite := dw
       cacheBytecode := fun _ _ _ => cb }
-  let (w, r) := slGetCode E "m"
+  let (w, r) := slGetCode E fullname
   let wj := match w with
     | none => Json.null
     | some (a, b, d) => Json.arr #[toJson a, toJson b, toJson d]
@@ -105,12 +108,18 @@ def runSffl (fn : String) (j : Json) : Except String Json := do
   let smsl : SmslArg ← if smslJ == toJson "<populate>" then pure .populate
     else if smslJ.isNull then pure (.given none)
     else do pure (.given (some (← (← smslJ.getArr?).toList.mapM getU)))
+  let name ← (← f "name").getStr?
+  let argE : Exc := { cls := "AssertionError", msg := "arg" }
   let E : SfflEnv :=
     { fs := { stat := fun _ => .error (boomE "OSError"), getcwd := cwd }
-      hasGetFilename := fun _ => hg, getFilename := fun _ => gf.map u
+      hasGetFilename := fun _ => hg
+      getFilename := fun _ n => if n == name then gf.map u else .error argE
       loaders := sflJ.zipIdx.map fun (sfx, i) => (i, sfx)
-      mkLoader := fun cls _ => (mk.getD cls (.ok ())).map fun () => cls + 10
-      hasIsPackage := fun _ => hi, isPackage := fun _ => ip }
+      mkLoader := fun cls n loc => if n == name then
+          (mk.getD cls (.ok ())).map fun () => cls + 10 + 100 * loc.length
+        else .error argE
+      hasIsPackage := fun _ => hi
+      isPackage := fun _ n => if n == name then ip else .error argE }
   let enc : Option SfflSpec → Json
     | none => .null
     | some sp => Json.mkObj [("name", toJson sp.name),
@@ -122,8 +131,8 @@ def runSffl (fn : String) (j : Json) : Except String Json := do
     let cls ← (← f "cls").getNat?
     let path ← getU (← f "path")
     let sm := match smsl with | .given v => v | .populate => none
-    return encR enc (ffGetSpecImpl E cls "m" path sm)
-  return encR enc (sffl E "m" loc loader smsl)
+    return encR enc (ffGetSpecImpl E cls name path sm)
+  return encR enc (sffl E name loc loader smsl)
 
 def runExtMod (fn : String) (j : Json) : Except String Json := do
   let f k := j.getObjVal? k

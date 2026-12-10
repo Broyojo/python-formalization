@@ -567,9 +567,13 @@ def runFFOps (plat : String) (relax : Bool) (gsT : Json) :
                   | .error _ => .error (boomE ((c.getObjVal? "raise").toOption.bind (·.getStr?.toOption) |>.getD ""))
                 | .error _ => .error harnessE) }
       listdir := fun p => lookupOut (fun v => do (← v.getArr?).toList.mapM getU) (ls.getObjValD "t") p }
-    let gs : FFGetSpec := fun cls _ path smsl =>
+    let curName : UStr := if k == "find" then (match (arg 1).getStr? with
+      | .ok s => u s | .error _ => []) else []
+    let gs : FFGetSpec := fun cls fn path smsl tgt =>
       (lookupOut (fun v => pure v) gsT path).map fun v =>
-        if v.isNull then none else some (cls * 2 + (if smsl.isSome then 1 else 0))
+        if v.isNull then none
+        else if fn != curName then some 999
+        else some (cls * 2 + (if smsl.isSome then 1 else 0) + 100 * tgt.getD 0)
     let details : Except String (List (Nat × List UStr)) := do
       (← (arg 2).getArr?).toList.mapM fun d => do
         let da ← d.getArr?
@@ -585,7 +589,8 @@ def runFFOps (plat : String) (relax : Bool) (gsT : Json) :
         | .error e => pure (Json.mkObj [("ok", Json.mkObj [("raised", toJson e.cls), ("msg", toJson e.msg),
             ("path", match e.path with | some p => toJson p | none => .null)])], st, ls, ff)
       | "find", some f =>
-        let (res, f') := ffFindSpec o plat relax gs f (← getU (arg 1))
+        let tgt : Option Nat := match (arg 2).getNat? with | .ok n => some n | .error _ => none
+        let (res, f') := ffFindSpec o plat relax gs tgt f (← getU (arg 1))
         let enc : FFRes → Json
           | .none => .null
           | .spec none => .null

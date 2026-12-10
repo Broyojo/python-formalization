@@ -53,8 +53,13 @@ def run_slgc(c):
     def s2c(self, data, path, fullname):
         return outcome(c["s2c"])
 
+    def get_filename(self, n):
+        if n != c["fullname"]:
+            raise AssertionError("arg")
+        return outcome(c["fn_ret"])
+
     cls = type("L", (_be.SourceLoader,), {
-        "get_filename": lambda self, n: outcome(c["fn_ret"]),
+        "get_filename": get_filename,
         "get_data": get_data, "path_stats": path_stats, "source_to_code": s2c,
         "_cache_bytecode": cache_bytecode})
     o = cls()
@@ -68,12 +73,12 @@ def run_slgc(c):
     with Patch(marshal=types.SimpleNamespace(loads=loads, dumps=dumps), _imp=imp,
                sys=types.SimpleNamespace(dont_write_bytecode=c["dw"]),
                cache_from_source=lambda p: outcome(c["cfs"])):
-        r = res_n(lambda: enc(o.get_code("m")))
+        r = res_n(lambda: enc(o.get_code(c["fullname"])))
     return {"ok": [calls[0] if calls else None, r]}
 
 
 def gen_slgc(rng):
-    c = {"mod": "importsys", "fn": "slgc"}
+    c = {"mod": "importsys", "fn": "slgc", "fullname": rng.choice(["m", "m", "a.b", ""])}
     c["fn_ret"] = g_out(rng, SP, 0.95, ["ImportError", "ValueError"])
     c["cfs"] = g_out(rng, BP, 0.85, ["NotImplementedError", "ValueError"])
     c["ps"] = g_out(rng, None, 0.85, ["OSError", "FileNotFoundError", "ValueError"])
@@ -183,12 +188,19 @@ def _raiser(self):
 
 def mk_loader_cls(c):
     ns = {}
+    def chk(n):
+        if n != c["name"]:
+            raise AssertionError("arg")
     if c["hg"] == "present":
-        ns["get_filename"] = lambda self, n: outcome(c["gf"])
+        def get_filename(self, n):
+            chk(n)
+            return outcome(c["gf"])
+        ns["get_filename"] = get_filename
     elif c["hg"] == "raise":
         ns["get_filename"] = property(_raiser)
     if c["hi"] == "present":
         def is_package(self, n):
+            chk(n)
             r = outcome(c["ip"])
             return _BoolRaise() if r == "boolraise" else [0] * r
         ns["is_package"] = is_package
@@ -209,11 +221,11 @@ def run_sffl(c):
 
     def mk_cls(i):
         def make(name, location):
-            if name != "m":
-                raise AssertionError("name")
+            if name != c["name"]:
+                raise AssertionError("arg")
             outcome(c["mk"][i])
             o = Ld()
-            o._id = i + 10
+            o._id = i + 10 + 100 * len(location)
             return o
         return make
 
@@ -231,10 +243,10 @@ def run_sffl(c):
     with Patch(_os=fake_os, _get_supported_file_loaders=lambda: sfl):
         if c["fn"] == "ffgs":
             ff = object.__new__(_be.FileFinder)
-            return res(lambda: enc_sp(ff._get_spec(mk_cls(c["cls"]), "m", c["path"], kw.get(
+            return res(lambda: enc_sp(ff._get_spec(mk_cls(c["cls"]), c["name"], c["path"], kw.get(
                 "submodule_search_locations"), None)))
         loc = mk_loc(c["loc"])
-        args = ["m"] if c["loc"] is None and c["omit"] else ["m", loc]
+        args = [c["name"]] if c["loc"] is None and c["omit"] else [c["name"], loc]
         return res(lambda: enc_sp(_be.spec_from_file_location(*args, **kw)))
 
 
@@ -244,7 +256,8 @@ SFXS = [".py", ".pyc", ".so", ".abi3.so", "", "m", ".txt"]
 
 
 def gen_sffl(rng):
-    c = {"mod": "importsys", "fn": rng.choice(["sffl", "sffl", "sffl", "ffgs"])}
+    c = {"mod": "importsys", "fn": rng.choice(["sffl", "sffl", "sffl", "ffgs"]),
+         "name": rng.choice(["m", "m", "a.b", ""])}
     r = rng.random()
     if r < 0.2:
         c["loc"] = None

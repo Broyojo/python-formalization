@@ -32,7 +32,8 @@ structure SLStats where
 
 /-- The callbacks `get_code` runs. -/
 structure SLEnv where
-  getFilename : PyE String
+  /-- `self.get_filename(fullname)`, a function of its argument. -/
+  getFilename : String → PyE String
   cacheFromSource : String → PyE String
   pathStats : String → PyE SLStats
   getData : String → PyE Bytes
@@ -144,7 +145,7 @@ the outcome. `cache_from_source`'s `NotImplementedError` gives no bytecode path 
 `ImportError`/`EOFError` fall through to the source (`:871-872`); otherwise the pyc's code
 object is returned (`:873-878`). -/
 def slGetCode (E : SLEnv) (fullname : String) : Option (String × String × Bytes) × PyE GCRes :=
-  match E.getFilename with
+  match E.getFilename fullname with
   | .error e => (none, .error e)
   | .ok sp =>
     match E.cacheFromSource sp with

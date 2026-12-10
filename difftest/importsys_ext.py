@@ -944,13 +944,17 @@ def run_ff(case):
         return list(look(state["ls"]["t"], p))
     gst = case["gs"]
 
+    cur = {"name": None}
+
     def get_spec(cls, fullname, path, smsl, target):
         v = look(gst, path)
         if v is None:
             return None
+        if fullname != cur["name"]:
+            return SpecTag(999)
         if smsl is not None and smsl != [path.rpartition("/")[0]]:
             return SpecTag(-999)
-        return SpecTag(cls * 2 + (0 if smsl is None else 1))
+        return SpecTag(cls * 2 + (0 if smsl is None else 1) + 100 * (target or 0))
 
     def enc_ff(f):
         return {"path": f.path, "mtime": f._path_mtime, "cache": sorted(set(f._path_cache)),
@@ -991,7 +995,9 @@ def run_ff(case):
                     out.append({"ok": {"raised": type(e).__name__, "msg": str(e),
                                        "path": getattr(e, "path", None)}})
             elif k == "find" and ff is not None:
-                r = res_n(lambda: enc_res(ff.find_spec(op[1])))
+                cur["name"] = op[1]
+                r = res_n(lambda: enc_res(ff.find_spec(op[1]) if len(op) < 3 else
+                                          ff.find_spec(op[1], op[2])))
                 out.append([r, enc_ff(ff)])
             elif k == "inval" and ff is not None:
                 ff.invalidate_caches()
@@ -1025,8 +1031,10 @@ def gen_ff(rng):
               {"raise": rng.choice(["FileNotFoundError", "PermissionError", "NotADirectoryError",
                                     "OSError", "ValueError"])}]
              for p in ["/d", "/cwd", "/d/p"] if rng.random() < 0.8]
-        cwd = "/cwd" if rng.random() < 0.85 else {"raise": rng.choice(["FileNotFoundError",
-                                                                          "ValueError"])}
+        r = rng.random()
+        cwd = ("/cwd" if r < 0.75 else "" if r < 0.85 else
+               {"raise": rng.choice(["FileNotFoundError", "PermissionError", "NotADirectoryError",
+                                     "OSError", "ValueError"])})
         return {"t": t, "__cwd": cwd}
 
     def g_details():
@@ -1037,7 +1045,10 @@ def gen_ff(rng):
     for _ in range(rng.randint(1, 6)):
         k = rng.choice(["find", "find", "find", "inval", "setls", "setstat", "init"])
         if k == "find":
-            ops.append([k, rng.choice(["m", "a.m", "p", "M", "q", "x.p", "r", "x", "a.b"])])
+            fop = [k, rng.choice(["m", "a.m", "p", "M", "q", "x.p", "r", "x", "a.b"])]
+            if rng.random() < 0.5:
+                fop.append(rng.choice([None, 3, 7]))
+            ops.append(fop)
         elif k == "setls":
             ops.append([k, g_ls()])
         elif k == "setstat":
