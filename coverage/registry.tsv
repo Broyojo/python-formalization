@@ -1440,6 +1440,7 @@ dict-instance-dict-empty	proven	Objects/dictobject.c	_PyObject_IsInstanceDictEmp
 dict-setitem-lockheld	proven	Objects/dictobject.c	_PyDict_SetItem_LockHeld,_PyObjectDict_SetItem
 dict-try-get-instance-attr	proven	Objects/dictobject.c	_PyObject_TryGetInstanceAttribute
 dict-store-instance-attr	proven	Objects/dictobject.c	store_instance_attr_lock_held,store_instance_attr_dict,_PyObject_StoreInstanceAttribute
+dict-store-instance-attr-reentry	open	Objects/dictobject.c	store_instance_attr_lock_held
 dict-set-managed-dict	proven	Objects/dictobject.c	clear_inline_values,set_dict_inline_values,_PyObject_SetManagedDict,detach_dict_from_object,PyObject_ClearManagedDict,_PyDict_DetachFromObject
 longobj-normalize	proven	Objects/longobject.c	long_normalize
 longobj-from-stwodigits	proven	Objects/longobject.c	_PyLong_FromSTwoDigits,_PyLong_FromMedium,_PyLong_FromLarge,is_medium_int

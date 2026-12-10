@@ -81,6 +81,29 @@ class S(str):
     """Not PyUnicode_CheckExact: forces the generic paths of the lookup."""
 
 
+class SHT(str):
+    """A str subclass whose __hash__ raises the TypeError the model's unhashable objects raise."""
+
+    def __hash__(self):
+        raise TypeError("unhashable type: 'SHT'")
+
+
+class SHV(str):
+    """A str subclass whose __hash__ raises ValueError('hash')."""
+
+    def __hash__(self):
+        raise ValueError("hash")
+
+
+class SEQ(str):
+    """A str subclass hashed as str whose __eq__ raises ValueError('eq'): as a subclass that
+    overrides __eq__, it decides any comparison with a str."""
+    __hash__ = str.__hash__
+
+    def __eq__(self, o):
+        raise ValueError("eq")
+
+
 class K:
     __slots__ = ("c", "h", "u")
 
@@ -434,6 +457,16 @@ def build(spec):
         return sys.intern(p)
     if kind == "strsub":
         return S(p)
+    if kind == "strsht":
+        return SHT(p)
+    if kind == "strshv":
+        return SHV(p)
+    if kind == "strseq":
+        return SEQ(p)
+    if kind == "strnc":
+        # An exact str whose hash nothing has computed (not interned): _PyDict_NewKeysForClass
+        # skips it (unicode_get_hash is -1).
+        return "".join(list(p))
     if kind == "K":
         return K(p[0], p[1], u)
     if kind == "Krk":
@@ -1422,18 +1455,50 @@ def gen_instances(rng):
     if rng.random() < 0.6:
         subs.append(pool.add("strsub", "a0", ("str", 0)))
         subs.append(pool.add("strsub", "a1", ("str", 1)))
+    if rng.random() < 0.4:
+        # Names whose __hash__ raises (TypeError, reworded by dict_unhashable_type, or
+        # ValueError) or whose __eq__ raises: the callbacks of store_instance_attr_lock_held's
+        # non-exact path.
+        j = rng.randrange(len(names))
+        subs.append(pool.add("strsht", "a" + str(j), ("str", j)))
+        subs.append(pool.add("strshv", "a" + str(j), ("str", j)))
+        subs.append(pool.add("strseq", "a" + str(j), ("str", j), r=True))
+    nocache = []
+    for _ in range(rng.choice([0, 0, 1, 3])):
+        j = rng.randrange(len(names))
+        nocache.append(pool.add("strnc", "a" + str(j), ("str", j)))
     int_pool(pool, rng, 4, 16)
     n = len(pool.specs)
     v = lambda: rng.randrange(n)
     nm = lambda: rng.choice(names) if not subs or rng.random() < 0.9 else rng.choice(subs)
+    extra = {}
+    if rng.random() < 0.5:
+        # __static_attributes__: _PyDict_NewKeysForClass makes the class's shared keys from it.
+        size = rng.choice([0, 1, 3, 8, 29, 30, 31, 35])
+        others = subs + nocache + [rng.randrange(n) for _ in range(3)]
+        if rng.random() < 0.5:
+            static = [rng.choice(names) if rng.random() < 0.8 or not others else rng.choice(others)
+                      for _ in range(size)]
+        else:
+            # Distinct names first, so that the 30 shared keys fill up when there are enough.
+            static = rng.sample(names, min(size, len(names)))
+            for _ in range(rng.randint(0, 4)):
+                static.insert(rng.randint(0, len(static)), rng.choice(names + others))
+        extra = {"static": static, "staticList": rng.random() < 0.1, "nocache": nocache}
     ops = [["i_new", 0]]
     if rng.random() < 0.7:
         ops.append(["i_new", 1])
-    made = {o[1] for o in ops}
+    ops.append(["i_vals", 0])
+    made = {o[1] for o in ops if o[0] == "i_new"}
     for _ in range(rng.randint(5, 50)):
         i = rng.choice(sorted(made))
         q = rng.random()
-        if q < 0.06:
+        if q < 0.05:
+            # _testinternalcapi.get_object_dict_values(o): the inline slots under the shared
+            # keys, or None once the inline values are no longer valid.
+            ops.append(["i_vals", i])
+            continue
+        if q < 0.11:
             # o.__getstate__(): _PyObject_IsInstanceDictEmpty, then PyObject_GenericGetDict.
             ops.append(["i_state", i])
             continue
@@ -1474,7 +1539,7 @@ def gen_instances(rng):
                 ["set", k, v()], ["set", k, v()], ["del", k], ["get", k], ["in", k], ["getd", k, v()],
                 ["sdef", k, v()], ["sdef", k, v()], ["pop", k], ["popd", k, v()], ["popitem"],
                 ["clear"], ["len"], ["keys"], ["items"], ["repr"]])])
-    return pool, ops, names
+    return pool, ops, names, extra
 
 
 def gen_delif(rng):
@@ -1556,8 +1621,8 @@ def gen_case(rng):
         pool, ops = gen_pyod(rng)
         case = {"fn": "pyod"}
     elif r < 0.97:
-        pool, ops, names = gen_instances(rng)
-        case = {"fn": "instances", "fork": True, "names": names}
+        pool, ops, names, extra = gen_instances(rng)
+        case = {"fn": "instances", "fork": True, "names": names, **extra}
     else:
         return gen_watch(rng)
     c = {"mod": "dictset", "fn": "scenario", "pool": pool.specs, "ops": ops, "target": target}
@@ -1582,7 +1647,13 @@ class Runner:
         self.oits = [None] * 4
         self.gens = [None] * 4
         self.names = [self.pool[i] for i in case.get("names", [])]
-        self.C = type("C", (), {})
+        if case.get("static") is not None:
+            items = [self.pool[i] for i in case["static"]]
+            # A list is not PyTuple_Check: _PyDict_NewKeysForClass then skips the loop.
+            attrs = list(items) if case.get("staticList") else tuple(items)
+            self.C = type("C", (), {"__static_attributes__": attrs})
+        else:
+            self.C = type("C", (), {})
         self.objs = [None] * 3 if self.fn == "instances" else []
 
         def f():
@@ -1656,7 +1727,12 @@ class Runner:
                 continue
             attrs = []
             for nm in self.names:
-                v = getattr(o, nm, None)
+                # A SEQ name stored in the dict makes the lookup raise: the model's digest
+                # writes null for any failure too.
+                try:
+                    v = getattr(o, nm, None)
+                except ValueError:
+                    v = None
                 attrs.append(None if v is None else self.E(v))
             if t:
                 d = o.__dict__
@@ -1783,6 +1859,11 @@ class Runner:
             delattr(o, P[op[2]])
         elif name == "i_get":
             return self.E(getattr(o, P[op[2]]))
+        elif name == "i_vals":
+            r = ti.get_object_dict_values(o)
+            if r is None:
+                return None
+            return [None if type(x) is str and x == "<NULL>" else self.E(x) for x in r]
         elif name == "i_dict":
             o.__dict__
             self.touched[n] = True

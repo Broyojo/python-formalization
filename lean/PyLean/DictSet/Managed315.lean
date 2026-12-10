@@ -221,7 +221,7 @@ def genericGetDict315 (home : DictHome) (malloc : Nat → Option (RawValuesBlock
 
 /-! ## Storing attributes -/
 
-/-- The inline array after the store of :7473-7487: the slot written (`values->values[ix] = value`);
+/-- The inline array after the store of :7469-7487: the slot written (`values->values[ix] = value`);
 a value into a NULL slot appended to the insertion order (`_PyDictValues_AddToInsertionOrder`); a
 deletion removed from it (`delete_index_from_values`). -/
 def storedValues (values : Values V) (ix : Nat) (old value : Option V) : Values V :=
@@ -232,7 +232,7 @@ def storedValues (values : Values V) (ix : Nat) (old value : Option V) : Values 
     | none => v1.deleteIndex ix
     | some _ => v1
 
-/-- The attached dict's `ma_used` after the store (`STORE_USED`, :7478-7486): one more for a value
+/-- The attached dict's `ma_used` after the store (`STORE_USED`, :7471-7484): one more for a value
 into a NULL slot, one less for a deletion. -/
 def usedAfter (old value : Option V) (used : Nat) : Nat :=
   match old with
@@ -271,7 +271,7 @@ def dictSetItemLockHeld315 (isAny : Bool) (name : K) (value : Option V) : DM K V
       | (.ok hash, mp') => dictDelItemKnownHashChecked P true name hash mp'
     | some v => setitemLockHeld P name v mp
 
-/-- The `AttributeError` of :7457-7464: `"'%.100s' object has no attribute '%U'"`, the type name cut
+/-- The `AttributeError` of :7454-7459: `"'%.100s' object has no attribute '%U'"`, the type name cut
 to 100 characters; `'%U'` of the exact `str` name is its `repr` for a name with no quote or
 backslash (`KeyOps` has no other text of a key). `_PyObject_SetAttributeErrorContext` then sets the
 exception's `name` and `obj` (`Objects/object.c:1283-1308`): it is a fresh `AttributeError` with
@@ -280,7 +280,7 @@ for them. -/
 def noAttrError (tpName : String) (name : K) : PyExc :=
   attributeError s!"'{tpName.take 100}' object has no attribute {P.reprStr name}"
 
-/-- The tail of `store_instance_attr_lock_held` (:7455-7488), when the name has index `ix` in the
+/-- The tail of `store_instance_attr_lock_held` (:7453-7488), when the name has index `ix` in the
 shared keys. `values` is the inline array, the attached dict's own when it is the inline one.
 Deleting a NULL slot is `AttributeError`; otherwise the slot is written, a value into a NULL slot is
 added to the insertion order and counted in the dict's `ma_used`, and a deletion is removed from the
@@ -297,11 +297,13 @@ def storeAtIndex315 (tpName : String) (name : K) (value : Option V) (ix : Nat) :
 (`unicode_get_hash`, else `PyUnicode_Type.tp_hash`, which cannot fail: `hashUnicodeKey`) and put in
 the shared keys (`insert_split_key`, which may add it); any other name, or full keys, gives
 `DKIX_EMPTY`. Then with `DKIX_EMPTY`: with no dict, one is made from the inline values but published
-only if `_PyDict_SetItem_LockHeld` on it succeeds (:7432-7446, its failure or the allocation's being
+only if `_PyDict_SetItem_LockHeld` on it succeeds (:7432-7444, its failure or the allocation's being
 the answer); with a dict, the store goes to it. Otherwise the slot at the index. The unpublished dict
 of a failed store is dropped with whatever the store did to it: no reference to it exists for a
 `__hash__` or `__eq__` to reach, and a failing `_PyDict_SetItem_LockHeld` fails before it writes a
-value. -/
+value. Scope: the name's `__hash__` and `__eq__` (`P`) may raise, but act on that dict only; a
+callback that re-enters the instance itself (for example materializing `obj.__dict__` before :7442
+publishes this dict) is not expressible here (open entry `dict-store-instance-attr-reentry`). -/
 def storeInstanceAttr315 (cached : K → Option Int) (alloc : Py Unit) (tpName : String) (name : K)
     (value : Option V) : IM K V Unit := fun s =>
   let r : Py (Int × ObjSt K V) :=

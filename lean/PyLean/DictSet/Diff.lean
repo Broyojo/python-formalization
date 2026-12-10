@@ -1444,6 +1444,18 @@ def stepInst (st : St) (name : String) (a : Array Json) : Except String (Option 
     | .ok (some v) => return some (okJ (enc v), st')
     | .ok none => return some (errJ (attributeError s!"'C' object has no attribute {nm.reprStr}"), st')
     | .error e => return some (errJ e, st')
+  | "i_vals" =>
+    -- `_testinternalcapi.get_object_dict_values(o)` (`Modules/_testinternalcapi.c:2099-2129`):
+    -- `None` when the inline values are not valid, else `values->values[i]` for every
+    -- `i < dk_nentries` of the class's keys, NULL as `"<NULL>"` (`null` here).
+    let s := objSt st n
+    let v := s.inst.values
+    if !v.valid then return some (okJ Json.null, st)
+    let items := (List.range s.keys.nentries).map fun i =>
+      match v.get i with
+      | some x => enc x
+      | none => Json.null
+    return some (okJ (Json.arr items.toArray), st)
   | "i_dict" =>
     return some (resJ (fun _ => Json.null) (withI (touch st) n ensureDict315))
   | "i_state" =>
@@ -1523,7 +1535,13 @@ def stepFn (st : St) (name : String) (a : Array Json) : Except String (Option (J
     let nm ← k 1
     let miss := errJ (attributeError s!"'function' object has no attribute {nm.reprStr}")
     match slot with
-    | none => return some (miss, st)
+    | none =>
+      -- The test's digest reads `f.__dict__` after every operation, so in CPython the slot already
+      -- holds an empty dict, which `getattr` looks the name up in (hashing it); the model's digest
+      -- does not make one. Same answer, an error from the name's `__hash__` included.
+      match pyDictGetItemRef P true nm ({} : DD) with
+      | (.error e, _) => return some (errJ e, st)
+      | _ => return some (miss, st)
     | some d =>
       let (r, d') := pyDictGetItemRef P true nm d
       let st' := { st with fslot := some (some d') }
@@ -1668,7 +1686,25 @@ def run (fn : String) (j : Json) : Except String Json := do
     return okJ (Json.arr (← runOps st))
   | "instances" =>
     let names ← (← arrOf (← field j "names")).mapM (obj st)
+    -- The class `C`: `type("C", (), {"__static_attributes__": attrs})` when the case has
+    -- `static` (a list, not a tuple, when `staticList`), else no such attribute. Its shared keys are
+    -- `_PyDict_NewKeysForClass`'s; every pool `str` has its hash cached except the `nocache` ones.
+    let attrs : Option (List DObj) ← match j.getObjVal? "static" with
+      | .ok (.arr a) =>
+        if (j.getObjValAs? Bool "staticList").toOption.getD false then pure none
+        else pure (some (← a.toList.mapM (obj st)))
+      | _ => pure none
+    let nocache : List Nat := (j.getObjValAs? (List Nat) "nocache").toOption.getD []
+    let cached : DObj → Option Int := fun k =>
+      if nocache.contains k.uid then none
+      else match DObj.hash k with
+        | .ok h => some h
+        | .error _ => none
+    let keys ← match dictNewKeysForClass315 dProto true cached attrs with
+      | .ok (some k) => pure k
+      | _ => throw "_PyDict_NewKeysForClass"
     let st := { st with
+      keys
       names
       insts := #[none, none, none]
       touched := #[false, false, false]

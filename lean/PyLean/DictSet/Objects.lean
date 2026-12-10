@@ -64,6 +64,10 @@ def Atom.decider (a b : Atom) : Option Atom :=
   if a.special then some a
   else if b.special then
     if b.rk && (a.tname == "KRep" || a.tname == "KH" || a.tname.endsWith ".KH") then none
+    -- `SEQ` (a `str` subclass whose `__eq__` raises) runs first only against an exact `str`, of
+    -- which it is a strict subclass; another `str` subclass on the left (`S`, `SHT`, `SHV`, which
+    -- keep `str.__eq__`) answers by value without `NotImplemented`.
+    else if b.isStrLike && a.isStrLike && !a.isStr then none
     else some b
   else none
 

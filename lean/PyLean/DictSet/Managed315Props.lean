@@ -222,6 +222,153 @@ theorem newKeysLoop_null_crash (cached : K → Option Int) (pre : List K) (a : K
       | some h => exact absurd ⟨hs, by simp [hcb]⟩ (hpre b List.mem_cons_self)
     · simp [newKeysForClassLoop, hs, hr]
 
+/-- An attribute `_PyDict_NewKeysForClass` puts in the keys, as a test: an exact `str` with its hash
+cached. -/
+def eligB (P : Proto K (PyDict K V)) (cached : K → Option Int) (a : K) : Bool :=
+  P.isStr a && (cached a).isSome
+
+/-- The shared-key entry of attribute `a`: the key, its hash, no value. -/
+def entOf (hf : K → Int) (a : K) : Option (Ent K Unit) := some ⟨a, hf a, ()⟩
+
+omit [DecidableEq K] in
+/-- The keys `_PyDict_NewKeysForClass` should end with, as a list operation on
+`__static_attributes__` that knows nothing of the table: walking the attributes in order, one that
+qualifies (`elig`) and is not already kept (under `eqv`) is kept while fewer than
+`SHARED_KEYS_MAX_SIZE` are; the first one that qualifies, is new, and does not fit ends the walk. -/
+def staticKeyList (eqv : K → K → Bool) (elig : K → Bool) : List K → List K → List K
+  | acc, [] => acc
+  | acc, a :: rest =>
+    if elig a then
+      if acc.any (fun b => eqv b a) then staticKeyList eqv elig acc rest
+      else if acc.length < SHARED_KEYS_MAX_SIZE then staticKeyList eqv elig (acc ++ [a]) rest
+      else acc
+    else staticKeyList eqv elig acc rest
+
+omit [DecidableEq K] in
+theorem holds_entOf {k : Keys K Unit} {acc : List K} (hk : k.entries = acc.map (entOf hf)) (a : K) :
+    Holds eqv k a ↔ acc.any (fun b => eqv b a) = true := by
+  constructor
+  · rintro ⟨ix, e, he, heq⟩
+    simp only [Keys.entry, hk, List.getElem?_map] at he
+    cases hb : acc[ix]? with
+    | none => simp [hb] at he
+    | some b =>
+      simp only [hb, Option.map_some, entOf, Option.join_some, Option.some.injEq] at he
+      subst he
+      exact List.any_eq_true.mpr ⟨b, List.mem_of_getElem? hb, heq⟩
+  · intro h
+    obtain ⟨b, hb, heq⟩ := List.any_eq_true.mp h
+    obtain ⟨ix, hix⟩ := List.getElem?_of_mem hb
+    exact ⟨ix, ⟨b, hf b, ()⟩, by simp [Keys.entry, hk, List.getElem?_map, hix, entOf], heq⟩
+
+/-- `insert_split_key` on well-formed shared keys, for an exact `str` with its true hash, case by
+case: a key already there is its index with the keys unchanged; a new key with no room is
+`DKIX_EMPTY` with the keys unchanged; a new key with room is appended at `dk_nentries`, one fewer
+usable. -/
+theorem insertSplitKey_exact (H : Honest P hf eqv) {k : Keys K Unit} (w : SharedOK hf eqv P.isStr k)
+    (a : K) (hs : P.isStr a = true) :
+    (Holds eqv k a → ∃ ix, insertSplitKey P k a (hf a) = .ok (ix, k) ∧ (ix == DKIX_EMPTY) = false) ∧
+    (¬ Holds eqv k a → k.usable ≤ 0 → insertSplitKey P k a (hf a) = .ok (DKIX_EMPTY, k)) ∧
+    (¬ Holds eqv k a → 0 < k.usable → ∃ k', insertSplitKey P k a (hf a) = .ok ((k.nentries : Int), k') ∧
+      k'.entries = k.entries ++ [entOf hf a] ∧ k'.usable = k.usable - 1 ∧
+      k'.log2Size = k.log2Size ∧ k'.kind = k.kind ∧ SharedOK hf eqv P.isStr k') := by
+  refine ⟨fun ⟨jx, e, he, heq⟩ => ?_, fun hn hus => ?_, fun hn hpos => ?_⟩
+  · have hl := lookupUnicode_found H k w.core w.kind a hs jx e he heq
+    have h1 : ((jx : Int) == DKIX_EMPTY) = false := by simp [DKIX_EMPTY]
+    exact ⟨jx, by simp [insertSplitKey, hl, h1], h1⟩
+  · have hno : ∀ ix e, k.entry ix = some e → eqv e.key a = false := by
+      intro ix e he
+      cases h : eqv e.key a with
+      | false => rfl
+      | true => exact absurd ⟨ix, e, he, h⟩ hn
+    have hl := lookupUnicode_missing H k w.core w.kind a hs hno
+    have h1 : decide (k.usable > 0) = false := by simp; omega
+    simp [insertSplitKey, hl, h1]
+  · have hno : ∀ ix e, k.entry ix = some e → eqv e.key a = false := by
+      intro ix e he
+      cases h : eqv e.key a with
+      | false => rfl
+      | true => exact absurd ⟨ix, e, he, h⟩ hn
+    have hl := lookupUnicode_missing H k w.core w.kind a hs hno
+    obtain ⟨k2, h1, _, hkind, _, hu2, _, hlog, _, _⟩ :=
+      appendEntry_core H k w.core hpos a () hno (fun _ => hs)
+    have h2 : decide (k.usable > 0) = true := by simp; omega
+    have hr : insertSplitKey P k a (hf a) = .ok ((k.nentries : Int), k2) := by
+      simp [insertSplitKey, hl, h2, h1]
+    exact ⟨k2, hr, appendEntry_entries h1, hu2, hlog, hkind, sharedOK_insert H w a hs _ hr⟩
+
+/-- The loop of `_PyDict_NewKeysForClass` keeps exactly `staticKeyList`, and the usable count is
+what is left of `SHARED_KEYS_MAX_SIZE`. -/
+theorem newKeysLoop_exact (H : Honest P hf eqv) (cached : K → Option Int)
+    (hc : ∀ a h, cached a = some h → h = hf a) :
+    ∀ (items acc : List K) (k : Keys K Unit), SharedOK hf eqv P.isStr k →
+      k.entries = acc.map (entOf hf) → k.usable + (acc.length : Int) = SHARED_KEYS_MAX_SIZE →
+      ∃ k', newKeysForClassLoop P cached items (some k) = .ok (some k') ∧
+        k'.entries = (staticKeyList eqv (eligB P cached) acc items).map (entOf hf) ∧
+        k'.usable + ((staticKeyList eqv (eligB P cached) acc items).length : Int) = SHARED_KEYS_MAX_SIZE ∧
+        k'.log2Size = k.log2Size ∧ k'.kind = k.kind := by
+  intro items
+  induction items with
+  | nil =>
+    intro acc k _ he hu
+    exact ⟨k, rfl, he, hu, rfl, rfl⟩
+  | cons a rest ih =>
+    intro acc k w he hu
+    by_cases hs : P.isStr a = true
+    · cases hca : cached a with
+      | none =>
+        have hsp : staticKeyList eqv (eligB P cached) acc (a :: rest) =
+            staticKeyList eqv (eligB P cached) acc rest := by
+          simp [staticKeyList, eligB, hca]
+        obtain ⟨k', hr, h1, h2, h3, h4⟩ := ih acc k w he hu
+        exact ⟨k', by simp [newKeysForClassLoop, hs, hca, hr], hsp ▸ h1, hsp ▸ h2, h3, h4⟩
+      | some h =>
+        have hh : h = hf a := hc a h hca
+        subst hh
+        have hel : eligB P cached a = true := by simp [eligB, hs, hca]
+        obtain ⟨hfound, hfull, hadd⟩ := insertSplitKey_exact H w a hs
+        by_cases hho : Holds eqv k a
+        · obtain ⟨ix, hi, hix⟩ := hfound hho
+          have hany := (holds_entOf he a).mp hho
+          have hsp : staticKeyList eqv (eligB P cached) acc (a :: rest) =
+              staticKeyList eqv (eligB P cached) acc rest := by
+            simp [staticKeyList, hel, hany]
+          obtain ⟨k', hr, h1, h2, h3, h4⟩ := ih acc k w he hu
+          exact ⟨k', by simp [newKeysForClassLoop, hs, hca, hi, hix, hr], hsp ▸ h1, hsp ▸ h2, h3, h4⟩
+        · have hany : acc.any (fun b => eqv b a) = false := by
+            cases hq : acc.any (fun b => eqv b a) with
+            | false => rfl
+            | true => exact absurd ((holds_entOf he a).mpr hq) hho
+          by_cases hus : k.usable ≤ 0
+          · have hi := hfull hho hus
+            have hlen : ¬ acc.length < SHARED_KEYS_MAX_SIZE := by
+              simp only [SHARED_KEYS_MAX_SIZE] at hu ⊢
+              omega
+            have hsp : staticKeyList eqv (eligB P cached) acc (a :: rest) = acc := by
+              simp only [staticKeyList, hel, hany, if_true, Bool.false_eq_true, if_false, hlen]
+            refine ⟨k, by simp [newKeysForClassLoop, hs, hca, hi], ?_, ?_, rfl, rfl⟩
+            · rw [hsp]; exact he
+            · rw [hsp]; exact hu
+          · obtain ⟨k1, hi, he1, hu1, hl1, hk1, w1⟩ := hadd hho (by omega)
+            have hlen : acc.length < SHARED_KEYS_MAX_SIZE := by
+              simp only [SHARED_KEYS_MAX_SIZE] at hu ⊢
+              omega
+            have hsp : staticKeyList eqv (eligB P cached) acc (a :: rest) =
+                staticKeyList eqv (eligB P cached) (acc ++ [a]) rest := by
+              simp only [staticKeyList, hel, hany, if_true, Bool.false_eq_true, if_false, hlen]
+            have hne : ((k.nentries : Int) == DKIX_EMPTY) = false := by simp [DKIX_EMPTY]
+            obtain ⟨k', hr, h1, h2, h3, h4⟩ := ih (acc ++ [a]) k1 w1
+              (by rw [he1, he]; simp)
+              (by rw [hu1]; simp only [List.length_append, List.length_singleton]; push_cast; omega)
+            refine ⟨k', by simp [newKeysForClassLoop, hs, hca, hi, hne, hr], hsp ▸ h1, hsp ▸ h2,
+              h3.trans hl1, h4.trans hk1⟩
+    · have hs' : P.isStr a = false := by simpa using hs
+      have hsp : staticKeyList eqv (eligB P cached) acc (a :: rest) =
+          staticKeyList eqv (eligB P cached) acc rest := by
+        simp [staticKeyList, eligB, hs']
+      obtain ⟨k', hr, h1, h2, h3, h4⟩ := ih acc k w he hu
+      exact ⟨k', by simp [newKeysForClassLoop, hs', hr], hsp ▸ h1, hsp ▸ h2, h3, h4⟩
+
 end NewKeys
 
 /-- `_PyDict_NewKeysForClass`, for every key protocol, hash cache and `__static_attributes__`. When
@@ -231,7 +378,13 @@ When it succeeds, for an honest protocol whose cached hashes are the hashes: the
 fit for `new_dict_with_shared_keys` (`SharedOK`: well placed, split, no holes, within
 `USABLE_FRACTION`); every entry is one of the attributes that are exact `str` with a cached hash (no
 other attribute is added); and every such attribute is in the keys unless they are full
-(`dk_usable <= 0`, `insert_split_key` answering `DKIX_EMPTY` and the loop stopping). Source: the
+(`dk_usable <= 0`, `insert_split_key` answering `DKIX_EMPTY` and the loop stopping). Exactly: the
+entries are `staticKeyList` of the attributes (each qualifying attribute not already kept, in tuple
+order, with its hash, until `SHARED_KEYS_MAX_SIZE` are kept and a new one does not fit), `dk_usable`
+is `SHARED_KEYS_MAX_SIZE` minus their number (the `SHARED_KEYS_MAX_SIZE` set at :7241, one less per
+key `insert_split_key` adds), and the table has `2**NEXT_LOG2_SHARED_KEYS_MAX_SIZE` slots (:7234).
+Difftested through `_testinternalcapi.get_object_dict_values` (the keys' order and count) and the
+number of attributes the first instance takes inline. Source: the
 comment at :7229-7230 ("Returns NULL if cannot allocate a new PyDictKeysObject, but does not set an
 error") and `__static_attributes__` (Doc/reference/datamodel.rst: "A tuple containing names of
 attributes of this class which are assigned through self.X from any function in its body"). -/
@@ -244,7 +397,11 @@ def NewKeysForClassSpec : Prop :=
     (Honest P hf eqv → (∀ a h, cached a = some h → h = hf a) →
       ∃ k, dictNewKeysForClass315 P true cached attrs = .ok (some k) ∧ SharedOK hf eqv P.isStr k ∧
         (∀ ix e, k.entry ix = some e → ∃ items, attrs = some items ∧ ∃ a ∈ items, Eligible P cached a ∧ e.key = a) ∧
-        (∀ items, attrs = some items → ∀ a ∈ items, Eligible P cached a → Holds eqv k a ∨ k.usable ≤ 0))
+        (∀ items, attrs = some items → ∀ a ∈ items, Eligible P cached a → Holds eqv k a ∨ k.usable ≤ 0) ∧
+        k.entries = (staticKeyList eqv (eligB P cached) [] (attrs.getD [])).map (entOf hf) ∧
+        k.usable + ((staticKeyList eqv (eligB P cached) [] (attrs.getD [])).length : Int) =
+          SHARED_KEYS_MAX_SIZE ∧
+        k.log2Size = NEXT_LOG2_SHARED_KEYS_MAX_SIZE)
 
 theorem newClassKeys0_eq {K : Type} : (newClassKeys0 : Keys K Unit) = sharedKeys0 K := rfl
 
@@ -259,10 +416,19 @@ theorem newKeysForClassSpec_proven : NewKeysForClassSpec := by
       simp [newClassKeys0, Keys.entry, newKeysObject] at h
     cases attrs with
     | none =>
-      exact ⟨_, rfl, w0, fun ix e he => (hnone ix e he).elim, fun items h => by cases h⟩
+      exact ⟨_, rfl, w0, fun ix e he => (hnone ix e he).elim, fun items h => (by cases h), rfl, rfl, rfl⟩
     | some items =>
       obtain ⟨k', hr, w', _, hent, hall⟩ := newKeysLoop_ok H cached hc items _ w0
-      refine ⟨k', by simp [dictNewKeysForClass315, hr], w', fun ix e he => ?_, fun items' h => ?_⟩
+      obtain ⟨k'', hr', he'', hu'', hl'', _⟩ := newKeysLoop_exact H cached hc items [] _ w0
+        (by simp [newClassKeys0, newKeysObject]) (by simp [newClassKeys0])
+      have hk : k'' = k' := by
+        rw [hr] at hr'
+        injection hr' with hr'
+        injection hr' with hr'
+        exact hr'.symm
+      subst hk
+      refine ⟨k'', by simp [dictNewKeysForClass315, hr], w', fun ix e he => ?_, fun items' h => ?_,
+        he'', hu'', hl''⟩
       · rcases hent ix e he with h | h
         · exact (hnone ix e h).elim
         · exact ⟨items, rfl, h⟩
@@ -529,7 +695,11 @@ before hashing. On a dict, storing is `PyDict_SetItem` and deleting is `PyDict_D
 well-formed split dict (an instance `__dict__`) a store does what `assocSet` does (or `MemoryError`
 on a table too big to grow), and a deletion `assocDel`, a missing key raising `KeyError` with the dict
 unchanged. `_PyObjectDict_SetItem` makes the slot's dict first (`ensure_nonmanaged_dict`, whose
-failure is the answer, the slot left NULL) and stores into it, keeping it in the slot. -/
+failure is the answer, the slot left NULL) and stores into it, keeping it in the slot. With the slot
+empty and no cached keys (a function object's first `setattr`), for an honest protocol: the new dict
+(`PyDict_New()`, the next identity) is published and holds exactly the item, `f.x = v` giving
+`f.__dict__ == {x: v}`; a deletion raises `KeyError` (which `delattr` turns into `AttributeError`)
+and leaves the new, empty dict in the slot. -/
 def SetItemLockHeldSpec : Prop :=
   ∀ (K V : Type) [DecidableEq K] (P : Proto K (PyDict K V)) (name : K) (value : Option V)
     (mp : PyDict K V),
@@ -551,7 +721,56 @@ def SetItemLockHeldSpec : Prop :=
     (∀ (malloc : Nat → Option (RawValuesBlock V)) (alloc : Py Unit) (id : Nat) (cached : Option (Keys K Unit)),
       (∀ d, objectDictSetItem315 P malloc alloc id cached (some d) name value =
         ((dictSetItemLockHeld315 P true name value d).1, some (dictSetItemLockHeld315 P true name value d).2)) ∧
-      (∀ e, alloc = .error e → objectDictSetItem315 P malloc alloc id none none name value = (.error e, none)))
+      (∀ e, alloc = .error e → objectDictSetItem315 P malloc alloc id none none name value = (.error e, none))) ∧
+    (∀ (hf : K → Int) (eqv : K → K → Bool), Honest P hf eqv →
+      ∀ (malloc : Nat → Option (RawValuesBlock V)) (id : Nat),
+        (∀ v, value = some v → ∃ d', objectDictSetItem315 P malloc (.ok ()) id none none name value =
+          (.ok (), some d') ∧ d'.ident = id ∧ dictAssoc d' = [(name, v)]) ∧
+        (value = none → ∃ d', objectDictSetItem315 P malloc (.ok ()) id none none name value =
+          (.error (keyErr P name), some d') ∧ d'.ident = id ∧ dictAssoc d' = []))
+
+/-- `_PyDict_SetItem_LockHeld` deleting from a dict is `PyDict_DelItem`. -/
+theorem setItemLockHeld_del {K V : Type} [DecidableEq K] (P : Proto K (PyDict K V)) (name : K)
+    (mp : PyDict K V) (hf : mp.frozen = false) :
+    dictSetItemLockHeld315 P true name none mp = dictDelItemChecked P true name mp := by
+  simp only [dictSetItemLockHeld315, hf, dictDelItemChecked, hashKey]
+  simp
+  cases P.hash name <;> rfl
+
+/-- `_PyObjectDict_SetItem` with the slot empty and no cached keys (a function object's first
+`setattr`/`delattr`): the dict `ensure_nonmanaged_dict` publishes is `PyDict_New()`, and the store
+goes into it. -/
+theorem objectDictSetItem_fresh {K V : Type} [DecidableEq K] (P : Proto K (PyDict K V)) (hf : K → Int)
+    (eqv : K → K → Bool) (H : Honest P hf eqv) (malloc : Nat → Option (RawValuesBlock V)) (id : Nat)
+    (name : K) (value : Option V) :
+    (∀ v, value = some v → ∃ d', objectDictSetItem315 P malloc (.ok ()) id none none name value =
+      (.ok (), some d') ∧ d'.ident = id ∧ dictAssoc d' = [(name, v)]) ∧
+    (value = none → ∃ d', objectDictSetItem315 P malloc (.ok ()) id none none name value =
+      (.error (keyErr P name), some d') ∧ d'.ident = id ∧ dictAssoc d' = []) := by
+  let d0 : PyDict K V := { ident := id, nextId := 1 }
+  have hobj : ∀ val, objectDictSetItem315 P malloc (.ok ()) id none none name val =
+      ((dictSetItemLockHeld315 P true name val d0).1, some (dictSetItemLockHeld315 P true name val d0).2) := by
+    intro val
+    simp only [objectDictSetItem315, ensureNonmanagedDict315, pyDictNew, newDict, newDictImpl, allocId]
+    rfl
+  have ha0 : dictAssoc d0 = [] := by simp [d0, dictAssoc, Keys.items, liveEntries, emptyKeys]
+  refine ⟨fun v hv => ?_, fun hv => ?_⟩
+  · subst hv
+    have hs : dictSetItemLockHeld315 P true name (some v) d0 = insertToEmptyDict P name (hf name) v d0 := by
+      simp [dictSetItemLockHeld315, setitemLockHeld, dictSetItem, H.hash_ok, H.hash_quiet, d0,
+        Body.isEmptyKeys, Body.log2Size, emptyKeys]
+    rw [hobj, hs]
+    refine ⟨_, rfl, rfl, ?_⟩
+    simp [insertToEmptyDict, dictAssoc, Keys.items, liveEntries, Keys.setIndex]
+  · subst hv
+    rw [hobj, setItemLockHeld_del P name d0 rfl]
+    rcases delItemRefines_proven K V P hf eqv H d0 (dictInv_new hf eqv P.isStr id 1) name with
+      ⟨hfz, _⟩ | ⟨_, ⟨_, herr⟩ | ⟨hany, _⟩⟩
+    · simp [d0] at hfz
+    · rw [herr]
+      exact ⟨d0, rfl, rfl, ha0⟩
+    · rw [ha0] at hany
+      simp at hany
 
 theorem setItemLockHeldSpec_proven : SetItemLockHeldSpec := by
   intro K V _ P name value mp
@@ -566,7 +785,8 @@ theorem setItemLockHeldSpec_proven : SetItemLockHeldSpec := by
     cases P.hash name <;> rfl
   refine ⟨by simp [dictSetItemLockHeld315], fun hf => ⟨by simp [dictSetItemLockHeld315, hf],
     fun v => by simp [dictSetItemLockHeld315, hf]⟩, hset, hdel, fun hf eqv H hd hfz => ?_,
-    fun malloc alloc id cached => ⟨fun d => ?_, fun e he => ?_⟩⟩
+    fun malloc alloc id cached => ⟨fun d => ?_, fun e he => ?_⟩,
+    fun hf eqv H malloc id => objectDictSetItem_fresh P hf eqv H malloc id name value⟩
   · refine ⟨fun v => ?_, ?_⟩
     · obtain ⟨_, hs, _⟩ := splitRefines_proven K V P hf eqv H mp hd name v
       rw [hset true v]
@@ -666,6 +886,91 @@ theorem storeAtIndex_ok (tpName : String) (name : K) (value : Option V) (ix : Na
   rw [this]
   exact Values.get_set_self _ ix value hlt
 
+/-- The inline store at index `ix` that succeeds, in full: the keys untouched, the inline array the
+one `storedValues` describes (the slot, the insertion order), and the attached dict's `ma_used`
+updated by `usedAfter`, when the dict is the one on the inline values (the assert at :7403). -/
+theorem storeAtIndex_full (tpName : String) (name : K) (value : Option V) (ix : Nat) (s : ObjSt K V)
+    (hemb : s.inst.values.embedded = true) (hdict : ∀ d, s.inst.dict = some d → isInlineDict d = true)
+    (hne : s.inst.values.get ix ≠ none ∨ value ≠ none) :
+    ∃ s', storeAtIndex315 P tpName name value ix s = (.ok (), s') ∧ s'.keys = s.keys ∧
+      s'.inst.values = storedValues s.inst.values ix (s.inst.values.get ix) value ∧
+      s'.inst.dict.map (·.used) =
+        s.inst.dict.map (fun d => usedAfter (s.inst.values.get ix) value d.used) := by
+  have hres : storeAtIndex315 P tpName name value ix s = (.ok (),
+      { s with inst := (s.inst.withValues (storedValues s.inst.values ix (s.inst.values.get ix) value)
+                         (usedAfter (s.inst.values.get ix) value)) }) := by
+    unfold storeAtIndex315
+    dsimp only
+    cases hold : s.inst.values.get ix with
+    | none =>
+      cases value with
+      | none => simp [hold] at hne
+      | some y => rfl
+    | some x => cases value <;> rfl
+  obtain ⟨_, _, h3⟩ := storedValues_props s.inst.values ix (s.inst.values.get ix) value
+  refine ⟨_, hres, rfl, withValues_values _ _ _ (h3.trans hemb), ?_⟩
+  simp only [Inst.withValues]
+  cases hd : s.inst.dict with
+  | none => rfl
+  | some d =>
+    have hi := hdict d hd
+    cases hb : d.body with
+    | combined _ => simp [isInlineDict, hb] at hi
+    | split k v => simp [hb]
+
+omit [DecidableEq K] in
+theorem storedValues_get (values : Values V) (ix : Nat) (old value : Option V) (i : Nat) :
+    (storedValues values ix old value).get i = (values.set ix value).get i := by
+  obtain ⟨h1, _, _⟩ := storedValues_props values ix old value
+  unfold Values.get
+  rw [h1]
+
+omit [DecidableEq K] in
+theorem refreshKeys_frozen (k : Keys K Unit) (d : PyDict K V) : (refreshKeys k d).frozen = d.frozen := by
+  unfold refreshKeys
+  split <;> rfl
+
+/-- `_PyDict_SetItem_LockHeld` on a dict when the name's `__hash__` raises: the store and the
+deletion both fail with `dict_unhashable_type`'s exception, in the state `__hash__` left. -/
+theorem setItemLockHeld_hash_err (name : K) (value : Option V) (mp : PyDict K V) (e : PyExc)
+    (hfz : mp.frozen = false) (hh : P.hash name = .error e) :
+    dictSetItemLockHeld315 P true name value mp =
+      (.error (dictUnhashableType P (P.hashEff name mp).frozen name e), P.hashEff name mp) := by
+  cases value with
+  | none => simp [dictSetItemLockHeld315, hfz, hashKey, hh]
+  | some v => simp [dictSetItemLockHeld315, hfz, setitemLockHeld, dictSetItem, hh]
+
+/-- `_PyDict_SetItem_LockHeld` on a split dict, for a name that is not an exact `str`, when the
+lookup (the name's `__eq__` against a shared key of equal hash) raises: the store and the deletion
+both fail with that exception, in the state the lookup left. -/
+theorem setItemLockHeld_lookup_err (name : K) (value : Option V) (mp d1 : PyDict K V) (h : Int)
+    (e : PyExc) (hfz : mp.frozen = false) (hh : P.hash name = .ok h) (hq : P.hashEff name mp = mp)
+    (hstr : P.isStr name = false) (k : Keys K Unit) (v : Values V) (hb : mp.body = .split k v)
+    (hne : 0 < k.log2Size) (hl : dictLookup P name h mp = (.error e, d1)) :
+    dictSetItemLockHeld315 P true name value mp = (.error e, d1) := by
+  have hE : (Body.split k v : Body K V).isEmptyKeys = false := by
+    simp [Body.isEmptyKeys, Body.log2Size]
+    omega
+  cases value with
+  | none =>
+    simp [dictSetItemLockHeld315, hfz, hashKey, hh, hq, dictDelItemKnownHashChecked,
+      dictDelItemKnownHash, hl]
+  | some x =>
+    simp [dictSetItemLockHeld315, hfz, setitemLockHeld, dictSetItem, hh, hq, hE, insertDict, hb,
+      hstr, hl]
+
+omit [DecidableEq K] in
+theorem makeDict_ok {alloc : Py Unit} {id : Nat} {keys : Keys K Unit} {values : Values V}
+    {d : PyDict K V} (h : makeDictFromInstanceAttributes315 alloc id keys values = .ok d) :
+    d.frozen = false ∧ d.body = .split keys values := by
+  unfold makeDictFromInstanceAttributes315 newDict newDictImpl allocId at h
+  cases alloc with
+  | error e => simp at h
+  | ok u =>
+    simp at h
+    subst h
+    exact ⟨rfl, rfl⟩
+
 end Store
 
 /-- `store_instance_attr_lock_held`, `store_instance_attr_dict` and `_PyObject_StoreInstanceAttribute`
@@ -675,13 +980,26 @@ longer valid send the store to the dict (the attached one, or the one `PyObject_
 makes, whose failure is the answer); a dict not on the inline values gets `_PyDict_SetItem_LockHeld`;
 a name that is not an exact `str`, with no dict, goes into a dict made from the inline values, which
 is published only if that store succeeds (an allocation failure, or a failing store, is the answer
-and no dict is attached). For an honest protocol and an exact `str` name (cached hash being the hash),
+and no dict is attached). The name's `__hash__` and `__eq__` are callbacks that may raise (a `str`
+subclass, :7404 failing `PyUnicode_CheckExact`): when `__hash__` raises, the store and the deletion
+fail with `dict_unhashable_type`'s exception (a `TypeError` reworded "cannot use '<type>' as a dict
+key (...)"), and when the lookup in the dict (its `__eq__` against a shared key of equal hash) raises,
+with that exception; with no dict, nothing is published and the instance is unchanged. Scope: these
+callbacks act on the dict only (`Proto`), so a callback re-entering the instance itself is outside the
+model (registry entry `dict-store-instance-attr-reentry`, open).
+For an honest protocol and an exact `str` name (cached hash being the hash),
 on valid inline values with well-formed shared keys and at least
 `shared_keys_usable_size` slots (what `_PyObject_InitInlineValues` makes, `InitInlineSpec`), where
 the keys hold the name or have room for it: `setattr` succeeds and the inline values stay valid and
 then answer the value for that name (`_PyObject_TryGetInstanceAttribute`); and `delattr` of a name
 with no value (no slot filled under an equal key, and slots past the shared entries empty) raises
-`AttributeError("'<type>' object has no attribute '<name>'")`. -/
+`AttributeError("'<type>' object has no attribute '<name>'")` and changes no slot. And, when an
+attached dict is the one on the inline values (the assert at :7403), the name has one slot `j` in the
+keys, and a store that does not fail writes exactly that slot (every other slot unchanged, the value
+read back): a value into an empty slot is appended to the insertion order
+(`_PyDictValues_AddToInsertionOrder`, :7472) and adds one to the dict's `ma_used` (`STORE_USED`,
+:7475); overwriting keeps both; deleting a present attribute empties the slot, removes `j` from the
+order (`delete_index_from_values`, :7480) and takes one from `ma_used` (:7483). -/
 def StoreInstanceSpec : Prop :=
   ∀ (K V : Type) [DecidableEq K] (P : Proto K (PyDict K V)) (cached : K → Option Int)
     (malloc : Nat → Option (RawValuesBlock V)) (alloc : Py Unit) (tpName : String) (name : K)
@@ -705,6 +1023,24 @@ def StoreInstanceSpec : Prop :=
       (∀ d e d', makeDictFromInstanceAttributes315 alloc s.nextDict s.keys s.inst.values = .ok d →
         dictSetItemLockHeld315 P true name value d = (.error e, d') →
         storeInstanceAttr315 P cached alloc tpName name value s = (.error e, s))) ∧
+    (P.isStr name = false →
+      (∀ e, P.hash name = .error e →
+        (s.inst.dict = none → ∀ d0,
+          makeDictFromInstanceAttributes315 alloc s.nextDict s.keys s.inst.values = .ok d0 →
+          storeInstanceAttr315 P cached alloc tpName name value s =
+            (.error (dictUnhashableType P (P.hashEff name d0).frozen name e), s)) ∧
+        (∀ d, s.inst.dict = some d → d.frozen = false →
+          (storeInstanceAttr315 P cached alloc tpName name value s).1 =
+            .error (dictUnhashableType P (P.hashEff name (refreshKeys s.keys d)).frozen name e))) ∧
+      (∀ h e d1, P.hash name = .ok h → 0 < s.keys.log2Size →
+        (s.inst.dict = none → ∀ d0,
+          makeDictFromInstanceAttributes315 alloc s.nextDict s.keys s.inst.values = .ok d0 →
+          P.hashEff name d0 = d0 → dictLookup P name h d0 = (.error e, d1) →
+          storeInstanceAttr315 P cached alloc tpName name value s = (.error e, s)) ∧
+        (∀ d kd vd, s.inst.dict = some d → d.body = .split kd vd → d.frozen = false →
+          P.hashEff name (refreshKeys s.keys d) = refreshKeys s.keys d →
+          dictLookup P name h (refreshKeys s.keys d) = (.error e, d1) →
+          (storeInstanceAttr315 P cached alloc tpName name value s).1 = .error e))) ∧
     (∀ hf eqv, Honest P hf eqv → (∀ a h, cached a = some h → h = hf a ∧ h ≠ -1) →
       SharedOK hf eqv P.isStr s.keys → sharedKeysUsableSize s.keys ≤ s.inst.values.capacity →
       s.inst.values.valid = true → s.inst.values.embedded = true → P.isStr name = true →
@@ -714,12 +1050,47 @@ def StoreInstanceSpec : Prop :=
       ((∀ ix e, s.keys.entry ix = some e → eqv e.key name = true → s.inst.values.get ix = none) →
         (∀ j, s.keys.nentries ≤ j → s.inst.values.get j = none) →
         ∃ s', storeInstanceAttribute315 P cached malloc alloc tpName name none s =
-          (.error (noAttrError P tpName name), s')))
+          (.error (noAttrError P tpName name), s') ∧ s'.inst = s.inst) ∧
+      ((∀ d, s.inst.dict = some d → isInlineDict d = true) →
+        ∃ j, j < s.inst.values.capacity ∧
+          (Holds eqv s.keys name → ∃ e, s.keys.entry j = some e ∧ eqv e.key name = true) ∧
+          ∀ value, (s.inst.values.get j ≠ none ∨ value ≠ none) →
+            ∃ s', storeInstanceAttribute315 P cached malloc alloc tpName name value s = (.ok (), s') ∧
+              (∃ e, s'.keys.entry j = some e ∧ eqv e.key name = true) ∧
+              (Holds eqv s.keys name → s'.keys = s.keys) ∧
+              s'.inst.values.valid = true ∧
+              s'.inst.values.get j = value ∧
+              (∀ i, i ≠ j → s'.inst.values.get i = s.inst.values.get i) ∧
+              tryGetInstanceAttribute315 P cached s' name = .ok (some value) ∧
+              (s.inst.values.get j = none →
+                s'.inst.values.order = s.inst.values.order ++ [j] ∧
+                s'.inst.dict.map (·.used) = s.inst.dict.map (·.used + 1)) ∧
+              (s.inst.values.get j ≠ none → value ≠ none →
+                s'.inst.values.order = s.inst.values.order ∧
+                s'.inst.dict.map (·.used) = s.inst.dict.map (·.used)) ∧
+              (s.inst.values.get j ≠ none → value = none →
+                s'.inst.values.order = s.inst.values.order.erase j ∧
+                s'.inst.dict.map (·.used) = s.inst.dict.map (·.used - 1))))
 
 theorem storeInstanceSpec_proven : StoreInstanceSpec := by
   intro K V _ P cached malloc alloc tpName name value s
+  have hnostr : P.isStr name = false → s.inst.dict = none → ∀ d e d',
+      makeDictFromInstanceAttributes315 alloc s.nextDict s.keys s.inst.values = .ok d →
+      dictSetItemLockHeld315 P true name value d = (.error e, d') →
+      storeInstanceAttr315 P cached alloc tpName name value s = (.error e, s) := by
+    intro hs hd d e d' hm hst
+    simp only [storeInstanceAttr315, hs, hd, Bool.false_eq_true, ite_false, beq_self_eq_true, ite_true, hm, hst]
+  have hondict : P.isStr name = false → ∀ d, s.inst.dict = some d →
+      (storeInstanceAttr315 P cached alloc tpName name value s).1 =
+        (dictSetItemLockHeld315 P true name value (refreshKeys s.keys d)).1 := by
+    intro hs d hd
+    simp only [storeInstanceAttr315, hs, hd, Bool.false_eq_true, ite_false, beq_self_eq_true, ite_true,
+      onInstDict]
   refine ⟨fun hv d hd => ?_, fun hv hd => ?_, fun hv => ?_, fun d hd => ?_, fun d hd => ?_,
-    fun hs hd => ⟨fun e he => ?_, fun d e d' hm hst => ?_⟩, fun hf eqv H hc w hcap hv hemb hs hroom => ?_⟩
+    fun hs hd => ⟨fun e he => ?_, hnostr hs hd⟩,
+    fun hs => ⟨fun e hh => ⟨fun hd d0 hm => ?_, fun d hd hfz => ?_⟩,
+      fun h e d1 hh hlog => ⟨fun hd d0 hm hq hl => ?_, fun d kd vd hd hb hfz hq hl => ?_⟩⟩,
+    fun hf eqv H hc w hcap hv hemb hs hroom => ?_⟩
   · simp [storeInstanceAttribute315, hv, hd]
   · simp only [storeInstanceAttribute315, hv, hd, Bool.not_false, ite_true]
     rfl
@@ -728,7 +1099,16 @@ theorem storeInstanceSpec_proven : StoreInstanceSpec := by
   · simp [storeInstanceAttrDict315, hd]
   · simp [storeInstanceAttr315, hs, hd, makeDictFromInstanceAttributes315, newDict, newDictImpl, allocId, he,
       DKIX_EMPTY]
-  · simp only [storeInstanceAttr315, hs, hd, Bool.false_eq_true, ite_false, beq_self_eq_true, ite_true, hm, hst]
+  · exact hnostr hs hd d0 _ _ hm (setItemLockHeld_hash_err P name value d0 e (makeDict_ok hm).1 hh)
+  · rw [hondict hs d hd,
+      setItemLockHeld_hash_err P name value _ e (by rw [refreshKeys_frozen]; exact hfz) hh]
+  · obtain ⟨hfz, hb⟩ := makeDict_ok hm
+    exact hnostr hs hd d0 _ _ hm
+      (setItemLockHeld_lookup_err P name value d0 d1 h e hfz hh hq hs s.keys s.inst.values hb hlog hl)
+  · have hb' : (refreshKeys s.keys d).body = .split s.keys vd := by simp [refreshKeys, hb]
+    rw [hondict hs d hd,
+      setItemLockHeld_lookup_err P name value _ d1 h e (by rw [refreshKeys_frozen]; exact hfz) hh hq hs
+        s.keys vd hb' hlog hl]
   · have hhash : hashUnicodeKey P (cached name) name = .ok (hf name) := by
       cases hcn : cached name with
       | none => simp [hashUnicodeKey, H.hash_ok]
@@ -755,7 +1135,7 @@ theorem storeInstanceSpec_proven : StoreInstanceSpec := by
       have h2 : sharedKeysUsableSize k1 ≤ s.inst.values.capacity := hsize ▸ hcap
       simp only [sharedKeysUsableSize, Keys.nentries] at this h2
       omega
-    refine ⟨fun v => ?_, fun hab hhigh => ?_⟩
+    refine ⟨fun v => ?_, fun hab hhigh => ?_, fun hdict => ?_⟩
     · obtain ⟨s', hst, hk, hval, hget⟩ := storeAtIndex_ok P tpName name (some v) j { s with keys := k1 } hemb
         (Or.inr (by simp))
       refine ⟨s', by rw [hpre]; exact hst, by rw [hval]; exact hv, ?_⟩
@@ -769,9 +1149,66 @@ theorem storeInstanceSpec_proven : StoreInstanceSpec := by
         rcases hej with h | ⟨rfl, _⟩
         · exact hab j e h heq
         · exact hhigh _ (Nat.le_refl _)
-      refine ⟨{ s with keys := k1 }, ?_⟩
+      refine ⟨{ s with keys := k1 }, ?_, rfl⟩
       rw [hpre]
       simp [storeAtIndex315, hnone]
+    · have hk1 : Holds eqv s.keys name → k1 = s.keys := by
+        intro hho
+        obtain ⟨ix', hi', _⟩ := (insertSplitKey_exact H w name hs).1 hho
+        rw [hi] at hi'
+        simp only [Except.ok.injEq, Prod.mk.injEq] at hi'
+        exact hi'.2
+      refine ⟨j, hjcap, fun hho => ⟨e, by rw [← hk1 hho]; exact he, heq⟩, fun value hne => ?_⟩
+      obtain ⟨s', hst, hk, hval, hused⟩ := storeAtIndex_full P tpName name value j { s with keys := k1 }
+        hemb hdict hne
+      have hcore : Core hf eqv P.isStr s'.keys := by rw [hk]; exact w1.core
+      have hkind : s'.keys.kind = .split := by rw [hk]; exact w1.kind
+      have he' : s'.keys.entry j = some e := by rw [hk]; exact he
+      have hval' : s'.inst.values = storedValues s.inst.values j (s.inst.values.get j) value := hval
+      have hget : ∀ i, s'.inst.values.get i = (s.inst.values.set j value).get i := by
+        intro i
+        rw [hval', storedValues_get]
+      have hgj : s'.inst.values.get j = value := by
+        rw [hget]; exact Values.get_set_self _ j value hjcap
+      have hvalid : s'.inst.values.valid = true := by
+        rw [hval', (storedValues_props _ _ _ _).2.1]; exact hv
+      have hused' : s'.inst.dict.map (·.used) =
+          s.inst.dict.map (fun d => usedAfter (s.inst.values.get j) value d.used) := hused
+      refine ⟨s', by rw [hpre]; exact hst, ⟨e, he', heq⟩, fun hho => by rw [hk]; exact hk1 hho,
+        hvalid, hgj, fun i hij => by rw [hget]; exact Values.get_set_ne _ j i value hij, ?_,
+        fun hold => ?_, fun hold hvn => ?_, fun hold hvn => ?_⟩
+      · rw [(tryGetSpec_proven K V P cached s' name).2 hf eqv H hcore hkind hs (hc name)
+          hvalid |>.1 j e he' heq, hgj]
+      · refine ⟨by rw [hval', hold]; rfl, ?_⟩
+        rw [hused', hold]
+        cases s.inst.dict <;> rfl
+      · obtain ⟨x, hx⟩ := Option.ne_none_iff_exists'.mp hold
+        obtain ⟨y, hy⟩ := Option.ne_none_iff_exists'.mp hvn
+        subst hy
+        refine ⟨by rw [hval', hx]; rfl, ?_⟩
+        rw [hused', hx]
+        cases s.inst.dict <;> rfl
+      · obtain ⟨x, hx⟩ := Option.ne_none_iff_exists'.mp hold
+        subst hvn
+        refine ⟨by rw [hval', hx]; rfl, ?_⟩
+        rw [hused', hx]
+        cases s.inst.dict <;> rfl
+
+/-- A scope limit of the store, recorded as an open entry rather than proved. On the path for a name
+that is not an exact `str` (:7430-7444), `store_instance_attr_lock_held` makes a dict from the inline
+values, runs `_PyDict_SetItem_LockHeld` on it (the name's `__hash__`, and its `__eq__` against a shared
+key of equal hash), and only then publishes it in the managed dict pointer (:7442). Those callbacks
+are Python code and can reach the instance itself (for example by reading `obj.__dict__`, which
+materializes and publishes another dict on the same inline values). This proposition says the mirror
+can express that: some protocol, name and instance with no dict where a failing store leaves the
+instance changed. It does not hold of the model, whose `Proto` callbacks act on the dict being probed
+only (that dict is then dropped, `StoreInstanceSpec`), so re-entry into the instance is outside it.
+Expressing it needs callbacks with effects on `ObjSt`; what CPython then does was not investigated. -/
+def StoreInstanceReentry : Prop :=
+  ∃ (K V : Type) (_ : DecidableEq K) (P : Proto K (PyDict K V)) (cached : K → Option Int)
+    (alloc : Py Unit) (tpName : String) (name : K) (value : Option V) (s s' : ObjSt K V) (e : PyExc),
+    P.isStr name = false ∧ s.inst.dict = none ∧
+    storeInstanceAttr315 P cached alloc tpName name value s = (.error e, s') ∧ s'.inst ≠ s.inst
 
 /-! ## Replacing and clearing `__dict__` -/
 
