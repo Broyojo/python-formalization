@@ -32,6 +32,22 @@ import _testlimitedcapi as tl
 
 import common
 
+CAPI_GSW = ctypes.pythonapi._PyDict_GetItemStringWithError
+CAPI_GSW.restype = ctypes.c_void_p
+CAPI_GSW.argtypes = [ctypes.py_object, ctypes.c_char_p]
+CAPI_T2 = ctypes.pythonapi._PyDict_SetItem_Take2
+CAPI_T2.restype = ctypes.c_int
+CAPI_T2.argtypes = [ctypes.py_object, ctypes.py_object, ctypes.py_object]
+CAPI_T2KH = ctypes.pythonapi._PyDict_SetItem_Take2_KnownHash
+CAPI_T2KH.restype = ctypes.c_int
+CAPI_T2KH.argtypes = [ctypes.py_object, ctypes.py_object, ctypes.py_object, ctypes.c_ssize_t]
+CAPI_NP = ctypes.pythonapi._PyDict_NewPresized
+CAPI_NP.restype = ctypes.py_object
+CAPI_NP.argtypes = [ctypes.c_ssize_t]
+CAPI_DKH = ctypes.pythonapi._PyDict_DelItem_KnownHash
+CAPI_DKH.restype = ctypes.c_int
+CAPI_DKH.argtypes = [ctypes.py_object, ctypes.py_object, ctypes.c_ssize_t]
+
 
 def kwf(**kw):
     """`f(**a, **b)` is DICT_MERGE, which is `_PyDict_MergeUniq`: override 2 with a dupkey."""
@@ -709,6 +725,20 @@ def capi_op(rng, n, specs):
     """The entry points Python code cannot reach, on a dict, a frozendict or a list."""
     k = lambda: rng.randrange(n)
     t = rng.choice([0, 0, 1, 2, 2, -1])
+    if rng.random() < 0.15:
+        # _PyDict_GetItemStringWithError, _PyDict_SetItem_Take2(_KnownHash), _PyDict_DelItem_KnownHash
+        # through ctypes, with the key's hash or another.
+        key = k()
+        # An exact str in a unicode table keeps no hash of its own, so it gets its real one.
+        h = specs[key]["h"] if specs[key]["s"] or rng.random() < 0.7 else edge_hashes(rng)
+        strs = [s["u"] for s in specs if s["s"]]
+        return rng.choice([
+            ["c_gsw", t, rng.choice(strs) if strs and rng.random() < 0.9 else -1],
+            ["c_t2", t, key, k()],
+            ["c_t2kh", t, key, k(), h],
+            ["c_dkh", t, key, h],
+            ["c_presz", 0, rng.choice([-2 ** 63, -5, -1, 0, 1, 5, 6, 7, 10, 11, 21, 22, 42, 43, 87381,
+                                    87382, 10 ** 9, 2 ** 63 - 1, rng.randrange(100)])]])
     o = rng.random()
     if o < 0.20:
         return ["c_set", t, k(), k()]
@@ -1858,13 +1888,32 @@ class Runner:
         elif name == "c_get":
             got = []
             old = sys.unraisablehook
-            sys.unraisablehook = lambda u: got.append(u.exc_value)
+            sys.unraisablehook = lambda u: got.append((u.exc_value, u.err_msg))
             try:
                 r = tl.dict_getitem(d, P[op[2]])
             finally:
                 sys.unraisablehook = old
-            e = got[0] if got else None
-            return [E0(r), [type(e).__name__, str(e)] if e is not None else None]
+            e, m = got[0] if got else (None, None)
+            return [E0(r), [type(e).__name__, str(e), m] if e is not None else None]
+        elif name == "c_gsw":
+            key = P[op[2]].encode() if op[2] >= 0 else b"\xff"
+            r = CAPI_GSW(d, key)
+            return None if r is None else self.E(ctypes.cast(r, ctypes.py_object).value)
+        elif name in ("c_t2", "c_t2kh"):
+            # Both steal the key and the value; only a dict may be passed (no type test).
+            if not isinstance(d, dict):
+                return "skip"
+            key, value = P[op[2]], P[op[3]]
+            ctypes.pythonapi.Py_IncRef(ctypes.py_object(key))
+            ctypes.pythonapi.Py_IncRef(ctypes.py_object(value))
+            if name == "c_t2":
+                CAPI_T2(d, key, value)
+            else:
+                CAPI_T2KH(d, key, value, op[4])
+        elif name == "c_presz":
+            self.ds[2] = CAPI_NP(op[2])
+        elif name == "c_dkh":
+            CAPI_DKH(d, P[op[2]], op[3])
         elif name == "c_gete":
             return E0(tl.dict_getitemwitherror(d, P[op[2]]))
         elif name == "c_getr":

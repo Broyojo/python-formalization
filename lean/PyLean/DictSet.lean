@@ -37,6 +37,9 @@ import PyLean.DictSet.GetItemString315
 import PyLean.DictSet.DelItemIf315
 import PyLean.DictSet.StringApi315
 import PyLean.DictSet.KnownHash315
+import PyLean.DictSet.Api315
+import PyLean.DictSet.NewDict315
+import PyLean.DictSet.ViewNew315
 
 /-!
 `Objects/dictobject.c`, `Objects/setobject.c`, `Objects/odictobject.c`, CPython 3.15.2.
@@ -1026,6 +1029,56 @@ def entries : List Entry := [
     statement := "For an honest key protocol and a well-formed dict: d[key] = v stores as assocSet or raises MemoryError changing nothing when the table cannot grow; del d[key] deletes as assocDel or raises KeyError(key) changing nothing when the key is absent."
     source := "language reference: subscription assignment and deletion on a mapping; dictobject.c:3797-3803", status := .proven
     prop := ``StoreSubscriptRefines, thm := some ``storeSubscriptRefines_proven },
+  { id := "dict-getitem-api", pyFile := "Objects/dictobject.c", pyFns := ["PyDict_GetItem"]
+    statement := "For every key protocol: PyDict_GetItem on a non-dict is NULL with nothing reported; a failing __hash__ is NULL with its exception (not reworded) reported to sys.unraisablehook under the message 'Exception ignored in PyDict_GetItem(); consider using PyDict_GetItemRef() or PyDict_GetItemWithError()'; a failing lookup is NULL, reported under that message unless it matches KeyError; a good lookup gives its value, nothing reported. For an honest protocol and a well-formed dict, combined or split, it is the value held for the key, the dict unchanged."
+    source := "Doc/c-api/dict.rst PyDict_GetItem; dictobject.c:2389-2440; checked on 3.15.2 through _testlimitedcapi.dict_getitem (err_msg and exc_value of the hook)", status := .proven
+    prop := ``PyDictGetItemSpec, thm := some ``pyDictGetItemSpec_proven },
+  { id := "dict-size-api", pyFile := "Objects/dictobject.c", pyFns := ["PyDict_Size"]
+    statement := "PyDict_Size of NULL or of something that is neither a dict nor a frozendict raises SystemError (bad internal call); of a well-formed dict or frozendict, combined or split, it is the number of items the dict holds."
+    source := "Doc/c-api/dict.rst PyDict_Size ('equivalent to len(p) on a dictionary'); dictobject.c:4608-4615", status := .proven
+    prop := ``PyDictSizeSpec, thm := some ``pyDictSizeSpec_proven },
+  { id := "dict-getitem-witherror-internal", pyFile := "Objects/dictobject.c",
+    pyFns := ["_PyDict_GetItemWithError", "_PyDict_GetItemStringWithError"]
+    statement := "For every key protocol: _PyDict_GetItemWithError hashes first and returns a failing hash as raised (no dict_unhashable_type), even for a non-dict receiver; then a non-dict is SystemError; then a failing lookup is the result, else its value, in the state it left. _PyDict_GetItemStringWithError fails with the decoding's exception before looking at the receiver, and a non-dict is SystemError. For an honest protocol and a well-formed dict, combined or split, both give the value held for the key (NULL for none), the dict unchanged."
+    source := "dictobject.c:2644-2665, :2489-2509, :2615-2641; checked on 3.15.2 through ctypes.pythonapi._PyDict_GetItemStringWithError", status := .proven
+    prop := ``GetItemWithErrorInternalSpec, thm := some ``getItemWithErrorInternalSpec_proven },
+  { id := "dict-setdel-wrappers", pyFile := "Objects/dictobject.c",
+    pyFns := ["_PyDict_SetItem_Take2", "_PyDict_SetItem_Take2_KnownHash", "_PyDict_DelItem_KnownHash", "_PyAnyDict_SetItem"]
+    statement := "For every key protocol: _PyDict_SetItem_Take2 and _PyAnyDict_SetItem give a failing __hash__'s exception (reworded by dict_unhashable_type, as a frozendict key on a frozendict) in the state the hash left; Take2 inserts by insert_to_emptydict on the empty keys and by insertdict otherwise; Take2_KnownHash never calls __hash__ and does the same under the hash given; _PyDict_DelItem_KnownHash refuses a non-dict (SystemError) and a frozendict (TypeError), never calls __hash__, gives the lookup's failure, and KeyError(key) on a miss. For an honest protocol and a well-formed dict, frozen or not, with the key's hash: the setters store as assocSet or raise MemoryError changing nothing, and the deleter deletes as assocDel or raises KeyError(key) changing nothing."
+    source := "dictobject.c:2734-2780, :2809-2816, :2938-2979; checked on 3.15.2 through ctypes.pythonapi: a wrong known hash stores a second equal key; _PyDict_DelItem_KnownHash on a frozendict raises 'frozendict object does not support item deletion'", status := .proven
+    prop := ``SetDelWrappersSpec, thm := some ``setDelWrappersSpec_proven },
+  { id := "dict-replace-item-if-body", pyFile := "Objects/dictobject.c", pyFns := ["_PyDict_ReplaceItemIf"]
+    statement := "For every key protocol and identity test: _PyDict_ReplaceItemIf gives a failing hash as raised, a failing lookup in the state it left, 0 with nothing stored when the slot holds no value or a value that is not the object expected, and otherwise replaces the value at the index the lookup found, in the state the lookup left, with no second lookup, answering 1 (writing nothing when the replacement is the same object)."
+    source := "dictobject.c:3037-3061, :1967-1992", status := .proven
+    prop := ``ReplaceItemIfBody, thm := some ``replaceItemIfBody_proven },
+  { id := "dict-replace-item-if-refines", pyFile := "Objects/dictobject.c", pyFns := ["_PyDict_ReplaceItemIf"]
+    statement := "For an honest key protocol and a well-formed dict: _PyDict_ReplaceItemIf on a key the dict does not hold, or whose value is not the very object expected, answers 0 and changes nothing; on a key whose value is expected it answers 1 and the dict maps the key to the replacement (assocSet, still well formed), or is unchanged when the replacement is that same object."
+    source := "comment at dictobject.c:3055-3056 ('Do not look up the key again'); lazy-import reification, Objects/lazyimportobject.c:660, :682", status := .proven
+    prop := ``ReplaceItemIfRefines, thm := some ``replaceItemIfRefines_proven },
+  { id := "dict-new-body", pyFile := "Objects/dictobject.c",
+    pyFns := ["new_dict_impl", "new_dict", "new_dict_untracked", "new_frozendict_untracked", "PyDict_New",
+      "dict_new", "dict_new_untracked", "dict_new_presized", "_PyDict_NewPresized"]
+    statement := "For every allocation outcome: new_dict, new_dict_untracked and new_frozendict_untracked fail exactly with the allocation's exception, and otherwise hold the keys, values and ma_used given, a dict not frozen, a frozendict frozen with ma_hash -1; PyDict_New() and dict.__new__ fail with the allocation and otherwise give a well-formed empty dict, not frozen, on Py_EMPTY_KEYS; dict_new_presized(n, unicode) is PyDict_New() for n <= 5, and above that fails with the keys or object allocation, or gives a well-formed empty dict whose table has 2**17 slots when n > 87381 and otherwise the smallest table of at least 8 slots with room for n items, unicode exactly when asked."
+    source := "dictobject.c:906-969, :1053-1057, :2307-2339, :5336-5354; checked on 3.15.2: sys.getsizeof(ctypes.pythonapi._PyDict_NewPresized(n)) is 64 for n <= 5, 352 for 6..10, 632 for 11..21, and 2621528 for every n >= 87381", status := .proven
+    prop := ``NewDictBody, thm := some ``newDictBody_proven },
+  { id := "dict-from-items", pyFile := "Objects/dictobject.c", pyFns := ["_PyDict_FromItems", "setitem_lock_held"]
+    statement := "For every key protocol: a dict display {k0: v0, ...} (BUILD_MAP through _PyDict_FromItems) fails with the allocation before any key is hashed; otherwise it stores the pairs in order by setitem_lock_held into a dict presized for their number (unicode when every key is an exact str), the first failing store being the result. For an honest protocol it is the empty dict updated by each pair in turn (foldl assocSet []), well formed, or MemoryError."
+    source := "language reference: dictionary displays ('If a comma-separated sequence of dict items is given, they are evaluated from left to right ... the last one given ... prevails'); dictobject.c:2342-2377, :2819-2825", status := .proven
+    prop := ``FromItemsSpec, thm := some ``fromItemsSpec_proven },
+  { id := "dict-view-new", pyFile := "Objects/dictobject.c",
+    pyFns := ["_PyDictView_New", "dict_keys_impl", "dict_items_impl", "dict_values_impl", "dictview_mapping"]
+    statement := "_PyDictView_New(NULL) is SystemError; on an object that is neither a dict nor a frozendict it is TypeError('<view type>() requires a dict argument, not <type>') before allocating; a failed allocation is the result; otherwise the view of that kind over that very dict. d.keys(), d.items(), d.values() are that on the dict; view.mapping is PyDictProxy_New of the view's own dict."
+    source := "dictobject.c:6434-6465, :7010-7014, :7122-7126, :7212-7216", status := .proven
+    prop := ``ViewNewBody, thm := some ``viewNewBody_proven },
+  { id := "dict-view-reads", pyFile := "Objects/dictobject.c", pyFns := ["dictview_len", "dictkeys_contains"]
+    statement := "For every key protocol: len(view) is 0 without a dict and otherwise ma_used of the dict as it is now, its number of items for a well-formed dict or frozendict, combined or split; key in d.keys() is False without a dict and otherwise exactly key in d on the dict now (same result, same effect: a failing hash reworded by dict_unhashable_type, a raising __eq__, a mutating __eq__); for an honest protocol and a well-formed dict, whether the dict holds the key, the dict unchanged."
+    source := "Doc/library/stdtypes.rst dictionary view objects ('they provide a dynamic view on the dictionary's entries'); dictobject.c:6424-6431, :6602-6608, :5234-5244", status := .proven
+    prop := ``ViewReadsSpec, thm := some ``viewReadsSpec_proven },
+  { id := "dict-getitemref-lockheld", pyFile := "Objects/dictobject.c",
+    pyFns := ["_PyDict_GetItemRef_KnownHash_LockHeld", "_PyDict_GetItemRef_Unicode_LockHeld"]
+    statement := "For every key protocol: _PyDict_GetItemRef_KnownHash_LockHeld never calls __hash__, gives a failing lookup's exception (-1) in the state it left, and otherwise the value found (1) or none (0) in that state; _PyDict_GetItemRef_Unicode_LockHeld gives a failing hash reworded by dict_unhashable_type in the state the hash left, and otherwise is the known-hash reader under that hash. For an honest protocol and a well-formed dict, combined or split, both give the value held for the key or none, the dict unchanged."
+    source := "comments at dictobject.c:2510-2513, :2533-2536 ('Returns 1 if the key is present, 0 if the key is missing, and -1 if an exception occurred'); dictobject.c:2515-2531, :2584-2609", status := .proven
+    prop := ``GetItemRefLockHeldSpec, thm := some ``getItemRefLockHeldSpec_proven },
   { id := "dict-store-subscript-fail", pyFile := "Objects/dictobject.c", pyFns := ["_PyDict_StoreSubscript"]
     statement := "For every key protocol, branch by branch: d[key] = v and del d[key] with a failing __hash__ raise its exception (an exact TypeError rewritten by dict_unhashable_type) in the state __hash__ left; with a hash, del gives a failing lookup's exception, KeyError(key) on a miss, and delitem_common on a hit, each in the state the lookup left; the store inserts by insert_to_emptydict on the empty keys, and otherwise (unless a split table meets an exact str) gives the lookup's failure or hands its answer to the tail of insertdict in the state it left."
     source := "dictobject.c:3797-3803, :2442-2460, :2735-2760, :2926-2967, :2000-2049; checked on 3.15.2: d[[]] = 1 and del d[[]] raise TypeError: cannot use 'list' as a dict key (unhashable type: 'list') with d == {}; a raising __eq__ passes through on a combined and on a split (instance __dict__) table", status := .proven

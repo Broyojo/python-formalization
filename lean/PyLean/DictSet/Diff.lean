@@ -15,6 +15,8 @@ import PyLean.DictSet.DelItemIf315
 import PyLean.DictSet.StringApi315
 import PyLean.DictSet.KnownHash315
 import PyLean.DictSet.LookupIndex315
+import PyLean.DictSet.Api315
+import PyLean.DictSet.ViewNew315
 
 /-! Differential-testing handler for `dictset` cases (`"mod": "dictset"`).
 
@@ -472,15 +474,43 @@ def stepC (st : St) (name : String) (a : Array Json) : Except String (Option (Js
   | "c_del" => return some (resJ unitJ (withD st i (dictDelItemChecked P isAny (← k 2))))
   | "c_in" => return some (resJ toJson (withD st i (pyDictContainsChecked P isAny (← k 2))))
   | "c_get" =>
-    let (r, st') := withD st i (dictGetitemFull P isKeyErrorTest isAny (← k 2))
-    let f : Option DObj × Option PyExc → Json := fun p =>
+    -- `PyDict_GetItem`: the value, and what `sys.unraisablehook` got (`exc_value`, `err_msg`).
+    let (r, st') := withD st i (pyDictGetItem P isKeyErrorTest isAny (← k 2))
+    let f : Option DObj × Option (String × PyExc) → Json := fun p =>
       Json.arr #[match p.1 with
         | some v => enc v
         | none => Json.null,
         match p.2 with
-        | some e => Json.arr #[toJson e.className, toJson e.message]
+        | some (m, e) => Json.arr #[toJson e.className, toJson e.message, toJson m]
         | none => Json.null]
     return some (enc1 f r, st')
+  | "c_gsw" =>
+    -- `['c_gsw', target, key or -1]`: `_PyDict_GetItemStringWithError` with the text of a str in the
+    -- pool, which makes a new str object, or with bytes that are not UTF-8.
+    let kj ← (← arg a 2).getInt?
+    let mk : Py DObj :=
+      if kj < 0 then .error (.named "UnicodeDecodeError"
+        "'utf-8' codec can't decode byte 0xff in position 0: invalid start byte")
+      else match st.pool[kj.toNat]! with
+        | .atom x => .ok (.atom { x with uid := 1000000 + x.uid })
+        | o => .ok o
+    return some (resJ encOpt (withD st i (dictGetItemStringWithError P isAny mk)))
+  | "c_t2" | "c_t2kh" =>
+    -- `_PyDict_SetItem_Take2` and `_PyDict_SetItem_Take2_KnownHash` make no type test; only a
+    -- dict is passed.
+    if !isAny || d.frozen then return some (okJ (toJson "skip"), st)
+    if name == "c_t2" then
+      return some (resJ unitJ (withD st i (dictSetItemTake2 P (← k 2) (← k 3))))
+    let h ← (← arg a 4).getInt?
+    return some (resJ unitJ (withD st i (dictSetItemTake2KnownHash P (← k 2) (← k 3) h)))
+  | "c_presz" =>
+    -- `_PyDict_NewPresized(n)` into slot 2.
+    let n ← (← arg a 2).getInt?
+    let (id, st) := fresh st
+    return some (toDSlot2 st (dictNewPresized315 (.ok id) (.ok ()) n false))
+  | "c_dkh" =>
+    let h ← (← arg a 3).getInt?
+    return some (resJ unitJ (withD st i (dictDelItemKnownHashApi P isAny (← k 2) h)))
   | "c_gets" =>
     -- `['c_gets', target, key or -1]`: `PyDict_GetItemString` with the text of a str in the pool,
     -- which makes a new str object, or with bytes that are not UTF-8; the report is what
@@ -586,7 +616,7 @@ def stepC (st : St) (name : String) (a : Array Json) : Except String (Option (Js
     let (id, st) := fresh st
     return some (toDSlot2 st (pyDictCopyC P isAny d id true (.dict d)))
   | "c_size" =>
-    return some ((if isAny then okJ (toJson d.used) else errJ badInternalCall), st)
+    return some (enc1 toJson (pyDictSize isAny d), st)
   | "c_next" =>
     let pos ← (← arg a 2).getInt?
     return some ((match pyDictNext315 isAny d pos with
@@ -872,7 +902,7 @@ def stepDict (st : St) (name : String) (a : Array Json) : Except String (Option 
       let q ← p.getArr?
       return ((← obj st (← arg q 0)), (← obj st (← arg q 1)))
     let (id, st) := fresh st
-    return some (toDSlot2 st (dictFromItems P id ps))
+    return some (toDSlot2 st (dictFromItems315 P (.ok id) (.ok ()) ps))
   | "dict" =>
     let (id, st) := fresh st
     let (r, d) := dictVectorcall P [← updArg st (← arg a 2)] [] ({ ident := id } : DD)
@@ -1084,7 +1114,12 @@ def stepView (st : St) (name : String) (a : Array Json) : Except String (Option 
     let v ← viewArg st (← arg a 1)
     let x ← obj st (← arg a 2)
     match v with
-    | .view self => return some (enc1 toJson (viewContains315 self x), st)
+    | .view self =>
+      if self.kind == .keys then
+        -- `dictkeys_contains` on the view's slot, as the dict is now.
+        let va ← (← arg a 1).getArr?
+        return some (resJ toJson (withD st (← argN va 2) (dictkeysContains315 dProto true x)))
+      return some (enc1 toJson (viewContains315 self x), st)
     | _ => throw "v_in"
   | "v_intup" =>
     -- `(k, v) in d.items()`
@@ -1095,7 +1130,7 @@ def stepView (st : St) (name : String) (a : Array Json) : Except String (Option 
     | _ => throw "v_intup"
   | "v_len" =>
     match ← viewArg st (← arg a 1) with
-    | .view self => return some (okJ (toJson (dictviewLen self)), st)
+    | .view self => return some (enc1 toJson (dictviewLen315 true self.d).1, st)
     | _ => throw "v_len"
   | "v_repr" =>
     match ← viewArg st (← arg a 1) with
