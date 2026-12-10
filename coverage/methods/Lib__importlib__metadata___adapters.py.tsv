@@ -1,9 +1,9 @@
 file	line	endline	name	signature	status	entry	note
-Lib/importlib/metadata/_adapters.py	10	17	RawPolicy.fold	fold(self, name, value)	todo		
-Lib/importlib/metadata/_adapters.py	78	81	Message.__new__	__new__(cls, orig: email.message.Message)	todo		
-Lib/importlib/metadata/_adapters.py	83	84	Message.__init__	__init__(self, *args, **kwargs)	todo		
+Lib/importlib/metadata/_adapters.py	10	17	RawPolicy.fold	fold(self, name, value)	modelled	importsys-meta-message-repair	
+Lib/importlib/metadata/_adapters.py	78	81	Message.__new__	__new__(cls, orig: email.message.Message)	modelled	importsys-meta-message-repair	
+Lib/importlib/metadata/_adapters.py	83	84	Message.__init__	__init__(self, *args, **kwargs)	modelled	importsys-meta-message-repair	
 Lib/importlib/metadata/_adapters.py	87	88	Message.__iter__	__iter__(self)	excluded		no-behaviour: `return super().__iter__()` is exactly the inherited email.message.Message.__iter__ (iterating the header names); the override adds nothing to model
 Lib/importlib/metadata/_adapters.py	90	103	Message.__getitem__	__getitem__(self, item)	modelled	importsys-meta-message	
-Lib/importlib/metadata/_adapters.py	105	117	Message._repair_headers	_repair_headers(self)	todo		
-Lib/importlib/metadata/_adapters.py	119	120	Message.as_string	as_string(self)	todo		
+Lib/importlib/metadata/_adapters.py	105	117	Message._repair_headers	_repair_headers(self)	modelled	importsys-meta-message-repair	
+Lib/importlib/metadata/_adapters.py	119	120	Message.as_string	as_string(self)	modelled	importsys-meta-message-repair	
 Lib/importlib/metadata/_adapters.py	123	136	Message.json	json(self)	modelled	importsys-meta-message	

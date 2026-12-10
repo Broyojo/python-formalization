@@ -277,6 +277,12 @@ importsys-meta-bucket	proven	Lib/importlib/metadata/_itertools.py	bucket.__init_
 importsys-meta-prefer-valid	proven	Lib/importlib/metadata/__init__.py	Distribution._prefer_valid
 importsys-meta-fastpath	proven	Lib/importlib/metadata/__init__.py	_clear_after_fork,FastPath.__new__,FastPath.__init__,FastPath.joinpath,FastPath.children,FastPath.zip_children,FastPath.search,FastPath.mtime,FastPath.lookup,MetadataPathFinder._search_paths,MetadataPathFinder.invalidate_caches
 importsys-meta-method-cache	proven	Lib/importlib/metadata/_functools.py	method_cache
+importsys-meta-message-repair	proven	Lib/importlib/metadata/_adapters.py	RawPolicy.fold,Message.__new__,Message.__init__,Message._repair_headers,Message.as_string,Distribution._assemble_message
+importsys-meta-folded-case	proven	Lib/importlib/metadata/_text.py	FoldedCase.lower,FoldedCase.split
+importsys-meta-dist-names	proven	Lib/importlib/metadata/__init__.py	DistributionFinder.Context.__init__,PathDistribution.__init__,Distribution._normalized_name,PathDistribution._normalized_name
+importsys-meta-files	proven	Lib/importlib/metadata/__init__.py	Distribution.files,Distribution._read_files_egginfo_installed
+importsys-meta-entry-points-pkgs	proven	Lib/importlib/metadata/__init__.py	entry_points,packages_distributions,_top_level_inferred
+importsys-meta-diagnose	proven	Lib/importlib/metadata/diagnose.py	inspect,run
 asynciolocks-lock-mutex	proven	Lib/asyncio/locks.py	Lock.acquire,Lock.release,Lock._wake_up_first
 asynciolocks-boundedsemaphore-bound	refuted	Lib/asyncio/locks.py	BoundedSemaphore.release,BoundedSemaphore.__init__,Semaphore.release,Semaphore._wake_up_next,Semaphore.acquire,Semaphore.locked
 asynciolocks-semaphore-conserve	proven	Lib/asyncio/locks.py	Semaphore.acquire,Semaphore.release,Semaphore._wake_up_next,Semaphore.locked
