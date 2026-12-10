@@ -172,6 +172,9 @@ importsys-abc-get-data-default	proven	Lib/importlib/abc.py	ResourceLoader.get_da
 importsys-abc-register	proven	Lib/importlib/abc.py	_register
 importsys-invalidate-caches	proven	Lib/importlib/__init__.py	invalidate_caches
 importsys-incompatible-ext-restrictions	proven	Lib/importlib/util.py	_incompatible_extension_module_restrictions.__init__,_incompatible_extension_module_restrictions.__enter__,_incompatible_extension_module_restrictions.__exit__,_incompatible_extension_module_restrictions.override
+importsys-abc-is-package-default	proven	Lib/importlib/abc.py	InspectLoader.is_package
+importsys-util-source-hash	proven	Lib/importlib/util.py	source_hash
+importsys-reload	proven	Lib/importlib/__init__.py	reload
 importsys-machinery-all-suffixes	proven	Lib/importlib/machinery.py	all_suffixes
 asynciolocks-lock-mutex	proven	Lib/asyncio/locks.py	Lock.acquire,Lock.release,Lock._wake_up_first
 asynciolocks-boundedsemaphore-bound	refuted	Lib/asyncio/locks.py	BoundedSemaphore.release,BoundedSemaphore.__init__,Semaphore.release,Semaphore._wake_up_next,Semaphore.acquire,Semaphore.locked

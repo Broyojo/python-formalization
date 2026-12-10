@@ -5,7 +5,7 @@ Lib/importlib/abc.py	48	55	MetaPathFinder.discover	discover(self, parent=None)	e
 Lib/importlib/abc.py	66	69	PathEntryFinder.invalidate_caches	invalidate_caches(self)	excluded		no-behaviour: body is only a docstring (abc.py:66-69); returns None with no effect
 Lib/importlib/abc.py	71	78	PathEntryFinder.discover	discover(self, parent=None)	excluded		trivial: returns the constant () with no branch (abc.py:71-78)
 Lib/importlib/abc.py	96	99	ResourceLoader.get_data	get_data(self, path)	modelled	importsys-abc-get-data-default	
-Lib/importlib/abc.py	111	117	InspectLoader.is_package	is_package(self, fullname)	todo		
+Lib/importlib/abc.py	111	117	InspectLoader.is_package	is_package(self, fullname)	modelled	importsys-abc-is-package-default	
 Lib/importlib/abc.py	119	130	InspectLoader.get_code	get_code(self, fullname)	modelled	importsys-abc-get-code	
 Lib/importlib/abc.py	133	139	InspectLoader.get_source	get_source(self, fullname)	modelled	importsys-abc-get-code	
 Lib/importlib/abc.py	142	147	InspectLoader.source_to_code	source_to_code(data, path='<string>', fullname=None)	modelled	importsys-abc-get-code	

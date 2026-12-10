@@ -1,5 +1,5 @@
 file	line	endline	name	signature	status	entry	note
-Lib/importlib/util.py	18	20	source_hash	source_hash(source_bytes)	todo		
+Lib/importlib/util.py	18	20	source_hash	source_hash(source_bytes)	modelled	importsys-util-source-hash	
 Lib/importlib/util.py	23	35	resolve_name	resolve_name(name, package)	todo		review: utilResolveName mirrors :23-35, but the only clause pinning the leading-dot count for k >= 2 (clause 5, against C's resolveTail) assumes level <= INT_MAX, so a count saturating at 2**31-1 passes every clause for a str name of 2**31+ dots (a 2 GB str Python accepts); state clause 5 against Python's resolveName without the C bound and keep the bounded twin separately.
 Lib/importlib/util.py	38	66	_find_spec_from_path	_find_spec_from_path(name, path=None)	modelled	importsys-util-find-spec-from-path	
 Lib/importlib/util.py	69	111	find_spec	find_spec(name, package=None)	modelled	importsys-util-find-spec	
