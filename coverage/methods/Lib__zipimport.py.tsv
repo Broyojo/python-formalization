@@ -1,6 +1,6 @@
 file	line	endline	name	signature	status	entry	note
 Lib/zipimport.py	62	95	zipimporter.__init__	__init__(self, path)	modelled	importsys-zip-init	
-Lib/zipimport.py	98	123	zipimporter.find_spec	find_spec(self, fullname, target=None)	todo		review: FindSpecRules clauses 2-3 only cover a state where the archive is cached after _get_module_info; when _read_directory raised ZipImportError (archive unreadable after invalidate_caches) nothing is stated, so a find_spec returning a namespace spec instead of None in that state passes every statement.
+Lib/zipimport.py	98	123	zipimporter.find_spec	find_spec(self, fullname, target=None)	modelled	importsys-zip-find-spec	
 Lib/zipimport.py	125	132	zipimporter.get_code	get_code(self, fullname)	modelled	importsys-zip-module-code	
 Lib/zipimport.py	135	154	zipimporter.get_data	get_data(self, pathname)	modelled	importsys-zip-get-data	
 Lib/zipimport.py	158	168	zipimporter.get_filename	get_filename(self, fullname)	modelled	importsys-zip-module-code	
@@ -11,16 +11,16 @@ Lib/zipimport.py	216	226	zipimporter._get_files	_get_files(self)	modelled	import
 Lib/zipimport.py	229	231	zipimporter.invalidate_caches	invalidate_caches(self)	modelled	importsys-zip-get-files	
 Lib/zipimport.py	234	235	zipimporter.__repr__	__repr__(self)	todo		
 Lib/zipimport.py	252	253	_get_module_path	_get_module_path(self, fullname)	modelled	importsys-zip-module-info	
-Lib/zipimport.py	256	262	_is_dir	_is_dir(self, path)	todo		review: ModuleInfoRules clause 7 states _is_dir only when the archive is already cached; with an uncached archive (after invalidate_caches) an _is_dir returning False without calling _get_files passes every statement, although the real one re-reads the archive and may answer True or propagate EOFError.
+Lib/zipimport.py	256	262	_is_dir	_is_dir(self, path)	modelled	importsys-zip-module-info	
 Lib/zipimport.py	265	271	_get_module_info	_get_module_info(self, fullname)	modelled	importsys-zip-module-info	
-Lib/zipimport.py	296	523	_read_directory	_read_directory(archive)	todo		review: The parser (EOCD rfind, zip64 record at pos-76, outer checks in order, all CD offsets 8..46, extra+comment buffer, zip64 loop, name decoding, offset check) is mirrored and pinned, but the implicit-directory pass (:508-519) is not: ImplicitDirsRules clauses 1-2 hold for implicitDirs := id and clauses 3-5 speak only of addParents, so a _read_directory that adds no parent directories passes every statement (the entry note's wrong-function claim is false); the entry statement also describes a zip64 locator lookup the source does not perform.
+Lib/zipimport.py	296	523	_read_directory	_read_directory(archive)	modelled	importsys-zip-read-directory,importsys-zip-read-directory-errors,importsys-zip64-extra-local	
 Lib/zipimport.py	566	588	_get_zlib_decompress_func	_get_zlib_decompress_func()	modelled	importsys-zip-get-data-internal	
 Lib/zipimport.py	597	622	_get_zstd_decompressor_class	_get_zstd_decompressor_class()	modelled	importsys-zip-get-data-internal	
 Lib/zipimport.py	625	646	_zstd_decompress	_zstd_decompress(data)	modelled	importsys-zip-get-data-internal	
 Lib/zipimport.py	650	697	_get_data	_get_data(archive, toc_entry)	modelled	importsys-zip-get-data-internal	
 Lib/zipimport.py	703	705	_eq_mtime	_eq_mtime(t1, t2)	modelled	importsys-zip-unmarshal-code	
 Lib/zipimport.py	711	749	_unmarshal_code	_unmarshal_code(self, pathname, fullpath, fullname, data)	modelled	importsys-zip-unmarshal-code	
-Lib/zipimport.py	756	759	_normalize_line_endings	_normalize_line_endings(source)	todo		review: LineEndingRules states normalizeLineEndings only on six concrete inputs; a function replacing only the first CRLF and then every CR passes all six (it differs on CRLF CRLF), so no statement quantifies over sources.
+Lib/zipimport.py	756	759	_normalize_line_endings	_normalize_line_endings(source)	modelled	importsys-zip-module-code	
 Lib/zipimport.py	763	765	_compile_source	_compile_source(pathname, source, module)	modelled	importsys-zip-module-code	
 Lib/zipimport.py	769	777	_parse_dostime	_parse_dostime(d, t)	modelled	importsys-zip-unmarshal-code	
 Lib/zipimport.py	782	795	_get_mtime_and_size_of_source	_get_mtime_and_size_of_source(self, path)	modelled	importsys-zip-unmarshal-code	

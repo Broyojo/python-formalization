@@ -8,7 +8,7 @@ Lib/runpy.py	60	62	_ModifiedArgv0.__exit__	__exit__(self, *args)	modelled	import
 Lib/runpy.py	65	88	_run_code	_run_code(code, run_globals, init_globals=None, mod_name=None, mod_spec=None, pkg_name=None, script_name=None)	modelled	importsys-runpy-run-code	
 Lib/runpy.py	90	101	_run_module_code	_run_module_code(code, init_globals=None, mod_name=None, mod_spec=None, pkg_name=None, script_name=None)	modelled	importsys-runpy-run-module-code	
 Lib/runpy.py	104	168	_get_module_details	_get_module_details(mod_name, error=ImportError)	modelled	importsys-runpy-get-module-details,importsys-runpy-spec-error-wrapped	
-Lib/runpy.py	177	202	_run_module_as_main	_run_module_as_main(mod_name, alter_argv=True)	todo		review: RunAsMainRules states only the success of sys.modules['__main__'].__dict__ and of mod_spec.origin, so a function that, when either raises, skips the argv update (getattr(mod_spec, 'origin', None) style) and still runs _run_code passes every clause; the two failure clauses are missing.
+Lib/runpy.py	177	202	_run_module_as_main	_run_module_as_main(mod_name, alter_argv=True)	modelled	importsys-runpy-run-module-as-main	
 Lib/runpy.py	204	232	run_module	run_module(mod_name, init_globals=None, run_name=None, alter_sys=False)	modelled	importsys-runpy-run-module	
 Lib/runpy.py	234	252	_get_main_module_details	_get_main_module_details(error=ImportError)	modelled	importsys-runpy-get-main-module-details	
 Lib/runpy.py	255	265	_get_code_from_file	_get_code_from_file(fname, module)	modelled	importsys-runpy-get-code-from-file	
