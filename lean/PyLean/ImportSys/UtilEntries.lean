@@ -1,6 +1,7 @@
 import PyLean.Registry
 import PyLean.ImportSys.UtilProps
 import PyLean.ImportSys.LazyProps
+import PyLean.ImportSys.AbcGenProps
 
 /-!
 Registry entries for `Lib/importlib/util.py`, `abc.py`, `_abc.py`, `machinery.py` and
@@ -68,7 +69,47 @@ def utilEntries : List Entry := [
     statement := "For every callback behaviour: __check_eager_loader propagates hasattr's exception, raises TypeError('loader must define exec_module()') without exec_module and returns None otherwise; factory checks first and returns a closure calling loader(*args, **kwargs) then cls(...) of its result, each exception propagating; __init__ checks before storing self.loader; create_module propagates self.loader's exception, else is the wrapped loader's create_module(spec) with the same spec; exec_module stops at the first raising step with earlier stores kept, in the order self.loader, module.__spec__, spec.loader store, self.loader, module.__loader__ store, module.__dict__.copy(), module.__class__, module.__spec__, spec.loader_state store (the copy, the class and is_loading False), and last sets module.__class__ to _LazyModule."
     source := "Lib/importlib/util.py:239-273"
     status := .proven, prop := ``Lazy.LazyLoaderRules, thm := some ``Lazy.lazyLoaderRules_proven
-    notes := "Each assignment evaluates its right side before its target. Scope: import threading and RLock() succeed. Wrong-function test: storing self.loader before the check fails the __init__ clause; reading module.__spec__ once fails the order clauses; setting the class before loader_state fails the store-order clauses; is_loading True fails the loader_state clause. Difftest lzldr on 3.15.2: loaders with and without exec_module (and a raising property), factory closures with raising loader classes, create_module delegation, exec_module on modules whose __spec__, __dict__, __loader__ store or __class__ store raise (a non-module object refuses __class__ assignment)." }
+    notes := "Each assignment evaluates its right side before its target. Scope: import threading and RLock() succeed. Wrong-function test: storing self.loader before the check fails the __init__ clause; reading module.__spec__ once fails the order clauses; setting the class before loader_state fails the store-order clauses; is_loading True fails the loader_state clause. Difftest lzldr on 3.15.2: loaders with and without exec_module (and a raising property), factory closures with raising loader classes, create_module delegation, exec_module on modules whose __spec__, __dict__, __loader__ store or __class__ store raise (a non-module object refuses __class__ assignment)." },
+  { id := "importsys-abc-get-code", pyFile := "Lib/importlib/abc.py"
+    pyFns := ["InspectLoader.get_code", "InspectLoader.get_source", "InspectLoader.source_to_code",
+      "ExecutionLoader.get_filename", "ExecutionLoader.get_code"]
+    statement := "For every get_source, get_filename and source_to_code behaviour: both get_code propagate get_source's exception and return None for None; InspectLoader.get_code is self.source_to_code(source, '<string>', fullname); ExecutionLoader.get_code passes get_filename's path, '<string>' when get_filename raises ImportError (or ModuleNotFoundError), and propagates any other exception; the default get_source raises ImportError(), which both propagate, and the default get_filename's ImportError() gives '<string>'; the default source_to_code is compile(data, path, 'exec', dont_inherit=True, module=fullname), and with defaults compile(data, '<string>', 'exec', dont_inherit=True, module=None)."
+    source := "Lib/importlib/abc.py:119-185"
+    status := .proven, prop := ``AbcGen.AbcGetCodeRules, thm := some ``AbcGen.abcGetCodeRules_proven
+    notes := "Generic over the source, fullname and code types; compile is a callback receiving every argument (ImportSys/AbcGen.lean). Scope: user subclasses of ImportError are out of scope. Wrong-function test: always '<string>' fails the filename clause; catching every exception fails the non-ImportError clause; source_to_code(source, fullname, path) or dropping module= fails the compile clause; InspectLoader.get_code using get_filename fails its clause. Difftest agc on 3.15.2: InspectLoader / ExecutionLoader subclasses whose get_source returns None, valid or invalid source, or raises ImportError, ModuleNotFoundError, ValueError or calls the default; get_filename likewise; the default source_to_code (real compile, co_filename compared) or a recording override." },
+  { id := "importsys-abc-path-stats", pyFile := "Lib/importlib/abc.py"
+    pyFns := ["SourceLoader.path_mtime", "SourceLoader.path_stats"]
+    statement := "For every warnings filter and override: path_mtime raises the DeprecationWarning when the filter turns it into an error, before any lookup; then self.path_stats or its __func__ raising propagates; the SourceLoader default raises OSError(); otherwise int(self.path_stats(path)['mtime']) with the method looked up again, each step's exception propagating. path_stats: self.path_mtime or its __func__ raising propagates; the default raises OSError(); otherwise {'mtime': self.path_mtime(path)}, its exception propagating. With neither overridden both raise OSError() (no mutual recursion)."
+    source := "Lib/importlib/abc.py:220-239"
+    status := .proven, prop := ``AbcGen.PathStatsRules, thm := some ``AbcGen.pathStatsRules_proven
+    notes := "Wrong-function test: warning after the check fails the first clause (OSError instead of the warning under an error filter); calling without the identity check recurses; returning the dict's value without int() fails the int clause (int(5.7) is 5); a non-method path_stats (staticmethod: no __func__) raising AttributeError is its own clause. Difftest pst on 3.15.2: SourceLoader subclasses overriding neither, one or both (float/str/missing mtime, raising, staticmethod), warnings as error or ignored." },
+  { id := "importsys-abc-get-data-default", pyFile := "Lib/importlib/abc.py"
+    pyFns := ["ResourceLoader.get_data"]
+    statement := "The default ResourceLoader.get_data raises OSError(), which SourceLoader.get_source turns into ImportError('source not available through get_data()', name=fullname) for every filename and decoder."
+    source := "Lib/importlib/abc.py:96-99; Lib/importlib/_bootstrap_external.py SourceLoader.get_source"
+    status := .proven, prop := ``AbcGen.GetDataDefault, thm := some ``AbcGen.getDataDefault_proven
+    notes := "Unfolds slGetSource (ImportSys/ExtLoad.lean) with the default plugged in. Smoke-tested on 3.15.2: a SourceLoader subclass whose get_data calls super() gives ImportError('source not available through get_data()', name='m'). Wrong-function test: a default returning b'' would decode instead; one raising ImportError propagates without the message." },
+  { id := "importsys-abc-register", pyFile := "Lib/importlib/abc.py"
+    pyFns := ["_register"]
+    statement := "For every register, __name__ and module getattr behaviour: _register with no classes does nothing; for each class in order, abstract_cls.register(cls) raising stops; with _frozen_importlib None the next class follows; else cls.__name__ raising stops, getattr(_frozen_importlib, name) is registered, its AttributeError falls back to getattr(_frozen_importlib_external, cls.__name__) (raising out), its other exceptions propagate, and register(frozen_cls) raising stops."
+    source := "Lib/importlib/abc.py:25-33"
+    status := .proven, prop := ``AbcGen.RegisterRules, thm := some ``AbcGen.registerRules_proven
+    notes := "Wrong-function test: registering only the frozen class fails the first-register clause; trying the external module first fails the getF clause; catching every exception fails the non-AttributeError clause. Difftest areg on 3.15.2: _frozen_importlib / _frozen_importlib_external replaced by namespaces holding some names (or None), a recording register raising for chosen classes." },
+  { id := "importsys-invalidate-caches", pyFile := "Lib/importlib/__init__.py"
+    pyFns := ["invalidate_caches"]
+    statement := "For every sys.meta_path iterator, hasattr and method behaviour: each step's next() raising propagates and exhaustion returns None; hasattr raising (an exception other than AttributeError) propagates; a finder without the attribute is skipped; the call raising propagates with later finders not visited; otherwise the loop continues."
+    source := "Lib/importlib/__init__.py:63-68"
+    status := .proven, prop := ``AbcGen.InvalidateCachesRules, thm := some ``AbcGen.invalidateCachesRules_proven
+    notes := "Iterator, hasattr and call are stateful fallible callbacks; fuel bounds the loop (PyExc fuel is never a Python outcome). Wrong-function test: skipping hasattr fails the false clause (AttributeError would be raised); swallowing call errors fails the call clause. Difftest inv on 3.15.2: sys.meta_path replaced by an iterable raising at a chosen step, finders with, without, or with raising (ValueError / AttributeError) invalidate_caches." },
+  { id := "importsys-incompatible-ext-restrictions", pyFile := "Lib/importlib/util.py"
+    pyFns := ["_incompatible_extension_module_restrictions.__init__",
+      "_incompatible_extension_module_restrictions.__enter__",
+      "_incompatible_extension_module_restrictions.__exit__",
+      "_incompatible_extension_module_restrictions.override"]
+    statement := "__init__ stores bool(disable_check) (its exception propagating); override is -1 if disable_check else 1; __enter__ in the main interpreter or the free-threaded build raises RuntimeError with _imp's message and changes nothing, else swaps the interpreter's override and stores the old value; __exit__ without old raises AttributeError, else deletes old first, then the same refusals, else restores it. In a GIL subinterpreter enter then exit restores the interpreter's override and a second exit raises AttributeError."
+    source := "Lib/importlib/util.py:150-164; Python/import.c:5398-5414"
+    status := .proven, prop := ``AbcGen.IncompatRules, thm := some ``AbcGen.incompatRules_proven
+    notes := "Wrong-function test: restoring before deleting old leaves old after a refused exit (clause on the main interpreter); override 0 for False fails the override clause; storing old when refused fails the enter clauses. Difftest iemr on 3.15.2: the real _imp in the main interpreter, and a stand-in _imp following overrideCheck for main, free-threaded and subinterpreter, with enter/exit sequences and disable_check True/False/0/'x'/raising __bool__. The stand-in checks the Python glue only; overrideCheck itself was smoke-tested in a subinterpreter (concurrent.interpreters) on 3.15.2: old 0, override -1 while active, 0 after exit, AttributeError on a second exit." }
 ]
 
 end PyLean.ImportSys

@@ -10,7 +10,7 @@ import importlib.util
 import sys
 import types
 
-UTIL_FNS = {"lazy", "lzldr"}
+UTIL_FNS = {"lazy", "lzldr", "agc", "pst", "areg", "inv", "iemr"}
 
 LZ_NAME = "zq_lazy"
 LZ_KEYS = ["a", "b", "c", "x"]
@@ -251,11 +251,256 @@ def gen_lzldr(rng):
                                 "noloader"])}
 
 
+# --- abc get_code / source_to_code / get_source / get_filename defaults -----------------
+
+def _raiser(kind):
+    cls = {"imp": ImportError, "mnf": ModuleNotFoundError, "val": ValueError}[kind]
+
+    def f(self, fullname):
+        raise cls("x")
+    return f
+
+
+def run_agc(case):
+    base = importlib.abc.ExecutionLoader if case["exec"] else importlib.abc.InspectLoader
+    ns = {}
+    gs = case["gs"]
+    if gs == "none":
+        ns["get_source"] = lambda self, fn: None
+    elif gs in ("good", "bad"):
+        ns["get_source"] = lambda self, fn: "x = 1\n" if gs == "good" else "x = (\n"
+    elif gs == "default":
+        ns["get_source"] = lambda self, fn: importlib.abc.InspectLoader.get_source(self, fn)
+    else:
+        ns["get_source"] = _raiser(gs)
+    gf = case["gf"]
+    if gf == "path":
+        ns["get_filename"] = lambda self, fn: "/p/" + fn + ".py"
+    elif gf == "default":
+        ns["get_filename"] = lambda self, fn: importlib.abc.ExecutionLoader.get_filename(self, fn)
+    else:
+        ns["get_filename"] = _raiser(gf)
+    if case["s2c"] == "rec":
+        ns["source_to_code"] = lambda self, d, p, f: ("rec", d == "x = 1\n", p, f)
+    ld = type("Ld", (base,), ns)()
+    try:
+        c = ld.get_code(case["name"])
+    except Exception as e:  # noqa: BLE001
+        return {"ok": {"exc": type(e).__name__}}
+    if c is None:
+        return {"ok": {"ok": None}}
+    if isinstance(c, tuple):
+        return {"ok": {"ok": list(c)}}
+    return {"ok": {"ok": ["code", c.co_filename]}}
+
+
+def gen_agc(rng):
+    return {"mod": "importsys", "fn": "agc", "exec": rng.random() < 0.6,
+            "gs": rng.choice(["none", "good", "bad", "default", "imp", "mnf", "val"]),
+            "gf": rng.choice(["path", "default", "imp", "mnf", "val"]),
+            "s2c": rng.choice(["default", "rec"]), "name": rng.choice(["m", "a.b", ""])}
+
+
+# --- SourceLoader.path_mtime / path_stats ------------------------------------------------
+
+def run_pst(case):
+    import warnings
+    ns = {"get_data": lambda self, p: b"", "get_filename": lambda self, fn: "/x.py"}
+    ps = case["ps"]
+    if ps == "float":
+        ns["path_stats"] = lambda self, p: {"mtime": 5.7, "size": 1}
+    elif ps == "nokey":
+        ns["path_stats"] = lambda self, p: {"size": 1}
+    elif ps == "str":
+        ns["path_stats"] = lambda self, p: {"mtime": "x"}
+    elif ps == "raise":
+        ns["path_stats"] = _raiser("val")
+    elif ps == "static":
+        ns["path_stats"] = staticmethod(lambda p: {"mtime": 1})
+    pm = case["pm"]
+    if pm == "int":
+        ns["path_mtime"] = lambda self, p: 3
+    elif pm == "raise":
+        ns["path_mtime"] = _raiser("val")
+    elif pm == "static":
+        ns["path_mtime"] = staticmethod(lambda p: 1)
+    ld = type("SL", (importlib.abc.SourceLoader,), ns)()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error" if case["werr"] else "ignore")
+        try:
+            r = ld.path_mtime("/x.py") if case["call"] == "mtime" else ld.path_stats("/x.py")
+        except Exception as e:  # noqa: BLE001
+            return {"ok": {"exc": type(e).__name__}}
+    if isinstance(r, dict):
+        r = {k: "flt" if isinstance(v, float) else v for k, v in r.items()}
+    return {"ok": {"ok": r}}
+
+
+def gen_pst(rng):
+    return {"mod": "importsys", "fn": "pst", "call": rng.choice(["mtime", "stats"]),
+            "ps": rng.choice(["default", "float", "nokey", "str", "raise", "static"]),
+            "pm": rng.choice(["default", "int", "raise", "static"]), "werr": rng.random() < 0.3}
+
+
+# --- abc._register ------------------------------------------------------------------------
+
+REG_NAMES = ["A", "B", "C", "D"]
+
+
+def run_areg(case):
+    regs = []
+
+    class Abs:
+        @staticmethod
+        def register(c):
+            if c.__name__ in case["badreg"]:
+                raise ValueError("reg")
+            regs.append(c.__name__)
+
+    def mk(n):
+        return type(n, (), {})
+
+    def nsmod(names):
+        m = types.SimpleNamespace()
+        for n in names:
+            setattr(m, n, mk(n + "_f" if names is case["fz"] else n + "_e"))
+        return m
+    import importlib.abc as ab
+    saved = (ab._frozen_importlib, ab._frozen_importlib_external)
+    ab._frozen_importlib = None if case["fznone"] else nsmod(case["fz"])
+    ab._frozen_importlib_external = nsmod(case["ext"])
+    try:
+        ab._register(Abs, *[mk(n) for n in case["classes"]])
+        r = {"ok": None}
+    except Exception as e:  # noqa: BLE001
+        r = {"exc": type(e).__name__}
+    finally:
+        ab._frozen_importlib, ab._frozen_importlib_external = saved
+    return {"ok": {"r": r, "regs": regs}}
+
+
+def gen_areg(rng):
+    def sub():
+        return [n for n in REG_NAMES if rng.random() < 0.5]
+    return {"mod": "importsys", "fn": "areg",
+            "classes": [rng.choice(REG_NAMES) for _ in range(rng.randint(0, 3))],
+            "fz": sub(), "ext": sub(), "fznone": rng.random() < 0.2,
+            "badreg": [n + s for n in sub() for s in ("", "_f", "_e") if rng.random() < 0.3]}
+
+
+# --- importlib.invalidate_caches -------------------------------------------------------------
+
+def run_inv(case):
+    calls = []
+
+    def mk(i, kind):
+        ns = {}
+        if kind == "has":
+            ns["invalidate_caches"] = lambda self: calls.append(i)
+        elif kind == "raise":
+            ns["invalidate_caches"] = lambda self: (_ for _ in ()).throw(ValueError("inv"))
+        elif kind == "hasraise":
+            ns["invalidate_caches"] = property(
+                lambda self: (_ for _ in ()).throw(ValueError("ga")))
+        elif kind == "hasattrerr":
+            ns["invalidate_caches"] = property(
+                lambda self: (_ for _ in ()).throw(AttributeError("ga")))
+        return type("Fd", (), ns)()
+
+    fs = [mk(i, k) for i, k in enumerate(case["finders"])]
+    stop = case["stop"]
+
+    class It:
+        def __iter__(self):
+            for i, f in enumerate(fs):
+                if i == stop:
+                    raise ValueError("iter")
+                yield f
+            if stop == len(fs):
+                raise ValueError("iter")
+
+    saved = sys.meta_path
+    sys.meta_path = It()
+    try:
+        importlib.invalidate_caches()
+        r = {"ok": None}
+    except Exception as e:  # noqa: BLE001
+        r = {"exc": type(e).__name__, "msg": str(e)}
+    finally:
+        sys.meta_path = saved
+    return {"ok": {"r": r, "calls": calls}}
+
+
+def gen_inv(rng):
+    n = rng.randint(0, 4)
+    return {"mod": "importsys", "fn": "inv",
+            "finders": [rng.choice(["has", "no", "raise", "hasraise", "hasattrerr"])
+                        for _ in range(n)],
+            "stop": rng.choice([-1, -1, -1] + list(range(n + 1)))}
+
+
+# --- _incompatible_extension_module_restrictions --------------------------------------------
+
+def run_iemr(case):
+    import importlib.util as iu
+    st = {"ovr": case["ovr0"]}
+    mode = case["interp"]
+
+    def fake(override):
+        if mode == "main":
+            raise RuntimeError("_imp._override_multi_interp_extensions_check() "
+                               "cannot be used in the main interpreter")
+        if mode == "ft":
+            raise RuntimeError("_imp._override_multi_interp_extensions_check() "
+                               "cannot be used in the free-threaded build")
+        old = st["ovr"]
+        st["ovr"] = override
+        return old
+    saved = iu._imp
+    if mode != "real":
+        iu._imp = types.SimpleNamespace(_override_multi_interp_extensions_check=fake)
+    out = []
+    try:
+        dc = case["dc"]
+
+        class Bad:
+            def __bool__(self):
+                raise ValueError("bool")
+        arg = {"t": True, "f": False, "zero": 0, "s": "x", "bad": Bad()}[dc]
+        try:
+            cm = iu._incompatible_extension_module_restrictions(disable_check=arg)
+        except Exception as e:  # noqa: BLE001
+            return {"ok": {"init": {"exc": type(e).__name__, "msg": str(e)}}}
+        for op in case["ops"]:
+            try:
+                if op == "enter":
+                    r = cm.__enter__()
+                    out.append({"ok": r is cm})
+                else:
+                    out.append({"ok": cm.__exit__(None, None, None)})
+            except Exception as e:  # noqa: BLE001
+                out.append({"exc": type(e).__name__, "msg": str(e)})
+            out.append({"old": vars(cm).get("old", "absent"), "ovr": st["ovr"]})
+        return {"ok": {"init": {"dc": cm.disable_check, "override": cm.override}, "ops": out}}
+    finally:
+        iu._imp = saved
+
+
+def gen_iemr(rng):
+    return {"mod": "importsys", "fn": "iemr",
+            "interp": rng.choice(["main", "ft", "sub", "sub", "real"]),
+            "dc": rng.choice(["t", "f", "zero", "s", "bad"]),
+            "ovr0": rng.choice([-1, 0, 1]),
+            "ops": [rng.choice(["enter", "exit"]) for _ in range(rng.randint(1, 4))]}
+
+
+GENS = [gen_lazy, gen_lzldr, gen_agc, gen_pst, gen_areg, gen_inv, gen_iemr]
+
+
 def gen_util(rng):
-    r = rng.random()
-    if r < 0.6:
+    if rng.random() < 0.3:
         return gen_lazy(rng)
-    return gen_lzldr(rng)
+    return rng.choice(GENS)(rng)
 
 
 def run_util(case):
@@ -264,4 +509,6 @@ def run_util(case):
         return run_lazy(case)
     if fn == "lzldr":
         return run_lzldr(case)
+    if fn in ("agc", "pst", "areg", "inv", "iemr"):
+        return globals()["run_" + fn](case)
     raise ValueError(fn)
