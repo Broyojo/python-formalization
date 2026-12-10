@@ -132,7 +132,7 @@ other values: `MetaFix.EpInitRules`); `module`/`attr`/`extras` read the cached g
 non-empty parts in turn (6), the first raising propagating (7), no attribute giving the module (8);
 `_for` stores `dist` (9); `matches`: a `dist` parameter is `ValueError` before any `getattr` (10);
 per parameter `getattr` (a `StopIteration` there is `RuntimeError`) (11), `value == attr` raising
-(12), its truth false stops with `False` (13), true goes on (14), all true is `True` (15);
+(12: a `StopIteration` ends `map`, so `all` is `True`; anything else propagates), its truth false stops with `False` (13), true goes on (14), all true is `True` (15);
 `_key` is `(name, value, group)` (16); `__eq__`/`__lt__`: `other._key` (lookup and call) raising
 propagates (17), else the tuple comparison with that result (18, 19); `__setattr__` always raises
 `AttributeError('EntryPoint objects are immutable.')` (20); `__repr__`: the three `repr`s in
@@ -164,7 +164,7 @@ def EntryPointRules : Prop :=
     matchLoop d get ((k, v) :: ps) s = (s1, .error (if e.isA "StopIteration" then
       mkE "RuntimeError" "generator raised StopIteration" else e))) ∧
   (∀ (d : D S O) get k v ps (s s1 s2 : S) a e, get k s = (s1, .ok a) → d.eq v a s1 = (s2, .error e) →
-    matchLoop d get ((k, v) :: ps) s = (s2, .error e)) ∧
+    matchLoop d get ((k, v) :: ps) s = if e.isA "StopIteration" then (s2, .ok true) else (s2, .error e)) ∧
   (∀ (d : D S O) get k v ps (s s1 s2 s3 : S) a r, get k s = (s1, .ok a) → d.eq v a s1 = (s2, .ok r) →
     d.truth r s2 = (s3, .ok false) → matchLoop d get ((k, v) :: ps) s = (s3, .ok false)) ∧
   (∀ (d : D S O) get k v ps (s s1 s2 s3 : S) a r, get k s = (s1, .ok a) → d.eq v a s1 = (s2, .ok r) →
@@ -198,7 +198,10 @@ theorem entryPointRules_proven : EntryPointRules (S := S) (O := O) := by
     fun d o s => rfl, fun ep dist => ⟨rfl, rfl⟩,
     fun d M ep params s h => by simp [epMatches, disallowDist, h],
     fun d get k v ps s s1 e h => ?_,
-    fun d get k v ps s s1 s2 a e h h2 => by simp [matchLoop, genGuard, catchC, h, h2],
+    fun d get k v ps s s1 s2 a e h h2 => by
+      by_cases he : e.isA "StopIteration" = true
+      · simp [matchLoop, genGuard, catchC, h, h2, he]
+      · simp at he; simp [matchLoop, genGuard, catchC, h, h2, he],
     fun d get k v ps s s1 s2 s3 a r h h2 h3 => by simp [matchLoop, genGuard, catchC, h, h2, h3],
     fun d get k v ps s s1 s2 s3 a r h h2 h3 => by simp [matchLoop, genGuard, catchC, h, h2, h3],
     fun d get s => rfl, fun ep => rfl,

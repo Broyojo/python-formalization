@@ -126,12 +126,15 @@ def readFilesSources (d : D S O) (M : MM S O) (self : V O) : R S O (V O ⊕ List
 
 /-! ### `from_name`, `discover`, `_discover_resolvers` -/
 
-/-- `Distribution.from_name(name)`, `:452-467`: a false `name` is `ValueError`; else
-`next(iter(cls._prefer_valid(cls.discover(name=name))))`, a `StopIteration` from anywhere in that
-expression becoming `PackageNotFoundError(name)`. -/
+/-- `Distribution.from_name(name)`, `:452-467`: a false `name` is `ValueError` (`:463-464`); else
+`next(iter(cls._prefer_valid(cls.discover(name=name))))` (`:466`), a `StopIteration` from anywhere
+in that expression becoming `PackageNotFoundError(name)` (`:467`). Python's evaluation order: the
+callee `cls._prefer_valid` is looked up first (`LOAD_ATTR`), then `cls.discover`, then
+`discover(name=name)` is called, then `_prefer_valid` with its result; then `iter`, then `next`. -/
 def fromNameBody (d : D S O) (cls name : V O) : R S O (V O) := do
+  let pvf ← d.getattr cls "_prefer_valid"
   let ds ← callm d cls "discover" [] [("name", name)]
-  let pv ← callm d cls "_prefer_valid" [ds]
+  let pv ← d.call pvf [ds] []
   let it ← d.iter pv
   match ← d.next it with
   | some x => pure x
@@ -336,13 +339,16 @@ def ppReadBinary (d : D S O) (self : V O) : R S O (V O) := do
 structure PDMap (O : Type) where
   it : V O
 
-/-- `MetadataPathFinder.find_distributions(context)`, `:985-997`: `context.name`, then
-`context.path`, then `cls._search_paths(name, path)`; the result is `map(PathDistribution,
-found)`, whose construction takes `iter(found)` (`map_new`). -/
+/-- `MetadataPathFinder.find_distributions(context)`, `:985-997`: `found =
+cls._search_paths(context.name, context.path)` (`:996`) in Python's evaluation order: the callee
+`cls._search_paths` is looked up first, then `context.name`, then `context.path`, then the call;
+the result is `map(PathDistribution, found)` (`:997`), whose construction takes `iter(found)`
+(`map_new`). -/
 def mpfFind (d : D S O) (cls context : V O) : R S O (PDMap O) := do
+  let spf ← d.getattr cls "_search_paths"
   let n ← d.getattr context "name"
   let p ← d.getattr context "path"
-  let found ← callm d cls "_search_paths" [n, p]
+  let found ← d.call spf [n, p] []
   let it ← d.iter found
   pure ⟨it⟩
 

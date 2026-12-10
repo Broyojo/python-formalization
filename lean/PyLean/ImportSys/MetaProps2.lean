@@ -120,7 +120,8 @@ theorem distRules_proven : DistRules (S := S) (O := O) := by
 `from_name`: a false name is `ValueError('A distribution name is required.')` before anything
 else (1); a `StopIteration` from anywhere in `next(iter(cls._prefer_valid(cls.discover(name=
 name))))` (an empty result too) is `PackageNotFoundError(name)` (2, 3); another exception
-propagates (4); the first item is returned (5).
+propagates (4); the first item is returned (5), after the lookup of `cls._prefer_valid`, then
+`cls.discover(name=name)`, then the call of `_prefer_valid`, `iter`, `next`, in that order.
 `discover`: a true context with keyword arguments is `ValueError('cannot accept context and
 kwargs')` (6); otherwise the context's truth is taken again: true keeps it, false builds
 `Context(**kwargs)` (7, 8), then `cls._discover_resolvers()` and `iter()` of it; nothing is
@@ -142,8 +143,8 @@ def DiscoverRules : Prop :=
     e.isA "StopIteration" = true → fromName d cls name s = (s2, .error (mkPNF name))) ∧
   (∀ (d : D S O) cls name (s s1 s2 : S) e, d.truth name s = (s1, .ok true) → fromNameBody d cls name s1 = (s2, .error e) →
     e.isA "StopIteration" = false → fromName d cls name s = (s2, .error e)) ∧
-  (∀ (d : D S O) cls name (s s1 s2 s3 s4 : S) ds pv it,
-    callm d cls "discover" [] [("name", name)] s = (s1, .ok ds) → callm d cls "_prefer_valid" [ds] [] s1 = (s2, .ok pv) →
+  (∀ (d : D S O) cls name (s s0 s1 s2 s3 s4 : S) f ds pv it, d.getattr cls "_prefer_valid" s = (s0, .ok f) →
+    callm d cls "discover" [] [("name", name)] s0 = (s1, .ok ds) → d.call f [ds] [] s1 = (s2, .ok pv) →
     d.iter pv s2 = (s3, .ok it) →
     (∀ x, d.next it s3 = (s4, .ok (some x)) → fromNameBody d cls name s = (s4, .ok x)) ∧
     (d.next it s3 = (s4, .ok none) → fromNameBody d cls name s = (s4, .error (mkE0 "StopIteration")))) ∧
@@ -193,8 +194,8 @@ theorem discoverRules_proven : DiscoverRules (S := S) (O := O) := by
     fun d cls name s s1 s2 h h2 => by simp [fromName, catchC, h, h2],
     fun d cls name s s1 s2 e h h2 he => by simp [fromName, catchC, h, h2, he],
     fun d cls name s s1 s2 e h h2 he => by simp [fromName, catchC, h, h2, he],
-    fun d cls name s s1 s2 s3 s4 ds pv it h h2 h3 =>
-      ⟨fun x h4 => by simp [fromNameBody, h, h2, h3, h4], fun h4 => by simp [fromNameBody, h, h2, h3, h4]⟩,
+    fun d cls name s s0 s1 s2 s3 s4 f ds pv it h0 h h2 h3 =>
+      ⟨fun x h4 => by simp [fromNameBody, h0, h, h2, h3, h4], fun h4 => by simp [fromNameBody, h0, h, h2, h3, h4]⟩,
     fun d M cls ctx kw s s1 h hk => by simp [discover, h, hk],
     fun d M cls ctx kw s s1 s2 h hk h2 => by simp [discover, h, hk, h2],
     fun d M cls ctx kw s s1 s2 h h2 => by simp [discover, h, h2],
@@ -276,8 +277,8 @@ theorem preparedLookupRules_proven : PreparedLookupRules (S := S) (O := O) := by
 `PermissionError` (or a subclass) giving `None` (2), any other exception propagating (3);
 `locate_file` (`:1034-1035`): `self._path.parent / path` (4); `PackagePath.locate` (`:386-388`):
 `self.dist.locate_file(self)` (5), `read_text`/`read_binary` (`:380-384`) of the located path
-(6, 7); `MetadataPathFinder.find_distributions` (`:985-997`): `context.name`, then
-`context.path`, then `_search_paths` (8); the module functions `distribution`/`metadata`/
+(6, 7); `MetadataPathFinder.find_distributions` (`:985-997`): the lookup of `cls._search_paths`,
+then `context.name`, then `context.path`, then the call (8); the module functions `distribution`/`metadata`/
 `version`/`files`/`requires` (`:1067-1144`) are `from_name` then the attribute (9), its error
 propagating (10); `_top_level_declared` (`:1164-1165`): a false text gives `[]` (11), a `str` its
 whitespace-separated words (12). -/
@@ -297,8 +298,9 @@ def PathDistRules : Prop :=
   (∀ (d : D S O) self enc (s s1 : S) p, ppLocate d self s = (s1, .ok p) →
     ppReadText d self enc s = callm d p "read_text" [] [("encoding", enc)] s1) ∧
   (∀ (d : D S O) self (s s1 : S) p, ppLocate d self s = (s1, .ok p) → ppReadBinary d self s = callm d p "read_bytes" [] [] s1) ∧
-  (∀ (d : D S O) cls ctx (s s1 s2 : S) n p, d.getattr ctx "name" s = (s1, .ok n) → d.getattr ctx "path" s1 = (s2, .ok p) →
-    mpfFind d cls ctx s = (do let f ← callm d cls "_search_paths" [n, p]; let it ← d.iter f; pure (⟨it⟩ : PDMap O)) s2) ∧
+  (∀ (d : D S O) cls ctx (s s0 s1 s2 : S) g n p, d.getattr cls "_search_paths" s = (s0, .ok g) →
+    d.getattr ctx "name" s0 = (s1, .ok n) → d.getattr ctx "path" s1 = (s2, .ok p) →
+    mpfFind d cls ctx s = (do let f ← d.call g [n, p] []; let it ← d.iter f; pure (⟨it⟩ : PDMap O)) s2) ∧
   (∀ (d : D S O) dc name attr (s s1 : S) dist, fromName d dc name s = (s1, .ok dist) → modAttr d dc name attr s = d.getattr dist attr s1) ∧
   (∀ (d : D S O) dc name attr (s s1 : S) e, fromName d dc name s = (s1, .error e) → modAttr d dc name attr s = (s1, .error e)) ∧
   (∀ (d : D S O) (M : MM S O) dist (s s1 s2 : S) t, readText d dist "top_level.txt" s = (s1, .ok t) → d.truth t s1 = (s2, .ok false) →
@@ -314,7 +316,7 @@ theorem pathDistRules_proven : PathDistRules (S := S) (O := O) := by
     fun d self s s1 dist h => by simp [ppLocate, h],
     fun d self enc s s1 p h => by simp [ppReadText, h],
     fun d self s s1 p h => by simp [ppReadBinary, h],
-    fun d cls ctx s s1 s2 n p h h2 => by simp [mpfFind, h, h2],
+    fun d cls ctx s s0 s1 s2 g n p h0 h h2 => by simp [mpfFind, h0, h, h2],
     fun d dc name attr s s1 dist h => by simp [modAttr, h],
     fun d dc name attr s s1 e h => by simp [modAttr, h],
     fun d M dist s s1 s2 t h h2 => by simp [topLevelDeclared, h, h2],
@@ -369,8 +371,8 @@ def HelperRules : Prop :=
     alwaysIterable d isinst obj .none s = (s1, .error e)) ∧
   (∀ (d : D S O) isinst obj bt (s s1 s2 : S) it, obj ≠ .none → bt ≠ .none → isinst obj bt s = (s1, .ok false) →
     d.iter obj s1 = (s2, .ok it) → alwaysIterable d isinst obj bt s = (s2, .ok (.of it))) ∧
-  (∀ (d : D S O) issub excs ty rest cur (s s1 : S), d.truth ty s = (s1, .ok false) →
-    etExit d issub excs (ty :: rest) cur s = (s1, .ok (ty, cur))) ∧
+  (∀ (d : D S O) issub excs ty rest cur (s s1 s2 : S), d.truth ty s = (s1, .ok false) → d.truth ty s1 = (s2, .ok false) →
+    etExit d issub excs (ty :: rest) cur s = (s2, .ok (ty, cur))) ∧
   (∀ (d : D S O) issub excs ty rest cur (s s1 s2 : S) b, d.truth ty s = (s1, .ok true) → issub ty excs s1 = (s2, .ok b) →
     etExit d issub excs (ty :: rest) cur s = (s2, .ok (.bool b, if b then ty :: rest else cur))) ∧
   (∀ (d : D S O) issub excs cur (s : S), etExit d issub excs [] cur s = (s, .error (mkE "IndexError" "tuple index out of range"))) ∧
@@ -411,7 +413,7 @@ theorem helperRules_proven : HelperRules (S := S) (O := O) := by
     fun d isinst obj s s1 e ho h he => ?_,
     fun d isinst obj s s1 e ho h he => ?_,
     fun d isinst obj bt s s1 s2 it ho hb h h2 => ?_,
-    fun d issub excs ty rest cur s s1 h => by simp [etExit, h],
+    fun d issub excs ty rest cur s s1 s2 h h2 => by simp [etExit, h, h2],
     fun d issub excs ty rest cur s s1 s2 b h h2 => by simp [etExit, h, h2],
     fun d issub excs cur s => rfl,
     fun info i s => ⟨fun v h => by simp [etField, h], fun h => by simp [etField, h]⟩,

@@ -181,6 +181,14 @@ def epLoad (d : D S O) (M : MM S O) (ep : EP O) : R S O (V O) := do
 `__setattr__`), returning `self`. -/
 def epFor (ep : EP O) (dist : V O) : EP O := { ep with dist := dist }
 
+/-- `EntryPoint._for(dist)` on the heap, `:251-253`: `EntryPoint` objects by identity (an id to
+its instance dictionary). `vars(self).update(dist=dist)` mutates the object `self` in place
+(every reference to it sees `dist`; no user code: `vars` of an exact `EntryPoint` is its
+`__dict__`, the key is a `str`), the other objects are untouched, and `return self` gives the
+same object back, not a copy. Returns the heap after and the id returned. -/
+def epForH (h : Nat → Option (EP O)) (self : Nat) (dist : V O) : (Nat → Option (EP O)) × Nat :=
+  (fun i => if i = self then (h i).map (fun ep => epFor ep dist) else h i, self)
+
 /-- The message of `_disallow_dist`, `:287-292`. -/
 def distMsg : String :=
   "\"dist\" is not suitable for matching. Instead, use Distribution.entry_points.select() on a located distribution."
@@ -190,15 +198,21 @@ def disallowDist (params : List (String × V O)) : R S O Unit :=
   if params.any (·.1 == "dist") then RE.raise (mkE "ValueError" distMsg) else pure ()
 
 /-- `all(map(operator.eq, params.values(), attrs))` with `attrs` the generator
-`(getattr(self, param) for param in params)`: per parameter, its value, then `getattr` (in the
-generator: a `StopIteration` becomes `RuntimeError`), then `value == attr` and its truth; the
-first false stops. -/
+`(getattr(self, param) for param in params)` (`builtin_all`, `Python/bltinmodule.c:386-421`;
+`map_next`, `:1571-1620`): per parameter, `map_next` reads its value (the `kwargs` dict's
+values iterator, no user code), then the generator's `getattr` (in the generator a
+`StopIteration` becomes `RuntimeError`, `Objects/genobject.c`), then calls `operator.eq(value,
+attr)`. When that call raises, `map_next` returns `NULL`: `all` leaves its loop (`:399-401`) and
+a pending `StopIteration` (or subclass) is cleared and `all` returns `True` (`:414-420`), any
+other exception propagates. Otherwise `PyObject_IsTrue` of the result (`:402`: its exception,
+`StopIteration` included, propagates, `:404-407`); the first false stops with `False`. -/
 def matchLoop (d : D S O) (get : String → R S O (V O)) : List (String × V O) → R S O Bool
   | [] => pure true
   | (k, v) :: ps => do
     let a ← genGuard (get k)
-    let r ← d.eq v a
-    if ← d.truth r then matchLoop d get ps else pure false
+    match ← catchC "StopIteration" (do let r ← d.eq v a; pure (some r)) (fun _ => pure none) with
+    | none => pure true
+    | some r => if ← d.truth r then matchLoop d get ps else pure false
 
 /-- `EntryPoint.matches(**params)`, `:255-277`. -/
 def epMatches (d : D S O) (M : MM S O) (ep : EP O) (params : List (String × V O)) : R S O Bool := do

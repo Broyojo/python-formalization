@@ -50,6 +50,9 @@ def ep_value(rng):
               + rng.choice(["", "", "x", "]", "\n"]))
     if rng.random() < 0.2:
         s = rstr(rng, 2) + s
+    if rng.random() < 0.15:
+        # trailing text after whitespace, which `$` must reject ('m x', 'm:a :')
+        s += rng.choice([" ", "\t", "  ", "\n"]) + rng.choice(WORDS + [":", "]", "x", "[", ""])
     return s
 
 

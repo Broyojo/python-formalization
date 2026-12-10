@@ -114,8 +114,9 @@ theorem distRules2_proven : DistRules2 (S := S) (O := O) := by
 
 /-! ### `from_name`, `discover`, `_discover_resolvers` -/
 
-/-- `from_name(name)` (`:452-467`), the calls inside its `try` that can raise: `cls.discover
-(name=name)` (1), `cls._prefer_valid(...)` (2), `iter()` (3), `next()` (4); each exception leaves
+/-- `from_name(name)` (`:452-467`), the calls inside its `try` that can raise, in Python's evaluation
+order: the lookup of `cls._prefer_valid` (0, before `discover` is looked up or called), `cls.discover
+(name=name)` (1), the call of `_prefer_valid` (2), `iter()` (3), `next()` (4); each exception leaves
 the body as it is (`fromNameBody`), and `from_name` turns only a `StopIteration` into
 `PackageNotFoundError(name)` (`DiscoverRules` 3-4). `discover`'s chain (`chain_next`,
 `Modules/itertoolsmodule.c:1966-2003`), with the chain after the call: the active iterator
@@ -127,14 +128,19 @@ afterwards (7, 8); a resolver's result iterated goes on with it as the active it
 `next()` of `sys.meta_path`'s iterator raising (not `StopIteration`) propagates (11), the truth
 test of `find_distributions` raising propagates (12). -/
 def DiscoverRules2 : Prop :=
-  (∀ (d : D S O) cls name (s s1 : S) e, callm d cls "discover" [] [("name", name)] s = (s1, .error e) →
-    fromNameBody d cls name s = (s1, .error e)) ∧
-  (∀ (d : D S O) cls name (s s1 s2 : S) ds e, callm d cls "discover" [] [("name", name)] s = (s1, .ok ds) →
-    callm d cls "_prefer_valid" [ds] [] s1 = (s2, .error e) → fromNameBody d cls name s = (s2, .error e)) ∧
-  (∀ (d : D S O) cls name (s s1 s2 s3 : S) ds pv e, callm d cls "discover" [] [("name", name)] s = (s1, .ok ds) →
-    callm d cls "_prefer_valid" [ds] [] s1 = (s2, .ok pv) → d.iter pv s2 = (s3, .error e) → fromNameBody d cls name s = (s3, .error e)) ∧
-  (∀ (d : D S O) cls name (s s1 s2 s3 s4 : S) ds pv it e, callm d cls "discover" [] [("name", name)] s = (s1, .ok ds) →
-    callm d cls "_prefer_valid" [ds] [] s1 = (s2, .ok pv) → d.iter pv s2 = (s3, .ok it) → d.next it s3 = (s4, .error e) →
+  (∀ (d : D S O) cls name (s s0 : S) e, d.getattr cls "_prefer_valid" s = (s0, .error e) →
+    fromNameBody d cls name s = (s0, .error e)) ∧
+  (∀ (d : D S O) cls name (s s0 s1 : S) f e, d.getattr cls "_prefer_valid" s = (s0, .ok f) →
+    callm d cls "discover" [] [("name", name)] s0 = (s1, .error e) → fromNameBody d cls name s = (s1, .error e)) ∧
+  (∀ (d : D S O) cls name (s s0 s1 s2 : S) f ds e, d.getattr cls "_prefer_valid" s = (s0, .ok f) →
+    callm d cls "discover" [] [("name", name)] s0 = (s1, .ok ds) →
+    d.call f [ds] [] s1 = (s2, .error e) → fromNameBody d cls name s = (s2, .error e)) ∧
+  (∀ (d : D S O) cls name (s s0 s1 s2 s3 : S) f ds pv e, d.getattr cls "_prefer_valid" s = (s0, .ok f) →
+    callm d cls "discover" [] [("name", name)] s0 = (s1, .ok ds) →
+    d.call f [ds] [] s1 = (s2, .ok pv) → d.iter pv s2 = (s3, .error e) → fromNameBody d cls name s = (s3, .error e)) ∧
+  (∀ (d : D S O) cls name (s s0 s1 s2 s3 s4 : S) f ds pv it e, d.getattr cls "_prefer_valid" s = (s0, .ok f) →
+    callm d cls "discover" [] [("name", name)] s0 = (s1, .ok ds) →
+    d.call f [ds] [] s1 = (s2, .ok pv) → d.iter pv s2 = (s3, .ok it) → d.next it s3 = (s4, .error e) →
     fromNameBody d cls name s = (s4, .error e)) ∧
   (∀ (d : D S O) n (c : Chain O) it (s s1 : S) e, c.done = false → c.cur = some it → d.next it s = (s1, .error e) →
     e.isA "StopIteration" = true → chainNext d (n + 1) c s = chainNext d n { c with cur := none } s1) ∧
@@ -154,10 +160,11 @@ def DiscoverRules2 : Prop :=
     resolversNext d it (n + 1) s = (s3, .error e))
 
 theorem discoverRules2_proven : DiscoverRules2 (S := S) (O := O) := by
-  refine ⟨fun d cls name s s1 e h => by simp [fromNameBody, h],
-    fun d cls name s s1 s2 ds e h h2 => by simp [fromNameBody, h, h2],
-    fun d cls name s s1 s2 s3 ds pv e h h2 h3 => by simp [fromNameBody, h, h2, h3],
-    fun d cls name s s1 s2 s3 s4 ds pv it e h h2 h3 h4 => by simp [fromNameBody, h, h2, h3, h4],
+  refine ⟨fun d cls name s s0 e h0 => by simp [fromNameBody, h0],
+    fun d cls name s s0 s1 f e h0 h => by simp [fromNameBody, h0, h],
+    fun d cls name s s0 s1 s2 f ds e h0 h h2 => by simp [fromNameBody, h0, h, h2],
+    fun d cls name s s0 s1 s2 s3 f ds pv e h0 h h2 h3 => by simp [fromNameBody, h0, h, h2, h3],
+    fun d cls name s s0 s1 s2 s3 s4 f ds pv it e h0 h h2 h3 h4 => by simp [fromNameBody, h0, h, h2, h3, h4],
     fun d n c it s s1 e hd hc h he => by simp [chainNext, tryR, hd, hc, pyNext, catchC, h, he],
     fun d n c it s s1 e hd hc h he => by simp [chainNext, tryR, hd, hc, pyNext, catchC, h, he],
     fun d n c s s1 e hd hc h he => by simp [chainNext, tryR, hd, hc, pyNext, catchC, h, he],
@@ -212,7 +219,8 @@ theorem splitext_ext2 (n e : UStr) (hn : ∃ c ∈ n, c ≠ 46) (h47 : 47 ∉ n)
 `PathDistribution.read_text` (`:1020-1030`): the joined path's `read_text` raising one of the five
 suppressed classes gives `None` (4), anything else (not an exception group) propagates (5).
 `locate_file` (`:1034-1035`): `self._path.parent` raising propagates (6).
-`find_distributions` (`:985-997`): `context.name` (7), `context.path` (8), `_search_paths` (9)
+`find_distributions` (`:985-997`), after the lookup of `cls._search_paths` (which comes first,
+`MetaFix3.EvalOrderRules`): `context.name` (7), `context.path` (8), the `_search_paths` call (9)
 and `iter()` of its result (10) raising propagate; the result is `map(PathDistribution, found)`:
 its `next` is `PathDistribution(item)` of the iterator's next item (11), the end is the end (12),
 the iterator raising propagates (13).
@@ -240,13 +248,17 @@ def PathDistRules2 : Prop :=
     e.isA "BaseExceptionGroup" = false → pdReadText d path fn s = (s2, .error e)) ∧
   (∀ (d : D S O) (X : Ext S O) path p (s s1 : S) e, d.getattr path "parent" s = (s1, .error e) →
     pdLocateFile d X path p s = (s1, .error e)) ∧
-  (∀ (d : D S O) cls ctx (s s1 : S) e, d.getattr ctx "name" s = (s1, .error e) → mpfFind d cls ctx s = (s1, .error e)) ∧
-  (∀ (d : D S O) cls ctx (s s1 s2 : S) n e, d.getattr ctx "name" s = (s1, .ok n) → d.getattr ctx "path" s1 = (s2, .error e) →
+  (∀ (d : D S O) cls ctx (s s0 s1 : S) g e, d.getattr cls "_search_paths" s = (s0, .ok g) →
+    d.getattr ctx "name" s0 = (s1, .error e) → mpfFind d cls ctx s = (s1, .error e)) ∧
+  (∀ (d : D S O) cls ctx (s s0 s1 s2 : S) g n e, d.getattr cls "_search_paths" s = (s0, .ok g) →
+    d.getattr ctx "name" s0 = (s1, .ok n) → d.getattr ctx "path" s1 = (s2, .error e) →
     mpfFind d cls ctx s = (s2, .error e)) ∧
-  (∀ (d : D S O) cls ctx (s s1 s2 s3 : S) n p e, d.getattr ctx "name" s = (s1, .ok n) → d.getattr ctx "path" s1 = (s2, .ok p) →
-    callm d cls "_search_paths" [n, p] [] s2 = (s3, .error e) → mpfFind d cls ctx s = (s3, .error e)) ∧
-  (∀ (d : D S O) cls ctx (s s1 s2 s3 s4 : S) n p f e, d.getattr ctx "name" s = (s1, .ok n) → d.getattr ctx "path" s1 = (s2, .ok p) →
-    callm d cls "_search_paths" [n, p] [] s2 = (s3, .ok f) → d.iter f s3 = (s4, .error e) → mpfFind d cls ctx s = (s4, .error e)) ∧
+  (∀ (d : D S O) cls ctx (s s0 s1 s2 s3 : S) g n p e, d.getattr cls "_search_paths" s = (s0, .ok g) →
+    d.getattr ctx "name" s0 = (s1, .ok n) → d.getattr ctx "path" s1 = (s2, .ok p) →
+    d.call g [n, p] [] s2 = (s3, .error e) → mpfFind d cls ctx s = (s3, .error e)) ∧
+  (∀ (d : D S O) cls ctx (s s0 s1 s2 s3 s4 : S) g n p f e, d.getattr cls "_search_paths" s = (s0, .ok g) →
+    d.getattr ctx "name" s0 = (s1, .ok n) → d.getattr ctx "path" s1 = (s2, .ok p) →
+    d.call g [n, p] [] s2 = (s3, .ok f) → d.iter f s3 = (s4, .error e) → mpfFind d cls ctx s = (s4, .error e)) ∧
   (∀ (d : D S O) (M : MM S O) (m : PDMap O) (s s1 : S) x, d.next m.it s = (s1, .ok (some x)) →
     pdMapNext d M m s = (do let pd ← M.mkPathDist x; pure (some pd)) s1) ∧
   (∀ (d : D S O) (M : MM S O) (m : PDMap O) (s s1 : S), d.next m.it s = (s1, .ok none) → pdMapNext d M m s = (s1, .ok none)) ∧
@@ -279,10 +291,10 @@ theorem pathDistRules2_proven : PathDistRules2 (S := S) (O := O) := by
     fun d path fn s s1 s2 p e h h2 h3 => by simp [pdReadText, suppressC, suppressExit, h, h2, h3],
     fun d path fn s s1 s2 p e h h2 h3 h4 => by simp [pdReadText, suppressC, suppressExit, h, h2, h3, h4],
     fun d X path p s s1 e h => by simp [pdLocateFile, h],
-    fun d cls ctx s s1 e h => by simp [mpfFind, h],
-    fun d cls ctx s s1 s2 n e h h2 => by simp [mpfFind, h, h2],
-    fun d cls ctx s s1 s2 s3 n p e h h2 h3 => by simp [mpfFind, h, h2, h3],
-    fun d cls ctx s s1 s2 s3 s4 n p f e h h2 h3 h4 => by simp [mpfFind, h, h2, h3, h4],
+    fun d cls ctx s s0 s1 g e h0 h => by simp [mpfFind, h0, h],
+    fun d cls ctx s s0 s1 s2 g n e h0 h h2 => by simp [mpfFind, h0, h, h2],
+    fun d cls ctx s s0 s1 s2 s3 g n p e h0 h h2 h3 => by simp [mpfFind, h0, h, h2, h3],
+    fun d cls ctx s s0 s1 s2 s3 s4 g n p f e h0 h h2 h3 h4 => by simp [mpfFind, h0, h, h2, h3, h4],
     fun d M m s s1 x h => by simp [pdMapNext, h],
     fun d M m s s1 h => by simp [pdMapNext, h],
     fun d M m s s1 e h => by simp [pdMapNext, h],

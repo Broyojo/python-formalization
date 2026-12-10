@@ -95,15 +95,19 @@ def alwaysIterable (d : D S O) (isinst : V O → V O → R S O Bool) (obj baseTy
 /-! ### `_context.ExceptionTrap` -/
 
 /-- `ExceptionTrap.__exit__(*exc_info)`, `_context.py:62-67`: `type = exc_info[0]` (`IndexError`
-without arguments); `matches = type and issubclass(type, self.exceptions)` (the class's truth,
-then the subclass test); a true `matches` stores `exc_info`. Returns `matches` and the new
-`exc_info`. -/
+without arguments, `:63`); `matches = type and issubclass(type, self.exceptions)` (`:64`: the
+truth of `type`; a false one makes `matches` the object `type` itself, a true one the `bool`
+`issubclass` returns, its exception propagating); `if matches:` (`:65`) tests the truth of
+`matches` again: for a false `type` that is a second `__bool__` call on the same object (it may
+raise, or now be true and store `exc_info`); for a `bool` no user code. A true `matches` stores
+`exc_info` (`:66`). Returns `matches` (`:67`) and the new `exc_info`. -/
 def etExit (d : D S O) (issub : V O → V O → R S O Bool) (excs : V O) (excInfo : List (V O))
     (cur : List (V O)) : R S O (V O × List (V O)) := do
   match excInfo with
   | [] => RE.raise (mkE "IndexError" "tuple index out of range")
   | ty :: _ => do
-    if !(← d.truth ty) then pure (ty, cur)
+    if !(← d.truth ty) then do
+      if ← d.truth ty then pure (ty, excInfo) else pure (ty, cur)
     else do
       let b ← issub ty excs
       pure (.bool b, if b then excInfo else cur)
@@ -145,6 +149,123 @@ def etRaisesW (d : D S O) (excs : List String) (func : V O) (args : List (V O))
 /-- `ExceptionTrap.passes(func)`, `_context.py:99-118`: `self.raises(func, _test=operator.not_)`. -/
 def etPasses (d : D S O) (excs : List String) (func : V O) (args : List (V O))
     (kw : List (String × V O)) : R S O Bool := etRaises d excs true func args kw
+
+/-! ### `functools.wraps(func)` on `raises`' `wrapper` (`_context.py:91-97`) -/
+
+/-- The function object `wrapper` that `raises` (and `passes`) returns: the attributes
+`update_wrapper` assigns (`func_module`, `func_name`, `func_qualname`, `func_doc`,
+`func_annotate`, `func_typeparams`) and the items of its `__dict__`. -/
+structure WrapFn (O : Type) where
+  module : V O
+  name : V O
+  qualname : V O
+  doc : V O
+  annotate : V O
+  typeParams : V O
+  dict : List (V O × V O)
+
+/-- The type checks of the function setters (no user code) and the `dict` operations on the
+wrapper's `__dict__`. -/
+structure FnX (S O : Type) where
+  /-- `PyUnicode_Check(v)` (`str` or a subclass). -/
+  isStr : V O → Bool
+  /-- `PyTuple_Check(v)` (`tuple` or a subclass). -/
+  isTuple : V O → Bool
+  /-- `PyCallable_Check(v)`. -/
+  callable : V O → Bool
+  /-- `dct.update(x)` on a dict holding `items` (`dict_update_arg`: a dict merged, an object with
+  `keys` read through `keys()`/`__getitem__`, else an iterable of pairs; hashing and comparing
+  keys): the items after; may run user code and raise. -/
+  update : List (V O × V O) → V O → R S O (List (V O × V O))
+  /-- `dct[k] = v` on a dict holding `items` (the key's hash, then `__eq__` of colliding keys). -/
+  setitem : List (V O × V O) → V O → V O → R S O (List (V O × V O))
+
+/-- The function `wrapper` as `def wrapper(*args, **kwargs):` inside `raises` creates it
+(`_context.py:91-95`): `__module__` is the module's `__name__`, `__name__` `'wrapper'`,
+`__qualname__` `'ExceptionTrap.raises.<locals>.wrapper'`, no docstring, no annotations
+(`__annotate__` `None`), no type parameters, an empty `__dict__`. -/
+def wrapperInit : WrapFn O :=
+  { module := .str (u "importlib.metadata._context"), name := .str (u "wrapper"),
+    qualname := .str (u "ExceptionTrap.raises.<locals>.wrapper"), doc := .none, annotate := .none,
+    typeParams := .tup [], dict := [] }
+
+/-- `functools.WRAPPER_ASSIGNMENTS`, `Lib/functools.py:32-33`. -/
+def wrapperAssignments : List String :=
+  ["__module__", "__name__", "__qualname__", "__doc__", "__annotate__", "__type_params__"]
+
+/-- `Py_IsNone(v)`. -/
+def isNoneV : V O → Bool
+  | .none => true
+  | _ => false
+
+/-- `setattr(wrapper, attr, value)` on a function (`Objects/funcobject.c`): `__module__`
+(`func_set_module`, `:799-811`) and `__doc__` (`func_set_doc`, `:774-786`) take any object;
+`__name__` (`func_set_name`, `:715-733`) and `__qualname__` (`func_set_qualname`, `:742-760`)
+need a `str`, else `TypeError('__name__ must be set to a string object')`/`'__qualname__ ...'`;
+`__annotate__` (`function___annotate___set_impl`, `:933-956`) takes `None` or a callable (which
+also clears the cached `__annotations__`, never computed for this wrapper), else
+`TypeError('__annotate__ must be callable or None')`; `__type_params__` (`:1034-1046`) needs a
+`tuple`, else `TypeError('__type_params__ must be set to a tuple')`. -/
+def fnSetattr (F : FnX S O) (w : WrapFn O) (attr : String) (v : V O) : R S O (WrapFn O) :=
+  match attr with
+  | "__module__" => pure { w with module := v }
+  | "__name__" =>
+    if F.isStr v then pure { w with name := v }
+    else RE.raise (mkE "TypeError" "__name__ must be set to a string object")
+  | "__qualname__" =>
+    if F.isStr v then pure { w with qualname := v }
+    else RE.raise (mkE "TypeError" "__qualname__ must be set to a string object")
+  | "__doc__" => pure { w with doc := v }
+  | "__annotate__" =>
+    if isNoneV v || F.callable v then pure { w with annotate := v }
+    else RE.raise (mkE "TypeError" "__annotate__ must be callable or None")
+  | "__type_params__" =>
+    if F.isTuple v then pure { w with typeParams := v }
+    else RE.raise (mkE "TypeError" "__type_params__ must be set to a tuple")
+  | _ => pure w
+
+/-- `update_wrapper`'s first loop (`Lib/functools.py:50-56`): per name, `try: value =
+getattr(wrapped, attr)` (an `AttributeError`, or subclass, skips the name; any other exception
+propagates), `else: setattr(wrapper, attr, value)` (outside the `try`: its `TypeError`
+propagates). -/
+def wrapAssign (d : D S O) (F : FnX S O) (wrapped : V O) : List String → WrapFn O → R S O (WrapFn O)
+  | [], w => pure w
+  | a :: as, w => do
+    match ← catchC "AttributeError" (do let v ← d.getattr wrapped a; pure (some v)) (fun _ => pure none) with
+    | none => wrapAssign d F wrapped as w
+    | some v => do
+      let w1 ← fnSetattr F w a v
+      wrapAssign d F wrapped as w1
+
+/-- `update_wrapper(wrapper, wrapped)` with the defaults (`Lib/functools.py:35-63`): the
+assignments; then for `__dict__` (`WRAPPER_UPDATES`, `:34`): `getattr(wrapper, '__dict__')` (the
+function's own dict, no user code) `.update(getattr(wrapped, '__dict__', {}))` (the `getattr`'s
+`AttributeError` gives a new empty dict, whose update changes nothing; other exceptions
+propagate; the update may raise); then `wrapper.__wrapped__ = wrapped` (`:61`, a store into
+`__dict__`, after the update so a copied `__wrapped__` is replaced); returns `wrapper`. -/
+def updateWrapper (d : D S O) (F : FnX S O) (w : WrapFn O) (wrapped : V O) : R S O (WrapFn O) := do
+  let w1 ← wrapAssign d F wrapped wrapperAssignments w
+  let src ← catchC "AttributeError" (do let v ← d.getattr wrapped "__dict__"; pure (some v)) (fun _ => pure none)
+  let items ← match src with
+    | none => pure w1.dict
+    | some v => F.update w1.dict v
+  let items2 ← F.setitem items (.str (u "__wrapped__")) wrapped
+  pure { w1 with dict := items2 }
+
+/-- `ExceptionTrap.raises(func, _test=t)` at decoration time (`_context.py:72-97`):
+`functools.wraps(func)` builds `partial(update_wrapper, wrapped=func, ...)` (no user code), `def
+wrapper` makes the function, the decorator runs `update_wrapper(wrapper, wrapped=func)`, and the
+result is that function; `negate` records `_test` (`bool`: false; `operator.not_`, from `passes`
+(`:99-118`, `self.raises(func, _test=operator.not_)`, `raises` read off an exact `ExceptionTrap`
+without user code): true). Calling it is `etRaises` with that flag. -/
+def etDecorate (d : D S O) (F : FnX S O) (func : V O) (negate : Bool) : R S O (WrapFn O × Bool) := do
+  let w ← updateWrapper d F wrapperInit func
+  pure (w, negate)
+
+/-- `ExceptionTrap.raises(func)`. -/
+def etRaisesDec (d : D S O) (F : FnX S O) (func : V O) : R S O (WrapFn O × Bool) := etDecorate d F func false
+/-- `ExceptionTrap.passes(func)`. -/
+def etPassesDec (d : D S O) (F : FnX S O) (func : V O) : R S O (WrapFn O × Bool) := etDecorate d F func true
 
 /-! ### `_collections.FreezableDefaultDict` -/
 
