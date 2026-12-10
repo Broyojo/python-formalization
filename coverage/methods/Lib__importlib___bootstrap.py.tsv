@@ -40,8 +40,8 @@ Lib/importlib/_bootstrap.py	630	635	ModuleSpec.parent	parent(self)	modelled	impo
 Lib/importlib/_bootstrap.py	638	639	ModuleSpec.has_location	has_location(self)	modelled	importsys-module-spec	
 Lib/importlib/_bootstrap.py	642	643	ModuleSpec.has_location	has_location(self, value)	modelled	importsys-module-spec	
 Lib/importlib/_bootstrap.py	646	672	spec_from_loader	spec_from_loader(name, loader, *, origin=None, is_package=None)	modelled	importsys-spec-from-loader	
-Lib/importlib/_bootstrap.py	675	710	_spec_from_module	_spec_from_module(module, loader=None, origin=None)	modelled	importsys-spec-from-module	
-Lib/importlib/_bootstrap.py	713	776	_init_module_attrs	_init_module_attrs(spec, module, *, override=False)	modelled	importsys-init-module-attrs-gen	
+Lib/importlib/_bootstrap.py	675	710	_spec_from_module	_spec_from_module(module, loader=None, origin=None)	todo		review: sfmBuild mirrors the 3.15.2 body (no __cached__ read, cached None), but no clause has loader=None, a present module.__loader__ and origin=None, so a function reading _ORIGIN only from the loader argument (giving _spec_from_module(sys) origin None instead of 'built-in') passes; getattr(loader, '_ORIGIN', None) and bool(origin) raising are also unpinned.
+Lib/importlib/_bootstrap.py	713	776	_init_module_attrs	_init_module_attrs(spec, module, *, override=False)	todo		review: initModuleAttrsG mirrors :713-776 and the new clauses pin spec.loader/has_location/bool() propagation and the __name__ probe, but with override=False only __name__ and __loader__ are probed: `if override:` in place of `override or getattr(module, '__package__'/'__path__'/'__file__', None) is None` passes every clause (the all-present, refuse-all, namespace-error and probe clauses never reach those stores on a module missing them), i.e. module_from_spec's fresh module never getting __package__.
 Lib/importlib/_bootstrap.py	779	793	module_from_spec	module_from_spec(spec)	modelled	importsys-module-from-spec	
 Lib/importlib/_bootstrap.py	796	814	_module_repr_from_spec	_module_repr_from_spec(spec)	modelled	importsys-module-repr,importsys-module-repr-fallback	
 Lib/importlib/_bootstrap.py	818	839	_exec	_exec(spec, module)	modelled	importsys-exec	
@@ -53,7 +53,7 @@ Lib/importlib/_bootstrap.py	919	921	BuiltinImporter.exec_module	exec_module(modu
 Lib/importlib/_bootstrap.py	925	927	BuiltinImporter.get_code	get_code(cls, fullname)	modelled	importsys-builtin-importer	
 Lib/importlib/_bootstrap.py	931	933	BuiltinImporter.get_source	get_source(cls, fullname)	modelled	importsys-builtin-importer	
 Lib/importlib/_bootstrap.py	937	939	BuiltinImporter.is_package	is_package(cls, fullname)	modelled	importsys-builtin-importer	
-Lib/importlib/_bootstrap.py	954	1020	FrozenImporter._fix_up_module	_fix_up_module(cls, module)	modelled	importsys-fix-up-module	
+Lib/importlib/_bootstrap.py	954	1020	FrozenImporter._fix_up_module	_fix_up_module(cls, module)	todo		review: fixUpModule mirrors :953-1020, but FixUpRules says of the already-fixed-up branch only that it keeps the state, so `else: pass` (no assertion ever raised) passes; and the fresh-package clause assumes a true pkgdir while the module clause never reaches the insert, so inserting pkgdir unconditionally also passes.
 Lib/importlib/_bootstrap.py	1023	1045	FrozenImporter._resolve_filename	_resolve_filename(cls, fullname, alias=None, ispkg=False)	modelled	importsys-resolve-filename	
 Lib/importlib/_bootstrap.py	1048	1075	FrozenImporter.find_spec	find_spec(cls, fullname, path=None, target=None)	modelled	importsys-frozen-find-spec	
 Lib/importlib/_bootstrap.py	1078	1088	FrozenImporter.create_module	create_module(spec)	modelled	importsys-new-module	
@@ -72,7 +72,7 @@ Lib/importlib/_bootstrap.py	1283	1299	_resolve_parents	_resolve_parents(name, im
 Lib/importlib/_bootstrap.py	1302	1370	_find_and_load	_find_and_load(name, import_, *, lazy_submodule=False)	modelled	importsys-find-and-load-rules	
 Lib/importlib/_bootstrap.py	1373	1374	_find_and_load_lazy_submodule	_find_and_load_lazy_submodule(name, import_)	modelled	importsys-find-and-load-rules	
 Lib/importlib/_bootstrap.py	1377	1389	_gcd_import	_gcd_import(name, package=None, level=0)	modelled	importsys-import-twins-except-tail	
-Lib/importlib/_bootstrap.py	1392	1426	_handle_fromlist	_handle_fromlist(module, fromlist, import_, *, recursive=False)	todo		review: ModObj.all is Option (List Val), so a module whose __all__ is not iterable (e.g. __all__ = None, a TypeError from the recursive loop) or whose iteration raises cannot be expressed, and the from-list itself is a plain list; iteration must be modelled as fallible.
+Lib/importlib/_bootstrap.py	1392	1426	_handle_fromlist	_handle_fromlist(module, fromlist, import_, *, recursive=False)	modelled	importsys-handle-fromlist-gen	
 Lib/importlib/_bootstrap.py	1429	1453	_calc___package__	_calc___package__(globals)	modelled	importsys-import-twins,importsys-import-twins-except-tail	
 Lib/importlib/_bootstrap.py	1456	1490	__import__	__import__(name, globals=None, locals=None, fromlist=(), level=0)	modelled	importsys-import-twins-absolute,importsys-import-twins-except-tail,importsys-import-twins-relative	
 Lib/importlib/_bootstrap.py	1493	1497	_builtin_from_name	_builtin_from_name(name)	excluded		internal-bootstrap: called only from _setup (Lib/importlib/_bootstrap.py:1528-1530) at interpreter start-up, to load _thread, _warnings and _weakref when not yet in sys.modules, through BuiltinImporter.find_spec and _load_unlocked (both modelled)
