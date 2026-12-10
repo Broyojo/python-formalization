@@ -16,6 +16,7 @@ import PyLean.ImportSys.RunpyDiff
 import PyLean.ImportSys.ResDiff
 import PyLean.ImportSys.MetaDiff
 import PyLean.ImportSys.MetaDiffS
+import PyLean.ImportSys.MetaDiffS2
 
 /-!
 Differential-testing handler for the import system (`"mod": "importsys"`). A case sets up
@@ -327,6 +328,7 @@ def run (fn : String) (j : Json) : Except String Json := do
   if Rsrc.resFns.contains fn then return ← Rsrc.runRes fn j
   if Meta.metaFns.contains fn then return ← Meta.runMeta fn j
   if Meta.mdsFns.contains fn then return ← Meta.runMds j
+  if Meta.md2Fns.contains fn then return ← Meta.runMd2 fn j
   if utilFns.contains fn then return ← runUtil fn j
   if Ext.extFns.contains fn then return ← Ext.runExt fn j
   if Ext.ext2Fns.contains fn then return ← Ext.runExt2 fn j

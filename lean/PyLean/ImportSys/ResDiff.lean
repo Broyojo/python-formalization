@@ -103,6 +103,11 @@ structure RS where
   spa : List (V Nat) := []
   fps : List (V Nat × Option (V Nat) × Option (List (V Nat × V Nat))) := []
   lks : List (List (UStr × List (V Nat)) × List (UStr × List (V Nat))) := []
+  /-- The `md2_*` cases (`MetaDiffS2.lean`): the new message's instance dictionary, the iterator
+  over a `_headers` tuple, `FoldedCase.lower`'s per-instance cache entries. -/
+  md2 : List (String × V Nat) := []
+  hit2 : List (V Nat) := []
+  lc2 : Option (List (V Nat × V Nat)) := none
 
 partial def encV : V Nat → String
   | .none => "N" | .bool b => if b then "T" else "F"

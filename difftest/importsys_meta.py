@@ -85,7 +85,109 @@ SEGS = ["foo", "a", ".py", "x.pyc", "b.abi3.so", "c.so", "__init__.py", ".", "..
         "h.PY", "so", ".so", "i.py.so", "j.tar.gz"]
 
 FNS = ["md_top", "md_ep", "md_ep", "md_norm", "md_stem", "md_fh", "md_pair", "md_sp", "md_read", "md_reqs",
-       "md_eps", "md_split", "md_kw", "md_lookup", "md_qm", "mds", "mds", "mds", "mds", "mds"]
+       "md_eps", "md_split", "md_kw", "md_lookup", "md_qm", "mds", "mds", "mds", "mds", "mds",
+       "md2_fold", "md2_fold", "md2_repair", "md2_repair", "md2_split", "md2_split", "md2_split",
+       "md2_lower", "md2_pdnorm", "md2_pdnorm"]
+
+# --- md2: RawPolicy.fold, Message(orig), FoldedCase.split/lower, PathDistribution._normalized_name
+MD2_TXT = list("ab \t\n\r") + ["        ", "\n        ", "\n    ", "\x0b", "\x1c", "\x85", "\u2028",
+                                    "\u3000", "x", "Y", "é"]
+SPLIT_TXT = list("aAbBxXoO .-_ ") + ["\u3000", "٠", "²", "é"]
+SPLIT_SP = ["", "x", "X", "o", "ab", ".", "a.b", " ", "Bx", "zz"]
+SPLIT_MX = [0, 0, 1, 2, 3, -1, -5, 2**63 - 1, 2**63, -2**63, -2**63 - 1, True, False, None, {"o": 1}]
+
+
+def md2_text(rng, n):
+    return "".join(rng.choice(MD2_TXT) for _ in range(n))
+
+
+def gen_md2(rng, c, fn):
+    if fn == "md2_fold":
+        c["ls"] = rng.choice(["\n", "\n", "\r\n", "", "X\n"])
+        c["name"] = rng.choice(WORDS)
+        c["t"] = md2_text(rng, rng.randrange(0, 8))
+    elif fn == "md2_repair":
+        hs = []
+        for _ in range(rng.randrange(0, 5)):
+            r = rng.random()
+            k = rng.choice(WORDS)
+            if r < 0.04:
+                hs.append([k])
+            elif r < 0.08:
+                hs.append([k, md2_text(rng, 2), "z"])
+            else:
+                hs.append([k, md2_text(rng, rng.randrange(0, 8))])
+        c["hs"] = hs
+        c["pay"] = rng.choice(["", "", md2_text(rng, rng.randrange(0, 6))])
+        c["t"] = ""
+    elif fn == "md2_split":
+        c["t"] = "".join(rng.choice(SPLIT_TXT) for _ in range(rng.randrange(0, 10)))
+        r = rng.random()
+        c["sp"] = (rng.choice(SPLIT_SP) if r < 0.85 else {"o": 0} if r < 0.92 else 5 if r < 0.96 else None)
+        c["mx"] = rng.choice(SPLIT_MX)
+    elif fn == "md2_lower":
+        c["t"] = rstr(rng, rng.randrange(0, 10))
+    elif fn == "md2_pdnorm":
+        c["t"] = rng.choice(WORDS + ["", "x-1", "X__y"]) + rstr(rng, rng.randrange(0, 3))
+        p = (rng.choice(["", "/a/", "x/", "./", "/"]) + rng.choice(WORDS + ["", "-"])
+             + rng.choice(SUFFIX + ["/", "//"]))
+        c["p"] = str(Path(p))
+
+
+def md2_val(j):
+    if isinstance(j, dict):
+        return b"b" if j["o"] == 0 else 1.5
+    return j
+
+
+def enc2(x):
+    if isinstance(x, str):
+        return cps(x)
+    if isinstance(x, (list, tuple)):
+        return [enc2(y) for y in x]
+    return x
+
+
+def run_md2(c):
+    r = run_md2_raw(c)
+    if "ok" in r:
+        r["ok"] = enc2(r["ok"])
+    return r
+
+
+def run_md2_raw(c):
+    from importlib.metadata._adapters import RawPolicy, Message
+    from importlib.metadata._text import FoldedCase
+    import email.message
+    fn = c["fn"]
+    t = "".join(map(chr, c["t"])) if isinstance(c["t"], list) else c["t"]
+    try:
+        if fn == "md2_fold":
+            return {"ok": RawPolicy().clone(linesep=c["ls"]).fold(c["name"], t)}
+        if fn == "md2_repair":
+            orig = email.message.Message()
+            orig._headers = [tuple(h) for h in c["hs"]]
+            orig._payload = c["pay"]
+            m = Message(orig)
+            return {"ok": [[list(h) for h in m._headers], m._payload]}
+        if fn == "md2_split":
+            return {"ok": FoldedCase(t).split(md2_val(c["sp"]), md2_val(c["mx"]))}
+        if fn == "md2_lower":
+            f = FoldedCase(t)
+            a = f.lower()
+            b = f.lower()
+            return {"ok": [a, b if b is a else 0]}
+        if fn == "md2_pdnorm":
+            name = t
+
+            class PD(PathDistribution):
+                @property
+                def name(self):
+                    return name
+            return {"ok": PD(Path(c["p"]))._normalized_name}
+    except Exception as e:
+        return {"exc": type(e).__name__, "msg": str(e)}
+    raise AssertionError(fn)
 
 # --- mds: bodies over scripted objects (importsys_res.Obj: every callback logged) -----------
 
@@ -368,6 +470,9 @@ def gen_case(rng):
     if fn == "mds":
         gen_mds(rng, c)
         return c
+    if fn.startswith("md2_"):
+        gen_md2(rng, c, fn)
+        return c
     if fn == "md_ep":
         t = ep_value(rng)
     elif fn == "md_norm":
@@ -399,6 +504,8 @@ def gen_case(rng):
 def run_python(c):
     if c["fn"] == "mds":
         return run_mds(c)
+    if c["fn"].startswith("md2_"):
+        return run_md2(c)
     t = "".join(map(chr, c["t"]))
     fn = c["fn"]
     try:
