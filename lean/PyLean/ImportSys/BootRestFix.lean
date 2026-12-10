@@ -37,7 +37,7 @@ variable {S α : Type} (O : Ops α) (F : FixOps S α)
 theorem fixUpCheck_keeps (hEq : ∀ a b, Keeps (F.eqB a b)) (hV : ∀ a, Keeps (F.varsOk a))
     (hR : ∀ a b c, Keeps (F.resolve a b c)) (spec state : α) :
     Keeps (fixUpCheck O F spec state) := by
-  unfold fixUpCheck fAssert fAssertNoAttr
+  unfold fixUpCheck ckState ckFile ckPath fAssert fAssertNoAttr
   repeat (first
     | exact Keeps.pure' _
     | exact hEq _ _
@@ -254,34 +254,34 @@ theorem fixUpRules_proven : FixUpRules := by
     cases r with
     | error e => rfl
     | ok _ => exact fixUpTail_keeps O F spec _
-  · simp [fixUpModule, fixUpFresh, fGetM, fGetA, hsp, hst, hn, hp]
-  · simp [fixUpModule, fixUpFresh, fGetM, fGetA, fTruthy, hsp, hst, hn, hp, ho]
+  · simp [fixUpModule, fixUpFresh, fxSpecPath, fxFile, fxModPath, fGetM, fGetA, hsp, hst, hn, hp]
+  · simp [fixUpModule, fixUpFresh, fxSpecPath, fxFile, fxModPath, fGetM, fGetA, fTruthy, hsp, hst, hn, hp, ho]
   · rcases hpath with ⟨⟨v, hpa⟩, rfl⟩ | ⟨e, hpa, hc, rfl⟩ <;>
-      simp [fixUpModule, fixUpFresh, fGetM, fGetA, fHasM, fTruthy, hsp, hst, hn, hp, ho, hnm,
+      simp [fixUpModule, fixUpFresh, fxSpecPath, fxFile, fxModPath, fGetM, fGetA, fHasM, fTruthy, hsp, hst, hn, hp, ho, hnm,
         hpa, hfp, *]
   · intro eP nm s2 sn s3 fn pd s4 path eF b s5 hl ho hpa hpc hnm hfp hsn hres hset hpath hpn
       hf hfc hb hs5 hhl hhlf
     cases b
     · simp only [Bool.false_eq_true, ite_false] at hs5; subst hs5
-      simp [fixUpModule, fixUpFresh, fixUpTail, fAssertNoAttr, fGetM, fGetA, fHasM, fTruthy,
+      simp [fixUpModule, fixUpFresh, fxSpecPath, fxFile, fxModPath, fixUpTail, fAssertNoAttr, fGetM, fGetA, fHasM, fTruthy,
         hsp, hst, hn, hp, ho, hpa, hpc, hnm, hfp, hsn, hres, hset, hpath, hpn, hf, hfc, hb, hhl,
         hhlf]
     · simp only [ite_true] at hs5
       rcases hs5 with h5 | ⟨e, h5, hc5⟩
-      · simp [fixUpModule, fixUpFresh, fixUpTail, fAssertNoAttr, fSetSwallow, fGetM, fGetA, fHasM,
+      · simp [fixUpModule, fixUpFresh, fxSpecPath, fxFile, fxModPath, fixUpTail, fAssertNoAttr, fSetSwallow, fGetM, fGetA, fHasM,
           fTruthy, hsp, hst, hn, hp, ho, hpa, hpc, hnm, hfp, hsn, hres, hset, hpath, hpn, hf, hfc,
           hb, hhl, hhlf, h5]
-      · simp [fixUpModule, fixUpFresh, fixUpTail, fAssertNoAttr, fSetSwallow, fGetM, fGetA, fHasM,
+      · simp [fixUpModule, fixUpFresh, fxSpecPath, fxFile, fxModPath, fixUpTail, fAssertNoAttr, fSetSwallow, fGetM, fGetA, fHasM,
           fTruthy, hsp, hst, hn, hp, ho, hpa, hpc, hnm, hfp, hsn, hres, hset, hpath, hpn, hf, hfc,
           hb, hhl, hhlf, h5, hc5]
   · intro eP nm s2 sn s3 fn pd s4 path ho hpa hpc hnm hfp hsn hres hset hpath hpn
-    simp [fixUpModule, fixUpFresh, fGetM, fGetA, fHasM, fTruthy, hsp, hst, hn, hp, ho, hpa, hpc,
+    simp [fixUpModule, fixUpFresh, fxSpecPath, fxFile, fxModPath, fGetM, fGetA, fHasM, fTruthy, hsp, hst, hn, hp, ho, hpa, hpc,
       hnm, hfp, hsn, hres, hset, hpath, hpn]
   · intro eP nm s2 sn s3 fn pd s4 path v ho hpa hpc hnm hfp hsn hres hset hpath hpn hf
-    simp [fixUpModule, fixUpFresh, fAssertNoAttr, fGetM, fGetA, fHasM, fTruthy, hsp, hst, hn, hp,
+    simp [fixUpModule, fixUpFresh, fxSpecPath, fxFile, fxModPath, fAssertNoAttr, fGetM, fGetA, fHasM, fTruthy, hsp, hst, hn, hp,
       ho, hpa, hpc, hnm, hfp, hsn, hres, hset, hpath, hpn, hf]
   · intro mp0 nm s2 sn s3 fn pd s4 path s5 ho hpa hnm hfp hsn hres hset hpath heq
-    simp [fixUpModule, fixUpFresh, fGetM, fGetA, fHasM, fTruthy, hsp, hst, hn, hp, ho, hpa, hnm,
+    simp [fixUpModule, fixUpFresh, fxSpecPath, fxFile, fxModPath, fGetM, fGetA, fHasM, fTruthy, hsp, hst, hn, hp, ho, hpa, hnm,
       hfp, hsn, hres, hset, hpath, heq]
   · intro mp0 nm s2 sn s3 fn pd s4 path s5 bp s6 eF bf s7 mp s8 ho hpa hnm hfp hsn hres hset
       hpath heq hpd hins hf hfc hfn hsf hmp
@@ -294,7 +294,7 @@ theorem fixUpRules_proven : FixUpRules := by
     all_goals
       refine ⟨fun hl hne hhl hhlf => ?_, fun mp2 s9 mp3 s10 hl hne hm2 he2 hm3 hext hhl hhlf => ?_,
         fun mp2 s9 v hne hm2 he2 hv => ?_⟩
-    all_goals simp [fixUpModule, fixUpFresh, fixUpTail, fAssertNoAttr, fSetSwallow, fGetM, fGetA,
+    all_goals simp [fixUpModule, fixUpFresh, fxSpecPath, fxFile, fxModPath, fixUpTail, fAssertNoAttr, fSetSwallow, fGetM, fGetA,
       fHasM, fTruthy, hsp, hst, hn, hp, ho, hpa, hnm, hfp, hsn, hres, hset, hpath, heq, hpd, hf,
       hfc, hfn, hmp, *]
 
@@ -329,21 +329,21 @@ theorem fixUpCheckRules_proven : FixUpCheckRules := by
     all_goals (try simp only [hpn, Bool.not_true, Bool.not_false, Bool.false_eq_true,
       Bool.true_eq_false, ite_true, ite_false] at he2)
     all_goals (try simp only [hpn, Bool.not_true, Bool.not_false] at hr)
-    all_goals simp [fixUpCheck, fixUpTail, fAssert, fAssertNoAttr, fHasM, fGetM, fGetA, fTruthy,
+    all_goals simp [fixUpCheck, ckState, ckFile, ckPath, fixUpTail, fAssert, fAssertNoAttr, fHasM, fGetM, fGetA, fTruthy,
       hpath, hV, hv, hE, horn, hbo, hfl, hnn, hnt, hpn, *]
   · subst hv
-    simp [fixUpCheck, fAssert, fGetA, hpath, hV]
+    simp [fixUpCheck, ckState, ckFile, ckPath, fAssert, fGetA, hpath, hV]
   · subst hv h1
-    simp [fixUpCheck, fAssert, fGetA, fTruthy, hpath, hV, horn, hbo, hfl, h2]
+    simp [fixUpCheck, ckState, ckFile, ckPath, fAssert, fGetA, fTruthy, hpath, hV, horn, hbo, hfl, h2]
   · subst hv h1
     by_cases hpn : O.isNone path <;> simp only [hpn, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.true_eq_false, ite_true, ite_false] at h3 <;>
-      simp [fixUpCheck, fAssert, fGetA, fTruthy, hpath, hV, horn, hbo, hfl, h2, hE, h3, hpn]
+      simp [fixUpCheck, ckState, ckFile, ckPath, fAssert, fGetA, fTruthy, hpath, hV, horn, hbo, hfl, h2, hE, h3, hpn]
   all_goals subst hv h1
   all_goals by_cases hpn : O.isNone path
   all_goals (try simp only [hpn, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.true_eq_false, ite_true, ite_false] at hr)
   all_goals (try simp only [hpn, Bool.not_true, Bool.not_false, Bool.false_eq_true, Bool.true_eq_false, ite_true, ite_false] at h6)
   all_goals (try subst h5)
-  all_goals simp [fixUpCheck, fAssert, fGetA, fTruthy, hpath, hV, horn, hbo, hfl, hE, hpn, hsn',
+  all_goals simp [fixUpCheck, ckState, ckFile, ckPath, fAssert, fGetA, fTruthy, hpath, hV, horn, hbo, hfl, hE, hpn, hsn',
     hr, hb, *]
 
 /-- `FrozenImporter._fix_up_module`: the fresh branch and propagation (`FixUpRules`) and the

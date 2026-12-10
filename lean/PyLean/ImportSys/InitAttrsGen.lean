@@ -38,51 +38,73 @@ def trySet (m : σ) (k : String) (val : PyE α) : PyE σ :=
   | .error e => if e.cls = "AttributeError" then pure m else throw e
   | .ok m' => pure m'
 
+/-- The `__name__` block, `:716-721`. -/
+def iaName (spec : α) (m : σ) (override : Bool) : PyE σ := do
+  if ← needSet O MO override m "__name__" then
+    trySet MO m "__name__" (O.getattr spec "name") else pure m
+
+/-- The `__loader__` block, `:722-748`: the module's state and the loader stored on the spec, if
+any. -/
+def iaLoader (bootExt : Bool) (mkNs : α → PyE α) (setSpecLoader : α → α → PyE Unit)
+    (spec : α) (m : σ) (override : Bool) : PyE (σ × Option α) := do
+  if ← needSet O MO override m "__loader__" then do
+    let loader ← O.getattr spec "loader"
+    let (loader, m, stored) ← if O.isNone loader then do
+        let smsl ← O.getattr spec "submodule_search_locations"
+        if !O.isNone smsl then do
+          if !bootExt then throw { cls := "NotImplementedError", msg := "" }
+          let path ← O.getattr spec "submodule_search_locations"
+          let ld ← mkNs path
+          setSpecLoader spec ld
+          -- :744, outside any `try`
+          let m ← MO.set m "__file__" O.none
+          pure (ld, m, some ld)
+        else pure (loader, m, none)
+      else pure (loader, m, none)
+    let m ← trySet MO m "__loader__" (pure loader)
+    pure (m, stored)
+  else pure (m, none)
+
+/-- The `__package__` block, `:749-754`. -/
+def iaPackage (spec : α) (m : σ) (override : Bool) : PyE σ := do
+  if ← needSet O MO override m "__package__" then
+    trySet MO m "__package__" (O.getattr spec "parent") else pure m
+
+/-- The `__path__` block, `:760-767`. -/
+def iaPath (spec : α) (m : σ) (override : Bool) : PyE σ := do
+  if ← needSet O MO override m "__path__" then do
+    let smsl ← O.getattr spec "submodule_search_locations"
+    if !O.isNone smsl then
+      trySet MO m "__path__" (O.getattr spec "submodule_search_locations")
+    else pure m
+  else pure m
+
+/-- The `__file__` block, `:768-776`. -/
+def iaFile (spec : α) (m : σ) (override : Bool) : PyE σ := do
+  let hl ← O.getattr spec "has_location"
+  if ← O.truthy hl then
+    if ← needSet O MO override m "__file__" then
+      trySet MO m "__file__" (O.getattr spec "origin") else pure m
+  else pure m
+
 /-- `_init_module_attrs(spec, module, *, override)`, `:713-776`. `bootExt` is
 `_bootstrap_external is not None`; `mkNs path` is `NamespaceLoader.__new__(NamespaceLoader)` with
-`_path = path` (`:734-735`); `setSpecLoader spec v` is `spec.loader = v` (`:736`, fallible).
+`_path = path` (`:732-733`); `setSpecLoader spec v` is `spec.loader = v` (`:734`, fallible).
 Returns the module's state and the loader stored on the spec, if any. -/
 def initModuleAttrsG (bootExt : Bool) (mkNs : α → PyE α) (setSpecLoader : α → α → PyE Unit)
     (spec : α) (m : σ) (override : Bool) : PyE (σ × Option α) := do
-  -- __name__, :716-720
-  let m ← if ← needSet O MO override m "__name__" then
-      trySet MO m "__name__" (O.getattr spec "name") else pure m
-  -- __loader__, :722-750
-  let (m, stored) ← if ← needSet O MO override m "__loader__" then do
-      let loader ← O.getattr spec "loader"
-      let (loader, m, stored) ← if O.isNone loader then do
-          let smsl ← O.getattr spec "submodule_search_locations"
-          if !O.isNone smsl then do
-            if !bootExt then throw { cls := "NotImplementedError", msg := "" }
-            let path ← O.getattr spec "submodule_search_locations"
-            let ld ← mkNs path
-            setSpecLoader spec ld
-            -- :746, outside any `try`
-            let m ← MO.set m "__file__" O.none
-            pure (ld, m, some ld)
-          else pure (loader, m, none)
-        else pure (loader, m, none)
-      let m ← trySet MO m "__loader__" (pure loader)
-      pure (m, stored)
-    else pure (m, none)
-  -- __package__, :752-756
-  let m ← if ← needSet O MO override m "__package__" then
-      trySet MO m "__package__" (O.getattr spec "parent") else pure m
-  -- __spec__, :758-761
+  -- __name__, :716-721
+  let m ← iaName O MO spec m override
+  -- __loader__, :722-748
+  let (m, stored) ← iaLoader O MO bootExt mkNs setSpecLoader spec m override
+  -- __package__, :749-754
+  let m ← iaPackage O MO spec m override
+  -- __spec__, :755-759
   let m ← trySet MO m "__spec__" (pure spec)
-  -- __path__, :763-769
-  let m ← if ← needSet O MO override m "__path__" then do
-      let smsl ← O.getattr spec "submodule_search_locations"
-      if !O.isNone smsl then
-        trySet MO m "__path__" (O.getattr spec "submodule_search_locations")
-      else pure m
-    else pure m
-  -- __file__, :771-776
-  let hl ← O.getattr spec "has_location"
-  let m ← if ← O.truthy hl then
-      if ← needSet O MO override m "__file__" then
-        trySet MO m "__file__" (O.getattr spec "origin") else pure m
-    else pure m
+  -- __path__, :760-767
+  let m ← iaPath O MO spec m override
+  -- __file__, :768-776
+  let m ← iaFile O MO spec m override
   pure (m, stored)
 
 end
@@ -107,15 +129,15 @@ reads may raise), any `NamespaceLoader` construction and `spec.loader` store:
   `__spec__` is stored (`spec.has_location` is still read);
 * a module that refuses every store with `AttributeError` and a spec with a loader: nothing is
   stored and no exception escapes; but with a namespace spec the unguarded
-  `module.__file__ = None` (`:746`) raises that `AttributeError`;
+  `module.__file__ = None` (`:744`) raises that `AttributeError`;
 * a store raising anything else propagates (`__name__` first);
 * the reads outside any `try` propagate whatever they raise, `AttributeError` included:
-  `spec.loader` (`:724`), `spec.has_location` and its `bool()` (`:772`), so neither is
+  `spec.loader` (`:724`), `spec.has_location` and its `bool()` (`:769`), so neither is
   `getattr(spec, k, default)`;
 * `override=False` on a plain module whose `__name__` and `__loader__` are set: `__package__`,
   `__path__` (if `spec.submodule_search_locations` is not `None`) and `__file__` (if
   `bool(spec.has_location)`) are each stored when the module lacks the attribute or holds `None`
-  there, and left as they are when it holds anything else (`:752`, `:764`, `:773`), so
+  there, and left as they are when it holds anything else (`:750`, `:761`, `:770`), so
   `module_from_spec`'s fresh module (`__package__ = None`) gets `spec.parent`;
 * the probe `getattr(module, k, None)` (`:717`) turns only an `AttributeError` into `None` (the
   store is then attempted, so its non-`AttributeError` exception escapes) and propagates any other
@@ -260,13 +282,13 @@ theorem initModuleAttrsRules_proven : InitModuleAttrsRules := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro m n l p smsl hl o b hn hl0 hln hp hs hh hb ho
     by_cases hsn : O.isNone smsl <;> cases b <;>
-      simp [initModuleAttrsG, needSet, trySet, plainMod, hn, hl0, hln, hp, hs, hh, hb, ho, hsn,
+      simp [initModuleAttrsG, iaName, iaLoader, iaPackage, iaPath, iaFile, needSet, trySet, plainMod, hn, hl0, hln, hp, hs, hh, hb, ho, hsn,
         bind, Except.bind, pure, Except.pure]
   · intro m n smsl hn hl0 hnn hs hsn
     refine ⟨fun hb => ?_, fun ld p hl hb hmk hset hp hh hhf => ?_⟩
-    · simp [initModuleAttrsG, needSet, trySet, plainMod, hn, hl0, hnn, hs, hsn, hb,
+    · simp [initModuleAttrsG, iaName, iaLoader, iaPackage, iaPath, iaFile, needSet, trySet, plainMod, hn, hl0, hnn, hs, hsn, hb,
         bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
-    · simp [initModuleAttrsG, needSet, trySet, plainMod, hn, hl0, hnn, hs, hsn, hb, hmk, hset, hp,
+    · simp [initModuleAttrsG, iaName, iaLoader, iaPackage, iaPath, iaFile, needSet, trySet, plainMod, hn, hl0, hnn, hs, hsn, hb, hmk, hset, hp,
         hh, hhf, bind, Except.bind, pure, Except.pure]
   · intro σ MO m m' hl b hpres hset hpres' hh hb
     obtain ⟨v1, h1, n1⟩ := hpres "__name__" (by simp)
@@ -275,7 +297,7 @@ theorem initModuleAttrsRules_proven : InitModuleAttrsRules := by
     obtain ⟨v4, h4, n4⟩ := hpres' "__path__" (by simp)
     obtain ⟨v5, h5, n5⟩ := hpres' "__file__" (by simp)
     cases b <;>
-      simp [initModuleAttrsG, needSet, getattrDM, trySet, h1, n1, h2, n2, h3, n3, h4, n4, h5, n5,
+      simp [initModuleAttrsG, iaName, iaLoader, iaPackage, iaPath, iaFile, needSet, getattrDM, trySet, h1, n1, h2, n2, h3, n3, h4, n4, h5, n5,
         hset, hh, hb, bind, Except.bind, pure, Except.pure]
   · intro σ MO m ov l hl b hs hg hnn hl0 hln hh hb ⟨smsl, hsm⟩ hattrs
     have t1 := trySet_refuse MO m "__name__" (O.getattr spec "name") (hs "__name__")
@@ -289,29 +311,29 @@ theorem initModuleAttrsRules_proven : InitModuleAttrsRules := by
     have t6 := trySet_refuse MO m "__file__" (O.getattr spec "origin") (hs "__file__")
       (hattrs "origin" (by simp))
     cases ov <;> cases b <;> by_cases hsn : O.isNone smsl <;>
-      simp [initModuleAttrsG, needSet, getattrDM, hg, hnn, hl0, hln, hh, hb, hsm, hsn,
+      simp [initModuleAttrsG, iaName, iaLoader, iaPackage, iaPath, iaFile, needSet, getattrDM, hg, hnn, hl0, hln, hh, hb, hsm, hsn,
         t1, t2, t3, t4, t5, t6, bind, Except.bind, pure, Except.pure]
   · intro σ MO m n smsl ld e e' hg1 hg2 hnn hn hs hc hl0 hsm hsn hb hmk hset hf
-    simp [initModuleAttrsG, needSet, getattrDM, trySet, hg1, hg2, hnn, hn, hs, hc, hl0, hsm, hsn,
+    simp [initModuleAttrsG, iaName, iaLoader, iaPackage, iaPath, iaFile, needSet, getattrDM, trySet, hg1, hg2, hnn, hn, hs, hc, hl0, hsm, hsn,
       hb, hmk, hset, hf, bind, Except.bind, pure, Except.pure]
   · intro σ MO m n e hn hs hc
-    simp [initModuleAttrsG, needSet, trySet, hn, hs, hc, bind, Except.bind, pure, Except.pure,
+    simp [initModuleAttrsG, iaName, iaLoader, iaPackage, iaPath, iaFile, needSet, trySet, hn, hs, hc, bind, Except.bind, pure, Except.pure,
       throw, throwThe, MonadExceptOf.throw]
   · intro m n e hn hl
-    simp [initModuleAttrsG, needSet, trySet, plainMod, hn, hl, bind, Except.bind, pure, Except.pure]
+    simp [initModuleAttrsG, iaName, iaLoader, iaPackage, iaPath, iaFile, needSet, trySet, plainMod, hn, hl, bind, Except.bind, pure, Except.pure]
   · intro m n l p smsl e hn hl hln hp hs hh
     rcases hh with hh | ⟨hl', hh, hb⟩
     · by_cases hsn : O.isNone smsl <;>
-        simp [initModuleAttrsG, needSet, trySet, plainMod, hn, hl, hln, hp, hs, hh, hsn,
+        simp [initModuleAttrsG, iaName, iaLoader, iaPackage, iaPath, iaFile, needSet, trySet, plainMod, hn, hl, hln, hp, hs, hh, hsn,
           bind, Except.bind, pure, Except.pure]
     · by_cases hsn : O.isNone smsl <;>
-        simp [initModuleAttrsG, needSet, trySet, plainMod, hn, hl, hln, hp, hs, hh, hb, hsn,
+        simp [initModuleAttrsG, iaName, iaLoader, iaPackage, iaPath, iaFile, needSet, trySet, plainMod, hn, hl, hln, hp, hs, hh, hb, hsn,
           bind, Except.bind, pure, Except.pure]
   · intro σ MO m e hg hc
-    simp [initModuleAttrsG, needSet, getattrDM, hg, hc, bind, Except.bind, throw, throwThe,
+    simp [initModuleAttrsG, iaName, iaLoader, iaPackage, iaPath, iaFile, needSet, getattrDM, hg, hc, bind, Except.bind, throw, throwThe,
       MonadExceptOf.throw]
   · intro σ MO m n e e' hg hc hnn hn hs hc'
-    simp [initModuleAttrsG, needSet, getattrDM, trySet, hg, hc, hnn, hn, hs, hc', bind, Except.bind,
+    simp [initModuleAttrsG, iaName, iaLoader, iaPackage, iaPath, iaFile, needSet, getattrDM, trySet, hg, hc, hnn, hn, hs, hc', bind, Except.bind,
       pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
   · intro m vn vl p smsl hl o b hnn hgn hvn hgl hvl hp hs hh hb ho
     dsimp only
@@ -328,7 +350,7 @@ theorem initModuleAttrsRules_proven : InitModuleAttrsRules := by
     cases b <;> by_cases hsn : O.isNone smsl <;>
     (try by_cases hvp : O.isNone vp) <;> (try by_cases hvq : O.isNone vq) <;>
     (try by_cases hvf : O.isNone vf) <;>
-      simp [initModuleAttrsG, needSet, getattrDM, trySet, plainMod, hgn, hvn, hgl, hvl, hp, hs, hh,
+      simp [initModuleAttrsG, iaName, iaLoader, iaPackage, iaPath, iaFile, needSet, getattrDM, trySet, plainMod, hgn, hvn, hgl, hvl, hp, hs, hh,
         hb, ho, hnn, hsn, hP, hQ, hF, ModRec.lookup_set_ne, ne1, ne2, ne3, ne4, ne5,
         Exc.attrError, bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw, *]
 

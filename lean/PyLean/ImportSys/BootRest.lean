@@ -401,6 +401,35 @@ def fSetSwallow (F : FixOps S α) (k : String) (v : α) : SE S Unit := fun s =>
   | (s1, .error e) => if e.cls = "AttributeError" then (s1, .ok ()) else (s1, .error e)
   | r => r
 
+/-- `:970-976` of the `state is None` branch: the spec's search locations checked against
+`ispkg`, `pkgdir` inserted at their front when true. -/
+def fxSpecPath (F : FixOps S α) (spec : α) (ispkg : Bool) (path pkgdir : α) : SE S Unit := do
+  if ispkg then do
+    if !(← F.eqB path (F.mkList [])) then SE.raise (assertErr "~__path__")
+    if ← fTruthy O pkgdir then do
+      let p2 ← fGetA F spec "submodule_search_locations"
+      F.insert0 p2 pkgdir
+  else
+    if !O.isNone path then SE.raise (assertErr "~__path__")
+
+/-- `:979-984`: `assert not hasattr(module, '__file__')`, then `module.__file__ = filename`
+when true, `AttributeError` passed over. -/
+def fxFile (F : FixOps S α) (filename : α) : SE S Unit := do
+  fAssertNoAttr F "__file__"
+  if ← fTruthy O filename then fSetSwallow F "__file__" filename
+
+/-- `:985-988`: a package's `module.__path__` made the spec's list. -/
+def fxModPath (F : FixOps S α) (ispkg : Bool) (path : α) : SE S Unit := do
+  if ispkg then do
+    let mp ← fGetM F "__path__"
+    if ← F.neB mp path then do
+      let mp2 ← fGetM F "__path__"
+      if !(← F.eqB mp2 (F.mkList [])) then do
+        let _ ← fGetM F "__path__"
+        SE.raise (assertErr "~module.__path__")
+      let mp3 ← fGetM F "__path__"
+      F.extend mp3 path
+
 /-- The `state is None` branch, `:961-988`. -/
 def fixUpFresh (F : FixOps S α) (spec : α) : SE S Unit := do
   -- :961-962
@@ -417,26 +446,11 @@ def fixUpFresh (F : FixOps S α) (spec : α) : SE S Unit := do
   F.setA spec "loader_state" (F.mkState filename origname)
   -- :970-976
   let path ← fGetA F spec "submodule_search_locations"
-  if ispkg then do
-    if !(← F.eqB path (F.mkList [])) then SE.raise (assertErr "~__path__")
-    if ← fTruthy O pkgdir then do
-      let p2 ← fGetA F spec "submodule_search_locations"
-      F.insert0 p2 pkgdir
-  else
-    if !O.isNone path then SE.raise (assertErr "~__path__")
+  fxSpecPath O F spec ispkg path pkgdir
   -- :979-984
-  fAssertNoAttr F "__file__"
-  if ← fTruthy O filename then fSetSwallow F "__file__" filename
+  fxFile O F filename
   -- :985-988
-  if ispkg then do
-    let mp ← fGetM F "__path__"
-    if ← F.neB mp path then do
-      let mp2 ← fGetM F "__path__"
-      if !(← F.eqB mp2 (F.mkList [])) then do
-        let _ ← fGetM F "__path__"
-        SE.raise (assertErr "~module.__path__")
-      let mp3 ← fGetM F "__path__"
-      F.extend mp3 path
+  fxModPath F ispkg path
 
 /-- `assert c, msg`, with `msg` read only on failure. -/
 def fAssert (c : SE S Bool) (msg : SE S Unit) : SE S Unit := do
@@ -444,38 +458,52 @@ def fAssert (c : SE S Bool) (msg : SE S Unit) : SE S Unit := do
     msg
     SE.raise (assertErr "~")
 
+/-- `:996-1008` of the `else` branch (`ispkg` is `path is not None`): the loader state checked;
+the expected `__file__`. -/
+def ckState (F : FixOps S α) (spec state path : α) : SE S α := do
+  let ispkg := !O.isNone path
+  let pathDflt := if ispkg then F.mkList [] else O.none
+  let orn ← fGetA F state "origname"
+  if ← fTruthy O orn then do
+    let sname ← fGetA F spec "name"
+    let (file, pkgdir) ← F.resolve orn sname ispkg
+    fAssert (do F.eqB (← fGetA F state "filename") file)
+      (do let _ ← fGetA F state "filename"; pure ())
+    if ← fTruthy O pkgdir then fAssert (F.eqB path (F.mkList [pkgdir])) (pure ())
+    else fAssert (F.eqB path pathDflt) (pure ())
+    pure file
+  else do
+    fAssert (do pure (O.isNone (← fGetA F state "filename")))
+      (do let _ ← fGetA F state "filename"; pure ())
+    fAssert (F.eqB path pathDflt) (pure ())
+    pure O.none
+
+/-- `:1010-1014`: the module's `__file__` checked against the expected one. -/
+def ckFile (F : FixOps S α) (file : α) : SE S Unit := do
+  if ← fTruthy O file then do
+    if !(← fHasM F "__file__") then SE.raise (assertErr "")
+    fAssert (do F.eqB (← fGetM F "__file__") file) (do let _ ← fGetM F "__file__"; pure ())
+  else fAssertNoAttr F "__file__"
+
+/-- `:1015-1019`: the module's `__path__` checked against the spec's. -/
+def ckPath (F : FixOps S α) (ispkg : Bool) (path : α) : SE S Unit := do
+  if ispkg then do
+    if !(← fHasM F "__path__") then SE.raise (assertErr "")
+    fAssert (do F.eqB (← fGetM F "__path__") path) (do let _ ← fGetM F "__path__"; pure ())
+  else fAssertNoAttr F "__path__"
+
 /-- The `else` branch, `:990-1019`: checks only. -/
 def fixUpCheck (F : FixOps S α) (spec state : α) : SE S Unit := do
   -- :992-995
   let path ← fGetA F spec "submodule_search_locations"
   let ispkg := !O.isNone path
   fAssert (F.varsOk state) (pure ())
-  let pathDflt := if ispkg then F.mkList [] else O.none
   -- :996-1008
-  let orn ← fGetA F state "origname"
-  let file ← if ← fTruthy O orn then do
-      let sname ← fGetA F spec "name"
-      let (file, pkgdir) ← F.resolve orn sname ispkg
-      fAssert (do F.eqB (← fGetA F state "filename") file)
-        (do let _ ← fGetA F state "filename"; pure ())
-      if ← fTruthy O pkgdir then fAssert (F.eqB path (F.mkList [pkgdir])) (pure ())
-      else fAssert (F.eqB path pathDflt) (pure ())
-      pure file
-    else do
-      fAssert (do pure (O.isNone (← fGetA F state "filename")))
-        (do let _ ← fGetA F state "filename"; pure ())
-      fAssert (F.eqB path pathDflt) (pure ())
-      pure O.none
+  let file ← ckState O F spec state path
   -- :1010-1014
-  if ← fTruthy O file then do
-    if !(← fHasM F "__file__") then SE.raise (assertErr "")
-    fAssert (do F.eqB (← fGetM F "__file__") file) (do let _ ← fGetM F "__file__"; pure ())
-  else fAssertNoAttr F "__file__"
+  ckFile O F file
   -- :1015-1019
-  if ispkg then do
-    if !(← fHasM F "__path__") then SE.raise (assertErr "")
-    fAssert (do F.eqB (← fGetM F "__path__") path) (do let _ ← fGetM F "__path__"; pure ())
-  else fAssertNoAttr F "__path__"
+  ckPath F ispkg path
 
 /-- `assert not spec.has_location`, `:1020`, and the `None` returned. -/
 def fixUpTail (F : FixOps S α) (spec : α) : SE S α := do
