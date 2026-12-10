@@ -103,13 +103,17 @@ def clinicTp (x : α) : String := if O.isNone x then "None" else O.tpName x
 /-- `AttributeError` for `x.k` on a non-module object. -/
 def attrErr (tp k : String) : Exc := .attrError s!"'{tp}' object has no attribute '{k}'"
 
-/-- `ModuleSpec.parent`, `:630-635`: `self.name.rpartition('.')[0]` unless a package. -/
-def specParent (s : ModuleSpec α) : PyE α :=
+/-- `ModuleSpec.parent`, `:630-635`: `self.name.rpartition('.')[0]` unless a package
+(`submodule_search_locations is not None`). For a `str` name that is `str.rpartition`; for any
+other object, `rpartGen name` is the whole expression `name.rpartition('.')[0]`, a fallible
+callback: `AttributeError` without such a method, `bytes.rpartition`'s `TypeError` ("a bytes-like
+object is required, not 'str'"), or whatever a user `rpartition` and the `[0]` give. -/
+def specParent (rpartGen : α → PyE α) (s : ModuleSpec α) : PyE α :=
   match s.smsl with
   | .none =>
     match O.asStr s.name with
     | some n => pure (O.ofStr (rpartition0 n))
-    | none => throw (attrErr (O.tpName s.name) "rpartition")
+    | none => rpartGen s.name
   | _ => pure s.name
 
 /-- `ModuleSpec.has_location` getter, `:637-639`. -/

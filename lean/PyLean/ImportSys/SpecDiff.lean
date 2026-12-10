@@ -1,5 +1,6 @@
 import PyLean.DiffCore
 import PyLean.ImportSys.Spec
+import PyLean.ImportSys.SpecEq
 
 /-!
 Differential-testing objects for `ImportSys/Spec.lean`: a concrete object type `TObj` with the
@@ -25,12 +26,17 @@ inductive TObj where
   | spec (cls : String) (name loader origin : TObj) (smsl : Option (List TObj)) (fa : Bool)
   | mod (attrs : List (String × TObj)) (ga : Bool)
   | bi
+  /-- A `WEq(k)` whose `__eq__` returns `Boom()` (`boom`), `1` (`one`), `0` (`zero`), `[]`
+  (`list`), or raises `AttributeError('weq')` (`attr`) or `ValueError('weq')` (`val`). -/
+  | weq (k : String)
+  | notimpl
   deriving Inhabited
 
 def TObj.tpName : TObj → String
   | .none => "NoneType" | .bool _ => "bool" | .int _ => "int" | .str _ => "str"
   | .list _ => "list" | .boom => "Boom" | .ns _ => "types.SimpleNamespace"
   | .nsl _ => "NamespaceLoader" | .spec c .. => c | .mod .. => "module" | .bi => "type"
+  | .weq _ => "WEq" | .notimpl => "NotImplementedType"
 
 def TObj.isNone : TObj → Bool | .none => true | _ => false
 
@@ -85,6 +91,8 @@ partial def reprT : TObj → PyE String
     specRepr (mkOps reprT fmtT) ⟨c, n, l, o, .none, smsl, fa, .none, []⟩
   | .mod .. => pure "~<module>"
   | .bi => pure "<class '_frozen_importlib.BuiltinImporter'>"
+  | .weq _ => pure "~<WEq>"
+  | .notimpl => pure "NotImplemented"
 
 partial def fmtT : TObj → PyE String
   | .str s => pure s
@@ -118,6 +126,7 @@ partial def getT (j : Json) : Except String TObj :=
     if let .ok kv := j.getObjVal? "mod" then
       return .mod (← getKVs kv) (← (← j.getObjVal? "ga").getBool?)
     if (j.getObjVal? "bi").isOk then return .bi
+    if let .ok k := j.getObjVal? "weq" then return .weq (← k.getStr?)
     throw "bad TObj"
 where
   getKVs (kv : Json) : Except String (List (String × TObj)) := do
@@ -141,6 +150,36 @@ def encSpec (s : ModuleSpec TObj) : Json :=
     ("smsl", match s.smsl with | .none => .null | .list xs => toJson (xs.map encT) | .other x => encT x),
     ("fa", toJson s.setFileattr)]
 
+/-- `a == b` on the test objects that `speceq` cases use: a `WEq` operand (left first, else the
+reflected right one) decides; otherwise `None`, numbers (`bool` is an `int`), `str` and lists
+compare by value, and a `Boom` (identity comparison, every one a new object) equals nothing. -/
+partial def pyEqT : TObj → TObj → Bool
+  | .none, .none => true
+  | .bool a, .bool b => a == b
+  | .bool a, .int n => (if a then 1 else 0) == n
+  | .int n, .bool a => (if a then 1 else 0) == n
+  | .int a, .int b => a == b
+  | .str a, .str b => a == b
+  | .list xs, .list ys => xs.length == ys.length && (xs.zip ys).all fun (x, y) => pyEqT x y
+  | _, _ => false
+
+def weqRes : String → PyE TObj
+  | "boom" => pure .boom
+  | "one" => pure (.int 1)
+  | "zero" => pure (.int 0)
+  | "attr" => throw (.attrError "weq")
+  | "val" => throw (.valueError "weq")
+  | _ => pure (.list [])
+
+def eqT : TObj → TObj → PyE TObj
+  | .weq k, _ => weqRes k
+  | _, .weq k => weqRes k
+  | a, b => pure (.bool (pyEqT a b))
+
+def teq : EqOps TObj :=
+  { eq := eqT, truthy := TObj.truthy, getattr := TObj.getattr, notImplemented := .notimpl,
+    ofBool := .bool }
+
 def runSpec (fn : String) (j : Json) : Except String Json := do
   let O := tops
   match fn with
@@ -155,7 +194,21 @@ def runSpec (fn : String) (j : Json) : Except String Json := do
           let v ← getT v
           pure (encR (fun s' => encT (hasLocationGet O s')) (hasLocationSet O s v))
         | .error _ => pure .null
-      return Json.mkObj [("ok", Json.arr #[encR toJson (specRepr O s), encR encT (specParent O s), hl])]
+      return Json.mkObj [("ok", Json.arr #[encR toJson (specRepr O s), encR encT (specParent O (fun x => throw (attrErr (TObj.tpName x) "rpartition")) s), hl])]
+  | "speceq" =>
+    let x k := do getT (← j.getObjVal? k)
+    let origin ← x "origin"
+    let cachedV ← x "cached"
+    let fa ← (← j.getObjVal? "fa").getBool?
+    -- `self.cached` (`:616-623`): a set `_cached` is returned; else with `_set_fileattr` and an
+    -- origin the cases use only non-`str` origins, whose `origin.endswith` is an `AttributeError`.
+    let cached : PyE TObj :=
+      if !cachedV.isNone then pure cachedV
+      else if origin.isNone || !fa then pure .none
+      else throw (attrErr origin.tpName "endswith")
+    let s : ModuleSpec TObj := ⟨"ModuleSpec", ← x "name", ← x "loader", origin, .none, .none, fa,
+      cachedV, []⟩
+    return encR encT (specEq teq s (← x "smsl") cached (← x "other"))
   | "mrfs" => return encR toJson (moduleReprFromSpec O (← getT (← j.getObjVal? "spec")))
   | "modrepr" => return encR toJson (moduleRepr O (← getT (← j.getObjVal? "m")))
   | "builtin" =>

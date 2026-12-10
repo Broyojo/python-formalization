@@ -8,6 +8,7 @@ import PyLean.ImportSys.Fromlist
 import PyLean.ImportSys.InitAttrs
 import PyLean.ImportSys.Deadlock
 import PyLean.ImportSys.SpecProps
+import PyLean.ImportSys.SpecEq
 import PyLean.ImportSys.PycProps
 import PyLean.ImportSys.CachePathProps
 import PyLean.ImportSys.LocksProps
@@ -141,10 +142,16 @@ def entries : List Entry := [
     notes := "Wrong-function test: a repr that drops the search locations, prints a list with str() of its items, or skips origin=None checks fails. Checked on 3.15.2: ['p', \"q'\"] prints with repr of each item, a tuple and an object with __format__ print through format(), an item whose __repr__ raises propagates. Scope: a list subclass overriding __format__/__str__ is out of scope (Smsl.list is an exact list)." },
   { id := "importsys-module-spec", pyFile := "Lib/importlib/_bootstrap.py"
     pyFns := ["ModuleSpec.__init__", "ModuleSpec.__repr__", "ModuleSpec.parent", "ModuleSpec.has_location"]
-    statement := "For any objects name, loader, origin, loader_state, is_package: ModuleSpec(...) propagates bool(is_package)'s exception; otherwise the spec stores name, loader, origin and loader_state as given, submodule_search_locations is [] iff bool(is_package) (else None), _uninitialized_submodules is a fresh [], _cached is None, has_location is False, parent is the name for a package and name.rpartition('.')[0] otherwise (AttributeError for a non-str name), the has_location setter stores bool(value) (its exception propagates), and repr is cls(name=N, loader=L[, origin=O][, submodule_search_locations=[]]) with reprs taken in that order."
+    statement := "For any objects name, loader, origin, loader_state, is_package: ModuleSpec(...) propagates bool(is_package)'s exception; otherwise the spec stores name, loader, origin and loader_state as given, submodule_search_locations is [] iff bool(is_package) (else None), _uninitialized_submodules is a fresh [], _cached is None, has_location is False, parent is the name for a package and name.rpartition('.')[0] otherwise (str.rpartition for a str name; for any other object whatever that expression gives, its exception included), the has_location setter stores bool(value) (its exception propagates), and repr is cls(name=N, loader=L[, origin=O][, submodule_search_locations=[]]) with reprs taken in that order."
     source := "ModuleSpec docstring; Lib/importlib/_bootstrap.py:583-643"
     status := .proven, prop := ``Spec.ModuleSpecBasics, thm := some ``Spec.moduleSpecBasics_proven
-    notes := "Generic over an abstract object type with fallible repr/bool/getattr. ModuleSpec.__eq__ not modelled." },
+    notes := "Generic over an abstract object type with fallible repr/bool/getattr; a non-str name's rpartition('.')[0] is a fallible callback (checked on 3.15.2: bytes gives TypeError 'a bytes-like object is required, not 'str'', an object with rpartition gives its [0], an int AttributeError). ModuleSpec.__eq__ is importsys-spec-eq." },
+  { id := "importsys-spec-eq", pyFile := "Lib/importlib/_bootstrap.py"
+    pyFns := ["ModuleSpec.__eq__"]
+    statement := "For any object type, ==, bool(), attributes of other and outcome of the cached property: __eq__ compares name, loader, origin, submodule_search_locations, cached, has_location in that order (self's side read first); the result is the first comparison whose value is false, later attributes (self.cached included) never read, else the last comparison's value, whatever objects == returns; an exception at any step gives NotImplemented if it is an AttributeError and propagates otherwise."
+    source := "Lib/importlib/_bootstrap.py:604-623"
+    status := .proven, prop := ``Spec.SpecEqRules, thm := some ``Spec.specEqRules_proven
+    notes := "Wrong-function test: `return True`, a version comparing only names, one reading has_location first, or one turning every exception into NotImplemented fails. Smoke-tested on 3.15.2; difftest speceq (WEq operands returning Boom/1/0/[] or raising AttributeError/ValueError, SimpleNamespace others with missing attributes, non-str origins whose cached property raises)." },
   { id := "importsys-module-repr", pyFile := "Lib/importlib/_bootstrap.py"
     pyFns := ["_module_repr", "_module_repr_from_spec"]
     statement := "For any module once __loader__ and __spec__ read: a truthy __spec__ gives _module_repr_from_spec(spec); otherwise <module NAME from FILE>, <module NAME (LOADER)> or <module NAME>, with '?' for a missing name; _module_repr_from_spec gives <module N>, <module N (namespace) from [PATHS]>, <module N (LOADER)>, <module N from ORIGIN> or <module NAME (ORIGIN)> by origin, loader and has_location."

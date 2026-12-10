@@ -229,7 +229,7 @@ def run_deadlock(case):
     return {"ok": [res, sorted(seen)]}
 
 
-SPEC_FNS = {"msinit", "mrfs", "modrepr", "builtin", "frozen"}
+SPEC_FNS = {"msinit", "mrfs", "modrepr", "builtin", "frozen", "speceq"}
 
 
 def run_python(case):
@@ -315,6 +315,25 @@ class Boom:
         raise ValueError("boom-bool")
 
 
+class WEq:
+    def __init__(self, k):
+        self.k = k
+
+    def __eq__(self, other):
+        k = self.k
+        if k == "boom":
+            return Boom()
+        if k == "one":
+            return 1
+        if k == "zero":
+            return 0
+        if k == "attr":
+            raise AttributeError("weq")
+        if k == "val":
+            raise ValueError("weq")
+        return []
+
+
 class MySpec(_bs.ModuleSpec):
     pass
 
@@ -354,6 +373,8 @@ def mk_t(j):
         return m
     if "bi" in j:
         return _bs.BuiltinImporter
+    if "weq" in j:
+        return WEq(j["weq"])
     raise ValueError(j)
 
 
@@ -401,6 +422,13 @@ def run_spec(case):
                 return enc_t(s.has_location)
             h = py_res(seth)
         return {"ok": [r, p, h]}
+    if fn == "speceq":
+        s = _bs.ModuleSpec(mk_t(case["name"]), mk_t(case["loader"]), origin=mk_t(case["origin"]))
+        s.submodule_search_locations = mk_t(case["smsl"])
+        s.cached = mk_t(case["cached"])
+        s.has_location = case["fa"]
+        other = mk_t(case["other"])
+        return py_res(lambda: enc_t(_bs.ModuleSpec.__eq__(s, other)))
     if fn == "mrfs":
         return py_res(lambda: _bs._module_repr_from_spec(mk_t(case["spec"])))
     if fn == "modrepr":
@@ -474,7 +502,50 @@ FROZEN_CANDS = ["os", "zipimport", "abc", "codecs", "__hello__", "__phello__", "
                 "importlib._bootstrap", "_frozen_importlib"]
 
 
+WEQ_KINDS = ["boom", "one", "zero", "attr", "val", "list"]
+EQ_KEYS = ["name", "loader", "origin", "submodule_search_locations", "cached", "has_location"]
+
+
+def g_eqv(rng):
+    """A value for one side of a ModuleSpec.__eq__ comparison."""
+    if rng.random() < 0.15:
+        return {"weq": rng.choice(WEQ_KINDS)}
+    return rng.choice([None, True, False, 0, 1, 2, "a", "b", "", {"list": []},
+                       {"list": ["a"]}, {"list": ["a", 1]}, {"boom": 1}])
+
+
+def gen_speceq(rng):
+    # one pool per case so that both sides often agree
+    pool = [g_eqv(rng) for _ in range(3)]
+    pick = lambda: rng.choice(pool) if rng.random() < 0.7 else g_eqv(rng)  # noqa: E731
+    origin = pick()
+    cached = pick()
+    fa = rng.random() < 0.5
+    if cached is None and fa and isinstance(origin, str):
+        origin = rng.choice([None, 1, {"list": []}])
+    smsl = rng.choice([None, {"list": []}, {"list": ["a"]}, {"weq": rng.choice(WEQ_KINDS)}])
+    r = rng.random()
+    if r < 0.85:
+        items = []
+        for k in EQ_KEYS:
+            if rng.random() < 0.92:
+                if k == "has_location":
+                    v = rng.choice([fa, not fa, 1, 0, {"weq": rng.choice(WEQ_KINDS)}])
+                elif k == "submodule_search_locations" and rng.random() < 0.6:
+                    v = smsl
+                else:
+                    v = pick()
+                items.append([k, v])
+        other = {"ns": items}
+    else:
+        other = rng.choice([None, 1, "a", {"list": []}])
+    return {"mod": "importsys", "fn": "speceq", "name": pick(), "loader": pick(),
+            "origin": origin, "smsl": smsl, "cached": cached, "fa": fa, "other": other}
+
+
 def gen_spec(rng):
+    if rng.random() < 0.25:
+        return gen_speceq(rng)
     fn = rng.choice(["msinit", "msinit", "mrfs", "modrepr", "modrepr", "builtin", "builtin",
                      "frozen"])
     if fn == "msinit":

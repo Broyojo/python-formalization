@@ -12,22 +12,22 @@ open PyLean.ImportSys
 /-- `ModuleSpec(name, loader, origin=o, loader_state=ls, is_package=p)` (of class `cls`),
 `Lib/importlib/_bootstrap.py:583-643`, as its docstring describes it: an exception of `bool(p)`
 propagates; otherwise the spec is a package iff `bool(p)`, `has_location` is `False`, `parent`
-is the name itself for a package and `name.rpartition('.')[0]` otherwise (`AttributeError` for a
-non-`str` name), the `has_location` setter stores `bool(value)` (its exception propagates), and
+is the name itself for a package and `name.rpartition('.')[0]` otherwise (for a non-`str` name whatever that expression gives, an exception included:
+`AttributeError` without an `rpartition` method, `TypeError` for `bytes`), the `has_location` setter stores `bool(value)` (its exception propagates), and
 the repr is `cls(name=N, loader=L[, origin=O][, submodule_search_locations=[]])` with `origin`
 shown iff it is not `None`, the reprs taken in that order and the first exception propagating. -/
 def ModuleSpecBasics : Prop :=
-  ∀ (α : Type) (O : Ops α) (cls : String) (n l o ls p : α),
+  ∀ (α : Type) (O : Ops α) (rpartGen : α → PyE α) (cls : String) (n l o ls p : α),
     (∀ e, O.truthy p = .error e → specInit O cls n l o ls p = .error e) ∧
     ∀ b, O.truthy p = .ok b →
       ∃ s, specInit O cls n l o ls p = .ok s ∧
         s.cls = cls ∧ s.name = n ∧ s.loader = l ∧ s.origin = o ∧ s.loaderState = ls ∧
         s.smsl = (if b then .list [] else .none) ∧ s.uninitSub = [] ∧ s.cached = O.none ∧
         hasLocationGet O s = O.ofBool false ∧
-        specParent O s = (if b then .ok n else
+        specParent O rpartGen s = (if b then .ok n else
           match O.asStr n with
           | some t => .ok (O.ofStr (rpartition0 t))
-          | none => .error (attrErr (O.tpName n) "rpartition")) ∧
+          | none => rpartGen n) ∧
         (∀ v e, O.truthy v = .error e → hasLocationSet O s v = .error e) ∧
         (∀ v c, O.truthy v = .ok c → ∃ s', hasLocationSet O s v = .ok s' ∧
           hasLocationGet O s' = O.ofBool c ∧ s'.smsl = s.smsl ∧ s'.name = s.name ∧
@@ -40,7 +40,7 @@ def ModuleSpecBasics : Prop :=
             (if b then ["submodule_search_locations=[]"] else [])) ++ ")"))
 
 theorem moduleSpecBasics_proven : ModuleSpecBasics := by
-  intro α O cls n l o ls p
+  intro α O rpartGen cls n l o ls p
   refine ⟨fun e he => by simp [specInit, he, bind, Except.bind], fun b hb => ?_⟩
   let s : ModuleSpec α := ⟨cls, n, l, o, ls, (if b then .list [] else .none), false, O.none, []⟩
   refine ⟨s, by simp [s, specInit, hb, bind, Except.bind, pure, Except.pure], rfl, rfl, rfl, rfl, rfl,
