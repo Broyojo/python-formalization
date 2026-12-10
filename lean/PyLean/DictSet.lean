@@ -40,6 +40,7 @@ import PyLean.DictSet.KnownHash315
 import PyLean.DictSet.Api315
 import PyLean.DictSet.NewDict315
 import PyLean.DictSet.ViewNew315
+import PyLean.DictSet.KeysLookup315
 
 /-!
 `Objects/dictobject.c`, `Objects/setobject.c`, `Objects/odictobject.c`, CPython 3.15.2.
@@ -181,8 +182,8 @@ def entries : List Entry := [
       "dictiter_iternextkey_lock_held", "dictiter_iternextkey",
       "dictiter_iternextvalue_lock_held", "dictiter_iternextvalue",
       "dictiter_iternextitem_lock_held", "dictiter_iternextitem",
-      "dictreviter_iter_lock_held", "dictreviter_iternext"]
-    statement := "On a well-formed dict of either table form, a new forward key, value or item iterator lists the association list in order and a reverse one lists it reversed, whatever deletions left holes in the table; each flavour hands back what it says."
+      "dictreviter_iter_lock_held", "dictreviter_iternext", "get_index_from_order"]
+    statement := "On a well-formed dict of either table form (a split table read through its insertion-order array, get_index_from_order), a new forward key, value or item iterator lists the association list in order and a reverse one lists it reversed, whatever deletions left holes in the table; each flavour hands back what it says."
     source := "Doc/library/stdtypes.rst: iteration order; dictobject.c:5575-5614", status := .proven
     prop := ``DictIterOrder, thm := some ``dictIterOrder_proven
     notes := "ma_used < 2**63 is derived from the table invariants, not assumed." },
@@ -1039,12 +1040,12 @@ def entries : List Entry := [
     prop := ``PyDictSizeSpec, thm := some ``pyDictSizeSpec_proven },
   { id := "dict-getitem-witherror-internal", pyFile := "Objects/dictobject.c",
     pyFns := ["_PyDict_GetItemWithError", "_PyDict_GetItemStringWithError"]
-    statement := "For every key protocol: _PyDict_GetItemWithError hashes first and returns a failing hash as raised (no dict_unhashable_type), even for a non-dict receiver; then a non-dict is SystemError; then a failing lookup is the result, else its value, in the state it left. _PyDict_GetItemStringWithError fails with the decoding's exception before looking at the receiver, and a non-dict is SystemError. For an honest protocol and a well-formed dict, combined or split, both give the value held for the key (NULL for none), the dict unchanged."
+    statement := "For every key protocol: _PyDict_GetItemWithError hashes first and returns a failing hash as raised (no dict_unhashable_type), even for a non-dict receiver; then a non-dict is SystemError; then a failing lookup is the result, else its value, in the state it left. _PyDict_GetItemStringWithError fails with the decoding's exception before looking at the receiver, a non-dict is SystemError, and on a dict, for every key protocol, a failing hash is reworded by dict_unhashable_type, a failing lookup (a stored key's raising __eq__) is that exception in the state it left, never NULL without one, and otherwise the value found. For an honest protocol and a well-formed dict, combined or split, both give the value held for the key (NULL for none), the dict unchanged."
     source := "dictobject.c:2644-2665, :2489-2509, :2615-2641; checked on 3.15.2 through ctypes.pythonapi._PyDict_GetItemStringWithError", status := .proven
     prop := ``GetItemWithErrorInternalSpec, thm := some ``getItemWithErrorInternalSpec_proven },
   { id := "dict-setdel-wrappers", pyFile := "Objects/dictobject.c",
     pyFns := ["_PyDict_SetItem_Take2", "_PyDict_SetItem_Take2_KnownHash", "_PyDict_DelItem_KnownHash", "_PyAnyDict_SetItem"]
-    statement := "For every key protocol: _PyDict_SetItem_Take2 and _PyAnyDict_SetItem give a failing __hash__'s exception (reworded by dict_unhashable_type, as a frozendict key on a frozendict) in the state the hash left; Take2 inserts by insert_to_emptydict on the empty keys and by insertdict otherwise; Take2_KnownHash never calls __hash__ and does the same under the hash given; _PyDict_DelItem_KnownHash refuses a non-dict (SystemError) and a frozendict (TypeError), never calls __hash__, gives the lookup's failure, and KeyError(key) on a miss. For an honest protocol and a well-formed dict, frozen or not, with the key's hash: the setters store as assocSet or raise MemoryError changing nothing, and the deleter deletes as assocDel or raises KeyError(key) changing nothing."
+    statement := "For every key protocol: _PyDict_SetItem_Take2 and _PyAnyDict_SetItem give a failing __hash__'s exception (reworded by dict_unhashable_type, as a frozendict key on a frozendict) in the state the hash left; Take2 inserts by insert_to_emptydict on the empty keys and by insertdict otherwise; Take2_KnownHash never calls __hash__ and does the same under the hash given; _PyAnyDict_SetItem does what Take2 does on every branch: after the hash, on a combined table or with a key that is not an exact str, a failing lookup (a raising __eq__) is that exception in the state the lookup left, and a good one goes to the tail of insertdict in that state; _PyDict_DelItem_KnownHash refuses a non-dict (SystemError) and a frozendict (TypeError), never calls __hash__, gives the lookup's failure, KeyError(key) on a miss, and on a hit runs delitem_common at the index found on the dict as the lookup left it. For an honest protocol and a well-formed dict, frozen or not, with the key's hash: the setters store as assocSet or raise MemoryError changing nothing, and the deleter deletes as assocDel or raises KeyError(key) changing nothing."
     source := "dictobject.c:2734-2780, :2809-2816, :2938-2979; checked on 3.15.2 through ctypes.pythonapi: a wrong known hash stores a second equal key; _PyDict_DelItem_KnownHash on a frozendict raises 'frozendict object does not support item deletion'", status := .proven
     prop := ``SetDelWrappersSpec, thm := some ``setDelWrappersSpec_proven },
   { id := "dict-replace-item-if-body", pyFile := "Objects/dictobject.c", pyFns := ["_PyDict_ReplaceItemIf"]
@@ -1057,17 +1058,25 @@ def entries : List Entry := [
     prop := ``ReplaceItemIfRefines, thm := some ``replaceItemIfRefines_proven },
   { id := "dict-new-body", pyFile := "Objects/dictobject.c",
     pyFns := ["new_dict_impl", "new_dict", "new_dict_untracked", "new_frozendict_untracked", "PyDict_New",
-      "dict_new", "dict_new_untracked", "dict_new_presized", "_PyDict_NewPresized"]
-    statement := "For every allocation outcome: new_dict, new_dict_untracked and new_frozendict_untracked fail exactly with the allocation's exception, and otherwise hold the keys, values and ma_used given, a dict not frozen, a frozendict frozen with ma_hash -1; PyDict_New() and dict.__new__ fail with the allocation and otherwise give a well-formed empty dict, not frozen, on Py_EMPTY_KEYS; dict_new_presized(n, unicode) is PyDict_New() for n <= 5, and above that fails with the keys or object allocation, or gives a well-formed empty dict whose table has 2**17 slots when n > 87381 and otherwise the smallest table of at least 8 slots with room for n items, unicode exactly when asked."
+      "dict_new_presized"]
+    statement := "For every allocation outcome: new_dict, new_dict_untracked and new_frozendict_untracked fail exactly with the allocation's exception, and otherwise hold the keys, values and ma_used given, a dict not frozen, a frozendict frozen with ma_hash -1; PyDict_New() fails with the allocation and otherwise gives a well-formed empty dict, not frozen, on Py_EMPTY_KEYS; dict_new_presized(n, unicode) is PyDict_New() for n <= 5, and above that fails with the keys or object allocation, or gives a well-formed empty dict whose table has 2**17 slots when n > 87381 and otherwise the smallest table of at least 8 slots with room for n items, unicode exactly when asked."
     source := "dictobject.c:906-969, :1053-1057, :2307-2339, :5336-5354; checked on 3.15.2: sys.getsizeof(ctypes.pythonapi._PyDict_NewPresized(n)) is 64 for n <= 5, 352 for 6..10, 632 for 11..21, and 2621528 for every n >= 87381", status := .proven
     prop := ``NewDictBody, thm := some ``newDictBody_proven },
+  { id := "dict-new-typed", pyFile := "Objects/dictobject.c", pyFns := ["dict_new", "dict_new_untracked"]
+    statement := "For every type and allocation outcome: dict_new_untracked(type) and dict_new(type, args, kwds) fail exactly when _PyType_AllocNoTrack(type, 0) does, with its exception; otherwise the result is an instance of type itself (a subclass gives an instance of the subclass, not an exact dict) that is a well-formed empty dict, not frozen, on Py_EMPTY_KEYS; args and kwds do not change the result; on dict itself it is the allocation dict_vectorcall makes."
+    source := "dictobject.c:5313-5354, Objects/typeobject.c:2552-2592; checked on 3.15.2: type(dict.__new__(Sub, [(1, 2)], a=3)) is Sub and the object is {}", status := .proven
+    prop := ``DictNewTypedSpec, thm := some ``dictNewTypedSpec_proven },
+  { id := "dict-new-presized-api", pyFile := "Objects/dictobject.c", pyFns := ["_PyDict_NewPresized"]
+    statement := "For every allocation outcome: _PyDict_NewPresized(n) is PyDict_New() for n <= 5; above that it fails with the keys allocation, then the object's, and otherwise is the empty dict, well formed, on a new DICT_KEYS_GENERAL keys object (never a unicode table) of 2**17 slots when n > 87381 and otherwise estimate_log2_keysize(n), with room for n items when n <= 87381."
+    source := "dictobject.c:2307-2339; checked on 3.15.2: sys.getsizeof(ctypes.pythonapi._PyDict_NewPresized(6)) is 352, a 16-slot general table; the difftest compares __sizeof__ of the result", status := .proven
+    prop := ``NewPresizedSpec, thm := some ``newPresizedSpec_proven },
   { id := "dict-from-items", pyFile := "Objects/dictobject.c", pyFns := ["_PyDict_FromItems", "setitem_lock_held"]
     statement := "For every key protocol: a dict display {k0: v0, ...} (BUILD_MAP through _PyDict_FromItems) fails with the allocation before any key is hashed; otherwise it stores the pairs in order by setitem_lock_held into a dict presized for their number (unicode when every key is an exact str), the first failing store being the result. For an honest protocol it is the empty dict updated by each pair in turn (foldl assocSet []), well formed, or MemoryError."
     source := "language reference: dictionary displays ('If a comma-separated sequence of dict items is given, they are evaluated from left to right ... the last one given ... prevails'); dictobject.c:2342-2377, :2819-2825", status := .proven
     prop := ``FromItemsSpec, thm := some ``fromItemsSpec_proven },
   { id := "dict-view-new", pyFile := "Objects/dictobject.c",
     pyFns := ["_PyDictView_New", "dict_keys_impl", "dict_items_impl", "dict_values_impl", "dictview_mapping"]
-    statement := "_PyDictView_New(NULL) is SystemError; on an object that is neither a dict nor a frozendict it is TypeError('<view type>() requires a dict argument, not <type>') before allocating; a failed allocation is the result; otherwise the view of that kind over that very dict. d.keys(), d.items(), d.values() are that on the dict; view.mapping is PyDictProxy_New of the view's own dict."
+    statement := "_PyDictView_New(NULL) is SystemError; on an object that is neither a dict nor a frozendict it is TypeError('<view type>() requires a dict argument, not <type>') before allocating; a failed allocation is the result; otherwise the view of that kind over that very dict. d.keys(), d.items(), d.values() fail only with the allocation and otherwise give a keys, an items and a values view (dict_keys, dict_items, dict_values) respectively, over the dict itself; view.mapping is PyDictProxy_New of the view's own dict."
     source := "dictobject.c:6434-6465, :7010-7014, :7122-7126, :7212-7216", status := .proven
     prop := ``ViewNewBody, thm := some ``viewNewBody_proven },
   { id := "dict-view-reads", pyFile := "Objects/dictobject.c", pyFns := ["dictview_len", "dictkeys_contains"]
@@ -1082,7 +1091,27 @@ def entries : List Entry := [
   { id := "dict-store-subscript-fail", pyFile := "Objects/dictobject.c", pyFns := ["_PyDict_StoreSubscript"]
     statement := "For every key protocol, branch by branch: d[key] = v and del d[key] with a failing __hash__ raise its exception (an exact TypeError rewritten by dict_unhashable_type) in the state __hash__ left; with a hash, del gives a failing lookup's exception, KeyError(key) on a miss, and delitem_common on a hit, each in the state the lookup left; the store inserts by insert_to_emptydict on the empty keys, and otherwise (unless a split table meets an exact str) gives the lookup's failure or hands its answer to the tail of insertdict in the state it left."
     source := "dictobject.c:3797-3803, :2442-2460, :2735-2760, :2926-2967, :2000-2049; checked on 3.15.2: d[[]] = 1 and del d[[]] raise TypeError: cannot use 'list' as a dict key (unhashable type: 'list') with d == {}; a raising __eq__ passes through on a combined and on a split (instance __dict__) table", status := .proven
-    prop := ``StoreSubscriptFailure, thm := some ``storeSubscriptFailure_proven }
+    prop := ``StoreSubscriptFailure, thm := some ``storeSubscriptFailure_proven },
+  { id := "dict-keys-string-lookup", pyFile := "Objects/dictobject.c",
+    pyFns := ["unicodekeys_lookup_unicode", "check_keys_unicode", "hash_unicode_key", "unicodekeys_lookup_split",
+      "_PyDictKeys_StringLookup", "_PyDictKeys_StringLookupAndVersion", "_PyDictKeys_StringLookupSplit"]
+    statement := "For every key protocol and keys object: _PyDictKeys_StringLookup and _PyDictKeys_StringLookupAndVersion answer DKIX_ERROR (-3, no exception) for a key that is not an exact str or a general keys object, without writing the version or touching the counter; _PyDictKeys_StringLookupSplit answers DKIX_ERROR when there is no cached hash and hashing fails. For an honest protocol, well-placed unicode or split keys and an exact str key (its cached hash, if any, being its hash): all of them, and unicodekeys_lookup_unicode and unicodekeys_lookup_split under the key's hash, answer the index of the entry whose key equals it, or DKIX_EMPTY when there is none; the AndVersion variant also gives the keys version _PyDictKeys_GetVersionForCurrentState gives."
+    source := "comment at dictobject.c:1262-1267; dictobject.c:440-444, :1175-1179, :1215-1310", status := .proven
+    prop := ``StringLookupSpec, thm := some ``stringLookupSpec_proven },
+  { id := "dict-keys-version", pyFile := "Objects/dictobject.c",
+    pyFns := ["get_next_dict_keys_version", "_PyDictKeys_GetVersionForCurrentState",
+      "_PyDict_GetKeysVersionForCurrentState", "_PyDict_ClearKeysVersionLockHeld"]
+    statement := "For every counter and keys object: a keys object with a version keeps it and nothing changes; one without gets the counter's value stored in it and the counter goes up by one as a uint32_t; a counter at 0 gives 0 and stays 0; asking twice answers the same, the second time changing nothing; two keys objects without a version asked in turn get different nonzero versions while the counter is below 2**32 - 1; the counter at 2**32 - 1 hands that out and is exhausted. _PyDict_GetKeysVersionForCurrentState is that on the dict's keys (shared keys of a split table), and _PyDict_ClearKeysVersionLockHeld sets the version to 0, so the next request takes a new one from the counter."
+    source := "dictobject.c:5106-5113, :8102-8148; Include/internal/pycore_dict_state.h:15, :23", status := .proven
+    prop := ``KeysVersionSpec, thm := some ``keysVersionSpec_proven },
+  { id := "dict-insert-split-key", pyFile := "Objects/dictobject.c", pyFns := ["insert_split_key", "split_keys_entry_added"]
+    statement := "For every key protocol, shared keys, exact str key and hash: when unicodekeys_lookup_unicode finds the key or dk_usable <= 0, insert_split_key answers that index (or DKIX_EMPTY) with the keys untouched; on a miss with room it appends at the slot find_empty_slot gives (its failure the result): the index table gets dk_nentries there, the new entry holds the key and hash, split_keys_entry_added takes one from dk_usable and adds one to dk_nentries, earlier entries are kept, dk_version becomes 0, and the answer is the new index."
+    source := "dictobject.c:265-269, :1911-1940", status := .proven
+    prop := ``InsertSplitKeySpec, thm := some ``insertSplitKeySpec_proven },
+  { id := "dict-index-switch", pyFile := "Objects/dictobject.c", pyFns := ["dictkeys_get_index", "dictkeys_set_index"]
+    statement := "For every keys object of fewer than 2**64 slots, with the width switch mirrored (int8 below 2**8 slots, int16 below 2**16, int64 from 2**32, int32 otherwise) and STORE_INDEX truncating to that width: dictkeys_set_index then dictkeys_get_index gives back every index a slot can hold (DKIX_DUMMY, DKIX_EMPTY and every entry index below USABLE_FRACTION(DK_SIZE)), so nothing is truncated and the model's plain index storage agrees with C; and DK_SIZE slots of the width read are exactly the 2**dk_log2_index_bytes bytes new_keys_object allocates."
+    source := "asserts at dictobject.c:551, :555, :564; dictobject.c:20-37, :517-567, :803-816", status := .proven
+    prop := ``IndexSwitchSpec, thm := some ``indexSwitchSpec_proven }
 ]
 
 end PyLean.DictSet
