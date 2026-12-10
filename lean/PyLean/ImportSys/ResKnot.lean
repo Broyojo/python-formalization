@@ -26,37 +26,52 @@ structure OExt (S O : Type) where
   split : PE O → List String → R S O (Option (PE O))
   cm : CM S O
 
-/-- `type(v).__name__` for the values that are not opaque. -/
-def V.tname : V O → String
-  | .none => "NoneType" | .bool _ => "bool" | .str _ => "str" | .obj _ => "object"
-  | .tup _ => "tuple" | .orphan _ => "OrphanPath" | .child _ _ => "ChildPath"
-  | .specPath _ _ => "SpecPath" | .compat _ => "CompatibilityFiles"
-  | .trl _ => "TraversableResourcesLoader" | .trlClass => "type" | .dfltAdapter => "function"
-  | .sla _ _ => "SpecLoaderAdapter" | .bound _ _ => "method" | .emptyIt => "tuple_iterator"
-  | .childGen _ _ | .nameGen _ => "generator" | .cls _ => "type" | .int _ => "int"
-  | .fileReader _ => "FileReader" | .zipReader _ _ => "ZipReader" | .mplex _ => "MultiplexedPath"
-  | .nsReader _ => "NamespaceReader" | .resCont _ => "ResourceContainer"
-  | .resHandle _ _ => "ResourceHandle" | .rcChain _ _ _ => "itertools.chain"
-
 def noAttr (v : V O) (a : String) : R S O (V O) :=
   RE.raise (mkE "AttributeError" s!"'{v.tname}' object has no attribute '{a}'")
 
 def travMethods : List String :=
   ["iterdir", "is_file", "is_dir", "joinpath", "open", "read_bytes", "read_text", "__truediv__"]
 
+/-- The names other than `__class__` that normal lookup finds on the class `SpecLoaderAdapter`
+(`dir(SpecLoaderAdapter)` on 3.15.2: its own `__init__`, `__getattr__`, `__dict__`, `__weakref__`,
+`__module__`, `__doc__`, `__firstlineno__`, `__static_attributes__`, and `object`'s). -/
+def objectAttrs : List String :=
+  ["__delattr__", "__dict__", "__dir__", "__doc__", "__eq__", "__firstlineno__", "__format__",
+   "__ge__", "__getattr__", "__getattribute__", "__getstate__", "__gt__", "__hash__", "__init__",
+   "__init_subclass__", "__le__", "__lt__", "__module__", "__ne__", "__new__", "__reduce__",
+   "__reduce_ex__", "__repr__", "__setattr__", "__sizeof__", "__static_attributes__", "__str__",
+   "__subclasshook__", "__weakref__"]
+
+/-- The same for `CompatibilityFiles` (`dir(CompatibilityFiles)` on 3.15.2), besides `__class__`,
+the property `_reader` and the methods `files` and `_native`: the nested classes and the names
+above. -/
+def compatClassAttrs : List String := ["ChildPath", "OrphanPath", "SpecPath"] ++ objectAttrs
+
+/-- Attribute lookup on the instances of the classes defined here. On the two classes with
+`__getattr__` (`SpecLoaderAdapter`, `_adapters.py:16-17`; `CompatibilityFiles`, `:156-157`)
+`PyObject_GenericGetAttr` runs first: a name found on the class (`__class__`, the class
+attributes above) or in the instance `__dict__` (`spec`, `loader`) never reaches `__getattr__`;
+`__getattr__` runs only when that lookup raises `AttributeError`, which for `_reader` (a
+property, `:144-147`) is when its getter raises `AttributeError`. -/
 def knotGetattr (k : D S O) (X : OExt S O) (v : V O) (a : String) : R S O (V O) :=
   match v with
   | .obj o => X.getattr o a
   | .none => if a = "__class__" then pure (.cls "NoneType") else noAttr v a
   | .str _ => if a = "__class__" then pure (.cls "str") else noAttr v a
   | .bool _ => if a = "__class__" then pure (.cls "bool") else noAttr v a
-  | .sla sp l => if a = "spec" then pure sp else if a = "loader" then pure l
+  | .sla sp l => if a = "__class__" then pure (.cls "SpecLoaderAdapter")
+      else if a = "spec" then pure sp else if a = "loader" then pure l
+      else if objectAttrs.contains a then pure (.clsAttr v a)
       else slaGetattr k sp a
   | .trl sp => if a = "spec" then pure sp
       else if a = "get_resource_reader" then pure (.bound v a) else noAttr v a
-  | .compat sp => if a = "spec" then pure sp
+  | .compat sp => if a = "__class__" then pure (.cls "CompatibilityFiles")
+      else if a = "_reader" then
+        catchC "AttributeError" (compatReader k sp) (fun _ => compatGetattr k sp "_reader")
+      else if a = "spec" then pure sp
       else if a = "files" ∨ a = "_native" then pure (.bound v a)
-      else if a = "_reader" then compatReader k sp else compatGetattr k sp a
+      else if compatClassAttrs.contains a then pure (.clsAttr v a)
+      else compatGetattr k sp a
   | .specPath sp r => if a = "_spec" then pure sp else if a = "_reader" then pure r
       else if a = "name" then specName k sp
       else if travMethods.contains a then pure (.bound v a) else noAttr v a
@@ -67,6 +82,10 @@ def knotGetattr (k : D S O) (X : OExt S O) (v : V O) (a : String) : R S O (V O) 
   | _ => noAttr v a
 
 def arityErr : PE O := mkE "TypeError" "~arity"
+
+/-- `def get_resource_reader(self, name)` (`_adapters.py:28`). -/
+def sigGRR : Sig O :=
+  { qn := "TraversableResourcesLoader.get_resource_reader", pos := [("self", none), ("name", none)] }
 
 /-- The inherited `Traversable` defaults shared by the three path classes. -/
 def knotTravDefault (k : D S O) (X : OExt S O) (self : V O) (m : String) (args : List (V O))
@@ -84,7 +103,8 @@ def knotTravDefault (k : D S O) (X : OExt S O) (self : V O) (m : String) (args :
 def knotCall1 (k : D S O) (X : OExt S O) (T : Ext S O) (self : V O) (m : String)
     (args : List (V O)) (kw : List (String × V O)) : R S O (V O) :=
     match self, m, args with
-    | .trl sp, "get_resource_reader", [n] => trlGetResourceReader k sp n
+    | .trl sp, "get_resource_reader", _ =>
+      callBound sigGRR (self :: args) kw (fun b => trlGetResourceReader k sp (b.pos.getD 1 .none))
     | .compat sp, "files", [] => compatFiles k sp
     | .compat sp, "_native", [] => compatNative k sp
     | .specPath _ r, "iterdir", [] => specIterdir k r
@@ -92,15 +112,15 @@ def knotCall1 (k : D S O) (X : OExt S O) (T : Ext S O) (self : V O) (m : String)
     | .specPath _ _, "is_dir", [] => pure (.bool false)
     | .specPath _ r, "joinpath", [o] => specJoinpath k r o
     | .specPath _ r, "open", _ =>
-      let (mode, rest, kw1) := bindParam "mode" (.str (u "r")) args kw
-      specOpen k T r mode rest kw1
+      callBound (sigXMode "CompatibilityFiles.SpecPath.open" "self") (self :: args) kw (fun b =>
+        specOpen k T r (b.pos.getD 1 .none) b.rest b.kws)
     | .child _ _, "iterdir", [] => pure .emptyIt
     | .child r n, "is_file", [] => childIsFile k r n
     | .child r n, "is_dir", [] => childIsDir k r n
     | .child _ n, "joinpath", [o] => pure (childJoinpath n o)
     | .child r n, "open", _ =>
-      let (mode, rest, kw1) := bindParam "mode" (.str (u "r")) args kw
-      childOpen k T r n mode rest kw1
+      callBound (sigXMode "CompatibilityFiles.ChildPath.open" "self") (self :: args) kw (fun b =>
+        childOpen k T r n (b.pos.getD 1 .none) b.rest b.kws)
     | .orphan _, "iterdir", [] => pure .emptyIt
     | .orphan _, "is_file", [] => pure (.bool false)
     | .orphan _, "is_dir", [] => pure (.bool false)

@@ -50,58 +50,114 @@ theorem fileReaderRules_proven : FileReaderRules (S := S) (O := O) := by
   · simp [pathResourcePath, h, h2]
   · simp [pathResourcePath, h, h2]
 
-/-- `_, _, name = r` (`UNPACK_SEQUENCE 3`, `Python/ceval.c:2357-2425`), as `ZipReader.__init__`
-uses it on `module.rpartition('.')`. Branches: an exact tuple of length 3 gives its last item,
-any other length `ValueError` (not enough / too many, with the length); an exact `str` likewise
-by characters; `None` is `TypeError('cannot unpack non-iterable NoneType object')`; any other
-object is `iter()`ed (raising propagates) and advanced: each `next` raising propagates, an end
-before three items is `ValueError('not enough values to unpack (expected 3, got i)')`, a fourth
-item `ValueError('too many values to unpack (expected 3)')`, else the third item. -/
+/-- `_, _, name = r` (`UNPACK_SEQUENCE 3`: the exact tuple/list fast path, else
+`_PyEval_UnpackIterableStackRef`, `Python/ceval.c:2357-2425`), as `ZipReader.__init__` uses it on
+`module.rpartition('.')`. Branches of the body, each with its clause:
+1. an exact tuple/list built here of length 3: its last item; shorter: `not enough values to
+   unpack (expected 3, got n)`; longer: `too many values to unpack (expected 3, got n)`;
+2. an exact `str` by its characters (`'abc'` gives `'c'`; longer: `(expected 3)` with no count,
+   a `str` not being a list/tuple/dict);
+3. a value that is neither an opaque object nor iterable (`None`, `bool`, `int`, a class, a bound
+   method, an instance of the classes of these files): `cannot unpack non-iterable X object`,
+   nothing called;
+4. an opaque object: `iter()` raising a `TypeError` when its type has no `tp_iter` and is not a
+   sequence becomes `cannot unpack non-iterable X object` (`X` its `tp_name`); any other
+   exception of `iter()` (another class, or a type with `__iter__`) propagates as it is;
+5. each of the three `next`s raising propagates; an end after `i` items is `not enough values to
+   unpack (expected 3, got i)`;
+6. the fourth `next`: the end gives the third item; raising propagates; an item is `too many
+   values to unpack (expected 3, got n)` for an exact list/tuple/dict of size `n`, and
+   `(expected 3)` for anything else. -/
 def Unpack3Rules : Prop :=
-  ∀ (d : D S O) (s : S),
-  (∀ a b c, unpack3Last d (.tup [a, b, c]) s = (s, .ok c)) ∧
-  (∀ a b, unpack3Last d (.tup [a, b]) s =
-    (s, .error (mkE "ValueError" s!"not enough values to unpack (expected 3, got {(2 : Nat)})"))) ∧
-  (∀ a b c e, unpack3Last d (.tup [a, b, c, e]) s =
-    (s, .error (mkE "ValueError" s!"too many values to unpack (expected 3, got {(4 : Nat)})"))) ∧
-  unpack3Last d .none s =
+  ∀ (d : D S O) (X : Ext S O) (s : S),
+  (∀ a b c, unpack3Last d X (.tup [a, b, c]) s = (s, .ok c)) ∧
+  (∀ xs : List (V O), xs.length < 3 → unpack3Last d X (.tup xs) s = (s, .error (notEnough3 xs.length))) ∧
+  (∀ xs : List (V O), 3 < xs.length →
+    unpack3Last d X (.tup xs) s = (s, .error (tooMany3 (some xs.length)))) ∧
+  (∀ a b c e, unpack3Last d X (.tup [a, b, c, e]) s =
+    (s, .error (mkE "ValueError" "too many values to unpack (expected 3, got 4)"))) ∧
+  (∀ a b c : Nat, unpack3Last d X (.str [a, b, c]) s = (s, .ok (.str [c]))) ∧
+  (∀ a b c e : Nat, unpack3Last d X (.str [a, b, c, e]) s =
+    (s, .error (mkE "ValueError" "too many values to unpack (expected 3)"))) ∧
+  (∀ v : V O, iterableV v = false → (∀ o, v ≠ .obj o) →
+    unpack3Last d X v s = (s, .error (nonIterable3 v.tname))) ∧
+  unpack3Last d X .none s =
     (s, .error (mkE "TypeError" "cannot unpack non-iterable NoneType object")) ∧
-  (∀ (o : O) s1 e, d.iter (.obj o) s = (s1, .error e) → unpack3Last d (.obj o) s = (s1, .error e)) ∧
+  (∀ r nm : V O, unpack3Last d X (.child r nm) s =
+    (s, .error (mkE "TypeError" "cannot unpack non-iterable ChildPath object"))) ∧
+  (∀ (o : O) s1 e, d.iter (.obj o) s = (s1, .error e) → e.isA "TypeError" = true →
+    ∀ t, X.iterKind o = .noIter t →
+    unpack3Last d X (.obj o) s = (s1, .error (mkE "TypeError" s!"cannot unpack non-iterable {t} object"))) ∧
+  (∀ (o : O) s1 e, d.iter (.obj o) s = (s1, .error e) →
+    (e.isA "TypeError" = false ∨ ∀ t, X.iterKind o ≠ .noIter t) →
+    unpack3Last d X (.obj o) s = (s1, .error e)) ∧
   (∀ (o : O) s1 it s2 e, d.iter (.obj o) s = (s1, .ok it) → d.next it s1 = (s2, .error e) →
-    unpack3Last d (.obj o) s = (s2, .error e)) ∧
+    unpack3Last d X (.obj o) s = (s2, .error e)) ∧
   (∀ (o : O) s1 it s2, d.iter (.obj o) s = (s1, .ok it) → d.next it s1 = (s2, .ok none) →
-    unpack3Last d (.obj o) s =
-      (s2, .error (mkE "ValueError" s!"not enough values to unpack (expected 3, got {(0 : Nat)})"))) ∧
+    unpack3Last d X (.obj o) s =
+      (s2, .error (mkE "ValueError" "not enough values to unpack (expected 3, got 0)"))) ∧
+  (∀ (o : O) s1 it s2 a s3,
+    d.iter (.obj o) s = (s1, .ok it) → d.next it s1 = (s2, .ok (some a)) →
+    (∀ e, d.next it s2 = (s3, .error e) → unpack3Last d X (.obj o) s = (s3, .error e)) ∧
+    (d.next it s2 = (s3, .ok none) → unpack3Last d X (.obj o) s =
+      (s3, .error (mkE "ValueError" "not enough values to unpack (expected 3, got 1)")))) ∧
+  (∀ (o : O) s1 it s2 a s3 b s4,
+    d.iter (.obj o) s = (s1, .ok it) → d.next it s1 = (s2, .ok (some a)) →
+    d.next it s2 = (s3, .ok (some b)) →
+    (∀ e, d.next it s3 = (s4, .error e) → unpack3Last d X (.obj o) s = (s4, .error e)) ∧
+    (d.next it s3 = (s4, .ok none) → unpack3Last d X (.obj o) s =
+      (s4, .error (mkE "ValueError" "not enough values to unpack (expected 3, got 2)")))) ∧
   (∀ (o : O) s1 it s2 a s3 b s4 c s5,
     d.iter (.obj o) s = (s1, .ok it) → d.next it s1 = (s2, .ok (some a)) →
     d.next it s2 = (s3, .ok (some b)) → d.next it s3 = (s4, .ok (some c)) →
-    (d.next it s4 = (s5, .ok none) → unpack3Last d (.obj o) s = (s5, .ok c)) ∧
-    (∀ x, d.next it s4 = (s5, .ok (some x)) → unpack3Last d (.obj o) s =
-      (s5, .error (mkE "ValueError" "too many values to unpack (expected 3)"))) ∧
-    (∀ e, d.next it s4 = (s5, .error e) → unpack3Last d (.obj o) s = (s5, .error e))) ∧
-  (∀ (o : O) s1 it s2 a s3 b s4,
-    d.iter (.obj o) s = (s1, .ok it) → d.next it s1 = (s2, .ok (some a)) →
-    d.next it s2 = (s3, .ok (some b)) → d.next it s3 = (s4, .ok none) →
-    unpack3Last d (.obj o) s =
-      (s4, .error (mkE "ValueError" s!"not enough values to unpack (expected 3, got {(2 : Nat)})")))
+    (d.next it s4 = (s5, .ok none) → unpack3Last d X (.obj o) s = (s5, .ok c)) ∧
+    (∀ e, d.next it s4 = (s5, .error e) → unpack3Last d X (.obj o) s = (s5, .error e)) ∧
+    (∀ x n, d.next it s4 = (s5, .ok (some x)) → X.iterKind o = .exact n → 3 < n →
+      unpack3Last d X (.obj o) s = (s5, .error (tooMany3 (some n)))) ∧
+    (∀ x, d.next it s4 = (s5, .ok (some x)) → X.iterKind o = .exact 4 →
+      unpack3Last d X (.obj o) s =
+        (s5, .error (mkE "ValueError" "too many values to unpack (expected 3, got 4)"))) ∧
+    (∀ x, d.next it s4 = (s5, .ok (some x)) → (∀ n, X.iterKind o ≠ .exact n) →
+      unpack3Last d X (.obj o) s =
+        (s5, .error (mkE "ValueError" "too many values to unpack (expected 3)"))))
 
 theorem unpack3Rules_proven : Unpack3Rules (S := S) (O := O) := by
-  intro d s
-  refine ⟨fun a b c => ?_, fun a b => ?_, fun a b c e => ?_, ?_, fun o s1 e h => ?_,
+  intro d X s
+  refine ⟨fun a b c => ?_, fun xs hl => ?_, fun xs hl => ?_, fun a b c e => ?_,
+    fun a b c => ?_, fun a b c e => ?_, fun v hi ho => ?_, ?_, fun r nm => ?_,
+    fun o s1 e h hT t hk => ?_, fun o s1 e h hn => ?_,
     fun o s1 it s2 e h h2 => ?_, fun o s1 it s2 h h2 => ?_,
-    fun o s1 it s2 a s3 b s4 c s5 h h2 h3 h4 => ⟨fun h5 => ?_, fun x h5 => ?_, fun e h5 => ?_⟩,
-    fun o s1 it s2 a s3 b s4 h h2 h3 h4 => ?_⟩
+    fun o s1 it s2 a s3 h h2 => ⟨fun e h3 => ?_, fun h3 => ?_⟩,
+    fun o s1 it s2 a s3 b s4 h h2 h3 => ⟨fun e h4 => ?_, fun h4 => ?_⟩,
+    fun o s1 it s2 a s3 b s4 c s5 h h2 h3 h4 =>
+      ⟨fun h5 => ?_, fun e h5 => ?_, fun x n h5 hk hn => ?_, fun x h5 hk => ?_,
+       fun x h5 hk => ?_⟩⟩
   · simp [unpack3Last]
+  · rcases xs with _ | ⟨a, _ | ⟨b, _ | ⟨c, t⟩⟩⟩ <;> (try simp only [List.length_cons, List.length_nil] at hl) <;>
+      first | omega | simp [unpack3Last]
+  · rcases xs with _ | ⟨a, _ | ⟨b, _ | ⟨c, _ | ⟨e, t⟩⟩⟩⟩ <;> (try simp only [List.length_cons, List.length_nil] at hl) <;>
+      first | omega | (simp [unpack3Last]; rw [if_neg (by omega)]; rfl)
+  · simp [unpack3Last, tooMany3, mkE] <;> congr 1
   · simp [unpack3Last]
-  · simp [unpack3Last]
-  · simp [unpack3Last]; rfl
-  · simp [unpack3Last, h]
-  · simp [unpack3Last, h, h2]
-  · simp [unpack3Last, h, h2]
-  · simp [unpack3Last, h, h2, h3, h4, h5]
-  · simp [unpack3Last, h, h2, h3, h4, h5]
-  · simp [unpack3Last, h, h2, h3, h4, h5]
-  · simp [unpack3Last, h, h2, h3, h4]
+  · simp [unpack3Last, tooMany3]
+  · cases v <;> simp_all [unpack3Last, iterableV]
+  · simp [unpack3Last, iterableV, nonIterable3, V.tname, mkE] <;> congr 1
+  · simp [unpack3Last, iterableV, nonIterable3, V.tname, mkE] <;> congr 1
+  · simp [unpack3Last, RE.catchIf, h, hT, hk, nonIterable3]
+  · rcases hn with hn | hn
+    · simp [unpack3Last, RE.catchIf, h, hn]
+    · cases hk : X.iterKind o <;> simp_all [unpack3Last, RE.catchIf]
+  · simp [unpack3Last, RE.catchIf, h, h2]
+  · simp [unpack3Last, RE.catchIf, h, h2, notEnough3, mkE] <;> congr 1
+  · simp [unpack3Last, RE.catchIf, h, h2, h3]
+  · simp [unpack3Last, RE.catchIf, h, h2, h3, notEnough3, mkE] <;> congr 1
+  · simp [unpack3Last, RE.catchIf, h, h2, h3, h4]
+  · simp [unpack3Last, RE.catchIf, h, h2, h3, h4, notEnough3, mkE] <;> congr 1
+  · simp [unpack3Last, RE.catchIf, h, h2, h3, h4, h5]
+  · simp [unpack3Last, RE.catchIf, h, h2, h3, h4, h5]
+  · simp [unpack3Last, RE.catchIf, h, h2, h3, h4, h5, hk, hn]
+  · simp [unpack3Last, RE.catchIf, h, h2, h3, h4, h5, hk, tooMany3, mkE] <;> congr 1
+  · cases hk' : X.iterKind o <;> simp_all [unpack3Last, RE.catchIf, tooMany3]
 
 /-- `ZipReader` (`readers.py:37-60`). `__init__`: `loader.prefix`, `.replace('\\', '/')`,
 `loader.is_package(module)` and its truth test; true: `module.rpartition('.')`, the unpacking,
@@ -141,15 +197,15 @@ def ZipReaderRules : Prop :=
       (∀ s5 e, callm d m "rpartition" [.str (u ".")] [] s4 = (s5, .error e) →
         zipReaderInit d X l m s = (s5, .error e)) ∧
       (∀ s5 r s6 e, callm d m "rpartition" [.str (u ".")] [] s4 = (s5, .ok r) →
-        unpack3Last d r s5 = (s6, .error e) → zipReaderInit d X l m s = (s6, .error e)) ∧
+        unpack3Last d X r s5 = (s6, .error e) → zipReaderInit d X l m s = (s6, .error e)) ∧
       (∀ s5 r s6 nm s7 e, callm d m "rpartition" [.str (u ".")] [] s4 = (s5, .ok r) →
-        unpack3Last d r s5 = (s6, .ok nm) → X.binop "+" nm (.str (u "/")) s6 = (s7, .error e) →
+        unpack3Last d X r s5 = (s6, .ok nm) → X.binop "+" nm (.str (u "/")) s6 = (s7, .error e) →
         zipReaderInit d X l m s = (s7, .error e)) ∧
       (∀ s5 r s6 nm s7 suf s8 e, callm d m "rpartition" [.str (u ".")] [] s4 = (s5, .ok r) →
-        unpack3Last d r s5 = (s6, .ok nm) → X.binop "+" nm (.str (u "/")) s6 = (s7, .ok suf) →
+        unpack3Last d X r s5 = (s6, .ok nm) → X.binop "+" nm (.str (u "/")) s6 = (s7, .ok suf) →
         X.binop "+=" p suf s7 = (s8, .error e) → zipReaderInit d X l m s = (s8, .error e)) ∧
       (∀ s5 r s6 nm s7 suf s8 p' s9 a, callm d m "rpartition" [.str (u ".")] [] s4 = (s5, .ok r) →
-        unpack3Last d r s5 = (s6, .ok nm) → X.binop "+" nm (.str (u "/")) s6 = (s7, .ok suf) →
+        unpack3Last d X r s5 = (s6, .ok nm) → X.binop "+" nm (.str (u "/")) s6 = (s7, .ok suf) →
         X.binop "+=" p suf s7 = (s8, .ok p') → d.getattr l "archive" s8 = (s9, .ok a) →
         zipReaderInit d X l m s = (s9, .ok (.zipReader p' a))))) ∧
   (∀ p a, zipFiles X p a s = X.zipPath a p s) ∧
@@ -291,6 +347,16 @@ def NsResolveRules : Prop :=
     nsSuppressed.any e.isA = false → e.isA "BaseExceptionGroup" = false →
     nsZipLoop d X p (i :: rest) s = (s1, .error (if e.isA "StopIteration" then
       mkE "RuntimeError" "generator raised StopIteration" else e))) ∧
+  (∀ i rest s1 e, X.zipPath (.str (zipCand p i).1) (.str (zipCand p i).2) s = (s1, .error e) →
+    nsSuppressed.any e.isA = false → e.isA "BaseExceptionGroup" = true →
+    (∀ s2 e', d.split e nsSuppressed s1 = (s2, .error e') → nsZipLoop d X p (i :: rest) s =
+      (s2, .error (if e'.isA "StopIteration" then
+        mkE "RuntimeError" "generator raised StopIteration" else e'))) ∧
+    (∀ s2, d.split e nsSuppressed s1 = (s2, .ok none) →
+      nsZipLoop d X p (i :: rest) s = nsZipLoop d X p rest s2) ∧
+    (∀ s2 r, d.split e nsSuppressed s1 = (s2, .ok (some r)) → nsZipLoop d X p (i :: rest) s =
+      (s2, .error (if r.isA "StopIteration" then
+        mkE "RuntimeError" "generator raised StopIteration" else r)))) ∧
   (∀ i rest s1 c s2, X.zipPath (.str (zipCand p i).1) (.str (zipCand p i).2) s = (s1, .ok c) →
     candIsDir d c s1 = (s2, .ok true) → nsZipLoop d X p (i :: rest) s = (s2, .ok c)) ∧
   (∀ i rest s1 c s2, X.zipPath (.str (zipCand p i).1) (.str (zipCand p i).2) s = (s1, .ok c) →
@@ -302,7 +368,9 @@ theorem nsResolveRules_proven : NsResolveRules (S := S) (O := O) := by
   intro d X p s
   refine ⟨fun s1 e h => ?_, fun s1 c s2 e h h2 => ?_, fun s1 c s2 h h2 => ?_,
     fun s1 c s2 h h2 => ?_, fun c s1 e h => ?_, fun c s1 r h => ?_, ?_,
-    fun i rest s1 e h hs => ?_, fun i rest s1 e h hs hg => ?_, fun i rest s1 c s2 h h2 => ?_,
+    fun i rest s1 e h hs => ?_, fun i rest s1 e h hs hg => ?_,
+    fun i rest s1 e h hs hg => ⟨fun s2 e' h2 => ?_, fun s2 h2 => ?_, fun s2 r h2 => ?_⟩,
+    fun i rest s1 c s2 h h2 => ?_,
     fun i rest s1 c s2 h h2 => ?_, fun i rest s1 c s2 e h h2 => ?_⟩
   · by_cases hA : e.isA "StopIteration" = true <;> simp [nsResolve, genGuard, catchC, h, hA]
   · simp [nsResolve, genGuard, catchC, h, h2]
@@ -319,6 +387,13 @@ theorem nsResolveRules_proven : NsResolveRules (S := S) (O := O) := by
     have hn : ¬ ∃ x, x ∈ nsSuppressed ∧ e.isA x = true := fun ⟨x, hx, h'⟩ => hs x hx h'
     by_cases hA : e.isA "StopIteration" = true <;>
       simp [nsZipLoop, suppressOpt, suppressExit, genGuard, catchC, h, hn, hg, hA]
+  all_goals try (rw [List.any_eq_false] at hs
+                 have hn : ¬ ∃ x, x ∈ nsSuppressed ∧ e.isA x = true := fun ⟨x, hx, h'⟩ => hs x hx h')
+  · by_cases hA : e'.isA "StopIteration" = true <;>
+      simp [nsZipLoop, suppressOpt, suppressExit, genGuard, catchC, h, hn, hg, h2, hA]
+  · simp [nsZipLoop, suppressOpt, suppressExit, genGuard, catchC, h, hn, hg, h2]
+  · by_cases hA : r.isA "StopIteration" = true <;>
+      simp [nsZipLoop, suppressOpt, suppressExit, genGuard, catchC, h, hn, hg, h2, hA]
   · simp [nsZipLoop, suppressOpt, genGuard, catchC, h, h2]
   · simp [nsZipLoop, suppressOpt, genGuard, catchC, h, h2]
   · simp [nsZipLoop, suppressOpt, genGuard, catchC, h, h2]

@@ -83,6 +83,10 @@ inductive V (O : Type) where
   `files` is the generator `(ResourceHandle(self, name) for name in it)` over the iterator `it`,
   `dirs` is `map(ResourceContainer, dirs)` over the iterator `dirs`. -/
   | rcChain (self it dirs : V O)
+  /-- The attribute `name` that normal lookup (`PyObject_GenericGetAttr`) finds on the class of
+  the adapter instance `self` (a bound method such as `__init__`, or `__dict__`, `__doc__`,
+  `__module__`, ...): identified by where it was found, its value beyond that out of scope. -/
+  | clsAttr (self : V O) (name : String)
 
 /-- An exception: its class's MRO (most derived first) and its `args`. -/
 structure PE (O : Type) where
@@ -113,6 +117,20 @@ def mkE0 {O : Type} (c : String) : PE O := { mro := mroOf c, args := [] }
 
 /-- `C(*args)`. -/
 def mkEA {O : Type} (c : String) (args : List (V O)) : PE O := { mro := mroOf c, args := args }
+
+
+/-- `type(v).__name__` for the values that are not opaque. -/
+def V.tname {O : Type} : V O → String
+  | .none => "NoneType" | .bool _ => "bool" | .str _ => "str" | .obj _ => "object"
+  | .tup _ => "tuple" | .orphan _ => "OrphanPath" | .child _ _ => "ChildPath"
+  | .specPath _ _ => "SpecPath" | .compat _ => "CompatibilityFiles"
+  | .trl _ => "TraversableResourcesLoader" | .trlClass => "type" | .dfltAdapter => "function"
+  | .sla _ _ => "SpecLoaderAdapter" | .bound _ _ => "method" | .emptyIt => "tuple_iterator"
+  | .childGen _ _ | .nameGen _ => "generator" | .cls _ => "type" | .int _ => "int"
+  | .fileReader _ => "FileReader" | .zipReader _ _ => "ZipReader" | .mplex _ => "MultiplexedPath"
+  | .nsReader _ => "NamespaceReader" | .resCont _ => "ResourceContainer"
+  | .resHandle _ _ => "ResourceHandle" | .rcChain _ _ _ => "itertools.chain"
+  | .clsAttr _ _ => "~"
 
 /-- Not a Python exception: the model's fuel ran out. -/
 def fuelE {O : Type} : PE O := { mro := ["<model fuel exhausted>"], args := [] }
@@ -185,6 +203,173 @@ def bindParam (p : String) (dflt : V O) (args : List (V O)) (kw : List (String �
   | a :: rest => (a, rest, kw)
   | [] => ((kw.lookup p).getD dflt, [], kw.filter (·.1 != p))
 
+/-! ### Argument binding of a Python function call
+
+`initialize_locals` (`Python/ceval.c:1738-1959`) with its messages (`format_missing`,
+`missing_arguments`, `too_many_positional`, `:1514-1662`) and the keyword suggestion
+`_Py_CalculateSuggestions` (`Python/suggestions.c`). Binding runs no user code. The keyword
+names of a call are distinct `str`s (the call site rejects duplicates and non-`str` keys before
+any binding). -/
+
+/-- A `def`'s parameters: `__qualname__`, the positional-or-keyword parameters in order (name and
+default; `none` is required; the defaults are a suffix, as the grammar requires), `*args`, the
+keyword-only parameters, `**kwargs`. None of the functions bound here has positional-only
+parameters. -/
+structure Sig (O : Type) where
+  qn : String
+  pos : List (String × Option (V O))
+  varargs : Bool := false
+  kwonly : List (String × Option (V O)) := []
+  varkw : Bool := false
+
+/-- The frame after binding: the positional-or-keyword values, `*args`, the keyword-only values,
+`**kwargs` (in insertion order). -/
+structure Bound (O : Type) where
+  pos : List (V O)
+  rest : List (V O)
+  kwo : List (V O)
+  kws : List (String × V O)
+
+/-- The index of `k` among the parameter names (`co_varnames[posonly:total_args]`). -/
+def posOf (k : String) : List String → Option Nat
+  | [] => none
+  | x :: xs => if x = k then some 0 else (posOf k xs).map (· + 1)
+
+/-- `substitution_cost` (`suggestions.c`) on UTF-8 bytes: different low five bits cost
+`MOVE_COST` 2, equal bytes 0, an ASCII case flip `CASE_COST` 1, else 2. -/
+def substCost (a b : UInt8) : Nat :=
+  if a % 32 ≠ b % 32 then 2
+  else if a = b then 0
+  else
+    let lo (c : UInt8) : UInt8 := if 65 ≤ c ∧ c ≤ 90 then c + 32 else c
+    if lo a = lo b then 1 else 2
+
+/-- One row of `levenshtein_distance`'s table for the byte `code` of `b` over `a`: `prev` is the
+row above (`cost(b[:i], a[:j+1])`), `diag` is `cost(b[:i], a[:j])`, `left` is `cost(b[:i+1],
+a[:j])`. -/
+def levRow (code : UInt8) : List UInt8 → List Nat → Nat → Nat → List Nat
+  | x :: xs, p :: ps, diag, left =>
+    let r := min (min left p + 2) (diag + substCost code x)
+    r :: levRow code xs ps p r
+  | _, _, _, _ => []
+
+def levTable (a : List UInt8) : List UInt8 → Nat → List Nat → List Nat
+  | [], _, row => row
+  | c :: cs, i, row => levTable a cs (i + 1) (levRow c a row (2 * i) (2 * (i + 1)))
+
+def dropCommon : List UInt8 → List UInt8 → List UInt8 × List UInt8
+  | x :: xs, y :: ys => if x = y then dropCommon xs ys else (x :: xs, y :: ys)
+  | a, b => (a, b)
+
+/-- `levenshtein_distance(a, b, max_cost)`: common prefix and suffix trimmed; one side empty: the
+other's length times 2; a side over `MAX_STRING_SIZE` 40: `max_cost + 1`; else the table's last
+entry (the early exits of the C code return `max_cost + 1` only when the distance exceeds
+`max_cost` anyway, which is all the caller tests). -/
+def levDist (a b : List UInt8) (maxCost : Nat) : Nat :=
+  let (a1, b1) := dropCommon a b
+  let (a2, b2) := dropCommon a1.reverse b1.reverse
+  if a2.isEmpty ∨ b2.isEmpty then (a2.length + b2.length) * 2
+  else if a2.length > 40 ∨ b2.length > 40 then maxCost + 1
+  else ((levTable a2.reverse b2.reverse 0
+    ((List.range a2.length).map (fun i => 2 * (i + 1)))).getLast?).getD 0
+
+/-- `_Py_CalculateSuggestions(dir, name)`: the closest name within a third of the characters
+involved (the first of equal distance), none when `dir` has 750 or more names. -/
+def pySuggest (dir : List String) (name : String) : Option String :=
+  if dir.length ≥ 750 then none else
+  let nb := name.toUTF8.data.toList
+  (dir.foldl (fun (acc : Option (String × Nat)) item =>
+    if item = name then acc else
+    let ib := item.toUTF8.data.toList
+    let maxD0 := (nb.length + ib.length + 3) * 2 / 6
+    let maxD := match acc with | some (_, sd) => min maxD0 (sd - 1) | none => maxD0
+    let cur := levDist nb ib maxD
+    if cur > maxD then acc
+    else match acc with
+      | none => some (item, cur)
+      | some (_, sd) => if cur < sd then some (item, cur) else acc) none).map (·.1)
+
+/-- `format_missing`'s list: `'a'`, `'a' and 'b'`, `'a', 'b', and 'c'`. -/
+def fmtNames (names : List String) : String :=
+  let q := names.map (fun n => "'" ++ n ++ "'")
+  match q with
+  | [a] => a
+  | [a, b] => a ++ " and " ++ b
+  | _ => ", ".intercalate (q.take (q.length - 2)) ++ ", " ++ q.getD (q.length - 2) "" ++
+      ", and " ++ q.getD (q.length - 1) ""
+
+def missingE (qn kind : String) (names : List String) : PE O :=
+  mkE "TypeError" s!"{qn}() missing {names.length} required {kind} argument{if names.length = 1 then "" else "s"}: {fmtNames names}"
+
+def multipleE (qn k : String) : PE O :=
+  mkE "TypeError" s!"{qn}() got multiple values for argument '{k}'"
+
+def unexpectedE (qn k : String) (sugg : Option String) : PE O :=
+  match sugg with
+  | some t => mkE "TypeError" s!"{qn}() got an unexpected keyword argument '{k}'. Did you mean '{t}'?"
+  | none => mkE "TypeError" s!"{qn}() got an unexpected keyword argument '{k}'"
+
+/-- `too_many_positional` (`ceval.c:1616-1662`). -/
+def tooManyE (sg : Sig O) (ngiven kwonlyGiven : Nat) : PE O :=
+  let argc := sg.pos.length
+  let defcount := (sg.pos.filter (fun p => p.2.isSome)).length
+  let (sig, plural) := if defcount > 0 then (s!"from {argc - defcount} to {argc}", true)
+    else (s!"{argc}", argc != 1)
+  let kwsig := if kwonlyGiven > 0 then
+      s!" positional argument{if ngiven ≠ 1 then "s" else ""} (and {kwonlyGiven} keyword-only argument{if kwonlyGiven ≠ 1 then "s" else ""})"
+    else ""
+  mkE "TypeError" s!"{sg.qn}() takes {sig} positional argument{if plural then "s" else ""} but {ngiven}{kwsig} {if ngiven = 1 ∧ kwonlyGiven = 0 then "was" else "were"} given"
+
+/-- The keyword loop of `initialize_locals` (`:1818-1904`), in the call's keyword order: a
+parameter's name fills its slot (already filled: "got multiple values"), another name goes to
+`**kwargs`, or without one is "got an unexpected keyword argument". -/
+def kwLoop (sg : Sig O) (names : List String) :
+    List (Option (V O)) → List (String × V O) → List (String × V O) →
+    Except (PE O) (List (Option (V O)) × List (String × V O))
+  | slots, acc, [] => .ok (slots, acc)
+  | slots, acc, (k, v) :: rest =>
+    match posOf k names with
+    | some j => match slots[j]? with
+      | some (some _) => .error (multipleE sg.qn k)
+      | _ => kwLoop sg names (slots.set j (some v)) acc rest
+    | none => if sg.varkw then kwLoop sg names slots (acc ++ [(k, v)]) rest
+      else .error (unexpectedE sg.qn k (pySuggest names k))
+
+/-- `initialize_locals`: positional arguments fill the first slots (the rest go to `*args`), then
+the keywords, then too many positional arguments without `*args`, then the missing positional
+parameters without defaults, then the missing keyword-only ones; defaults fill the rest. -/
+def bindArgs (sg : Sig O) (args : List (V O)) (kw : List (String × V O)) : Except (PE O) (Bound O) :=
+  let names := sg.pos.map (·.1) ++ sg.kwonly.map (·.1)
+  let argc := sg.pos.length
+  let ps := (args.take argc).map some
+  let slots0 := ps ++ List.replicate (names.length - ps.length) none
+  match kwLoop sg names slots0 [] kw with
+  | .error e => .error e
+  | .ok (slots, kws) =>
+    let kwoSlots := slots.drop argc
+    if args.length > argc ∧ sg.varargs = false then
+      .error (tooManyE sg args.length (kwoSlots.filter Option.isSome).length)
+    else
+      let posSlots := List.zip sg.pos (slots.take argc)
+      let missP := posSlots.filterMap (fun (p, v) => if v.isNone ∧ p.2.isNone then some p.1 else none)
+      if missP ≠ [] then .error (missingE sg.qn "positional" missP)
+      else
+        let kSlots := List.zip sg.kwonly kwoSlots
+        let missK := kSlots.filterMap (fun (p, v) => if v.isNone ∧ p.2.isNone then some p.1 else none)
+        if missK ≠ [] then .error (missingE sg.qn "keyword-only" missK)
+        else .ok { pos := posSlots.map (fun (p, v) => v.getD (p.2.getD .none))
+                   rest := if sg.varargs then args.drop argc else []
+                   kwo := kSlots.map (fun (p, v) => v.getD (p.2.getD .none))
+                   kws := kws }
+
+/-- The call `f(*args, **kw)` of a function with signature `sg`: a binding error is raised in the
+caller's state (nothing of `f` runs); otherwise `body` runs on the frame. -/
+def callBound (sg : Sig O) (args : List (V O)) (kw : List (String × V O))
+    (body : Bound O → R S O β) : R S O β :=
+  match bindArgs sg args kw with
+  | .error e => RE.raise e
+  | .ok b => body b
+
 /-- Which implementation of the `singledispatch` function `resolve` runs (`_common.py:41-53`):
 the one registered for `str` (also `str` subclasses), for `NoneType`, or the default. -/
 inductive Disp where
@@ -193,8 +378,21 @@ inductive Disp where
   | path
   deriving DecidableEq
 
+/-- What the generic unpacking path (`_PyEval_UnpackIterableStackRef`, `Python/ceval.c:2357-2425`)
+reads of an opaque object's type, without running user code. -/
+inductive IterKind where
+  /-- `tp_iter` is NULL and `PySequence_Check` is false; the type's `tp_name`. -/
+  | noIter (tname : String)
+  /-- An exact `list`, `tuple` or `dict` of this size (its iteration runs no user code). -/
+  | exact (n : Nat)
+  /-- Anything else. -/
+  | other
+  deriving DecidableEq
+
 /-- Functions outside `importlib.resources` that this code calls. -/
 structure Ext (S O : Type) where
+  /-- The unpacking path's view of an opaque object's type. -/
+  iterKind : O → IterKind
   /-- `importlib.import_module(name)`. -/
   importModule : V O → R S O (V O)
   /-- `io.TextIOWrapper(file, *args, **kwargs)`. -/
@@ -258,12 +456,34 @@ def ioWrapper (d : D S O) (X : Ext S O) (file mode : V O) (args : List (V O))
     let m ← d.fmt mode
     RE.raise (mkEA "ValueError" [.str (u "Invalid mode value '" ++ m ++ u "', only 'r' and 'rb' are supported")])
 
-/-- A call `_io_wrapper(file, *args, **kwargs)` binding `mode` (`_adapters.py:32`): the second
-positional argument, else the keyword `mode`, else the default `'r'`. -/
-def ioWrapperCall (d : D S O) (X : Ext S O) (file : V O) (args : List (V O))
+/-- `def f(x, mode='r', *args, **kwargs)`: the signature of `_io_wrapper` (`x = file`) and, with
+`x = self`, of `SpecPath.open`, `ChildPath.open` and `ResourceHandle.open`. -/
+def sigXMode (qn x : String) : Sig O :=
+  { qn := qn, pos := [(x, none), ("mode", some (.str (u "r")))], varargs := true, varkw := true }
+
+/-- A call `_io_wrapper(*args, **kwargs)` (`_adapters.py:32`): bound, then the body. -/
+def ioWrapperCall (d : D S O) (X : Ext S O) (args : List (V O))
     (kw : List (String × V O)) : R S O (V O) :=
-  let (mode, rest, kw1) := bindParam "mode" (.str (u "r")) args kw
-  ioWrapper d X file mode rest kw1
+  callBound (sigXMode "_io_wrapper" "file") args kw (fun b =>
+    ioWrapper d X (b.pos.getD 0 .none) (b.pos.getD 1 .none) b.rest b.kws)
+
+/-- `def __init__(self, a, b)`: the signature of `SpecPath.__init__` (`spec, reader`),
+`ChildPath.__init__` (`reader, name`) and `ResourceHandle.__init__` (`parent, name`). -/
+def sigInit2 (qn a b : String) : Sig O :=
+  { qn := qn, pos := [("self", none), (a, none), (b, none)] }
+
+/-- `CompatibilityFiles.SpecPath(*args, **kwargs)`, `_adapters.py:52-54`: `__init__` binds
+`(self, spec, reader)` and stores `self._spec = spec`, `self._reader = reader` (instance
+attributes; `SpecPath` defines no descriptor for them). The instance is `specPath spec reader`. -/
+def specPathNew (args : List (V O)) (kw : List (String × V O)) : R S O (V O) :=
+  callBound (sigInit2 "CompatibilityFiles.SpecPath.__init__" "spec" "reader") (.none :: args) kw
+    (fun b => pure (.specPath (b.pos.getD 1 .none) (b.pos.getD 2 .none)))
+
+/-- `CompatibilityFiles.ChildPath(*args, **kwargs)`, `:87-89`: `self._reader = reader`,
+`self._name = name`; the instance is `child reader name`. -/
+def childPathNew (args : List (V O)) (kw : List (String × V O)) : R S O (V O) :=
+  callBound (sigInit2 "CompatibilityFiles.ChildPath.__init__" "reader" "name") (.none :: args) kw
+    (fun b => pure (.child (b.pos.getD 1 .none) (b.pos.getD 2 .none)))
 
 /-- `SpecPath.iterdir()`, `:56-62`. -/
 def specIterdir (d : D S O) (reader : V O) : R S O (V O) := do
@@ -285,7 +505,7 @@ def specName (d : D S O) (spec : V O) : R S O (V O) := d.getattr spec "name"
 def specOpen (d : D S O) (X : Ext S O) (reader mode : V O) (args : List (V O))
     (kw : List (String × V O)) : R S O (V O) := do
   let f ← callm d reader "open_resource" [.none]
-  ioWrapper d X f mode args kw
+  ioWrapperCall d X (f :: mode :: args) kw
 
 /-- `ChildPath.is_file()`, `:94-95`: `self._reader.is_resource(self.name)`. -/
 def childIsFile (d : D S O) (reader name : V O) : R S O (V O) :=
@@ -304,7 +524,7 @@ def childJoinpath (name other : V O) : V O := .orphan [name, other]
 def childOpen (d : D S O) (X : Ext S O) (reader name mode : V O) (args : List (V O))
     (kw : List (String × V O)) : R S O (V O) := do
   let f ← callm d reader "open_resource" [name]
-  ioWrapper d X f mode args kw
+  ioWrapperCall d X (f :: mode :: args) kw
 
 /-- `OrphanPath.__init__(*path_parts)`, `:118-121`. -/
 def orphanInit (parts : List (V O)) : R S O (V O) :=
@@ -332,19 +552,21 @@ def compatReader (d : D S O) (spec : V O) : R S O (V O) :=
     let n ← d.getattr spec "name"
     d.call f [n] [])
 
-/-- `CompatibilityFiles._native()`, `:149-154`. -/
+/-- `CompatibilityFiles._native()`, `:149-154`: `reader = self._reader` (the attribute lookup on
+`self`, which runs the property and, when it raises `AttributeError`, `__getattr__`). -/
 def compatNative (d : D S O) (spec : V O) : R S O (V O) := do
-  let reader ← compatReader d spec
+  let reader ← d.getattr (.compat spec) "_reader"
   if ← hasattrD d reader "files" then pure reader else pure (.compat spec)
 
-/-- `CompatibilityFiles.__getattr__(attr)`, `:156-157`. -/
+/-- `CompatibilityFiles.__getattr__(attr)`, `:156-157`: `getattr(self._reader, attr)`. -/
 def compatGetattr (d : D S O) (spec : V O) (attr : String) : R S O (V O) := do
-  let r ← compatReader d spec
+  let r ← d.getattr (.compat spec) "_reader"
   d.getattr r attr
 
-/-- `CompatibilityFiles.files()`, `:159-160`: `SpecPath(self.spec, self._reader)`. -/
+/-- `CompatibilityFiles.files()`, `:159-160`: `SpecPath(self.spec, self._reader)` (`self.spec`
+is an instance attribute, read without user code). -/
 def compatFiles (d : D S O) (spec : V O) : R S O (V O) := do
-  let r ← compatReader d spec
+  let r ← d.getattr (.compat spec) "_reader"
   pure (.specPath spec r)
 
 /-- `TraversableResourcesLoader.get_resource_reader(name)`, `:28-29`:

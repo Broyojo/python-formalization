@@ -43,35 +43,67 @@ def pathResourcePath (d : D S O) (X : Ext S O) (path resource : V O) : R S O (V 
   let s ← X.strOf t
   pure (.str s)
 
-/-- `_, _, name = r` (`UNPACK_SEQUENCE 3`, `Python/ceval.c:2357-2425`): an exact tuple by its
-length; an exact `str` by its characters; `None`/`bool`/`int` are not iterable; anything else is
-`iter()`ed and advanced three times, then once more to check it is exhausted. -/
-def unpack3Last (d : D S O) (r : V O) : R S O (V O) :=
-  let notEnough (i : Nat) : PE O :=
-    mkE "ValueError" s!"not enough values to unpack (expected 3, got {i})"
-  let tooMany (n : Option Nat) : PE O := match n with
-    | some n => mkE "ValueError" s!"too many values to unpack (expected 3, got {n})"
-    | none => mkE "ValueError" "too many values to unpack (expected 3)"
+def notEnough3 (i : Nat) : PE O :=
+  mkE "ValueError" s!"not enough values to unpack (expected 3, got {i})"
+
+def tooMany3 : Option Nat → PE O
+  | some n => mkE "ValueError" s!"too many values to unpack (expected 3, got {n})"
+  | none => mkE "ValueError" "too many values to unpack (expected 3)"
+
+def nonIterable3 (tname : String) : PE O :=
+  mkE "TypeError" s!"cannot unpack non-iterable {tname} object"
+
+/-- Whether a value other than an opaque object is iterable (`tp_iter` set or a sequence): the
+tuples/lists, `str`s, iterators and generators built here are; `None`, `bool`, `int`, the
+classes, bound methods and the instances of the classes of these files are not. -/
+def iterableV : V O → Bool
+  | .tup _ | .str _ | .emptyIt | .childGen _ _ | .nameGen _ | .rcChain _ _ _ => true
+  | _ => false
+
+/-- `_, _, name = r` (`UNPACK_SEQUENCE 3`: the exact-tuple/list fast path, else
+`_PyEval_UnpackIterableStackRef`, `Python/ceval.c:2357-2425`). An exact tuple or list built here
+by its length; an exact `str` by its characters; a non-iterable value: `TypeError('cannot unpack
+non-iterable X object')`. An opaque object: `iter()` (`PyObject_GetIter`); its `TypeError`
+becomes that message when the type has no `tp_iter` and is not a sequence (`:2369-2377`), any
+other exception propagates; then three `next`s (an end after `i` items: `not enough values
+(expected 3, got i)`, an exception propagates), then a fourth: the end gives the third item, an
+item `too many values to unpack (expected 3, got n)` for an exact list/tuple/dict of size `n > 3`
+(`:2412-2421`) and `(expected 3)` otherwise. -/
+def unpack3Last (d : D S O) (X : Ext S O) (r : V O) : R S O (V O) :=
   match r with
   | .tup [_, _, c] => pure c
-  | .tup xs => if xs.length < 3 then RE.raise (notEnough xs.length) else RE.raise (tooMany (some xs.length))
+  | .tup xs => if xs.length < 3 then RE.raise (notEnough3 xs.length) else RE.raise (tooMany3 (some xs.length))
   | .str cs => match cs with
     | [_, _, c] => pure (.str [c])
-    | _ => if cs.length < 3 then RE.raise (notEnough cs.length) else RE.raise (tooMany none)
-  | .none | .bool _ | .int _ =>
-    RE.raise (mkE "TypeError" s!"cannot unpack non-iterable {match r with
-      | .none => "NoneType" | .bool _ => "bool" | _ => "int"} object")
-  | _ => do
-    let it ← d.iter r
+    | _ => if cs.length < 3 then RE.raise (notEnough3 cs.length) else RE.raise (tooMany3 none)
+  | .obj o => do
+    let it ← RE.catchIf (fun e => e.isA "TypeError") (d.iter r) (fun e =>
+      match X.iterKind o with
+      | .noIter t => RE.raise (nonIterable3 t)
+      | _ => RE.raise e)
     match ← d.next it with
-    | none => RE.raise (notEnough 0)
+    | none => RE.raise (notEnough3 0)
     | some _ => match ← d.next it with
-      | none => RE.raise (notEnough 1)
+      | none => RE.raise (notEnough3 1)
       | some _ => match ← d.next it with
-        | none => RE.raise (notEnough 2)
+        | none => RE.raise (notEnough3 2)
         | some c => match ← d.next it with
           | none => pure c
-          | some _ => RE.raise (tooMany none)
+          | some _ => match X.iterKind o with
+            | .exact n => RE.raise (tooMany3 (if n > 3 then some n else none))
+            | _ => RE.raise (tooMany3 none)
+  | v => if iterableV v then do
+      let it ← d.iter r
+      match ← d.next it with
+      | none => RE.raise (notEnough3 0)
+      | some _ => match ← d.next it with
+        | none => RE.raise (notEnough3 1)
+        | some _ => match ← d.next it with
+          | none => RE.raise (notEnough3 2)
+          | some c => match ← d.next it with
+            | none => pure c
+            | some _ => RE.raise (tooMany3 none)
+    else RE.raise (nonIterable3 v.tname)
 
 /-- `ZipReader.__init__(loader, module)`, `readers.py:38-43`. -/
 def zipReaderInit (d : D S O) (X : Ext S O) (loader module : V O) : R S O (V O) := do
@@ -80,7 +112,7 @@ def zipReaderInit (d : D S O) (X : Ext S O) (loader module : V O) : R S O (V O) 
   let ip ← callm d loader "is_package" [module]
   let pfx ← if ← d.truth ip then do
       let r ← callm d module "rpartition" [.str (u ".")]
-      let name ← unpack3Last d r
+      let name ← unpack3Last d X r
       let suf ← X.binop "+" name (.str (u "/"))
       X.binop "+=" pfx suf
     else pure pfx
@@ -270,6 +302,51 @@ def rhOpen (d : D S O) (X : Ext S O) (parent name mode : V O) (args : List (V O)
     | _ => X.contains (.str (u "b")) mode
   if !hasB then X.textIO stream args kw else pure stream
 
+/-- `h.open(*args, **kwargs)` on a `ResourceHandle` (subclass) instance whose `parent` and
+`name` read as given: `def open(self, mode='r', *args, **kwargs)` (`simple.py:88`) bound
+(`mode` defaults to `'r'`), then the body. -/
+def rhOpenCall (d : D S O) (X : Ext S O) (parent name : V O) (args : List (V O))
+    (kw : List (String × V O)) : R S O (V O) :=
+  callBound (sigXMode "ResourceHandle.open" "self") (.none :: args) kw (fun b =>
+    rhOpen d X parent name (b.pos.getD 1 .none) b.rest b.kws)
+
+/-- What `self.<attr> = v` (`PyObject_GenericSetAttr`) finds on the class of the instance. -/
+inductive SetSlot (S O : Type) where
+  /-- No data descriptor: stored in the instance `__dict__` (no user code). -/
+  | dict
+  /-- A `property` without a setter, such as one overriding the abstract property
+  `Traversable.name` (`abc.py:161-163`); its name (the getter's `__name__`), if it has one. -/
+  | roProp (pname : Option String)
+  /-- A data descriptor whose `__set__` runs (user code). -/
+  | desc (set : V O → R S O Unit)
+
+/-- `property.__set__` without a setter (`Objects/descrobject.c:1731-1761`); `qn` is the
+instance's type's `__qualname__` (`%R` of it: quoted). -/
+def noSetterE (pname : Option String) (qn : String) : PE O :=
+  match pname with
+  | some p => mkE "AttributeError" s!"property '{p}' of '{qn}' object has no setter"
+  | none => mkE "AttributeError" s!"property of '{qn}' object has no setter"
+
+def setAttrSlot (qn : String) (sl : SetSlot S O) (v : V O) : R S O Unit :=
+  match sl with
+  | .dict => pure ()
+  | .roProp p => RE.raise (noSetterE p qn)
+  | .desc f => f v
+
+/-- `C(*args, **kwargs)` for a concrete subclass `C` (`__qualname__` `qn`) of `ResourceHandle`
+that defines neither `__new__` nor `__init__` (`ResourceHandle` itself is abstract,
+`rhAbstractE`): `ResourceHandle.__init__(self, parent, name)` (`simple.py:78-80`) bound, then
+`self.parent = parent` and `self.name = name` through what `C` has for each name (`ps`, `ns`).
+The instance is `resHandle parent name`. -/
+def rhInit (qn : String) (ps ns : SetSlot S O) (args : List (V O)) (kw : List (String × V O)) :
+    R S O (V O) :=
+  callBound (sigInit2 "ResourceHandle.__init__" "parent" "name") (.none :: args) kw (fun b => do
+    let p := b.pos.getD 1 .none
+    let n := b.pos.getD 2 .none
+    setAttrSlot qn ps p
+    setAttrSlot qn ns n
+    pure (.resHandle p n))
+
 /-! ### `_common.py`: the context managers -/
 
 /-- Code in a generator frame: an exception carries `true` when it is the one thrown in at the
@@ -340,14 +417,14 @@ def runGen (frame : RG S O (GOut O)) : R S O (V O) := fun s =>
   | (s1, .error fe) => (s1, .error (pep479 fe))
 
 /-- `try: _os_remove(raw_path) except FileNotFoundError: pass` (`_common.py:122-125`). -/
-def removeFrame (d : D S O) (X : Ext S O) (raw : V O) : RG S O Unit :=
-  RG.catchPass "FileNotFoundError" (RG.lift (do let _ ← d.call X.osRemove [raw] []; pure ()))
+def removeFrame (d : D S O) (osrm raw : V O) : RG S O Unit :=
+  RG.catchPass "FileNotFoundError" (RG.lift (do let _ ← d.call osrm [raw] []; pure ()))
 
-/-- The generator frame of `_tempfile(reader, suffix)`, `_common.py:101-125`. -/
-def tempfileFrame (d : D S O) (X : Ext S O) (reader suffix : V O) (body : V O → R S O (V O)) :
+/-- The generator frame of `_tempfile(reader, suffix, *, _os_remove)`, `_common.py:113-125`. -/
+def tempfileFrame (d : D S O) (X : Ext S O) (reader suffix osrm : V O) (body : V O → R S O (V O)) :
     RG S O (GOut O) := do
   let (fd, raw) ← RG.lift (X.mkstemp suffix)
-  RG.tryFinally (removeFrame d X raw) (do
+  RG.tryFinally (removeFrame d osrm raw) (do
     RG.tryFinally (RG.lift (X.osClose fd)) (RG.lift (do
       let data ← d.call reader [] []
       X.osWrite fd data))
@@ -355,10 +432,24 @@ def tempfileFrame (d : D S O) (X : Ext S O) (reader suffix : V O) (body : V O �
     let r ← RG.yieldB body p
     pure (GOut.done r))
 
-/-- `with _tempfile(reader, suffix) as p: return body(p)`. -/
-def tempfileRun (d : D S O) (X : Ext S O) (reader suffix : V O) (body : V O → R S O (V O)) :
+/-- `with _tempfile(reader, suffix, _os_remove=osrm) as p: return body(p)`. -/
+def tempfileRun (d : D S O) (X : Ext S O) (reader suffix osrm : V O) (body : V O → R S O (V O)) :
     R S O (V O) :=
-  runGen (tempfileFrame d X reader suffix body)
+  runGen (tempfileFrame d X reader suffix osrm body)
+
+/-- `def _tempfile(reader, suffix='', *, _os_remove=os.remove)` (`_common.py:102-109`); the
+default of `_os_remove` is the function `os.remove` as the `def` evaluated it (`X.osRemove`). -/
+def sigTempfile (osRemove : V O) : Sig O :=
+  { qn := "_tempfile", pos := [("reader", none), ("suffix", some (.str []))],
+    kwonly := [("_os_remove", some osRemove)] }
+
+/-- `with _tempfile(*args, **kwargs) as p: return body(p)`: `@contextmanager`'s helper builds the
+generator at once (`Lib/contextlib.py:105`, `self.gen = func(*args, **kwds)`), so a binding error
+is raised by the call, before `mkstemp`. -/
+def tempfileCall (d : D S O) (X : Ext S O) (args : List (V O)) (kw : List (String × V O))
+    (body : V O → R S O (V O)) : R S O (V O) :=
+  callBound (sigTempfile X.osRemove) args kw (fun b =>
+    tempfileRun d X (b.pos.getD 0 .none) (b.pos.getD 1 .none) (b.kwo.getD 0 .none) body)
 
 /-- `_temp_file(path)`, `_common.py:128-129`: `_tempfile(path.read_bytes, suffix=path.name)`
 (the two attributes read when it is called, in that order); its run. -/
@@ -366,7 +457,7 @@ def tempFileRun (d : D S O) (X : Ext S O) (path : V O) (body : V O → R S O (V 
     R S O (V O) := do
   let rb ← d.getattr path "read_bytes"
   let nm ← d.getattr path "name"
-  tempfileRun d X rb nm body
+  tempfileCall d X [rb] [("suffix", nm)] body
 
 /-- `_is_present_dir(path)`, `_common.py:132-142`: `path.is_dir()` (its object, not forced to
 `bool`) inside `suppress(FileNotFoundError)`; suppressed: `False`. -/

@@ -7,11 +7,11 @@ Lib/importlib/resources/_common.py	52	53	_	_(cand: None)	modelled	importsys-res-
 Lib/importlib/resources/_common.py	56	71	_infer_caller	_infer_caller()	modelled	importsys-res-resolve	
 Lib/importlib/resources/_common.py	74	84	_assert_spec	_assert_spec(package: types.ModuleType)	modelled	importsys-res-from-package	
 Lib/importlib/resources/_common.py	87	98	from_package	from_package(package: types.ModuleType)	modelled	importsys-res-from-package	
-Lib/importlib/resources/_common.py	102	125	_tempfile	_tempfile(reader, suffix='', *, _os_remove=os.remove)	todo		review: TempfileRules pins every exit path for a given suffix, but the default suffix='' (:104) is in no clause (tempfileRun takes suffix as an argument and nothing binds the default), so a _tempfile defaulting to suffix='.tmp' passes; _os_remove is also fixed to X.osRemove, so a call passing _os_remove cannot be expressed.
+Lib/importlib/resources/_common.py	102	125	_tempfile	_tempfile(reader, suffix='', *, _os_remove=os.remove)	todo		fixed, awaiting re-review: importsys-res-tempfile
 Lib/importlib/resources/_common.py	128	129	_temp_file	_temp_file(path)	modelled	importsys-res-tempfile	
 Lib/importlib/resources/_common.py	132	142	_is_present_dir	_is_present_dir(path: Traversable)	modelled	importsys-res-as-file	
 Lib/importlib/resources/_common.py	146	151	as_file	as_file(path)	modelled	importsys-res-as-file	
 Lib/importlib/resources/_common.py	156	160	_	_(path)	modelled	importsys-res-as-file	
-Lib/importlib/resources/_common.py	164	169	_temp_path	_temp_path(dir: tempfile.TemporaryDirectory)	todo		review: TempDirRules 1 covers pathlib.Path(result) raising e with dir.__exit__(e) raising, true or false, but not __exit__'s result whose truth test raises, so a _temp_path that re-raises e there instead of the truth test's exception passes every clause.
-Lib/importlib/resources/_common.py	173	180	_temp_dir	_temp_dir(path)	todo		review: tempDirAfter is its own copy of the _temp_path steps, and for a with-block raising e its clauses cover td.__exit__ raising, true and false but not the truth test of its result raising, so a _temp_dir that re-raises e there passes; it also inherits _write_contents' unpinned failure paths.
-Lib/importlib/resources/_common.py	183	191	_write_contents	_write_contents(target, source)	todo		review: TempDirRules 2 pins the success paths and only the joinpath lookup, name read, mkdir and read_bytes failures; the joinpath call, is_dir() and its truth, iterdir(), iter(), a failing recursive write, the write_bytes lookup and the write_bytes call raising are in no clause, so a _write_contents that swallows a write_bytes exception and returns child passes.
+Lib/importlib/resources/_common.py	164	169	_temp_path	_temp_path(dir: tempfile.TemporaryDirectory)	todo		fixed, awaiting re-review: importsys-res-tempdir
+Lib/importlib/resources/_common.py	173	180	_temp_dir	_temp_dir(path)	todo		fixed, awaiting re-review: importsys-res-tempdir
+Lib/importlib/resources/_common.py	183	191	_write_contents	_write_contents(target, source)	todo		fixed, awaiting re-review: importsys-res-tempdir

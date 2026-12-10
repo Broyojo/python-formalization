@@ -6,6 +6,7 @@ import PyLean.ImportSys.ResDefaults
 import PyLean.ImportSys.ResReadersProps
 import PyLean.ImportSys.ResTempProps
 import PyLean.ImportSys.ResKnotProps
+import PyLean.ImportSys.ResBind
 import PyLean.ImportSys.ResBugs
 
 /-!
@@ -26,20 +27,30 @@ open PyLean.Registry
 def SlaRulesAll : Prop := ∀ (S O : Type), SlaRules (S := S) (O := O)
 theorem slaRulesAll_proven : SlaRulesAll := fun _ _ => slaRules_proven
 
-def IoWrapperRulesAll : Prop := ∀ (S O : Type), IoWrapperRules (S := S) (O := O)
-theorem ioWrapperRulesAll_proven : IoWrapperRulesAll := fun _ _ => ioWrapperRules_proven
+def IoWrapperRulesAll : Prop := ∀ (S O : Type), IoWrapperRules (S := S) (O := O) ∧
+  IoWrapperCallRules (S := S) (O := O) ∧ XModeBindRules (O := O)
+theorem ioWrapperRulesAll_proven : IoWrapperRulesAll :=
+  fun _ _ => ⟨ioWrapperRules_proven, ioWrapperCallRules_proven, xModeBindRules_proven⟩
 
-def SpecPathRulesAll : Prop := ∀ (S O : Type), SpecPathRules (S := S) (O := O)
-theorem specPathRulesAll_proven : SpecPathRulesAll := fun _ _ => specPathRules_proven
+def SpecPathRulesAll : Prop := ∀ (S O : Type), SpecPathRules (S := S) (O := O) ∧
+  KnotOpenRules (S := S) (O := O) ∧ PathInitRules (S := S) (O := O) ∧ Init2BindRules (O := O) ∧
+  XModeBindRules (O := O)
+theorem specPathRulesAll_proven : SpecPathRulesAll := fun _ _ => ⟨specPathRules_proven,
+  knotOpenRules_proven, pathInitRules_proven, init2BindRules_proven, xModeBindRules_proven⟩
 
-def ChildPathRulesAll : Prop := ∀ (S O : Type), ChildPathRules (S := S) (O := O)
-theorem childPathRulesAll_proven : ChildPathRulesAll := fun _ _ => childPathRules_proven
+def ChildPathRulesAll : Prop := ∀ (S O : Type), ChildPathRules (S := S) (O := O) ∧
+  KnotOpenRules (S := S) (O := O) ∧ PathInitRules (S := S) (O := O) ∧ Init2BindRules (O := O) ∧
+  XModeBindRules (O := O)
+theorem childPathRulesAll_proven : ChildPathRulesAll := fun _ _ => ⟨childPathRules_proven,
+  knotOpenRules_proven, pathInitRules_proven, init2BindRules_proven, xModeBindRules_proven⟩
 
 def OrphanRulesAll : Prop := ∀ (S O : Type), OrphanRules (S := S) (O := O)
 theorem orphanRulesAll_proven : OrphanRulesAll := fun _ _ => orphanRules_proven
 
-def CompatRulesAll : Prop := ∀ (S O : Type), CompatRules (S := S) (O := O) ∧ SuppressRules (S := S) (O := O)
-theorem compatRulesAll_proven : CompatRulesAll := fun _ _ => ⟨compatRules_proven, suppressRules_proven⟩
+def CompatRulesAll : Prop := ∀ (S O : Type), CompatRules (S := S) (O := O) ∧ SuppressRules (S := S) (O := O) ∧
+  AdapterLookupRules (S := S) (O := O)
+theorem compatRulesAll_proven : CompatRulesAll :=
+  fun _ _ => ⟨compatRules_proven, suppressRules_proven, adapterLookupRules_proven⟩
 
 def DefaultsRulesAll : Prop := ∀ (S O : Type), DefaultsRules (S := S) (O := O)
 theorem defaultsRulesAll_proven : DefaultsRulesAll := fun _ _ => defaultsRules_proven
@@ -93,11 +104,15 @@ theorem nsResolveRulesAll_proven : NsResolveRulesAll :=
 def EnsureRulesAll : Prop := ∀ (S O : Type), EnsureRules (S := S) (O := O)
 theorem ensureRulesAll_proven : EnsureRulesAll := fun _ _ => ensureRules_proven
 
-def SimpleRulesAll : Prop := ∀ (S O : Type), SimpleRules (S := S) (O := O)
-theorem simpleRulesAll_proven : SimpleRulesAll := fun _ _ => simpleRules_proven
+def SimpleRulesAll : Prop := ∀ (S O : Type), SimpleRules (S := S) (O := O) ∧
+  RhRules (S := S) (O := O) ∧ Init2BindRules (O := O) ∧ XModeBindRules (O := O)
+theorem simpleRulesAll_proven : SimpleRulesAll := fun _ _ =>
+  ⟨simpleRules_proven, rhRules_proven, init2BindRules_proven, xModeBindRules_proven⟩
 
-def TempfileRulesAll : Prop := ∀ (S O : Type), TempfileRules (S := S) (O := O)
-theorem tempfileRulesAll_proven : TempfileRulesAll := fun _ _ => tempfileRules_proven
+def TempfileRulesAll : Prop := ∀ (S O : Type), TempfileRules (S := S) (O := O) ∧
+  TempfileCallRules (S := S) (O := O)
+theorem tempfileRulesAll_proven : TempfileRulesAll :=
+  fun _ _ => ⟨tempfileRules_proven, tempfileCallRules_proven⟩
 
 def AsFileRulesAll : Prop := ∀ (S O : Type), AsFileRules (S := S) (O := O)
 theorem asFileRulesAll_proven : AsFileRulesAll := fun _ _ => asFileRules_proven
@@ -106,9 +121,10 @@ def TempDirRulesAll : Prop := ∀ (S O : Type), TempDirRules (S := S) (O := O)
 theorem tempDirRulesAll_proven : TempDirRulesAll := fun _ _ => tempDirRules_proven
 
 def KnotAdapterRulesAll : Prop :=
-  ∀ (S O : Type), SlaGetattrRules (S := S) (O := O) ∧ TrlRules (S := S) (O := O)
+  ∀ (S O : Type), AdapterLookupRules (S := S) (O := O) ∧ TrlRules (S := S) (O := O) ∧
+    GrrBindRules (S := S) (O := O)
 theorem knotAdapterRulesAll_proven : KnotAdapterRulesAll :=
-  fun _ _ => ⟨slaGetattrRules_proven, trlRules_proven⟩
+  fun _ _ => ⟨adapterLookupRules_proven, trlRules_proven, grrBindRules_proven⟩
 
 def TruedivRulesAll : Prop := ∀ (S O : Type), TruedivRules (S := S) (O := O)
 theorem truedivRulesAll_proven : TruedivRulesAll := fun _ _ => truedivRules_proven
@@ -122,24 +138,25 @@ def resEntries : List Entry := [
     notes := "Wrong-function test: storing adapter instead of adapter(spec) fails clause 1; reading __spec__ lazily (not before the adapter call) fails clause 3. Difftest rf (every files() call goes through wrap_spec)." },
   { id := "importsys-res-io-wrapper", pyFile := "Lib/importlib/resources/_adapters.py"
     pyFns := ["_io_wrapper"]
-    statement := "_io_wrapper(file, mode, *args, **kwargs): mode == 'r' (its == and truth test may raise) gives TextIOWrapper(file, *args, **kwargs); else mode == 'rb' gives file; else format(mode) then ValueError(\"Invalid mode value '<mode>', only 'r' and 'rb' are supported\"); every exception propagates."
-    source := "Lib/importlib/resources/_adapters.py:32-37"
+    statement := "_io_wrapper(file, mode, *args, **kwargs): mode == 'r' (its == and truth test may raise) gives TextIOWrapper(file, *args, **kwargs); else mode == 'rb' gives file; else format(mode) then ValueError(\"Invalid mode value '<mode>', only 'r' and 'rb' are supported\"); every exception propagates. The call _io_wrapper(*args, **kwargs) binds file and mode as CPython does: mode defaults to 'r', a second positional argument or mode= is the mode, extra positional arguments go to *args; 'got multiple values for argument', 'missing 1 required positional argument: 'file'' raise TypeError before the body."
+    source := "Lib/importlib/resources/_adapters.py:32-37; Python/ceval.c:1738-1959"
     status := .proven, prop := ``IoWrapperRulesAll, thm := some ``ioWrapperRulesAll_proven
-    notes := "Wrong-function test: testing 'rb' first fails clause 2's state (two == calls); returning file for 'r' fails clause 2; formatting with repr fails clause 5. Difftest rf with TextIOWrapper replaced by a logging function, modes 'r', 'rb', 'w'." },
+    notes := "Wrong-function test: testing 'rb' first fails clause 2's state (two == calls); returning file for 'r' fails clause 2; formatting with repr fails clause 5. Difftest rf with TextIOWrapper replaced by a logging function, modes 'r', 'rb', 'w'. Review fix (binding): IoWrapperCallRules and XModeBindRules mirror initialize_locals (ceval.c: keyword loop, then too-many-positional, then missing); a binder that lets mode= override a positional mode fails the multiple-values clause; dropping the default fails the [file] clause. Difftest rd op io_wrapper with 0-3 positional arguments and file/mode/other keywords." },
   { id := "importsys-res-specpath", pyFile := "Lib/importlib/resources/_adapters.py"
     pyFns := ["CompatibilityFiles.SpecPath.iterdir", "CompatibilityFiles.SpecPath.joinpath",
-      "CompatibilityFiles.SpecPath.open"]
-    statement := "SpecPath: iterdir tests the reader's truth (raising propagates), a false reader is iter(()), a true one calls reader.contents() and iter() at once (each raising propagates) and yields ChildPath(reader, p) per item; joinpath(other) is OrphanPath(other) for a false reader and ChildPath(reader, other) for a true one; open(mode, ...) is _io_wrapper(reader.open_resource(None), mode, ...)."
-    source := "Lib/importlib/resources/_adapters.py:56-79"
+      "CompatibilityFiles.SpecPath.open", "CompatibilityFiles.SpecPath.__init__"]
+    statement := "SpecPath: iterdir tests the reader's truth (raising propagates), a false reader is iter(()), a true one calls reader.contents() and iter() at once (each raising propagates) and yields ChildPath(reader, p) per item; joinpath(other) is OrphanPath(other) for a false reader and ChildPath(reader, other) for a true one; open(mode, ...) is _io_wrapper(reader.open_resource(None), mode, ...), with open's own arguments bound first (mode='r'; a positional mode plus mode=, or self=, is CPython's TypeError before open_resource is looked up). SpecPath(spec, reader) binds positionally or by keyword and stores _spec and _reader; missing/surplus arguments are CPython's TypeErrors."
+    source := "Lib/importlib/resources/_adapters.py:51-79; Python/ceval.c:1738-1959"
     status := .proven, prop := ``SpecPathRulesAll, thm := some ``specPathRulesAll_proven
-    notes := "Wrong-function test: an iterdir calling contents() lazily fails clause 1 (state); passing other instead of None to open_resource fails clause 4; joinpath ignoring the reader's truth fails clause 2. Difftest rf (files() of a loader without a files() reader, then iterdir/joinpath/open/read_bytes/read_text)." },
+    notes := "Wrong-function test: an iterdir calling contents() lazily fails clause 1 (state); passing other instead of None to open_resource fails clause 4; joinpath ignoring the reader's truth fails clause 2. Difftest rf (files() of a loader without a files() reader, then iterdir/joinpath/open/read_bytes/read_text). Review fix: open's binding (KnotOpenRules: open(mode, mode=...) must raise 'got multiple values for argument 'mode'' and call nothing; a model forwarding both fails it) and __init__ (PathInitRules: each field read back through attribute lookup; swapping spec and reader fails the _spec clause; a missing argument is the exact message). Difftest rf then-calls with mode=/self= keywords; rd op sp_new." },
   { id := "importsys-res-childpath", pyFile := "Lib/importlib/resources/_adapters.py"
     pyFns := ["CompatibilityFiles.ChildPath.is_file", "CompatibilityFiles.ChildPath.is_dir",
-      "CompatibilityFiles.ChildPath.joinpath", "CompatibilityFiles.ChildPath.open"]
-    statement := "ChildPath(reader, name): is_file is reader.is_resource(name) (any object); is_dir is not is_file() (exceptions of the call and of its truth test propagate); joinpath(other) is OrphanPath(name, other); open is _io_wrapper(reader.open_resource(name), mode, ...)."
-    source := "Lib/importlib/resources/_adapters.py:94-110"
+      "CompatibilityFiles.ChildPath.joinpath", "CompatibilityFiles.ChildPath.open",
+      "CompatibilityFiles.ChildPath.__init__"]
+    statement := "ChildPath(reader, name): is_file is reader.is_resource(name) (any object); is_dir is not is_file() (exceptions of the call and of its truth test propagate); joinpath(other) is OrphanPath(name, other); open is _io_wrapper(reader.open_resource(name), mode, ...) after binding its own arguments (mode='r'; duplicates are CPython's TypeError); ChildPath(reader, name) stores _reader and _name, and name reads _name."
+    source := "Lib/importlib/resources/_adapters.py:86-110; Python/ceval.c:1738-1959"
     status := .proven, prop := ``ChildPathRulesAll, thm := some ``childPathRulesAll_proven
-    notes := "Wrong-function test: an is_dir returning is_file()'s object unnegated fails clause 2; joinpath with (other, name) order fails clause 3. Difftest rf (iterdir items, joinpath)." },
+    notes := "Wrong-function test: an is_dir returning is_file()'s object unnegated fails clause 2; joinpath with (other, name) order fails clause 3. Review fix: open's binding (KnotOpenRules) and __init__ (PathInitRules: ChildPath(r, n, reader=v) is 'got multiple values for argument 'reader''; storing name in _reader fails the readback clauses). Difftest rf (iterdir items, joinpath, open with keywords); rd op cp_new." },
   { id := "importsys-res-orphan", pyFile := "Lib/importlib/resources/_adapters.py"
     pyFns := ["CompatibilityFiles.OrphanPath.__init__", "CompatibilityFiles.OrphanPath.joinpath",
       "CompatibilityFiles.OrphanPath.name"]
@@ -150,10 +167,10 @@ def resEntries : List Entry := [
   { id := "importsys-res-compat", pyFile := "Lib/importlib/resources/_adapters.py"
     pyFns := ["CompatibilityFiles._reader", "CompatibilityFiles._native",
       "CompatibilityFiles.__getattr__", "CompatibilityFiles.files"]
-    statement := "CompatibilityFiles(spec)._reader reads spec.loader, looks up get_resource_reader, reads spec.name, calls it, and any exception of the four goes to suppress(AttributeError).__exit__: an AttributeError gives None, an exception group is split (split raising propagates; no rest gives None; a rest is raised), anything else propagates; _native is the reader when hasattr(reader, 'files') (an AttributeError from the lookup means False, other exceptions propagate) and the CompatibilityFiles otherwise; __getattr__(a) is getattr(_reader, a); files() evaluates _reader again and is SpecPath(spec, reader)."
+    statement := "CompatibilityFiles(spec)._reader reads spec.loader, looks up get_resource_reader, reads spec.name, calls it, and any exception of the four goes to suppress(AttributeError).__exit__: an AttributeError gives None, an exception group is split (split raising propagates; no rest gives None; a rest is raised), anything else propagates; _native is the reader when hasattr(reader, 'files') (an AttributeError from the lookup means False, other exceptions propagate) and the CompatibilityFiles otherwise; __getattr__(a) is getattr(_reader, a), reached only for names the class does not have (__class__ is CompatibilityFiles, class attributes such as SpecPath or __init__ come from the class, _reader raising AttributeError falls back to __getattr__('_reader')); files() evaluates _reader again and is SpecPath(spec, reader)."
     source := "Lib/importlib/resources/_adapters.py:144-160"
     status := .proven, prop := ``CompatRulesAll, thm := some ``compatRulesAll_proven
-    notes := "Review fix: suppress's ExceptionGroup branch (Lib/contextlib.py:528-532) modelled (suppressExit, SuppressRules); a plain except AttributeError fails SuppressRules clause 2. Wrong-function test: catching every exception in _reader fails SuppressRules clause 3 (a ValueError must propagate); reading name before the method lookup fails clause 1's order; caching _reader fails the difftest log (files() calls get_resource_reader twice). Difftest rf." },
+    notes := "Review fix: suppress's ExceptionGroup branch (Lib/contextlib.py:528-532) modelled (suppressExit, SuppressRules); a plain except AttributeError fails SuppressRules clause 2. Wrong-function test: catching every exception in _reader fails SuppressRules clause 3 (a ValueError must propagate); reading name before the method lookup fails clause 1's order; caching _reader fails the difftest log (files() calls get_resource_reader twice); delegating every name (including __class__ and SpecPath) to __getattr__ fails CompatRules' class-attribute clauses (AdapterLookupRules). Difftest rf, op adapter_get over class, instance and delegated names." },
   { id := "importsys-res-get-resource-reader", pyFile := "Lib/importlib/resources/_common.py"
     pyFns := ["get_resource_reader"]
     statement := "get_resource_reader(package): package.__spec__ and spec.loader raising propagate; getattr(loader, 'get_resource_reader', None) gives None on AttributeError (other exceptions propagate); a None reader is None with spec.name not read; otherwise reader(spec.name), spec.name's exception propagating."
@@ -212,10 +229,10 @@ def resEntries : List Entry := [
   { id := "importsys-res-defaults", pyFile := "Lib/importlib/resources/_adapters.py"
     pyFns := ["SpecLoaderAdapter.__init__", "_io_wrapper", "CompatibilityFiles.SpecPath.open",
       "CompatibilityFiles.ChildPath.open", "Traversable.read_text", "open_text", "read_text"]
-    statement := "Omitted arguments: SpecLoaderAdapter(spec) reads spec.loader for loader; _io_wrapper, SpecPath.open and ChildPath.open use mode 'r'; Traversable.read_text() opens with encoding=None, errors=None; open_text/read_text use errors='strict' and, with at most one path name and no encoding, call open('r', encoding='utf-8', errors='strict') / read_text(encoding='utf-8', errors='strict')."
+    statement := "Omitted arguments: SpecLoaderAdapter(spec) reads spec.loader for loader; _io_wrapper, SpecPath.open and ChildPath.open use mode 'r' (bound as CPython binds: with a positional mode and **kwargs free of file/self it is that mode); Traversable.read_text() opens with encoding=None, errors=None; open_text/read_text use errors='strict' and, with at most one path name and no encoding, call open('r', encoding='utf-8', errors='strict') / read_text(encoding='utf-8', errors='strict')."
     source := "Lib/importlib/resources/_adapters.py:12, 32, 78, 107; abc.py:93-94; _functional.py:16, 28"
     status := .proven, prop := ``DefaultsRulesAll, thm := some ``defaultsRulesAll_proven
-    notes := "Review fix for the seven parameter-default rows. Wrong-function test: a default adapter lambda spec: spec gives loader = spec and fails clause 1; a default mode 'rb' fails clauses 2-3; encoding='utf-8' by default fails clause 4; errors='ignore' by default fails clause 5. Difftest rf calls open_text/read_text without errors, and read_text()/open() of ChildPath and SpecPath without arguments." },
+    notes := "Review fix for the seven parameter-default rows. Wrong-function test: a default adapter lambda spec: spec gives loader = spec and fails clause 1; a default mode 'rb' fails clauses 2-3; encoding='utf-8' by default fails clause 4; errors='ignore' by default fails clause 5. Difftest rf calls open_text/read_text without errors, and read_text()/open() of ChildPath and SpecPath without arguments; rd io_wrapper with one argument. The mode default now goes through the binding model (bindXMode_one), so a binder defaulting to 'rb' fails clause 2." },
   { id := "importsys-res-joinpath-stopiteration", pyFile := "Lib/importlib/resources/abc.py"
     pyFns := ["Traversable.joinpath"]
     statement := "Traversable.joinpath never lets StopIteration escape (pathlib's joinpath('') and joinpath('.') return the path itself)."
@@ -231,10 +248,10 @@ def resEntries : List Entry := [
     notes := "Difftest rd (fr_init, fr_rp, ns_rp) with a logging pathlib.Path. Wrong-function test: storing the Path itself (not .parent) fails clause 4; returning the joinpath object without str() fails clause 7; joinpath with extra arguments fails clause 5." },
   { id := "importsys-res-zip-reader", pyFile := "Lib/importlib/resources/readers.py"
     pyFns := ["ZipReader.__init__", "ZipReader.files", "ZipReader.open_resource", "ZipReader.is_resource"]
-    statement := "ZipReader.__init__ reads loader.prefix, replaces backslashes, calls is_package(module) and tests it; for a package it unpacks module.rpartition('.') (UNPACK_SEQUENCE 3: tuple/str by length, None not iterable, other objects iterated with up to four next() calls) and does prefix += name + '/'; archive is read last. files() is zipfile.Path(archive, prefix); open_resource turns a KeyError into FileNotFoundError(args[0]) (IndexError without arguments), other exceptions pass; is_resource returns is_file()'s object when it is false, else exists()."
+    statement := "ZipReader.__init__ reads loader.prefix, replaces backslashes, calls is_package(module) and tests it; for a package it unpacks module.rpartition('.') (UNPACK_SEQUENCE 3: tuple/str by length; a non-iterable value is TypeError 'cannot unpack non-iterable X object'; other objects iterated with up to four next() calls, ending early 'not enough values to unpack (expected 3, got i)', a fourth item 'too many values to unpack (expected 3, got n)' for an exact list/tuple/dict of size n and '(expected 3)' otherwise) and does prefix += name + '/'; archive is read last. files() is zipfile.Path(archive, prefix); open_resource turns a KeyError into FileNotFoundError(args[0]) (IndexError without arguments), other exceptions pass; is_resource returns is_file()'s object when it is false, else exists()."
     source := "Lib/importlib/resources/readers.py:37-60; Python/ceval.c UNPACK_SEQUENCE"
     status := .proven, prop := ``ZipReaderRulesAll, thm := some ``zipReaderRulesAll_proven
-    notes := "Difftest rd (zr_init with scripted rpartition tuples, strs and objects and __add__/__iadd__; zr_files; zr_open and zr_isres through a ZipReader subclass whose files() is a scripted object). Wrong-function test: reading archive before prefix, or rpartition before the is_package truth test, fails clause 1; zipfile.Path(prefix, archive) fails clause 2; catching every exception fails clause 5; and-ing to a bool fails the is_file-false clause." },
+    notes := "Difftest rd (zr_init with scripted rpartition tuples, strs and objects and __add__/__iadd__; zr_files; zr_open and zr_isres through a ZipReader subclass whose files() is a scripted object). Wrong-function test: reading archive before prefix, or rpartition before the is_package truth test, fails clause 1; zipfile.Path(prefix, archive) fails clause 2; catching every exception fails clause 5; and-ing to a bool fails the is_file-false clause. Review fix: the unpacking messages (Unpack3Rules, smoke-tested on 3.15.2 with a plain object, [1,2,3,4], a 5-tuple, a 4-key dict, a list subclass, an iterator, 'abcd'); a model always printing '(expected 3)' fails the exact-list clause, one printing the count for an iterator fails the last clause. Difftest rd zr_init with rpartition returning tuples of length 0-5, a non-iterable object, exact lists and dicts." },
   { id := "importsys-res-mplex", pyFile := "Lib/importlib/resources/readers.py"
     pyFns := ["MultiplexedPath.__repr__", "MultiplexedPath.read_bytes", "MultiplexedPath.read_text",
       "MultiplexedPath.open", "MultiplexedPath.name"]
@@ -245,10 +262,10 @@ def resEntries : List Entry := [
   { id := "importsys-res-ns-resolve", pyFile := "Lib/importlib/resources/readers.py"
     pyFns := ["NamespaceReader._resolve", "NamespaceReader._candidate_paths",
       "NamespaceReader._resolve_zip_path"]
-    statement := "NamespaceReader._resolve(path_str): pathlib.Path(path_str) first and, only if its is_dir() is false, zipfile.Path(root, inner) for each separator from the last, each inside suppress(FileNotFoundError, IsADirectoryError, NotADirectoryError, PermissionError) (others propagate, StopIteration as RuntimeError); the first candidate whose is_dir() is true, else None. The candidate split matches the docstring examples."
+    statement := "NamespaceReader._resolve(path_str): pathlib.Path(path_str) first and, only if its is_dir() is false, zipfile.Path(root, inner) for each separator from the last, each inside suppress(FileNotFoundError, IsADirectoryError, NotADirectoryError, PermissionError) (others propagate, StopIteration as RuntimeError; an exception group is split by those classes: a raising split propagates, no rest is suppressed, a rest is raised); the first candidate whose is_dir() is true, else None. The candidate split matches the docstring examples."
     source := "Lib/importlib/resources/readers.py:142-173"
     status := .proven, prop := ``NsResolveRulesAll, thm := some ``nsResolveRulesAll_proven
-    notes := "Difftest rd (ns_resolve over docstring-like strings with zipfile.Path raising each suppressed class and others). Wrong-function test: separators from the first fails the examples; suppressing every OSError fails clause 9; trying zip candidates before the plain path fails clause 3." },
+    notes := "Difftest rd (ns_resolve over docstring-like strings with zipfile.Path raising each suppressed class and others). Wrong-function test: separators from the first fails the examples; suppressing every OSError fails clause 9; trying zip candidates before the plain path fails clause 3. Review fix: suppress's ExceptionGroup branch in _resolve_zip_path (the group clause); treating a group of FileNotFoundError as unsuppressed fails it. Difftest rd with ExceptionGroup([FileNotFoundError]) and mixed groups." },
   { id := "importsys-res-ensure", pyFile := "Lib/importlib/resources/readers.py"
     pyFns := ["_ensure_traversable"]
     statement := "_ensure_traversable(path) returns path unchanged unless isinstance(path, str) (exact or subclass str, or a __class__ that is a str subclass; AttributeError from __class__ means false, others propagate); a str warns DeprecationWarning with stacklevel 3 and returns pathlib.Path(path)."
@@ -256,17 +273,18 @@ def resEntries : List Entry := [
     status := .proven, prop := ``EnsureRulesAll, thm := some ``ensureRulesAll_proven
     notes := "Difftest rd (ensure with str, objects, __class__ raising or returning a str subclass). Wrong-function test: an exact type check misses the __class__ clause; stacklevel 2 fails clauses 1-2; converting non-strings fails clause 6." },
   { id := "importsys-res-simple", pyFile := "Lib/importlib/resources/simple.py"
-    pyFns := ["SimpleReader.name", "ResourceContainer.iterdir", "ResourceHandle.open"]
-    statement := "SimpleReader.name is self.package.split('.')[-1]; ResourceContainer.iterdir reads and iterates self.reader.resources and calls and iterates children() at once, and draining it raises the abstract-class TypeError at the first resource (ResourceHandle) or child (ResourceContainer); TraversableReader.files() always raises that TypeError; ResourceHandle.open opens parent.reader.open_binary(name) and wraps it in TextIOWrapper(stream, *args, **kwargs) unless 'b' in mode."
-    source := "Lib/importlib/resources/simple.py:45-47, 64-67, 88-92, 105-106; abc.py:80-81, 162-163"
+    pyFns := ["SimpleReader.name", "ResourceContainer.iterdir", "ResourceHandle.open",
+      "ResourceHandle.__init__"]
+    statement := "SimpleReader.name is self.package.split('.')[-1]; ResourceContainer.iterdir reads and iterates self.reader.resources and calls and iterates children() at once, and draining it raises the abstract-class TypeError at the first resource (ResourceHandle) or child (ResourceContainer); TraversableReader.files() always raises that TypeError; ResourceHandle.open opens parent.reader.open_binary(name) and wraps it in TextIOWrapper(stream, *args, **kwargs) unless 'b' in mode, its mode defaulting to 'r' through CPython's binding; ResourceHandle.__init__(parent, name) binds its arguments (TypeError for missing/surplus/duplicates before any store), then sets parent and then name through the subclass's slot for each: an instance-dict store, a property without setter (AttributeError \"property 'name' of 'C' object has no setter\"), or a setter whose exception stops __init__."
+    source := "Lib/importlib/resources/simple.py:45-47, 64-67, 78-80, 88-92, 105-106; abc.py:80-81, 162-163"
     status := .proven, prop := ``SimpleRulesAll, thm := some ``simpleRulesAll_proven
-    notes := "Difftest rd (simple_name, rc_list on the iterdir body, tr_files, rh_open on a concrete subclass). Wrong-function test: a lazy resources read fails the iterdir clause order; yielding handles fails the drain clauses; wrapping when mode has 'b' fails the open clause." },
+    notes := "Difftest rd (simple_name, rc_list on the iterdir body, tr_files, rh_open on a concrete subclass). Wrong-function test: a lazy resources read fails the iterdir clause order; yielding handles fails the drain clauses; wrapping when mode has 'b' fails the open clause. Review fix: RhRules (ResBind.lean). Smoke-tested on 3.15.2: a subclass with a getter-only name property raises \"property 'name' of 'RH3' object has no setter\". Wrong-function test: setting name before parent fails the desc/desc clause's order; ignoring the slot (always storing) fails the roProp clause; a default mode 'rb' fails the open clause. Difftest rd ops rh_init (dict, getter-only property, logging setter that may raise) and rh_open with mode= keywords." },
   { id := "importsys-res-tempfile", pyFile := "Lib/importlib/resources/_common.py"
     pyFns := ["_tempfile", "_temp_file"]
-    statement := "with _tempfile(reader, suffix) as p: body(p): mkstemp first; reader() then os.write inside try/finally os.close; pathlib.Path(raw_path); after the block, or after any exception from reader, write, close or Path, _os_remove(raw_path) runs (FileNotFoundError ignored, other errors replacing the outcome). _temp_file reads path.read_bytes then path.name."
+    statement := "with _tempfile(reader, suffix) as p: body(p): mkstemp first; reader() then os.write inside try/finally os.close; pathlib.Path(raw_path); after the block, or after any exception from reader, write, close or Path, _os_remove(raw_path) runs (FileNotFoundError ignored, other errors replacing the outcome). _temp_file reads path.read_bytes then path.name. The call _tempfile(*args, **kwargs) binds (reader, suffix='', *, _os_remove=os.remove) as CPython does; a binding TypeError raises before mkstemp."
     source := "Lib/importlib/resources/_common.py:101-129; Lib/contextlib.py:132-176"
     status := .proven, prop := ``TempfileRulesAll, thm := some ``tempfileRulesAll_proven
-    notes := "Every exit path after mkstemp removes the file (afterRemove in each clause). Difftest rd (tempfile, temp_file) with fake mkstemp/os.write/os.close and a scripted _os_remove. Wrong-function test: removing only on success fails clauses 2-6; skipping close after a failed write fails clause 3; calling reader before mkstemp fails clause 1." },
+    notes := "Every exit path after mkstemp removes the file (afterRemove in each clause). Difftest rd (tempfile, temp_file) with fake mkstemp/os.write/os.close and a scripted _os_remove. Wrong-function test: removing only on success fails clauses 2-6; skipping close after a failed write fails clause 3; calling reader before mkstemp fails clause 1. Review fix: TempfileCallRules (suffix default '', _os_remove default os.remove and keyword-only, the five binding errors with CPython's messages); a model with suffix default None fails clause 1. Difftest rd op tempfile with 0-3 positional arguments and suffix/_os_remove/reader/unknown keywords." },
   { id := "importsys-res-as-file", pyFile := "Lib/importlib/resources/_common.py"
     pyFns := ["_is_present_dir", "as_file"]
     statement := "_is_present_dir returns is_dir()'s object, False on FileNotFoundError (exception groups split), other errors propagating; as_file reads path.__class__ and dispatches: a pathlib.Path runs the block on itself (the `_` registration); otherwise _temp_dir(path) if _is_present_dir(path) is true, else _temp_file(path)."
@@ -284,13 +302,13 @@ def resEntries : List Entry := [
     statement := "_temp_path: with dir as result: yield pathlib.Path(result), with every enter/exit outcome; _write_contents looks up target.joinpath, reads source.name, calls, then mkdir and recurses over iterdir() for a directory, else write_bytes(source.read_bytes()), returning the child; _temp_dir asserts path.is_dir(), then drives _temp_path(TemporaryDirectory()) around _write_contents and the block, with every __exit__ outcome (a suppressed error before the yield giving RuntimeError(\"generator didn't yield\"), a suppressed block error None)."
     source := "Lib/importlib/resources/_common.py:163-191; Lib/contextlib.py:132-176"
     status := .proven, prop := ``TempDirRulesAll, thm := some ``tempDirRulesAll_proven
-    notes := "Difftest rd (temp_path, temp_dir) with scripted __enter__/__exit__ and a fake TemporaryDirectory. Wrong-function test: reading read_bytes before looking up write_bytes fails clause 2; not handing the block's exception to dir.__exit__ fails clause 1; treating a suppressed write error as None fails clause 3." },
+    notes := "Difftest rd (temp_path, temp_dir) with scripted __enter__/__exit__ and a fake TemporaryDirectory. Wrong-function test: reading read_bytes before looking up write_bytes fails clause 2; not handing the block's exception to dir.__exit__ fails clause 1; treating a suppressed write error as None fails clause 3. Review fix: the truth test of __exit__'s result raising (in _temp_path and _temp_dir, propagated through PEP 479) and _write_contents' every failure point (joinpath lookup, name, the call, is_dir and its truth, write_bytes lookup, read_bytes, the write; mkdir, iterdir, iter, each recursive item), each a clause; a model reading read_bytes before the write_bytes lookup or skipping mkdir's error fails them." },
   { id := "importsys-res-adapter-lookup", pyFile := "Lib/importlib/resources/_adapters.py"
     pyFns := ["SpecLoaderAdapter.__getattr__", "TraversableResourcesLoader.get_resource_reader"]
-    statement := "SpecLoaderAdapter attribute lookup: spec and loader are its own attributes, any other name is the spec's lookup; TraversableResourcesLoader.get_resource_reader(name) ignores name and returns the spec's legacy reader when it has files, else the CompatibilityFiles wrapper, with _reader's and hasattr's exceptions propagating."
+    statement := "SpecLoaderAdapter attribute lookup: __class__ is SpecLoaderAdapter, spec and loader are its own attributes, the class's attributes (__init__, __getattr__, __dict__, __module__, ...) come from the class, any other name is the spec's lookup (its exception propagating); get_resource_reader binds (self, name) as CPython does (unexpected keyword with the suggestion, multiple values, too many, missing); TraversableResourcesLoader.get_resource_reader(name) ignores name and returns the spec's legacy reader when it has files, else the CompatibilityFiles wrapper, with _reader's and hasattr's exceptions propagating."
     source := "Lib/importlib/resources/_adapters.py:12-29, 149-154"
     status := .proven, prop := ``KnotAdapterRulesAll, thm := some ``knotAdapterRulesAll_proven
-    notes := "Difftest rf reaches both through files()/get_resource_reader on wrapped specs. Wrong-function test: delegating spec/loader to the spec fails clauses 1-2; returning the reader without the files check fails the false clause." },
+    notes := "Review fix: lookup order (object.__getattribute__ first) and get_resource_reader's binding (GrrBindRules). Smoke-tested on 3.15.2: wrap_spec(s).__class__ is SpecLoaderAdapter, get_resource_reader(nme=1) suggests 'name'. Wrong-function test: delegating __class__ or __init__ to the spec fails AdapterLookupRules; accepting name twice fails GrrBindRules. Difftest rf (files()/get_resource_reader, ops adapter_get and trl_grr)." },
   { id := "importsys-res-truediv", pyFile := "Lib/importlib/resources/abc.py"
     pyFns := ["Traversable.__truediv__"]
     statement := "Traversable.__truediv__(child) looks up self.joinpath (exception propagating) and calls it with exactly child; on the adapter paths, ChildPath / c is OrphanPath(name, c) and OrphanPath / c appends c."

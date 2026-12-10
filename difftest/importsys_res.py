@@ -151,7 +151,7 @@ def enc(v):
         return f"filereader({enc(v.path)})"
     if type(v) is _rrd.ZipReader:
         return f"zipreader({enc(v.prefix)},{enc(v.archive)})"
-    if type(v) is _rsim.ResourceHandle:
+    if issubclass(type(v), _rsim.ResourceHandle):
         return f"rh({enc(v.parent)},{enc(v.name)})"
     if type(v) is _rsim.ResourceContainer:
         return f"rc({enc(v.reader)})"
@@ -184,6 +184,8 @@ def val(j):
         return tuple(val(x) for x in j["t"])
     if "c" in j:
         return SSub
+    if "i" in j:
+        return j["i"]
     return OBJS[j["o"]]
 
 
@@ -193,7 +195,8 @@ def run_out(out, dflt):
     if "r" in out:
         cls, msg = out["r"]
         if cls == "EG":
-            leaves = [AttributeError("a")] + ([ValueError("v")] if msg == "mixed" else [])
+            leaves = [FileNotFoundError("f")] if msg == "fnf" else \
+                [AttributeError("a")] + ([ValueError("v")] if msg == "mixed" else [])
             raise ExceptionGroup("g", leaves)
         raise EXC[cls](msg)
     return val(out["v"])
@@ -219,7 +222,8 @@ class Obj:
             raise AttributeError(f"'Obj' object has no attribute '{a}'")
         return run_out(s.get("a", {}).get(a), missing)
 
-    def __call__(self, *args, **kw):
+    def __call__(*args, **kw):
+        self, args = args[0], args[1:]
         s, i = object.__getattribute__(self, "s"), object.__getattribute__(self, "i")
         LOG.append(f"call:o{i}:{','.join(enc(x) for x in args)}:"
                    f"{','.join(k + '=' + enc(v) for k, v in kw.items())}")
@@ -301,6 +305,23 @@ _rad.TextIOWrapper = fake_textio
 _rfun.warnings = types.SimpleNamespace(warn=fake_warn)
 
 _MISSING = _rfun._MISSING
+
+
+def enc_attr(x, a, v):
+    """`getattr(x, a)` encoded: the class for `__class__`, `clsattr:a` when normal lookup
+    (`object.__getattribute__`) finds the same object (the class attribute), else the value."""
+    if a == "__class__":
+        return v.__name__
+    if a in ("spec", "loader", "_reader", "files", "_native"):
+        return enc(v)
+    saved = list(LOG)
+    try:
+        w = object.__getattribute__(x, a)
+        same = w is v or (type(w) is type(v) and w == v)
+    except Exception:
+        same = False
+    LOG[:] = saved
+    return "clsattr:" + a if same else enc(v)
 OPS = {"open_binary", "open_text", "read_binary", "read_text", "is_resource", "contents",
        "files", "get_resource_reader"}
 
@@ -317,9 +338,16 @@ def run_rf(case):
     if "errors" in case:
         kw["errors"] = val(case["errors"])
     op = case["op"]
+    ckw = {k: val(v) for k, v in case.get("kw", [])}
     LOG.clear()
 
     def thunk():
+        if op == "adapter_get":
+            x = _rad.wrap_spec(OBJS[0]) if case["which"] == "sla" else _rad.CompatibilityFiles(OBJS[1])
+            a = case["attr"]
+            return enc_attr(x, a, getattr(x, a))
+        if op == "trl_grr":
+            return enc(_rad.TraversableResourcesLoader(OBJS[1]).get_resource_reader(*names, **ckw))
         if op in ("open_text", "read_text"):
             v = getattr(_rfun, op)(anchor, *names, **kw)
         elif op == "files":
@@ -330,8 +358,9 @@ def run_rf(case):
             v = getattr(_rfun, op)(anchor, *names)
         t = case.get("then")
         if t is not None and not (v is None or type(v) in (bool, str)):
-            m, args = t
-            v = v.name if m == "name" else getattr(v, m)(*[val(x) for x in args])
+            m, args = t[0], t[1]
+            tkw = {k: val(x) for k, x in (t[2] if len(t) > 2 else [])}
+            v = v.name if m == "name" else getattr(v, m)(*[val(x) for x in args], **tkw)
         if type(v) is types.GeneratorType or type(v).__name__ == "tuple_iterator":
             xs = []
             for x in v:
@@ -418,14 +447,26 @@ def wire(rng, objs):
 
 THENS = [["iterdir", []], ["joinpath", [{"s": "x.txt"}]], ["open", []], ["open", [{"s": "rb"}]],
          ["open", [{"s": "w"}]], ["read_bytes", []], ["read_text", []], ["name", []],
-         ["is_file", []], ["is_dir", []], ["__truediv__", [{"s": "a"}]]]
+         ["is_file", []], ["is_dir", []], ["__truediv__", [{"s": "a"}]],
+         ["open", [], [["mode", {"s": "rb"}]]], ["open", [{"s": "r"}], [["mode", {"s": "rb"}]]],
+         ["open", [], [["self", None]]], ["open", [{"s": "r"}], [["file", None]]],
+         ["open", [{"s": "rb"}, {"s": "x"}], [["encoding", {"s": "utf-8"}]]],
+         ["open", [], [["mode", {"s": "r"}], ["errors", None]]]]
+
+ADAPTER_ATTRS = ["spec", "loader", "__class__", "__dict__", "__doc__", "__module__", "__init__",
+                 "__getattr__", "__weakref__", "__repr__", "__eq__", "__hash__", "__reduce__",
+                 "__static_attributes__", "__firstlineno__", "__name__", "name", "zz", "files",
+                 "_native", "_reader", "SpecPath", "OrphanPath", "open_resource",
+                 "get_resource_reader", "__spec__"]
+GRR_KW = [[], [], [["name", {"s": "a"}]], [["x", None]], [["nme", None]], [["self", None]],
+          [["nam", {"s": "b"}]]]
 
 
 def gen_rf(rng):
     n = 10
     objs = [g_obj(rng, n) for _ in range(n)]
     wire(rng, objs)
-    op = rng.choice(sorted(OPS))
+    op = rng.choice(sorted(OPS) + ["adapter_get", "adapter_get", "trl_grr"])
     case = {"mod": "importsys", "fn": "rf", "objs": objs, "op": op,
             "anchor": {"o": 0} if rng.random() < 0.9 else rng.choice([None, {"s": "zz_nores"}]),
             "names": [rng.choice([{"s": t} for t in RF_STRS] + [{"o": 6}])
@@ -441,6 +482,12 @@ def gen_rf(rng):
         case["then"] = rng.choice(THENS)
     if op == "files" and rng.random() < 0.3:
         case["then"] = None
+    if op == "adapter_get":
+        case["which"] = rng.choice(["sla", "compat"])
+        case["attr"] = rng.choice(ADAPTER_ATTRS)
+    if op == "trl_grr":
+        case["names"] = case["names"][:rng.choice([0, 1, 1, 1, 2])]
+        case["kw"] = rng.choice(GRR_KW)
     return case
 
 
@@ -510,20 +557,69 @@ class RH(_rsim.ResourceHandle):
         return iter(())
 
 
+class RHd(_rsim.ResourceHandle):
+    """`name` a plain class attribute: `self.name = name` stores in the instance dict."""
+    name = None
+
+    def iterdir(self):
+        return iter(())
+
+
+class RHp(_rsim.ResourceHandle):
+    """`name` a property without a setter."""
+    @property
+    def name(self):
+        return "p"
+
+    def iterdir(self):
+        return iter(())
+
+
+class RHs(_rsim.ResourceHandle):
+    """`name` a property with a setter (user code that may raise)."""
+    @property
+    def name(self):
+        return self._n
+
+    @name.setter
+    def name(self, v):
+        LOG.append(f"set:name:{enc(v)}")
+        run_out(ENV.get("SET"), lambda: None)
+        self._n = v
+
+    def iterdir(self):
+        return iter(())
+
+
+class Plain:
+    pass
+
+
 RD_OPS = ["fr_init", "fr_rp", "ns_rp", "zr_init", "zr_files", "zr_open", "zr_isres", "mp_repr",
           "mp_nf", "mp_name", "ns_resolve", "ensure", "simple_name", "rc_list", "tr_files", "rh_open",
-          "tempfile", "temp_file", "is_present_dir", "temp_path", "temp_dir", "as_file", "fpath"]
+          "tempfile", "temp_file", "is_present_dir", "temp_path", "temp_dir", "as_file", "fpath",
+          "rh_init", "io_wrapper", "sp_new", "cp_new", "zr_init", "tempfile", "ns_resolve",
+          "temp_dir", "temp_path"]
 
 
 def run_rd(case):
     OBJS.clear()
     for i, sc in enumerate(case["objs"]):
-        OBJS.append(pathlib.Path("/nonexistent/p") if sc.get("ispath") else Obj(i, sc))
+        kind = sc.get("kind")
+        if kind == "plain":
+            OBJS.append(Plain())
+        elif kind == "list":
+            OBJS.append([val(x["v"]) for x in sc["items"]])
+        elif kind == "dict":
+            OBJS.append({val(x["v"]): None for x in sc["items"]})
+        else:
+            OBJS.append(pathlib.Path("/nonexistent/p") if sc.get("ispath") else Obj(i, sc))
     ENV.clear()
     ENV.update(case.get("env", {}))
     _rcom._tempfile.__wrapped__.__kwdefaults__["_os_remove"] = OBJS[case.get("rm", 0)]
     op = case["op"]
     a = [val(x) for x in case.get("args", [])]
+    ckw = {k: val(v) for k, v in case.get("kw", [])}
     body = case.get("body")
     LOG.clear()
 
@@ -571,10 +667,17 @@ def run_rd(case):
             return _rsim.TraversableReader.files(a[0])
         if op == "rh_open":
             h = RH(a[0], a[1])
-            kw = {k: val(v) for k, v in case.get("kw", {}).items()}
-            return h.open(*a[2:], **kw)
+            return h.open(*a[2:], **ckw)
+        if op == "rh_init":
+            return [RHd, RHp, RHs][case["k"] % 3](*a, **ckw)
+        if op == "io_wrapper":
+            return _rad._io_wrapper(*a, **ckw)
+        if op == "sp_new":
+            return _rad.CompatibilityFiles.SpecPath(*a, **ckw)
+        if op == "cp_new":
+            return _rad.CompatibilityFiles.ChildPath(*a, **ckw)
         if op == "tempfile":
-            return run_with(_rcom._tempfile(a[0], suffix=a[1]))
+            return run_with(_rcom._tempfile(*a, **ckw))
         if op == "temp_file":
             return run_with(_rcom._temp_file(a[0]))
         if op == "is_present_dir":
@@ -596,7 +699,7 @@ def run_rd(case):
 
 
 RD_EXC = RF_EXC + [["IsADirectoryError", "isd"], ["NotADirectoryError", "nd"],
-                   ["PermissionError", "perm"]]
+                   ["PermissionError", "perm"], ["EG", "fnf"]]
 RD_STRS = ["", "a", "a.b", "pkg.sub", "r", "rb", "b", "x/y", "/foo/baz.zip/inner_dir",
            "foo\\baz.zip\\in\\sub", "z.zip/", "/", "\\"]
 
@@ -688,10 +791,22 @@ def gen_rd(rng):
         # the callable returning a tuple is object 9, which no random reference reaches
         objs[4]["a"]["rpartition"] = {"v": {"o": 9}}
         r = rng.random()
-        if r < 0.6:
-            objs.append({"call": {"v": {"t": [anyv() for _ in range(rng.choice([3, 3, 3, 2, 4]))]}}})
-        elif r < 0.8:
+        if r < 0.45:
+            objs.append({"call": {"v": {"t": [anyv() for _ in range(rng.choice([3, 3, 3, 2, 4, 5, 0, 1]))]}}})
+        elif r < 0.6:
             objs.append({"call": {"v": rs()}})
+        elif r < 0.8:
+            # rpartition returns object 10: not iterable, an exact list or an exact dict
+            objs.append({"call": {"v": {"o": 10}}})
+            kind = rng.choice(["plain", "list", "dict"])
+            if kind == "plain":
+                objs.append({"kind": "plain"})
+            elif kind == "list":
+                objs.append({"kind": "list", "items": [{"v": rng.choice([{"s": "a"}, None, {"i": 7}])}
+                                                       for _ in range(rng.choice([2, 3, 3, 4, 5]))]})
+            else:
+                objs.append({"kind": "dict", "items": [{"v": {"i": j}}
+                                                       for j in range(rng.choice([2, 3, 3, 4, 6]))]})
         else:
             objs.append({"call": rd_out(rng, n)})
         objs[0]["a"]["prefix"] = {"v": {"o": 2}} if rng.random() < 0.8 else rd_out(rng, n, 0.1, False)
@@ -722,10 +837,31 @@ def gen_rd(rng):
             case["args"].append(rng.choice([{"s": "r"}, {"s": "rb"}, {"s": "b"}, {"s": ""}, None]))
             if rng.random() < 0.4:
                 case["args"].append(anyv())
-        if rng.random() < 0.3:
-            case["kw"] = {"encoding": rng.choice([{"s": "utf-8"}, None])}
+        case["kw"] = rng.choice([[], [], [["encoding", rng.choice([{"s": "utf-8"}, None])]],
+                                 [["mode", rng.choice([{"s": "rb"}, {"s": "r"}])]],
+                                 [["encoding", None], ["mode", {"s": "b"}]], [["self", None]]])
+    elif op == "rh_init":
+        case["k"] = rng.randrange(3)
+        env["SET"] = rd_out(rng, n, 0.3)
+        nargs = rng.choice([0, 1, 2, 2, 2, 3])
+        case["args"] = [anyv() for _ in range(nargs)]
+        case["kw"] = rng.choice([[], [], [["name", anyv()]], [["parent", anyv()], ["name", anyv()]],
+                                 [["name", anyv()], ["parent", anyv()]], [["nme", None]],
+                                 [["parent", None]], [["x", None]]])
+    elif op in ("io_wrapper", "sp_new", "cp_new"):
+        nargs = rng.choice([0, 1, 1, 2, 2, 3])
+        case["args"] = [anyv() if op != "io_wrapper" else o() for _ in range(nargs)]
+        if op == "io_wrapper" and nargs >= 2 and rng.random() < 0.6:
+            case["args"][1] = rng.choice([{"s": "r"}, {"s": "rb"}, {"s": "w"}])
+        names = {"io_wrapper": ["file", "mode", "encoding", "x"], "sp_new": ["spec", "reader", "spc", "x"],
+                 "cp_new": ["reader", "name", "nam", "x"]}[op]
+        case["kw"] = [[k, rng.choice([{"s": "rb"}, {"s": "r"}, None, o()])]
+                      for k in rng.sample(names, rng.choice([0, 0, 1, 1, 2]))]
     elif op == "tempfile":
-        case["args"] = [o(), rng.choice([rs(), None, o()])]
+        case["args"] = [o(), rng.choice([rs(), None, o()]), o()][:rng.choice([0, 1, 2, 2, 2, 3])]
+        case["kw"] = [[k, rng.choice([rs(), o()])]
+                      for k in rng.sample(["suffix", "_os_remove", "reader", "sufix", "x"],
+                                          rng.choice([0, 0, 0, 1, 1, 2]))]
     elif op in ("temp_file", "is_present_dir", "temp_path", "temp_dir"):
         case["args"] = [o()]
     elif op == "as_file":

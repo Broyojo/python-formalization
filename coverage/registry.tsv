@@ -219,8 +219,8 @@ importsys-pkgutil-extend-path	proven	Lib/pkgutil.py	extend_path
 importsys-pkgutil-get-data	proven	Lib/pkgutil.py	get_data
 importsys-res-wrap-spec	proven	Lib/importlib/resources/_adapters.py	SpecLoaderAdapter.__init__,wrap_spec
 importsys-res-io-wrapper	proven	Lib/importlib/resources/_adapters.py	_io_wrapper
-importsys-res-specpath	proven	Lib/importlib/resources/_adapters.py	CompatibilityFiles.SpecPath.iterdir,CompatibilityFiles.SpecPath.joinpath,CompatibilityFiles.SpecPath.open
-importsys-res-childpath	proven	Lib/importlib/resources/_adapters.py	CompatibilityFiles.ChildPath.is_file,CompatibilityFiles.ChildPath.is_dir,CompatibilityFiles.ChildPath.joinpath,CompatibilityFiles.ChildPath.open
+importsys-res-specpath	proven	Lib/importlib/resources/_adapters.py	CompatibilityFiles.SpecPath.iterdir,CompatibilityFiles.SpecPath.joinpath,CompatibilityFiles.SpecPath.open,CompatibilityFiles.SpecPath.__init__
+importsys-res-childpath	proven	Lib/importlib/resources/_adapters.py	CompatibilityFiles.ChildPath.is_file,CompatibilityFiles.ChildPath.is_dir,CompatibilityFiles.ChildPath.joinpath,CompatibilityFiles.ChildPath.open,CompatibilityFiles.ChildPath.__init__
 importsys-res-orphan	proven	Lib/importlib/resources/_adapters.py	CompatibilityFiles.OrphanPath.__init__,CompatibilityFiles.OrphanPath.joinpath,CompatibilityFiles.OrphanPath.name
 importsys-res-compat	proven	Lib/importlib/resources/_adapters.py	CompatibilityFiles._reader,CompatibilityFiles._native,CompatibilityFiles.__getattr__,CompatibilityFiles.files
 importsys-res-get-resource-reader	proven	Lib/importlib/resources/_common.py	get_resource_reader
@@ -239,7 +239,7 @@ importsys-res-zip-reader	proven	Lib/importlib/resources/readers.py	ZipReader.__i
 importsys-res-mplex	proven	Lib/importlib/resources/readers.py	MultiplexedPath.__repr__,MultiplexedPath.read_bytes,MultiplexedPath.read_text,MultiplexedPath.open,MultiplexedPath.name
 importsys-res-ns-resolve	proven	Lib/importlib/resources/readers.py	NamespaceReader._resolve,NamespaceReader._candidate_paths,NamespaceReader._resolve_zip_path
 importsys-res-ensure	proven	Lib/importlib/resources/readers.py	_ensure_traversable
-importsys-res-simple	proven	Lib/importlib/resources/simple.py	SimpleReader.name,ResourceContainer.iterdir,ResourceHandle.open
+importsys-res-simple	proven	Lib/importlib/resources/simple.py	SimpleReader.name,ResourceContainer.iterdir,ResourceHandle.open,ResourceHandle.__init__
 importsys-res-tempfile	proven	Lib/importlib/resources/_common.py	_tempfile,_temp_file
 importsys-res-as-file	proven	Lib/importlib/resources/_common.py	_is_present_dir,as_file
 importsys-res-functional-path	proven	Lib/importlib/resources/_functional.py	path

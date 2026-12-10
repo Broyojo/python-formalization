@@ -17,11 +17,18 @@ variable {S O : Type}
 /-- The `finally` of `_tempfile` (`_common.py:121-125`) after an outcome `prior` of the `try`
 block, as the `with` statement sees it: `_os_remove(raw_path)` is called; returning or raising
 `FileNotFoundError` keeps `prior`, any other exception replaces it. -/
-def afterRemove (d : D S O) (X : Ext S O) (raw : V O) (s : S) (prior : Except (PE O) (V O)) :
+def afterRemove (d : D S O) (osrm raw : V O) (s : S) (prior : Except (PE O) (V O)) :
     S × Except (PE O) (V O) :=
-  match d.call X.osRemove [raw] [] s with
+  match d.call osrm [raw] [] s with
   | (s', .ok _) => (s', prior)
   | (s', .error e) => if e.isA "FileNotFoundError" then (s', prior) else (s', .error (pep479 (false, e)))
+
+/-- `_temp_file`'s call `_tempfile(path.read_bytes, suffix=path.name)` binds `reader`, `suffix`
+and the default `_os_remove`. -/
+theorem tempfileCall_suffix (d : D S O) (X : Ext S O) (rb nm : V O) (body : V O → R S O (V O)) :
+    tempfileCall d X [rb] [("suffix", nm)] body = tempfileRun d X rb nm X.osRemove body := by
+  funext s
+  simp [tempfileCall, callBound, bindArgs, sigTempfile, kwLoop, posOf]
 
 /-- `_tempfile(reader, suffix)` (`_common.py:101-125`) and `_temp_file(path)` (`:128-129`).
 Body: `fd, raw_path = tempfile.mkstemp(suffix=suffix)`, then `try:` { `try: os.write(fd,
@@ -40,46 +47,46 @@ generator pass through PEP 479; the with-block's own exception is re-raised as i
 8. `_temp_file(path)`: `path.read_bytes` then `path.name` are read (each raising propagates, no
    file made), then `_tempfile` with the bound method as `reader` and the name as `suffix`. -/
 def TempfileRules : Prop :=
-  ∀ (d : D S O) (X : Ext S O) (reader suffix : V O) (body : V O → R S O (V O)) (s : S),
+  ∀ (d : D S O) (X : Ext S O) (reader suffix osrm : V O) (body : V O → R S O (V O)) (s : S),
   (∀ s1 e, X.mkstemp suffix s = (s1, .error e) →
-    tempfileRun d X reader suffix body s = (s1, .error (pep479 (false, e)))) ∧
+    tempfileRun d X reader suffix osrm body s = (s1, .error (pep479 (false, e)))) ∧
   (∀ s1 fd raw, X.mkstemp suffix s = (s1, .ok (fd, raw)) →
     (∀ s2 e, d.call reader [] [] s1 = (s2, .error e) →
       (∀ s3, X.osClose fd s2 = (s3, .ok ()) →
-        tempfileRun d X reader suffix body s = afterRemove d X raw s3 (.error (pep479 (false, e)))) ∧
+        tempfileRun d X reader suffix osrm body s = afterRemove d osrm raw s3 (.error (pep479 (false, e)))) ∧
       (∀ s3 e', X.osClose fd s2 = (s3, .error e') →
-        tempfileRun d X reader suffix body s = afterRemove d X raw s3 (.error (pep479 (false, e'))))) ∧
+        tempfileRun d X reader suffix osrm body s = afterRemove d osrm raw s3 (.error (pep479 (false, e'))))) ∧
     (∀ s2 data s3 e, d.call reader [] [] s1 = (s2, .ok data) → X.osWrite fd data s2 = (s3, .error e) →
       (∀ s4, X.osClose fd s3 = (s4, .ok ()) →
-        tempfileRun d X reader suffix body s = afterRemove d X raw s4 (.error (pep479 (false, e)))) ∧
+        tempfileRun d X reader suffix osrm body s = afterRemove d osrm raw s4 (.error (pep479 (false, e)))) ∧
       (∀ s4 e', X.osClose fd s3 = (s4, .error e') →
-        tempfileRun d X reader suffix body s = afterRemove d X raw s4 (.error (pep479 (false, e'))))) ∧
+        tempfileRun d X reader suffix osrm body s = afterRemove d osrm raw s4 (.error (pep479 (false, e'))))) ∧
     (∀ s2 data s3, d.call reader [] [] s1 = (s2, .ok data) → X.osWrite fd data s2 = (s3, .ok ()) →
       (∀ s4 e, X.osClose fd s3 = (s4, .error e) →
-        tempfileRun d X reader suffix body s = afterRemove d X raw s4 (.error (pep479 (false, e)))) ∧
+        tempfileRun d X reader suffix osrm body s = afterRemove d osrm raw s4 (.error (pep479 (false, e)))) ∧
       (∀ s4, X.osClose fd s3 = (s4, .ok ()) →
         (∀ s5 e, X.pathOf raw s4 = (s5, .error e) →
-          tempfileRun d X reader suffix body s = afterRemove d X raw s5 (.error (pep479 (false, e)))) ∧
+          tempfileRun d X reader suffix osrm body s = afterRemove d osrm raw s5 (.error (pep479 (false, e)))) ∧
         (∀ s5 p, X.pathOf raw s4 = (s5, .ok p) →
           (∀ s6 e, body p s5 = (s6, .error e) →
-            tempfileRun d X reader suffix body s = afterRemove d X raw s6 (.error e)) ∧
+            tempfileRun d X reader suffix osrm body s = afterRemove d osrm raw s6 (.error e)) ∧
           (∀ s6 r, body p s5 = (s6, .ok r) →
-            tempfileRun d X reader suffix body s = afterRemove d X raw s6 (.ok r)))))) ∧
+            tempfileRun d X reader suffix osrm body s = afterRemove d osrm raw s6 (.ok r)))))) ∧
   (∀ path s1 e, d.getattr path "read_bytes" s = (s1, .error e) → tempFileRun d X path body s = (s1, .error e)) ∧
   (∀ path s1 rb s2 e, d.getattr path "read_bytes" s = (s1, .ok rb) → d.getattr path "name" s1 = (s2, .error e) →
     tempFileRun d X path body s = (s2, .error e)) ∧
   (∀ path s1 rb s2 nm, d.getattr path "read_bytes" s = (s1, .ok rb) → d.getattr path "name" s1 = (s2, .ok nm) →
-    tempFileRun d X path body s = tempfileRun d X rb nm body s2)
+    tempFileRun d X path body s = tempfileRun d X rb nm X.osRemove body s2)
 
 theorem tempfileRules_proven : TempfileRules (S := S) (O := O) := by
-  intro d X reader suffix body s
+  intro d X reader suffix osrm body s
   refine ⟨fun s1 e h => ?_, fun s1 fd raw h => ⟨fun s2 e h2 => ⟨fun s3 h3 => ?_, fun s3 e' h3 => ?_⟩,
     fun s2 data s3 e h2 h3 => ⟨fun s4 h4 => ?_, fun s4 e' h4 => ?_⟩,
     fun s2 data s3 h2 h3 => ⟨fun s4 e h4 => ?_, fun s4 h4 => ⟨fun s5 e h5 => ?_,
       fun s5 p h5 => ⟨fun s6 e h6 => ?_, fun s6 r h6 => ?_⟩⟩⟩⟩,
     fun path s1 e h => ?_, fun path s1 rb s2 e h h2 => ?_, fun path s1 rb s2 nm h h2 => ?_⟩
   all_goals
-    simp only [tempFileRun, tempfileRun, runGen, tempfileFrame, RG.tryFinally, RG.lift, RG.yieldB,
+    simp only [tempFileRun, tempfileCall_suffix, tempfileRun, runGen, tempfileFrame, RG.tryFinally, RG.lift, RG.yieldB,
       removeFrame, RG.catchPass, RG.bind_apply, RG.pure_apply, RE.bind_apply, RE.pure_apply,
       afterRemove, *]
   all_goals (repeat' split)
@@ -178,6 +185,8 @@ def TempDirRules : Prop :=
     (∀ s2 e, X.pathOf res s1 = (s2, .error e) →
       (∀ s3 e', C.exit dir (some e) s2 = (s3, .error e') →
         tempPathRun d X C dir body s = (s3, .error (pep479 (false, e')))) ∧
+      (∀ s3 r s4 e', C.exit dir (some e) s2 = (s3, .ok r) → d.truth r s3 = (s4, .error e') →
+        tempPathRun d X C dir body s = (s4, .error (pep479 (false, e')))) ∧
       (∀ s3 r s4, C.exit dir (some e) s2 = (s3, .ok r) → d.truth r s3 = (s4, .ok true) →
         tempPathRun d X C dir body s = (s4, .error (mkE "RuntimeError" "generator didn't yield"))) ∧
       (∀ s3 r s4, C.exit dir (some e) s2 = (s3, .ok r) → d.truth r s3 = (s4, .ok false) →
@@ -196,26 +205,32 @@ def TempDirRules : Prop :=
         (∀ s4 v, C.exit dir none s3 = (s4, .ok v) → tempPathRun d X C dir body s = (s4, .ok r)) ∧
         (∀ s4 e', C.exit dir none s3 = (s4, .error e') →
           tempPathRun d X C dir body s = (s4, .error (pep479 (false, e'))))))) ∧
-  (∀ n target source s1 jp s2 nm s3 child s4 isd,
-    d.getattr target "joinpath" s = (s1, .ok jp) → d.getattr source "name" s1 = (s2, .ok nm) →
-    d.call jp [nm] [] s2 = (s3, .ok child) → callm d source "is_dir" [] [] s3 = (s4, .ok isd) →
-    (∀ s5, d.truth isd s4 = (s5, .ok false) →
-      (∀ s6 wb s7 data s8 v, d.getattr child "write_bytes" s5 = (s6, .ok wb) →
-        callm d source "read_bytes" [] [] s6 = (s7, .ok data) → d.call wb [data] [] s7 = (s8, .ok v) →
-        writeContents d (n + 1) target source s = (s8, .ok child)) ∧
-      (∀ s6 wb s7 e, d.getattr child "write_bytes" s5 = (s6, .ok wb) →
-        callm d source "read_bytes" [] [] s6 = (s7, .error e) →
-        writeContents d (n + 1) target source s = (s7, .error e))) ∧
-    (∀ s5, d.truth isd s4 = (s5, .ok true) →
-      (∀ s6 v s7 c s8 it s9, callm d child "mkdir" [] [] s5 = (s6, .ok v) →
-        callm d source "iterdir" [] [] s6 = (s7, .ok c) → d.iter c s7 = (s8, .ok it) →
-        writeLoop d n child it s8 = (s9, .ok ()) → writeContents d (n + 1) target source s = (s9, .ok child)) ∧
-      (∀ s6 e, callm d child "mkdir" [] [] s5 = (s6, .error e) →
-        writeContents d (n + 1) target source s = (s6, .error e)))) ∧
-  (∀ n target source s1 e, d.getattr target "joinpath" s = (s1, .error e) →
-    writeContents d (n + 1) target source s = (s1, .error e)) ∧
-  (∀ n target source s1 jp s2 e, d.getattr target "joinpath" s = (s1, .ok jp) →
-    d.getattr source "name" s1 = (s2, .error e) → writeContents d (n + 1) target source s = (s2, .error e)) ∧
+  (∀ n target source, let W := writeContents d (n + 1) target source s
+    (∀ s1 e, d.getattr target "joinpath" s = (s1, .error e) → W = (s1, .error e)) ∧
+    (∀ s1 jp, d.getattr target "joinpath" s = (s1, .ok jp) →
+     (∀ s2 e, d.getattr source "name" s1 = (s2, .error e) → W = (s2, .error e)) ∧
+     (∀ s2 nm, d.getattr source "name" s1 = (s2, .ok nm) →
+      (∀ s3 e, d.call jp [nm] [] s2 = (s3, .error e) → W = (s3, .error e)) ∧
+      (∀ s3 child, d.call jp [nm] [] s2 = (s3, .ok child) →
+       (∀ s4 e, callm d source "is_dir" [] [] s3 = (s4, .error e) → W = (s4, .error e)) ∧
+       (∀ s4 isd, callm d source "is_dir" [] [] s3 = (s4, .ok isd) →
+        (∀ s5 e, d.truth isd s4 = (s5, .error e) → W = (s5, .error e)) ∧
+        (∀ s5, d.truth isd s4 = (s5, .ok false) →
+         (∀ s6 e, d.getattr child "write_bytes" s5 = (s6, .error e) → W = (s6, .error e)) ∧
+         (∀ s6 wb, d.getattr child "write_bytes" s5 = (s6, .ok wb) →
+          (∀ s7 e, callm d source "read_bytes" [] [] s6 = (s7, .error e) → W = (s7, .error e)) ∧
+          (∀ s7 data, callm d source "read_bytes" [] [] s6 = (s7, .ok data) →
+           (∀ s8 e, d.call wb [data] [] s7 = (s8, .error e) → W = (s8, .error e)) ∧
+           (∀ s8 v, d.call wb [data] [] s7 = (s8, .ok v) → W = (s8, .ok child))))) ∧
+        (∀ s5, d.truth isd s4 = (s5, .ok true) →
+         (∀ s6 e, callm d child "mkdir" [] [] s5 = (s6, .error e) → W = (s6, .error e)) ∧
+         (∀ s6 v, callm d child "mkdir" [] [] s5 = (s6, .ok v) →
+          (∀ s7 e, callm d source "iterdir" [] [] s6 = (s7, .error e) → W = (s7, .error e)) ∧
+          (∀ s7 c, callm d source "iterdir" [] [] s6 = (s7, .ok c) →
+           (∀ s8 e, d.iter c s7 = (s8, .error e) → W = (s8, .error e)) ∧
+           (∀ s8 it, d.iter c s7 = (s8, .ok it) →
+            (∀ s9 e, writeLoop d n child it s8 = (s9, .error e) → W = (s9, .error e)) ∧
+            (∀ s9, writeLoop d n child it s8 = (s9, .ok ()) → W = (s9, .ok child))))))))))) ∧
   (∀ n child it,
     (∀ s1, d.next it s = (s1, .ok none) → writeLoop d (n + 1) child it s = (s1, .ok ())) ∧
     (∀ s1 e, d.next it s = (s1, .error e) → writeLoop d (n + 1) child it s = (s1, .error e)) ∧
@@ -258,6 +273,8 @@ def TempDirRules : Prop :=
             tempDirRun d X C fuel path body s = (s9, .ok .none)) ∧
           (∀ s8 r s9, C.exit td (some e) s7 = (s8, .ok r) → d.truth r s8 = (s9, .ok false) →
             tempDirRun d X C fuel path body s = (s9, .error e)) ∧
+          (∀ s8 r s9 e', C.exit td (some e) s7 = (s8, .ok r) → d.truth r s8 = (s9, .error e') →
+            tempDirRun d X C fuel path body s = (s9, .error (pep479 (false, e')))) ∧
           (∀ s8 e', C.exit td (some e) s7 = (s8, .error e') →
             tempDirRun d X C fuel path body s = (s8, .error (pep479 (false, e'))))) ∧
         (∀ s7 r, body w s6 = (s7, .ok r) →
@@ -278,21 +295,20 @@ theorem pep479_notStop (e : PE O) :
 
 theorem tempDirRules_proven : TempDirRules (S := S) (O := O) := by
   intro d X C body s
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro dir s1 e h
     simp [tempPathRun, tempPathFrame, runGen, RG.withCM, h]
   · intro dir s1 res h
-    refine ⟨fun s2 e h2 => ⟨fun s3 e' h3 => ?_, fun s3 r s4 h3 h4 => ?_, fun s3 r s4 h3 h4 => ?_⟩,
+    refine ⟨fun s2 e h2 => ⟨fun s3 e' h3 => ?_, fun s3 r s4 e' h3 h4 => ?_, fun s3 r s4 h3 h4 => ?_,
+        fun s3 r s4 h3 h4 => ?_⟩,
       fun s2 p h2 => ⟨fun s3 e h3 => ⟨fun s4 e' h4 => ?_, fun s4 r s5 e' h4 h5 => ?_,
         fun s4 r s5 h4 h5 => ?_, fun s4 r s5 h4 h5 => ?_⟩, fun s3 r h3 => ⟨fun s4 v h4 => ?_,
         fun s4 e' h4 => ?_⟩⟩⟩ <;>
     simp_all [tempPathRun, tempPathFrame, runGen, RG.withCM, RG.lift, RG.yieldB, endWith, pep479]
-  · intro n target source s1 jp s2 nm s3 child s4 isd h h2 h3 h4
-    refine ⟨fun s5 h5 => ⟨fun s6 wb s7 data s8 v h6 h7 h8 => ?_, fun s6 wb s7 e h6 h7 => ?_⟩,
-      fun s5 h5 => ⟨fun s6 v s7 c s8 it s9 h6 h7 h8 h9 => ?_, fun s6 e h6 => ?_⟩⟩ <;>
-    simp_all [writeContents]
-  · intro n target source s1 e h; simp [writeContents, h]
-  · intro n target source s1 jp s2 e h h2; simp [writeContents, h, h2]
+  · intro n target source
+    simp only
+    repeat' (first | apply And.intro | intro _)
+    all_goals simp_all [writeContents]
   · intro n child it
     refine ⟨fun s1 h => ?_, fun s1 e h => ?_, fun s1 item s2 w h h2 => ?_,
       fun s1 item s2 e h h2 => ?_⟩ <;> simp_all [writeLoop]
@@ -308,7 +324,8 @@ theorem tempDirRules_proven : TempDirRules (S := S) (O := O) := by
       ⟨fun s6 e h6 => ⟨fun s7 e' h7 => ?_, fun s7 r s8 e' h7 h8 => ?_, fun s7 r s8 h7 h8 => ?_,
         fun s7 r s8 h7 h8 => ?_⟩,
        fun s6 w h6 => ⟨fun s7 e h7 => ⟨fun s8 r s9 h8 h9 => ?_, fun s8 r s9 h8 h9 => ?_,
-         fun s8 e' h8 => ?_⟩, fun s7 r h7 => ⟨fun s8 v h8 => ?_, fun s8 e' h8 => ?_⟩⟩⟩⟩
+         fun s8 r s9 e' h8 h9 => ?_, fun s8 e' h8 => ?_⟩,
+         fun s7 r h7 => ⟨fun s8 v h8 => ?_, fun s8 e' h8 => ?_⟩⟩⟩⟩
     all_goals
       simp only [tempDirRun, tempDirFrame, tempDirAfter, runGen, RG.bind_apply, RG.pure_apply, RG.lift,
         RG.yieldB, endWith, Bool.not_true, Bool.not_false, Bool.false_eq_true, ↓reduceIte, *]

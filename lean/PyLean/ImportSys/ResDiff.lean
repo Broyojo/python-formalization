@@ -102,6 +102,7 @@ partial def encV : V Nat → String
   | .zipReader p a => s!"zipreader({encV p},{encV a})"
   | .resHandle par nm => s!"rh({encV par},{encV nm})"
   | .resCont r => s!"rc({encV r})"
+  | .clsAttr _ a => "clsattr:" ++ a
   | v => v.tname
 
 def encKw (kw : List (String × V Nat)) : String :=
@@ -116,10 +117,11 @@ partial def jVal (j : Json) : V Nat :=
   | _ => match j.getObjValAs? String "s", j.getObjValAs? Nat "o" with
     | .ok t, _ => .str (u t)
     | _, .ok i => .obj i
-    | _, _ => match j.getObjValAs? (Array Json) "t", j.getObjValAs? String "c" with
-      | .ok xs, _ => .tup (xs.toList.map jVal)
-      | _, .ok c => .cls c
-      | _, _ => .none
+    | _, _ => match j.getObjValAs? (Array Json) "t", j.getObjValAs? String "c", j.getObjValAs? Int "i" with
+      | .ok xs, _, _ => .tup (xs.toList.map jVal)
+      | _, .ok c, _ => .cls c
+      | _, _, .ok i => .int i
+      | _, _, _ => .none
 
 def egMro : List String := ["ExceptionGroup", "BaseExceptionGroup", "Exception", "BaseException"]
 
@@ -130,7 +132,8 @@ def mkEG (leaves : List String) : PE Nat :=
 def jExcP (a : Json) : PE Nat :=
   let cls := ((a.getArrVal? 0).toOption.bind (·.getStr?.toOption)).getD "ValueError"
   let msg := ((a.getArrVal? 1).toOption.bind (·.getStr?.toOption)).getD ""
-  if cls == "EG" then mkEG (if msg == "mixed" then ["AttributeError", "ValueError"] else ["AttributeError"])
+  if cls == "EG" then mkEG (if msg == "mixed" then ["AttributeError", "ValueError"]
+    else if msg == "fnf" then ["FileNotFoundError"] else ["AttributeError"])
   else mkE cls msg
 
 def logR (ev : String) : R RS Nat Unit := fun s => ({ s with log := s.log ++ [ev] }, .ok ())
@@ -146,6 +149,13 @@ def runOut (out : Option Json) (dflt : R RS Nat (V Nat)) : R RS Nat (V Nat) :=
 def objOf (objs : Array Json) (i : Nat) : Json := objs.getD i .null
 def field (objs : Array Json) (i : Nat) (k : String) : Option Json :=
   ((objOf objs i).getObjVal? k).toOption
+
+/-- The kind of a scripted object: `plain` (an instance of a class without `__iter__`), `list`
+or `dict` (exact containers of the items, iterated without callbacks), or a scripted `Obj`. -/
+def kindOf (objs : Array Json) (o : Nat) : String :=
+  match field objs o "kind" with
+  | some (.str k) => k
+  | _ => ""
 
 def scriptX (objs : Array Json) : OExt RS Nat where
   getattr o a :=
@@ -167,13 +177,18 @@ def scriptX (objs : Array Json) : OExt RS Nat where
     match v with
     | .bool b => pure b
     | _ => pure true
-  iter o := do
+  iter o :=
+    let k := kindOf objs o
+    if k == "plain" then RE.raise (mkE "TypeError" "'Plain' object is not iterable")
+    else if k == "list" || k == "dict" then pure (.obj o)
+    else do
     logR s!"iter:o{o}"
     match field objs o "items" with
     | some _ => pure (.obj o)
     | none => RE.raise (mkE "TypeError" "'Obj' object is not iterable")
   next o := fun s =>
-    let s := { s with log := s.log ++ [s!"next:o{o}"] }
+    let k := kindOf objs o
+    let s := if k == "list" || k == "dict" then s else { s with log := s.log ++ [s!"next:o{o}"] }
     let items := ((field objs o "items").bind (fun j => j.getArr?.toOption)).getD #[]
     let p := (s.pos.lookup o).getD 0
     let s' := { s with pos := (o, p + 1) :: s.pos.filter (·.1 != o) }
@@ -223,6 +238,12 @@ def envOut (env : Json) (k : String) : Option Json := (env.getObjVal? k).toOptio
 `tempfile.TemporaryDirectory` are the logging fakes of `difftest/importsys_res.py`, the last six
 running the case's `env` entries `P`, `Z`, `MK`, `W`, `CL`, `TD`; `_os_remove` is object `rm`. -/
 def scriptT (objs : Array Json) (env : Json) (rm : Nat) : Ext RS Nat where
+  iterKind o :=
+    let n := ((field objs o "items").bind (fun j => j.getArr?.toOption)).getD #[]
+    match kindOf objs o with
+    | "plain" => .noIter "Plain"
+    | "list" | "dict" => .exact n.size
+    | _ => .other
   importModule v := match v with
     | .str t => RE.raise (mkE "ModuleNotFoundError" s!"No module named '{toS t}'")
     | _ => RE.raise (mkE "TypeError" "~import")
@@ -300,6 +321,13 @@ def isGen : V Nat → Bool
   | .emptyIt | .childGen _ _ | .nameGen _ => true
   | _ => false
 
+/-- Keyword arguments as a JSON list of `[name, VAL]` pairs (their order kept). -/
+def jKw (j : Json) : List (String × V Nat) :=
+  ((j.getArr?.toOption.getD #[]).toList.filterMap fun p =>
+    match (p.getArrVal? 0).toOption.bind (·.getStr?.toOption) with
+    | some k => some (k, jVal ((p.getArrVal? 1).toOption.getD .null))
+    | none => none)
+
 def runRf (j : Json) : Except String Json := do
   let objs ← (← j.getObjVal? "objs").getArr?
   let X := scriptX objs
@@ -310,6 +338,7 @@ def runRf (j : Json) : Except String Json := do
   let names := ((← (← j.getObjVal? "names").getArr?).toList.map jVal)
   let enc := (j.getObjVal? "encoding").toOption.map jVal
   let errors := (j.getObjVal? "errors").toOption.map jVal
+  let ckw := jKw ((j.getObjVal? "kw").toOption.getD (Json.arr #[]))
   let call : R RS Nat (V Nat) := match op with
     | "open_binary" => openBinary d scriptT 5 anchor names
     | "open_text" => openTextCall d scriptT 5 anchor names enc errors
@@ -328,12 +357,24 @@ def runRf (j : Json) : Except String Json := do
         | _ => do
           let m := ((t.getArrVal? 0).toOption.bind (·.getStr?.toOption)).getD ""
           let args := (((t.getArrVal? 1).toOption.bind (·.getArr?.toOption)).getD #[]).toList.map jVal
-          if m == "name" then d.getattr v "name" else callm d v m args []
+          let tkw := jKw ((t.getArrVal? 2).toOption.getD (Json.arr #[]))
+          if m == "name" then d.getattr v "name" else callm d v m args tkw
       | none => pure v
     if isGen v then
       let xs ← drain d 50 v []
       pure (Json.arr #[toJson "gen", toJson (xs.map encV)])
     else pure (toJson (encV v))
+  let full : R RS Nat Json := match op with
+    | "adapter_get" => do
+      let which := (j.getObjValAs? String "which").toOption.getD ""
+      let a := (j.getObjValAs? String "attr").toOption.getD ""
+      let x ← if which == "sla" then wrapSpec d (.obj 0) else pure (.compat (.obj 1))
+      let v ← d.getattr x a
+      pure (toJson (if a == "__class__" then (match v with | .cls n => n | v => encV v) else encV v))
+    | "trl_grr" => do
+      let v ← d.call (.bound (.trl (.obj 1)) "get_resource_reader") names ckw
+      pure (toJson (encV v))
+    | _ => full
   let r := full {}
   pure (Json.mkObj [("ok", Json.mkObj [("log", toJson r.1.log),
     ("res", match r.2 with | .ok v => Json.mkObj [("val", v)] | .error e => encPE e)])])
@@ -355,9 +396,7 @@ def runRd (j : Json) : Except String Json := do
   let op ← (← j.getObjVal? "op").getStr?
   let a : List (V Nat) :=
     (((j.getObjVal? "args").toOption.bind (·.getArr?.toOption)).getD #[]).toList.map jVal
-  let kw : List (String × V Nat) := match (j.getObjVal? "kw").toOption with
-    | some (.obj m) => m.toList.map (fun (k, v) => (k, jVal v))
-    | _ => []
+  let kw : List (String × V Nat) := jKw ((j.getObjVal? "kw").toOption.getD (Json.arr #[]))
   let k := (j.getObjValAs? Nat "k").toOption.getD 0
   let bodyJ := (j.getObjVal? "body").toOption
   let body : V Nat → R RS Nat (V Nat) := fun p => do
@@ -388,8 +427,20 @@ def runRd (j : Json) : Except String Json := do
         pure (.tup xs)
       | v => pure v
     | "tr_files" => travReaderFiles
-    | "rh_open" => rhOpen d T a0 a1 (a.getD 2 (.str (u "r"))) (a.drop 3) kw
-    | "tempfile" => tempfileRun d T a0 a1 body
+    | "rh_open" => rhOpenCall d T a0 a1 (a.drop 2) kw
+    | "rh_init" =>
+      let setter : SetSlot RS Nat := .desc (fun v => do
+        logR s!"set:name:{encV v}"
+        let _ ← runOut (envOut env "SET") (pure .none)
+        pure ())
+      match k % 3 with
+      | 0 => rhInit "RHd" .dict .dict a kw
+      | 1 => rhInit "RHp" .dict (.roProp (some "name")) a kw
+      | _ => rhInit "RHs" .dict setter a kw
+    | "io_wrapper" => ioWrapperCall d T a kw
+    | "sp_new" => specPathNew a kw
+    | "cp_new" => childPathNew a kw
+    | "tempfile" => tempfileCall d T a kw body
     | "temp_file" => tempFileRun d T a0 body
     | "is_present_dir" => isPresentDir d a0
     | "temp_path" => tempPathRun d T C a0 body

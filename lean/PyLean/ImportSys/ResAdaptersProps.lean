@@ -98,7 +98,7 @@ theorem ioWrapperRules_proven : IoWrapperRules (S := S) (O := O) := by
    `ChildPath(reader, other)`;
 3. name: `getattr(spec, 'name')` with its outcome;
 4. open: `open_resource` looked up and called with `None`; raising propagates; its result goes
-   to `_io_wrapper` with `mode`, `args`, `kwargs`;
+   to the call `_io_wrapper(f, mode, *args, **kwargs)` (`ioWrapperCall`, which binds as CPython does);
 5. the generator: each `next` takes the next `p` of the iterator (exception propagates) and gives
    `ChildPath(reader, p)`, ends when the iterator does; `iter(())` ends at once. -/
 def SpecPathRules : Prop :=
@@ -124,7 +124,7 @@ def SpecPathRules : Prop :=
    (∀ s1 e, callm d reader "open_resource" [.none] [] s = (s1, .error e) →
       specOpen d X reader mode args kw s = (s1, .error e)) ∧
    (∀ s1 f, callm d reader "open_resource" [.none] [] s = (s1, .ok f) →
-      specOpen d X reader mode args kw s = ioWrapper d X f mode args kw s1)) ∧
+      specOpen d X reader mode args kw s = ioWrapperCall d X (f :: mode :: args) kw s1)) ∧
   (∀ it : V O,
    (∀ s1 e, d.next it s = (s1, .error e) → genNext d (.childGen reader it) s = (s1, .error e)) ∧
    (∀ s1, d.next it s = (s1, .ok none) → genNext d (.childGen reader it) s = (s1, .ok none)) ∧
@@ -158,7 +158,7 @@ mode, ...)`. Clauses:
    negation of that truth value, a `bool`;
 3. joinpath: `OrphanPath(name, other)`, nothing called, the name first;
 4. open: `open_resource(name)` raising propagates; its result goes to `_io_wrapper` with the
-   given mode and arguments. -/
+   given mode and arguments, as the call `_io_wrapper(f, mode, *args, **kwargs)` (`ioWrapperCall`). -/
 def ChildPathRules : Prop :=
   ∀ (d : D S O) (X : Ext S O) (reader name : V O) (s : S),
   childIsFile d reader name s = callm d reader "is_resource" [name] [] s ∧
@@ -173,7 +173,7 @@ def ChildPathRules : Prop :=
    (∀ s1 e, callm d reader "open_resource" [name] [] s = (s1, .error e) →
       childOpen d X reader name mode args kw s = (s1, .error e)) ∧
    (∀ s1 f, callm d reader "open_resource" [name] [] s = (s1, .ok f) →
-      childOpen d X reader name mode args kw s = ioWrapper d X f mode args kw s1))
+      childOpen d X reader name mode args kw s = ioWrapperCall d X (f :: mode :: args) kw s1))
 
 theorem childPathRules_proven : ChildPathRules (S := S) (O := O) := by
   intro d X reader name s
@@ -222,7 +222,10 @@ attr)`); `files()` (`SpecPath(self.spec, self._reader)`); and
    gives the reader;
 3. __getattr__: `_reader` then `getattr(reader, attr)`;
 4. files: `_reader` evaluated (its exception propagating), then `SpecPath(spec, reader)`;
-5. `TraversableResourcesLoader.get_resource_reader(name)` is `_native` for every `name`. -/
+5. `TraversableResourcesLoader.get_resource_reader(name)` is `_native` for every `name`.
+Clauses 2-4 read `self._reader` as Python does, through attribute lookup on the instance
+(`d.getattr (.compat spec) "_reader"`: the property, with `__getattr__('_reader')` as the fallback
+when the property raises `AttributeError`; `AdapterLookupRules`). -/
 def CompatRules : Prop :=
   ∀ (d : D S O) (spec : V O) (s : S),
   (∀ s1 e, d.getattr spec "loader" s = (s1, .error e) →
@@ -240,17 +243,17 @@ def CompatRules : Prop :=
   (∀ s1 l s2 f s3 n s4 r, d.getattr spec "loader" s = (s1, .ok l) →
     d.getattr l "get_resource_reader" s1 = (s2, .ok f) → d.getattr spec "name" s2 = (s3, .ok n) →
     d.call f [n] [] s3 = (s4, .ok r) → compatReader d spec s = (s4, .ok r)) ∧
-  (∀ s1 e, compatReader d spec s = (s1, .error e) → compatNative d spec s = (s1, .error e)) ∧
-  (∀ s1 r s2 e, compatReader d spec s = (s1, .ok r) → d.getattr r "files" s1 = (s2, .error e) →
+  (∀ s1 e, d.getattr (.compat spec) "_reader" s = (s1, .error e) → compatNative d spec s = (s1, .error e)) ∧
+  (∀ s1 r s2 e, d.getattr (.compat spec) "_reader" s = (s1, .ok r) → d.getattr r "files" s1 = (s2, .error e) →
     compatNative d spec s = (s2, if e.isA "AttributeError" then .ok (.compat spec) else .error e)) ∧
-  (∀ s1 r s2 x, compatReader d spec s = (s1, .ok r) → d.getattr r "files" s1 = (s2, .ok x) →
+  (∀ s1 r s2 x, d.getattr (.compat spec) "_reader" s = (s1, .ok r) → d.getattr r "files" s1 = (s2, .ok x) →
     compatNative d spec s = (s2, .ok r)) ∧
-  (∀ (attr : String) s1 e, compatReader d spec s = (s1, .error e) →
+  (∀ (attr : String) s1 e, d.getattr (.compat spec) "_reader" s = (s1, .error e) →
     compatGetattr d spec attr s = (s1, .error e)) ∧
-  (∀ (attr : String) s1 r, compatReader d spec s = (s1, .ok r) →
+  (∀ (attr : String) s1 r, d.getattr (.compat spec) "_reader" s = (s1, .ok r) →
     compatGetattr d spec attr s = d.getattr r attr s1) ∧
-  (∀ s1 e, compatReader d spec s = (s1, .error e) → compatFiles d spec s = (s1, .error e)) ∧
-  (∀ s1 r, compatReader d spec s = (s1, .ok r) → compatFiles d spec s = (s1, .ok (.specPath spec r))) ∧
+  (∀ s1 e, d.getattr (.compat spec) "_reader" s = (s1, .error e) → compatFiles d spec s = (s1, .error e)) ∧
+  (∀ s1 r, d.getattr (.compat spec) "_reader" s = (s1, .ok r) → compatFiles d spec s = (s1, .ok (.specPath spec r))) ∧
   (∀ name, trlGetResourceReader d spec name s = compatNative d spec s)
 
 /-- `contextlib.suppress(C).__exit__` (`Lib/contextlib.py:521-534`) on an exception `e`, as
