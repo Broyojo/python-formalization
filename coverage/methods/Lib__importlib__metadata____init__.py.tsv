@@ -59,12 +59,12 @@ Lib/importlib/metadata/__init__.py	732	739	Distribution._load_json	_load_json(se
 Lib/importlib/metadata/__init__.py	779	780	DistributionFinder.Context.__init__	__init__(self, **kwargs)	todo		
 Lib/importlib/metadata/__init__.py	783	791	DistributionFinder.Context.path	path(self)	modelled	importsys-meta-discover	
 Lib/importlib/metadata/__init__.py	794	801	DistributionFinder.find_distributions	find_distributions(self, context=Context())	excluded		no-behaviour: `@abc.abstractmethod` whose body is only a docstring (`:794-801`; the default `Context()` is evaluated once at class creation, not by the function): only an explicit `super().find_distributions(...)` runs it, returning None; the behaviour is the subclasses' (MetadataPathFinder.find_distributions is modelled)
-Lib/importlib/metadata/__init__.py	805	815	_clear_after_fork	_clear_after_fork(cached)	todo		changed-in-3.15: new function
+Lib/importlib/metadata/__init__.py	805	815	_clear_after_fork	_clear_after_fork(cached)	todo		
 Lib/importlib/metadata/__init__.py	836	837	FastPath.__new__	__new__(cls, root)	todo		
 Lib/importlib/metadata/__init__.py	839	840	FastPath.__init__	__init__(self, root)	todo		
 Lib/importlib/metadata/__init__.py	842	843	FastPath.joinpath	joinpath(self, child)	todo		
 Lib/importlib/metadata/__init__.py	845	850	FastPath.children	children(self)	todo		
-Lib/importlib/metadata/__init__.py	852	860	FastPath.zip_children	zip_children(self)	todo		changed-in-3.15:
+Lib/importlib/metadata/__init__.py	852	860	FastPath.zip_children	zip_children(self)	todo		
 Lib/importlib/metadata/__init__.py	862	863	FastPath.search	search(self, name)	todo		
 Lib/importlib/metadata/__init__.py	866	869	FastPath.mtime	mtime(self)	todo		
 Lib/importlib/metadata/__init__.py	872	873	FastPath.lookup	lookup(self, mtime)	todo		

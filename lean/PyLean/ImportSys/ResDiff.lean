@@ -96,6 +96,13 @@ structure RS where
   bitGen : GenSt := .ready
   bitKeys : Option (Nat × Nat × Nat) := none
   pvc : Nat := 0
+  /-- The `fast` cases: `FastPath.__new__`'s cache, each instance's (root, stored joinpath,
+  lookup cache), the `Lookup`s made (infos, eggs). -/
+  fpN : List (V Nat × V Nat) := []
+  spl : List (V Nat) := []
+  spa : List (V Nat) := []
+  fps : List (V Nat × Option (V Nat) × Option (List (V Nat × V Nat))) := []
+  lks : List (List (UStr × List (V Nat)) × List (UStr × List (V Nat))) := []
 
 partial def encV : V Nat → String
   | .none => "N" | .bool b => if b then "T" else "F"

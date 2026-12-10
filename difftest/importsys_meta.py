@@ -90,6 +90,7 @@ FNS = ["md_top", "md_ep", "md_ep", "md_norm", "md_stem", "md_fh", "md_pair", "md
 # --- mds: bodies over scripted objects (importsys_res.Obj: every callback logged) -----------
 
 import importsys_res as R  # noqa: E402
+import importlib.metadata as md  # noqa: E402
 import operator  # noqa: E402
 from importlib.metadata import MetadataNotFound  # noqa: E402
 from importlib.metadata._itertools import bucket  # noqa: E402
@@ -98,7 +99,7 @@ R.EXC["MetadataNotFound"] = MetadataNotFound
 MDS_EXC = [["ValueError", "v"], ["RuntimeError", "r"], ["StopIteration", ""],
            ["FileNotFoundError", "f"], ["MetadataNotFound", "m"], ["TypeError", "t"]]
 MDS_KEYS = [{"s": "a"}, {"s": "b"}, {"s": "c"}, None, True, False]
-MDS_OPS = ["bucket", "bucket", "prefer"]
+MDS_OPS = ["bucket", "bucket", "prefer", "fast", "fast", "fast"]
 
 
 def VAL(v):
@@ -112,9 +113,164 @@ def mds_out(rng, vals, p_raise):
     return {"v": rng.choice(vals)}
 
 
+FAST_ROOTS = ["", "/s", "/p/x.egg", "/z.zip", "a\x00b"]
+FAST_NAMES = ["Foo-1.0.dist-info", "bar.egg-info", "EGG-INFO", "egg-info", "x.py", "foo.dist-info",
+              "pkg/a.py", "Foo-1.0.dist-info/METADATA"]
+FAST_EXC = [["OSError", "o"], ["FileNotFoundError", "f"], ["ValueError", "v"], ["TypeError", "t"]]
+
+
+def gen_fast(rng, c):
+    env = {}
+    for r in FAST_ROOTS:
+        e = {}
+        k = rng.random()
+        e["ls"] = {"r": rng.choice(FAST_EXC)} if k < 0.4 else \
+            {"v": [rng.choice(FAST_NAMES) for _ in range(rng.randrange(0, 4))]}
+        k = rng.random()
+        e["st"] = {"r": rng.choice(FAST_EXC)} if k < 0.3 else {"v": {"i": rng.choice([1, 2])}}
+        e["zip"] = {"r": rng.choice(FAST_EXC)} if rng.random() < 0.4 else {"v": {"o": 0}}
+        env[r] = e
+    names = [{"v": {"s": rng.choice(FAST_NAMES)}} if rng.random() < 0.95 else {"r": rng.choice(MDS_EXC)}
+             for _ in range(rng.randrange(0, 4))]
+    # o0: zipfile.Path(root); o1: its .root; o2: o1.namelist; o3: the names (an iterator); o4: joinpath
+    c["objs"] = [{"a": {"root": {"v": {"o": 1}}, "joinpath": {"v": {"o": 4}}}},
+                 {"a": {"namelist": {"v": {"o": 2}}}},
+                 {"a": {}, "call": {"v": {"o": 3}}},
+                 {"a": {}, "items": names},
+                 {"a": {}, "call": {"v": {"s": "zj"}}}]
+    c["env"] = env
+    seq, nfp = [], 0
+    for _ in range(rng.randrange(1, 10)):
+        k = rng.random()
+        if k < 0.3 or nfp == 0:
+            seq.append(["new", rng.choice(FAST_ROOTS)])
+            nfp += 1
+        elif k < 0.42:
+            seq.append(["children", rng.randrange(nfp)])
+        elif k < 0.54:
+            seq.append(["mtime", rng.randrange(nfp)])
+        elif k < 0.66:
+            seq.append(["lookup", rng.randrange(nfp), rng.choice([1, 2, None])])
+        elif k < 0.84:
+            seq.append(["search", rng.randrange(nfp), rng.choice([None, "foo", "bar", "Foo"])])
+        elif k < 0.88:
+            seq.append(["join", rng.randrange(nfp), "c"])
+        elif k < 0.95:
+            seq.append(["sp", [rng.choice(FAST_ROOTS) for _ in range(rng.randrange(0, 4))],
+                        rng.choice([None, "foo", "bar", "Foo"])])
+        else:
+            seq.append(["inval"])
+    c["seq"] = seq
+    c["valid"] = None
+
+
+class _St:
+    def __init__(self, m):
+        self.st_mtime = m
+
+
+FAST_IDS = {}
+
+
+def fast_enc(v):
+    if isinstance(v, md.FastPath):
+        return FAST_IDS.setdefault(id(v), f"fp{len(FAST_IDS)}")
+    if isinstance(v, md.Lookup):
+        return FAST_IDS.setdefault(id(v), f"lk{len(FAST_IDS)}")
+    if isinstance(v, list):
+        return "[" + ",".join(fast_enc(x) for x in v) + "]"
+    if isinstance(v, int) and not isinstance(v, bool):
+        return f"i:{v}"
+    return R.enc(v)
+
+
+def run_fast(c):
+    import types
+    import zipfile
+    env = c["env"]
+    keep = []
+
+    def script(root, k):
+        return R.run_out(env[root][k], lambda: None)
+
+    def listdir(p):
+        R.LOG.append(f"listdir:{p}")
+        out = env[p if p != "." else ""]["ls"]
+        if "r" in out:
+            raise R.EXC[out["r"][0]](out["r"][1])
+        return list(out["v"])
+
+    def stat(p):
+        R.LOG.append(f"stat:{p}")
+        return _St(script(p, "st"))
+
+    def zpath(root):
+        R.LOG.append(f"zip:{root}")
+        return script(root, "zip")
+
+    def path2(a, b):
+        R.LOG.append(f"path:{a}:{b}")
+        return a + "/" + b
+
+    R.EXC.setdefault("OSError", OSError)
+    md.MetadataPathFinder.invalidate_caches()
+    FAST_IDS.clear()
+    old = (md.os, md.pathlib, zipfile.Path)
+    md.os = types.SimpleNamespace(listdir=listdir, stat=stat, path=os.path)
+    md.pathlib = types.SimpleNamespace(Path=path2)
+    zipfile.Path = zpath
+    res, fps = [], []
+    try:
+        for op in c["seq"]:
+            try:
+                if op[0] == "new":
+                    f = md.FastPath(op[1])
+                    fps.append(f)
+                    keep.append(f)
+                    res.append(fast_enc(f))
+                elif op[0] == "children":
+                    res.append(fast_enc(list(fps[op[1]].children())))
+                elif op[0] == "mtime":
+                    res.append(fast_enc(fps[op[1]].mtime))
+                elif op[0] == "lookup":
+                    lk = fps[op[1]].lookup(op[2])
+                    keep.append(lk)
+                    res.append(fast_enc(lk))
+                elif op[0] == "search":
+                    res.append(fast_enc(list(fps[op[1]].search(md.Prepared(op[2])))))
+                elif op[0] == "join":
+                    res.append(fast_enc(fps[op[1]].joinpath(op[2])))
+                elif op[0] == "sp":
+                    ch = md.MetadataPathFinder._search_paths(op[2], list(op[1]))
+                    out = []
+                    while True:
+                        try:
+                            out.append(fast_enc(next(ch)))
+                        except StopIteration:
+                            out.append("end")
+                            break
+                        except Exception as e:
+                            out.append(mds_exc(e))
+                    res.append("<" + ",".join(out) + ">")
+                elif op[0] == "inval":
+                    md.MetadataPathFinder.invalidate_caches()
+                    res.append("N")
+            except StopIteration:
+                res.append("end")
+            except Exception as e:
+                res.append(mds_exc(e))
+    finally:
+        md.os, md.pathlib, zipfile.Path = old
+        md.MetadataPathFinder.invalidate_caches()
+    return res
+
+
 def gen_mds(rng, c):
     op = rng.choice(MDS_OPS)
     c["op"] = op
+    if op == "fast":
+        gen_fast(rng, c)
+        return
     n = rng.randrange(1, 7)
     items = [{"o": 1 + i} for i in range(n)]
     objs = [{"a": {}, "items": [{"v": x} if rng.random() < 0.93 else {"r": rng.choice(MDS_EXC)}
@@ -167,6 +323,9 @@ def run_mds(c):
         R.OBJS.append(R.Obj(i, sc))
     R.LOG.clear()
     res = []
+    if c["op"] == "fast":
+        res = run_fast(c)
+        return {"ok": {"log": list(R.LOG), "res": res}}
     v = c["valid"]
     validator = None if v is None else VAL if v == "VAL" else R.val(v)
     try:
