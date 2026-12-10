@@ -353,7 +353,7 @@ theorem recalcRules_proven : RecalcRules := by
 `tuple()` in a child's `_get_parent_path` or `for entry in path` in `PathFinder._get_spec` do:
 `__iter__` (`:1121-1122`) runs `_recalculate` on the object once. Its parent-path read iterates
 the grandparent's `NamespacePath` in turn (one level less of fuel), and its path finder is
-`PathFinder._get_spec` (what `PathFinder.find_spec` installs, `:1286`), which walks the parent
+`PathFinder._get_spec` (what `PathFinder.find_spec` installs, `:1283`), which walks the parent
 path with the hooks and finders (re-entrant callbacks), or a user path finder. Out of fuel
 (a cyclic chain, `RecursionError` in CPython) is not a Python outcome (clause 1). The
 recalculation's exception propagates with its effects and the object unchanged (clause 2);

@@ -14,7 +14,7 @@ Scope:
   against `missing` or `None` (as `in` computes it after its identity check: the object's own
   `__eq__` runs, reflected or not), `bool(a != b)` of two user objects (no identity shortcut),
   and `_warnings.warn(msg, DeprecationWarning)` (raising under an `error` filter).
-* `assert spec_loader is not None` (`:661`) always holds (a `None` spec loader is caught by the
+* `assert spec_loader is not None` (`:660`) always holds (a `None` spec loader is caught by the
   `in` test before it) and is not modelled.
 -/
 
@@ -56,7 +56,7 @@ structure BEnv where
 def blessMsg1 : String := "Module globals is missing a __spec__.loader"
 def blessMsg2 : String := "Module globals; __loader__ != __spec__.loader"
 
-/-- `getattr(spec, 'loader', missing)` (`:652`): `None` and the sentinel have no `loader`; an
+/-- `getattr(spec, 'loader', missing)` (`:649`): `None` and the sentinel have no `loader`; an
 `AttributeError` gives the default, any other exception propagates. -/
 def getattrLoader (E : BEnv) : BObj → PyE BObj
   | .none => .ok .missing
@@ -65,7 +65,7 @@ def getattrLoader (E : BEnv) : BObj → PyE BObj
     | .ok v => .ok (BObj.ofOpt v)
     | .error e => if e.cls = "AttributeError" then .ok .missing else .error e
 
-/-- `spec_loader in (missing, None)` (`:654`): each item is tested with `is`, then `==`. -/
+/-- `spec_loader in (missing, None)` (`:651`): each item is tested with `is`, then `==`. -/
 def inMissingNone (E : BEnv) : BObj → PyE Bool
   | .missing => .ok true
   | .none => .ok true
@@ -73,7 +73,7 @@ def inMissingNone (E : BEnv) : BObj → PyE Bool
     if ← E.eqTo i .missing then pure true
     else E.eqTo i .none
 
-/-- `:662-667`, with the warnings issued so far `ws`: `loader is not None and loader !=
+/-- `:661-667`, with the warnings issued so far `ws`: `loader is not None and loader !=
 spec_loader` warns and returns `loader`, else `spec_loader`. -/
 def blessTail (E : BEnv) (ws : List String) (loader : Option Nat) (sl : BObj) :
     List String × PyE BObj :=
@@ -88,7 +88,7 @@ def blessTail (E : BEnv) (ws : List String) (loader : Option Nat) (sl : BObj) :
     | .ok false => (ws, .ok sl)
   | _, _ => (ws, .ok sl)
 
-/-- `:652-660` and the tail: the spec loader, the `in (missing, None)` test, its error or
+/-- `:649-658` and the tail: the spec loader, the `in (missing, None)` test, its error or
 fallback to `loader` (with a `DeprecationWarning`), then `blessTail`. -/
 def blessSpecLoader (E : BEnv) (loader : Option Nat) (spec : BObj) : List String × PyE BObj :=
   match getattrLoader E spec with
@@ -133,19 +133,19 @@ def blessMyLoader (E : BEnv) (isDict : Bool) (g : BGlobals) : List String × PyE
 code it runs. Branches, in source order, with `loader = module_globals.get('__loader__')` and
 `spec = module_globals.get('__spec__', missing)`:
 * not a `dict`: `None`, nothing called (clause 1);
-* `spec is None` (`:640-641`): `__name__ == '__main__'` is evaluated, its exception propagating
+* `spec is None` (`:638-639`): `__name__ == '__main__'` is evaluated, its exception propagating
   (clause 2); true returns `loader`, `None` included (clause 3); with any other `spec` it is not
   evaluated (clause 6's hypothesis);
-* `loader is None` (`:643-650`): `spec` missing gives `None` (clause 4), `spec` `None` raises
+* `loader is None` (`:641-647`): `spec` missing gives `None` (clause 4), `spec` `None` raises
   `ValueError` (clause 5);
-* otherwise (clause 6) `blessSpecLoader`: `getattr(spec, 'loader', missing)` (`:652`) whose
+* otherwise (clause 6) `blessSpecLoader`: `getattr(spec, 'loader', missing)` (`:649`) whose
   non-`AttributeError` exception propagates (clause 7, the read pinned in clause 13); the test
-  `spec_loader in (missing, None)` (`:654`) whose exception propagates (clause 8, the test pinned
+  `spec_loader in (missing, None)` (`:651`) whose exception propagates (clause 8, the test pinned
   in clause 14); a spec loader not in it goes to the tail as it is (clause 9); one in it raises,
-  when `loader is None`, `AttributeError` for the sentinel and `ValueError` otherwise (`:655-657`,
+  when `loader is None`, `AttributeError` for the sentinel and `ValueError` otherwise (`:652-654`,
   clause 10); else `DeprecationWarning('Module globals is missing a __spec__.loader')` is issued,
   its exception propagating (clause 11), and `loader` replaces the spec loader (clause 12);
-* the tail (`:662-667`, clause 15): with `loader` an object and the spec loader an object,
+* the tail (`:661-667`, clause 15): with `loader` an object and the spec loader an object,
   `loader != spec_loader` is evaluated (also when they are the same object), its exception
   propagating; true issues `DeprecationWarning('Module globals; __loader__ != __spec__.loader')`
   (its exception propagating) and returns `loader`; false returns the spec loader; with
