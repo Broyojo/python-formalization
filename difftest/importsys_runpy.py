@@ -122,6 +122,11 @@ class FO:
     def __init__(self, i):
         object.__setattr__(self, "_i", i)
 
+    @property
+    def __dict__(self):
+        # opaque: the Lean side has no dict for these objects (sys.modules['__main__'].__dict__)
+        raise AttributeError("'FO' object has no attribute '__dict__'")
+
     def __getattr__(self, name):
         i = object.__getattribute__(self, "_i")
         LOG.append(["getattr", i, name])

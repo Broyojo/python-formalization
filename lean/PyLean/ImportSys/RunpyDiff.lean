@@ -303,7 +303,11 @@ def mkOps (W : World) (a : Json) : Ops DU where
       let s := pushLog s (Json.arr #[toJson "exec", toJson i, eo W s (.dict g)])
       execActs W g ((W.code.lookup i).getD []) s
     | _ => (s, .error (mkE "TypeError" "exec() arg 1 must be a string, bytes or code object"))
-  dictOf o := raise (attrErr o.tpName "__dict__")
+  dictOf o := match o with
+    | .ref i => if (W.kinds.lookup i).isNone then fun s =>
+        (pushLog s (Json.arr #[toJson "getattr", toJson i, toJson "__dict__"]), .error (attrErr "FO" "__dict__"))
+      else raise (attrErr o.tpName "__dict__")
+    | _ => raise (attrErr o.tpName "__dict__")
   executable := W.exe
   fsdecode o := match o with
     | .str p => pure p
