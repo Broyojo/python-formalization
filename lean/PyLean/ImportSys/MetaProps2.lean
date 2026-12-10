@@ -326,9 +326,11 @@ theorem pathDistRules_proven : PathDistRules (S := S) (O := O) := by
 `pass_none`'s wrapper: `None` gives `None` without calling (1), anything else calls `func` with it
 first, the call's outcome (value or exception) as it is (2); `passthrough`'s wrapper: the call
 raising propagates (3), else `first` (4);
-`unique_everseen`: `iter()` raising (as `RuntimeError` for `StopIteration`) (5); with a key, an
-item's key raising (6), a seen key skipping the item (7), a new one keeping it and adding the key
-(8); without a key, a new item kept and added (9), the source's end ending it (10);
+`unique_everseen` (the generator, `ueNext`/`ueRun`): at the first `next()`, `iter()` raising
+finishes the generator and propagates (as `RuntimeError` for `StopIteration`) (5); in the body,
+with a key, an item's key raising propagates (6), a seen key skipping the item and reading the next
+(7), a new one yielding it with the key added, nothing read after it (8); without a key, a new
+item yielded and added (9), the source's end ending the loop (10);
 `always_iterable`: `None` empty (11), an instance of `base_type` one item (12), `base_type`
 `None` skipping the test (13), `iter(obj)` raising `TypeError` one item (14), another exception
 propagating (15), else the iterator (16);
@@ -345,21 +347,22 @@ def HelperRules : Prop :=
   (∀ (d : D S O) f p args kw (s : S), p ≠ .none → passNone d f p args kw s = d.call f (p :: args) kw s) ∧
   (∀ (d : D S O) f x args kw (s s1 : S) e, d.call f (x :: args) kw s = (s1, .error e) → passthrough d f x args kw s = (s1, .error e)) ∧
   (∀ (d : D S O) f x args kw (s s1 : S) r, d.call f (x :: args) kw s = (s1, .ok r) → passthrough d f x args kw s = (s1, .ok x)) ∧
-  (∀ (d : D S O) (M : MM S O) fuel it key (s s1 : S) e, d.iter it s = (s1, .error e) →
-    uniqueEverseen d M fuel it key s = (s1, .error (if e.isA "StopIteration" then
+  (∀ (d : D S O) (M : MM S O) (L : Lens S (UeSt O)) key iterable fuel (s s1 : S) e,
+    L.get s = { gen := .ready, frame := none } → d.iter iterable (L.set s { gen := .running, frame := none }) = (s1, .error e) →
+    ueNext d M L key iterable fuel s = (L.set s1 { gen := .done, frame := none }, .error (if e.isA "StopIteration" then
       mkE "RuntimeError" "generator raised StopIteration" else e))) ∧
-  (∀ (d : D S O) (M : MM S O) k it n seen acc (s s1 s2 : S) x e, k ≠ .none → d.next it s = (s1, .ok (some x)) →
-    d.call k [x] [] s1 = (s2, .error e) → e.isA "StopIteration" = false → ueLoop d M k it (n + 1) seen acc s = (s2, .error e)) ∧
-  (∀ (d : D S O) (M : MM S O) k it n seen acc (s s1 s2 s3 : S) x kv, k ≠ .none → d.next it s = (s1, .ok (some x)) →
+  (∀ (d : D S O) (M : MM S O) k it n seen (s s1 s2 : S) x e, k ≠ .none → d.next it s = (s1, .ok (some x)) →
+    d.call k [x] [] s1 = (s2, .error e) → ueRun d M k it (n + 1) seen s = (s2, .error e)) ∧
+  (∀ (d : D S O) (M : MM S O) k it n seen (s s1 s2 s3 : S) x kv, k ≠ .none → d.next it s = (s1, .ok (some x)) →
     d.call k [x] [] s1 = (s2, .ok kv) → M.setHas seen kv s2 = (s3, .ok true) →
-    ueLoop d M k it (n + 1) seen acc s = ueLoop d M k it n seen acc s3) ∧
-  (∀ (d : D S O) (M : MM S O) k it n seen acc (s s1 s2 s3 s4 : S) x kv seen1, k ≠ .none → d.next it s = (s1, .ok (some x)) →
+    ueRun d M k it (n + 1) seen s = ueRun d M k it n seen s3) ∧
+  (∀ (d : D S O) (M : MM S O) k it n seen (s s1 s2 s3 s4 : S) x kv seen1, k ≠ .none → d.next it s = (s1, .ok (some x)) →
     d.call k [x] [] s1 = (s2, .ok kv) → M.setHas seen kv s2 = (s3, .ok false) → M.setAdd seen kv s3 = (s4, .ok seen1) →
-    ueLoop d M k it (n + 1) seen acc s = ueLoop d M k it n seen1 (acc ++ [x]) s4) ∧
-  (∀ (d : D S O) (M : MM S O) it n seen acc (s s1 s2 : S) x seen1, ffNext d M seen it (n + 1) s = (s1, .ok (some x)) →
-    M.setAdd seen x s1 = (s2, .ok seen1) → ueLoop d M .none it (n + 1) seen acc s = ueLoop d M .none it n seen1 (acc ++ [x]) s2) ∧
-  (∀ (d : D S O) (M : MM S O) it n seen acc (s s1 : S), ffNext d M seen it (n + 1) s = (s1, .ok none) →
-    ueLoop d M .none it (n + 1) seen acc s = (s1, .ok acc)) ∧
+    ueRun d M k it (n + 1) seen s = (s4, .ok (some (x, seen1)))) ∧
+  (∀ (d : D S O) (M : MM S O) it n seen (s s1 s2 : S) x seen1, ffNext d M seen it (n + 1) s = (s1, .ok (some x)) →
+    M.setAdd seen x s1 = (s2, .ok seen1) → ueRun d M .none it (n + 1) seen s = (s2, .ok (some (x, seen1)))) ∧
+  (∀ (d : D S O) (M : MM S O) it n seen (s s1 : S), ffNext d M seen it (n + 1) s = (s1, .ok none) →
+    ueRun d M .none it (n + 1) seen s = (s1, .ok none)) ∧
   (∀ (d : D S O) isinst bt (s : S), alwaysIterable d isinst .none bt s = (s, .ok .empty)) ∧
   (∀ (d : D S O) isinst obj bt (s s1 : S), obj ≠ .none → bt ≠ .none → isinst obj bt s = (s1, .ok true) →
     alwaysIterable d isinst obj bt s = (s1, .ok (.single obj))) ∧
@@ -401,12 +404,12 @@ theorem helperRules_proven : HelperRules (S := S) (O := O) := by
   refine ⟨fun d f args kw s => rfl, fun d f p args kw s hp => ?_,
     fun d f x args kw s s1 e h => by simp [passthrough, h],
     fun d f x args kw s s1 r h => by simp [passthrough, h],
-    fun d M fuel it key s s1 e h => ?_,
-    fun d M k it n seen acc s s1 s2 x e hk h h2 he => ?_,
-    fun d M k it n seen acc s s1 s2 s3 x kv hk h h2 h3 => ?_,
-    fun d M k it n seen acc s s1 s2 s3 s4 x kv seen1 hk h h2 h3 h4 => ?_,
-    fun d M it n seen acc s s1 s2 x seen1 h h2 => by simp [ueLoop, pyNext, catchC, genGuard, h, h2],
-    fun d M it n seen acc s s1 h => by simp [ueLoop, pyNext, catchC, h],
+    fun d M L key iterable fuel s s1 e hs h => ?_,
+    fun d M k it n seen s s1 s2 x e hk h h2 => ?_,
+    fun d M k it n seen s s1 s2 s3 x kv hk h h2 h3 => ?_,
+    fun d M k it n seen s s1 s2 s3 s4 x kv seen1 hk h h2 h3 h4 => ?_,
+    fun d M it n seen s s1 s2 x seen1 h h2 => by simp [ueRun, pyNext, catchC, h, h2],
+    fun d M it n seen s s1 h => by simp [ueRun, pyNext, catchC, h],
     fun d isinst bt s => rfl,
     fun d isinst obj bt s s1 ho hb h => ?_,
     fun d isinst obj s s1 it ho h => ?_,
@@ -428,18 +431,16 @@ theorem helperRules_proven : HelperRules (S := S) (O := O) := by
   · cases p with
     | none => exact absurd rfl hp
     | _ => rfl
-  · by_cases hs : e.isA "StopIteration" = true
-    · simp [uniqueEverseen, genGuard, catchC, h, hs]
-    · simp at hs; simp [uniqueEverseen, genGuard, catchC, h, hs]
+  · simp [ueNext, rdL, wrL, tryRL, hs, h, pep479]
   · cases k with
     | none => exact absurd rfl hk
-    | _ => simp [ueLoop, pyNext, catchC, genGuard, h, h2, he]
+    | _ => simp [ueRun, pyNext, catchC, h, h2]
   · cases k with
     | none => exact absurd rfl hk
-    | _ => simp [ueLoop, pyNext, catchC, genGuard, h, h2, h3]
+    | _ => simp [ueRun, pyNext, catchC, h, h2, h3]
   · cases k with
     | none => exact absurd rfl hk
-    | _ => simp [ueLoop, pyNext, catchC, genGuard, h, h2, h3, h4]
+    | _ => simp [ueRun, pyNext, catchC, h, h2, h3, h4]
   · cases obj with
     | none => exact absurd rfl ho
     | _ => cases bt with

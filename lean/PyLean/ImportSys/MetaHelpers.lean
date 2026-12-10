@@ -1,4 +1,5 @@
 import PyLean.ImportSys.MetaDist
+import PyLean.ImportSys.ResMplexReent
 
 /-!
 `importlib.metadata`'s helper modules (CPython 3.15.2): `_functools.pass_none`/`passthrough`
@@ -43,35 +44,88 @@ def ffNext (d : D S O) (M : MM S O) (seen : List (V O)) (it : V O) : Nat → R S
     | none => pure none
     | some x => if ← M.setHas seen x then ffNext d M seen it n else pure (some x)
 
-/-- `list(unique_everseen(iterable, key))`, `_itertools.py:5-20`, the generator drained. Without
-a key: `for element in filterfalse(seen.__contains__, iterable)` (a `StopIteration` out of the
-`filterfalse` ends the loop), then `seen.add(element)` (in the generator: `StopIteration` is
-`RuntimeError`). With a key: `for element in iterable`, `k = key(element)`, `k not in seen`,
-`seen.add(k)`, each in the generator. -/
-def ueLoop (d : D S O) (M : MM S O) (key : V O) (it : V O) :
-    Nat → List (V O) → List (V O) → R S O (List (V O))
-  | 0, _, _ => RE.raise fuelE
-  | n + 1, seen, acc =>
+/-- The generator `unique_everseen(iterable, key)` (`_itertools.py:5-20`): its frame state
+(`ResMplexReent.GenSt`: ready = created or suspended at a `yield`, running, finished) and its
+locals once started: the iterator its `for` reads (`iter(iterable)`, or the `filterfalse` over it,
+whose `next` is `ffNext` on the same `seen`) and the members of `seen` (`none`: created, the body
+not entered). The state lives in the interpreter state, at the place a lens names, so callbacks
+(`key`, `__hash__`/`__eq__` of the items, the source's `__next__`) may call `next()` on it. -/
+structure UeSt (O : Type) where
+  gen : GenSt
+  frame : Option (V O × List (V O))
+
+/-- `unique_everseen(iterable, key)` called: a generator object, nothing run (no `iter`, no
+`key`; `seen = set()` and the rest run at the first `next()`). -/
+def ueCreate (L : Lens S (UeSt O)) : R S O Unit := wrL L { gen := .ready, frame := none }
+
+/-- The generator's body from where it resumes (the `for` loop's next iteration) to its next
+`yield` (`some (element, seen)`) or the loop's end (`none`). Without a key (`:11-14`): `for element
+in filterfalse(seen.__contains__, iterable)`: `ffNext` (a `StopIteration` out of it is the loop's
+end, `pyNext`), then `seen_add(element)` (`:13`), then `yield element`. With a key (`:15-20`): `for
+element in iterable` (`pyNext`), `k = key(element)` (`:17`), `if k not in seen` (`:18`, the set's
+`__contains__`: hash and `__eq__` of `k`), `seen_add(k)` (`:19`) and `yield element`; a seen `k`
+goes back to the loop. Exceptions propagate (the frame boundary turns `StopIteration` into
+`RuntimeError`, `ueNext`). Fuel bounds the skipped items. -/
+def ueRun (d : D S O) (M : MM S O) (key : V O) (it : V O) : Nat → List (V O) → R S O (Option (V O × List (V O)))
+  | 0, _ => RE.raise fuelE
+  | n + 1, seen =>
     match key with
     | .none => do
       match ← pyNext (ffNext d M seen it (n + 1)) with
-      | none => pure acc
+      | none => pure none
       | some x => do
-        let seen1 ← genGuard (M.setAdd seen x)
-        ueLoop d M key it n seen1 (acc ++ [x])
+        let seen1 ← M.setAdd seen x
+        pure (some (x, seen1))
     | k => do
       match ← pyNext (d.next it) with
-      | none => pure acc
+      | none => pure none
       | some x => do
-        let kv ← genGuard (d.call k [x] [])
-        if ← genGuard (M.setHas seen kv) then ueLoop d M key it n seen acc
+        let kv ← d.call k [x] []
+        if ← M.setHas seen kv then ueRun d M key it n seen
         else do
-          let seen1 ← genGuard (M.setAdd seen kv)
-          ueLoop d M key it n seen1 (acc ++ [x])
+          let seen1 ← M.setAdd seen kv
+          pure (some (x, seen1))
 
-def uniqueEverseen (d : D S O) (M : MM S O) (fuel : Nat) (iterable key : V O) : R S O (List (V O)) := do
-  let it ← genGuard (d.iter iterable)
-  ueLoop d M key it fuel [] []
+/-- An exception leaving a generator's frame (`gen_send_ex2`, `Objects/genobject.c`; PEP 479):
+`StopIteration` becomes `RuntimeError('generator raised StopIteration')`. -/
+def pep479 (e : PE O) : PE O :=
+  if e.isA "StopIteration" then mkE "RuntimeError" "generator raised StopIteration" else e
+
+/-- `next()` of the generator `unique_everseen(iterable, key)` returned, the generator's state at
+`L` (`gen_iternext`/`gen_send_ex`, `Objects/genobject.c`): running is `ValueError('generator
+already executing')`, nothing changed; finished is the end; otherwise the frame runs (running): at
+the first `next()` the body is entered: `seen = set()`, `seen_add = seen.add` (no user code), the
+`key is None` test, and `iter(iterable)` (the `filterfalse` constructor's `PyObject_GetIter`, or
+the `for`'s `GET_ITER`), its exception propagating; at a later one it resumes after its `yield`.
+Then `ueRun` to the next `yield`: the generator is suspended (ready) with its locals, and the
+element returned; the loop's end finishes it (the end); an exception finishes it and propagates
+(`pep479`). Each `next()` runs only up to the first new element: the source is not read further. -/
+def ueNext (d : D S O) (M : MM S O) (L : Lens S (UeSt O)) (key iterable : V O) (fuel : Nat) :
+    R S O (Option (V O)) := do
+  let st ← rdL L
+  match st.gen with
+  | .running => RE.raise (mkE "ValueError" "generator already executing")
+  | .done => pure none
+  | .ready => do
+    wrL L { st with gen := .running }
+    let r ← tryRL (do
+      let (it, seen) ← match st.frame with
+        | none => do
+          let it ← d.iter iterable
+          pure (it, [])
+        | some f => pure f
+      let o ← ueRun d M key it fuel seen
+      pure (it, o))
+    match r with
+    | .error e => do
+      wrL L { gen := .done, frame := none }
+      RE.raise (pep479 e)
+    | .ok (_, none) => do
+      wrL L { gen := .done, frame := none }
+      pure none
+    | .ok (it, some (x, seen1)) => do
+      wrL L { gen := .ready, frame := some (it, seen1) }
+      pure (some x)
 
 /-- What `always_iterable` returns: `iter(())`, `iter((obj,))`, or `iter(obj)`. -/
 inductive AIt (O : Type) where
@@ -266,6 +320,40 @@ def etDecorate (d : D S O) (F : FnX S O) (func : V O) (negate : Bool) : R S O (W
 def etRaisesDec (d : D S O) (F : FnX S O) (func : V O) : R S O (WrapFn O × Bool) := etDecorate d F func false
 /-- `ExceptionTrap.passes(func)`. -/
 def etPassesDec (d : D S O) (F : FnX S O) (func : V O) : R S O (WrapFn O × Bool) := etDecorate d F func true
+
+/-! ### `Distribution._load_json` (here: it runs `functools.wraps`) -/
+
+/-- The function `wrapper` as `def wrapper(param, *args, **kwargs):` inside `pass_none` creates it
+(`_functools.py:101-104`): `__module__` `'importlib.metadata._functools'`, `__name__`
+`'wrapper'`, `__qualname__` `'pass_none.<locals>.wrapper'`, no docstring, no annotations, no type
+parameters, an empty `__dict__`. -/
+def passNoneWrapperInit : WrapFn O :=
+  { module := .str (u "importlib.metadata._functools"), name := .str (u "wrapper"),
+    qualname := .str (u "pass_none.<locals>.wrapper"), doc := .none, annotate := .none,
+    typeParams := .tup [], dict := [] }
+
+/-- `Distribution._load_json(filename)`, `__init__.py:732-739` (3.15.2): the deferred `import json`
+(`:734`; `imp`: the module, from `sys.modules` once imported; its exception propagates); then the
+expression `pass_none(json.loads)(self.read_text(filename), object_hook=hook)` (`:736-739`) in
+Python's order: the callee first: `json.loads` read off the module (may raise), then
+`pass_none(json.loads)` (`_functools.py:91-106`): `functools.wraps(func)` is
+`partial(update_wrapper, wrapped=func, ...)` (no user code), `def wrapper` makes the function
+(`passNoneWrapperInit`), and the decorator runs `update_wrapper(wrapper, wrapped=func)`
+(`updateWrapper`: `getattr(func, attr)` for each of `WRAPPER_ASSIGNMENTS` and `setattr` on the
+function, a non-`str` `__name__`/`__qualname__` being `TypeError`; the `__dict__` update; the
+`__wrapped__` store), each step's exception propagating; then the arguments: `self.read_text(filename)`
+(its exception propagates), the lambda `hook` (`lambda data: types.SimpleNamespace(**data)`, no user
+code to make); then the wrapper: a `None` text gives `None` without calling `loads` (`param is not
+None`: `''` is parsed); anything else is `loads(text, object_hook=hook)` (its value or exception as
+they are). -/
+def loadJson (d : D S O) (F : FnX S O) (imp : R S O (V O)) (hook : V O) (self fname : V O) : R S O (V O) := do
+  let j ← imp
+  let loads ← d.getattr j "loads"
+  let _ ← updateWrapper d F passNoneWrapperInit loads
+  let t ← callm d self "read_text" [fname]
+  match t with
+  | .none => pure .none
+  | t => d.call loads [t] [("object_hook", hook)]
 
 /-! ### `_collections.FreezableDefaultDict` -/
 

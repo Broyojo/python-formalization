@@ -347,20 +347,28 @@ theorem modRules_proven : ModRules (S := S) (O := O) := by
 
 /-! ### The helper modules -/
 
-/-- `_itertools.unique_everseen` (`_itertools.py:5-20`), the paths review found unstated: the body
-is `iter()` then the loop (1). Without a key, `filterfalse(seen.__contains__, it)`'s `next`:
-the source's end is the end (2), the source raising propagates (3), an item already seen is
-skipped (4), a new one returned (5), the membership test raising propagates (6); the loop: that
-`next` raising (not `StopIteration`) propagates (7), `seen.add` raising propagates (8). With a
-key: the source's end ends it (9), the source raising propagates (10), `k not in seen` raising
-propagates (11), `seen.add(k)` raising propagates (12).
+/-- `_itertools.unique_everseen` (`_itertools.py:5-20`), the generator (`ueNext`) resumed: with
+the frame suspended at its `yield` (`it`, `seen`), `next()` marks it running and runs `ueRun` from
+there; its outcome decides: an exception finishes the generator and propagates (`pep479`), the
+loop's end finishes it and is the end, a yielded element suspends it with the new `seen` (1).
+Without a key, `filterfalse(seen.__contains__, it)`'s `next`: the source's end is the end (2), the
+source raising propagates (3), an item already seen is skipped (4), a new one returned (5), the
+membership test raising propagates (6); the body: that `next` raising (not `StopIteration`)
+propagates (7), `seen.add` raising propagates (8). With a key: the source's end ends it (9), the
+source raising propagates (10), `k not in seen` raising propagates (11), `seen.add(k)` raising
+propagates (12).
 `always_iterable(obj, base_type)` (`_itertools.py:24-74`), the default `base_type=(str, bytes)`
 case: `isinstance` raising propagates (13); for a non-instance, `iter(obj)` raising `TypeError`
 gives the one-item iterable (`always_iterable(1) == [1]`) (14), another exception propagates
 (15). -/
 def ItertoolsRules : Prop :=
-  (∀ (d : D S O) (M : MM S O) fuel iterable key (s s1 : S) it, d.iter iterable s = (s1, .ok it) →
-    uniqueEverseen d M fuel iterable key s = ueLoop d M key it fuel [] [] s1) ∧
+  (∀ (d : D S O) (M : MM S O) (L : Lens S (UeSt O)) key iterable fuel (s s1 : S) it seen r,
+    L.get s = { gen := .ready, frame := some (it, seen) } →
+    ueRun d M key it fuel seen (L.set s { gen := .running, frame := some (it, seen) }) = (s1, r) →
+    ueNext d M L key iterable fuel s = (match r with
+      | .error e => (L.set s1 { gen := .done, frame := none }, .error (pep479 e))
+      | .ok none => (L.set s1 { gen := .done, frame := none }, .ok none)
+      | .ok (some (x, seen1)) => (L.set s1 { gen := .ready, frame := some (it, seen1) }, .ok (some x)))) ∧
   (∀ (d : D S O) (M : MM S O) seen it n (s s1 : S), d.next it s = (s1, .ok none) → ffNext d M seen it (n + 1) s = (s1, .ok none)) ∧
   (∀ (d : D S O) (M : MM S O) seen it n (s s1 : S) e, d.next it s = (s1, .error e) → ffNext d M seen it (n + 1) s = (s1, .error e)) ∧
   (∀ (d : D S O) (M : MM S O) seen it n (s s1 s2 : S) x, d.next it s = (s1, .ok (some x)) → M.setHas seen x s1 = (s2, .ok true) →
@@ -369,20 +377,20 @@ def ItertoolsRules : Prop :=
     ffNext d M seen it (n + 1) s = (s2, .ok (some x))) ∧
   (∀ (d : D S O) (M : MM S O) seen it n (s s1 s2 : S) x e, d.next it s = (s1, .ok (some x)) → M.setHas seen x s1 = (s2, .error e) →
     ffNext d M seen it (n + 1) s = (s2, .error e)) ∧
-  (∀ (d : D S O) (M : MM S O) it n seen acc (s s1 : S) e, ffNext d M seen it (n + 1) s = (s1, .error e) →
-    e.isA "StopIteration" = false → ueLoop d M .none it (n + 1) seen acc s = (s1, .error e)) ∧
-  (∀ (d : D S O) (M : MM S O) it n seen acc (s s1 s2 : S) x e, ffNext d M seen it (n + 1) s = (s1, .ok (some x)) →
-    M.setAdd seen x s1 = (s2, .error e) → e.isA "StopIteration" = false → ueLoop d M .none it (n + 1) seen acc s = (s2, .error e)) ∧
-  (∀ (d : D S O) (M : MM S O) k it n seen acc (s s1 : S), k ≠ .none → d.next it s = (s1, .ok none) →
-    ueLoop d M k it (n + 1) seen acc s = (s1, .ok acc)) ∧
-  (∀ (d : D S O) (M : MM S O) k it n seen acc (s s1 : S) e, k ≠ .none → d.next it s = (s1, .error e) →
-    e.isA "StopIteration" = false → ueLoop d M k it (n + 1) seen acc s = (s1, .error e)) ∧
-  (∀ (d : D S O) (M : MM S O) k it n seen acc (s s1 s2 s3 : S) x kv e, k ≠ .none → d.next it s = (s1, .ok (some x)) →
-    d.call k [x] [] s1 = (s2, .ok kv) → M.setHas seen kv s2 = (s3, .error e) → e.isA "StopIteration" = false →
-    ueLoop d M k it (n + 1) seen acc s = (s3, .error e)) ∧
-  (∀ (d : D S O) (M : MM S O) k it n seen acc (s s1 s2 s3 s4 : S) x kv e, k ≠ .none → d.next it s = (s1, .ok (some x)) →
+  (∀ (d : D S O) (M : MM S O) it n seen (s s1 : S) e, ffNext d M seen it (n + 1) s = (s1, .error e) →
+    e.isA "StopIteration" = false → ueRun d M .none it (n + 1) seen s = (s1, .error e)) ∧
+  (∀ (d : D S O) (M : MM S O) it n seen (s s1 s2 : S) x e, ffNext d M seen it (n + 1) s = (s1, .ok (some x)) →
+    M.setAdd seen x s1 = (s2, .error e) → ueRun d M .none it (n + 1) seen s = (s2, .error e)) ∧
+  (∀ (d : D S O) (M : MM S O) k it n seen (s s1 : S), k ≠ .none → d.next it s = (s1, .ok none) →
+    ueRun d M k it (n + 1) seen s = (s1, .ok none)) ∧
+  (∀ (d : D S O) (M : MM S O) k it n seen (s s1 : S) e, k ≠ .none → d.next it s = (s1, .error e) →
+    e.isA "StopIteration" = false → ueRun d M k it (n + 1) seen s = (s1, .error e)) ∧
+  (∀ (d : D S O) (M : MM S O) k it n seen (s s1 s2 s3 : S) x kv e, k ≠ .none → d.next it s = (s1, .ok (some x)) →
+    d.call k [x] [] s1 = (s2, .ok kv) → M.setHas seen kv s2 = (s3, .error e) →
+    ueRun d M k it (n + 1) seen s = (s3, .error e)) ∧
+  (∀ (d : D S O) (M : MM S O) k it n seen (s s1 s2 s3 s4 : S) x kv e, k ≠ .none → d.next it s = (s1, .ok (some x)) →
     d.call k [x] [] s1 = (s2, .ok kv) → M.setHas seen kv s2 = (s3, .ok false) → M.setAdd seen kv s3 = (s4, .error e) →
-    e.isA "StopIteration" = false → ueLoop d M k it (n + 1) seen acc s = (s4, .error e)) ∧
+    ueRun d M k it (n + 1) seen s = (s4, .error e)) ∧
   (∀ (d : D S O) isinst obj bt (s s1 : S) e, obj ≠ .none → bt ≠ .none → isinst obj bt s = (s1, .error e) →
     alwaysIterable d isinst obj bt s = (s1, .error e)) ∧
   (∀ (d : D S O) isinst obj bt (s s1 s2 : S) e, obj ≠ .none → bt ≠ .none → isinst obj bt s = (s1, .ok false) →
@@ -404,33 +412,34 @@ theorem alwaysIterable_eq (d : D S O) (isinst : V O → V O → R S O Bool) (obj
     · rfl
 
 theorem itertoolsRules_proven : ItertoolsRules (S := S) (O := O) := by
-  refine ⟨fun d M fuel iterable key s s1 it h => by simp [uniqueEverseen, genGuard, catchC, h],
+  refine ⟨fun d M L key iterable fuel s s1 it seen r hs h => ?_,
     fun d M seen it n s s1 h => by simp [ffNext, h],
     fun d M seen it n s s1 e h => by simp [ffNext, h],
     fun d M seen it n s s1 s2 x h h2 => by simp [ffNext, h, h2],
     fun d M seen it n s s1 s2 x h h2 => by simp [ffNext, h, h2],
     fun d M seen it n s s1 s2 x e h h2 => by simp [ffNext, h, h2],
-    fun d M it n seen acc s s1 e h he => by simp [ueLoop, pyNext, catchC, h, he],
-    fun d M it n seen acc s s1 s2 x e h h2 he => by simp [ueLoop, pyNext, catchC, genGuard, h, h2, he],
-    fun d M k it n seen acc s s1 hk h => ?_,
-    fun d M k it n seen acc s s1 e hk h he => ?_,
-    fun d M k it n seen acc s s1 s2 s3 x kv e hk h h2 h3 he => ?_,
-    fun d M k it n seen acc s s1 s2 s3 s4 x kv e hk h h2 h3 h4 he => ?_,
+    fun d M it n seen s s1 e h he => by simp [ueRun, pyNext, catchC, h, he],
+    fun d M it n seen s s1 s2 x e h h2 => by simp [ueRun, pyNext, catchC, h, h2],
+    fun d M k it n seen s s1 hk h => ?_,
+    fun d M k it n seen s s1 e hk h he => ?_,
+    fun d M k it n seen s s1 s2 s3 x kv e hk h h2 h3 => ?_,
+    fun d M k it n seen s s1 s2 s3 s4 x kv e hk h h2 h3 h4 => ?_,
     fun d isinst obj bt s s1 e ho hb h => ?_,
     fun d isinst obj bt s s1 s2 e ho hb h h2 he => ?_,
     fun d isinst obj bt s s1 s2 e ho hb h h2 he => ?_⟩
+  · rcases r with e | _ | ⟨x, seen1⟩ <;> simp [ueNext, rdL, wrL, tryRL, hs, h]
   · cases k with
     | none => exact absurd rfl hk
-    | _ => simp [ueLoop, pyNext, catchC, h]
+    | _ => simp [ueRun, pyNext, catchC, h]
   · cases k with
     | none => exact absurd rfl hk
-    | _ => simp [ueLoop, pyNext, catchC, h, he]
+    | _ => simp [ueRun, pyNext, catchC, h, he]
   · cases k with
     | none => exact absurd rfl hk
-    | _ => simp [ueLoop, pyNext, catchC, genGuard, h, h2, h3, he]
+    | _ => simp [ueRun, pyNext, catchC, h, h2, h3]
   · cases k with
     | none => exact absurd rfl hk
-    | _ => simp [ueLoop, pyNext, catchC, genGuard, h, h2, h3, h4, he]
+    | _ => simp [ueRun, pyNext, catchC, h, h2, h3, h4]
   · rw [alwaysIterable_eq d isinst obj bt ho hb]; simp [h]
   · rw [alwaysIterable_eq d isinst obj bt ho hb]; simp [catchC, h, h2, he]
   · rw [alwaysIterable_eq d isinst obj bt ho hb]; simp [catchC, h, h2, he]

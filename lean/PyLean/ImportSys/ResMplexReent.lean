@@ -94,8 +94,12 @@ def gbNextL (d : D S O) (M : MX S O) (L : Lens S (MapSt O)) (fuel : Nat) : R S O
   wrL L { m with gb := { m.gb with grp := 0 } }
   gbNextLoopL d M L fuel
 
-/-- `_grouper.__next__` (`:662-700`) of grouper `gid` with target `tk` on the map's `groupby`: stale
-(the end) when another grouper is current, as `ResMplex.grouperNext`. -/
+/-- `_grouper.__next__` (`Modules/itertoolsmodule.c:662-693`) of grouper `gid` with target `tk` on
+the map's `groupby`: stale (the end) when another grouper is current (`:670-671`); no current value:
+`groupby_step` (`:672-675`); then `tgtkey == currkey` (`:682-685`, any user code, which may re-enter
+the map and advance the `groupby`): an error or a false result is the end (`:687-689`); a true one
+returns `gbo->currvalue` as it is AFTER the comparison, `NULL` (the end) when a re-entrant call
+cleared it, and clears `currvalue`/`currkey` (`:691-695`). -/
 def grouperNextL (d : D S O) (M : MX S O) (L : Lens S (MapSt O)) (gid : Nat) (tk : V O) : R S O (Option (V O)) := do
   let m ← rdL L
   if m.gb.grp ≠ gid then pure none
@@ -108,11 +112,14 @@ def grouperNextL (d : D S O) (M : MX S O) (L : Lens S (MapSt O)) (gid : Nat) (tk
       let m1 ← rdL L
       match m1.gb.curr with
       | none => pure none
-      | some (v, ck) => do
+      | some (_, ck) => do
         if ← richEqB d M tk ck then do
           let m2 ← rdL L
-          wrL L { m2 with gb := { m2.gb with curr := none } }
-          pure (some v)
+          match m2.gb.curr with
+          | none => pure none
+          | some (v2, _) => do
+            wrL L { m2 with gb := { m2.gb with curr := none } }
+            pure (some v2)
         else pure none
 
 /-- Code on `S` run where `ResMplex.follow` expects code on `S × σ` (`σ = Unit`: the map's state
@@ -178,7 +185,14 @@ exception from the `groupby` that is not `StopIteration` finishes the generator 
 (6); a `StopIteration` from it is the end (7). A group found: `_follow` runs with the generator
 suspended (ready), so a re-entrant `next()` from its callbacks is a plain `next()` (8). The
 `groupby` advanced by such a `next()` makes a new grouper current (9), and the `_grouper` that
-`_follow` was reading is then stale: its `next()` is the end, nothing called (10). -/
+`_follow` was reading is then stale: its `next()` is the end, nothing called (10). The current
+grouper's `next()` with a current value: the comparison `tgtkey == currkey` raising propagates
+(11), false is the end (12), true returns the current value read AFTER the comparison and clears
+it (13), or the end when a re-entrant `next()` of the map left none (14): so a name `__eq__` that
+calls `next()` on the map makes it return the value the advanced `groupby` holds. On 3.15.2,
+children `a1, a2, b, c` (names `1, 1, 2, 3`, all directories) with `N(1).__eq__` calling `next(M)`
+once: the inner `next` yields `C(b)` and the first group is `MultiplexedPath(C(a1), C(c))`, not
+`(C(a1), C(a2))`. -/
 def IterdirReentRules : Prop :=
   ∀ (d : D S O) (X : Ext S O) (M : MX S O) (L : Lens S (MapSt O)) fuel, L.Lawful →
   (∀ paths (s s1 : S) g, mpIterdir d M fuel paths s = (s1, .ok g) →
@@ -209,7 +223,16 @@ def IterdirReentRules : Prop :=
     gbNextLoopL d M L (n + 1) s =
       (L.set s { m with gb := { m.gb with tgt := some ck, grp := m.gb.ngrp + 1, ngrp := m.gb.ngrp + 1 } },
         .ok (some (ck, m.gb.ngrp + 1)))) ∧
-  (∀ (s : S) gid tk, (L.get s).gb.grp ≠ gid → grouperNextL d M L gid tk s = (s, .ok none))
+  (∀ (s : S) gid tk, (L.get s).gb.grp ≠ gid → grouperNextL d M L gid tk s = (s, .ok none)) ∧
+  (∀ (s s1 : S) gid tk v ck e, (L.get s).gb.grp = gid → (L.get s).gb.curr = some (v, ck) →
+    richEqB d M tk ck s = (s1, .error e) → grouperNextL d M L gid tk s = (s1, .error e)) ∧
+  (∀ (s s1 : S) gid tk v ck, (L.get s).gb.grp = gid → (L.get s).gb.curr = some (v, ck) →
+    richEqB d M tk ck s = (s1, .ok false) → grouperNextL d M L gid tk s = (s1, .ok none)) ∧
+  (∀ (s s1 : S) gid tk v ck v2 ck2, (L.get s).gb.grp = gid → (L.get s).gb.curr = some (v, ck) →
+    richEqB d M tk ck s = (s1, .ok true) → (L.get s1).gb.curr = some (v2, ck2) →
+    grouperNextL d M L gid tk s = (L.set s1 { L.get s1 with gb := { (L.get s1).gb with curr := none } }, .ok (some v2))) ∧
+  (∀ (s s1 : S) gid tk v ck, (L.get s).gb.grp = gid → (L.get s).gb.curr = some (v, ck) →
+    richEqB d M tk ck s = (s1, .ok true) → (L.get s1).gb.curr = none → grouperNextL d M L gid tk s = (s1, .ok none))
 
 theorem mf3_mpIterNextL_running (d : D S O) (X : Ext S O) (M : MX S O) (L : Lens S (MapSt O)) fuel (s : S)
     (h : (L.get s).gen = .running) :
@@ -228,7 +251,11 @@ theorem iterdirReentRules_proven : IterdirReentRules (S := S) (O := O) := by
     fun s s1 m e hs hg h he => ?_,
     fun s s1 m k gid hs hg h => ?_,
     fun s m v ck n hs hc ht => ?_,
-    fun s gid tk h => by simp [grouperNextL, rdL, h]⟩
+    fun s gid tk h => by simp [grouperNextL, rdL, h],
+    fun s s1 gid tk v ck e hg hc h => by simp [grouperNextL, rdL, hg, hc, h],
+    fun s s1 gid tk v ck hg hc h => by simp [grouperNextL, rdL, hg, hc, h],
+    fun s s1 gid tk v ck v2 ck2 hg hc h h2 => by simp [grouperNextL, rdL, wrL, hg, hc, h, h2],
+    fun s s1 gid tk v ck hg hc h h2 => by simp [grouperNextL, rdL, hg, hc, h, h2]⟩
   · -- the `name` callback re-enters: it sees the generator running
     let s1 := L.set s { gb := g, gen := .running }
     let s2 := L.set s1 { gb := { g with grp := 0 }, gen := .running }
