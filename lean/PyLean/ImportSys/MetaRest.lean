@@ -145,4 +145,107 @@ theorem etStateRules_proven : EtStateRules (S := S) (O := O) := by
     fun d s => by simp [etBool, etField]⟩
   all_goals simp [etInit, callBound, bindArgs, sigEtInit, kwLoop, posOf]
 
+/-! ### `_topmost`, `_get_toplevel_name` -/
+
+/-- A `PackagePath` (`__init__.py:373`, a `pathlib.PurePosixPath`) as these functions read it: its
+`parts` (pathlib's parse of the text, outside this module) and `str(path)` (also its
+`__fspath__`, what `os.path.basename` reads). -/
+structure PPath where
+  parts : List UStr
+  str : UStr
+
+/-- `_topmost(name)`, `__init__.py:1168-1173`: `top, *rest = name.parts` (an empty `parts`, the
+path `''`, is the unpacking `ValueError`), then `top if rest else None` (a non-empty `rest` list
+is true). -/
+def topmost (p : PPath) : R S O (Option UStr) :=
+  match p.parts with
+  | [] => RE.raise (mkE "ValueError" "not enough values to unpack (expected at least 1, got 0)")
+  | top :: rest => pure (if rest ≠ [] then some top else none)
+
+/-- `a <= b` for two `str`s: code points compared in order, a prefix first. -/
+def strLe : UStr → UStr → Bool
+  | [], _ => true
+  | _ :: _, [] => false
+  | x :: xs, y :: ys => if x < y then true else if x = y then strLe xs ys else false
+
+/-- `(-len(a), a) <= (-len(b), b)`: the key `getmodulename` sorts by. -/
+def sfxKeyLe (a b : UStr) : Bool := a.length > b.length || (a.length == b.length && strLe a b)
+
+/-- `list.sort()` of those keys (insertion; equal keys are equal suffixes, so stability does not
+show). -/
+def insSfx (x : UStr) : List UStr → List UStr
+  | [] => [x]
+  | y :: ys => if sfxKeyLe x y then x :: y :: ys else y :: insSfx x ys
+
+def sortSfx : List UStr → List UStr
+  | [] => []
+  | x :: xs => insSfx x (sortSfx xs)
+
+/-- The loop of `inspect.getmodulename` over the sorted suffixes: the first one `fname` ends
+with gives `fname[:-len(suffix)]`. -/
+def getModulenameL (fname : UStr) : List UStr → Option UStr
+  | [] => none
+  | x :: xs => if endsWith fname x then some (fname.take (fname.length - x.length)) else getModulenameL fname xs
+
+/-- `inspect.getmodulename(path)` (`Lib/inspect.py:877-887`): `fname = os.path.basename(path)`, the
+suffixes `importlib.machinery.all_suffixes()` (`sfx`, platform-dependent) sorted longest first,
+the first that `fname` ends with gives `fname[:-len(suffix)]` (possibly `''`), else `None`. -/
+def getModulename (sfx : List UStr) (path : UStr) : Option UStr := getModulenameL (basename path) (sortSfx sfx)
+
+/-- `_get_toplevel_name(name)`, `__init__.py:1176-1197`: the deferred `import inspect` (`imp`; its
+exception propagates), then `_topmost(name) or inspect.getmodulename(name) or str(name)`: each
+operand's truth (`None` and `''` false) decides, the last returned as it is. -/
+def getToplevelName (imp : R S O Unit) (sfx : List UStr) (p : PPath) : R S O UStr := do
+  imp
+  let t ← topmost p
+  match t with
+  | some top => if top ≠ [] then pure top else pure (match getModulename sfx p.str with
+      | some n => if n ≠ [] then n else p.str
+      | none => p.str)
+  | none => pure (match getModulename sfx p.str with
+      | some n => if n ≠ [] then n else p.str
+      | none => p.str)
+
+/-- `importlib.machinery.all_suffixes()` on the 3.15.2 build the difftest runs (Linux x86-64). -/
+def linuxSfx : List UStr :=
+  [u ".py", u ".pyc", u ".cpython-315-x86_64-linux-gnu.so", u ".abi3-x86_64-linux-gnu.so", u ".abi3.so",
+    u ".abi3t-x86_64-linux-gnu.so", u ".abi3t.so", u ".so"]
+
+/-- `_topmost`/`_get_toplevel_name`, for every `PackagePath` and suffix list: the `import inspect`
+raising propagates first (1); an empty `parts` is the unpacking `ValueError` (2); two or more
+parts give the first (3); one part gives `getmodulename(name)` when it is a non-empty name (4),
+else `str(name)` (5). `getmodulename` tries the longest suffix first (6, on 3.15.2's suffixes:
+`'x/foo.abi3.so'` is `'foo'`, not `'foo.abi3'`), and a name that is only a suffix gives `''`, so
+`_get_toplevel_name` falls back to `str(name)` (`'.py'` stays `'.py'`), `'foo.pth'` has no suffix
+(7). Wrong-function test: suffixes in `all_suffixes()` order fail 6; an `or` taking `''` as a
+result fails 7 (`'.py'`); `_topmost` returning the only part fails 4 (`'foo.py'` would stay
+`'foo.py'`). Smoke on 3.15.2: `_get_toplevel_name` of `PackagePath` `'foo.py'`, `'foo'`,
+`'foo/__init__.py'`, `'foo.abi3.so'` is `'foo'`, `'a/b.abi3.so'` `'a'`, `'.py'` `'.py'`,
+`'foo.pth'` `'foo.pth'`, `'/a'` `'/'`, `''` `ValueError not enough values to unpack (expected at
+least 1, got 0)`; the difftest (`md_top`) compares every case with CPython. -/
+def TopNameRules : Prop :=
+  (∀ (imp : R S O Unit) sfx p (s s1 : S) e, imp s = (s1, .error e) → getToplevelName imp sfx p s = (s1, .error e)) ∧
+  (∀ (imp : R S O Unit) sfx (str : UStr) (s s1 : S), imp s = (s1, .ok ()) →
+    getToplevelName imp sfx { parts := [], str } s =
+      (s1, .error (mkE "ValueError" "not enough values to unpack (expected at least 1, got 0)"))) ∧
+  (∀ (imp : R S O Unit) sfx top r rs (str : UStr) (s s1 : S), imp s = (s1, .ok ()) → top ≠ [] →
+    getToplevelName imp sfx { parts := top :: r :: rs, str } s = (s1, .ok top)) ∧
+  (∀ (imp : R S O Unit) sfx x (str : UStr) n (s s1 : S), imp s = (s1, .ok ()) → getModulename sfx str = some n → n ≠ [] →
+    getToplevelName imp sfx { parts := [x], str } s = (s1, .ok n)) ∧
+  (∀ (imp : R S O Unit) sfx x (str : UStr) (s s1 : S), imp s = (s1, .ok ()) →
+    (getModulename sfx str = none ∨ getModulename sfx str = some []) →
+    getToplevelName imp sfx { parts := [x], str } s = (s1, .ok str)) ∧
+  (getModulename linuxSfx (u "x/foo.abi3.so") = some (u "foo") ∧
+    getModulename linuxSfx (u "x.cpython-315-x86_64-linux-gnu.so") = some (u "x")) ∧
+  (getModulename linuxSfx (u ".py") = some [] ∧ getModulename linuxSfx (u "foo.pth") = none ∧
+    getModulename linuxSfx (u "foo.pyc") = some (u "foo"))
+
+theorem topNameRules_proven : TopNameRules (S := S) (O := O) := by
+  refine ⟨fun imp sfx p s s1 e h => by simp [getToplevelName, h],
+    fun imp sfx str s s1 h => by simp [getToplevelName, topmost, h],
+    fun imp sfx top r rs str s s1 h ht => by simp [getToplevelName, topmost, h, ht],
+    fun imp sfx x str n s s1 h hg hn => by simp [getToplevelName, topmost, h, hg, hn],
+    fun imp sfx x str s s1 h hg => ?_, by decide, by decide⟩
+  rcases hg with hg | hg <;> simp [getToplevelName, topmost, h, hg]
+
 end PyLean.ImportSys.Meta

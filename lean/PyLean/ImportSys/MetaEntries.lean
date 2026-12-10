@@ -74,6 +74,9 @@ theorem textAdapterRulesAll_proven : TextAdapterRulesAll :=
 def DistFnAll : Prop := ∀ (S O : Type), DistFnRules (S := S) (O := O)
 theorem distFnAll_proven : DistFnAll := fun _ _ => distFnRules_proven
 
+def TopNameAll : Prop := ∀ (S O : Type), TopNameRules (S := S) (O := O)
+theorem topNameAll_proven : TopNameAll := fun _ _ => topNameRules_proven
+
 def EtStateAll : Prop := ∀ (S O : Type), EtStateRules (S := S) (O := O)
 theorem etStateAll_proven : EtStateAll := fun _ _ => etStateRules_proven
 
@@ -195,7 +198,13 @@ def metaEntries : List Entry := [
     statement := "ExceptionTrap(exceptions=(Exception,)) binds exceptions positionally or by keyword (CPython's TypeErrors for a repeated or surplus argument) and stores it, exc_info staying the class default (None, None, None); bool(trap) is the truth of exc_info[0] (IndexError for an empty exc_info, the truth test's exception propagating): False by default, True after __exit__ stored a matching exception."
     source := "Lib/importlib/metadata/_context.py:42-70"
     status := .proven, prop := ``EtStateAll, thm := some ``etStateAll_proven
-    notes := "MetaRest.EtStateRules; binding is the shared bindArgs (initialize_locals). Wrong-function test: an __init__ ignoring the keyword fails 3; a __bool__ testing exc_info against the default fails 8; one reading exc_info[1] fails 7. Smoke on 3.15.2: ExceptionTrap().exceptions == (Exception,), ExceptionTrap(1, exceptions=2) and ExceptionTrap(1, 2) give the stated TypeErrors, bool(ExceptionTrap()) False and True after with t: raise ValueError, a type whose __bool__ raises KeyError propagates it, exc_info = () IndexError. ExceptionTrap.__enter__ (return self) is excluded as trivial." }
+    notes := "MetaRest.EtStateRules; binding is the shared bindArgs (initialize_locals). Wrong-function test: an __init__ ignoring the keyword fails 3; a __bool__ testing exc_info against the default fails 8; one reading exc_info[1] fails 7. Smoke on 3.15.2: ExceptionTrap().exceptions == (Exception,), ExceptionTrap(1, exceptions=2) and ExceptionTrap(1, 2) give the stated TypeErrors, bool(ExceptionTrap()) False and True after with t: raise ValueError, a type whose __bool__ raises KeyError propagates it, exc_info = () IndexError. ExceptionTrap.__enter__ (return self) is excluded as trivial." },
+  { id := "importsys-meta-topname", pyFile := "Lib/importlib/metadata/__init__.py"
+    pyFns := ["_topmost", "_get_toplevel_name"]
+    statement := "_get_toplevel_name(name): the deferred import inspect, then _topmost(name) or inspect.getmodulename(name) or str(name): _topmost unpacks name.parts (empty parts is ValueError('not enough values to unpack (expected at least 1, got 0)')) and gives the first part when there are more, else None; getmodulename takes basename(str(name)) and the first of all_suffixes() sorted longest first that it ends with, giving the stem (possibly ''); a false result falls through to str(name)."
+    source := "Lib/importlib/metadata/__init__.py:1168-1197; Lib/inspect.py:877-887"
+    status := .proven, prop := ``TopNameAll, thm := some ``topNameAll_proven
+    notes := "MetaRest.TopNameRules; PackagePath's parts/str are pathlib's (outside this module), the suffix list the platform's (a parameter; linuxSfx is 3.15.2's). Wrong-function test: suffixes in all_suffixes() order fail 6 ('foo.abi3.so' -> 'foo.abi3'); an or keeping '' fails 7 ('.py'); _topmost returning the only part fails 4. Smoke on 3.15.2 and difftest md_top (CPython's parts, str and all_suffixes as input, _get_toplevel_name and _topmost compared)." }
 ]
 
 end PyLean.ImportSys.Meta

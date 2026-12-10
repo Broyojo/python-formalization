@@ -1,5 +1,5 @@
 import PyLean.DiffCore
-import PyLean.ImportSys.MetaHelpers
+import PyLean.ImportSys.MetaRest
 
 /-!
 Differential-testing dispatch for `difftest/importsys_meta.py` (`importlib.metadata`'s text
@@ -11,7 +11,7 @@ namespace PyLean.ImportSys.Meta
 open Lean PyLean.ImportSys.Rsrc PyLean.ImportSys.CachePath
 
 def metaFns : List String := ["md_ep", "md_norm", "md_stem", "md_fh", "md_pair", "md_sp", "md_read",
-  "md_reqs", "md_eps", "md_split", "md_kw", "md_lookup", "md_qm"]
+  "md_reqs", "md_eps", "md_split", "md_kw", "md_lookup", "md_qm", "md_top"]
 
 def getU (j : Json) : Except String UStr := do (← j.getArr?).toList.mapM (·.getNat?)
 def encU (s : UStr) : Json := toJson s
@@ -115,6 +115,17 @@ def runMeta (fn : String) (j : Json) : Except String Json := do
     match (lookupInit pureD .none t (pure cs) ()).2 with
     | .ok (infos, eggs) =>
       return ok (toJson ((lookupSearch infos eggs name).map encV))
+    | .error e => return encExc e
+  | "md_top" =>
+    let parts ← (← (← j.getObjVal? "parts").getArr?).toList.mapM getU
+    let str ← getU (← j.getObjVal? "s")
+    let sfx ← (← (← j.getObjVal? "sfx").getArr?).toList.mapM getU
+    let p : PPath := { parts, str }
+    match (getToplevelName (S := Unit) (O := Empty) (pure ()) sfx p ()).2 with
+    | .ok r =>
+      match (topmost (S := Unit) (O := Empty) p ()).2 with
+      | .ok tm => return ok (Json.arr #[encU r, encOU tm])
+      | .error e => return encExc e
     | .error e => return encExc e
   | o => throw s!"unknown meta fn {o}"
 

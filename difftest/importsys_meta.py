@@ -1,7 +1,8 @@
 """Difftest for importlib.metadata's text bodies (lean/PyLean/ImportSys/Meta*.lean): the
 entry-point pattern and extras, Sectioned.read/section_pairs, Pair.parse, Prepared.normalize and
 legacy_normalize, _name_from_stem, FileHash, requires.txt conversion, EntryPoints._from_text,
-str.split for top_level.txt, re.split(r'\\s+') of Message.json, Lookup.__init__/search.
+str.split for top_level.txt, re.split(r'\\s+') of Message.json, Lookup.__init__/search,
+_topmost/_get_toplevel_name (PackagePath's parts and str, and all_suffixes(), passed as input).
 Strings travel as lists of code points."""
 
 import re
@@ -12,7 +13,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import common  # noqa: E402
 
 from importlib.metadata import (EntryPoint, EntryPoints, FileHash, PathDistribution,  # noqa: E402
-                                Prepared, Distribution, Sectioned, Lookup)
+                                Prepared, Distribution, Sectioned, Lookup, PackagePath,
+                                _topmost, _get_toplevel_name)
+import importlib.machinery  # noqa: E402
 from importlib.metadata._collections import Pair  # noqa: E402
 
 ALPHA = list("aZz_.-:[]  \t\n\r#=@/,;!0") + ["\x1c", "\x85", " ", " ", "　",
@@ -76,7 +79,11 @@ def text_block(rng):
     return rng.choice(["\n", "\r\n", "\r", "\x85", " "]).join(lines) + rng.choice(["", "\n"])
 
 
-FNS = ["md_ep", "md_ep", "md_norm", "md_stem", "md_fh", "md_pair", "md_sp", "md_read", "md_reqs",
+SEGS = ["foo", "a", ".py", "x.pyc", "b.abi3.so", "c.so", "__init__.py", ".", "..", "",
+        "d.cpython-315-x86_64-linux-gnu.so", "e.pth", "f.dist-info", ".abi3t.so", "é.py", "g.abi3-x86_64-linux-gnu.so",
+        "h.PY", "so", ".so", "i.py.so", "j.tar.gz"]
+
+FNS = ["md_top", "md_ep", "md_ep", "md_norm", "md_stem", "md_fh", "md_pair", "md_sp", "md_read", "md_reqs",
        "md_eps", "md_split", "md_kw", "md_lookup", "md_qm"]
 
 
@@ -94,6 +101,12 @@ def gen_case(rng):
         t = rstr(rng, rng.randrange(0, 10))
     elif fn in ("md_sp", "md_read", "md_reqs", "md_eps"):
         t = text_block(rng)
+    elif fn == "md_top":
+        t = rng.choice(["", "", "", "/", "//", "./"]) + "/".join(rng.choice(SEGS) for _ in range(rng.randrange(0, 4)))
+        p = PackagePath(t)
+        c["parts"] = [cps(x) for x in p.parts]
+        c["s"] = cps(str(p))
+        c["sfx"] = [cps(x) for x in importlib.machinery.all_suffixes()]
     elif fn in ("md_split", "md_kw"):
         t = rstr(rng, rng.randrange(0, 12))
     else:
@@ -144,6 +157,11 @@ def run_python(c):
         if fn == "md_qm":
             return {"ok": cps(list(Distribution._convert_egg_info_reqs_to_simple_reqs(
                 [Pair(t, "")]))[0])}
+        if fn == "md_top":
+            p = PackagePath(t)
+            r = _get_toplevel_name(p)
+            tm = _topmost(p)
+            return {"ok": [cps(r), None if tm is None else cps(tm)]}
         if fn == "md_lookup":
             children = ["".join(map(chr, x)) for x in c["children"]]
 
