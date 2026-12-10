@@ -80,7 +80,7 @@ theorem specFromLoaderRules_proven : SpecFromLoaderRules := by
 section
 variable {α : Type} (O : Ops α)
 
-/-- `_is_initializing(module)`, `Lib/importlib/_bootstrap.py:1272-1273`:
+/-- `_is_initializing(module)`, `Lib/importlib/_bootstrap.py:1274-1275`:
 `getattr(getattr(module, '__spec__', None), '_initializing', False)`; the value is returned as
 is (any object, not a bool), only an `AttributeError` falls back to the default. -/
 def isInitializing (m : α) : PyE α := do
@@ -105,7 +105,7 @@ def cIsInitializing (m : α) : PyE Bool :=
 
 end
 
-/-- `_is_initializing(module)`, `Lib/importlib/_bootstrap.py:1272-1273`, for any module object
+/-- `_is_initializing(module)`, `Lib/importlib/_bootstrap.py:1274-1275`, for any module object
 and any attribute behaviour:
 * reading `module.__spec__` raising other than `AttributeError` propagates;
 * with `s` the `__spec__` (or `None` when absent), `s._initializing` is returned as is, whatever
