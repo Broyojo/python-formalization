@@ -369,6 +369,25 @@ def run (fn : String) (j : Json) : Except String Json := do
       ← getCps lcj "decimal_point"⟩
     let rnd ← roundingOf (← getStr j "rounding")
     return encPy toJson (pyFormatOut 127 (← getDec j "a") (← getCps j "spec") (← getBool j "caps") rnd lc)
+  | "fmtnum" =>
+    let lcj ← field j "lc"
+    let lc : Lconv := ⟨← getCps lcj "thousands_sep", ← (do (← field lcj "grouping").getArr?) >>= (·.toList.mapM (·.getInt?)),
+      ← getCps lcj "decimal_point"⟩
+    let tnone ← getBool j "tnone"
+    let neg ← getBool j "neg"
+    let ip ← getCps j "ip"
+    let fp ← getCps j "fp"
+    let exp ← getInt j "exp"
+    let specS ← getCps j "spec"
+    let r : Py (List Nat) := do
+      let spec ← parseSpec specS lc
+      formatNumber 127 neg ip fp exp (if tnone then { spec with type := none } else spec)
+    return encPy toJson r
+  | "its" =>
+    let g ← (do (← field j "grouping").getArr?) >>= (·.toList.mapM (·.getInt?))
+    let sep ← getCps j "sep"
+    let spec : FSpec := ⟨32, 62, 45, false, false, false, 0, sep, g, [46], none, [], none⟩
+    return encPy toJson (insertThousandsSep 127 (← getCps j "digits") spec (← getInt j "mw"))
   | "fmt_py" => return Json.mkObj [("ok", encOutcome (pyFormat (← getCps j "spec")))]
   | "fmt_c" =>
     let lib : LibMpdec := if (← getStr j "libmpdec") == "2" then .bundled251 else .system401

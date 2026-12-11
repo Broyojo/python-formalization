@@ -329,22 +329,31 @@ theorem plReduceExact_proven : PlReduceExact := by
 
 /-! ## `__repr__` -/
 
-/-- `Context.__repr__` (_pydecimal.py:4066-4077) for a context whose ints print (at most 4300
-digits), whose `rounding` is a mode name, and whose dicts hold signals only: the attributes in
-order and the names of the set flags and traps in the dicts' order. An int of more than 4300
-digits raises the int/str-limit `ValueError` (`%d`), `prec` first; a non-str rounding object whose
-`str()` raises raises that, after `prec`. -/
+/-- `f.__name__` for a key of a flags or traps dict: a signal's class name; `kn k` for any other
+key (the dicts are plain mutable dicts, so `c.flags[int] = 1` puts the class `int` there, whose
+`__name__` is `'int'`; most objects raise `AttributeError`). -/
+def keyNameOf (kn : SigKey → Py String) : SigKey → Py String
+  | .sig s => .ok s.name
+  | k => kn k
+
+/-- `Context.__repr__` (_pydecimal.py:4066-4077) for every context whose ints print (at most 4300
+digits) and whose rounding prints as `r`, and whatever its flags and traps dicts hold: the
+attributes in order, then `flags=[...]` and `traps=[...]` listing `__name__` of every key with a
+true value in the dict's order (`[f.__name__ for f, v in d.items() if v]`, read as a filter then
+a map), signals or not. An int of more than 4300 digits raises the int/str-limit `ValueError`
+(`%d`), `prec` first; a rounding object whose `str()` raises raises that, after `prec`; the
+failing names are `PlReprLimit`'s. -/
 def PlReprExact : Prop :=
-  ∀ (kn : SigKey → Py String) (h : Heap) (cid : Nat) (c : CtxCell) (fd td : SigDict),
-    h.ctxs cid = some c → h.dicts c.flags = keyed fd → h.dicts c.traps = keyed td →
-    c.roundingObj = none →
+  ∀ (kn : SigKey → Py String) (h : Heap) (cid : Nat) (c : CtxCell) (r : String) (fl tr : List String),
+    h.ctxs cid = some c → roundingText c = .ok r →
     numDigits c.prec.natAbs ≤ maxStrDigits → numDigits c.emin.natAbs ≤ maxStrDigits →
     numDigits c.emax.natAbs ≤ maxStrDigits → numDigits c.capitals.natAbs ≤ maxStrDigits →
     numDigits c.clamp.natAbs ≤ maxStrDigits →
+    ((h.dicts c.flags).filter (fun p => p.2.truth)).mapM (fun p => keyNameOf kn p.1) = .ok fl →
+    ((h.dicts c.traps).filter (fun p => p.2.truth)).mapM (fun p => keyNameOf kn p.1) = .ok tr →
     hRepr kn h cid = .ok
-      (s!"Context(prec={c.prec}, rounding={c.rounding.name}, Emin={c.emin}, Emax={c.emax}, capitals={c.capitals}, clamp={c.clamp}" ++ ", " ++ "flags=[" ++
-      ", ".intercalate ((fd.filter (·.2)).map (·.1.name)) ++ "]" ++ ", " ++ "traps=[" ++
-      ", ".intercalate ((td.filter (·.2)).map (·.1.name)) ++ "]" ++ ")")
+      (s!"Context(prec={c.prec}, rounding={r}, Emin={c.emin}, Emax={c.emax}, capitals={c.capitals}, clamp={c.clamp}" ++ ", " ++ "flags=[" ++
+      ", ".intercalate fl ++ "]" ++ ", " ++ "traps=[" ++ ", ".intercalate tr ++ "]" ++ ")")
 
 /-- The error side of `PlReprExact`, field by field in the format's order: `%d` of `prec`, then
 `str()` of the rounding object, then `%d` of `Emin`, `Emax`, `capitals`, `clamp` (each int past
@@ -381,12 +390,29 @@ theorem intercalate3 (a b c : String) : ", ".intercalate [a, b, c] = a ++ ", " +
 theorem pctD_ok (n : Int) (h : numDigits n.natAbs ≤ maxStrDigits) : pctD n = .ok (toString n) := by
   simp [pctD, strLimit, Nat.not_lt.2 h, bind, Except.bind, pure, Except.pure]
 
+/-- The list comprehension `[f.__name__ for f, v in d.items() if v]` read as filter-then-map. -/
+theorem setNamesH_eq_mapM (kn : SigKey → Py String) : ∀ d : List (SigKey × SigVal),
+    setNamesH kn d = (d.filter (fun p => p.2.truth)).mapM (fun p => keyNameOf kn p.1)
+  | [] => rfl
+  | (k, v) :: rest => by
+    have ih := setNamesH_eq_mapM kn rest
+    cases hv : v.truth
+    · simp [setNamesH, hv, ih]
+    · simp only [setNamesH, hv, if_true, List.filter_cons_of_pos, List.mapM_cons, ih]
+      cases k <;> rfl
+
 theorem plReprExact_proven : PlReprExact := by
-  intro kn h cid c fd td hc hf ht hr h1 h2 h3 h4 h5
+  intro kn h cid c r fl tr hc hr h1 h2 h3 h4 h5 hf ht
+  rw [← setNamesH_eq_mapM] at hf ht
   simp only [hRepr, Heap.ctx, hc, ok_bind, pctD_ok _ h1, pctD_ok _ h2, pctD_ok _ h3, pctD_ok _ h4,
-    pctD_ok _ h5, roundingText, hr, hf, ht, setNamesH_keyed, toString_string, intercalate3, pure,
-    Except.pure]
+    pctD_ok _ h5, hr, hf, ht, toString_string, intercalate3, pure, Except.pure]
   simp only [String.append_assoc]
+
+/-- Signal-only dicts (what `Context()` builds): the names of the set signals, in order. -/
+theorem plRepr_keyed (kn : SigKey → Py String) (fd : SigDict) :
+    (keyed fd |>.filter (fun p => p.2.truth)).mapM (fun p => keyNameOf kn p.1) =
+      .ok ((fd.filter (·.2)).map (·.1.name)) := by
+  rw [← setNamesH_eq_mapM]; exact setNamesH_keyed kn fd
 
 theorem pctD_err (n : Int) (h : maxStrDigits < numDigits n.natAbs) :
     pctD n = .error (.valueError limitToStrMsg) := by
@@ -576,13 +602,16 @@ key outside the eight attribute names raises `TypeError("'<key>' is an invalid k
 for this function")` when reached, after the keys before it were assigned; each other key goes
 through `Context.__setattr__`, so `None` is refused like any other non-int
 (`localcontext(prec=None)` raises `TypeError('prec must be an integer')`). When the call raises
-after `getcontext()` ran, the state `getcontext()` left stays: with no current context, the new
+after `getcontext()` ran, the state `getcontext()` left stays (when `getcontext()` itself
+raises, e.g. `Context()` refusing a `DefaultContext.traps` holding a non-signal key, the heap is
+the one before the call: no current context is set): with no current context, the new
 `Context()` it made is current afterwards (`localcontext(foo=1)` raises and still sets it). -/
 def PlLocalcontextExact : Prop :=
   ∀ (h : Heap) (kw : List (String × HArg)),
     (∀ ctx r, hLocalcontext h ctx kw = .ok r ↔ hLocalcontextSt h ctx kw = .ok r) ∧
     (∀ o h1, hGetcontext h = .ok (o, h1) → h1.var = some o ∧
       ∀ e, hLocalcontext h1 (some o) kw = .error e → hLocalcontextSt h none kw = .error (e, h1)) ∧
+    (∀ e, hGetcontext h = .error e → hLocalcontextSt h none kw = .error (e, h)) ∧
     (∀ c e, hLocalcontext h (some c) kw = .error e → hLocalcontextSt h (some c) kw = .error (e, h)) ∧
     (∀ o, h.var = some o → hLocalcontext h none kw = hLocalcontext h (some o) kw) ∧
     (h.var = none → hLocalcontext h none kw = (do
@@ -627,7 +656,8 @@ theorem hGetcontext_var {h h1 : Heap} {o : Nat} (hg : hGetcontext h = .ok (o, h1
 
 theorem plLocalcontextExact_proven : PlLocalcontextExact := by
   intro h kw
-  refine ⟨fun ctx r => ?_, fun o h1 hg => ⟨hGetcontext_var hg, fun e he => ?_⟩, fun c e he => ?_,
+  refine ⟨fun ctx r => ?_, fun o h1 hg => ⟨hGetcontext_var hg, fun e he => ?_⟩,
+    fun e he => by simp [hLocalcontextSt, he], fun c e he => ?_,
     fun o ho => ?_, fun ho => ?_, fun cid c dcc hc hv hb hdc => ?_, fun n key v rest => ?_,
     fun n c name v hc hn => ?_, fun n c hc => ?_⟩
   · unfold hLocalcontext

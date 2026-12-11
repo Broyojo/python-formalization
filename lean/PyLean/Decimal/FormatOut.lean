@@ -258,6 +258,11 @@ def fmtExp (echar : Nat) (exp : Int) : Py (List Nat) := do
   strLimit exp.natAbs
   return echar :: (fmtSigned exp).map Char.toNat
 
+/-- `exp != 0 or spec['type'] in 'eE'` (:6469): `or` short-circuits, so the `in` (which raises
+for a type of None) runs only when `exp == 0`. -/
+def expOrE (exp : Int) (t : Option Nat) : Py Bool :=
+  if exp ≠ 0 then .ok true else typeIn t "eE"
+
 /-- `_format_number(is_negative, intpart, fracpart, exp, spec)`, :6441-6481. -/
 def formatNumber (charMax : Int) (neg : Bool) (intpart fracpart : List Nat) (exp : Int)
     (spec : FSpec) : Py (List Nat) := do
@@ -265,8 +270,8 @@ def formatNumber (charMax : Int) (neg : Bool) (intpart fracpart : List Nat) (exp
   let fracpart := if fracpart ≠ [] ∧ spec.fracSep ≠ [] then
       spec.fracSep.intercalate (chunks3 fracpart) else fracpart
   let fracpart := if fracpart ≠ [] ∨ spec.alt then spec.decimalPoint ++ fracpart else fracpart
-  let isE ← typeIn spec.type "eE"
-  let fracpart ← if exp ≠ 0 ∨ isE then do
+  let hasExp ← expOrE exp spec.type
+  let fracpart ← if hasExp then do
       let echar ← match spec.type with
         | some t =>
           if t = cp 'E' ∨ t = cp 'G' then pure (cp 'E')

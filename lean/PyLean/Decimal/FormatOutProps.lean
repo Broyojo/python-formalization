@@ -187,13 +187,42 @@ theorem length_flatten_reverse_ge (gs : List (List Nat)) (h : gs ≠ []) :
   conv => rhs; rw [← e]
   simp
 
+/-- The sum of the first `k` grouping elements, each plus `w` (`w = 0`: the digits they cut;
+`w = len(sep)`: the width they cover with a separator after each). -/
+def GroupIter.prefSum (it : GroupIter) (w : Int) : Nat → Int
+  | 0 => 0
+  | k + 1 => it.prefSum w k + ((it.nth k).getD 0 + w)
+
+/-- The loop reaches grouping element `k`: the elements before it are positive, and the groups
+they cut (each of its full length, with a separator after it) leave digits or width over, so the
+`break` at :6424 has not been taken. -/
+def Reaches (sep : List Nat) (it : GroupIter) (ds : List Nat) (mw : Int) (k : Nat) : Prop :=
+  (∀ j < k, ∃ Lj, it.nth j = some Lj ∧ 0 < Lj) ∧
+  (k = 0 ∨ ¬ ((ds.length : Int) ≤ it.prefSum 0 k ∧ mw - it.prefSum sep.length k + sep.length ≤ 0))
+
+theorem prefSum_succ_of_next {it it' : GroupIter} {l : Int} (h : it.next = some (l, it')) (w : Int) :
+    ∀ k, it.prefSum w (k + 1) = (l + w) + it'.prefSum w k
+  | 0 => by simp [GroupIter.prefSum, nth_zero_of_next h]
+  | k + 1 => by
+    rw [GroupIter.prefSum, prefSum_succ_of_next h w k, GroupIter.prefSum, nth_succ_of_next h]
+    omega
+
+theorem prefSum_nonneg (it : GroupIter) (w : Int) (hw : 0 ≤ w) :
+    ∀ k, (∀ j < k, ∃ Lj, it.nth j = some Lj ∧ 0 < Lj) → 0 ≤ it.prefSum w k
+  | 0, _ => by simp [GroupIter.prefSum]
+  | k + 1, h => by
+    have := prefSum_nonneg it w hw k (fun j hj => h j (by omega))
+    obtain ⟨Lj, h1, h2⟩ := h k (by omega)
+    simp only [GroupIter.prefSum, h1, Option.getD_some]; omega
+
 /-- The loop of `_insert_thousands_sep` with enough fuel either raises the positive-length
 `ValueError`, having reached a non-positive grouping element, or returns groups meeting
 `LoopSpec`. -/
 theorem itsLoop_spec (sep : List Nat) : ∀ (fuel : Nat) (it : GroupIter) (ds : List Nat) (mw : Int)
     (acc : List (List Nat)), ds.length + mw.toNat + 1 ≤ fuel →
     (∃ gs, itsLoop sep fuel it ds mw acc = .ok (acc ++ gs) ∧ LoopSpec sep it ds mw gs) ∨
-    (itsLoop sep fuel it ds mw acc = .error groupLenErr ∧ ∃ k L, it.nth k = some L ∧ L ≤ 0) := by
+    (itsLoop sep fuel it ds mw acc = .error groupLenErr ∧
+      ∃ k L, it.nth k = some L ∧ L ≤ 0 ∧ Reaches sep it ds mw k) := by
   intro fuel
   induction fuel with
   | zero => intro it ds mw acc h; omega
@@ -222,7 +251,7 @@ theorem itsLoop_spec (sep : List Nat) : ∀ (fuel : Nat) (it : GroupIter) (ds : 
     · simp only [itsLoop, hn]
       by_cases hl : l ≤ 0
       · right
-        refine ⟨by simp [hl]; rfl, 0, l, nth_zero_of_next hn, hl⟩
+        refine ⟨by simp [hl]; rfl, 0, l, nth_zero_of_next hn, hl, fun j hj => by omega, Or.inl rfl⟩
       rw [if_neg hl]
       obtain ⟨L, hLdef⟩ : ∃ L : Int, min (max (max (ds.length : Int) mw) 1) l = L := ⟨_, rfl⟩
       rw [hLdef]
@@ -262,7 +291,7 @@ theorem itsLoop_spec (sep : List Nat) : ∀ (fuel : Nat) (it : GroupIter) (ds : 
             have : 0 < mw - L := by
               apply Classical.byContradiction; intro hh; exact hstop ⟨by assumption, by omega⟩
             omega
-        rcases ih it' _ _ (acc ++ [padGroup ds L.toNat]) hmeas with ⟨gs', hr, z', last', hne', hlast', hfl', hii', hl1', hl2', hiv', hv'⟩ | ⟨hr, k, L', hk, hk0⟩
+        rcases ih it' _ _ (acc ++ [padGroup ds L.toNat]) hmeas with ⟨gs', hr, z', last', hne', hlast', hfl', hii', hl1', hl2', hiv', hv'⟩ | ⟨hr, k, L', hk, hk0, hreach⟩
         · left
           refine ⟨padGroup ds L.toNat :: gs', by rw [hr]; simp, z' + (L.toNat - ds.length), last',
             by simp, ?_, ?_, ?_, hl1', ?_, ?_, ?_⟩
@@ -332,13 +361,42 @@ theorem itsLoop_spec (sep : List Nat) : ∀ (fuel : Nat) (it : GroupIter) (ds : 
               rw [hfl', hz0, hds, hlast'] at this
               simp only [List.replicate_zero, List.nil_append, List.length_nil] at this; omega
         · right
-          exact ⟨hr, k + 1, L', by rw [nth_succ_of_next hn]; exact hk, hk0⟩
+          obtain ⟨hpos', hreach'⟩ := hreach
+          have hLl : L = l := by
+            apply Classical.byContradiction; intro hne
+            have : L = max (max (ds.length : Int) mw) 1 := by omega
+            apply hstop
+            refine ⟨?_, by omega⟩
+            simp; omega
+          refine ⟨hr, k + 1, L', by rw [nth_succ_of_next hn]; exact hk, hk0, ?_, Or.inr ?_⟩
+          · intro j hj
+            cases j with
+            | zero => exact ⟨l, nth_zero_of_next hn, by omega⟩
+            | succ j => rw [nth_succ_of_next hn]; exact hpos' j (by omega)
+          · rw [prefSum_succ_of_next hn, prefSum_succ_of_next hn]
+            have hS := prefSum_nonneg it' 0 (by omega) k hpos'
+            have hds : ((ds.take (ds.length - L.toNat)).length : Int) =
+                ((ds.length - L.toNat : Nat) : Int) := by
+              rw [hlen']
+            rcases hreach' with h0 | h0
+            · subst h0
+              simp only [GroupIter.prefSum]
+              intro ⟨h1, h2⟩
+              apply hstop
+              refine ⟨?_, by omega⟩
+              simp; omega
+            · intro ⟨h1, h2⟩
+              apply h0
+              refine ⟨?_, by omega⟩
+              rw [hds]; omega
 
 /-- For every grouping, separator, digit string and `min_width`: a grouping `_group_lengths`
 refuses raises its error; otherwise `_insert_thousands_sep` either joins with the separator
 groups meeting `LoopSpec` (the docstring's promises: the digits zero-padded as little as
 needed to reach `min_width`, every group but the leftmost of its grouping length, no
-separator in front), or, having reached a grouping element `<= 0`, raises
+separator in front), or, having reached a grouping element `<= 0` (`Reaches`: every element
+before it positive and the groups they cut leaving digits or width over, so an element after the
+`break` is never looked at: digits '12' under [3, 0, 0] give '12'), raises
 `ValueError('group length should be positive')`. It never runs out of loop fuel. -/
 def InsertThousandsSepExact : Prop :=
   ∀ (cm : Int) (digits : List Nat) (spec : FSpec) (mw : Int),
@@ -347,7 +405,8 @@ def InsertThousandsSepExact : Prop :=
     | .ok it =>
       (∃ gs, insertThousandsSep cm digits spec mw = .ok (spec.thousandsSep.intercalate gs.reverse) ∧
         LoopSpec spec.thousandsSep it digits mw gs) ∨
-      (insertThousandsSep cm digits spec mw = .error groupLenErr ∧ ∃ k L, it.nth k = some L ∧ L ≤ 0)
+      (insertThousandsSep cm digits spec mw = .error groupLenErr ∧
+        ∃ k L, it.nth k = some L ∧ L ≤ 0 ∧ Reaches spec.thousandsSep it digits mw k)
 
 theorem insertThousandsSepExact_proven : InsertThousandsSepExact := by
   intro cm digits spec mw
@@ -399,8 +458,9 @@ by the fractional separator (`chunks3_facts`); the decimal point when there is a
 for a nonzero exponent or type `e`/`E`, the exponent letter (`E` for `E`/`G`, `e` for `e`/`g`)
 and the signed exponent; `%` for type `%`; the integer digits through `_insert_thousands_sep`
 with, under the `0` flag, the width left after the sign and the rest; and the alignment of
-`_format_align`. The failures, in source order: a type of `None` raises the `in` `TypeError`; an
-exponent part for any other type (`f`, `F`, `%`) raises `KeyError`; an exponent of more than 4300
+`_format_align`. The failures, in source order: a type of `None` raises, with exponent 0, the `in`
+`TypeError` (`exp != 0 or ...` short-circuits, so a nonzero exponent skips the `in`) and,
+with a nonzero exponent, `KeyError(None)` from the exponent-letter dict; an exponent part for any other type (`f`, `F`, `%`) raises `KeyError`; an exponent of more than 4300
 digits raises the int/str-limit `ValueError`. -/
 def FormatNumberExact : Prop :=
   ∀ (cm : Int) (neg : Bool) (ip fp : List Nat) (exp : Int) (spec : FSpec),
@@ -415,7 +475,9 @@ def FormatNumberExact : Prop :=
     formatSign neg spec = sign ∧
     formatNumber cm neg ip fp exp spec =
       match spec.type with
-      | none => .error (.typeError "'in <string>' requires string as left operand, not NoneType")
+      | none =>
+        if exp = 0 then .error (.typeError "'in <string>' requires string as left operand, not NoneType")
+        else .error (.keyError "None")
       | some t =>
         if exp ≠ 0 ∨ t = cp 'e' ∨ t = cp 'E' then
           if t = cp 'E' ∨ t = cp 'G' ∨ t = cp 'e' ∨ t = cp 'g' then
@@ -443,17 +505,24 @@ theorem formatNumberExact_proven : FormatNumberExact := by
   unfold formatNumber
   rw [formatSign_doc]
   rcases ht : spec.type with _ | t
-  · simp [typeIn, bind, Except.bind]
-  · have hE : (typeIn (some t) "eE") = .ok (decide (t = cp 'e' ∨ t = cp 'E')) := by
+  · by_cases h0 : exp = 0
+    · simp [expOrE, typeIn, bind, Except.bind, h0]
+    · simp [expOrE, typeIn, bind, Except.bind, h0, pure, Except.pure]; rfl
+  · have hE0 : (typeIn (some t) "eE") = .ok (decide (t = cp 'e' ∨ t = cp 'E')) := by
       simp only [typeIn, eE_toList, List.any_cons, List.any_nil, Bool.or_false]
       by_cases h1 : t = cp 'e'
       · subst h1; decide
       · by_cases h2 : t = cp 'E'
         · subst h2; decide
         · simp [h1, h2, beq_iff_eq, Ne.symm h1, Ne.symm h2]
+    have hE : expOrE exp (some t) =
+        .ok (decide (exp ≠ 0 ∨ t = cp 'e' ∨ t = cp 'E')) := by
+      by_cases h0 : exp = 0
+      · simp [expOrE, h0, hE0]
+      · simp [expOrE, h0]
     simp only [hE, bind, Except.bind]
     by_cases hx : exp ≠ 0 ∨ t = cp 'e' ∨ t = cp 'E'
-    · have hx' : (exp ≠ 0 ∨ decide (t = cp 'e' ∨ t = cp 'E') = true) := by simpa using hx
+    · have hx' : decide (exp ≠ 0 ∨ t = cp 'e' ∨ t = cp 'E') = true := by simpa using hx
       rw [if_pos hx', if_pos hx]
       by_cases hk1 : t = cp 'E' ∨ t = cp 'G'
       · have hk : t = cp 'E' ∨ t = cp 'G' ∨ t = cp 'e' ∨ t = cp 'g' := by omega
@@ -471,7 +540,7 @@ theorem formatNumberExact_proven : FormatNumberExact := by
               bind, Except.bind]; (try rw [ht]); (try rw [if_neg hk1])
         · have hk : ¬ (t = cp 'E' ∨ t = cp 'G' ∨ t = cp 'e' ∨ t = cp 'g') := by omega
           rw [if_neg hk, if_neg hk1, if_neg hk2]; rfl
-    · have hx' : ¬ (exp ≠ 0 ∨ decide (t = cp 'e' ∨ t = cp 'E') = true) := by simpa using hx
+    · have hx' : ¬ decide (exp ≠ 0 ∨ t = cp 'e' ∨ t = cp 'E') = true := by simpa using hx
       rw [if_neg hx', if_neg hx]
       (try rw [ht]); rfl
 

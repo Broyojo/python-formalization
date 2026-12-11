@@ -36,6 +36,32 @@ theorem roundSpec_cases (m : Rounding) (neg : Bool) (q r b : Nat) :
     roundSpec m neg q r b = q ∨ roundSpec m neg q r b = q + 1 := by
   cases m <;> simp only [roundSpec] <;> (try split) <;> simp
 
+/-- The message `str(int(coeff)+1)` raises for a `D`-digit prefix `q` whose successor has more than
+4300 digits: `int()` of the `D`-character string first (`limitToIntMsg D` for `D > 4300`), else
+`str()` of the sum. -/
+def incrErrMsg (D : Nat) : String := if maxStrDigits < D then limitToIntMsg D else limitToStrMsg
+
+theorem incr_err_exact (q D : Nat) (hD : numDigits q = D)
+    (h : maxStrDigits < numDigits (q + 1)) : incr q D = .error (.valueError (incrErrMsg D)) := by
+  have hD1 : 1 ≤ D := by rw [← hD]; exact numDigits_pos q
+  unfold incr incrErrMsg
+  by_cases hl : maxStrDigits < D
+  · simp [intLimit, hl, show max D 1 = D by omega, bind, Except.bind]
+  · simp [intLimit, strLimit, show max D 1 = D by omega, hl, show maxStrDigits < numDigits (q + 1) from h,
+      bind, Except.bind]
+
+/-- `rescale` with a nonnegative digit count: the prefix has `numDigits c + e - x` digits. -/
+theorem rescale_shape_D (m : Rounding) (neg : Bool) (c : Nat) (e x : Int) (hc : c ≠ 0) (hx : e < x)
+    (hd : 0 ≤ (numDigits c : Int) + e - x) :
+    rescale (.fin neg c e) x m =
+      (if roundDir m neg (c / 10 ^ (x - e).toNat) (c % 10 ^ (x - e).toNat) (5 * 10 ^ ((x - e).toNat - 1)) = 1
+       then (do let v ← incr (c / 10 ^ (x - e).toNat) ((numDigits c : Int) + e - x).toNat; pure (Dec.fin neg v x))
+       else pure (Dec.fin neg (c / 10 ^ (x - e).toNat) x)) := by
+  have hdg : numDigits c - ((numDigits c : Int) + e - x).toNat = (x - e).toNat := by omega
+  unfold rescale
+  simp only [hc, ↓reduceIte, show ¬(e ≥ x) by omega, show ¬ ((numDigits c : Int) + e - x < 0) by omega,
+    roundKeep, hdg]
+
 /-- For every value, `places` and rounding mode: `places <= 0` raises
 `ValueError('argument should be at least 1 in _round')`; an infinity, NaN or zero comes back
 unchanged; a nonzero `c·10^e` with at most `places` digits is padded with zeros to exactly
@@ -43,7 +69,8 @@ unchanged; a nonzero `c·10^e` with at most `places` digits is padded with zeros
 prescribes (`roundSpec` on the dropped digits), giving `r` digits at the exponent that leaves
 `places` digits, except that a carry to `10**places` is written as `10**(places-1)` one exponent
 higher (so the result always has exactly `places` digits), and the int/str-limit `ValueError`
-when the incremented coefficient has more than 4300 digits. -/
+when the incremented coefficient has more than 4300 digits: `int()` of the `places`-digit prefix
+string raises first when `places > 4300` (`limitToIntMsg places`), else `str()` of the sum. -/
 def RoundSigExact : Prop :=
   ∀ (d : Dec) (places : Int) (m : Rounding),
     (places ≤ 0 → roundSig d places m = .error (.valueError "argument should be at least 1 in _round")) ∧
@@ -58,7 +85,8 @@ def RoundSigExact : Prop :=
         ((r = q ∨ numDigits r ≤ maxStrDigits) →
           roundSig d places m = .ok (if r = 10 ^ places.toNat then
             .fin neg (10 ^ (places.toNat - 1)) (x + 1) else .fin neg r x)) ∧
-        (r ≠ q → maxStrDigits < numDigits r → ∃ msg, roundSig d places m = .error (.valueError msg))))
+        (r ≠ q → maxStrDigits < numDigits r →
+          roundSig d places m = .error (.valueError (incrErrMsg places.toNat)))))
 
 theorem numDigits_pow10 (P : Nat) : numDigits (10 ^ P) = P + 1 :=
   numDigits_eq_of (by omega) (by simp) (Nat.pow_lt_pow_right (by decide) (by omega))
@@ -104,8 +132,8 @@ theorem roundSigExact_proven : RoundSigExact := by
       have hpl : 1 ≤ places.toNat := by omega
       obtain ⟨hq1, hq2⟩ := div_pow_bounds hpl hc hK
       have hq : numDigits (c / 10 ^ (x - e).toNat) = places.toNat := numDigits_eq_of hpl hq1 hq2
-      generalize (x - e).toNat = Kg at *
-      generalize c / 10 ^ Kg = qg at *
+      generalize hKg : (x - e).toNat = Kg at *
+      generalize hqg : c / 10 ^ Kg = qg at *
       generalize hrg : roundSpec m neg qg (c % 10 ^ Kg) (10 ^ Kg) = rg at *
       refine ⟨fun h => ?_, fun h1 h2 => ?_⟩
       · have h1 := hok h
@@ -140,9 +168,20 @@ theorem roundSigExact_proven : RoundSigExact := by
             have ha : (Dec.fin neg rg x).adjusted = adjustedD c e := by
               simp only [Dec.adjusted, adjustedD, hrd]; simp only [x, adjustedD]; omega
             simp [ha, hcar, pure, Except.pure]
-      · obtain ⟨msg, hm⟩ := herr h1 h2
-        refine ⟨msg, ?_⟩
+      · have hsh := rescale_shape_D m neg c e x hc hx (by simp only [x, adjustedD]; omega)
+        rw [hKg, hqg] at hsh
+        rw [show ((numDigits c : Int) + e - x).toNat = places.toNat by simp only [x, adjustedD]; omega] at hsh
+        have hkp : 1 ≤ Kg := by omega
+        have hsp := (roundDir_spec m neg qg (c % 10 ^ Kg) (5 * 10 ^ (Kg - 1)) (by
+          have := Nat.mod_lt c (Nat.pow_pos (n := Kg) (by decide : 0 < 10))
+          rw [← pow_ten_eq_two_half hkp]; exact this)).1
+        rw [← pow_ten_eq_two_half hkp, hrg] at hsp
+        have hd1 : roundDir m neg qg (c % 10 ^ Kg) (5 * 10 ^ (Kg - 1)) = 1 := by
+          apply Classical.byContradiction; intro hne
+          rw [if_neg hne] at hsp; exact h1 hsp.symm
+        rw [if_pos hd1] at hsp
+        rw [if_pos hd1, incr_err_exact qg places.toNat hq (by rw [← hsp] at h2; exact h2)] at hsh
         simp only [roundSig, hn, ↓reduceIte, hc, hadj, bind, Except.bind]
-        rw [show adjustedD c e + 1 - places = x from rfl, hm]
+        rw [show adjustedD c e + 1 - places = x from rfl, hsh]; rfl
 
 end PyLean.Decimal

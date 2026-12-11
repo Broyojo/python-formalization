@@ -187,13 +187,16 @@ abbrev ClsId := Nat
 def decimalCls : ClsId := 0
 
 /-- What the methods below see of `self`: its value (the slots the body reads directly), its
-class `type(self)`, and what `str(self)` and `float(self)` give, which go through `type(self)`
-and so run a subclass's `__str__` or `__float__`. -/
+class `type(self)`, and what `str(self)`, `float(self)`, `self._isnan()` and `self.is_snan()` give
+(the last two with their truth value taken), which go through `type(self)` and so run a
+subclass's override; by default `Decimal`'s own `_isnan` and `is_snan` on `d`. -/
 structure DecSelf where
   d : Dec
   cls : ClsId
   str : Py (List Char)
   float : Py F64
+  isnan : Py Bool := .ok (match d with | .nan .. => true | _ => false)
+  isSnan : Py Bool := .ok (match d with | .nan _ true _ => true | _ => false)
 
 /-! ## `__reduce__`, `__copy__`, `__deepcopy__` -/
 
@@ -220,15 +223,15 @@ def decCopy {α : Type} (call : List Char → Py α) (s : DecSelf) : Py (CopyRes
 /-- The code points of a str. -/
 def cps (s : List Char) : List Nat := s.map Char.toNat
 
-/-- `Decimal.__float__`, _pydecimal.py:1662-1670: a signaling NaN raises; a quiet NaN goes
-through `float("nan")` or `float("-nan")`, anything else through `float(str(self))`
-(`PyFloat_FromString`, Objects/floatobject.c:179-227), `str` dispatching on `type(self)`. -/
-def decFloat (s : DecSelf) : Py F64 :=
-  match s.d with
-  | .nan neg sig _ =>
-    if sig then .error (.valueError "Cannot convert signaling NaN to float")
-    else PyFloat_FromString (.str (cps (if neg then "-nan".toList else "nan".toList)))
-  | _ => do PyFloat_FromString (.str (cps (← s.str)))
+/-- `Decimal.__float__`, _pydecimal.py:1662-1670: `if self._isnan():` then `if self.is_snan():`
+raise, else `float("-nan" if self._sign else "nan")`; otherwise `float(str(self))`
+(`PyFloat_FromString`, Objects/floatobject.c:179-227). `_isnan`, `is_snan` and `str` dispatch on
+`type(self)`; `_sign` is the slot. -/
+def decFloat (s : DecSelf) : Py F64 := do
+  if ← s.isnan then
+    if ← s.isSnan then .error (.valueError "Cannot convert signaling NaN to float")
+    else PyFloat_FromString (.str (cps (if s.d.neg then "-nan".toList else "nan".toList)))
+  else PyFloat_FromString (.str (cps (← s.str)))
 
 /-- `Decimal.__complex__`, _pydecimal.py:1698-1699: `complex(float(self))`, `float` dispatching
 on `type(self)`; `complex` of a float has imaginary part `+0.0`. -/
@@ -266,40 +269,54 @@ theorem decCopyExact_proven : DecCopyExact := by
   · simp only [decReduce, exactSelf]
     cases pyStr d <;> rfl
 
-/-- `float(d)`, for every `self` and whatever its type's `__str__` does: a signaling NaN raises
-`ValueError('Cannot convert signaling NaN to float')`; a quiet NaN is the quiet NaN with d's sign
-(`__str__` not called); otherwise `float(s)` of the string `str(self)` gives, or that call's
-error. For an exact `Decimal`, an infinity is the float infinity with its sign. `complex(d)` is
-`complex(float(self), 0.0)` with `float(self)` through `type(self)` (an exact `Decimal`'s being
-the `__float__` above), raising what that raises. -/
+/-- `float(d)`, for every `self` and whatever its type's `_isnan`, `is_snan` and `__str__` do, in
+source order: an error from `self._isnan()` (or its truth value) propagates; when it is true,
+an error from `self.is_snan()` propagates, a true one raises
+`ValueError('Cannot convert signaling NaN to float')`, and a false one gives the quiet NaN with
+the sign slot's sign (`__str__` not called), even for an sNaN value: a subclass whose `is_snan`
+returns False converts `Decimal('sNaN')` to `nan`; when `_isnan()` is false, `float(s)` of the
+string `str(self)` gives, or that call's error. For an exact `Decimal`: an sNaN raises, a quiet
+NaN is the signed quiet NaN, an infinity the float infinity with its sign. `complex(d)` is
+`complex(float(self), 0.0)` with `float(self)` through `type(self)`, raising what that raises. -/
 def DecFloatExact : Prop :=
-  (∀ (s : DecSelf) neg p, s.d = .nan neg true p → decFloat s = .error (.valueError "Cannot convert signaling NaN to float")) ∧
-  (∀ (s : DecSelf) neg p, s.d = .nan neg false p → decFloat s = .ok (if neg then F64.qnan.neg else F64.qnan)) ∧
-  (∀ (s : DecSelf), (∀ neg sig p, s.d ≠ .nan neg sig p) →
+  (∀ (s : DecSelf) e, s.isnan = .error e → decFloat s = .error e) ∧
+  (∀ (s : DecSelf) e, s.isnan = .ok true → s.isSnan = .error e → decFloat s = .error e) ∧
+  (∀ (s : DecSelf), s.isnan = .ok true → s.isSnan = .ok true →
+    decFloat s = .error (.valueError "Cannot convert signaling NaN to float")) ∧
+  (∀ (s : DecSelf), s.isnan = .ok true → s.isSnan = .ok false →
+    decFloat s = .ok (if s.d.neg then F64.qnan.neg else F64.qnan)) ∧
+  (∀ (s : DecSelf), s.isnan = .ok false →
     (∀ t, s.str = .ok t → decFloat s = PyFloat_FromString (.str (cps t))) ∧
     (∀ x, s.str = .error x → decFloat s = .error x)) ∧
+  (∀ neg p, decFloat (exactSelf (.nan neg true p)) =
+    .error (.valueError "Cannot convert signaling NaN to float")) ∧
+  (∀ neg p, decFloat (exactSelf (.nan neg false p)) = .ok (if neg then F64.qnan.neg else F64.qnan)) ∧
   (∀ neg, decFloat (exactSelf (.inf neg)) = .ok (F64.inf neg)) ∧
   (∀ s : DecSelf, decComplex s = s.float.map (fun x => (x, F64.zero false))) ∧
   (∀ d, (exactSelf d).float = decFloat (exactSelf d))
 
+theorem decFloat_qnan (s : DecSelf) (h1 : s.isnan = .ok true) (h2 : s.isSnan = .ok false) :
+    decFloat s = .ok (if s.d.neg then F64.qnan.neg else F64.qnan) := by
+  have hinf := fromStringInfNan_proven
+  simp only [decFloat, h1, h2, bind, Except.bind, if_true, Bool.false_eq_true, if_false]
+  cases s.d.neg
+  · have := (hinf [] [] [] lowerNan (by simp) (by simp) (by simp) (by decide)).2.1
+    simpa [cps, lowerNan, toLower] using this
+  · have := (hinf [] [] [45] lowerNan (by simp) (by simp) (by simp) (by decide)).2.1
+    simpa [cps, lowerNan, toLower] using this
+
 theorem decFloatExact_proven : DecFloatExact := by
   have hinf := fromStringInfNan_proven
-  refine ⟨fun s neg p hs => ?_, fun s neg p hs => ?_, fun s hs => ⟨fun t ht => ?_, fun x hx => ?_⟩,
+  refine ⟨fun s e h => ?_, fun s e h1 h2 => ?_, fun s h1 h2 => ?_, fun s h1 h2 => decFloat_qnan s h1 h2,
+    fun s h => ⟨fun t ht => ?_, fun x hx => ?_⟩, fun neg p => ?_, fun neg p => ?_,
     fun neg => ?_, fun s => ?_, fun d => rfl⟩
-  · simp [decFloat, hs]
-  · cases neg
-    · have := (hinf [] [] [] lowerNan (by simp) (by simp) (by simp) (by decide)).2.1
-      simpa [decFloat, hs, cps, lowerNan, toLower] using this
-    · have := (hinf [] [] [45] lowerNan (by simp) (by simp) (by simp) (by decide)).2.1
-      simpa [decFloat, hs, cps, lowerNan, toLower] using this
-  · unfold decFloat
-    split
-    · rename_i h; exact absurd h (hs _ _ _)
-    · simp [ht, bind, Except.bind]
-  · unfold decFloat
-    split
-    · rename_i h; exact absurd h (hs _ _ _)
-    · simp [hx, bind, Except.bind]
+  · simp [decFloat, h, bind, Except.bind]
+  · simp [decFloat, h1, h2, bind, Except.bind]
+  · simp [decFloat, h1, h2, bind, Except.bind]
+  · simp [decFloat, h, ht, bind, Except.bind]
+  · simp [decFloat, h, hx, bind, Except.bind]
+  · simp [decFloat, exactSelf, bind, Except.bind]
+  · exact decFloat_qnan (exactSelf (.nan neg false p)) rfl rfl
   · cases neg
     · have := (hinf [] [] [] [73, 110, 102, 105, 110, 105, 116, 121] (by simp) (by simp) (by simp) (by decide)).2.1
       simpa [decFloat, exactSelf, pyStr, pyStrObj, Dec.toPyObj, cps, lowerNan, pure, Except.pure, bind, Except.bind] using this

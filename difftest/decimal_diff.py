@@ -1111,6 +1111,48 @@ def run_fmtout(case):
     return cps(d.__format__("".join(map(chr, case["spec"])), ctx, lc))
 
 
+def gen_lc(rng):
+    return {"thousands_sep": cps(rng.choice(LC_SEPS)), "grouping": rng.choice(LC_GROUPINGS),
+            "decimal_point": cps(rng.choice([".", ",", "::", "٫", ""]))}
+
+
+def lc_of(case):
+    return {"thousands_sep": "".join(map(chr, case["lc"]["thousands_sep"])), "grouping": case["lc"]["grouping"],
+            "decimal_point": "".join(map(chr, case["lc"]["decimal_point"]))}
+
+
+def gen_fmtnum(rng):
+    # _format_number on its own: the spec a valid specifier parses to, its type optionally None
+    ip = rng.choice(["0", "1", "12", "1234", "1234567", "".join(rng.choice("0123456789") for _ in range(rng.randint(1, 12)))])
+    fp = rng.choice(["", "", "5", "123", "1234", "0000000"])
+    exp = rng.choice([0, 0, 1, -1, -2, 7, -30, rng.randint(-500, 500)])
+    return {"mod": "decimal", "fn": "fmtnum", "spec": cps(gen_fmt_spec(rng)), "lc": gen_lc(rng),
+            "tnone": rng.random() < 0.3, "neg": rng.random() < 0.5, "ip": cps(ip), "fp": cps(fp), "exp": exp}
+
+
+def run_fmtnum(case):
+    spec = P._parse_format_specifier("".join(map(chr, case["spec"])), lc_of(case))
+    if case["tnone"]:
+        spec["type"] = None
+    return cps(P._format_number(case["neg"], "".join(map(chr, case["ip"])), "".join(map(chr, case["fp"])),
+                                case["exp"], spec))
+
+
+ITS_GROUPINGS = [[3, 0, 0], [3, -1, 127], [2, 0], [1, 2, 127], [0], [], [3, 0], [-1], [2, 2, 0, 0],
+                 [1, 0, 5], [3, 127], [4, -2, 0], [127]]
+
+
+def gen_its(rng):
+    digits = "".join(rng.choice("0123456789") for _ in range(rng.randint(0, 10)))
+    return {"mod": "decimal", "fn": "its", "digits": cps(digits), "sep": cps(rng.choice(["", ",", "..", "abc"])),
+            "grouping": rng.choice(ITS_GROUPINGS), "mw": rng.randint(-3, 14)}
+
+
+def run_its(case):
+    spec = {"thousands_sep": "".join(map(chr, case["sep"])), "grouping": case["grouping"]}
+    return cps(P._insert_thousands_sep("".join(map(chr, case["digits"])), spec, case["mw"]))
+
+
 def gen_rsig(rng):
     return {"mod": "decimal", "fn": "rsig", "a": gen_dec(rng, special=0.1), "places": rng.randint(-2, 40),
             "rounding": rng.choice(ROUNDINGS)}
@@ -1118,7 +1160,8 @@ def gen_rsig(rng):
 
 def gen_case1(rng):
     if ONLY == "fmtout":
-        return gen_fmtout(rng) if rng.random() < 0.85 else gen_rsig(rng)
+        r = rng.random()
+        return gen_fmtout(rng) if r < 0.6 else gen_rsig(rng) if r < 0.7 else gen_fmtnum(rng) if r < 0.85 else gen_its(rng)
     if ONLY == "plumb":
         return gen_plumb(rng) if rng.random() < 0.5 else gen_misc(rng)
     r1 = rng.random()
@@ -1693,6 +1736,10 @@ def run_python(case):
             return run_misc(case)
         if fn == "fmtout":
             return run_fmtout(case)
+        if fn == "fmtnum":
+            return run_fmtnum(case)
+        if fn == "its":
+            return run_its(case)
         if fn == "rsig":
             return enc_dec(build(P, case["a"])._round(case["places"], getattr(P, case["rounding"])))
         raise SystemExit("unknown fn " + fn)
