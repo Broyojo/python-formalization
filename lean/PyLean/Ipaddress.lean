@@ -17,6 +17,7 @@ import PyLean.Ipaddress.Iface
 import PyLean.Ipaddress.SpecialNet
 import PyLean.Ipaddress.FactoryTop
 import PyLean.Ipaddress.FactoryDispatch
+import PyLean.Ipaddress.Arith
 
 /-!
 `Lib/ipaddress.py`, CPython 3.15.2. The model covers the integer core of networks and their
@@ -544,7 +545,25 @@ def entries : List Entry := [
     statement := "For every valid IPv6 network of any prefix length, is_global is true exactly when no _private_networks block holds both the network address and network + size - 1, or an exception block holds one of them; is_global and is_private are complements."
     source := "Lib/ipaddress.py:1087-1096, :1070-1085, :2382-2405", status := .proven
     prop := ``NetGlobal6Spec, thm := some ``netGlobal6Spec_proven
-    notes := "IPv4Network overrides is_global (NetGlobal4Spec). Difftest fn net_flags." }
+    notes := "IPv4Network overrides is_global (NetGlobal4Spec). Difftest fn net_flags." },
+  { id := "ipaddress-int-to-packed", pyFile := "Lib/ipaddress.py"
+    pyFns := ["v4_int_to_packed", "v6_int_to_packed"]
+    statement := "For every int (bool included): in [0, 256**k) gives k big-endian bytes that read back as the int, otherwise ValueError('Address negative or too large for IPvN'); for any other object an OverflowError from its to_bytes becomes that ValueError and every other exception or result passes through."
+    source := "Lib/ipaddress.py:117-150", status := .proven
+    prop := ``IntToPackedSpec, thm := some ``intToPackedSpec_proven
+    notes := "Duck typing: the argument only needs to_bytes. Difftest fn to_packed (ints, bools, huge ints, objects whose to_bytes raises OverflowError/KeyError, returns bytes, or is missing)." },
+  { id := "ipaddress-addr-packed", pyFile := "Lib/ipaddress.py"
+    pyFns := ["IPv4Address.packed", "IPv6Address.packed"]
+    statement := "For every address of either version, packed is the max_prefixlen/8 big-endian bytes of _ip, never an error, and the bytes constructor reads it back as the same _ip with no scope id."
+    source := "Lib/ipaddress.py:1304-1307, :2032-2035", status := .proven
+    prop := ``AddrPackedSpec, thm := some ``addrPackedSpec_proven
+    notes := "Difftest fn addr_packed." },
+  { id := "ipaddress-addr-arith", pyFile := "Lib/ipaddress.py"
+    pyFns := ["_BaseAddress.__add__", "_BaseAddress.__sub__"]
+    statement := "For every address (scope id included) and right operand: a non-int gives NotImplemented; for an int or bool n, r = int(address) +/- n in range gives the address r of the same class with no scope id; otherwise AddressValueError '<r> (< 0) ...' or '<r> (>= 2**B) ...', or the digit-limit ValueError past 4300 digits."
+    source := "Lib/ipaddress.py:588-596, with __init__'s int path :1286-1288, :1939-1941 and _check_int_address :407-414", status := .proven
+    prop := ``AddrArithSpec, thm := some ``addrArithSpec_proven
+    notes := "Method level: NotImplemented is returned, Python's binary-op fallback is not modelled. An int subclass with its own __radd__ is out of scope. Difftest fn addr_arith." }
 ]
 
 end PyLean.Ipaddress

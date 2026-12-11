@@ -8,6 +8,7 @@ import PyLean.Ipaddress.Parse6
 import PyLean.Ipaddress.Parse6Errors
 import PyLean.Ipaddress.Special
 import PyLean.Ipaddress.Factory
+import PyLean.Ipaddress.Arith
 
 /-! Differential-testing handler for `ipaddress`. A network is `[addr, prefixlen, scope]`, the scope
 id of its network address a string or `null` (and may be left out on input). -/
@@ -257,6 +258,34 @@ def run (fn : String) (j : Json) : Except String Json := do
       | .error e => .error (.valueError ((octetMsg s e).getD "~ValueError")) : Py Nat)
   | "v4init" =>
     return encPy (fun n => Json.arr #[toJson n, toJson (String.ofList (ipv4Str n))]) (ipv4Init (← getAddrArg j))
+  | "to_packed" =>
+    -- `"kind"`: `"int"` (`"v"` the int), `"overflow"`, `"attr"`, `"keyerr"` (an object whose
+    -- `to_bytes` raises `OverflowError('custom')`, has no `to_bytes`, raises `KeyError('boom')`), or
+    -- `"bytes"` (`to_bytes` returns `"b"`).
+    let a : PackArg ← match ← getStr j "kind" with
+      | "int" => pure (.int (← getBigInt (← j.getObjVal? "v")))
+      | "overflow" => pure (.obj (.error (.overflowError "custom")))
+      | "attr" => pure (.obj (.error (.named "AttributeError" "~no to_bytes")))
+      | "keyerr" => pure (.obj (.error (.keyError "'boom'")))
+      | _ => pure (.obj (.ok ((← (← j.getObjVal? "b").getArr?).toList.filterMap (fun x => x.getNat?.toOption))))
+    return encPy toJson (intToPacked (← getNat j "k") (← getNat j "ver") a)
+  | "addr_packed" =>
+    let ip ← getNat j "ip"
+    let r : Py (List Nat × Nat) := do
+      let bs ← addrPacked bits ip
+      let (ip2, _) ← addrInit bits (.bytes bs)
+      pure (bs, ip2)
+    return encPy (fun (bs, ip2) => Json.arr #[toJson bs, toJson ip2]) r
+  | "addr_arith" =>
+    -- `"arg"`: `["int", n]` (an int or a bool) or `["other"]`.
+    let arg ← j.getObjVal? "arg"
+    let a : IntArg ← match ← (← arg.getArrVal? 0).getStr? with
+      | "int" => pure (.int (← getBigInt (← arg.getArrVal? 1)))
+      | _ => pure .other
+    return encPy (fun o => match o with
+        | none => toJson "NotImplemented"
+        | some (ip, sc) => Json.arr #[toJson ip, match sc with | some x => toJson (String.ofList x) | none => Json.null])
+      (addrArith (← getBool j "sub") bits (← getNat j "ip") a)
   | other => throw s!"unknown fn {other}"
 
 def handler : Handler := fun fn j => some (run fn j)

@@ -453,7 +453,84 @@ def run_factory(c):
             cls._netmask_cache.clear()
 
 
+def gen_arith(rng):
+    bits = rng.choice([32, 128])
+    fn = rng.choice(["to_packed", "addr_packed", "addr_arith", "addr_arith"])
+    c = {"mod": "ipaddress", "fn": fn, "bits": bits}
+    if fn == "to_packed":
+        k = rng.choice([4, 16])
+        c.update(k=k, ver=4 if k == 4 else 6)
+        kind = rng.choice(["int"] * 6 + ["overflow", "attr", "keyerr", "bytes"])
+        c["kind"] = kind
+        if kind == "int":
+            top = 256 ** k
+            c["v"] = rng.choice([0, 1, -1, top - 1, top, top + 1, -top, 2**32, 2**32 - 1, 2**128,
+                                 2**128 - 1, rng.randrange(top), -rng.randrange(1, top), 2**200,
+                                 [1, 4400, 7], [-1, 4400, 0], "T", "F"])
+            if c["v"] in ("T", "F"):
+                c["v"], c["asbool"] = int(c["v"] == "T"), True
+        elif kind == "bytes":
+            c["b"] = [rng.randrange(256) for _ in range(rng.randint(0, 5))]
+    elif fn == "addr_packed":
+        c["ip"] = edge_addr(rng, bits)
+    else:
+        c.update(ip=edge_addr(rng, bits), scope=rand_scope(rng, bits, 0.4), sub=rng.random() < 0.5)
+        top = 1 << bits
+        if rng.random() < 0.15:
+            c["arg"] = ["other", rng.choice(["str", "float", "none"])]
+        else:
+            c["arg"] = ["int", rng.choice([0, 1, -1, 2, -2, top, -top, top - 1, c["ip"], -c["ip"],
+                                           top - c["ip"], top - c["ip"] - 1, c["ip"] + 1, -c["ip"] - 1,
+                                           rng.randrange(-top, top), 2**200, -(2**200), "T", "F",
+                                           [1, 4400, 3], [-1, 4400, 3]])]
+            if c["arg"][1] in ("T", "F"):
+                c["arg"][1], c["asbool"] = int(c["arg"][1] == "T"), True
+    return c
+
+
+class _Overflow:
+    def to_bytes(self, k):
+        raise OverflowError("custom")
+
+
+class _KeyErr:
+    def to_bytes(self, k):
+        raise KeyError("boom")
+
+
+class _Bytes:
+    def __init__(self, b):
+        self.b = b
+
+    def to_bytes(self, k):
+        return self.b
+
+
+def run_arith(c):
+    bits = c["bits"]
+    if c["fn"] == "to_packed":
+        f = ipaddress.v4_int_to_packed if c["k"] == 4 else ipaddress.v6_int_to_packed
+        kind = c["kind"]
+        x = {"int": lambda: bool(c["v"]) if c.get("asbool") else big(c["v"]), "overflow": _Overflow, "attr": object, "keyerr": _KeyErr,
+             "bytes": lambda: _Bytes(bytes(c["b"]))}[kind]()
+        return list(f(x))
+    if c["fn"] == "addr_packed":
+        bs = ADDR[bits](c["ip"]).packed
+        return [list(bs), ADDR[bits](bs)._ip]
+    a = make_addr(bits, c["ip"], c["scope"])
+    arg = c["arg"]
+    x = big(arg[1]) if arg[0] == "int" else {"str": "1", "float": 1.0, "none": None}[arg[1]]
+    if c.get("asbool"):
+        x = bool(x)
+    r = a.__sub__(x) if c["sub"] else a.__add__(x)
+    if r is NotImplemented:
+        return "NotImplemented"
+    return [r._ip, getattr(r, "scope_id", None)]
+
+
 def gen_case(rng):
+    if rng.random() < 0.08:
+        return gen_arith(rng)
     if rng.random() < 0.15:
         return gen_factory(rng)
     if rng.random() < 0.12:
@@ -733,6 +810,8 @@ def run_python(c):
         fn = c["fn"]
         if fn == "factory":
             return {"ok": run_factory(c)}
+        if fn in ("to_packed", "addr_packed", "addr_arith"):
+            return {"ok": run_arith(c)}
         if fn in ("addr_flags", "net_flags"):
             return {"ok": run_flags(c)}
         if fn == "v6init":

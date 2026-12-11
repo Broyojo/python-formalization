@@ -23,7 +23,7 @@ Lib/ipaddress.py	467	489	_IPAddressBase._prefix_from_prefix_string	_prefix_from_
 Lib/ipaddress.py	492	523	_IPAddressBase._prefix_from_ip_string	_prefix_from_ip_string(cls, ip_str)	modelled	ipaddress-prefix-from-ip-string,ipaddress-v4-mask-doc-rule,ipaddress-v4-mask-roundtrip	
 Lib/ipaddress.py	526	547	_IPAddressBase._split_addr_prefix	_split_addr_prefix(cls, address)	modelled	ipaddress-network-init,ipaddress-split-addr-prefix	
 Lib/ipaddress.py	549	550	_IPAddressBase.__reduce__	__reduce__(self)	todo		
-Lib/ipaddress.py	566	567	_BaseAddress.__int__	__int__(self)	todo		
+Lib/ipaddress.py	566	567	_BaseAddress.__int__	__int__(self)	excluded		trivial: the body returns one field (self._ip) with no branch.
 Lib/ipaddress.py	569	574	_BaseAddress.__eq__	__eq__(self, other)	todo		
 Lib/ipaddress.py	576	584	_BaseAddress.__lt__	__lt__(self, other)	todo		
 Lib/ipaddress.py	588	591	_BaseAddress.__add__	__add__(self, other)	todo		
@@ -51,7 +51,7 @@ Lib/ipaddress.py	764	765	_BaseNetwork.with_netmask	with_netmask(self)	todo
 Lib/ipaddress.py	768	769	_BaseNetwork.with_hostmask	with_hostmask(self)	todo		
 Lib/ipaddress.py	772	774	_BaseNetwork.num_addresses	num_addresses(self)	modelled	ipaddress-hosts-doc	
 Lib/ipaddress.py	777	782	_BaseNetwork._address_class	_address_class(self)	todo		
-Lib/ipaddress.py	785	786	_BaseNetwork.prefixlen	prefixlen(self)	todo		
+Lib/ipaddress.py	785	786	_BaseNetwork.prefixlen	prefixlen(self)	excluded		trivial: the body returns one field (self._prefixlen) with no branch.
 Lib/ipaddress.py	788	861	_BaseNetwork.address_exclude	address_exclude(self, other)	modelled	ipaddress-address-exclude-partition,ipaddress-address-exclude-scoped,ipaddress-address-exclude-total	
 Lib/ipaddress.py	863	909	_BaseNetwork.compare_networks	compare_networks(self, other)	todo		
 Lib/ipaddress.py	911	919	_BaseNetwork._get_networks_key	_get_networks_key(self)	todo		
