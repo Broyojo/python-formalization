@@ -1307,6 +1307,13 @@ pickle-save-dispatch	proven	Lib/pickle.py	_Pickler.save
 pickle-save-no-reduce-message	refuted	Lib/pickle.py	_Pickler.save
 pickle-save-ro-read-once-per-dump	refuted	Lib/pickle.py	_Pickler.save
 pickle-save-reduce	proven	Lib/pickle.py	_Pickler.save_reduce
+pickle-save-tuple	proven	Lib/pickle.py	_Pickler.save_tuple
+pickle-save-list	proven	Lib/pickle.py	_Pickler.save_list
+pickle-batch-appends	proven	Lib/pickle.py	_Pickler._batch_appends
+pickle-save-dict	proven	Lib/pickle.py	_Pickler.save_dict
+pickle-batch-setitems	proven	Lib/pickle.py	_Pickler._batch_setitems
+pickle-save-set	proven	Lib/pickle.py	_Pickler.save_set
+pickle-save-frozenset	proven	Lib/pickle.py	_Pickler.save_frozenset
 pickle-persistent-id-default	proven	Lib/pickle.py	_Pickler.persistent_id
 pickle-save-float	proven	Lib/pickle.py	_Pickler.save_float
 pickle-load-append-any	proven	Lib/pickle.py	_Unpickler.load_append
