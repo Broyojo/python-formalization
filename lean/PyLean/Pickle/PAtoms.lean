@@ -15,8 +15,11 @@ one-character `str` or one-byte `bytes` may be a cached singleton, which the mem
 the file reads a large payload while `write` runs (it does not keep the object past the call);
 there is no recursion bound here (the frame counts of `EncRec.lean` are a separate model), so
 the codec lookup `tmp.encode('raw-unicode-escape')` makes on first use is not visible; the
-class of `_T` is by identity, with `__qualname__` a `str` (a metaclass overriding
-`__module__` or `__qualname__` is out of scope).
+class of `_T` is by identity, with `__qualname__` a `str` (the `type` setter enforces it) and
+the lookups `type(obj)`, `cls.__module__` and `cls.__qualname__` running no code (a metaclass
+whose attribute lookup runs code is out of scope); the `__module__` object's `__eq__`, the
+truth of its answers and its `__format__` are actions (`TEnv.eqLit`, `TEnv.fmt`), so a class
+that sets `__module__` to an object whose comparisons or formatting raise is in scope.
 -/
 
 namespace PyLean.Pickle.P

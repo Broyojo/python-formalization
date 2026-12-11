@@ -37,8 +37,14 @@ the file does not keep the `memoryview` it is handed past the call; `self.memo` 
 plain attributes (no property runs code on lookup); an exception is freed exactly when the
 model says so (`dropErr`): something else holding it (a stored reference, `sys.last_exc`, a
 reference cycle awaiting the collector) keeps the export; `assert` statements run (no `-O`);
-classes are by identity (a metaclass overriding `__eq__`/`__hash__`/`__qualname__` is out of
-scope), so `_T` is a parameter (`tname`).
+classes are by identity, and `_T` is a parameter (`tname`, a pure function of the state): `_T`
+(:422-427) reads `type(obj)`, `cls.__module__` and `cls.__qualname__`, tests `module in (None,
+'builtins', '__main__')` (identity, then `module.__eq__` on each item and the truth of its
+answer) and formats `f'{module}.{cls.__qualname__}'` (`module.__format__`), and here none of
+these is assumed to raise or re-enter. Any class, with or without a metaclass, can set
+`__module__` to an object whose `__eq__`, `__bool__` or `__format__` raises or runs code; such
+classes, and a metaclass whose attribute lookup runs code, are out of scope here
+(`PAtoms.lean`'s `pT` models those operations as actions).
 -/
 
 namespace PyLean.Pickle.P
