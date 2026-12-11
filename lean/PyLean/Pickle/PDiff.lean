@@ -104,7 +104,7 @@ def tyAt (s : PS) (o : Nat) : Nat := if o = 2 ∧ s.user.lookup "cls2" = some 1 
 def tnameOf (o : Nat) : String :=
   if o = 0 then "NoneType" else if o = 1 then "NotImplementedType" else if 20 ≤ o ∧ o ≤ 23 then "float" else if 2 ≤ o ∧ o ≤ 6 then "O"
   else if o = 50 ∨ o = 31 ∨ o = 78 ∨ o = 79 then "Meta" else if o = 30 ∨ o = 32 ∨ (33 ≤ o ∧ o ≤ 35) then "str"
-  else if o = 42 then "int" else if (40 ≤ o ∧ o ≤ 46) ∨ o = 48 then "tuple" else if o = 7 then "Red"
+  else if o = 42 then "int" else if o = 45 ∨ o = 52 ∨ o = 53 then "TS" else if (40 ≤ o ∧ o ≤ 46) ∨ o = 48 then "tuple" else if o = 7 then "Red"
   else if o = 9 then "OC" else if o = 49 then "dict" else "?"
 
 def tnameAt (s : PS) (o : Nat) : String := if tyAt s o = 78 then "O2" else tnameOf o
@@ -112,7 +112,12 @@ def tnameAt (s : PS) (o : Nat) : String := if tyAt s o = 78 then "O2" else tname
 def tupItems (o : Nat) : List Nat :=
   match o with
   | 40 => [2, 3] | 41 => [2] | 43 => [2, 3, 4, 5, 6, 2, 3] | 44 => [2, 3, 4, 5, 6, 2] | 48 => [2, 40, 49]
+  | 45 => [2, 3, 4, 5, 6] | 52 => [2, 40, 49] | 53 => [2, 3]
   | _ => []
+
+/-- The `tuple` subclass `TS` whose `__iter__` is a generator running the scripted `next`
+before each item. -/
+def isTS (o : Nat) : Bool := o = 45 ∨ o = 52 ∨ o = 53
 
 /-- The `str` objects `__name__` may answer. -/
 def strName (o : Nat) : Option String :=
@@ -123,7 +128,7 @@ def strName (o : Nat) : Option String :=
 /-- `callable(x)`: `Red` and `OC` instances, the class `O`, `object.__new__` (81). -/
 def isCallableObj (x : Nat) : Bool := x = 7 ∨ x = 9 ∨ x = 50 ∨ x = 81
 
-def isTupleObj (x : Nat) : Bool := (40 ≤ x ∧ x ≤ 46 ∧ x ≠ 42) ∨ x = 48
+def isTupleObj (x : Nat) : Bool := (40 ≤ x ∧ x ≤ 46 ∧ x ≠ 42) ∨ x = 48 ∨ x = 52 ∨ x = 53
 
 def strOfObj (o : Nat) : List Nat :=
   match o with
@@ -218,7 +223,19 @@ def runP (j : Json) : Except String Json := do
     ga := gaR
     isAttr := isAttr
     eqName := fun x t s => .ok (strName x == some t) s
-    items := fun x s => .ok (tupItems x) s
+    iterOf := fun x s => .ok x { s with user := ("itpos", 0) :: s.user }
+    nextOf := fun it s =>
+      let pos := (s.user.lookup "itpos").getD 0
+      match (tupItems it)[pos]? with
+      | none => .ok none s
+      | some v =>
+        if isTS it then
+          match cb "next" [it] s with
+          | .error e s1 => .error e s1
+          | .ok _ s1 => .ok (some v) { s1 with user := ("itpos", pos + 1) :: s1.user }
+        else .ok (some v) { s with user := ("itpos", pos + 1) :: s.user }
+    exactTuple := fun x => ¬ isTS x
+    size := fun x => (tupItems x).length
     repr := fun x s => .ok (if x = 31 then "<class '__main__.SStr'>" else if x = 50 then "<class '__main__.O'>"
       else s!"<__main__.{tnameAt s x} object>") s
     mkPartial := fun c _ _ s =>

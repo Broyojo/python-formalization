@@ -31,8 +31,15 @@ structure REnv where
   isAttr : PyExc → Bool
   /-- `func_name == s` and its truth value (`str.__eq__`, or user code for another object). -/
   eqName : Nat → String → PM Bool
-  /-- The items of `x` by iteration (`cls, args, kwargs = args`). -/
-  items : Nat → PM (List Nat)
+  /-- `iter(x)` for `cls, args, kwargs = args` (`UNPACK_SEQUENCE`'s generic path,
+  `Python/ceval.c:2368-2427`): user code for a `tuple` subclass overriding `__iter__`. -/
+  iterOf : Nat → PM Nat
+  /-- `next(it)` (`PyIter_Next`): `none` when exhausted; any action (a generator runs user
+  code, may raise or re-enter). -/
+  nextOf : Nat → PM (Option Nat)
+  /-- `PyTuple_CheckExact(x)` and `Py_SIZE(x)` (`Python/ceval.c:2415-2416`): no user code. -/
+  exactTuple : Nat → Bool
+  size : Nat → Nat
   /-- `repr(x)` (user code). -/
   repr : Nat → PM String
   /-- `partial(cls.__new__, cls, *args, **kwargs)`: the `__new__` lookup, the unpacking and the
@@ -100,6 +107,40 @@ def rCheckCls (R : REnv) (fname : String) (cls obj : Nat) : PM Unit := fun s =>
               | .ok rk s5 =>
                 .error ⟨picklingError s!"first argument to {fname}() must be {rc}, not {rk}", [], []⟩ s5
 
+/-- `cls, args, kwargs = args` (`Lib/pickle.py:667`), `UNPACK_SEQUENCE 3` on an object that
+passed `isinstance(args, tuple)`. For an exact tuple of three items the specialized
+`UNPACK_SEQUENCE_TUPLE` runs no code; any other object goes through `_PyEval_UnpackIterable`
+(`Python/ceval.c:2358-2427`): `iter(args)`, three `next`s (`not enough values to unpack
+(expected 3, got i)` when one is exhausted), and a fourth: exhausted is success, else
+`too many values to unpack (expected 3, got n)` only for an exact tuple (`n` its size, when
+`n > 3`), and `too many values to unpack (expected 3)` for anything else (a `tuple`
+subclass, an object faking `__class__`). An error from `iter` or `next` propagates. The exact
+3-tuple fast path agrees with this generic path (its `iter`/`next` run no code). -/
+def rUnpack3 (R : REnv) (args : Nat) : PM (Nat × Nat × Nat) := fun s =>
+  let short (i : Nat) : PErr := ⟨.valueError s!"not enough values to unpack (expected 3, got {i})", [], []⟩
+  match R.iterOf args s with
+  | .error e s1 => .error e s1
+  | .ok it s1 =>
+    match R.nextOf it s1 with
+    | .error e s2 => .error e s2
+    | .ok none s2 => .error (short 0) s2
+    | .ok (some a) s2 =>
+      match R.nextOf it s2 with
+      | .error e s3 => .error e s3
+      | .ok none s3 => .error (short 1) s3
+      | .ok (some b) s3 =>
+        match R.nextOf it s3 with
+        | .error e s4 => .error e s4
+        | .ok none s4 => .error (short 2) s4
+        | .ok (some c) s4 =>
+          match R.nextOf it s4 with
+          | .error e s5 => .error e s5
+          | .ok none s5 => .ok (a, b, c) s5
+          | .ok (some _) s5 =>
+            if R.exactTuple args ∧ R.size args > 3 then
+              .error ⟨.valueError s!"too many values to unpack (expected 3, got {R.size args})", [], []⟩ s5
+            else .error ⟨.valueError "too many values to unpack (expected 3)", [], []⟩ s5
+
 /-- The reduction itself (:666-726): the `__newobj_ex__` branch (from protocol 2, by
 `func.__name__`), the `__newobj__` branch, or `func`, `args` and `REDUCE`. `self.proto` is read
 where each condition reads it. -/
@@ -112,11 +153,9 @@ def rCore (R : REnv) (fw : FileW) (func args obj : Nat) : PM Unit := fun s =>
     match isEx with
     | .error e s2 => .error e s2
     | .ok true s2 =>
-      match R.items args s2 with
+      match rUnpack3 R args s2 with
       | .error e s3 => .error e s3
-      | .ok its s3 =>
-        match its with
-        | [cls, a, k] =>
+      | .ok (cls, a, k) s3 =>
           match rCheckCls R "__newobj_ex__" cls obj s3 with
           | .error e s4 => .error e s4
           | .ok _ s4 =>
@@ -130,10 +169,6 @@ def rCore (R : REnv) (fw : FileW) (func args obj : Nat) : PM Unit := fun s =>
               | .ok pf s5 =>
                 seq2 (withNote R obj "reconstructor" (R.sv pf))
                   (seq2 (R.sv R.emptyTuple) (fWrite fw [oREDUCE])) s5
-        | _ =>
-          if its.length < 3 then
-            .error ⟨.valueError s!"not enough values to unpack (expected 3, got {its.length})", [], []⟩ s3
-          else .error ⟨.valueError s!"too many values to unpack (expected 3, got {its.length})", [], []⟩ s3
     | .ok false s2 =>
       let isNew : EStateM.Result PErr PS Bool := if s2.proto ≥ 2 then R.eqName fname "__newobj__" s2 else .ok false s2
       match isNew with
@@ -200,17 +235,23 @@ def pSaveReduce (R : REnv) (fw : FileW) (func args state listitems dictitems set
 
 /-! ## Properties -/
 
+/-- The items `R1`'s tuples iterate over. -/
+def r1Items (x : Nat) : List Nat :=
+  if x = 42 then [50, 61, 62] else if x = 43 then [50, 61] else if x = 45 then [50, 61, 62, 63, 64]
+  else if x = 48 then [50, 61, 62, 63] else []
+
 /-- A concrete environment: `7` is a callable whose `__name__` is `33` (a `str` equal to `nm`
-only); `8` is a non-callable `int`; `40`, `42` (3 items `50, 61, 62`) and `43` (2 items) are
-tuples, `41` a `list`; `__new__` is found on `50` when `hasNew`; `obj.__class__` answers `objCls`
-(logged); `args[0]` is `50` and `args[1:]` is `44`; `save` logs its argument and raises
+only); `8` is a non-callable `int`; `40`, `42` (3 items `50, 61, 62`), `43` (2 items) and `48`
+(4 items) are exact tuples, `45` a `tuple` subclass of 5 items whose `__iter__` logs each item it
+yields (`next`), `41` a `list`; the iterator's position is the user state `pos`;
+`__new__` is found on `50` when `hasNew`; `obj.__class__` answers `objCls` (logged); `args[0]` is `50` and `args[1:]` is `44`; `save` logs its argument and raises
 `KeyError` on `failOn`; `==` on the name logs `eq`; object `5` is of class `X`. -/
 def R1 (nm : String) (hasNew : Bool) (objCls failOn : Nat) : REnv where
   sv x := fun s =>
     if x = failOn then .error ⟨.named "KeyError" "k", [], []⟩ { s with log := s.log ++ [("save", [x])] }
     else .ok () { s with log := s.log ++ [("save", [x])] }
   callable _ x := x = 7 ∨ x = 9
-  isTuple x := fun s => .ok (x = 40 ∨ x = 42 ∨ x = 43) s
+  isTuple x := fun s => .ok (x = 40 ∨ x = 42 ∨ x = 43 ∨ x = 45 ∨ x = 48) s
   ga x n := fun s =>
     if n = nameDunderName then (if x = 7 then .ok 33 s else .error ⟨attributeError "a", [], []⟩ s)
     else if n = nameDunderNew then (if hasNew then .ok 34 s else .error ⟨attributeError "a", [], []⟩ s)
@@ -218,7 +259,15 @@ def R1 (nm : String) (hasNew : Bool) (objCls failOn : Nat) : REnv where
     else .error ⟨attributeError "a", [], []⟩ s
   isAttr e := e.className == "AttributeError"
   eqName x t := fun s => .ok (x = 33 ∧ t = nm) { s with log := s.log ++ [("eq", [])] }
-  items x := fun s => .ok (if x = 42 then [50, 61, 62] else if x = 43 then [50, 61] else []) s
+  iterOf x := fun s => .ok x { s with user := [("pos", 0)] }
+  nextOf it := fun s =>
+    let pos := (s.user.lookup "pos").getD 0
+    match (r1Items it)[pos]? with
+    | none => .ok none s
+    | some v => .ok (some v) { s with user := [("pos", pos + 1)],
+                                      log := if it = 45 then s.log ++ [("next", [v])] else s.log }
+  exactTuple x := x ≠ 45
+  size x := (r1Items x).length
   repr x := fun s => .ok (if x = 50 then "<class 'X'>" else "<class 'Z'>") s
   mkPartial c a k := fun s => .ok 77 { s with log := s.log ++ [("partial", [c, a, k])] }
   item0 _ := fun s => .ok 50 s
@@ -279,6 +328,109 @@ def SaveReduceSpec : Prop :=
     else seq2 (withNote R obj "state setter" (R.sv ss))
       (seq2 (R.sv obj) (seq2 (withNote R obj "state" (R.sv state))
         (seq2 (fWrite fw [0x86]) (seq2 (fWrite fw [0x52]) (fWrite fw [0x30])))))) ∧
+  -- the reduction, every branch, for all inputs
+  (∀ (R : REnv) (fw : FileW) (func args obj : Nat) (s : PS), rCore R fw func args obj s =
+    match rGetOpt R func nameDunderName s with
+    | .error e s1 => .error e s1
+    | .ok fn s1 =>
+      match (if s1.proto ≥ 2 then R.eqName (fn.getD R.emptyStr) "__newobj_ex__" s1 else .ok false s1 :
+          EStateM.Result PErr PS Bool) with
+      | .error e s2 => .error e s2
+      | .ok true s2 =>
+        match rUnpack3 R args s2 with
+        | .error e s3 => .error e s3
+        | .ok (cls, a, k) s3 =>
+          match rCheckCls R "__newobj_ex__" cls obj s3 with
+          | .error e s4 => .error e s4
+          | .ok _ s4 =>
+            if s4.proto ≥ 4 then
+              seq2 (withNote R obj "class" (R.sv cls))
+                (seq2 (withNote R obj "__new__ arguments" (seq2 (R.sv a) (R.sv k))) (fWrite fw [0x92])) s4
+            else
+              match R.mkPartial cls a k s4 with
+              | .error e s5 => .error e s5
+              | .ok pf s5 =>
+                seq2 (withNote R obj "reconstructor" (R.sv pf)) (seq2 (R.sv R.emptyTuple) (fWrite fw [0x52])) s5
+      | .ok false s2 =>
+        match (if s2.proto ≥ 2 then R.eqName (fn.getD R.emptyStr) "__newobj__" s2 else .ok false s2 :
+            EStateM.Result PErr PS Bool) with
+        | .error e s3 => .error e s3
+        | .ok true s3 =>
+          match R.item0 args s3 with
+          | .error e s4 => .error e s4
+          | .ok cls s4 =>
+            match rCheckCls R "__newobj__" cls obj s4 with
+            | .error e s5 => .error e s5
+            | .ok _ s5 =>
+              match R.tail args s5 with
+              | .error e s6 => .error e s6
+              | .ok rest s6 =>
+                seq2 (withNote R obj "class" (R.sv cls))
+                  (seq2 (withNote R obj "__new__ arguments" (R.sv rest)) (fWrite fw [0x81])) s6
+        | .ok false s3 =>
+          seq2 (withNote R obj "reconstructor" (R.sv func))
+            (seq2 (withNote R obj "reconstructor arguments" (R.sv args)) (fWrite fw [0x52])) s3) ∧
+  -- the class checks, each with its own branch's name in both messages
+  (∀ (R : REnv) (cls obj : Nat) (s : PS), rCheckCls R "__newobj_ex__" cls obj s =
+    match rGetOpt R cls nameDunderNew s with
+    | .error e s1 => .error e s1
+    | .ok none s1 => .error ⟨picklingError "first argument to __newobj_ex__() has no __new__", [], []⟩ s1
+    | .ok (some _) s1 =>
+      if obj = 0 then .ok () s1
+      else match R.ga obj nameClassP s1 with
+        | .error e s2 => .error e s2
+        | .ok c s2 =>
+          if cls = c then .ok () s2
+          else match R.ga obj nameClassP s2 with
+            | .error e s3 => .error e s3
+            | .ok c' s3 => match R.repr c' s3 with
+              | .error e s4 => .error e s4
+              | .ok rc s4 => match R.repr cls s4 with
+                | .error e s5 => .error e s5
+                | .ok rk s5 =>
+                  .error ⟨picklingError ("first argument to __newobj_ex__() must be " ++ rc ++ ", not " ++ rk), [], []⟩ s5) ∧
+  (∀ (R : REnv) (cls obj : Nat) (s : PS), rCheckCls R "__newobj__" cls obj s =
+    match rGetOpt R cls nameDunderNew s with
+    | .error e s1 => .error e s1
+    | .ok none s1 => .error ⟨picklingError "first argument to __newobj__() has no __new__", [], []⟩ s1
+    | .ok (some _) s1 =>
+      if obj = 0 then .ok () s1
+      else match R.ga obj nameClassP s1 with
+        | .error e s2 => .error e s2
+        | .ok c s2 =>
+          if cls = c then .ok () s2
+          else match R.ga obj nameClassP s2 with
+            | .error e s3 => .error e s3
+            | .ok c' s3 => match R.repr c' s3 with
+              | .error e s4 => .error e s4
+              | .ok rc s4 => match R.repr cls s4 with
+                | .error e s5 => .error e s5
+                | .ok rk s5 =>
+                  .error ⟨picklingError ("first argument to __newobj__() must be " ++ rc ++ ", not " ++ rk), [], []⟩ s5) ∧
+  -- `cls, args, kwargs = args`: four reads at most; "got n" only for an exact tuple
+  (∀ (R : REnv) (args : Nat) (s : PS), rUnpack3 R args s =
+    match R.iterOf args s with
+    | .error e s1 => .error e s1
+    | .ok it s1 =>
+      match R.nextOf it s1 with
+      | .error e s2 => .error e s2
+      | .ok none s2 => .error ⟨.valueError "not enough values to unpack (expected 3, got 0)", [], []⟩ s2
+      | .ok (some a) s2 =>
+        match R.nextOf it s2 with
+        | .error e s3 => .error e s3
+        | .ok none s3 => .error ⟨.valueError "not enough values to unpack (expected 3, got 1)", [], []⟩ s3
+        | .ok (some b) s3 =>
+          match R.nextOf it s3 with
+          | .error e s4 => .error e s4
+          | .ok none s4 => .error ⟨.valueError "not enough values to unpack (expected 3, got 2)", [], []⟩ s4
+          | .ok (some c) s4 =>
+            match R.nextOf it s4 with
+            | .error e s5 => .error e s5
+            | .ok none s5 => .ok (a, b, c) s5
+            | .ok (some _) s5 =>
+              if R.exactTuple args ∧ R.size args > 3 then
+                .error ⟨.valueError ("too many values to unpack (expected 3, got " ++ toString (R.size args) ++ ")"), [], []⟩ s5
+              else .error ⟨.valueError "too many values to unpack (expected 3)", [], []⟩ s5) ∧
   -- a plain reduction
   (pSaveReduce (R1 "f" true 50 0) logFw 7 40 0 0 0 0 5 { proto := 2, bin := true } =
     .ok () { proto := 2, bin := true, memo := [(5, 0)],
@@ -292,10 +444,10 @@ def SaveReduceSpec : Prop :=
              log := [("save", [7]), ("save", [40]), ("w", [0x52]), ("w", [0x71, 0])] }) ∧
   -- __newobj_ex__ at protocols 4 and 2
   (pSaveReduce (R1 "__newobj_ex__" true 50 0) logFw 7 42 0 0 0 0 5 { proto := 4, bin := true } =
-    .ok () { proto := 4, bin := true, memo := [(5, 0)],
+    .ok () { proto := 4, bin := true, memo := [(5, 0)], user := [("pos", 3)],
              log := [("eq", []), ("cls", [5]), ("save", [50]), ("save", [61]), ("save", [62]), ("w", [0x92]), ("w", [0x94])] }) ∧
   (pSaveReduce (R1 "__newobj_ex__" true 50 0) logFw 7 42 0 0 0 0 5 { proto := 2, bin := true } =
-    .ok () { proto := 2, bin := true, memo := [(5, 0)],
+    .ok () { proto := 2, bin := true, memo := [(5, 0)], user := [("pos", 3)],
              log := [("eq", []), ("cls", [5]), ("partial", [50, 61, 62]), ("save", [77]), ("save", [46]), ("w", [0x52]),
               ("w", [0x71, 0])] }) ∧
   -- listitems, dictitems, state with a setter; state alone
@@ -330,18 +482,82 @@ def SaveReduceSpec : Prop :=
       { proto := 2, bin := true, log := [("eq", []), ("eq", []), ("cls", [5]), ("cls", [5])] }) ∧
   (pSaveReduce (R1 "__newobj_ex__" true 50 0) logFw 7 43 0 0 0 0 5 { proto := 2, bin := true } =
     .error ⟨.valueError "not enough values to unpack (expected 3, got 2)", [], []⟩
-      { proto := 2, bin := true, log := [("eq", [])] }) ∧
+      { proto := 2, bin := true, user := [("pos", 2)], log := [("eq", [])] }) ∧
   -- the notes
   (pSaveReduce (R1 "f" true 50 40) logFw 7 40 0 0 0 0 5 { proto := 2, bin := true } =
     .error ⟨.named "KeyError" "k", ["when serializing X reconstructor arguments"], []⟩
       { proto := 2, bin := true, log := [("eq", []), ("eq", []), ("save", [7]), ("save", [40])] }) ∧
   (pSaveReduce (R1 "__newobj__" true 50 50) logFw 7 40 0 0 0 0 5 { proto := 2, bin := true } =
     .error ⟨.named "KeyError" "k", ["when serializing X class"], []⟩
-      { proto := 2, bin := true, log := [("eq", []), ("eq", []), ("cls", [5]), ("save", [50])] })
+      { proto := 2, bin := true, log := [("eq", []), ("eq", []), ("cls", [5]), ("save", [50])] }) ∧
+  -- __newobj_ex__: its own messages and notes
+  (pSaveReduce (R1 "__newobj_ex__" false 50 0) logFw 7 42 0 0 0 0 5 { proto := 2, bin := true } =
+    .error ⟨picklingError "first argument to __newobj_ex__() has no __new__", [], []⟩
+      { proto := 2, bin := true, user := [("pos", 3)], log := [("eq", [])] }) ∧
+  (pSaveReduce (R1 "__newobj_ex__" true 51 0) logFw 7 42 0 0 0 0 5 { proto := 2, bin := true } =
+    .error ⟨picklingError "first argument to __newobj_ex__() must be <class 'Z'>, not <class 'X'>", [], []⟩
+      { proto := 2, bin := true, user := [("pos", 3)], log := [("eq", []), ("cls", [5]), ("cls", [5])] }) ∧
+  (pSaveReduce (R1 "__newobj_ex__" true 50 50) logFw 7 42 0 0 0 0 5 { proto := 4, bin := true } =
+    .error ⟨.named "KeyError" "k", ["when serializing X class"], []⟩
+      { proto := 4, bin := true, user := [("pos", 3)], log := [("eq", []), ("cls", [5]), ("save", [50])] }) ∧
+  (pSaveReduce (R1 "__newobj_ex__" true 50 62) logFw 7 42 0 0 0 0 5 { proto := 4, bin := true } =
+    .error ⟨.named "KeyError" "k", ["when serializing X __new__ arguments"], []⟩
+      { proto := 4, bin := true, user := [("pos", 3)],
+        log := [("eq", []), ("cls", [5]), ("save", [50]), ("save", [61]), ("save", [62])] }) ∧
+  (pSaveReduce (R1 "__newobj_ex__" true 50 77) logFw 7 42 0 0 0 0 5 { proto := 3, bin := true } =
+    .error ⟨.named "KeyError" "k", ["when serializing X reconstructor"], []⟩
+      { proto := 3, bin := true, user := [("pos", 3)],
+        log := [("eq", []), ("cls", [5]), ("partial", [50, 61, 62]), ("save", [77])] }) ∧
+  (pSaveReduce (R1 "__newobj_ex__" true 50 46) logFw 7 42 0 0 0 0 5 { proto := 3, bin := true } =
+    .error ⟨.named "KeyError" "k", [], []⟩
+      { proto := 3, bin := true, user := [("pos", 3)],
+        log := [("eq", []), ("cls", [5]), ("partial", [50, 61, 62]), ("save", [77]), ("save", [46])] }) ∧
+  (pSaveReduce (R1 "__newobj_ex__" true 50 0) logFw 7 42 0 0 0 0 5 { proto := 3, bin := true } =
+    .ok () { proto := 3, bin := true, memo := [(5, 0)], user := [("pos", 3)],
+             log := [("eq", []), ("cls", [5]), ("partial", [50, 61, 62]), ("save", [77]), ("save", [46]),
+              ("w", [0x52]), ("w", [0x71, 0])] }) ∧
+  -- the unpacking: an exact 4-tuple; a tuple subclass of 5 items (read four times)
+  (pSaveReduce (R1 "__newobj_ex__" true 50 0) logFw 7 48 0 0 0 0 5 { proto := 2, bin := true } =
+    .error ⟨.valueError "too many values to unpack (expected 3, got 4)", [], []⟩
+      { proto := 2, bin := true, user := [("pos", 4)], log := [("eq", [])] }) ∧
+  (pSaveReduce (R1 "__newobj_ex__" true 50 0) logFw 7 45 0 0 0 0 5 { proto := 2, bin := true } =
+    .error ⟨.valueError "too many values to unpack (expected 3)", [], []⟩
+      { proto := 2, bin := true, user := [("pos", 4)],
+        log := [("eq", []), ("next", [50]), ("next", [61]), ("next", [62]), ("next", [63])] }) ∧
+  -- the plain branch's first note; __newobj__'s second
+  (pSaveReduce (R1 "f" true 50 7) logFw 7 40 0 0 0 0 5 { proto := 2, bin := true } =
+    .error ⟨.named "KeyError" "k", ["when serializing X reconstructor"], []⟩
+      { proto := 2, bin := true, log := [("eq", []), ("eq", []), ("save", [7])] }) ∧
+  (pSaveReduce (R1 "__newobj__" true 50 44) logFw 7 40 0 0 0 0 5 { proto := 2, bin := true } =
+    .error ⟨.named "KeyError" "k", ["when serializing X __new__ arguments"], []⟩
+      { proto := 2, bin := true, log := [("eq", []), ("eq", []), ("cls", [5]), ("save", [50]), ("save", [44])] }) ∧
+  -- the state notes: plain; the setter; save(obj) (none); the state after a setter
+  (pSaveReduce (R1 "f" true 50 60) logFw 7 40 60 0 0 0 5 { proto := 2, bin := true } =
+    .error ⟨.named "KeyError" "k", ["when serializing X state"], []⟩
+      { proto := 2, bin := true, memo := [(5, 0)],
+        log := [("eq", []), ("eq", []), ("save", [7]), ("save", [40]), ("w", [0x52]), ("w", [0x71, 0]),
+          ("save", [60])] }) ∧
+  (pSaveReduce (R1 "f" true 50 9) logFw 7 40 60 0 0 9 5 { proto := 2, bin := true } =
+    .error ⟨.named "KeyError" "k", ["when serializing X state setter"], []⟩
+      { proto := 2, bin := true, memo := [(5, 0)],
+        log := [("eq", []), ("eq", []), ("save", [7]), ("save", [40]), ("w", [0x52]), ("w", [0x71, 0]),
+          ("save", [9])] }) ∧
+  (pSaveReduce (R1 "f" true 50 5) logFw 7 40 60 0 0 9 5 { proto := 2, bin := true } =
+    .error ⟨.named "KeyError" "k", [], []⟩
+      { proto := 2, bin := true, memo := [(5, 0)],
+        log := [("eq", []), ("eq", []), ("save", [7]), ("save", [40]), ("w", [0x52]), ("w", [0x71, 0]),
+          ("save", [9]), ("save", [5])] }) ∧
+  (pSaveReduce (R1 "f" true 50 60) logFw 7 40 60 0 0 9 5 { proto := 2, bin := true } =
+    .error ⟨.named "KeyError" "k", ["when serializing X state"], []⟩
+      { proto := 2, bin := true, memo := [(5, 0)],
+        log := [("eq", []), ("eq", []), ("save", [7]), ("save", [40]), ("w", [0x52]), ("w", [0x71, 0]),
+          ("save", [9]), ("save", [5]), ("save", [60])] })
 
 theorem saveReduceSpec_proven : SaveReduceSpec := by
   refine ⟨fun _ _ _ _ _ _ _ _ _ _ => rfl, ?_, fun _ _ _ => rfl, fun _ _ _ _ _ => rfl,
-    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    fun _ _ _ _ _ _ => rfl, fun _ _ _ _ => rfl, fun _ _ _ _ => rfl, fun _ _ _ => rfl,
+    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   intro R fw func args state li di ss obj s h
   simp [pSaveReduce, h]
 

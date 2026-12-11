@@ -112,6 +112,17 @@ class SStr(str, metaclass=Meta):
     pass
 
 
+class TS(tuple):
+    """Objects 45, 52, 53: a tuple subclass whose iteration runs the scripted `next` before each
+    item, so `cls, args, kwargs = args` runs user code and gets CPython's generic unpacking
+    messages."""
+
+    def __iter__(self):
+        for x in tuple.__iter__(self):
+            callback(self.case, "next", [self.case["oid"](self)])
+            yield x
+
+
 FLOATS = {20: 1.5, 21: -0.0, 22: 1e300, 23: float("nan")}
 
 
@@ -190,6 +201,11 @@ def run_python(c):
     objs[43] = (objs[2], objs[3], objs[4], objs[5], objs[6], objs[2], objs[3])
     objs[44] = (objs[2], objs[3], objs[4], objs[5], objs[6], objs[2])
     objs[48] = (objs[2], objs[40], objs[49])
+    objs[45] = TS((objs[2], objs[3], objs[4], objs[5], objs[6]))
+    objs[52] = TS((objs[2], objs[40], objs[49]))
+    objs[53] = TS((objs[2], objs[3]))
+    for k in (45, 52, 53):
+        objs[k].case = case
     for k, v in FLOATS.items():
         objs[k] = v
     types = {type(None): 70, float: 71, Meta: 51, str: 72, tuple: 73, int: 74, Red: 75, O: 50, SStr: 31, O2: 78, OC: 79, dict: 80}
@@ -402,6 +418,7 @@ def gen_case(r):
         "ro2": cb(r, [1, 1, 40, 30]),
         "disp": cb(r, [0]),
         "str": cb(r, [30, 32]),
+        "next": cb(r, [0]),
     }
     if op == "save_reduce":
         cbs["ga"] = cb(r, [7, 33, 34, 34, 35, 50])
@@ -424,7 +441,7 @@ def gen_case(r):
             "memo": memo, "fw": fw, "cbs": cbs, "o": o, "spid": r.random() < 0.7,
             "haspid": r.random() < 0.4, "hasro": r.random() < 0.4, "hasdt": r.random() < 0.4,
             "force": r.random() < 0.5, "cls": "P" if inited else "NoInit",
-            "sr": [r.choice([7, 9, 9, 9, 9, 50, 2, 42, 0]), r.choice([40, 40, 41, 46, 48, 48, 2, 42, 43]),
+            "sr": [r.choice([7, 9, 9, 9, 9, 50, 2, 42, 0]), r.choice([40, 40, 41, 46, 48, 48, 2, 42, 43, 45, 52, 52, 53]),
                    r.choice([0, 0, 20, 3]), r.choice([0, 0, 40]), r.choice([0, 0, 49]), r.choice([0, 0, 7]),
                    r.choice([0, 3, 3, 3, 4])],
             "d": [r.randrange(256) for _ in range(r.choice([0, 1, 3]))],
