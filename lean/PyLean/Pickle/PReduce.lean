@@ -278,6 +278,22 @@ def R1 (nm : String) (hasNew : Bool) (objCls failOn : Nat) : REnv where
   emptyTuple := 46
   emptyStr := 47
 
+/-- `R1 nm true 50 40` where `getattr(x, name)` raises `RuntimeError('n')` for the names in
+`errOn` (a property that fails with something other than `AttributeError`), and whose failing
+`save(40)` assigns `obj.__class__` (the user flag `cls`) that `_T` then reads: `Y` after, `X`
+before. -/
+def R2 (nm : String) (errOn : List (List Nat)) : REnv :=
+  { R1 nm true 50 40 with
+    ga := fun x n s => if n ∈ errOn then .error ⟨.named "RuntimeError" "n", [], []⟩ s else (R1 nm true 50 40).ga x n s
+    sv := fun x s =>
+      let s' := { s with log := s.log ++ [("save", [x])] }
+      if x = 40 then .error ⟨.named "KeyError" "k", [], []⟩ { s' with user := ("cls", 1) :: s'.user }
+      else .ok () s'
+    tname := fun s x => if x = 5 then (if s.user.lookup "cls" = some 1 then "Y" else "X") else "?" }
+
+def rExcR (r : EStateM.Result PErr PS Unit) : Option PErr :=
+  match r with | .ok _ _ => none | .error e _ => some e
+
 /-- **`_Pickler.save_reduce(func, args, state, listitems, dictitems, state_setter, *, obj)`**
 (`Lib/pickle.py:652-781`), for every `self.save`, `_batch_appends`, `_batch_setitems`, file
 `write`, and every answer of user code (`callable`, `isinstance`, `getattr`, `==`, `repr`,
@@ -551,13 +567,30 @@ def SaveReduceSpec : Prop :=
     .error ⟨.named "KeyError" "k", ["when serializing X state"], []⟩
       { proto := 2, bin := true, memo := [(5, 0)],
         log := [("eq", []), ("eq", []), ("save", [7]), ("save", [40]), ("w", [0x52]), ("w", [0x71, 0]),
-          ("save", [9]), ("save", [5]), ("save", [60])] })
+          ("save", [9]), ("save", [5]), ("save", [60])] }) ∧
+  -- `getattr(func, '__name__', '')` and `hasattr(cls, '__new__')`: only `AttributeError` is swallowed
+  (∀ (R : REnv) (x : Nat) (nm : List Nat) (s : PS), rGetOpt R x nm s =
+    match R.ga x nm s with
+    | .ok v s1 => .ok (some v) s1
+    | .error e s1 => if R.isAttr e.exc then .ok none (dropErr e s1) else .error e s1) ∧
+  -- the note: `_T(obj)` formatted after the failing save ran
+  (∀ (R : REnv) (obj : Nat) (what : String) (body : PM Unit) (s : PS), withNote R obj what body s =
+    match body s with
+    | .ok u s1 => .ok u s1
+    | .error e s1 => .error { e with notes := e.notes ++ ["when serializing " ++ R.tname s1 obj ++ " " ++ what] } s1) ∧
+  rExcR (pSaveReduce (R2 "f" [nameDunderName]) logFw 7 42 0 0 0 0 5 { proto := 2, bin := true }) =
+    some ⟨.named "RuntimeError" "n", [], []⟩ ∧
+  rExcR (pSaveReduce (R2 "__newobj__" [nameDunderNew]) logFw 7 42 0 0 0 0 5 { proto := 2, bin := true }) =
+    some ⟨.named "RuntimeError" "n", [], []⟩ ∧
+  rExcR (pSaveReduce (R2 "f" []) logFw 7 40 0 0 0 0 5 { proto := 2, bin := true }) =
+    some ⟨.named "KeyError" "k", ["when serializing Y reconstructor arguments"], []⟩
 
 theorem saveReduceSpec_proven : SaveReduceSpec := by
   refine ⟨fun _ _ _ _ _ _ _ _ _ _ => rfl, ?_, fun _ _ _ => rfl, fun _ _ _ _ _ => rfl,
     fun _ _ _ _ _ _ => rfl, fun _ _ _ _ => rfl, fun _ _ _ _ => rfl, fun _ _ _ => rfl,
     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    fun _ _ _ _ => rfl, fun _ _ _ _ _ => rfl, (by decide +kernel), (by decide +kernel), (by decide +kernel)⟩
   intro R fw func args state li di ss obj s h
   simp [pSaveReduce, h]
 

@@ -150,6 +150,16 @@ def SaveTupleSpec : Prop :=
 theorem saveTupleSpec_proven : SaveTupleSpec :=
   ⟨fun _ _ _ _ => rfl, fun _ _ _ _ _ => rfl, (by decide +kernel), (by decide +kernel), (by decide +kernel), (by decide +kernel), (by decide +kernel), (by decide +kernel), (by decide +kernel), (by decide +kernel), (by decide +kernel), (by decide +kernel), (by decide +kernel)⟩
 
+/-- `C1 13` whose failing `save(13)` assigns `obj.__class__` (the user flag `cls`), and whose `_T`
+reads it: `U` after the assignment, `T` before. -/
+def C2 : CEnv :=
+  { C1 13 with
+    sv := fun x s =>
+      let s' := { s with log := s.log ++ [("save", [x])] }
+      if x = 13 then .error ⟨.named "KeyError" "k", [], []⟩ { s' with user := ("cls", 1) :: s'.user }
+      else .ok () s'
+    tname := fun s _ => if s.user.lookup "cls" = some 1 then "U" else "T" }
+
 /-! ## `save_list` and `_batch_appends` -/
 
 /-- **`_Pickler.save_list(obj)`** (`Lib/pickle.py:1018-1025`), for every file `write`,
@@ -175,6 +185,10 @@ that yields again after being exhausted gets a second batch (batched reads on af
 batch); an iterator raising inside the first batch propagates with nothing written and no
 note; a failing `save` is noted with its index counted across batches (`item 3`). -/
 def BatchAppendsSpec : Prop :=
+  (∀ (C : CEnv) (obj : Nat) (what : String) (body : PM Unit) (s : PS), cNote C obj what body s =
+    match body s with
+    | .ok u s1 => .ok u s1
+    | .error e s1 => .error { e with notes := e.notes ++ ["when serializing " ++ C.tname s1 obj ++ " " ++ what] } s1) ∧
   (∀ (C : CEnv) (fw : FileW) (items obj f : Nat) (s : PS), pBatchAppends C fw items obj f s =
     if ¬ s.bin then
       (match C.iterOf items s with
@@ -228,11 +242,14 @@ def BatchAppendsSpec : Prop :=
   rExc (pBatchAppends (C1 13) logFw 15 70 10 (st 2 true [("bs", 2)])) = kErr ["when serializing T item 3"] ∧
   rLog (pBatchAppends (C1 13) logFw 15 70 10 (st 2 true [("bs", 2)])) =
     [("w", [0x28]), ("save", [10]), ("save", [11]), ("w", [0x65]), ("w", [0x28]), ("save", [12]), ("save", [13])] ∧
-  rExc (pBatchAppends (C1 11) logFw 5 70 10 (st 0 false)) = kErr ["when serializing T item 1"]
+  rExc (pBatchAppends (C1 11) logFw 5 70 10 (st 0 false)) = kErr ["when serializing T item 1"] ∧
+  rExc (pBatchAppends C2 logFw 15 70 10 (st 2 true [("bs", 2)])) = kErr ["when serializing U item 3"] ∧
+  rExc (pBatchAppends C2 logFw 15 70 10 (st 0 false)) = kErr ["when serializing U item 3"]
 
 theorem batchAppendsSpec_proven : BatchAppendsSpec :=
-  ⟨fun _ _ _ _ _ _ => rfl, fun _ _ _ _ _ _ _ => rfl, fun _ _ _ _ _ _ _ _ => rfl, fun _ _ _ _ => rfl,
-    (by decide +kernel), (by decide +kernel), (by decide +kernel), (by decide +kernel), (by decide +kernel), (by decide +kernel), (by decide +kernel), (by decide +kernel), (by decide +kernel), (by decide +kernel), (by decide +kernel), (by decide +kernel)⟩
+  ⟨fun _ _ _ _ _ => rfl, fun _ _ _ _ _ _ => rfl, fun _ _ _ _ _ _ _ => rfl, fun _ _ _ _ _ _ _ _ => rfl, fun _ _ _ _ => rfl,
+    (by decide +kernel), (by decide +kernel), (by decide +kernel), (by decide +kernel), (by decide +kernel), (by decide +kernel), (by decide +kernel), (by decide +kernel), (by decide +kernel), (by decide +kernel), (by decide +kernel), (by decide +kernel),
+    (by decide +kernel), (by decide +kernel)⟩
 
 /-! ## `save_dict` and `_batch_setitems` -/
 
