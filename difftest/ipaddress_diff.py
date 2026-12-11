@@ -181,6 +181,118 @@ def gen_operand(rng, bits):
     return {"k": "net", "bits": b, "net": rand_snet(rng, b)}
 
 
+# --- collapse_addresses, _find_address_range, _collapse_addresses_internal, __format__,
+# --- get_mixed_type_key, _address_class
+
+ITER_ERRS = [["ValueError", "boom"], ["KeyError", "'k'"], ["TypeError", "bad item"]]
+
+
+def region_item(rng, bits, base, span):
+    """An unscoped address, interface, one-address network or network near `base`."""
+    top = (1 << bits) - 1
+    ip = (base + rng.randrange(span)) & top
+    k = rng.random()
+    if k < 0.3:
+        return {"k": "addr", "bits": bits, "ip": ip, "scope": None}
+    if k < 0.45:
+        p = rng.choice([bits, bits - 1, bits - 4, rng.randint(max(0, bits - 12), bits), rng.randint(0, bits)])
+        return {"k": "iface", "bits": bits, "ip": ip, "scope": None, "prefixlen": p}
+    if k < 0.6:
+        return {"k": "net", "bits": bits, "net": [ip, bits, None]}
+    r = rng.random()
+    p = bits - rng.randint(1, max(1, span.bit_length() - 3)) if r < 0.88 else rng.randint(0, bits) if r < 0.97 else 0
+    mask = top ^ (top >> p)
+    return {"k": "net", "bits": bits, "net": [ip & mask, p, None]}
+
+
+def gen_region(rng, bits):
+    span = rng.choice([4, 16, 64, 256, 4096])
+    top = (1 << bits) - 1
+    base = rng.choice([0, top - span + 1, edge_addr(rng, bits) & ~(span - 1) & top,
+                       rng.randrange(top + 1) & ~(span - 1) & top])
+    return base, span
+
+
+def gen_iterable(rng, items):
+    r = rng.random()
+    if r < 0.04:
+        return {"notiter": rng.choice(["int", "NoneType"])}
+    return {"items": items, "err": rng.choice(ITER_ERRS) if r < 0.15 else None}
+
+
+def gen_collapse(rng):
+    fn = rng.choice(["collapse", "collapse", "collapse", "collapse_internal", "find_range"])
+    bits = rng.choice([32, 128])
+    base, span = gen_region(rng, bits)
+    items = [region_item(rng, bits, base, span) for _ in range(rng.randint(0, 10))]
+    if fn == "collapse_internal":
+        items = [x if x["k"] == "net" or rng.random() < 0.1 else {"k": "net", "bits": bits, "net": [x["ip"], bits, None]}
+                 for x in items]
+    if fn == "find_range" and rng.random() < 0.6:
+        # runs of consecutive ints, addresses and interfaces
+        start, items = base, []
+        for _ in range(rng.randint(1, 4)):
+            start = (start + rng.choice([1, 2, 3, 5])) & ((1 << bits) - 1)
+            for i in range(rng.randint(1, 4)):
+                ip = (start + i) & ((1 << bits) - 1)
+                items.append({"k": "addr", "bits": bits, "ip": ip, "scope": None} if rng.random() < 0.7 else
+                             {"k": "iface", "bits": bits, "ip": ip, "scope": None, "prefixlen": rng.randint(0, bits)})
+            start += 4
+    if rng.random() < 0.15:
+        ob = 160 - bits
+        b2, s2 = gen_region(rng, ob)
+        items.insert(rng.randint(0, len(items)), region_item(rng, ob, b2, s2))
+    if rng.random() < 0.08:
+        items.insert(rng.randint(0, len(items)), {"k": "other", "ty": rng.choice(["int", "NoneType"])})
+    if fn != "find_range" and rng.random() < 0.06:
+        # scoped IPv6 networks: two networks only, so no set and at most two values to sort
+        bits = 128
+        a, p = rand_net(rng, 128)
+        q = max(0, min(128, p + rng.choice([0, 0, 1, -1])))
+        top = (1 << 128) - 1
+        b = a & (top ^ (top >> q))
+        if rng.random() < 0.4 and p > 0:
+            b, q = a ^ (1 << (128 - p)), p
+        items = [{"k": "net", "bits": 128, "net": [a, p, rng.choice(["a", "eth0"])]},
+                 {"k": "net", "bits": 128, "net": [b, q, rng.choice([None, "a"])]}]
+        rng.shuffle(items)
+    return {"mod": "ipaddress", "fn": fn, "bits": bits, "it": gen_iterable(rng, items)}
+
+
+FMT_POOL = ["", "s", "b", "x", "X", "n", "#b", "#x", "#X", "#n", "_b", "_x", "_X", "_n", "#_b", "#_x", "#_X",
+            "#_n", "_#x", "20s", ">20s", "<20s", "^21s", "*^30s", ".3s", ".0s", "40.5s", "=s", "+s", " s", "-s",
+            "#s", "zs", ",s", "_s", "05s", "010s", "xs", "d", "10", ">20", "", "o", "c", "e", "%", " ", "\n",
+            "x\n", "#", "_", "##x", "__x", "bx", "s ", "S", "0s", "x" * 3, "és", "0>5s", "1" * 25 + "s",
+            "<<10s", ".s", ".,s", "._s", ",_s", "_,s", "10,s", "q<5s"]
+
+
+def gen_format(rng):
+    bits = rng.choice([32, 128])
+    ip = edge_addr(rng, bits)
+    obj = ({"k": "addr", "bits": bits, "ip": ip, "scope": rand_scope(rng, bits)} if rng.random() < 0.6
+           else gen_iface(rng, bits, ip))
+    if rng.random() < 0.8:
+        fmt = rng.choice(FMT_POOL)
+    else:
+        fmt = "".join(rng.choice("#_xbnXs0123456789<>^=+- ,.z%dSé") for _ in range(rng.randint(0, 5)))
+    return {"mod": "ipaddress", "fn": "format", "bits": bits, "obj": obj, "fmt": fmt}
+
+
+def gen_keys(rng):
+    bits = rng.choice([32, 128])
+    if rng.random() < 0.6:
+        return {"mod": "ipaddress", "fn": "mixed_key", "bits": bits, "obj": gen_operand(rng, bits)}
+    r = rng.random()
+    if r < 0.2:
+        recv = rng.choice(["v4", "v6"])
+    else:
+        mod = rng.choice([None, "builtins", "__main__", "mod", "a.b", "été", "x" * 150])
+        qual = rng.choice(["C", "Outer.<locals>.C", "q" * 190, "q" * 210, "ü", "C D"])
+        name = rng.choice(["C", "N", "ü" * 3, "x" * 120])
+        recv = [mod, qual, name]
+    return {"mod": "ipaddress", "fn": "address_class", "bits": bits, "recv": recv}
+
+
 HEX_CHARS = "0123456789abcdefABCDEF"
 
 
@@ -751,6 +863,12 @@ def run_objx(c):
 
 
 def gen_case(rng):
+    if rng.random() < 0.10:
+        return gen_collapse(rng)
+    if rng.random() < 0.05:
+        return gen_format(rng)
+    if rng.random() < 0.03:
+        return gen_keys(rng)
     if rng.random() < 0.06:
         return gen_objx(rng)
     if rng.random() < 0.06:
@@ -1029,12 +1147,106 @@ def make_arg(arg):
     return bytes(val) if kind == "bytes" else big(val) if kind == "int" else val
 
 
+def make_exc(e):
+    if e[0] == "KeyError":
+        return KeyError("k")
+    return {"ValueError": ValueError, "TypeError": TypeError}[e[0]](e[1])
+
+
+def make_iterable(it):
+    if "notiter" in it:
+        return {"int": 5, "NoneType": None}[it["notiter"]]
+    objs = [make_operand(o) for o in it["items"]]
+    err = it.get("err")
+
+    def g():
+        yield from objs
+        if err:
+            raise make_exc(err)
+    return g()
+
+
+def enc_op(x):
+    if isinstance(x, (ipaddress.IPv4Interface, ipaddress.IPv6Interface)):
+        return ["iface", x.max_prefixlen, x._ip, getattr(x, "scope_id", None), x._prefixlen]
+    if isinstance(x, (ipaddress.IPv4Address, ipaddress.IPv6Address)):
+        return ["addr", x.max_prefixlen, x._ip, getattr(x, "scope_id", None)]
+    if isinstance(x, (ipaddress.IPv4Network, ipaddress.IPv6Network)):
+        return ["net", x.max_prefixlen, int(x.network_address), x.prefixlen,
+                getattr(x.network_address, "scope_id", None)]
+    return ["other", type(x).__name__]
+
+
+def drain(g, enc):
+    """Drain a generator the way Diff.lean's encRun encodes it."""
+    items = []
+    try:
+        for x in g:
+            items.append(enc(x))
+    except Exception as e:
+        if items:
+            return {"ok": {"items": items, "exc": type(e).__name__, "msg": str(e)}}
+        return {"exc": type(e).__name__ + "@next", "msg": str(e)}
+    return {"ok": items}
+
+
+def make_recv(recv):
+    if recv == "v4":
+        return ipaddress.IPv4Network("10.0.0.0/8")
+    if recv == "v6":
+        return ipaddress.IPv6Network("::/8")
+    mod, qual, name = recv
+
+    class C:
+        pass
+    C.__name__ = name
+    C.__qualname__ = qual
+    C.__module__ = mod if mod is not None else 5
+    return C()
+
+
+def run_new(c):
+    fn = c["fn"]
+    if fn in ("collapse", "collapse_internal", "find_range"):
+        it = make_iterable(c["it"])
+        if fn == "find_range":
+            return drain(ipaddress._find_address_range(it), lambda p: [enc_op(p[0]), enc_op(p[1])])
+        if fn == "collapse_internal":
+            return drain(ipaddress._collapse_addresses_internal(it), enc_net)
+        try:
+            g = ipaddress.collapse_addresses(it)
+        except Exception as e:
+            return {"exc": type(e).__name__, "msg": str(e)}
+        return drain(g, enc_net)
+    if fn == "format":
+        obj = make_operand(c["obj"])
+        return common.py_result(lambda: format(obj, c["fmt"]))
+    if fn == "mixed_key":
+        obj = make_operand(c["obj"])
+        k = ipaddress.get_mixed_type_key(obj)
+        if k is NotImplemented:
+            return {"ok": "NotImplemented"}
+        return {"ok": ["self" if x is obj else x if isinstance(x, int) else
+                       ["addr", x.max_prefixlen, x._ip, getattr(x, "scope_id", None)] for x in k]}
+    if fn == "address_class":
+        r = make_recv(c["recv"])
+        if isinstance(c["recv"], str):
+            return common.py_result(lambda: r._address_class.__name__)
+        return common.py_result(lambda: ipaddress._BaseNetwork._address_class.fget(r))
+    return None
+
+
 def run_python(c):
     bits = c["bits"]
     Net = NET[bits]
     mk = lambda t: make_net(bits, t)
+    if c["fn"] in ("collapse", "collapse_internal", "find_range", "format", "mixed_key", "address_class"):
+        return run_new(c)
     try:
         fn = c["fn"]
+        if fn == "summarize":
+            return drain(ipaddress.summarize_address_range(make_operand(c["first"]), make_operand(c["last"])),
+                         enc_net)
         if fn == "factory":
             return {"ok": run_factory(c)}
         if fn in ("embedded", "revptr4"):
@@ -1106,9 +1318,6 @@ def run_python(c):
             v = cls((c["ip"], c["prefixlen"])).is_unspecified
         elif fn == "getattr":
             v = module_attr(c["name"], c.get("werr", False))
-        elif fn == "summarize":
-            v = [enc_net(n) for n in ipaddress.summarize_address_range(
-                make_operand(c["first"]), make_operand(c["last"]))]
         elif fn == "mknet":
             v = enc_net(Net((big(c["addr"]), big(c["prefixlen"]))))
         elif fn == "subnets":

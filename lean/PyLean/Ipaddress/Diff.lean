@@ -17,6 +17,9 @@ import PyLean.Ipaddress.Reduce
 import PyLean.Ipaddress.ReprText
 import PyLean.Ipaddress.IfaceExtra
 import PyLean.Ipaddress.Hash
+import PyLean.Ipaddress.SummarizeGen
+import PyLean.Ipaddress.Collapse
+import PyLean.Ipaddress.Format
 
 /-! Differential-testing handler for `ipaddress`. A network is `[addr, prefixlen, scope]`, the scope
 id of its network address a string or `null` (and may be left out on input). -/
@@ -122,6 +125,40 @@ def encKey : HKey → Json
   | .none => Json.arr #[toJson "none"]
   | .tup l => Json.arr #[toJson "tup", Json.arr (l.map encKey).toArray]
 
+/-- A drained generator: `{"ok": [items]}` when it ended normally; `{"exc": "<class>@next", "msg"}`
+when its first `next()` raised (so a call-time exception, plain `{"exc"}`, differs); and
+`{"ok": {"items": [...], "exc", "msg"}}` when it raised after yielding. -/
+def encRun {α : Type} (enc : α → Json) : Run α → Json
+  | (xs, none) => Json.mkObj [("ok", Json.arr (xs.map enc).toArray)]
+  | ([], some e) => Json.mkObj [("exc", toJson (e.className ++ "@next")), ("msg", toJson e.message)]
+  | (xs, some e) => Json.mkObj [("ok", Json.mkObj [("items", Json.arr (xs.map enc).toArray),
+      ("exc", toJson e.className), ("msg", toJson e.message)])]
+
+/-- An operand as `["addr", bits, ip, scope]`, `["iface", bits, ip, scope, prefixlen]`,
+`["net", bits, addr, prefixlen, scope]` or `["other", ty]`. -/
+def encOp : Operand → Json
+  | .addr b ip sc => Json.arr #[toJson "addr", toJson b, toJson ip, encScope sc]
+  | .iface b ip sc p => Json.arr #[toJson "iface", toJson b, toJson ip, encScope sc, toJson p]
+  | .net n => Json.arr #[toJson "net", toJson n.bits, toJson n.addr, toJson n.prefixlen, encScope n.scope]
+  | .other ty => Json.arr #[toJson "other", toJson ty]
+
+/-- `{"notiter": ty}` or `{"items": [operand, ...], "err": null | [cls, msg]}`. -/
+def getIterable (j : Json) : Except String Iterable := do
+  match j.getObjVal? "notiter" with
+  | .ok t => return .notIterable (← t.getStr?)
+  | .error _ =>
+    let items ← (← j.getObjVal? "items").getArr?
+    let ops ← items.toList.mapM getOperand
+    let err ← match j.getObjVal? "err" with
+      | .ok .null | .error _ => pure none
+      | .ok e => pure (some (mkExc (← (← e.getArrVal? 0).getStr?) (← (← e.getArrVal? 1).getStr?)))
+    return .iter ops err
+
+def encKeyItem : KeyItem → Json
+  | .int n => toJson n
+  | .addr b ip sc => Json.arr #[toJson "addr", toJson b, toJson ip, encScope sc]
+  | .self => toJson "self"
+
 def run (fn : String) (j : Json) : Except String Json := do
   let bits ← (← j.getObjVal? "bits").getNat?
   match fn with
@@ -177,7 +214,7 @@ def run (fn : String) (j : Json) : Except String Json := do
   | "summarize" =>
     let first ← getOperand (← j.getObjVal? "first")
     let last ← getOperand (← j.getObjVal? "last")
-    return encPy (fun ns => Json.arr (ns.map encNet).toArray) (summarizeOp first last)
+    return encRun encNet (summarizeGen first last)
   | "mknet" =>
     let a ← getBigInt (← j.getObjVal? "addr")
     let p ← getBigInt (← j.getObjVal? "prefixlen")
@@ -423,6 +460,36 @@ def run (fn : String) (j : Json) : Except String Json := do
     let o ← getOperand (← j.getObjVal? "other")
     let r := if (← getStr j "op") = "lt" then addrLtOp bits ip o else addrEqOp bits ip sc o
     return encPy (fun x => match x with | some b => toJson b | none => toJson "NotImplemented") r
+  | "find_range" =>
+    return encRun (fun (p : Operand × Operand) => Json.arr #[encOp p.1, encOp p.2])
+      (findAddressRange (← getIterable (← j.getObjVal? "it")))
+  | "collapse_internal" =>
+    return encRun encNet (collapseInternal (← getIterable (← j.getObjVal? "it")))
+  | "collapse" =>
+    match collapseAddresses (← getIterable (← j.getObjVal? "it")) with
+    | .error e => return encPy (fun (_ : Unit) => Json.null) (.error e)
+    | .ok r => return encRun encNet r
+  | "format" =>
+    let o ← getOperand (← j.getObjVal? "obj")
+    let fmt := (← getStr j "fmt").toList.map Char.toNat
+    return encPy (fun (t : UnicodeObj.Str) => toJson (String.ofList (t.map Char.ofNat))) (addrFormat o fmt)
+  | "mixed_key" =>
+    let o ← getOperand (← j.getObjVal? "obj")
+    return match getMixedTypeKey o with
+      | .notImplemented => Json.mkObj [("ok", toJson "NotImplemented")]
+      | .tup items => Json.mkObj [("ok", Json.arr (items.map encKeyItem).toArray)]
+  | "address_class" =>
+    let r ← j.getObjVal? "recv"
+    let recv ← match r.getStr? with
+      | .ok "v4" => pure NetRecv.v4
+      | .ok "v6" => pure NetRecv.v6
+      | _ => do
+        let m ← match ← r.getArrVal? 0 with
+          | .null => pure none
+          | x => some <$> x.getStr?
+        pure (NetRecv.other m (← (← r.getArrVal? 1).getStr?) (← (← r.getArrVal? 2).getStr?))
+    return encPy (fun (c : AddrCls) => toJson (match c with | .v4 => "IPv4Address" | .v6 => "IPv6Address"))
+      (addressClassOf recv)
   | other => throw s!"unknown fn {other}"
 
 def handler : Handler := fun fn j => some (run fn j)
