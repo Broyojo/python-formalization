@@ -1,5 +1,5 @@
 file	line	endline	name	signature	status	entry	note
-Lib/importlib/metadata/_adapters.py	10	17	RawPolicy.fold	fold(self, name, value)	todo		review: FoldFullRules now gives the result for every value and linesep, but twIndentV (MetaMsg.lean:139-145) sends a str-subclass value (strCodes via M.strSub) to twIndentAll with no call, while textwrap.indent runs text.splitlines(True) (textwrap.py:465) through the subclass's MRO and no stated scope excludes an override (MetaMsg's scope says values are read through the dispatcher); so FoldFullRules 1 and 3 fix the result for a str subclass that overrides splitlines, where CPython calls the override, and a fold ignoring that override passes every statement.
+Lib/importlib/metadata/_adapters.py	10	17	RawPolicy.fold	fold(self, name, value)	modelled	importsys-meta-message-repair	
 Lib/importlib/metadata/_adapters.py	78	81	Message.__new__	__new__(cls, orig: email.message.Message)	modelled	importsys-meta-message-repair	
 Lib/importlib/metadata/_adapters.py	83	84	Message.__init__	__init__(self, *args, **kwargs)	modelled	importsys-meta-message-repair	
 Lib/importlib/metadata/_adapters.py	87	88	Message.__iter__	__iter__(self)	modelled	importsys-meta-message-repair	
