@@ -35,7 +35,7 @@ namespace PyLean.Pickle
 open PyLean.Registry
 
 /-- The difftest note shared by the entries over a user file and callbacks (`UModel.lean`). -/
-def unpDiffNote : String := "Difftest difftest/pickle_unp_diff.py (scripted file: exact, short, long and raising answers, a UnicodeDecodeError subclass; scripted callback that logs, may run load_mark/pop_mark/stack.pop() and returns or raises; frame, stacks, memo, buffer and every call compared): 3.15.2 seeds 1, 2, 3 each 17000/17000. Scope: the file returns bytes and does not itself re-enter the unpickler; exceptions by class and message."
+def unpDiffNote : String := "Difftest difftest/pickle_unp_diff.py (scripted file: exact, short, long and raising answers, a UnicodeDecodeError subclass; scripted callback (persistent_load, func, __new__, append, a registered codec's decoder, the buffers iterator) that logs, may run load_mark/pop_mark/stack.pop(), self.stack = [] or self.append = [].append, and returns or raises; self.append may start bound to a list other than self.stack; frame, stacks, the list self.append is bound to, memo, buffer and every call compared): 3.15.2 seeds 1, 2, 3 each 17000/17000. Scope: the file returns bytes and does not itself re-enter the unpickler; exceptions by class and message."
 
 def entries : List Entry := [
   { id := "pickle-decode-encode-long", pyFile := "Lib/pickle.py"
@@ -603,6 +603,42 @@ def entries : List Entry := [
     source := "Lib/pickle.py:1656-1661", status := .proven
     prop := ``U.LoadNewobjExSpec, thm := some ``U.loadNewobjExSpec_proven
     notes := "Wrong functions that fail: swapping args and kwargs; dropping kwargs; binding the target before the call. " ++ unpDiffNote },
+  { id := "pickle-load-float", pyFile := "Lib/pickle.py"
+    pyFns := ["_Unpickler.load_float"]
+    statement := "For every user file and state: self.readline() (its exception propagates), the last byte dropped whatever it is, float() of the rest as bytes (PyFloat_FromString: spaces, underscores, inf/nan, correctly rounded, out-of-range to inf), pushed by its binary64 bits; ValueError('could not convert string to float: ' + repr(bytes)) otherwise."
+    source := "Lib/pickle.py:1447-1448; Objects/floatobject.c:149-169, :180-227", status := .proven
+    prop := ``U.LoadFloatSpec, thm := some ``U.loadFloatSpec_proven
+    notes := "Smoke-tested on 3.15.2: b' -0.0 \\n' pushes -0.0 (sign bit kept), b'1_0.5\\n' 10.5, b'1e400\\n' inf, b'x\\n' raises with repr b'x'. Wrong functions that fail: stripping only a trailing newline (a line with no newline loses its last digit); parsing as str (the message would show 'x' not b'x'); raising OverflowError for 1e400; reading with read(n). " ++ unpDiffNote },
+  { id := "pickle-load-binstring-codec", pyFile := "Lib/pickle.py"
+    pyFns := ["_Unpickler.load_binstring", "_Unpickler._decode_string"]
+    statement := "For every user file, codec (any action: raising, re-entering), encoding, errors and state: unpack('<i', self.read(4)) (struct.error on another length), UnpicklingError('BINSTRING pickle has negative byte count') below 0, self.read(len) as it comes back; then _decode_string: the bytes for encoding == 'bytes', '' for empty bytes without calling the codec, else bytes.decode(encoding, errors) whose exception propagates and whose answer goes to the list self.append was bound to before the codec ran."
+    source := "Lib/pickle.py:1455-1462, :1474-1480; Objects/unicodeobject.c:3480-3486", status := .proven
+    prop := ``U.LoadBinstringSpec, thm := some ``U.loadBinstringSpec_proven
+    notes := "Smoke-tested on 3.15.2: a registered codec whose decoder runs self.stack = [] still pushes onto the old list; an empty payload never calls the decoder. Wrong functions that fail: an unsigned count (b'\\xff\\xff\\xff\\xff' reads 4 GiB); calling the codec on b''; looking self.append up after the decode; returning str for encoding 'bytes'. " ++ unpDiffNote },
+  { id := "pickle-load-short-binstring-codec", pyFile := "Lib/pickle.py"
+    pyFns := ["_Unpickler.load_short_binstring", "_Unpickler._decode_string"]
+    statement := "For every user file, codec, encoding, errors and state: self.read(1)[0] (IndexError on an empty answer), self.read(len), then _decode_string as in load_binstring (bytes for 'bytes', '' for empty bytes, else the codec, its answer to the list self.append was bound to before it ran)."
+    source := "Lib/pickle.py:1455-1462, :1552-1555", status := .proven
+    prop := ``U.LoadShortBinstringSpec, thm := some ``U.loadShortBinstringSpec_proven
+    notes := "Wrong functions that fail: decoding with the default ASCII whatever encoding says; skipping read(0) for a zero count; pushing to self.stack after a codec that rebinds it. " ++ unpDiffNote },
+  { id := "pickle-load-string-codec", pyFile := "Lib/pickle.py"
+    pyFns := ["_Unpickler.load_string", "_Unpickler._decode_string"]
+    statement := "For every user file, codec, encoding, errors and state: self.readline()[:-1]; unless it has at least two bytes with the same quote (' or \") first and last, UnpicklingError('the STRING opcode argument must be quoted'); the quotes stripped, self.append looked up, codecs.escape_decode (its ValueError propagates), then _decode_string."
+    source := "Lib/pickle.py:1455-1462, :1464-1471", status := .proven
+    prop := ``U.LoadStringSpec, thm := some ``U.loadStringSpec_proven
+    notes := "Wrong functions that fail: accepting mismatched quotes ('ab\"); decoding before escape_decode; accepting the one-byte line '. " ++ unpDiffNote },
+  { id := "pickle-load-bytearray8", pyFile := "Lib/pickle.py"
+    pyFns := ["_Unpickler.load_bytearray8"]
+    statement := "For every user file and state: unpack('<Q', self.read(8)); a size >= 2**63 raises UnpicklingError(\"BYTEARRAY8 exceeds system's maximum size of 9223372036854775807 bytes\"); else a fresh bytearray(min(size, 1 MiB)), self.readinto(b), and only if it returned that count the growing loop of self.read calls (the total doubling, stopping at size or when len(b) falls off the total); the bytearray is pushed with whatever it holds."
+    source := "Lib/pickle.py:1519-1531", status := .proven
+    prop := ``U.LoadBytearray8Spec, thm := some ``U.loadBytearray8Spec_proven
+    notes := "Smoke-tested on 3.15.2: a file answering b'+\\xa8\\n' to read(255) pushes bytearray(b'+\\xa8\\n'), short and unchecked. Wrong functions that fail: one read(size) (the 1 MiB-then-doubling calls differ above 1 MiB); looping even when readinto returned less; raising on a short payload; reusing an existing bytearray (the object is fresh). " ++ unpDiffNote },
+  { id := "pickle-load-next-buffer", pyFile := "Lib/pickle.py"
+    pyFns := ["_Unpickler.load_next_buffer"]
+    statement := "For every buffers iterator (any __next__ action) or none, and state: with self._buffers None UnpicklingError('pickle stream refers to out-of-band data but no *buffers* argument was given'); else next(self._buffers), a StopIteration (any subclass) becoming UnpicklingError('not enough out-of-band buffers') and any other exception propagating; the buffer is pushed with self.append looked up after the call."
+    source := "Lib/pickle.py:1534-1542", status := .proven
+    prop := ``U.LoadNextBufferSpec, thm := some ``U.loadNextBufferSpec_proven
+    notes := "Wrong functions that fail: catching every exception as 'not enough out-of-band buffers'; letting StopIteration escape; pushing onto the list self.append was bound to before the call. " ++ unpDiffNote },
   { id := "pickle-load-append-any", pyFile := "Lib/pickle.py"
     pyFns := ["_Unpickler.load_append"]
     statement := "For every object's append (any action: raising, re-entering) and state: with stack = self.stack, pop the value (IndexError), read stack[-1] (IndexError), call its append(value) and drop the answer; its exception propagates with the value popped."

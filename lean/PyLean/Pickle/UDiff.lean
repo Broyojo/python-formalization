@@ -1,5 +1,5 @@
 import PyLean.DiffCore
-import PyLean.Pickle.UCall
+import PyLean.Pickle.UMore
 
 /-!
 Difftest handler for `_Unframer` and the `_Unpickler` handlers over a scripted file and
@@ -91,6 +91,31 @@ def cbAct (pre : String) (ret : Py UV) (name : String) (args : List UV) : UM UV 
   | .ok v => pure v
   | .error e => throw e
 
+/-- The type name `bytes.decode` reports for a non-str codec answer. -/
+def uvTypeName : UV → String
+  | .obj _ => "Obj"
+  | .bytes _ => "bytes"
+  | .bytearray _ _ => "bytearray"
+  | .float _ => "float"
+  | .str _ => "str"
+  | .list _ => "list"
+
+/-- The codecs the test uses: `ascii` (strict or replace), `latin1`, and `pfcb`, a registered
+codec whose decoder is the scripted callback (`bytes.decode` checks its answer is a str,
+`Objects/unicodeobject.c:3640-3648`). -/
+def testCodec (pre : String) (ret : Py UV) : Codec := fun enc errs data =>
+  if enc = "ascii" ∨ enc = "ASCII" then
+    if errs = "replace" then pure (.str (data.map fun b => if b < 0x80 then b.toNat else 0xfffd))
+    else match decodeAscii data with
+      | .ok cs => pure (.str cs)
+      | .error e => throw e
+  else if enc = "latin1" then pure (.str (data.map (·.toNat)))
+  else do
+    let v ← cbAct pre ret "dec" [.bytes data]
+    match v with
+    | .str _ => pure v
+    | _ => throw (.typeError s!"'{enc}' decoder returned '{uvTypeName v}' instead of 'str'; use codecs.decode() to decode to arbitrary types")
+
 def stateJson (s : US) : List (String × Json) :=
   [("log", Json.arr (s.log.map fun c => match c with
       | .read n => Json.arr #[toJson "read", toJson n]
@@ -109,6 +134,12 @@ def stateJson (s : US) : List (String × Json) :=
 def resJson {α : Type} (enc : α → Json) : EStateM.Result PyExc US α → Json
   | .ok a s => Json.mkObj (("r", Json.mkObj [("ok", enc a)]) :: stateJson s)
   | .error e s => Json.mkObj (("r", Json.mkObj [("exc", toJson e.className), ("msg", toJson e.message)]) :: stateJson s)
+
+/-- `load_bytearray8` uses `US.buf` for its own bytearray; the test reports the `readinto`
+buffer of the case, which that handler does not touch. -/
+def withBuf {α : Type} (b : Bytes) : EStateM.Result PyExc US α → EStateM.Result PyExc US α
+  | .ok a s => .ok a { s with buf := b }
+  | .error e s => .error e { s with buf := b }
 
 def runU (j : Json) : Except String Json := do
   let op ← getStr j "op"
@@ -152,6 +183,11 @@ def runU (j : Json) : Except String Json := do
     memo := memo.foldl (fun acc p => memoSet p.1 p.2 acc) []
     fresh := if app.isSome then m + 2 else m + 1 }
   let n ← getNat j "n"
+  let enc := (getStr j "enc").toOption.getD "ASCII"
+  let errs := (getStr j "errs").toOption.getD "strict"
+  let hasbufs := (getBool j "hasbufs").toOption.getD false
+  let isStop : PyExc → Bool := fun e => e.className == "StopIteration" || e.className == "MyStop"
+  let codec := testCodec pre ret
   let unit : Unit → Json := fun _ => Json.null
   match op with
   | "read" => return resJson bj (uRead F n s0)
@@ -179,6 +215,13 @@ def runU (j : Json) : Except String Json := do
   | "load_newobj_ex" =>
     return resJson unit (uLoadNewobjEx (fun c a k => cbAct pre ret "new" ([c, a] ++ k.toList)) s0)
   | "load_append" => return resJson unit (uLoadAppend (fun l v => cbAct pre ret "append" [l, v]) s0)
+  | "load_float" => return resJson unit (uLoadFloat F s0)
+  | "load_string" => return resJson unit (uLoadString F codec enc errs s0)
+  | "load_binstring" => return resJson unit (uLoadBinstring F codec enc errs s0)
+  | "load_short_binstring" => return resJson unit (uLoadShortBinstring F codec enc errs s0)
+  | "load_bytearray8" => return resJson unit (withBuf s0.buf (uLoadBytearray8 F s0))
+  | "load_next_buffer" =>
+    return resJson unit (uLoadNextBuffer (if hasbufs then some (cbAct pre ret "next" []) else none) isStop s0)
   | _ => throw s!"unknown op {op}"
 
 end PyLean.Pickle.U

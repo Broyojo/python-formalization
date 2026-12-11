@@ -16,6 +16,7 @@ raises. `self.append` may start bound to a list other than `self.stack` (`app`);
 answer reports that list and whether it is `self.stack`.
 """
 
+import codecs
 import io
 import struct
 import sys
@@ -70,8 +71,12 @@ class MyUDE(UnicodeDecodeError):
 EXC = {}
 
 
+class MyStop(StopIteration):
+    pass
+
+
 def exc_class(name):
-    if name == "MyUDE":
+    if name in ("MyUDE", "MyStop", "StopIteration"):
         return None
     if name not in EXC:
         EXC[name] = type(name, (Exception,), {})
@@ -81,6 +86,10 @@ def exc_class(name):
 def make_exc(cls, msg):
     if cls == "MyUDE":
         return MyUDE("ascii", b"", 0, 1, msg)
+    if cls == "MyStop":
+        return MyStop(msg)
+    if cls == "StopIteration":
+        return StopIteration(msg)
     return exc_class(cls)(msg)
 
 
@@ -164,9 +173,34 @@ def callback(case, name, args):
     raise make_exc(cb["exc"]["exc"], cb["exc"]["msg"])
 
 
+def _pfcb_search(name):
+    if name == "pfcb":
+        def decode(data, errors="strict"):
+            case = CUR["case"]
+            return (case["cb"](case, "dec", [bytes(data)]), len(data))
+        return codecs.CodecInfo(name="pfcb", encode=None, decode=decode)
+    return None
+
+
+CUR = {}
+codecs.register(_pfcb_search)
+
+
+class Bufs:
+    def __init__(self, case):
+        self.case = case
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        return self.case["cb"](self.case, "next", [])
+
+
 def run_python(c):
     case = {"c": c, "cblog": [], "cb": callback}
     case["objs"] = {n: Obj(n, case) for n in range(12)}
+    CUR["case"] = case
     f = File(c)
     if c["cb"]["has"]:
         class U(pickle._Unpickler):
@@ -186,6 +220,9 @@ def run_python(c):
     if c.get("app") is not None:
         u.append = [dec(v, case) for v in c["app"]].append
     u.proto = 0
+    u.encoding = c.get("enc", "ASCII")
+    u.errors = c.get("errs", "strict")
+    u._buffers = Bufs(case) if c.get("hasbufs") else None
     u.memo = {}
     for k, v in c["memo"]:
         u.memo[k] = dec(v, case)
@@ -217,6 +254,8 @@ def run_python(c):
         res = {"ok": r}
     except Exception as e:
         res = {"exc": type(e).__name__, "msg": str(e)}
+        if type(e) is UnicodeDecodeError:
+            res["msg"] = "~can't decode"
     cf = u._unframer.current_frame
     return {"ok": {
         "r": res,
@@ -236,9 +275,11 @@ OPS_FRAME = ["read", "readline", "chunked", "readinto", "startframe", "load_fram
 OPS_READ = ["load_binbytes", "load_short_binbytes", "load_binbytes8", "load_binfloat",
             "load_get", "load_put", "load_binput", "load_long_binput"]
 OPS_CB = ["load_persid", "load_binpersid", "load_stop", "load_reduce", "load_newobj",
-          "load_newobj_ex", "load_append"]
+          "load_newobj_ex", "load_append", "load_next_buffer"]
+OPS_STR = ["load_float", "load_string", "load_binstring", "load_short_binstring", "load_bytearray8"]
 
-EXCS = [("KeyError", "k"), ("OSError", "io"), ("MyUDE", "bad"), ("UnpicklingError", "u")]
+EXCS = [("KeyError", "k"), ("OSError", "io"), ("MyUDE", "bad"), ("UnpicklingError", "u"),
+        ("StopIteration", "s"), ("MyStop", "ms")]
 
 
 def rbytes(r, k):
@@ -302,18 +343,32 @@ def gen_case(rng):
         op = r.choice(OPS_FRAME)
     elif grp < 0.7:
         op = r.choice(OPS_READ)
-    else:
+    elif grp < 0.85:
         op = r.choice(OPS_CB)
+    else:
+        op = r.choice(OPS_STR)
     big = r.random() < 0.01
     n = r.choice([M, M + 1, 2 * M + 3]) if big else r.choice([0, 1, 2, 3, 4, 5, 8, 9, 16])
     file = []
     if op in ("load_frame", "load_binbytes", "load_binbytes8", "load_binfloat", "load_long_binput",
-              "load_short_binbytes", "load_binput") and r.random() < 0.6:
+              "load_short_binbytes", "load_binput", "load_binstring", "load_short_binstring",
+              "load_bytearray8") and r.random() < 0.6:
         k = {"load_frame": 8, "load_binbytes8": 8, "load_binfloat": 8, "load_short_binbytes": 1,
-             "load_binput": 1}.get(op, 4)
+             "load_binput": 1, "load_short_binstring": 1, "load_bytearray8": 8}.get(op, 4)
         file.append({"b": size_bytes(r, k)} if r.random() < 0.85 else answer(r, True))
     elif op in ("load_get", "load_put", "load_persid", "readline") and r.random() < 0.6:
         file.append({"b": line(r)} if r.random() < 0.85 else answer(r, False))
+    elif op == "load_float" and r.random() < 0.7:
+        file.append({"b": list(r.choice([b"1.5", b" -0.0 ", b"inf", b"-NaN", b"1_0.5", b"1__0", b"1e400",
+                                          b"0x10", b"", b"x", b"2.5e-324", b"1e-400", b"\xff",
+                                          b"9007199254740993", b"+.5", b"1.", b"\x00"]))
+                     + ([0x0a] if r.random() < 0.8 else rbytes(r, 1))})
+    elif op == "load_string" and r.random() < 0.7:
+        q = r.choice([b"'", b'"'])
+        body = r.choice([b"ab", b"", b"a\\nb", b"\\x41", b"\\101", b"\\", b"\\q", b"\xe9",
+                         b"\\x4", b"it's"])
+        q2 = q if r.random() < 0.85 else r.choice([b"'", b'"', b""])
+        file.append({"b": list(q + body + q2) + ([0x0a] if r.random() < 0.85 else [])})
     for _ in range(r.randrange(5)):
         file.append(answer(r, True))
     if big and r.random() < 0.7:
@@ -347,7 +402,12 @@ def gen_case(rng):
     buf = [0] * (n if op == "readinto" else 0)
     if op == "readinto" and r.random() < 0.3:
         buf = rbytes(r, n)
+    if op in ("load_short_binstring", "load_binstring") and file and "b" in file[0] and r.random() < 0.5:
+        file.insert(1, {"b": rbytes(r, r.randrange(4))})
+    enc = r.choice(["bytes", "ascii", "ASCII", "latin1", "pfcb", "pfcb"])
+    errs = r.choice(["strict", "strict", "replace"])
     return {"mod": "pickle", "fn": "unp", "op": op, "n": n, "file": file, "frame": frame,
+            "enc": enc, "errs": errs, "hasbufs": r.random() < 0.8,
             "stack": stack, "meta": meta, "memo": memo, "cb": cb, "buf": buf, "app": app}
 
 
