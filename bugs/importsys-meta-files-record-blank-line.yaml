@@ -56,11 +56,11 @@ promised_by: |
   surface an internal helper's argument-binding error.
 cause: |
   Lib/importlib/metadata/__init__.py:599 make_file(name, hash=None, size_str=None) requires name;
-  :613 starmap(make_file, csv.reader(lines)) passes each csv row as arguments, and csv.reader
+  :612 starmap(make_file, csv.reader(lines)) passes each csv row as arguments, and csv.reader
   yields [] for an empty line (Modules/_csv.c, Reader_iternext: EOL in START_RECORD ends a record
   with no fields).
 possible_fix: |
-  Skip empty rows: `return starmap(make_file, filter(None, csv.reader(lines)))` at :613, or have
+  Skip empty rows: `return starmap(make_file, filter(None, csv.reader(lines)))` at :612, or have
   _read_files_distinfo drop blank lines (`[line for line in text.splitlines() if line]`).
 duplicates:
   issues: []
@@ -77,7 +77,9 @@ duplicates:
     'gh search issues --repo python/importlib_metadata blank (unrelated)',
     'gh search issues --repo python/importlib_metadata make_file (344, 51, 69: unrelated)',
     'gh search issues --repo python/importlib_metadata metadata RECORD (489, 452, 291: unrelated)',
-    'gh search issues --repo python/importlib_metadata RECORD blank / RECORD malformed / files RECORD malformed (none)']
+    'gh search issues --repo python/importlib_metadata RECORD blank / RECORD malformed / files RECORD malformed (none)',
+    'gh search issues --repo python/cpython importlib metadata RECORD empty line (review: 134082 unrelated)',
+    'gh search issues --repo python/importlib_metadata files TypeError (review: 509, 489, 372, 198, 69, 47, 217 unrelated)']
   bugforge: "README has no importlib.metadata, RECORD or make_file entries (grep -i)"
 lean:
   property: PyLean.ImportSys.Meta.FilesNoBindingLeak
