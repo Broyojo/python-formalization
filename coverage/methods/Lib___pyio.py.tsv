@@ -1,7 +1,7 @@
 file	line	endline	name	signature	status	entry	note
 Lib/_pyio.py	41	65	text_encoding	text_encoding(encoding, stacklevel=2)	modelled	pyio-text-encoding	
 Lib/_pyio.py	75	272	open	open(file, mode='r', buffering=-1, encoding=None, errors=None, newline=None, closefd=True, opener=None)	todo		review: OpenEndSpec is now an exact equation (pyOpen = the rule list, FileIO, openStages/runStages and the close path), which pins every check, FileIO's exception, each try-body callback and close() and kills the earlier wrong functions, but the model drops the warnings' arguments: VEv.warn/OEv.warn record only a category and env.warn ignores message and stacklevel (openBody maps text_encoding's (msg, cat, stacklevel) to a bare BEv.warn), so an open that calls warnings.warn('x', RuntimeWarning, 1) at :228-232, or text_encoding with stacklevel 1 at :265, satisfies it, though message filters and the blamed frame observe the difference.
-Lib/_pyio.py	276	290	_open_code_with_warning	_open_code_with_warning(path)	todo		review: OpenCodeEndSpec is an exact equation (via openEndSpec_proven) that pins FileIO's exception propagating, isatty, BufferedReader and close(), but the body's first statement, warnings.warn('_pyio.open_code() may not be using hooks', RuntimeWarning, 2) (:287-289), is modelled as a bare [.warn "RuntimeWarning"] with a scripted outcome, so an _open_code_with_warning that warns with any other message or with stacklevel 1 satisfies it, even though the entry's statement claims that message and stacklevel.
+Lib/_pyio.py	276	290	_open_code_with_warning	_open_code_with_warning(path)	todo		review: OpenCodeEndSpec is an exact equation (via openEndSpec_proven) that pins FileIO's exception propagating, isatty, BufferedReader and close(), but the body's first statement, warnings.warn('_pyio.open_code() may not be using hooks', RuntimeWarning, 2) (:287-289), is modelled as a bare [.warn \"RuntimeWarning\"] with a scripted outcome, so an _open_code_with_warning that warns with any other message or with stacklevel 1 satisfies it, even though the entry's statement claims that message and stacklevel.
 Lib/_pyio.py	341	344	IOBase._unsupported	_unsupported(self, name)	modelled	pyio-base-unsupported-ops	
 Lib/_pyio.py	348	364	IOBase.seek	seek(self, pos, whence=0)	modelled	pyio-base-unsupported-ops	
 Lib/_pyio.py	366	368	IOBase.tell	tell(self)	modelled	pyio-base-tell-dispatch	
@@ -113,29 +113,29 @@ Lib/_pyio.py	1473	1475	BufferedRandom.read1	read1(self, size=-1)	modelled	pyio-b
 Lib/_pyio.py	1477	1479	BufferedRandom.readinto1	readinto1(self, b)	modelled	pyio-bufferedrandom-readinto	
 Lib/_pyio.py	1481	1487	BufferedRandom.write	write(self, b)	modelled	pyio-bufferedwriter-write	candidates:pyio-bytesio-getvalue-zero-fill,pyio-bytesio-tell-after-write,pyio-bytesio-writes-concat,pyio-stringio-writes-twins,pyio-stringio-writes-twins-not-none
 Lib/_pyio.py	1490	1498	_new_buffersize	_new_buffersize(bytes_read)	modelled	pyio-new-buffersize	
-Lib/_pyio.py	1511	1641	FileIO.__init__	__init__(self, file, mode='r', closefd=True, opener=None)	todo		
-Lib/_pyio.py	1643	1647	FileIO._dealloc_warn	_dealloc_warn(self, source)	todo		
-Lib/_pyio.py	1649	1650	FileIO.__getstate__	__getstate__(self)	todo		
-Lib/_pyio.py	1652	1664	FileIO.__repr__	__repr__(self)	todo		
-Lib/_pyio.py	1667	1675	FileIO._blksize	_blksize(self)	todo		
-Lib/_pyio.py	1677	1679	FileIO._checkReadable	_checkReadable(self)	todo		
-Lib/_pyio.py	1681	1683	FileIO._checkWritable	_checkWritable(self, msg=None)	todo		
-Lib/_pyio.py	1685	1705	FileIO.read	read(self, size=None)	todo		candidates:pyio-bytesio-read-after-seek
-Lib/_pyio.py	1707	1751	FileIO.readall	readall(self)	todo		
-Lib/_pyio.py	1753	1760	FileIO.readinto	readinto(self, buffer)	todo		
-Lib/_pyio.py	1762	1774	FileIO.write	write(self, b)	todo		candidates:pyio-bytesio-getvalue-zero-fill,pyio-bytesio-tell-after-write,pyio-bytesio-writes-concat,pyio-stringio-writes-twins,pyio-stringio-writes-twins-not-none
-Lib/_pyio.py	1776	1791	FileIO.seek	seek(self, pos, whence=SEEK_SET)	todo		candidates:pyio-bytesio-read-after-seek,pyio-bytesio-twins-same-class
-Lib/_pyio.py	1793	1798	FileIO.tell	tell(self)	todo		
-Lib/_pyio.py	1800	1812	FileIO.truncate	truncate(self, size=None)	todo		candidates:pyio-truncate-keeps-position
-Lib/_pyio.py	1814	1826	FileIO.close	close(self)	todo		
-Lib/_pyio.py	1828	1838	FileIO.seekable	seekable(self)	todo		
-Lib/_pyio.py	1840	1843	FileIO.readable	readable(self)	todo		
-Lib/_pyio.py	1845	1848	FileIO.writable	writable(self)	todo		
-Lib/_pyio.py	1850	1853	FileIO.fileno	fileno(self)	todo		
-Lib/_pyio.py	1855	1858	FileIO.isatty	isatty(self)	todo		
-Lib/_pyio.py	1860	1873	FileIO._isatty_open_only	_isatty_open_only(self)	todo		
+Lib/_pyio.py	1511	1641	FileIO.__init__	__init__(self, file, mode='r', closefd=True, opener=None)	modelled	pyio-fileio-init	
+Lib/_pyio.py	1643	1647	FileIO._dealloc_warn	_dealloc_warn(self, source)	modelled	pyio-fileio-dealloc-warn	
+Lib/_pyio.py	1649	1650	FileIO.__getstate__	__getstate__(self)	modelled	pyio-fileio-getstate	
+Lib/_pyio.py	1652	1664	FileIO.__repr__	__repr__(self)	modelled	pyio-fileio-repr	
+Lib/_pyio.py	1667	1675	FileIO._blksize	_blksize(self)	modelled	pyio-fileio-blksize	
+Lib/_pyio.py	1677	1679	FileIO._checkReadable	_checkReadable(self)	modelled	pyio-fileio-check-rw	
+Lib/_pyio.py	1681	1683	FileIO._checkWritable	_checkWritable(self, msg=None)	modelled	pyio-fileio-check-rw	
+Lib/_pyio.py	1685	1705	FileIO.read	read(self, size=None)	modelled	pyio-fileio-read	candidates:pyio-bytesio-read-after-seek
+Lib/_pyio.py	1707	1751	FileIO.readall	readall(self)	modelled	pyio-fileio-readall	
+Lib/_pyio.py	1753	1760	FileIO.readinto	readinto(self, buffer)	modelled	pyio-fileio-readinto-write	
+Lib/_pyio.py	1762	1774	FileIO.write	write(self, b)	modelled	pyio-fileio-readinto-write	candidates:pyio-bytesio-getvalue-zero-fill,pyio-bytesio-tell-after-write,pyio-bytesio-writes-concat,pyio-stringio-writes-twins,pyio-stringio-writes-twins-not-none
+Lib/_pyio.py	1776	1791	FileIO.seek	seek(self, pos, whence=SEEK_SET)	modelled	pyio-fileio-seek	candidates:pyio-bytesio-read-after-seek,pyio-bytesio-twins-same-class
+Lib/_pyio.py	1793	1798	FileIO.tell	tell(self)	modelled	pyio-fileio-tell	
+Lib/_pyio.py	1800	1812	FileIO.truncate	truncate(self, size=None)	modelled	pyio-fileio-truncate	candidates:pyio-truncate-keeps-position
+Lib/_pyio.py	1814	1826	FileIO.close	close(self)	modelled	pyio-fileio-close	
+Lib/_pyio.py	1828	1838	FileIO.seekable	seekable(self)	modelled	pyio-fileio-seekable	
+Lib/_pyio.py	1840	1843	FileIO.readable	readable(self)	modelled	pyio-fileio-inquiries	
+Lib/_pyio.py	1845	1848	FileIO.writable	writable(self)	modelled	pyio-fileio-inquiries	
+Lib/_pyio.py	1850	1853	FileIO.fileno	fileno(self)	modelled	pyio-fileio-inquiries	
+Lib/_pyio.py	1855	1858	FileIO.isatty	isatty(self)	modelled	pyio-fileio-isatty	
+Lib/_pyio.py	1860	1873	FileIO._isatty_open_only	_isatty_open_only(self)	modelled	pyio-fileio-isatty-open-only	
 Lib/_pyio.py	1876	1878	FileIO.closefd	closefd(self)	excluded		trivial: property body is `return self._closefd` (:1876-1878), one field, no branch; nothing to prove.
-Lib/_pyio.py	1881	1902	FileIO.mode	mode(self)	todo		candidates:calstat-statistics-mode-spec
+Lib/_pyio.py	1881	1902	FileIO.mode	mode(self)	modelled	pyio-fileio-mode	candidates:calstat-statistics-mode-spec
 Lib/_pyio.py	1913	1921	TextIOBase.read	read(self, size=-1)	modelled	pyio-base-stubs	
 Lib/_pyio.py	1923	1925	TextIOBase.write	write(self, s)	modelled	pyio-base-stubs	
 Lib/_pyio.py	1927	1929	TextIOBase.truncate	truncate(self, pos=None)	modelled	pyio-base-stubs	
