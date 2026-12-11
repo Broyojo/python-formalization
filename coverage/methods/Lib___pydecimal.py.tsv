@@ -224,14 +224,14 @@ Lib/_pydecimal.py	5755	5774	_decimal_lshift_exact	_decimal_lshift_exact(n, e)	mo
 Lib/_pydecimal.py	5776	5789	_sqrt_nearest	_sqrt_nearest(n, a)	modelled	decimal-sqrt-nearest-exact	
 Lib/_pydecimal.py	5791	5797	_rshift_nearest	_rshift_nearest(x, shift)	modelled	decimal-rshift-nearest-exact	
 Lib/_pydecimal.py	5799	5805	_div_nearest	_div_nearest(a, b)	modelled	decimal-div-nearest-exact	
-Lib/_pydecimal.py	5807	5853	_ilog	_ilog(x, M, L=8)	todo		
-Lib/_pydecimal.py	5855	5887	_dlog10	_dlog10(c, e, p)	todo		
-Lib/_pydecimal.py	5889	5931	_dlog	_dlog(c, e, p)	todo		
-Lib/_pydecimal.py	5937	5938	_Log10Memoize.__init__	__init__(self)	todo		
-Lib/_pydecimal.py	5940	5966	_Log10Memoize.getdigits	getdigits(self, p)	todo		
-Lib/_pydecimal.py	5970	6005	_iexp	_iexp(x, M, L=8)	todo		
-Lib/_pydecimal.py	6007	6041	_dexp	_dexp(c, e, p)	todo		
-Lib/_pydecimal.py	6043	6083	_dpower	_dpower(xc, xe, yc, ye, p)	todo		
+Lib/_pydecimal.py	5807	5853	_ilog	_ilog(x, M, L=8)	modelled	decimal-ilog-exact	
+Lib/_pydecimal.py	5855	5887	_dlog10	_dlog10(c, e, p)	todo		mirror pyDlog10 in lean/PyLean/Decimal/ExpLog.lean, difftested (el, with the _log10_digits cache state); no end-to-end theorem yet (the docstring error bounds need a real exp/log the model lacks).
+Lib/_pydecimal.py	5889	5931	_dlog	_dlog(c, e, p)	todo		mirror pyDlog in lean/PyLean/Decimal/ExpLog.lean, difftested (el, with the _log10_digits cache state); no end-to-end theorem yet (the docstring error bounds need a real exp/log the model lacks).
+Lib/_pydecimal.py	5937	5938	_Log10Memoize.__init__	__init__(self)	modelled	decimal-log10-memoize-exact	
+Lib/_pydecimal.py	5940	5966	_Log10Memoize.getdigits	getdigits(self, p)	modelled	decimal-log10-memoize-exact	
+Lib/_pydecimal.py	5970	6005	_iexp	_iexp(x, M, L=8)	todo		mirror pyIexp in lean/PyLean/Decimal/ExpLog.lean, difftested (el, with the _log10_digits cache state); no end-to-end theorem yet (the docstring error bounds need a real exp/log the model lacks).
+Lib/_pydecimal.py	6007	6041	_dexp	_dexp(c, e, p)	todo		mirror pyDexp in lean/PyLean/Decimal/ExpLog.lean, difftested (el, with the _log10_digits cache state); no end-to-end theorem yet (the docstring error bounds need a real exp/log the model lacks).
+Lib/_pydecimal.py	6043	6083	_dpower	_dpower(xc, xe, yc, ye, p)	todo		mirror pyDpower in lean/PyLean/Decimal/ExpLog.lean, difftested (el, with the _log10_digits cache state); no end-to-end theorem yet (the docstring error bounds need a real exp/log the model lacks).
 Lib/_pydecimal.py	6085	6092	_log10_lb	_log10_lb(c, correction={'1': 100, '2': 70, '3': 53, '4': 40, '5': 31, '6': 23, '7': 16, '8': 10, '9': 5})	modelled	decimal-log10-lb-exact	
 Lib/_pydecimal.py	6096	6113	_convert_other	_convert_other(other, raiseit=False, allow_float=False)	modelled	decimal-convert-other-exact,decimal-convert-other-tuple-exact,decimal-convert-other-type-error-message	
 Lib/_pydecimal.py	6115	6149	_convert_for_comparison	_convert_for_comparison(self, other, equality_op=False)	modelled	decimal-comparisons-exact,decimal-convert-comparisons	

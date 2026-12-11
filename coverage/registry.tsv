@@ -988,6 +988,8 @@ decimal-div-nearest-exact	proven	Lib/_pydecimal.py	_div_nearest
 decimal-log10-lb-exact	proven	Lib/_pydecimal.py	_log10_lb
 decimal-create-decimal-exact	proven	Lib/_pydecimal.py	Context.create_decimal,Decimal._fix,Decimal._fix_nan,Decimal._isnan,Decimal.__bool__,Decimal._round_down,Decimal._round_up,Decimal._round_half_up,Decimal._round_half_down,Decimal._round_half_even,Decimal._round_ceiling,Decimal._round_floor,Decimal._round_05up,_dec_from_triple,Context._raise_error
 decimal-new-exact	proven	Lib/_pydecimal.py	Decimal.__new__,Context._raise_error
+decimal-ilog-exact	proven	Lib/_pydecimal.py	_ilog
+decimal-log10-memoize-exact	proven	Lib/_pydecimal.py	_Log10Memoize.__init__,_Log10Memoize.getdigits
 pyio-bytesio-twins-agree	refuted	Modules/_io/bytesio.c	check_closed,_io_BytesIO_close_impl,_io_BytesIO_read_impl,BytesIO.close,BytesIO.read
 pyio-bytesio-twins-same-class	refuted	Modules/_io/bytesio.c	_io_BytesIO_seek_impl,BytesIO.seek
 pyio-bytesio-twins-same-class-in-range	refuted	Modules/_io/bytesio.c	check_exports,_io_BytesIO_getbuffer_impl,bytesiobuf_getbuffer_lock_held,bytesiobuf_getbuffer,BytesIO.getbuffer,_io_BytesIO_write_impl,write_bytes_lock_held,BytesIO.write
