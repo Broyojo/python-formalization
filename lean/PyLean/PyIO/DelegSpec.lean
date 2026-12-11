@@ -30,7 +30,7 @@ exactly (the object itself, not its truth; its exception unchanged; the state it
 left), and `fileno()`/`isatty()` look the method up on it and call it with no argument;
 for every state the same holds of whatever `_raw` is (after a re-entrant change, or
 `None`, whose lookup raises `AttributeError`). -/
-def MixDelegSpec : Prop := ∀ (env : Env V σ) (s : S V σ) (raw : V),
+def MixDelegSpec : Prop := ∀ {V σ : Type} (env : Env V σ) (s : S V σ) (raw : V),
   (Mix.init s raw).w = { s.w with inner := raw } ∧ (Mix.init s raw).world = s.world ∧
   Mix.closed env (Mix.init s raw) = env.getattr raw "closed" (Mix.init s raw) ∧
   Mix.name env (Mix.init s raw) = env.getattr raw "name" (Mix.init s raw) ∧
@@ -43,8 +43,8 @@ def MixDelegSpec : Prop := ∀ (env : Env V σ) (s : S V σ) (raw : V),
   Mix.fileno env s = callSpec env s.w.inner "fileno" [] s ∧
   Mix.isatty env s = callSpec env s.w.inner "isatty" [] s
 
-theorem mixDelegSpec_proven : @MixDelegSpec V σ := by
-  intro env s raw
+theorem mixDelegSpec_proven : MixDelegSpec := by
+  intro V σ env s raw
   exact ⟨rfl, rfl, rfl, rfl, rfl, callMethod_eq .., callMethod_eq .., rfl, rfl, rfl,
     callMethod_eq .., callMethod_eq ..⟩
 
@@ -74,7 +74,7 @@ theorem mixGetstateSpec_proven : MixGetstateSpec := by
 reads `self.name` (the raw's `name`); an `AttributeError` there (any subclass, any
 message) gives `<module.qualname>`, another exception propagates; otherwise `repr(name)`
 (whose exception propagates) gives `<module.qualname name=REPR>`. -/
-def MixReprSpec : Prop := ∀ (env : Env V σ) (m c : String) (s : S V σ),
+def MixReprSpec : Prop := ∀ {V σ : Type} (env : Env V σ) (m c : String) (s : S V σ),
   Mix.repr env m c s =
     match env.getattr s.w.inner "name" s with
     | (t, .error e) => if e.mro.contains "AttributeError" then (t, .ok ("<" ++ m ++ "." ++ c ++ ">"))
@@ -83,8 +83,8 @@ def MixReprSpec : Prop := ∀ (env : Env V σ) (m c : String) (s : S V σ),
       | (u, .error e) => (u, .error e)
       | (u, .ok r) => (u, .ok ("<" ++ m ++ "." ++ c ++ " name=" ++ r ++ ">"))
 
-theorem mixReprSpec_proven : @MixReprSpec V σ := by
-  intro env m c s
+theorem mixReprSpec_proven : MixReprSpec := by
+  intro V σ env m c s
   rfl
 
 /-- `_dealloc_warn(source)` of `_BufferedIOMixin` (:863-865) and of `TextIOWrapper`
@@ -94,7 +94,7 @@ another exception propagates; a found value is tested for truth (its exception
 propagates; false does nothing); a true one is called with `source` itself as the only
 argument, whose exception propagates and whose answer is dropped; the answer is
 `None`. -/
-def DeallocWarnSpec : Prop := ∀ (env : Env V σ) (source : V) (s : S V σ),
+def DeallocWarnSpec : Prop := ∀ {V σ : Type} (env : Env V σ) (source : V) (s : S V σ),
   deallocWarn env source s =
     match env.getattr s.w.inner "_dealloc_warn" s with
     | (t, .error e) => if e.mro.contains "AttributeError" then (t, .ok ()) else (t, .error e)
@@ -105,8 +105,8 @@ def DeallocWarnSpec : Prop := ∀ (env : Env V σ) (source : V) (s : S V σ),
         | (x, .error e) => (x, .error e)
         | (x, .ok _) => (x, .ok ())
 
-theorem deallocWarnSpec_proven : @DeallocWarnSpec V σ := by
-  intro env source s
+theorem deallocWarnSpec_proven : DeallocWarnSpec := by
+  intro V σ env source s
   unfold deallocWarn
   rcases env.getattr s.w.inner "_dealloc_warn" s with ⟨t, e | v⟩
   · cases h : e.mro.contains "AttributeError" <;>
@@ -115,11 +115,11 @@ theorem deallocWarnSpec_proven : @DeallocWarnSpec V σ := by
 
 /-- `TextIOWrapper.closed` and `.name` (:2266-2272), for every state: the buffer's
 attribute of that name, the object itself, its exception unchanged. -/
-def TWDelegSpec : Prop := ∀ (env : Env V σ) (s : S V σ),
+def TWDelegSpec : Prop := ∀ {V σ : Type} (env : Env V σ) (s : S V σ),
   TW.closed env s = env.getattr s.w.inner "closed" s ∧
   TW.name env s = env.getattr s.w.inner "name" s
 
-theorem tWDelegSpec_proven : @TWDelegSpec V σ := fun _ _ => ⟨rfl, rfl⟩
+theorem tWDelegSpec_proven : TWDelegSpec := fun _ _ => ⟨rfl, rfl⟩
 
 /-- `TextIOWrapper.flush()` written out (:2255-2257): `buffer.flush()`, then `_telling` is
 `_seekable` (as they stand after the call). -/
@@ -134,7 +134,7 @@ propagates; a true answer does nothing); then `self.flush()` (`flushSpec`) and, 
 it did, `close()` looked up on `_buffer` as it is after the flush and called with no
 argument: its exception wins; else the flush's exception, if any, propagates; else
 `None`. -/
-def TWCloseSpec : Prop := ∀ (env : Env V σ) (s : S V σ),
+def TWCloseSpec : Prop := ∀ {V σ : Type} (env : Env V σ) (s : S V σ),
   TW.close env s =
     if env.isNone s.w.inner then (s, .ok ()) else
     match env.getattr s.w.inner "closed" s with
@@ -153,8 +153,8 @@ theorem flush_eq (env : Env V σ) (s : S V σ) : TW.flush env s = flushSpec env 
   · rfl
   · rfl
 
-theorem tWCloseSpec_proven : @TWCloseSpec V σ := by
-  intro env s
+theorem tWCloseSpec_proven : TWCloseSpec := by
+  intro V σ env s
   simp only [TW.close, TW.closed, flush_eq, callMethod_eq]
   rfl
 
@@ -163,7 +163,7 @@ theorem tWCloseSpec_proven : @TWCloseSpec V σ := by
 otherwise `self.flush()` (`flushSpec`), whose exception propagates with `_buffer` kept;
 then `_buffer` becomes `None` and the buffer it held after the flush is answered (the
 same object). -/
-def TWDetachSpec : Prop := ∀ (env : Env V σ) (s : S V σ),
+def TWDetachSpec : Prop := ∀ {V σ : Type} (env : Env V σ) (s : S V σ),
   TW.detach env s =
     if env.isNone s.w.inner then
       (s, .error ⟨"ValueError", "buffer is already detached", ["ValueError", "Exception", "BaseException"]⟩)
@@ -171,8 +171,8 @@ def TWDetachSpec : Prop := ∀ (env : Env V σ) (s : S V σ),
       | (t, .error e) => (t, .error e)
       | (t, .ok ()) => ({ t with w := { t.w with inner := env.none } }, .ok t.w.inner)
 
-theorem tWDetachSpec_proven : @TWDetachSpec V σ := by
-  intro env s
+theorem tWDetachSpec_proven : TWDetachSpec := by
+  intro V σ env s
   simp only [TW.detach, flush_eq]
   rfl
 
@@ -181,7 +181,7 @@ theorem tWDetachSpec_proven : @TWDetachSpec V σ := by
 `AttributeError` skips it, another exception propagates, `repr`'s exception propagates),
 then ` mode=REPR` from the instance attribute `mode` as it is after that (absent skips it),
 then ` encoding=REPR>` of `_encoding` as it is then. -/
-def TWReprSpec : Prop := ∀ (env : Env V σ) (m q : String) (s : S V σ),
+def TWReprSpec : Prop := ∀ {V σ : Type} (env : Env V σ) (m q : String) (s : S V σ),
   TW.repr env m q s =
     let r0 := "<" ++ m ++ "." ++ q
     let step1 : S V σ × R String := match env.getattr s.w.inner "name" s with
@@ -203,8 +203,8 @@ def TWReprSpec : Prop := ∀ (env : Env V σ) (m q : String) (s : S V σ),
         | (x, .error e) => (x, .error e)
         | (x, .ok r) => (x, .ok (r2 ++ " encoding=" ++ r ++ ">"))
 
-theorem tWReprSpec_proven : @TWReprSpec V σ := by
-  intro env m q s
+theorem tWReprSpec_proven : TWReprSpec := by
+  intro V σ env m q s
   rfl
 
 /-- `TextIOWrapper._get_encoder()` (:2304-2307), for every state and object behaviour:
@@ -212,7 +212,7 @@ theorem tWReprSpec_proven : @TWReprSpec V σ := by
 then the answer called with `_errors` (as it is after the lookup) as the only argument
 (its exception propagates, nothing stored); the encoder made is stored as `_encoder` and
 answered (the same object). -/
-def GetEncoderSpec : Prop := ∀ (env : Env V σ) (s : S V σ),
+def GetEncoderSpec : Prop := ∀ {V σ : Type} (env : Env V σ) (s : S V σ),
   TW.getEncoder env s =
     match env.getIncEnc s.w.encoding s with
     | (t, .error e) => (t, .error e)
@@ -220,20 +220,20 @@ def GetEncoderSpec : Prop := ∀ (env : Env V σ) (s : S V σ),
       | (u, .error e) => (u, .error e)
       | (u, .ok enc) => ({ u with w := { u.w with encoder := enc } }, .ok enc)
 
-theorem getEncoderSpec_proven : @GetEncoderSpec V σ := fun _ _ => rfl
+theorem getEncoderSpec_proven : GetEncoderSpec := fun _ _ => rfl
 
 /-- `TextIOWrapper._get_locale_encoding()` (:2335-2342), for every state and object
 behaviour: `import locale`; an `ImportError` (any subclass) answers the `str` `'utf-8'`,
 another exception propagates; otherwise `locale.getencoding()` (lookup on the module, call
 with no argument), whose answer or exception is the result. -/
-def LocaleEncodingSpec : Prop := ∀ (env : Env V σ) (s : S V σ),
+def LocaleEncodingSpec : Prop := ∀ {V σ : Type} (env : Env V σ) (s : S V σ),
   TW.getLocaleEncoding env s =
     match env.importLocale s with
     | (t, .error e) => if e.mro.contains "ImportError" then (t, .ok (env.ofStr "utf-8")) else (t, .error e)
     | (t, .ok mod) => callSpec env mod "getencoding" [] t
 
-theorem localeEncodingSpec_proven : @LocaleEncodingSpec V σ := by
-  intro env s
+theorem localeEncodingSpec_proven : LocaleEncodingSpec := by
+  intro V σ env s
   simp only [TW.getLocaleEncoding, callMethod_eq]
   rfl
 

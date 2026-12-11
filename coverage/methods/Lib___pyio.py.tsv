@@ -37,7 +37,7 @@ Lib/_pyio.py	716	725	BufferedIOBase.readinto1	readinto1(self, b)	modelled	pyio-b
 Lib/_pyio.py	727	740	BufferedIOBase._readinto	_readinto(self, b, read1)	modelled	pyio-bufferediobase-readinto	
 Lib/_pyio.py	742	751	BufferedIOBase.write	write(self, b)	modelled	pyio-base-stubs	
 Lib/_pyio.py	753	760	BufferedIOBase.detach	detach(self)	modelled	pyio-base-stubs	
-Lib/_pyio.py	774	775	_BufferedIOMixin.__init__	__init__(self, raw)	todo		
+Lib/_pyio.py	774	775	_BufferedIOMixin.__init__	__init__(self, raw)	modelled	pyio-mixin-delegation	
 Lib/_pyio.py	779	783	_BufferedIOMixin.seek	seek(self, pos, whence=0)	modelled	pyio-buffered-seek-reader-writer	candidates:pyio-bytesio-read-after-seek,pyio-bytesio-twins-same-class
 Lib/_pyio.py	785	789	_BufferedIOMixin.tell	tell(self)	modelled	pyio-buffered-tell	
 Lib/_pyio.py	791	804	_BufferedIOMixin.truncate	truncate(self, pos=None)	modelled	pyio-buffered-truncate	
@@ -47,13 +47,13 @@ Lib/_pyio.py	821	827	_BufferedIOMixin.detach	detach(self)	modelled	pyio-buffered
 Lib/_pyio.py	831	832	_BufferedIOMixin.seekable	seekable(self)	modelled	pyio-buffered-inquiries	
 Lib/_pyio.py	835	836	_BufferedIOMixin.raw	raw(self)	excluded		trivial: property body is `return self._raw` (:835-836), one field, no branch; nothing to prove.
 Lib/_pyio.py	839	840	_BufferedIOMixin.closed	closed(self)	todo		review: BP2.closed is self.raw.closed forced to Bool (the property returns the raw's object unchanged); in the failed-seek case it is only the closed test inside an empty flush, so a closed that always answered False still refutes.
-Lib/_pyio.py	843	844	_BufferedIOMixin.name	name(self)	todo		
-Lib/_pyio.py	847	848	_BufferedIOMixin.mode	mode(self)	todo		candidates:calstat-statistics-mode-spec
-Lib/_pyio.py	850	851	_BufferedIOMixin.__getstate__	__getstate__(self)	todo		
-Lib/_pyio.py	853	861	_BufferedIOMixin.__repr__	__repr__(self)	todo		
-Lib/_pyio.py	863	865	_BufferedIOMixin._dealloc_warn	_dealloc_warn(self, source)	todo		
-Lib/_pyio.py	869	870	_BufferedIOMixin.fileno	fileno(self)	todo		
-Lib/_pyio.py	872	873	_BufferedIOMixin.isatty	isatty(self)	todo		
+Lib/_pyio.py	843	844	_BufferedIOMixin.name	name(self)	modelled	pyio-mixin-delegation	
+Lib/_pyio.py	847	848	_BufferedIOMixin.mode	mode(self)	modelled	pyio-mixin-delegation	candidates:calstat-statistics-mode-spec
+Lib/_pyio.py	850	851	_BufferedIOMixin.__getstate__	__getstate__(self)	modelled	pyio-mixin-getstate	
+Lib/_pyio.py	853	861	_BufferedIOMixin.__repr__	__repr__(self)	modelled	pyio-mixin-repr	
+Lib/_pyio.py	863	865	_BufferedIOMixin._dealloc_warn	_dealloc_warn(self, source)	modelled	pyio-dealloc-warn-delegation	
+Lib/_pyio.py	869	870	_BufferedIOMixin.fileno	fileno(self)	modelled	pyio-mixin-delegation	
+Lib/_pyio.py	872	873	_BufferedIOMixin.isatty	isatty(self)	modelled	pyio-mixin-delegation	
 Lib/_pyio.py	884	894	BytesIO.__init__	__init__(self, initial_bytes=None)	modelled	pyio-bytesio-init-twins,pyio-bytesio-reinit,pyio-bytesio-twins-same-class-core	
 Lib/_pyio.py	896	902	BytesIO.__getstate__	__getstate__(self)	modelled	pyio-bytesio-getstate,pyio-bytesio-pickle-roundtrip	
 Lib/_pyio.py	904	906	BytesIO.__setstate__	__setstate__(self, state)	modelled	pyio-bytesio-pickle-roundtrip	
@@ -153,7 +153,7 @@ Lib/_pyio.py	2045	2054	IncrementalNewlineDecoder.newlines	newlines(self)	modelle
 Lib/_pyio.py	2090	2120	TextIOWrapper.__init__	__init__(self, buffer, encoding=None, errors=None, newline=None, line_buffering=False, write_through=False)	todo		review: TP.init models only StringIO's fixed call: text_encoding, 'locale', the isinstance and codecs.lookup checks of encoding and errors (:2093-2111), buffer.seekable() and _has_read1 (:2117-2118) are not mirrored, and PyStringIONewlineLegal states only which newline values succeed.
 Lib/_pyio.py	2122	2126	TextIOWrapper._check_newline	_check_newline(self, newline)	modelled	pyio-stringio-newline-check,pyio-stringio-py-newline-legal	
 Lib/_pyio.py	2128	2153	TextIOWrapper._configure	_configure(self, encoding=None, errors=None, newline=None, line_buffering=False, write_through=False)	todo		review: pyio-stringio-init-read (proven) has no _configure of its own (the fields are inlined in TP.init.build, _writetranslate merged with StringIO's override) and the BOM branch (:2145-2153, reachable through reconfigure at a nonzero position) is not modelled; and read()/newlines never read _readnl (:2138) or _b2cratio (:2134), so a _configure that set _readnl = 'n' for every mode also satisfies StringIOInitRead (only readline in the 'r' and 'rn' modes would see it).
-Lib/_pyio.py	2164	2179	TextIOWrapper.__repr__	__repr__(self)	todo		
+Lib/_pyio.py	2164	2179	TextIOWrapper.__repr__	__repr__(self)	modelled	pyio-textio-repr	
 Lib/_pyio.py	2182	2183	TextIOWrapper.encoding	encoding(self)	excluded		trivial: property body is `return self._encoding` (:2182-2183), one field, no branch; nothing to prove.
 Lib/_pyio.py	2186	2187	TextIOWrapper.errors	errors(self)	excluded		trivial: property body is `return self._errors` (:2186-2187), one field, no branch; nothing to prove.
 Lib/_pyio.py	2190	2191	TextIOWrapper.line_buffering	line_buffering(self)	excluded		trivial: property body is `return self._line_buffering` (:2190-2191), one field, no branch; nothing to prove.
@@ -164,33 +164,33 @@ Lib/_pyio.py	2244	2247	TextIOWrapper.seekable	seekable(self)	modelled	pyio-strin
 Lib/_pyio.py	2249	2250	TextIOWrapper.readable	readable(self)	modelled	pyio-stringio-inquiries	
 Lib/_pyio.py	2252	2253	TextIOWrapper.writable	writable(self)	modelled	pyio-stringio-inquiries	
 Lib/_pyio.py	2255	2257	TextIOWrapper.flush	flush(self)	modelled	pyio-stringio-next-flush	
-Lib/_pyio.py	2259	2264	TextIOWrapper.close	close(self)	todo		
-Lib/_pyio.py	2267	2268	TextIOWrapper.closed	closed(self)	todo		
-Lib/_pyio.py	2271	2272	TextIOWrapper.name	name(self)	todo		
+Lib/_pyio.py	2259	2264	TextIOWrapper.close	close(self)	modelled	pyio-textio-close	
+Lib/_pyio.py	2267	2268	TextIOWrapper.closed	closed(self)	modelled	pyio-textio-delegation	
+Lib/_pyio.py	2271	2272	TextIOWrapper.name	name(self)	modelled	pyio-textio-delegation	
 Lib/_pyio.py	2274	2275	TextIOWrapper.fileno	fileno(self)	modelled	pyio-stringio-unsupported	
 Lib/_pyio.py	2277	2278	TextIOWrapper.isatty	isatty(self)	modelled	pyio-stringio-inquiries	
 Lib/_pyio.py	2280	2302	TextIOWrapper.write	write(self, s)	modelled	pyio-stringio-init-write-twins,pyio-stringio-read-write-twins,pyio-stringio-write-check-order-twins,pyio-stringio-write-refusals,pyio-stringio-writes-twins,pyio-stringio-writes-twins-not-none	
-Lib/_pyio.py	2304	2307	TextIOWrapper._get_encoder	_get_encoder(self)	todo		
+Lib/_pyio.py	2304	2307	TextIOWrapper._get_encoder	_get_encoder(self)	modelled	pyio-textio-get-encoder	
 Lib/_pyio.py	2309	2315	TextIOWrapper._get_decoder	_get_decoder(self)	modelled	pyio-stringio-init-read	
 Lib/_pyio.py	2320	2323	TextIOWrapper._set_decoded_chars	_set_decoded_chars(self, chars)	modelled	pyio-stringio-read-write-twins,pyio-textiowrapper-decoded-chars	
 Lib/_pyio.py	2325	2333	TextIOWrapper._get_decoded_chars	_get_decoded_chars(self, n=None)	modelled	pyio-stringio-read-write-twins,pyio-textiowrapper-decoded-chars	
-Lib/_pyio.py	2335	2342	TextIOWrapper._get_locale_encoding	_get_locale_encoding(self)	todo		
+Lib/_pyio.py	2335	2342	TextIOWrapper._get_locale_encoding	_get_locale_encoding(self)	modelled	pyio-textio-locale-encoding	
 Lib/_pyio.py	2344	2348	TextIOWrapper._rewind_decoded_chars	_rewind_decoded_chars(self, n)	modelled	pyio-stringio-tell-after-reads,pyio-textiowrapper-decoded-chars	
 Lib/_pyio.py	2350	2390	TextIOWrapper._read_chunk	_read_chunk(self)	todo		review: read-write-twins only needs the BytesIO to have moved past the read position, so any read-ahead passes; the snapshot (:2364-2368, :2385-2388), the eof flag, _b2cratio and the decode call are unpinned.
 Lib/_pyio.py	2392	2400	TextIOWrapper._pack_cookie	_pack_cookie(self, position, dec_flags=0, bytes_to_feed=0, need_eof=False, chars_to_skip=0)	modelled	pyio-textio-cookie-layout,pyio-textio-cookie-roundtrip	
 Lib/_pyio.py	2402	2407	TextIOWrapper._unpack_cookie	_unpack_cookie(self, bigint)	modelled	pyio-textio-cookie-roundtrip,pyio-textio-cookie-unpack-pack	
 Lib/_pyio.py	2409	2506	TextIOWrapper.tell	tell(self)	todo		review: tell-after-reads is refuted at `if not self._telling: raise OSError` (:2412-2413); the cookie reconstruction (:2414-2506, the bulk of the body, mirrored by TP.tellBody/tellSkip/tellFeed) is in no theorem, so a tell with that check and any position passes; seek(tell()) round trip (SOp.seekTell exists) would pin it.
 Lib/_pyio.py	2508	2512	TextIOWrapper.truncate	truncate(self, pos=None)	todo		candidates:pyio-truncate-keeps-position
-Lib/_pyio.py	2514	2520	TextIOWrapper.detach	detach(self)	todo		
+Lib/_pyio.py	2514	2520	TextIOWrapper.detach	detach(self)	modelled	pyio-textio-detach	
 Lib/_pyio.py	2522	2595	TextIOWrapper.seek	seek(self, cookie, whence=0)	todo		review: The only entry, init-write-twins, runs seek(0) inside StringIO.__init__ and is refuted ('é' then write('x')) even if that seek did nothing (the write then appends), so no branch of :2536-2595 is pinned.
 Lib/_pyio.py	2597	2627	TextIOWrapper.read	read(self, size=None)	todo		review: read-write-twins is refuted whatever read(1) does (with no read the write lands at 0 and getvalue still differs), and size is an Option Int, so the __index__ path (:2602-2607) is not modelled.
 Lib/_pyio.py	2629	2636	TextIOWrapper.__next__	__next__(self)	modelled	pyio-stringio-next-flush	
 Lib/_pyio.py	2638	2729	TextIOWrapper.readline	readline(self, size=None)	todo		review: tell-after-reads only needs readline to return a non-empty line, so the newline search for each mode (:2660-2722), the size limit and the rewind are in no theorem; size is an Option Int (no __index__ path).
 Lib/_pyio.py	2732	2733	TextIOWrapper.newlines	newlines(self)	modelled	pyio-stringio-init-read,pyio-stringio-newlines-twins	
-Lib/_pyio.py	2735	2737	TextIOWrapper._dealloc_warn	_dealloc_warn(self, source)	todo		
+Lib/_pyio.py	2735	2737	TextIOWrapper._dealloc_warn	_dealloc_warn(self, source)	modelled	pyio-dealloc-warn-delegation	
 Lib/_pyio.py	2747	2761	StringIO.__init__	__init__(self, initial_value='', newline='\\n')	modelled	pyio-stringio-init-read	
 Lib/_pyio.py	2763	2771	StringIO.getvalue	getvalue(self)	modelled	pyio-stringio-init-write-twins,pyio-stringio-read-write-twins,pyio-stringio-writes-twins,pyio-stringio-writes-twins-not-none	candidates:pyio-bytesio-getvalue-zero-fill,pyio-bytesio-writes-concat,pyio-stringio-writes-twins,pyio-stringio-writes-twins-not-none
-Lib/_pyio.py	2773	2776	StringIO.__repr__	__repr__(self)	todo		
+Lib/_pyio.py	2773	2776	StringIO.__repr__	__repr__(self)	modelled	pyio-stringio-repr	
 Lib/_pyio.py	2779	2780	StringIO.errors	errors(self)	excluded		trivial: the property is `return None` (:2780), one constant with no branch.
 Lib/_pyio.py	2783	2784	StringIO.encoding	encoding(self)	excluded		trivial: the property is `return None` (:2784), one constant with no branch.
 Lib/_pyio.py	2786	2788	StringIO.detach	detach(self)	modelled	pyio-stringio-unsupported	

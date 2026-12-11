@@ -1017,6 +1017,17 @@ pyio-fileio-check-rw	proven	Lib/_pyio.py	FileIO._checkReadable,FileIO._checkWrit
 pyio-fileio-getstate	proven	Lib/_pyio.py	FileIO.__getstate__
 pyio-fileio-repr	proven	Lib/_pyio.py	FileIO.__repr__
 pyio-fileio-dealloc-warn	proven	Lib/_pyio.py	FileIO._dealloc_warn
+pyio-mixin-delegation	proven	Lib/_pyio.py	_BufferedIOMixin.__init__,_BufferedIOMixin.closed,_BufferedIOMixin.name,_BufferedIOMixin.mode,_BufferedIOMixin.fileno,_BufferedIOMixin.isatty
+pyio-mixin-getstate	proven	Lib/_pyio.py	_BufferedIOMixin.__getstate__
+pyio-mixin-repr	proven	Lib/_pyio.py	_BufferedIOMixin.__repr__
+pyio-dealloc-warn-delegation	proven	Lib/_pyio.py	_BufferedIOMixin._dealloc_warn,TextIOWrapper._dealloc_warn
+pyio-textio-delegation	proven	Lib/_pyio.py	TextIOWrapper.closed,TextIOWrapper.name
+pyio-textio-close	proven	Lib/_pyio.py	TextIOWrapper.close
+pyio-textio-detach	proven	Lib/_pyio.py	TextIOWrapper.detach
+pyio-textio-repr	proven	Lib/_pyio.py	TextIOWrapper.__repr__
+pyio-textio-get-encoder	proven	Lib/_pyio.py	TextIOWrapper._get_encoder
+pyio-textio-locale-encoding	proven	Lib/_pyio.py	TextIOWrapper._get_locale_encoding
+pyio-stringio-repr	proven	Lib/_pyio.py	StringIO.__repr__
 pyio-bytesio-held-immutable	proven	Modules/_io/bytesio.c	unshare_buffer_lock_held,resize_buffer_lock_held,resize_unshared_buffer_lock_held,write_bytes_lock_held,_io_BytesIO_write_impl,_io_BytesIO_getvalue_impl,read_bytes_lock_held,_io_BytesIO_read_impl,_io_BytesIO_readline_impl,_io_BytesIO_truncate_impl,_io_BytesIO_getbuffer_impl,bytesiobuf_getbuffer_lock_held,bytesiobuf_getbuffer,bytesiobuf_releasebuffer,_io_BytesIO_close_impl
 pyio-bytesio-zero-copy	proven	Modules/_io/bytesio.c	_io_BytesIO_getvalue_impl,read_bytes_lock_held,_io_BytesIO_read_impl,unshare_buffer_lock_held,resize_unshared_buffer_lock_held
 pyio-bytesio-getbuffer-live	proven	Modules/_io/bytesio.c	_io_BytesIO_getbuffer_impl,bytesiobuf_getbuffer_lock_held,bytesiobuf_getbuffer,bytesiobuf_releasebuffer,check_exports,_io_BytesIO_close_impl,write_bytes_lock_held,_io_BytesIO_truncate_impl
