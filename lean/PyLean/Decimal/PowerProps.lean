@@ -64,6 +64,156 @@ theorem ten_pow_split (p : Nat) (hp : 1 ≤ p) : (10 : Nat) ^ p = 10 * 10 ^ (p -
 theorem nd_tenPow (n : Nat) : numDigits (10 ^ n) = n + 1 :=
   numDigits_eq (by simp) (Nat.pow_lt_pow_right (by decide) (by omega)) (by omega)
 
+/-! ## The precision-raising loops, in primitive terms -/
+
+/-- The result type of a loop run: an exception or a value, with the `_log10_digits` cache it
+leaves. -/
+abbrev LoopRes := EStateM.Result PyExc (List Char) (Int × Int)
+
+/-- The `while True` loop of `exp`, _pydecimal.py:3153-3161, from `extra` and cache `st`, with
+`c, e = op.int, op.exp` (`cc` carries the sign) and `p = context.prec`, written step by step and
+independently of the model's `expLoop`. `ExpRun cc e p n extra st R` says the loop makes `n`
+passes and ends with `R`. One pass calls `_dexp(c, e, p+extra)` (the callee, `pyDexp`) and:
+
+* `_dexp` raises: the loop raises the same exception, with the cache `_dexp` left (`raise`);
+* `str(coeff)` exceeds the int/str limit: `len(str(coeff))` raises it (`strBig`);
+* otherwise, with `L = len(str(coeff))` (`lenC`, the sign included), the exit test
+  `coeff % (5*10**(L-p-1))` is non-zero: `break` with `(coeff, exp)` (`brk`), or zero:
+  `extra += 3` and the next pass (`cont`).
+
+`L-p-1 >= 0` on every pass that reaches the test (`_dexp` returns `10**(p+extra-1) <= coeff`,
+its docstring, :6011-6014); a run where it is negative would compute a float `10**(L-p-1)`, outside
+the int model, and is not a run of this relation. -/
+inductive ExpRun (cc e : Int) (p : Nat) : Nat → Int → List Char → LoopRes → Prop
+  | raise (extra : Int) (st s : List Char) (err : PyExc) :
+      (pyDexp cc e ((p : Int) + extra)).run st = .error err s →
+      ExpRun cc e p 1 extra st (.error err s)
+  | strBig (extra : Int) (st s : List Char) (coeff ex : Int) :
+      (pyDexp cc e ((p : Int) + extra)).run st = .ok (coeff, ex) s →
+      maxStrDigits < numDigits coeff.natAbs →
+      ExpRun cc e p 1 extra st (.error (.valueError limitToStrMsg) s)
+  | brk (extra : Int) (st s : List Char) (coeff ex : Int) :
+      (pyDexp cc e ((p : Int) + extra)).run st = .ok (coeff, ex) s →
+      numDigits coeff.natAbs ≤ maxStrDigits → (p : Int) + 1 ≤ lenC coeff →
+      coeff % (5 * 10 ^ (lenC coeff - p - 1).toNat) ≠ 0 →
+      ExpRun cc e p 1 extra st (.ok (coeff, ex) s)
+  | cont (n : Nat) (extra : Int) (st s : List Char) (coeff ex : Int) (R : LoopRes) :
+      (pyDexp cc e ((p : Int) + extra)).run st = .ok (coeff, ex) s →
+      numDigits coeff.natAbs ≤ maxStrDigits → (p : Int) + 1 ≤ lenC coeff →
+      coeff % (5 * 10 ^ (lenC coeff - p - 1).toNat) = 0 →
+      ExpRun cc e p n (extra + 3) s R → ExpRun cc e p (n + 1) extra st R
+
+/-- The `while True` loop of `ln`, _pydecimal.py:3290-3297 (`f = _dlog`), and of `log10`,
+:3371-3378 (`f = _dlog10`), from `places` and cache `st`, written step by step and independently
+of the model's `logLoopP`. One pass calls `f(c, e, places)` and: `f` raises (`raise`);
+`str(abs(coeff))` exceeds the int/str limit (`strBig`); otherwise, with `L = len(str(abs(coeff)))`,
+`coeff % (5*10**(L-p-1))` is non-zero: `break` with `(coeff, places)`, the `places` this pass used
+(`brk`), or zero: `places += 3` and the next pass (`cont`). As for `ExpRun`, a negative `L-p-1`
+(excluded by the source's `# assert len(str(abs(coeff)))-p >= 1`) is not a run. -/
+inductive LogRun (f : Int → Int → Int → MS Int) (cc e : Int) (p : Nat) :
+    Nat → Int → List Char → LoopRes → Prop
+  | raise (places : Int) (st s : List Char) (err : PyExc) :
+      (f cc e places).run st = .error err s → LogRun f cc e p 1 places st (.error err s)
+  | strBig (places : Int) (st s : List Char) (coeff : Int) :
+      (f cc e places).run st = .ok coeff s → maxStrDigits < numDigits coeff.natAbs →
+      LogRun f cc e p 1 places st (.error (.valueError limitToStrMsg) s)
+  | brk (places : Int) (st s : List Char) (coeff : Int) :
+      (f cc e places).run st = .ok coeff s →
+      numDigits coeff.natAbs ≤ maxStrDigits → p + 1 ≤ numDigits coeff.natAbs →
+      coeff % (5 * 10 ^ (numDigits coeff.natAbs - p - 1)) ≠ 0 →
+      LogRun f cc e p 1 places st (.ok (coeff, places) s)
+  | cont (n : Nat) (places : Int) (st s : List Char) (coeff : Int) (R : LoopRes) :
+      (f cc e places).run st = .ok coeff s →
+      numDigits coeff.natAbs ≤ maxStrDigits → p + 1 ≤ numDigits coeff.natAbs →
+      coeff % (5 * 10 ^ (numDigits coeff.natAbs - p - 1)) = 0 →
+      LogRun f cc e p n (places + 3) s R → LogRun f cc e p (n + 1) places st R
+
+theorem expRun_loop (cc e : Int) (p : Nat) (n : Nat) (extra : Int) (st : List Char) (R : LoopRes)
+    (hr : ExpRun cc e p n extra st R) : ∀ k, n ≤ k → (expLoop cc e p k extra).run st = R := by
+  induction hr with
+  | raise extra st s err h =>
+    intro k hk
+    obtain ⟨k, rfl⟩ : ∃ j, k = j + 1 := ⟨k - 1, by omega⟩
+    simp only [EStateM.run] at h
+    simp [expLoop, EStateM.run, bind, EStateM.bind, h]
+  | strBig extra st s coeff ex h hb =>
+    intro k hk
+    obtain ⟨k, rfl⟩ : ∃ j, k = j + 1 := ⟨k - 1, by omega⟩
+    simp only [EStateM.run] at h
+    simp [expLoop, EStateM.run, bind, EStateM.bind, h, liftMS, unambiguous, lenStr_big _ hb,
+      Except.bind]
+  | brk extra st s coeff ex h hb hl ht =>
+    intro k hk
+    obtain ⟨k, rfl⟩ : ∃ j, k = j + 1 := ⟨k - 1, by omega⟩
+    simp only [EStateM.run] at h
+    rw [show (lenC coeff - p - 1).toNat = (lenC coeff).toNat - p - 1 by omega] at ht
+    simp [expLoop, EStateM.run, bind, EStateM.bind, h, liftMS, unambiguous, lenStr_ok _ hb,
+      pow10_ok _ (show 0 ≤ lenC coeff - p - 1 by omega), Except.bind, pure, Except.pure,
+      EStateM.pure, ht]
+  | cont n extra st s coeff ex R h hb hl ht _ ih =>
+    intro k hk
+    obtain ⟨k, rfl⟩ : ∃ j, k = j + 1 := ⟨k - 1, by omega⟩
+    simp only [EStateM.run] at h
+    rw [show (lenC coeff - p - 1).toNat = (lenC coeff).toNat - p - 1 by omega] at ht
+    have ih' := ih k (by omega)
+    simp only [EStateM.run] at ih'
+    simp [expLoop, EStateM.run, bind, EStateM.bind, h, liftMS, unambiguous, lenStr_ok _ hb,
+      pow10_ok _ (show 0 ≤ lenC coeff - p - 1 by omega), Except.bind, pure, Except.pure,
+      EStateM.pure, ht, ih']
+
+theorem expRun_ok (cc e : Int) (p : Nat) (n : Nat) (extra : Int) (st : List Char) (R : LoopRes)
+    (hr : ExpRun cc e p n extra st R) :
+    ∀ coeff ex s, R = .ok (coeff, ex) s → numDigits coeff.natAbs ≤ maxStrDigits := by
+  induction hr with
+  | raise => intro _ _ _ h; cases h
+  | strBig => intro _ _ _ h; cases h
+  | brk extra st s coeff ex h hb =>
+    intro a b c h'; cases h'; exact hb
+  | cont _ _ _ _ _ _ _ _ _ _ _ _ ih => exact ih
+
+theorem logRun_loop (f : Int → Int → Int → MS Int) (cc e : Int) (p : Nat) (n : Nat) (places : Int)
+    (st : List Char) (R : LoopRes)
+    (hr : LogRun f cc e p n places st R) : ∀ k, n ≤ k → (logLoopP f cc e p k places).run st = R := by
+  induction hr with
+  | raise places st s err h =>
+    intro k hk
+    obtain ⟨k, rfl⟩ : ∃ j, k = j + 1 := ⟨k - 1, by omega⟩
+    simp only [EStateM.run] at h
+    simp [logLoopP, EStateM.run, bind, EStateM.bind, h]
+  | strBig places st s coeff h hb =>
+    intro k hk
+    obtain ⟨k, rfl⟩ : ∃ j, k = j + 1 := ⟨k - 1, by omega⟩
+    simp only [EStateM.run] at h
+    have hb' : maxStrDigits < numDigits (coeff.natAbs : Int).natAbs := by simpa using hb
+    simp [logLoopP, EStateM.run, bind, EStateM.bind, h, liftMS, unambiguous, lenStr_big _ hb',
+      Except.bind]
+  | brk places st s coeff h hb hl ht =>
+    intro k hk
+    obtain ⟨k, rfl⟩ : ∃ j, k = j + 1 := ⟨k - 1, by omega⟩
+    simp only [EStateM.run] at h
+    simp [logLoopP, EStateM.run, bind, EStateM.bind, h, liftMS, unambiguous, lenStr_natAbs _ hb,
+      pow10_ok _ (show (0 : Int) ≤ (numDigits coeff.natAbs : Int) - p - 1 by omega), Except.bind,
+      pure, Except.pure, EStateM.pure, ht]
+  | cont n places st s coeff R h hb hl ht _ ih =>
+    intro k hk
+    obtain ⟨k, rfl⟩ : ∃ j, k = j + 1 := ⟨k - 1, by omega⟩
+    simp only [EStateM.run] at h
+    have ih' := ih k (by omega)
+    simp only [EStateM.run] at ih'
+    simp [logLoopP, EStateM.run, bind, EStateM.bind, h, liftMS, unambiguous, lenStr_natAbs _ hb,
+      pow10_ok _ (show (0 : Int) ≤ (numDigits coeff.natAbs : Int) - p - 1 by omega), Except.bind,
+      pure, Except.pure, ht, ih']
+
+theorem logRun_ok (f : Int → Int → Int → MS Int) (cc e : Int) (p : Nat) (n : Nat) (places : Int)
+    (st : List Char) (R : LoopRes) (hr : LogRun f cc e p n places st R) :
+    ∀ coeff pl s, R = .ok (coeff, pl) s → numDigits coeff.natAbs ≤ maxStrDigits := by
+  induction hr with
+  | raise => intro _ _ _ h; cases h
+  | strBig => intro _ _ _ h; cases h
+  | brk places st s coeff h hb =>
+    intro a b c h'; cases h'; exact hb
+  | cont _ _ _ _ _ _ _ _ _ _ _ ih => exact ih
+
 /-! ## `exp` -/
 
 /-- `Decimal.exp` and `Context.exp` (_pydecimal.py:3101-3174, :4522-4544) for every operand and
@@ -81,13 +231,18 @@ every context (`prec ≥ 1`, `Emin ≤ 0 ≤ Emax`, the `Context` invariants):
 * `-10**(-prec-1) < x < 0`: `1 - 10**(-prec-1)` (`prec+1` nines) rounded the same way; with
   `Emin = 0` that rounding also flags Underflow and Subnormal, which `_decimal` does not
   (`ExpTinyTwins` is refuted);
-* otherwise the result is `_dexp(c, e, prec+3k)` for the first `k = 1, 2, ...` whose coefficient
-  is not `0 mod 5*10**(digits-prec-1)`, run on the `_log10_digits` cache, rounded by `_fix` with
-  ROUND_HALF_EVEN (`fixSpec`) and the caller's traps and flags.
+* otherwise a coefficient over the int/str limit raises `_WorkRep`'s `ValueError`; any other
+  operand runs the loop of `ExpRun` (`_dexp(c, e, p+extra)` from `extra = 3` in steps of 3, the
+  exit test `coeff % (5*10**(len(str(coeff))-p-1))`, `c` signed as the operand), and the result
+  is its exception, or `_dec_from_triple(0, str(coeff), exp)` rounded by `_fix` on a copy of the
+  context with ROUND_HALF_EVEN (the copy shares the flags and traps; the caller's rounding is
+  never changed), with the cache the loop left. A loop of more than `precFuel` passes is outside
+  the model (a run of `n ≤ precFuel` passes is assumed, not proven to exist).
 
-Correct rounding of the main path is not proven.
-`Context.exp(a)` converts an int with `Decimal(a)` and refuses anything else with the formatted
-`TypeError`. -/
+The `Context.Emax`/`Etiny` values are assumed within the int/str limit (`(Emax+1)*3` has at most
+4300 digits). Correct rounding of the main path is not proven.
+`Context.exp(a)` is `a.exp(context=self)` for a Decimal, converts an int with `Decimal(a)`, and
+refuses a tuple or any other object with the formatted `TypeError`. -/
 def ExpExact : Prop :=
   ∀ (c : Ctx) (fl : List Signal) (st : List Char), 1 ≤ c.prec → c.emin ≤ 0 → 0 ≤ c.emax →
     (∀ neg p, dcRun (expD c (.nan neg true p)) fl st =
@@ -111,20 +266,23 @@ def ExpExact : Prop :=
       adjustedD co ex < -(c.prec : Int) - 1 →
       dcRun (expD c (.fin true co ex)) fl st =
         ofPy (fixSpec c.halfEven false (10 ^ (c.prec + 1) - 1) (-(c.prec : Int) - 1) fl) st) ∧
-    (∀ neg co ex, co ≠ 0 → numDigits co ≤ maxStrDigits →
-      numDigits ((c.emax + 1) * 3).natAbs ≤ maxStrDigits →
+    (∀ neg co ex, co ≠ 0 → numDigits ((c.emax + 1) * 3).natAbs ≤ maxStrDigits →
       numDigits ((-c.etiny + 1) * 3).natAbs ≤ maxStrDigits →
       (neg = false → adjustedD co ex ≤ lenC ((c.emax + 1) * 3) ∧ -(c.prec : Int) ≤ adjustedD co ex) →
       (neg = true → adjustedD co ex ≤ lenC ((-c.etiny + 1) * 3) ∧ -(c.prec : Int) - 1 ≤ adjustedD co ex) →
-      dcRun (expD c (.fin neg co ex)) fl st =
-        match (expLoop (if neg then -(co : Int) else co) ex c.prec precFuel 3).run st with
-        | .error e s => .error e s
-        | .ok (coeff, exp) s =>
-          if maxStrDigits < numDigits coeff.natAbs then .error (.valueError limitToStrMsg) s
-          else ofPy ((fix c.halfEven (.fin false coeff.toNat exp)).run fl) s) ∧
+      (maxStrDigits < numDigits co →
+        dcRun (expD c (.fin neg co ex)) fl st = .error (.valueError (limitToIntMsg (numDigits co))) st) ∧
+      (numDigits co ≤ maxStrDigits → ∀ (n : Nat) (R : LoopRes), n ≤ precFuel →
+        ExpRun (if neg then -(co : Int) else co) ex c.prec n 3 st R →
+        dcRun (expD c (.fin neg co ex)) fl st =
+          match R with
+          | .error e s => .error e s
+          | .ok (coeff, exp) s => ofPy ((fix { c with rounding := .halfEven } (.fin false coeff.toNat exp)).run fl) s)) ∧
+    (∀ d : Dec, dcRun (contextExp c (.dec d)) fl st = dcRun (expD c d) fl st) ∧
     (∀ n : Int, dcRun (contextExp c (.int n)) fl st =
       if maxStrDigits < numDigits n.natAbs then .error (.valueError limitToStrMsg) st
       else dcRun (expD c (.fin (n < 0) n.natAbs 0)) fl st) ∧
+    (∀ t : List StrErr, dcRun (contextExp c (.tuple t)) fl st = .error (unableExc (.tuple t)) st) ∧
     (∀ s : StrErr, dcRun (contextExp c (.other s)) fl st = .error (unableExc (.other s)) st)
 
 /-- The unfolding set for `DC` computations. -/
@@ -140,7 +298,7 @@ theorem lenC_pos' (n : Int) : 0 < lenC n := by
 theorem expExact_proven : ExpExact := by
   intro c fl st hp hemin hemax
   have hpe : 1 ≤ c.halfEven.prec := hp
-  refine ⟨fun neg p => ?_, fun neg p => ?_, ?_, fun neg ex => ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨fun neg p => ?_, fun neg p => ?_, ?_, fun neg ex => ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · by_cases h : Signal.invalidOperation ∈ c.traps <;> dcsimp [expD, checkNans, fixNan_spec, h]
   · dcsimp [expD, checkNans, fixNan_spec]
   · dcsimp [expD, checkNans, isinfinity, zeroD]
@@ -174,35 +332,57 @@ theorem expExact_proven : ExpExact := by
     change dcRun (liftDM (fix c.halfEven (.fin false (10 ^ (c.prec + 1) - 1) (-(c.prec : Int) - 1)))) fl st = _
     rw [dcRun_liftDM, fixExact_fin _ _ _ _ _ hpe (by have := Nat.one_lt_pow (n := c.prec + 1) (by omega) (show 1 < 10 by decide); omega)]
     rfl
-  · intro neg co ex hc hd hl1 hl2 h1 h2
+  · intro neg co ex hc hl1 hl2 h1 h2
     cases neg
     · obtain ⟨a1, a2⟩ := h1 rfl
-      dcsimp [expD, checkNans, isinfinity, decBool, isZero, hc, Dec.adjusted, lenStr_ok _ hl1]
-      rw [if_neg (by omega), if_neg (by omega)]
-      dcsimp [workRep, intLimit, Nat.not_lt.2 hd]
-      cases h : expLoop (↑co) ex c.prec precFuel 3 st with
-      | ok v s =>
-        obtain ⟨coeff, exp⟩ := v
-        by_cases hs : maxStrDigits < numDigits coeff.natAbs <;> dcsimp [h, strLimit, hs]
-        generalize (fix c.halfEven (Dec.fin false coeff.toNat exp)) fl = R
-        cases R <;> rfl
-      | error e s => dcsimp [h]
+      refine ⟨fun hd => ?_, fun hd n R hn hr => ?_⟩
+      · dcsimp [expD, checkNans, isinfinity, decBool, isZero, hc, Dec.adjusted, lenStr_ok _ hl1]
+        rw [if_neg (by omega), if_neg (by omega)]
+        dcsimp [workRep, intLimit, hd]
+      · dcsimp [expD, checkNans, isinfinity, decBool, isZero, hc, Dec.adjusted, lenStr_ok _ hl1]
+        rw [if_neg (by omega), if_neg (by omega)]
+        dcsimp [workRep, intLimit, Nat.not_lt.2 hd]
+        have hok := expRun_ok _ _ _ _ _ _ _ hr
+        have hL := expRun_loop _ _ _ _ _ _ _ hr precFuel hn
+        simp only [EStateM.run, Bool.false_eq_true, ↓reduceIte] at hL hok
+        subst hL
+        cases h : expLoop (↑co) ex c.prec precFuel 3 st with
+        | ok v s =>
+          obtain ⟨coeff, exp⟩ := v
+          have hs := hok coeff exp s h
+          dcsimp [h, strLimit, Nat.not_lt.2 hs, Ctx.halfEven]
+          generalize (fix { c with rounding := .halfEven } (Dec.fin false coeff.toNat exp)) fl = R
+          cases R <;> rfl
+        | error e s => dcsimp [h]
     · obtain ⟨a1, a2⟩ := h2 rfl
-      dcsimp [expD, checkNans, isinfinity, decBool, isZero, hc, Dec.adjusted, lenStr_ok _ hl2]
-      rw [if_neg (by omega), if_neg (by omega)]
-      dcsimp [workRep, intLimit, Nat.not_lt.2 hd]
-      cases h : expLoop (-↑co) ex c.prec precFuel 3 st with
-      | ok v s =>
-        obtain ⟨coeff, exp⟩ := v
-        by_cases hs : maxStrDigits < numDigits coeff.natAbs <;> dcsimp [h, strLimit, hs]
-        generalize (fix c.halfEven (Dec.fin false coeff.toNat exp)) fl = R
-        cases R <;> rfl
-      | error e s => dcsimp [h]
+      refine ⟨fun hd => ?_, fun hd n R hn hr => ?_⟩
+      · dcsimp [expD, checkNans, isinfinity, decBool, isZero, hc, Dec.adjusted, lenStr_ok _ hl2]
+        rw [if_neg (by omega), if_neg (by omega)]
+        dcsimp [workRep, intLimit, hd]
+      · dcsimp [expD, checkNans, isinfinity, decBool, isZero, hc, Dec.adjusted, lenStr_ok _ hl2]
+        rw [if_neg (by omega), if_neg (by omega)]
+        dcsimp [workRep, intLimit, Nat.not_lt.2 hd]
+        have hok := expRun_ok _ _ _ _ _ _ _ hr
+        have hL := expRun_loop _ _ _ _ _ _ _ hr precFuel hn
+        simp only [EStateM.run, ↓reduceIte] at hL hok
+        subst hL
+        cases h : expLoop (-↑co) ex c.prec precFuel 3 st with
+        | ok v s =>
+          obtain ⟨coeff, exp⟩ := v
+          have hs := hok coeff exp s h
+          dcsimp [h, strLimit, Nat.not_lt.2 hs, Ctx.halfEven]
+          generalize (fix { c with rounding := .halfEven } (Dec.fin false coeff.toNat exp)) fl = R
+          cases R <;> rfl
+        | error e s => dcsimp [h]
+  · intro d
+    dcsimp [contextExp, ctxUnC, convertRaise, convertOther]
   · intro n
     by_cases hn : maxStrDigits < numDigits n.natAbs
     · dcsimp [contextExp, ctxUnC, convertRaise, convertOther, pyFromInt, strLimit, hn]
     · simp only [contextExp, ctxUnC, dcRun, hn, if_false]
       dcsimp [convertRaise, convertOther, pyFromInt, strLimit, hn]
+  · intro t
+    dcsimp [contextExp, ctxUnC, convertRaise, convertOther]
   · intro s
     dcsimp [contextExp, ctxUnC, convertRaise, convertOther]
 
@@ -232,26 +412,31 @@ theorem expTinyTwins_refuted : ¬ ExpTinyTwins := by
 
 /-! ## `ln`, `log10` -/
 
-/-- The main path of `ln`/`log10`: the bound, then the `_dlog`/`_dlog10` loop from
-`places = prec - bound + 2`, then `_fix` with ROUND_HALF_EVEN, the cache threaded through. -/
-def logMain (f : Int → Int → Int → MS Int) (bound : Dec → Py Int) (c : Ctx) (co : Nat) (ex : Int)
-    (fl : List Signal) (st : List Char) : EStateM.Result PyExc (List Char) (Dec × List Signal) :=
-  match bound (.fin false co ex) with
-  | .error e => .error e st
-  | .ok b =>
-    match (logLoopP f co ex c.prec precFuel (c.prec - b + 2)).run st with
-    | .error e s => .error e s
-    | .ok (coeff, places) s =>
-      if maxStrDigits < numDigits coeff.natAbs then .error (.valueError limitToStrMsg) s
-      else ofPy ((fix c.halfEven (.fin (coeff < 0) coeff.natAbs (-places))).run fl) s
+/-- `context._raise_error(InvalidOperation, msg)` and its `NaN`: the trap raises
+`InvalidOperation(msg)`, else the flag is set and the result is `NaN`. -/
+def invalidOut (c : Ctx) (msg : String) (fl : List Signal) : Py (Dec × List Signal) :=
+  if Signal.invalidOperation ∈ c.traps then .error (.named "InvalidOperation" msg)
+  else .ok (.nan false false 0, addFlag .invalidOperation fl)
+
+/-- The end of `ln`/`log10` after their loop: `_dec_from_triple(int(coeff<0), str(abs(coeff)),
+-places)`, rounded by `_fix` on a copy of the context with ROUND_HALF_EVEN (the copy shares the
+flags and traps; the caller's rounding is never changed), or the loop's exception. -/
+def logEnd (c : Ctx) (fl : List Signal) : LoopRes → EStateM.Result PyExc (List Char) (Dec × List Signal)
+  | .error e s => .error e s
+  | .ok (coeff, places) s =>
+    ofPy ((fix { c with rounding := .halfEven } (.fin (coeff < 0) coeff.natAbs (-places))).run fl) s
 
 /-- `Decimal.ln` and `Context.ln` (_pydecimal.py:3257-3305, :4745-4765) for every operand and
 context: a NaN gives the quiet NaN (InvalidOperation first for a signaling one); a zero of either
 sign gives `-Infinity` and `+Infinity` gives `+Infinity`, without flags; any value equal to 1
 (`10**k` at exponent `-k`) gives the exact `0` with no flags; any other negative value, `-Infinity`
-included, is InvalidOperation with the NaN result; every other positive value goes through
-`_ln_exp_bound`, the `_dlog` loop and `_fix` with ROUND_HALF_EVEN (`logMain`). Correct rounding is
-not proven. `Context.ln` converts an int and refuses other objects with the formatted TypeError. -/
+included, is `_raise_error(InvalidOperation, 'ln of a negative value')`; any other positive value
+with a coefficient over the int/str limit raises `_WorkRep`'s `ValueError`; every other positive
+value computes `_ln_exp_bound()` (its exception propagates) and runs the loop of `LogRun` with
+`_dlog` from `places = prec - bound + 2` in steps of 3, ending with `logEnd`. A loop of more than
+`precFuel` passes is outside the model. Correct rounding is not proven. `Context.ln(a)` is
+`a.ln(context=self)` for a Decimal, converts an int, and raises the formatted `TypeError` for
+anything else. -/
 def LnExact : Prop :=
   ∀ (c : Ctx) (fl : List Signal) (st : List Char),
     (∀ neg p, dcRun (lnD c (.nan neg true p)) fl st =
@@ -260,14 +445,22 @@ def LnExact : Prop :=
     (∀ neg ex, dcRun (lnD c (.fin neg 0 ex)) fl st = .ok (.inf true, fl) st) ∧
     dcRun (lnD c (.inf false)) fl st = .ok (.inf false, fl) st ∧
     (∀ k : Nat, dcRun (lnD c (.fin false (10 ^ k) (-(k : Int)))) fl st = .ok (.fin false 0 0, fl) st) ∧
-    dcRun (lnD c (.inf true)) fl st = ofPy (afterSig c .invalidOperation fl (.nan false false 0)) st ∧
+    dcRun (lnD c (.inf true)) fl st = ofPy (invalidOut c "ln of a negative value" fl) st ∧
     (∀ co ex, co ≠ 0 → dcRun (lnD c (.fin true co ex)) fl st =
-      ofPy (afterSig c .invalidOperation fl (.nan false false 0)) st) ∧
+      ofPy (invalidOut c "ln of a negative value" fl) st) ∧
+    (∀ co ex, co ≠ 0 → maxStrDigits < numDigits co → cmpVal (.fin false co ex) oneD ≠ .eq →
+      dcRun (lnD c (.fin false co ex)) fl st = .error (.valueError (limitToIntMsg (numDigits co))) st) ∧
     (∀ co ex, co ≠ 0 → numDigits co ≤ maxStrDigits → cmpVal (.fin false co ex) oneD ≠ .eq →
-      dcRun (lnD c (.fin false co ex)) fl st = logMain pyDlog lnExpBound c co ex fl st) ∧
+      match lnExpBound (.fin false co ex) with
+      | .error e => dcRun (lnD c (.fin false co ex)) fl st = .error e st
+      | .ok b => ∀ (n : Nat) (R : LoopRes), n ≤ precFuel →
+          LogRun pyDlog co ex c.prec n ((c.prec : Int) - b + 2) st R →
+          dcRun (lnD c (.fin false co ex)) fl st = logEnd c fl R) ∧
+    (∀ d : Dec, dcRun (contextLn c (.dec d)) fl st = dcRun (lnD c d) fl st) ∧
     (∀ n : Int, dcRun (contextLn c (.int n)) fl st =
       if maxStrDigits < numDigits n.natAbs then .error (.valueError limitToStrMsg) st
       else dcRun (lnD c (.fin (n < 0) n.natAbs 0)) fl st) ∧
+    (∀ t : List StrErr, dcRun (contextLn c (.tuple t)) fl st = .error (unableExc (.tuple t)) st) ∧
     (∀ s : StrErr, dcRun (contextLn c (.other s)) fl st = .error (unableExc (.other s)) st)
 
 theorem cmpVal_one_pow (k : Nat) : cmpVal (.fin false (10 ^ k) (-(k : Int))) oneD = .eq := by
@@ -282,10 +475,31 @@ theorem cmpVal_one_pow (k : Nat) : cmpVal (.fin false (10 ^ k) (-(k : Int))) one
   simp
   intro h; exfalso; omega
 
+/-- The step shared by the `ln` and `log10` main paths: the model's loop at full fuel is the run. -/
+theorem logEnd_run (f : Int → Int → Int → MS Int) (c : Ctx) (fl : List Signal) (st : List Char)
+    (co : Nat) (ex pl0 : Int) (n : Nat) (R : LoopRes) (hn : n ≤ precFuel)
+    (hr : LogRun f co ex c.prec n pl0 st R) :
+    dcRun (do
+      let (coeff, places) ← liftMSc (logLoopP f co ex c.prec precFuel pl0)
+      liftDM (liftPy (strLimit coeff.natAbs))
+      liftDM (fix c.halfEven (.fin (decide (coeff < 0)) coeff.natAbs (-places)))) fl st = logEnd c fl R := by
+  have hok := logRun_ok _ _ _ _ _ _ _ _ hr
+  have hL := logRun_loop _ _ _ _ _ _ _ _ hr precFuel hn
+  simp only [EStateM.run] at hL
+  subst hL
+  cases h : logLoopP f (↑co) ex c.prec precFuel pl0 st with
+  | ok v s =>
+    obtain ⟨coeff, pl⟩ := v
+    have hs := hok coeff pl s h
+    dcsimp [h, strLimit, Nat.not_lt.2 hs, logEnd, Ctx.halfEven]
+    generalize (fix { c with rounding := .halfEven } (Dec.fin (decide (coeff < 0)) coeff.natAbs (-pl))) fl = R
+    cases R <;> rfl
+  | error e s => dcsimp [h, logEnd]
+
 theorem lnExact_proven : LnExact := by
   intro c fl st
   refine ⟨fun neg p => ?_, fun neg p => ?_, fun neg ex => ?_, ?_, fun k => ?_, ?_, fun co ex hc => ?_,
-    fun co ex hc hd h1 => ?_, fun n => ?_, fun s => ?_⟩
+    fun co ex hc hd h1 => ?_, fun co ex hc hd h1 => ?_, fun d => ?_, fun n => ?_, fun t => ?_, fun s => ?_⟩
   · by_cases h : Signal.invalidOperation ∈ c.traps <;> dcsimp [lnD, checkNans, fixNan_spec, h]
   · dcsimp [lnD, checkNans, fixNan_spec]
   · dcsimp [lnD, checkNans, decBool, isZero]
@@ -293,36 +507,41 @@ theorem lnExact_proven : LnExact := by
   · have h0 : (10 : Nat) ^ k ≠ 0 := Nat.pos_iff_ne_zero.1 (Nat.pow_pos (by decide))
     dcsimp [lnD, checkNans, decBool, isZero, isinfinity, h0, cmpVal_one_pow, zeroD]
   · by_cases h : Signal.invalidOperation ∈ c.traps <;>
-      dcsimp [lnD, checkNans, decBool, isZero, isinfinity, cmpVal, oneD, Dec.neg, invalid, h]
+      dcsimp [lnD, checkNans, decBool, isZero, isinfinity, cmpVal, oneD, Dec.neg, invalidMsg,
+        invalidOut, h]
   · have hne : cmpVal (.fin true co ex) oneD ≠ .eq := by
-      simp [cmpVal, oneD, hc, signOrd]
+      simp [cmpVal, oneD, hc]
     by_cases h : Signal.invalidOperation ∈ c.traps <;>
-      dcsimp [lnD, checkNans, decBool, isZero, isinfinity, hc, hne, Dec.neg, invalid, h]
-  · dcsimp [lnD, checkNans, decBool, isZero, isinfinity, hc, h1, Dec.neg, workRep, intLimit,
-      Nat.not_lt.2 hd, logMain]
-    cases hb : lnExpBound (.fin false co ex) with
-    | error e => dcsimp [hb]
+      dcsimp [lnD, checkNans, decBool, isZero, isinfinity, hc, hne, Dec.neg, invalidMsg, invalidOut, h]
+  · dcsimp [lnD, checkNans, decBool, isZero, isinfinity, hc, h1, Dec.neg, workRep, intLimit, hd]
+  · cases hb : lnExpBound (.fin false co ex) with
+    | error e =>
+      dcsimp [lnD, checkNans, decBool, isZero, isinfinity, hc, h1, Dec.neg, workRep, intLimit,
+        Nat.not_lt.2 hd, hb]
     | ok b =>
-      cases h : logLoopP pyDlog (↑co) ex c.prec precFuel (↑c.prec - b + 2) st with
-      | ok v s =>
-        obtain ⟨coeff, pl⟩ := v
-        by_cases hs : maxStrDigits < numDigits coeff.natAbs <;> dcsimp [hb, h, strLimit, hs]
-        generalize (fix c.halfEven (Dec.fin (decide (coeff < 0)) coeff.natAbs (-pl))) fl = R
-        cases R <;> rfl
-      | error e s => dcsimp [hb, h]
+      intro n R hn hr
+      rw [← logEnd_run pyDlog c fl st co ex _ n R hn hr]
+      dcsimp [lnD, checkNans, decBool, isZero, isinfinity, hc, h1, Dec.neg, workRep, intLimit,
+        Nat.not_lt.2 hd, hb]
+  · dcsimp [contextLn, ctxUnC, convertRaise, convertOther]
   · by_cases hn : maxStrDigits < numDigits n.natAbs
     · dcsimp [contextLn, ctxUnC, convertRaise, convertOther, pyFromInt, strLimit, hn]
     · simp only [contextLn, ctxUnC, dcRun, hn, if_false]
       dcsimp [convertRaise, convertOther, pyFromInt, strLimit, hn]
   · dcsimp [contextLn, ctxUnC, convertRaise, convertOther]
+  · dcsimp [contextLn, ctxUnC, convertRaise, convertOther]
 
 /-- `Decimal.log10` and `Context.log10` (_pydecimal.py:3337-3386, :4767-4793) for every operand and
 context: NaNs, zeros and `+Infinity` as for `ln`; a negative value (`-Infinity` included) is
-InvalidOperation; a coefficient `10**k` (the source's string test, `isTenPow`, which accepts
-exactly the powers of ten: `tenPowDetect`) gives the exact integer `exp + k` (`Decimal(int)`, then
-`_fix` with ROUND_HALF_EVEN, so it rounds only when the integer has more than `prec` digits);
-every other positive value goes through `_log10_exp_bound`, the `_dlog10` loop and `_fix`
-(`logMain`). Correct rounding of the irrational case is not proven. -/
+`_raise_error(InvalidOperation, 'log10 of a negative value')`; a coefficient `10**k` (the source's
+string test, `isTenPow`, which accepts exactly the powers of ten: `tenPowDetect`) gives the exact
+integer `exp + k` (`Decimal(int)`, then `_fix` with ROUND_HALF_EVEN, so it rounds only when the
+integer has more than `prec` digits); any other coefficient over the int/str limit raises
+`_WorkRep`'s `ValueError`; every other positive value computes `_log10_exp_bound()` and runs the
+loop of `LogRun` with `_dlog10` from `places = prec - bound + 2` in steps of 3, ending with
+`logEnd`. Correct rounding of the irrational case is not proven. `Context.log10(a)` is
+`a.log10(context=self)` for a Decimal, converts an int, and raises the formatted `TypeError` for
+anything else. -/
 def Log10Exact : Prop :=
   ∀ (c : Ctx) (fl : List Signal) (st : List Char),
     (∀ neg p, dcRun (log10D c (.nan neg true p)) fl st =
@@ -330,52 +549,61 @@ def Log10Exact : Prop :=
     (∀ neg p, dcRun (log10D c (.nan neg false p)) fl st = .ok (.nan neg false (p % 10 ^ nanDigits c), fl) st) ∧
     (∀ neg ex, dcRun (log10D c (.fin neg 0 ex)) fl st = .ok (.inf true, fl) st) ∧
     dcRun (log10D c (.inf false)) fl st = .ok (.inf false, fl) st ∧
-    dcRun (log10D c (.inf true)) fl st = ofPy (afterSig c .invalidOperation fl (.nan false false 0)) st ∧
+    dcRun (log10D c (.inf true)) fl st = ofPy (invalidOut c "log10 of a negative value" fl) st ∧
     (∀ co ex, co ≠ 0 → dcRun (log10D c (.fin true co ex)) fl st =
-      ofPy (afterSig c .invalidOperation fl (.nan false false 0)) st) ∧
+      ofPy (invalidOut c "log10 of a negative value" fl) st) ∧
     (∀ co (ex : Int), isTenPow co = true → co ≠ 0 →
       numDigits (ex + numDigits co - 1).natAbs ≤ maxStrDigits →
       dcRun (log10D c (.fin false co ex)) fl st =
-        ofPy ((fix c.halfEven (.fin (ex + numDigits co - 1 < 0) (ex + numDigits co - 1).natAbs 0)).run fl) st) ∧
+        ofPy ((fix { c with rounding := .halfEven } (.fin (ex + numDigits co - 1 < 0) (ex + numDigits co - 1).natAbs 0)).run fl) st) ∧
+    (∀ co ex, co ≠ 0 → isTenPow co = false → maxStrDigits < numDigits co →
+      dcRun (log10D c (.fin false co ex)) fl st = .error (.valueError (limitToIntMsg (numDigits co))) st) ∧
     (∀ co ex, co ≠ 0 → isTenPow co = false → numDigits co ≤ maxStrDigits →
-      dcRun (log10D c (.fin false co ex)) fl st = logMain pyDlog10 log10ExpBound c co ex fl st) ∧
+      match log10ExpBound (.fin false co ex) with
+      | .error e => dcRun (log10D c (.fin false co ex)) fl st = .error e st
+      | .ok b => ∀ (n : Nat) (R : LoopRes), n ≤ precFuel →
+          LogRun pyDlog10 co ex c.prec n ((c.prec : Int) - b + 2) st R →
+          dcRun (log10D c (.fin false co ex)) fl st = logEnd c fl R) ∧
+    (∀ d : Dec, dcRun (contextLog10 c (.dec d)) fl st = dcRun (log10D c d) fl st) ∧
     (∀ n : Int, dcRun (contextLog10 c (.int n)) fl st =
       if maxStrDigits < numDigits n.natAbs then .error (.valueError limitToStrMsg) st
       else dcRun (log10D c (.fin (n < 0) n.natAbs 0)) fl st) ∧
+    (∀ t : List StrErr, dcRun (contextLog10 c (.tuple t)) fl st = .error (unableExc (.tuple t)) st) ∧
     (∀ s : StrErr, dcRun (contextLog10 c (.other s)) fl st = .error (unableExc (.other s)) st)
 
 theorem log10Exact_proven : Log10Exact := by
   intro c fl st
   refine ⟨fun neg p => ?_, fun neg p => ?_, fun neg ex => ?_, ?_, ?_, fun co ex hc => ?_,
-    fun co ex ht hc hn => ?_, fun co ex hc ht hd => ?_, fun n => ?_, fun s => ?_⟩
+    fun co ex ht hc hn => ?_, fun co ex hc ht hd => ?_, fun co ex hc ht hd => ?_, fun d => ?_,
+    fun n => ?_, fun t => ?_, fun s => ?_⟩
   · by_cases h : Signal.invalidOperation ∈ c.traps <;> dcsimp [log10D, checkNans, fixNan_spec, h]
   · dcsimp [log10D, checkNans, fixNan_spec]
   · dcsimp [log10D, checkNans, decBool, isZero]
   · dcsimp [log10D, checkNans, decBool, isZero, isinfinity]
   · by_cases h : Signal.invalidOperation ∈ c.traps <;>
-      dcsimp [log10D, checkNans, decBool, isZero, isinfinity, Dec.neg, invalid, h]
+      dcsimp [log10D, checkNans, decBool, isZero, isinfinity, Dec.neg, invalidMsg, invalidOut, h]
   · by_cases h : Signal.invalidOperation ∈ c.traps <;>
-      dcsimp [log10D, checkNans, decBool, isZero, isinfinity, hc, Dec.neg, invalid, h]
+      dcsimp [log10D, checkNans, decBool, isZero, isinfinity, hc, Dec.neg, invalidMsg, invalidOut, h]
   · dcsimp [log10D, checkNans, decBool, isZero, isinfinity, hc, Dec.neg, ht, pyFromInt, strLimit,
-      Nat.not_lt.2 hn]
-    generalize (fix c.halfEven _) fl = R
+      Nat.not_lt.2 hn, Ctx.halfEven]
+    generalize (fix _ _) fl = R
     cases R <;> rfl
-  · dcsimp [log10D, checkNans, decBool, isZero, isinfinity, hc, Dec.neg, ht, workRep, intLimit,
-      Nat.not_lt.2 hd, logMain]
-    cases hb : log10ExpBound (.fin false co ex) with
-    | error e => dcsimp [hb]
+  · dcsimp [log10D, checkNans, decBool, isZero, isinfinity, hc, Dec.neg, ht, workRep, intLimit, hd]
+  · cases hb : log10ExpBound (.fin false co ex) with
+    | error e =>
+      dcsimp [log10D, checkNans, decBool, isZero, isinfinity, hc, Dec.neg, ht, workRep, intLimit,
+        Nat.not_lt.2 hd, hb]
     | ok b =>
-      cases h : logLoopP pyDlog10 (↑co) ex c.prec precFuel (↑c.prec - b + 2) st with
-      | ok v s =>
-        obtain ⟨coeff, pl⟩ := v
-        by_cases hs : maxStrDigits < numDigits coeff.natAbs <;> dcsimp [hb, h, strLimit, hs]
-        generalize (fix c.halfEven (Dec.fin (decide (coeff < 0)) coeff.natAbs (-pl))) fl = R
-        cases R <;> rfl
-      | error e s => dcsimp [hb, h]
+      intro n R hn hr
+      rw [← logEnd_run pyDlog10 c fl st co ex _ n R hn hr]
+      dcsimp [log10D, checkNans, decBool, isZero, isinfinity, hc, Dec.neg, ht, workRep, intLimit,
+        Nat.not_lt.2 hd, hb]
+  · dcsimp [contextLog10, ctxUnC, convertRaise, convertOther]
   · by_cases hn : maxStrDigits < numDigits n.natAbs
     · dcsimp [contextLog10, ctxUnC, convertRaise, convertOther, pyFromInt, strLimit, hn]
     · simp only [contextLog10, ctxUnC, dcRun, hn, if_false]
       dcsimp [convertRaise, convertOther, pyFromInt, strLimit, hn]
+  · dcsimp [contextLog10, ctxUnC, convertRaise, convertOther]
   · dcsimp [contextLog10, ctxUnC, convertRaise, convertOther]
 
 /-- The source's power-of-ten test (`isTenPow`, `_int[0] == '1' and _int[1:] == '0'*...`) accepts

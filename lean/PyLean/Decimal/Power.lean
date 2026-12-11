@@ -193,13 +193,21 @@ def logLoopP (f : Int → Int → Int → MS Int) (cc e : Int) (p : Nat) : Nat �
     if ← liftMS (unambiguous coeff p true) then return (coeff, places)
     else logLoopP f cc e p k (places + 3)
 
+/-- `context._raise_error(InvalidOperation, msg)` (_pydecimal.py:4105-4125): the flag, then the
+trap, which raises `InvalidOperation(msg)` with the explanation the caller passed; untrapped,
+`InvalidOperation.handle` gives `NaN`. -/
+def invalidMsg (c : Ctx) (msg : String) : DM Dec := do
+  modify (fun fl => if Signal.invalidOperation ∈ fl then fl else fl ++ [.invalidOperation])
+  if Signal.invalidOperation ∈ c.traps then throw (.named "InvalidOperation" msg)
+  return .nan false false 0
+
 /-- `Decimal.ln`, _pydecimal.py:3257-3305. -/
 def lnD (c : Ctx) (a : Dec) : DC Dec := do
   if let some ans ← liftDM (checkNans c a none) then return ans
   if !decBool a then return .inf true
   if isinfinity a = 1 then return .inf false
   if cmpVal a oneD = .eq then return zeroD
-  if a.neg then return ← liftDM (invalid c)
+  if a.neg then return ← liftDM (invalidMsg c "ln of a negative value")
   let (_, oc, oe) ← liftDM (liftPy (workRep a))
   let p := c.prec
   let b ← liftDM (liftPy (lnExpBound a))
@@ -220,7 +228,7 @@ def log10D (c : Ctx) (a : Dec) : DC Dec := do
   if let some ans ← liftDM (checkNans c a none) then return ans
   if !decBool a then return .inf true
   if isinfinity a = 1 then return .inf false
-  if a.neg then return ← liftDM (invalid c)
+  if a.neg then return ← liftDM (invalidMsg c "log10 of a negative value")
   match a with
   | .fin _ co ex =>
     let ans ← if isTenPow co then liftDM (liftPy (pyFromInt (ex + numDigits co - 1)))
