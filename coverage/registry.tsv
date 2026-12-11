@@ -81,6 +81,16 @@ ipaddress-interface-init	proven	Lib/ipaddress.py	IPv4Interface.__init__,IPv6Inte
 ipaddress-ip-address	proven	Lib/ipaddress.py	ip_address
 ipaddress-ip-network	proven	Lib/ipaddress.py	ip_network
 ipaddress-ip-interface	proven	Lib/ipaddress.py	ip_interface
+ipaddress-v6-net-is-global	proven	Lib/ipaddress.py	_BaseNetwork.is_global
+ipaddress-int-to-packed	proven	Lib/ipaddress.py	v4_int_to_packed,v6_int_to_packed
+ipaddress-addr-packed	proven	Lib/ipaddress.py	IPv4Address.packed,IPv6Address.packed
+ipaddress-addr-arith	proven	Lib/ipaddress.py	_BaseAddress.__add__,_BaseAddress.__sub__
+ipaddress-sixtofour	proven	Lib/ipaddress.py	IPv6Address.sixtofour
+ipaddress-teredo	proven	Lib/ipaddress.py	IPv6Address.teredo
+ipaddress-v4-reverse-pointer	proven	Lib/ipaddress.py	_IPAddressBase.reverse_pointer,_BaseV4._reverse_pointer
+ipaddress-module-getattr	proven	Lib/ipaddress.py	__getattr__
+ipaddress-net-compare	proven	Lib/ipaddress.py	_BaseNetwork.compare_networks,_BaseNetwork.__lt__,_BaseNetwork.__eq__
+ipaddress-addr-compare	proven	Lib/ipaddress.py	_BaseAddress.__eq__,_BaseAddress.__lt__,IPv6Address.__eq__
 importsys-resolve-name-twins	proven	Lib/importlib/_bootstrap.py	_resolve_name,resolve_name
 importsys-import-twins-except-tail	proven	Lib/importlib/_bootstrap.py	__import__,_calc___package__,_sanity_check,_resolve_name,_gcd_import,builtin___import___impl,PyImport_ImportModuleLevelObject,resolve_name,_PyImport_GetAbsName,import_get_module
 importsys-import-twins	refuted	Python/import.c	_calc___package__,resolve_name,PyImport_ImportModuleLevelObject
