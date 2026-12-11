@@ -67,7 +67,7 @@ Lib/pickle.py	1432	1435	_Unpickler.load_long1	load_long1(self)	modelled	pickle-l
 Lib/pickle.py	1438	1444	_Unpickler.load_long4	load_long4(self)	modelled	pickle-load-binint-twins	
 Lib/pickle.py	1447	1448	_Unpickler.load_float	load_float(self)	modelled	pickle-load-float	
 Lib/pickle.py	1451	1452	_Unpickler.load_binfloat	load_binfloat(self)	modelled	pickle-load-binfloat	
-Lib/pickle.py	1455	1462	_Unpickler._decode_string	_decode_string(self, value)	modelled	pickle-load-binstring-codec,pickle-load-short-binstring-codec,pickle-load-string-codec	
+Lib/pickle.py	1455	1462	_Unpickler._decode_string	_decode_string(self, value)	todo		review: uDecodeString returns '' for empty bytes before anything checks encoding/errors, but bytes.decode's argument conversion (Objects/clinic/bytesobject.c.h:1136-1160: 'embedded null character' ValueError, UnicodeEncodeError for a lone surrogate) runs before PyUnicode_FromEncodedObject's empty shortcut, so pickle._loads(b'Ux00.', encoding='xx00') raises ValueError where the model pushes ''.
 Lib/pickle.py	1464	1471	_Unpickler.load_string	load_string(self)	modelled	pickle-load-text-twins	
 Lib/pickle.py	1474	1480	_Unpickler.load_binstring	load_binstring(self)	modelled	pickle-load-text-twins	
 Lib/pickle.py	1483	1488	_Unpickler.load_binbytes	load_binbytes(self)	modelled	pickle-load-binbytes-user-file	
@@ -103,7 +103,7 @@ Lib/pickle.py	1679	1681	_Unpickler.load_ext1	load_ext1(self)	modelled	pickle-loa
 Lib/pickle.py	1684	1686	_Unpickler.load_ext2	load_ext2(self)	modelled	pickle-load-ext	
 Lib/pickle.py	1689	1691	_Unpickler.load_ext4	load_ext4(self)	modelled	pickle-load-ext	
 Lib/pickle.py	1694	1707	_Unpickler.get_extension	get_extension(self, code)	modelled	pickle-get-extension	
-Lib/pickle.py	1709	1726	_Unpickler.find_class	find_class(self, module, name)	modelled	pickle-find-class	
+Lib/pickle.py	1709	1726	_Unpickler.find_class	find_class(self, module, name)	todo		review: self.proto is state and re-read after the audit hooks and __import__, but self.fix_imports is a constant Bool parameter (not a stated scope limit), so a find_class that reads fix_imports before sys.audit (or once at __init__) passes FindClassSpec, though :1712 reads it after the hooks, which can rebind it as they can proto.
 Lib/pickle.py	1728	1732	_Unpickler.load_reduce	load_reduce(self)	modelled	pickle-load-global-twins,pickle-load-reduce-callable	
 Lib/pickle.py	1735	1739	_Unpickler.load_pop	load_pop(self)	modelled	pickle-load-stack-twins	
 Lib/pickle.py	1742	1743	_Unpickler.load_pop_mark	load_pop_mark(self)	modelled	pickle-load-stack-twins	
@@ -116,10 +116,10 @@ Lib/pickle.py	1784	1788	_Unpickler.load_binput	load_binput(self)	modelled	pickle
 Lib/pickle.py	1791	1795	_Unpickler.load_long_binput	load_long_binput(self)	modelled	pickle-load-long-binput-user-file,pickle-load-memo-twins	
 Lib/pickle.py	1798	1800	_Unpickler.load_memoize	load_memoize(self)	modelled	pickle-load-memo-twins	
 Lib/pickle.py	1803	1807	_Unpickler.load_append	load_append(self)	modelled	pickle-load-append-any,pickle-load-fill-twins	
-Lib/pickle.py	1810	1825	_Unpickler.load_appends	load_appends(self)	todo		review: pyExtendItems models only extend on list/bytearray and the AttributeError otherwise; the append fallback loop (:1822-1825) never runs because no modelled type has append without extend, so a load_appends without it satisfies HandFillTwins.
+Lib/pickle.py	1810	1825	_Unpickler.load_appends	load_appends(self)	modelled	pickle-load-appends-any,pickle-load-fill-twins	
 Lib/pickle.py	1828	1833	_Unpickler.load_setitem	load_setitem(self)	modelled	pickle-load-fill-twins	
 Lib/pickle.py	1836	1840	_Unpickler.load_setitems	load_setitems(self)	modelled	pickle-load-fill-twins	
-Lib/pickle.py	1843	1851	_Unpickler.load_additems	load_additems(self)	todo		review: The non-set branch (set_obj.add and the per-item calls, :1848-1851) is modelled only as the AttributeError, since no modelled type has add without being a set; a load_additems without the loop satisfies HandFillTwins.
+Lib/pickle.py	1843	1851	_Unpickler.load_additems	load_additems(self)	todo		review: isinstance(set_obj, set) is a pure Bool (CEnv.isSet), but for a non-set CPython looks up set_obj.__class__ (Objects/abstract.c:2609-2611), user code that can raise or re-enter; that failure path is neither modelled nor stated as scope (unlike _instantiate's isinstance), so the any-object model misses it.
 Lib/pickle.py	1854	1875	_Unpickler.load_build	load_build(self)	todo		
 Lib/pickle.py	1878	1881	_Unpickler.load_mark	load_mark(self)	modelled	pickle-load-const-twins	
 Lib/pickle.py	1884	1886	_Unpickler.load_stop	load_stop(self)	modelled	pickle-load-stop	
