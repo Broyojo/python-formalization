@@ -1317,6 +1317,15 @@ pickle-save-frozenset	proven	Lib/pickle.py	_Pickler.save_frozenset
 pickle-persistent-id-default	proven	Lib/pickle.py	_Pickler.persistent_id
 pickle-save-float	proven	Lib/pickle.py	_Pickler.save_float
 pickle-load-append-any	proven	Lib/pickle.py	_Unpickler.load_append
+pickle-save-bytes	proven	Lib/pickle.py	_Pickler.save_bytes,_Pickler._save_bytes_no_memo
+pickle-save-bytearray	proven	Lib/pickle.py	_Pickler.save_bytearray,_Pickler._save_bytearray_no_memo
+pickle-save-str	proven	Lib/pickle.py	_Pickler.save_str
+pickle-save-picklebuffer	proven	Lib/pickle.py	_Pickler.save_picklebuffer
+pickle-T	proven	Lib/pickle.py	_T
+pickle-load-build	proven	Lib/pickle.py	_Unpickler.load_build
+pickle-load-readonly-buffer	proven	Lib/pickle.py	_Unpickler.load_readonly_buffer
+pickle-unpickler-init	proven	Lib/pickle.py	_Unpickler.__init__,_load,_loads
+pickle-whichmodule	proven	Lib/pickle.py	whichmodule
 itertools-islice-doc-agree	refuted	Modules/itertoolsmodule.c	islice_new
 itertools-islice-doc-agree-ssize	refuted	Modules/itertoolsmodule.c	islice_new,islice_next
 itertools-islice-doc-agree-nowrap	proven	Modules/itertoolsmodule.c	islice_new,islice_next

@@ -13,10 +13,10 @@ Lib/pickle.py	297	308	_Unframer.readline	readline(self)	modelled	pickle-reader-t
 Lib/pickle.py	310	317	_Unframer._chunked_file_read	_chunked_file_read(self, size)	modelled	pickle-frame-read,pickle-unframer-chunked	
 Lib/pickle.py	319	326	_Unframer.load_frame	load_frame(self, frame_size)	modelled	pickle-frame-read,pickle-frame-twins,pickle-unframer-load-frame	
 Lib/pickle.py	331	334	_getattribute	_getattribute(obj, dotted_path)	modelled	pickle-find-class	
-Lib/pickle.py	336	370	whichmodule	whichmodule(obj, name)	todo		
+Lib/pickle.py	336	370	whichmodule	whichmodule(obj, name)	modelled	pickle-whichmodule	
 Lib/pickle.py	372	400	encode_long	encode_long(x)	modelled	pickle-decode-encode-long,pickle-encode-long-shortest	
 Lib/pickle.py	402	420	decode_long	decode_long(data)	modelled	pickle-decode-encode-long,pickle-encode-long-shortest	
-Lib/pickle.py	422	427	_T	_T(obj)	todo		
+Lib/pickle.py	422	427	_T	_T(obj)	modelled	pickle-T	
 Lib/pickle.py	436	491	_Pickler.__init__	__init__(self, file, protocol=None, *, fix_imports=True, buffer_callback=None)	todo		review: pyProtocol takes an Int only: protocol=None (:471-472), the buffer_callback check (:477-478), the missing file.write TypeError (:480-483) and int(protocol) on non-ints (2.5 is accepted as 2, C raises TypeError: probe) are not modelled, and fix_imports is fixed to True; and DumpsTwinsNarrow is false on 3.15.2: a list nested 400 deep pickles in C and raises RecursionError in pickle._dumps at protocols 0, 2 and 5 (probe), since neither save mirror has a recursion bound. progress: protocol None, int, float and other objects, the buffer_callback check and the _Framer frame are mirrored (pyProtocolA, pyDumpsM); still todo: fix_imports, the missing file.write TypeError.
 Lib/pickle.py	493	501	_Pickler.clear_memo	clear_memo(self)	modelled	pickle-clear-memo	
 Lib/pickle.py	503	516	_Pickler.dump	dump(self, obj)	modelled	pickle-dump-user	
@@ -35,7 +35,7 @@ Lib/pickle.py	860	872	_Pickler._save_bytes_no_memo	_save_bytes_no_memo(self, obj
 Lib/pickle.py	874	883	_Pickler.save_bytes	save_bytes(self, obj)	todo		todo: mirrored in EncRec.lean and run by pickle-dumps-twins-narrow/-norec, but only twin agreement pins it (two encoders raising alike would satisfy it); needs an exact-output theorem.
 Lib/pickle.py	886	894	_Pickler._save_bytearray_no_memo	_save_bytearray_no_memo(self, obj)	modelled	pickle-bytearray-exact,pickle-dumps-twins-norec	
 Lib/pickle.py	896	904	_Pickler.save_bytearray	save_bytearray(self, obj)	todo		todo: mirrored in EncRec.lean and run by pickle-dumps-twins-narrow/-norec, but only twin agreement pins it (two encoders raising alike would satisfy it); needs an exact-output theorem.
-Lib/pickle.py	908	932	_Pickler.save_picklebuffer	save_picklebuffer(self, obj)	todo		
+Lib/pickle.py	908	932	_Pickler.save_picklebuffer	save_picklebuffer(self, obj)	modelled	pickle-save-picklebuffer	
 Lib/pickle.py	936	956	_Pickler.save_str	save_str(self, obj)	todo		todo: the binary branch is pinned (pickle-str-classes); at protocol 0 tmp.encode('raw-unicode-escape') looks the codec up in Python frames (encodings.search_function, importlib, about 9) until it is cached, and the model has no codec registry.
 Lib/pickle.py	959	1014	_Pickler.save_tuple	save_tuple(self, obj)	modelled	pickle-save-tuple	
 Lib/pickle.py	1018	1025	_Pickler.save_list	save_list(self, obj)	modelled	pickle-dumps-twins-rec,pickle-save-list	
@@ -47,7 +47,7 @@ Lib/pickle.py	1137	1161	_Pickler.save_frozenset	save_frozenset(self, obj)	modell
 Lib/pickle.py	1164	1227	_Pickler.save_global	save_global(self, obj, name=None)	todo		changed-in-3.15: name mangling is new; pickling arbitrary globals is not modelled, only the five the picklers emit for plain data
 Lib/pickle.py	1229	1253	_Pickler._save_toplevel_by_name	_save_toplevel_by_name(self, module_name, name)	todo		
 Lib/pickle.py	1255	1262	_Pickler.save_type	save_type(self, obj)	todo		
-Lib/pickle.py	1272	1318	_Unpickler.__init__	__init__(self, file, *, fix_imports=True, encoding='ASCII', errors='strict', buffers=None)	todo		
+Lib/pickle.py	1272	1318	_Unpickler.__init__	__init__(self, file, *, fix_imports=True, encoding='ASCII', errors='strict', buffers=None)	modelled	pickle-unpickler-init	
 Lib/pickle.py	1320	1348	_Unpickler.load	load(self)	modelled	pickle-load-loop	
 Lib/pickle.py	1351	1355	_Unpickler.pop_mark	pop_mark(self)	modelled	pickle-load-stack-twins	
 Lib/pickle.py	1357	1358	_Unpickler.persistent_load	persistent_load(self, pid)	modelled	pickle-load-binpersid,pickle-load-persid	
@@ -77,7 +77,7 @@ Lib/pickle.py	1503	1508	_Unpickler.load_binunicode8	load_binunicode8(self)	model
 Lib/pickle.py	1511	1516	_Unpickler.load_binbytes8	load_binbytes8(self)	modelled	pickle-load-binbytes8-user-file	
 Lib/pickle.py	1519	1531	_Unpickler.load_bytearray8	load_bytearray8(self)	modelled	pickle-load-bytearray8	
 Lib/pickle.py	1534	1542	_Unpickler.load_next_buffer	load_next_buffer(self)	modelled	pickle-load-next-buffer	
-Lib/pickle.py	1545	1549	_Unpickler.load_readonly_buffer	load_readonly_buffer(self)	todo		
+Lib/pickle.py	1545	1549	_Unpickler.load_readonly_buffer	load_readonly_buffer(self)	modelled	pickle-load-readonly-buffer	
 Lib/pickle.py	1552	1555	_Unpickler.load_short_binstring	load_short_binstring(self)	modelled	pickle-load-text-twins	
 Lib/pickle.py	1558	1560	_Unpickler.load_short_binbytes	load_short_binbytes(self)	modelled	pickle-load-short-binbytes-user-file	
 Lib/pickle.py	1563	1565	_Unpickler.load_short_binunicode	load_short_binunicode(self)	modelled	pickle-load-text-twins	
@@ -120,11 +120,11 @@ Lib/pickle.py	1810	1825	_Unpickler.load_appends	load_appends(self)	modelled	pick
 Lib/pickle.py	1828	1833	_Unpickler.load_setitem	load_setitem(self)	modelled	pickle-load-fill-twins	
 Lib/pickle.py	1836	1840	_Unpickler.load_setitems	load_setitems(self)	modelled	pickle-load-fill-twins	
 Lib/pickle.py	1843	1851	_Unpickler.load_additems	load_additems(self)	modelled	pickle-load-additems-any,pickle-load-fill-twins	
-Lib/pickle.py	1854	1875	_Unpickler.load_build	load_build(self)	todo		
+Lib/pickle.py	1854	1875	_Unpickler.load_build	load_build(self)	modelled	pickle-load-build	
 Lib/pickle.py	1878	1881	_Unpickler.load_mark	load_mark(self)	modelled	pickle-load-const-twins	
 Lib/pickle.py	1884	1886	_Unpickler.load_stop	load_stop(self)	modelled	pickle-load-stop	
 Lib/pickle.py	1892	1894	_dump	_dump(obj, file, protocol=None, *, fix_imports=True, buffer_callback=None)	todo		
 Lib/pickle.py	1896	1902	_dumps	_dumps(obj, protocol=None, *, fix_imports=True, buffer_callback=None)	todo		review: pyDumps takes an Int protocol only (None and non-int protocols, fix_imports and buffer_callback are not modelled); and DumpsTwinsNarrow is false on 3.15.2: a list nested 400 deep pickles in C and raises RecursionError in pickle._dumps at protocols 0, 2 and 5 (probe), since neither save mirror has a recursion bound. progress: protocol objects, buffer_callback and the frame budget are mirrored (pyDumpsA); still todo: fix_imports=False.
-Lib/pickle.py	1904	1907	_load	_load(file, *, fix_imports=True, encoding='ASCII', errors='strict', buffers=None)	todo		
+Lib/pickle.py	1904	1907	_load	_load(file, *, fix_imports=True, encoding='ASCII', errors='strict', buffers=None)	modelled	pickle-unpickler-init	
 Lib/pickle.py	1909	1915	_loads	_loads(s, /, *, fix_imports=True, encoding='ASCII', errors='strict', buffers=None)	todo		review: pyLoads takes bytes only, so the isinstance(s, str) TypeError (:1911-1912), other buffer inputs and the encoding, errors, buffers and fix_imports arguments are not modelled; the exact-class refutation (POP on an empty stack: probe) has bugs/pickle-py-unpickler-raw-exceptions.yaml.
 Lib/pickle.py	1935	1951	_main	_main(args=None)	todo		changed-in-3.15: argparse front end, not modelled
