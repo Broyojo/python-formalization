@@ -7,9 +7,9 @@ Lib/ipaddress.py	137	150	v6_int_to_packed	v6_int_to_packed(address)	modelled	ipa
 Lib/ipaddress.py	153	158	_split_optional_netmask	_split_optional_netmask(address)	modelled	ipaddress-split-addr-prefix,ipaddress-split-optional-netmask	
 Lib/ipaddress.py	161	178	_find_address_range	_find_address_range(addresses)	modelled	ipaddress-collapse-scoped-ifaces,ipaddress-find-address-range	
 Lib/ipaddress.py	181	194	_count_righthand_zero_bits	_count_righthand_zero_bits(number, bits)	modelled	ipaddress-crzb-exact,ipaddress-prefix-from-ip-int	
-Lib/ipaddress.py	197	249	summarize_address_range	summarize_address_range(first, last)	todo		review: The interface operands are now in Operand and summarizeOp mirrors :223-249 for them, but SummarizeInterfaces states only same-version pairs and SummarizeRejects' version clause only two addresses, so a summarizeOp returning .ok [] (or ValueError) for an interface paired with an operand of the other version, e.g. (IPv4Interface('10.0.0.1/24'), IPv6Address('::1')), where :226-228 raise TypeError('... are not of the same version'), passes every theorem.
-Lib/ipaddress.py	252	298	_collapse_addresses_internal	_collapse_addresses_internal(addresses)	modelled	ipaddress-collapse-scoped-merge	
-Lib/ipaddress.py	301	352	collapse_addresses	collapse_addresses(addresses)	modelled	ipaddress-collapse-scoped-ifaces,ipaddress-collapse-scoped-merge	
+Lib/ipaddress.py	197	249	summarize_address_range	summarize_address_range(first, last)	modelled	ipaddress-summarize-generator,ipaddress-summarize-scope-blind	
+Lib/ipaddress.py	252	298	_collapse_addresses_internal	_collapse_addresses_internal(addresses)	todo		review: collapseInternal mirrors :277-298, but the only entry is the refuted CollapseUnion whose single counterexample is two scoped fe80::/64 copies (the success-path CollapseCover is open), so a collapseInternal that runs the mirror when some network has a scope id and yields [] otherwise passes every theorem.
+Lib/ipaddress.py	301	352	collapse_addresses	collapse_addresses(addresses)	todo		review: collapseAddresses mirrors :324-352, but it is claimed only through two refutations whose counterexamples are scoped (fe80::%a/64 with fe80::/64; ::%a/64 with ::1/65) while CollapseCover is open, so a collapseAddresses that runs the mirror when any argument has a scope id and returns .ok ([], none) otherwise passes both, as does one that omits the mixed-version TypeErrors.
 Lib/ipaddress.py	355	377	get_mixed_type_key	get_mixed_type_key(obj)	modelled	ipaddress-mixed-type-key	
 Lib/ipaddress.py	387	389	_IPAddressBase.exploded	exploded(self)	modelled	ipaddress-exploded-compressed	
 Lib/ipaddress.py	392	394	_IPAddressBase.compressed	compressed(self)	modelled	ipaddress-exploded-compressed	
@@ -33,7 +33,7 @@ Lib/ipaddress.py	601	602	_BaseAddress.__str__	__str__(self)	modelled	ipaddress-v
 Lib/ipaddress.py	604	605	_BaseAddress.__hash__	__hash__(self)	modelled	ipaddress-hash	
 Lib/ipaddress.py	607	608	_BaseAddress._get_address_key	_get_address_key(self)	modelled	ipaddress-mixed-type-key	
 Lib/ipaddress.py	610	611	_BaseAddress.__reduce__	__reduce__(self)	modelled	ipaddress-reduce	
-Lib/ipaddress.py	613	660	_BaseAddress.__format__	__format__(self, fmt)	modelled	ipaddress-format	candidates:coll-userstring-format-spec
+Lib/ipaddress.py	613	660	_BaseAddress.__format__	__format__(self, fmt)	modelled	ipaddress-format	
 Lib/ipaddress.py	671	672	_BaseNetwork.__repr__	__repr__(self)	modelled	ipaddress-repr	
 Lib/ipaddress.py	674	675	_BaseNetwork.__str__	__str__(self)	modelled	ipaddress-net-text	
 Lib/ipaddress.py	677	687	_BaseNetwork.hosts	hosts(self)	modelled	ipaddress-hosts-doc	
