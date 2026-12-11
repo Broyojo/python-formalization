@@ -13,11 +13,12 @@ summary: |
   _collapse_addresses_internal keys its dict by net.supernet() (Lib/ipaddress.py:281-282).
   supernet() builds the parent from an int, so the key has no scope id and both networks find the
   same entry. The test `existing != net` (:285) uses _BaseNetwork.__eq__, which compares the
-  network address and so its scope id (:732-738 with IPv6Address.__eq__, :2009-2015). It finds
+  network address and so its scope id (:720-726 with IPv6Address.__eq__, :2009-2015). It finds
   the two networks different, deletes the entry and pushes the supernet (:287-288), as if they
   were the two halves of fe80::/63. The order of the arguments does not matter. The same happens
-  for any two networks that differ only in scope id, at any prefix length: the result is twice
-  as large as the input.
+  for any two networks that differ only in scope id, at any prefix length but 0: the result is
+  twice as large as the input. (A /0 network is its own supernet, :994-995, so its key keeps the
+  scope id and the two copies are kept apart.)
 likelihood: |
   Low: needs scoped and unscoped (or differently scoped) copies of one IPv6 network in a single
   collapse_addresses call, e.g. link-local networks gathered from several interfaces. The result is
@@ -45,7 +46,7 @@ promised_by: |
   e.g. 192.0.2.0/25 and 192.0.2.128/25 become 192.0.2.0/24; a collapse covers the same addresses.
 cause: |
   Lib/ipaddress.py:281-288: the dict key is the scope-less supernet, the duplicate test
-  `existing != net` is scope-aware (_BaseNetwork.__eq__ :732-738 via IPv6Address.__eq__
+  `existing != net` is scope-aware (_BaseNetwork.__eq__ :720-726 via IPv6Address.__eq__
   :2009-2015).
 possible_fix: |
   Compare what the key compares: treat `existing` and `net` as duplicates when their network

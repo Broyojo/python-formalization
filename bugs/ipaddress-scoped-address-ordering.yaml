@@ -25,8 +25,10 @@ summary: |
     loop itself reads only _ip (:240-241), and both addresses unscoped give [IPv6Network('::1/128')].
   - collapse_addresses sorts its addresses and interfaces (:345) and summarizes each range, so
     collapse_addresses([IPv6Interface('::%a/64'), IPv6Interface('::1/65')]) raises the same
-    ValueError at the call, in either argument order: IPv6Interface's order with a scope id is
-    not a strict weak order, and the sort leaves '::%a/64' after '::1/65'.
+    ValueError at the call, in either argument order: neither interface is < the other (the
+    networks ::%a/64 and ::/65 have unequal network addresses, :714-715, whose scope-blind < is False
+    both ways), so the sort keeps '::%a/64' before '::1/65'; _find_address_range pairs them
+    (_ip 0 and 1), and '::%a/64' > '::1/65' (not < and !=) makes summarize_address_range refuse.
   The address_exclude AssertionError on scoped networks (gh-158727) is a related but separate
   defect: it is not fixed by a scope-aware __lt__ (see ipaddress-address-exclude-scoped-assertion).
 likelihood: |

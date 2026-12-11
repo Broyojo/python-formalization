@@ -734,7 +734,7 @@ def entries : List Entry := [
     status := .refuted
     prop := ``CollapseIfacesNoRaise, thm := some ``collapseIfacesNoRaise_refuted
     bug := some "ipaddress-scoped-address-ordering"
-    notes := "collapse_addresses([IPv6Interface('::%a/64'), IPv6Interface('::1/65')]) raises ValueError('last IP address must be greater than first'): the scoped interface order is not a strict weak order (gh-151769, duplicate), the sort leaves the pair reversed and summarize_address_range refuses it. Computed by decide on the model; reproduced on 3.15.2 and main." }
+    notes := "collapse_addresses([IPv6Interface('::%a/64'), IPv6Interface('::1/65')]) raises ValueError('last IP address must be greater than first'): the scoped interface order is not a strict weak order (gh-151769, duplicate), neither is < the other, so the sort keeps '::%a/64' first, _find_address_range pairs them and summarize_address_range refuses because '::%a/64' > '::1/65'. Computed by decide on the model; reproduced on 3.15.2 and main." }
 ]
 
 end PyLean.Ipaddress

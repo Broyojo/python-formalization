@@ -260,8 +260,9 @@ theorem collapse_scoped_ifaces_eval :
 
 /-- `collapse_addresses([IPv6Interface('::%a/64'), IPv6Interface('::1/65')])` raises `ValueError('last
 IP address must be greater than first')`: the interface order with a scope id is not a strict weak
-order (gh-151769), so the sort leaves `::%a/64` after `::1/65` and `summarize_address_range` refuses
-the pair. -/
+order (gh-151769): neither is `<` the other, so the sort keeps `::%a/64` before `::1/65`,
+`_find_address_range` pairs them (`_ip` 0 and 1), and `summarize_address_range` refuses the pair
+because `::%a/64 > ::1/65` (not `<` and `!=`). -/
 theorem collapseIfacesNoRaise_refuted : ¬CollapseIfacesNoRaise := by
   intro h
   exact h [(0, some "a", 64), (1, none, 65)] (by decide) _ collapse_scoped_ifaces_eval
