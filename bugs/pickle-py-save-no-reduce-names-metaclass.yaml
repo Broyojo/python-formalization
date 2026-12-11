@@ -1,0 +1,60 @@
+id: pickle-py-save-no-reduce-names-metaclass
+title: "pickle.py: save() names the metaclass, not the object's class, when an object has neither __reduce_ex__ nor __reduce__"
+priority: P4
+kind: twin-mismatch
+module: pickle
+files: [Lib/pickle.py, Modules/_pickle.c]
+functions: [_Pickler.save]
+summary: |
+  When an object has no dispatch entry, no dispatch-table entry, is not a class, and getattr
+  finds neither `__reduce_ex__` nor `__reduce__`, the pure-Python pickler raises
+  `PicklingError(f"Can't pickle {_T(t)} object")` with `t = type(obj)` (Lib/pickle.py:612).
+  `_T(x)` names `type(x)`, so the message names `type(type(obj))`, the metaclass: an instance
+  of a plain class `X` gives "Can't pickle type object". The C pickler formats
+  `"Can't pickle %T object"` with the object (Modules/_pickle.c:4802-4803) and says
+  "Can't pickle X object". Every other `_T` call in save() and save_reduce() passes the object.
+likelihood: |
+  Needs an object whose attribute lookup hides both `__reduce_ex__` and `__reduce__` (a
+  `__getattribute__` that raises AttributeError for them), pickled with the pure-Python
+  pickler. Rare; the effect is a misleading error message only.
+maybe_intended: |
+  No. The message was changed to use `_T` when the pickle error messages were unified; the
+  other call sites pass the object, and the C twin names the object's type.
+promised_by: |
+  Twin consistency of pickle.py and _pickle (same error, same message for the same object);
+  the message's own wording ("Can't pickle X object").
+cause: |
+  Lib/pickle.py:612: `_T(t)` where `t = type(obj)` (:585); it should be `_T(obj)`.
+possible_fix: |
+  `raise PicklingError(f"Can't pickle {_T(obj)} object")`.
+reproducer: |
+  import pickle, _pickle
+  class X:
+      def __getattribute__(self, name):
+          if name in ('__reduce_ex__', '__reduce__'):
+              raise AttributeError(name)
+          return object.__getattribute__(self, name)
+  def msg(dumps):
+      try:
+          dumps(X(), 2)
+      except pickle.PicklingError as e:
+          return str(e)
+  mc, mp = msg(_pickle.dumps), msg(pickle._dumps)
+  print('C:', mc)
+  print('Python:', mp)
+  if mc == "Can't pickle X object" and mp == "Can't pickle type object":
+      print('REPRODUCED pickle-py-save-no-reduce-names-metaclass')
+expected: |
+  "Can't pickle X object" from both picklers.
+observed: |
+  python3 3.15.2: REPRODUCED (C: "Can't pickle X object"; Python: "Can't pickle type object").
+  main (vendor/cpython-main/python.exe, 3.16.0a2+dev c76d734): REPRODUCED, same messages
+  (Lib/pickle.py:628 on main still formats _T(t)).
+duplicates:
+  issues: []
+  queries: ["pickle Can't pickle type object reduce", "pickle error messages notes serializing",
+            "pickle \"type object\" PicklingError", "prs: pickle PicklingError message _T"]
+  bugforge: "no entry for this message or for save()'s missing-reduce branch in vendor/bugforge-results/README.md"
+lean:
+  property: PyLean.Pickle.P.SaveNoReduceMessage
+  theorem: PyLean.Pickle.P.saveNoReduceMessage_refuted

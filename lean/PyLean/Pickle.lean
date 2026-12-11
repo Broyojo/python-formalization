@@ -1,5 +1,6 @@
 import PyLean.Registry
 import PyLean.Pickle.Diff
+import PyLean.Pickle.PSave
 import PyLean.Pickle.SaveLongProps
 import PyLean.Pickle.LongLineProps
 import PyLean.Pickle.IntNarrow
@@ -38,6 +39,8 @@ open PyLean.Registry
 def globDiffNote : String := "Difftest difftest/pickle_unp_diff.py, find_class group (30% of cases: find_class, load_global, load_stack_global, load_ext1/2/4, load_inst, load_obj, load_appends, load_additems, and load() over a byte stream of 1-8 opcodes with modelled handlers, unknown bytes, frames and truncation): a real audit hook, builtins.__import__ replaced by a scripted one that may install a module, fake modules in sys.modules, _compat_pickle tables, copyreg._extension_cache and _inverted_registry patched per case; objects whose __getattr__, __call__, append and __new__ (and classes, via a metaclass, and set subclasses with a scripted update) are scripted callbacks that log, may re-enter (load_mark, pop_mark, stack.pop(), self.stack = [], self.append = [].append, self.proto = 4 or 2, self.fix_imports = False or True) and return or raise (AttributeError, TypeError and subclasses included); objects whose __class__ is a scripted property, answering a set subclass or raising; names with '.', quotes and non-printable characters; result, stacks, sys.modules entries, extension cache, proto and every call compared: 3.15.2 seeds 1, 2, 3 each 17000/17000."
 
 def unpDiffNote : String := "Difftest difftest/pickle_unp_diff.py (scripted file: exact, short, long and raising answers, a UnicodeDecodeError subclass; scripted callback (persistent_load, func, __new__, append, a registered codec's decoder, the buffers iterator) that logs, may run load_mark/pop_mark/stack.pop(), self.stack = [] or self.append = [].append, and returns or raises; self.append may start bound to a list other than self.stack; encodings and errors with NUL and lone surrogates; frame, stacks, the list self.append is bound to, memo, buffer and every call compared): 3.15.2 seeds 1, 2, 3 each 17000/17000. Scope: the file returns bytes and does not itself re-enter the unpickler; exceptions by class and message."
+
+def pklDiffNote : String := "Difftest difftest/pickle_pkl_diff.py (a _Pickler subclass on a scripted file whose write logs, may re-enter on its first call: clear_memo(), fast = 1, proto = 4, framer.write(b'Z'), framer.commit_frame(force=True), framer.start_framing(), and raises at a chosen call; frames of 0 to 70000 bytes; memo indexes up to 2**32; persistent_id, save_pers, reducer_override, dispatch_table.get, __reduce_ex__/__reduce__/__class__ lookups (AttributeError and a subclass, other exceptions), the reduction calls, str(pid), save, save_reduce and save_global scripted the same way; result, exception with __notes__, every write and call, frame (bytes and identity), memo, proto and fast compared): 3.15.2 seeds 1, 2, 3 each 17000/17000. Scope: the file does not keep the memoryview past the call; self.write, self.framer and file_write are not rebound; asserts run; classes by identity (_T is a parameter)."
 
 def entries : List Entry := [
   { id := "pickle-decode-encode-long", pyFile := "Lib/pickle.py"
@@ -720,6 +723,61 @@ def entries : List Entry := [
     source := "Lib/pickle.py:1320-1348", status := .proven
     prop := ``U.LoadSpec, thm := some ``U.loadSpec_proven
     notes := "The loop runs on fuel (PyExc.modelFuel is never a Python outcome). Scope: only load_stop raises _Stop; the table is a parameter (self.dispatch may be replaced). The unknown-byte KeyError is the twin difference recorded in pickle-py-unpickler-raw-exceptions. Wrong functions that fail: resetting the memo; raising UnpicklingError for an unknown byte (as C does); continuing on b''; keeping the old stack list. " ++ globDiffNote },
+  { id := "pickle-framer-write", pyFile := "Lib/pickle.py"
+    pyFns := ["_Framer.write"]
+    statement := "For every file write (any action) and state: with a frame the data goes at its end, unless that BytesIO is exported by a running commit_frame (a re-entrant write from the file), which raises BufferError('Existing exports of data: object cannot be re-sized') with nothing written; without a frame self.file_write(data) with its outcome. Pinned runs for each case."
+    source := "Lib/pickle.py:238-242; Modules/_io/bytesio.c CHECK_EXPORTS", status := .proven
+    prop := ``P.FramerWriteSpec, thm := some ``P.framerWriteSpec_proven
+    notes := "Smoke-tested on 3.15.2: a file whose write calls framer.write(b'zz') during commit_frame(force=True) gets BufferError after the header write. Wrong functions that fail: writing through the file when a frame exists; appending to an exported frame; fun _ => error (the pinned writes). " ++ pklDiffNote },
+  { id := "pickle-framer-commit", pyFile := "Lib/pickle.py"
+    pyFns := ["_Framer.commit_frame"]
+    statement := "For every file write (any action: raising, re-entering) and state: no frame, nothing; a frame under 64 KiB without force stays; otherwise the frame is exported during the writes, FRAME + pack('<Q', len) goes to the file in one call when the frame has 4 bytes or more, then the frame's bytes in a second call; an exception from either propagates with the export released and the frame kept; afterwards a new empty BytesIO. Pinned: a forced 6-byte frame writes b'\\x95\\x06' + 7 zero bytes then the 6 bytes; a 3-byte frame only its bytes; unforced, nothing; a re-entrant framer.write gets BufferError."
+    source := "Lib/pickle.py:214-236", status := .proven
+    prop := ``P.CommitFrameSpec, thm := some ``P.commitFrameSpec_proven
+    notes := "Wrong functions that fail: one write of header + data (the pinned two-call log); a header below 4 bytes; committing unforced small frames; keeping the old BytesIO (its identity is compared in the difftest); no export (the BufferError run). " ++ pklDiffNote },
+  { id := "pickle-framer-write-large", pyFile := "Lib/pickle.py"
+    pyFns := ["_Framer.write_large_bytes"]
+    statement := "For every file write (any action) and state: with a frame commit_frame(force=True) first (its exception propagates); then header and payload in two separate file writes, outside any frame, the payload skipped when the header's write raises. Pinned: a 2-byte frame, header and payload give three writes."
+    source := "Lib/pickle.py:244-257", status := .proven
+    prop := ``P.WriteLargeSpec, thm := some ``P.writeLargeSpec_proven
+    notes := "Wrong functions that fail: concatenating header and payload; writing them into the frame; not committing the frame first (the pinned order). " ++ pklDiffNote },
+  { id := "pickle-memoize-user-file", pyFile := "Lib/pickle.py"
+    pyFns := ["_Pickler.memoize", "_Pickler.clear_memo"]
+    statement := "For every file write (any action: raising, re-entering) and state: self.fast returns at once; an object already in the memo fails the assert (AssertionError()); else idx = len(memo), self.put(idx) through the framer, and only then memo[id(obj)] = idx into the memo the write left (none on an exception). clear_memo() empties the memo. Pinned: p3\\n, q\\x03, \\x94 for index 3 at protocols 0, 1, 4; r\\x00\\x01\\x00\\x00 for 256; index 0 after clear_memo(); a write that clears the memo leaves only the new entry; the assert; fast."
+    source := "Lib/pickle.py:493-501, :518-538, :541-550", status := .proven
+    prop := ``P.MemoizeSpec, thm := some ``P.memoizeSpec_proven
+    notes := "Smoke-tested on 3.15.2: memoize after three entries writes [b'p3\\n'], [b'q\\x03'], [b'\\x94'] at protocols 0, 1, 4; put(256) is b'r\\x00\\x01\\x00\\x00'. Wrong functions that fail: storing before the write (the clearing write would erase it); reading len(memo) after the write; ignoring fast; skipping the assert. " ++ pklDiffNote },
+  { id := "pickle-dump-user", pyFile := "Lib/pickle.py"
+    pyFns := ["_Pickler.dump", "_Framer.start_framing", "_Framer.end_framing"]
+    statement := "For every file write and self.save (any actions) and state: without __init__ PicklingError('Pickler.__init__() was not called by C.__init__()'); from protocol 2 PROTO + pack('<B', proto); self.proto read again, from 4 a new frame; self.save(obj); STOP; end_framing (commit and drop a non-empty frame, leave an empty one). Pinned with a save writing N: protocols 0, 2, 4 give N . / \\x80\\x02 N . / \\x80\\x04 then N. as one unheaded frame, as pickle._dumps(None, p) does."
+    source := "Lib/pickle.py:206-212, :503-516", status := .proven
+    prop := ``P.DumpSpec, thm := some ``P.dumpSpec_proven
+    notes := "Smoke-tested on 3.15.2: pickle._dumps(None, 0/2/4) = b'N.', b'\\x80\\x02N.', b'\\x80\\x04N.'. Wrong functions that fail: framing from protocol 2; reading proto once (a PROTO write that sets proto 4 starts a frame in both the model and CPython); a FRAME header on a 2-byte frame; dropping an empty frame in end_framing. " ++ pklDiffNote },
+  { id := "pickle-save-pers", pyFile := "Lib/pickle.py"
+    pyFns := ["_Pickler.save_pers"]
+    statement := "For every self.save, str (any actions), file write and state: with self.bin, self.save(pid, save_persistent_id=False) then BINPERSID; else str(pid), its ASCII encoding and PERSID + it + newline inside one try, a UnicodeEncodeError (any subclass) from any of them becoming PicklingError('persistent IDs in protocol 0 must be ASCII strings'), other exceptions propagating. Pinned: 'ab' writes Pab\\n, 'é' raises, binary saves before Q."
+    source := "Lib/pickle.py:640-650", status := .proven
+    prop := ``P.SavePersSpec, thm := some ``P.savePersSpec_proven
+    notes := "Smoke-tested on 3.15.2: a persistent_id returning 'ab' at protocol 0 dumps as [b'Pab\\n', b'.']. Wrong functions that fail: catching only the encode step (a file write raising UnicodeEncodeError); catching every exception; saving with persistent ids on. " ++ pklDiffNote },
+  { id := "pickle-save-dispatch", pyFile := "Lib/pickle.py"
+    pyFns := ["_Pickler.save"]
+    statement := "For every file write, persistent_id, save_pers, reducer_override, dispatch entry, dispatch table, attribute lookup, reduction call, len, unpacking, save_reduce and save_global (any actions: raising, re-entering) and state: commit_frame(); the persistent id (non-None to save_pers only); the memo (self.get through the framer); reducer_override; by type: the exact type's dispatch entry, the dispatch table's reduction, save_global for a class with a type-subclass metaclass, __reduce_ex__(self.proto), __reduce__(), else PicklingError(\"Can't pickle <_T(type(obj))> object\"); the reduce value: a str (isinstance, whose __class__ lookup may run user code) to save_global(obj, rv), else inside a try that adds the note 'when serializing <_T(obj)> object': not a tuple, a length outside 2-6, else save_reduce(*rv, obj=obj). Pinned runs on a concrete environment."
+    source := "Lib/pickle.py:562-634; Objects/abstract.c:2603-2647", status := .proven
+    prop := ``P.SaveSpec, thm := some ``P.saveSpec_proven
+    notes := "Smoke-tested on 3.15.2: __reduce_ex__ returning 5 or (1,) raises the two PicklingErrors with __notes__ ['when serializing Y object']. Scope: _T is a parameter (classes by identity); the dispatch entries, save_pers, save_reduce and save_global are the methods' own rows. Wrong functions that fail: checking the memo before persistent_id; passing proto read before reducer_override ran; a note on the str check's exception (outside the try); a note on the Can't pickle error; trying __reduce__ when __reduce_ex__ raises a non-AttributeError; isinstance as a pure test. " ++ pklDiffNote },
+  { id := "pickle-save-no-reduce-message", pyFile := "Lib/pickle.py"
+    pyFns := ["_Pickler.save"]
+    statement := "With no dispatch entry, no dispatch-table entry, not a class, and neither __reduce_ex__ nor __reduce__ found, pickle._Pickler.save raises PicklingError(\"Can't pickle <name of type(obj)> object\"), as the C pickler does."
+    source := "Lib/pickle.py:585, :612; Modules/_pickle.c:4802-4803", status := .refuted
+    prop := ``P.SaveNoReduceMessage, thm := some ``P.saveNoReduceMessage_refuted
+    bug := some "pickle-py-save-no-reduce-names-metaclass"
+    notes := "The Python save() formats _T(t) with t = type(obj), naming the metaclass: an X instance gives \"Can't pickle type object\", C gives \"Can't pickle X object\" (3.15.2 probe in the bug record)." },
+  { id := "pickle-save-float", pyFile := "Lib/pickle.py"
+    pyFns := ["_Pickler.save_float"]
+    statement := "For every file write, float and state: with self.bin BINFLOAT + pack('>d', obj) (the binary64 bits big-endian) through the framer, else FLOAT + repr(obj) + newline. Pinned: 1.5 and -0.0 binary."
+    source := "Lib/pickle.py:853-857; Objects/floatobject.c:338-354 (repr)", status := .proven
+    prop := ``P.SaveFloatSpec, thm := some ``P.saveFloatSpec_proven
+    notes := "Smoke-tested on 3.15.2: pickle._dumps(1.5, 1) = b'G?\\xf8' + 6 zero bytes + b'.', -0.0 gives b'G\\x80' + 7 zero bytes. Wrong functions that fail: little-endian bits; text at protocol 1; dropping the sign of -0.0. " ++ pklDiffNote },
   { id := "pickle-load-append-any", pyFile := "Lib/pickle.py"
     pyFns := ["_Unpickler.load_append"]
     statement := "For every object's append (any action: raising, re-entering) and state: with stack = self.stack, pop the value (IndexError), read stack[-1] (IndexError), call its append(value) and drop the answer; its exception propagates with the value popped."

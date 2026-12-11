@@ -1,0 +1,344 @@
+"""Differential test: `_Framer` and `_Pickler` methods of `pickle.py` over a scripted file and
+scripted callbacks vs. the Lean model (`lean/PyLean/Pickle/PDiff.lean`).
+
+Usage: python3 difftest/pickle_pkl_diff.py [--cases N] [--seed S]
+
+Each case builds a `pickle._Pickler` subclass on a scripted file, sets its frame, memo,
+`proto`, `bin` and `fast`, then runs one of `_Framer.write`, `commit_frame`,
+`write_large_bytes`, `end_framing`, `memoize` (alone or after `clear_memo`), `dump`,
+`save_pers`, `save` and `save_float`. The file's `write` logs its argument, may re-enter the
+pickler on its first call (`clear_memo()`, `fast = 1`, `proto = 4`, `framer.write(b'Z')`,
+`framer.commit_frame(force=True)`, `framer.start_framing()`) and may raise at a given call.
+`persistent_id`, `save_pers`, `reducer_override`, `dispatch_table.get`, `__reduce_ex__`,
+`__reduce__` and `__class__` lookups, the reduction calls, `str(pid)`, `save`,
+`save_reduce` and `save_global` are scripted callbacks that log, may re-enter the same way on
+their first call, and return an object or raise. The answer is the result or exception (with
+`__notes__`), the log, the frame (bytes, and whether it is the first `BytesIO`), the memo,
+`proto` and `fast`.
+"""
+
+import io
+import struct
+
+import pickle
+
+import common
+
+
+class MyAttr(AttributeError):
+    pass
+
+
+class MyUEE(UnicodeEncodeError):
+    def __init__(self, msg):
+        super().__init__("ascii", "x", 0, 1, msg)
+
+    def __str__(self):
+        return self.reason
+
+
+EXC = {}
+
+
+def make_exc(cls, msg):
+    if cls == "AttributeError":
+        return AttributeError(msg)
+    if cls == "MyAttr":
+        return MyAttr(msg)
+    if cls == "MyUEE":
+        return MyUEE(msg)
+    if cls == "UnicodeEncodeError":
+        return UnicodeEncodeError("ascii", "x", 0, 1, msg)
+    if cls not in EXC:
+        EXC[cls] = type(cls, (Exception,), {})
+    return EXC[cls](msg)
+
+
+class Meta(type):
+    pass
+
+
+NAMES = {"__reduce_ex__": 1, "__reduce__": 2, "__class__": 3}
+
+
+class O(metaclass=Meta):
+    """Objects 2-6: the reduction lookups and `__class__` go to the scripted `ga`."""
+
+    def __init__(self, n, case):
+        object.__setattr__(self, "n", n)
+        object.__setattr__(self, "case", case)
+
+    def __getattribute__(self, name):
+        if name == "__class__":
+            case = object.__getattribute__(self, "case")
+            return case["obj"](callback(case, "cls", [object.__getattribute__(self, "n")]))
+        if name in NAMES:
+            case = object.__getattribute__(self, "case")
+            return case["obj"](callback(case, "ga", [object.__getattribute__(self, "n"), NAMES[name]]))
+        return object.__getattribute__(self, name)
+
+    def __str__(self):
+        case = object.__getattribute__(self, "case")
+        return case["obj"](callback(case, "str", [object.__getattribute__(self, "n")]))
+
+
+class Red:
+    """Object 7: calling it is the scripted `call`."""
+
+    def __init__(self, case):
+        self.case = case
+
+    def __call__(self, *a):
+        return self.case["obj"](callback(self.case, "call", [7] + [self.case["oid"](x) for x in a]))
+
+
+class SStr(str, metaclass=Meta):
+    pass
+
+
+FLOATS = {20: 1.5, 21: -0.0, 22: 1e300, 23: float("nan")}
+
+
+def callback(case, name, args):
+    case["log"].append([name, list(args)])
+    sp = case["c"]["cbs"].get(name, {"pre": "none", "ret": 0})
+    first = sum(1 for e in case["log"] if e[0] == name) == 1
+    if first:
+        reenter(case, sp.get("pre", "none"))
+    if sp.get("ret") is not None:
+        return sp["ret"]
+    raise make_exc(sp["exc"]["exc"], sp["exc"]["msg"])
+
+
+def reenter(case, pre):
+    p = case["p"]
+    if pre == "clear":
+        p.clear_memo()
+    elif pre == "fast":
+        p.fast = 1
+    elif pre == "proto4":
+        p.proto = 4
+    elif pre == "fwrite":
+        p.framer.write(b"Z")
+    elif pre == "commit":
+        p.framer.commit_frame(force=True)
+    elif pre == "start":
+        p.framer.start_framing()
+
+
+class File:
+    def __init__(self, case):
+        self.case = case
+        self.n = 0
+
+    def write(self, data):
+        case = self.case
+        k = self.n
+        self.n += 1
+        case["log"].append(["w", list(bytes(data))])
+        fw = case["c"]["fw"]
+        if k == 0:
+            reenter(case, fw.get("pre", "none"))
+        if fw.get("raise") == k:
+            raise make_exc(fw.get("exc", "OSError"), fw.get("msg", "io"))
+        return len(data)
+
+
+class DT:
+    def __init__(self, case):
+        self.case = case
+
+    def get(self, t, default):
+        v = callback(self.case, "dt", [self.case["oid"](t)])
+        return default if v == 99 else self.case["obj"](v)
+
+
+def run_python(c):
+    case = {"c": c, "log": []}
+    objs = {0: None, 1: NotImplemented, 7: Red(case), 30: "glob", 32: "\xe9", 31: SStr, 50: O,
+            40: None, 41: None, 42: 10 ** 20, 43: None, 44: None}
+    for n in range(2, 7):
+        objs[n] = O(n, case)
+    objs[40] = (objs[2], objs[3])
+    objs[41] = (objs[2],)
+    objs[43] = (objs[2], objs[3], objs[4], objs[5], objs[6], objs[2], objs[3])
+    objs[44] = (objs[2], objs[3], objs[4], objs[5], objs[6], objs[2])
+    for k, v in FLOATS.items():
+        objs[k] = v
+    types = {type(None): 70, float: 71, Meta: 51, str: 72, tuple: 73, int: 74, Red: 75, O: 50, SStr: 31}
+
+    def oid(x):
+        if type(x) in (type, Meta) and x in types:
+            return types[x]
+        for k, v in objs.items():
+            if v is x:
+                return k
+        if type(x) is int:
+            return x
+        return 77
+
+    case["obj"] = lambda n: objs[n]
+    case["oid"] = oid
+    f = File(case)
+
+    class P(pickle._Pickler):
+        dispatch = {type(None): pickle._Pickler.save_none, float: pickle._Pickler.save_float}
+
+        def save_pers(self, pid):
+            callback(case, "pers", [oid(pid)])
+
+        def save_reduce(self, *args, obj=None):
+            callback(case, "sr", [oid(a) for a in args] + [oid(obj)])
+
+        def save_global(self, obj, name=None):
+            callback(case, "sg", [oid(obj)] + ([] if name is None else [oid(name)]))
+
+    if c.get("haspid"):
+        P.persistent_id = lambda self, obj: objs[callback(case, "pid", [oid(obj)])]
+    if c.get("hasro"):
+        P.reducer_override = lambda self, obj: objs[callback(case, "ro", [oid(obj)])]
+    if c["op"] in ("dump", "save_pers"):
+        P.save = lambda self, obj, save_persistent_id=True: callback(
+            case, "save", [oid(obj), 1 if save_persistent_id else 0])
+    if c.get("inited", True):
+        p = P(f, c["proto"])
+    else:
+        class NoInit(P):
+            def __init__(self):
+                pass
+        p = NoInit()
+        p.memo = {}
+        p.framer = pickle._Framer(f.write)
+        p.write = p.framer.write
+    case["p"] = p
+    p.proto = c["proto"]
+    p.bin = c["bin"]
+    p.fast = 1 if c["fast"] else 0
+    if c.get("hasdt"):
+        p.dispatch_table = DT(case)
+    first = None
+    if c["frame"] is not None:
+        first = io.BytesIO()
+        first.write(bytes(c["frame"]))
+        p.framer.current_frame = first
+    else:
+        p.framer.current_frame = None
+    for k, idx in c["memo"]:
+        p.memo[id(objs[k])] = idx, objs[k]
+    op, o = c["op"], c.get("o", 0)
+    try:
+        if op == "write":
+            p.framer.write(bytes(c["d"]))
+        elif op == "commit":
+            p.framer.commit_frame(force=c["force"])
+        elif op == "large":
+            p.framer.write_large_bytes(bytes(c["d"]), bytes(c["p"]))
+        elif op == "end":
+            p.framer.end_framing()
+        elif op == "memoize":
+            p.memoize(objs[o])
+        elif op == "clear_memoize":
+            p.clear_memo()
+            p.memoize(objs[o])
+        elif op == "dump":
+            p.dump(objs[o])
+        elif op == "save_pers":
+            pickle._Pickler.save_pers(p, objs[o])
+        elif op == "save":
+            pickle._Pickler.save(p, objs[o], c["spid"])
+        else:
+            p.save_float(objs[o])
+        res = {"ok": None}
+    except Exception as e:
+        res = {"exc": type(e).__name__, "msg": str(e), "notes": list(getattr(e, "__notes__", []))}
+        if type(e) is UnicodeEncodeError:
+            res["msg"] = e.reason
+    cf = p.framer.current_frame
+    inv = {id(v): k for k, v in objs.items()}
+    return {"ok": {
+        "r": res,
+        "log": [[n, bj(a)] for n, a in case["log"]],
+        "frame": None if cf is None else [bj(cf.getvalue()), cf is first],
+        "memo": [[inv.get(k, 77), v[0]] for k, v in p.memo.items()],
+        "proto": p.proto,
+        "fast": bool(p.fast),
+    }}
+
+
+def bj(b):
+    b = list(b)
+    if len(b) <= 64:
+        return b
+    return ["big", len(b), sum(b) % 2147483648, b[:16]]
+
+
+PRES = ["none", "none", "none", "clear", "fast", "proto4", "fwrite", "commit", "start"]
+EXCS = [("KeyError", "k"), ("OSError", "io"), ("AttributeError", "ae"), ("MyAttr", "ma"),
+        ("UnicodeEncodeError", "ue"), ("MyUEE", "mu")]
+
+
+def cb(r, rets):
+    sp = {"pre": r.choice(PRES)}
+    if r.random() < 0.85:
+        sp["ret"] = r.choice(rets)
+    else:
+        e = r.choice(EXCS)
+        sp["ret"] = None
+        sp["exc"] = {"exc": e[0], "msg": e[1]}
+    return sp
+
+
+def gen_case(r):
+    op = r.choice(["write", "commit", "large", "end", "memoize", "clear_memoize", "dump", "save_pers",
+                   "save", "save", "save", "save_float"])
+    proto = r.choice([0, 1, 2, 3, 4, 5])
+    frame = None
+    if r.random() < 0.6:
+        n = r.choice([0, 1, 3, 4, 5, 9, 65535, 65536, 70000])
+        frame = [r.randrange(256) for _ in range(min(n, 12))] + [0x41] * max(0, n - 12)
+    memo = []
+    for k in r.sample([2, 3, 4, 5, 6], r.randrange(4)):
+        memo.append([k, r.choice([0, 1, 2, 3, 255, 256, 2**32 - 1, 2**32])])
+    fw = {"pre": r.choice(PRES)}
+    if r.random() < 0.2:
+        fw["raise"] = r.randrange(3)
+        e = r.choice(EXCS)
+        fw["exc"], fw["msg"] = e
+    objrets = [0, 0, 2, 3, 7, 30, 32, 40, 41, 42, 43, 44, 1]
+    cbs = {
+        "pid": cb(r, [0, 0, 0, 2, 30, 32]),
+        "pers": cb(r, [0]),
+        "ro": cb(r, [1, 1, 1, 40, 30, 42]),
+        "dt": cb(r, [99, 99, 7]),
+        "ga": cb(r, [7]),
+        "cls": cb(r, [31, 31, 2, 7]),
+        "call": cb(r, objrets),
+        "sr": cb(r, [0]),
+        "sg": cb(r, [0]),
+        "save": cb(r, [0]),
+        "str": cb(r, [30, 32]),
+    }
+    if r.random() < 0.5:
+        cbs["ga"]["exc"] = {"exc": r.choice(["AttributeError", "MyAttr", "MyAttr", "KeyError"]), "msg": "g"}
+        cbs["ga"]["ret"] = None
+    o = r.choice([0, 2, 3, 4, 5, 6, 20, 21, 22, 23, 50, 30, 32, 42, 7])
+    if op in ("memoize", "clear_memoize"):
+        o = r.choice([2, 3, 4, 5, 6])
+    if op == "save_float":
+        o = r.choice([20, 21, 22, 23])
+    if op == "save":
+        o = r.choice([0, 2, 3, 4, 5, 6, 20, 21, 22, 23, 50])
+    if op == "save_pers":
+        o = r.choice([2, 3, 4, 5, 6, 30, 32])
+    inited = r.random() < 0.9 or op != "dump"
+    return {"mod": "pickle", "fn": "pkl", "op": op, "proto": proto, "bin": proto >= 1 if r.random() < 0.9 else proto < 1,
+            "fast": r.random() < 0.1, "inited": inited, "frame": frame,
+            "memo": memo, "fw": fw, "cbs": cbs, "o": o, "spid": r.random() < 0.7,
+            "haspid": r.random() < 0.4, "hasro": r.random() < 0.4, "hasdt": r.random() < 0.4,
+            "force": r.random() < 0.5, "cls": "P" if inited else "NoInit",
+            "d": [r.randrange(256) for _ in range(r.choice([0, 1, 3]))],
+            "p": [r.randrange(256) for _ in range(r.choice([0, 2]))]}
+
+
+if __name__ == "__main__":
+    common.main(gen_case, run_python)

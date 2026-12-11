@@ -4,6 +4,7 @@ import PyLean.Pickle.EncRec
 import PyLean.Pickle.DecC
 import PyLean.Pickle.Tools
 import PyLean.Pickle.UDiff
+import PyLean.Pickle.PDiff
 
 /-!
 Differential-testing handler for `pickle` cases (`"mod": "pickle"`).
@@ -207,6 +208,7 @@ def run (fn : String) (j : Json) : Except String Json := do
       if decC then cLoads b else pyLoads b
     return loadsJson r
   | "unp" => return Json.mkObj [("ok", ← U.runU j)]
+  | "pkl" => return Json.mkObj [("ok", ← P.runP j)]
   | _ => throw s!"unknown fn {fn}"
 
 def handler : Handler := fun fn j => some (run fn j)
