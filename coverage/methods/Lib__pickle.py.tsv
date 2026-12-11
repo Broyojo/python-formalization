@@ -26,20 +26,20 @@ Lib/pickle.py	553	560	_Pickler.get	get(self, i)	modelled	pickle-memo-ops-exact,p
 Lib/pickle.py	562	634	_Pickler.save	save(self, obj, save_persistent_id=True)	modelled	pickle-dumps-twins-rec,pickle-save-dispatch,pickle-save-no-reduce-message,pickle-save-ro-read-once-per-dump	
 Lib/pickle.py	636	638	_Pickler.persistent_id	persistent_id(self, obj)	modelled	pickle-persistent-id-default	
 Lib/pickle.py	640	650	_Pickler.save_pers	save_pers(self, pid)	modelled	pickle-save-pers	
-Lib/pickle.py	652	805	_Pickler.save_reduce	save_reduce(self, func, args, state=None, listitems=None, dictitems=None, state_setter=None, *, obj=None)	todo		review: pSaveReduce, rCore, rCheckCls, rUnpack3, rMemo and rState now mirror :652-781 and are restated for all inputs with literal messages, opcodes and notes, but rGetOpt (getattr(func, '__name__', '') and hasattr(cls, '__new__')) and withNote are used by name and pinned only where R1 raises AttributeError and where R1's _T ignores the state, so an rGetOpt that swallows every exception (Python 2 hasattr: a __name__ property raising RuntimeError would fall back to '' instead of propagating), or a withNote that formats _T(obj) before the save runs (a save that reassigns obj.__class__ changes CPython's note), passes every statement.
+Lib/pickle.py	652	805	_Pickler.save_reduce	save_reduce(self, func, args, state=None, listitems=None, dictitems=None, state_setter=None, *, obj=None)	modelled	pickle-save-reduce	
 Lib/pickle.py	811	812	_Pickler.save_none	save_none(self, obj)	modelled	pickle-atoms-exact,pickle-dumps-twins-norec	
 Lib/pickle.py	815	819	_Pickler.save_bool	save_bool(self, obj)	modelled	pickle-atoms-exact,pickle-dumps-twins-norec	
 Lib/pickle.py	822	850	_Pickler.save_long	save_long(self, obj)	modelled	pickle-save-long-twins-sized,pickle-dumps-twins-norec	
 Lib/pickle.py	853	857	_Pickler.save_float	save_float(self, obj)	modelled	pickle-save-float	
 Lib/pickle.py	860	872	_Pickler._save_bytes_no_memo	_save_bytes_no_memo(self, obj)	modelled	pickle-bytes-classes,pickle-dumps-twins-norec	
-Lib/pickle.py	874	883	_Pickler.save_bytes	save_bytes(self, obj)	todo		todo: mirrored in EncRec.lean and run by pickle-dumps-twins-narrow/-norec, but only twin agreement pins it (two encoders raising alike would satisfy it); needs an exact-output theorem.
+Lib/pickle.py	874	883	_Pickler.save_bytes	save_bytes(self, obj)	modelled	pickle-save-bytes	
 Lib/pickle.py	886	894	_Pickler._save_bytearray_no_memo	_save_bytearray_no_memo(self, obj)	modelled	pickle-bytearray-exact,pickle-dumps-twins-norec	
-Lib/pickle.py	896	904	_Pickler.save_bytearray	save_bytearray(self, obj)	todo		todo: mirrored in EncRec.lean and run by pickle-dumps-twins-narrow/-norec, but only twin agreement pins it (two encoders raising alike would satisfy it); needs an exact-output theorem.
+Lib/pickle.py	896	904	_Pickler.save_bytearray	save_bytearray(self, obj)	modelled	pickle-save-bytearray	
 Lib/pickle.py	908	932	_Pickler.save_picklebuffer	save_picklebuffer(self, obj)	modelled	pickle-save-picklebuffer	
-Lib/pickle.py	936	956	_Pickler.save_str	save_str(self, obj)	todo		todo: the binary branch is pinned (pickle-str-classes); at protocol 0 tmp.encode('raw-unicode-escape') looks the codec up in Python frames (encodings.search_function, importlib, about 9) until it is cached, and the model has no codec registry.
+Lib/pickle.py	936	956	_Pickler.save_str	save_str(self, obj)	modelled	pickle-save-str	
 Lib/pickle.py	959	1014	_Pickler.save_tuple	save_tuple(self, obj)	modelled	pickle-save-tuple	
 Lib/pickle.py	1018	1025	_Pickler.save_list	save_list(self, obj)	modelled	pickle-dumps-twins-rec,pickle-save-list	
-Lib/pickle.py	1031	1065	_Pickler._batch_appends	_batch_appends(self, items, obj)	todo		review: pBatchAppends, both loops and takeN mirror :1031-1065 and batched (n<1 before iter, eager batches, resume after a short batch) and are restated for all inputs, but the per-item note goes through cNote by name and C1's _T is a constant, so a cNote that formats _T(obj) before save(x) runs passes every statement, while obj here is any object save_reduce passes with listitems and a save that reassigns obj.__class__ changes CPython's note (_batch_setitems restates its note with _T read after the failure; this row does not).
+Lib/pickle.py	1031	1065	_Pickler._batch_appends	_batch_appends(self, items, obj)	modelled	pickle-batch-appends,pickle-dumps-twins-rec	
 Lib/pickle.py	1067	1074	_Pickler.save_dict	save_dict(self, obj)	modelled	pickle-save-dict	
 Lib/pickle.py	1078	1113	_Pickler._batch_setitems	_batch_setitems(self, items, obj)	modelled	pickle-batch-setitems	
 Lib/pickle.py	1115	1134	_Pickler.save_set	save_set(self, obj)	modelled	pickle-save-set	
@@ -126,5 +126,5 @@ Lib/pickle.py	1884	1886	_Unpickler.load_stop	load_stop(self)	modelled	pickle-loa
 Lib/pickle.py	1892	1894	_dump	_dump(obj, file, protocol=None, *, fix_imports=True, buffer_callback=None)	todo		
 Lib/pickle.py	1896	1902	_dumps	_dumps(obj, protocol=None, *, fix_imports=True, buffer_callback=None)	todo		review: pyDumps takes an Int protocol only (None and non-int protocols, fix_imports and buffer_callback are not modelled); and DumpsTwinsNarrow is false on 3.15.2: a list nested 400 deep pickles in C and raises RecursionError in pickle._dumps at protocols 0, 2 and 5 (probe), since neither save mirror has a recursion bound. progress: protocol objects, buffer_callback and the frame budget are mirrored (pyDumpsA); still todo: fix_imports=False.
 Lib/pickle.py	1904	1907	_load	_load(file, *, fix_imports=True, encoding='ASCII', errors='strict', buffers=None)	modelled	pickle-unpickler-init	
-Lib/pickle.py	1909	1915	_loads	_loads(s, /, *, fix_imports=True, encoding='ASCII', errors='strict', buffers=None)	todo		review: pyLoads takes bytes only, so the isinstance(s, str) TypeError (:1911-1912), other buffer inputs and the encoding, errors, buffers and fix_imports arguments are not modelled; the exact-class refutation (POP on an empty stack: probe) has bugs/pickle-py-unpickler-raw-exceptions.yaml.
+Lib/pickle.py	1909	1915	_loads	_loads(s, /, *, fix_imports=True, encoding='ASCII', errors='strict', buffers=None)	modelled	pickle-loads-twins-accept,pickle-loads-twins-exact,pickle-unpickler-init	
 Lib/pickle.py	1935	1951	_main	_main(args=None)	todo		changed-in-3.15: argparse front end, not modelled
