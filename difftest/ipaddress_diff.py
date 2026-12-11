@@ -261,6 +261,20 @@ def gen_collapse(rng):
                 items.insert(rng.randint(0, len(items)), x)
     if rng.random() < 0.08:
         items.insert(rng.randint(0, len(items)), {"k": "other", "ty": rng.choice(["int", "NoneType"])})
+    if fn != "collapse_internal" and rng.random() < 0.15:
+        # scope ids on IPv6 addresses and one-address networks (not interfaces, whose order with
+        # scope ids depends on the set's hash-table order, which the model does not follow)
+        for x in items:
+            if x.get("bits") == 128 and rng.random() < 0.5:
+                sc = rng.choice(["a", "b", "eth0"])
+                if x["k"] == "addr":
+                    x["scope"] = sc
+                elif x["k"] == "net" and x["net"][1] == 128:
+                    x["net"][2] = sc
+        if rng.random() < 0.5:
+            # the same integers again under other scope ids
+            for x in [y for y in items if y.get("k") == "addr" and y.get("bits") == 128][:8]:
+                items.insert(rng.randint(0, len(items)), dict(x, scope=rng.choice([None, "a", "eth0"])))
     if fn != "find_range" and rng.random() < 0.06:
         # scoped IPv6 networks: two networks only, so no set and at most two values to sort
         bits = 128

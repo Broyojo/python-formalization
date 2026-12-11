@@ -539,33 +539,307 @@ theorem collapseIterErrors_proven : CollapseIterErrors := by
 
 /-! ## Addresses and networks of two versions -/
 
-theorem collapseMixedExact_proven : CollapseMixedExact := by
-  intro items hw hsplit hsc u hu m hm huv
-  have hfold := fold_ok_items items hsplit
-  obtain ⟨iu, hiu, hiuv⟩ := List.mem_filterMap.mp hu
-  have hbv : IsVersion u.bits := ipView_ver hiuv (hw iu hiu)
-  have hIP : ∀ o ∈ items.filterMap ipView, AGood u.bits o := by
-    intro o ho
-    obtain ⟨i, hi, hio⟩ := List.mem_filterMap.mp ho
-    have how := ipView_wf hio (hw i hi)
-    have hov : IsVersion o.bits := ipView_ver hio (hw i hi)
-    refine ⟨how, ipView_AL hio, verInj hov hbv (hsplit.2.1 o ho u hu), ?_⟩
-    rw [ipView_scope hio]; exact hsc i hi (by rw [hio]; simp)
-  obtain ⟨s, hs, hsn, hsm⟩ := dedupPy_eq (AGood u.bits) (fun a b ha hb => pyEq_good u.bits hbv a b ha hb)
-    (items.filterMap ipView) [] hIP (by simp) List.nodup_nil
-  have hsg : ∀ o ∈ s, AGood u.bits o := fun o ho => by
-    have := (hsm o).mp ho; simp at this; exact hIP o (List.mem_filterMap.mpr this)
-  have hsort := sortPy_eq pyLt opLt (AGood u.bits) (fun a b ha hb => pyLt_good u.bits hbv a b ha hb) s hsg
-  have hLg : ∀ o ∈ isortB opLt s, AGood u.bits o := fun o ho => hsg o ((mem_isortB _ _ _).mp ho)
-  have hLp := isortB_pairwise opLt (AGood u.bits) (opLt_strict u.bits) s hsg hsn
-  obtain ⟨addrs, haddrs, hag, hac⟩ := addrs_ok u.bits hbv _ hLg hLp
-  have huL : u ∈ isortB opLt s := (mem_isortB _ _ _).mpr ((hsm u).mpr (Or.inr hu))
-  have hLne : (isortB opLt s).isEmpty = false := by
-    cases h : isortB opLt s with
-    | nil => rw [h] at huL; exact absurd huL List.not_mem_nil
-    | cons _ _ => rfl
-  obtain ⟨n0, hn0, -⟩ := (hac u.ip).mpr ⟨u, huL, rfl⟩
-  obtain ⟨im, him, himv⟩ := List.mem_filterMap.mp hm
+/-! ## Scope ids on the address-like items -/
+
+/-- An address or interface of width `bits`, any scope id, as the constructors build it. -/
+def AAny (bits : Nat) (o : Operand) : Prop := OpWf o ∧ isAL o = true ∧ o.bits = bits
+
+/-- `AAny`, and no scope id on an interface. -/
+def AGoodA (bits : Nat) (o : Operand) : Prop :=
+  AAny bits o ∧ ∀ b ip s p, o = .iface b ip s p → s = none
+
+theorem AAny_cases (bits : Nat) (o : Operand) (h : AAny bits o) :
+    (∃ ip s, o = .addr bits ip s ∧ ip < 2 ^ bits ∧ (bits = 32 → s = none)) ∨
+      (∃ ip s p, o = .iface bits ip s p ∧ ip < 2 ^ bits ∧ p ≤ bits ∧ (bits = 32 → s = none)) := by
+  obtain ⟨hw, hal, hb⟩ := h
+  cases o with
+  | addr b ip sc =>
+    simp only [Operand.bits] at hb; subst hb; exact Or.inl ⟨ip, sc, rfl, hw.2.1, hw.2.2⟩
+  | iface b ip sc p =>
+    simp only [Operand.bits] at hb; subst hb
+    exact Or.inr ⟨ip, sc, p, rfl, hw.2.1, hw.2.2.1, hw.2.2.2⟩
+  | net n => simp [isAL] at hal
+  | other t => simp [isAL] at hal
+
+theorem AGoodA_cases (bits : Nat) (o : Operand) (h : AGoodA bits o) :
+    (∃ ip s, o = .addr bits ip s ∧ ip < 2 ^ bits ∧ (bits = 32 → s = none)) ∨
+      (∃ ip p, o = .iface bits ip none p ∧ AGood bits o) := by
+  rcases AAny_cases bits o h.1 with ha | ⟨ip, s, p, rfl, -, -, -⟩
+  · exact Or.inl ha
+  · have := h.2 _ _ _ _ rfl; subst this
+    exact Or.inr ⟨ip, p, rfl, h.1.1, h.1.2.1, h.1.2.2, rfl⟩
+
+theorem addrEqOp_any (bits : Nat) (hbv : IsVersion bits) (x y : Nat) (sx sy : Option String)
+    (hx : bits = 32 → sx = none) (hy : bits = 32 → sy = none) :
+    addrEqOp bits x sx (.addr bits y sy) =
+      .ok (some (decide (Operand.addr bits x sx = Operand.addr bits y sy))) := by
+  rw [((addrCompareSpec_proven bits x sx hbv).1 bits y sy 0 rfl).1]
+  rcases hbv with rfl | rfl
+  · rw [hx rfl, hy rfl]; simp
+  · simp
+
+theorem pyEq_any (bits : Nat) (hbv : IsVersion bits) (a b : Operand) (ha : AAny bits a)
+    (hb : AAny bits b) : pyEq a b = .ok (decide (a = b)) := by
+  rcases AAny_cases bits a ha with ⟨x, sx, rfl, -, hsx⟩ | ⟨x, sx, px, rfl, -, hpx, hsx⟩ <;>
+    rcases AAny_cases bits b hb with ⟨y, sy, rfl, -, hsy⟩ | ⟨y, sy, py, rfl, -, hpy, hsy⟩
+  · simp only [pyEq, properSub, Bool.false_eq_true, ↓reduceIte, methEq]
+    rw [addrEqOp_any bits hbv x y sx sy hsx hsy]
+  · simp [pyEq, properSub, methEq, ifaceEqFull_addr]
+  · simp [pyEq, properSub, methEq, ifaceEqFull_addr]
+  · simp only [pyEq, properSub, methEq, Bool.false_eq_true, ↓reduceIte]
+    rw [ifaceEqFull_iface]
+    have he := netEq_iff (ifaceNet bits x sx px) (ifaceNet bits y sy py) rfl
+      (by simp only [ifaceNet]; exact hpx) (by simp only [ifaceNet]; exact hpy)
+    have key : (addrEq bits x sx y sy && netEq (ifaceNet bits x sx px) (ifaceNet bits y sy py)) =
+        decide (Operand.iface bits x sx px = Operand.iface bits y sy py) := by
+      rw [Bool.eq_iff_iff, Bool.and_eq_true, he, addrEq_iff, decide_eq_true_eq]
+      constructor
+      · rintro ⟨⟨rfl, hs⟩, -, hp, -⟩
+        have hp' : px = py := by simpa [ifaceNet] using hp
+        subst hp'
+        have : sx = sy := by
+          rcases hbv with rfl | rfl
+          · rw [hsx rfl, hsy rfl]
+          · exact hs (by decide)
+        subst this; rfl
+      · intro h; cases h; exact ⟨⟨rfl, fun _ => rfl⟩, rfl, rfl, fun _ => rfl⟩
+    rw [key]
+
+theorem pyLt_goodA (bits : Nat) (hbv : IsVersion bits) (a b : Operand) (ha : AGoodA bits a)
+    (hb : AGoodA bits b) : pyLt a b = .ok (opLt a b) := by
+  rcases AGoodA_cases bits a ha with ⟨x, sx, rfl, -⟩ | ⟨x, px, rfl, hga⟩ <;>
+    rcases AGoodA_cases bits b hb with ⟨y, sy, rfl, -⟩ | ⟨y, py, rfl, hgb⟩
+  · simp [pyLt, properSub, methLt, addrLtOp, opLt, rk, lex4, bind, Except.bind,
+      pure, Except.pure]
+    by_cases h : x = y <;> simp [addrLt, h]
+  · simp [pyLt, properSub, gtFromLt, methLt, ifaceLtFull_addr, pyEq, methEq, ifaceEqFull_addr,
+      opLt, rk, lex4, bind, Except.bind, pure, Except.pure]
+  · simp [pyLt, properSub, methLt, ifaceLtFull_addr, opLt, rk, lex4, bind, Except.bind,
+      pure, Except.pure]
+  · exact pyLt_good bits hbv _ _ hga hgb
+
+/-- `pyLt` as a `Bool`, `False` where it raises. -/
+def ltB (a b : Operand) : Bool :=
+  match pyLt a b with
+  | .ok r => r
+  | .error _ => false
+
+theorem pyLt_any (bits : Nat) (a b : Operand) (ha : AAny bits a) (hb : AAny bits b) :
+    pyLt a b = .ok (ltB a b) := by
+  unfold ltB
+  cases h : pyLt a b with
+  | ok r => rfl
+  | error e =>
+    exfalso
+    rcases AAny_cases bits a ha with ⟨x, sx, rfl, -⟩ | ⟨x, sx, px, rfl, -⟩ <;>
+      rcases AAny_cases bits b hb with ⟨y, sy, rfl, -⟩ | ⟨y, sy, py, rfl, -⟩ <;>
+      simp [pyLt, properSub, gtFromLt, methLt, addrLtOp, ifaceLtFull, pyEq,
+        methEq, ifaceEqFull_addr, bind, Except.bind, pure, Except.pure] at h
+
+theorem insB_sorted {α : Type} (f : α → α → Bool)
+    (htr : ∀ a b c, f a b = true → f b c = true → f a c = true)
+    (has : ∀ a b, f a b = true → f b a = false) (x : α) :
+    ∀ l : List α, l.Pairwise (fun a b => f b a = false) →
+      (insB f x l).Pairwise (fun a b => f b a = false) := by
+  intro l
+  induction l with
+  | nil => intro _; simp [insB]
+  | cons y ys ih =>
+    intro hp
+    rw [List.pairwise_cons] at hp
+    unfold insB
+    split
+    · rename_i hf
+      refine List.Pairwise.cons ?_ (List.Pairwise.cons hp.1 hp.2)
+      intro z hz
+      rcases List.mem_cons.mp hz with rfl | hz
+      · exact has _ _ hf
+      · cases h : f z x
+        · rfl
+        · have := htr z x y h hf
+          rw [hp.1 z hz] at this
+          exact absurd this (by simp)
+    · rename_i hf
+      refine List.Pairwise.cons ?_ (ih hp.2)
+      intro z hz
+      rcases (mem_insB f x ys z).mp hz with rfl | hz
+      · simpa using hf
+      · exact hp.1 z hz
+
+/-- Insertion sort with a strict order (transitive and asymmetric, not necessarily total) leaves no
+element before one it is `>`. -/
+theorem isortB_sorted {α : Type} (f : α → α → Bool)
+    (htr : ∀ a b c, f a b = true → f b c = true → f a c = true)
+    (has : ∀ a b, f a b = true → f b a = false) (l : List α) :
+    (isortB f l).Pairwise (fun a b => f b a = false) := by
+  unfold isortB
+  suffices h : ∀ (l acc : List α), acc.Pairwise (fun a b => f b a = false) →
+      (l.foldl (fun acc x => insB f x acc) acc).Pairwise (fun a b => f b a = false) from
+    h l [] (by simp)
+  intro l
+  induction l with
+  | nil => intro acc hp; exact hp
+  | cons x xs ih =>
+    intro acc hp
+    simp only [List.foldl_cons]
+    exact ih _ (insB_sorted f htr has x acc hp)
+
+theorem opLt_trans (a b c : Operand) (h1 : opLt a b = true) (h2 : opLt b c = true) :
+    opLt a c = true := by
+  simp only [opLt, decide_eq_true_eq, lex4] at h1 h2 ⊢
+  omega
+
+theorem opLt_asymm (a b : Operand) (h : opLt a b = true) : opLt b a = false := by
+  simp only [opLt, decide_eq_true_eq, decide_eq_false_iff_not, lex4] at h ⊢
+  omega
+
+/-- `first > last` is false for the ends of a run of a list sorted by `opLt` without scoped
+interfaces: the run's `_ip`s rise, and a scoped address compares on `_ip` alone. -/
+theorem notSumGtA (bits : Nat) (a b : Operand) (ha : AGoodA bits a) (hb : AGoodA bits b)
+    (h : a = b ∨ (opLt b a = false ∧ a.ip < b.ip)) : ¬ SumGt a b := by
+  rcases AGoodA_cases bits a ha with ⟨x, sx, rfl, -⟩ | ⟨x, px, rfl, hga⟩ <;>
+    rcases AGoodA_cases bits b hb with ⟨y, sy, rfl, -⟩ | ⟨y, py, rfl, hgb⟩
+  · simp only [SumGt]
+    rcases h with h | ⟨-, h⟩
+    · cases h; simp
+    · simp only [Operand.ip] at h; omega
+  · simp [SumGt]
+  · rcases h with h | ⟨h, -⟩
+    · cases h
+    · simp [opLt, rk, lex4] at h
+  · apply notSumGt bits _ _ hga hgb
+    rcases h with h | ⟨h1, h2⟩
+    · exact Or.inl h
+    · right
+      have hne : Operand.iface bits x none px ≠ .iface bits y none py := by
+        intro e; cases e; simp [Operand.ip] at h2
+      rcases (opLt_strict bits).total _ _ hga hgb hne with h | h
+      · exact h
+      · rw [h1] at h; exact absurd h (by simp)
+
+theorem extend_any (bits : Nat) :
+    ∀ pairs : List (Operand × Operand),
+      (∀ p ∈ pairs, summarizeGen p.1 p.2 =
+          ([], some (.valueError "last IP address must be greater than first")) ∨
+        ∃ ns, summarizeGen p.1 p.2 = (ns, none) ∧ (∀ n ∈ ns, NGood bits n) ∧
+          ∀ a, (∃ n ∈ ns, n.covers a) ↔ p.1.ip ≤ a ∧ a ≤ p.2.ip) →
+      extendRanges pairs none = .error (.valueError "last IP address must be greater than first") ∨
+      ∃ out, extendRanges pairs none = .ok out ∧ (∀ n ∈ out, NGood bits n) ∧
+        ∀ a, (∃ n ∈ out, n.covers a) ↔ ∃ p ∈ pairs, p.1.ip ≤ a ∧ a ≤ p.2.ip := by
+  intro pairs
+  induction pairs with
+  | nil => intro _; exact Or.inr ⟨[], rfl, by simp, by simp⟩
+  | cons p ps ih =>
+    intro h
+    obtain ⟨f, l⟩ := p
+    rcases h (f, l) (by simp) with hv | ⟨ns, hns, hg, hc⟩
+    · left
+      simp only at hv
+      simp only [extendRanges, hv]
+    · simp only at hns hc
+      rcases ih (fun q hq => h q (by simp [hq])) with he | ⟨out, ho, hgo, hco⟩
+      · left
+        simp [extendRanges, hns, he, bind, Except.bind]
+      · right
+        refine ⟨ns ++ out, ?_, ?_, fun a => ?_⟩
+        · simp [extendRanges, hns, ho, bind, Except.bind, pure, Except.pure]
+        · intro n hn; rcases List.mem_append.mp hn with h | h
+          · exact hg n h
+          · exact hgo n h
+        · simp only [List.mem_append, List.mem_cons, exists_eq_or_imp]
+          constructor
+          · rintro ⟨n, hn | hn, hcn⟩
+            · exact Or.inl ((hc a).mp ⟨n, hn, hcn⟩)
+            · exact Or.inr ((hco a).mp ⟨n, hn, hcn⟩)
+          · rintro (h | h)
+            · obtain ⟨n, hn, hcn⟩ := (hc a).mpr h; exact ⟨n, Or.inl hn, hcn⟩
+            · obtain ⟨n, hn, hcn⟩ := (hco a).mpr h; exact ⟨n, Or.inr hn, hcn⟩
+
+/-- `summarize_address_range` of a run's ends (:229-249): `ValueError` when `first > last`,
+otherwise the greedy cover of the run's `_ip`s. -/
+theorem run_sum (bits : Nat) (y : Operand) (t : List Operand) (hc : Consec (y :: t))
+    (hy : AAny bits y) (hl : AAny bits (lastOf y t)) :
+    (SumGt y (lastOf y t) → summarizeGen y (lastOf y t) =
+      ([], some (.valueError "last IP address must be greater than first"))) ∧
+    (¬ SumGt y (lastOf y t) → ∃ ns, summarizeGen y (lastOf y t) = (ns, none) ∧
+      (∀ n ∈ ns, NGood bits n) ∧ ∀ a, (∃ n ∈ ns, n.covers a) ↔ y.ip ≤ a ∧ a ≤ (lastOf y t).ip) := by
+  obtain ⟨hlast, -⟩ := consec_range y t hc
+  have hvy : versionOf y.bits = versionOf (lastOf y t).bits := by rw [hy.2.2, hl.2.2]
+  have hS := summarizeGenSpec_proven y (lastOf y t) hy.1 hl.1
+  have h1 : isAddrLike y = true := by rw [← isAL_eq]; exact hy.2.1
+  have h2 : isAddrLike (lastOf y t) = true := by rw [← isAL_eq]; exact hl.2.1
+  refine ⟨fun hg => hS.2.2.1 h1 h2 hvy hg, fun hng => ?_⟩
+  obtain ⟨nets, hn, hval, hgr⟩ := hS.2.2.2.1 h1 h2 hvy hng (by omega)
+  rw [hy.2.2] at hgr
+  obtain ⟨hgb, hgc⟩ := greedy_cover bits _ nets _ hgr
+  exact ⟨nets, hn, fun n hn' => ⟨(hgb n hn').1, hval n hn', (hgb n hn').2⟩, fun a => hgc a⟩
+
+/-- The address part of `collapse_addresses` (:348-350) on address-like items of one version in
+any order, any scope ids: `ValueError` from a run whose `first > last`, or networks covering exactly
+their `_ip`s; the latter whenever no run has `first > last`. -/
+theorem addrs_gen (bits : Nat) (L : List Operand) (hL : ∀ o ∈ L, AAny bits o) :
+    ((if L.isEmpty then (pure [] : Py (List Net)) else
+        extendRanges (findAddressRange (.iter L none)).1 (findAddressRange (.iter L none)).2) =
+        .error (.valueError "last IP address must be greater than first") ∨
+      ∃ addrs, (if L.isEmpty then (pure [] : Py (List Net)) else
+        extendRanges (findAddressRange (.iter L none)).1 (findAddressRange (.iter L none)).2) =
+        .ok addrs ∧ (∀ n ∈ addrs, NGood bits n) ∧
+        ∀ a, (∃ n ∈ addrs, n.covers a) ↔ ∃ o ∈ L, o.ip = a) ∧
+    ((∀ y t, List.Sublist (y :: t) L → Consec (y :: t) → ¬ SumGt y (lastOf y t)) →
+      ∃ addrs, (if L.isEmpty then (pure [] : Py (List Net)) else
+        extendRanges (findAddressRange (.iter L none)).1 (findAddressRange (.iter L none)).2) =
+        .ok addrs ∧ (∀ n ∈ addrs, NGood bits n) ∧
+        ∀ a, (∃ n ∈ addrs, n.covers a) ↔ ∃ o ∈ L, o.ip = a) := by
+  cases L with
+  | nil => exact ⟨Or.inr ⟨[], rfl, by simp, by simp⟩, fun _ => ⟨[], rfl, by simp, by simp⟩⟩
+  | cons x rest =>
+    have hgood := good_of_al (x :: rest) (fun o ho => (hL o ho).2.1)
+    have hf := findRangeSpec_proven.2.2.1 x rest none hgood
+    simp only [↓reduceIte] at hf
+    simp only [List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte, hf]
+    have hrun : ∀ p ∈ (runs (x :: rest)).map pairOf, ∃ y t, p = (y, lastOf y t) ∧
+        List.Sublist (y :: t) (x :: rest) ∧ Consec (y :: t) ∧ AAny bits y ∧
+        AAny bits (lastOf y t) := by
+      intro p hp'
+      obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hp'
+      obtain ⟨y, t, rfl, hc⟩ := runs_consec _ r hr
+      have hsub : List.Sublist (y :: t) (x :: rest) := by
+        have := List.sublist_flatten_of_mem hr; rwa [runs_flatten] at this
+      have hyL : y ∈ x :: rest := hsub.subset (by simp)
+      have hlL : lastOf y t ∈ x :: rest := by
+        rcases lastOf_mem y t with ⟨-, h⟩ | h
+        · rw [h]; exact hyL
+        · exact hsub.subset (by simp [h])
+      refine ⟨y, t, ?_, hsub, hc, hL y hyL, hL _ hlL⟩
+      simp only [pairOf, List.headD_cons]
+      rw [getLastD_lastOf]
+    constructor
+    · rcases extend_any bits ((runs (x :: rest)).map pairOf) (by
+        intro p hp
+        obtain ⟨y, t, rfl, -, hc, hy, hl⟩ := hrun p hp
+        by_cases hg : SumGt y (lastOf y t)
+        · exact Or.inl ((run_sum bits y t hc hy hl).1 hg)
+        · exact Or.inr ((run_sum bits y t hc hy hl).2 hg)) with he | ⟨out, ho, hg, hc⟩
+      · exact Or.inl he
+      · exact Or.inr ⟨out, ho, hg, fun a => by rw [hc a]; exact runs_cov _ a⟩
+    · intro hns
+      obtain ⟨out, ho, hg, hc⟩ := extend_ok bits ((runs (x :: rest)).map pairOf) (by
+        intro p hp
+        obtain ⟨y, t, rfl, hsub, hc, hy, hl⟩ := hrun p hp
+        exact (run_sum bits y t hc hy hl).2 (hns y t hsub hc))
+      exact ⟨out, ho, hg, fun a => by rw [hc a]; exact runs_cov _ a⟩
+
+/-- `MixedOut` from the networks the addresses give. -/
+theorem mixedOut_of (items : List Operand) (hw : ∀ o ∈ items, OpWf o) (hsplit : SplitOk items)
+    (u : Operand) (hu : u ∈ items.filterMap ipView) (hbv : IsVersion u.bits)
+    (m : Net) (hm : m ∈ items.filterMap netView) (huv : versionOf u.bits ≠ versionOf m.bits)
+    (addrs : List Net)
+    (hC : collapseAddresses (.iter items none) =
+      .ok (collapseInternal (.iter ((addrs ++ items.filterMap netView).map .net) none)))
+    (hag : ∀ n ∈ addrs, NGood u.bits n)
+    (hac : ∀ z, (∃ n ∈ addrs, n.covers z) ↔ ∃ o ∈ items.filterMap ipView, o.ip = z) :
+    MixedOut items u addrs := by
+  obtain ⟨n0, hn0, -⟩ := (hac u.ip).mpr ⟨u, hu, rfl⟩
   have hNw : ∀ n ∈ items.filterMap netView, OpWf (.net n) := by
     intro n hn
     obtain ⟨i, hi, hin⟩ := List.mem_filterMap.mp hn
@@ -576,15 +850,6 @@ theorem collapseMixedExact_proven : CollapseMixedExact := by
   have hNb : ∀ n ∈ items.filterMap netView, n.bits = m.bits := fun n hn =>
     verInj (hNw n hn).1 hmw.1 (hsplit.2.2 n hn m hm)
   have hAB : u.bits ≠ m.bits := fun e => huv (by rw [e])
-  have hA : addrsOf (items.filterMap ipView) = .ok addrs := by
-    simp only [addrsOf, bind, Except.bind, hs, hsort]
-    exact haddrs
-  have hC : collapseAddresses (.iter items none) =
-      .ok (collapseInternal (.iter ((addrs ++ items.filterMap netView).map .net) none)) := by
-    simp only [collapseAddresses, hfold, bind, Except.bind, hs, hsort]
-    simp only [pure, Except.pure] at haddrs ⊢
-    simp only [hLne, Bool.false_eq_true, ↓reduceIte] at haddrs ⊢
-    rw [haddrs]
   have hwAll : ∀ n ∈ addrs ++ items.filterMap netView, OpWf (.net n) := by
     intro n hn
     rcases List.mem_append.mp hn with hn | hn
@@ -595,10 +860,101 @@ theorem collapseMixedExact_proven : CollapseMixedExact := by
     collapseInternalExact_proven (addrs ++ items.filterMap netView) hwAll n0
       (List.mem_append_left _ hn0) m (List.mem_append_right _ hm)
       (by rw [(hag n0 hn0).1, ← hNb m hm]; exact hAB)
-  refine ⟨addrs, hA, fun n hn => (hag n hn).1, fun z => (hac z).trans
-    ⟨fun ⟨o, ho, h⟩ => ⟨o, by have := (hsm o).mp ((mem_isortB _ _ _).mp ho); simpa using this, h⟩,
-      fun ⟨o, ho, h⟩ => ⟨o, (mem_isortB _ _ _).mpr ((hsm o).mpr (Or.inr ho)), h⟩⟩, hC, d, a, b, hd, hso, ?_, ha, hb, hab, hsa, hsb⟩
+  refine ⟨fun n hn => (hag n hn).1, hac, hC, d, a, b, hd, hso, ?_, ha, hb, hab, hsa, hsb⟩
   rw [hC, hci]
+
+theorem collapseMixedExact_proven : CollapseMixedExact := by
+  intro items hw hsplit u hu m hm huv
+  have hfold := fold_ok_items items hsplit
+  obtain ⟨iu, hiu, hiuv⟩ := List.mem_filterMap.mp hu
+  have hbv : IsVersion u.bits := ipView_ver hiuv (hw iu hiu)
+  have hIP : ∀ o ∈ items.filterMap ipView, AAny u.bits o := by
+    intro o ho
+    obtain ⟨i, hi, hio⟩ := List.mem_filterMap.mp ho
+    exact ⟨ipView_wf hio (hw i hi), ipView_AL hio,
+      verInj (ipView_ver hio (hw i hi)) hbv (hsplit.2.1 o ho u hu)⟩
+  obtain ⟨s, hs, -, hsm⟩ := dedupPy_eq (AAny u.bits)
+    (fun a b ha hb => pyEq_any u.bits hbv a b ha hb) (items.filterMap ipView) [] hIP (by simp)
+    List.nodup_nil
+  have hsg : ∀ o ∈ s, AAny u.bits o := fun o ho => by
+    have := (hsm o).mp ho; simp at this; exact hIP o (List.mem_filterMap.mpr this)
+  have hmemL : ∀ (f : Operand → Operand → Bool) (o : Operand),
+      o ∈ isortB f s ↔ o ∈ items.filterMap ipView := fun f o =>
+    ⟨fun h => by have := (hsm o).mp ((mem_isortB _ _ _).mp h); simpa using this,
+     fun h => (mem_isortB _ _ _).mpr ((hsm o).mpr (Or.inr h))⟩
+  have hne : ∀ f : Operand → Operand → Bool, (isortB f s).isEmpty = false := fun f => by
+    cases h : isortB f s with
+    | nil => have := (hmemL f u).mpr hu; rw [h] at this; exact absurd this List.not_mem_nil
+    | cons _ _ => rfl
+  have hcovL : ∀ (f : Operand → Operand → Bool) (z : Nat),
+      (∃ o ∈ isortB f s, o.ip = z) ↔ ∃ o ∈ items.filterMap ipView, o.ip = z := fun f z =>
+    ⟨fun ⟨o, ho, h⟩ => ⟨o, (hmemL f o).mp ho, h⟩, fun ⟨o, ho, h⟩ => ⟨o, (hmemL f o).mpr ho, h⟩⟩
+  refine ⟨fun hnsc => ?_, ?_⟩
+  · -- no interface with a scope id: the order is `opLt`, and no run has `first > last`
+    have hIPA : ∀ o ∈ items.filterMap ipView, AGoodA u.bits o := by
+      intro o ho
+      refine ⟨hIP o ho, fun b ip sc p e => ?_⟩
+      obtain ⟨i, hi, hio⟩ := List.mem_filterMap.mp ho
+      subst e
+      cases i with
+      | iface b' ip' s' p' =>
+        simp only [ipView, Option.some.injEq] at hio
+        cases hio
+        cases sc with
+        | none => rfl
+        | some s0 => exact absurd rfl (hnsc _ hi b ip s0 p)
+      | addr _ _ _ => simp [ipView] at hio
+      | net n => simp only [ipView] at hio; split at hio <;> simp at hio
+      | other _ => simp [ipView] at hio
+    have hsgA : ∀ o ∈ s, AGoodA u.bits o := fun o ho => by
+      have := (hsm o).mp ho; simp at this; exact hIPA o (List.mem_filterMap.mpr this)
+    have hsort := sortPy_eq pyLt opLt (AGoodA u.bits)
+      (fun a b ha hb => pyLt_goodA u.bits hbv a b ha hb) s hsgA
+    have hLg : ∀ o ∈ isortB opLt s, AGoodA u.bits o := fun o ho =>
+      hsgA o ((mem_isortB _ _ _).mp ho)
+    have hLp := isortB_sorted opLt opLt_trans opLt_asymm s
+    obtain ⟨addrs, haddrs, hag, hac⟩ := (addrs_gen u.bits (isortB opLt s)
+      (fun o ho => (hLg o ho).1)).2 (by
+        intro y t hsub hc
+        have hpw := hLp.sublist hsub
+        have hyL : y ∈ isortB opLt s := hsub.subset (by simp)
+        obtain ⟨hlast, -⟩ := consec_range y t hc
+        rcases lastOf_mem y t with ⟨-, h⟩ | h
+        · rw [h]; exact notSumGtA u.bits y y (hLg y hyL) (hLg y hyL) (Or.inl rfl)
+        · have hlL : lastOf y t ∈ isortB opLt s := hsub.subset (by simp [h])
+          have htl : 0 < t.length := List.length_pos_of_mem h
+          exact notSumGtA u.bits y _ (hLg y hyL) (hLg _ hlL)
+            (Or.inr ⟨List.rel_of_pairwise_cons hpw h, by omega⟩))
+    have hA : addrsOf (items.filterMap ipView) = .ok addrs := by
+      simp only [addrsOf, bind, Except.bind, hs, hsort]
+      exact haddrs
+    have hC : collapseAddresses (.iter items none) =
+        .ok (collapseInternal (.iter ((addrs ++ items.filterMap netView).map .net) none)) := by
+      simp only [collapseAddresses, hfold, bind, Except.bind, hs, hsort]
+      simp only [pure, Except.pure] at haddrs ⊢
+      simp only [hne opLt, Bool.false_eq_true, ↓reduceIte] at haddrs ⊢
+      rw [haddrs]
+    exact ⟨addrs, hA, mixedOut_of items hw hsplit u hu hbv m hm huv addrs hC hag
+      (fun z => (hac z).trans (hcovL opLt z))⟩
+  · -- any scope ids: a run may have `first > last`
+    have hsort := sortPy_eq pyLt ltB (AAny u.bits) (fun a b ha hb => pyLt_any u.bits a b ha hb)
+      s hsg
+    have hLg : ∀ o ∈ isortB ltB s, AAny u.bits o := fun o ho => hsg o ((mem_isortB _ _ _).mp ho)
+    rcases (addrs_gen u.bits (isortB ltB s) hLg).1 with he | ⟨addrs, haddrs, hag, hac⟩
+    · left
+      simp only [collapseAddresses, hfold, bind, Except.bind, hs, hsort]
+      simp only [pure, Except.pure] at he ⊢
+      simp only [hne ltB, Bool.false_eq_true, ↓reduceIte] at he ⊢
+      rw [he]
+    · right
+      have hC : collapseAddresses (.iter items none) =
+          .ok (collapseInternal (.iter ((addrs ++ items.filterMap netView).map .net) none)) := by
+        simp only [collapseAddresses, hfold, bind, Except.bind, hs, hsort]
+        simp only [pure, Except.pure] at haddrs ⊢
+        simp only [hne ltB, Bool.false_eq_true, ↓reduceIte] at haddrs ⊢
+        rw [haddrs]
+      exact ⟨addrs, mixedOut_of items hw hsplit u hu hbv m hm huv addrs hC hag
+        (fun z => (hac z).trans (hcovL ltB z))⟩
 
 theorem collapseAllExact_proven : CollapseAllExact :=
   ⟨collapseCover_proven, collapseSplitErrors_proven, collapseIterErrors_proven,
