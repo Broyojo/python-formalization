@@ -37,22 +37,91 @@ def fromFloat (f : F64) : Py Dec := do
 
 /-! ## `Decimal.__new__` -/
 
-/-- An argument of `Decimal(value)`: a str, an int (or bool), a Decimal, a tuple
-`(sign, digits, exp)` (`digits = none`: not iterable), a float, or anything else, with what
-`repr()` of it raises (`none`: it returns; a set holding an int of more than 4300 digits raises
-the limit `ValueError`, a `__repr__` that raises its own exception). -/
+/-- `value[1]` as `for digit in value[1]` (_pydecimal.py:662) consumes it: not iterable, or an
+iterator that yields `items` and then stops (`stop = none`) or raises `stop` (any exception,
+which propagates out of `Decimal()`). -/
+inductive DigitsIt where
+  | notIter
+  | iter (items : List PyVal) (stop : Option PyExc)
+  deriving Inhabited
+
+/-- The loop `for digit in value[1]: ...` of _pydecimal.py:662-670: each digit is checked as it is
+yielded (`isinstance(digit, int) and 0 <= digit <= 9`, else ValueError), a leading zero skipped;
+when the iterator raises, its exception propagates after the digits it yielded were checked. -/
+def collectIt : List PyVal → Option PyExc → List PyVal → Py (List PyVal)
+  | [], none, acc => .ok acc
+  | [], some x, _ => .error x
+  | d :: rest, st, acc =>
+    match d.asInt? with
+    | some v =>
+      if 0 ≤ v ∧ v ≤ 9 then collectIt rest st (if acc ≠ [] ∨ v ≠ 0 then acc ++ [d] else acc)
+      else .error (.valueError "The second value in the tuple must be composed of integers in the range 0 through 9.")
+    | none => .error (.valueError "The second value in the tuple must be composed of integers in the range 0 through 9.")
+
+/-- The tuple branch of `Decimal(value)` after the length check, _pydecimal.py:648-685, with
+`value[1]` an iterable (`pyFromTuple` is the case of a finite, non-raising one). -/
+def pyFromTupleIt (s : PyVal) (digits : DigitsIt) (e : PyVal) : Py PyObj := do
+  let sign ← pySign s
+  if e = .str "F" then
+    -- infinity: value[1] is ignored
+    return ⟨sign, ['0'], .inf⟩
+  let .iter ds st := digits | throw (.typeError "~not iterable")
+  let kept ← collectIt ds st []
+  let joined := kept.flatMap PyVal.pyStr
+  match e with
+  | .str "n" => return ⟨sign, joined, .qnan⟩
+  | .str "N" => return ⟨sign, joined, .snan⟩
+  | _ =>
+    match e.asInt? with
+    | some x => return ⟨sign, if kept = [] then ['0'] else joined, .num x⟩
+    | none => throw (.valueError "The third value in the tuple must be an integer, or one of the strings 'F', 'n', 'N'.")
+
+/-- A finite list or tuple of digits. -/
+def DigitsIt.ofOption : Option (List PyVal) → DigitsIt
+  | none => .notIter
+  | some l => .iter l none
+
+theorem collectIt_none : ∀ (l acc : List PyVal), collectIt l none acc = pyFromTuple.collect l acc
+  | [], acc => by simp [collectIt, pyFromTuple.collect]
+  | d :: rest, acc => by
+    simp only [collectIt, pyFromTuple.collect]
+    cases d.asInt? with
+    | none => rfl
+    | some v =>
+      simp only
+      split
+      · exact collectIt_none rest _
+      · rfl
+
+theorem pyFromTupleIt_ofOption (s : PyVal) (ds : Option (List PyVal)) (e : PyVal) :
+    pyFromTupleIt s (.ofOption ds) e = pyFromTuple s ds e := by
+  cases ds with
+  | none => rfl
+  | some l =>
+    simp only [pyFromTupleIt, pyFromTuple, DigitsIt.ofOption, collectIt_none]
+    rfl
+
+/-- The message of _pydecimal.py:645-647. -/
+def tupleSizeMsg : String :=
+  "Invalid tuple size in creation of Decimal from list or tuple.  The list or tuple should have exactly three elements."
+
+/-- An argument of `Decimal(value)`: a str, an int (or bool), a Decimal, a list or tuple of
+`len` items whose first three (when it has them) are `s`, `digits` and `e`, a float, or anything
+else, with what `repr()` of it raises (`none`: it returns; a set holding an int of more than 4300
+digits raises the limit `ValueError`, a `__repr__` that raises its own exception). -/
 inductive NewArg where
   | str (s : List Char)
   | int (n : Int)
   | dec (d : Dec)
-  | tuple (s : PyVal) (digits : Option (List PyVal)) (e : PyVal)
+  | tuple (len : Nat) (s : PyVal) (digits : DigitsIt) (e : PyVal)
   | float (f : F64)
   | other (repr : StrErr := none)
   deriving Inhabited
 
 /-- `Decimal(value, context)`, _pydecimal.py:552-700, with `c` the context argument or
 `getcontext()`. A str that does not match `_parser` (:579-585) goes through
-`context._raise_error(ConversionSyntax, ...)`, whose handler gives `_NaN`; a float
+`context._raise_error(ConversionSyntax, ...)`, whose handler gives `_NaN`; a list or tuple
+(:643-686) is checked for three items first (:644-647); a float
 (:687-698) flags (or traps) FloatOperation, then copies `Decimal.from_float(value)`.
 The `_WorkRep` branch (:636-641) is internal and has no `NewArg`. -/
 def pyNew (c : Ctx) : NewArg → DM PyObj
@@ -64,7 +133,9 @@ def pyNew (c : Ctx) : NewArg → DM PyObj
     | some _ => return (← liftPy (pyParse s)).toPyObj
   | .int n => do return (← liftPy (pyFromInt n)).toPyObj
   | .dec d => return d.toPyObj
-  | .tuple s ds e => liftPy (pyFromTuple s ds e)
+  | .tuple n s ds e =>
+    if n ≠ 3 then throw (.valueError tupleSizeMsg)
+    else liftPy (pyFromTupleIt s ds e)
   | .float f => do
     let _ ← raiseError c [] (.plain .floatOperation)
     return (← liftPy (fromFloat f)).toPyObj

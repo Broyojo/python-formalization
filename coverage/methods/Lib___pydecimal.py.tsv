@@ -14,7 +14,7 @@ Lib/_pydecimal.py	427	445	IEEEContext	IEEEContext(bits, /)	modelled	decimal-ieee
 Lib/_pydecimal.py	465	467	_tento	_tento(n)	modelled	decimal-pow10a-exact	
 Lib/_pydecimal.py	470	501	_is_less_than_pow10a_use_str	_is_less_than_pow10a_use_str(q, a)	modelled	decimal-pow10-correct,decimal-pow10-band-exact	
 Lib/_pydecimal.py	504	536	_is_less_than_pow10a	_is_less_than_pow10a(q, a, *, exact=True, ulp_order=20)	modelled	decimal-pow10a-exact,decimal-remainder-near-exact	
-Lib/_pydecimal.py	552	700	Decimal.__new__	__new__(cls, value='0', context=None)	todo		review: NewExact closes the float branch and untrapped ConversionSyntax, but the tuple-size ValueError (:644-647) has no model: NewArg.tuple always has three items, so a 2- or 4-tuple is .other and pyNew raises TypeError('Cannot convert %r to Decimal') where CPython raises ValueError('Invalid tuple size ...'); the digits iterator (:658) is a plain list, so a raising iterator cannot be expressed.
+Lib/_pydecimal.py	552	700	Decimal.__new__	__new__(cls, value='0', context=None)	todo		
 Lib/_pydecimal.py	703	715	Decimal.from_number	from_number(cls, number)	modelled	decimal-from-number-exact	
 Lib/_pydecimal.py	718	760	Decimal.from_float	from_float(cls, f)	modelled	decimal-from-float-exact	
 Lib/_pydecimal.py	762	775	Decimal._isnan	_isnan(self)	modelled	decimal-classification-correct,decimal-compare-total-order	

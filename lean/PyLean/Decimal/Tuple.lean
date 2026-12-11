@@ -79,8 +79,8 @@ def pySign (s : PyVal) : Py Bool :=
   | _ => throw (.valueError "Invalid sign.  The first value in the tuple should be an integer; either 0 for a positive number or 1 for a negative number.")
 
 /-- `_pydecimal.Decimal(value)` for a tuple `value = (s, digits, e)`,
-_pydecimal.py:642-685 (the length check at :644 is the shape of the
-argument here). `digits = none` is an object that is not iterable. -/
+_pydecimal.py:648-685 (the length check at :644-647 is in `pyNew`; this is the
+three-item case with a finite digits sequence). `digits = none` is an object that is not iterable. -/
 def pyFromTuple (s : PyVal) (digits : Option (List PyVal)) (e : PyVal) : Py PyObj := do
   let sign ← pySign s
   if e = .str "F" then

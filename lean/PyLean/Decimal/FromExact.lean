@@ -242,13 +242,13 @@ def FromNumberExact : Prop :=
       (fromNumber c (.float f)).run fl = if Signal.floatOperation ∈ c.traps then
         .error (.named "FloatOperation" "~") else .ok (d.toPyObj, addFlag .floatOperation fl)) ∧
     (∀ s, (fromNumber c (.str s)).run fl = .error (.typeError "~Cannot convert to Decimal")) ∧
-    (∀ sg ds e, (fromNumber c (.tuple sg ds e)).run fl = .error (.typeError "~Cannot convert to Decimal")) ∧
+    (∀ n sg ds e, (fromNumber c (.tuple n sg ds e)).run fl = .error (.typeError "~Cannot convert to Decimal")) ∧
     (∀ r, (fromNumber c (.other r)).run fl = .error (pctExc r (.typeError "~Cannot convert to Decimal")))
 
 theorem fromNumberExact_proven : FromNumberExact := by
   intro c fl
   refine ⟨fun n hn => ?_, fun n hn => ?_, fun d => rfl, fun f d hd => ?_, fun s => rfl,
-    fun sg ds e => rfl, fun r => rfl⟩
+    fun n sg ds e => rfl, fun r => rfl⟩
   · simp [fromNumber, pyNew, liftPy, pyFromInt, strLimit, Nat.not_lt.2 hn, StateT.run, bind,
       Except.bind, pure, Except.pure, Functor.map, Except.map, StateT.bind, StateT.pure]
   · simp [fromNumber, pyNew, liftPy, pyFromInt, strLimit, hn, StateT.run, bind,

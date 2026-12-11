@@ -654,8 +654,12 @@ a str whose stripped, underscore-free text does not match `_parser` signals Conv
 `ValueError` for an exponent or digit string of more than 4300 digits (the exponent first); an
 infinity spelling the signed infinity; a NaN its kind with payload `int(diag)` (more than 4300
 diagnostic digits raise); none of these touch the flags. An int is `+-|n|E0` (the str limit past
-4300 digits), a Decimal is copied, a tuple is the tuple branch's attributes (no flag, the context
-unread), a float signals FloatOperation (raised when trapped, else flagged) and is then
+4300 digits), a Decimal is copied, a list or tuple of other than three items raises
+ValueError('Invalid tuple size ...'), a three-item one is the tuple branch's attributes (no flag,
+the context unread; for a finite digits sequence exactly `pyFromTuple`'s), its digits iterator is
+consumed one checked digit at a time (an invalid digit raises the digit ValueError before the
+iterator's own exception is reached; once all yielded digits are valid, the iterator's exception
+propagates), and an infinity never iterates the digits; a float signals FloatOperation (raised when trapped, else flagged) and is then
 `from_float`'s exact value (decimal-from-float-exact), anything else raises TypeError (or what
 its `repr()` raises). -/
 def NewExact : Prop :=
@@ -687,7 +691,17 @@ def NewExact : Prop :=
     (∀ n : Int, maxStrDigits < numDigits n.natAbs →
       (pyNew c (.int n)).run fl = .error (.valueError limitToStrMsg)) ∧
     (∀ d : Dec, (pyNew c (.dec d)).run fl = .ok (d.toPyObj, fl)) ∧
-    (∀ sg ds e, (pyNew c (.tuple sg ds e)).run fl = (pyFromTuple sg ds e).map (·, fl)) ∧
+    (∀ n sg ds e, n ≠ 3 → (pyNew c (.tuple n sg ds e)).run fl = .error (.valueError tupleSizeMsg)) ∧
+    (∀ sg ds e, (pyNew c (.tuple 3 sg (.ofOption ds) e)).run fl = (pyFromTuple sg ds e).map (·, fl)) ∧
+    (∀ sg (b : Bool) ds, pySign sg = .ok b →
+      (pyNew c (.tuple 3 sg ds (.str "F"))).run fl = .ok (⟨b, ['0'], .inf⟩, fl)) ∧
+    (∀ sg (b : Bool) items x e, pySign sg = .ok b → e ≠ .str "F" →
+      (∀ d ∈ items, ∃ v, d.asInt? = some v ∧ 0 ≤ v ∧ v ≤ 9) →
+      (pyNew c (.tuple 3 sg (.iter items (some x)) e)).run fl = .error x) ∧
+    (∀ sg (b : Bool) items st e, pySign sg = .ok b → e ≠ .str "F" →
+      (∃ d ∈ items, ∀ v, d.asInt? = some v → v < 0 ∨ 9 < v) →
+      (pyNew c (.tuple 3 sg (.iter items st) e)).run fl = .error (.valueError
+        "The second value in the tuple must be composed of integers in the range 0 through 9.")) ∧
     (∀ (f : F64) (d : Dec), fromFloatArg (.float f) = .ok d →
       (pyNew c (.float f)).run fl = afterSig c .floatOperation fl d.toPyObj) ∧
     (∀ r, (pyNew c (.other r)).run fl = .error (pctExc r (.typeError "~Cannot convert to Decimal")))
@@ -696,7 +710,9 @@ theorem newExact_proven : NewExact := by
   intro c fl
   obtain ⟨h4, h5, _, h8, _, _, _⟩ := fromNumberExact_proven c fl
   refine ⟨fun s hm => ?_, fun s neg ip fr ex hm => ?_, fun s neg hm => ?_, fun s neg sig dg hm => ?_,
-    fun n hn => ?_, fun n hn => ?_, fun d => rfl, fun sg ds e => ?_, fun f d hd => ?_, fun r => rfl⟩
+    fun n hn => ?_, fun n hn => ?_, fun d => rfl, fun n sg ds e hn => ?_, fun sg ds e => ?_,
+    fun sg b ds hb => ?_, fun sg b items x e hb he hd => ?_, fun sg b items st e hb he hd => ?_,
+    fun f d hd => ?_, fun r => rfl⟩
   · simp only [pyNew, hm]; exact convSyntax_run c fl
   · simp only [pyNew, hm, pyParse, pyNum]
     cases ex with
@@ -725,7 +741,49 @@ theorem newExact_proven : NewExact := by
         Except.map, StateT.bind, StateT.pure]
   · exact h4 n hn
   · exact h5 n hn
-  · simp only [pyNew, liftPy]; cases pyFromTuple sg ds e <;> rfl
+  · simp only [pyNew, hn, ne_eq, not_false_eq_true, ↓reduceIte]; rfl
+  · simp only [pyNew, liftPy, ne_eq, not_true_eq_false, ↓reduceIte, pyFromTupleIt_ofOption]
+    cases pyFromTuple sg ds e <;> rfl
+  · simp only [pyNew, liftPy, ne_eq, not_true_eq_false, ↓reduceIte, pyFromTupleIt, hb]
+    rfl
+  · have hc : ∀ acc, collectIt items (some x) acc = .error x := by
+      induction items with
+      | nil => intro acc; rfl
+      | cons d rest ih =>
+        intro acc
+        obtain ⟨v, hv, h0, h9⟩ := hd d (List.mem_cons_self ..)
+        simp only [collectIt, hv, h0, h9, and_self, ↓reduceIte]
+        exact ih (fun d' hd' => hd d' (List.mem_cons_of_mem _ hd')) _
+    simp only [pyNew, liftPy, ne_eq, not_true_eq_false, ↓reduceIte, pyFromTupleIt, hb, he, hc,
+      bind, Except.bind, StateT.run, StateT.bind, StateT.lift]
+    rfl
+  · have hc : ∀ acc, collectIt items st acc = .error (.valueError
+        "The second value in the tuple must be composed of integers in the range 0 through 9.") := by
+      induction items with
+      | nil => obtain ⟨d, hd, _⟩ := hd; cases hd
+      | cons d rest ih =>
+        intro acc
+        by_cases hbad : ∀ v, d.asInt? = some v → v < 0 ∨ 9 < v
+        · simp only [collectIt]
+          cases hv : d.asInt? with
+          | none => rfl
+          | some v =>
+            have := hbad v hv
+            simp only; rw [if_neg (by omega)]
+        · obtain ⟨d', hd', hb'⟩ := hd
+          rcases List.mem_cons.1 hd' with rfl | hr
+          · exact absurd hb' hbad
+          · simp only [collectIt]
+            cases hv : d.asInt? with
+            | none => rfl
+            | some v =>
+              simp only
+              split
+              · exact ih ⟨d', hr, hb'⟩ _
+              · rfl
+    simp only [pyNew, liftPy, ne_eq, not_true_eq_false, ↓reduceIte, pyFromTupleIt, hb, he, hc,
+      bind, Except.bind, StateT.run, StateT.bind, StateT.lift]
+    rfl
   · rw [show pyNew c (.float f) = fromNumber c (.float f) from rfl, h8 f d hd]
     unfold afterSig; rfl
 

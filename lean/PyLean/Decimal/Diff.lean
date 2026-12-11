@@ -322,7 +322,11 @@ def run (fn : String) (j : Json) : Except String Json := do
       | "float" => pure (NewArg.float (.ofBits (natOfStr (← getStr j "bits"))))
       | "tuple" => do
         let (sg, ds, e) ← getTuple j
-        pure (NewArg.tuple sg ds e)
+        let n := (j.getObjValAs? Nat "len").toOption.getD 3
+        let it : DigitsIt := match ds, (j.getObjValAs? Bool "raise").toOption.getD false with
+          | some l, true => .iter l (some (.named "RuntimeError" "boom"))
+          | ds, _ => .ofOption ds
+        pure (NewArg.tuple n sg it e)
       | "dec" => pure (NewArg.dec (← getDec j "d"))
       | _ => pure (NewArg.other none)
     return encPy (fun (p : PyObj × List Signal) => Json.arr #[encRaw p.1, flagNames p.2])

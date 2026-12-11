@@ -18,7 +18,10 @@ import struct
 import sys
 import warnings
 
-import _decimal as C
+try:
+    import _decimal as C
+except ImportError:  # an interpreter built without libmpdec: only the _pydecimal-only modes run
+    C = None
 import _pydecimal as P
 
 import common
@@ -28,7 +31,7 @@ ONLY = os.environ.get("DECIMAL_DIFF_ONLY", "")
 
 warnings.simplefilter("ignore")
 
-MODS = {"py": P, "c": C}
+MODS = {"py": P, "c": C} if C is not None else {"py": P}
 ROUNDINGS = ["ROUND_UP", "ROUND_DOWN", "ROUND_CEILING", "ROUND_FLOOR", "ROUND_HALF_UP",
              "ROUND_HALF_DOWN", "ROUND_HALF_EVEN", "ROUND_05UP"]
 SIGNALS = ["Clamped", "InvalidOperation", "DivisionByZero", "Inexact", "Rounded",
@@ -750,6 +753,14 @@ def gen_create(rng):
         if rng.random() < 0.5 and c["digits"]:
             # bool digits reach _fix's string slicing and int(coeff)
             c["digits"] = [d if rng.random() < 0.6 else {"b": rng.random() < 0.6} for d in c["digits"]]
+        c["lst"] = rng.random() < 0.3
+        r = rng.random()
+        if r < 0.1:
+            # a list or tuple of other than three items (:644-647)
+            c["len"] = rng.choice([0, 1, 2, 4, 5])
+        elif r < 0.25 and c["digits"] is not None:
+            # the digits come from an iterator that raises after yielding them
+            c["raise"] = True
     elif k == "dec":
         c["d"] = gen_dec(rng, wide=True, special=0.2)
     return c
@@ -760,7 +771,17 @@ def run_create(case):
     k = case["k"]
     if k == "tuple":
         ds = case["digits"]
-        v = (unpyval(case["sign"]), None if ds is None else tuple(unpyval(d) for d in ds), unpyval(case["exp"]))
+        dv = None if ds is None else tuple(unpyval(d) for d in ds)
+        if case.get("raise"):
+            def it(items):
+                yield from items
+                raise RuntimeError("boom")
+            dv = it(dv)
+        v = [unpyval(case["sign"]), dv, unpyval(case["exp"])]
+        n = case.get("len", 3)
+        v = v[:n] + [0] * (n - 3)
+        if not case.get("lst"):
+            v = tuple(v)
     else:
         v = {"str": lambda: "".join(map(chr, case["s"])), "int": lambda: int(case["n"]),
              "float": lambda: ffrom(case["bits"]), "dec": lambda: build(P, case["d"]),
@@ -1673,7 +1694,7 @@ def enc_ctx(M, c):
             "traps": names(c.traps), "xf": extra(c.flags), "xt": extra(c.traps)}
 
 
-ALL_SIG_OBJ = {M: [getattr(M, s) for s in ALL_SIGNALS] for M in (P, C)}
+ALL_SIG_OBJ = {M: [getattr(M, s) for s in ALL_SIGNALS] for M in MODS.values()}
 
 
 def with_template(M, t, f):
