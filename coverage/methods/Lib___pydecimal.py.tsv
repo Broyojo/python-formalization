@@ -96,7 +96,7 @@ Lib/_pydecimal.py	3072	3082	Decimal.compare_total_mag	compare_total_mag(self, ot
 Lib/_pydecimal.py	3084	3086	Decimal.copy_abs	copy_abs(self)	modelled	decimal-copy-exact	
 Lib/_pydecimal.py	3088	3093	Decimal.copy_negate	copy_negate(self)	modelled	decimal-copy-exact	
 Lib/_pydecimal.py	3095	3099	Decimal.copy_sign	copy_sign(self, other, context=None)	modelled	decimal-copy-ops-correct	
-Lib/_pydecimal.py	3101	3174	Decimal.exp	exp(self, context=None)	todo		covered by decimal-exp-exact (and the refuted decimal-exp-tiny-twins); prefill skips the row because coverage/review/Lib___pydecimal.py.tsv still holds the pre-model verdict 'todo row: exp is not modelled', so it waits for re-review (not hand-credited).
+Lib/_pydecimal.py	3101	3174	Decimal.exp	exp(self, context=None)	todo		review: expD (Power.lean:111) mirrors :3101-3174 and ExpExact pins every special value and the four crude branches through fixSpec under ROUND_HALF_EVEN, but the main-path conjunct states the result as `expLoop` (the model's own mirror of the :3154-3161 while loop) on both sides, so the loop step, the exit test and the _dexp precision are unpinned: an expLoop stepping `extra + 2`, or exiting on `coeff % 10**(len-p-1)` instead of `5*10**(...)`, passes ExpExact; the hypothesis numDigits co <= maxStrDigits also leaves _WorkRep's int/str-limit ValueError path unstated.
 Lib/_pydecimal.py	3176	3182	Decimal.is_canonical	is_canonical(self)	excluded		trivial: the body is `return True`, one constant with no branch.
 Lib/_pydecimal.py	3184	3190	Decimal.is_finite	is_finite(self)	modelled	decimal-classification-correct	
 Lib/_pydecimal.py	3192	3194	Decimal.is_infinite	is_infinite(self)	modelled	decimal-classification-correct	
@@ -108,9 +108,9 @@ Lib/_pydecimal.py	3216	3218	Decimal.is_snan	is_snan(self)	modelled	decimal-class
 Lib/_pydecimal.py	3220	3226	Decimal.is_subnormal	is_subnormal(self, context=None)	modelled	decimal-classification-exact	
 Lib/_pydecimal.py	3228	3230	Decimal.is_zero	is_zero(self)	modelled	decimal-classification-exact	
 Lib/_pydecimal.py	3232	3254	Decimal._ln_exp_bound	_ln_exp_bound(self)	todo		mirrored (lnExpBound) and difftested directly (lnb op, 100%); only composed inside decimal-ln-exact. Missing: 10**r <= B < 10**(r+1) for the textbook lower bound B of |ln x| per branch, which needs Python's str < on digit strings of lengths ln <= ld to agree with num*10**(ld-ln) < den.
-Lib/_pydecimal.py	3257	3305	Decimal.ln	ln(self, context=None)	todo		covered by decimal-ln-exact; prefill skips the row because the review file still holds the pre-model verdict 'todo row: ln is not modelled', so it waits for re-review (not hand-credited).
+Lib/_pydecimal.py	3257	3305	Decimal.ln	ln(self, context=None)	todo		review: lnD (Power.lean:197) mirrors :3257-3305 and LnExact pins the specials, every spelling of 1, negatives and the starting places = prec - _ln_exp_bound + 2, but the main path is `logMain` over `logLoopP`, the model's own mirror of the :3291-3297 loop, on both sides: a logLoopP stepping `places + 2`, testing `coeff % 10**(...)` without the 5, or returning `places + 3` beside the coeff passes LnExact; the int/str-limit error of _WorkRep is excluded by hypothesis, and the trap message 'ln of a negative value' is modelled as '~' (invalid).
 Lib/_pydecimal.py	3307	3335	Decimal._log10_exp_bound	_log10_exp_bound(self)	todo		mirrored (log10ExpBound) and difftested directly (l10b op, 100%); only composed inside decimal-log10-exact. Missing: the same bound statement as _ln_exp_bound (with 2.31 for ln 10), which needs the str-comparison lemma.
-Lib/_pydecimal.py	3337	3386	Decimal.log10	log10(self, context=None)	todo		covered by decimal-log10-exact; prefill skips the row because the review file still holds the pre-model verdict 'todo row: log10 is not modelled', so it waits for re-review (not hand-credited).
+Lib/_pydecimal.py	3337	3386	Decimal.log10	log10(self, context=None)	todo		review: log10D (Power.lean:219) mirrors :3337-3386 and Log10Exact pins specials, negatives and log10(10**k) as Decimal(exp+k) through _fix with ROUND_HALF_EVEN, but the irrational path is `logMain` over `logLoopP` (the model's own mirror of the :3372-3378 loop) on both sides: a logLoopP stepping `places + 2` or exiting on a test without the factor 5 passes Log10Exact; the trap message 'log10 of a negative value' is modelled as '~'.
 Lib/_pydecimal.py	3388	3416	Decimal.logb	logb(self, context=None)	modelled	decimal-logb-exact	
 Lib/_pydecimal.py	3418	3430	Decimal._islogical	_islogical(self)	modelled	decimal-logical-exact	
 Lib/_pydecimal.py	3432	3443	Decimal._fill_logical	_fill_logical(self, context, opa, opb)	modelled	decimal-logical-exact	
@@ -171,7 +171,7 @@ Lib/_pydecimal.py	4417	4439	Context.copy_sign	copy_sign(self, a, b)	modelled	dec
 Lib/_pydecimal.py	4441	4476	Context.divide	divide(self, a, b)	modelled	decimal-context-methods-match-decimal	
 Lib/_pydecimal.py	4478	4499	Context.divide_int	divide_int(self, a, b)	modelled	decimal-context-methods-match-decimal	
 Lib/_pydecimal.py	4501	4520	Context.divmod	divmod(self, a, b)	modelled	decimal-context-methods-match-decimal	
-Lib/_pydecimal.py	4522	4544	Context.exp	exp(self, a)	modelled	decimal-exp-exact	
+Lib/_pydecimal.py	4522	4544	Context.exp	exp(self, a)	todo		review: contextExp = ctxUnC expD mirrors :4543-4544, but ExpExact states only the int and `.other` operands: the Decimal operand (the ordinary call) and the tuple operand are unstated, so a contextExp returning Decimal('0') for every Decimal argument passes; the Decimal.exp main loop it delegates to is itself unpinned (see that row).
 Lib/_pydecimal.py	4546	4567	Context.fma	fma(self, a, b, c)	modelled	decimal-fma-exact,decimal-fma-fin-exact	
 Lib/_pydecimal.py	4569	4580	Context.is_canonical	is_canonical(self, a)	modelled	decimal-context-predicates-exact	
 Lib/_pydecimal.py	4582	4602	Context.is_finite	is_finite(self, a)	modelled	decimal-context-methods-match-decimal	
@@ -183,8 +183,8 @@ Lib/_pydecimal.py	4673	4688	Context.is_signed	is_signed(self, a)	modelled	decima
 Lib/_pydecimal.py	4690	4704	Context.is_snan	is_snan(self, a)	modelled	decimal-context-methods-match-decimal	
 Lib/_pydecimal.py	4706	4726	Context.is_subnormal	is_subnormal(self, a)	modelled	decimal-context-methods-match-decimal	
 Lib/_pydecimal.py	4728	4743	Context.is_zero	is_zero(self, a)	modelled	decimal-context-methods-match-decimal	
-Lib/_pydecimal.py	4745	4765	Context.ln	ln(self, a)	modelled	decimal-ln-exact	
-Lib/_pydecimal.py	4767	4793	Context.log10	log10(self, a)	modelled	decimal-log10-exact	
+Lib/_pydecimal.py	4745	4765	Context.ln	ln(self, a)	todo		review: contextLn = ctxUnC lnD mirrors :4764-4765, but LnExact states only the int and `.other` operands: a contextLn returning anything for a Decimal (or tuple) argument passes, and the delegated Decimal.ln loop is unpinned.
+Lib/_pydecimal.py	4767	4793	Context.log10	log10(self, a)	todo		review: contextLog10 = ctxUnC log10D mirrors :4792-4793, but Log10Exact states only the int and `.other` operands: a contextLog10 returning anything for a Decimal (or tuple) argument passes, and the delegated Decimal.log10 loop is unpinned.
 Lib/_pydecimal.py	4795	4819	Context.logb	logb(self, a)	modelled	decimal-context-methods-match-decimal,decimal-logb-exact	
 Lib/_pydecimal.py	4821	4846	Context.logical_and	logical_and(self, a, b)	modelled	decimal-context-methods-match-decimal,decimal-logical-exact	
 Lib/_pydecimal.py	4848	4865	Context.logical_invert	logical_invert(self, a)	modelled	decimal-context-methods-match-decimal,decimal-logical-exact	
