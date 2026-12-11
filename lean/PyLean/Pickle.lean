@@ -22,6 +22,7 @@ import PyLean.Pickle.ToolsOpt
 import PyLean.Pickle.DecChunk
 import PyLean.Pickle.DecTwins
 import PyLean.Pickle.PAtomsMore
+import PyLean.Pickle.UBuildProps
 
 /-!
 `Lib/pickle.py` vs `Modules/_pickle.c`, CPython 3.15.2, on plain data: None,
@@ -895,7 +896,25 @@ def entries : List Entry := [
     statement := "For every class, __module__ object, comparison and __format__, and state: type(obj).__module__ compared with None, 'builtins', '__main__' in that order, stopping at the first equal one (a raising comparison propagates), gives __qualname__; otherwise format(module) + '.' + __qualname__."
     source := "Lib/pickle.py:422-427", status := .proven
     prop := ``P.TSpec, thm := some ``P.tSpec_proven
-    notes := "Scope: classes by identity with a str __qualname__. Smoke-tested on 3.15.2: a __module__ whose __eq__ logs sees None, 'builtins', '__main__' in order and gives 'mod.Q'; one raising at 'builtins' propagates after two comparisons. Wrong functions that fail: skipping '__main__' (pin Q53); module.qualname always (pin); str(module) instead of format (difftest: __format__ answers 'mm'); reading type(obj) once at import (the cls5 pin). Difftest op T (a class with a scripted __module__, None, float, O and O2, __module__ None and 'mymod'): " ++ pklDiffNote }
+    notes := "Scope: classes by identity with a str __qualname__. Smoke-tested on 3.15.2: a __module__ whose __eq__ logs sees None, 'builtins', '__main__' in order and gives 'mod.Q'; one raising at 'builtins' propagates after two comparisons. Wrong functions that fail: skipping '__main__' (pin Q53); module.qualname always (pin); str(module) instead of format (difftest: __format__ answers 'mm'); reading type(obj) once at import (the cls5 pin). Difftest op T (a class with a scripted __module__, None, float, O and O2, __module__ None and 'mymod'): " ++ pklDiffNote },
+  { id := "pickle-load-build", pyFile := "Lib/pickle.py"
+    pyFns := ["_Unpickler.load_build"]
+    statement := "For every user object (getattr, calls, isinstance(x, tuple), len, unpacking, truth tests, iteration, d[k] = v, setattr: each any action that may raise or re-enter) and state, at any fuel: stack = self.stack; state = stack.pop() (IndexError 'pop from empty list'); inst = stack[-1] (IndexError 'list index out of range'); getattr(inst, '__setstate__', _NoValue) swallows only AttributeError; found: setstate(state) and return; else a 2-tuple state (isinstance, then len == 2) is unpacked into state, slotstate; a true state's items() go into inst.__dict__ (sys.intern, read when that part starts, applied to exact str keys only); a true slotstate's items() are set with setattr."
+    source := "Lib/pickle.py:1854-1875", status := .proven
+    prop := ``U.LoadBuildSpec, thm := some ``U.loadBuildSpec_proven
+    notes := "Smoke-tested on 3.15.2: empty stack IndexError('pop from empty list'), one item IndexError('list index out of range'), a __setstate__ property raising RuntimeError propagates, ({'a': 31, 33: 34}, {'b': 34}) sets 'a' (str) and 33 (int) through a dict subclass __dict__ then setattr 'b', a 3-tuple state is not split ('tuple' object has no attribute 'items'). Wrong functions that fail: hasattr-style swallowing of every exception (the RuntimeError pin); interning non-str keys (the 33 pin); splitting 3-tuples (pin); reading sys.intern per key (the proto-7 pin reads it once); peeking state instead of popping (the stack pin). Difftest difftest/pickle_bld_diff.py op build (scripted objects whose __getattribute__, __call__, __bool__, __setattr__, __iter__ log and may pop/push/replace self.stack or rebind sys.intern, and raise AttributeError, a subclass, KeyError or RuntimeError; a scripted __dict__; pair lists with str, int and object keys and 1- or 3-item entries; tuples (O2, O3) and (O2, O3, O4)): 3.15.2 seeds 1, 2, 3 each 17000/17000 (all ops)." },
+  { id := "pickle-load-readonly-buffer", pyFile := "Lib/pickle.py"
+    pyFns := ["_Unpickler.load_readonly_buffer"]
+    statement := "For every memoryview, release and state: buf = self.stack[-1] (IndexError 'list index out of range'); memoryview(buf) (its TypeError or __buffer__ error propagates); inside the with, a writable view is replaced by m.toreadonly() on the list self.stack names after the call (IndexError 'list assignment index out of range' when emptied); leaving the with releases the view, its error replacing the body's."
+    source := "Lib/pickle.py:1545-1549", status := .proven
+    prop := ``U.LoadReadonlyBufferSpec, thm := some ``U.loadReadonlyBufferSpec_proven
+    notes := "Smoke-tested on 3.15.2: bytes stays (read-only view), a bytearray becomes a read-only memoryview, an int raises TypeError('memoryview: a bytes-like object is required, not 'int''), an empty stack IndexError. A __release_buffer__ error is unraisable (it does not propagate), found by the difftest and stated in RBEnv.release. Wrong functions that fail: replacing read-only views too (the stack pin); not releasing (the rel pin); reading self.stack before toreadonly (the proto-8 pin). Difftest op rob (bytes, bytearray, int, an object whose __buffer__ and __release_buffer__ are scripted and may pop the stack): 3.15.2 seeds 1, 2, 3 each 17000/17000 (all ops of difftest/pickle_bld_diff.py)." },
+  { id := "pickle-unpickler-init", pyFile := "Lib/pickle.py"
+    pyFns := ["_Unpickler.__init__", "_load", "_loads"]
+    statement := "For every file, buffers, iter, load() and state: __init__ runs iter(buffers) unless buffers is None, then looks up file.readline, then file.read, then sets memo = {} and proto = 0 and stores encoding, errors and fix_imports as given (any objects); _load is __init__ then load(); _loads raises TypeError(\"Can't load pickle from unicode string\") for a str before anything runs, else io.BytesIO(s) (its TypeError propagates), __init__ and load() over those bytes."
+    source := "Lib/pickle.py:1272-1321, 1904-1915", status := .proven
+    prop := ``U.UnpicklerInitSpec, thm := some ``U.unpicklerInitSpec_proven
+    notes := "Smoke-tested on 3.15.2: U(f, buffers=5) raises TypeError before f.readline is looked up; a file without readline raises AttributeError at readline, one with only readline at read; fix_imports/encoding/errors 40, 41, 42 are stored as given; _loads('x', buffers=5) is the unicode TypeError (no iter); _loads(5) TypeError('a bytes-like object is required, not 'int''); _loads(b'') EOFError. Wrong functions that fail: read looked up before readline (the AttributeError pin); iter after the file lookups (the log pin); coercing fix_imports to bool (the stored 40); _loads checking bytes before str. load() itself is pickle-load (its own row). Difftest ops init and loads of difftest/pickle_bld_diff.py (files with scripted readline/read lookups, buffers None, 5 or a scripted iterable, data str/bytes/bytearray/int with SHORT_BINBYTES, MARK, BINBYTES, STOP and truncated streams): 3.15.2 seeds 1, 2, 3 each 17000/17000." }
 ]
 
 end PyLean.Pickle
