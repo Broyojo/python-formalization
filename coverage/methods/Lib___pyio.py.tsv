@@ -1,6 +1,6 @@
 file	line	endline	name	signature	status	entry	note
 Lib/_pyio.py	41	65	text_encoding	text_encoding(encoding, stacklevel=2)	modelled	pyio-text-encoding	
-Lib/_pyio.py	75	272	open	open(file, mode='r', buffering=-1, encoding=None, errors=None, newline=None, closefd=True, opener=None)	modelled	pyio-open-cleanup	
+Lib/_pyio.py	75	272	open	open(file, mode='r', buffering=-1, encoding=None, errors=None, newline=None, closefd=True, opener=None)	todo		review: pyOpen mirrors :193-273 in order, but the only proven entry, OpenCleanupSpec, says nothing about a successful answer or about which checks fail: an open that raises ValueError at once with no call (or one returning a BufferedReader for every mode) satisfies it; OpenModeSpec and OpenResultSpec, which would pin the body, are still .open.
 Lib/_pyio.py	276	290	_open_code_with_warning	_open_code_with_warning(path)	todo		
 Lib/_pyio.py	341	344	IOBase._unsupported	_unsupported(self, name)	modelled	pyio-base-unsupported-ops	
 Lib/_pyio.py	348	364	IOBase.seek	seek(self, pos, whence=0)	modelled	pyio-base-unsupported-ops	
@@ -40,7 +40,7 @@ Lib/_pyio.py	753	760	BufferedIOBase.detach	detach(self)	modelled	pyio-base-stubs
 Lib/_pyio.py	774	775	_BufferedIOMixin.__init__	__init__(self, raw)	todo		
 Lib/_pyio.py	779	783	_BufferedIOMixin.seek	seek(self, pos, whence=0)	modelled	pyio-buffered-seek-reader-writer	candidates:pyio-bytesio-read-after-seek,pyio-bytesio-twins-same-class
 Lib/_pyio.py	785	789	_BufferedIOMixin.tell	tell(self)	modelled	pyio-buffered-tell	
-Lib/_pyio.py	791	804	_BufferedIOMixin.truncate	truncate(self, pos=None)	todo		review: Only :792-793 are mirrored (closed check, then UnsupportedOperation from IOBase.writable); the flush, pos = self.tell() and raw.truncate(pos) of :798-804 (reachable by a BufferedReader subclass whose writable() is true) are not modelled, so a mixin truncate that skips the flush or truncates at 0 there passes.
+Lib/_pyio.py	791	804	_BufferedIOMixin.truncate	truncate(self, pos=None)	modelled	pyio-buffered-truncate	
 Lib/_pyio.py	808	811	_BufferedIOMixin.flush	flush(self)	modelled	pyio-bufferedwriter-flush-unlocked	
 Lib/_pyio.py	813	819	_BufferedIOMixin.close	close(self)	modelled	pyio-buffered-close	
 Lib/_pyio.py	821	827	_BufferedIOMixin.detach	detach(self)	modelled	pyio-buffered-detach	
@@ -82,10 +82,10 @@ Lib/_pyio.py	1223	1225	BufferedReader.tell	tell(self)	modelled	pyio-buffered-tel
 Lib/_pyio.py	1227	1236	BufferedReader.seek	seek(self, pos, whence=0)	modelled	pyio-buffered-seek-reader-writer	candidates:pyio-bytesio-read-after-seek,pyio-bytesio-twins-same-class
 Lib/_pyio.py	1247	1256	BufferedWriter.__init__	__init__(self, raw, buffer_size=DEFAULT_BUFFER_SIZE)	modelled	pyio-buffered-py-init-success,pyio-bufferedwriter-init-inquiry-twins	
 Lib/_pyio.py	1258	1259	BufferedWriter.writable	writable(self)	modelled	pyio-buffered-inquiries	
-Lib/_pyio.py	1261	1287	BufferedWriter.write	write(self, b)	todo		review: writeW mirrors :1262-1287 except that the re-raised BlockingIOError(e.errno, e.strerror, written) is represented as 'strerror|written' only: errno is dropped (neither model nor difftest sees it), so a write raising BlockingIOError(0, e.strerror, written) satisfies WriteWSpec/BufWriteSpec unchanged.
-Lib/_pyio.py	1289	1294	BufferedWriter.truncate	truncate(self, pos=None)	todo		review: truncateW mirrors :1290-1294, but the raw's truncate always answers exactly the position it was given (Raw.truncate returns .ok n, never a scripted answer), so a truncate that calls self.raw.truncate(pos) and returns pos instead of its answer satisfies TruncateWSpec/BufTruncateSpec.
+Lib/_pyio.py	1261	1287	BufferedWriter.write	write(self, b)	todo		review: writeW mirrors :1262-1287 except e.errno/e.strerror at :1286, read through blockingErrno/blockingStrerror, which only tell the flush's own EAGAIN error from a one-argument BlockingIOError (None/None); a raw.closed raising BlockingIOError(EIO, 'x') (the OS-raised shape, reachable from any user raw at the closed read inside the :1284 flush) is outside the harness, and that scope removes the very case :1286 reads e.errno for, so a write raising BlockingIOError(EAGAIN if e is the flush's own else None, ..., written) without reading e.errno satisfies WriteWSpec/BufWriteSpec.
+Lib/_pyio.py	1289	1294	BufferedWriter.truncate	truncate(self, pos=None)	modelled	pyio-buffered-truncate	
 Lib/_pyio.py	1296	1298	BufferedWriter.flush	flush(self)	modelled	pyio-bufferedwriter-flush-unlocked	
-Lib/_pyio.py	1300	1315	BufferedWriter._flush_unlocked	_flush_unlocked(self)	todo		review: flushUnlocked/flushLoop mirror :1301-1315 and FlushLoopSpec/BufFlushSpec/flushLoop_empties now state every path, but BlockingIOError(errno.EAGAIN, ..., 0) is represented as 'strerror|0' with errno dropped, so a _flush_unlocked raising BlockingIOError(0, 'write could not complete without blocking', 0) satisfies every statement.
+Lib/_pyio.py	1300	1315	BufferedWriter._flush_unlocked	_flush_unlocked(self)	modelled	pyio-bufferedwriter-flush-unlocked	
 Lib/_pyio.py	1317	1318	BufferedWriter.tell	tell(self)	modelled	pyio-buffered-tell	
 Lib/_pyio.py	1320	1325	BufferedWriter.seek	seek(self, pos, whence=0)	modelled	pyio-buffered-seek-reader-writer	candidates:pyio-bytesio-read-after-seek,pyio-bytesio-twins-same-class
 Lib/_pyio.py	1327	1340	BufferedWriter.close	close(self)	modelled	pyio-buffered-close	
@@ -172,7 +172,7 @@ Lib/_pyio.py	2277	2278	TextIOWrapper.isatty	isatty(self)	modelled	pyio-stringio-
 Lib/_pyio.py	2280	2302	TextIOWrapper.write	write(self, s)	modelled	pyio-stringio-init-write-twins,pyio-stringio-read-write-twins,pyio-stringio-write-check-order-twins,pyio-stringio-write-refusals,pyio-stringio-writes-twins,pyio-stringio-writes-twins-not-none	
 Lib/_pyio.py	2304	2307	TextIOWrapper._get_encoder	_get_encoder(self)	todo		
 Lib/_pyio.py	2309	2315	TextIOWrapper._get_decoder	_get_decoder(self)	modelled	pyio-stringio-init-read	
-Lib/_pyio.py	2320	2323	TextIOWrapper._set_decoded_chars	_set_decoded_chars(self, chars)	todo		review: TP.setDecoded mirrors :2322-2323, but DecodedCharsSpec only says a following get() returns chars, with no frame, so a set that also clears _snapshot or the decoder (any other TState field) passes.
+Lib/_pyio.py	2320	2323	TextIOWrapper._set_decoded_chars	_set_decoded_chars(self, chars)	modelled	pyio-stringio-read-write-twins,pyio-textiowrapper-decoded-chars	
 Lib/_pyio.py	2325	2333	TextIOWrapper._get_decoded_chars	_get_decoded_chars(self, n=None)	modelled	pyio-stringio-read-write-twins,pyio-textiowrapper-decoded-chars	
 Lib/_pyio.py	2335	2342	TextIOWrapper._get_locale_encoding	_get_locale_encoding(self)	todo		
 Lib/_pyio.py	2344	2348	TextIOWrapper._rewind_decoded_chars	_rewind_decoded_chars(self, n)	modelled	pyio-stringio-tell-after-reads,pyio-textiowrapper-decoded-chars	
