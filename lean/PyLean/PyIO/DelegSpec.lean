@@ -237,4 +237,28 @@ theorem localeEncodingSpec_proven : @LocaleEncodingSpec V σ := by
   simp only [TW.getLocaleEncoding, callMethod_eq]
   rfl
 
+/-- `StringIO.__repr__()` (:2773-2776), for every class (`__module__` absent, any
+`str`, or another object; any `__qualname__` and `__name__`) and every address: the
+`repr` of `object`, `<module.qualname object at 0x...>` (lowercase hex of the address)
+when `__module__` is a `str` other than `'builtins'`, otherwise `<name object at 0x...>`
+with the class's `__name__`; in particular a plain `_pyio.StringIO` at `addr` gives
+`<_pyio.StringIO object at 0x7f12ab>` at that address, which names no buffer, mode or
+encoding. -/
+def SIOReprSpec : Prop :=
+  (∀ (mod : SIO.ModAttr) (q n : String) (addr : Nat),
+    let hx := "0x" ++ String.ofList (Nat.toDigits 16 addr)
+    SIO.repr mod q n addr =
+      match mod with
+      | .str m => if m = "builtins" then "<" ++ n ++ " object at " ++ hx ++ ">"
+          else "<" ++ m ++ "." ++ q ++ " object at " ++ hx ++ ">"
+      | .missing | .other => "<" ++ n ++ " object at " ++ hx ++ ">") ∧
+  SIO.repr (.str "_pyio") "StringIO" "StringIO" 0x7f12ab = "<_pyio.StringIO object at 0x7f12ab>" ∧
+  SIO.repr (.str "builtins") "A.B" "B" 0x10 = "<B object at 0x10>" ∧
+  SIO.repr .other "A.B" "B" 255 = "<B object at 0xff>"
+
+theorem sIOReprSpec_proven : SIOReprSpec := by
+  refine ⟨?_, by decide, by decide, by decide⟩
+  intro mod q n addr
+  cases mod <;> rfl
+
 end PyLean.PyIO.Dlg

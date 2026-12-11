@@ -89,6 +89,16 @@ def tokJ (v : String) : Json := Json.arr #[toJson "tok", toJson v]
 def runDeleg (fn : String) (j : Json) : Option (Except String Json) :=
   match fn with
   | "deleg" => some do
+    if (← getStr j "cls") == "sio" then
+      let op ← field j "op"
+      let ma ← (← field op "mod").getArr?
+      let mod : SIO.ModAttr ← match ← (ma.getD 0 .null).getStr? with
+        | "str" => pure (.str (← (ma.getD 1 .null).getStr?))
+        | "other" => pure .other
+        | _ => pure .missing
+      let r := SIO.repr mod (← getStr op "qual") (← getStr op "name") 0
+      return Json.mkObj [("ok", Json.mkObj [("r", Json.arr #[toJson "ok", Json.arr #[toJson "str", toJson r]]),
+        ("log", Json.arr #[]), ("state", Json.null)])]
     let st ← field j "state"
     let inner ← getStr st "inner"
     let seekable ← getStr st "seekable"

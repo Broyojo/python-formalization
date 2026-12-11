@@ -72,7 +72,13 @@ def delegEntries : List Entry := [
     statement := "TextIOWrapper._get_locale_encoding(), for every state and object behaviour: import locale; an ImportError (any subclass, ModuleNotFoundError included) answers the str 'utf-8', another exception propagates; otherwise locale.getencoding() (looked up on the module and called with no argument), whose answer or exception is the result."
     source := "the body _pyio.py:2335-2342"
     status := .proven, prop := ``Dlg.LocaleEncodingSpec, thm := some ``Dlg.localeEncodingSpec_proven
-    notes := "Wrong functions that fail: catching the exception of getencoding() too; catching every exception from the import; 'utf8' or 'UTF-8'; locale.getpreferredencoding(). The difftest replaces builtins.__import__ for 'locale' with a scripted importer. " ++ delegNote }
+    notes := "Wrong functions that fail: catching the exception of getencoding() too; catching every exception from the import; 'utf8' or 'UTF-8'; locale.getpreferredencoding(). The difftest replaces builtins.__import__ for 'locale' with a scripted importer. " ++ delegNote },
+  { id := "pyio-stringio-repr", pyFile := "Lib/_pyio.py"
+    pyFns := ["StringIO.__repr__"]
+    statement := "StringIO.__repr__() is object.__repr__ (Objects/typeobject.c:7538-7563), for every class and address: '<module.qualname object at 0x...>' (lowercase hex) when the class's __module__ is a str other than 'builtins', otherwise '<name object at 0x...>' with the class's __name__ (an absent __module__ is cleared, a non-str one dropped); a plain _pyio.StringIO gives '<_pyio.StringIO object at 0x...>', naming no buffer, mode or encoding."
+    source := "the body _pyio.py:2773-2776 and object_repr, Objects/typeobject.c:7538-7563, type_module :1643-1667, %p of PyUnicode_FromFormat"
+    status := .proven, prop := ``Dlg.SIOReprSpec, thm := some ``Dlg.sIOReprSpec_proven
+    notes := "Scope: the class is a heap type (any StringIO subclass); %p is glibc's 0x plus lowercase hex as on the pod. Wrong functions that fail: TextIOWrapper.__repr__ (it adds encoding=None); the qualname in the fallback (tp_name is __name__); uppercase hex; treating a non-str __module__ as a str. Smoke-tested on 3.15.2: the difftest (difftest/pyio_deleg_diff.py, cls sio) builds subclasses with __module__ non-str, 'builtins', '_pyio', '' and others, sets __qualname__ (an absent __module__ is not reachable for a StringIO subclass: ABCMeta.__new__ runs in abc.py, whose __name__ type() takes; the model gives it the non-str branch, as object_repr does), and compares repr() with the address replaced by the model's 0x0 (so 0x + lowercase hex of id() is checked too)." }
 ]
 
 end PyLean.PyIO

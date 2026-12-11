@@ -160,7 +160,22 @@ class _Closed:
     closed = True
 
 
+def run_sio(c):
+    op = c["op"]
+    mod, qual, name = op["mod"], op["qual"], op["name"]
+    # an absent __module__ is not reachable here: the ABCMeta.__new__ frame supplies one
+    C = type(name, (_pyio.StringIO,), {"__module__": mod[1] if mod[0] == "str" else 5})
+    C.__qualname__ = qual
+    o = C()
+    r = repr(o)
+    # the model is run at address 0: put the address CPython printed back to 0x0
+    r = r.replace("0x%x" % id(o), "0x0")
+    return {"ok": {"r": ["ok", ["str", r]], "log": [], "state": None}}
+
+
 def run_python(c):
+    if c["cls"] == "sio":
+        return run_sio(c)
     CASE[0] = c
     LOG.clear()
     TOKS.clear()
@@ -251,6 +266,12 @@ ATTRS = ["closed", "name", "mode", "fileno", "isatty", "_dealloc_warn", "flush",
 
 
 def gen_case(rng):
+    if rng.random() < 0.08:
+        mod = rng.choice([["other"], ["str", "_pyio"], ["str", "builtins"], ["str", "m.n"],
+                          ["str", ""], ["str", "a'b"]])
+        return {"mod": "pyio", "fn": "deleg", "cls": "sio",
+                "op": {"op": "sioRepr", "mod": mod, "qual": rng.choice(["StringIO", "A.B", "x y", "q'"]),
+                       "name": rng.choice(["StringIO", "B", "n\u00e9"])}}
     cls = rng.choice(["mix", "tw"])
     st = {"inner": rng.choice(["r1", "r1", "r2", "None"])}
     for k in FIELDS:

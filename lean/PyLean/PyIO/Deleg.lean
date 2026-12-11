@@ -234,4 +234,39 @@ def getLocaleEncoding (env : Env V σ) (s : S V σ) : S V σ × R V :=
 
 end TW
 
+/-! ## `StringIO.__repr__` -/
+
+namespace SIO
+
+/-- What the class's `__module__` is (type_module, Objects/typeobject.c:1643-1667, for a
+heap type: the `__module__` entry of the class dict): absent, a `str`, or another
+object. -/
+inductive ModAttr where
+  | missing
+  | str (s : String)
+  | other
+  deriving Repr, DecidableEq, Inhabited
+
+/-- `%p` of `PyUnicode_FromFormat` on Linux: glibc's `0x` and lowercase hex digits. -/
+def ptr (addr : Nat) : String := "0x" ++ String.ofList (Nat.toDigits 16 addr)
+
+/-- `object_repr`, Objects/typeobject.c:7538-7563, for an object at `addr` whose class
+has the given `__module__`, `__qualname__` and `__name__` (its `tp_name`): an absent
+`__module__` is cleared (:7545-7546) and a non-`str` dropped (:7547-7549); with a `str`
+module other than `'builtins'`, `<module.qualname object at %p>`, else
+`<tp_name object at %p>`. -/
+def objectRepr (mod : ModAttr) (qualname name : String) (addr : Nat) : String :=
+  match mod with
+  | .str m =>
+    if m = "builtins" then "<" ++ name ++ " object at " ++ ptr addr ++ ">"
+    else "<" ++ m ++ "." ++ qualname ++ " object at " ++ ptr addr ++ ">"
+  | _ => "<" ++ name ++ " object at " ++ ptr addr ++ ">"
+
+/-- `StringIO.__repr__()` (:2773-2776): `object.__repr__(self)`, not
+`TextIOWrapper.__repr__`: nothing of the object is read but its class and address. -/
+def repr (mod : ModAttr) (qualname name : String) (addr : Nat) : String :=
+  objectRepr mod qualname name addr
+
+end SIO
+
 end PyLean.PyIO.Dlg
