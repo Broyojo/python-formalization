@@ -41,15 +41,30 @@ def zeroD : Dec := .fin false 0 0
 shared). -/
 def Ctx.halfEven (c : Ctx) : Ctx := { c with rounding := .halfEven }
 
-/-- `coeff % (5*10**(len(str(coeff))-p-1))` is non-zero: the loop exit of `exp` (:3159),
-`ln` (:3295), `log10` (:3376) and `__pow__` (:2486), with `abs(coeff)` for the logarithms. -/
+/-- `coeff % (5*10**(len(str(coeff))-p-1))` is non-zero: the loop exit of `exp` (:3161),
+`ln` (:3296), `log10` (:3377) and `__pow__` (:2486), with `abs(coeff)` for the logarithms. -/
 def unambiguous (coeff : Int) (p : Nat) (useAbs : Bool) : Py Bool := do
   let l ← lenStr (if useAbs then (coeff.natAbs : Int) else coeff)
   let m ← pow10 (l - p - 1)
   return coeff % (5 * m) ≠ 0
 
-/-- Fuel for the precision-raising loops (3 more digits per pass). -/
+/-- Fuel for the precision-raising loop of `__pow__` (3 more digits per pass). -/
 def precFuel : Nat := 100
+
+/-- Fuel for the precision-raising loops of `exp`, `ln`, `log10`, from the working precision
+`start` of the first pass (`p + 3` for `exp`, `places` for the logarithms); each pass adds 3.
+It covers every run: a pass whose working precision `w` has `w + 2 >= 4300` always raises
+(`_iexp`'s or `_ilog`'s `len(str(M))`, or `_log10_digits`), so a run makes at most
+`(4300 - start) / 3 + 1` passes (`expRun_fuel`, `logRun_fuel` in `PowerProps.lean`). -/
+def loopFuel (start : Int) : Nat := (4300 - start).toNat + 1
+
+/-- `context._raise_error(InvalidOperation, msg)` (_pydecimal.py:4105-4125): the flag, then the
+trap, which raises `InvalidOperation(msg)` with the explanation the caller passed; untrapped,
+`InvalidOperation.handle` gives `NaN`. -/
+def invalidMsg (c : Ctx) (msg : String) : DM Dec := do
+  modify (fun fl => if Signal.invalidOperation ∈ fl then fl else fl ++ [.invalidOperation])
+  if Signal.invalidOperation ∈ c.traps then throw (.named "InvalidOperation" msg)
+  return .nan false false 0
 
 /-! ## `sqrt` -/
 
@@ -92,14 +107,14 @@ def sqrtD (c : Ctx) (a : Dec) : DM Dec := do
   match a with
   | .fin neg co ex =>
     if co = 0 then return ← fix c (.fin neg 0 (ex / 2))
-    if neg then return ← invalid c
+    if neg then return ← invalidMsg c "sqrt(-x), x > 0"
     let (n, e) ← liftPy (sqrtCore c.prec co ex)
     fix c.halfEven (.fin false n e)
-  | _ => invalid c      -- -Infinity: `self._sign == 1`
+  | _ => invalidMsg c "sqrt(-x), x > 0"      -- -Infinity: `self._sign == 1`
 
 /-! ## `exp` -/
 
-/-- The `while True` loop of `exp`, _pydecimal.py:3154-3161. -/
+/-- The `while True` loop of `exp`, _pydecimal.py:3158-3163. -/
 def expLoop (cc e : Int) (p : Nat) : Nat → Int → MS (Int × Int)
   | 0, _ => throw .modelFuel
   | k + 1, extra => do
@@ -127,7 +142,7 @@ def expD (c : Ctx) (a : Dec) : DC Dec := do
       else do
         let (_, oc, oe) ← liftDM (liftPy (workRep a))
         let cc : Int := if neg then -(oc : Int) else oc
-        let (coeff, exp) ← liftMSc (expLoop cc oe p precFuel 3)
+        let (coeff, exp) ← liftMSc (expLoop cc oe p (loopFuel ((p : Int) + 3)) 3)
         liftDM (liftPy (strLimit coeff.natAbs))
         pure (Dec.fin false coeff.toNat exp)
     liftDM (fix c.halfEven ans)
@@ -176,7 +191,7 @@ def log10ExpBound : Dec → Py Int
 
 /-! ## `ln`, `log10` -/
 
-/-- The `while True` loop of `ln`, _pydecimal.py:3291-3297, and of `log10`, :3372-3378. -/
+/-- The `while True` loop of `ln`, _pydecimal.py:3292-3298, and of `log10`, :3373-3379. -/
 def logLoop (f : Int → Int → Int → MS Int) (cc e : Int) (p : Nat) : Nat → Int → MS Int
   | 0, _ => throw .modelFuel
   | k + 1, places => do
@@ -193,14 +208,6 @@ def logLoopP (f : Int → Int → Int → MS Int) (cc e : Int) (p : Nat) : Nat �
     if ← liftMS (unambiguous coeff p true) then return (coeff, places)
     else logLoopP f cc e p k (places + 3)
 
-/-- `context._raise_error(InvalidOperation, msg)` (_pydecimal.py:4105-4125): the flag, then the
-trap, which raises `InvalidOperation(msg)` with the explanation the caller passed; untrapped,
-`InvalidOperation.handle` gives `NaN`. -/
-def invalidMsg (c : Ctx) (msg : String) : DM Dec := do
-  modify (fun fl => if Signal.invalidOperation ∈ fl then fl else fl ++ [.invalidOperation])
-  if Signal.invalidOperation ∈ c.traps then throw (.named "InvalidOperation" msg)
-  return .nan false false 0
-
 /-- `Decimal.ln`, _pydecimal.py:3257-3305. -/
 def lnD (c : Ctx) (a : Dec) : DC Dec := do
   if let some ans ← liftDM (checkNans c a none) then return ans
@@ -212,7 +219,7 @@ def lnD (c : Ctx) (a : Dec) : DC Dec := do
   let p := c.prec
   let b ← liftDM (liftPy (lnExpBound a))
   let places := (p : Int) - b + 2
-  let (coeff, places) ← liftMSc (logLoopP pyDlog oc oe p precFuel places)
+  let (coeff, places) ← liftMSc (logLoopP pyDlog oc oe p (loopFuel places) places)
   liftDM (liftPy (strLimit coeff.natAbs))
   liftDM (fix c.halfEven (.fin (coeff < 0) coeff.natAbs (-places)))
 
@@ -237,7 +244,7 @@ def log10D (c : Ctx) (a : Dec) : DC Dec := do
         let p := c.prec
         let b ← liftDM (liftPy (log10ExpBound a))
         let places := (p : Int) - b + 2
-        let (coeff, places) ← liftMSc (logLoopP pyDlog10 oc oe p precFuel places)
+        let (coeff, places) ← liftMSc (logLoopP pyDlog10 oc oe p (loopFuel places) places)
         liftDM (liftPy (strLimit coeff.natAbs))
         pure (Dec.fin (coeff < 0) coeff.natAbs (-places))
     liftDM (fix c.halfEven ans)

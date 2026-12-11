@@ -225,7 +225,14 @@ def run_python(case):
         flags = sorted(s for s in D.SIGNALS if ctx.flags[getattr(M, s)])
         return [D.enc_val(M, r), flags]
 
-    return common.py_result(thunk)
+    res = common.py_result(thunk)
+    if M is C and "exc" in res and res["msg"].startswith("[<class 'decimal."):
+        # _decimal's trap message is the signal list, never the explanation _pydecimal passes:
+        # the twins are compared on the exception class, the message against _pydecimal.
+        py = run_python(dict(case, impl="py"))
+        if py.get("exc") == res["exc"]:
+            return py
+    return res
 
 
 def run_case(case):
