@@ -35,7 +35,7 @@ namespace PyLean.Pickle
 open PyLean.Registry
 
 /-- The difftest note shared by the entries over a user file and callbacks (`UModel.lean`). -/
-def globDiffNote : String := "Difftest difftest/pickle_unp_diff.py, find_class group (30% of cases: find_class, load_global, load_stack_global, load_ext1/2/4, load_inst, load_obj): a real audit hook, builtins.__import__ replaced by a scripted one that may install a module, fake modules in sys.modules, _compat_pickle tables, copyreg._extension_cache and _inverted_registry patched per case; objects whose __getattr__, __call__ and __new__ (and classes, via a metaclass) are scripted callbacks that log, may re-enter (load_mark, pop_mark, stack.pop(), self.stack = [], self.append = [].append, self.proto = 4 or 2) and return or raise (AttributeError, TypeError and subclasses included); names with '.', quotes and non-printable characters; result, stacks, sys.modules entries, extension cache, proto and every call compared: 3.15.2 seeds 1, 2, 3 each 17000/17000."
+def globDiffNote : String := "Difftest difftest/pickle_unp_diff.py, find_class group (30% of cases: find_class, load_global, load_stack_global, load_ext1/2/4, load_inst, load_obj, load_appends, load_additems, and load() over a byte stream of 1-8 opcodes with modelled handlers, unknown bytes, frames and truncation): a real audit hook, builtins.__import__ replaced by a scripted one that may install a module, fake modules in sys.modules, _compat_pickle tables, copyreg._extension_cache and _inverted_registry patched per case; objects whose __getattr__, __call__, append and __new__ (and classes, via a metaclass, and set subclasses with a scripted update) are scripted callbacks that log, may re-enter (load_mark, pop_mark, stack.pop(), self.stack = [], self.append = [].append, self.proto = 4 or 2) and return or raise (AttributeError, TypeError and subclasses included); names with '.', quotes and non-printable characters; result, stacks, sys.modules entries, extension cache, proto and every call compared: 3.15.2 seeds 1, 2, 3 each 17000/17000."
 
 def unpDiffNote : String := "Difftest difftest/pickle_unp_diff.py (scripted file: exact, short, long and raising answers, a UnicodeDecodeError subclass; scripted callback (persistent_load, func, __new__, append, a registered codec's decoder, the buffers iterator) that logs, may run load_mark/pop_mark/stack.pop(), self.stack = [] or self.append = [].append, and returns or raises; self.append may start bound to a list other than self.stack; frame, stacks, the list self.append is bound to, memo, buffer and every call compared): 3.15.2 seeds 1, 2, 3 each 17000/17000. Scope: the file returns bytes and does not itself re-enter the unpickler; exceptions by class and message."
 
@@ -695,6 +695,24 @@ def entries : List Entry := [
     source := "Lib/pickle.py:1642-1646", status := .proven
     prop := ``U.LoadObjSpec, thm := some ``U.loadObjSpec_proven
     notes := "Wrong functions that fail: taking the class from the end; leaving the mark on an empty list; passing the class among the arguments. " ++ globDiffNote },
+  { id := "pickle-load-appends-any", pyFile := "Lib/pickle.py"
+    pyFns := ["_Unpickler.load_appends"]
+    statement := "For every attribute lookup and call (any action: raising, re-entering) and state: self.pop_mark() and self.stack[-1] (IndexError each); list_obj.extend inside try (an AttributeError, any subclass, falls back; others propagate); found, extend(items) with the popped list object, its answer dropped; else list_obj.append (its exception propagates) and append(item) for each item, the list read afresh at every step (a callback that grows or shrinks it is followed), exceptions propagating."
+    source := "Lib/pickle.py:1810-1826; Objects/listobject.c listiter_next", status := .proven
+    prop := ``U.LoadAppendsSpec, thm := some ``U.loadAppendsSpec_proven
+    notes := "Duck-typed over any object, not only list and bytearray (the review of the twin entry found its fallback loop unreachable). Smoke-tested on 3.15.2: an object without extend gets append per item; a SetO without either raises the AttributeError of append. Wrong functions that fail: catching every exception of the extend lookup; calling extend with a tuple copy (the callback sees the list object); snapshotting the items before the loop; not falling back on an AttributeError subclass. " ++ globDiffNote },
+  { id := "pickle-load-additems-any", pyFile := "Lib/pickle.py"
+    pyFns := ["_Unpickler.load_additems"]
+    statement := "For every attribute lookup and call (any action), isinstance(set_obj, set) and state: self.pop_mark() and self.stack[-1] (IndexError each); a set (any subclass) gets set_obj.update(items) through attribute lookup (an override is called) with the popped list object; anything else set_obj.add (an AttributeError propagates) and add(item) for each item, the list read afresh."
+    source := "Lib/pickle.py:1843-1851", status := .proven
+    prop := ``U.LoadAdditemsSpec, thm := some ``U.loadAdditemsSpec_proven
+    notes := "Wrong functions that fail: calling set.update directly (a subclass override is bypassed); trying add on a set; catching the AttributeError of add. " ++ globDiffNote },
+  { id := "pickle-load-loop", pyFile := "Lib/pickle.py"
+    pyFns := ["_Unpickler.load"]
+    statement := "For every user file, handler table (any actions) and state: without __init__ UnpicklingError('Unpickler.__init__() was not called by C.__init__()'); else no frame, an empty metastack, a new empty list as self.stack with self.append bound to it, proto 0 (the memo is kept); then each round read(1) (its exception propagates), b'' raises EOFError(), the first byte's handler runs (an unknown byte raises KeyError(byte), not UnpicklingError), a handler exception propagates, _Stop returns its value."
+    source := "Lib/pickle.py:1320-1348", status := .proven
+    prop := ``U.LoadSpec, thm := some ``U.loadSpec_proven
+    notes := "The loop runs on fuel (PyExc.modelFuel is never a Python outcome). Scope: only load_stop raises _Stop; the table is a parameter (self.dispatch may be replaced). The unknown-byte KeyError is the twin difference recorded in pickle-py-unpickler-raw-exceptions. Wrong functions that fail: resetting the memo; raising UnpicklingError for an unknown byte (as C does); continuing on b''; keeping the old stack list. " ++ globDiffNote },
   { id := "pickle-load-append-any", pyFile := "Lib/pickle.py"
     pyFns := ["_Unpickler.load_append"]
     statement := "For every object's append (any action: raising, re-entering) and state: with stack = self.stack, pop the value (IndexError), read stack[-1] (IndexError), call its append(value) and drop the answer; its exception propagates with the value popped."

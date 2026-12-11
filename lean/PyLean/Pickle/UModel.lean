@@ -54,7 +54,9 @@ inductive UV where
   | str (s : List Nat)
   /-- A stack list (`pop_mark`'s result) by identity. -/
   | list (n : Nat)
-  deriving Repr, DecidableEq, Inhabited
+  /-- A tuple of values (the test also logs a list argument as the items it held then). -/
+  | tup (vs : List UV)
+  deriving Repr, Inhabited
 
 /-- The unpickler while `load()` runs (`Lib/pickle.py:1320-1348`). -/
 structure US where

@@ -1,5 +1,5 @@
 import PyLean.DiffCore
-import PyLean.Pickle.UGlobProps
+import PyLean.Pickle.UColl
 
 /-!
 Difftest handler for `_Unframer` and the `_Unpickler` handlers over a scripted file and
@@ -35,6 +35,7 @@ def uvJson : UV → Json
   | .float bits => Json.mkObj [("f", toJson bits)]
   | .str s => Json.mkObj [("s", toJson s)]
   | .list n => Json.mkObj [("l", toJson n)]
+  | .tup vs => Json.mkObj [("t", Json.arr (vs.map uvJson).toArray)]
 
 def getBytesJ (j : Json) : Except String Bytes := do
   let arr ← j.getArr?
@@ -79,7 +80,10 @@ def mkFile (ans : List FAns) : File where
 
 /-- The scripted callback: log the call, run `pre`, answer. -/
 def cbAct (pre : String) (ret : Py UV) (name : String) (args : List UV) : UM UV := do
-  modify fun s => { s with cblog := s.cblog ++ [(name, args)] }
+  -- a list argument is logged as the items it holds at the call
+  modify fun s => { s with cblog := s.cblog ++ [(name, args.map fun v => match v with
+    | .list n => .tup (s.list n).reverse
+    | v => v)] }
   match pre with
   | "mark" => uLoadMark
   | "popmark" => discard uPopMark
@@ -101,6 +105,7 @@ def uvTypeName : UV → String
   | .float _ => "float"
   | .str _ => "str"
   | .list _ => "list"
+  | .tup _ => "tuple"
 
 /-- The codecs the test uses: `ascii` (strict or replace), `latin1`, and `pfcb`, a registered
 codec whose decoder is the scripted callback (`bytes.decode` checks its answer is a str,
@@ -141,6 +146,21 @@ def pairsOf {α β : Type} (j : Json) (key : String) (f : Json → Json → Exce
       | _ => throw s!"bad {key}"
   | .error _ => pure []
 
+/-- How much of `data` the calls in `log` consumed (a `BytesIO`-like stream). -/
+def consumed (data : Bytes) : List FCall → Nat
+  | [] => 0
+  | c :: r =>
+    let p := consumed data r
+    match c with
+    | .read n => p + min n (data.length - p)
+    | .readline => p + (lineOf (data.drop p)).length
+
+/-- A file over a byte stream: `read(n)` and `readline()` answer from the position the
+earlier calls reached. -/
+def streamFile (data : Bytes) : File where
+  read log n := .ok ((data.drop (consumed data log.reverse)).take n)
+  readline log := .ok (lineOf (data.drop (consumed data log.reverse)))
+
 def stateJson (s : US) : List (String × Json) :=
   [("log", Json.arr (s.log.map fun c => match c with
       | .read n => Json.arr #[toJson "read", toJson n]
@@ -170,6 +190,12 @@ def withBuf {α : Type} (b : Bytes) : EStateM.Result PyExc US α → EStateM.Res
   | .ok a s => .ok a { s with buf := b }
   | .error e s => .error e { s with buf := b }
 
+/-- `load_bytearray8` inside `load()`: its own buffer is not the case's `readinto` buffer. -/
+def withBufM {α : Type} (m : UM α) : UM α := fun s =>
+  match m s with
+  | .ok a t => .ok a { t with buf := s.buf }
+  | .error e t => .error e { t with buf := s.buf }
+
 def runU (j : Json) : Except String Json := do
   let op ← getStr j "op"
   let stack ← getUVs (← field j "stack")
@@ -183,7 +209,10 @@ def runU (j : Json) : Except String Json := do
     | .ok fj => pure (some ((← getBytesJ (← field fj "data")), (← getNat fj "pos")))
     | .error _ => pure none
   let ans ← (← (← field j "file").getArr?).toList.mapM getFAns
-  let F := mkFile ans
+  let streamD := (do getBytesJ (← field j "stream")).toOption
+  let F := match streamD with
+    | some d => streamFile d
+    | none => mkFile ans
   let udeNames := ans.filterMap fun a => match a with
     | .exc e => some e.className
     | _ => none
@@ -241,6 +270,22 @@ def runU (j : Json) : Except String Json := do
     | .obj k => pure (if k ≥ 100 then s!"<class '__main__.T{k}'>" else s!"O{k}")
     | .bytes b => pure (bytesRepr b)
     | _ => pure "?"
+  let (apP, apR, _) ← specOf "append"
+  let C : CEnv := {
+    ga := fun o nm => match o with
+      | .obj k =>
+        if k ≥ 200 then
+          if nm = nameUpdate then pure (.tup [o, .str nm])
+          else throw (attributeError s!"'SetO' object has no attribute '{String.ofList (nm.map Char.ofNat)}'")
+        else if k < 12 ∧ nm = nameAppend then pure (.tup [o, .str nm])
+        else gaT o nm
+      | _ => gaT o nm
+    isAttr := E.isAttr
+    call := fun f args => match f with
+      | .tup [o, .str nm] =>
+        if nm = nameAppend then cbAct apP apR "append" (o :: args) else cbAct cP cR "call" (o :: args)
+      | _ => cbAct cP cR "call" (f :: args)
+    isSet := fun v => match v with | .obj k => decide (k ≥ 200) | _ => false }
   let I : IEnv := {
     call := fun k args => cbAct cP cR "call" (k :: args)
     new0 := fun k => cbAct nP nR "new" [k]
@@ -325,6 +370,39 @@ def runU (j : Json) : Except String Json := do
   | "load_ext4" => return resJson unit (uLoadExt4 F fc s0)
   | "load_inst" => return resJson unit (uLoadInst F fc I s0)
   | "load_obj" => return resJson unit (uLoadObj I s0)
+  | "load_appends" => return resJson unit (uLoadAppends C 100000 s0)
+  | "load_additems" => return resJson unit (uLoadAdditems C 100000 s0)
+  | "load" =>
+    let unitH : UM Unit → Option (UM (Option UV)) := fun h => some (do h; pure none)
+    let pl := if has then some fun p => cbAct pre ret "pl" [p] else none
+    let disp : Dispatch := fun b =>
+      if b = 0x28 then unitH uLoadMark
+      else if b = 0x2e then some (do let v ← uLoadStop; pure (some v))
+      else if b = 0x42 then unitH (uLoadBinbytes F)
+      else if b = 0x43 then unitH (uLoadShortBinbytes F)
+      else if b = 0x8e then unitH (uLoadBinbytes8 F)
+      else if b = 0x47 then unitH (uLoadBinfloat F)
+      else if b = 0x46 then unitH (uLoadFloat F)
+      else if b = 0x67 then unitH (uLoadGet F)
+      else if b = 0x70 then unitH (uLoadPut F)
+      else if b = 0x71 then unitH (uLoadBinput F)
+      else if b = 0x72 then unitH (uLoadLongBinput F)
+      else if b = 0x50 then unitH (uLoadPersid F isUDE pl)
+      else if b = 0x51 then unitH (uLoadBinpersid pl)
+      else if b = 0x63 then unitH (uLoadGlobal F fc)
+      else if b = 0x93 then unitH (uLoadStackGlobal fc)
+      else if b = 0x53 then unitH (uLoadString F codec enc errs)
+      else if b = 0x54 then unitH (uLoadBinstring F codec enc errs)
+      else if b = 0x55 then unitH (uLoadShortBinstring F codec enc errs)
+      else if b = 0x96 then unitH (withBufM (uLoadBytearray8 F))
+      else if b = 0x97 then unitH (uLoadNextBuffer (if hasbufs then some (cbAct pre ret "next" []) else none) isStop)
+      else if b = 0x82 then unitH (uLoadExt1 F fc)
+      else if b = 0x83 then unitH (uLoadExt2 F fc)
+      else if b = 0x84 then unitH (uLoadExt4 F fc)
+      else if b = 0x95 then unitH (uLoadFrame F)
+      else none
+    let init := !((getBool j "noinit").toOption.getD false)
+    return resJson uvJson (uLoad F init "NoInit" disp 100000 s0)
   | _ => throw s!"unknown op {op}"
 
 end PyLean.Pickle.U

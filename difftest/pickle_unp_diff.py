@@ -60,7 +60,7 @@ class Obj:
         return self.case["cb"](self.case, "call", [self, *a])
 
     def __getattr__(self, name):
-        if name.startswith("__") and name != "__name__":
+        if name.startswith("__") and name.endswith("__") and name != "__name__":
             raise AttributeError(name)
         return self.case["cb"](self.case, "ga", [self, name])
 
@@ -85,7 +85,7 @@ class Meta(type):
         return cls.case["cb"](cls.case, "call", [cls, *a])
 
     def __getattr__(cls, name):
-        if name.startswith("__") and name != "__getinitargs__":
+        if name.startswith("__") and name.endswith("__") and name != "__getinitargs__":
             raise AttributeError(name)
         return cls.case["cb"](cls.case, "ga", [cls, name])
 
@@ -97,6 +97,13 @@ def make_type(n, case):
     t.n = n
     t.case = case
     return t
+
+
+class SetO(set):
+    """A set (100 and up: 200, 201) whose `update` is the scripted callback."""
+
+    def update(self, items):
+        return self.case["cb"](self.case, "call", [self, items])
 
 
 class MyAttr(AttributeError):
@@ -148,8 +155,10 @@ def bj(b):
 
 
 def enc(v):
-    if isinstance(v, (Obj, Meta)):
+    if isinstance(v, (Obj, Meta, SetO)):
         return {"o": v.n}
+    if type(v) in (list, tuple):
+        return {"t": [enc(x) for x in v]}
     if type(v) is bytes:
         return {"b": bj(v)}
     if type(v) is bytearray:
@@ -175,6 +184,22 @@ def dec(j, case):
     if "s" in j:
         return "".join(map(chr, j["s"]))
     raise ValueError(j)
+
+
+class StreamFile:
+    """A byte stream whose `read` and `readline` calls are logged."""
+
+    def __init__(self, data):
+        self.b = io.BytesIO(data)
+        self.log = []
+
+    def read(self, n):
+        self.log.append(["read", n])
+        return self.b.read(n)
+
+    def readline(self):
+        self.log.append(["readline"])
+        return self.b.readline()
 
 
 class File:
@@ -284,16 +309,26 @@ def run_python(c):
     case["objs"] = {n: Obj(n, case) for n in range(12)}
     for n in range(100, 103):
         case["objs"][n] = make_type(n, case)
+    for n in (200, 201):
+        so = SetO()
+        so.n, so.case = n, case
+        case["objs"][n] = so
     case["modnames"] = set()
     CUR["case"] = case
-    f = File(c)
+    f = StreamFile(bytes(c["stream"])) if c.get("stream") is not None else File(c)
     if c["cb"]["has"]:
         class U(pickle._Unpickler):
             def persistent_load(self, pid):
                 return callback(case, "pl", [pid])
     else:
         U = pickle._Unpickler
-    u = U(f)
+    if c.get("noinit"):
+        class NoInit(U):
+            def __init__(self):
+                pass
+        u = NoInit()
+    else:
+        u = U(f)
     case["u"] = u
     u._unframer = pickle._Unframer(f.read, f.readline)
     u.read = u._unframer.read
@@ -344,6 +379,8 @@ def run_python(c):
             r = u._unframer.readinto(buf)
         elif op == "startframe":
             r = u._unframer.load_frame(n)
+        elif op == "load":
+            r = enc(u.load())
         elif op == "load_stop":
             try:
                 u.load_stop()
@@ -455,7 +492,68 @@ def value(r, small=False):
 MODS = ["pm0", "pm1", "pm.x", "p\u00e9", "p\u0378", "p'q"]
 ATTRS = ["a", "b", "Cls", "a.b", "a.b.c", ".a", "a.", "a..b", "\u00e9", "x\u0378y", "it's", "q\"r"]
 OPS_GLOB = ["find_class", "load_global", "load_stack_global", "load_ext1", "load_ext2", "load_ext4",
-            "load_inst", "load_obj"]
+            "load_inst", "load_obj", "load_appends", "load_additems", "load"]
+UNKNOWN = [b for b in range(256) if b not in pickle._Unpickler.dispatch]
+
+
+def gen_stream(r):
+    out = bytearray()
+    for _ in range(r.randrange(1, 9)):
+        k = r.randrange(22)
+        if k == 0:
+            out += b"("
+        elif k == 1:
+            d = rbytes(r, r.randrange(4))
+            out += b"B" + len(d).to_bytes(4, "little") + bytes(d)
+        elif k == 2:
+            d = rbytes(r, r.randrange(4))
+            out += b"C" + bytes([len(d)]) + bytes(d)
+        elif k == 3:
+            out += b"G" + bytes(rbytes(r, 8))
+        elif k == 4:
+            out += b"F" + r.choice([b"1.5", b"x", b"-0.0", b"inf"]) + b"\n"
+        elif k == 5:
+            out += r.choice([b"g", b"p"]) + str(r.choice([0, 1, 2, -1])).encode() + b"\n"
+        elif k == 6:
+            out += b"q" + bytes([r.choice([0, 1, 5])])
+        elif k == 7:
+            out += b"r" + r.choice([0, 1, 2**32 - 1]).to_bytes(4, "little")
+        elif k == 8:
+            out += b"P" + r.choice([b"pid", b"\xff"]) + b"\n"
+        elif k == 9:
+            out += b"Q"
+        elif k == 10:
+            out += b"c" + r.choice(MODS).encode("utf-8", "surrogatepass") + b"\n" + r.choice(ATTRS).encode("utf-8", "surrogatepass") + b"\n"
+        elif k == 11:
+            m, nm = r.choice(MODS).encode("utf-8", "surrogatepass"), r.choice(ATTRS).encode("utf-8", "surrogatepass")
+            out += b"U" + bytes([len(m)]) + m + b"U" + bytes([len(nm)]) + nm + bytes([0x93])
+        elif k == 12:
+            out += b"S" + r.choice([b"'ab'", b'"x"', b"'q"]) + b"\n"
+        elif k == 13:
+            d = rbytes(r, r.randrange(3))
+            out += b"T" + len(d).to_bytes(4, "little") + bytes(d)
+        elif k == 14:
+            d = rbytes(r, r.randrange(3))
+            out += b"U" + bytes([len(d)]) + bytes(d)
+        elif k == 15:
+            d = rbytes(r, r.randrange(3))
+            out += bytes([0x96]) + len(d).to_bytes(8, "little") + bytes(d)
+        elif k == 16:
+            out += bytes([0x97])
+        elif k == 17:
+            out += bytes([r.choice([0x82, 0x83, 0x84])]) + bytes(rbytes(r, 4))[:r.choice([1, 2, 4])]
+        elif k == 18:
+            out += bytes([r.choice(UNKNOWN)])
+        elif k == 19:
+            n = r.randrange(12)
+            out += bytes([0x95]) + n.to_bytes(8, "little")
+        else:
+            out += b"."
+    if r.random() < 0.7:
+        out += b"."
+    if r.random() < 0.2:
+        out = out[:r.randrange(len(out) + 1)]
+    return list(out)
 PRES = ["none", "none", "mark", "popmark", "pop", "newstack", "newappend", "proto4", "proto2"]
 
 
@@ -516,6 +614,12 @@ def gen_glob(r):
             file.append({"b": list((c % 256 ** k).to_bytes(k, "little"))})
         else:
             file.append(answer(r, True))
+    if op in ("load_appends", "load_additems"):
+        target = r.choice([{"o": r.randrange(12)}, {"o": r.choice([200, 201])}])
+        below = [value(r, True) for _ in range(r.randrange(2))] + ([target] if r.random() < 0.9 else [])
+        meta = [below] if r.random() < 0.9 else []
+        stack = [value(r, True) for _ in range(r.randrange(4))]
+    stream = gen_stream(r) if op == "load" else None
     if op in ("load_inst", "load_obj"):
         top = [r.choice([{"o": r.randrange(12)}, {"o": r.randrange(100, 103)}])] if op == "load_obj" else []
         stack = (top + [value(r, True) for _ in range(r.choice([0, 0, 1, 2]))]) if r.random() < 0.9 else []
@@ -533,7 +637,9 @@ def gen_glob(r):
             "cb": {"has": False, "pre": "none", "ret": {"o": 0}}, "cbs": cbs,
             "proto": r.choice([0, 1, 2, 3, 4, 5]), "fix": r.random() < 0.8,
             "module": ucp(module), "name": ucp(name), "nm": nm, "im": im, "mods": mods,
-            "ext": ext, "inv": inv, "np": [c for c in alph if not chr(c).isprintable()]}
+            "ext": ext, "inv": inv, "np": [c for c in alph if not chr(c).isprintable()],
+            "stream": stream, "noinit": op == "load" and r.random() < 0.05,
+            "enc": r.choice(["bytes", "ascii", "latin1"]), "errs": "strict", "hasbufs": r.random() < 0.5}
 
 
 def gen_case(rng):
