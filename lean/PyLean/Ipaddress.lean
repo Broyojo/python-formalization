@@ -621,6 +621,12 @@ def entries : List Entry := [
     source := "Doc/library/ipaddress.rst, IPv4Interface.with_prefixlen/with_netmask/with_hostmask; Lib/ipaddress.py:1427-1477, :2221-2271", status := .proven
     prop := ``IfaceTextSpec, thm := some ``ifaceTextSpec_proven
     notes := "For IPv6, with_* drop the scope id and the IPv4-mapped spelling that str keeps: python/cpython#158725 (closed not planned) and #129538 (open, IPv6Interface.ip), so no refutation is recorded. Difftest fn text." },
+  { id := "ipaddress-exploded-compressed", pyFile := "Lib/ipaddress.py"
+    pyFns := ["_IPAddressBase.exploded", "_IPAddressBase.compressed", "_BaseV4._explode_shorthand_ip_string"]
+    statement := "For every IPv4 address, interface and network exploded == compressed == str(self), the dotted quad followed by /prefixlen for interfaces and networks; for every IPv6 object compressed is str(self), the RFC 5952 text with the scope id (and /prefixlen), which reads back as the address and scope id, and exploded is the 32 hex digits by ExplodedByCase's cases."
+    source := "exploded and compressed docstrings, Lib/ipaddress.py:386-394; _BaseV4._explode_shorthand_ip_string :1150-1151", status := .proven
+    prop := ``ExplodedCompressedSpec, thm := some ``explodedCompressedSpec_proven
+    notes := "The IPv6 exploded cases left out (scoped networks, the mapped suffix) are ipaddress-exploded-total and ipaddress-exploded-keeps-suffix (refuted). Difftest fns forms, exploded." },
   { id := "ipaddress-ipv6-mapped", pyFile := "Lib/ipaddress.py"
     pyFns := ["IPv4Address.ipv6_mapped"]
     statement := "For every IPv4 address a, ipv6_mapped is ::ffff:a (_ip 0xffff * 2**32 + a, no scope id), whose ipv4_mapped is a; for every IPv4Interface it raises AddressValueError(\"Unexpected '/' in '::ffff:a/p'\")."

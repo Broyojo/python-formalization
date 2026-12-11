@@ -599,6 +599,22 @@ def run_text(c):
             int(o.hostmask)]
 
 
+def gen_forms(rng):
+    c = gen_revptr(rng)
+    c["fn"] = "forms"
+    return c
+
+
+def run_forms(c):
+    if c["bits"] == 32:
+        cls = {"address": ipaddress.IPv4Address, "interface": ipaddress.IPv4Interface,
+               "network": ipaddress.IPv4Network}[c["kind"]]
+        o = cls(c["ip"]) if c["kind"] == "address" else cls((c["ip"], c["prefixlen"]))
+    else:
+        o = make_v6(c)
+    return [common.py_result(lambda: o.exploded), common.py_result(lambda: o.compressed)]
+
+
 def gen_ipv6_mapped(rng):
     recv = (gen_iface(rng, 32) if rng.random() < 0.5
             else {"k": "addr", "bits": 32, "ip": edge_addr(rng, 32), "scope": None})
@@ -616,6 +632,8 @@ def gen_embedded(rng):
         return gen_text(rng)
     if k < 0.35:
         return gen_ipv6_mapped(rng)
+    if k < 0.5:
+        return gen_forms(rng)
     if rng.random() < 0.5:
         pre = rng.choice([0x2002, 0x2002, 0x2001, 0x2003, 0x2000, 0xffff, 0, edge_addr(rng, 16)])
         ip = (pre << 112) | edge_addr(rng, 112)
@@ -960,6 +978,8 @@ def run_python(c):
             return {"ok": run_text(c)}
         if fn == "ipv6_mapped":
             return {"ok": run_ipv6_mapped(c)}
+        if fn == "forms":
+            return {"ok": run_forms(c)}
         if fn in ("to_packed", "addr_packed", "addr_arith", "addr_cmp", "iface_cmp"):
             return {"ok": run_arith(c)}
         if fn in ("addr_flags", "net_flags"):

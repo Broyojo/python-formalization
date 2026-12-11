@@ -305,4 +305,71 @@ theorem ipv6MappedTotal_refuted : ¬Ipv6MappedTotal := by
   rw [(ipv6MappedSpec_proven 0x01020304 (by decide)).2.2 none 24] at hv
   cases hv
 
+/-! ## `exploded` and `compressed` -/
+
+/-- `str(self)` of an address, interface or network of either version (`addrStrPy`, `ifaceStrPy`,
+`netStrPy`). -/
+def strOf (bits : Nat) (kind : V6Kind) (ip p : Nat) (sc : Option (List Char)) : Py (List Char) :=
+  match kind with
+  | .address => addrStrPy bits ip sc
+  | .interface => ifaceStrPy bits ip sc p
+  | .network => netStrPy ⟨bits, ip, p, sc.map String.ofList⟩
+
+/-- `self.exploded`, `_IPAddressBase.exploded` (:386-389): `self._explode_shorthand_ip_string()`,
+which for IPv4 objects is `_BaseV4._explode_shorthand_ip_string` (:1150-1151, `str(self)`) and for
+IPv6 ones the `_BaseV6`/`IPv6Address` methods (`explode`, `Exploded`). -/
+def explodedOf (bits : Nat) (kind : V6Kind) (ip p : Nat) (sc : Option (List Char)) : Py (List Char) :=
+  if bits = 32 then strOf 32 kind ip p sc else explode kind ip p sc
+
+/-- `self.compressed`, `_IPAddressBase.compressed` (:391-394): `str(self)`. -/
+def compressedOf (bits : Nat) (kind : V6Kind) (ip p : Nat) (sc : Option (List Char)) : Py (List Char) :=
+  strOf bits kind ip p sc
+
+/-- `exploded` and `compressed` (:386-394, "the longhand / shorthand version of the IP address as a
+string"), for every IPv4 and IPv6 address, interface and network: an IPv4 object has one spelling,
+so `exploded == compressed == str(self)`, the dotted quad followed for an interface or network by
+`/prefixlen`; for an IPv6 object `compressed` is `str(self)`, which reads back through
+`IPv6Address` as the address and its scope id (followed by `/prefixlen` for an interface or a
+network) and is the RFC 5952 text `ipv6Str` (`ipaddress-v6-str-form`), and `exploded` is the 32 hex digits in groups of four by `ExplodedByCase`'s cases: with
+the scope id and prefix outside `::ffff:0:0/96` and for an unscoped network, and as the first six
+groups and the dotted quad for an IPv4-mapped address or interface. -/
+def ExplodedCompressedSpec : Prop :=
+  (∀ kind ip p, ip < 2 ^ 32 →
+    explodedOf 32 kind ip p none = compressedOf 32 kind ip p none ∧
+    compressedOf 32 kind ip p none =
+      .ok (if kind = .address then ipv4Str ip else slashNum (ipv4Str ip) p)) ∧
+  ∀ ip p (sc : Option (List Char)), ip < 2 ^ 128 → ScopeOk 128 sc →
+    (addrInit 128 (.str (ipv6Str ip sc)) = .ok (ip, sc) ∧
+      compressedOf 128 .address ip p sc = .ok (ipv6Str ip sc) ∧
+      compressedOf 128 .interface ip p sc = .ok (slashNum (ipv6Str ip sc) p) ∧
+      compressedOf 128 .network ip p sc = .ok (slashNum (ipv6Str ip sc) p)) ∧
+    explodedOf 128 .network ip p none = .ok (withPrefix (explodedHex ip) p) ∧
+    (ipv4Mapped ip = none →
+      explodedOf 128 .address ip p sc = .ok (addScope (explodedHex ip) sc) ∧
+      explodedOf 128 .interface ip p sc = .ok (withPrefix (addScope (explodedHex ip) sc) p)) ∧
+    (∀ v4, ipv4Mapped ip = some v4 →
+      explodedOf 128 .address ip p sc = .ok ((addScope (explodedHex ip) sc).take 30 ++ dottedQuad v4) ∧
+      explodedOf 128 .interface ip p sc =
+        .ok ((withPrefix (addScope (explodedHex ip) sc) p).take 30 ++ dottedQuad v4))
+
+theorem explodedCompressedSpec_proven : ExplodedCompressedSpec := by
+  refine ⟨fun kind ip p hip => ?_, fun ip p sc hip hsc => ?_⟩
+  · refine ⟨rfl, ?_⟩
+    cases kind <;>
+      simp [compressedOf, strOf, addrStrPy, ifaceStrPy, netStrPy, stringFromIpInt4Py_ok ip hip, ipv4Str,
+        slashNum, bind, Except.bind, pure, Except.pure]
+  · have h128 : ¬ (128 = 32) := by decide
+    obtain ⟨s, hs1, hs2⟩ := addrStr_readback 128 ip sc (Or.inr rfl) hip hsc
+    have hs1' : ipv6StrPy ip sc = .ok s := by simpa [addrStrPy] using hs1
+    have hs : s = ipv6Str ip sc := by rw [ipv6StrPy_eq ip hip] at hs1'; cases hs1'; rfl
+    subst hs
+    have hsc' : (sc.map String.ofList).map String.toList = sc := by cases sc <;> simp
+    obtain ⟨_, e2, e3⟩ := explodedByCase_proven ip p sc hip
+    refine ⟨⟨hs2, hs1, ?_, ?_⟩, ?_, ?_, ?_⟩
+    · simp [compressedOf, strOf, ifaceStrPy, h128, hs1', bind, Except.bind, pure, Except.pure]
+    · simp [compressedOf, strOf, netStrPy, scopeChars, hsc', hs1, bind, Except.bind, pure, Except.pure]
+    · simpa [explodedOf, h128] using (explodedByCase_proven ip p none hip).1
+    · simpa [explodedOf, h128] using e2
+    · simpa [explodedOf, h128] using e3
+
 end PyLean.Ipaddress

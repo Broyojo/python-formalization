@@ -312,6 +312,17 @@ def run (fn : String) (j : Json) : Except String Json := do
       return encPy id (.ok (Json.arr #[encPy enc (ifaceStrPy bits ip (scopeChars sc) p),
         encPy enc (ifaceWithPrefixlen bits ip p), encPy enc (ifaceWithNetmask bits ip sc p),
         encPy enc (ifaceWithHostmask bits ip sc p), toJson (ifaceHostmask bits ip sc p)]) : Py Json)
+  | "forms" =>
+    let kind ← match ← getStr j "kind" with
+      | "address" => pure V6Kind.address
+      | "interface" => pure V6Kind.interface
+      | _ => pure V6Kind.network
+    let ip ← getNat j "ip"
+    let p ← getNat j "prefixlen"
+    let sc := (← getScope (j.getObjVal? "scope").toOption).map String.toList
+    let enc := fun (l : List Char) => toJson (String.ofList l)
+    return encPy id (.ok (Json.arr #[encPy enc (explodedOf bits kind ip p sc),
+      encPy enc (compressedOf bits kind ip p sc)]) : Py Json)
   | "ipv6_mapped" =>
     let recv ← match ← getOperand (← j.getObjVal? "recv") with
       | .addr b x sc => pure (AddrObj.addr b x sc)
