@@ -17,7 +17,7 @@ Lib/pickle.py	336	370	whichmodule	whichmodule(obj, name)	modelled	pickle-whichmo
 Lib/pickle.py	372	400	encode_long	encode_long(x)	modelled	pickle-decode-encode-long,pickle-encode-long-shortest	
 Lib/pickle.py	402	420	decode_long	decode_long(data)	modelled	pickle-decode-encode-long,pickle-encode-long-shortest	
 Lib/pickle.py	422	427	_T	_T(obj)	modelled	pickle-T	
-Lib/pickle.py	436	491	_Pickler.__init__	__init__(self, file, protocol=None, *, fix_imports=True, buffer_callback=None)	todo		review: pyProtocol takes an Int only: protocol=None (:471-472), the buffer_callback check (:477-478), the missing file.write TypeError (:480-483) and int(protocol) on non-ints (2.5 is accepted as 2, C raises TypeError: probe) are not modelled, and fix_imports is fixed to True; and DumpsTwinsNarrow is false on 3.15.2: a list nested 400 deep pickles in C and raises RecursionError in pickle._dumps at protocols 0, 2 and 5 (probe), since neither save mirror has a recursion bound. progress: protocol None, int, float and other objects, the buffer_callback check and the _Framer frame are mirrored (pyProtocolA, pyDumpsM); still todo: fix_imports, the missing file.write TypeError.
+Lib/pickle.py	436	491	_Pickler.__init__	__init__(self, file, protocol=None, *, fix_imports=True, buffer_callback=None)	modelled	pickle-dumps-protocol-float,pickle-pickler-init	
 Lib/pickle.py	493	501	_Pickler.clear_memo	clear_memo(self)	modelled	pickle-clear-memo	
 Lib/pickle.py	503	516	_Pickler.dump	dump(self, obj)	modelled	pickle-dump-user	
 Lib/pickle.py	518	538	_Pickler.memoize	memoize(self, obj)	modelled	pickle-memoize-user-file	
@@ -124,7 +124,7 @@ Lib/pickle.py	1854	1875	_Unpickler.load_build	load_build(self)	modelled	pickle-l
 Lib/pickle.py	1878	1881	_Unpickler.load_mark	load_mark(self)	modelled	pickle-load-const-twins	
 Lib/pickle.py	1884	1886	_Unpickler.load_stop	load_stop(self)	modelled	pickle-load-stop	
 Lib/pickle.py	1892	1894	_dump	_dump(obj, file, protocol=None, *, fix_imports=True, buffer_callback=None)	modelled	pickle-dump-fn	
-Lib/pickle.py	1896	1902	_dumps	_dumps(obj, protocol=None, *, fix_imports=True, buffer_callback=None)	todo		review: pyDumps takes an Int protocol only (None and non-int protocols, fix_imports and buffer_callback are not modelled); and DumpsTwinsNarrow is false on 3.15.2: a list nested 400 deep pickles in C and raises RecursionError in pickle._dumps at protocols 0, 2 and 5 (probe), since neither save mirror has a recursion bound. progress: protocol objects, buffer_callback and the frame budget are mirrored (pyDumpsA); still todo: fix_imports=False.
+Lib/pickle.py	1896	1902	_dumps	_dumps(obj, protocol=None, *, fix_imports=True, buffer_callback=None)	modelled	pickle-dumps-fn,pickle-dumps-twins,pickle-dumps-twins-long	
 Lib/pickle.py	1904	1907	_load	_load(file, *, fix_imports=True, encoding='ASCII', errors='strict', buffers=None)	modelled	pickle-unpickler-init	
 Lib/pickle.py	1909	1915	_loads	_loads(s, /, *, fix_imports=True, encoding='ASCII', errors='strict', buffers=None)	modelled	pickle-loads-twins-accept,pickle-loads-twins-exact,pickle-unpickler-init	
-Lib/pickle.py	1935	1951	_main	_main(args=None)	modelled	pickle-main	
+Lib/pickle.py	1935	1951	_main	_main(args=None)	todo		review: MEnv.parse is a free action standing for parse_args of the parser _main builds, so ArgumentParser(description=...) and add_argument('pickle_file', nargs='+', help=...) are not mirrored: a _main with nargs='*' passes MainSpec; make parse take the parser configuration and pin it.
