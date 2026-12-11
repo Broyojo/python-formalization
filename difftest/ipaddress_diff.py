@@ -331,7 +331,131 @@ def run_flags(c):
     return [getattr(n, k) for k in names]
 
 
+# The factories ip_address / ip_network / ip_interface over every argument shape.
+class _StrObj:
+    def __init__(self, s):
+        self.s = s
+
+    def __str__(self):
+        return self.s
+
+
+class _ErrObj:
+    def __init__(self, cls, msg):
+        self.cls, self.msg = cls, msg
+
+    def __str__(self):
+        raise self.cls(self.msg)
+
+
+EXC_CLASSES = {"ValueError": ValueError, "TypeError": TypeError, "RuntimeError": RuntimeError,
+               "AddressValueError": ipaddress.AddressValueError,
+               "NetmaskValueError": ipaddress.NetmaskValueError}
+
+
+def _v4t(rng):
+    x = gen_v4(rng)
+    if x[0] == "str" and isinstance(x[1], str):
+        return x[1]
+    return str(ipaddress.IPv4Address(edge_addr(rng, 32)))
+
+
+def gen_factory_text(rng):
+    k = rng.random()
+    if k < 0.3:
+        return _v4t(rng)
+    if k < 0.55:
+        return gen_v6(rng)
+    if k < 0.65:
+        return gen_v6_spelling(rng)
+    a = rng.choice([_v4t(rng), gen_v6(rng), str(ipaddress.IPv4Address(edge_addr(rng, 32))),
+                    str(ipaddress.IPv6Address(edge_addr(rng, 128)))])
+    bits = 32 if "." in a and ":" not in a else 128
+    m = gen_mask_arg(rng, bits)
+    tail = m[1] if m[0] == "str" else str(rng.randint(0, 130))
+    return rng.choice([a + "/" + tail, a + "/" + tail + "/" + tail, "/" + tail, a + "/", a])
+
+
+def gen_aobj(rng):
+    k = rng.random()
+    if k < 0.55:
+        return ["str", gen_factory_text(rng)]
+    if k < 0.75:
+        if rng.random() < 0.15:
+            return ["int", gen_big(rng)]
+        return ["int", rng.choice([-1, 0, 1, 2**32 - 1, 2**32, 2**128 - 1, 2**128, -(2**200),
+                                   rng.randrange(2**32), rng.randrange(2**128)])]
+    if k < 0.88:
+        n = rng.choice([4, 4, 16, 16, 0, 1, 3, 5, 15, 17])
+        return ["bytes", [rng.choice([0, 255, rng.randrange(256)]) for _ in range(n)]]
+    if k < 0.96:
+        return ["obj", gen_factory_text(rng)]
+    cls = rng.choice(sorted(EXC_CLASSES))
+    return ["objerr", cls, "boom"]
+
+
+def gen_factory(rng):
+    kind = rng.choice(["address", "network", "interface"])
+    if kind == "address":
+        arg = ["one", gen_aobj(rng)]
+    else:
+        k = rng.random()
+        if k < 0.6:
+            arg = ["one", gen_aobj(rng)]
+        elif k < 0.7:
+            arg = ["tuple1", gen_aobj(rng)]
+        elif k < 0.95:
+            a = gen_aobj(rng)
+            arg = ["tuple2", a, gen_mask_arg(rng, rng.choice([32, 128]))]
+        else:
+            arg = rng.choice([["tuple0"], ["tupleMany", rng.choice([3, 4])]])
+    c = {"mod": "ipaddress", "fn": "factory", "bits": 32, "kind": kind, "arg": arg}
+    if kind == "network":
+        c["strict"] = rng.random() < 0.5
+    return c
+
+
+def make_aobj(x):
+    if x[0] == "obj":
+        return _StrObj(x[1])
+    if x[0] == "objerr":
+        return _ErrObj(EXC_CLASSES[x[1]], x[2])
+    return make_arg(x)
+
+
+def run_factory(c):
+    for cls in (ipaddress.IPv4Network, ipaddress.IPv6Network):
+        cls._netmask_cache.clear()
+    try:
+        a = c["arg"]
+        if a[0] == "one":
+            arg = make_aobj(a[1])
+        elif a[0] == "tuple0":
+            arg = ()
+        elif a[0] == "tuple1":
+            arg = (make_aobj(a[1]),)
+        elif a[0] == "tuple2":
+            arg = (make_aobj(a[1]), make_mask_arg(a[2]))
+        else:
+            arg = tuple(range(a[1]))
+        kind = c["kind"]
+        if kind == "address":
+            r = ipaddress.ip_address(arg)
+            return [r.max_prefixlen, r._ip, getattr(r, "scope_id", None)]
+        if kind == "network":
+            r = ipaddress.ip_network(arg, c["strict"])
+            na = r.network_address
+            return [r.max_prefixlen, na._ip, r.prefixlen, getattr(na, "scope_id", None)]
+        r = ipaddress.ip_interface(arg)
+        return [r.max_prefixlen, r._ip, getattr(r, "scope_id", None), r.network.prefixlen]
+    finally:
+        for cls in (ipaddress.IPv4Network, ipaddress.IPv6Network):
+            cls._netmask_cache.clear()
+
+
 def gen_case(rng):
+    if rng.random() < 0.15:
+        return gen_factory(rng)
     if rng.random() < 0.12:
         return gen_flags(rng)
     if rng.random() < 0.15:
@@ -607,6 +731,8 @@ def run_python(c):
     mk = lambda t: make_net(bits, t)
     try:
         fn = c["fn"]
+        if fn == "factory":
+            return {"ok": run_factory(c)}
         if fn in ("addr_flags", "net_flags"):
             return {"ok": run_flags(c)}
         if fn == "v6init":

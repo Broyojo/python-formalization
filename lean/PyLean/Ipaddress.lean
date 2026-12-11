@@ -15,6 +15,7 @@ import PyLean.Ipaddress.Parse6Errors
 import PyLean.Ipaddress.Compress6
 import PyLean.Ipaddress.Iface
 import PyLean.Ipaddress.SpecialNet
+import PyLean.Ipaddress.FactoryTop
 
 /-!
 `Lib/ipaddress.py`, CPython 3.15.2. The model covers the integer core of networks and their
@@ -494,7 +495,49 @@ def entries : List Entry := [
     statement := "For every valid IPv4 network, is_global is 'not both ends in 100.64.0.0/10 and not is_private', so is_private and is_global are never both True."
     source := "IPv4Network.is_global docstring, Lib/ipaddress.py:1555-1560; code :1561-1563", status := .proven
     prop := ``NetGlobal4Spec, thm := some ``netGlobal4Spec_proven
-    notes := "Difftest fn net_flags (networks around every table block, IPv4-mapped IPv6 networks, scoped ones)." }
+    notes := "Difftest fn net_flags (networks around every table block, IPv4-mapped IPv6 networks, scoped ones)." },
+  { id := "ipaddress-split-optional-netmask", pyFile := "Lib/ipaddress.py"
+    pyFns := ["_split_optional_netmask"]
+    statement := "For every text: no '/' gives one part, one '/' splits it in two, two or more raise AddressValueError (for a str with message \"Only one '/' permitted in \" + repr)."
+    source := "Lib/ipaddress.py:153-158", status := .proven
+    prop := ``SplitOptionalNetmaskSpec, thm := some ``splitOptionalNetmaskSpec_proven
+    notes := "Difftest fn factory (ip_address/ip_network/ip_interface over int, bytes, str, objects whose __str__ returns or raises, (addr,), (addr, mask), (), long tuples)." },
+  { id := "ipaddress-split-addr-prefix", pyFile := "Lib/ipaddress.py"
+    pyFns := ["_IPAddressBase._split_addr_prefix", "_split_optional_netmask"]
+    statement := "For every argument, with the callers' unpacking: int and bytes get mask max_prefixlen; a str or other object (via str(), whose exception propagates) splits on '/'; (addr,) gets max_prefixlen, (addr, mask) is kept, () raises IndexError and longer tuples ValueError."
+    source := "Lib/ipaddress.py:525-547 and the callers' `addr, mask =` at :1416, :1534, :2210, :2329", status := .proven
+    prop := ``SplitAddrPrefixSpec, thm := some ``splitAddrPrefixSpec_proven
+    notes := "Objects are modelled by the result of their str() (deterministic __str__). Difftest fn factory (ip_address/ip_network/ip_interface over int, bytes, str, objects whose __str__ returns or raises, (addr,), (addr, mask), (), long tuples)." },
+  { id := "ipaddress-network-init", pyFile := "Lib/ipaddress.py"
+    pyFns := ["IPv4Network.__init__", "IPv6Network.__init__", "_IPAddressBase._split_addr_prefix"]
+    statement := "For every argument and strict, with any netmask cache _make_netmask filled and bytes below 256: split, address and mask errors propagate in that order; the default mask gives the address as a /max_prefixlen network with its scope id; with host bits strict=True raises ValueError('... has host bits set') and strict=False masks them and drops the scope id; every network built is valid."
+    source := "Lib/ipaddress.py:1534-1544 (IPv4Network.__init__ :1499-1549), :2329-2339 (IPv6Network.__init__ :2298-2344)", status := .proven
+    prop := ``NetInitSpec, thm := some ``netInitSpec_proven
+    notes := "The hosts assignment at :1546-1549 / :2341-2344 is modelled by hostsList (Hosts.lean). The host-bits message embeds str(self) and is compared by class. Difftest fn factory (ip_address/ip_network/ip_interface over int, bytes, str, objects whose __str__ returns or raises, (addr,), (addr, mask), (), long tuples)." },
+  { id := "ipaddress-interface-init", pyFile := "Lib/ipaddress.py"
+    pyFns := ["IPv4Interface.__init__", "IPv6Interface.__init__"]
+    statement := "For every argument, with any netmask cache _make_netmask filled: the interface is split, then the address, then the mask, each error propagating; the inner IPvXNetwork((addr, mask), strict=False) never fails afterwards, and the interface keeps the address, its scope id and a prefix length at most max_prefixlen."
+    source := "Lib/ipaddress.py:1415-1421, :2209-2215", status := .proven
+    prop := ``IfaceInitSpec, thm := some ``ifaceInitSpec_proven
+    notes := "netmask/hostmask are cached properties of the network modelled elsewhere. Difftest fn factory (ip_address/ip_network/ip_interface over int, bytes, str, objects whose __str__ returns or raises, (addr,), (addr, mask), (), long tuples)." },
+  { id := "ipaddress-ip-address", pyFile := "Lib/ipaddress.py"
+    pyFns := ["ip_address"]
+    statement := "For every int, str and bytes and every object whose str() raises: ints below 2**32 are IPv4, below 2**128 IPv6, else ValueError naming the int (or the digit-limit ValueError past 4300 digits); a str is IPv4 if IPv4Address reads it, else IPv6 if IPv6Address does, else '<repr> does not appear to be an IPv4 or IPv6 address' with no other exception escaping; bytes of length 4/16 are IPv4/IPv6; a str() exception propagates unless it is an AddressValueError or NetmaskValueError."
+    source := "Lib/ipaddress.py:25-51", status := .proven
+    prop := ``IpAddressSpec, thm := some ``ipAddressSpec_proven
+    notes := "Difftest fn factory (ip_address/ip_network/ip_interface over int, bytes, str, objects whose __str__ returns or raises, (addr,), (addr, mask), (), long tuples)." },
+  { id := "ipaddress-ip-network", pyFile := "Lib/ipaddress.py"
+    pyFns := ["ip_network"]
+    statement := "For every str and strict, ip_network returns a valid IPv4 or IPv6 network or raises exactly ValueError; for every argument, an IPv4Network result is returned and a ValueError from IPv4Network propagates without trying IPv6; an int gives the /32 or /128 network or the same ValueErrors as ip_address with 'network'."
+    source := "Lib/ipaddress.py:54-80", status := .proven
+    prop := ``IpNetworkSpec, thm := some ``ipNetworkSpec_proven
+    notes := "Difftest fn factory (ip_address/ip_network/ip_interface over int, bytes, str, objects whose __str__ returns or raises, (addr,), (addr, mask), (), long tuples)." },
+  { id := "ipaddress-ip-interface", pyFile := "Lib/ipaddress.py"
+    pyFns := ["ip_interface"]
+    statement := "An int gives the /32 or /128 interface or the ip_address ValueErrors with 'interface'; an IPv4Interface result is returned whatever the argument; every interface returned is IPv4 or IPv6 with an address below 2**max_prefixlen and prefix length at most max_prefixlen."
+    source := "Lib/ipaddress.py:83-114", status := .proven
+    prop := ``IpInterfaceSpec, thm := some ``ipInterfaceSpec_proven
+    notes := "Difftest fn factory (ip_address/ip_network/ip_interface over int, bytes, str, objects whose __str__ returns or raises, (addr,), (addr, mask), (), long tuples)." }
 ]
 
 end PyLean.Ipaddress

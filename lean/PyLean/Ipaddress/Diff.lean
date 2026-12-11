@@ -7,6 +7,7 @@ import PyLean.Ipaddress.Mask4
 import PyLean.Ipaddress.Parse6
 import PyLean.Ipaddress.Parse6Errors
 import PyLean.Ipaddress.Special
+import PyLean.Ipaddress.Factory
 
 /-! Differential-testing handler for `ipaddress`. A network is `[addr, prefixlen, scope]`, the scope
 id of its network address a string or `null` (and may be left out on input). -/
@@ -62,6 +63,50 @@ def getOperand (j : Json) : Except String Operand := do
   | "net" => return .net (← getNet j (← getNat j "bits") "net")
   | _ => return .other (← getStr j "ty")
 
+/-- A `_make_netmask` argument: `["int", n]`, `["str", s]`, `["bytes", [b, ...]]`, `["num", n, ty]`
+(a number equal to the int n), `["other", ty]`, `["unhashable", key, ty, cls, msg]`. -/
+def getMaskArg (arg : Json) : Except String MaskArg := do
+  match ← (← arg.getArrVal? 0).getStr? with
+    | "int" => pure (MaskArg.int (← getBigInt (← arg.getArrVal? 1)))
+    | "bytes" => pure (MaskArg.bytes ((← (← arg.getArrVal? 1).getArr?).toList.filterMap
+        (fun x => x.getNat?.toOption)))
+    | "num" => pure (MaskArg.numEq (← (← arg.getArrVal? 1).getInt?) (← (← arg.getArrVal? 2).getStr?))
+    | "other" => pure (MaskArg.other (← (← arg.getArrVal? 1).getStr?))
+    | "unhashable" => do
+      -- `["unhashable", key, %T name, exception class, str(exception)]`: an exact `TypeError` is
+      -- `.typeError`, any other class (a `TypeError` subclass included) is `.named`.
+      let cls ← (← arg.getArrVal? 3).getStr?
+      let m ← (← arg.getArrVal? 4).getStr?
+      pure (MaskArg.unhashable (← (← arg.getArrVal? 2).getStr?)
+        (if cls = "TypeError" then .typeError m else .named cls m))
+    | _ => pure (MaskArg.str (← (← arg.getArrVal? 1).getStr?).toList)
+
+/-- An exception class and message as raised by Python code. -/
+def mkExc (cls m : String) : PyExc :=
+  if cls = "ValueError" then .valueError m else if cls = "TypeError" then .typeError m else .named cls m
+
+/-- A factory's address object: `["int", n]`, `["bytes", [b, ...]]`, `["str", s]`, `["obj", s]` (an
+object whose `__str__` returns `s`) or `["objerr", cls, msg]` (whose `__str__` raises). -/
+def getAObj (x : Json) : Except String AObj := do
+  match ← (← x.getArrVal? 0).getStr? with
+  | "int" => return .int (← getBigInt (← x.getArrVal? 1))
+  | "bytes" => return .bytes ((← (← x.getArrVal? 1).getArr?).toList.filterMap (fun x => x.getNat?.toOption))
+  | "obj" => return .obj (.ok (← (← x.getArrVal? 1).getStr?).toList)
+  | "objerr" => return .obj (.error (mkExc (← (← x.getArrVal? 1).getStr?) (← (← x.getArrVal? 2).getStr?)))
+  | _ => return .str (← (← x.getArrVal? 1).getStr?).toList
+
+/-- `["one", a]`, `["tuple0"]`, `["tuple1", a]`, `["tuple2", a, mask]` or `["tupleMany", n]`. -/
+def getNArg (x : Json) : Except String NArg := do
+  match ← (← x.getArrVal? 0).getStr? with
+  | "tuple0" => return .tuple0
+  | "tuple1" => return .tuple1 (← getAObj (← x.getArrVal? 1))
+  | "tuple2" => return .tuple2 (← getAObj (← x.getArrVal? 1)) (← getMaskArg (← x.getArrVal? 2))
+  | "tupleMany" => return .tupleMany (← (← x.getArrVal? 1).getNat?)
+  | _ => return .one (← getAObj (← x.getArrVal? 1))
+
+def encSc (sc : Option (List Char)) : Json :=
+  match sc with | some x => toJson (String.ofList x) | none => Json.null
+
 def run (fn : String) (j : Json) : Except String Json := do
   let bits ← (← j.getObjVal? "bits").getNat?
   match fn with
@@ -74,6 +119,21 @@ def run (fn : String) (j : Json) : Except String Json := do
     let scope := (getStr j "scope").toOption.map String.toList
     return encPy (fun cs => toJson (String.ofList cs))
       (explode kind (← getNat j "ip") (← getNat j "prefixlen") scope)
+  | "factory" =>
+    -- `ip_address`, `ip_network(arg, strict)` or `ip_interface` with empty netmask caches
+    let a ← getNArg (← j.getObjVal? "arg")
+    match ← getStr j "kind" with
+    | "address" =>
+      match a with
+      | .one o => return encPy (fun (b, ip, sc) => Json.arr #[toJson b, toJson ip, encSc sc]) (ipAddress o)
+      | _ => throw "address takes one object"
+    | "network" =>
+      let strict := (j.getObjVal? "strict").toOption.bind (fun x => x.getBool?.toOption) |>.getD true
+      return encPy (fun (n : Net) => Json.arr #[toJson n.bits, toJson n.addr, toJson n.prefixlen, encScope n.scope])
+        (ipNetwork [] [] a strict)
+    | _ =>
+      return encPy (fun (b, ip, sc, p) => Json.arr #[toJson b, toJson ip, encSc sc, toJson p])
+        (ipInterface [] [] a)
   | "addr_flags" =>
     -- [is_reserved, is_private, is_global, is_multicast, is_unspecified, is_loopback,
     -- is_link_local] and, for IPv6, is_site_local
@@ -162,21 +222,7 @@ def run (fn : String) (j : Json) : Except String Json := do
     -- `"arg"`: `["int", n]`, `["str", s]`, `["bytes", [b, ...]]`, `["num", n, ty]` (a number equal
     -- to the int n), `["other", ty]`, `["unhashable", key, ty, cls, msg]`; `"cache"`: the ints `_make_netmask` was
     -- called with first, in order, after the class cache was cleared.
-    let arg ← j.getObjVal? "arg"
-    let a ← match ← (← arg.getArrVal? 0).getStr? with
-      | "int" => pure (MaskArg.int (← getBigInt (← arg.getArrVal? 1)))
-      | "bytes" => pure (MaskArg.bytes ((← (← arg.getArrVal? 1).getArr?).toList.filterMap
-          (fun x => x.getNat?.toOption)))
-      | "num" => pure (MaskArg.numEq (← (← arg.getArrVal? 1).getInt?) (← (← arg.getArrVal? 2).getStr?))
-      | "other" => pure (MaskArg.other (← (← arg.getArrVal? 1).getStr?))
-      | "unhashable" => do
-        -- `["unhashable", key, %T name, exception class, str(exception)]`: an exact `TypeError` is
-        -- `.typeError`, any other class (a `TypeError` subclass included) is `.named`.
-        let cls ← (← arg.getArrVal? 3).getStr?
-        let m ← (← arg.getArrVal? 4).getStr?
-        pure (MaskArg.unhashable (← (← arg.getArrVal? 2).getStr?)
-          (if cls = "TypeError" then .typeError m else .named cls m))
-      | _ => pure (MaskArg.str (← (← arg.getArrVal? 1).getStr?).toList)
+    let a ← getMaskArg (← j.getObjVal? "arg")
     let pre : List Int ← match j.getObjVal? "cache" with
       | .ok v => do
         let arr ← v.getArr?
