@@ -5,12 +5,12 @@ Lib/ipaddress.py	83	114	ip_interface	ip_interface(address)	modelled	ipaddress-ip
 Lib/ipaddress.py	117	134	v4_int_to_packed	v4_int_to_packed(address)	modelled	ipaddress-int-to-packed	
 Lib/ipaddress.py	137	150	v6_int_to_packed	v6_int_to_packed(address)	modelled	ipaddress-int-to-packed	
 Lib/ipaddress.py	153	158	_split_optional_netmask	_split_optional_netmask(address)	modelled	ipaddress-split-addr-prefix,ipaddress-split-optional-netmask	
-Lib/ipaddress.py	161	178	_find_address_range	_find_address_range(addresses)	todo		
-Lib/ipaddress.py	181	194	_count_righthand_zero_bits	_count_righthand_zero_bits(number, bits)	modelled	ipaddress-crzb-exact,ipaddress-prefix-from-ip-int,ipaddress-summarize-exact-cover	
+Lib/ipaddress.py	161	178	_find_address_range	_find_address_range(addresses)	modelled	ipaddress-collapse-scoped-ifaces,ipaddress-find-address-range	
+Lib/ipaddress.py	181	194	_count_righthand_zero_bits	_count_righthand_zero_bits(number, bits)	modelled	ipaddress-crzb-exact,ipaddress-prefix-from-ip-int	
 Lib/ipaddress.py	197	249	summarize_address_range	summarize_address_range(first, last)	todo		review: The interface operands are now in Operand and summarizeOp mirrors :223-249 for them, but SummarizeInterfaces states only same-version pairs and SummarizeRejects' version clause only two addresses, so a summarizeOp returning .ok [] (or ValueError) for an interface paired with an operand of the other version, e.g. (IPv4Interface('10.0.0.1/24'), IPv6Address('::1')), where :226-228 raise TypeError('... are not of the same version'), passes every theorem.
-Lib/ipaddress.py	252	298	_collapse_addresses_internal	_collapse_addresses_internal(addresses)	todo		
-Lib/ipaddress.py	301	352	collapse_addresses	collapse_addresses(addresses)	todo		
-Lib/ipaddress.py	355	377	get_mixed_type_key	get_mixed_type_key(obj)	todo		
+Lib/ipaddress.py	252	298	_collapse_addresses_internal	_collapse_addresses_internal(addresses)	modelled	ipaddress-collapse-scoped-merge	
+Lib/ipaddress.py	301	352	collapse_addresses	collapse_addresses(addresses)	modelled	ipaddress-collapse-scoped-ifaces,ipaddress-collapse-scoped-merge	
+Lib/ipaddress.py	355	377	get_mixed_type_key	get_mixed_type_key(obj)	modelled	ipaddress-mixed-type-key	
 Lib/ipaddress.py	387	389	_IPAddressBase.exploded	exploded(self)	modelled	ipaddress-exploded-compressed	
 Lib/ipaddress.py	392	394	_IPAddressBase.compressed	compressed(self)	modelled	ipaddress-exploded-compressed	
 Lib/ipaddress.py	397	405	_IPAddressBase.reverse_pointer	reverse_pointer(self)	modelled	ipaddress-reverse-pointer,ipaddress-v4-reverse-pointer	
@@ -31,9 +31,9 @@ Lib/ipaddress.py	593	596	_BaseAddress.__sub__	__sub__(self, other)	modelled	ipad
 Lib/ipaddress.py	598	599	_BaseAddress.__repr__	__repr__(self)	modelled	ipaddress-repr	
 Lib/ipaddress.py	601	602	_BaseAddress.__str__	__str__(self)	modelled	ipaddress-v4-text-canonical,ipaddress-v4-text-roundtrip	
 Lib/ipaddress.py	604	605	_BaseAddress.__hash__	__hash__(self)	modelled	ipaddress-hash	
-Lib/ipaddress.py	607	608	_BaseAddress._get_address_key	_get_address_key(self)	todo		
+Lib/ipaddress.py	607	608	_BaseAddress._get_address_key	_get_address_key(self)	modelled	ipaddress-mixed-type-key	
 Lib/ipaddress.py	610	611	_BaseAddress.__reduce__	__reduce__(self)	modelled	ipaddress-reduce	
-Lib/ipaddress.py	613	660	_BaseAddress.__format__	__format__(self, fmt)	todo		candidates:coll-userstring-format-spec
+Lib/ipaddress.py	613	660	_BaseAddress.__format__	__format__(self, fmt)	modelled	ipaddress-format	candidates:coll-userstring-format-spec
 Lib/ipaddress.py	671	672	_BaseNetwork.__repr__	__repr__(self)	modelled	ipaddress-repr	
 Lib/ipaddress.py	674	675	_BaseNetwork.__str__	__str__(self)	modelled	ipaddress-net-text	
 Lib/ipaddress.py	677	687	_BaseNetwork.hosts	hosts(self)	modelled	ipaddress-hosts-doc	
@@ -50,11 +50,11 @@ Lib/ipaddress.py	760	761	_BaseNetwork.with_prefixlen	with_prefixlen(self)	modell
 Lib/ipaddress.py	764	765	_BaseNetwork.with_netmask	with_netmask(self)	modelled	ipaddress-net-text	
 Lib/ipaddress.py	768	769	_BaseNetwork.with_hostmask	with_hostmask(self)	modelled	ipaddress-net-text	
 Lib/ipaddress.py	772	774	_BaseNetwork.num_addresses	num_addresses(self)	modelled	ipaddress-hosts-doc	
-Lib/ipaddress.py	777	782	_BaseNetwork._address_class	_address_class(self)	todo		
+Lib/ipaddress.py	777	782	_BaseNetwork._address_class	_address_class(self)	modelled	ipaddress-address-class	
 Lib/ipaddress.py	785	786	_BaseNetwork.prefixlen	prefixlen(self)	excluded		trivial: the body returns one field (self._prefixlen) with no branch.
 Lib/ipaddress.py	788	861	_BaseNetwork.address_exclude	address_exclude(self, other)	modelled	ipaddress-address-exclude-partition,ipaddress-address-exclude-scoped,ipaddress-address-exclude-total	
 Lib/ipaddress.py	863	909	_BaseNetwork.compare_networks	compare_networks(self, other)	modelled	ipaddress-net-compare	
-Lib/ipaddress.py	911	919	_BaseNetwork._get_networks_key	_get_networks_key(self)	todo		
+Lib/ipaddress.py	911	919	_BaseNetwork._get_networks_key	_get_networks_key(self)	modelled	ipaddress-mixed-type-key	
 Lib/ipaddress.py	921	972	_BaseNetwork.subnets	subnets(self, prefixlen_diff=1, new_prefix=None)	modelled	ipaddress-address-exclude-partition,ipaddress-address-exclude-scoped,ipaddress-address-exclude-total,ipaddress-subnets-args,ipaddress-subnets-partition,ipaddress-subnets-validation	
 Lib/ipaddress.py	974	1013	_BaseNetwork.supernet	supernet(self, prefixlen_diff=1, new_prefix=None)	modelled	ipaddress-supernet-args,ipaddress-supernet-contains,ipaddress-supernet-validation	
 Lib/ipaddress.py	1016	1025	_BaseNetwork.is_multicast	is_multicast(self)	modelled	ipaddress-net-is-multicast	

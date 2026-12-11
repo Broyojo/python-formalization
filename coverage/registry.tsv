@@ -8,9 +8,7 @@ ipaddress-overlaps-share	proven	Lib/ipaddress.py	_BaseNetwork.overlaps,_BaseNetw
 ipaddress-subnet-of-mem	proven	Lib/ipaddress.py	_BaseNetwork.subnet_of,_BaseNetwork._is_subnet_of
 ipaddress-supernet-of-mem	proven	Lib/ipaddress.py	_BaseNetwork.supernet_of,_BaseNetwork._is_subnet_of
 ipaddress-subnet-of-scope-blind	refuted	Lib/ipaddress.py	_BaseNetwork.subnet_of,_BaseNetwork._is_subnet_of
-ipaddress-summarize-exact-cover	proven	Lib/ipaddress.py	summarize_address_range,_count_righthand_zero_bits
-ipaddress-summarize-rejects	proven	Lib/ipaddress.py	summarize_address_range
-ipaddress-summarize-interfaces	proven	Lib/ipaddress.py	summarize_address_range
+ipaddress-summarize-generator	proven	Lib/ipaddress.py	summarize_address_range,_count_righthand_zero_bits
 ipaddress-summarize-scope-blind	refuted	Lib/ipaddress.py	summarize_address_range
 ipaddress-crzb-exact	proven	Lib/ipaddress.py	_count_righthand_zero_bits
 ipaddress-subnets-partition	proven	Lib/ipaddress.py	_BaseNetwork.subnets
@@ -104,6 +102,13 @@ ipaddress-ipv6-mapped-total	refuted	Lib/ipaddress.py	IPv4Address.ipv6_mapped
 ipaddress-module-getattr	proven	Lib/ipaddress.py	__getattr__
 ipaddress-net-compare	proven	Lib/ipaddress.py	_BaseNetwork.compare_networks,_BaseNetwork.__lt__,_BaseNetwork.__eq__
 ipaddress-addr-compare	proven	Lib/ipaddress.py	_BaseAddress.__eq__,_BaseAddress.__lt__,IPv6Address.__eq__
+ipaddress-format	proven	Lib/ipaddress.py	_BaseAddress.__format__
+ipaddress-mixed-type-key	proven	Lib/ipaddress.py	get_mixed_type_key,_BaseAddress._get_address_key,_BaseNetwork._get_networks_key
+ipaddress-address-class	proven	Lib/ipaddress.py	_BaseNetwork._address_class
+ipaddress-find-address-range	proven	Lib/ipaddress.py	_find_address_range
+ipaddress-collapse-cover	open	Lib/ipaddress.py	
+ipaddress-collapse-scoped-merge	refuted	Lib/ipaddress.py	collapse_addresses,_collapse_addresses_internal
+ipaddress-collapse-scoped-ifaces	refuted	Lib/ipaddress.py	collapse_addresses,_find_address_range
 importsys-resolve-name-twins	proven	Lib/importlib/_bootstrap.py	_resolve_name,resolve_name
 importsys-import-twins-except-tail	proven	Lib/importlib/_bootstrap.py	__import__,_calc___package__,_sanity_check,_resolve_name,_gcd_import,builtin___import___impl,PyImport_ImportModuleLevelObject,resolve_name,_PyImport_GetAbsName,import_get_module
 importsys-import-twins	refuted	Python/import.c	_calc___package__,resolve_name,PyImport_ImportModuleLevelObject
