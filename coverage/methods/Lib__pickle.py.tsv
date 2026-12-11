@@ -12,7 +12,7 @@ Lib/pickle.py	284	295	_Unframer.read	read(self, n)	modelled	pickle-reader-twins,
 Lib/pickle.py	297	308	_Unframer.readline	readline(self)	modelled	pickle-reader-twins,pickle-unframer-readline	
 Lib/pickle.py	310	317	_Unframer._chunked_file_read	_chunked_file_read(self, size)	modelled	pickle-frame-read,pickle-unframer-chunked	
 Lib/pickle.py	319	326	_Unframer.load_frame	load_frame(self, frame_size)	modelled	pickle-frame-read,pickle-frame-twins,pickle-unframer-load-frame	
-Lib/pickle.py	331	334	_getattribute	_getattribute(obj, dotted_path)	todo		
+Lib/pickle.py	331	334	_getattribute	_getattribute(obj, dotted_path)	modelled	pickle-find-class	
 Lib/pickle.py	336	370	whichmodule	whichmodule(obj, name)	todo		
 Lib/pickle.py	372	400	encode_long	encode_long(x)	modelled	pickle-decode-encode-long,pickle-encode-long-shortest	
 Lib/pickle.py	402	420	decode_long	decode_long(data)	modelled	pickle-decode-encode-long,pickle-encode-long-shortest	
@@ -48,7 +48,7 @@ Lib/pickle.py	1164	1227	_Pickler.save_global	save_global(self, obj, name=None)	t
 Lib/pickle.py	1229	1253	_Pickler._save_toplevel_by_name	_save_toplevel_by_name(self, module_name, name)	todo		
 Lib/pickle.py	1255	1262	_Pickler.save_type	save_type(self, obj)	todo		
 Lib/pickle.py	1272	1318	_Unpickler.__init__	__init__(self, file, *, fix_imports=True, encoding='ASCII', errors='strict', buffers=None)	todo		
-Lib/pickle.py	1320	1348	_Unpickler.load	load(self)	todo		
+Lib/pickle.py	1320	1348	_Unpickler.load	load(self)	modelled	pickle-load-loop	
 Lib/pickle.py	1351	1355	_Unpickler.pop_mark	pop_mark(self)	modelled	pickle-load-stack-twins	
 Lib/pickle.py	1357	1358	_Unpickler.persistent_load	persistent_load(self, pid)	modelled	pickle-load-binpersid,pickle-load-persid	
 Lib/pickle.py	1362	1366	_Unpickler.load_proto	load_proto(self)	modelled	pickle-load-const-twins	
@@ -65,9 +65,9 @@ Lib/pickle.py	1421	1422	_Unpickler.load_binint2	load_binint2(self)	modelled	pick
 Lib/pickle.py	1425	1429	_Unpickler.load_long	load_long(self)	modelled	pickle-long-line-twins-no-nul,pickle-text-int-roundtrip	
 Lib/pickle.py	1432	1435	_Unpickler.load_long1	load_long1(self)	modelled	pickle-load-binint-twins	
 Lib/pickle.py	1438	1444	_Unpickler.load_long4	load_long4(self)	modelled	pickle-load-binint-twins	
-Lib/pickle.py	1447	1448	_Unpickler.load_float	load_float(self)	todo		
+Lib/pickle.py	1447	1448	_Unpickler.load_float	load_float(self)	modelled	pickle-load-float	
 Lib/pickle.py	1451	1452	_Unpickler.load_binfloat	load_binfloat(self)	modelled	pickle-load-binfloat	
-Lib/pickle.py	1455	1462	_Unpickler._decode_string	_decode_string(self, value)	todo		
+Lib/pickle.py	1455	1462	_Unpickler._decode_string	_decode_string(self, value)	modelled	pickle-load-binstring-codec,pickle-load-short-binstring-codec,pickle-load-string-codec	
 Lib/pickle.py	1464	1471	_Unpickler.load_string	load_string(self)	modelled	pickle-load-text-twins	
 Lib/pickle.py	1474	1480	_Unpickler.load_binstring	load_binstring(self)	modelled	pickle-load-text-twins	
 Lib/pickle.py	1483	1488	_Unpickler.load_binbytes	load_binbytes(self)	modelled	pickle-load-binbytes-user-file	
@@ -75,8 +75,8 @@ Lib/pickle.py	1491	1492	_Unpickler.load_unicode	load_unicode(self)	modelled	pick
 Lib/pickle.py	1495	1500	_Unpickler.load_binunicode	load_binunicode(self)	modelled	pickle-load-text-twins	
 Lib/pickle.py	1503	1508	_Unpickler.load_binunicode8	load_binunicode8(self)	modelled	pickle-load-text-twins	
 Lib/pickle.py	1511	1516	_Unpickler.load_binbytes8	load_binbytes8(self)	modelled	pickle-load-binbytes8-user-file	
-Lib/pickle.py	1519	1531	_Unpickler.load_bytearray8	load_bytearray8(self)	todo		
-Lib/pickle.py	1534	1542	_Unpickler.load_next_buffer	load_next_buffer(self)	todo		
+Lib/pickle.py	1519	1531	_Unpickler.load_bytearray8	load_bytearray8(self)	modelled	pickle-load-bytearray8	
+Lib/pickle.py	1534	1542	_Unpickler.load_next_buffer	load_next_buffer(self)	modelled	pickle-load-next-buffer	
 Lib/pickle.py	1545	1549	_Unpickler.load_readonly_buffer	load_readonly_buffer(self)	todo		
 Lib/pickle.py	1552	1555	_Unpickler.load_short_binstring	load_short_binstring(self)	modelled	pickle-load-text-twins	
 Lib/pickle.py	1558	1560	_Unpickler.load_short_binbytes	load_short_binbytes(self)	modelled	pickle-load-short-binbytes-user-file	
@@ -92,18 +92,18 @@ Lib/pickle.py	1597	1598	_Unpickler.load_empty_set	load_empty_set(self)	modelled	
 Lib/pickle.py	1601	1603	_Unpickler.load_frozenset	load_frozenset(self)	modelled	pickle-load-stack-twins	
 Lib/pickle.py	1606	1608	_Unpickler.load_list	load_list(self)	modelled	pickle-load-stack-twins	
 Lib/pickle.py	1611	1615	_Unpickler.load_dict	load_dict(self)	modelled	pickle-load-fill-twins	
-Lib/pickle.py	1623	1633	_Unpickler._instantiate	_instantiate(self, klass, args)	todo		
-Lib/pickle.py	1635	1639	_Unpickler.load_inst	load_inst(self)	todo		
-Lib/pickle.py	1642	1646	_Unpickler.load_obj	load_obj(self)	todo		
+Lib/pickle.py	1623	1633	_Unpickler._instantiate	_instantiate(self, klass, args)	modelled	pickle-instantiate,pickle-instantiate-typeerror-twin	
+Lib/pickle.py	1635	1639	_Unpickler.load_inst	load_inst(self)	modelled	pickle-load-inst	
+Lib/pickle.py	1642	1646	_Unpickler.load_obj	load_obj(self)	modelled	pickle-load-obj	
 Lib/pickle.py	1649	1653	_Unpickler.load_newobj	load_newobj(self)	modelled	pickle-load-newobj	
 Lib/pickle.py	1656	1661	_Unpickler.load_newobj_ex	load_newobj_ex(self)	modelled	pickle-load-newobj-ex	
 Lib/pickle.py	1664	1668	_Unpickler.load_global	load_global(self)	modelled	pickle-load-global-empty-class,pickle-load-global-twins	review: pyLoadGlobal reads both lines before decoding, but :1665 decodes the module name before the second readline, which can raise 'pickle exhausted before end of frame' inside a frame; real Python then raises UnicodeDecodeError and the model UnpicklingError, and the C mirror shares the error so the twin does not see it.
 Lib/pickle.py	1671	1676	_Unpickler.load_stack_global	load_stack_global(self)	modelled	pickle-load-global-twins	
-Lib/pickle.py	1679	1681	_Unpickler.load_ext1	load_ext1(self)	todo		
-Lib/pickle.py	1684	1686	_Unpickler.load_ext2	load_ext2(self)	todo		
-Lib/pickle.py	1689	1691	_Unpickler.load_ext4	load_ext4(self)	todo		
-Lib/pickle.py	1694	1707	_Unpickler.get_extension	get_extension(self, code)	todo		
-Lib/pickle.py	1709	1726	_Unpickler.find_class	find_class(self, module, name)	todo		
+Lib/pickle.py	1679	1681	_Unpickler.load_ext1	load_ext1(self)	modelled	pickle-load-ext	
+Lib/pickle.py	1684	1686	_Unpickler.load_ext2	load_ext2(self)	modelled	pickle-load-ext	
+Lib/pickle.py	1689	1691	_Unpickler.load_ext4	load_ext4(self)	modelled	pickle-load-ext	
+Lib/pickle.py	1694	1707	_Unpickler.get_extension	get_extension(self, code)	modelled	pickle-get-extension	
+Lib/pickle.py	1709	1726	_Unpickler.find_class	find_class(self, module, name)	modelled	pickle-find-class	
 Lib/pickle.py	1728	1732	_Unpickler.load_reduce	load_reduce(self)	modelled	pickle-load-global-twins,pickle-load-reduce-callable	
 Lib/pickle.py	1735	1739	_Unpickler.load_pop	load_pop(self)	modelled	pickle-load-stack-twins	
 Lib/pickle.py	1742	1743	_Unpickler.load_pop_mark	load_pop_mark(self)	modelled	pickle-load-stack-twins	

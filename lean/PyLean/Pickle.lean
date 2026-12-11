@@ -682,6 +682,7 @@ def entries : List Entry := [
     statement := "As C's instantiate does (Modules/_pickle.c), when klass(*args) raises a TypeError, _instantiate raises that same TypeError."
     source := "twin of Modules/_pickle.c instantiate", status := .refuted
     prop := ``U.InstantiateTypeErrorTwin, thm := some ``U.instantiateTypeErrorTwin_refuted
+    bug := some "pickle-py-instantiate-typeerror-args"
     notes := "Counterexample: a class C whose constructor raises TypeError('boom') with one argument: pickle.py raises TypeError('in constructor for C: boom', <traceback>). Bug pickle-py-instantiate-typeerror-args, duplicate of python/cpython#154002 (fixed on main by gh-154003; present in 3.15.2)." },
   { id := "pickle-load-inst", pyFile := "Lib/pickle.py"
     pyFns := ["_Unpickler.load_inst"]
