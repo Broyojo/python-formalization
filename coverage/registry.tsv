@@ -94,6 +94,11 @@ ipaddress-hostmask	proven	Lib/ipaddress.py	_BaseNetwork.hostmask,IPv4Interface.h
 ipaddress-net-text	proven	Lib/ipaddress.py	_BaseNetwork.__str__,_BaseNetwork.with_prefixlen,_BaseNetwork.with_netmask,_BaseNetwork.with_hostmask
 ipaddress-iface-text	proven	Lib/ipaddress.py	IPv4Interface.__str__,IPv4Interface.with_prefixlen,IPv4Interface.with_netmask,IPv4Interface.with_hostmask,IPv6Interface.__str__,IPv6Interface.with_prefixlen,IPv6Interface.with_netmask,IPv6Interface.with_hostmask
 ipaddress-exploded-compressed	proven	Lib/ipaddress.py	_IPAddressBase.exploded,_IPAddressBase.compressed,_BaseV4._explode_shorthand_ip_string
+ipaddress-hash	proven	Lib/ipaddress.py	_BaseAddress.__hash__,IPv6Address.__hash__,_BaseNetwork.__hash__,IPv4Interface.__hash__,IPv6Interface.__hash__
+ipaddress-reduce	proven	Lib/ipaddress.py	_IPAddressBase.__reduce__,_BaseAddress.__reduce__,IPv6Address.__reduce__
+ipaddress-repr	proven	Lib/ipaddress.py	_BaseAddress.__repr__,_BaseNetwork.__repr__
+ipaddress-iface-ip	proven	Lib/ipaddress.py	IPv4Interface.ip,IPv6Interface.ip
+ipaddress-iface-loopback6	proven	Lib/ipaddress.py	IPv6Interface.is_loopback
 ipaddress-ipv6-mapped	proven	Lib/ipaddress.py	IPv4Address.ipv6_mapped
 ipaddress-ipv6-mapped-total	refuted	Lib/ipaddress.py	IPv4Address.ipv6_mapped
 ipaddress-module-getattr	proven	Lib/ipaddress.py	__getattr__
