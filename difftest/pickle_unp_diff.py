@@ -11,7 +11,9 @@ callback call. The file answers from a script: given bytes, request-relative zer
 (short, exact or long), or an exception (some a `UnicodeDecodeError` subclass); past the
 script, b''. The one callback (`persistent_load`, a `func(*args)`, `cls.__new__` or
 `list.append`) logs its arguments, may re-enter the unpickler (`load_mark`, `pop_mark`,
-`stack.pop()`), then returns an object or raises.
+`stack.pop()`, `self.stack = []`, `self.append = [].append`), then returns an object or
+raises. `self.append` may start bound to a list other than `self.stack` (`app`); the
+answer reports that list and whether it is `self.stack`.
 """
 
 import io
@@ -153,6 +155,10 @@ def callback(case, name, args):
         u.pop_mark()
     elif cb["pre"] == "pop":
         u.stack.pop()
+    elif cb["pre"] == "newstack":
+        u.stack = []
+    elif cb["pre"] == "newappend":
+        u.append = [].append
     if cb.get("ret") is not None:
         return dec(cb["ret"], case)
     raise make_exc(cb["exc"]["exc"], cb["exc"]["msg"])
@@ -177,6 +183,8 @@ def run_python(c):
     u.metastack = [[dec(v, case) for v in lv] for lv in c["meta"]]
     u.stack = [dec(v, case) for v in c["stack"]]
     u.append = u.stack.append
+    if c.get("app") is not None:
+        u.append = [dec(v, case) for v in c["app"]].append
     u.proto = 0
     u.memo = {}
     for k, v in c["memo"]:
@@ -219,6 +227,8 @@ def run_python(c):
         "memo": [[k, enc(v)] for k, v in u.memo.items()],
         "buf": bj(buf),
         "cblog": case["cblog"],
+        "app": [enc(v) for v in u.append.__self__],
+        "appst": u.append.__self__ is u.stack,
     }}
 
 
@@ -325,7 +335,9 @@ def gen_case(rng):
     memo = []
     for _ in range(r.randrange(4)):
         memo.append([r.choice([0, 1, 2, 3, 5, 7, 255, 256, -1, 10**20, 2**32 - 1]), value(r)])
-    cb = {"has": r.random() < 0.8, "pre": r.choice(["none", "none", "mark", "popmark", "pop"])}
+    cb = {"has": r.random() < 0.8,
+          "pre": r.choice(["none", "none", "mark", "popmark", "pop", "newstack", "newappend"])}
+    app = [value(r, True) for _ in range(r.randrange(3))] if r.random() < 0.15 else None
     if r.random() < 0.75:
         cb["ret"] = value(r)
     else:
@@ -336,7 +348,7 @@ def gen_case(rng):
     if op == "readinto" and r.random() < 0.3:
         buf = rbytes(r, n)
     return {"mod": "pickle", "fn": "unp", "op": op, "n": n, "file": file, "frame": frame,
-            "stack": stack, "meta": meta, "memo": memo, "cb": cb, "buf": buf}
+            "stack": stack, "meta": meta, "memo": memo, "cb": cb, "buf": buf, "app": app}
 
 
 if __name__ == "__main__":

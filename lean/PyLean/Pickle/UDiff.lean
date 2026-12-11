@@ -10,7 +10,9 @@ The case gives `op`, the frame (`null` or `{"data", "pos"}`), the stack and meta
 `load_frame` of the unframer), the file's answers in call order (`{"b": bytes}`,
 `{"z": d}` for `max(0, n + d)` zero bytes to `read(n)` (`b''` above 4 MiB) and `b''` to `readline()`,
 `{"exc": cls, "msg": m, "ude": bool}`; past the script, `b''`), and one callback
-(`cb`: `has`, the `pre` action `none`/`mark`/`popmark`/`pop`, then `ret` or `exc`).
+(`cb`: `has`, the `pre` action `none`/`mark`/`popmark`/`pop`/`newstack`/`newappend`, then
+`ret` or `exc`), and `app`: `null`, or the items of a separate list `self.append` starts
+bound to.
 The answer is the result or exception with the file log, frame, stacks, memo, `buf` and
 the callback log.
 -/
@@ -82,6 +84,8 @@ def cbAct (pre : String) (ret : Py UV) (name : String) (args : List UV) : UM UV 
   | "mark" => uLoadMark
   | "popmark" => discard uPopMark
   | "pop" => discard (popFrom (← get).sid)
+  | "newstack" => modify fun s => { s with lists := (s.fresh, []) :: s.lists, sid := s.fresh, fresh := s.fresh + 1 }
+  | "newappend" => modify fun s => { s with lists := (s.fresh, []) :: s.lists, aid := s.fresh, fresh := s.fresh + 1 }
   | _ => pure ()
   match ret with
   | .ok v => pure v
@@ -98,7 +102,9 @@ def stateJson (s : US) : List (String × Json) :=
    ("meta", Json.arr (s.metastack.reverse.map fun i => Json.arr ((s.list i).reverse.map uvJson).toArray).toArray),
    ("memo", Json.arr (s.memo.map fun p => Json.arr #[toJson p.1, uvJson p.2]).toArray),
    ("buf", bj s.buf),
-   ("cblog", Json.arr (s.cblog.map fun p => Json.arr #[toJson p.1, Json.arr (p.2.map uvJson).toArray]).toArray)]
+   ("cblog", Json.arr (s.cblog.map fun p => Json.arr #[toJson p.1, Json.arr (p.2.map uvJson).toArray]).toArray),
+   ("app", Json.arr ((s.list s.aid).reverse.map uvJson).toArray),
+   ("appst", toJson (s.aid == s.sid))]
 
 def resJson {α : Type} (enc : α → Json) : EStateM.Result PyExc US α → Json
   | .ok a s => Json.mkObj (("r", Json.mkObj [("ok", enc a)]) :: stateJson s)
@@ -131,14 +137,20 @@ def runU (j : Json) : Except String Json := do
   let isUDE : PyExc → Bool := fun e => e.className == "MyUDE"
   let _ := udeNames
   let m := metas.length
+  let app ← match j.getObjVal? "app" with
+    | .ok Json.null => pure none
+    | .ok a => pure (some (← getUVs a))
+    | .error _ => pure none
   let s0 : US := {
     frame := frame
     buf := ← getBytesJ (← field j "buf")
-    lists := (0, stack.reverse) :: (List.range m).map (fun i => (i + 1, (metas[i]?.getD []).reverse))
+    lists := (0, stack.reverse) :: (List.range m).map (fun i => (i + 1, (metas[i]?.getD []).reverse)) ++
+      (match app with | some a => [(m + 1, a.reverse)] | none => [])
     sid := 0
+    aid := if app.isSome then m + 1 else 0
     metastack := (List.range m).reverse.map (· + 1)
     memo := memo.foldl (fun acc p => memoSet p.1 p.2 acc) []
-    fresh := m + 1 }
+    fresh := if app.isSome then m + 2 else m + 1 }
   let n ← getNat j "n"
   let unit : Unit → Json := fun _ => Json.null
   match op with

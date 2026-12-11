@@ -569,16 +569,16 @@ def entries : List Entry := [
     notes := "Wrong functions that fail: signed index; ignoring sparse keys; storing on a short read. " ++ unpDiffNote },
   { id := "pickle-load-persid", pyFile := "Lib/pickle.py"
     pyFns := ["_Unpickler.load_persid", "_Unpickler.persistent_load"]
-    statement := "For every user file, persistent_load override (any action on the unpickler, raising or re-entering) or the default, and state: readline()[:-1].decode('ascii') where a UnicodeDecodeError of readline (any subclass) or a non-ASCII id becomes UnpicklingError('persistent IDs in protocol 0 must be ASCII strings') and other exceptions of readline propagate; the default persistent_load raises UnpicklingError('unsupported persistent id encountered'); an override's answer is appended to the list that was self.stack before the call."
+    statement := "For every user file, persistent_load override (any action on the unpickler, raising or re-entering) or the default, and state: readline()[:-1].decode('ascii') where a UnicodeDecodeError of readline (any subclass) or a non-ASCII id becomes UnpicklingError('persistent IDs in protocol 0 must be ASCII strings') and other exceptions of readline propagate; the default persistent_load raises UnpicklingError('unsupported persistent id encountered'); an override's answer is appended to the list self.append was bound to before the call (self.append is a separate attribute: a callback that rebinds self.stack or self.append does not move it)."
     source := "Lib/pickle.py:1357-1358, :1376-1382", status := .proven
     prop := ``U.LoadPersidSpec, thm := some ``U.loadPersidSpec_proven
     notes := "Smoke-tested on 3.15.2: a readline raising UnicodeDecodeError gives the ASCII UnpicklingError; the line 0xff then newline the same; the default raises 'unsupported persistent id encountered'. Wrong functions that fail: catching only the decode (the readline's UnicodeDecodeError would propagate); catching every exception; appending to self.stack after a re-entrant load_mark. " ++ unpDiffNote },
   { id := "pickle-load-binpersid", pyFile := "Lib/pickle.py"
     pyFns := ["_Unpickler.load_binpersid", "_Unpickler.persistent_load"]
-    statement := "For every persistent_load override or the default, and state: self.stack.pop() (IndexError on an empty stack), then persistent_load(pid), whose answer is appended to the list that was self.stack before the call (so after a re-entrant load_mark it lands below the new mark); the default raises UnpicklingError('unsupported persistent id encountered') with pid popped."
+    statement := "For every persistent_load override or the default, and state: self.stack.pop() (IndexError on an empty stack), then persistent_load(pid), whose answer is appended to the list self.append was bound to before the call (so after a re-entrant load_mark, self.stack = [] or self.append = other.append it still lands there); the default raises UnpicklingError('unsupported persistent id encountered') with pid popped."
     source := "Lib/pickle.py:1357-1358, :1385-1387", status := .proven
     prop := ``U.LoadBinpersidSpec, thm := some ``U.loadBinpersidSpec_proven
-    notes := "Smoke-tested on 3.15.2: a persistent_load that calls self.load_mark() then returns ('P', pid) on N N Q 1 . gives ('P', None): the value went to the old list. Wrong functions that fail: appending to the current self.stack; peeking instead of popping; swallowing the callback's exception. " ++ unpDiffNote },
+    notes := "Smoke-tested on 3.15.2: a persistent_load that calls self.load_mark() then returns ('P', pid) on N N Q 1 . gives ('P', None): the value went to the old list. Wrong functions that fail: appending to the current self.stack; appending to self.stack's list after a callback that rebinds self.stack only (self.stack = []); peeking instead of popping; swallowing the callback's exception. " ++ unpDiffNote },
   { id := "pickle-load-stop", pyFile := "Lib/pickle.py"
     pyFns := ["_Unpickler.load_stop", "_Stop.__init__"]
     statement := "For every state, load_stop pops the top of self.stack and stops with it as _Stop.value (IndexError on an empty stack, even with values below a mark)."
@@ -593,13 +593,13 @@ def entries : List Entry := [
     notes := "Smoke-tested on 3.15.2: a func that calls load_mark() then returns ('R', ()) on a stream ending R 1 . gives ('R', ()). Any callable, not the five globals of the twin entry. Wrong functions that fail: writing to self.stack after the call; pushing instead of replacing; popping func before the call. " ++ unpDiffNote },
   { id := "pickle-load-newobj", pyFile := "Lib/pickle.py"
     pyFns := ["_Unpickler.load_newobj"]
-    statement := "For every cls.__new__ (any action) and state: pop args, pop cls (IndexError 'pop from empty list' for each), cls.__new__(cls, *args); its answer is appended with self.append looked up after the call (the current self.stack then); an exception propagates with both popped."
+    statement := "For every cls.__new__ (any action) and state: pop args, pop cls (IndexError 'pop from empty list' for each), cls.__new__(cls, *args); its answer is appended with self.append looked up after the call (the list it is bound to then, which a callback may have made differ from self.stack); an exception propagates with both popped."
     source := "Lib/pickle.py:1649-1653", status := .proven
     prop := ``U.LoadNewobjSpec, thm := some ``U.loadNewobjSpec_proven
     notes := "Wrong functions that fail: binding the append target before the call (differs after a re-entrant load_mark); popping cls first; leaving args on the stack on error. " ++ unpDiffNote },
   { id := "pickle-load-newobj-ex", pyFile := "Lib/pickle.py"
     pyFns := ["_Unpickler.load_newobj_ex"]
-    statement := "For every cls.__new__ (any action) and state: pop kwargs, args, cls (IndexError each), cls.__new__(cls, *args, **kwargs); the answer appended to the self.stack current after the call."
+    statement := "For every cls.__new__ (any action) and state: pop kwargs, args, cls (IndexError each), cls.__new__(cls, *args, **kwargs); the answer appended through self.append looked up after the call."
     source := "Lib/pickle.py:1656-1661", status := .proven
     prop := ``U.LoadNewobjExSpec, thm := some ``U.loadNewobjExSpec_proven
     notes := "Wrong functions that fail: swapping args and kwargs; dropping kwargs; binding the target before the call. " ++ unpDiffNote },

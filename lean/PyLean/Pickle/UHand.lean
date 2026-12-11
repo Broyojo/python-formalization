@@ -13,20 +13,29 @@ open PyLean PyLean.Pickle
 /-! ## What the reads leave alone -/
 
 /-- `t` differs from `s` at most in the file log and the frame. -/
-def Same (s t : US) : Prop :=
-  t.buf = s.buf ∧ t.lists = s.lists ∧ t.sid = s.sid ∧ t.metastack = s.metastack ∧ t.memo = s.memo ∧
-    t.fresh = s.fresh ∧ t.cblog = s.cblog
+def Same (s t : US) : Prop := { t with log := s.log, frame := s.frame } = s
 
 def RSame {α : Type} (s : US) : EStateM.Result PyExc US α → Prop
   | .ok _ t => Same s t
   | .error _ t => Same s t
 
-theorem Same.refl (s : US) : Same s s := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+theorem Same.refl (s : US) : Same s s := rfl
 
 theorem Same.trans {s t u : US} (h1 : Same s t) (h2 : Same t u) : Same s u := by
-  obtain ⟨a1, b1, c1, d1, e1, f1, g1⟩ := h1
-  obtain ⟨a2, b2, c2, d2, e2, f2, g2⟩ := h2
-  exact ⟨a2.trans a1, b2.trans b1, c2.trans c1, d2.trans d1, e2.trans e1, f2.trans f1, g2.trans g1⟩
+  unfold Same at *
+  rw [← h1]
+  conv => rhs; rw [← h2]
+
+theorem Same.lists {s t : US} (h : Same s t) : t.lists = s.lists := by rw [← h]
+theorem Same.sid {s t : US} (h : Same s t) : t.sid = s.sid := by rw [← h]
+theorem Same.aid {s t : US} (h : Same s t) : t.aid = s.aid := by rw [← h]
+theorem Same.memo {s t : US} (h : Same s t) : t.memo = s.memo := by rw [← h]
+theorem Same.fresh {s t : US} (h : Same s t) : t.fresh = s.fresh := by rw [← h]
+theorem Same.buf {s t : US} (h : Same s t) : t.buf = s.buf := by rw [← h]
+
+theorem RSame.pre {α : Type} {s s' : US} {r : EStateM.Result PyExc US α} (h : Same s s') (hr : RSame s' r) :
+    RSame s r := by
+  cases r <;> exact Same.trans h hr
 
 theorem fileRead_same (F : File) (n : Nat) (s : US) : RSame s (fileRead F n s) := by
   unfold fileRead; split <;> exact Same.refl _
@@ -56,26 +65,26 @@ theorem growSteps_same (rd : Nat → UM Bytes) (hrd : ∀ n s, RSame s (rd n s))
 
 theorem uRead_same (F : File) (n : Nat) (s : US) : RSame s (uRead F n s) := by
   rw [uRead_eq, readSpec]
-  rcases s with ⟨log, frame, buf, lists, sid, mt, memo, fresh, cbl⟩
+  rcases s with ⟨log, frame, buf, lists, sid, mt, memo, fresh, cbl, aid, proto, mods, ec, ir⟩
   cases frame with
   | none => exact growSteps_same _ (fileRead_same F) n _ 0 [] _ rfl
   | some fr =>
     obtain ⟨f, fp⟩ := fr
     simp only
     split
-    · exact fileRead_same F n _
+    · exact RSame.pre (by rfl) (fileRead_same F n _)
     · split <;> exact Same.refl _
 
 theorem uReadline_same (F : File) (s : US) : RSame s (uReadline F s) := by
   rw [readlineSpec_proven.1, readlineSpec]
-  rcases s with ⟨log, frame, buf, lists, sid, mt, memo, fresh, cbl⟩
+  rcases s with ⟨log, frame, buf, lists, sid, mt, memo, fresh, cbl, aid, proto, mods, ec, ir⟩
   cases frame with
   | none => exact fileReadline_same F _
   | some fr =>
     obtain ⟨f, fp⟩ := fr
     simp only
     split
-    · exact fileReadline_same F _
+    · exact RSame.pre (by rfl) (fileReadline_same F _)
     · split <;> exact Same.refl _
 
 theorem ok_same {α : Type} {m : US → EStateM.Result PyExc US α} {s t : US} {a : α}
@@ -104,12 +113,11 @@ theorem list_setList_self {s : US} {v : UV} {r : List UV} (h : s.list s.sid = v 
   | none => rw [hl] at h; simp at h
   | some x => rw [lookup_setList_self _ _ _ x hl]; rfl
 
-/-- `s` with `v` pushed onto the list that is `self.stack` in `s`, the rest from `t`. -/
-def pushed (s : US) (v : UV) (t : US) : US := { t with lists := setList s.sid (v :: s.stack) s.lists }
+/-- `s` with `v` appended to the list `self.append` is bound to in `s`, the rest from `t`. -/
+def pushed (s : US) (v : UV) (t : US) : US := { t with lists := setList s.aid (v :: s.list s.aid) s.lists }
 
 theorem push_after {s t : US} (h : Same s t) (v : UV) : push v t = .ok () (pushed s v t) := by
-  obtain ⟨_, hl, hsid, _⟩ := h
-  simp only [push, pushTo, run_bind, run_get, run_modify, pushed, US.stack, US.list, hl, hsid]
+  simp only [push, pushTo, run_bind, run_get, run_modify, pushed, US.list, h.lists, h.aid]
 
 /-! ## Read helpers -/
 
@@ -371,7 +379,7 @@ theorem loadGetSpec_proven : LoadGetSpec := by
       simp only [liftPy, run_pure]
       rw [run_bind, run_get]
       simp only
-      rw [hS1.2.2.2.2.1]
+      rw [hS1.memo]
       cases s.memo.lookup i with
       | some v => exact push_after hS1 v
       | none => rfl
@@ -398,7 +406,8 @@ theorem topOf_after {s t : US} (h : Same s t) :
     topOf t.sid t = match s.stack with
       | [] => .error (.indexError "list index out of range") t
       | v :: _ => .ok v t := by
-  obtain ⟨_, hl, hsid, _⟩ := h
+  have hl := h.lists
+  have hsid := h.sid
   unfold topOf
   rw [run_bind, run_get]
   simp only [US.stack, US.list, hl, hsid]
@@ -427,7 +436,7 @@ theorem loadPutSpec_proven : LoadPutSpec := by
         | nil => rfl
         | cons v r =>
           simp only [run_modify]
-          rw [hS1.2.2.2.2.1]
+          rw [hS1.memo]
   · rfl
 
 /-- **`load_binput`** (`Lib/pickle.py:1784-1788`): `self.read(1)[0]` (the `i < 0` test
@@ -460,7 +469,7 @@ theorem loadBinputSpec_proven : LoadBinputSpec := by
       | nil => rfl
       | cons v r =>
         simp only [run_modify]
-        rw [hS1.2.2.2.2.1]
+        rw [hS1.memo]
   · rfl
 
 /-- **`load_long_binput`** (`Lib/pickle.py:1791-1795`): `unpack('<I', self.read(4))` (the
@@ -496,7 +505,7 @@ theorem loadLongBinputSpec_proven : LoadLongBinputSpec := by
       | nil => rfl
       | cons v r =>
         simp only [run_modify]
-        rw [hS1.2.2.2.2.1]
+        rw [hS1.memo]
     · rw [if_neg hl, if_pos (by simpa using hl)]; rfl
   · rfl
 

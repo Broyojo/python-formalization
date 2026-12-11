@@ -13,14 +13,21 @@ actions on the whole unpickler state: they may raise, and they may re-enter the 
 (call `self.load_mark()`, pop its stack, write its memo, read its file).
 
 The state keeps every list the unpickler uses as a stack as an object with an identity
-(`US.lists`): `self.stack` names one (`sid`), `self.metastack` lists the others by id.
-Handlers that bind `self.append` or `stack = self.stack` before a callback write to that
-list even when the callback has moved `self.stack` elsewhere (`pushTo`, `setTopOf`).
+(`US.lists`): `self.stack` names one (`sid`), `self.metastack` lists the others by id, and
+`self.append` is a separate attribute, the bound `append` of the list with id `aid`. They
+are read exactly where the source reads them: `load()` binds `self.append =
+self.stack.append` (:1334), `load_mark` and `pop_mark` rebind both (:1351-1355,
+:1878-1882), and a callback may assign either one alone (`self.stack = []`,
+`self.append = other.append`). Handlers that look up `self.append` or bind
+`stack = self.stack` before a callback write to that list even when the callback has moved
+the attribute elsewhere (`pushTo`, `setTopOf`).
 
 Scope (stated, not proven): the file returns `bytes` (the documented interface,
 `Lib/pickle.py:1283-1286`) and does not itself re-enter the unpickler; exceptions are
 compared by class and message (no `__context__`, `__cause__` or traceback); values that
-callbacks make are opaque objects by identity (`UV.obj`).
+callbacks make are opaque objects by identity (`UV.obj`); `self.stack`, `self.metastack`'s
+items and the object `self.append` is bound to are lists (a callback assigning a non-list,
+or `self.append` to a non-`list.append` callable, is out of scope).
 -/
 
 namespace PyLean.Pickle.U
@@ -60,7 +67,7 @@ structure US where
   /-- The list objects used as stacks, by id; contents top first (the reverse of
   Python's order). -/
   lists : List (Nat × List UV) := [(0, [])]
-  /-- The id of the list `self.stack` names (and `self.append` is bound to). -/
+  /-- The id of the list `self.stack` names. -/
   sid : Nat := 0
   /-- `self.metastack`, top first, by id. -/
   metastack : List Nat := []
@@ -70,6 +77,16 @@ structure US where
   fresh : Nat := 1
   /-- What the test's callbacks record (name and arguments); no handler touches it. -/
   cblog : List (String × List UV) := []
+  /-- The id of the list whose bound `append` is `self.append`. -/
+  aid : Nat := 0
+  /-- `self.proto`. -/
+  proto : Nat := 0
+  /-- `sys.modules`, by name (code points). -/
+  mods : List (List Nat × UV) := []
+  /-- `pickle._extension_cache` (a module global). -/
+  extCache : List (Int × UV) := []
+  /-- `copyreg._inverted_registry`: code to `(module, name)`. -/
+  invReg : List (Int × (List Nat × List Nat)) := []
 
 abbrev UM := EStateM PyExc US
 
@@ -207,8 +224,8 @@ def US.stack (s : US) : List UV := s.list s.sid
 def pushTo (t : Nat) (v : UV) : UM Unit :=
   modify fun s => { s with lists := setList t (v :: s.list t) s.lists }
 
-/-- `self.append(v)`. -/
-def push (v : UV) : UM Unit := do pushTo (← get).sid v
+/-- `self.append(v)`: the attribute is looked up when the statement runs. -/
+def push (v : UV) : UM Unit := do pushTo (← get).aid v
 
 /-- `L.pop()` on list `t`. -/
 def popFrom (t : Nat) : UM UV := do
@@ -234,16 +251,19 @@ def setTopOf (t : Nat) (v : UV) : UM Unit := do
 def memoSet (i : Int) (v : UV) (m : List (Int × UV)) : List (Int × UV) :=
   if m.any (·.1 == i) then m.map (fun p => if p.1 == i then (i, v) else p) else m ++ [(i, v)]
 
-/-- `load_mark` (:1878-1882): a new empty list becomes `self.stack`. -/
+/-- `load_mark` (:1878-1882): `self.stack` goes on the metastack, a new empty list becomes
+`self.stack`, and `self.append` is bound to it. -/
 def uLoadMark : UM Unit := modify fun s =>
   { s with metastack := s.sid :: s.metastack, lists := (s.fresh, []) :: s.lists, sid := s.fresh,
-           fresh := s.fresh + 1 }
+           aid := s.fresh, fresh := s.fresh + 1 }
 
-/-- `pop_mark` (:1351-1355): returns the old `self.stack` list (by id). -/
+/-- `pop_mark` (:1351-1355): `items = self.stack`, `self.stack = self.metastack.pop()`
+(`IndexError` with nothing changed on an empty metastack), `self.append` bound to the new
+`self.stack`; returns the old `self.stack` list (by id). -/
 def uPopMark : UM Nat := do
   let s ← get
   match s.metastack with
-  | m :: r => set { s with sid := m, metastack := r }; pure s.sid
+  | m :: r => set { s with sid := m, aid := m, metastack := r }; pure s.sid
   | [] => throw (.indexError "pop from empty list")
 
 /-! ## Read helpers -/
@@ -355,14 +375,14 @@ def uLoadPersid (F : File) (isUDE : PyExc → Bool) (pl : Option (UV → UM UV))
   let pid ← match decodeAscii line.dropLast with
     | .ok p => pure p
     | .error _ => throw (unpicklingError "persistent IDs in protocol 0 must be ASCII strings")
-  let t := (← get).sid
+  let t := (← get).aid
   let v ← uPersistentLoad pl (.str pid)
   pushTo t v
 
 /-- `load_binpersid` (:1385-1387). -/
 def uLoadBinpersid (pl : Option (UV → UM UV)) : UM Unit := do
   let pid ← popFrom (← get).sid
-  let t := (← get).sid
+  let t := (← get).aid
   let v ← uPersistentLoad pl pid
   pushTo t v
 

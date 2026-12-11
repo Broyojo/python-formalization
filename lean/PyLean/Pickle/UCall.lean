@@ -4,8 +4,9 @@ import PyLean.Pickle.UHand
 Handlers that call user code (`Lib/pickle.py`, 3.15.2): `persistent_load`, `func(*args)`,
 `cls.__new__`, `list.append`. Each callback is any action on the whole unpickler state: it
 may raise, and it may re-enter the unpickler. For every callback and state, the exact
-outcome; where the handler bound `self.append` or `stack = self.stack` before the call,
-the result goes to that list even if the callback moved `self.stack`.
+outcome; where the handler looked up `self.append` or bound `stack = self.stack` before the
+call, the result goes to that list even if the callback rebound `self.stack` or
+`self.append`.
 -/
 
 namespace PyLean.Pickle.U
@@ -59,7 +60,8 @@ theorem persistentLoad_default (pid : UV) (s : US) :
 inside `try`: an exception of `readline` that is a `UnicodeDecodeError` (`isUDE`, any
 subclass), or a non-ASCII id, becomes `UnpicklingError`; any other exception of `readline`
 propagates. Then `self.persistent_load(pid)` with the str (the default method raises,
-:1357-1358), and its answer goes to the list `self.stack` named before the call. -/
+:1357-1358), and its answer goes to the list `self.append` was bound to before the call
+(`self.append` is evaluated before its argument), whatever the callback rebinds. -/
 def LoadPersidSpec : Prop :=
   ∀ (F : File) (isUDE : PyExc → Bool) (pl : Option (UV → UM UV)) (s : US),
     uLoadPersid F isUDE pl s =
@@ -74,7 +76,7 @@ def LoadPersidSpec : Prop :=
         | some f =>
           match f (.str (line.dropLast.map (·.toNat))) s1 with
           | .error e s2 => .error e s2
-          | .ok v s2 => .ok () { s2 with lists := setList s.sid (v :: s2.list s.sid) s2.lists }
+          | .ok v s2 => .ok () { s2 with lists := setList s.aid (v :: s2.list s.aid) s2.lists }
       else .error (unpicklingError "persistent IDs in protocol 0 must be ASCII strings") s1
 
 theorem loadPersidSpec_proven : LoadPersidSpec := by
@@ -87,7 +89,7 @@ theorem loadPersidSpec_proven : LoadPersidSpec := by
     simp only
     by_cases ha : d.dropLast.all (· < 0x80) = true
     · simp only [decodeAscii, if_pos ha, run_bind, run_pure, run_get]
-      rw [hS1.2.2.1]
+      rw [hS1.aid]
       cases pl with
       | none => rfl
       | some f =>
@@ -104,7 +106,7 @@ theorem loadPersidSpec_proven : LoadPersidSpec := by
 
 /-- **`load_binpersid`** (`Lib/pickle.py:1385-1387`): `self.stack.pop()` (`IndexError` on an
 empty stack, even above a mark), then `self.persistent_load(pid)`, its answer going to the
-list `self.stack` named before the call. -/
+list `self.append` was bound to before the call. -/
 def LoadBinpersidSpec : Prop :=
   ∀ (pl : Option (UV → UM UV)) (s : US), uLoadBinpersid pl s =
     match s.stack with
@@ -115,7 +117,7 @@ def LoadBinpersidSpec : Prop :=
       | some f =>
         match f pid (withStack s r s) with
         | .error e s2 => .error e s2
-        | .ok v s2 => .ok () { s2 with lists := setList s.sid (v :: s2.list s.sid) s2.lists }
+        | .ok v s2 => .ok () { s2 with lists := setList s.aid (v :: s2.list s.aid) s2.lists }
 
 theorem loadBinpersidSpec_proven : LoadBinpersidSpec := by
   intro pl s
@@ -195,7 +197,8 @@ theorem loadReduceSpec_proven : LoadReduceSpec := by
 
 /-- **`load_newobj`** (`Lib/pickle.py:1649-1653`): pop `args`, pop `cls` (`IndexError`s),
 `cls.__new__(cls, *args)`; its answer is pushed with `self.append` looked up after the
-call (onto whatever `self.stack` is then). -/
+call (onto whatever list `self.append` is bound to then, whether or not that is
+`self.stack`). -/
 def LoadNewobjSpec : Prop :=
   ∀ (nw : UV → UV → Option UV → UM UV) (s : US), uLoadNewobj nw s =
     match s.stack with
@@ -206,7 +209,7 @@ def LoadNewobjSpec : Prop :=
       | cls :: r' =>
         match nw cls args none (withStack s r' s) with
         | .error e s2 => .error e s2
-        | .ok v s2 => .ok () { s2 with lists := setList s2.sid (v :: s2.list s2.sid) s2.lists }
+        | .ok v s2 => .ok () { s2 with lists := setList s2.aid (v :: s2.list s2.aid) s2.lists }
 
 theorem withStack_twice (s : US) (r r' : List UV) :
     withStack (withStack s r s) r' (withStack s r s) = withStack s r' s := by
@@ -245,7 +248,7 @@ theorem loadNewobjSpec_proven : LoadNewobjSpec := by
 
 /-- **`load_newobj_ex`** (`Lib/pickle.py:1656-1661`): pop `kwargs`, `args`, `cls`
 (`IndexError`s), `cls.__new__(cls, *args, **kwargs)`, its answer pushed with `self.append`
-looked up after the call. -/
+looked up after the call (the list it is bound to then). -/
 def LoadNewobjExSpec : Prop :=
   ∀ (nw : UV → UV → Option UV → UM UV) (s : US), uLoadNewobjEx nw s =
     match s.stack with
@@ -259,7 +262,7 @@ def LoadNewobjExSpec : Prop :=
         | cls :: r'' =>
           match nw cls args (some kwargs) (withStack s r'' s) with
           | .error e s2 => .error e s2
-          | .ok v s2 => .ok () { s2 with lists := setList s2.sid (v :: s2.list s2.sid) s2.lists }
+          | .ok v s2 => .ok () { s2 with lists := setList s2.aid (v :: s2.list s2.aid) s2.lists }
 
 theorem loadNewobjExSpec_proven : LoadNewobjExSpec := by
   intro nw s
