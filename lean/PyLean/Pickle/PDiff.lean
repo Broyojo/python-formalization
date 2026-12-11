@@ -1,5 +1,5 @@
 import PyLean.DiffCore
-import PyLean.Pickle.PSave
+import PyLean.Pickle.PReduce
 
 /-!
 Difftest handler for the `_Framer` and `_Pickler` methods over a scripted file and scripted
@@ -93,8 +93,9 @@ def floatOf (o : Nat) : Binary64.F64 :=
 
 def tyOf (o : Nat) : Nat :=
   if o = 0 then 70 else if 20 ≤ o ∧ o ≤ 23 then 71 else if 2 ≤ o ∧ o ≤ 6 then 50
-  else if o = 50 ∨ o = 31 ∨ o = 78 then 51 else if o = 30 ∨ o = 32 then 72 else if 40 ≤ o ∧ o ≤ 45 then 73
-  else if o = 42 then 74 else if o = 7 then 75 else 76
+  else if o = 50 ∨ o = 31 ∨ o = 78 ∨ o = 79 then 51 else if o = 30 ∨ o = 32 ∨ (33 ≤ o ∧ o ≤ 35) then 72
+  else if o = 42 then 74 else if (40 ≤ o ∧ o ≤ 46) ∨ o = 48 then 73
+  else if o = 7 then 75 else if o = 9 then 79 else if o = 49 then 80 else 76
 
 /-- `type(obj)` in a state: object 2 has class `O2` (78) once user code assigned it. -/
 def tyAt (s : PS) (o : Nat) : Nat := if o = 2 ∧ s.user.lookup "cls2" = some 1 then 78 else tyOf o
@@ -102,14 +103,27 @@ def tyAt (s : PS) (o : Nat) : Nat := if o = 2 ∧ s.user.lookup "cls2" = some 1 
 
 def tnameOf (o : Nat) : String :=
   if o = 0 then "NoneType" else if o = 1 then "NotImplementedType" else if 20 ≤ o ∧ o ≤ 23 then "float" else if 2 ≤ o ∧ o ≤ 6 then "O"
-  else if o = 50 ∨ o = 31 ∨ o = 78 then "Meta" else if o = 30 ∨ o = 32 then "str"
-  else if o = 42 then "int" else if 40 ≤ o ∧ o ≤ 45 then "tuple" else if o = 7 then "Red" else "?"
+  else if o = 50 ∨ o = 31 ∨ o = 78 ∨ o = 79 then "Meta" else if o = 30 ∨ o = 32 ∨ (33 ≤ o ∧ o ≤ 35) then "str"
+  else if o = 42 then "int" else if (40 ≤ o ∧ o ≤ 46) ∨ o = 48 then "tuple" else if o = 7 then "Red"
+  else if o = 9 then "OC" else if o = 49 then "dict" else "?"
 
 def tnameAt (s : PS) (o : Nat) : String := if tyAt s o = 78 then "O2" else tnameOf o
 
 def tupItems (o : Nat) : List Nat :=
   match o with
-  | 40 => [2, 3] | 41 => [2] | 43 => [2, 3, 4, 5, 6, 2, 3] | 44 => [2, 3, 4, 5, 6, 2] | _ => []
+  | 40 => [2, 3] | 41 => [2] | 43 => [2, 3, 4, 5, 6, 2, 3] | 44 => [2, 3, 4, 5, 6, 2] | 48 => [2, 40, 49]
+  | _ => []
+
+/-- The `str` objects `__name__` may answer. -/
+def strName (o : Nat) : Option String :=
+  match o with
+  | 33 => some "__newobj__" | 34 => some "__newobj_ex__" | 35 => some "f" | 47 => some "" | 82 => some "O"
+  | _ => none
+
+/-- `callable(x)`: `Red` and `OC` instances, the class `O`, `object.__new__` (81). -/
+def isCallableObj (x : Nat) : Bool := x = 7 ∨ x = 9 ∨ x = 50 ∨ x = 81
+
+def isTupleObj (x : Nat) : Bool := (40 ≤ x ∧ x ≤ 46 ∧ x ≠ 42) ∨ x = 48
 
 def strOfObj (o : Nat) : List Nat :=
   match o with
@@ -118,7 +132,7 @@ def strOfObj (o : Nat) : List Nat :=
   | _ => []
 
 def nameStrs : List (List Nat × Nat) :=
-  [(nameReduceEx, 1), (nameReduce, 2), (nameClassP, 3)]
+  [(nameReduceEx, 1), (nameReduce, 2), (nameClassP, 3), (nameDunderNew, 4), (nameDunderName, 5)]
 
 /-- A list as the test prints it: up to 64 items, longer ones as length, sum and the first 16. -/
 def bjN (b : List Nat) : Json :=
@@ -158,7 +172,7 @@ def runP (j : Json) : Except String Json := do
   let hasDt := (getBool j "hasdt").toOption.getD false
   let isAttr : PyExc → Bool := fun e => e.className == "AttributeError" || e.className == "MyAttr"
   let E : SEnv := {
-    pid := fun x => if hasPid then cb "pid" [x] else fun s => .ok 0 s
+    pid := fun x => if hasPid then cb "pid" [x] else pPersistentId x
     savePers := fun x => discard (cb "pers" [x])
     ro := fun s => if s.user.lookup "ro" = some 2 then some (fun x => cb "ro2" [x])
       else if hasRo then some (fun x => cb "ro" [x]) else none
@@ -170,7 +184,7 @@ def runP (j : Json) : Except String Json := do
       else fun s => .ok none s
     isMeta := fun _ t => t = 51
     ga := fun x nm =>
-      if 2 ≤ x ∧ x ≤ 6 then
+      if (2 ≤ x ∧ x ≤ 6) ∨ x = 9 then
         (if nm = nameClassP then cb "cls" [x] else cb "ga" [x, (nameStrs.lookup nm).getD 0])
       else fun s => .error ⟨.named "AttributeError" "no", [], []⟩ s
     isAttr := isAttr
@@ -188,6 +202,40 @@ def runP (j : Json) : Except String Json := do
     saveGlobal := fun x n => discard (cb "sg" (x :: n.toList))
     tname := tnameAt }
   let sv : Nat → Bool → PM Unit := fun x b => discard (cb "save" [x, if b then 1 else 0])
+  let gaR : Nat → List Nat → PM Nat := fun x nm =>
+    if (2 ≤ x ∧ x ≤ 6) ∨ x = 9 then
+      (if nm = nameClassP then cb "cls" [x] else cb "ga" [x, (nameStrs.lookup nm).getD 0])
+    else if x = 50 ∧ nm = nameDunderNew then fun s => .ok 81 s
+    else if x = 50 ∧ nm = nameDunderName then fun s => .ok 82 s
+    else fun s => .error ⟨.named "AttributeError" "no", [], []⟩ s
+  let R : REnv := {
+    sv := fun x => sv x true
+    callable := fun _ x => isCallableObj x
+    isTuple := fun x => if isTupleObj x then fun s => .ok true s
+      else fun s => match gaR x nameClassP s with
+        | .ok _ s1 => .ok false s1
+        | .error e s1 => if isAttr e.exc then .ok false (dropErr e s1) else .error e s1
+    ga := gaR
+    isAttr := isAttr
+    eqName := fun x t s => .ok (strName x == some t) s
+    items := fun x s => .ok (tupItems x) s
+    repr := fun x s => .ok (if x = 31 then "<class '__main__.SStr'>" else if x = 50 then "<class '__main__.O'>"
+      else s!"<__main__.{tnameAt s x} object>") s
+    mkPartial := fun c _ _ s =>
+      match gaR c nameDunderNew s with
+      | .error e s1 => .error e s1
+      | .ok r s1 => if isCallableObj r then .ok 77 s1 else .error ⟨.typeError "the first argument must be callable", [], []⟩ s1
+    item0 := fun x s => match tupItems x with
+      | a :: _ => .ok a s
+      | [] => .error ⟨.indexError "tuple index out of range", [], []⟩ s
+    tail := fun x s => .ok (if (tupItems x).length ≤ 1 then 46 else 77) s
+    batchAppends := fun l x => discard (cb "ba" [l, x])
+    batchSetitems := fun l x => discard (cb "bs" [l, x])
+    tname := tnameAt
+    emptyTuple := 46
+    emptyStr := 47 }
+  let srJ := ((j.getObjVal? "sr").toOption.bind fun a => (a.getArr?).toOption).getD #[]
+  let srA : List Nat := srJ.toList.map fun x => (x.getNat?).toOption.getD 0
   let strOf : Nat → PM (List Nat) := fun x =>
     if x = 30 ∨ x = 32 then fun s => .ok (strOfObj x) s
     else do let v ← cb "str" [x]; pure (strOfObj v)
@@ -219,6 +267,10 @@ def runP (j : Json) : Except String Json := do
     | "dump" => pDump fw cls sv o s0
     | "save_pers" => pSavePers fw sv strOf sub o s0
     | "save" => pSave fw E o spid s0
+    | "save_reduce" =>
+      match srA with
+      | [f, a, st, li, di, ss, ob] => pSaveReduce R fw f a st li di ss ob s0
+      | _ => .error ⟨.named "Harness" "bad sr", [], []⟩ s0
     | _ => pSaveFloat fw (floatOf o) s0
   let st : PS → List (String × Json) := fun s =>
     [("log", Json.arr (s.log.map fun (n, a) => Json.arr #[toJson n, bjN a]).toArray),

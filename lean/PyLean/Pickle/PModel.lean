@@ -282,6 +282,12 @@ def pSavePers (fw : FileW) (sv : Nat → Bool → PM Unit) (strOf : Nat → PM (
       if isUEE sub e.exc then .error ⟨picklingError "persistent IDs in protocol 0 must be ASCII strings", [], e.held⟩ s1
       else .error e s1
 
+/-! ## `persistent_id` (:636-638) -/
+
+/-- `_Pickler.persistent_id(obj)` (:636-638): `return None`, for every object, the state
+untouched. -/
+def pPersistentId : Nat → PM Nat := fun _ s => .ok noneId s
+
 /-! ## `save` (:562-634) -/
 
 /-- What `save()` asks of `self`, the object and what reductions return. -/

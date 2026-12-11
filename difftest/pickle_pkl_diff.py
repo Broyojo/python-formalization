@@ -22,6 +22,7 @@ their first call, and return an object or raise. The answer is the result or exc
 """
 
 import io
+import re
 import struct
 
 import pickle
@@ -62,7 +63,7 @@ class Meta(type):
     pass
 
 
-NAMES = {"__reduce_ex__": 1, "__reduce__": 2, "__class__": 3}
+NAMES = {"__reduce_ex__": 1, "__reduce__": 2, "__class__": 3, "__new__": 4, "__name__": 5}
 
 
 class O(metaclass=Meta):
@@ -84,6 +85,13 @@ class O(metaclass=Meta):
     def __str__(self):
         case = object.__getattribute__(self, "case")
         return case["obj"](callback(case, "str", [object.__getattribute__(self, "n")]))
+
+
+class OC(O):
+    """Object 9: a callable O."""
+
+    def __call__(self, *a):
+        return None
 
 
 class O2(O):
@@ -172,16 +180,19 @@ class DT:
 def run_python(c):
     case = {"c": c, "log": []}
     objs = {0: None, 1: NotImplemented, 7: Red(case), 30: "glob", 32: "\xe9", 31: SStr, 50: O,
-            40: None, 41: None, 42: 10 ** 20, 43: None, 44: None}
+            40: None, 41: None, 42: 10 ** 20, 43: None, 44: None, 33: "__newobj__", 34: "__newobj_ex__",
+            35: "f", 46: (), 49: {}}
     for n in range(2, 7):
         objs[n] = O(n, case)
+    objs[9] = OC(9, case)
     objs[40] = (objs[2], objs[3])
     objs[41] = (objs[2],)
     objs[43] = (objs[2], objs[3], objs[4], objs[5], objs[6], objs[2], objs[3])
     objs[44] = (objs[2], objs[3], objs[4], objs[5], objs[6], objs[2])
+    objs[48] = (objs[2], objs[40], objs[49])
     for k, v in FLOATS.items():
         objs[k] = v
-    types = {type(None): 70, float: 71, Meta: 51, str: 72, tuple: 73, int: 74, Red: 75, O: 50, SStr: 31, O2: 78}
+    types = {type(None): 70, float: 71, Meta: 51, str: 72, tuple: 73, int: 74, Red: 75, O: 50, SStr: 31, O2: 78, OC: 79, dict: 80}
 
     def oid(x):
         if type(x) in (type, Meta) and x in types:
@@ -207,6 +218,12 @@ def run_python(c):
         def save_reduce(self, *args, obj=None):
             callback(case, "sr", [oid(a) for a in args] + [oid(obj)])
 
+        def _batch_appends(self, items, obj):
+            callback(case, "ba", [oid(items), oid(obj)])
+
+        def _batch_setitems(self, items, obj):
+            callback(case, "bs", [oid(items), oid(obj)])
+
         def save_global(self, obj, name=None):
             callback(case, "sg", [oid(obj)] + ([] if name is None else [oid(name)]))
 
@@ -215,7 +232,7 @@ def run_python(c):
         P.persistent_id = lambda self, obj: objs[callback(case, "pid", [oid(obj)])]
     if c.get("hasro"):
         P.reducer_override = lambda self, obj: objs[callback(case, "ro", [oid(obj)])]
-    if c["op"] in ("dump", "save_pers", "dump_retry_in", "dump_retry_after"):
+    if c["op"] in ("dump", "save_pers", "dump_retry_in", "dump_retry_after", "save_reduce"):
         P.save = lambda self, obj, save_persistent_id=True: callback(
             case, "save", [oid(obj), 1 if save_persistent_id else 0])
     if c.get("inited", True):
@@ -273,6 +290,9 @@ def run_python(c):
             if "exc" in res1:
                 r2 = attempt(lambda: p.dump(objs[o]))
                 raise Replay(res1)
+        elif op == "save_reduce":
+            sr = c["sr"]
+            pickle._Pickler.save_reduce(p, *[objs[k] for k in sr[:6]], obj=objs[sr[6]])
         elif op == "commit_write_in":
             try:
                 p.framer.commit_frame(force=c["force"])
@@ -310,7 +330,8 @@ class Replay(Exception):
 
 
 def excd(e):
-    d = {"exc": type(e).__name__, "msg": str(e), "notes": list(getattr(e, "__notes__", []))}
+    d = {"exc": type(e).__name__, "msg": re.sub(r" at 0x[0-9a-f]+>", ">", str(e)),
+         "notes": list(getattr(e, "__notes__", []))}
     if type(e) is UnicodeEncodeError:
         d["msg"] = e.reason
     return d
@@ -352,7 +373,7 @@ def cb(r, rets):
 def gen_case(r):
     op = r.choice(["write", "commit", "large", "end", "memoize", "clear_memoize", "dump", "save_pers",
                    "save", "save", "save", "save_float", "dump_retry_in", "dump_retry_after",
-                   "commit_write_in"])
+                   "commit_write_in", "save_reduce", "save_reduce", "save_reduce"])
     proto = r.choice([0, 1, 2, 3, 4, 5])
     frame = None
     if r.random() < 0.6:
@@ -382,7 +403,10 @@ def gen_case(r):
         "disp": cb(r, [0]),
         "str": cb(r, [30, 32]),
     }
-    if r.random() < 0.5:
+    if op == "save_reduce":
+        cbs["ga"] = cb(r, [7, 33, 34, 34, 35, 50])
+        cbs["save"] = cb(r, [0])
+    if r.random() < (0.5 if op != "save_reduce" else 0.15):
         cbs["ga"]["exc"] = {"exc": r.choice(["AttributeError", "MyAttr", "MyAttr", "KeyError"]), "msg": "g"}
         cbs["ga"]["ret"] = None
     o = r.choice([0, 2, 3, 4, 5, 6, 20, 21, 22, 23, 50, 30, 32, 42, 7])
@@ -400,6 +424,9 @@ def gen_case(r):
             "memo": memo, "fw": fw, "cbs": cbs, "o": o, "spid": r.random() < 0.7,
             "haspid": r.random() < 0.4, "hasro": r.random() < 0.4, "hasdt": r.random() < 0.4,
             "force": r.random() < 0.5, "cls": "P" if inited else "NoInit",
+            "sr": [r.choice([7, 9, 9, 9, 9, 50, 2, 42, 0]), r.choice([40, 40, 41, 46, 48, 48, 2, 42, 43]),
+                   r.choice([0, 0, 20, 3]), r.choice([0, 0, 40]), r.choice([0, 0, 49]), r.choice([0, 0, 7]),
+                   r.choice([0, 3, 3, 3, 4])],
             "d": [r.randrange(256) for _ in range(r.choice([0, 1, 3]))],
             "p": [r.randrange(256) for _ in range(r.choice([0, 2]))]}
 

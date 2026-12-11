@@ -1,6 +1,6 @@
 import PyLean.Registry
 import PyLean.Pickle.Diff
-import PyLean.Pickle.PSave
+import PyLean.Pickle.PReduce
 import PyLean.Pickle.SaveLongProps
 import PyLean.Pickle.LongLineProps
 import PyLean.Pickle.IntNarrow
@@ -798,6 +798,18 @@ def entries : List Entry := [
     prop := ``P.SaveRoReadOncePerDump, thm := some ``P.saveRoReadOncePerDump_refuted
     bug := some "pickle-py-save-reads-hooks-per-save"
     notes := "The Python save() looks up self.reducer_override (and self.persistent_id) on every call, so a hook set mid-dump is called at once; _pickle caches both at the start of dump(). 3.15.2 probe in the bug record: a persistent_id that sets reducer_override on its second call gives four reducer_override calls in pickle._Pickler and none in pickle.Pickler." },
+  { id := "pickle-save-reduce", pyFile := "Lib/pickle.py"
+    pyFns := ["_Pickler.save_reduce"]
+    statement := "For every self.save, _batch_appends, _batch_setitems, file write and every answer of user code (callable, isinstance, getattr, ==, repr, indexing, slicing, unpacking, building the partial; any actions: raising, re-entering) and state: the exact outcome of save_reduce; a non-callable func raises PicklingError('first item of the tuple returned by __reduce__ must be callable, not <_T(func)>') before anything runs. Pinned at protocols 1, 2 and 4: a plain reduction (func, args, R, then memoize), __newobj__ (from protocol 2: obj.__class__ checked, cls, args[1:], NEWOBJ), __newobj_ex__ (protocol 4: cls, args, kwargs, NEWOBJ_EX, MEMOIZE; below: the partial, (), R), listitems, dictitems, a state_setter (setter, obj, state, TUPLE2, R, POP), a plain state (BUILD), a recursive object (POP + get), no object (no memo write); every PicklingError message (not callable before not a tuple, no __new__, the class mismatch with both reprs), the unpacking ValueError, and the notes ('when serializing X reconstructor arguments', '... class')."
+    source := "Lib/pickle.py:652-781", status := .proven
+    prop := ``P.SaveReduceSpec, thm := some ``P.saveReduceSpec_proven
+    notes := "Smoke-tested on 3.15.2: save_reduce(5, ()) and (len, [1]) raise the two PicklingErrors; (newobj, (Y,), obj=y) at protocol 2 writes c__main__\\nY\\nq\\x00)\\x81q\\x01; (newobj, (int,)) gives \"first argument to __newobj__() must be <class '__main__.Y'>, not <class 'int'>\"; (newobj, ()) IndexError; newobj_ex at protocol 4 ends )}\\x94\\x92\\x94, at 2 goes through functools.partial; a 2-tuple to newobj_ex gives ValueError('not enough values to unpack (expected 3, got 2)'); a state_setter ends \\x86R0. Scope: repr of the classes is a parameter (classes by identity). Wrong functions that fail: the tuple check before the callable check (the int/list pin); one note for func and args (the reconstructor arguments pin); NEWOBJ at protocol 1 (the protocol 1 pin); memoizing before REDUCE; noting save(obj) in the setter path or omitting it; looking obj.__class__ up once for the message (the two cls calls); comparing __name__ below protocol 2 (no eq at protocol 1). Difftest op save_reduce: funcs Red, OC (scripted __name__: '__newobj__', '__newobj_ex__', 'f', a class, missing), the class O, non-callables; args tuples of 0-7 items, (cls, args, kwargs), an O whose __class__ is scripted, an int; state, listitems, dictitems, state_setter, obj None or O; obj.__class__ and __new__ scripted; addresses stripped from repr. " ++ pklDiffNote },
+  { id := "pickle-persistent-id-default", pyFile := "Lib/pickle.py"
+    pyFns := ["_Pickler.persistent_id"]
+    statement := "For every file write, environment, object and state: with the default persistent_id (return None), save(obj) behaves exactly as save(obj, save_persistent_id=False): save_pers never runs and nothing else changes; a persistent_id answering another object sends it to save_pers alone."
+    source := "Lib/pickle.py:562-570, :636-638", status := .proven
+    prop := ``P.PersistentIdSpec, thm := some ``P.persistentIdSpec_proven
+    notes := "Smoke-tested on 3.15.2: pickle._Pickler(f, 2).persistent_id(object()) is None. Wrong functions that fail: returning the object (save would go to save_pers: the pinned run's path); raising; touching the memo or the frame (the equality with save_persistent_id=False). The difftest's pickler without a persistent_id override runs the default. " ++ pklDiffNote },
   { id := "pickle-save-float", pyFile := "Lib/pickle.py"
     pyFns := ["_Pickler.save_float"]
     statement := "For every file write, float and state: with self.bin BINFLOAT + pack('>d', obj) (the binary64 bits big-endian) through the framer, else FLOAT + repr(obj) + newline. Pinned: 1.5 and -0.0 binary."

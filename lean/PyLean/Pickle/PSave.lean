@@ -244,6 +244,26 @@ theorem saveRoReadOncePerDump_refuted : ¬ SaveRoReadOncePerDump := by
   revert h2
   decide
 
+/-- **`_Pickler.persistent_id(obj)`** (`Lib/pickle.py:636-638`), the default a subclass may
+override: for every file `write`, environment, object and state, when `self.persistent_id` is
+the default, `save(obj)` behaves exactly as `save(obj, save_persistent_id=False)`: no
+persistent id is ever taken, `save_pers` never runs, and nothing else changes. Pinned: on
+`E1`, a `persistent_id` answering `2` (not the default's `None`) sends the object to
+`save_pers` alone. -/
+def PersistentIdSpec : Prop :=
+  (∀ (fw : FileW) (E : SEnv) (o : Nat) (s : PS), E.pid = pPersistentId →
+    pSave fw E o true s = pSave fw E o false s) ∧
+  (∀ (o : Nat) (s : PS), pPersistentId o s = .ok 0 s) ∧
+  (pSave logFw { E1 true 40 with pid := fun _ s => .ok 2 s } 5 true { proto := 2, bin := true } =
+    .ok () { proto := 2, bin := true, log := [("pers", [2])] })
+
+theorem persistentIdSpec_proven : PersistentIdSpec := by
+  refine ⟨?_, fun _ _ => rfl, rfl⟩
+  intro fw E o s h
+  unfold pSave
+  rw [h]
+  rfl
+
 /-- **`_Pickler.save_float(obj)`** (`Lib/pickle.py:853-857`), for every file `write`, float
 and state: with `self.bin`, `BINFLOAT` and `pack('>d', obj)` (the binary64 bits, big-endian)
 through the framer; else `FLOAT`, `repr(obj)` and a newline. Pinned: `1.5` binary writes

@@ -24,9 +24,9 @@ Lib/pickle.py	518	538	_Pickler.memoize	memoize(self, obj)	modelled	pickle-memoiz
 Lib/pickle.py	541	550	_Pickler.put	put(self, idx)	modelled	pickle-memo-ops-exact,pickle-dumps-twins-norec	
 Lib/pickle.py	553	560	_Pickler.get	get(self, i)	modelled	pickle-memo-ops-exact,pickle-dumps-twins-norec	
 Lib/pickle.py	562	634	_Pickler.save	save(self, obj, save_persistent_id=True)	todo		review: pSave mirrors commit_frame, persistent_id, the memo, the reduce chain and the noted try, but SEnv.ro (getattr(self, 'reducer_override', _NoValue) at :579) is a fixed Option, not a lookup on the state, so a save that reads reducer_override once before commit_frame/persistent_id, or once per dump as _pickle does (Modules/_pickle.c:4888-4893), passes SaveSpec, though a persistent_id or file write that sets self.reducer_override changes :580's call in CPython (E.ty and E.disp are fixed the same way).
-Lib/pickle.py	636	638	_Pickler.persistent_id	persistent_id(self, obj)	todo		
+Lib/pickle.py	636	638	_Pickler.persistent_id	persistent_id(self, obj)	modelled	pickle-persistent-id-default	
 Lib/pickle.py	640	650	_Pickler.save_pers	save_pers(self, pid)	modelled	pickle-save-pers	
-Lib/pickle.py	652	805	_Pickler.save_reduce	save_reduce(self, func, args, state=None, listitems=None, dictitems=None, state_setter=None, *, obj=None)	todo		
+Lib/pickle.py	652	805	_Pickler.save_reduce	save_reduce(self, func, args, state=None, listitems=None, dictitems=None, state_setter=None, *, obj=None)	modelled	pickle-save-reduce	
 Lib/pickle.py	811	812	_Pickler.save_none	save_none(self, obj)	modelled	pickle-atoms-exact,pickle-dumps-twins-norec	
 Lib/pickle.py	815	819	_Pickler.save_bool	save_bool(self, obj)	modelled	pickle-atoms-exact,pickle-dumps-twins-norec	
 Lib/pickle.py	822	850	_Pickler.save_long	save_long(self, obj)	modelled	pickle-save-long-twins-sized,pickle-dumps-twins-norec	
