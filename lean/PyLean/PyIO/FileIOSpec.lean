@@ -41,15 +41,102 @@ theorem inquirySpec_proven : InquirySpec := by
   intro s
   exact ⟨rfl, rfl, rfl⟩
 
-/-- `__getstate__()` (:1649-1650), for every class name: `TypeError("cannot pickle
-'<name>' object")` (the name through `!r`, here an identifier). -/
-def GetstateSpec : Prop := ∀ cls : String,
-  getstate cls = .error ⟨"TypeError", "cannot pickle '" ++ cls ++ "' object", .other⟩
+/-- `__getstate__()` (:1649-1650), for every class name (any `str`; `type()`
+refuses a name with a surrogate, for which the statement holds as well): `TypeError("cannot pickle <repr(name)> object")`, the name through
+`str.__repr__` (`UnicodeObj.unicodeRepr`), and nothing else is raised or returned. Hence,
+by the rules of `unicode_repr` (Objects/unicodeobject.c:12751-12761 and
+stringlib/repr.h): a name of printable ASCII with no quote or backslash is wrapped in
+single quotes as it is; a name with a single quote and no double quote is wrapped in
+double quotes as it is (`a'b` gives `"a'b"`); a backslash is doubled. -/
+def GetstateSpec : Prop :=
+  (∀ cls : UnicodeObj.Str, getstate cls =
+    .error ⟨"TypeError", "cannot pickle " ++ strOf (UnicodeObj.unicodeRepr cls) ++ " object", .other⟩) ∧
+  (∀ cls : UnicodeObj.Str, (∀ c ∈ cls, 32 ≤ c ∧ c < 127 ∧ c ≠ 39 ∧ c ≠ 92) →
+    UnicodeObj.unicodeRepr cls = [39] ++ cls ++ [39]) ∧
+  (∀ cls : UnicodeObj.Str, (∀ c ∈ cls, 32 ≤ c ∧ c < 127 ∧ c ≠ 34 ∧ c ≠ 92) → 39 ∈ cls →
+    UnicodeObj.unicodeRepr cls = [34] ++ cls ++ [34]) ∧
+  getstate (UnicodeObj.lit "a'b") = .error ⟨"TypeError", "cannot pickle \"a'b\" object", .other⟩ ∧
+  getstate (UnicodeObj.lit "a\\b") = .error ⟨"TypeError", "cannot pickle 'a\\\\b' object", .other⟩
+
+theorem reprScanStep_ascii (a : UnicodeObj.ReprScan) (c : Nat) (hc : 32 ≤ c ∧ c < 127 ∧ c ≠ 92) :
+    UnicodeObj.reprScanStep a c =
+      if c = 39 then { a with squote := a.squote + 1, osize := a.osize + 1 }
+      else if c = 34 then { a with dquote := a.dquote + 1, osize := a.osize + 1 }
+      else { a with osize := a.osize + 1 } := by
+  unfold UnicodeObj.reprScanStep
+  by_cases e1 : c = 39
+  · simp [e1]
+  by_cases e2 : c = 34
+  · simp [e1, e2]
+  have n3 : ¬ (c = 92 ∨ c = 9 ∨ c = 13 ∨ c = 10) := by omega
+  have n4 : ¬ (c < 32 ∨ c = 127) := by omega
+  simp only [if_neg e1, if_neg e2, if_neg n3, if_neg n4, if_pos hc.2.1]
+
+/-- The first pass of `unicode_repr` over printable ASCII without a backslash: one output
+character each, and the quote counters grow exactly on `'` and `"`. -/
+theorem reprScan_ascii (l : List Nat) (a : UnicodeObj.ReprScan)
+    (h : ∀ c ∈ l, 32 ≤ c ∧ c < 127 ∧ c ≠ 92) :
+    (l.foldl UnicodeObj.reprScanStep a).osize = a.osize + l.length ∧
+    ((l.foldl UnicodeObj.reprScanStep a).squote = 0 ↔ a.squote = 0 ∧ 39 ∉ l) ∧
+    ((l.foldl UnicodeObj.reprScanStep a).dquote = 0 ↔ a.dquote = 0 ∧ 34 ∉ l) := by
+  induction l generalizing a with
+  | nil => simp
+  | cons c t ih =>
+    have hc := h c (by simp)
+    have ht : ∀ x ∈ t, 32 ≤ x ∧ x < 127 ∧ x ≠ 92 := fun x hx => h x (by simp [hx])
+    simp only [List.foldl_cons, List.length_cons, List.mem_cons, not_or]
+    obtain ⟨h1, h2, h3⟩ := ih (UnicodeObj.reprScanStep a c) ht
+    rw [h1, h2, h3, reprScanStep_ascii a c hc]
+    by_cases e1 : c = 39
+    · subst e1; simp; omega
+    · by_cases e2 : c = 34
+      · subst e2; simp; omega
+      · simp only [e1, e2, ite_false]
+        refine ⟨by omega, ?_, ?_⟩
+        · constructor
+          · rintro ⟨h, h'⟩; exact ⟨h, fun e => e1 e.symm, h'⟩
+          · rintro ⟨h, _, h'⟩; exact ⟨h, h'⟩
+        · constructor
+          · rintro ⟨h, h'⟩; exact ⟨h, fun e => e2 e.symm, h'⟩
+          · rintro ⟨h, _, h'⟩; exact ⟨h, h'⟩
+
+theorem flatMap_reprChar_ascii (l : List Nat) (h : ∀ c ∈ l, 32 ≤ c ∧ c < 127 ∧ c ≠ 34 ∧ c ≠ 92) :
+    l.flatMap (UnicodeObj.reprChar 34) = l := by
+  induction l with
+  | nil => rfl
+  | cons c t ih =>
+    have hc := h c (by simp)
+    rw [List.flatMap_cons, ih (fun x hx => h x (by simp [hx]))]
+    have : UnicodeObj.reprChar 34 c = [c] := by
+      unfold UnicodeObj.reprChar
+      have : ¬ (c = 34 ∨ c = 92) := by omega
+      have : ¬ (c < 32 ∨ c = 127) := by omega
+      simp only [*, ite_false, show c ≠ 9 by omega, show c ≠ 10 by omega, show c ≠ 13 by omega]
+      simp [show c < 127 from hc.2.1]
+    rw [this]; rfl
 
 theorem getstateSpec_proven : GetstateSpec := by
-  intro cls
-  simp only [getstate, tErr]
-  rfl
+  have e1 : strOf (UnicodeObj.unicodeRepr (UnicodeObj.lit "a'b")) = "\"a'b\"" := by decide
+  have e2 : strOf (UnicodeObj.unicodeRepr (UnicodeObj.lit "a\\b")) = "'a\\\\b'" := by decide
+  refine ⟨fun cls => rfl, ?_, ?_, ?_, ?_⟩
+  rotate_left 2
+  · simp only [getstate, tErr, e1]; rfl
+  · simp only [getstate, tErr, e2]; rfl
+  · intro cls h
+    obtain ⟨h1, h2, -⟩ := reprScan_ascii cls {} (fun c hc => ⟨(h c hc).1, (h c hc).2.1, (h c hc).2.2.2⟩)
+    have hs : (UnicodeObj.reprScan cls).squote = 0 :=
+      h2.mpr ⟨rfl, fun hm => (h 39 hm).2.2.1 rfl⟩
+    have ho : (UnicodeObj.reprScan cls).osize = cls.length := by
+      simpa [UnicodeObj.reprScan] using h1
+    simp [UnicodeObj.unicodeRepr, UnicodeObj.unicodeReprFull, UnicodeObj.reprFinish,
+      UnicodeObj.reprQuote, hs, ho]
+  · intro cls h h39
+    obtain ⟨_, h2, h3⟩ := reprScan_ascii cls {} (fun c hc => ⟨(h c hc).1, (h c hc).2.1, (h c hc).2.2.2⟩)
+    have hs : (UnicodeObj.reprScan cls).squote ≠ 0 := fun e => (h2.mp e).2 h39
+    have hd : (UnicodeObj.reprScan cls).dquote = 0 :=
+      h3.mpr ⟨rfl, fun hm => (h 34 hm).2.2.1 rfl⟩
+    simp [UnicodeObj.unicodeRepr, UnicodeObj.unicodeReprFull, UnicodeObj.reprFinish,
+      UnicodeObj.reprQuote, hs, hd, UnicodeObj.stringlibRepr, flatMap_reprChar_ascii cls h]
 
 /-- The `mode` property (:1881-1902), for every combination of the attributes: `'xb'`
 when created, `'ab'` when appending, `'wb'` when only writable, `'rb'` when only
@@ -154,14 +241,17 @@ def noneOnBlocking {α : Type} (r : R α) : R (Out α) :=
 /-- `readinto(buffer)` (:1753-1760) and `write(b)` (:1762-1774), for every state and
 `os` answer: closed raises the closed `ValueError`, then a file not open for reading
 (writing) raises `UnsupportedOperation('File not open for reading')` (`writing`), with
-no call; otherwise one `os.readinto(fd, buffer)` (`os.write(fd, b)`), whose count is
-answered, a `BlockingIOError` (any `errno`) becomes `None`, and any other exception
-propagates unchanged. -/
-def ReadintoWriteSpec : Prop := ∀ (env : Env) (s : FS) (b : String),
+no call and the caller's buffer untouched; otherwise one `os.readinto(fd, buffer)` with the
+caller's buffer itself (`os.write(fd, b)`), whose count is answered, a `BlockingIOError`
+(any `errno`) becomes `None`, and any other exception propagates unchanged; the caller's
+buffer holds what `os.readinto` stored in it. -/
+def ReadintoWriteSpec : Prop := ∀ (env : Env) (s : FS) (buffer : Buf) (b : String),
   let closedE : OErr := ⟨"ValueError", "I/O operation on closed file.", .other⟩
-  readinto env s = (if s.closed then ([], .error closedE)
-    else if ¬ s.readable then ([], .error ⟨"UnsupportedOperation", "File not open for reading", .os none⟩)
-    else ([.readintoB s.fd], noneOnBlocking (env.readinto s.fd))) ∧
+  readinto env s buffer = (if s.closed then (buffer, [], .error closedE)
+    else if ¬ s.readable then
+      (buffer, [], .error ⟨"UnsupportedOperation", "File not open for reading", .os none⟩)
+    else match env.readinto s.fd buffer with
+      | (d, r) => ({ buffer with data := d }, [.readintoB s.fd buffer], noneOnBlocking r)) ∧
   write env s b = (if s.closed then ([], .error closedE)
     else if ¬ s.writable then ([], .error ⟨"UnsupportedOperation", "File not open for writing", .os none⟩)
     else ([.write s.fd b], noneOnBlocking (env.write s.fd b)))
@@ -172,7 +262,7 @@ theorem catchBlocking_eq {α : Type} (r : R α) : catchBlocking r = noneOnBlocki
   | error e => rcases e with ⟨c, m, k⟩; cases k <;> rfl
 
 theorem readintoWriteSpec_proven : ReadintoWriteSpec := by
-  intro env s b
+  intro env s buffer b
   simp only [readinto, write, checkClosed, checkReadable, checkWritable, closedErr, vErr, unsupErr,
     catchBlocking_eq]
   constructor <;> cases s.closed <;> cases s.readable <;> cases s.writable <;> rfl

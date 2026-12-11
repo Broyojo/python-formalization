@@ -157,17 +157,18 @@ theorem initMode_eq (s : FS) (mode : ModeArg) :
 `os.open(file, flags, 0o666)`; with one, `opener(file, flags)` (which may change the
 object), refusing a non-`int` answer with `TypeError('expected integer from opener')` and
 a negative one with `ValueError('opener returned N')`. A descriptor passed in (`fd >= 0`)
-makes no call (`none`: nothing is owned). -/
-def openSpec (env : Env) (s3 : FS) (fd : Int) (flags : Nat) (closefd : Obj) (opener : Bool) :
-    FS × List Ev × R (Option Int) :=
+makes no call (`none`: nothing is owned). `file` is the `file` object `__init__` was given,
+passed to `os.open` and to the opener as it is. -/
+def openSpec (env : Env) (s3 : FS) (file : Arg) (fd : Int) (flags : Nat) (closefd : Obj)
+    (opener : Bool) : FS × List Ev × R (Option Int) :=
   if fd < 0 then
     if closefd.truthy = false then
       (s3, [], .error ⟨"ValueError", "Cannot use closefd=False with file name", .other⟩)
     else if opener = false then
-      (s3, [.osopen flags 0o666], (env.osopen flags).map some)
+      (s3, [.osopen file flags 0o666], (env.osopen file flags).map some)
     else
-      let o := env.opener flags s3
-      (o.1, [.opener flags], match o.2 with
+      let o := env.opener file flags s3
+      (o.1, [.opener file flags], match o.2 with
         | .error e => .error e
         | .ok .other => .error ⟨"TypeError", "expected integer from opener", .other⟩
         | .ok (.int v) => if v < 0 then .error ⟨"ValueError", s!"opener returned {v}", .other⟩
@@ -242,7 +243,7 @@ def initArgsSpec (env : Env) (s1 : FS) (l1 : List Ev) (file : FArg) (mode : Mode
     | .obj r => (.obj r, -1)
     | .float => (.obj "", -1)
   let cs := (match mode with | .str m => m | .other m => m).toList
-  match openSpec env (modeAttrs cs s2).1 fv.2 (modeAttrs cs s2).2 closefd opener with
+  match openSpec env (modeAttrs cs s2).1 fv.1 fv.2 (modeAttrs cs s2).2 closefd opener with
   | (s4, l4, .error e) => finishSpec env l2 s4 l4 none e
   | (s4, l4, .ok owned) => afterSpec env closefd l2 fv.1 s4 l4 owned (owned.getD fv.2)
 
@@ -253,7 +254,8 @@ object holding `fd >= 0` first drops `_stat_atopen`, calls `os.close(fd)` when i
 propagates); then `initArgsSpec`: the `float` refusal, the `bool` warning, the rules of
 `initRules` in order (negative descriptor, mode not a `str`, a character outside
 `xrwab+`, not exactly one of `rwax` or several `+`), the attributes and Linux flags of
-`modeAttrs`, the descriptor (`openSpec`) and the rest (`afterSpec`), every exception
+`modeAttrs`, the descriptor (`openSpec`: `os.open` and the opener get the very `file`
+object passed in, which the log records) and the rest (`afterSpec`), every exception
 after the descriptor checks closing the descriptor `os.open` or the opener returned. -/
 def InitSpec : Prop := ∀ (env : Env) (s : FS) (file : FArg) (mode : ModeArg) (closefd : Obj)
     (opener : Bool),
@@ -266,8 +268,9 @@ def InitSpec : Prop := ∀ (env : Env) (s : FS) (file : FArg) (mode : ModeArg) (
     | .error e => (s1, l1, .error e)
     | .ok () => initArgsSpec env s1 l1 file mode closefd opener
 
-theorem initOpen_eq (env : Env) (s : FS) (fd : Int) (flags : Nat) (closefd : Obj) (opener : Bool) :
-    initOpen env s fd flags closefd opener = openSpec env s fd flags closefd opener := by
+theorem initOpen_eq (env : Env) (s : FS) (file : Arg) (fd : Int) (flags : Nat) (closefd : Obj)
+    (opener : Bool) :
+    initOpen env s file fd flags closefd opener = openSpec env s file fd flags closefd opener := by
   unfold initOpen openSpec
   by_cases hfd : fd < 0
   · simp only [hfd, ite_true]
@@ -275,9 +278,9 @@ theorem initOpen_eq (env : Env) (s : FS) (fd : Int) (flags : Nat) (closefd : Obj
     · rfl
     · cases ho : opener
       · simp only [Bool.not_true, Bool.false_eq_true, ite_false, Bool.not_false, ite_true]
-        cases env.osopen flags <;> rfl
+        cases env.osopen file flags <;> rfl
       · simp only [Bool.not_true, Bool.false_eq_true, ite_false]
-        rcases env.opener flags s with ⟨s', r⟩
+        rcases env.opener file flags s with ⟨s', r⟩
         rcases r with e | a
         · rfl
         · cases a with
@@ -377,7 +380,7 @@ theorem initArgs_eq (env : Env) (s1 : FS) (l1 : List Ev) (file : FArg) (mode : M
         | some e => ((s2, l2, .error e) : FS × List Ev × R Unit)
         | none =>
           let cs := (match mode with | .str m => m | .other m => m).toList
-          match openSpec env (modeAttrs cs s2).1 fd (modeAttrs cs s2).2 closefd opener with
+          match openSpec env (modeAttrs cs s2).1 fileV fd (modeAttrs cs s2).2 closefd opener with
           | (s4, l4, .error e) => finishSpec env l2 s4 l4 none e
           | (s4, l4, .ok owned) => afterSpec env closefd l2 fileV s4 l4 owned (owned.getD fd)) := by
     intro s2 l2 fileV fd
@@ -388,7 +391,7 @@ theorem initArgs_eq (env : Env) (s1 : FS) (l1 : List Ev) (file : FArg) (mode : M
       simp only []
       unfold initTry
       rw [initOpen_eq]
-      generalize openSpec env (modeAttrs (match mode with | .str m => m | .other m => m).toList s2).1 fd
+      generalize openSpec env (modeAttrs (match mode with | .str m => m | .other m => m).toList s2).1 fileV fd
         (modeAttrs (match mode with | .str m => m | .other m => m).toList s2).2 closefd opener = q
       rcases q with ⟨s4, l4, e | owned⟩
       · simp only [finishSpec]

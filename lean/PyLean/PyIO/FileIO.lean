@@ -1,4 +1,5 @@
 import PyLean.PyIO.Open
+import PyLean.UnicodeObj.Repr
 
 /-!
 `_pyio.FileIO` (`Lib/_pyio.py:1501-1902`) over a scripted `os`.
@@ -103,18 +104,27 @@ structure FS where
   closed : Bool := false
   deriving Repr, DecidableEq, Inhabited
 
+/-- The caller's buffer of `FileIO.readinto(buffer)`: its identity (`id()`) and its
+contents. A fresh `bytearray` has another identity. -/
+structure Buf where
+  id : Nat
+  data : List Nat
+  deriving Repr, DecidableEq, Inhabited
+
 /-- A call the body made, with its arguments. `readinto` logs the length of the
-`memoryview` it passes; `write` logs the object `b` by its `repr`. -/
+`memoryview` it passes; `write` logs the object `b` by its `repr`. `osopen` and `opener`
+log the `file` object they are passed (after `__init__`'s conversions). -/
 inductive Ev where
   | close (fd : Int)
-  | osopen (flags : Nat) (perm : Nat)
-  | opener (flags : Nat)
+  | osopen (file : Arg) (flags : Nat) (perm : Nat)
+  | opener (file : Arg) (flags : Nat)
   | fstat (fd : Int)
   | lseek (fd : Int) (pos whence : Arg)
   | read (fd : Int) (n : Arg)
   | readinto (fd : Int) (len : Int)
-  /-- `os.readinto(fd, buffer)` with the caller's buffer (`FileIO.readinto`). -/
-  | readintoB (fd : Int)
+  /-- `os.readinto(fd, buffer)` with the caller's buffer (`FileIO.readinto`), by identity and
+  with its contents at the call. -/
+  | readintoB (fd : Int) (buf : Buf)
   | write (fd : Int) (b : String)
   | ftruncate (fd : Int) (size : Arg)
   | isatty (fd : Int)
@@ -133,15 +143,16 @@ inductive OpAns where
 /-- The scripted `os` and the Python callbacks. -/
 structure Env where
   close : Int → R Unit
-  /-- `os.open(file, flags, 0o666)` (the file is the one `__init__` received). -/
-  osopen : Nat → R Int
+  /-- `os.open(file, flags, 0o666)`, given the `file` object and the flags. -/
+  osopen : Arg → Nat → R Int
   /-- `opener(file, flags)`: any code, so it answers a new `self` and its result. -/
-  opener : Nat → FS → FS × R OpAns
+  opener : Arg → Nat → FS → FS × R OpAns
   fstat : Int → R Stat
   lseek : Int → Arg → Arg → R Int
   read : Int → Arg → R (List Nat)
-  /-- `os.readinto(fd, buffer)` for `FileIO.readinto`: the count it answers. -/
-  readinto : Int → R Int
+  /-- `os.readinto(fd, buffer)` for `FileIO.readinto`, given the buffer object: the
+  buffer's contents afterwards and the count it answers or its exception. -/
+  readinto : Int → Buf → List Nat × R Int
   write : Int → String → R Int
   ftruncate : Int → Arg → R Unit
   isatty : Int → R Bool
@@ -187,21 +198,23 @@ def Arg.repr : Arg → String
 
 /-- :1595-1607: the descriptor for a name (`os.open` or the opener, which may change the
 object), `none` for a descriptor passed in: the object, the calls, the result. -/
-def initOpen (env : Env) (s : FS) (fd : Int) (flags : Nat) (closefd : Obj) (opener : Bool) :
-    FS × List Ev × R (Option Int) :=
+def initOpen (env : Env) (s : FS) (file : Arg) (fd : Int) (flags : Nat) (closefd : Obj)
+    (opener : Bool) : FS × List Ev × R (Option Int) :=
     if fd < 0 then
       if !closefd.truthy then (s, [], .error (vErr "Cannot use closefd=False with file name"))
       else if !opener then
-        match env.osopen flags with
-        | .error e => (s, [.osopen flags 0o666], .error e)
-        | .ok v => (s, [.osopen flags 0o666], .ok (some v))
+        -- :1599 `fd = os.open(file, flags, 0o666)`
+        match env.osopen file flags with
+        | .error e => (s, [.osopen file flags 0o666], .error e)
+        | .ok v => (s, [.osopen file flags 0o666], .ok (some v))
       else
-        match env.opener flags s with
-        | (s, .error e) => (s, [.opener flags], .error e)
-        | (s, .ok .other) => (s, [.opener flags], .error (tErr "expected integer from opener"))
+        -- :1601 `fd = opener(file, flags)`
+        match env.opener file flags s with
+        | (s, .error e) => (s, [.opener file flags], .error e)
+        | (s, .ok .other) => (s, [.opener file flags], .error (tErr "expected integer from opener"))
         | (s, .ok (.int v)) =>
-          if v < 0 then (s, [.opener flags], .error (vErr s!"opener returned {v}"))
-          else (s, [.opener flags], .ok (some v))
+          if v < 0 then (s, [.opener file flags], .error (vErr s!"opener returned {v}"))
+          else (s, [.opener file flags], .ok (some v))
     else (s, [], .ok none)
 
 /-- :1611-1635, after the descriptor `fd` is known (`owned` is `owned_fd`): the object,
@@ -240,7 +253,7 @@ def initAfter (env : Env) (s : FS) (file : Arg) (fd : Int) (log : List Ev) (owne
 `owned_fd` when it ends, and the `fd` or the exception. -/
 def initTry (env : Env) (s : FS) (file : Arg) (fd : Int) (flags : Nat) (closefd : Obj)
     (opener : Bool) : FS × List Ev × Option Int × R Int :=
-  match initOpen env s fd flags closefd opener with
+  match initOpen env s file fd flags closefd opener with
   | (s, log, .error e) => (s, log, none, .error e)
   | (s, log, .ok owned) => initAfter env s file (owned.getD fd) log owned closefd
 
@@ -350,9 +363,14 @@ def checkReadable (s : FS) : R Unit :=
 def checkWritable (s : FS) : R Unit :=
   if !s.writable then .error (unsupErr "File not open for writing") else .ok ()
 
-/-- `__getstate__` (:1649-1650), for the class named `cls`. -/
-def getstate (cls : String) : R Unit :=
-  .error (tErr s!"cannot pickle '{cls}' object")
+/-- A `str` of code points as a Lean `String` (the `repr` of a `str` holds no surrogate). -/
+def strOf (s : UnicodeObj.Str) : String := String.ofList (s.map Char.ofNat)
+
+/-- `__getstate__` (:1649-1650), for the class whose `__name__` is `cls`:
+`f"cannot pickle {self.__class__.__name__!r} object"`, the name through `str.__repr__`
+(`UnicodeObj.unicodeRepr`, Objects/unicodeobject.c:12707-12795). -/
+def getstate (cls : UnicodeObj.Str) : R Unit :=
+  .error (tErr ("cannot pickle " ++ strOf (UnicodeObj.unicodeRepr cls) ++ " object"))
 
 /-- The `mode` property (:1881-1902). -/
 def modeOf (s : FS) : String :=
@@ -397,14 +415,18 @@ def catchBlocking {α : Type} : R α → R (Out α)
   | .ok v => .ok (.val v)
   | .error e => if e.isBlocking then .ok .none else .error e
 
-/-- `readinto(buffer)` (:1753-1760). -/
-def readinto (env : Env) (s : FS) : List Ev × R (Out Int) :=
+/-- `readinto(buffer)` (:1753-1760): the caller's buffer afterwards, the calls, the
+answer. -/
+def readinto (env : Env) (s : FS) (buffer : Buf) : Buf × List Ev × R (Out Int) :=
   match checkClosed s with
-  | .error e => ([], .error e)
+  | .error e => (buffer, [], .error e)
   | .ok () =>
   match checkReadable s with
-  | .error e => ([], .error e)
-  | .ok () => ([.readintoB s.fd], catchBlocking (env.readinto s.fd))
+  | .error e => (buffer, [], .error e)
+  | .ok () =>
+    -- :1757-1760 `try: return os.readinto(self._fd, buffer) except BlockingIOError: return None`
+    let (d, r) := env.readinto s.fd buffer
+    ({ buffer with data := d }, [.readintoB s.fd buffer], catchBlocking r)
 
 /-- `write(b)` (:1762-1774), `b` by its `repr`. -/
 def write (env : Env) (s : FS) (b : String) : List Ev × R (Out Int) :=

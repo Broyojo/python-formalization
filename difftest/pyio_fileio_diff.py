@@ -25,6 +25,10 @@ import common
 LOG = []
 CASE = [None]
 OBJ = [None]
+# the `file` object given to __init__ and the buffer given to readinto, to check that the
+# body passes these very objects on
+FILE = [None]
+BUF = [None]
 
 EXC_SPECS = [
     ("OSError", (errno.EIO, "io")), ("OSError", (errno.ESPIPE, "Illegal seek")),
@@ -78,7 +82,7 @@ def patch(p):
 
 
 def f_open(file, flags, mode=0o777):
-    LOG.append(["osopen", flags, mode])
+    LOG.append(["osopen", arg_enc(file), file is FILE[0], flags, mode])
     return answer("osopen")
 
 
@@ -104,8 +108,13 @@ def f_read(fd, n):
 
 def f_readinto(fd, buf):
     if CASE[0]["op"]["op"] == "readinto":
-        LOG.append(["readintoB", fd])
-        return answer("readintoB")
+        LOG.append(["readintoB", fd, buf is BUF[0], list(buf)])
+        a = CASE[0]["env"]["readintoB"]
+        st = bytes(a["store"][:len(buf)])
+        buf[:len(st)] = st
+        if "raise" in a:
+            raise mk_exc(a["raise"])
+        return a["ans"]
     LOG.append(["readinto", fd, len(buf)])
     script = CASE[0]["env"]["intos"]
     i = sum(1 for x in LOG if x[0] == "readinto") - 1
@@ -156,7 +165,7 @@ def fake_warn(message, category=None, stacklevel=1, source=None):
 
 def make_opener():
     def opener(file, flags):
-        LOG.append(["opener", flags])
+        LOG.append(["opener", arg_enc(file), file is FILE[0], flags])
         o = CASE[0]["env"]["opener"]
         patch(o["patch"])
         if o["raise"] is not None:
@@ -242,7 +251,8 @@ def run_python(c):
         try:
             k = op["op"]
             if k == "init":
-                o.__init__(file_obj(op["file"]), mode_obj(op["mode"]), CLOSEFD[op["closefd"]],
+                FILE[0] = file_obj(op["file"])
+                o.__init__(FILE[0], mode_obj(op["mode"]), CLOSEFD[op["closefd"]],
                            opener=make_opener() if op["opener"] else None)
                 v = None
             elif k == "read":
@@ -251,7 +261,11 @@ def run_python(c):
             elif k == "readall":
                 v = o.readall()
             elif k == "readinto":
-                v = o.readinto(bytearray(5))
+                BUF[0] = bytearray(op["buf"])
+                try:
+                    v = o.readinto(BUF[0])
+                finally:
+                    op["bufAfter"] = list(BUF[0])
             elif k == "write":
                 v = o.write(b"ab")
             elif k == "seek":
@@ -283,7 +297,12 @@ def run_python(c):
             elif k == "blksize":
                 v = o._blksize
             elif k == "getstate":
-                v = o.__getstate__()
+                sub = type("".join(map(chr, op["cls"])), (_pyio.FileIO,), {})
+                o.__class__ = sub
+                try:
+                    v = o.__getstate__()
+                finally:
+                    o.__class__ = _pyio.FileIO
             elif k == "repr":
                 v = repr(o)
             elif k == "deallocWarn":
@@ -295,6 +314,8 @@ def run_python(c):
             r = ["ok", ["arg", arg_enc(v)] if k == "truncate" else out_val(v)]
         except Exception as e:
             r = ["exc", type(e).__name__, str(e)]
+        if k == "readinto":
+            r = [r, op["bufAfter"]]
     finally:
         _pyio.os, warnings.warn = saved_os, saved_warn
     state = enc_state(o)
@@ -359,7 +380,9 @@ def gen_case(rng):
     env = {"close": ans_or_exc(rng, 0.2, None), "osopen": ans_or_exc(rng, 0.2, rng.choice([5, 0])),
            "fstat": ans_or_exc(rng, 0.15, gen_stat(rng)),
            "lseek": ans_or_exc(rng, 0.3, rng.choice([0, 10, 100000, 400000])),
-           "read": ans_or_exc(rng, 0.2, [1, 2]), "readintoB": ans_or_exc(rng, 0.2, 3),
+           "read": ans_or_exc(rng, 0.2, [1, 2]),
+           "readintoB": dict({"store": [rng.randrange(256) for _ in range(rng.choice([0, 1, 3, 5, 7]))]},
+                             **(maybe_exc(rng, 0.25) or {"ans": rng.choice([0, 3, 5])})),
            "write": ans_or_exc(rng, 0.2, 2), "ftruncate": ans_or_exc(rng, 0.2, None),
            "isatty": ans_or_exc(rng, 0.2, rng.random() < 0.5), "intos": intos,
            "warn": {"patch": gen_patch(rng) if rng.random() < 0.3 else {},
@@ -394,6 +417,12 @@ def gen_case(rng):
         op["whence"] = rng.choice([0, 1, 2, "'w'"])
     elif k == "truncate":
         op["size"] = rng.choice([None, None, 0, 7, "'x'"])
+    elif k == "readinto":
+        op["buf"] = [rng.randrange(256) for _ in range(rng.choice([0, 2, 5]))]
+    elif k == "getstate":
+        op["cls"] = [ord(c) for c in rng.choice(["FileIO", "a'b", 'a"b', "a'\"b", "a\\b", "\u00e9t\u00e9",
+                                                 "x\ty", "\x7f", "\u0378", "\U0001f600",
+                                                 "C\u3000", "\xa0", "", "'"])]
     # the exceptions' str() and hierarchy, for the model
     for key in ("close", "osopen", "fstat", "lseek", "read", "readintoB", "write", "ftruncate", "isatty"):
         v = env[key]
