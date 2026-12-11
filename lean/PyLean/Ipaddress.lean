@@ -27,6 +27,7 @@ import PyLean.Ipaddress.Reduce
 import PyLean.Ipaddress.ReprText
 import PyLean.Ipaddress.IfaceExtra
 import PyLean.Ipaddress.Hash
+import PyLean.Ipaddress.SummarizeGen
 
 /-!
 `Lib/ipaddress.py`, CPython 3.15.2. The model covers the integer core of networks and their
@@ -108,23 +109,12 @@ def entries : List Entry := [
     prop := ``SubnetOfScopeBlind, thm := some ``subnetOfScopeBlind_refuted
     bug := some "ipaddress-scoped-address-ordering"
     notes := "IPv6Network('fe80::%1/64').subnet_of(IPv6Network('fe80::/10')) is False; IPv6Network('fe80:0:0:1::%1/64') is a subnet of it. Upstream gh-151769 (open)." },
-  { id := "ipaddress-summarize-exact-cover", pyFile := "Lib/ipaddress.py"
+  { id := "ipaddress-summarize-generator", pyFile := "Lib/ipaddress.py"
     pyFns := ["summarize_address_range", "_count_righthand_zero_bits"]
-    statement := "For addresses of one version that first > last lets through (int(first) < int(last), or equal ints with equal scope ids), summarize_address_range returns valid unscoped networks, each the largest aligned block starting where the previous one ended and not passing last (a list Greedy admits only one of)."
-    source := "summarize_address_range docstring and doctest, Lib/ipaddress.py:198-229; code :229-249", status := .proven
-    prop := ``SummarizeExactCover, thm := some ``summarizeExactCover_proven
-    notes := "greedy_unique: the conditions fix the list. Operand addresses carry the scope id that first > last compares. Interfaces are ipaddress-summarize-interfaces. Difftest fn summarize (addresses and interfaces of both versions, scoped IPv6 ones, networks, ints)." },
-  { id := "ipaddress-summarize-rejects", pyFile := "Lib/ipaddress.py"
-    pyFns := ["summarize_address_range"]
-    statement := "summarize_address_range raises TypeError for an argument that is neither an address nor an interface and for two versions, ValueError when first > last (int(first) > int(last), or for IPv6 equal ints with different scope ids), and ValueError('unknown IP version') for a version other than 4 and 6."
-    source := "summarize_address_range docstring Raise list, Lib/ipaddress.py:214-221; code :223-237", status := .proven
-    prop := ``SummarizeRejects, thm := some ``summarizeRejects_proven },
-  { id := "ipaddress-summarize-interfaces", pyFile := "Lib/ipaddress.py"
-    pyFns := ["summarize_address_range"]
-    statement := "Interfaces pass the isinstance check and are ordered by their own __lt__/__eq__: an interface first and an address last of one version raise ValueError('last IP address must be greater than first') whatever the ints; an address first and an interface last give the summary of int(first)..int(last), or [] when int(first) > int(last); two interfaces raise ValueError unless first precedes or equals last in the order network address (scope ids included), then prefix length, then address, and otherwise give the same int summary or []."
-    source := "summarize_address_range docstring, Lib/ipaddress.py:198-221 (ValueError if last is not greater than first); IPv4Interface.__lt__/__eq__ :1431-1453 and IPv6Interface :2225-2247; Objects/object.c:1055-1061 (reflected comparison first for a subclass)", status := .proven
-    prop := ``SummarizeInterfaces, thm := some ``summarizeInterfaces_proven
-    notes := "Consistent with the interface ordering, by which an address sorts before every interface (comment at :1451-1452), so not filed as a defect. Difftest fn summarize with interface operands (scoped IPv6 ones included)." },
+    statement := "For every two operands (addresses, interfaces, networks of either version and any scope id, other objects) the call returns a generator whose first next() raises TypeError('first and last must be IP addresses, not networks') unless both are addresses or interfaces, else TypeError('<str(first)> and <str(last)> are not of the same version') for two versions (any mix, IPv4Interface with IPv6Address included), else ValueError('last IP address must be greater than first') when first > last (two addresses: by _ip, equal ints with different IPv6 scope ids too; interface first, address last: always; address first, interface last: never; two interfaces: unless first precedes or equals last by network address, scope id, prefix length, address), each with nothing yielded; otherwise it yields the valid unscoped networks of the greedy summary of int(first)..int(last) (empty when int(first) > int(last)) and ends."
+    source := "summarize_address_range docstring and doctest, Lib/ipaddress.py:198-221; code :223-249", status := .proven
+    prop := ``SummarizeGenSpec, thm := some ``summarizeGenSpec_proven
+    notes := "summarizeGen drains the generator (Run: yields, then how it ended). greedy_unique: Greedy admits one list. Difftest fn summarize (addresses and interfaces of both versions, scoped IPv6 ones, networks, ints; exceptions marked @next when raised by the first next())." },
   { id := "ipaddress-summarize-scope-blind", pyFile := "Lib/ipaddress.py"
     pyFns := ["summarize_address_range"]
     statement := "For addresses of one version with int(first) <= int(last), summarize_address_range returns, whatever the scope ids (the loop reads only _ip)."

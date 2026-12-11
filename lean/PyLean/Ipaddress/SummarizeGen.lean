@@ -313,4 +313,24 @@ theorem summarizeGenSpec_proven : SummarizeGenSpec := by
     rw [show l.ip - f.ip + 2 = 1 + 1 by omega, sumLoopRun]
     simp [show ¬ f.ip ≤ l.ip by omega]
 
+/-- `summarize_address_range` docstring, ipaddress.py:198-221, read as a function of the two
+addresses' integers, which is all the loop uses (:240-241): for two addresses of one version with
+`int(first) <= int(last)` the run ends normally. Refuted:
+`summarize_address_range(IPv6Address('::1%a'), IPv6Address('::1'))` raises
+`ValueError('last IP address must be greater than first')` at the first `next()`, because
+`::1%a > ::1` is `True` (`not a < b and a != b`), and so is `::1 > ::1%a`. Upstream: gh-151769
+(open), the scope-blind ordering. -/
+def SummarizeScopeBlind : Prop :=
+  ∀ (bits first last : Nat) (sf sl : Option String), IsVersion bits → first ≤ last → last < 2 ^ bits →
+    ∃ nets, summarizeGen (.addr bits first sf) (.addr bits last sl) = (nets, none)
+
+theorem summarizeScopeBlind_refuted : ¬ SummarizeScopeBlind := by
+  intro h
+  obtain ⟨nets, hn⟩ := h 128 1 1 (some "a") none (Or.inr rfl) (Nat.le_refl _) (by decide)
+  have hv := (summarizeGenSpec_proven (.addr 128 1 (some "a")) (.addr 128 1 none)
+    ⟨Or.inr rfl, by decide, by decide⟩ ⟨Or.inr rfl, by decide, by decide⟩).2.2.1 rfl rfl rfl
+    (Or.inr ⟨rfl, rfl, by decide⟩)
+  rw [hv] at hn
+  cases hn
+
 end PyLean.Ipaddress

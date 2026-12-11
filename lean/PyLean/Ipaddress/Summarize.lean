@@ -318,25 +318,6 @@ theorem summarizeExactCover_proven : SummarizeExactCover := by
   rw [summarizeAddressRange]; simp only [hng, hv, Bool.false_eq_true, ↓reduceIte]
   exact summarizeLoop_spec bits last hlast _ first (by omega) (by omega)
 
-/-- `summarize_address_range` docstring, ipaddress.py:198-221, read as a function of the two
-addresses' integers, which is all the loop uses (:240-241): for `int(first) <= int(last)` of one
-version the call returns. Refuted: `summarize_address_range(IPv6Address('::1%a'),
-IPv6Address('::1'))` raises `ValueError('last IP address must be greater than first')`, because
-`::1%a > ::1` is `True` (`not a < b and a != b`). So is `::1 > ::1%a`, and the docstring's
-"If the last object is not greater than the first" does not hold either way. Upstream:
-gh-151769 (open), the scope-blind ordering. -/
-def SummarizeScopeBlind : Prop :=
-  ∀ (bits first last : Nat) (sf sl : Option String), IsVersion bits → first ≤ last → last < 2 ^ bits →
-    ∃ nets, summarizeOp (.addr bits first sf) (.addr bits last sl) = .ok nets
-
-theorem summarizeScopeBlind_refuted : ¬ SummarizeScopeBlind := by
-  intro h
-  obtain ⟨nets, hn⟩ := h 128 1 1 (some "a") none (Or.inr rfl) (Nat.le_refl _) (by decide)
-  have hv : summarizeOp (.addr 128 1 (some "a")) (.addr 128 1 none) =
-      .error (.valueError "last IP address must be greater than first") := by decide
-  rw [hv] at hn
-  cases hn
-
 /-- `Greedy` admits one list: at each start the block size is fixed. So `SummarizeExactCover`
 pins the result, not just a tiling. -/
 theorem greedy_unique (bits last : Nat) :
