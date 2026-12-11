@@ -1,3 +1,4 @@
+import PyLean.PyIO.OpenDiff
 import PyLean.DiffCore
 import PyLean.PyIO.BytesIO
 import PyLean.PyIO.StringC
@@ -270,6 +271,9 @@ def run (fn : String) (j : Json) : Except String Json := do
   | other => throw s!"unknown fn {other}"
 
 def handler : Handler := fun fn j =>
+  match runOpen fn j with
+  | some r => some r
+  | none =>
   match runText fn j with
   | some r => some r
   | none =>

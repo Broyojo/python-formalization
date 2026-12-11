@@ -1,6 +1,6 @@
 file	line	endline	name	signature	status	entry	note
 Lib/_pyio.py	41	65	text_encoding	text_encoding(encoding, stacklevel=2)	modelled	pyio-text-encoding	
-Lib/_pyio.py	75	272	open	open(file, mode='r', buffering=-1, encoding=None, errors=None, newline=None, closefd=True, opener=None)	todo		
+Lib/_pyio.py	75	272	open	open(file, mode='r', buffering=-1, encoding=None, errors=None, newline=None, closefd=True, opener=None)	modelled	pyio-open-cleanup	
 Lib/_pyio.py	276	290	_open_code_with_warning	_open_code_with_warning(path)	todo		
 Lib/_pyio.py	341	344	IOBase._unsupported	_unsupported(self, name)	modelled	pyio-base-unsupported-ops	
 Lib/_pyio.py	348	364	IOBase.seek	seek(self, pos, whence=0)	modelled	pyio-base-unsupported-ops	
@@ -42,8 +42,8 @@ Lib/_pyio.py	779	783	_BufferedIOMixin.seek	seek(self, pos, whence=0)	modelled	py
 Lib/_pyio.py	785	789	_BufferedIOMixin.tell	tell(self)	modelled	pyio-buffered-tell	
 Lib/_pyio.py	791	804	_BufferedIOMixin.truncate	truncate(self, pos=None)	todo		review: Only :792-793 are mirrored (closed check, then UnsupportedOperation from IOBase.writable); the flush, pos = self.tell() and raw.truncate(pos) of :798-804 (reachable by a BufferedReader subclass whose writable() is true) are not modelled, so a mixin truncate that skips the flush or truncates at 0 there passes.
 Lib/_pyio.py	808	811	_BufferedIOMixin.flush	flush(self)	modelled	pyio-bufferedwriter-flush-unlocked	
-Lib/_pyio.py	813	819	_BufferedIOMixin.close	close(self)	todo		
-Lib/_pyio.py	821	827	_BufferedIOMixin.detach	detach(self)	todo		
+Lib/_pyio.py	813	819	_BufferedIOMixin.close	close(self)	modelled	pyio-buffered-close	
+Lib/_pyio.py	821	827	_BufferedIOMixin.detach	detach(self)	modelled	pyio-buffered-detach	
 Lib/_pyio.py	831	832	_BufferedIOMixin.seekable	seekable(self)	modelled	pyio-buffered-inquiries	
 Lib/_pyio.py	835	836	_BufferedIOMixin.raw	raw(self)	excluded		trivial: property body is `return self._raw` (:835-836), one field, no branch; nothing to prove.
 Lib/_pyio.py	839	840	_BufferedIOMixin.closed	closed(self)	todo		review: BP2.closed is self.raw.closed forced to Bool (the property returns the raw's object unchanged); in the failed-seek case it is only the closed test inside an empty flush, so a closed that always answered False still refutes.
@@ -88,7 +88,7 @@ Lib/_pyio.py	1296	1298	BufferedWriter.flush	flush(self)	modelled	pyio-bufferedwr
 Lib/_pyio.py	1300	1315	BufferedWriter._flush_unlocked	_flush_unlocked(self)	todo		review: flushUnlocked/flushLoop mirror :1301-1315 and FlushLoopSpec/BufFlushSpec/flushLoop_empties now state every path, but BlockingIOError(errno.EAGAIN, ..., 0) is represented as 'strerror|0' with errno dropped, so a _flush_unlocked raising BlockingIOError(0, 'write could not complete without blocking', 0) satisfies every statement.
 Lib/_pyio.py	1317	1318	BufferedWriter.tell	tell(self)	modelled	pyio-buffered-tell	
 Lib/_pyio.py	1320	1325	BufferedWriter.seek	seek(self, pos, whence=0)	modelled	pyio-buffered-seek-reader-writer	candidates:pyio-bytesio-read-after-seek,pyio-bytesio-twins-same-class
-Lib/_pyio.py	1327	1340	BufferedWriter.close	close(self)	todo		
+Lib/_pyio.py	1327	1340	BufferedWriter.close	close(self)	modelled	pyio-buffered-close	
 Lib/_pyio.py	1359	1371	BufferedRWPair.__init__	__init__(self, reader, writer, buffer_size=DEFAULT_BUFFER_SIZE)	modelled	pyio-bufferedrwpair-init	
 Lib/_pyio.py	1373	1376	BufferedRWPair.read	read(self, size=-1)	modelled	pyio-bufferedrwpair-forward	
 Lib/_pyio.py	1378	1379	BufferedRWPair.readinto	readinto(self, b)	modelled	pyio-bufferedrwpair-forward	

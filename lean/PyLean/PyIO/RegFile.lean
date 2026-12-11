@@ -3,6 +3,7 @@ import PyLean.PyIO.BaseProps
 import PyLean.PyIO.BaseStubs
 import PyLean.PyIO.Cookie
 import PyLean.PyIO.RWPair
+import PyLean.PyIO.OpenProps
 
 /-! Registry entries for FileIO, IOBase, RawIOBase, open, text_encoding. -/
 
@@ -11,6 +12,24 @@ namespace PyLean.PyIO
 open PyLean.Registry
 
 def fileEntries : List Entry := [
+  { id := "pyio-open-cleanup", pyFile := "Lib/_pyio.py"
+    pyFns := ["open"]
+    statement := "_pyio.open, for every argument and every scripted FileIO, buffered constructor, TextIOWrapper, close() and warnings.warn: on success no close() is called; on failure either the file was never opened (an argument check failed, the only calls being __fspath__ and warnings.warn, or FileIO itself raised), or FileIO returned and exactly one close() was then called, last, on the newest object made (the TextIOWrapper once its constructor returned, else the buffered object once its constructor returned, else the FileIO), and an exception from that close() replaces the first, which otherwise propagates unchanged."
+    source := "the docstring _pyio.py:78 ('Open file and return a stream. Raise OSError upon failure'); the body :193-273 (the try/except of :236-273)"
+    status := .proven, prop := ``OpenCleanupSpec, thm := some ``openCleanupSpec_proven
+    notes := "The model (pyOpen, PyIO/Open.lean) mirrors every check of :193-231 in order with its message (formatted reprs as ~), the raw mode of :228-233, the isatty/blksize buffer-size rule of :238-247, the class choice of :252-259, text_encoding (the pyio-text-encoding model) and the text.mode assignment. Wrong functions that fail: no close on failure; closing the FileIO when the TextIOWrapper constructor failed (result is then the buffer); letting the first exception win over close()'s; a close on success; closing twice. open keeps no state, so a re-entrant open in a callback is a fresh call. Difftest pyio_open_diff.py swaps FileIO, the buffered classes, TextIOWrapper, warnings.warn and the sys that _pyio reads for recording stand-ins and compares open's answer or exception and every call in order: on 3.15.2 seeds 1, 2, 3 each 20000/20000." },
+  { id := "pyio-open-mode-rules", pyFile := "Lib/_pyio.py"
+    pyFns := ["open"]
+    statement := "For arguments of the right types and a warnings.warn that returns, open's checks of :205-231 pass exactly when every mode character is one of 'axrwb+t', none repeats, not both t and b, exactly one of x/r/w/a, and a binary mode has encoding, errors and newline None."
+    source := "the docstring _pyio.py:93-131 (the mode table) and Doc/library/functions.rst (open)"
+    status := .open, prop := ``OpenModeSpec, thm := none
+    notes := "Open: the brute-force case analysis over the seven mode flags did not finish within the heartbeat limit; a structured proof is missing. The checks themselves are difftested (pyio-open-cleanup)." },
+  { id := "pyio-open-result", pyFile := "Lib/_pyio.py"
+    pyFns := ["open"]
+    statement := "On success, open's answer follows the mode: the FileIO exactly for a binary mode with buffering 0; a BufferedRandom for '+', else a BufferedWriter for x/w/a, else a BufferedReader; a TextIOWrapper over it in text mode; the buffer size is buffering when positive and not 1, else max(min(blksize, 8 MiB), DEFAULT_BUFFER_SIZE); line buffering exactly when buffering is 1, or negative and _isatty_open_only() answered true."
+    source := "the docstring _pyio.py:111-122, :171-178"
+    status := .open, prop := ``OpenResultSpec, thm := none
+    notes := "Open: not yet proven." },
   { id := "pyio-base-inquiries-false", pyFile := "Modules/_io/iobase.c"
     pyFns := ["_io__IOBase_seekable_impl", "_io__IOBase_readable_impl", "_io__IOBase_writable_impl"]
     statement := "On an IOBase object whose class does not override them, seekable(), readable() and writable() return False and leave the object unchanged (both twins)."

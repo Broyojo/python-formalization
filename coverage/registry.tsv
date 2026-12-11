@@ -969,7 +969,12 @@ pyio-buffered-seek-reader-writer	proven	Lib/_pyio.py	_BufferedIOMixin.seek,Buffe
 pyio-buffered-truncate	proven	Lib/_pyio.py	_BufferedIOMixin.truncate,BufferedWriter.truncate,BufferedRandom.truncate
 pyio-bufferedrandom-readinto	proven	Lib/_pyio.py	BufferedRandom.readinto,BufferedRandom.readinto1
 pyio-buffered-inquiries	proven	Lib/_pyio.py	BufferedReader.readable,BufferedWriter.writable,_BufferedIOMixin.seekable
+pyio-buffered-close	proven	Lib/_pyio.py	_BufferedIOMixin.close,BufferedWriter.close
+pyio-buffered-detach	proven	Lib/_pyio.py	_BufferedIOMixin.detach
 pyio-textiowrapper-decoded-chars	proven	Lib/_pyio.py	TextIOWrapper._get_decoded_chars,TextIOWrapper._set_decoded_chars,TextIOWrapper._rewind_decoded_chars
+pyio-open-cleanup	proven	Lib/_pyio.py	open
+pyio-open-mode-rules	open	Lib/_pyio.py	open
+pyio-open-result	open	Lib/_pyio.py	open
 pyio-base-inquiries-false	proven	Modules/_io/iobase.c	_io__IOBase_seekable_impl,_io__IOBase_readable_impl,_io__IOBase_writable_impl
 pyio-base-checks	proven	Lib/_pyio.py	IOBase._checkSeekable,IOBase._checkReadable,IOBase._checkWritable,iobase_check_seekable,iobase_check_readable,iobase_check_writable,_PyIOBase_check_seekable,_PyIOBase_check_readable,_PyIOBase_check_writable
 pyio-base-checks-twins	refuted	Lib/_pyio.py	IOBase._checkSeekable,_PyIOBase_check_seekable
