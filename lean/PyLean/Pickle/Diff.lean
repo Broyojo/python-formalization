@@ -3,6 +3,7 @@ import PyLean.Pickle.Enc
 import PyLean.Pickle.EncRec
 import PyLean.Pickle.DecC
 import PyLean.Pickle.Tools
+import PyLean.Pickle.UDiff
 
 /-!
 Differential-testing handler for `pickle` cases (`"mod": "pickle"`).
@@ -21,6 +22,9 @@ Differential-testing handler for `pickle` cases (`"mod": "pickle"`).
 `{"t": kind, "v": payload}`; set and frozenset elements are sorted by their
 compact JSON text, and a container reached again on the current path is
 `{"t": "rec", "v": depth}` (`difftest/pickle_diff.py` does the same).
+
+`unp` cases (`UDiff.lean`) run `_Unframer` and `_Unpickler` handlers over a scripted
+file and callbacks.
 
 `pickletools` cases take `{"data": [bytes]}` and `tell`, false for a file
 without `tell`:
@@ -202,6 +206,7 @@ def run (fn : String) (j : Json) : Except String Json := do
       let b ← if encC then cDumps x p else pyDumps x p
       if decC then cLoads b else pyLoads b
     return loadsJson r
+  | "unp" => return Json.mkObj [("ok", ← U.runU j)]
   | _ => throw s!"unknown fn {fn}"
 
 def handler : Handler := fun fn j => some (run fn j)

@@ -34,6 +34,9 @@ namespace PyLean.Pickle
 
 open PyLean.Registry
 
+/-- The difftest note shared by the entries over a user file and callbacks (`UModel.lean`). -/
+def unpDiffNote : String := "Difftest difftest/pickle_unp_diff.py (scripted file: exact, short, long and raising answers, a UnicodeDecodeError subclass; scripted callback that logs, may run load_mark/pop_mark/stack.pop() and returns or raises; frame, stacks, memo, buffer and every call compared): 3.15.2 seeds 1, 2, 3 each 17000/17000. Scope: the file returns bytes and does not itself re-enter the unpickler; exceptions by class and message."
+
 def entries : List Entry := [
   { id := "pickle-decode-encode-long", pyFile := "Lib/pickle.py"
     pyFns := ["encode_long", "decode_long"]
@@ -479,7 +482,133 @@ def entries : List Entry := [
     statement := "On a stream an unpickler accepts, that unpickler returns an equal object from optimize(stream)."
     source := "docstring of optimize; invariant", status := .open
     prop := ``OptimizeSound
-    notes := "Open: pickletools-optimize-exact gives the output exactly; what is missing is a simulation of each unpickler on the input and on that output, relating memo indices through the ranks. Fuzz evidence: 29941 real pickles, recursive ones included, no difference in either unpickler; idempotent; never grew." }
+    notes := "Open: pickletools-optimize-exact gives the output exactly; what is missing is a simulation of each unpickler on the input and on that output, relating memo indices through the ranks. Fuzz evidence: 29941 real pickles, recursive ones included, no difference in either unpickler; idempotent; never grew." },
+  { id := "pickle-unframer-chunked", pyFile := "Lib/pickle.py"
+    pyFns := ["_Unframer._chunked_file_read"]
+    statement := "For every user file, size and state, _chunked_file_read(size) makes calls file_read(req size k): min(size, 1 MiB), then each as large as the total so far, the last only what is missing (totals min(size, 2**20 * 2**k), summing to size); it stops after the call that reaches size or after the first answer that leaves the length different from the total asked (short or long); it returns the concatenation; a raise propagates with the calls made so far."
+    source := "Lib/pickle.py:310-317 (comment :191-194 on reading in chunks); invariant", status := .proven
+    prop := ``U.ChunkedSpec, thm := some ``U.chunkedSpec_proven
+    notes := "Unfolds growLoop (the while of :313-316) against growSteps, whose k-th call is req size k in closed form. Wrong functions that fail: one file_read(size) (a 5 MiB+3 read makes 4 calls 1, 1, 2, 1 MiB+3 on 3.15.2); fixed 1 MiB chunks; continuing after a short answer; stopping only on len(b) < cursize (an over-long answer stops the loop: 3.15.2 returns 1 MiB+1 bytes from one call). " ++ unpDiffNote },
+  { id := "pickle-unframer-read", pyFile := "Lib/pickle.py"
+    pyFns := ["_Unframer.read", "_Unframer.__init__"]
+    statement := "For every user file, n and state: inside a frame, the next n bytes of it with the frame advanced; an exhausted frame (and n != 0) is dropped and file_read(n) answers in one unchunked call; fewer than n bytes left in the frame raise UnpicklingError('pickle exhausted before end of frame') with the frame consumed; without a frame (as __init__ leaves it, current_frame = None) the chunked read."
+    source := "Lib/pickle.py:262-265, :284-295", status := .proven
+    prop := ``U.ReadSpec, thm := some ``U.readSpec_proven
+    notes := "Wrong functions that fail: chunking the read after an exhausted frame (one call of n); returning the short rest of a frame instead of raising; not dropping the exhausted frame (the frame field); reading from the frame first after __init__. " ++ unpDiffNote },
+  { id := "pickle-unframer-readline", pyFile := "Lib/pickle.py"
+    pyFns := ["_Unframer.readline"]
+    statement := "For every user file and state: inside a frame, the rest of the frame up to and including its first newline (lineOf, pinned as a prefix with no earlier newline); an exhausted frame is dropped and file_readline() answers, unchecked; a frame rest with no newline is consumed and raises UnpicklingError('pickle exhausted before end of frame'); without a frame, file_readline() unchecked."
+    source := "Lib/pickle.py:297-308", status := .proven
+    prop := ``U.ReadlineSpec, thm := some ``U.readlineSpec_proven
+    notes := "Wrong functions that fail: checking the newline of the file's answer too (the no-frame branch returns b'ab' as is); returning the frame rest without a newline; reading past the first newline; keeping the exhausted frame. " ++ unpDiffNote },
+  { id := "pickle-unframer-readinto", pyFile := "Lib/pickle.py"
+    pyFns := ["_Unframer.readinto"]
+    statement := "For every user file, buffer and state: inside a frame, the next len(buf) bytes overwrite buf and len(buf) is returned; an exhausted frame (len(buf) != 0) is dropped, buf[:] = file_read(n) and n is returned whatever the file answered; fewer bytes left copy over the start of buf and raise UnpicklingError; without a frame buf[:] = file_read(n), returning n."
+    source := "Lib/pickle.py:267-282", status := .proven
+    prop := ``U.ReadintoSpec, thm := some ``U.readintoSpec_proven
+    notes := "Smoke-tested on 3.15.2: no frame, buf of 5, file answering b'abc' returns 5 with buf b'abc'; frame b'xy' and buf of 5 raises with buf b'xy' followed by three NUL bytes. Wrong functions that fail: returning the length of the file's answer; leaving buf untouched before the frame raise; padding buf to n. " ++ unpDiffNote },
+  { id := "pickle-unframer-load-frame", pyFile := "Lib/pickle.py"
+    pyFns := ["_Unframer.load_frame"]
+    statement := "For every user file, size and state: a current frame is read to its end, and if anything was left UnpicklingError('beginning of a new frame before end of current frame'); then the chunked read of size bytes, EOFError if fewer came back (the old frame stays, consumed), else the bytes (all of them, more than size included) become the new frame at position 0."
+    source := "Lib/pickle.py:319-326", status := .proven
+    prop := ``U.StartFrameSpec, thm := some ``U.startFrameSpec_proven
+    notes := "Wrong functions that fail: raising without consuming the old frame (3.15.2: tell() is 2 of 2 after the raise); keeping the old frame position; installing a short frame; truncating an over-long answer to size. " ++ unpDiffNote },
+  { id := "pickle-load-frame-user-file", pyFile := "Lib/pickle.py"
+    pyFns := ["_Unpickler.load_frame"]
+    statement := "For every user file and state: unpack('<Q', self.read(8)) (read's exception propagates; another length raises struct.error 'unpack requires a buffer of 8 bytes'), ValueError('frame size > sys.maxsize: N') for N >= 2**63, else _Unframer.load_frame(N)."
+    source := "Lib/pickle.py:1369-1373", status := .proven
+    prop := ``U.LoadFrameSpec, thm := some ``U.loadFrameSpec_proven
+    notes := "The maxsize branch is reachable (8 bytes with the top bit set); the earlier FrameRead entry assumed it away. Wrong functions that fail: no maxsize check; a signed unpack; checking the size against the data left. " ++ unpDiffNote },
+  { id := "pickle-load-binbytes-user-file", pyFile := "Lib/pickle.py"
+    pyFns := ["_Unpickler.load_binbytes"]
+    statement := "For every user file and state: unpack('<I', self.read(4)) (struct.error on another length; exceptions propagate), then self.read(N) pushed as bytes as it came back, short or long; the > maxsize test cannot fire; nothing but the file log, frame and the pushed value changes."
+    source := "Lib/pickle.py:1483-1488", status := .proven
+    prop := ``U.LoadBinbytesSpec, thm := some ``U.loadBinbytesSpec_proven
+    notes := "Smoke-tested on 3.15.2: a file answering b'abc!!' to read(3) gives b'abc!!'. Wrong functions that fail: a signed '<i' length; raising on a short payload (Python pushes it); pushing onto the metastack's list. " ++ unpDiffNote },
+  { id := "pickle-load-short-binbytes-user-file", pyFile := "Lib/pickle.py"
+    pyFns := ["_Unpickler.load_short_binbytes"]
+    statement := "For every user file and state: self.read(1)[0] (IndexError 'index out of range' on an empty answer; an answer longer than 1 byte uses its first byte), then self.read(N) pushed as bytes as it came back."
+    source := "Lib/pickle.py:1558-1560", status := .proven
+    prop := ``U.LoadShortBinbytesSpec, thm := some ``U.loadShortBinbytesSpec_proven
+    notes := "Wrong functions that fail: struct.error on a long count answer; the last byte as count; skipping the payload read when N is 0 (read(0) is still a logged call). " ++ unpDiffNote },
+  { id := "pickle-load-binbytes8-user-file", pyFile := "Lib/pickle.py"
+    pyFns := ["_Unpickler.load_binbytes8"]
+    statement := "For every user file and state: unpack('<Q', self.read(8)); a size >= 2**63 raises UnpicklingError(\"BINBYTES8 exceeds system's maximum size of 9223372036854775807 bytes\"); else self.read(N) pushed as it came back."
+    source := "Lib/pickle.py:1511-1516", status := .proven
+    prop := ``U.LoadBinbytes8Spec, thm := some ``U.loadBinbytes8Spec_proven
+    notes := "Wrong functions that fail: no maxsize check (a read of 2**63 bytes); a check against 2**64; reading before the check. " ++ unpDiffNote },
+  { id := "pickle-load-binfloat", pyFile := "Lib/pickle.py"
+    pyFns := ["_Unpickler.load_binfloat"]
+    statement := "For every user file and state: unpack('>d', self.read(8))[0] pushes the float whose binary64 bits are the 8 bytes read big-endian (NaN payloads kept), struct.error on another length."
+    source := "Lib/pickle.py:1451-1452", status := .proven
+    prop := ``U.LoadBinfloatSpec, thm := some ``U.loadBinfloatSpec_proven
+    notes := "The difftest compares struct.pack('>d') bits, NaNs with payloads included. Wrong functions that fail: little-endian bits; accepting a long answer; pushing an int. " ++ unpDiffNote },
+  { id := "pickle-load-get-user-file", pyFile := "Lib/pickle.py"
+    pyFns := ["_Unpickler.load_get"]
+    statement := "For every user file and state: int(self.readline()[:-1]) (the last byte dropped whatever it is; int's ValueError propagates), then self.memo[i] pushed, or UnpicklingError('Memo value not found at index i') for a key not in the memo, negative and huge keys included."
+    source := "Lib/pickle.py:1750-1756", status := .proven
+    prop := ``U.LoadGetSpec, thm := some ``U.loadGetSpec_proven
+    notes := "Wrong functions that fail: stripping only a newline; KeyError leaking; looking up len(memo)-based indices. " ++ unpDiffNote },
+  { id := "pickle-load-put-user-file", pyFile := "Lib/pickle.py"
+    pyFns := ["_Unpickler.load_put"]
+    statement := "For every user file and state: int(self.readline()[:-1]), ValueError('negative PUT argument') below 0, IndexError on an empty stack, else memo[i] = stack[-1] as a dict store (memoSet_lookup: the key gets the value, others keep theirs), any key however sparse."
+    source := "Lib/pickle.py:1777-1781", status := .proven
+    prop := ``U.LoadPutSpec, thm := some ``U.loadPutSpec_proven
+    notes := "Wrong functions that fail: appending a second entry for an existing key; accepting -1; storing before checking the stack. " ++ unpDiffNote },
+  { id := "pickle-load-binput-user-file", pyFile := "Lib/pickle.py"
+    pyFns := ["_Unpickler.load_binput"]
+    statement := "For every user file and state: self.read(1)[0] (the i < 0 test cannot fire), IndexError on an empty stack, else memo[i] = stack[-1], for every byte i whatever the memo holds."
+    source := "Lib/pickle.py:1784-1788", status := .proven
+    prop := ``U.LoadBinputSpec, thm := some ``U.loadBinputSpec_proven
+    notes := "No hypothesis on the key (the twin entry assumed i < 32 or i <= 2*len(memo)). Wrong functions that fail: ignoring keys >= 32; memo[len(memo)]; reading the stack before the index. " ++ unpDiffNote },
+  { id := "pickle-load-long-binput-user-file", pyFile := "Lib/pickle.py"
+    pyFns := ["_Unpickler.load_long_binput"]
+    statement := "For every user file and state: unpack('<I', self.read(4)) (the > maxsize test cannot fire), IndexError on an empty stack, else memo[i] = stack[-1] for every i below 2**32."
+    source := "Lib/pickle.py:1791-1795", status := .proven
+    prop := ``U.LoadLongBinputSpec, thm := some ``U.loadLongBinputSpec_proven
+    notes := "Wrong functions that fail: signed index; ignoring sparse keys; storing on a short read. " ++ unpDiffNote },
+  { id := "pickle-load-persid", pyFile := "Lib/pickle.py"
+    pyFns := ["_Unpickler.load_persid", "_Unpickler.persistent_load"]
+    statement := "For every user file, persistent_load override (any action on the unpickler, raising or re-entering) or the default, and state: readline()[:-1].decode('ascii') where a UnicodeDecodeError of readline (any subclass) or a non-ASCII id becomes UnpicklingError('persistent IDs in protocol 0 must be ASCII strings') and other exceptions of readline propagate; the default persistent_load raises UnpicklingError('unsupported persistent id encountered'); an override's answer is appended to the list that was self.stack before the call."
+    source := "Lib/pickle.py:1357-1358, :1376-1382", status := .proven
+    prop := ``U.LoadPersidSpec, thm := some ``U.loadPersidSpec_proven
+    notes := "Smoke-tested on 3.15.2: a readline raising UnicodeDecodeError gives the ASCII UnpicklingError; the line 0xff then newline the same; the default raises 'unsupported persistent id encountered'. Wrong functions that fail: catching only the decode (the readline's UnicodeDecodeError would propagate); catching every exception; appending to self.stack after a re-entrant load_mark. " ++ unpDiffNote },
+  { id := "pickle-load-binpersid", pyFile := "Lib/pickle.py"
+    pyFns := ["_Unpickler.load_binpersid", "_Unpickler.persistent_load"]
+    statement := "For every persistent_load override or the default, and state: self.stack.pop() (IndexError on an empty stack), then persistent_load(pid), whose answer is appended to the list that was self.stack before the call (so after a re-entrant load_mark it lands below the new mark); the default raises UnpicklingError('unsupported persistent id encountered') with pid popped."
+    source := "Lib/pickle.py:1357-1358, :1385-1387", status := .proven
+    prop := ``U.LoadBinpersidSpec, thm := some ``U.loadBinpersidSpec_proven
+    notes := "Smoke-tested on 3.15.2: a persistent_load that calls self.load_mark() then returns ('P', pid) on N N Q 1 . gives ('P', None): the value went to the old list. Wrong functions that fail: appending to the current self.stack; peeking instead of popping; swallowing the callback's exception. " ++ unpDiffNote },
+  { id := "pickle-load-stop", pyFile := "Lib/pickle.py"
+    pyFns := ["_Unpickler.load_stop", "_Stop.__init__"]
+    statement := "For every state, load_stop pops the top of self.stack and stops with it as _Stop.value (IndexError on an empty stack, even with values below a mark)."
+    source := "Lib/pickle.py:96-97, :1884-1886", status := .proven
+    prop := ``U.LoadStopSpec, thm := some ``U.loadStopSpec_proven
+    notes := "Wrong functions that fail: stopping with the bottom value; peeking without the pop (the stack field); popping the metastack. " ++ unpDiffNote },
+  { id := "pickle-load-reduce-callable", pyFile := "Lib/pickle.py"
+    pyFns := ["_Unpickler.load_reduce"]
+    statement := "For every callable (any action: raising, re-entering) and state: with stack = self.stack bound first, pop args (IndexError), read func = stack[-1] (IndexError), call func(*args); an exception propagates with func left on the stack; the answer replaces stack[-1] of that same list, IndexError('list assignment index out of range') if the callback emptied it, whatever self.stack is after the call."
+    source := "Lib/pickle.py:1728-1732", status := .proven
+    prop := ``U.LoadReduceSpec, thm := some ``U.loadReduceSpec_proven
+    notes := "Smoke-tested on 3.15.2: a func that calls load_mark() then returns ('R', ()) on a stream ending R 1 . gives ('R', ()). Any callable, not the five globals of the twin entry. Wrong functions that fail: writing to self.stack after the call; pushing instead of replacing; popping func before the call. " ++ unpDiffNote },
+  { id := "pickle-load-newobj", pyFile := "Lib/pickle.py"
+    pyFns := ["_Unpickler.load_newobj"]
+    statement := "For every cls.__new__ (any action) and state: pop args, pop cls (IndexError 'pop from empty list' for each), cls.__new__(cls, *args); its answer is appended with self.append looked up after the call (the current self.stack then); an exception propagates with both popped."
+    source := "Lib/pickle.py:1649-1653", status := .proven
+    prop := ``U.LoadNewobjSpec, thm := some ``U.loadNewobjSpec_proven
+    notes := "Wrong functions that fail: binding the append target before the call (differs after a re-entrant load_mark); popping cls first; leaving args on the stack on error. " ++ unpDiffNote },
+  { id := "pickle-load-newobj-ex", pyFile := "Lib/pickle.py"
+    pyFns := ["_Unpickler.load_newobj_ex"]
+    statement := "For every cls.__new__ (any action) and state: pop kwargs, args, cls (IndexError each), cls.__new__(cls, *args, **kwargs); the answer appended to the self.stack current after the call."
+    source := "Lib/pickle.py:1656-1661", status := .proven
+    prop := ``U.LoadNewobjExSpec, thm := some ``U.loadNewobjExSpec_proven
+    notes := "Wrong functions that fail: swapping args and kwargs; dropping kwargs; binding the target before the call. " ++ unpDiffNote },
+  { id := "pickle-load-append-any", pyFile := "Lib/pickle.py"
+    pyFns := ["_Unpickler.load_append"]
+    statement := "For every object's append (any action: raising, re-entering) and state: with stack = self.stack, pop the value (IndexError), read stack[-1] (IndexError), call its append(value) and drop the answer; its exception propagates with the value popped."
+    source := "Lib/pickle.py:1803-1807", status := .proven
+    prop := ``U.LoadAppendSpec, thm := some ``U.loadAppendSpec_proven
+    notes := "Duck-typed: any object with append, not only list (C's do_append takes a list fast path, a different twin). Wrong functions that fail: pushing the value back on error; calling extend; appending to the metastack's list. " ++ unpDiffNote }
 ]
 
 end PyLean.Pickle

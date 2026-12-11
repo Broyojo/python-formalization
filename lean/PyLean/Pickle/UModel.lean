@@ -179,12 +179,12 @@ def uReadinto (F : File) : UM Nat := do
     pure n
 
 /-- `_Unframer.load_frame(frame_size)` (:319-326). The frame's `read()` consumes the rest of
-it; a `BytesIO` is always true. -/
+it (the position moves to the end, or stays where it is past the end); a `BytesIO` is always true. -/
 def uStartFrame (F : File) (size : Nat) : UM Unit := do
   let s ← get
   match s.frame with
   | some (f, fp) =>
-    set { s with frame := some (f, f.length) }
+    set { s with frame := some (f, fp + (f.drop fp).length) }
     if (f.drop fp) ≠ [] then throw (unpicklingError "beginning of a new frame before end of current frame")
     else pure ()
   | none => pure ()

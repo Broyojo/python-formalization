@@ -362,8 +362,8 @@ def startFrameSpec (F : File) (size : Nat) (s : US) : EStateM.Result PyExc US Un
   | some (f, fp) =>
     if f.drop fp ≠ [] then
       .error (unpicklingError "beginning of a new frame before end of current frame")
-        { s with frame := some (f, f.length) }
-    else afterFrame F size { s with frame := some (f, f.length) }
+        { s with frame := some (f, fp + (f.drop fp).length) }
+    else afterFrame F size { s with frame := some (f, fp + (f.drop fp).length) }
   | none => afterFrame F size s
 
 /-- **`_Unframer.load_frame`** (`Lib/pickle.py:319-326`), for every file, size and state. -/
