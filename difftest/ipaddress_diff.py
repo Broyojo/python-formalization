@@ -455,8 +455,27 @@ def run_factory(c):
 
 def gen_arith(rng):
     bits = rng.choice([32, 128])
-    fn = rng.choice(["to_packed", "addr_packed", "addr_arith", "addr_arith", "addr_cmp", "addr_cmp"])
+    fn = rng.choice(["to_packed", "addr_packed", "addr_arith", "addr_arith", "addr_cmp", "addr_cmp",
+                     "iface_cmp", "iface_cmp"])
     c = {"mod": "ipaddress", "fn": fn, "bits": bits}
+    if fn == "iface_cmp":
+        me = gen_iface(rng, bits)
+        c.update(ip=me["ip"], scope=me["scope"], prefixlen=me["prefixlen"], op=rng.choice(["eq", "lt"]))
+        k = rng.random()
+        if k < 0.35:
+            # same address, often the same network or scope id
+            o = gen_iface(rng, bits, rng.choice([me["ip"], me["ip"], edge_addr(rng, bits)]))
+            if rng.random() < 0.5:
+                o["prefixlen"] = me["prefixlen"]
+            if rng.random() < 0.5:
+                o["scope"] = me["scope"]
+            c["other"] = o
+        elif k < 0.5:
+            c["other"] = {"k": "addr", "bits": bits, "ip": rng.choice([me["ip"], edge_addr(rng, bits)]),
+                          "scope": rng.choice([me["scope"], rand_scope(rng, bits, 0.4)])}
+        else:
+            c["other"] = gen_operand(rng, bits)
+        return c
     if fn == "addr_cmp":
         ip = edge_addr(rng, bits)
         c.update(ip=ip, scope=rand_scope(rng, bits, 0.4), op=rng.choice(["eq", "lt"]))
@@ -487,6 +506,11 @@ def gen_arith(rng):
         c["ip"] = edge_addr(rng, bits)
     else:
         c.update(ip=edge_addr(rng, bits), scope=rand_scope(rng, bits, 0.4), sub=rng.random() < 0.5)
+        if rng.random() < 0.5:
+            c["recv"] = gen_iface(rng, bits, c["ip"])
+            c["ip"] = c["recv"]["ip"]
+        else:
+            c["recv"] = {"k": "addr", "bits": bits, "ip": c["ip"], "scope": c["scope"]}
         top = 1 << bits
         if rng.random() < 0.15:
             c["arg"] = ["other", rng.choice(["str", "float", "none"])]
@@ -530,10 +554,16 @@ def run_arith(c):
         a, o = make_addr(bits, c["ip"], c["scope"]), make_operand(c["other"])
         r = a.__lt__(o) if c["op"] == "lt" else a.__eq__(o)
         return "NotImplemented" if r is NotImplemented else r
+    if c["fn"] == "iface_cmp":
+        a = make_operand({"k": "iface", "bits": bits, "ip": c["ip"], "scope": c["scope"],
+                          "prefixlen": c["prefixlen"]})
+        o = make_operand(c["other"])
+        r = type(a).__lt__(a, o) if c["op"] == "lt" else type(a).__eq__(a, o)
+        return "NotImplemented" if r is NotImplemented else r
     if c["fn"] == "addr_packed":
         bs = ADDR[bits](c["ip"]).packed
         return [list(bs), ADDR[bits](bs)._ip]
-    a = make_addr(bits, c["ip"], c["scope"])
+    a = make_operand(c["recv"])
     arg = c["arg"]
     x = big(arg[1]) if arg[0] == "int" else {"str": "1", "float": 1.0, "none": None}[arg[1]]
     if c.get("asbool"):
@@ -541,7 +571,9 @@ def run_arith(c):
     r = a.__sub__(x) if c["sub"] else a.__add__(x)
     if r is NotImplemented:
         return "NotImplemented"
-    return [r._ip, getattr(r, "scope_id", None)]
+    if isinstance(r, (ipaddress.IPv4Interface, ipaddress.IPv6Interface)):
+        return ["iface", r._ip, getattr(r, "scope_id", None), r._prefixlen]
+    return ["addr", r._ip, getattr(r, "scope_id", None), None]
 
 
 def gen_embedded(rng):
@@ -551,11 +583,39 @@ def gen_embedded(rng):
         if rng.random() < 0.4:
             ip = (0x20010000 << 96) | (rng.choice([0, 1, 0xffffffff, rng.randrange(2**32)]) << 64) | edge_addr(rng, 64)
         return {"mod": "ipaddress", "fn": "embedded", "bits": 128, "ip": ip}
+    if rng.random() < 0.6:
+        return gen_revptr(rng)
     kind = rng.choice(["address", "interface", "network"])
     ip, p = edge_addr(rng, 32), edge_prefix(rng, 32)
     if kind == "network":
         ip &= ((1 << 32) - 1) ^ ((1 << (32 - p)) - 1)
     return {"mod": "ipaddress", "fn": "revptr4", "bits": 32, "kind": kind, "ip": ip, "prefixlen": p}
+
+
+def gen_revptr(rng):
+    """reverse_pointer of an address, interface or network of either version."""
+    bits = rng.choice([32, 128, 128])
+    kind = rng.choice(["address", "interface", "network"])
+    if bits == 32:
+        ip, p, scope = edge_addr(rng, 32), edge_prefix(rng, 32), None
+    else:
+        ip = rng.choice([edge_addr(rng, 128), 0, 1, 0xffff00000000 | rng.randrange(1 << 32), 0xffff00000000,
+                         0xffff00000000 | 0xffffffff, (0x20010db8 << 96) | rng.randrange(1 << 32),
+                         0xfffe00000000 | rng.randrange(1 << 32), 0x1ffff00000000 | rng.randrange(1 << 32)])
+        p = edge_prefix(rng, 128)
+        scope = rng.choice([None, None, "eth0", "1", "a:b", "a.b", "z", ":"])
+    if kind == "network":
+        ip &= ((1 << bits) - 1) ^ ((1 << (bits - p)) - 1)
+    return {"mod": "ipaddress", "fn": "revptr", "bits": bits, "kind": kind, "ip": ip, "prefixlen": p,
+            "scope": scope}
+
+
+def run_revptr(c):
+    if c["bits"] == 32:
+        cls = {"address": ipaddress.IPv4Address, "interface": ipaddress.IPv4Interface,
+               "network": ipaddress.IPv4Network}[c["kind"]]
+        return (cls(c["ip"]) if c["kind"] == "address" else cls((c["ip"], c["prefixlen"]))).reverse_pointer
+    return make_v6(c).reverse_pointer
 
 
 def run_embedded(c):
@@ -855,7 +915,9 @@ def run_python(c):
             return {"ok": run_factory(c)}
         if fn in ("embedded", "revptr4"):
             return {"ok": run_embedded(c)}
-        if fn in ("to_packed", "addr_packed", "addr_arith", "addr_cmp"):
+        if fn == "revptr":
+            return {"ok": run_revptr(c)}
+        if fn in ("to_packed", "addr_packed", "addr_arith", "addr_cmp", "iface_cmp"):
             return {"ok": run_arith(c)}
         if fn in ("addr_flags", "net_flags"):
             return {"ok": run_flags(c)}

@@ -11,6 +11,7 @@ import PyLean.Ipaddress.Factory
 import PyLean.Ipaddress.Arith
 import PyLean.Ipaddress.Embedded
 import PyLean.Ipaddress.Compare
+import PyLean.Ipaddress.AddrOps
 
 /-! Differential-testing handler for `ipaddress`. A network is `[addr, prefixlen, scope]`, the scope
 id of its network address a string or `null` (and may be left out on input). -/
@@ -287,10 +288,31 @@ def run (fn : String) (j : Json) : Except String Json := do
     let a : IntArg ← match ← (← arg.getArrVal? 0).getStr? with
       | "int" => pure (.int (← getBigInt (← arg.getArrVal? 1)))
       | _ => pure .other
+    -- `"recv"`: an address or interface operand; the netmask cache is empty (`CacheOk`).
+    let recv ← match ← getOperand (← j.getObjVal? "recv") with
+      | .addr b x sc => pure (AddrObj.addr b x sc)
+      | .iface b x sc p => pure (AddrObj.iface b x sc p)
+      | _ => throw "addr_arith: receiver must be an address or interface"
     return encPy (fun o => match o with
-        | none => toJson "NotImplemented"
-        | some (ip, sc) => Json.arr #[toJson ip, match sc with | some x => toJson (String.ofList x) | none => Json.null])
-      (addrArith (← getBool j "sub") bits (← getNat j "ip") a)
+        | some (.addr _ ip sc) => Json.arr #[toJson "addr", toJson ip, encScope sc, Json.null]
+        | some (.iface _ ip sc p) => Json.arr #[toJson "iface", toJson ip, encScope sc, toJson p]
+        | _ => toJson "NotImplemented")
+      (addrArith (← getBool j "sub") [] recv a)
+  | "iface_cmp" =>
+    let ip ← getNat j "ip"
+    let sc ← getScope (j.getObjVal? "scope").toOption
+    let p ← getNat j "prefixlen"
+    let o ← getOperand (← j.getObjVal? "other")
+    let r := if (← getStr j "op") = "lt" then ifaceLtFull bits ip sc p o else ifaceEqFull bits ip sc p o
+    return encPy (fun x => match x with | some b => toJson b | none => toJson "NotImplemented") r
+  | "revptr" =>
+    let kind ← match ← getStr j "kind" with
+      | "address" => pure V6Kind.address
+      | "interface" => pure V6Kind.interface
+      | _ => pure V6Kind.network
+    let sc ← getScope (j.getObjVal? "scope").toOption
+    return encPy (fun s => toJson (String.ofList s))
+      (reversePointer bits kind (← getNat j "ip") (← getNat j "prefixlen") (sc.map String.toList))
   | "embedded" =>
     let ip ← getNat j "ip"
     let s4 : Json := match sixtofour ip with | some v => toJson v | none => Json.null

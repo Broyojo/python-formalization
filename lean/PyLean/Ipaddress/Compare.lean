@@ -34,12 +34,18 @@ def netEqOp (s : Net) : Operand → Py (Option Bool)
 without it), `TypeError` for another version (:896-898); then `network_address <` (`_ip` only,
 :576-584) gives -1, `network_address >` (`total_ordering`'s `not < and !=`, where `!=` compares
 the IPv6 scope ids, `addrGt`) gives 1; then the netmasks, which have no scope id, by value. An
-address or interface of the same version has no `network_address` (`AttributeError`). -/
+address or interface of the same version has no `network_address` (`AttributeError`, whose message
+names the operand's class; an interface has `network` but not `network_address`). -/
 def compareNetworks (s : Net) : Operand → Py Int
-  | .other _ => .error (.named "AttributeError" "~object has no attribute 'version'")
-  | .addr b _ _ | .iface b _ _ _ =>
+  | .other ty => .error (.named "AttributeError" s!"'{ty}' object has no attribute 'version'")
+  | .addr b _ _ =>
     if versionOf s.bits ≠ versionOf b then .error (.typeError "~are not of the same type")
-    else .error (.named "AttributeError" "~object has no attribute 'network_address'")
+    else .error (.named "AttributeError"
+      s!"'IPv{versionOf b}Address' object has no attribute 'network_address'")
+  | .iface b _ _ _ =>
+    if versionOf s.bits ≠ versionOf b then .error (.typeError "~are not of the same type")
+    else .error (.named "AttributeError"
+      s!"'IPv{versionOf b}Interface' object has no attribute 'network_address'")
   | .net n =>
     if versionOf s.bits ≠ versionOf n.bits then .error (.typeError "~are not of the same type")
     else if addrLt s.addr n.addr then .ok (-1)
@@ -50,15 +56,19 @@ def compareNetworks (s : Net) : Operand → Py Int
 
 /-- `compare_networks`, :863-909 ("-1 if self < other ... 0 if self == other ... 1 if self >
 other ... Raises: TypeError if the IP versions are different"), with `__lt__` (:708-718) and
-`__eq__` (:720-726), for every network `s` and every operand: two networks of one version compare
-exactly as the operators do, `-1` when `s < n`, else `0` when `s == n`, else `1` (`>` is
-`total_ordering`'s `not < and !=`, so scoped networks that differ only in the scope id are each
-"greater" than the other, as the operators say); another version raises `TypeError` in
-`compare_networks` and `__lt__`; `__lt__` returns `NotImplemented` for anything but a network;
-`__eq__` returns `NotImplemented` for an object without `version` and for an address or interface
-of the same version, and `False` for one of another version; `compare_networks` raises
-`AttributeError` for an object without `version` or an address or interface of its version.
-Without scope ids the order is antisymmetric: swapping the networks negates the result. -/
+`__eq__` (:720-726), for every network `s` and every operand (networks, addresses, interfaces, and
+objects without `version`): two networks of one version compare exactly as the operators do, `-1`
+when `s < n`, else `0` when `s == n`, else `1` (`>` is `total_ordering`'s `not < and !=`, so scoped
+networks that differ only in the scope id are each "greater" than the other, as the operators say);
+an address, interface or network of another version raises `TypeError` in `compare_networks` (and a
+network of another version in `__lt__`); `__lt__` returns `NotImplemented` for anything but a
+network; `__eq__` returns `NotImplemented` for an object without `version` and for an address or
+interface of the same version, and `False` for one of another version; `compare_networks` raises
+`AttributeError("'T' object has no attribute 'version'")` for an object of type `T` without
+`version`, and `AttributeError("'IPvNAddress' object has no attribute 'network_address'")` or
+`AttributeError("'IPvNInterface' object has no attribute 'network_address'")` for an address or an
+interface of its version, while the interface's `network` attribute compares as a network. Without
+scope ids the order is antisymmetric: swapping the networks negates the result. -/
 def NetCompareSpec : Prop :=
   ∀ s : Net,
     (∀ n : Net, compareNetworks s (.net n) =
@@ -70,13 +80,21 @@ def NetCompareSpec : Prop :=
     (∀ n : Net, netEqOp s (.net n) = .ok (some (netEq s n))) ∧
     (∀ b ip sc p, netLtOp s (.addr b ip sc) = .ok none ∧ netLtOp s (.iface b ip sc p) = .ok none) ∧
     (∀ ty, netLtOp s (.other ty) = .ok none ∧ netEqOp s (.other ty) = .ok none ∧
-      compareNetworks s (.other ty) = .error (.named "AttributeError" "~object has no attribute 'version'")) ∧
+      compareNetworks s (.other ty) =
+        .error (.named "AttributeError" s!"'{ty}' object has no attribute 'version'")) ∧
     (∀ b ip sc p, versionOf s.bits = versionOf b →
       netEqOp s (.addr b ip sc) = .ok none ∧ netEqOp s (.iface b ip sc p) = .ok none ∧
-      compareNetworks s (.addr b ip sc) = .error (.named "AttributeError" "~object has no attribute 'network_address'")) ∧
+      compareNetworks s (.addr b ip sc) = .error (.named "AttributeError"
+        s!"'IPv{versionOf b}Address' object has no attribute 'network_address'") ∧
+      compareNetworks s (.iface b ip sc p) = .error (.named "AttributeError"
+        s!"'IPv{versionOf b}Interface' object has no attribute 'network_address'") ∧
+      compareNetworks s (.net (ifaceNet b ip sc p)) =
+        .ok (if netLt s (ifaceNet b ip sc p) then -1 else if netEq s (ifaceNet b ip sc p) then 0 else 1)) ∧
     (∀ b ip sc p, versionOf s.bits ≠ versionOf b →
       netEqOp s (.addr b ip sc) = .ok (some false) ∧ netEqOp s (.iface b ip sc p) = .ok (some false) ∧
-      compareNetworks s (.addr b ip sc) = .error (.typeError "~are not of the same type")) ∧
+      compareNetworks s (.addr b ip sc) = .error (.typeError "~are not of the same type") ∧
+      compareNetworks s (.iface b ip sc p) = .error (.typeError "~are not of the same type") ∧
+      compareNetworks s (.net (ifaceNet b ip sc p)) = .error (.typeError "~are not of the same type")) ∧
     (∀ n : Net, s.scope = none → n.scope = none → versionOf s.bits = versionOf n.bits →
       ∀ r, compareNetworks s (.net n) = .ok r → compareNetworks n (.net s) = .ok (-r))
 
@@ -101,9 +119,17 @@ theorem compare_net_eq (s n : Net) : compareNetworks s (.net n) =
 theorem netCompareSpec_proven : NetCompareSpec := by
   intro s
   refine ⟨compare_net_eq s, fun n => rfl, fun n => rfl, fun _ _ _ _ => ⟨rfl, rfl⟩,
-    fun _ => ⟨rfl, rfl, rfl⟩, fun b _ _ _ h => ?_, fun b _ _ _ h => ?_, fun n hs hn hv r h => ?_⟩
-  · simp [netEqOp, compareNetworks, h]
-  · simp [netEqOp, compareNetworks, h]
+    fun _ => ⟨rfl, rfl, rfl⟩, fun b ip sc p h => ?_, fun b ip sc p h => ?_, fun n hs hn hv r h => ?_⟩
+  · refine ⟨by simp [netEqOp, h], by simp [netEqOp, h], by simp [compareNetworks, h],
+      by simp [compareNetworks, h], ?_⟩
+    rw [compare_net_eq]
+    have : ¬ versionOf s.bits ≠ versionOf (ifaceNet b ip sc p).bits := by simp [ifaceNet, h]
+    rw [if_neg this]
+  · refine ⟨by simp [netEqOp, h], by simp [netEqOp, h], by simp [compareNetworks, h],
+      by simp [compareNetworks, h], ?_⟩
+    rw [compare_net_eq]
+    have : versionOf s.bits ≠ versionOf (ifaceNet b ip sc p).bits := by simp [ifaceNet, h]
+    rw [if_pos this]
   · rw [compare_net_eq] at h ⊢
     have hv' : ¬ versionOf n.bits ≠ versionOf s.bits := by omega
     rw [if_neg (by omega)] at h
@@ -157,8 +183,11 @@ def addrLtOp (bits ip : Nat) : Operand → Py (Option Bool)
 /-- Address `__eq__` (:569-574, and `IPv6Address.__eq__` :2009-2015) and `__lt__` (:576-584), for
 every IPv4 or IPv6 address and every operand: against an address or interface of its version,
 `==` is "same `_ip`, and for IPv6 the same scope id (`None` for none)" and `<` is `_ip <`, so the
-scope id never affects `<`; against one of the other version `==` is `False` and `<` raises
-`TypeError`; against a network or an object without `_ip` both return `NotImplemented`. -/
+scope id never affects `<`; against an address or an interface of the other version `==` is
+`False` and `<` raises `TypeError('<self> and <other> are not of the same version')`; against a
+network or an object without `_ip` both return `NotImplemented`. `__lt__` reads only the receiver's
+`_ip` and `version`, so this is also `_BaseAddress.__lt__` with an interface receiver, as
+`IPv4Interface.__lt__` and `IPv6Interface.__lt__` call it (:1444, :2238). -/
 def AddrCompareSpec : Prop :=
   ∀ bits ip sc, IsVersion bits →
     (∀ b y sy p, versionOf bits = versionOf b →
@@ -169,7 +198,8 @@ def AddrCompareSpec : Prop :=
     (∀ b y sy p, versionOf bits ≠ versionOf b →
       addrEqOp bits ip sc (.addr b y sy) = .ok (some false) ∧
       addrEqOp bits ip sc (.iface b y sy p) = .ok (some false) ∧
-      addrLtOp bits ip (.addr b y sy) = .error (.typeError "~are not of the same version")) ∧
+      addrLtOp bits ip (.addr b y sy) = .error (.typeError "~are not of the same version") ∧
+      addrLtOp bits ip (.iface b y sy p) = .error (.typeError "~are not of the same version")) ∧
     (∀ n ty, addrEqOp bits ip sc (.net n) = .ok none ∧ addrEqOp bits ip sc (.other ty) = .ok none ∧
       addrLtOp bits ip (.net n) = .ok none ∧ addrLtOp bits ip (.other ty) = .ok none)
 

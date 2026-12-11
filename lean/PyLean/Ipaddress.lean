@@ -20,6 +20,7 @@ import PyLean.Ipaddress.FactoryDispatch
 import PyLean.Ipaddress.Arith
 import PyLean.Ipaddress.Embedded
 import PyLean.Ipaddress.Compare
+import PyLean.Ipaddress.AddrOps
 
 /-!
 `Lib/ipaddress.py`, CPython 3.15.2. The model covers the integer core of networks and their
@@ -562,10 +563,10 @@ def entries : List Entry := [
     notes := "Difftest fn addr_packed." },
   { id := "ipaddress-addr-arith", pyFile := "Lib/ipaddress.py"
     pyFns := ["_BaseAddress.__add__", "_BaseAddress.__sub__"]
-    statement := "For every address (scope id included) and right operand: a non-int gives NotImplemented; for an int or bool n, r = int(address) +/- n in range gives the address r of the same class with no scope id; otherwise AddressValueError '<r> (< 0) ...' or '<r> (>= 2**B) ...', or the digit-limit ValueError past 4300 digits."
-    source := "Lib/ipaddress.py:588-596, with __init__'s int path :1286-1288, :1939-1941 and _check_int_address :407-414", status := .proven
+    statement := "For every receiver, an address or an interface of either version (scope id and prefix length included), and every right operand: a non-int gives NotImplemented; for an int or bool n, r = int(self) +/- n in range gives an object of self.__class__: the address r, or the interface r/max_prefixlen (the receiver's prefix is not kept), both with no scope id; otherwise AddressValueError '<r> (< 0) ...' or '<r> (>= 2**B) ...', or the digit-limit ValueError past 4300 digits."
+    source := "Lib/ipaddress.py:588-596, with the address __init__'s int path :1286-1288, :1939-1941, the interface __init__ :1415-1421, :2209-2215 (_split_addr_prefix :536-537) and _check_int_address :407-414", status := .proven
     prop := ``AddrArithSpec, thm := some ``addrArithSpec_proven
-    notes := "Method level: NotImplemented is returned, Python's binary-op fallback is not modelled. An int subclass with its own __radd__ is out of scope. Difftest fn addr_arith." },
+    notes := "Method level: NotImplemented is returned, Python's binary-op fallback is not modelled. An int subclass with its own __radd__ is out of scope. The interface class's netmask cache is assumed to hold only what _make_netmask computed (CacheOk). Difftest fn addr_arith (address and interface receivers)." },
   { id := "ipaddress-sixtofour", pyFile := "Lib/ipaddress.py"
     pyFns := ["IPv6Address.sixtofour"]
     statement := "For every IPv6 address, sixtofour is None exactly outside 2002::/16 and otherwise the 32 bits after the first 16; every IPv4 address placed after 2002 with any low 80 bits is read back."
@@ -583,7 +584,21 @@ def entries : List Entry := [
     statement := "For every IPv4 address a.b.c.d, reverse_pointer is 'd.c.b.a.in-addr.arpa'; for every IPv4 interface or network (prefix length at most 32) the text a.b.c.d/p is split on dots too, giving 'd/p.c.b.a.in-addr.arpa'."
     source := "Lib/ipaddress.py:396-405, :1254-1261, str at :601-602, :674-675, :1427-1429", status := .proven
     prop := ``ReversePointer4Spec, thm := some ``reversePointer4Spec_proven
-    notes := "The network/interface result is known upstream (python/cpython#74713, #91601, #125641), so no refutation is recorded. IPv6 reverse pointers (_BaseV6._reverse_pointer, IPv6Address._reverse_pointer) are not covered here. Difftest fn revptr4." },
+    notes := "The network/interface result is known upstream (python/cpython#74713, #91601, #125641), so no refutation is recorded. ipaddress-reverse-pointer covers both versions. Difftest fn revptr4." },
+  { id := "ipaddress-reverse-pointer", pyFile := "Lib/ipaddress.py"
+    pyFns := ["_IPAddressBase.reverse_pointer", "_BaseV4._reverse_pointer", "_BaseV6._reverse_pointer",
+      "IPv6Address._reverse_pointer", "_BaseV6._explode_shorthand_ip_string",
+      "IPv6Address._explode_shorthand_ip_string"]
+    statement := "For every IPv4 object reverse_pointer is the IPv4 form; for every IPv6 address, interface and network (any _ip, prefix length, scope id) it is the 32 nibbles of _ip reversed and dotted, then ip6.arpa (RFC 3596 2.5), preceded by the reversed, colon-free text exploded appends: '%scope' for an address outside ::ffff:0:0/96, '%scope/prefixlen' for such an interface, '/prefixlen' for an unscoped network; IPv4-mapped addresses and interfaces drop scope and prefix; a scoped network raises AddressValueError from the re-parse of str(network_address), or would name the address that parse read."
+    source := "reverse_pointer docstring, Lib/ipaddress.py:396-405 (the 2001:db8::1 example); _BaseV6._reverse_pointer :1886-1893 (RFC 3596 2.5); IPv6Address._reverse_pointer :1969-1978; exploded :1861-1884, :1961-1967", status := .proven
+    prop := ``ReversePointerSpec, thm := some ``reversePointerSpec_proven
+    notes := "The scope id and prefix in the name (e.g. '0.h.t.e.%.1.0...ip6.arpa', '4.6./.0...') are the IPv6 side of python/cpython#74713/#91601 (no network form), so no refutation is recorded. reversePointer_scoped_net evaluates the scoped-network AddressValueError. Difftest fn revptr." },
+  { id := "ipaddress-iface-compare", pyFile := "Lib/ipaddress.py"
+    pyFns := ["IPv4Interface.__eq__", "IPv4Interface.__lt__", "IPv6Interface.__eq__", "IPv6Interface.__lt__"]
+    statement := "For every IPv4 or IPv6 interface and every operand: against an interface of its version == holds exactly when the addresses (IPv6: with scope ids) and the networks (address, IPv6 scope id, prefix length) are equal, and < is lexicographic on network address (scope ids included in the tie), prefix length, address; against an address of its version both are False; against an address or interface of the other version == is False and < raises TypeError; against a network or an object without _ip both return NotImplemented."
+    source := "Lib/ipaddress.py:1431-1453, :2225-2247 (comments: the unassociated address is less than all interfaces and never equal to one)", status := .proven
+    prop := ``IfaceCompareSpec, thm := some ``ifaceCompareSpec_proven
+    notes := "Method level (NotImplemented returned; the reflected fallback is not modelled). Difftest fn iface_cmp." },
   { id := "ipaddress-module-getattr", pyFile := "Lib/ipaddress.py"
     pyFns := ["__getattr__"]
     statement := "For every missing name: '__version__' gives '1.0' after the deprecation warning, whose exception (warnings as errors) propagates instead; any other name raises AttributeError(\"module 'ipaddress' has no attribute \" + repr(name))."
@@ -592,13 +607,13 @@ def entries : List Entry := [
     notes := "Names the module defines never reach __getattr__ and are out of scope. Difftest fn getattr (plain and quoted names, warnings ignored or raised)." },
   { id := "ipaddress-net-compare", pyFile := "Lib/ipaddress.py"
     pyFns := ["_BaseNetwork.compare_networks", "_BaseNetwork.__lt__", "_BaseNetwork.__eq__"]
-    statement := "For every network and every operand: two networks of one version give compare_networks -1 when s < n, else 0 when s == n, else 1, as the operators do (scope ids included); another version raises TypeError in compare_networks and __lt__; __lt__ returns NotImplemented for non-networks; __eq__ returns NotImplemented for objects without version and same-version addresses/interfaces, False for other-version ones; compare_networks raises AttributeError for those; unscoped networks compare antisymmetrically."
+    statement := "For every network and every operand (network, address, interface, object without version): two networks of one version give compare_networks -1 when s < n, else 0 when s == n, else 1, as the operators do (scope ids included); an address, interface or network of another version raises TypeError in compare_networks, a network of another version in __lt__; __lt__ returns NotImplemented for non-networks; __eq__ returns NotImplemented for objects without version and same-version addresses/interfaces, False for other-version ones; compare_networks raises AttributeError(\"'T' object has no attribute 'version'\") for an object without version and AttributeError(\"'IPvNAddress'/'IPvNInterface' object has no attribute 'network_address'\") for a same-version address or interface, whose network attribute compares as a network; unscoped networks compare antisymmetrically."
     source := "Lib/ipaddress.py:708-726, :863-909", status := .proven
     prop := ``NetCompareSpec, thm := some ``netCompareSpec_proven
     notes := "Method level: NotImplemented is returned, Python's reflected-operator fallback is not modelled. Messages embedding str() are compared by class. Difftest fns compare_networks, net_lt, net_eq." },
   { id := "ipaddress-addr-compare", pyFile := "Lib/ipaddress.py"
     pyFns := ["_BaseAddress.__eq__", "_BaseAddress.__lt__", "IPv6Address.__eq__"]
-    statement := "For every IPv4 or IPv6 address and every operand: against an address or interface of its version == is same _ip and, for IPv6, the same scope id, and < is _ip < (scope ignored); against the other version == is False and < raises TypeError; against a network or an object without _ip both return NotImplemented."
+    statement := "For every IPv4 or IPv6 address and every operand: against an address or interface of its version == is same _ip and, for IPv6, the same scope id, and < is _ip < (scope ignored); against an address or interface of the other version == is False and < raises TypeError; against a network or an object without _ip both return NotImplemented."
     source := "Lib/ipaddress.py:569-584, :2009-2015", status := .proven
     prop := ``AddrCompareSpec, thm := some ``addrCompareSpec_proven
     notes := "Method level (NotImplemented returned; the reflected fallback is not modelled). Difftest fn addr_cmp." }
