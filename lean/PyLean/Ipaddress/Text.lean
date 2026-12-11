@@ -1,0 +1,308 @@
+import PyLean.Ipaddress.AddrOps
+
+/-!
+Text forms and masks of networks and interfaces, CPython 3.15.2 `Lib/ipaddress.py`:
+`_BaseNetwork.__str__` (:674-675), `hostmask` (:755-757), `with_prefixlen`, `with_netmask`,
+`with_hostmask` (:759-769); `IPv4Interface.hostmask`, `__str__`, `with_*` (:1423-1477) and
+`IPv6Interface`'s (:2217-2271); `IPv4Address.ipv6_mapped` (:1402-1410), which interfaces inherit.
+-/
+
+namespace PyLean.Ipaddress
+
+open PyLean
+
+/-- `str(IPvXAddress)` with `max_prefixlen` `bits`, `_ip` `ip` and (IPv6) scope id `sc`:
+`_BaseAddress.__str__` (:601-602) for IPv4, `IPv6Address.__str__` (:1998-2004) for IPv6. -/
+def addrStrPy (bits ip : Nat) (sc : Option (List Char)) : Py (List Char) :=
+  if bits = 32 then .ok (ipv4Str ip) else ipv6StrPy ip sc
+
+/-- `cls._string_from_ip_int(ip)`: `_BaseV4._string_from_ip_int` (:1242-1252) or
+`_BaseV6._string_from_ip_int` (:1836-1859), which print neither a scope id nor the IPv4-mapped
+form. -/
+def strFromIpInt (bits ip : Nat) : Py (List Char) :=
+  if bits = 32 then stringFromIpInt4Py ip else stringFromIpInt6Py .interface (some ip)
+
+/-- A scope id as characters. -/
+def scopeChars (s : Option String) : Option (List Char) := s.map String.toList
+
+/-- `'%s/%d' % (s, n)` (and `'%s/%s'` of an int). -/
+def slashNum (s : List Char) (n : Nat) : List Char := s ++ '/' :: Nat.toDigits 10 n
+
+/-! ## Networks -/
+
+/-- `str(network)`, `_BaseNetwork.__str__`, :674-675: `'%s/%d' % (self.network_address,
+self.prefixlen)`; the network address carries the network's scope id. -/
+def netStrPy (n : Net) : Py (List Char) := do
+  let a ← addrStrPy n.bits n.addr (scopeChars n.scope)
+  return slashNum a n.prefixlen
+
+/-- `with_prefixlen`, :759-761: `'%s/%d' % (self.network_address, self._prefixlen)`. -/
+def netWithPrefixlen (n : Net) : Py (List Char) := do
+  let a ← addrStrPy n.bits n.addr (scopeChars n.scope)
+  return slashNum a n.prefixlen
+
+/-- `with_netmask`, :763-765: `'%s/%s' % (self.network_address, self.netmask)`; the netmask is an
+address built from an int, without a scope id. -/
+def netWithNetmask (n : Net) : Py (List Char) := do
+  let a ← addrStrPy n.bits n.addr (scopeChars n.scope)
+  let m ← addrStrPy n.bits n.netmask none
+  return a ++ '/' :: m
+
+/-- `with_hostmask`, :767-769: `'%s/%s' % (self.network_address, self.hostmask)`, with
+`hostmask` the address `int(self.netmask) ^ self._ALL_ONES` (:755-757, `Net.hostmask`). -/
+def netWithHostmask (n : Net) : Py (List Char) := do
+  let a ← addrStrPy n.bits n.addr (scopeChars n.scope)
+  let h ← addrStrPy n.bits n.hostmask none
+  return a ++ '/' :: h
+
+/-! ## Interfaces -/
+
+/-- `IPv4Interface.hostmask` (:1423-1425) and `IPv6Interface.hostmask` (:2217-2219):
+`self.network.hostmask`, the network built in `__init__` (`ifaceNet`). -/
+def ifaceHostmask (bits ip : Nat) (sc : Option String) (p : Nat) : Nat :=
+  (ifaceNet bits ip sc p).hostmask
+
+/-- `str(interface)`: `IPv4Interface.__str__` (:1427-1429), `'%s/%d' %
+(self._string_from_ip_int(self._ip), self._prefixlen)`; `IPv6Interface.__str__` (:2221-2223),
+`'%s/%d' % (super().__str__(), self._prefixlen)`, which is `IPv6Address.__str__`: the IPv4-mapped
+form and the scope id. -/
+def ifaceStrPy (bits ip : Nat) (sc : Option (List Char)) (p : Nat) : Py (List Char) :=
+  if bits = 32 then do
+    let s ← stringFromIpInt4Py ip
+    return slashNum s p
+  else do
+    let s ← ipv6StrPy ip sc
+    return slashNum s p
+
+/-- `with_prefixlen` of an interface, :1464-1467 and :2258-2261:
+`'%s/%s' % (self._string_from_ip_int(self._ip), self._prefixlen)`. -/
+def ifaceWithPrefixlen (bits ip p : Nat) : Py (List Char) := do
+  let s ← strFromIpInt bits ip
+  return slashNum s p
+
+/-- `with_netmask` of an interface, :1469-1472 and :2263-2266: `'%s/%s' %
+(self._string_from_ip_int(self._ip), self.netmask)`, `self.netmask` being `self.network.netmask`
+(:1419, :2213). -/
+def ifaceWithNetmask (bits ip : Nat) (sc : Option String) (p : Nat) : Py (List Char) := do
+  let s ← strFromIpInt bits ip
+  let m ← addrStrPy bits (ifaceNet bits ip sc p).netmask none
+  return s ++ '/' :: m
+
+/-- `with_hostmask` of an interface, :1474-1477 and :2268-2271: `'%s/%s' %
+(self._string_from_ip_int(self._ip), self.hostmask)`. -/
+def ifaceWithHostmask (bits ip : Nat) (sc : Option String) (p : Nat) : Py (List Char) := do
+  let s ← strFromIpInt bits ip
+  let h ← addrStrPy bits (ifaceHostmask bits ip sc p) none
+  return s ++ '/' :: h
+
+/-! ## `ipv6_mapped` -/
+
+/-- `self.ipv6_mapped`, `IPv4Address.ipv6_mapped` (:1402-1410), for an IPv4 address or an
+`IPv4Interface`, which inherits it: `IPv6Address(f'::ffff:{self}')`, where `str(self)` of an
+interface is `IPv4Interface.__str__` (`ifaceStrPy`), which ends in `/prefixlen`. -/
+def ipv6MappedOf (self : AddrObj) : Py (Nat × Option (List Char)) := do
+  let s ← match self with
+    | .addr _ ip _ => .ok (ipv4Str ip)
+    | .iface _ ip _ p => ifaceStrPy 32 ip none p
+  ipv6Init (.str ("::ffff:".toList ++ s))
+
+/-! ## Properties -/
+
+theorem hostmask_eq (bits p : Nat) (hp : p ≤ bits) :
+    ipIntFromPrefix bits p ^^^ allOnes bits = 2 ^ (bits - p) - 1 := by
+  apply Nat.eq_of_testBit_eq
+  intro i
+  rw [Nat.testBit_xor, testBit_ipIntFromPrefix', allOnes, Nat.testBit_two_pow_sub_one,
+    Nat.testBit_two_pow_sub_one]
+  by_cases h1 : i < bits <;> by_cases h2 : bits ≤ p + i <;> by_cases h3 : i < bits - p <;>
+    simp [h1, h2, h3] <;> omega
+
+theorem hostmask_lt (bits p : Nat) : 2 ^ (bits - p) - 1 < 2 ^ bits := by
+  have := Nat.pow_le_pow_right (by decide : 0 < 2) (Nat.sub_le bits p)
+  have := Nat.one_le_two_pow (n := bits - p)
+  omega
+
+/-- `hostmask` of networks (:755-757) and interfaces (:1423-1425, :2217-2219, `self.network.hostmask`),
+"the host mask (the inverse of the netmask)", for every network and interface of every prefix
+length up to `max_prefixlen`: `2**(max_prefixlen - prefixlen) - 1`, which with the netmask adds up
+to all ones; an interface's is its prefix length's, whatever its address and scope id. -/
+def HostmaskSpec : Prop :=
+  (∀ n : Net, n.prefixlen ≤ n.bits →
+    n.hostmask = 2 ^ (n.bits - n.prefixlen) - 1 ∧ n.netmask + n.hostmask = 2 ^ n.bits - 1) ∧
+  (∀ bits ip sc p, p ≤ bits → ifaceHostmask bits ip sc p = 2 ^ (bits - p) - 1)
+
+theorem hostmaskSpec_proven : HostmaskSpec := by
+  refine ⟨fun n hp => ?_, fun bits ip sc p hp => hostmask_eq bits p hp⟩
+  have h := hostmask_eq n.bits n.prefixlen hp
+  refine ⟨h, ?_⟩
+  have h' : n.hostmask = 2 ^ (n.bits - n.prefixlen) - 1 := h
+  have e1 : n.netmask = 2 ^ n.bits - 2 ^ (n.bits - n.prefixlen) := mask_eq_sub _ _ hp
+  rw [h', e1]
+  have := Nat.pow_le_pow_right (by decide : 0 < 2) (Nat.sub_le n.bits n.prefixlen)
+  have := Nat.one_le_two_pow (n := n.bits - n.prefixlen)
+  omega
+
+/-- The scope ids an address can carry: none for IPv4; for IPv6 none or a non-empty text without
+`%` or `/` (`IPv6Address.__init__` refuses the rest, `V6InitStr`). -/
+def ScopeOk (bits : Nat) (sc : Option (List Char)) : Prop :=
+  (bits = 32 → sc = none) ∧ ∀ x, sc = some x → x ≠ [] ∧ '%' ∉ x ∧ '/' ∉ x
+
+theorem addrStr_readback (bits ip : Nat) (sc : Option (List Char)) (hb : IsVersion bits)
+    (hip : ip < 2 ^ bits) (hsc : ScopeOk bits sc) :
+    ∃ t, addrStrPy bits ip sc = .ok t ∧ addrInit bits (.str t) = .ok (ip, sc) := by
+  rcases hb with rfl | rfl
+  · refine ⟨ipv4Str ip, rfl, ?_⟩
+    rw [hsc.1 rfl]
+    show (ipv4Init (.str (ipv4Str ip))).map (·, none) = _
+    rw [v4RoundTrip_proven ip hip]; rfl
+  · obtain ⟨t, h1, h2⟩ := v6RoundTrip_proven ip sc hip hsc.2
+    exact ⟨t, h1, h2⟩
+
+theorem strFromIpInt_readback (bits ip : Nat) (hb : IsVersion bits) (hip : ip < 2 ^ bits) :
+    ∃ t, strFromIpInt bits ip = .ok t ∧ addrInit bits (.str t) = .ok (ip, none) := by
+  rcases hb with rfl | rfl
+  · refine ⟨stringFromIpInt4 ip, stringFromIpInt4Py_ok ip hip, ?_⟩
+    show (ipv4Init (.str (ipv4Str ip))).map (·, none) = _
+    rw [v4RoundTrip_proven ip hip]; rfl
+  · refine ⟨stringFromIpInt6 ip, stringFromIpInt6Py_nat .interface ip hip, ?_⟩
+    show ipv6InitStr (stringFromIpInt6 ip) = _
+    have hslash : '/' ∉ stringFromIpInt6 ip := v6C_not _ (plain_chars ip) '/' (by decide)
+    have hpct : '%' ∉ stringFromIpInt6 ip := v6C_not _ (plain_chars ip) '%' (by decide)
+    simp [ipv6InitStr, splitScopeId, hslash, partition_none _ hpct, plain_roundtrip ip hip, bind,
+      Except.bind, pure, Except.pure]
+
+/-- `str()`, `with_prefixlen`, `with_netmask` and `with_hostmask` of networks (:674-675, :759-769;
+docs: "a string representation of the network, with the mask in prefix notation / net mask / host
+mask notation"), for every valid IPv4 or IPv6 network with a scope id the constructors allow: all
+four are `A/...` where `A` reads back through the address class as the network address with its
+scope id; `str()` and `with_prefixlen` end in the decimal prefix length, `with_netmask` in a text
+that reads back as the netmask `2**B - 2**(B - prefixlen)`, `with_hostmask` in one that reads back as
+`2**(B - prefixlen) - 1`. -/
+def NetTextSpec : Prop :=
+  ∀ n : Net, IsVersion n.bits → n.Valid → ScopeOk n.bits (scopeChars n.scope) →
+    ∃ a m h,
+      addrInit n.bits (.str a) = .ok (n.addr, scopeChars n.scope) ∧
+      addrInit n.bits (.str m) = .ok (2 ^ n.bits - 2 ^ (n.bits - n.prefixlen), none) ∧
+      addrInit n.bits (.str h) = .ok (2 ^ (n.bits - n.prefixlen) - 1, none) ∧
+      netStrPy n = .ok (slashNum a n.prefixlen) ∧ netWithPrefixlen n = .ok (slashNum a n.prefixlen) ∧
+      netWithNetmask n = .ok (a ++ '/' :: m) ∧ netWithHostmask n = .ok (a ++ '/' :: h)
+
+theorem netTextSpec_proven : NetTextSpec := by
+  intro n hb hv hsc
+  have hp := hv.1
+  have hm : n.netmask = 2 ^ n.bits - 2 ^ (n.bits - n.prefixlen) := mask_eq_sub _ _ hp
+  have hh : n.hostmask = 2 ^ (n.bits - n.prefixlen) - 1 := (hostmaskSpec_proven.1 n hp).1
+  have hmlt : n.netmask < 2 ^ n.bits := by
+    rw [hm]; have := Nat.one_le_two_pow (n := n.bits - n.prefixlen)
+    have := Nat.one_le_two_pow (n := n.bits); omega
+  have h0 : ScopeOk n.bits none := ⟨fun _ => rfl, fun x hx => by cases hx⟩
+  obtain ⟨a, ha1, ha2⟩ := addrStr_readback n.bits n.addr _ hb hv.2.1 hsc
+  obtain ⟨m, hm1, hm2⟩ := addrStr_readback n.bits n.netmask none hb hmlt h0
+  obtain ⟨h, hh1, hh2⟩ := addrStr_readback n.bits n.hostmask none hb (by rw [hh]; exact hostmask_lt _ _) h0
+  refine ⟨a, m, h, ha2, by rw [← hm]; exact hm2, by rw [← hh]; exact hh2, ?_, ?_, ?_, ?_⟩ <;>
+    simp [netStrPy, netWithPrefixlen, netWithNetmask, netWithHostmask, ha1, hm1, hh1, bind,
+      Except.bind, pure, Except.pure]
+
+/-- `str()`, `with_prefixlen`, `with_netmask` and `with_hostmask` of interfaces (:1427-1477,
+:2221-2271; docs: "a string representation of the interface with the mask in prefix notation / net
+mask / host mask notation"), for every IPv4 or IPv6 interface (any `_ip`, any prefix length up to
+`max_prefixlen`, any scope id the constructor allows): `str()` is `S/prefixlen` with `S` reading back
+as the address with its scope id; the three `with_*` start with `A/`, `A` reading back as the
+address without a scope id (`_string_from_ip_int`), and end in the decimal prefix length, a text
+reading back as the netmask `2**B - 2**(B - prefixlen)`, and one reading back as
+`2**(B - prefixlen) - 1`. For IPv4 `S = A`, so `with_prefixlen == str(self)`; for IPv6 they differ
+in the scope id (python/cpython#158725, closed) and in the IPv4-mapped spelling. -/
+def IfaceTextSpec : Prop :=
+  ∀ bits ip (sc : Option String) p, IsVersion bits → ip < 2 ^ bits → p ≤ bits →
+    ScopeOk bits (scopeChars sc) →
+    ∃ s a m h,
+      addrInit bits (.str s) = .ok (ip, scopeChars sc) ∧ addrInit bits (.str a) = .ok (ip, none) ∧
+      addrInit bits (.str m) = .ok (2 ^ bits - 2 ^ (bits - p), none) ∧
+      addrInit bits (.str h) = .ok (2 ^ (bits - p) - 1, none) ∧
+      ifaceStrPy bits ip (scopeChars sc) p = .ok (slashNum s p) ∧
+      ifaceWithPrefixlen bits ip p = .ok (slashNum a p) ∧
+      ifaceWithNetmask bits ip sc p = .ok (a ++ '/' :: m) ∧
+      ifaceWithHostmask bits ip sc p = .ok (a ++ '/' :: h) ∧
+      (bits = 32 → s = a)
+
+theorem ifaceTextSpec_proven : IfaceTextSpec := by
+  intro bits ip sc p hb hip hp hsc
+  have h0 : ScopeOk bits none := ⟨fun _ => rfl, fun x hx => by cases hx⟩
+  have hm : (ifaceNet bits ip sc p).netmask = 2 ^ bits - 2 ^ (bits - p) := mask_eq_sub _ _ hp
+  have hh : ifaceHostmask bits ip sc p = 2 ^ (bits - p) - 1 := hostmaskSpec_proven.2 bits ip sc p hp
+  have hmlt : (ifaceNet bits ip sc p).netmask < 2 ^ bits := by
+    rw [hm]; have := Nat.one_le_two_pow (n := bits - p)
+    have := Nat.one_le_two_pow (n := bits); omega
+  obtain ⟨a, ha1, ha2⟩ := strFromIpInt_readback bits ip hb hip
+  obtain ⟨m, hm1, hm2⟩ := addrStr_readback bits _ none hb hmlt h0
+  obtain ⟨h, hh1, hh2⟩ := addrStr_readback bits (ifaceHostmask bits ip sc p) none hb
+    (by rw [hh]; exact hostmask_lt _ _) h0
+  obtain ⟨s, hs1, hs2⟩ := addrStr_readback bits ip (scopeChars sc) hb hip hsc
+  have hstr : ifaceStrPy bits ip (scopeChars sc) p = .ok (slashNum s p) := by
+    rcases hb with rfl | rfl
+    · simp only [addrStrPy, ↓reduceIte] at hs1
+      cases hs1
+      simp [ifaceStrPy, stringFromIpInt4Py_ok ip hip, ipv4Str, bind, Except.bind, pure, Except.pure]
+    · simp only [addrStrPy, show ¬ (128 = 32) by decide, ↓reduceIte] at hs1
+      simp [ifaceStrPy, hs1, bind, Except.bind, pure, Except.pure]
+  refine ⟨s, a, m, h, hs2, ha2, by rw [← hm]; exact hm2, by rw [← hh]; exact hh2, hstr, ?_, ?_, ?_,
+    fun h32 => ?_⟩
+  · simp [ifaceWithPrefixlen, ha1, bind, Except.bind, pure, Except.pure]
+  · simp [ifaceWithNetmask, ha1, hm1, bind, Except.bind, pure, Except.pure]
+  · simp [ifaceWithHostmask, ha1, hh1, bind, Except.bind, pure, Except.pure]
+  · subst h32
+    simp only [addrStrPy, ↓reduceIte] at hs1
+    simp only [strFromIpInt, ↓reduceIte, stringFromIpInt4Py_ok ip hip] at ha1
+    cases hs1; cases ha1; rfl
+
+set_option maxRecDepth 20000 in
+theorem ffff_text : stringFromIpInt6 0xFFFF = "::ffff".toList := by decide
+
+/-- `ipv6_mapped` (:1402-1410, "Return the IPv4-mapped IPv6 address ... per RFC 4291"), for every
+IPv4 address `a`: `::ffff:a` (`_ip = 0xffff * 2**32 + a._ip`, no scope id), whose `ipv4_mapped` is
+`a` again; for every `IPv4Interface`, which inherits the property, `f'::ffff:{self}'` holds
+`/prefixlen` and `IPv6Address` refuses it with `AddressValueError("Unexpected '/' in ...")`. -/
+def Ipv6MappedSpec : Prop :=
+  ∀ ip, ip < 2 ^ 32 →
+    ipv6MappedOf (.addr 32 ip none) = .ok (0xFFFF * 2 ^ 32 + ip, none) ∧
+    ipv4Mapped (0xFFFF * 2 ^ 32 + ip) = some ip ∧
+    ∀ sc p, ipv6MappedOf (.iface 32 ip sc p) =
+      .error (avMsg "Unexpected '/' in " ("::ffff:".toList ++ slashNum (ipv4Str ip) p))
+
+theorem ipv6MappedSpec_proven : Ipv6MappedSpec := by
+  intro ip hip
+  have hn : 0xFFFF * 2 ^ 32 + ip < 2 ^ 128 := by omega
+  refine ⟨?_, ?_, fun sc p => ?_⟩
+  · obtain ⟨t, h1, h2⟩ := v6RoundTrip_proven _ none hn (fun x hx => by cases hx)
+    rw [ipv6StrPy_eq _ hn] at h1
+    cases h1
+    have hq : (0xFFFF * 2 ^ 32 + ip) / 2 ^ 32 = 0xFFFF := by omega
+    have hr : (0xFFFF * 2 ^ 32 + ip) % 2 ^ 32 = ip := by omega
+    have ht : ipv6Str (0xFFFF * 2 ^ 32 + ip) none = "::ffff:".toList ++ ipv4Str ip := by
+      simp only [ipv6Str, hq, hr, ↓reduceIte, ffff_text]; rfl
+    rw [ht] at h2
+    simpa [ipv6MappedOf, bind, Except.bind] using h2
+  · simp only [ipv4Mapped, Nat.shiftRight_eq_div_pow]
+    have hq : (0xFFFF * 2 ^ 32 + ip) / 2 ^ 32 = 0xFFFF := by omega
+    have hr : (0xFFFF * 2 ^ 32 + ip) &&& 0xFFFFFFFF = ip := by
+      rw [show (0xFFFFFFFF : Nat) = 2 ^ 32 - 1 by decide, Nat.and_two_pow_sub_one_eq_mod]; omega
+    simp [hq, hr]
+  · have hs : '/' ∈ "::ffff:".toList ++ slashNum (ipv4Str ip) p := by simp [slashNum]
+    simp only [ipv6MappedOf, ifaceStrPy, ↓reduceIte, stringFromIpInt4Py_ok ip hip, bind, Except.bind,
+      pure, Except.pure]
+    exact v6InitStr_proven.1 _ hs
+
+/-- `ipv6_mapped` gives an `IPv6Address` for every object that has it: `IPv4Address` and, as the
+docs say interfaces inherit all of its attributes ("IPv4Interface is a subclass of IPv4Address"),
+every `IPv4Interface`. -/
+def Ipv6MappedTotal : Prop :=
+  ∀ self : AddrObj, self.bits = 32 → self.ip < 2 ^ 32 → ∃ v, ipv6MappedOf self = .ok v
+
+/-- `IPv4Interface('1.2.3.4/24').ipv6_mapped` raises `AddressValueError`. -/
+theorem ipv6MappedTotal_refuted : ¬Ipv6MappedTotal := by
+  intro h
+  obtain ⟨v, hv⟩ := h (.iface 32 0x01020304 none 24) rfl (by decide)
+  rw [(ipv6MappedSpec_proven 0x01020304 (by decide)).2.2 none 24] at hv
+  cases hv
+
+end PyLean.Ipaddress

@@ -1,0 +1,57 @@
+id: ipaddress-ipv6-mapped-interface-raises
+title: "ipaddress: IPv4Interface.ipv6_mapped raises AddressValueError"
+priority: P3
+kind: exception
+module: ipaddress
+files: [Lib/ipaddress.py]
+functions: ["IPv4Address.ipv6_mapped", "IPv4Interface.__str__"]
+summary: |
+  IPv4Address.ipv6_mapped (new in 3.13) builds its result as IPv6Address(f'::ffff:{self}').
+  IPv4Interface subclasses IPv4Address and inherits the property, but str() of an interface ends in
+  /prefixlen, so IPv4Interface('1.2.3.4/24').ipv6_mapped is IPv6Address('::ffff:1.2.3.4/24'),
+  which raises AddressValueError("Unexpected '/' in '::ffff:1.2.3.4/24'"). It fails for every
+  interface, /32 included. For every IPv4Address the result is ::ffff:a and its ipv4_mapped is a
+  again (Lean: ipaddress-ipv6-mapped).
+likelihood: |
+  Low to moderate: ipv6_mapped is recent, and interfaces are what many configuration tools hold
+  (ip_interface('192.0.2.5/24')). The failure is loud, not silent.
+maybe_intended: |
+  Unlikely. The docs say IPv4Interface inherits all attributes of IPv4Address, and the property
+  has no reason to depend on the prefix. Returning the mapped address of self.ip (or an
+  IPv6Interface with prefix 96 + prefixlen) are both plausible; raising is not.
+reproducer: |
+  import ipaddress
+  a = ipaddress.IPv4Address('1.2.3.4')
+  i = ipaddress.IPv4Interface('1.2.3.4/24')
+  print(repr(a.ipv6_mapped))
+  try:
+      print(repr(i.ipv6_mapped))
+  except ipaddress.AddressValueError as e:
+      print('AddressValueError:', e)
+      print('REPRODUCED ipaddress-ipv6-mapped-interface-raises')
+expected: |
+  IPv6Address('::ffff:1.2.3.4') (or an IPv6Interface such as '::ffff:1.2.3.4/120'), not an
+  exception.
+observed: |
+  python3 3.15.2: AddressValueError: Unexpected '/' in '::ffff:1.2.3.4/24'. REPRODUCED.
+  main (python.exe 3.16.0a2+dev c76d734): identical. REPRODUCED.
+promised_by: |
+  Doc/library/ipaddress.rst, IPv4Interface: "IPv4Interface is a subclass of IPv4Address, so it
+  inherits all the attributes from that class"; IPv4Address.ipv6_mapped: "Return the IPv4-mapped
+  IPv6 address" (Lib/ipaddress.py:1402-1410).
+cause: |
+  Lib/ipaddress.py:1410 formats str(self), which IPv4Interface.__str__ (:1427-1429) extends with
+  '/%d' % self._prefixlen; IPv6Address.__init__ then refuses the '/' (:1955-1956).
+possible_fix: |
+  Use the integer: IPv6Address((0xFFFF << 32) | self._ip), or format
+  self._string_from_ip_int(self._ip) instead of self.
+duplicates:
+  issues:
+    - {number: 109466, state: closed, relation: "added ipv6_mapped (PR #109467); no interface case discussed or tested"}
+    - {number: 157887, state: closed, relation: "docs fix of the property's return type only"}
+  queries: ["ipv6_mapped interface", "ipv6_mapped", "IPv4Interface ipv6_mapped", "ipv6_mapped AddressValueError",
+            "ipaddress interface inherited property str prefix"]
+  bugforge: "no match in vendor/bugforge-results/README.md (its ipaddress rows are 158723-158728, 158784, none on ipv6_mapped)"
+lean:
+  property: PyLean.Ipaddress.Ipv6MappedTotal
+  theorem: PyLean.Ipaddress.ipv6MappedTotal_refuted

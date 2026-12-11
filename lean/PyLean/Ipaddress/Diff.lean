@@ -12,6 +12,7 @@ import PyLean.Ipaddress.Arith
 import PyLean.Ipaddress.Embedded
 import PyLean.Ipaddress.Compare
 import PyLean.Ipaddress.AddrOps
+import PyLean.Ipaddress.Text
 
 /-! Differential-testing handler for `ipaddress`. A network is `[addr, prefixlen, scope]`, the scope
 id of its network address a string or `null` (and may be left out on input). -/
@@ -298,6 +299,27 @@ def run (fn : String) (j : Json) : Except String Json := do
         | some (.iface _ ip sc p) => Json.arr #[toJson "iface", toJson ip, encScope sc, toJson p]
         | _ => toJson "NotImplemented")
       (addrArith (← getBool j "sub") [] recv a)
+  | "text" =>
+    let ip ← getNat j "ip"
+    let p ← getNat j "prefixlen"
+    let sc ← getScope (j.getObjVal? "scope").toOption
+    let enc := fun (l : List Char) => toJson (String.ofList l)
+    if (← getStr j "kind") = "network" then
+      let n : Net := ⟨bits, ip, p, sc⟩
+      return encPy id (.ok (Json.arr #[encPy enc (netStrPy n), encPy enc (netWithPrefixlen n),
+        encPy enc (netWithNetmask n), encPy enc (netWithHostmask n), toJson n.hostmask]) : Py Json)
+    else
+      return encPy id (.ok (Json.arr #[encPy enc (ifaceStrPy bits ip (scopeChars sc) p),
+        encPy enc (ifaceWithPrefixlen bits ip p), encPy enc (ifaceWithNetmask bits ip sc p),
+        encPy enc (ifaceWithHostmask bits ip sc p), toJson (ifaceHostmask bits ip sc p)]) : Py Json)
+  | "ipv6_mapped" =>
+    let recv ← match ← getOperand (← j.getObjVal? "recv") with
+      | .addr b x sc => pure (AddrObj.addr b x sc)
+      | .iface b x sc p => pure (AddrObj.iface b x sc p)
+      | _ => throw "ipv6_mapped: receiver must be an address or interface"
+    return encPy (fun (r : Nat × Option (List Char)) => Json.arr #[toJson r.1,
+        match r.2 with | some x => toJson (String.ofList x) | none => Json.null])
+      (ipv6MappedOf recv)
   | "iface_cmp" =>
     let ip ← getNat j "ip"
     let sc ← getScope (j.getObjVal? "scope").toOption

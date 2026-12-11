@@ -576,7 +576,46 @@ def run_arith(c):
     return ["addr", r._ip, getattr(r, "scope_id", None), None]
 
 
+def gen_text(rng):
+    """str/with_prefixlen/with_netmask/with_hostmask/hostmask of a network or an interface."""
+    bits = rng.choice([32, 128])
+    kind = rng.choice(["network", "interface"])
+    ip = rng.choice([edge_addr(rng, bits), 0xffff00000000 | rng.randrange(1 << 32)]) if bits == 128 else edge_addr(rng, 32)
+    p = edge_prefix(rng, bits)
+    if kind == "network":
+        ip &= ((1 << bits) - 1) ^ ((1 << (bits - p)) - 1)
+    return {"mod": "ipaddress", "fn": "text", "bits": bits, "kind": kind, "ip": ip, "prefixlen": p,
+            "scope": rand_scope(rng, bits, 0.4)}
+
+
+def run_text(c):
+    if c["kind"] == "network":
+        o = make_net(c["bits"], [c["ip"], c["prefixlen"], c["scope"]])
+    else:
+        o = make_operand({"k": "iface", "bits": c["bits"], "ip": c["ip"], "scope": c["scope"],
+                          "prefixlen": c["prefixlen"]})
+    return [common.py_result(lambda: str(o)), common.py_result(lambda: o.with_prefixlen),
+            common.py_result(lambda: o.with_netmask), common.py_result(lambda: o.with_hostmask),
+            int(o.hostmask)]
+
+
+def gen_ipv6_mapped(rng):
+    recv = (gen_iface(rng, 32) if rng.random() < 0.5
+            else {"k": "addr", "bits": 32, "ip": edge_addr(rng, 32), "scope": None})
+    return {"mod": "ipaddress", "fn": "ipv6_mapped", "bits": 32, "recv": recv}
+
+
+def run_ipv6_mapped(c):
+    r = make_operand(c["recv"]).ipv6_mapped
+    return [r._ip, r.scope_id]
+
+
 def gen_embedded(rng):
+    k = rng.random()
+    if k < 0.25:
+        return gen_text(rng)
+    if k < 0.35:
+        return gen_ipv6_mapped(rng)
     if rng.random() < 0.5:
         pre = rng.choice([0x2002, 0x2002, 0x2001, 0x2003, 0x2000, 0xffff, 0, edge_addr(rng, 16)])
         ip = (pre << 112) | edge_addr(rng, 112)
@@ -917,6 +956,10 @@ def run_python(c):
             return {"ok": run_embedded(c)}
         if fn == "revptr":
             return {"ok": run_revptr(c)}
+        if fn == "text":
+            return {"ok": run_text(c)}
+        if fn == "ipv6_mapped":
+            return {"ok": run_ipv6_mapped(c)}
         if fn in ("to_packed", "addr_packed", "addr_arith", "addr_cmp", "iface_cmp"):
             return {"ok": run_arith(c)}
         if fn in ("addr_flags", "net_flags"):

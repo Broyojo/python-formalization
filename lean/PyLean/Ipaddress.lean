@@ -21,6 +21,7 @@ import PyLean.Ipaddress.Arith
 import PyLean.Ipaddress.Embedded
 import PyLean.Ipaddress.Compare
 import PyLean.Ipaddress.AddrOps
+import PyLean.Ipaddress.Text
 
 /-!
 `Lib/ipaddress.py`, CPython 3.15.2. The model covers the integer core of networks and their
@@ -592,13 +593,46 @@ def entries : List Entry := [
     statement := "For every IPv4 object reverse_pointer is the IPv4 form; for every IPv6 address, interface and network (any _ip, prefix length, scope id) it is the 32 nibbles of _ip reversed and dotted, then ip6.arpa (RFC 3596 2.5), preceded by the reversed, colon-free text exploded appends: '%scope' for an address outside ::ffff:0:0/96, '%scope/prefixlen' for such an interface, '/prefixlen' for an unscoped network; IPv4-mapped addresses and interfaces drop scope and prefix; a scoped network raises AddressValueError from the re-parse of str(network_address), or would name the address that parse read."
     source := "reverse_pointer docstring, Lib/ipaddress.py:396-405 (the 2001:db8::1 example); _BaseV6._reverse_pointer :1886-1893 (RFC 3596 2.5); IPv6Address._reverse_pointer :1969-1978; exploded :1861-1884, :1961-1967", status := .proven
     prop := ``ReversePointerSpec, thm := some ``reversePointerSpec_proven
-    notes := "The scope id and prefix in the name (e.g. '0.h.t.e.%.1.0...ip6.arpa', '4.6./.0...') are the IPv6 side of python/cpython#74713/#91601 (no network form), so no refutation is recorded. reversePointer_scoped_net evaluates the scoped-network AddressValueError. Difftest fn revptr." },
+    notes := "The scope id and prefix in the name (e.g. '0.h.t.e.%.1.0...ip6.arpa', '4.6./.0...') are the IPv6 side of python/cpython#74713/#91601 (no network form) and #155836 (open: the scope id in reverse_pointer), so no refutation is recorded. reversePointer_scoped_net evaluates the scoped-network AddressValueError. Difftest fn revptr." },
   { id := "ipaddress-iface-compare", pyFile := "Lib/ipaddress.py"
     pyFns := ["IPv4Interface.__eq__", "IPv4Interface.__lt__", "IPv6Interface.__eq__", "IPv6Interface.__lt__"]
     statement := "For every IPv4 or IPv6 interface and every operand: against an interface of its version == holds exactly when the addresses (IPv6: with scope ids) and the networks (address, IPv6 scope id, prefix length) are equal, and < is lexicographic on network address (scope ids included in the tie), prefix length, address; against an address of its version both are False; against an address or interface of the other version == is False and < raises TypeError; against a network or an object without _ip both return NotImplemented."
     source := "Lib/ipaddress.py:1431-1453, :2225-2247 (comments: the unassociated address is less than all interfaces and never equal to one)", status := .proven
     prop := ``IfaceCompareSpec, thm := some ``ifaceCompareSpec_proven
     notes := "Method level (NotImplemented returned; the reflected fallback is not modelled). Difftest fn iface_cmp." },
+  { id := "ipaddress-hostmask", pyFile := "Lib/ipaddress.py"
+    pyFns := ["_BaseNetwork.hostmask", "IPv4Interface.hostmask", "IPv6Interface.hostmask"]
+    statement := "For every network and interface of prefix length p <= B, hostmask is 2**(B - p) - 1, which with the netmask adds up to 2**B - 1; an interface's depends only on its prefix length."
+    source := "Doc/library/ipaddress.rst, IPv4Network.hostmask ('The host mask, as an IPv4Address object'); Lib/ipaddress.py:755-757, :1423-1425, :2217-2219", status := .proven
+    prop := ``HostmaskSpec, thm := some ``hostmaskSpec_proven
+    notes := "Difftest fn text (last item)." },
+  { id := "ipaddress-net-text", pyFile := "Lib/ipaddress.py"
+    pyFns := ["_BaseNetwork.__str__", "_BaseNetwork.with_prefixlen", "_BaseNetwork.with_netmask",
+      "_BaseNetwork.with_hostmask"]
+    statement := "For every valid network of either version (scope id as the constructors allow), str, with_prefixlen, with_netmask and with_hostmask are A/..., A reading back through the address class as the network address with its scope id; str and with_prefixlen end in the decimal prefix length, with_netmask and with_hostmask in texts reading back as the netmask and the host mask."
+    source := "Doc/library/ipaddress.rst, IPv4Network.with_prefixlen/with_netmask/with_hostmask; Lib/ipaddress.py:674-675, :759-769", status := .proven
+    prop := ``NetTextSpec, thm := some ``netTextSpec_proven
+    notes := "Difftest fn text (networks of both versions, scoped and IPv4-mapped ones)." },
+  { id := "ipaddress-iface-text", pyFile := "Lib/ipaddress.py"
+    pyFns := ["IPv4Interface.__str__", "IPv4Interface.with_prefixlen", "IPv4Interface.with_netmask",
+      "IPv4Interface.with_hostmask", "IPv6Interface.__str__", "IPv6Interface.with_prefixlen",
+      "IPv6Interface.with_netmask", "IPv6Interface.with_hostmask"]
+    statement := "For every interface of either version (any address, prefix length <= B, allowed scope id): str is S/prefixlen with S reading back as the address and its scope id; with_prefixlen, with_netmask and with_hostmask are A/prefixlen, A/netmask, A/hostmask with A reading back as the address without its scope id and the masks reading back as 2**B - 2**(B-p) and 2**(B-p) - 1; for IPv4 S = A."
+    source := "Doc/library/ipaddress.rst, IPv4Interface.with_prefixlen/with_netmask/with_hostmask; Lib/ipaddress.py:1427-1477, :2221-2271", status := .proven
+    prop := ``IfaceTextSpec, thm := some ``ifaceTextSpec_proven
+    notes := "For IPv6, with_* drop the scope id and the IPv4-mapped spelling that str keeps: python/cpython#158725 (closed not planned) and #129538 (open, IPv6Interface.ip), so no refutation is recorded. Difftest fn text." },
+  { id := "ipaddress-ipv6-mapped", pyFile := "Lib/ipaddress.py"
+    pyFns := ["IPv4Address.ipv6_mapped"]
+    statement := "For every IPv4 address a, ipv6_mapped is ::ffff:a (_ip 0xffff * 2**32 + a, no scope id), whose ipv4_mapped is a; for every IPv4Interface it raises AddressValueError(\"Unexpected '/' in '::ffff:a/p'\")."
+    source := "ipv6_mapped docstring, Lib/ipaddress.py:1402-1410; IPv4Interface.__str__ :1427-1429; IPv6Address.__init__ :1952-1959", status := .proven
+    prop := ``Ipv6MappedSpec, thm := some ``ipv6MappedSpec_proven
+    notes := "Difftest fn ipv6_mapped (addresses and interfaces)." },
+  { id := "ipaddress-ipv6-mapped-total", pyFile := "Lib/ipaddress.py"
+    pyFns := ["IPv4Address.ipv6_mapped"]
+    statement := "ipv6_mapped returns an IPv6Address for every IPv4Address and every IPv4Interface, which inherits it."
+    source := "Doc/library/ipaddress.rst: IPv4Interface inherits all attributes of IPv4Address; ipv6_mapped, Lib/ipaddress.py:1402-1410", status := .refuted
+    prop := ``Ipv6MappedTotal, thm := some ``ipv6MappedTotal_refuted, bug := some "ipaddress-ipv6-mapped-interface-raises"
+    notes := "IPv4Interface('1.2.3.4/24').ipv6_mapped formats str(self), which ends in /24." },
   { id := "ipaddress-module-getattr", pyFile := "Lib/ipaddress.py"
     pyFns := ["__getattr__"]
     statement := "For every missing name: '__version__' gives '1.0' after the deprecation warning, whose exception (warnings as errors) propagates instead; any other name raises AttributeError(\"module 'ipaddress' has no attribute \" + repr(name))."

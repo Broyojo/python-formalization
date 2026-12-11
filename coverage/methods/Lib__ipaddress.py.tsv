@@ -112,7 +112,7 @@ Lib/ipaddress.py	1998	2004	IPv6Address.__str__	__str__(self)	modelled	ipaddress-
 Lib/ipaddress.py	2006	2007	IPv6Address.__hash__	__hash__(self)	todo		
 Lib/ipaddress.py	2009	2015	IPv6Address.__eq__	__eq__(self, other)	modelled	ipaddress-addr-compare	
 Lib/ipaddress.py	2017	2018	IPv6Address.__reduce__	__reduce__(self)	todo		
-Lib/ipaddress.py	2021	2030	IPv6Address.scope_id	scope_id(self)	todo		
+Lib/ipaddress.py	2021	2030	IPv6Address.scope_id	scope_id(self)	excluded		trivial: the property body is return self._scope_id (:2030), one field with no branch.
 Lib/ipaddress.py	2033	2035	IPv6Address.packed	packed(self)	modelled	ipaddress-addr-packed	
 Lib/ipaddress.py	2038	2049	IPv6Address.is_multicast	is_multicast(self)	modelled	ipaddress-v6-is-multicast	
 Lib/ipaddress.py	2052	2063	IPv6Address.is_reserved	is_reserved(self)	modelled	ipaddress-v6-is-reserved	
