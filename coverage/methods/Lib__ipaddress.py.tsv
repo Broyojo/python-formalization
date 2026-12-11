@@ -11,9 +11,9 @@ Lib/ipaddress.py	197	249	summarize_address_range	summarize_address_range(first, 
 Lib/ipaddress.py	252	298	_collapse_addresses_internal	_collapse_addresses_internal(addresses)	todo		
 Lib/ipaddress.py	301	352	collapse_addresses	collapse_addresses(addresses)	todo		
 Lib/ipaddress.py	355	377	get_mixed_type_key	get_mixed_type_key(obj)	todo		
-Lib/ipaddress.py	387	389	_IPAddressBase.exploded	exploded(self)	modelled	ipaddress-exploded-compressed	
+Lib/ipaddress.py	387	389	_IPAddressBase.exploded	exploded(self)	todo		review: ExplodedCompressedSpec states exploded of an IPv6 network only for scope none, so an exploded returning .ok [] (or any text) for a scoped IPv6Network, where the real one raises AddressValueError from the re-parse of str(network_address) (:1868-1869, :1875), passes; ExplodedTotal is a separate entry this row does not list.
 Lib/ipaddress.py	392	394	_IPAddressBase.compressed	compressed(self)	modelled	ipaddress-exploded-compressed	
-Lib/ipaddress.py	397	405	_IPAddressBase.reverse_pointer	reverse_pointer(self)	todo		review: reverse_pointer dispatches to self._reverse_pointer() (:405), but only the IPv4 path (_BaseV4._reverse_pointer) is modelled; _BaseV6._reverse_pointer and IPv6Address._reverse_pointer are todo with no proven entry, so a reverse_pointer returning '' for every IPv6 address, interface or network passes ReversePointer4Spec.
+Lib/ipaddress.py	397	405	_IPAddressBase.reverse_pointer	reverse_pointer(self)	modelled	ipaddress-reverse-pointer,ipaddress-v4-reverse-pointer	
 Lib/ipaddress.py	407	414	_IPAddressBase._check_int_address	_check_int_address(self, address)	modelled	ipaddress-v4-init-int-bytes,ipaddress-v6-init-int-bytes	
 Lib/ipaddress.py	416	421	_IPAddressBase._check_packed_address	_check_packed_address(self, address, expected_len)	modelled	ipaddress-v4-init-int-bytes,ipaddress-v6-init-int-bytes	
 Lib/ipaddress.py	424	434	_IPAddressBase._ip_int_from_prefix	_ip_int_from_prefix(cls, prefixlen)	modelled	ipaddress-ip-int-from-prefix	
@@ -25,9 +25,9 @@ Lib/ipaddress.py	526	547	_IPAddressBase._split_addr_prefix	_split_addr_prefix(cl
 Lib/ipaddress.py	549	550	_IPAddressBase.__reduce__	__reduce__(self)	todo		
 Lib/ipaddress.py	566	567	_BaseAddress.__int__	__int__(self)	excluded		trivial: the body returns one field (self._ip) with no branch.
 Lib/ipaddress.py	569	574	_BaseAddress.__eq__	__eq__(self, other)	modelled	ipaddress-addr-compare	
-Lib/ipaddress.py	576	584	_BaseAddress.__lt__	__lt__(self, other)	todo		review: AddrCompareSpec's other-version conjunct states the TypeError of addrLtOp only for an .addr operand, not for an .iface one, so an addrLtOp returning .ok (some false) or NotImplemented for an interface of the other version (:580-582 raise TypeError) passes every statement.
-Lib/ipaddress.py	588	591	_BaseAddress.__add__	__add__(self, other)	todo		review: addrArith models self.__class__(...) (:591) as the address constructor only, but IPv4Interface/IPv6Interface inherit __add__ and self.__class__ is then the interface class (ip_interface('10.0.0.1/24') + 1 is IPv4Interface('10.0.0.2/32')); with no interface receiver modelled, a function that keeps self's prefix for interfaces passes AddrArithSpec.
-Lib/ipaddress.py	593	596	_BaseAddress.__sub__	__sub__(self, other)	todo		review: addrArith models self.__class__(...) (:596) as the address constructor only, but interfaces inherit __sub__ and get an IPvXInterface /32 or /128 back; with no interface receiver modelled, a function returning anything for interface - int passes AddrArithSpec.
+Lib/ipaddress.py	576	584	_BaseAddress.__lt__	__lt__(self, other)	modelled	ipaddress-addr-compare	
+Lib/ipaddress.py	588	591	_BaseAddress.__add__	__add__(self, other)	modelled	ipaddress-addr-arith	
+Lib/ipaddress.py	593	596	_BaseAddress.__sub__	__sub__(self, other)	modelled	ipaddress-addr-arith	
 Lib/ipaddress.py	598	599	_BaseAddress.__repr__	__repr__(self)	todo		
 Lib/ipaddress.py	601	602	_BaseAddress.__str__	__str__(self)	modelled	ipaddress-v4-text-canonical,ipaddress-v4-text-roundtrip	
 Lib/ipaddress.py	604	605	_BaseAddress.__hash__	__hash__(self)	todo		
@@ -35,7 +35,7 @@ Lib/ipaddress.py	607	608	_BaseAddress._get_address_key	_get_address_key(self)	to
 Lib/ipaddress.py	610	611	_BaseAddress.__reduce__	__reduce__(self)	todo		
 Lib/ipaddress.py	613	660	_BaseAddress.__format__	__format__(self, fmt)	todo		candidates:coll-userstring-format-spec
 Lib/ipaddress.py	671	672	_BaseNetwork.__repr__	__repr__(self)	todo		
-Lib/ipaddress.py	674	675	_BaseNetwork.__str__	__str__(self)	modelled	ipaddress-net-text	
+Lib/ipaddress.py	674	675	_BaseNetwork.__str__	__str__(self)	todo		review: netStrPy mirrors :675, but NetTextSpec pins IPv6 networks only through read-back: S (str) or A (with_*) must parse back through IPv6Address to the address, and m, h to the masks, so a version printing exploded or upper-case hex ('2001:0db8:0000:...:0001/64', or the '::ffff:a.b.c.d' spelling in with_*) passes; IPv6 needs the text pinned to ipv6Str/stringFromIpInt6 (as ExplodedCompressedSpec does for compressed), while IPv4 is pinned because the dotted-quad parser is injective.
 Lib/ipaddress.py	677	687	_BaseNetwork.hosts	hosts(self)	modelled	ipaddress-hosts-doc	
 Lib/ipaddress.py	689	693	_BaseNetwork.__iter__	__iter__(self)	modelled	ipaddress-hosts-doc	
 Lib/ipaddress.py	695	706	_BaseNetwork.__getitem__	__getitem__(self, n)	modelled	ipaddress-getitem-sequence	
@@ -46,14 +46,14 @@ Lib/ipaddress.py	731	741	_BaseNetwork.__contains__	__contains__(self, other)	mod
 Lib/ipaddress.py	743	748	_BaseNetwork.overlaps	overlaps(self, other)	modelled	ipaddress-overlaps-share	
 Lib/ipaddress.py	751	753	_BaseNetwork.broadcast_address	broadcast_address(self)	modelled	ipaddress-hosts-doc	
 Lib/ipaddress.py	756	757	_BaseNetwork.hostmask	hostmask(self)	modelled	ipaddress-hostmask	
-Lib/ipaddress.py	760	761	_BaseNetwork.with_prefixlen	with_prefixlen(self)	modelled	ipaddress-net-text	
-Lib/ipaddress.py	764	765	_BaseNetwork.with_netmask	with_netmask(self)	modelled	ipaddress-net-text	
-Lib/ipaddress.py	768	769	_BaseNetwork.with_hostmask	with_hostmask(self)	modelled	ipaddress-net-text	
+Lib/ipaddress.py	760	761	_BaseNetwork.with_prefixlen	with_prefixlen(self)	todo		review: netWithPrefixlen mirrors :761, but NetTextSpec pins IPv6 networks only through read-back: S (str) or A (with_*) must parse back through IPv6Address to the address, and m, h to the masks, so a version printing exploded or upper-case hex ('2001:0db8:0000:...:0001/64', or the '::ffff:a.b.c.d' spelling in with_*) passes; IPv6 needs the text pinned to ipv6Str/stringFromIpInt6 (as ExplodedCompressedSpec does for compressed), while IPv4 is pinned because the dotted-quad parser is injective.
+Lib/ipaddress.py	764	765	_BaseNetwork.with_netmask	with_netmask(self)	todo		review: netWithNetmask mirrors :765, but NetTextSpec pins IPv6 networks only through read-back: S (str) or A (with_*) must parse back through IPv6Address to the address, and m, h to the masks, so a version printing exploded or upper-case hex ('2001:0db8:0000:...:0001/64', or the '::ffff:a.b.c.d' spelling in with_*) passes; IPv6 needs the text pinned to ipv6Str/stringFromIpInt6 (as ExplodedCompressedSpec does for compressed), while IPv4 is pinned because the dotted-quad parser is injective.
+Lib/ipaddress.py	768	769	_BaseNetwork.with_hostmask	with_hostmask(self)	todo		review: netWithHostmask mirrors :769, but NetTextSpec pins IPv6 networks only through read-back: S (str) or A (with_*) must parse back through IPv6Address to the address, and m, h to the masks, so a version printing exploded or upper-case hex ('2001:0db8:0000:...:0001/64', or the '::ffff:a.b.c.d' spelling in with_*) passes; IPv6 needs the text pinned to ipv6Str/stringFromIpInt6 (as ExplodedCompressedSpec does for compressed), while IPv4 is pinned because the dotted-quad parser is injective.
 Lib/ipaddress.py	772	774	_BaseNetwork.num_addresses	num_addresses(self)	modelled	ipaddress-hosts-doc	
 Lib/ipaddress.py	777	782	_BaseNetwork._address_class	_address_class(self)	todo		
 Lib/ipaddress.py	785	786	_BaseNetwork.prefixlen	prefixlen(self)	excluded		trivial: the body returns one field (self._prefixlen) with no branch.
 Lib/ipaddress.py	788	861	_BaseNetwork.address_exclude	address_exclude(self, other)	modelled	ipaddress-address-exclude-partition,ipaddress-address-exclude-scoped,ipaddress-address-exclude-total	
-Lib/ipaddress.py	863	909	_BaseNetwork.compare_networks	compare_networks(self, other)	todo		review: NetCompareSpec pins compareNetworks for networks, objects without version and .addr operands, but never states it for an .iface operand (AttributeError on network_address for the same version, TypeError for the other), so a compare_networks returning .ok 0 for every interface passes.
+Lib/ipaddress.py	863	909	_BaseNetwork.compare_networks	compare_networks(self, other)	modelled	ipaddress-net-compare	
 Lib/ipaddress.py	911	919	_BaseNetwork._get_networks_key	_get_networks_key(self)	todo		
 Lib/ipaddress.py	921	972	_BaseNetwork.subnets	subnets(self, prefixlen_diff=1, new_prefix=None)	modelled	ipaddress-address-exclude-partition,ipaddress-address-exclude-scoped,ipaddress-address-exclude-total,ipaddress-subnets-args,ipaddress-subnets-partition,ipaddress-subnets-validation	
 Lib/ipaddress.py	974	1013	_BaseNetwork.supernet	supernet(self, prefixlen_diff=1, new_prefix=None)	modelled	ipaddress-supernet-args,ipaddress-supernet-contains,ipaddress-supernet-validation	
@@ -127,14 +127,14 @@ Lib/ipaddress.py	2179	2191	IPv6Address.teredo	teredo(self)	modelled	ipaddress-te
 Lib/ipaddress.py	2194	2204	IPv6Address.sixtofour	sixtofour(self)	modelled	ipaddress-sixtofour	
 Lib/ipaddress.py	2209	2215	IPv6Interface.__init__	__init__(self, address)	modelled	ipaddress-interface-init	
 Lib/ipaddress.py	2218	2219	IPv6Interface.hostmask	hostmask(self)	modelled	ipaddress-hostmask	
-Lib/ipaddress.py	2221	2223	IPv6Interface.__str__	__str__(self)	modelled	ipaddress-iface-text	
+Lib/ipaddress.py	2221	2223	IPv6Interface.__str__	__str__(self)	todo		review: ifaceStrPy 128 mirrors :2222-2223, but IfaceTextSpec pins it only through read-back: S (str) or A (with_*) must parse back through IPv6Address to the address, and m, h to the masks, so a version printing exploded or upper-case hex ('2001:0db8:0000:...:0001/64', or the '::ffff:a.b.c.d' spelling in with_*) passes; IPv6 needs the text pinned to ipv6Str/stringFromIpInt6 (as ExplodedCompressedSpec does for compressed), while IPv4 is pinned because the dotted-quad parser is injective.
 Lib/ipaddress.py	2225	2235	IPv6Interface.__eq__	__eq__(self, other)	modelled	ipaddress-iface-compare	
 Lib/ipaddress.py	2237	2247	IPv6Interface.__lt__	__lt__(self, other)	modelled	ipaddress-iface-compare	
 Lib/ipaddress.py	2249	2250	IPv6Interface.__hash__	__hash__(self)	todo		
 Lib/ipaddress.py	2255	2256	IPv6Interface.ip	ip(self)	todo		
-Lib/ipaddress.py	2259	2261	IPv6Interface.with_prefixlen	with_prefixlen(self)	modelled	ipaddress-iface-text	
-Lib/ipaddress.py	2264	2266	IPv6Interface.with_netmask	with_netmask(self)	modelled	ipaddress-iface-text	
-Lib/ipaddress.py	2269	2271	IPv6Interface.with_hostmask	with_hostmask(self)	modelled	ipaddress-iface-text	
+Lib/ipaddress.py	2259	2261	IPv6Interface.with_prefixlen	with_prefixlen(self)	todo		review: ifaceWithPrefixlen mirrors :2260-2261, but IfaceTextSpec pins it only through read-back: S (str) or A (with_*) must parse back through IPv6Address to the address, and m, h to the masks, so a version printing exploded or upper-case hex ('2001:0db8:0000:...:0001/64', or the '::ffff:a.b.c.d' spelling in with_*) passes; IPv6 needs the text pinned to ipv6Str/stringFromIpInt6 (as ExplodedCompressedSpec does for compressed), while IPv4 is pinned because the dotted-quad parser is injective.
+Lib/ipaddress.py	2264	2266	IPv6Interface.with_netmask	with_netmask(self)	todo		review: ifaceWithNetmask mirrors :2265-2266, but IfaceTextSpec pins it only through read-back: S (str) or A (with_*) must parse back through IPv6Address to the address, and m, h to the masks, so a version printing exploded or upper-case hex ('2001:0db8:0000:...:0001/64', or the '::ffff:a.b.c.d' spelling in with_*) passes; IPv6 needs the text pinned to ipv6Str/stringFromIpInt6 (as ExplodedCompressedSpec does for compressed), while IPv4 is pinned because the dotted-quad parser is injective.
+Lib/ipaddress.py	2269	2271	IPv6Interface.with_hostmask	with_hostmask(self)	todo		review: ifaceWithHostmask mirrors :2270-2271, but IfaceTextSpec pins it only through read-back: S (str) or A (with_*) must parse back through IPv6Address to the address, and m, h to the masks, so a version printing exploded or upper-case hex ('2001:0db8:0000:...:0001/64', or the '::ffff:a.b.c.d' spelling in with_*) passes; IPv6 needs the text pinned to ipv6Str/stringFromIpInt6 (as ExplodedCompressedSpec does for compressed), while IPv4 is pinned because the dotted-quad parser is injective.
 Lib/ipaddress.py	2274	2275	IPv6Interface.is_unspecified	is_unspecified(self)	modelled	ipaddress-iface-unspecified	
 Lib/ipaddress.py	2278	2279	IPv6Interface.is_loopback	is_loopback(self)	todo		
 Lib/ipaddress.py	2298	2344	IPv6Network.__init__	__init__(self, address, strict=True)	modelled	ipaddress-network-init	
