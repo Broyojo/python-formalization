@@ -2,23 +2,24 @@ import PyLean.Ipaddress.CollapseProps
 
 /-!
 The comparisons `collapse_addresses` (Lib/ipaddress.py:301-352) and
-`_collapse_addresses_internal` (:252-298) run, on objects without scope ids: `sortPy` and `dedupPy`
-with a comparison that never raises are a pure insertion sort and a pure deduplication, and the
-Python `<` of unscoped addresses, interfaces and networks of one version is a strict total order.
+`_collapse_addresses_internal` (:252-298) run, on objects without scope ids: `dedupPy` with an `==` that never raises is a pure
+deduplication, an insertion sort `isortB` with a strict total order gives the one sorted list of
+distinct elements, and the Python `<` of unscoped addresses, interfaces and networks of one version
+is a strict total order.
 -/
 
 namespace PyLean.Ipaddress
 
 open PyLean
 
-/-! ## Insertion sort with a comparison that never raises -/
+/-! ## Insertion sort with a pure comparison -/
 
-/-- `insertPy` with a pure comparison. -/
+/-- Insert `x` before the first element it is `f`-less than. -/
 def insB {α : Type} (f : α → α → Bool) (x : α) : List α → List α
   | [] => [x]
   | y :: ys => if f x y then x :: y :: ys else y :: insB f x ys
 
-/-- `sortPy` with a pure comparison. -/
+/-- Insertion sort with `f`: the reference sorted list. -/
 def isortB {α : Type} (f : α → α → Bool) (l : List α) : List α :=
   l.foldl (fun acc x => insB f x acc) []
 
@@ -37,22 +38,6 @@ theorem mem_insB {α : Type} (f : α → α → Bool) (x : α) :
       · rintro (h | h | h) <;> simp [h]
       · rintro (h | h | h) <;> simp [h]
 
-theorem insertPy_eq {α : Type} (lt : α → α → Py Bool) (f : α → α → Bool) (P : α → Prop)
-    (hlt : ∀ a b, P a → P b → lt a b = .ok (f a b)) (x : α) (hx : P x) :
-    ∀ l : List α, (∀ y ∈ l, P y) → insertPy lt x l = .ok (insB f x l) := by
-  intro l
-  induction l with
-  | nil => intro _; rfl
-  | cons y ys ih =>
-    intro hl
-    have hy : P y := hl y (by simp)
-    have hys : ∀ z ∈ ys, P z := fun z hz => hl z (by simp [hz])
-    simp only [insertPy, insB]
-    rw [hlt x y hx hy]
-    cases f x y
-    · simp [bind, Except.bind, pure, Except.pure, ih hys]
-    · simp [bind, Except.bind, pure, Except.pure]
-
 theorem foldl_insB_mem {α : Type} (f : α → α → Bool) :
     ∀ (l acc : List α) (z : α), z ∈ l.foldl (fun acc x => insB f x acc) acc ↔ z ∈ l ∨ z ∈ acc := by
   intro l
@@ -70,29 +55,6 @@ theorem foldl_insB_mem {α : Type} (f : α → α → Bool) :
 theorem mem_isortB {α : Type} (f : α → α → Bool) (l : List α) (z : α) :
     z ∈ isortB f l ↔ z ∈ l := by
   unfold isortB; rw [foldl_insB_mem]; simp
-
-theorem sortPy_eq {α : Type} (lt : α → α → Py Bool) (f : α → α → Bool) (P : α → Prop)
-    (hlt : ∀ a b, P a → P b → lt a b = .ok (f a b)) (l : List α) (hl : ∀ y ∈ l, P y) :
-    sortPy lt l = .ok (isortB f l) := by
-  unfold sortPy isortB
-  suffices h : ∀ (l acc : List α), (∀ y ∈ l, P y) → (∀ y ∈ acc, P y) →
-      l.foldlM (fun acc x => insertPy lt x acc) acc = .ok (l.foldl (fun acc x => insB f x acc) acc) from
-    h l [] hl (by simp)
-  intro l
-  induction l with
-  | nil => intro acc _ _; rfl
-  | cons x xs ih =>
-    intro acc hl hacc
-    have hx : P x := hl x (by simp)
-    simp only [List.foldlM_cons, List.foldl_cons]
-    rw [insertPy_eq lt f P hlt x hx acc hacc]
-    simp only [bind, Except.bind]
-    apply ih
-    · exact fun z hz => hl z (by simp [hz])
-    · intro z hz
-      rcases (mem_insB f x acc z).mp hz with rfl | h
-      · exact hx
-      · exact hacc z h
 
 /-- A strict total order on the elements satisfying `P`. -/
 structure StrictTotal {α : Type} (f : α → α → Bool) (P : α → Prop) : Prop where

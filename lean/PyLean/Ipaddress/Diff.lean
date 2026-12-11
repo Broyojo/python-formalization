@@ -466,7 +466,18 @@ def run (fn : String) (j : Json) : Except String Json := do
   | "collapse_internal" =>
     return encRun encNet (collapseInternal (← getIterable (← j.getObjVal? "it")))
   | "collapse" =>
-    match collapseAddresses (← getIterable (← j.getObjVal? "it")) with
+    -- "setord": the order CPython's `set(ips)` iterates in, as indices into the deduplicated list in
+    -- insertion order (computed by the generator in the same process); absent, insertion order.
+    let idx ← match j.getObjVal? "setord" with
+      | .ok .null | .error _ => pure none
+      | .ok v => do
+        let a ← v.getArr?
+        pure (some (← a.toList.mapM (·.getNat?)))
+    let ord : List Operand → List Operand := fun s =>
+      match idx with
+      | some is => if is.length = s.length then is.filterMap (fun i => s[i]?) else s
+      | none => s
+    match collapseAddresses ord (← getIterable (← j.getObjVal? "it")) with
     | .error e => return encPy (fun (_ : Unit) => Json.null) (.error e)
     | .ok r => return encRun encNet r
   | "format" =>

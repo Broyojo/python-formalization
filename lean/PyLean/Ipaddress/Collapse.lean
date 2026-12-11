@@ -15,23 +15,22 @@ own exception, or the generator's run.
 Abstractions, stated where they are used:
 * An iterable argument yields its items and then ends or raises (`Iterable`); a Python iterator that
   raises `StopIteration` has ended, so `err` is never `StopIteration`.
-* `sorted(ips)` (:345) is a stable insertion sort with the Python `<` (`sortPy`). For a list whose
-  `<` is a strict total order on its distinct elements, every correct sort gives the same list,
-  CPython's `list.sort` included. The model claims nothing about CPython's order on lists that
-  break this (scoped IPv6 objects whose order is not even a strict weak order, gh-151769); on
-  those it compares in another order than `list.sort`, and the theorems assume them away. The
-  order of `ips` before this sort is the `set`'s (below), not CPython's, so which comparison comes
-  first is not modelled here; on one version none of them raises.
+* `ips = sorted(set(ips))` (:345) iterates the set in its hash-table order, which depends on the hash
+  values, on the insertion history and (for `IPv4Address`, whose hash is that of a str) on
+  `PYTHONHASHSEED`. The model does not follow the hash table: `collapseAddresses` takes the order as
+  a parameter `ord`, any function that returns a permutation of the deduplicated list (`SetOrder`),
+  and every statement about it holds for every such `ord`. `sorted()` (Python/bltinmodule.c:2745-2775)
+  copies the set's items into a new list in that order and runs `list.sort`, modelled at every
+  length by `ListSort.listSortImplF` with `<` as `pyLt`: on scoped IPv6 interfaces `<` is not a
+  strict weak order (gh-151769), so the sorted list, and the outcome, can depend on `ord`.
 * `sorted(subnets.values())` (:291) is `ListSort.listSortImplF`, the model of CPython's `list.sort`
   (`list_sort_impl`, Objects/listobject.c:2965-3227) for a comparison that can raise, at every
   length (count_run, binarysort, the merge policy, merge_lo/merge_hi with galloping): its order of
   comparisons decides which pair of networks of two versions raises first, and so the
   `TypeError`'s text.
-* `set(ips)` keeps the first of each class of equal elements (`dedupPy`). `__hash__` agrees with
-  `==` on these objects (`HashSpec`), so the hash table finds an equal element exactly when one is
-  present. Its iteration order is the hash table's, which depends on the hash values (and for
-  `IPv4Address`, whose hash is that of a str, on `PYTHONHASHSEED`); the model keeps insertion
-  order, and the sort after it makes the order irrelevant under the condition above.
+* `set(ips)` keeps the first of each class of equal elements (`dedupPy`, in insertion order, which
+  `ord` then permutes). `__hash__` agrees with `==` on these objects (`HashSpec`), so the hash
+  table finds an equal element exactly when one is present.
 * A `dict` is its list of entries in insertion order (`List (Net × Net)`); a key is found when one
   compares `==` to it (`netEq`, which agrees with `_BaseNetwork.__hash__`, `HashSpec`).
 -/
@@ -148,17 +147,6 @@ def netLtPy (a b : Net) : Py Bool :=
     | .ok e | .error e => .error e
   else .ok (netLt a b)
 
-/-- Insert `x` into the sorted list: before the first element it is `<`, else at the end. -/
-def insertPy {α : Type} (lt : α → α → Py Bool) (x : α) : List α → Py (List α)
-  | [] => .ok [x]
-  | y :: ys => do
-    if ← lt x y then return x :: y :: ys
-    else return y :: (← insertPy lt x ys)
-
-/-- `sorted(l)` (see the module note): insertion of each element in turn. -/
-def sortPy {α : Type} (lt : α → α → Py Bool) (l : List α) : Py (List α) :=
-  l.foldlM (fun acc x => insertPy lt x acc) []
-
 /-- `set(l)` in insertion order (see the module note): an element is dropped when one kept before
 it compares equal (`set_add_entry` compares the stored key with the new one, `stored == new`). -/
 def dedupPy : List Operand → List Operand → Py (List Operand)
@@ -274,22 +262,30 @@ def extendRanges : List (Operand × Operand) → Option PyExc → Py (List Net)
     | (ns, none) => do return ns ++ (← extendRanges ps err)
     | (_, some e) => .error e
 
-/-- `collapse_addresses(addresses)`, ipaddress.py:301-352: the call runs the loop over `addresses`
-(:324-342; an exception of the iterable comes after its items), `ips = sorted(set(ips))` (:345),
-the summaries (:348-350, only when `ips` is not empty), and returns the generator
-`_collapse_addresses_internal(addrs + nets)` (:352), whose run is the second component. -/
-def collapseAddresses : Iterable → Py (Run Net)
+/-- The order in which `set(ips)` (:345) iterates, given its elements in insertion order: any
+permutation of them (see the module note). -/
+def SetOrder (ord : List Operand → List Operand) : Prop := ∀ l, (ord l).Perm l
+
+/-- `collapse_addresses(addresses)`, ipaddress.py:301-352, with `set(ips)` iterating in the order
+`ord`: the call runs the loop over `addresses` (:324-342; an exception of the iterable comes after
+its items), `ips = sorted(set(ips))` (:345: `dedupPy`, the order `ord`, then `list.sort` as
+`ListSort.listSortImplF pyLt`, whose exception the call raises), the summaries (:348-350, only when
+`ips` is not empty), and returns the generator `_collapse_addresses_internal(addrs + nets)` (:352),
+whose run is the second component. -/
+def collapseAddresses (ord : List Operand → List Operand) : Iterable → Py (Run Net)
   | .notIterable ty => .error (notIterableErr ty)
   | .iter items err => do
     let (ips, nets) ← items.foldlM splitStep ([], [])
     if let some e := err then throw e
     let s ← dedupPy [] ips
-    let ips ← sortPy pyLt s
-    let addrs ←
-      if ips.isEmpty then pure []
-      else
-        let r := findAddressRange (.iter ips none)
-        extendRanges r.1 r.2
-    return collapseInternal (.iter ((addrs ++ nets).map .net) none)
+    match ListSort.listSortImplF pyLt (ord s) false with
+    | (_, some e) => throw e
+    | (ips, none) =>
+      let addrs ←
+        if ips.isEmpty then pure []
+        else
+          let r := findAddressRange (.iter ips none)
+          extendRanges r.1 r.2
+      return collapseInternal (.iter ((addrs ++ nets).map .net) none)
 
 end PyLean.Ipaddress

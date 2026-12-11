@@ -526,13 +526,13 @@ theorem addrs_ok (bits : Nat) (hbv : IsVersion bits) (L : List Operand) (hL : �
 /-! ## `collapse_addresses` -/
 
 theorem collapseCover_proven : CollapseCover := by
-  intro bits items hbv hitems
+  intro ord bits items hord hbv hitems
   obtain ⟨ips, nets, hfold, hips, hnets, hcov⟩ := split_fold bits items [] [] hitems (by simp) (by simp)
   obtain ⟨s, hs, hsn, hsm⟩ := dedupPy_eq (AGood bits) (fun a b ha hb => pyEq_good bits hbv a b ha hb)
     ips [] hips (by simp) List.nodup_nil
   have hsg : ∀ o ∈ s, AGood bits o := fun o ho => by
     have := (hsm o).mp ho; simp at this; exact hips o this
-  have hsort := sortPy_eq pyLt opLt (AGood bits) (fun a b ha hb => pyLt_good bits hbv a b ha hb) s hsg
+  have hsort := sortOp_good bits hbv s (ord s) hsg hsn (hord s)
   have hLg : ∀ o ∈ isortB opLt s, AGood bits o := fun o ho => hsg o ((mem_isortB _ _ _).mp ho)
   have hLp := isortB_pairwise opLt (AGood bits) (opLt_strict bits) s hsg hsn
   obtain ⟨addrs, haddrs, hag, hac⟩ := addrs_ok bits hbv _ hLg hLp

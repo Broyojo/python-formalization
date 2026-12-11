@@ -262,8 +262,8 @@ def gen_collapse(rng):
     if rng.random() < 0.08:
         items.insert(rng.randint(0, len(items)), {"k": "other", "ty": rng.choice(["int", "NoneType"])})
     if fn != "collapse_internal" and rng.random() < 0.15:
-        # scope ids on IPv6 addresses and one-address networks (not interfaces, whose order with
-        # scope ids depends on the set's hash-table order, which the model does not follow)
+        # scope ids on IPv6 addresses, one-address networks and interfaces (whose order with scope
+        # ids depends on the set's iteration order: the case carries CPython's, "setord")
         for x in items:
             if x.get("bits") == 128 and rng.random() < 0.5:
                 sc = rng.choice(["a", "b", "eth0"])
@@ -271,6 +271,8 @@ def gen_collapse(rng):
                     x["scope"] = sc
                 elif x["k"] == "net" and x["net"][1] == 128:
                     x["net"][2] = sc
+                elif x["k"] == "iface" and rng.random() < 0.6:
+                    x["scope"] = sc
         if rng.random() < 0.5:
             # the same integers again under other scope ids
             for x in [y for y in items if y.get("k") == "addr" and y.get("bits") == 128][:8]:
@@ -287,7 +289,40 @@ def gen_collapse(rng):
         items = [{"k": "net", "bits": 128, "net": [a, p, rng.choice(["a", "eth0"])]},
                  {"k": "net", "bits": 128, "net": [b, q, rng.choice([None, "a"])]}]
         rng.shuffle(items)
-    return {"mod": "ipaddress", "fn": fn, "bits": bits, "it": gen_iterable(rng, items)}
+    it = gen_iterable(rng, items)
+    case = {"mod": "ipaddress", "fn": fn, "bits": bits, "it": it}
+    if fn == "collapse" and "items" in it:
+        case["setord"] = set_order(it["items"])
+    return case
+
+
+def set_order(items):
+    """The order in which `set(ips)` (Lib/ipaddress.py:345) iterates, in this process, as indices into
+    the deduplicated `ips` in insertion order (the set keeps the first of equal objects); None when the
+    split loop would stop first."""
+    ips = []
+    for o in items:
+        x = make_operand(o)
+        if isinstance(x, ipaddress._BaseAddress):
+            ips.append(x)
+        elif isinstance(x, ipaddress._BaseNetwork):
+            if x._prefixlen == x.max_prefixlen:
+                ips.append(x.network_address)
+        else:
+            return None
+    if len({x.version for x in ips}) > 1:
+        return None
+    ins = []
+    for x in ips:
+        if not any(k == x for k in ins):
+            ins.append(x)
+    idx = []
+    for x in set(ips):
+        i = next((i for i, k in enumerate(ins) if k is x), None)
+        if i is None:
+            return None
+        idx.append(i)
+    return idx
 
 
 FMT_POOL = ["", "s", "b", "x", "X", "n", "#b", "#x", "#X", "#n", "_b", "_x", "_X", "_n", "#_b", "#_x", "#_X",

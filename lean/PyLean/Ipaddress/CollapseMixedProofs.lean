@@ -488,8 +488,9 @@ theorem fold_at (pre post : List Operand) (x : Operand) (e : PyExc) (hpre : Spli
   rw [List.foldlM_append, fold_ok_items pre hpre]
   simp only [bind, Except.bind, List.foldlM_cons, hx]
 
-theorem collapse_fold_err {items : List Operand} {err : Option PyExc} {e : PyExc}
-    (h : items.foldlM splitStep ([], []) = .error e) : collapseAddresses (.iter items err) = .error e := by
+theorem collapse_fold_err {ord : List Operand → List Operand} {items : List Operand} {err : Option PyExc}
+    {e : PyExc} (h : items.foldlM splitStep ([], []) = .error e) :
+    collapseAddresses ord (.iter items err) = .error e := by
   simp only [collapseAddresses, h, bind, Except.bind]
 
 theorem getLast?_of_ne {α : Type} (l : List α) (d : α) (h : l ≠ []) :
@@ -500,7 +501,7 @@ theorem getLast?_of_ne {α : Type} (l : List α) (d : α) (h : l ≠ []) :
   | some v => rfl
 
 theorem collapseSplitErrors_proven : CollapseSplitErrors := by
-  intro pre post x err hwpre hwx hpre
+  intro ord pre post x err hwpre hwx hpre
   refine ⟨?_, ?_, ?_⟩
   · intro ho
     cases x with
@@ -532,6 +533,7 @@ theorem collapseSplitErrors_proven : CollapseSplitErrors := by
       (splitStep_netErr _ _ x n _ hn (getLast?_of_ne _ n hne) hlv hwx hwl))
 
 theorem collapseIterErrors_proven : CollapseIterErrors := by
+  intro ord
   refine ⟨fun _ => rfl, ?_⟩
   intro items e _ h
   simp only [collapseAddresses, fold_ok_items items h, bind, Except.bind]
@@ -830,15 +832,15 @@ theorem addrs_gen (bits : Nat) (L : List Operand) (hL : ∀ o ∈ L, AAny bits o
       exact ⟨out, ho, hg, fun a => by rw [hc a]; exact runs_cov _ a⟩
 
 /-- `MixedOut` from the networks the addresses give. -/
-theorem mixedOut_of (items : List Operand) (hw : ∀ o ∈ items, OpWf o) (hsplit : SplitOk items)
+theorem mixedOut_of (ord : List Operand → List Operand) (items : List Operand) (hw : ∀ o ∈ items, OpWf o) (hsplit : SplitOk items)
     (u : Operand) (hu : u ∈ items.filterMap ipView) (hbv : IsVersion u.bits)
     (m : Net) (hm : m ∈ items.filterMap netView) (huv : versionOf u.bits ≠ versionOf m.bits)
     (addrs : List Net)
-    (hC : collapseAddresses (.iter items none) =
+    (hC : collapseAddresses ord (.iter items none) =
       .ok (collapseInternal (.iter ((addrs ++ items.filterMap netView).map .net) none)))
     (hag : ∀ n ∈ addrs, NGood u.bits n)
     (hac : ∀ z, (∃ n ∈ addrs, n.covers z) ↔ ∃ o ∈ items.filterMap ipView, o.ip = z) :
-    MixedOut items u addrs := by
+    MixedOut ord items u addrs := by
   obtain ⟨n0, hn0, -⟩ := (hac u.ip).mpr ⟨u, hu, rfl⟩
   have hNw : ∀ n ∈ items.filterMap netView, OpWf (.net n) := by
     intro n hn
@@ -863,8 +865,14 @@ theorem mixedOut_of (items : List Operand) (hw : ∀ o ∈ items, OpWf o) (hspli
   refine ⟨fun n hn => (hag n hn).1, hac, hC, d, a, b, hd, hso, ?_, ha, hb, hab, hsa, hsb⟩
   rw [hC, hci]
 
+theorem rkB_AAny (bits : Nat) (hbv : IsVersion bits) (o : Operand) (h : AAny bits o) : RkB o := by
+  apply rkB_of bits hbv o
+  rcases AAny_cases bits o h with ⟨ip, s, rfl, hip, -⟩ | ⟨ip, s, p, rfl, hip, hp, -⟩
+  · exact Or.inl ⟨ip, s, rfl, hip⟩
+  · exact Or.inr ⟨ip, s, p, rfl, hip, hp⟩
+
 theorem collapseMixedExact_proven : CollapseMixedExact := by
-  intro items hw hsplit u hu m hm huv
+  intro ord hord items hw hsplit u hu m hm huv
   have hfold := fold_ok_items items hsplit
   obtain ⟨iu, hiu, hiuv⟩ := List.mem_filterMap.mp hu
   have hbv : IsVersion u.bits := ipView_ver hiuv (hw iu hiu)
@@ -878,17 +886,18 @@ theorem collapseMixedExact_proven : CollapseMixedExact := by
     List.nodup_nil
   have hsg : ∀ o ∈ s, AAny u.bits o := fun o ho => by
     have := (hsm o).mp ho; simp at this; exact hIP o (List.mem_filterMap.mpr this)
-  have hmemL : ∀ (f : Operand → Operand → Bool) (o : Operand),
-      o ∈ isortB f s ↔ o ∈ items.filterMap ipView := fun f o =>
-    ⟨fun h => by have := (hsm o).mp ((mem_isortB _ _ _).mp h); simpa using this,
-     fun h => (mem_isortB _ _ _).mpr ((hsm o).mpr (Or.inr h))⟩
-  have hne : ∀ f : Operand → Operand → Bool, (isortB f s).isEmpty = false := fun f => by
-    cases h : isortB f s with
-    | nil => have := (hmemL f u).mpr hu; rw [h] at this; exact absurd this List.not_mem_nil
+  have hmemL : ∀ L : List Operand, L.Perm (ord s) → ∀ o, o ∈ L ↔ o ∈ items.filterMap ipView :=
+    fun L hL o =>
+      ⟨fun h => by have := (hsm o).mp ((hL.trans (hord s)).subset h); simpa using this,
+       fun h => (hL.trans (hord s)).symm.subset ((hsm o).mpr (Or.inr h))⟩
+  have hne : ∀ L : List Operand, L.Perm (ord s) → L.isEmpty = false := fun L hL => by
+    cases h : L with
+    | nil => have := (hmemL L hL u).mpr hu; rw [h] at this; exact absurd this List.not_mem_nil
     | cons _ _ => rfl
-  have hcovL : ∀ (f : Operand → Operand → Bool) (z : Nat),
-      (∃ o ∈ isortB f s, o.ip = z) ↔ ∃ o ∈ items.filterMap ipView, o.ip = z := fun f z =>
-    ⟨fun ⟨o, ho, h⟩ => ⟨o, (hmemL f o).mp ho, h⟩, fun ⟨o, ho, h⟩ => ⟨o, (hmemL f o).mpr ho, h⟩⟩
+  have hcovL : ∀ L : List Operand, L.Perm (ord s) → ∀ z : Nat,
+      (∃ o ∈ L, o.ip = z) ↔ ∃ o ∈ items.filterMap ipView, o.ip = z := fun L hL z =>
+    ⟨fun ⟨o, ho, h⟩ => ⟨o, (hmemL L hL o).mp ho, h⟩, fun ⟨o, ho, h⟩ => ⟨o, (hmemL L hL o).mpr ho, h⟩⟩
+  have hsgO : ∀ o ∈ ord s, AAny u.bits o := fun o ho => hsg o ((hord s).subset ho)
   refine ⟨fun hnsc => ?_, ?_⟩
   · -- no interface with a scope id: the order is `opLt`, and no run has `first > last`
     have hIPA : ∀ o ∈ items.filterMap ipView, AGoodA u.bits o := by
@@ -908,60 +917,59 @@ theorem collapseMixedExact_proven : CollapseMixedExact := by
       | other _ => simp [ipView] at hio
     have hsgA : ∀ o ∈ s, AGoodA u.bits o := fun o ho => by
       have := (hsm o).mp ho; simp at this; exact hIPA o (List.mem_filterMap.mpr this)
-    have hsort := sortPy_eq pyLt opLt (AGoodA u.bits)
-      (fun a b ha hb => pyLt_goodA u.bits hbv a b ha hb) s hsgA
-    have hLg : ∀ o ∈ isortB opLt s, AGoodA u.bits o := fun o ho =>
-      hsgA o ((mem_isortB _ _ _).mp ho)
-    have hLp := isortB_sorted opLt opLt_trans opLt_asymm s
-    obtain ⟨addrs, haddrs, hag, hac⟩ := (addrs_gen u.bits (isortB opLt s)
+    obtain ⟨L, hsort, hLperm, hLp⟩ := sortOp_weak (AGoodA u.bits)
+      (fun a b ha hb => pyLt_goodA u.bits hbv a b ha hb) (fun a ha => rkB_AAny u.bits hbv a ha.1)
+      (ord s) (fun o ho => hsgA o ((hord s).subset ho))
+    have hLg : ∀ o ∈ L, AGoodA u.bits o := fun o ho => hsgA o ((hLperm.trans (hord s)).subset ho)
+    obtain ⟨addrs, haddrs, hag, hac⟩ := (addrs_gen u.bits L
       (fun o ho => (hLg o ho).1)).2 (by
         intro y t hsub hc
         have hpw := hLp.sublist hsub
-        have hyL : y ∈ isortB opLt s := hsub.subset (by simp)
+        have hyL : y ∈ L := hsub.subset (by simp)
         obtain ⟨hlast, -⟩ := consec_range y t hc
         rcases lastOf_mem y t with ⟨-, h⟩ | h
         · rw [h]; exact notSumGtA u.bits y y (hLg y hyL) (hLg y hyL) (Or.inl rfl)
-        · have hlL : lastOf y t ∈ isortB opLt s := hsub.subset (by simp [h])
+        · have hlL : lastOf y t ∈ L := hsub.subset (by simp [h])
           have htl : 0 < t.length := List.length_pos_of_mem h
           exact notSumGtA u.bits y _ (hLg y hyL) (hLg _ hlL)
             (Or.inr ⟨List.rel_of_pairwise_cons hpw h, by omega⟩))
-    have hA : addrsOf (items.filterMap ipView) = .ok addrs := by
+    have hA : addrsOf ord (items.filterMap ipView) = .ok addrs := by
       simp only [addrsOf, bind, Except.bind, hs, hsort]
       exact haddrs
-    have hC : collapseAddresses (.iter items none) =
+    have hC : collapseAddresses ord (.iter items none) =
         .ok (collapseInternal (.iter ((addrs ++ items.filterMap netView).map .net) none)) := by
       simp only [collapseAddresses, hfold, bind, Except.bind, hs, hsort]
       simp only [pure, Except.pure] at haddrs ⊢
-      simp only [hne opLt, Bool.false_eq_true, ↓reduceIte] at haddrs ⊢
+      simp only [hne L hLperm, Bool.false_eq_true, ↓reduceIte] at haddrs ⊢
       rw [haddrs]
-    exact ⟨addrs, hA, mixedOut_of items hw hsplit u hu hbv m hm huv addrs hC hag
-      (fun z => (hac z).trans (hcovL opLt z))⟩
+    exact ⟨addrs, hA, mixedOut_of ord items hw hsplit u hu hbv m hm huv addrs hC hag
+      (fun z => (hac z).trans (hcovL L hLperm z))⟩
   · -- any scope ids: a run may have `first > last`
-    have hsort := sortPy_eq pyLt ltB (AAny u.bits) (fun a b ha hb => pyLt_any u.bits a b ha hb)
-      s hsg
-    have hLg : ∀ o ∈ isortB ltB s, AAny u.bits o := fun o ho => hsg o ((mem_isortB _ _ _).mp ho)
-    rcases (addrs_gen u.bits (isortB ltB s) hLg).1 with he | ⟨addrs, haddrs, hag, hac⟩
+    obtain ⟨L, hsort, hLperm⟩ := sortF_total pyLt (ord s)
+      (fun a ha b hb => ⟨_, pyLt_any u.bits a b (hsgO a ha) (hsgO b hb)⟩)
+    have hLg : ∀ o ∈ L, AAny u.bits o := fun o ho => hsgO o (hLperm.subset ho)
+    rcases (addrs_gen u.bits L hLg).1 with he | ⟨addrs, haddrs, hag, hac⟩
     · left
       simp only [collapseAddresses, hfold, bind, Except.bind, hs, hsort]
       simp only [pure, Except.pure] at he ⊢
-      simp only [hne ltB, Bool.false_eq_true, ↓reduceIte] at he ⊢
+      simp only [hne L hLperm, Bool.false_eq_true, ↓reduceIte] at he ⊢
       rw [he]
     · right
-      have hC : collapseAddresses (.iter items none) =
+      have hC : collapseAddresses ord (.iter items none) =
           .ok (collapseInternal (.iter ((addrs ++ items.filterMap netView).map .net) none)) := by
         simp only [collapseAddresses, hfold, bind, Except.bind, hs, hsort]
         simp only [pure, Except.pure] at haddrs ⊢
-        simp only [hne ltB, Bool.false_eq_true, ↓reduceIte] at haddrs ⊢
+        simp only [hne L hLperm, Bool.false_eq_true, ↓reduceIte] at haddrs ⊢
         rw [haddrs]
-      exact ⟨addrs, mixedOut_of items hw hsplit u hu hbv m hm huv addrs hC hag
-        (fun z => (hac z).trans (hcovL ltB z))⟩
+      exact ⟨addrs, mixedOut_of ord items hw hsplit u hu hbv m hm huv addrs hC hag
+        (fun z => (hac z).trans (hcovL L hLperm z))⟩
 
 theorem collapseAllExact_proven : CollapseAllExact :=
   ⟨collapseCover_proven, collapseSplitErrors_proven, collapseIterErrors_proven,
     collapseMixedExact_proven⟩
 
 theorem collapseMixedDeferred_proven : CollapseMixedDeferred := by
-  intro items hw hsplit hsc u hu m hm huv
+  intro ord hord items hw hsplit hsc u hu m hm huv
   have hfold := fold_ok_items items hsplit
   obtain ⟨iu, hiu, hiuv⟩ := List.mem_filterMap.mp hu
   have huw : OpWf u := ipView_wf hiuv (hw iu hiu)
@@ -977,7 +985,7 @@ theorem collapseMixedDeferred_proven : CollapseMixedDeferred := by
     (items.filterMap ipView) [] hIP (by simp) List.nodup_nil
   have hsg : ∀ o ∈ s, AGood u.bits o := fun o ho => by
     have := (hsm o).mp ho; simp at this; exact hIP o (List.mem_filterMap.mpr this)
-  have hsort := sortPy_eq pyLt opLt (AGood u.bits) (fun a b ha hb => pyLt_good u.bits hbv a b ha hb) s hsg
+  have hsort := sortOp_good u.bits hbv s (ord s) hsg hsn (hord s)
   have hLg : ∀ o ∈ isortB opLt s, AGood u.bits o := fun o ho => hsg o ((mem_isortB _ _ _).mp ho)
   have hLp := isortB_pairwise opLt (AGood u.bits) (opLt_strict u.bits) s hsg hsn
   obtain ⟨addrs, haddrs, hag, hac⟩ := addrs_ok u.bits hbv _ hLg hLp

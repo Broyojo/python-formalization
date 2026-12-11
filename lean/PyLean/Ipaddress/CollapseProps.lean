@@ -191,11 +191,13 @@ def opScope : Operand → Option String
 (smoke-tested on 3.15.2 against the summary of the maximal intervals of the union, 20000 cases):
 the call returns, the generator ends without an exception, and it yields the canonical cover of the
 union, the networks valid, unscoped, in ascending order and disjoint, covering exactly the integers
-the arguments cover, and maximal (no network's parent block is wholly covered). -/
+the arguments cover, and maximal (no network's parent block is wholly covered); whatever order
+`set(ips)` iterates in (`SetOrder`). -/
 def CollapseCover : Prop :=
-  ∀ (bits : Nat) (items : List Operand), IsVersion bits →
+  ∀ (ord : List Operand → List Operand) (bits : Nat) (items : List Operand), SetOrder ord →
+    IsVersion bits →
     (∀ o ∈ items, OpWf o ∧ o.isOther = false ∧ o.bits = bits ∧ opScope o = none) →
-    ∃ out, collapseAddresses (.iter items none) = .ok (out, none) ∧
+    ∃ out, collapseAddresses ord (.iter items none) = .ok (out, none) ∧
       (∀ n ∈ out, n.bits = bits ∧ n.Valid ∧ n.scope = none) ∧
       out.Pairwise (fun m n => m.addr + 2 ^ (bits - m.prefixlen) ≤ n.addr) ∧
       (∀ a, (∃ n ∈ out, covOp (.net n) a) ↔ (∃ o ∈ items, covOp o a)) ∧
@@ -211,17 +213,18 @@ def Net.covers (n : Net) (a : Nat) : Prop := n.addr ≤ a ∧ a < n.addr + 2 ^ (
 /-- The documented result of `collapse_addresses` ("Collapse a list of IP objects", the networks
 covering exactly the given addresses, ipaddress.py:301-322), for networks of one version whatever
 their scope ids: the call returns, the generator ends without an exception, and the networks it
-yields cover exactly the integers the arguments cover. -/
+yields cover exactly the integers the arguments cover (`set(ips)` is empty here, so its order is
+moot; the statement quantifies over it like the others). -/
 def CollapseUnion : Prop :=
-  ∀ nets : List Net, (∀ n ∈ nets, OpWf (.net n)) → (∀ n ∈ nets, ∀ m ∈ nets, n.bits = m.bits) →
-    ∃ out, collapseAddresses (.iter (nets.map .net) none) = .ok (out, none) ∧
+  ∀ (ord : List Operand → List Operand), SetOrder ord → ∀ nets : List Net, (∀ n ∈ nets, OpWf (.net n)) → (∀ n ∈ nets, ∀ m ∈ nets, n.bits = m.bits) →
+    ∃ out, collapseAddresses ord (.iter (nets.map .net) none) = .ok (out, none) ∧
       ∀ a, (∃ n ∈ out, n.covers a) ↔ (∃ n ∈ nets, n.covers a)
 
 /-- `fe80::/64` with scope id `s`. -/
 def fe80 (s : Option String) : Net := ⟨128, 0xfe80 <<< 112, 64, s⟩
 
 theorem collapse_scoped_eval :
-    collapseAddresses (.iter [.net (fe80 (some "a")), .net (fe80 none)] none) =
+    collapseAddresses id (.iter [.net (fe80 (some "a")), .net (fe80 none)] none) =
       .ok ([⟨128, 0xfe80 <<< 112, 63, none⟩], none) := by
   decide
 
@@ -231,7 +234,7 @@ for two networks with the same addresses, and they merge into the supernet `fe80
 covers `fe80:0:0:1::/64`, an address range neither argument has. -/
 theorem collapseUnion_refuted : ¬CollapseUnion := by
   intro h
-  obtain ⟨out, hrun, hcov⟩ := h [fe80 (some "a"), fe80 none]
+  obtain ⟨out, hrun, hcov⟩ := h id (fun l => List.Perm.refl l) [fe80 (some "a"), fe80 none]
     (by intro n hn; simp at hn; rcases hn with rfl | rfl <;> (simp only [OpWf]; decide))
     (by intro n hn m hm; simp at hn hm; rcases hn with rfl | rfl <;> rcases hm with rfl | rfl <;> rfl)
   rw [List.map_cons, List.map_cons, List.map_nil, collapse_scoped_eval] at hrun
@@ -248,23 +251,9 @@ theorem collapseUnion_refuted : ¬CollapseUnion := by
 
 /-- `collapse_addresses` on well-formed IPv6 interfaces (of one version, any scope ids) does not
 raise at the call: interfaces are accepted (:325), and the ranges `_find_address_range` builds from
-the sorted, deduplicated addresses all go first to last. -/
+the sorted, deduplicated addresses all go first to last; whatever order `set(ips)` iterates in. -/
 def CollapseIfacesNoRaise : Prop :=
-  ∀ xs : List (Nat × Option String × Nat), (∀ x ∈ xs, x.1 < 2 ^ 128 ∧ x.2.2 ≤ 128) →
-    ∀ e, collapseAddresses (.iter (xs.map fun x => .iface 128 x.1 x.2.1 x.2.2) none) ≠ .error e
-
-theorem collapse_scoped_ifaces_eval :
-    collapseAddresses (.iter [.iface 128 0 (some "a") 64, .iface 128 1 none 65] none) =
-      .error (.valueError "last IP address must be greater than first") := by
-  decide
-
-/-- `collapse_addresses([IPv6Interface('::%a/64'), IPv6Interface('::1/65')])` raises `ValueError('last
-IP address must be greater than first')`: the interface order with a scope id is not a strict weak
-order (gh-151769): neither is `<` the other, so the sort keeps `::%a/64` before `::1/65`,
-`_find_address_range` pairs them (`_ip` 0 and 1), and `summarize_address_range` refuses the pair
-because `::%a/64 > ::1/65` (not `<` and `!=`). -/
-theorem collapseIfacesNoRaise_refuted : ¬CollapseIfacesNoRaise := by
-  intro h
-  exact h [(0, some "a", 64), (1, none, 65)] (by decide) _ collapse_scoped_ifaces_eval
+  ∀ (ord : List Operand → List Operand), SetOrder ord → ∀ xs : List (Nat × Option String × Nat), (∀ x ∈ xs, x.1 < 2 ^ 128 ∧ x.2.2 ≤ 128) →
+    ∀ e, collapseAddresses ord (.iter (xs.map fun x => .iface 128 x.1 x.2.1 x.2.2) none) ≠ .error e
 
 end PyLean.Ipaddress
