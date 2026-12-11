@@ -159,7 +159,7 @@ Lib/_pyio.py	2186	2187	TextIOWrapper.errors	errors(self)	excluded		trivial: prop
 Lib/_pyio.py	2190	2191	TextIOWrapper.line_buffering	line_buffering(self)	excluded		trivial: property body is `return self._line_buffering` (:2190-2191), one field, no branch; nothing to prove.
 Lib/_pyio.py	2194	2195	TextIOWrapper.write_through	write_through(self)	excluded		trivial: property body is `return self._write_through` (:2194-2195), one field, no branch; nothing to prove.
 Lib/_pyio.py	2198	2199	TextIOWrapper.buffer	buffer(self)	excluded		trivial: property body is `return self._buffer` (:2198-2199), one field, no branch; nothing to prove.
-Lib/_pyio.py	2201	2242	TextIOWrapper.reconfigure	reconfigure(self, *, encoding=None, errors=None, newline=Ellipsis, line_buffering=None, write_through=None)	todo		
+Lib/_pyio.py	2201	2242	TextIOWrapper.reconfigure	reconfigure(self, *, encoding=None, errors=None, newline=Ellipsis, line_buffering=None, write_through=None)	modelled	pyio-textio-reconfigure	
 Lib/_pyio.py	2244	2247	TextIOWrapper.seekable	seekable(self)	modelled	pyio-stringio-inquiries	
 Lib/_pyio.py	2249	2250	TextIOWrapper.readable	readable(self)	modelled	pyio-stringio-inquiries	
 Lib/_pyio.py	2252	2253	TextIOWrapper.writable	writable(self)	modelled	pyio-stringio-inquiries	
@@ -180,7 +180,7 @@ Lib/_pyio.py	2350	2390	TextIOWrapper._read_chunk	_read_chunk(self)	todo		review:
 Lib/_pyio.py	2392	2400	TextIOWrapper._pack_cookie	_pack_cookie(self, position, dec_flags=0, bytes_to_feed=0, need_eof=False, chars_to_skip=0)	modelled	pyio-textio-cookie-layout,pyio-textio-cookie-roundtrip	
 Lib/_pyio.py	2402	2407	TextIOWrapper._unpack_cookie	_unpack_cookie(self, bigint)	modelled	pyio-textio-cookie-roundtrip,pyio-textio-cookie-unpack-pack	
 Lib/_pyio.py	2409	2506	TextIOWrapper.tell	tell(self)	todo		review: tell-after-reads is refuted at `if not self._telling: raise OSError` (:2412-2413); the cookie reconstruction (:2414-2506, the bulk of the body, mirrored by TP.tellBody/tellSkip/tellFeed) is in no theorem, so a tell with that check and any position passes; seek(tell()) round trip (SOp.seekTell exists) would pin it.
-Lib/_pyio.py	2508	2512	TextIOWrapper.truncate	truncate(self, pos=None)	todo		candidates:pyio-truncate-keeps-position
+Lib/_pyio.py	2508	2512	TextIOWrapper.truncate	truncate(self, pos=None)	modelled	pyio-textio-truncate	candidates:pyio-truncate-keeps-position
 Lib/_pyio.py	2514	2520	TextIOWrapper.detach	detach(self)	modelled	pyio-textio-detach	
 Lib/_pyio.py	2522	2595	TextIOWrapper.seek	seek(self, cookie, whence=0)	todo		review: The only entry, init-write-twins, runs seek(0) inside StringIO.__init__ and is refuted ('é' then write('x')) even if that seek did nothing (the write then appends), so no branch of :2536-2595 is pinned.
 Lib/_pyio.py	2597	2627	TextIOWrapper.read	read(self, size=None)	todo		review: read-write-twins is refuted whatever read(1) does (with no read the write lands at 0 and getvalue still differs), and size is an Option Int, so the __index__ path (:2602-2607) is not modelled.

@@ -917,6 +917,16 @@ pyio-stringio-truncate-no-crash	refuted	Modules/_io/stringio.c	_io_StringIO_trun
 pyio-stringio-truncate-realized	proven	Modules/_io/stringio.c	_io_StringIO_truncate_impl
 pyio-bytesio-reinit	proven	Modules/_io/bytesio.c	_io_BytesIO___init___impl,BytesIO.__init__
 pyio-bytesio-readinto-overlap	proven	Modules/_io/bytesio.c	_io_BytesIO_readinto_impl,BufferedIOBase.readinto
+pyio-textio-core-helpers	proven	Lib/_pyio.py	TextIOWrapper.flush,TextIOWrapper.closed,TextIOWrapper._set_decoded_chars,TextIOWrapper._get_decoded_chars,TextIOWrapper._rewind_decoded_chars,TextIOWrapper._get_decoder,TextIOWrapper._get_encoder,IOBase._checkReadable,TextIOWrapper.readable
+pyio-textio-read-chunk	proven	Lib/_pyio.py	TextIOWrapper._read_chunk,TextIOWrapper._set_decoded_chars
+pyio-textio-read	proven	Lib/_pyio.py	TextIOWrapper.read,TextIOWrapper._get_decoded_chars,TextIOWrapper._get_decoder,IOBase._checkReadable,TextIOWrapper.readable,TextIOWrapper._set_decoded_chars
+pyio-textio-readline	proven	Lib/_pyio.py	TextIOWrapper.readline,TextIOWrapper._get_decoded_chars,TextIOWrapper._rewind_decoded_chars,TextIOWrapper._set_decoded_chars,TextIOWrapper._get_decoder,TextIOWrapper.closed
+pyio-textio-tell	proven	Lib/_pyio.py	TextIOWrapper.tell,TextIOWrapper._pack_cookie,TextIOWrapper.flush
+pyio-textio-truncate	proven	Lib/_pyio.py	TextIOWrapper.truncate
+pyio-textio-seek	proven	Lib/_pyio.py	TextIOWrapper.seek,TextIOWrapper._unpack_cookie,TextIOWrapper._set_decoded_chars,TextIOWrapper._get_decoder,TextIOWrapper._get_encoder,TextIOWrapper.flush,TextIOWrapper.closed
+pyio-textio-configure	proven	Lib/_pyio.py	TextIOWrapper._configure,TextIOWrapper._get_encoder,TextIOWrapper.writable
+pyio-textio-init	proven	Lib/_pyio.py	TextIOWrapper.__init__,TextIOWrapper._check_newline
+pyio-textio-reconfigure	proven	Lib/_pyio.py	TextIOWrapper.reconfigure,TextIOWrapper._check_newline,TextIOWrapper.flush
 pyio-bytesio-index-arg-spec	proven	Lib/_pyio.py	BytesIO.read,BytesIO.seek,IOBase.readline,BytesIO.read1
 pyio-bytesio-read-index-twins	refuted	Lib/_pyio.py	BytesIO.read,_io_BytesIO_read_impl
 pyio-bytesio-seek-index-twins	refuted	Lib/_pyio.py	BytesIO.seek,_io_BytesIO_seek_impl
