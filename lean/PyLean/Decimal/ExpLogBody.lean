@@ -69,19 +69,32 @@ def ilogTw (M ys : Int) : Nat → Int → Int
   | n + 1, w => ilogTw M ys n (dn M ((n : Int) + 1) - dn (ys * w) M)
 
 /-- `_ilog(x, M, L)`, _pydecimal.py:5807-5853, for all ints `x > 0`, `M > 0` (docstring:
-"Given positive integers x and M"), `L > 0` (the term count divides by `3*L`; `L = 0` raises,
-see `IlogExact`) and `M` within the int/str limit: the argument reduction ends at some `(y, R)`
-(`IlogRed` from `(x-M, 0)`), and for every such end, with `yshift = _rshift_nearest(y, R)`,
-`T = -int(-10*len(str(M))//(3*L))` and `w = _div_nearest(M, T)` run through the `T-1` steps
-`k = T-1, ..., 1`, the result is `_div_nearest(w*y, M)`. -/
+"Given positive integers x and M") with `M` within the int/str limit, and every int `L` (the
+docstring gives no sign for `L`, whose default is 8):
+
+* `L = 0`: the reduction loop ends and `-10*len(str(M))//(3*L)` raises `ZeroDivisionError`;
+* `L ≠ 0`: the argument reduction ends at some `(y, R)` (`IlogRed` from `(x-M, 0)`), and for every
+  such end, with `yshift = _rshift_nearest(y, R)` and `T = -int(-10*len(str(M))//(3*L))` (`ilogT`,
+  `T <= 0` when `L < 0`): `T = 0` raises `_div_nearest(M, 0)`'s `ZeroDivisionError`; otherwise
+  `w = _div_nearest(M, T)` runs through the steps `k = T-1, ..., 1` (none when `T <= 1`), and the
+  result is `_div_nearest(w*y, M)`. -/
 def IlogBody : Prop :=
-  ∀ x M L : Int, 0 < M → 0 < x → 0 < L → numDigits M.natAbs ≤ maxStrDigits →
-    (∃ y R ys, IlogRed M L (x - M) 0 y R ∧ pyRshiftNearest y R = .ok ys) ∧
-    ∀ y R ys, IlogRed M L (x - M) 0 y R → pyRshiftNearest y R = .ok ys →
-      pyIlog x M L = .ok (dn (ilogTw M ys (ilogT M L - 1).toNat (dn M (ilogT M L)) * y) M)
+  ∀ x M L : Int, 0 < M → 0 < x → numDigits M.natAbs ≤ maxStrDigits →
+    (L = 0 → pyIlog x M L = .error (.zeroDivisionError zeroDivMsg)) ∧
+    (L ≠ 0 →
+      (∃ y R ys, IlogRed M L (x - M) 0 y R ∧ pyRshiftNearest y R = .ok ys) ∧
+      ∀ y R ys, IlogRed M L (x - M) 0 y R → pyRshiftNearest y R = .ok ys →
+        (ilogT M L = 0 → pyIlog x M L = .error (.zeroDivisionError zeroDivMsg)) ∧
+        (ilogT M L ≠ 0 →
+          pyIlog x M L = .ok (dn (ilogTw M ys (ilogT M L - 1).toNat (dn M (ilogT M L)) * y) M)))
 
 theorem ilogCond_iff (M L y R : Int) : ilogCond M L y R = true ↔ IlogGo M L y R := by
   simp [ilogCond, IlogGo]
+
+theorem taylorT_val' (M L : Int) (hM : 0 < M) (hL : L ≠ 0) (hl : numDigits M.natAbs ≤ maxStrDigits) :
+    taylorT M L = .ok (ilogT M L) := by
+  simp [taylorT, ilogT, lenStr_ok M hl, lenC_pos M hM, floorDiv, show 3 * L ≠ 0 by omega, bind,
+    Except.bind, pure, Except.pure]
 
 theorem ilogLoop_red (M L : Int) (hM : 0 < M) :
     ∀ (k : Nat) (y R a b : Int), ilogLoop M L k y R = .ok (a, b) → IlogRed M L y R a b := by
@@ -146,7 +159,8 @@ theorem ilogTw_fold (M ys : Int) (hM : 0 < M) :
     rw [ih]; rfl
 
 theorem ilogBody_proven : IlogBody := by
-  intro x M L hM hx hL hl
+  intro x M L hM hx hl
+  refine ⟨fun hL0 => (ilogExact_proven x M L).2.2.2.2.2.1 hM hx hl hL0, fun hL => ?_⟩
   obtain ⟨y0, R0, hloop, hR0, -, -, -, -, hpy⟩ := (ilogExact_proven x M L).2.2.2.1 hM hx
   have hred0 := ilogLoop_red M L hM _ _ _ _ _ hloop
   refine ⟨?_, fun y R ys hred hys => ?_⟩
@@ -154,14 +168,30 @@ theorem ilogBody_proven : IlogBody := by
     exact ⟨y0, R0, ys, hred0, hys⟩
   · obtain ⟨rfl, rfl⟩ := ilogLoop_det M L hM _ _ _ _ hred _ _ _ hloop
     rw [hpy]
-    obtain ⟨hT, hT1⟩ := taylorT_val M L hM hL hl
-    simp only [ilogTaylor, hT, hys, pyDivNearest_dn M _ (show 0 < ilogT M L by omega), bind, Except.bind]
-    have hTn : ilogT M L = (((ilogT M L - 1).toNat : Nat) : Int) + 1 := by omega
-    generalize ilogT M L = T at hTn ⊢
-    generalize (T - 1).toNat = n at hTn ⊢
-    subst hTn
-    rw [ilogTw_fold M ys hM n]
-    exact pyDivNearest_dn _ M hM
+    have hT := taylorT_val' M L hM hL hl
+    refine ⟨fun h0 => ?_, fun h0 => ?_⟩
+    · simp [ilogTaylor, hT, hys, h0, pyDivNearest, zeroDivMsg, bind, Except.bind]
+    · simp only [ilogTaylor, hT, hys, pyDivNearest_dn' M _ h0, bind, Except.bind]
+      generalize ilogT M L = T at h0 ⊢
+      by_cases h1 : 1 ≤ T
+      · obtain ⟨n, rfl⟩ : ∃ n : Nat, T = (n : Int) + 1 := ⟨(T - 1).toNat, by omega⟩
+        rw [show ((n : Int) + 1 - 1).toNat = n by omega, ilogTw_fold M ys hM n]
+        exact pyDivNearest_dn _ M hM
+      · have hd : downFrom T = [] := by simp [downFrom, show (T - 1).toNat = 0 by omega]
+        rw [hd, show (T - 1).toNat = 0 by omega]
+        exact pyDivNearest_dn _ M hM
+
+/-- `_ilog` with `L < 0` (CPython 3.15.2): `_ilog(1, 10, -1) = 1` (`T = -int(-20 // -3) = -6`, so
+`w = _div_nearest(10, -6)` and no Taylor step); a term count from `abs(L)` (`T = 7`) gives `-19`.
+`_ilog(1, 10, -10)` has `T = -int(-20 // -30) = 0` and raises `ZeroDivisionError`. -/
+def IlogNegL : Prop :=
+  ilogT 10 (-1) = -6 ∧ pyIlog 1 10 (-1) = .ok 1 ∧
+  pyIlog 1 10 (-10) = .error (.zeroDivisionError zeroDivMsg) ∧
+  pyIlog 5 10 (-3) = .ok 2 ∧ pyIlog 123 100 (-2) = .ok (-4)
+
+theorem ilogNegL_proven : IlogNegL := by
+  unfold IlogNegL
+  refine ⟨by decide, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
 
 /-! ## `_iexp` -/
 
