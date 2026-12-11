@@ -1,5 +1,6 @@
 import PyLean.Registry
 import PyLean.PyIO.BufInit
+import PyLean.PyIO.BufSpec
 
 /-! Registry entries for BufferedReader/Writer/Random/RWPair, BufferedIOBase. -/
 
@@ -8,6 +9,30 @@ namespace PyLean.PyIO
 open PyLean.Registry
 
 def bufferedEntries : List Entry := [
+  { id := "pyio-bufferedreader-peek", pyFile := "Lib/_pyio.py"
+    pyFns := ["BufferedReader.peek", "BufferedRandom.peek"]
+    statement := "BufferedReader.peek(n) and BufferedRandom.peek(n), for every state and raw stream: a BufferedRandom first runs self.flush(), whose exception propagates; self.closed is read once (its exception propagates; true raises ValueError('peek of closed file')); then, under the read lock (already held by this thread: the thread hangs), the result is _peek_unlocked(n) as bytes, and the lock is released whatever it did."
+    source := "the docstring _pyio.py:1135-1140 ('Returns buffered bytes without advancing the position ... we do at most one raw read to satisfy it'); the bodies :1134-1143, :1469-1471"
+    status := .proven, prop := ``PeekSpec, thm := some ``peekSpec_proven
+    notes := "With PeekUnlockedSpec for what _peek_unlocked does. The lock is _thread.allocate_lock() (:1060), not re-entrant; the harness swaps it for one that raises instead of blocking. Difftest pyio_buffered_diff.py (3 seeds x 17000, 100%)." },
+  { id := "pyio-bufferedreader-read1", pyFile := "Lib/_pyio.py"
+    pyFns := ["BufferedReader.read1", "BufferedRandom.read1"]
+    statement := "BufferedReader.read1(size) and BufferedRandom.read1(size), for every state and raw stream: a BufferedRandom first runs self.flush(), whose exception propagates; self.closed is read once (its exception propagates; true raises ValueError('read of closed file')); a negative size means buffer_size; size 0 returns b'' with no lock and no call; otherwise, under the read lock, _peek_unlocked(1) runs (its exception propagates, the lock released) and then the first min(size, have) of the have unread bytes are returned and consumed, with no further raw call."
+    source := "the docstring _pyio.py:1157 ('Reads up to size bytes, with at most one read() system call') and comment :1158-1160; the bodies :1156-1168, :1473-1475"
+    status := .proven, prop := ``Read1Spec, thm := some ``read1Spec_proven
+    notes := "The _read_unlocked call always takes its no-call branch (readUnlocked_fast), since its argument is at most what is buffered. Difftest pyio_buffered_diff.py (3 seeds x 17000, 100%)." },
+  { id := "pyio-buffered-tell", pyFile := "Lib/_pyio.py"
+    pyFns := ["_BufferedIOMixin.tell", "BufferedReader.tell", "BufferedWriter.tell", "BufferedRandom.tell"]
+    statement := "tell() of BufferedReader, BufferedWriter and BufferedRandom, for every state and raw stream: exactly one call self.raw.tell() (AttributeError after detach); its exception propagates; a str answer raises the TypeError of pos < 0; a negative int raises OSError('tell() returned an invalid position'); otherwise, with the buffers as they are after the call (a re-entrant call may change them), a writer, or a BufferedRandom whose write buffer was non-empty before the call, returns pos + len(write_buf), and a reader or a BufferedRandom with an empty write buffer returns max(pos - len(read_buf) + read_pos, 0)."
+    source := "Doc/library/io.rst (IOBase.tell: 'Return the current stream position'); GH-95782 (the comment at :1224: 'Keep return value non-negative'); the bodies _pyio.py:785-789, :1223-1225, :1317-1318, :1447-1451"
+    status := .proven, prop := ``BufTellSpec, thm := some ``bufTellSpec_proven
+    notes := "Smoke-tested on 3.15.2 with a raw whose tell() re-enters: read(1) inside a reader's raw.tell() makes tell() 1 (buffers read after the call); write(b'XY') inside a BufferedRandom's raw.tell() still gives the reader formula (0); raw.tell() = 1 after read(1) of a 4-byte fill clamps to 0; -1 and 'x' raise as stated. Difftest pyio_buffered_diff.py (3 seeds x 17000, 100%)." },
+  { id := "pyio-bufferedreader-peek-unlocked", pyFile := "Lib/_pyio.py"
+    pyFns := ["BufferedReader._peek_unlocked"]
+    statement := "BufferedReader._peek_unlocked(n), with have = len(read_buf) - read_pos and want = min(n, buffer_size), for every state and raw stream: when have >= want and have > 0 it returns the unread bytes with no call and no change; otherwise exactly one call self.raw.read(buffer_size - have), whose exception propagates; non-empty bytes d make the read buffer the unread bytes of the state after the call followed by d, at position 0, and that is returned; b'' or None leave the buffer and return its unread bytes."
+    source := "the docstring of peek (_pyio.py:1135-1140: 'we do at most one raw read to satisfy it'); the body :1145-1154"
+    status := .proven, prop := ``PeekUnlockedSpec, thm := some ``peekUnlockedSpec_proven
+    notes := "Smoke-tested on 3.15.2: after read(1) of a 4-byte fill, a raw.read that re-enters with read(2) makes _peek_unlocked(4) return b'de' (the one unread byte left after the call, then the byte read). Difftest pyio_buffered_diff.py (peek, 3 seeds x 17000, 100%)." },
   { id := "pyio-bufferedreader-readinto-twins", pyFile := "Lib/_pyio.py"
     pyFns := ["BufferedReader._readinto", "BufferedIOBase.readinto"]
     statement := "For all contents and every positive buffer size, after read(k) on a new BufferedReader, io and _pyio agree on whether readinto of an n-byte buffer succeeds."
