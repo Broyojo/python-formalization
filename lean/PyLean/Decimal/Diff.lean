@@ -14,6 +14,7 @@ import PyLean.Decimal.FormatOut
 import PyLean.Decimal.IntHelpers
 import PyLean.Decimal.FromExact
 import PyLean.Decimal.CreateExact
+import PyLean.Decimal.ExpLog
 
 /-! Differential-testing handler for `decimal` cases (`"mod": "decimal"`).
 
@@ -432,6 +433,29 @@ def run (fn : String) (j : Json) : Except String Json := do
     | "div" => return encPy enc (pyDivNearest a b)
     | "log10lb" => return encPy enc (pyLog10Lb a)
     | o => throw s!"unknown ih op {o}"
+  | "el" =>
+    -- the exp/log helpers; a case carries the `_log10_digits` cache and gets it back
+    let st := (← getStr j "st").toList
+    let a := intOfHex (← getStr j "a")
+    let b := intOfHex (← getStr j "b")
+    let c := intOfHex (← getStr j "c")
+    let d := intOfHex (← getStr j "d")
+    let e := intOfHex (← getStr j "e")
+    let enc := fun (i : Int) => hexInt i
+    let enc2 := fun (q : Int × Int) => Json.arr #[hexInt q.1, hexInt q.2]
+    let runMS := fun {α : Type} (f : α → Json) (m : MS α) =>
+      match m.run st with
+      | .ok v s' => Json.mkObj [("ok", Json.arr #[encPy f (.ok v), toJson (String.ofList s')])]
+      | .error x s' => Json.mkObj [("ok", Json.arr #[encPy f (.error x : Py α), toJson (String.ofList s')])]
+    match ← getStr j "op" with
+    | "ilog" => return runMS enc (liftMS (pyIlog a b c))
+    | "iexp" => return runMS enc (liftMS (pyIexp a b c))
+    | "getdigits" => return runMS enc (getdigits a)
+    | "dlog10" => return runMS enc (pyDlog10 a b c)
+    | "dlog" => return runMS enc (pyDlog a b c)
+    | "dexp" => return runMS enc2 (pyDexp a b c)
+    | "dpower" => return runMS enc2 (pyDpower a b c d e)
+    | o => throw s!"unknown el op {o}"
   | "fmtnum" =>
     let lcj ← field j "lc"
     let lc : Lconv := ⟨← getCps lcj "thousands_sep", ← (do (← field lcj "grouping").getArr?) >>= (·.toList.mapM (·.getInt?)),

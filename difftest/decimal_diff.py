@@ -1326,6 +1326,105 @@ def run_ih(case):
     return hexint(P._log10_lb(a))
 
 
+_EL_MEMO = P._Log10Memoize()
+_EL_MEMO.getdigits(420)
+EL_TRUE = _EL_MEMO.digits  # correct digits of log(10), as the cache keeps them
+
+
+def el_state(rng):
+    r = rng.random()
+    if r < 0.4:
+        return "23025850929940456840179914546843642076011014886"
+    if r < 0.6:
+        return EL_TRUE
+    return EL_TRUE[:rng.randint(0, 120)]
+
+
+def el_L(rng):
+    return rng.choice([8] * 12 + [0, 1, 2, 3, -1, -2, -3, -100, 20])
+
+
+def el_int(rng, lo, hi):
+    return rng.choice([rng.randint(lo, hi), rng.randint(lo, hi), lo, hi, 0, 1, -1])
+
+
+def gen_el(rng):
+    # the exp/log helpers of _pydecimal (:5807-6083), called directly
+    op = rng.choice(["ilog", "ilog", "iexp", "iexp", "getdigits", "dlog10", "dlog", "dexp", "dpower"])
+    st = el_state(rng)
+    a = b = c = d = e = 0
+    if op == "ilog":
+        M = rng.choice([1, 2, 3, 7, 10, 100, 10 ** rng.randint(1, 60), rng.randint(1, 10 ** 30)])
+        if rng.random() < 0.08:
+            M = rng.choice([0, -1, -7, -(10 ** 20)])
+        x = rng.choice([M, M + 1, M - 1, 2 * M, 10 * M, M // 10, rng.randint(1, 10 ** 40),
+                        rng.randint(1, max(1, 20 * abs(M))), 1])
+        if rng.random() < 0.08:
+            x = rng.choice([0, -1, -M, -(10 ** 30)])
+        a, b, c = x, M, el_L(rng)
+    elif op == "iexp":
+        M = rng.choice([1, 2, 10, 10 ** rng.randint(1, 60), rng.randint(1, 10 ** 30)])
+        if rng.random() < 0.08:
+            M = rng.choice([0, -1, -(10 ** 10)])
+        x = rng.choice([0, 1, -1, rng.randint(-3 * abs(M), 3 * abs(M)), rng.randint(0, 24 * abs(M) // 10),
+                        rng.randint(-abs(M), abs(M))])
+        a, b, c = x, M, el_L(rng)
+    elif op == "getdigits":
+        a = rng.choice([rng.randint(-3, 130), rng.randint(0, 50), -1, 0, len(st) - 1, len(st), len(st) + 1])
+        if rng.random() < 0.004:
+            a = rng.choice([4294, 4295, 4296])
+            st = el_state(rng)
+    elif op in ("dlog10", "dlog"):
+        a = rng.choice([rng.randint(1, 10 ** rng.randint(1, 40)), 1, 9, 10, 11, 99, 10 ** rng.randint(0, 30)])
+        if rng.random() < 0.06:
+            a = rng.choice([0, -1, -5, -(10 ** 9)])
+        b = el_int(rng, -60, 60)
+        c = el_int(rng, -6, 60)
+    elif op == "dexp":
+        a = rng.choice([rng.randint(-10 ** rng.randint(1, 30), 10 ** rng.randint(1, 30)), 1, -1, 0, 5, -5])
+        b = el_int(rng, -40, 4)
+        c = el_int(rng, -2, 50)
+    else:
+        a = rng.choice([rng.randint(2, 10 ** rng.randint(1, 30)), 2, 3, 10, 99, 10 ** rng.randint(1, 20) + 1])
+        b = el_int(rng, -20, 20)
+        if rng.random() < 0.05:
+            a = rng.choice([1, 0, -3])
+        cc = rng.choice([rng.randint(1, 10 ** rng.randint(1, 12)), 1, 2, 3, 5])
+        c = cc if rng.random() < 0.5 else -cc
+        if rng.random() < 0.03:
+            c = 0
+        d = el_int(rng, -12, 4)
+        e = rng.randint(1, 40)
+    return {"mod": "decimal", "fn": "el", "op": op, "st": st, "a": hexint(a), "b": hexint(b),
+            "c": hexint(c), "d": hexint(d), "e": hexint(e)}
+
+
+def run_el(case):
+    m = P._log10_digits.__self__
+    m.digits = case["st"]
+    a, b, c, d, e = (int(case[k], 16) for k in "abcde")
+    op = case["op"]
+    try:
+        if op == "ilog":
+            r = hexint(P._ilog(a, b, c))
+        elif op == "iexp":
+            r = hexint(P._iexp(a, b, c))
+        elif op == "getdigits":
+            r = hexint(P._log10_digits(a))
+        elif op == "dlog10":
+            r = hexint(P._dlog10(a, b, c))
+        elif op == "dlog":
+            r = hexint(P._dlog(a, b, c))
+        elif op == "dexp":
+            r = [hexint(v) for v in P._dexp(a, b, c)]
+        else:
+            r = [hexint(v) for v in P._dpower(a, b, c, d, e)]
+        res = {"ok": r}
+    except Exception as ex:
+        res = {"exc": type(ex).__name__, "msg": str(ex)}
+    return [res, m.digits]
+
+
 def gen_rsig(rng):
     return {"mod": "decimal", "fn": "rsig", "a": gen_dec(rng, special=0.1), "places": rng.randint(-2, 40),
             "rounding": rng.choice(ROUNDINGS)}
@@ -1337,6 +1436,8 @@ def gen_case1(rng):
         return gen_fmtout(rng) if r < 0.6 else gen_rsig(rng) if r < 0.7 else gen_fmtnum(rng) if r < 0.85 else gen_its(rng)
     if ONLY == "ih":
         return gen_ih(rng)
+    if ONLY == "el":
+        return gen_el(rng)
     if ONLY == "plumb":
         return gen_plumb(rng) if rng.random() < 0.5 else gen_misc(rng)
     if ONLY == "from2":
@@ -1345,7 +1446,7 @@ def gen_case1(rng):
         return gen_create(rng)
     r1 = rng.random()
     if r1 < 0.01:
-        return gen_ih(rng)
+        return gen_ih(rng) if rng.random() < 0.5 else gen_el(rng)
     if r1 < 0.03:
         return gen_fmtout(rng) if rng.random() < 0.85 else gen_rsig(rng)
     if r1 < 0.05:
@@ -1924,6 +2025,8 @@ def run_python(case):
             return run_fmtout(case)
         if fn == "ih":
             return run_ih(case)
+        if fn == "el":
+            return run_el(case)
         if fn == "fmtnum":
             return run_fmtnum(case)
         if fn == "its":
