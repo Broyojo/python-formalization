@@ -42,7 +42,7 @@ theorem Net.broadcast_eq (n : Net) (h : n.Valid) : n.broadcast = n.addr + (n.siz
 theorem Net.size_pos (n : Net) : 0 < n.size := Nat.two_pow_pos _
 
 /-- A valid net lies within the address space. -/
-private theorem Net.addr_add_size_le (n : Net) (h : n.Valid) : n.addr + n.size ≤ 2 ^ n.bits := by
+theorem Net.addr_add_size_le (n : Net) (h : n.Valid) : n.addr + n.size ≤ 2 ^ n.bits := by
   obtain ⟨hp, hlt, hmod⟩ := h
   unfold Net.size
   have hb : 2 ^ n.bits = 2 ^ (n.bits - n.prefixlen) * 2 ^ n.prefixlen := by
@@ -86,7 +86,7 @@ private theorem and_netmask (n : Net) (x : Nat) (hx : x < 2 ^ n.bits) :
       Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le hx (Nat.pow_le_pow_right (by decide) (by omega)))
     simp [h0, h0']
 
-private theorem contains_eq_mem (n : Net) (x : Nat) (hn : n.Valid) (hx : x < 2 ^ n.bits) :
+theorem contains_eq_mem (n : Net) (x : Nat) (hn : n.Valid) (hx : x < 2 ^ n.bits) :
     contains n x = n.mem x := by
   unfold contains Net.mem
   rw [and_netmask n x hx]

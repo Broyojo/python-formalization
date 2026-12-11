@@ -255,7 +255,85 @@ def gen_mask_arg(rng, bits):
                                "255.255.255.0", "ffff::"])]
 
 
+# Special-purpose flags (is_private & co.): addresses and networks at the edges of the CPython tables.
+def _table_nets(bits):
+    C = ipaddress._IPv4Constants if bits == 32 else ipaddress._IPv6Constants
+    nets = list(C._private_networks) + list(C._private_networks_exceptions)
+    for k in ("_linklocal_network", "_loopback_network", "_multicast_network", "_public_network",
+              "_reserved_network", "_sitelocal_network"):
+        if hasattr(C, k):
+            nets.append(getattr(C, k))
+    nets += list(getattr(C, "_reserved_networks", []))
+    return nets
+
+
+TABLES = {32: _table_nets(32), 128: _table_nets(128)}
+
+
+def flag_addr(rng, bits):
+    top = (1 << bits) - 1
+    k = rng.random()
+    if k < 0.6:
+        n = rng.choice(TABLES[bits])
+        lo, hi = int(n.network_address), int(n.broadcast_address)
+        x = rng.choice([lo - 1, lo, lo + 1, hi - 1, hi, hi + 1, rng.randint(lo, hi)])
+    elif k < 0.75 and bits == 128:
+        return 0xffff00000000 | flag_addr(rng, 32)
+    elif k < 0.8:
+        x = rng.choice([0, 1, 2, top, 0xffff00000000, 0xffff00000001, 0xffff7f000001])
+    else:
+        x = edge_addr(rng, bits)
+    return x & top
+
+
+def flag_net(rng, bits):
+    k = rng.random()
+    if k < 0.5:
+        n = rng.choice(TABLES[bits])
+        p = max(0, min(bits, n.prefixlen + rng.choice([-2, -1, 0, 0, 1, 2, 8])))
+        a = flag_addr(rng, bits)
+    elif k < 0.65 and bits == 128:
+        p = rng.choice([96, 97, 100, 104, 112, 120, 127, 128, rng.randint(96, 128)])
+        a = 0xffff00000000 | flag_addr(rng, 32)
+    else:
+        a, p = rand_net(rng, bits)
+    mask = ((1 << bits) - 1) ^ (((1 << bits) - 1) >> p)
+    return [a & mask, p, rand_scope(rng, bits, 0.1)]
+
+
+def gen_flags(rng):
+    bits = rng.choice([32, 128])
+    if rng.random() < 0.55:
+        c = {"mod": "ipaddress", "fn": "addr_flags", "bits": bits, "ip": flag_addr(rng, bits)}
+        if rng.random() < 0.3:
+            c["via_iface"] = rng.randint(0, bits)
+        return c
+    return {"mod": "ipaddress", "fn": "net_flags", "bits": bits, "net": flag_net(rng, bits)}
+
+
+ADDR_FLAGS = ["is_reserved", "is_private", "is_global", "is_multicast", "is_unspecified", "is_loopback",
+              "is_link_local"]
+
+
+def run_flags(c):
+    bits = c["bits"]
+    names = ADDR_FLAGS + (["is_site_local"] if bits == 128 else [])
+    if c["fn"] == "addr_flags":
+        a = ADDR[bits](c["ip"])
+        if "via_iface" in c:
+            # interfaces inherit every flag but is_unspecified (both) and is_loopback (IPv6),
+            # which they override; those are read off the address
+            i = {32: ipaddress.IPv4Interface, 128: ipaddress.IPv6Interface}[bits]((c["ip"], c["via_iface"]))
+            own = {"is_unspecified"} | ({"is_loopback"} if bits == 128 else set())
+            return [getattr(a if k in own else i, k) for k in names]
+        return [getattr(a, k) for k in names]
+    n = make_net(bits, c["net"])
+    return [getattr(n, k) for k in names]
+
+
 def gen_case(rng):
+    if rng.random() < 0.12:
+        return gen_flags(rng)
     if rng.random() < 0.15:
         if rng.random() < 0.5:
             return {"mod": "ipaddress", "fn": "v6init", "bits": 128, "arg": ["str", gen_v6(rng)]}
@@ -529,6 +607,8 @@ def run_python(c):
     mk = lambda t: make_net(bits, t)
     try:
         fn = c["fn"]
+        if fn in ("addr_flags", "net_flags"):
+            return {"ok": run_flags(c)}
         if fn == "v6init":
             a = ipaddress.IPv6Address(make_arg(c["arg"]))
             return {"ok": [a._ip, a.scope_id, str(a)]}

@@ -14,6 +14,7 @@ import PyLean.Ipaddress.Parse6Spec
 import PyLean.Ipaddress.Parse6Errors
 import PyLean.Ipaddress.Compress6
 import PyLean.Ipaddress.Iface
+import PyLean.Ipaddress.SpecialNet
 
 /-!
 `Lib/ipaddress.py`, CPython 3.15.2. The model covers the integer core of networks and their
@@ -343,7 +344,157 @@ def entries : List Entry := [
     statement := "cls._string_from_ip_int() raises TypeError for IPv6Address and IPv6Interface (cls._ip is the slot descriptor) and AttributeError for IPv6Network (no _ip); for every class it raises ValueError above 2**128 - 1; for every int in [0, 2**128) it writes the eight hextets in '%x' joined by ':' when no two adjacent hextets are zero, and otherwise replaces the first longest run of zero hextets (length at least two) by '::'; for a negative int -m it returns the text of the leading 31 hex digits of m with '-' before it when their top group is non-zero, so -m and m give the same text for 0 < m < 2**112."
     source := "RFC 5952 4.2; the ipaddress docs' compressed form; _string_from_ip_int docstring Raises, Lib/ipaddress.py:1845-1846; code :1849-1859", status := .proven
     prop := ``CompressRFC5952, thm := some ``compressRFC5952_proven
-    notes := "The loop of _compress_hextets reads a hextet only through hextet == '0', and '%x' % v == '0' iff v == 0, so the fold runs on the Bool mask; decide checks the run it ends on for all 256 masks. '%032x' and the slices are mirrored on Int (fmt032x, hextetsOfInt in Fmt6); a negative int passes the one-sided check at :1852. Only private callers could pass one, every public caller passes _ip or _ip >> 32, so no bug record. Difftest fn string_from_ip_int (negative ints down to -(2**200))." }
+    notes := "The loop of _compress_hextets reads a hextet only through hextet == '0', and '%x' % v == '0' iff v == 0, so the fold runs on the Bool mask; decide checks the run it ends on for all 256 masks. '%032x' and the slices are mirrored on Int (fmt032x, hextetsOfInt in Fmt6); a negative int passes the one-sided check at :1852. Only private callers could pass one, every public caller passes _ip or _ip >> 32, so no bug record. Difftest fn string_from_ip_int (negative ints down to -(2**200))." },
+  { id := "ipaddress-v4-is-reserved", pyFile := "Lib/ipaddress.py"
+    pyFns := ["IPv4Address.is_reserved"]
+    statement := "For every 32-bit address, IPv4Address.is_reserved is True exactly for 240.0.0.0 to 255.255.255.255."
+    source := "is_reserved docstring, Lib/ipaddress.py:1310-1317; table :1599", status := .proven
+    prop := ``IsReserved4Spec, thm := some ``isReserved4Spec_proven
+    notes := "Difftest fn addr_flags (addresses at the edges of every table block, IPv4-mapped ones, and interfaces, which inherit the flag)." },
+  { id := "ipaddress-v4-is-multicast", pyFile := "Lib/ipaddress.py"
+    pyFns := ["IPv4Address.is_multicast"]
+    statement := "For every 32-bit address, IPv4Address.is_multicast is True exactly for 224.0.0.0 to 239.255.255.255."
+    source := "is_multicast docstring (RFC 3171), Lib/ipaddress.py:1361-1369; table :1571", status := .proven
+    prop := ``IsMulticast4Spec, thm := some ``isMulticast4Spec_proven
+    notes := "Difftest fn addr_flags (addresses at the edges of every table block, IPv4-mapped ones, and interfaces, which inherit the flag)." },
+  { id := "ipaddress-v4-is-loopback", pyFile := "Lib/ipaddress.py"
+    pyFns := ["IPv4Address.is_loopback"]
+    statement := "For every 32-bit address, IPv4Address.is_loopback is True exactly for 127.0.0.0 to 127.255.255.255."
+    source := "is_loopback docstring (RFC 3330), Lib/ipaddress.py:1383-1390; table :1569", status := .proven
+    prop := ``IsLoopback4Spec, thm := some ``isLoopback4Spec_proven
+    notes := "Difftest fn addr_flags (addresses at the edges of every table block, IPv4-mapped ones, and interfaces, which inherit the flag)." },
+  { id := "ipaddress-v4-is-link-local", pyFile := "Lib/ipaddress.py"
+    pyFns := ["IPv4Address.is_link_local"]
+    statement := "For every 32-bit address, IPv4Address.is_link_local is True exactly for 169.254.0.0 to 169.254.255.255."
+    source := "is_link_local docstring (RFC 3927), Lib/ipaddress.py:1393-1400; table :1567", status := .proven
+    prop := ``IsLinkLocal4Spec, thm := some ``isLinkLocal4Spec_proven
+    notes := "Difftest fn addr_flags (addresses at the edges of every table block, IPv4-mapped ones, and interfaces, which inherit the flag)." },
+  { id := "ipaddress-v4-is-unspecified", pyFile := "Lib/ipaddress.py"
+    pyFns := ["IPv4Address.is_unspecified"]
+    statement := "IPv4Address.is_unspecified is True exactly for 0.0.0.0 (the == with _unspecified_address compares _ip)."
+    source := "is_unspecified docstring (RFC 5735 3), Lib/ipaddress.py:1372-1380; :1601", status := .proven
+    prop := ``IsUnspecified4Spec, thm := some ``isUnspecified4Spec_proven
+    notes := "Difftest fn addr_flags (addresses at the edges of every table block, IPv4-mapped ones, and interfaces, which inherit the flag)." },
+  { id := "ipaddress-v4-is-private", pyFile := "Lib/ipaddress.py"
+    pyFns := ["IPv4Address.is_private"]
+    statement := "For every 32-bit address, IPv4Address.is_private is True exactly for an address in one of the fourteen not-globally-reachable IANA blocks (0/8, 10/8, 127/8, 169.254/16, 172.16/12, 192.0.0/24, 192.0.0.170/31, 192.0.2/24, 192.168/16, 198.18/15, 198.51.100/24, 203.0.113/24, 240/4, 255.255.255.255) other than 192.0.0.9 and 192.0.0.10; so False on 100.64.0.0/10."
+    source := "is_private docstring, Lib/ipaddress.py:1323-1335; code :1336-1339; tables :1577-1597", status := .proven
+    prop := ``IsPrivate4Spec, thm := some ``isPrivate4Spec_proven
+    notes := "Difftest fn addr_flags (addresses at the edges of every table block, IPv4-mapped ones, and interfaces, which inherit the flag)." },
+  { id := "ipaddress-v4-is-global", pyFile := "Lib/ipaddress.py"
+    pyFns := ["IPv4Address.is_global", "IPv4Address.is_private"]
+    statement := "For every 32-bit address, IPv4Address.is_global is 'not in 100.64.0.0/10 and not is_private', so it is the opposite of is_private except on 100.64.0.0/10, where both are False."
+    source := "is_global and is_private docstrings, Lib/ipaddress.py:1323-1335, :1345-1356; code :1358", status := .proven
+    prop := ``IsGlobal4Spec, thm := some ``isGlobal4Spec_proven
+    notes := "Difftest fn addr_flags (addresses at the edges of every table block, IPv4-mapped ones, and interfaces, which inherit the flag)." },
+  { id := "ipaddress-v6-is-multicast", pyFile := "Lib/ipaddress.py"
+    pyFns := ["IPv6Address.is_multicast"]
+    statement := "For every 128-bit address, IPv6Address.is_multicast is, for an IPv4-mapped address, whether the embedded address is in 224.0.0.0/4, and otherwise whether the address is in ff00::/8."
+    source := "is_multicast docstring (RFC 2373 2.7), Lib/ipaddress.py:2038-2049; table :2378", status := .proven
+    prop := ``IsMulticast6Spec, thm := some ``isMulticast6Spec_proven
+    notes := "Difftest fn addr_flags (addresses at the edges of every table block, IPv4-mapped ones, and interfaces, which inherit the flag)." },
+  { id := "ipaddress-v6-is-reserved", pyFile := "Lib/ipaddress.py"
+    pyFns := ["IPv6Address.is_reserved"]
+    statement := "For every 128-bit address, IPv6Address.is_reserved is, for an IPv4-mapped address, whether the embedded address is in 240.0.0.0/4, and otherwise whether it is in one of the fifteen reserved blocks, together 0::-1fff:..., 4000::-fbff:... and fe00::-fe7f:...."
+    source := "is_reserved docstring, Lib/ipaddress.py:2052-2063; table :2407-2416", status := .proven
+    prop := ``IsReserved6Spec, thm := some ``isReserved6Spec_proven
+    notes := "Difftest fn addr_flags (addresses at the edges of every table block, IPv4-mapped ones, and interfaces, which inherit the flag)." },
+  { id := "ipaddress-v6-is-link-local", pyFile := "Lib/ipaddress.py"
+    pyFns := ["IPv6Address.is_link_local"]
+    statement := "For every 128-bit address, IPv6Address.is_link_local is, for an IPv4-mapped address, whether the embedded address is in 169.254.0.0/16, and otherwise whether it is in fe80::/10."
+    source := "is_link_local docstring (RFC 4291), Lib/ipaddress.py:2066-2076; table :2376", status := .proven
+    prop := ``IsLinkLocal6Spec, thm := some ``isLinkLocal6Spec_proven
+    notes := "Difftest fn addr_flags (addresses at the edges of every table block, IPv4-mapped ones, and interfaces, which inherit the flag)." },
+  { id := "ipaddress-v6-is-site-local", pyFile := "Lib/ipaddress.py"
+    pyFns := ["IPv6Address.is_site_local"]
+    statement := "For every 128-bit address, IPv6Address.is_site_local is True exactly for fec0::/10, with no ipv4_mapped step."
+    source := "is_site_local docstring (RFC 3513 2.5.6), Lib/ipaddress.py:2079-2090; table :2418", status := .proven
+    prop := ``IsSiteLocal6Spec, thm := some ``isSiteLocal6Spec_proven
+    notes := "Difftest fn addr_flags (addresses at the edges of every table block, IPv4-mapped ones, and interfaces, which inherit the flag)." },
+  { id := "ipaddress-v6-is-unspecified", pyFile := "Lib/ipaddress.py"
+    pyFns := ["IPv6Address.is_unspecified"]
+    statement := "IPv6Address.is_unspecified is True exactly for :: and for the IPv4-mapped ::ffff:0.0.0.0."
+    source := "is_unspecified docstring (RFC 2373 2.5.2), Lib/ipaddress.py:2138-2149", status := .proven
+    prop := ``IsUnspecified6Spec, thm := some ``isUnspecified6Spec_proven
+    notes := "Difftest fn addr_flags (addresses at the edges of every table block, IPv4-mapped ones, and interfaces, which inherit the flag)." },
+  { id := "ipaddress-v6-is-loopback", pyFile := "Lib/ipaddress.py"
+    pyFns := ["IPv6Address.is_loopback"]
+    statement := "IPv6Address.is_loopback is True exactly for ::1 and for IPv4-mapped addresses whose embedded address is in 127.0.0.0/8."
+    source := "is_loopback docstring (RFC 2373 2.5.3), Lib/ipaddress.py:2152-2163", status := .proven
+    prop := ``IsLoopback6Spec, thm := some ``isLoopback6Spec_proven
+    notes := "Difftest fn addr_flags (addresses at the edges of every table block, IPv4-mapped ones, and interfaces, which inherit the flag)." },
+  { id := "ipaddress-v6-is-private", pyFile := "Lib/ipaddress.py"
+    pyFns := ["IPv6Address.is_private"]
+    statement := "For every 128-bit address, IPv6Address.is_private is the IPv4 rule of the embedded address for an IPv4-mapped address, and otherwise membership in one of the eleven not-globally-reachable IANA IPv6 blocks and in none of the six exceptions."
+    source := "is_private docstring, Lib/ipaddress.py:2095-2107 (address.is_private == address.ipv4_mapped.is_private); code :2109-2115; tables :2382-2405", status := .proven
+    prop := ``IsPrivate6Spec, thm := some ``isPrivate6Spec_proven
+    notes := "Difftest fn addr_flags (addresses at the edges of every table block, IPv4-mapped ones, and interfaces, which inherit the flag)." },
+  { id := "ipaddress-v6-is-global", pyFile := "Lib/ipaddress.py"
+    pyFns := ["IPv6Address.is_global"]
+    statement := "For every 128-bit address, IPv6Address.is_global is the IPv4 is_global rule of the embedded address for an IPv4-mapped address (not in 100.64.0.0/10 and not private), and otherwise exactly the opposite of is_private."
+    source := "is_global docstring, Lib/ipaddress.py:2119-2130 (address.is_global == address.ipv4_mapped.is_global); code :2132-2135", status := .proven
+    prop := ``IsGlobal6Spec, thm := some ``isGlobal6Spec_proven
+    notes := "Difftest fn addr_flags (addresses at the edges of every table block, IPv4-mapped ones, and interfaces, which inherit the flag)." },
+  { id := "ipaddress-net-is-multicast", pyFile := "Lib/ipaddress.py"
+    pyFns := ["_BaseNetwork.is_multicast"]
+    statement := "For every valid network of either version, is_multicast is the flag of the network address and of the last address network + size - 1; for an IPv4 network it holds exactly when every address of the block is multicast."
+    source := "Doc/library/ipaddress.rst, IPv4Network attributes ('true for the network as a whole if they are true for both the network address and the broadcast address'); Lib/ipaddress.py:1015-1025", status := .proven
+    prop := ``NetMulticastSpec, thm := some ``netMulticastSpec_proven
+    notes := "Difftest fn net_flags (networks around every table block, IPv4-mapped IPv6 networks, scoped ones)." },
+  { id := "ipaddress-net-is-reserved", pyFile := "Lib/ipaddress.py"
+    pyFns := ["_BaseNetwork.is_reserved"]
+    statement := "For every valid network of either version, is_reserved is the flag of the network address and of the last address; for an IPv4 network it holds exactly when every address is in 240.0.0.0/4."
+    source := "Doc/library/ipaddress.rst, IPv4Network attributes; Lib/ipaddress.py:1047-1057", status := .proven
+    prop := ``NetReservedSpec, thm := some ``netReservedSpec_proven
+    notes := "Difftest fn net_flags (networks around every table block, IPv4-mapped IPv6 networks, scoped ones). For IPv6 only the endpoint rule holds: ::/8 is reserved but holds ::ffff:1.2.3.4, which is not; the docs promise only the endpoint rule." },
+  { id := "ipaddress-net-is-link-local", pyFile := "Lib/ipaddress.py"
+    pyFns := ["_BaseNetwork.is_link_local"]
+    statement := "For every valid network of either version, is_link_local is the flag of the network address and of the last address; for an IPv4 network it holds exactly when every address is in 169.254.0.0/16."
+    source := "Doc/library/ipaddress.rst, IPv4Network attributes; Lib/ipaddress.py:1059-1068", status := .proven
+    prop := ``NetLinkLocalSpec, thm := some ``netLinkLocalSpec_proven
+    notes := "Difftest fn net_flags (networks around every table block, IPv4-mapped IPv6 networks, scoped ones)." },
+  { id := "ipaddress-net-is-loopback", pyFile := "Lib/ipaddress.py"
+    pyFns := ["_BaseNetwork.is_loopback"]
+    statement := "For every valid network of either version, is_loopback is the flag of the network address and of the last address; for an IPv4 network it holds exactly when every address is in 127.0.0.0/8."
+    source := "Doc/library/ipaddress.rst, IPv4Network attributes; Lib/ipaddress.py:1110-1120", status := .proven
+    prop := ``NetLoopbackSpec, thm := some ``netLoopbackSpec_proven
+    notes := "Difftest fn net_flags (networks around every table block, IPv4-mapped IPv6 networks, scoped ones)." },
+  { id := "ipaddress-net-is-unspecified", pyFile := "Lib/ipaddress.py"
+    pyFns := ["_BaseNetwork.is_unspecified"]
+    statement := "For every valid network of either version, is_unspecified is the flag of the network address and of the last address; an IPv4 network is unspecified exactly when every address of it is 0.0.0.0."
+    source := "Doc/library/ipaddress.rst, IPv4Network attributes; Lib/ipaddress.py:1099-1108", status := .proven
+    prop := ``NetUnspecifiedSpec, thm := some ``netUnspecifiedSpec_proven
+    notes := "Difftest fn net_flags (networks around every table block, IPv4-mapped IPv6 networks, scoped ones)." },
+  { id := "ipaddress-v6-net-is-site-local", pyFile := "Lib/ipaddress.py"
+    pyFns := ["IPv6Network.is_site_local"]
+    statement := "For every valid IPv6 network, is_site_local is the flag of the network address and of the last address, and holds exactly when every address of the block is in fec0::/10."
+    source := "Doc/library/ipaddress.rst, IPv6Network.is_site_local; Lib/ipaddress.py:2358-2371", status := .proven
+    prop := ``NetSiteLocalSpec, thm := some ``netSiteLocalSpec_proven
+    notes := "Difftest fn net_flags (networks around every table block, IPv4-mapped IPv6 networks, scoped ones)." },
+  { id := "ipaddress-net-is-private", pyFile := "Lib/ipaddress.py"
+    pyFns := ["_BaseNetwork.is_private"]
+    statement := "For every valid network of either version, is_private holds exactly when one block of the family's private table holds the whole network and no exception block holds either end."
+    source := "is_private docstring, Lib/ipaddress.py:1072-1077; code :1079-1085", status := .proven
+    prop := ``NetPrivateSpec, thm := some ``netPrivateSpec_proven
+    notes := "Difftest fn net_flags (networks around every table block, IPv4-mapped IPv6 networks, scoped ones)." },
+  { id := "ipaddress-net-private-doc-rule", pyFile := "Lib/ipaddress.py"
+    pyFns := ["_BaseNetwork.is_private", "_BaseNetwork.is_global"]
+    statement := "For every valid network, is_private is true exactly when it is true for both the network address and the broadcast address."
+    source := "Doc/library/ipaddress.rst, IPv4Network attributes (IPv6Network refers to them)", status := .refuted
+    prop := ``NetPrivateDocRule, thm := some ``netPrivateDocRule_refuted, bug := some "ipaddress-network-private-ignores-ipv4-mapped"
+    notes := "IPv6Network('::ffff:8.8.8.8/128') is private and not global; its only address is global and not private. The network flag reads the IPv6 table (::ffff:0:0/96) and never looks through ipv4_mapped. IPv4Network('0.0.0.0/0') also breaks the literal rule (ends private in different blocks), plausibly intended." },
+  { id := "ipaddress-net-host-agrees", pyFile := "Lib/ipaddress.py"
+    pyFns := ["_BaseNetwork.is_private", "_BaseNetwork.is_global", "IPv4Network.is_global"]
+    statement := "A one-address IPv4 network has the is_private and is_global of its address; so does a one-address IPv6 network whose address is not IPv4-mapped (IPv6Network.is_global is not is_private)."
+    source := "Doc/library/ipaddress.rst, IPv4Network attributes; Lib/ipaddress.py:1070-1096, :1551-1563", status := .proven
+    prop := ``NetHostAgrees, thm := some ``netHostAgrees_proven
+    notes := "The narrowed form of ipaddress-net-private-doc-rule (refuted): the IPv4-mapped case is what it excludes. Difftest fn net_flags (networks around every table block, IPv4-mapped IPv6 networks, scoped ones)." },
+  { id := "ipaddress-v4-net-global", pyFile := "Lib/ipaddress.py"
+    pyFns := ["IPv4Network.is_global"]
+    statement := "For every valid IPv4 network, is_global is 'not both ends in 100.64.0.0/10 and not is_private', so is_private and is_global are never both True."
+    source := "IPv4Network.is_global docstring, Lib/ipaddress.py:1555-1560; code :1561-1563", status := .proven
+    prop := ``NetGlobal4Spec, thm := some ``netGlobal4Spec_proven
+    notes := "Difftest fn net_flags (networks around every table block, IPv4-mapped IPv6 networks, scoped ones)." }
 ]
 
 end PyLean.Ipaddress

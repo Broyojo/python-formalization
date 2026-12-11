@@ -6,6 +6,7 @@ import PyLean.Ipaddress.Hosts
 import PyLean.Ipaddress.Mask4
 import PyLean.Ipaddress.Parse6
 import PyLean.Ipaddress.Parse6Errors
+import PyLean.Ipaddress.Special
 
 /-! Differential-testing handler for `ipaddress`. A network is `[addr, prefixlen, scope]`, the scope
 id of its network address a string or `null` (and may be left out on input). -/
@@ -73,6 +74,24 @@ def run (fn : String) (j : Json) : Except String Json := do
     let scope := (getStr j "scope").toOption.map String.toList
     return encPy (fun cs => toJson (String.ofList cs))
       (explode kind (← getNat j "ip") (← getNat j "prefixlen") scope)
+  | "addr_flags" =>
+    -- [is_reserved, is_private, is_global, is_multicast, is_unspecified, is_loopback,
+    -- is_link_local] and, for IPv6, is_site_local
+    let ip ← getNat j "ip"
+    let fl : List Bool := if bits = 128 then
+        [isReserved6 ip, isPrivate6 ip, isGlobal6 ip, isMulticast6 ip, isUnspecified6 ip,
+         isLoopback6 ip, isLinkLocal6 ip, isSiteLocal6 ip]
+      else [isReserved4 ip, isPrivate4 ip, isGlobal4 ip, isMulticast4 ip, isUnspecified4 ip,
+         isLoopback4 ip, isLinkLocal4 ip]
+    return encPy toJson (.ok fl : Py (List Bool))
+  | "net_flags" =>
+    -- [is_reserved, is_private, is_global, is_multicast, is_unspecified, is_loopback,
+    -- is_link_local] and, for IPv6, is_site_local
+    let n ← getNet j bits "net"
+    let fl : List Bool := [netIsReserved n, netIsPrivate n,
+        if bits = 128 then netIsGlobal n else netIsGlobal4 n, netIsMulticast n, netIsUnspecified n,
+        netIsLoopback n, netIsLinkLocal n] ++ (if bits = 128 then [netIsSiteLocal6 n] else [])
+    return encPy toJson (.ok fl : Py (List Bool))
   | "iface_unspecified" =>
     return encPy toJson (.ok (ifaceIsUnspecified bits (← getNat j "ip") (← getNat j "prefixlen")) : Py Bool)
   | "getattr" =>
