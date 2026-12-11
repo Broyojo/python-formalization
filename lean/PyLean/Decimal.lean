@@ -37,6 +37,7 @@ import PyLean.Decimal.FormatExact
 import PyLean.Decimal.CreateExact
 import PyLean.Decimal.ExpLogProps
 import PyLean.Decimal.ExpLogPins
+import PyLean.Decimal.PowerProps
 
 /-!
 `Lib/_pydecimal.py` vs `Modules/_decimal/` (libmpdec), CPython 3.15.2.
@@ -1130,7 +1131,32 @@ def entries : List Entry := [
     statement := "_dpower returns exactly CPython 3.15.2's values (cache unchanged) on 8 inputs from a new instance: 2**10, 2**0.1, 0.3**-2.5, 5**3, 2**1e-40 and 2**-1e-40 (the pc == 0 arm both ways), 1.1**700 and 0.99**30.8."
     source := "_dpower docstring (Lib/_pydecimal.py:6044-6056); exact values from CPython 3.15.2"
     status := .proven, prop := ``DpowerValues, thm := some ``dpowerValues_proven
-    notes := "Decided by the kernel. Wrong functions that fail it, checked against a copy of :6043-6083: swapped pc == 0 arms, no _div_nearest(coeff, 10)/exp += 1, b without ye, pc floored instead of _div_nearest (0.99**30.8). Checked on 3.15.2 (scratch smoke: every exception path and value). Difftested (el, 3 seeds x 17,000, with the cache state)." }
+    notes := "Decided by the kernel. Wrong functions that fail it, checked against a copy of :6043-6083: swapped pc == 0 arms, no _div_nearest(coeff, 10)/exp += 1, b without ye, pc floored instead of _div_nearest (0.99**30.8). Checked on 3.15.2 (scratch smoke: every exception path and value). Difftested (el, 3 seeds x 17,000, with the cache state)." },
+  { id := "decimal-exp-exact", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["Decimal.exp", "Context.exp"]
+    statement := "For every context (prec >= 1, Emin <= 0 <= Emax) and operand: NaNs give the quiet NaN (InvalidOperation first for sNaN); -Infinity gives 0, any zero 1, +Infinity itself, without flags; x > 0 with adjusted exponent above len(str((Emax+1)*3)) gives Overflow, Inexact, Rounded and +Infinity in every rounding mode; x < 0 beyond len(str((-Etiny+1)*3)) gives 10**(Etiny-1) rounded by fixSpec with ROUND_HALF_EVEN; 0 < x < 10**-prec gives 1+10**-prec and -10**(-prec-1) < x < 0 gives prec+1 nines, both rounded by fixSpec with ROUND_HALF_EVEN; otherwise _dexp(c, e, prec+3k) at the first k whose coefficient is not 0 mod 5*10**(digits-prec-1), on the _log10_digits cache, then _fix with ROUND_HALF_EVEN and the caller's flags and traps; Context.exp converts an int (int/str limit) and refuses other objects with the formatted TypeError."
+    source := "exp docstring and comments (Lib/_pydecimal.py:3101-3174, 'final round will raise correct flags', 'should round correctly with *any* rounding mode'); Context.exp (:4522-4544); fixSpec (FixExact.lean) as the rounding specification"
+    status := .proven, prop := ``ExpExact, thm := some ``expExact_proven
+    notes := "expD (Power.lean) mirrors :3101-3174. Correct rounding of the main path is NOT proven (no real exponential in the model); it is the composition of _dexp at the stated precisions. Wrong functions run against a copy of the source and rejected: the tiny branch without the trailing 1 (no Inexact), keeping the context rounding (exp(1) at prec 3 ROUND_DOWN = 2.71), exp(0) returning self, extra starting at 2 (composition). Checked on 3.15.2 (scratch smoke). Difftested (decimal_pow_diff.py, 3 seeds x 20,000, _pydecimal and the 3.15.2 _decimal build, every special path, the crude ranges and the main loop)." },
+  { id := "decimal-exp-tiny-twins", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["Decimal.exp"]
+    statement := "For every context and -10**(-prec-1) < x < 0 with no traps, exp gives 1 at full precision with exactly Inexact and Rounded, as _decimal's _mpd_qexp_check_one does."
+    source := "twin agreement; Doc/library/decimal.rst:1757 (Subnormal), :1765 (Underflow)"
+    status := .refuted, prop := ``ExpTinyTwins, thm := some ``expTinyTwins_refuted
+    bug := some "decimal-exp-tiny-subnormal-twin"
+    notes := "Context(prec=1, Emin=0, Emax=0, traps=[]).exp(Decimal('-1E-5')): _pydecimal flags Inexact, Rounded, Subnormal, Underflow; _decimal Inexact, Rounded. The narrowed statement is ExpExact's tiny-negative conjunct." },
+  { id := "decimal-ln-exact", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["Decimal.ln", "Context.ln"]
+    statement := "For every context and operand: NaNs give the quiet NaN (InvalidOperation first for sNaN); any zero gives -Infinity and +Infinity gives +Infinity, without flags; every spelling of 1 (10**k at exponent -k) gives the exact 0 with no flags; any other negative value, -Infinity included, is InvalidOperation with NaN; every other positive value goes through _ln_exp_bound, the _dlog loop from places = prec - bound + 2 in steps of 3, the int/str limit on str(abs(coeff)), and _fix with ROUND_HALF_EVEN (logMain); Context.ln converts an int and refuses other objects with the formatted TypeError."
+    source := "ln docstring and comments (Lib/_pydecimal.py:3257-3305, 'ln(1.0) == 0.0', 'ln(negative) raises InvalidOperation'); Context.ln (:4745-4765)"
+    status := .proven, prop := ``LnExact, thm := some ``lnExact_proven
+    notes := "lnD (Power.lean) mirrors :3257-3305. Correct rounding of ln is NOT proven; _ln_exp_bound is only composed here (its own row stays todo). Wrong functions run against a copy of the source and rejected: ln(1) tested by _int == '1' (ln(1.000)), negative operand returning NaN without InvalidOperation, places starting one lower (composition). Checked on 3.15.2 (scratch smoke). Difftested (decimal_pow_diff.py, 3 seeds x 20,000, _pydecimal and the 3.15.2 _decimal build, every special path, the crude ranges and the main loop)." },
+  { id := "decimal-log10-exact", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["Decimal.log10", "Context.log10"]
+    statement := "For every context and operand: NaNs, zeros and +Infinity as for ln; a negative value, -Infinity included, is InvalidOperation; a coefficient 10**k (the source's string test, which accepts 10**k and rejects its neighbours, tenPowDetect) gives Decimal(exp + k) through _fix with ROUND_HALF_EVEN (int/str limit on the int); every other positive value goes through _log10_exp_bound, the _dlog10 loop and _fix with ROUND_HALF_EVEN (logMain); Context.log10 converts an int and refuses other objects."
+    source := "log10 comments (Lib/_pydecimal.py:3337-3386, 'log10(10**n) = n', 'answer may need rounding'); Context.log10 (:4767-4793)"
+    status := .proven, prop := ``Log10Exact, thm := some ``log10Exact_proven
+    notes := "log10D (Power.lean) mirrors :3337-3386. Correct rounding of the irrational case is NOT proven; _log10_exp_bound is only composed here. Wrong functions run against a copy of the source and rejected: Decimal(exp + len) (log10(1) = 1), returning the power-of-ten result without _fix (log10(1E+2000) at prec 3), -Infinity giving -Infinity, places + 3 (composition). Checked on 3.15.2 (scratch smoke). Difftested (decimal_pow_diff.py, 3 seeds x 20,000, _pydecimal and the 3.15.2 _decimal build, every special path, the crude ranges and the main loop)." }
 ]
 
 end PyLean.Decimal
