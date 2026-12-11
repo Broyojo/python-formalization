@@ -10,7 +10,7 @@ summary: |
   `getattr(self, "reducer_override", _NoValue)` (:579) on every object, so a hook that user code
   sets, replaces or deletes during a dump takes effect at once, in the same save. The C
   pickler looks both up once when `dump()` starts (Modules/_pickle.c:4875-4893), keeps them in
-  `self->persistent_id` and `self->reducer_override` for the whole dump (:4716-4721) and clears
+  `self->persistent_id` and `self->reducer_override` for the whole dump (:4635, :4716-4721) and clears
   them at the end (:4924-4925). A `persistent_id` that sets `self.reducer_override` when it sees
   some object therefore gets that override called for the rest of the dump in Python and never
   in C.

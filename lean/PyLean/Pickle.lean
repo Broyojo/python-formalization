@@ -743,8 +743,8 @@ def entries : List Entry := [
     notes := "Pinned runs only (support for pickle-framer-commit and pickle-dump-retry-writes-proto). Smoke-tested on 3.15.2: [b'\\x80\\x04'] then BufferError inside the except block; [b'\\x80\\x04', b'N.'] after it. " ++ pklDiffNote },
   { id := "pickle-dump-retry-writes-proto", pyFile := "Lib/pickle.py"
     pyFns := ["_Pickler.dump", "_Framer.end_framing", "_Framer.commit_frame"]
-    statement := "As in _pickle (which clears its output buffer at each dump and writes the pickle in one call at the end), a dump retried on the same pickler after a dump whose file write raised (its exception freed) hands the file PROTO and the protocol first."
-    source := "Lib/pickle.py:209-236, :503-516; Modules/_pickle.c:4896-4903, :4978-4981", status := .refuted
+    statement := "As in _pickle (which clears its output buffer at each dump and writes the pickle at the end, in one call when no frame reaches 64 KiB), a dump retried on the same pickler after a dump whose file write raised (its exception freed) hands the file PROTO and the protocol first."
+    source := "Lib/pickle.py:209-236, :503-516; Modules/_pickle.c:4895-4905, :4979-4985", status := .refuted
     prop := ``P.DumpRetryWritesProto, thm := some ``P.dumpRetryWritesProto_refuted
     bug := some "pickle-py-dump-retry-stale-frame"
     notes := "The failed end_framing leaves current_frame set, so the retry's PROTO goes into that stale frame and start_framing() drops it: the file gets N. with no PROTO (inside the except block the retry raises BufferError instead). _pickle.Pickler writes b'\\x80\\x04N.' on the same retry (3.15.2 probe in the bug record)." },

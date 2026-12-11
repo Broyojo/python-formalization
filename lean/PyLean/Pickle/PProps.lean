@@ -305,8 +305,8 @@ def DumpRetrySpec : Prop :=
 theorem dumpRetrySpec_proven : DumpRetrySpec := ⟨rfl, rfl, rfl⟩
 
 /-- `_pickle.Pickler.dump` starts every call with an empty output buffer
-(`Modules/_pickle.c:4978`, `_Pickler_ClearBuffer`), writes `PROTO` first (:4896-4903) and hands
-the file the whole pickle at the end (:4981), so a dump retried after one whose file write
+(`Modules/_pickle.c:4979`, `_Pickler_ClearBuffer`), writes `PROTO` first (:4895-4905) and hands
+the file the pickle at the end (:4985; a small one in one call), so a dump retried after one whose file write
 raised writes `PROTO` and the protocol first. The statement, for the Python pickler: on a
 logging file that raises at its call `k`, from a fresh state at protocol 2 to 5, when `dump`
 raises and its exception is freed, a second `dump` that succeeds hands the file `PROTO`

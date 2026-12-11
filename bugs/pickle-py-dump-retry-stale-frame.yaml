@@ -11,12 +11,13 @@ summary: |
   When the file's `write` raises inside `commit_frame` (:226 or :231), `current_frame` keeps the
   old `BytesIO`, and `data = f.getbuffer()` (:218) stays exported as long as the exception's
   traceback holds `commit_frame`'s frame. A second `dump()` on the same pickler then writes
-  `PROTO` through `self.write` into that stale frame (:512): inside the `except` block it raises
+  `PROTO` through `self.write` into that stale frame (:511): inside the `except` block it raises
   `BufferError: Existing exports of data: object cannot be re-sized`; after it, the `PROTO`
-  bytes land in the stale frame, which `start_framing()` (:514) replaces, so the file receives
+  bytes land in the stale frame, which `start_framing()` (:513) replaces, so the file receives
   a pickle with no `PROTO` opcode. The C pickler clears its output buffer at every dump
-  (Modules/_pickle.c:4978, `_Pickler_ClearBuffer`) and hands the file the whole pickle at the
-  end (:4981), so the same retry writes `b'\x80\x04N.'` in both places.
+  (Modules/_pickle.c:4979, `_Pickler_ClearBuffer`) and hands the file the pickle (all of it when
+  no frame reaches 64 KiB, :1060-1077) at the end (:4985), so the same retry writes
+  `b'\x80\x04N.'` in both places.
 likelihood: |
   Needs a pickler reused after a dump whose file write raised (a full disk, a closed socket
   that later recovers, a retrying wrapper). The pickle written without PROTO still loads, so
