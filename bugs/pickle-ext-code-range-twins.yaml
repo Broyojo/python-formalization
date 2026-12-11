@@ -48,7 +48,7 @@ observed: |
 promised_by: |
   C/Python twin agreement (PEP 399; test_pickle runs both picklers).
 cause: |
-  Modules/_pickle.c:4004-4009 checks `code <= 0 || code > 0x7fffffffL`; Lib/pickle.py:1189-1193
+  Modules/_pickle.c:4001-4009 (`PyLong_AsLong`, then :4003 checks `code <= 0 || code > 0x7fffffffL`); Lib/pickle.py:1187-1193
   checks only `data == b'\0'` after `pack("<B", code)`, and :1198 packs with "<i".
 possible_fix: |
   In `_Pickler.save_global`, raise RuntimeError(f"extension code {code} is out of range") unless
