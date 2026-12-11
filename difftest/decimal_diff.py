@@ -725,6 +725,52 @@ def gen_new(rng):
     return c
 
 
+def gen_create(rng):
+    """Context.create_decimal for str, int, float, tuple (raw attributes) and Decimal arguments."""
+    ctx = gen_ctx(rng)
+    if rng.random() < 0.3:
+        ctx["traps"] = ctx["traps"] + ["FloatOperation"]
+    if rng.random() < 0.5:
+        ctx["traps"] = [t for t in ctx["traps"] if t != "InvalidOperation"]
+    k = rng.choice(["str", "str", "int", "float", "tuple", "tuple", "tuple", "dec", "other"])
+    c = {"mod": "decimal", "fn": "create", "ctx": ctx, "k": k}
+    if k == "str":
+        if rng.random() < 0.6:
+            c["s"] = cps(gen_numeric_string(rng))
+        else:
+            c["s"] = cps(rng.choice([" 1", "1 ", "1_0", "\u30001", "1\x85", "NaN1234", "sNaN0001", "NaN",
+                                     "nan" + "9" * rng.randint(0, 40), "-sNaN" + str(rng.randint(0, 10 ** 6)),
+                                     "xyz", "", "_", "1e9999999", "-0E-1000000", "12345", "9999.5"]))
+    elif k == "int":
+        c["n"] = str(rng.choice([0, 1, -1, 10 ** 30, -12345, 99999, rng.randint(-10 ** 12, 10 ** 12)]))
+    elif k == "float":
+        c["bits"] = gen_float(rng)
+    elif k == "tuple":
+        c["sign"], c["digits"], c["exp"] = gen_tuple(rng)
+        if rng.random() < 0.5 and c["digits"]:
+            # bool digits reach _fix's string slicing and int(coeff)
+            c["digits"] = [d if rng.random() < 0.6 else {"b": rng.random() < 0.6} for d in c["digits"]]
+    elif k == "dec":
+        c["d"] = gen_dec(rng, wide=True, special=0.2)
+    return c
+
+
+def run_create(case):
+    ctx = make_ctx(P, case["ctx"])
+    k = case["k"]
+    if k == "tuple":
+        ds = case["digits"]
+        v = (unpyval(case["sign"]), None if ds is None else tuple(unpyval(d) for d in ds), unpyval(case["exp"]))
+    else:
+        v = {"str": lambda: "".join(map(chr, case["s"])), "int": lambda: int(case["n"]),
+             "float": lambda: ffrom(case["bits"]), "dec": lambda: build(P, case["d"]),
+             "other": lambda: object()}[k]()
+    d = ctx.create_decimal(v)
+    e = d._exp
+    return [[bool(d._sign), d._int, str(int(e)) if isinstance(e, int) else e],
+            sorted(s2 for s2 in ALL_SIGNALS if ctx.flags[getattr(P, s2)])]
+
+
 def gen_from2(rng):
     """from_float for every argument kind, from_number, create_decimal_from_float, Context._apply."""
     m = rng.choice(["ff", "fn", "cdf", "apply"])
@@ -1274,6 +1320,8 @@ def gen_case1(rng):
         return gen_plumb(rng) if rng.random() < 0.5 else gen_misc(rng)
     if ONLY == "from2":
         return gen_from2(rng)
+    if ONLY == "create":
+        return gen_create(rng)
     r1 = rng.random()
     if r1 < 0.01:
         return gen_ih(rng)
@@ -1291,7 +1339,8 @@ def gen_case1(rng):
     if r0 < 0.07:
         return {"mod": "decimal", "fn": "fromfloat", "bits": gen_float(rng)}
     if r0 < 0.09:
-        return gen_new(rng) if rng.random() < 0.7 else gen_from2(rng)
+        r = rng.random()
+        return gen_new(rng) if r < 0.5 else gen_from2(rng) if r < 0.75 else gen_create(rng)
     if r0 < 0.11:
         return gen_pow10(rng)
     if rng.random() < 0.01:
@@ -1803,6 +1852,8 @@ def run_python(case):
             return run_new(case)
         if fn == "from2":
             return run_from2(case)
+        if fn == "create":
+            return run_create(case)
         if fn == "pow10":
             v, st = P._is_less_than_pow10a_use_str(int(case["q"]), int(case["a"]))
             return [v, st is not None]

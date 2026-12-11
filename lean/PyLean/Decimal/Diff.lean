@@ -13,6 +13,7 @@ import PyLean.Decimal.PlumbDiff
 import PyLean.Decimal.FormatOut
 import PyLean.Decimal.IntHelpers
 import PyLean.Decimal.FromExact
+import PyLean.Decimal.CreateExact
 
 /-! Differential-testing handler for `decimal` cases (`"mod": "decimal"`).
 
@@ -306,8 +307,26 @@ def encObjStr (o : PyObj) : Json :=
   | .ok s => encStr s
   | .error _ => Json.null
 
+/-- Raw attributes `[_sign, _int, _exp]`, the exponent as a decimal string or its code. -/
+def encRaw (o : PyObj) : Json :=
+  Json.arr #[toJson o.sign, toJson (String.ofList o.int), match o.exp with
+    | .num e => toJson (toString e) | .inf => toJson "F" | .qnan => toJson "n" | .snan => toJson "N"]
+
 def run (fn : String) (j : Json) : Except String Json := do
   match fn with
+  | "create" =>
+    let c ← getCtx j
+    let arg ← match ← getStr j "k" with
+      | "str" => pure (NewArg.str (← getChars j "s"))
+      | "int" => pure (NewArg.int ((← getStr j "n").toInt?.getD 0))
+      | "float" => pure (NewArg.float (.ofBits (natOfStr (← getStr j "bits"))))
+      | "tuple" => do
+        let (sg, ds, e) ← getTuple j
+        pure (NewArg.tuple sg ds e)
+      | "dec" => pure (NewArg.dec (← getDec j "d"))
+      | _ => pure (NewArg.other none)
+    return encPy (fun (p : PyObj × List Signal) => Json.arr #[encRaw p.1, flagNames p.2])
+      ((createDecimal c arg).run [])
   | "rich" =>
     let c ← getCtx j
     let a ← getDec j "a"

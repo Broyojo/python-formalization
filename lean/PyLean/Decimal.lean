@@ -34,6 +34,7 @@ import PyLean.Decimal.RoundSig
 import PyLean.Decimal.PlumbingExact
 import PyLean.Decimal.IntHelpers
 import PyLean.Decimal.FormatExact
+import PyLean.Decimal.CreateExact
 
 /-!
 `Lib/_pydecimal.py` vs `Modules/_decimal/` (libmpdec), CPython 3.15.2.
@@ -1016,6 +1017,22 @@ def entries : List Entry := [
     source := "_log10_lb docstring (Lib/_pydecimal.py:6088: 'Compute a lower bound for 100*log10(c) for a positive integer c')"
     status := .proven, prop := ``Log10LbExact, thm := some ``log10LbExact_proven
     notes := "Scope: the default correction dict (no caller passes another). The table is checked against floor(100*log10(d)) for d = 1..9 by exact integer powers (corr_table), so an entry off by one fails. Wrong functions that fail it: 100*len(str(c)) (c = 1 gives 100), 100*(len(str(c))-1) (c = 9 gives 0, but 9**100 >= 10), no str() limit. Checked on 3.15.2: 40,000 random values. Difftested (ih)." },
+  { id := "decimal-create-decimal-exact", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["Context.create_decimal", "Decimal._fix", "Decimal._fix_nan", "Decimal._isnan", "Decimal.__bool__",
+              "Decimal._round_down", "Decimal._round_up", "Decimal._round_half_up", "Decimal._round_half_down",
+              "Decimal._round_half_even", "Decimal._round_ceiling", "Decimal._round_floor", "Decimal._round_05up",
+              "_dec_from_triple", "Context._raise_error"]
+    statement := "For every context (prec >= 1) and flag state, create_decimal(num): a str with surrounding whitespace or an underscore signals ConversionSyntax (InvalidOperation raised when trapped, else flagged with NaN returned unfixed) without parsing; otherwise Decimal(num, context=self) runs, a NaN whose diagnostic is longer than prec - clamp signals ConversionSyntax the same way, and anything else is _fix(self) of its raw attributes; when those are a value d's (every str, int, Decimal, float, and tuple of int digits) the result is exactly fix(self, d) with its flags (decimal-fix-exact), and _fix over raw attributes equals fix exactly on a value's attributes."
+    source := "create_decimal docstring, _pydecimal.py:4176-4179 ('Creates a new Decimal instance but using self as context. This method implements the to-number operation of the IBM Decimal specification.'); :4181-4190"
+    status := .proven, prop := ``CreateDecimalExact, thm := some ``createDecimalExact_proven
+    notes := "fixObj (CreateExact.lean) mirrors _fix, _fix_nan and the rounding functions over the raw _int string, as the tuple branch stores it unvalidated: (0, (1, True), 0) at prec 3 gives _int '1Tr' at exponent 2 with Inexact and Rounded, and under ROUND_UP int('1Tr') raises ValueError before any flag; fixObj_toPyObj proves it is fix on well-formed attributes (string slicing, _all_zeros, _exact_half and the digit tests against the arithmetic rounding). Scope: a bool _sign/_exp is modelled by its int value (the object identity shows only in as_tuple()). Wrong functions that fail it: skipping the whitespace check (' 1' would parse), skipping the diagnostic check ('NaN1234' at prec 3 would give NaN234), fixing with the default context or not at all ('12345' at prec 3 must be 1.23E+4), fixing the ConversionSyntax NaN. Checked on 3.15.2: the cases above, sNaN0001 -> sNaN1, 1.5 with FloatOperation, (0,(9,9,9,9),0) at prec 3 -> 1.00E+4, bool digits under clamp/subnormal/overflow contexts. Difftested (create). _decimal's create_decimal((0, (True,), 0)) is Decimal('1'): the bool-digit twin difference already recorded as decimal-pydecimal-tuple-bool-digits (duplicate, no new record)." },
+  { id := "decimal-new-exact", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["Decimal.__new__", "Context._raise_error"]
+    statement := "For every context and flag state, Decimal(value, context): a str whose stripped, underscore-free text does not match _parser signals ConversionSyntax (InvalidOperation raised when trapped, else flagged, NaN returned); a matching numeral is sign * int(intpart+fracpart) * 10**(exp - len(fracpart)), the int-limit ValueError for an exponent (checked first) or a digit string of more than 4300 digits; an infinity spelling the signed infinity; a NaN its kind with payload int(diag) (more than 4300 digits raise); none of these touch the flags. An int is +-|n|E0 (str limit past 4300 digits), a Decimal is copied, a tuple gives the tuple branch's attributes with no flag, a float signals FloatOperation (raised when trapped, else flagged) and is then from_float's exact value, anything else raises TypeError or what its repr() raises."
+    source := "__new__ docstring, _pydecimal.py:553-565 (string, tuple, int, Decimal and whitespace examples); decimal docs, FloatOperation ('Decimal(float) ... signals FloatOperation')"
+    status := .proven, prop := ``NewExact, thm := some ``newExact_proven
+    notes := "pyNew (Convert.lean) mirrors :574-700; the regex is pyMatch (Parse.lean), the tuple branch pyFromTuple (Tuple.lean, decimal-tuple-twins-agree-int-digits and its refutation), from_float fromFloatArg (decimal-from-float-exact). Scope: cls is Decimal; the _WorkRep branch is internal. Wrong functions that fail it: always raising on ConversionSyntax (Decimal('xyz', Context(traps=[])) is NaN with InvalidOperation flagged), no FloatOperation for floats, int(exp) without the limit (Decimal('1e' + '1'*4301) raises), rounding to the context (Decimal('1.23456', Context(prec=2)) keeps every digit). Checked on 3.15.2: those, and Decimal(1.5) with FloatOperation trapped. Difftested (new_py, create)." },
+
 ]
 
 end PyLean.Decimal
