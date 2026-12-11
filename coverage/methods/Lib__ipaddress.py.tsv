@@ -11,8 +11,8 @@ Lib/ipaddress.py	197	249	summarize_address_range	summarize_address_range(first, 
 Lib/ipaddress.py	252	298	_collapse_addresses_internal	_collapse_addresses_internal(addresses)	todo		
 Lib/ipaddress.py	301	352	collapse_addresses	collapse_addresses(addresses)	todo		
 Lib/ipaddress.py	355	377	get_mixed_type_key	get_mixed_type_key(obj)	todo		
-Lib/ipaddress.py	387	389	_IPAddressBase.exploded	exploded(self)	todo		
-Lib/ipaddress.py	392	394	_IPAddressBase.compressed	compressed(self)	todo		
+Lib/ipaddress.py	387	389	_IPAddressBase.exploded	exploded(self)	modelled	ipaddress-exploded-compressed	
+Lib/ipaddress.py	392	394	_IPAddressBase.compressed	compressed(self)	modelled	ipaddress-exploded-compressed	
 Lib/ipaddress.py	397	405	_IPAddressBase.reverse_pointer	reverse_pointer(self)	todo		review: reverse_pointer dispatches to self._reverse_pointer() (:405), but only the IPv4 path (_BaseV4._reverse_pointer) is modelled; _BaseV6._reverse_pointer and IPv6Address._reverse_pointer are todo with no proven entry, so a reverse_pointer returning '' for every IPv6 address, interface or network passes ReversePointer4Spec.
 Lib/ipaddress.py	407	414	_IPAddressBase._check_int_address	_check_int_address(self, address)	modelled	ipaddress-v4-init-int-bytes,ipaddress-v6-init-int-bytes	
 Lib/ipaddress.py	416	421	_IPAddressBase._check_packed_address	_check_packed_address(self, address, expected_len)	modelled	ipaddress-v4-init-int-bytes,ipaddress-v6-init-int-bytes	
@@ -35,7 +35,7 @@ Lib/ipaddress.py	607	608	_BaseAddress._get_address_key	_get_address_key(self)	to
 Lib/ipaddress.py	610	611	_BaseAddress.__reduce__	__reduce__(self)	todo		
 Lib/ipaddress.py	613	660	_BaseAddress.__format__	__format__(self, fmt)	todo		candidates:coll-userstring-format-spec
 Lib/ipaddress.py	671	672	_BaseNetwork.__repr__	__repr__(self)	todo		
-Lib/ipaddress.py	674	675	_BaseNetwork.__str__	__str__(self)	todo		
+Lib/ipaddress.py	674	675	_BaseNetwork.__str__	__str__(self)	modelled	ipaddress-net-text	
 Lib/ipaddress.py	677	687	_BaseNetwork.hosts	hosts(self)	modelled	ipaddress-hosts-doc	
 Lib/ipaddress.py	689	693	_BaseNetwork.__iter__	__iter__(self)	modelled	ipaddress-hosts-doc	
 Lib/ipaddress.py	695	706	_BaseNetwork.__getitem__	__getitem__(self, n)	modelled	ipaddress-getitem-sequence	
@@ -45,10 +45,10 @@ Lib/ipaddress.py	728	729	_BaseNetwork.__hash__	__hash__(self)	todo
 Lib/ipaddress.py	731	741	_BaseNetwork.__contains__	__contains__(self, other)	modelled	ipaddress-contains-mem,ipaddress-overlaps-share	
 Lib/ipaddress.py	743	748	_BaseNetwork.overlaps	overlaps(self, other)	modelled	ipaddress-overlaps-share	
 Lib/ipaddress.py	751	753	_BaseNetwork.broadcast_address	broadcast_address(self)	modelled	ipaddress-hosts-doc	
-Lib/ipaddress.py	756	757	_BaseNetwork.hostmask	hostmask(self)	todo		
-Lib/ipaddress.py	760	761	_BaseNetwork.with_prefixlen	with_prefixlen(self)	todo		
-Lib/ipaddress.py	764	765	_BaseNetwork.with_netmask	with_netmask(self)	todo		
-Lib/ipaddress.py	768	769	_BaseNetwork.with_hostmask	with_hostmask(self)	todo		
+Lib/ipaddress.py	756	757	_BaseNetwork.hostmask	hostmask(self)	modelled	ipaddress-hostmask	
+Lib/ipaddress.py	760	761	_BaseNetwork.with_prefixlen	with_prefixlen(self)	modelled	ipaddress-net-text	
+Lib/ipaddress.py	764	765	_BaseNetwork.with_netmask	with_netmask(self)	modelled	ipaddress-net-text	
+Lib/ipaddress.py	768	769	_BaseNetwork.with_hostmask	with_hostmask(self)	modelled	ipaddress-net-text	
 Lib/ipaddress.py	772	774	_BaseNetwork.num_addresses	num_addresses(self)	modelled	ipaddress-hosts-doc	
 Lib/ipaddress.py	777	782	_BaseNetwork._address_class	_address_class(self)	todo		
 Lib/ipaddress.py	785	786	_BaseNetwork.prefixlen	prefixlen(self)	excluded		trivial: the body returns one field (self._prefixlen) with no branch.
@@ -67,7 +67,7 @@ Lib/ipaddress.py	1071	1085	_BaseNetwork.is_private	is_private(self)	modelled	ipa
 Lib/ipaddress.py	1088	1096	_BaseNetwork.is_global	is_global(self)	modelled	ipaddress-net-host-agrees,ipaddress-net-private-doc-rule,ipaddress-v6-net-is-global	
 Lib/ipaddress.py	1099	1108	_BaseNetwork.is_unspecified	is_unspecified(self)	modelled	ipaddress-net-is-unspecified	
 Lib/ipaddress.py	1111	1120	_BaseNetwork.is_loopback	is_loopback(self)	modelled	ipaddress-net-is-loopback	
-Lib/ipaddress.py	1150	1151	_BaseV4._explode_shorthand_ip_string	_explode_shorthand_ip_string(self)	todo		
+Lib/ipaddress.py	1150	1151	_BaseV4._explode_shorthand_ip_string	_explode_shorthand_ip_string(self)	modelled	ipaddress-exploded-compressed	
 Lib/ipaddress.py	1154	1177	_BaseV4._make_netmask	_make_netmask(cls, arg)	todo		review: The _netmask_cache lookup and store (:1162, :1176-1177) are not modelled, though they decide the result for keys equal to a cached int (24.0 or True hit the entry of 24 or 1; uncached, 24.0 reaches .isascii() and raises AttributeError) and raise TypeError for unhashable args; rejection of invalid string masks is in no proven theorem.
 Lib/ipaddress.py	1180	1203	_BaseV4._ip_int_from_string	_ip_int_from_string(cls, ip_str)	todo		review: V4Canonical, V4RoundTrip and V4StrRefusals reach it only through IPv4Address, which refuses '/' first, and PrefixFromIpStringSpec matches on ipIntFromString4 itself, so for strings holding '/' that _prefix_from_ip_string passes it directly (a tuple mask such as ('10.0.0.0', '255.0.0.0/8')) a version accepting them passes every theorem.
 Lib/ipaddress.py	1206	1239	_BaseV4._parse_octet	_parse_octet(cls, octet_str)	modelled	ipaddress-prefix-from-ip-string,ipaddress-v4-parse-octet,ipaddress-v4-str-refusals,ipaddress-v4-text-canonical,ipaddress-v4-text-roundtrip,ipaddress-v6-parse-spellings	
@@ -82,17 +82,17 @@ Lib/ipaddress.py	1361	1369	IPv4Address.is_multicast	is_multicast(self)	modelled	
 Lib/ipaddress.py	1372	1380	IPv4Address.is_unspecified	is_unspecified(self)	modelled	ipaddress-v4-is-unspecified	
 Lib/ipaddress.py	1383	1390	IPv4Address.is_loopback	is_loopback(self)	modelled	ipaddress-v4-is-loopback	
 Lib/ipaddress.py	1393	1400	IPv4Address.is_link_local	is_link_local(self)	modelled	ipaddress-v4-is-link-local	
-Lib/ipaddress.py	1403	1410	IPv4Address.ipv6_mapped	ipv6_mapped(self)	todo		
+Lib/ipaddress.py	1403	1410	IPv4Address.ipv6_mapped	ipv6_mapped(self)	modelled	ipaddress-ipv6-mapped,ipaddress-ipv6-mapped-total	
 Lib/ipaddress.py	1415	1421	IPv4Interface.__init__	__init__(self, address)	modelled	ipaddress-interface-init	
-Lib/ipaddress.py	1424	1425	IPv4Interface.hostmask	hostmask(self)	todo		
-Lib/ipaddress.py	1427	1429	IPv4Interface.__str__	__str__(self)	todo		
-Lib/ipaddress.py	1431	1441	IPv4Interface.__eq__	__eq__(self, other)	todo		
-Lib/ipaddress.py	1443	1453	IPv4Interface.__lt__	__lt__(self, other)	todo		
+Lib/ipaddress.py	1424	1425	IPv4Interface.hostmask	hostmask(self)	modelled	ipaddress-hostmask	
+Lib/ipaddress.py	1427	1429	IPv4Interface.__str__	__str__(self)	modelled	ipaddress-iface-text	
+Lib/ipaddress.py	1431	1441	IPv4Interface.__eq__	__eq__(self, other)	modelled	ipaddress-iface-compare	
+Lib/ipaddress.py	1443	1453	IPv4Interface.__lt__	__lt__(self, other)	modelled	ipaddress-iface-compare	
 Lib/ipaddress.py	1455	1456	IPv4Interface.__hash__	__hash__(self)	todo		
 Lib/ipaddress.py	1461	1462	IPv4Interface.ip	ip(self)	todo		
-Lib/ipaddress.py	1465	1467	IPv4Interface.with_prefixlen	with_prefixlen(self)	todo		
-Lib/ipaddress.py	1470	1472	IPv4Interface.with_netmask	with_netmask(self)	todo		
-Lib/ipaddress.py	1475	1477	IPv4Interface.with_hostmask	with_hostmask(self)	todo		
+Lib/ipaddress.py	1465	1467	IPv4Interface.with_prefixlen	with_prefixlen(self)	modelled	ipaddress-iface-text	
+Lib/ipaddress.py	1470	1472	IPv4Interface.with_netmask	with_netmask(self)	modelled	ipaddress-iface-text	
+Lib/ipaddress.py	1475	1477	IPv4Interface.with_hostmask	with_hostmask(self)	modelled	ipaddress-iface-text	
 Lib/ipaddress.py	1480	1481	IPv4Interface.is_unspecified	is_unspecified(self)	modelled	ipaddress-iface-unspecified	
 Lib/ipaddress.py	1499	1549	IPv4Network.__init__	__init__(self, address, strict=True)	modelled	ipaddress-network-init	
 Lib/ipaddress.py	1553	1563	IPv4Network.is_global	is_global(self)	modelled	ipaddress-net-host-agrees,ipaddress-v4-net-global	
@@ -102,11 +102,11 @@ Lib/ipaddress.py	1762	1785	_BaseV6._parse_hextet	_parse_hextet(cls, hextet_str)	
 Lib/ipaddress.py	1788	1833	_BaseV6._compress_hextets	_compress_hextets(cls, hextets)	modelled	ipaddress-v6-text-roundtrip	
 Lib/ipaddress.py	1836	1859	_BaseV6._string_from_ip_int	_string_from_ip_int(cls, ip_int=None)	todo		review: The ip_int=None default (:1849-1850) and the documented ValueError for ip_int > _ALL_ONES (:1852-1853) are not modelled (CompressRFC5952 assumes n < 2**128), and Compress6.lean cites them as :1851-1852 and :1854-1855, the 3.14.7 lines.
 Lib/ipaddress.py	1861	1884	_BaseV6._explode_shorthand_ip_string	_explode_shorthand_ip_string(self)	modelled	ipaddress-exploded-by-case,ipaddress-exploded-hextets,ipaddress-exploded-keeps-suffix,ipaddress-exploded-total	
-Lib/ipaddress.py	1886	1893	_BaseV6._reverse_pointer	_reverse_pointer(self)	todo		
+Lib/ipaddress.py	1886	1893	_BaseV6._reverse_pointer	_reverse_pointer(self)	modelled	ipaddress-reverse-pointer	
 Lib/ipaddress.py	1896	1913	_BaseV6._split_scope_id	_split_scope_id(ip_str)	modelled	ipaddress-v6-split-scope,ipaddress-v6-text-roundtrip	
 Lib/ipaddress.py	1921	1959	IPv6Address.__init__	__init__(self, address)	modelled	ipaddress-v6-init-int-bytes,ipaddress-v6-init-str,ipaddress-v6-split-scope,ipaddress-v6-text-roundtrip	
 Lib/ipaddress.py	1961	1967	IPv6Address._explode_shorthand_ip_string	_explode_shorthand_ip_string(self)	modelled	ipaddress-exploded-by-case,ipaddress-exploded-keeps-suffix	
-Lib/ipaddress.py	1969	1978	IPv6Address._reverse_pointer	_reverse_pointer(self)	todo		
+Lib/ipaddress.py	1969	1978	IPv6Address._reverse_pointer	_reverse_pointer(self)	modelled	ipaddress-reverse-pointer	
 Lib/ipaddress.py	1980	1996	IPv6Address._ipv4_mapped_ipv6_to_str	_ipv4_mapped_ipv6_to_str(self)	modelled	ipaddress-v6-str-form,ipaddress-v6-text-roundtrip	
 Lib/ipaddress.py	1998	2004	IPv6Address.__str__	__str__(self)	modelled	ipaddress-exploded-by-case,ipaddress-v6-str-form,ipaddress-v6-text-roundtrip	
 Lib/ipaddress.py	2006	2007	IPv6Address.__hash__	__hash__(self)	todo		
@@ -126,15 +126,15 @@ Lib/ipaddress.py	2166	2176	IPv6Address.ipv4_mapped	ipv4_mapped(self)	modelled	ip
 Lib/ipaddress.py	2179	2191	IPv6Address.teredo	teredo(self)	modelled	ipaddress-teredo	
 Lib/ipaddress.py	2194	2204	IPv6Address.sixtofour	sixtofour(self)	modelled	ipaddress-sixtofour	
 Lib/ipaddress.py	2209	2215	IPv6Interface.__init__	__init__(self, address)	modelled	ipaddress-interface-init	
-Lib/ipaddress.py	2218	2219	IPv6Interface.hostmask	hostmask(self)	todo		
-Lib/ipaddress.py	2221	2223	IPv6Interface.__str__	__str__(self)	todo		
-Lib/ipaddress.py	2225	2235	IPv6Interface.__eq__	__eq__(self, other)	todo		
-Lib/ipaddress.py	2237	2247	IPv6Interface.__lt__	__lt__(self, other)	todo		
+Lib/ipaddress.py	2218	2219	IPv6Interface.hostmask	hostmask(self)	modelled	ipaddress-hostmask	
+Lib/ipaddress.py	2221	2223	IPv6Interface.__str__	__str__(self)	modelled	ipaddress-iface-text	
+Lib/ipaddress.py	2225	2235	IPv6Interface.__eq__	__eq__(self, other)	modelled	ipaddress-iface-compare	
+Lib/ipaddress.py	2237	2247	IPv6Interface.__lt__	__lt__(self, other)	modelled	ipaddress-iface-compare	
 Lib/ipaddress.py	2249	2250	IPv6Interface.__hash__	__hash__(self)	todo		
 Lib/ipaddress.py	2255	2256	IPv6Interface.ip	ip(self)	todo		
-Lib/ipaddress.py	2259	2261	IPv6Interface.with_prefixlen	with_prefixlen(self)	todo		
-Lib/ipaddress.py	2264	2266	IPv6Interface.with_netmask	with_netmask(self)	todo		
-Lib/ipaddress.py	2269	2271	IPv6Interface.with_hostmask	with_hostmask(self)	todo		
+Lib/ipaddress.py	2259	2261	IPv6Interface.with_prefixlen	with_prefixlen(self)	modelled	ipaddress-iface-text	
+Lib/ipaddress.py	2264	2266	IPv6Interface.with_netmask	with_netmask(self)	modelled	ipaddress-iface-text	
+Lib/ipaddress.py	2269	2271	IPv6Interface.with_hostmask	with_hostmask(self)	modelled	ipaddress-iface-text	
 Lib/ipaddress.py	2274	2275	IPv6Interface.is_unspecified	is_unspecified(self)	modelled	ipaddress-iface-unspecified	
 Lib/ipaddress.py	2278	2279	IPv6Interface.is_loopback	is_loopback(self)	todo		
 Lib/ipaddress.py	2298	2344	IPv6Network.__init__	__init__(self, address, strict=True)	modelled	ipaddress-network-init	

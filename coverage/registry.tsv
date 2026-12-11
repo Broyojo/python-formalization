@@ -88,6 +88,14 @@ ipaddress-addr-arith	proven	Lib/ipaddress.py	_BaseAddress.__add__,_BaseAddress._
 ipaddress-sixtofour	proven	Lib/ipaddress.py	IPv6Address.sixtofour
 ipaddress-teredo	proven	Lib/ipaddress.py	IPv6Address.teredo
 ipaddress-v4-reverse-pointer	proven	Lib/ipaddress.py	_IPAddressBase.reverse_pointer,_BaseV4._reverse_pointer
+ipaddress-reverse-pointer	proven	Lib/ipaddress.py	_IPAddressBase.reverse_pointer,_BaseV4._reverse_pointer,_BaseV6._reverse_pointer,IPv6Address._reverse_pointer,_BaseV6._explode_shorthand_ip_string,IPv6Address._explode_shorthand_ip_string
+ipaddress-iface-compare	proven	Lib/ipaddress.py	IPv4Interface.__eq__,IPv4Interface.__lt__,IPv6Interface.__eq__,IPv6Interface.__lt__
+ipaddress-hostmask	proven	Lib/ipaddress.py	_BaseNetwork.hostmask,IPv4Interface.hostmask,IPv6Interface.hostmask
+ipaddress-net-text	proven	Lib/ipaddress.py	_BaseNetwork.__str__,_BaseNetwork.with_prefixlen,_BaseNetwork.with_netmask,_BaseNetwork.with_hostmask
+ipaddress-iface-text	proven	Lib/ipaddress.py	IPv4Interface.__str__,IPv4Interface.with_prefixlen,IPv4Interface.with_netmask,IPv4Interface.with_hostmask,IPv6Interface.__str__,IPv6Interface.with_prefixlen,IPv6Interface.with_netmask,IPv6Interface.with_hostmask
+ipaddress-exploded-compressed	proven	Lib/ipaddress.py	_IPAddressBase.exploded,_IPAddressBase.compressed,_BaseV4._explode_shorthand_ip_string
+ipaddress-ipv6-mapped	proven	Lib/ipaddress.py	IPv4Address.ipv6_mapped
+ipaddress-ipv6-mapped-total	refuted	Lib/ipaddress.py	IPv4Address.ipv6_mapped
 ipaddress-module-getattr	proven	Lib/ipaddress.py	__getattr__
 ipaddress-net-compare	proven	Lib/ipaddress.py	_BaseNetwork.compare_networks,_BaseNetwork.__lt__,_BaseNetwork.__eq__
 ipaddress-addr-compare	proven	Lib/ipaddress.py	_BaseAddress.__eq__,_BaseAddress.__lt__,IPv6Address.__eq__
