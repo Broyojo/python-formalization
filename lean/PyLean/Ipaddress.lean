@@ -16,6 +16,7 @@ import PyLean.Ipaddress.Compress6
 import PyLean.Ipaddress.Iface
 import PyLean.Ipaddress.SpecialNet
 import PyLean.Ipaddress.FactoryTop
+import PyLean.Ipaddress.FactoryDispatch
 
 /-!
 `Lib/ipaddress.py`, CPython 3.15.2. The model covers the integer core of networks and their
@@ -528,16 +529,22 @@ def entries : List Entry := [
     notes := "Difftest fn factory (ip_address/ip_network/ip_interface over int, bytes, str, objects whose __str__ returns or raises, (addr,), (addr, mask), (), long tuples)." },
   { id := "ipaddress-ip-network", pyFile := "Lib/ipaddress.py"
     pyFns := ["ip_network"]
-    statement := "For every str and strict, ip_network returns a valid IPv4 or IPv6 network or raises exactly ValueError; for every argument, an IPv4Network result is returned and a ValueError from IPv4Network propagates without trying IPv6; an int gives the /32 or /128 network or the same ValueErrors as ip_address with 'network'."
+    statement := "For every argument (int/bool, bytes, str, other objects, tuples) and strict: the IPv4Network result is returned; exactly an AddressValueError or NetmaskValueError from it moves on to IPv6Network; both rejecting raises ValueError('<repr> does not appear to be an IPv4 or IPv6 network'); any other exception propagates. A str gives a valid network or ValueError only; an int has the ip_address closed form."
     source := "Lib/ipaddress.py:54-80", status := .proven
     prop := ``IpNetworkSpec, thm := some ``ipNetworkSpec_proven
     notes := "Difftest fn factory (ip_address/ip_network/ip_interface over int, bytes, str, objects whose __str__ returns or raises, (addr,), (addr, mask), (), long tuples)." },
   { id := "ipaddress-ip-interface", pyFile := "Lib/ipaddress.py"
     pyFns := ["ip_interface"]
-    statement := "An int gives the /32 or /128 interface or the ip_address ValueErrors with 'interface'; an IPv4Interface result is returned whatever the argument; every interface returned is IPv4 or IPv6 with an address below 2**max_prefixlen and prefix length at most max_prefixlen."
+    statement := "For every argument: the IPv4Interface result is returned; exactly an AddressValueError or NetmaskValueError from it moves on to IPv6Interface; both rejecting raises ValueError('<repr> does not appear to be an IPv4 or IPv6 interface'); any other exception propagates. An int has the ip_address closed form; every interface returned is in range."
     source := "Lib/ipaddress.py:83-114", status := .proven
     prop := ``IpInterfaceSpec, thm := some ``ipInterfaceSpec_proven
-    notes := "Difftest fn factory (ip_address/ip_network/ip_interface over int, bytes, str, objects whose __str__ returns or raises, (addr,), (addr, mask), (), long tuples)." }
+    notes := "Difftest fn factory (ip_address/ip_network/ip_interface over int, bytes, str, objects whose __str__ returns or raises, (addr,), (addr, mask), (), long tuples)." },
+  { id := "ipaddress-v6-net-is-global", pyFile := "Lib/ipaddress.py"
+    pyFns := ["_BaseNetwork.is_global"]
+    statement := "For every valid IPv6 network of any prefix length, is_global is true exactly when no _private_networks block holds both the network address and network + size - 1, or an exception block holds one of them; is_global and is_private are complements."
+    source := "Lib/ipaddress.py:1087-1096, :1070-1085, :2382-2405", status := .proven
+    prop := ``NetGlobal6Spec, thm := some ``netGlobal6Spec_proven
+    notes := "IPv4Network overrides is_global (NetGlobal4Spec). Difftest fn net_flags." }
 ]
 
 end PyLean.Ipaddress

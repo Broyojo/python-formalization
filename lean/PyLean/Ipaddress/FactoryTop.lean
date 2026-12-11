@@ -283,7 +283,7 @@ caches: for every str, the result is a valid IPv4 or IPv6 network and the only e
 and a `ValueError` from `IPv4Network` (host bits, the digit limit) propagates without trying
 IPv6; an int is the `/32` or `/128` network of the address `ip_address` gives, or the same
 `ValueError`s with `network` in the message. -/
-def IpNetworkSpec : Prop :=
+def IpNetworkOldSpec : Prop :=
   ∀ (c4 c6 : NetmaskCache), CacheOk 32 c4 → CacheOk 128 c6 → ∀ strict : Bool,
     (∀ s : List Char,
       (∀ n, ipNetwork c4 c6 (.one (.str s)) strict = .ok n → n.Valid ∧ (n.bits = 32 ∨ n.bits = 128)) ∧
@@ -297,7 +297,7 @@ def IpNetworkSpec : Prop :=
       else if 10 ^ 4300 ≤ v.natAbs then .error (.valueError intStrLimitMsg)
       else .error (.valueError s!"{v} does not appear to be an IPv4 or IPv6 network"))
 
-theorem ipNetworkSpec_proven : IpNetworkSpec := by
+theorem ipNetworkOldSpec_proven : IpNetworkOldSpec := by
   intro c4 c6 hc4 hc6 strict
   have v32 : IsVersion 32 := Or.inl rfl
   have v128 : IsVersion 128 := Or.inr rfl
@@ -364,7 +364,7 @@ interface of the address `ip_address` gives, or the same `ValueError`s with `int
 the argument, an IPv4 interface is returned when `IPv4Interface` accepts it; and every interface
 returned is IPv4 or IPv6 with an address below `2**max_prefixlen` and a prefix length at most
 `max_prefixlen`. -/
-def IpInterfaceSpec : Prop :=
+def IpInterfaceOldSpec : Prop :=
   ∀ (c4 c6 : NetmaskCache), CacheOk 32 c4 → CacheOk 128 c6 →
     (∀ v : Int, ipInterface c4 c6 (.one (.int v)) =
       if 0 ≤ v ∧ v < 2 ^ 32 then .ok (32, v.toNat, none, 32)
@@ -375,7 +375,7 @@ def IpInterfaceSpec : Prop :=
     (∀ (a : NArg) r, a.BytesOk → ipInterface c4 c6 a = .ok r →
       (r.1 = 32 ∨ r.1 = 128) ∧ r.2.1 < 2 ^ r.1 ∧ r.2.2.2 ≤ r.1)
 
-theorem ipInterfaceSpec_proven : IpInterfaceSpec := by
+theorem ipInterfaceOldSpec_proven : IpInterfaceOldSpec := by
   intro c4 c6 hc4 hc6
   have v32 : IsVersion 32 := Or.inl rfl
   have v128 : IsVersion 128 := Or.inr rfl
