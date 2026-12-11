@@ -196,30 +196,52 @@ def runG (j : Json) : Except String Json := do
       saveGlobal := fun o => fun s => .ok () (logAdd "sg" [o] s) }
     return resJson unitJ (pSaveType Y o {})
   | "main" =>
-    let args := ((gArrAt j "args").getArr?).toOption.getD #[] |>.toList.filterMap fun x => (x.getStr?).toOption
+    let strs : Json → List String := fun x =>
+      ((x.getArr?).toOption.getD #[]).toList.filterMap fun y => (y.getStr?).toOption
+    let argsJ := gArrAt j "args"
+    let args : Option (List String) := if argsJ == Json.null then none else some (strs argsJ)
+    let argv := strs (gArrAt j "argv")
     let cerr := (getBool j "cerr").toOption.getD false
-    let nameOf : Nat → String := fun f => if f = 91 then "a" else if f = 92 then "b" else if f = 93 then "c" else "-"
+    -- managers 91..95 are files a, b, c, s, e; their entered handles are 101..105; 90 is
+    -- sys.stdin.buffer, 80 sys.stdin
+    let mName : Nat → String := fun m =>
+      if m = 91 then "a" else if m = 92 then "b" else if m = 93 then "c"
+      else if m = 94 then "s" else if m = 95 then "e" else "?"
+    let hName : Nat → String := fun f => if f = 90 then "-" else if f ≥ 101 then mName (f - 10) else "?"
     let M : MEnv := {
       imp := fun _ s => .ok () s
       newParser := fun c s => .ok () (logAdd "ArgumentParser" (cs (fmtCall c)) s)
       addArgument := fun _ c s => .ok () (logAdd "add_argument" (cs (fmtCall c)) s)
-      parse := fun p a s => match miniParse p (a.getD []) with
-        | none => .error ⟨.named "RuntimeError" "SystemExit 2", [], []⟩ s
-        | some ns => .ok ns s
-      stdin := fun s => .ok 90 s
-      openF := fun fn s =>
-        let s' := logAdd "open" (cs fn) s
-        if fn = "x" then .error ⟨.named "FileNotFoundError" "x", [], []⟩ s'
-        else .ok (if fn = "a" then 91 else if fn = "b" then 92 else 93) s'
-      close := fun f s =>
-        let s' := logAdd "close" (cs (nameOf f)) s
-        if cerr ∧ f = 93 then .error ⟨.named "OSError" "c", [], []⟩ s' else .ok () s'
+      parse := fun p a s =>
+        let s' := logAdd "parse_args" (cs (fmtArgs a)) s
+        match miniParse p (a.getD argv) with
+        | none => .error ⟨.named "RuntimeError" "SystemExit 2", [], []⟩ s'
+        | some ns => .ok ns s'
+      sysAttr := fun n s =>
+        let s' := logAdd "sys" (cs n) s
+        if n = "stdin" then .ok 80 s' else .error ⟨.named "AttributeError" n, [], []⟩ s'
+      getAttr := fun o n s =>
+        let s' := logAdd "getattr" (cs n) s
+        if o = 80 ∧ n = "buffer" then .ok 90 s' else .error ⟨.named "AttributeError" n, [], []⟩ s'
+      openF := fun c s =>
+        let s' := logAdd "open" (cs (fmtCall c)) s
+        let fn := c.pos.headD ""
+        if fn = "a" then .ok 91 s' else if fn = "b" then .ok 92 s' else if fn = "c" then .ok 93 s'
+        else if fn = "s" then .ok 94 s' else if fn = "e" then .ok 95 s'
+        else .error ⟨.named "FileNotFoundError" fn, [], []⟩ s'
+      enter := fun m s =>
+        let s' := logAdd "enter" (cs (mName m)) s
+        if m = 95 then .error ⟨.named "PermissionError" "e", [], []⟩ s' else .ok (m + 10) s'
+      exit := fun m eo s =>
+        let s' := logAdd "exit" (cs (mName m ++ (match eo with | none => "" | some e => " " ++ excName e))) s
+        if cerr ∧ m = 93 then .error ⟨.named "OSError" "c", [], []⟩ s' else .ok (m = 94) s'
       load := fun f s =>
-        let s' := logAdd "load" (cs (nameOf f)) s
-        if f = 92 then .error ⟨.named "UnpicklingError" "bad", [], []⟩ s'
-        else .ok (if f = 90 then 190 else if f = 91 then 191 else 193) s'
+        let n := hName f
+        let s' := logAdd "load" (cs n) s
+        if n = "b" ∨ n = "s" then .error ⟨.named "UnpicklingError" "bad", [], []⟩ s'
+        else .ok (if n = "-" then 190 else if n = "a" then 191 else if n = "c" then 193 else 0) s'
       pprint := fun v s => .ok () (logAdd "pprint" [v] s) }
-    return resJson unitJ (pMain M (some args) {})
+    return resJson unitJ (pMain M args {})
   | _ => throw s!"unknown glb op {op}"
 
 end PyLean.Pickle.P

@@ -466,7 +466,11 @@ def mainCtor : ArgCall := ⟨[], [("description", "display contents of the pickl
 /-- `parser.add_argument('pickle_file', nargs='+', help='the pickle file')` (:1941-1943). -/
 def mainAdd : ArgCall := ⟨["pickle_file"], [("nargs", "+"), ("help", "the pickle file")]⟩
 
-/-- What `_main` calls. -/
+/-- `open(fn, 'rb')` (:1949): the builtin's positional arguments, by value. -/
+def mainOpen (fn : String) : ArgCall := ⟨[fn, "rb"], []⟩
+
+/-- What `_main` calls. Every argument the source passes is a parameter of the action, by value
+(strings) or by identity (object ids). -/
 structure MEnv where
   /-- `import argparse`, `import pprint`. -/
   imp : String → PM Unit
@@ -479,12 +483,23 @@ structure MEnv where
   the `Namespace` as (attribute, value) pairs, or `SystemExit` (help, usage errors); `none` is
   `args=None` (`sys.argv[1:]`). -/
   parse : ParserSpec → Option (List String) → PM (List (String × List String))
-  /-- `sys.stdin.buffer`. -/
-  stdin : PM Nat
-  /-- `open(fn, 'rb')`. -/
-  openF : String → PM Nat
-  /-- `f.__exit__` of that file (`close()`). -/
-  close : Nat → PM Unit
+  /-- `sys.<name>`: an attribute of the module global `sys`. -/
+  sysAttr : String → PM Nat
+  /-- `o.<name>`: an attribute of object `o`. -/
+  getAttr : Nat → String → PM Nat
+  /-- The global `open(...)` (the builtin unless rebound) with its arguments: the context
+  manager. -/
+  openF : ArgCall → PM Nat
+  /-- `with` entry on manager `m` (`Python/codegen.c:5348-5353`): `__exit__` looked up, then
+  `__enter__` looked up and called; the answer is bound to `f`. Raising here calls no
+  `__exit__`. -/
+  enter : Nat → PM Nat
+  /-- `__exit__` of manager `m`: `none` is `__exit__(None, None, None)` after a normal body
+  (`Python/codegen.c:5385-5386`, result discarded); `some e` is `__exit__(type(e), e,
+  e.__traceback__)` after the body raised `e` (`WITH_EXCEPT_START`,
+  `Python/bytecodes.c:4153-4186`), answering the truth of its result (`TO_BOOL`,
+  `Python/codegen.c:5175-5176`): true suppresses `e`. -/
+  exit : Nat → Option PErr → PM Bool
   /-- The module global `load(file)`. -/
   load : Nat → PM Nat
   /-- `pprint.pprint(obj)`. -/
@@ -497,42 +512,64 @@ def nsGet (ns : List (String × List String)) (a : String) : PM (List String) :=
   | some v => .ok v s
   | none => .error ⟨.named "AttributeError" s!"'Namespace' object has no attribute '{a}'", [], []⟩ s
 
-/-- `with open(fn, 'rb') as f: obj = load(f)`: `close` runs either way; its exception replaces
-the body's. -/
-def withOpen (M : MEnv) (fn : String) : PM Nat := fun s =>
-  match M.openF fn s with
+/-- `with open(fn, 'rb') as f: obj = load(f)` (:1949-1950, `Python/codegen.c:5333-5400`): the
+manager from `open`, `enter` (no `__exit__` when it raises), `load` of the entered value, then
+`__exit__`: after a normal body with `None`s (its error propagates, else `obj` is bound); after
+`load` raised `e`, with `e` (its error replaces `e`; a true answer suppresses `e` and leaves
+`obj` as it was: `none`). -/
+def withOpen (M : MEnv) (fn : String) : PM (Option Nat) := fun s =>
+  match M.openF (mainOpen fn) s with
   | .error e s1 => .error e s1
-  | .ok f s1 =>
-    match M.load f s1 with
-    | .ok v s2 =>
-      match M.close f s2 with
-      | .error e s3 => .error e s3
-      | .ok _ s3 => .ok v s3
-    | .error e s2 =>
-      match M.close f s2 with
-      | .error e2 s3 => .error e2 s3
-      | .ok _ s3 => .error e s3
+  | .ok m s1 =>
+    match M.enter m s1 with
+    | .error e s2 => .error e s2
+    | .ok f s2 =>
+      match M.load f s2 with
+      | .ok v s3 =>
+        match M.exit m none s3 with
+        | .error e s4 => .error e s4
+        | .ok _ s4 => .ok (some v) s4
+      | .error e s3 =>
+        match M.exit m (some e) s3 with
+        | .error e2 s4 => .error e2 s4
+        | .ok true s4 => .ok none s4
+        | .ok false s4 => .error e s4
 
-/-- `for fn in args.pickle_file: ...; pprint.pprint(obj)`. -/
-def mainLoop (M : MEnv) : List String → PM Unit
+/-- `pprint.pprint(obj)` reading the local `obj` while unbound (a suppressed first body). -/
+def unboundObj : PErr :=
+  ⟨.named "UnboundLocalError"
+    "cannot access local variable 'obj' where it is not associated with a value", [], []⟩
+
+/-- `for fn in args.pickle_file: ...; pprint.pprint(obj)` (:1945-1951); `obj` is the local
+carried between iterations (`none`: unbound). -/
+def mainLoop (M : MEnv) (obj : Option Nat) : List String → PM Unit
   | [] => fun s => .ok () s
   | fn :: rest => fun s =>
-    let r : EStateM.Result PErr PS Nat :=
+    let r : EStateM.Result PErr PS (Option Nat) :=
       if fn = "-" then
-        match M.stdin s with
+        match M.sysAttr "stdin" s with
         | .error e s1 => .error e s1
-        | .ok b s1 => M.load b s1
+        | .ok i s1 =>
+          match M.getAttr i "buffer" s1 with
+          | .error e s2 => .error e s2
+          | .ok b s2 =>
+            match M.load b s2 with
+            | .error e s3 => .error e s3
+            | .ok v s3 => .ok (some v) s3
       else withOpen M fn s
     match r with
     | .error e s1 => .error e s1
-    | .ok v s1 =>
-      match M.pprint v s1 with
-      | .error e s2 => .error e s2
-      | .ok _ s2 => mainLoop M rest s2
+    | .ok o s1 =>
+      match o <|> obj with
+      | none => .error unboundObj s1
+      | some v =>
+        match M.pprint v s1 with
+        | .error e s2 => .error e s2
+        | .ok _ s2 => mainLoop M (some v) rest s2
 
 /-- **`_main(args=None)`** (:1935-1951): the imports (:1936-1937), the parser built with its
-literal arguments (:1938-1943), `parse_args` of that parser (:1944), then `args.pickle_file`
-looped over (:1945-1951). -/
+literal arguments (:1938-1943), `parse_args(args)` of that parser (:1944), then
+`args.pickle_file` looped over (:1945-1951) with `obj` unbound. -/
 def pMain (M : MEnv) (args : Option (List String)) : PM Unit := fun s =>
   match M.imp "argparse" s with
   | .error e s1 => .error e s1
@@ -551,6 +588,6 @@ def pMain (M : MEnv) (args : Option (List String)) : PM Unit := fun s =>
           | .ok ns s5 =>
             match nsGet ns "pickle_file" s5 with
             | .error e s6 => .error e s6
-            | .ok fns s6 => mainLoop M fns s6
+            | .ok fns s6 => mainLoop M none fns s6
 
 end PyLean.Pickle.P

@@ -615,9 +615,24 @@ theorem dumpsSpec_proven : DumpsSpec :=
 
 /-! ## `_main` -/
 
-/-- An `argparse` call as the logs show it: positional arguments, then `key=value`. -/
+/-- An `argparse` (or `open`) call as the logs show it: positional arguments, then `key=value`. -/
 def fmtCall (c : ArgCall) : String :=
   String.intercalate " " (c.pos ++ c.kw.map fun kv => kv.1 ++ "=" ++ kv.2)
+
+/-- A parser spec as the logs show it: the constructor call, then each `add_argument` call. -/
+def fmtSpec (p : ParserSpec) : String :=
+  "(" ++ String.intercalate "; " (fmtCall p.ctor :: p.added.map fmtCall) ++ ")"
+
+/-- `parse_args`' argument as the logs show it. -/
+def fmtArgs : Option (List String) → String
+  | none => "None"
+  | some l => "[" ++ String.intercalate ", " l ++ "]"
+
+/-- The class name of an exception, for the `__exit__` log. -/
+def excName (e : PErr) : String :=
+  match e.exc with
+  | .named n _ => n
+  | _ => "?"
 
 /-- What `argparse` does with a parser holding one positional and an option-free argument list:
 `nargs='+'` needs one or more (else the usage error, `SystemExit(2)`), `'*'` takes any number,
@@ -635,31 +650,44 @@ def miniParse (p : ParserSpec) (argv : List String) : Option (List (String × Li
     | _ => none
   | _ => none
 
-/-- A concrete environment: the parser calls log their arguments by value; `parse_args` runs
-`miniParse` on the parser it receives (`None` is `['a']`), raising `SystemExit(2)` on a usage
-error; `sys.stdin.buffer` is `90`; `open('a')` is `91`, `open('b')` `92`, `open('x')` raises
-`FileNotFoundError`; `load` answers `100 + file` but raises `UnpicklingError` on `92`; `close`
-of `92` raises `OSError` when `cerr`; everything logs. -/
+/-- A concrete environment whose every action logs all its arguments, by value (strings, the
+parser spec) or by identity (object ids): `parse_args` runs `miniParse` on the parser it
+receives (`None` is `['a']`), raising `SystemExit(2)` on a usage error; `sys.stdin` is `80`, its
+`buffer` `90` (any other attribute `AttributeError`); `open` answers the manager `91` for `'a'`,
+`92` for `'b'`, `94` for `'s'`, `95` for `'e'`, and raises `FileNotFoundError` otherwise;
+entering manager `m` answers the file `m + 10` (`95` raises `PermissionError`); `load` answers
+`100 + file` but raises `UnpicklingError` on `102` and `104`; `__exit__` answers true (suppress)
+only for `94`, and raises `OSError` for `92` when `cerr`. -/
 def M1 (cerr : Bool := false) : MEnv where
   imp m := fun s => .ok () (logAdd ("import " ++ m) [] s)
   newParser c := fun s => .ok () (logAdd ("ArgumentParser " ++ fmtCall c) [] s)
-  addArgument _ c := fun s => .ok () (logAdd ("add_argument " ++ fmtCall c) [] s)
+  addArgument p c := fun s => .ok () (logAdd ("add_argument " ++ fmtCall c ++ " on " ++ fmtSpec p) [] s)
   parse p a := fun s =>
-    let s' := logAdd "parse" [] s
+    let s' := logAdd ("parse_args " ++ fmtArgs a ++ " on " ++ fmtSpec p) [] s
     match miniParse p (a.getD ["a"]) with
     | none => .error ⟨.named "SystemExit" "2", [], []⟩ s'
     | some ns => .ok ns s'
-  stdin := fun s => .ok 90 (logAdd "stdin" [] s)
-  openF fn := fun s =>
-    let s' := logAdd ("open " ++ fn) [] s
+  sysAttr n := fun s =>
+    let s' := logAdd ("sys." ++ n) [] s
+    if n = "stdin" then .ok 80 s' else .error ⟨.named "AttributeError" n, [], []⟩ s'
+  getAttr o n := fun s =>
+    let s' := logAdd ("getattr " ++ n) [o] s
+    if o = 80 ∧ n = "buffer" then .ok 90 s' else .error ⟨.named "AttributeError" n, [], []⟩ s'
+  openF c := fun s =>
+    let s' := logAdd ("open " ++ fmtCall c) [] s
+    let fn := c.pos.headD ""
     if fn = "a" then .ok 91 s' else if fn = "b" then .ok 92 s'
+    else if fn = "s" then .ok 94 s' else if fn = "e" then .ok 95 s'
     else .error ⟨.named "FileNotFoundError" fn, [], []⟩ s'
-  close f := fun s =>
-    let s' := logAdd "close" [f] s
-    if cerr ∧ f = 92 then .error ⟨.named "OSError" "c", [], []⟩ s' else .ok () s'
+  enter m := fun s =>
+    let s' := logAdd "enter" [m] s
+    if m = 95 then .error ⟨.named "PermissionError" "e", [], []⟩ s' else .ok (m + 10) s'
+  exit m eo := fun s =>
+    let s' := logAdd ("exit" ++ (match eo with | none => "" | some e => " " ++ excName e)) [m] s
+    if cerr ∧ m = 92 then .error ⟨.named "OSError" "c", [], []⟩ s' else .ok (m = 94) s'
   load f := fun s =>
     let s' := logAdd "load" [f] s
-    if f = 92 then .error ⟨.named "UnpicklingError" "bad", [], []⟩ s' else .ok (100 + f) s'
+    if f = 102 ∨ f = 104 then .error ⟨.named "UnpicklingError" "bad", [], []⟩ s' else .ok (100 + f) s'
   pprint v := fun s => .ok () (logAdd "pprint" [v] s)
 
 /-- `M1` whose `parse_args` answers a `Namespace` without `pickle_file`. -/
@@ -668,22 +696,25 @@ def M2 : MEnv := { M1 with parse := fun _ _ s => .ok [("pickle", ["a"])] s }
 def mLog (r : EStateM.Result PErr PS Unit) : List String := (rLog r).map fun e => e.1 ++ toString e.2
 
 /-- The log prefix every run of `_main` on `M1` shares: the imports, the parser built with
-`_main`'s literal arguments, `parse_args`. -/
-def mHead : List String :=
+`_main`'s literal arguments, `parse_args` of that parser with the given argument. -/
+def mHead (a : String) : List String :=
   ["import argparse[]", "import pprint[]",
    "ArgumentParser description=display contents of the pickle files[]",
-   "add_argument pickle_file nargs=+ help=the pickle file[]", "parse[]"]
+   "add_argument pickle_file nargs=+ help=the pickle file on (description=display contents of the pickle files)[]",
+   "parse_args " ++ a ++ " on (description=display contents of the pickle files; pickle_file nargs=+ help=the pickle file)[]"]
 
 /-- **`_main(args=None)`** (`Lib/pickle.py:1935-1951`), for every import, `ArgumentParser`,
-`add_argument`, `parse_args`, `sys.stdin.buffer`, `open`, `close`, `load` and `pprint` (each any
-action) and state: `import argparse`, `import pprint`, `ArgumentParser(description='display
-contents of the pickle files')`, `add_argument('pickle_file', nargs='+', help='the pickle file')`
-on that parser, `parse_args(args)` of exactly that parser (its `SystemExit` propagates), the
-`pickle_file` attribute of the namespace (else `AttributeError`), then for each name in order
-`'-'` loads from `sys.stdin.buffer` (no `open`), any other name opens the file, loads, closes it
-(also when `load` raises, the `close` error replacing the `load` error), and only then pprints;
-the first exception stops the loop after the earlier objects were printed. Pinned on `M1`, whose
-`parse_args` behaves as `argparse` does on the parser it receives: no file is `SystemExit(2)`. -/
+`add_argument`, `parse_args`, `sys` attribute, attribute read, `open`, `with` entry and exit,
+`load` and `pprint` (each any action) and state: `import argparse`, `import pprint`,
+`ArgumentParser(description='display contents of the pickle files')`,
+`add_argument('pickle_file', nargs='+', help='the pickle file')` on that parser,
+`parse_args(args)` of exactly that parser (its `SystemExit` propagates), the `pickle_file`
+attribute of the namespace (else `AttributeError`), then for each name in order: `'-'` loads
+from `sys.stdin.buffer` (no `open`); any other name is `open(fn, 'rb')`, entered (no `__exit__`
+if that raises), `load` of the entered value, `__exit__` with `None`s or with the `load` error
+(its own error replacing it, a true answer suppressing it and leaving `obj` as it was, unbound
+on the first file); then `pprint.pprint(obj)`. The first exception stops the loop after the
+earlier objects were printed. Pinned on `M1`, which logs every argument of every call. -/
 def MainSpec : Prop :=
   (∀ (M : MEnv) (args : Option (List String)) (s : PS), pMain M args s =
     match M.imp "argparse" s with
@@ -705,54 +736,84 @@ def MainSpec : Prop :=
             | .ok ns s5 =>
               match nsGet ns "pickle_file" s5 with
               | .error e s6 => .error e s6
-              | .ok fns s6 => mainLoop M fns s6) ∧
+              | .ok fns s6 => mainLoop M none fns s6) ∧
   (∀ (ns : List (String × List String)) (s : PS), nsGet ns "pickle_file" s =
     match ns.lookup "pickle_file" with
     | some v => .ok v s
     | none => .error ⟨.named "AttributeError"
         "'Namespace' object has no attribute 'pickle_file'", [], []⟩ s) ∧
-  (∀ (M : MEnv) (s : PS), mainLoop M [] s = .ok () s) ∧
-  (∀ (M : MEnv) (fn : String) (rest : List String) (s : PS), mainLoop M (fn :: rest) s =
+  (∀ (M : MEnv) (obj : Option Nat) (s : PS), mainLoop M obj [] s = .ok () s) ∧
+  (∀ (M : MEnv) (obj : Option Nat) (fn : String) (rest : List String) (s : PS),
+    mainLoop M obj (fn :: rest) s =
     match (if fn = "-" then
-        match M.stdin s with
+        match M.sysAttr "stdin" s with
         | .error e s1 => .error e s1
-        | .ok b s1 => M.load b s1
-      else withOpen M fn s : EStateM.Result PErr PS Nat) with
+        | .ok i s1 =>
+          match M.getAttr i "buffer" s1 with
+          | .error e s2 => .error e s2
+          | .ok b s2 =>
+            match M.load b s2 with
+            | .error e s3 => .error e s3
+            | .ok v s3 => .ok (some v) s3
+      else withOpen M fn s : EStateM.Result PErr PS (Option Nat)) with
     | .error e s1 => .error e s1
-    | .ok v s1 =>
-      match M.pprint v s1 with
-      | .error e s2 => .error e s2
-      | .ok _ s2 => mainLoop M rest s2) ∧
+    | .ok o s1 =>
+      match o <|> obj with
+      | none => .error ⟨.named "UnboundLocalError"
+          "cannot access local variable 'obj' where it is not associated with a value", [], []⟩ s1
+      | some v =>
+        match M.pprint v s1 with
+        | .error e s2 => .error e s2
+        | .ok _ s2 => mainLoop M (some v) rest s2) ∧
   (∀ (M : MEnv) (fn : String) (s : PS), withOpen M fn s =
-    match M.openF fn s with
+    match M.openF ⟨[fn, "rb"], []⟩ s with
     | .error e s1 => .error e s1
-    | .ok f s1 =>
-      match M.load f s1 with
-      | .ok v s2 =>
-        match M.close f s2 with
-        | .error e s3 => .error e s3
-        | .ok _ s3 => .ok v s3
-      | .error e s2 =>
-        match M.close f s2 with
-        | .error e2 s3 => .error e2 s3
-        | .ok _ s3 => .error e s3) ∧
+    | .ok m s1 =>
+      match M.enter m s1 with
+      | .error e s2 => .error e s2
+      | .ok f s2 =>
+        match M.load f s2 with
+        | .ok v s3 =>
+          match M.exit m none s3 with
+          | .error e s4 => .error e s4
+          | .ok _ s4 => .ok (some v) s4
+        | .error e s3 =>
+          match M.exit m (some e) s3 with
+          | .error e2 s4 => .error e2 s4
+          | .ok true s4 => .ok none s4
+          | .ok false s4 => .error e s4) ∧
   mLog (pMain (M1) (some ["a", "-"]) {}) =
-    mHead ++ ["open a[]", "load[91]", "close[91]", "pprint[191]", "stdin[]", "load[90]", "pprint[190]"] ∧
+    mHead "[a, -]" ++ ["open a rb[]", "enter[91]", "load[101]", "exit[91]", "pprint[201]",
+      "sys.stdin[]", "getattr buffer[80]", "load[90]", "pprint[190]"] ∧
   rExc (pMain (M1) (some ["a", "-"]) {}) = none ∧
-  mLog (pMain (M1) none {}) = mHead ++ ["open a[]", "load[91]", "close[91]", "pprint[191]"] ∧
-  mLog (pMain (M1) (some []) {}) = mHead ∧
+  mLog (pMain (M1) none {}) =
+    mHead "None" ++ ["open a rb[]", "enter[91]", "load[101]", "exit[91]", "pprint[201]"] ∧
+  mLog (pMain (M1) (some []) {}) = mHead "[]" ∧
   rExc (pMain (M1) (some []) {}) = some ⟨.named "SystemExit" "2", [], []⟩ ∧
   mLog (pMain (M1) (some ["a", "b", "a"]) {}) =
-    mHead ++ ["open a[]", "load[91]", "close[91]", "pprint[191]", "open b[]", "load[92]", "close[92]"] ∧
+    mHead "[a, b, a]" ++ ["open a rb[]", "enter[91]", "load[101]", "exit[91]", "pprint[201]",
+      "open b rb[]", "enter[92]", "load[102]", "exit UnpicklingError[92]"] ∧
   rExc (pMain (M1) (some ["a", "b", "a"]) {}) = some ⟨.named "UnpicklingError" "bad", [], []⟩ ∧
   rExc (pMain (M1 true) (some ["b"]) {}) = some ⟨.named "OSError" "c", [], []⟩ ∧
+  mLog (pMain (M1) (some ["x"]) {}) = mHead "[x]" ++ ["open x rb[]"] ∧
   rExc (pMain (M1) (some ["x"]) {}) = some ⟨.named "FileNotFoundError" "x", [], []⟩ ∧
+  mLog (pMain (M1) (some ["e"]) {}) = mHead "[e]" ++ ["open e rb[]", "enter[95]"] ∧
+  rExc (pMain (M1) (some ["e"]) {}) = some ⟨.named "PermissionError" "e", [], []⟩ ∧
+  mLog (pMain (M1) (some ["s"]) {}) =
+    mHead "[s]" ++ ["open s rb[]", "enter[94]", "load[104]", "exit UnpicklingError[94]"] ∧
+  rExc (pMain (M1) (some ["s"]) {}) = some unboundObj ∧
+  mLog (pMain (M1) (some ["a", "s"]) {}) =
+    mHead "[a, s]" ++ ["open a rb[]", "enter[91]", "load[101]", "exit[91]", "pprint[201]",
+      "open s rb[]", "enter[94]", "load[104]", "exit UnpicklingError[94]", "pprint[201]"] ∧
+  rExc (pMain (M1) (some ["a", "s"]) {}) = none ∧
   rExc (pMain M2 (some ["a"]) {}) =
     some ⟨.named "AttributeError" "'Namespace' object has no attribute 'pickle_file'", [], []⟩
 
 theorem mainSpec_proven : MainSpec :=
-  ⟨fun _ _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ _ _ => rfl, fun _ _ _ => rfl, by decide +kernel,
+  ⟨fun _ _ _ => rfl, fun _ _ => rfl, fun _ _ _ => rfl, fun _ _ _ _ _ => rfl, fun _ _ _ => rfl,
    by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
-   by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
+   by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
+   by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
+   by decide +kernel, by decide +kernel⟩
 
 end PyLean.Pickle.P

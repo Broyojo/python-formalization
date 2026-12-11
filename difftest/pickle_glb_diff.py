@@ -24,10 +24,14 @@ Usage: python3 difftest/pickle_glb_diff.py [--cases N] [--seed S]
 * `dumps` / `dump`: `pickle._dumps(None, ...)` and `pickle._dump(None, file, ...)` with the
   protocol objects of `init` and `buffer_callback` None or not; `dump` files as in `init` (the
   `BytesIO` replaced by a logging file).
-* `main`: `pickle._main(args)` with `pickle.open`, `pickle.load`, `sys.stdin` and
-  `pprint.pprint` replaced by logging stubs (file `b` fails to load, `c` fails to close when
-  asked, `x` fails to open); argparse is the real one (args lists without options), its
-  `ArgumentParser.__init__` and `add_argument` wrapped to log their arguments by value.
+* `main`: `pickle._main(args)` (or `_main()` with `sys.argv` set) with `pickle.open`,
+  `pickle.load`, `pickle.sys` and `pprint.pprint` replaced by stubs that log every argument
+  (`open`'s positional and keyword arguments by value, `load`/`pprint` by identity, `sys.<attr>`
+  and `sys.stdin.<attr>` reads by name); `open` answers a context manager whose `__enter__`
+  logs and answers a distinct handle (`e` raises) and whose `__exit__` logs its exception class
+  (`b` and `s` fail to load, `s` suppresses, `c` fails to close when asked, `x` fails to open);
+  argparse is the real one (args lists without options), its `ArgumentParser.__init__`,
+  `add_argument` and `parse_args` wrapped to log their arguments by value.
 """
 
 import argparse
@@ -291,50 +295,81 @@ def run_dump(c, log):
 VALS = {"a": 191, "c": 193}
 
 
+class Handle:
+    def __init__(self, fn):
+        self.fn = fn
+
+
 class MFile:
     def __init__(self, fn, log, cerr):
         self.fn, self.log, self.cerr = fn, log, cerr
 
     def __enter__(self):
-        return self
+        self.log.append(["enter", S(self.fn)])
+        if self.fn == "e":
+            raise PermissionError("e")
+        return Handle(self.fn)
 
-    def __exit__(self, *a):
-        self.log.append(["close", S(self.fn)])
+    def __exit__(self, t, v, tb):
+        if t is None:
+            ok = v is None and tb is None
+            self.log.append(["exit", S(self.fn if ok else "?")])
+        else:
+            ok = t is type(v) and tb is v.__traceback__
+            self.log.append(["exit", S(self.fn + " " + (t.__name__ if ok else "?"))])
         if self.cerr and self.fn == "c":
             raise OSError("c")
-        return False
+        return self.fn == "s"
+
+
+def fmt(a, kw):
+    return " ".join([str(x) for x in a] + ["%s=%s" % (k, v) for k, v in kw.items()])
+
+
+def fmt_args(a):
+    return "None" if a is None else "[" + ", ".join(a) + "]"
 
 
 def run_main(c, log):
     stdin_buf = object()
 
     class Stdin:
-        buffer = stdin_buf
+        def __getattr__(self, n):
+            log.append(["getattr", S(n)])
+            if n == "buffer":
+                return stdin_buf
+            raise AttributeError(n)
 
-    def mopen(fn, mode):
-        log.append(["open", S(fn)])
-        if fn == "x":
-            raise FileNotFoundError("x")
+    stdin = Stdin()
+
+    class FakeSys:
+        def __getattr__(self, n):
+            log.append(["sys", S(n)])
+            if n == "stdin":
+                return stdin
+            raise AttributeError(n)
+
+    def mopen(*a, **kw):
+        log.append(["open", S(fmt(a, kw))])
+        fn = a[0] if a else ""
+        if fn not in ("a", "b", "c", "s", "e"):
+            raise FileNotFoundError(fn)
         return MFile(fn, log, c["cerr"])
 
-    def mload(f):
-        if f is stdin_buf:
-            log.append(["load", S("-")])
-            return 190
-        log.append(["load", S(f.fn)])
-        if f.fn == "b":
+    def mload(*a, **kw):
+        f = a[0] if len(a) == 1 and not kw else None
+        name = "-" if f is stdin_buf else f.fn if isinstance(f, Handle) else "?"
+        log.append(["load", S(name)])
+        if name in ("b", "s"):
             raise pickle.UnpicklingError("bad")
-        return VALS[f.fn]
+        return 190 if name == "-" else VALS.get(name, 0)
 
-    def mpprint(v):
-        log.append(["pprint", [v]])
+    def mpprint(*a, **kw):
+        log.append(["pprint", list(a) + ([999] if kw else [])])
 
-    def fmt(a, kw):
-        return " ".join(list(a) + ["%s=%s" % (k, v) for k, v in kw.items()])
-
-    # The real ArgumentParser's __init__ and add_argument wrapped to log their arguments by
-    # value (the class itself stays, since argparse's own super(ArgumentParser, self) needs
-    # it); the constructor's own add_argument('-h', ...) is not logged.
+    # The real ArgumentParser's __init__, add_argument and parse_args wrapped to log their
+    # arguments by value (the class itself stays, since argparse's own super(ArgumentParser,
+    # self) needs it); the constructor's own add_argument('-h', ...) is not logged.
     in_init = [False]
 
     def linit(self, *a, **kw):
@@ -350,26 +385,37 @@ def run_main(c, log):
             log.append(["add_argument", S(fmt(a, kw))])
         return _real_add(self, *a, **kw)
 
-    saved = (sys.stdin, sys.stderr, pprint.pprint)
-    pickle.open, pickle.load = mopen, mload
-    sys.stdin, sys.stderr, pprint.pprint = Stdin(), io.StringIO(), mpprint
+    def lparse(self, *a, **kw):
+        log.append(["parse_args", S(" ".join([fmt_args(x) for x in a] + ["%s=%s" % kv for kv in kw.items()]))])
+        return _real_parse(self, *a, **kw)
+
+    saved = (sys.stdin, sys.stderr, sys.argv, pprint.pprint)
+    pickle.open, pickle.load, pickle.sys = mopen, mload, FakeSys()
+    sys.stderr, pprint.pprint = io.StringIO(), mpprint
+    sys.argv = ["pickle"] + list(c["argv"])
     argparse.ArgumentParser.__init__, argparse.ArgumentParser.add_argument = linit, ladd
+    argparse.ArgumentParser.parse_args = lparse
     try:
-        pickle._main(list(c["args"]))
+        if c["args"] is None:
+            pickle._main()
+        else:
+            pickle._main(list(c["args"]))
     except SystemExit as e:
         raise RuntimeError("SystemExit %s" % e.code)
     finally:
         argparse.ArgumentParser.__init__ = _real_init
+        argparse.ArgumentParser.parse_args = _real_parse
         del argparse.ArgumentParser.add_argument  # inherited from _ActionsContainer
-        sys.stdin, sys.stderr, pprint.pprint = saved
+        sys.stdin, sys.stderr, sys.argv, pprint.pprint = saved
         del pickle.open
-        pickle.load = _real_load
+        pickle.load, pickle.sys = _real_load, sys
     return None
 
 
 _real_load = pickle.load
 _real_init = argparse.ArgumentParser.__init__
 _real_add = argparse.ArgumentParser.add_argument
+_real_parse = argparse.ArgumentParser.parse_args
 assert "add_argument" not in vars(argparse.ArgumentParser)
 RUN = {"init": run_init, "top": run_top, "glob": run_glob, "type": run_type, "dumps": run_dumps,
        "dump": run_dump, "main": run_main}
@@ -445,8 +491,10 @@ def gen_case(r):
     elif op == "type":
         c.update(t=r.randrange(len(TYPES)))
     else:
-        c.update(args=r.choice([[], ["a"], ["a", "-"], ["a", "b", "a"], ["x"], ["-", "c", "a"], ["c"],
-                                ["c", "a"], ["a", "a"]]), cerr=r.random() < 0.5)
+        names = ["a", "b", "c", "s", "e", "x", "-"]
+        args = [r.choice(names) for _ in range(r.choice([0, 1, 1, 2, 2, 3, 4]))]
+        argv = [r.choice(names) for _ in range(r.choice([0, 1, 1, 2, 3]))]
+        c.update(args=r.choice([args, args, args, None]), argv=argv, cerr=r.random() < 0.5)
     return c
 
 
