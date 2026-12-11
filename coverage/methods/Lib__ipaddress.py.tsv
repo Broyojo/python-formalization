@@ -1,7 +1,7 @@
 file	line	endline	name	signature	status	entry	note
 Lib/ipaddress.py	25	51	ip_address	ip_address(address)	modelled	ipaddress-ip-address	
-Lib/ipaddress.py	54	80	ip_network	ip_network(address, strict=True)	todo		review: IpNetworkSpec pins the IPv6 fallback and the '<repr> does not appear to be an IPv4 or IPv6 network' message only for ints; for a str it says only 'valid network or some ValueError', so a function that raises ValueError('') when IPv4Network rejects a str, never trying IPv6Network (ip_network('::/0') failing), satisfies every conjunct.
-Lib/ipaddress.py	83	114	ip_interface	ip_interface(address)	todo		review: IpInterfaceSpec pins the IPv6 fallback and the message only for ints and says nothing about errors for other arguments, so a function that raises any exception (even TypeError) whenever IPv4Interface rejects a str, never trying IPv6Interface, satisfies every conjunct.
+Lib/ipaddress.py	54	80	ip_network	ip_network(address, strict=True)	modelled	ipaddress-ip-network	
+Lib/ipaddress.py	83	114	ip_interface	ip_interface(address)	modelled	ipaddress-ip-interface	
 Lib/ipaddress.py	117	134	v4_int_to_packed	v4_int_to_packed(address)	modelled	ipaddress-int-to-packed	
 Lib/ipaddress.py	137	150	v6_int_to_packed	v6_int_to_packed(address)	modelled	ipaddress-int-to-packed	
 Lib/ipaddress.py	153	158	_split_optional_netmask	_split_optional_netmask(address)	modelled	ipaddress-split-addr-prefix,ipaddress-split-optional-netmask	
@@ -13,7 +13,7 @@ Lib/ipaddress.py	301	352	collapse_addresses	collapse_addresses(addresses)	todo
 Lib/ipaddress.py	355	377	get_mixed_type_key	get_mixed_type_key(obj)	todo		
 Lib/ipaddress.py	387	389	_IPAddressBase.exploded	exploded(self)	todo		
 Lib/ipaddress.py	392	394	_IPAddressBase.compressed	compressed(self)	todo		
-Lib/ipaddress.py	397	405	_IPAddressBase.reverse_pointer	reverse_pointer(self)	modelled	ipaddress-v4-reverse-pointer	
+Lib/ipaddress.py	397	405	_IPAddressBase.reverse_pointer	reverse_pointer(self)	todo		review: reverse_pointer dispatches to self._reverse_pointer() (:405), but only the IPv4 path (_BaseV4._reverse_pointer) is modelled; _BaseV6._reverse_pointer and IPv6Address._reverse_pointer are todo with no proven entry, so a reverse_pointer returning '' for every IPv6 address, interface or network passes ReversePointer4Spec.
 Lib/ipaddress.py	407	414	_IPAddressBase._check_int_address	_check_int_address(self, address)	modelled	ipaddress-v4-init-int-bytes,ipaddress-v6-init-int-bytes	
 Lib/ipaddress.py	416	421	_IPAddressBase._check_packed_address	_check_packed_address(self, address, expected_len)	modelled	ipaddress-v4-init-int-bytes,ipaddress-v6-init-int-bytes	
 Lib/ipaddress.py	424	434	_IPAddressBase._ip_int_from_prefix	_ip_int_from_prefix(cls, prefixlen)	modelled	ipaddress-ip-int-from-prefix	
@@ -25,9 +25,9 @@ Lib/ipaddress.py	526	547	_IPAddressBase._split_addr_prefix	_split_addr_prefix(cl
 Lib/ipaddress.py	549	550	_IPAddressBase.__reduce__	__reduce__(self)	todo		
 Lib/ipaddress.py	566	567	_BaseAddress.__int__	__int__(self)	excluded		trivial: the body returns one field (self._ip) with no branch.
 Lib/ipaddress.py	569	574	_BaseAddress.__eq__	__eq__(self, other)	modelled	ipaddress-addr-compare	
-Lib/ipaddress.py	576	584	_BaseAddress.__lt__	__lt__(self, other)	modelled	ipaddress-addr-compare	
-Lib/ipaddress.py	588	591	_BaseAddress.__add__	__add__(self, other)	modelled	ipaddress-addr-arith	
-Lib/ipaddress.py	593	596	_BaseAddress.__sub__	__sub__(self, other)	modelled	ipaddress-addr-arith	
+Lib/ipaddress.py	576	584	_BaseAddress.__lt__	__lt__(self, other)	todo		review: AddrCompareSpec's other-version conjunct states the TypeError of addrLtOp only for an .addr operand, not for an .iface one, so an addrLtOp returning .ok (some false) or NotImplemented for an interface of the other version (:580-582 raise TypeError) passes every statement.
+Lib/ipaddress.py	588	591	_BaseAddress.__add__	__add__(self, other)	todo		review: addrArith models self.__class__(...) (:591) as the address constructor only, but IPv4Interface/IPv6Interface inherit __add__ and self.__class__ is then the interface class (ip_interface('10.0.0.1/24') + 1 is IPv4Interface('10.0.0.2/32')); with no interface receiver modelled, a function that keeps self's prefix for interfaces passes AddrArithSpec.
+Lib/ipaddress.py	593	596	_BaseAddress.__sub__	__sub__(self, other)	todo		review: addrArith models self.__class__(...) (:596) as the address constructor only, but interfaces inherit __sub__ and get an IPvXInterface /32 or /128 back; with no interface receiver modelled, a function returning anything for interface - int passes AddrArithSpec.
 Lib/ipaddress.py	598	599	_BaseAddress.__repr__	__repr__(self)	todo		
 Lib/ipaddress.py	601	602	_BaseAddress.__str__	__str__(self)	modelled	ipaddress-v4-text-canonical,ipaddress-v4-text-roundtrip	
 Lib/ipaddress.py	604	605	_BaseAddress.__hash__	__hash__(self)	todo		
@@ -53,7 +53,7 @@ Lib/ipaddress.py	772	774	_BaseNetwork.num_addresses	num_addresses(self)	modelled
 Lib/ipaddress.py	777	782	_BaseNetwork._address_class	_address_class(self)	todo		
 Lib/ipaddress.py	785	786	_BaseNetwork.prefixlen	prefixlen(self)	excluded		trivial: the body returns one field (self._prefixlen) with no branch.
 Lib/ipaddress.py	788	861	_BaseNetwork.address_exclude	address_exclude(self, other)	modelled	ipaddress-address-exclude-partition,ipaddress-address-exclude-scoped,ipaddress-address-exclude-total	
-Lib/ipaddress.py	863	909	_BaseNetwork.compare_networks	compare_networks(self, other)	modelled	ipaddress-net-compare	
+Lib/ipaddress.py	863	909	_BaseNetwork.compare_networks	compare_networks(self, other)	todo		review: NetCompareSpec pins compareNetworks for networks, objects without version and .addr operands, but never states it for an .iface operand (AttributeError on network_address for the same version, TypeError for the other), so a compare_networks returning .ok 0 for every interface passes.
 Lib/ipaddress.py	911	919	_BaseNetwork._get_networks_key	_get_networks_key(self)	todo		
 Lib/ipaddress.py	921	972	_BaseNetwork.subnets	subnets(self, prefixlen_diff=1, new_prefix=None)	modelled	ipaddress-address-exclude-partition,ipaddress-address-exclude-scoped,ipaddress-address-exclude-total,ipaddress-subnets-args,ipaddress-subnets-partition,ipaddress-subnets-validation	
 Lib/ipaddress.py	974	1013	_BaseNetwork.supernet	supernet(self, prefixlen_diff=1, new_prefix=None)	modelled	ipaddress-supernet-args,ipaddress-supernet-contains,ipaddress-supernet-validation	
@@ -64,7 +64,7 @@ Lib/ipaddress.py	1043	1045	_BaseNetwork.supernet_of	supernet_of(self, other)	mod
 Lib/ipaddress.py	1048	1057	_BaseNetwork.is_reserved	is_reserved(self)	modelled	ipaddress-net-is-reserved	
 Lib/ipaddress.py	1060	1068	_BaseNetwork.is_link_local	is_link_local(self)	modelled	ipaddress-net-is-link-local	
 Lib/ipaddress.py	1071	1085	_BaseNetwork.is_private	is_private(self)	modelled	ipaddress-net-host-agrees,ipaddress-net-is-private,ipaddress-net-private-doc-rule	
-Lib/ipaddress.py	1088	1096	_BaseNetwork.is_global	is_global(self)	todo		review: netIsGlobal is 'not is_private' (:1096), but the only theorem that unfolds it, NetHostAgrees, covers one-address /128 non-mapped networks (NetPrivateDocRule's counterexample runs only netIsPrivate), so 'fun n => if n.prefixlen = 128 then !netIsPrivate n else true' satisfies every statement.
+Lib/ipaddress.py	1088	1096	_BaseNetwork.is_global	is_global(self)	modelled	ipaddress-net-host-agrees,ipaddress-net-private-doc-rule,ipaddress-v6-net-is-global	
 Lib/ipaddress.py	1099	1108	_BaseNetwork.is_unspecified	is_unspecified(self)	modelled	ipaddress-net-is-unspecified	
 Lib/ipaddress.py	1111	1120	_BaseNetwork.is_loopback	is_loopback(self)	modelled	ipaddress-net-is-loopback	
 Lib/ipaddress.py	1150	1151	_BaseV4._explode_shorthand_ip_string	_explode_shorthand_ip_string(self)	todo		
