@@ -528,7 +528,33 @@ def run_arith(c):
     return [r._ip, getattr(r, "scope_id", None)]
 
 
+def gen_embedded(rng):
+    if rng.random() < 0.5:
+        pre = rng.choice([0x2002, 0x2002, 0x2001, 0x2003, 0x2000, 0xffff, 0, edge_addr(rng, 16)])
+        ip = (pre << 112) | edge_addr(rng, 112)
+        if rng.random() < 0.4:
+            ip = (0x20010000 << 96) | (rng.choice([0, 1, 0xffffffff, rng.randrange(2**32)]) << 64) | edge_addr(rng, 64)
+        return {"mod": "ipaddress", "fn": "embedded", "bits": 128, "ip": ip}
+    kind = rng.choice(["address", "interface", "network"])
+    ip, p = edge_addr(rng, 32), edge_prefix(rng, 32)
+    if kind == "network":
+        ip &= ((1 << 32) - 1) ^ ((1 << (32 - p)) - 1)
+    return {"mod": "ipaddress", "fn": "revptr4", "bits": 32, "kind": kind, "ip": ip, "prefixlen": p}
+
+
+def run_embedded(c):
+    if c["fn"] == "embedded":
+        a = ipaddress.IPv6Address(c["ip"])
+        s, t = a.sixtofour, a.teredo
+        return [s._ip if s is not None else None, [t[0]._ip, t[1]._ip] if t is not None else None]
+    cls = {"address": ipaddress.IPv4Address, "interface": ipaddress.IPv4Interface,
+           "network": ipaddress.IPv4Network}[c["kind"]]
+    return (cls(c["ip"]) if c["kind"] == "address" else cls((c["ip"], c["prefixlen"]))).reverse_pointer
+
+
 def gen_case(rng):
+    if rng.random() < 0.06:
+        return gen_embedded(rng)
     if rng.random() < 0.08:
         return gen_arith(rng)
     if rng.random() < 0.15:
@@ -617,7 +643,8 @@ def gen_case(rng):
         p = edge_prefix(rng, bits)
         c.update(ip=rng.choice([0, 0, edge_addr(rng, bits)]), prefixlen=p)
     elif fn == "getattr":
-        c.update(name=rng.choice(["__version__", "__version__", "foo", "_nope", "__all__x"]))
+        c.update(name=rng.choice(["__version__", "__version__", "foo", "_nope", "__all__x", "a'b", "a\\b",
+                                  "x\ny", "\u00e9", "", "__Version__"]), werr=rng.random() < 0.3)
     elif fn == "summarize":
         a, b = edge_addr(rng, bits), edge_addr(rng, bits)
         if rng.random() < 0.8:
@@ -714,9 +741,9 @@ def make_v6(c):
         f"{text}/{c['prefixlen']}")
 
 
-def module_attr(name):
+def module_attr(name, werr=False):
     with warnings.catch_warnings():
-        warnings.simplefilter("ignore", DeprecationWarning)
+        warnings.simplefilter("error" if werr else "ignore", DeprecationWarning)
         return getattr(ipaddress, name)
 
 
@@ -810,6 +837,8 @@ def run_python(c):
         fn = c["fn"]
         if fn == "factory":
             return {"ok": run_factory(c)}
+        if fn in ("embedded", "revptr4"):
+            return {"ok": run_embedded(c)}
         if fn in ("to_packed", "addr_packed", "addr_arith"):
             return {"ok": run_arith(c)}
         if fn in ("addr_flags", "net_flags"):
@@ -866,7 +895,7 @@ def run_python(c):
             cls = {32: ipaddress.IPv4Interface, 128: ipaddress.IPv6Interface}[bits]
             v = cls((c["ip"], c["prefixlen"])).is_unspecified
         elif fn == "getattr":
-            v = module_attr(c["name"])
+            v = module_attr(c["name"], c.get("werr", False))
         elif fn == "summarize":
             v = [enc_net(n) for n in ipaddress.summarize_address_range(
                 make_operand(c["first"]), make_operand(c["last"]))]

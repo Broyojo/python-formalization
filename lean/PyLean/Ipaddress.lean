@@ -18,6 +18,7 @@ import PyLean.Ipaddress.SpecialNet
 import PyLean.Ipaddress.FactoryTop
 import PyLean.Ipaddress.FactoryDispatch
 import PyLean.Ipaddress.Arith
+import PyLean.Ipaddress.Embedded
 
 /-!
 `Lib/ipaddress.py`, CPython 3.15.2. The model covers the integer core of networks and their
@@ -563,7 +564,31 @@ def entries : List Entry := [
     statement := "For every address (scope id included) and right operand: a non-int gives NotImplemented; for an int or bool n, r = int(address) +/- n in range gives the address r of the same class with no scope id; otherwise AddressValueError '<r> (< 0) ...' or '<r> (>= 2**B) ...', or the digit-limit ValueError past 4300 digits."
     source := "Lib/ipaddress.py:588-596, with __init__'s int path :1286-1288, :1939-1941 and _check_int_address :407-414", status := .proven
     prop := ``AddrArithSpec, thm := some ``addrArithSpec_proven
-    notes := "Method level: NotImplemented is returned, Python's binary-op fallback is not modelled. An int subclass with its own __radd__ is out of scope. Difftest fn addr_arith." }
+    notes := "Method level: NotImplemented is returned, Python's binary-op fallback is not modelled. An int subclass with its own __radd__ is out of scope. Difftest fn addr_arith." },
+  { id := "ipaddress-sixtofour", pyFile := "Lib/ipaddress.py"
+    pyFns := ["IPv6Address.sixtofour"]
+    statement := "For every IPv6 address, sixtofour is None exactly outside 2002::/16 and otherwise the 32 bits after the first 16; every IPv4 address placed after 2002 with any low 80 bits is read back."
+    source := "Lib/ipaddress.py:2193-2204", status := .proven
+    prop := ``SixtofourSpec, thm := some ``sixtofourSpec_proven
+    notes := "Difftest fn embedded." },
+  { id := "ipaddress-teredo", pyFile := "Lib/ipaddress.py"
+    pyFns := ["IPv6Address.teredo"]
+    statement := "For every IPv6 address, teredo is None exactly outside 2001::/32 and otherwise (bits 64-95, the low 32 bits inverted); every server and client encoded that way with any middle 32 bits are read back."
+    source := "Lib/ipaddress.py:2178-2191", status := .proven
+    prop := ``TeredoSpec, thm := some ``teredoSpec_proven
+    notes := "~x & 0xFFFFFFFF is modelled as 0xFFFFFFFF - x % 2**32. Difftest fn embedded." },
+  { id := "ipaddress-v4-reverse-pointer", pyFile := "Lib/ipaddress.py"
+    pyFns := ["_IPAddressBase.reverse_pointer", "_BaseV4._reverse_pointer"]
+    statement := "For every IPv4 address a.b.c.d, reverse_pointer is 'd.c.b.a.in-addr.arpa'; for every IPv4 interface or network (prefix length at most 32) the text a.b.c.d/p is split on dots too, giving 'd/p.c.b.a.in-addr.arpa'."
+    source := "Lib/ipaddress.py:396-405, :1254-1261, str at :601-602, :674-675, :1427-1429", status := .proven
+    prop := ``ReversePointer4Spec, thm := some ``reversePointer4Spec_proven
+    notes := "The network/interface result is known upstream (python/cpython#74713, #91601, #125641), so no refutation is recorded. IPv6 reverse pointers (_BaseV6._reverse_pointer, IPv6Address._reverse_pointer) are not covered here. Difftest fn revptr4." },
+  { id := "ipaddress-module-getattr", pyFile := "Lib/ipaddress.py"
+    pyFns := ["__getattr__"]
+    statement := "For every missing name: '__version__' gives '1.0' after the deprecation warning, whose exception (warnings as errors) propagates instead; any other name raises AttributeError(\"module 'ipaddress' has no attribute \" + repr(name))."
+    source := "Lib/ipaddress.py:2425-2431", status := .proven
+    prop := ``ModuleGetattrSpec, thm := some ``moduleGetattrSpec_proven
+    notes := "Names the module defines never reach __getattr__ and are out of scope. Difftest fn getattr (plain and quoted names, warnings ignored or raised)." }
 ]
 
 end PyLean.Ipaddress

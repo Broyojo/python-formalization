@@ -202,10 +202,35 @@ theorem ifaceUnspecified_proven : IfaceUnspecified := by
 
 /-! ### Module `__getattr__` -/
 
-/-- `ipaddress.<name>`, ipaddress.py:2425-2431: `__version__` moved here from a module
-constant in 3.15, and warns. The warning is not modelled. -/
-def moduleGetattr (name : String) : Py String :=
-  if name = "__version__" then .ok "1.0"
-  else .error (.named "AttributeError" s!"module 'ipaddress' has no attribute '{name}'")
+/-- `ipaddress.<name>` for a name the module does not define, the module `__getattr__`,
+ipaddress.py:2425-2431 (new in 3.15, `__version__` moved here from a module constant): for
+`"__version__"` the `_deprecated("__version__", remove=(3, 20))` warning (:2427-2429), whose outcome
+is `warn` (it raises when the warning filters turn `DeprecationWarning` into an error), then
+`"1.0"`; for any other name `AttributeError(f"module {__name__!r} has no attribute {name!r}")`
+(:2431), the name's `repr` rendered where `reprPlain` can. -/
+def moduleGetattr (warn : Py Unit) (name : String) : Py String :=
+  if name = "__version__" then do
+    warn
+    return "1.0"
+  else .error (.named "AttributeError" ((reprPlain name.toList).map
+    ("module 'ipaddress' has no attribute " ++ ·) |>.getD "~module 'ipaddress' has no attribute"))
+
+/-- The module `__getattr__`, :2425-2431, for every missing name and every outcome of the
+deprecation warning: `ipaddress.__version__` is `"1.0"` once the warning is issued, and an
+exception the warning machinery raises propagates instead; every other name raises
+`AttributeError` whose message ends in the name's `repr` (`'x'` for a plain name). -/
+def ModuleGetattrSpec : Prop :=
+  (moduleGetattr (.ok ()) "__version__" = .ok "1.0") ∧
+  (∀ e, moduleGetattr (.error e) "__version__" = .error e) ∧
+  (∀ (warn : Py Unit) (name : String), name ≠ "__version__" →
+    moduleGetattr warn name = .error (.named "AttributeError"
+      (match reprPlain name.toList with
+       | some r => "module 'ipaddress' has no attribute " ++ r
+       | none => "~module 'ipaddress' has no attribute")))
+
+theorem moduleGetattrSpec_proven : ModuleGetattrSpec := by
+  refine ⟨rfl, fun e => rfl, fun warn name h => ?_⟩
+  simp only [moduleGetattr, h, ↓reduceIte]
+  cases reprPlain name.toList <;> rfl
 
 end PyLean.Ipaddress

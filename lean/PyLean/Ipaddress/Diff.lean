@@ -9,6 +9,7 @@ import PyLean.Ipaddress.Parse6Errors
 import PyLean.Ipaddress.Special
 import PyLean.Ipaddress.Factory
 import PyLean.Ipaddress.Arith
+import PyLean.Ipaddress.Embedded
 
 /-! Differential-testing handler for `ipaddress`. A network is `[addr, prefixlen, scope]`, the scope
 id of its network address a string or `null` (and may be left out on input). -/
@@ -156,7 +157,10 @@ def run (fn : String) (j : Json) : Except String Json := do
   | "iface_unspecified" =>
     return encPy toJson (.ok (ifaceIsUnspecified bits (← getNat j "ip") (← getNat j "prefixlen")) : Py Bool)
   | "getattr" =>
-    return encPy toJson (moduleGetattr (← getStr j "name"))
+    -- `"werr"`: the warning filters turn `DeprecationWarning` into an error.
+    let werr := (getBool j "werr").toOption.getD false
+    let warn : Py Unit := if werr then .error (.named "DeprecationWarning" "~deprecated") else .ok ()
+    return encPy toJson (moduleGetattr warn (← getStr j "name"))
   | "summarize" =>
     let first ← getOperand (← j.getObjVal? "first")
     let last ← getOperand (← j.getObjVal? "last")
@@ -286,6 +290,17 @@ def run (fn : String) (j : Json) : Except String Json := do
         | none => toJson "NotImplemented"
         | some (ip, sc) => Json.arr #[toJson ip, match sc with | some x => toJson (String.ofList x) | none => Json.null])
       (addrArith (← getBool j "sub") bits (← getNat j "ip") a)
+  | "embedded" =>
+    let ip ← getNat j "ip"
+    let s4 : Json := match sixtofour ip with | some v => toJson v | none => Json.null
+    let t : Json := match teredo ip with | some (a, b) => Json.arr #[toJson a, toJson b] | none => Json.null
+    return encPy id (.ok (Json.arr #[s4, t]) : Py Json)
+  | "revptr4" =>
+    let kind ← match ← getStr j "kind" with
+      | "address" => pure V6Kind.address
+      | "interface" => pure V6Kind.interface
+      | _ => pure V6Kind.network
+    return encPy toJson (.ok (String.ofList (reversePointer4 kind (← getNat j "ip") (← getNat j "prefixlen"))) : Py String)
   | other => throw s!"unknown fn {other}"
 
 def handler : Handler := fun fn j => some (run fn j)
