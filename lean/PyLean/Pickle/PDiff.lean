@@ -1,5 +1,5 @@
 import PyLean.DiffCore
-import PyLean.Pickle.PReduce
+import PyLean.Pickle.PBatch
 
 /-!
 Difftest handler for the `_Framer` and `_Pickler` methods over a scripted file and scripted
@@ -118,6 +118,33 @@ def tupItems (o : Nat) : List Nat :=
 /-- The `tuple` subclass `TS` whose `__iter__` is a generator running the scripted `next`
 before each item. -/
 def isTS (o : Nat) : Bool := o = 45 ∨ o = 52 ∨ o = 53
+
+/-- The static iterables of the container ops, by id (`tuple`s, `list`s, pairs, `set`s, dict
+item views). -/
+def cSeq (o : Nat) : List Nat :=
+  match o with
+  | 101 => [2] | 102 => [2, 3, 4] | 103 => [2, 3, 4, 5]
+  | 110 => [2, 3, 4] | 111 => [2] | 113 => [2, 3, 4, 5, 6]
+  | 134 => [30, 200] | 135 => [42, 201] | 136 => [30, 200, 201]
+  | 138 => [134, 136] | 139 => [134, 135]
+  | 140 | 141 => [200, 201, 202]
+  | 150 => [151, 152] | 151 => [30, 200] | 152 => [42, 201]
+  | 155 => [156] | 156 => [54, 200]
+  | _ => []
+
+/-- `_T(obj)` of the container ops' objects. -/
+def cTname (o : Nat) : String :=
+  if o = 46 ∨ (101 ≤ o ∧ o ≤ 103) then "tuple" else if 110 ≤ o ∧ o ≤ 113 then "list"
+  else if 130 ≤ o ∧ o ≤ 132 then "dict" else if o = 140 ∨ o = 142 then "set"
+  else if o = 141 ∨ o = 143 then "frozenset" else if o = 0 then "NoneType" else "?"
+
+/-- An iterator's position: the latest user entry `("cpos", 1000 * it + k)`. -/
+def cPos (s : PS) (it : Nat) : Nat :=
+  match s.user.find? (fun e => e.1 == "cpos" && e.2 / 1000 == it) with
+  | some e => e.2 % 1000
+  | none => 0
+
+def cSet (it k : Nat) (s : PS) : PS := { s with user := ("cpos", 1000 * it + k) :: s.user }
 
 /-- The `str` objects `__name__` may answer. -/
 def strName (o : Nat) : Option String :=
@@ -251,6 +278,45 @@ def runP (j : Json) : Except String Json := do
     tname := tnameAt
     emptyTuple := 46
     emptyStr := 47 }
+  let itseqJ := ((j.getObjVal? "itseq").toOption.bind fun a => (a.getArr?).toOption).getD #[]
+  let itseq : List (Option Nat) := itseqJ.toList.map fun x => (x.getNat?).toOption
+  let bs : Int := ((j.getObjVal? "bs").toOption.bind fun x => (x.getInt?).toOption).getD 1000
+  let C : CEnv := {
+    sv := fun x => sv x true
+    iterOf := fun x s => if x = 120 then .ok x s else .ok x (cSet x 0 s)
+    nextOf := fun it s =>
+      if it = 120 then
+        match cb "nx" [120] s with
+        | .error e s1 => .error e s1
+        | .ok _ s1 =>
+          let pos := cPos s1 120
+          match itseq[pos]? with
+          | none => .ok none s1
+          | some r => .ok r (cSet 120 (pos + 1) s1)
+      else
+        let pos := cPos s it
+        match (cSeq it)[pos]? with
+        | none => .ok none s
+        | some v => .ok (some v) (cSet it (pos + 1) s)
+    exactSeq := fun x => x ≠ 120
+    size := fun x => (cSeq x).length
+    batchSize := fun _ => bs
+    repr := fun x s =>
+      if x = 30 then .ok "'glob'" s else if x = 42 then .ok "100000000000000000000" s
+      else if x = 54 then (match cb "repr" [54] s with
+        | .error e s1 => .error e s1
+        | .ok _ s1 => .ok "rk" s1)
+      else .ok (toString x) s
+    tname := fun _ x => cTname x
+    tupItems := cSeq
+    batchAppends := fun l x => discard (cb "ba" [l, x])
+    batchSetitems := fun l x => discard (cb "bs" [l, x])
+    itemsView := fun _ => 77
+    saveReduce := fun c xs x => discard (cb "sr" (c :: xs ++ [x]))
+    setItems := fun _ x => cSeq x
+    setCls := 160
+    frozensetCls := 161 }
+  let itA := (getNat j "it").toOption.getD 0
   let srJ := ((j.getObjVal? "sr").toOption.bind fun a => (a.getArr?).toOption).getD #[]
   let srA : List Nat := srJ.toList.map fun x => (x.getNat?).toOption.getD 0
   let strOf : Nat → PM (List Nat) := fun x =>
@@ -288,6 +354,13 @@ def runP (j : Json) : Except String Json := do
       match srA with
       | [f, a, st, li, di, ss, ob] => pSaveReduce R fw f a st li di ss ob s0
       | _ => .error ⟨.named "Harness" "bad sr", [], []⟩ s0
+    | "save_tuple" => pSaveTuple C fw o s0
+    | "save_list" => pSaveList C fw o s0
+    | "save_dict" => pSaveDict C fw o s0
+    | "save_set" => pSaveSet C fw o 100 s0
+    | "save_frozenset" => pSaveFrozenset C fw o 100 s0
+    | "batch_appends" => pBatchAppends C fw itA o 100 s0
+    | "batch_setitems" => pBatchSetitems C fw itA o 100 s0
     | _ => pSaveFloat fw (floatOf o) s0
   let st : PS → List (String × Json) := fun s =>
     [("log", Json.arr (s.log.map fun (n, a) => Json.arr #[toJson n, bjN a]).toArray),

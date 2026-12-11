@@ -112,6 +112,44 @@ class SStr(str, metaclass=Meta):
     pass
 
 
+class RK:
+    """Object 54: a dict key whose repr is the scripted `repr`."""
+
+    def __init__(self, case):
+        self.case = case
+
+    def __repr__(self):
+        callback(self.case, "repr", [54])
+        return "rk"
+
+
+class It:
+    """Object 120: an iterator whose `__next__` runs the scripted `nx`, then yields the next
+    scripted object (`None`: raise StopIteration; it may yield again afterwards)."""
+
+    def __init__(self, case, seq):
+        self.case = case
+        self.seq = seq
+        self.i = 0
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        callback(self.case, "nx", [120])
+        if self.i >= len(self.seq):
+            raise StopIteration
+        v = self.seq[self.i]
+        self.i += 1
+        if v is None:
+            raise StopIteration
+        return self.case["obj"](v)
+
+
+CONT_OPS = ("save_tuple", "save_list", "save_dict", "save_set", "save_frozenset", "batch_appends",
+            "batch_setitems")
+
+
 class TS(tuple):
     """Objects 45, 52, 53: a tuple subclass whose iteration runs the scripted `next` before each
     item, so `cls, args, kwargs = args` runs user code and gets CPython's generic unpacking
@@ -206,9 +244,33 @@ def run_python(c):
     objs[53] = TS((objs[2], objs[3]))
     for k in (45, 52, 53):
         objs[k].case = case
+    objs[54] = RK(case)
+    objs[101] = (objs[2],)
+    objs[102] = (objs[2], objs[3], objs[4])
+    objs[103] = (objs[2], objs[3], objs[4], objs[5])
+    objs[110] = [objs[2], objs[3], objs[4]]
+    objs[111] = [objs[2]]
+    objs[112] = []
+    objs[113] = [objs[2], objs[3], objs[4], objs[5], objs[6]]
+    objs[134] = (objs[30], 200)
+    objs[135] = (objs[42], 201)
+    objs[136] = (objs[30], 200, 201)
+    objs[138] = [objs[134], objs[136]]
+    objs[139] = [objs[134], objs[135]]
+    objs[130] = {objs[30]: 200, objs[42]: 201}
+    objs[131] = {objs[54]: 200}
+    objs[132] = {}
+    objs[150] = objs[130].items()
+    objs[155] = objs[131].items()
+    objs[157] = objs[132].items()
+    objs[140] = {200, 201, 202}
+    objs[141] = frozenset({200, 201, 202})
+    objs[142] = set()
+    objs[143] = frozenset()
+    objs[120] = It(case, c.get("itseq", []))
     for k, v in FLOATS.items():
         objs[k] = v
-    types = {type(None): 70, float: 71, Meta: 51, str: 72, tuple: 73, int: 74, Red: 75, O: 50, SStr: 31, O2: 78, OC: 79, dict: 80}
+    types = {type(None): 70, float: 71, Meta: 51, str: 72, tuple: 73, int: 74, Red: 75, O: 50, SStr: 31, O2: 78, OC: 79, dict: 80, set: 160, frozenset: 161}
 
     def oid(x):
         if type(x) in (type, Meta) and x in types:
@@ -232,7 +294,10 @@ def run_python(c):
             callback(case, "pers", [oid(pid)])
 
         def save_reduce(self, *args, obj=None):
-            callback(case, "sr", [oid(a) for a in args] + [oid(obj)])
+            if c["op"] in ("save_set", "save_frozenset"):
+                callback(case, "sr", [oid(args[0])] + [oid(x) for x in args[1][0]] + [oid(obj)])
+            else:
+                callback(case, "sr", [oid(a) for a in args] + [oid(obj)])
 
         def _batch_appends(self, items, obj):
             callback(case, "ba", [oid(items), oid(obj)])
@@ -248,7 +313,8 @@ def run_python(c):
         P.persistent_id = lambda self, obj: objs[callback(case, "pid", [oid(obj)])]
     if c.get("hasro"):
         P.reducer_override = lambda self, obj: objs[callback(case, "ro", [oid(obj)])]
-    if c["op"] in ("dump", "save_pers", "dump_retry_in", "dump_retry_after", "save_reduce"):
+    P._BATCHSIZE = c.get("bs", 1000)
+    if c["op"] in ("dump", "save_pers", "dump_retry_in", "dump_retry_after", "save_reduce") + CONT_OPS:
         P.save = lambda self, obj, save_persistent_id=True: callback(
             case, "save", [oid(obj), 1 if save_persistent_id else 0])
     if c.get("inited", True):
@@ -309,6 +375,12 @@ def run_python(c):
         elif op == "save_reduce":
             sr = c["sr"]
             pickle._Pickler.save_reduce(p, *[objs[k] for k in sr[:6]], obj=objs[sr[6]])
+        elif op in ("save_tuple", "save_list", "save_dict", "save_set", "save_frozenset"):
+            getattr(pickle._Pickler, op)(p, objs[o])
+        elif op == "batch_appends":
+            pickle._Pickler._batch_appends(p, objs[c["it"]], objs[o])
+        elif op == "batch_setitems":
+            pickle._Pickler._batch_setitems(p, objs[c["it"]], objs[o])
         elif op == "commit_write_in":
             try:
                 p.framer.commit_frame(force=c["force"])
@@ -389,7 +461,7 @@ def cb(r, rets):
 def gen_case(r):
     op = r.choice(["write", "commit", "large", "end", "memoize", "clear_memoize", "dump", "save_pers",
                    "save", "save", "save", "save_float", "dump_retry_in", "dump_retry_after",
-                   "commit_write_in", "save_reduce", "save_reduce", "save_reduce"])
+                   "commit_write_in", "save_reduce", "save_reduce", "save_reduce"] + list(CONT_OPS) * 2)
     proto = r.choice([0, 1, 2, 3, 4, 5])
     frame = None
     if r.random() < 0.6:
@@ -419,6 +491,8 @@ def gen_case(r):
         "disp": cb(r, [0]),
         "str": cb(r, [30, 32]),
         "next": cb(r, [0]),
+        "nx": cb(r, [0]),
+        "repr": cb(r, [0]),
     }
     if op == "save_reduce":
         cbs["ga"] = cb(r, [7, 33, 34, 34, 35, 50])
@@ -435,12 +509,29 @@ def gen_case(r):
         o = r.choice([0, 2, 3, 4, 5, 6, 20, 21, 22, 23, 50])
     if op == "save_pers":
         o = r.choice([2, 3, 4, 5, 6, 30, 32])
+    itseq = []
+    it = 0
+    if op in CONT_OPS:
+        o = r.choice({"save_tuple": [46, 101, 102, 103], "save_list": [110, 111, 112, 113],
+                      "save_dict": [130, 131, 132], "save_set": [140, 142], "save_frozenset": [141, 143],
+                      "batch_appends": [110, 0], "batch_setitems": [130, 0]}[op])
+        if r.random() < 0.3 and o != 0:
+            memo.append([o, r.choice([0, 1, 7, 255, 256])])
+        if op == "batch_appends":
+            it = r.choice([110, 111, 112, 113, 103, 120, 120])
+            itseq = [r.choice([2, 3, 4, None]) for _ in range(r.randrange(7))]
+        if op == "batch_setitems":
+            it = r.choice([150, 155, 157, 138, 139, 120, 120])
+            itseq = [r.choice([134, 135, 136, None, 134]) for _ in range(r.randrange(6))]
+        if r.random() < 0.3:
+            cbs["save"] = cb(r, [0])
     inited = r.random() < 0.9 or op != "dump"
     return {"mod": "pickle", "fn": "pkl", "op": op, "proto": proto, "bin": proto >= 1 if r.random() < 0.9 else proto < 1,
             "fast": r.random() < 0.1, "inited": inited, "frame": frame,
             "memo": memo, "fw": fw, "cbs": cbs, "o": o, "spid": r.random() < 0.7,
             "haspid": r.random() < 0.4, "hasro": r.random() < 0.4, "hasdt": r.random() < 0.4,
             "force": r.random() < 0.5, "cls": "P" if inited else "NoInit",
+            "it": it, "itseq": itseq, "bs": r.choice([1000, 1000, 2, 1, 0, 3]),
             "sr": [r.choice([7, 9, 9, 9, 9, 50, 2, 42, 0]), r.choice([40, 40, 41, 46, 48, 48, 2, 42, 43, 45, 52, 52, 53]),
                    r.choice([0, 0, 20, 3]), r.choice([0, 0, 40]), r.choice([0, 0, 49]), r.choice([0, 0, 7]),
                    r.choice([0, 3, 3, 3, 4])],
