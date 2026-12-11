@@ -6,15 +6,19 @@ Usage: python3 difftest/pickle_pkl_diff.py [--cases N] [--seed S]
 Each case builds a `pickle._Pickler` subclass on a scripted file, sets its frame, memo,
 `proto`, `bin` and `fast`, then runs one of `_Framer.write`, `commit_frame`,
 `write_large_bytes`, `end_framing`, `memoize` (alone or after `clear_memo`), `dump`,
-`save_pers`, `save` and `save_float`. The file's `write` logs its argument, may re-enter the
-pickler on its first call (`clear_memo()`, `fast = 1`, `proto = 4`, `framer.write(b'Z')`,
-`framer.commit_frame(force=True)`, `framer.start_framing()`) and may raise at a given call.
+`save_pers`, `save` and `save_float`; or a `dump` (or `commit_frame`) whose file raises,
+retried inside the `except` block (`dump` again, or `framer.write(d)`: the export of the frame
+is still held by the exception) or after it (the exception freed). The file's `write` logs its
+argument, may re-enter the pickler on its first call (`clear_memo()`, `fast = 1`, `proto = 4`,
+`framer.write(b'Z')`, `framer.commit_frame(force=True)`, `framer.start_framing()`,
+`self.reducer_override = R2`, `objs[2].__class__ = O2`, `P.dispatch[O] = D`, `self.memo = {}`)
+and may raise at a given call.
 `persistent_id`, `save_pers`, `reducer_override`, `dispatch_table.get`, `__reduce_ex__`,
 `__reduce__` and `__class__` lookups, the reduction calls, `str(pid)`, `save`,
 `save_reduce` and `save_global` are scripted callbacks that log, may re-enter the same way on
 their first call, and return an object or raise. The answer is the result or exception (with
 `__notes__`), the log, the frame (bytes, and whether it is the first `BytesIO`), the memo,
-`proto` and `fast`.
+`proto` and `fast`, whether `self.memo` is still the first `dict`, and that `dict`'s contents.
 """
 
 import io
@@ -82,6 +86,10 @@ class O(metaclass=Meta):
         return case["obj"](callback(case, "str", [object.__getattribute__(self, "n")]))
 
 
+class O2(O):
+    """The class user code may assign to object 2."""
+
+
 class Red:
     """Object 7: calling it is the scripted `call`."""
 
@@ -124,6 +132,14 @@ def reenter(case, pre):
         p.framer.commit_frame(force=True)
     elif pre == "start":
         p.framer.start_framing()
+    elif pre == "setro":
+        p.reducer_override = lambda obj: case["obj"](callback(case, "ro2", [case["oid"](obj)]))
+    elif pre == "setcls":
+        object.__setattr__(case["objs"][2], "__class__", O2)
+    elif pre == "setdisp":
+        case["P"].dispatch[O] = lambda self, obj: callback(case, "disp", [case["oid"](obj)])
+    elif pre == "rebindmemo":
+        p.memo = {}
 
 
 class File:
@@ -165,7 +181,7 @@ def run_python(c):
     objs[44] = (objs[2], objs[3], objs[4], objs[5], objs[6], objs[2])
     for k, v in FLOATS.items():
         objs[k] = v
-    types = {type(None): 70, float: 71, Meta: 51, str: 72, tuple: 73, int: 74, Red: 75, O: 50, SStr: 31}
+    types = {type(None): 70, float: 71, Meta: 51, str: 72, tuple: 73, int: 74, Red: 75, O: 50, SStr: 31, O2: 78}
 
     def oid(x):
         if type(x) in (type, Meta) and x in types:
@@ -178,6 +194,7 @@ def run_python(c):
         return 77
 
     case["obj"] = lambda n: objs[n]
+    case["objs"] = objs
     case["oid"] = oid
     f = File(case)
 
@@ -193,11 +210,12 @@ def run_python(c):
         def save_global(self, obj, name=None):
             callback(case, "sg", [oid(obj)] + ([] if name is None else [oid(name)]))
 
+    case["P"] = P
     if c.get("haspid"):
         P.persistent_id = lambda self, obj: objs[callback(case, "pid", [oid(obj)])]
     if c.get("hasro"):
         P.reducer_override = lambda self, obj: objs[callback(case, "ro", [oid(obj)])]
-    if c["op"] in ("dump", "save_pers"):
+    if c["op"] in ("dump", "save_pers", "dump_retry_in", "dump_retry_after"):
         P.save = lambda self, obj, save_persistent_id=True: callback(
             case, "save", [oid(obj), 1 if save_persistent_id else 0])
     if c.get("inited", True):
@@ -225,7 +243,9 @@ def run_python(c):
         p.framer.current_frame = None
     for k, idx in c["memo"]:
         p.memo[id(objs[k])] = idx, objs[k]
+    memo0 = p.memo
     op, o = c["op"], c.get("o", 0)
+    r2 = None
     try:
         if op == "write":
             p.framer.write(bytes(c["d"]))
@@ -242,6 +262,23 @@ def run_python(c):
             p.memoize(objs[o])
         elif op == "dump":
             p.dump(objs[o])
+        elif op == "dump_retry_in":
+            try:
+                p.dump(objs[o])
+            except Exception:
+                r2 = attempt(lambda: p.dump(objs[o]))
+                raise
+        elif op == "dump_retry_after":
+            res1 = attempt(lambda: p.dump(objs[o]))
+            if "exc" in res1:
+                r2 = attempt(lambda: p.dump(objs[o]))
+                raise Replay(res1)
+        elif op == "commit_write_in":
+            try:
+                p.framer.commit_frame(force=c["force"])
+            except Exception:
+                r2 = attempt(lambda: p.framer.write(bytes(c["d"])))
+                raise
         elif op == "save_pers":
             pickle._Pickler.save_pers(p, objs[o])
         elif op == "save":
@@ -249,10 +286,10 @@ def run_python(c):
         else:
             p.save_float(objs[o])
         res = {"ok": None}
+    except Replay as e:
+        res = e.args[0]
     except Exception as e:
-        res = {"exc": type(e).__name__, "msg": str(e), "notes": list(getattr(e, "__notes__", []))}
-        if type(e) is UnicodeEncodeError:
-            res["msg"] = e.reason
+        res = excd(e)
     cf = p.framer.current_frame
     inv = {id(v): k for k, v in objs.items()}
     return {"ok": {
@@ -260,9 +297,32 @@ def run_python(c):
         "log": [[n, bj(a)] for n, a in case["log"]],
         "frame": None if cf is None else [bj(cf.getvalue()), cf is first],
         "memo": [[inv.get(k, 77), v[0]] for k, v in p.memo.items()],
+        "memoSame": p.memo is memo0,
+        "memo0": [[inv.get(k, 77), v[0]] for k, v in memo0.items()],
+        "r2": r2,
         "proto": p.proto,
         "fast": bool(p.fast),
     }}
+
+
+class Replay(Exception):
+    """Carries an already recorded outcome out of the try block."""
+
+
+def excd(e):
+    d = {"exc": type(e).__name__, "msg": str(e), "notes": list(getattr(e, "__notes__", []))}
+    if type(e) is UnicodeEncodeError:
+        d["msg"] = e.reason
+    return d
+
+
+def attempt(f):
+    """Run f; its exception is recorded and freed on return."""
+    try:
+        f()
+        return {"ok": None}
+    except Exception as e:
+        return excd(e)
 
 
 def bj(b):
@@ -272,7 +332,8 @@ def bj(b):
     return ["big", len(b), sum(b) % 2147483648, b[:16]]
 
 
-PRES = ["none", "none", "none", "clear", "fast", "proto4", "fwrite", "commit", "start"]
+PRES = ["none", "none", "none", "clear", "fast", "proto4", "fwrite", "commit", "start", "setro",
+        "setcls", "setdisp", "rebindmemo"]
 EXCS = [("KeyError", "k"), ("OSError", "io"), ("AttributeError", "ae"), ("MyAttr", "ma"),
         ("UnicodeEncodeError", "ue"), ("MyUEE", "mu")]
 
@@ -290,7 +351,8 @@ def cb(r, rets):
 
 def gen_case(r):
     op = r.choice(["write", "commit", "large", "end", "memoize", "clear_memoize", "dump", "save_pers",
-                   "save", "save", "save", "save_float"])
+                   "save", "save", "save", "save_float", "dump_retry_in", "dump_retry_after",
+                   "commit_write_in"])
     proto = r.choice([0, 1, 2, 3, 4, 5])
     frame = None
     if r.random() < 0.6:
@@ -300,8 +362,8 @@ def gen_case(r):
     for k in r.sample([2, 3, 4, 5, 6], r.randrange(4)):
         memo.append([k, r.choice([0, 1, 2, 3, 255, 256, 2**32 - 1, 2**32])])
     fw = {"pre": r.choice(PRES)}
-    if r.random() < 0.2:
-        fw["raise"] = r.randrange(3)
+    if r.random() < (0.85 if op in ("dump_retry_in", "dump_retry_after", "commit_write_in") else 0.2):
+        fw["raise"] = r.randrange(4)
         e = r.choice(EXCS)
         fw["exc"], fw["msg"] = e
     objrets = [0, 0, 2, 3, 7, 30, 32, 40, 41, 42, 43, 44, 1]
@@ -316,6 +378,8 @@ def gen_case(r):
         "sr": cb(r, [0]),
         "sg": cb(r, [0]),
         "save": cb(r, [0]),
+        "ro2": cb(r, [1, 1, 40, 30]),
+        "disp": cb(r, [0]),
         "str": cb(r, [30, 32]),
     }
     if r.random() < 0.5:

@@ -1,0 +1,58 @@
+id: pickle-py-save-reads-hooks-per-save
+title: "pickle: the Python pickler looks up reducer_override (and persistent_id) on every save, _pickle once per dump"
+priority: P4
+kind: twin-mismatch
+module: pickle
+files: [Lib/pickle.py, Modules/_pickle.c]
+functions: [_Pickler.save]
+summary: |
+  `_Pickler.save` calls `self.persistent_id(obj)` (Lib/pickle.py:567) and
+  `getattr(self, "reducer_override", _NoValue)` (:579) on every object, so a hook that user code
+  sets, replaces or deletes during a dump takes effect at once, in the same save. The C
+  pickler looks both up once when `dump()` starts (Modules/_pickle.c:4875-4893), keeps them in
+  `self->persistent_id` and `self->reducer_override` for the whole dump (:4716-4721) and clears
+  them at the end (:4924-4925). A `persistent_id` that sets `self.reducer_override` when it sees
+  some object therefore gets that override called for the rest of the dump in Python and never
+  in C.
+likelihood: |
+  Needs a hook rebound in the middle of a dump; very rare. Output bytes differ only when the
+  new hook changes a reduction.
+maybe_intended: |
+  Likely: the C caching is an optimization (and its cleanup was added for gh-83673's reference
+  cycle). Recorded as a twin difference only.
+promised_by: |
+  Twin consistency of pickle.py and _pickle.
+cause: |
+  Lib/pickle.py:567, :579 (per-save lookups) vs Modules/_pickle.c:4875-4893 (per-dump cache).
+possible_fix: |
+  Document that hooks are read when dump() starts, or cache them in _Pickler.dump.
+reproducer: |
+  import io, pickle
+  class Y: pass
+  def run(P):
+      calls = []
+      class Q(P):
+          def persistent_id(self, obj):
+              if isinstance(obj, Y) and not hasattr(self, 'reducer_override'):
+                  self.reducer_override = lambda o: (calls.append(type(o).__name__), NotImplemented)[1]
+              return None
+      Q(io.BytesIO(), 2).dump([Y(), 1])
+      return calls
+  py, c = run(pickle._Pickler), run(pickle.Pickler)
+  print('Python:', py)
+  print('C:', c)
+  if py and not c:
+      print('REPRODUCED pickle-py-save-reads-hooks-per-save')
+expected: |
+  The same reducer_override calls from both picklers.
+observed: |
+  python3 3.15.2: REPRODUCED (Python: ['Y', 'type', 'tuple', 'int']; C: []).
+  main (vendor/cpython-main/python.exe, 3.16.0a2+dev): REPRODUCED, same output.
+duplicates:
+  issues: ["gh-83673 (closed): reference cycle from the C pickler's cached persistent_id/reducer_override; about the cycle, not the twin difference"]
+  queries: ["pickle reducer_override cached dump", "pickle persistent_id cached Pickler dump C Python",
+            "pickle reducer_override", "pickle persistent_id"]
+  bugforge: "no pickle entries in vendor/bugforge-results/README.md"
+lean:
+  property: PyLean.Pickle.P.SaveRoReadOncePerDump
+  theorem: PyLean.Pickle.P.saveRoReadOncePerDump_refuted

@@ -36,25 +36,40 @@ def FramerWriteSpec : Prop :=
   (∀ (fw : FileW) (d : Bytes) (s : PS), fWrite fw d s =
     match s.frame with
     | some (i, f) =>
-      if i ∈ s.exp then .error ⟨bufferErr, []⟩ s else .ok () { s with frame := some (i, f ++ d) }
+      if i ∈ s.exp then .error ⟨bufferErr, [], []⟩ s else .ok () { s with frame := some (i, f ++ d) }
     | none => fw d s) ∧
   (fWrite logFw [1, 2] { frame := none } = .ok () { log := [("w", [1, 2])] }) ∧
   (fWrite logFw [1, 2] { frame := some (3, [7]) } = .ok () { frame := some (3, [7, 1, 2]) }) ∧
   (fWrite logFw [1, 2] { frame := some (3, [7]), exp := [3] } =
-    .error ⟨bufferErr, []⟩ { frame := some (3, [7]), exp := [3] })
+    .error ⟨bufferErr, [], []⟩ { frame := some (3, [7]), exp := [3] })
 
 theorem framerWriteSpec_proven : FramerWriteSpec := ⟨fun _ _ _ => rfl, rfl, rfl, rfl⟩
+
+/-- A file whose `write` logs the bytes, then raises `OSError('io')`. -/
+def failFw : FileW := fun d s => .error ⟨.named "OSError" "io", [], []⟩ { s with log := s.log ++ [("w", d.map UInt8.toNat)] }
+
+/-- What a forced commit of a 6-byte frame leaves when the header's write raises: the
+exception, holding the export of frame `0`, and the state. -/
+def oserr6 : PErr × PS :=
+  (⟨.named "OSError" "io", [], [0]⟩,
+   { frame := some (0, [1, 2, 3, 4, 5, 6]), fid := 1, exp := [0], log := [("w", [0x95, 6, 0, 0, 0, 0, 0, 0, 0])] })
 
 /-- **`_Framer.commit_frame(force)`** (`Lib/pickle.py:214-236`), for every file `write` (any
 action: raising, re-entering) and state: without a frame nothing happens; a frame shorter
 than 64 KiB without `force` stays; otherwise the frame is exported while the two writes run
 (so a re-entrant `framer.write` into it raises `BufferError`), the file gets `FRAME` with the
 length as 8 little-endian bytes in one call when the frame has 4 bytes or more, then the
-frame's bytes in a second call (a shorter frame is written bare); an exception from either
-write propagates with the export released and the frame kept; after both, the export is
-released and a new empty `BytesIO` is the frame. Pinned: a 6-byte frame forced out writes
-`b'\x95\x06\0\0\0\0\0\0\0'` then the 6 bytes; a 3-byte one only its bytes; unforced, nothing;
-a file whose `write` writes back through the framer gets `BufferError` with the frame kept. -/
+frame's bytes in a second call (a shorter frame is written bare); after both, the export is
+released and a new empty `BytesIO` is the frame. An exception from either write propagates
+with the frame kept and the export still held, by the exception (`data` lives in
+`commit_frame`'s frame, which the traceback keeps): while it is handled, writing into the
+frame raises `BufferError` (a retried `dump()` inside the `except` block does), and once it
+is freed (`dropErr`) the export is released; a forced commit of the kept frame still works
+(a second export). Pinned: a 6-byte frame forced out writes `b'\x95\x06\0\0\0\0\0\0\0'`
+then the 6 bytes; a 3-byte one only its bytes; unforced, nothing; a file whose `write`
+writes back through the framer gets `BufferError`; a header write raising `OSError` keeps
+the frame exported: a write into it raises `BufferError` until the exception is freed, and
+appends after. -/
 def CommitFrameSpec : Prop :=
   (∀ (fw : FileW) (force : Bool) (s : PS), fCommit fw force s =
     match s.frame with
@@ -65,10 +80,10 @@ def CommitFrameSpec : Prop :=
         let r1 : EStateM.Result PErr PS Unit :=
           if f.length ≥ 4 then fw (frameHdr f.length) s1 else .ok () s1
         match r1 with
-        | .error e s2 => .error e { s2 with exp := s2.exp.erase i }
+        | .error e s2 => .error { e with held := i :: e.held } s2
         | .ok _ s2 =>
           match fw f s2 with
-          | .error e s3 => .error e { s3 with exp := s3.exp.erase i }
+          | .error e s3 => .error { e with held := i :: e.held } s3
           | .ok _ s3 => .ok () { s3 with exp := s3.exp.erase i, frame := some (s3.fid, []), fid := s3.fid + 1 }
       else .ok () s) ∧
   (∀ n : Nat, frameHdr n = 0x95 :: leBytes n 8 ∧ (frameHdr n).length = 9) ∧
@@ -79,10 +94,17 @@ def CommitFrameSpec : Prop :=
   (fCommit logFw false { frame := some (0, [1, 2, 3, 4, 5, 6]), fid := 1 } =
     .ok () { frame := some (0, [1, 2, 3, 4, 5, 6]), fid := 1 }) ∧
   (fCommit reFw true { frame := some (0, [1, 2, 3, 4, 5, 6]), fid := 1 } =
-    .error ⟨bufferErr, []⟩ { frame := some (0, [1, 2, 3, 4, 5, 6]), fid := 1, log := [("w", [0x95, 6, 0, 0, 0, 0, 0, 0, 0])] })
+    .error ⟨bufferErr, [], [0]⟩ { frame := some (0, [1, 2, 3, 4, 5, 6]), fid := 1, exp := [0], log := [("w", [0x95, 6, 0, 0, 0, 0, 0, 0, 0])] }) ∧
+  (fCommit failFw true { frame := some (0, [1, 2, 3, 4, 5, 6]), fid := 1 } = .error oserr6.1 oserr6.2) ∧
+  (fWrite logFw [7] oserr6.2 = .error ⟨bufferErr, [], []⟩ oserr6.2) ∧
+  (fWrite logFw [7] (dropErr oserr6.1 oserr6.2) =
+    .ok () { frame := some (0, [1, 2, 3, 4, 5, 6, 7]), fid := 1, log := [("w", [0x95, 6, 0, 0, 0, 0, 0, 0, 0])] }) ∧
+  (fCommit logFw true oserr6.2 =
+    .ok () { frame := some (1, []), fid := 2, exp := [0],
+             log := [("w", [0x95, 6, 0, 0, 0, 0, 0, 0, 0]), ("w", [0x95, 6, 0, 0, 0, 0, 0, 0, 0]), ("w", [1, 2, 3, 4, 5, 6])] })
 
 theorem commitFrameSpec_proven : CommitFrameSpec := by
-  refine ⟨?_, fun n => ⟨rfl, by simp [frameHdr, leBytes_length]⟩, rfl, rfl, rfl, rfl⟩
+  refine ⟨?_, fun n => ⟨rfl, by simp [frameHdr, leBytes_length]⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   intro fw force s
   rfl
 
@@ -107,8 +129,8 @@ theorem writeLargeSpec_proven : WriteLargeSpec := ⟨fun _ _ _ _ => rfl, rfl⟩
 
 /-! ## Memo -/
 
-/-- **`_Pickler.memoize(obj)`** (`Lib/pickle.py:518-538`) with **`_Pickler.clear_memo()`**
-(:493-501), for every file `write` (any action: raising, re-entering) and state: with
+/-- **`_Pickler.memoize(obj)`** (`Lib/pickle.py:518-538`), pinned after `_Pickler.clear_memo()`
+for every file `write` (any action: raising, re-entering) and state: with
 `self.fast` set nothing happens; an object already in the memo fails the `assert`
 (`AssertionError()`); else `idx = len(self.memo)`, `self.put(idx)` (`MEMOIZE` from protocol
 4, else `BINPUT`/`LONG_BINPUT` with `self.bin`, `struct.error` from 2**32, else `PUT`, the
@@ -120,14 +142,13 @@ the memo leaves only the new entry; an object in the memo fails the `assert`. -/
 def MemoizeSpec : Prop :=
   (∀ (fw : FileW) (o : Nat) (s : PS), pMemoize fw o s =
     if s.fast then .ok () s
-    else if (s.memo.lookup o).isSome then .error ⟨.assertionError "", []⟩ s
+    else if (s.memo.lookup o).isSome then .error ⟨.assertionError "", [], []⟩ s
     else match pPut s s.memo.length with
-      | .error e => .error ⟨e, []⟩ s
+      | .error e => .error ⟨e, [], []⟩ s
       | .ok d =>
         match fWrite fw d s with
         | .error e s1 => .error e s1
         | .ok _ s1 => .ok () { s1 with memo := memoStore o s.memo.length s1.memo }) ∧
-  (∀ s : PS, pClearMemo s = .ok () { s with memo := [] }) ∧
   (pMemoize logFw 9 { memo := [(1, 0), (2, 1), (3, 2)] } =
     .ok () { memo := [(1, 0), (2, 1), (3, 2), (9, 3)], log := [("w", [0x70, 0x33, 0x0a])] }) ∧
   (pMemoize logFw 9 { memo := [(1, 0), (2, 1), (3, 2)], proto := 1, bin := true } =
@@ -139,11 +160,11 @@ def MemoizeSpec : Prop :=
     .ok () { memo := [(9, 0)], proto := 1, bin := true, log := [("w", [0x71, 0])] }) ∧
   (pMemoize clrFw 9 { memo := [(1, 0), (2, 1)], proto := 1, bin := true } =
     .ok () { memo := [(9, 2)], proto := 1, bin := true, log := [("w", [0x71, 2])] }) ∧
-  (pMemoize logFw 2 { memo := [(1, 0), (2, 1)] } = .error ⟨.assertionError "", []⟩ { memo := [(1, 0), (2, 1)] }) ∧
+  (pMemoize logFw 2 { memo := [(1, 0), (2, 1)] } = .error ⟨.assertionError "", [], []⟩ { memo := [(1, 0), (2, 1)] }) ∧
   (pMemoize logFw 9 { memo := [(1, 0)], fast := true } = .ok () { memo := [(1, 0)], fast := true })
 
 theorem memoizeSpec_proven : MemoizeSpec := by
-  refine ⟨fun _ _ _ => rfl, fun _ => rfl, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  refine ⟨fun _ _ _ => rfl, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   simp [pMemoize, pPut, fWrite, logFw, memoStore, decDigits, oPUT, nl]
 
 /-! ## `dump` -/
@@ -163,13 +184,13 @@ non-empty frame and leaves an empty one in place. Each exception propagates. Pin
 (under 4 bytes), the result `pickle._dumps(None, 4)` gives. -/
 def DumpSpec : Prop :=
   (∀ (fw : FileW) (cls : String) (sv : Nat → Bool → PM Unit) (o : Nat) (s : PS), pDump fw cls sv o s =
-    if ¬ s.inited then .error ⟨picklingError s!"Pickler.__init__() was not called by {cls}.__init__()", []⟩ s
+    if ¬ s.inited then .error ⟨picklingError s!"Pickler.__init__() was not called by {cls}.__init__()", [], []⟩ s
     else
       let r1 : EStateM.Result PErr PS Unit :=
         if s.proto ≥ 2 then
           match packB s.proto with
           | .ok b => fWrite fw (oPROTO :: b) s
-          | .error e => .error ⟨e, []⟩ s
+          | .error e => .error ⟨e, [], []⟩ s
         else .ok () s
       match r1 with
       | .error e s1 => .error e s1
@@ -203,7 +224,7 @@ def DumpSpec : Prop :=
   (pDump logFw "P" (saveNone logFw) 0 { proto := 4, bin := true } =
     .ok () { proto := 4, bin := true, fid := 2, log := [("w", [0x80, 4]), ("w", [0x4e, 0x2e])] }) ∧
   (pDump logFw "P" (saveNone logFw) 0 { inited := false } =
-    .error ⟨picklingError "Pickler.__init__() was not called by P.__init__()", []⟩ { inited := false })
+    .error ⟨picklingError "Pickler.__init__() was not called by P.__init__()", [], []⟩ { inited := false })
 
 theorem dumpSpec_proven : DumpSpec :=
   ⟨fun _ _ _ _ _ => rfl, fun _ _ => rfl, fun _ => rfl,
@@ -232,20 +253,109 @@ def SavePersSpec : Prop :=
         | .error e s1 => .error e s1
         | .ok t s1 =>
           if t.all (· < 128) then fWrite fw (oPERSID :: t.map Nat.toUInt8 ++ [nl]) s1
-          else .error ⟨asciiUEE, []⟩ s1
+          else .error ⟨asciiUEE, [], []⟩ s1
       match r with
       | .ok _ s1 => .ok () s1
       | .error e s1 =>
         if (e.exc.className == "UnicodeEncodeError" || sub e.exc) = true then
-          .error ⟨picklingError "persistent IDs in protocol 0 must be ASCII strings", []⟩ s1
+          .error ⟨picklingError "persistent IDs in protocol 0 must be ASCII strings", [], e.held⟩ s1
         else .error e s1) ∧
   (pSavePers logFw (saveNone logFw) (fun _ s => .ok [97, 98] s) (fun _ => false) 5 {} =
     .ok () { log := [("w", [0x50, 97, 98, 0x0a])] }) ∧
   (pSavePers logFw (saveNone logFw) (fun _ s => .ok [0xe9] s) (fun _ => false) 5 {} =
-    .error ⟨picklingError "persistent IDs in protocol 0 must be ASCII strings", []⟩ {}) ∧
+    .error ⟨picklingError "persistent IDs in protocol 0 must be ASCII strings", [], []⟩ {}) ∧
   (pSavePers logFw (saveNone logFw) (fun _ s => .ok [97] s) (fun _ => false) 5 { bin := true } =
     .ok () { bin := true, log := [("w", [0x4e]), ("w", [0x51])] })
 
 theorem savePersSpec_proven : SavePersSpec := ⟨fun _ _ _ _ _ _ => rfl, rfl, rfl, rfl⟩
+
+/-! ## `dump` retried after a raising file write -/
+
+/-- A file whose `write` logs the bytes and raises `OSError('io')` on its call number `k`
+(counting from 0). -/
+def failAtFw (k : Nat) : FileW := fun d s =>
+  let s' := { s with log := s.log ++ [("w", d.map UInt8.toNat)] }
+  if (s.log.filter (·.1 == "w")).length = k then .error ⟨.named "OSError" "io", [], []⟩ s' else .ok () s'
+
+/-- The bytes handed to the file between two states (the file writes logged after `s1`). -/
+def writtenAfter (s1 s2 : PS) : List Nat :=
+  ((s2.log.drop s1.log.length).filter (·.1 == "w")).flatMap (·.2)
+
+/-- The state `dump(None)` at protocol 4 leaves when the file's second write (the frame `N.`)
+raises: the frame kept, exported by the exception. -/
+def failedDump : PErr × PS :=
+  (⟨.named "OSError" "io", [], [0]⟩,
+   { frame := some (0, [0x4e, 0x2e]), fid := 1, exp := [0], proto := 4, bin := true,
+     log := [("w", [0x80, 4]), ("w", [0x4e, 0x2e])] })
+
+/-- **`_Pickler.dump(obj)` retried** (`Lib/pickle.py:503-516`, `:209-236`) after a dump whose
+file `write` raised inside `end_framing()`: the old frame stays `self.framer.current_frame`,
+exported while that exception lives. Pinned: `dump(None)` at protocol 4 on a file whose second
+write raises `OSError` leaves `failedDump`; retried inside the `except` block, the `PROTO`
+write into the exported frame raises `BufferError` with nothing written; retried after the
+exception is freed, `PROTO` goes into the old frame, which `start_framing()` then drops, so
+the file gets only `N.` (no `PROTO`). -/
+def DumpRetrySpec : Prop :=
+  (pDump (failAtFw 1) "P" (saveNone (failAtFw 1)) 0 { proto := 4, bin := true } = .error failedDump.1 failedDump.2) ∧
+  (pDump (failAtFw 1) "P" (saveNone (failAtFw 1)) 0 failedDump.2 = .error ⟨bufferErr, [], []⟩ failedDump.2) ∧
+  (pDump (failAtFw 1) "P" (saveNone (failAtFw 1)) 0 (dropErr failedDump.1 failedDump.2) =
+    .ok () { frame := none, fid := 3, proto := 4, bin := true,
+             log := [("w", [0x80, 4]), ("w", [0x4e, 0x2e]), ("w", [0x4e, 0x2e])] })
+
+theorem dumpRetrySpec_proven : DumpRetrySpec := ⟨rfl, rfl, rfl⟩
+
+/-- `_pickle.Pickler.dump` starts every call with an empty output buffer
+(`Modules/_pickle.c:4978`, `_Pickler_ClearBuffer`), writes `PROTO` first (:4896-4903) and hands
+the file the whole pickle at the end (:4981), so a dump retried after one whose file write
+raised writes `PROTO` and the protocol first. The statement, for the Python pickler: on a
+logging file that raises at its call `k`, from a fresh state at protocol 2 to 5, when `dump`
+raises and its exception is freed, a second `dump` that succeeds hands the file `PROTO`
+and the protocol first. Refuted by `DumpRetrySpec`'s run: the Python retry writes `N.` only. -/
+def DumpRetryWritesProto : Prop :=
+  ∀ (k p : Nat) (e : PErr) (s1 s2 : PS), 2 ≤ p → p ≤ 5 →
+    pDump (failAtFw k) "P" (saveNone (failAtFw k)) 0 { proto := p, bin := true } = .error e s1 →
+    pDump (failAtFw k) "P" (saveNone (failAtFw k)) 0 (dropErr e s1) = .ok () s2 →
+    (writtenAfter s1 s2).take 2 = [0x80, p]
+
+theorem dumpRetryWritesProto_refuted : ¬ DumpRetryWritesProto := by
+  intro h
+  have h1 := h 1 4 failedDump.1 failedDump.2 _ (by decide) (by decide)
+    dumpRetrySpec_proven.1 dumpRetrySpec_proven.2.2
+  revert h1
+  decide
+
+/-! ## `clear_memo` -/
+
+/-- **`_Pickler.clear_memo()`** (`Lib/pickle.py:493-501`), for every state: `self.memo.clear()`
+empties the `dict` `self.memo` refers to in place, so `self.memo` is the same object and every
+reference to it sees it empty, while every other `dict` and the rest of the pickler are
+unchanged; and so, for every file `write`, environment and object, a `save(obj)` right after it
+with no frame to commit and no persistent id finds no memo entry and pickles the object anew
+(`pSaveFresh`), never writing a `GET`. Pinned: with `self.memo` rebound by user code to `dict`
+5, `clear_memo()` empties `dict` 5 and leaves the first one (id 0) as it was. -/
+def ClearMemoSpec : Prop :=
+  (∀ s : PS, ∃ s', pClearMemo s = .ok () s' ∧ s'.memoId = s.memoId ∧ dictOf s' s.memoId = [] ∧
+    (∀ d, d ≠ s.memoId → dictOf s' d = dictOf s d) ∧
+    s'.frame = s.frame ∧ s'.fid = s.fid ∧ s'.exp = s.exp ∧ s'.proto = s.proto ∧ s'.bin = s.bin ∧
+    s'.fast = s.fast ∧ s'.inited = s.inited ∧ s'.user = s.user ∧ s'.log = s.log) ∧
+  (∀ (fw : FileW) (E : SEnv) (o : Nat) (s : PS), s.frame = none →
+    (pClearMemo >>= fun _ => pSave fw E o false) s = pSaveFresh E o (dictClear s.memoId s)) ∧
+  (pClearMemo { memo := [(2, 0)], memoId := 5, dicts := [(0, [(3, 0), (4, 1)])] } =
+    .ok () { memo := [], memoId := 5, dicts := [(0, [(3, 0), (4, 1)])] })
+
+theorem clearMemoSpec_proven : ClearMemoSpec := by
+  refine ⟨?_, ?_, rfl⟩
+  · intro s
+    refine ⟨dictClear s.memoId s, rfl, ?_, ?_, ?_⟩
+    · simp [dictClear]
+    · simp [dictClear, dictOf]
+    · refine ⟨?_, ?_⟩
+      · intro d hd
+        simp [dictClear, dictOf, hd]
+      · simp [dictClear]
+  · intro fw E o s hf
+    show pSave fw E o false (dictClear s.memoId s) = _
+    simp [pSave, fCommit, dictClear, hf, noneId, pSaveFresh]
+
 
 end PyLean.Pickle.P

@@ -1,0 +1,85 @@
+id: pickle-py-dump-retry-stale-frame
+title: "pickle.py: after a dump whose file write raised, the next dump on the same pickler loses its PROTO (or raises BufferError inside the except block)"
+priority: P4
+kind: twin-mismatch
+module: pickle
+files: [Lib/pickle.py, Modules/_pickle.c]
+functions: [_Pickler.dump, _Framer.end_framing, _Framer.commit_frame]
+summary: |
+  At protocol 4 and up, `_Pickler.dump` ends with `self.framer.end_framing()`, which calls
+  `commit_frame(force=True)` and only then sets `current_frame = None` (Lib/pickle.py:209-212).
+  When the file's `write` raises inside `commit_frame` (:226 or :231), `current_frame` keeps the
+  old `BytesIO`, and `data = f.getbuffer()` (:218) stays exported as long as the exception's
+  traceback holds `commit_frame`'s frame. A second `dump()` on the same pickler then writes
+  `PROTO` through `self.write` into that stale frame (:512): inside the `except` block it raises
+  `BufferError: Existing exports of data: object cannot be re-sized`; after it, the `PROTO`
+  bytes land in the stale frame, which `start_framing()` (:514) replaces, so the file receives
+  a pickle with no `PROTO` opcode. The C pickler clears its output buffer at every dump
+  (Modules/_pickle.c:4978, `_Pickler_ClearBuffer`) and hands the file the whole pickle at the
+  end (:4981), so the same retry writes `b'\x80\x04N.'` in both places.
+likelihood: |
+  Needs a pickler reused after a dump whose file write raised (a full disk, a closed socket
+  that later recovers, a retrying wrapper). The pickle written without PROTO still loads, so
+  the visible effect is the BufferError inside an except block, or a stream that differs from
+  the C pickler's. Rare.
+maybe_intended: |
+  Possibly: reusing a pickler after an I/O error is not documented to work. But nothing in
+  dump() says the pickler is left unusable, and the C twin recovers.
+promised_by: |
+  Twin consistency of pickle.py and _pickle; Pickler.dump's docstring ("Write a pickled
+  representation of obj to the open file"), which a stream without PROTO at protocol 4 is
+  arguably still, so the main evidence is the twin difference.
+cause: |
+  Lib/pickle.py:209-212: `end_framing` resets `current_frame` only after `commit_frame`
+  returns; Lib/pickle.py:503-516: `dump` does not reset the framer before writing PROTO.
+possible_fix: |
+  In `end_framing`, clear `current_frame` in a `finally` (or before writing), and in
+  `commit_frame` release `data` in a `finally` (`with f.getbuffer() as data:`).
+reproducer: |
+  import pickle
+  class F:
+      def __init__(self, k): self.n = 0; self.k = k; self.log = []
+      def write(self, d):
+          self.n += 1
+          if self.n == self.k:
+              raise OSError('boom')
+          self.log.append(bytes(d))
+  def run(P, k):
+      f = F(k); p = P(f, 4); inside = after = None
+      try:
+          p.dump(None)
+      except OSError:
+          try:
+              p.dump(None); inside = 'ok'
+          except Exception as e:
+              inside = type(e).__name__
+      f2 = F(k); p2 = P(f2, 4)
+      try:
+          p2.dump(None)
+      except OSError:
+          pass
+      start = len(f2.log)
+      p2.dump(None)
+      after = b''.join(f2.log[start:])
+      return inside, after
+  # the file fails on the call that writes the frame: the second for pickle.py (after
+  # PROTO), the first and only one for _pickle
+  py, c = run(pickle._Pickler, 2), run(pickle.Pickler, 1)
+  print('Python:', py)
+  print('C:', c)
+  if py == ('BufferError', b'N.') and c[0] == 'ok' and c[1].startswith(b'\x80\x04'):
+      print('REPRODUCED pickle-py-dump-retry-stale-frame')
+expected: |
+  Both picklers: the retry inside the except block succeeds and every retry writes
+  b'\x80\x04N.'.
+observed: |
+  python3 3.15.2: REPRODUCED (Python: ('BufferError', b'N.'); C: ('ok', b'\x80\x04N.')).
+  main (vendor/cpython-main/python.exe, 3.16.0a2+dev): REPRODUCED, same output.
+duplicates:
+  issues: []
+  queries: ["pickle BufferError Existing exports framer", "pickle _Pickler dump retry exception frame",
+            "pickle commit_frame getbuffer exception", "pickle BufferError", "pickler framing BytesIO"]
+  bugforge: "no pickle entries in vendor/bugforge-results/README.md"
+lean:
+  property: PyLean.Pickle.P.DumpRetryWritesProto
+  theorem: PyLean.Pickle.P.dumpRetryWritesProto_refuted

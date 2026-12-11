@@ -37,51 +37,51 @@ def calls (s : PS) (name : String) : Nat := (s.log.filter (·.1 == name)).length
 
 def bytesNats (d : Bytes) : List Nat := d.map UInt8.toNat
 
+/-- What a callback or the file runs on its first call (`w` is the file's `write` for the
+re-entrant framer calls): `pickler.clear_memo()`, `fast = 1`, `proto = 4`, `framer.write(b'Z')`,
+`framer.commit_frame(force=True)`, `framer.start_framing()`, `self.reducer_override = R2`
+(`ro` 2), `objs[2].__class__ = O2` (`cls2`), `P.dispatch[O] = D` (`disp`), `self.memo = {}`
+(a new `dict` 1000, the old one kept as user code holds it). -/
+def preRun (w : FileW) : String → PM Unit
+  | "clear" => pClearMemo
+  | "fast" => fun s => .ok () { s with fast := true }
+  | "proto4" => fun s => .ok () { s with proto := 4 }
+  | "fwrite" => fWrite w [0x5a]
+  | "commit" => fCommit w true
+  | "start" => fStart
+  | "setro" => fun s => .ok () { s with user := ("ro", 2) :: s.user }
+  | "setcls" => fun s => .ok () { s with user := ("cls2", 1) :: s.user }
+  | "setdisp" => fun s => .ok () { s with user := ("disp", 1) :: s.user }
+  | "rebindmemo" => fun s => .ok () { s with dicts := (s.memoId, s.memo) :: s.dicts, memoId := 1000, memo := [] }
+  | _ => fun s => .ok () s
+
 /-- The file's `write`: log, then (on its first call) the `pre` action, which may re-enter the
 pickler with an inner `write` that does not run `pre`; raise at call `raiseAt`. -/
 def fileW (pre : String) (raiseAt : Option Nat) (exc : String × String) : Nat → FileW
   | 0, d, s =>
     let k := calls s "w"
     let s := { s with log := s.log ++ [("w", bytesNats d)] }
-    if raiseAt = some k then .error ⟨.named exc.1 exc.2, []⟩ s else .ok () s
+    if raiseAt = some k then .error ⟨.named exc.1 exc.2, [], []⟩ s else .ok () s
   | depth + 1, d, s =>
     let k := calls s "w"
     let s := { s with log := s.log ++ [("w", bytesNats d)] }
     let inner := fileW pre raiseAt exc depth
-    let r : EStateM.Result PErr PS Unit :=
-      if k ≠ 0 then .ok () s
-      else match pre with
-        | "clear" => .ok () { s with memo := [] }
-        | "fast" => .ok () { s with fast := true }
-        | "proto4" => .ok () { s with proto := 4 }
-        | "fwrite" => fWrite inner [0x5a] s
-        | "commit" => fCommit inner true s
-        | "start" => fStart s
-        | _ => .ok () s
+    let r : EStateM.Result PErr PS Unit := if k ≠ 0 then .ok () s else preRun inner pre s
     match r with
     | .error e s1 => .error e s1
-    | .ok _ s1 => if raiseAt = some k then .error ⟨.named exc.1 exc.2, []⟩ s1 else .ok () s1
+    | .ok _ s1 => if raiseAt = some k then .error ⟨.named exc.1 exc.2, [], []⟩ s1 else .ok () s1
 
 /-- A scripted callback run: log `name` with `args`, `pre` on the first call, then answer. -/
 def cbRun (fw : FileW) (sp : CbSpec) (name : String) (args : List Nat) : PM Nat := fun s =>
   let k := calls s name
   let s := { s with log := s.log ++ [(name, args)] }
-  let r : EStateM.Result PErr PS Unit :=
-    if k ≠ 0 then .ok () s
-    else match sp.pre with
-      | "clear" => .ok () { s with memo := [] }
-      | "fast" => .ok () { s with fast := true }
-      | "proto4" => .ok () { s with proto := 4 }
-      | "fwrite" => fWrite fw [0x5a] s
-      | "commit" => fCommit fw true s
-      | "start" => fStart s
-      | _ => .ok () s
+  let r : EStateM.Result PErr PS Unit := if k ≠ 0 then .ok () s else preRun fw sp.pre s
   match r with
   | .error e s1 => .error e s1
   | .ok _ s1 =>
     match sp.ret with
     | some v => .ok v s1
-    | none => .error ⟨.named sp.exc.1 sp.exc.2, []⟩ s1
+    | none => .error ⟨.named sp.exc.1 sp.exc.2, [], []⟩ s1
 
 /-! ## The objects of the script -/
 
@@ -93,13 +93,19 @@ def floatOf (o : Nat) : Binary64.F64 :=
 
 def tyOf (o : Nat) : Nat :=
   if o = 0 then 70 else if 20 ≤ o ∧ o ≤ 23 then 71 else if 2 ≤ o ∧ o ≤ 6 then 50
-  else if o = 50 ∨ o = 31 then 51 else if o = 30 ∨ o = 32 then 72 else if 40 ≤ o ∧ o ≤ 45 then 73
+  else if o = 50 ∨ o = 31 ∨ o = 78 then 51 else if o = 30 ∨ o = 32 then 72 else if 40 ≤ o ∧ o ≤ 45 then 73
   else if o = 42 then 74 else if o = 7 then 75 else 76
+
+/-- `type(obj)` in a state: object 2 has class `O2` (78) once user code assigned it. -/
+def tyAt (s : PS) (o : Nat) : Nat := if o = 2 ∧ s.user.lookup "cls2" = some 1 then 78 else tyOf o
+
 
 def tnameOf (o : Nat) : String :=
   if o = 0 then "NoneType" else if o = 1 then "NotImplementedType" else if 20 ≤ o ∧ o ≤ 23 then "float" else if 2 ≤ o ∧ o ≤ 6 then "O"
-  else if o = 50 ∨ o = 31 then "Meta" else if o = 30 ∨ o = 32 then "str"
+  else if o = 50 ∨ o = 31 ∨ o = 78 then "Meta" else if o = 30 ∨ o = 32 then "str"
   else if o = 42 then "int" else if 40 ≤ o ∧ o ≤ 45 then "tuple" else if o = 7 then "Red" else "?"
+
+def tnameAt (s : PS) (o : Nat) : String := if tyAt s o = 78 then "O2" else tnameOf o
 
 def tupItems (o : Nat) : List Nat :=
   match o with
@@ -154,31 +160,33 @@ def runP (j : Json) : Except String Json := do
   let E : SEnv := {
     pid := fun x => if hasPid then cb "pid" [x] else fun s => .ok 0 s
     savePers := fun x => discard (cb "pers" [x])
-    ro := if hasRo then some (fun x => cb "ro" [x]) else none
-    ty := tyOf
-    disp := fun t => if t = 70 then some (fun _ => fWrite fw [oNONE])
-      else if t = 71 then some (fun x => pSaveFloat fw (floatOf x)) else none
+    ro := fun s => if s.user.lookup "ro" = some 2 then some (fun x => cb "ro2" [x])
+      else if hasRo then some (fun x => cb "ro" [x]) else none
+    ty := tyAt
+    disp := fun s t => if t = 70 then some (fun _ => fWrite fw [oNONE])
+      else if t = 71 then some (fun x => pSaveFloat fw (floatOf x))
+      else if t = 50 ∧ s.user.lookup "disp" = some 1 then some (fun x => discard (cb "disp" [x])) else none
     dtGet := fun t => if hasDt then (do let v ← cb "dt" [t]; pure (if v = 99 then none else some v))
       else fun s => .ok none s
-    isMeta := fun t => t = 51
+    isMeta := fun _ t => t = 51
     ga := fun x nm =>
       if 2 ≤ x ∧ x ≤ 6 then
         (if nm = nameClassP then cb "cls" [x] else cb "ga" [x, (nameStrs.lookup nm).getD 0])
-      else fun s => .error ⟨.named "AttributeError" "no", []⟩ s
+      else fun s => .error ⟨.named "AttributeError" "no", [], []⟩ s
     isAttr := isAttr
     call1 := fun f x => cb "call" [f, x]
     callP := fun f pr => cb "call" [f, pr]
     call0 := fun f => cb "call" [f]
-    tyStr := fun x => x = 30 ∨ x = 32
-    tyTuple := fun x => 40 ≤ x ∧ x ≤ 45 ∧ x ≠ 42
+    tyStr := fun _ x => x = 30 ∨ x = 32
+    tyTuple := fun _ x => 40 ≤ x ∧ x ≤ 45 ∧ x ≠ 42
     clsStr := fun _ c => c = 31
     clsTuple := fun _ _ => false
     len := fun x => if 40 ≤ x ∧ x ≤ 45 ∧ x ≠ 42 then fun s => .ok (tupItems x).length s
-      else fun s => .error ⟨.typeError s!"object of type '{tnameOf x}' has no len()", []⟩ s
+      else fun s => .error ⟨.typeError s!"object of type '{tnameOf x}' has no len()", [], []⟩ s
     items := fun x => fun s => .ok (tupItems x) s
     saveReduce := fun args x => discard (cb "sr" (args ++ [x]))
     saveGlobal := fun x n => discard (cb "sg" (x :: n.toList))
-    tname := tnameOf }
+    tname := tnameAt }
   let sv : Nat → Bool → PM Unit := fun x b => discard (cb "save" [x, if b then 1 else 0])
   let strOf : Nat → PM (List Nat) := fun x =>
     if x = 30 ∨ x = 32 then fun s => .ok (strOfObj x) s
@@ -187,7 +195,21 @@ def runP (j : Json) : Except String Json := do
   let force := (getBool j "force").toOption.getD false
   let spid := (getBool j "spid").toOption.getD true
   let cls := (getStr j "cls").toOption.getD "P"
+  let dumpOnce : PM Unit := pDump fw cls sv o
+  let r2ref : Option (EStateM.Result PErr PS Unit) := match op with
+    | "dump_retry_in" => match dumpOnce s0 with
+      | .error _ s1 => some (dumpOnce s1)
+      | _ => none
+    | "dump_retry_after" => match dumpOnce s0 with
+      | .error e s1 => some (dumpOnce (dropErr e s1))
+      | _ => none
+    | "commit_write_in" => match fCommit fw force s0 with
+      | .error _ s1 => some (fWrite fw d s1)
+      | _ => none
+    | _ => none
   let r : EStateM.Result PErr PS Unit := match op with
+    | "dump_retry_in" | "dump_retry_after" => dumpOnce s0
+    | "commit_write_in" => fCommit fw force s0
     | "write" => fWrite fw d s0
     | "commit" => fCommit fw force s0
     | "large" => fLarge fw d p s0
@@ -204,10 +226,16 @@ def runP (j : Json) : Except String Json := do
        | none => Json.null
        | some (i, f) => Json.arr #[bjN (bytesNats f), toJson (i == 0)]),
      ("memo", Json.arr (s.memo.map fun (a, b) => Json.arr #[toJson a, toJson b]).toArray),
+     ("memoSame", toJson (s.memoId == 0)),
+     ("memo0", Json.arr ((dictOf s 0).map fun (a, b) => Json.arr #[toJson a, toJson b]).toArray),
      ("proto", toJson s.proto), ("fast", toJson s.fast)]
-  match r with
-  | .ok _ s => return Json.mkObj (("r", Json.mkObj [("ok", Json.null)]) :: st s)
-  | .error e s => return Json.mkObj (("r", Json.mkObj [("exc", toJson e.exc.className),
-      ("msg", toJson e.exc.message), ("notes", toJson e.notes)]) :: st s)
+  let rj : EStateM.Result PErr PS Unit → Json := fun r => match r with
+    | .ok _ _ => Json.mkObj [("ok", Json.null)]
+    | .error e _ => Json.mkObj [("exc", toJson e.exc.className), ("msg", toJson e.exc.message),
+        ("notes", toJson e.notes)]
+  let fin : PS := match r2ref with
+    | some (.ok _ s) | some (.error _ s) => s
+    | none => match r with | .ok _ s | .error _ s => s
+  return Json.mkObj (("r", rj r) :: ("r2", match r2ref with | some r2 => rj r2 | none => Json.null) :: st fin)
 
 end PyLean.Pickle.P
