@@ -1,5 +1,6 @@
 import PyLean.Registry
 import PyLean.PyIO.BaseProps
+import PyLean.PyIO.BaseStubs
 
 /-! Registry entries for FileIO, IOBase, RawIOBase, open, text_encoding. -/
 
@@ -60,7 +61,39 @@ def fileEntries : List Entry := [
     statement := "After a non-empty peek, IOBase.readline asks to read through the first newline of what peek returned, but no more than size - len(res) bytes, or simply through the first newline if size is negative; the C and Python twins compute the same number."
     source := "invariant: C accelerator vs pure-Python twin; Lib/_pyio.py:516 ('at most size bytes will be read'); iobase.c:612"
     status := .proven, prop := ``ReadlineReadahead, thm := some ``readlineReadahead_proven
-    notes := "States the step 3.15 changed. The whole loop is bounded in pyio-bufferedreader-readline-bound." }
+    notes := "States the step 3.15 changed. The whole loop is bounded in pyio-bufferedreader-readline-bound." },
+  { id := "pyio-base-stubs", pyFile := "Lib/_pyio.py"
+    pyFns := ["IOBase._unsupported", "RawIOBase.readinto", "RawIOBase.write", "BufferedIOBase.read",
+      "BufferedIOBase.read1", "BufferedIOBase.write", "BufferedIOBase.detach", "TextIOBase.read",
+      "TextIOBase.write", "TextIOBase.truncate", "TextIOBase.readline", "TextIOBase.detach"]
+    statement := "The eleven _unsupported stubs of RawIOBase (readinto, write), BufferedIOBase (read, read1, write, detach) and TextIOBase (read, readline, write, truncate, detach), for every class name, leave the object unchanged and raise UnsupportedOperation('<class name>.<method>() not supported') in _pyio; C raises UnsupportedOperation('<method>') for the buffered and text ones and a bare NotImplementedError for _RawIOBase.readinto/write."
+    source := "Doc/library/io.rst (BufferedIOBase.read1/detach, TextIOBase.detach: 'raise UnsupportedOperation'); the bodies _pyio.py:341-344, :640-654, :676-700, :742-760, :1913-1945 and iobase.c:1023-1034"
+    status := .proven, prop := ``BaseStubs, thm := some ``baseStubs_proven
+    notes := "Smoke-tested on 3.15.2 with subclasses R, B, T: 'R.readinto() not supported' etc.; io.RawIOBase().write(b) raises NotImplementedError(). The C class difference is the known outcome of bpo-9858 (gh-54067, closed 2015), not a new finding." },
+  { id := "pyio-base-close", pyFile := "Lib/_pyio.py"
+    pyFns := ["IOBase.close", "IOBase.__exit__", "IOBase.__del__", "IOBase.flush"]
+    statement := "IOBase.close() and __exit__() do nothing when the private closed flag is set; otherwise they call self.flush() exactly once (an override's answer, or the base flush's _checkClosed over a fallible closed property), set the flag even when flush raised, and propagate its exception or return None. __del__() reads closed once: AttributeError means return None, any other exception propagates, a true value returns None, a false one runs close()."
+    source := "Doc/library/io.rst (IOBase.close: 'Flush and close this stream. This method has no effect if the file is already closed'; IOBase.__del__); the bodies _pyio.py:380-418, :487-489"
+    status := .proven, prop := ``BaseCloseSpec, thm := some ``baseCloseSpec_proven
+    notes := "Scope: the class defines no _dealloc_warn (getattr gives None), and an exception class named AttributeError is the builtin one, without subclasses. Smoke-tested on 3.15.2: a flush raising KeyError propagates from close() and closed is then True; a second close() returns None; closed raising AttributeError makes __del__ return None, KeyError propagates." },
+  { id := "pyio-bufferediobase-readinto", pyFile := "Lib/_pyio.py"
+    pyFns := ["BufferedIOBase._readinto", "BufferedIOBase.readinto1", "BufferedIOBase.readinto"]
+    statement := "BufferedIOBase.readinto(b) and readinto1(b), b a bytearray of n bytes: exactly one call self.read(n) or self.read1(n); its exception propagates; bytes of length at most n are stored at the front of b and their length returned; longer bytes raise ValueError('memoryview assignment: lvalue and rvalue have different structures') with b unchanged; None or an int raise TypeError(\"object of type '...' has no len()\")."
+    source := "Doc/library/io.rst (BufferedIOBase.readinto: 'Read bytes into a pre-allocated, writable bytes-like object b and return the number of bytes read'); the body _pyio.py:702-740"
+    status := .proven, prop := ``BReadintoSpec, thm := some ``bReadintoSpec_proven
+    notes := "Scope: b is a bytearray (the memoryview(b).cast('B') of :730-732 is then the identity on its bytes). Smoke-tested on 3.15.2 for None, 3, b'abc' and b'abcdef' with n = 4." },
+  { id := "pyio-rawiobase-read", pyFile := "Lib/_pyio.py"
+    pyFns := ["RawIOBase.read"]
+    statement := "RawIOBase.read(size) (3.15.2): None or a negative size is self.readall(); a size beyond Py_ssize_t raises OverflowError and one of 2**47 bytes MemoryError, before any call; otherwise exactly one self.readinto(b) with len(b) = size: its exception propagates, None is returned, an int k outside [0, size] raises ValueError(f'readinto returned {k} outside buffer size {size}'), a bytes answer raises TypeError from the comparison, a view kept by readinto makes the resize raise BufferError, and otherwise the first k bytes of b (what readinto stored, then zeros) are returned."
+    source := "Doc/library/io.rst (RawIOBase.read: 'If the object is in non-blocking mode and no bytes are available, None is returned'); the body _pyio.py:610-627"
+    status := .proven, prop := ``RawReadSpec, thm := some ``rawReadSpec_proven
+    notes := "Scope: readall is not overridden. Smoke-tested on 3.15.2: readinto answers None, -1, 5, 2 and b'ab' stored with read(4)." },
+  { id := "pyio-rawiobase-readall", pyFile := "Lib/_pyio.py"
+    pyFns := ["RawIOBase.readall"]
+    statement := "RawIOBase.readall() (3.15.2) always stops: it calls self.read(DEFAULT_BUFFER_SIZE) until the first answer that is not non-empty bytes, and then raises that answer's exception, returns the joined chunks if any, or else returns the falsy answer itself (None, 0 or b''); a truthy int answer raises TypeError(\"can't concat int to bytearray\")."
+    source := "Doc/library/io.rst (RawIOBase.readall: 'Read and return all the bytes from the stream until EOF'); the body _pyio.py:629-638"
+    status := .proven, prop := ``RawReadallSpec, thm := some ``rawReadallSpec_proven
+    notes := "Over BP.readCall: an overriding read, or RawIOBase.read over readinto (pyio-rawiobase-read). Smoke-tested on 3.15.2: chunks then None give the chunks, None alone gives None, b'a' then 0 gives b'a', 0 alone gives 0, b'a' then 3 gives TypeError." }
 ]
 
 end PyLean.PyIO

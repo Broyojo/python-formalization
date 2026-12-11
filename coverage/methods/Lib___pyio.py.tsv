@@ -26,8 +26,8 @@ Lib/_pyio.py	555	557	IOBase.__iter__	__iter__(self)	modelled	pyio-base-closed-pr
 Lib/_pyio.py	559	563	IOBase.__next__	__next__(self)	modelled	pyio-bytesio-readlines-hint-doc,pyio-bytesio-twins-same-class-core	
 Lib/_pyio.py	565	581	IOBase.readlines	readlines(self, hint=None)	modelled	pyio-bytesio-readlines-float-twins,pyio-bytesio-twins-same-class-core,pyio-stringio-tell-after-reads	
 Lib/_pyio.py	583	591	IOBase.writelines	writelines(self, lines)	modelled	pyio-base-writelines,pyio-bytesio-writelines	
-Lib/_pyio.py	610	627	RawIOBase.read	read(self, size=-1)	todo		changed-in-3.15: candidates:pyio-bytesio-read-after-seek
-Lib/_pyio.py	629	638	RawIOBase.readall	readall(self)	todo		changed-in-3.15:
+Lib/_pyio.py	610	627	RawIOBase.read	read(self, size=-1)	todo		candidates:pyio-bytesio-read-after-seek
+Lib/_pyio.py	629	638	RawIOBase.readall	readall(self)	todo		
 Lib/_pyio.py	640	646	RawIOBase.readinto	readinto(self, b)	todo		
 Lib/_pyio.py	648	654	RawIOBase.write	write(self, b)	todo		candidates:pyio-bytesio-getvalue-zero-fill,pyio-bytesio-tell-after-write,pyio-bytesio-writes-concat,pyio-stringio-writes-twins,pyio-stringio-writes-twins-not-none
 Lib/_pyio.py	676	694	BufferedIOBase.read	read(self, size=-1)	todo		candidates:pyio-bytesio-read-after-seek
@@ -141,9 +141,9 @@ Lib/_pyio.py	1923	1925	TextIOBase.write	write(self, s)	todo		candidates:pyio-byt
 Lib/_pyio.py	1927	1929	TextIOBase.truncate	truncate(self, pos=None)	todo		candidates:pyio-truncate-keeps-position
 Lib/_pyio.py	1931	1936	TextIOBase.readline	readline(self, size=-1, /)	todo		
 Lib/_pyio.py	1938	1945	TextIOBase.detach	detach(self)	todo		
-Lib/_pyio.py	1948	1950	TextIOBase.encoding	encoding(self)	todo		
-Lib/_pyio.py	1953	1960	TextIOBase.newlines	newlines(self)	todo		
-Lib/_pyio.py	1963	1967	TextIOBase.errors	errors(self)	todo		
+Lib/_pyio.py	1948	1950	TextIOBase.encoding	encoding(self)	excluded		trivial: the property is `return None` (:1950), one constant with no branch; subclasses override it.
+Lib/_pyio.py	1953	1960	TextIOBase.newlines	newlines(self)	excluded		trivial: the property is `return None` (:1960), one constant with no branch; subclasses override it.
+Lib/_pyio.py	1963	1967	TextIOBase.errors	errors(self)	excluded		trivial: the property is `return None` (:1967), one constant with no branch; subclasses override it.
 Lib/_pyio.py	1979	1984	IncrementalNewlineDecoder.__init__	__init__(self, decoder, translate, errors='strict')	modelled	pyio-nldec-chunks	
 Lib/_pyio.py	1986	2015	IncrementalNewlineDecoder.decode	decode(self, input, final=False)	modelled	pyio-nldec-chunks,pyio-stringio-writes-twins,pyio-stringio-writes-twins-not-none	
 Lib/_pyio.py	2017	2026	IncrementalNewlineDecoder.getstate	getstate(self)	modelled	pyio-nldec-state,pyio-stringio-writes-twins-not-none	
