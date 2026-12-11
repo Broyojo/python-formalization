@@ -1,7 +1,7 @@
 file	line	endline	name	signature	status	entry	note
 Lib/ipaddress.py	25	51	ip_address	ip_address(address)	modelled	ipaddress-ip-address	
-Lib/ipaddress.py	54	80	ip_network	ip_network(address, strict=True)	modelled	ipaddress-ip-network	
-Lib/ipaddress.py	83	114	ip_interface	ip_interface(address)	modelled	ipaddress-ip-interface	
+Lib/ipaddress.py	54	80	ip_network	ip_network(address, strict=True)	todo		review: IpNetworkSpec pins the IPv6 fallback and the '<repr> does not appear to be an IPv4 or IPv6 network' message only for ints; for a str it says only 'valid network or some ValueError', so a function that raises ValueError('') when IPv4Network rejects a str, never trying IPv6Network (ip_network('::/0') failing), satisfies every conjunct.
+Lib/ipaddress.py	83	114	ip_interface	ip_interface(address)	todo		review: IpInterfaceSpec pins the IPv6 fallback and the message only for ints and says nothing about errors for other arguments, so a function that raises any exception (even TypeError) whenever IPv4Interface rejects a str, never trying IPv6Interface, satisfies every conjunct.
 Lib/ipaddress.py	117	134	v4_int_to_packed	v4_int_to_packed(address)	todo		
 Lib/ipaddress.py	137	150	v6_int_to_packed	v6_int_to_packed(address)	todo		
 Lib/ipaddress.py	153	158	_split_optional_netmask	_split_optional_netmask(address)	modelled	ipaddress-split-addr-prefix,ipaddress-split-optional-netmask	
@@ -64,7 +64,7 @@ Lib/ipaddress.py	1043	1045	_BaseNetwork.supernet_of	supernet_of(self, other)	mod
 Lib/ipaddress.py	1048	1057	_BaseNetwork.is_reserved	is_reserved(self)	modelled	ipaddress-net-is-reserved	
 Lib/ipaddress.py	1060	1068	_BaseNetwork.is_link_local	is_link_local(self)	modelled	ipaddress-net-is-link-local	
 Lib/ipaddress.py	1071	1085	_BaseNetwork.is_private	is_private(self)	modelled	ipaddress-net-host-agrees,ipaddress-net-is-private,ipaddress-net-private-doc-rule	
-Lib/ipaddress.py	1088	1096	_BaseNetwork.is_global	is_global(self)	modelled	ipaddress-net-host-agrees,ipaddress-net-private-doc-rule	
+Lib/ipaddress.py	1088	1096	_BaseNetwork.is_global	is_global(self)	todo		review: netIsGlobal is 'not is_private' (:1096), but the only theorem that unfolds it, NetHostAgrees, covers one-address /128 non-mapped networks (NetPrivateDocRule's counterexample runs only netIsPrivate), so 'fun n => if n.prefixlen = 128 then !netIsPrivate n else true' satisfies every statement.
 Lib/ipaddress.py	1099	1108	_BaseNetwork.is_unspecified	is_unspecified(self)	modelled	ipaddress-net-is-unspecified	
 Lib/ipaddress.py	1111	1120	_BaseNetwork.is_loopback	is_loopback(self)	modelled	ipaddress-net-is-loopback	
 Lib/ipaddress.py	1150	1151	_BaseV4._explode_shorthand_ip_string	_explode_shorthand_ip_string(self)	todo		
