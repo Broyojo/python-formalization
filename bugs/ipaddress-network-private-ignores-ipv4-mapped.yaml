@@ -6,8 +6,9 @@ module: ipaddress
 files: [Lib/ipaddress.py]
 functions: ["_BaseNetwork.is_private", "_BaseNetwork.is_global", "IPv6Address.is_private", "IPv6Address.is_global"]
 summary: |
-  Since gh-113171 (3.13) IPv6Address.is_private and is_global look through ipv4_mapped: an
-  IPv4-mapped address has the flags of its IPv4 address, so ::ffff:8.8.8.8 is global and not
+  IPv6Address.is_private looks through ipv4_mapped since bpo-33433 / gh-77614 (3.11), and
+  is_global since gh-122792 (3.14, backported): an IPv4-mapped address has the flags of its IPv4
+  address, so ::ffff:8.8.8.8 is global and not
   private. _BaseNetwork.is_private did not follow: it tests the network and broadcast addresses
   against the IPv6 _private_networks table directly, and that table holds ::ffff:0:0/96. So every
   IPv6 network inside ::ffff:0:0/96 is private and not global, including the one-address network
@@ -24,8 +25,9 @@ likelihood: |
   sockets report for IPv4 peers (getpeername on an AF_INET6 socket gives ::ffff:a.b.c.d).
 maybe_intended: |
   Possibly for networks that straddle ::ffff:0:0/96 boundaries, but not for a network entirely
-  inside it: the address-level change (gh-113171) made IPv4-mapped addresses follow IPv4 semantics
-  on purpose, and the network-level property was left behind.
+  inside it: the address-level changes (gh-77614 for is_private, gh-122792 for is_global and the
+  other flags) made IPv4-mapped addresses follow IPv4 semantics on purpose, and the network-level
+  property was left behind; gh-122792 lists only IPv6Address properties.
 reproducer: |
   import ipaddress
   n = ipaddress.IPv6Network('::ffff:8.8.8.8/128')
@@ -43,7 +45,7 @@ promised_by: |
   Doc/library/ipaddress.rst, IPv4Network attributes (IPv6Network refers to them): "is_multicast,
   is_private, is_unspecified, is_reserved, is_loopback, is_link_local: These attributes are true
   for the network as a whole if they are true for both the network address and the broadcast
-  address." IPv6Address.is_private docstring (:2094-2105): "For IPv4-mapped IPv6-addresses the
+  address." IPv6Address.is_private docstring (:2095-2108): "For IPv4-mapped IPv6-addresses the
   is_private value is determined by the semantics of the underlying IPv4 addresses".
 cause: |
   Lib/ipaddress.py:1079-1085 (_BaseNetwork.is_private) tests `self.network_address in priv_network`
@@ -56,11 +58,13 @@ possible_fix: |
 duplicates:
   issues: []
   related: ["gh-77614 (bpo-33433, closed fixed 2021): is_private misleading for IPv4-mapped addresses, address level only",
-            "gh-113171 (closed): the address-level registry rewrite that added the ipv4_mapped step",
+            "gh-113171 (closed, 3.13): rewrote the is_private/is_global tables for addresses and networks; it did not add the ipv4_mapped step",
+            "gh-122792 (closed, 3.14 and backports): IPv4-mapped IPv6Address is_multicast/is_reserved/is_link_local/is_global/is_unspecified follow the IPv4 address; addresses only, networks not mentioned",
             "gh-158726 (bugforge, closed as part of a bulk-filing cleanup, not on merit): IPv6Network('::/0').is_global vs the endpoint rule; is_global is not in the documented list and the cause differs"]
   queries: ["ipaddress network is_private mapped", "IPv6Network is_global ipv4_mapped",
             "ipaddress is_private network", "IPv6Network is_private",
-            "bugforge README: ipaddress entries (IPv6Network.is_global ::/0 is the nearest)"]
+            "bugforge README: ipaddress entries (IPv6Network.is_global ::/0 is the nearest)",
+            "review: gh issue view 122792; gh search issues --repo python/cpython ipaddress network ipv4_mapped is_private (no results)"]
   note: |
     Queries run as separate unquoted terms with gh search issues --repo python/cpython.
 lean:
