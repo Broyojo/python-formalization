@@ -389,8 +389,9 @@ state and raw stream: under the write lock (held already: the thread hangs),
 file')`); a write buffer already longer than `buffer_size` is pre-flushed
 (`_flush_unlocked`, `FlushLoopSpec`; its exception propagates, the buffer as it is);
 then `b` is appended, `written = len(b)`; when the buffer is now longer than
-`buffer_size` it is flushed: success returns `written`; an exception of class
-`BlockingIOError` with the buffer (after the calls) still longer than `buffer_size`
+`buffer_size` it is flushed: success returns `written`; an exception that is an
+instance of `BlockingIOError` (`excIsInst`: that class, or a subclass such as a user's
+`MyBlockingError` by the MRO the raw recorded for it) with the buffer (after the calls) still longer than `buffer_size`
 cuts the buffer to `buffer_size` bytes and raises `BlockingIOError(e.errno, e.strerror,
 written - overage)` with the overage as it is after the calls and with `e.errno` and
 `e.strerror` the attributes the caught exception carries (`excErrno`, `excStrerror`),
@@ -415,7 +416,7 @@ def WriteWSpec : Prop := ∀ (b : List Nat) (R : PH) (s : BufP),
           match BP2.flushUnlocked (BP2.fuelOf s3) R s3 with
           | (s4, .ok ()) => (s4, .ok (.int b.length))
           | (s4, .error e) =>
-            if e.className == "BlockingIOError" then
+            if BP2.excIsInst s4.raw.excMro e "BlockingIOError" then
               if s4.writeBuf.length > s4.size then
                 let w : Int := (b.length : Int) - ((s4.writeBuf.length : Int) - s4.size)
                 ({ s4 with writeBuf := s4.writeBuf.take s4.size },
@@ -442,7 +443,7 @@ theorem writeWSpec_proven : WriteWSpec := by
           · rcases hf : BP2.flushUnlocked (BP2.fuelOf { s2 with writeBuf := s2.writeBuf ++ b }) R
                 { s2 with writeBuf := s2.writeBuf ++ b } with ⟨s4, e | _⟩
             · simp only [BP2.get, BP2.bind_def, attempt_def, hf]
-              by_cases hb : (e.className == "BlockingIOError") = true
+              by_cases hb : BP2.excIsInst s4.raw.excMro e "BlockingIOError" = true
               · by_cases ho : s4.writeBuf.length > s4.size
                 · simp [hb, ho, BP2.thr, BP2.pure_def, BP2.mod, BP2.bind_def, BP2.get]
                 · simp [hb, ho, BP2.thr, BP2.pure_def, BP2.mod, BP2.bind_def, BP2.get]
@@ -454,7 +455,7 @@ theorem writeWSpec_proven : WriteWSpec := by
         · rcases hf : BP2.flushUnlocked (BP2.fuelOf { s1 with writeBuf := s1.writeBuf ++ b }) R
               { s1 with writeBuf := s1.writeBuf ++ b } with ⟨s4, e | _⟩
           · simp only [BP2.get, BP2.bind_def, attempt_def, hf]
-            by_cases hb : (e.className == "BlockingIOError") = true
+            by_cases hb : BP2.excIsInst s4.raw.excMro e "BlockingIOError" = true
             · by_cases ho : s4.writeBuf.length > s4.size
               · simp [hb, ho, BP2.thr, BP2.pure_def, BP2.mod, BP2.bind_def, BP2.get]
               · simp [hb, ho, BP2.thr, BP2.pure_def, BP2.mod, BP2.bind_def, BP2.get]

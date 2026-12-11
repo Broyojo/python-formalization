@@ -110,7 +110,9 @@ inductive CStep where
   /-- The raw's own flag. -/
   | ok
   | lie (b : Bool)
-  | raise (c m : String)
+  /-- Raise `c(m)`; `mro` names the classes of `type(e).__mro__` (empty: a builtin class
+  whose name is its only class of interest). -/
+  | raise (c m : String) (mro : List String)
   deriving Repr, DecidableEq, Inhabited
 
 /-- An entry of the raw's call log. `re r` is the outcome of a re-entered call. -/
@@ -136,8 +138,8 @@ structure Raw where
   rs : List RStep
   ws : List RStep
   ss : List SStep
-  /-- The MRO of the class of the exception the last `seek` or `tell` raised (its own:
-  scripted, or the harness raw's `ValueError`/`OSError`). -/
+  /-- The MRO of the class of the exception the last `seek`, `tell` or `closed` raised (its
+  own: scripted, or the harness raw's `ValueError`/`OSError`). -/
   excMro : List String
   cs : List CStep
   /-- Answers of `readable()`, `writable()`, `seekable()`, in call order. -/
@@ -322,7 +324,8 @@ def closedAttr (r : Raw) : Raw × Py Bool :=
   | [] => (r, .ok r.closed)
   | .ok :: t => ({ r with cs := t }, .ok r.closed)
   | .lie b :: t => ({ r with cs := t }, .ok b)
-  | .raise c m :: t => ({ r with cs := t }, .error (.named c m))
+  -- the exception carries the MRO of its own class in `excMro`, as `seek`/`tell` do
+  | .raise c m mro :: t => ({ r with cs := t, excMro := mro }, .error (.named c m))
 
 end Raw
 

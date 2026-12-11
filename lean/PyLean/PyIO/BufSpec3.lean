@@ -95,13 +95,13 @@ theorem bufWriteSpec_proven : BufWriteSpec := by
   · simp only [if_neg hk, BP2.pure_def]
     cases b <;> rfl
 
-/-- A raw whose `closed`, read the second time (inside the flush of :1284), raises
+/-- A raw whose `closed`, read the second time (inside the flush of :1278, at :1301), raises
 `BlockingIOError(errno.EIO, 'x')`: `write(b'abcdefg')` at size 4 raises
 `BlockingIOError(EIO, 'x', 4)` and keeps `b'abcd'` (as 3.15.2 does: errno 5, strerror
 'x', characters_written 4). -/
 def eioRaw : Raw :=
   { data := [], pos := 0, rs := [], ws := [], ss := [], excMro := [],
-    cs := [.ok, .raise "BlockingIOError" "EIO|x|unset"], qs := [], flushRet := none,
+    cs := [.ok, .raise "BlockingIOError" "EIO|x|unset" []], qs := [], flushRet := none,
     canRead := false, canWrite := true, canSeek := false, closed := false, closeFail := none,
     hooks := [], tick := 0, log := [] }
 

@@ -50,8 +50,8 @@ def getCStep (j : Json) : Except String CStep := do
   if j matches .null then return .ok
   -- a `BlockingIOError` comes with the model's rendering `errno|strerror|written`
   if let .ok l := j.getObjVal? "lmsg" then
-    if let some (c, _) ← getRaise j then return .raise c (← l.getStr?)
-  if let some (c, m) ← getRaise j then return .raise c m
+    if let some (c, _) ← getRaise j then return .raise c (← l.getStr?) (← getMro j)
+  if let some (c, m) ← getRaise j then return .raise c m (← getMro j)
   return .lie (← (← j.getObjVal? "lie").getBool?)
 
 /-- Bytes the harness cannot predict (uninitialized memory) compare by length. -/

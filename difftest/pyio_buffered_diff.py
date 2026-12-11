@@ -48,9 +48,19 @@ class MyBlockingError(BlockingIOError):
     """`_buffered_check_blocking_error` matches subclasses too."""
 
 
+class MyBlockingClosed(BlockingIOError):
+    """A user subclass the raw's `closed` raises: write's `except BlockingIOError as e`
+    (:1279) is isinstance, so it is caught inside the flush. It prints as norm prints a
+    BlockingIOError (`errno|strerror|characters_written`), the model's rendering."""
+
+    def __str__(self):
+        return (f"{errno.errorcode.get(self.errno, self.errno)}|{self.strerror}|"
+                f"{getattr(self, 'characters_written', 'unset')}")
+
+
 CLASSES = {c.__name__: c for c in (ValueError, OSError, InterruptedError, PermissionError,
                                    FileExistsError, ConnectionResetError, io.UnsupportedOperation, MyOSError,
-                                   MyBlockingError)}
+                                   MyBlockingError, MyBlockingClosed)}
 EXC = [("ValueError", "boom", None), ("OSError", "bad", None), ("InterruptedError", "x", errno.EINTR),
        ("InterruptedError", "x", None), ("PermissionError", "x", errno.EINTR), ("PermissionError", "x", None),
        ("FileExistsError", "x", errno.EINTR), ("ConnectionResetError", "x", errno.EINTR),
@@ -342,12 +352,15 @@ def cstep(rng, key):
     if r < 0.9:
         return {"lie": rng.random() < 0.5}
     if key == "py" and rng.random() < 0.4:
-        # a BlockingIOError from `closed`, with or without an errno: write's `except
-        # BlockingIOError as e` (:1283) re-raises with e.errno and e.strerror. The model
-        # sees it as `errno|strerror|characters_written`, as norm prints it
+        # a BlockingIOError, or a user subclass of it, from `closed`, with or without an
+        # errno: write's `except BlockingIOError as e` (:1279) catches both and re-raises
+        # BlockingIOError(e.errno, e.strerror, written). The model sees it as
+        # `errno|strerror|characters_written`, as norm prints it, with its class's MRO
         eno, m = rng.choice([(None, "m"), (errno.EIO, "x"), (errno.EAGAIN, "q|z"), (7, "")])
         lmsg = f"{errno.errorcode.get(eno, eno)}|{m if eno is not None else None}|unset"
-        return {"raise": "BlockingIOError", "msg": m, "errno": eno, "lmsg": lmsg}
+        c = rng.choice(["BlockingIOError", "MyBlockingClosed"])
+        mro = [k.__name__ for k in (CLASSES.get(c) or BlockingIOError).__mro__]
+        return {"raise": c, "msg": m, "errno": eno, "lmsg": lmsg, "mro": mro}
     c, m, _ = rng.choice(EXC[:2])
     return {"raise": c, "msg": m}
 

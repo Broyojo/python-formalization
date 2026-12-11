@@ -217,6 +217,14 @@ as `errno|strerror|characters_written` (the difftest prints `errno` by its
 def blockingIO (errno strerror : String) (written : Int) : PyExc :=
   .named "BlockingIOError" s!"{errno}|{strerror}|{written}"
 
+/-- `isinstance(e, cls)` for an exception `e` the body just caught, under the class
+hierarchy the raw recorded: `e`'s own class is `cls`, or `e` is of the class whose MRO the
+raw recorded last (`Raw.excMro`, set by every raise of `closed`, `seek` and `tell`; within
+a run a class name names one class, so its MRO is that one) and that MRO holds `cls`. A
+user subclass of `BlockingIOError` raised by the raw's `closed` is therefore an instance. -/
+def excIsInst (mro : List String) (e : PyExc) (cls : String) : Bool :=
+  e.className == cls || (mro.head? == some e.className && mro.contains cls)
+
 /-- `BlockingIOError(errno.EAGAIN, "write could not complete without blocking", 0)`,
 _pyio.py:1308-1310. -/
 def blockingNone : PyExc := blockingIO "EAGAIN" "write could not complete without blocking" 0
@@ -235,7 +243,7 @@ def fieldStrerror (m : String) : String :=
   let rest := (m.toList.dropWhile (· ≠ '|')).drop 1
   String.ofList ((rest.reverse.dropWhile (· ≠ '|')).drop 1).reverse
 
-/-- `e.errno` of the exception `except BlockingIOError as e:` caught (:1283, :1286): the
+/-- `e.errno` of the exception `except BlockingIOError as e:` caught (:1279, :1286): the
 attribute the exception carries, whoever raised it (`_flush_unlocked`'s own
 `BlockingIOError(EAGAIN, ...)`, or one that user code inside that flush raised, such as
 the raw's `closed`). -/
@@ -598,10 +606,12 @@ def writeW (b : List Nat) : PM Val :=
       match r with
       | .ok () => pure (.int written)
       | .error e =>
-        -- `except BlockingIOError as e:` (:1283): what reaches it is `blockingNone` or
-        -- a `CStep.raise` of a builtin class (`raw.write`'s own are `RuntimeError` by
-        -- now); no builtin class derives from `BlockingIOError`, so this is `isinstance`
-        if e.className == "BlockingIOError" then
+        -- `except BlockingIOError as e:` (:1279) is `isinstance`: what reaches it is
+        -- `blockingNone`, or what the raw's `closed` raised inside the flush (:1301),
+        -- of any class, a user subclass of `BlockingIOError` included (`raw.write`'s
+        -- own are `RuntimeError` by now, :1306-1308)
+        let s ← get
+        if excIsInst s.raw.excMro e "BlockingIOError" then
           let s ← get
           -- the `except` only cuts back while still over size; otherwise it falls through
           if s.writeBuf.length > s.size then
