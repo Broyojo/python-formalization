@@ -1326,6 +1326,17 @@ pickle-load-build	proven	Lib/pickle.py	_Unpickler.load_build
 pickle-load-readonly-buffer	proven	Lib/pickle.py	_Unpickler.load_readonly_buffer
 pickle-unpickler-init	proven	Lib/pickle.py	_Unpickler.__init__,_load,_loads
 pickle-whichmodule	proven	Lib/pickle.py	whichmodule
+pickle-pickler-init	proven	Lib/pickle.py	_Pickler.__init__
+pickle-save-toplevel-by-name	proven	Lib/pickle.py	_Pickler._save_toplevel_by_name
+pickle-save-global	proven	Lib/pickle.py	_Pickler.save_global
+pickle-save-type	proven	Lib/pickle.py	_Pickler.save_type
+pickle-dump-fn	proven	Lib/pickle.py	_dump
+pickle-dumps-fn	proven	Lib/pickle.py	_dumps
+pickle-main	proven	Lib/pickle.py	_main
+pickle-global-name-twins	refuted	Lib/pickle.py	_Pickler.save_global
+pickle-global-name-twins-narrow	proven	Lib/pickle.py	_Pickler.save_global
+pickle-ext-code-twins	refuted	Lib/pickle.py	_Pickler.save_global
+pickle-ext-code-twins-narrow	proven	Lib/pickle.py	_Pickler.save_global
 itertools-islice-doc-agree	refuted	Modules/itertoolsmodule.c	islice_new
 itertools-islice-doc-agree-ssize	refuted	Modules/itertoolsmodule.c	islice_new,islice_next
 itertools-islice-doc-agree-nowrap	proven	Modules/itertoolsmodule.c	islice_new,islice_next
