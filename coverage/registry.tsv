@@ -921,7 +921,10 @@ decimal-copy-exact	proven	Lib/_pydecimal.py	Decimal.copy_abs,Decimal.copy_negate
 decimal-overflow-handle-table	proven	Lib/_pydecimal.py	Overflow.handle
 decimal-fix-nan-exact	proven	Lib/_pydecimal.py	Decimal._fix_nan,InvalidOperation.handle
 decimal-int-trunc-exact	proven	Lib/_pydecimal.py	Decimal.__int__
-decimal-from-float-exact	open	Lib/_pydecimal.py	Decimal.from_float,Decimal.__new__,Decimal.from_number
+decimal-from-float-exact	proven	Lib/_pydecimal.py	Decimal.from_float
+decimal-from-number-exact	proven	Lib/_pydecimal.py	Decimal.from_number
+decimal-create-decimal-from-float-exact	proven	Lib/_pydecimal.py	Context.create_decimal_from_float
+decimal-ctx-apply-exact	proven	Lib/_pydecimal.py	Context._apply
 decimal-compare-total-order	proven	Lib/_pydecimal.py	Decimal.compare_total,Decimal._cmp,Decimal._isnan
 decimal-mul-nan-exact	proven	Lib/_pydecimal.py	Decimal.__mul__,Decimal._check_nans,_convert_other
 decimal-normalize-nan-exact	proven	Lib/_pydecimal.py	Decimal.normalize,Decimal._check_nans,Decimal._fix_nan
@@ -973,6 +976,7 @@ decimal-format-align-exact	proven	Lib/_pydecimal.py	_format_align
 decimal-group-lengths-exact	proven	Lib/_pydecimal.py	_group_lengths
 decimal-insert-thousands-sep-exact	proven	Lib/_pydecimal.py	_insert_thousands_sep
 decimal-format-number-exact	proven	Lib/_pydecimal.py	_format_number,_format_sign
+decimal-format-exact	proven	Lib/_pydecimal.py	Decimal.__format__
 decimal-format-fixed-exact	open	Lib/_pydecimal.py	Decimal.__format__
 decimal-round-sig-exact	proven	Lib/_pydecimal.py	Decimal._round
 decimal-ieee-context-exact	proven	Lib/_pydecimal.py	IEEEContext

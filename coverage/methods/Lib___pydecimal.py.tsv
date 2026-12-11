@@ -131,7 +131,7 @@ Lib/_pydecimal.py	3771	3807	Decimal.shift	shift(self, other, context=None)	model
 Lib/_pydecimal.py	3810	3811	Decimal.__reduce__	__reduce__(self)	modelled	decimal-copy-reduce-exact	
 Lib/_pydecimal.py	3813	3816	Decimal.__copy__	__copy__(self)	modelled	decimal-copy-reduce-exact	
 Lib/_pydecimal.py	3818	3821	Decimal.__deepcopy__	__deepcopy__(self, memo)	modelled	decimal-copy-reduce-exact	
-Lib/_pydecimal.py	3825	3909	Decimal.__format__	__format__(self, specifier, context=None, _localeconv=None)	todo		candidates:coll-userstring-format-spec
+Lib/_pydecimal.py	3825	3909	Decimal.__format__	__format__(self, specifier, context=None, _localeconv=None)	modelled	decimal-format-exact	candidates:coll-userstring-format-spec
 Lib/_pydecimal.py	3911	3925	_dec_from_triple	_dec_from_triple(sign, coefficient, exponent, special=False)	modelled	decimal-dec-from-triple-exact	
 Lib/_pydecimal.py	3941	3942	_ContextManager.__init__	__init__(self, new_context)	modelled	decimal-context-manager-init-exact,decimal-localcontext-twins	
 Lib/_pydecimal.py	3943	3946	_ContextManager.__enter__	__enter__(self)	modelled	decimal-context-manager-enter-exact,decimal-localcontext-twins	
@@ -154,11 +154,11 @@ Lib/_pydecimal.py	4138	4143	Context._regard_flags	_regard_flags(self, *flags)	mo
 Lib/_pydecimal.py	4148	4150	Context.Etiny	Etiny(self)	modelled	decimal-fix-exact	
 Lib/_pydecimal.py	4152	4154	Context.Etop	Etop(self)	modelled	decimal-fix-exact	
 Lib/_pydecimal.py	4156	4173	Context._set_rounding	_set_rounding(self, type)	modelled	decimal-set-rounding-exact	
-Lib/_pydecimal.py	4175	4190	Context.create_decimal	create_decimal(self, num='0')	todo		
-Lib/_pydecimal.py	4192	4207	Context.create_decimal_from_float	create_decimal_from_float(self, f)	todo		
+Lib/_pydecimal.py	4175	4190	Context.create_decimal	create_decimal(self, num='0')	todo		not modelled yet: Decimal(num, context=self) on a tuple yields raw attributes (pyFromTuple; a bool digit makes _int 'True'), on which _isnan, len(d._int) and _fix would have to be modelled over raw strings. Checked on 3.15.2: ' 1', '1_0' and '1xa0' signal ConversionSyntax before parsing; 'NaN1234' at prec 3 signals it (diagnostic info too long), NaN123 at prec 3 clamp 1 too; floats go through FloatOperation then _fix.
+Lib/_pydecimal.py	4192	4207	Context.create_decimal_from_float	create_decimal_from_float(self, f)	modelled	decimal-create-decimal-from-float-exact	
 Lib/_pydecimal.py	4210	4229	Context.abs	abs(self, a)	modelled	decimal-context-methods-match-decimal	
 Lib/_pydecimal.py	4231	4250	Context.add	add(self, a, b)	modelled	decimal-context-methods-match-decimal	
-Lib/_pydecimal.py	4252	4253	Context._apply	_apply(self, a)	todo		
+Lib/_pydecimal.py	4252	4253	Context._apply	_apply(self, a)	modelled	decimal-ctx-apply-exact	
 Lib/_pydecimal.py	4255	4266	Context.canonical	canonical(self, a)	modelled	decimal-context-predicates-exact	
 Lib/_pydecimal.py	4268	4303	Context.compare	compare(self, a, b)	modelled	decimal-context-methods-match-decimal	
 Lib/_pydecimal.py	4305	4338	Context.compare_signal	compare_signal(self, a, b)	modelled	decimal-context-methods-match-decimal	
