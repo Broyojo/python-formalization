@@ -48,7 +48,8 @@ possible_fix: |
 duplicates:
   issues:
     - {number: 109466, state: closed, relation: "added ipv6_mapped (PR #109467); no interface case discussed or tested"}
-    - {number: 157887, state: closed, relation: "docs fix of the property's return type only"}
+    - {number: 157887, state: merged, relation: "a PR, not an issue: docs fix of the property's return type only"}
+    - {number: 158725, state: closed, relation: "related, not a duplicate: IPv6Interface.with_prefixlen drops the scope id (another interface text form); closed not planned in the bulk closure of automated reports (see #158748)"}
   queries: ["ipv6_mapped interface", "ipv6_mapped", "IPv4Interface ipv6_mapped", "ipv6_mapped AddressValueError",
             "ipaddress interface inherited property str prefix"]
   bugforge: "no match in vendor/bugforge-results/README.md (its ipaddress rows are 158723-158728, 158784, none on ipv6_mapped)"
