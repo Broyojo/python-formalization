@@ -5,6 +5,7 @@ import PyLean.PyIO.TextTellStale
 import PyLean.PyIO.InitRead
 import PyLean.PyIO.TellNext
 import PyLean.PyIO.SeekStart
+import PyLean.PyIO.Cookie
 
 /-! Registry entries for the argument and check-order differences of the BytesIO and
 StringIO twins (`PyIO/ArgTwins.lean`), and for TextIOWrapper, IncrementalNewlineDecoder,
@@ -128,7 +129,31 @@ def textEntries : List Entry := [
     statement := "setstate(getstate()) of an IncrementalNewlineDecoder, restored into any decoder of the same kind and translate, makes every later decode return what the original would (the state is the wrapped decoder's buffer and pendingcr as the low bit of the flag); reset() makes the decoder a fresh one, with nothing pending, an empty buffer and newlines None."
     source := "the bodies _pyio.py:2017-2038; invariant: getstate/setstate round trip (codecs.IncrementalDecoder.getstate: 'Return the current state of the decoder')"
     status := .proven, prop := ``NDecState, thm := some ``nDecState_proven
-    notes := "Smoke-tested on 3.15.2: 20000 random decoders per twin, setstate into a second decoder that had decoded other text, then the same decode; reset gives newlines None and getstate (b'', 0)." }
+    notes := "Smoke-tested on 3.15.2: 20000 random decoders per twin, setstate into a second decoder that had decoded other text, then the same decode; reset gives newlines None and getstate (b'', 0)." },
+  { id := "pyio-textio-cookie-layout", pyFile := "Lib/_pyio.py"
+    pyFns := ["TextIOWrapper._pack_cookie"]
+    statement := "TextIOWrapper._pack_cookie, over Python's unbounded two's-complement | and <<: with every field in [0, 2**64), the cookie is position + 2**64*dec_flags + 2**128*bytes_to_feed + 2**192*chars_to_skip + 2**256*bool(need_eof), so no field overwrites another."
+    source := "the body _pyio.py:2392-2400 and its comment (the meaning of a tell() cookie: seek to position, set the decoder flags, feed bytes_to_feed bytes, skip chars_to_skip)"
+    status := .proven, prop := ``CookiePackSum, thm := some ``cookiePackSum_proven
+    notes := "The model's | is exact for negative and overlapping fields too (difftest pyio_misc_diff.py, 3 seeds x 17000, 100%). Fields of 2**64 or more alias (_pack_cookie(2**64) == _pack_cookie(0, dec_flags=1)), out of this statement's range; C cookies use a different byte layout (textio.c:2462-2542), so the twins' numbers differ by design." },
+  { id := "pyio-textio-cookie-roundtrip", pyFile := "Lib/_pyio.py"
+    pyFns := ["TextIOWrapper._unpack_cookie", "TextIOWrapper._pack_cookie"]
+    statement := "_unpack_cookie(_pack_cookie(p, d, b, e, c)) == (p, d, b, bool(e), c) for every field in [0, 2**64); and _pack_cookie(*_unpack_cookie(x)) == x for every int x in [0, 2**257), exactly the ints whose need_eof part is 0 or 1."
+    source := "invariant: round trip of the tell()/seek() cookie (Doc/library/io.rst TextIOBase.seek: 'an opaque number returned by tell()'); the bodies _pyio.py:2392-2407"
+    status := .proven, prop := ``CookieRoundTrip, thm := some ``cookieRoundTrip_proven
+    notes := "With CookieUnpackPack (proven, same theorem file) for the other direction; unpack's divmod is floor division (Lean's Int / and % for a positive divisor). Smoke-tested on 3.15.2: _unpack_cookie(-1) gives four 2**64-1 fields and True." },
+  { id := "pyio-textio-cookie-unpack-pack", pyFile := "Lib/_pyio.py"
+    pyFns := ["TextIOWrapper._unpack_cookie"]
+    statement := "_pack_cookie(*_unpack_cookie(x)) == x for every int x with 0 <= x < 2**257."
+    source := "invariant: round trip of the tell()/seek() cookie; the bodies _pyio.py:2392-2407"
+    status := .proven, prop := ``CookieUnpackPack, thm := some ``cookieUnpackPack_proven
+    notes := "Above 2**257 bool(need_eof) loses the high part (2**258 unpacks with need_eof True and packs to 2**256); negative ints never reach it, seek() refuses them first (:2560-2561)." },
+  { id := "pyio-nldec-newlines", pyFile := "Lib/_pyio.py"
+    pyFns := ["IncrementalNewlineDecoder.newlines"]
+    statement := "IncrementalNewlineDecoder.newlines, the 8-tuple indexed by seennl (LF 1, CR 2, CRLF 4), names exactly the newline kinds seen, in the order '\\r', '\\n', '\\r\\n': None for none, the str for one, a tuple for several; after decoding any text in any chunks it is that for the kinds of the whole text. C's table (newlinesVal) is the same."
+    source := "Doc/library/io.rst (TextIOBase.newlines: 'A string, a tuple of strings, or None, indicating the newlines translated so far'); the body _pyio.py:2044-2054"
+    status := .proven, prop := ``NDecNewlines, thm := some ``nDecNewlines_proven
+    notes := "Difftested through the nldec newlines operation of pyio_text_diff.py (C and _pyio). Smoke-tested on 3.15.2: '\\n\\r' gives ('\\r', '\\n'), '\\r\\r\\n' gives ('\\r', '\\r\\n')." }
 ]
 
 end PyLean.PyIO

@@ -8,6 +8,7 @@ import PyLean.PyIO.DiffFile
 import PyLean.PyIO.BytesShare
 import PyLean.PyIO.BytesCallbacks
 import PyLean.PyIO.BytesState
+import PyLean.PyIO.Cookie
 
 /-! Differential-testing handler for `pyio` cases (`"mod": "pyio"`).
 
@@ -178,6 +179,22 @@ def run (fn : String) (j : Json) : Except String Json := do
     return encRun (if fn = "stringio_c" then runSC init nl ops.toList else runSPy init nl ops.toList)
   | "ratio" =>
     return encPy toJson (.ok (dTrunc (dMulNat (dDiv (← getNat j "a") (← getNat j "b")) (← getNat j "c"))) : Py Nat)
+  | "cookie_pack" =>
+    let v := packCookie (← getInt j "p") (← getInt j "d") (← getInt j "b") (← getBool j "e") (← getInt j "c")
+    return Json.mkObj [("ok", toJson v)]
+  | "cookie_unpack" =>
+    let (p, d, b, e, c) := unpackCookie (← getInt j "x")
+    return Json.mkObj [("ok", Json.arr #[toJson p, toJson d, toJson b, toJson e, toJson c])]
+  | "newbuf" => return Json.mkObj [("ok", toJson (newBuffersize (← getInt j "n")))]
+  | "textenc" =>
+    let enc : Option Atom ← match j.getObjVal? "enc" with
+      | .ok .null | .error _ => pure none
+      | .ok (.num _) => do let i ← getInt j "enc"; pure (some (Atom.int i))
+      | .ok v => do let l ← (← field v "s").getArr?; let l ← l.toList.mapM Json.getNat?; pure (some (Atom.str l))
+    let r := textEncoding enc (← getInt j "stacklevel") (← getBool j "utf8") (← getBool j "warn")
+      (← getBool j "fails")
+    return encPy (fun (p : Atom × List (String × Int)) =>
+      Json.mkObj [("enc", bAtom p.1), ("warns", Json.arr (p.2.map (fun w => toJson w.1)).toArray)]) r
   | other => throw s!"unknown fn {other}"
 
 def handler : Handler := fun fn j =>

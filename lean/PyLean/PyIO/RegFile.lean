@@ -1,6 +1,7 @@
 import PyLean.Registry
 import PyLean.PyIO.BaseProps
 import PyLean.PyIO.BaseStubs
+import PyLean.PyIO.Cookie
 
 /-! Registry entries for FileIO, IOBase, RawIOBase, open, text_encoding. -/
 
@@ -93,7 +94,19 @@ def fileEntries : List Entry := [
     statement := "RawIOBase.readall() (3.15.2) always stops: it calls self.read(DEFAULT_BUFFER_SIZE) until the first answer that is not non-empty bytes, and then raises that answer's exception, returns the joined chunks if any, or else returns the falsy answer itself (None, 0 or b''); a truthy int answer raises TypeError(\"can't concat int to bytearray\")."
     source := "Doc/library/io.rst (RawIOBase.readall: 'Read and return all the bytes from the stream until EOF'); the body _pyio.py:629-638"
     status := .proven, prop := ``RawReadallSpec, thm := some ``rawReadallSpec_proven
-    notes := "Over BP.readCall: an overriding read, or RawIOBase.read over readinto (pyio-rawiobase-read). Smoke-tested on 3.15.2: chunks then None give the chunks, None alone gives None, b'a' then 0 gives b'a', 0 alone gives 0, b'a' then 3 gives TypeError." }
+    notes := "Over BP.readCall: an overriding read, or RawIOBase.read over readinto (pyio-rawiobase-read). Smoke-tested on 3.15.2: chunks then None give the chunks, None alone gives None, b'a' then 0 gives b'a', 0 alone gives 0, b'a' then 3 gives TypeError." },
+  { id := "pyio-new-buffersize", pyFile := "Lib/_pyio.py"
+    pyFns := ["_new_buffersize"]
+    statement := "_new_buffersize(n) == n + max(DEFAULT_BUFFER_SIZE, n // 8) for every n >= 0: FileIO.readall grows its buffer by exactly 131072 bytes below 1 MiB and by an eighth above, so each readinto asks for at least DEFAULT_BUFFER_SIZE bytes."
+    source := "the body _pyio.py:1490-1498 and its comment ('Parallels _io/fileio.c new_buffersize', fileio.c:711-728: amortized linear-time growth)"
+    status := .proven, prop := ``NewBuffersizeSpec, thm := some ``newBuffersizeSpec_proven
+    notes := "C's minimum chunk is SMALLCHUNK (8192, fileio.c:48), not 131072: the twins ask the OS for different read sizes, which no result shows. Difftest pyio_misc_diff.py (3 seeds, 100%)." },
+  { id := "pyio-text-encoding", pyFile := "Lib/_pyio.py"
+    pyFns := ["text_encoding"]
+    statement := "text_encoding(encoding, stacklevel): any encoding other than None comes back unchanged with no warning; None becomes 'utf-8' under sys.flags.utf8_mode and 'locale' otherwise, and then, only under sys.flags.warn_default_encoding, exactly one EncodingWarning(\"'encoding' argument not specified.\") is emitted with stacklevel + 1, whose exception propagates when warnings are errors."
+    source := "the docstring _pyio.py:42-54 ('When encoding is not None, this function returns it ... emits an EncodingWarning if encoding is None and sys.flags.warn_default_encoding is true'); the body :55-65"
+    status := .proven, prop := ``TextEncodingSpec, thm := some ``textEncodingSpec_proven
+    notes := "Difftest pyio_misc_diff.py swaps the sys that _pyio reads for one with each pair of flags (3 seeds, 100%). C's _io.text_encoding (_iomodule.c:477-498) warns before choosing, with the message lacking the final period, and takes stacklevel as a C int (OverflowError for 2**40); cosmetic, not recorded as a finding." }
 ]
 
 end PyLean.PyIO
