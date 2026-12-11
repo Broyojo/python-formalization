@@ -201,10 +201,11 @@ def runG (j : Json) : Except String Json := do
     let nameOf : Nat → String := fun f => if f = 91 then "a" else if f = 92 then "b" else if f = 93 then "c" else "-"
     let M : MEnv := {
       imp := fun _ s => .ok () s
-      parse := fun a s => match a with
-        | some [] => .error ⟨.named "RuntimeError" "SystemExit 2", [], []⟩ s
-        | some l => .ok l s
-        | none => .ok [] s
+      newParser := fun c s => .ok () (logAdd "ArgumentParser" (cs (fmtCall c)) s)
+      addArgument := fun _ c s => .ok () (logAdd "add_argument" (cs (fmtCall c)) s)
+      parse := fun p a s => match miniParse p (a.getD []) with
+        | none => .error ⟨.named "RuntimeError" "SystemExit 2", [], []⟩ s
+        | some ns => .ok ns s
       stdin := fun s => .ok 90 s
       openF := fun fn s =>
         let s' := logAdd "open" (cs fn) s

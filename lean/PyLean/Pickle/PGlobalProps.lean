@@ -615,18 +615,40 @@ theorem dumpsSpec_proven : DumpsSpec :=
 
 /-! ## `_main` -/
 
-/-- A concrete environment: `parse` answers the names given (or `['a']` for `None`), raising
-`SystemExit(2)` for an empty list; `sys.stdin.buffer` is `90`; `open('a')` is `91`, `open('b')`
-`92`, `open('x')` raises `FileNotFoundError`; `load` answers `100 + file` but raises
-`UnpicklingError` on `92`; `close` of `92` raises `OSError` when `cerr`; everything logs. -/
+/-- An `argparse` call as the logs show it: positional arguments, then `key=value`. -/
+def fmtCall (c : ArgCall) : String :=
+  String.intercalate " " (c.pos ++ c.kw.map fun kv => kv.1 ++ "=" ++ kv.2)
+
+/-- What `argparse` does with a parser holding one positional and an option-free argument list:
+`nargs='+'` needs one or more (else the usage error, `SystemExit(2)`), `'*'` takes any number,
+no `nargs` exactly one; anything else is a usage error here. -/
+def miniParse (p : ParserSpec) (argv : List String) : Option (List (String × List String)) :=
+  match p.added with
+  | [a] =>
+    match a.pos with
+    | [name] =>
+      let n := a.kw.lookup "nargs"
+      if n = some "+" then (if argv = [] then none else some [(name, argv)])
+      else if n = some "*" then some [(name, argv)]
+      else if n = none then (if argv.length = 1 then some [(name, argv)] else none)
+      else none
+    | _ => none
+  | _ => none
+
+/-- A concrete environment: the parser calls log their arguments by value; `parse_args` runs
+`miniParse` on the parser it receives (`None` is `['a']`), raising `SystemExit(2)` on a usage
+error; `sys.stdin.buffer` is `90`; `open('a')` is `91`, `open('b')` `92`, `open('x')` raises
+`FileNotFoundError`; `load` answers `100 + file` but raises `UnpicklingError` on `92`; `close`
+of `92` raises `OSError` when `cerr`; everything logs. -/
 def M1 (cerr : Bool := false) : MEnv where
   imp m := fun s => .ok () (logAdd ("import " ++ m) [] s)
-  parse a := fun s =>
+  newParser c := fun s => .ok () (logAdd ("ArgumentParser " ++ fmtCall c) [] s)
+  addArgument _ c := fun s => .ok () (logAdd ("add_argument " ++ fmtCall c) [] s)
+  parse p a := fun s =>
     let s' := logAdd "parse" [] s
-    match a with
-    | none => .ok ["a"] s'
-    | some [] => .error ⟨.named "SystemExit" "2", [], []⟩ s'
-    | some l => .ok l s'
+    match miniParse p (a.getD ["a"]) with
+    | none => .error ⟨.named "SystemExit" "2", [], []⟩ s'
+    | some ns => .ok ns s'
   stdin := fun s => .ok 90 (logAdd "stdin" [] s)
   openF fn := fun s =>
     let s' := logAdd ("open " ++ fn) [] s
@@ -640,14 +662,28 @@ def M1 (cerr : Bool := false) : MEnv where
     if f = 92 then .error ⟨.named "UnpicklingError" "bad", [], []⟩ s' else .ok (100 + f) s'
   pprint v := fun s => .ok () (logAdd "pprint" [v] s)
 
+/-- `M1` whose `parse_args` answers a `Namespace` without `pickle_file`. -/
+def M2 : MEnv := { M1 with parse := fun _ _ s => .ok [("pickle", ["a"])] s }
+
 def mLog (r : EStateM.Result PErr PS Unit) : List String := (rLog r).map fun e => e.1 ++ toString e.2
 
-/-- **`_main(args=None)`** (`Lib/pickle.py:1935-1951`), for every import, `parse_args`,
-`sys.stdin.buffer`, `open`, `close`, `load` and `pprint` (each any action) and state: `import
-argparse`, `import pprint`, `parse_args(args)` (its `SystemExit` propagates), then for each name
-in order `'-'` loads from `sys.stdin.buffer` (no `open`), any other name opens the file, loads,
-closes it (also when `load` raises, the `close` error replacing the `load` error), and only then
-pprints; the first exception stops the loop after the earlier objects were printed. -/
+/-- The log prefix every run of `_main` on `M1` shares: the imports, the parser built with
+`_main`'s literal arguments, `parse_args`. -/
+def mHead : List String :=
+  ["import argparse[]", "import pprint[]",
+   "ArgumentParser description=display contents of the pickle files[]",
+   "add_argument pickle_file nargs=+ help=the pickle file[]", "parse[]"]
+
+/-- **`_main(args=None)`** (`Lib/pickle.py:1935-1951`), for every import, `ArgumentParser`,
+`add_argument`, `parse_args`, `sys.stdin.buffer`, `open`, `close`, `load` and `pprint` (each any
+action) and state: `import argparse`, `import pprint`, `ArgumentParser(description='display
+contents of the pickle files')`, `add_argument('pickle_file', nargs='+', help='the pickle file')`
+on that parser, `parse_args(args)` of exactly that parser (its `SystemExit` propagates), the
+`pickle_file` attribute of the namespace (else `AttributeError`), then for each name in order
+`'-'` loads from `sys.stdin.buffer` (no `open`), any other name opens the file, loads, closes it
+(also when `load` raises, the `close` error replacing the `load` error), and only then pprints;
+the first exception stops the loop after the earlier objects were printed. Pinned on `M1`, whose
+`parse_args` behaves as `argparse` does on the parser it receives: no file is `SystemExit(2)`. -/
 def MainSpec : Prop :=
   (∀ (M : MEnv) (args : Option (List String)) (s : PS), pMain M args s =
     match M.imp "argparse" s with
@@ -656,9 +692,26 @@ def MainSpec : Prop :=
       match M.imp "pprint" s1 with
       | .error e s2 => .error e s2
       | .ok _ s2 =>
-        match M.parse args s2 with
+        match M.newParser ⟨[], [("description", "display contents of the pickle files")]⟩ s2 with
         | .error e s3 => .error e s3
-        | .ok fns s3 => mainLoop M fns s3) ∧
+        | .ok _ s3 =>
+          match M.addArgument ⟨⟨[], [("description", "display contents of the pickle files")]⟩, []⟩
+              ⟨["pickle_file"], [("nargs", "+"), ("help", "the pickle file")]⟩ s3 with
+          | .error e s4 => .error e s4
+          | .ok _ s4 =>
+            match M.parse ⟨⟨[], [("description", "display contents of the pickle files")]⟩,
+                [⟨["pickle_file"], [("nargs", "+"), ("help", "the pickle file")]⟩]⟩ args s4 with
+            | .error e s5 => .error e s5
+            | .ok ns s5 =>
+              match nsGet ns "pickle_file" s5 with
+              | .error e s6 => .error e s6
+              | .ok fns s6 => mainLoop M fns s6) ∧
+  (∀ (ns : List (String × List String)) (s : PS), nsGet ns "pickle_file" s =
+    match ns.lookup "pickle_file" with
+    | some v => .ok v s
+    | none => .error ⟨.named "AttributeError"
+        "'Namespace' object has no attribute 'pickle_file'", [], []⟩ s) ∧
+  (∀ (M : MEnv) (s : PS), mainLoop M [] s = .ok () s) ∧
   (∀ (M : MEnv) (fn : String) (rest : List String) (s : PS), mainLoop M (fn :: rest) s =
     match (if fn = "-" then
         match M.stdin s with
@@ -684,19 +737,22 @@ def MainSpec : Prop :=
         | .error e2 s3 => .error e2 s3
         | .ok _ s3 => .error e s3) ∧
   mLog (pMain (M1) (some ["a", "-"]) {}) =
-    ["import argparse[]", "import pprint[]", "parse[]", "open a[]", "load[91]", "close[91]", "pprint[191]",
-     "stdin[]", "load[90]", "pprint[190]"] ∧
-  mLog (pMain (M1) none {}) = ["import argparse[]", "import pprint[]", "parse[]", "open a[]", "load[91]", "close[91]", "pprint[191]"] ∧
+    mHead ++ ["open a[]", "load[91]", "close[91]", "pprint[191]", "stdin[]", "load[90]", "pprint[190]"] ∧
+  rExc (pMain (M1) (some ["a", "-"]) {}) = none ∧
+  mLog (pMain (M1) none {}) = mHead ++ ["open a[]", "load[91]", "close[91]", "pprint[191]"] ∧
+  mLog (pMain (M1) (some []) {}) = mHead ∧
   rExc (pMain (M1) (some []) {}) = some ⟨.named "SystemExit" "2", [], []⟩ ∧
   mLog (pMain (M1) (some ["a", "b", "a"]) {}) =
-    ["import argparse[]", "import pprint[]", "parse[]", "open a[]", "load[91]", "close[91]", "pprint[191]",
-     "open b[]", "load[92]", "close[92]"] ∧
+    mHead ++ ["open a[]", "load[91]", "close[91]", "pprint[191]", "open b[]", "load[92]", "close[92]"] ∧
   rExc (pMain (M1) (some ["a", "b", "a"]) {}) = some ⟨.named "UnpicklingError" "bad", [], []⟩ ∧
   rExc (pMain (M1 true) (some ["b"]) {}) = some ⟨.named "OSError" "c", [], []⟩ ∧
-  rExc (pMain (M1) (some ["x"]) {}) = some ⟨.named "FileNotFoundError" "x", [], []⟩
+  rExc (pMain (M1) (some ["x"]) {}) = some ⟨.named "FileNotFoundError" "x", [], []⟩ ∧
+  rExc (pMain M2 (some ["a"]) {}) =
+    some ⟨.named "AttributeError" "'Namespace' object has no attribute 'pickle_file'", [], []⟩
 
 theorem mainSpec_proven : MainSpec :=
-  ⟨fun _ _ _ => rfl, fun _ _ _ _ => rfl, fun _ _ _ => rfl, by decide +kernel, by decide +kernel,
-   by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
+  ⟨fun _ _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ _ _ => rfl, fun _ _ _ => rfl, by decide +kernel,
+   by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
+   by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
 
 end PyLean.Pickle.P

@@ -26,9 +26,11 @@ Usage: python3 difftest/pickle_glb_diff.py [--cases N] [--seed S]
   `BytesIO` replaced by a logging file).
 * `main`: `pickle._main(args)` with `pickle.open`, `pickle.load`, `sys.stdin` and
   `pprint.pprint` replaced by logging stubs (file `b` fails to load, `c` fails to close when
-  asked, `x` fails to open); argparse is the real one (args lists without options).
+  asked, `x` fails to open); argparse is the real one (args lists without options), its
+  `ArgumentParser.__init__` and `add_argument` wrapped to log their arguments by value.
 """
 
+import argparse
 import builtins
 import copyreg
 import io
@@ -327,14 +329,38 @@ def run_main(c, log):
     def mpprint(v):
         log.append(["pprint", [v]])
 
+    def fmt(a, kw):
+        return " ".join(list(a) + ["%s=%s" % (k, v) for k, v in kw.items()])
+
+    # The real ArgumentParser's __init__ and add_argument wrapped to log their arguments by
+    # value (the class itself stays, since argparse's own super(ArgumentParser, self) needs
+    # it); the constructor's own add_argument('-h', ...) is not logged.
+    in_init = [False]
+
+    def linit(self, *a, **kw):
+        log.append(["ArgumentParser", S(fmt(a, kw))])
+        in_init[0] = True
+        try:
+            _real_init(self, *a, **kw)
+        finally:
+            in_init[0] = False
+
+    def ladd(self, *a, **kw):
+        if not in_init[0]:
+            log.append(["add_argument", S(fmt(a, kw))])
+        return _real_add(self, *a, **kw)
+
     saved = (sys.stdin, sys.stderr, pprint.pprint)
     pickle.open, pickle.load = mopen, mload
     sys.stdin, sys.stderr, pprint.pprint = Stdin(), io.StringIO(), mpprint
+    argparse.ArgumentParser.__init__, argparse.ArgumentParser.add_argument = linit, ladd
     try:
         pickle._main(list(c["args"]))
     except SystemExit as e:
         raise RuntimeError("SystemExit %s" % e.code)
     finally:
+        argparse.ArgumentParser.__init__ = _real_init
+        del argparse.ArgumentParser.add_argument  # inherited from _ActionsContainer
         sys.stdin, sys.stderr, pprint.pprint = saved
         del pickle.open
         pickle.load = _real_load
@@ -342,6 +368,9 @@ def run_main(c, log):
 
 
 _real_load = pickle.load
+_real_init = argparse.ArgumentParser.__init__
+_real_add = argparse.ArgumentParser.add_argument
+assert "add_argument" not in vars(argparse.ArgumentParser)
 RUN = {"init": run_init, "top": run_top, "glob": run_glob, "type": run_type, "dumps": run_dumps,
        "dump": run_dump, "main": run_main}
 

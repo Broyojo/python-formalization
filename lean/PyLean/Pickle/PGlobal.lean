@@ -445,14 +445,40 @@ def pSaveType (Y : YEnv) (o : Nat) : PM Unit :=
 
 /-! ## `_main` (:1935-1951) -/
 
+/-- One `argparse` call as written: its positional arguments and its keyword arguments in
+source order, each by value (all are `str` literals in `_main`). -/
+structure ArgCall where
+  pos : List String
+  kw : List (String × String)
+  deriving DecidableEq, Repr
+
+/-- The parser `_main` builds: the `ArgumentParser(...)` call and the `add_argument` calls made
+on it so far, in order. `parse_args` receives this value. -/
+structure ParserSpec where
+  ctor : ArgCall
+  added : List ArgCall
+  deriving DecidableEq, Repr
+
+/-- `argparse.ArgumentParser(description='display contents of the pickle files',)`
+(:1938-1940). -/
+def mainCtor : ArgCall := ⟨[], [("description", "display contents of the pickle files")]⟩
+
+/-- `parser.add_argument('pickle_file', nargs='+', help='the pickle file')` (:1941-1943). -/
+def mainAdd : ArgCall := ⟨["pickle_file"], [("nargs", "+"), ("help", "the pickle file")]⟩
+
 /-- What `_main` calls. -/
 structure MEnv where
   /-- `import argparse`, `import pprint`. -/
   imp : String → PM Unit
-  /-- `parser.parse_args(args)` for the parser `_main` builds (one positional `pickle_file`,
-  `nargs='+'`): the file names, or `SystemExit` (help, usage errors); `none` is `args=None`
-  (`sys.argv[1:]`). -/
-  parse : Option (List String) → PM (List String)
+  /-- `argparse.ArgumentParser(**kw)`: may raise (user code can replace `argparse`). -/
+  newParser : ArgCall → PM Unit
+  /-- `parser.add_argument(...)` on the parser built so far: may raise (`ValueError`,
+  `ArgumentError` for a bad spec). -/
+  addArgument : ParserSpec → ArgCall → PM Unit
+  /-- `parser.parse_args(args)` (`Lib/argparse.py`, its own rows) for the exact parser built:
+  the `Namespace` as (attribute, value) pairs, or `SystemExit` (help, usage errors); `none` is
+  `args=None` (`sys.argv[1:]`). -/
+  parse : ParserSpec → Option (List String) → PM (List (String × List String))
   /-- `sys.stdin.buffer`. -/
   stdin : PM Nat
   /-- `open(fn, 'rb')`. -/
@@ -463,6 +489,13 @@ structure MEnv where
   load : Nat → PM Nat
   /-- `pprint.pprint(obj)`. -/
   pprint : Nat → PM Unit
+
+/-- `args.pickle_file` on the `Namespace` (a plain instance attribute): the first binding of
+the name, else `AttributeError`. -/
+def nsGet (ns : List (String × List String)) (a : String) : PM (List String) := fun s =>
+  match ns.lookup a with
+  | some v => .ok v s
+  | none => .error ⟨.named "AttributeError" s!"'Namespace' object has no attribute '{a}'", [], []⟩ s
 
 /-- `with open(fn, 'rb') as f: obj = load(f)`: `close` runs either way; its exception replaces
 the body's. -/
@@ -497,7 +530,9 @@ def mainLoop (M : MEnv) : List String → PM Unit
       | .error e s2 => .error e s2
       | .ok _ s2 => mainLoop M rest s2
 
-/-- **`_main(args=None)`** (:1935-1951). -/
+/-- **`_main(args=None)`** (:1935-1951): the imports (:1936-1937), the parser built with its
+literal arguments (:1938-1943), `parse_args` of that parser (:1944), then `args.pickle_file`
+looped over (:1945-1951). -/
 def pMain (M : MEnv) (args : Option (List String)) : PM Unit := fun s =>
   match M.imp "argparse" s with
   | .error e s1 => .error e s1
@@ -505,8 +540,17 @@ def pMain (M : MEnv) (args : Option (List String)) : PM Unit := fun s =>
     match M.imp "pprint" s1 with
     | .error e s2 => .error e s2
     | .ok _ s2 =>
-      match M.parse args s2 with
+      match M.newParser mainCtor s2 with
       | .error e s3 => .error e s3
-      | .ok fns s3 => mainLoop M fns s3
+      | .ok _ s3 =>
+        match M.addArgument ⟨mainCtor, []⟩ mainAdd s3 with
+        | .error e s4 => .error e s4
+        | .ok _ s4 =>
+          match M.parse ⟨mainCtor, [mainAdd]⟩ args s4 with
+          | .error e s5 => .error e s5
+          | .ok ns s5 =>
+            match nsGet ns "pickle_file" s5 with
+            | .error e s6 => .error e s6
+            | .ok fns s6 => mainLoop M fns s6
 
 end PyLean.Pickle.P
