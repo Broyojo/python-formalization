@@ -12,6 +12,7 @@ import PyLean.Decimal.Convert
 import PyLean.Decimal.PlumbDiff
 import PyLean.Decimal.FormatOut
 import PyLean.Decimal.IntHelpers
+import PyLean.Decimal.FromExact
 
 /-! Differential-testing handler for `decimal` cases (`"mod": "decimal"`).
 
@@ -327,6 +328,29 @@ def run (fn : String) (j : Json) : Except String Json := do
       | "hugeset" => pure (NewArg.other (intStrErr (10 ^ 5000)))
       | _ => pure (NewArg.other none)
     return encPy (fun (p : PyObj × List Signal) => Json.arr #[encObjStr p.1, flagNames p.2]) ((pyNew c arg).run [])
+  | "from2" =>
+    let a ← field j "arg"
+    let bigN : Int := match a.getObjValAs? Nat "p10" with
+      | .ok k => (if (a.getObjValAs? Bool "neg").toOption.getD false then -1 else 1) *
+          ((10 ^ k : Nat) - (if (a.getObjValAs? Bool "nines").toOption.getD false then 1 else 0) : Int)
+      | .error _ => 0
+    let arg ← match ← getStr a "k" with
+      | "int" => pure (NewArg.int (match a.getObjValAs? String "n" with
+          | .ok n => n.toInt?.getD 0
+          | .error _ => bigN))
+      | "float" => pure (NewArg.float (.ofBits (natOfStr (← getStr a "bits"))))
+      | "str" => pure (NewArg.str (← getChars a "s"))
+      | "dec" => pure (NewArg.dec (← getDec a "d"))
+      | _ => pure (NewArg.other none)
+    let encR := fun (p : Dec × List Signal) => Json.arr #[encDec p.1, flagNames p.2]
+    let encO := fun (p : PyObj × List Signal) => Json.arr #[encObjStr p.1, flagNames p.2]
+    let encS := fun (p : List Char × List Signal) => Json.arr #[toJson (String.ofList p.1), flagNames p.2]
+    let gcaps := ((← field j "gcaps").getBool?).toOption.getD true
+    let m ← getStr j "m"
+    if m == "ff" then return encPy encDec (fromFloatArg arg)
+    else if m == "fn" then return encPy encO ((fromNumber (← getCtx j) arg).run [])
+    else if m == "cdf" then return encPy encR ((createDecimalFromFloat (← getCtx j) arg).run [])
+    else return encPy encS ((ctxApply (← getCtx j) gcaps arg).run [])
   | "pow10" =>
     return encPy (fun (p : Bool × Bool) => Json.arr #[toJson p.1, toJson p.2])
       (isLessThanPow10aUseStr (natOfStr (← getStr j "q")) (natOfStr (← getStr j "a")))

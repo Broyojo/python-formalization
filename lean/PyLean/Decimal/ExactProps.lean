@@ -730,16 +730,4 @@ theorem ratio_den_pow2 {x : Binary64.F64} {n d : Int} (h : Binary64.float_as_int
     · cases h; exact ⟨0, rfl⟩
     · cases h; exact ⟨_, rfl⟩
 
-/-- `Decimal.from_float(f)` (_pydecimal.py:718-760) is exact: for a finite `f` it is
-`±co·10^-k` with the sign of `f` (so `-0.0` gives `Decimal('-0')`) and `co / 10^k = |f|`;
-an infinity gives the signed infinity and a NaN `Decimal('NaN')` (positive: `repr` drops a
-NaN's sign). -/
-def FromFloatExact : Prop :=
-  ∀ f : Binary64.F64,
-    (f.isFinite = true → ∃ (co k : Nat), fromFloat f = .ok (.fin f.sign co (-(k : Int))) ∧
-      (co : Rat) / ((10 ^ k : Nat) : Rat) = (Binary64.F64.abs f).toRat) ∧
-    (f.isInf = true → fromFloat f = .ok (.inf f.sign)) ∧
-    (f.isNaN = true → fromFloat f = .ok (.nan false false 0))
-
-
 end PyLean.Decimal

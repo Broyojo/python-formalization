@@ -725,6 +725,65 @@ def gen_new(rng):
     return c
 
 
+def gen_from2(rng):
+    """from_float for every argument kind, from_number, create_decimal_from_float, Context._apply."""
+    m = rng.choice(["ff", "fn", "cdf", "apply"])
+    if m == "apply":
+        a = {"k": "dec", "d": gen_dec(rng, wide=True, special=0.15)} if rng.random() < 0.9 else {"k": "int", "n": "5"}
+    else:
+        k = rng.choice(["int", "float", "float", "float", "str", "dec", "other"])
+        a = {"k": k}
+        if k == "int":
+            if rng.random() < 0.15:
+                # +-10**4300 (4301 digits: the limit) or +-(10**4300 - 1) (4300 digits)
+                a.update({"p10": 4300, "neg": rng.random() < 0.5, "nines": rng.random() < 0.5})
+            else:
+                a["n"] = str(rng.choice([0, 1, -1, 12345, -10 ** 30, rng.randint(-10 ** 9, 10 ** 9)]))
+        elif k == "float":
+            a["bits"] = gen_float(rng)
+        elif k == "str":
+            a["s"] = cps(rng.choice(["1", "1.5", "nan", "abc"]))
+        elif k == "dec":
+            a["d"] = gen_dec(rng, special=0.1)
+    ctx = gen_ctx(rng)
+    if rng.random() < 0.3:
+        ctx["traps"] = ctx["traps"] + ["FloatOperation"]
+    return {"mod": "decimal", "fn": "from2", "m": m, "arg": a, "ctx": ctx, "gcaps": rng.random() < 0.5}
+
+
+def run_from2(case):
+    a = case["arg"]
+    k = a["k"]
+    v = {"int": lambda: int(a["n"]) if "n" in a else (-1 if a["neg"] else 1) * (10 ** a["p10"] - (1 if a["nines"] else 0)),
+         "float": lambda: ffrom(a["bits"]), "str": lambda: "".join(map(chr, a["s"])),
+         "dec": lambda: build(P, a["d"]), "other": lambda: object()}[k]()
+    m = case["m"]
+    if m == "ff":
+        return enc_dec(P.Decimal.from_float(v))
+    ctx = make_ctx(P, case["ctx"])
+    flags = lambda c: sorted(s2 for s2 in ALL_SIGNALS if c.flags[getattr(P, s2)])
+    if m == "fn":
+        import contextvars
+
+        def body():
+            P.setcontext(ctx)
+            d = P.Decimal.from_number(v)
+            try:
+                s = cps(d.__str__(False, P.Context(capitals=1)))
+            except ValueError:
+                s = None
+            return [s, flags(ctx)]
+        return contextvars.Context().run(body)
+    if m == "cdf":
+        return [enc_dec(ctx.create_decimal_from_float(v)), flags(ctx)]
+    import contextvars
+
+    def body2():
+        P.setcontext(P.Context(capitals=int(case["gcaps"])))
+        return [ctx._apply(v), flags(ctx)]
+    return contextvars.Context().run(body2)
+
+
 LOG2_10 = math.log2(10)
 
 
@@ -1213,6 +1272,8 @@ def gen_case1(rng):
         return gen_ih(rng)
     if ONLY == "plumb":
         return gen_plumb(rng) if rng.random() < 0.5 else gen_misc(rng)
+    if ONLY == "from2":
+        return gen_from2(rng)
     r1 = rng.random()
     if r1 < 0.01:
         return gen_ih(rng)
@@ -1230,7 +1291,7 @@ def gen_case1(rng):
     if r0 < 0.07:
         return {"mod": "decimal", "fn": "fromfloat", "bits": gen_float(rng)}
     if r0 < 0.09:
-        return gen_new(rng)
+        return gen_new(rng) if rng.random() < 0.7 else gen_from2(rng)
     if r0 < 0.11:
         return gen_pow10(rng)
     if rng.random() < 0.01:
@@ -1740,6 +1801,8 @@ def run_python(case):
             return enc_dec(P.Decimal.from_float(ffrom(case["bits"])))
         if fn == "new_py":
             return run_new(case)
+        if fn == "from2":
+            return run_from2(case)
         if fn == "pow10":
             v, st = P._is_less_than_pow10a_use_str(int(case["q"]), int(case["a"]))
             return [v, st is not None]

@@ -590,7 +590,7 @@ def entries : List Entry := [
     statement := "Against an int or Fraction n/d, a comparison is that of self*d with Decimal(n) (for a finite self the exact order of the value and n/d), raising ValueError exactly past the 4300-digit limits; against a float, that with Decimal.from_float(f) after FloatOperation, which == only flags and the orderings signal; a complex with zero imaginary part compares under == as its real part; any other complex or object gives NotImplemented with no flag."
     source := "_convert_for_comparison docstring and comments, _pydecimal.py:6116-6140; decimal docs, FloatOperation"
     status := .proven, prop := ``ConvertComparisonsCorrect, thm := some ``convertComparisonsCorrect_proven
-    notes := "The float path is stated through fromFloat, whose exactness is decimal-from-float-exact (open)." },
+    notes := "The float path is stated through fromFloat, whose exactness is decimal-from-float-exact (proven)." },
   { id := "decimal-minmax-exact", pyFile := "Lib/_pydecimal.py"
     pyFns := ["Decimal.max", "Decimal.min", "Decimal.max_mag", "Decimal.min_mag"]
     statement := "max, min, max_mag and min_mag of two numbers return _fix of the operand the exact order picks (of the magnitudes for the _mag forms), ties broken by compare_total; a quiet NaN against a number gives _fix of the number; a signaling NaN or two quiet NaNs give _check_nans's result."
@@ -629,11 +629,29 @@ def entries : List Entry := [
     source := "__int__ docstring, _pydecimal.py:1673; twin agreement"
     status := .proven, prop := ``IntTruncExact, thm := some ``intTruncExact_proven },
   { id := "decimal-from-float-exact", pyFile := "Lib/_pydecimal.py"
-    pyFns := ["Decimal.from_float", "Decimal.__new__", "Decimal.from_number"]
-    statement := "Decimal.from_float(f) is exact: for finite f, the sign of f and co / 10**k = |f|; infinities map to signed infinities and NaNs to Decimal('NaN')."
-    source := "from_float docstring, _pydecimal.py:720-735: 'Converts a float to a decimal number, exactly.'"
-    status := .open, prop := ``FromFloatExact
-    notes := "Model: fromFloat and pyNew (Convert.lean). Missing: a bound on as_integer_ratio's numerator and denominator (n < 2**53, d <= 2**1074) to show str(n*5**k) stays under the 4300-digit limit; the value part (co/10**k = n/2**k) went through in a draft." },
+    pyFns := ["Decimal.from_float"]
+    statement := "Decimal.from_float(f) for every argument: a finite float exactly (sign of f, so -0.0 gives Decimal('-0'), and co / 10**k = |f|); an infinity the signed infinity; a NaN of either sign Decimal('NaN'); an int or bool n exactly as +-|n|E0, or the int/str-limit ValueError when |n| has more than 4300 digits; a str, Decimal, tuple or any other object TypeError('argument must be int or float.')."
+    source := "from_float docstring, _pydecimal.py:720-735: 'Converts a float to a decimal number, exactly.' (examples: 0.1, nan, inf, -inf, -0.0)"
+    status := .proven, prop := ``FromFloatArgExact, thm := some ``fromFloatArgExact_proven
+    notes := "Scope: cls is Decimal. fromFloatArg (FromExact.lean) mirrors :739-760, the int branch and the TypeError included; the float branch is fromFloat (Convert.lean). ratio_small bounds as_integer_ratio's numerator and exponent from the double's significand (< 2**53) and exponent (>= -1074), so str(n*5**k) never reaches the 4300-digit limit. Wrong functions that fail it: rounding to 17 significant digits (0.1 must give its 55-digit expansion), keeping a NaN's sign (-nan gives Decimal('NaN')), no int limit (10**4300 raises), accepting a Decimal. Checked on 3.15.2: 20,000 random doubles (subnormals, -0.0, infinities, NaNs) against Fraction, ints of 4300 and 4301 digits, bools, and str/Decimal/tuple/list/None/complex/Fraction/bytes arguments. _decimal converts an int of any size (already recorded as decimal-pydecimal-int-max-str-digits). Difftested (from2, m=ff)." },
+  { id := "decimal-from-number-exact", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["Decimal.from_number"]
+    statement := "Decimal.from_number(x) with getcontext() = c: an int or bool n exactly as +-|n|E0, or the int/str-limit ValueError past 4300 digits; a Decimal itself; a float signals FloatOperation (raising it when trapped, else setting its flag) and is then from_float's exact value; a str, tuple or any other object raises TypeError('Cannot convert %r to Decimal'), or what repr() of it raises."
+    source := "from_number docstring, _pydecimal.py:704-712: 'Converts a real number to a decimal number, exactly.'"
+    status := .proven, prop := ``FromNumberExact, thm := some ``fromNumberExact_proven
+    notes := "Scope: cls is Decimal; a tuple's message (the % argument tuple) is not compared (~). Wrong functions that fail it: from_float semantics for floats (no FloatOperation: from_number(0.5) under a FloatOperation trap raises), accepting a str ('1' raises TypeError), rounding to the context. Checked on 3.15.2: FloatOperation trapped and not (flag set), 4300/4301-digit ints, str/tuple/complex/Fraction/object. The C twin raises FloatOperation too. Difftested (from2, m=fn)." },
+  { id := "decimal-create-decimal-from-float-exact", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["Context.create_decimal_from_float"]
+    statement := "For every context and flag state, create_decimal_from_float(f) is from_float's exact value rounded into the context by _fix: for a finite float the _fix of +-co*10**-k with co / 10**k = |f|; an infinity kept and a NaN (either sign) the positive quiet NaN, no flag; an int n the _fix of +-|n|E0 (create_decimal_from_float(12345) at prec 3 is 1.23E+4), or the limit ValueError past 4300 digits; anything else TypeError('argument must be int or float.')."
+    source := "create_decimal_from_float docstring, _pydecimal.py:4193-4205 ('Creates a new Decimal instance from a float but rounding using self as the context.'; Context(prec=5, rounding=ROUND_DOWN) gives 3.1415; traps=[Inexact] raises Inexact)"
+    status := .proven, prop := ``CreateDecimalFromFloatExact, thm := some ``createDecimalFromFloatExact_proven
+    notes := "_fix is pinned by decimal-fix-exact (fixSpec), so returning from_float unrounded, rounding with the default context, or Decimal(repr(f)) fails it. Checked on 3.15.2: 40,000 random floats and ints under random contexts (prec 1-30, all roundings, small Emin/Emax, clamp, traps Inexact/Rounded/Overflow/Underflow/Clamped/Subnormal) against from_float(x)._fix(ctx), and the TypeError for other arguments. Difftested (from2, m=cdf)." },
+  { id := "decimal-ctx-apply-exact", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["Context._apply"]
+    statement := "For every context, flag state and current context: Context._apply(d) of a Decimal is _fix's result in that context (its signals and exceptions first) spelled by str(), which reads the current context's capitals, not the context's own (Context(capitals=0)._apply(Decimal('1E+10')) is '1E+10' when the current context has capitals 1), and raises the int/str-limit ValueError for an adjusted exponent of more than 4300 digits; a non-Decimal raises AttributeError (no _fix)."
+    source := "Lib/_pydecimal.py:4252-4253 (str(a._fix(self))); __str__ docstring (:1077-1080); decimal-fix-exact"
+    status := .proven, prop := ``CtxApplyExact, thm := some ``ctxApplyExact_proven
+    notes := "Scope: a's class does not override _fix. strSpec is the str() spelling of decimal-str (sciSpec, specialSpell). Wrong functions that fail it: using self.capitals, returning the Decimal unconverted (the C twin's ctx_apply returns a Decimal and converts an int: a twin difference on a private method, which test_decimal's deccheck maps apply -> _apply; not recorded as a bug), skipping _fix (prec 3 gives 1.23E+4 for 12345). Checked on 3.15.2: both capitals combinations, _apply(5) AttributeError, an exponent of 10**4301 under Emax=10**4400 raising the str() limit, Inexact trapped, -sNaN12345 at prec 3 giving -sNaN345. Difftested (from2, m=apply)." },
   { id := "decimal-compare-total-order", pyFile := "Lib/_pydecimal.py"
     pyFns := ["Decimal.compare_total", "Decimal._cmp", "Decimal._isnan"]
     statement := "For all decimals a, b (NaNs, infinities, signed zeros, any exponents), compare_total(b, a) == -compare_total(a, b), and compare_total(a, b) == 0 iff a and b are the same representation."
