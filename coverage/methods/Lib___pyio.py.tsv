@@ -1,5 +1,5 @@
 file	line	endline	name	signature	status	entry	note
-Lib/_pyio.py	41	65	text_encoding	text_encoding(encoding, stacklevel=2)	modelled	pyio-text-encoding	
+Lib/_pyio.py	41	65	text_encoding	text_encoding(encoding, stacklevel=2)	todo		review: textEncoding takes Option Atom and Atom has .none, so `some .none` (Python None) is returned unchanged with no warning, which TextEncodingSpec's first conjunct then states though CPython picks 'utf-8'/'locale'; and the warnings.warn failure is a hard-coded EncodingWarning that the third conjunct pins only as `∃ e, .error e`, so a text_encoding raising TypeError there passes.
 Lib/_pyio.py	75	272	open	open(file, mode='r', buffering=-1, encoding=None, errors=None, newline=None, closefd=True, opener=None)	todo		
 Lib/_pyio.py	276	290	_open_code_with_warning	_open_code_with_warning(path)	todo		
 Lib/_pyio.py	341	344	IOBase._unsupported	_unsupported(self, name)	modelled	pyio-base-unsupported-ops	
@@ -8,7 +8,7 @@ Lib/_pyio.py	366	368	IOBase.tell	tell(self)	modelled	pyio-base-tell-dispatch
 Lib/_pyio.py	370	376	IOBase.truncate	truncate(self, pos=None)	modelled	pyio-base-unsupported-ops	
 Lib/_pyio.py	380	385	IOBase.flush	flush(self)	modelled	pyio-bytesio-inquiries	
 Lib/_pyio.py	390	399	IOBase.close	close(self)	modelled	pyio-base-close	
-Lib/_pyio.py	401	418	IOBase.__del__	__del__(self)	modelled	pyio-base-close	
+Lib/_pyio.py	401	418	IOBase.__del__	__del__(self)	todo		review: The `dealloc_warn := getattr(self, '_dealloc_warn', None)` branch (:413-414) is scoped away, yet _BufferedIOMixin (:863), FileIO (:1643) and TextIOWrapper (:2735) all define _dealloc_warn, so for every concrete _pyio stream a __del__ that skipped the dealloc_warn(self) call passes BaseCloseSpec.
 Lib/_pyio.py	422	428	IOBase.seekable	seekable(self)	excluded		trivial: the body is `return False` (:428), one constant with no branch; a subclass's override is what pyio-base-checks dispatches to.
 Lib/_pyio.py	430	435	IOBase._checkSeekable	_checkSeekable(self, msg=None)	modelled	pyio-base-checks,pyio-base-checks-twins,pyio-buffered-py-init-success	
 Lib/_pyio.py	437	442	IOBase.readable	readable(self)	excluded		trivial: the body is `return False` (:442), one constant with no branch; a subclass's override is what pyio-base-checks dispatches to.
@@ -26,16 +26,16 @@ Lib/_pyio.py	555	557	IOBase.__iter__	__iter__(self)	modelled	pyio-base-closed-pr
 Lib/_pyio.py	559	563	IOBase.__next__	__next__(self)	modelled	pyio-bytesio-readlines-hint-doc,pyio-bytesio-twins-same-class-core	
 Lib/_pyio.py	565	581	IOBase.readlines	readlines(self, hint=None)	modelled	pyio-bytesio-readlines-float-twins,pyio-bytesio-twins-same-class-core,pyio-stringio-tell-after-reads	
 Lib/_pyio.py	583	591	IOBase.writelines	writelines(self, lines)	modelled	pyio-base-writelines,pyio-bytesio-writelines	
-Lib/_pyio.py	610	627	RawIOBase.read	read(self, size=-1)	modelled	pyio-rawiobase-read	candidates:pyio-bytesio-read-after-seek
+Lib/_pyio.py	610	627	RawIOBase.read	read(self, size=-1)	modelled	pyio-rawiobase-read	
 Lib/_pyio.py	629	638	RawIOBase.readall	readall(self)	modelled	pyio-rawiobase-readall	
 Lib/_pyio.py	640	646	RawIOBase.readinto	readinto(self, b)	modelled	pyio-base-stubs	
-Lib/_pyio.py	648	654	RawIOBase.write	write(self, b)	modelled	pyio-base-stubs	candidates:pyio-bytesio-getvalue-zero-fill,pyio-bytesio-tell-after-write,pyio-bytesio-writes-concat,pyio-stringio-writes-twins,pyio-stringio-writes-twins-not-none
-Lib/_pyio.py	676	694	BufferedIOBase.read	read(self, size=-1)	modelled	pyio-base-stubs	candidates:pyio-bytesio-read-after-seek
+Lib/_pyio.py	648	654	RawIOBase.write	write(self, b)	modelled	pyio-base-stubs	
+Lib/_pyio.py	676	694	BufferedIOBase.read	read(self, size=-1)	modelled	pyio-base-stubs	
 Lib/_pyio.py	696	700	BufferedIOBase.read1	read1(self, size=-1)	modelled	pyio-base-stubs	
 Lib/_pyio.py	702	714	BufferedIOBase.readinto	readinto(self, b)	modelled	pyio-bufferedreader-readinto-twins,pyio-bytesio-twins-same-class-core	
 Lib/_pyio.py	716	725	BufferedIOBase.readinto1	readinto1(self, b)	modelled	pyio-bufferediobase-readinto	
-Lib/_pyio.py	727	740	BufferedIOBase._readinto	_readinto(self, b, read1)	todo		review: The BytesIO model (BytesIO.lean:315-319) covers only the read branch: BytesIO has no readinto1 operation, so the `if read1: data = self.read1(len(b))` branch (:733-734) is never mirrored, and the memoryview cast is only exercised on bytearray.
-Lib/_pyio.py	742	751	BufferedIOBase.write	write(self, b)	modelled	pyio-base-stubs	candidates:pyio-bytesio-getvalue-zero-fill,pyio-bytesio-tell-after-write,pyio-bytesio-writes-concat,pyio-stringio-writes-twins,pyio-stringio-writes-twins-not-none
+Lib/_pyio.py	727	740	BufferedIOBase._readinto	_readinto(self, b, read1)	modelled	pyio-bufferediobase-readinto	
+Lib/_pyio.py	742	751	BufferedIOBase.write	write(self, b)	modelled	pyio-base-stubs	
 Lib/_pyio.py	753	760	BufferedIOBase.detach	detach(self)	modelled	pyio-base-stubs	
 Lib/_pyio.py	774	775	_BufferedIOMixin.__init__	__init__(self, raw)	todo		
 Lib/_pyio.py	779	783	_BufferedIOMixin.seek	seek(self, pos, whence=0)	todo		candidates:pyio-bytesio-read-after-seek,pyio-bytesio-twins-same-class
@@ -89,13 +89,13 @@ Lib/_pyio.py	1300	1315	BufferedWriter._flush_unlocked	_flush_unlocked(self)	todo
 Lib/_pyio.py	1317	1318	BufferedWriter.tell	tell(self)	todo		
 Lib/_pyio.py	1320	1325	BufferedWriter.seek	seek(self, pos, whence=0)	todo		candidates:pyio-bytesio-read-after-seek,pyio-bytesio-twins-same-class
 Lib/_pyio.py	1327	1340	BufferedWriter.close	close(self)	todo		
-Lib/_pyio.py	1359	1371	BufferedRWPair.__init__	__init__(self, reader, writer, buffer_size=DEFAULT_BUFFER_SIZE)	modelled	pyio-bufferedrwpair-init	
-Lib/_pyio.py	1373	1376	BufferedRWPair.read	read(self, size=-1)	modelled	pyio-bufferedrwpair-forward	candidates:pyio-bytesio-read-after-seek
-Lib/_pyio.py	1378	1379	BufferedRWPair.readinto	readinto(self, b)	modelled	pyio-bufferedrwpair-forward	
-Lib/_pyio.py	1381	1382	BufferedRWPair.write	write(self, b)	modelled	pyio-bufferedrwpair-forward	candidates:pyio-bytesio-getvalue-zero-fill,pyio-bytesio-tell-after-write,pyio-bytesio-writes-concat,pyio-stringio-writes-twins,pyio-stringio-writes-twins-not-none
+Lib/_pyio.py	1359	1371	BufferedRWPair.__init__	__init__(self, reader, writer, buffer_size=DEFAULT_BUFFER_SIZE)	todo		review: RWPair.lean's comments and the registry cite each method one line early (e.g. :1372-1375 for read at :1373-1376, :1407-1408 for isatty at :1408-1409); RWPairInit pins the four calls, their order and the OSErrors, but pyPairInit discards both constructors' results (`.val _`), so nothing states that self.reader/self.writer hold them: an __init__ that swapped the two attributes or stored nothing passes.
+Lib/_pyio.py	1373	1376	BufferedRWPair.read	read(self, size=-1)	modelled	pyio-bufferedrwpair-forward	
+Lib/_pyio.py	1378	1379	BufferedRWPair.readinto	readinto(self, b)	todo		review: RWPair.lean's comments and the registry cite each method one line early (e.g. :1372-1375 for read at :1373-1376, :1407-1408 for isatty at :1408-1409); POp.readinto passes b by its length (`[.int n]`), so `self.reader.readinto(bytearray(len(b)))`, which leaves the caller's buffer untouched, passes RWPairForward.
+Lib/_pyio.py	1381	1382	BufferedRWPair.write	write(self, b)	modelled	pyio-bufferedrwpair-forward	
 Lib/_pyio.py	1384	1385	BufferedRWPair.peek	peek(self, size=0)	modelled	pyio-bufferedrwpair-forward	
 Lib/_pyio.py	1387	1388	BufferedRWPair.read1	read1(self, size=-1)	modelled	pyio-bufferedrwpair-forward	
-Lib/_pyio.py	1390	1391	BufferedRWPair.readinto1	readinto1(self, b)	modelled	pyio-bufferedrwpair-forward	
+Lib/_pyio.py	1390	1391	BufferedRWPair.readinto1	readinto1(self, b)	todo		review: RWPair.lean's comments and the registry cite each method one line early (e.g. :1372-1375 for read at :1373-1376, :1407-1408 for isatty at :1408-1409); POp.readinto1 passes b by its length, so `self.reader.readinto1(bytearray(len(b)))`, which never fills the caller's buffer, passes RWPairForward.
 Lib/_pyio.py	1393	1394	BufferedRWPair.readable	readable(self)	modelled	pyio-bufferedrwpair-forward	
 Lib/_pyio.py	1396	1397	BufferedRWPair.writable	writable(self)	modelled	pyio-bufferedrwpair-forward	
 Lib/_pyio.py	1399	1400	BufferedRWPair.flush	flush(self)	modelled	pyio-bufferedrwpair-forward	
@@ -136,9 +136,9 @@ Lib/_pyio.py	1855	1858	FileIO.isatty	isatty(self)	todo
 Lib/_pyio.py	1860	1873	FileIO._isatty_open_only	_isatty_open_only(self)	todo		
 Lib/_pyio.py	1876	1878	FileIO.closefd	closefd(self)	todo		
 Lib/_pyio.py	1881	1902	FileIO.mode	mode(self)	todo		changed-in-3.15: candidates:calstat-statistics-mode-spec
-Lib/_pyio.py	1913	1921	TextIOBase.read	read(self, size=-1)	modelled	pyio-base-stubs	candidates:pyio-bytesio-read-after-seek
-Lib/_pyio.py	1923	1925	TextIOBase.write	write(self, s)	modelled	pyio-base-stubs	candidates:pyio-bytesio-getvalue-zero-fill,pyio-bytesio-tell-after-write,pyio-bytesio-writes-concat,pyio-stringio-writes-twins,pyio-stringio-writes-twins-not-none
-Lib/_pyio.py	1927	1929	TextIOBase.truncate	truncate(self, pos=None)	modelled	pyio-base-stubs	candidates:pyio-truncate-keeps-position
+Lib/_pyio.py	1913	1921	TextIOBase.read	read(self, size=-1)	modelled	pyio-base-stubs	
+Lib/_pyio.py	1923	1925	TextIOBase.write	write(self, s)	modelled	pyio-base-stubs	
+Lib/_pyio.py	1927	1929	TextIOBase.truncate	truncate(self, pos=None)	modelled	pyio-base-stubs	
 Lib/_pyio.py	1931	1936	TextIOBase.readline	readline(self, size=-1, /)	modelled	pyio-base-stubs	
 Lib/_pyio.py	1938	1945	TextIOBase.detach	detach(self)	modelled	pyio-base-stubs	
 Lib/_pyio.py	1948	1950	TextIOBase.encoding	encoding(self)	excluded		trivial: the property is `return None` (:1950), one constant with no branch; subclasses override it.
@@ -177,8 +177,8 @@ Lib/_pyio.py	2325	2333	TextIOWrapper._get_decoded_chars	_get_decoded_chars(self,
 Lib/_pyio.py	2335	2342	TextIOWrapper._get_locale_encoding	_get_locale_encoding(self)	todo		
 Lib/_pyio.py	2344	2348	TextIOWrapper._rewind_decoded_chars	_rewind_decoded_chars(self, n)	todo		review: tell-after-reads is refuted by _telling being False after readlines(1); any rewind that does not raise gives the same counterexample, and the AssertionError branch (:2346-2347) is in no theorem.
 Lib/_pyio.py	2350	2390	TextIOWrapper._read_chunk	_read_chunk(self)	todo		review: read-write-twins only needs the BytesIO to have moved past the read position, so any read-ahead passes; the snapshot (:2364-2368, :2385-2388), the eof flag, _b2cratio and the decode call are unpinned.
-Lib/_pyio.py	2392	2400	TextIOWrapper._pack_cookie	_pack_cookie(self, position, dec_flags=0, bytes_to_feed=0, need_eof=False, chars_to_skip=0)	modelled	pyio-textio-cookie-layout,pyio-textio-cookie-roundtrip	
-Lib/_pyio.py	2402	2407	TextIOWrapper._unpack_cookie	_unpack_cookie(self, bigint)	modelled	pyio-textio-cookie-roundtrip,pyio-textio-cookie-unpack-pack	
+Lib/_pyio.py	2392	2400	TextIOWrapper._pack_cookie	_pack_cookie(self, position, dec_flags=0, bytes_to_feed=0, need_eof=False, chars_to_skip=0)	todo		review: packCookie mirrors the | and << of :2399-2400, but CookiePackSum and CookieRoundTrip assume every field in [0, 2**64), so a _pack_cookie using + (or ^) instead of | passes; dec_flags comes from any decoder's getstate() and can exceed 64 bits or be negative, where | and + differ (aliasing noted, not stated).
+Lib/_pyio.py	2402	2407	TextIOWrapper._unpack_cookie	_unpack_cookie(self, bigint)	todo		review: unpackCookie mirrors :2403-2407, but both theorems stop below 2**257, so an unpack computing need_eof as `rest == 1` instead of bool(rest) passes, though seek() accepts any non-negative int and _unpack_cookie(2**258) has need_eof True.
 Lib/_pyio.py	2409	2506	TextIOWrapper.tell	tell(self)	todo		review: tell-after-reads is refuted at `if not self._telling: raise OSError` (:2412-2413); the cookie reconstruction (:2414-2506, the bulk of the body, mirrored by TP.tellBody/tellSkip/tellFeed) is in no theorem, so a tell with that check and any position passes; seek(tell()) round trip (SOp.seekTell exists) would pin it.
 Lib/_pyio.py	2508	2512	TextIOWrapper.truncate	truncate(self, pos=None)	todo		candidates:pyio-truncate-keeps-position
 Lib/_pyio.py	2514	2520	TextIOWrapper.detach	detach(self)	todo		
