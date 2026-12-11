@@ -1,4 +1,5 @@
 import PyLean.Ipaddress.AddrOps
+import PyLean.Ipaddress.ParseChars
 
 /-!
 Text forms and masks of networks and interfaces, CPython 3.15.2 `Lib/ipaddress.py`:
@@ -171,89 +172,163 @@ theorem strFromIpInt_readback (bits ip : Nat) (hb : IsVersion bits) (hip : ip < 
     simp [ipv6InitStr, splitScopeId, hslash, partition_none _ hpct, plain_roundtrip ip hip, bind,
       Except.bind, pure, Except.pure]
 
+/-! ## The exact texts
+
+`str()` of an address is the dotted quad for IPv4 (`ipv4Str`, the four bytes in decimal joined by
+`.`); for IPv6 it is `V6StrForm`'s text: `::ffff:` and the dotted quad for `::ffff:0:0/96`, else
+`_string_from_ip_int`'s RFC 5952 text `stringFromIpInt6` (lower-case `'%x'` hextets, the first
+longest run of two or more zero hextets as `::`, a single zero hextet kept, which `CompressRFC5952`
+pins), then `%` and a non-empty scope id. `_string_from_ip_int` itself (`plainText`) prints neither
+the IPv4-mapped form nor a scope id. -/
+
+/-- The text `str(IPv6Address)` gives for `_ip` `ip` and scope id `sc` (`V6StrForm`). -/
+def v6Text (ip : Nat) (sc : Option (List Char)) : List Char :=
+  addScope (if ip / 2 ^ 32 = 0xFFFF then "::ffff:".toList ++ ipv4Str (ip % 2 ^ 32) else stringFromIpInt6 ip) sc
+
+/-- The text `str()` gives for an address of `max_prefixlen` `bits`. -/
+def addrText (bits ip : Nat) (sc : Option (List Char)) : List Char :=
+  if bits = 32 then ipv4Str ip else v6Text ip sc
+
+/-- The text `cls._string_from_ip_int(ip)` gives for `0 <= ip < 2**bits`. -/
+def plainText (bits ip : Nat) : List Char :=
+  if bits = 32 then ipv4Str ip else stringFromIpInt6 ip
+
+theorem addrStrPy_text (bits ip : Nat) (sc : Option (List Char)) (hb : IsVersion bits)
+    (hip : ip < 2 ^ bits) : addrStrPy bits ip sc = .ok (addrText bits ip sc) := by
+  rcases hb with rfl | rfl
+  · simp [addrStrPy, addrText]
+  · have h := v6StrForm_proven ip hip
+    have e : addrStrPy 128 ip sc = ipv6StrPy ip sc := by simp [addrStrPy]
+    rw [e]
+    by_cases hq : ip / 2 ^ 32 = 0xFFFF
+    · rw [(h.2.1 hq).2 sc]; simp [addrText, v6Text, hq]
+    · rw [(h.2.2 hq).2 sc]; simp [addrText, v6Text, hq]
+
+theorem strFromIpInt_text (bits ip : Nat) (hb : IsVersion bits) (hip : ip < 2 ^ bits) :
+    strFromIpInt bits ip = .ok (plainText bits ip) := by
+  rcases hb with rfl | rfl
+  · simp [strFromIpInt, plainText, stringFromIpInt4Py_ok ip hip, ipv4Str]
+  · simp [strFromIpInt, plainText, stringFromIpInt6Py_nat .interface ip hip]
+
+theorem addrText_readback (bits ip : Nat) (sc : Option (List Char)) (hb : IsVersion bits)
+    (hip : ip < 2 ^ bits) (hsc : ScopeOk bits sc) :
+    addrInit bits (.str (addrText bits ip sc)) = .ok (ip, sc) := by
+  obtain ⟨t, h1, h2⟩ := addrStr_readback bits ip sc hb hip hsc
+  rw [addrStrPy_text bits ip sc hb hip] at h1
+  cases h1; exact h2
+
+theorem plainText_readback (bits ip : Nat) (hb : IsVersion bits) (hip : ip < 2 ^ bits) :
+    addrInit bits (.str (plainText bits ip)) = .ok (ip, none) := by
+  obtain ⟨t, h1, h2⟩ := strFromIpInt_readback bits ip hb hip
+  rw [strFromIpInt_text bits ip hb hip] at h1
+  cases h1; exact h2
+
+theorem netmask_lt (bits p : Nat) : 2 ^ bits - 2 ^ (bits - p) < 2 ^ bits := by
+  have := Nat.one_le_two_pow (n := bits - p)
+  have := Nat.one_le_two_pow (n := bits); omega
+
 /-- `str()`, `with_prefixlen`, `with_netmask` and `with_hostmask` of networks (:674-675, :759-769;
 docs: "a string representation of the network, with the mask in prefix notation / net mask / host
-mask notation"), for every valid IPv4 or IPv6 network with a scope id the constructors allow: all
-four are `A/...` where `A` reads back through the address class as the network address with its
-scope id; `str()` and `with_prefixlen` end in the decimal prefix length, `with_netmask` in a text
-that reads back as the netmask `2**B - 2**(B - prefixlen)`, `with_hostmask` in one that reads back as
-`2**(B - prefixlen) - 1`. -/
+mask notation"), for every valid IPv4 or IPv6 network with any scope id, as exact text: all four
+start with `A = str(self.network_address)` (`addrText`: the dotted quad; for IPv6 `V6StrForm`'s
+text, i.e. `::ffff:a.b.c.d` for an address in `::ffff:0:0/96` and `_string_from_ip_int`'s RFC 5952
+text otherwise, then `%scope`), then `/`; `str()` and `with_prefixlen` end in the decimal prefix
+length, `with_netmask` in `str()` of the netmask `2**B - 2**(B - prefixlen)` and `with_hostmask` in
+`str()` of the host mask `2**(B - prefixlen) - 1`, both without scope id (the host mask of an IPv6
+`/80` is `::ffff:255.255.255.255`, an IPv4-mapped value). With a scope id the constructors allow,
+the three texts read back through the address class as the network address with its scope id, the
+netmask and the host mask. -/
 def NetTextSpec : Prop :=
-  ∀ n : Net, IsVersion n.bits → n.Valid → ScopeOk n.bits (scopeChars n.scope) →
-    ∃ a m h,
-      addrInit n.bits (.str a) = .ok (n.addr, scopeChars n.scope) ∧
-      addrInit n.bits (.str m) = .ok (2 ^ n.bits - 2 ^ (n.bits - n.prefixlen), none) ∧
-      addrInit n.bits (.str h) = .ok (2 ^ (n.bits - n.prefixlen) - 1, none) ∧
-      netStrPy n = .ok (slashNum a n.prefixlen) ∧ netWithPrefixlen n = .ok (slashNum a n.prefixlen) ∧
-      netWithNetmask n = .ok (a ++ '/' :: m) ∧ netWithHostmask n = .ok (a ++ '/' :: h)
+  ∀ n : Net, IsVersion n.bits → n.Valid →
+    netStrPy n = .ok (slashNum (addrText n.bits n.addr (scopeChars n.scope)) n.prefixlen) ∧
+    netWithPrefixlen n = .ok (slashNum (addrText n.bits n.addr (scopeChars n.scope)) n.prefixlen) ∧
+    netWithNetmask n = .ok (addrText n.bits n.addr (scopeChars n.scope) ++
+      '/' :: addrText n.bits (2 ^ n.bits - 2 ^ (n.bits - n.prefixlen)) none) ∧
+    netWithHostmask n = .ok (addrText n.bits n.addr (scopeChars n.scope) ++
+      '/' :: addrText n.bits (2 ^ (n.bits - n.prefixlen) - 1) none) ∧
+    (ScopeOk n.bits (scopeChars n.scope) →
+      addrInit n.bits (.str (addrText n.bits n.addr (scopeChars n.scope))) =
+        .ok (n.addr, scopeChars n.scope) ∧
+      addrInit n.bits (.str (addrText n.bits (2 ^ n.bits - 2 ^ (n.bits - n.prefixlen)) none)) =
+        .ok (2 ^ n.bits - 2 ^ (n.bits - n.prefixlen), none) ∧
+      addrInit n.bits (.str (addrText n.bits (2 ^ (n.bits - n.prefixlen) - 1) none)) =
+        .ok (2 ^ (n.bits - n.prefixlen) - 1, none))
 
 theorem netTextSpec_proven : NetTextSpec := by
-  intro n hb hv hsc
+  intro n hb hv
   have hp := hv.1
   have hm : n.netmask = 2 ^ n.bits - 2 ^ (n.bits - n.prefixlen) := mask_eq_sub _ _ hp
   have hh : n.hostmask = 2 ^ (n.bits - n.prefixlen) - 1 := (hostmaskSpec_proven.1 n hp).1
-  have hmlt : n.netmask < 2 ^ n.bits := by
-    rw [hm]; have := Nat.one_le_two_pow (n := n.bits - n.prefixlen)
-    have := Nat.one_le_two_pow (n := n.bits); omega
   have h0 : ScopeOk n.bits none := ⟨fun _ => rfl, fun x hx => by cases hx⟩
-  obtain ⟨a, ha1, ha2⟩ := addrStr_readback n.bits n.addr _ hb hv.2.1 hsc
-  obtain ⟨m, hm1, hm2⟩ := addrStr_readback n.bits n.netmask none hb hmlt h0
-  obtain ⟨h, hh1, hh2⟩ := addrStr_readback n.bits n.hostmask none hb (by rw [hh]; exact hostmask_lt _ _) h0
-  refine ⟨a, m, h, ha2, by rw [← hm]; exact hm2, by rw [← hh]; exact hh2, ?_, ?_, ?_, ?_⟩ <;>
-    simp [netStrPy, netWithPrefixlen, netWithNetmask, netWithHostmask, ha1, hm1, hh1, bind,
+  have ha := addrStrPy_text n.bits n.addr (scopeChars n.scope) hb hv.2.1
+  have hmT : addrStrPy n.bits n.netmask none =
+      .ok (addrText n.bits (2 ^ n.bits - 2 ^ (n.bits - n.prefixlen)) none) := by
+    rw [hm]; exact addrStrPy_text _ _ _ hb (netmask_lt _ _)
+  have hhT : addrStrPy n.bits n.hostmask none =
+      .ok (addrText n.bits (2 ^ (n.bits - n.prefixlen) - 1) none) := by
+    rw [hh]; exact addrStrPy_text _ _ _ hb (hostmask_lt _ _)
+  refine ⟨?_, ?_, ?_, ?_, fun hsc => ⟨addrText_readback _ _ _ hb hv.2.1 hsc,
+    addrText_readback _ _ _ hb (netmask_lt _ _) h0, addrText_readback _ _ _ hb (hostmask_lt _ _) h0⟩⟩ <;>
+    simp [netStrPy, netWithPrefixlen, netWithNetmask, netWithHostmask, ha, hmT, hhT, bind,
       Except.bind, pure, Except.pure]
 
 /-- `str()`, `with_prefixlen`, `with_netmask` and `with_hostmask` of interfaces (:1427-1477,
 :2221-2271; docs: "a string representation of the interface with the mask in prefix notation / net
 mask / host mask notation"), for every IPv4 or IPv6 interface (any `_ip`, any prefix length up to
-`max_prefixlen`, any scope id the constructor allows): `str()` is `S/prefixlen` with `S` reading back
-as the address with its scope id; the three `with_*` start with `A/`, `A` reading back as the
-address without a scope id (`_string_from_ip_int`), and end in the decimal prefix length, a text
-reading back as the netmask `2**B - 2**(B - prefixlen)`, and one reading back as
-`2**(B - prefixlen) - 1`. For IPv4 `S = A`, so `with_prefixlen == str(self)`; for IPv6 they differ
-in the scope id (python/cpython#158725, closed) and in the IPv4-mapped spelling. -/
+`max_prefixlen`, any scope id), as exact text: `str()` is `str()` of the address (`addrText`, with
+the IPv4-mapped spelling and the scope id for IPv6) then `/prefixlen`; the three `with_*` start
+with `_string_from_ip_int(self._ip)` (`plainText`: for IPv6 the RFC 5952 text, never the
+`::ffff:a.b.c.d` spelling and never a scope id), then `/` and the decimal prefix length, `str()` of
+the netmask `2**B - 2**(B - prefixlen)`, or `str()` of the host mask `2**(B - prefixlen) - 1`. For
+IPv4 the two address texts agree, so `with_prefixlen == str(self)`; for IPv6 they differ in the
+scope id (python/cpython#158725, closed) and in the IPv4-mapped spelling. With a scope id the
+constructor allows, the texts read back as the address with and without its scope id and as the
+two masks. -/
 def IfaceTextSpec : Prop :=
   ∀ bits ip (sc : Option String) p, IsVersion bits → ip < 2 ^ bits → p ≤ bits →
-    ScopeOk bits (scopeChars sc) →
-    ∃ s a m h,
-      addrInit bits (.str s) = .ok (ip, scopeChars sc) ∧ addrInit bits (.str a) = .ok (ip, none) ∧
-      addrInit bits (.str m) = .ok (2 ^ bits - 2 ^ (bits - p), none) ∧
-      addrInit bits (.str h) = .ok (2 ^ (bits - p) - 1, none) ∧
-      ifaceStrPy bits ip (scopeChars sc) p = .ok (slashNum s p) ∧
-      ifaceWithPrefixlen bits ip p = .ok (slashNum a p) ∧
-      ifaceWithNetmask bits ip sc p = .ok (a ++ '/' :: m) ∧
-      ifaceWithHostmask bits ip sc p = .ok (a ++ '/' :: h) ∧
-      (bits = 32 → s = a)
+    ifaceStrPy bits ip (scopeChars sc) p = .ok (slashNum (addrText bits ip (scopeChars sc)) p) ∧
+    ifaceWithPrefixlen bits ip p = .ok (slashNum (plainText bits ip) p) ∧
+    ifaceWithNetmask bits ip sc p =
+      .ok (plainText bits ip ++ '/' :: addrText bits (2 ^ bits - 2 ^ (bits - p)) none) ∧
+    ifaceWithHostmask bits ip sc p =
+      .ok (plainText bits ip ++ '/' :: addrText bits (2 ^ (bits - p) - 1) none) ∧
+    (bits = 32 → addrText bits ip (scopeChars sc) = plainText bits ip) ∧
+    (ScopeOk bits (scopeChars sc) →
+      addrInit bits (.str (addrText bits ip (scopeChars sc))) = .ok (ip, scopeChars sc) ∧
+      addrInit bits (.str (plainText bits ip)) = .ok (ip, none) ∧
+      addrInit bits (.str (addrText bits (2 ^ bits - 2 ^ (bits - p)) none)) =
+        .ok (2 ^ bits - 2 ^ (bits - p), none) ∧
+      addrInit bits (.str (addrText bits (2 ^ (bits - p) - 1) none)) = .ok (2 ^ (bits - p) - 1, none))
 
 theorem ifaceTextSpec_proven : IfaceTextSpec := by
-  intro bits ip sc p hb hip hp hsc
+  intro bits ip sc p hb hip hp
   have h0 : ScopeOk bits none := ⟨fun _ => rfl, fun x hx => by cases hx⟩
   have hm : (ifaceNet bits ip sc p).netmask = 2 ^ bits - 2 ^ (bits - p) := mask_eq_sub _ _ hp
   have hh : ifaceHostmask bits ip sc p = 2 ^ (bits - p) - 1 := hostmaskSpec_proven.2 bits ip sc p hp
-  have hmlt : (ifaceNet bits ip sc p).netmask < 2 ^ bits := by
-    rw [hm]; have := Nat.one_le_two_pow (n := bits - p)
-    have := Nat.one_le_two_pow (n := bits); omega
-  obtain ⟨a, ha1, ha2⟩ := strFromIpInt_readback bits ip hb hip
-  obtain ⟨m, hm1, hm2⟩ := addrStr_readback bits _ none hb hmlt h0
-  obtain ⟨h, hh1, hh2⟩ := addrStr_readback bits (ifaceHostmask bits ip sc p) none hb
-    (by rw [hh]; exact hostmask_lt _ _) h0
-  obtain ⟨s, hs1, hs2⟩ := addrStr_readback bits ip (scopeChars sc) hb hip hsc
-  have hstr : ifaceStrPy bits ip (scopeChars sc) p = .ok (slashNum s p) := by
+  have hmT : addrStrPy bits (ifaceNet bits ip sc p).netmask none =
+      .ok (addrText bits (2 ^ bits - 2 ^ (bits - p)) none) := by
+    rw [hm]; exact addrStrPy_text _ _ _ hb (netmask_lt _ _)
+  have hhT : addrStrPy bits (ifaceHostmask bits ip sc p) none =
+      .ok (addrText bits (2 ^ (bits - p) - 1) none) := by
+    rw [hh]; exact addrStrPy_text _ _ _ hb (hostmask_lt _ _)
+  have ha := strFromIpInt_text bits ip hb hip
+  have hstr : ifaceStrPy bits ip (scopeChars sc) p = .ok (slashNum (addrText bits ip (scopeChars sc)) p) := by
     rcases hb with rfl | rfl
-    · simp only [addrStrPy, ↓reduceIte] at hs1
-      cases hs1
-      simp [ifaceStrPy, stringFromIpInt4Py_ok ip hip, ipv4Str, bind, Except.bind, pure, Except.pure]
-    · simp only [addrStrPy, show ¬ (128 = 32) by decide, ↓reduceIte] at hs1
-      simp [ifaceStrPy, hs1, bind, Except.bind, pure, Except.pure]
-  refine ⟨s, a, m, h, hs2, ha2, by rw [← hm]; exact hm2, by rw [← hh]; exact hh2, hstr, ?_, ?_, ?_,
-    fun h32 => ?_⟩
-  · simp [ifaceWithPrefixlen, ha1, bind, Except.bind, pure, Except.pure]
-  · simp [ifaceWithNetmask, ha1, hm1, bind, Except.bind, pure, Except.pure]
-  · simp [ifaceWithHostmask, ha1, hh1, bind, Except.bind, pure, Except.pure]
-  · subst h32
-    simp only [addrStrPy, ↓reduceIte] at hs1
-    simp only [strFromIpInt, ↓reduceIte, stringFromIpInt4Py_ok ip hip] at ha1
-    cases hs1; cases ha1; rfl
+    · simp [ifaceStrPy, addrText, stringFromIpInt4Py_ok ip hip, ipv4Str, bind, Except.bind, pure,
+        Except.pure]
+    · have hs := addrStrPy_text 128 ip (scopeChars sc) (Or.inr rfl) hip
+      simp only [addrStrPy, show ¬ (128 = 32) by decide, ↓reduceIte] at hs
+      simp [ifaceStrPy, hs, bind, Except.bind, pure, Except.pure]
+  refine ⟨hstr, ?_, ?_, ?_, fun h32 => by subst h32; rfl, fun hsc => ⟨addrText_readback _ _ _ hb hip hsc,
+    plainText_readback _ _ hb hip, addrText_readback _ _ _ hb (netmask_lt _ _) h0,
+    addrText_readback _ _ _ hb (hostmask_lt _ _) h0⟩⟩
+  · simp [ifaceWithPrefixlen, ha, bind, Except.bind, pure, Except.pure]
+  · simp [ifaceWithNetmask, ha, hmT, bind, Except.bind, pure, Except.pure]
+  · simp [ifaceWithHostmask, ha, hhT, bind, Except.bind, pure, Except.pure]
+
+set_option maxRecDepth 20000 in
+/-- The host mask of an IPv6 `/80` prints in the IPv4-mapped spelling. -/
+theorem hostmask80_text : addrText 128 (2 ^ 48 - 1) none = "::ffff:255.255.255.255".toList := by decide
 
 set_option maxRecDepth 20000 in
 theorem ffff_text : stringFromIpInt6 0xFFFF = "::ffff".toList := by decide
@@ -332,7 +407,11 @@ so `exploded == compressed == str(self)`, the dotted quad followed for an interf
 `IPv6Address` as the address and its scope id (followed by `/prefixlen` for an interface or a
 network) and is the RFC 5952 text `ipv6Str` (`ipaddress-v6-str-form`), and `exploded` is the 32 hex digits in groups of four by `ExplodedByCase`'s cases: with
 the scope id and prefix outside `::ffff:0:0/96` and for an unscoped network, and as the first six
-groups and the dotted quad for an IPv4-mapped address or interface. -/
+groups and the dotted quad for an IPv4-mapped address or interface. For a network with a scope id
+`exploded` raises: `str(self.network_address)` (:1869) keeps `%scope`, and `_ip_int_from_string`
+(:1875) accepts only hex digits, `:` and `.` (`ipIntFromString6_chars`), so the result is exactly
+the `AddressValueError` that the parser raises on that text, whose message `V6ParseRefusals` gives
+(`'Only hex digits permitted in '%e' in '1::%e''` for `IPv6Network('1::%e/128')`). -/
 def ExplodedCompressedSpec : Prop :=
   (∀ kind ip p, ip < 2 ^ 32 →
     explodedOf 32 kind ip p none = compressedOf 32 kind ip p none ∧
@@ -344,6 +423,9 @@ def ExplodedCompressedSpec : Prop :=
       compressedOf 128 .interface ip p sc = .ok (slashNum (ipv6Str ip sc) p) ∧
       compressedOf 128 .network ip p sc = .ok (slashNum (ipv6Str ip sc) p)) ∧
     explodedOf 128 .network ip p none = .ok (withPrefix (explodedHex ip) p) ∧
+    (∀ x, sc = some x → ∃ m,
+      explodedOf 128 .network ip p sc = .error (.named "AddressValueError" m) ∧
+      ipIntFromString6 (v6Text ip sc) = .error (.named "AddressValueError" m)) ∧
     (ipv4Mapped ip = none →
       explodedOf 128 .address ip p sc = .ok (addScope (explodedHex ip) sc) ∧
       explodedOf 128 .interface ip p sc = .ok (withPrefix (addScope (explodedHex ip) sc) p)) ∧
@@ -365,11 +447,28 @@ theorem explodedCompressedSpec_proven : ExplodedCompressedSpec := by
     subst hs
     have hsc' : (sc.map String.ofList).map String.toList = sc := by cases sc <;> simp
     obtain ⟨_, e2, e3⟩ := explodedByCase_proven ip p sc hip
-    refine ⟨⟨hs2, hs1, ?_, ?_⟩, ?_, ?_, ?_⟩
+    refine ⟨⟨hs2, hs1, ?_, ?_⟩, ?_, fun x hx => ?_, ?_, ?_⟩
     · simp [compressedOf, strOf, ifaceStrPy, h128, hs1', bind, Except.bind, pure, Except.pure]
     · simp [compressedOf, strOf, netStrPy, scopeChars, hsc', hs1, bind, Except.bind, pure, Except.pure]
     · simpa [explodedOf, h128] using (explodedByCase_proven ip p none hip).1
+    · subst hx
+      have hx0 : x ≠ [] := (hsc.2 x rfl).1
+      have ht : ipv6StrPy ip (some x) = .ok (v6Text ip (some x)) := by
+        have := addrStrPy_text 128 ip (some x) (Or.inr rfl) hip
+        simpa [addrStrPy, addrText] using this
+      have hpct : '%' ∈ v6Text ip (some x) := by
+        have hxe : x.isEmpty = false := by cases x <;> simp_all
+        simp [v6Text, addScope, hxe]
+      rcases ipIntFromString6_class (v6Text ip (some x)) with ⟨n, hn⟩ | ⟨m, hm⟩
+      · exact absurd (ipIntFromString6_chars _ n hn '%' hpct) (by decide)
+      · refine ⟨m, ?_, hm⟩
+        simp [explodedOf, h128, explode, baseExplode, explodeIpStr, ht, hm, bind, Except.bind]
     · simpa [explodedOf, h128] using e2
     · simpa [explodedOf, h128] using e3
+
+set_option maxRecDepth 20000 in
+/-- `IPv6Network('1::%e/128').exploded`, as CPython 3.15.2 prints it. -/
+theorem exploded_scoped_msg : explodedOf 128 .network (2 ^ 112) 128 (some ['e']) =
+    .error (.named "AddressValueError" "Only hex digits permitted in '%e' in '1::%e'") := by decide
 
 end PyLean.Ipaddress

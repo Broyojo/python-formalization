@@ -609,7 +609,7 @@ def entries : List Entry := [
   { id := "ipaddress-net-text", pyFile := "Lib/ipaddress.py"
     pyFns := ["_BaseNetwork.__str__", "_BaseNetwork.with_prefixlen", "_BaseNetwork.with_netmask",
       "_BaseNetwork.with_hostmask"]
-    statement := "For every valid network of either version (scope id as the constructors allow), str, with_prefixlen, with_netmask and with_hostmask are A/..., A reading back through the address class as the network address with its scope id; str and with_prefixlen end in the decimal prefix length, with_netmask and with_hostmask in texts reading back as the netmask and the host mask."
+    statement := "For every valid network of either version and any scope id, str, with_prefixlen, with_netmask and with_hostmask are exactly A/p, A/p, A/M and A/H: A is str(network_address) (the dotted quad; for IPv6 '::ffff:' and the dotted quad in ::ffff:0:0/96, else _string_from_ip_int's RFC 5952 text, then %scope), p the decimal prefix length, M and H str() of the netmask 2**B - 2**(B-p) and host mask 2**(B-p) - 1 (no scope id); with an allowed scope id A, M and H read back as the address and scope id and the two masks."
     source := "Doc/library/ipaddress.rst, IPv4Network.with_prefixlen/with_netmask/with_hostmask; Lib/ipaddress.py:674-675, :759-769", status := .proven
     prop := ``NetTextSpec, thm := some ``netTextSpec_proven
     notes := "Difftest fn text (networks of both versions, scoped and IPv4-mapped ones)." },
@@ -617,16 +617,16 @@ def entries : List Entry := [
     pyFns := ["IPv4Interface.__str__", "IPv4Interface.with_prefixlen", "IPv4Interface.with_netmask",
       "IPv4Interface.with_hostmask", "IPv6Interface.__str__", "IPv6Interface.with_prefixlen",
       "IPv6Interface.with_netmask", "IPv6Interface.with_hostmask"]
-    statement := "For every interface of either version (any address, prefix length <= B, allowed scope id): str is S/prefixlen with S reading back as the address and its scope id; with_prefixlen, with_netmask and with_hostmask are A/prefixlen, A/netmask, A/hostmask with A reading back as the address without its scope id and the masks reading back as 2**B - 2**(B-p) and 2**(B-p) - 1; for IPv4 S = A."
+    statement := "For every interface of either version (any address, prefix length p <= B, any scope id): str is exactly S/p with S str() of the address (for IPv6 the IPv4-mapped spelling and %scope included); with_prefixlen, with_netmask and with_hostmask are exactly A/p, A/M, A/H with A = _string_from_ip_int(_ip) (for IPv6 the RFC 5952 text, no mapped spelling, no scope id) and M, H str() of the netmask 2**B - 2**(B-p) and the host mask 2**(B-p) - 1; for IPv4 S = A; with an allowed scope id the texts read back as the address with and without scope id and the masks."
     source := "Doc/library/ipaddress.rst, IPv4Interface.with_prefixlen/with_netmask/with_hostmask; Lib/ipaddress.py:1427-1477, :2221-2271", status := .proven
     prop := ``IfaceTextSpec, thm := some ``ifaceTextSpec_proven
     notes := "For IPv6, with_* drop the scope id and the IPv4-mapped spelling that str keeps: python/cpython#158725 (closed not planned) and #129538 (open, IPv6Interface.ip), so no refutation is recorded. Difftest fn text." },
   { id := "ipaddress-exploded-compressed", pyFile := "Lib/ipaddress.py"
     pyFns := ["_IPAddressBase.exploded", "_IPAddressBase.compressed", "_BaseV4._explode_shorthand_ip_string"]
-    statement := "For every IPv4 address, interface and network exploded == compressed == str(self), the dotted quad followed by /prefixlen for interfaces and networks; for every IPv6 object compressed is str(self), the RFC 5952 text with the scope id (and /prefixlen), which reads back as the address and scope id, and exploded is the 32 hex digits by ExplodedByCase's cases."
+    statement := "For every IPv4 address, interface and network exploded == compressed == str(self), the dotted quad followed by /prefixlen for interfaces and networks; for every IPv6 object compressed is str(self), the RFC 5952 text with the scope id (and /prefixlen), which reads back as the address and scope id, and exploded is the 32 hex digits by ExplodedByCase's cases; for a scoped IPv6 network exploded raises exactly the AddressValueError _ip_int_from_string raises on str(network_address), which holds %scope (the parser accepts only hex digits, : and .)."
     source := "exploded and compressed docstrings, Lib/ipaddress.py:386-394; _BaseV4._explode_shorthand_ip_string :1150-1151", status := .proven
     prop := ``ExplodedCompressedSpec, thm := some ``explodedCompressedSpec_proven
-    notes := "The IPv6 exploded cases left out (scoped networks, the mapped suffix) are ipaddress-exploded-total and ipaddress-exploded-keeps-suffix (refuted). Difftest fns forms, exploded." },
+    notes := "Scoped networks and the mapped suffix are also on record as the refuted ipaddress-exploded-total and ipaddress-exploded-keeps-suffix; ipIntFromString6_chars (ParseChars) is the lemma that the re-parse of a text holding % fails. Difftest fns forms, exploded." },
   { id := "ipaddress-ipv6-mapped", pyFile := "Lib/ipaddress.py"
     pyFns := ["IPv4Address.ipv6_mapped"]
     statement := "For every IPv4 address a, ipv6_mapped is ::ffff:a (_ip 0xffff * 2**32 + a, no scope id), whose ipv4_mapped is a; for every IPv4Interface it raises AddressValueError(\"Unexpected '/' in '::ffff:a/p'\")."
