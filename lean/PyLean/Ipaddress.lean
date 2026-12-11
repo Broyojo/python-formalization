@@ -29,6 +29,7 @@ import PyLean.Ipaddress.IfaceExtra
 import PyLean.Ipaddress.Hash
 import PyLean.Ipaddress.SummarizeGen
 import PyLean.Ipaddress.FormatProps
+import PyLean.Ipaddress.CollapseProps
 
 /-!
 `Lib/ipaddress.py`, CPython 3.15.2. The model covers the integer core of networks and their
@@ -704,7 +705,36 @@ def entries : List Entry := [
     source := "_BaseNetwork._address_class, Lib/ipaddress.py:776-782; IPv4Network :1497, IPv6Network :2296"
     status := .proven
     prop := ``AddressClassSpec, thm := some ``addressClassSpec_proven
-    notes := "Class repr per type_repr (Objects/typeobject.c): <class 'module.qualname'>, or <class 'tp_name'> for builtins or a non-str __module__. Difftest fn address_class." }
+    notes := "Class repr per type_repr (Objects/typeobject.c): <class 'module.qualname'>, or <class 'tp_name'> for builtins or a non-str __module__. Difftest fn address_class." },
+  { id := "ipaddress-find-address-range", pyFile := "Lib/ipaddress.py"
+    pyFns := ["_find_address_range"]
+    statement := "Draining _find_address_range(it) for every argument: a non-iterable raises its TypeError; an empty iterable raises RuntimeError('generator raised StopIteration') or the iterator's exception; items whose neighbours all have _ip yield (first, last) of each maximal run of consecutive _ip values in order, the last one dropped when the iterator then raises; at the first neighbour pair where one lacks _ip, the runs closed before it, then AttributeError for the right one if it lacks _ip, else the left one."
+    source := "_find_address_range docstring, Lib/ipaddress.py:161-170; code :171-178"
+    status := .proven
+    prop := ``FindRangeSpec, thm := some ``findRangeSpec_proven
+    notes := "runs is an independent right-to-left grouping; the generator groups left to right. Smoke-tested on 3.15.2 (20000 cases with networks, ints and iterator errors). Difftest fn find_range." },
+  { id := "ipaddress-collapse-cover", pyFile := "Lib/ipaddress.py"
+    pyFns := []
+    statement := "For addresses, interfaces and networks of one version without scope ids, collapse_addresses returns a generator that yields the canonical cover of their union (valid unscoped networks, ascending, disjoint, covering exactly the arguments' integers, none whose parent block is wholly covered) and ends."
+    source := "collapse_addresses docstring, Lib/ipaddress.py:302-322; code :324-352, :252-298"
+    status := .open, prop := ``CollapseCover
+    notes := "Open: needs a merge-loop invariant (union of stack and dict values preserved, one value per supernet key, termination by 2*len(to_merge)+len(subnets)), correctness of sortPy under the strict total order of unscoped networks and addresses, the skip loop dropping exactly the contained networks, and the dyadic argument that the smallest block of a partition of a parent block has its sibling present. Smoke-tested on 3.15.2 (20000 cases) against summarize_address_range of the maximal intervals. Difftest fns collapse and collapse_internal check the mirror." },
+  { id := "ipaddress-collapse-scoped-merge", pyFile := "Lib/ipaddress.py"
+    pyFns := ["collapse_addresses", "_collapse_addresses_internal"]
+    statement := "For networks of one version, whatever their scope ids, collapse_addresses returns a generator that ends without an exception and yields networks covering exactly the integers the arguments cover."
+    source := "collapse_addresses docstring, Lib/ipaddress.py:302-322"
+    status := .refuted
+    prop := ``CollapseUnion, thm := some ``collapseUnion_refuted
+    bug := some "ipaddress-collapse-scoped-merge"
+    notes := "collapse_addresses([IPv6Network('fe80::%a/64'), IPv6Network('fe80::/64')]) yields IPv6Network('fe80::/63'): the dict key supernet() has no scope id, existing != net (:285) compares it, so the two copies merge as siblings. Computed by decide on the model; reproduced on 3.15.2 and main." },
+  { id := "ipaddress-collapse-scoped-ifaces", pyFile := "Lib/ipaddress.py"
+    pyFns := ["collapse_addresses", "_find_address_range"]
+    statement := "collapse_addresses on well-formed IPv6 interfaces, whatever their scope ids, does not raise at the call."
+    source := "collapse_addresses docstring, Lib/ipaddress.py:302-322 (TypeError only for mixed versions)"
+    status := .refuted
+    prop := ``CollapseIfacesNoRaise, thm := some ``collapseIfacesNoRaise_refuted
+    bug := some "ipaddress-scoped-address-ordering"
+    notes := "collapse_addresses([IPv6Interface('::%a/64'), IPv6Interface('::1/65')]) raises ValueError('last IP address must be greater than first'): the scoped interface order is not a strict weak order (gh-151769, duplicate), the sort leaves the pair reversed and summarize_address_range refuses it. Computed by decide on the model; reproduced on 3.15.2 and main." }
 ]
 
 end PyLean.Ipaddress

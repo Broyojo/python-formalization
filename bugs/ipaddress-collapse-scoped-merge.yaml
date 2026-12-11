@@ -1,0 +1,70 @@
+id: ipaddress-collapse-scoped-merge
+title: "ipaddress: collapse_addresses merges two scoped copies of one IPv6 network into their supernet, covering addresses neither has"
+priority: P3
+kind: wrong-result
+module: ipaddress
+files: [Lib/ipaddress.py]
+functions: ["collapse_addresses", "_collapse_addresses_internal"]
+status: new
+summary: |
+  collapse_addresses([IPv6Network('fe80::%a/64'), IPv6Network('fe80::/64')]) returns
+  [IPv6Network('fe80::/63')]. The two arguments cover the same 2**64 addresses (fe80::/64, one of
+  them with a scope id); the result also covers fe80:0:0:1::/64, which neither argument contains.
+  _collapse_addresses_internal keys its dict by net.supernet() (Lib/ipaddress.py:281-282).
+  supernet() builds the parent from an int, so the key has no scope id and both networks find the
+  same entry. The test `existing != net` (:285) uses _BaseNetwork.__eq__, which compares the
+  network address and so its scope id (:732-738 with IPv6Address.__eq__, :2009-2015). It finds
+  the two networks different, deletes the entry and pushes the supernet (:287-288), as if they
+  were the two halves of fe80::/63. The order of the arguments does not matter. The same happens
+  for any two networks that differ only in scope id, at any prefix length: the result is twice
+  as large as the input.
+likelihood: |
+  Low: needs scoped and unscoped (or differently scoped) copies of one IPv6 network in a single
+  collapse_addresses call, e.g. link-local networks gathered from several interfaces. The result is
+  silently wrong (no exception), and it widens the address set, which matters for ACL-style use.
+maybe_intended: |
+  Not intended: the docstring promises a collapsed list of the given networks, and widening the
+  covered set is never a valid collapse. Whether fe80::%a/64 and fe80::/64 count as one network or
+  two, the result should be one or both of them, not fe80::/63.
+reproducer: |
+  import ipaddress as I
+  r = list(I.collapse_addresses([I.IPv6Network('fe80::%a/64'), I.IPv6Network('fe80::/64')]))
+  r2 = list(I.collapse_addresses([I.IPv6Network('fe80::/64'), I.IPv6Network('fe80::%a/64')]))
+  print(r, r2)
+  extra = I.IPv6Address('fe80:0:0:1::')
+  if r == r2 == [I.IPv6Network('fe80::/63')] and extra in r[0]:
+      print('REPRODUCED ipaddress-collapse-scoped-merge')
+expected: |
+  A result that covers fe80::/64 only: [IPv6Network('fe80::/64')], or both scoped and unscoped
+  networks if they are to be kept apart.
+observed: |
+  python3 3.15.2: [IPv6Network('fe80::/63')] [IPv6Network('fe80::/63')]. REPRODUCED.
+  main (vendor/cpython-main/python.exe, 3.16.0a2+dev c76d734): identical. REPRODUCED.
+promised_by: |
+  collapse_addresses docstring, Lib/ipaddress.py:302-322: "Collapse a list of IP objects",
+  e.g. 192.0.2.0/25 and 192.0.2.128/25 become 192.0.2.0/24; a collapse covers the same addresses.
+cause: |
+  Lib/ipaddress.py:281-288: the dict key is the scope-less supernet, the duplicate test
+  `existing != net` is scope-aware (_BaseNetwork.__eq__ :732-738 via IPv6Address.__eq__
+  :2009-2015).
+possible_fix: |
+  Compare what the key compares: treat `existing` and `net` as duplicates when their network
+  address _ip and prefix length agree (e.g. `existing._ip_prefix_key() != net._ip_prefix_key()` or
+  comparing int(network_address) and prefixlen), or carry the scope id into the supernet key so
+  differently scoped networks never share an entry.
+duplicates:
+  issues:
+    - {number: 151769, state: open, relation: "related (scope-blind __lt__ vs scope-aware __eq__); its fix PR gh-151772 changes __lt__ only and does not touch :285"}
+    - {number: 162850, state: open, relation: "network hash and scope; different function"}
+  bugforge: "not listed in vendor/bugforge-results/README.md (searched collapse, scope)"
+  queries: ["gh search issues --repo python/cpython ipaddress scope_id collapse (none)",
+            "gh search issues --repo python/cpython ipaddress scoped network supernet (none)",
+            "gh search issues --repo python/cpython ipaddress scope IPv6Network eq (151769, 158727)",
+            "gh search issues --repo python/cpython collapse_addresses wrong (none relevant)",
+            "gh search issues --repo python/cpython ipaddress collapse scope (none)",
+            "gh search issues --repo python/cpython ipaddress scope_id (155836, 151769, 158723, 88178, 110196)",
+            "gh search issues --repo python/cpython IPv6Network scope (151769, 158727, 161384)",
+            "gh search issues --repo python/cpython collapse_addresses scope (none)",
+            "gh search issues --repo python/cpython collapse_addresses (no scope-related report)"]
+  note: |
+    Queries run as separate unquoted terms on 2026-12-11.
