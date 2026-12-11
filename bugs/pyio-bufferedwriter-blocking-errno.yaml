@@ -33,6 +33,10 @@ reproducer: |
           f.write(b"abcdefg")
       except BlockingIOError as e:
           out[mod.__name__] = (e.errno, e.characters_written)
+      finally:
+          # let close() flush the 4 kept bytes, so the finalizer has nothing left to report
+          R.write = lambda self, b: len(b)
+          f.close()
   print(sys.version.split()[0], out)
   if out["io"][0] == 0 and out["_pyio"][0] == 11:
       print("REPRODUCED pyio-bufferedwriter-blocking-errno")
@@ -45,7 +49,7 @@ promised_by: |
   Twin agreement between Modules/_io/bufferedio.c and Lib/_pyio.py.
 cause: |
   Modules/_io/bufferedio.c:1994-2008 (`errno = 0;` before the call, `errno = errnum;` on a None
-  answer) and :755-765 (`_set_BlockingIOError` passes `errno`) against Lib/_pyio.py:1308-1311
+  answer) and :755-765 (`_set_BlockingIOError` passes `errno`) against Lib/_pyio.py:1309-1312
   (`raise BlockingIOError(errno.EAGAIN, ...)`) and :1286 (write re-raises e.errno).
 possible_fix: |
   Pass EAGAIN in C when raw.write() returned None and errno is 0, or document that the errno is
