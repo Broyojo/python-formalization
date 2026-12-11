@@ -221,16 +221,28 @@ def blockingIO (errno strerror : String) (written : Int) : PyExc :=
 _pyio.py:1308-1310. -/
 def blockingNone : PyExc := blockingIO "EAGAIN" "write could not complete without blocking" 0
 
-/-- `e.errno` of a `BlockingIOError` that `_flush_unlocked` let through: its own
-(:1308-1310), or one `self.closed` raised (`CStep.raise`, built with one argument, so
-`errno` is `None`). Scope: a `closed` that raises `BlockingIOError` with exactly the
-text `EAGAIN|write could not complete without blocking|0` is read as the former. -/
-def blockingErrno (e : PyExc) : String :=
-  if e = blockingNone then "EAGAIN" else "None"
+/-- The text of `e.errno` in the rendering `errno|strerror|characters_written` that this
+model gives every `BlockingIOError` (`blockingIO`, and a scripted `raise` of that class,
+which the difftest builds the same way): the characters before the first `|`. An errno
+prints as its `errno.errorcode` name, a decimal or `None`, none of which holds a `|`. -/
+def fieldErrno (m : String) : String :=
+  String.ofList (m.toList.takeWhile (· ≠ '|'))
 
-/-- `e.strerror` of such an exception, likewise. -/
-def blockingStrerror (e : PyExc) : String :=
-  if e = blockingNone then "write could not complete without blocking" else "None"
+/-- The text of `e.strerror` in that rendering: what lies between the first and the last
+`|` (`characters_written` prints as a decimal or `unset`, without a `|`; the strerror
+text may hold any character, `|` included). -/
+def fieldStrerror (m : String) : String :=
+  let rest := (m.toList.dropWhile (· ≠ '|')).drop 1
+  String.ofList ((rest.reverse.dropWhile (· ≠ '|')).drop 1).reverse
+
+/-- `e.errno` of the exception `except BlockingIOError as e:` caught (:1283, :1286): the
+attribute the exception carries, whoever raised it (`_flush_unlocked`'s own
+`BlockingIOError(EAGAIN, ...)`, or one that user code inside that flush raised, such as
+the raw's `closed`). -/
+def excErrno (e : PyExc) : String := fieldErrno e.message
+
+/-- `e.strerror` of that exception. -/
+def excStrerror (e : PyExc) : String := fieldStrerror e.message
 
 /-- The loop of `BufferedWriter._flush_unlocked`, _pyio.py:1303-1315. -/
 def flushLoop : Nat → PM Unit
@@ -595,7 +607,7 @@ def writeW (b : List Nat) : PM Val :=
           if s.writeBuf.length > s.size then
             let overage : Int := (s.writeBuf.length : Int) - s.size
             mod fun s => { s with writeBuf := s.writeBuf.take s.size }
-            thr (blockingIO (blockingErrno e) (blockingStrerror e) (written - overage))
+            thr (blockingIO (excErrno e) (excStrerror e) (written - overage))
           else pure (.int written)
         else thr e
     else pure (.int written)

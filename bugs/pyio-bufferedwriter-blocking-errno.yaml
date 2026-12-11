@@ -1,0 +1,62 @@
+id: pyio-bufferedwriter-blocking-errno
+title: "BufferedWriter over a raw whose write() returns None: io's BlockingIOError has errno 0, _pyio's EAGAIN"
+priority: P4
+kind: sibling-mismatch
+module: pyio
+files: [Modules/_io/bufferedio.c, Lib/_pyio.py]
+functions: ["_bufferedwriter_raw_write", "_set_BlockingIOError", "BufferedWriter._flush_unlocked", "BufferedWriter.write"]
+summary: |
+  When the raw stream's write() returns None ("would block"), both twins raise
+  BlockingIOError(errno, "write could not complete without blocking", characters_written).
+  _pyio always passes errno.EAGAIN (_pyio.py:1310). The C code passes the C-level `errno`
+  as it stands after the call (bufferedio.c:1995-2007, :761): it sets errno = 0 before calling
+  raw.write(), so a raw stream written in Python that returns None without a failing system
+  call gives errno 0. On a real non-blocking file descriptor the OS sets EAGAIN and the two
+  agree; with a user-defined RawIOBase they disagree (0 against 11).
+likelihood: |
+  Low. It needs a user RawIOBase subclass that signals "would block" by returning None and a
+  caller that reads e.errno. Code that tests `except BlockingIOError` or characters_written is
+  unaffected.
+maybe_intended: |
+  Possibly. The C code deliberately forwards the OS errno of the underlying write (and resets it
+  to 0 first so a stale value is not reported); _pyio cannot read the C errno and picks EAGAIN.
+  Neither the docs nor the tests say which errno a Python-level raw's None should give.
+reproducer: |
+  import io, _pyio, sys
+  out = {}
+  for mod in (io, _pyio):
+      class R(mod.RawIOBase):
+          def writable(self): return True
+          def write(self, b): return None
+      f = mod.BufferedWriter(R(), 4)
+      try:
+          f.write(b"abcdefg")
+      except BlockingIOError as e:
+          out[mod.__name__] = (e.errno, e.characters_written)
+  print(sys.version.split()[0], out)
+  if out["io"][0] == 0 and out["_pyio"][0] == 11:
+      print("REPRODUCED pyio-bufferedwriter-blocking-errno")
+expected: |
+  Both twins report the same errno for the same raw stream (EAGAIN, or both 0).
+observed: |
+  python3 3.15.2: io (0, 4), _pyio (11, 4). REPRODUCED.
+  main (python.exe 3.16.0a2+dev): io (0, 4), _pyio (11, 4). REPRODUCED.
+promised_by: |
+  Twin agreement between Modules/_io/bufferedio.c and Lib/_pyio.py.
+cause: |
+  Modules/_io/bufferedio.c:1994-2008 (`errno = 0;` before the call, `errno = errnum;` on a None
+  answer) and :755-765 (`_set_BlockingIOError` passes `errno`) against Lib/_pyio.py:1308-1311
+  (`raise BlockingIOError(errno.EAGAIN, ...)`) and :1286 (write re-raises e.errno).
+possible_fix: |
+  Pass EAGAIN in C when raw.write() returned None and errno is 0, or document that the errno is
+  the OS's and may be 0 for a Python-level raw.
+duplicates:
+  status: new
+  issues: []
+  queries: ["BufferedWriter BlockingIOError errno", "_pyio EAGAIN errno", "_set_BlockingIOError",
+            "BlockingIOError errno 0", "bugforge README: no BufferedWriter/BlockingIOError entries
+            (base64 'non-blocking read returning None' is a different function)"]
+  related: ["gh-57531 (the io module doesn't support non-blocking files; general, not this errno)"]
+lean:
+  property: PyLean.PyIO.TwinBlockedErrno
+  theorem: PyLean.PyIO.twinBlockedErrno_refuted

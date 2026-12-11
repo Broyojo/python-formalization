@@ -53,8 +53,12 @@ structure OpenArgs where
   buffering : Option Int
   encoding : OStr
   errors : OStr
-  /-- `newline is not None`. -/
-  newline : Bool
+  /-- `newline`: `none` for `None`, else the object (`open` only tests `is not None` and
+  passes it on). -/
+  newline : Option String
+  /-- `closefd` and `opener`: objects `open` passes to `FileIO` unread, named by tokens. -/
+  closefd : String := "True"
+  opener : String := "None"
   deriving Repr, DecidableEq, Inhabited
 
 /-- The callbacks `open` makes, scripted. -/
@@ -84,10 +88,10 @@ structure OpenEnv where
 inductive OEv where
   | fspath
   | warn (cat : String)
-  | fileio (rawmode : String)
+  | fileio (file : FileArg) (rawmode : String) (closefd opener : String)
   | isatty
   | buffer (cls : String) (size : Int)
-  | text (encoding : String) (lineBuffering : Bool)
+  | text (encoding : String) (errors : OStr) (newline : Option String) (lineBuffering : Bool)
   | setMode
   /-- `result.close()` on the object `open` made last: `FileIO`, a buffered class or
   `TextIOWrapper`. -/
@@ -108,7 +112,7 @@ def VEv.toO : VEv → OEv
 inductive BEv where
   | isatty
   | buffer (cls : String) (size : Int)
-  | text (encoding : String) (lineBuffering : Bool)
+  | text (encoding : String) (errors : OStr) (newline : Option String) (lineBuffering : Bool)
   | setMode
   | warn
   deriving Repr, DecidableEq, Inhabited
@@ -116,7 +120,7 @@ inductive BEv where
 def BEv.toO : BEv → OEv
   | .isatty => .isatty
   | .buffer c n => .buffer c n
-  | .text e l => .text e l
+  | .text e er n l => .text e er n l
   | .setMode => .setMode
   | .warn => .warn "EncodingWarning"
 
@@ -154,23 +158,27 @@ def fspath : FileArg → List VEv × Py FileArg
       | .bad _ => .error (.typeError "~expected __fspath__() to return str or bytes")
       | .raise c m => .error (.named c m))
 
-/-- The checks of :193-222 and the warning of :223-227, before any file is opened. The
-answer is the raw mode (:228-233) and the flags `(binary, creating, reading, writing,
-appending, updating)`. -/
+/-- `if not isinstance(file, int): file = os.fspath(file)` (:194-195). -/
+def openFile (a : OpenArgs) : List VEv × Py FileArg :=
+  match a.file with
+  | .int v => ([], .ok (.int v))
+  | other => fspath other
+
+/-- The checks of :194-227 and the warning of :228-232, before any file is opened. The
+answer is the file as `os.fspath` gave it, the raw mode (:233-239) and the flags
+`(binary, creating, reading, writing, appending, updating)`. -/
 def openValidate (env : OpenEnv) (a : OpenArgs) :
-    List VEv × Py (String × Bool × Bool × Bool × Bool × Bool × Bool) :=
-  -- :193-194 `if not isinstance(file, int): file = os.fspath(file)`
-  let (log, f) : List VEv × Py FileArg := match a.file with
-    | .int v => ([], .ok (.int v))
-    | other => fspath other
+    List VEv × Py (FileArg × String × Bool × Bool × Bool × Bool × Bool × Bool) :=
+  -- :194-195 `if not isinstance(file, int): file = os.fspath(file)`
+  let (log, f) := openFile a
   match f with
   | .error e => (log, .error e)
   | .ok f =>
-  -- :195-196 (after fspath the file is a str, bytes or int)
+  -- :196-197 (after fspath the file is a str, bytes or int)
   match f with
   | .path _ | .other _ => (log, .error (.typeError "~invalid file"))
   | _ =>
-  -- :197-204
+  -- :198-205
   match a.mode with
   | none => (log, .error (.typeError "~invalid mode"))
   | some mode =>
@@ -179,7 +187,7 @@ def openValidate (env : OpenEnv) (a : OpenArgs) :
   | some buffering =>
   if a.encoding = OStr.other then (log, .error (.typeError "~invalid encoding")) else
   if a.errors = OStr.other then (log, .error (.typeError "~invalid errors")) else
-  -- :205-207 `modes = set(mode)`: `modes - set("axrwb+t")` non-empty, or
+  -- :206-208 `modes = set(mode)`: `modes - set("axrwb+t")` non-empty, or
   -- `len(mode) > len(modes)` (a repeated character)
   let cs := mode.toList
   if cs.any (fun c => !['a', 'x', 'r', 'w', 'b', '+', 't'].contains c) || !(decide cs.Nodup) then
@@ -191,7 +199,7 @@ def openValidate (env : OpenEnv) (a : OpenArgs) :
   let updating := cs.contains '+'
   let text := cs.contains 't'
   let binary := cs.contains 'b'
-  -- :215-226
+  -- :216-227
   if text && binary then (log, .error (.valueError "can't have text and binary mode at once")) else
   if creating.toNat + reading.toNat + writing.toNat + appending.toNat > 1 then
     (log, .error (.valueError "can't have read/write/append mode at once")) else
@@ -201,9 +209,9 @@ def openValidate (env : OpenEnv) (a : OpenArgs) :
     (log, .error (.valueError "binary mode doesn't take an encoding argument")) else
   if binary && a.errors ≠ OStr.none then
     (log, .error (.valueError "binary mode doesn't take an errors argument")) else
-  if binary && a.newline then
+  if binary && a.newline.isSome then
     (log, .error (.valueError "binary mode doesn't take a newline argument")) else
-  -- :227-231 the warning, whose exception propagates when warnings are errors
+  -- :228-232 the warning, whose exception propagates when warnings are errors
   let (log, w) : List VEv × Py Unit :=
     if binary && buffering == 1 then (log ++ [VEv.warn], env.warn) else (log, .ok ())
   match w with
@@ -211,14 +219,14 @@ def openValidate (env : OpenEnv) (a : OpenArgs) :
   | .ok () =>
   let rawmode := (if creating then "x" else "") ++ (if reading then "r" else "") ++
     (if writing then "w" else "") ++ (if appending then "a" else "") ++ (if updating then "+" else "")
-  (log, .ok (rawmode, binary, creating, reading, writing, appending, updating))
+  (log, .ok (f, rawmode, binary, creating, reading, writing, appending, updating))
 
-/-- The `try:` body of :238-270, after `FileIO` returned: `(log, made, outcome)`, where
+/-- The `try:` body of :241-272, after `FileIO` returned: `(log, made, outcome)`, where
 `made` names the object `result` holds (what the `except:` closes). -/
 def openBody (env : OpenEnv) (a : OpenArgs) (mode : String) (buffering : Int)
     (binary creating writing appending updating reading : Bool) :
     List BEv × String × Py OResult :=
-  -- :240-243 `if buffering == 1 or buffering < 0 and raw._isatty_open_only():`
+  -- :242-245 `if buffering == 1 or buffering < 0 and raw._isatty_open_only():`
   let (log, tty) : List BEv × Py Bool :=
     if buffering == 1 then ([], .ok true)
     else if buffering < 0 then ([.isatty], env.isatty)
@@ -227,17 +235,17 @@ def openBody (env : OpenEnv) (a : OpenArgs) (mode : String) (buffering : Int)
   | .error e => (log, "FileIO", .error e)
   | .ok tty =>
   let (buffering, lineBuffering) := if tty then (-1, true) else (buffering, false)
-  -- :244-245
+  -- :246-247
   let buffering := if buffering < 0 then max (min env.blksize (8192 * 1024)) ioDefaultBufferSize
     else buffering
-  -- :246-247
+  -- :248-249
   if buffering < 0 then (log, "FileIO", .error (.valueError "invalid buffering size")) else
-  -- :248-251
+  -- :250-253
   if buffering = 0 then
     if binary then (log, "FileIO", .ok .raw)
     else (log, "FileIO", .error (.valueError "can't have unbuffered text I/O"))
   else
-  -- :252-259
+  -- :254-261
   let cls? : Option String :=
     if updating then some "BufferedRandom"
     else if creating || writing || appending then some "BufferedWriter"
@@ -249,9 +257,9 @@ def openBody (env : OpenEnv) (a : OpenArgs) (mode : String) (buffering : Int)
   match env.bufInit with
   | .error e => (log, "FileIO", .error e)
   | .ok () =>
-  -- :260-262 `result = buffer`
+  -- :262-264 `result = buffer`
   if binary then (log, cls, .ok (.buffered cls buffering)) else
-  -- :263 `encoding = text_encoding(encoding)`
+  -- :265 `encoding = text_encoding(encoding)`
   let encAtom : Atom := match a.encoding with
     | .str s => .str (s.toList.map Char.toNat)
     | _ => .none
@@ -263,12 +271,12 @@ def openBody (env : OpenEnv) (a : OpenArgs) (mode : String) (buffering : Int)
   let encS : String := match enc with
     | .str s => String.ofList (s.map Char.ofNat)
     | _ => ""
-  -- :264-265
-  let log := log ++ [.text encS lineBuffering]
+  -- :266
+  let log := log ++ [.text encS a.errors a.newline lineBuffering]
   match env.textInit with
   | .error e => (log, cls, .error e)
   | .ok () =>
-  -- :266-267 `text.mode = mode`
+  -- :267-269 `text.mode = mode`
   let log := log ++ [.setMode]
   match env.setMode with
   | .error e => (log, "TextIOWrapper", .error e)
@@ -279,10 +287,10 @@ _pyio.py:74-273: the calls it made, and its answer. -/
 def pyOpen (env : OpenEnv) (a : OpenArgs) : List OEv × Py OResult :=
   match openValidate env a with
   | (log, .error e) => (log.map VEv.toO, .error e)
-  | (log, .ok (rawmode, binary, creating, reading, writing, appending, updating)) =>
+  | (log, .ok (f, rawmode, binary, creating, reading, writing, appending, updating)) =>
   let log := log.map VEv.toO
-  -- :228-234 `raw = FileIO(...)`, outside the `try`
-  let log := log ++ [.fileio rawmode]
+  -- :233-240 `raw = FileIO(...)`, outside the `try`
+  let log := log ++ [.fileio f rawmode a.closefd a.opener]
   match env.rawInit with
   | .error e => (log, .error e)
   | .ok () =>
@@ -292,10 +300,34 @@ def pyOpen (env : OpenEnv) (a : OpenArgs) : List OEv × Py OResult :=
   match r with
   | .ok v => (log, .ok v)
   | .error e =>
-    -- :271-273 `except: result.close(); raise`: an exception from close replaces `e`
+    -- :270-272 `except: result.close(); raise`: an exception from close replaces `e`
     let log := log ++ [.close made]
     match env.close with
     | .error e' => (log, .error e')
     | .ok () => (log, .error e)
+
+/-- The arguments of `open(path, "rb")`: the defaults of :75-76 otherwise. -/
+def codeOpenArgs (path : FileArg) : OpenArgs where
+  file := path
+  mode := some "rb"
+  buffering := some (-1)
+  encoding := .none
+  errors := .none
+  newline := none
+  closefd := "True"
+  opener := "None"
+
+/-- `_open_code_with_warning(path)`, _pyio.py:276-290: `warnings.warn("_pyio.open_code()
+may not be using hooks", RuntimeWarning, 2)` (`warn` is what that call does), then
+`open(path, "rb")` with every other argument at its default (:75-76). -/
+def openCode (env : OpenEnv) (warn : Py Unit) (path : FileArg) : List OEv × Py OResult :=
+  -- :287-289
+  let log : List OEv := [.warn "RuntimeWarning"]
+  match warn with
+  | .error e => (log, .error e)
+  | .ok () =>
+  -- :290 `return open(path, "rb")`
+  let (log2, r) := pyOpen env (codeOpenArgs path)
+  (log ++ log2, r)
 
 end PyLean.PyIO

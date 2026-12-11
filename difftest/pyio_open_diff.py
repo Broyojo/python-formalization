@@ -27,9 +27,27 @@ def step(key):
         raise getattr(builtins, s[0])(s[1])
 
 
+def op(path, flags):
+    raise AssertionError("FakeRaw never calls the opener")
+
+
+# closefd and opener: objects open passes to FileIO unread, named by their repr
+OBJS = {"True": True, "False": False, "0": 0, "1": 1, "'x'": "x", "None": None, "op": op}
+
+
+def tok(v):
+    return "op" if v is op else repr(v)
+
+
+def enc_file(f):
+    if isinstance(f, bytes):
+        return ["bytes", list(f)]
+    return ["str", f] if isinstance(f, str) else ["int", f]
+
+
 class FakeRaw:
     def __init__(self, file, mode, closefd, opener=None):
-        LOG.append(["fileio", mode])
+        LOG.append(["fileio", enc_file(file), mode, tok(closefd), tok(opener)])
         step("rawInit")
         self._blksize = CASE[0]["env"]["blksize"]
 
@@ -60,7 +78,7 @@ def fake_buffered(name):
 
 class FakeText:
     def __init__(self, buffer, encoding, errors, newline, line_buffering):
-        LOG.append(["text", encoding, line_buffering])
+        LOG.append(["text", encoding, errors, newline, line_buffering])
         step("textInit")
 
     def __setattr__(self, k, v):
@@ -136,7 +154,7 @@ def run_python(c):
 
     def warn(message, category, stacklevel=1):
         LOG.append(["warn", category.__name__])
-        step("warn")
+        step("codeWarn" if str(message).startswith("_pyio.open_code()") else "warn")
 
     _pyio.FileIO = FakeRaw
     for n in ("BufferedRandom", "BufferedWriter", "BufferedReader"):
@@ -148,16 +166,19 @@ def run_python(c):
     try:
         mode = a["mode"] if a["mode"] is not None else 5
         buffering = a["buffering"] if a["buffering"] is not None else 1.0
-        newline = "\n" if a["newline"] else None
+        newline = a["newline"]
         try:
-            r = _pyio.open(file_arg(a["file"]), mode, buffering, opt_str(a["encoding"]),
-                           opt_str(a["errors"]), newline)
+            if c["fn"] == "opencode_py":
+                r = _pyio._open_code_with_warning(file_arg(a["file"]))
+            else:
+                r = _pyio.open(file_arg(a["file"]), mode, buffering, opt_str(a["encoding"]),
+                               opt_str(a["errors"]), newline, OBJS[a["closefd"]], OBJS[a["opener"]])
             if isinstance(r, FakeRaw):
                 res = ["raw"]
             elif isinstance(r, FakeText):
                 t = [x for x in LOG if x[0] == "text"][-1]
                 b = [x for x in LOG if x[0] == "buffer"][-1]
-                res = ["text", b[1], b[2], t[2], t[1]]
+                res = ["text", b[1], b[2], t[4], t[1]]
             else:
                 b = [x for x in LOG if x[0] == "buffer"][-1]
                 res = ["buffered", b[1], b[2]]
@@ -207,10 +228,14 @@ def gen_case(rng):
            "isatty": rng.choice([True, False, False, ["OSError", "tty"]]),
            "blksize": rng.choice([0, -1, 1, 4096, 131072, 200000, 8388608, 9000000, 2**40]),
            "bufInit": maybe_raise(rng, 0.15), "textInit": maybe_raise(rng, 0.15),
-           "setMode": maybe_raise(rng, 0.1), "close": maybe_raise(rng, 0.3)}
-    return {"mod": "pyio", "fn": "open_py",
+           "setMode": maybe_raise(rng, 0.1), "close": maybe_raise(rng, 0.3),
+           "codeWarn": maybe_raise(rng, 0.2)}
+    nl = rng.choice([None] * 6 + ["\n", "", "\r\n"])
+    fn = "opencode_py" if rng.random() < 0.15 else "open_py"
+    return {"mod": "pyio", "fn": fn,
             "args": {"file": file, "mode": mode, "buffering": buffering, "encoding": enc,
-                     "errors": err, "newline": rng.random() < 0.15},
+                     "errors": err, "newline": nl, "closefd": rng.choice(["True", "True", "False", "0", "1", "'x'"]),
+                     "opener": rng.choice(["None", "None", "op"])},
             "env": env}
 
 

@@ -335,12 +335,19 @@ def qstep(rng):
     return {"raise": c, "msg": m}
 
 
-def cstep(rng):
+def cstep(rng, key):
     r = rng.random()
     if r < 0.6:
         return None
     if r < 0.9:
         return {"lie": rng.random() < 0.5}
+    if key == "py" and rng.random() < 0.4:
+        # a BlockingIOError from `closed`, with or without an errno: write's `except
+        # BlockingIOError as e` (:1283) re-raises with e.errno and e.strerror. The model
+        # sees it as `errno|strerror|characters_written`, as norm prints it
+        eno, m = rng.choice([(None, "m"), (errno.EIO, "x"), (errno.EAGAIN, "q|z"), (7, "")])
+        lmsg = f"{errno.errorcode.get(eno, eno)}|{m if eno is not None else None}|unset"
+        return {"raise": "BlockingIOError", "msg": m, "errno": eno, "lmsg": lmsg}
     c, m, _ = rng.choice(EXC[:2])
     return {"raise": c, "msg": m}
 
@@ -426,7 +433,7 @@ def gen_case(rng):
          "rs": [rstep(rng, key, False) for _ in range(rng.choice([0, 0, 2, 5]))],
          "ws": [rstep(rng, key, True) for _ in range(rng.choice([0, 0, 2, 5]))],
          "ss": [sstep(rng) for _ in range(rng.choice([0, 0, 0, 2]))],
-         "cs": [cstep(rng) for _ in range(rng.choice([0, 0, 0, 2, 4]))],
+         "cs": [cstep(rng, key) for _ in range(rng.choice([0, 0, 0, 2, 4]))],
          "hooks": [],
          "qs": [qstep(rng) for _ in range(rng.choice([0, 0, 0, 0, 1, 2, 4]))],
          "flushRet": rng.choice([None, None, None, 42]),
@@ -517,7 +524,8 @@ def norm(e):
     if type(e) is BlockingIOError:
         # C passes the thread's `errno` (bufferedio.c:760), which the model does not track
         eno = "errno" if CUR_KEY[0] == "c" else errno.errorcode.get(e.errno, e.errno)
-        return {"exc": "BlockingIOError", "msg": f"{eno}|{e.strerror}|{e.characters_written}"}
+        return {"exc": "BlockingIOError",
+                "msg": f"{eno}|{e.strerror}|{getattr(e, 'characters_written', 'unset')}"}
     if type(e) is SystemError and ("without setting an exception" in str(e)
                                    or str(e) == "error return without exception set"):
         # the text depends on whether the call site was specialized; the model's `~` text

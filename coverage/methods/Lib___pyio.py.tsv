@@ -1,7 +1,7 @@
 file	line	endline	name	signature	status	entry	note
 Lib/_pyio.py	41	65	text_encoding	text_encoding(encoding, stacklevel=2)	modelled	pyio-text-encoding	
 Lib/_pyio.py	75	272	open	open(file, mode='r', buffering=-1, encoding=None, errors=None, newline=None, closefd=True, opener=None)	todo		review: pyOpen mirrors :193-273 in order, but the only proven entry, OpenCleanupSpec, says nothing about a successful answer or about which checks fail: an open that raises ValueError at once with no call (or one returning a BufferedReader for every mode) satisfies it; OpenModeSpec and OpenResultSpec, which would pin the body, are still .open.
-Lib/_pyio.py	276	290	_open_code_with_warning	_open_code_with_warning(path)	todo		
+Lib/_pyio.py	276	290	_open_code_with_warning	_open_code_with_warning(path)	modelled	pyio-open-code	
 Lib/_pyio.py	341	344	IOBase._unsupported	_unsupported(self, name)	modelled	pyio-base-unsupported-ops	
 Lib/_pyio.py	348	364	IOBase.seek	seek(self, pos, whence=0)	modelled	pyio-base-unsupported-ops	
 Lib/_pyio.py	366	368	IOBase.tell	tell(self)	modelled	pyio-base-tell-dispatch	

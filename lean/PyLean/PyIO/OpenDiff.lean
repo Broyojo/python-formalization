@@ -37,13 +37,36 @@ def getOStr (v : Json) : Except String OStr :=
   | .str s => .ok (.str s)
   | _ => .ok .other
 
+/-- `newline`: `null` for `None`, else a `str`. -/
+def getNl (v : Json) : Except String (Option String) :=
+  match v with
+  | .null => .ok none
+  | v => some <$> v.getStr?
+
+/-- The file `FileIO` received, as the harness logs it. -/
+def encFile : FileArg → Json
+  | .int v => Json.arr #[toJson "int", toJson v]
+  | .str s => Json.arr #[toJson "str", toJson s]
+  | .bytes b => Json.arr #[toJson "bytes", toJson b]
+  | .path _ => Json.arr #[toJson "path"]
+  | .other c => Json.arr #[toJson "other", toJson c]
+
+def encOStr : OStr → Json
+  | .none => Json.null
+  | .str s => toJson s
+  | .other => toJson "<other>"
+
+def encNl : Option String → Json
+  | none => Json.null
+  | some s => toJson s
+
 def encOEv : OEv → Json
   | .fspath => Json.arr #[toJson "fspath"]
   | .warn c => Json.arr #[toJson "warn", toJson c]
-  | .fileio m => Json.arr #[toJson "fileio", toJson m]
+  | .fileio f m cf op => Json.arr #[toJson "fileio", encFile f, toJson m, toJson cf, toJson op]
   | .isatty => Json.arr #[toJson "isatty"]
   | .buffer c n => Json.arr #[toJson "buffer", toJson c, toJson n]
-  | .text e l => Json.arr #[toJson "text", toJson e, toJson l]
+  | .text e er n l => Json.arr #[toJson "text", toJson e, encOStr er, encNl n, toJson l]
   | .setMode => Json.arr #[toJson "setMode"]
   | .close w => Json.arr #[toJson "close", toJson w]
 
@@ -54,7 +77,7 @@ def encOResult : OResult → Json
 
 def runOpen (fn : String) (j : Json) : Option (Except String Json) :=
   match fn with
-  | "open_py" => some do
+  | "open_py" | "opencode_py" => some do
     let aj ← field j "args"
     let ej ← field j "env"
     let mode ← match ← field aj "mode" with
@@ -66,7 +89,8 @@ def runOpen (fn : String) (j : Json) : Option (Except String Json) :=
     let a : OpenArgs := {
       file := ← getFileArg (← field aj "file"), mode, buffering,
       encoding := ← getOStr (← field aj "encoding"), errors := ← getOStr (← field aj "errors"),
-      newline := ← (← field aj "newline").getBool? }
+      newline := ← getNl (← field aj "newline"),
+      closefd := ← (← field aj "closefd").getStr?, opener := ← (← field aj "opener").getStr? }
     let isatty : Py Bool ← match ← field ej "isatty" with
       | .bool b => pure (.ok b)
       | _ => do
@@ -78,7 +102,9 @@ def runOpen (fn : String) (j : Json) : Option (Except String Json) :=
       blksize := ← getInt ej "blksize", bufInit := ← getStep ej "bufInit",
       textInit := ← getStep ej "textInit", setMode := ← getStep ej "setMode",
       close := ← getStep ej "close" }
-    let (log, r) := pyOpen env a
+    let cw ← getStep ej "codeWarn"
+    let (log, r) := if fn == "opencode_py" then openCode env cw a.file
+      else pyOpen env a
     return Json.mkObj [("ok", Json.mkObj [("r", encPy encOResult r),
       ("log", Json.arr (log.map encOEv).toArray)])]
   | _ => none

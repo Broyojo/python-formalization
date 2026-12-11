@@ -15,6 +15,41 @@ theorem fuelOf_wl (s : BufP) (b : Bool) : BP2.fuelOf { s with wl := b } = BP2.fu
 theorem fuelOf_rl (s : BufP) (b : Bool) : BP2.fuelOf { s with rl := b } = BP2.fuelOf s := rfl
 theorem tail_rl (s : BufP) (b : Bool) : BP2.tail { s with rl := b } = BP2.tail s := rfl
 
+theorem takeWhile_bar (a b : List Char) (h : '|' ∉ a) :
+    (a ++ '|' :: b).takeWhile (· ≠ '|') = a := by
+  induction a with
+  | nil => simp
+  | cons x t ih =>
+    have hx : x ≠ '|' := fun hx => h (by simp [hx])
+    have ht : '|' ∉ t := fun ht => h (by simp [ht])
+    rw [List.cons_append, List.takeWhile_cons_of_pos (by simpa using hx)]; simpa using ih ht
+
+theorem dropWhile_bar (a b : List Char) (h : '|' ∉ a) :
+    (a ++ '|' :: b).dropWhile (· ≠ '|') = '|' :: b := by
+  induction a with
+  | nil => simp
+  | cons x t ih =>
+    have hx : x ≠ '|' := fun hx => h (by simp [hx])
+    have ht : '|' ∉ t := fun ht => h (by simp [ht])
+    rw [List.cons_append, List.dropWhile_cons_of_pos (by simpa using hx)]; simpa using ih ht
+
+/-- Reading the rendering back: `e.errno` and `e.strerror` of a `BlockingIOError` whose
+errno prints as `en` and strerror as `se` are `en` and `se`, for every strerror text. -/
+theorem excFields (cls en se wr : String) (h1 : '|' ∉ en.toList) (h2 : '|' ∉ wr.toList) :
+    BP2.excErrno (.named cls (en ++ "|" ++ se ++ "|" ++ wr)) = en ∧
+    BP2.excStrerror (.named cls (en ++ "|" ++ se ++ "|" ++ wr)) = se := by
+  have hl : (en ++ "|" ++ se ++ "|" ++ wr).toList = en.toList ++ '|' :: (se.toList ++ '|' :: wr.toList) := by
+    simp [String.toList_append]
+  refine ⟨?_, ?_⟩
+  · simp only [BP2.excErrno, BP2.fieldErrno, PyExc.message, hl, takeWhile_bar _ _ h1,
+      String.ofList_toList]
+  · simp only [BP2.excStrerror, BP2.fieldStrerror, PyExc.message, hl, dropWhile_bar _ _ h1]
+    have hr : (List.drop 1 ('|' :: (se.toList ++ '|' :: wr.toList))).reverse =
+        wr.toList.reverse ++ '|' :: se.toList.reverse := by simp
+    have hw : '|' ∉ wr.toList.reverse := by simpa using h2
+    rw [hr, dropWhile_bar _ _ hw]
+    simp
+
 /-- `write(b)` of a `BufferedWriter` or `BufferedRandom`, for every argument (bytes-like
 or a `str`), state and raw stream: a `BufferedRandom` with read-ahead (a non-empty read
 buffer) first undoes it under the read lock (held already: the thread hangs) with one call
@@ -22,8 +57,10 @@ buffer) first undoes it under the read lock (held already: the thread hangs) wit
 with the read buffer kept and whose answer is ignored; the read buffer is then emptied.
 Then `BufferedWriter.write` refuses a `str` with `TypeError("can't write str to binary
 stream")` (:1262-1263, after the undo, before the write lock), and otherwise is
-`WriteWSpec`. -/
-def BufWriteSpec : Prop := ∀ (b : Option (List Nat)) (R : PH) (s : BufP),
+`WriteWSpec`, where the `BlockingIOError` it raises carries `e.errno` and `e.strerror` of
+the exception it caught: an `e` whose errno prints as `en` and strerror as `se` gives
+exactly `en` and `se` (second conjunct; the flush's own gives `EAGAIN`). -/
+def BufWriteSpec : Prop := (∀ (b : Option (List Nat)) (R : PH) (s : BufP),
   BP2.writeArg b R s =
     match (if s.kind = 2 ∧ s.readBuf ≠ [] then
         if s.rl then ({ s with hung := true }, .error hangErr) else
@@ -36,9 +73,15 @@ def BufWriteSpec : Prop := ∀ (b : Option (List Nat)) (R : PH) (s : BufP),
     | (s0, .ok ()) =>
       match b with
       | none => (s0, .error (.typeError "can't write str to binary stream"))
-      | some b => BP2.writeW b R s0
+      | some b => BP2.writeW b R s0) ∧
+  (∀ (en se wr : String), '|' ∉ en.toList → '|' ∉ wr.toList →
+    BP2.excErrno (.named "BlockingIOError" (en ++ "|" ++ se ++ "|" ++ wr)) = en ∧
+    BP2.excStrerror (.named "BlockingIOError" (en ++ "|" ++ se ++ "|" ++ wr)) = se) ∧
+  BP2.excErrno BP2.blockingNone = "EAGAIN" ∧
+  BP2.excStrerror BP2.blockingNone = "write could not complete without blocking"
 
 theorem bufWriteSpec_proven : BufWriteSpec := by
+  refine ⟨?_, fun en se wr h1 h2 => excFields _ en se wr h1 h2, by decide, by decide⟩
   intro b R s
   simp only [BP2.writeArg, BP2.bind_def, BP2.get]
   by_cases hk : s.kind = 2 ∧ s.readBuf ≠ []
@@ -51,6 +94,26 @@ theorem bufWriteSpec_proven : BufWriteSpec := by
       · cases b <;> rfl
   · simp only [if_neg hk, BP2.pure_def]
     cases b <;> rfl
+
+/-- A raw whose `closed`, read the second time (inside the flush of :1284), raises
+`BlockingIOError(errno.EIO, 'x')`: `write(b'abcdefg')` at size 4 raises
+`BlockingIOError(EIO, 'x', 4)` and keeps `b'abcd'` (as 3.15.2 does: errno 5, strerror
+'x', characters_written 4). -/
+def eioRaw : Raw :=
+  { data := [], pos := 0, rs := [], ws := [], ss := [], excMro := [],
+    cs := [.ok, .raise "BlockingIOError" "EIO|x|unset"], qs := [], flushRet := none,
+    canRead := false, canWrite := true, canSeek := false, closed := false, closeFail := none,
+    hooks := [], tick := 0, log := [] }
+
+def eioState : BufP :=
+  { raw := eioRaw, detached := false, kind := 1, size := 4, readBuf := [], readPos := 0,
+    writeBuf := [], rl := false, wl := false, hung := false }
+
+theorem write_reraises_eio (R : PH) :
+    (BP2.write [97, 98, 99, 100, 101, 102, 103] R eioState).2 =
+      .error (BP2.blockingIO "EIO" "x" 4) ∧
+    (BP2.write [97, 98, 99, 100, 101, 102, 103] R eioState).1.writeBuf = [97, 98, 99, 100] := by
+  constructor <;> rfl
 
 /-- `_BufferedIOMixin.seek(pos, whence)` (:779-783), for every state and raw stream:
 exactly one call `self.raw.seek(pos, whence)` (`AttributeError` after `detach`), whose
