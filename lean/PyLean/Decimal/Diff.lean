@@ -15,6 +15,7 @@ import PyLean.Decimal.IntHelpers
 import PyLean.Decimal.FromExact
 import PyLean.Decimal.CreateExact
 import PyLean.Decimal.ExpLog
+import PyLean.Decimal.Power
 
 /-! Differential-testing handler for `decimal` cases (`"mod": "decimal"`).
 
@@ -456,6 +457,36 @@ def run (fn : String) (j : Json) : Except String Json := do
     | "dexp" => return runMS enc2 (pyDexp a b c)
     | "dpower" => return runMS enc2 (pyDpower a b c d e)
     | o => throw s!"unknown el op {o}"
+  | "pw" =>
+    -- sqrt/exp/ln/log10/pow: Context methods, `__pow__`, `__rpow__`, the exponent bounds and
+    -- `_power_exact`; every case starts from a new `_log10_digits` cache
+    let c ← getCtx j
+    let a ← argOf (← field j "a")
+    let b ← argOf (← field j "b")
+    let m ← match j.getObjVal? "m" with
+      | .ok .null => pure none
+      | .ok x => do pure (some (← argOf x))
+      | .error _ => pure none
+    let ad : Dec := match a with | .dec d => d | _ => .fin false 0 0
+    let bd : Dec := match b with | .dec d => d | _ => .fin false 0 0
+    let encO : Option Dec → Json := fun o => match o with
+      | some d => encDec d
+      | none => Json.null
+    let r : DC Json ← match ← getStr j "op" with
+      | "sqrt" => pure (liftDM (jD (contextSqrt c a)))
+      | "exp" => pure (encDec <$> contextExp c a)
+      | "ln" => pure (encDec <$> contextLn c a)
+      | "log10" => pure (encDec <$> contextLog10 c a)
+      | "power" => pure (encDec <$> contextPower c a b m)
+      | "pow" => pure (encO <$> dunderPow c ad b m)
+      | "rpow" => pure (encO <$> dunderRpow c ad b m)
+      | "lnb" => pure (liftDM (liftPy (toJson <$> lnExpBound ad)))
+      | "l10b" => pure (liftDM (liftPy (toJson <$> log10ExpBound ad)))
+      | "pex" => pure (liftDM (liftPy (encO <$> powerExact ad bd (← getInt j "p"))))
+      | o => throw s!"unknown pw op {o}"
+    return match (r.run []).run log10Init with
+      | .ok (v, fl) _ => Json.mkObj [("ok", Json.arr #[v, flagNames fl])]
+      | .error e _ => encPy (fun (_ : Unit) => Json.null) (.error e)
   | "fmtnum" =>
     let lcj ← field j "lc"
     let lc : Lconv := ⟨← getCps lcj "thousands_sep", ← (do (← field lcj "grouping").getArr?) >>= (·.toList.mapM (·.getInt?)),
