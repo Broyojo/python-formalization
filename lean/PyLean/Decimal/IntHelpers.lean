@@ -375,4 +375,177 @@ theorem sqrtNearestExact_proven : SqrtNearestExact := by
     have : sqStep n a = (a + -((-n) / a)) / 2 := by unfold sqStep; congr 1
     split <;> omega
 
+/-! ## Proofs: `_decimal_lshift_exact` -/
+
+theorem rstripZeros_snoc_zero (l : List Char) : rstripZeros (l ++ ['0']) = rstripZeros l := by
+  simp [rstripZeros]
+
+theorem rstripZeros_snoc_ne (l : List Char) (c : Char) (h : c ≠ '0') :
+    rstripZeros (l ++ [c]) = l ++ [c] := by
+  simp [rstripZeros, List.dropWhile_cons_of_neg, h]
+
+theorem dropWhile_len {α : Type} (p : α → Bool) : ∀ l : List α, (l.dropWhile p).length ≤ l.length
+  | [] => by simp
+  | a :: l => by
+    have := dropWhile_len p l
+    rw [List.dropWhile_cons]; split <;> simp <;> omega
+
+theorem rstripZeros_length_le (l : List Char) : (rstripZeros l).length ≤ l.length := by
+  unfold rstripZeros
+  simp only [List.length_reverse]
+  exact Nat.le_trans (dropWhile_len _ _) (by simp)
+
+/-- The `'0'`s `rstrip` removes from `str(m)` count the factors of ten of `m > 0`. -/
+theorem tz_iff : ∀ (m : Nat), 0 < m → ∀ k : Nat,
+    (k ≤ (Nat.toDigits 10 m).length - (rstripZeros (Nat.toDigits 10 m)).length ↔ 10 ^ k ∣ m) := by
+  intro m
+  induction m using Nat.strongRecOn with
+  | ind m ih =>
+    intro hm k
+    rw [Nat.toDigits_eq_ite (by decide)]
+    by_cases h10 : m < 10
+    · simp only [h10, ↓reduceIte]
+      have hc : m.digitChar ≠ '0' := by rw [Ne, Nat.digitChar_eq_zero]; omega
+      have : rstripZeros [m.digitChar] = [m.digitChar] := by
+        simpa using rstripZeros_snoc_ne [] _ hc
+      rw [this]
+      constructor
+      · intro hk; simp at hk; subst hk; simp
+      · intro hd
+        rcases k with _ | k
+        · simp
+        · exfalso
+          have := Nat.le_of_dvd hm hd
+          have : 10 ≤ 10 ^ (k + 1) := by
+            rw [Nat.pow_succ]; exact Nat.le_mul_of_pos_left 10 (Nat.pow_pos (by decide))
+          omega
+    · simp only [h10, ↓reduceIte]
+      by_cases hz : m % 10 = 0
+      · rw [hz, show (0 : Nat).digitChar = '0' from rfl, rstripZeros_snoc_zero]
+        have ih' := ih (m / 10) (by omega) (by omega)
+        have hle := rstripZeros_length_le (Nat.toDigits 10 (m / 10))
+        simp only [List.length_append, List.length_singleton]
+        rcases k with _ | k
+        · simp
+        · rw [show k + 1 ≤ (Nat.toDigits 10 (m / 10)).length + 1 -
+              (rstripZeros (Nat.toDigits 10 (m / 10))).length ↔
+              k ≤ (Nat.toDigits 10 (m / 10)).length - (rstripZeros (Nat.toDigits 10 (m / 10))).length by omega,
+            ih' k, Nat.pow_succ]
+          constructor
+          · intro ⟨a, ha⟩; exact ⟨a, by rw [Nat.mul_right_comm, ← ha]; omega⟩
+          · intro ⟨a, ha⟩
+            refine ⟨a, ?_⟩
+            rw [Nat.mul_right_comm] at ha
+            omega
+      · have hc : (m % 10).digitChar ≠ '0' := by rw [Ne, Nat.digitChar_eq_zero]; exact hz
+        rw [rstripZeros_snoc_ne _ _ hc]
+        simp only [Nat.sub_self, Nat.le_zero]
+        constructor
+        · intro hk; subst hk; simp
+        · intro hd
+          rcases k with _ | k
+          · rfl
+          · exfalso; apply hz
+            exact Nat.mod_eq_zero_of_dvd (Nat.dvd_trans ⟨10 ^ k, by rw [Nat.pow_succ, Nat.mul_comm]⟩ hd)
+
+theorem lshiftExact_proven : LshiftExact := by
+  intro n e
+  refine ⟨fun h => by simp [pyDecimalLshiftExact, h], fun h he => ?_, fun h he hl => ?_, fun h he hl => ?_⟩
+  · simp [pyDecimalLshiftExact, h, he]
+  · simp [pyDecimalLshiftExact, h, show ¬ 0 ≤ e by omega, strLimit, hl, bind, Except.bind]
+  · have hm : 0 < n.natAbs := by omega
+    have hiff := tz_iff n.natAbs hm (-e).toNat
+    have hs : pyDecimalLshiftExact n e =
+        .ok (if ((Nat.toDigits 10 n.natAbs).length : Int) - (rstripZeros (Nat.toDigits 10 n.natAbs)).length < -e
+          then none else some (n / 10 ^ (-e).toNat)) := by
+      simp [pyDecimalLshiftExact, h, show ¬ 0 ≤ e by omega, strLimit, Nat.not_lt.2 hl, bind, Except.bind,
+        pure, Except.pure]
+    have hle := rstripZeros_length_le (Nat.toDigits 10 n.natAbs)
+    have hdv : (10 : Int) ^ (-e).toNat ∣ n ↔ 10 ^ (-e).toNat ∣ n.natAbs := by
+      rw [show (10 : Int) ^ (-e).toNat = ((10 ^ (-e).toNat : Nat) : Int) by simp]
+      exact Int.ofNat_dvd_left
+    refine ⟨fun hd => ⟨n / 10 ^ (-e).toNat, ?_, Int.ediv_mul_cancel hd⟩, fun hd => ?_⟩
+    · rw [hs]
+      have := hiff.2 (hdv.1 hd)
+      rw [if_neg (by omega)]
+    · rw [hs]
+      have : ¬ (-e).toNat ≤ (Nat.toDigits 10 n.natAbs).length - (rstripZeros (Nat.toDigits 10 n.natAbs)).length :=
+        fun h' => hd (hdv.2 (hiff.1 h'))
+      rw [if_pos (by omega)]
+
+/-! ## Proofs: `_log10_lb` -/
+
+theorem head_toDigits : ∀ m : Nat,
+    (Nat.toDigits 10 m).headD '0' = (m / 10 ^ (numDigits m - 1)).digitChar := by
+  intro m
+  induction m using Nat.strongRecOn with
+  | ind m ih =>
+    by_cases h10 : m < 10
+    · have h1 : numDigits m = 1 := by
+        unfold numDigits; rw [Nat.toDigits_eq_ite (by decide)]; simp [h10]
+      rw [Nat.toDigits_eq_ite (by decide), h1]; simp [h10]
+    · have hnd : numDigits m = numDigits (m / 10) + 1 := by
+        unfold numDigits; rw [Nat.toDigits_eq_ite (by decide) (n := m)]; simp [h10]
+      have hne := Nat.toDigits_ne_nil (n := m / 10) (b := 10)
+      rw [Nat.toDigits_eq_ite (by decide), if_neg h10, hnd]
+      rw [show ((Nat.toDigits 10 (m / 10)) ++ [(m % 10).digitChar]).headD '0' =
+          (Nat.toDigits 10 (m / 10)).headD '0' by
+        cases hl : Nat.toDigits 10 (m / 10) with
+        | nil => exact absurd hl hne
+        | cons a l => rfl]
+      rw [ih (m / 10) (by omega)]
+      have hpos := numDigits_pos (m / 10)
+      rw [show numDigits (m / 10) + 1 - 1 = (numDigits (m / 10) - 1) + 1 by omega, Nat.pow_succ,
+        Nat.mul_comm, ← Nat.div_div_eq_div_mul]
+
+/-- `floor(100*log10(d))` for a leading digit `d`, read off the default table. -/
+theorem corr_table : ∀ d : Nat, 1 ≤ d → d ≤ 9 → ∃ k : Nat, log10Correction d.digitChar = some k ∧
+    k ≤ 100 ∧ 10 ^ (100 - k) ≤ d ^ 100 ∧ d ^ 100 < 10 ^ (100 - k + 1) := by
+  intro d h1 h9
+  rcases (show d = 1 ∨ d = 2 ∨ d = 3 ∨ d = 4 ∨ d = 5 ∨ d = 6 ∨ d = 7 ∨ d = 8 ∨ d = 9 by omega) with
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  all_goals exact ⟨_, rfl, by decide, by decide, by decide⟩
+
+theorem log10LbExact_proven : Log10LbExact := by
+  intro c
+  refine ⟨fun h => by simp [pyLog10Lb, h], fun h hl => ?_, fun h hl => ?_⟩
+  · simp [pyLog10Lb, show ¬ c ≤ 0 by omega, strLimit, hl, bind, Except.bind]
+  · have hm : c.natAbs ≠ 0 := by omega
+    have hlo := pow_numDigits_le hm
+    have hhi := lt_pow_numDigits c.natAbs
+    have hL := numDigits_pos c.natAbs
+    generalize hd : c.natAbs / 10 ^ (numDigits c.natAbs - 1) = d
+    have hd1 : 1 ≤ d := by rw [← hd]; exact (Nat.le_div_iff_mul_le (Nat.pow_pos (by decide))).2 (by omega)
+    have hd9 : d ≤ 9 := by
+      rw [← hd]
+      apply Nat.le_of_lt_succ
+      rw [Nat.div_lt_iff_lt_mul (Nat.pow_pos (by decide))]
+      rw [show numDigits c.natAbs = (numDigits c.natAbs - 1) + 1 by omega, Nat.pow_succ] at hhi
+      omega
+    obtain ⟨k, hk, hk100, hlb, hub⟩ := corr_table d hd1 hd9
+    refine ⟨100 * numDigits c.natAbs - k, ?_, ?_⟩
+    · have hhead := head_toDigits c.natAbs
+      rw [hd] at hhead
+      simp only [pyLog10Lb, show ¬ c ≤ 0 by omega, ↓reduceIte, strLimit, gt_iff_lt, Nat.not_lt.2 hl,
+        bind, Except.bind, hhead, hk, pure, Except.pure]
+      congr 1
+      have e : (Nat.toDigits 10 c.natAbs).length = numDigits c.natAbs := rfl
+      omega
+    · intro L c0
+      have hc0 : c0 = d * 10 ^ (L - 1) := by simp only [c0, L, hd]
+      have hc0le : c0 ≤ c.natAbs := by rw [hc0, ← hd]; exact Nat.div_mul_le_self _ _
+      have hr : 100 * L - k = 100 * (L - 1) + (100 - k) := by simp only [L] at *; omega
+      have hpow : c0 ^ 100 = d ^ 100 * 10 ^ (100 * (L - 1)) := by
+        rw [hc0, Nat.mul_pow, ← Nat.pow_mul, Nat.mul_comm (L - 1) 100]
+      refine ⟨?_, ?_, ?_⟩
+      · rw [hr, hpow, Nat.pow_add, Nat.mul_comm]
+        exact Nat.mul_le_mul_right _ hlb
+      · rw [hr, hpow, show 100 * (L - 1) + (100 - k) + 1 = 100 * (L - 1) + (100 - k + 1) by omega,
+          Nat.pow_add, Nat.mul_comm (10 ^ (100 * (L - 1)))]
+        exact Nat.mul_lt_mul_of_pos_right hub (Nat.pow_pos (by decide))
+      · have h1 : 10 ^ (100 * L - k) ≤ c0 ^ 100 := by
+          rw [hr, hpow, Nat.pow_add, Nat.mul_comm]
+          exact Nat.mul_le_mul_right _ hlb
+        exact Nat.le_trans h1 (Nat.pow_le_pow_left hc0le 100)
+
 end PyLean.Decimal

@@ -220,10 +220,10 @@ Lib/_pydecimal.py	5665	5692	Context.to_integral_value	to_integral_value(self, a)
 Lib/_pydecimal.py	5703	5716	_WorkRep.__init__	__init__(self, value=None)	modelled	decimal-mul-exact	
 Lib/_pydecimal.py	5718	5719	_WorkRep.__repr__	__repr__(self)	modelled	decimal-workrep-repr-exact	
 Lib/_pydecimal.py	5723	5749	_normalize	_normalize(op1, op2, prec=0)	modelled	decimal-add-exact,decimal-sub-exact	
-Lib/_pydecimal.py	5755	5774	_decimal_lshift_exact	_decimal_lshift_exact(n, e)	todo		
-Lib/_pydecimal.py	5776	5789	_sqrt_nearest	_sqrt_nearest(n, a)	todo		
-Lib/_pydecimal.py	5791	5797	_rshift_nearest	_rshift_nearest(x, shift)	todo		
-Lib/_pydecimal.py	5799	5805	_div_nearest	_div_nearest(a, b)	todo		
+Lib/_pydecimal.py	5755	5774	_decimal_lshift_exact	_decimal_lshift_exact(n, e)	modelled	decimal-lshift-exact	
+Lib/_pydecimal.py	5776	5789	_sqrt_nearest	_sqrt_nearest(n, a)	modelled	decimal-sqrt-nearest-exact	
+Lib/_pydecimal.py	5791	5797	_rshift_nearest	_rshift_nearest(x, shift)	modelled	decimal-rshift-nearest-exact	
+Lib/_pydecimal.py	5799	5805	_div_nearest	_div_nearest(a, b)	modelled	decimal-div-nearest-exact	
 Lib/_pydecimal.py	5807	5853	_ilog	_ilog(x, M, L=8)	todo		
 Lib/_pydecimal.py	5855	5887	_dlog10	_dlog10(c, e, p)	todo		
 Lib/_pydecimal.py	5889	5931	_dlog	_dlog(c, e, p)	todo		
@@ -232,7 +232,7 @@ Lib/_pydecimal.py	5940	5966	_Log10Memoize.getdigits	getdigits(self, p)	todo
 Lib/_pydecimal.py	5970	6005	_iexp	_iexp(x, M, L=8)	todo		
 Lib/_pydecimal.py	6007	6041	_dexp	_dexp(c, e, p)	todo		
 Lib/_pydecimal.py	6043	6083	_dpower	_dpower(xc, xe, yc, ye, p)	todo		
-Lib/_pydecimal.py	6085	6092	_log10_lb	_log10_lb(c, correction={'1': 100, '2': 70, '3': 53, '4': 40, '5': 31, '6': 23, '7': 16, '8': 10, '9': 5})	todo		
+Lib/_pydecimal.py	6085	6092	_log10_lb	_log10_lb(c, correction={'1': 100, '2': 70, '3': 53, '4': 40, '5': 31, '6': 23, '7': 16, '8': 10, '9': 5})	modelled	decimal-log10-lb-exact	
 Lib/_pydecimal.py	6096	6113	_convert_other	_convert_other(other, raiseit=False, allow_float=False)	modelled	decimal-convert-other-exact,decimal-convert-other-tuple-exact,decimal-convert-other-type-error-message	
 Lib/_pydecimal.py	6115	6149	_convert_for_comparison	_convert_for_comparison(self, other, equality_op=False)	modelled	decimal-comparisons-exact,decimal-convert-comparisons	
 Lib/_pydecimal.py	6261	6342	_parse_format_specifier	_parse_format_specifier(format_spec, _localeconv=None)	modelled	decimal-parse-format-spec-exact	
@@ -240,5 +240,5 @@ Lib/_pydecimal.py	6344	6369	_format_align	_format_align(sign, body, spec)	modell
 Lib/_pydecimal.py	6371	6392	_group_lengths	_group_lengths(grouping)	modelled	decimal-group-lengths-exact	
 Lib/_pydecimal.py	6394	6429	_insert_thousands_sep	_insert_thousands_sep(digits, spec, min_width=1)	todo		review: itsLoop (FormatOut.lean:209) mirrors :6411-6429 and LoopSpec pins the success output uniquely, but the error branch is a disjunct needing only some grouping element <= 0 anywhere (∃ k L, it.nth k = some L ∧ L ≤ 0), not one the loop reaches; with grouping [3, 0, 0] (or [3, -1, CHAR_MAX]) CPython returns '12' for digits '12', while a wrong function that rejects any non-positive element up front passes InsertThousandsSepExact.
 Lib/_pydecimal.py	6431	6439	_format_sign	_format_sign(is_negative, spec)	modelled	decimal-format-number-exact	
-Lib/_pydecimal.py	6441	6481	_format_number	_format_number(is_negative, intpart, fracpart, exp, spec)	todo		review: formatNumber (FormatOut.lean:262) evaluates typeIn spec.type "eE" before testing exp, but :6469 is `exp != 0 or spec['type'] in 'eE'`, which short-circuits: with type None and exp != 0 CPython raises KeyError(None) from the echar dict, while FormatNumberExact proves the 'in <string>' TypeError for every exp; the prop is proven but false about CPython there (the model's .keyError "None" branch is unreachable).
+Lib/_pydecimal.py	6441	6481	_format_number	_format_number(is_negative, intpart, fracpart, exp, spec)	todo		review: formatNumber (FormatOut.lean:262) evaluates typeIn spec.type \"eE\" before testing exp, but :6469 is `exp != 0 or spec['type'] in 'eE'`, which short-circuits: with type None and exp != 0 CPython raises KeyError(None) from the echar dict, while FormatNumberExact proves the 'in <string>' TypeError for every exp; the prop is proven but false about CPython there (the model's .keyError \"None\" branch is unreachable).
 Lib/_pydecimal.py	6508	6514	__getattr__	__getattr__(name)	modelled	decimal-module-getattr-exact	

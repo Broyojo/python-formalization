@@ -11,6 +11,7 @@ import PyLean.Decimal.ContextDiff
 import PyLean.Decimal.Convert
 import PyLean.Decimal.PlumbDiff
 import PyLean.Decimal.FormatOut
+import PyLean.Decimal.IntHelpers
 
 /-! Differential-testing handler for `decimal` cases (`"mod": "decimal"`).
 
@@ -369,6 +370,21 @@ def run (fn : String) (j : Json) : Except String Json := do
       ← getCps lcj "decimal_point"⟩
     let rnd ← roundingOf (← getStr j "rounding")
     return encPy toJson (pyFormatOut 127 (← getDec j "a") (← getCps j "spec") (← getBool j "caps") rnd lc)
+  | "ih" =>
+    let a := intOfHex (← getStr j "a")
+    let b := intOfHex (← getStr j "b")
+    let enc := fun (i : Int) => hexInt i
+    match ← getStr j "op" with
+    | "lshift" =>
+      let encO : Option Int → Json := fun o => match o with
+        | some i => hexInt i
+        | none => Json.null
+      return encPy encO (pyDecimalLshiftExact a b)
+    | "sqrt" => return encPy enc (pySqrtNearest a b)
+    | "rshift" => return encPy enc (pyRshiftNearest a b)
+    | "div" => return encPy enc (pyDivNearest a b)
+    | "log10lb" => return encPy enc (pyLog10Lb a)
+    | o => throw s!"unknown ih op {o}"
   | "fmtnum" =>
     let lcj ← field j "lc"
     let lc : Lconv := ⟨← getCps lcj "thousands_sep", ← (do (← field lcj "grouping").getArr?) >>= (·.toList.mapM (·.getInt?)),

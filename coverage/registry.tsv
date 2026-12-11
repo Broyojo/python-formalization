@@ -977,6 +977,11 @@ decimal-format-fixed-exact	open	Lib/_pydecimal.py	Decimal.__format__
 decimal-round-sig-exact	proven	Lib/_pydecimal.py	Decimal._round
 decimal-ieee-context-exact	proven	Lib/_pydecimal.py	IEEEContext
 decimal-ratio-exact-py	proven	Lib/_pydecimal.py	Decimal.as_integer_ratio
+decimal-lshift-exact	proven	Lib/_pydecimal.py	_decimal_lshift_exact
+decimal-sqrt-nearest-exact	proven	Lib/_pydecimal.py	_sqrt_nearest
+decimal-rshift-nearest-exact	proven	Lib/_pydecimal.py	_rshift_nearest
+decimal-div-nearest-exact	proven	Lib/_pydecimal.py	_div_nearest
+decimal-log10-lb-exact	proven	Lib/_pydecimal.py	_log10_lb
 pyio-bytesio-twins-agree	refuted	Modules/_io/bytesio.c	check_closed,_io_BytesIO_close_impl,_io_BytesIO_read_impl,BytesIO.close,BytesIO.read
 pyio-bytesio-twins-same-class	refuted	Modules/_io/bytesio.c	_io_BytesIO_seek_impl,BytesIO.seek
 pyio-bytesio-twins-same-class-in-range	refuted	Modules/_io/bytesio.c	check_exports,_io_BytesIO_getbuffer_impl,bytesiobuf_getbuffer_lock_held,bytesiobuf_getbuffer,BytesIO.getbuffer,_io_BytesIO_write_impl,write_bytes_lock_held,BytesIO.write

@@ -32,6 +32,7 @@ import PyLean.Decimal.FormatOutProps
 import PyLean.Decimal.FormatSpecProps
 import PyLean.Decimal.RoundSig
 import PyLean.Decimal.PlumbingExact
+import PyLean.Decimal.IntHelpers
 
 /-!
 `Lib/_pydecimal.py` vs `Modules/_decimal/` (libmpdec), CPython 3.15.2.
@@ -959,7 +960,37 @@ def entries : List Entry := [
     statement := "For every decimal, as_integer_ratio() in _pydecimal: a zero gives (0, 1); a coefficient of more than 4300 digits raises int(self._int)'s int/str-limit ValueError; every pair (n, d) it returns has d > 0, gcd(n, d) = 1 and n/d equal to the value exactly; within the limit it is the pair _decimal returns; a NaN raises ValueError('cannot convert NaN to integer ratio') and an infinity OverflowError('cannot convert Infinity to integer ratio')."
     source := "Decimal.as_integer_ratio docstring (Lib/_pydecimal.py:1022-1034: 'Express a finite Decimal instance in the form n / d ... When called on an infinity or NaN, raises OverflowError or ValueError respectively.'); Lib/_pydecimal.py:1021-1069"
     status := .proven, prop := ``RatioExactPy, thm := some ``ratioExactPy_proven
-    notes := "pyRatio now mirrors the source's reduction (strip5 for the d5 loop at :1053-1055, trailing zero bits for (n & -n).bit_length() - 1 at :1060, d = 5**d5 << d2 at :1065) instead of a gcd; strip_ratio shows the loops leave n/d in lowest terms (the 5s stop only at a factor-free n, the 2s only at an odd n or d2 = 0), lowest_unique gives the C twin's gcd pair, and the value and lowest-terms facts then come from decimal-ratio-correct-c. Difftested (ratio_py, ratio_c) on 3.15.2." }
+    notes := "pyRatio now mirrors the source's reduction (strip5 for the d5 loop at :1053-1055, trailing zero bits for (n & -n).bit_length() - 1 at :1060, d = 5**d5 << d2 at :1065) instead of a gcd; strip_ratio shows the loops leave n/d in lowest terms (the 5s stop only at a factor-free n, the 2s only at an odd n or d2 = 0), lowest_unique gives the C twin's gcd pair, and the value and lowest-terms facts then come from decimal-ratio-correct-c. Difftested (ratio_py, ratio_c) on 3.15.2." },
+  { id := "decimal-lshift-exact", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["_decimal_lshift_exact"]
+    statement := "For all ints n, e: _decimal_lshift_exact(n, e) is 0 for n == 0 and n * 10**e for e >= 0; for e < 0 it is the int r with r * 10**-e == n when 10**-e divides n and None otherwise, except that a nonzero n of more than 4300 digits makes str(abs(n)) raise the int/str-limit ValueError."
+    source := "_decimal_lshift_exact docstring (Lib/_pydecimal.py:5756-5764: 'return n * 10**e if it's an integer, else None')"
+    status := .proven, prop := ``LshiftExact, thm := some ``lshiftExact_proven
+    notes := "pyDecimalLshiftExact (IntHelpers.lean) mirrors :5766-5774, the rstrip('0') count included; tz_iff shows that count is the power of ten dividing |n|. Wrong functions that fail it: always None for e < 0 (n = 300, e = -2 must give 3), n // 10**-e without the divisibility test (n = 1, e = -1 must give None), no str() limit (10**4301, e = -1 must raise). Checked on 3.15.2: 40,000 random cases of the statement, 10**4301 and -10**4301+1 with e = -1 raise, 10**4301 with e = 2 does not. Difftested (ih)." },
+  { id := "decimal-sqrt-nearest-exact", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["_sqrt_nearest"]
+    statement := "For all ints n, a: n <= 0 or a <= 0 raises ValueError('Both arguments to _sqrt_nearest should be positive.'); otherwise the Newton loop stops for every starting guess a and returns r with r*(r-1) < n <= r*(r+1), the integer closest to sqrt(n)."
+    source := "_sqrt_nearest docstring (Lib/_pydecimal.py:5777-5782: 'Closest integer to the square root of the positive integer n. ... Any positive integer will do for a')"
+    status := .proven, prop := ``SqrtNearestExact, thm := some ``sqrtNearestExact_proven
+    notes := "sqrtLoop mirrors `while a != b: b, a = a, a--n//a>>1` with fuel n + a + 2, proved enough (sqrtLoop_good: every step lands at a guess m with m*(m+1) >= n, a too-large guess strictly decreases, the nearest integer is a fixed point, and the loop stops one pass after reaching it). Wrong functions that fail it: floor sqrt (n = 3 gives 1, but 3 > 1*2), ceil sqrt (n = 2 gives 2, but 2*1 is not < 2), returning a (a = 100, n = 3). Checked on 3.15.2: 40,000 random pairs. Difftested (ih)." },
+  { id := "decimal-rshift-nearest-exact", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["_rshift_nearest"]
+    statement := "For every int x and int shift >= 0, _rshift_nearest(x, shift) is the integer t nearest to x / 2**shift, a tie going to the even one (|x - t*2**shift| < 2**(shift-1), or equal with t even), negative x included; a negative shift raises ValueError('negative shift count')."
+    source := "_rshift_nearest docstring (Lib/_pydecimal.py:5792-5794: 'return closest integer to x / 2**shift; use round-to-even in case of a tie')"
+    status := .proven, prop := ``RshiftNearestExact, thm := some ``rshiftNearestExact_proven
+    notes := "x & (b-1) is x % b and q & 1 is q % 2 for Python's unbounded two's complement. Wrong functions that fail it: x >> shift (x = 3, shift = 1 gives 1, odd at a tie), round half up (x = 1, shift = 1 gives 1), no negative-shift error. Checked on 3.15.2: 40,000 random cases. Difftested (ih)." },
+  { id := "decimal-div-nearest-exact", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["_div_nearest"]
+    statement := "For every int a and int b > 0, _div_nearest(a, b) is the integer nearest to a / b, a tie going to the even one. Outside the documented range: b == 0 raises ZeroDivisionError('division by zero'), and for b < 0 the result is floor(a/b) or floor(a/b) + 1, whichever is farther from a / b (a tie to the even one): _div_nearest(10, -5) == -1."
+    source := "_div_nearest docstring (Lib/_pydecimal.py:5800-5802: 'Closest integer to a/b, a and b positive integers; rounds to even in the case of a tie')"
+    status := .proven, prop := ``DivNearestExact, thm := some ``divNearestExact_proven
+    notes := "divmod is Int.fdiv/Int.fmod (floor) for every sign of b. Every caller passes b > 0, so the b < 0 behaviour is not reachable from the decimal operations. Wrong functions that fail it: a // b (a = 3, b = 2), round half up (a = 1, b = 2), round-to-nearest for b < 0 ((10, -5) gives -1 in CPython, not -2). Checked on 3.15.2: 40,000 random pairs including negative and zero b. Difftested (ih)." },
+  { id := "decimal-log10-lb-exact", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["_log10_lb"]
+    statement := "For every positive int c of at most 4300 digits, _log10_lb(c) = r = floor(100*log10(c0)) where c0 is c cut to its leading digit (stated as 10**r <= c0**100 < 10**(r+1)), so 10**r <= c**100: a lower bound for 100*log10(c). c <= 0 raises ValueError('The argument to _log10_lb should be nonnegative.'); a longer c the int/str-limit ValueError of str(c)."
+    source := "_log10_lb docstring (Lib/_pydecimal.py:6088: 'Compute a lower bound for 100*log10(c) for a positive integer c')"
+    status := .proven, prop := ``Log10LbExact, thm := some ``log10LbExact_proven
+    notes := "Scope: the default correction dict (no caller passes another). The table is checked against floor(100*log10(d)) for d = 1..9 by exact integer powers (corr_table), so an entry off by one fails. Wrong functions that fail it: 100*len(str(c)) (c = 1 gives 100), 100*(len(str(c))-1) (c = 9 gives 0, but 9**100 >= 10), no str() limit. Checked on 3.15.2: 40,000 random values. Difftested (ih)." },
 ]
 
 end PyLean.Decimal

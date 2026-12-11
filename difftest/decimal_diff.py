@@ -1153,6 +1153,42 @@ def run_its(case):
     return cps(P._insert_thousands_sep("".join(map(chr, case["digits"])), spec, case["mw"]))
 
 
+def ih_int(rng):
+    return rng.choice([0, 1, -1, 2, -2, 3, 5, -5, 9, 10, -10, 99, 100, 2 ** 63, -(2 ** 63), 2 ** 64, 10 ** 18,
+                       rng.randint(-1000, 1000), rng.randint(-10 ** 6, 10 ** 6), rng.randint(-10 ** 40, 10 ** 40),
+                       rng.randint(1, 10 ** 80) * 10 ** rng.randint(0, 30)])
+
+
+def gen_ih(rng):
+    # the integer helpers at the end of _pydecimal (:5755-6092)
+    op = rng.choice(["lshift", "sqrt", "rshift", "div", "log10lb"])
+    a, b = ih_int(rng), ih_int(rng)
+    if op == "lshift":
+        b = rng.choice([rng.randint(-50, 50), rng.randint(-400, 400), -1, -2, 0, -(2 ** 70)])
+        if rng.random() < 0.02:
+            a = rng.choice([10 ** 4300, 10 ** 4299 * 7, -(10 ** 4301)])
+    elif op == "rshift":
+        b = rng.choice([rng.randint(-3, 70), 0, 1, -1, 200])
+    elif op == "log10lb" and rng.random() < 0.02:
+        a = rng.choice([10 ** 4299, 10 ** 4300, 10 ** 4300 - 1])
+    return {"mod": "decimal", "fn": "ih", "op": op, "a": hexint(a), "b": hexint(b)}
+
+
+def run_ih(case):
+    a, b = int(case["a"], 16), int(case["b"], 16)
+    op = case["op"]
+    if op == "lshift":
+        r = P._decimal_lshift_exact(a, b)
+        return None if r is None else hexint(r)
+    if op == "sqrt":
+        return hexint(P._sqrt_nearest(a, b))
+    if op == "rshift":
+        return hexint(P._rshift_nearest(a, b))
+    if op == "div":
+        return hexint(P._div_nearest(a, b))
+    return hexint(P._log10_lb(a))
+
+
 def gen_rsig(rng):
     return {"mod": "decimal", "fn": "rsig", "a": gen_dec(rng, special=0.1), "places": rng.randint(-2, 40),
             "rounding": rng.choice(ROUNDINGS)}
@@ -1162,9 +1198,13 @@ def gen_case1(rng):
     if ONLY == "fmtout":
         r = rng.random()
         return gen_fmtout(rng) if r < 0.6 else gen_rsig(rng) if r < 0.7 else gen_fmtnum(rng) if r < 0.85 else gen_its(rng)
+    if ONLY == "ih":
+        return gen_ih(rng)
     if ONLY == "plumb":
         return gen_plumb(rng) if rng.random() < 0.5 else gen_misc(rng)
     r1 = rng.random()
+    if r1 < 0.01:
+        return gen_ih(rng)
     if r1 < 0.03:
         return gen_fmtout(rng) if rng.random() < 0.85 else gen_rsig(rng)
     if r1 < 0.05:
@@ -1736,6 +1776,8 @@ def run_python(case):
             return run_misc(case)
         if fn == "fmtout":
             return run_fmtout(case)
+        if fn == "ih":
+            return run_ih(case)
         if fn == "fmtnum":
             return run_fmtnum(case)
         if fn == "its":
