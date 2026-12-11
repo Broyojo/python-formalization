@@ -11,6 +11,7 @@ import PyLean.PyIO.BytesCallbacks
 import PyLean.PyIO.BytesState
 import PyLean.PyIO.Cookie
 import PyLean.PyIO.RWPair
+import PyLean.PyIO.FileIODiff
 
 /-! Differential-testing handler for `pyio` cases (`"mod": "pyio"`).
 
@@ -271,6 +272,9 @@ def run (fn : String) (j : Json) : Except String Json := do
   | other => throw s!"unknown fn {other}"
 
 def handler : Handler := fun fn j =>
+  match FIO.runFileIO fn j with
+  | some r => some r
+  | none =>
   match runOpen fn j with
   | some r => some r
   | none =>

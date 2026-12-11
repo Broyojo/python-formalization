@@ -113,7 +113,7 @@ Lib/_pyio.py	1473	1475	BufferedRandom.read1	read1(self, size=-1)	modelled	pyio-b
 Lib/_pyio.py	1477	1479	BufferedRandom.readinto1	readinto1(self, b)	modelled	pyio-bufferedrandom-readinto	
 Lib/_pyio.py	1481	1487	BufferedRandom.write	write(self, b)	modelled	pyio-bufferedwriter-write	candidates:pyio-bytesio-getvalue-zero-fill,pyio-bytesio-tell-after-write,pyio-bytesio-writes-concat,pyio-stringio-writes-twins,pyio-stringio-writes-twins-not-none
 Lib/_pyio.py	1490	1498	_new_buffersize	_new_buffersize(bytes_read)	modelled	pyio-new-buffersize	
-Lib/_pyio.py	1511	1641	FileIO.__init__	__init__(self, file, mode='r', closefd=True, opener=None)	todo		changed-in-3.15:
+Lib/_pyio.py	1511	1641	FileIO.__init__	__init__(self, file, mode='r', closefd=True, opener=None)	todo		
 Lib/_pyio.py	1643	1647	FileIO._dealloc_warn	_dealloc_warn(self, source)	todo		
 Lib/_pyio.py	1649	1650	FileIO.__getstate__	__getstate__(self)	todo		
 Lib/_pyio.py	1652	1664	FileIO.__repr__	__repr__(self)	todo		
@@ -121,7 +121,7 @@ Lib/_pyio.py	1667	1675	FileIO._blksize	_blksize(self)	todo
 Lib/_pyio.py	1677	1679	FileIO._checkReadable	_checkReadable(self)	todo		
 Lib/_pyio.py	1681	1683	FileIO._checkWritable	_checkWritable(self, msg=None)	todo		
 Lib/_pyio.py	1685	1705	FileIO.read	read(self, size=None)	todo		candidates:pyio-bytesio-read-after-seek
-Lib/_pyio.py	1707	1751	FileIO.readall	readall(self)	todo		changed-in-3.15:
+Lib/_pyio.py	1707	1751	FileIO.readall	readall(self)	todo		
 Lib/_pyio.py	1753	1760	FileIO.readinto	readinto(self, buffer)	todo		
 Lib/_pyio.py	1762	1774	FileIO.write	write(self, b)	todo		candidates:pyio-bytesio-getvalue-zero-fill,pyio-bytesio-tell-after-write,pyio-bytesio-writes-concat,pyio-stringio-writes-twins,pyio-stringio-writes-twins-not-none
 Lib/_pyio.py	1776	1791	FileIO.seek	seek(self, pos, whence=SEEK_SET)	todo		candidates:pyio-bytesio-read-after-seek,pyio-bytesio-twins-same-class
@@ -135,7 +135,7 @@ Lib/_pyio.py	1850	1853	FileIO.fileno	fileno(self)	todo
 Lib/_pyio.py	1855	1858	FileIO.isatty	isatty(self)	todo		
 Lib/_pyio.py	1860	1873	FileIO._isatty_open_only	_isatty_open_only(self)	todo		
 Lib/_pyio.py	1876	1878	FileIO.closefd	closefd(self)	excluded		trivial: property body is `return self._closefd` (:1876-1878), one field, no branch; nothing to prove.
-Lib/_pyio.py	1881	1902	FileIO.mode	mode(self)	todo		changed-in-3.15: candidates:calstat-statistics-mode-spec
+Lib/_pyio.py	1881	1902	FileIO.mode	mode(self)	todo		candidates:calstat-statistics-mode-spec
 Lib/_pyio.py	1913	1921	TextIOBase.read	read(self, size=-1)	modelled	pyio-base-stubs	
 Lib/_pyio.py	1923	1925	TextIOBase.write	write(self, s)	modelled	pyio-base-stubs	
 Lib/_pyio.py	1927	1929	TextIOBase.truncate	truncate(self, pos=None)	modelled	pyio-base-stubs	

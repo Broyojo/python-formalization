@@ -14,6 +14,7 @@ import PyLean.PyIO.RegBuffered
 import PyLean.PyIO.RegBuffered2
 import PyLean.PyIO.RegFile
 import PyLean.PyIO.RegBytes
+import PyLean.PyIO.RegFileIO
 
 /-!
 `Lib/_pyio.py` vs `Modules/_io/` (BytesIO, StringIO), CPython 3.15.2.
@@ -301,6 +302,6 @@ def coreEntries : List Entry := [
     status := .proven, prop := ``BytesIOReadintoOverlap, thm := some ``bytesIOReadintoOverlap_proven }
 ]
 
-def entries : List Entry := coreEntries ++ textEntries ++ bufferedEntries ++ bufferedEntries2 ++ fileEntries ++ bytesShareEntries ++ bytesCallbackEntries ++ bytesStateEntries
+def entries : List Entry := coreEntries ++ textEntries ++ bufferedEntries ++ bufferedEntries2 ++ fileEntries ++ fileIOEntries ++ bytesShareEntries ++ bytesCallbackEntries ++ bytesStateEntries
 
 end PyLean.PyIO
