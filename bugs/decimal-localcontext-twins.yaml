@@ -1,0 +1,99 @@
+id: decimal-localcontext-twins
+title: "decimal.localcontext(): _decimal restores the context current at creation, _pydecimal the one current at __enter__"
+priority: P4
+kind: twin-divergence
+module: decimal
+files: [Modules/_decimal/_decimal.c, Lib/_pydecimal.py]
+functions: ["_decimal_localcontext_impl", "ctxmanager_set_local", "ctxmanager_restore_global",
+            "localcontext", "_ContextManager.__enter__", "_ContextManager.__exit__"]
+summary: |
+  The two implementations of localcontext() decide at different times which context the
+  with-statement restores. _pydecimal's _ContextManager saves getcontext() in __enter__;
+  _decimal's localcontext() stores the current context in the manager when it is created
+  (self->global) and restores that in __exit__. They differ whenever the current context
+  changes between creating the manager and entering it, or when one manager is entered twice:
+    cm = decimal.localcontext()
+    decimal.setcontext(X)
+    with cm: pass
+    decimal.getcontext() is X   ->  False with _decimal (the context from before setcontext is back),
+                                    True with _pydecimal
+  and
+    with cm:
+        with cm: pass
+    # after both blocks: _decimal has restored the outer context, _pydecimal leaves cm's
+    # new context current (the inner __enter__ overwrote saved_context with it).
+  Calling cm.__exit__() before __enter__() raises AttributeError in _pydecimal and silently restores
+  the creation-time context in _decimal.
+likelihood: |
+  Low. Most code writes `with localcontext() as ctx:` directly, where creation and entry are
+  adjacent and both versions agree. It takes storing the manager, or reusing it, to see the
+  difference; the nested reuse is the case where one version leaks the local context out of the
+  with-statement.
+maybe_intended: |
+  Possibly. Neither behaviour is documented in detail, and _decimal's design (capturing the global
+  context at creation) may be deliberate. python/cpython#162657 (open) is about the same
+  self->global capture in _decimal, as a use-after-free, which suggests the capture time has not
+  been looked at as a behaviour question. _pydecimal's leak under nested reuse is the more
+  surprising half.
+reproducer: |
+  import _decimal as C, _pydecimal as P
+  def after_switch(M):
+      base = M.Context(prec=11)
+      M.setcontext(base)
+      x = M.Context(prec=7)
+      cm = M.localcontext()
+      M.setcontext(x)
+      with cm:
+          pass
+      return M.getcontext() is x
+  def after_nested(M):
+      base = M.Context(prec=11)
+      M.setcontext(base)
+      cm = M.localcontext(prec=5)
+      with cm:
+          with cm:
+              pass
+      return M.getcontext() is base
+  c = (after_switch(C), after_nested(C))
+  p = (after_switch(P), after_nested(P))
+  print('_decimal  ', c)
+  print('_pydecimal', p)
+  if c == (False, True) and p == (True, False):
+      print('REPRODUCED decimal-localcontext-twins')
+expected: |
+  Both twins restore the same context. The documentation says the manager will "set the current
+  context for the active thread to a copy of ctx on entry to the with-statement and restore the
+  previous context when exiting the with-statement", which reads as the context current on entry
+  (_pydecimal's choice for the first case); for the nested reuse, _decimal's result (the outer
+  context back after the outer block) is the one a with-statement promises.
+promised_by: |
+  Doc/library/decimal.rst, localcontext(): "restore the previous context when exiting the
+  with-statement". Twin agreement: _pydecimal and _decimal are meant to behave the same.
+cause: |
+  Modules/_decimal/_decimal.c:2082 CURRENT_CONTEXT(state, global) in _decimal_localcontext_impl and
+  :2116 self->global = Py_NewRef(global): the context to restore is fixed at creation;
+  ctxmanager_restore_global (:2166-2177) sets it back at :2170. Lib/_pydecimal.py:3943-3948:
+  __enter__ sets self.saved_context = getcontext() each time it runs and __exit__ restores it, so a
+  second __enter__ on the same manager saves new_context itself.
+possible_fix: |
+  Pick one time. Saving the current context in ctxmanager_set_local (on entry) and restoring it in
+  ctxmanager_restore_global would make _decimal match _pydecimal for the stored-manager case and
+  also removes the borrowed-reference window of python/cpython#162657; both versions would then
+  need a stack (or a refusal) for nested reuse of one manager.
+tested:
+  python3 3.15.2 (with _decimal built from the 3.15.2 tree's bundled libmpdec): REPRODUCED
+  main (vendor/cpython-main/python): not run, that build has no _decimal; the same code is on main
+    (Modules/_decimal/_decimal.c:2123 CURRENT_CONTEXT, :2157 self->global; Lib/_pydecimal.py:3944).
+duplicates:
+  issues: []
+  related: [162657, 155051]
+  queries: ["localcontext restore context enter", "localcontext saved global context",
+            "decimal localcontext None keyword", "localcontext __enter__ previous context",
+            "_decimal ctxmanager global", "localcontext created entered different",
+            "decimal context manager restores wrong context", "localcontext reuse context manager",
+            "decimal localcontext global captured"]
+  bugforge: "no decimal entries in vendor/bugforge-results/README.md"
+lean:
+  property: PyLean.Decimal.PlLocalcontextTwins
+  theorem: PyLean.Decimal.plLocalcontextTwins_refuted
+  related: [PyLean.Decimal.PlMgrEnterExact]

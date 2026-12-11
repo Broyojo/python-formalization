@@ -26,6 +26,7 @@ import PyLean.Decimal.NextExact
 import PyLean.Decimal.EngExact
 import PyLean.Decimal.MiscExact
 import PyLean.Decimal.RatioExact
+import PyLean.Decimal.PlumbingExact
 
 /-!
 `Lib/_pydecimal.py` vs `Modules/_decimal/` (libmpdec), CPython 3.15.2.
@@ -764,6 +765,100 @@ def entries : List Entry := [
     source := "Decimal.as_tuple docstring (Lib/_pydecimal.py:1015-1017: 'To show the internals exactly as they are'); decimal docs, as_tuple and the tuple constructor; Lib/_pydecimal.py:642-685, :1014-1019"
     status := .proven, prop := ``AsTupleExactPy, thm := some ``asTupleExactPy_proven
     notes := "The rebuild goes through pyFromTuple's leading-zero skipping (collect_nil) and str() of each digit (flatMap_digs); a zero coefficient comes back as '0'. Checked on 3.15.2: 20,000 random values (coefficients to 40 digits, exponents to ±10**4) and the six specials." },
+  { id := "decimal-shallow-copy-exact", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["Context._shallow_copy"]
+    statement := "For every context c whose attributes __setattr__ stored, c._shallow_copy() checks c's traps then flags dict as Context() does (a dict no longer a signal dict raises its KeyError) and otherwise returns a new context holding the same traps and flags dict objects and the same _ignored_flags list, with c's attributes; nothing else changes."
+    source := "Context._shallow_copy docstring 'Returns a shallow copy from self.' (Lib/_pydecimal.py:4089-4094)"
+    status := .proven, prop := ``PlShallowCopyExact, thm := some ``plShallowCopyExact_proven
+    notes := "Modelled by identity on a heap of contexts, dicts and lists (Plumbing.lean). Checked on 3.15.2: Context()._shallow_copy().flags is the original's flags dict. Wrong functions excluded: copy (new dicts), returning self, dropping a dict's non-signal keys." },
+  { id := "decimal-copy-exact", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["Context.copy"]
+    statement := "For every context c whose attributes __setattr__ stored, c.copy() (and copy.copy(c)) makes new dicts with the items of c.flags and c.traps (in that order), checks them as Context() does (traps first), and returns a new context holding them, c's attributes and c's own _ignored_flags list; nothing else changes."
+    source := "Context.copy docstring 'Returns a deep copy from self.' (Lib/_pydecimal.py:4096-4103)"
+    status := .proven, prop := ``PlCopyExact, thm := some ``plCopyExact_proven
+    notes := "The _ignored_flags list is passed, not copied, so a copy shares it (checked on 3.15.2: c.copy()._ignored_flags is c._ignored_flags); _regard_flags mutates it in place (decimal-regard-flags-exact). Wrong functions excluded: _shallow_copy (same dicts), returning self, sharing the dicts." },
+  { id := "decimal-clear-flags-traps-exact", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["Context.clear_flags", "Context.clear_traps"]
+    statement := "c.clear_flags() sets every value of c's flags dict object to 0 in place, keys and order kept, so every context holding that dict sees it; no other dict, context or the current context changes. clear_traps does the same to the traps dict."
+    source := "docstrings 'Reset all flags to zero', 'Reset all traps to zero' (Lib/_pydecimal.py:4079-4087)"
+    status := .proven, prop := ``PlClearExact, thm := some ``plClearExact_proven
+    notes := "Any key a dict holds is cleared, not only the signals. The int value 0 is modelled by its truth value (SigVal), as every dict value is." },
+  { id := "decimal-ignore-flags-exact", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["Context._ignore_flags", "Context._ignore_all_flags"]
+    statement := "c._ignore_flags(*flags) returns list(flags) and makes c._ignored_flags a new list, the old one followed by the flags, leaving the old list object unchanged; _ignore_all_flags() is _ignore_flags with the nine signals in _signals order."
+    source := "Lib/_pydecimal.py:4127-4136 (comment 'Do not mutate-- This way, copies of a context leave the original alone.')"
+    status := .proven, prop := ``PlIgnoreFlagsExact, thm := some ``plIgnoreFlagsExact_proven },
+  { id := "decimal-regard-flags-exact", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["Context._regard_flags"]
+    statement := "c._regard_flags(*flags) removes the flags (the elements of a tuple or list given first) one at a time from the _ignored_flags list object in place, each its first occurrence; a flag not there raises ValueError('list.remove(x): x not in list') with the earlier removals kept; only that list changes, so a context sharing it (a copy) sees the removals."
+    source := "docstring 'Stop ignoring the flags, if they are raised' (Lib/_pydecimal.py:4138-4143)"
+    status := .proven, prop := ``PlRegardFlagsExact, thm := some ``plRegardFlagsExact_proven
+    notes := "Checked on 3.15.2: after c._ignore_flags(Inexact); c2 = c.copy(); c._regard_flags(Inexact, Rounded) raises ValueError and both c._ignored_flags and c2._ignored_flags are []." },
+  { id := "decimal-set-rounding-exact", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["Context._set_rounding"]
+    statement := "c._set_rounding(v) assigns v to rounding through __setattr__ and returns the object rounding held before: a mode name is stored, any other string raises TypeError('<s>: invalid rounding mode') with c unchanged, any other value is what __setattr__ makes of it."
+    source := "Context._set_rounding docstring (Lib/_pydecimal.py:4156-4173: 'returns the current (previous) rounding type')"
+    status := .proven, prop := ``PlSetRoundingExact, thm := some ``plSetRoundingExact_proven },
+  { id := "decimal-context-delattr-exact", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["Context.__delattr__"]
+    statement := "Deleting any attribute of a _pydecimal Context raises AttributeError('<name> cannot be deleted')."
+    source := "Lib/_pydecimal.py:4055-4056"
+    status := .proven, prop := ``PlDelattrExact, thm := some ``plDelattrExact_proven
+    notes := "The C twin's message is 'context attributes cannot be deleted' for every name (checked on 3.15.2); a message-only difference, not recorded as a bug." },
+  { id := "decimal-context-reduce-exact", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["Context.__reduce__"]
+    statement := "c.__reduce__() gives c's prec, rounding object, Emin, Emax, capitals, clamp and, for flags and traps, the keys whose value is true in the dicts' insertion order; for a flags dict holding exactly the signals, those are the set signals in its order."
+    source := "Lib/_pydecimal.py:4059-4064 ('Support for pickling, copy, and deepcopy')"
+    status := .proven, prop := ``PlReduceExact, thm := some ``plReduceExact_proven
+    notes := "The class item is type(self) and is not modelled. Checked on 3.15.2: Context(flags=[Inexact], traps=[]).__reduce__() in both twins." },
+  { id := "decimal-context-repr-exact", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["Context.__repr__"]
+    statement := "For a context whose ints have at most 4300 digits, whose rounding is a mode name and whose dicts hold only signals, repr(c) is 'Context(prec=P, rounding=R, Emin=E1, Emax=E2, capitals=C, clamp=K, flags=[...], traps=[...])' with the names of the set flags and traps in the dicts' insertion order; a prec of more than 4300 digits raises the int/str-limit ValueError."
+    source := "Context.__repr__ docstring 'Show the current context.' (Lib/_pydecimal.py:4066-4077)"
+    status := .proven, prop := ``PlReprExact, thm := some ``plReprExact_proven
+    notes := "PlReprLimit (plReprLimit_proven) is the limit side. Checked on 3.15.2: Context(prec=10**5000) repr raises the limit ValueError; a flags dict assigned as {Inexact: 1, Clamped: 1, ...} prints flags=[Inexact, Clamped]. The C twin prints names in its own fixed order (traps=[InvalidOperation, DivisionByZero, Overflow] for the default context, against _pydecimal's [DivisionByZero, Overflow, InvalidOperation]); a cosmetic twin difference, not recorded as a bug." },
+  { id := "decimal-getcontext-exact", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["getcontext"]
+    statement := "getcontext() returns the current context when one is set, changing nothing; otherwise it builds Context() from DefaultContext d (d's attributes, a new copy of d's traps dict, checked as a signal dict, a new flags dict with every signal 0, a new empty _ignored_flags list), makes it current and returns it."
+    source := "getcontext docstring (Lib/_pydecimal.py:358-370: 'If this thread does not yet have a context, returns a new context and sets this thread's context. New contexts are copies of DefaultContext.')"
+    status := .proven, prop := ``PlGetcontextExact, thm := some ``plGetcontextExact_proven
+    notes := "The flags are cleared whatever DefaultContext's flags are, unlike _decimal's Context() (decimal-c-context-inherits-flags)." },
+  { id := "decimal-setcontext-exact", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["setcontext"]
+    statement := "setcontext(o) makes o the current context, unchanged, for any object that is not DefaultContext, BasicContext or ExtendedContext (a Context or not); for one of those it makes current a copy of it (PlCopyExact) whose new flags dict is then cleared, leaving the template's dicts as they were."
+    source := "setcontext docstring 'Set this thread's context to context.' (Lib/_pydecimal.py:372-377)"
+    status := .proven, prop := ``PlSetcontextExact, thm := some ``plSetcontextExact_proven
+    notes := "_decimal refuses a non-context with TypeError('argument must be a context') (checked on 3.15.2: _pydecimal.setcontext(5) succeeds and getcontext() returns 5); duck typing in Python against an exact type check in C, kept apart here and not recorded as a bug. Scope: an object whose __eq__ answers true for a template is out of scope (the `in` test compares with ==)." },
+  { id := "decimal-localcontext-exact", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["localcontext"]
+    statement := "localcontext(ctx, **kw) makes a manager holding ctx.copy() (getcontext() for ctx=None, which creates the current context when there is none), never ctx itself, and sets no current context; the keywords are assigned to the copy in the order given, a key outside the eight attribute names raising TypeError(\"'<key>' is an invalid keyword argument for this function\") when reached, every other value going through Context.__setattr__, so localcontext(prec=None) raises TypeError('prec must be an integer')."
+    source := "localcontext docstring (Lib/_pydecimal.py:381-424: 'Return a context manager for a copy of the supplied context')"
+    status := .proven, prop := ``PlLocalcontextExact, thm := some ``plLocalcontextExact_proven
+    notes := "_decimal ignores a None keyword (python/cpython#155051, closed; still so on 3.15.2) and assigns the keywords in its own fixed order, so localcontext(rounding='x', prec=-1) raises TypeError in _pydecimal and ValueError in _decimal (checked on 3.15.2)." },
+  { id := "decimal-context-manager-init-exact", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["_ContextManager.__init__"]
+    statement := "_ContextManager(c) for a context c stores c.copy() (PlCopyExact), a new context, never c itself, as new_context, with no saved context; an object without copy raises AttributeError."
+    source := "_ContextManager docstring (Lib/_pydecimal.py:3935-3942: 'Sets a copy of the supplied context in __enter__()')"
+    status := .proven, prop := ``PlMgrInitExact, thm := some ``plMgrInitExact_proven },
+  { id := "decimal-context-manager-enter-exact", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["_ContextManager.__enter__"]
+    statement := "__enter__ saves the context current when it runs (getcontext(), which creates one when there is none; its exception propagates), not the one current when the manager was made, makes new_context current and returns it. Entering one manager twice saves new_context the second time, so after two exits new_context stays current."
+    source := "_ContextManager docstring (Lib/_pydecimal.py:3935-3946: 'restores the previous decimal context in __exit__()')"
+    status := .proven, prop := ``PlMgrEnterExact, thm := some ``plMgrEnterExact_proven
+    notes := "Checked on 3.15.2: with cm: with cm: pass leaves cm's context current in _pydecimal and restores the outer one in _decimal (decimal-localcontext-twins)." },
+  { id := "decimal-context-manager-exit-exact", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["_ContextManager.__exit__"]
+    statement := "__exit__ is setcontext(saved_context) (PlSetcontextExact); before any __enter__ it raises AttributeError(\"'_ContextManager' object has no attribute 'saved_context'\")."
+    source := "_ContextManager docstring (Lib/_pydecimal.py:3935-3948)"
+    status := .proven, prop := ``PlMgrExitExact, thm := some ``plMgrExitExact_proven
+    notes := "Checked on 3.15.2: cm.__exit__ before __enter__ raises in _pydecimal; _decimal restores the context captured at creation instead." },
+  { id := "decimal-localcontext-twins", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["localcontext", "_ContextManager.__init__", "_ContextManager.__enter__", "_ContextManager.__exit__", "setcontext", "getcontext"]
+    statement := "_pydecimal and _decimal leave the same context current after cm = localcontext(); setcontext(x); with cm: pass."
+    source := "twin agreement; Doc/library/decimal.rst, localcontext: 'restore the previous context when exiting the with-statement'"
+    status := .refuted, prop := ``PlLocalcontextTwins, thm := some ``plLocalcontextTwins_refuted
+    bug := some "decimal-localcontext-twins"
+    notes := "_pydecimal saves the context in __enter__ and restores x; _decimal captures the current context when localcontext() is called (_decimal.c:2082, :2116) and restores that (:2170). The C model is cLocalcontext/cMgrEnter/cMgrExit (Plumbing.lean)." },
   { id := "decimal-ieee-context-exact", pyFile := "Lib/_pydecimal.py"
     pyFns := ["IEEEContext"]
     statement := "For every DefaultContext and every int bits: IEEEContext(bits) raises ValueError('argument must be a multiple of 32, with a maximum of 512') when bits <= 0, bits > 512 or bits % 32 != 0; otherwise it is Context() (its exceptions included) with prec = 9*(bits//32) - 2, Emax = 3*2**(bits//16 + 3), Emin = 1 - Emax, ROUND_HALF_EVEN, clamp = 1 and every trap off; so 32, 64 and 128 bits give the IEEE 754 decimal32/64/128 parameters (7, 96), (16, 384), (34, 6144)."
