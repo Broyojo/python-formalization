@@ -90,7 +90,7 @@ theorem type_cases {c : Nat} (h : isTypeCp c = true) :
   simpa using this
 
 /-- Membership of a code point in the classes that can follow a given piece. -/
-theorem digit_facts {c : Nat} (h : isDigitCp c = true) :
+theorem fs_digit_facts {c : Nat} (h : isDigitCp c = true) :
     isAlignCp c = false ∧ isSignCp c = false ∧ c ≠ cp 'z' ∧ c ≠ cp '#' ∧ isSepCp c = false ∧
     c ≠ cp '.' ∧ isTypeCp c = false := by
   have hn : ¬ (c < 48 ∨ (57 < c ∧ c < 0x660)) := by
@@ -310,9 +310,9 @@ theorem matchSpec_render (m : SpecMatch) (hv : ValidMatch m) : matchSpec (render
     simp only [allNot_append]
     refine ⟨allNot_opt _ _ _ hsg (sign_not _ (by decide) (by decide) (by decide)),
       allNot_optB _ _ _ (by decide), allNot_optB _ _ _ (by decide), allNot_optB _ _ _ (by decide),
-      allNot_digits _ _ hw (fun c h => (digit_facts h).1),
+      allNot_digits _ _ hw (fun c h => (fs_digit_facts h).1),
       allNot_opt _ _ _ hth (sep_not _ (by decide) (by decide)),
-      allNot_prec _ _ _ hp hf (by decide) (fun c h => (digit_facts h).1) (sep_not _ (by decide) (by decide)),
+      allNot_prec _ _ _ hp hf (by decide) (fun c h => (fs_digit_facts h).1) (sep_not _ (by decide) (by decide)),
       tyAll _ (type_not _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
         (by decide) (by decide))⟩
   have r2 : AllNot isSignCp ((optB m.noNeg0 (cp 'z')).toList ++
@@ -320,18 +320,18 @@ theorem matchSpec_render (m : SpecMatch) (hv : ValidMatch m) : matchSpec (render
       (m.thousands.toList ++ (precPart m.prec m.fracSep ++ m.type.toList)))))) := by
     simp only [allNot_append]
     refine ⟨allNot_optB _ _ _ (by decide), allNot_optB _ _ _ (by decide), allNot_optB _ _ _ (by decide),
-      allNot_digits _ _ hw (fun c h => (digit_facts h).2.1),
+      allNot_digits _ _ hw (fun c h => (fs_digit_facts h).2.1),
       allNot_opt _ _ _ hth (sep_not _ (by decide) (by decide)),
-      allNot_prec _ _ _ hp hf (by decide) (fun c h => (digit_facts h).2.1) (sep_not _ (by decide) (by decide)),
+      allNot_prec _ _ _ hp hf (by decide) (fun c h => (fs_digit_facts h).2.1) (sep_not _ (by decide) (by decide)),
       tyAll _ (type_not _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
         (by decide) (by decide))⟩
   have r3 : AllNot (· == cp 'z') ((optB m.alt (cp '#')).toList ++ ((optB m.zeropad (cp '0')).toList ++
       (m.width.getD [] ++ (m.thousands.toList ++ (precPart m.prec m.fracSep ++ m.type.toList))))) := by
     simp only [allNot_append]
     refine ⟨allNot_optB _ _ _ (by decide), allNot_optB _ _ _ (by decide),
-      allNot_digits _ _ hw (fun c h => by simpa using (digit_facts h).2.2.1),
+      allNot_digits _ _ hw (fun c h => by simpa using (fs_digit_facts h).2.2.1),
       allNot_opt _ _ _ hth (sep_not _ (by decide) (by decide)),
-      allNot_prec _ _ _ hp hf (by decide) (fun c h => by simpa using (digit_facts h).2.2.1)
+      allNot_prec _ _ _ hp hf (by decide) (fun c h => by simpa using (fs_digit_facts h).2.2.1)
         (sep_not _ (by decide) (by decide)),
       tyAll _ (type_not _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
         (by decide) (by decide))⟩
@@ -339,9 +339,9 @@ theorem matchSpec_render (m : SpecMatch) (hv : ValidMatch m) : matchSpec (render
       (m.width.getD [] ++ (m.thousands.toList ++ (precPart m.prec m.fracSep ++ m.type.toList)))) := by
     simp only [allNot_append]
     refine ⟨allNot_optB _ _ _ (by decide),
-      allNot_digits _ _ hw (fun c h => by simpa using (digit_facts h).2.2.2.1),
+      allNot_digits _ _ hw (fun c h => by simpa using (fs_digit_facts h).2.2.2.1),
       allNot_opt _ _ _ hth (sep_not _ (by decide) (by decide)),
-      allNot_prec _ _ _ hp hf (by decide) (fun c h => by simpa using (digit_facts h).2.2.2.1)
+      allNot_prec _ _ _ hp hf (by decide) (fun c h => by simpa using (fs_digit_facts h).2.2.2.1)
         (sep_not _ (by decide) (by decide)),
       tyAll _ (type_not _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
         (by decide) (by decide))⟩
@@ -412,7 +412,7 @@ theorem optCp_inv {p : Nat → Bool} {s r : List Nat} {o : Option Nat} (h : optC
       refine ⟨rfl, by simp, fun _ c hc => ?_⟩
       simp at hc; subst hc; simpa using hx
 
-theorem mem_takeWhile' {p : Nat → Bool} {l : List Nat} {c : Nat} (h : c ∈ l.takeWhile p) :
+theorem fs_mem_takeWhile {p : Nat → Bool} {l : List Nat} {c : Nat} (h : c ∈ l.takeWhile p) :
     p c = true := by
   induction l with
   | nil => simp at h
@@ -438,7 +438,7 @@ theorem matchDigits_inv {s r : List Nat} {w : Option (List Nat)} (h : matchDigit
   · rw [if_neg he] at h; cases h
     refine ⟨hsplit, fun x hx => ?_, fun x hx => ?_⟩
     · simp at hx; subst hx
-      exact ⟨he, fun c hc => mem_takeWhile' hc⟩
+      exact ⟨he, fun c hc => fs_mem_takeWhile hc⟩
     · simp at hx; subst hx
       conv => rhs; rw [← hsplit]
       cases ht : s.takeWhile isDigitCp with

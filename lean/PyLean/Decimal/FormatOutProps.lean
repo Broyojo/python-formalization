@@ -362,3 +362,136 @@ theorem insertThousandsSepExact_proven : InsertThousandsSepExact := by
     · right; exact ⟨by rw [h1], h2⟩
 
 end PyLean.Decimal
+
+namespace PyLean.Decimal
+
+open PyLean
+
+/-! ## `_format_number` and `_format_sign` -/
+
+theorem chunks3_facts : ∀ (l : List Nat), (chunks3 l).flatten = l ∧
+    (∀ c ∈ (chunks3 l).dropLast, c.length = 3) ∧ (∀ c ∈ (chunks3 l).getLast?, 1 ≤ c.length ∧ c.length ≤ 3)
+  | a :: b :: c :: d :: r => by
+    obtain ⟨h1, h2, h3⟩ := chunks3_facts (d :: r)
+    have hne : chunks3 (d :: r) ≠ [] := by
+      intro h; rw [h] at h1; simp at h1
+    refine ⟨by simp [chunks3, h1], ?_, ?_⟩
+    · simp only [chunks3]
+      rw [List.dropLast_cons_of_ne_nil hne]
+      intro x hx; simp at hx; rcases hx with rfl | hx; rfl; exact h2 x hx
+    · simp only [chunks3]
+      cases hc : chunks3 (d :: r) with
+      | nil => exact absurd hc hne
+      | cons y ys => rw [List.getLast?_cons_cons]; rw [hc] at h3; exact h3
+  | [] => by simp [chunks3]
+  | [a] => by simp [chunks3]
+  | [a, b] => by simp [chunks3]
+  | [a, b, c] => by simp [chunks3]
+
+/-- The sign `_format_sign` gives, as the format-spec documentation describes the sign option:
+`-` for a negative value; otherwise `+` under `'+'`, a space under `' '`, nothing under `'-'`. -/
+def docSign (neg : Bool) (sign : Nat) : List Nat :=
+  if neg then [cp '-'] else if sign = cp '+' then [cp '+'] else if sign = cp ' ' then [cp ' '] else []
+
+/-- For every sign, digit strings, exponent and spec: `_format_number` puts together, from the
+documented pieces, the sign of `docSign`; the fraction digits split into threes from the point
+by the fractional separator (`chunks3_facts`); the decimal point when there is a fraction or `#`;
+for a nonzero exponent or type `e`/`E`, the exponent letter (`E` for `E`/`G`, `e` for `e`/`g`)
+and the signed exponent; `%` for type `%`; the integer digits through `_insert_thousands_sep`
+with, under the `0` flag, the width left after the sign and the rest; and the alignment of
+`_format_align`. The failures, in source order: a type of `None` raises the `in` `TypeError`; an
+exponent part for any other type (`f`, `F`, `%`) raises `KeyError`; an exponent of more than 4300
+digits raises the int/str-limit `ValueError`. -/
+def FormatNumberExact : Prop :=
+  ∀ (cm : Int) (neg : Bool) (ip fp : List Nat) (exp : Int) (spec : FSpec),
+    let sign := docSign neg spec.sign
+    let frac := if fp ≠ [] ∧ spec.fracSep ≠ [] then spec.fracSep.intercalate (chunks3 fp) else fp
+    let frac := if frac ≠ [] ∨ spec.alt then spec.decimalPoint ++ frac else frac
+    let addPct (F : List Nat) := if spec.type = some (cp '%') then F ++ [cp '%'] else F
+    let finish (F : List Nat) : Py (List Nat) := do
+      let I ← insertThousandsSep cm ip spec
+        (if spec.zeropad then (spec.minimumwidth : Int) - F.length - sign.length else 0)
+      formatAlign sign (I ++ F) spec
+    formatSign neg spec = sign ∧
+    formatNumber cm neg ip fp exp spec =
+      match spec.type with
+      | none => .error (.typeError "'in <string>' requires string as left operand, not NoneType")
+      | some t =>
+        if exp ≠ 0 ∨ t = cp 'e' ∨ t = cp 'E' then
+          if t = cp 'E' ∨ t = cp 'G' ∨ t = cp 'e' ∨ t = cp 'g' then
+            if maxStrDigits < numDigits exp.natAbs then .error (.valueError limitToStrMsg)
+            else finish (addPct (frac ++ ((if t = cp 'E' ∨ t = cp 'G' then cp 'E' else cp 'e') ::
+              (fmtSigned exp).map Char.toNat)))
+          else .error (.keyError (cpsString [cp '\'', t, cp '\'']))
+        else finish (addPct frac)
+
+theorem formatSign_doc (neg : Bool) (spec : FSpec) : formatSign neg spec = docSign neg spec.sign := by
+  unfold formatSign docSign
+  cases neg
+  · by_cases h1 : spec.sign = cp '+'
+    · simp [h1]
+    · by_cases h2 : spec.sign = cp ' '
+      · simp [h2]
+      · simp [h1, h2]
+  · rfl
+
+theorem eE_toList : "eE".toList = ['e', 'E'] := by decide
+
+theorem formatNumberExact_proven : FormatNumberExact := by
+  intro cm neg ip fp exp spec
+  refine ⟨formatSign_doc neg spec, ?_⟩
+  unfold formatNumber
+  rw [formatSign_doc]
+  rcases ht : spec.type with _ | t
+  · simp [typeIn, bind, Except.bind]
+  · have hE : (typeIn (some t) "eE") = .ok (decide (t = cp 'e' ∨ t = cp 'E')) := by
+      simp only [typeIn, eE_toList, List.any_cons, List.any_nil, Bool.or_false]
+      by_cases h1 : t = cp 'e'
+      · subst h1; decide
+      · by_cases h2 : t = cp 'E'
+        · subst h2; decide
+        · simp [h1, h2, beq_iff_eq, Ne.symm h1, Ne.symm h2]
+    simp only [hE, bind, Except.bind]
+    by_cases hx : exp ≠ 0 ∨ t = cp 'e' ∨ t = cp 'E'
+    · have hx' : (exp ≠ 0 ∨ decide (t = cp 'e' ∨ t = cp 'E') = true) := by simpa using hx
+      rw [if_pos hx', if_pos hx]
+      by_cases hk1 : t = cp 'E' ∨ t = cp 'G'
+      · have hk : t = cp 'E' ∨ t = cp 'G' ∨ t = cp 'e' ∨ t = cp 'g' := by omega
+        rw [if_pos hk, if_pos hk1]
+        by_cases hl : maxStrDigits < numDigits exp.natAbs
+        · rw [if_pos hl]; simp [pure, Except.pure, fmtExp, strLimit, hl, bind, Except.bind]
+        · rw [if_neg hl]; simp only [pure, Except.pure, fmtExp, strLimit, gt_iff_lt, hl, if_false,
+            bind, Except.bind]; (try rw [ht]); (try rw [if_pos hk1])
+      · by_cases hk2 : t = cp 'e' ∨ t = cp 'g'
+        · have hk : t = cp 'E' ∨ t = cp 'G' ∨ t = cp 'e' ∨ t = cp 'g' := by omega
+          rw [if_pos hk, if_neg hk1, if_pos hk2]
+          by_cases hl : maxStrDigits < numDigits exp.natAbs
+          · rw [if_pos hl]; simp [pure, Except.pure, fmtExp, strLimit, hl, bind, Except.bind]
+          · rw [if_neg hl]; simp only [pure, Except.pure, fmtExp, strLimit, gt_iff_lt, hl, if_false,
+              bind, Except.bind]; (try rw [ht]); (try rw [if_neg hk1])
+        · have hk : ¬ (t = cp 'E' ∨ t = cp 'G' ∨ t = cp 'e' ∨ t = cp 'g') := by omega
+          rw [if_neg hk, if_neg hk1, if_neg hk2]; rfl
+    · have hx' : ¬ (exp ≠ 0 ∨ decide (t = cp 'e' ∨ t = cp 'E') = true) := by simpa using hx
+      rw [if_neg hx', if_neg hx]
+      (try rw [ht]); rfl
+
+/-! ## `Decimal.__format__` (open) -/
+
+/-- `d` (already at exponent `-p`) in fixed point with `p` fraction digits. -/
+def fixedSpell (r : Dec) (p : Nat) : List Nat :=
+  match r with
+  | .fin neg q _ =>
+    let ds := intDigits q
+    let s := List.replicate (p + 1 - ds.length) zeroCp ++ ds
+    (if neg then [cp '-'] else []) ++ s.take (s.length - p) ++
+      (if p = 0 then [] else cp '.' :: s.drop (s.length - p))
+  | _ => []
+
+/-- `format(d, '.<p>f')` is `d` rescaled to `-p` and written in fixed point. -/
+def FormatFixedExact : Prop :=
+  ∀ (neg : Bool) (c : Nat) (e : Int) (p : Nat) (caps : Bool) (rnd : Rounding) (lc : Lconv),
+    p ≤ maxStrDigits →
+    pyFormatOut 127 (.fin neg c e) (cp '.' :: intDigits p ++ [cp 'f']) caps rnd lc =
+      (rescale (.fin neg c e) (-p) rnd).map (fixedSpell · p)
+
+end PyLean.Decimal

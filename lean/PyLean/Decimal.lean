@@ -28,6 +28,8 @@ import PyLean.Decimal.MiscExact
 import PyLean.Decimal.RatioExact
 import PyLean.Decimal.IsInt
 import PyLean.Decimal.DecMisc
+import PyLean.Decimal.FormatOutProps
+import PyLean.Decimal.FormatSpecProps
 import PyLean.Decimal.PlumbingExact
 
 /-!
@@ -903,6 +905,42 @@ def entries : List Entry := [
     source := "Lib/_pydecimal.py:2965-2969 (docstring: 'Assumes self is an integer'; the non-integer and special outcomes are what the body does)"
     status := .proven, prop := ``IsEvenExact, thm := some ``isEvenExact_proven
     notes := "Checked on 3.15.2: Decimal('1.10')._iseven() is False (digit '1'), Decimal('125E-1')._iseven() True, Decimal('5E-3') and Decimal('1E-1') raise IndexError, NaN/Inf/-sNaN raise the TypeError." },
+  { id := "decimal-parse-format-spec-exact", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["_parse_format_specifier"]
+    statement := "For every specifier string (lone surrogates included) and locale dict: a string that no choice of pieces [[fill]align][sign][z][#][0][minimumwidth][,|_][.[precision][,|_]][type] spells (fill any character, align in <>=^, sign in +- space, digit runs of Unicode Nd characters, a '.' followed by at least a precision or a separator, type in eEfFgGn%) raises ValueError('Invalid format specifier: ' + spec); a string valid pieces spell is read as exactly those pieces (a leading 0 of the width is the 0 flag) and gives, in source order, ValueError for the 0 flag with a fill, then with an alignment, the int/str-limit ValueError for a width or precision of more than 4300 digits, ValueError for type n with an explicit separator, and otherwise the dict: fill ' ', align '>' and sign '-' by default, the width and precision as ints, a precision of 0 read as 1 for no type or g, G, n, type n becoming g with the locale's thousands_sep, grouping and decimal_point, other types the explicit separator or '', grouping [3, 0] and '.', and the fractional separator or ''."
+    source := "the format-spec grammar of Lib/_pydecimal.py:6224-6249 and _parse_format_specifier's docstring (:6262-6277); format specification mini-language (Doc/library/string.rst)"
+    status := .proven, prop := ``ParseSpecExact, thm := some ``parseSpecExact_proven
+    notes := "The regex is pinned in both directions (matchSpec_render: valid pieces read back as themselves; matchSpec_sound: whatever is read is valid pieces spelling the input), so a matcher that rejects '05', gives the width '05' without the flag, or accepts 'q' contradicts the statement; expectedParse is written from the docstring's dict, so default '<', a kept precision 0 for g, or n without the locale fail it. Checked on 3.15.2: 60,000 random valid piece choices (Unicode digit runs, surrogate fills, 4300/4301-digit runs) give the stated dict or error; the fmtout difftest exercises the invalid strings. A message embedding a lone surrogate is compared without its text ('~')." },
+  { id := "decimal-format-align-exact", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["_format_align"]
+    statement := "For every sign, body and spec, _format_align returns fill*a + sign + fill*b + body + fill*c where a + b + c is the shortfall minimumwidth - len(sign) - len(body) (0 when there is none): all of it on the right for '<', on the left for '>', between sign and body for '=', and for '^' half (rounded down) on the left and the rest on the right; so the result has length max(minimumwidth, len(sign) + len(body)). Any other alignment raises ValueError('Unrecognised alignment field')."
+    source := "_format_align docstring (Lib/_pydecimal.py:6345-6350); format spec mini-language, alignment options (Doc/library/string.rst)"
+    status := .proven, prop := ``FormatAlignExact, thm := some ``formatAlignExact_proven
+    notes := "alignRuns is written from the documented alignment table, so swapping the '^' halves, padding before the sign for '=', or overshooting the width fails it. Checked on 3.15.2: 20,000 random widths, signs, bodies and alignments." },
+  { id := "decimal-group-lengths-exact", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["_group_lengths"]
+    statement := "For CHAR_MAX != 0: _group_lengths([]) yields nothing; _group_lengths(pre + [x, 0]) yields the elements of pre + [x] and then x forever; _group_lengths(pre + [CHAR_MAX]) yields the elements of pre and stops; every other non-empty list (including [0]) raises ValueError('unrecognised format for grouping')."
+    source := "the localeconv grouping forms listed at Lib/_pydecimal.py:6376-6384; localeconv() grouping (Doc/library/locale.rst)"
+    status := .proven, prop := ``GroupLengthsExact, thm := some ``groupLengthsExact_proven
+    notes := "Stated element by element (GroupIter.nth). CHAR_MAX is a parameter: 127 on x86-64 (the pod), 255 where char is unsigned. Checked on 3.15.2 for several prefixes and both forms, and the refused lists." },
+  { id := "decimal-insert-thousands-sep-exact", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["_insert_thousands_sep"]
+    statement := "For every digit string, separator, grouping and min_width: a grouping _group_lengths refuses raises its error; otherwise the result is sep.join of groups (rightmost first) such that, read left to right, they spell the digits after z zeros, every group but the leftmost has exactly its grouping length, the leftmost has between 1 and its grouping length digits, the result is at least min_width long, and the zeros are as few as possible (with one fewer the result would be shorter than min_width, or it is the lone digit '0'); or, having reached a grouping element <= 0, it raises ValueError('group length should be positive'). The loop never runs out of fuel."
+    source := "_insert_thousands_sep docstring (Lib/_pydecimal.py:6395-6409: 'The min_width keyword argument gives the minimum length of the result, which will be padded on the left with zeros if necessary. If necessary, the zero padding adds an extra '0' on the left to avoid a leading thousands separator.')"
+    status := .proven, prop := ``InsertThousandsSepExact, thm := some ``insertThousandsSepExact_proven
+    notes := "LoopSpec is the docstring's promise, not the loop: a version that pads to min_width without the extra '0' (a leading separator), pads one zero too many, or makes the inner groups shorter fails it. itsLoop_spec proves the fuel digits + max(min_width, 0) + 1 enough. Checked on 3.15.2: 30,000 random digit strings, separators ('', ',', '..', 'abc'), groupings (finite, repeating, refused, with 0 or -1) and min_width in [-3, 25], recovering the groups and testing every clause." },
+  { id := "decimal-format-number-exact", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["_format_number", "_format_sign"]
+    statement := "For every sign, integer and fraction digit strings, exponent and spec: _format_sign gives '-' for a negative value and otherwise '+' under '+', ' ' under ' ', nothing under '-'; _format_number joins, in order, the integer digits through _insert_thousands_sep (with, under the 0 flag, min_width = minimumwidth minus the length of the sign and the rest), the decimal point when the fraction is non-empty or # is given, the fraction digits split into threes from the point by the fractional separator, for a nonzero exponent or type e/E the exponent letter (E for E and G, e for e and g) and the exponent with its sign, and % for type %, then aligns sign and body with _format_align. A type of None raises the 'in <string>' TypeError, an exponent part for types f, F, % raises KeyError, and an exponent of more than 4300 digits the int/str-limit ValueError, in that order."
+    source := "_format_number docstring (Lib/_pydecimal.py:6442-6458); format spec mini-language, sign options and the '_'/',' fraction grouping (Doc/library/string.rst)"
+    status := .proven, prop := ``FormatNumberExact, thm := some ``formatNumberExact_proven
+    notes := "docSign is written from the sign-option table; chunks3_facts states the fraction grouping independently (all groups of three but the last, which has 1 to 3 digits). The integer part is pinned by decimal-insert-thousands-sep-exact and the padding by decimal-format-align-exact. The TypeError and KeyError are unreachable from __format__ (it sets the type, and f/F/% place the point so the exponent is 0) and stated as the helper's own behaviour. Difftested through fmtout." },
+  { id := "decimal-format-fixed-exact", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["Decimal.__format__"]
+    statement := "For every finite decimal, precision p <= 4300 and rounding mode, format(d, '.<p>f') under that context's rounding is the value rescaled to exponent -p (Decimal._rescale) written in fixed point: '-' for a negative sign, the integer digits (at least one), and when p > 0 a '.' and exactly p fraction digits."
+    source := "format spec mini-language, presentation type 'f' (Doc/library/string.rst); Decimal.__format__ docstring (Lib/_pydecimal.py:3826-3833)"
+    status := .open, prop := ``FormatFixedExact
+    notes := "Missing: the digit placement of __format__ (:3880-3900) joined to splitDigits and to _format_number with an empty grouping, for all p. The model pyFormatOut mirrors the whole body and agrees with _pydecimal on the fmtout difftest (specs, locales, roundings, capitals, exponents near 10**4300); a full statement for every type (e, g, %, 'z', zero exponents) is the goal after this one." },
   { id := "decimal-ieee-context-exact", pyFile := "Lib/_pydecimal.py"
     pyFns := ["IEEEContext"]
     statement := "For every DefaultContext and every int bits: IEEEContext(bits) raises ValueError('argument must be a multiple of 32, with a maximum of 512') when bits <= 0, bits > 512 or bits % 32 != 0; otherwise it is Context() (its exceptions included) with prec = 9*(bits//32) - 2, Emax = 3*2**(bits//16 + 3), Emin = 1 - Emax, ROUND_HALF_EVEN, clamp = 1 and every trap off; so 32, 64 and 128 bits give the IEEE 754 decimal32/64/128 parameters (7, 96), (16, 384), (34, 6144)."
