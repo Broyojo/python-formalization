@@ -45,7 +45,7 @@ Lib/_pyio.py	808	811	_BufferedIOMixin.flush	flush(self)	todo
 Lib/_pyio.py	813	819	_BufferedIOMixin.close	close(self)	todo		
 Lib/_pyio.py	821	827	_BufferedIOMixin.detach	detach(self)	todo		
 Lib/_pyio.py	831	832	_BufferedIOMixin.seekable	seekable(self)	todo		
-Lib/_pyio.py	835	836	_BufferedIOMixin.raw	raw(self)	todo		
+Lib/_pyio.py	835	836	_BufferedIOMixin.raw	raw(self)	excluded		trivial: property body is `return self._raw` (:835-836), one field, no branch; nothing to prove.
 Lib/_pyio.py	839	840	_BufferedIOMixin.closed	closed(self)	todo		review: BP2.closed is self.raw.closed forced to Bool (the property returns the raw's object unchanged); in the failed-seek case it is only the closed test inside an empty flush, so a closed that always answered False still refutes.
 Lib/_pyio.py	843	844	_BufferedIOMixin.name	name(self)	todo		
 Lib/_pyio.py	847	848	_BufferedIOMixin.mode	mode(self)	todo		candidates:calstat-statistics-mode-spec
@@ -134,7 +134,7 @@ Lib/_pyio.py	1845	1848	FileIO.writable	writable(self)	todo
 Lib/_pyio.py	1850	1853	FileIO.fileno	fileno(self)	todo		
 Lib/_pyio.py	1855	1858	FileIO.isatty	isatty(self)	todo		
 Lib/_pyio.py	1860	1873	FileIO._isatty_open_only	_isatty_open_only(self)	todo		
-Lib/_pyio.py	1876	1878	FileIO.closefd	closefd(self)	todo		
+Lib/_pyio.py	1876	1878	FileIO.closefd	closefd(self)	excluded		trivial: property body is `return self._closefd` (:1876-1878), one field, no branch; nothing to prove.
 Lib/_pyio.py	1881	1902	FileIO.mode	mode(self)	todo		changed-in-3.15: candidates:calstat-statistics-mode-spec
 Lib/_pyio.py	1913	1921	TextIOBase.read	read(self, size=-1)	modelled	pyio-base-stubs	
 Lib/_pyio.py	1923	1925	TextIOBase.write	write(self, s)	modelled	pyio-base-stubs	
@@ -154,11 +154,11 @@ Lib/_pyio.py	2090	2120	TextIOWrapper.__init__	__init__(self, buffer, encoding=No
 Lib/_pyio.py	2122	2126	TextIOWrapper._check_newline	_check_newline(self, newline)	modelled	pyio-stringio-newline-check,pyio-stringio-py-newline-legal	
 Lib/_pyio.py	2128	2153	TextIOWrapper._configure	_configure(self, encoding=None, errors=None, newline=None, line_buffering=False, write_through=False)	todo		review: pyio-stringio-init-read (proven) has no _configure of its own (the fields are inlined in TP.init.build, _writetranslate merged with StringIO's override) and the BOM branch (:2145-2153, reachable through reconfigure at a nonzero position) is not modelled; and read()/newlines never read _readnl (:2138) or _b2cratio (:2134), so a _configure that set _readnl = 'n' for every mode also satisfies StringIOInitRead (only readline in the 'r' and 'rn' modes would see it).
 Lib/_pyio.py	2164	2179	TextIOWrapper.__repr__	__repr__(self)	todo		
-Lib/_pyio.py	2182	2183	TextIOWrapper.encoding	encoding(self)	todo		
-Lib/_pyio.py	2186	2187	TextIOWrapper.errors	errors(self)	todo		
-Lib/_pyio.py	2190	2191	TextIOWrapper.line_buffering	line_buffering(self)	todo		
-Lib/_pyio.py	2194	2195	TextIOWrapper.write_through	write_through(self)	todo		
-Lib/_pyio.py	2198	2199	TextIOWrapper.buffer	buffer(self)	todo		
+Lib/_pyio.py	2182	2183	TextIOWrapper.encoding	encoding(self)	excluded		trivial: property body is `return self._encoding` (:2182-2183), one field, no branch; nothing to prove.
+Lib/_pyio.py	2186	2187	TextIOWrapper.errors	errors(self)	excluded		trivial: property body is `return self._errors` (:2186-2187), one field, no branch; nothing to prove.
+Lib/_pyio.py	2190	2191	TextIOWrapper.line_buffering	line_buffering(self)	excluded		trivial: property body is `return self._line_buffering` (:2190-2191), one field, no branch; nothing to prove.
+Lib/_pyio.py	2194	2195	TextIOWrapper.write_through	write_through(self)	excluded		trivial: property body is `return self._write_through` (:2194-2195), one field, no branch; nothing to prove.
+Lib/_pyio.py	2198	2199	TextIOWrapper.buffer	buffer(self)	excluded		trivial: property body is `return self._buffer` (:2198-2199), one field, no branch; nothing to prove.
 Lib/_pyio.py	2201	2242	TextIOWrapper.reconfigure	reconfigure(self, *, encoding=None, errors=None, newline=Ellipsis, line_buffering=None, write_through=None)	todo		
 Lib/_pyio.py	2244	2247	TextIOWrapper.seekable	seekable(self)	modelled	pyio-stringio-inquiries	
 Lib/_pyio.py	2249	2250	TextIOWrapper.readable	readable(self)	modelled	pyio-stringio-inquiries	

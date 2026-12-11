@@ -207,6 +207,16 @@ def peekUnlocked (n : Nat) : PM (List Nat) := do
   let s ← get
   pure (tail s)
 
+/-- `BlockingIOError(errno.EAGAIN, "write could not complete without blocking", 0)`,
+_pyio.py:1308-1310 (`strerror|characters_written`, as the difftest prints it). -/
+def blockingNone : PyExc := .named "BlockingIOError" "write could not complete without blocking|0"
+
+/-- `e.strerror` of a `BlockingIOError` that `_flush_unlocked` let through: its own
+(:1308-1310), or one `self.closed` raised (built with one argument, so `strerror` is
+`None`). -/
+def blockingStrerror (e : PyExc) : String :=
+  if e = blockingNone then "write could not complete without blocking" else "None"
+
 /-- The loop of `BufferedWriter._flush_unlocked`, _pyio.py:1303-1315. -/
 def flushLoop : Nat → PM Unit
   | 0 => thr .modelFuel
@@ -220,7 +230,7 @@ def flushLoop : Nat → PM Unit
       if mro.contains "BlockingIOError" then
         thr (.named "RuntimeError" "self.raw should implement RawIOBase: it should not raise BlockingIOError")
       else thr e
-    | .none => thr (.named "BlockingIOError" "write could not complete without blocking|0")
+    | .none => thr blockingNone
     | .data _ => flushLoop fuel
     | .wrong => thr (strLtErr ">")
     | .bad v =>
@@ -540,21 +550,28 @@ def writeW (b : List Nat) : PM Val :=
           if s.writeBuf.length > s.size then
             let overage : Int := (s.writeBuf.length : Int) - s.size
             mod fun s => { s with writeBuf := s.writeBuf.take s.size }
-            thr (.named "BlockingIOError"
-              s!"write could not complete without blocking|{written - overage}")
+            thr (.named "BlockingIOError" s!"{blockingStrerror e}|{written - overage}")
           else pure (.int written)
         else thr e
     else pure (.int written)
 
-/-- `write`, with `BufferedRandom.write` (:1481-1487) first undoing read-ahead. -/
-def write (b : List Nat) : PM Val := do
+/-- `write(b)` of a writer or `BufferedRandom`, with `b` bytes-like (`some`) or a `str`
+(`none`): `BufferedRandom.write` (:1481-1487) first undoes read-ahead under the read
+lock, then `BufferedWriter.write` (:1261-1287) refuses a `str` (:1262-1263) before its
+lock. -/
+def writeArg (b : Option (List Nat)) : PM Val := do
   let s ← get
   if s.kind = 2 ∧ s.readBuf ≠ [] then
     withLock false do
       let s ← get
       let _ ← rawSeekRaw ((s.readPos : Int) - s.readBuf.length) 1
       resetRead
-  writeW b
+  match b with
+  | none => thr (.typeError "can't write str to binary stream")
+  | some b => writeW b
+
+/-- `write(b)` with `b` bytes-like. -/
+def write (b : List Nat) : PM Val := writeArg (some b)
 
 /-- `_BufferedIOMixin.detach`, _pyio.py:821-827. -/
 def detach : PM Val := do

@@ -187,12 +187,17 @@ def chunkLoop : TState → Nat → TState × Py Unit
     | (t, .error e) => (t, .error e)
     | (t, .ok more) => if more && t.decoded = [] then chunkLoop t fuel else (t, .ok ())
 
+/-- `_rewind_decoded_chars(n)` (_pyio.py:2344-2348). -/
+def rewindDecoded (t : TState) (n : Nat) : TState × Py Unit :=
+  if t.used < n then (t, .error (.assertionError "rewind decoded_chars out of bounds"))
+  else ({ t with used := t.used - n }, .ok ())
+
 /-- The end of `readline` (_pyio.py:2724-2729). -/
 def finishLine (t : TState) (size : Int) (line : List Nat) (endpos : Nat) : TState × Py (List Nat) :=
   let endpos := if size ≥ 0 ∧ (endpos : Int) > size then size.toNat else endpos
-  let n := line.length - endpos
-  if t.used < n then (t, .error (.assertionError "rewind decoded_chars out of bounds"))
-  else ({ t with used := t.used - n }, .ok (line.take endpos))
+  match rewindDecoded t (line.length - endpos) with
+  | (t, .error e) => (t, .error e)
+  | (t, .ok ()) => (t, .ok (line.take endpos))
 
 /-- The `while True` loop of `readline` (_pyio.py:2660-2722). -/
 def lineLoop (size : Int) : TState → List Nat → Nat → Nat → TState × Py (List Nat)

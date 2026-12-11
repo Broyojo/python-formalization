@@ -191,9 +191,17 @@ theorem chunkLoop_keeps : ∀ (fuel : Nat) (t : TState), Keeps t (TP.chunkLoop t
         · exact keeps_trans hk (ih t')
         · exact hk
 
+theorem rewindDecoded_keeps (t : TState) (n : Nat) : Keeps t (TP.rewindDecoded t n).1 := by
+  unfold TP.rewindDecoded; split <;> simp [Keeps]
+
 theorem finishLine_keeps (t : TState) (size : Int) (line : List Nat) (endpos : Nat) :
     Keeps t (TP.finishLine t size line endpos).1 := by
-  simp only [TP.finishLine]; (repeat' split) <;> simp [Keeps]
+  simp only [TP.finishLine]
+  have h := rewindDecoded_keeps t (line.length -
+    (if size ≥ 0 ∧ (endpos : Int) > size then size.toNat else endpos))
+  revert h
+  generalize TP.rewindDecoded t _ = p
+  rcases p with ⟨t', _ | _⟩ <;> exact id
 
 theorem lineLoop_keeps (size : Int) : ∀ (fuel : Nat) (t : TState) (line : List Nat) (start : Nat),
     Keeps t (TP.lineLoop size t line start fuel).1 := by

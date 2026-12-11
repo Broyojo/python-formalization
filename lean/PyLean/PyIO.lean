@@ -11,6 +11,7 @@ import PyLean.PyIO.StringExtra
 import PyLean.PyIO.Reentry
 import PyLean.PyIO.RegText
 import PyLean.PyIO.RegBuffered
+import PyLean.PyIO.RegBuffered2
 import PyLean.PyIO.RegFile
 import PyLean.PyIO.RegBytes
 
@@ -300,6 +301,6 @@ def coreEntries : List Entry := [
     status := .proven, prop := ``BytesIOReadintoOverlap, thm := some ``bytesIOReadintoOverlap_proven }
 ]
 
-def entries : List Entry := coreEntries ++ textEntries ++ bufferedEntries ++ fileEntries ++ bytesShareEntries ++ bytesCallbackEntries ++ bytesStateEntries
+def entries : List Entry := coreEntries ++ textEntries ++ bufferedEntries ++ bufferedEntries2 ++ fileEntries ++ bytesShareEntries ++ bytesCallbackEntries ++ bytesStateEntries
 
 end PyLean.PyIO
