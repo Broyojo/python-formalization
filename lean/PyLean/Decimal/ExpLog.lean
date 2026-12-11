@@ -177,7 +177,7 @@ def pyDlog10 (c e p0 : Int) : MS Int := do
       pure (0, ltp)
   liftMS (pyDivNearest (logTenpower + logD) 100)
 
-/-- `log_d` of `_dlog`, _pydecimal.py:5904-5915: `_ilog` on the rescaled `c` for `p > 0`, else 0. -/
+/-- `log_d` of `_dlog`, _pydecimal.py:5905-5916: `_ilog` on the rescaled `c` for `p > 0`, else 0. -/
 def dlogD (c e p f : Int) : Py Int :=
   if p > 0 then do
     let c' ← dlogScale c (e + p - f)

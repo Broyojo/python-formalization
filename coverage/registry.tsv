@@ -1002,6 +1002,13 @@ decimal-dlog-values	proven	Lib/_pydecimal.py	_dlog
 decimal-dexp-exact	proven	Lib/_pydecimal.py	_dexp
 decimal-dexp-zero	proven	Lib/_pydecimal.py	_dexp
 decimal-dexp-values	proven	Lib/_pydecimal.py	_dexp
+decimal-ilog-body	proven	Lib/_pydecimal.py	_ilog
+decimal-iexp-body	proven	Lib/_pydecimal.py	_iexp
+decimal-getdigits-body	proven	Lib/_pydecimal.py	_Log10Memoize.getdigits
+decimal-getdigits-two-pass	proven	Lib/_pydecimal.py	_Log10Memoize.getdigits
+decimal-dlog10-body	proven	Lib/_pydecimal.py	_dlog10
+decimal-dlog-body	proven	Lib/_pydecimal.py	_dlog
+decimal-dexp-body	proven	Lib/_pydecimal.py	_dexp
 decimal-dpower-exact	proven	Lib/_pydecimal.py	_dpower
 decimal-dpower-values	proven	Lib/_pydecimal.py	_dpower
 decimal-exp-exact	proven	Lib/_pydecimal.py	Decimal.exp,Context.exp

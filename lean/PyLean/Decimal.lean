@@ -37,6 +37,7 @@ import PyLean.Decimal.FormatExact
 import PyLean.Decimal.CreateExact
 import PyLean.Decimal.ExpLogProps
 import PyLean.Decimal.ExpLogPins
+import PyLean.Decimal.ExpLogBody
 import PyLean.Decimal.PowerProps
 
 /-!
@@ -1080,7 +1081,7 @@ def entries : List Entry := [
     notes := "pyDlog10 (ExpLog.lean) mirrors :5855-5887 with the cache as EStateM state. For c > 0 the rescaled c stays positive (10**-k has at most len(str(c)) digits, dlogScale_facts), so _ilog never sees a non-positive argument. Values: decimal-dlog10-values. The docstring's 'error of at most 1' is not stated (no real log10 in the model). Wrong functions that fail it: reading the cache for P <= 0 (state must be unchanged), calling _log10_digits before _ilog (the c <= 0 error must leave the cache), not raising for c = 0. Checked on 3.15.2 (scratch smoke: every exception path and value). Difftested (el, 3 seeds x 17,000, with the cache state)." },
   { id := "decimal-dlog10-values", pyFile := "Lib/_pydecimal.py"
     pyFns := ["_dlog10"]
-    statement := "_dlog10 returns exactly CPython 3.15.2's values and caches on 6 inputs from a new instance: log10(2) at p = 20, 0.005 (f < 0), 123456789e5 (k < 0), the P <= 0 arm twice, and p = 50, which extends the cache to 54 digits."
+    statement := "_dlog10 returns exactly CPython 3.15.2's values and caches on 6 inputs from a new instance: log10(2) at p = 20, 0.005 (f < 0), 123456789e5 (k < 0), the P <= 0 arm twice, p = 50, which extends the cache to 54 digits, and 123456789987654321987654321 at p = 5 (k = -19, the dropped digits round c up)."
     source := "_dlog10 docstring (Lib/_pydecimal.py:5856-5858, '10**p * log10(c*10**e)'); exact values from CPython 3.15.2"
     status := .proven, prop := ``Dlog10Values, thm := some ``dlog10Values_proven
     notes := "Decided by the kernel on pyDlog10/pyIlog/getdigits. Wrong functions that fail it, checked against a copy of :5855-5887: log_tenpower = 0, p += 1 instead of 2, k = e+p+f, log_d not divided by log_10. Checked on 3.15.2 (scratch smoke: every exception path and value). Difftested (el, 3 seeds x 17,000, with the cache state)." },
@@ -1098,7 +1099,7 @@ def entries : List Entry := [
     notes := "Proved from the body: f = 0 (e+l = 1), the rescaled c is exactly 10**P, and _ilog(M, M) = 0 (decimal-ilog-exact). Wrong functions that fail it: an off-by-one in f (f = e+l), k = e+p+f, f_log_ten taken for f = 0. Checked on 3.15.2 for n < 30, p in -4..29. Checked on 3.15.2 (scratch smoke: every exception path and value). Difftested (el, 3 seeds x 17,000, with the cache state)." },
   { id := "decimal-dlog-values", pyFile := "Lib/_pydecimal.py"
     pyFns := ["_dlog"]
-    statement := "_dlog returns exactly CPython 3.15.2's values (cache unchanged) on 8 inputs from a new instance: ln 2, ln 0.3, ln 10**30, the P <= 0 arm, 5e-40 at p = -1, ln 3 at p = 50, 33e961367 (extra = 6) and 5e-4000 at p = -6 (P+extra < 0)."
+    statement := "_dlog returns exactly CPython 3.15.2's values (cache unchanged) on 8 inputs from a new instance: ln 2, ln 0.3, ln 10**30, the P <= 0 arm, 5e-40 at p = -1, ln 3 at p = 50, 33e961367 (extra = 6) 5e-4000 at p = -6 (P+extra < 0), and 61436055491008265073e-36 at p = 5 (k < 0, c rounded up)."
     source := "_dlog docstring (Lib/_pydecimal.py:5890-5891); exact values from CPython 3.15.2"
     status := .proven, prop := ``DlogValues, thm := some ``dlogValues_proven
     notes := "Decided by the kernel. Wrong functions that fail it, checked against a copy of :5889-5931: f_log_ten negated, extra = len(str(abs(f))) (33e961367), f_log_ten = f when P+extra < 0 (5e-4000), p += 1. Checked on 3.15.2 (scratch smoke: every exception path and value). Difftested (el, 3 seeds x 17,000, with the cache state)." },
@@ -1116,10 +1117,52 @@ def entries : List Entry := [
     notes := "Proved from the body: quotient and remainder are 0, _iexp(0, M) = M (decimal-iexp-exact), _div_nearest(10**(p+2), 1000) = 10**(p-1). Wrong functions that fail it: exponent quot-p+2, no _div_nearest by 1000, p not increased by 2. Checked on 3.15.2 for p in 1..39, e in -10..9. Checked on 3.15.2 (scratch smoke: every exception path and value). Difftested (el, 3 seeds x 17,000, with the cache state)." },
   { id := "decimal-dexp-values", pyFile := "Lib/_pydecimal.py"
     pyFns := ["_dexp"]
-    statement := "_dexp returns exactly CPython 3.15.2's values on 6 inputs from a new instance: e and 1/e at p = 20, exp(2.3), exp(5e-30) (shift < 0), exp(12300) (extra = 4) and e at p = 50, which extends the cache to 54 digits."
+    statement := "_dexp returns exactly CPython 3.15.2's values on 6 inputs from a new instance: e and 1/e at p = 20, exp(2.3), exp(5e-30) (shift < 0), exp(12300) (extra = 4) e at p = 50, which extends the cache to 54 digits, and -95051248284724311135e-33 at p = 10 (shift = -18, cshift floored to -96)."
     source := "_dexp docstring (Lib/_pydecimal.py:6008-6019); exact values from CPython 3.15.2"
     status := .proven, prop := ``DexpValues, thm := some ``dexpValues_proven
     notes := "Decided by the kernel. Wrong functions that fail it, checked against a copy of :6007-6041: the remainder not divided by 10**extra, exponent quot-p+2, extra = 0, a floor instead of _div_nearest by 1000. Checked on 3.15.2 (scratch smoke: every exception path and value). Difftested (el, 3 seeds x 17,000, with the cache state)." },
+  { id := "decimal-ilog-body", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["_ilog"]
+    statement := "For all ints x > 0, M > 0 (M within the int/str limit) and L > 0: the argument reduction from (x-M, 0) ends at some (y, R) (IlogRed: while (R <= L and abs(y) << L-R >= M) or (R > L and abs(y) >> R-L >= M), y = _div_nearest((M*y) << 1, M + _sqrt_nearest(M*(M+_rshift_nearest(y, R)), M)), R += 1), and for every such end, with yshift = _rshift_nearest(y, R), T = -int(-10*len(str(M))//(3*L)), w = _div_nearest(M, T) taken through exactly the T-1 steps w = _div_nearest(M, k) - _div_nearest(yshift*w, M) for k = T-1, ..., 1, _ilog(x, M, L) == _div_nearest(w*y, M)."
+    source := "the body itself (Lib/_pydecimal.py:5837-5853), relative to _div_nearest, _rshift_nearest and _sqrt_nearest; _ilog docstring precondition 'Given positive integers x and M' (:5811)"
+    status := .proven, prop := ``IlogBody, thm := some ``ilogBody_proven
+    notes := "IlogRed, IlogGo, ilogTw, ilogT (ExpLogBody.lean) are written from the source independently of ilogLoop/ilogTaylor (dn is _div_nearest's value). Proof: a successful ilogLoop run is an IlogRed derivation and IlogRed is deterministic (ilogLoop_red, ilogLoop_det), and the foldlM over downFrom T is ilogTw (T-1). Wrong functions that fail it, each a copy of :5807-5853 checked on 3.15.2 against the statement with inputs x in [M/1000, 1e5*M]: one Taylor term more, range(T, 0, -1) (named by review; x = 76624, M = 7, L = 3), one fewer, range(T-2, 0, -1) (2827363, 100, 8), yshift = y >> R (492709, 7, 3), loop condition R < L (2.6e25, 3e20, 3), w = M // T (158535, 3, 2)." },
+  { id := "decimal-iexp-body", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["_iexp"]
+    statement := "For every int x, every M > 0 within the int/str limit and every L > 0, with R = _nbits((x<<L)//M), T = -int(-10*len(str(M))//(3*L)) and Mshift = M<<R: y = _div_nearest(x, T) taken through exactly the T-1 Taylor steps y = _div_nearest(x*(Mshift + y), Mshift*i) for i = T-1, ..., 1 and then the R steps y = _div_nearest(y*(y + (M<<(k+2))), M<<(k+2)) for k = R-1, ..., 0 gives _iexp(x, M, L) == M + y."
+    source := "the body itself (Lib/_pydecimal.py:5991-6005), relative to _div_nearest; _iexp docstring precondition 'M > 0' (:5971)"
+    status := .proven, prop := ``IexpBody, thm := some ``iexpBody_proven
+    notes := "iexpTay, iexpSq, iexpR (ExpLogBody.lean) are explicit recursions over the source ranges, independent of the mirror's folds. Wrong functions that fail it, each a copy of :5970-6005 checked on 3.15.2 against the statement with |x| <= 3M: one Taylor term more, range(T, 0, -1) (named by review; x = 5, M = 7, L = 2), range(T-2, 0, -1) (-1413, 1000, 8), the expansion over range(R-2, -1, -1) (2361, 1000, 8), Mshift = M<<(k+1) (-578368, 10**6, 2)." },
+  { id := "decimal-getdigits-body", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["_Log10Memoize.getdigits"]
+    statement := "For every p >= 0 and every cache st with len(st) <= p: whenever the while-True loop from extra = 3 ends with digits d (GdRuns: each pass takes M = 10**(p+extra+2), digits = str(_div_nearest(_ilog(10*M, M), 100)), breaks when digits[-extra:] != '0'*extra and otherwise continues with extra + 3, any number of passes), getdigits(p) leaves the cache d.rstrip('0')[:-1] and returns int of its first p+1 characters. getdigits(409) is such a two-pass miss: its first pass (extra = 3) ends in '000', the second ends in '000278', and from a new instance it returns CPython 3.15.2's 410-digit int and leaves its 412-digit cache."
+    source := "the body itself (Lib/_pydecimal.py:5952-5966), relative to _ilog, _div_nearest, str and int; exact values from CPython 3.15.2"
+    status := .proven, prop := ``GetdigitsBody, thm := some ``getdigitsBody_proven
+    notes := "GdRuns (ExpLogBody.lean) is an inductive relation over passes, independent of getdigitsLoop and its fuel (gdRuns_loop: once p+extra+2 >= 4300 a pass raises, so 1500 is enough). The two-pass instance is decimal-getdigits-two-pass. Wrong functions that fail it, each a copy of the class checked on 3.15.2 against the statement from an empty cache: breaking unconditionally after the first pass (named by review; p = 409), extra += 1 (p = 409), testing only digits[-1] (p = 16), the cache without [:-1] (p = 409), extra starting at 2 (p = 409). 409 is the only p < 1200 whose first pass ends in '000'." },
+  { id := "decimal-getdigits-two-pass", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["_Log10Memoize.getdigits"]
+    statement := "getdigits(409) runs the while loop twice: str(_div_nearest(_ilog(10*M, M), 100)) for M = 10**414 ends in '000', GdRuns 409 3 holds of the second pass's digits (ending '000278'), and getdigits(409) on a new instance returns exactly CPython 3.15.2's 410-digit int and cache."
+    source := "the continuation of the while loop (Lib/_pydecimal.py:5960-5962); exact values from CPython 3.15.2"
+    status := .proven, prop := ``GetdigitsTwoPass, thm := some ``getdigitsTwoPass_proven
+    notes := "Decided by the kernel. Makes decimal-getdigits-body non-vacuous on the continuation: a getdigits that breaks after the first pass leaves a 409-character cache and returns a 409-digit int. Checked on 3.15.2." },
+  { id := "decimal-dlog10-body", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["_dlog10"]
+    statement := "For all ints c (within the int/str limit), e, p and every cache, with P = p+2, f = e+l-(e+l >= 1), M = 10**P: P <= 0 gives _div_nearest(_div_nearest(f, 10**-P), 100) with the cache unchanged; for P > 0, with c' = c*10**k for k = e+P-f >= 0 and c' = _div_nearest(c, 10**-k) for k < 0, whenever _ilog(c', M) returns log_d and _log10_digits(P) then returns a non-zero log_10 leaving cache s', _dlog10(c, e, p) == _div_nearest(f*M + _div_nearest(log_d*M, log_10), 100) with cache s'."
+    source := "the body itself (Lib/_pydecimal.py:5862-5887), relative to _ilog and _log10_digits"
+    status := .proven, prop := ``Dlog10Body, thm := some ``dlog10Body_proven
+    notes := "scaleOf and dn (ExpLogBody.lean, ExpLogPins.lean) name each rounding site. Wrong functions that fail it, each a copy of :5855-5887 checked on 3.15.2 against the statement: c = c // 10**-k at :5877 (named by review; c = 88969395937020607716, e = -41, p = 1, and the pin 123456789987654321987654321 at p = 5 in decimal-dlog10-values), a floored final division by 100 (7588971249, -37, 1), log_d*M // log_10 (8.7e49, 20, 5), f // 10**-p in the P <= 0 arm (8, 1496, -3)." },
+  { id := "decimal-dlog-body", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["_dlog"]
+    statement := "For all ints c (within the int/str limit), e, p and every cache, with P = p+2, f = e+l-(e+l >= 1): let log_d be _ilog(c', 10**P) for P > 0, with c' = c*10**k for k = e+P-f >= 0 and c' = _div_nearest(c, 10**-k) for k < 0, else 0; for every such log_d, f = 0 gives _div_nearest(log_d, 100) with the cache unchanged; for f != 0 (within the limit), extra = len(str(abs(f)))-1, P+extra < 0 gives the same, and whenever _log10_digits(P+extra) returns d leaving s', _dlog(c, e, p) == _div_nearest(_div_nearest(f*d, 10**extra) + log_d, 100) with cache s'."
+    source := "the body itself (Lib/_pydecimal.py:5896-5931), relative to _ilog and _log10_digits"
+    status := .proven, prop := ``DlogBody, thm := some ``dlogBody_proven
+    notes := "Wrong functions that fail it, each a copy of :5889-5931 checked on 3.15.2 against the statement: c = c // 10**-k at :5910 (named by review; 61436055491008265073e-36 at p = 5, also pinned in decimal-dlog-values), f*d // 10**extra (44, 26, 1), extra = len(str(abs(f))) (269120, 24, -1), p + extra > 0 (477583, -29, -3 from an empty cache: the original reads _log10_digits(0) and fills the cache)." },
+  { id := "decimal-dexp-body", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["_dexp"]
+    statement := "For all ints c (within the int/str limit), e, p with 0 <= p+2 and every cache, with P = p+2, extra = max(0, e+len(str(c))-1), q = P+extra, shift = e+q and cshift = c*10**shift for shift >= 0, else the floor c // 10**-shift: whenever _log10_digits(q) returns a non-zero lg leaving s' and _iexp(_div_nearest(cshift mod lg, 10**extra), 10**P) returns r, _dexp(c, e, p) == (_div_nearest(r, 1000), cshift // lg - P + 3) with cache s'."
+    source := "the body itself (Lib/_pydecimal.py:6022-6041), relative to _log10_digits and _iexp"
+    status := .proven, prop := ``DexpBody, thm := some ``dexpBody_proven
+    notes := "Wrong functions that fail it, each a copy of :6007-6041 checked on 3.15.2 against the statement: cshift = _div_nearest(c, 10**-shift) at :6034 (named by review; -95051248284724311135e-33 at p = 10, also pinned in decimal-dexp-values), rem // 10**extra (-896, 0, 2), exponent quot-p+2 (-9, -23, 5), _iexp(...) // 1000 (-56984, -44, 5)." },
   { id := "decimal-dpower-exact", pyFile := "Lib/_pydecimal.py"
     pyFns := ["_dpower"]
     statement := "For all ints xc, xe, yc, ye, p and every cache, with b = len(str(abs(yc)))+ye: a yc of more than 4300 digits raises the int/str-limit ValueError; then _dlog(xc, xe, p+b+1) runs first and its exception propagates with its cache; on its result pc == 0 returns (10**(p-1)+1, 1-p) when (len(str(xc))+xe >= 1) == (yc > 0) and (10**p-1, -p) otherwise (p < 1, resp. p < 0, is outside the int model), without another cache access; pc != 0 calls _dexp(pc, -(p+1), p+1), whose exception propagates with its cache, and returns (_div_nearest(coeff, 10), exp+1)."

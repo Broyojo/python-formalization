@@ -508,7 +508,7 @@ theorem dexpZero_proven : DexpZero := by
 
 /-! ## `_dpower` -/
 
-/-- `pc` of `_dpower`, _pydecimal.py:6067-6071, with `b = len(str(abs(yc))) + ye`. -/
+/-- `pc` of `_dpower`, _pydecimal.py:6065-6069, with `b = len(str(abs(yc))) + ye`. -/
 def pcOf (lxc yc ye b : Int) : Int :=
   if ye - b ≥ 0 then lxc * yc * 10 ^ (ye - b).toNat else dn (lxc * yc) (10 ^ (-(ye - b)).toNat)
 
@@ -631,21 +631,24 @@ def IexpValues : Prop :=
 theorem iexpValues_proven : IexpValues := by unfold IexpValues; and_intros <;> decide +kernel
 
 /-- `_dlog10` on 3.15.2 from a new instance's cache: `log10(2)`, a value below 1 (`f < 0`), a
-large `c` with `k < 0`, the `p <= 0` arm twice, and `p = 50`, which extends the cache (the
-cache after it is pinned). -/
+large `c` with `k < 0`, the `p <= 0` arm twice, `p = 50`, which extends the cache (the
+cache after it is pinned), and `c = 123456789987654321987654321` at `p = 5` (`k = -19`, the dropped
+digits round `c` up: a floor at :5877 gives 2609151). -/
 def Dlog10Values : Prop :=
   msOut (pyDlog10 2 0 20) log10Init = .ok (30102999566398119521, log10Init) ∧
   msOut (pyDlog10 5 (-3 : Int) 10) log10Init = .ok ((-23010299957 : Int), log10Init) ∧
   msOut (pyDlog10 123456789 5 15) log10Init = .ok (13091514977169270, log10Init) ∧
   msOut (pyDlog10 7 2 (-2 : Int)) log10Init = .ok (0, log10Init) ∧
   msOut (pyDlog10 99 100 (-3 : Int)) log10Init = .ok (0, log10Init) ∧
-  msOut (pyDlog10 3 0 50) log10Init = .ok (47712125471966243729502790325511530920012886419070, "230258509299404568401799145468436420760110148862877297".toList)
+  msOut (pyDlog10 3 0 50) log10Init = .ok (47712125471966243729502790325511530920012886419070, "230258509299404568401799145468436420760110148862877297".toList) ∧
+  msOut (pyDlog10 123456789987654321987654321 0 5) log10Init = .ok (2609152, log10Init)
 
 theorem dlog10Values_proven : Dlog10Values := by unfold Dlog10Values; and_intros <;> decide +kernel
 
 /-- `_dlog` on 3.15.2 from a new instance's cache: `ln 2`, `ln 0.3` (`f = 0`, below 1), `ln 10**30`
 (`f = 30`, `extra = 1`), the `p <= 0` arm, `p + extra >= 0` with `f = -39`, `p = 50`, a large
-`f = 961368` (`extra = 6`) and `p + extra < 0` (`f = -3999`, `p = -4`). -/
+`f = 961368` (`extra = 6`) `p + extra < 0` (`f = -3999`, `p = -4`), and `61436055491008265073e-36` at `p = 5` (`k < 0`, `c` rounded
+up: a floor at :5910 gives -3732854). -/
 def DlogValues : Prop :=
   msOut (pyDlog 2 0 20) log10Init = .ok (69314718055994530942, log10Init) ∧
   msOut (pyDlog 3 (-1 : Int) 15) log10Init = .ok ((-1203972804325936 : Int), log10Init) ∧
@@ -654,19 +657,23 @@ def DlogValues : Prop :=
   msOut (pyDlog 5 (-40 : Int) (-1 : Int)) log10Init = .ok ((-9 : Int), log10Init) ∧
   msOut (pyDlog 3 0 50) log10Init = .ok (109861228866810969139524523692252570464749055782275, log10Init) ∧
   msOut (pyDlog 33 961367 15) log10Init = .ok (2213632819603968183587, log10Init) ∧
-  msOut (pyDlog 5 (-4000 : Int) (-6 : Int)) log10Init = .ok (0, log10Init)
+  msOut (pyDlog 5 (-4000 : Int) (-6 : Int)) log10Init = .ok (0, log10Init) ∧
+  msOut (pyDlog 61436055491008265073 (-36 : Int) 5) log10Init = .ok ((-3732853 : Int), log10Init)
 
 theorem dlogValues_proven : DlogValues := by unfold DlogValues; and_intros <;> decide +kernel
 
 /-- `_dexp` on 3.15.2 from a new instance's cache: `e`, `1/e`, `exp(2.3)`, a tiny argument
-(`shift < 0`), a large one (`exp(12300)`, `extra = 4`), and `p = 50`, which extends the cache. -/
+(`shift < 0`), a large one (`exp(12300)`, `extra = 4`), `p = 50`, which extends the cache, and
+`-95051248284724311135e-33` at `p = 10` (`shift = -18`, `cshift` floored to -96: rounding at :6034
+gives (1000000000, -9)). -/
 def DexpValues : Prop :=
   msOut (pyDexp 1 0 20) log10Init = .ok ((27182818284590452354, (-19 : Int)), log10Init) ∧
   msOut (pyDexp (-1 : Int) 0 20) log10Init = .ok ((36787944117144232160, (-20 : Int)), log10Init) ∧
   msOut (pyDexp 23 (-1 : Int) 15) log10Init = .ok ((997418245481472, (-14 : Int)), log10Init) ∧
   msOut (pyDexp 5 (-30 : Int) 10) log10Init = .ok ((1000000000, (-9 : Int)), log10Init) ∧
   msOut (pyDexp 123 2 12) log10Init = .ok ((663937822840, 5330), log10Init) ∧
-  msOut (pyDexp 1 0 50) log10Init = .ok ((27182818284590452353602874713526624977572470937000, (-49 : Int)), "230258509299404568401799145468436420760110148862877297".toList)
+  msOut (pyDexp 1 0 50) log10Init = .ok ((27182818284590452353602874713526624977572470937000, (-49 : Int)), "230258509299404568401799145468436420760110148862877297".toList) ∧
+  msOut (pyDexp (-95051248284724311135 : Int) (-33 : Int) 10) log10Init = .ok ((10000000000, (-10 : Int)), log10Init)
 
 theorem dexpValues_proven : DexpValues := by unfold DexpValues; and_intros <;> decide +kernel
 
