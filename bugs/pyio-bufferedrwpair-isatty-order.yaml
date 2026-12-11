@@ -1,0 +1,67 @@
+id: pyio-bufferedrwpair-isatty-order
+title: "BufferedRWPair.isatty(): C asks the writer first and returns anything but False; _pyio asks the reader first"
+priority: P4
+kind: sibling-mismatch
+module: pyio
+files: [Modules/_io/bufferedio.c, Lib/_pyio.py]
+functions: ["bufferedrwpair_isatty", "BufferedRWPair.isatty", "bufferedrwpair_close", "BufferedRWPair.close"]
+summary: |
+  io.BufferedRWPair.isatty() calls self.writer.isatty() first and returns its result unless it
+  is the object False, then asks the reader. _pyio.BufferedRWPair.isatty() is
+  `self.reader.isatty() or self.writer.isatty()`: the reader first, tested for truth. When the
+  reader's isatty() raises (for example its raw stream was closed) and the writer's returns True,
+  io returns True and _pyio raises; the other way round io raises and _pyio returns True. A
+  writer answering 0 makes io return 0 without asking the reader.
+  Related, same class: io.BufferedRWPair.close() returns what reader.close() returned (which for
+  io.BufferedReader is what raw.close() returned, bufferedio.c:591, :608), _pyio's returns None.
+likelihood: |
+  Low. It needs one side's isatty() to fail or answer a non-bool, e.g. the reader's raw stream
+  closed directly while the pair is still in use.
+maybe_intended: |
+  Unlikely to be deliberate: the C code's comment ("either True or exception") shows it expects
+  only bools, and nothing documents an order. The docs say only that isatty() returns True if the
+  stream is interactive.
+reproducer: |
+  import io, _pyio, sys
+  out = {}
+  for mod in (io, _pyio):
+      class R(mod.RawIOBase):
+          def readable(self): return True
+          def readinto(self, b): return 0
+          def isatty(self): raise ValueError("I/O operation on closed file.")
+      class W(mod.RawIOBase):
+          def writable(self): return True
+          def write(self, b): return len(b)
+          def isatty(self): return True
+      pair = mod.BufferedRWPair(R(), W())
+      try:
+          out[mod.__name__] = repr(pair.isatty())
+      except Exception as e:
+          out[mod.__name__] = f"{type(e).__name__}: {e}"
+  print(sys.version.split()[0], out)
+  if out["io"] == "True" and out["_pyio"].startswith("ValueError"):
+      print("REPRODUCED pyio-bufferedrwpair-isatty-order")
+expected: |
+  Both twins ask the two sides in the same order and agree on the result.
+observed: |
+  python3 3.15.2: io True, _pyio "ValueError: I/O operation on closed file.". REPRODUCED.
+  (close(): io returns 5 for a reader raw whose close() returns 5, _pyio None.)
+  main (python.exe 3.16.0a2+dev): identical. REPRODUCED.
+promised_by: |
+  Twin agreement between Modules/_io/bufferedio.c and Lib/_pyio.py.
+cause: |
+  Modules/_io/bufferedio.c:2444-2452 (writer first, `if (ret != Py_False) return ret;`) against
+  Lib/_pyio.py:1407-1408 (`return self.reader.isatty() or self.writer.isatty()`).
+  close: bufferedio.c:2421-2438 returns reader.close()'s result; _pyio.py:1401-1405 returns None.
+possible_fix: |
+  Make one follow the other, e.g. C: call the reader first and use PyObject_IsTrue, returning the
+  writer's result otherwise; and return None from close().
+duplicates:
+  status: new
+  issues: []
+  queries: ["BufferedRWPair isatty", "BufferedRWPair _pyio", "rwpair isatty reader writer",
+            "BufferedRWPair close return", "bufferedrwpair_isatty",
+            "bugforge README: no RWPair entries"]
+lean:
+  property: PyLean.PyIO.RWPairIsattyTwins
+  theorem: PyLean.PyIO.rwPairIsattyTwins_refuted

@@ -2,6 +2,7 @@ import PyLean.Registry
 import PyLean.PyIO.BaseProps
 import PyLean.PyIO.BaseStubs
 import PyLean.PyIO.Cookie
+import PyLean.PyIO.RWPair
 
 /-! Registry entries for FileIO, IOBase, RawIOBase, open, text_encoding. -/
 
@@ -106,7 +107,40 @@ def fileEntries : List Entry := [
     statement := "text_encoding(encoding, stacklevel): any encoding other than None comes back unchanged with no warning; None becomes 'utf-8' under sys.flags.utf8_mode and 'locale' otherwise, and then, only under sys.flags.warn_default_encoding, exactly one EncodingWarning(\"'encoding' argument not specified.\") is emitted with stacklevel + 1, whose exception propagates when warnings are errors."
     source := "the docstring _pyio.py:42-54 ('When encoding is not None, this function returns it ... emits an EncodingWarning if encoding is None and sys.flags.warn_default_encoding is true'); the body :55-65"
     status := .proven, prop := ``TextEncodingSpec, thm := some ``textEncodingSpec_proven
-    notes := "Difftest pyio_misc_diff.py swaps the sys that _pyio reads for one with each pair of flags (3 seeds, 100%). C's _io.text_encoding (_iomodule.c:477-498) warns before choosing, with the message lacking the final period, and takes stacklevel as a C int (OverflowError for 2**40); cosmetic, not recorded as a finding." }
+    notes := "Difftest pyio_misc_diff.py swaps the sys that _pyio reads for one with each pair of flags (3 seeds, 100%). C's _io.text_encoding (_iomodule.c:477-498) warns before choosing, with the message lacking the final period, and takes stacklevel as a C int (OverflowError for 2**40); cosmetic, not recorded as a finding." },
+  { id := "pyio-bufferedrwpair-forward", pyFile := "Lib/_pyio.py"
+    pyFns := ["BufferedRWPair.read", "BufferedRWPair.readinto", "BufferedRWPair.write",
+      "BufferedRWPair.peek", "BufferedRWPair.read1", "BufferedRWPair.readinto1",
+      "BufferedRWPair.readable", "BufferedRWPair.writable", "BufferedRWPair.flush",
+      "BufferedRWPair.closed"]
+    statement := "Over a reader and a writer whose calls may answer anything or raise: read (None asks for -1), readinto, peek, read1, readinto1 and readable make exactly one call on the reader, and write, writable, flush and closed exactly one on the writer, with the same arguments; the answer is returned, or the exception raised, unchanged."
+    source := "Doc/library/io.rst (BufferedRWPair: 'implements all of BufferedIOBase's methods'); the bodies _pyio.py:1372-1399, :1410-1412"
+    status := .proven, prop := ``RWPairForward, thm := some ``rwPairForward_proven
+    notes := "The pair keeps no state besides reader and writer, so a re-entrant call is summed up by its answer. Difftest pyio_rwpair_diff.py (scripted reader/writer that log calls; 3 seeds x 17000, 100%)." },
+  { id := "pyio-bufferedrwpair-close", pyFile := "Lib/_pyio.py"
+    pyFns := ["BufferedRWPair.close"]
+    statement := "BufferedRWPair.close() calls writer.close() then reader.close(), always both; it raises the reader's exception if that raised, else the writer's, else returns None."
+    source := "Doc/library/io.rst (IOBase.close); the body _pyio.py:1401-1405 (try/finally)"
+    status := .proven, prop := ``RWPairClose, thm := some ``rwPairClose_proven
+    notes := "C returns what reader.close() returned (bufferedio.c:2421-2438), recorded under pyio-bufferedrwpair-isatty-order. Difftest pyio_rwpair_diff.py." },
+  { id := "pyio-bufferedrwpair-isatty", pyFile := "Lib/_pyio.py"
+    pyFns := ["BufferedRWPair.isatty"]
+    statement := "BufferedRWPair.isatty() asks the reader first and returns its answer if truthy, with no call on the writer; otherwise it returns or raises what writer.isatty() gives; an exception of the reader's propagates with no call on the writer."
+    source := "Doc/library/io.rst (IOBase.isatty); the body _pyio.py:1407-1408"
+    status := .proven, prop := ``RWPairIsatty, thm := some ``rwPairIsatty_proven },
+  { id := "pyio-bufferedrwpair-isatty-twins", pyFile := "Lib/_pyio.py"
+    pyFns := ["BufferedRWPair.isatty", "bufferedrwpair_isatty"]
+    statement := "io.BufferedRWPair.isatty() and _pyio's agree for every answer of the two sides' isatty()."
+    source := "invariant: C accelerator vs pure-Python twin"
+    status := .refuted, prop := ``RWPairIsattyTwins, thm := some ``rwPairIsattyTwins_refuted
+    bug := some "pyio-bufferedrwpair-isatty-order"
+    notes := "Reader raising ValueError, writer True: C True (writer first, bufferedio.c:2444-2452), _pyio ValueError (reader first)." },
+  { id := "pyio-bufferedrwpair-init", pyFile := "Lib/_pyio.py"
+    pyFns := ["BufferedRWPair.__init__"]
+    statement := "BufferedRWPair(reader, writer, size) calls reader.readable(), writer.writable(), BufferedReader(reader, size) and BufferedWriter(writer, size) in that order, stopping at the first that raises (its exception propagates) or the first inquiry with a falsy answer (OSError('\"reader\" argument must be readable.'), then '\"writer\" argument must be writable.'); otherwise it returns None."
+    source := "Doc/library/io.rst (BufferedRWPair: 'reader and writer are RawIOBase objects that are readable and writeable respectively'); the body _pyio.py:1358-1370"
+    status := .proven, prop := ``RWPairInit, thm := some ``rwPairInit_proven
+    notes := "The two constructors are fallible calls here; their bodies are BP2.init (pyio-buffered-py-init-success). C checks with _PyIOBase_check_readable (UnsupportedOperation 'File or stream is not readable.', only for an answer other than True; the family of pyio-buffered-init-inquiry-truthy). Difftest pyio_rwpair_diff.py swaps _pyio.BufferedReader/BufferedWriter for scripted calls." }
 ]
 
 end PyLean.PyIO

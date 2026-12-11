@@ -9,6 +9,7 @@ import PyLean.PyIO.BytesShare
 import PyLean.PyIO.BytesCallbacks
 import PyLean.PyIO.BytesState
 import PyLean.PyIO.Cookie
+import PyLean.PyIO.RWPair
 
 /-! Differential-testing handler for `pyio` cases (`"mod": "pyio"`).
 
@@ -166,6 +167,36 @@ def encRun : Py (List (Py Val)) → Json
   | .ok rs => encResults rs
   | .error e => encPy (fun (_ : Unit) => Json.null) (.error e)
 
+def getPAnsItem (j : Json) : Except String PAns :=
+  match j.getObjVal? "raise" with
+  | .ok c => do return .raise (← c.getStr?) (← getStr j "msg")
+  | .error _ =>
+    match j with
+    | .null => .ok (.val .none)
+    | .bool b => .ok (.val (.bool b))
+    | .num _ => do return .val (.int (← j.getInt?))
+    | _ =>
+      match j.getObjVal? "b" with
+      | .ok v => do return .val (.bytes ((← v.getArr?).toList.filterMap (fun x => x.getNat?.toOption)))
+      | .error _ => do
+        let v ← field j "s"
+        return .val (.str ((← v.getArr?).toList.filterMap (fun x => x.getNat?.toOption)))
+
+def getPAns (j : Json) (k : String) : Except String (List PAns) := do
+  (← (← field j k).getArr?).toList.mapM getPAnsItem
+
+def getPOp (j : Json) : Except String POp := do
+  match ← getStr j "op" with
+  | "read" => return .read (← getOptInt j "n")
+  | "readinto" => return .readinto (← getNat j "n")
+  | "readinto1" => return .readinto1 (← getNat j "n")
+  | "write" => return .write ((← (← field j "b").getArr?).toList.filterMap (fun x => x.getNat?.toOption))
+  | "peek" => return .peek (← getInt j "n")
+  | "read1" => return .read1 (← getInt j "n")
+  | "readable" => return .readable | "writable" => return .writable | "flush" => return .flush
+  | "close" => return .close | "isatty" => return .isatty | "closed" => return .closed
+  | o => throw s!"unknown op {o}"
+
 def run (fn : String) (j : Json) : Except String Json := do
   match fn with
   | "bytesio_c" | "bytesio_py" =>
@@ -195,6 +226,16 @@ def run (fn : String) (j : Json) : Except String Json := do
       (← getBool j "fails")
     return encPy (fun (p : Atom × List (String × Int)) =>
       Json.mkObj [("enc", bAtom p.1), ("warns", Json.arr (p.2.map (fun w => toJson w.1)).toArray)]) r
+  | "rwpair_py" | "rwpair_init" =>
+    let p : Pair := ⟨← getPAns j "ansR", ← getPAns j "ansW", []⟩
+    let (p, rs) ← if fn = "rwpair_init" then pure (Prod.map id (fun r => [r]) (pyPairInit p (← getInt j "size")))
+      else do
+        let ops ← (← (← field j "ops").getArr?).toList.mapM getPOp
+        pure (ops.foldl (fun (acc : Pair × List (Py Val)) o =>
+          let (p, r) := pyPair acc.1 o; (p, acc.2 ++ [r])) (p, []))
+    return Json.mkObj [("ok", Json.arr (rs.map (encPy bVal)).toArray),
+      ("log", Json.arr (p.log.map fun (s, m, a) =>
+        Json.arr #[toJson (if s = .r then "r" else "w"), toJson m, Json.arr (a.map bVal).toArray]).toArray)]
   | other => throw s!"unknown fn {other}"
 
 def handler : Handler := fun fn j =>
