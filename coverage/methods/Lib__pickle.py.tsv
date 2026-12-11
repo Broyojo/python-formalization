@@ -18,19 +18,19 @@ Lib/pickle.py	372	400	encode_long	encode_long(x)	modelled	pickle-decode-encode-l
 Lib/pickle.py	402	420	decode_long	decode_long(data)	modelled	pickle-decode-encode-long,pickle-encode-long-shortest	
 Lib/pickle.py	422	427	_T	_T(obj)	todo		
 Lib/pickle.py	436	491	_Pickler.__init__	__init__(self, file, protocol=None, *, fix_imports=True, buffer_callback=None)	todo		review: pyProtocol takes an Int only: protocol=None (:471-472), the buffer_callback check (:477-478), the missing file.write TypeError (:480-483) and int(protocol) on non-ints (2.5 is accepted as 2, C raises TypeError: probe) are not modelled, and fix_imports is fixed to True; and DumpsTwinsNarrow is false on 3.15.2: a list nested 400 deep pickles in C and raises RecursionError in pickle._dumps at protocols 0, 2 and 5 (probe), since neither save mirror has a recursion bound. progress: protocol None, int, float and other objects, the buffer_callback check and the _Framer frame are mirrored (pyProtocolA, pyDumpsM); still todo: fix_imports, the missing file.write TypeError.
-Lib/pickle.py	493	501	_Pickler.clear_memo	clear_memo(self)	todo		
+Lib/pickle.py	493	501	_Pickler.clear_memo	clear_memo(self)	modelled	pickle-memoize-user-file	
 Lib/pickle.py	503	516	_Pickler.dump	dump(self, obj)	todo		review: pyBody mirrors PROTO, start_framing, save, STOP and end_framing, but not the PicklingError when __init__ was not called (:507-509); and DumpsTwinsNarrow is false on 3.15.2: a list nested 400 deep pickles in C and raises RecursionError in pickle._dumps at protocols 0, 2 and 5 (probe), since neither save mirror has a recursion bound.
 Lib/pickle.py	518	538	_Pickler.memoize	memoize(self, obj)	todo		review: pyMemoize mirrors idx = len(memo), write(put(idx)) then the store, but not the self.fast early return (:533-534); and DumpsTwinsNarrow is false on 3.15.2: a list nested 400 deep pickles in C and raises RecursionError in pickle._dumps at protocols 0, 2 and 5 (probe), since neither save mirror has a recursion bound.
 Lib/pickle.py	541	550	_Pickler.put	put(self, idx)	modelled	pickle-memo-ops-exact,pickle-dumps-twins-norec	
 Lib/pickle.py	553	560	_Pickler.get	get(self, i)	modelled	pickle-memo-ops-exact,pickle-dumps-twins-norec	
 Lib/pickle.py	562	634	_Pickler.save	save(self, obj, save_persistent_id=True)	todo		review: pySave mirrors commit_frame, the memo check and the dispatch of the plain types only; persistent_id (:566-570), reducer_override (:579-581), the dispatch_table, the metaclass case, __reduce_ex__/__reduce__ and the reduce-value checks with add_note (:583-634) are not modelled, nor Python's recursion limit, which is why DumpsTwinsNarrow is false on 3.15.2: a list nested 400 deep pickles in C and raises RecursionError in pickle._dumps at protocols 0, 2 and 5 (probe), since neither save mirror has a recursion bound. progress: the frames of save and its callees are mirrored (pySaveR); still todo: persistent_id overrides, reducer_override, dispatch_table, __reduce_ex__.
 Lib/pickle.py	636	638	_Pickler.persistent_id	persistent_id(self, obj)	todo		
-Lib/pickle.py	640	650	_Pickler.save_pers	save_pers(self, pid)	todo		
+Lib/pickle.py	640	650	_Pickler.save_pers	save_pers(self, pid)	modelled	pickle-save-pers	
 Lib/pickle.py	652	805	_Pickler.save_reduce	save_reduce(self, func, args, state=None, listitems=None, dictitems=None, state_setter=None, *, obj=None)	todo		
 Lib/pickle.py	811	812	_Pickler.save_none	save_none(self, obj)	modelled	pickle-atoms-exact,pickle-dumps-twins-norec	
 Lib/pickle.py	815	819	_Pickler.save_bool	save_bool(self, obj)	modelled	pickle-atoms-exact,pickle-dumps-twins-norec	
 Lib/pickle.py	822	850	_Pickler.save_long	save_long(self, obj)	modelled	pickle-save-long-twins-sized,pickle-dumps-twins-norec	
-Lib/pickle.py	853	857	_Pickler.save_float	save_float(self, obj)	todo		
+Lib/pickle.py	853	857	_Pickler.save_float	save_float(self, obj)	modelled	pickle-save-float	
 Lib/pickle.py	860	872	_Pickler._save_bytes_no_memo	_save_bytes_no_memo(self, obj)	modelled	pickle-bytes-classes,pickle-dumps-twins-norec	
 Lib/pickle.py	874	883	_Pickler.save_bytes	save_bytes(self, obj)	todo		todo: mirrored in EncRec.lean and run by pickle-dumps-twins-narrow/-norec, but only twin agreement pins it (two encoders raising alike would satisfy it); needs an exact-output theorem.
 Lib/pickle.py	886	894	_Pickler._save_bytearray_no_memo	_save_bytearray_no_memo(self, obj)	modelled	pickle-bytearray-exact,pickle-dumps-twins-norec	
