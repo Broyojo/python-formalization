@@ -14,9 +14,9 @@ Lib/_pydecimal.py	427	445	IEEEContext	IEEEContext(bits, /)	modelled	decimal-ieee
 Lib/_pydecimal.py	465	467	_tento	_tento(n)	modelled	decimal-pow10a-exact	
 Lib/_pydecimal.py	470	501	_is_less_than_pow10a_use_str	_is_less_than_pow10a_use_str(q, a)	modelled	decimal-pow10-correct,decimal-pow10-band-exact	
 Lib/_pydecimal.py	504	536	_is_less_than_pow10a	_is_less_than_pow10a(q, a, *, exact=True, ulp_order=20)	modelled	decimal-pow10a-exact,decimal-remainder-near-exact	
-Lib/_pydecimal.py	552	700	Decimal.__new__	__new__(cls, value='0', context=None)	todo		awaiting re-review: decimal-new-exact (NewExact, CreateExact.lean) states every branch incl. the float branch and ConversionSyntax untrapped
+Lib/_pydecimal.py	552	700	Decimal.__new__	__new__(cls, value='0', context=None)	todo		review: NewExact closes the float branch and untrapped ConversionSyntax, but the tuple-size ValueError (:644-647) has no model: NewArg.tuple always has three items, so a 2- or 4-tuple is .other and pyNew raises TypeError('Cannot convert %r to Decimal') where CPython raises ValueError('Invalid tuple size ...'); the digits iterator (:658) is a plain list, so a raising iterator cannot be expressed.
 Lib/_pydecimal.py	703	715	Decimal.from_number	from_number(cls, number)	modelled	decimal-from-number-exact	
-Lib/_pydecimal.py	718	760	Decimal.from_float	from_float(cls, f)	todo		review: fromFloatArg (FromExact.lean:114) mirrors :739-760 and the digit bound is closed, but FromFloatArgExact only says some (co, k) has co/10**k = |f|, never that k is d.bit_length()-1 for the reduced denominator, so a from_float returning Decimal('0.50') for 0.5 (co 50, k 2), Decimal('2.0') for 2.0 or Decimal('0E-3') for 0.0 satisfies every conjunct although CPython gives '0.5', '2', '0' and the exponent is visible in str() and as_tuple().
+Lib/_pydecimal.py	718	760	Decimal.from_float	from_float(cls, f)	modelled	decimal-from-float-exact	
 Lib/_pydecimal.py	762	775	Decimal._isnan	_isnan(self)	modelled	decimal-classification-correct,decimal-compare-total-order	
 Lib/_pydecimal.py	777	788	Decimal._isinfinity	_isinfinity(self)	modelled	decimal-classification-exact,decimal-cmp-exact	
 Lib/_pydecimal.py	790	820	Decimal._check_nans	_check_nans(self, other=None, context=None)	modelled	decimal-check-nans-exact,decimal-comparisons-exact	
@@ -154,8 +154,8 @@ Lib/_pydecimal.py	4138	4143	Context._regard_flags	_regard_flags(self, *flags)	mo
 Lib/_pydecimal.py	4148	4150	Context.Etiny	Etiny(self)	modelled	decimal-fix-exact	
 Lib/_pydecimal.py	4152	4154	Context.Etop	Etop(self)	modelled	decimal-fix-exact	
 Lib/_pydecimal.py	4156	4173	Context._set_rounding	_set_rounding(self, type)	modelled	decimal-set-rounding-exact	
-Lib/_pydecimal.py	4175	4190	Context.create_decimal	create_decimal(self, num='0')	modelled	decimal-create-decimal-exact	raw tuple attributes mirrored by fixObj (CreateExact.lean), equal to fix on well-formed values
-Lib/_pydecimal.py	4192	4207	Context.create_decimal_from_float	create_decimal_from_float(self, f)	todo		review: createDecimalFromFloat (FromExact.lean) is from_float then _fix as at :4206-4207, but CreateDecimalFromFloatExact again only asks for some (co, k) with co/10**k = |f| before _fix, and _fix keeps the exponent, so a version returning Decimal('0.50') for 0.5 (or '0E-3' for 0.0) under the default context passes every conjunct while CPython gives '0.5' and '0'; stating the float case as fix of fromFloatArg's value, with from_float's exponent pinned, would close it.
+Lib/_pydecimal.py	4175	4190	Context.create_decimal	create_decimal(self, num='0')	modelled	decimal-create-decimal-exact	
+Lib/_pydecimal.py	4192	4207	Context.create_decimal_from_float	create_decimal_from_float(self, f)	modelled	decimal-create-decimal-from-float-exact	
 Lib/_pydecimal.py	4210	4229	Context.abs	abs(self, a)	modelled	decimal-context-methods-match-decimal	
 Lib/_pydecimal.py	4231	4250	Context.add	add(self, a, b)	modelled	decimal-context-methods-match-decimal	
 Lib/_pydecimal.py	4252	4253	Context._apply	_apply(self, a)	modelled	decimal-ctx-apply-exact	
