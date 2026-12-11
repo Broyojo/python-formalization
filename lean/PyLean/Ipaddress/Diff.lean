@@ -10,6 +10,7 @@ import PyLean.Ipaddress.Special
 import PyLean.Ipaddress.Factory
 import PyLean.Ipaddress.Arith
 import PyLean.Ipaddress.Embedded
+import PyLean.Ipaddress.Compare
 
 /-! Differential-testing handler for `ipaddress`. A network is `[addr, prefixlen, scope]`, the scope
 id of its network address a string or `null` (and may be left out on input). -/
@@ -301,6 +302,14 @@ def run (fn : String) (j : Json) : Except String Json := do
       | "interface" => pure V6Kind.interface
       | _ => pure V6Kind.network
     return encPy toJson (.ok (String.ofList (reversePointer4 kind (← getNat j "ip") (← getNat j "prefixlen"))) : Py String)
+  | "compare_networks" =>
+    let a ← getNet j bits "a"
+    return encPy toJson (compareNetworks a (← getOperand (← j.getObjVal? "other")))
+  | "net_lt" | "net_eq" =>
+    let a ← getNet j bits "a"
+    let o ← getOperand (← j.getObjVal? "other")
+    let r := if fn = "net_lt" then netLtOp a o else netEqOp a o
+    return encPy (fun x => match x with | some b => toJson b | none => toJson "NotImplemented") r
   | other => throw s!"unknown fn {other}"
 
 def handler : Handler := fun fn j => some (run fn j)

@@ -628,7 +628,7 @@ def gen_case(rng):
     bits = rng.choice([32, 128])
     fn = rng.choice(["summarize", "summarize", "mknet", "subnets", "supernet", "getitem",
                      "contains", "overlaps", "subnet_of", "supernet_of", "address_exclude",
-                     "exploded", "iface_unspecified", "getattr"])
+                     "exploded", "iface_unspecified", "getattr", "compare_networks", "net_lt", "net_eq"])
     c = {"mod": "ipaddress", "fn": fn, "bits": bits}
     if fn == "exploded":
         ip = rng.choice([edge_addr(rng, 128), 0, 1, rand_net(rng, 128)[0],
@@ -915,6 +915,13 @@ def run_python(c):
             v = mk(c["a"]).subnet_of(make_operand(c["other"]))
         elif fn == "supernet_of":
             v = mk(c["a"]).supernet_of(make_operand(c["other"]))
+        elif fn == "compare_networks":
+            v = mk(c["a"]).compare_networks(make_operand(c["other"]))
+        elif fn in ("net_lt", "net_eq"):
+            a, o = mk(c["a"]), make_operand(c["other"])
+            v = a.__lt__(o) if fn == "net_lt" else a.__eq__(o)
+            if v is NotImplemented:
+                v = "NotImplemented"
         elif fn == "address_exclude":
             v = [enc_net(n) for n in mk(c["a"]).address_exclude(make_operand(c["other"]))]
         return {"ok": v}

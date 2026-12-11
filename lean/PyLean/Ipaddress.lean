@@ -19,6 +19,7 @@ import PyLean.Ipaddress.FactoryTop
 import PyLean.Ipaddress.FactoryDispatch
 import PyLean.Ipaddress.Arith
 import PyLean.Ipaddress.Embedded
+import PyLean.Ipaddress.Compare
 
 /-!
 `Lib/ipaddress.py`, CPython 3.15.2. The model covers the integer core of networks and their
@@ -588,7 +589,13 @@ def entries : List Entry := [
     statement := "For every missing name: '__version__' gives '1.0' after the deprecation warning, whose exception (warnings as errors) propagates instead; any other name raises AttributeError(\"module 'ipaddress' has no attribute \" + repr(name))."
     source := "Lib/ipaddress.py:2425-2431", status := .proven
     prop := ``ModuleGetattrSpec, thm := some ``moduleGetattrSpec_proven
-    notes := "Names the module defines never reach __getattr__ and are out of scope. Difftest fn getattr (plain and quoted names, warnings ignored or raised)." }
+    notes := "Names the module defines never reach __getattr__ and are out of scope. Difftest fn getattr (plain and quoted names, warnings ignored or raised)." },
+  { id := "ipaddress-net-compare", pyFile := "Lib/ipaddress.py"
+    pyFns := ["_BaseNetwork.compare_networks", "_BaseNetwork.__lt__", "_BaseNetwork.__eq__"]
+    statement := "For every network and every operand: two networks of one version give compare_networks -1 when s < n, else 0 when s == n, else 1, as the operators do (scope ids included); another version raises TypeError in compare_networks and __lt__; __lt__ returns NotImplemented for non-networks; __eq__ returns NotImplemented for objects without version and same-version addresses/interfaces, False for other-version ones; compare_networks raises AttributeError for those; unscoped networks compare antisymmetrically."
+    source := "Lib/ipaddress.py:708-726, :863-909", status := .proven
+    prop := ``NetCompareSpec, thm := some ``netCompareSpec_proven
+    notes := "Method level: NotImplemented is returned, Python's reflected-operator fallback is not modelled. Messages embedding str() are compared by class. Difftest fns compare_networks, net_lt, net_eq." }
 ]
 
 end PyLean.Ipaddress
