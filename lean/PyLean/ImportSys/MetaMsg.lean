@@ -149,8 +149,15 @@ def twIndentV (d : D S O) (M : MM S O) (fuel : Nat) (value : V O) : R S O UStr :
 object other than an exact `str`, its `join` attribute), then the argument:
 `textwrap.indent(value, ' ' * 8, predicate=lambda line: True).lstrip().splitlines()` (`lstrip`
 dropping leading whitespace), then `linesep.join(lines)`; then the f-string
-`f'{name}: {folded}{self.linesep}'`, which reads `self.linesep` a second time and formats each
-part (`fmtS`). -/
+`f'{name}: {folded}{self.linesep}'`, evaluated left to right (`LOAD_FAST name`, `FORMAT_SIMPLE`,
+`LOAD_FAST folded`, `FORMAT_SIMPLE`, `LOAD_ATTR linesep`, `FORMAT_SIMPLE`, `BUILD_STRING 4`; `dis`
+on 3.15.2): `name` formatted, then `folded`, then `self.linesep` read a second time and formatted.
+
+Every call that can raise, in order: `self.linesep` (1st read); `linesep.join` lookup (non-`str`
+linesep); `value.splitlines(True)`, `iter()` of its result, its `next()`, `''.join` of the
+pieces (non-`str` value); the `join` call (non-`str` linesep); `format(name)` (non-`str` name);
+`format(folded)` (non-`str` join result); `self.linesep` (2nd read); `format(linesep)` (non-`str`
+second result). `RawFoldRules` gives each a clause. -/
 def rawFold (d : D S O) (M : MM S O) (fuel : Nat) (self name value : V O) : R S O (V O) := do
   let ls ← d.getattr self "linesep"
   let jf ← match ls with
@@ -162,9 +169,9 @@ def rawFold (d : D S O) (M : MM S O) (fuel : Nat) (self name value : V O) : R S 
     | .str l, _ => pure (V.str (l.intercalate lines))
     | _, some f => d.call f [.tup (lines.map .str)] []
     | _, none => pure (V.str [])
-  let ls2 ← d.getattr self "linesep"
   let n ← fmtS d name
   let f ← fmtS d folded
+  let ls2 ← d.getattr self "linesep"
   let l ← fmtS d ls2
   pure (.str (n ++ u ": " ++ f ++ l))
 
@@ -248,7 +255,9 @@ def msgRepair (d : D S O) (T : Ext S O) (X : MX5 S O) (MD : V O → Lens S (List
   else pure pairs
 
 /-- `Message.__init__(self, *args, **kwargs)`, `_adapters.py:83-84`: `self._headers =
-self._repair_headers()` (stored in the instance dictionary; the arguments ignored). -/
+self._repair_headers()` (stored in the instance dictionary; the arguments ignored). The one call
+that can raise is `_repair_headers()`; its exception propagates with nothing stored (the store
+into the instance dictionary runs no user code: `Message` defines no `__setattr__`). -/
 def msgInit (d : D S O) (T : Ext S O) (X : MX5 S O) (MD : V O → Lens S (List (String × V O)))
     (self : V O) (fuel : Nat) : R S O Unit := do
   let hs ← msgRepair d T X MD self fuel
@@ -262,6 +271,49 @@ def msgCall (d : D S O) (T : Ext S O) (X : MX5 S O) (MD : V O → Lens S (List (
   let res ← msgNew X MD cls orig
   msgInit d T X MD res fuel
   pure res
+
+/-- The `for field, value in ...: yield field` loop of `email.message.Message.__iter__`
+(`Lib/email/message.py:470-472`) over a list (or tuple) `xs`: list iteration runs no user code;
+per item the unpacking (`unpack2`: a 2-tuple, the count's `ValueError`, any other object's own
+iteration), its exception propagating (a `StopIteration` raised in the generator body is
+`RuntimeError`, PEP 479), then `field` yielded. -/
+def msgIterLoop (X : MX5 S O) : List (V O) → List (V O) → R S O (List (V O))
+  | [], acc => pure acc
+  | item :: r, acc => do
+    let (k, _) ← genGuard (unpack2 X item)
+    msgIterLoop X r (acc ++ [k])
+
+/-- The same loop over `iter()` of another object: `next()` (its `StopIteration` ends the `for`,
+any other exception propagates), then the unpacking as above. -/
+def msgIterObj (d : D S O) (X : MX5 S O) (it : V O) : Nat → List (V O) → R S O (List (V O))
+  | 0, _ => RE.raise fuelE
+  | n + 1, acc => do
+    match ← pyNext (d.next it) with
+    | none => pure acc
+    | some item => do
+      let (k, _) ← genGuard (unpack2 X item)
+      msgIterObj d X it n (acc ++ [k])
+
+/-- `list(Message.__iter__(self))`, `_adapters.py:87-88`: `return super().__iter__()`, the generator
+`email.message.Message.__iter__` (`Lib/email/message.py:470-472`), drained (as `list()`,
+`Message.json`'s `map(FoldedCase, self)` and `for k in msg` see it). Its body runs at the first
+`next()`: `self._headers` read from the instance dictionary (`AttributeError` when absent;
+`Message` has no class attribute `_headers` and no `__getattr__`), then each header's name.
+Calling `__iter__` only creates the generator and runs nothing.
+
+Every call that can raise, in order: the `self._headers` read; `iter()` of an object that is not
+a list or tuple built here; its `next()`; each item's unpacking. `MessageIterRules` gives each a
+clause. Scope: the drain does not interleave with code that mutates `_headers` in place (an
+item's own `__iter__` doing so is out of scope). -/
+def msgIterDrain (d : D S O) (X : MX5 S O) (MD : V O → Lens S (List (String × V O))) (self : V O)
+    (fuel : Nat) : R S O (List (V O)) := do
+  let dd ← rdL (MD self)
+  match dd.lookup "_headers" with
+  | none => RE.raise (mkE "AttributeError" "'Message' object has no attribute '_headers'")
+  | some (.tup xs) => msgIterLoop X xs []
+  | some h => do
+    let it ← genGuard (d.iter h)
+    msgIterObj d X it fuel []
 
 /-- `Message.as_string(self)`, `_adapters.py:119-120`: `super().as_string(policy=RawPolicy())`:
 a new `RawPolicy`, then `email.message.Message.as_string` with it, so every header is folded by

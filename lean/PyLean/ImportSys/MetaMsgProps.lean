@@ -11,13 +11,21 @@ open PyLean.ImportSys.Rsrc PyLean.ImportSys.CachePath
 
 variable {S O : Type}
 
-/-- `RawPolicy.fold` (`_adapters.py:10-17`), every branch. Reading `self.linesep` raising
-propagates (1). For an exact `str` linesep `l` and a `str` value `v`, the result is
-`name: ` + the lines of `indent(v, 8 spaces).lstrip()` joined by `l` + the linesep read a second
-time (2): every continuation line keeps its 8-space indent, the first loses its leading
-whitespace. A linesep that is not a `str` has its `join` read before the value is touched:
-raising propagates (3). A value that is not a `str`: its `splitlines(True)` raising propagates
-(4). The second read of `linesep` raising propagates after the join (5). -/
+/-- `RawPolicy.fold` (`_adapters.py:10-17`), every branch and every raising call (the list is at
+`rawFold`). Reading `self.linesep` raising propagates (1). For an exact `str` linesep `l`, a `str`
+value `v` and a `str` name, the result is `name: ` + the lines of `indent(v, 8 spaces).lstrip()`
+joined by `l` + the linesep read a second time (2): every continuation line keeps its 8-space
+indent, the first loses its leading whitespace. A linesep that is not a `str` has its `join` read
+before the value is touched: raising propagates (3). A value that is not a `str`: its
+`splitlines(True)` raising propagates (4). The second read of `linesep` raising propagates (5).
+The f-string's order: a name that is not a `str` is formatted BEFORE the second read, so its
+`format()` raising propagates with `linesep` read only once (6); formatted, the second read
+follows (7) and its exception comes after the name's formatting (8); a second linesep that is not
+a `str` is formatted last, raising propagating (9). A non-`str` value: `iter()` of its
+`splitlines` result (10), its drain (11) and the `''.join` (12) raising propagate. A non-`str`
+linesep: the `join` call raising propagates (13); a non-`str` join result's `format()` raising
+propagates (14). A fold that reads `linesep` the second time before formatting the name fails 6
+(its dispatcher may raise there); reading it once fails 5. -/
 def RawFoldRules : Prop :=
   ∀ (d : D S O) (M : MM S O) (fuel : Nat) (self name value : V O),
   (∀ (s s1 : S) e, d.getattr self "linesep" s = (s1, .error e) → rawFold d M fuel self name value s = (s1, .error e)) ∧
@@ -30,16 +38,58 @@ def RawFoldRules : Prop :=
   (∀ (s s1 s2 : S) l e, d.getattr self "linesep" s = (s1, .ok (.str l)) → strCodes M value = none →
     callm d value "splitlines" [.bool true] [] s1 = (s2, .error e) →
     rawFold d M fuel self name value s = (s2, .error e)) ∧
+  (∀ (s s1 s2 : S) l v n e, d.getattr self "linesep" s = (s1, .ok (.str l)) → strCodes M value = some v →
+    name = .str n → d.getattr self "linesep" s1 = (s2, .error e) → rawFold d M fuel self name value s = (s2, .error e)) ∧
   (∀ (s s1 s2 : S) l v e, d.getattr self "linesep" s = (s1, .ok (.str l)) → strCodes M value = some v →
-    d.getattr self "linesep" s1 = (s2, .error e) → rawFold d M fuel self name value s = (s2, .error e))
+    (∀ t, name ≠ .str t) → d.fmt name s1 = (s2, .error e) → rawFold d M fuel self name value s = (s2, .error e)) ∧
+  (∀ (s s1 s2 s3 : S) l l2 v n, d.getattr self "linesep" s = (s1, .ok (.str l)) → strCodes M value = some v →
+    (∀ t, name ≠ .str t) → d.fmt name s1 = (s2, .ok n) → d.getattr self "linesep" s2 = (s3, .ok (.str l2)) →
+    rawFold d M fuel self name value s =
+      (s3, .ok (.str (n ++ u ": " ++ l.intercalate (splitlinesS ((twIndentAll eight v).dropWhile isSp)) ++ l2)))) ∧
+  (∀ (s s1 s2 s3 : S) l v n e, d.getattr self "linesep" s = (s1, .ok (.str l)) → strCodes M value = some v →
+    (∀ t, name ≠ .str t) → d.fmt name s1 = (s2, .ok n) → d.getattr self "linesep" s2 = (s3, .error e) →
+    rawFold d M fuel self name value s = (s3, .error e)) ∧
+  (∀ (s s1 s2 s3 : S) l v n ls2 e, d.getattr self "linesep" s = (s1, .ok (.str l)) → strCodes M value = some v →
+    name = .str n → d.getattr self "linesep" s1 = (s2, .ok ls2) → (∀ t, ls2 ≠ .str t) → d.fmt ls2 s2 = (s3, .error e) →
+    rawFold d M fuel self name value s = (s3, .error e)) ∧
+  (∀ (s s1 s2 s3 s4 : S) l sl lsv e, d.getattr self "linesep" s = (s1, .ok (.str l)) → strCodes M value = none →
+    d.getattr value "splitlines" s1 = (s2, .ok sl) → d.call sl [.bool true] [] s2 = (s3, .ok lsv) →
+    d.iter lsv s3 = (s4, .error e) → rawFold d M fuel self name value s = (s4, .error e)) ∧
+  (∀ (s s1 s2 s3 s4 s5 : S) l sl lsv it e, d.getattr self "linesep" s = (s1, .ok (.str l)) → strCodes M value = none →
+    d.getattr value "splitlines" s1 = (s2, .ok sl) → d.call sl [.bool true] [] s2 = (s3, .ok lsv) →
+    d.iter lsv s3 = (s4, .ok it) → drainIt d fuel it [] s4 = (s5, .error e) → rawFold d M fuel self name value s = (s5, .error e)) ∧
+  (∀ (s s1 s2 s3 s4 s5 s6 : S) l sl lsv it xs e, d.getattr self "linesep" s = (s1, .ok (.str l)) → strCodes M value = none →
+    d.getattr value "splitlines" s1 = (s2, .ok sl) → d.call sl [.bool true] [] s2 = (s3, .ok lsv) →
+    d.iter lsv s3 = (s4, .ok it) → drainIt d fuel it [] s4 = (s5, .ok xs) →
+    joinStrs M [] (xs.flatMap fun x => [.str eight, x]) s5 = (s6, .error e) → rawFold d M fuel self name value s = (s6, .error e)) ∧
+  (∀ (s s1 s2 s3 : S) ls f v e, d.getattr self "linesep" s = (s1, .ok ls) → (∀ l, ls ≠ .str l) →
+    d.getattr ls "join" s1 = (s2, .ok f) → strCodes M value = some v →
+    d.call f [.tup ((splitlinesS ((twIndentAll eight v).dropWhile isSp)).map .str)] [] s2 = (s3, .error e) →
+    rawFold d M fuel self name value s = (s3, .error e)) ∧
+  (∀ (s s1 s2 s3 s4 : S) ls f v n fo e, d.getattr self "linesep" s = (s1, .ok ls) → (∀ l, ls ≠ .str l) →
+    d.getattr ls "join" s1 = (s2, .ok f) → strCodes M value = some v →
+    d.call f [.tup ((splitlinesS ((twIndentAll eight v).dropWhile isSp)).map .str)] [] s2 = (s3, .ok fo) →
+    name = .str n → (∀ t, fo ≠ .str t) → d.fmt fo s3 = (s4, .error e) → rawFold d M fuel self name value s = (s4, .error e))
 
+set_option maxHeartbeats 1000000 in
 theorem rawFoldRules_proven : RawFoldRules (S := S) (O := O) := by
   intro d M fuel self name value
   refine ⟨fun s s1 e h => by simp [rawFold, h],
     fun s s1 s2 l l2 n v h hv h2 hn => ?_,
     fun s s1 s2 ls e h hl h2 => ?_,
     fun s s1 s2 l e h hv h2 => ?_,
-    fun s s1 s2 l v e h hv h2 => ?_⟩
+    fun s s1 s2 l v n e h hv hn h2 => ?_,
+    fun s s1 s2 l v e h hv hn h2 => ?_,
+    fun s s1 s2 s3 l l2 v n h hv hn h2 h3 => ?_,
+    fun s s1 s2 s3 l v n e h hv hn h2 h3 => ?_,
+    fun s s1 s2 s3 l v n ls2 e h hv hn h2 hl h3 => ?_,
+    fun s s1 s2 s3 s4 l sl lsv e h hv h2 h3 h4 => by simp [rawFold, h, twIndentV, hv, callm, h2, h3, h4],
+    fun s s1 s2 s3 s4 s5 l sl lsv it e h hv h2 h3 h4 h5 => by
+      simp [rawFold, h, twIndentV, hv, callm, h2, h3, h4, h5],
+    fun s s1 s2 s3 s4 s5 s6 l sl lsv it xs e h hv h2 h3 h4 h5 h6 => by
+      simp [rawFold, h, twIndentV, hv, callm, h2, h3, h4, h5, h6],
+    fun s s1 s2 s3 ls f v e h hl h2 hv h3 => ?_,
+    fun s s1 s2 s3 s4 ls f v n fo e h hl h2 hv h3 hn hf h4 => ?_⟩
   · subst hn
     simp [rawFold, h, twIndentV, hv, h2, fmtS]
   · cases ls with
@@ -50,7 +100,37 @@ theorem rawFoldRules_proven : RawFoldRules (S := S) (O := O) := by
     revert h2
     cases hg : d.getattr value "splitlines" s1 with
     | mk s3 r => cases r <;> simp_all
-  · simp [rawFold, h, twIndentV, hv, h2]
+  · subst hn
+    simp [rawFold, h, twIndentV, hv, h2, fmtS]
+  · cases name with
+    | str t => exact absurd rfl (hn t)
+    | _ => simp [rawFold, h, twIndentV, hv, fmtS, h2]
+  · cases name with
+    | str t => exact absurd rfl (hn t)
+    | _ => simp [rawFold, h, twIndentV, hv, fmtS, h2, h3]
+  · cases name with
+    | str t => exact absurd rfl (hn t)
+    | _ => simp [rawFold, h, twIndentV, hv, fmtS, h2, h3]
+  · subst hn
+    cases ls2 with
+    | str t => exact absurd rfl (hl t)
+    | _ => simp [rawFold, h, twIndentV, hv, fmtS, h2, h3]
+  · cases ls with
+    | str l => exact absurd rfl (hl l)
+    | _ => simp only [rawFold, RE.bind_apply, RE.pure_apply, h, h2, twIndentV, hv, h3]
+  · subst hn
+    have hfo : fmtS d fo = d.fmt fo := by
+      cases fo with
+      | str t => exact absurd rfl (hf t)
+      | _ => rfl
+    have hn' : fmtS d (.str n) = pure n := rfl
+    cases ls with
+    | str l => exact absurd rfl (hl l)
+    | _ =>
+      simp only [rawFold, RE.bind_apply, RE.pure_apply, h, h2, twIndentV, hv]
+      simp only [h3]
+      simp only [hn', RE.pure_apply]
+      simp only [hfo, h4]
 
 /-- `redent` (`_adapters.py:106-111`) and `textwrap.dedent` on the docstring's header: `'blah\n
         de-blah'` becomes `'blah\nde-blah'` (`_adapters.py:44-48`, smoke on 3.15.2). -/

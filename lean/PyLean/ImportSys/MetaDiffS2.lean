@@ -4,7 +4,7 @@ import PyLean.ImportSys.MetaDist2
 /-!
 Differential-testing handler for the last `importlib.metadata` bodies (`difftest/importsys_meta.py`,
 functions `md2_*`): `RawPolicy.fold`, `Message(orig)` (`__new__`, `__init__`, `_repair_headers`),
-`FoldedCase.split`/`lower`, `PathDistribution._normalized_name` (and its fallback
+`FoldedCase.split`/`lower`, `PathDistribution._normalized_name`, `Message.__iter__` (`md2_iter`), (and its fallback
 `Distribution._normalized_name`), and the drain of `entry_points` over scripted distributions.
 Every case runs the model function itself, on a small concrete dispatcher.
 -/
@@ -112,7 +112,25 @@ partial def jV2 (j : Json) : V Nat :=
     | [("o", .num n)] => .obj n.mantissa.toNat
     | _ => .none
 
-def md2Fns : List String := ["md2_fold", "md2_repair", "md2_split", "md2_lower", "md2_pdnorm"]
+/-- `md2_foldx`: the policy `.cls "POL"` whose `linesep` is `ls` on its first read and, when `bad2`,
+raises `ValueError('ls2')` on later ones (the reads counted in `log`); a name `.obj 2` whose
+`format()` raises `RuntimeError('nm')`, `.obj 3` formatting to `'N3'`. -/
+def ms2Dx (ls : UStr) (bad2 : Bool) : D RS Nat :=
+  { ms2D ls .none with
+    getattr := fun v m => match v, m with
+      | .cls "POL", "linesep" => fun s =>
+        if s.log.isEmpty then ({ s with log := ["r"] }, .ok (.str ls))
+        else if bad2 then (s, .error (mkE "ValueError" "ls2"))
+        else (s, .ok (.str ls))
+      | _, _ => (ms2D ls .none).getattr v m
+    fmt := fun v => match v with
+      | .str t => pure t
+      | .obj 2 => RE.raise (mkE "RuntimeError" "nm")
+      | .obj 3 => pure (u "N3")
+      | _ => ms2Unexp }
+
+def md2Fns : List String := ["md2_fold", "md2_repair", "md2_split", "md2_lower", "md2_pdnorm", "md2_foldx",
+  "md2_iter"]
 
 def runMd2 (fn : String) (j : Json) : Except String Json := do
   let t := u (← (← j.getObjVal? "t").getStr?)
@@ -128,6 +146,18 @@ def runMd2 (fn : String) (j : Json) : Except String Json := do
     let orig : List (String × V Nat) := [("_headers", hs), ("_payload", pay)]
     match msgCall (ms2D [] .none) T (ms2X orig) mdL (.cls "Message") (.cls "ORIG") 40 {} with
     | (s1, .ok _) => return Json.mkObj [("ok", Json.arr #[encS2 (mdLook s1.md2 "_headers"), encS2 (mdLook s1.md2 "_payload")])]
+    | (_, .error e) => return res2 (.error e)
+  | "md2_foldx" =>
+    let ls := u (← (← j.getObjVal? "ls").getStr?)
+    let bad2 ← (← j.getObjVal? "bad2").getBool?
+    let nm := jV2 (← j.getObjVal? "name")
+    return res2 (rawFold (ms2Dx ls bad2) ms2MM 40 (.cls "POL") nm (.str t) {}).2
+  | "md2_iter" =>
+    let hs := jV2 (← j.getObjVal? "hs")
+    let pay := jV2 (← j.getObjVal? "pay")
+    let orig : List (String × V Nat) := [("_headers", hs), ("_payload", pay)]
+    match msgCall (ms2D [] .none) T (ms2X orig) mdL (.cls "Message") (.cls "ORIG") 40 {} with
+    | (s1, .ok res) => return res2 ((msgIterDrain (ms2D [] .none) (ms2X orig) mdL res 40 s1).2.map V.tup)
     | (_, .error e) => return res2 (.error e)
   | "md2_split" =>
     let sp := jV2 (← j.getObjVal? "sp")

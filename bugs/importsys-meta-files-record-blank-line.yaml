@@ -1,0 +1,84 @@
+id: importsys-meta-files-record-blank-line
+title: "importlib.metadata: a blank line in RECORD makes Distribution.files raise make_file()'s argument TypeError"
+priority: P4
+kind: invariant
+module: importsys
+files: [Lib/importlib/metadata/__init__.py]
+functions: ["Distribution.files"]
+status: new
+summary: |
+  Distribution.files (Lib/importlib/metadata/__init__.py:583-624) feeds the lines of RECORD to
+  csv.reader and calls starmap(make_file, ...) on the rows. csv.reader reads a blank line as the
+  empty record [], so make_file() is called with no arguments and the internal helper's binding
+  error escapes: TypeError: Distribution.files.<locals>.make_file() missing 1 required positional
+  argument: 'name'. A RECORD of a single newline, or a blank line between records, is enough;
+  every other file of the distribution is lost with it (files keeps no partial list). The model
+  (lean/PyLean/ImportSys/MetaFix6.lean, files_no_binding_leak_refuted) runs distFiles on a
+  RECORD of '\n' with csv.reader's documented reading of a blank line and gets that TypeError.
+likelihood: |
+  Low. Installers (pip, uv, installer) write RECORD without blank lines; it needs a hand-edited
+  or truncated-and-padded RECORD, or a custom Distribution whose read_text('RECORD') returns text
+  with an empty line. A trailing single newline is fine (splitlines drops it).
+maybe_intended: |
+  Possibly: the RECORD format (packaging.python.org, "Recording installed projects") is "one line
+  per installed file" and does not mention blank lines, so a maintainer may call the file
+  malformed. The other malformed inputs fail with their own errors (int() for a bad size,
+  csv.Error for a bad quote); this one leaks the private helper's signature instead.
+reproducer: |
+  import pathlib, sys
+  import importlib.metadata as md
+
+  class D(md.Distribution):
+      def __init__(self, record):
+          self.record = record
+      def read_text(self, filename):
+          return self.record if filename == 'RECORD' else None
+      def locate_file(self, path):
+          return pathlib.Path(sys.prefix) / path
+
+  for record in ['pkg/__init__.py,,\n\npkg/mod.py,,\n', '\n']:
+      try:
+          print(repr(record), D(record).files)
+      except TypeError as e:
+          print(repr(record), 'TypeError:', e)
+          if 'make_file() missing 1 required positional argument' in str(e):
+              print("REPRODUCED importsys-meta-files-record-blank-line")
+              break
+expected: |
+  The two listed files (blank lines skipped), or an error naming the malformed RECORD line.
+observed: |
+  python3 3.15.2: TypeError: Distribution.files.<locals>.make_file() missing 1 required positional
+  argument: 'name'. REPRODUCED.
+  main (vendor/cpython-main/python.exe, 3.16.0a2+dev c76d734): same. REPRODUCED.
+promised_by: |
+  The files docstring ("List of PackagePath for this distribution or None ... Result may be empty
+  if the metadata exists but is empty") and the general invariant that a public property does not
+  surface an internal helper's argument-binding error.
+cause: |
+  Lib/importlib/metadata/__init__.py:599 make_file(name, hash=None, size_str=None) requires name;
+  :613 starmap(make_file, csv.reader(lines)) passes each csv row as arguments, and csv.reader
+  yields [] for an empty line (Modules/_csv.c, Reader_iternext: EOL in START_RECORD ends a record
+  with no fields).
+possible_fix: |
+  Skip empty rows: `return starmap(make_file, filter(None, csv.reader(lines)))` at :613, or have
+  _read_files_distinfo drop blank lines (`[line for line in text.splitlines() if line]`).
+duplicates:
+  issues: []
+  queries: ['gh search issues --repo python/cpython importlib metadata files RECORD TypeError (none)',
+    'gh search issues --repo python/cpython metadata files make_file (none)',
+    'gh search issues --repo python/cpython RECORD csv empty line (none)',
+    'gh search issues --repo python/cpython Distribution files TypeError missing name (none)',
+    'gh search issues --repo python/cpython make_file (difflib only)',
+    'gh search issues --repo python/cpython RECORD blank (none)',
+    'gh search issues --repo python/cpython metadata RECORD (149137 backslashes in RECORD: different defect; 90930 unrelated)',
+    'gh search issues --repo python/importlib_metadata files TypeError missing (none)',
+    'gh search issues --repo python/importlib_metadata RECORD empty (none)',
+    'gh search issues --repo python/importlib_metadata RECORD trailing newline (none)',
+    'gh search issues --repo python/importlib_metadata blank (unrelated)',
+    'gh search issues --repo python/importlib_metadata make_file (344, 51, 69: unrelated)',
+    'gh search issues --repo python/importlib_metadata metadata RECORD (489, 452, 291: unrelated)',
+    'gh search issues --repo python/importlib_metadata RECORD blank / RECORD malformed / files RECORD malformed (none)']
+  bugforge: "README has no importlib.metadata, RECORD or make_file entries (grep -i)"
+lean:
+  property: PyLean.ImportSys.Meta.FilesNoBindingLeak
+  theorem: PyLean.ImportSys.Meta.files_no_binding_leak_refuted
