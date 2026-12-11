@@ -527,12 +527,14 @@ global `distributions` (1), its call (2), `iter()` (3); per distribution `next()
 `_top_level_declared(dist)` (5), `_top_level_inferred(dist)` (6), and per package
 `dist.metadata` (`PkgDistRules` 13) and `['Name']` (7). `_top_level_inferred`'s: `dist.files`
 (`PkgDistRules` 1), `always_iterable` (`isinstance`, `iter()`: 8), and per file `next()`
-(`PkgDistRules` 5), `PackagePath` reading (9) and `_get_toplevel_name` (10: e.g. the `ValueError`
-of `top, *rest = name.parts` for an empty path) propagating unless a `StopIteration`, which
-ends the set's filling (11); the filling's error leaves `_top_level_inferred` (12). A `files`
-that is a `str`/`bytes` or not iterable is one item (`always_iterable`): its name (13), its
-`_get_toplevel_name` raising propagates (14), a `StopIteration` gives no name (15). A loop that
-ends on any exception fails 4; a filling that skips an item whose name raises fails 10. -/
+(`PkgDistRules` 5), then `_get_toplevel_name(x)` (`getToplevelNameOf`): its `import inspect`
+raising propagates before the item is read (9), and any exception from it (the import, the
+`PackagePath` reading, or e.g. the `ValueError` of `top, *rest = name.parts` for an empty path)
+propagates unless a `StopIteration` (10), which ends the set's filling (11); the filling's error
+leaves `_top_level_inferred` (12). A `files` that is a `str`/`bytes` or not iterable is one item
+(`always_iterable`): its name (13), its `_get_toplevel_name` raising propagates (14), a
+`StopIteration` gives no name (15). A loop that ends on any exception fails 4; a filling that
+skips an item whose name raises fails 10. -/
 def PkgErrRules : Prop :=
   ∀ (d : D S O) (M : MM S O) (T : Ext S O) (X : MX6 S O) (imp : R S O Unit) (sfx : List UStr) (fuel : Nat),
   (∀ (s s1 : S) e, X.glob "distributions" s = (s1, .error e) → packagesDistributions d M T X imp sfx fuel s = (s1, .error e)) ∧
@@ -551,28 +553,28 @@ def PkgErrRules : Prop :=
   (∀ (s s1 s2 : S) dist files e, d.getattr dist "files" s = (s1, .ok files) →
     alwaysIterable d X.isinst files (.tup [.cls "str", .cls "bytes"]) s1 = (s2, .error e) →
     topLevelInferred d X imp sfx dist fuel s = (s2, .error e)) ∧
-  (∀ (s s1 s2 : S) it n acc x e, d.next it s = (s1, .ok (some x)) → X.ppOf x s1 = (s2, .error e) →
+  (∀ (s s1 s2 : S) it n acc x e, d.next it s = (s1, .ok (some x)) → imp s1 = (s2, .error e) →
     e.isA "StopIteration" = false → tliFill d X imp sfx it (n + 1) acc s = (s2, .error e)) ∧
-  (∀ (s s1 s2 s3 : S) it n acc x p e, d.next it s = (s1, .ok (some x)) → X.ppOf x s1 = (s2, .ok p) →
-    getToplevelName imp sfx p s2 = (s3, .error e) → e.isA "StopIteration" = false →
+  (∀ (s s1 s3 : S) it n acc x e, d.next it s = (s1, .ok (some x)) →
+    getToplevelNameOf X imp sfx x s1 = (s3, .error e) → e.isA "StopIteration" = false →
     tliFill d X imp sfx it (n + 1) acc s = (s3, .error e)) ∧
-  (∀ (s s1 s2 s3 : S) it n acc x p e, d.next it s = (s1, .ok (some x)) → X.ppOf x s1 = (s2, .ok p) →
-    getToplevelName imp sfx p s2 = (s3, .error e) → e.isA "StopIteration" = true →
+  (∀ (s s1 s3 : S) it n acc x e, d.next it s = (s1, .ok (some x)) →
+    getToplevelNameOf X imp sfx x s1 = (s3, .error e) → e.isA "StopIteration" = true →
     tliFill d X imp sfx it (n + 1) acc s = (s3, .ok acc)) ∧
   (∀ (s s1 s2 s3 : S) dist files it e, d.getattr dist "files" s = (s1, .ok files) →
     alwaysIterable d X.isinst files (.tup [.cls "str", .cls "bytes"]) s1 = (s2, .ok (.of it)) →
     tliFill d X imp sfx it fuel [] s2 = (s3, .error e) → topLevelInferred d X imp sfx dist fuel s = (s3, .error e)) ∧
-  (∀ (s s1 s2 s3 s4 : S) dist files v p nm, d.getattr dist "files" s = (s1, .ok files) →
+  (∀ (s s1 s2 s4 : S) dist files v nm, d.getattr dist "files" s = (s1, .ok files) →
     alwaysIterable d X.isinst files (.tup [.cls "str", .cls "bytes"]) s1 = (s2, .ok (.single v)) →
-    X.ppOf v s2 = (s3, .ok p) → getToplevelName imp sfx p s3 = (s4, .ok nm) →
+    getToplevelNameOf X imp sfx v s2 = (s4, .ok nm) →
     topLevelInferred d X imp sfx dist fuel s = (s4, .ok ((X.setOrder [nm]).filter (fun n => !n.contains 46)))) ∧
-  (∀ (s s1 s2 s3 s4 : S) dist files v p e, d.getattr dist "files" s = (s1, .ok files) →
+  (∀ (s s1 s2 s4 : S) dist files v e, d.getattr dist "files" s = (s1, .ok files) →
     alwaysIterable d X.isinst files (.tup [.cls "str", .cls "bytes"]) s1 = (s2, .ok (.single v)) →
-    X.ppOf v s2 = (s3, .ok p) → getToplevelName imp sfx p s3 = (s4, .error e) → e.isA "StopIteration" = false →
+    getToplevelNameOf X imp sfx v s2 = (s4, .error e) → e.isA "StopIteration" = false →
     topLevelInferred d X imp sfx dist fuel s = (s4, .error e)) ∧
-  (∀ (s s1 s2 s3 s4 : S) dist files v p e, d.getattr dist "files" s = (s1, .ok files) →
+  (∀ (s s1 s2 s4 : S) dist files v e, d.getattr dist "files" s = (s1, .ok files) →
     alwaysIterable d X.isinst files (.tup [.cls "str", .cls "bytes"]) s1 = (s2, .ok (.single v)) →
-    X.ppOf v s2 = (s3, .ok p) → getToplevelName imp sfx p s3 = (s4, .error e) → e.isA "StopIteration" = true →
+    getToplevelNameOf X imp sfx v s2 = (s4, .error e) → e.isA "StopIteration" = true →
     topLevelInferred d X imp sfx dist fuel s = (s4, .ok ((X.setOrder []).filter (fun n => !n.contains 46))))
 
 theorem pkgErrRules_proven : PkgErrRules (S := S) (O := O) := by
@@ -585,13 +587,13 @@ theorem pkgErrRules_proven : PkgErrRules (S := S) (O := O) := by
     fun s s1 s2 s3 it n acc dist e h h2 h3 => by simp [pkgLoop, pyNext, catchC, h, h2, h3],
     fun s s1 s2 dist pkg r acc md e h h2 => by simp [pdAppend, h, h2],
     fun s s1 s2 dist files e h h2 => by simp [topLevelInferred, h, h2],
-    fun s s1 s2 it n acc x e h h2 he => by simp [tliFill, catchC, h, h2, he],
-    fun s s1 s2 s3 it n acc x p e h h2 h3 he => by simp [tliFill, catchC, h, h2, h3, he],
-    fun s s1 s2 s3 it n acc x p e h h2 h3 he => by simp [tliFill, catchC, h, h2, h3, he],
+    fun s s1 s2 it n acc x e h h2 he => by simp [tliFill, getToplevelNameOf, catchC, h, h2, he],
+    fun s s1 s3 it n acc x e h h3 he => by simp [tliFill, catchC, h, h3, he],
+    fun s s1 s3 it n acc x e h h3 he => by simp [tliFill, catchC, h, h3, he],
     fun s s1 s2 s3 dist files it e h h2 h3 => by simp [topLevelInferred, h, h2, h3],
-    fun s s1 s2 s3 s4 dist files v p nm h h2 h3 h4 => by simp [topLevelInferred, catchC, h, h2, h3, h4],
-    fun s s1 s2 s3 s4 dist files v p e h h2 h3 h4 he => by simp [topLevelInferred, catchC, h, h2, h3, h4, he],
-    fun s s1 s2 s3 s4 dist files v p e h h2 h3 h4 he => by simp [topLevelInferred, catchC, h, h2, h3, h4, he]⟩
+    fun s s1 s2 s4 dist files v nm h h2 h4 => by simp [topLevelInferred, catchC, h, h2, h4],
+    fun s s1 s2 s4 dist files v e h h2 h4 he => by simp [topLevelInferred, catchC, h, h2, h4, he],
+    fun s s1 s2 s4 dist files v e h h2 h4 he => by simp [topLevelInferred, catchC, h, h2, h4, he]⟩
 
 /-! ### Refutation: a blank line in RECORD -/
 

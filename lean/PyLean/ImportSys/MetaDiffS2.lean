@@ -129,8 +129,65 @@ def ms2Dx (ls : UStr) (bad2 : Bool) : D RS Nat :=
       | .obj 3 => pure (u "N3")
       | _ => ms2Unexp }
 
+/-- `md2_foldsub`: the value `.obj 5` is a `str` subclass of text `t` (`strSub`); its `splitlines`,
+called with `True` only, by `mode`: `plain` (no override) and `super` (an override returning
+`super().splitlines(keepends)`) are `str.splitlines(t, True)`, `ov` returns the given lines, `bad`
+those then the `int` `5`, `raise` raises `ValueError('sl')`. -/
+def ms2MMs (t : UStr) : MM RS Nat := { ms2MM with strSub := fun o => if o == 5 then some t else none }
+
+def ms2Ds (ls t : UStr) (mode : String) (ov : List (V Nat)) : D RS Nat :=
+  { ms2D ls .none with
+    call := fun f args kw => match f, args with
+      | .bound (.obj 5) "splitlines", [.bool true] =>
+        if mode == "raise" then RE.raise (mkE "ValueError" "sl")
+        else if mode == "ov" then pure (.tup ov)
+        else if mode == "bad" then pure (.tup (ov ++ [.int 5]))
+        else pure (.tup ((StrSearch.strSplitlines t true).map .str))
+      | _, _ => (ms2D ls .none).call f args kw }
+
+/-- `sorted()` of `str`s (code-point order), the order `md2_tli` compares the set in. -/
+def strIns (x : UStr) : List UStr → List UStr
+  | [] => [x]
+  | y :: ys => if strLe x y then x :: y :: ys else y :: strIns x ys
+
+def strSort : List UStr → List UStr
+  | [] => []
+  | x :: xs => strIns x (strSort xs)
+
+/-- `md2_tli`: `.obj n` is the `PackagePath` `pps[n]` (its `parts` and `str`, read by pathlib in
+the generator); a `str` item has no `parts`; `isinstance(files, (str, bytes))` is true for a
+`str` only. -/
+def ms2Xt (pps : List PPath) : MX6 RS Nat where
+  glob _ := ms2Unexp
+  isinst v _ := pure (match v with | .str _ => true | _ => false)
+  ppOf v := match v with
+    | .obj n => match pps[n]? with
+      | some p => pure p
+      | none => ms2Unexp
+    | .str _ => RE.raise (mkE "AttributeError" "'str' object has no attribute 'parts'")
+    | _ => ms2Unexp
+  setOrder := strSort
+  mkPP _ := ms2Unexp
+  mkFH _ _ := ms2Unexp
+  setattr _ _ _ := ms2Unexp
+  intOf _ := ms2Unexp
+  impCsv := ms2Unexp
+  print _ _ := ms2Unexp
+  sysPath := ms2Unexp
+
+/-- The distribution `.cls "DIST"` whose `files` is `files`. -/
+def ms2Dt (files : V Nat) : D RS Nat :=
+  { ms2D [] .none with
+    getattr := fun v m => match v, m with
+      | .cls "DIST", "files" => pure files
+      | _, _ => (ms2D [] .none).getattr v m }
+
+/-- `import inspect` with `sys.modules['inspect'] = None` (`block`), else a no-op. -/
+def ms2Imp (block : Bool) : R RS Nat Unit :=
+  if block then RE.raise (mkE "ModuleNotFoundError" "import of inspect halted; None in sys.modules") else pure ()
+
 def md2Fns : List String := ["md2_fold", "md2_repair", "md2_split", "md2_lower", "md2_pdnorm", "md2_foldx",
-  "md2_iter"]
+  "md2_iter", "md2_foldsub", "md2_tli"]
 
 def runMd2 (fn : String) (j : Json) : Except String Json := do
   let t := u (← (← j.getObjVal? "t").getStr?)
@@ -174,6 +231,23 @@ def runMd2 (fn : String) (j : Json) : Except String Json := do
   | "md2_pdnorm" =>
     let p := u (← (← j.getObjVal? "p").getStr?)
     return res2 (pdNormName (ms2D p (.str t)) T 200 (.cls "PD") {}).2
+  | "md2_foldsub" =>
+    let ls := u (← (← j.getObjVal? "ls").getStr?)
+    let nm := u (← (← j.getObjVal? "name").getStr?)
+    let mode ← (← j.getObjVal? "mode").getStr?
+    let ov := match jV2 (← j.getObjVal? "ov") with | .tup xs => xs | _ => []
+    return res2 (rawFold (ms2Ds ls t mode ov) (ms2MMs t) 40 (.cls "POL") (.str nm) (.obj 5) {}).2
+  | "md2_tli" =>
+    let block ← (← j.getObjVal? "block").getBool?
+    let files := jV2 (← j.getObjVal? "files")
+    let sfx ← (← (← j.getObjVal? "sfx").getArr?).toList.mapM fun x => do return u (← x.getStr?)
+    let pps ← (← (← j.getObjVal? "pps").getArr?).toList.mapM fun x => do
+      let parts ← (← x.getArrVal? 1).getArr?
+      let parts ← parts.toList.mapM fun y => do return u (← y.getStr?)
+      let str := u (← (← x.getArrVal? 2).getStr?)
+      return ({ parts, str } : PPath)
+    return res2 ((topLevelInferred (ms2Dt files) (ms2Xt pps) (ms2Imp block) sfx (.cls "DIST") 40 {}).2.map
+      fun ns => V.tup (ns.map .str))
   | o => throw s!"unknown md2 fn {o}"
 
 end PyLean.ImportSys.Meta

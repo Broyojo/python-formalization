@@ -132,12 +132,22 @@ def joinStrs (M : MM S O) (sep : UStr) (xs : List (V O)) : R S O UStr :=
 
 /-! ### `RawPolicy.fold` -/
 
-/-- `textwrap.indent(value, prefix=' ' * 8, predicate=lambda line: True)`: for a `str` (or a `str`
-subclass, whose `splitlines` is `str`'s) `twIndentAll`; for another object `value.splitlines(True)`
-through the dispatcher, iterated (`list`'s `for`), the prefix and each line appended, then
-`''.join` (a non-`str` line is its `TypeError`, at index `2i+1`). -/
+/-- An exact `str` (`PyUnicode_CheckExact`): its code points; anything else, a `str` subclass
+included, `none`. -/
+def exactStr : V O → Option UStr
+  | .str s => some s
+  | _ => none
+
+/-- `textwrap.indent(value, prefix=' ' * 8, predicate=lambda line: True)` (`textwrap.py:447-469`,
+the `predicate` branch :464-468): `value.splitlines(True)` (:465) looked up on the value's type and
+called, its result iterated (`for`), the prefix (the lambda is true for every line and runs no user
+code) and each line appended, then `''.join` (:469; a non-`str` line is its `TypeError`, at index
+`2i+1`). For an exact `str` the lookup finds `str.splitlines` and nothing else runs:
+`twIndentAll`. Every other value goes through the dispatcher, a `str` subclass included: the
+method found is the subclass's own `splitlines` when it overrides it (its result, whatever it is,
+iterated and joined), `str.splitlines` of its text when it does not. -/
 def twIndentV (d : D S O) (M : MM S O) (fuel : Nat) (value : V O) : R S O UStr :=
-  match strCodes M value with
+  match exactStr value with
   | some v => pure (twIndentAll eight v)
   | none => do
     let ls ← callm d value "splitlines" [.bool true]

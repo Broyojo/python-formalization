@@ -116,11 +116,11 @@ def PkgDistRules : Prop :=
     tliFill d X imp sfx it (n + 1) acc s = (s1, .ok acc)) ∧
   (∀ (s s1 : S) it n acc e, d.next it s = (s1, .error e) → e.isA "StopIteration" = false →
     tliFill d X imp sfx it (n + 1) acc s = (s1, .error e)) ∧
-  (∀ (s s1 s2 s3 : S) it n acc x p nm, d.next it s = (s1, .ok (some x)) → X.ppOf x s1 = (s2, .ok p) →
-    getToplevelName imp sfx p s2 = (s3, .ok nm) → acc.contains nm = true →
+  (∀ (s s1 s3 : S) it n acc x nm, d.next it s = (s1, .ok (some x)) →
+    getToplevelNameOf X imp sfx x s1 = (s3, .ok nm) → acc.contains nm = true →
     tliFill d X imp sfx it (n + 1) acc s = tliFill d X imp sfx it n acc s3) ∧
-  (∀ (s s1 s2 s3 : S) it n acc x p nm, d.next it s = (s1, .ok (some x)) → X.ppOf x s1 = (s2, .ok p) →
-    getToplevelName imp sfx p s2 = (s3, .ok nm) → acc.contains nm = false →
+  (∀ (s s1 s3 : S) it n acc x nm, d.next it s = (s1, .ok (some x)) →
+    getToplevelNameOf X imp sfx x s1 = (s3, .ok nm) → acc.contains nm = false →
     tliFill d X imp sfx it (n + 1) acc s = tliFill d X imp sfx it n (acc ++ [nm]) s3) ∧
   (∀ (s s1 s2 s3 : S) df ds it, X.glob "distributions" s = (s1, .ok df) → d.call df [] [] s1 = (s2, .ok ds) →
     d.iter ds s2 = (s3, .ok it) → packagesDistributions d M T X imp sfx fuel s = pkgLoop d M T X imp sfx it fuel fuel [] s3) ∧
@@ -149,12 +149,12 @@ theorem pkgDistRules_proven : PkgDistRules (S := S) (O := O) := by
     fun s s1 s2 s3 dist files it names h h2 h3 => by simp [topLevelInferred, h, h2, h3],
     fun s s1 it n acc h => ?_,
     fun s s1 it n acc e h he => by simp [tliFill, catchC, h, he],
-    fun s s1 s2 s3 it n acc x p nm h h2 h3 h4 => by
+    fun s s1 s3 it n acc x nm h h3 h4 => by
       have h5 : nm ∈ acc := by simpa using h4
-      simp [tliFill, catchC, h, h2, h3, h5],
-    fun s s1 s2 s3 it n acc x p nm h h2 h3 h4 => by
+      simp [tliFill, catchC, h, h3, h5],
+    fun s s1 s3 it n acc x nm h h3 h4 => by
       have h5 : nm ∉ acc := by simpa using h4
-      simp [tliFill, catchC, h, h2, h3, h5],
+      simp [tliFill, catchC, h, h3, h5],
     fun s s1 s2 s3 df ds it h h2 h3 => by simp [packagesDistributions, h, h2, h3],
     fun s s1 s2 it n acc dist decl h h2 h3 => by simp [pkgLoop, pyNext, catchC, h, h2, h3],
     fun s s1 s2 s3 it n acc dist inf h h2 h3 => by simp [pkgLoop, pyNext, catchC, h, h2, h3],

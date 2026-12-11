@@ -29,45 +29,45 @@ propagates (14). A fold that reads `linesep` the second time before formatting t
 def RawFoldRules : Prop :=
   ∀ (d : D S O) (M : MM S O) (fuel : Nat) (self name value : V O),
   (∀ (s s1 : S) e, d.getattr self "linesep" s = (s1, .error e) → rawFold d M fuel self name value s = (s1, .error e)) ∧
-  (∀ (s s1 s2 : S) l l2 n v, d.getattr self "linesep" s = (s1, .ok (.str l)) → strCodes M value = some v →
+  (∀ (s s1 s2 : S) l l2 n v, d.getattr self "linesep" s = (s1, .ok (.str l)) → exactStr value = some v →
     d.getattr self "linesep" s1 = (s2, .ok (.str l2)) → name = .str n →
     rawFold d M fuel self name value s =
       (s2, .ok (.str (n ++ u ": " ++ l.intercalate (splitlinesS ((twIndentAll eight v).dropWhile isSp)) ++ l2)))) ∧
   (∀ (s s1 s2 : S) ls e, d.getattr self "linesep" s = (s1, .ok ls) → (∀ l, ls ≠ .str l) →
     d.getattr ls "join" s1 = (s2, .error e) → rawFold d M fuel self name value s = (s2, .error e)) ∧
-  (∀ (s s1 s2 : S) l e, d.getattr self "linesep" s = (s1, .ok (.str l)) → strCodes M value = none →
+  (∀ (s s1 s2 : S) l e, d.getattr self "linesep" s = (s1, .ok (.str l)) → exactStr value = none →
     callm d value "splitlines" [.bool true] [] s1 = (s2, .error e) →
     rawFold d M fuel self name value s = (s2, .error e)) ∧
-  (∀ (s s1 s2 : S) l v n e, d.getattr self "linesep" s = (s1, .ok (.str l)) → strCodes M value = some v →
+  (∀ (s s1 s2 : S) l v n e, d.getattr self "linesep" s = (s1, .ok (.str l)) → exactStr value = some v →
     name = .str n → d.getattr self "linesep" s1 = (s2, .error e) → rawFold d M fuel self name value s = (s2, .error e)) ∧
-  (∀ (s s1 s2 : S) l v e, d.getattr self "linesep" s = (s1, .ok (.str l)) → strCodes M value = some v →
+  (∀ (s s1 s2 : S) l v e, d.getattr self "linesep" s = (s1, .ok (.str l)) → exactStr value = some v →
     (∀ t, name ≠ .str t) → d.fmt name s1 = (s2, .error e) → rawFold d M fuel self name value s = (s2, .error e)) ∧
-  (∀ (s s1 s2 s3 : S) l l2 v n, d.getattr self "linesep" s = (s1, .ok (.str l)) → strCodes M value = some v →
+  (∀ (s s1 s2 s3 : S) l l2 v n, d.getattr self "linesep" s = (s1, .ok (.str l)) → exactStr value = some v →
     (∀ t, name ≠ .str t) → d.fmt name s1 = (s2, .ok n) → d.getattr self "linesep" s2 = (s3, .ok (.str l2)) →
     rawFold d M fuel self name value s =
       (s3, .ok (.str (n ++ u ": " ++ l.intercalate (splitlinesS ((twIndentAll eight v).dropWhile isSp)) ++ l2)))) ∧
-  (∀ (s s1 s2 s3 : S) l v n e, d.getattr self "linesep" s = (s1, .ok (.str l)) → strCodes M value = some v →
+  (∀ (s s1 s2 s3 : S) l v n e, d.getattr self "linesep" s = (s1, .ok (.str l)) → exactStr value = some v →
     (∀ t, name ≠ .str t) → d.fmt name s1 = (s2, .ok n) → d.getattr self "linesep" s2 = (s3, .error e) →
     rawFold d M fuel self name value s = (s3, .error e)) ∧
-  (∀ (s s1 s2 s3 : S) l v n ls2 e, d.getattr self "linesep" s = (s1, .ok (.str l)) → strCodes M value = some v →
+  (∀ (s s1 s2 s3 : S) l v n ls2 e, d.getattr self "linesep" s = (s1, .ok (.str l)) → exactStr value = some v →
     name = .str n → d.getattr self "linesep" s1 = (s2, .ok ls2) → (∀ t, ls2 ≠ .str t) → d.fmt ls2 s2 = (s3, .error e) →
     rawFold d M fuel self name value s = (s3, .error e)) ∧
-  (∀ (s s1 s2 s3 s4 : S) l sl lsv e, d.getattr self "linesep" s = (s1, .ok (.str l)) → strCodes M value = none →
+  (∀ (s s1 s2 s3 s4 : S) l sl lsv e, d.getattr self "linesep" s = (s1, .ok (.str l)) → exactStr value = none →
     d.getattr value "splitlines" s1 = (s2, .ok sl) → d.call sl [.bool true] [] s2 = (s3, .ok lsv) →
     d.iter lsv s3 = (s4, .error e) → rawFold d M fuel self name value s = (s4, .error e)) ∧
-  (∀ (s s1 s2 s3 s4 s5 : S) l sl lsv it e, d.getattr self "linesep" s = (s1, .ok (.str l)) → strCodes M value = none →
+  (∀ (s s1 s2 s3 s4 s5 : S) l sl lsv it e, d.getattr self "linesep" s = (s1, .ok (.str l)) → exactStr value = none →
     d.getattr value "splitlines" s1 = (s2, .ok sl) → d.call sl [.bool true] [] s2 = (s3, .ok lsv) →
     d.iter lsv s3 = (s4, .ok it) → drainIt d fuel it [] s4 = (s5, .error e) → rawFold d M fuel self name value s = (s5, .error e)) ∧
-  (∀ (s s1 s2 s3 s4 s5 s6 : S) l sl lsv it xs e, d.getattr self "linesep" s = (s1, .ok (.str l)) → strCodes M value = none →
+  (∀ (s s1 s2 s3 s4 s5 s6 : S) l sl lsv it xs e, d.getattr self "linesep" s = (s1, .ok (.str l)) → exactStr value = none →
     d.getattr value "splitlines" s1 = (s2, .ok sl) → d.call sl [.bool true] [] s2 = (s3, .ok lsv) →
     d.iter lsv s3 = (s4, .ok it) → drainIt d fuel it [] s4 = (s5, .ok xs) →
     joinStrs M [] (xs.flatMap fun x => [.str eight, x]) s5 = (s6, .error e) → rawFold d M fuel self name value s = (s6, .error e)) ∧
   (∀ (s s1 s2 s3 : S) ls f v e, d.getattr self "linesep" s = (s1, .ok ls) → (∀ l, ls ≠ .str l) →
-    d.getattr ls "join" s1 = (s2, .ok f) → strCodes M value = some v →
+    d.getattr ls "join" s1 = (s2, .ok f) → exactStr value = some v →
     d.call f [.tup ((splitlinesS ((twIndentAll eight v).dropWhile isSp)).map .str)] [] s2 = (s3, .error e) →
     rawFold d M fuel self name value s = (s3, .error e)) ∧
   (∀ (s s1 s2 s3 s4 : S) ls f v n fo e, d.getattr self "linesep" s = (s1, .ok ls) → (∀ l, ls ≠ .str l) →
-    d.getattr ls "join" s1 = (s2, .ok f) → strCodes M value = some v →
+    d.getattr ls "join" s1 = (s2, .ok f) → exactStr value = some v →
     d.call f [.tup ((splitlinesS ((twIndentAll eight v).dropWhile isSp)).map .str)] [] s2 = (s3, .ok fo) →
     name = .str n → (∀ t, fo ≠ .str t) → d.fmt fo s3 = (s4, .error e) → rawFold d M fuel self name value s = (s4, .error e))
 

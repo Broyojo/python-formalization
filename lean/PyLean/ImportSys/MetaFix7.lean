@@ -87,13 +87,17 @@ non-`str` value with a `str` linesep, both combined (5): the `lstrip` applies to
 prefix built from the value's own lines. Every raising call: a `str` linesep: the indent (6), the
 name's `format` (7), the second read (8), its `format` (9); another linesep: the indent (10), the
 `join` call (11), the name's `format` (12), the join result's `format` (13), the second read
-(14), its `format` (15). A fold that skips `.lstrip()` (or the 8-space prefix) only for a
+(14), its `format` (15). A `str` subclass is not an exact `str` (`exactStr` is `none`), so its
+own `splitlines(True)` is what runs (`textwrap.py:465` looks the method up on the value): when it
+returns lines `cs` the indent is built from `cs`, whatever the subclass's text is (16), and when
+it raises the indent raises (17). A fold that skips `.lstrip()` (or the 8-space prefix) only for a
 non-`str` value fails 2 and 5; one joining with the second read of `linesep` fails 3; one using
-the `join` result unformatted fails 4. -/
+the `join` result unformatted fails 4; one indenting a `str` subclass's text with `str.splitlines`,
+ignoring an override, fails 16 (an override returning other lines) and 17 (one raising). -/
 def FoldFullRules : Prop :=
   ∀ (d : D S O) (M : MM S O) (fuel : Nat) (self name value : V O),
-  (∀ (s : S) v, strCodes M value = some v → twIndentV d M fuel value s = (s, .ok (twIndentAll eight v))) ∧
-  (∀ (s s1 s2 s3 : S) lsv it (xs : List (V O)) (cs : List UStr), strCodes M value = none →
+  (∀ (s : S) v, exactStr value = some v → twIndentV d M fuel value s = (s, .ok (twIndentAll eight v))) ∧
+  (∀ (s s1 s2 s3 : S) lsv it (xs : List (V O)) (cs : List UStr), exactStr value = none →
     callm d value "splitlines" [.bool true] [] s = (s1, .ok lsv) → d.iter lsv s1 = (s2, .ok it) →
     NextTrace d it s2 xs s3 → xs.length < fuel → xs.map (strCodes M) = cs.map some →
     twIndentV d M fuel value s = (s3, .ok (cs.flatMap (eight ++ ·)))) ∧
@@ -108,7 +112,7 @@ def FoldFullRules : Prop :=
     fmtS d name s4 = (s5, .ok n) → fmtS d fo s5 = (s6, .ok fs) → d.getattr self "linesep" s6 = (s7, .ok ls2) →
     fmtS d ls2 s7 = (s8, .ok l2) → rawFold d M fuel self name value s = (s8, .ok (.str (n ++ u ": " ++ fs ++ l2)))) ∧
   (∀ (s s1 s2 s3 s4 s5 s6 s7 : S) l lsv it (xs : List (V O)) (cs : List UStr) n ls2 l2, d.getattr self "linesep" s = (s1, .ok (.str l)) →
-    strCodes M value = none → callm d value "splitlines" [.bool true] [] s1 = (s2, .ok lsv) →
+    exactStr value = none → callm d value "splitlines" [.bool true] [] s1 = (s2, .ok lsv) →
     d.iter lsv s2 = (s3, .ok it) → NextTrace d it s3 xs s4 → xs.length < fuel → xs.map (strCodes M) = cs.map some →
     fmtS d name s4 = (s5, .ok n) → d.getattr self "linesep" s5 = (s6, .ok ls2) → fmtS d ls2 s6 = (s7, .ok l2) →
     rawFold d M fuel self name value s =
@@ -147,10 +151,16 @@ def FoldFullRules : Prop :=
     d.getattr ls "join" s1 = (s2, .ok f) → twIndentV d M fuel value s2 = (s3, .ok ind) →
     d.call f [.tup ((splitlinesS (ind.dropWhile isSp)).map .str)] [] s3 = (s4, .ok fo) →
     fmtS d name s4 = (s5, .ok n) → fmtS d fo s5 = (s6, .ok fs) → d.getattr self "linesep" s6 = (s7, .ok ls2) →
-    fmtS d ls2 s7 = (s8, .error e) → rawFold d M fuel self name value s = (s8, .error e))
+    fmtS d ls2 s7 = (s8, .error e) → rawFold d M fuel self name value s = (s8, .error e)) ∧
+  (∀ (o : O) (t : UStr) (s s1 s2 s3 : S) lsv it (xs : List (V O)) (cs : List UStr), M.strSub o = some t →
+    callm d (.obj o) "splitlines" [.bool true] [] s = (s1, .ok lsv) → d.iter lsv s1 = (s2, .ok it) →
+    NextTrace d it s2 xs s3 → xs.length < fuel → xs.map (strCodes M) = cs.map some →
+    twIndentV d M fuel (.obj o) s = (s3, .ok (cs.flatMap (eight ++ ·)))) ∧
+  (∀ (o : O) (t : UStr) (s s1 : S) e, M.strSub o = some t →
+    callm d (.obj o) "splitlines" [.bool true] [] s = (s1, .error e) → twIndentV d M fuel (.obj o) s = (s1, .error e))
 
 theorem twIndentV_obj (d : D S O) (M : MM S O) (fuel : Nat) (value : V O) (s s1 s2 s3 : S) (lsv it : V O)
-    (xs : List (V O)) (cs : List UStr) (hv : strCodes M value = none)
+    (xs : List (V O)) (cs : List UStr) (hv : exactStr value = none)
     (h1 : callm d value "splitlines" [.bool true] [] s = (s1, .ok lsv)) (h2 : d.iter lsv s1 = (s2, .ok it))
     (h3 : NextTrace d it s2 xs s3) (hl : xs.length < fuel) (hc : xs.map (strCodes M) = cs.map some) :
     twIndentV d M fuel value s = (s3, .ok (cs.flatMap (eight ++ ·))) := by
@@ -183,7 +193,10 @@ theorem foldFullRules_proven : FoldFullRules (S := S) (O := O) := by
     fun s s1 s2 s3 s4 s5 ls f ind fo e h hl h2 h3 h4 h5 => ?_,
     fun s s1 s2 s3 s4 s5 s6 ls f ind fo n e h hl h2 h3 h4 h5 h6 => ?_,
     fun s s1 s2 s3 s4 s5 s6 s7 ls f ind fo n fs e h hl h2 h3 h4 h5 h6 h7 => ?_,
-    fun s s1 s2 s3 s4 s5 s6 s7 s8 ls f ind fo n fs ls2 e h hl h2 h3 h4 h5 h6 h7 h8 => ?_⟩
+    fun s s1 s2 s3 s4 s5 s6 s7 s8 ls f ind fo n fs ls2 e h hl h2 h3 h4 h5 h6 h7 h8 => ?_,
+    fun o t s s1 s2 s3 lsv it xs cs _ h1 h2 h3 hl hc =>
+      twIndentV_obj d M fuel (.obj o) s s1 s2 s3 lsv it xs cs rfl h1 h2 h3 hl hc,
+    fun o t s s1 e _ h1 => by simp [twIndentV, exactStr, h1]⟩
   · cases ls with
     | str l => exact absurd rfl (hl l)
     | _ => simp [rawFold, h, h2, h3, h4, h5, h6, h7, h8]
@@ -234,13 +247,13 @@ drain goes on (6), the end (`None` or `StopIteration`) gives the items so far (7
 ends on any exception fails 5; an indent that skips a non-`str` line fails 4. -/
 def TwIndentRules : Prop :=
   ∀ (d : D S O) (M : MM S O) (fuel : Nat) (value : V O),
-  (∀ (s s1 : S) e, strCodes M value = none → callm d value "splitlines" [.bool true] [] s = (s1, .error e) →
+  (∀ (s s1 : S) e, exactStr value = none → callm d value "splitlines" [.bool true] [] s = (s1, .error e) →
     twIndentV d M fuel value s = (s1, .error e)) ∧
-  (∀ (s s1 s2 : S) lsv e, strCodes M value = none → callm d value "splitlines" [.bool true] [] s = (s1, .ok lsv) →
+  (∀ (s s1 s2 : S) lsv e, exactStr value = none → callm d value "splitlines" [.bool true] [] s = (s1, .ok lsv) →
     d.iter lsv s1 = (s2, .error e) → twIndentV d M fuel value s = (s2, .error e)) ∧
-  (∀ (s s1 s2 s3 : S) lsv it e, strCodes M value = none → callm d value "splitlines" [.bool true] [] s = (s1, .ok lsv) →
+  (∀ (s s1 s2 s3 : S) lsv it e, exactStr value = none → callm d value "splitlines" [.bool true] [] s = (s1, .ok lsv) →
     d.iter lsv s1 = (s2, .ok it) → drainIt d fuel it [] s2 = (s3, .error e) → twIndentV d M fuel value s = (s3, .error e)) ∧
-  (∀ (s s1 s2 s3 : S) lsv it pre x post (cs : List UStr), strCodes M value = none →
+  (∀ (s s1 s2 s3 : S) lsv it pre x post (cs : List UStr), exactStr value = none →
     callm d value "splitlines" [.bool true] [] s = (s1, .ok lsv) → d.iter lsv s1 = (s2, .ok it) →
     NextTrace d it s2 (pre ++ x :: post) s3 → (pre ++ x :: post).length < fuel →
     pre.map (strCodes M) = cs.map some → strCodes M x = none →
@@ -835,12 +848,13 @@ theorem addAll_nodup : ∀ (names acc : List UStr), acc.Nodup → (addAll acc na
       · simp [hn]; exact List.nodup_append.mpr ⟨h, by simp, by simp; exact fun a ha he => hn (he ▸ ha)⟩
     simpa [addAll] using addAll_nodup r _ this
 
-/-- `set(map(_get_toplevel_name, it))` filled: per item, its `PackagePath` view and its name, in
-order, then the iterator's end. -/
+/-- `set(map(_get_toplevel_name, it))` filled: per item, in source order, `next()`, the
+`import inspect` (:1195), its `PackagePath` view (`.parts` and `str`, read from :1197 on) and the
+name `tlnBody` gives, then the iterator's end. -/
 def TliTrace (d : D S O) (X : MX6 S O) (imp : R S O Unit) (sfx : List UStr) (it : V O) : S → List UStr → S → Prop
   | s, [], s' => d.next it s = (s', .ok none) ∨ ∃ e : PE O, d.next it s = (s', .error e) ∧ e.isA "StopIteration" = true
-  | s, nm :: r, s' => ∃ x p s1 s2 s3, d.next it s = (s1, .ok (some x)) ∧ X.ppOf x s1 = (s2, .ok p) ∧
-      getToplevelName imp sfx p s2 = (s3, .ok nm) ∧ TliTrace d X imp sfx it s3 r s'
+  | s, nm :: r, s' => ∃ x p s1 s2 s3 s4, d.next it s = (s1, .ok (some x)) ∧ imp s1 = (s2, .ok ()) ∧
+      X.ppOf x s2 = (s3, .ok p) ∧ tlnBody (O := O) sfx p s3 = (s4, .ok nm) ∧ TliTrace d X imp sfx it s4 r s'
 
 theorem tliFill_trace (d : D S O) (X : MX6 S O) (imp : R S O Unit) (sfx : List UStr) (it : V O) :
     ∀ (names : List UStr) (n : Nat) acc (s s' : S), TliTrace d X imp sfx it s names s' → names.length < n →
@@ -850,9 +864,9 @@ theorem tliFill_trace (d : D S O) (X : MX6 S O) (imp : R S O Unit) (sfx : List U
     rcases h with h | ⟨e, h, he⟩
     · simp [tliFill, catchC, h, addAll]
     · simp [tliFill, catchC, h, he, addAll]
-  | nm :: r, n + 1, acc, s, s', ⟨x, p, s1, s2, s3, h1, h2, h3, h4⟩, hl => by
-    have ih := tliFill_trace d X imp sfx it r n (if acc.contains nm then acc else acc ++ [nm]) s3 s' h4 (by simp at hl; omega)
-    simp only [tliFill, catchC, RE.catchIf_apply, RE.bind_apply, h1, h2, h3, RE.pure_apply]
+  | nm :: r, n + 1, acc, s, s', ⟨x, p, s1, s2, s3, s4, h1, h2, h3, h3', h4⟩, hl => by
+    have ih := tliFill_trace d X imp sfx it r n (if acc.contains nm then acc else acc ++ [nm]) s4 s' h4 (by simp at hl; omega)
+    simp only [tliFill, getToplevelNameOf, catchC, RE.catchIf_apply, RE.bind_apply, h1, h2, h3, h3', RE.pure_apply]
     rw [ih]; simp [addAll]
 
 /-- `_top_level_inferred(dist)` (`__init__.py:1200-1206`), complete. End to end (1): for files
@@ -860,12 +874,20 @@ that `always_iterable` iterates and whose items read as `PackagePath`s with name
 (`TliTrace`), followed by the end, the result is the names without a `.` of the set built by
 adding each name in order (`addAll`: each name once, at its first occurrence, in the set's
 iteration order `X.setOrder`); that set holds exactly the names given (2) with no duplicate (3).
-`files` a `str` (or `bytes`, or any non-iterable): the single item's `PackagePath` reading
-raising (a `str` has no `.parts`: `AttributeError`) propagates (4, and for a `str` read by an
-`isinstance` that says so, 5); its `StopIteration` gives no name (6); `PkgErrRules` 13-15 give
-the rest of that branch. In the filling, the reading's `StopIteration` ends the filling (7) and
-`PkgErrRules` 9 gives another exception. `None` files give the empty set's names (8). A `_top_level_inferred` mapping that `AttributeError` to
-no name fails 4-5; one keeping duplicates fails 1 and 3; one dropping a name fails 1-2. -/
+`files` a `str` (or `bytes`, or any non-iterable): after `import inspect` succeeds, the single
+item's `PackagePath` reading raising (a `str` has no `.parts`: `AttributeError`) propagates (4,
+and for a `str` read by an `isinstance` that says so, 5); its `StopIteration` gives no name (6);
+`PkgErrRules` 13-15 give the rest of that branch. In the filling, the reading's `StopIteration`
+ends the filling (7) and `PkgErrRules` 10 gives another exception. `None` files give the empty
+set's names (8). The deferred `import inspect` (:1195) runs BEFORE the item is read (`_topmost`'s
+`name.parts`, :1197): its exception propagates whatever the item is, for the single item (9), a
+`str` files in particular (10: with `sys.modules['inspect'] = None`, `_top_level_inferred` of a
+distribution whose `files` is `'foo'` raises `ImportError`, not the `AttributeError` of
+`'foo'.parts`), and in the filling (11); once it succeeds, `_get_toplevel_name(x)` is the return
+expression on the item's `PackagePath` view (12). A `_top_level_inferred` mapping that
+`AttributeError` to no name fails 4-5; one keeping duplicates fails 1 and 3; one dropping a name
+fails 1-2; one reading `.parts` before `import inspect` fails 9-11 (the reading's own error would
+come out). -/
 def TliFullRules : Prop :=
   ∀ (d : D S O) (X : MX6 S O) (imp : R S O Unit) (sfx : List UStr) (fuel : Nat),
   (∀ (s s1 s2 s' : S) dist files it names, d.getattr dist "files" s = (s1, .ok files) →
@@ -874,32 +896,51 @@ def TliFullRules : Prop :=
     topLevelInferred d X imp sfx dist fuel s = (s', .ok ((X.setOrder (addAll [] names)).filter (fun n => !n.contains 46)))) ∧
   (∀ (names : List UStr) x, x ∈ addAll [] names ↔ x ∈ names) ∧
   (∀ (names : List UStr), (addAll [] names).Nodup) ∧
+  (∀ (s s1 s2 s3 s4 : S) dist files v e, d.getattr dist "files" s = (s1, .ok files) →
+    alwaysIterable d X.isinst files (.tup [.cls "str", .cls "bytes"]) s1 = (s2, .ok (.single v)) →
+    imp s2 = (s3, .ok ()) → X.ppOf v s3 = (s4, .error e) → e.isA "StopIteration" = false →
+    topLevelInferred d X imp sfx dist fuel s = (s4, .error e)) ∧
+  (∀ (s s1 s2 s3 s4 : S) dist t e, d.getattr dist "files" s = (s1, .ok (.str t)) →
+    X.isinst (.str t) (.tup [.cls "str", .cls "bytes"]) s1 = (s2, .ok true) → imp s2 = (s3, .ok ()) →
+    X.ppOf (.str t) s3 = (s4, .error e) → e.isA "StopIteration" = false → topLevelInferred d X imp sfx dist fuel s = (s4, .error e)) ∧
+  (∀ (s s1 s2 s3 s4 : S) dist files v e, d.getattr dist "files" s = (s1, .ok files) →
+    alwaysIterable d X.isinst files (.tup [.cls "str", .cls "bytes"]) s1 = (s2, .ok (.single v)) →
+    imp s2 = (s3, .ok ()) → X.ppOf v s3 = (s4, .error e) → e.isA "StopIteration" = true →
+    topLevelInferred d X imp sfx dist fuel s = (s4, .ok ((X.setOrder []).filter (fun n => !n.contains 46)))) ∧
+  (∀ (s s1 s2 s3 : S) it n acc x e, d.next it s = (s1, .ok (some x)) → imp s1 = (s2, .ok ()) →
+    X.ppOf x s2 = (s3, .error e) → e.isA "StopIteration" = true → tliFill d X imp sfx it (n + 1) acc s = (s3, .ok acc)) ∧
+  (∀ (s s1 : S) dist, d.getattr dist "files" s = (s1, .ok .none) →
+    topLevelInferred d X imp sfx dist fuel s = (s1, .ok ((X.setOrder []).filter (fun n => !n.contains 46)))) ∧
   (∀ (s s1 s2 s3 : S) dist files v e, d.getattr dist "files" s = (s1, .ok files) →
     alwaysIterable d X.isinst files (.tup [.cls "str", .cls "bytes"]) s1 = (s2, .ok (.single v)) →
-    X.ppOf v s2 = (s3, .error e) → e.isA "StopIteration" = false → topLevelInferred d X imp sfx dist fuel s = (s3, .error e)) ∧
+    imp s2 = (s3, .error e) → e.isA "StopIteration" = false → topLevelInferred d X imp sfx dist fuel s = (s3, .error e)) ∧
   (∀ (s s1 s2 s3 : S) dist t e, d.getattr dist "files" s = (s1, .ok (.str t)) →
     X.isinst (.str t) (.tup [.cls "str", .cls "bytes"]) s1 = (s2, .ok true) →
-    X.ppOf (.str t) s2 = (s3, .error e) → e.isA "StopIteration" = false → topLevelInferred d X imp sfx dist fuel s = (s3, .error e)) ∧
-  (∀ (s s1 s2 s3 : S) dist files v e, d.getattr dist "files" s = (s1, .ok files) →
-    alwaysIterable d X.isinst files (.tup [.cls "str", .cls "bytes"]) s1 = (s2, .ok (.single v)) →
-    X.ppOf v s2 = (s3, .error e) → e.isA "StopIteration" = true →
-    topLevelInferred d X imp sfx dist fuel s = (s3, .ok ((X.setOrder []).filter (fun n => !n.contains 46)))) ∧
-  (∀ (s s1 s2 : S) it n acc x e, d.next it s = (s1, .ok (some x)) → X.ppOf x s1 = (s2, .error e) →
-    e.isA "StopIteration" = true → tliFill d X imp sfx it (n + 1) acc s = (s2, .ok acc)) ∧
-  (∀ (s s1 : S) dist, d.getattr dist "files" s = (s1, .ok .none) →
-    topLevelInferred d X imp sfx dist fuel s = (s1, .ok ((X.setOrder []).filter (fun n => !n.contains 46))))
+    imp s2 = (s3, .error e) → e.isA "StopIteration" = false → topLevelInferred d X imp sfx dist fuel s = (s3, .error e)) ∧
+  (∀ (s s1 s2 : S) it n acc x e, d.next it s = (s1, .ok (some x)) → imp s1 = (s2, .error e) →
+    e.isA "StopIteration" = false → tliFill d X imp sfx it (n + 1) acc s = (s2, .error e)) ∧
+  (∀ (s s1 s2 : S) x p, imp s = (s1, .ok ()) → X.ppOf x s1 = (s2, .ok p) →
+    getToplevelNameOf X imp sfx x s = tlnBody sfx p s2)
 
 theorem tliFullRules_proven : TliFullRules (S := S) (O := O) := by
   intro d X imp sfx fuel
   refine ⟨fun s s1 s2 s' dist files it names h h2 ht hl => ?_,
     fun names x => by simp [addAll_mem],
     fun names => addAll_nodup names [] List.nodup_nil,
-    fun s s1 s2 s3 dist files v e h h2 h3 he => by simp [topLevelInferred, catchC, h, h2, h3, he],
+    fun s s1 s2 s3 s4 dist files v e h h2 h3 h4 he => by
+      simp [topLevelInferred, getToplevelNameOf, catchC, h, h2, h3, h4, he],
+    fun s s1 s2 s3 s4 dist t e h h2 h3 h4 he => by
+      simp [topLevelInferred, getToplevelNameOf, alwaysIterable, catchC, h, h2, h3, h4, he],
+    fun s s1 s2 s3 s4 dist files v e h h2 h3 h4 he => by
+      simp [topLevelInferred, getToplevelNameOf, catchC, h, h2, h3, h4, he],
+    fun s s1 s2 s3 it n acc x e h h2 h3 he => by simp [tliFill, getToplevelNameOf, catchC, h, h2, h3, he],
+    fun s s1 dist h => by simp [topLevelInferred, alwaysIterable, h],
+    fun s s1 s2 s3 dist files v e h h2 h3 he => by
+      simp [topLevelInferred, getToplevelNameOf, catchC, h, h2, h3, he],
     fun s s1 s2 s3 dist t e h h2 h3 he => by
-      simp [topLevelInferred, alwaysIterable, catchC, h, h2, h3, he],
-    fun s s1 s2 s3 dist files v e h h2 h3 he => by simp [topLevelInferred, catchC, h, h2, h3, he],
-    fun s s1 s2 it n acc x e h h2 he => by simp [tliFill, catchC, h, h2, he],
-    fun s s1 dist h => by simp [topLevelInferred, alwaysIterable, h]⟩
+      simp [topLevelInferred, getToplevelNameOf, alwaysIterable, catchC, h, h2, h3, he],
+    fun s s1 s2 it n acc x e h h2 he => by simp [tliFill, getToplevelNameOf, catchC, h, h2, he],
+    fun s s1 s2 x p h h2 => by simp [getToplevelNameOf, h, h2]⟩
   have := tliFill_trace d X imp sfx it names fuel [] s2 s' ht hl
   simp [topLevelInferred, h, h2, this]
 

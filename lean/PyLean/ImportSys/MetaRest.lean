@@ -192,11 +192,10 @@ suffixes `importlib.machinery.all_suffixes()` (`sfx`, platform-dependent) sorted
 the first that `fname` ends with gives `fname[:-len(suffix)]` (possibly `''`), else `None`. -/
 def getModulename (sfx : List UStr) (path : UStr) : Option UStr := getModulenameL (basename path) (sortSfx sfx)
 
-/-- `_get_toplevel_name(name)`, `__init__.py:1176-1197`: the deferred `import inspect` (`imp`; its
-exception propagates), then `_topmost(name) or inspect.getmodulename(name) or str(name)`: each
-operand's truth (`None` and `''` false) decides, the last returned as it is. -/
-def getToplevelName (imp : R S O Unit) (sfx : List UStr) (p : PPath) : R S O UStr := do
-  imp
+/-- `_get_toplevel_name`'s return expression, `__init__.py:1197`: `_topmost(name) or
+inspect.getmodulename(name) or str(name)`: each operand's truth (`None` and `''` false) decides,
+the last returned as it is. -/
+def tlnBody (sfx : List UStr) (p : PPath) : R S O UStr := do
   let t ← topmost p
   match t with
   | some top => if top ≠ [] then pure top else pure (match getModulename sfx p.str with
@@ -205,6 +204,12 @@ def getToplevelName (imp : R S O Unit) (sfx : List UStr) (p : PPath) : R S O USt
   | none => pure (match getModulename sfx p.str with
       | some n => if n ≠ [] then n else p.str
       | none => p.str)
+
+/-- `_get_toplevel_name(name)`, `__init__.py:1176-1197`: the deferred `import inspect` (:1195,
+`imp`; its exception propagates), then the return expression (`tlnBody`). -/
+def getToplevelName (imp : R S O Unit) (sfx : List UStr) (p : PPath) : R S O UStr := do
+  imp
+  tlnBody sfx p
 
 /-- `importlib.machinery.all_suffixes()` on the 3.15.2 build the difftest runs (Linux x86-64). -/
 def linuxSfx : List UStr :=
@@ -241,11 +246,11 @@ def TopNameRules : Prop :=
     getModulename linuxSfx (u "foo.pyc") = some (u "foo"))
 
 theorem topNameRules_proven : TopNameRules (S := S) (O := O) := by
-  refine ⟨fun imp sfx p s s1 e h => by simp [getToplevelName, h],
-    fun imp sfx str s s1 h => by simp [getToplevelName, topmost, h],
-    fun imp sfx top r rs str s s1 h ht => by simp [getToplevelName, topmost, h, ht],
-    fun imp sfx x str n s s1 h hg hn => by simp [getToplevelName, topmost, h, hg, hn],
+  refine ⟨fun imp sfx p s s1 e h => by simp [getToplevelName, tlnBody, h],
+    fun imp sfx str s s1 h => by simp [getToplevelName, tlnBody, topmost, h],
+    fun imp sfx top r rs str s s1 h ht => by simp [getToplevelName, tlnBody, topmost, h, ht],
+    fun imp sfx x str n s s1 h hg hn => by simp [getToplevelName, tlnBody, topmost, h, hg, hn],
     fun imp sfx x str s s1 h hg => ?_, by decide, by decide⟩
-  rcases hg with hg | hg <;> simp [getToplevelName, topmost, h, hg]
+  rcases hg with hg | hg <;> simp [getToplevelName, tlnBody, topmost, h, hg]
 
 end PyLean.ImportSys.Meta

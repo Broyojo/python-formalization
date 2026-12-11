@@ -332,8 +332,18 @@ def entryPoints (d : D S O) (X : MX6 S O) (params : List (String × V O)) (fuel 
 
 /-! ### `_top_level_inferred`, `packages_distributions` -/
 
-/-- `set(map(_get_toplevel_name, ai))` filled: each item's name (`getToplevelName` of its
-`PackagePath` view), added unless present; a `StopIteration` from the iterator or from the
+/-- `_get_toplevel_name(x)` (`__init__.py:1176-1197`) on an item of `dist.files`, in source order:
+the deferred `import inspect` first (:1195; its exception, e.g. the `ImportError` of
+`sys.modules['inspect'] = None`, propagates before the item is touched), then the item read as a
+`PackagePath` (`X.ppOf`: its `.parts`, which `_topmost` reads first at :1197, and its `str`; a
+`str` item has no `.parts`, an `AttributeError`), then the return expression (`tlnBody`). -/
+def getToplevelNameOf (X : MX6 S O) (imp : R S O Unit) (sfx : List UStr) (x : V O) : R S O UStr := do
+  imp
+  let p ← X.ppOf x
+  tlnBody sfx p
+
+/-- `set(map(_get_toplevel_name, ai))` filled: each item's name (`getToplevelNameOf`: the import,
+then its `PackagePath` view), added unless present; a `StopIteration` from the iterator or from the
 mapped call ends the filling (`PyIter_Next`). -/
 def tliFill (d : D S O) (X : MX6 S O) (imp : R S O Unit) (sfx : List UStr) (it : V O) :
     Nat → List UStr → R S O (List UStr)
@@ -343,8 +353,7 @@ def tliFill (d : D S O) (X : MX6 S O) (imp : R S O Unit) (sfx : List UStr) (it :
       match ← d.next it with
       | none => pure none
       | some x => do
-        let p ← X.ppOf x
-        let nm ← getToplevelName imp sfx p
+        let nm ← getToplevelNameOf X imp sfx x
         pure (some nm)) (fun _ => pure none)
     match r with
     | none => pure acc
@@ -360,7 +369,7 @@ def topLevelInferred (d : D S O) (X : MX6 S O) (imp : R S O Unit) (sfx : List US
   let names ← match ai with
     | .empty => pure []
     | .single v => do
-      let p ← catchC "StopIteration" (do let p ← X.ppOf v; let nm ← getToplevelName imp sfx p; pure (some nm))
+      let p ← catchC "StopIteration" (do let nm ← getToplevelNameOf X imp sfx v; pure (some nm))
         (fun _ => pure none)
       pure p.toList
     | .of it => tliFill d X imp sfx it fuel []

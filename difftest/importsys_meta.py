@@ -1,4 +1,6 @@
 """Difftest for importlib.metadata's text bodies (md2_foldx: RawPolicy.fold's f-string order;
+md2_foldsub: RawPolicy.fold of a str subclass value, its own splitlines override called or not;
+md2_tli: _top_level_inferred, import inspect blocked or not, before .parts is read;
 md2_iter: list(Message(orig)), Message.__iter__ over the repaired headers) (lean/PyLean/ImportSys/Meta*.lean): the
 entry-point pattern and extras, Sectioned.read/section_pairs, Pair.parse, Prepared.normalize and
 legacy_normalize, _name_from_stem, FileHash, requires.txt conversion, EntryPoints._from_text,
@@ -88,7 +90,8 @@ SEGS = ["foo", "a", ".py", "x.pyc", "b.abi3.so", "c.so", "__init__.py", ".", "..
 FNS = ["md_top", "md_ep", "md_ep", "md_norm", "md_stem", "md_fh", "md_pair", "md_sp", "md_read", "md_reqs",
        "md_eps", "md_split", "md_kw", "md_lookup", "md_qm", "mds", "mds", "mds", "mds", "mds",
        "md2_fold", "md2_fold", "md2_repair", "md2_repair", "md2_split", "md2_split", "md2_split",
-       "md2_lower", "md2_pdnorm", "md2_pdnorm", "md2_foldx", "md2_foldx", "md2_iter", "md2_iter"]
+       "md2_lower", "md2_pdnorm", "md2_pdnorm", "md2_foldx", "md2_foldx", "md2_iter", "md2_iter",
+       "md2_foldsub", "md2_foldsub", "md2_tli", "md2_tli"]
 
 # --- md2: RawPolicy.fold, Message(orig), FoldedCase.split/lower, PathDistribution._normalized_name
 MD2_TXT = list("ab \t\n\r") + ["        ", "\n        ", "\n    ", "\x0b", "\x1c", "\x85", "\u2028",
@@ -112,6 +115,30 @@ def gen_md2(rng, c, fn):
         c["bad2"] = rng.random() < 0.5
         c["name"] = rng.choice([rng.choice(WORDS), {"o": 2}, {"o": 3}])
         c["t"] = md2_text(rng, rng.randrange(0, 8))
+    elif fn == "md2_foldsub":
+        c["ls"] = rng.choice(["\n", "\r\n", "", "X\n"])
+        c["name"] = rng.choice(WORDS)
+        c["t"] = md2_text(rng, rng.randrange(0, 8))
+        c["mode"] = rng.choice(["plain", "super", "ov", "ov", "raise", "bad"])
+        c["ov"] = [md2_text(rng, rng.randrange(0, 4)) for _ in range(rng.randrange(0, 4))]
+    elif fn == "md2_tli":
+        c["block"] = rng.random() < 0.5
+        c["sfx"] = importlib.machinery.all_suffixes()
+        pps = []
+        for _ in range(rng.randrange(0, 5)):
+            t = rng.choice(["", "", "/", "./"]) + "/".join(rng.choice(SEGS) for _ in range(rng.randrange(0, 4)))
+            p = PackagePath(t)
+            pps.append([t, list(p.parts), str(p)])
+        c["pps"] = pps
+        k = rng.randrange(5)
+        if k == 0:
+            c["files"] = None
+        elif k == 1:
+            c["files"] = rng.choice(WORDS + [""])
+        else:
+            c["files"] = [rng.choice(WORDS) if (rng.random() < 0.15 or not pps) else {"o": rng.randrange(len(pps))}
+                          for _ in range(rng.randrange(0, 6))]
+        c["t"] = ""
     elif fn in ("md2_repair", "md2_iter"):
         hs = []
         for _ in range(rng.randrange(0, 5)):
@@ -194,6 +221,46 @@ def run_md2_raw(c):
             if isinstance(nm, dict):
                 nm = Nm(nm["o"] == 2)
             return {"ok": P().fold(nm, t)}
+        if fn == "md2_foldsub":
+            mode, ov = c["mode"], c["ov"]
+            if mode == "plain":
+                class Sub(str):
+                    pass
+            else:
+                class Sub(str):
+                    def splitlines(self, keepends=False):
+                        if keepends is not True:
+                            return ["WRONG"]
+                        if mode == "raise":
+                            raise ValueError("sl")
+                        if mode == "super":
+                            return super().splitlines(keepends)
+                        if mode == "bad":
+                            return list(ov) + [5]
+                        return list(ov)
+            return {"ok": RawPolicy().clone(linesep=c["ls"]).fold(c["name"], Sub(t))}
+        if fn == "md2_tli":
+            from importlib.metadata import _top_level_inferred
+            f = c["files"]
+            if isinstance(f, list):
+                f = [PackagePath(c["pps"][x["o"]][0]) if isinstance(x, dict) else x for x in f]
+
+            class Dd:
+                pass
+            dd = Dd()
+            dd.files = f
+            missing = object()
+            saved = sys.modules.get("inspect", missing)
+            if c["block"]:
+                sys.modules["inspect"] = None
+            try:
+                return {"ok": sorted(_top_level_inferred(dd))}
+            finally:
+                if c["block"]:
+                    if saved is missing:
+                        del sys.modules["inspect"]
+                    else:
+                        sys.modules["inspect"] = saved
         if fn == "md2_iter":
             orig = email.message.Message()
             orig._headers = [tuple(h) for h in c["hs"]]
