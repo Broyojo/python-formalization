@@ -56,13 +56,13 @@ def downFrom (a : Int) : List Int := ((List.range (a - 1).toNat).map (fun i : Na
 
 /-! ## `_ilog` -/
 
-/-- The loop condition of `_ilog`, _pydecimal.py:5837-5838:
+/-- The loop condition of `_ilog`, _pydecimal.py:5840-5841:
 `R <= L and abs(y) << L-R >= M or R > L and abs(y) >> R-L >= M`. -/
 def ilogCond (M L y R : Int) : Bool :=
   (decide (R ≤ L) && decide ((y.natAbs : Int) * 2 ^ (L - R).toNat ≥ M)) ||
   (decide (R > L) && decide ((y.natAbs : Int) / 2 ^ (R - L).toNat ≥ M))
 
-/-- The argument reduction of `_ilog`, _pydecimal.py:5837-5841 (`R` starts at 0). -/
+/-- The argument reduction of `_ilog`, _pydecimal.py:5837-5844 (`R` starts at 0). -/
 def ilogLoop (M L : Int) : Nat → Int → Int → Py (Int × Int)
   | 0, _, _ => .error .modelFuel
   | k + 1, y, R =>
@@ -77,13 +77,13 @@ def ilogLoop (M L : Int) : Nat → Int → Int → Py (Int × Int)
 /-- Fuel for `ilogLoop`, proved enough for every `x > 0`, `M > 0` (`ilogLoop_ok`). -/
 def ilogFuel (x M L : Int) : Nat := (L + 1).toNat + 2 ^ (L + 2).toNat * (x - M).natAbs + 2
 
-/-- One Taylor term, `w = _div_nearest(M, k) - _div_nearest(yshift*w, M)`, _pydecimal.py:5849. -/
+/-- One Taylor term, `w = _div_nearest(M, k) - _div_nearest(yshift*w, M)`, _pydecimal.py:5851. -/
 def taylorStep (M yshift w k : Int) : Py Int := do
   let a ← pyDivNearest M k
   let b ← pyDivNearest (yshift * w) M
   return a - b
 
-/-- The Taylor part of `_ilog`, _pydecimal.py:5843-5850. -/
+/-- The Taylor part of `_ilog`, _pydecimal.py:5846-5853. -/
 def ilogTaylor (M L y R : Int) : Py Int := do
   let T ← taylorT M L
   let yshift ← pyRshiftNearest y R
@@ -152,12 +152,12 @@ def getdigits (p : Int) : MS Int := do
 
 /-! ## `_dlog10`, `_dlog` -/
 
-/-- `f = e+l - (e+l >= 1)` with `l = len(str(c))`, _pydecimal.py:5867-5868 and :5900-5901. -/
+/-- `f = e+l - (e+l >= 1)` with `l = len(str(c))`, _pydecimal.py:5868-5869 and :5901-5902. -/
 def dlogF (c e : Int) : Py Int := do
   let l ← lenStr c
   return e + l - (if e + l ≥ 1 then 1 else 0)
 
-/-- `c *= 10**k` or `c = _div_nearest(c, 10**-k)`, _pydecimal.py:5873-5876 and :5906-5909. -/
+/-- `c *= 10**k` or `c = _div_nearest(c, 10**-k)`, _pydecimal.py:5873-5877 and :5906-5910. -/
 def dlogScale (c k : Int) : Py Int :=
   if k ≥ 0 then .ok (c * 10 ^ k.toNat) else pyDivNearest c (10 ^ (-k).toNat)
 
@@ -177,14 +177,18 @@ def pyDlog10 (c e p0 : Int) : MS Int := do
       pure (0, ltp)
   liftMS (pyDivNearest (logTenpower + logD) 100)
 
+/-- `log_d` of `_dlog`, _pydecimal.py:5904-5915: `_ilog` on the rescaled `c` for `p > 0`, else 0. -/
+def dlogD (c e p f : Int) : Py Int :=
+  if p > 0 then do
+    let c' ← dlogScale c (e + p - f)
+    pyIlog c' (10 ^ p.toNat)
+  else pure 0
+
 /-- `_dlog(c, e, p)`, _pydecimal.py:5889-5931. -/
 def pyDlog (c e p0 : Int) : MS Int := do
   let p := p0 + 2
   let f ← liftMS (dlogF c e)
-  let logD ← if p > 0 then do
-      let c' ← liftMS (dlogScale c (e + p - f))
-      liftMS (pyIlog c' (10 ^ p.toNat))
-    else pure 0
+  let logD ← liftMS (dlogD c e p f)
   let fLogTen ← if f ≠ 0 then do
       let extra := (← liftMS (lenStr (f.natAbs : Int))) - 1
       if p + extra ≥ 0 then do

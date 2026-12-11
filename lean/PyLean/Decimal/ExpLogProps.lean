@@ -333,7 +333,7 @@ theorem downFrom_pos (T : Int) : ∀ k ∈ downFrom T, 0 < k := by
 /-! ## `_ilog` -/
 
 /-- `_ilog(x, M, L)` for every triple of ints. It never runs out of model fuel: for `x > 0`,
-`M > 0` and any `L` the argument reduction (:5835-5841) stops (`ilogFuel` is enough) with a pair
+`M > 0` and any `L` the argument reduction (:5837-5844) stops (`ilogFuel` is enough) with a pair
 `(y, R)`, `R >= 0`, that fails the loop condition, has the sign of `x - M` (zero for `x = M`) and,
 when negative, `2*|y| < (2M-1)*2**R`, and the result is the Taylor part on it. Unguarded inputs:
 `M <= 0` raises `_sqrt_nearest`'s ValueError in the first pass, as does `x <= 0` for `L >= 0`
