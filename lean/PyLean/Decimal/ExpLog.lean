@@ -77,15 +77,18 @@ def ilogLoop (M L : Int) : Nat → Int → Int → Py (Int × Int)
 /-- Fuel for `ilogLoop`, proved enough for every `x > 0`, `M > 0` (`ilogLoop_ok`). -/
 def ilogFuel (x M L : Int) : Nat := (L + 1).toNat + 2 ^ (L + 2).toNat * (x - M).natAbs + 2
 
+/-- One Taylor term, `w = _div_nearest(M, k) - _div_nearest(yshift*w, M)`, _pydecimal.py:5849. -/
+def taylorStep (M yshift w k : Int) : Py Int := do
+  let a ← pyDivNearest M k
+  let b ← pyDivNearest (yshift * w) M
+  return a - b
+
 /-- The Taylor part of `_ilog`, _pydecimal.py:5843-5850. -/
 def ilogTaylor (M L y R : Int) : Py Int := do
   let T ← taylorT M L
   let yshift ← pyRshiftNearest y R
   let w ← pyDivNearest M T
-  let w ← (downFrom T).foldlM (fun w k => do
-    let a ← pyDivNearest M k
-    let b ← pyDivNearest (yshift * w) M
-    return a - b) w
+  let w ← (downFrom T).foldlM (taylorStep M yshift) w
   pyDivNearest (w * y) M
 
 /-- `_ilog(x, M, L)`, _pydecimal.py:5807-5853. -/
@@ -110,10 +113,8 @@ def log10Init : List Char := "23025850929940456840179914546843642076011014886".t
 an optional sign, then at least one digit, else `ValueError('invalid literal ...')`; more than
 4300 digits raise the int/str limit. -/
 def pyIntOfStr (s : List Char) : Py Int :=
-  let (neg, ds) : Bool × List Char := match s with
-    | '-' :: r => (true, r)
-    | '+' :: r => (false, r)
-    | r => (false, r)
+  let neg := decide (s.head? = some '-')
+  let ds := if s.head? = some '-' ∨ s.head? = some '+' then s.tail else s
   if ds ≠ [] ∧ ds.all Char.isDigit then do
     intLimit ds.length
     return if neg then -(digitsValue ds : Int) else digitsValue ds
