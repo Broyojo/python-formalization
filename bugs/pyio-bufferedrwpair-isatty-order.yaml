@@ -51,8 +51,8 @@ promised_by: |
   Twin agreement between Modules/_io/bufferedio.c and Lib/_pyio.py.
 cause: |
   Modules/_io/bufferedio.c:2444-2452 (writer first, `if (ret != Py_False) return ret;`) against
-  Lib/_pyio.py:1407-1408 (`return self.reader.isatty() or self.writer.isatty()`).
-  close: bufferedio.c:2421-2438 returns reader.close()'s result; _pyio.py:1401-1405 returns None.
+  Lib/_pyio.py:1408-1409 (`return self.reader.isatty() or self.writer.isatty()`).
+  close: bufferedio.c:2421-2438 returns reader.close()'s result; _pyio.py:1402-1406 returns None.
 possible_fix: |
   Make one follow the other, e.g. C: call the reader first and use PyObject_IsTrue, returning the
   writer's result otherwise; and return None from close().
