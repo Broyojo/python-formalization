@@ -94,7 +94,7 @@ theorem modLookup_eq (pr : Nat → Bool) (module : List Nat) (s : US) :
 
 /-- **`find_class`** (`Lib/pickle.py:1709-1726`) with **`_getattribute`** (:331-334): the
 audit hooks run first (their exception propagates); `self.proto` is read after them: below
-3 with `fix_imports`, `NAME_MAPPING[(module, name)]` renames both, else
+3 with `self.fix_imports` (also state, read then, never before the hooks), `NAME_MAPPING[(module, name)]` renames both, else
 `IMPORT_MAPPING[module]` the module; `__import__(module, level=0)` (its exception
 propagates); `self.proto` is read again: at 4 or more with a `.` in the name,
 `sys.modules[module]` (`KeyError(repr(module))`) and `getattr` along `name.split('.')`
@@ -103,11 +103,11 @@ inside `try`, where an `AttributeError` (any subclass, by `isAttr`) becomes
 propagates; otherwise `getattr(sys.modules[module], name)` with its outcome unchanged. The
 split is exact: its parts joined by `.` give the name and contain no `.`. -/
 def FindClassSpec : Prop :=
-  (∀ (E : FEnv) (fix : Bool) (module name : List Nat) (s : US), uFindClass E fix module name s =
+  (∀ (E : FEnv) (module name : List Nat) (s : US), uFindClass E module name s =
     match E.audit module name s with
     | .error e s1 => .error e s1
     | .ok _ s1 =>
-      let mn := if s1.proto < 3 ∧ fix then compatMap E module name else (module, name)
+      let mn := if s1.proto < 3 ∧ s1.fix then compatMap E module name else (module, name)
       match E.imp mn.1 s1 with
       | .error e s2 => .error e s2
       | .ok _ s2 =>
@@ -140,7 +140,7 @@ def FindClassSpec : Prop :=
 
 theorem findClassSpec_proven : FindClassSpec := by
   refine ⟨?_, fun _ _ _ => rfl, splitDot_spec, fun _ _ _ => rfl, getPath_cons⟩
-  intro E fix module name s
+  intro E module name s
   unfold uFindClass
   rw [run_bind]
   rcases E.audit module name s with ⟨_, s1⟩ | ⟨e, s1⟩
@@ -152,7 +152,7 @@ theorem findClassSpec_proven : FindClassSpec := by
     · simp only
       rw [run_bind, run_get]
       simp only
-      by_cases hp : s2.proto ≥ 4 ∧ 46 ∈ (if s1.proto < 3 ∧ fix then compatMap E module name else (module, name)).2
+      by_cases hp : s2.proto ≥ 4 ∧ 46 ∈ (if s1.proto < 3 ∧ s1.fix then compatMap E module name else (module, name)).2
       · rw [if_pos hp, if_pos hp, run_tryCatch, run_bind, modLookup_eq]
         cases hm : modRes E.pr _ s2 with
         | ok m s3 =>

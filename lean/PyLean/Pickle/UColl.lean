@@ -22,13 +22,33 @@ structure CEnv where
   isAttr : PyExc → Bool
   /-- `f(*args)`. -/
   call : UV → List UV → UM UV
-  /-- `isinstance(obj, set)`. -/
-  isSet : UV → Bool
+  /-- `PyObject_TypeCheck(obj, &PySet_Type)`: `type(obj)` is `set` or a subclass (a read of
+  the type's MRO, no user code). -/
+  tySet : UV → Bool
+  /-- `icls != Py_TYPE(inst) && PyType_Check(icls) && PyType_IsSubtype(icls, &PySet_Type)`
+  for the object and the value its `__class__` lookup returned (no user code). -/
+  clsSub : UV → UV → Bool
 
 def nameExtend : List Nat := "extend".toList.map Char.toNat
 def nameAppend : List Nat := "append".toList.map Char.toNat
 def nameUpdate : List Nat := "update".toList.map Char.toNat
 def nameAdd : List Nat := "add".toList.map Char.toNat
+def nameClass : List Nat := "__class__".toList.map Char.toNat
+
+/-- `isinstance(o, set)`: `PyObject_IsInstance` (`Objects/abstract.c:2639-2647`): the exact
+type, else `object_isinstance` (:2603-2623) since `set`'s type is exactly `type`:
+`PyObject_TypeCheck`, and only when that fails `PyObject_GetOptionalAttr(inst,
+'__class__')`, which runs user code (a `__class__` property, `__getattribute__`): an
+`AttributeError` (any subclass) means `False`, any other exception propagates, a value
+counts when it is a type other than `type(inst)` that is a subtype of `set`. -/
+def uIsInstanceSet (C : CEnv) (o : UV) : UM Bool :=
+  if C.tySet o then pure true
+  else do
+    let icls ← tryCatch (do let c ← C.ga o nameClass; pure (some c))
+      (fun e => if C.isAttr e then pure none else throw e)
+    match icls with
+    | none => pure false
+    | some c => pure (C.clsSub o c)
 
 /-- `for item in L: f(item)` over the list with id `a` from index `i`: each step re-reads
 the list (`listiter_next`). -/
@@ -59,7 +79,7 @@ def uLoadAppends (C : CEnv) (fuel : Nat) : UM Unit := do
 def uLoadAdditems (C : CEnv) (fuel : Nat) : UM Unit := do
   let a ← uPopMark
   let setObj ← topOf (← get).sid
-  if C.isSet setObj then
+  if ← uIsInstanceSet C setObj then
     let upd ← C.ga setObj nameUpdate
     let _ ← C.call upd [.list a]
     pure ()
@@ -202,12 +222,41 @@ theorem loadAppendsSpec_proven : LoadAppendsSpec := by
           rcases C.ga listObj nameAppend s2 with ⟨app, s3⟩ | ⟨e', s3⟩ <;> rfl
         · rw [if_neg ha, if_neg ha]; rfl
 
+/-- `isinstance(o, set)` (`uIsInstanceSet`): `True` with the state unchanged when `type(o)`
+is `set` or a subclass; else the `__class__` lookup runs: its `AttributeError` means `False`
+(in the state the lookup left), another exception propagates, a value `c` gives
+`clsSub o c`. -/
+def IsInstanceSetSpec : Prop :=
+  ∀ (C : CEnv) (o : UV) (s : US), uIsInstanceSet C o s =
+    if C.tySet o then .ok true s
+    else match C.ga o nameClass s with
+      | .ok c s1 => .ok (C.clsSub o c) s1
+      | .error e s1 => if C.isAttr e then .ok false s1 else .error e s1
+
+theorem isInstanceSetSpec_proven : IsInstanceSetSpec := by
+  intro C o s
+  unfold uIsInstanceSet
+  cases ht : C.tySet o with
+  | true => rfl
+  | false =>
+    simp only [Bool.false_eq_true, if_false]
+    rw [run_bind, run_tryCatch, run_bind]
+    rcases C.ga o nameClass s with ⟨c, s1⟩ | ⟨e, s1⟩
+    · rfl
+    · simp only
+      cases C.isAttr e <;> rfl
+
 /-- **`load_additems`** (`Lib/pickle.py:1843-1851`), for every attribute lookup and call
-(any action), `isinstance(set_obj, set)` and state: `self.pop_mark()`, `self.stack[-1]`
-(`IndexError`s); a set gets `set_obj.update(items)` (lookup and call, exceptions
-propagate, answer dropped) with the popped list object; anything else `set_obj.add`
-(an `AttributeError` propagates) and `add(item)` for each item, the list read afresh. -/
+(any action) and state: `self.pop_mark()`, `self.stack[-1]` (`IndexError`s); then
+`isinstance(set_obj, set)`: a `set` (or subclass) instance goes on without user code, any
+other object has its `__class__` looked up (user code: it may raise, which propagates unless
+it is an `AttributeError`, and it may re-enter), and counts as a set when that answer is a
+set subclass other than its type; a set gets `set_obj.update(items)` (lookup and call,
+exceptions propagate, answer dropped) with the popped list object; anything else
+`set_obj.add` (an `AttributeError` propagates) and `add(item)` for each item, the list read
+afresh. -/
 def LoadAdditemsSpec : Prop :=
+  IsInstanceSetSpec ∧
   ∀ (C : CEnv) (fuel : Nat) (s : US), uLoadAdditems C fuel s =
     match s.metastack with
     | [] => .error (.indexError "pop from empty list") s
@@ -216,19 +265,22 @@ def LoadAdditemsSpec : Prop :=
       match s1.list mk with
       | [] => .error (.indexError "list index out of range") s1
       | setObj :: _ =>
-        if C.isSet setObj then
-          match C.ga setObj nameUpdate s1 with
+        match uIsInstanceSet C setObj s1 with
+        | .error e s1' => .error e s1'
+        | .ok true s1' =>
+          match C.ga setObj nameUpdate s1' with
           | .error e s2 => .error e s2
           | .ok upd s2 =>
             match C.call upd [.list s.sid] s2 with
             | .error e s3 => .error e s3
             | .ok _ s3 => .ok () s3
-        else
-          match C.ga setObj nameAdd s1 with
+        | .ok false s1' =>
+          match C.ga setObj nameAdd s1' with
           | .error e s2 => .error e s2
           | .ok add s2 => iterCall C add s.sid fuel 0 s2
 
 theorem loadAdditemsSpec_proven : LoadAdditemsSpec := by
+  refine ⟨isInstanceSetSpec_proven, ?_⟩
   intro C fuel s
   unfold uLoadAdditems
   rw [run_bind, uPopMark_eq]
@@ -243,15 +295,22 @@ theorem loadAdditemsSpec_proven : LoadAdditemsSpec := by
     | nil => rfl
     | cons setObj rest =>
       simp only
-      by_cases hs : C.isSet setObj = true
-      · rw [if_pos hs, if_pos hs, run_bind]
-        rcases C.ga setObj nameUpdate _ with ⟨upd, s2⟩ | ⟨e, s2⟩
-        · simp only
+      rw [run_bind]
+      rcases uIsInstanceSet C setObj { s with sid := mk, aid := mk, metastack := r } with ⟨b, s1⟩ | ⟨e, s1⟩
+      · cases b with
+        | true =>
+          simp only [if_true]
           rw [run_bind]
-          rcases C.call upd [.list s.sid] s2 with ⟨_, s3⟩ | ⟨e, s3⟩ <;> rfl
-        · rfl
-      · rw [if_neg hs, if_neg hs, run_bind]
-        rcases C.ga setObj nameAdd _ with ⟨add, s2⟩ | ⟨e, s2⟩ <;> rfl
+          rcases C.ga setObj nameUpdate s1 with ⟨upd, s2⟩ | ⟨e, s2⟩
+          · simp only
+            rw [run_bind]
+            rcases C.call upd [.list s.sid] s2 with ⟨_, s3⟩ | ⟨e, s3⟩ <;> rfl
+          · rfl
+        | false =>
+          simp only [Bool.false_eq_true, if_false]
+          rw [run_bind]
+          rcases C.ga setObj nameAdd s1 with ⟨add, s2⟩ | ⟨e, s2⟩ <;> rfl
+      · rfl
 
 /-- **`load()`** (`Lib/pickle.py:1320-1348`), for every user file, handler table (any
 actions) and state: without `__init__` (`_file_read` missing) `UnpicklingError(

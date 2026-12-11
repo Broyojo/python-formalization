@@ -1,5 +1,6 @@
 import PyLean.Pickle.UCall
 import PyLean.Binary64.Dtoa
+import PyLean.UnicodeObj.CodecHandlers
 
 /-!
 More `_Unpickler` handlers over a user file and user callbacks (`Lib/pickle.py`, 3.15.2):
@@ -34,21 +35,50 @@ def uLoadFloat (F : File) : UM Unit := do
   let x ← liftPy (floatOfBytes line.dropLast)
   push (.float x.bits)
 
-/-- `value.decode(encoding, errors)`: the codec is user-replaceable (`codecs.register`), so
-it is any action on the state. -/
-abbrev Codec := String → String → Bytes → UM UV
+/-- `PyUnicode_Decode(s, size, encoding, errors)` (`Objects/unicodeobject.c`): the built-in
+decoders and, for other names, the codec registry, which is user-replaceable
+(`codecs.register`), so it is any action on the state. It gets the two arguments as the C
+strings the argument conversion made (code points, valid there: no surrogate, no NUL). -/
+abbrev Codec := List Nat → List Nat → Bytes → UM UV
 
-/-- `_decode_string` (:1455-1462): `self.encoding == "bytes"` returns the bytes, else
-`value.decode(self.encoding, self.errors)`, which returns `''` for empty bytes without
-looking the codec up (`PyUnicode_FromEncodedObject`, `Objects/unicodeobject.c:3480-3486`;
-its encoding check runs in development mode only, out of scope). -/
-def uDecodeString (codec : Codec) (enc errs : String) (value : Bytes) : UM UV :=
-  if enc = "bytes" then pure (.bytes value)
-  else if value = [] then pure (.str [])
-  else codec enc errs value
+/-- The code points of a literal. -/
+def cps (s : String) : List Nat := s.toList.map Char.toNat
+
+def isSurr (c : Nat) : Bool := 0xD800 ≤ c && c ≤ 0xDFFF
+
+/-- The strict UTF-8 encoder's scan (`Objects/stringlib/codecs.h`, `utf8_encoder`) from index
+`i`: the first surrogate and the end of the run of surrogates after it (the range the
+`UnicodeEncodeError` reports). -/
+def surrRun : List Nat → Nat → Option (Nat × Nat)
+  | [], _ => none
+  | c :: r, i => if isSurr c then some (i, i + 1 + (r.takeWhile isSurr).length) else surrRun r (i + 1)
+
+/-- A clinic `str` argument converted to `const char *`
+(`Objects/clinic/bytesobject.c.h:1134-1162`): `PyUnicode_AsUTF8AndSize` (a lone surrogate
+raises `UnicodeEncodeError('utf-8', ..., 'surrogates not allowed')` for the first run), then
+`strlen(s) != size` raises `ValueError('embedded null character')`. -/
+def cstrArg (a : List Nat) : Py Unit :=
+  match surrRun a 0 with
+  | some (i, j) => .error (UnicodeObj.encodeError "utf-8" a i j "surrogates not allowed")
+  | none => if 0 ∈ a then .error (.valueError "embedded null character") else .ok ()
+
+/-- `_decode_string` (:1455-1462): `self.encoding == "bytes"` returns the bytes; else
+`value.decode(self.encoding, self.errors)`: `bytes_decode`'s argument conversion, the
+encoding first and then the errors (`Objects/clinic/bytesobject.c.h:1134-1162`), then
+`PyUnicode_FromEncodedObject` (`Objects/unicodeobject.c:3480-3489`), which returns `''`
+for empty bytes without decoding (its `unicode_check_encoding_errors` runs in development
+mode only, a stated scope limit) and otherwise calls `PyUnicode_Decode`. Scope (stated):
+`self.encoding` and `self.errors` are `str` objects (code points, surrogates included), as
+documented. -/
+def uDecodeString (codec : Codec) (enc errs : List Nat) (value : Bytes) : UM UV :=
+  if enc = cps "bytes" then pure (.bytes value)
+  else do
+    liftPy (cstrArg enc)
+    liftPy (cstrArg errs)
+    if value = [] then pure (.str []) else codec enc errs value
 
 /-- `load_string` (:1464-1471). -/
-def uLoadString (F : File) (codec : Codec) (enc errs : String) : UM Unit := do
+def uLoadString (F : File) (codec : Codec) (enc errs : List Nat) : UM Unit := do
   let data := (← uReadline F).dropLast
   if data.length ≥ 2 ∧ data.head? = data.getLast? ∧ (data.head? = some 0x22 ∨ data.head? = some 0x27) then
     let data := (data.drop 1).dropLast
@@ -59,7 +89,7 @@ def uLoadString (F : File) (codec : Codec) (enc errs : String) : UM Unit := do
   else throw (unpicklingError "the STRING opcode argument must be quoted")
 
 /-- `load_binstring` (:1474-1480): `unpack('<i', ...)`, a signed count. -/
-def uLoadBinstring (F : File) (codec : Codec) (enc errs : String) : UM Unit := do
+def uLoadBinstring (F : File) (codec : Codec) (enc errs : List Nat) : UM Unit := do
   let len := leInt (← uUnpack F 4)
   if len < 0 then throw (unpicklingError "BINSTRING pickle has negative byte count")
   else
@@ -69,7 +99,7 @@ def uLoadBinstring (F : File) (codec : Codec) (enc errs : String) : UM Unit := d
     pushTo t v
 
 /-- `load_short_binstring` (:1552-1555). -/
-def uLoadShortBinstring (F : File) (codec : Codec) (enc errs : String) : UM Unit := do
+def uLoadShortBinstring (F : File) (codec : Codec) (enc errs : List Nat) : UM Unit := do
   let len ← uRead1 F
   let data ← uRead F len
   let t := (← get).aid
@@ -109,13 +139,13 @@ theorem rsame_keep {α : Type} {s : US} {r : EStateM.Result PyExc US α} (h : RS
 
 theorem uReadinto_keep (F : File) (s : US) : RKeep s (uReadinto F s) := by
   rw [readintoSpec_proven F s, readintoSpec]
-  rcases s with ⟨log, frame, buf, lists, sid, mt, memo, fresh, cbl, aid, proto, mods, ec, ir⟩
+  rcases s with ⟨log, frame, buf, lists, sid, mt, memo, fresh, cbl, aid, proto, mods, ec, ir, fx⟩
   cases frame with
   | none =>
     simp only
     have h := fileRead_same F buf.length
       { log := log, frame := none, buf := buf, lists := lists, sid := sid, metastack := mt, memo := memo,
-        fresh := fresh, cblog := cbl, aid := aid, proto := proto, mods := mods, extCache := ec, invReg := ir }
+        fresh := fresh, cblog := cbl, aid := aid, proto := proto, mods := mods, extCache := ec, invReg := ir, fix := fx }
     revert h
     rcases fileRead F _ _ with ⟨d, t⟩ | ⟨e, t⟩ <;> intro h <;> exact ⟨h.lists, h.aid⟩
   | some fr =>
@@ -124,7 +154,7 @@ theorem uReadinto_keep (F : File) (s : US) : RKeep s (uReadinto F s) := by
     split
     · have h := fileRead_same F buf.length
         { log := log, frame := none, buf := buf, lists := lists, sid := sid, metastack := mt, memo := memo,
-          fresh := fresh, cblog := cbl, aid := aid, proto := proto, mods := mods, extCache := ec, invReg := ir }
+          fresh := fresh, cblog := cbl, aid := aid, proto := proto, mods := mods, extCache := ec, invReg := ir, fix := fx }
       revert h
       rcases fileRead F _ _ with ⟨d, t⟩ | ⟨e, t⟩ <;> intro h <;> exact ⟨h.lists, h.aid⟩
     · split <;> exact ⟨rfl, rfl⟩
@@ -161,25 +191,105 @@ theorem loadFloatSpec_proven : LoadFloatSpec := by
 
 /-! ## `_decode_string` and the string opcodes -/
 
-/-- `uDecodeString` is `_decode_string`: the bytes themselves for `encoding == "bytes"`, else
-the codec's answer or exception, whatever it does to the state. -/
-theorem decodeString_eq (codec : Codec) (enc errs : String) (v : Bytes) (s : US) :
-    uDecodeString codec enc errs v s =
-      if enc = "bytes" then .ok (.bytes v) s else if v = [] then .ok (.str []) s
-      else codec enc errs v s := by
-  unfold uDecodeString; split
+theorem surrRun_none : ∀ (a : List Nat) (i : Nat), (∀ c ∈ a, isSurr c = false) → surrRun a i = none
+  | [], _, _ => rfl
+  | c :: r, i, h => by
+    simp only [surrRun]
+    rw [if_neg (by simp [h c (by simp)])]
+    exact surrRun_none r (i + 1) (fun x hx => h x (by simp [hx]))
+
+theorem takeWhile_run (q r : List Nat) (hq : ∀ c ∈ q, isSurr c = true)
+    (hr : ∀ c ∈ r.head?, isSurr c = false) : (q ++ r).takeWhile isSurr = q := by
+  induction q with
+  | nil =>
+    cases r with
+    | nil => rfl
+    | cons c t => simp [hr c (by simp)]
+  | cons c t ih =>
+    simp [List.takeWhile, hq c (by simp), ih (fun x hx => hq x (by simp [hx]))]
+
+theorem surrRun_some : ∀ (p q r : List Nat) (i : Nat), (∀ c ∈ p, isSurr c = false) → q ≠ [] →
+    (∀ c ∈ q, isSurr c = true) → (∀ c ∈ r.head?, isSurr c = false) →
+    surrRun (p ++ q ++ r) i = some (i + p.length, i + p.length + q.length)
+  | [], [], _, _, _, hq0, _, _ => absurd rfl hq0
+  | [], c :: t, r, i, _, _, hq, hr => by
+    simp only [List.nil_append, List.cons_append, surrRun]
+    rw [if_pos (hq c (by simp)), takeWhile_run t r (fun x hx => hq x (by simp [hx])) hr]
+    simp; omega
+  | c :: p, q, r, i, hp, hq0, hq, hr => by
+    simp only [List.cons_append, surrRun]
+    rw [if_neg (by simp [hp c (by simp)])]
+    rw [surrRun_some p q r (i + 1) (fun x hx => hp x (by simp [hx])) hq0 hq hr]
+    simp; omega
+
+/-- **`_Unpickler._decode_string`** (`Lib/pickle.py:1455-1462`), for every codec (any action:
+raising, re-entering), encoding, errors (`str`s, surrogates included), bytes and state:
+`encoding == "bytes"` gives the bytes themselves; otherwise `bytes.decode` converts the
+encoding and then the errors, each raising `UnicodeEncodeError("'utf-8' codec can't encode
+... : surrogates not allowed")` for the first run of surrogates, else `ValueError('embedded
+null character')` for a NUL, all before it looks at the bytes, so even empty bytes raise;
+only then empty bytes give `''` without the codec, and other bytes the codec's answer or
+exception. The pickle `b'U\x00.'` loaded with `encoding='x\x00'` raises the `ValueError`. -/
+def DecodeStringSpec : Prop :=
+  (∀ (codec : Codec) (enc errs : List Nat) (value : Bytes) (s : US),
+    uDecodeString codec enc errs value s =
+      if enc = cps "bytes" then .ok (.bytes value) s
+      else match cstrArg enc with
+        | .error e => .error e s
+        | .ok () => match cstrArg errs with
+          | .error e => .error e s
+          | .ok () => if value = [] then .ok (.str []) s else codec enc errs value s) ∧
+  (∀ a : List Nat, (∀ c ∈ a, isSurr c = false) →
+    cstrArg a = if 0 ∈ a then .error (.valueError "embedded null character") else .ok ()) ∧
+  (∀ p q r : List Nat, (∀ c ∈ p, isSurr c = false) → q ≠ [] → (∀ c ∈ q, isSurr c = true) →
+    (∀ c ∈ r.head?, isSurr c = false) →
+    cstrArg (p ++ q ++ r) =
+      .error (UnicodeObj.encodeError "utf-8" (p ++ q ++ r) p.length (p.length + q.length) "surrogates not allowed")) ∧
+  (∀ (codec : Codec) (s : US), uDecodeString codec (cps "x\x00") (cps "strict") [] s =
+    .error (.valueError "embedded null character") s)
+
+theorem decodeString_eq (codec : Codec) (enc errs : List Nat) (value : Bytes) (s : US) :
+    uDecodeString codec enc errs value s =
+      if enc = cps "bytes" then .ok (.bytes value) s
+      else match cstrArg enc with
+        | .error e => .error e s
+        | .ok () => match cstrArg errs with
+          | .error e => .error e s
+          | .ok () => if value = [] then .ok (.str []) s else codec enc errs value s := by
+  unfold uDecodeString
+  split
   · rfl
-  · split <;> rfl
+  · rw [run_bind]
+    cases cstrArg enc with
+    | error e => rfl
+    | ok u =>
+      cases u
+      simp only [liftPy, run_pure]
+      rw [run_bind]
+      cases cstrArg errs with
+      | error e => rfl
+      | ok u => cases u; simp only [liftPy, run_pure]; split <;> rfl
+
+theorem decodeStringSpec_proven : DecodeStringSpec := by
+  refine ⟨decodeString_eq, ?_, ?_, ?_⟩
+  · intro a h
+    unfold cstrArg
+    rw [surrRun_none a 0 h]
+  · intro p q r hp hq0 hq hr
+    unfold cstrArg
+    rw [surrRun_some p q r 0 hp hq0 hq hr]
+    simp
+  · intro codec s
+    rfl
 
 /-- **`load_binstring`** (`Lib/pickle.py:1474-1480`) with **`_Unpickler._decode_string`**
 (:1455-1462): `unpack('<i', self.read(4))` (struct.error on another length), a negative
 count raises `UnpicklingError('BINSTRING pickle has negative byte count')`, then
-`self.read(len)` (as it comes back); `self.append` is looked up next, then `_decode_string`:
-for `encoding == "bytes"` the bytes are pushed, else `bytes.decode(encoding, errors)` (any
-codec action: its exception propagates, and its answer goes to the list `self.append` was
-bound to before the codec ran). -/
+`self.read(len)` (as it comes back); `self.append` is looked up next, then `_decode_string`
+(`DecodeStringSpec`): its exception propagates, and its answer goes to the list
+`self.append` was bound to before the codec ran. -/
 def LoadBinstringSpec : Prop :=
-  ∀ (F : File) (codec : Codec) (enc errs : String) (s : US), uLoadBinstring F codec enc errs s =
+  ∀ (F : File) (codec : Codec) (enc errs : List Nat) (s : US), uLoadBinstring F codec enc errs s =
     match uRead F 4 s with
     | .error e s1 => .error e s1
     | .ok d s1 =>
@@ -188,11 +298,9 @@ def LoadBinstringSpec : Prop :=
       else match uRead F (leInt d).toNat s1 with
         | .error e s2 => .error e s2
         | .ok data s2 =>
-          if enc = "bytes" then .ok () (pushed s (.bytes data) s2)
-          else if data = [] then .ok () (pushed s (.str []) s2)
-          else match codec enc errs data s2 with
-            | .error e s3 => .error e s3
-            | .ok v s3 => .ok () { s3 with lists := setList s.aid (v :: s3.list s.aid) s3.lists }
+          match uDecodeString codec enc errs data s2 with
+          | .error e s3 => .error e s3
+          | .ok v s3 => .ok () { s3 with lists := setList s.aid (v :: s3.list s.aid) s3.lists }
 
 theorem loadBinstringSpec_proven : LoadBinstringSpec := by
   intro F codec enc errs s
@@ -212,16 +320,11 @@ theorem loadBinstringSpec_proven : LoadBinstringSpec := by
         rcases h2 : uRead F (leInt d).toNat s1 with ⟨data, s2⟩ | ⟨e, s2⟩
         · have hS2 := hS1.trans (ok_same hs2 h2)
           simp only [run_bind, run_get]
-          rw [decodeString_eq, hS2.aid]
-          by_cases he : enc = "bytes"
-          · simp only [if_pos he, pushTo, run_modify, pushed, US.list, hS2.lists]
-          · simp only [if_neg he]
-            by_cases h0 : data = []
-            · simp only [if_pos h0, pushTo, run_modify, pushed, US.list, hS2.lists]
-            rw [if_neg h0, if_neg h0]
-            rcases codec enc errs data s2 with ⟨v, s3⟩ | ⟨e, s3⟩
-            · simp only [pushTo, run_modify]
-            · rfl
+          rw [hS2.aid]
+          try rw [run_bind]
+          rcases uDecodeString codec enc errs data s2 with ⟨v, s3⟩ | ⟨e, s3⟩
+          · simp only [pushTo, run_modify]
+          · rfl
         · rfl
     · rw [if_neg hl, if_pos (by simpa using hl)]; rfl
   · rfl
@@ -230,7 +333,7 @@ theorem loadBinstringSpec_proven : LoadBinstringSpec := by
 `self.read(1)[0]` (`IndexError` on an empty answer), `self.read(len)`, then as
 `load_binstring`. -/
 def LoadShortBinstringSpec : Prop :=
-  ∀ (F : File) (codec : Codec) (enc errs : String) (s : US), uLoadShortBinstring F codec enc errs s =
+  ∀ (F : File) (codec : Codec) (enc errs : List Nat) (s : US), uLoadShortBinstring F codec enc errs s =
     match uRead F 1 s with
     | .error e s1 => .error e s1
     | .ok [] s1 => .error (.indexError "index out of range") s1
@@ -238,11 +341,9 @@ def LoadShortBinstringSpec : Prop :=
       match uRead F b.toNat s1 with
       | .error e s2 => .error e s2
       | .ok data s2 =>
-        if enc = "bytes" then .ok () (pushed s (.bytes data) s2)
-        else if data = [] then .ok () (pushed s (.str []) s2)
-        else match codec enc errs data s2 with
-          | .error e s3 => .error e s3
-          | .ok v s3 => .ok () { s3 with lists := setList s.aid (v :: s3.list s.aid) s3.lists }
+        match uDecodeString codec enc errs data s2 with
+        | .error e s3 => .error e s3
+        | .ok v s3 => .ok () { s3 with lists := setList s.aid (v :: s3.list s.aid) s3.lists }
 
 theorem loadShortBinstringSpec_proven : LoadShortBinstringSpec := by
   intro F codec enc errs s
@@ -260,16 +361,11 @@ theorem loadShortBinstringSpec_proven : LoadShortBinstringSpec := by
       rcases h2 : uRead F b.toNat s1 with ⟨data, s2⟩ | ⟨e, s2⟩
       · have hS2 := hS1.trans (ok_same hs2 h2)
         simp only [run_bind, run_get]
-        rw [decodeString_eq, hS2.aid]
-        by_cases he : enc = "bytes"
-        · simp only [if_pos he, pushTo, run_modify, pushed, US.list, hS2.lists]
-        · simp only [if_neg he]
-          by_cases h0 : data = []
-          · simp only [if_pos h0, pushTo, run_modify, pushed, US.list, hS2.lists]
-          rw [if_neg h0, if_neg h0]
-          rcases codec enc errs data s2 with ⟨v, s3⟩ | ⟨e, s3⟩
-          · simp only [pushTo, run_modify]
-          · rfl
+        rw [hS2.aid]
+        try rw [run_bind]
+        rcases uDecodeString codec enc errs data s2 with ⟨v, s3⟩ | ⟨e, s3⟩
+        · simp only [pushTo, run_modify]
+        · rfl
       · rfl
   · rfl
 
@@ -286,7 +382,7 @@ instance (data : Bytes) : Decidable (quotedU data) := by unfold quotedU; exact i
 `self.append` looked up, `codecs.escape_decode` (its `ValueError` propagates), then
 `_decode_string` as in `load_binstring`. -/
 def LoadStringSpec : Prop :=
-  ∀ (F : File) (codec : Codec) (enc errs : String) (s : US), uLoadString F codec enc errs s =
+  ∀ (F : File) (codec : Codec) (enc errs : List Nat) (s : US), uLoadString F codec enc errs s =
     match uReadline F s with
     | .error e s1 => .error e s1
     | .ok line s1 =>
@@ -294,11 +390,9 @@ def LoadStringSpec : Prop :=
         match escapeDecode 0 ((line.dropLast.drop 1).dropLast) with
         | .error e => .error e s1
         | .ok data =>
-          if enc = "bytes" then .ok () (pushed s (.bytes data) s1)
-          else if data = [] then .ok () (pushed s (.str []) s1)
-          else match codec enc errs data s1 with
-            | .error e s3 => .error e s3
-            | .ok v s3 => .ok () { s3 with lists := setList s.aid (v :: s3.list s.aid) s3.lists }
+          match uDecodeString codec enc errs data s1 with
+          | .error e s3 => .error e s3
+          | .ok v s3 => .ok () { s3 with lists := setList s.aid (v :: s3.list s.aid) s3.lists }
       else .error (unpicklingError "the STRING opcode argument must be quoted") s1
 
 theorem loadStringSpec_proven : LoadStringSpec := by
@@ -319,16 +413,10 @@ theorem loadStringSpec_proven : LoadStringSpec := by
       | error e => rfl
       | ok data =>
         simp only [liftPy, run_pure]
-        rw [run_bind, decodeString_eq]
-        by_cases he : enc = "bytes"
-        · simp only [if_pos he, pushTo, run_modify, pushed, US.list, hS1.lists]
-        · simp only [if_neg he]
-          by_cases h0 : data = []
-          · simp only [if_pos h0, pushTo, run_modify, pushed, US.list, hS1.lists]
-          rw [if_neg h0, if_neg h0]
-          rcases codec enc errs data s1 with ⟨v, s3⟩ | ⟨e, s3⟩
-          · simp only [pushTo, run_modify]
-          · rfl
+        rw [run_bind]
+        rcases uDecodeString codec enc errs data s1 with ⟨v, s3⟩ | ⟨e, s3⟩
+        · simp only [pushTo, run_modify]
+        · rfl
     · have hq' := hq
       unfold quotedU at hq'
       rw [if_neg hq', if_neg hq]; rfl

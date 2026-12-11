@@ -95,11 +95,13 @@ def compatMap (E : FEnv) (module name : List Nat) : List Nat × List Nat :=
     | some m => (m, name)
     | none => (module, name)
 
-/-- `find_class` (:1709-1726). `self.proto` is read after the audit hooks ran and again after
-`__import__` ran. -/
-def uFindClass (E : FEnv) (fix : Bool) (module name : List Nat) : UM UV := do
+/-- `find_class` (:1709-1726). `self.proto` and `self.fix_imports` are state, read after the
+audit hooks ran (:1712, which may rebind either), and `self.proto` again after `__import__`
+ran (:1718). -/
+def uFindClass (E : FEnv) (module name : List Nat) : UM UV := do
   E.audit module name
-  let mn := if (← get).proto < 3 ∧ fix then compatMap E module name else (module, name)
+  let s ← get
+  let mn := if s.proto < 3 ∧ s.fix then compatMap E module name else (module, name)
   let module := mn.1
   let name := mn.2
   E.imp module

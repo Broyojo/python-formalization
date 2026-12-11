@@ -106,6 +106,19 @@ class SetO(set):
         return self.case["cb"](self.case, "call", [self, items])
 
 
+class ClsO(Obj):
+    """An object (300 and up) whose `__class__` is a property that runs the scripted `cls`
+    callback (`isinstance` looks it up when the type check fails)."""
+
+    @property
+    def __class__(self):
+        return self.case["cb"](self.case, "cls", [self])
+
+
+class SetSub(set):
+    """A set subclass (210), which a `__class__` lookup may answer."""
+
+
 class MyAttr(AttributeError):
     pass
 
@@ -155,7 +168,9 @@ def bj(b):
 
 
 def enc(v):
-    if isinstance(v, (Obj, Meta, SetO)):
+    if v is SetSub:
+        return {"o": 210}
+    if type(v) in (Obj, ClsO, SetO) or isinstance(v, Meta):
         return {"o": v.n}
     if type(v) in (list, tuple):
         return {"t": [enc(x) for x in v]}
@@ -248,6 +263,10 @@ def callback(case, name, args):
         u.proto = 4
     elif cb["pre"] == "proto2":
         u.proto = 2
+    elif cb["pre"] == "nofix":
+        u.fix_imports = False
+    elif cb["pre"] == "fix":
+        u.fix_imports = True
     if name == "imp":
         if cb.get("ret") is not None:
             if cb.get("inst"):
@@ -309,6 +328,9 @@ def run_python(c):
     case["objs"] = {n: Obj(n, case) for n in range(12)}
     for n in range(100, 103):
         case["objs"][n] = make_type(n, case)
+    case["objs"][210] = SetSub
+    for n in (300, 301):
+        case["objs"][n] = ClsO(n, case)
     for n in (200, 201):
         so = SetO()
         so.n, so.case = n, case
@@ -340,8 +362,8 @@ def run_python(c):
     if c.get("app") is not None:
         u.append = [dec(v, case) for v in c["app"]].append
     u.proto = 0
-    u.encoding = c.get("enc", "ASCII")
-    u.errors = c.get("errs", "strict")
+    u.encoding = cps(c["encc"]) if "encc" in c else c.get("enc", "ASCII")
+    u.errors = cps(c["errsc"]) if "errsc" in c else c.get("errs", "strict")
     u._buffers = Bufs(case) if c.get("hasbufs") else None
     u.proto = c.get("proto", 0)
     u.fix_imports = c.get("fix", True)
@@ -554,7 +576,7 @@ def gen_stream(r):
     if r.random() < 0.2:
         out = out[:r.randrange(len(out) + 1)]
     return list(out)
-PRES = ["none", "none", "mark", "popmark", "pop", "newstack", "newappend", "proto4", "proto2"]
+PRES = ["none", "none", "mark", "popmark", "pop", "newstack", "newappend", "proto4", "proto2", "nofix", "fix"]
 
 
 def ucp(x):
@@ -615,7 +637,8 @@ def gen_glob(r):
         else:
             file.append(answer(r, True))
     if op in ("load_appends", "load_additems"):
-        target = r.choice([{"o": r.randrange(12)}, {"o": r.choice([200, 201])}])
+        target = r.choice([{"o": r.randrange(12)}, {"o": r.choice([200, 201])}, {"o": r.choice([300, 301])}])
+        cbs["cls"] = cbspec(r, lambda: {"o": 210} if r.random() < 0.5 else gvalue())
         below = [value(r, True) for _ in range(r.randrange(2))] + ([target] if r.random() < 0.9 else [])
         meta = [below] if r.random() < 0.9 else []
         stack = [value(r, True) for _ in range(r.randrange(4))]
@@ -714,9 +737,15 @@ def gen_case(rng):
         file.insert(1, {"b": rbytes(r, r.randrange(4))})
     enc = r.choice(["bytes", "ascii", "ASCII", "latin1", "pfcb", "pfcb"])
     errs = r.choice(["strict", "strict", "replace"])
-    return {"mod": "pickle", "fn": "unp", "op": op, "n": n, "file": file, "frame": frame,
+    case = {"mod": "pickle", "fn": "unp", "op": op, "n": n, "file": file, "frame": frame,
             "enc": enc, "errs": errs, "hasbufs": r.random() < 0.8,
             "stack": stack, "meta": meta, "memo": memo, "cb": cb, "buf": buf, "app": app}
+    if r.random() < 0.3:
+        # encodings and errors that bytes.decode's argument conversion rejects, even for b''
+        case["encc"] = ucp(r.choice(["x\x00", "a\ud800b", "\udc00\ud800z", "\udfff", "ascii", "bytes",
+                                     "pfcb", "latin1\x00"]))
+        case["errsc"] = ucp(r.choice(["strict", "x\x00", "\ud800", "a\udc00\udc01", "replace"]))
+    return case
 
 
 if __name__ == "__main__":

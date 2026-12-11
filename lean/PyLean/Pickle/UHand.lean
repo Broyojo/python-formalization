@@ -65,7 +65,7 @@ theorem growSteps_same (rd : Nat → UM Bytes) (hrd : ∀ n s, RSame s (rd n s))
 
 theorem uRead_same (F : File) (n : Nat) (s : US) : RSame s (uRead F n s) := by
   rw [uRead_eq, readSpec]
-  rcases s with ⟨log, frame, buf, lists, sid, mt, memo, fresh, cbl, aid, proto, mods, ec, ir⟩
+  rcases s with ⟨log, frame, buf, lists, sid, mt, memo, fresh, cbl, aid, proto, mods, ec, ir, fx⟩
   cases frame with
   | none => exact growSteps_same _ (fileRead_same F) n _ 0 [] _ rfl
   | some fr =>
@@ -77,7 +77,7 @@ theorem uRead_same (F : File) (n : Nat) (s : US) : RSame s (uRead F n s) := by
 
 theorem uReadline_same (F : File) (s : US) : RSame s (uReadline F s) := by
   rw [readlineSpec_proven.1, readlineSpec]
-  rcases s with ⟨log, frame, buf, lists, sid, mt, memo, fresh, cbl, aid, proto, mods, ec, ir⟩
+  rcases s with ⟨log, frame, buf, lists, sid, mt, memo, fresh, cbl, aid, proto, mods, ec, ir, fx⟩
   cases frame with
   | none => exact fileReadline_same F _
   | some fr =>

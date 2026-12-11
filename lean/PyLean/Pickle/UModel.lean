@@ -89,6 +89,9 @@ structure US where
   extCache : List (Int × UV) := []
   /-- `copyreg._inverted_registry`: code to `(module, name)`. -/
   invReg : List (Int × (List Nat × List Nat)) := []
+  /-- `self.fix_imports` (scope: a `bool`, as `__init__` stores it from the documented
+  argument). -/
+  fix : Bool := true
 
 abbrev UM := EStateM PyExc US
 

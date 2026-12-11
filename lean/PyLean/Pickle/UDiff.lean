@@ -92,6 +92,8 @@ def cbAct (pre : String) (ret : Py UV) (name : String) (args : List UV) : UM UV 
   | "newappend" => modify fun s => { s with lists := (s.fresh, []) :: s.lists, aid := s.fresh, fresh := s.fresh + 1 }
   | "proto4" => modify fun s => { s with proto := 4 }
   | "proto2" => modify fun s => { s with proto := 2 }
+  | "nofix" => modify fun s => { s with fix := false }
+  | "fix" => modify fun s => { s with fix := true }
   | _ => pure ()
   match ret with
   | .ok v => pure v
@@ -111,17 +113,17 @@ def uvTypeName : UV → String
 codec whose decoder is the scripted callback (`bytes.decode` checks its answer is a str,
 `Objects/unicodeobject.c:3640-3648`). -/
 def testCodec (pre : String) (ret : Py UV) : Codec := fun enc errs data =>
-  if enc = "ascii" ∨ enc = "ASCII" then
-    if errs = "replace" then pure (.str (data.map fun b => if b < 0x80 then b.toNat else 0xfffd))
+  if enc = cps "ascii" ∨ enc = cps "ASCII" then
+    if errs = cps "replace" then pure (.str (data.map fun b => if b < 0x80 then b.toNat else 0xfffd))
     else match decodeAscii data with
       | .ok cs => pure (.str cs)
       | .error e => throw e
-  else if enc = "latin1" then pure (.str (data.map (·.toNat)))
+  else if enc = cps "latin1" then pure (.str (data.map (·.toNat)))
   else do
     let v ← cbAct pre ret "dec" [.bytes data]
     match v with
     | .str _ => pure v
-    | _ => throw (.typeError s!"'{enc}' decoder returned '{uvTypeName v}' instead of 'str'; use codecs.decode() to decode to arbitrary types")
+    | _ => throw (.typeError s!"'{String.ofList (enc.map Char.ofNat)}' decoder returned '{uvTypeName v}' instead of 'str'; use codecs.decode() to decode to arbitrary types")
 
 /-- `sys.modules[name] = v`. -/
 def modsSet (name : List Nat) (v : UV) (m : List (List Nat × UV)) : List (List Nat × UV) :=
@@ -240,6 +242,7 @@ def runU (j : Json) : Except String Json := do
   let (gP, gR, _) ← specOf "ga"
   let (cP, cR, _) ← specOf "call"
   let (nP, nR, _) ← specOf "new"
+  let (clP, clR, _) ← specOf "cls"
   let np ← match j.getObjVal? "np" with
     | .ok a => (← a.getArr?).toList.mapM (·.getNat?)
     | .error _ => pure []
@@ -263,8 +266,7 @@ def runU (j : Json) : Except String Json := do
     nameMap := nmap
     importMap := imap
     pr := fun c => !np.contains c }
-  let fix := (getBool j "fix").toOption.getD true
-  let fc := uFindClass E fix
+  let fc := uFindClass E
   let strU : UV → UM String := fun v => match v with
     | .str cs => pure (String.ofList (cs.map Char.ofNat))
     | .obj k => pure (if k ≥ 100 then s!"<class '__main__.T{k}'>" else s!"O{k}")
@@ -274,7 +276,13 @@ def runU (j : Json) : Except String Json := do
   let C : CEnv := {
     ga := fun o nm => match o with
       | .obj k =>
-        if k ≥ 200 then
+        if k ≥ 300 then
+          (if nm = nameClass then cbAct clP clR "cls" [o]
+           else if nm = nameAppend then pure (.tup [o, .str nm]) else gaT o nm)
+        else if nm = nameClass then
+          -- `type(o)` itself, found without user code: `Obj` (998), `Meta` (997)
+          pure (.obj (if k < 100 then 998 else 997))
+        else if k ≥ 200 then
           if nm = nameUpdate then pure (.tup [o, .str nm])
           else throw (attributeError s!"'SetO' object has no attribute '{String.ofList (nm.map Char.ofNat)}'")
         else if k < 12 ∧ nm = nameAppend then pure (.tup [o, .str nm])
@@ -285,7 +293,8 @@ def runU (j : Json) : Except String Json := do
       | .tup [o, .str nm] =>
         if nm = nameAppend then cbAct apP apR "append" (o :: args) else cbAct cP cR "call" (o :: args)
       | _ => cbAct cP cR "call" (f :: args)
-    isSet := fun v => match v with | .obj k => decide (k ≥ 200) | _ => false }
+    tySet := fun v => match v with | .obj k => decide (200 ≤ k ∧ k < 300) | _ => false
+    clsSub := fun _ c => match c with | .obj 210 => true | _ => false }
   let I : IEnv := {
     call := fun k args => cbAct cP cR "call" (k :: args)
     new0 := fun k => cbAct nP nR "new" [k]
@@ -320,10 +329,15 @@ def runU (j : Json) : Except String Json := do
     mods := modsJ.foldl (fun acc p => modsSet p.1 p.2 acc) []
     extCache := extJ.foldl (fun acc p => extSet p.1 p.2 acc) []
     invReg := invJ
+    fix := (getBool j "fix").toOption.getD true
     fresh := if app.isSome then m + 2 else m + 1 }
   let n ← getNat j "n"
-  let enc := (getStr j "enc").toOption.getD "ASCII"
-  let errs := (getStr j "errs").toOption.getD "strict"
+  let enc : List Nat := match j.getObjVal? "encc" with
+    | .ok a => (getCps a).toOption.getD []
+    | .error _ => cps ((getStr j "enc").toOption.getD "ASCII")
+  let errs : List Nat := match j.getObjVal? "errsc" with
+    | .ok a => (getCps a).toOption.getD []
+    | .error _ => cps ((getStr j "errs").toOption.getD "strict")
   let hasbufs := (getBool j "hasbufs").toOption.getD false
   let isStop : PyExc → Bool := fun e => e.className == "StopIteration" || e.className == "MyStop"
   let codec := testCodec pre ret

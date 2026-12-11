@@ -155,7 +155,7 @@ def readSpec (F : File) (n : Nat) (s : US) : EStateM.Result PyExc US Bytes :=
 theorem uRead_eq (F : File) (n : Nat) (s : US) : uRead F n s = readSpec F n s := by
   unfold uRead readSpec
   rw [run_bind, run_get]
-  rcases s with ⟨log, frame, buf, lists, sid, mt, memo, fresh, cbl, aid, proto, mods, ec, ir⟩
+  rcases s with ⟨log, frame, buf, lists, sid, mt, memo, fresh, cbl, aid, proto, mods, ec, ir, fx⟩
   cases frame with
   | none => exact chunkedFileRead_eq F n _
   | some fr =>
@@ -267,7 +267,7 @@ theorem readlineSpec_proven : ReadlineSpec := by
   refine ⟨fun F s => ?_, lineOf_prefix⟩
   unfold uReadline readlineSpec
   rw [run_bind, run_get]
-  rcases s with ⟨log, frame, buf, lists, sid, mt, memo, fresh, cbl, aid, proto, mods, ec, ir⟩
+  rcases s with ⟨log, frame, buf, lists, sid, mt, memo, fresh, cbl, aid, proto, mods, ec, ir, fx⟩
   cases frame with
   | none => rfl
   | some fr =>
@@ -317,7 +317,7 @@ def ReadintoSpec : Prop := ∀ (F : File) (s : US), uReadinto F s = readintoSpec
 
 theorem readintoSpec_proven : ReadintoSpec := by
   intro F s
-  rcases s with ⟨log, frame, buf, lists, sid, mt, memo, fresh, cbl, aid, proto, mods, ec, ir⟩
+  rcases s with ⟨log, frame, buf, lists, sid, mt, memo, fresh, cbl, aid, proto, mods, ec, ir, fx⟩
   cases frame with
   | none =>
     simp only [uReadinto, readintoSpec, run_bind, run_get, run_modify, run_pure]
@@ -384,7 +384,7 @@ theorem afterFrame_eq (F : File) (size : Nat) (s1 : US) :
 
 theorem startFrameSpec_proven : StartFrameSpec := by
   intro F size s
-  rcases s with ⟨log, frame, buf, lists, sid, mt, memo, fresh, cbl, aid, proto, mods, ec, ir⟩
+  rcases s with ⟨log, frame, buf, lists, sid, mt, memo, fresh, cbl, aid, proto, mods, ec, ir, fx⟩
   cases frame with
   | none =>
     simp only [uStartFrame, startFrameSpec, run_bind, run_get, run_pure]
