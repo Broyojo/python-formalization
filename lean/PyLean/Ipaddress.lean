@@ -30,6 +30,7 @@ import PyLean.Ipaddress.Hash
 import PyLean.Ipaddress.SummarizeGen
 import PyLean.Ipaddress.FormatProps
 import PyLean.Ipaddress.CollapseProps
+import PyLean.Ipaddress.CollapseCover
 
 /-!
 `Lib/ipaddress.py`, CPython 3.15.2. The model covers the integer core of networks and their
@@ -714,11 +715,18 @@ def entries : List Entry := [
     prop := ``FindRangeSpec, thm := some ``findRangeSpec_proven
     notes := "runs is an independent right-to-left grouping; the generator groups left to right. Smoke-tested on 3.15.2 (20000 cases with networks, ints and iterator errors). Difftest fn find_range." },
   { id := "ipaddress-collapse-cover", pyFile := "Lib/ipaddress.py"
-    pyFns := []
+    pyFns := ["collapse_addresses", "_collapse_addresses_internal", "_find_address_range",
+      "summarize_address_range"]
     statement := "For addresses, interfaces and networks of one version without scope ids, collapse_addresses returns a generator that yields the canonical cover of their union (valid unscoped networks, ascending, disjoint, covering exactly the arguments' integers, none whose parent block is wholly covered) and ends."
     source := "collapse_addresses docstring, Lib/ipaddress.py:302-322; code :324-352, :252-298"
-    status := .open, prop := ``CollapseCover
-    notes := "Open: needs a merge-loop invariant (union of stack and dict values preserved, one value per supernet key, termination by 2*len(to_merge)+len(subnets)), correctness of sortPy under the strict total order of unscoped networks and addresses, the skip loop dropping exactly the contained networks, and the dyadic argument that the smallest block of a partition of a parent block has its sibling present. Smoke-tested on 3.15.2 (20000 cases) against summarize_address_range of the maximal intervals. Difftest fns collapse and collapse_internal check the mirror." },
+    status := .proven, prop := ``CollapseCover, thm := some ``collapseCover_proven
+    notes := "End to end through the mirror: the split loop, set() (dedupPy, == a decidable equality here), sorted() (sortPy is an insertion sort under Python's <, a strict total order on unscoped addresses and interfaces of one version: addresses by _ip, then interfaces by network, prefix length, _ip), _find_address_range (FindRangeSpec), summarize_address_range (SummarizeGenSpec, the run's first <= last in that order), and _collapse_addresses_internal (CollapseMerge.lean: one value per supernet key, union of stack and dict preserved, fuel 2*len+1 enough; the skip loop keeps the networks no earlier one contains; the dyadic argument no_small_cover). The conclusion admits one list (collapseCover_unique, canonOut_unique), so it fixes the result. Smoke-tested on 3.15.2: 60000 cases (3 seeds) against an independent computation of the maximal aligned blocks. Difftest fns collapse and collapse_internal check the mirror." },
+  { id := "ipaddress-collapse-internal-cover", pyFile := "Lib/ipaddress.py"
+    pyFns := ["_collapse_addresses_internal"]
+    statement := "_collapse_addresses_internal(nets), drained, for valid networks of one version without scope ids in any order with any repetitions, ends without an exception and yields the canonical cover of their union (valid unscoped networks, ascending, disjoint, covering exactly the arguments' integers, none whose parent block is wholly covered), the only list with these properties."
+    source := "_collapse_addresses_internal docstring, Lib/ipaddress.py:253-275; code :277-298"
+    status := .proven, prop := ``CollapseInternalCover, thm := some ``collapseInternalCover_proven
+    notes := "Merge loop (:279-288): mergeLoop_ok keeps (supernet(v), v) entries with distinct keys and the union of stack and dict values; sibling_union for a merge, /0 included (its key is itself). Sort (:291): sortPy netLtPy is an insertion sort under (network address, prefix length). Skip loop (:291-298): skipLoop_none. Maximality: no_small_cover, from distinct supernet keys. Uniqueness: canonOut_unique. Smoke-tested on 3.15.2: 60000 cases (3 seeds) of shuffled, repeated networks against an independent computation of the maximal aligned blocks. Difftest fn collapse_internal checks the mirror." },
   { id := "ipaddress-collapse-scoped-merge", pyFile := "Lib/ipaddress.py"
     pyFns := ["collapse_addresses", "_collapse_addresses_internal"]
     statement := "For networks of one version, whatever their scope ids, collapse_addresses returns a generator that ends without an exception and yields networks covering exactly the integers the arguments cover."

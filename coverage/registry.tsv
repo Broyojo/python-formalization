@@ -106,7 +106,8 @@ ipaddress-format	proven	Lib/ipaddress.py	_BaseAddress.__format__
 ipaddress-mixed-type-key	proven	Lib/ipaddress.py	get_mixed_type_key,_BaseAddress._get_address_key,_BaseNetwork._get_networks_key
 ipaddress-address-class	proven	Lib/ipaddress.py	_BaseNetwork._address_class
 ipaddress-find-address-range	proven	Lib/ipaddress.py	_find_address_range
-ipaddress-collapse-cover	open	Lib/ipaddress.py	
+ipaddress-collapse-cover	proven	Lib/ipaddress.py	collapse_addresses,_collapse_addresses_internal,_find_address_range,summarize_address_range
+ipaddress-collapse-internal-cover	proven	Lib/ipaddress.py	_collapse_addresses_internal
 ipaddress-collapse-scoped-merge	refuted	Lib/ipaddress.py	collapse_addresses,_collapse_addresses_internal
 ipaddress-collapse-scoped-ifaces	refuted	Lib/ipaddress.py	collapse_addresses,_find_address_range
 importsys-resolve-name-twins	proven	Lib/importlib/_bootstrap.py	_resolve_name,resolve_name

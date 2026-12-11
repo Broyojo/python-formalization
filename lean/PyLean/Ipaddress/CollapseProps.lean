@@ -172,7 +172,7 @@ theorem findRangeSpec_proven : FindRangeSpec := by
     simp only [List.cons_append, findAddressRange]
     rw [findLoop_bad err y post rest x x hg hbad, fromFirst_runs]
 
-/-! ## `collapse_addresses` on unscoped objects (open) -/
+/-! ## `collapse_addresses` on unscoped objects (proven in `CollapseCover.lean`) -/
 
 /-- The integers an argument of `collapse_addresses` stands for: an address or an interface its
 `_ip` (`ips.append(ip)`, :329, then `summarize_address_range` over `_ip`s), a network its range. -/
