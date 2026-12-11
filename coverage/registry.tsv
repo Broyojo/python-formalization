@@ -1249,6 +1249,27 @@ pickletools-optimize-raw-copy	proven	Lib/pickletools.py	optimize,_genops
 pickletools-optimize-exact	proven	Lib/pickletools.py	optimize,_genops
 pickletools-optimize-get-none	proven	Lib/pickletools.py	
 pickle-optimize-sound	open	Lib/pickletools.py	optimize
+pickle-unframer-chunked	proven	Lib/pickle.py	_Unframer._chunked_file_read
+pickle-unframer-read	proven	Lib/pickle.py	_Unframer.read,_Unframer.__init__
+pickle-unframer-readline	proven	Lib/pickle.py	_Unframer.readline
+pickle-unframer-readinto	proven	Lib/pickle.py	_Unframer.readinto
+pickle-unframer-load-frame	proven	Lib/pickle.py	_Unframer.load_frame
+pickle-load-frame-user-file	proven	Lib/pickle.py	_Unpickler.load_frame
+pickle-load-binbytes-user-file	proven	Lib/pickle.py	_Unpickler.load_binbytes
+pickle-load-short-binbytes-user-file	proven	Lib/pickle.py	_Unpickler.load_short_binbytes
+pickle-load-binbytes8-user-file	proven	Lib/pickle.py	_Unpickler.load_binbytes8
+pickle-load-binfloat	proven	Lib/pickle.py	_Unpickler.load_binfloat
+pickle-load-get-user-file	proven	Lib/pickle.py	_Unpickler.load_get
+pickle-load-put-user-file	proven	Lib/pickle.py	_Unpickler.load_put
+pickle-load-binput-user-file	proven	Lib/pickle.py	_Unpickler.load_binput
+pickle-load-long-binput-user-file	proven	Lib/pickle.py	_Unpickler.load_long_binput
+pickle-load-persid	proven	Lib/pickle.py	_Unpickler.load_persid,_Unpickler.persistent_load
+pickle-load-binpersid	proven	Lib/pickle.py	_Unpickler.load_binpersid,_Unpickler.persistent_load
+pickle-load-stop	proven	Lib/pickle.py	_Unpickler.load_stop,_Stop.__init__
+pickle-load-reduce-callable	proven	Lib/pickle.py	_Unpickler.load_reduce
+pickle-load-newobj	proven	Lib/pickle.py	_Unpickler.load_newobj
+pickle-load-newobj-ex	proven	Lib/pickle.py	_Unpickler.load_newobj_ex
+pickle-load-append-any	proven	Lib/pickle.py	_Unpickler.load_append
 itertools-islice-doc-agree	refuted	Modules/itertoolsmodule.c	islice_new
 itertools-islice-doc-agree-ssize	refuted	Modules/itertoolsmodule.c	islice_new,islice_next
 itertools-islice-doc-agree-nowrap	proven	Modules/itertoolsmodule.c	islice_new,islice_next

@@ -1,13 +1,13 @@
 file	line	endline	name	signature	status	entry	note
-Lib/pickle.py	96	97	_Stop.__init__	__init__(self, value)	todo		
+Lib/pickle.py	96	97	_Stop.__init__	__init__(self, value)	modelled	pickle-load-stop	
 Lib/pickle.py	202	204	_Framer.__init__	__init__(self, file_write)	modelled	pickle-atoms-exact,pickle-frames-exact,pickle-dumps-twins-norec	
 Lib/pickle.py	206	207	_Framer.start_framing	start_framing(self)	modelled	pickle-atoms-exact,pickle-frames-exact,pickle-dumps-twins-norec	
 Lib/pickle.py	209	212	_Framer.end_framing	end_framing(self)	modelled	pickle-atoms-exact,pickle-frames-exact,pickle-dumps-twins-norec	
 Lib/pickle.py	214	236	_Framer.commit_frame	commit_frame(self, force=False)	todo		review: pyCommit and the .boundary step mirror the tell() >= 64 KiB test, the FRAME header at >= 4 bytes and the fresh frame; but file_write is fixed to an infallible append, so a raising or re-entrant file.write is not expressible, and DumpsTwinsNarrow is false on 3.15.2: a list nested 400 deep pickles in C and raises RecursionError in pickle._dumps at protocols 0, 2 and 5 (probe), since neither save mirror has a recursion bound.
 Lib/pickle.py	238	242	_Framer.write	write(self, data)	todo		review: PyFramer.step .w writes to the frame or to the file; but file_write is fixed to an infallible append, so a raising or re-entrant file.write is not expressible, and DumpsTwinsNarrow is false on 3.15.2: a list nested 400 deep pickles in C and raises RecursionError in pickle._dumps at protocols 0, 2 and 5 (probe), since neither save mirror has a recursion bound.
 Lib/pickle.py	244	257	_Framer.write_large_bytes	write_large_bytes(self, header, payload)	todo		review: PyFramer.step .large commits the frame with force and writes header and payload outside it; but file_write is fixed to an infallible append, so a raising or re-entrant file.write is not expressible, and DumpsTwinsNarrow is false on 3.15.2: a list nested 400 deep pickles in C and raises RecursionError in pickle._dumps at protocols 0, 2 and 5 (probe), since neither save mirror has a recursion bound.
-Lib/pickle.py	262	265	_Unframer.__init__	__init__(self, file_read, file_readline, file_tell=None)	todo		
-Lib/pickle.py	267	282	_Unframer.readinto	readinto(self, buf)	todo		
+Lib/pickle.py	262	265	_Unframer.__init__	__init__(self, file_read, file_readline, file_tell=None)	modelled	pickle-unframer-read	
+Lib/pickle.py	267	282	_Unframer.readinto	readinto(self, buf)	modelled	pickle-unframer-readinto	
 Lib/pickle.py	284	295	_Unframer.read	read(self, n)	todo		review: pyRead mirrors the frame read, the empty-read fallback to file_read and 'pickle exhausted before end of frame', but file_read is fixed to an infallible BytesIO, so a user file.read that returns short or raises (Unpickler(file)) is not expressible and ReaderTwins does not reach it.
 Lib/pickle.py	297	308	_Unframer.readline	readline(self)	todo		review: pyReadline mirrors the frame readline, the fallback to file_readline and the missing-newline UnpicklingError, but file_readline is fixed to an infallible BytesIO, so a raising or misbehaving user readline is not expressible.
 Lib/pickle.py	310	317	_Unframer._chunked_file_read	_chunked_file_read(self, size)	todo		review: chunkedFileRead/chunkedLoop mirror the min(size, 1 MiB) first read and the growing loop, but file_read is only a BytesIO, which never returns short before EOF and never raises, so the loop's exit on a short read and a raising read (the _load path on a pipe or socket) are outside every theorem; chunkedFileRead_run then only says it equals one read.
@@ -50,11 +50,11 @@ Lib/pickle.py	1255	1262	_Pickler.save_type	save_type(self, obj)	todo
 Lib/pickle.py	1272	1318	_Unpickler.__init__	__init__(self, file, *, fix_imports=True, encoding='ASCII', errors='strict', buffers=None)	todo		
 Lib/pickle.py	1320	1348	_Unpickler.load	load(self)	todo		
 Lib/pickle.py	1351	1355	_Unpickler.pop_mark	pop_mark(self)	modelled	pickle-load-stack-twins	
-Lib/pickle.py	1357	1358	_Unpickler.persistent_load	persistent_load(self, pid)	todo		
+Lib/pickle.py	1357	1358	_Unpickler.persistent_load	persistent_load(self, pid)	modelled	pickle-load-binpersid,pickle-load-persid	
 Lib/pickle.py	1362	1366	_Unpickler.load_proto	load_proto(self)	modelled	pickle-load-const-twins	
 Lib/pickle.py	1369	1373	_Unpickler.load_frame	load_frame(self)	todo		review: pyLoadFrame mirrors the unpack and the sys.maxsize test, but FrameRead assumes n <= sys.maxsize, so the 'frame size > sys.maxsize' ValueError (:1371-1372) is assumed away and a load_frame without it satisfies the theorem.
-Lib/pickle.py	1376	1382	_Unpickler.load_persid	load_persid(self)	todo		
-Lib/pickle.py	1385	1387	_Unpickler.load_binpersid	load_binpersid(self)	todo		
+Lib/pickle.py	1376	1382	_Unpickler.load_persid	load_persid(self)	modelled	pickle-load-persid	
+Lib/pickle.py	1385	1387	_Unpickler.load_binpersid	load_binpersid(self)	modelled	pickle-load-binpersid	
 Lib/pickle.py	1390	1391	_Unpickler.load_none	load_none(self)	modelled	pickle-load-const-twins	
 Lib/pickle.py	1394	1395	_Unpickler.load_false	load_false(self)	modelled	pickle-load-const-twins	
 Lib/pickle.py	1398	1399	_Unpickler.load_true	load_true(self)	modelled	pickle-load-const-twins	
@@ -66,20 +66,20 @@ Lib/pickle.py	1425	1429	_Unpickler.load_long	load_long(self)	modelled	pickle-lon
 Lib/pickle.py	1432	1435	_Unpickler.load_long1	load_long1(self)	modelled	pickle-load-binint-twins	
 Lib/pickle.py	1438	1444	_Unpickler.load_long4	load_long4(self)	modelled	pickle-load-binint-twins	
 Lib/pickle.py	1447	1448	_Unpickler.load_float	load_float(self)	todo		
-Lib/pickle.py	1451	1452	_Unpickler.load_binfloat	load_binfloat(self)	todo		
+Lib/pickle.py	1451	1452	_Unpickler.load_binfloat	load_binfloat(self)	modelled	pickle-load-binfloat	
 Lib/pickle.py	1455	1462	_Unpickler._decode_string	_decode_string(self, value)	todo		
 Lib/pickle.py	1464	1471	_Unpickler.load_string	load_string(self)	modelled	pickle-load-text-twins	
 Lib/pickle.py	1474	1480	_Unpickler.load_binstring	load_binstring(self)	modelled	pickle-load-text-twins	
-Lib/pickle.py	1483	1488	_Unpickler.load_binbytes	load_binbytes(self)	todo		
+Lib/pickle.py	1483	1488	_Unpickler.load_binbytes	load_binbytes(self)	modelled	pickle-load-binbytes-user-file	
 Lib/pickle.py	1491	1492	_Unpickler.load_unicode	load_unicode(self)	modelled	pickle-load-text-twins	
 Lib/pickle.py	1495	1500	_Unpickler.load_binunicode	load_binunicode(self)	modelled	pickle-load-text-twins	
 Lib/pickle.py	1503	1508	_Unpickler.load_binunicode8	load_binunicode8(self)	modelled	pickle-load-text-twins	
-Lib/pickle.py	1511	1516	_Unpickler.load_binbytes8	load_binbytes8(self)	todo		
+Lib/pickle.py	1511	1516	_Unpickler.load_binbytes8	load_binbytes8(self)	modelled	pickle-load-binbytes8-user-file	
 Lib/pickle.py	1519	1531	_Unpickler.load_bytearray8	load_bytearray8(self)	todo		
 Lib/pickle.py	1534	1542	_Unpickler.load_next_buffer	load_next_buffer(self)	todo		
 Lib/pickle.py	1545	1549	_Unpickler.load_readonly_buffer	load_readonly_buffer(self)	todo		
 Lib/pickle.py	1552	1555	_Unpickler.load_short_binstring	load_short_binstring(self)	modelled	pickle-load-text-twins	
-Lib/pickle.py	1558	1560	_Unpickler.load_short_binbytes	load_short_binbytes(self)	todo		
+Lib/pickle.py	1558	1560	_Unpickler.load_short_binbytes	load_short_binbytes(self)	modelled	pickle-load-short-binbytes-user-file	
 Lib/pickle.py	1563	1565	_Unpickler.load_short_binunicode	load_short_binunicode(self)	modelled	pickle-load-text-twins	
 Lib/pickle.py	1568	1570	_Unpickler.load_tuple	load_tuple(self)	modelled	pickle-load-stack-twins	
 Lib/pickle.py	1573	1574	_Unpickler.load_empty_tuple	load_empty_tuple(self)	modelled	pickle-load-stack-twins	
@@ -95,8 +95,8 @@ Lib/pickle.py	1611	1615	_Unpickler.load_dict	load_dict(self)	modelled	pickle-loa
 Lib/pickle.py	1623	1633	_Unpickler._instantiate	_instantiate(self, klass, args)	todo		
 Lib/pickle.py	1635	1639	_Unpickler.load_inst	load_inst(self)	todo		
 Lib/pickle.py	1642	1646	_Unpickler.load_obj	load_obj(self)	todo		
-Lib/pickle.py	1649	1653	_Unpickler.load_newobj	load_newobj(self)	todo		
-Lib/pickle.py	1656	1661	_Unpickler.load_newobj_ex	load_newobj_ex(self)	todo		
+Lib/pickle.py	1649	1653	_Unpickler.load_newobj	load_newobj(self)	modelled	pickle-load-newobj	
+Lib/pickle.py	1656	1661	_Unpickler.load_newobj_ex	load_newobj_ex(self)	modelled	pickle-load-newobj-ex	
 Lib/pickle.py	1664	1668	_Unpickler.load_global	load_global(self)	modelled	pickle-load-global-empty-class,pickle-load-global-twins	review: pyLoadGlobal reads both lines before decoding, but :1665 decodes the module name before the second readline, which can raise 'pickle exhausted before end of frame' inside a frame; real Python then raises UnicodeDecodeError and the model UnpicklingError, and the C mirror shares the error so the twin does not see it.
 Lib/pickle.py	1671	1676	_Unpickler.load_stack_global	load_stack_global(self)	modelled	pickle-load-global-twins	
 Lib/pickle.py	1679	1681	_Unpickler.load_ext1	load_ext1(self)	todo		
@@ -108,10 +108,10 @@ Lib/pickle.py	1728	1732	_Unpickler.load_reduce	load_reduce(self)	todo		review: p
 Lib/pickle.py	1735	1739	_Unpickler.load_pop	load_pop(self)	modelled	pickle-load-stack-twins	
 Lib/pickle.py	1742	1743	_Unpickler.load_pop_mark	load_pop_mark(self)	modelled	pickle-load-stack-twins	
 Lib/pickle.py	1746	1747	_Unpickler.load_dup	load_dup(self)	modelled	pickle-load-stack-twins	
-Lib/pickle.py	1750	1756	_Unpickler.load_get	load_get(self)	todo		
+Lib/pickle.py	1750	1756	_Unpickler.load_get	load_get(self)	modelled	pickle-load-get-user-file	
 Lib/pickle.py	1759	1765	_Unpickler.load_binget	load_binget(self)	modelled	pickle-load-memo-twins	
 Lib/pickle.py	1768	1774	_Unpickler.load_long_binget	load_long_binget(self)	modelled	pickle-load-memo-twins	
-Lib/pickle.py	1777	1781	_Unpickler.load_put	load_put(self)	todo		
+Lib/pickle.py	1777	1781	_Unpickler.load_put	load_put(self)	modelled	pickle-load-put-user-file	
 Lib/pickle.py	1784	1788	_Unpickler.load_binput	load_binput(self)	todo		review: pyLoadBinput mirrors read(1)[0] and memo[i] = stack[-1] (the i < 0 test is dead), but HandMemoTwins assumes i < 32 or i <= 2*len(memo), so a load_binput that ignored larger keys satisfies it and nothing else pins those keys.
 Lib/pickle.py	1791	1795	_Unpickler.load_long_binput	load_long_binput(self)	todo		review: pyLoadLongBinput mirrors unpack('<I') and the store (the > maxsize test is dead on 64-bit), but HandMemoTwins assumes the key is below 32 or at most 2*len(memo), so the sparse keys are assumed away.
 Lib/pickle.py	1798	1800	_Unpickler.load_memoize	load_memoize(self)	modelled	pickle-load-memo-twins	
@@ -122,7 +122,7 @@ Lib/pickle.py	1836	1840	_Unpickler.load_setitems	load_setitems(self)	modelled	pi
 Lib/pickle.py	1843	1851	_Unpickler.load_additems	load_additems(self)	todo		review: The non-set branch (set_obj.add and the per-item calls, :1848-1851) is modelled only as the AttributeError, since no modelled type has add without being a set; a load_additems without the loop satisfies HandFillTwins.
 Lib/pickle.py	1854	1875	_Unpickler.load_build	load_build(self)	todo		
 Lib/pickle.py	1878	1881	_Unpickler.load_mark	load_mark(self)	modelled	pickle-load-const-twins	
-Lib/pickle.py	1884	1886	_Unpickler.load_stop	load_stop(self)	todo		
+Lib/pickle.py	1884	1886	_Unpickler.load_stop	load_stop(self)	modelled	pickle-load-stop	
 Lib/pickle.py	1892	1894	_dump	_dump(obj, file, protocol=None, *, fix_imports=True, buffer_callback=None)	todo		
 Lib/pickle.py	1896	1902	_dumps	_dumps(obj, protocol=None, *, fix_imports=True, buffer_callback=None)	todo		review: pyDumps takes an Int protocol only (None and non-int protocols, fix_imports and buffer_callback are not modelled); and DumpsTwinsNarrow is false on 3.15.2: a list nested 400 deep pickles in C and raises RecursionError in pickle._dumps at protocols 0, 2 and 5 (probe), since neither save mirror has a recursion bound. progress: protocol objects, buffer_callback and the frame budget are mirrored (pyDumpsA); still todo: fix_imports=False.
 Lib/pickle.py	1904	1907	_load	_load(file, *, fix_imports=True, encoding='ASCII', errors='strict', buffers=None)	todo		
