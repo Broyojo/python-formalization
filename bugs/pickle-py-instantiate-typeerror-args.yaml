@@ -1,0 +1,66 @@
+id: pickle-py-instantiate-typeerror-args
+title: "pickle.py: _instantiate replaces a constructor TypeError with a two-argument TypeError carrying the traceback; _pickle lets the original through"
+priority: P4
+kind: twin-mismatch
+module: pickle
+files: [Lib/pickle.py, Modules/_pickle.c]
+functions: [_Unpickler._instantiate, _Unpickler.load_inst, _Unpickler.load_obj]
+summary: |
+  When the class of an INST or OBJ opcode raises TypeError on construction, the pure-Python
+  unpickler raises `TypeError("in constructor for %s: %s" % (klass.__name__, str(err)),
+  err.__traceback__)` (Lib/pickle.py:1626-1630). The traceback becomes the exception's second
+  argument, so `str(e)` is a tuple repr with `<traceback object at 0x...>` in it and `e.args[0]`
+  is not the original message. The C unpickler's `instantiate` (Modules/_pickle.c) calls the
+  class and lets its TypeError propagate unchanged, so the same bytes give different exceptions.
+likelihood: |
+  Old protocol-0/1 pickles of classes whose constructor raises TypeError, read with the
+  pure-Python unpickler (pickle._loads, or when _pickle is unavailable). Rare.
+maybe_intended: |
+  No. The traceback argument is a Python 2 `raise T, V, tb` translated as `raise T(V, tb)`;
+  upstream agreed in gh-154002 and dropped the wrapper.
+promised_by: |
+  Twin consistency of pickle.py and _pickle (both implement the same opcodes); the
+  `with_traceback` intent of the original code.
+cause: |
+  Lib/pickle.py:1626-1630: `raise TypeError(msg, err.__traceback__)` passes the traceback as a
+  positional argument instead of `.with_traceback(...)`; Modules/_pickle.c `instantiate` has no
+  wrapper at all.
+possible_fix: |
+  Let the original TypeError propagate (`value = klass(*args)`), as gh-154003 does.
+reproducer: |
+  import pickle, sys
+  class C:
+      def __init__(self):
+          pass
+  mod = type(sys)('pf_inst_mod')
+  mod.C = C
+  sys.modules['pf_inst_mod'] = mod
+  s = b'(I1\nipf_inst_mod\nC\n.'
+  def r(f):
+      try:
+          f(s)
+          return None
+      except TypeError as e:
+          return e
+  ec, ep = r(pickle.loads), r(pickle._loads)
+  print('C:', ec.args)
+  print('Python:', ep.args if ep is None else (ep.args[0], type(ep.args[-1]).__name__))
+  if (ec is not None and ep is not None and len(ec.args) == 1 and len(ep.args) == 2
+          and type(ep.args[1]).__name__ == 'traceback' and ep.args[0].startswith('in constructor for C: ')):
+      print('REPRODUCED pickle-py-instantiate-typeerror-args')
+expected: |
+  The same TypeError from both unpicklers (C's: the constructor's own message, one argument).
+observed: |
+  python3 3.15.2: REPRODUCED (C: one-argument TypeError "C.__init__() takes 1 positional argument
+  but 2 were given"; Python: args ('in constructor for C: ...', <traceback>)).
+  main (vendor/cpython-main/python.exe, 3.16.0a2+dev c76d734): not reproduced; both raise the
+  constructor's one-argument TypeError (fixed by gh-154003).
+duplicates:
+  issues:
+    - {number: 154002, state: closed, relation: duplicate, reason: "completed 2026-08-16 (gh-154003 drops the wrapper); the 3.15.2 release still has it"}
+  queries: ["\"in constructor for\"", "pickle _instantiate TypeError", "pickle instantiate traceback",
+            "prs: _instantiate pickle"]
+  bugforge: "no constructor/instantiate/getinitargs entries in vendor/bugforge-results/README.md"
+lean:
+  property: PyLean.Pickle.U.InstantiateTypeErrorTwin
+  theorem: PyLean.Pickle.U.instantiateTypeErrorTwin_refuted

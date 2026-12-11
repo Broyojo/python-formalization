@@ -35,6 +35,8 @@ namespace PyLean.Pickle
 open PyLean.Registry
 
 /-- The difftest note shared by the entries over a user file and callbacks (`UModel.lean`). -/
+def globDiffNote : String := "Difftest difftest/pickle_unp_diff.py, find_class group (30% of cases: find_class, load_global, load_stack_global, load_ext1/2/4, load_inst, load_obj): a real audit hook, builtins.__import__ replaced by a scripted one that may install a module, fake modules in sys.modules, _compat_pickle tables, copyreg._extension_cache and _inverted_registry patched per case; objects whose __getattr__, __call__ and __new__ (and classes, via a metaclass) are scripted callbacks that log, may re-enter (load_mark, pop_mark, stack.pop(), self.stack = [], self.append = [].append, self.proto = 4 or 2) and return or raise (AttributeError, TypeError and subclasses included); names with '.', quotes and non-printable characters; result, stacks, sys.modules entries, extension cache, proto and every call compared: 3.15.2 seeds 1, 2, 3 each 17000/17000."
+
 def unpDiffNote : String := "Difftest difftest/pickle_unp_diff.py (scripted file: exact, short, long and raising answers, a UnicodeDecodeError subclass; scripted callback (persistent_load, func, __new__, append, a registered codec's decoder, the buffers iterator) that logs, may run load_mark/pop_mark/stack.pop(), self.stack = [] or self.append = [].append, and returns or raises; self.append may start bound to a list other than self.stack; frame, stacks, the list self.append is bound to, memo, buffer and every call compared): 3.15.2 seeds 1, 2, 3 each 17000/17000. Scope: the file returns bytes and does not itself re-enter the unpickler; exceptions by class and message."
 
 def entries : List Entry := [
@@ -639,6 +641,60 @@ def entries : List Entry := [
     source := "Lib/pickle.py:1534-1542", status := .proven
     prop := ``U.LoadNextBufferSpec, thm := some ``U.loadNextBufferSpec_proven
     notes := "Wrong functions that fail: catching every exception as 'not enough out-of-band buffers'; letting StopIteration escape; pushing onto the list self.append was bound to before the call. " ++ unpDiffNote },
+  { id := "pickle-find-class", pyFile := "Lib/pickle.py"
+    pyFns := ["_Unpickler.find_class", "_getattribute"]
+    statement := "For every audit hook, __import__, getattr (each any action: raising, re-entering), _compat_pickle tables, fix_imports and state: sys.audit runs first; self.proto (read after it) below 3 with fix_imports renames through NAME_MAPPING, else IMPORT_MAPPING; __import__(module, level=0); self.proto (read again) >= 4 with '.' in the name: sys.modules[module] (KeyError(repr(module))) and getattr along name.split('.') inside try, an AttributeError (any subclass) becoming AttributeError(\"Can't resolve path 'name' on module 'module'\"), others propagating; otherwise getattr(sys.modules[module], name) unchanged. The split's parts joined by '.' give the name and contain no '.'."
+    source := "Lib/pickle.py:331-334, :1709-1726; Objects/unicodeobject.c:12707-12800 (repr)", status := .proven
+    prop := ``U.FindClassSpec, thm := some ``U.findClassSpec_proven
+    notes := "Smoke-tested on 3.15.2: find_class('smkmod', 'C.x') at proto 4 gives \"Can't resolve path 'C.x' on module 'smkmod'\", 'C.__init__' resolves, a missing attribute keeps getattr's own message, an __import__ that does not register gives KeyError 'ghost', proto 2 maps copy_reg and __builtin__.xrange. Scope: Py_UNICODE_ISPRINTABLE is a parameter (repr of non-ASCII names). Wrong functions that fail: reading self.proto once before the audit (a hook that sets proto 4 changes the branch); a dotted lookup below protocol 4; catching KeyError as the path error; splitting with empty parts dropped ('a..b'); trying IMPORT_MAPPING before NAME_MAPPING. " ++ globDiffNote },
+  { id := "pickle-load-global-user-file", pyFile := "Lib/pickle.py"
+    pyFns := ["_Unpickler.load_global"]
+    statement := "For every user file, self.find_class (any action) and state: readline()[:-1].decode('utf-8') for the module, then the name line read and decoded (a bad module line raises before the second read), then self.find_class(module, name), its answer pushed with self.append looked up after the call."
+    source := "Lib/pickle.py:1664-1668", status := .proven
+    prop := ``U.LoadGlobalUSpec, thm := some ``U.loadGlobalUSpec_proven
+    notes := "Mirrors the order the twin entry does not (it read both lines first). Wrong functions that fail: reading both lines before decoding (log differs on a bad module line); ASCII decoding; pushing onto the list self.append was bound to before find_class. " ++ globDiffNote },
+  { id := "pickle-load-stack-global-user", pyFile := "Lib/pickle.py"
+    pyFns := ["_Unpickler.load_stack_global"]
+    statement := "For every self.find_class (any action) and state: pop the name, pop the module (IndexError each); unless both are exactly str, UnpicklingError('STACK_GLOBAL requires str') with both popped; else self.append looked up, then find_class(module, name), its answer to that list."
+    source := "Lib/pickle.py:1671-1676", status := .proven
+    prop := ``U.LoadStackGlobalUSpec, thm := some ``U.loadStackGlobalUSpec_proven
+    notes := "Wrong functions that fail: swapping module and name; checking types before popping (the stack would keep them); looking self.append up after find_class. " ++ globDiffNote },
+  { id := "pickle-get-extension", pyFile := "Lib/pickle.py"
+    pyFns := ["_Unpickler.get_extension"]
+    statement := "For every self.find_class, code and state: a cached code pushes the cached object and runs nothing; a code missing from copyreg._inverted_registry raises UnpicklingError('EXT specifies code <= 0') for code <= 0, else ValueError('unregistered extension code N'); otherwise find_class(module, name) (its exception propagates, nothing cached), the answer stored in _extension_cache and pushed."
+    source := "Lib/pickle.py:1694-1707", status := .proven
+    prop := ``U.GetExtensionSpec, thm := some ``U.getExtensionSpec_proven
+    notes := "Wrong functions that fail: checking the registry before the cache; caching on failure; raising ValueError for code 0. " ++ globDiffNote },
+  { id := "pickle-load-ext", pyFile := "Lib/pickle.py"
+    pyFns := ["_Unpickler.load_ext1", "_Unpickler.load_ext2", "_Unpickler.load_ext4"]
+    statement := "For every user file, self.find_class and state: the code is read(1)[0], unpack('<H', read(2)) or the signed unpack('<i', read(4)) (IndexError or struct.error on a bad answer), then get_extension(code)."
+    source := "Lib/pickle.py:1679-1691", status := .proven
+    prop := ``U.LoadExtSpec, thm := some ``U.loadExtSpec_proven
+    notes := "Wrong functions that fail: an unsigned EXT4 code (b'\\xff\\xff\\xff\\xff' is -1: 'EXT specifies code <= 0'); a signed EXT2 code; a big-endian code. " ++ globDiffNote },
+  { id := "pickle-instantiate", pyFile := "Lib/pickle.py"
+    pyFns := ["_Unpickler._instantiate"]
+    statement := "For every class call, __new__, getattr, %s formatting (each any action) and state: if args is non-empty, or klass is not a type, or hasattr(klass, '__getinitargs__') (AttributeError false, others propagate), klass(*args) with the list's items at the time of the call; a TypeError (any subclass) looks up klass.__name__, formats it, and raises a new TypeError whose args are ('in constructor for NAME: MSG', traceback); other exceptions propagate; else klass.__new__(klass). The value is pushed with self.append looked up after the call."
+    source := "Lib/pickle.py:1623-1633", status := .proven
+    prop := ``U.InstantiateSpec, thm := some ``U.instantiateSpec_proven
+    notes := "Scope: str(err) of a caught exception is its message. Wrong functions that fail: calling __new__ for a type with __getinitargs__; letting the TypeError through (as C does: see pickle-instantiate-typeerror-twin); swallowing hasattr's non-AttributeError exceptions. " ++ globDiffNote },
+  { id := "pickle-instantiate-typeerror-twin", pyFile := "Lib/pickle.py"
+    pyFns := ["_Unpickler._instantiate"]
+    statement := "As C's instantiate does (Modules/_pickle.c), when klass(*args) raises a TypeError, _instantiate raises that same TypeError."
+    source := "twin of Modules/_pickle.c instantiate", status := .refuted
+    prop := ``U.InstantiateTypeErrorTwin, thm := some ``U.instantiateTypeErrorTwin_refuted
+    notes := "Counterexample: a class C whose constructor raises TypeError('boom') with one argument: pickle.py raises TypeError('in constructor for C: boom', <traceback>). Bug pickle-py-instantiate-typeerror-args, duplicate of python/cpython#154002 (fixed on main by gh-154003; present in 3.15.2)." },
+  { id := "pickle-load-inst", pyFile := "Lib/pickle.py"
+    pyFns := ["_Unpickler.load_inst"]
+    statement := "For every user file, self.find_class, callbacks and state: the module line, then the name line, each readline()[:-1].decode('ascii'); find_class(module, name); only then self.pop_mark() (IndexError on an empty metastack), then _instantiate(klass, items)."
+    source := "Lib/pickle.py:1635-1639", status := .proven
+    prop := ``U.LoadInstSpec, thm := some ``U.loadInstSpec_proven
+    notes := "Wrong functions that fail: popping the mark before find_class (a re-entrant load_mark in find_class changes the items); UTF-8 decoding; reading both lines before decoding. " ++ globDiffNote },
+  { id := "pickle-load-obj", pyFile := "Lib/pickle.py"
+    pyFns := ["_Unpickler.load_obj"]
+    statement := "For every callback and state: self.pop_mark() (IndexError on an empty metastack), args.pop(0) on the popped list (IndexError('pop from empty list') with the mark popped), then _instantiate(cls, args) with the rest."
+    source := "Lib/pickle.py:1642-1646", status := .proven
+    prop := ``U.LoadObjSpec, thm := some ``U.loadObjSpec_proven
+    notes := "Wrong functions that fail: taking the class from the end; leaving the mark on an empty list; passing the class among the arguments. " ++ globDiffNote },
   { id := "pickle-load-append-any", pyFile := "Lib/pickle.py"
     pyFns := ["_Unpickler.load_append"]
     statement := "For every object's append (any action: raising, re-entering) and state: with stack = self.stack, pop the value (IndexError), read stack[-1] (IndexError), call its append(value) and drop the answer; its exception propagates with the value popped."

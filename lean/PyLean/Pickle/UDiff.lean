@@ -1,5 +1,5 @@
 import PyLean.DiffCore
-import PyLean.Pickle.UMore
+import PyLean.Pickle.UGlobProps
 
 /-!
 Difftest handler for `_Unframer` and the `_Unpickler` handlers over a scripted file and
@@ -86,6 +86,8 @@ def cbAct (pre : String) (ret : Py UV) (name : String) (args : List UV) : UM UV 
   | "pop" => discard (popFrom (← get).sid)
   | "newstack" => modify fun s => { s with lists := (s.fresh, []) :: s.lists, sid := s.fresh, fresh := s.fresh + 1 }
   | "newappend" => modify fun s => { s with lists := (s.fresh, []) :: s.lists, aid := s.fresh, fresh := s.fresh + 1 }
+  | "proto4" => modify fun s => { s with proto := 4 }
+  | "proto2" => modify fun s => { s with proto := 2 }
   | _ => pure ()
   match ret with
   | .ok v => pure v
@@ -116,6 +118,29 @@ def testCodec (pre : String) (ret : Py UV) : Codec := fun enc errs data =>
     | .str _ => pure v
     | _ => throw (.typeError s!"'{enc}' decoder returned '{uvTypeName v}' instead of 'str'; use codecs.decode() to decode to arbitrary types")
 
+/-- `sys.modules[name] = v`. -/
+def modsSet (name : List Nat) (v : UV) (m : List (List Nat × UV)) : List (List Nat × UV) :=
+  if m.any (·.1 == name) then m.map (fun p => if p.1 == name then (name, v) else p) else m ++ [(name, v)]
+
+/-- Python's list order on code-point lists. -/
+def lexLe : List Nat → List Nat → Bool
+  | [], _ => true
+  | _ :: _, [] => false
+  | a :: r, b :: t => if a < b then true else if b < a then false else lexLe r t
+
+def cpsJson (s : List Nat) : Json := Json.arr (s.map toJson).toArray
+
+def getCps (x : Json) : Except String (List Nat) := do (← x.getArr?).toList.mapM (·.getNat?)
+
+def pairsOf {α β : Type} (j : Json) (key : String) (f : Json → Json → Except String (α × β)) :
+    Except String (List (α × β)) := do
+  match j.getObjVal? key with
+  | .ok a => (← a.getArr?).toList.mapM fun e => do
+      match (← e.getArr?).toList with
+      | [k, v] => f k v
+      | _ => throw s!"bad {key}"
+  | .error _ => pure []
+
 def stateJson (s : US) : List (String × Json) :=
   [("log", Json.arr (s.log.map fun c => match c with
       | .read n => Json.arr #[toJson "read", toJson n]
@@ -129,7 +154,11 @@ def stateJson (s : US) : List (String × Json) :=
    ("buf", bj s.buf),
    ("cblog", Json.arr (s.cblog.map fun p => Json.arr #[toJson p.1, Json.arr (p.2.map uvJson).toArray]).toArray),
    ("app", Json.arr ((s.list s.aid).reverse.map uvJson).toArray),
-   ("appst", toJson (s.aid == s.sid))]
+   ("appst", toJson (s.aid == s.sid)),
+   ("mods", Json.arr ((s.mods.mergeSort (fun a b => lexLe a.1 b.1)).map fun p =>
+      Json.arr #[cpsJson p.1, uvJson p.2]).toArray),
+   ("ext", Json.arr (s.extCache.map fun p => Json.arr #[toJson p.1, uvJson p.2]).toArray),
+   ("proto", toJson s.proto)]
 
 def resJson {α : Type} (enc : α → Json) : EStateM.Result PyExc US α → Json
   | .ok a s => Json.mkObj (("r", Json.mkObj [("ok", enc a)]) :: stateJson s)
@@ -166,6 +195,67 @@ def runU (j : Json) : Except String Json := do
     | .ok v => pure (.ok (← getUV v))
     | .error _ => pure (.error (← getExc (← field cbj "exc")))
   let isUDE : PyExc → Bool := fun e => e.className == "MyUDE"
+  let cbsJ := (j.getObjVal? "cbs").toOption
+  let specOf : String → Except String (String × Py UV × Bool) := fun k => do
+    match cbsJ.bind (fun c => (c.getObjVal? k).toOption) with
+    | none => return (pre, ret, false)
+    | some sp =>
+      let p ← getStr sp "pre"
+      let r : Py UV ← match sp.getObjVal? "ret" with
+        | .ok Json.null => pure (.error (← getExc (← field sp "exc")))
+        | .ok v => pure (.ok (← getUV v))
+        | .error _ => pure (.error (← getExc (← field sp "exc")))
+      return (p, r, (getBool sp "inst").toOption.getD false)
+  let (aP, aR, _) ← specOf "audit"
+  let (iP, iR, iInst) ← specOf "imp"
+  let (gP, gR, _) ← specOf "ga"
+  let (cP, cR, _) ← specOf "call"
+  let (nP, nR, _) ← specOf "new"
+  let np ← match j.getObjVal? "np" with
+    | .ok a => (← a.getArr?).toList.mapM (·.getNat?)
+    | .error _ => pure []
+  let isTypeObj : UV → Bool := fun v => match v with | .obj k => decide (k ≥ 100) | _ => false
+  let gaT : UV → List Nat → UM UV := fun o nm =>
+    if isTypeObj o ∧ nm = nameName then
+      pure (.str ("T".toList.map Char.toNat ++ (toString (match o with | .obj k => k | _ => 0)).toList.map Char.toNat))
+    else cbAct gP gR "ga" [o, .str nm]
+  let nmap ← pairsOf j "nm" fun k v => do
+    match (← k.getArr?).toList, (← v.getArr?).toList with
+    | [a, b], [x, y] => return (((← getCps a), (← getCps b)), ((← getCps x), (← getCps y)))
+    | _, _ => throw "bad nm"
+  let imap ← pairsOf j "im" fun k v => do return ((← getCps k), (← getCps v))
+  let E : FEnv := {
+    audit := fun m n => discard (cbAct aP aR "audit" [.str m, .str n])
+    imp := fun m => do
+      let v ← cbAct iP iR "imp" [.str m]
+      if iInst then modify fun s => { s with mods := modsSet m v s.mods }
+    ga := gaT
+    isAttr := fun e => e.className == "AttributeError" || e.className == "MyAttr"
+    nameMap := nmap
+    importMap := imap
+    pr := fun c => !np.contains c }
+  let fix := (getBool j "fix").toOption.getD true
+  let fc := uFindClass E fix
+  let strU : UV → UM String := fun v => match v with
+    | .str cs => pure (String.ofList (cs.map Char.ofNat))
+    | .obj k => pure (if k ≥ 100 then s!"<class '__main__.T{k}'>" else s!"O{k}")
+    | .bytes b => pure (bytesRepr b)
+    | _ => pure "?"
+  let I : IEnv := {
+    call := fun k args => cbAct cP cR "call" (k :: args)
+    new0 := fun k => cbAct nP nR "new" [k]
+    isType := isTypeObj
+    ga := gaT
+    isAttr := E.isAttr
+    isTypeErr := fun e => e.className == "TypeError" || e.className == "MyTE"
+    str := strU
+    pr := E.pr }
+  let modsJ ← pairsOf j "mods" fun k v => do return ((← getCps k), (← getUV v))
+  let extJ ← pairsOf j "ext" fun k v => do return ((← k.getInt?), (← getUV v))
+  let invJ ← pairsOf j "inv" fun k v => do
+    match (← v.getArr?).toList with
+    | [m, n] => return ((← k.getInt?), ((← getCps m), (← getCps n)))
+    | _ => throw "bad inv"
   let _ := udeNames
   let m := metas.length
   let app ← match j.getObjVal? "app" with
@@ -181,6 +271,10 @@ def runU (j : Json) : Except String Json := do
     aid := if app.isSome then m + 1 else 0
     metastack := (List.range m).reverse.map (· + 1)
     memo := memo.foldl (fun acc p => memoSet p.1 p.2 acc) []
+    proto := (getNat j "proto").toOption.getD 0
+    mods := modsJ.foldl (fun acc p => modsSet p.1 p.2 acc) []
+    extCache := extJ.foldl (fun acc p => extSet p.1 p.2 acc) []
+    invReg := invJ
     fresh := if app.isSome then m + 2 else m + 1 }
   let n ← getNat j "n"
   let enc := (getStr j "enc").toOption.getD "ASCII"
@@ -222,6 +316,15 @@ def runU (j : Json) : Except String Json := do
   | "load_bytearray8" => return resJson unit (withBuf s0.buf (uLoadBytearray8 F s0))
   | "load_next_buffer" =>
     return resJson unit (uLoadNextBuffer (if hasbufs then some (cbAct pre ret "next" []) else none) isStop s0)
+  | "find_class" =>
+    return resJson uvJson (fc (← getCps (← field j "module")) (← getCps (← field j "name")) s0)
+  | "load_global" => return resJson unit (uLoadGlobal F fc s0)
+  | "load_stack_global" => return resJson unit (uLoadStackGlobal fc s0)
+  | "load_ext1" => return resJson unit (uLoadExt1 F fc s0)
+  | "load_ext2" => return resJson unit (uLoadExt2 F fc s0)
+  | "load_ext4" => return resJson unit (uLoadExt4 F fc s0)
+  | "load_inst" => return resJson unit (uLoadInst F fc I s0)
+  | "load_obj" => return resJson unit (uLoadObj I s0)
   | _ => throw s!"unknown op {op}"
 
 end PyLean.Pickle.U

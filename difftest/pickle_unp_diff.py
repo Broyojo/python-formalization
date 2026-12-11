@@ -16,12 +16,16 @@ raises. `self.append` may start bound to a list other than `self.stack` (`app`);
 answer reports that list and whether it is `self.stack`.
 """
 
+import builtins
 import codecs
+import copyreg
 import io
+import re
 import struct
 import sys
 
 import pickle
+import _compat_pickle
 
 import common
 
@@ -51,7 +55,17 @@ class Obj:
         raise KeyError(k)
 
     def __call__(self, *a):
-        return self.case["cb"](self.case, "call", [self, self.case.pop("last_iter", None)])
+        if "last_iter" in self.case:
+            return self.case["cb"](self.case, "call", [self, self.case.pop("last_iter")])
+        return self.case["cb"](self.case, "call", [self, *a])
+
+    def __getattr__(self, name):
+        if name.startswith("__") and name != "__name__":
+            raise AttributeError(name)
+        return self.case["cb"](self.case, "ga", [self, name])
+
+    def __str__(self):
+        return f"O{self.n}"
 
     def _new(self, cls, *a, **k):
         args = [cls, self.case.pop("last_iter", None)]
@@ -61,6 +75,36 @@ class Obj:
 
     def _append(self, v):
         return self.case["cb"](self.case, "append", [self, v])
+
+
+class Meta(type):
+    """Classes by number (100 and up): calling one, its `__new__` and a missing attribute
+    (`__getinitargs__`) go to the scripted callback; `__name__` is `T<n>`."""
+
+    def __call__(cls, *a):
+        return cls.case["cb"](cls.case, "call", [cls, *a])
+
+    def __getattr__(cls, name):
+        if name.startswith("__") and name != "__getinitargs__":
+            raise AttributeError(name)
+        return cls.case["cb"](cls.case, "ga", [cls, name])
+
+
+def make_type(n, case):
+    def new(cls, *a, **k):
+        return case["cb"](case, "new", [cls])
+    t = Meta(f"T{n}", (), {"__new__": staticmethod(new)})
+    t.n = n
+    t.case = case
+    return t
+
+
+class MyAttr(AttributeError):
+    pass
+
+
+class MyTE(TypeError):
+    pass
 
 
 class MyUDE(UnicodeDecodeError):
@@ -76,7 +120,7 @@ class MyStop(StopIteration):
 
 
 def exc_class(name):
-    if name in ("MyUDE", "MyStop", "StopIteration"):
+    if name in ("MyUDE", "MyStop", "StopIteration", "AttributeError", "MyAttr", "TypeError", "MyTE"):
         return None
     if name not in EXC:
         EXC[name] = type(name, (Exception,), {})
@@ -90,6 +134,9 @@ def make_exc(cls, msg):
         return MyStop(msg)
     if cls == "StopIteration":
         return StopIteration(msg)
+    if cls in ("AttributeError", "MyAttr", "TypeError", "MyTE"):
+        return {"AttributeError": AttributeError, "MyAttr": MyAttr, "TypeError": TypeError,
+                "MyTE": MyTE}[cls](msg)
     return exc_class(cls)(msg)
 
 
@@ -101,7 +148,7 @@ def bj(b):
 
 
 def enc(v):
-    if isinstance(v, Obj):
+    if isinstance(v, (Obj, Meta)):
         return {"o": v.n}
     if type(v) is bytes:
         return {"b": bj(v)}
@@ -112,6 +159,10 @@ def enc(v):
     if type(v) is str:
         return {"s": [ord(c) for c in v]}
     return {"?": repr(v)}
+
+
+def cps(x):
+    return "".join(map(chr, x))
 
 
 def dec(j, case):
@@ -157,7 +208,7 @@ class File:
 def callback(case, name, args):
     u = case["u"]
     case["cblog"].append([name, [enc(a) for a in args]])
-    cb = case["c"]["cb"]
+    cb = case["c"].get("cbs", {}).get(name) or case["c"]["cb"]
     if cb["pre"] == "mark":
         u.load_mark()
     elif cb["pre"] == "popmark":
@@ -168,6 +219,17 @@ def callback(case, name, args):
         u.stack = []
     elif cb["pre"] == "newappend":
         u.append = [].append
+    elif cb["pre"] == "proto4":
+        u.proto = 4
+    elif cb["pre"] == "proto2":
+        u.proto = 2
+    if name == "imp":
+        if cb.get("ret") is not None:
+            if cb.get("inst"):
+                sys.modules[args[0]] = dec(cb["ret"], case)
+                case["modnames"].add(args[0])
+            return None
+        raise make_exc(cb["exc"]["exc"], cb["exc"]["msg"])
     if cb.get("ret") is not None:
         return dec(cb["ret"], case)
     raise make_exc(cb["exc"]["exc"], cb["exc"]["msg"])
@@ -186,6 +248,26 @@ CUR = {}
 codecs.register(_pfcb_search)
 
 
+def _audit(event, args):
+    case = CUR.get("active")
+    if case is not None and event == "pickle.find_class":
+        case["cb"](case, "audit", list(args))
+
+
+sys.addaudithook(_audit)
+_real_import = builtins.__import__
+
+
+def _fake_import(name, globals=None, locals=None, fromlist=(), level=0):
+    case = CUR.get("active")
+    if case is None:
+        return _real_import(name, globals, locals, fromlist, level)
+    return case["cb"](case, "imp", [name])
+
+
+builtins.__import__ = _fake_import
+
+
 class Bufs:
     def __init__(self, case):
         self.case = case
@@ -200,6 +282,9 @@ class Bufs:
 def run_python(c):
     case = {"c": c, "cblog": [], "cb": callback}
     case["objs"] = {n: Obj(n, case) for n in range(12)}
+    for n in range(100, 103):
+        case["objs"][n] = make_type(n, case)
+    case["modnames"] = set()
     CUR["case"] = case
     f = File(c)
     if c["cb"]["has"]:
@@ -223,6 +308,19 @@ def run_python(c):
     u.encoding = c.get("enc", "ASCII")
     u.errors = c.get("errs", "strict")
     u._buffers = Bufs(case) if c.get("hasbufs") else None
+    u.proto = c.get("proto", 0)
+    u.fix_imports = c.get("fix", True)
+    saved = (_compat_pickle.NAME_MAPPING, _compat_pickle.IMPORT_MAPPING, dict(copyreg._extension_cache),
+             dict(copyreg._inverted_registry))
+    _compat_pickle.NAME_MAPPING = {(cps(a), cps(b)): (cps(x), cps(y)) for (a, b), (x, y) in c.get("nm", [])}
+    _compat_pickle.IMPORT_MAPPING = {cps(a): cps(b) for a, b in c.get("im", [])}
+    copyreg._extension_cache.clear()
+    copyreg._extension_cache.update({k: dec(v, case) for k, v in c.get("ext", [])})
+    copyreg._inverted_registry.clear()
+    copyreg._inverted_registry.update({k: (cps(m), cps(nm)) for k, (m, nm) in c.get("inv", [])})
+    for name, v in c.get("mods", []):
+        sys.modules[cps(name)] = dec(v, case)
+        case["modnames"].add(cps(name))
     u.memo = {}
     for k, v in c["memo"]:
         u.memo[k] = dec(v, case)
@@ -232,8 +330,11 @@ def run_python(c):
         u._unframer.current_frame = cf
     buf = bytearray(c["buf"])
     op, n = c["op"], c["n"]
+    CUR["active"] = case if c["op"] in OPS_GLOB else None
     try:
-        if op == "read":
+        if op == "find_class":
+            r = enc(u.find_class(cps(c["module"]), cps(c["name"])))
+        elif op == "read":
             r = bj(u._unframer.read(n))
         elif op == "readline":
             r = bj(u._unframer.readline())
@@ -253,9 +354,21 @@ def run_python(c):
             r = getattr(u, op)()
         res = {"ok": r}
     except Exception as e:
-        res = {"exc": type(e).__name__, "msg": str(e)}
+        res = {"exc": type(e).__name__, "msg": re.sub(r"<traceback object at 0x[0-9a-f]+>",
+                                                         "<traceback object>", str(e))}
         if type(e) is UnicodeDecodeError:
             res["msg"] = "~can't decode"
+    CUR["active"] = None
+    mods = sorted([[ord(ch) for ch in nm], enc(sys.modules[nm])] for nm in case["modnames"]
+                  if nm in sys.modules)
+    ext = [[k, enc(v)] for k, v in copyreg._extension_cache.items()]
+    for nm in case["modnames"]:
+        sys.modules.pop(nm, None)
+    _compat_pickle.NAME_MAPPING, _compat_pickle.IMPORT_MAPPING = saved[0], saved[1]
+    copyreg._extension_cache.clear()
+    copyreg._extension_cache.update(saved[2])
+    copyreg._inverted_registry.clear()
+    copyreg._inverted_registry.update(saved[3])
     cf = u._unframer.current_frame
     return {"ok": {
         "r": res,
@@ -268,6 +381,9 @@ def run_python(c):
         "cblog": case["cblog"],
         "app": [enc(v) for v in u.append.__self__],
         "appst": u.append.__self__ is u.stack,
+        "mods": mods,
+        "ext": ext,
+        "proto": u.proto,
     }}
 
 
@@ -336,8 +452,94 @@ def value(r, small=False):
     return {"f": r.choice([0, 0x3FF0000000000000, 0x7FF8000000000001, 0xFFF0000000000000])}
 
 
+MODS = ["pm0", "pm1", "pm.x", "p\u00e9", "p\u0378", "p'q"]
+ATTRS = ["a", "b", "Cls", "a.b", "a.b.c", ".a", "a.", "a..b", "\u00e9", "x\u0378y", "it's", "q\"r"]
+OPS_GLOB = ["find_class", "load_global", "load_stack_global", "load_ext1", "load_ext2", "load_ext4",
+            "load_inst", "load_obj"]
+PRES = ["none", "none", "mark", "popmark", "pop", "newstack", "newappend", "proto4", "proto2"]
+
+
+def ucp(x):
+    return [ord(ch) for ch in x]
+
+
+def cbspec(r, kinds_ret):
+    sp = {"pre": r.choice(PRES)}
+    if r.random() < 0.8:
+        sp["ret"] = kinds_ret()
+        sp["inst"] = r.random() < 0.6
+    else:
+        e = r.choice(EXCS + [("AttributeError", "ae"), ("MyAttr", "ma"), ("TypeError", "te"), ("MyTE", "mt")])
+        sp["ret"] = None
+        sp["exc"] = {"exc": e[0], "msg": e[1]}
+    return sp
+
+
+def gen_glob(r):
+    op = r.choice(OPS_GLOB)
+    gvalue = lambda: {"o": r.randrange(12)} if r.random() < 0.8 else {"o": r.randrange(100, 103)}
+    cbs = {k: cbspec(r, gvalue) for k in ("audit", "imp", "ga", "call", "new")}
+    mods = [[ucp(m), {"o": r.randrange(12)}] for m in MODS if r.random() < 0.5]
+    module, name = r.choice(MODS + ["nosuch"]), r.choice(ATTRS)
+    nm, im = [], []
+    if r.random() < 0.4:
+        nm.append([[ucp(module), ucp(name)], [ucp(r.choice(MODS)), ucp(r.choice(ATTRS))]])
+    if r.random() < 0.4:
+        im.append([ucp(module), ucp(r.choice(MODS))])
+    if r.random() < 0.2:
+        im.append([ucp(r.choice(MODS)), ucp(r.choice(MODS))])
+    im = [[k, v] for k, v in {tuple(k): v for k, v in im}.items()]
+    im = [[list(k), v] for k, v in im]
+    codes = [0, 1, 2, 255, 256, 65535, 2**31 - 1, -1, -2**31, 7]
+    ext = [[k, {"o": r.randrange(12)}] for k in codes if r.random() < 0.15]
+    inv = [[k, [ucp(r.choice(MODS)), ucp(r.choice(ATTRS))]] for k in codes if r.random() < 0.35]
+    file = []
+    stack = [value(r, True) for _ in range(r.choice([0, 1, 2, 3]))]
+    meta = [[value(r, True) for _ in range(r.randrange(3))] for _ in range(r.choice([0, 1, 1, 2]))]
+    if op in ("load_global", "load_inst"):
+        for x in (module, name):
+            k = r.random()
+            if k < 0.75:
+                file.append({"b": list(x.encode("utf-8", "surrogatepass")) + [0x0a]})
+            elif k < 0.85:
+                file.append({"b": list(x.encode("utf-8")) + [0xff, 0x0a]})
+            else:
+                file.append(answer(r, False))
+    elif op == "load_stack_global":
+        stack = stack[:r.randrange(len(stack) + 1)]
+        for x in (module, name):
+            stack.append({"s": ucp(x)} if r.random() < 0.85 else value(r, True))
+    elif op in ("load_ext1", "load_ext2", "load_ext4"):
+        k = {"load_ext1": 1, "load_ext2": 2, "load_ext4": 4}[op]
+        c = r.choice(codes + [r.randrange(300)])
+        if r.random() < 0.9:
+            file.append({"b": list((c % 256 ** k).to_bytes(k, "little"))})
+        else:
+            file.append(answer(r, True))
+    if op in ("load_inst", "load_obj"):
+        top = [r.choice([{"o": r.randrange(12)}, {"o": r.randrange(100, 103)}])] if op == "load_obj" else []
+        stack = (top + [value(r, True) for _ in range(r.choice([0, 0, 1, 2]))]) if r.random() < 0.9 else []
+        if r.random() < 0.9 and not meta:
+            meta = [[value(r, True)]]
+        if op == "load_inst" and r.random() < 0.5:
+            cbs["imp"] = {"pre": "none", "ret": {"o": 100 + r.randrange(3)}, "inst": False}
+            mods.append([ucp(module), {"o": r.randrange(12)}])
+            cbs["ga"] = cbspec(r, lambda: {"o": r.randrange(100, 103)} if r.random() < 0.7 else gvalue())
+    if op == "load_obj" and r.random() < 0.3:
+        cbs["audit"] = {"pre": "none", "ret": {"o": 0}}
+    alph = [0xe9, 0x378, 0x20ac]
+    return {"mod": "pickle", "fn": "unp", "op": op, "n": 0, "file": file, "frame": None,
+            "stack": stack, "meta": meta, "memo": [], "buf": [], "app": None,
+            "cb": {"has": False, "pre": "none", "ret": {"o": 0}}, "cbs": cbs,
+            "proto": r.choice([0, 1, 2, 3, 4, 5]), "fix": r.random() < 0.8,
+            "module": ucp(module), "name": ucp(name), "nm": nm, "im": im, "mods": mods,
+            "ext": ext, "inv": inv, "np": [c for c in alph if not chr(c).isprintable()]}
+
+
 def gen_case(rng):
     r = rng
+    if r.random() < 0.3:
+        return gen_glob(r)
     grp = r.random()
     if grp < 0.35:
         op = r.choice(OPS_FRAME)
