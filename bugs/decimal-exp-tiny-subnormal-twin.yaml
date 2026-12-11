@@ -1,0 +1,61 @@
+id: decimal-exp-tiny-subnormal-twin
+title: "exp() of a tiny negative operand with Emin=0: _pydecimal flags Subnormal and Underflow, _decimal does not"
+priority: P4
+kind: twin-disagreement
+module: decimal
+files: [Lib/_pydecimal.py, Modules/_decimal/libmpdec/mpdecimal.c]
+functions: ["Decimal.exp", "Context.exp"]
+summary: |
+  For -10**(-prec-1) < x < 0, _pydecimal's exp rounds the stand-in 0.99...9 (prec+1 nines) through
+  _fix with ROUND_HALF_EVEN. Its adjusted exponent is -1, so in a context with Emin = 0 _fix flags
+  Subnormal and (being inexact) Underflow, although the result is 1. libmpdec's exp returns 1 for
+  |x| <= 9*10**(-prec-1) from _mpd_qexp_check_one with only Inexact and Rounded:
+    c = Context(prec=1, Emin=0, Emax=0, traps=[])
+    c.exp(Decimal('-1E-5'))
+        _pydecimal -> Decimal('1')  Inexact, Rounded, Subnormal, Underflow
+        _decimal   -> Decimal('1')  Inexact, Rounded
+  _decimal is not consistent with itself here: c.divide(99, 100) and c.plus(Decimal('0.99')), whose
+  exact results also round from 0.99 to 1, flag Subnormal and Underflow in both twins.
+likelihood: |
+  Very low. It needs Emin = 0 (the largest legal Emin) and an exp argument below 10**(-prec-1) in
+  magnitude; the result value is the same.
+maybe_intended: |
+  Possibly. Doc/library/decimal.rst:1757 defines Subnormal as "Exponent was lower than Emin prior
+  to rounding", which the exact exp(x) = 0.99... meets, so _pydecimal follows the text; libmpdec's
+  shortcut skips the check. Either could be called correct; recorded because the twins differ.
+reproducer: |
+  import _pydecimal as P, _decimal as C
+  def probe(M):
+      c = M.Context(prec=1, Emin=0, Emax=0, traps=[])
+      r = c.exp(M.Decimal('-1E-5'))
+      return str(r), bool(c.flags[M.Subnormal]), bool(c.flags[M.Underflow])
+  p, c = probe(P), probe(C)
+  print('_pydecimal', p)
+  print('_decimal  ', c)
+  if p == ('1', True, True) and c == ('1', False, False):
+      print('REPRODUCED decimal-exp-tiny-subnormal-twin')
+expected: |
+  The same flags from both twins.
+promised_by: |
+  Twin agreement; Doc/library/decimal.rst:1757 (Subnormal) and :1765 (Underflow).
+cause: |
+  Lib/_pydecimal.py:3145-3147 builds `_dec_from_triple(0, '9'*(p+1), -p-1)` and :3168-3171 rounds it
+  with `_fix`, whose subnormal test (:1754) sees adjusted exponent -1 < Emin.
+  Modules/_decimal/libmpdec/mpdecimal.c:4297-4313 `_mpd_qexp_check_one` sets the result to 1 with
+  `MPD_Rounded|MPD_Inexact` and returns before any finalization.
+possible_fix: |
+  Either twin could move: _pydecimal could return 1 with Inexact and Rounded directly in its tiny
+  branches, or libmpdec could finalize the tiny case like any other inexact result.
+tested:
+  python3 3.15.2 (with _decimal built from the 3.15.2 sources): REPRODUCED
+  main: not run (no main interpreter on the build pod)
+duplicates:
+  issues: []
+  related: [160945]
+  queries: ["decimal exp Subnormal Underflow", "_pydecimal exp tiny flags", "libmpdec exp check_one",
+            "decimal exp Emin", "decimal Emin 0 subnormal rounded 1"]
+  bugforge: "no decimal exp entries in vendor/bugforge-results/README.md"
+lean:
+  property: PyLean.Decimal.ExpTinyTwins
+  theorem: PyLean.Decimal.expTinyTwins_refuted
+  narrowed: PyLean.Decimal.ExpExact
