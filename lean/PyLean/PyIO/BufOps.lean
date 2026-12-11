@@ -171,7 +171,8 @@ def stepOp (op : BfOp) : PM Val := do
     if s.kind = 1 then pure (Val.bool false) else do
     let a ← inquiry "readable" .readable Raw.canRead; pure a.val
   | .writable =>
-    if s.kind = 0 then pure (Val.bool false) else do
+    -- a reader: IOBase's `False`, or its class's override (`BufP.wsub`)
+    if s.kind = 0 then do let a ← selfWritable; pure a.val else do
     let a ← inquiry "writable" .writable Raw.canWrite; pure a.val
   | .seekable => do let a ← inquiry "seekable" .seekable Raw.canSeek; pure a.val
   | .isatty => do
@@ -245,9 +246,10 @@ def runC (kind : Nat) (raw : Raw) (size : Int) (ops : List BfOp) : Outcome BufS 
   runCAlloc testAllocLimit kind raw size ops
 
 /-- `_pyio.Buffered*(raw, size)` then the operations. -/
-def runP (kind : Nat) (raw : Raw) (size : Int) (ops : List BfOp) : Outcome BufP :=
+def runP (kind : Nat) (raw : Raw) (size : Int) (ops : List BfOp) (wsub : Option QStep := none) :
+    Outcome BufP :=
   -- the harness arms the hooks once the constructor has returned, and counts from there
-  match BP2.init kind size (stepP 0) { (default : BufP) with raw := { raw with hooks := [] }, kind := kind } with
+  match BP2.init kind size (stepP 0) { (default : BufP) with raw := { raw with hooks := [] }, kind := kind, wsub := wsub } with
   | (s, .error e) => .initErr s e
   | (s, .ok _) =>
     let s := { s with raw := { s.raw with hooks := raw.hooks, tick := 0 } }

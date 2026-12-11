@@ -278,7 +278,8 @@ def FlushLoopSpec : Prop := ∀ (fuel : Nat) (R : PH) (s : BufP),
       (s1, .error (if mro.contains "BlockingIOError" then
         .named "RuntimeError" "self.raw should implement RawIOBase: it should not raise BlockingIOError"
         else e))
-    | (s1, .ok .none) => (s1, .error BP2.blockingNone)
+    | (s1, .ok .none) =>
+      (s1, .error (.named "BlockingIOError" "EAGAIN|write could not complete without blocking|0"))
     | (s1, .ok (.data _)) => BP2.flushLoop fuel R s1
     | (s1, .ok .wrong) => (s1, .error (strLtErr ">"))
     | (s1, .ok (.bad v)) =>
@@ -390,8 +391,10 @@ file')`); a write buffer already longer than `buffer_size` is pre-flushed
 then `b` is appended, `written = len(b)`; when the buffer is now longer than
 `buffer_size` it is flushed: success returns `written`; an exception of class
 `BlockingIOError` with the buffer (after the calls) still longer than `buffer_size`
-cuts the buffer to `buffer_size` bytes and raises `BlockingIOError(errno, strerror,
-written - overage)` with the overage as it is after the calls, and with it no longer
+cuts the buffer to `buffer_size` bytes and raises `BlockingIOError(e.errno, e.strerror,
+written - overage)` with the overage as it is after the calls (`e.errno` is `EAGAIN` and
+`e.strerror` the flush's text when `e` is the flush's own `BlockingIOError(EAGAIN, ...,
+0)`, both `None` for one `self.closed` raised with one argument), and with it no longer
 over, returns `written`; any other exception propagates. The lock is released whatever
 happened. -/
 def WriteWSpec : Prop := ∀ (b : List Nat) (R : PH) (s : BufP),
@@ -413,12 +416,27 @@ def WriteWSpec : Prop := ∀ (b : List Nat) (R : PH) (s : BufP),
           | (s4, .error e) =>
             if e.className == "BlockingIOError" then
               if s4.writeBuf.length > s4.size then
+                let w : Int := (b.length : Int) - ((s4.writeBuf.length : Int) - s4.size)
                 ({ s4 with writeBuf := s4.writeBuf.take s4.size },
-                  .error (.named "BlockingIOError"
-                    s!"{BP2.blockingStrerror e}|{(b.length : Int) - ((s4.writeBuf.length : Int) - s4.size)}"))
+                  .error (if e = .named "BlockingIOError" "EAGAIN|write could not complete without blocking|0"
+                    then BP2.blockingIO "EAGAIN" "write could not complete without blocking" w
+                    else BP2.blockingIO "None" "None" w))
               else (s4, .ok (.int b.length))
             else (s4, .error e)
         else (s3, .ok (.int b.length))
+
+theorem blockingNone_lit :
+    BP2.blockingNone = .named "BlockingIOError" "EAGAIN|write could not complete without blocking|0" := by
+  decide
+
+/-- The exception `write` re-raises: `BlockingIOError(e.errno, e.strerror, w)`. -/
+theorem blk_eq (e : PyExc) (w : Int) :
+    BP2.blockingIO (BP2.blockingErrno e) (BP2.blockingStrerror e) w =
+      (if e = .named "BlockingIOError" "EAGAIN|write could not complete without blocking|0"
+       then BP2.blockingIO "EAGAIN" "write could not complete without blocking" w
+       else BP2.blockingIO "None" "None" w) := by
+  simp only [BP2.blockingErrno, BP2.blockingStrerror, blockingNone_lit]
+  split <;> rfl
 
 theorem writeWSpec_proven : WriteWSpec := by
   intro b R s
@@ -440,7 +458,7 @@ theorem writeWSpec_proven : WriteWSpec := by
             · simp only [BP2.get, BP2.bind_def, attempt_def, hf]
               by_cases hb : (e.className == "BlockingIOError") = true
               · by_cases ho : s4.writeBuf.length > s4.size
-                · simp [hb, ho, BP2.thr, BP2.pure_def, BP2.mod, BP2.bind_def, BP2.get]
+                · simp [hb, ho, BP2.thr, BP2.pure_def, BP2.mod, BP2.bind_def, BP2.get, blk_eq]
                 · simp [hb, ho, BP2.thr, BP2.pure_def, BP2.mod, BP2.bind_def, BP2.get]
               · simp [hb, BP2.thr]
             · simp only [BP2.bind_def, attempt_def, hf]; rfl
@@ -452,7 +470,7 @@ theorem writeWSpec_proven : WriteWSpec := by
           · simp only [BP2.get, BP2.bind_def, attempt_def, hf]
             by_cases hb : (e.className == "BlockingIOError") = true
             · by_cases ho : s4.writeBuf.length > s4.size
-              · simp [hb, ho, BP2.thr, BP2.pure_def, BP2.mod, BP2.bind_def, BP2.get]
+              · simp [hb, ho, BP2.thr, BP2.pure_def, BP2.mod, BP2.bind_def, BP2.get, blk_eq]
               · simp [hb, ho, BP2.thr, BP2.pure_def, BP2.mod, BP2.bind_def, BP2.get]
             · simp [hb, BP2.thr]
           · simp only [BP2.bind_def, attempt_def, hf]; rfl

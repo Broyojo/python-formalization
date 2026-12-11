@@ -57,6 +57,7 @@ EXC = [("ValueError", "boom", None), ("OSError", "bad", None), ("InterruptedErro
        ("UnsupportedOperation", "x", errno.EINTR), ("MyOSError", "x", errno.EINTR), ("MyOSError", "x", None),
        ("MyBlockingError", "x", None)]
 CUR_RAW = [None]
+CUR_KEY = [None]
 # sizes PyBytesWriter_Create refuses, on both sides of the "byte string is too large" bound
 HUGE = [M, M - 1, M - 32, M - 33, 2**62, 2**48]
 
@@ -107,7 +108,7 @@ def make_raw_class(mod):
             self.d, self.p = bytearray(c["data"]), 0
             self.rs, self.ws, self.ss = list(c["rs"]), list(c["ws"]), list(c["ss"])
             self.cs, self.hooks = list(c["cs"]), {n: op for n, op in c["hooks"]}
-            self.qs, self.fr = list(c["qs"]), c["flushRet"]
+            self.qs, self.fr, self.tr = list(c["qs"]), c["flushRet"], c.get("truncRet")
             self.fl, self.cf, self.calls = c["flags"], c["closeFail"], []
             self.n, self.buf, self.shut, self.mask = 0, None, False, c["mask"]
 
@@ -241,7 +242,7 @@ def make_raw_class(mod):
                 raise OverflowError("too big")
             del self.d[n:]
             self.d.extend(bytes(n - len(self.d)))
-            return n
+            return n if self.tr is None else self.tr
 
         def flush(self):
             self.enter(["flush"])
@@ -269,6 +270,27 @@ def make_raw_class(mod):
 
 
 RAWS = {k: make_raw_class(m) for k, m in MODS.items()}
+WSUB = [None]
+
+
+class WSubReader(_pyio.BufferedReader):
+    """A reader whose class overrides `writable()`: `_BufferedIOMixin.truncate` then
+    flushes, takes `tell()` and calls `raw.truncate` (:798-804)."""
+
+    def writable(self):
+        s = WSUB[0][0]
+        if s is None:
+            return True
+        if "raise" in s:
+            raised(s)
+        return s["int"]
+
+
+# named as its base, since messages such as "cannot pickle 'BufferedReader' object"
+# embed the class name
+WSubReader.__name__ = WSubReader.__qualname__ = "BufferedReader"
+
+
 CLS = {("c", 0): io.BufferedReader, ("c", 1): io.BufferedWriter, ("c", 2): io.BufferedRandom,
        ("py", 0): _pyio.BufferedReader, ("py", 1): _pyio.BufferedWriter, ("py", 2): _pyio.BufferedRandom}
 
@@ -408,7 +430,12 @@ def gen_case(rng):
          "hooks": [],
          "qs": [qstep(rng) for _ in range(rng.choice([0, 0, 0, 0, 1, 2, 4]))],
          "flushRet": rng.choice([None, None, None, 42]),
-         "closeFail": ["ValueError", "cl"] if rng.random() < 0.1 else None}
+         "closeFail": ["ValueError", "cl"] if rng.random() < 0.1 else None,
+         "truncRet": rng.choice([None, None, None, 7, 0, -3])}
+    # a reader whose class overrides writable() (py only: C's reader refuses truncate
+    # by its own flag)
+    if key == "py" and kind == 0 and rng.random() < 0.3:
+        c["wsub"] = [qstep(rng)]
     if rng.random() < 0.4:
         ticks = rng.sample(range(1, 12), rng.choice([1, 1, 2, 3]))
         c["hooks"] = [[t, gen_op(rng, rng.choice(HOOK_OPS), size, key, data)] for t in ticks]
@@ -471,8 +498,9 @@ def apply(f, op):
     if k == "closed":
         return f.closed
     if k == "detach":
-        f.detach()
-        return None
+        # the raw object, or None when a re-entrant detach ran inside the flush
+        r = f.detach()
+        return True if r is CUR_RAW[0] else r
     if k == "name":
         return f.name
     if k == "mode":
@@ -487,7 +515,9 @@ def apply(f, op):
 
 def norm(e):
     if type(e) is BlockingIOError:
-        return {"exc": "BlockingIOError", "msg": f"{e.strerror}|{e.characters_written}"}
+        # C passes the thread's `errno` (bufferedio.c:760), which the model does not track
+        eno = "errno" if CUR_KEY[0] == "c" else errno.errorcode.get(e.errno, e.errno)
+        return {"exc": "BlockingIOError", "msg": f"{eno}|{e.strerror}|{e.characters_written}"}
     if type(e) is SystemError and ("without setting an exception" in str(e)
                                    or str(e) == "error return without exception set"):
         # the text depends on whether the call site was specialized; the model's `~` text
@@ -510,10 +540,14 @@ def run_case(c):
     global CTX
     CTX = {"hung": False}
     key = c["fn"].split("_")[1]
+    CUR_KEY[0] = key
     raw = RAWS[key]()
     raw.setup(c)
     CUR_RAW[0] = raw
     cls = CLS[key, c["kind"]]
+    WSUB[0] = c.get("wsub")
+    if WSUB[0]:
+        cls = WSubReader
     f = cls.__new__(cls)
     # _pyio's constructors build the object as they go, so its hooks are armed (and
     # counted) only once __init__ has returned; C's run during __init__, where `ok` is 0

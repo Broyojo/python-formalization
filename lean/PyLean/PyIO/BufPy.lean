@@ -31,6 +31,10 @@ structure BufP where
   wl : Bool
   /-- A lock was taken twice: the thread hangs. -/
   hung : Bool
+  /-- `self.writable()` of a reader (`kind` 0) whose class overrides it: `none` is
+  IOBase's (:451-456, `False`); `some .ok` answers `True`, `some (.int v)` the int `v`,
+  `some (.raise c m)` raises `c(m)`. Only the mixin's `truncate` asks it. -/
+  wsub : Option QStep := none
   deriving Repr, DecidableEq, Inhabited
 
 abbrev PH := BfOp → SM BufP Val
@@ -207,13 +211,24 @@ def peekUnlocked (n : Nat) : PM (List Nat) := do
   let s ← get
   pure (tail s)
 
-/-- `BlockingIOError(errno.EAGAIN, "write could not complete without blocking", 0)`,
-_pyio.py:1308-1310 (`strerror|characters_written`, as the difftest prints it). -/
-def blockingNone : PyExc := .named "BlockingIOError" "write could not complete without blocking|0"
+/-- `BlockingIOError(errno, strerror, characters_written)` built with three arguments,
+as `errno|strerror|characters_written` (the difftest prints `errno` by its
+`errno.errorcode` name, `None` as `None`). -/
+def blockingIO (errno strerror : String) (written : Int) : PyExc :=
+  .named "BlockingIOError" s!"{errno}|{strerror}|{written}"
 
-/-- `e.strerror` of a `BlockingIOError` that `_flush_unlocked` let through: its own
-(:1308-1310), or one `self.closed` raised (built with one argument, so `strerror` is
-`None`). -/
+/-- `BlockingIOError(errno.EAGAIN, "write could not complete without blocking", 0)`,
+_pyio.py:1308-1310. -/
+def blockingNone : PyExc := blockingIO "EAGAIN" "write could not complete without blocking" 0
+
+/-- `e.errno` of a `BlockingIOError` that `_flush_unlocked` let through: its own
+(:1308-1310), or one `self.closed` raised (`CStep.raise`, built with one argument, so
+`errno` is `None`). Scope: a `closed` that raises `BlockingIOError` with exactly the
+text `EAGAIN|write could not complete without blocking|0` is read as the former. -/
+def blockingErrno (e : PyExc) : String :=
+  if e = blockingNone then "EAGAIN" else "None"
+
+/-- `e.strerror` of such an exception, likewise. -/
 def blockingStrerror (e : PyExc) : String :=
   if e = blockingNone then "write could not complete without blocking" else "None"
 
@@ -486,13 +501,40 @@ def truncateW (p : Option Int) : PM Val :=
         ofPy r
         pure .none
 
+/-- `self.writable()` of a reader: IOBase's `False` (:451-456) or its class's override
+(`BufP.wsub`). -/
+def selfWritable : PM QAns := do
+  let s ← get
+  match s.wsub with
+  | none => pure (.bool false)
+  | some .ok => pure (.bool true)
+  | some (.int v) => pure (.int v)
+  | some (.raise c m) => thr (.named c m)
+
+/-- `_BufferedIOMixin.truncate`, _pyio.py:791-804: what a reader (or a subclass of it)
+runs. -/
+def mixTruncate (p : Option Int) : PM Val := do
+  -- `self._checkClosed()` (:792, :473-478)
+  checkClosed "I/O operation on closed file."
+  -- `self._checkWritable()` (:793, :458-463): `if not self.writable()`
+  let w ← selfWritable
+  if !w.truthy then thr (unsupportedOp "File or stream is not writable.")
+  -- `self.flush()` (:798): the mixin's, :808-811
+  let _ ← flush
+  -- `if pos is None: pos = self.tell()` (:800-801)
+  match p with
+  | some v => rawTruncate (some v)
+  | none =>
+    let t ← tell
+    match t with
+    | .int v => rawTruncate (some v)
+    | _ => rawTruncate none
+
 /-- `truncate`: mixin (:791-804, a reader here), `BufferedWriter.truncate`
 (:1289-1294), `BufferedRandom.truncate` (:1453-1457). -/
 def truncate (p : Option Int) : PM Val := do
   let s ← get
-  if s.kind = 0 then
-    checkClosed "I/O operation on closed file."
-    thr (unsupportedOp "File or stream is not writable.")
+  if s.kind = 0 then mixTruncate p
   else if s.kind = 2 ∧ p.isNone then
     let t ← tell
     match t with
@@ -544,13 +586,16 @@ def writeW (b : List Nat) : PM Val :=
       match r with
       | .ok () => pure (.int written)
       | .error e =>
+        -- `except BlockingIOError as e:` (:1283): what reaches it is `blockingNone` or
+        -- a `CStep.raise` of a builtin class (`raw.write`'s own are `RuntimeError` by
+        -- now); no builtin class derives from `BlockingIOError`, so this is `isinstance`
         if e.className == "BlockingIOError" then
           let s ← get
           -- the `except` only cuts back while still over size; otherwise it falls through
           if s.writeBuf.length > s.size then
             let overage : Int := (s.writeBuf.length : Int) - s.size
             mod fun s => { s with writeBuf := s.writeBuf.take s.size }
-            thr (.named "BlockingIOError" s!"{blockingStrerror e}|{written - overage}")
+            thr (blockingIO (blockingErrno e) (blockingStrerror e) (written - overage))
           else pure (.int written)
         else thr e
     else pure (.int written)
@@ -573,13 +618,20 @@ def writeArg (b : Option (List Nat)) : PM Val := do
 /-- `write(b)` with `b` bytes-like. -/
 def write (b : List Nat) : PM Val := writeArg (some b)
 
-/-- `_BufferedIOMixin.detach`, _pyio.py:821-827. -/
+/-- `_BufferedIOMixin.detach`, _pyio.py:821-827. It returns `self._raw` as it is after
+the flush: the raw object (`.bool true`, the harness's `is raw` test), or `None` when
+the flush re-entered `detach`. -/
 def detach : PM Val := do
   let s ← get
+  -- `if self.raw is None` (:822)
   if s.detached then thr (.valueError "raw stream already detached")
+  -- `self.flush()` (:824)
   let _ ← flush
+  -- `raw = self._raw; self._raw = None; return raw` (:825-827)
+  let s ← get
+  let r : Val := if s.detached then .none else .bool true
   mod fun s => { s with detached := true }
-  pure .none
+  pure r
 
 /-- The constructors, _pyio.py:1049-1060, :1247-1256, :1425-1428, on the object as it
 is: `__init__` may run again on one in use. -/

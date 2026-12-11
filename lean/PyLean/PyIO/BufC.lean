@@ -388,9 +388,11 @@ def rawWrite (ptr : Option Int) (gen : Option Nat) (b : List Nat) : Nat → BM I
         if n > 0 then mod fun s => if s.absPos ≠ -1 then { s with absPos := s.absPos + n } else s
         pure n
 
-/-- `_set_BlockingIOError`, bufferedio.c:755-765. -/
+/-- `_set_BlockingIOError`, bufferedio.c:755-765: `BlockingIOError(errno, msg, written)`
+where `errno` is the C thread's `errno` at that moment, which the model does not track
+(the token `errno`; the difftest prints it so for the C side). -/
 def blocking (written : Int) : PyExc :=
-  .named "BlockingIOError" s!"write could not complete without blocking|{written}"
+  .named "BlockingIOError" s!"errno|write could not complete without blocking|{written}"
 
 /-- The loop of `_bufferedwriter_flush_unlocked`, bufferedio.c:2039-2059. -/
 def flushLoop : Nat → BM Unit
@@ -875,7 +877,8 @@ def detach : BM Val := do
   -- (`_Py_CheckFunctionResult` or the eval loop's "error return without exception set")
   if s.rawNull then thr (.named "SystemError" "~NULL without an exception")
   mod fun s => { s with detached := true, rawNull := true, ok := false }
-  pure .none
+  -- `return raw` (bufferedio.c:629): the raw object (`.bool true`, the harness's `is raw` test)
+  pure (.bool true)
 
 /-- The write loop of `_io_BufferedWriter_write_impl`, bufferedio.c:2184-2215:
 `(written, remaining)`. -/

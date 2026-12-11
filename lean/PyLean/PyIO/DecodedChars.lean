@@ -23,7 +23,10 @@ nothing); `_rewind_decoded_chars(k)` after a call that returned `k` characters p
 state back exactly; a rewind past the start raises
 `AssertionError('rewind decoded_chars out of bounds')` and changes nothing, any other
 moves `_decoded_chars_used` back by `k`; after `_set_decoded_chars(chars)`,
-`_get_decoded_chars()` returns exactly `chars`. -/
+`_get_decoded_chars()` returns exactly `chars`, and `_set_decoded_chars` sets
+`_decoded_chars` to `chars` and `_decoded_chars_used` to 0 and leaves every other field
+as it was: the buffer, `_snapshot`, `_telling`, the decoder, `_b2cratio` and the newline
+settings. -/
 def DecodedCharsSpec : Prop := ∀ (t : TState),
   (∀ n : Nat, TP.getDecodedChars t (some n) =
       ({ t with used := t.used + ((t.decoded.drop t.used).take n).length },
@@ -40,11 +43,17 @@ def DecodedCharsSpec : Prop := ∀ (t : TState),
   (∀ k : Nat, TP.rewindDecoded t k =
       if t.used < k then (t, .error (.assertionError "rewind decoded_chars out of bounds"))
       else ({ t with used := t.used - k }, .ok ())) ∧
-  (∀ cs : List Nat, (TP.getDecodedChars (TP.setDecoded t cs) none).2 = cs)
+  (∀ cs : List Nat, (TP.getDecodedChars (TP.setDecoded t cs) none).2 = cs) ∧
+  (∀ cs : List Nat, let t' := TP.setDecoded t cs
+    t'.decoded = cs ∧ t'.used = 0 ∧ t'.b = t.b ∧ t'.snapshot = t.snapshot ∧
+    t'.telling = t.telling ∧ t'.decoder = t.decoder ∧ t'.b2c = t.b2c ∧
+    t'.readuniversal = t.readuniversal ∧ t'.readtranslate = t.readtranslate ∧
+    t'.readnl = t.readnl ∧ t'.writetranslate = t.writetranslate ∧ t'.writenl = t.writenl)
 
 theorem decodedCharsSpec_proven : DecodedCharsSpec := by
   intro t
-  refine ⟨fun n => rfl, rfl, fun n m => ?_, fun n => ?_, fun k => rfl, fun cs => ?_⟩
+  refine ⟨fun n => rfl, rfl, fun n m => ?_, fun n => ?_, fun k => rfl, fun cs => ?_,
+    fun cs => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
   · simp only [TP.getDecodedChars]
     have h1 : ∀ k, t.decoded.drop (t.used + k) = (t.decoded.drop t.used).drop k := by
       intro k; simp [List.drop_drop]

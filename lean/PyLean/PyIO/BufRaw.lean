@@ -144,6 +144,10 @@ structure Raw where
   qs : List QStep
   /-- What `flush()` returns (`None` when absent). -/
   flushRet : Option Int
+  /-- What a successful `truncate(p)` returns: this `int` when set, the new size when
+  absent. A buffered object returns whatever its raw answered, so the answer is
+  scripted apart from the position. -/
+  truncRet : Option Int := none
   canRead : Bool
   canWrite : Bool
   canSeek : Bool
@@ -287,7 +291,7 @@ def truncate (r : Raw) (p : Option Int) : Raw × Py Int :=
   -- the bound of the harness raw: never build the zeros of a huge scripted position
   if n > 2 ^ 24 then (r, .error (.overflowError "too big")) else
   let d := (r.data ++ List.replicate (n.toNat - r.data.length) 0).take n.toNat
-  ({ r with data := d }, .ok n)
+  ({ r with data := d }, .ok (r.truncRet.getD n))
 
 /-- `flush()`: what it returns is scripted. -/
 def flush (r : Raw) : Raw × Py Val :=

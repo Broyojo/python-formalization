@@ -136,24 +136,68 @@ theorem bufSeekRWSpec_proven : BufSeekRWSpec := by
           rcases BP2.mixSeek p w R s1 with ⟨s2, e | r⟩ <;> rfl
   · simp [hv, BP2.thr, BP2.bind_def]
 
-/-- `truncate(pos)`, for every state and raw stream. A `BufferedReader` runs the mixin's
-(:791-804): `self.closed` once (its exception propagates; true raises
-`ValueError('I/O operation on closed file.')`), then `_checkWritable()` finds IOBase's
-`writable()` false: `UnsupportedOperation('File or stream is not writable.')`. A
+/-- One call `self.raw.truncate(q)` (`AttributeError` after `detach`): its exception
+propagates, and whatever it answers is returned, not `q`. -/
+def RawTruncAns (q : Option Int) (R : PH) (s : BufP) : BufP × Py Val :=
+  match BP2.onRaw "truncate" (.truncate q) (fun r => r.truncate q) R s with
+  | (s1, .error e) => (s1, .error e)
+  | (s1, .ok (.error e)) => (s1, .error e)
+  | (s1, .ok (.ok a)) => (s1, .ok (.int a))
+
+theorem rawTruncate_eq (q : Option Int) (R : PH) (s : BufP) :
+    BP2.rawTruncate q R s = RawTruncAns q R s := by
+  simp only [BP2.rawTruncate, RawTruncAns, BP2.bind_def]
+  rcases BP2.onRaw "truncate" (.truncate q) (fun r => r.truncate q) R s with ⟨s1, e | (e | a)⟩ <;> rfl
+
+/-- The harness raw answers its scripted `truncRet`, not the position, when it is set:
+so a `truncate` that returned `pos` instead of the raw's answer is told apart. -/
+theorem raw_truncate_answer (r : Raw) (q : Option Int) (a : Int) (hc : r.closed = false)
+    (h0 : 0 ≤ q.getD r.pos) (h1 : q.getD r.pos ≤ 2 ^ 24) (ha : r.truncRet = some a) :
+    (r.truncate q).2 = .ok a := by
+  have h1' : ¬ (16777216 : Int) < q.getD (r.pos : Int) := by omega
+  have h0' : ¬ q.getD (r.pos : Int) < 0 := by omega
+  simp [Raw.truncate, hc, h0', h1', ha]
+
+/-- `self.writable()` of a reader as `_checkWritable` reads it (:461): IOBase's
+`False`, or the class's override (`True`, an int, truthy unless 0, or an exception). -/
+def WsubTruthy : Option QStep → Bool
+  | none => false
+  | some .ok => true
+  | some (.int v) => v != 0
+  | some (.raise _ _) => false
+
+/-- `truncate(pos)`, for every state, raw stream and reader class. A `BufferedReader`
+(or a subclass) runs the mixin's (:791-804): `self.closed` once (its exception
+propagates; true raises `ValueError('I/O operation on closed file.')`); then
+`_checkWritable()` asks `self.writable()` (IOBase's `False`, or the class's override,
+whose exception propagates); false raises `UnsupportedOperation('File or stream is not
+writable.')`; true runs `self.flush()` (the mixin's, `BufFlushSpec`; its exception
+propagates, no truncate); `pos=None` becomes `self.tell()` (`BufTellSpec`; its exception
+propagates); then one call `self.raw.truncate(pos)`, whose answer is returned. A
 `BufferedRandom` with `pos=None` first takes `pos = self.tell()` (`BufTellSpec`; its
-exception propagates) (:1453-1457). Then `BufferedWriter.truncate(pos)` (:1289-1294):
-under the write lock (held: the thread hangs), `_flush_unlocked` (exception propagates,
-no truncate); `pos=None` becomes `self.raw.tell()` as the raw answers it, unchecked (its
-exception propagates); then one call `self.raw.truncate(pos)`, whose exception propagates
-and whose answer is returned (a `str` from `raw.tell()` reaches the harness raw's
-`truncate`, which refuses it). The lock is released whatever happened. -/
+exception propagates) (:1453-1457). Then `BufferedWriter.truncate(pos)` (:1289-1294),
+`TruncateWSpec`. -/
 def BufTruncateSpec : Prop := ∀ (p : Option Int) (R : PH) (s : BufP),
   BP2.truncate p R s =
     if s.kind = 0 then
       match BP2.closed R s with
       | (s1, .error e) => (s1, .error e)
       | (s1, .ok true) => (s1, .error (.valueError "I/O operation on closed file."))
-      | (s1, .ok false) => (s1, .error (unsupportedOp "File or stream is not writable."))
+      | (s1, .ok false) =>
+        match s1.wsub with
+        | some (.raise c m) => (s1, .error (.named c m))
+        | w =>
+          if !WsubTruthy w then (s1, .error (unsupportedOp "File or stream is not writable.")) else
+          match BP2.flush R s1 with
+          | (s2, .error e) => (s2, .error e)
+          | (s2, .ok _) =>
+            match p with
+            | some v => RawTruncAns (some v) R s2
+            | none =>
+              match BP2.tell R s2 with
+              | (s3, .error e) => (s3, .error e)
+              | (s3, .ok (.int t)) => RawTruncAns (some t) R s3
+              | (s3, .ok _) => RawTruncAns none R s3
     else
       match (if s.kind = 2 ∧ p.isNone then
           match BP2.tell R s with
@@ -164,7 +208,12 @@ def BufTruncateSpec : Prop := ∀ (p : Option Int) (R : PH) (s : BufP),
       | (s0, .error e) => (s0, .error e)
       | (s0, .ok q) => BP2.truncateW q R s0
 
-/-- `BufferedWriter.truncate(pos)` (:1289-1294), the body `BufTruncateSpec` ends in. -/
+/-- `BufferedWriter.truncate(pos)` (:1289-1294), the body `BufTruncateSpec` ends in: under
+the write lock (held: the thread hangs), `_flush_unlocked` (its exception propagates, no
+truncate); `pos=None` becomes `self.raw.tell()` as the raw answers it, unchecked (its
+exception propagates); then one call `self.raw.truncate(pos)`, whose exception propagates
+and whose answer (not `pos`) is returned (a `str` from `raw.tell()` reaches the harness
+raw's `truncate`, which refuses it). The lock is released whatever happened. -/
 def TruncateWSpec : Prop := ∀ (q : Option Int) (R : PH) (s0 : BufP),
   BP2.truncateW q R s0 =
     (if s0.wl then ({ s0 with hung := true }, .error hangErr) else
@@ -173,11 +222,11 @@ def TruncateWSpec : Prop := ∀ (q : Option Int) (R : PH) (s0 : BufP),
       | (s1, .error e) => (s1, .error e)
       | (s1, .ok ()) =>
         match q with
-        | some v => BP2.rawTruncate (some v) R s1
+        | some v => RawTruncAns (some v) R s1
         | none =>
           match BP2.rawTellPlain R s1 with
           | (s2, .error e) => (s2, .error e)
-          | (s2, .ok (.int t)) => BP2.rawTruncate (some t) R s2
+          | (s2, .ok (.int t)) => RawTruncAns (some t) R s2
           | (s2, .ok .wrong) =>
             match BP2.onRaw "truncate" (.truncate none) (fun r =>
                 (r, (.error (if r.closed then rawClosedErr else strLtErr "<") : Py Unit))) R s2 with
@@ -187,7 +236,7 @@ def TruncateWSpec : Prop := ∀ (q : Option Int) (R : PH) (s0 : BufP),
 
 theorem truncateWSpec_proven : TruncateWSpec := by
   intro q R s0
-  simp only [BP2.truncateW, withLock_w, relock]
+  simp only [BP2.truncateW, withLock_w, relock, ← rawTruncate_eq]
   by_cases hw : s0.wl = true
   · simp [hw]
   · simp only [hw, Bool.false_eq_true, ite_false, BP2.bind_def, BP2.get]
@@ -209,8 +258,40 @@ theorem bufTruncateSpec_proven : BufTruncateSpec := by
   intro p R s
   simp only [BP2.truncate, BP2.bind_def, BP2.get]
   by_cases hk : s.kind = 0
-  · simp only [hk, ite_true, BP2.checkClosed, BP2.bind_def]
-    rcases BP2.closed R s with ⟨s1, e | (_ | _)⟩ <;> rfl
+  · simp only [hk, ite_true, BP2.mixTruncate, BP2.checkClosed, BP2.bind_def]
+    rcases BP2.closed R s with ⟨s1, e | (_ | _)⟩
+    · rfl
+    · simp only [Bool.false_eq_true, ite_false, BP2.pure_def, BP2.bind_def, BP2.selfWritable,
+        BP2.get]
+      rcases hw : s1.wsub with _ | (_ | v | ⟨c, m⟩)
+      · simp [WsubTruthy, QAns.truthy, BP2.thr, BP2.pure_def, BP2.bind_def]
+      · simp only [WsubTruthy, QAns.truthy, BP2.pure_def, BP2.bind_def, Bool.not_true,
+          Bool.false_eq_true, ite_false]
+        rcases BP2.flush R s1 with ⟨s2, e | _⟩
+        · rfl
+        · cases p with
+          | some v => simp only [← rawTruncate_eq]
+          | none =>
+            simp only [BP2.bind_def]
+            rcases BP2.tell R s2 with ⟨s3, e | t⟩
+            · rfl
+            · cases t <;> (try (rename_i a; cases a)) <;> simp [rawTruncate_eq]
+      · by_cases hv : v = 0
+        · simp [hv, WsubTruthy, QAns.truthy, BP2.thr, BP2.pure_def, BP2.bind_def]
+        · have ht : (!(v != 0)) = false := by simp [hv]
+          simp only [WsubTruthy, QAns.truthy, BP2.pure_def, BP2.bind_def, ht, Bool.false_eq_true,
+            ite_false]
+          rcases BP2.flush R s1 with ⟨s2, e | _⟩
+          · rfl
+          · cases p with
+            | some v => simp only [← rawTruncate_eq]
+            | none =>
+              simp only [BP2.bind_def]
+              rcases BP2.tell R s2 with ⟨s3, e | t⟩
+              · rfl
+              · cases t <;> (try (rename_i a; cases a)) <;> simp [rawTruncate_eq]
+      · rfl
+    · rfl
   · simp only [hk, ite_false]
     by_cases h2 : s.kind = 2 ∧ p.isNone = true
     · obtain ⟨hk2, hp⟩ := h2

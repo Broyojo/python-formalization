@@ -140,7 +140,7 @@ macro "init_fields" : tactic => `(tactic|
 
 theorem cInitSpec_proven : CInitSpec := by
   intro alloc kind raw size hk h
-  obtain ⟨data, pos, rs, ws, ss, excMro, cs, qs, fr, cr, cw, csk, closed, cf, hooks, tick, log⟩ := raw
+  obtain ⟨data, pos, rs, ws, ss, excMro, cs, qs, fr, tr, cr, cw, csk, closed, cf, hooks, tick, log⟩ := raw
   obtain ⟨hq, hh, hs, hc⟩ := h
   dsimp only at hq hh hs hc
   subst hq hh hs hc
@@ -177,7 +177,7 @@ theorem cInitSpec_proven : CInitSpec := by
 
 theorem pyInitSpec_proven : PyInitSpec := by
   intro kind raw size hk h
-  obtain ⟨data, pos, rs, ws, ss, excMro, cs, qs, fr, cr, cw, csk, closed, cf, hooks, tick, log⟩ := raw
+  obtain ⟨data, pos, rs, ws, ss, excMro, cs, qs, fr, tr, cr, cw, csk, closed, cf, hooks, tick, log⟩ := raw
   obtain ⟨hq, hh, hs, hc⟩ := h
   dsimp only at hq hh hs hc
   subst hq hh hs hc

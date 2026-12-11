@@ -119,6 +119,9 @@ def getRaw (j : Json) : Except String Raw := do
   let cs ← (← (← field j "cs").getArr?).toList.mapM getCStep
   let qs ← (← (← field j "qs").getArr?).toList.mapM getQStep
   let fr ← getOptInt j "flushRet"
+  let tr ← match j.getObjVal? "truncRet" with
+    | .ok .null | .error _ => pure none
+    | .ok v => some <$> v.getInt?
   let hooks ← (← (← field j "hooks").getArr?).toList.mapM getReHook
   let fl ← bNats (← field j "flags")
   let cf : Option (String × String) ← match j.getObjVal? "closeFail" with
@@ -126,7 +129,7 @@ def getRaw (j : Json) : Except String Raw := do
     | .ok v =>
       let a ← v.getArr?
       pure (some ((← (a.getD 0 .null).getStr?), (← (a.getD 1 .null).getStr?)))
-  return { data, pos := 0, rs, ws, ss, cs, qs, flushRet := fr, canRead := fl.getD 0 0 != 0, canWrite := fl.getD 1 0 != 0,
+  return { data, pos := 0, rs, ws, ss, cs, qs, flushRet := fr, truncRet := tr, canRead := fl.getD 0 0 != 0, canWrite := fl.getD 1 0 != 0,
            canSeek := fl.getD 2 0 != 0, closed := false, excMro := [], closeFail := cf, hooks, tick := 0, log := [] }
 
 def encOutcome {σ : Type} (m : Bool) (raw : σ → Raw) : Outcome σ → Json
@@ -153,7 +156,13 @@ def runBuffered (fn : String) (j : Json) : Option (Except String Json) :=
     let mask ← getBool j "mask"
     let ops ← (← (← field j "ops").getArr?).toList.mapM getBfOp
     if fn = "buf_c" then return encOutcome mask (·.raw) (runC kind raw size ops)
-    else return encOutcome mask (·.raw) (runP kind raw size ops)
+    let wsub ← match j.getObjVal? "wsub" with
+      | .ok .null | .error _ => pure none
+      | .ok v => do
+        -- `[step]`: the class's `writable()` answers `step` (`null` is True)
+        let a ← v.getArr?
+        some <$> getQStep (a.getD 0 .null)
+    return encOutcome mask (·.raw) (runP kind raw size ops wsub)
   | _ => none
 
 end PyLean.PyIO
