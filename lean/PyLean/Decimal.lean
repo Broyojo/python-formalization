@@ -26,6 +26,7 @@ import PyLean.Decimal.NextExact
 import PyLean.Decimal.EngExact
 import PyLean.Decimal.MiscExact
 import PyLean.Decimal.RatioExact
+import PyLean.Decimal.DecMisc
 import PyLean.Decimal.PlumbingExact
 
 /-!
@@ -859,6 +860,36 @@ def entries : List Entry := [
     status := .refuted, prop := ``PlLocalcontextTwins, thm := some ``plLocalcontextTwins_refuted
     bug := some "decimal-localcontext-twins"
     notes := "_pydecimal saves the context in __enter__ and restores x; _decimal captures the current context when localcontext() is called (_decimal.c:2082, :2116) and restores that (:2170). The C model is cLocalcontext/cMgrEnter/cMgrExit (Plumbing.lean)." },
+  { id := "decimal-dec-from-triple-exact", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["_dec_from_triple"]
+    statement := "_dec_from_triple(sign, coefficient, exponent, special) stores its four arguments unchecked and unnormalized: a finite object with exponent 0 prints its non-empty coefficient string as given, leading zeros and all."
+    source := "_dec_from_triple docstring (Lib/_pydecimal.py:3911-3917: 'without any validation, normalization (e.g. removal of leading zeros) or argument conversion')"
+    status := .proven, prop := ``DecFromTripleExact, thm := some ``decFromTripleExact_proven
+    notes := "Checked on 3.15.2: str(_dec_from_triple(0, '007', 0)) == '007', with sign 1 '-007'; an empty coefficient prints '0.' (excluded by the hypothesis cs != [])." },
+  { id := "decimal-workrep-repr-exact", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["_WorkRep.__repr__"]
+    statement := "repr(_WorkRep) is '(%r, %r, %r)' of sign, int, exp, each repr() in that order: None, an int's decimal spelling (the int/str-limit ValueError past 4300 digits), a str's repr; e.g. '(1, 25, -2)'."
+    source := "Lib/_pydecimal.py:5718-5719"
+    status := .proven, prop := ``WorkRepReprExact, thm := some ``workRepReprExact_proven
+    notes := "Checked on 3.15.2: repr(_WorkRep((1, 25, -2))) == '(1, 25, -2)', repr(_WorkRep(Decimal('Infinity'))) == \"(0, 0, 'F')\", repr(_WorkRep()) == '(None, 0, None)'." },
+  { id := "decimal-module-getattr-exact", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["__getattr__"]
+    statement := "decimal.__version__ issues DeprecationWarning(\"'__version__' is deprecated and slated for removal in Python 3.20\") (raised under an error filter) and is '1.70'; any other missing name raises AttributeError(\"module 'decimal' has no attribute <repr(name)>\"); _decimal does exactly the same."
+    source := "Lib/_pydecimal.py:6508-6514; Lib/_py_warnings.py:873-892; twin agreement (Modules/_decimal/_decimal.c:7592-7611)"
+    status := .proven, prop := ``ModGetattrExact, thm := some ``modGetattrExact_proven
+    notes := "warn is the warnings machinery as a parameter (returns, or raises under a filter). Checked on 3.15.2 in both twins: the warning text and category, '1.70', the DeprecationWarning raised under simplefilter('error'), and getattr(decimal, \"nope'x\") giving AttributeError: module 'decimal' has no attribute \"nope'x\"." },
+  { id := "decimal-copy-reduce-exact", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["Decimal.__copy__", "Decimal.__deepcopy__", "Decimal.__reduce__"]
+    statement := "copy.copy and copy.deepcopy of an exact Decimal return the object itself; of a subclass instance, the class called on str(self) (str's int/str-limit ValueError first); __reduce__ is (cls, (str(self),))."
+    source := "Lib/_pydecimal.py:3809-3821 (comments 'I'm immutable; therefore I am my own clone', 'Support for pickling, copy, and deepcopy')"
+    status := .proven, prop := ``DecCopyExact, thm := some ``decCopyExact_proven
+    notes := "Checked on 3.15.2 in both twins: copy.copy(D('1.5')) for a subclass D is a D, copy.deepcopy(Decimal(3)) is the object; Decimal('1.5').__reduce__() == (Decimal, ('1.5',))." },
+  { id := "decimal-float-complex-exact", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["Decimal.__float__", "Decimal.__complex__"]
+    statement := "float(d): a signaling NaN raises ValueError('Cannot convert signaling NaN to float'); a quiet NaN is the float NaN with d's sign; an infinity the float infinity with its sign; a finite d is float() of the string str(d) prints (str's int/str-limit ValueError first). complex(d) is complex(float(d), 0.0)."
+    source := "Lib/_pydecimal.py:1662-1670, :1698-1699; float() on 'nan', '-nan', 'Infinity', '-Infinity' (Binary64.FromStringInfNan)"
+    status := .proven, prop := ``DecFloatExact, thm := some ``decFloatExact_proven
+    notes := "The finite case is the Binary64 model of PyFloat_FromString on the exact digits; that it rounds correctly is Binary64's business. Checked on 3.15.2 in both twins: float(Decimal('-NaN')) has the sign bit set, float(Decimal('-Infinity')) == -inf, complex(Decimal('-0')) == (-0+0j), and _pydecimal's float(Decimal((0, (1,), 10**5000))) raises the int/str-limit ValueError." },
   { id := "decimal-ieee-context-exact", pyFile := "Lib/_pydecimal.py"
     pyFns := ["IEEEContext"]
     statement := "For every DefaultContext and every int bits: IEEEContext(bits) raises ValueError('argument must be a multiple of 32, with a maximum of 512') when bits <= 0, bits > 512 or bits % 32 != 0; otherwise it is Context() (its exceptions included) with prec = 9*(bits//32) - 2, Emax = 3*2**(bits//16 + 3), Emin = 1 - Emax, ROUND_HALF_EVEN, clamp = 1 and every trap off; so 32, 64 and 128 bits give the IEEE 754 decimal32/64/128 parameters (7, 96), (16, 384), (34, 6144)."
