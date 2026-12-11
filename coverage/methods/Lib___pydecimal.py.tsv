@@ -128,32 +128,32 @@ Lib/_pydecimal.py	3709	3711	Decimal.radix	radix(self)	excluded		trivial: the bod
 Lib/_pydecimal.py	3713	3744	Decimal.rotate	rotate(self, other, context=None)	modelled	decimal-rotate-exact	
 Lib/_pydecimal.py	3746	3769	Decimal.scaleb	scaleb(self, other, context=None)	modelled	decimal-scaleb-exact,decimal-scaleb-rest-exact	
 Lib/_pydecimal.py	3771	3807	Decimal.shift	shift(self, other, context=None)	modelled	decimal-shift-exact	
-Lib/_pydecimal.py	3810	3811	Decimal.__reduce__	__reduce__(self)	todo		
-Lib/_pydecimal.py	3813	3816	Decimal.__copy__	__copy__(self)	todo		
-Lib/_pydecimal.py	3818	3821	Decimal.__deepcopy__	__deepcopy__(self, memo)	todo		
+Lib/_pydecimal.py	3810	3811	Decimal.__reduce__	__reduce__(self)	modelled	decimal-copy-reduce-exact	
+Lib/_pydecimal.py	3813	3816	Decimal.__copy__	__copy__(self)	modelled	decimal-copy-reduce-exact	
+Lib/_pydecimal.py	3818	3821	Decimal.__deepcopy__	__deepcopy__(self, memo)	modelled	decimal-copy-reduce-exact	
 Lib/_pydecimal.py	3825	3909	Decimal.__format__	__format__(self, specifier, context=None, _localeconv=None)	todo		candidates:coll-userstring-format-spec
-Lib/_pydecimal.py	3911	3925	_dec_from_triple	_dec_from_triple(sign, coefficient, exponent, special=False)	todo		
-Lib/_pydecimal.py	3941	3942	_ContextManager.__init__	__init__(self, new_context)	todo		
-Lib/_pydecimal.py	3943	3946	_ContextManager.__enter__	__enter__(self)	todo		
-Lib/_pydecimal.py	3947	3948	_ContextManager.__exit__	__exit__(self, t, v, tb)	todo		
+Lib/_pydecimal.py	3911	3925	_dec_from_triple	_dec_from_triple(sign, coefficient, exponent, special=False)	modelled	decimal-dec-from-triple-exact	
+Lib/_pydecimal.py	3941	3942	_ContextManager.__init__	__init__(self, new_context)	modelled	decimal-context-manager-init-exact,decimal-localcontext-twins	
+Lib/_pydecimal.py	3943	3946	_ContextManager.__enter__	__enter__(self)	modelled	decimal-context-manager-enter-exact,decimal-localcontext-twins	
+Lib/_pydecimal.py	3947	3948	_ContextManager.__exit__	__exit__(self, t, v, tb)	modelled	decimal-context-manager-exit-exact,decimal-localcontext-twins	
 Lib/_pydecimal.py	3969	4003	Context.__init__	__init__(self, prec=None, rounding=None, Emin=None, Emax=None, capitals=None, clamp=None, flags=None, traps=None, _ignored_flags=None)	modelled	decimal-context-init-exact	
 Lib/_pydecimal.py	4005	4017	Context._set_integer_check	_set_integer_check(self, name, value, vmin, vmax)	modelled	decimal-context-setattr-exact,decimal-context-attr-twins	
 Lib/_pydecimal.py	4019	4028	Context._set_signal_dict	_set_signal_dict(self, name, d)	modelled	decimal-context-setattr-exact,decimal-signal-dict-type-error-message,decimal-context-init-exact	
 Lib/_pydecimal.py	4030	4053	Context.__setattr__	__setattr__(self, name, value)	modelled	decimal-context-setattr-exact,decimal-signal-dict-type-error-message	
-Lib/_pydecimal.py	4055	4056	Context.__delattr__	__delattr__(self, name)	todo		
-Lib/_pydecimal.py	4059	4064	Context.__reduce__	__reduce__(self)	todo		
-Lib/_pydecimal.py	4066	4077	Context.__repr__	__repr__(self)	todo		
-Lib/_pydecimal.py	4079	4082	Context.clear_flags	clear_flags(self)	todo		
-Lib/_pydecimal.py	4084	4087	Context.clear_traps	clear_traps(self)	todo		
-Lib/_pydecimal.py	4089	4094	Context._shallow_copy	_shallow_copy(self)	todo		
-Lib/_pydecimal.py	4096	4102	Context.copy	copy(self)	todo		
+Lib/_pydecimal.py	4055	4056	Context.__delattr__	__delattr__(self, name)	modelled	decimal-context-delattr-exact	
+Lib/_pydecimal.py	4059	4064	Context.__reduce__	__reduce__(self)	modelled	decimal-context-reduce-exact	
+Lib/_pydecimal.py	4066	4077	Context.__repr__	__repr__(self)	modelled	decimal-context-repr-exact	
+Lib/_pydecimal.py	4079	4082	Context.clear_flags	clear_flags(self)	modelled	decimal-clear-flags-traps-exact	
+Lib/_pydecimal.py	4084	4087	Context.clear_traps	clear_traps(self)	modelled	decimal-clear-flags-traps-exact	
+Lib/_pydecimal.py	4089	4094	Context._shallow_copy	_shallow_copy(self)	modelled	decimal-shallow-copy-exact	
+Lib/_pydecimal.py	4096	4102	Context.copy	copy(self)	modelled	decimal-context-copy-exact	
 Lib/_pydecimal.py	4105	4125	Context._raise_error	_raise_error(self, condition, explanation=None, *args)	modelled	decimal-mul-correctly-rounded,decimal-quantize-correct,decimal-raise-error-correct,decimal-to-integral-exact-correct	
-Lib/_pydecimal.py	4127	4129	Context._ignore_all_flags	_ignore_all_flags(self)	todo		
-Lib/_pydecimal.py	4131	4136	Context._ignore_flags	_ignore_flags(self, *flags)	todo		
-Lib/_pydecimal.py	4138	4143	Context._regard_flags	_regard_flags(self, *flags)	todo		
+Lib/_pydecimal.py	4127	4129	Context._ignore_all_flags	_ignore_all_flags(self)	modelled	decimal-ignore-flags-exact	
+Lib/_pydecimal.py	4131	4136	Context._ignore_flags	_ignore_flags(self, *flags)	modelled	decimal-ignore-flags-exact	
+Lib/_pydecimal.py	4138	4143	Context._regard_flags	_regard_flags(self, *flags)	modelled	decimal-regard-flags-exact	
 Lib/_pydecimal.py	4148	4150	Context.Etiny	Etiny(self)	modelled	decimal-fix-exact	
 Lib/_pydecimal.py	4152	4154	Context.Etop	Etop(self)	modelled	decimal-fix-exact	
-Lib/_pydecimal.py	4156	4173	Context._set_rounding	_set_rounding(self, type)	todo		
+Lib/_pydecimal.py	4156	4173	Context._set_rounding	_set_rounding(self, type)	modelled	decimal-set-rounding-exact	
 Lib/_pydecimal.py	4175	4190	Context.create_decimal	create_decimal(self, num='0')	todo		
 Lib/_pydecimal.py	4192	4207	Context.create_decimal_from_float	create_decimal_from_float(self, f)	todo		
 Lib/_pydecimal.py	4210	4229	Context.abs	abs(self, a)	modelled	decimal-context-methods-match-decimal	
@@ -218,7 +218,7 @@ Lib/_pydecimal.py	5627	5633	Context.to_sci_string	to_sci_string(self, a)	modelle
 Lib/_pydecimal.py	5635	5663	Context.to_integral_exact	to_integral_exact(self, a)	modelled	decimal-context-methods-match-decimal,decimal-to-integral-exact-exact	
 Lib/_pydecimal.py	5665	5692	Context.to_integral_value	to_integral_value(self, a)	modelled	decimal-context-methods-match-decimal	
 Lib/_pydecimal.py	5703	5716	_WorkRep.__init__	__init__(self, value=None)	modelled	decimal-mul-exact	
-Lib/_pydecimal.py	5718	5719	_WorkRep.__repr__	__repr__(self)	todo		
+Lib/_pydecimal.py	5718	5719	_WorkRep.__repr__	__repr__(self)	modelled	decimal-workrep-repr-exact	
 Lib/_pydecimal.py	5723	5749	_normalize	_normalize(op1, op2, prec=0)	modelled	decimal-add-exact,decimal-sub-exact	
 Lib/_pydecimal.py	5755	5774	_decimal_lshift_exact	_decimal_lshift_exact(n, e)	todo		
 Lib/_pydecimal.py	5776	5789	_sqrt_nearest	_sqrt_nearest(n, a)	todo		
@@ -241,4 +241,4 @@ Lib/_pydecimal.py	6371	6392	_group_lengths	_group_lengths(grouping)	todo
 Lib/_pydecimal.py	6394	6429	_insert_thousands_sep	_insert_thousands_sep(digits, spec, min_width=1)	todo		
 Lib/_pydecimal.py	6431	6439	_format_sign	_format_sign(is_negative, spec)	todo		
 Lib/_pydecimal.py	6441	6481	_format_number	_format_number(is_negative, intpart, fracpart, exp, spec)	todo		
-Lib/_pydecimal.py	6508	6514	__getattr__	__getattr__(name)	todo		changed-in-3.15: new function
+Lib/_pydecimal.py	6508	6514	__getattr__	__getattr__(name)	modelled	decimal-module-getattr-exact	

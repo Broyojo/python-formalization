@@ -773,7 +773,7 @@ def entries : List Entry := [
     source := "Context._shallow_copy docstring 'Returns a shallow copy from self.' (Lib/_pydecimal.py:4089-4094)"
     status := .proven, prop := ``PlShallowCopyExact, thm := some ``plShallowCopyExact_proven
     notes := "Modelled by identity on a heap of contexts, dicts and lists (Plumbing.lean). Checked on 3.15.2: Context()._shallow_copy().flags is the original's flags dict. Wrong functions excluded: copy (new dicts), returning self, dropping a dict's non-signal keys." },
-  { id := "decimal-copy-exact", pyFile := "Lib/_pydecimal.py"
+  { id := "decimal-context-copy-exact", pyFile := "Lib/_pydecimal.py"
     pyFns := ["Context.copy"]
     statement := "For every context c whose attributes __setattr__ stored, c.copy() (and copy.copy(c)) makes new dicts with the items of c.flags and c.traps (in that order), checks them as Context() does (traps first), and returns a new context holding them, c's attributes and c's own _ignored_flags list; nothing else changes."
     source := "Context.copy docstring 'Returns a deep copy from self.' (Lib/_pydecimal.py:4096-4103)"
