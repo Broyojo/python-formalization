@@ -167,7 +167,7 @@ theorem peekSpec_proven : PeekSpec := by
     · rfl
 
 /-- `_read_unlocked(k)` for `0 <= k <= len(read_buf) - read_pos` takes the first `k`
-unread bytes and advances the position, with no call (_pyio.py:1112-1116). -/
+unread bytes and advances the position, with no call (_pyio.py:1111-1114). -/
 theorem readUnlocked_fast (k : Int) (R : PH) (s : BufP) (h0 : 0 ≤ k)
     (hk : k ≤ ((BP2.tail s).length : Int)) :
     BP2.readUnlocked k R s =
