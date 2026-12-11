@@ -238,7 +238,7 @@ theorem netLt_good (bits : Nat) (a b : Net) (ha : NGood bits a) (hb : NGood bits
 theorem netLtPy_good (bits : Nat) (hb : IsVersion bits) (a b : Net) (ha : NGood bits a) (hb' : NGood bits b) :
     netLtPy a b = .ok (netLt a b) := by
   have hv : versionOf a.bits = versionOf b.bits := by rw [ha.1, hb'.1]
-  simp [netLtPy, netLtOp, hv, bind, Except.bind, pure, Except.pure]
+  simp [netLtPy, hv]
 
 theorem netLt_strict (bits : Nat) : StrictTotal netLt (NGood bits) where
   trans a b c ha hb hc h1 h2 := by

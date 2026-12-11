@@ -242,6 +242,21 @@ def gen_collapse(rng):
         ob = 160 - bits
         b2, s2 = gen_region(rng, ob)
         items.insert(rng.randint(0, len(items)), region_item(rng, ob, b2, s2))
+    if fn != "find_range" and rng.random() < 0.2:
+        # several objects of the other version, interleaved or as a block (under 64 values in all)
+        ob = 160 - bits
+        b2, s2 = gen_region(rng, ob)
+        more = [region_item(rng, ob, b2, s2) for _ in range(rng.randint(1, 8))]
+        if fn == "collapse_internal":
+            more = [x if x["k"] == "net" else {"k": "net", "bits": ob, "net": [x["ip"], ob, None]} for x in more]
+        mode = rng.random()
+        if mode < 0.35:
+            items = items + more
+        elif mode < 0.55:
+            items = more + items
+        else:
+            for x in more:
+                items.insert(rng.randint(0, len(items)), x)
     if rng.random() < 0.08:
         items.insert(rng.randint(0, len(items)), {"k": "other", "ty": rng.choice(["int", "NoneType"])})
     if fn != "find_range" and rng.random() < 0.06:

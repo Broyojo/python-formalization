@@ -1,5 +1,6 @@
 import PyLean.Ipaddress.SummarizeGen
 import PyLean.Ipaddress.Hash
+import PyLean.Ipaddress.ListSort
 
 /-!
 `collapse_addresses` (Lib/ipaddress.py:301-352) with its helpers `_find_address_range` (:161-178)
@@ -14,11 +15,16 @@ own exception, or the generator's run.
 Abstractions, stated where they are used:
 * An iterable argument yields its items and then ends or raises (`Iterable`); a Python iterator that
   raises `StopIteration` has ended, so `err` is never `StopIteration`.
-* `sorted()` is a stable insertion sort with the Python `<` (`sortPy`). For a list whose `<` is a
-  strict total order on its distinct elements, every correct sort gives the same list, CPython's
-  `list.sort` included. The model claims nothing about CPython's order on lists that break this
-  (scoped IPv6 objects whose order is not even a strict weak order, gh-151769); on those it
-  compares in another order than `list.sort`, and the theorems assume them away.
+* `sorted(ips)` (:345) is a stable insertion sort with the Python `<` (`sortPy`). For a list whose
+  `<` is a strict total order on its distinct elements, every correct sort gives the same list,
+  CPython's `list.sort` included. The model claims nothing about CPython's order on lists that
+  break this (scoped IPv6 objects whose order is not even a strict weak order, gh-151769); on
+  those it compares in another order than `list.sort`, and the theorems assume them away. The
+  order of `ips` before this sort is the `set`'s (below), not CPython's, so which comparison comes
+  first is not modelled here; on one version none of them raises.
+* `sorted(subnets.values())` (:291) is `listSort`, CPython's `list.sort` comparison by comparison
+  for fewer than 64 values (ListSort.lean): its order of comparisons decides which pair of
+  networks of two versions raises first, and so the `TypeError`'s text.
 * `set(ips)` keeps the first of each class of equal elements (`dedupPy`). `__hash__` agrees with
   `==` on these objects (`HashSpec`), so the hash table finds an equal element exactly when one is
   present. Its iteration order is the hash table's, which depends on the hash values (and for
@@ -130,11 +136,15 @@ def pyLt (a b : Operand) : Py Bool := do
       | some r => return r
       | none => throw notSupported
 
-/-- `a < b` for two networks: `_BaseNetwork.__lt__` (`netLtOp`), `TypeError` for two versions. -/
-def netLtPy (a b : Net) : Py Bool := do
-  match ← netLtOp a (.net b) with
-  | some r => return r
-  | none => return false
+/-- `a < b` for two networks, `_BaseNetwork.__lt__`, ipaddress.py:708-718: `other` is a
+`_BaseNetwork` (:709-710 pass); another version raises
+`TypeError('%s and %s are not of the same version' % (self, other))` (:711-713, `str()` of both,
+`versionMismatch`); else the network addresses, then the netmasks (`netLt`, :714-718). -/
+def netLtPy (a b : Net) : Py Bool :=
+  if versionOf a.bits ≠ versionOf b.bits then
+    match versionMismatch (.net a) (.net b) with
+    | .ok e | .error e => .error e
+  else .ok (netLt a b)
 
 /-- Insert `x` into the sorted list: before the first element it is `<`, else at the end. -/
 def insertPy {α : Type} (lt : α → α → Py Bool) (x : α) : List α → Py (List α)
@@ -199,8 +209,8 @@ def skipLoop (last : Option Net) : List Net → List Net
 /-- Draining `_collapse_addresses_internal(addresses)`, ipaddress.py:252-298. At the first `next()`:
 `list(addresses)` (:277, which raises what the iterable raises), the merge loop (:279-288, fuel
 `2 * len + 1`: each pass lowers `2 * len(to_merge) + len(subnets)`), `sorted(subnets.values())`
-(:291, whose `<` raises `TypeError` for networks of two versions); then the yields (:291-298),
-which cannot raise. -/
+(:291, `listSort`, whose `<` raises `TypeError` for networks of two versions); then the yields
+(:291-298), which cannot raise. -/
 def collapseInternal : Iterable → Run Net
   | .notIterable ty => ([], some (notIterableErr ty))
   | .iter _ (some e) => ([], some e)
@@ -208,7 +218,7 @@ def collapseInternal : Iterable → Run Net
     match mergeLoop (2 * items.length + 1) items.reverse [] with
     | .error e => ([], some e)
     | .ok d =>
-      match sortPy netLtPy (d.map (·.2)) with
+      match listSort netLtPy (d.map (·.2)) with
       | .error e => ([], some e)
       | .ok vs => (skipLoop none vs, none)
 

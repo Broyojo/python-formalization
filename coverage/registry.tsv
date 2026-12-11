@@ -110,6 +110,8 @@ ipaddress-collapse-cover	proven	Lib/ipaddress.py	collapse_addresses,_collapse_ad
 ipaddress-collapse-internal-cover	proven	Lib/ipaddress.py	_collapse_addresses_internal
 ipaddress-collapse-scoped-merge	refuted	Lib/ipaddress.py	collapse_addresses,_collapse_addresses_internal
 ipaddress-collapse-scoped-ifaces	refuted	Lib/ipaddress.py	collapse_addresses,_find_address_range
+ipaddress-collapse-all	proven	Lib/ipaddress.py	collapse_addresses
+ipaddress-collapse-internal-all	proven	Lib/ipaddress.py	_collapse_addresses_internal
 importsys-resolve-name-twins	proven	Lib/importlib/_bootstrap.py	_resolve_name,resolve_name
 importsys-import-twins-except-tail	proven	Lib/importlib/_bootstrap.py	__import__,_calc___package__,_sanity_check,_resolve_name,_gcd_import,builtin___import___impl,PyImport_ImportModuleLevelObject,resolve_name,_PyImport_GetAbsName,import_get_module
 importsys-import-twins	refuted	Python/import.c	_calc___package__,resolve_name,PyImport_ImportModuleLevelObject
