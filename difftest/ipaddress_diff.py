@@ -693,7 +693,7 @@ def gen_objx(rng):
     """__reduce__, repr, and (interfaces) ip and is_loopback of an address, interface or network."""
     bits = rng.choice([32, 128])
     kind = rng.choice(["address", "interface", "network"])
-    fn = rng.choice(["reduce", "repr", "iface_extra"])
+    fn = rng.choice(["reduce", "repr", "iface_extra", "hash"])
     if fn == "iface_extra":
         kind = "interface"
     if bits == 128:
@@ -725,6 +725,17 @@ def run_objx(c):
     o = make_objx(c)
     if c["fn"] == "repr":
         return [type(o).__name__, repr(o)]
+    if c["fn"] == "hash":
+        bits, ip, p, sc = c["bits"], c["ip"], c["prefixlen"], c["scope"]
+        if c["kind"] == "address":
+            k = ["str", hex(ip)] if bits == 32 else ["tup", [["int", ip], ["str", sc] if sc else ["none"]]]
+        elif c["kind"] == "network":
+            k = ["tup", [["int", ip], ["int", ((1 << bits) - 1) ^ ((1 << (bits - p)) - 1)]]]
+        else:
+            k = ["tup", [["int", ip], ["int", p], ["int", ip & (((1 << bits) - 1) ^ ((1 << (bits - p)) - 1))]]]
+        dec = lambda x: (x[1] if x[0] in ("str", "int") else None if x[0] == "none"
+                         else tuple(dec(y) for y in x[1]))
+        return [k, hash(o) == hash(dec(k))]
     if c["fn"] == "iface_extra":
         a = o.ip
         return [[a._ip, getattr(a, "scope_id", None)], o.is_loopback]
@@ -1036,7 +1047,7 @@ def run_python(c):
             return {"ok": run_ipv6_mapped(c)}
         if fn == "forms":
             return {"ok": run_forms(c)}
-        if fn in ("reduce", "repr", "iface_extra"):
+        if fn in ("reduce", "repr", "iface_extra", "hash"):
             return {"ok": run_objx(c)}
         if fn in ("to_packed", "addr_packed", "addr_arith", "addr_cmp", "iface_cmp"):
             return {"ok": run_arith(c)}

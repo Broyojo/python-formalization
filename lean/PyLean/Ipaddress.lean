@@ -26,6 +26,7 @@ import PyLean.Ipaddress.ParseChars
 import PyLean.Ipaddress.Reduce
 import PyLean.Ipaddress.ReprText
 import PyLean.Ipaddress.IfaceExtra
+import PyLean.Ipaddress.Hash
 
 /-!
 `Lib/ipaddress.py`, CPython 3.15.2. The model covers the integer core of networks and their
@@ -631,6 +632,13 @@ def entries : List Entry := [
     source := "exploded and compressed docstrings, Lib/ipaddress.py:386-394; _BaseV4._explode_shorthand_ip_string :1150-1151", status := .proven
     prop := ``ExplodedCompressedSpec, thm := some ``explodedCompressedSpec_proven
     notes := "Scoped networks and the mapped suffix are also on record as the refuted ipaddress-exploded-total and ipaddress-exploded-keeps-suffix; ipIntFromString6_chars (ParseChars) is the lemma that the re-parse of a text holding % fails. Difftest fns forms, exploded." },
+  { id := "ipaddress-hash", pyFile := "Lib/ipaddress.py"
+    pyFns := ["_BaseAddress.__hash__", "IPv6Address.__hash__", "_BaseNetwork.__hash__",
+      "IPv4Interface.__hash__", "IPv6Interface.__hash__"]
+    statement := "For every hash function (str hashes are randomized): an IPv4 address hashes hex(_ip), an IPv6 address (_ip, _scope_id), an interface (_ip, _prefixlen, network address), a network (network address, netmask); and for every two addresses, interfaces or networks of either version, a == b (operator dispatch: the interface's reflected __eq__ first against an address of its version) gives True only when they hash alike."
+    source := "object.__hash__ docs: objects which compare equal have the same hash value; Lib/ipaddress.py:604-605, :728-729, :1455-1456, :2006-2007, :2249-2250", status := .proven
+    prop := ``HashSpec, thm := some ``hashSpec_proven
+    notes := "Two NotImplemented fall back to identity, false for distinct objects. Difftest fn hash: CPython's hash(obj) equals hash() of the modelled key." },
   { id := "ipaddress-reduce", pyFile := "Lib/ipaddress.py"
     pyFns := ["_IPAddressBase.__reduce__", "_BaseAddress.__reduce__", "IPv6Address.__reduce__"]
     statement := "For every valid network, every interface and every address of either version (scope ids as the constructors allow), __reduce__'s argument is exactly str(self) (the pinned text) for networks, interfaces and IPv6 addresses and the int _ip for an IPv4 address, and calling the class on it (any netmask cache, either strict) rebuilds the same network address, prefix length and scope id, or the same _ip, scope id and prefix length."

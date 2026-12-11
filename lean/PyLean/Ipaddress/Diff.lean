@@ -16,6 +16,7 @@ import PyLean.Ipaddress.Text
 import PyLean.Ipaddress.Reduce
 import PyLean.Ipaddress.ReprText
 import PyLean.Ipaddress.IfaceExtra
+import PyLean.Ipaddress.Hash
 
 /-! Differential-testing handler for `ipaddress`. A network is `[addr, prefixlen, scope]`, the scope
 id of its network address a string or `null` (and may be left out on input). -/
@@ -114,6 +115,12 @@ def getNArg (x : Json) : Except String NArg := do
 
 def encSc (sc : Option (List Char)) : Json :=
   match sc with | some x => toJson (String.ofList x) | none => Json.null
+
+def encKey : HKey → Json
+  | .int n => Json.arr #[toJson "int", toJson n]
+  | .str x => Json.arr #[toJson "str", toJson (String.ofList x)]
+  | .none => Json.arr #[toJson "none"]
+  | .tup l => Json.arr #[toJson "tup", Json.arr (l.map encKey).toArray]
 
 def run (fn : String) (j : Json) : Except String Json := do
   let bits ← (← j.getObjVal? "bits").getNat?
@@ -326,7 +333,7 @@ def run (fn : String) (j : Json) : Except String Json := do
     let enc := fun (l : List Char) => toJson (String.ofList l)
     return encPy id (.ok (Json.arr #[encPy enc (explodedOf bits kind ip p sc),
       encPy enc (compressedOf bits kind ip p sc)]) : Py Json)
-  | "reduce" | "repr" | "iface_extra" =>
+  | "reduce" | "repr" | "iface_extra" | "hash" =>
     let kind ← getStr j "kind"
     let ip ← getNat j "ip"
     let p ← getNat j "prefixlen"
@@ -346,6 +353,10 @@ def run (fn : String) (j : Json) : Except String Json := do
         else if kind = "network" then netReprPy cname ⟨bits, ip, p, sc⟩
         else ifaceReprPy cname bits ip (scopeChars sc) p
       return encPy (fun l => Json.arr #[toJson cname, toJson (String.ofList (l.map Char.ofNat))]) r
+    if fn = "hash" then
+      let o : Operand := if kind = "address" then .addr bits ip sc else if kind = "network" then .net ⟨bits, ip, p, sc⟩
+        else .iface bits ip sc p
+      return encPy id (.ok (Json.arr #[encKey (hashKey o), toJson true]) : Py Json)
     if fn = "iface_extra" then
       let lb : Bool := if bits = 32 then isLoopback4 ip else ifaceIsLoopback6 ip p
       return encPy (fun (r : Nat × Option (List Char)) => Json.arr #[Json.arr #[toJson r.1, encSc r.2], toJson lb])
