@@ -595,7 +595,13 @@ def entries : List Entry := [
     statement := "For every network and every operand: two networks of one version give compare_networks -1 when s < n, else 0 when s == n, else 1, as the operators do (scope ids included); another version raises TypeError in compare_networks and __lt__; __lt__ returns NotImplemented for non-networks; __eq__ returns NotImplemented for objects without version and same-version addresses/interfaces, False for other-version ones; compare_networks raises AttributeError for those; unscoped networks compare antisymmetrically."
     source := "Lib/ipaddress.py:708-726, :863-909", status := .proven
     prop := ``NetCompareSpec, thm := some ``netCompareSpec_proven
-    notes := "Method level: NotImplemented is returned, Python's reflected-operator fallback is not modelled. Messages embedding str() are compared by class. Difftest fns compare_networks, net_lt, net_eq." }
+    notes := "Method level: NotImplemented is returned, Python's reflected-operator fallback is not modelled. Messages embedding str() are compared by class. Difftest fns compare_networks, net_lt, net_eq." },
+  { id := "ipaddress-addr-compare", pyFile := "Lib/ipaddress.py"
+    pyFns := ["_BaseAddress.__eq__", "_BaseAddress.__lt__", "IPv6Address.__eq__"]
+    statement := "For every IPv4 or IPv6 address and every operand: against an address or interface of its version == is same _ip and, for IPv6, the same scope id, and < is _ip < (scope ignored); against the other version == is False and < raises TypeError; against a network or an object without _ip both return NotImplemented."
+    source := "Lib/ipaddress.py:569-584, :2009-2015", status := .proven
+    prop := ``AddrCompareSpec, thm := some ``addrCompareSpec_proven
+    notes := "Method level (NotImplemented returned; the reflected fallback is not modelled). Difftest fn addr_cmp." }
 ]
 
 end PyLean.Ipaddress

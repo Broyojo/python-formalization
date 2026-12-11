@@ -310,6 +310,12 @@ def run (fn : String) (j : Json) : Except String Json := do
     let o ← getOperand (← j.getObjVal? "other")
     let r := if fn = "net_lt" then netLtOp a o else netEqOp a o
     return encPy (fun x => match x with | some b => toJson b | none => toJson "NotImplemented") r
+  | "addr_cmp" =>
+    let ip ← getNat j "ip"
+    let sc ← getScope (j.getObjVal? "scope").toOption
+    let o ← getOperand (← j.getObjVal? "other")
+    let r := if (← getStr j "op") = "lt" then addrLtOp bits ip o else addrEqOp bits ip sc o
+    return encPy (fun x => match x with | some b => toJson b | none => toJson "NotImplemented") r
   | other => throw s!"unknown fn {other}"
 
 def handler : Handler := fun fn j => some (run fn j)

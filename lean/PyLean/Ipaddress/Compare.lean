@@ -1,4 +1,4 @@
-import PyLean.Ipaddress.Model
+import PyLean.Ipaddress.Spec
 
 /-!
 Network comparisons, CPython 3.15.2 `Lib/ipaddress.py`: `_BaseNetwork.__lt__` (:708-718),
@@ -128,5 +128,67 @@ theorem netCompareSpec_proven : NetCompareSpec := by
         simp [ha, ha', hl, this]
       · have : n.addr < s.addr := by omega
         simp [ha, ha', hl, this]
+
+/-! ## Addresses -/
+
+/-- `self.__eq__(other)` for an address with `max_prefixlen` `bits`, `_ip` `ip` and (IPv6)
+`_scope_id` `sc`. `_BaseAddress.__eq__`, :569-574: `self._ip == other._ip and self.version ==
+other.version`, `AttributeError` (a network or an object without `_ip`) giving `NotImplemented`;
+interfaces are addresses and have `_ip`. `IPv6Address.__eq__`, :2009-2015, then passes
+`NotImplemented` and `False` on, and otherwise compares `self._scope_id` with
+`getattr(other, '_scope_id', None)`. -/
+def addrEqOp (bits ip : Nat) (sc : Option String) : Operand → Py (Option Bool)
+  | .addr b y sy | .iface b y sy _ =>
+    let base := ip == y && versionOf bits == versionOf b
+    if versionOf bits = 6 then
+      if !base then .ok (some false) else .ok (some (sc == sy))
+    else .ok (some base)
+  | .net _ | .other _ => .ok none
+
+/-- `self.__lt__(other)` for an address, `_BaseAddress.__lt__`, :576-584: `NotImplemented` unless
+`other` is a `_BaseAddress` (an address or interface), `TypeError` for another version, then
+`self._ip < other._ip` (`addrLt`). -/
+def addrLtOp (bits ip : Nat) : Operand → Py (Option Bool)
+  | .addr b y _ | .iface b y _ _ =>
+    if versionOf bits ≠ versionOf b then .error (.typeError "~are not of the same version")
+    else .ok (some (addrLt ip y))
+  | .net _ | .other _ => .ok none
+
+/-- Address `__eq__` (:569-574, and `IPv6Address.__eq__` :2009-2015) and `__lt__` (:576-584), for
+every IPv4 or IPv6 address and every operand: against an address or interface of its version,
+`==` is "same `_ip`, and for IPv6 the same scope id (`None` for none)" and `<` is `_ip <`, so the
+scope id never affects `<`; against one of the other version `==` is `False` and `<` raises
+`TypeError`; against a network or an object without `_ip` both return `NotImplemented`. -/
+def AddrCompareSpec : Prop :=
+  ∀ bits ip sc, IsVersion bits →
+    (∀ b y sy p, versionOf bits = versionOf b →
+      addrEqOp bits ip sc (.addr b y sy) = .ok (some (decide (ip = y ∧ (bits = 128 → sc = sy)))) ∧
+      addrEqOp bits ip sc (.iface b y sy p) = .ok (some (decide (ip = y ∧ (bits = 128 → sc = sy)))) ∧
+      addrLtOp bits ip (.addr b y sy) = .ok (some (decide (ip < y))) ∧
+      addrLtOp bits ip (.iface b y sy p) = .ok (some (decide (ip < y)))) ∧
+    (∀ b y sy p, versionOf bits ≠ versionOf b →
+      addrEqOp bits ip sc (.addr b y sy) = .ok (some false) ∧
+      addrEqOp bits ip sc (.iface b y sy p) = .ok (some false) ∧
+      addrLtOp bits ip (.addr b y sy) = .error (.typeError "~are not of the same version")) ∧
+    (∀ n ty, addrEqOp bits ip sc (.net n) = .ok none ∧ addrEqOp bits ip sc (.other ty) = .ok none ∧
+      addrLtOp bits ip (.net n) = .ok none ∧ addrLtOp bits ip (.other ty) = .ok none)
+
+theorem addrCompareSpec_proven : AddrCompareSpec := by
+  intro bits ip sc hb
+  refine ⟨fun b y sy p hv => ?_, fun b y sy p hv => ?_, fun _ _ => ⟨rfl, rfl, rfl, rfl⟩⟩
+  · rcases hb with rfl | rfl
+    · have h4 : versionOf 32 = 4 := rfl
+      rw [h4] at hv
+      by_cases h : ip = y
+      · subst h; simp [addrEqOp, addrLtOp, addrLt, ← hv, h4]
+      · simp [addrEqOp, addrLtOp, addrLt, ← hv, h4, h]
+    · have h6 : versionOf 128 = 6 := rfl
+      rw [h6] at hv
+      by_cases h : ip = y
+      · subst h; simp [addrEqOp, addrLtOp, addrLt, ← hv, h6]
+        rw [Bool.eq_iff_iff]; simp
+      · simp [addrEqOp, addrLtOp, addrLt, ← hv, h6, h]
+  · have hv' : (versionOf bits == versionOf b) = false := by simpa using hv
+    simp [addrEqOp, addrLtOp, hv, hv']
 
 end PyLean.Ipaddress

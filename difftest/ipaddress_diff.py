@@ -455,8 +455,20 @@ def run_factory(c):
 
 def gen_arith(rng):
     bits = rng.choice([32, 128])
-    fn = rng.choice(["to_packed", "addr_packed", "addr_arith", "addr_arith"])
+    fn = rng.choice(["to_packed", "addr_packed", "addr_arith", "addr_arith", "addr_cmp", "addr_cmp"])
     c = {"mod": "ipaddress", "fn": fn, "bits": bits}
+    if fn == "addr_cmp":
+        ip = edge_addr(rng, bits)
+        c.update(ip=ip, scope=rand_scope(rng, bits, 0.4), op=rng.choice(["eq", "lt"]))
+        k = rng.random()
+        if k < 0.5:
+            sc = c["scope"] if rng.random() < 0.4 else rand_scope(rng, bits, 0.4)
+            c["other"] = {"k": "addr", "bits": bits, "ip": rng.choice([ip, ip, edge_addr(rng, bits)]), "scope": sc}
+        elif k < 0.65:
+            c["other"] = gen_iface(rng, bits, rng.choice([ip, edge_addr(rng, bits)]))
+        else:
+            c["other"] = gen_operand(rng, bits)
+        return c
     if fn == "to_packed":
         k = rng.choice([4, 16])
         c.update(k=k, ver=4 if k == 4 else 6)
@@ -514,6 +526,10 @@ def run_arith(c):
         x = {"int": lambda: bool(c["v"]) if c.get("asbool") else big(c["v"]), "overflow": _Overflow, "attr": object, "keyerr": _KeyErr,
              "bytes": lambda: _Bytes(bytes(c["b"]))}[kind]()
         return list(f(x))
+    if c["fn"] == "addr_cmp":
+        a, o = make_addr(bits, c["ip"], c["scope"]), make_operand(c["other"])
+        r = a.__lt__(o) if c["op"] == "lt" else a.__eq__(o)
+        return "NotImplemented" if r is NotImplemented else r
     if c["fn"] == "addr_packed":
         bs = ADDR[bits](c["ip"]).packed
         return [list(bs), ADDR[bits](bs)._ip]
@@ -839,7 +855,7 @@ def run_python(c):
             return {"ok": run_factory(c)}
         if fn in ("embedded", "revptr4"):
             return {"ok": run_embedded(c)}
-        if fn in ("to_packed", "addr_packed", "addr_arith"):
+        if fn in ("to_packed", "addr_packed", "addr_arith", "addr_cmp"):
             return {"ok": run_arith(c)}
         if fn in ("addr_flags", "net_flags"):
             return {"ok": run_flags(c)}
