@@ -38,144 +38,152 @@ theorem netLtPy_cross {a b : Net} (ha : OpWf (.net a)) (hb : OpWf (.net b)) (h :
 
 theorem collapseInternal_err {items : List Operand} {d : List (Net × Net)} {e : PyExc}
     (h1 : mergeLoop (2 * items.length + 1) items.reverse [] = .ok d)
-    (h2 : listSort netLtPy (d.map (·.2)) = .error e) :
+    (h2 : (ListSort.listSortImplF netLtPy (d.map (·.2)) false).2 = some e) :
     collapseInternal (.iter items none) = ([], some e) := by
-  simp only [collapseInternal, h1, h2]
+  simp only [collapseInternal, h1]
+  rcases hr : ListSort.listSortImplF netLtPy (d.map (·.2)) false with ⟨vs, er⟩
+  rw [hr] at h2
+  simp only at h2
+  subst h2
+  rw [hr]
 
-/-- `sorted()` of values `p ++ x :: s` with `p` non-empty of width `c` and `x` of another. -/
-theorem sort_cross (nets : List Net) (c : Nat) (p s : List Net) (x : Net) (hne : p ≠ [])
-    (hp : ∀ z ∈ p, MG nets z ∧ z.bits = c) (hx : MG nets x) (hxc : x.bits ≠ c) :
-    ∃ b, (MG nets b ∧ b.bits = c) ∧
-      listSort netLtPy (p ++ x :: s) = .error (vmsg (.net x) (.net b)) :=
-  listSort_err netLtPy (fun a b => vmsg (.net a) (.net b)) (fun z => MG nets z ∧ z.bits = c) x s
-    (fun a b ha hb => ⟨_, netLtPy_same (by rw [ha.2, hb.2])⟩)
-    (fun b hb => netLtPy_cross hx.1 hb.1.1 (by rw [hb.2]; exact hxc)) p hne hp
+/-- The order key of a network with its version's offset: `o4` for IPv4, `o6` for IPv6. -/
+def offKey (vals : List Net) (o4 o6 : Int) (x : {x // x ∈ vals}) : Int :=
+  (if x.1.bits = 32 then o4 else o6) + netKey x.1
 
-theorem stack_MG (nets : List Net) (hw : ∀ n ∈ nets, OpWf (.net n)) :
-    ∀ o ∈ (nets.map Operand.net).reverse, ∃ n, o = .net n ∧ MG nets n := by
+/-- The exception of `<` between two of `vals` of different versions. -/
+def CrossErr (vals : List Net) (e : PyExc) : Prop :=
+  ∃ a b, a ∈ vals ∧ b ∈ vals ∧ a.bits ≠ b.bits ∧ e = vmsg (.net a) (.net b)
+
+theorem refines_off (vals : List Net) (hw : ∀ v ∈ vals, OpWf (.net v) ∧ v.scope = none) (o4 o6 : Int) :
+    SortRefine.Refines netLtPy Subtype.val (ListSort.ltOf (offKey vals o4 o6)) (CrossErr vals) := by
+  constructor
+  · intro a b v h
+    by_cases hab : a.1.bits = b.1.bits
+    · rw [netLtPy_same (by rw [hab])] at h
+      have hv := Except.ok.inj h
+      have hbv : IsVersion a.1.bits := (hw _ a.2).1.1
+      have ga : NGood a.1.bits a.1 := ⟨rfl, (hw _ a.2).1.2.1, (hw _ a.2).2⟩
+      have gb : NGood a.1.bits b.1 := ⟨hab.symm, (hw _ b.2).1.2.1, (hw _ b.2).2⟩
+      rw [← hv, netLt_key a.1.bits hbv a.1 b.1 ga gb]
+      unfold ListSort.ltOf offKey
+      rw [hab]
+      apply decide_eq_decide.mpr
+      omega
+    · rw [netLtPy_cross (hw _ a.2).1 (hw _ b.2).1 hab] at h
+      cases h
+  · intro a b e h
+    by_cases hab : a.1.bits = b.1.bits
+    · rw [netLtPy_same (by rw [hab])] at h
+      cases h
+    · rw [netLtPy_cross (hw _ a.2).1 (hw _ b.2).1 hab] at h
+      exact ⟨a.1, b.1, a.2, b.2, hab, (Except.error.inj h).symm⟩
+
+theorem head_ver (vals : List Net) (hw : ∀ v ∈ vals, OpWf (.net v) ∧ v.scope = none) (o4 o6 : Int)
+    (B : Nat) (hB : B = 32 → o4 = 0 ∧ o6 = keyBound) (hB' : B ≠ 32 → o4 = keyBound ∧ o6 = 0)
+    (x : {x // x ∈ vals}) (hx : x.1.bits = B) :
+    ∃ h t, ListSort.stableSort (offKey vals o4 o6) vals.attach = h :: t ∧ h.1.bits = B := by
+  have hs := ListSort.stableSort_spec (offKey vals o4 o6) vals.attach
+  have hmem : x ∈ ListSort.stableSort (offKey vals o4 o6) vals.attach :=
+    hs.2.perm.mem_iff.mp (List.mem_attach _ x)
+  obtain ⟨h, t, e, hle⟩ := head_min _ _ hs.1 x hmem
+  refine ⟨h, t, e, ?_⟩
+  have kx := netKey_lt x.1 (hw _ x.2).1.2.1 (by rcases (hw _ x.2).1.1 with e | e <;> omega)
+  have kh := netKey_lt h.1 (hw _ h.2).1.2.1 (by rcases (hw _ h.2).1.1 with e | e <;> omega)
+  have hvh : IsVersion h.1.bits := (hw _ h.2).1.1
+  have hvx : IsVersion x.1.bits := (hw _ x.2).1.1
+  unfold offKey at hle
+  refine Classical.byContradiction (fun hne => ?_)
+  by_cases h32 : B = 32
+  · obtain ⟨r4, r6⟩ := hB h32
+    have : h.1.bits ≠ 32 := by rw [← h32]; exact hne
+    rw [if_neg this, if_pos (by rw [hx, h32]), r4, r6] at hle
+    omega
+  · obtain ⟨r4, r6⟩ := hB' h32
+    have hx' : x.1.bits ≠ 32 := by rw [hx]; exact h32
+    have hh : h.1.bits = 32 := by
+      rcases hvh with e | e
+      · exact e
+      · rcases hvx with e' | e'
+        · exact absurd e' hx'
+        · exact absurd (by rw [e, ← e', hx]) hne
+    rw [if_pos hh, if_neg hx', r4, r6] at hle
+    omega
+
+/-- `sorted()` of valid unscoped networks of two versions, through the model of `list.sort` at any
+length: it raises, and its exception is the `TypeError` of `<` between two of them of different
+versions. -/
+theorem netSort_two (vals : List Net) (hw : ∀ v ∈ vals, OpWf (.net v) ∧ v.scope = none)
+    (v4 v6 : Net) (h4 : v4 ∈ vals) (h6 : v6 ∈ vals) (hb4 : v4.bits = 32) (hb6 : v6.bits ≠ 32) :
+    ∃ a b, a ∈ vals ∧ b ∈ vals ∧ a.bits ≠ b.bits ∧
+      (ListSort.listSortImplF netLtPy vals false).2 = some (vmsg (.net a) (.net b)) := by
+  have r1 := SortRefine.listSortImplF_ref (refines_off vals hw 0 keyBound) vals.attach
+  rw [List.attach_map_subtype_val] at r1
+  rcases r1 with ⟨n1, a1⟩ | ⟨e, he, a, b, ha, hb, hab, rfl⟩
+  · exfalso
+    have r2 := SortRefine.listSortImplF_ref (refines_off vals hw keyBound 0) vals.attach
+    rw [List.attach_map_subtype_val] at r2
+    rcases r2 with ⟨_, a2⟩ | ⟨e, he, _⟩
+    · rw [a1, ListSort.sortCore_eq, ListSort.sortCore_eq] at a2
+      obtain ⟨x, tx, ex, hx⟩ := head_ver vals hw 0 keyBound 32 (fun _ => ⟨rfl, rfl⟩)
+        (fun h => absurd rfl h) ⟨v4, h4⟩ hb4
+      obtain ⟨y, ty, ey, hy⟩ := head_ver vals hw keyBound 0 v6.bits (fun h => absurd h hb6)
+        (fun _ => ⟨rfl, rfl⟩) ⟨v6, h6⟩ rfl
+      rw [ex, ey] at a2
+      simp only [List.map_cons, List.cons.injEq] at a2
+      rw [← a2.1, hx] at hy
+      exact hb6 hy.symm
+    · rw [n1] at he; cases he
+  · exact ⟨a, b, ha, hb, hab, he⟩
+
+theorem stack_G (nets : List Net) (hw : ∀ n ∈ nets, OpWf (.net n) ∧ n.scope = none) :
+    ∀ o ∈ (nets.map Operand.net).reverse, ∃ n, o = .net n ∧ (MG nets n ∧ n.scope = none) := by
   intro o ho
   rw [List.mem_reverse, List.mem_map] at ho
   obtain ⟨n, hn, rfl⟩ := ho
-  exact ⟨n, rfl, hw n hn, n, hn, rfl, fun _ h => h⟩
+  exact ⟨n, rfl, ⟨(hw n hn).1, n, hn, rfl, fun _ h => h⟩, (hw n hn).2⟩
 
 theorem mem_stack (nets : List Net) (n : Net) (hn : n ∈ nets) :
     Operand.net n ∈ (nets.map Operand.net).reverse := by
   rw [List.mem_reverse]; exact List.mem_map_of_mem hn
 
-theorem collapseInternalMixed_proven : CollapseInternalMixed := by
+theorem clKey_scope (n : Net) (h : n.scope = none) : (clKey n).scope = none := by
+  unfold clKey
+  split
+  · exact h
+  · rfl
+
+theorem collapseInternalExact_proven : CollapseInternalExact := by
   intro nets hw n1 hn1 n2 hn2 hne
-  obtain ⟨d, hd, hinv, hpres⟩ := mergeLoop_any nets (2 * (nets.map Operand.net).length + 1)
-    (nets.map Operand.net).reverse [] (stack_MG nets hw) (by simp) (by simp)
+  obtain ⟨d, hd, hinv, hpres⟩ := mergeLoop_any (fun n => MG nets n ∧ n.scope = none)
+    (fun n h => h.1.1) (fun n h => ⟨MG_key nets n h.1, clKey_scope n h.2⟩)
+    (2 * (nets.map Operand.net).length + 1) (nets.map Operand.net).reverse [] (stack_G nets hw)
+    (by simp) (by simp)
   obtain ⟨e1, he1, hb1⟩ := hpres n1.bits (Or.inl ⟨n1, mem_stack nets n1 hn1, rfl⟩)
   obtain ⟨e2, he2, hb2⟩ := hpres n2.bits (Or.inl ⟨n2, mem_stack nets n2 hn2, rfl⟩)
-  have hvM : ∀ v ∈ d.map (·.2), MG nets v := by
+  have hvG : ∀ v ∈ d.map (·.2), MG nets v ∧ v.scope = none := by
     intro v hv; obtain ⟨e, he, rfl⟩ := List.mem_map.mp hv; exact (hinv e he).1
   have m1 : e1.2 ∈ d.map (·.2) := List.mem_map_of_mem he1
   have m2 : e2.2 ∈ d.map (·.2) := List.mem_map_of_mem he2
-  cases hvs : d.map (·.2) with
-  | nil => rw [hvs] at m1; exact absurd m1 List.not_mem_nil
-  | cons h0 t =>
-    rw [hvs] at m1 m2 hvM
-    have hx : ∃ z ∈ t, ¬ z.bits = h0.bits := by
-      by_cases hc : e1.2.bits = h0.bits
-      · refine ⟨e2.2, ?_, ?_⟩
-        · rcases List.mem_cons.mp m2 with h | h
-          · exfalso; apply hne; rw [← hb1, ← hb2, hc, h]
-          · exact h
-        · intro h; apply hne; rw [← hb1, ← hb2, hc, h]
-      · refine ⟨e1.2, ?_, hc⟩
-        rcases List.mem_cons.mp m1 with h | h
-        · exact absurd (congrArg Net.bits h) hc
-        · exact h
-    obtain ⟨p, x, s, ht, hp, hxc⟩ := first_split (fun z : Net => z.bits = h0.bits) t hx
-    have hxm : x ∈ h0 :: t := by rw [ht]; simp
-    have hpm : ∀ z ∈ h0 :: p, z ∈ h0 :: t := by
-      intro z hz
-      rw [ht]
-      rcases List.mem_cons.mp hz with rfl | hz
-      · exact List.mem_cons_self
-      · exact List.mem_cons_of_mem _ (List.mem_append_left _ hz)
-    obtain ⟨b, ⟨hbM, hbc⟩, hsort⟩ := sort_cross nets h0.bits (h0 :: p) s x (List.cons_ne_nil _ _)
-      (fun z hz => ⟨hvM z (hpm z hz), by
-        rcases List.mem_cons.mp hz with rfl | hz
-        · rfl
-        · exact hp z hz⟩) (hvM x hxm) hxc
-    refine ⟨x, b, ?_, by rw [hbc]; exact hxc, (hvM x hxm).2, hbM.2⟩
-    apply collapseInternal_err hd
-    rw [hvs, ht]
-    exact hsort
+  have hw' : ∀ v ∈ d.map (·.2), OpWf (.net v) ∧ v.scope = none :=
+    fun v hv => ⟨(hvG v hv).1.1, (hvG v hv).2⟩
+  have hne' : e1.2.bits ≠ e2.2.bits := by rw [hb1, hb2]; exact hne
+  have hsort : ∃ a b, a ∈ d.map (·.2) ∧ b ∈ d.map (·.2) ∧ a.bits ≠ b.bits ∧
+      (ListSort.listSortImplF netLtPy (d.map (·.2)) false).2 = some (vmsg (.net a) (.net b)) := by
+    by_cases h32 : e1.2.bits = 32
+    · exact netSort_two _ hw' e1.2 e2.2 m1 m2 h32 (by rw [← h32]; exact hne'.symm)
+    · have h2 : e2.2.bits = 32 := by
+        rcases (hw' _ m2).1.1 with e | e
+        · exact e
+        · rcases (hw' _ m1).1.1 with e' | e'
+          · exact absurd e' h32
+          · exact absurd (by rw [e, e']) hne'
+      exact netSort_two _ hw' e2.2 e1.2 m2 m1 h2 h32
+  obtain ⟨a, b, ha, hb, hab, hs⟩ := hsort
+  exact ⟨d, a, b, hd, hs, collapseInternal_err hd hs, ha, hb, hab, (hvG a ha).1.2, (hvG b hb).1.2⟩
 
-theorem collapseInternalBlocks_proven : CollapseInternalBlocks := by
-  intro xs ys A B hw hxs hys hA hB hAB
-  obtain ⟨x0, hx0⟩ := List.exists_mem_of_ne_nil xs hxs
-  obtain ⟨y0, hy0⟩ := List.exists_mem_of_ne_nil ys hys
-  have hAv : IsVersion A := by rw [← hA x0 hx0]; exact (hw x0 (List.mem_append_left _ hx0)).1
-  have hBv : IsVersion B := by rw [← hB y0 hy0]; exact (hw y0 (List.mem_append_right _ hy0)).1
-  obtain ⟨d, hd, hinv, hpres⟩ := mergeLoop_any (xs ++ ys) (2 * ((xs ++ ys).map Operand.net).length + 1)
-    ((xs ++ ys).map Operand.net).reverse [] (stack_MG (xs ++ ys) hw) (by simp) (by simp; omega)
-  have hstk : ((xs ++ ys).map Operand.net).reverse =
-      (ys.map Operand.net).reverse ++ (xs.map Operand.net).reverse := by
-    simp [List.map_append, List.reverse_append]
-  obtain ⟨dB, dA, hdd, hdB, hdA⟩ := mergeLoop_blocks A B hAv hBv hAB _ (ys.map Operand.net).reverse
-    (xs.map Operand.net).reverse [] [] d (by rw [← hstk]; exact hd)
-    (by
-      intro o ho
-      rw [List.mem_reverse, List.mem_map] at ho
-      obtain ⟨n, hn, rfl⟩ := ho
-      exact ⟨n, rfl, (hw n (List.mem_append_right _ hn)).2.1, hB n hn⟩)
-    (by
-      intro o ho
-      rw [List.mem_reverse, List.mem_map] at ho
-      obtain ⟨n, hn, rfl⟩ := ho
-      exact ⟨n, rfl, (hw n (List.mem_append_left _ hn)).2.1, hA n hn⟩)
-    (by simp) (by simp) (fun _ => rfl)
-  obtain ⟨eB, heB, hbB⟩ := hpres B (Or.inl ⟨y0, mem_stack _ y0 (List.mem_append_right _ hy0), hB y0 hy0⟩)
-  obtain ⟨eA, heA, hbA⟩ := hpres A (Or.inl ⟨x0, mem_stack _ x0 (List.mem_append_left _ hx0), hA x0 hx0⟩)
-  rw [hdd] at heB heA
-  have heB' : eB ∈ dB := by
-    rcases List.mem_append.mp heB with h | h
-    · exact h
-    · exact absurd (by rw [← hbB, hdA eB h]) hAB
-  have heA' : eA ∈ dA := by
-    rcases List.mem_append.mp heA with h | h
-    · exact absurd (by rw [← hbA, hdB eA h]) hAB
-    · exact h
-  have hvM : ∀ v ∈ d.map (·.2), MG (xs ++ ys) v := by
-    intro v hv; obtain ⟨e, he, rfl⟩ := List.mem_map.mp hv; exact (hinv e he).1
-  rw [hdd, List.map_append] at hvM
-  have mA : eA.2 ∈ dA.map (·.2) := List.mem_map_of_mem heA'
-  cases hdAv : dA.map (·.2) with
-  | nil => rw [hdAv] at mA; exact absurd mA List.not_mem_nil
-  | cons x s =>
-    have hxA : x.bits = A := by
-      have : x ∈ dA.map (·.2) := by rw [hdAv]; exact List.mem_cons_self
-      obtain ⟨e, he, rfl⟩ := List.mem_map.mp this
-      exact hdA e he
-    have hxM : MG (xs ++ ys) x := hvM x (by rw [hdAv]; simp)
-    have hpne : dB.map (·.2) ≠ [] := List.ne_nil_of_mem (List.mem_map_of_mem heB')
-    obtain ⟨b, ⟨hbM, hbc⟩, hsort⟩ := sort_cross (xs ++ ys) B (dB.map (·.2)) s x hpne
-      (fun z hz => ⟨hvM z (List.mem_append_left _ hz), by
-        obtain ⟨e, he, rfl⟩ := List.mem_map.mp hz; exact hdB e he⟩) hxM (by rw [hxA]; exact hAB)
-    have pick : ∀ v : Net, MG (xs ++ ys) v → v.bits = A → ∃ m ∈ xs, NetSub v m := by
-      intro v hv hvX
-      obtain ⟨m, hm, hs⟩ := hv.2
-      rcases List.mem_append.mp hm with hm | hm
-      · exact ⟨m, hm, hs⟩
-      · exact absurd (by rw [← hvX, hs.1, hB m hm]) hAB
-    have pick' : ∀ v : Net, MG (xs ++ ys) v → v.bits = B → ∃ m ∈ ys, NetSub v m := by
-      intro v hv hvY
-      obtain ⟨m, hm, hs⟩ := hv.2
-      rcases List.mem_append.mp hm with hm | hm
-      · exact absurd (by rw [← hvY, hs.1, hA m hm]) (Ne.symm hAB)
-      · exact ⟨m, hm, hs⟩
-    refine ⟨x, b, ?_, hxA, hbc, pick x hxM hxA, pick' b hbM hbc⟩
-    apply collapseInternal_err hd
-    rw [hdd, List.map_append, hdAv]
-    exact hsort
-
-theorem collapseInternalAll_proven : CollapseInternalAll :=
-  ⟨fun _ _ => rfl, collapseInternalCover_proven, collapseInternalMixed_proven,
-    collapseInternalBlocks_proven⟩
+theorem collapseInternalAllExact_proven : CollapseInternalAllExact :=
+  ⟨fun _ _ => rfl, collapseInternalCover_proven, collapseInternalExact_proven⟩
 
 /-! ## The split loop of `collapse_addresses` -/
 
@@ -416,11 +424,10 @@ theorem collapseIterErrors_proven : CollapseIterErrors := by
 
 /-! ## Addresses and networks of two versions -/
 
-theorem collapseMixedDeferred_proven : CollapseMixedDeferred := by
+theorem collapseMixedExact_proven : CollapseMixedExact := by
   intro items hw hsplit hsc u hu m hm huv
   have hfold := fold_ok_items items hsplit
   obtain ⟨iu, hiu, hiuv⟩ := List.mem_filterMap.mp hu
-  have huw : OpWf u := ipView_wf hiuv (hw iu hiu)
   have hbv : IsVersion u.bits := ipView_ver hiuv (hw iu hiu)
   have hIP : ∀ o ∈ items.filterMap ipView, AGood u.bits o := by
     intro o ho
@@ -428,7 +435,7 @@ theorem collapseMixedDeferred_proven : CollapseMixedDeferred := by
     have how := ipView_wf hio (hw i hi)
     have hov : IsVersion o.bits := ipView_ver hio (hw i hi)
     refine ⟨how, ipView_AL hio, verInj hov hbv (hsplit.2.1 o ho u hu), ?_⟩
-    rw [ipView_scope hio]; exact hsc i hi (by rw [hio]; simp)
+    rw [ipView_scope hio]; exact hsc i hi
   obtain ⟨s, hs, hsn, hsm⟩ := dedupPy_eq (AGood u.bits) (fun a b ha hb => pyEq_good u.bits hbv a b ha hb)
     (items.filterMap ipView) [] hIP (by simp) List.nodup_nil
   have hsg : ∀ o ∈ s, AGood u.bits o := fun o ho => by
@@ -443,44 +450,44 @@ theorem collapseMixedDeferred_proven : CollapseMixedDeferred := by
     | nil => rw [h] at huL; exact absurd huL List.not_mem_nil
     | cons _ _ => rfl
   obtain ⟨n0, hn0, -⟩ := (hac u.ip).mpr ⟨u, huL, rfl⟩
-  have haddrne : addrs ≠ [] := List.ne_nil_of_mem hn0
   obtain ⟨im, him, himv⟩ := List.mem_filterMap.mp hm
-  have hmw : OpWf (.net m) := by
-    have := (netView_some himv).1; rw [this] at him; exact hw _ him
-  have hNw : ∀ n ∈ items.filterMap netView, OpWf (.net n) := by
+  have hNw : ∀ n ∈ items.filterMap netView, OpWf (.net n) ∧ n.scope = none := by
     intro n hn
     obtain ⟨i, hi, hin⟩ := List.mem_filterMap.mp hn
-    have := (netView_some hin).1; rw [this] at hi; exact hw _ hi
+    have := (netView_some hin).1
+    have hsi := hsc i hi
+    rw [this] at hi hsi
+    exact ⟨hw _ hi, hsi⟩
+  have hmw := (hNw m hm).1
   have hNb : ∀ n ∈ items.filterMap netView, n.bits = m.bits := fun n hn =>
-    verInj (hNw n hn).1 hmw.1 (hsplit.2.2 n hn m hm)
+    verInj (hNw n hn).1.1 hmw.1 (hsplit.2.2 n hn m hm)
   have hAB : u.bits ≠ m.bits := fun e => huv (by rw [e])
-  obtain ⟨a, b, hci, ha, hb, ⟨ma, hma, hsa⟩, ⟨mb, hmb, hsb⟩⟩ :=
-    collapseInternalBlocks_proven addrs (items.filterMap netView) u.bits m.bits
-      (by
-        intro n hn
-        rcases List.mem_append.mp hn with hn | hn
-        · obtain ⟨h1, h2, h3⟩ := hag n hn
-          exact ⟨by rw [h1]; exact hbv, h2, fun _ => h3⟩
-        · exact hNw n hn)
-      haddrne (List.ne_nil_of_mem hm) (fun n hn => (hag n hn).1) hNb hAB
-  refine ⟨a, b, ?_, ha, hb, ?_, ?_⟩
-  · simp only [collapseAddresses, hfold, bind, Except.bind, hs, hsort]
+  have hA : addrsOf (items.filterMap ipView) = .ok addrs := by
+    simp only [addrsOf, bind, Except.bind, hs, hsort]
+    exact haddrs
+  have hC : collapseAddresses (.iter items none) =
+      .ok (collapseInternal (.iter ((addrs ++ items.filterMap netView).map .net) none)) := by
+    simp only [collapseAddresses, hfold, bind, Except.bind, hs, hsort]
     simp only [pure, Except.pure] at haddrs ⊢
     simp only [hLne, Bool.false_eq_true, ↓reduceIte] at haddrs ⊢
     rw [haddrs]
-    simp only [hci]
-  · have hself : ma.covers ma.addr := ⟨Nat.le_refl _, Nat.lt_add_of_pos_right (Nat.two_pow_pos _)⟩
-    obtain ⟨o', ho', hoip⟩ := (hac ma.addr).mp ⟨ma, hma, hself⟩
-    have ho's : o' ∈ items.filterMap ipView := by
-      have := (hsm o').mp ((mem_isortB _ _ _).mp ho'); simpa using this
-    obtain ⟨i, hi, hio⟩ := List.mem_filterMap.mp ho's
-    refine ⟨ma.addr, hsa.2 _ hself, i, hi, by rw [hio]; simp, ?_⟩
-    rw [← hoip]; exact ipView_cov hio
-  · obtain ⟨i, hi, hin⟩ := List.mem_filterMap.mp hmb
-    exact ⟨i, hi, mb, hin, hsb⟩
+  have hwAll : ∀ n ∈ addrs ++ items.filterMap netView, OpWf (.net n) ∧ n.scope = none := by
+    intro n hn
+    rcases List.mem_append.mp hn with hn | hn
+    · obtain ⟨h1, h2, h3⟩ := hag n hn
+      exact ⟨⟨by rw [h1]; exact hbv, h2, fun _ => h3⟩, h3⟩
+    · exact hNw n hn
+  obtain ⟨d, a, b, hd, hso, hci, ha, hb, hab, hsa, hsb⟩ :=
+    collapseInternalExact_proven (addrs ++ items.filterMap netView) hwAll n0
+      (List.mem_append_left _ hn0) m (List.mem_append_right _ hm)
+      (by rw [(hag n0 hn0).1, ← hNb m hm]; exact hAB)
+  refine ⟨addrs, hA, fun n hn => (hag n hn).1, fun z => (hac z).trans
+    ⟨fun ⟨o, ho, h⟩ => ⟨o, by have := (hsm o).mp ((mem_isortB _ _ _).mp ho); simpa using this, h⟩,
+      fun ⟨o, ho, h⟩ => ⟨o, (mem_isortB _ _ _).mpr ((hsm o).mpr (Or.inr ho)), h⟩⟩, hC, d, a, b, hd, hso, ?_, ha, hb, hab, hsa, hsb⟩
+  rw [hC, hci]
 
-theorem collapseAll_proven : CollapseAll :=
+theorem collapseAllExact_proven : CollapseAllExact :=
   ⟨collapseCover_proven, collapseSplitErrors_proven, collapseIterErrors_proven,
-    collapseMixedDeferred_proven⟩
+    collapseMixedExact_proven⟩
 
 end PyLean.Ipaddress

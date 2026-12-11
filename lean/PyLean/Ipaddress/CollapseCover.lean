@@ -1,5 +1,5 @@
 import PyLean.Ipaddress.CollapseMerge
-import PyLean.Ipaddress.ListSortProps
+import PyLean.Ipaddress.CollapseSortF
 
 /-!
 `_collapse_addresses_internal` (Lib/ipaddress.py:252-298) and `collapse_addresses` (:301-352) end to
@@ -103,8 +103,7 @@ theorem internal_cover (bits : Nat) (hbv : IsVersion bits) (nets : List Net)
     unfold List.Nodup at hp
     rw [List.pairwise_map] at hp
     exact hp.imp_of_mem fun {a b} ha hb h e => h (congrArg Prod.fst (hkeys a ha b hb (by rw [e])))
-  rw [listSort_eq netLtPy netLt (NGood bits) (fun a b ha hb => netLtPy_good bits hbv a b ha hb)
-    (netLt_strict bits) (netLt_irrefl bits) _ hvs hnd]
+  rw [netSort_one bits hbv _ hvs hnd]
   refine ⟨_, rfl, ?_⟩
   have hL : ∀ x ∈ isortB netLt (d.map (·.2)), NGood bits x := fun x hx =>
     hvs x ((mem_isortB _ _ _).mp hx)

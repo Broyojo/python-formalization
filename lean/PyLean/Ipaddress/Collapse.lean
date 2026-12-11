@@ -1,6 +1,6 @@
 import PyLean.Ipaddress.SummarizeGen
 import PyLean.Ipaddress.Hash
-import PyLean.Ipaddress.ListSort
+import PyLean.ListSort.Fallible
 
 /-!
 `collapse_addresses` (Lib/ipaddress.py:301-352) with its helpers `_find_address_range` (:161-178)
@@ -22,9 +22,11 @@ Abstractions, stated where they are used:
   those it compares in another order than `list.sort`, and the theorems assume them away. The
   order of `ips` before this sort is the `set`'s (below), not CPython's, so which comparison comes
   first is not modelled here; on one version none of them raises.
-* `sorted(subnets.values())` (:291) is `listSort`, CPython's `list.sort` comparison by comparison
-  for fewer than 64 values (ListSort.lean): its order of comparisons decides which pair of
-  networks of two versions raises first, and so the `TypeError`'s text.
+* `sorted(subnets.values())` (:291) is `ListSort.listSortImplF`, the model of CPython's `list.sort`
+  (`list_sort_impl`, Objects/listobject.c:2965-3227) for a comparison that can raise, at every
+  length (count_run, binarysort, the merge policy, merge_lo/merge_hi with galloping): its order of
+  comparisons decides which pair of networks of two versions raises first, and so the
+  `TypeError`'s text.
 * `set(ips)` keeps the first of each class of equal elements (`dedupPy`). `__hash__` agrees with
   `==` on these objects (`HashSpec`), so the hash table finds an equal element exactly when one is
   present. Its iteration order is the hash table's, which depends on the hash values (and for
@@ -209,8 +211,9 @@ def skipLoop (last : Option Net) : List Net → List Net
 /-- Draining `_collapse_addresses_internal(addresses)`, ipaddress.py:252-298. At the first `next()`:
 `list(addresses)` (:277, which raises what the iterable raises), the merge loop (:279-288, fuel
 `2 * len + 1`: each pass lowers `2 * len(to_merge) + len(subnets)`), `sorted(subnets.values())`
-(:291, `listSort`, whose `<` raises `TypeError` for networks of two versions); then the yields
-(:291-298), which cannot raise. -/
+(:291, `ListSort.listSortImplF` with `<` as `netLtPy`, which raises `TypeError` for networks of two
+versions; `sorted`, Python/bltinmodule.c:2745-2775, copies the values into a new list and calls its
+`sort()`, so the sort's exception is the generator's); then the yields (:291-298), which cannot raise. -/
 def collapseInternal : Iterable → Run Net
   | .notIterable ty => ([], some (notIterableErr ty))
   | .iter _ (some e) => ([], some e)
@@ -218,9 +221,9 @@ def collapseInternal : Iterable → Run Net
     match mergeLoop (2 * items.length + 1) items.reverse [] with
     | .error e => ([], some e)
     | .ok d =>
-      match listSort netLtPy (d.map (·.2)) with
-      | .error e => ([], some e)
-      | .ok vs => (skipLoop none vs, none)
+      match ListSort.listSortImplF netLtPy (d.map (·.2)) false with
+      | (_, some e) => ([], some e)
+      | (vs, none) => (skipLoop none vs, none)
 
 /-! ## `collapse_addresses` -/
 

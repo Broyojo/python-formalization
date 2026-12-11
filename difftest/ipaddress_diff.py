@@ -224,7 +224,9 @@ def gen_collapse(rng):
     fn = rng.choice(["collapse", "collapse", "collapse", "collapse_internal", "find_range"])
     bits = rng.choice([32, 128])
     base, span = gen_region(rng, bits)
-    items = [region_item(rng, bits, base, span) for _ in range(rng.randint(0, 10))]
+    # mostly short lists; some long enough that list.sort merges runs (64 or more values)
+    n = rng.randint(0, 10) if fn == "find_range" or rng.random() < 0.9 else rng.randint(40, 160)
+    items = [region_item(rng, bits, base, span) for _ in range(n)]
     if fn == "collapse_internal":
         items = [x if x["k"] == "net" or rng.random() < 0.1 else {"k": "net", "bits": bits, "net": [x["ip"], bits, None]}
                  for x in items]
@@ -243,10 +245,10 @@ def gen_collapse(rng):
         b2, s2 = gen_region(rng, ob)
         items.insert(rng.randint(0, len(items)), region_item(rng, ob, b2, s2))
     if fn != "find_range" and rng.random() < 0.2:
-        # several objects of the other version, interleaved or as a block (under 64 values in all)
+        # several objects of the other version, interleaved or as a block, sometimes many
         ob = 160 - bits
         b2, s2 = gen_region(rng, ob)
-        more = [region_item(rng, ob, b2, s2) for _ in range(rng.randint(1, 8))]
+        more = [region_item(rng, ob, b2, s2) for _ in range(rng.randint(1, 8) if rng.random() < 0.8 else rng.randint(40, 160))]
         if fn == "collapse_internal":
             more = [x if x["k"] == "net" else {"k": "net", "bits": ob, "net": [x["ip"], ob, None]} for x in more]
         mode = rng.random()
