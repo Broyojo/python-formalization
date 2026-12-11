@@ -778,6 +778,248 @@ def run_new(case):
     return [s, sorted(s2 for s2 in ALL_SIGNALS if ctx.flags[getattr(P, s2)])]
 
 
+# ---------------------------------------------------------------- context plumbing by identity
+
+SIGNAMES = ["Clamped", "DivisionByZero", "Inexact", "Overflow", "Rounded", "Underflow",
+            "InvalidOperation", "Subnormal", "FloatOperation"]
+RNAMES = ["ROUND_UP", "ROUND_DOWN", "ROUND_CEILING", "ROUND_FLOOR", "ROUND_HALF_UP",
+          "ROUND_HALF_DOWN", "ROUND_HALF_EVEN", "ROUND_05UP"]
+
+
+def gen_plval(rng, name):
+    if name == "rounding":
+        return rng.choice(RNAMES + ["bogus"])
+    if rng.random() < 0.1:
+        return "7"
+    if name == "prec":
+        return rng.choice([1, 2, 9, 28, 0, -1])
+    if name == "Emin":
+        return rng.choice([-99, -1, 0, 1])
+    if name == "Emax":
+        return rng.choice([99, 1, 0, -1])
+    return rng.choice([0, 1, 2, -1])
+
+
+def gen_sigs(rng):
+    return rng.sample(SIGNAMES, rng.randint(0, 3))
+
+
+def gen_plumb(rng):
+    """A program of context and manager operations on _pydecimal (Plumbing.lean)."""
+    ops = []
+    for _ in range(rng.randint(1, 10)):
+        k = rng.randint(0, 12)
+        op = rng.choice(["ctx", "get", "set", "shallow", "copy", "clearf", "cleart", "ignall", "ign",
+                         "reg", "setflag", "attr", "round", "local", "local", "enter", "enter", "exit",
+                         "repr", "reduce", "del"])
+        if op == "ctx":
+            kw = []
+            for n in ("prec", "rounding", "Emin", "Emax", "capitals", "clamp"):
+                if rng.random() < 0.3:
+                    kw.append([n, gen_plval(rng, n)])
+            for n in ("flags", "traps"):
+                if rng.random() < 0.4:
+                    kw.append([n, gen_sigs(rng)])
+            ops.append([op, kw])
+        elif op == "get":
+            ops.append([op])
+        elif op == "ign":
+            ops.append([op, k, gen_sigs(rng)])
+        elif op == "reg":
+            fl = [rng.choice(SIGNAMES) for _ in range(rng.randint(0, 3))]
+            if rng.random() < 0.2:
+                fl = [gen_sigs(rng)] + fl
+            ops.append([op, k, fl])
+        elif op == "setflag":
+            ops.append([op, k, rng.choice(SIGNAMES), rng.random() < 0.7])
+        elif op == "attr":
+            n = rng.choice(["prec", "rounding", "Emin", "Emax", "capitals", "clamp", "bogus"])
+            ops.append([op, k, n, gen_plval(rng, n if n != "bogus" else "prec")])
+        elif op == "round":
+            ops.append([op, k, gen_plval(rng, "rounding")])
+        elif op == "local":
+            ctx = None if rng.random() < 0.4 else k
+            kw = []
+            for n in ("prec", "rounding", "bogus"):
+                if rng.random() < 0.35:
+                    kw.append([n, gen_plval(rng, n if n != "bogus" else "prec")])
+            if ctx is None:
+                # Scope limit: on an exception the model keeps no heap, so the context getcontext()
+                # creates before a refused keyword is not tracked; only valid keywords here.
+                kw = [[n, v] for n, v in kw if n == "prec" and isinstance(v, int) and v >= 1]
+            ops.append([op, ctx, kw])
+        elif op in ("enter", "exit"):
+            ops.append([op, rng.randint(0, 3)])
+        elif op == "del":
+            ops.append([op, rng.choice(["prec", "flags", "x"])])
+        else:
+            ops.append([op, k])
+    return {"mod": "decimal", "fn": "plumb", "ops": ops}
+
+
+def run_plumb(case):
+    import contextvars
+    saved = (P.DefaultContext, P.BasicContext, P.ExtendedContext)
+    S = {n: getattr(P, n) for n in SIGNAMES}
+
+    def sigs(l):
+        return [S[n] for n in l]
+
+    def body():
+        P.DefaultContext = P.Context(prec=28, rounding="ROUND_HALF_EVEN", Emin=-999999, Emax=999999,
+                                     capitals=1, clamp=0, flags=[],
+                                     traps=sigs(["DivisionByZero", "Overflow", "InvalidOperation"]))
+        P.BasicContext = P.Context(prec=9, rounding="ROUND_HALF_UP", flags=[],
+                                   traps=sigs(["DivisionByZero", "Overflow", "InvalidOperation",
+                                               "Clamped", "Underflow"]))
+        P.ExtendedContext = P.Context(prec=9, rounding="ROUND_HALF_EVEN", flags=[], traps=[])
+        objs = [P.DefaultContext, P.BasicContext, P.ExtendedContext]
+        mgrs = []
+        out = []
+
+        def hold(c):
+            for i, o in enumerate(objs):
+                if o is c:
+                    return ["old", i]
+            objs.append(c)
+            return ["new", len(objs) - 1]
+
+        def val(v):
+            return sigs(v) if isinstance(v, list) else v
+
+        def ob(i):
+            return objs[i % len(objs)]
+
+        for op in case["ops"]:
+            n = op[0]
+
+            def step():
+                if n == "ctx":
+                    return hold(P.Context(**{k: val(v) for k, v in op[1]}))
+                if n == "get":
+                    return hold(P.getcontext())
+                if n == "set":
+                    return P.setcontext(ob(op[1]))
+                if n == "shallow":
+                    return hold(ob(op[1])._shallow_copy())
+                if n == "copy":
+                    return hold(ob(op[1]).copy())
+                if n == "clearf":
+                    return ob(op[1]).clear_flags()
+                if n == "cleart":
+                    return ob(op[1]).clear_traps()
+                if n == "ignall":
+                    return [f.__name__ for f in ob(op[1])._ignore_all_flags()]
+                if n == "ign":
+                    return [f.__name__ for f in ob(op[1])._ignore_flags(*sigs(op[2]))]
+                if n == "reg":
+                    return ob(op[1])._regard_flags(
+                        *[tuple(sigs(f)) if isinstance(f, list) else S[f] for f in op[2]])
+                if n == "setflag":
+                    ob(op[1]).flags[S[op[2]]] = op[3]
+                    return None
+                if n == "attr":
+                    return setattr(ob(op[1]), op[2], op[3])
+                if n == "round":
+                    return ob(op[1])._set_rounding(op[2])
+                if n == "local":
+                    m = P.localcontext(None if op[1] is None else ob(op[1]), **{k: v for k, v in op[2]})
+                    mgrs.append(m)
+                    return len(mgrs) - 1
+                if n == "enter":
+                    return hold(mgrs[op[1] % len(mgrs)].__enter__()) if mgrs else None
+                if n == "exit":
+                    return mgrs[op[1] % len(mgrs)].__exit__(None, None, None) if mgrs else None
+                if n == "repr":
+                    return repr(ob(op[1]))
+                if n == "reduce":
+                    a = ob(op[1]).__reduce__()[1]
+                    return [a[0], a[1], a[2], a[3], a[4], a[5], [f.__name__ for f in a[6]],
+                            [f.__name__ for f in a[7]]]
+                if n == "del":
+                    return delattr(objs[0], op[1])
+                raise SystemExit("bad op " + n)
+
+            out.append(common.py_result(step))
+
+        def first(attr, x):
+            for i, o in enumerate(objs):
+                if getattr(o, attr) is x:
+                    return i
+
+        dump = []
+        for o in objs:
+            dump.append([o.prec, o.rounding, o.Emin, o.Emax, o.capitals, o.clamp,
+                         [f.__name__ for f, v in o.flags.items() if v],
+                         [f.__name__ for f, v in o.traps.items() if v],
+                         [f.__name__ for f in o._ignored_flags],
+                         first("flags", o.flags), first("traps", o.traps),
+                         first("_ignored_flags", o._ignored_flags)])
+        cur = P._current_context_var.get(None)
+        ci = -1 if cur is None else next((i for i, o in enumerate(objs) if o is cur), -2)
+        return [out, [dump, ci]]
+
+    try:
+        return contextvars.Context().run(body)
+    finally:
+        P.DefaultContext, P.BasicContext, P.ExtendedContext = saved
+
+
+def gen_misc(rng):
+    """float/complex/__reduce__ of a Decimal, _dec_from_triple, _WorkRep.__repr__, __getattr__."""
+    m = rng.choice(["float", "float", "complex", "reduce", "triple", "workrep", "getattr"])
+    c = {"mod": "decimal", "fn": "misc", "m": m}
+    if m in ("float", "complex", "reduce"):
+        c["a"] = gen_dec(rng, huge=True, wide=rng.random() < 0.2, special=0.2)
+    elif m == "triple":
+        c["sign"] = rng.random() < 0.5
+        c["co"] = "".join(rng.choice("0123456789") for _ in range(rng.randint(1, 8)))
+        c["e"] = 0
+    elif m == "workrep":
+        def v():
+            r = rng.random()
+            if r < 0.15:
+                return None
+            if r < 0.3:
+                return ["str", rng.choice(["F", "n", "N", "it's", "a\"b"])]
+            if r < 0.35:
+                return ["pow", rng.choice([1, -1]), rng.choice([4298, 4299, 4300])]
+            return ["int", str(rng.randint(-10 ** 6, 10 ** 6))]
+        c["s"], c["i"], c["x"] = v(), v(), v()
+    else:
+        c["name"] = rng.choice(["__version__", "nope", "nope'x", "a\"b'", "__all__x", "xé"])
+        c["raise"] = rng.random() < 0.5
+    return c
+
+
+def run_misc(case):
+    m = case["m"]
+    if m in ("float", "complex", "reduce"):
+        d = build(P, case["a"])
+        if m == "float":
+            return fbits(float(d))
+        if m == "complex":
+            z = complex(d)
+            return [fbits(z.real), fbits(z.imag)]
+        return d.__reduce__()[1][0]
+    if m == "triple":
+        return str(P._dec_from_triple(int(case["sign"]), case["co"], case["e"]))
+    if m == "workrep":
+        w = P._WorkRep()
+
+        def v(x):
+            if x is None:
+                return None
+            if x[0] == "pow":
+                return x[1] * 10 ** x[2]
+            return x[1] if x[0] == "str" else int(x[1])
+        w.sign, w.int, w.exp = v(case["s"]), v(case["i"]), v(case["x"])
+        return repr(w)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error" if case["raise"] else "ignore")
+        return P.__getattr__(case["name"])
+
+
 def gen_case(rng):
     while True:
         c = gen_case1(rng)
@@ -790,6 +1032,11 @@ def gen_case(rng):
 
 
 def gen_case1(rng):
+    r1 = rng.random()
+    if r1 < 0.05:
+        return gen_plumb(rng)
+    if r1 < 0.09:
+        return gen_misc(rng)
     if rng.random() < 0.04:
         return gen_div_band(rng)
     r0 = rng.random()
@@ -1349,6 +1596,10 @@ def run_python(case):
             return C.Decimal(1).__format__({"int": 5, "NoneType": None, "float": 1.5, "bytes": b"f"}[case["arg"]])
         if fn == "local":
             return run_local(MODS[case["impl"]], case)
+        if fn == "plumb":
+            return run_plumb(case)
+        if fn == "misc":
+            return run_misc(case)
         raise SystemExit("unknown fn " + fn)
 
     return common.py_result(thunk)
