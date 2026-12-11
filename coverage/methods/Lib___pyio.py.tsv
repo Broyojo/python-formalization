@@ -38,13 +38,13 @@ Lib/_pyio.py	727	740	BufferedIOBase._readinto	_readinto(self, b, read1)	modelled
 Lib/_pyio.py	742	751	BufferedIOBase.write	write(self, b)	modelled	pyio-base-stubs	
 Lib/_pyio.py	753	760	BufferedIOBase.detach	detach(self)	modelled	pyio-base-stubs	
 Lib/_pyio.py	774	775	_BufferedIOMixin.__init__	__init__(self, raw)	todo		
-Lib/_pyio.py	779	783	_BufferedIOMixin.seek	seek(self, pos, whence=0)	todo		candidates:pyio-bytesio-read-after-seek,pyio-bytesio-twins-same-class
+Lib/_pyio.py	779	783	_BufferedIOMixin.seek	seek(self, pos, whence=0)	modelled	pyio-buffered-seek-reader-writer	candidates:pyio-bytesio-read-after-seek,pyio-bytesio-twins-same-class
 Lib/_pyio.py	785	789	_BufferedIOMixin.tell	tell(self)	modelled	pyio-buffered-tell	
-Lib/_pyio.py	791	804	_BufferedIOMixin.truncate	truncate(self, pos=None)	todo		candidates:pyio-truncate-keeps-position
-Lib/_pyio.py	808	811	_BufferedIOMixin.flush	flush(self)	todo		
+Lib/_pyio.py	791	804	_BufferedIOMixin.truncate	truncate(self, pos=None)	modelled	pyio-buffered-truncate	candidates:pyio-truncate-keeps-position
+Lib/_pyio.py	808	811	_BufferedIOMixin.flush	flush(self)	modelled	pyio-bufferedwriter-flush-unlocked	
 Lib/_pyio.py	813	819	_BufferedIOMixin.close	close(self)	todo		
 Lib/_pyio.py	821	827	_BufferedIOMixin.detach	detach(self)	todo		
-Lib/_pyio.py	831	832	_BufferedIOMixin.seekable	seekable(self)	todo		
+Lib/_pyio.py	831	832	_BufferedIOMixin.seekable	seekable(self)	modelled	pyio-buffered-inquiries	
 Lib/_pyio.py	835	836	_BufferedIOMixin.raw	raw(self)	excluded		trivial: property body is `return self._raw` (:835-836), one field, no branch; nothing to prove.
 Lib/_pyio.py	839	840	_BufferedIOMixin.closed	closed(self)	todo		review: BP2.closed is self.raw.closed forced to Bool (the property returns the raw's object unchanged); in the failed-seek case it is only the closed test inside an empty flush, so a closed that always answered False still refutes.
 Lib/_pyio.py	843	844	_BufferedIOMixin.name	name(self)	todo		
@@ -70,7 +70,7 @@ Lib/_pyio.py	1022	1025	BytesIO.readable	readable(self)	modelled	pyio-bytesio-inq
 Lib/_pyio.py	1027	1030	BytesIO.writable	writable(self)	modelled	pyio-bytesio-inquiries	
 Lib/_pyio.py	1032	1035	BytesIO.seekable	seekable(self)	modelled	pyio-bytesio-inquiries	
 Lib/_pyio.py	1049	1060	BufferedReader.__init__	__init__(self, raw, buffer_size=DEFAULT_BUFFER_SIZE)	modelled	pyio-buffered-py-init-success,pyio-bufferedreader-init-inquiry-twins	
-Lib/_pyio.py	1062	1063	BufferedReader.readable	readable(self)	todo		
+Lib/_pyio.py	1062	1063	BufferedReader.readable	readable(self)	modelled	pyio-buffered-inquiries	
 Lib/_pyio.py	1065	1067	BufferedReader._reset_read_buf	_reset_read_buf(self)	todo		review: Two assignments; in the failed-seek case it runs only in __init__ (the defect is that seek never reaches it), so the refutation holds for any reset.
 Lib/_pyio.py	1069	1080	BufferedReader.read	read(self, size=None)	modelled	pyio-buffered-pyio-no-hang	candidates:pyio-bytesio-read-after-seek
 Lib/_pyio.py	1082	1132	BufferedReader._read_unlocked	_read_unlocked(self, n=None)	todo		review: readUnlocked/readMore mirror :1083-1132 (readall branch, fast path, wanted = max(buffer_size, n), nodata_val), but no property states what it returns: in the hang case it only calls raw.read under the lock, in the failed-seek and readinto cases it only leaves read-ahead behind, and each refutation holds for other read-ahead amounts.
@@ -79,15 +79,15 @@ Lib/_pyio.py	1145	1154	BufferedReader._peek_unlocked	_peek_unlocked(self, n=0)	m
 Lib/_pyio.py	1156	1168	BufferedReader.read1	read1(self, size=-1)	modelled	pyio-bufferedreader-read1	
 Lib/_pyio.py	1175	1221	BufferedReader._readinto	_readinto(self, buf, read1)	modelled	pyio-bufferedreader-readinto-twins	
 Lib/_pyio.py	1223	1225	BufferedReader.tell	tell(self)	modelled	pyio-buffered-tell	
-Lib/_pyio.py	1227	1236	BufferedReader.seek	seek(self, pos, whence=0)	todo		candidates:pyio-bytesio-read-after-seek,pyio-bytesio-twins-same-class
+Lib/_pyio.py	1227	1236	BufferedReader.seek	seek(self, pos, whence=0)	modelled	pyio-buffered-seek-reader-writer	candidates:pyio-bytesio-read-after-seek,pyio-bytesio-twins-same-class
 Lib/_pyio.py	1247	1256	BufferedWriter.__init__	__init__(self, raw, buffer_size=DEFAULT_BUFFER_SIZE)	modelled	pyio-buffered-py-init-success,pyio-bufferedwriter-init-inquiry-twins	
-Lib/_pyio.py	1258	1259	BufferedWriter.writable	writable(self)	todo		
-Lib/_pyio.py	1261	1287	BufferedWriter.write	write(self, b)	todo		candidates:pyio-bytesio-getvalue-zero-fill,pyio-bytesio-tell-after-write,pyio-bytesio-writes-concat,pyio-stringio-writes-twins,pyio-stringio-writes-twins-not-none
-Lib/_pyio.py	1289	1294	BufferedWriter.truncate	truncate(self, pos=None)	todo		candidates:pyio-truncate-keeps-position
+Lib/_pyio.py	1258	1259	BufferedWriter.writable	writable(self)	modelled	pyio-buffered-inquiries	
+Lib/_pyio.py	1261	1287	BufferedWriter.write	write(self, b)	modelled	pyio-bufferedwriter-write	candidates:pyio-bytesio-getvalue-zero-fill,pyio-bytesio-tell-after-write,pyio-bytesio-writes-concat,pyio-stringio-writes-twins,pyio-stringio-writes-twins-not-none
+Lib/_pyio.py	1289	1294	BufferedWriter.truncate	truncate(self, pos=None)	modelled	pyio-buffered-truncate	candidates:pyio-truncate-keeps-position
 Lib/_pyio.py	1296	1298	BufferedWriter.flush	flush(self)	todo		review: withLock true flushUnlocked mirrors :1297-1298, but the failed-seek case flushes an empty buffer only; any flush that does nothing on an empty buffer still refutes.
 Lib/_pyio.py	1300	1315	BufferedWriter._flush_unlocked	_flush_unlocked(self)	todo		review: flushUnlocked/flushLoop mirror :1301-1315, but only its closed test with an empty write buffer runs in the counterexample; the write loop, None, BlockingIOError-to-RuntimeError and bad-count paths are not stated by any property.
 Lib/_pyio.py	1317	1318	BufferedWriter.tell	tell(self)	modelled	pyio-buffered-tell	
-Lib/_pyio.py	1320	1325	BufferedWriter.seek	seek(self, pos, whence=0)	todo		candidates:pyio-bytesio-read-after-seek,pyio-bytesio-twins-same-class
+Lib/_pyio.py	1320	1325	BufferedWriter.seek	seek(self, pos, whence=0)	modelled	pyio-buffered-seek-reader-writer	candidates:pyio-bytesio-read-after-seek,pyio-bytesio-twins-same-class
 Lib/_pyio.py	1327	1340	BufferedWriter.close	close(self)	todo		
 Lib/_pyio.py	1359	1371	BufferedRWPair.__init__	__init__(self, reader, writer, buffer_size=DEFAULT_BUFFER_SIZE)	modelled	pyio-bufferedrwpair-init	
 Lib/_pyio.py	1373	1376	BufferedRWPair.read	read(self, size=-1)	modelled	pyio-bufferedrwpair-forward	
@@ -105,13 +105,13 @@ Lib/_pyio.py	1412	1413	BufferedRWPair.closed	closed(self)	modelled	pyio-buffered
 Lib/_pyio.py	1425	1428	BufferedRandom.__init__	__init__(self, raw, buffer_size=DEFAULT_BUFFER_SIZE)	modelled	pyio-buffered-py-init-success,pyio-bufferedrandom-init-inquiry-twins	
 Lib/_pyio.py	1430	1445	BufferedRandom.seek	seek(self, pos, whence=0)	modelled	pyio-bufferedrandom-failed-seek-twins	candidates:pyio-bytesio-read-after-seek,pyio-bytesio-twins-same-class
 Lib/_pyio.py	1447	1451	BufferedRandom.tell	tell(self)	modelled	pyio-buffered-tell	
-Lib/_pyio.py	1453	1457	BufferedRandom.truncate	truncate(self, pos=None)	todo		candidates:pyio-truncate-keeps-position
+Lib/_pyio.py	1453	1457	BufferedRandom.truncate	truncate(self, pos=None)	modelled	pyio-buffered-truncate	candidates:pyio-truncate-keeps-position
 Lib/_pyio.py	1459	1463	BufferedRandom.read	read(self, size=None)	todo		review: flushIfRandom then BufferedReader.read mirrors :1460-1463, but in the failed-seek case the flush is empty and the read only sets up read-ahead; any read that leaves some read-ahead still refutes.
-Lib/_pyio.py	1465	1467	BufferedRandom.readinto	readinto(self, b)	todo		
+Lib/_pyio.py	1465	1467	BufferedRandom.readinto	readinto(self, b)	modelled	pyio-bufferedrandom-readinto	
 Lib/_pyio.py	1469	1471	BufferedRandom.peek	peek(self, size=0)	modelled	pyio-bufferedreader-peek	
 Lib/_pyio.py	1473	1475	BufferedRandom.read1	read1(self, size=-1)	modelled	pyio-bufferedreader-read1	
-Lib/_pyio.py	1477	1479	BufferedRandom.readinto1	readinto1(self, b)	todo		
-Lib/_pyio.py	1481	1487	BufferedRandom.write	write(self, b)	todo		candidates:pyio-bytesio-getvalue-zero-fill,pyio-bytesio-tell-after-write,pyio-bytesio-writes-concat,pyio-stringio-writes-twins,pyio-stringio-writes-twins-not-none
+Lib/_pyio.py	1477	1479	BufferedRandom.readinto1	readinto1(self, b)	modelled	pyio-bufferedrandom-readinto	
+Lib/_pyio.py	1481	1487	BufferedRandom.write	write(self, b)	modelled	pyio-bufferedwriter-write	candidates:pyio-bytesio-getvalue-zero-fill,pyio-bytesio-tell-after-write,pyio-bytesio-writes-concat,pyio-stringio-writes-twins,pyio-stringio-writes-twins-not-none
 Lib/_pyio.py	1490	1498	_new_buffersize	_new_buffersize(bytes_read)	modelled	pyio-new-buffersize	
 Lib/_pyio.py	1511	1641	FileIO.__init__	__init__(self, file, mode='r', closefd=True, opener=None)	todo		changed-in-3.15:
 Lib/_pyio.py	1643	1647	FileIO._dealloc_warn	_dealloc_warn(self, source)	todo		

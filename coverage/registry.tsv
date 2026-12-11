@@ -961,6 +961,15 @@ pyio-buffered-py-init-success	proven	Lib/_pyio.py	BufferedReader.__init__,Buffer
 pyio-buffered-raw-read-checks	proven	Modules/_io/bufferedio.c	_bufferedreader_raw_read,_PyIO_trap_eintr
 pyio-buffered-raw-write-checks	proven	Modules/_io/bufferedio.c	_bufferedwriter_raw_write
 pyio-buffered-lock-discipline	proven	Modules/_io/bufferedio.c	_enter_buffered_busy
+pyio-bufferedreader-read-unlocked	proven	Lib/_pyio.py	BufferedReader._read_unlocked,BufferedReader._reset_read_buf
+pyio-buffered-read	proven	Lib/_pyio.py	BufferedReader.read,BufferedRandom.read
+pyio-bufferedwriter-flush-unlocked	proven	Lib/_pyio.py	BufferedWriter._flush_unlocked,BufferedWriter.flush,_BufferedIOMixin.flush
+pyio-bufferedwriter-write	proven	Lib/_pyio.py	BufferedWriter.write,BufferedRandom.write
+pyio-buffered-seek-reader-writer	proven	Lib/_pyio.py	_BufferedIOMixin.seek,BufferedReader.seek,BufferedWriter.seek
+pyio-buffered-truncate	proven	Lib/_pyio.py	_BufferedIOMixin.truncate,BufferedWriter.truncate,BufferedRandom.truncate
+pyio-bufferedrandom-readinto	proven	Lib/_pyio.py	BufferedRandom.readinto,BufferedRandom.readinto1
+pyio-buffered-inquiries	proven	Lib/_pyio.py	BufferedReader.readable,BufferedWriter.writable,_BufferedIOMixin.seekable
+pyio-textiowrapper-decoded-chars	proven	Lib/_pyio.py	TextIOWrapper._get_decoded_chars,TextIOWrapper._set_decoded_chars,TextIOWrapper._rewind_decoded_chars
 pyio-base-inquiries-false	proven	Modules/_io/iobase.c	_io__IOBase_seekable_impl,_io__IOBase_readable_impl,_io__IOBase_writable_impl
 pyio-base-checks	proven	Lib/_pyio.py	IOBase._checkSeekable,IOBase._checkReadable,IOBase._checkWritable,iobase_check_seekable,iobase_check_readable,iobase_check_writable,_PyIOBase_check_seekable,_PyIOBase_check_readable,_PyIOBase_check_writable
 pyio-base-checks-twins	refuted	Lib/_pyio.py	IOBase._checkSeekable,_PyIOBase_check_seekable
