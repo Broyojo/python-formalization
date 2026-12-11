@@ -88,6 +88,9 @@ structure PS where
   inited : Bool := true
   /-- What the test's callbacks record; no method touches it. -/
   log : List (String × List Nat) := []
+  /-- The contents of the `io.BytesIO` that `_dumps` creates (`PGlobal.lean`); only its
+  `write` touches it. -/
+  out : Bytes := []
 
 abbrev PM := EStateM PErr PS
 

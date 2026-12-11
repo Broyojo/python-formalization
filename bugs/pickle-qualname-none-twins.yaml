@@ -1,0 +1,68 @@
+id: pickle-qualname-none-twins
+title: "pickle save_global: a None __qualname__ falls back to __name__ in pickle.py, TypeError in C"
+priority: P5
+kind: twin-mismatch
+module: pickle
+files: [Modules/_pickle.c, Lib/pickle.py]
+functions: [save_global, _Pickler.save_global]
+summary: |
+  pickle.py's `save_global` reads `getattr(obj, '__qualname__', None)` and falls back to
+  `obj.__name__` when that is None (Lib/pickle.py:1167-1170), so a missing and a None
+  `__qualname__` behave alike. The C twin uses `PyObject_GetOptionalAttr`
+  (Modules/_pickle.c:3951-3957), which falls back only when the attribute is missing; a None
+  `__qualname__` is kept and `get_dotted_path` (`PyUnicode_Split`, :2000-2003, called at :3960)
+  raises TypeError("must be str, not NoneType"). A class whose metaclass answers None for
+  `__qualname__` pickles under pickle._dumps and fails under pickle.dumps. When `__qualname__` is
+  missing and `__name__` is None, both raise TypeError with different texts ("argument of type
+  'NoneType' is not a container or iterable" vs "must be str, not NoneType").
+likelihood: |
+  Very low: `type.__qualname__` and `function.__qualname__` must be str; only a metaclass
+  `__getattribute__` or a non-class object handed to save_global (reduce returning a str is not
+  affected: the name is given) can answer None.
+maybe_intended: |
+  The Python fallback on None looks deliberate (the default of the three-argument getattr), but
+  C never had it; either behaviour is defensible, the difference is not.
+reproducer: |
+  import pickle
+  class M(type):
+      def __getattribute__(cls, n):
+          if n == '__qualname__':
+              return None
+          return super().__getattribute__(n)
+  class C(metaclass=M): pass
+  import __main__; __main__.C = C
+  def r(f):
+      try: return ('ok', f(C, 2))
+      except Exception as e: return (type(e).__name__, str(e))
+  c, py = r(pickle.dumps), r(pickle._dumps)
+  print('C', c, '| Python', py)
+  if c == ('TypeError', 'must be str, not NoneType') and py[0] == 'ok':
+      print('REPRODUCED pickle-qualname-none-twins')
+expected: |
+  Both twins treat a None `__qualname__` alike (both fall back to `__name__`, or both refuse).
+observed: |
+  python3 3.15.2: C ('TypeError', 'must be str, not NoneType') | Python ('ok',
+  b'\x80\x02c__main__\nC\nq\x00.'). REPRODUCED.
+  main (3.16.0a2+dev, vendor/cpython-main/python.exe): REPRODUCED, same output.
+promised_by: |
+  C/Python twin agreement (PEP 399; test_pickle runs both picklers).
+cause: |
+  Lib/pickle.py:1168-1170 (`if name is None: name = obj.__name__`) vs Modules/_pickle.c:3951-3958
+  (`if (global_name == NULL)`: only a missing attribute falls back).
+possible_fix: |
+  In C, also fall back to `__name__` when `__qualname__` is None (or in Python, use a sentinel
+  default so that only a missing attribute falls back).
+reproduces:
+  python3 (3.15.2): REPRODUCED
+  main (3.16.0a2+dev, vendor/cpython-main/python.exe): REPRODUCED
+duplicates:
+  issues:
+    - {number: 57729, state: closed, relation: unrelated (added __qualname__ support to pickle), reason: "does not discuss a None __qualname__"}
+  queries: ["pickle save_global __qualname__ None", "pickle qualname None __name__ fallback",
+            "pickle __qualname__", "save_global qualname", "whichmodule qualname",
+            "pickle save_global TypeError must be str", "pickle qualname"]
+  bugforge: "no pickle entries in vendor/bugforge-results/README.md"
+  local: "bugs/pickle-py-save-no-reduce-names-metaclass is about save()'s message for metaclass instances, not save_global's name"
+lean:
+  property: PyLean.Pickle.P.GlobalNameTwins
+  theorem: PyLean.Pickle.P.globalNameTwins_refuted

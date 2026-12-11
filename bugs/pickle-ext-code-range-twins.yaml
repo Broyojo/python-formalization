@@ -1,0 +1,68 @@
+id: pickle-ext-code-range-twins
+title: "pickle save_global: an out-of-range extension code is RuntimeError in C, struct.error in pickle.py"
+priority: P5
+kind: twin-mismatch
+module: pickle
+files: [Modules/_pickle.c, Lib/pickle.py]
+functions: [save_global, _Pickler.save_global]
+summary: |
+  When `copyreg._extension_registry` holds a code outside 1..0x7fffffff for the global being
+  pickled (from protocol 2), the C pickler raises RuntimeError("extension code N is out of range")
+  (Modules/_pickle.c:4001-4009), while pickle.py packs the code directly (Lib/pickle.py:1186-1199):
+  a negative code is struct.error("'B' format requires 0 <= number <= 255"), a code past
+  0x7fffffff struct.error("'i' format requires -2147483648 <= number <= 2147483647"). Only code 0
+  gives the same RuntimeError in both. A non-int code differs too (C: TypeError "'str' object
+  cannot be interpreted as an integer"; Python: TypeError from `code <= 0xff`, or struct.error
+  "required argument is not an integer" for a float).
+likelihood: |
+  Very low: `copyreg.add_extension` validates the type and range, so the registry has to be
+  edited directly. Both sources say this "should never happen in normal circumstances".
+maybe_intended: |
+  Probably accepted: both twins fail, only the exception class and text differ. pickle.py checks
+  only code 0 explicitly; the rest is left to struct.pack.
+reproducer: |
+  import copyreg, pickle
+  class C: pass
+  import __main__; __main__.C = C
+  def r(f):
+      try: return ('ok', f(C, 2))
+      except Exception as e: return (type(e).__name__, str(e))
+  out = []
+  for code in (-1, 2**31):
+      copyreg._extension_registry[('__main__', 'C')] = code
+      try:
+          out.append((code, r(pickle.dumps), r(pickle._dumps)))
+      finally:
+          del copyreg._extension_registry[('__main__', 'C')]
+  print(out)
+  if out[0][1] == ('RuntimeError', 'extension code -1 is out of range') and out[0][2][0] == 'error':
+      print('REPRODUCED pickle-ext-code-range-twins')
+expected: |
+  Both twins reject an out-of-range code with the same exception (the C RuntimeError is the
+  clearer one).
+observed: |
+  python3 3.15.2: [(-1, ('RuntimeError', 'extension code -1 is out of range'), ('error', "'B' format
+  requires 0 <= number <= 255")), (2147483648, ('RuntimeError', 'extension code 2147483648 is out of
+  range'), ('error', "'i' format requires -2147483648 <= number <= 2147483647"))]. REPRODUCED.
+  main (3.16.0a2+dev, vendor/cpython-main/python.exe): REPRODUCED, same output.
+promised_by: |
+  C/Python twin agreement (PEP 399; test_pickle runs both picklers).
+cause: |
+  Modules/_pickle.c:4004-4009 checks `code <= 0 || code > 0x7fffffffL`; Lib/pickle.py:1189-1193
+  checks only `data == b'\0'` after `pack("<B", code)`, and :1198 packs with "<i".
+possible_fix: |
+  In `_Pickler.save_global`, raise RuntimeError(f"extension code {code} is out of range") unless
+  `0 < code <= 0x7fffffff`, before packing.
+reproduces:
+  python3 (3.15.2): REPRODUCED
+  main (3.16.0a2+dev, vendor/cpython-main/python.exe): REPRODUCED
+duplicates:
+  issues: []
+  queries: ["pickle extension code out of range (unquoted words)", "pickle extension registry code RuntimeError struct.error",
+            "pickle extension code", "extension_registry", "pickle EXT4", "add_extension",
+            "copyreg add_extension pickle", "_extension_registry invalid code pickle"]
+  bugforge: "no pickle entries in vendor/bugforge-results/README.md"
+  local: "no other bugs/pickle-* record covers save_global or extension codes"
+lean:
+  property: PyLean.Pickle.P.ExtCodeTwins
+  theorem: PyLean.Pickle.P.extCodeTwins_refuted
