@@ -1,5 +1,5 @@
 import PyLean.DiffCore
-import PyLean.Pickle.PBatch
+import PyLean.Pickle.PAtoms
 
 /-!
 Difftest handler for the `_Framer` and `_Pickler` methods over a scripted file and scripted
@@ -316,6 +316,46 @@ def runP (j : Json) : Except String Json := do
     setItems := fun _ x => cSeq x
     setCls := 160
     frozensetCls := 161 }
+  let hasBcb := (getBool j "hasbcb").toOption.getD false
+  let bdata : Nat → Bytes := fun x =>
+    if x = 171 ∨ x = 181 ∨ x = 210 ∨ x = 211 ∨ x = 212 then [0x61, 0x62]
+    else if x = 172 then List.replicate 300 0x78 else if x = 173 ∨ x = 182 then [0xe9]
+    else if x = 174 then List.replicate 70000 0x79 else if x = 183 then List.replicate 70000 0x7a
+    else if x = 213 then List.replicate 70000 0x71 else []
+  let B0 : BEnv := {
+    saveReduce := fun f xs x => discard (cb "sr" (f :: xs ++ [x]))
+    noMemo := fun _ s => .ok () s
+    data := fun _ x => bdata x
+    latin1Str := fun _ b => if b = [0xe9] then 32 else 77
+    bytesCopy := fun _ b => if b = [0xe9] then 173 else 77
+    bytesCls := 176, bytearrayCls := 177, codecsEncode := 175, latin1Name := 178 }
+  let Bb : BEnv := { B0 with noMemo := pBytesNoMemo B0 fw }
+  let Ba : BEnv := { B0 with noMemo := pBytearrayNoMemo B0 fw }
+  let strData : Nat → List Nat := fun x =>
+    if x = 191 then [0x61, 0x5c, 0x0a, 0, 0x0d, 0x1a, 0x20ac, 0x1f600, 0xd800, 0xe9]
+    else if x = 192 then List.replicate 300 0x78 else if x = 193 then List.replicate 40000 0xe9
+    else if x = 194 then [0x61, 0x62] else []
+  let PBE : PBEnv := {
+    raw := fun x s => if x = 212 then .error ⟨.valueError "operation forbidden on released PickleBuffer object", [], []⟩ s
+      else .ok (x + 100) s
+    contig := fun _ => true
+    readonly := fun m => m = 310 ∨ m = 313 ∨ m = 312
+    tobytes := fun _ m => bdata (m - 100)
+    release := fun _ s => .ok () s
+    bufCb := fun _ => if hasBcb then some 1 else none
+    callCb := fun _ x => do let v ← cb "bcb" [x]; pure (v ≠ 0)
+    noMemoB := fun b => pBytesNoMemo { B0 with data := fun _ _ => b } fw 0
+    noMemoBA := fun b => pBytearrayNoMemo { B0 with data := fun _ _ => b } fw 0 }
+  let TE : TEnv := {
+    ty := fun s x => if x = 220 then 230 else if x = 221 then 70 else if x = 222 then 71
+      else if x = 224 then 231 else if x = 225 then 232 else tyAt s x
+    modOf := fun _ c => if c = 230 then 233 else if c = 70 ∨ c = 71 then 226
+      else if c = 231 then 0 else if c = 232 then 234 else 227
+    qualOf := fun _ c => if c = 230 then "MQ" else if c = 70 then "NoneType" else if c = 71 then "float"
+      else if c = 231 then "MN" else if c = 232 then "MM" else if c = 78 then "O2" else "O"
+    eqLit := fun a m => if m = 233 then (do let v ← cb "eq" [a]; pure (v ≠ 0)) else fun s => .ok (decide (a = m)) s
+    fmt := fun m s => .ok (if m = 233 then "mm" else if m = 234 then "mymod" else "?") s
+    litNone := 0, litBuiltins := 226, litMain := 227 }
   let itA := (getNat j "it").toOption.getD 0
   let srJ := ((j.getObjVal? "sr").toOption.bind fun a => (a.getArr?).toOption).getD #[]
   let srA : List Nat := srJ.toList.map fun x => (x.getNat?).toOption.getD 0
@@ -361,6 +401,13 @@ def runP (j : Json) : Except String Json := do
     | "save_frozenset" => pSaveFrozenset C fw o 100 s0
     | "batch_appends" => pBatchAppends C fw itA o 100 s0
     | "batch_setitems" => pBatchSetitems C fw itA o 100 s0
+    | "save_bytes" => pSaveBytes Bb fw o s0
+    | "save_bytearray" => pSaveBytearray Ba fw o s0
+    | "save_str" => pSaveStr fw o (strData o) s0
+    | "save_picklebuffer" => pSavePicklebuffer PBE fw o s0
+    | "T" => match pT TE o s0 with
+      | .ok v s1 => .ok () { s1 with log := s1.log ++ [("T", v.toList.map Char.toNat)] }
+      | .error e s1 => .error e s1
     | _ => pSaveFloat fw (floatOf o) s0
   let st : PS → List (String × Json) := fun s =>
     [("log", Json.arr (s.log.map fun (n, a) => Json.arr #[toJson n, bjN a]).toArray),

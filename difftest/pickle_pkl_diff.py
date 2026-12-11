@@ -146,6 +146,42 @@ class It:
         return self.case["obj"](v)
 
 
+ATOM_OPS = ("save_bytes", "save_bytearray", "save_str", "save_picklebuffer", "T")
+
+
+class EqM:
+    """Object 233: the `__module__` of class `MQ`; `==` runs the scripted `eq`."""
+
+    def __init__(self, case):
+        self.case = case
+
+    def __eq__(self, other):
+        return callback(self.case, "eq", [self.case["oid"](other)])
+
+    __hash__ = None
+
+    def __format__(self, spec):
+        return "mm"
+
+
+class MQ:
+    pass
+
+
+class MN:
+    pass
+
+
+MN.__module__ = None
+
+
+class MM:
+    pass
+
+
+MM.__module__ = "mymod"
+
+
 CONT_OPS = ("save_tuple", "save_list", "save_dict", "save_set", "save_frozenset", "batch_appends",
             "batch_setitems")
 
@@ -268,9 +304,22 @@ def run_python(c):
     objs[142] = set()
     objs[143] = frozenset()
     objs[120] = It(case, c.get("itseq", []))
+    import codecs
+    objs.update({170: b"", 171: b"ab", 172: b"x" * 300, 173: b"\xe9", 174: b"y" * 70000,
+                 175: codecs.encode, 178: "latin1",
+                 180: bytearray(), 181: bytearray(b"ab"), 182: bytearray(b"\xe9"), 183: bytearray(b"z" * 70000),
+                 190: "", 191: "a\\\n\x00\r\x1a\u20ac\U0001f600\ud800\xe9", 192: "x" * 300,
+                 193: "\xe9" * 40000, 194: "ab",
+                 210: pickle.PickleBuffer(b"ab"), 211: pickle.PickleBuffer(bytearray(b"ab")),
+                 212: pickle.PickleBuffer(b"ab"), 213: pickle.PickleBuffer(b"q" * 70000),
+                 220: MQ(), 221: None, 222: float("2.5"), 224: MN(), 225: MM(), 226: "builtins", 227: "__main__",
+                 234: "mymod"})
+    objs[212].release()
+    MQ.__module__ = EqM(case)
+    objs[233] = MQ.__module__
     for k, v in FLOATS.items():
         objs[k] = v
-    types = {type(None): 70, float: 71, Meta: 51, str: 72, tuple: 73, int: 74, Red: 75, O: 50, SStr: 31, O2: 78, OC: 79, dict: 80, set: 160, frozenset: 161}
+    types = {type(None): 70, float: 71, Meta: 51, str: 72, tuple: 73, int: 74, Red: 75, O: 50, SStr: 31, O2: 78, OC: 79, dict: 80, set: 160, frozenset: 161, bytes: 176, bytearray: 177}
 
     def oid(x):
         if type(x) in (type, Meta) and x in types:
@@ -294,7 +343,9 @@ def run_python(c):
             callback(case, "pers", [oid(pid)])
 
         def save_reduce(self, *args, obj=None):
-            if c["op"] in ("save_set", "save_frozenset"):
+            if c["op"] in ("save_bytes", "save_bytearray"):
+                callback(case, "sr", [oid(args[0])] + [oid(x) for x in args[1]] + [oid(obj)])
+            elif c["op"] in ("save_set", "save_frozenset"):
                 callback(case, "sr", [oid(args[0])] + [oid(x) for x in args[1][0]] + [oid(obj)])
             else:
                 callback(case, "sr", [oid(a) for a in args] + [oid(obj)])
@@ -389,6 +440,13 @@ def run_python(c):
                 raise
         elif op == "save_pers":
             pickle._Pickler.save_pers(p, objs[o])
+        elif op in ("save_bytes", "save_bytearray", "save_str", "save_picklebuffer"):
+            if c.get("hasbcb"):
+                p._buffer_callback = lambda x: callback(case, "bcb", [oid(x)])
+            getattr(pickle._Pickler, op)(p, objs[o])
+        elif op == "T":
+            v = pickle._T(objs[o])
+            case["log"].append(["T", [ord(ch) for ch in v]])
         elif op == "save":
             pickle._Pickler.save(p, objs[o], c["spid"])
         else:
@@ -461,7 +519,7 @@ def cb(r, rets):
 def gen_case(r):
     op = r.choice(["write", "commit", "large", "end", "memoize", "clear_memoize", "dump", "save_pers",
                    "save", "save", "save", "save_float", "dump_retry_in", "dump_retry_after",
-                   "commit_write_in", "save_reduce", "save_reduce", "save_reduce"] + list(CONT_OPS) * 2)
+                   "commit_write_in", "save_reduce", "save_reduce", "save_reduce"] + list(CONT_OPS) * 2 + list(ATOM_OPS) * 2)
     proto = r.choice([0, 1, 2, 3, 4, 5])
     frame = None
     if r.random() < 0.6:
@@ -493,6 +551,8 @@ def gen_case(r):
         "next": cb(r, [0]),
         "nx": cb(r, [0]),
         "repr": cb(r, [0]),
+        "bcb": cb(r, [0, 1, 1]),
+        "eq": cb(r, [0, 0, 1]),
     }
     if op == "save_reduce":
         cbs["ga"] = cb(r, [7, 33, 34, 34, 35, 50])
@@ -525,11 +585,17 @@ def gen_case(r):
             itseq = [r.choice([134, 135, 136, None, 134]) for _ in range(r.randrange(6))]
         if r.random() < 0.3:
             cbs["save"] = cb(r, [0])
+    if op in ATOM_OPS:
+        o = r.choice({"save_bytes": [170, 171, 172, 173, 174], "save_bytearray": [180, 181, 182, 183],
+                      "save_str": [190, 191, 192, 193, 194], "save_picklebuffer": [210, 211, 212, 213],
+                      "T": [220, 220, 220, 221, 222, 2, 224, 225]}[op])
+        if r.random() < 0.2 and op != "T":
+            memo.append([o, r.choice([0, 7, 300])])
     inited = r.random() < 0.9 or op != "dump"
     return {"mod": "pickle", "fn": "pkl", "op": op, "proto": proto, "bin": proto >= 1 if r.random() < 0.9 else proto < 1,
             "fast": r.random() < 0.1, "inited": inited, "frame": frame,
             "memo": memo, "fw": fw, "cbs": cbs, "o": o, "spid": r.random() < 0.7,
-            "haspid": r.random() < 0.4, "hasro": r.random() < 0.4, "hasdt": r.random() < 0.4,
+            "haspid": r.random() < 0.4, "hasbcb": r.random() < 0.5, "hasro": r.random() < 0.4, "hasdt": r.random() < 0.4,
             "force": r.random() < 0.5, "cls": "P" if inited else "NoInit",
             "it": it, "itseq": itseq, "bs": r.choice([1000, 1000, 2, 1, 0, 3]),
             "sr": [r.choice([7, 9, 9, 9, 9, 50, 2, 42, 0]), r.choice([40, 40, 41, 46, 48, 48, 2, 42, 43, 45, 52, 52, 53]),

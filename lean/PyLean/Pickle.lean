@@ -21,6 +21,7 @@ import PyLean.Pickle.ToolsDis
 import PyLean.Pickle.ToolsOpt
 import PyLean.Pickle.DecChunk
 import PyLean.Pickle.DecTwins
+import PyLean.Pickle.PAtomsMore
 
 /-!
 `Lib/pickle.py` vs `Modules/_pickle.c`, CPython 3.15.2, on plain data: None,
@@ -864,7 +865,37 @@ def entries : List Entry := [
     statement := "For every object's append (any action: raising, re-entering) and state: with stack = self.stack, pop the value (IndexError), read stack[-1] (IndexError), call its append(value) and drop the answer; its exception propagates with the value popped."
     source := "Lib/pickle.py:1803-1807", status := .proven
     prop := ``U.LoadAppendSpec, thm := some ``U.loadAppendSpec_proven
-    notes := "Duck-typed: any object with append, not only list (C's do_append takes a list fast path, a different twin). Wrong functions that fail: pushing the value back on error; calling extend; appending to the metastack's list. " ++ unpDiffNote }
+    notes := "Duck-typed: any object with append, not only list (C's do_append takes a list fast path, a different twin). Wrong functions that fail: pushing the value back on error; calling extend; appending to the metastack's list. " ++ unpDiffNote },
+  { id := "pickle-save-bytes", pyFile := "Lib/pickle.py"
+    pyFns := ["_Pickler.save_bytes", "_Pickler._save_bytes_no_memo"]
+    statement := "For every self.save_reduce, self._save_bytes_no_memo, file write, bytes object and state: below protocol 3 save_bytes is self.save_reduce(bytes, (), obj=obj) for b'' and self.save_reduce(codecs.encode, (str(obj, 'latin1'), 'latin1'), obj=obj) otherwise; from 3 self._save_bytes_no_memo(obj) then self.memoize(obj); _save_bytes_no_memo asserts proto >= 3, writes SHORT_BINBYTES to 255 bytes, BINBYTES8 outside the frame past 0xffffffff from protocol 4, BINBYTES outside the frame from 64 KiB (pack('<I') raising struct.error past 0xffffffff), else BINBYTES in one write. Pinned at protocols 2, 3, 4 with the bytes written."
+    source := "Lib/pickle.py:860-883", status := .proven
+    prop := ``P.SaveBytesSpec, thm := some ``P.saveBytesSpec_proven
+    notes := "Smoke-tested on 3.15.2: save_reduce gets (bytes, ()) and (codecs.encode, ('ab', 'latin1')) at protocol 2; b'ab' gives [b'C\\x02ab', b'q\\x00'] at 3 and [.., b'\\x94'] at 4; 256 bytes start b'B\\x00\\x01\\x00\\x00'; _save_bytes_no_memo at 2 raises AssertionError(). Wrong functions that fail: the reduction at protocol 3 (pin); no memoize (pin); swapping the codecs.encode args (pin); a 1-byte length at 256 (pin); calling no_memo after a raising one (the empty log pin). Difftest op save_bytes (b'', b'ab', 300 bytes, b'\\xe9' whose latin-1 str is the cached one-character str, 70000 bytes, with frames, memo entries that trip the assert, re-entering writes): " ++ pklDiffNote },
+  { id := "pickle-save-bytearray", pyFile := "Lib/pickle.py"
+    pyFns := ["_Pickler.save_bytearray", "_Pickler._save_bytearray_no_memo"]
+    statement := "For every self.save_reduce, self._save_bytearray_no_memo, file write, bytearray and state: below protocol 5 save_bytearray is self.save_reduce(bytearray, (), obj=obj) when empty, else self.save_reduce(bytearray, (bytes(obj),), obj=obj); from 5 self._save_bytearray_no_memo(obj) then self.memoize(obj); _save_bytearray_no_memo asserts proto >= 5 and writes BYTEARRAY8 + pack('<Q', n), with the bytearray itself (read when write gets it) outside the frame from 64 KiB, else in one write. Pinned at protocols 4 and 5."
+    source := "Lib/pickle.py:886-904", status := .proven
+    prop := ``P.SaveBytearraySpec, thm := some ``P.saveBytearraySpec_proven
+    notes := "Smoke-tested on 3.15.2: (bytearray, (b'ab',)) and (bytearray, ()) at 4; [b'\\x96\\x02' + 7 zero bytes + b'ab', b'\\x94'] at 5. Wrong functions that fail: the reduction at 5 (pin); bytearray(obj) instead of bytes(obj) as the argument (the difftest's identity of the copy: the cached one-byte bytes); no memoize (pin); fun _ => error. Difftest op save_bytearray: " ++ pklDiffNote },
+  { id := "pickle-save-str", pyFile := "Lib/pickle.py"
+    pyFns := ["_Pickler.save_str"]
+    statement := "For every file write, str and state: with self.bin the UTF-8 (surrogatepass) bytes as SHORT_BINUNICODE (to 255 bytes from protocol 4), BINUNICODE8 outside the frame (past 0xffffffff from 4), BINUNICODE outside the frame (from 64 KiB; pack('<I') raises past 0xffffffff) or BINUNICODE in one write; else UNICODE, the text with backslash, NUL, newline, CR and \\x1a replaced by \\uXXXX, encoded raw-unicode-escape, and a newline; then self.memoize(obj). Pinned with surrogates, astral characters and every escaped character."
+    source := "Lib/pickle.py:936-956; Objects/unicodeobject.c (raw-unicode-escape)", status := .proven
+    prop := ``P.SaveStrSpec, thm := some ``P.saveStrSpec_proven
+    notes := "Scope: no recursion bound here (the codec lookup's Python frames on first use are not visible). Smoke-tested on 3.15.2: protocol 0 'a\\\\\\n\\0\\r\\x1a\\u20ac\\U0001f600\\ud800\\xe9' writes b'Va\\\\u005c\\\\u000a\\\\u0000\\\\u000d\\\\u001a\\\\u20ac\\\\U0001f600\\\\ud800\\xe9\\n' then b'p0\\n'. Wrong functions that fail: escaping only backslash and newline (pin); SHORT_BINUNICODE at protocol 3 (pin); strict UTF-8 on surrogates (pin); memoizing before the write (the raising-write pin). Difftest op save_str ('', the escape string, 300 chars, 40000 x '\\xe9' = 80000 bytes, 'ab'): " ++ pklDiffNote },
+  { id := "pickle-save-picklebuffer", pyFile := "Lib/pickle.py"
+    pyFns := ["_Pickler.save_picklebuffer"]
+    statement := "For every PickleBuffer view, buffer_callback, no_memo methods, file write and state: below protocol 5 PicklingError('PickleBuffer can only be pickled with protocol >= 5'); obj.raw() (its error propagates); in the with block a non-contiguous view raises PicklingError; in_band = bool(self._buffer_callback(obj)) when set; in band the copy goes to _save_bytes_no_memo (read-only) or _save_bytearray_no_memo then memoize; out of band NEXT_BUFFER and, read-only, READONLY_BUFFER; leaving the with releases the view, its error replacing the body's."
+    source := "Lib/pickle.py:908-932", status := .proven
+    prop := ``P.SavePicklebufferSpec, thm := some ``P.savePicklebufferSpec_proven
+    notes := "Smoke-tested on 3.15.2 (read-only and writable, no callback, callback False, callback 1). The non-contiguous branch is unreachable from a real PickleBuffer (raw() raises BufferError first) but is mirrored. Wrong functions that fail: READONLY_BUFFER for a writable view (pin); in band when the callback says False (pin); no release on error (the release-log pin); calling the callback below protocol 5. Difftest op save_picklebuffer (read-only, writable, released, 70000 bytes; callback scripted to answer 0/1, raise or re-enter): " ++ pklDiffNote },
+  { id := "pickle-T", pyFile := "Lib/pickle.py"
+    pyFns := ["_T"]
+    statement := "For every class, __module__ object, comparison and __format__, and state: type(obj).__module__ compared with None, 'builtins', '__main__' in that order, stopping at the first equal one (a raising comparison propagates), gives __qualname__; otherwise format(module) + '.' + __qualname__."
+    source := "Lib/pickle.py:422-427", status := .proven
+    prop := ``P.TSpec, thm := some ``P.tSpec_proven
+    notes := "Scope: classes by identity with a str __qualname__. Smoke-tested on 3.15.2: a __module__ whose __eq__ logs sees None, 'builtins', '__main__' in order and gives 'mod.Q'; one raising at 'builtins' propagates after two comparisons. Wrong functions that fail: skipping '__main__' (pin Q53); module.qualname always (pin); str(module) instead of format (difftest: __format__ answers 'mm'); reading type(obj) once at import (the cls5 pin). Difftest op T (a class with a scripted __module__, None, float, O and O2, __module__ None and 'mymod'): " ++ pklDiffNote }
 ]
 
 end PyLean.Pickle
