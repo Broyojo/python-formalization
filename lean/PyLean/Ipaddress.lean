@@ -28,6 +28,7 @@ import PyLean.Ipaddress.ReprText
 import PyLean.Ipaddress.IfaceExtra
 import PyLean.Ipaddress.Hash
 import PyLean.Ipaddress.SummarizeGen
+import PyLean.Ipaddress.FormatProps
 
 /-!
 `Lib/ipaddress.py`, CPython 3.15.2. The model covers the integer core of networks and their
@@ -682,7 +683,28 @@ def entries : List Entry := [
     statement := "For every IPv4 or IPv6 address and every operand: against an address or interface of its version == is same _ip and, for IPv6, the same scope id, and < is _ip < (scope ignored); against an address or interface of the other version == is False and < raises TypeError; against a network or an object without _ip both return NotImplemented."
     source := "Lib/ipaddress.py:569-584, :2009-2015", status := .proven
     prop := ``AddrCompareSpec, thm := some ``addrCompareSpec_proven
-    notes := "Method level (NotImplemented returned; the reflected fallback is not modelled). Difftest fn addr_cmp." }
+    notes := "Method level (NotImplemented returned; the reflected fallback is not modelled). Difftest fn addr_cmp." },
+  { id := "ipaddress-format", pyFile := "Lib/ipaddress.py"
+    pyFns := ["_BaseAddress.__format__"]
+    statement := "For every address and interface of either version and every format string: '' gives str(self); a spec ending in 's' gives format(str(self), spec); a full match of (#?)(_?)([xbnX]) gives the max_prefixlen binary digits (b, and n for IPv4) or max_prefixlen/4 hex digits (x, X, and n for IPv6) of int(self), zero-padded, in '_'-separated groups of four with '_', after 0b/0x with '#', upper-cased with the prefix for X; anything else raises TypeError('unsupported format string passed to <class name>.__format__')."
+    source := "_BaseAddress.__format__ docstring, Lib/ipaddress.py:613-626; code :627-660"
+    status := .proven
+    prop := ``AddrFormatSpec, thm := some ``addrFormatSpec_proven
+    notes := "Through int.__format__ and str.__format__ as modelled in UnicodeObj.FormatSpec (parse, format_long_internal slow path, insert_thousands_grouping with grouping 4, fill_number); expectedFmt is stated with fixedDigits and group4, independent of that machinery. Difftest fn format." },
+  { id := "ipaddress-mixed-type-key", pyFile := "Lib/ipaddress.py"
+    pyFns := ["get_mixed_type_key", "_BaseAddress._get_address_key", "_BaseNetwork._get_networks_key"]
+    statement := "get_mixed_type_key(obj) is (version, network_address, netmask) for a network, the netmask being p ones then max_prefixlen - p zeros with no scope id and the network address carrying the network's scope id; (version, obj) with obj itself for an address or an interface; NotImplemented for anything else."
+    source := "get_mixed_type_key docstring, Lib/ipaddress.py:355-372; code :373-377, :607-608, :911-919"
+    status := .proven
+    prop := ``MixedKeySpec, thm := some ``mixedKeySpec_proven
+    notes := "KeyItem.self is the argument object itself (identity), not a copy. Difftest fn mixed_key." },
+  { id := "ipaddress-address-class", pyFile := "Lib/ipaddress.py"
+    pyFns := ["_BaseNetwork._address_class"]
+    statement := "self._address_class is IPv4Address for an IPv4Network and IPv6Address for an IPv6Network (class attributes that shadow the property); any other receiver of the base property raises NotImplementedError('%200s has no associated address class' % (type(self),)), the class repr right-justified to 200 characters."
+    source := "_BaseNetwork._address_class, Lib/ipaddress.py:776-782; IPv4Network :1497, IPv6Network :2296"
+    status := .proven
+    prop := ``AddressClassSpec, thm := some ``addressClassSpec_proven
+    notes := "Class repr per type_repr (Objects/typeobject.c): <class 'module.qualname'>, or <class 'tp_name'> for builtins or a non-str __module__. Difftest fn address_class." }
 ]
 
 end PyLean.Ipaddress
