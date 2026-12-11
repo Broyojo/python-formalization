@@ -139,10 +139,11 @@ theorem bitLen_two_pow (j : Nat) : bitLen (2 ^ j) = j + 1 := by
   unfold bitLen
   rw [if_neg (by have := Nat.two_pow_pos j; omega), Nat.log2_two_pow]
 
-/-- The finite case of `from_float`: exact, with the sign of `f`. -/
+/-- The finite case of `from_float`: exact, with the sign of `f`, at the least exponent: `k = 0`
+or the coefficient does not end in `0` (`k` is the least with `|f| * 10**k` an integer). -/
 theorem fromFloat_finite (f : F64) (hf : f.isFinite = true) :
     ∃ co k : Nat, fromFloat f = .ok (.fin f.sign co (-(k : Int))) ∧
-      (co : Rat) / ((10 ^ k : Nat) : Rat) = (F64.abs f).toRat := by
+      (co : Rat) / ((10 ^ k : Nat) : Rat) = (F64.abs f).toRat ∧ (k = 0 ∨ co % 10 ≠ 0) := by
   have hy := abs_finite hf
   obtain ⟨n, d, hr, hd, hv, hg⟩ := (asIntegerRatioExact_proven (F64.abs f)).1 hy
   obtain ⟨j, rfl⟩ := ratio_den_pow2 hr
@@ -158,7 +159,7 @@ theorem fromFloat_finite (f : F64) (hf : f.isFinite = true) :
   have hlim : ¬ numDigits (n.toNat * 5 ^ j) > maxStrDigits := by
     have := (numDigits_le_iff (n := n.toNat * 5 ^ j) (k := 4300) (by decide)).2 hsmall
     unfold maxStrDigits; omega
-  refine ⟨n.toNat * 5 ^ j, j, ?_, ?_⟩
+  refine ⟨n.toNat * 5 ^ j, j, ?_, ?_, ?_⟩
   · simp only [fromFloat, isInf_false_of_finite hf, isNaN_false_of_finite hf, Bool.or_self,
       Bool.false_eq_true, ↓reduceIte, copysign_one_sign, hr, hk, strLimit, hlim, bind, Except.bind,
       pure, Except.pure]
@@ -180,15 +181,25 @@ theorem fromFloat_finite (f : F64) (hf : f.isFinite = true) :
     calc (n : Rat) * ((5 ^ j : Nat) : Rat) * ((((2 ^ j : Nat) : Rat))⁻¹ * (((5 ^ j : Nat) : Rat))⁻¹)
         = (n : Rat) * (((2 ^ j : Nat) : Rat))⁻¹ * (((5 ^ j : Nat) : Rat) * (((5 ^ j : Nat) : Rat))⁻¹) := by grind
       _ = (n : Rat) * (((2 ^ j : Nat) : Rat))⁻¹ := by rw [Rat.mul_inv_cancel _ h5, Rat.mul_one]
+  · rcases Nat.eq_zero_or_pos j with hj | hj
+    · exact Or.inl hj
+    · refine Or.inr (fun h10 => two_dvd_gcd_false hj ?_ hg')
+      have hc : Nat.Coprime 2 (5 ^ j) := Nat.Coprime.pow_right j (by decide)
+      have h2 : 2 ∣ n.toNat * 5 ^ j := by omega
+      have := hc.dvd_of_dvd_mul_right h2
+      have he : n.toNat = n.natAbs := by omega
+      rw [he] at this; exact this
 
 /-- `Decimal.from_float(f)` for every argument: a finite float exactly (`co / 10**k = |f|`, the sign
-of `f`, so `-0.0` gives `Decimal('-0')`); an infinity the signed infinity; a NaN (either sign)
+of `f`, so `-0.0` gives `Decimal('-0')`) at the least exponent the value allows (`k = 0` or `co` not
+a multiple of 10, which with the value fixes `(co, k)` uniquely: 0.5 gives `5E-1`, 2.0 gives `2`,
+0.0 gives `0`, 100.0 gives `100`); an infinity the signed infinity; a NaN (either sign)
 `Decimal('NaN')`, positive (`repr` drops a NaN's sign); an int or bool `n` exactly as `±|n|E0`,
 or the int/str-limit `ValueError` when `|n|` has more than 4300 digits; a str, Decimal, tuple or
 any other object `TypeError('argument must be int or float.')`. -/
 def FromFloatArgExact : Prop :=
   (∀ f : F64, f.isFinite = true → ∃ co k : Nat, fromFloatArg (.float f) = .ok (.fin f.sign co (-(k : Int))) ∧
-      (co : Rat) / ((10 ^ k : Nat) : Rat) = (F64.abs f).toRat) ∧
+      (co : Rat) / ((10 ^ k : Nat) : Rat) = (F64.abs f).toRat ∧ (k = 0 ∨ co % 10 ≠ 0)) ∧
   (∀ f : F64, f.isInf = true → fromFloatArg (.float f) = .ok (.inf f.sign)) ∧
   (∀ f : F64, f.isNaN = true → fromFloatArg (.float f) = .ok (.nan false false 0)) ∧
   (∀ n : Int, numDigits n.natAbs ≤ maxStrDigits → fromFloatArg (.int n) = .ok (.fin (decide (n < 0)) n.natAbs 0)) ∧
@@ -260,13 +271,15 @@ def createDecimalFromFloat (c : Ctx) (a : NewArg) : DM Dec := do
   fix c d
 
 /-- For every context and flag state, `create_decimal_from_float(f)` is `from_float`'s exact value
-rounded into the context by `_fix` (decimal-fix-exact): for a finite float `±co/10**k = f`; an
+rounded into the context by `_fix` (decimal-fix-exact): for a finite float `±co/10**k = f` with the
+least such `k` (`k = 0` or `co` not a multiple of 10: from_float's exact coefficient and exponent); an
 infinity is kept, a NaN of either sign is the positive quiet NaN; an int `n` is `±|n|E0` rounded,
 or the limit `ValueError` past 4300 digits (so `create_decimal_from_float(12345)` at prec 3 is
 `1.23E+4`); anything else raises `TypeError('argument must be int or float.')`. -/
 def CreateDecimalFromFloatExact : Prop :=
   ∀ (c : Ctx) (fl : List Signal),
     (∀ f : F64, f.isFinite = true → ∃ co k : Nat, (co : Rat) / ((10 ^ k : Nat) : Rat) = (F64.abs f).toRat ∧
+      (k = 0 ∨ co % 10 ≠ 0) ∧
       (createDecimalFromFloat c (.float f)).run fl = (fix c (.fin f.sign co (-(k : Int)))).run fl) ∧
     (∀ f : F64, f.isInf = true → (createDecimalFromFloat c (.float f)).run fl = .ok (.inf f.sign, fl)) ∧
     (∀ f : F64, f.isNaN = true → (createDecimalFromFloat c (.float f)).run fl = .ok (.nan false false 0, fl)) ∧
@@ -281,8 +294,8 @@ theorem createDecimalFromFloatExact_proven : CreateDecimalFromFloatExact := by
   intro c fl
   obtain ⟨h1, h2, h3, h4, h5, h6⟩ := fromFloatArgExact_proven
   refine ⟨fun f hf => ?_, fun f hi => ?_, fun f hn => ?_, fun n hn => ?_, fun n hn => ?_, fun a ha hb => ?_⟩
-  · obtain ⟨co, k, hok, hv⟩ := h1 f hf
-    exact ⟨co, k, hv, by simp only [createDecimalFromFloat, liftPy_run, hok]⟩
+  · obtain ⟨co, k, hok, hv, hk⟩ := h1 f hf
+    exact ⟨co, k, hv, hk, by simp only [createDecimalFromFloat, liftPy_run, hok]⟩
   · simp only [createDecimalFromFloat, liftPy_run, h2 f hi]; rfl
   · simp only [createDecimalFromFloat, liftPy_run, h3 f hn]; simp [fix, fixNan_spec]; rfl
   · simp only [createDecimalFromFloat, liftPy_run, h4 n hn]
