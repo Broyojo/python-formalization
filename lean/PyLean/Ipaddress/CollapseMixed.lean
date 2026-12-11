@@ -10,12 +10,13 @@ every input: objects of two versions, objects that are not IP objects, and an it
   :331-333 naming the item and the last element of `ips`, the one of :339-341 naming the item and
   the last element of `nets` (`CollapseSplitErrors`).
 * `sorted(subnets.values())` (:291) is CPython's `list.sort` at every length
-  (`ListSort.listSortImplF`). On valid unscoped networks of two versions it raises, and its
-  exception is exactly the one that sort raises on the dict values in dict order: the first
+  (`ListSort.listSortImplF`). On valid networks of two versions, scope ids allowed, it raises, and
+  its exception is exactly the one that sort raises on the dict values in dict order: the first
   comparison its algorithm (count_run, binarysort, the merges with galloping) makes between two
   networks of different versions, `TypeError('<a> and <b> are not of the same version')` with `a`
-  the left operand of that `<` (`CollapseInternalExact`). `collapse_addresses` on unscoped
-  addresses of one version and networks of the other returns the generator
+  the left operand of that `<` (`CollapseInternalExact`); no order is assumed, so scoped IPv6
+  networks, on which `__lt__` is not a strict weak order, are included. `collapse_addresses` on
+  unscoped addresses of one version and networks (scope ids allowed) of the other returns the generator
   `_collapse_addresses_internal(addrs + nets)` with `addrs` its summaries (:343-350), and the
   generator raises that exception (`CollapseMixedExact`).
 * With scope ids allowed, networks of two versions still make the generator raise the `TypeError` of
@@ -97,8 +98,7 @@ two lists, so the call returns the generator `_collapse_addresses_internal(addrs
 whose first `next()` raises the `TypeError` of `_BaseNetwork.__lt__` (:711-713) inside `sorted()`
 (:291) and yields nothing. The left operand is a network of the addresses' version holding one of
 their integers, the right one a network of the other version holding one of the larger networks
-(smoke-tested on 3.15.2, any list length). `CollapseMixedExact` pins the exception itself for
-unscoped objects. -/
+(smoke-tested on 3.15.2, any list length). `CollapseMixedExact` pins the exception itself. -/
 def CollapseMixedDeferred : Prop :=
   ∀ items : List Operand, (∀ o ∈ items, OpWf o) → SplitOk items →
     (∀ o ∈ items, ipView o ≠ none → opScope o = none) →
@@ -119,7 +119,7 @@ version, in any order, scope ids allowed: nothing is yielded, and the generator 
 `TypeError('%s and %s are not of the same version')` (`sorted()` at :291 through
 `_BaseNetwork.__lt__`, :711-713) naming two networks of different versions, each holding one of the
 arguments (smoke-tested on 3.15.2, lists up to 600 networks). `CollapseInternalExact` pins the
-exception itself for unscoped networks. -/
+exception itself. -/
 def CollapseInternalMixed : Prop :=
   ∀ nets : List Net, (∀ n ∈ nets, OpWf (.net n)) → ∀ n1 ∈ nets, ∀ n2 ∈ nets, n1.bits ≠ n2.bits →
     ∃ a b, collapseInternal (.iter (nets.map .net) none) = ([], some (vmsg (.net a) (.net b))) ∧
@@ -142,17 +142,22 @@ def CollapseInternalAll : Prop :=
   (∀ (items : List Operand) (e : PyExc), collapseInternal (.iter items (some e)) = ([], some e)) ∧
   CollapseInternalCover ∧ CollapseInternalMixed ∧ CollapseInternalBlocks
 
-/-- `_collapse_addresses_internal(nets)`, drained, for valid unscoped networks of which two differ in
-version, in any order: the merge loop (:279-288) builds the dict `d`; `sorted()` (:291), CPython's
-`list.sort` (`ListSort.listSortImplF`, any length), raises on `d`'s values in dict order the exception
-of the first `<` between networks of different versions its algorithm makes,
+/-- `_collapse_addresses_internal(nets)`, drained, for valid networks of which two differ in version,
+in any order, scope ids allowed: the merge loop (:279-288) builds the dict `d`; `sorted()` (:291),
+CPython's `list.sort` (`ListSort.listSortImplF`, any length), raises on `d`'s values in dict order
+the exception of the first `<` between networks of different versions its algorithm makes,
 `TypeError('<a> and <b> are not of the same version')` (`_BaseNetwork.__lt__`, :711-713) with `a`
 that comparison's left operand; the generator yields nothing and raises exactly that exception. `a`
-and `b` are dict values of different versions, each holding an argument. Smoke-tested on 3.15.2:
-12000 random lists (3 seeds) with up to 600 networks, 10088 with at least 64 dict values, the
-generator's message equal to `sorted(subnets.values())`'s every time. -/
+and `b` are dict values of different versions, each holding an argument. No order is assumed: on
+scoped IPv6 networks `__lt__` within a version is not a strict weak order, and the statement is still
+the exact exception of the fallible timsort, whatever comparisons it makes before. Smoke-tested on
+3.15.2: 12000 random lists of unscoped networks (3 seeds) with up to 600 networks, 10088 with at
+least 64 dict values, and 5894 lists (3 seeds) with scoped IPv6 networks among up to 600, the
+generator's message equal to `sorted(subnets.values())`'s every time; the
+reviewer's `[1.0.0.0/32, 3.0.0.0/32, ::%a/64, 2::/64]` gives `'3.0.0.0/32 and ::%a/64 are not of
+the same version'`. -/
 def CollapseInternalExact : Prop :=
-  ∀ nets : List Net, (∀ n ∈ nets, OpWf (.net n) ∧ n.scope = none) →
+  ∀ nets : List Net, (∀ n ∈ nets, OpWf (.net n)) →
     ∀ n1 ∈ nets, ∀ n2 ∈ nets, n1.bits ≠ n2.bits →
       ∃ (d : List (Net × Net)) (a b : Net),
         mergeLoop (2 * (nets.map Operand.net).length + 1) (nets.map Operand.net).reverse [] = .ok d ∧
@@ -163,7 +168,7 @@ def CollapseInternalExact : Prop :=
 
 /-- `_collapse_addresses_internal` end to end, as far as it is proven at every length: the
 iterable's exception, the canonical cover for one version without scope ids, and the exact
-`TypeError` for unscoped networks of two versions. -/
+`TypeError` for networks of two versions, scope ids allowed. -/
 def CollapseInternalAllExact : Prop :=
   (∀ (items : List Operand) (e : PyExc), collapseInternal (.iter items (some e)) = ([], some e)) ∧
   CollapseInternalCover ∧ CollapseInternalExact
@@ -178,17 +183,25 @@ def addrsOf (ips : List Operand) : Py (List Net) := do
     let r := findAddressRange (.iter ips none)
     extendRanges r.1 r.2
 
-/-- Items that pass the split loop, none with a scope id, with addresses, interfaces and networks of
-one address of one version and larger networks of the other: `collapse_addresses` returns
+/-- Items that pass the split loop, with addresses, interfaces and networks of one address (none with
+a scope id) of one version and larger networks (scope ids allowed) of the other: `collapse_addresses` returns
 `_collapse_addresses_internal(addrs + nets)` (:352), `addrs` the summaries of the addresses (of
 their version, covering exactly their integers) and `nets` the larger networks in order. Its first
 `next()` raises exactly the exception `list.sort` raises on the dict values (`CollapseInternalExact`
 for `addrs + nets`) and yields nothing. Smoke-tested on 3.15.2 with the reviewer's list
 `[IPv4Address('1.0.0.0'), IPv4Address('3.0.0.0'), IPv6Network('::/64'), IPv6Network('2::/64')]`
-(`'3.0.0.0/32 and ::/64 are not of the same version'`) and the random lists of
-`CollapseInternalExact`. -/
+(`'3.0.0.0/32 and ::/64 are not of the same version'`), the scoped one
+`[IPv4Address('1.0.0.0'), IPv4Address('3.0.0.0'), IPv6Network('::%a/64'), IPv6Network('2::/64')]`
+(`'3.0.0.0/32 and ::%a/64 are not of the same version'`), 5504 random lists (3 seeds, up to 600
+items) of unscoped addresses, interfaces and one-address networks of one version and networks of
+the other with scope ids on half the IPv6 ones (the generator's message equal to `sorted()`'s on the
+dict values of `addrs + nets` every time), and the random lists of `CollapseInternalExact`. A scope
+id on an address-like item (it goes to `ips`, where scoped interfaces can make
+`_find_address_range` raise at the call, `ipaddress-collapse-scoped-ifaces`) is outside this
+statement. -/
 def CollapseMixedExact : Prop :=
-  ∀ items : List Operand, (∀ o ∈ items, OpWf o) → SplitOk items → (∀ o ∈ items, opScope o = none) →
+  ∀ items : List Operand, (∀ o ∈ items, OpWf o) → SplitOk items →
+    (∀ o ∈ items, ipView o ≠ none → opScope o = none) →
     ∀ u ∈ items.filterMap ipView, ∀ m ∈ items.filterMap netView, versionOf u.bits ≠ versionOf m.bits →
       ∃ addrs : List Net, addrsOf (items.filterMap ipView) = .ok addrs ∧
         (∀ n ∈ addrs, n.bits = u.bits) ∧
@@ -206,7 +219,7 @@ def CollapseMixedExact : Prop :=
 
 /-- `collapse_addresses` end to end, as far as it is proven at every length: the canonical cover,
 the split loop's exceptions, the iterable's exception, and the exact deferred `TypeError` for
-unscoped objects of two versions. -/
+unscoped addresses of one version and networks of the other, scope ids allowed on the networks. -/
 def CollapseAllExact : Prop :=
   CollapseCover ∧ CollapseSplitErrors ∧ CollapseIterErrors ∧ CollapseMixedExact
 

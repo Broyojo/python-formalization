@@ -154,37 +154,6 @@ theorem clKey_scope (n : Net) (h : n.scope = none) : (clKey n).scope = none := b
   · exact h
   · rfl
 
-theorem collapseInternalExact_proven : CollapseInternalExact := by
-  intro nets hw n1 hn1 n2 hn2 hne
-  obtain ⟨d, hd, hinv, hpres⟩ := mergeLoop_any (fun n => MG nets n ∧ n.scope = none)
-    (fun n h => h.1.1) (fun n h => ⟨MG_key nets n h.1, clKey_scope n h.2⟩)
-    (2 * (nets.map Operand.net).length + 1) (nets.map Operand.net).reverse [] (stack_G nets hw)
-    (by simp) (by simp)
-  obtain ⟨e1, he1, hb1⟩ := hpres n1.bits (Or.inl ⟨n1, mem_stack nets n1 hn1, rfl⟩)
-  obtain ⟨e2, he2, hb2⟩ := hpres n2.bits (Or.inl ⟨n2, mem_stack nets n2 hn2, rfl⟩)
-  have hvG : ∀ v ∈ d.map (·.2), MG nets v ∧ v.scope = none := by
-    intro v hv; obtain ⟨e, he, rfl⟩ := List.mem_map.mp hv; exact (hinv e he).1
-  have m1 : e1.2 ∈ d.map (·.2) := List.mem_map_of_mem he1
-  have m2 : e2.2 ∈ d.map (·.2) := List.mem_map_of_mem he2
-  have hw' : ∀ v ∈ d.map (·.2), OpWf (.net v) ∧ v.scope = none :=
-    fun v hv => ⟨(hvG v hv).1.1, (hvG v hv).2⟩
-  have hne' : e1.2.bits ≠ e2.2.bits := by rw [hb1, hb2]; exact hne
-  have hsort : ∃ a b, a ∈ d.map (·.2) ∧ b ∈ d.map (·.2) ∧ a.bits ≠ b.bits ∧
-      (ListSort.listSortImplF netLtPy (d.map (·.2)) false).2 = some (vmsg (.net a) (.net b)) := by
-    by_cases h32 : e1.2.bits = 32
-    · exact netSort_two _ hw' e1.2 e2.2 m1 m2 h32 (by rw [← h32]; exact hne'.symm)
-    · have h2 : e2.2.bits = 32 := by
-        rcases (hw' _ m2).1.1 with e | e
-        · exact e
-        · rcases (hw' _ m1).1.1 with e' | e'
-          · exact absurd e' h32
-          · exact absurd (by rw [e, e']) hne'
-      exact netSort_two _ hw' e2.2 e1.2 m2 m1 h2 h32
-  obtain ⟨a, b, ha, hb, hab, hs⟩ := hsort
-  exact ⟨d, a, b, hd, hs, collapseInternal_err hd hs, ha, hb, hab, (hvG a ha).1.2, (hvG b hb).1.2⟩
-
-theorem collapseInternalAllExact_proven : CollapseInternalAllExact :=
-  ⟨fun _ _ => rfl, collapseInternalCover_proven, collapseInternalExact_proven⟩
 
 /-! ## Two versions at every length, scope ids allowed (`SortCross`) -/
 
@@ -217,6 +186,23 @@ theorem sort_vmsg (R : Nat → Nat → Prop) (vals : List Net) (hw : ∀ x ∈ v
   rw [netLtPy_cross (hw a ha) (hw b hb) hbits] at hab
   cases hab
   exact ⟨a, b, ha, hb, hr, hbits, he⟩
+
+theorem collapseInternalExact_proven : CollapseInternalExact := by
+  intro nets hw n1 hn1 n2 hn2 hne
+  obtain ⟨d, hd, hinv, hpres⟩ := mergeLoop_any (MG nets) (fun n h => h.1) (MG_key nets)
+    (2 * (nets.map Operand.net).length + 1) (nets.map Operand.net).reverse [] (stack_MG nets hw)
+    (by simp) (by simp)
+  obtain ⟨e1, he1, hb1⟩ := hpres n1.bits (Or.inl ⟨n1, mem_stack nets n1 hn1, rfl⟩)
+  obtain ⟨e2, he2, hb2⟩ := hpres n2.bits (Or.inl ⟨n2, mem_stack nets n2 hn2, rfl⟩)
+  have hvM : ∀ v ∈ d.map (·.2), MG nets v := by
+    intro v hv; obtain ⟨e, he, rfl⟩ := List.mem_map.mp hv; exact (hinv e he).1
+  obtain ⟨a, b, ha, hb, -, hab, hs⟩ := sort_vmsg (fun _ _ => True) (d.map (·.2)) (fun x hx => (hvM x hx).1)
+    (List.Pairwise.imp (fun _ => trivial) (List.pairwise_of_forall (R := fun _ _ => True) (fun _ _ => trivial)))
+    e1.2 e2.2 (List.mem_map_of_mem he1) (List.mem_map_of_mem he2) (by rw [hb1, hb2]; exact hne)
+  exact ⟨d, a, b, hd, hs, collapseInternal_err hd hs, ha, hb, hab, (hvM a ha).2, (hvM b hb).2⟩
+
+theorem collapseInternalAllExact_proven : CollapseInternalAllExact :=
+  ⟨fun _ _ => rfl, collapseInternalCover_proven, collapseInternalExact_proven⟩
 
 theorem collapseInternalMixed_proven : CollapseInternalMixed := by
   intro nets hw n1 hn1 n2 hn2 hne
@@ -564,7 +550,7 @@ theorem collapseMixedExact_proven : CollapseMixedExact := by
     have how := ipView_wf hio (hw i hi)
     have hov : IsVersion o.bits := ipView_ver hio (hw i hi)
     refine ⟨how, ipView_AL hio, verInj hov hbv (hsplit.2.1 o ho u hu), ?_⟩
-    rw [ipView_scope hio]; exact hsc i hi
+    rw [ipView_scope hio]; exact hsc i hi (by rw [hio]; simp)
   obtain ⟨s, hs, hsn, hsm⟩ := dedupPy_eq (AGood u.bits) (fun a b ha hb => pyEq_good u.bits hbv a b ha hb)
     (items.filterMap ipView) [] hIP (by simp) List.nodup_nil
   have hsg : ∀ o ∈ s, AGood u.bits o := fun o ho => by
@@ -580,16 +566,15 @@ theorem collapseMixedExact_proven : CollapseMixedExact := by
     | cons _ _ => rfl
   obtain ⟨n0, hn0, -⟩ := (hac u.ip).mpr ⟨u, huL, rfl⟩
   obtain ⟨im, him, himv⟩ := List.mem_filterMap.mp hm
-  have hNw : ∀ n ∈ items.filterMap netView, OpWf (.net n) ∧ n.scope = none := by
+  have hNw : ∀ n ∈ items.filterMap netView, OpWf (.net n) := by
     intro n hn
     obtain ⟨i, hi, hin⟩ := List.mem_filterMap.mp hn
     have := (netView_some hin).1
-    have hsi := hsc i hi
-    rw [this] at hi hsi
-    exact ⟨hw _ hi, hsi⟩
-  have hmw := (hNw m hm).1
+    rw [this] at hi
+    exact hw _ hi
+  have hmw := hNw m hm
   have hNb : ∀ n ∈ items.filterMap netView, n.bits = m.bits := fun n hn =>
-    verInj (hNw n hn).1.1 hmw.1 (hsplit.2.2 n hn m hm)
+    verInj (hNw n hn).1 hmw.1 (hsplit.2.2 n hn m hm)
   have hAB : u.bits ≠ m.bits := fun e => huv (by rw [e])
   have hA : addrsOf (items.filterMap ipView) = .ok addrs := by
     simp only [addrsOf, bind, Except.bind, hs, hsort]
@@ -600,11 +585,11 @@ theorem collapseMixedExact_proven : CollapseMixedExact := by
     simp only [pure, Except.pure] at haddrs ⊢
     simp only [hLne, Bool.false_eq_true, ↓reduceIte] at haddrs ⊢
     rw [haddrs]
-  have hwAll : ∀ n ∈ addrs ++ items.filterMap netView, OpWf (.net n) ∧ n.scope = none := by
+  have hwAll : ∀ n ∈ addrs ++ items.filterMap netView, OpWf (.net n) := by
     intro n hn
     rcases List.mem_append.mp hn with hn | hn
     · obtain ⟨h1, h2, h3⟩ := hag n hn
-      exact ⟨⟨by rw [h1]; exact hbv, h2, fun _ => h3⟩, h3⟩
+      exact ⟨by rw [h1]; exact hbv, h2, fun _ => h3⟩
     · exact hNw n hn
   obtain ⟨d, a, b, hd, hso, hci, ha, hb, hab, hsa, hsb⟩ :=
     collapseInternalExact_proven (addrs ++ items.filterMap netView) hwAll n0
