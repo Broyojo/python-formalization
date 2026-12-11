@@ -127,4 +127,4 @@ Lib/pickle.py	1892	1894	_dump	_dump(obj, file, protocol=None, *, fix_imports=Tru
 Lib/pickle.py	1896	1902	_dumps	_dumps(obj, protocol=None, *, fix_imports=True, buffer_callback=None)	modelled	pickle-dumps-fn,pickle-dumps-twins,pickle-dumps-twins-long	
 Lib/pickle.py	1904	1907	_load	_load(file, *, fix_imports=True, encoding='ASCII', errors='strict', buffers=None)	modelled	pickle-unpickler-init	
 Lib/pickle.py	1909	1915	_loads	_loads(s, /, *, fix_imports=True, encoding='ASCII', errors='strict', buffers=None)	modelled	pickle-loads-twins-accept,pickle-loads-twins-exact,pickle-unpickler-init	
-Lib/pickle.py	1935	1951	_main	_main(args=None)	todo		review: open(fn, 'rb') is MEnv.openF : String → PM Nat with the 'rb' mode dropped, so a _main calling open(fn) (text mode) passes MainSpec, its pins and the difftest (mopen ignores mode); make openF take the mode and pin 'rb'.
+Lib/pickle.py	1935	1951	_main	_main(args=None)	modelled	pickle-main	
