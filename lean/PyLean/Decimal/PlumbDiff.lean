@@ -21,8 +21,8 @@ def sigByName (s : String) : Except String Signal :=
   | none => throw s!"bad signal {s}"
 
 /-- `d[key] = v` on a dict whose keys include `key`: the value replaced in place. -/
-def dictSet (d : List (SigKey × SigVal)) (k : SigKey) (v : Bool) : List (SigKey × SigVal) :=
-  d.map (fun p => if p.1 = k then (k, { truth := v }) else p)
+def dictSet (d : List (SigKey × SigVal)) (k : SigKey) (v : SigVal) : List (SigKey × SigVal) :=
+  d.map (fun p => if p.1 = k then (k, v) else p)
 
 /-- The machine: the heap, the contexts and managers the program holds (`objs[i]`, `mgrs[i]`). -/
 structure PState where
@@ -150,7 +150,10 @@ def plumbStep (s : PState) (op : Json) : Except String (PState × Json) := do
   | "setflag" =>
     let c ← obj s a[1]!
     let sg ← sigByName (← a[2]!.getStr?)
-    let v ← a[3]!.getBool?
+    -- `"boom"`: an object whose `__bool__` raises `ZeroDivisionError('boom')` (dumped as false)
+    let v : SigVal ← match a[3]! with
+      | .str "boom" => pure { truth := false, boolErr := some (.zeroDivisionError "boom") }
+      | j => do pure { truth := (← j.getBool?) }
     match h.ctxs c with
     | some cell => pure ({ s with h := h.setDict cell.flags (dictSet (h.dicts cell.flags) (.sig sg) v) }, okJ .null)
     | none => throw "setflag"

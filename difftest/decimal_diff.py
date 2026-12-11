@@ -834,7 +834,8 @@ def gen_plumb(rng):
                 fl = [gen_sigs(rng)] + fl
             ops.append([op, k, fl])
         elif op == "setflag":
-            ops.append([op, k, rng.choice(SIGNAMES), rng.random() < 0.7])
+            v = "boom" if rng.random() < 0.15 else rng.random() < 0.7
+            ops.append([op, k, rng.choice(SIGNAMES), v])
         elif op == "attr":
             n = rng.choice(["prec", "rounding", "Emin", "Emax", "capitals", "clamp", "bogus"])
             ops.append([op, k, n, gen_plval(rng, n if n != "bogus" else "prec")])
@@ -857,7 +858,17 @@ def gen_plumb(rng):
             ops.append([op, rng.choice(["prec", "flags", "x"])])
         else:
             ops.append([op, k])
+    if any(o[0] == "setflag" and o[3] == "boom" for o in ops):
+        # Scope: __reduce__'s `if v` is not modelled as fallible (only __repr__'s is).
+        ops = [o for o in ops if o[0] != "reduce"]
     return {"mod": "decimal", "fn": "plumb", "ops": ops}
+
+
+class Boom:
+    """A flag value whose __bool__ raises: Context.__repr__ must propagate it."""
+
+    def __bool__(self):
+        raise ZeroDivisionError("boom")
 
 
 def run_plumb(case):
@@ -919,7 +930,7 @@ def run_plumb(case):
                     return ob(op[1])._regard_flags(
                         *[tuple(sigs(f)) if isinstance(f, list) else S[f] for f in op[2]])
                 if n == "setflag":
-                    ob(op[1]).flags[S[op[2]]] = op[3]
+                    ob(op[1]).flags[S[op[2]]] = Boom() if op[3] == "boom" else op[3]
                     return None
                 if n == "attr":
                     return setattr(ob(op[1]), op[2], op[3])
@@ -953,8 +964,8 @@ def run_plumb(case):
         dump = []
         for o in objs:
             dump.append([o.prec, o.rounding, o.Emin, o.Emax, o.capitals, o.clamp,
-                         [f.__name__ for f, v in o.flags.items() if v],
-                         [f.__name__ for f, v in o.traps.items() if v],
+                         [f.__name__ for f, v in o.flags.items() if not isinstance(v, Boom) and v],
+                         [f.__name__ for f, v in o.traps.items() if not isinstance(v, Boom) and v],
                          [f.__name__ for f in o._ignored_flags],
                          first("flags", o.flags), first("traps", o.traps),
                          first("_ignored_flags", o._ignored_flags)])

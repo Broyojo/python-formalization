@@ -327,12 +327,13 @@ def roundingText (c : CtxCell) : Py String :=
   | some (_, _, some e) => .error e
   | some (_, _, none) => .ok "~"
 
-/-- `[f.__name__ for f, v in d.items() if v]`: a signal's class name; `keyName` is what reading
+/-- `[f.__name__ for f, v in d.items() if v]`, item by item: `bool(v)` first (it can raise), then for a
+true value the key's `__name__`: a signal's class name; `keyName` is what reading
 `__name__` from any other key gives (a string, or the `AttributeError` most objects raise). -/
 def setNamesH (keyName : SigKey → Py String) : List (SigKey × SigVal) → Py (List String)
   | [] => .ok []
   | (k, v) :: rest => do
-    if v.truth then
+    if ← v.test then
       let n ← match k with
         | .sig s => pure s.name
         | k => keyName k

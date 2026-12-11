@@ -390,23 +390,138 @@ theorem itsLoop_spec (sep : List Nat) : ∀ (fuel : Nat) (it : GroupIter) (ds : 
               refine ⟨?_, by omega⟩
               rw [hds]; omega
 
+/-- Every group the loop appends is non-empty: each is `padGroup` of a length `>= 1`. -/
+theorem itsLoop_nonempty (sep : List Nat) : ∀ (fuel : Nat) (it : GroupIter) (ds : List Nat) (mw : Int)
+    (acc res : List (List Nat)), itsLoop sep fuel it ds mw acc = .ok res →
+    (∀ g ∈ acc, g ≠ []) → ∀ g ∈ res, g ≠ [] := by
+  intro fuel
+  induction fuel with
+  | zero => intro it ds mw acc res h; simp [itsLoop] at h
+  | succ f ih =>
+    intro it ds mw acc res h hacc
+    have hpad : ∀ (n : Nat), 1 ≤ n → padGroup ds n ≠ [] := by
+      intro n hn hc
+      have := length_padGroup ds n
+      rw [hc] at this; simp at this; omega
+    rcases hn : it.next with _ | ⟨l, it'⟩
+    · simp only [itsLoop, hn] at h
+      cases h
+      intro g hg
+      simp only [List.mem_append, List.mem_singleton] at hg
+      rcases hg with hg | rfl
+      · exact hacc g hg
+      · exact hpad _ (by omega)
+    · simp only [itsLoop, hn] at h
+      by_cases hl : l ≤ 0
+      · rw [if_pos hl] at h; cases h
+      rw [if_neg hl] at h
+      have hacc' : ∀ g ∈ acc ++ [padGroup ds (min (max (max (ds.length : Int) mw) 1) l).toNat],
+          g ≠ [] := by
+        intro g hg
+        simp only [List.mem_append, List.mem_singleton] at hg
+        rcases hg with hg | rfl
+        · exact hacc g hg
+        · exact hpad _ (by omega)
+      split at h
+      · cases h; exact hacc'
+      · exact ih _ _ _ _ _ h hacc'
+
+/-- A reached non-positive grouping element raises: the loop gets to element `k` (every element
+before it positive, no `break` before it) and raises there. -/
+theorem itsLoop_reach_err (sep : List Nat) : ∀ (k fuel : Nat) (it : GroupIter) (ds : List Nat) (mw : Int)
+    (acc : List (List Nat)) (L : Int), ds.length + mw.toNat + 1 ≤ fuel →
+    it.nth k = some L → L ≤ 0 → Reaches sep it ds mw k →
+    itsLoop sep fuel it ds mw acc = .error groupLenErr := by
+  intro k
+  induction k with
+  | zero =>
+    intro fuel it ds mw acc L hf hk hL _
+    cases fuel with
+    | zero => omega
+    | succ f =>
+      rcases hn : it.next with _ | ⟨l, it'⟩
+      · rw [nth_none_of_next hn] at hk; cases hk
+      · rw [nth_zero_of_next hn] at hk; cases hk
+        simp [itsLoop, hn, hL]; rfl
+  | succ k ih =>
+    intro fuel it ds mw acc L hf hk hL hr
+    obtain ⟨hpos, hreach⟩ := hr
+    cases fuel with
+    | zero => omega
+    | succ f =>
+      rcases hn : it.next with _ | ⟨l, it'⟩
+      · rw [nth_none_of_next hn] at hk; cases hk
+      obtain ⟨l0, hl0, hl0p⟩ := hpos 0 (by omega)
+      rw [nth_zero_of_next hn] at hl0
+      have hl0e : l0 = l := by simpa using hl0.symm
+      subst hl0e
+      have hk' : it'.nth k = some L := by rw [← nth_succ_of_next hn]; exact hk
+      have hpos' : ∀ j < k, ∃ Lj, it'.nth j = some Lj ∧ 0 < Lj := by
+        intro j hj; rw [← nth_succ_of_next hn]; exact hpos (j + 1) (by omega)
+      have hS0 := prefSum_nonneg it' 0 (by omega) k hpos'
+      have hSs := prefSum_nonneg it' (sep.length : Int) (by omega) k hpos'
+      have e0 := prefSum_succ_of_next hn 0 k
+      have es := prefSum_succ_of_next hn (sep.length : Int) k
+      simp only [itsLoop, hn]
+      rw [if_neg (by omega)]
+      obtain ⟨M, hM⟩ : ∃ M : Int, min (max (max (ds.length : Int) mw) 1) l0 = M := ⟨_, rfl⟩
+      rw [hM]
+      have hM1 : 1 ≤ M := by omega
+      have hMn : (M.toNat : Int) = M := Int.toNat_of_nonneg (by omega)
+      have hlen' : (ds.take (ds.length - M.toNat)).length = ds.length - M.toNat := by
+        simp
+      have hreach0 := hreach
+      rcases hreach0 with h0 | h0
+      · omega
+      by_cases hstop : ds.take (ds.length - M.toNat) = [] ∧ mw - M ≤ 0
+      · exfalso; apply h0
+        have hlen0 : ds.length - M.toNat = 0 := by
+          have := congrArg List.length hstop.1; rw [hlen'] at this; simpa using this
+        constructor <;> omega
+      rw [if_neg hstop]
+      have hML : M = l0 := by
+        apply Classical.byContradiction; intro hne
+        have hlt : M < l0 := by omega
+        apply hstop
+        have hm : M = max (max (ds.length : Int) mw) 1 := by omega
+        have hlen0 : ds.length - M.toNat = 0 := by omega
+        refine ⟨by rw [hlen0]; simp, by omega⟩
+      subst hML
+      apply ih f it' _ _ _ L _ hk' hL
+      · refine ⟨hpos', ?_⟩
+        rcases Nat.eq_zero_or_pos k with hk0 | hk0
+        · left; exact hk0
+        · right
+          intro ⟨h1, h2⟩
+          apply h0
+          rw [hlen'] at h1
+          constructor <;> omega
+      · rw [hlen']
+        have : ¬ (ds.length - M.toNat = 0 ∧ mw - M ≤ 0) := by
+          intro ⟨a, b⟩; apply hstop; refine ⟨?_, b⟩
+          rw [a]; simp
+        omega
+
 /-- For every grouping, separator, digit string and `min_width`: a grouping `_group_lengths`
-refuses raises its error; otherwise `_insert_thousands_sep` either joins with the separator
-groups meeting `LoopSpec` (the docstring's promises: the digits zero-padded as little as
-needed to reach `min_width`, every group but the leftmost of its grouping length, no
-separator in front), or, having reached a grouping element `<= 0` (`Reaches`: every element
-before it positive and the groups they cut leaving digits or width over, so an element after the
-`break` is never looked at: digits '12' under [3, 0, 0] give '12'), raises
-`ValueError('group length should be positive')`. It never runs out of loop fuel. -/
+refuses raises its error. Otherwise, when the loop reaches a grouping element `<= 0`
+(`Reaches`: every element before it positive and the groups they cut leaving digits or width
+over, so the `break` at :6424 was not taken), `ValueError('group length should be positive')` is
+raised; an element after the `break` is never looked at (digits '12' under [3, 0, 0] give '12').
+And the result is either that error at such an element, or the separator joining non-empty
+groups meeting `LoopSpec` (the docstring's promises: the digits zero-padded as little as needed
+to reach `min_width`, every group but the leftmost of its grouping length, no separator in
+front). It never runs out of loop fuel. -/
 def InsertThousandsSepExact : Prop :=
   ∀ (cm : Int) (digits : List Nat) (spec : FSpec) (mw : Int),
     match groupLengths cm spec.grouping with
     | .error e => insertThousandsSep cm digits spec mw = .error e
     | .ok it =>
-      (∃ gs, insertThousandsSep cm digits spec mw = .ok (spec.thousandsSep.intercalate gs.reverse) ∧
-        LoopSpec spec.thousandsSep it digits mw gs) ∨
+      ((∃ k L, it.nth k = some L ∧ L ≤ 0 ∧ Reaches spec.thousandsSep it digits mw k) →
+        insertThousandsSep cm digits spec mw = .error groupLenErr) ∧
+      ((∃ gs, insertThousandsSep cm digits spec mw = .ok (spec.thousandsSep.intercalate gs.reverse) ∧
+        LoopSpec spec.thousandsSep it digits mw gs ∧ ∀ g ∈ gs, g ≠ []) ∨
       (insertThousandsSep cm digits spec mw = .error groupLenErr ∧
-        ∃ k L, it.nth k = some L ∧ L ≤ 0 ∧ Reaches spec.thousandsSep it digits mw k)
+        ∃ k L, it.nth k = some L ∧ L ≤ 0 ∧ Reaches spec.thousandsSep it digits mw k))
 
 theorem insertThousandsSepExact_proven : InsertThousandsSepExact := by
   intro cm digits spec mw
@@ -415,9 +530,14 @@ theorem insertThousandsSepExact_proven : InsertThousandsSepExact := by
   | error e => rfl
   | ok it =>
     simp only [bind, Except.bind]
+    refine ⟨fun ⟨k, L, h1, h2, h3⟩ => ?_, ?_⟩
+    · rw [itsLoop_reach_err spec.thousandsSep k _ it digits mw [] L (by simp [itsFuel]) h1 h2 h3]
     rcases itsLoop_spec spec.thousandsSep (itsFuel digits mw) it digits mw [] (by simp [itsFuel])
       with ⟨gs, h1, h2⟩ | ⟨h1, h2⟩
-    · left; exact ⟨gs, by rw [h1]; simp [pure, Except.pure], h2⟩
+    · left
+      refine ⟨gs, by rw [h1]; simp [pure, Except.pure], h2, ?_⟩
+      have := itsLoop_nonempty spec.thousandsSep _ it digits mw [] _ h1 (by simp)
+      simpa using this
     · right; exact ⟨by rw [h1], h2⟩
 
 end PyLean.Decimal

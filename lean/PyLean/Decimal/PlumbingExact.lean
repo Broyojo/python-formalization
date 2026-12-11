@@ -336,21 +336,32 @@ def keyNameOf (kn : SigKey → Py String) : SigKey → Py String
   | .sig s => .ok s.name
   | k => kn k
 
+/-- One item of `[f.__name__ for f, v in d.items() if v]`: `bool(v)` (through `type(v).__bool__`,
+which can raise), then for a true value `f.__name__`; `none` for an item the `if` drops. -/
+def nameItem (kn : SigKey → Py String) (p : SigKey × SigVal) : Py (Option String) := do
+  let b ← p.2.test
+  if b then return some (← keyNameOf kn p.1) else return none
+
+/-- The comprehension as Python evaluates it: the items in order, each one's test then name, the
+first exception raised by either propagating; the kept names in order. -/
+def nameList (kn : SigKey → Py String) (d : List (SigKey × SigVal)) : Py (List String) :=
+  (d.mapM (nameItem kn)).map List.reduceOption
+
 /-- `Context.__repr__` (_pydecimal.py:4066-4077) for every context whose ints print (at most 4300
 digits) and whose rounding prints as `r`, and whatever its flags and traps dicts hold: the
-attributes in order, then `flags=[...]` and `traps=[...]` listing `__name__` of every key with a
-true value in the dict's order (`[f.__name__ for f, v in d.items() if v]`, read as a filter then
-a map), signals or not. An int of more than 4300 digits raises the int/str-limit `ValueError`
-(`%d`), `prec` first; a rounding object whose `str()` raises raises that, after `prec`; the
-failing names are `PlReprLimit`'s. -/
+attributes in order, then `flags=[...]` and `traps=[...]` listing `__name__` of every key whose
+value tests true, in the dict's order (`nameList`: each value's `bool()`, which may be any object's
+`__bool__`, then the key's `__name__`), signals or not. An int of more than 4300 digits raises the
+int/str-limit `ValueError` (`%d`), `prec` first; a rounding object whose `str()` raises raises
+that, after `prec`; the failing names and failing truth tests are `PlReprLimit`'s. -/
 def PlReprExact : Prop :=
   ∀ (kn : SigKey → Py String) (h : Heap) (cid : Nat) (c : CtxCell) (r : String) (fl tr : List String),
     h.ctxs cid = some c → roundingText c = .ok r →
     numDigits c.prec.natAbs ≤ maxStrDigits → numDigits c.emin.natAbs ≤ maxStrDigits →
     numDigits c.emax.natAbs ≤ maxStrDigits → numDigits c.capitals.natAbs ≤ maxStrDigits →
     numDigits c.clamp.natAbs ≤ maxStrDigits →
-    ((h.dicts c.flags).filter (fun p => p.2.truth)).mapM (fun p => keyNameOf kn p.1) = .ok fl →
-    ((h.dicts c.traps).filter (fun p => p.2.truth)).mapM (fun p => keyNameOf kn p.1) = .ok tr →
+    nameList kn (h.dicts c.flags) = .ok fl →
+    nameList kn (h.dicts c.traps) = .ok tr →
     hRepr kn h cid = .ok
       (s!"Context(prec={c.prec}, rounding={r}, Emin={c.emin}, Emax={c.emax}, capitals={c.capitals}, clamp={c.clamp}" ++ ", " ++ "flags=[" ++
       ", ".intercalate fl ++ "]" ++ ", " ++ "traps=[" ++ ", ".intercalate tr ++ "]" ++ ")")
@@ -358,8 +369,9 @@ def PlReprExact : Prop :=
 /-- The error side of `PlReprExact`, field by field in the format's order: `%d` of `prec`, then
 `str()` of the rounding object, then `%d` of `Emin`, `Emax`, `capitals`, `clamp` (each int past
 4300 digits raises the limit `ValueError`, so `Context(Emin=-10**5000)` cannot be printed even
-with a small `prec`), then the flag names and the trap names (a key that is not a signal may have
-no `__name__`: its `AttributeError`). -/
+with a small `prec`), then the flags comprehension and the traps comprehension: the first item
+whose value's `bool()` raises (`c.flags[Inexact] = obj` with a raising `__bool__`), or whose key,
+with a true value, has no `__name__`, raises that exception. -/
 def PlReprLimit : Prop :=
   ∀ (kn : SigKey → Py String) (h : Heap) (cid : Nat) (c : CtxCell), h.ctxs cid = some c →
     (maxStrDigits < numDigits c.prec.natAbs → hRepr kn h cid = .error (.valueError limitToStrMsg)) ∧
@@ -371,8 +383,8 @@ def PlReprLimit : Prop :=
     (numDigits c.prec.natAbs ≤ maxStrDigits → numDigits c.emin.natAbs ≤ maxStrDigits →
       numDigits c.emax.natAbs ≤ maxStrDigits → numDigits c.capitals.natAbs ≤ maxStrDigits →
       numDigits c.clamp.natAbs ≤ maxStrDigits → ∀ r, roundingText c = .ok r →
-      (∀ e, setNamesH kn (h.dicts c.flags) = .error e → hRepr kn h cid = .error e) ∧
-      (∀ fl e, setNamesH kn (h.dicts c.flags) = .ok fl → setNamesH kn (h.dicts c.traps) = .error e →
+      (∀ e, nameList kn (h.dicts c.flags) = .error e → hRepr kn h cid = .error e) ∧
+      (∀ fl e, nameList kn (h.dicts c.flags) = .ok fl → nameList kn (h.dicts c.traps) = .error e →
         hRepr kn h cid = .error e))
 
 theorem setNamesH_keyed (kn : SigKey → Py String) : ∀ d : SigDict,
@@ -381,7 +393,7 @@ theorem setNamesH_keyed (kn : SigKey → Py String) : ∀ d : SigDict,
   | (s, b) :: rest => by
     have ih := setNamesH_keyed kn rest
     simp only [keyed] at ih
-    cases b <;> simp [setNamesH, keyed, ih, bind, Except.bind, pure, Except.pure]
+    cases b <;> simp [setNamesH, keyed, ih, SigVal.test, bind, Except.bind, pure, Except.pure]
 
 theorem toString_string (s : String) : toString s = s := rfl
 
@@ -390,29 +402,39 @@ theorem intercalate3 (a b c : String) : ", ".intercalate [a, b, c] = a ++ ", " +
 theorem pctD_ok (n : Int) (h : numDigits n.natAbs ≤ maxStrDigits) : pctD n = .ok (toString n) := by
   simp [pctD, strLimit, Nat.not_lt.2 h, bind, Except.bind, pure, Except.pure]
 
-/-- The list comprehension `[f.__name__ for f, v in d.items() if v]` read as filter-then-map. -/
-theorem setNamesH_eq_mapM (kn : SigKey → Py String) : ∀ d : List (SigKey × SigVal),
-    setNamesH kn d = (d.filter (fun p => p.2.truth)).mapM (fun p => keyNameOf kn p.1)
+/-- The recursive comprehension is the item-by-item `mapM` followed by dropping the `none`s. -/
+theorem setNamesH_eq_nameList (kn : SigKey → Py String) : ∀ d : List (SigKey × SigVal),
+    setNamesH kn d = nameList kn d
   | [] => rfl
   | (k, v) :: rest => by
-    have ih := setNamesH_eq_mapM kn rest
-    cases hv : v.truth
-    · simp [setNamesH, hv, ih]
-    · simp only [setNamesH, hv, if_true, List.filter_cons_of_pos, List.mapM_cons, ih]
-      cases k <;> rfl
+    have ih := setNamesH_eq_nameList kn rest
+    unfold nameList at ih ⊢
+    simp only [setNamesH, List.mapM_cons, nameItem]
+    cases hv : v.test with
+    | error e => rfl
+    | ok b =>
+      cases b
+      · simp only [bind, Except.bind, Bool.false_eq_true, ↓reduceIte, ih, pure, Except.pure]
+        cases List.mapM (nameItem kn) rest <;> rfl
+      · cases k with
+        | sig s =>
+          simp only [keyNameOf, bind, Except.bind, pure, Except.pure, ↓reduceIte, ih]
+          cases List.mapM (nameItem kn) rest <;> rfl
+        | other =>
+          simp only [keyNameOf, bind, Except.bind, pure, Except.pure, ↓reduceIte, ih]
+          cases kn _ <;> cases List.mapM (nameItem kn) rest <;> rfl
 
 theorem plReprExact_proven : PlReprExact := by
   intro kn h cid c r fl tr hc hr h1 h2 h3 h4 h5 hf ht
-  rw [← setNamesH_eq_mapM] at hf ht
+  rw [← setNamesH_eq_nameList] at hf ht
   simp only [hRepr, Heap.ctx, hc, ok_bind, pctD_ok _ h1, pctD_ok _ h2, pctD_ok _ h3, pctD_ok _ h4,
     pctD_ok _ h5, hr, hf, ht, toString_string, intercalate3, pure, Except.pure]
   simp only [String.append_assoc]
 
 /-- Signal-only dicts (what `Context()` builds): the names of the set signals, in order. -/
 theorem plRepr_keyed (kn : SigKey → Py String) (fd : SigDict) :
-    (keyed fd |>.filter (fun p => p.2.truth)).mapM (fun p => keyNameOf kn p.1) =
-      .ok ((fd.filter (·.2)).map (·.1.name)) := by
-  rw [← setNamesH_eq_mapM]; exact setNamesH_keyed kn fd
+    nameList kn (keyed fd) = .ok ((fd.filter (·.2)).map (·.1.name)) := by
+  rw [← setNamesH_eq_nameList]; exact setNamesH_keyed kn fd
 
 theorem pctD_err (n : Int) (h : maxStrDigits < numDigits n.natAbs) :
     pctD n = .error (.valueError limitToStrMsg) := by
@@ -436,9 +458,11 @@ theorem plReprLimit_proven : PlReprLimit := by
     rw [pctD_ok _ (Nat.le_of_not_lt h4), ok_bind]
     have h5 : maxStrDigits < numDigits c.clamp.natAbs := by omega
     rw [pctD_err _ h5]; rfl
-  · simp only [hRepr, Heap.ctx, hc, ok_bind, pctD_ok _ h1, pctD_ok _ h2, pctD_ok _ h3, pctD_ok _ h4,
+  · rw [← setNamesH_eq_nameList] at he
+    simp only [hRepr, Heap.ctx, hc, ok_bind, pctD_ok _ h1, pctD_ok _ h2, pctD_ok _ h3, pctD_ok _ h4,
       pctD_ok _ h5, hr, he]; rfl
-  · simp only [hRepr, Heap.ctx, hc, ok_bind, pctD_ok _ h1, pctD_ok _ h2, pctD_ok _ h3, pctD_ok _ h4,
+  · rw [← setNamesH_eq_nameList] at hf he
+    simp only [hRepr, Heap.ctx, hc, ok_bind, pctD_ok _ h1, pctD_ok _ h2, pctD_ok _ h3, pctD_ok _ h4,
       pctD_ok _ h5, hr, hf, he]; rfl
 
 /-! ## `getcontext`, `setcontext` -/

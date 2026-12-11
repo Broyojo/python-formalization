@@ -292,12 +292,21 @@ def ansIn : List EqAns → Py Bool
   | .raises e :: _ => .error e
 
 /-- A value of a dict passed as `flags` or `traps`: its truth value, which is all
-`_raise_error` reads (`if not self.traps[error]`, :4118; a `__bool__` that raises is out of
-scope), and what `repr()` of it raises (`{Clamped: 10**5000, ...}`). -/
+`_raise_error` reads (`if not self.traps[error]`, :4118; there a `__bool__` that raises is out of
+scope), what `repr()` of it raises (`{Clamped: 10**5000, ...}`), and what `bool()` of it raises
+through `type(v).__bool__` (`none`: it returns `truth`), which `Context.__repr__` propagates. A
+`__bool__` that re-enters and mutates the dict being iterated is out of scope. -/
 structure SigVal where
   truth : Bool
   repr : StrErr := none
+  boolErr : StrErr := none
   deriving Repr, DecidableEq, Inhabited
+
+/-- `bool(v)` (`if v:`): the exception `type(v).__bool__` raises, else the truth value. -/
+def SigVal.test (v : SigVal) : Py Bool :=
+  match v.boolErr with
+  | some e => .error e
+  | none => .ok v.truth
 
 /-- A valid signal dict, in insertion order. -/
 abbrev SigDict := List (Signal × Bool)
