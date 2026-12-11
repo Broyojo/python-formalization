@@ -5,10 +5,12 @@ Usage: python3 difftest/pyio_misc_diff.py [--cases N] [--seed S]
 TextIOWrapper._pack_cookie / _unpack_cookie (called unbound: they do not use self),
 _new_buffersize, and text_encoding under every value of sys.flags.utf8_mode and
 sys.flags.warn_default_encoding (by swapping the `sys` that _pyio reads for a stand-in
-whose `flags` carry them) with warnings recorded or raised. Exits non-zero on any
+whose `flags` carry them), with warnings.warn swapped for a scripted callback that logs
+its arguments and returns or raises. Exits non-zero on any
 mismatch. See difftest/common.py.
 """
 
+import builtins
 import types
 import warnings
 
@@ -54,9 +56,14 @@ def gen_case(rng):
         n = rng.choice(NB) if rng.random() < 0.5 else rng.randrange(0, 2**rng.randint(1, 40))
         return {"mod": "pyio", "fn": "newbuf", "n": n}
     enc = rng.choice([None, None, None, {"s": [ord(c) for c in "utf-8"]}, {"s": []},
-                      {"s": [ord(c) for c in "locale"]}, 5, 0])
-    return {"mod": "pyio", "fn": "textenc", "enc": enc, "stacklevel": rng.choice([1, 2, 3]),
-            "utf8": rng.random() < 0.5, "warn": rng.random() < 0.5, "fails": rng.random() < 0.5}
+                      {"s": [ord(c) for c in "locale"]}, 5, 0, False, True])
+    fails = None if rng.random() < 0.5 else {"raise": rng.choice(WEXC), "msg": rng.choice(["m", ""])}
+    return {"mod": "pyio", "fn": "textenc", "enc": enc,
+            "stacklevel": rng.choice([1, 2, 3, 0, -1, 2**63, -2**64]),
+            "utf8": rng.random() < 0.5, "warn": rng.random() < 0.5, "fails": fails}
+
+
+WEXC = ["EncodingWarning", "ValueError", "RuntimeError", "TypeError"]
 
 
 def run_python(c):
@@ -70,20 +77,25 @@ def run_python(c):
     enc = c["enc"]
     if isinstance(enc, dict):
         enc = "".join(map(chr, enc["s"]))
-    real = _pyio.sys
+    real, real_warn = _pyio.sys, warnings.warn
+    calls = []
+
+    def warn(message, category, stacklevel):
+        calls.append([message, category.__name__, stacklevel])
+        if c["fails"] is not None:
+            raise getattr(builtins, c["fails"]["raise"])(c["fails"]["msg"])
+
     _pyio.sys = types.SimpleNamespace(flags=types.SimpleNamespace(
         utf8_mode=int(c["utf8"]), warn_default_encoding=int(c["warn"])))
+    warnings.warn = warn
     try:
-        with warnings.catch_warnings(record=True) as ws:
-            warnings.simplefilter("error" if c["fails"] else "always")
-            try:
-                r = _pyio.text_encoding(enc, c["stacklevel"])
-            except Exception as e:
-                return pyio_diff.norm(e)
+        try:
+            r = {"ok": pyio_diff.enc(_pyio.text_encoding(enc, c["stacklevel"]))}
+        except Exception as e:
+            r = pyio_diff.norm(e)
     finally:
-        _pyio.sys = real
-    assert all(w.category is EncodingWarning for w in ws)
-    return {"ok": {"enc": pyio_diff.enc(r), "warns": [str(w.message) for w in ws]}}
+        _pyio.sys, warnings.warn = real, real_warn
+    return {"ok": {"r": r, "calls": calls}}
 
 
 if __name__ == "__main__":

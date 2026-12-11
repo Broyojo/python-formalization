@@ -61,6 +61,9 @@ def IRet.val : IRet → Val
 inductive Call where
   | read (n : Int) | peek (n : Int) | readinto (n : Int) | write (b : List Nat) | flush | read1 (n : Int)
   | seek (pos whence : Int) | inquiry (name : String)
+  /-- `self._dealloc_warn(self)` (`IOBase.__del__`, _pyio.py:413-414), with `self` as
+  its argument. -/
+  | deallocWarn
   deriving Repr, DecidableEq, Inhabited
 
 structure UObj where
@@ -85,6 +88,11 @@ structure UObj where
   inqs : Option (List IRet) := none
   /-- `none`: `closed` is the base class's property. -/
   closedProp : Option IRet := none
+  /-- `getattr(self, '_dealloc_warn', None)`: `none` when the class defines no such
+  attribute (or a falsy one); `some r` when it is a method (a truthy bound method) whose
+  call answers `r`, which may raise. `_BufferedIOMixin` (:863), `FileIO` (:1643) and
+  `TextIOWrapper` (:2735) define it. -/
+  deallocWarn : Option IRet := none
   deriving Repr, DecidableEq, Inhabited
 
 def excOf (cls msg : String) : PyExc := .named cls msg
@@ -683,12 +691,22 @@ def step (u : UObj) : UOp → UObj × Py Val
     | .error e => (u, .error e)
     | .ok () => writelinesLoop stop u ls
   | .del =>
-    -- IOBase.__del__, _pyio.py:401-418: only an `AttributeError` from `closed` means
+    -- IOBase.__del__, _pyio.py:401-418 (`closed` at :404, the early returns :405-411):
+    -- only an `AttributeError` from `closed` means
     -- "do nothing"; close() errors propagate from an explicit call
     match u.readClosed with
     | .raise "AttributeError" _ => (u, .ok .none)
     | .raise c m => (u, .error (excOf c m))
-    | r => if r.truthy then (u, .ok .none) else close u
+    | r => if r.truthy then (u, .ok .none) else
+      -- :413-414: `if dealloc_warn := getattr(self, "_dealloc_warn", None):
+      -- dealloc_warn(self)`; its exception propagates and `close()` is not reached
+      match u.deallocWarn with
+      | none => close u
+      | some a =>
+        let u := { u with log := u.log ++ [Call.deallocWarn] }
+        match a with
+        | .raise c m => (u, .error (excOf c m))
+        | _ => close u
   | .rawRead n =>
     let n := n.getD (-1)
     if n < 0 then readallLoop u [] (u.intos.length + u.reads.length + 2)

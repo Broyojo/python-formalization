@@ -74,10 +74,10 @@ def fileEntries : List Entry := [
     notes := "Smoke-tested on 3.15.2 with subclasses R, B, T: 'R.readinto() not supported' etc.; io.RawIOBase().write(b) raises NotImplementedError(). The C class difference is the known outcome of bpo-9858 (gh-54067, closed 2015), not a new finding." },
   { id := "pyio-base-close", pyFile := "Lib/_pyio.py"
     pyFns := ["IOBase.close", "IOBase.__exit__", "IOBase.__del__", "IOBase.flush"]
-    statement := "IOBase.close() and __exit__() do nothing when the private closed flag is set; otherwise they call self.flush() exactly once (an override's answer, or the base flush's _checkClosed over a fallible closed property), set the flag even when flush raised, and propagate its exception or return None. __del__() reads closed once: AttributeError means return None, any other exception propagates, a true value returns None, a false one runs close()."
+    statement := "IOBase.close() and __exit__() do nothing when the private closed flag is set; otherwise they call self.flush() exactly once (an override's answer, or the base flush's _checkClosed over a fallible closed property), set the flag even when flush raised, and propagate its exception or return None. __del__() reads closed once: AttributeError means return None, any other exception propagates, a true value returns None; on a false one, a class with a _dealloc_warn method (every concrete _pyio stream) has self._dealloc_warn(self) called exactly once, whose exception propagates without close(), and then (or with no such method) close() runs."
     source := "Doc/library/io.rst (IOBase.close: 'Flush and close this stream. This method has no effect if the file is already closed'; IOBase.__del__); the bodies _pyio.py:380-418, :487-489"
     status := .proven, prop := ``BaseCloseSpec, thm := some ``baseCloseSpec_proven
-    notes := "Scope: the class defines no _dealloc_warn (getattr gives None), and an exception class named AttributeError is the builtin one, without subclasses. Smoke-tested on 3.15.2: a flush raising KeyError propagates from close() and closed is then True; a second close() returns None; closed raising AttributeError makes __del__ return None, KeyError propagates." },
+    notes := "_dealloc_warn is an instance method answering a scripted value or exception (pyio_base_diff.py sets it on the instance, logging whether its argument is self). Scope: an exception class named AttributeError is the builtin one, without subclasses. Smoke-tested on 3.15.2: a flush raising KeyError propagates from close() and closed is then True; a second close() returns None; closed raising AttributeError makes __del__ return None, KeyError propagates." },
   { id := "pyio-bufferediobase-readinto", pyFile := "Lib/_pyio.py"
     pyFns := ["BufferedIOBase._readinto", "BufferedIOBase.readinto1", "BufferedIOBase.readinto"]
     statement := "BufferedIOBase.readinto(b) and readinto1(b), b a bytearray of n bytes: exactly one call self.read(n) or self.read1(n); its exception propagates; bytes of length at most n are stored at the front of b and their length returned; longer bytes raise ValueError('memoryview assignment: lvalue and rvalue have different structures') with b unchanged; None or an int raise TypeError(\"object of type '...' has no len()\")."
@@ -113,20 +113,20 @@ def fileEntries : List Entry := [
       "BufferedRWPair.peek", "BufferedRWPair.read1", "BufferedRWPair.readinto1",
       "BufferedRWPair.readable", "BufferedRWPair.writable", "BufferedRWPair.flush",
       "BufferedRWPair.closed"]
-    statement := "Over a reader and a writer whose calls may answer anything or raise: read (None asks for -1), readinto, peek, read1, readinto1 and readable make exactly one call on the reader, and write, writable, flush and closed exactly one on the writer, with the same arguments; the answer is returned, or the exception raised, unchanged."
-    source := "Doc/library/io.rst (BufferedRWPair: 'implements all of BufferedIOBase's methods'); the bodies _pyio.py:1372-1399, :1410-1412"
+    statement := "Over reader and writer objects whose calls may answer anything or raise: read (None asks for -1), readinto, peek, read1, readinto1 and readable read self.reader, and write, writable, flush and closed read self.writer; an unset attribute raises AttributeError(\"'BufferedRWPair' object has no attribute 'reader'\") (or 'writer') with no call; otherwise exactly one call on that object with the same arguments (readinto/readinto1 pass the caller's buffer object itself), and its answer is returned, or its exception raised, unchanged."
+    source := "Doc/library/io.rst (BufferedRWPair: 'implements all of BufferedIOBase's methods'); the bodies _pyio.py:1373-1400, :1411-1413"
     status := .proven, prop := ``RWPairForward, thm := some ``rwPairForward_proven
-    notes := "The pair keeps no state besides reader and writer, so a re-entrant call is summed up by its answer. Difftest pyio_rwpair_diff.py (scripted reader/writer that log calls; 3 seeds x 17000, 100%)." },
+    notes := "Objects and buffers are kept by identity (Ref, Arg.buf); the pair keeps no state besides reader and writer, so a re-entrant call is summed up by its answer. Difftest pyio_rwpair_diff.py (scripted objects that log calls, buffers by identity; 3 seeds x 17000, 100%)." },
   { id := "pyio-bufferedrwpair-close", pyFile := "Lib/_pyio.py"
     pyFns := ["BufferedRWPair.close"]
-    statement := "BufferedRWPair.close() calls writer.close() then reader.close(), always both; it raises the reader's exception if that raised, else the writer's, else returns None."
-    source := "Doc/library/io.rst (IOBase.close); the body _pyio.py:1401-1405 (try/finally)"
+    statement := "BufferedRWPair.close() calls writer.close() then reader.close(), always both; it raises the reader's exception if that raised, else the writer's, else returns None; an unset self.writer raises its AttributeError after reader.close() still ran, an unset self.reader raises its AttributeError."
+    source := "Doc/library/io.rst (IOBase.close); the body _pyio.py:1402-1406 (try/finally)"
     status := .proven, prop := ``RWPairClose, thm := some ``rwPairClose_proven
     notes := "C returns what reader.close() returned (bufferedio.c:2421-2438), recorded under pyio-bufferedrwpair-isatty-order. Difftest pyio_rwpair_diff.py." },
   { id := "pyio-bufferedrwpair-isatty", pyFile := "Lib/_pyio.py"
     pyFns := ["BufferedRWPair.isatty"]
-    statement := "BufferedRWPair.isatty() asks the reader first and returns its answer if truthy, with no call on the writer; otherwise it returns or raises what writer.isatty() gives; an exception of the reader's propagates with no call on the writer."
-    source := "Doc/library/io.rst (IOBase.isatty); the body _pyio.py:1407-1408"
+    statement := "BufferedRWPair.isatty() asks the reader first and returns its answer if truthy, with no call on the writer; otherwise it returns or raises what writer.isatty() gives; an exception of the reader's (or an unset self.reader) propagates with no call on the writer."
+    source := "Doc/library/io.rst (IOBase.isatty); the body _pyio.py:1408-1409"
     status := .proven, prop := ``RWPairIsatty, thm := some ``rwPairIsatty_proven },
   { id := "pyio-bufferedrwpair-isatty-twins", pyFile := "Lib/_pyio.py"
     pyFns := ["BufferedRWPair.isatty", "bufferedrwpair_isatty"]
@@ -134,13 +134,13 @@ def fileEntries : List Entry := [
     source := "invariant: C accelerator vs pure-Python twin"
     status := .refuted, prop := ``RWPairIsattyTwins, thm := some ``rwPairIsattyTwins_refuted
     bug := some "pyio-bufferedrwpair-isatty-order"
-    notes := "Reader raising ValueError, writer True: C True (writer first, bufferedio.c:2444-2452), _pyio ValueError (reader first)." },
+    notes := "Reader raising ValueError, writer True: C True (writer first, bufferedio.c:2444-2452), _pyio ValueError (reader first, _pyio.py:1408-1409)." },
   { id := "pyio-bufferedrwpair-init", pyFile := "Lib/_pyio.py"
     pyFns := ["BufferedRWPair.__init__"]
-    statement := "BufferedRWPair(reader, writer, size) calls reader.readable(), writer.writable(), BufferedReader(reader, size) and BufferedWriter(writer, size) in that order, stopping at the first that raises (its exception propagates) or the first inquiry with a falsy answer (OSError('\"reader\" argument must be readable.'), then '\"writer\" argument must be writable.'); otherwise it returns None."
-    source := "Doc/library/io.rst (BufferedRWPair: 'reader and writer are RawIOBase objects that are readable and writeable respectively'); the body _pyio.py:1358-1370"
+    statement := "BufferedRWPair(reader, writer, size) calls reader.readable(), writer.writable(), BufferedReader(reader, size) and BufferedWriter(writer, size) in that order, stopping at the first that raises (its exception propagates) or the first inquiry with a falsy answer (OSError('\"reader\" argument must be readable.'), then '\"writer\" argument must be writable.'); otherwise it returns None. self.reader holds the object BufferedReader(...) made as soon as it exists (also when BufferedWriter(...) then raises), self.writer the one BufferedWriter(...) made; an attribute not reached keeps its old value."
+    source := "Doc/library/io.rst (BufferedRWPair: 'reader and writer are RawIOBase objects that are readable and writeable respectively'); the body _pyio.py:1359-1371"
     status := .proven, prop := ``RWPairInit, thm := some ``rwPairInit_proven
-    notes := "The two constructors are fallible calls here; their bodies are BP2.init (pyio-buffered-py-init-success). C checks with _PyIOBase_check_readable (UnsupportedOperation 'File or stream is not readable.', only for an answer other than True; the family of pyio-buffered-init-inquiry-truthy). Difftest pyio_rwpair_diff.py swaps _pyio.BufferedReader/BufferedWriter for scripted calls." }
+    notes := "The two constructors are fallible calls here that make a new object by identity; their bodies are BP2.init (pyio-buffered-py-init-success). C checks with _PyIOBase_check_readable (UnsupportedOperation 'File or stream is not readable.', only for an answer other than True; the family of pyio-buffered-init-inquiry-truthy). Difftest pyio_rwpair_diff.py swaps _pyio.BufferedReader/BufferedWriter for scripted calls that make new objects, and reports self.reader/self.writer by identity." }
 ]
 
 end PyLean.PyIO

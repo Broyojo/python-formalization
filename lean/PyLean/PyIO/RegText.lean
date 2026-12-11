@@ -132,10 +132,10 @@ def textEntries : List Entry := [
     notes := "Smoke-tested on 3.15.2: 20000 random decoders per twin, setstate into a second decoder that had decoded other text, then the same decode; reset gives newlines None and getstate (b'', 0)." },
   { id := "pyio-textio-cookie-layout", pyFile := "Lib/_pyio.py"
     pyFns := ["TextIOWrapper._pack_cookie"]
-    statement := "TextIOWrapper._pack_cookie, over Python's unbounded two's-complement | and <<: with every field in [0, 2**64), the cookie is position + 2**64*dec_flags + 2**128*bytes_to_feed + 2**192*chars_to_skip + 2**256*bool(need_eof), so no field overwrites another."
+    statement := "TextIOWrapper._pack_cookie, over Python's unbounded two's-complement | and <<, for every int field (negative and 64 bits or wider included): bit i of the cookie is set exactly when bit i of position, bit i-64 of dec_flags, bit i-128 of bytes_to_feed or bit i-192 of chars_to_skip is set (i past each shift), or i == 256 and need_eof is true; with every field in [0, 2**64) the cookie is position + 2**64*dec_flags + 2**128*bytes_to_feed + 2**192*chars_to_skip + 2**256*bool(need_eof)."
     source := "the body _pyio.py:2392-2400 and its comment (the meaning of a tell() cookie: seek to position, set the decoder flags, feed bytes_to_feed bytes, skip chars_to_skip)"
-    status := .proven, prop := ``CookiePackSum, thm := some ``cookiePackSum_proven
-    notes := "The model's | is exact for negative and overlapping fields too (difftest pyio_misc_diff.py, 3 seeds x 17000, 100%). Fields of 2**64 or more alias (_pack_cookie(2**64) == _pack_cookie(0, dec_flags=1)), out of this statement's range; C cookies use a different byte layout (textio.c:2462-2542), so the twins' numbers differ by design." },
+    status := .proven, prop := ``CookiePack, thm := some ``cookiePack_proven
+    notes := "Bit i is (x >> i) & 1, i.e. x // 2**i % 2 (pyBit). Overlapping fields are or-ed: _pack_cookie(2**64, 1) == 2**64, where + would give 2**65. Smoke-tested on 3.15.2 for negative and wide fields; difftest pyio_misc_diff.py (3 seeds, 100%). C cookies use a different byte layout (textio.c:2462-2542), so the twins' numbers differ by design." },
   { id := "pyio-textio-cookie-roundtrip", pyFile := "Lib/_pyio.py"
     pyFns := ["TextIOWrapper._unpack_cookie", "TextIOWrapper._pack_cookie"]
     statement := "_unpack_cookie(_pack_cookie(p, d, b, e, c)) == (p, d, b, bool(e), c) for every field in [0, 2**64); and _pack_cookie(*_unpack_cookie(x)) == x for every int x in [0, 2**257), exactly the ints whose need_eof part is 0 or 1."
@@ -144,10 +144,10 @@ def textEntries : List Entry := [
     notes := "With CookieUnpackPack (proven, same theorem file) for the other direction; unpack's divmod is floor division (Lean's Int / and % for a positive divisor). Smoke-tested on 3.15.2: _unpack_cookie(-1) gives four 2**64-1 fields and True." },
   { id := "pyio-textio-cookie-unpack-pack", pyFile := "Lib/_pyio.py"
     pyFns := ["TextIOWrapper._unpack_cookie"]
-    statement := "_pack_cookie(*_unpack_cookie(x)) == x for every int x with 0 <= x < 2**257."
+    statement := "For every int x, _unpack_cookie(x) == (x % 2**64, x // 2**64 % 2**64, x // 2**128 % 2**64, bool(x // 2**256), x // 2**192 % 2**64); and _pack_cookie(*_unpack_cookie(x)) == x exactly when 0 <= x < 2**257."
     source := "invariant: round trip of the tell()/seek() cookie; the bodies _pyio.py:2392-2407"
-    status := .proven, prop := ``CookieUnpackPack, thm := some ``cookieUnpackPack_proven
-    notes := "Above 2**257 bool(need_eof) loses the high part (2**258 unpacks with need_eof True and packs to 2**256); negative ints never reach it, seek() refuses them first (:2560-2561)." },
+    status := .proven, prop := ``CookieUnpackAll, thm := some ``cookieUnpackAll_proven
+    notes := "need_eof is true for any nonzero rest: _unpack_cookie(2**258) has need_eof True and packs to 2**256. Negative ints never reach it from seek(), which refuses them first (:2560-2561), but _unpack_cookie itself takes any int (_unpack_cookie(-1) gives four 2**64-1 fields and True). Smoke-tested on 3.15.2; difftest pyio_misc_diff.py (3 seeds, 100%)." },
   { id := "pyio-nldec-newlines", pyFile := "Lib/_pyio.py"
     pyFns := ["IncrementalNewlineDecoder.newlines"]
     statement := "IncrementalNewlineDecoder.newlines, the 8-tuple indexed by seennl (LF 1, CR 2, CRLF 4), names exactly the newline kinds seen, in the order '\\r', '\\n', '\\r\\n': None for none, the str for one, a tuple for several; after decoding any text in any chunks it is that for the kinds of the whole text. C's table (newlinesVal) is the same."

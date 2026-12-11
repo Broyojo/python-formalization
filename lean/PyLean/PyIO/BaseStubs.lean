@@ -9,8 +9,8 @@ stubs of `RawIOBase` (:640-654), `BufferedIOBase` (:676-700, :742-760) and
 
 All over `UObj` (`PyIO/Base.lean`): the class may override `read`, `read1`,
 `readinto`, `flush` and the `closed` property with scripted answers that may raise.
-Scope: the class defines no `_dealloc_warn` (so `__del__`'s `getattr` gives `None`)
-and does not override `readall`.
+`__del__` covers a class with or without a `_dealloc_warn` method (`UObj.deallocWarn`).
+Scope: the class does not override `readall`.
 -/
 
 namespace PyLean.PyIO
@@ -70,7 +70,11 @@ def closeOutcome (u : UObj) : UObj × Py Val :=
   raised, its exception propagated;
 * `__del__()` reads `closed` once: an `AttributeError` from it means return `None`, any
   other exception propagates (in a real finalizer it is reported as unraisable), a true
-  value means return `None` without closing, and a false one runs `close()`. -/
+  value means return `None` without closing. On a false one, if the class has a
+  `_dealloc_warn` method (every concrete `_pyio` stream does: `_BufferedIOMixin`,
+  `FileIO`, `TextIOWrapper`), exactly one call `self._dealloc_warn(self)` is logged; its
+  exception propagates with no `close()`; otherwise, and when the class has none,
+  `close()` runs (`closeOutcome` when the `__closed` flag is unset, nothing when set). -/
 def BaseCloseSpec : Prop := ∀ u : UObj,
   (u.isClosed = true → BP.step u .close = (u, .ok .none) ∧ BP.step u .exit = (u, .ok .none)) ∧
   (u.isClosed = false → BP.step u .close = closeOutcome u ∧ BP.step u .exit = closeOutcome u) ∧
@@ -79,11 +83,15 @@ def BaseCloseSpec : Prop := ∀ u : UObj,
      | .raise "AttributeError" _ => (u, .ok .none)
      | .raise c m => (u, .error (excOf c m))
      | r => if r.truthy then (u, .ok .none) else
-       if u.isClosed then (u, .ok .none) else closeOutcome u)
+       let doClose := fun (v : UObj) => if v.isClosed then (v, .ok .none) else closeOutcome v
+       match u.deallocWarn with
+       | none => doClose u
+       | some (.raise c m) => ({ u with log := u.log ++ [Call.deallocWarn] }, .error (excOf c m))
+       | some _ => doClose { u with log := u.log ++ [Call.deallocWarn] })
 
 theorem baseCloseSpec_proven : BaseCloseSpec := by
-  intro u
-  have hcl : u.isClosed = false → BP.close u = closeOutcome u := by
+  have hcl : ∀ u : UObj, u.isClosed = false → BP.close u = closeOutcome u := by
+    intro u
     intro h
     have hp : BP.checkClosed u none = pyClosedOutcome u.readClosed none := by
       unfold BP.checkClosed pyClosedOutcome; rfl
@@ -95,13 +103,19 @@ theorem baseCloseSpec_proven : BaseCloseSpec := by
       cases pyClosedOutcome u.readClosed none <;> rfl
     · simp only [Bool.false_eq_true, ↓reduceIte]
       cases r <;> rfl
+  have hc2 : ∀ v : UObj, BP.close v = (if v.isClosed then (v, .ok .none) else closeOutcome v) := by
+    intro v
+    cases hc : v.isClosed
+    · simp only [Bool.false_eq_true, ↓reduceIte]; exact hcl v hc
+    · simp [BP.close, hc]
+  intro u
   refine ⟨?_, ?_, ?_⟩
   · intro h; simp [BP.step, BP.close, h]
-  · intro h; exact ⟨hcl h, hcl h⟩
+  · intro h; exact ⟨hcl u h, hcl u h⟩
   · simp only [BP.step]
-    cases hc : u.isClosed
-    · rw [hcl hc]; split <;> split <;> simp_all
-    · simp only [BP.close, hc, ↓reduceIte]; split <;> split <;> simp_all
+    generalize u.readClosed = r
+    rcases hd : u.deallocWarn with _ | a <;> (try cases a) <;> split <;>
+      (try split) <;> (try simp_all) <;> (try split) <;> simp_all
 
 /-- `BufferedIOBase.readinto(b)` / `readinto1(b)` over `_readinto` (:702-740), with `b`
 a bytearray of `n` bytes `0xff`: exactly one call `self.read(n)` / `self.read1(n)`

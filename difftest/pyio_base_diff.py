@@ -224,6 +224,8 @@ def gen_case(rng):
         c["inqs"] = [rng.choice(IRETS) for _ in range(rng.randint(0, 4))]
     if rng.random() < 0.25:
         c["closedprop"] = {"v": rng.choice(IRETS)}
+    if rng.random() < 0.4:
+        c["dw"] = rng.choice(IRETS)
     names = ["seek", "tell", "truncate", "flush", "close", "closed", "seekable", "readable", "writable",
              "checkClosed", "checkSeekable", "checkReadable", "checkWritable", "enter", "exit", "fileno",
              "isatty", "readline", "readline", "readline", "iter", "next", "next", "readlines", "writelines", "del"]
@@ -326,6 +328,11 @@ def run_base(c):
     f.inqs = list(c.get("inqs", []))
     if "closedprop" in c:
         f.closed_prop = c["closedprop"]["v"]
+    if "dw" in c:
+        def dealloc_warn(src, f=f, a=c["dw"]):
+            f.calls.append(["dealloc_warn"] if src is f else ["dealloc_warn_other"])
+            return iret(a)
+        f._dealloc_warn = dealloc_warn
     out = []
     for op in c["ops"]:
         try:

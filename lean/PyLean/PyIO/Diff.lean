@@ -182,14 +182,37 @@ def getPAnsItem (j : Json) : Except String PAns :=
         let v ← field j "s"
         return .val (.str ((← v.getArr?).toList.filterMap (fun x => x.getNat?.toOption)))
 
-def getPAns (j : Json) (k : String) : Except String (List PAns) := do
-  (← (← field j k).getArr?).toList.mapM getPAnsItem
+def getRef (j : Json) : Except String Ref :=
+  match j with
+  | .str "rawR" => .ok .rawR
+  | .str "rawW" => .ok .rawW
+  | _ => do return .obj (← j.getNat?)
+
+def encRef : Ref → Json
+  | .rawR => toJson "rawR"
+  | .rawW => toJson "rawW"
+  | .obj k => toJson k
+
+def getOptRef (j : Json) (k : String) : Except String (Option Ref) :=
+  match j.getObjVal? k with
+  | .ok .null | .error _ => .ok none
+  | .ok v => some <$> getRef v
+
+/-- `[[ref, [answer, ...]], ...]`. -/
+def getScripts (j : Json) : Except String (List (Ref × List PAns)) := do
+  (← (← field j "ans").getArr?).toList.mapM fun e => do
+    let a ← e.getArr?
+    return (← getRef (a.getD 0 .null), ← (← (a.getD 1 .null).getArr?).toList.mapM getPAnsItem)
+
+def encArg : Arg → Json
+  | .v x => Json.mkObj [("v", bVal x)]
+  | .buf k => Json.mkObj [("buf", toJson k)]
 
 def getPOp (j : Json) : Except String POp := do
   match ← getStr j "op" with
   | "read" => return .read (← getOptInt j "n")
-  | "readinto" => return .readinto (← getNat j "n")
-  | "readinto1" => return .readinto1 (← getNat j "n")
+  | "readinto" => return .readinto (← getNat j "buf")
+  | "readinto1" => return .readinto1 (← getNat j "buf")
   | "write" => return .write ((← (← field j "b").getArr?).toList.filterMap (fun x => x.getNat?.toOption))
   | "peek" => return .peek (← getInt j "n")
   | "read1" => return .read1 (← getInt j "n")
@@ -218,24 +241,32 @@ def run (fn : String) (j : Json) : Except String Json := do
     return Json.mkObj [("ok", Json.arr #[toJson p, toJson d, toJson b, toJson e, toJson c])]
   | "newbuf" => return Json.mkObj [("ok", toJson (newBuffersize (← getInt j "n")))]
   | "textenc" =>
-    let enc : Option Atom ← match j.getObjVal? "enc" with
+    let enc : Atom ← match j.getObjVal? "enc" with
+      | .ok .null | .error _ => pure .none
+      | .ok (.bool b) => pure (.bool b)
+      | .ok (.num _) => do let i ← getInt j "enc"; pure (Atom.int i)
+      | .ok v => do let l ← (← field v "s").getArr?; let l ← l.toList.mapM Json.getNat?; pure (Atom.str l)
+    let wexc : Option (String × String) ← match j.getObjVal? "fails" with
       | .ok .null | .error _ => pure none
-      | .ok (.num _) => do let i ← getInt j "enc"; pure (some (Atom.int i))
-      | .ok v => do let l ← (← field v "s").getArr?; let l ← l.toList.mapM Json.getNat?; pure (some (Atom.str l))
-    let r := textEncoding enc (← getInt j "stacklevel") (← getBool j "utf8") (← getBool j "warn")
-      (← getBool j "fails")
-    return encPy (fun (p : Atom × List (String × Int)) =>
-      Json.mkObj [("enc", bAtom p.1), ("warns", Json.arr (p.2.map (fun w => toJson w.1)).toArray)]) r
+      | .ok v => pure (some ((← getStr v "raise"), (← getStr v "msg")))
+    let warn : WarnFn := fun _ _ _ => match wexc with
+      | none => .ok ()
+      | some (c, m) => .error (.named c m)
+    let (r, calls) := textEncoding enc (← getInt j "stacklevel") (← getBool j "utf8") (← getBool j "warn") warn
+    return Json.mkObj [("ok", Json.mkObj [("r", encPy bAtom r),
+      ("calls", Json.arr (calls.map (fun (m, c, l) => Json.arr #[toJson m, toJson c, toJson l])).toArray)])]
   | "rwpair_py" | "rwpair_init" =>
-    let p : Pair := ⟨← getPAns j "ansR", ← getPAns j "ansW", []⟩
+    let p : Pair := ⟨← getScripts j, [], ← getOptRef j "reader", ← getOptRef j "writer", ← getNat j "made"⟩
     let (p, rs) ← if fn = "rwpair_init" then pure (Prod.map id (fun r => [r]) (pyPairInit p (← getInt j "size")))
       else do
         let ops ← (← (← field j "ops").getArr?).toList.mapM getPOp
         pure (ops.foldl (fun (acc : Pair × List (Py Val)) o =>
           let (p, r) := pyPair acc.1 o; (p, acc.2 ++ [r])) (p, []))
+    let optRef : Option Ref → Json := fun o => match o with | none => Json.null | some r => encRef r
     return Json.mkObj [("ok", Json.arr (rs.map (encPy bVal)).toArray),
-      ("log", Json.arr (p.log.map fun (s, m, a) =>
-        Json.arr #[toJson (if s = .r then "r" else "w"), toJson m, Json.arr (a.map bVal).toArray]).toArray)]
+      ("log", Json.arr (p.log.map fun (t, m, a) =>
+        Json.arr #[encRef t, toJson m, Json.arr (a.map encArg).toArray]).toArray),
+      ("reader", optRef p.reader), ("writer", optRef p.writer), ("made", toJson p.made)]
   | other => throw s!"unknown fn {other}"
 
 def handler : Handler := fun fn j =>
