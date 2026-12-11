@@ -1,10 +1,10 @@
 file	line	endline	name	signature	status	entry	note
-Lib/ipaddress.py	25	51	ip_address	ip_address(address)	todo		
-Lib/ipaddress.py	54	80	ip_network	ip_network(address, strict=True)	todo		
-Lib/ipaddress.py	83	114	ip_interface	ip_interface(address)	todo		
+Lib/ipaddress.py	25	51	ip_address	ip_address(address)	modelled	ipaddress-ip-address	
+Lib/ipaddress.py	54	80	ip_network	ip_network(address, strict=True)	modelled	ipaddress-ip-network	
+Lib/ipaddress.py	83	114	ip_interface	ip_interface(address)	modelled	ipaddress-ip-interface	
 Lib/ipaddress.py	117	134	v4_int_to_packed	v4_int_to_packed(address)	todo		
 Lib/ipaddress.py	137	150	v6_int_to_packed	v6_int_to_packed(address)	todo		
-Lib/ipaddress.py	153	158	_split_optional_netmask	_split_optional_netmask(address)	todo		
+Lib/ipaddress.py	153	158	_split_optional_netmask	_split_optional_netmask(address)	modelled	ipaddress-split-addr-prefix,ipaddress-split-optional-netmask	
 Lib/ipaddress.py	161	178	_find_address_range	_find_address_range(addresses)	todo		
 Lib/ipaddress.py	181	194	_count_righthand_zero_bits	_count_righthand_zero_bits(number, bits)	modelled	ipaddress-crzb-exact,ipaddress-prefix-from-ip-int,ipaddress-summarize-exact-cover	
 Lib/ipaddress.py	197	249	summarize_address_range	summarize_address_range(first, last)	todo		review: The TypeError branches for non-addresses and mixed versions (:223-228) and 'unknown IP version' (:236-237) are not modelled (the model takes two Nats), and SummarizeExactCover only asks for valid networks that tile first..last, so a version yielding one /32 per address passes: the largest-aligned-block choice that makes it a summary is unpinned.
@@ -21,7 +21,7 @@ Lib/ipaddress.py	437	459	_IPAddressBase._prefix_from_ip_int	_prefix_from_ip_int(
 Lib/ipaddress.py	462	464	_IPAddressBase._report_invalid_netmask	_report_invalid_netmask(cls, netmask_str)	modelled	ipaddress-prefix-from-ip-string,ipaddress-prefix-string,ipaddress-v4-mask-int,ipaddress-v4-mask-roundtrip	
 Lib/ipaddress.py	467	489	_IPAddressBase._prefix_from_prefix_string	_prefix_from_prefix_string(cls, prefixlen_str)	modelled	ipaddress-prefix-string,ipaddress-v4-mask-int,ipaddress-v4-mask-roundtrip	
 Lib/ipaddress.py	492	523	_IPAddressBase._prefix_from_ip_string	_prefix_from_ip_string(cls, ip_str)	modelled	ipaddress-prefix-from-ip-string,ipaddress-v4-mask-doc-rule,ipaddress-v4-mask-roundtrip	
-Lib/ipaddress.py	526	547	_IPAddressBase._split_addr_prefix	_split_addr_prefix(cls, address)	todo		
+Lib/ipaddress.py	526	547	_IPAddressBase._split_addr_prefix	_split_addr_prefix(cls, address)	modelled	ipaddress-network-init,ipaddress-split-addr-prefix	
 Lib/ipaddress.py	549	550	_IPAddressBase.__reduce__	__reduce__(self)	todo		
 Lib/ipaddress.py	566	567	_BaseAddress.__int__	__int__(self)	todo		
 Lib/ipaddress.py	569	574	_BaseAddress.__eq__	__eq__(self, other)	todo		
@@ -57,16 +57,16 @@ Lib/ipaddress.py	863	909	_BaseNetwork.compare_networks	compare_networks(self, ot
 Lib/ipaddress.py	911	919	_BaseNetwork._get_networks_key	_get_networks_key(self)	todo		
 Lib/ipaddress.py	921	972	_BaseNetwork.subnets	subnets(self, prefixlen_diff=1, new_prefix=None)	modelled	ipaddress-address-exclude-partition,ipaddress-address-exclude-scoped,ipaddress-address-exclude-total,ipaddress-subnets-args,ipaddress-subnets-partition,ipaddress-subnets-validation	
 Lib/ipaddress.py	974	1013	_BaseNetwork.supernet	supernet(self, prefixlen_diff=1, new_prefix=None)	modelled	ipaddress-supernet-args,ipaddress-supernet-contains,ipaddress-supernet-validation	
-Lib/ipaddress.py	1016	1025	_BaseNetwork.is_multicast	is_multicast(self)	todo		
+Lib/ipaddress.py	1016	1025	_BaseNetwork.is_multicast	is_multicast(self)	modelled	ipaddress-net-is-multicast	
 Lib/ipaddress.py	1028	1037	_BaseNetwork._is_subnet_of	_is_subnet_of(a, b)	todo		review: The TypeError for mixed versions (:1031-1032) and the AttributeError-to-TypeError path for non-networks (:1035-1037) are not modelled, and SubnetOfMem assumes a.bits = b.bits.
 Lib/ipaddress.py	1039	1041	_BaseNetwork.subnet_of	subnet_of(self, other)	modelled	ipaddress-address-exclude-partition,ipaddress-address-exclude-scoped,ipaddress-address-exclude-total,ipaddress-subnet-of-mem,ipaddress-subnet-of-scope-blind	
 Lib/ipaddress.py	1043	1045	_BaseNetwork.supernet_of	supernet_of(self, other)	modelled	ipaddress-supernet-of-mem	
-Lib/ipaddress.py	1048	1057	_BaseNetwork.is_reserved	is_reserved(self)	todo		
-Lib/ipaddress.py	1060	1068	_BaseNetwork.is_link_local	is_link_local(self)	todo		
-Lib/ipaddress.py	1071	1085	_BaseNetwork.is_private	is_private(self)	todo		
-Lib/ipaddress.py	1088	1096	_BaseNetwork.is_global	is_global(self)	todo		
-Lib/ipaddress.py	1099	1108	_BaseNetwork.is_unspecified	is_unspecified(self)	todo		
-Lib/ipaddress.py	1111	1120	_BaseNetwork.is_loopback	is_loopback(self)	todo		
+Lib/ipaddress.py	1048	1057	_BaseNetwork.is_reserved	is_reserved(self)	modelled	ipaddress-net-is-reserved	
+Lib/ipaddress.py	1060	1068	_BaseNetwork.is_link_local	is_link_local(self)	modelled	ipaddress-net-is-link-local	
+Lib/ipaddress.py	1071	1085	_BaseNetwork.is_private	is_private(self)	modelled	ipaddress-net-host-agrees,ipaddress-net-is-private,ipaddress-net-private-doc-rule	
+Lib/ipaddress.py	1088	1096	_BaseNetwork.is_global	is_global(self)	modelled	ipaddress-net-host-agrees,ipaddress-net-private-doc-rule	
+Lib/ipaddress.py	1099	1108	_BaseNetwork.is_unspecified	is_unspecified(self)	modelled	ipaddress-net-is-unspecified	
+Lib/ipaddress.py	1111	1120	_BaseNetwork.is_loopback	is_loopback(self)	modelled	ipaddress-net-is-loopback	
 Lib/ipaddress.py	1150	1151	_BaseV4._explode_shorthand_ip_string	_explode_shorthand_ip_string(self)	todo		
 Lib/ipaddress.py	1154	1177	_BaseV4._make_netmask	_make_netmask(cls, arg)	todo		review: The _netmask_cache lookup and store (:1162, :1176-1177) are not modelled, though they decide the result for keys equal to a cached int (24.0 or True hit the entry of 24 or 1; uncached, 24.0 reaches .isascii() and raises AttributeError) and raise TypeError for unhashable args; rejection of invalid string masks is in no proven theorem.
 Lib/ipaddress.py	1180	1203	_BaseV4._ip_int_from_string	_ip_int_from_string(cls, ip_str)	todo		review: V4Canonical, V4RoundTrip and V4StrRefusals reach it only through IPv4Address, which refuses '/' first, and PrefixFromIpStringSpec matches on ipIntFromString4 itself, so for strings holding '/' that _prefix_from_ip_string passes it directly (a tuple mask such as ('10.0.0.0', '255.0.0.0/8')) a version accepting them passes every theorem.
@@ -75,15 +75,15 @@ Lib/ipaddress.py	1242	1252	_BaseV4._string_from_ip_int	_string_from_ip_int(cls, 
 Lib/ipaddress.py	1254	1261	_BaseV4._reverse_pointer	_reverse_pointer(self)	todo		
 Lib/ipaddress.py	1269	1302	IPv4Address.__init__	__init__(self, address)	modelled	ipaddress-v4-init-int-bytes,ipaddress-v4-str-refusals,ipaddress-v4-text-canonical,ipaddress-v4-text-roundtrip,ipaddress-v6-parse-refusals,ipaddress-v6-parse-spellings	
 Lib/ipaddress.py	1305	1307	IPv4Address.packed	packed(self)	todo		
-Lib/ipaddress.py	1310	1318	IPv4Address.is_reserved	is_reserved(self)	todo		
-Lib/ipaddress.py	1322	1340	IPv4Address.is_private	is_private(self)	todo		
-Lib/ipaddress.py	1344	1358	IPv4Address.is_global	is_global(self)	todo		
-Lib/ipaddress.py	1361	1369	IPv4Address.is_multicast	is_multicast(self)	todo		
-Lib/ipaddress.py	1372	1380	IPv4Address.is_unspecified	is_unspecified(self)	todo		
-Lib/ipaddress.py	1383	1390	IPv4Address.is_loopback	is_loopback(self)	todo		
-Lib/ipaddress.py	1393	1400	IPv4Address.is_link_local	is_link_local(self)	todo		
+Lib/ipaddress.py	1310	1318	IPv4Address.is_reserved	is_reserved(self)	modelled	ipaddress-v4-is-reserved	
+Lib/ipaddress.py	1322	1340	IPv4Address.is_private	is_private(self)	modelled	ipaddress-v4-is-global,ipaddress-v4-is-private	
+Lib/ipaddress.py	1344	1358	IPv4Address.is_global	is_global(self)	modelled	ipaddress-v4-is-global	
+Lib/ipaddress.py	1361	1369	IPv4Address.is_multicast	is_multicast(self)	modelled	ipaddress-v4-is-multicast	
+Lib/ipaddress.py	1372	1380	IPv4Address.is_unspecified	is_unspecified(self)	modelled	ipaddress-v4-is-unspecified	
+Lib/ipaddress.py	1383	1390	IPv4Address.is_loopback	is_loopback(self)	modelled	ipaddress-v4-is-loopback	
+Lib/ipaddress.py	1393	1400	IPv4Address.is_link_local	is_link_local(self)	modelled	ipaddress-v4-is-link-local	
 Lib/ipaddress.py	1403	1410	IPv4Address.ipv6_mapped	ipv6_mapped(self)	todo		
-Lib/ipaddress.py	1415	1421	IPv4Interface.__init__	__init__(self, address)	todo		
+Lib/ipaddress.py	1415	1421	IPv4Interface.__init__	__init__(self, address)	modelled	ipaddress-interface-init	
 Lib/ipaddress.py	1424	1425	IPv4Interface.hostmask	hostmask(self)	todo		
 Lib/ipaddress.py	1427	1429	IPv4Interface.__str__	__str__(self)	todo		
 Lib/ipaddress.py	1431	1441	IPv4Interface.__eq__	__eq__(self, other)	todo		
@@ -94,8 +94,8 @@ Lib/ipaddress.py	1465	1467	IPv4Interface.with_prefixlen	with_prefixlen(self)	tod
 Lib/ipaddress.py	1470	1472	IPv4Interface.with_netmask	with_netmask(self)	todo		
 Lib/ipaddress.py	1475	1477	IPv4Interface.with_hostmask	with_hostmask(self)	todo		
 Lib/ipaddress.py	1480	1481	IPv4Interface.is_unspecified	is_unspecified(self)	modelled	ipaddress-iface-unspecified	
-Lib/ipaddress.py	1499	1549	IPv4Network.__init__	__init__(self, address, strict=True)	todo		
-Lib/ipaddress.py	1553	1563	IPv4Network.is_global	is_global(self)	todo		
+Lib/ipaddress.py	1499	1549	IPv4Network.__init__	__init__(self, address, strict=True)	modelled	ipaddress-network-init	
+Lib/ipaddress.py	1553	1563	IPv4Network.is_global	is_global(self)	modelled	ipaddress-net-host-agrees,ipaddress-v4-net-global	
 Lib/ipaddress.py	1629	1646	_BaseV6._make_netmask	_make_netmask(cls, arg)	todo		review: MaskInt states only int and str arguments, and the cache-dependent result for a non-int number such as 64.0 (AttributeError on a miss, the cached prefix on a hit, :1637) is refuted only at bits = 32 (NetmaskCacheTransparent, an entry whose pyFns name only _BaseV4), so for IPv6 it is in no theorem; the model's claim that other arguments raise AttributeError is also false for bytes and unhashable masks.
 Lib/ipaddress.py	1649	1759	_BaseV6._ip_int_from_string	_ip_int_from_string(cls, ip_str)	modelled	ipaddress-exploded-by-case,ipaddress-v6-parse-refusals,ipaddress-v6-parse-spellings,ipaddress-v6-text-roundtrip	
 Lib/ipaddress.py	1762	1785	_BaseV6._parse_hextet	_parse_hextet(cls, hextet_str)	modelled	ipaddress-v6-parse-hextet,ipaddress-v6-parse-refusals,ipaddress-v6-parse-spellings,ipaddress-v6-text-roundtrip	
@@ -114,18 +114,18 @@ Lib/ipaddress.py	2009	2015	IPv6Address.__eq__	__eq__(self, other)	todo
 Lib/ipaddress.py	2017	2018	IPv6Address.__reduce__	__reduce__(self)	todo		
 Lib/ipaddress.py	2021	2030	IPv6Address.scope_id	scope_id(self)	todo		
 Lib/ipaddress.py	2033	2035	IPv6Address.packed	packed(self)	todo		
-Lib/ipaddress.py	2038	2049	IPv6Address.is_multicast	is_multicast(self)	todo		
-Lib/ipaddress.py	2052	2063	IPv6Address.is_reserved	is_reserved(self)	todo		
-Lib/ipaddress.py	2066	2076	IPv6Address.is_link_local	is_link_local(self)	todo		
-Lib/ipaddress.py	2079	2090	IPv6Address.is_site_local	is_site_local(self)	todo		
-Lib/ipaddress.py	2094	2115	IPv6Address.is_private	is_private(self)	todo		
-Lib/ipaddress.py	2118	2135	IPv6Address.is_global	is_global(self)	todo		
-Lib/ipaddress.py	2138	2149	IPv6Address.is_unspecified	is_unspecified(self)	todo		
-Lib/ipaddress.py	2152	2163	IPv6Address.is_loopback	is_loopback(self)	todo		
+Lib/ipaddress.py	2038	2049	IPv6Address.is_multicast	is_multicast(self)	modelled	ipaddress-v6-is-multicast	
+Lib/ipaddress.py	2052	2063	IPv6Address.is_reserved	is_reserved(self)	modelled	ipaddress-v6-is-reserved	
+Lib/ipaddress.py	2066	2076	IPv6Address.is_link_local	is_link_local(self)	modelled	ipaddress-v6-is-link-local	
+Lib/ipaddress.py	2079	2090	IPv6Address.is_site_local	is_site_local(self)	modelled	ipaddress-v6-is-site-local	
+Lib/ipaddress.py	2094	2115	IPv6Address.is_private	is_private(self)	modelled	ipaddress-v6-is-private	
+Lib/ipaddress.py	2118	2135	IPv6Address.is_global	is_global(self)	modelled	ipaddress-v6-is-global	
+Lib/ipaddress.py	2138	2149	IPv6Address.is_unspecified	is_unspecified(self)	modelled	ipaddress-v6-is-unspecified	
+Lib/ipaddress.py	2152	2163	IPv6Address.is_loopback	is_loopback(self)	modelled	ipaddress-v6-is-loopback	
 Lib/ipaddress.py	2166	2176	IPv6Address.ipv4_mapped	ipv4_mapped(self)	modelled	ipaddress-v6-str-form,ipaddress-v6-text-roundtrip	
 Lib/ipaddress.py	2179	2191	IPv6Address.teredo	teredo(self)	todo		
 Lib/ipaddress.py	2194	2204	IPv6Address.sixtofour	sixtofour(self)	todo		
-Lib/ipaddress.py	2209	2215	IPv6Interface.__init__	__init__(self, address)	todo		
+Lib/ipaddress.py	2209	2215	IPv6Interface.__init__	__init__(self, address)	modelled	ipaddress-interface-init	
 Lib/ipaddress.py	2218	2219	IPv6Interface.hostmask	hostmask(self)	todo		
 Lib/ipaddress.py	2221	2223	IPv6Interface.__str__	__str__(self)	todo		
 Lib/ipaddress.py	2225	2235	IPv6Interface.__eq__	__eq__(self, other)	todo		
@@ -137,7 +137,7 @@ Lib/ipaddress.py	2264	2266	IPv6Interface.with_netmask	with_netmask(self)	todo
 Lib/ipaddress.py	2269	2271	IPv6Interface.with_hostmask	with_hostmask(self)	todo		
 Lib/ipaddress.py	2274	2275	IPv6Interface.is_unspecified	is_unspecified(self)	modelled	ipaddress-iface-unspecified	
 Lib/ipaddress.py	2278	2279	IPv6Interface.is_loopback	is_loopback(self)	todo		
-Lib/ipaddress.py	2298	2344	IPv6Network.__init__	__init__(self, address, strict=True)	todo		
+Lib/ipaddress.py	2298	2344	IPv6Network.__init__	__init__(self, address, strict=True)	modelled	ipaddress-network-init	
 Lib/ipaddress.py	2346	2356	IPv6Network.hosts	hosts(self)	modelled	ipaddress-hosts-doc	
-Lib/ipaddress.py	2359	2371	IPv6Network.is_site_local	is_site_local(self)	todo		
+Lib/ipaddress.py	2359	2371	IPv6Network.is_site_local	is_site_local(self)	modelled	ipaddress-v6-net-is-site-local	
 Lib/ipaddress.py	2425	2431	__getattr__	__getattr__(name)	todo		changed-in-3.15: new function. Ipaddress.moduleGetattr mirrors it and the difftest runs it, but it returns a constant, so a theorem would be rfl on a constant. Candidate for `deprecated:`
