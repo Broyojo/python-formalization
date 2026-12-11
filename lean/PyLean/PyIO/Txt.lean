@@ -275,8 +275,11 @@ def pyFind (line sub : PV) (start : Option Nat) : R Int :=
   | .str h, .str n => .ok (findFrom h n (start.getD 0))
   | .str _, s => .error (mkE "TypeError"
       ("find() argument 1 must be str, not " ++ (if s.isNone then "None" else s.tn)))
-  | .bytes _, .str _ => .error (mkE "TypeError" "argument should be integer or bytes-like object, not 'str'")
   | .bytes h, .bytes n => .ok (findFrom h n (start.getD 0))
+  | .bytes h, n => match n.asInt with
+    | some i => if 0 ≤ i ∧ i < 256 then .ok (findFrom h [i.toNat] (start.getD 0))
+        else .error (mkE "ValueError" "byte must be in range(0, 256)")
+    | none => .error (mkE "TypeError" ("argument should be integer or bytes-like object, not '" ++ n.tn ++ "'"))
   | l, _ => .error (mkE "AttributeError" ("'" ++ l.tn ++ "' object has no attribute 'find'"))
 
 /-- `x, y = v`. -/
@@ -562,13 +565,14 @@ def pack (position : Int) (decFlags : PV) (btf : Int) (needEof : Bool) (cts : In
   pure (.int (packCookie position d btf needEof cts))
 
 /-- `while skip_bytes > 0: ... else: ...` of `tell` (:2446-2466); returns `skip_bytes`,
-`dec_flags`, `chars_to_skip`. `fuel` bounds the rounds. -/
-def skipLoop (env : Env σ) (decoder nextInput : PV) :
+`dec_flags`, `chars_to_skip`. `fuel` bounds the rounds; `oof` is what running out gives
+(`skipLoop` below: the model's `ModelFuel`). -/
+def skipLoopG (env : Env σ) (oof : M σ (Int × PV × Int)) (decoder nextInput : PV) :
     Nat → Int → Int → PV → Int → M σ (Int × PV × Int)
   | fuel, sb, back, flags, cts =>
     if sb > 0 then
       match fuel with
-      | 0 => throw fuelE
+      | 0 => oof
       | f + 1 => do
         let _ ← callM env decoder "setstate" [.tup [.bytes [], flags]]
         let dm ← gattr env decoder "decode"
@@ -581,11 +585,15 @@ def skipLoop (env : Env σ) (decoder nextInput : PV) :
           if !(← truth env b) then pure (sb, d, cts - n)
           else
             let lb ← plen env b
-            skipLoop env decoder nextInput f (sb - lb) 1 flags cts
-        else skipLoop env decoder nextInput f (sb - back) (back * 2) flags cts
+            skipLoopG env oof decoder nextInput f (sb - lb) 1 flags cts
+        else skipLoopG env oof decoder nextInput f (sb - back) (back * 2) flags cts
     else do
       let _ ← callM env decoder "setstate" [.tup [.bytes [], flags]]
       pure (0, flags, cts)
+
+/-- The skip loop as `tell` runs it: out of fuel is `ModelFuel`. -/
+def skipLoop (env : Env σ) (decoder nextInput : PV) : Nat → Int → Int → PV → Int → M σ (Int × PV × Int) :=
+  skipLoopG env (throw fuelE) decoder nextInput
 
 /-- `for i in range(skip_bytes, len(next_input)): ... else: ...` of `tell` (:2482-2500);
 `i` is the index, `rem` the rounds left; returns the cookie fields. -/

@@ -539,7 +539,7 @@ def gen_case(rng):
         _pyio.codecs, _pyio.IncrementalNewlineDecoder, _pyio.text_encoding, _pyio._CHECK_ERRORS = saved
     for op, r in zip(ops, results):
         key = (ST["mode"], op["op"], r[0], r[2][:50] if r[0] == "exc" else
-               ("cookie>2**64" if op["op"] == "tell" and r[1] and "i" in r[1] and r[1]["i"] >= 2**64 else ""))
+               ("cookie>2**64" if op["op"] == "tell" and isinstance(r[1], dict) and "i" in r[1] and r[1]["i"] >= 2**64 else ""))
         STATS[key] = STATS.get(key, 0) + 1
     expect = {"results": results, "log": list(LOG), "state": enc_state(o), "left": 0}
     return {"mod": "pyio", "fn": "txt", "mode": ST["mode"], "state": st, "ops": ops,
