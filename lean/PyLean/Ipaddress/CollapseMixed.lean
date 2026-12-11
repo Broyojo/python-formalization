@@ -18,12 +18,11 @@ every input: objects of two versions, objects that are not IP objects, and an it
   addresses of one version and networks of the other returns the generator
   `_collapse_addresses_internal(addrs + nets)` with `addrs` its summaries (:343-350), and the
   generator raises that exception (`CollapseMixedExact`).
-* Open: the same for scoped IPv6 networks, whose order is not a strict weak order (gh-151769), so
-  the proof that some comparison must raise does not apply (`CollapseInternalMixed`); and which
-  version the left operand has when `collapse_addresses` passes a block of one version after a block
-  of the other (`CollapseInternalBlocks`, `CollapseMixedDeferred`): smoke-tested at every length on
-  3.15.2, but a proof needs an invariant on the positions of the two versions through every step of
-  the sort.
+* With scope ids allowed, networks of two versions still make the generator raise the `TypeError` of
+  two of them of different versions (`CollapseInternalMixed`), and when `collapse_addresses` passes
+  a block of one version after a block of the other, the left operand has the first block's version
+  (`CollapseInternalBlocks`, `CollapseMixedDeferred`): `SortCross.sortF_cross` follows `list.sort`
+  for any comparison that answers within a version and raises across, order or not.
 -/
 
 namespace PyLean.Ipaddress
@@ -98,9 +97,8 @@ two lists, so the call returns the generator `_collapse_addresses_internal(addrs
 whose first `next()` raises the `TypeError` of `_BaseNetwork.__lt__` (:711-713) inside `sorted()`
 (:291) and yields nothing. The left operand is a network of the addresses' version holding one of
 their integers, the right one a network of the other version holding one of the larger networks
-(smoke-tested on 3.15.2, any list length). Open: the operands' versions need a proof that
-`list.sort` keeps every comparison between the two blocks of the dict in one direction, and the
-networks may have scope ids; `CollapseMixedExact` pins the exception for unscoped objects. -/
+(smoke-tested on 3.15.2, any list length). `CollapseMixedExact` pins the exception itself for
+unscoped objects. -/
 def CollapseMixedDeferred : Prop :=
   ∀ items : List Operand, (∀ o ∈ items, OpWf o) → SplitOk items →
     (∀ o ∈ items, ipView o ≠ none → opScope o = none) →
@@ -120,10 +118,8 @@ def CollapseAll : Prop :=
 version, in any order, scope ids allowed: nothing is yielded, and the generator raises
 `TypeError('%s and %s are not of the same version')` (`sorted()` at :291 through
 `_BaseNetwork.__lt__`, :711-713) naming two networks of different versions, each holding one of the
-arguments (smoke-tested on 3.15.2, lists up to 600 networks). Open for scoped IPv6 networks: their
-order is not a strict weak order (gh-151769), so the proof that `list.sort` must compare two
-networks of different versions does not apply; `CollapseInternalExact` proves it without scope
-ids. -/
+arguments (smoke-tested on 3.15.2, lists up to 600 networks). `CollapseInternalExact` pins the
+exception itself for unscoped networks. -/
 def CollapseInternalMixed : Prop :=
   ∀ nets : List Net, (∀ n ∈ nets, OpWf (.net n)) → ∀ n1 ∈ nets, ∀ n2 ∈ nets, n1.bits ≠ n2.bits →
     ∃ a b, collapseInternal (.iter (nets.map .net) none) = ([], some (vmsg (.net a) (.net b))) ∧
@@ -132,10 +128,7 @@ def CollapseInternalMixed : Prop :=
 /-- `_collapse_addresses_internal(xs + ys)` for valid networks `xs` of one version and `ys` of the
 other, both non-empty, as `collapse_addresses` calls it: the merge loop pops `ys` first, so all
 of `ys`'s values come first in the dict and `sorted()` first compares a value of `xs`'s version, on
-the left, with one of `ys`'s (smoke-tested on 3.15.2 with up to 600 networks). Open: a proof needs
-an invariant on where the two versions stand in the array through every step of `list.sort`
-(count_run, binarysort, the merges and gallops); `CollapseInternalExact` pins the exception without
-saying which version is on the left. -/
+the left, with one of `ys`'s (smoke-tested on 3.15.2 with up to 600 networks). -/
 def CollapseInternalBlocks : Prop :=
   ∀ (xs ys : List Net) (A B : Nat), (∀ n ∈ xs ++ ys, OpWf (.net n)) → xs ≠ [] → ys ≠ [] →
     (∀ n ∈ xs, n.bits = A) → (∀ n ∈ ys, n.bits = B) → A ≠ B →

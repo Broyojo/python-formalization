@@ -1,4 +1,5 @@
 import PyLean.Ipaddress.CollapseMixed
+import PyLean.Ipaddress.SortCross
 
 /-! Proofs of the statements in `CollapseMixed`. -/
 
@@ -184,6 +185,134 @@ theorem collapseInternalExact_proven : CollapseInternalExact := by
 
 theorem collapseInternalAllExact_proven : CollapseInternalAllExact :=
   ⟨fun _ _ => rfl, collapseInternalCover_proven, collapseInternalExact_proven⟩
+
+/-! ## Two versions at every length, scope ids allowed (`SortCross`) -/
+
+theorem netLtPy_cmp : SortCross.Cmp (fun n : Net => versionOf n.bits) netLtPy := by
+  constructor
+  · intro a b h
+    exact ⟨_, netLtPy_same h⟩
+  · intro a b h
+    simp only [netLtPy, if_pos h]
+    cases versionMismatch (.net a) (.net b) <;> exact ⟨_, rfl⟩
+
+theorem stack_MG (nets : List Net) (hw : ∀ n ∈ nets, OpWf (.net n)) :
+    ∀ o ∈ (nets.map Operand.net).reverse, ∃ n, o = .net n ∧ MG nets n := by
+  intro o ho
+  rw [List.mem_reverse, List.mem_map] at ho
+  obtain ⟨n, hn, rfl⟩ := ho
+  exact ⟨n, rfl, hw n hn, n, hn, rfl, fun _ h => h⟩
+
+/-- `sorted()` of dict values that are valid networks raises the `TypeError` of a comparison of two
+of them of different versions, whenever two differ in version. -/
+theorem sort_vmsg (R : Nat → Nat → Prop) (vals : List Net) (hw : ∀ x ∈ vals, OpWf (.net x))
+    (hX : SortCross.PW R (fun n : Net => versionOf n.bits) vals) (x y : Net) (hx : x ∈ vals) (hy : y ∈ vals)
+    (hxy : x.bits ≠ y.bits) :
+    ∃ a b, a ∈ vals ∧ b ∈ vals ∧ R (versionOf b.bits) (versionOf a.bits) ∧ a.bits ≠ b.bits ∧
+      (ListSort.listSortImplF netLtPy vals false).2 = some (vmsg (.net a) (.net b)) := by
+  obtain ⟨e, he, a, b, ha, hb, hr, hab⟩ := SortCross.sortF_cross R netLtPy_cmp vals hX x y hx hy
+    (fun h => hxy (verInj (hw x hx).1 (hw y hy).1 h))
+  have hv : versionOf a.bits ≠ versionOf b.bits := netLtPy_cmp.err_cross hab
+  have hbits : a.bits ≠ b.bits := fun h => hv (by rw [h])
+  rw [netLtPy_cross (hw a ha) (hw b hb) hbits] at hab
+  cases hab
+  exact ⟨a, b, ha, hb, hr, hbits, he⟩
+
+theorem collapseInternalMixed_proven : CollapseInternalMixed := by
+  intro nets hw n1 hn1 n2 hn2 hne
+  obtain ⟨d, hd, hinv, hpres⟩ := mergeLoop_any (MG nets) (fun n h => h.1) (MG_key nets)
+    (2 * (nets.map Operand.net).length + 1) (nets.map Operand.net).reverse [] (stack_MG nets hw)
+    (by simp) (by simp)
+  obtain ⟨e1, he1, hb1⟩ := hpres n1.bits (Or.inl ⟨n1, mem_stack nets n1 hn1, rfl⟩)
+  obtain ⟨e2, he2, hb2⟩ := hpres n2.bits (Or.inl ⟨n2, mem_stack nets n2 hn2, rfl⟩)
+  have hvM : ∀ v ∈ d.map (·.2), MG nets v := by
+    intro v hv; obtain ⟨e, he, rfl⟩ := List.mem_map.mp hv; exact (hinv e he).1
+  obtain ⟨a, b, ha, hb, -, hab, hs⟩ := sort_vmsg (fun _ _ => True) (d.map (·.2)) (fun x hx => (hvM x hx).1)
+    (List.Pairwise.imp (fun _ => trivial) (List.pairwise_of_forall (R := fun _ _ => True) (fun _ _ => trivial)))
+    e1.2 e2.2 (List.mem_map_of_mem he1) (List.mem_map_of_mem he2) (by rw [hb1, hb2]; exact hne)
+  exact ⟨a, b, collapseInternal_err hd hs, hab, (hvM a ha).2, (hvM b hb).2⟩
+
+theorem collapseInternalBlocks_proven : CollapseInternalBlocks := by
+  intro xs ys A B hw hxs hys hA hB hAB
+  obtain ⟨x0, hx0⟩ := List.exists_mem_of_ne_nil xs hxs
+  obtain ⟨y0, hy0⟩ := List.exists_mem_of_ne_nil ys hys
+  have hAv : IsVersion A := by rw [← hA x0 hx0]; exact (hw x0 (List.mem_append_left _ hx0)).1
+  have hBv : IsVersion B := by rw [← hB y0 hy0]; exact (hw y0 (List.mem_append_right _ hy0)).1
+  obtain ⟨d, hd, hinv, hpres⟩ := mergeLoop_any (MG (xs ++ ys)) (fun n h => h.1) (MG_key (xs ++ ys))
+    (2 * ((xs ++ ys).map Operand.net).length + 1)
+    ((xs ++ ys).map Operand.net).reverse [] (stack_MG (xs ++ ys) hw) (by simp) (by simp; omega)
+  have hstk : ((xs ++ ys).map Operand.net).reverse =
+      (ys.map Operand.net).reverse ++ (xs.map Operand.net).reverse := by
+    simp [List.map_append, List.reverse_append]
+  obtain ⟨dB, dA, hdd, hdB, hdA⟩ := mergeLoop_blocks A B hAv hBv hAB _ (ys.map Operand.net).reverse
+    (xs.map Operand.net).reverse [] [] d (by rw [← hstk]; exact hd)
+    (by
+      intro o ho
+      rw [List.mem_reverse, List.mem_map] at ho
+      obtain ⟨n, hn, rfl⟩ := ho
+      exact ⟨n, rfl, (hw n (List.mem_append_right _ hn)).2.1, hB n hn⟩)
+    (by
+      intro o ho
+      rw [List.mem_reverse, List.mem_map] at ho
+      obtain ⟨n, hn, rfl⟩ := ho
+      exact ⟨n, rfl, (hw n (List.mem_append_left _ hn)).2.1, hA n hn⟩)
+    (by simp) (by simp) (fun _ => rfl)
+  obtain ⟨eB, heB, hbB⟩ := hpres B (Or.inl ⟨y0, mem_stack _ y0 (List.mem_append_right _ hy0), hB y0 hy0⟩)
+  obtain ⟨eA, heA, hbA⟩ := hpres A (Or.inl ⟨x0, mem_stack _ x0 (List.mem_append_left _ hx0), hA x0 hx0⟩)
+  have hvM : ∀ v ∈ d.map (·.2), MG (xs ++ ys) v := by
+    intro v hv; obtain ⟨e, he, rfl⟩ := List.mem_map.mp hv; exact (hinv e he).1
+  have hbits : ∀ v ∈ d.map (·.2), v.bits = A ∨ v.bits = B := by
+    intro v hv
+    obtain ⟨e, he, rfl⟩ := List.mem_map.mp hv
+    rw [hdd] at he
+    rcases List.mem_append.mp he with h | h
+    · exact Or.inr (hdB e h)
+    · exact Or.inl (hdA e h)
+  -- the values: those of `ys`'s version, then those of `xs`'s
+  let R : Nat → Nat → Prop := fun p q => p = versionOf A → q = versionOf A
+  have hX : SortCross.PW R (fun n : Net => versionOf n.bits) (d.map (·.2)) := by
+    rw [hdd, List.map_append]
+    refine List.pairwise_append.mpr ⟨?_, ?_, ?_⟩
+    · refine List.pairwise_of_forall_mem_list (fun a ha b _ h => ?_)
+      obtain ⟨e, he, rfl⟩ := List.mem_map.mp ha
+      exact absurd (verInj (by rw [hdB e he]; exact hBv) hAv h) (by rw [hdB e he]; exact Ne.symm hAB)
+    · refine List.pairwise_of_forall_mem_list (fun a _ b hb _ => ?_)
+      obtain ⟨e, he, rfl⟩ := List.mem_map.mp hb
+      show versionOf e.2.bits = versionOf A
+      rw [hdA e he]
+    · intro a ha b hb h
+      obtain ⟨e, he, rfl⟩ := List.mem_map.mp ha
+      exact absurd (verInj (by rw [hdB e he]; exact hBv) hAv h) (by rw [hdB e he]; exact Ne.symm hAB)
+  have mA : eA.2 ∈ d.map (·.2) := List.mem_map_of_mem heA
+  have mB : eB.2 ∈ d.map (·.2) := List.mem_map_of_mem heB
+  obtain ⟨a, b, ha, hb, hr, hab, hs⟩ := sort_vmsg R (d.map (·.2)) (fun x hx => (hvM x hx).1) hX
+    eA.2 eB.2 mA mB (by rw [hbA, hbB]; exact hAB)
+  have hbB' : b.bits = B := by
+    rcases hbits b hb with h | h
+    · exfalso
+      exact hab (by rw [h]; exact verInj (hvM a ha).1.1 hAv (hr (by show versionOf b.bits = versionOf A; rw [h])))
+    · exact h
+  have haA : a.bits = A := by
+    rcases hbits a ha with h | h
+    · exact h
+    · exact absurd (by rw [h, hbB']) hab
+  have pick : ∀ v : Net, MG (xs ++ ys) v → v.bits = A → ∃ m ∈ xs, NetSub v m := by
+    intro v hv hvX
+    obtain ⟨m, hm, hs⟩ := hv.2
+    rcases List.mem_append.mp hm with hm | hm
+    · exact ⟨m, hm, hs⟩
+    · exact absurd (by rw [← hvX, hs.1, hB m hm]) hAB
+  have pick' : ∀ v : Net, MG (xs ++ ys) v → v.bits = B → ∃ m ∈ ys, NetSub v m := by
+    intro v hv hvY
+    obtain ⟨m, hm, hs⟩ := hv.2
+    rcases List.mem_append.mp hm with hm | hm
+    · exact absurd (by rw [← hvY, hs.1, hA m hm]) (Ne.symm hAB)
+    · exact ⟨m, hm, hs⟩
+  exact ⟨a, b, collapseInternal_err hd hs, haA, hbB', pick a (hvM a ha) haA, pick' b (hvM b hb) hbB'⟩
+
+theorem collapseInternalAll_proven : CollapseInternalAll :=
+  ⟨fun _ _ => rfl, collapseInternalCover_proven, collapseInternalMixed_proven,
+    collapseInternalBlocks_proven⟩
 
 /-! ## The split loop of `collapse_addresses` -/
 
@@ -489,5 +618,73 @@ theorem collapseMixedExact_proven : CollapseMixedExact := by
 theorem collapseAllExact_proven : CollapseAllExact :=
   ⟨collapseCover_proven, collapseSplitErrors_proven, collapseIterErrors_proven,
     collapseMixedExact_proven⟩
+
+theorem collapseMixedDeferred_proven : CollapseMixedDeferred := by
+  intro items hw hsplit hsc u hu m hm huv
+  have hfold := fold_ok_items items hsplit
+  obtain ⟨iu, hiu, hiuv⟩ := List.mem_filterMap.mp hu
+  have huw : OpWf u := ipView_wf hiuv (hw iu hiu)
+  have hbv : IsVersion u.bits := ipView_ver hiuv (hw iu hiu)
+  have hIP : ∀ o ∈ items.filterMap ipView, AGood u.bits o := by
+    intro o ho
+    obtain ⟨i, hi, hio⟩ := List.mem_filterMap.mp ho
+    have how := ipView_wf hio (hw i hi)
+    have hov : IsVersion o.bits := ipView_ver hio (hw i hi)
+    refine ⟨how, ipView_AL hio, verInj hov hbv (hsplit.2.1 o ho u hu), ?_⟩
+    rw [ipView_scope hio]; exact hsc i hi (by rw [hio]; simp)
+  obtain ⟨s, hs, hsn, hsm⟩ := dedupPy_eq (AGood u.bits) (fun a b ha hb => pyEq_good u.bits hbv a b ha hb)
+    (items.filterMap ipView) [] hIP (by simp) List.nodup_nil
+  have hsg : ∀ o ∈ s, AGood u.bits o := fun o ho => by
+    have := (hsm o).mp ho; simp at this; exact hIP o (List.mem_filterMap.mpr this)
+  have hsort := sortPy_eq pyLt opLt (AGood u.bits) (fun a b ha hb => pyLt_good u.bits hbv a b ha hb) s hsg
+  have hLg : ∀ o ∈ isortB opLt s, AGood u.bits o := fun o ho => hsg o ((mem_isortB _ _ _).mp ho)
+  have hLp := isortB_pairwise opLt (AGood u.bits) (opLt_strict u.bits) s hsg hsn
+  obtain ⟨addrs, haddrs, hag, hac⟩ := addrs_ok u.bits hbv _ hLg hLp
+  have huL : u ∈ isortB opLt s := (mem_isortB _ _ _).mpr ((hsm u).mpr (Or.inr hu))
+  have hLne : (isortB opLt s).isEmpty = false := by
+    cases h : isortB opLt s with
+    | nil => rw [h] at huL; exact absurd huL List.not_mem_nil
+    | cons _ _ => rfl
+  obtain ⟨n0, hn0, -⟩ := (hac u.ip).mpr ⟨u, huL, rfl⟩
+  have haddrne : addrs ≠ [] := List.ne_nil_of_mem hn0
+  obtain ⟨im, him, himv⟩ := List.mem_filterMap.mp hm
+  have hmw : OpWf (.net m) := by
+    have := (netView_some himv).1; rw [this] at him; exact hw _ him
+  have hNw : ∀ n ∈ items.filterMap netView, OpWf (.net n) := by
+    intro n hn
+    obtain ⟨i, hi, hin⟩ := List.mem_filterMap.mp hn
+    have := (netView_some hin).1; rw [this] at hi; exact hw _ hi
+  have hNb : ∀ n ∈ items.filterMap netView, n.bits = m.bits := fun n hn =>
+    verInj (hNw n hn).1 hmw.1 (hsplit.2.2 n hn m hm)
+  have hAB : u.bits ≠ m.bits := fun e => huv (by rw [e])
+  obtain ⟨a, b, hci, ha, hb, ⟨ma, hma, hsa⟩, ⟨mb, hmb, hsb⟩⟩ :=
+    collapseInternalBlocks_proven addrs (items.filterMap netView) u.bits m.bits
+      (by
+        intro n hn
+        rcases List.mem_append.mp hn with hn | hn
+        · obtain ⟨h1, h2, h3⟩ := hag n hn
+          exact ⟨by rw [h1]; exact hbv, h2, fun _ => h3⟩
+        · exact hNw n hn)
+      haddrne (List.ne_nil_of_mem hm) (fun n hn => (hag n hn).1) hNb hAB
+  refine ⟨a, b, ?_, ha, hb, ?_, ?_⟩
+  · simp only [collapseAddresses, hfold, bind, Except.bind, hs, hsort]
+    simp only [pure, Except.pure] at haddrs ⊢
+    simp only [hLne, Bool.false_eq_true, ↓reduceIte] at haddrs ⊢
+    rw [haddrs]
+    simp only [hci]
+  · have hself : ma.covers ma.addr := ⟨Nat.le_refl _, Nat.lt_add_of_pos_right (Nat.two_pow_pos _)⟩
+    obtain ⟨o', ho', hoip⟩ := (hac ma.addr).mp ⟨ma, hma, hself⟩
+    have ho's : o' ∈ items.filterMap ipView := by
+      have := (hsm o').mp ((mem_isortB _ _ _).mp ho'); simpa using this
+    obtain ⟨i, hi, hio⟩ := List.mem_filterMap.mp ho's
+    refine ⟨ma.addr, hsa.2 _ hself, i, hi, by rw [hio]; simp, ?_⟩
+    rw [← hoip]; exact ipView_cov hio
+  · obtain ⟨i, hi, hin⟩ := List.mem_filterMap.mp hmb
+    exact ⟨i, hi, mb, hin, hsb⟩
+
+theorem collapseAll_proven : CollapseAll :=
+  ⟨collapseCover_proven, collapseSplitErrors_proven, collapseIterErrors_proven,
+    collapseMixedDeferred_proven⟩
+
 
 end PyLean.Ipaddress
