@@ -42,10 +42,14 @@ cause: |
   Lib/_pydecimal.py:3145-3147 builds `_dec_from_triple(0, '9'*(p+1), -p-1)` and :3168-3171 rounds it
   with `_fix`, whose subnormal test (:1754) sees adjusted exponent -1 < Emin.
   Modules/_decimal/libmpdec/mpdecimal.c:4297-4313 `_mpd_qexp_check_one` sets the result to 1 with
-  `MPD_Rounded|MPD_Inexact` and returns before any finalization.
+  `MPD_Rounded|MPD_Inexact`, and `_mpd_qexp` returns at :4438-4440. `mpd_qexp` (:4496) then
+  finalizes that already-rounded 1 (:4572-4575 with the default allcr, :4587-4589 otherwise):
+  `mpd_check_underflow` (:1936-1942) and `mpd_qfinalize` see adjusted exponent 0 >= Emin, so the
+  exact value's exponent (-1 < Emin) is never examined.
 possible_fix: |
   Either twin could move: _pydecimal could return 1 with Inexact and Rounded directly in its tiny
-  branches, or libmpdec could finalize the tiny case like any other inexact result.
+  branches, or libmpdec's tiny shortcut could flag Subnormal and Underflow when Emin > -1 (the exact
+  result's adjusted exponent is -1 for a negative operand).
 tested:
   python3 3.15.2 (with _decimal built from the 3.15.2 sources): REPRODUCED
   main: not run (no main interpreter on the build pod)
