@@ -22,6 +22,10 @@ import PyLean.Ipaddress.Embedded
 import PyLean.Ipaddress.Compare
 import PyLean.Ipaddress.AddrOps
 import PyLean.Ipaddress.Text
+import PyLean.Ipaddress.ParseChars
+import PyLean.Ipaddress.Reduce
+import PyLean.Ipaddress.ReprText
+import PyLean.Ipaddress.IfaceExtra
 
 /-!
 `Lib/ipaddress.py`, CPython 3.15.2. The model covers the integer core of networks and their
@@ -627,6 +631,30 @@ def entries : List Entry := [
     source := "exploded and compressed docstrings, Lib/ipaddress.py:386-394; _BaseV4._explode_shorthand_ip_string :1150-1151", status := .proven
     prop := ``ExplodedCompressedSpec, thm := some ``explodedCompressedSpec_proven
     notes := "Scoped networks and the mapped suffix are also on record as the refuted ipaddress-exploded-total and ipaddress-exploded-keeps-suffix; ipIntFromString6_chars (ParseChars) is the lemma that the re-parse of a text holding % fails. Difftest fns forms, exploded." },
+  { id := "ipaddress-reduce", pyFile := "Lib/ipaddress.py"
+    pyFns := ["_IPAddressBase.__reduce__", "_BaseAddress.__reduce__", "IPv6Address.__reduce__"]
+    statement := "For every valid network, every interface and every address of either version (scope ids as the constructors allow), __reduce__'s argument is exactly str(self) (the pinned text) for networks, interfaces and IPv6 addresses and the int _ip for an IPv4 address, and calling the class on it (any netmask cache, either strict) rebuilds the same network address, prefix length and scope id, or the same _ip, scope id and prefix length."
+    source := "pickle docs: __reduce__ returns a callable and its arguments, called to rebuild the object; Lib/ipaddress.py:549-550, :610-611, :1458, :2017-2018, :2252", status := .proven
+    prop := ``ReduceSpec, thm := some ``reduceSpec_proven
+    notes := "IPv4Interface and IPv6Interface take _IPAddressBase.__reduce__ by assignment, so they pickle by text, not by _ip as their IPv4Address base would. Difftest fn reduce." },
+  { id := "ipaddress-repr", pyFile := "Lib/ipaddress.py"
+    pyFns := ["_BaseAddress.__repr__", "_BaseNetwork.__repr__"]
+    statement := "For every address, interface and network of either version, any class name and any scope id, repr is exactly name + '(' + repr(str(self)) + ')' with str(self) the pinned text and repr of a str the unicode_repr model; without a scope id the text is plain ASCII, so repr is name('text')."
+    source := "Lib/ipaddress.py:598-599, :671-672; Objects/unicodeobject.c:12707-12795 (unicode_repr)", status := .proven
+    prop := ``ReprSpec, thm := some ``reprSpec_proven
+    notes := "Difftest fn repr (scope ids with quotes, backslashes, control and non-ASCII characters)." },
+  { id := "ipaddress-iface-ip", pyFile := "Lib/ipaddress.py"
+    pyFns := ["IPv4Interface.ip", "IPv6Interface.ip"]
+    statement := "For every interface of either version, ip is the address with the same _ip and no scope id, whose str() is the text of that _ip alone."
+    source := "Doc/library/ipaddress.rst, IPv4Interface.ip ('The address without network information'); Lib/ipaddress.py:1460-1462, :2254-2256", status := .proven
+    prop := ``IfaceIpSpec, thm := some ``ifaceIpSpec_proven
+    notes := "Dropping the scope id is python/cpython#129538 (open), so no refutation is recorded. Difftest fn iface_extra." },
+  { id := "ipaddress-iface-loopback6", pyFile := "Lib/ipaddress.py"
+    pyFns := ["IPv6Interface.is_loopback"]
+    statement := "For every 128-bit address and prefix length p <= 128, IPv6Interface.is_loopback is true exactly for ::1/128 and for an address in ::ffff:127.0.0.0/104 with p >= 104."
+    source := "Lib/ipaddress.py:2277-2279 (super().is_loopback and self.network.is_loopback), :2151-2163, :1110-1120", status := .proven
+    prop := ``IfaceLoopback6, thm := some ``ifaceLoopback6_proven
+    notes := "IPv4Interface has no such override and answers from the address alone (python/cpython#151785, open), so no refutation is recorded here. Difftest fn iface_extra." },
   { id := "ipaddress-ipv6-mapped", pyFile := "Lib/ipaddress.py"
     pyFns := ["IPv4Address.ipv6_mapped"]
     statement := "For every IPv4 address a, ipv6_mapped is ::ffff:a (_ip 0xffff * 2**32 + a, no scope id), whose ipv4_mapped is a; for every IPv4Interface it raises AddressValueError(\"Unexpected '/' in '::ffff:a/p'\")."

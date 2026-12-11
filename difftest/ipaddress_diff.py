@@ -685,7 +685,63 @@ def run_embedded(c):
     return (cls(c["ip"]) if c["kind"] == "address" else cls((c["ip"], c["prefixlen"]))).reverse_pointer
 
 
+REPR_SCOPES = ["1", "eth0", "a'b", 'a"b', "a'\"b", "a\\b", "x\ty", "\x7f", "é", " ",
+               "\U0001f600", "\x80", "­"]
+
+
+def gen_objx(rng):
+    """__reduce__, repr, and (interfaces) ip and is_loopback of an address, interface or network."""
+    bits = rng.choice([32, 128])
+    kind = rng.choice(["address", "interface", "network"])
+    fn = rng.choice(["reduce", "repr", "iface_extra"])
+    if fn == "iface_extra":
+        kind = "interface"
+    if bits == 128:
+        ip = rng.choice([edge_addr(rng, 128), 1, 0, 0xffff00000000 | rng.randrange(1 << 32),
+                         0xffff7f000000 | rng.randrange(1 << 24), 0xffff7f000001])
+    else:
+        ip = edge_addr(rng, 32)
+    p = rng.choice([edge_prefix(rng, bits), bits, 104 if bits == 128 else 8, 103, 105, 127]) % (bits + 1)
+    if kind == "network":
+        ip &= ((1 << bits) - 1) ^ ((1 << (bits - p)) - 1)
+    scope = None
+    if bits == 128 and rng.random() < 0.5:
+        scope = rng.choice(REPR_SCOPES if fn == "repr" else SCOPES)
+    return {"mod": "ipaddress", "fn": fn, "bits": bits, "kind": kind, "ip": ip, "prefixlen": p,
+            "scope": scope}
+
+
+def make_objx(c):
+    bits, kind = c["bits"], c["kind"]
+    if kind == "address":
+        return make_addr(bits, c["ip"], c["scope"])
+    if kind == "network":
+        return make_net(bits, [c["ip"], c["prefixlen"], c["scope"]])
+    return make_operand({"k": "iface", "bits": bits, "ip": c["ip"], "scope": c["scope"],
+                         "prefixlen": c["prefixlen"]})
+
+
+def run_objx(c):
+    o = make_objx(c)
+    if c["fn"] == "repr":
+        return [type(o).__name__, repr(o)]
+    if c["fn"] == "iface_extra":
+        a = o.ip
+        return [[a._ip, getattr(a, "scope_id", None)], o.is_loopback]
+    cls, args = o.__reduce__()
+    a = args[0]
+    ea = ["int", a] if isinstance(a, int) else ["str", a]
+    o2 = cls(*args)
+    if c["kind"] == "address":
+        return [ea, o2._ip, getattr(o2, "scope_id", None)]
+    if c["kind"] == "network":
+        return [ea, enc_net(o2)]
+    return [ea, o2._ip, getattr(o2, "scope_id", None), o2._prefixlen]
+
+
 def gen_case(rng):
+    if rng.random() < 0.06:
+        return gen_objx(rng)
     if rng.random() < 0.06:
         return gen_embedded(rng)
     if rng.random() < 0.08:
@@ -980,6 +1036,8 @@ def run_python(c):
             return {"ok": run_ipv6_mapped(c)}
         if fn == "forms":
             return {"ok": run_forms(c)}
+        if fn in ("reduce", "repr", "iface_extra"):
+            return {"ok": run_objx(c)}
         if fn in ("to_packed", "addr_packed", "addr_arith", "addr_cmp", "iface_cmp"):
             return {"ok": run_arith(c)}
         if fn in ("addr_flags", "net_flags"):

@@ -13,6 +13,9 @@ import PyLean.Ipaddress.Embedded
 import PyLean.Ipaddress.Compare
 import PyLean.Ipaddress.AddrOps
 import PyLean.Ipaddress.Text
+import PyLean.Ipaddress.Reduce
+import PyLean.Ipaddress.ReprText
+import PyLean.Ipaddress.IfaceExtra
 
 /-! Differential-testing handler for `ipaddress`. A network is `[addr, prefixlen, scope]`, the scope
 id of its network address a string or `null` (and may be left out on input). -/
@@ -323,6 +326,44 @@ def run (fn : String) (j : Json) : Except String Json := do
     let enc := fun (l : List Char) => toJson (String.ofList l)
     return encPy id (.ok (Json.arr #[encPy enc (explodedOf bits kind ip p sc),
       encPy enc (compressedOf bits kind ip p sc)]) : Py Json)
+  | "reduce" | "repr" | "iface_extra" =>
+    let kind ← getStr j "kind"
+    let ip ← getNat j "ip"
+    let p ← getNat j "prefixlen"
+    let sc ← getScope (j.getObjVal? "scope").toOption
+    let v := if bits = 32 then "4" else "6"
+    let cname := if kind = "address" then s!"IPv{v}Address" else if kind = "network" then s!"IPv{v}Network"
+      else s!"IPv{v}Interface"
+    let encA : AObj → Json := fun a => match a with
+      | .int x => Json.arr #[toJson "int", toJson x]
+      | .str x => Json.arr #[toJson "str", toJson (String.ofList x)]
+      | _ => Json.null
+    let encN : NArg → Json := fun a => match a with
+      | .one x => encA x
+      | _ => Json.null
+    if fn = "repr" then
+      let r : Py (List Nat) := if kind = "address" then addrReprPy cname bits ip (scopeChars sc)
+        else if kind = "network" then netReprPy cname ⟨bits, ip, p, sc⟩
+        else ifaceReprPy cname bits ip (scopeChars sc) p
+      return encPy (fun l => Json.arr #[toJson cname, toJson (String.ofList (l.map Char.ofNat))]) r
+    if fn = "iface_extra" then
+      let lb : Bool := if bits = 32 then isLoopback4 ip else ifaceIsLoopback6 ip p
+      return encPy (fun (r : Nat × Option (List Char)) => Json.arr #[Json.arr #[toJson r.1, encSc r.2], toJson lb])
+        (ifaceIp bits ip)
+    if kind = "address" then
+      return encPy id (do
+        let a ← addrReduce bits ip (scopeChars sc)
+        let r ← addrInit bits a
+        pure (Json.arr #[encA a, toJson r.1, encSc r.2]))
+    if kind = "network" then
+      return encPy id (do
+        let a ← netReduce ⟨bits, ip, p, sc⟩
+        let r ← netInit bits [] a true
+        pure (Json.arr #[encN a, encNet r]))
+    return encPy id (do
+      let a ← ifaceReduce bits ip (scopeChars sc) p
+      let r ← ifaceInit bits [] a
+      pure (Json.arr #[encN a, toJson r.1, encSc r.2.1, toJson r.2.2]))
   | "ipv6_mapped" =>
     let recv ← match ← getOperand (← j.getObjVal? "recv") with
       | .addr b x sc => pure (AddrObj.addr b x sc)
