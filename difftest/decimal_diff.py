@@ -967,9 +967,13 @@ def run_plumb(case):
 
 def gen_misc(rng):
     """float/complex/__reduce__ of a Decimal, _dec_from_triple, _WorkRep.__repr__, __getattr__."""
-    m = rng.choice(["float", "float", "complex", "reduce", "triple", "workrep", "getattr"])
+    m = rng.choice(["float", "float", "complex", "reduce", "triple", "workrep", "getattr", "isint",
+                    "iseven", "iseven"])
     c = {"mod": "decimal", "fn": "misc", "m": m}
-    if m in ("float", "complex", "reduce"):
+    if m in ("isint", "iseven") and rng.random() < 0.5:
+        co = rng.choice(["0", "1", "5", "10", "120", "125", "1000", "7" * rng.randint(1, 30)])
+        c["a"] = ["F", rng.random() < 0.5, co + "0" * rng.randint(0, 5), rng.randint(-12, 3)]
+    elif m in ("float", "complex", "reduce", "isint", "iseven"):
         c["a"] = gen_dec(rng, huge=True, wide=rng.random() < 0.2, special=0.2)
     elif m == "triple":
         c["sign"] = rng.random() < 0.5
@@ -994,8 +998,12 @@ def gen_misc(rng):
 
 def run_misc(case):
     m = case["m"]
-    if m in ("float", "complex", "reduce"):
+    if m in ("float", "complex", "reduce", "isint", "iseven"):
         d = build(P, case["a"])
+        if m == "isint":
+            return d._isinteger()
+        if m == "iseven":
+            return d._iseven()
         if m == "float":
             return fbits(float(d))
         if m == "complex":

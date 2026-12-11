@@ -1,6 +1,7 @@
 import PyLean.DiffCore
 import PyLean.Decimal.Plumbing
 import PyLean.Decimal.DecMisc
+import PyLean.Decimal.IsInt
 
 /-!
 Difftest driver for the context plumbing by identity (`Plumbing.lean`): a program of
@@ -231,6 +232,8 @@ def f64J (x : F64) : Json := toJson (toString x.bits)
 def runMisc (fn : String) (j : Json) (d : Dec) : Except String Json := do
   match fn with
   | "float" => return encPy f64J (decFloat d)
+  | "isint" => return okJ (toJson (isIntegerD d))
+  | "iseven" => return encPy (fun (b : Bool) => toJson b) (isEvenD d)
   | "complex" => return encPy (fun (p : F64 × F64) => Json.arr #[f64J p.1, f64J p.2]) (decComplex d)
   | "reduce" => return encPy (fun (s : List Char) => toJson (String.ofList s)) (decReduce d)
   | "triple" =>

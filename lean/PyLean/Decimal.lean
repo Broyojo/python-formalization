@@ -26,6 +26,7 @@ import PyLean.Decimal.NextExact
 import PyLean.Decimal.EngExact
 import PyLean.Decimal.MiscExact
 import PyLean.Decimal.RatioExact
+import PyLean.Decimal.IsInt
 import PyLean.Decimal.DecMisc
 import PyLean.Decimal.PlumbingExact
 
@@ -890,6 +891,18 @@ def entries : List Entry := [
     source := "Lib/_pydecimal.py:1662-1670, :1698-1699; float() on 'nan', '-nan', 'Infinity', '-Infinity' (Binary64.FromStringInfNan)"
     status := .proven, prop := ``DecFloatExact, thm := some ``decFloatExact_proven
     notes := "The finite case is the Binary64 model of PyFloat_FromString on the exact digits; that it rounds correctly is Binary64's business. Checked on 3.15.2 in both twins: float(Decimal('-NaN')) has the sign bit set, float(Decimal('-Infinity')) == -inf, complex(Decimal('-0')) == (-0+0j), and _pydecimal's float(Decimal((0, (1,), 10**5000))) raises the int/str-limit ValueError." },
+  { id := "decimal-isinteger-exact", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["Decimal._isinteger"]
+    statement := "d._isinteger(): False for NaNs and infinities; for a finite d, True exactly when the exponent is >= 0 or every one of the -exp lowest coefficient digits is 0 (Decimal('1.00'), '120E-1', '0E-5' are; '1.10', '125E-1', '5E-3' are not)."
+    source := "_isinteger docstring ('Returns whether self is an integer', Lib/_pydecimal.py:2956-2963)"
+    status := .proven, prop := ``IsIntegerExact, thm := some ``isIntegerExact_proven
+    notes := "Mirrors the slice self._int[self._exp:] on the digit string, including a coefficient shorter than -exp (the whole string). Checked on 3.15.2 on the examples listed." },
+  { id := "decimal-iseven-exact", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["Decimal._iseven"]
+    statement := "d._iseven(): NaNs and infinities raise TypeError(\"'>' not supported between instances of 'str' and 'int'\"); a zero or a positive exponent gives True; otherwise with k = -exp, (co // 10**k) % 2 == 0 when co has more than k digits, and IndexError('string index out of range') when it has at most k (Decimal('5E-3'))."
+    source := "Lib/_pydecimal.py:2965-2969 (docstring: 'Assumes self is an integer'; the non-integer and special outcomes are what the body does)"
+    status := .proven, prop := ``IsEvenExact, thm := some ``isEvenExact_proven
+    notes := "Checked on 3.15.2: Decimal('1.10')._iseven() is False (digit '1'), Decimal('125E-1')._iseven() True, Decimal('5E-3') and Decimal('1E-1') raise IndexError, NaN/Inf/-sNaN raise the TypeError." },
   { id := "decimal-ieee-context-exact", pyFile := "Lib/_pydecimal.py"
     pyFns := ["IEEEContext"]
     statement := "For every DefaultContext and every int bits: IEEEContext(bits) raises ValueError('argument must be a multiple of 32, with a maximum of 512') when bits <= 0, bits > 512 or bits % 32 != 0; otherwise it is Context() (its exceptions included) with prec = 9*(bits//32) - 2, Emax = 3*2**(bits//16 + 3), Emin = 1 - Emax, ROUND_HALF_EVEN, clamp = 1 and every trap off; so 32, 64 and 128 bits give the IEEE 754 decimal32/64/128 parameters (7, 96), (16, 384), (34, 6144)."
