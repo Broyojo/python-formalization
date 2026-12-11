@@ -153,8 +153,14 @@ def run_python(c):
     real_warn = warnings.warn
 
     def warn(message, category, stacklevel=1):
-        LOG.append(["warn", category.__name__])
-        step("codeWarn" if str(message).startswith("_pyio.open_code()") else "warn")
+        # every argument is logged: the exact message, the category and the stacklevel
+        LOG.append(["warn", message, category.__name__, stacklevel])
+        if message == "_pyio.open_code() may not be using hooks":
+            step("codeWarn")
+        elif category is EncodingWarning:
+            step("encWarn")
+        else:
+            step("warn")
 
     _pyio.FileIO = FakeRaw
     for n in ("BufferedRandom", "BufferedWriter", "BufferedReader"):
@@ -229,7 +235,7 @@ def gen_case(rng):
            "blksize": rng.choice([0, -1, 1, 4096, 131072, 200000, 8388608, 9000000, 2**40]),
            "bufInit": maybe_raise(rng, 0.15), "textInit": maybe_raise(rng, 0.15),
            "setMode": maybe_raise(rng, 0.1), "close": maybe_raise(rng, 0.3),
-           "codeWarn": maybe_raise(rng, 0.2)}
+           "codeWarn": maybe_raise(rng, 0.2), "encWarn": maybe_raise(rng, 0.2)}
     nl = rng.choice([None] * 6 + ["\n", "", "\r\n"])
     fn = "opencode_py" if rng.random() < 0.15 else "open_py"
     return {"mod": "pyio", "fn": fn,

@@ -66,8 +66,10 @@ structure OpenEnv where
   /-- `sys.flags.utf8_mode`, `sys.flags.warn_default_encoding`. -/
   utf8 : Bool
   warnFlag : Bool
-  /-- What `warnings.warn(...)` does: return, or raise (warnings as errors). -/
-  warn : Py Unit
+  /-- What `warnings.warn(message, category, stacklevel)` does for those arguments:
+  return, or raise (a filter set to `error`, which may match on the message, the category
+  or the module of the frame `stacklevel` blames). -/
+  warn : String → String → Int → Py Unit
   /-- `FileIO(file, rawmode, closefd, opener=opener)`. -/
   rawInit : Py Unit
   /-- `raw._isatty_open_only()`, truthiness of its answer. -/
@@ -82,12 +84,20 @@ structure OpenEnv where
   setMode : Py Unit
   /-- `result.close()` in the `except:` clause. -/
   close : Py Unit
-  deriving Repr, DecidableEq, Inhabited
+  deriving Inhabited
+
+/-- The message of the warning of :228-232 (the two literals joined). -/
+def binLBMsg : String :=
+  "line buffering (buffering=1) isn't supported in binary mode, the default buffer size will be used"
+
+/-- The message of the warning of :287-289. -/
+def openCodeMsg : String := "_pyio.open_code() may not be using hooks"
 
 /-- A call `open` made, in order. -/
 inductive OEv where
   | fspath
-  | warn (cat : String)
+  /-- `warnings.warn(msg, cat, stacklevel)`, with its three arguments. -/
+  | warn (msg cat : String) (stacklevel : Int)
   | fileio (file : FileArg) (rawmode : String) (closefd opener : String)
   | isatty
   | buffer (cls : String) (size : Int)
@@ -101,12 +111,12 @@ inductive OEv where
 /-- A call of the argument checks: `__fspath__()` or `warnings.warn`. -/
 inductive VEv where
   | fspath
-  | warn
+  | warn (msg cat : String) (stacklevel : Int)
   deriving Repr, DecidableEq, Inhabited
 
 def VEv.toO : VEv → OEv
   | .fspath => .fspath
-  | .warn => .warn "RuntimeWarning"
+  | .warn m c s => .warn m c s
 
 /-- A call of the `try:` body, after `FileIO` returned. -/
 inductive BEv where
@@ -114,7 +124,7 @@ inductive BEv where
   | buffer (cls : String) (size : Int)
   | text (encoding : String) (errors : OStr) (newline : Option String) (lineBuffering : Bool)
   | setMode
-  | warn
+  | warn (msg cat : String) (stacklevel : Int)
   deriving Repr, DecidableEq, Inhabited
 
 def BEv.toO : BEv → OEv
@@ -122,7 +132,7 @@ def BEv.toO : BEv → OEv
   | .buffer c n => .buffer c n
   | .text e er n l => .text e er n l
   | .setMode => .setMode
-  | .warn => .warn "EncodingWarning"
+  | .warn m c s => .warn m c s
 
 /-- What `open` returns: the raw `FileIO`, or the object of that class. -/
 inductive OResult where
@@ -211,9 +221,12 @@ def openValidate (env : OpenEnv) (a : OpenArgs) :
     (log, .error (.valueError "binary mode doesn't take an errors argument")) else
   if binary && a.newline.isSome then
     (log, .error (.valueError "binary mode doesn't take a newline argument")) else
-  -- :228-232 the warning, whose exception propagates when warnings are errors
+  -- :228-232 `warnings.warn("line buffering ...", RuntimeWarning, 2)`, whose exception
+  -- propagates when warnings are errors
   let (log, w) : List VEv × Py Unit :=
-    if binary && buffering == 1 then (log ++ [VEv.warn], env.warn) else (log, .ok ())
+    if binary && buffering == 1 then
+      (log ++ [VEv.warn binLBMsg "RuntimeWarning" 2], env.warn binLBMsg "RuntimeWarning" 2)
+    else (log, .ok ())
   match w with
   | .error e => (log, .error e)
   | .ok () =>
@@ -259,12 +272,13 @@ def openBody (env : OpenEnv) (a : OpenArgs) (mode : String) (buffering : Int)
   | .ok () =>
   -- :262-264 `result = buffer`
   if binary then (log, cls, .ok (.buffered cls buffering)) else
-  -- :265 `encoding = text_encoding(encoding)`
+  -- :265 `encoding = text_encoding(encoding)`: the default `stacklevel=2` (:41), so its
+  -- warning (:60-63) passes `stacklevel + 1 = 3`
   let encAtom : Atom := match a.encoding with
     | .str s => .str (s.toList.map Char.toNat)
     | _ => .none
-  let (encR, ws) := textEncoding encAtom 2 env.utf8 env.warnFlag (fun _ _ _ => env.warn)
-  let log := log ++ ws.map (fun _ => BEv.warn)
+  let (encR, ws) := textEncoding encAtom 2 env.utf8 env.warnFlag env.warn
+  let log := log ++ ws.map (fun w => BEv.warn w.1 w.2.1 w.2.2)
   match encR with
   | .error e => (log, cls, .error e)
   | .ok enc =>
@@ -318,12 +332,12 @@ def codeOpenArgs (path : FileArg) : OpenArgs where
   opener := "None"
 
 /-- `_open_code_with_warning(path)`, _pyio.py:276-290: `warnings.warn("_pyio.open_code()
-may not be using hooks", RuntimeWarning, 2)` (`warn` is what that call does), then
-`open(path, "rb")` with every other argument at its default (:75-76). -/
-def openCode (env : OpenEnv) (warn : Py Unit) (path : FileArg) : List OEv × Py OResult :=
+may not be using hooks", RuntimeWarning, 2)`, then `open(path, "rb")` with every other
+argument at its default (:75-76). -/
+def openCode (env : OpenEnv) (path : FileArg) : List OEv × Py OResult :=
   -- :287-289
-  let log : List OEv := [.warn "RuntimeWarning"]
-  match warn with
+  let log : List OEv := [.warn openCodeMsg "RuntimeWarning" 2]
+  match env.warn openCodeMsg "RuntimeWarning" 2 with
   | .error e => (log, .error e)
   | .ok () =>
   -- :290 `return open(path, "rb")`

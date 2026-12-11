@@ -62,7 +62,7 @@ def encNl : Option String → Json
 
 def encOEv : OEv → Json
   | .fspath => Json.arr #[toJson "fspath"]
-  | .warn c => Json.arr #[toJson "warn", toJson c]
+  | .warn m c sl => Json.arr #[toJson "warn", toJson m, toJson c, toJson sl]
   | .fileio f m cf op => Json.arr #[toJson "fileio", encFile f, toJson m, toJson cf, toJson op]
   | .isatty => Json.arr #[toJson "isatty"]
   | .buffer c n => Json.arr #[toJson "buffer", toJson c, toJson n]
@@ -96,14 +96,19 @@ def runOpen (fn : String) (j : Json) : Option (Except String Json) :=
       | _ => do
         let r ← getStep ej "isatty"
         pure (r.map (fun _ => false))
+    -- what `warnings.warn` does depends on its arguments: the harness scripts one outcome
+    -- for `_open_code_with_warning`'s message, one for an `EncodingWarning`, one otherwise
+    let cw ← getStep ej "codeWarn"
+    let ew ← getStep ej "encWarn"
+    let w ← getStep ej "warn"
     let env : OpenEnv := {
       utf8 := ← (← field ej "utf8").getBool?, warnFlag := ← (← field ej "warnFlag").getBool?,
-      warn := ← getStep ej "warn", rawInit := ← getStep ej "rawInit", isatty,
+      warn := fun m c _ => if m == openCodeMsg then cw else if c == "EncodingWarning" then ew else w,
+      rawInit := ← getStep ej "rawInit", isatty,
       blksize := ← getInt ej "blksize", bufInit := ← getStep ej "bufInit",
       textInit := ← getStep ej "textInit", setMode := ← getStep ej "setMode",
       close := ← getStep ej "close" }
-    let cw ← getStep ej "codeWarn"
-    let (log, r) := if fn == "opencode_py" then openCode env cw a.file
+    let (log, r) := if fn == "opencode_py" then openCode env a.file
       else pyOpen env a
     return Json.mkObj [("ok", Json.mkObj [("r", encPy encOResult r),
       ("log", Json.arr (log.map encOEv).toArray)])]

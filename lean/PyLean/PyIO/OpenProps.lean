@@ -25,12 +25,12 @@ theorem newestMade_append (env : OpenEnv) (l1 l2 : List OEv) (m : String) :
   | nil => rfl
   | cons x t ih => cases x <;> simp [newestMade, ih]
 
-@[simp] theorem newestMade_warns (env : OpenEnv) {α : Type} (ws : List α) (m : String) :
-    newestMade env ((ws.map (fun _ => BEv.warn)).map BEv.toO) m = m := by
+@[simp] theorem newestMade_warns (env : OpenEnv) (ws : List (String × String × Int)) (m : String) :
+    newestMade env ((ws.map (fun w => BEv.warn w.1 w.2.1 w.2.2)).map BEv.toO) m = m := by
   induction ws <;> simp_all [newestMade, BEv.toO]
 
-@[simp] theorem newestMade_warns' (env : OpenEnv) {α : Type} (ws : List α) (m : String) :
-    newestMade env (ws.map (BEv.toO ∘ fun _ => BEv.warn)) m = m := by
+@[simp] theorem newestMade_warns' (env : OpenEnv) (ws : List (String × String × Int)) (m : String) :
+    newestMade env (ws.map (BEv.toO ∘ fun w => BEv.warn w.1 w.2.1 w.2.2)) m = m := by
   induction ws <;> simp_all [newestMade, BEv.toO]
 
 theorem openBody_made (env : OpenEnv) (a : OpenArgs) (mode : String) (buf : Int)
@@ -62,12 +62,12 @@ def OpenCleanupSpec : Prop := ∀ (env : OpenEnv) (a : OpenArgs) (log : List OEv
         (openBody env a (a.mode.getD "") (a.buffering.getD 0) b c w ap u rd).2.2 = .error e))
 
 theorem newestMade_prefix (env : OpenEnv) (l : List OEv) (m : String)
-    (h : ∀ ev ∈ l, ev = .fspath ∨ ev = .warn "RuntimeWarning") : newestMade env l m = m := by
+    (h : ∀ ev ∈ l, ev = .fspath ∨ ∃ msg cat s, ev = .warn msg cat s) : newestMade env l m = m := by
   induction l with
   | nil => rfl
   | cons x t ih =>
     have hx := h x (by simp)
-    rcases hx with rfl | rfl <;> simp [newestMade] <;> exact ih (fun ev hm => h ev (by simp [hm]))
+    rcases hx with rfl | ⟨_, _, _, rfl⟩ <;> simp [newestMade] <;> exact ih (fun ev hm => h ev (by simp [hm]))
 
 theorem vlog_safe (l : List VEv) : (∀ m, OEv.close m ∉ l.map VEv.toO) ∧
     (∀ f rm cf op, OEv.fileio f rm cf op ∉ l.map VEv.toO) ∧ newestMade env (l.map VEv.toO) "" = "" := by

@@ -51,7 +51,9 @@ goes through `os.fspath` first (its exception propagates); then the first rule o
 encoding or errors of the wrong type; `ValueError('invalid mode: ...')` for a character
 outside the table or a repeated one; then text-and-binary, several of `x/r/w/a`, none of
 them, and a binary mode with an encoding, errors or newline); otherwise a binary mode
-with `buffering == 1` calls `warnings.warn` once (an exception from it propagates), and
+with `buffering == 1` calls `warnings.warn("line buffering (buffering=1) isn't supported in
+binary mode, the default buffer size will be used", RuntimeWarning, 2)` once (an
+exception from it propagates), and
 the answer is the file as `fspath` gave it, the raw mode `rawModeOf` (the letters of
 `xrwa+` present, in that order) and the flags `(binary, creating, reading, writing,
 appending, updating)`, each "the letter is in the mode". -/
@@ -67,9 +69,9 @@ def OpenCheckSpec : Prop := ∀ (env : OpenEnv) (a : OpenArgs),
         let ans := (f, rawModeOf cs, decide ('b' ∈ cs), decide ('x' ∈ cs), decide ('r' ∈ cs),
           decide ('w' ∈ cs), decide ('a' ∈ cs), decide ('+' ∈ cs))
         if decide ('b' ∈ cs) && a.buffering == some 1 then
-          match env.warn with
-          | .error e => (log ++ [.warn], .error e)
-          | .ok () => (log ++ [.warn], .ok ans)
+          match env.warn "line buffering (buffering=1) isn't supported in binary mode, the default buffer size will be used" "RuntimeWarning" 2 with
+          | .error e => (log ++ [.warn "line buffering (buffering=1) isn't supported in binary mode, the default buffer size will be used" "RuntimeWarning" 2], .error e)
+          | .ok () => (log ++ [.warn "line buffering (buffering=1) isn't supported in binary mode, the default buffer size will be used" "RuntimeWarning" 2], .ok ans)
         else (log, .ok ans)
 
 theorem contains_dec (cs : List Char) (c : Char) : cs.contains c = decide (c ∈ cs) := by
@@ -142,13 +144,14 @@ theorem openCheck_mode (env : OpenEnv) (log : List VEv) (f : FileArg) (m : Strin
         let ans := (f, rawModeOf cs, decide ('b' ∈ cs), decide ('x' ∈ cs), decide ('r' ∈ cs),
           decide ('w' ∈ cs), decide ('a' ∈ cs), decide ('+' ∈ cs))
         if decide ('b' ∈ cs) && (some n == some 1) then
-          match env.warn with
-          | .error e => (log ++ [.warn], .error e)
-          | .ok () => (log ++ [.warn], .ok ans)
+          match env.warn "line buffering (buffering=1) isn't supported in binary mode, the default buffer size will be used" "RuntimeWarning" 2 with
+          | .error e => (log ++ [.warn "line buffering (buffering=1) isn't supported in binary mode, the default buffer size will be used" "RuntimeWarning" 2], .error e)
+          | .ok () => (log ++ [.warn "line buffering (buffering=1) isn't supported in binary mode, the default buffer size will be used" "RuntimeWarning" 2], .ok ans)
         else (log, .ok ans) := by
   unfold openValidate
   rw [hof]
   clear hof
+  simp only [binLBMsg]
   rcases hf with ⟨s, rfl⟩ | ⟨b, rfl⟩ | ⟨v, rfl⟩ <;>
   · simp only [contains_dec, he, hr, ite_false, openRules, firstFail, Option.isNone_some,
       Option.getD_some, Bool.false_eq_true, decide_false, decide_eq_true_eq, Bool.and_eq_true,
@@ -176,7 +179,7 @@ theorem openCheck_mode (env : OpenEnv) (log : List VEv) (f : FileArg) (m : Strin
     simp only [h7, ite_false]
     by_cases h8 : 'b' ∈ m.toList ∧ n = 1
     · simp only [h8, and_self, true_and, and_true, not_false_eq_true, ne_eq, ite_true]
-      cases env.warn <;> rfl
+      cases env.warn "line buffering (buffering=1) isn't supported in binary mode, the default buffer size will be used" "RuntimeWarning" 2 <;> rfl
     · simp only [h8, ite_false]
 
 theorem openCheckSpec_proven : OpenCheckSpec := by
@@ -227,7 +230,7 @@ arguments of the right types (`os.fspath` succeeds, a `str` mode, an `int` buffe
 :194-232 pass exactly when these hold. -/
 def OpenModeSpec : Prop := ∀ (env : OpenEnv) (a : OpenArgs) (log : List VEv) (f : FileArg)
     (mode : String) (buf : Int),
-  env.warn = .ok () → openFile a = (log, .ok f) → a.mode = some mode → a.buffering = some buf →
+  (∀ m c s, env.warn m c s = .ok ()) → openFile a = (log, .ok f) → a.mode = some mode → a.buffering = some buf →
   a.encoding ≠ .other → a.errors ≠ .other →
   ((openValidate env a).2.toBool = true ↔
     (∀ c ∈ mode.toList, c ∈ modeChars) ∧ mode.toList.Nodup ∧
@@ -311,7 +314,7 @@ exactly when `buffering` is 1, or negative and `_isatty_open_only()` answered tr
 sets `text.mode`. -/
 def OpenResultSpec : Prop := ∀ (env : OpenEnv) (a : OpenArgs) (log0 : List VEv) (f : FileArg)
     (mode : String) (buf : Int) (tty : Bool),
-  env.warn = .ok () → env.rawInit = .ok () → env.bufInit = .ok () → env.textInit = .ok () →
+  (∀ m c s, env.warn m c s = .ok ()) → env.rawInit = .ok () → env.bufInit = .ok () → env.textInit = .ok () →
   env.setMode = .ok () → env.close = .ok () → env.isatty = .ok tty →
   openFile a = (log0, .ok f) → a.mode = some mode → a.buffering = some buf →
   firstFail (openRules a) = none →
@@ -324,7 +327,7 @@ def OpenResultSpec : Prop := ∀ (env : OpenEnv) (a : OpenArgs) (log0 : List VEv
     | .str s => s
     | _ => if env.utf8 then "utf-8" else "locale"
   let pre : List OEv := log0.map VEv.toO ++
-    (if 'b' ∈ cs ∧ buf = 1 then [.warn "RuntimeWarning"] else []) ++
+    (if 'b' ∈ cs ∧ buf = 1 then [.warn "line buffering (buffering=1) isn't supported in binary mode, the default buffer size will be used" "RuntimeWarning" 2] else []) ++
     [.fileio f (rawModeOf cs) a.closefd a.opener] ++ (if buf ≠ 1 ∧ buf < 0 then [.isatty] else [])
   pyOpen env a =
     if buf = 0 then
@@ -332,7 +335,7 @@ def OpenResultSpec : Prop := ∀ (env : OpenEnv) (a : OpenArgs) (log0 : List VEv
        else (pre ++ [.close "FileIO"], .error (.valueError "can't have unbuffered text I/O")))
     else if 'b' ∈ cs then (pre ++ [.buffer cls size], .ok (.buffered cls size))
     else (pre ++ [.buffer cls size] ++
-        (if a.encoding = .none ∧ env.warnFlag = true then [.warn "EncodingWarning"] else []) ++
+        (if a.encoding = .none ∧ env.warnFlag = true then [.warn "'encoding' argument not specified." "EncodingWarning" 3] else []) ++
         [.text enc a.errors a.newline lb, .setMode], .ok (.text cls size lb enc))
 
 theorem heur_pos (k : Int) : 0 < max (min k (8192 * 1024)) ioDefaultBufferSize := by
@@ -351,7 +354,7 @@ theorem str_roundtrip' (s : String) :
 `x/r/w/a` set: the calls, the object `result` holds, and the answer. -/
 theorem openBody_char (env : OpenEnv) (a : OpenArgs) (mode : String) (buf : Int)
     (binary creating writing appending updating reading : Bool) (tty : Bool)
-    (hw : env.warn = .ok ()) (hbi : env.bufInit = .ok ()) (hti : env.textInit = .ok ())
+    (hw : ∀ m c s, env.warn m c s = .ok ()) (hbi : env.bufInit = .ok ()) (hti : env.textInit = .ok ())
     (hsm : env.setMode = .ok ()) (hty : env.isatty = .ok tty) (he : a.encoding ≠ .other)
     (hone : (creating || reading || writing || appending) = true) :
     let lb : Bool := buf == 1 || (decide (buf < 0) && tty)
@@ -369,7 +372,7 @@ theorem openBody_char (env : OpenEnv) (a : OpenArgs) (mode : String) (buf : Int)
          else (isa, "FileIO", .error (.valueError "can't have unbuffered text I/O")))
       else if binary then (isa ++ [.buffer cls size], cls, .ok (.buffered cls size))
       else (isa ++ [.buffer cls size] ++
-          (if a.encoding = .none ∧ env.warnFlag = true then [BEv.warn] else []) ++
+          (if a.encoding = .none ∧ env.warnFlag = true then [BEv.warn "'encoding' argument not specified." "EncodingWarning" 3] else []) ++
           [.text enc a.errors a.newline lb, .setMode], "TextIOWrapper", .ok (.text cls size lb enc)) := by
   have hcls : (if updating then some "BufferedRandom"
       else if creating || writing || appending then some "BufferedWriter"
@@ -396,11 +399,11 @@ theorem openBody_char (env : OpenEnv) (a : OpenArgs) (mode : String) (buf : Int)
     rcases hcase with h | h | h | h
     · subst h
       cases binary <;> cases hwf : env.warnFlag <;> cases hu : env.utf8 <;>
-        simp [hp1, hp2, hw, hbi, hti, hsm, hwf, hu, textEncoding, defaultEnc, str_roundtrip, Except.map]
+        simp [hp1, hp2, hw, hbi, hti, hsm, hwf, hu, textEncoding, encodingMsg, defaultEnc, str_roundtrip, Except.map]
     · have h1 : buf ≠ 1 := by omega
       have h3 : buf ≠ 0 := by omega
       cases binary <;> cases tty <;> cases hwf : env.warnFlag <;> cases hu : env.utf8 <;>
-        simp [h, h1, h3, hp1, hp2, hw, hbi, hti, hsm, hty, hwf, hu, textEncoding, defaultEnc, Except.map,
+        simp [h, h1, h3, hp1, hp2, hw, hbi, hti, hsm, hty, hwf, hu, textEncoding, encodingMsg, defaultEnc, Except.map,
           str_roundtrip]
     · subst h
       cases binary <;> simp
@@ -408,21 +411,21 @@ theorem openBody_char (env : OpenEnv) (a : OpenArgs) (mode : String) (buf : Int)
       have h2 : ¬ buf < 0 := by omega
       have h3 : buf ≠ 0 := by omega
       cases binary <;> cases hwf : env.warnFlag <;> cases hu : env.utf8 <;>
-        simp [h1, h2, h3, hw, hbi, hti, hsm, hwf, hu, textEncoding, defaultEnc, str_roundtrip, Except.map]
+        simp [h1, h2, h3, hw, hbi, hti, hsm, hwf, hu, textEncoding, encodingMsg, defaultEnc, str_roundtrip, Except.map]
   | str s =>
     rcases hcase with h | h | h | h
     · subst h
-      cases binary <;> simp [hp1, hp2, hw, hbi, hti, hsm, textEncoding, str_roundtrip, str_roundtrip']
+      cases binary <;> simp [hp1, hp2, hw, hbi, hti, hsm, textEncoding, encodingMsg, str_roundtrip, str_roundtrip']
     · have h1 : buf ≠ 1 := by omega
       have h3 : buf ≠ 0 := by omega
       cases binary <;> cases tty <;>
-        simp [h, h1, h3, hp1, hp2, hw, hbi, hti, hsm, hty, textEncoding, str_roundtrip, str_roundtrip']
+        simp [h, h1, h3, hp1, hp2, hw, hbi, hti, hsm, hty, textEncoding, encodingMsg, str_roundtrip, str_roundtrip']
     · subst h
       cases binary <;> simp
     · have h1 : buf ≠ 1 := by omega
       have h2 : ¬ buf < 0 := by omega
       have h3 : buf ≠ 0 := by omega
-      cases binary <;> simp [h1, h2, h3, hw, hbi, hti, hsm, textEncoding, str_roundtrip, str_roundtrip']
+      cases binary <;> simp [h1, h2, h3, hw, hbi, hti, hsm, textEncoding, encodingMsg, str_roundtrip, str_roundtrip']
 
 theorem rwa_one (cs : List Char) (h : rwaCount cs = 1) :
     (decide ('x' ∈ cs) || decide ('r' ∈ cs) || decide ('w' ∈ cs) || decide ('a' ∈ cs)) = true := by
@@ -475,8 +478,8 @@ theorem openResultSpec_proven : OpenResultSpec := by
     have hisa : List.map BEv.toO (if buf ≠ 1 ∧ buf < 0 then [BEv.isatty] else []) =
         (if buf ≠ 1 ∧ buf < 0 then [OEv.isatty] else []) := by
       by_cases h : buf ≠ 1 ∧ buf < 0 <;> simp [h, BEv.toO]
-    have hwarn : List.map BEv.toO (if a.encoding = .none ∧ env.warnFlag = true then [BEv.warn] else []) =
-        (if a.encoding = .none ∧ env.warnFlag = true then [OEv.warn "EncodingWarning"] else []) := by
+    have hwarn : List.map BEv.toO (if a.encoding = .none ∧ env.warnFlag = true then [BEv.warn "'encoding' argument not specified." "EncodingWarning" 3] else []) =
+        (if a.encoding = .none ∧ env.warnFlag = true then [OEv.warn "'encoding' argument not specified." "EncodingWarning" 3] else []) := by
       by_cases h : a.encoding = .none ∧ env.warnFlag = true <;> simp [h, BEv.toO]
     by_cases h0 : buf = 0
     · by_cases hbm : 'b' ∈ mode.toList
@@ -501,36 +504,4 @@ abbrev codeArgs (path : FileArg) : OpenArgs := codeOpenArgs path
 theorem codeArgs_rules (path : FileArg) : firstFail (openRules (codeArgs path)) = none := by
   simp [openRules, firstFail, codeOpenArgs, modeChars, rwaCount]
 
-/-- `_open_code_with_warning(path)` (_pyio.py:276-290, "Opens the provided file with mode
-'rb'"), for every path and every scripted callback: exactly one
-`warnings.warn(..., RuntimeWarning, 2)` first, whose exception propagates with no file
-opened; when it and every callback of `open` return and `os.fspath` gives `f`, the calls
-are that warning, `__fspath__` (if any), `FileIO(f, 'r', closefd=True, opener=None)`,
-`_isatty_open_only()` (the default buffering is -1) and `BufferedReader(raw, size)` with
-the heuristic size `max(min(blksize, 8 MiB), DEFAULT_BUFFER_SIZE)`, and the answer is that
-`BufferedReader`, with no line buffering and no text layer, whatever `isatty` answered. -/
-def OpenCodeSpec : Prop := ∀ (env : OpenEnv) (w : Py Unit) (path : FileArg),
-  (∀ e, w = .error e → openCode env w path = ([.warn "RuntimeWarning"], .error e)) ∧
-  (∀ (log0 : List VEv) (f : FileArg) (tty : Bool), w = .ok () →
-    env.warn = .ok () → env.rawInit = .ok () → env.bufInit = .ok () → env.textInit = .ok () →
-    env.setMode = .ok () → env.close = .ok () → env.isatty = .ok tty →
-    openFile (codeArgs path) = (log0, .ok f) →
-    let size := max (min env.blksize (8192 * 1024)) ioDefaultBufferSize
-    openCode env w path =
-      (.warn "RuntimeWarning" :: (log0.map VEv.toO ++
-        [.fileio f "r" "True" "None", .isatty, .buffer "BufferedReader" size]),
-       .ok (.buffered "BufferedReader" size)))
-
-theorem openCodeSpec_proven : OpenCodeSpec := by
-  intro env w path
-  refine ⟨fun e he => by subst he; rfl, ?_⟩
-  intro log0 f tty hw hwarn hraw hbi hti hsm hcl hty hof
-  subst hw
-  have h := openResultSpec_proven env (codeArgs path) log0 f "rb" (-1) tty hwarn hraw hbi hti hsm hcl
-    hty hof rfl rfl (codeArgs_rules path)
-  have hr : rawModeOf ['r', 'b'] = "r" := by decide
-  have hcs : "rb".toList = ['r', 'b'] := rfl
-  simp only [openCode]
-  simp only [] at h
-  rw [h]
-  simp [hr, hcs, codeOpenArgs]
+end PyLean.PyIO

@@ -49,7 +49,9 @@ def openStages (env : OpenEnv) (a : OpenArgs) (binary creating writing appending
   (if buf = 0 then [] else
     (.buffer cls (openSize env buf), env.bufInit, "FileIO") ::
     (if binary then [] else
-      (if a.encoding = .none ∧ env.warnFlag = true then [(.warn "EncodingWarning", env.warn, cls)]
+      (if a.encoding = .none ∧ env.warnFlag = true then
+        [(.warn "'encoding' argument not specified." "EncodingWarning" 3,
+          env.warn "'encoding' argument not specified." "EncodingWarning" 3, cls)]
        else []) ++
       [(.text (openEnc env a) a.errors a.newline (openLB env buf), env.textInit, cls),
        (.setMode, env.setMode, "TextIOWrapper")]))
@@ -82,13 +84,17 @@ end, for every argument and every scripted callback:
 * `os.fspath(file)` (non-`int` file) first; its exception propagates, nothing else called;
 * the first failing rule of `openRules` (source order) raises its exception, with no
   `FileIO` made (so no check failure answers a file);
-* a binary mode with `buffering == 1` calls `warnings.warn(RuntimeWarning)`; its exception
-  propagates with no file opened;
+* a binary mode with `buffering == 1` calls `warnings.warn("line buffering
+  (buffering=1) isn't supported in binary mode, the default buffer size will be used",
+  RuntimeWarning, 2)` (blaming `open`'s caller); its exception propagates with no file
+  opened;
 * `FileIO(file, rawModeOf mode, closefd, opener=opener)` is called; its exception (say
   `FileNotFoundError`) propagates unchanged, with no `close()` (it is outside the `try`);
 * then the stages of `openStages` run in order (`_isatty_open_only()` for a negative
   `buffering`; the buffered class of the mode with the size; for a text mode the
-  `EncodingWarning` when the encoding is `None` and `warn_default_encoding` is set,
+  warning of `text_encoding(encoding)` (called with its default `stacklevel=2`) when the
+  encoding is `None` and `warn_default_encoding` is set: `warnings.warn("'encoding'
+  argument not specified.", EncodingWarning, 3)`, again blaming `open`'s caller,
   `TextIOWrapper(buffer, encoding, errors, newline, line_buffering)`, `text.mode = mode`).
   The first one that raises stops the body; `result.close()` is called once, last, on the
   object `result` holds then (the `FileIO` until the buffered constructor returned, the
@@ -109,8 +115,9 @@ def OpenEndSpec : Prop := ∀ (env : OpenEnv) (a : OpenArgs),
     let cs := (a.mode.getD "").toList
     let buf := a.buffering.getD 0
     let w := decide ('b' ∈ cs ∧ buf = 1)
-    let pre0 := log.map VEv.toO ++ (if w then [OEv.warn "RuntimeWarning"] else [])
-    match (if w then env.warn else .ok ()) with
+    let msg := "line buffering (buffering=1) isn't supported in binary mode, the default buffer size will be used"
+    let pre0 := log.map VEv.toO ++ (if w then [OEv.warn msg "RuntimeWarning" 2] else [])
+    match (if w then env.warn msg "RuntimeWarning" 2 else .ok ()) with
     | .error e => (pre0, .error e)
     | .ok () =>
     let pre := pre0 ++ [.fileio f (rawModeOf cs) a.closefd a.opener]
@@ -171,11 +178,11 @@ theorem openBody_try (env : OpenEnv) (a : OpenArgs) (mode : String) (buf : Int)
       | none =>
         rcases hwf : env.warnFlag with _ | _
         · rcases hti : env.textInit with e | ⟨⟩ <;> rcases hsm : env.setMode with e' | ⟨⟩ <;>
-            simp [hbi, hti, hsm, hwf, hp1, hp2, runStages, BEv.toO, textEncoding, defaultEnc, strRT, str_roundtrip']
-        · rcases hw : env.warn with e | ⟨⟩
-          · simp [hbi, hw, hwf, hp1, hp2, runStages, BEv.toO, textEncoding, defaultEnc, Except.map]
+            simp [hbi, hti, hsm, hwf, hp1, hp2, runStages, BEv.toO, textEncoding, encodingMsg, defaultEnc, strRT, str_roundtrip']
+        · rcases hw : env.warn "'encoding' argument not specified." "EncodingWarning" 3 with e | ⟨⟩
+          · simp [hbi, hw, hwf, hp1, hp2, runStages, BEv.toO, textEncoding, encodingMsg, defaultEnc, Except.map]
           rcases hti : env.textInit with e | ⟨⟩ <;> rcases hsm : env.setMode with e' | ⟨⟩ <;>
-            simp [hbi, hti, hsm, hwf, hw, hp1, hp2, runStages, BEv.toO, textEncoding, defaultEnc,
+            simp [hbi, hti, hsm, hwf, hw, hp1, hp2, runStages, BEv.toO, textEncoding, encodingMsg, defaultEnc,
               strRT, Except.map]
     · simp [hbi, hp1, hp2, runStages, BEv.toO]
   · have h1 : buf ≠ 1 := by omega
@@ -198,12 +205,12 @@ theorem openBody_try (env : OpenEnv) (a : OpenArgs) (mode : String) (buf : Int)
             cases tty <;>
             simp [h, h1, h3, hty, hbi, hti, hsm, hwf, hp1, hp2, runStages, BEv.toO, textEncoding,
               defaultEnc, strRT, Except.map]
-        · rcases hw : env.warn with e | ⟨⟩
+        · rcases hw : env.warn "'encoding' argument not specified." "EncodingWarning" 3 with e | ⟨⟩
           · cases tty <;> simp [h, h1, h3, hty, hbi, hw, hwf, hp1, hp2, runStages, BEv.toO,
-              textEncoding, defaultEnc, Except.map]
+              textEncoding, encodingMsg, defaultEnc, Except.map]
           rcases hti : env.textInit with e | ⟨⟩ <;> rcases hsm : env.setMode with e' | ⟨⟩ <;>
             cases tty <;>
-            simp [h, h1, h3, hty, hbi, hti, hsm, hwf, hw, hp1, hp2, runStages, BEv.toO, textEncoding,
+            simp [h, h1, h3, hty, hbi, hti, hsm, hwf, hw, hp1, hp2, runStages, BEv.toO, textEncoding, encodingMsg,
               defaultEnc, strRT, Except.map]
     · cases tty <;> simp [h, h1, h3, hty, hbi, hp1, hp2, runStages, BEv.toO, Except.map]
   · subst h
@@ -222,11 +229,11 @@ theorem openBody_try (env : OpenEnv) (a : OpenArgs) (mode : String) (buf : Int)
       | none =>
         rcases hwf : env.warnFlag with _ | _
         · rcases hti : env.textInit with e | ⟨⟩ <;> rcases hsm : env.setMode with e' | ⟨⟩ <;>
-            simp [h1, h2, h3, hbi, hti, hsm, hwf, runStages, BEv.toO, textEncoding, defaultEnc, strRT, str_roundtrip']
-        · rcases hw : env.warn with e | ⟨⟩
-          · simp [h1, h2, h3, hbi, hw, hwf, runStages, BEv.toO, textEncoding, defaultEnc, Except.map]
+            simp [h1, h2, h3, hbi, hti, hsm, hwf, runStages, BEv.toO, textEncoding, encodingMsg, defaultEnc, strRT, str_roundtrip']
+        · rcases hw : env.warn "'encoding' argument not specified." "EncodingWarning" 3 with e | ⟨⟩
+          · simp [h1, h2, h3, hbi, hw, hwf, runStages, BEv.toO, textEncoding, encodingMsg, defaultEnc, Except.map]
           rcases hti : env.textInit with e | ⟨⟩ <;> rcases hsm : env.setMode with e' | ⟨⟩ <;>
-            simp [h1, h2, h3, hbi, hti, hsm, hwf, hw, runStages, BEv.toO, textEncoding, defaultEnc,
+            simp [h1, h2, h3, hbi, hti, hsm, hwf, hw, runStages, BEv.toO, textEncoding, encodingMsg, defaultEnc,
               strRT, Except.map]
     · simp [h1, h2, h3, hbi, runStages, BEv.toO]
 
@@ -276,7 +283,7 @@ theorem openEndSpec_proven : OpenEndSpec := by
   by_cases hbw : 'b' ∈ mode.toList ∧ buf = 1
   · have h1 : (decide ('b' ∈ mode.toList) && some buf == some 1) = true := by simp [hbw.1, hbw.2]
     simp only [h1, ite_true, decide_eq_true hbw]
-    rcases env.warn with e | ⟨⟩
+    rcases env.warn "line buffering (buffering=1) isn't supported in binary mode, the default buffer size will be used" "RuntimeWarning" 2 with e | ⟨⟩
     · simp [VEv.toO]
     rcases env.rawInit with e | ⟨⟩
     · simp [VEv.toO]
@@ -301,7 +308,8 @@ theorem openEndSpec_proven : OpenEndSpec := by
 
 /-- `_open_code_with_warning(path)`, end to end, for every path and every scripted
 callback: `warnings.warn("_pyio.open_code() may not be using hooks", RuntimeWarning, 2)`
-first, whose exception propagates with nothing else called; then `os.fspath(path)` (its
+first (that message, that category, and stacklevel 2, blaming the caller), whose
+exception propagates with nothing else called; then `os.fspath(path)` (its
 exception propagates); then `FileIO(f, 'r', closefd=True, opener=None)`, whose exception
 (a missing file's `FileNotFoundError`) propagates unchanged with no `close()`; then
 `_isatty_open_only()` (the default buffering is -1) and `BufferedReader(raw, size)` with
@@ -309,19 +317,20 @@ exception propagates); then `FileIO(f, 'r', closefd=True, opener=None)`, whose e
 `FileIO` once and propagates, unless `close()` raises, whose exception replaces it;
 otherwise the answer is that `BufferedReader` (no text layer, whatever `isatty`
 answered). -/
-def OpenCodeEndSpec : Prop := ∀ (env : OpenEnv) (w : Py Unit) (path : FileArg),
+def OpenCodeEndSpec : Prop := ∀ (env : OpenEnv) (path : FileArg),
+  let w : OEv := .warn "_pyio.open_code() may not be using hooks" "RuntimeWarning" 2
   let size := max (min env.blksize (8192 * 1024)) ioDefaultBufferSize
   let closeOr (e : PyExc) : Py OResult := match env.close with
     | .error e' => .error e'
     | .ok () => .error e
-  openCode env w path =
-    match w with
-    | .error e => ([.warn "RuntimeWarning"], .error e)
+  openCode env path =
+    match env.warn "_pyio.open_code() may not be using hooks" "RuntimeWarning" 2 with
+    | .error e => ([w], .error e)
     | .ok () =>
     match fspath path with
-    | (log, .error e) => (.warn "RuntimeWarning" :: log.map VEv.toO, .error e)
+    | (log, .error e) => (w :: log.map VEv.toO, .error e)
     | (log, .ok f) =>
-    let pre : List OEv := .warn "RuntimeWarning" :: (log.map VEv.toO ++ [.fileio f "r" "True" "None"])
+    let pre : List OEv := w :: (log.map VEv.toO ++ [.fileio f "r" "True" "None"])
     match env.rawInit with
     | .error e => (pre, .error e)
     | .ok () =>
@@ -336,11 +345,11 @@ theorem openFile_code (path : FileArg) : openFile (codeOpenArgs path) = fspath p
   cases path <;> rfl
 
 theorem openCodeEndSpec_proven : OpenCodeEndSpec := by
-  intro env w path
-  simp only []
-  rcases w with e | ⟨⟩
+  intro env path
+  simp only [openCode, openCodeMsg]
+  rcases env.warn "_pyio.open_code() may not be using hooks" "RuntimeWarning" 2 with e | ⟨⟩
   · rfl
-  simp only [openCode]
+  simp only []
   rw [openEndSpec_proven env (codeOpenArgs path), openFile_code]
   rcases fspath path with ⟨log, e | f⟩
   · rfl
