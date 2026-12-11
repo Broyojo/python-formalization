@@ -939,6 +939,10 @@ pyio-textio-cookie-layout	proven	Lib/_pyio.py	TextIOWrapper._pack_cookie
 pyio-textio-cookie-roundtrip	proven	Lib/_pyio.py	TextIOWrapper._unpack_cookie,TextIOWrapper._pack_cookie
 pyio-textio-cookie-unpack-pack	proven	Lib/_pyio.py	TextIOWrapper._unpack_cookie
 pyio-nldec-newlines	proven	Lib/_pyio.py	IncrementalNewlineDecoder.newlines
+pyio-bufferedreader-peek	proven	Lib/_pyio.py	BufferedReader.peek,BufferedRandom.peek
+pyio-bufferedreader-read1	proven	Lib/_pyio.py	BufferedReader.read1,BufferedRandom.read1
+pyio-buffered-tell	proven	Lib/_pyio.py	_BufferedIOMixin.tell,BufferedReader.tell,BufferedWriter.tell,BufferedRandom.tell
+pyio-bufferedreader-peek-unlocked	proven	Lib/_pyio.py	BufferedReader._peek_unlocked
 pyio-bufferedreader-readinto-twins	refuted	Lib/_pyio.py	BufferedReader._readinto,BufferedIOBase.readinto
 pyio-bufferedreader-readline-bound	proven	Lib/_pyio.py	IOBase.readline
 pyio-buffered-c-no-crash	refuted	Modules/_io/bufferedio.c	_io__Buffered_read_impl,_io__Buffered_detach_impl,_bufferedreader_raw_read
