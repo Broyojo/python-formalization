@@ -1119,6 +1119,8 @@ def gen_rsig(rng):
 def gen_case1(rng):
     if ONLY == "fmtout":
         return gen_fmtout(rng) if rng.random() < 0.85 else gen_rsig(rng)
+    if ONLY == "plumb":
+        return gen_plumb(rng) if rng.random() < 0.5 else gen_misc(rng)
     r1 = rng.random()
     if r1 < 0.03:
         return gen_fmtout(rng) if rng.random() < 0.85 else gen_rsig(rng)

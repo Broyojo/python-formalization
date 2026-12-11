@@ -83,7 +83,7 @@ def setList (h : Heap) (i : Nat) (l : List Signal) : Heap := { h with lists := u
 /-- The context with id `c` as the value-level `PyContext` (`Context.lean`) its attributes
 make: the scalars, and the signal entries and other keys of the dicts it holds. -/
 def view (h : Heap) (c : CtxCell) : PyContext :=
-  { prec := c.prec, rounding := c.rounding, emin := c.emin, emax := c.emax
+  { prec := c.prec, rounding := c.rounding, emin := c.emin, emax := c.emax,
     capitals := c.capitals, clamp := c.clamp
     flags := sigEntries (h.dicts c.flags), traps := sigEntries (h.dicts c.traps)
     ignored := h.lists c.ignored, roundingObj := c.roundingObj
@@ -303,14 +303,15 @@ structure ReduceArgs where
 /-- `[sig for sig, v in d.items() if v]`: the keys with a true value, in insertion order. -/
 def setKeys (d : List (SigKey × SigVal)) : List SigKey := (d.filter (fun p => p.2.truth)).map (·.1)
 
-/-- `Context.__reduce__`, _pydecimal.py:4059-4064: `(self.__class__, args)`; the class is the
-object's own and is not modelled. -/
-def hReduce (h : Heap) (cid : Nat) : Py ReduceArgs := do
+/-- `Context.__reduce__`, _pydecimal.py:4059-4064: `(self.__class__, args)`, `typeOf` giving each
+object's class by identity (a subclass of `Context` is its own class). -/
+def hReduce (typeOf : Nat → Nat) (h : Heap) (cid : Nat) : Py (Nat × ReduceArgs) := do
   let c ← h.ctx cid "__reduce__"
   let flags := setKeys (h.dicts c.flags)
   let traps := setKeys (h.dicts c.traps)
-  return { prec := c.prec, rounding := c.roundingArg, emin := c.emin, emax := c.emax
-           capitals := c.capitals, clamp := c.clamp, flags, traps }
+  let args : ReduceArgs := { prec := c.prec, rounding := c.roundingArg, emin := c.emin, emax := c.emax
+                             capitals := c.capitals, clamp := c.clamp, flags, traps }
+  return (typeOf cid, args)
 
 /-- `'%d' % n`: the decimal spelling, or the int/str-limit `ValueError` past 4300 digits
 (Objects/unicode_format.c `formatlong` through `_PyLong_Format`). -/
@@ -414,15 +415,31 @@ def hApplyKwargs (h : Heap) (n : Nat) : List (String × HArg) → Py Heap
       hApplyKwargs h n rest
     else .error (.typeError s!"'{key}' is an invalid keyword argument for this function")
 
-/-- `localcontext(ctx=None, **kwargs)`, _pydecimal.py:381-424: the manager's id. -/
-def hLocalcontext (h : Heap) (ctx : Option Nat) (kwargs : List (String × HArg)) : Py (Nat × Heap) := do
-  let (ctx, h) ← match ctx with
+/-- `localcontext(ctx=None, **kwargs)`, _pydecimal.py:381-424: the manager's id and the heap, or
+the exception and the heap it leaves. `getcontext()` (:417-418) may create and set the current
+context, and that stays when what follows raises (a refused keyword, :420-421, or a refused value,
+:422). The objects made after it (the manager and the copy, with the keywords assigned so far) are
+unreachable once the call raises, so the heap kept is the one `getcontext()` left. -/
+def hLocalcontextSt (h : Heap) (ctx : Option Nat) (kwargs : List (String × HArg)) :
+    Except (PyExc × Heap) (Nat × Heap) :=
+  match (match ctx with
     | none => hGetcontext h
-    | some c => pure (c, h)
-  let (m, h) ← hMgrInit h ctx
-  let mc ← h.mgr m
-  let h ← hApplyKwargs h mc.newContext kwargs
-  return (m, h)
+    | some c => (pure (c, h) : Py (Nat × Heap))) with
+  | .error e => .error (e, h)
+  | .ok (ctx, h1) =>
+    match (do
+      let (m, h) ← hMgrInit h1 ctx
+      let mc ← h.mgr m
+      let h ← hApplyKwargs h mc.newContext kwargs
+      return (m, h) : Py (Nat × Heap)) with
+    | .error e => .error (e, h1)
+    | .ok r => .ok r
+
+/-- `localcontext` without the heap an exception leaves. -/
+def hLocalcontext (h : Heap) (ctx : Option Nat) (kwargs : List (String × HArg)) : Py (Nat × Heap) :=
+  match hLocalcontextSt h ctx kwargs with
+  | .ok r => .ok r
+  | .error (e, _) => .error e
 
 /-! ## The C twin's context manager (Modules/_decimal/_decimal.c) -/
 

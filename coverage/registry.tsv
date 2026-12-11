@@ -968,6 +968,13 @@ decimal-copy-reduce-exact	proven	Lib/_pydecimal.py	Decimal.__copy__,Decimal.__de
 decimal-float-complex-exact	proven	Lib/_pydecimal.py	Decimal.__float__,Decimal.__complex__
 decimal-isinteger-exact	proven	Lib/_pydecimal.py	Decimal._isinteger
 decimal-iseven-exact	proven	Lib/_pydecimal.py	Decimal._iseven
+decimal-parse-format-spec-exact	proven	Lib/_pydecimal.py	_parse_format_specifier
+decimal-format-align-exact	proven	Lib/_pydecimal.py	_format_align
+decimal-group-lengths-exact	proven	Lib/_pydecimal.py	_group_lengths
+decimal-insert-thousands-sep-exact	proven	Lib/_pydecimal.py	_insert_thousands_sep
+decimal-format-number-exact	proven	Lib/_pydecimal.py	_format_number,_format_sign
+decimal-format-fixed-exact	open	Lib/_pydecimal.py	Decimal.__format__
+decimal-round-sig-exact	proven	Lib/_pydecimal.py	Decimal._round
 decimal-ieee-context-exact	proven	Lib/_pydecimal.py	IEEEContext
 decimal-ratio-exact-py	proven	Lib/_pydecimal.py	Decimal.as_integer_ratio
 pyio-bytesio-twins-agree	refuted	Modules/_io/bytesio.c	check_closed,_io_BytesIO_close_impl,_io_BytesIO_read_impl,BytesIO.close,BytesIO.read

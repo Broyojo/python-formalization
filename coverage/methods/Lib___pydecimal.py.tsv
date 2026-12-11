@@ -235,10 +235,10 @@ Lib/_pydecimal.py	6043	6083	_dpower	_dpower(xc, xe, yc, ye, p)	todo
 Lib/_pydecimal.py	6085	6092	_log10_lb	_log10_lb(c, correction={'1': 100, '2': 70, '3': 53, '4': 40, '5': 31, '6': 23, '7': 16, '8': 10, '9': 5})	todo		
 Lib/_pydecimal.py	6096	6113	_convert_other	_convert_other(other, raiseit=False, allow_float=False)	modelled	decimal-convert-other-exact,decimal-convert-other-tuple-exact,decimal-convert-other-type-error-message	
 Lib/_pydecimal.py	6115	6149	_convert_for_comparison	_convert_for_comparison(self, other, equality_op=False)	modelled	decimal-comparisons-exact,decimal-convert-comparisons	
-Lib/_pydecimal.py	6261	6342	_parse_format_specifier	_parse_format_specifier(format_spec, _localeconv=None)	todo		
-Lib/_pydecimal.py	6344	6369	_format_align	_format_align(sign, body, spec)	todo		
-Lib/_pydecimal.py	6371	6392	_group_lengths	_group_lengths(grouping)	todo		
-Lib/_pydecimal.py	6394	6429	_insert_thousands_sep	_insert_thousands_sep(digits, spec, min_width=1)	todo		
-Lib/_pydecimal.py	6431	6439	_format_sign	_format_sign(is_negative, spec)	todo		
-Lib/_pydecimal.py	6441	6481	_format_number	_format_number(is_negative, intpart, fracpart, exp, spec)	todo		
+Lib/_pydecimal.py	6261	6342	_parse_format_specifier	_parse_format_specifier(format_spec, _localeconv=None)	modelled	decimal-parse-format-spec-exact	
+Lib/_pydecimal.py	6344	6369	_format_align	_format_align(sign, body, spec)	modelled	decimal-format-align-exact	
+Lib/_pydecimal.py	6371	6392	_group_lengths	_group_lengths(grouping)	modelled	decimal-group-lengths-exact	
+Lib/_pydecimal.py	6394	6429	_insert_thousands_sep	_insert_thousands_sep(digits, spec, min_width=1)	modelled	decimal-insert-thousands-sep-exact	
+Lib/_pydecimal.py	6431	6439	_format_sign	_format_sign(is_negative, spec)	modelled	decimal-format-number-exact	
+Lib/_pydecimal.py	6441	6481	_format_number	_format_number(is_negative, intpart, fracpart, exp, spec)	modelled	decimal-format-number-exact	
 Lib/_pydecimal.py	6508	6514	__getattr__	__getattr__(name)	todo		review: pyModGetattr passes only the message to an abstract warn, dropping _deprecated's DeprecationWarning category and stacklevel=3 (Lib/_py_warnings.py:892), so a wrong __getattr__ that issues a UserWarning passes ModGetattrExact; the twin conjunct is rfl between two identical definitions, so it cannot see a category or stacklevel difference either.

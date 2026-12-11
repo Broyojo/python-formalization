@@ -168,9 +168,9 @@ def plumbStep (s : PState) (op : Json) : Except String (PState × Json) := do
       | .null => pure none
       | j => some <$> obj s j
     let kw ← kwOf a[2]!
-    match hLocalcontext h ctx (kw.map (fun (k, v) => (k, HArg.arg v))) with
+    match hLocalcontextSt h ctx (kw.map (fun (k, v) => (k, HArg.arg v))) with
     | .ok (m, h) => pure ({ s with h, mgrs := s.mgrs.push m }, okJ (toJson s.mgrs.size))
-    | .error e => pure (s, errJ e)
+    | .error (e, h) => pure ({ s with h }, errJ e)
   | "enter" =>
     if s.mgrs.size = 0 then return (s, okJ .null)
     let m ← match s.mgrs[(← a[1]!.getNat?) % s.mgrs.size]? with | some m => pure m | none => throw "mgr"
@@ -186,11 +186,11 @@ def plumbStep (s : PState) (op : Json) : Except String (PState × Json) := do
   | "repr" =>
     pure (s, encPy (fun (r : String) => toJson r) (hRepr (fun _ => .ok "?") h (← obj s a[1]!)))
   | "reduce" =>
-    pure (s, encPy (fun (r : ReduceArgs) => Json.arr #[toJson r.prec, roundJ r.rounding, toJson r.emin,
+    pure (s, encPy (fun (p : Nat × ReduceArgs) => let r := p.2; Json.arr #[toJson r.prec, roundJ r.rounding, toJson r.emin,
       toJson r.emax, toJson r.capitals, toJson r.clamp,
       toJson (r.flags.map (fun k => match k with | .sig s => s.name | _ => "?")),
       toJson (r.traps.map (fun k => match k with | .sig s => s.name | _ => "?"))])
-      (hReduce h (← obj s a[1]!)))
+      (hReduce (fun _ => 0) h (← obj s a[1]!)))
   | "del" =>
     pure (s, encPy (fun (_ : Unit) => Json.null) (pyDelattrMsg (← a[1]!.getStr?)))
   | _ => throw s!"bad op {n}"
@@ -231,11 +231,11 @@ def f64J (x : F64) : Json := toJson (toString x.bits)
 
 def runMisc (fn : String) (j : Json) (d : Dec) : Except String Json := do
   match fn with
-  | "float" => return encPy f64J (decFloat d)
+  | "float" => return encPy f64J (decFloat (exactSelf d))
   | "isint" => return okJ (toJson (isIntegerD d))
   | "iseven" => return encPy (fun (b : Bool) => toJson b) (isEvenD d)
-  | "complex" => return encPy (fun (p : F64 × F64) => Json.arr #[f64J p.1, f64J p.2]) (decComplex d)
-  | "reduce" => return encPy (fun (s : List Char) => toJson (String.ofList s)) (decReduce d)
+  | "complex" => return encPy (fun (p : F64 × F64) => Json.arr #[f64J p.1, f64J p.2]) (decComplex (exactSelf d))
+  | "reduce" => return encPy (fun (p : ClsId × List Char) => toJson (String.ofList p.2)) (decReduce (exactSelf d))
   | "triple" =>
     let cs := (← getStr j "co").toList
     let o := (pyDecFromTriple (← getBool j "sign") cs (.num (← getInt j "e"))).1
@@ -258,8 +258,8 @@ def runMisc (fn : String) (j : Json) (d : Dec) : Except String Json := do
   | "getattr" =>
     let name := (← getStr j "name").toList.map Char.toNat
     let warnRaises ← getBool j "raise"
-    let warn : String → Py Unit := fun m =>
-      if warnRaises then .error (.named "DeprecationWarning" m) else .ok ()
+    let warn : WarnCall → Py Unit := fun w =>
+      if warnRaises then .error (.named w.category w.msg) else .ok ()
     return encPy (fun (s : String) => toJson s) (pyModGetattr warn name)
   | _ => throw s!"unknown misc {fn}"
 
