@@ -133,10 +133,15 @@ def AsTupleExactPy : Prop :=
       digs ((Nat.toDigits 10 c).map (fun ch => ch.toNat - 48)), .int e) ∧
     (∀ k ∈ (Nat.toDigits 10 c).map (fun ch => ch.toNat - 48), k ≤ 9) ∧
     digitsValue (((Nat.toDigits 10 c).map (fun ch => ch.toNat - 48)).map Nat.digitChar) = c) ∧
+  (∀ neg : Bool, asTuple (.inf neg) = (.int (if neg then 1 else 0), [.int 0], .str "F")) ∧
+  (∀ (neg s : Bool) (p : Nat), asTuple (.nan neg s p) = (.int (if neg then 1 else 0),
+      (if p = 0 then [] else digs ((Nat.toDigits 10 p).map (fun ch => ch.toNat - 48))),
+      .str (if s then "N" else "n"))) ∧
   (∀ d : Dec, let t := asTuple d; pyFromTuple t.1 (some t.2.1) t.2.2 = .ok d.toPyObj)
 
 theorem asTupleExactPy_proven : AsTupleExactPy := by
-  refine ⟨fun neg c e => ⟨?_, ks_le9 c, by rw [toDigits_ks, digitsValue_toDigits]⟩, fun d => ?_⟩
+  refine ⟨fun neg c e => ⟨?_, ks_le9 c, by rw [toDigits_ks, digitsValue_toDigits]⟩, fun neg => rfl,
+    fun neg s p => by simp only [asTuple, asTuple_digits], fun d => ?_⟩
   · simp only [asTuple, asTuple_digits]
   · cases d with
     | fin neg c e =>

@@ -30,6 +30,7 @@ import PyLean.Decimal.IsInt
 import PyLean.Decimal.DecMisc
 import PyLean.Decimal.FormatOutProps
 import PyLean.Decimal.FormatSpecProps
+import PyLean.Decimal.RoundSig
 import PyLean.Decimal.PlumbingExact
 
 /-!
@@ -765,10 +766,10 @@ def entries : List Entry := [
     notes := "The Fraction side is Fractions.hash of ofDecimal (HashMatchesDecimal, HashMatchesInt in Fractions/Hash.lean). Past 4300 coefficient digits it is the declined int-limit class (decimal-hash-twins-agree, python/cpython#96589). Checked on 3.15.2: 20,000 random values against hash(Fraction(*d.as_integer_ratio())), hash(_decimal.Decimal) and hash(int(d)); the C twin's sNaN message has no final period ('Cannot hash a signaling NaN value'), a cosmetic twin difference." },
   { id := "decimal-as-tuple-exact-py", pyFile := "Lib/_pydecimal.py"
     pyFns := ["Decimal.as_tuple"]
-    statement := "For every decimal d, d.as_tuple() in _pydecimal is (sign, the digits of _int as ints, each in 0..9 and reading as the coefficient (or the NaN payload; () for a NaN without one, (0,) for an infinity), the exponent or 'F'/'n'/'N'), and Decimal(d.as_tuple()) rebuilds exactly d's _sign, _int and _exp, with no digit limit."
+    statement := "For every decimal d, d.as_tuple() in _pydecimal is (sign, the digits of _int as ints, each in 0..9 and reading as the coefficient, the exponent), for an infinity exactly (sign, (0,), 'F'), for a NaN exactly (sign, the payload's digits or () without one, 'n' or 'N'), and Decimal(d.as_tuple()) rebuilds exactly d's _sign, _int and _exp, with no digit limit."
     source := "Decimal.as_tuple docstring (Lib/_pydecimal.py:1015-1017: 'To show the internals exactly as they are'); decimal docs, as_tuple and the tuple constructor; Lib/_pydecimal.py:642-685, :1014-1019"
     status := .proven, prop := ``AsTupleExactPy, thm := some ``asTupleExactPy_proven
-    notes := "The rebuild goes through pyFromTuple's leading-zero skipping (collect_nil) and str() of each digit (flatMap_digs); a zero coefficient comes back as '0'. Checked on 3.15.2: 20,000 random values (coefficients to 40 digits, exponents to ±10**4) and the six specials." },
+    notes := "The special values are stated as equations (the review found the round trip alone let (0, (), 'F') or (0, (0, 1, 2), 'n') through, since the tuple constructor ignores digits under 'F' and skips leading zeros). The rebuild goes through pyFromTuple's leading-zero skipping (collect_nil) and str() of each digit (flatMap_digs); a zero coefficient comes back as '0'. Checked on 3.15.2: 20,000 random values (coefficients to 40 digits, exponents to ±10**4) and the six specials." },
   { id := "decimal-shallow-copy-exact", pyFile := "Lib/_pydecimal.py"
     pyFns := ["Context._shallow_copy"]
     statement := "For every context c whose attributes __setattr__ stored, c._shallow_copy() checks c's traps then flags dict as Context() does (a dict no longer a signal dict raises its KeyError) and otherwise returns a new context holding the same traps and flags dict objects and the same _ignored_flags list, with c's attributes; nothing else changes."
@@ -941,6 +942,12 @@ def entries : List Entry := [
     source := "format spec mini-language, presentation type 'f' (Doc/library/string.rst); Decimal.__format__ docstring (Lib/_pydecimal.py:3826-3833)"
     status := .open, prop := ``FormatFixedExact
     notes := "Missing: the digit placement of __format__ (:3880-3900) joined to splitDigits and to _format_number with an empty grouping, for all p. The model pyFormatOut mirrors the whole body and agrees with _pydecimal on the fmtout difftest (specs, locales, roundings, capitals, exponents near 10**4300); a full statement for every type (e, g, %, 'z', zero exponents) is the goal after this one." },
+  { id := "decimal-round-sig-exact", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["Decimal._round"]
+    statement := "For every decimal, int places and rounding mode, d._round(places, rounding): places <= 0 raises ValueError('argument should be at least 1 in _round'); an infinity, NaN or zero is returned unchanged; a nonzero c*10**e with at most places digits is padded with zeros to exactly places digits at the same value; one with more digits keeps its first places digits q and rounds by the mode on the dropped digits (roundSpec), at the exponent leaving places digits, a carry to 10**places being written as 10**(places-1) one exponent higher, so the result has exactly places digits; the int/str-limit ValueError is raised exactly when the incremented coefficient has more than 4300 digits."
+    source := "Decimal._round docstring (Lib/_pydecimal.py:2711-2718: 'Round a nonzero, nonspecial Decimal to a fixed number of significant figures, using the given rounding mode. Infinities, NaNs and zeros are returned unaltered.'); General Decimal Arithmetic, rounding"
+    status := .proven, prop := ``RoundSigExact, thm := some ``roundSigExact_proven
+    notes := "roundSpec is the rounding specification (Round.lean), so a version without the second _rescale (leaving 10**places digits, e.g. 99.97 to 3 places as 1000E-1 instead of 1.00E+2), rounding the wrong way at a tie, or skipping the padding fails it. Checked on 3.15.2: 40,000 random values, places in [-1, 12] and all eight modes against a Python transcription of the statement; difftested (rsig) and through __format__ (fmtout)." },
   { id := "decimal-ieee-context-exact", pyFile := "Lib/_pydecimal.py"
     pyFns := ["IEEEContext"]
     statement := "For every DefaultContext and every int bits: IEEEContext(bits) raises ValueError('argument must be a multiple of 32, with a maximum of 512') when bits <= 0, bits > 512 or bits % 32 != 0; otherwise it is Context() (its exceptions included) with prec = 9*(bits//32) - 2, Emax = 3*2**(bits//16 + 3), Emin = 1 - Emax, ROUND_HALF_EVEN, clamp = 1 and every trap off; so 32, 64 and 128 bits give the IEEE 754 decimal32/64/128 parameters (7, 96), (16, 384), (34, 6144)."

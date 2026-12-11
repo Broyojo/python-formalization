@@ -1111,12 +1111,17 @@ def run_fmtout(case):
     return cps(d.__format__("".join(map(chr, case["spec"])), ctx, lc))
 
 
+def gen_rsig(rng):
+    return {"mod": "decimal", "fn": "rsig", "a": gen_dec(rng, special=0.1), "places": rng.randint(-2, 40),
+            "rounding": rng.choice(ROUNDINGS)}
+
+
 def gen_case1(rng):
     if ONLY == "fmtout":
-        return gen_fmtout(rng)
+        return gen_fmtout(rng) if rng.random() < 0.85 else gen_rsig(rng)
     r1 = rng.random()
     if r1 < 0.03:
-        return gen_fmtout(rng)
+        return gen_fmtout(rng) if rng.random() < 0.85 else gen_rsig(rng)
     if r1 < 0.05:
         return gen_plumb(rng)
     if r1 < 0.09:
@@ -1686,6 +1691,8 @@ def run_python(case):
             return run_misc(case)
         if fn == "fmtout":
             return run_fmtout(case)
+        if fn == "rsig":
+            return enc_dec(build(P, case["a"])._round(case["places"], getattr(P, case["rounding"])))
         raise SystemExit("unknown fn " + fn)
 
     return common.py_result(thunk)

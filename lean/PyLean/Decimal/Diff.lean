@@ -361,6 +361,8 @@ def run (fn : String) (j : Json) : Except String Json := do
   | "fromint_py" => return encPy encDec (pyFromInt (Int.ofNat (natOfHex (← getStr j "n")) * (if ← getBool j "neg" then -1 else 1)))
   | "fromint_c" => return encPy encDec (cFromInt (Int.ofNat (natOfHex (← getStr j "n")) * (if ← getBool j "neg" then -1 else 1)))
   | "fmtarg_c" => return encPy toJson (.error (cFormatBadArg (← getStr j "arg")) : Py String)
+  | "rsig" =>
+    return encPy encDec (roundSig (← getDec j "a") (← getInt j "places") (← roundingOf (← getStr j "rounding")))
   | "fmtout" =>
     let lcj ← field j "lc"
     let lc : Lconv := ⟨← getCps lcj "thousands_sep", ← (do (← field lcj "grouping").getArr?) >>= (·.toList.mapM (·.getInt?)),
