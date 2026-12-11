@@ -10,6 +10,7 @@ import PyLean.Decimal.Quantize
 import PyLean.Decimal.ContextDiff
 import PyLean.Decimal.Convert
 import PyLean.Decimal.PlumbDiff
+import PyLean.Decimal.FormatOut
 
 /-! Differential-testing handler for `decimal` cases (`"mod": "decimal"`).
 
@@ -360,6 +361,12 @@ def run (fn : String) (j : Json) : Except String Json := do
   | "fromint_py" => return encPy encDec (pyFromInt (Int.ofNat (natOfHex (← getStr j "n")) * (if ← getBool j "neg" then -1 else 1)))
   | "fromint_c" => return encPy encDec (cFromInt (Int.ofNat (natOfHex (← getStr j "n")) * (if ← getBool j "neg" then -1 else 1)))
   | "fmtarg_c" => return encPy toJson (.error (cFormatBadArg (← getStr j "arg")) : Py String)
+  | "fmtout" =>
+    let lcj ← field j "lc"
+    let lc : Lconv := ⟨← getCps lcj "thousands_sep", ← (do (← field lcj "grouping").getArr?) >>= (·.toList.mapM (·.getInt?)),
+      ← getCps lcj "decimal_point"⟩
+    let rnd ← roundingOf (← getStr j "rounding")
+    return encPy toJson (pyFormatOut 127 (← getDec j "a") (← getCps j "spec") (← getBool j "caps") rnd lc)
   | "fmt_py" => return Json.mkObj [("ok", encOutcome (pyFormat (← getCps j "spec")))]
   | "fmt_c" =>
     let lib : LibMpdec := if (← getStr j "libmpdec") == "2" then .bundled251 else .system401

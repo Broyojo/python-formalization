@@ -22,6 +22,9 @@ import _decimal as C
 import _pydecimal as P
 
 import common
+import os
+
+ONLY = os.environ.get("DECIMAL_DIFF_ONLY", "")
 
 warnings.simplefilter("ignore")
 
@@ -1039,8 +1042,81 @@ def gen_case(rng):
         return c
 
 
+# ---------------------------------------------------------------- __format__ output (FormatOut.lean)
+
+LC_SEPS = ["", ",", ".", "..", "'", "\u00a0", "\u202f", "ab", "5"]
+LC_GROUPINGS = [[], [3, 0], [3, 0], [2, 1, 0], [3, 127], [1, 2, 127], [0, 0], [5], [2, -1, 0], [127],
+                [0], [3, 3, 0], [4, 0], [1, 0], [2, 127], [3, 255], [-1, 0], [3, 0, 2]]
+
+
+def gen_fmt_spec(rng):
+    if rng.random() < 0.5:
+        return gen_spec(rng)
+    s = ""
+    if rng.random() < 0.4:
+        if rng.random() < 0.6:
+            s += rng.choice(["*", " ", "0", "x", "\u00e9", "\U0001F600", "\ud800", "<", "\x00"])
+        s += rng.choice("<>=^")
+    if rng.random() < 0.4:
+        s += rng.choice("+- ")
+    if rng.random() < 0.2:
+        s += "z"
+    if rng.random() < 0.2:
+        s += "#"
+    if rng.random() < 0.25:
+        s += "0"
+    if rng.random() < 0.5:
+        s += str(rng.choice([1, 2, 3, 5, 7, 8, 9, 10, 12, 15, 20, 25, 40, rng.randint(0, 60)]))
+    if rng.random() < 0.3:
+        s += rng.choice(",_")
+    if rng.random() < 0.6:
+        s += "."
+        if rng.random() < 0.85:
+            s += str(rng.choice([0, 0, 1, 2, 3, 5, 6, 10, 28, rng.randint(0, 40)]))
+        if rng.random() < 0.3:
+            s += rng.choice(",_")
+    if rng.random() < 0.85:
+        s += rng.choice("eEfFgGn%")
+    return s
+
+
+def gen_fmtout(rng):
+    spec = gen_fmt_spec(rng)
+    if rng.random() < 0.1:
+        a = gen_dec(rng, special=1.0)
+    else:
+        co = gen_coeff(rng)
+        if rng.random() < 0.3:
+            co = co + "0" * rng.randint(0, 8)
+        co = str(int(co))
+        if rng.random() < 0.05 and not any(t in spec for t in "fF%"):
+            e = rng.choice([1, -1]) * rng.choice([10 ** 4300 - 1, 10 ** 4300, 10 ** 4299, 10 ** 4300 + 5])
+            e -= rng.randint(0, 3)
+            a = ["Fh", rng.random() < 0.5, co, hexint(e)]
+        else:
+            e = rng.choice([0, 0, -1, -2, 1, 2, -3, 3, -5, -6, -7, -8, 5, 6, -10, 10, -20, 20,
+                            rng.randint(-60, 60), rng.randint(-400, 400)])
+            a = ["F", rng.random() < 0.5, co, e]
+    lc = {"thousands_sep": cps(rng.choice(LC_SEPS)), "grouping": rng.choice(LC_GROUPINGS),
+          "decimal_point": cps(rng.choice([".", ",", "::", "\u066b", ""]))}
+    return {"mod": "decimal", "fn": "fmtout", "a": a, "spec": cps(spec), "caps": rng.random() < 0.5,
+            "rounding": rng.choice(ROUNDINGS), "lc": lc}
+
+
+def run_fmtout(case):
+    d = build(P, case["a"])
+    ctx = P.Context(rounding=getattr(P, case["rounding"]), capitals=int(case["caps"]))
+    lc = {"thousands_sep": "".join(map(chr, case["lc"]["thousands_sep"])), "grouping": case["lc"]["grouping"],
+          "decimal_point": "".join(map(chr, case["lc"]["decimal_point"]))}
+    return cps(d.__format__("".join(map(chr, case["spec"])), ctx, lc))
+
+
 def gen_case1(rng):
+    if ONLY == "fmtout":
+        return gen_fmtout(rng)
     r1 = rng.random()
+    if r1 < 0.03:
+        return gen_fmtout(rng)
     if r1 < 0.05:
         return gen_plumb(rng)
     if r1 < 0.09:
@@ -1608,6 +1684,8 @@ def run_python(case):
             return run_plumb(case)
         if fn == "misc":
             return run_misc(case)
+        if fn == "fmtout":
+            return run_fmtout(case)
         raise SystemExit("unknown fn " + fn)
 
     return common.py_result(thunk)
