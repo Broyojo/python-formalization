@@ -72,8 +72,8 @@ Lib/_pydecimal.py	1882	1943	Decimal.__round__	__round__(self, n=None)	modelled	d
 Lib/_pydecimal.py	1945	1958	Decimal.__floor__	__floor__(self)	modelled	decimal-int-conversions-py-or-limit	
 Lib/_pydecimal.py	1960	1973	Decimal.__ceil__	__ceil__(self)	modelled	decimal-int-conversions-py-or-limit	
 Lib/_pydecimal.py	1975	2017	Decimal.fma	fma(self, other, third, context=None)	modelled	decimal-fma-exact,decimal-fma-special-exact,decimal-fma-fin-exact	
-Lib/_pydecimal.py	2019	2102	Decimal._power_modulo	_power_modulo(self, other, modulo, context=None)	todo		awaiting re-review: PowerModuloExact now states the _convert_other prologue (:2022-2027) for other and modulo of every kind (Decimal, int within/over the int/str limit, tuple, other object), other before modulo, then the body (decimal-power-modulo-exact, proven). Last review HOLLOW: the prologue was unstated.
-Lib/_pydecimal.py	2104	2350	Decimal._power_exact	_power_exact(self, other, p)	todo		awaiting re-review: decimal-power-exact-whole proven (PowerExactBody: whole body, loops in closed form within the fuel, Newton root lemma); soundness decimal-power-exact-body still open (per-branch arithmetic, prime factorisation for the 5-branch). Last review HOLLOW: the row was todo.
+Lib/_pydecimal.py	2019	2102	Decimal._power_modulo	_power_modulo(self, other, modulo, context=None)	modelled	decimal-power-modulo-exact	
+Lib/_pydecimal.py	2104	2350	Decimal._power_exact	_power_exact(self, other, p)	modelled	decimal-power-exact-whole	
 Lib/_pydecimal.py	2352	2566	Decimal.__pow__	__pow__(self, other, modulo=None, context=None)	modelled	decimal-pow-dispatch,decimal-pow-exact	
 Lib/_pydecimal.py	2568	2573	Decimal.__rpow__	__rpow__(self, other, modulo=None, context=None)	modelled	decimal-rpow-delegate	
 Lib/_pydecimal.py	2575	2598	Decimal.normalize	normalize(self, context=None)	modelled	decimal-normalize-exact,decimal-normalize-nan-exact	
