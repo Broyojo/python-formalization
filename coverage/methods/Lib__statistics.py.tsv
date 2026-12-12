@@ -29,7 +29,7 @@ Lib/statistics.py	896	902	quartic_kernel	quartic_kernel()	modelled	calstat-stati
 Lib/statistics.py	904	910	_triweight_invcdf_estimate	_triweight_invcdf_estimate(p)	modelled	calstat-statistics-triweight-estimate-exact	
 Lib/statistics.py	913	919	triweight_kernel	triweight_kernel()	modelled	calstat-statistics-triweight-kernel-exact	
 Lib/statistics.py	922	929	cosine_kernel	cosine_kernel()	modelled	calstat-statistics-cosine-kernel-exact	
-Lib/statistics.py	936	1092	kde	kde(data, h, kernel='normal', *, cumulative=False)	todo		withdrawn: mirror and statement hold but citations are off: statistics.py:1034-1048 is :1036-1048, :1034-1092 is :936-1092 (also StatEntries kde-exact), kde_random checks :1115-1126 is :1113-1125; float_pow 1.0 base floatobject.c:769-781 is :769-782, libm pow :786-803 is :788-802; builtin sum bltinmodule.c:2878-3017 is :2878-3111 (also StatEntries), float loop :2974-3017 is :2974-3018, cs_from_double :2833 is :2831-2835; StatLast bisect _bisectmodule.c:53-110/:233-290 is :53-145/:233-325; Flt.lean mathmodule.c:93-188 is :93-187; fix and resubmit
+Lib/statistics.py	936	1092	kde	kde(data, h, kernel='normal', *, cumulative=False)	modelled	calstat-statistics-kde-exact	
 Lib/statistics.py	1095	1137	kde_random	kde_random(data, h, kernel='normal', *, seed=None)	modelled	calstat-statistics-kde-random-exact	
 Lib/statistics.py	1176	1224	quantiles	quantiles(data, *, n=4, method='exclusive')	modelled	calstat-statistics-quantiles-hf,calstat-statistics-quantiles-inclusive-in-range,calstat-statistics-quantiles-method,calstat-statistics-quantiles-one,calstat-statistics-quantiles-shape	
 Lib/statistics.py	1239	1244	NormalDist.__init__	__init__(self, mu=0.0, sigma=1.0)	modelled	calstat-statistics-normaldist-init-exact	
