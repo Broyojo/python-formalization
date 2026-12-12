@@ -1,5 +1,6 @@
 import PyLean.CoreLibs.CalStat.Flt
 import PyLean.ListSort.Model
+import PyLean.Binary64.Dtoa
 
 /-!
 The numeric tower `statistics.py` works over, as data.
@@ -332,14 +333,29 @@ def decToFlt : Dec → Flt
   | .inf n => .inf n
   | .fin q => Flt.ofRat q
 
-/-- `float(x)`, Objects/floatobject.c `float_new`. -/
+/-- A binary64 value of the `Binary64` model as a `Flt`. -/
+def Flt.ofF64 (x : PyLean.Binary64.F64) : Flt :=
+  if x.isNaN then .nan
+  else if x.isInf then .inf x.sign
+  else if x.isZero then .zero x.sign
+  else .fin x.toRat
+
+/-- `float(s)` for a `str`: `PyFloat_FromString` (Objects/floatobject.c:179-227) of the `Binary64`
+model, over the code points. -/
+def floatOfStr (s : String) : Py Flt :=
+  Flt.ofF64 <$> PyLean.Binary64.PyFloat_FromString (.str (s.toList.map Char.toNat))
+
+/-- `float(x)`, Objects/floatobject.c `float_new`: a `Decimal` through `Decimal.__float__`, which
+refuses a signalling NaN (Lib/_pydecimal.py / Modules/_decimal: "Cannot convert signaling NaN to
+float"); a `str` parsed by `PyFloat_FromString`. -/
 def toFloat (v : Val) : Py Flt :=
   match v with
   | .int i => intToFlt i
   | .flt x => .ok x
   | .frac q => ratToFlt q
+  | .dec .snan => .error (.valueError "Cannot convert signaling NaN to float")
   | .dec d => .ok (decToFlt d)
-  | .str s => .error (.valueError s!"~could not convert string to float: '{s}'")
+  | .str s => floatOfStr s
   | a => .error (.typeError s!"~float() argument must be a string or a real number, not '{a.tyName}'")
 
 /-- `PyFloat_AsDouble`, the conversion of `math` functions. -/

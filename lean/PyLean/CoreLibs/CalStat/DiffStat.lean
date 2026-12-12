@@ -3,6 +3,7 @@ import PyLean.CoreLibs.CalStat.Dist
 import PyLean.CoreLibs.CalStat.DistExact
 import PyLean.CoreLibs.CalStat.StatFix
 import PyLean.CoreLibs.CalStat.DiffCal
+import PyLean.CoreLibs.CalStat.StatKde
 
 /-! Differential-test dispatch for the `statistics` half of the area.
 
@@ -243,6 +244,47 @@ def getIter (items : List PyN) (src : String) (exc : Except String PyExc) : Exce
   | "listsub_fail" => return { PyIter.ofList items with fin := some (← exc) }
   | _ => throw s!"bad src {src}"
 
+/-- A `GIter` from a difftest iterable. -/
+def PyIter.toG (it : PyIter) : GIter PyN :=
+  { len := it.len, items := it.items, fin := it.fin, iterErr := it.iterErr }
+
+def iterOf (j : Json) (k src exc : String) : Except String PyIter := do
+  let srcv := match j.getObjVal? src with
+    | .ok (.str s) => s
+    | _ => "list"
+  getIter (← getL j k) srcv (getExc j exc)
+
+/-- The scripted generator of the `kde_random` difftest: the recorded `getrandbits`/`random`
+results, consumed in order. -/
+def scriptRand (evs : Array (Sum Nat Flt)) : RandSrc Nat :=
+  { getrandbits := fun s _ => match evs[s]? with
+      | some (.inl v) => (v, s + 1)
+      | _ => (2 ^ 80, s + 1)
+    random := fun s => match evs[s]? with
+      | some (.inr f) => (f, s + 1)
+      | _ => (.nan, s + 1) }
+
+def getEvents (j : Json) : Except String (Array (Sum Nat Flt)) := do
+  let a ← (← field j "events").getArr?
+  a.mapM (fun e => do
+    let q ← e.getArr?
+    match ← (q[0]!).getStr? with
+    | "g" => return .inl ((← (q[1]!).getStr?).toNat!)
+    | _ => return .inr (← parseFlt (← (q[1]!).getStr?)))
+
+/-- A per-call result inside a list: a `~` message is compared as rendered text (the difftest compares
+nested results as JSON). -/
+def encPyIn {α : Type} (enc : α → Json) : Py α → Json
+  | .ok v => Json.mkObj [("ok", enc v)]
+  | .error e =>
+    let m := e.message
+    let m := if m.startsWith "~" then String.ofList (m.toList.drop 1) else m
+    Json.mkObj [("exc", toJson e.className), ("msg", toJson m)]
+
+def encDoc : Option String → Json
+  | some d => toJson d
+  | none => Json.null
+
 def runStat (fn : String) (j : Json) : Option (Except String Json) :=
   match fn with
   | "s._exact_ratio" => some do
@@ -258,8 +300,18 @@ def runStat (fn : String) (j : Json) : Option (Except String Json) :=
   | "s._fail_neg" => some do
     return encPy (encL encV) (failNeg ((← getL j "data").map (·.v)) "negative value")
   | "s._rank" => some do
-    return encPy (encL encV) (rankOf ((← getL j "data").map (·.v)) (← getBool j "reverse")
-      (← getStr j "ties") (← getV j "start").v)
+    let it ← iterOf j "data" "src" "exc"
+    let items := it.items.zipIdx.map (fun p => (p.2, p.1))
+    let g : GIter (Nat × PyN) := { len := it.len, items := items, fin := it.fin, iterErr := it.iterErr }
+    let kf : Int := match j.getObjVal? "keyfail" with
+      | .ok v => (v.getInt?).toOption.getD (-1)
+      | _ => -1
+    let key : Nat × PyN → Py (Nat × PyN) := fun p =>
+      if (p.1 : Int) = kf then .error (.valueError "key") else .ok p
+    let ties ← getStr j "ties"
+    return encPy (encL encV) (rankG (fun a b => a.1 == b.1) (fun a b => .ok (veq a.2.v b.2.v))
+      (fun a b => vltPy a.2.v b.2.v) key g (.ok (ties != "average")) (.ok s!"'{ties}'")
+      (← getBool j "reverse") (← getV j "start").v)
   | "s._integer_sqrt_of_frac_rto" => some do
     return encPy toJson (integerSqrtOfFracRto (← getInt j "n") (← getInt j "m"))
   | "s._float_sqrt_of_frac" => some do
@@ -267,7 +319,7 @@ def runStat (fn : String) (j : Json) : Option (Except String Json) :=
   | "s._decimal_sqrt_of_frac" => some do
     return encPy (fun r => encV (.dec (.fin r))) (decimalSqrtOfFrac (← getInt j "n") (← getInt j "m"))
   | "s._mean_stdev" => some do
-    return encPy (fun p => Json.arr #[encF p.1, encF p.2]) (meanStdev (← getL j "data"))
+    return encPy (fun p => Json.arr #[encF p.1, encF p.2]) (meanStdevIt (← iterOf j "data" "src" "exc"))
   | "s._sqrtprod" => some do
     return encPy encF (sqrtprod (← parseFlt (← getStr j "x")) (← parseFlt (← getStr j "y")))
   | "s.mean" => some do return encPy encN (mean (← getL j "data"))
@@ -297,14 +349,17 @@ def runStat (fn : String) (j : Json) : Option (Except String Json) :=
   | "s.median_low" => some do return encPy encN (medianLow (← getL j "data"))
   | "s.median_high" => some do return encPy encN (medianHigh (← getL j "data"))
   | "s.median_grouped" => some do
-    return encPy encF (medianGrouped (← getL j "data") (← getV j "interval").v)
+    return encPy encF (medianGroupedG diffHier (fun a b => vltPy a.v b.v) (fun a => toFloat a.v)
+      (← iterOf j "data" "src" "exc").toG (toFloat (← getV j "interval").v))
   | "s.mode" => some do return encPy encN (mode numEq (← getL j "data"))
   | "s.multimode" => some do return wrapL (multimode numEq (← getL j "data"))
   | "s.variance" => some do return encPy encN (variance (← getL j "data") (← getOptV j "c"))
   | "s.pvariance" => some do return encPy encN (pvariance (← getL j "data") (← getOptV j "c"))
   | "s.stdev" => some do return encPy encV (stdev (← getL j "data") (← getOptV j "c"))
   | "s.pstdev" => some do return encPy encV (pstdev (← getL j "data") (← getOptV j "c"))
-  | "s.covariance" => some do return encPy encV (covariance (← getL j "x") (← getL j "y"))
+  | "s.covariance" => some do
+    return encPy encV (covarianceG (fun a => asDouble a.v) (fun a c => Val.toN <$> vsub a.v (.flt c))
+      (← iterOf j "x" "xsrc" "exc").toG (← iterOf j "y" "ysrc" "exc").toG)
   | "s.correlation" => some do
     return encPy encV (correlation (← getL j "x") (← getL j "y") (← getStr j "method"))
   | "s.linear_regression" => some do
@@ -313,14 +368,22 @@ def runStat (fn : String) (j : Json) : Option (Except String Json) :=
   | "s.quantiles" => some do
     return encPy (encL encN) (quantiles (← getL j "data") (← getInt j "n") (← getStr j "method"))
   | "s.kde" => some do
-    return encPy encV (kdeAt (← getLibm j) (← getL j "data") (← getL j "data2") (← getV j "h").v
-      (← getStr j "kernel") (← getBool j "cumulative") (← getV j "x").v)
+    let calls ← (← (← field j "calls").getArr?).toList.mapM (fun cl => do
+      let q ← cl.getArr?
+      let d ← (← (q[0]!).getArr?).toList.mapM getVal
+      return (d, (← getVal (q[1]!)).v))
+    return encPy (fun (f : KdeFn) => Json.arr #[encDoc f.doc, Json.arr ((kdeCalls f calls).map (encPyIn encV)).toArray])
+      (kdeMake (← getLibm j) (← getL j "data") (← getV j "h") (← getStr j "kernel") (← getBool j "cumulative"))
   | "s.kde_random" => some do
-    let draws ← (← (← field j "draws").getArr?).toList.mapM (fun d => do
-      let a ← d.getArr?
-      return ((← (a[0]!).getNat?), ← parseFlt (← (a[1]!).getStr?)))
-    return encPy (encL encV) (kdeRandomAt (← getLibm j) (← getL j "data") (← getV j "h").v
-      (← getStr j "kernel") draws)
+    let calls ← (← (← field j "calls").getArr?).toList.mapM (fun cl => do
+      (← cl.getArr?).toList.mapM getVal)
+    let evs ← getEvents j
+    let init : Py Nat := match j.getObjVal? "seederr" with
+      | .ok (.str m) => .error (.typeError m)
+      | _ => .ok 0
+    let R := scriptRand evs
+    return encPy (fun (f : KdeRand Nat) => Json.arr #[encDoc f.doc, Json.arr ((kdeRandCalls R f calls).map (encPyIn encV)).toArray])
+      (kdeRandomMake (← getLibm j) (← getL j "data") (← getV j "h") (← getStr j "kernel") init)
   | "s.kernel" => some do
     let L ← getLibm j
     let name ← getStr j "kernel"

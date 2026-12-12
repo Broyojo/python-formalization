@@ -3,6 +3,7 @@ import PyLean.CoreLibs.CalStat.StatSqrt
 import PyLean.CoreLibs.CalStat.StatExact
 import PyLean.CoreLibs.CalStat.StatFix
 import PyLean.CoreLibs.CalStat.DistExact
+import PyLean.CoreLibs.CalStat.StatKde
 
 /-! Registry entries for `Lib/statistics.py`. -/
 
@@ -23,6 +24,30 @@ private def op (id : String) (fns : List String) (s src note : String) (p : Lean
     source := src, status := .open, prop := p, notes := note }
 
 def statisticsEntries : List Entry := [
+  st "coerce-exact" ["_coerce"]
+    "_coerce(T, S) for every pair of classes (by identity, issubclass as MRO membership): the bool assertion, then the ten tests in source order with their results, else TypeError naming both classes; and the table over an abstract float subclass F: int/bool/Fraction with F give F in either order, Decimal with F raises, bool first asserts."
+    "statistics.py:1566-1595" ``CoerceExact ``coerceExact_proven,
+  st "float-sqrt-of-frac-exact" ["_float_sqrt_of_frac"]
+    "_float_sqrt_of_frac(n, m) for every int n and m > 0: q = (n.bit_length() - m.bit_length() - 109) // 2, the shift by 2q of m (q >= 0) or of n (q < 0), the floor square root a of N // M (ValueError when negative) or-ed with 1 when a*a*M != N, then int true division by 1 or 2**-q (correctly rounded, OverflowError past the largest float)."
+    "statistics.py:1706-1728" ``FloatSqrtOfFracExact ``floatSqrtOfFracExact_proven,
+  st "mean-stdev-exact" ["_mean_stdev"]
+    "_mean_stdev(data) for every fallible iterable: iter(), the per-item _ss steps, the iterator's exception, the coercion, n < 2; then float(sx/n) and _float_sqrt_of_frac of ((n*sxx - sx*sx)/n)/(n-1) for finite data, or (float(s), float(s)/float(s)) through the AttributeError branch for a NaN/infinity s."
+    "statistics.py:1759-1769, 1521-1556" ``MeanStdevExact ``meanStdevExact_proven,
+  st "median-grouped-exact" ["median_grouped"]
+    "median_grouped over any element type, any fallible < and float(), any fallible iterable: sorted(data) (length hint included), the empty error, x = data[n//2], bisect_left then bisect_right from i (both loops given step by step), float(interval) then float(x) with ValueError becoming TypeError, then (x - interval/2.0) + interval*(n/2 - i)/(j - i) in binary64 in source order."
+    "statistics.py:438-465; Modules/_bisectmodule.c:53-110, 233-290" ``MedianGroupedRow ``medianGroupedRow_proven,
+  st "covariance-exact" ["covariance"]
+    "covariance(x, y) over any element type and fallible sequences: len(x), len(y), the two StatisticsErrors, fsum(x)/n and fsum(y)/n, iter(x) and iter(y) when the generators are made, sumprod of the two lazy generators (p before q each step, a raising subtraction ending its generator), then sxy / (n - 1)."
+    "statistics.py:675-684" ``CovarianceRow ``covarianceRow_proven,
+  st "rank-exact" ["_rank"]
+    "_rank over any element type, key function, fallible iterable, == and < (identity first): the ties test and its ValueError with repr(ties), map(key, data) zipped with positions and sorted (reverse) by the tuple comparison, i = start - 1, then each groupby group (compared with its first key) gets i + (size+1)/2 at its positions and i += size, every step given exactly."
+    "statistics.py:1686-1703; Objects/listobject.c:2911-2938; Modules/itertoolsmodule.c:532-695" ``RankRow ``rankRow_proven,
+  st "kde-exact" ["kde"]
+    "kde(data, h, kernel, cumulative) for every list, h, name and flag: the four checks in order (repr(h) in the bandwidth message), the registered spec, sorted(data) and bandwidth = h * support computed at kde() time for bounded kernels, __doc__; each call over the current data: the unbounded sums, or the re-sort when len(data) changed, the bisect window [x - bandwidth, x + bandwidth] and the sums over it divided by n*h or n; an unchanged length leaves the state alone."
+    "statistics.py:1034-1092" ``KdeExact ``kdeExact_proven,
+  st "kde-random-exact" ["kde_random"]
+    "kde_random for every generator: the same four checks, invcdf from the registered table, Random(seed), __doc__; each call is choice(data) (IndexError when empty; getrandbits(len.bit_length()) until below len) then random(), invcdf, h * that, and the sum."
+    "statistics.py:1115-1137; Lib/random.py:245-252, 347-354" ``KdeRandomRow ``kdeRandomRow_proven,
   st "normaldist-init-exact" ["NormalDist.__init__"]
     "NormalDist(mu, sigma) for every mu and sigma of any type: the sigma < 0.0 check with its TypeError/InvalidOperation/StatisticsError, then float(mu), then float(sigma), in that order."
     "statistics.py:1241-1244" ``NormalDistInitExact ``normalDistInitExact_proven,

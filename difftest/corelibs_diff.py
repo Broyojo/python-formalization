@@ -10860,6 +10860,13 @@ def calstat_obj(spec):
         base = calstat_obj(spec["v"])
         return calstat_USER_CLASSES[spec["c"]][0](base)
     tag, body = spec[:2], spec[2:]
+    if tag == "i:" and len(body) > 4000:
+        old = calstat_sys.get_int_max_str_digits()
+        calstat_sys.set_int_max_str_digits(0)
+        try:
+            return int(body)
+        finally:
+            calstat_sys.set_int_max_str_digits(old)
     if tag == "i:":
         return int(body)
     if tag == "b:":
@@ -11017,6 +11024,19 @@ def calstat_const(rng):
     return calstat_value_spec(rng, rng.choice(["smallint", "unitfloat", "frac", "float", "bool"]))
 
 
+calstat_ONLY = os.environ.get("CALSTAT_FNS")
+
+
+def calstat_add_src(rng, c, key="src", seq=False):
+    """A fallible iterable for the case: a list, or one whose iteration or len() raises."""
+    srcs = ["list", "list", "tuple", "fail", "listsub_iter", "listsub_fail", "badlen"]
+    if not seq:
+        srcs += ["iter", "gen"]
+    c[key] = rng.choice(srcs)
+    c["exc"] = rng.choice([["ValueError", "boom"], ["TypeError", "bad"], ["RuntimeError", "rt"],
+                           ["MyValueError", "mv"], ["MyTypeError", "mt"]])
+
+
 def calstat_gen_stat(rng):
     fns = ["s._exact_ratio", "s._isfinite", "s._coerce", "s._sum", "s._ss", "s._ss", "s._convert", "s._fail_neg", "s._rank", "s._rank",
            "s._integer_sqrt_of_frac_rto", "s._float_sqrt_of_frac", "s._float_sqrt_of_frac",
@@ -11030,6 +11050,8 @@ def calstat_gen_stat(rng):
            "s.nd.quantiles", "s.nd.overlap", "s.nd.zscore", "s.nd.props", "s.nd.add", "s.nd.sub", "s.nd.addc",
            "s.nd.subc", "s.nd.mulc", "s.nd.divc", "s.nd.rsubc", "s.nd.pos", "s.nd.neg", "s.nd.eq", "s.nd.hash",
            "s.nd.repr", "s.nd.state", "s.nd2", "s.nd2", "s.nd2", "s.nd2"]
+    if calstat_ONLY:
+        fns = calstat_ONLY.split(",")
     fn = rng.choice(fns)
     c = {}
     if fn == "s._isfinite":
@@ -11061,6 +11083,12 @@ def calstat_gen_stat(rng):
         c["reverse"] = rng.random() < 0.3
         c["ties"] = rng.choice(["average", "average", "average", "min"])
         c["start"] = calstat_spec(rng.choice([1, 0, 2, -1.5, 0.5, 1.0]))
+        if rng.random() < 0.4:
+            calstat_add_src(rng, c)
+        if rng.random() < 0.3:
+            c["keyfail"] = rng.choice([-1, 0, 1, 2, 5])
+        if rng.random() < 0.1:
+            c["start"] = rng.choice(["s:x", "n:", calstat_spec(calstat_dec(rng)), "i:" + str(10 ** 400)])
     elif fn == "s._integer_sqrt_of_frac_rto":
         c["n"] = rng.choice([0, 1, 2, 3, 4, 15, 16, 17, rng.randint(0, 10 ** 30), 10 ** 40])
         c["m"] = rng.choice([1, 1, 2, 3, 4, rng.randint(1, 10 ** 10)])
@@ -11079,7 +11107,10 @@ def calstat_gen_stat(rng):
             scale = 10 ** rng.randint(20, 32)
             c["n"], c["m"] = k * k, scale * scale
     elif fn == "s._mean_stdev":
-        c["data"] = calstat_data(rng, calstat_NUMMIX)
+        c["data"] = calstat_data(rng, calstat_NUMMIX + [["dec"], ["dec", "speciald"], ["frac", "dec"], ["str"],
+                                                        ["unitfloat", "dec"]])
+        if rng.random() < 0.4:
+            calstat_add_src(rng, c)
     elif fn == "s._sqrtprod":
         pool = [0.0, 1.0, 2.0, 1e308, 1e-308, 5e-324, 1e200, 1e-200, 3.0, calstat_math.inf, float("nan")]
         c["x"] = calstat_fstr(rng.choice(pool + [rng.uniform(0, 10)]))
@@ -11156,7 +11187,12 @@ def calstat_gen_stat(rng):
         c["data"] = calstat_data(rng, calstat_SIMPLE + [["dec"], ["unitfloat", "specialf"]], 12)
     elif fn == "s.median_grouped":
         c["data"] = calstat_data(rng, [["smallint"], ["unitfloat"], ["frac"], ["smallint", "unitfloat"], ["unitfloat", "specialf"]], 12)
-        c["interval"] = rng.choice(["f:1/1", "i:1", "i:2", "i:10", "f:1/2", "q:1/3", "s:abc", "n:", "f:0", "i:0"])
+        c["interval"] = rng.choice(["f:1/1", "i:1", "i:2", "i:10", "f:1/2", "q:1/3", "s:abc", "n:", "f:0", "i:0",
+                                    "s:2.5", "i:" + str(10 ** 400), "f:nan", "d:1/4"])
+        if rng.random() < 0.2:
+            c["data"] = calstat_data(rng, [["str"], ["smallint", "str"], ["dec", "speciald"], ["frac", "dec"]], 8)
+        if rng.random() < 0.4:
+            calstat_add_src(rng, c)
     elif fn in ("s.mode", "s.multimode"):
         c["data"] = calstat_data(rng, [["smallint"], ["bool", "smallint"], ["str"], ["smallint", "frac"], ["smallint", "str"]], 14)
         if rng.random() < 0.5:
@@ -11181,6 +11217,13 @@ def calstat_gen_stat(rng):
             c["method"] = rng.choice(["linear", "linear", "ranked", "ranked", "bogus"])
         if fn == "s.linear_regression":
             c["proportional"] = rng.random() < 0.4
+        if fn == "s.covariance":
+            if rng.random() < 0.1:
+                c["x"] = [calstat_value_spec(rng, rng.choice(["str", "dec", "none", "frac", "smallint"])) for _ in c["x"]]
+            if rng.random() < 0.4:
+                calstat_add_src(rng, c, "xsrc", True)
+            if rng.random() < 0.4:
+                calstat_add_src(rng, c, "ysrc", True)
     elif fn == "s.quantiles":
         c["data"] = calstat_data(rng, calstat_NUMMIX + [["str"], ["dec"]], 12)
         c["n"] = rng.choice([1, 2, 3, 4, 4, 5, 7, 10, 20, 0, -1])
@@ -11189,19 +11232,43 @@ def calstat_gen_stat(rng):
             v = calstat_spec(rng.choice([0.1, 0.3, 0.7, 1 / 3, 1e300, rng.uniform(-5, 5)]))
             c["data"] = [v] * rng.randint(1, 6)
     elif fn in ("s.kde", "s.kde_random"):
-        mix = rng.choice([["smallint"], ["unitfloat"], ["smallint", "unitfloat"], ["frac"]])
+        if fn == "s.kde":
+            mix = rng.choice([["smallint"], ["unitfloat"], ["smallint", "unitfloat"], ["frac"], ["unitfloat", "str"]])
+        else:
+            mix = rng.choice([["smallint"], ["unitfloat"], ["smallint", "unitfloat"], ["frac"], ["unitfloat", "frac"]])
         c["data"] = calstat_data(rng, [mix])
-        c["h"] = calstat_spec(rng.choice([1, 1.5, 0.5, 2, 0, -1, 0.25, 3.0]))
+        hs = [1, 1.5, 0.5, 2, 0, -1, 0.25, 3.0, True, float("nan")]
+        c["h"] = calstat_spec(rng.choice(hs + ([calstat_F(1, 2), calstat_F(-1, 3)] if fn == "s.kde_random" else [])))
+        if rng.random() < 0.1:
+            c["h"] = rng.choice(["s:x", "n:", "i:1" + "0" * 5000, "i:-1" + "0" * 5000, "d:nan",
+                                 calstat_spec(calstat_D(2)), calstat_spec(-0.0), calstat_spec(float("inf"))])
         c["kernel"] = rng.choice(calstat_KERNELS + ["bogus"])
+        states = [list(c["data"])]
+        for _ in range(2):
+            st2 = list(states[-1])
+            r = rng.random()
+            if r < 0.15:
+                st2.append(calstat_spec(rng.randint(-3, 3)))
+            elif r < 0.2 and st2:
+                st2.pop()
+            elif r < 0.23:
+                st2 = []
+            elif r < 0.26 and fn == "s.kde":
+                st2.append("s:x")
+            states.append(st2)
+        ncalls = rng.randint(0, 3)
         if fn == "s.kde":
             c["cumulative"] = rng.random() < 0.5
-            c["x"] = calstat_spec(rng.choice([0, 1, -1, 0.5, rng.uniform(-6, 6), rng.uniform(-6, 6), 100.0, -100.0]))
-            c["data2"] = list(c["data"])
-            if rng.random() < 0.15 and c["data2"]:
-                c["data2"].append(calstat_spec(rng.randint(-3, 3)))
+            xs = [0, 1, -1, 0.5, rng.uniform(-6, 6), rng.uniform(-6, 6), 100.0, -100.0, float("nan"), 2]
+            c["calls"] = [[rng.choice(states), calstat_spec(rng.choice(xs))] for _ in range(ncalls)]
+            if rng.random() < 0.05:
+                c["calls"].append([states[0], "s:x"])
         else:
-            c["draws"] = [[rng.randrange(max(len(c["data"]), 1)), calstat_fstr(rng.random())]
-                          for _ in range(rng.randint(0, 3))]
+            c["calls"] = [rng.choice(states) for _ in range(ncalls)]
+            c["seed"] = rng.choice([rng.randint(0, 10 ** 6), "abc", 2.5, -7, rng.randint(0, 10 ** 30)])
+            if rng.random() < 0.05:
+                c["seed"] = [1]
+            c["events"], c["seederr"] = calstat_record_rand(c)
     elif fn == "s.kernel":
         c["kernel"] = rng.choice(calstat_KERNELS)
         c["which"] = rng.choice(["pdf", "cdf", "invcdf"])
@@ -11418,6 +11485,61 @@ class calstat_Script:
         return calstat_obj("f:" + self.cur[1])
 
 
+class calstat_Rec(calstat_random.Random):
+    """random.Random that logs what getrandbits() and random() return."""
+
+    def __init__(self, seed, log):
+        self.log = log
+        super().__init__(seed)
+
+    def getrandbits(self, k):
+        r = super().getrandbits(k)
+        self.log.append(["g", str(r)])
+        return r
+
+    def random(self):
+        r = super().random()
+        self.log.append(["r", calstat_fstr(r)])
+        return r
+
+
+def calstat_seed(s):
+    return s
+
+
+def calstat_doc(f, h):
+    if isinstance(h, (calstat_D, calstat_enum.Enum)):
+        return None
+    return f.__doc__
+
+
+def calstat_record_rand(c):
+    """The draws a kde_random case makes, and the TypeError of a bad seed."""
+    log = []
+    try:
+        calstat_Rec(calstat_seed(c["seed"]), [])
+        err = None
+    except TypeError as e:
+        err = str(e)
+    st = calstat_st
+    saved = st._random
+    st._random = calstat_types.SimpleNamespace(Random=lambda seed: calstat_Rec(seed, log))
+    try:
+        d = calstat_L(c["data"])
+        f = st.kde_random(d, calstat_obj(c["h"]), c["kernel"], seed=c["seed"])
+        for ds in c["calls"]:
+            d[:] = calstat_L(ds)
+            try:
+                f()
+            except Exception:
+                pass
+    except Exception:
+        pass
+    finally:
+        st._random = saved
+    return log, err
+
+
 def calstat_nds(c):
     return calstat_ndobj(c["X"])
 
@@ -11532,7 +11654,18 @@ def calstat_stat_call(c, fn):
     if fn == "_fail_neg":
         return [calstat_res(x) for x in st._fail_neg(calstat_L(c["data"]))]
     if fn == "_rank":
-        r = st._rank(calstat_L(c["data"]), reverse=c["reverse"], ties=c["ties"], start=calstat_obj(c["start"]))
+        kw = {}
+        if "keyfail" in c:
+            calls = [0]
+
+            def key(x):
+                calls[0] += 1
+                if calls[0] - 1 == c["keyfail"]:
+                    raise ValueError("key")
+                return x
+            kw["key"] = key
+        data = calstat_src(calstat_L(c["data"]), c.get("src", "list"), c.get("exc"))
+        r = st._rank(data, reverse=c["reverse"], ties=c["ties"], start=calstat_obj(c["start"]), **kw)
         return [calstat_res(x) for x in r]
     if fn == "_integer_sqrt_of_frac_rto":
         return st._integer_sqrt_of_frac_rto(c["n"], c["m"])
@@ -11541,7 +11674,7 @@ def calstat_stat_call(c, fn):
     if fn == "_decimal_sqrt_of_frac":
         return calstat_res(st._decimal_sqrt_of_frac(c["n"], c["m"]))
     if fn == "_mean_stdev":
-        a, b = st._mean_stdev(calstat_L(c["data"]))
+        a, b = st._mean_stdev(calstat_src(calstat_L(c["data"]), c.get("src", "list"), c.get("exc")))
         return [calstat_fstr(a), calstat_fstr(b)]
     if fn == "_sqrtprod":
         return calstat_fstr(st._sqrtprod(calstat_obj("f:" + c["x"]), calstat_obj("f:" + c["y"])))
@@ -11581,13 +11714,16 @@ def calstat_stat_call(c, fn):
     if fn in ("median", "median_low", "median_high", "mode"):
         return calstat_res(getattr(st, fn)(calstat_L(c["data"])))
     if fn == "median_grouped":
-        return calstat_fstr(st.median_grouped(calstat_L(c["data"]), calstat_obj(c["interval"])))
+        d = calstat_src(calstat_L(c["data"]), c.get("src", "list"), c.get("exc"))
+        return calstat_fstr(st.median_grouped(d, calstat_obj(c["interval"])))
     if fn == "multimode":
         return [calstat_res(x) for x in st.multimode(calstat_L(c["data"]))]
     if fn in ("variance", "pvariance", "stdev", "pstdev"):
         return calstat_res(getattr(st, fn)(calstat_L(c["data"]), None if c["c"] is None else calstat_obj(c["c"])))
     if fn == "covariance":
-        return calstat_res(st.covariance(calstat_L(c["x"]), calstat_L(c["y"])))
+        x = calstat_src(calstat_L(c["x"]), c.get("xsrc", "list"), c.get("exc"))
+        y = calstat_src(calstat_L(c["y"]), c.get("ysrc", "list"), c.get("exc"))
+        return calstat_res(st.covariance(x, y))
     if fn == "correlation":
         return calstat_res(st.correlation(calstat_L(c["x"]), calstat_L(c["y"]), method=c["method"]))
     if fn == "linear_regression":
@@ -11597,16 +11733,26 @@ def calstat_stat_call(c, fn):
         return [calstat_res(x) for x in st.quantiles(calstat_L(c["data"]), n=c["n"], method=c["method"])]
     if fn == "kde":
         d = calstat_L(c["data"])
-        f = st.kde(d, calstat_obj(c["h"]), c["kernel"], cumulative=c["cumulative"])
-        d[:] = calstat_L(c["data2"])
-        return calstat_res(f(calstat_obj(c["x"])))
+        h = calstat_obj(c["h"])
+        f = st.kde(d, h, c["kernel"], cumulative=c["cumulative"])
+        out = []
+        for ds, x in c["calls"]:
+            d[:] = calstat_L(ds)
+            out.append(py_result(lambda: calstat_res(f(calstat_obj(x)))))
+        return [calstat_doc(f, h), out]
     if fn == "kde_random":
-        script = calstat_Script(c["draws"], None)
+        log = []
         saved = st._random
-        st._random = calstat_types.SimpleNamespace(Random=lambda seed: script)
+        st._random = calstat_types.SimpleNamespace(Random=lambda seed: calstat_Rec(seed, log))
         try:
-            f = st.kde_random(calstat_L(c["data"]), calstat_obj(c["h"]), c["kernel"])
-            return [calstat_res(f()) for _ in c["draws"]]
+            d = calstat_L(c["data"])
+            h = calstat_obj(c["h"])
+            f = st.kde_random(d, h, c["kernel"], seed=calstat_seed(c["seed"]))
+            out = []
+            for ds in c["calls"]:
+                d[:] = calstat_L(ds)
+                out.append(py_result(lambda: calstat_res(f())))
+            return [calstat_doc(f, h), out]
         finally:
             st._random = saved
     if fn == "kernel":
