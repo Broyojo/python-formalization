@@ -27,8 +27,8 @@ only exponents the two estimates use), over every base `x`, in source order: `na
 `len * cos(phase)`, `len * sin(phase)`; `_Py_ADJUST_ERANGE2` turns an infinite part into
 `OverflowError('complex exponentiation')`. `hypot(x, +-0) = fabs(x)` and `atan2(+0, x) = pi` for
 `x < 0` are C99 Annex F values; `pow`, `cos`, `sin` are libm (`L`), assumed to set `errno` only to
-`ERANGE`. Then `1.0 ** y` is `1.0` (:769-781) and otherwise libm `pow`, `OverflowError` on an
-infinite result (:786-803). -/
+`ERANGE`. Then `1.0 ** y` is `1.0` (:769-782) and otherwise libm `pow`, `OverflowError` on an
+infinite result (:788-802). -/
 def floatPowFrac (L : Libm) (x y : Flt) : Py FC :=
   if x.isNan then .ok (.f x)
   else if x.isInf then .ok (.f (.inf false))

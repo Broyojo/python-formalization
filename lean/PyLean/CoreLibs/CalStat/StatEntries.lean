@@ -36,7 +36,7 @@ def statisticsEntries : List Entry := [
     "statistics.py:1759-1769, 1521-1556" ``MeanStdevExact ``meanStdevExact_proven,
   st "median-grouped-exact" ["median_grouped"]
     "median_grouped over any element type, any fallible < and float(), any fallible iterable: sorted(data) (length hint included), the empty error, x = data[n//2], bisect_left then bisect_right from i (both loops given step by step), float(interval) then float(x) with ValueError becoming TypeError, then (x - interval/2.0) + interval*(n/2 - i)/(j - i) in binary64 in source order."
-    "statistics.py:438-465; Modules/_bisectmodule.c:53-110, 233-290" ``MedianGroupedRow ``medianGroupedRow_proven,
+    "statistics.py:438-465; Modules/_bisectmodule.c:53-145, 233-325" ``MedianGroupedRow ``medianGroupedRow_proven,
   st "covariance-exact" ["covariance"]
     "covariance(x, y) over any element type and fallible sequences: len(x), len(y), the two StatisticsErrors, fsum(x)/n and fsum(y)/n, iter(x) and iter(y) when the generators are made, sumprod of the two lazy generators (p before q each step, a raising subtraction ending its generator), then sxy / (n - 1)."
     "statistics.py:675-684" ``CovarianceRow ``covarianceRow_proven,
@@ -45,7 +45,7 @@ def statisticsEntries : List Entry := [
     "statistics.py:1686-1703; Objects/listobject.c:2911-2938; Modules/itertoolsmodule.c:532-695" ``RankRow ``rankRow_proven,
   st "kde-exact" ["kde"]
     "kde(data, h, kernel, cumulative) for every list, h, name and flag: the four checks in order (repr(h) in the bandwidth message), the registered spec with each kernel's pdf/cdf lambda mirrored on t = (x - x_i) / h as it comes (float, Fraction or Decimal: Python operators, abs, **, <, sumprod, and math functions through PyFloat_AsDouble), sorted(data) and bandwidth = h * support at kde() time for bounded kernels, __doc__; each call over the current data: the generator consumed item by item by built-in sum (int loop, Neumaier float loop, generic loop), the unbounded sums, or the re-sort when len(data) changed, the bisect window [x - bandwidth, x + bandwidth] and the sums over it (cdf from i) divided by n*h or n; an unchanged length leaves the state alone. Corollaries: a Decimal x with the normal pdf raises TypeError naming 'decimal.Decimal' (_decimal) or 'Decimal' (_pydecimal), sNaN InvalidOperation; logistic/sigmoid convert t like float(t); a Fraction t gives float results."
-    "statistics.py:812-929, 1034-1092; Python/bltinmodule.c:2878-3017; Objects/floatobject.c:687-803" ``KdeRow ``kdeRow_proven,
+    "statistics.py:812-929, 936-1092; Python/bltinmodule.c:2878-3111; Objects/floatobject.c:687-803" ``KdeRow ``kdeRow_proven,
   st "kde-random-exact" ["kde_random"]
     "kde_random for every generator: the same four checks, invcdf from the registered table, Random(seed), __doc__; each call is choice(data) (IndexError when empty; getrandbits(len.bit_length()) until below len) then random(), invcdf, h * that, and the sum."
     "statistics.py:1115-1137; Lib/random.py:245-252, 347-354" ``KdeRandomRow ``kdeRandomRow_proven,

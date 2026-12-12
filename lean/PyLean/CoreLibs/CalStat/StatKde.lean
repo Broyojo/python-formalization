@@ -25,7 +25,7 @@ namespace PyLean.CoreLibs.CalStat
 open PyLean
 open PyLean.ListSort (PLt)
 
-/-! ## Shared checks, statistics.py:1036-1048 and :1115-1126 -/
+/-! ## Shared checks, statistics.py:1036-1048 and :1113-1125 -/
 
 /-- `h <= 0.0`: Objects/object.c `do_richcompare`: a Decimal NaN signals `InvalidOperation`, a value
 with no order against a float is the `TypeError` naming `'<='`. -/
@@ -146,8 +146,8 @@ def vabs (v : Val) : Py Val :=
 Objects/floatobject.c:687-803, with `iw = n` an integer, so the `iw` NaN/infinity branches and the
 complex branch cannot be taken: NaN base (:705-707); infinite base, `iv` if `n` is odd else
 `fabs(iv)` (:726-737); zero base, `iv` if odd else `0.0` (:738-749); a negative base is replaced by
-`-iv`, the result negated for odd `n` (:751-767); `1.0` gives `+-1.0` (:769-781); otherwise libm
-`pow`, an infinite result being `ERANGE`, `OverflowError` (:786-803; libm is assumed to set `errno`
+`-iv`, the result negated for odd `n` (:751-767); `1.0` gives `+-1.0` (:769-782); otherwise libm
+`pow`, an infinite result being `ERANGE`, `OverflowError` (:788-802; libm is assumed to set `errno`
 only then). -/
 def floatPowI (L : Libm) (x : Flt) (n : Nat) : Py Flt :=
   let w := Flt.ofInt n
@@ -316,7 +316,7 @@ def kernelTableV (L : Libm) : String → Option KernelV :=
   |> registerKV ["triweight"] (triweightKernelV L)
   |> registerKV ["cosine"] (cosineKernelV L)
 
-/-! ## Built-in `sum` over a generator, Python/bltinmodule.c:2878-3017
+/-! ## Built-in `sum` over a generator, Python/bltinmodule.c:2878-3111
 
 `sum(K(...) for x_i in xs)` and `sum((...), i)`: the generator is resumed by `sum`, so each item is
 computed right before it is added and the first exception, from an item or from an addition, ends
@@ -334,7 +334,7 @@ def sumGenAny (f : α → Py Val) : Val → List α → Py Val
     let item ← f x
     sumGenAny f (← vadd r item) xs
 
-/-- The float loop, :2974-3017: an exact float item is added by `cs_add` (Neumaier); an int item by
+/-- The float loop, :2974-3018: an exact float item is added by `cs_add` (Neumaier); an int item by
 `PyLong_AsDouble` (its `OverflowError` ending the sum); anything else ends the loop with
 `PyFloat_FromDouble(cs_to_double(re_sum)) + item` and the generic loop goes on. -/
 def sumGenFlt (f : α → Py Val) : CS → List α → Py Val
@@ -348,7 +348,7 @@ def sumGenFlt (f : α → Py Val) : CS → List α → Py Val
 
 /-- The int loop, :2922-2972, on `i_result`: an int item that keeps it in `Py_ssize_t` is added in C;
 otherwise `PyLong_FromSsize_t(i_result) + item`, and the float loop takes over if that is a float
-(`cs_from_double`, :2833), else the generic loop. -/
+(`cs_from_double`, :2831-2835), else the generic loop. -/
 def sumGenInt (f : α → Py Val) : Int → List α → Py Val
   | acc, [] => .ok (.int acc)
   | acc, x :: xs => do
@@ -370,7 +370,7 @@ end
 
 /-! ## `kde` -/
 
-/-- The checks of `kde`, statistics.py:1034-1048, the spec from `kernelTableV`. -/
+/-- The checks of `kde`, statistics.py:1036-1048, the spec from `kernelTableV`. -/
 def kdeChecksV (L : Libm) (data : List PyN) (h : PyN) (kernel : String) : Py KernelV := do
   if data.length = 0 then throw (statErr "Empty data sequence")
   let d0 := pick data 0
@@ -392,7 +392,7 @@ structure KdeFn where
   sample : List PyN
   doc : Option String
 
-/-- `kde(data, h, kernel, cumulative=cumulative)`, statistics.py:1034-1092. -/
+/-- `kde(data, h, kernel, cumulative=cumulative)`, statistics.py:936-1092. -/
 def kdeMake (L : Libm) (data : List PyN) (h : PyN) (kernel : String) (cumulative : Bool) : Py KdeFn := do
   let k ← kdeChecksV L data h kernel
   match k.support with

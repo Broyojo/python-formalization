@@ -297,7 +297,7 @@ def fsumEnd (st : FsumState) : Py Flt :=
     else .ok st.special
   else .ok (fsumFinish st.partials.reverse)
 
-/-! ## Compensated arithmetic, Modules/mathmodule.c:93-188 -/
+/-! ## Compensated arithmetic, Modules/mathmodule.c:93-187 -/
 
 structure DL where
   hi : Flt

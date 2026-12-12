@@ -60,7 +60,7 @@ def sortedG (H : Hier) (lt : PLt α) (it : GIter α) : Py (List α) := do
   | (r, _, none) => .ok r
   | (_, _, some e) => .error e
 
-/-! ## `bisect`, Modules/_bisectmodule.c:53-110 and :233-290 -/
+/-! ## `bisect`, Modules/_bisectmodule.c:53-145 and :233-325 -/
 
 /-- `internal_bisect_left`: `if a[mid] < x: lo = mid + 1 else: hi = mid`, `mid = (lo + hi) / 2`,
 the comparison's exception propagating. The fuel `len(a) + 1` is never exhausted. -/
