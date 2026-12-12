@@ -620,8 +620,10 @@ def gen_case(rng):
 # The rest of futures.py (HModel.lean): Future accessors, __repr__/__del__, _log_traceback,
 # _asyncio_awaited_by and the module helpers, on _PyFuture and concurrent.futures.Future.
 
+import contextlib  # noqa: E402
 import contextvars  # noqa: E402
 import logging  # noqa: E402
+import reprlib  # noqa: E402
 import types  # noqa: E402
 from concurrent.futures import _base as cfb  # noqa: E402
 
@@ -629,7 +631,9 @@ H = {}
 FUT_FILE = futures.__file__
 
 
-class HLoop:
+class HLoopBase:
+    """A loop whose class has no call_soon_threadsafe (named HLoop too)."""
+
     def __init__(self):
         self.closed = False
         self.ready = []
@@ -646,10 +650,6 @@ class HLoop:
         self._check_closed()
         self.ready.append((callback, args, context, False))
 
-    def call_soon_threadsafe(self, callback, *args, context=None):
-        self._check_closed()
-        self.ready.append((callback, args, context, True))
-
     def is_closed(self):
         return self.closed
 
@@ -663,6 +663,55 @@ class HLoop:
 
     def __repr__(self):
         return "<HLoop>"
+
+
+HLoopBase.__name__ = HLoopBase.__qualname__ = "HLoop"
+
+
+class HLoop(HLoopBase):
+    def call_soon_threadsafe(self, callback, *args, context=None):
+        self._check_closed()
+        self.ready.append((callback, args, context, True))
+
+
+class Duck:
+    """A duck-typed future (isfuture) bound to loop k, with no cancel/cancelled/done."""
+    _asyncio_future_blocking = False
+
+    def __init__(self, k):
+        self.k = k
+
+    def get_loop(self):
+        return H["loops"][self.k]
+
+    def add_done_callback(self, fn):
+        return None
+
+
+@contextlib.contextmanager
+def no_int_limit():
+    old = sys.get_int_max_str_digits()
+    sys.set_int_max_str_digits(0)
+    try:
+        yield
+    finally:
+        sys.set_int_max_str_digits(old)
+
+
+def big_digits(v):
+    with no_int_limit():
+        return len(str(abs(v)))
+
+
+def enc_int(v):
+    if big_digits(v) > 4000:
+        with no_int_limit():
+            return {"big": str(v)}
+    return v
+
+
+A_REPR0 = {k: getattr(reprlib.aRepr, k) for k in ("maxlevel", "maxstring", "maxlong", "maxother",
+                                                   "fillvalue")}
 
 
 class HCB:
@@ -694,7 +743,7 @@ HCLS = {"CancelledError": asyncio.CancelledError, "InvalidStateError": asyncio.I
         "RuntimeError": RuntimeError, "ValueError": ValueError, "AttributeError": AttributeError,
         "TypeError": TypeError, "AssertionError": AssertionError, "IndexError": IndexError,
         "cf.CancelledError": cfb.CancelledError, "cf.InvalidStateError": cfb.InvalidStateError,
-        "StopIteration": StopIteration, "CancelledErrorSub": type("CancelledErrorSub", (cfb.CancelledError,), {}),
+        "StopIteration": StopIteration, "KeyError": KeyError, "CancelledErrorSub": type("CancelledErrorSub", (cfb.CancelledError,), {}),
         "U0": type("U0", (Exception,), {}),
         "U1": type("U1", (Exception,), {})}
 HKEY = {v: k for k, v in HCLS.items()}
@@ -702,7 +751,7 @@ HKEY = {v: k for k, v in HCLS.items()}
 
 def hnorm(s):
     import re
-    return re.sub(r"instance at 0x[0-9a-f]+>", "instance at 0x?>", s.replace(FUT_FILE, "futures.py"))
+    return re.sub(r" at 0x[0-9a-f]+>", " at 0x?>", s.replace(FUT_FILE, "futures.py"))
 
 
 def hidx(lst, o):
@@ -718,14 +767,16 @@ def henc(v, d=6):
     if v is None or isinstance(v, bool):
         return v
     if isinstance(v, int):
-        return v
+        return enc_int(v)
     if isinstance(v, str):
         return {"s": hnorm(v)}
+    if isinstance(v, Duck):
+        return {"duck": v.k}
     if isinstance(v, PF):
         return {"af": hidx(H["afs"], v)}
     if isinstance(v, cfb.Future):
         return {"cf": hidx(H["cfs"], v)}
-    if isinstance(v, HLoop):
+    if isinstance(v, HLoopBase):
         return {"loop": hidx(H["loops"], v)}
     if isinstance(v, BaseException):
         c = v.__cause__
@@ -761,6 +812,11 @@ def harg(j):
     if isinstance(j, dict):
         if "s" in j:
             return j["s"]
+        if "big" in j:
+            with no_int_limit():
+                return int(j["big"])
+        if "duck" in j:
+            return Duck(j["duck"])
         if "af" in j:
             return H["afs"][j["af"]]
         if "cf" in j:
@@ -781,9 +837,16 @@ def hrun(op):
     k = op[0]
     a = [harg(x) for x in op[1:]] if k not in ("af", "cf", "setSrcTb") else None
     if k == "newLoop":
-        lp = HLoop()
+        lp = HLoopBase() if len(op) > 1 and op[1] else HLoop()
         H["loops"].append(lp)
         return lp
+    if k == "setMaxDigits":
+        sys.set_int_max_str_digits(op[1])
+        return None
+    if k == "setARepr":
+        for name, v in zip(("maxlevel", "maxstring", "maxlong", "maxother", "fillvalue"), op[1:]):
+            setattr(reprlib.aRepr, name, v)
+        return None
     if k == "newAF":
         f = PF(loop=H["loops"][op[1]])
         H["afs"].append(f)
@@ -878,6 +941,9 @@ def run_python_h(case):
                        "calls": [[k, henc(x)] for k, x in H["calls"]], "logged": H["logged"]}}
     finally:
         events._set_running_loop(None)
+        sys.set_int_max_str_digits(4300)
+        for name, v in A_REPR0.items():
+            setattr(reprlib.aRepr, name, v)
 
 
 def same_h(py, lean):
@@ -912,10 +978,23 @@ def gen_case_h(rng):
     ops = []
     tag = [100]
     nl = rng.randint(1, 2)
-    ops += [["newLoop"] for _ in range(nl)]
+    ops += [["newLoop", rng.random() < 0.25] for _ in range(nl)]
+    bigmode = rng.random() < 0.2
+    window = rng.random() < 0.05
+    bigmode = bigmode or window
+    if rng.random() < (0.5 if bigmode else 0.1):
+        ops.append(["setMaxDigits", rng.choice([0, 640, 4300, 5000, 10000])])
+    if rng.random() < 0.2:
+        # maxother stays <= 30: a longer kept tail of a nested future's repr would include the
+        # absolute futures.py path that hnorm shortens only in uncut text
+        ops.append(["setARepr", rng.choice([6, 0, 1, -1]), rng.choice([30, 0, 3, 5, 10, -2, 100]),
+                    rng.choice([40, 0, 3, 10, -5, 5000]), rng.choice([30, 0, 4, -3, 20]),
+                    rng.choice(["...", "", "#", "<>"])])
     naf = rng.randint(1, 3)
+    af_loop = []
     for _ in range(naf):
-        ops.append(["newAF", rng.randrange(nl)])
+        af_loop.append(rng.randrange(nl))
+        ops.append(["newAF", af_loop[-1]])
     ninit = naf  # futures 0..ninit-1 are initialised
     if rng.random() < 0.15:
         ops.append(["newUninit"])
@@ -946,8 +1025,15 @@ def gen_case_h(rng):
     def fut():
         return af() if rng.random() < 0.55 or not ncf else cf()
 
+    def big():
+        d = rng.choice([641, 1000, 4300, 4301, 5000, 9100, 10051, 12000])
+        s = str(rng.randint(2, 8)) + "".join(rng.choice("0123456789") for _ in range(d - 1))
+        return {"big": rng.choice(["", "-"]) + s}
+
     def value():
         r = rng.random()
+        if bigmode and r < 0.4:
+            return big()
         if r < 0.25:
             return rng.choice([0, 1, -7, 42, 10 ** rng.randint(35, 50) + 7, -(10 ** 45)])
         if r < 0.4:
@@ -956,15 +1042,23 @@ def gen_case_h(rng):
             return None
         if r < 0.65:
             return {"cb": rng.randrange(4)}
-        if r < 0.8:
+        if r < 0.8 and not bigmode:
             # not the uninitialised future: reprlib's fallback for a raising repr embeds id()
+            # (and no future results in bigmode: a cut repr would keep part of an id())
             return {"af": rng.randrange(ninit)}
+        if r < 0.8:
+            return None
         if r < 0.9:
             return exc_spec()
         return rng.choice([True, False])
 
+    def duck():
+        return {"duck": rng.randrange(nl)}
+
     def anything():
         r = rng.random()
+        if r < 0.05:
+            return duck()
         if r < 0.35:
             return fut()
         if r < 0.5:
@@ -999,8 +1093,8 @@ def gen_case_h(rng):
             if k == "setCancelledExc":
                 return [k, i, rng.choice([exc_spec(), None, 5])]
             if k == "setSrcTb":
-                return [k, i, [[rng.choice(["a.py", "b.py"]), rng.randint(1, 99)]
-                               for _ in range(rng.randint(0, 2))]]
+                return [k, i, [[rng.choice(["a.py", "b.py", "/x/y z.py"]), rng.randint(1, 999)]
+                               for _ in range(rng.randint(0, 4))]]
             return [k, i]
         if r < 0.56:
             return ["getLoopH", anything()]
@@ -1013,8 +1107,8 @@ def gen_case_h(rng):
         if r < 0.78:
             return ["copyState", cf() if rng.random() < 0.85 else anything(), fut()]
         if r < 0.88:
-            a = fut() if rng.random() < 0.9 else anything()
-            b = fut() if rng.random() < 0.9 else anything()
+            a = fut() if rng.random() < 0.8 else rng.choice([anything(), duck()])
+            b = fut() if rng.random() < 0.9 else rng.choice([anything(), duck()])
             return ["chain", a, b]
         if r < 0.92:
             return ["wrap", cf() if rng.random() < 0.8 else anything(),
@@ -1024,6 +1118,30 @@ def gen_case_h(rng):
                     af() if rng.random() < 0.9 else anything()]
         return ["runOne", rng.randrange(nl)]
 
+    if window:
+        # int.__repr__ above the digit limit but past the pre-check, on the _pylong path
+        i = rng.randrange(ninit)
+        d = rng.choice([10051, 10090, 10200])
+        ops.append(["setMaxDigits", 10000])
+        ops.append(["af", i, "set_result", [{"big": str(rng.randint(2, 8)) + "".join(
+            rng.choice("0123456789") for _ in range(d - 1))}]])
+        ops.append(["repr", i])
+    if rng.random() < 0.2:
+        # _call_check_cancel with a duck-typed source (no `cancel`) whose loop is not running,
+        # possibly a loop without call_soon_threadsafe: which lookup fails first
+        i = rng.randrange(ninit)
+        ops.append(["chain", {"duck": rng.randrange(nl)}, {"af": i}])
+        ops.append(["af", i, "cancel", []])
+        ops.append(["runOne", af_loop[i]])
+    if rng.random() < 0.3:
+        # several callbacks on one future, so that repr shows 2, 3 or more of them
+        i = rng.randrange(ninit)
+        for _ in range(rng.randint(2, 6)):
+            ops.append(["af", i, "add_done_callback", [{"cb": rng.randrange(4)}]])
+        if rng.random() < 0.5:
+            ops.append(["setSrcTb", i, [[rng.choice(["a.py", "b.py"]), rng.randint(1, 99)]
+                                        for _ in range(rng.randint(1, 3))]])
+        ops.append(["repr", i])
     for _ in range(rng.randint(3, 12)):
         ops.append(one())
         if rng.random() < 0.3:

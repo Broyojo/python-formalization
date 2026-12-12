@@ -81,8 +81,10 @@ closures `_chain_future` registers. For every `Ops`:
 * `_set_state(future, other)`: `isfuture(future)` decides between
   `_copy_future_state(other, future)` and `_set_concurrent_future_state(future, other)`;
 * `_call_check_cancel(destination)`: `destination.cancelled()` and its truth; if true, with
-  `source_loop` `None` or the running loop, `source.cancel()`; otherwise the bound method
-  `source.cancel` is looked up and passed to `source_loop.call_soon_threadsafe`; `None`;
+  `source_loop` `None` or the running loop, `source.cancel()`; otherwise, in the evaluation
+  order of `source_loop.call_soon_threadsafe(source.cancel)` (`futures.py:399`): the callee
+  `source_loop.call_soon_threadsafe` is looked up, then the argument `source.cancel`, then the
+  callee is called with it; `None`;
 * `_call_set_state(source)`: if `destination.cancelled()` and `dest_loop` is not `None` and
   `dest_loop.is_closed()` (each truth taken once, short-circuit), return; with `dest_loop`
   `None` or the running loop, `_set_state(destination, source)`; otherwise
@@ -91,9 +93,13 @@ closures `_chain_future` registers. For every `Ops`:
 
 For CPython's classes (`ops0`): a cancelled `concurrent.futures.Future` destination with a
 `_PyFuture` source on a loop that is not running and is open gets the handle
-`source.cancel` appended thread-safely; a destination that is not cancelled does nothing;
-`_call_set_state` on a pending `_PyFuture` destination whose loop is not running and is open
-appends the handle `(_set_state, destination, source)` thread-safely, and does nothing for a
+`source.cancel` appended thread-safely; when both lookups fail (a source whose class has no
+`cancel`, on a loop whose class has no `call_soon_threadsafe`), the `AttributeError` for
+`call_soon_threadsafe` is the one raised; when only `source.cancel` fails, its `AttributeError`
+is raised even on a closed loop (the argument is evaluated before the call that would report
+the closed loop); a destination that is not cancelled does nothing;
+`_call_set_state` on a pending `_PyFuture` destination whose loop is not running, is open and
+has `call_soon_threadsafe` appends the handle `(_set_state, destination, source)` thread-safely, and does nothing for a
 cancelled destination on a closed loop. -/
 def ClosuresSpec : Prop :=
   (∀ (P : Ops) (w : CW) (f o : V),
@@ -108,8 +114,9 @@ def ClosuresSpec : Prop :=
         if sl = .none ∨ sl = w2.running then
           bindR (P.meth src .cancel [] w2) fun _ w3 => (w3, .ok .none)
         else
-          bindR (P.getA src .cancel w2) fun m w3 =>
-          bindR (P.meth sl .callSoonThreadsafe [m] w3) fun _ w4 => (w4, .ok .none)
+          bindR (P.getA sl .callSoonThreadsafe w2) fun cst w3 =>
+          bindR (P.getA src .cancel w3) fun m w4 =>
+          bindR (P.callF cst [m] w4) fun _ w5 => (w5, .ok .none)
       else (w2, .ok .none)) ∧
   (∀ (P : Ops) (w : CW) (dst dl src : V),
     callSetState P dst dl src w =
@@ -130,15 +137,25 @@ def ClosuresSpec : Prop :=
           (w7, .ok .none)) ∧
   (∀ (n : Nat) (w : CW) (i j l : Nat),
     ((w.cf j).st = .cancelled ∨ (w.cf j).st = .notified) → w.running ≠ .loop l →
-    (w.lp l).closed = false →
-    callCheckCancel (ops0 (n + 1)) (.afut i) (.loop l) (.cfut j) w =
+    (w.lp l).closed = false → (w.lp l).noCst = false →
+    callCheckCancel (ops0 (n + 2)) (.afut i) (.loop l) (.cfut j) w =
       ({ w with lp := upd w.lp l { w.lp l with ready := (w.lp l).ready ++
           [{ fn := .bound (.afut i) .cancel, args := [], ctx := .none, ts := true }] } }, .ok .none)) ∧
+  (∀ (n : Nat) (w : CW) (k j l : Nat),
+    ((w.cf j).st = .cancelled ∨ (w.cf j).st = .notified) → w.running ≠ .loop l →
+    (w.lp l).noCst = true →
+    callCheckCancel (ops0 (n + 2)) (.duck k) (.loop l) (.cfut j) w =
+      raisedNew w .attribute [.str (attrMsg "HLoop" "call_soon_threadsafe")]) ∧
+  (∀ (n : Nat) (w : CW) (k j l : Nat),
+    ((w.cf j).st = .cancelled ∨ (w.cf j).st = .notified) → w.running ≠ .loop l →
+    (w.lp l).noCst = false →
+    callCheckCancel (ops0 (n + 2)) (.duck k) (.loop l) (.cfut j) w =
+      raisedNew w .attribute [.str (attrMsg "Duck" "cancel")]) ∧
   (∀ (n : Nat) (w : CW) (src sl : V) (j : Nat),
     ((w.cf j).st = .pending ∨ (w.cf j).st = .running ∨ (w.cf j).st = .finished) →
     callCheckCancel (ops0 (n + 1)) src sl (.cfut j) w = (w, .ok .none)) ∧
   (∀ (n : Nat) (w : CW) (i l : Nat) (src : V),
-    (w.af i).st = .pending → w.running ≠ .loop l → (w.lp l).closed = false →
+    (w.af i).st = .pending → w.running ≠ .loop l → (w.lp l).closed = false → (w.lp l).noCst = false →
     callSetState (ops0 (n + 1)) (.afut i) (.loop l) src w =
       ({ w with lp := upd w.lp l { w.lp l with ready := (w.lp l).ready ++
           [{ fn := .setStateFn, args := [.afut i, src], ctx := .none, ts := true }] } }, .ok .none)) ∧
@@ -148,7 +165,8 @@ def ClosuresSpec : Prop :=
 
 theorem closuresSpec_proven : ClosuresSpec := by
   refine ⟨fun P w f o => ?_, fun P w src sl dst => ?_, fun P w dst dl src => ?_,
-    fun n w i j l hc hr ho => ?_, fun n w src sl j hc => ?_, fun n w i l src hp hr ho => ?_,
+    fun n w i j l hc hr ho hn => ?_, fun n w k j l hc hr hn => ?_, fun n w k j l hc hr hn => ?_,
+    fun n w src sl j hc => ?_, fun n w i l src hp hr ho hn => ?_,
     fun n w i l src hc hcl => ?_⟩
   · simp only [setState, run_bind, run_ite, bindR_ok, bindR_ite]
   · simp only [callCheckCancel, run_bind, run_ite, bindR_ok, bindR_ite, M.pure_run, bindR_getW,
@@ -157,11 +175,19 @@ theorem closuresSpec_proven : ClosuresSpec := by
       getW_run, bindR_assoc, Bool.false_eq_true, ↓reduceIte]
   · have hne : ¬ (V.loop l = w.running) := fun h => hr h.symm
     rcases hc with hc | hc <;>
-      simp [callCheckCancel, meth0, getCF, hc, truth0, hne, getA0, loopCallSoon, getLp, ho, modLp,
-        bind, pure, run_ite]
+      simp [callCheckCancel, meth0, getCF, hc, truth0, hne, getA0, loopCallSoon, getLp, ho, hn,
+        modLp, callF0, bind, pure, run_ite]
+  · have hne : ¬ (V.loop l = w.running) := fun h => hr h.symm
+    rcases hc with hc | hc <;>
+      simp [callCheckCancel, meth0, getCF, hc, truth0, hne, getA0, getLp, hn, attrErr, typeName,
+        raisedNew, bind, pure, run_ite]
+  · have hne : ¬ (V.loop l = w.running) := fun h => hr h.symm
+    rcases hc with hc | hc <;>
+      simp [callCheckCancel, meth0, getCF, hc, truth0, hne, getA0, getLp, hn, attrErr, typeName,
+        Attr.pyName, raisedNew, bind, pure, run_ite]
   · rcases hc with hc | hc | hc <;> simp [callCheckCancel, meth0, getCF, hc, truth0, bind, pure]
   · have hne : ¬ (V.loop l = w.running) := fun h => hr h.symm
-    simp [callSetState, meth0, afCancelled, hp, truth0, hne, getLp, ho, loopCallSoon, modLp,
+    simp [callSetState, meth0, afCancelled, hp, truth0, hne, getLp, ho, hn, loopCallSoon, modLp,
       bind, pure, run_ite]
   · simp [callSetState, meth0, afCancelled, hc, truth0, getLp, hcl, bind, pure, run_ite]
 
@@ -176,7 +202,8 @@ object that is not a `concurrent.futures.Future` fails the `assert`, whose messa
 returned. For CPython's classes (`ops0`): an asyncio future is returned as is; a pending
 `concurrent.futures.Future` with loop `l` gives a fresh `_PyFuture` on `l` whose callbacks hold
 `_call_check_cancel(future, None)` and whose source's callbacks gain
-`_call_set_state(new_future, loop l)`; an `int` fails the assertion with its `repr`. -/
+`_call_set_state(new_future, loop l)`; an `int` fails the assertion with its `repr`, or,
+beyond the int/str digit limit, raises the `ValueError` of that `repr`. -/
 def WrapSpec : Prop :=
   (∀ (P : Ops) (w : CW) (fut lp : V),
     wrapFuture P fut lp w =
@@ -193,7 +220,8 @@ def WrapSpec : Prop :=
     wrapFuture (ops0 n) (.afut i) lp w = (w, .ok (.afut i))) ∧
   (∀ (n : Nat) (w : CW) (k : Int) (lp : V),
     wrapFuture (ops0 (n + 1)) (.int k) lp w =
-      raisedNew w .assertion [.str s!"concurrent.futures.Future is expected, got {toString k}"]) ∧
+      if intReprRaises w.maxStrDigits k then raisedNew w .valueE [.str (intLimitMsg w.maxStrDigits)]
+      else raisedNew w .assertion [.str s!"concurrent.futures.Future is expected, got {toString k}"]) ∧
   (∀ (n : Nat) (w : CW) (j l : Nat), (w.cf j).st = .pending →
     wrapFuture (ops0 (n + 3)) (.cfut j) (.loop l) w =
       ({ w with
@@ -208,7 +236,8 @@ theorem wrapSpec_proven : WrapSpec := by
   · simp only [wrapFuture, run_bind, run_ite, bindR_ok, bindR_ite, M.pure_run, raiseNew_run,
       bindR_raisedNew]
   · simp [wrapFuture, isfuture, clsHasBlocking, getA0, hb, bind, pure]
-  · simp [wrapFuture, isfuture, clsHasBlocking, isCF, repr0, brepr, brepr1, bind, pure, raisedNew]
+  · by_cases h : intReprRaises w.maxStrDigits k = true <;>
+      simp [wrapFuture, isfuture, clsHasBlocking, isCF, repr0, h, bind, pure, raisedNew]
   · simp [wrapFuture, isfuture, clsHasBlocking, isCF, meth0, createFuture0, chainFuture, getA0,
       getLoopH, capture, callF0, afGetLoop, afAddDoneCallback, newCtx, cfAddDoneCallback, getCF,
       modCF, hp, bind, pure, CW.setAF, upd_upd]

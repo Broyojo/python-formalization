@@ -31,7 +31,7 @@ no user code once classes are modelled by identity (no metaclass `__instancechec
 **`ops0` loops.** A loop is a `BaseEventLoop` without debug: `call_soon` and
 `call_soon_threadsafe` raise `RuntimeError('Event loop is closed')` on a closed loop and
 otherwise append a handle `(callback, args, context)` to `_ready`
-(`Lib/asyncio/base_events.py:847-860, 889-902, 547-549`); `create_future()` returns a
+(`Lib/asyncio/base_events.py:822-839, 851-856, 875-887, 553-555`); `create_future()` returns a
 `_PyFuture` bound to it (the difftest's loop does that; `BaseEventLoop.create_future` returns the
 C `Future`); `call_exception_handler` records its context.
 
@@ -58,6 +58,7 @@ inductive ECls where
   | typeE
   | assertion
   | indexE
+  | keyE
   | cfCancelled
   | cfInvalidState
   /-- A user subclass of `concurrent.futures.CancelledError` (`class CancelledErrorSub(...)`). -/
@@ -76,6 +77,7 @@ def ECls.name : ECls → String
   | .typeE => "TypeError"
   | .assertion => "AssertionError"
   | .indexE => "IndexError"
+  | .keyE => "KeyError"
   | .cfCancelled => "CancelledError"
   | .cfInvalidState => "InvalidStateError"
   | .cfCancelledSub => "CancelledErrorSub"
@@ -150,6 +152,7 @@ inductive Attr where
   | blocking
   | awaitedBy
   | cancel
+  | callSoonThreadsafe
   deriving Repr, DecidableEq, Inhabited
 
 def Attr.pyName : Attr → String
@@ -158,6 +161,7 @@ def Attr.pyName : Attr → String
   | .blocking => "_asyncio_future_blocking"
   | .awaitedBy => "_Future__asyncio_awaited_by"
   | .cancel => "cancel"
+  | .callSoonThreadsafe => "call_soon_threadsafe"
 
 /-- Python objects. Futures, loops, exceptions, sets and contexts are references into the world
 (identity); `ucb k` is the user callable `CB(k)`; `duck k` an instance of a user class that
@@ -188,6 +192,9 @@ inductive V where
   | tup4 (a b c d : V)
   /-- `{'message': msg, 'exception': exc, 'future': fut[, 'source_traceback': tb]}`. -/
   | ehctx (msg : String) (exc fut : V) (tb : Option (List (String × Int)))
+  /-- A `traceback.StackSummary` of `(filename, lineno)` frames (the `'source_traceback'` value
+  of an `ehctx`). -/
+  | stack (fr : List (String × Int))
   deriving Repr, DecidableEq, Inhabited
 
 /-- `_PENDING`, `_CANCELLED`, `_FINISHED` (`Lib/asyncio/base_futures.py:8-10`). -/
@@ -259,8 +266,11 @@ structure Hd where
   ts : Bool
   deriving Repr, DecidableEq, Inhabited
 
+/-- `noCst`: the loop's class has no `call_soon_threadsafe` (the lookup raises `AttributeError`;
+the difftest's `HLoopBase`). -/
 structure Loop where
   closed : Bool := false
+  noCst : Bool := false
   ready : List Hd := []
   handled : List V := []
   deriving Repr, Inhabited
@@ -281,6 +291,30 @@ def upd {α : Type} (f : Nat → α) (i : Nat) (x : α) : Nat → α := fun j =>
   simp [upd]
 @[simp] theorem upd_ne {α : Type} (f : Nat → α) (i j : Nat) (x : α) (h : j ≠ i) :
     upd f i x j = f j := by simp [upd, h]
+
+/-- `Repr.indent` (`Lib/reprlib.py:54`): `None`, an `int` or a `str`. -/
+inductive RIndent where
+  | none
+  | int (k : Int)
+  | str (s : String)
+  deriving Repr, DecidableEq, Inhabited
+
+/-- The attributes of `reprlib.aRepr`, the `Repr` instance whose bound method is
+`reprlib.repr` (`Lib/reprlib.py:38-58, 247-248`); defaults from `Repr.__init__`. Scope: they hold
+`int`s, a `str` fill value and an `int`/`str`/`None` indent (other types raise `TypeError` in
+CPython and are not modelled), and no instance attribute named `repr_*` is added. -/
+structure RCfg where
+  maxlevel : Int := 6
+  maxtuple : Int := 6
+  maxset : Int := 6
+  maxfrozenset : Int := 6
+  maxdict : Int := 4
+  maxstring : Int := 30
+  maxlong : Int := 40
+  maxother : Int := 30
+  fillvalue : String := "..."
+  indent : RIndent := .none
+  deriving Repr, DecidableEq, Inhabited
 
 structure CW where
   af : Nat → AF := fun _ => {}
@@ -304,6 +338,10 @@ structure CW where
   logged : Nat := 0
   /-- `reprlib.recursive_repr`'s `repr_running` for `_future_repr` (future indices). -/
   reprOn : List Nat := []
+  /-- `reprlib.aRepr`'s attributes (mutable module state). -/
+  aRepr : RCfg := {}
+  /-- `sys.get_int_max_str_digits()` (`0` is unlimited). -/
+  maxStrDigits : Nat := 4300
 
 instance : Inhabited CW := ⟨{}⟩
 
@@ -382,6 +420,7 @@ def typeName (w : CW) : V → String
   | .bound .. => "method"
   | .tup4 .. => "tuple"
   | .ehctx .. => "dict"
+  | .stack _ => "StackSummary"
 
 /-- The message of a failed attribute lookup. -/
 def attrMsg (ty name : String) : String := s!"'{ty}' object has no attribute '{name}'"
@@ -419,8 +458,12 @@ structure Ops where
   iterL : V → M (List V)
   /-- `repr(o)`. -/
   repr : V → M String
-  /-- `reprlib.repr(o)`. -/
-  rrepr : V → M String
+  /-- `sorted(o)` (iteration and `__lt__` comparisons). -/
+  sorted : V → M (List V)
+  /-- `o[k]`. -/
+  getItem : V → V → M V
+  /-- `int(math.log10(n))` for `n > 0` (binary64 rounding, not modelled). -/
+  log10 : Nat → Int
   /-- `format_helpers._format_callback_source(o, ())` (`base_futures.py:30-31`). -/
   fmtCb : V → M String
   /-- `events.get_event_loop()`. -/
@@ -553,6 +596,288 @@ def afAwaitedBy (i : Nat) : M V := do
     let s := (← getAF i).awaitedBy
     newFset (← P.iterL s)
 
+end Future2
+
+/-! ### `reprlib.repr` (`Lib/reprlib.py:60-227`) -/
+
+/-- `Py_UNICODE_ISSPACE` (`Include/cpython/unicodeobject.h`, `Objects/unicodetype_db.h`): the
+separators of `str.split()`. -/
+def pyIsSpace (c : Char) : Bool :=
+  let n := c.toNat
+  (9 ≤ n && n ≤ 13) || (28 ≤ n && n ≤ 32) || n == 0x85 || n == 0xA0 || n == 0x1680 ||
+  (0x2000 ≤ n && n ≤ 0x200A) || n == 0x2028 || n == 0x2029 || n == 0x202F || n == 0x205F ||
+  n == 0x3000
+
+/-- `s.split()` on a list of characters: the maximal runs of non-separators. -/
+def pyWords : List Char → List (List Char) → List Char → List (List Char)
+  | [], acc, cur => if cur.isEmpty then acc else acc ++ [cur]
+  | c :: cs, acc, cur =>
+    if pyIsSpace c then pyWords cs (if cur.isEmpty then acc else acc ++ [cur]) []
+    else pyWords cs acc (cur ++ [c])
+
+/-- The methods `Repr.repr1` can find as `getattr(self, 'repr_' + typename)`
+(`Lib/reprlib.py:121-218`). -/
+inductive RMeth where
+  | tuple | list | array | set | frozenset | deque | dict | str | int | instance
+  deriving Repr, DecidableEq, Inhabited
+
+def rMethNamed : List Char → Option RMeth
+  | ['t', 'u', 'p', 'l', 'e'] => some .tuple
+  | ['l', 'i', 's', 't'] => some .list
+  | ['a', 'r', 'r', 'a', 'y'] => some .array
+  | ['s', 'e', 't'] => some .set
+  | ['f', 'r', 'o', 'z', 'e', 'n', 's', 'e', 't'] => some .frozenset
+  | ['d', 'e', 'q', 'u', 'e'] => some .deque
+  | ['d', 'i', 'c', 't'] => some .dict
+  | ['s', 't', 'r'] => some .str
+  | ['i', 'n', 't'] => some .int
+  | ['i', 'n', 's', 't', 'a', 'n', 'c', 'e'] => some .instance
+  | _ => none
+
+/-- `Repr._lookup` (`Lib/reprlib.py:26-36`): the module each built-in method is meant for. -/
+def RMeth.lookup : RMeth → Option String
+  | .array => some "array"
+  | .deque => some "collections"
+  | .instance => none
+  | _ => some "builtins"
+
+/-- The dispatch of `Repr.repr1` (`Lib/reprlib.py:64-82`) for a class named `tn` whose
+`__module__` is `md`: a name containing a space is split on whitespace and rejoined with `_`;
+a method found for a name in `_lookup` is used only for a class of the intended module. -/
+def rlDispatch (tn md : List Char) : RMeth :=
+  let tn := if ' ' ∈ tn then List.intercalate ['_'] (pyWords tn [] []) else tn
+  match rMethNamed tn with
+  | some m =>
+    match m.lookup with
+    | none => m
+    | some md' => if md = md'.toList then m else .instance
+  | none => .instance
+
+/-- `type(o).__module__`. Scope: a `Future` subclass is never defined in the modules `builtins`,
+`array` or `collections` (so `reprlib` never applies a built-in method to a future). -/
+def typeModule (w : CW) : V → String
+  | .none | .bool _ | .int _ | .str _ | .set _ | .fset _ | .tup4 .. | .ehctx .. | .bound .. =>
+    "builtins"
+  | .afut _ | .checkCancel .. | .callSetState .. | .setStateFn => "asyncio.futures"
+  | .cfut _ => "concurrent.futures._base"
+  | .ctx _ => "_contextvars"
+  | .stack _ => "traceback"
+  | .exc i => match (w.ex i).cls with
+    | .user _ | .cfCancelledSub => "__main__"
+    | .cancelled | .invalidState => "asyncio.exceptions"
+    | .cfCancelled | .cfInvalidState => "concurrent.futures._base"
+    | _ => "builtins"
+  | .loop _ | .ucb _ | .duck _ => "__main__"
+
+/-- Python's slice index `k` for a sequence of length `n` (`s[:k]`, `s[k:]`). -/
+def pyStop (n : Nat) (k : Int) : Nat := if k < 0 then (n + k).toNat else min k.toNat n
+
+/-- `l[:k]` and `l[k:]`. -/
+def sliceTo {α} (l : List α) (k : Int) : List α := l.take (pyStop l.length k)
+def sliceFrom {α} (l : List α) (k : Int) : List α := l.drop (pyStop l.length k)
+
+/-- `n * s` for a `str` `s` (empty for `n ≤ 0`). -/
+def strMul (n : Int) (s : String) : String := String.join (List.replicate n.toNat s)
+
+/-- The cut of `repr_int`/`repr_instance` (`Lib/reprlib.py:199-203, 214-217`): a string longer
+than `m` keeps `i = max(0, (m-3)//2)` leading and `max(0, m-3-i)` trailing characters around the
+fill value. -/
+def rcut (m : Int) (fill : String) (s : String) : String :=
+  let l := s.toList
+  if (l.length : Int) > m then
+    let i := max 0 (Int.fdiv (m - 3) 2)
+    let j := max 0 (m - 3 - i)
+    String.ofList (sliceTo l i) ++ fill ++ String.ofList (sliceFrom l (l.length - j))
+  else s
+
+/-- `str(exc)` for an exception object with no argument or one `str` argument (the only
+`ValueError`s of this world). -/
+def excStr (w : CW) (e : V) : String :=
+  match e with
+  | .exc i => match (w.ex i).args with
+    | [.str m] => m
+    | _ => ""
+  | _ => ""
+
+/-- `sub in s` for strings, on their characters. -/
+def infixB (sub : List Char) : List Char → Bool
+  | [] => sub.isEmpty
+  | c :: cs => sub.isPrefixOf (c :: cs) || infixB sub cs
+
+/-- The `islice` stop check (`Modules/itertoolsmodule.c`, `itertools_islice_impl`). -/
+def isliceOk (m : Int) : Bool := 0 ≤ m && m ≤ 2 ^ 63 - 1
+
+def isliceErr {α} : M α :=
+  raiseNew .valueE "Stop argument for islice() must be None or an integer: 0 <= x <= sys.maxsize."
+
+def rcfg : M RCfg := do pure (← getW).aRepr
+
+/-- `Repr._join` (`Lib/reprlib.py:84-104`). -/
+def rJoin (pieces : List String) (level : Int) : M String := do
+  let c ← rcfg
+  match c.indent with
+  | .none => pure (", ".intercalate pieces)
+  | ind =>
+    if pieces.isEmpty then pure ""
+    else do
+      let indS ← match ind with
+        | .int k =>
+          if k < 0 then raiseNew .valueE s!"Repr.indent cannot be negative int (was {k})"
+          else pure (strMul k " ")
+        | .str s => pure s
+        | .none => pure ""
+      let sep := ",\n" ++ strMul (c.maxlevel - level + 1) indS
+      let t := (sep.intercalate ("" :: pieces ++ [""])).toList
+      let t := if indS.length = 0 then t.drop 1 else (sliceTo t (-(indS.length : Int))).drop 1
+      pure (String.ofList t)
+
+section RL
+variable (P : Ops)
+
+/-- `_possibly_sorted` (`Lib/reprlib.py:220-227`): `sorted(x)`, and on an `Exception`,
+`list(x)`. -/
+def possiblySorted (x : V) : M (List V) := do
+  match ← capture (P.sorted x) with
+  | .ok l => pure l
+  | .error e => if ← isExceptionObj e then P.iterL x else raise e
+
+/-- `Repr._repr_iterable` (`Lib/reprlib.py:106-119`); `f` is `self.repr1(·, level - 1)`. -/
+def rIter (f : V → M String) (xs : List V) (level : Int) (left right : String)
+    (maxiter : Int) (trail : String) : M String := do
+  let n := xs.length
+  if level ≤ 0 ∧ n ≠ 0 then pure (left ++ (← rcfg).fillvalue ++ right)
+  else do
+    if !isliceOk maxiter then isliceErr
+    else do
+      let pieces ← (xs.take maxiter.toNat).mapM f
+      let c ← rcfg
+      let pieces := if (n : Int) > maxiter then pieces ++ [c.fillvalue] else pieces
+      let s ← rJoin pieces level
+      let c ← rcfg
+      let right := if n = 1 ∧ trail ≠ "" ∧ c.indent = .none then trail ++ right else right
+      pure (left ++ s ++ right)
+
+/-- `Repr.repr_int` (`Lib/reprlib.py:183-204`): `builtins.repr(x)`; a `ValueError` whose text
+names `sys.set_int_max_str_digits()` (the int/str digit limit) gives
+`<int instance with roughly k digits (limit at L) at 0x...>` with
+`k = 1 + int(math.log10(abs(x)))` and `L = sys.get_int_max_str_digits()` (`0x?` stands for
+`id(x)`), another `ValueError` fails the `assert`, any other exception propagates; otherwise the
+`maxlong` cut. -/
+def reprIntR (k : Int) : M String := do
+  match ← capture (P.repr (.int k)) with
+  | .error e =>
+    let w ← getW
+    let isVE : Bool := match e with
+      | .exc j => decide ((w.ex j).cls = .valueE)
+      | _ => false
+    if isVE then
+      if infixB "sys.set_int_max_str_digits()".toList (excStr w e).toList then
+        if k = 0 then raiseNew .valueE "expected a positive input, got 0"
+        else do
+          let kk := 1 + P.log10 k.natAbs
+          let md := (← getW).maxStrDigits
+          pure s!"<int instance with roughly {kk} digits (limit at {md}) at 0x?>"
+      else raiseNew0 .assertion
+    else raise e
+  | .ok s => do
+    let c ← rcfg
+    pure (rcut c.maxlong c.fillvalue s)
+
+/-- `Repr.repr_str` (`Lib/reprlib.py:174-181`). -/
+def reprStrR (x : String) : M String := do
+  let l := x.toList
+  let c ← rcfg
+  let s ← P.repr (.str (String.ofList (sliceTo l c.maxstring)))
+  let c ← rcfg
+  if (s.length : Int) > c.maxstring then do
+    let i := max 0 (Int.fdiv (c.maxstring - 3) 2)
+    let j := max 0 (c.maxstring - 3 - i)
+    let s ← P.repr (.str (String.ofList (sliceTo l i ++ sliceFrom l (l.length - j))))
+    let c ← rcfg
+    let t := s.toList
+    pure (String.ofList (sliceTo t i) ++ c.fillvalue ++ String.ofList (sliceFrom t (t.length - j)))
+  else pure s
+
+/-- `Repr.repr_instance` (`Lib/reprlib.py:206-218`): an `Exception` from `builtins.repr(x)`
+gives `<{type(x).__name__} instance at 0x...>` (uncut); a `BaseException` propagates;
+otherwise the `maxother` cut. -/
+def reprInstR (x : V) : M String := do
+  match ← capture (P.repr x) with
+  | .error e =>
+    if ← isExceptionObj e then do
+      let w ← getW
+      pure s!"<{typeName w x} instance at 0x?>"
+    else raise e
+  | .ok s => do
+    let c ← rcfg
+    pure (rcut c.maxother c.fillvalue s)
+
+/-- The elements of a built-in container of this world, in iteration order (a dict's keys). -/
+def contElems (w : CW) : V → List V
+  | .tup4 a b c d => [a, b, c, d]
+  | .set s | .fset s => w.sets s
+  | .ehctx _ _ _ tb =>
+    [.str "message", .str "exception", .str "future"] ++
+      (if tb.isSome then [.str "source_traceback"] else [])
+  | _ => []
+
+/-- **`Repr.repr1`** (`Lib/reprlib.py:64-82`) with the methods it dispatches to: `repr_tuple`,
+`repr_set`, `repr_frozenset` (`:121-152`), `repr_dict` (`:157-172`), `repr_str`, `repr_int`,
+`repr_instance`. No object of this world is a `list`, `array` or `deque`, so those methods are
+never selected (`typeModule`); the model sends them to `repr_instance`. -/
+def rl1 (x : V) (level : Int) : M String := do
+  let w ← getW
+  let f : V → M String := fun e => if h : 0 < level then rl1 e (level - 1) else pure ""
+  match rlDispatch (typeName w x).toList (typeModule w x).toList with
+  | .int => match x with
+    | .int k => reprIntR P k
+    | _ => reprInstR P x
+  | .str => match x with
+    | .str s => reprStrR P s
+    | _ => reprInstR P x
+  | .tuple => do
+    rIter f (contElems w x) level "(" ")" (← rcfg).maxtuple ","
+  | .set => do
+    if (contElems w x).isEmpty then pure "set()"
+    else do
+      let xs ← possiblySorted P x
+      rIter f xs level "{" "}" (← rcfg).maxset ""
+  | .frozenset => do
+    if (contElems w x).isEmpty then pure "frozenset()"
+    else do
+      let xs ← possiblySorted P x
+      rIter f xs level "frozenset({" "})" (← rcfg).maxfrozenset ""
+  | .dict => do
+    let n := (contElems w x).length
+    if n = 0 then pure "{}"
+    else if level ≤ 0 then pure ("{" ++ (← rcfg).fillvalue ++ "}")
+    else do
+      let keys ← possiblySorted P x
+      let md := (← rcfg).maxdict
+      if !isliceOk md then isliceErr
+      else do
+        let pieces ← (keys.take md.toNat).mapM fun key => do
+          let kr ← f key
+          let vr ← f (← P.getItem x key)
+          pure (kr ++ ": " ++ vr)
+        let c ← rcfg
+        let pieces := if (n : Int) > c.maxdict then pieces ++ [c.fillvalue] else pieces
+        let s ← rJoin pieces level
+        pure ("{" ++ s ++ "}")
+  | _ => reprInstR P x
+termination_by level.toNat
+decreasing_by omega
+
+/-- **`reprlib.repr`** = `aRepr.repr` (`Lib/reprlib.py:61-62, 247-248`):
+`repr1(x, self.maxlevel)`. -/
+def rlRepr (x : V) : M String := do
+  rl1 P x (← rcfg).maxlevel
+
+end RL
+
+section Future3
+variable (P : Ops)
+
 /-- `base_futures._format_callbacks` (`base_futures.py:24-41`), on the live `_callbacks` list
 of future `i` (`cb[1]`/`cb[-1]` are read after the first `format_cb` call ran). -/
 def formatCallbacks (i : Nat) (cb : List (V × V)) : M String := do
@@ -579,7 +904,7 @@ def reprInfo (i : Nat) : M (List String) := do
   let info := [x.st.lower]
   let info ← if x.st = .finished then
       if x.exc ≠ .none then do pure (info ++ [s!"exception={← P.repr x.exc}"])
-      else do pure (info ++ [s!"result={← P.rrepr x.result}"])
+      else do pure (info ++ [s!"result={← rlRepr P x.result}"])
     else pure info
   let y ← getAF i
   match y.cbs with
@@ -659,7 +984,7 @@ def afAddDoneCallback (i : Nat) (fn : V) : M V := do
       modAF i fun y => { y with cbs := some (l ++ [(fn, ctx)]) }
       pure .none
 
-end Future2
+end Future3
 
 /-! ## `concurrent.futures.Future` (`Lib/concurrent/futures/_base.py`), for `ops0` -/
 
@@ -855,7 +1180,9 @@ def setState (future other : V) : M V := do
   if ← isfuture P future then copyFutureState P other future
   else setConcurrentFutureState P future other
 
-/-- `_call_check_cancel` (`futures.py:394-399`). -/
+/-- `_call_check_cancel` (`futures.py:394-399`). In
+`source_loop.call_soon_threadsafe(source.cancel)` the callee `source_loop.call_soon_threadsafe`
+is looked up first, then the argument `source.cancel`, then the call is made. -/
 def callCheckCancel (source sourceLoop destination : V) : M V := do
   if ← P.truth (← P.meth destination .cancelled []) then do
     let w ← getW
@@ -863,8 +1190,9 @@ def callCheckCancel (source sourceLoop destination : V) : M V := do
       let _ ← P.meth source .cancel []
       pure .none
     else do
+      let cst ← P.getA sourceLoop .callSoonThreadsafe
       let m ← P.getA source .cancel
-      let _ ← P.meth sourceLoop .callSoonThreadsafe [m]
+      let _ ← P.callF cst [m]
       pure .none
   else pure .none
 

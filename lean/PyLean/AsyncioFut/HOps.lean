@@ -5,7 +5,7 @@ import PyLean.AsyncioFut.HModel
 
 `ops0 n` resolves `o.m(...)` for `_PyFuture`s, `concurrent.futures.Future`s, the difftest's
 event loops (a `BaseEventLoop` without debug, see `HModel.lean`) and sets, calls user callables
-`CB(k)` and the closures of `_chain_future`, and renders `repr`/`reprlib.repr`/
+`CB(k)` and the closures of `_chain_future`, and renders `repr`, `sorted`, `o[k]`, 
 `_format_callback_source` for the objects of this world. `n` bounds the nesting of calls (a
 callback that completes a future that runs a callback ...); `PyExc`-style fuel exhaustion raises
 `ECls.modelFuel`, never a Python outcome.
@@ -13,27 +13,29 @@ callback that completes a future that runs a callback ...); `PyExc`-style fuel e
 
 namespace PyLean.AsyncioFut.H
 
-/-- `reprlib`'s cut of an over-long string (`Lib/reprlib.py:200-204, 213-217`). -/
-def trunc (maxn : Nat) (s : String) : String :=
-  let l := s.toList
-  if l.length > maxn then
-    let i := (maxn - 3) / 2
-    let j := maxn - 3 - i
-    String.ofList (l.take i) ++ "..." ++ String.ofList (l.drop (l.length - j))
-  else s
-
 /-- `repr(s)` for a string of ASCII letters (the difftest's strings). -/
 def reprStr (s : String) : String := "'" ++ s ++ "'"
 
-/-- `reprlib.Repr.repr_str` with `maxstring=30` (`Lib/reprlib.py:174-181`). -/
-def reprlibStr (x : String) : String :=
-  let l := x.toList
-  let s := reprStr (String.ofList (l.take 30))
-  if s.length > 30 then
-    let s := reprStr (String.ofList (l.take 13 ++ l.drop (l.length - 14)))
-    let t := s.toList
-    String.ofList (t.take 13) ++ "..." ++ String.ofList (t.drop (t.length - 14))
-  else s
+/-- The digit limit of `int.__repr__` (`Objects/longobject.c:2119-2135, 2137-2145, 2207-2217`,
+`long_to_decimal_string_internal`): with `L = sys.get_int_max_str_digits()` and `size_a` the
+number of 30-bit digits, the quick pre-check raises when `size_a >= 73`, `L > 0` and
+`L / 90 <= (size_a - 11) / 10`; a number of more than 1000 30-bit digits then goes to
+`_pylong.int_to_decimal_string` with no further check; otherwise the exact length is checked
+(more than 640 characters, `L > 0` and more than `L` digits without the sign). -/
+def intReprRaises (maxd : Nat) (k : Int) : Bool :=
+  let n := k.natAbs
+  let sizeA := if n = 0 then 0 else n.log2 / 30 + 1
+  let digits := (toString n).length
+  let strlen := digits + (if k < 0 then 1 else 0)
+  (decide (sizeA ≥ 73) && decide (maxd > 0) && decide (maxd / 90 ≤ (sizeA - 11) / 10)) ||
+  (decide (sizeA ≤ 1000) && decide (strlen > 640) && decide (maxd > 0) && decide (digits > maxd))
+
+def intLimitPre (maxd : Nat) : String :=
+  s!"Exceeds the limit ({maxd} digits) for integer string conversion; use "
+
+/-- `_MAX_STR_DIGITS_ERROR_FMT_TO_STR` (`Objects/longobject.c:33`). -/
+def intLimitMsg (maxd : Nat) : String :=
+  intLimitPre maxd ++ "sys.set_int_max_str_digits()" ++ " to increase the limit"
 
 /-- `repr()` of an argument inside an exception's repr. -/
 def brepr1 : V → String
@@ -78,7 +80,11 @@ def getA0 (o : V) (a : Attr) : M V := do
   | .afut i, .blocking => pure (← getAF i).blocking
   | .afut i, .awaitedBy => pure (← getAF i).awaitedBy
   | .cfut j, .cancel => pure (.bound (.cfut j) .cancel)
+  | .loop l, .callSoonThreadsafe => do
+    if (← getLp l).noCst then attrErr (.loop l) "call_soon_threadsafe"
+    else pure (.bound (.loop l) .callSoonThreadsafe)
   | .duck _, .blocking => pure (.bool false)
+  | .duck k, .getLoop => pure (.bound (.duck k) .getLoop)
   | o, a => attrErr o a.pyName
 
 def setA0 (o : V) (a : Attr) (v : V) : M Unit := do
@@ -95,6 +101,7 @@ def iterL0 (v : V) : M (List V) := do
   let w ← getW
   match v with
   | .set s | .fset s => pure (w.sets s)
+  | .tup4 .. | .ehctx .. => pure (contElems w v)
   | _ => raiseNew .typeE "~object is not iterable"
 
 def gel0 : M V := do
@@ -102,8 +109,8 @@ def gel0 : M V := do
   if w.running ≠ .none then pure w.running
   else raiseNew .runtime "~There is no current event loop in thread"
 
-/-- `call_soon`/`call_soon_threadsafe` (`base_events.py:847-860, 889-902`; `_check_closed`,
-`:547-549`). -/
+/-- `call_soon`/`call_soon_threadsafe` (`base_events.py:822-839, 851-856, 875-887`; `_check_closed`,
+`:553-555`). -/
 def loopCallSoon (l : Nat) (ts : Bool) (fn : V) (args : List V) (ctx : V) : M V := do
   let x ← getLp l
   if x.closed then raiseNew .runtime "Event loop is closed"
@@ -147,7 +154,9 @@ def meth0 (o : V) (m : Meth) (args : List V) : M V :=
   | .cfut j, .exception, [] => cfResult j false
   | .cfut j, .addDoneCallback, [fn] => cfAddDoneCallback P j fn
   | .loop l, .callSoon, [cb, arg, ctx] => loopCallSoon l false cb [arg] ctx
-  | .loop l, .callSoonThreadsafe, cb :: args => loopCallSoon l true cb args .none
+  | .loop l, .callSoonThreadsafe, cb :: args => do
+    if (← getLp l).noCst then attrErr (.loop l) "call_soon_threadsafe"
+    else loopCallSoon l true cb args .none
   | .loop l, .isClosed, [] => do pure (.bool (← getLp l).closed)
   | .loop l, .createFuture, [] => createFuture0 l
   | .loop l, .callExceptionHandler, [c] => do
@@ -159,6 +168,8 @@ def meth0 (o : V) (m : Meth) (args : List V) : M V :=
     else do
       modW fun w => { w with sets := upd w.sets s (w.sets s ++ [x]) }
       pure .none
+  | .duck k, .getLoop, [] => pure (.loop k)
+  | .duck _, .addDoneCallback, [_] => pure .none
   | .set s, .discard, [x] => do
     modW fun w => { w with sets := upd w.sets s ((w.sets s).erase x) }
     pure .none
@@ -180,26 +191,66 @@ def callF0 (f : V) (args : List V) : M V := do
     let w ← getW
     raiseNew .typeE s!"'{typeName w f}' object is not callable"
 
+/-- `repr(o)`: a future's `__repr__`; an `int` beyond the digit limit raises `ValueError`
+(`intReprRaises`). -/
 def repr0 (v : V) : M String := do
   match v with
   | .afut i => afRepr P i
+  | .int k => do
+    let w ← getW
+    if intReprRaises w.maxStrDigits k then raiseNew .valueE (intLimitMsg w.maxStrDigits)
+    else pure (toString k)
   | v => pure (brepr (← getW) v)
 
-/-- `reprlib.repr` (`Lib/reprlib.py:70-91`): `repr_int` (`maxlong=40`), `repr_str`
-(`maxstring=30`), else `repr_instance` (`maxother=30`, an `Exception` from `repr` gives a
-placeholder). -/
-def rrepr0 (v : V) : M String := do
-  match v with
-  | .int i => pure (trunc 40 (toString i))
-  | .str s => pure (reprlibStr s)
-  | .afut _ => do
-    match ← capture (P.repr v) with
-    | .ok s => pure (trunc 30 s)
-    | .error e =>
-      if ← isExceptionObj e then pure "<Future instance at 0x?>" else raise e
-  | v => pure (trunc 30 (brepr (← getW) v))
-
 end
+
+/-- `sorted(o)` for the built-in containers of this world: one element or fewer is returned as
+is; `int`/`bool` elements or `str` elements are compared by value (a stable sort); any other mix
+compares two objects without an order and raises `TypeError`. -/
+def numKey : V → Option Int
+  | .int k => some k
+  | .bool b => some (if b then 1 else 0)
+  | _ => none
+
+def strKey : V → Option String
+  | .str s => some s
+  | _ => none
+
+def sorted0 (v : V) : M (List V) := do
+  let w ← getW
+  match v with
+  | .set _ | .fset _ | .tup4 .. | .ehctx .. =>
+    let xs := contElems w v
+    if xs.length ≤ 1 then pure xs
+    else if xs.all (fun x => (numKey x).isSome) then
+      pure (xs.mergeSort fun a b => decide ((numKey a).getD 0 ≤ (numKey b).getD 0))
+    else if xs.all (fun x => (strKey x).isSome) then
+      pure (xs.mergeSort fun a b => !decide ((strKey b).getD "" < (strKey a).getD ""))
+    else raiseNew .typeE "~'<' not supported between instances of"
+  | _ => raiseNew .typeE s!"'{typeName w v}' object is not iterable"
+
+/-- `o[k]` for the dict an `ehctx` stands for and for a 4-tuple. -/
+def getItem0 (o k : V) : M V := do
+  let w ← getW
+  match o, k with
+  | .ehctx msg e f tb, .str key =>
+    if key = "message" then pure (.str msg)
+    else if key = "exception" then pure e
+    else if key = "future" then pure f
+    else match key, tb with
+      | "source_traceback", some fr => pure (.stack fr)
+      | _, _ => raise (← newExc { cls := .keyE, args := [k] })
+  | .ehctx .., _ => raise (← newExc { cls := .keyE, args := [k] })
+  | .tup4 a b c d, .int i =>
+    let l := [a, b, c, d]
+    let j := if i < 0 then i + 4 else i
+    if h : 0 ≤ j ∧ j < 4 then pure (l[j.toNat]'(by simp [l]; omega))
+    else raiseNew .indexE "tuple index out of range"
+  | _, _ => raiseNew .typeE s!"'{typeName w o}' object is not subscriptable"
+
+/-- `int(math.log10(n))` for `ops0`: the exact `⌊log₁₀ n⌋`. CPython's binary64 `math.log10`
+can round up to the next integer just below a power of ten; the difftest avoids those. -/
+def log10i (n : Nat) : Int := ((toString n).length : Int) - 1
 
 def opsFuel : Ops where
   meth _ _ _ := fuel
@@ -210,7 +261,9 @@ def opsFuel : Ops where
   unpack4 := unpack0
   iterL := iterL0
   repr _ := fuel
-  rrepr _ := fuel
+  sorted := sorted0
+  getItem := getItem0
+  log10 := log10i
   fmtCb := fmtCb0
   getEventLoop := gel0
 
@@ -226,7 +279,9 @@ def ops0 : Nat → Ops
       unpack4 := unpack0
       iterL := iterL0
       repr := repr0 (ops0 n)
-      rrepr := rrepr0 (ops0 n)
+      sorted := sorted0
+      getItem := getItem0
+      log10 := log10i
       fmtCb := fmtCb0
       getEventLoop := gel0 }
 

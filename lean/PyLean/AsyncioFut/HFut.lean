@@ -14,7 +14,6 @@ namespace PyLean.AsyncioFut.H
 @[simp] theorem ops0_meth (n : Nat) : (ops0 (n + 1)).meth = meth0 (ops0 n) := rfl
 @[simp] theorem ops0_callF (n : Nat) : (ops0 (n + 1)).callF = callF0 (ops0 n) := rfl
 @[simp] theorem ops0_repr (n : Nat) : (ops0 (n + 1)).repr = repr0 (ops0 n) := rfl
-@[simp] theorem ops0_rrepr (n : Nat) : (ops0 (n + 1)).rrepr = rrepr0 (ops0 n) := rfl
 @[simp] theorem ops0_truth (n : Nat) : (ops0 n).truth = truth0 := by cases n <;> rfl
 @[simp] theorem ops0_getA (n : Nat) : (ops0 n).getA = getA0 := by cases n <;> rfl
 @[simp] theorem ops0_setA (n : Nat) : (ops0 n).setA = setA0 := by cases n <;> rfl

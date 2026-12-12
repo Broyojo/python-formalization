@@ -21,6 +21,7 @@ def eclsOfKey (s : String) : Except String ECls :=
   | "TypeError" => .ok .typeE
   | "AssertionError" => .ok .assertion
   | "IndexError" => .ok .indexE
+  | "KeyError" => .ok .keyE
   | "cf.CancelledError" => .ok .cfCancelled
   | "cf.InvalidStateError" => .ok .cfInvalidState
   | "StopIteration" => .ok .stopIteration
@@ -51,6 +52,11 @@ def getArg (j : Json) : Except String Arg := do
   | .num _ => pure (.v (.int (← j.getInt?)))
   | _ =>
     if let .ok s := j.getObjVal? "s" then return .v (.str (← s.getStr?))
+    if let .ok s := j.getObjVal? "big" then
+      match (← s.getStr?).toInt? with
+      | some k => return .v (.int k)
+      | none => .error "bad big"
+    if let .ok k := j.getObjVal? "duck" then return .v (.duck (← k.getNat?))
     if let .ok k := j.getObjVal? "af" then return .v (.afut (← k.getNat?))
     if let .ok k := j.getObjVal? "cf" then return .v (.cfut (← k.getNat?))
     if let .ok k := j.getObjVal? "loop" then return .v (.loop (← k.getNat?))
@@ -69,7 +75,9 @@ def evalArg : Arg → M V
   | .newExc c msg tag => newExc { cls := c, args := (msg.map V.str).toList, tag := some tag }
 
 inductive Op where
-  | newLoop
+  | newLoop (noCst : Bool)
+  | setMaxDigits (k : Nat)
+  | setARepr (c : RCfg)
   | newAF (l : Nat)
   | newUninit
   | newCF
@@ -101,7 +109,19 @@ def getOp (j : Json) : Except String Op := do
   let g (i : Nat) : Except String Arg := getArg (a.getD i .null)
   let gs (i : Nat) : Except String (List Arg) := do (← (a.getD i .null).getArr?).toList.mapM getArg
   match ← (a.getD 0 .null).getStr? with
-  | "newLoop" => return .newLoop
+  | "newLoop" => return .newLoop (match a.getD 1 .null with
+      | .bool b => b
+      | _ => false)
+  | "setMaxDigits" => return .setMaxDigits (← n 1)
+  | "setARepr" =>
+    let i (k : Nat) : Except String Int := (a.getD k .null).getInt?
+    let ml ← i 1
+    let ms ← i 2
+    let mlong ← i 3
+    let mo ← i 4
+    let fv ← (a.getD 5 .null).getStr?
+    let c : RCfg := { maxlevel := ml, maxstring := ms, maxlong := mlong, maxother := mo, fillvalue := fv }
+    return Op.setARepr c
   | "newAF" => return .newAF (← n 1)
   | "newUninit" => return .newUninit
   | "newCF" => return .newCF
@@ -148,7 +168,10 @@ def runOne (P : Ops) (l : Nat) : M V := do
     pure .none
 
 def runH (P : Ops) : Op → M V
-  | .newLoop => fun w => ({ w with nlp := w.nlp + 1 }, .ok (.loop w.nlp))
+  | .newLoop b => fun w =>
+    ({ w with lp := upd w.lp w.nlp { noCst := b }, nlp := w.nlp + 1 }, .ok (.loop w.nlp))
+  | .setMaxDigits k => do modW (fun w => { w with maxStrDigits := k }); pure .none
+  | .setARepr c => do modW (fun w => { w with aRepr := c }); pure .none
   | .newAF l => fun w =>
     ({ w with af := upd w.af w.naf { loop := .loop l, cbs := some [] }, naf := w.naf + 1 },
      .ok (.afut w.naf))
@@ -189,7 +212,8 @@ def encV (w : CW) : Nat → V → Json
   | 0, _ => "deep"
   | _, .none => .null
   | _, .bool b => toJson b
-  | _, .int i => toJson i
+  | _, .int i =>
+    if (toString i.natAbs).length > 4000 then Json.mkObj [("big", toJson (toString i))] else toJson i
   | _, .str s => Json.mkObj [("s", toJson s)]
   | _, .afut i => Json.mkObj [("af", toJson i)]
   | _, .cfut j => Json.mkObj [("cf", toJson j)]
@@ -210,6 +234,7 @@ def encV (w : CW) : Nat → V → Json
   | d + 1, .checkCancel s sl => Json.mkObj [("checkCancel", Json.arr #[encV w d s, encV w d sl])]
   | d + 1, .callSetState t tl => Json.mkObj [("callSetState", Json.arr #[encV w d t, encV w d tl])]
   | _, .setStateFn => "setState"
+  | _, .stack _ => "stack"
   | d + 1, .bound o m => Json.mkObj [("bound", Json.arr #[encV w d o, toJson m.pyName])]
   | d + 1, .tup4 a b c e => Json.mkObj [("tup", Json.arr #[encV w d a, encV w d b, encV w d c, encV w d e])]
   | d + 1, .ehctx msg e f tb => Json.mkObj [("ehctx", Json.arr #[toJson msg, encV w d e, encV w d f,
