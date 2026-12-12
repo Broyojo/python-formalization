@@ -5766,7 +5766,10 @@ def pl_enc(o):
             n = memo[id(o)] = len(memo)
             if isinstance(o, list):
                 return {"L": n, "v": [go(x) for x in o]}
-            return {"D": n, "v": [[go(k), go(v)] for k, v in o.items()]}
+            d = {"D": n, "v": [[go(k), go(v)] for k, v in o.items()]}
+            if type(o) is not dict:
+                d["T"] = type(o).__name__
+            return d
         if o is None:
             return {"n": 0}
         if isinstance(o, bool):
@@ -6752,6 +6755,12 @@ class PlbFile:
         return self.base + self.n
 
 
+# _is_fmt_xml encodes its prefixes with these codecs; the first lookup of a codec runs Python
+# code (encodings.search_function), which under a small frame limit raises RecursionError once
+for _pl_enc in ("ascii", "utf-8", "utf-16-be", "utf-16-le"):
+    "x".encode(_pl_enc)
+
+
 class PllFile:
     """read(n)/seek(pos) over a buffer, logged; call number `rfail` (a read) raises OSError(5),
     call number `sfail` (a seek) OSError(29)."""
@@ -6776,12 +6785,82 @@ class PllFile:
 
 def _pll_parse_xml(self, fp):
     fp.log.append(["pxml", fp.pos])
-    return [fp.log, bool(self._aware_datetime)]
+    return [fp.log, bool(self._aware_datetime), PL_DT_IDS.get(id(self._dict_type), "?")]
 
 
 def _pll_parse_bin(self, fp):
     fp.log.append(["pbin", fp.pos])
-    return [fp.log, bool(self._aware_datime)]
+    return [fp.log, bool(self._aware_datime), PL_DT_IDS.get(id(self._dict_type), "?")]
+
+
+# ---- dict_type for the plist.bp and plist.load cases (PlistFileDiff.lean harnessD) ----
+
+import collections as _pl_coll  # noqa: E402
+
+PL_DT = {"log": [], "nnew": 0, "nset": 0, "made": 0, "T": dict, "nfail": -1, "nexc": "",
+         "sfail": -1, "sexc": ""}
+PL_DT_EXC = {"TypeError": TypeError, "KeyError": KeyError, "ValueError": ValueError}
+
+
+class LogDict(dict):
+    """A dict whose Python __setitem__ counts its calls, raises at call `sfail`, else logs
+    ["set", len(self)] and stores."""
+
+    def __setitem__(self, k, v):
+        n = PL_DT["nset"]
+        PL_DT["nset"] += 1
+        if n == PL_DT["sfail"]:
+            raise PL_DT_EXC[PL_DT["sexc"]]("si")
+        PL_DT["log"].append(["set", len(self)])
+        super().__setitem__(k, v)
+
+
+def pl_dt_factory():
+    """dict_type as a Python function: counts its calls, raises at call `nfail`, else logs
+    ["new", k] (k objects made so far) and returns T()."""
+    k = PL_DT["nnew"]
+    PL_DT["nnew"] += 1
+    if k == PL_DT["nfail"]:
+        raise PL_DT_EXC[PL_DT["nexc"]]("dt")
+    PL_DT["log"].append(["new", PL_DT["made"]])
+    PL_DT["made"] += 1
+    return PL_DT["T"]()
+
+
+PL_DT_TYPES = {"dict": dict, "OrderedDict": _pl_coll.OrderedDict, "LogDict": LogDict, "list": list}
+PL_DT_NAMED = {"dict": dict, "OrderedDict": _pl_coll.OrderedDict, "list": list, "fn": pl_dt_factory}
+
+
+# looked up by C calls only: the patched parse must push no frame of its own
+PL_DT_IDS = {id(v): k for k, v in PL_DT_NAMED.items()}
+
+
+def pl_dt_setup(c):
+    """Reset the state and return the dict_type of case `c` (`dict` when it has no "dt")."""
+    dt = c.get("dt", {"T": "dict", "f": False, "nfail": -1, "nexc": "", "sfail": -1, "sexc": ""})
+    PL_DT.update(log=[], nnew=0, nset=0, made=0, T=PL_DT_TYPES[dt["T"]], nfail=dt["nfail"],
+                 nexc=dt["nexc"], sfail=dt["sfail"], sexc=dt["sexc"])
+    return pl_dt_factory if dt["f"] else PL_DT["T"]
+
+
+def pl_dt_cfg(r):
+    T = r.choice(["dict", "OrderedDict", "LogDict", "LogDict", "LogDict", "list"])
+    f = r.random() < 0.5
+    exc = ["TypeError", "KeyError", "ValueError"]
+    return {"T": T, "f": f, "nfail": r.choice([-1, -1, 0, 1, 2, 3]) if f else -1, "nexc": r.choice(exc),
+            "sfail": r.choice([-1, -1, 0, 1, 2, 4]) if T == "LogDict" else -1, "sexc": r.choice(exc)}
+
+
+def pl_rand_tree(r, depth=0):
+    """A random nest of dicts (str keys) and lists with a few leaves, for dict-rich files."""
+    k = r.random()
+    if depth > 3 or k < 0.3:
+        return r.choice([0, 1, -1, 2**40, "a", "k", "", b"x", 1.5, True,
+                         plistlib.UID(3)])
+    if k < 0.75:
+        return {r.choice(["a", "b", "c", "key", ""]): pl_rand_tree(r, depth + 1)
+                for _ in range(r.randint(0, 3))}
+    return [pl_rand_tree(r, depth + 1) for _ in range(r.randint(0, 3))]
 
 
 def pl_fres(f, k, v):
@@ -6809,6 +6888,11 @@ def pl_io_case(r):
             c["b"] = list(txt(c.pop("s")).encode("utf-8", "surrogatepass"))
         c["fn"] = "plist.bp"
         c["aw"] = None if r.random() < 0.3 else c["aware"]
+        if r.random() < 0.6:
+            c["dt"] = pl_dt_cfg(r)
+            if r.random() < 0.5:
+                c["b"] = list(plistlib.dumps(pl_rand_tree(r), fmt=plistlib.FMT_BINARY))
+                c["r"] = 400 if r.random() < 0.85 else r.randint(1, 14)
         return c
     else:
         data = r.choice([pl_file(r), pl_file(r), b"<?xml version", b"<plist>", b"\xef\xbb\xbf<plist",
@@ -6820,7 +6904,8 @@ def pl_io_case(r):
         return {"mod": "textlibs", "fn": "plist.load", "b": list(data), "pos": pos, "fmt": fmt,
                 "aware": r.random() < 0.5, "rfail": -1 if r.random() < 0.7 else r.randint(0, 2),
                 "sfail": -1 if r.random() < 0.7 else r.randint(0, 2),
-                "r": 400 if r.random() < 0.8 else r.randint(1, 5)}
+                "r": 400 if r.random() < 0.8 else r.randint(1, 5),
+                "dtn": r.choice(["dict", "dict", "OrderedDict", "list", "fn"])}
     c["base"] = 0 if r.random() < 0.6 else r.choice([1, 7, 255, 256, 65536, 2**32, 2**64 - 40, 2**64])
     c["wfail"] = -1 if r.random() < 0.7 else r.randint(0, 12)
     c["wexc"] = r.choice(["ValueError", "error", "UnicodeEncodeError"])
@@ -6846,6 +6931,7 @@ def pl_io_run(c):
         plistlib._PlistParser.parse, plistlib._BinaryPlistParser.parse = _pll_parse_xml, _pll_parse_bin
         try:
             k, v = pl_with_frames(c["r"], lambda: plistlib.load(f, fmt=PL_FMT[c["fmt"]],
+                                                                 dict_type=PL_DT_NAMED[c.get("dtn", "dict")],
                                                                  aware_datetime=c["aware"]))
         finally:
             plistlib._PlistParser.parse, plistlib._BinaryPlistParser.parse = old
@@ -6854,12 +6940,13 @@ def pl_io_run(c):
         return {"ok": v}
     if fn == "plist.bp":
         # made outside pl_with_frames, as the writer cases do
-        p = plistlib._BinaryPlistParser(dict) if c["aw"] is None else \
-            plistlib._BinaryPlistParser(dict, c["aw"])
+        dt = pl_dt_setup(c)
+        p = plistlib._BinaryPlistParser(dt) if c["aw"] is None else \
+            plistlib._BinaryPlistParser(dt, c["aw"])
         k, v = pl_with_frames(c["r"], lambda: p.parse(io.BytesIO(bytes(c["b"]))))
         if k == "exc":
             return {"exc": type(v).__name__, "msg": str(v)}
-        return {"ok": pl_enc(v)}
+        return {"ok": {"v": pl_enc(v), "log": PL_DT["log"]}}
     if fn in ("plist.dump", "plist.xw"):
         assert _pl_time.timezone == 0 and _pl_time.daylight == 0, "plist.dump needs TZ=UTC"
     objs = pl_build(c["h"])

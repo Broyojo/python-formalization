@@ -174,19 +174,19 @@ def writeObjectF {σ : Type} (F : WFile σ) (r : Nat) (H : WHeap) (cfg : WCfg) (
 
 /-! ## `_BinaryPlistParser.__init__`, :483-485, and `_BinaryPlistWriter.__init__`, :662-666 -/
 
-/-- The parser's fields. `_dict_type` is the class called for each dict token (:633); scope
-limit, as in `PlistModel.lean`: it is `dict`. The second field's name is `_aware_datime` (sic,
-:485), and `_read_object` reads the same name (:591). -/
-structure BinParser where
-  dictType : Unit
+/-- The parser's fields: `_dict_type`, the callable `_read_object` calls for each dict token
+(:633; `D` is whatever represents it, `DictType` in `PlistDictType.lean`), and `_aware_datime`
+(sic, :485), the name `_read_object` reads (:591). -/
+structure BinParser (D : Type) where
+  dictType : D
   awareDatime : Bool
-  deriving Repr, DecidableEq
 
 /-- `_BinaryPlistParser(dict_type, aware_datetime)` with `r` frames left (`__init__` is a Python
-call): `aware` is `none` when the argument is left out (default `False`), else its truth value
-(scope limit: `aware_datetime` is a `bool`; :591 only tests its truth). -/
-def binParserInitR (r : Nat) (aware : Option Bool) : Py BinParser :=
-  call r fun _ => .ok ⟨(), aware.getD false⟩
+call), :483-485: `self._dict_type = dict_type`, `self._aware_datime = aware_datetime`; `aware` is
+`none` when the argument is left out (default `False`), else its truth value (scope limit:
+`aware_datetime` is a `bool`; :591 only tests its truth). -/
+def binParserInitR {D : Type} (r : Nat) (dictType : D) (aware : Option Bool) : Py (BinParser D) :=
+  call r fun _ => .ok ⟨dictType, aware.getD false⟩
 
 /-- The writer's fields: `_fp`, `_sort_keys`, `_skipkeys`, `_aware_datetime`. -/
 structure BinWriter (σ : Type) where

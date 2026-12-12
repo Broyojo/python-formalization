@@ -26,12 +26,14 @@ structure RFile (σ : Type) where
   read : σ → Nat → Nat → Py (List Nat × σ)
   seek : σ → Nat → Int → Py σ
 
-/-- `load(fp, fmt=fmt, dict_type=dict, aware_datetime=aware)`, :894-913, with `r` frames left,
-on file state `s`; `parse P r a s` is `p.parse(fp)` for `p = P(...)` (`P` true for
-`_PlistParser`), `a` the `aware_datetime` field `p` stored (for the binary parser, the
-`_aware_datime` that `binParserInitR`, its `__init__`, set). -/
-def loadF {σ α : Type} (F : RFile σ) (parse : Bool → Nat → Bool → σ → Py α) (r : Nat) (s : σ)
-    (fmt : Fmt) (aware : Bool) : Py α :=
+/-- `load(fp, fmt=fmt, dict_type=dictType, aware_datetime=aware)`, :894-913, with `r` frames
+left, on file state `s`; `parse P r d a s` is `p.parse(fp)` for `p = P(...)` (`P` true for
+`_PlistParser`), `d` and `a` the `dict_type` and `aware_datetime` fields `p` stored (for the
+binary parser, the `_dict_type` and `_aware_datime` that `binParserInitR`, its `__init__`, set).
+`D` is whatever represents `dict_type` (`DictType` for the binary parser of
+`PlistDictType.lean`). -/
+def loadF {σ α D : Type} (F : RFile σ) (parse : Bool → Nat → D → Bool → σ → Py α) (r : Nat) (s : σ)
+    (fmt : Fmt) (dictType : D) (aware : Bool) : Py α :=
   call r fun r => do
     let (P, s) ← match fmt with
       | .none => do
@@ -50,12 +52,13 @@ def loadF {σ α : Type} (F : RFile σ) (parse : Bool → Nat → Bool → σ �
       | .other rp => .error (.keyError rp)
       | .badHash ty e => .error (frozendictKeyErr ty e)
     -- p = P(dict_type=dict_type, aware_datetime=aware_datetime): __init__ is one frame; the
-    -- parser's stored aware field is what its parse reads
-    let aw ← if P then do call r fun _ => .ok (); pure aware
-      else do
-        let p ← binParserInitR r (some aware)
-        pure p.awareDatime
-    parse P r aw s
+    -- parser's stored fields are what its parse reads (:912-913)
+    if P then do
+      call r fun _ => .ok ()
+      parse true r dictType aware s
+    else do
+      let p ← binParserInitR r dictType (some aware)
+      parse false r p.dictType p.awareDatime s
 
 /-- The XML writer's run in `dump`: `_PlistWriter(fp, sort_keys=..., skipkeys=...,
 aware_datetime=...)` (defaults `indent_level=0`, `indent=b"\t"`, `writeHeader=1`, :344-346), then
@@ -88,17 +91,17 @@ def dumpF {σ : Type} (F : WFile σ) (r : Nat) (H : WHeap) (root : Nat) (fmt : F
 
 /-! ## `load` -/
 
-/-- `load(fp, fmt=fmt, aware_datetime=aware)` (:894-913) with `r` frames, on any file in state
-`s`. With `fmt=None`: `fp.read(32)` is called first, then `fp.seek(0)` on the state the read
+/-- `load(fp, fmt=fmt, dict_type=d, aware_datetime=aware)` (:894-913) with `r` frames, on any
+file in state `s`; the parser chosen gets `d` and `aware` (its `__init__` stores them). With `fmt=None`: `fp.read(32)` is called first, then `fp.seek(0)` on the state the read
 left (each one's exception propagates); the header picks the XML parser when `_is_fmt_xml`
 holds, else the binary one when `_is_fmt_binary` holds, else `InvalidFileException()`; the parser
 gets the file in the state `seek(0)` left. With `FMT_XML`/`FMT_BINARY` the file is not touched
 before `parse`. Any other hashable `fmt` is `KeyError(fmt)`, an unhashable one the frozendict's
 `TypeError` (or its hash's other exception), both before touching the file. -/
 def LoadCallsSpec : Prop :=
-  ∀ {σ α : Type} (F : RFile σ) (parse : Bool → Nat → Bool → σ → Py α) (r : Nat) (s : σ)
-    (fmt : Fmt) (aware : Bool),
-    loadF F parse r s fmt aware =
+  ∀ {σ α D : Type} (F : RFile σ) (parse : Bool → Nat → D → Bool → σ → Py α) (r : Nat) (s : σ)
+    (fmt : Fmt) (d : D) (aware : Bool),
+    loadF F parse r s fmt d aware =
       match fmt with
       | .none =>
         match r with
@@ -111,11 +114,11 @@ def LoadCallsSpec : Prop :=
             | .error e => .error e
             | .ok s2 =>
               if q = 0 then .error recErr
-              else if isFmtXml header then parse true q aware s2
-              else if isFmtBinary header then parse false q aware s2
+              else if isFmtXml header then parse true q d aware s2
+              else if isFmtBinary header then parse false q d aware s2
               else .error (.named "InvalidFileException" "Invalid file")
-      | .xml => if r < 2 then .error recErr else parse true (r - 1) aware s
-      | .binary => if r < 2 then .error recErr else parse false (r - 1) aware s
+      | .xml => if r < 2 then .error recErr else parse true (r - 1) d aware s
+      | .binary => if r < 2 then .error recErr else parse false (r - 1) d aware s
       | .other rp => if r = 0 then .error recErr else .error (.keyError rp)
       | .badHash ty e =>
         if r = 0 then .error recErr
@@ -123,7 +126,7 @@ def LoadCallsSpec : Prop :=
           then .typeError s!"cannot use '{ty}' as a frozendict key ({e.message})" else e)
 
 theorem loadCallsSpec_proven : LoadCallsSpec := by
-  intro σ α F parse r s fmt aware
+  intro σ α D F parse r s fmt d aware
   rcases r with _ | _ | r
   · cases fmt <;> rfl
   · cases fmt with
@@ -157,10 +160,13 @@ def bytesIOR : RFile FP where
   seek f _ p := if p < 0 then .error (.valueError s!"negative seek value {p}") else f.seek p.toNat
 
 /-- On a `BytesIO` at position 0 and the binary parser of `PlistModel.lean` (which seeks to the
-trailer itself), `loadF` is the `loadR` the round-trip and totality theorems are about. -/
+trailer itself), `loadF` is the `loadR` the round-trip and totality theorems are about. Both are
+for `dict_type=dict` (represented by `()`: `parseR` is the binary parser with `dict`; the parser
+for any `dict_type` is `parseG`, `PlistDictType.lean`). -/
 theorem loadF_bytesIO (xml : Nat → Bool → List Nat → Py Res) (r : Nat) (buf : List Nat)
     (fmt : Fmt) (aware : Bool) :
-    loadF bytesIOR (fun P r a f => if P then xml r a f.buf else parseR r a f.buf) r ⟨buf, 0⟩ fmt aware =
+    loadF bytesIOR (fun P r (_ : Unit) a f => if P then xml r a f.buf else parseR r a f.buf) r ⟨buf, 0⟩
+      fmt () aware =
       loadR xml r buf fmt aware := by
   rcases r with _ | _ | r
   · cases fmt <;> rfl
@@ -346,7 +352,8 @@ other plist theorems. -/
 def LoadFull : Prop :=
   LoadCallsSpec ∧
   ∀ (xml : Nat → Bool → List Nat → Py Res) (r : Nat) (buf : List Nat) (fmt : Fmt) (aware : Bool),
-    loadF bytesIOR (fun P r a f => if P then xml r a f.buf else parseR r a f.buf) r ⟨buf, 0⟩ fmt aware =
+    loadF bytesIOR (fun P r (_ : Unit) a f => if P then xml r a f.buf else parseR r a f.buf) r
+      ⟨buf, 0⟩ fmt () aware =
       loadR xml r buf fmt aware
 
 theorem loadFull_proven : LoadFull := ⟨loadCallsSpec_proven, loadF_bytesIO⟩
@@ -356,88 +363,5 @@ theorem loadFull_proven : LoadFull := ⟨loadCallsSpec_proven, loadF_bytesIO⟩
 def DumpFull : Prop := DumpCallsSpec ∧ BinaryWriteCallsSpec ∧ WriteAllSpec
 
 theorem dumpFull_proven : DumpFull := ⟨dumpCallsSpec_proven, binaryWriteCallsSpec_proven, writeAllSpec_proven⟩
-
-/-! ## `_BinaryPlistParser.__init__`, :483-485 -/
-
-/-- The bytes `dumps(d, fmt=FMT_BINARY)` writes for one `datetime` whose 8-byte double is `b`:
-`bplist00`, the `0x33` token and `b` at offset 8, the offset table `[8]` at 17, and the trailer
-(offset and ref size 1, one object, top object 0, table at 17). -/
-def oneDatePlist (b : List Nat) : List Nat :=
-  [98, 112, 108, 105, 115, 116, 48, 48, 0x33] ++ b ++ [8, 0, 0, 0, 0, 0, 0, 1, 1,
-    0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 17]
-
-/-- `_BinaryPlistParser(dict_type, aware_datetime)` (:483-485):
-- a Python call, so `RecursionError` without a frame; otherwise the fields `_dict_type` (scope
-  limit: `dict`) and `_aware_datime` = `aware_datetime`, `False` when left out;
-- `load(fp, fmt=FMT_BINARY, aware_datetime=aware)` on any file makes the parser through that
-  `__init__` (`binParserInitR`) and calls `parse(fp)` with the field it stored: with `r` frames,
-  `RecursionError` below two, else `parse` with `r - 1` frames and the field `aware`;
-- that field is what `_read_object` reads for a date (:591): on a `BytesIO` holding a binary
-  plist whose one object is the `0x33` token with any 8 bytes `b` that convert to a `datetime`
-  (`us` microseconds from 2001-01-01), `load` returns that datetime with `tzinfo=UTC` exactly
-  when `aware_datetime` is true. -/
-def BinParserInitSpec : Prop :=
-  (∀ (r : Nat) (aware : Option Bool),
-    binParserInitR r aware =
-      if r = 0 then .error recErr else .ok ⟨(), match aware with | none => false | some a => a⟩) ∧
-  (∀ {σ α : Type} (F : RFile σ) (parse : Bool → Nat → Bool → σ → Py α) (r : Nat) (s : σ)
-      (aware : Bool),
-    loadF F parse r s .binary aware =
-      if r < 2 then .error recErr else parse false (r - 1) aware s) ∧
-  (∀ (xml : Nat → Bool → List Nat → Py Res) (b0 b1 b2 b3 b4 b5 b6 b7 : Nat) (us : Int) (r : Nat)
-      (aware : Bool),
-    (deltaFromSeconds (Binary64.F64.ofBits (beVal [b0, b1, b2, b3, b4, b5, b6, b7])) >>= epochPlus)
-      = .ok us →
-    loadF bytesIOR (fun P r a f => if P then xml r a f.buf else parseR r a f.buf) (r + 8)
-        ⟨oneDatePlist [b0, b1, b2, b3, b4, b5, b6, b7], 0⟩ .binary aware =
-      .ok ⟨[some (.date us aware)], 0⟩)
-
-/-- `load(fp, fmt=FMT_BINARY, aware_datetime=aware)`: the parser's `__init__`, then its `parse`
-with the field it stored. -/
-theorem loadF_binary {σ α : Type} (F : RFile σ) (parse : Bool → Nat → Bool → σ → Py α) (r : Nat)
-    (s : σ) (aware : Bool) :
-    loadF F parse r s .binary aware = if r < 2 then .error recErr else parse false (r - 1) aware s := by
-  rcases r with _ | _ | r <;> rfl
-
-/-- `parse`'s `try` body on `oneDatePlist b`: the trailer, the offset table `[8]`, then
-`_read_object(0)` reads the `0x33` token and stores the date with the parser's field `aware`. -/
-theorem parseBody_oneDate (b0 b1 b2 b3 b4 b5 b6 b7 r : Nat) (aware : Bool) (us : Int)
-    (h : (deltaFromSeconds (Binary64.F64.ofBits (beVal [b0, b1, b2, b3, b4, b5, b6, b7])) >>= epochPlus)
-      = .ok us) :
-    parseBody (r + 6) aware (oneDatePlist [b0, b1, b2, b3, b4, b5, b6, b7]) =
-      .ok ⟨[some (.date us aware)], 0⟩ := by
-  have htr : FP.read (FP.seekEnd ⟨oneDatePlist [b0, b1, b2, b3, b4, b5, b6, b7], 0⟩ 32) 32 =
-      ([0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 17],
-        ⟨oneDatePlist [b0, b1, b2, b3, b4, b5, b6, b7], 50⟩) := rfl
-  have hri : readIntsR (r + 6) ⟨oneDatePlist [b0, b1, b2, b3, b4, b5, b6, b7], 17⟩ 1 1 =
-      .ok ([8], ⟨oneDatePlist [b0, b1, b2, b3, b4, b5, b6, b7], 18⟩) := rfl
-  have htb : Trailer.ofBytes [0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0,
-      0, 0, 0, 0, 0, 0, 0, 17] = ⟨1, 1, 1, 0, 17⟩ := by decide
-  have hs : FP.seek ⟨oneDatePlist [b0, b1, b2, b3, b4, b5, b6, b7], 50⟩ 17 =
-      .ok ⟨oneDatePlist [b0, b1, b2, b3, b4, b5, b6, b7], 17⟩ := by
-    simp [FP.seek]
-  simp only [parseBody, htr, htb, hs, hri, bind, Except.bind]
-  simp only [List.length_cons, List.length_nil, ne_eq, not_true_eq_false, ite_false]
-  -- _read_object(0): slot empty, seek(8), read(1) is 0x33, read(8) is the double
-  have hro : readObj ⟨[8], 1, aware⟩ (r + 6) 0
-      ⟨⟨oneDatePlist [b0, b1, b2, b3, b4, b5, b6, b7], 18⟩, List.replicate 1 none⟩ =
-      (deltaFromSeconds (Binary64.F64.ofBits (beVal [b0, b1, b2, b3, b4, b5, b6, b7]))) >>= fun td =>
-        epochPlus td >>= fun us =>
-          (.ok ⟨⟨oneDatePlist [b0, b1, b2, b3, b4, b5, b6, b7], 17⟩, [some (.date us aware)]⟩ :
-            Py PState) := rfl
-  rw [hro, ← bind_assoc, h]
-  rfl
-
-theorem binParserInitSpec_proven : BinParserInitSpec := by
-  refine ⟨fun r aware => ?_, fun F parse r s aware => ?_, fun xml b0 b1 b2 b3 b4 b5 b6 b7 us r aware h => ?_⟩
-  · rcases r with _ | r <;> cases aware <;> rfl
-  · exact loadF_binary F parse r s aware
-  · have h2 := loadF_binary bytesIOR
-      (fun P r a f => if P then xml r a f.buf else parseR r a f.buf) (r + 8)
-      ⟨oneDatePlist [b0, b1, b2, b3, b4, b5, b6, b7], 0⟩ aware
-    rw [if_neg (by omega), show r + 8 - 1 = (r + 6) + 1 by omega] at h2
-    simp only [Bool.false_eq_true, ↓reduceIte] at h2
-    rw [h2]
-    simp only [parseR, call, parseBody_oneDate b0 b1 b2 b3 b4 b5 b6 b7 r aware us h]
 
 end PyLean.TextLibs.Plist
