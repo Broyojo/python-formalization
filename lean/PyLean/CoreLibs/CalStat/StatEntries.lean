@@ -126,10 +126,10 @@ def statisticsEntries : List Entry := [
     "statistics.py:876-883" ``NewtonExact ``newtonExact_proven,
   st "quartic-estimate-exact" ["_quartic_invcdf_estimate"]
     "The exact piecewise estimate for every float p, every literal at its binary64 value, ** the full float_pow: a negative base (p outside [0, 1]) gives the complex _Py_c_pow value len*cos(pi*y), len*sin(pi*y), carried through - 1.0 and * sign by the mixed-mode complex rules."
-    "statistics.py:885-893; Objects/floatobject.c:687-803; Objects/complexobject.c:40-69, 150-157, 310-337, 740-771" ``QuarticEstimateFull ``quarticEstimateFull_proven,
+    "statistics.py:885-893; Objects/floatobject.c:687-803; Objects/complexobject.c:40-69, 150-157, 310-339, 740-773" ``QuarticEstimateFull ``quarticEstimateFull_proven,
   st "triweight-estimate-exact" ["_triweight_invcdf_estimate"]
     "The exact piecewise estimate for every float p, every literal at its binary64 value, ** the full float_pow (complex for p outside [0, 1])."
-    "statistics.py:904-910; Objects/floatobject.c:687-803; Objects/complexobject.c:40-69, 150-157, 310-337, 740-771" ``TriweightEstimateFull ``triweightEstimateFull_proven,
+    "statistics.py:904-910; Objects/floatobject.c:687-803; Objects/complexobject.c:40-69, 150-157, 310-339, 740-773" ``TriweightEstimateFull ``triweightEstimateFull_proven,
   st "inv-cdf-twins" ["_normal_dist_inv_cdf"]
     "Both twins' full outcome for every p, mu, sigma: C raises ValueError('inv_cdf undefined for these parameters') for p <= 0 or p >= 1, a zero denominator or a tail r outside (0, 1), else the value; Python divides (ZeroDivisionError) and calls math.log/math.sqrt (their ValueErrors at p = 0.0, 1.0 and outside (0, 1)); and wherever C returns a value Python returns the same float (log of (0,1) finite and non-positive, log(nan) nan)."
     "statistics.py:1798-1873; Modules/_statisticsmodule.c:34-126" ``InvCdfTwinsFull ``invCdfTwinsFull_proven,

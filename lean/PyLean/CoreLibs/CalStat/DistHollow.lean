@@ -23,7 +23,7 @@ only exponents the two estimates use), over every base `x`, in source order: `na
 (:705-707); `(+-inf) ** y` is `fabs(iv)` since `y` is positive and not an odd integer (:726-737);
 `0.0 ** y` is `0.0` (:738-749); a negative base with `y != floor(y)` goes to `complex_pow`
 (:751-759, Objects/complexobject.c:740-773): `y` is not a small integer, so `_Py_c_pow`
-(:310-337) computes `len = pow(hypot(x, 0.0), y)`, `at = atan2(0.0, x)`, `phase = at * y`, and
+(:310-339) computes `len = pow(hypot(x, 0.0), y)`, `at = atan2(0.0, x)`, `phase = at * y`, and
 `len * cos(phase)`, `len * sin(phase)`; `_Py_ADJUST_ERANGE2` turns an infinite part into
 `OverflowError('complex exponentiation')`. `hypot(x, +-0) = fabs(x)` and `atan2(+0, x) = pi` for
 `x < 0` are C99 Annex F values; `pow`, `cos`, `sin` are libm (`L`), assumed to set `errno` only to
