@@ -131,8 +131,12 @@ def gen_case(rng):
             x, y = exact_power_pair(rng)
             if rng.random() < 0.3:
                 x = ["F", False, gen_coeff(rng), rng.randint(-10, 10)]
-            if x[2] == "1" and x[3] == 0:
-                x[3] = 1
+            # Working range: x != 1, in any spelling (1, 1.0, 1.00, ...). __pow__ handles 1**y
+            # before it calls _power_exact (`if self == _One`, _pydecimal.py:2427-2430); a direct call with
+            # x == 1 normalises to xc == 1, xe == 0 and `while xe % 10 == 0` (:2179) never ends.
+            # Seed 13 generated 1.00 ** -0.75 and hung; only "1" at exponent 0 was excluded.
+            if x[2].rstrip("0") == "1" and x[3] + (len(x[2]) - 1) == 0:
+                x[3] += 1
             if y[2] in ("0", "") or set(y[2]) == {"0"}:
                 y[2] = "3"
             case["a"], case["b"] = ["dec", x], ["dec", y]

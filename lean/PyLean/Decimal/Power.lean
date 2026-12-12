@@ -387,7 +387,7 @@ def powerExact (x y : Dec) (p : Int) : Py (Option Dec) := do
 /-! ## `_power_modulo` -/
 
 /-- `pow(b, e, m)` for `m >= 1`, by repeated squaring (Objects/longobject.c `long_pow`); its value
-is `b**e % m` (`powModNat_eq`). -/
+is `b**e % m` (`powModNat_eq`, PowModProps.lean). -/
 def powModNat (m : Nat) : Nat → Nat → Nat → Nat
   | 0, _, _ => 1 % m
   | k + 1, b, e =>
@@ -400,8 +400,17 @@ def powModNat (m : Nat) : Nat → Nat → Nat → Nat
 def powMod (b : Int) (e m : Nat) : Nat := powModNat m (e + 1) (b % (m : Int)).toNat e
 
 def invalidArg (c : Ctx) (a : Dec) : DM Dec := do
-  raiseSig c .invalidOperation
+  modify (fun fl => if Signal.invalidOperation ∈ fl then fl else fl ++ [.invalidOperation])
+  if Signal.invalidOperation ∈ c.traps then throw (.named "InvalidOperation" "sNaN")
   return quietOf c a
+
+def powModMsg1 : String := "pow() 3rd argument not allowed unless all arguments are integers"
+def powModMsg2 : String := "pow() 2nd argument cannot be negative when 3rd argument specified"
+def powModMsg3 : String := "pow() 3rd argument cannot be 0"
+def powModMsg4 : String :=
+  "insufficient precision: pow() 3rd argument must not have more than precision digits"
+def powModMsg5 : String :=
+  "at least one of pow() 1st argument and 2nd argument must be nonzero; 0**0 is not defined"
 
 /-- `Decimal._power_modulo` after the conversions, _pydecimal.py:2029-2102. -/
 def powerModuloD (c : Ctx) (a b m : Dec) : DM Dec := do
@@ -412,12 +421,12 @@ def powerModuloD (c : Ctx) (a b m : Dec) : DM Dec := do
     if isnan a ≠ 0 then return quietOf c a
     if isnan b ≠ 0 then return quietOf c b
     return quietOf c m
-  if ¬ (isIntegerD a && isIntegerD b && isIntegerD m) then return ← invalid c
+  if ¬ (isIntegerD a && isIntegerD b && isIntegerD m) then return ← invalidMsg c powModMsg1
   -- `other < 0` compares with an int: `_convert_for_comparison` runs `int(other._int)` (:6131)
-  if (← richLt c b (.rat 0 1)) = some true then return ← invalid c
-  if !decBool m then return ← invalid c
-  if m.adjusted ≥ c.prec then return ← invalid c
-  if !decBool b && !decBool a then return ← invalid c
+  if (← richLt c b (.rat 0 1)) = some true then return ← invalidMsg c powModMsg2
+  if !decBool m then return ← invalidMsg c powModMsg3
+  if m.adjusted ≥ c.prec then return ← invalidMsg c powModMsg4
+  if !decBool b && !decBool a then return ← invalidMsg c powModMsg5
   let sign ← if ← liftPy (isEvenD b) then pure false else pure a.neg
   let modulo := (← liftPy (pyInt m)).natAbs
   let base ← liftPy (match a with

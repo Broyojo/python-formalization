@@ -41,6 +41,7 @@ import PyLean.Decimal.ExpLogBody
 import PyLean.Decimal.PowerProps
 import PyLean.Decimal.SqrtProps
 import PyLean.Decimal.PowProps
+import PyLean.Decimal.PowModProps
 
 /-!
 `Lib/_pydecimal.py` vs `Modules/_decimal/` (libmpdec), CPython 3.15.2.
@@ -1213,6 +1214,12 @@ def entries : List Entry := [
     source := "Context.power (Lib/_pydecimal.py:5224-5302)"
     status := .proven, prop := ``ContextPowerExact, thm := some ``contextPowerExact_proven
     notes := "contextPower (Power.lean) mirrors :5297-5302. Exact delegation; the value of __pow__ is the Decimal.__pow__ row (todo). Wrong functions on 3.15.2 (as for __rpow__), all rejected: a.__pow__ without the context, the TypeError formatting a (Context.power(-Infinity, -3, 'x')), dropping modulo, returning NotImplemented." },
+  { id := "decimal-power-modulo-exact", pyFile := "Lib/_pydecimal.py"
+    pyFns := ["Decimal._power_modulo"]
+    statement := "For every context and operands, in source order: the sNaN/NaN cascade with _raise_error(InvalidOperation, 'sNaN', x); not all integral gives 'pow() 3rd argument not allowed unless all arguments are integers'; then other < 0 (int(other._int), int/str limit), the four exact messages (negative exponent, modulo 0, modulo.adjusted() >= prec, 0**0); else A**B % M (magnitudes, Nat power and remainder) at exponent 0, negative iff self is and B is odd, with the int/str limits of int(modulo), the two _WorkRep conversions and str() of the result."
+    source := "_power_modulo (Lib/_pydecimal.py:2019-2102)"
+    status := .open, prop := ``PowerModuloExact, thm := none
+    notes := "OPEN: statement written and smoke-tested on 3.15.2 (20,000 integral triples against an oracle of powModSpec, 0 mismatches; the 'sNaN' and non-integer messages checked), proof not done: missing the repeated-squaring lemma (powModNat = b^e % m), the pow(base, 10, M) fold over the exponent's trailing zeros, and isEven/int()/to_integral_value of an integral Decimal. The model now raises the source's exact messages (powModMsg1-5, 'sNaN'); before, they were wildcards. No wrong-function check yet." },
   { id := "decimal-exp-exact", pyFile := "Lib/_pydecimal.py"
     pyFns := ["Decimal.exp", "Context.exp"]
     statement := "For every context (prec >= 1, Emin <= 0 <= Emax) and operand: NaNs give the quiet NaN (InvalidOperation first for sNaN); -Infinity gives 0, any zero 1, +Infinity itself, without flags; x > 0 with adjusted exponent above len(str((Emax+1)*3)) gives Overflow, Inexact, Rounded and +Infinity in every rounding mode; x < 0 beyond len(str((-Etiny+1)*3)) gives 10**(Etiny-1) rounded by fixSpec with ROUND_HALF_EVEN; 0 < x < 10**-prec gives 1+10**-prec and -10**(-prec-1) < x < 0 gives prec+1 nines, both rounded by fixSpec with ROUND_HALF_EVEN; otherwise a coefficient over the int/str limit raises _WorkRep's ValueError, and every other operand runs the explicit loop ExpRun (coeff, exp = _dexp(c, e, p+extra) with c signed, from extra = 3 in steps of 3; _dexp's exception, or len(str(coeff))'s int/str-limit ValueError, propagates; break when coeff % (5*10**(len(str(coeff))-p-1)) != 0) and gives its exception or _dec_from_triple(0, str(coeff), exp)._fix on a ROUND_HALF_EVEN copy of the context, with the _log10_digits cache the loop left; such a run exists for every operand and is not assumed short (a pass with p+extra+2 >= 4300 raises; with a cache of at most 4300 characters, the int/str-limit ValueError); Context.exp(a) is a.exp(context=self) for a Decimal, converts an int (int/str limit) and refuses a tuple or any other object with the formatted TypeError."
