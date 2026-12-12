@@ -46,8 +46,11 @@ expected: |
 observed: |
   python3 3.15.2: {'A': 'cancelled', 'D': 2, 'B': 1, 'C': 1}. REPRODUCED.
   main (vendor/cpython-main/python.exe, 3.16.0a2+dev): {'A': 'cancelled', 'D': 2, 'B': 0, 'C': 1}.
-  Not reproduced; fixed on main. Lib/asyncio/locks.py on main differs from 3.15.2 only in
-  Condition._notify, so the fix is not in Barrier's Python source.
+  Not reproduced on that build. Lib/asyncio/locks.py on main differs from 3.15.2 only in
+  Lock._wake_up_first (:144-155), and vendor main has no NEWS entry for gh-155233, so this
+  build does not contain the upstream fix: the different result comes from a scheduling
+  change elsewhere (tasks.py / _asynciomodule.c differ), not from a Barrier fix. (Corrected
+  by review; the earlier text named Condition._notify and called it fixed on main.)
 promised_by: |
   Lib/asyncio/locks.py:516 (Barrier.wait docstring): "Returns an unique and individual index
   number from 0 to 'parties-1'."
