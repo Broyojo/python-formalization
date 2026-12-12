@@ -891,7 +891,8 @@ def callSetState (destination destLoop source : V) : M V := do
 def chainFuture (source destination : V) : M V := do
   if !(← isfuture P source) ∧ !isCF source then
     raiseNew .typeE "A future is required for source argument"
-  else if !(← isfuture P destination) ∧ !isCF destination then
+  else do
+  if !(← isfuture P destination) ∧ !isCF destination then
     raiseNew .typeE "A future is required for destination argument"
   else do
     let sourceLoop ← if ← isfuture P source then getLoopH P source else pure .none
@@ -916,7 +917,9 @@ def wrapFuture (future loop : V) : M V := do
 (`_py_future_add_to_awaited_by`, `:469`). -/
 def addToAwaitedBy (fut waiter : V) : M V := do
   if isPyFut fut ∧ isPyFut waiter then do
-    if (← P.getA fut .awaitedBy) = .none then P.setA fut .awaitedBy (← newSet)
+    if (← P.getA fut .awaitedBy) = .none then do
+      let s ← newSet
+      P.setA fut .awaitedBy s
     let s ← P.getA fut .awaitedBy
     let _ ← P.meth s .add [waiter]
     pure .none
