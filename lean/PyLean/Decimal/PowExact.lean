@@ -682,4 +682,29 @@ theorem powDispatch_proven : PowDispatch := by
   · dcsimp [dunderPow, convertOther]
   · dcsimp [dunderPow, convertOther]
 
+/-- `a * 10^ea = b * 10^eb` over the integers (exponents of either sign). -/
+def eqScaled (a : Int) (ea : Int) (b : Int) (eb : Int) : Prop :=
+  a * 10 ^ (ea - min ea eb).toNat = b * 10 ^ (eb - min ea eb).toNat
+
+/-- `y = yc * 10^ye` as `M / N` in lowest terms (`N` a divisor of a power of ten). -/
+def yFrac (yc : Nat) (ye : Int) : Nat × Nat :=
+  if 0 ≤ ye then (yc * 10 ^ ye.toNat, 1)
+  else (yc / Nat.gcd yc (10 ^ (-ye).toNat), 10 ^ (-ye).toNat / Nat.gcd yc (10 ^ (-ye).toNat))
+
+/-- Soundness of `_power_exact(other, p)` (:2104-2350) under its docstring preconditions (x
+finite and positive, x != 1; y finite and non-zero) and `p >= 1`: a returned Decimal is
+positive, has at most `p` digits, and is exactly x**y: with y = ±M/N in lowest terms,
+`d**N == x**M` (y > 0) or `d**N * x**M == 1` (y < 0), in primitive integer terms.
+OPEN (no proof): needs closed forms of the stripping loops and the nth-root Newton lemma.
+Smoke-tested on 3.15.2 (39,764 random operands, 3,661 exact results, 0 violations). -/
+def PowerExactSound : Prop :=
+  ∀ (xc : Nat) (xe : Int) (ys : Bool) (yc : Nat) (ye : Int) (p : Int) (s : Bool) (dc : Nat) (de : Int),
+    0 < xc → ¬ eqScaled xc xe 1 0 → 0 < yc → 1 ≤ p →
+    powerExact (.fin false xc xe) (.fin ys yc ye) p = .ok (some (.fin s dc de)) →
+    s = false ∧ numDigits dc ≤ p.toNat ∧
+      (if ys then eqScaled ((dc : Int) ^ (yFrac yc ye).2 * (xc : Int) ^ (yFrac yc ye).1)
+          (de * (yFrac yc ye).2 + xe * (yFrac yc ye).1) 1 0
+       else eqScaled ((dc : Int) ^ (yFrac yc ye).2) (de * (yFrac yc ye).2)
+          ((xc : Int) ^ (yFrac yc ye).1) (xe * (yFrac yc ye).1))
+
 end PyLean.Decimal

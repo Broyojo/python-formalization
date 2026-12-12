@@ -1017,7 +1017,10 @@ decimal-ln-exp-bound-body	proven	Lib/_pydecimal.py	Decimal._ln_exp_bound
 decimal-log10-exp-bound-body	proven	Lib/_pydecimal.py	Decimal._log10_exp_bound
 decimal-rpow-delegate	proven	Lib/_pydecimal.py	Decimal.__rpow__
 decimal-context-power-delegate	proven	Lib/_pydecimal.py	Context.power
-decimal-power-modulo-exact	open	Lib/_pydecimal.py	Decimal._power_modulo
+decimal-power-modulo-exact	proven	Lib/_pydecimal.py	Decimal._power_modulo
+decimal-pow-exact	proven	Lib/_pydecimal.py	Decimal.__pow__
+decimal-power-exact-body	open	Lib/_pydecimal.py	Decimal._power_exact
+decimal-pow-dispatch	proven	Lib/_pydecimal.py	Decimal.__pow__
 decimal-exp-exact	proven	Lib/_pydecimal.py	Decimal.exp,Context.exp
 decimal-exp-tiny-twins	refuted	Lib/_pydecimal.py	Decimal.exp
 decimal-ln-exact	proven	Lib/_pydecimal.py	Decimal.ln,Context.ln
