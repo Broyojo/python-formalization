@@ -263,7 +263,7 @@ theorem meanIntSubclass_refuted : ¬MeanIntSubclass := by
 
 theorem vltPy_frac (q : Rat) : vltPy (.frac q) (.int 0) = .ok (decide (q < 0)) := by
   have : (((0 : Int) : Rat)) = 0 := rfl
-  simp [vltPy, vlt, Val.ordered, Val.ext, Ext.lt, this]
+  simp [vltPy, vlt, Val.isNum, Val.isDec, Val.ext, Ext.lt, this]
 
 /-- `_fail_neg` passes the values through when none is negative and otherwise raises
 `StatisticsError(errmsg)`, whatever comes before or after the negative value. -/
@@ -463,10 +463,10 @@ theorem harmonicEarlyOut_proven : HarmonicEarlyOut := by
     rw [← List.replicate_succ, List.replicate_append_replicate]
   have htruth : (Val.int 1).truthy = true := by decide
   constructor
-  · have hstop : ∀ st', hmBody hmErrmsg st' (.int 1, .frac 0) = .error (.zeroDivisionError "~Fraction(n, 0)") := by
+  · have hstop : ∀ st', hmBody hmErrmsg st' (.int 1, .frac 0) = .error (.zeroDivisionError "Fraction(1, 0)") := by
       intro st'
       have hn : ¬ ((0 : Rat) < 0) := by decide
-      have hv : vdiv (.int 1) (.frac 0) = .error (.zeroDivisionError "~Fraction(n, 0)") := rfl
+      have hv : vdiv (.int 1) (.frac 0) = .error (.zeroDivisionError "Fraction(1, 0)") := rfl
       simp only [hmBody, bind, Except.bind, vltPy_frac, hn, decide_false, Bool.false_eq_true,
         if_false, htruth, if_true, hv]
     have hsum := hm_fold_stop pre (.frac 0) (rest.map (·.v)) (List.replicate rest.length (Val.int 1)) {}

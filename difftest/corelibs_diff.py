@@ -10755,6 +10755,8 @@ import math as calstat_math
 import random as calstat_random
 import statistics as calstat_st
 from decimal import Decimal as calstat_D
+# Which `decimal` this interpreter imported: the C `_decimal` or the `_pydecimal` fallback. Messages differ.
+calstat_DECIMPL = "c" if calstat_sys.modules.get("_decimal") is not None else "py"
 from fractions import Fraction as calstat_F
 
 
@@ -11233,12 +11235,14 @@ def calstat_gen_stat(rng):
             c["data"] = [v] * rng.randint(1, 6)
     elif fn in ("s.kde", "s.kde_random"):
         if fn == "s.kde":
-            mix = rng.choice([["smallint"], ["unitfloat"], ["smallint", "unitfloat"], ["frac"], ["unitfloat", "str"]])
+            mix = rng.choice([["smallint"], ["unitfloat"], ["smallint", "unitfloat"], ["frac"], ["unitfloat", "str"],
+                              ["smallint", "dec"], ["smallint", "frac"], ["unitfloat", "speciald"], ["bool", "smallint"]])
         else:
             mix = rng.choice([["smallint"], ["unitfloat"], ["smallint", "unitfloat"], ["frac"], ["unitfloat", "frac"]])
         c["data"] = calstat_data(rng, [mix])
         hs = [1, 1.5, 0.5, 2, 0, -1, 0.25, 3.0, True, float("nan")]
-        c["h"] = calstat_spec(rng.choice(hs + ([calstat_F(1, 2), calstat_F(-1, 3)] if fn == "s.kde_random" else [])))
+        c["h"] = calstat_spec(rng.choice(hs + [calstat_F(1, 2), calstat_F(-1, 3)] + ([calstat_F(3, 1), calstat_D(1), calstat_D("0.5")]
+                                                                               if fn == "s.kde" else [])))
         if rng.random() < 0.1:
             c["h"] = rng.choice(["s:x", "n:", "i:1" + "0" * 5000, "i:-1" + "0" * 5000, "d:nan",
                                  calstat_spec(calstat_D(2)), calstat_spec(-0.0), calstat_spec(float("inf"))])
@@ -11255,12 +11259,18 @@ def calstat_gen_stat(rng):
                 st2 = []
             elif r < 0.26 and fn == "s.kde":
                 st2.append("s:x")
+            elif r < 0.32 and fn == "s.kde":
+                st2.append(rng.choice([calstat_spec(calstat_dec(rng)), calstat_spec(calstat_frac(rng)), "d:nan"]))
             states.append(st2)
         ncalls = rng.randint(0, 3)
         if fn == "s.kde":
             c["cumulative"] = rng.random() < 0.5
             xs = [0, 1, -1, 0.5, rng.uniform(-6, 6), rng.uniform(-6, 6), 100.0, -100.0, float("nan"), 2]
-            c["calls"] = [[rng.choice(states), calstat_spec(rng.choice(xs))] for _ in range(ncalls)]
+            xs_exotic = [calstat_frac(rng), calstat_F(1, 3), calstat_dec(rng), calstat_dec(rng), calstat_D("NaN"),
+                         calstat_D("sNaN"), calstat_D("Infinity"), calstat_D("-Infinity"), calstat_D(0), 10 ** 400,
+                         True, float("inf")]
+            c["calls"] = [[rng.choice(states), calstat_spec(rng.choice(xs if rng.random() < 0.6 else xs_exotic))]
+                          for _ in range(ncalls)]
             if rng.random() < 0.05:
                 c["calls"].append([states[0], "s:x"])
         else:
@@ -11351,6 +11361,7 @@ def calstat_gen_stat(rng):
     else:
         c["X"] = calstat_nd(rng)
     c["fn"] = "calstat." + fn
+    c["dec"] = calstat_DECIMPL
     if fn in ("s.kde", "s.kernel", "s.nd.cdf", "s.nd.overlap", "s.nd2"):
         c["erfc"] = calstat_record_erfc(c, fn)
     return c

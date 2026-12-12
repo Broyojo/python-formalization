@@ -47,7 +47,41 @@ def decRound (q : Rat) : Rat :=
   if q = 0 then 0
   else if q < 0 then -(decRoundAbs (-q)) else decRoundAbs q
 
-def invalidOp : PyExc := .named "InvalidOperation" "~[<class 'decimal.InvalidOperation'>]"
+/-! ### The two implementations of `decimal`
+
+CPython 3.15.2 ships two: the C `_decimal` (Modules/_decimal, what a standard build imports) and
+the pure-Python `Lib/_pydecimal.py` (what `import decimal` falls back to when `_decimal` was not
+built). Values and the order of checks agree; what they say differs. The model raises one
+*canonical* exception that carries what both need, and `DecImpl.exc I` (below, after the
+arithmetic) is what implementation `I` shows:
+
+* a signal (`InvalidOperation`, `DivisionByZero`) carries `_pydecimal`'s explanation, the second
+  argument of `context._raise_error` (`decInvalid`); `_decimal` prints the list of signal classes
+  instead (`"[<class 'decimal.InvalidOperation'>]"`, `DivisionUndefined` for `0 / 0`);
+* a type name in a C-level message is the type's `tp_name`: `'decimal.Decimal'` for `_decimal`'s
+  static type, `'Decimal'` for `_pydecimal`'s heap class (`Val.tyName` is the `_decimal` one);
+* `float(Decimal('sNaN'))`: "cannot convert signaling NaN to float" (Modules/_decimal/_decimal.c
+  `PyDec_AsFloat`) against "Cannot convert signaling NaN to float" (Lib/_pydecimal.py:1001). -/
+
+/-- Which `decimal` the interpreter imported. -/
+inductive DecImpl where
+  /-- Modules/_decimal (libmpdec). -/
+  | c
+  /-- Lib/_pydecimal.py. -/
+  | py
+  deriving DecidableEq, Inhabited, Repr
+
+/-- A raised `InvalidOperation` (or a condition `_pydecimal` maps to it), with `_pydecimal`'s
+explanation `expl`. -/
+def decInvalid (expl : String) : PyExc := .named "InvalidOperation" ("~" ++ expl)
+
+/-- `_check_nans`, Lib/_pydecimal.py:741-768: a signalling NaN operand. -/
+def invalidOp : PyExc := decInvalid "sNaN"
+
+/-- `_compare_check_nans`, Lib/_pydecimal.py:770-800: `<`, `<=`, `>`, `>=` with a NaN operand; a
+signalling NaN on either side takes precedence. -/
+def cmpNanErr (anySnan : Bool) : PyExc :=
+  decInvalid (if anySnan then "comparison involving sNaN" else "comparison involving NaN")
 
 def Dec.isFinite : Dec → Bool
   | .fin _ => true
@@ -56,7 +90,7 @@ def Dec.isFinite : Dec → Bool
 def Dec.add : Dec → Dec → Py Dec
   | .snan, _ | _, .snan => .error invalidOp
   | .nan, _ | _, .nan => .ok .nan
-  | .inf a, .inf b => if a = b then .ok (.inf a) else .error invalidOp
+  | .inf a, .inf b => if a = b then .ok (.inf a) else .error (decInvalid "-INF + INF")
   | .inf a, _ | _, .inf a => .ok (.inf a)
   | .fin a, .fin b => .ok (.fin (decRound (a + b)))
 
@@ -70,24 +104,28 @@ def Dec.sub (x y : Dec) : Py Dec :=
   | .snan => .error invalidOp
   | _ => Dec.add x (Dec.neg y)
 
+/-- `self * other` (Lib/_pydecimal.py `__mul__`): the explanation names which operand is the
+infinity. `int * Decimal` reaches it as `Decimal.__rmul__`, `self` the Decimal (`ArithOp.onDecR`). -/
 def Dec.mul : Dec → Dec → Py Dec
   | .snan, _ | _, .snan => .error invalidOp
   | .nan, _ | _, .nan => .ok .nan
   | .inf a, .inf b => .ok (.inf (a != b))
-  | .inf a, .fin q | .fin q, .inf a =>
-    if q = 0 then .error invalidOp else .ok (.inf (a != decide (q < 0)))
+  | .inf a, .fin q =>
+    if q = 0 then .error (decInvalid "(+-)INF * 0") else .ok (.inf (a != decide (q < 0)))
+  | .fin q, .inf a =>
+    if q = 0 then .error (decInvalid "0 * (+-)INF") else .ok (.inf (a != decide (q < 0)))
   | .fin a, .fin b => .ok (.fin (decRound (a * b)))
 
 def Dec.div : Dec → Dec → Py Dec
   | .snan, _ | _, .snan => .error invalidOp
   | .nan, _ | _, .nan => .ok .nan
-  | .inf _, .inf _ => .error invalidOp
+  | .inf _, .inf _ => .error (decInvalid "(+-)INF/(+-)INF")
   | .inf a, .fin q => .ok (.inf (a != decide (q < 0)))
   | .fin _, .inf _ => .ok (.fin 0)
   | .fin a, .fin b =>
     if b = 0 then
-      if a = 0 then .error (.named "InvalidOperation" "~[<class 'decimal.DivisionUndefined'>]")
-      else .error (.named "DivisionByZero" "~[<class 'decimal.DivisionByZero'>]")
+      if a = 0 then .error (decInvalid "0 / 0")
+      else .error (.named "DivisionByZero" "~x / 0")
     else .ok (.fin (decRound (a / b)))
 
 /-- The exponent of the last of the 28 digits of `|q|`. -/
@@ -171,9 +209,14 @@ def Val.cls : Val → Cls
   | .other t => ⟨t, [t], .none⟩
   | .abc _ _ => ⟨"abc", ["abc"], .none⟩
 
-/-- `type(x).__name__` as an operator error message spells it (3.15.2 spells `Decimal` unqualified:
-"unsupported operand type(s) for /: 'float' and 'Decimal'"). -/
-def Val.tyName (v : Val) : String := v.cls.name
+/-- `Py_TYPE(x)->tp_name`, as an operator or comparison error message spells the type: the class
+name, except `Decimal`, whose `_decimal` static type is `decimal.Decimal` ("unsupported operand
+type(s) for /: 'float' and 'decimal.Decimal'"); `DecImpl.exc .py` turns it into `_pydecimal`'s
+`'Decimal'`. -/
+def Val.tyName (v : Val) : String :=
+  match v with
+  | .dec _ => "decimal.Decimal"
+  | _ => v.cls.name
 
 structure PyN where
   cls : Cls
@@ -191,6 +234,9 @@ structure ArithOp where
   onRat : Rat → Rat → Py Val
   onFlt : Flt → Flt → Py Flt
   onDec : Dec → Dec → Py Dec
+  /-- `int op Decimal`: `int`'s slot returns `NotImplemented` and the Decimal's reflected method runs;
+  the value is `onDec`'s, only `__rmul__ = __mul__` swaps which operand is `self`. -/
+  onDecR : Dec → Dec → Py Dec
 
 /-- Binary arithmetic on Python numbers: `int` with `int`; `Fraction` with `int` or `Fraction`;
 `Fraction._operator_fallbacks` turns `Fraction` with `float` into `float`; `int` with `float` goes
@@ -208,26 +254,27 @@ def arith (op : ArithOp) (a b : Val) : Py Val :=
   | .flt x, .frac y => do return .flt (← op.onFlt x (← ratToFlt y))
   | .dec x, .dec y => .dec <$> op.onDec x y
   | .dec x, .int y => .dec <$> op.onDec x (.fin (y : Rat))
-  | .int x, .dec y => .dec <$> op.onDec (.fin (x : Rat)) y
+  | .int x, .dec y => .dec <$> op.onDecR (.fin (x : Rat)) y
   | a, b => .error (unsupported op.sym a b)
 
 def addOp : ArithOp :=
   ⟨"+", fun x y => .ok (.int (x + y)), fun x y => .ok (.frac (x + y)),
-   fun x y => .ok (Flt.add x y), Dec.add⟩
+   fun x y => .ok (Flt.add x y), Dec.add, Dec.add⟩
 
 def subOp : ArithOp :=
   ⟨"-", fun x y => .ok (.int (x - y)), fun x y => .ok (.frac (x - y)),
-   fun x y => .ok (Flt.sub x y), Dec.sub⟩
+   fun x y => .ok (Flt.sub x y), Dec.sub, Dec.sub⟩
 
 def mulOp : ArithOp :=
   ⟨"*", fun x y => .ok (.int (x * y)), fun x y => .ok (.frac (x * y)),
-   fun x y => .ok (Flt.mul x y), Dec.mul⟩
+   fun x y => .ok (Flt.mul x y), Dec.mul, fun x y => Dec.mul y x⟩
 
-/-- `Fraction.__truediv__` by zero raises `ZeroDivisionError('Fraction(n, 0)')`. -/
+/-- `Fraction.__truediv__` by zero raises `ZeroDivisionError('Fraction(%s, 0)' % db)` with `db` the
+zero divisor's denominator, always `1` (Lib/fractions.py:846-847; an int divisor becomes `Fraction(0)`). -/
 def divOp : ArithOp :=
   ⟨"/", fun x y => .flt <$> intTrueDiv x y,
-   fun x y => if y = 0 then .error (.zeroDivisionError "~Fraction(n, 0)") else .ok (.frac (x / y)),
-   fltDiv, Dec.div⟩
+   fun x y => if y = 0 then .error (.zeroDivisionError "Fraction(1, 0)") else .ok (.frac (x / y)),
+   fltDiv, Dec.div, Dec.div⟩
 
 def vadd := arith addOp
 def vsub := arith subOp
@@ -299,14 +346,31 @@ def Val.ordered (v : Val) : Bool :=
   | .dec _ => true
   | _ => false
 
-/-- `a < b` with the exceptions: `TypeError` between unordered types,
-`InvalidOperation` from a Decimal NaN. -/
+/-- A number `<` can compare: `int`, `float`, `Fraction`, `Decimal` (NaNs included). -/
+def Val.isNum : Val → Bool
+  | .int _ | .flt _ | .frac _ | .dec _ => true
+  | _ => false
+
+def Val.isDec : Val → Bool
+  | .dec _ => true
+  | _ => false
+
+def Val.isSnan : Val → Bool
+  | .dec .snan => true
+  | _ => false
+
+/-- `a < b` with the exceptions: `TypeError` between unordered types (a Decimal against a str or
+`None` included: its `__lt__` returns `NotImplemented` before looking at NaNs); `InvalidOperation`
+when a Decimal meets a NaN, its own or a float's (`_decimal` converts the float exactly, `_pydecimal`'s
+`_convert_for_comparison` likewise; Lib/_pydecimal.py:6190-6260 then `_compare_check_nans`). -/
 def vltPy (a b : Val) : Py Bool :=
   match a, b with
   | .str _, .str _ => .ok (vlt a b)
-  | .dec .nan, _ | .dec .snan, _ | _, .dec .nan | _, .dec .snan => .error invalidOp
   | a, b =>
-    if a.ordered && b.ordered then .ok (vlt a b)
+    if a.isNum && b.isNum then
+      if (a.isDec || b.isDec) && (a.ext == some .nan || b.ext == some .nan) then
+        .error (cmpNanErr (a.isSnan || b.isSnan))
+      else .ok (vlt a b)
     else .error (.typeError s!"~'<' not supported between instances of '{a.tyName}' and '{b.tyName}'")
 
 def vlePy (a b : Val) : Py Bool := do
@@ -344,17 +408,72 @@ def floatOfStr (s : String) : Py Flt :=
   Flt.ofF64 <$> PyLean.Binary64.PyFloat_FromString (.str (s.toList.map Char.toNat))
 
 /-- `float(x)`, Objects/floatobject.c `float_new`: a `Decimal` through `Decimal.__float__`, which
-refuses a signalling NaN (Lib/_pydecimal.py / Modules/_decimal: "Cannot convert signaling NaN to
-float"); a `str` parsed by `PyFloat_FromString`. -/
+refuses a signalling NaN (Modules/_decimal/_decimal.c `PyDec_AsFloat`: "cannot convert signaling NaN
+to float"; `DecImpl.exc .py` gives Lib/_pydecimal.py:1001's capitalised text); a `str` parsed by
+`PyFloat_FromString`. -/
 def toFloat (v : Val) : Py Flt :=
   match v with
   | .int i => intToFlt i
   | .flt x => .ok x
   | .frac q => ratToFlt q
-  | .dec .snan => .error (.valueError "Cannot convert signaling NaN to float")
+  | .dec .snan => .error (.valueError "cannot convert signaling NaN to float")
   | .dec d => .ok (decToFlt d)
   | .str s => floatOfStr s
   | a => .error (.typeError s!"~float() argument must be a string or a real number, not '{a.tyName}'")
+
+/-! ### What each `decimal` implementation shows -/
+
+/-- `'decimal.Decimal'` → `'Decimal'` wherever a message quotes `_decimal`'s `tp_name`. -/
+def pyTpNames : List Char → List Char
+  | '\'' :: 'd' :: 'e' :: 'c' :: 'i' :: 'm' :: 'a' :: 'l' :: '.' ::
+      tl@('D' :: 'e' :: 'c' :: 'i' :: 'm' :: 'a' :: 'l' :: '\'' :: _) => '\'' :: pyTpNames tl
+  | c :: tl => c :: pyTpNames tl
+  | [] => []
+
+def dropTilde (m : String) : String :=
+  match m.toList with
+  | '~' :: rest => String.ofList rest
+  | _ => m
+
+/-- The exception implementation `I` raises for the model's canonical exception `e` (see "The two
+implementations of `decimal`"). `_decimal`: a signal prints the trapped conditions,
+`[<class 'decimal.InvalidOperation'>]`, `[<class 'decimal.DivisionUndefined'>]` for `0 / 0`
+(Modules/_decimal/_decimal.c `flags_as_list`), `[<class 'decimal.DivisionByZero'>]`; everything else
+is already spelled its way. `_pydecimal`: a signal prints its explanation; a C-level message quoting
+the type prints `'Decimal'`; `float(sNaN)` is capitalised. Every other exception is the same in both. -/
+def DecImpl.exc : DecImpl → PyExc → PyExc
+  | .c, .named "InvalidOperation" m =>
+    .named "InvalidOperation"
+      (if m = "~0 / 0" then "[<class 'decimal.DivisionUndefined'>]" else "[<class 'decimal.InvalidOperation'>]")
+  | .c, .named "DivisionByZero" _ => .named "DivisionByZero" "[<class 'decimal.DivisionByZero'>]"
+  | .c, e => e
+  | .py, .named "InvalidOperation" m => .named "InvalidOperation" (dropTilde m)
+  | .py, .named "DivisionByZero" m => .named "DivisionByZero" (dropTilde m)
+  | .py, .typeError m => .typeError (String.ofList (pyTpNames m.toList))
+  | .py, .valueError m =>
+    .valueError (if m = "cannot convert signaling NaN to float" then "Cannot convert signaling NaN to float" else m)
+  | .py, e => e
+
+/-- An outcome as implementation `I` shows it. -/
+def DecImpl.show {α : Type} (I : DecImpl) (r : Py α) : Py α :=
+  match r with
+  | .ok v => .ok v
+  | .error e => .error (I.exc e)
+
+/-- What the two implementations print for the comparison and signalling-NaN signals. -/
+def DecSignalsShown : Prop :=
+  (∀ (I : DecImpl) (anySnan : Bool), I.exc (cmpNanErr anySnan) = match I with
+    | .c => .named "InvalidOperation" "[<class 'decimal.InvalidOperation'>]"
+    | .py => .named "InvalidOperation"
+        (if anySnan then "comparison involving sNaN" else "comparison involving NaN")) ∧
+  (∀ I : DecImpl, I.exc invalidOp = match I with
+    | .c => .named "InvalidOperation" "[<class 'decimal.InvalidOperation'>]"
+    | .py => .named "InvalidOperation" "sNaN")
+
+theorem decSignalsShown_proven : DecSignalsShown := by
+  refine ⟨fun I b => ?_, fun I => ?_⟩
+  · cases I <;> cases b <;> simp [DecImpl.exc, cmpNanErr, decInvalid, dropTilde]
+  · cases I <;> simp [DecImpl.exc, invalidOp, decInvalid, dropTilde]
 
 /-- `PyFloat_AsDouble`, the conversion of `math` functions. -/
 def asDouble (v : Val) : Py Flt :=
@@ -476,7 +595,11 @@ against the others raises; which pair raises first is not modelled, hence the `~
 def pySorted (xs : List PyN) : Py (List PyN) :=
   if xs.length ≥ 2 then
     match xs.find? isDecNan with
-    | some _ => .error invalidOp
+    | some _ =>
+      -- `_pydecimal`'s explanation names the NaN of the first comparison that raises: with only quiet
+      -- NaNs it is "comparison involving NaN", with a signalling one it is not modelled (`~`)
+      .error (if xs.any (fun x => x.v.isSnan) then decInvalid "~comparison involving sNaN or NaN"
+        else cmpNanErr false)
     | none =>
       if xs.all isStrV || xs.all (fun x => x.v.ordered) then
         .ok (ListSort.listSort (fun a b => vlt a.v b.v) xs)

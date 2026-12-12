@@ -29,15 +29,15 @@ Lib/statistics.py	896	902	quartic_kernel	quartic_kernel()	modelled	calstat-stati
 Lib/statistics.py	904	910	_triweight_invcdf_estimate	_triweight_invcdf_estimate(p)	modelled	calstat-statistics-triweight-estimate-exact	
 Lib/statistics.py	913	919	triweight_kernel	triweight_kernel()	modelled	calstat-statistics-triweight-kernel-exact	
 Lib/statistics.py	922	929	cosine_kernel	cosine_kernel()	modelled	calstat-statistics-cosine-kernel-exact	
-Lib/statistics.py	936	1092	kde	kde(data, h, kernel='normal', *, cumulative=False)	todo		withdrawn: calstat-statistics-kde-exact applies the kernel to float((x - x_i)/h) but the lambdas get t itself; kde([1], 1)(Decimal(0)) raises TypeError (float * Decimal in the normal pdf) on 3.15.2 while KdeExact gives a value; a Fraction h with int data gives an exact Fraction t*t. Model the kernel on t's type or restrict x, data, h by hypothesis.
+Lib/statistics.py	936	1092	kde	kde(data, h, kernel='normal', *, cumulative=False)	todo		awaiting review: entry calstat-statistics-kde-exact
 Lib/statistics.py	1095	1137	kde_random	kde_random(data, h, kernel='normal', *, seed=None)	modelled	calstat-statistics-kde-random-exact	
 Lib/statistics.py	1176	1224	quantiles	quantiles(data, *, n=4, method='exclusive')	modelled	calstat-statistics-quantiles-hf,calstat-statistics-quantiles-inclusive-in-range,calstat-statistics-quantiles-method,calstat-statistics-quantiles-one,calstat-statistics-quantiles-shape	
-Lib/statistics.py	1239	1244	NormalDist.__init__	__init__(self, mu=0.0, sigma=1.0)	modelled	calstat-statistics-normaldist-init-exact	
+Lib/statistics.py	1239	1244	NormalDist.__init__	__init__(self, mu=0.0, sigma=1.0)	todo		awaiting review: entry calstat-statistics-normaldist-init-exact
 Lib/statistics.py	1247	1249	NormalDist.from_samples	from_samples(cls, data)	modelled	calstat-statistics-from-samples-fmean,calstat-statistics-from-samples-short,calstat-statistics-from-samples-twin,calstat-statistics-from-samples-twin-floats	
 Lib/statistics.py	1251	1257	NormalDist.samples	samples(self, n, *, seed=None)	modelled	calstat-statistics-nd-samples-exact	
 Lib/statistics.py	1259	1265	NormalDist.pdf	pdf(self, x)	modelled	calstat-statistics-pdf-one-sigma,calstat-statistics-pdf-shape	
 Lib/statistics.py	1267	1271	NormalDist.cdf	cdf(self, x)	modelled	calstat-statistics-nd-cdf-exact	
-Lib/statistics.py	1273	1285	NormalDist.inv_cdf	inv_cdf(self, p)	modelled	calstat-statistics-nd-inv-cdf-exact	
+Lib/statistics.py	1273	1285	NormalDist.inv_cdf	inv_cdf(self, p)	todo		awaiting review: entry calstat-statistics-nd-inv-cdf-exact
 Lib/statistics.py	1287	1296	NormalDist.quantiles	quantiles(self, n=4)	modelled	calstat-statistics-nd-quantiles-base,calstat-statistics-nd-quantiles-exact	
 Lib/statistics.py	1298	1330	NormalDist.overlap	overlap(self, other)	modelled	calstat-statistics-nd-overlap-exact	
 Lib/statistics.py	1332	1341	NormalDist.zscore	zscore(self, x)	modelled	calstat-statistics-nd-zscore-exact	

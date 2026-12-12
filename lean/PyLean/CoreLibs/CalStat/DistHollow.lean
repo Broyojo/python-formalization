@@ -168,7 +168,8 @@ theorem triweightEstimateFull_proven : TriweightEstimateFull := by
 /-- `float(x)` (`float_new_impl`, Objects/floatobject.c:1566-1585) on every operand kind the model has:
 an `int` through `PyLong_AsDouble` (correctly rounded, `OverflowError` past the range), a float
 itself, a `Fraction` through `Fraction.__float__` (`n / d`, correctly rounded), a `Decimal` through
-`Decimal.__float__` (a signalling NaN raises `ValueError('Cannot convert signaling NaN to float')`, a
+`Decimal.__float__` (a signalling NaN raises `ValueError`, "cannot convert signaling NaN to float" from
+`_decimal` and "Cannot convert signaling NaN to float" from `_pydecimal`, both stated; a
 quiet NaN or infinity converts, a finite one rounds), a `str` through `PyFloat_FromString`
 (floatobject.c:179-227, the `Binary64` model: whitespace, underscores, Unicode digits, `inf`/`nan`),
 and `TypeError` for anything else. Scope (stated): `Val` has no user class with `__float__` or
@@ -177,7 +178,9 @@ def FloatConvExact : Prop :=
   (∀ i, toFloat (.int i) = intToFlt i) ∧
   (∀ x, toFloat (.flt x) = .ok x) ∧
   (∀ q, toFloat (.frac q) = ratToFlt q) ∧
-  toFloat (.dec .snan) = .error (.valueError "Cannot convert signaling NaN to float") ∧
+  (∀ I : DecImpl, I.show (toFloat (.dec .snan)) = .error (.valueError (match I with
+    | .c => "cannot convert signaling NaN to float"
+    | .py => "Cannot convert signaling NaN to float"))) ∧
   toFloat (.dec .nan) = .ok .nan ∧
   (∀ n, toFloat (.dec (.inf n)) = .ok (.inf n)) ∧
   (∀ q, toFloat (.dec (.fin q)) = .ok (Flt.ofRat q)) ∧
@@ -188,16 +191,21 @@ def FloatConvExact : Prop :=
   (∀ n d, toFloat (.abc n d) = .error (.typeError "~float() argument must be a string or a real number, not 'abc'"))
 
 theorem floatConvExact_proven : FloatConvExact :=
-  ⟨fun _ => rfl, fun _ => rfl, fun _ => rfl, rfl, rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl,
-    rfl, fun _ => rfl, fun _ _ => rfl⟩
+  ⟨fun _ => rfl, fun _ => rfl, fun _ => rfl, fun I => by cases I <;> decide, rfl, fun _ => rfl,
+    fun _ => rfl, fun _ => rfl, rfl, fun _ => rfl, fun _ _ => rfl⟩
 
 /-- `NormalDist.__init__` for every `mu` and `sigma`: the `sigma < 0.0` check, `float(mu)`, then
 `float(sigma)` (`NormalDistInitExact`), with `float()` itself pinned on every operand kind
 (`FloatConvExact`). -/
-def NormalDistInitFull : Prop := NormalDistInitExact ∧ FloatConvExact
+def NormalDistInitFull : Prop := NormalDistInitExact ∧ FloatConvExact ∧ DecSignalsShown
 
 theorem normalDistInitFull_proven : NormalDistInitFull :=
-  ⟨normalDistInitExact_proven, floatConvExact_proven⟩
+  ⟨normalDistInitExact_proven, floatConvExact_proven, decSignalsShown_proven⟩
+
+/-- `NormalDist.inv_cdf` (`NDInvCdfExact`) with what each `decimal` prints for a Decimal NaN `p`. -/
+def NDInvCdfRow : Prop := NDInvCdfExact ∧ DecSignalsShown
+
+theorem ndInvCdfRow_proven : NDInvCdfRow := ⟨ndInvCdfExact_proven, decSignalsShown_proven⟩
 
 /-! ## `NormalDist.samples` -/
 

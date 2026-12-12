@@ -52,7 +52,8 @@ def mixF : Val → Option (Py Flt)
 /-- `a <= b` against a float `b`, with the exact `TypeError` text of the `<=` operator. -/
 def vleFlt (a : Val) (b : Flt) : Py Bool :=
   match a with
-  | .dec .nan | .dec .snan => .error invalidOp
+  | .dec .nan => .error (cmpNanErr false)
+  | .dec .snan => .error (cmpNanErr true)
   | .str _ | .none | .other _ | .abc _ _ =>
     .error (.typeError s!"'<=' not supported between instances of '{a.tyName}' and 'float'")
   | a => .ok (vle a (.flt b))

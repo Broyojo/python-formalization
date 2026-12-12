@@ -31,7 +31,8 @@ raise (`OverflowError` for an int past the float range, `ValueError`/`TypeError`
 def NormalDistInitExact : Prop :=
   ∀ mu sigma : Val, ND.mk' mu sigma =
     match sigma with
-    | .dec .nan | .dec .snan => .error invalidOp
+    | .dec .nan => .error (cmpNanErr false)
+    | .dec .snan => .error (cmpNanErr true)
     | .str _ | .none | .other _ | .abc _ _ =>
       .error (.typeError s!"~'<' not supported between instances of '{sigma.tyName}' and '{"float"}'")
     | _ =>
@@ -179,7 +180,8 @@ function; otherwise the C `_normal_dist_inv_cdf(float(p), mu, sigma)`. -/
 def NDInvCdfExact : Prop :=
   ∀ (L : Libm) (X : ND) (p : Val), ndInvCdf L X p =
     match p with
-    | .dec .nan | .dec .snan => .error invalidOp
+    | .dec .nan => .error (cmpNanErr false)
+    | .dec .snan => .error (cmpNanErr true)
     | .str _ | .none | .other _ | .abc _ _ =>
       .error (.typeError s!"'<=' not supported between instances of '{p.tyName}' and 'float'")
     | _ =>

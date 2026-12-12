@@ -17,7 +17,7 @@ theorem vlt_flt (a b : Flt) : vlt (.flt a) (.flt b) = Flt.lt a b := by
     | (simp [vlt, Val.ext, Ext.lt, Flt.lt, Flt.toRat]; rfl)
 
 theorem vltPy_flt (a b : Flt) : vltPy (.flt a) (.flt b) = .ok (Flt.lt a b) := by
-  simp [vltPy, Val.ordered, vlt_flt]
+  simp [vltPy, Val.isNum, Val.isDec, Val.ext, vlt_flt]
 
 theorem veq_flt (a b : Flt) : veq (.flt a) (.flt b) = Flt.eq a b := by
   cases a <;> cases b <;> first
@@ -775,7 +775,7 @@ theorem geometricChecks_proven : GeometricChecks := by
     have hn : ¬ (0 : Rat) = a := by grind
     have e1 : vltPy (.flt Flt.pz) (.frac a) = .ok false := by
       have : ¬ (0 : Rat) < a := by grind
-      simp [vltPy, Val.ordered, vlt, Val.ext, Ext.lt, this, Flt.pz]
+      simp [vltPy, Val.isNum, Val.isDec, vlt, Val.ext, Ext.lt, this, Flt.pz]
     have e2 : asDouble (.frac a) = .ok r := hr
     have e3 : r.isNan = false := ratToFlt_not_nan hr
     have e4 : veq (.frac a) (.flt Flt.pz) = false := by

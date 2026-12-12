@@ -829,13 +829,13 @@ theorem harmonicRefusals_proven : HarmonicRefusals := by
     · intro v hv
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hv
       rcases hv with rfl | rfl | rfl <;>
-        simp [harmonicMean, vltPy, vlt, Val.ext, Ext.lt, Val.ordered, h0, hq, throw, throwThe,
+        simp [harmonicMean, vltPy, vlt, Val.ext, Ext.lt, Val.isNum, Val.isDec, h0, hq, throw, throwThe,
           MonadExcept.throw, MonadExceptOf.throw, statErr, hmErrmsg, bind, Except.bind]
     · intro i hi
       have hi' : (i : Rat) < 0 := by
         have := Rat.intCast_lt_intCast.mpr hi
         simpa using this
-      simp [harmonicMean, vltPy, vlt, Val.ext, Ext.lt, Val.ordered, hi', throw, throwThe,
+      simp [harmonicMean, vltPy, vlt, Val.ext, Ext.lt, Val.isNum, Val.isDec, hi', throw, throwThe,
         MonadExcept.throw, MonadExceptOf.throw, statErr, hmErrmsg, bind, Except.bind]
 
 /-! ## The pickling state -/

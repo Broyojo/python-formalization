@@ -19,7 +19,7 @@ def run (fn : String) (j : Json) : Except String Json :=
   match runCal fn j with
   | some r => wrapOk <$> r
   | none =>
-    match runStat fn j with
+    match runStat (getDecImpl j) fn j with
     | some r => wrapOk <$> r
     | none => throw s!"unknown fn calstat.{fn}"
 

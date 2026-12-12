@@ -351,7 +351,7 @@ def decimalSqrtOfFrac (n m : Int) : Py Rat :=
     let (n, m) := if n ≤ 0 then (-n, -m) else (n, m)
     match Dec.div (.fin (n : Rat)) (.fin (m : Rat)) with
     | .ok (.fin quot) =>
-      if quot < 0 then .error invalidOp
+      if quot < 0 then .error (decInvalid "sqrt(-x), x > 0")
       else
         let root := decSqrtFin quot
         let nr := root.num

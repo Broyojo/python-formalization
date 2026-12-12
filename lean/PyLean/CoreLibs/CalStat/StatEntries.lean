@@ -44,13 +44,13 @@ def statisticsEntries : List Entry := [
     "_rank over any element type, key function, fallible iterable, == and < (identity first): the ties test and its ValueError with repr(ties), map(key, data) zipped with positions and sorted (reverse) by the tuple comparison, i = start - 1, then each groupby group (compared with its first key) gets i + (size+1)/2 at its positions and i += size, every step given exactly."
     "statistics.py:1686-1703; Objects/listobject.c:2911-2938; Modules/itertoolsmodule.c:532-695" ``RankRow ``rankRow_proven,
   st "kde-exact" ["kde"]
-    "kde(data, h, kernel, cumulative) for every list, h, name and flag: the four checks in order (repr(h) in the bandwidth message), the registered spec, sorted(data) and bandwidth = h * support computed at kde() time for bounded kernels, __doc__; each call over the current data: the unbounded sums, or the re-sort when len(data) changed, the bisect window [x - bandwidth, x + bandwidth] and the sums over it divided by n*h or n; an unchanged length leaves the state alone."
-    "statistics.py:1034-1092" ``KdeExact ``kdeExact_proven,
+    "kde(data, h, kernel, cumulative) for every list, h, name and flag: the four checks in order (repr(h) in the bandwidth message), the registered spec with each kernel's pdf/cdf lambda mirrored on t = (x - x_i) / h as it comes (float, Fraction or Decimal: Python operators, abs, **, <, sumprod, and math functions through PyFloat_AsDouble), sorted(data) and bandwidth = h * support at kde() time for bounded kernels, __doc__; each call over the current data: the generator consumed item by item by built-in sum (int loop, Neumaier float loop, generic loop), the unbounded sums, or the re-sort when len(data) changed, the bisect window [x - bandwidth, x + bandwidth] and the sums over it (cdf from i) divided by n*h or n; an unchanged length leaves the state alone. Corollaries: a Decimal x with the normal pdf raises TypeError naming 'decimal.Decimal' (_decimal) or 'Decimal' (_pydecimal), sNaN InvalidOperation; logistic/sigmoid convert t like float(t); a Fraction t gives float results."
+    "statistics.py:812-929, 1034-1092; Python/bltinmodule.c:2878-3017; Objects/floatobject.c:687-803" ``KdeRow ``kdeRow_proven,
   st "kde-random-exact" ["kde_random"]
     "kde_random for every generator: the same four checks, invcdf from the registered table, Random(seed), __doc__; each call is choice(data) (IndexError when empty; getrandbits(len.bit_length()) until below len) then random(), invcdf, h * that, and the sum."
     "statistics.py:1115-1137; Lib/random.py:245-252, 347-354" ``KdeRandomRow ``kdeRandomRow_proven,
   st "normaldist-init-exact" ["NormalDist.__init__"]
-    "NormalDist(mu, sigma) for every mu and sigma of any type: the sigma < 0.0 check with its TypeError/InvalidOperation/StatisticsError, then float(mu), then float(sigma), in that order; float() pinned on every operand kind: str through PyFloat_FromString (NormalDist('1.5') is mu 1.5), Decimal sNaN raising ValueError('Cannot convert signaling NaN to float'), int/Fraction rounding, TypeError otherwise."
+    "NormalDist(mu, sigma) for every mu and sigma of any type: the sigma < 0.0 check with its TypeError/InvalidOperation/StatisticsError, then float(mu), then float(sigma), in that order; float() pinned on every operand kind: str through PyFloat_FromString (NormalDist('1.5') is mu 1.5), Decimal sNaN raising ValueError, 'cannot convert signaling NaN to float' under C _decimal and 'Cannot convert ...' under _pydecimal, the InvalidOperation of a Decimal NaN sigma carrying _pydecimal's 'comparison involving (s)NaN' (C prints the signal list), int/Fraction rounding, TypeError otherwise."
     "statistics.py:1241-1244; Objects/floatobject.c:179-227, 1566-1585" ``NormalDistInitFull ``normalDistInitFull_proven,
   st "nd-samples-exact" ["NormalDist.samples"]
     "samples(n, seed) for every n and seed: Random(seed)'s TypeError for an unsupported seed type first, then repeat's n conversion (TypeError for a non-integer, OverflowError outside [-2**63, 2**63)), then [C _normal_dist_inv_cdf(rnd(), mu, sigma) for each of max(n, 0) draws] in order, the first error ending it."
@@ -62,8 +62,8 @@ def statisticsEntries : List Entry := [
     "zscore(x) for every x: zero sigma raises; otherwise (x - mu) / sigma in binary64."
     "statistics.py:1339-1341" ``NDZscoreExact ``ndZscoreExact_proven,
   st "nd-inv-cdf-exact" ["NormalDist.inv_cdf"]
-    "inv_cdf(p) for every p: the <= TypeError for non-numbers, InvalidOperation for a Decimal NaN, StatisticsError outside (0, 1), otherwise C _normal_dist_inv_cdf(float(p), mu, sigma)."
-    "statistics.py:1283-1285" ``NDInvCdfExact ``ndInvCdfExact_proven,
+    "inv_cdf(p) for every p: the <= TypeError for non-numbers, InvalidOperation for a Decimal NaN (_pydecimal's 'comparison involving NaN'/'sNaN'; _decimal prints the signal list), StatisticsError outside (0, 1), otherwise C _normal_dist_inv_cdf(float(p), mu, sigma)."
+    "statistics.py:1283-1285" ``NDInvCdfRow ``ndInvCdfRow_proven,
   st "nd-quantiles-exact" ["NormalDist.quantiles"]
     "quantiles(n) is [self.inv_cdf(i / n) for i in range(1, n)] with inv_cdf looked up on type(self), TypeError for a non-int n; for the base class and n >= 2 each i / n is the correctly rounded quotient."
     "statistics.py:1296" ``NDQuantilesExact ``ndQuantilesExact_proven,

@@ -282,24 +282,35 @@ def encPyIn {α : Type} (enc : α → Json) : Py α → Json
     let m := if m.startsWith "~" then String.ofList (m.toList.drop 1) else m
     Json.mkObj [("exc", toJson e.className), ("msg", toJson m)]
 
+/-- The `decimal` implementation the run imported: `"dec": "py"` for `_pydecimal`, else `_decimal`. -/
+def getDecImpl (j : Json) : DecImpl :=
+  match j.getObjVal? "dec" with
+  | .ok (.str "py") => .py
+  | _ => .c
+
+/-- `encPy` of the outcome as implementation `I` shows it. -/
+def encPyD {α : Type} (I : DecImpl) (enc : α → Json) (r : Py α) : Json := encPy enc (I.show r)
+
+def encPyInD {α : Type} (I : DecImpl) (enc : α → Json) (r : Py α) : Json := encPyIn enc (I.show r)
+
 def encDoc : Option String → Json
   | some d => toJson d
   | none => Json.null
 
-def runStat (fn : String) (j : Json) : Option (Except String Json) :=
+def runStat (I : DecImpl) (fn : String) (j : Json) : Option (Except String Json) :=
   match fn with
   | "s._exact_ratio" => some do
-    return encPy encRatio (exactRatio (← getV j "x").v)
-  | "s._isfinite" => some do return encPy toJson (isFiniteV (← getV j "x").v)
-  | "s._coerce" => some do return encPy encCls (coerce (← getCls j "T") (← getCls j "S"))
+    return encPyD I encRatio (exactRatio (← getV j "x").v)
+  | "s._isfinite" => some do return encPyD I toJson (isFiniteV (← getV j "x").v)
+  | "s._coerce" => some do return encPyD I encCls (coerce (← getCls j "T") (← getCls j "S"))
   | "s._sum" => some do
-    return encPy (fun t => Json.arr #[encCls t.1, encV t.2.1, toJson t.2.2]) (sumOf (← getL j "data"))
+    return encPyD I (fun t => Json.arr #[encCls t.1, encV t.2.1, toJson t.2.2]) (sumOf (← getL j "data"))
   | "s._ss" => some do
-    return encPy (fun t => Json.arr #[encCls t.1, encV t.2.1, encV t.2.2.1, toJson t.2.2.2])
+    return encPyD I (fun t => Json.arr #[encCls t.1, encV t.2.1, encV t.2.2.1, toJson t.2.2.2])
       (ssOf (← getL j "data") (← getOptV j "c"))
-  | "s._convert" => some do return encPy encN (convert (← getV j "x").v (← getCls j "T"))
+  | "s._convert" => some do return encPyD I encN (convert (← getV j "x").v (← getCls j "T"))
   | "s._fail_neg" => some do
-    return encPy (encL encV) (failNeg ((← getL j "data").map (·.v)) "negative value")
+    return encPyD I (encL encV) (failNeg ((← getL j "data").map (·.v)) "negative value")
   | "s._rank" => some do
     let it ← iterOf j "data" "src" "exc"
     let items := it.items.zipIdx.map (fun p => (p.2, p.1))
@@ -310,24 +321,24 @@ def runStat (fn : String) (j : Json) : Option (Except String Json) :=
     let key : Nat × PyN → Py (Nat × PyN) := fun p =>
       if (p.1 : Int) = kf then .error (.valueError "key") else .ok p
     let ties ← getStr j "ties"
-    return encPy (encL encV) (rankG (fun a b => a.1 == b.1) (fun a b => .ok (veq a.2.v b.2.v))
+    return encPyD I (encL encV) (rankG (fun a b => a.1 == b.1) (fun a b => .ok (veq a.2.v b.2.v))
       (fun a b => vltPy a.2.v b.2.v) key g (.ok (ties != "average")) (.ok s!"'{ties}'")
       (← getBool j "reverse") (← getV j "start").v)
   | "s._integer_sqrt_of_frac_rto" => some do
-    return encPy toJson (integerSqrtOfFracRto (← getInt j "n") (← getInt j "m"))
+    return encPyD I toJson (integerSqrtOfFracRto (← getInt j "n") (← getInt j "m"))
   | "s._float_sqrt_of_frac" => some do
-    return encPy encF (floatSqrtOfFrac (← getInt j "n") (← getInt j "m"))
+    return encPyD I encF (floatSqrtOfFrac (← getInt j "n") (← getInt j "m"))
   | "s._decimal_sqrt_of_frac" => some do
-    return encPy (fun r => encV (.dec (.fin r))) (decimalSqrtOfFrac (← getInt j "n") (← getInt j "m"))
+    return encPyD I (fun r => encV (.dec (.fin r))) (decimalSqrtOfFrac (← getInt j "n") (← getInt j "m"))
   | "s._mean_stdev" => some do
-    return encPy (fun p => Json.arr #[encF p.1, encF p.2]) (meanStdevIt (← iterOf j "data" "src" "exc"))
+    return encPyD I (fun p => Json.arr #[encF p.1, encF p.2]) (meanStdevIt (← iterOf j "data" "src" "exc"))
   | "s._sqrtprod" => some do
-    return encPy encF (sqrtprod (← parseFlt (← getStr j "x")) (← parseFlt (← getStr j "y")))
-  | "s.mean" => some do return encPy encN (mean (← getL j "data"))
-  | "s.fmean" => some do return encPy encV (fmean (← getL j "data") (← getOptL j "weights"))
+    return encPyD I encF (sqrtprod (← parseFlt (← getStr j "x")) (← parseFlt (← getStr j "y")))
+  | "s.mean" => some do return encPyD I encN (mean (← getL j "data"))
+  | "s.fmean" => some do return encPyD I encV (fmean (← getL j "data") (← getOptL j "weights"))
   | "s.nd.setstate" => some do
     let st := (← getL j "state").map (·.v)
-    return encPy (fun X => Json.arr #[encV X.mu, encV X.sigma]) (NDSlots.setstate st)
+    return encPyD I (fun X => Json.arr #[encV X.mu, encV X.sigma]) (NDSlots.setstate st)
   | "s._fail_neg_gen" => some do
     let r := failNegGen "negative value" ((← getL j "data").map (·.v))
     return Json.arr #[encL encV r.1, match r.2 with
@@ -335,45 +346,45 @@ def runStat (fn : String) (j : Json) : Option (Except String Json) :=
       | some e => toJson e.className]
   | "s.quantiles_it" => some do
     let data ← getIter (← getL j "data") (← getStr j "src") (getExc j "exc")
-    return encPy (encL encN) (quantilesIt data (← getInt j "n") (← getStr j "method"))
+    return encPyD I (encL encN) (quantilesIt data (← getInt j "n") (← getStr j "method"))
   | "s.fmean_it" => some do
     let data ← getIter (← getL j "data") (← getStr j "src") (getExc j "exc")
     let w ← match ← getOptL j "weights" with
       | none => pure none
       | some wl => some <$> getIter wl (← getStr j "wsrc") (getExc j "wexc")
-    return encPy encV (fmeanIt diffHier data w)
+    return encPyD I encV (fmeanIt diffHier data w)
   | "s.geometric_mean" => some do
-    return encPy encF (geometricMean (← getLibm j) (← getL j "data"))
+    return encPyD I encF (geometricMean (← getLibm j) (← getL j "data"))
   | "s.harmonic_mean" => some do
-    return encPy encN (harmonicMean (← getL j "data") (← getOptL j "weights"))
-  | "s.median" => some do return encPy encN (median (← getL j "data"))
-  | "s.median_low" => some do return encPy encN (medianLow (← getL j "data"))
-  | "s.median_high" => some do return encPy encN (medianHigh (← getL j "data"))
+    return encPyD I encN (harmonicMean (← getL j "data") (← getOptL j "weights"))
+  | "s.median" => some do return encPyD I encN (median (← getL j "data"))
+  | "s.median_low" => some do return encPyD I encN (medianLow (← getL j "data"))
+  | "s.median_high" => some do return encPyD I encN (medianHigh (← getL j "data"))
   | "s.median_grouped" => some do
-    return encPy encF (medianGroupedG diffHier (fun a b => vltPy a.v b.v) (fun a => toFloat a.v)
+    return encPyD I encF (medianGroupedG diffHier (fun a b => vltPy a.v b.v) (fun a => toFloat a.v)
       (← iterOf j "data" "src" "exc").toG (toFloat (← getV j "interval").v))
-  | "s.mode" => some do return encPy encN (mode numEq (← getL j "data"))
+  | "s.mode" => some do return encPyD I encN (mode numEq (← getL j "data"))
   | "s.multimode" => some do return wrapL (multimode numEq (← getL j "data"))
-  | "s.variance" => some do return encPy encN (variance (← getL j "data") (← getOptV j "c"))
-  | "s.pvariance" => some do return encPy encN (pvariance (← getL j "data") (← getOptV j "c"))
-  | "s.stdev" => some do return encPy encV (stdev (← getL j "data") (← getOptV j "c"))
-  | "s.pstdev" => some do return encPy encV (pstdev (← getL j "data") (← getOptV j "c"))
+  | "s.variance" => some do return encPyD I encN (variance (← getL j "data") (← getOptV j "c"))
+  | "s.pvariance" => some do return encPyD I encN (pvariance (← getL j "data") (← getOptV j "c"))
+  | "s.stdev" => some do return encPyD I encV (stdev (← getL j "data") (← getOptV j "c"))
+  | "s.pstdev" => some do return encPyD I encV (pstdev (← getL j "data") (← getOptV j "c"))
   | "s.covariance" => some do
-    return encPy encV (covarianceG (fun a => asDouble a.v) (fun a c => Val.toN <$> vsub a.v (.flt c))
+    return encPyD I encV (covarianceG (fun a => asDouble a.v) (fun a c => Val.toN <$> vsub a.v (.flt c))
       (← iterOf j "x" "xsrc" "exc").toG (← iterOf j "y" "ysrc" "exc").toG)
   | "s.correlation" => some do
-    return encPy encV (correlation (← getL j "x") (← getL j "y") (← getStr j "method"))
+    return encPyD I encV (correlation (← getL j "x") (← getL j "y") (← getStr j "method"))
   | "s.linear_regression" => some do
-    return encPy (fun p => Json.arr #[encV p.1, encV p.2])
+    return encPyD I (fun p => Json.arr #[encV p.1, encV p.2])
       (linearRegression (← getL j "x") (← getL j "y") (← getBool j "proportional"))
   | "s.quantiles" => some do
-    return encPy (encL encN) (quantiles (← getL j "data") (← getInt j "n") (← getStr j "method"))
+    return encPyD I (encL encN) (quantiles (← getL j "data") (← getInt j "n") (← getStr j "method"))
   | "s.kde" => some do
     let calls ← (← (← field j "calls").getArr?).toList.mapM (fun cl => do
       let q ← cl.getArr?
       let d ← (← (q[0]!).getArr?).toList.mapM getVal
-      return (d, (← getVal (q[1]!)).v))
-    return encPy (fun (f : KdeFn) => Json.arr #[encDoc f.doc, Json.arr ((kdeCalls f calls).map (encPyIn encV)).toArray])
+      return (d, (← getVal (q[1]!))))
+    return encPyD I (fun (f : KdeFn) => Json.arr #[encDoc f.doc, Json.arr ((kdeCalls f calls).map (encPyInD I encV)).toArray])
       (kdeMake (← getLibm j) (← getL j "data") (← getV j "h") (← getStr j "kernel") (← getBool j "cumulative"))
   | "s.kde_random" => some do
     let calls ← (← (← field j "calls").getArr?).toList.mapM (fun cl => do
@@ -383,7 +394,7 @@ def runStat (fn : String) (j : Json) : Option (Except String Json) :=
       | .ok (.str m) => .error (.typeError m)
       | _ => .ok 0
     let R := scriptRand evs
-    return encPy (fun (f : KdeRand Nat) => Json.arr #[encDoc f.doc, Json.arr ((kdeRandCalls R f calls).map (encPyIn encV)).toArray])
+    return encPyD I (fun (f : KdeRand Nat) => Json.arr #[encDoc f.doc, Json.arr ((kdeRandCalls R f calls).map (encPyInD I encV)).toArray])
       (kdeRandomMake (← getLibm j) (← getL j "data") (← getV j "h") (← getStr j "kernel") init)
   | "s.kernel" => some do
     let L ← getLibm j
@@ -396,61 +407,61 @@ def runStat (fn : String) (j : Json) : Option (Except String Json) :=
         | "pdf" => k.pdf t
         | "cdf" => k.cdf t
         | _ => k.invcdf t
-      return encPy encF r
+      return encPyD I encF r
   | "s.nd2" => some do
     let L ← getLibm j
     let X ← getNDO j "X"
     match ← getStr j "op" with
-    | "add" => return encPy encNDO (ndAdd X (← getArg j "o"))
-    | "sub" => return encPy encNDO (ndSub X (← getArg j "o"))
-    | "mul" => return encPy encNDO (ndMul X (← getArg j "o"))
-    | "div" => return encPy encNDO (ndDiv X (← getArg j "o"))
-    | "cdf" => return encPy encF (ndCdf L X.d (← getV j "x").v)
-    | "zscore" => return encPy encF (ndZscore X.d (← getV j "x").v)
-    | "inv_cdf" => return encPy encF (ndInvCdf L X.d (← getV j "x").v)
-    | "quantiles" => return encPy (encL encF) (ndQuantiles (ndInvCdf L X.d) (← getV j "x").v)
+    | "add" => return encPyD I encNDO (ndAdd X (← getArg j "o"))
+    | "sub" => return encPyD I encNDO (ndSub X (← getArg j "o"))
+    | "mul" => return encPyD I encNDO (ndMul X (← getArg j "o"))
+    | "div" => return encPyD I encNDO (ndDiv X (← getArg j "o"))
+    | "cdf" => return encPyD I encF (ndCdf L X.d (← getV j "x").v)
+    | "zscore" => return encPyD I encF (ndZscore X.d (← getV j "x").v)
+    | "inv_cdf" => return encPyD I encF (ndInvCdf L X.d (← getV j "x").v)
+    | "quantiles" => return encPyD I (encL encF) (ndQuantiles (ndInvCdf L X.d) (← getV j "x").v)
     | "samples" =>
       let us ← getFL j "us"
       let seed : Val := match ← getOptV j "seedv" with
         | some v => v.v
         | none => .int 0
-      return encPy (encL encF) (ndSamplesFull L X.d (← getV j "x").v seed (fun i => us.getD i Flt.nan))
+      return encPyD I (encL encF) (ndSamplesFull L X.d (← getV j "x").v seed (fun i => us.getD i Flt.nan))
     | "overlap" =>
       let o ← match ← getArg j "o" with
         | .nd Y => pure (some ⟨NDView.base L Y.d, false, false⟩)
         | .val _ => pure none
-      return encPy encF (ndOverlap L (NDView.base L X.d) o)
+      return encPyD I encF (ndOverlap L (NDView.base L X.d) o)
     | "variance" => return encF X.d.variance
     | "repr" => return toJson (ndRepr X)
-    | "init" => return encPy encND (ND.mk' (← getV j "mu").v (← getV j "sigma").v)
+    | "init" => return encPyD I encND (ND.mk' (← getV j "mu").v (← getV j "sigma").v)
     | "pyinv" =>
       let a ← getFL j "pms"
-      return encPy encF (pyNormalDistInvCdf L (a.getD 0 .nan) (a.getD 1 .nan) (a.getD 2 .nan))
+      return encPyD I encF (pyNormalDistInvCdf L (a.getD 0 .nan) (a.getD 1 .nan) (a.getD 2 .nan))
     | _ => throw "bad op"
-  | "s.nd.init" => some do return encPy encND (ND.mk' (← getV j "mu").v (← getV j "sigma").v)
-  | "s.nd.from_samples" => some do return encPy encND (ND.fromSamples (← getL j "data"))
+  | "s.nd.init" => some do return encPyD I encND (ND.mk' (← getV j "mu").v (← getV j "sigma").v)
+  | "s.nd.from_samples" => some do return encPyD I encND (ND.fromSamples (← getL j "data"))
   | "s.nd.samples" => some do
-    return encPy (encL encF) (ND.samples (← getLibm j) (← getND j "X") (← getFL j "us"))
-  | "s.nd.pdf" => some do return encPy encV (ND.pdf (← getLibm j) (← getND j "X") (← getV j "x").v)
-  | "s.nd.cdf" => some do return encPy encV (ND.cdf (← getLibm j) (← getND j "X") (← getV j "x").v)
-  | "s.nd.inv_cdf" => some do return encPy encF (ND.invCdf (← getLibm j) (← getND j "X") (← getV j "x").v)
+    return encPyD I (encL encF) (ND.samples (← getLibm j) (← getND j "X") (← getFL j "us"))
+  | "s.nd.pdf" => some do return encPyD I encV (ND.pdf (← getLibm j) (← getND j "X") (← getV j "x").v)
+  | "s.nd.cdf" => some do return encPyD I encV (ND.cdf (← getLibm j) (← getND j "X") (← getV j "x").v)
+  | "s.nd.inv_cdf" => some do return encPyD I encF (ND.invCdf (← getLibm j) (← getND j "X") (← getV j "x").v)
   | "s.nd.quantiles" => some do
-    return encPy (encL encF) (ND.quantiles (← getLibm j) (← getND j "X") (← getInt j "n"))
+    return encPyD I (encL encF) (ND.quantiles (← getLibm j) (← getND j "X") (← getInt j "n"))
   | "s.nd.overlap" => some do
-    return encPy encF (ND.overlap (← getLibm j) (← getND j "X") (← getND j "Y"))
-  | "s.nd.zscore" => some do return encPy encV (ND.zscore (← getND j "X") (← getV j "x").v)
+    return encPyD I encF (ND.overlap (← getLibm j) (← getND j "X") (← getND j "Y"))
+  | "s.nd.zscore" => some do return encPyD I encV (ND.zscore (← getND j "X") (← getV j "x").v)
   | "s.nd.props" => some do
     let X ← getND j "X"
     return Json.arr #[encF X.meanP, encF X.medianP, encF X.modeP, encF X.stdevP, encF X.variance]
-  | "s.nd.add" => some do return encPy encND (ND.add (← getND j "X") (← getND j "Y"))
-  | "s.nd.sub" => some do return encPy encND (ND.sub (← getND j "X") (← getND j "Y"))
-  | "s.nd.addc" => some do return encPy encND (ND.addConst (← getND j "X") (← getV j "x").v)
-  | "s.nd.subc" => some do return encPy encND (ND.subConst (← getND j "X") (← getV j "x").v)
-  | "s.nd.mulc" => some do return encPy encND (ND.mulConst (← getND j "X") (← getV j "x").v)
-  | "s.nd.divc" => some do return encPy encND (ND.divConst (← getND j "X") (← getV j "x").v)
-  | "s.nd.rsubc" => some do return encPy encND (ND.rsubConst (← getND j "X") (← getV j "x").v)
-  | "s.nd.pos" => some do return encPy encND (ND.pos (← getND j "X"))
-  | "s.nd.neg" => some do return encPy encND (ND.neg (← getND j "X"))
+  | "s.nd.add" => some do return encPyD I encND (ND.add (← getND j "X") (← getND j "Y"))
+  | "s.nd.sub" => some do return encPyD I encND (ND.sub (← getND j "X") (← getND j "Y"))
+  | "s.nd.addc" => some do return encPyD I encND (ND.addConst (← getND j "X") (← getV j "x").v)
+  | "s.nd.subc" => some do return encPyD I encND (ND.subConst (← getND j "X") (← getV j "x").v)
+  | "s.nd.mulc" => some do return encPyD I encND (ND.mulConst (← getND j "X") (← getV j "x").v)
+  | "s.nd.divc" => some do return encPyD I encND (ND.divConst (← getND j "X") (← getV j "x").v)
+  | "s.nd.rsubc" => some do return encPyD I encND (ND.rsubConst (← getND j "X") (← getV j "x").v)
+  | "s.nd.pos" => some do return encPyD I encND (ND.pos (← getND j "X"))
+  | "s.nd.neg" => some do return encPyD I encND (ND.neg (← getND j "X"))
   | "s.nd.eq" => some do return toJson (ND.beq (← getND j "X") (← getND j "Y"))
   | "s.nd.hash" => some do return toJson (ND.hash (← getND j "X") 0 0)
   | "s.nd.repr" => some do
