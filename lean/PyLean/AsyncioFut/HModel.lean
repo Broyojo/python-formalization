@@ -1,4 +1,6 @@
 import PyLean.Core
+import PyLean.MathInt.FltLog
+import PyLean.UnicodeObj.Repr
 
 /-!
 # The rest of `Lib/asyncio/futures.py` (CPython 3.15.2): Future accessors and the module helpers
@@ -64,6 +66,8 @@ inductive ECls where
   /-- A user subclass of `concurrent.futures.CancelledError` (`class CancelledErrorSub(...)`). -/
   | cfCancelledSub
   | stopIteration
+  /-- `OverflowError` (`int()` of an infinite float). -/
+  | overflow
   | user (n : Nat)
   | modelFuel
   deriving Repr, DecidableEq, Inhabited
@@ -82,6 +86,7 @@ def ECls.name : ECls → String
   | .cfInvalidState => "InvalidStateError"
   | .cfCancelledSub => "CancelledErrorSub"
   | .stopIteration => "StopIteration"
+  | .overflow => "OverflowError"
   | .user n => s!"U{n}"
   | .modelFuel => "<model fuel exhausted>"
 
@@ -342,6 +347,10 @@ structure CW where
   aRepr : RCfg := {}
   /-- `sys.get_int_max_str_digits()` (`0` is unlimited). -/
   maxStrDigits : Nat := 4300
+  /-- The C library's `log10` (with the `errno` it leaves), which `math.log10` calls
+  (`Modules/mathmodule.c:687-698`, `m_log10`). The platform is part of the world: every theorem
+  quantifies over it, and the difftest uses the pod's (glibc's). The default is arbitrary. -/
+  clog10 : PyLean.MathInt.CFun1 := fun x => (x, .zero)
 
 instance : Inhabited CW := ⟨{}⟩
 
@@ -382,6 +391,16 @@ def newExc (r : ExcR) : M V := fun w =>
 def raiseNew {α} (c : ECls) (msg : String) : M α := do raise (← newExc { cls := c, args := [.str msg] })
 /-- `raise C()` (no arguments). -/
 def raiseNew0 {α} (c : ECls) : M α := do raise (← newExc { cls := c })
+
+/-- A `Py` result of a C helper as a world outcome: its `ValueError`/`OverflowError` is raised as a
+new exception object (the only errors `math.log10` of a positive `int` and `int()` of a float
+raise; anything else is unreachable here and exhausts the model's fuel). -/
+def pyR {α} (r : Py α) : M α :=
+  match r with
+  | .ok a => pure a
+  | .error (.valueError m) => raiseNew .valueE m
+  | .error (.overflowError m) => raiseNew .overflow m
+  | .error _ => raiseNew0 .modelFuel
 
 def fuel {α} : M α := raiseNew0 .modelFuel
 
@@ -462,8 +481,6 @@ structure Ops where
   sorted : V → M (List V)
   /-- `o[k]`. -/
   getItem : V → V → M V
-  /-- `int(math.log10(n))` for `n > 0` (binary64 rounding, not modelled). -/
-  log10 : Nat → Int
   /-- `format_helpers._format_callback_source(o, ())` (`base_futures.py:30-31`). -/
   fmtCb : V → M String
   /-- `events.get_event_loop()`. -/
@@ -757,12 +774,31 @@ def rIter (f : V → M String) (xs : List V) (level : Int) (left right : String)
       let right := if n = 1 ∧ trail ≠ "" ∧ c.indent = .none then trail ++ right else right
       pure (left ++ s ++ right)
 
+/-- The text of `Repr.repr_int` for an `int` whose `repr` refused the digit count
+(`Lib/reprlib.py:194-198`): `k = 1 + int(math.log10(abs(x)))`, then
+`L = sys.get_int_max_str_digits()`, then `<int instance with roughly {k} digits (limit at {L}) at
+0x...>` (`0x?` stands for `id(x)`). `math.log10` of an `int` is `loghelper` → `loghelper_int`
+(`Modules/mathmodule.c:1582-1612, 1614-1619, 1700-1705`; `MathInt.math_log10`) over the world's C
+`log10` (`CW.clog10`): `log10(float(n))` when `n` converts to a float, else
+`fma(log10(2.0), e, log10(x))` with `(x, e) = _PyLong_Frexp(n)`, all in binary64, so `k` is an
+estimate (`reprlib.py:195-196`: "may be overestimated or underestimated"). `int()` of the float
+is `PyLong_FromDouble` (`Objects/abstract.c:1533-1538` → `float___trunc___impl`,
+`Objects/floatobject.c:862-866, 1790` → `Objects/longobject.c:469-498`): truncation, and
+`OverflowError`/`ValueError` for an infinity/NaN. -/
+def reprIntBig (k : Int) : M String := do
+  let w ← getW
+  let lg ← pyR (PyLean.MathInt.math_log10 w.clog10 (.int (k.natAbs : Int)))
+  let t ← pyR (PyLean.Binary64.PyLong_FromDouble lg)
+  let kk := 1 + t
+  let md := (← getW).maxStrDigits
+  pure s!"<int instance with roughly {kk} digits (limit at {md}) at 0x?>"
+
 /-- `Repr.repr_int` (`Lib/reprlib.py:183-204`): `builtins.repr(x)`; a `ValueError` whose text
 names `sys.set_int_max_str_digits()` (the int/str digit limit) gives
 `<int instance with roughly k digits (limit at L) at 0x...>` with
 `k = 1 + int(math.log10(abs(x)))` and `L = sys.get_int_max_str_digits()` (`0x?` stands for
 `id(x)`), another `ValueError` fails the `assert`, any other exception propagates; otherwise the
-`maxlong` cut. -/
+`maxlong` cut. The text is `reprIntBig`. -/
 def reprIntR (k : Int) : M String := do
   match ← capture (P.repr (.int k)) with
   | .error e =>
@@ -771,12 +807,7 @@ def reprIntR (k : Int) : M String := do
       | .exc j => decide ((w.ex j).cls = .valueE)
       | _ => false
     if isVE then
-      if infixB "sys.set_int_max_str_digits()".toList (excStr w e).toList then
-        if k = 0 then raiseNew .valueE "expected a positive input, got 0"
-        else do
-          let kk := 1 + P.log10 k.natAbs
-          let md := (← getW).maxStrDigits
-          pure s!"<int instance with roughly {kk} digits (limit at {md}) at 0x?>"
+      if infixB "sys.set_int_max_str_digits()".toList (excStr w e).toList then reprIntBig k
       else raiseNew0 .assertion
     else raise e
   | .ok s => do

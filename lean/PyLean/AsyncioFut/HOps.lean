@@ -13,8 +13,13 @@ callback that completes a future that runs a callback ...); `PyExc`-style fuel e
 
 namespace PyLean.AsyncioFut.H
 
-/-- `repr(s)` for a string of ASCII letters (the difftest's strings). -/
-def reprStr (s : String) : String := "'" ++ s ++ "'"
+/-- `repr(s)` for a `str`: `unicode_repr` (`Objects/unicodeobject.c:12707-12795` with
+`Objects/stringlib/repr.h:8-95`), modelled in `UnicodeObj.Repr`: the text is quoted with `"` when
+it contains `'` and no `"`, else with `'`; the chosen quote, `\\`, tab, newline, carriage return,
+other C0 controls and DEL are escaped, and a non-printable non-ASCII character (Unicode database)
+becomes `\xhh`, `\uhhhh` or `\Uhhhhhhhh`. A Lean `String` holds no lone surrogate (scope). -/
+def reprStr (s : String) : String :=
+  String.ofList ((PyLean.UnicodeObj.unicodeRepr (PyLean.UnicodeObj.lit s)).map Char.ofNat)
 
 /-- The digit limit of `int.__repr__` (`Objects/longobject.c:2119-2135, 2137-2145, 2207-2217`,
 `long_to_decimal_string_internal`): with `L = sys.get_int_max_str_digits()` and `size_a` the
@@ -37,7 +42,9 @@ def intLimitPre (maxd : Nat) : String :=
 def intLimitMsg (maxd : Nat) : String :=
   intLimitPre maxd ++ "sys.set_int_max_str_digits()" ++ " to increase the limit"
 
-/-- `repr()` of an argument inside an exception's repr. -/
+/-- `repr()` of the objects whose `repr` runs no further `repr` and cannot fail: `None`, `bool`,
+an `int` (when it is within the digit limit, see `repr0`), `str`, the difftest's `CB(k)` and
+`HLoop` (their `__repr__`). Other objects are not rendered by this function (`~`). -/
 def brepr1 : V → String
   | .none => "None"
   | .bool b => if b then "True" else "False"
@@ -47,9 +54,15 @@ def brepr1 : V → String
   | .loop _ => "<HLoop>"
   | _ => "~"
 
-/-- `repr()` of the objects other than asyncio futures. -/
+/-- `repr()` of the objects other than asyncio futures, for an exception whose arguments are all
+rendered by `brepr1` (`BaseException_repr`, see `repr0`). -/
 def brepr (w : CW) : V → String
-  | .exc i => s!"{(w.ex i).cls.name}({", ".intercalate ((w.ex i).args.map brepr1)})"
+  | .exc i =>
+    let r := w.ex i
+    match r.args with
+    | [a] => r.cls.name ++ "(" ++ brepr1 a ++ ")"
+    | [] => r.cls.name ++ "()"
+    | args => r.cls.name ++ "(" ++ ", ".intercalate (args.map brepr1) ++ ")"
   | v => brepr1 v
 
 /-- `_format_callback_source(cb, ())` (`format_helpers.py:22-27, 51-68`): a function's
@@ -191,8 +204,23 @@ def callF0 (f : V) (args : List V) : M V := do
     let w ← getW
     raiseNew .typeE s!"'{typeName w f}' object is not callable"
 
+/-- `repr` of each element in order (`tuple_repr`'s loop, `Objects/tupleobject.c:321-335`); the
+first exception propagates. -/
+def reprList : List V → M (List String)
+  | [] => pure []
+  | a :: as => do
+    let r ← P.repr a
+    let rs ← reprList as
+    pure (r :: rs)
+
 /-- `repr(o)`: a future's `__repr__`; an `int` beyond the digit limit raises `ValueError`
-(`intReprRaises`). -/
+(`intReprRaises`); an exception object is `BaseException_repr` (`Objects/exceptions.c:185-202`):
+`_PyType_Name` (the class `__name__`), then for exactly one argument `%s(%R)` of it, else `%s%R` of
+the `args` tuple (`tuple_repr`, `Objects/tupleobject.c:286-353`: `()` when empty, else `(`, the
+`repr`s joined by `, `, `)`), each `repr` in order through `Ops.repr` (it may raise, and recurse).
+Scope: `tuple_repr`'s `Py_ReprEnter` cycle text `(...)` is not modelled; it needs an exception
+whose `args` contain itself, which no operation of this world builds (the model exhausts its
+fuel instead). -/
 def repr0 (v : V) : M String := do
   match v with
   | .afut i => afRepr P i
@@ -200,6 +228,15 @@ def repr0 (v : V) : M String := do
     let w ← getW
     if intReprRaises w.maxStrDigits k then raiseNew .valueE (intLimitMsg w.maxStrDigits)
     else pure (toString k)
+  | .exc j => do
+    let r := (← getW).ex j
+    let name := r.cls.name
+    match r.args with
+    | [a] => do pure (name ++ "(" ++ (← P.repr a) ++ ")")
+    | [] => pure (name ++ "()")
+    | args => do
+      let rs ← reprList P args
+      pure (name ++ "(" ++ ", ".intercalate rs ++ ")")
   | v => pure (brepr (← getW) v)
 
 end
@@ -248,10 +285,6 @@ def getItem0 (o k : V) : M V := do
     else raiseNew .indexE "tuple index out of range"
   | _, _ => raiseNew .typeE s!"'{typeName w o}' object is not subscriptable"
 
-/-- `int(math.log10(n))` for `ops0`: the exact `⌊log₁₀ n⌋`. CPython's binary64 `math.log10`
-can round up to the next integer just below a power of ten; the difftest avoids those. -/
-def log10i (n : Nat) : Int := ((toString n).length : Int) - 1
-
 def opsFuel : Ops where
   meth _ _ _ := fuel
   getA := getA0
@@ -263,7 +296,6 @@ def opsFuel : Ops where
   repr _ := fuel
   sorted := sorted0
   getItem := getItem0
-  log10 := log10i
   fmtCb := fmtCb0
   getEventLoop := gel0
 
@@ -281,7 +313,6 @@ def ops0 : Nat → Ops
       repr := repr0 (ops0 n)
       sorted := sorted0
       getItem := getItem0
-      log10 := log10i
       fmtCb := fmtCb0
       getEventLoop := gel0 }
 

@@ -31,7 +31,8 @@ def tbText (fr : List (String × Int)) : List String :=
   | none => []
   | some f => [s!"created at {f.1}:{f.2}"]
 
-/-- `reprlib.Repr.repr_str` with `builtins.repr` of an alphanumeric string. -/
+/-- `reprlib.Repr.repr_str` (`Lib/reprlib.py:174-181`) with `builtins.repr` of a `str`
+(`reprStr`, CPython's `unicode_repr`). -/
 def strS (c : RCfg) (x : String) : String :=
   let l := x.toList
   let s := reprStr (String.ofList (sliceTo l c.maxstring))
@@ -42,40 +43,50 @@ def strS (c : RCfg) (x : String) : String :=
     String.ofList (sliceTo t i) ++ c.fillvalue ++ String.ofList (sliceFrom t (t.length - j))
   else s
 
-/-- The objects whose `repr` `ops0` renders exactly: `None`, `bool`, `int`, alphanumeric `str`,
-the callables `CB(k)`, loops and exception objects. -/
-def PlainV : V → Prop
-  | .none | .bool _ | .int _ | .ucb _ | .loop _ | .exc _ => True
-  | .str s => ∀ c ∈ s.toList, c.isAlphanum
+/-- The callables of this world that `fmtCbS` renders as `_format_callback_source` does
+(`format_helpers.py:22-27, 51-68`): `CB(k)` (no `__qualname__` on the instance, so `repr`), and
+`_chain_future`'s three nested functions (`__qualname__`, then ` at {co_filename}:{co_firstlineno}`,
+where `futures.py` stands for `futures.__file__`). A bound method, a future or another object as a
+callback is outside clause 5 (its `__qualname__`/`repr` is not what `fmtCbS` renders). -/
+def CbFn : V → Prop
+  | .ucb _ | .checkCancel .. | .callSetState .. | .setStateFn => True
   | _ => False
 
-/-- `reprlib.repr(v)` for a plain object: `repr_int` (the `<int instance with roughly k digits
-(limit at L) at 0x...>` text when `int.__repr__` refuses the digit count, else the `maxlong`
-cut), `repr_str`, else `repr_instance` (the `maxother` cut). -/
-def rlS (w : CW) : V → String
+/-- An argument of an exception whose `repr` `brepr1` renders exactly: `None`, `bool`, any `str`
+(`reprStr`, CPython's `unicode_repr`), an `int` within the digit limit, the difftest's `CB(k)` and
+`HLoop`. -/
+def ArgPlain (w : CW) : V → Prop
+  | .none | .bool _ | .str _ | .ucb _ | .loop _ => True
+  | .int k => intReprRaises w.maxStrDigits k = false
+  | _ => False
+
+/-- The results whose `reprlib.repr` clause 5 states: `None`, `bool`, any `int`, any `str`,
+`CB(k)`, loops, and exception objects whose arguments are `ArgPlain`. -/
+def PlainV (w : CW) : V → Prop
+  | .none | .bool _ | .int _ | .str _ | .ucb _ | .loop _ => True
+  | .exc j => ∀ a ∈ (w.ex j).args, ArgPlain w a
+  | _ => False
+
+/-- `reprlib.repr(v)` for a `PlainV` object, with the world after it: for an `int` whose
+`int.__repr__` refuses the digit count, that `ValueError` is left behind and the text is
+`reprIntBig` (`k = 1 + int(math.log10(abs(x)))` in binary64 over the world's C `log10`, which may
+itself raise); else the `maxlong` cut; `repr_str`; else `repr_instance` (the `maxother` cut). -/
+def rlOut (w : CW) : V → CW × Except V String
   | .int k =>
     if intReprRaises w.maxStrDigits k then
-      s!"<int instance with roughly {1 + log10i k.natAbs} digits (limit at {w.maxStrDigits}) at 0x?>"
-    else rcut w.aRepr.maxlong w.aRepr.fillvalue (toString k)
-  | .str s => strS w.aRepr s
-  | v => rcut w.aRepr.maxother w.aRepr.fillvalue (brepr w v)
+      reprIntBig k (w.withExc { cls := .valueE, args := [.str (intLimitMsg w.maxStrDigits)] })
+    else (w, .ok (rcut w.aRepr.maxlong w.aRepr.fillvalue (toString k)))
+  | .str s => (w, .ok (strS w.aRepr s))
+  | v => (w, .ok (rcut w.aRepr.maxother w.aRepr.fillvalue (brepr w v)))
 
-/-- The world after `reprlib.repr(v)`: the refused `int.__repr__` leaves its `ValueError`. -/
-def rlW (w : CW) : V → CW
-  | .int k => if intReprRaises w.maxStrDigits k then
-      w.withExc { cls := .valueE, args := [.str (intLimitMsg w.maxStrDigits)] } else w
-  | _ => w
-
-/-- The `info` items before the callbacks (`base_futures.py:47-55`). -/
-def stateInfo (w : CW) (x : AF) : List String :=
-  [x.st.lower] ++
-    (if x.st = .finished then
-      (if x.exc ≠ .none then ["exception=" ++ brepr w x.exc] else ["result=" ++ rlS w x.result])
-    else [])
-
-/-- The world after the `info` items before the callbacks. -/
-def stateW (w : CW) (x : AF) : CW :=
-  if x.st = .finished ∧ x.exc = .none then rlW w x.result else w
+/-- The `info` items before the callbacks (`base_futures.py:47-55`) and the world after them. -/
+def stateOut (w : CW) (x : AF) : CW × Except V (List String) :=
+  if x.st = .finished then
+    if x.exc ≠ .none then (w, .ok [x.st.lower, "exception=" ++ brepr w x.exc])
+    else match rlOut w x.result with
+      | (w1, .ok r) => (w1, .ok [x.st.lower, "result=" ++ r])
+      | (w1, .error e) => (w1, .error e)
+  else (w, .ok [x.st.lower])
 
 /-- **`Future.__repr__`** (`futures.py:95-96`), which is `base_futures._future_repr`
 (`base_futures.py:64-67`) under `reprlib.recursive_repr()` (`Lib/reprlib.py:15-24`), with
@@ -97,18 +108,33 @@ def stateW (w : CW) (x : AF) : CW :=
    was formatted; three or more as `'{}, <{} more>, {}'` of the first, `size - 2` and the
    last, read after the first was formatted (an `IndexError` if the list was emptied).
 
-*CPython's classes (`ops0`)*, for a future not being repr'd, whose `_callbacks` is any list
-`cb`, in any state, with any source traceback, whose exception (if finished with one) is an
-exception object (what `set_exception` stores) and whose result (if finished without one) is a plain object (`PlainV`):
-5. the repr is `<{name} {state}[ exception=E | result=R][ cb=[...]][ created at F:L]>` with
-   `R = reprlib.repr(result)` under the current `reprlib.aRepr` limits (`rlS`: for an `int`
-   beyond `sys.get_int_max_str_digits()` the `<int instance with roughly k digits (limit at L)
-   at 0x...>` text, its `ValueError` left behind; else the `maxlong`/`maxstring`/`maxother`
-   cuts), the callbacks by `cbText` (all sizes, `<n more>` from three on), and the world
-   otherwise unchanged;
-6. a finished future whose result is itself: `result=...` (the recursion guard, then the
+*CPython's classes (`ops0`)*, for any C `log10` (`CW.clog10`, part of the world), a future not
+being repr'd whose `_callbacks` is any list `cb` of the world's callables (`CbFn`), in any
+state, with any source traceback, whose exception (if finished with one) is an exception object
+(what `set_exception` stores) with `ArgPlain` arguments, and whose result (if finished without
+one) is `PlainV`:
+5. the outcome of `stateOut` (`exception=` + `BaseException_repr`: `Name()`, `Name(repr(a))`,
+   `Name(repr(a), repr(b), ...)` with `str` arguments quoted by `unicode_repr`; or `result=` +
+   `reprlib.repr(result)`, where an `int` beyond `sys.get_int_max_str_digits()` gives
+   `<int instance with roughly k digits (limit at L) at 0x...>` with `k` CPython's binary64
+   estimate `1 + int(math.log10(abs(x)))` and its `ValueError` left behind, else the
+   `maxlong`/`maxstring`/`maxother` cuts), then the callbacks by `cbText` (all sizes, `<n more>`
+   from three on) and `created at`: `<{name} {info}>`; an exception of `math.log10`/`int()`
+   (a C `log10` returning an infinity or a NaN) propagates;
+6. the estimate is not the digit count: for every C `log10`, `10**5000 - 1` (5000 digits) and
+   `10**5000` (5001 digits) get the same `reprlib.repr` (`_PyLong_Frexp` rounds both to the
+   same `(x, e)`);
+7. with glibc's values at the two points `loghelper_int` evaluates (`log10(x) =
+   -0x1.bb4d42d25bf5ep-4`, `log10(2.0) = 0x1.34413509f79ffp-2`, both the correctly rounded
+   values, 0.41 and 0.05 ulp from the exact ones), `10**5000 - 1` is `roughly 5001 digits`;
+8. `str`'s quote: `repr("it's")` is double-quoted, `repr('a\'b"c')` keeps single quotes and
+   escapes `'`, a text with neither is single-quoted; so `ValueError("it's")` renders as
+   `ValueError("it's")`;
+9. an exception whose single argument is an `int` beyond the digit limit: `repr(future)` raises
+   that `ValueError` (from `BaseException_repr`), and the mark is removed;
+10. a finished future whose result is itself: `result=...` (the recursion guard, then the
    `maxother` cut of `repr_instance`);
-7. `_callbacks` missing (`__init__` never ran) on a pending future: `AttributeError`, and the
+11. `_callbacks` missing (`__init__` never ran) on a pending future: `AttributeError`, and the
    mark is removed. -/
 def ReprSpec : Prop :=
   (∀ (P : Ops) (w : CW) (i : Nat), i ∈ w.reprOn → afRepr P i w = (w, .ok "...")) ∧
@@ -148,13 +174,33 @@ def ReprSpec : Prop :=
         | some b => bindR (P.fmtCb b.1 w1) fun t w2 =>
           (w2, .ok s!"cb=[{s}, <{cb.length - 2} more>, {t}]")) ∧
   (∀ (n : Nat) (w : CW) (i : Nat) (cb : List (V × V)), i ∉ w.reprOn →
-    (w.af i).cbs = some cb →
-    ((w.af i).st = .finished → (w.af i).exc ≠ .none → ∃ j, (w.af i).exc = .exc j) →
-    ((w.af i).st = .finished → (w.af i).exc = .none → PlainV (w.af i).result) →
+    (w.af i).cbs = some cb → (∀ c ∈ cb, CbFn c.1) →
+    ((w.af i).st = .finished → (w.af i).exc ≠ .none →
+      ∃ j, (w.af i).exc = .exc j ∧ ∀ a ∈ (w.ex j).args, ArgPlain w a) →
+    ((w.af i).st = .finished → (w.af i).exc = .none → PlainV w (w.af i).result) →
     afRepr (ops0 (n + 2)) i w =
-      (stateW w (w.af i),
-       .ok s!"<{(w.af i).name} {" ".intercalate (stateInfo w (w.af i) ++
-          (if cb.isEmpty then [] else [cbText (stateW w (w.af i)) cb]) ++ tbText (w.af i).srcTb)}>")) ∧
+      match stateOut w (w.af i) with
+      | (w1, .ok info) => (w1, .ok s!"<{(w.af i).name} {" ".intercalate (info ++
+          (if cb.isEmpty then [] else [cbText w1 cb]) ++ tbText (w.af i).srcTb)}>")
+      | (w1, .error e) => (w1, .error e)) ∧
+  (∀ w : CW, w.maxStrDigits = 4300 →
+    rlOut w (.int (10 ^ 5000 - 1)) = rlOut w (.int (10 ^ 5000))) ∧
+  (∀ w : CW, w.maxStrDigits = 4300 →
+    (w.clog10 (PyLean.Binary64.F64.ofBits 0x3FE8F1040081B288)).1 =
+      PyLean.Binary64.F64.ofBits 0xBFBBB4D42D25BF5E →
+    (w.clog10 (PyLean.Binary64.F64.ofBits 0x4000000000000000)).1 =
+      PyLean.Binary64.F64.ofBits 0x3FD34413509F79FF →
+    rlOut w (.int (10 ^ 5000 - 1)) =
+      (w.withExc { cls := .valueE, args := [.str (intLimitMsg 4300)] },
+       .ok "<int instance with roughly 5001 digits (limit at 4300) at 0x?>")) ∧
+  (reprStr "it's" = "\"it's\"" ∧ reprStr "a'b\"c" = "'a\\'b\"c'" ∧ reprStr "ab" = "'ab'" ∧
+    ∀ (w : CW) (j : Nat), (w.ex j).cls = .valueE → (w.ex j).args = [.str "it's"] →
+      brepr w (.exc j) = "ValueError(\"it's\")") ∧
+  (∀ (n : Nat) (w : CW) (i j : Nat) (k : Int), i ∉ w.reprOn → (w.af i).st = .finished →
+    (w.af i).exc = .exc j → (w.ex j).args = [.int k] → intReprRaises w.maxStrDigits k = true →
+    afRepr (ops0 (n + 2)) i w =
+      (w.withExc { cls := .valueE, args := [.str (intLimitMsg w.maxStrDigits)] },
+       .error (.exc w.nex))) ∧
   (∀ (n : Nat) (w : CW) (i : Nat), i ∉ w.reprOn → (w.af i).cbs = some [] → (w.af i).srcTb = [] →
     (w.af i).st = .finished → (w.af i).exc = .none → (w.af i).result = .afut i →
       afRepr (ops0 (n + 2)) i w =
@@ -166,8 +212,6 @@ def ReprSpec : Prop :=
        .error (.exc w.nex)))
 
 /-! ## Proofs -/
-
-@[simp] theorem ops0_log10 (n : Nat) : (ops0 n).log10 = log10i := by cases n <;> rfl
 
 theorem ite_app {α β : Type} {c : Prop} [Decidable c] (f g : α → β) (x : α) :
     (if c then f else g) x = if c then f x else g x := by split <;> rfl
@@ -222,10 +266,6 @@ theorem infix_limitMsg (m : Nat) :
   rw [String.toList_append, String.toList_append, List.append_assoc]
   exact infixB_append _ _ _
 
-theorem intReprRaises_zero (m : Nat) : intReprRaises m 0 = false := by
-  have h : (Nat.repr 0).length = 1 := by decide
-  simp [intReprRaises, h]
-
 theorem run_dite {α : Type} {c : Prop} [Decidable c] (a : c → M α) (b : ¬c → M α) (w : CW) :
     (if h : c then a h else b h) w = if h : c then a h w else b h w := by split <;> rfl
 
@@ -233,54 +273,131 @@ theorem rcfg_run (w : CW) : rcfg w = (w, .ok w.aRepr) := rfl
 
 theorem rlRepr_eq (P : Ops) (x : V) (w : CW) : rlRepr P x w = rl1 P x w.aRepr.maxlevel w := rfl
 
-theorem reprIntR_err (P : Ops) (k : Int) (w w1 : CW) (j : Nat) (hk : k ≠ 0)
-    (h : P.repr (.int k) w = (w1, .error (.exc j))) (hv : (w1.ex j).cls = .valueE)
-    (hm : infixB "sys.set_int_max_str_digits()".toList (excStr w1 (.exc j)).toList = true) :
-    reprIntR P k w =
-      (w1, .ok s!"<int instance with roughly {1 + P.log10 k.natAbs} digits (limit at {w1.maxStrDigits}) at 0x?>") := by
-  simp only [reprIntR, capture, M.bind_run, h, getW_run]
-  rw [run_ite, if_pos (by simp [hv]), run_ite, if_pos hm, run_ite, if_neg hk]
-  rfl
+theorem cw_ro_eta (w : CW) (l : List Nat) (h : w.reprOn = l) : { w with reprOn := l } = w := by
+  cases w; cases h; rfl
 
-theorem rlRepr_plain (n : Nat) (w : CW) (v : V) (hv : PlainV v) :
-    rlRepr (ops0 (n + 1)) v w = (rlW w v, .ok (rlS w v)) := by
+/-! ### `repr` of exceptions -/
+
+theorem repr_argPlain (P : Ops) (w : CW) (a : V) (h : ArgPlain w a) :
+    repr0 P a w = (w, .ok (brepr1 a)) := by
+  cases a <;> simp_all [ArgPlain, repr0, brepr, brepr1, M.bind_run, getW_run, M.pure_run]
+
+theorem reprList_plain (m : Nat) (w : CW) (args : List V) (h : ∀ a ∈ args, ArgPlain w a) :
+    reprList (ops0 (m + 1)) args w = (w, .ok (args.map brepr1)) := by
+  induction args with
+  | nil => rfl
+  | cons a as ih =>
+    simp only [reprList, M.bind_run, ops0_repr, repr_argPlain _ w a (h a (by simp)),
+      ih (fun b hb => h b (by simp [hb])), M.pure_run, List.map_cons]
+
+theorem repr_excPlain (m : Nat) (w : CW) (j : Nat) (h : ∀ a ∈ (w.ex j).args, ArgPlain w a) :
+    repr0 (ops0 (m + 1)) (.exc j) w = (w, .ok (brepr w (.exc j))) := by
+  simp only [repr0, M.bind_run, getW_run]
+  rcases hargs : (w.ex j).args with _ | ⟨a, _ | ⟨b, rest⟩⟩
+  · simp [brepr, hargs]
+  · have ha := repr_argPlain (ops0 m) w a (h a (by simp [hargs]))
+    simp [brepr, hargs, ha]
+  · rw [hargs] at h
+    have hl := reprList_plain m w (a :: b :: rest) h
+    simp [brepr, hargs, hl]
+
+/-! ### `pyR` and `reprIntBig` change only the exception table -/
+
+theorem bind_pyR_err {α β : Type} (e : PyExc) (k : α → M β) (w : CW) :
+    (pyR (.error e) >>= k) w = pyR (.error e) w := by cases e <;> rfl
+
+theorem reprIntBig_frame (k : Int) (w : CW) (l : List Nat) :
+    reprIntBig k { w with reprOn := l } =
+      ({ (reprIntBig k w).1 with reprOn := l }, (reprIntBig k w).2) ∧
+    (reprIntBig k w).1.af = w.af ∧ (reprIntBig k w).1.reprOn = w.reprOn := by
+  simp only [reprIntBig, M.bind_run, getW_run]
+  rcases h1 : PyLean.MathInt.math_log10 w.clog10 (.int (k.natAbs : Int)) with e | lg
+  · cases e <;> refine ⟨?_, ?_, ?_⟩ <;> first | rfl | trivial
+  · simp only [pyR, M.pure_run]
+    rcases h2 : PyLean.Binary64.PyLong_FromDouble lg with e | t
+    · cases e <;> refine ⟨?_, ?_, ?_⟩ <;> first | rfl | trivial
+    · simp only [M.pure_run]
+      refine ⟨?_, ?_, ?_⟩ <;> first | rfl | trivial
+
+theorem rlOut_frame (w : CW) (v : V) (l : List Nat) :
+    rlOut { w with reprOn := l } v = ({ (rlOut w v).1 with reprOn := l }, (rlOut w v).2) ∧
+    (rlOut w v).1.af = w.af ∧ (rlOut w v).1.reprOn = w.reprOn := by
   cases v with
   | int k =>
     by_cases hr : intReprRaises w.maxStrDigits k = true
-    · have hk : k ≠ 0 := by rintro rfl; simp [intReprRaises_zero] at hr
-      have h0 : (ops0 (n + 1)).repr (.int k) w =
+    · have := reprIntBig_frame k (w.withExc { cls := .valueE, args := [.str (intLimitMsg w.maxStrDigits)] }) l
+      simp only [rlOut, hr, ↓reduceIte]
+      exact ⟨this.1, this.2.1, this.2.2⟩
+    · simp only [rlOut, hr]
+      refine ⟨?_, ?_, ?_⟩ <;> first | rfl | trivial
+  | _ => refine ⟨?_, ?_, ?_⟩ <;> first | rfl | trivial
+
+theorem brepr_ro (w : CW) (l : List Nat) (v : V) : brepr { w with reprOn := l } v = brepr w v := by
+  cases v <;> rfl
+
+theorem stateOut_frame (w : CW) (x : AF) (l : List Nat) :
+    stateOut { w with reprOn := l } x = ({ (stateOut w x).1 with reprOn := l }, (stateOut w x).2) ∧
+    (stateOut w x).1.af = w.af ∧ (stateOut w x).1.reprOn = w.reprOn := by
+  by_cases hs : x.st = .finished
+  · by_cases he : x.exc = .none
+    · obtain ⟨h1, h2, h3⟩ := rlOut_frame w x.result l
+      simp only [stateOut, hs, he, ↓reduceIte, ne_eq, not_true_eq_false, h1]
+      rcases hr : rlOut w x.result with ⟨w1, e | r⟩ <;> rw [hr] at h2 h3 <;> exact ⟨rfl, h2, h3⟩
+    · simp only [stateOut, hs, he, ↓reduceIte, ne_eq, not_false_eq_true, brepr_ro]
+      refine ⟨?_, ?_, ?_⟩ <;> first | rfl | trivial
+  · simp only [stateOut, hs, ↓reduceIte]
+    refine ⟨?_, ?_, ?_⟩ <;> first | rfl | trivial
+
+/-! ### `reprlib.repr` of a plain object -/
+
+theorem reprIntR_err (P : Ops) (k : Int) (w w1 : CW) (j : Nat)
+    (h : P.repr (.int k) w = (w1, .error (.exc j))) (hv : (w1.ex j).cls = .valueE)
+    (hm : infixB "sys.set_int_max_str_digits()".toList (excStr w1 (.exc j)).toList = true) :
+    reprIntR P k w = reprIntBig k w1 := by
+  simp only [reprIntR, capture, M.bind_run, h, getW_run]
+  rw [run_ite, if_pos (by simp [hv]), run_ite, if_pos hm]
+
+theorem rlRepr_plain (n : Nat) (w : CW) (v : V) (hv : PlainV w v) :
+    rlRepr (ops0 (n + 2)) v w = rlOut w v := by
+  cases v with
+  | int k =>
+    by_cases hr : intReprRaises w.maxStrDigits k = true
+    · have h0 : (ops0 (n + 2)).repr (.int k) w =
           (w.withExc { cls := .valueE, args := [.str (intLimitMsg w.maxStrDigits)] }, .error (.exc w.nex)) := by
         simp [repr0, hr, bind, getW, raiseNew, newExc, raise, CW.withExc]
-      have h1 := reprIntR_err (ops0 (n + 1)) k w _ w.nex hk h0 (by simp [CW.withExc])
+      have h1 := reprIntR_err (ops0 (n + 2)) k w _ w.nex h0 (by simp [CW.withExc])
         (by simpa [CW.withExc, excStr] using infix_limitMsg w.maxStrDigits)
       rw [rlRepr_eq, rl1.eq_def]
       simp only [M.bind_run, getW_run, typeName, typeModule, disp_int, disp_int']
       rw [h1]
-      simp [rlW, rlS, hr, CW.withExc, ops0_log10]
+      simp [rlOut, hr]
     · have hr' : intReprRaises w.maxStrDigits k = false := by simpa using hr
       rw [rlRepr_eq, rl1.eq_def]
-      simp [typeName, typeModule, disp_int', reprIntR, capture, repr0, hr', rcfg, rlW, rlS, bind, pure]
+      simp [typeName, typeModule, disp_int', reprIntR, capture, repr0, hr', rcfg, rlOut, bind, pure]
   | str s =>
     rw [rlRepr_eq, rl1.eq_def]
     simp only [M.bind_run, getW_run, typeName, typeModule, disp_str, disp_str']
     simp only [reprStrR, rcfg_run, M.bind_run, getW_run, M.pure_run, ops0_repr, repr0, brepr,
-      brepr1, run_ite, rlW, rlS, strS]
+      brepr1, run_ite, rlOut, strS]
     split <;> (try split) <;> first | rfl | omega
   | none =>
     rw [rlRepr_eq, rl1.eq_def]
-    simp [typeName, typeModule, disp_none', reprInstR, capture, repr0, rcfg, rlW, rlS, bind, pure]
+    simp [typeName, typeModule, disp_none', reprInstR, capture, repr0, rcfg, rlOut, bind, pure]
   | bool b =>
     rw [rlRepr_eq, rl1.eq_def]
-    simp [typeName, typeModule, disp_bool', reprInstR, capture, repr0, rcfg, rlW, rlS, bind, pure]
+    simp [typeName, typeModule, disp_bool', reprInstR, capture, repr0, rcfg, rlOut, bind, pure]
   | ucb k =>
     rw [rlRepr_eq, rl1.eq_def]
-    simp [typeName, typeModule, disp_main, disp_main', reprInstR, capture, repr0, rcfg, rlW, rlS, bind, pure]
+    simp [typeName, typeModule, disp_main, disp_main', reprInstR, capture, repr0, rcfg, rlOut, bind, pure]
   | loop l =>
     rw [rlRepr_eq, rl1.eq_def]
-    simp [typeName, typeModule, disp_main, disp_main', reprInstR, capture, repr0, rcfg, rlW, rlS, bind, pure]
+    simp [typeName, typeModule, disp_main, disp_main', reprInstR, capture, repr0, rcfg, rlOut, bind, pure]
   | exc j =>
+    have he := repr_excPlain n w j hv
     rw [rlRepr_eq, rl1.eq_def]
-    simp [disp_exc, reprInstR, capture, repr0, rcfg, rlW, rlS, bind, pure]
+    simp only [M.bind_run, getW_run]
+    rw [disp_exc]
+    simp [reprInstR, capture, ops0_repr, he, rcfg, rlOut, bind, pure]
   | _ => exact hv.elim
 
 theorem fmtCbs_ops0 (n : Nat) (w : CW) (i : Nat) (cb : List (V × V)) (h : (w.af i).cbs = some cb)
@@ -292,24 +409,12 @@ theorem fmtCbs_ops0 (n : Nat) (w : CW) (i : Nat) (cb : List (V × V)) (h : (w.af
     simp [formatCallbacks, fmtCb0_eq, cbText, getAF, h, bind, pure, List.getLast?_eq_getElem?,
       String.append_assoc]
 
-theorem stateInfo_ro (w : CW) (l : List Nat) (x : AF) :
-    stateInfo { w with reprOn := l } x = stateInfo w x := rfl
 theorem tbText_eq (fr : List (String × Int)) :
     tbText fr = match fr.getLast? with
       | none => []
       | some f => [s!"created at {f.1}:{f.2}"] := rfl
 theorem cbText_ro (w : CW) (l : List Nat) (cb : List (V × V)) :
     cbText { w with reprOn := l } cb = cbText w cb := rfl
-
-theorem rlW_ro (w : CW) (l : List Nat) (v : V) :
-    rlW { w with reprOn := l } v = { rlW w v with reprOn := l } := by
-  cases v <;> simp only [rlW] <;> split <;> rfl
-
-theorem rlW_af (w : CW) (v : V) : (rlW w v).af = w.af := by
-  cases v <;> simp only [rlW] <;> split <;> rfl
-
-theorem rlW_reprOn (w : CW) (v : V) : (rlW w v).reprOn = w.reprOn := by
-  cases v <;> simp only [rlW] <;> split <;> rfl
 
 theorem reprInfo_gen (P : Ops) (w : CW) (i : Nat) :
     reprInfo P i w =
@@ -390,59 +495,43 @@ theorem formatCallbacks_gen (P : Ops) (w : CW) (i : Nat) (cb : List (V × V)) :
         rcases h2 : P.fmtCb ((x :: l)[l.length]'(by simp)).1 w1 with ⟨w2, e | t⟩ <;>
           simp [formatCallbacks, M.bind_run, h1, bindR, getAF, hl, run_dite, run_ite, raisedNew, raiseNew, newExc, raise, CW.withExc, String.append_assoc, hlast, h2]
 
-theorem stateW_af (w : CW) (x : AF) : (stateW w x).af = w.af := by
-  unfold stateW; split
-  · exact rlW_af _ _
-  · rfl
-
-theorem stateW_ro (w : CW) (l : List Nat) (x : AF) :
-    stateW { w with reprOn := l } x = { stateW w x with reprOn := l } := by
-  unfold stateW; split
-  · exact rlW_ro _ _ _
-  · rfl
-
-theorem stateW_reprOn (w : CW) (x : AF) : (stateW w x).reprOn = w.reprOn := by
-  unfold stateW; split
-  · exact rlW_reprOn _ _
-  · rfl
-
 theorem reprInfo_ops0 (n : Nat) (w : CW) (i : Nat) (cb : List (V × V))
     (hc : (w.af i).cbs = some cb)
-    (hx : (w.af i).st = .finished → (w.af i).exc ≠ .none → ∃ j, (w.af i).exc = .exc j)
-    (hp : (w.af i).st = .finished → (w.af i).exc = .none → PlainV (w.af i).result) :
+    (hx : (w.af i).st = .finished → (w.af i).exc ≠ .none →
+      ∃ j, (w.af i).exc = .exc j ∧ ∀ a ∈ (w.ex j).args, ArgPlain w a)
+    (hp : (w.af i).st = .finished → (w.af i).exc = .none → PlainV w (w.af i).result) :
     reprInfo (ops0 (n + 2)) i w =
-      (stateW w (w.af i), .ok (stateInfo w (w.af i) ++
-          (if cb.isEmpty then [] else [cbText (stateW w (w.af i)) cb]) ++ tbText (w.af i).srcTb)) := by
+      match stateOut w (w.af i) with
+      | (w1, .ok info) =>
+        (w1, .ok (info ++ (if cb.isEmpty then [] else [cbText w1 cb]) ++ tbText (w.af i).srcTb))
+      | (w1, .error e) => (w1, .error e) := by
   rw [reprInfo_gen]
-  have haf := stateW_af w (w.af i)
   by_cases hs : (w.af i).st = .finished
   · by_cases he : (w.af i).exc = .none
-    · have hr := rlRepr_plain (n + 1) w _ (hp hs he)
-      have hj : True := trivial
-      have hW : stateW w (w.af i) = rlW w (w.af i).result := by simp [stateW, hs, he]
-      have haf' := rlW_af w (w.af i).result
+    · have hr := rlRepr_plain n w _ (hp hs he)
+      have haf := (rlOut_frame w (w.af i).result []).2.1
+      rcases ho : rlOut w (w.af i).result with ⟨w1, e | r⟩
+      · simp [hs, he, hr, ho, bindR, stateOut]
+      · rw [ho] at haf
+        simp only at haf
+        rcases cb with _ | ⟨c0, cs⟩
+        · cases h4 : (w.af i).srcTb.getLast? <;>
+            simp [hs, he, hr, ho, bindR, haf, hc, h4, stateOut, tbText]
+        · have hf := fmtCbs_ops0 (n + 2) w1 i (c0 :: cs) (by rw [haf]; exact hc) (by simp)
+          cases h4 : (w.af i).srcTb.getLast? <;>
+            simp [hs, he, hr, ho, bindR, haf, hc, h4, hf, stateOut, tbText]
+    · obtain ⟨j, hj, ha⟩ := hx hs he
+      have hrep := repr_excPlain n w j ha
       rcases cb with _ | ⟨c0, cs⟩
-      · have hf : True := trivial
-        cases h4 : (w.af i).srcTb.getLast? <;> simp [hs, he, hr, bindR, haf', hc, h4, stateW, stateInfo, tbText]
-      · have hf := fmtCbs_ops0 (n + 2) (rlW w (w.af i).result) i (c0 :: cs) (by rw [haf']; exact hc) (by simp)
-        cases h4 : (w.af i).srcTb.getLast? <;> simp [hs, he, hr, bindR, haf', hc, h4, hf, hW, stateInfo, tbText]
-    · obtain ⟨j, hj⟩ := hx hs he
-      have hr : True := trivial
-      have hW : stateW w (w.af i) = w := by simp [stateW, hs, he]
-      rcases cb with _ | ⟨c0, cs⟩
-      · have hf : True := trivial
-        cases h4 : (w.af i).srcTb.getLast? <;> simp [hs, he, hr, hj, bindR, haf, hc, h4, hf, stateW, stateInfo, tbText, ops0_repr, repr0]
+      · cases h4 : (w.af i).srcTb.getLast? <;>
+          simp [hs, hj, hrep, bindR, hc, h4, stateOut, tbText]
       · have hf := fmtCbs_ops0 (n + 2) w i (c0 :: cs) hc (by simp)
-        cases h4 : (w.af i).srcTb.getLast? <;> simp [hs, he, hr, hj, bindR, haf, hc, h4, hf, stateW, stateInfo, tbText, ops0_repr, repr0]
-  · have he : True := trivial
-    have hr : True := trivial
-    have hj : True := trivial
-    have hW : stateW w (w.af i) = w := by simp [stateW, hs]
-    rcases cb with _ | ⟨c0, cs⟩
-    · have hf : True := trivial
-      cases h4 : (w.af i).srcTb.getLast? <;> simp [hs, he, hr, hj, bindR, haf, hc, h4, hf, stateW, stateInfo, tbText, ops0_repr, repr0]
+        cases h4 : (w.af i).srcTb.getLast? <;>
+          simp [hs, hj, hrep, bindR, hc, h4, hf, stateOut, tbText]
+  · rcases cb with _ | ⟨c0, cs⟩
+    · cases h4 : (w.af i).srcTb.getLast? <;> simp [hs, bindR, hc, h4, stateOut, tbText]
     · have hf := fmtCbs_ops0 (n + 2) w i (c0 :: cs) hc (by simp)
-      cases h4 : (w.af i).srcTb.getLast? <;> simp [hs, he, hr, hj, bindR, haf, hc, h4, hf, stateW, stateInfo, tbText, ops0_repr, repr0]
+      cases h4 : (w.af i).srcTb.getLast? <;> simp [hs, bindR, hc, h4, hf, stateOut, tbText]
 
 theorem rlRepr_self (n : Nat) (w : CW) (i : Nat) (h : i ∈ w.reprOn) :
     rlRepr (ops0 (n + 2)) (.afut i) w = (w, .ok (rcut w.aRepr.maxother w.aRepr.fillvalue "...")) := by
@@ -451,26 +540,110 @@ theorem rlRepr_self (n : Nat) (w : CW) (i : Nat) (h : i ∈ w.reprOn) :
   rw [rlDispatch_inst _ _ (by decide) (by decide) (by decide)]
   simp [reprInstR, capture, ops0_repr, repr0, afRepr, h, rcfg_run, M.bind_run, getW_run]
 
+/-! ### The digit estimate at `10**5000` -/
+
+theorem frexp_5000 : PyLean.MathInt._PyLong_Frexp (((10 : Int) ^ 5000 - 1).natAbs : Int) =
+    (PyLean.Binary64.F64.ofBits 0x3FE8F1040081B288, 16610) := by decide +kernel
+theorem frexp_5000' : PyLean.MathInt._PyLong_Frexp (((10 : Int) ^ 5000).natAbs : Int) =
+    (PyLean.Binary64.F64.ofBits 0x3FE8F1040081B288, 16610) := by decide +kernel
+theorem ovf_5000 : PyLean.Binary64.PyLong_AsDouble (((10 : Int) ^ 5000 - 1).natAbs : Int) =
+    .error (.overflowError "int too large to convert to float") := by decide +kernel
+theorem ovf_5000' : PyLean.Binary64.PyLong_AsDouble (((10 : Int) ^ 5000).natAbs : Int) =
+    .error (.overflowError "int too large to convert to float") := by decide +kernel
+theorem pos_5000 : ¬ ((((10 : Int) ^ 5000 - 1).natAbs : Int) ≤ 0) := by decide +kernel
+theorem pos_5000' : ¬ ((((10 : Int) ^ 5000).natAbs : Int) ≤ 0) := by decide +kernel
+theorem raises_5000 : intReprRaises 4300 ((10 : Int) ^ 5000 - 1) = true := by decide +kernel
+theorem raises_5000' : intReprRaises 4300 ((10 : Int) ^ 5000) = true := by decide +kernel
+
+/-- `math.log10` of an `int` too large for a float: `fma(log10(2.0), e, log10(x))` of its
+`_PyLong_Frexp`. -/
+theorem log10_big (n : Int) (f : PyLean.MathInt.CFun1) (h0 : ¬ n ≤ 0) (m : String)
+    (hov : PyLean.Binary64.PyLong_AsDouble n = .error (.overflowError m)) (x : PyLean.Binary64.F64)
+    (e : Int) (hf : PyLean.MathInt._PyLong_Frexp n = (x, e)) :
+    PyLean.MathInt.math_log10 f (.int n) =
+      .ok (PyLean.Binary64.F64.fma (PyLean.MathInt.m_log10 f PyLean.MathInt.c2).1
+        (PyLean.Binary64.F64.ofInt e) (PyLean.MathInt.m_log10 f x).1) := by
+  simp only [PyLean.MathInt.math_log10, PyLean.MathInt.loghelper, PyLean.MathInt.Arg.intVal,
+    PyLean.MathInt.loghelper_int, h0, ↓reduceIte, hov, hf]
+
+theorem log10_5000_same (f : PyLean.MathInt.CFun1) :
+    PyLean.MathInt.math_log10 f (.int (((10 : Int) ^ 5000 - 1).natAbs : Int)) =
+      PyLean.MathInt.math_log10 f (.int (((10 : Int) ^ 5000).natAbs : Int)) := by
+  rw [log10_big _ f pos_5000 _ ovf_5000 _ _ frexp_5000, log10_big _ f pos_5000' _ ovf_5000' _ _ frexp_5000']
+
+theorem m_log10_pos (f : PyLean.MathInt.CFun1) (x : PyLean.Binary64.F64) (h1 : x.isFinite = true)
+    (h2 : PyLean.Binary64.F64.lt PyLean.MathInt.c0 x = true) : PyLean.MathInt.m_log10 f x = f x := by
+  simp [PyLean.MathInt.m_log10, h1, h2]
+
+theorem estimate_same (w : CW) (hw : w.maxStrDigits = 4300) :
+    rlOut w (.int (10 ^ 5000 - 1)) = rlOut w (.int (10 ^ 5000)) := by
+  simp only [rlOut, hw, raises_5000, raises_5000', ↓reduceIte]
+  simp only [reprIntBig, log10_5000_same]
+
+theorem estimate_glibc (w : CW) (hw : w.maxStrDigits = 4300)
+    (hm : (w.clog10 (PyLean.Binary64.F64.ofBits 0x3FE8F1040081B288)).1 =
+      PyLean.Binary64.F64.ofBits 0xBFBBB4D42D25BF5E)
+    (h2 : (w.clog10 (PyLean.Binary64.F64.ofBits 0x4000000000000000)).1 =
+      PyLean.Binary64.F64.ofBits 0x3FD34413509F79FF) :
+    rlOut w (.int (10 ^ 5000 - 1)) =
+      (w.withExc { cls := .valueE, args := [.str (intLimitMsg 4300)] },
+       .ok "<int instance with roughly 5001 digits (limit at 4300) at 0x?>") := by
+  have hl : PyLean.MathInt.math_log10 w.clog10 (.int (((10 : Int) ^ 5000 - 1).natAbs : Int)) =
+      .ok (PyLean.Binary64.F64.ofBits 0x40B3880000000000) := by
+    rw [log10_big _ _ pos_5000 _ ovf_5000 _ _ frexp_5000,
+      m_log10_pos _ _ (by decide +kernel) (by decide +kernel),
+      m_log10_pos _ _ (by decide +kernel) (by decide +kernel)]
+    rw [show PyLean.MathInt.c2 = PyLean.Binary64.F64.ofBits 0x4000000000000000 from rfl, hm, h2]
+    exact congrArg Except.ok (by decide +kernel)
+  have ht : PyLean.Binary64.PyLong_FromDouble (PyLean.Binary64.F64.ofBits 0x40B3880000000000) =
+      .ok 5000 := by decide +kernel
+  simp only [rlOut, hw, raises_5000, ↓reduceIte]
+  simp only [reprIntBig, M.bind_run, getW_run, CW.withExc, hl, ht, pyR, M.pure_run, hw]
+  rfl
+
+theorem reprStr_its : reprStr "it's" = "\"it's\"" := by decide +kernel
+theorem reprStr_both : reprStr "a'b\"c" = "'a\\'b\"c'" := by decide +kernel
+theorem reprStr_ab : reprStr "ab" = "'ab'" := by decide +kernel
+
 theorem reprSpec_proven : ReprSpec := by
   refine ⟨fun P w i h => ?_, fun P w i h => ?_, fun P w i => reprInfo_gen P w i,
     fun P w i cb => formatCallbacks_gen P w i cb,
-    fun n w i cb h hc hx hp => ?_, fun n w i h hc ht hs he hr => ?_, fun n w i h hs hc => ?_⟩
+    fun n w i cb h hc _ hx hp => ?_, estimate_same, estimate_glibc,
+    ⟨reprStr_its, reprStr_both, reprStr_ab, fun w j hc ha => ?_⟩,
+    fun n w i j k h hs hj ha hr => ?_,
+    fun n w i h hc ht hs he hr => ?_, fun n w i h hs hc => ?_⟩
   · simp [afRepr, h, bind, pure]
   · simp only [afRepr, M.bind_run, getW_run, h, ↓reduceIte, modW_run, capture]
     rcases hr : reprInfo P i { w with reprOn := i :: w.reprOn } with ⟨w2, e | info⟩ <;>
       simp [hr, pure, raise, rethrow]
-  · have h1 := reprInfo_ops0 n { w with reprOn := i :: w.reprOn } i cb hc hx hp
-    simp only [stateW_ro, stateInfo_ro, cbText_ro] at h1
+  · have h1 : reprInfo (ops0 (n + 2)) i { w with reprOn := i :: w.reprOn } =
+        match stateOut { w with reprOn := i :: w.reprOn } (w.af i) with
+        | (w1, .ok info) =>
+          (w1, .ok (info ++ (if cb.isEmpty then [] else [cbText w1 cb]) ++ tbText (w.af i).srcTb))
+        | (w1, .error e) => (w1, .error e) :=
+      reprInfo_ops0 n { w with reprOn := i :: w.reprOn } i cb hc hx hp
+    obtain ⟨hro, haf, hrr⟩ := stateOut_frame w (w.af i) (i :: w.reprOn)
+    rw [hro] at h1
     simp only [afRepr, M.bind_run, getW_run, h, ↓reduceIte, modW_run, capture]
     rw [h1]
-    simp only [rethrow, getAF, M.bind_run, M.pure_run, stateW_af, List.erase_cons_head]
-    have ha := stateW_af w (w.af i)
-    have hro := stateW_reprOn w (w.af i)
-    generalize stateW w (w.af i) = W at ha hro ⊢
-    cases W
-    simp only at ha hro
-    subst ha hro
-    simp
+    rcases hs : stateOut w (w.af i) with ⟨w1, e | info⟩
+    · rw [hs] at hrr
+      simp only at hrr
+      simp only [rethrow, raise_run, List.erase_cons_head]
+      exact congrArg (·, _) (cw_ro_eta w1 _ hrr)
+    · rw [hs] at haf hrr
+      simp only at haf hrr
+      simp only [rethrow, getAF, M.bind_run, M.pure_run, List.erase_cons_head, cbText_ro]
+      rw [cw_ro_eta w1 _ hrr, haf]
+  · simp only [brepr, ha, hc, ECls.name, brepr1, reprStr_its]
+    decide
+  · have hrep : (ops0 (n + 2)).repr (.exc j) { w with reprOn := i :: w.reprOn } =
+        ({ w with reprOn := i :: w.reprOn }.withExc
+          { cls := .valueE, args := [.str (intLimitMsg w.maxStrDigits)] }, .error (.exc w.nex)) := by
+      simp [repr0, ha, hr, M.bind_run, getW_run, raiseNew, newExc, raise, CW.withExc]
+    simp only [afRepr, M.bind_run, getW_run, h, ↓reduceIte, modW_run, capture]
+    rw [reprInfo_gen]
+    simp [hs, hj, hrep, bindR, rethrow, CW.withExc]
   · have h1 := rlRepr_self n { w with reprOn := i :: w.reprOn } i (by simp)
     simp only [afRepr, M.bind_run, getW_run, h, ↓reduceIte, modW_run, capture]
     rw [reprInfo_gen]

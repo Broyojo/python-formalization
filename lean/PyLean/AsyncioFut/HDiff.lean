@@ -43,7 +43,7 @@ def methOf (s : String) : Except String Meth :=
 
 inductive Arg where
   | v (x : V)
-  | newExc (c : ECls) (msg : Option String) (tag : Nat)
+  | newExc (c : ECls) (msg : Option V) (tag : Nat)
 
 def getArg (j : Json) : Except String Arg := do
   match j with
@@ -66,13 +66,21 @@ def getArg (j : Json) : Except String Arg := do
       let c ← eclsOfKey (← (a.getD 0 .null).getStr?)
       let msg ← match a.getD 1 .null with
         | .null => pure none
-        | m => pure (some (← m.getStr?))
+        | .str m => pure (some (V.str m))
+        | .num _ => pure (some (V.int (← (a.getD 1 .null).getInt?)))
+        | m =>
+          if let .ok s := m.getObjVal? "s" then pure (some (V.str (← s.getStr?)))
+          else if let .ok s := m.getObjVal? "big" then
+            match (← s.getStr?).toInt? with
+            | some k => pure (some (V.int k))
+            | none => .error "bad big"
+          else .error s!"bad exception argument {m.compress}"
       return .newExc c msg (← (a.getD 2 .null).getNat?)
     .error s!"bad arg {j.compress}"
 
 def evalArg : Arg → M V
   | .v x => pure x
-  | .newExc c msg tag => newExc { cls := c, args := (msg.map V.str).toList, tag := some tag }
+  | .newExc c msg tag => newExc { cls := c, args := msg.toList, tag := some tag }
 
 inductive Op where
   | newLoop (noCst : Bool)
@@ -276,9 +284,14 @@ def runListH (P : Ops) : List Op → CW → List Json → CW × List Json
     let (w', r) := runH P op w
     runListH P ops w' (log ++ [encR w' r])
 
+/-- The pod's C `log10` (glibc's, the one `python3` there calls): Lean's `Float.log10` is the C
+function. Only the difftest uses it; the theorems quantify over `CW.clog10`. -/
+def podLog10 : PyLean.MathInt.CFun1 := fun x =>
+  (PyLean.Binary64.F64.ofBits (Float.log10 (Float.ofBits x.bits.toUInt64)).toBits.toNat, .zero)
+
 def runCaseH (j : Json) : Except String Json := do
   let ops ← (← (← field j "ops").getArr?).toList.mapM getOp
-  let (w, log) := runListH (ops0 40) ops {} []
+  let (w, log) := runListH (ops0 40) ops { clog10 := podLog10 } []
   return Json.mkObj [("ok", encFinalH w log)]
 
 end PyLean.AsyncioFut.H

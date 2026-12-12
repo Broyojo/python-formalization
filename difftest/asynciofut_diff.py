@@ -19,7 +19,18 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import run_lean  # noqa: E402
+import subprocess  # noqa: E402
+from common import PYDIFF  # noqa: E402
+
+
+def run_lean(cases):
+    """common.run_lean, splitting the output on newlines only: the texts of suite h hold
+    U+2028, U+0085 and other characters that str.splitlines also breaks on (JSON leaves them raw)."""
+    proc = subprocess.run([str(PYDIFF)], input="".join(json.dumps(c) + "\n" for c in cases),
+                          capture_output=True, text=True, check=True)
+    out = [json.loads(line) for line in proc.stdout.split("\n") if line]
+    assert len(out) == len(cases), (len(out), len(cases))
+    return out
 
 import asyncio  # noqa: E402
 from asyncio import events, futures, tasks  # noqa: E402
@@ -827,7 +838,7 @@ def harg(j):
             return H["cbs"][j["cb"]]
         if "newExc" in j:
             c, m, tag = j["newExc"]
-            e = HCLS[c]() if m is None else HCLS[c](m)
+            e = HCLS[c]() if m is None else HCLS[c](harg(m))
             e.tag = tag
             return e
     return j
@@ -983,7 +994,7 @@ def gen_case_h(rng):
     window = rng.random() < 0.05
     bigmode = bigmode or window
     if rng.random() < (0.5 if bigmode else 0.1):
-        ops.append(["setMaxDigits", rng.choice([0, 640, 4300, 5000, 10000])])
+        ops.append(["setMaxDigits", rng.choice([0, 640, 641, 999, 4300, 4301, 5000, 10000])])
     if rng.random() < 0.2:
         # maxother stays <= 30: a longer kept tail of a nested future's repr would include the
         # absolute futures.py path that hnorm shortens only in uncut text
@@ -1012,9 +1023,22 @@ def gen_case_h(rng):
                         "InvalidStateError", "StopIteration", "RuntimeError")):
         tag[0] += 1
         m = rng.choice([None, "m", "msg"])
-        if rng.random() < 0.1:
+        r = rng.random()
+        if r < 0.1:
             m = rng.choice(["x" * 31, "abcdefghijklmnopqrstuvwxyzABCDEFGH"])
+        elif r < 0.4:
+            # str.__repr__'s quote choice and escapes inside BaseException.__repr__
+            m = {"s": qstr()}
+        elif r < 0.5:
+            # an int argument: repr(exc) raises past the digit limit
+            m = rng.choice([0, -3, 10 ** 20]) if rng.random() < 0.5 else big()
         return {"newExc": [rng.choice(kinds), m, tag[0]]}
+
+    def qstr():
+        pieces = ["'", '"', "\\", "it's", 'say "hi"', "a'b\"c", "\t", "\n", "\r", "\x00", "\x1f", "\x7f",
+                  "\x80", "\xa0", "\xe9", "͸", "​", " ", "퟿", "\U0001f600", "\U000e0001",
+                  "abc", " ", "x"]
+        return "".join(rng.choice(pieces) for _ in range(rng.randint(0, 5)))
 
     def af():
         return {"af": rng.randrange(naf)}
@@ -1026,9 +1050,16 @@ def gen_case_h(rng):
         return af() if rng.random() < 0.55 or not ncf else cf()
 
     def big():
+        sign = rng.choice(["", "-"])
+        if rng.random() < 0.5:
+            # near a power of ten: repr_int's k = 1 + int(math.log10(abs(x))) is a binary64 estimate
+            d = rng.choice([308, 309, 640, 641, 642, 1000, 4300, 4301, 5000, 9999, 10000, 10001, 12000])
+            off = rng.choice([-1, 0, 1, -(10 ** rng.randint(1, 30)), 10 ** rng.randint(1, 30)])
+            with no_int_limit():
+                return {"big": sign + str(10 ** d + off)}
         d = rng.choice([641, 1000, 4300, 4301, 5000, 9100, 10051, 12000])
-        s = str(rng.randint(2, 8)) + "".join(rng.choice("0123456789") for _ in range(d - 1))
-        return {"big": rng.choice(["", "-"]) + s}
+        s = str(rng.randint(1, 9)) + "".join(rng.choice("0123456789") for _ in range(d - 1))
+        return {"big": sign + s}
 
     def value():
         r = rng.random()
@@ -1037,6 +1068,8 @@ def gen_case_h(rng):
         if r < 0.25:
             return rng.choice([0, 1, -7, 42, 10 ** rng.randint(35, 50) + 7, -(10 ** 45)])
         if r < 0.4:
+            if rng.random() < 0.3:
+                return {"s": qstr()}
             return {"s": "".join(rng.choice("abcxyz") for _ in range(rng.choice([0, 1, 5, 28, 29, 30, 40])))}
         if r < 0.55:
             return None
@@ -1125,6 +1158,16 @@ def gen_case_h(rng):
         ops.append(["setMaxDigits", 10000])
         ops.append(["af", i, "set_result", [{"big": str(rng.randint(2, 8)) + "".join(
             rng.choice("0123456789") for _ in range(d - 1))}]])
+        ops.append(["repr", i])
+    if bigmode and rng.random() < 0.3:
+        # repr_int's estimate just below a power of ten, where it overstates the digit count
+        # (bigmode: no future is another future's result, whose cut repr would keep part of an id)
+        i = rng.randrange(ninit)
+        d = rng.choice([641, 642, 1000, 4301, 5000, 9999, 10000, 12000])
+        ops.append(["setMaxDigits", rng.choice([640, 641, 999, 4300, 5000])])
+        with no_int_limit():
+            v = str(10 ** d - rng.choice([1, 1, 2, 10 ** rng.randint(1, 20)]))
+        ops.append(["af", i, "set_result", [{"big": rng.choice(["", "-"]) + v}]])
         ops.append(["repr", i])
     if rng.random() < 0.2:
         # _call_check_cancel with a duck-typed source (no `cancel`) whose loop is not running,
