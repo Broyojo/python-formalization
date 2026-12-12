@@ -441,9 +441,7 @@ def DC.formatmonthname (sup : Int → Int → Int → Bool → Py Str) (S : Demo
 
 /-- `_CLIDemoCalendar.formatmonth`, Lib/calendar.py:744-766. -/
 def DC.formatmonth (S : DemoM) (theyear themonth w l : Int) : Py Str := do
-  let highlightDay := match S.highlightDay with
-    | some (y, m, d) => if y = theyear ∧ m = themonth then some d else none
-    | none => none
+  let highlightDay := monthHighlight S.highlightDay theyear themonth
   let w := max 2 w
   let l := max 1 l
   let s ← S.formatmonthname theyear themonth (7 * (w + 1) - 1) true
