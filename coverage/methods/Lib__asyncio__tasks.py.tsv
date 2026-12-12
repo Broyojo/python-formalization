@@ -1,6 +1,6 @@
 file	line	endline	name	signature	status	entry	note
-Lib/asyncio/tasks.py	37	41	current_task	current_task(loop=None)	modelled	asynciofut-t-current-task	
-Lib/asyncio/tasks.py	44	53	all_tasks	all_tasks(loop=None)	modelled	asynciofut-t-all-tasks	
+Lib/asyncio/tasks.py	37	41	current_task	current_task(loop=None)	todo		withdrawn: keyEq (TaskModel.lean:104-110) compares frozenset contents (and tup4) with structural V equality, so frozenset({True}) does not find the key frozenset({1}) that CPython finds (equal hash, ==); compare contents with keyEq.
+Lib/asyncio/tasks.py	44	53	all_tasks	all_tasks(loop=None)	todo		withdrawn: AllTasksT fixes _get_loop/done() call order as insertion order of _scheduled_tasks then _eager_tasks; CPython iterates both in hash order, so with two members whose done() raises/logs the clause is false (difftest sorts and limits non-tasks to hide it); quantify over the iteration order. Also keyEq frozenset defect (see current_task).
 Lib/asyncio/tasks.py	84	122	Task.__init__	__init__(self, coro, *, loop=None, name=None, context=None, eager_start=False)	modelled	asynciofut-t-init	
 Lib/asyncio/tasks.py	124	133	Task.__del__	__del__(self)	modelled	asynciofut-t-del	
 Lib/asyncio/tasks.py	137	138	Task.__repr__	__repr__(self)	todo		
@@ -12,7 +12,7 @@ Lib/asyncio/tasks.py	152	153	Task.set_result	set_result(self, result)	modelled	a
 Lib/asyncio/tasks.py	155	156	Task.set_exception	set_exception(self, exception)	modelled	asynciofut-t-set-exception	
 Lib/asyncio/tasks.py	158	179	Task.get_stack	get_stack(self, *, limit=None)	todo		
 Lib/asyncio/tasks.py	181	190	Task.print_stack	print_stack(self, *, limit=None, file=None)	todo		
-Lib/asyncio/tasks.py	192	232	Task.cancel	cancel(self, msg=None)	todo		review: HOLLOW in coverage/review (done branch unpinned); new entry asynciofut-t-cancel (CancelT) pins the done branch, the waiter branch with any Ops and the no-waiter path, awaiting re-review.
+Lib/asyncio/tasks.py	192	232	Task.cancel	cancel(self, msg=None)	modelled	asynciofut-t-cancel	
 Lib/asyncio/tasks.py	234	240	Task.cancelling	cancelling(self)	excluded		trivial: returns self._num_cancels_requested (tasks.py:234-240), one field, no branch.
 Lib/asyncio/tasks.py	242	254	Task.uncancel	uncancel(self)	modelled	asynciofut-py-cancel-counts	
 Lib/asyncio/tasks.py	256	273	Task.__eager_start	__eager_start(self)	modelled	asynciofut-t-eager-start	
@@ -44,10 +44,10 @@ Lib/asyncio/tasks.py	796	939	gather	gather(*coros_or_futures, return_exceptions=
 Lib/asyncio/tasks.py	942	1016	shield	shield(arg)	todo		changed-in-3.15:
 Lib/asyncio/tasks.py	1019	1039	run_coroutine_threadsafe	run_coroutine_threadsafe(coro, loop)	todo		
 Lib/asyncio/tasks.py	1042	1066	create_eager_task_factory	create_eager_task_factory(custom_task_constructor)	todo		
-Lib/asyncio/tasks.py	1083	1085	_register_task	_register_task(task)	modelled	asynciofut-t-register	
-Lib/asyncio/tasks.py	1088	1090	_register_eager_task	_register_eager_task(task)	modelled	asynciofut-t-register-eager	
+Lib/asyncio/tasks.py	1083	1085	_register_task	_register_task(task)	todo		withdrawn: dedupe via keyEq; WeakSet.add(frozenset({True})) after frozenset({1}) keeps one in CPython (weakrefs compare referents with ==), the model appends a second.
+Lib/asyncio/tasks.py	1088	1090	_register_eager_task	_register_eager_task(task)	todo		withdrawn: dedupe via keyEq; set.add(frozenset({True})) to a set holding frozenset({1}) is a no-op in CPython, the model appends.
 Lib/asyncio/tasks.py	1093	1098	_enter_task	_enter_task(loop, task)	modelled	asynciofut-twins-task	
 Lib/asyncio/tasks.py	1101	1106	_leave_task	_leave_task(loop, task)	modelled	asynciofut-twins-task	
 Lib/asyncio/tasks.py	1109	1115	_swap_current_task	_swap_current_task(loop, task)	modelled	asynciofut-twins-current-task	
-Lib/asyncio/tasks.py	1118	1120	_unregister_task	_unregister_task(task)	modelled	asynciofut-t-unregister	
-Lib/asyncio/tasks.py	1123	1125	_unregister_eager_task	_unregister_eager_task(task)	modelled	asynciofut-t-unregister-eager	
+Lib/asyncio/tasks.py	1118	1120	_unregister_task	_unregister_task(task)	todo		withdrawn: keyEq frozenset defect: WeakSet.discard(frozenset({True})) removes frozenset({1}) in CPython, not in the model.
+Lib/asyncio/tasks.py	1123	1125	_unregister_eager_task	_unregister_eager_task(task)	todo		withdrawn: frozenset contents compared with structural V `∈` (keyEq and the set-argument branch): discard({True}) removes frozenset({1}) in CPython, not in the model.
