@@ -5,11 +5,11 @@ Lib/plistlib.py	93	94	UID.__repr__	__repr__(self)	todo
 Lib/plistlib.py	96	97	UID.__reduce__	__reduce__(self)	todo		
 Lib/plistlib.py	99	102	UID.__eq__	__eq__(self, other)	todo		
 Lib/plistlib.py	104	105	UID.__hash__	__hash__(self)	todo		
-Lib/plistlib.py	124	125	_encode_base64	_encode_base64(s, maxlinelength=76)	todo		changed-in-3.15:
+Lib/plistlib.py	124	125	_encode_base64	_encode_base64(s, maxlinelength=76)	todo		
 Lib/plistlib.py	127	132	_decode_base64	_decode_base64(s)	todo		
 Lib/plistlib.py	140	151	_date_from_string	_date_from_string(s, aware_datetime)	todo		
 Lib/plistlib.py	154	160	_date_to_string	_date_to_string(d, aware_datetime)	todo		
-Lib/plistlib.py	162	178	_dict_items	_dict_items(d, sort_keys, skipkeys)	todo		changed-in-3.15: new function
+Lib/plistlib.py	162	178	_dict_items	_dict_items(d, sort_keys, skipkeys)	todo		
 Lib/plistlib.py	181	191	_escape	_escape(text)	todo		
 Lib/plistlib.py	194	199	_PlistParser.__init__	__init__(self, dict_type, aware_datetime=False)	todo		
 Lib/plistlib.py	201	208	_PlistParser.parse	parse(self, fileobj)	todo		

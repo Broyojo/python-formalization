@@ -64,6 +64,7 @@ import PyLean.TextLibs.EmailAccessGen
 import PyLean.TextLibs.EmailObsStop
 import PyLean.TextLibs.ReEngineFast
 import PyLean.TextLibs.PlistDate
+import PyLean.TextLibs.PlistLeafProps2
 
 /-!
 Text and binary formats, CPython 3.15.2. `Modules/_struct.c` is modelled in
@@ -3047,6 +3048,97 @@ def entries : List Entry := [
     source := "Doc/library/plistlib.rst (datetime.datetime is supported; aware_datetime converts to UTC); Lib/plistlib.py:587-595, :808-815", status := .proven
     prop := ``Plist.DateWholeSeconds, thm := some ``Plist.dateWholeSeconds_proven
     notes := "Uses the exact model of timedelta(seconds=float) (accum, leftover rounding, microseconds_to_delta_ex) and the binary64 model. Datetimes with microseconds are not all kept: textlibs-plist-binary-datetime refutes the general round trip at datetime.max (InvalidFileException), and far from 2001 microseconds are lost. ReadTokenSpec ties token 0x33 to this computation." }
+,
+  { id := "textlibs-plist-uid-init", pyFile := "Lib/plistlib.py"
+    pyFns := ["UID.__init__"]
+    statement := "UID(data) accepts exactly the ints 0 <= data < 2**64 (bools included) and stores the object itself; otherwise, in the order of its checks, TypeError('data must be an int') for a non-int, ValueError('UIDs cannot be >= 2**64') for data >= 2**64, ValueError('UIDs must be positive') for data < 0."
+    source := "Lib/plistlib.py:81-88", status := .proven
+    prop := ``Plist.UidInitSpec, thm := some ``Plist.uidInitSpec_proven
+    notes := "Scope limit: an int subclass overriding the comparisons is not modelled (its __ge__/__lt__ would run). Wrong functions rejected on 3.15.2 (mutated plistlib.py under the difftest): '>' for '>=', '<=' for '<', storing int(data), type(data) is not int." }
+,
+  { id := "textlibs-plist-uid-repr", pyFile := "Lib/plistlib.py"
+    pyFns := ["UID.__repr__"]
+    statement := "repr(u) is the class's __name__, '(', repr(u.data), ')': the decimal digits of an int data (the int/str-limit ValueError past 4300 digits), True/False for a bool, and any other object's own repr() or its exception."
+    source := "Lib/plistlib.py:93-94", status := .proven
+    prop := ``Plist.UidReprSpec, thm := some ``Plist.uidReprSpec_proven
+    notes := "u.data is a plain attribute and may hold any object after construction; the difftest reassigns it. Wrong functions rejected on 3.15.2: str(data) for repr(data), the constant 'UID' for the class name, '<' '>' for the parentheses." }
+,
+  { id := "textlibs-plist-uid-reduce", pyFile := "Lib/plistlib.py"
+    pyFns := ["UID.__reduce__", "UID.__init__"]
+    statement := "u.__reduce__() is (type(u), (u.data,)) with the data object itself, so copy.copy and pickle rebuild an instance of the same class holding the same data whenever it passes UID.__init__, and raise __init__'s exception for a data reassigned out of range."
+    source := "Lib/plistlib.py:96-97, :81-88", status := .proven
+    prop := ``Plist.UidReduceSpec, thm := some ``Plist.uidReduceSpec_proven
+    notes := "Checked through copy.copy on 3.15.2. Wrong functions rejected: UID for self.__class__, int(self.data), an empty argument tuple." }
+,
+  { id := "textlibs-plist-uid-eq", pyFile := "Lib/plistlib.py"
+    pyFns := ["UID.__eq__"]
+    statement := "u.__eq__(other) returns NotImplemented for anything that is not a UID instance, and otherwise self.data == other.data with self.data on the left: True/False by value for ints and bools, else whatever the objects' == returns or raises."
+    source := "Lib/plistlib.py:99-102", status := .proven
+    prop := ``Plist.UidEqSpec, thm := some ``Plist.uidEqSpec_proven
+    notes := "Wrong functions rejected on 3.15.2: False for NotImplemented, other.data == self.data, type(other) is not type(self)." }
+,
+  { id := "textlibs-plist-uid-hash", pyFile := "Lib/plistlib.py"
+    pyFns := ["UID.__hash__", "UID.__eq__"]
+    statement := "u.__hash__() is hash(u.data): n % (2**61 - 1) for an int n >= 0 (every data __init__ accepts), minus the hash of |n| for a negative int (-1 becoming -2), 0/1 for bools, and another object's own hash() or its exception; UIDs whose int data compare equal hash equal."
+    source := "Lib/plistlib.py:104-105; Objects/longobject.c long_hash", status := .proven
+    prop := ``Plist.UidHashSpec, thm := some ``Plist.uidHashSpec_proven
+    notes := "Wrong functions rejected on 3.15.2: hash((data,)), hash(data) ^ 1, hash(id(self))." }
+,
+  { id := "textlibs-plist-encode-base64", pyFile := "Lib/plistlib.py"
+    pyFns := ["_encode_base64", "_decode_base64"]
+    statement := "_encode_base64(s, maxlinelength) is padded standard base64 of a bytes s with no final newline, cut into lines of maxlinelength rounded down to a multiple of 4 (at least 4; no cut for 0); it raises TypeError for a str or non-buffer s, the buffer's own exception, ValueError('Cannot convert negative int') for a negative width and OverflowError for one >= 2**64; what it returns decodes back to s through _decode_base64 at every width."
+    source := "Lib/plistlib.py:124-125, :127-132; Modules/binascii.c binascii_b2a_base64_impl", status := .proven
+    prop := ``Plist.EncodeBase64Spec, thm := some ``Plist.encodeBase64Spec_proven
+    notes := "Mirrors the 3.15.2 body (wrapcol=, newline=False) through the 3.15.2 binascii model (B2a64OptionLaw, B64RoundTripAll). Not called by plistlib itself in 3.15.2 (write_bytes calls binascii directly). Wrong functions rejected on 3.15.2: newline=True, wrapcol=76, no wrapcol." }
+,
+  { id := "textlibs-plist-decode-base64", pyFile := "Lib/plistlib.py"
+    pyFns := ["_decode_base64"]
+    statement := "_decode_base64(s) is the lenient standard base64 decoder (bytes outside the alphabet skipped) on the bytes of s, a str being UTF-8 encoded first: a str's non-ASCII characters are skipped, a lone surrogate raises str.encode's UnicodeEncodeError, and a non-buffer raises TypeError('argument should be bytes, buffer or ASCII string, not ...')."
+    source := "Lib/plistlib.py:127-132; Modules/binascii.c binascii_a2b_base64_impl", status := .proven
+    prop := ``Plist.DecodeBase64Spec, thm := some ``Plist.decodeBase64Spec_proven
+    notes := "Wrong functions rejected on 3.15.2: latin-1 for utf-8, a2b_base64 on the str itself, strict_mode=True for bytes." }
+,
+  { id := "textlibs-plist-escape", pyFile := "Lib/plistlib.py"
+    pyFns := ["_escape"]
+    statement := "_escape(text) raises ValueError(\"strings can't contain control characters; use bytes instead\") for a text holding a C0 control other than tab, LF and CR, and otherwise returns the text with CRLF and lone CR made LF and every &, <, > escaped exactly once (&amp; &lt; &gt;)."
+    source := "Lib/plistlib.py:119-122, :181-191", status := .proven
+    prop := ``Plist.EscapeSpec, thm := some ``Plist.escapeSpec_proven
+    notes := "The five str.replace calls are modelled as left-to-right non-overlapping replacement and proven equal to one pass (normNl, escChar). Wrong functions rejected on 3.15.2: no CR replacement, &#38; for &amp;, \\x0b allowed, CRLF made two LFs." }
+,
+  { id := "textlibs-plist-date-from-string", pyFile := "Lib/plistlib.py"
+    pyFns := ["_date_from_string"]
+    statement := "_date_from_string(s, aware) for a str s starting with YYYY[-MM[-DD[THH[:MM[:SS]]]]]Z (ASCII digits; anything may follow the Z) is datetime(*fields) (tzinfo=UTC when aware): TypeError for a missing month or day, then the constructor's range ValueErrors in order (year, month, day, hour, minute, second), else that datetime; every other str raises AttributeError(\"'NoneType' object has no attribute 'groupdict'\")."
+    source := "Lib/plistlib.py:137, :140-151; Modules/_datetimemodule.c:659-680, :686-711, :1210-1240", status := .proven
+    prop := ``Plist.DateFromStringSpec, thm := some ``Plist.dateFromStringSpec_proven
+    notes := "The regex is modelled greedily: its groups are nested, optional and start with -, T or :, so no shorter choice can be followed by Z where the greedy one is not. Wrong functions rejected on 3.15.2: the aware branch inverted, an optional Z; search for match is rejected by the statement's second conjunct (instance 'x2020-01-01Z'), and by the difftest once leading junk is generated." }
+,
+  { id := "textlibs-plist-date-to-string", pyFile := "Lib/plistlib.py"
+    pyFns := ["_date_to_string"]
+    statement := "_date_to_string(d, False) is YYYY-MM-DDTHH:MM:SSZ of d's own wall-clock fields, zero-padded, microseconds dropped and any offset ignored; with aware_datetime=True it is that text of d.astimezone(UTC): a fixed non-zero offset subtracted (OverflowError('date value out of range') outside datetime's range), a zero offset unchanged, a naive d through the local-time conversion (its exception passing through)."
+    source := "Lib/plistlib.py:154-160; Modules/_datetimemodule.c datetime_astimezone", status := .proven
+    prop := ``Plist.DateToStringSpec, thm := some ``Plist.dateToStringSpec_proven
+    notes := "The local-time conversion of a naive datetime is a parameter (the difftest runs with TZ=UTC away from datetime.min/max, where local_to_seconds' one-day probes raise). Scope limit: fixed-offset tzinfo. Wrong functions rejected on 3.15.2: '%d' for the year, no astimezone, minute for second." }
+,
+  { id := "textlibs-plist-dict-items", pyFile := "Lib/plistlib.py"
+    pyFns := ["_dict_items"]
+    statement := "_dict_items(d, sort_keys, skipkeys) returns d's items as they are when sort_keys is false; with sort_keys and not skipkeys it raises TypeError('keys must be strings') for any non-str key; otherwise it returns the items whose key is a str, in strictly increasing code-point order of the keys (a permutation of them, values never compared)."
+    source := "Lib/plistlib.py:162-178", status := .proven
+    prop := ``Plist.DictItemsSpec, thm := some ``Plist.dictItemsSpec_proven
+    notes := "New in 3.15; mirrors the 3.15.2 body. Keys pairwise different is the dict's type invariant. Scope limit: str keys are exact strs. Wrong functions rejected on 3.15.2: reverse order, sorting by reversed key, filtering without sort_keys, skipping instead of raising." }
+,
+  { id := "textlibs-plist-is-fmt-xml", pyFile := "Lib/plistlib.py"
+    pyFns := ["_is_fmt_xml"]
+    statement := "_is_fmt_xml(header) is true exactly when the header starts with <?xml or <plist, as ASCII, after a UTF-8 BOM, in UTF-16-BE after FE FF, or in UTF-16-LE after FF FE."
+    source := "Lib/plistlib.py:434-460", status := .proven
+    prop := ``Plist.IsFmtXmlSpec, thm := some ``Plist.isFmtXmlSpec_proven
+    notes := "Wrong functions rejected on 3.15.2: only <?xml, UTF-16-BE after the LE BOM, a prefix shortened by one byte." }
+,
+  { id := "textlibs-plist-is-fmt-binary", pyFile := "Lib/plistlib.py"
+    pyFns := ["_is_fmt_binary"]
+    statement := "_is_fmt_binary(header) is true exactly when the header starts with b'bplist00' (never for fewer than 8 bytes)."
+    source := "Lib/plistlib.py:872-873", status := .proven
+    prop := ``Plist.IsFmtBinarySpec, thm := some ``Plist.isFmtBinarySpec_proven
+    notes := "Wrong functions rejected on 3.15.2: header[:6] == b'bplist', header == b'bplist00', header[1:9]." }
 ,
   { id := "textlibs-email-terminal-copy", pyFile := "Lib/email/_header_value_parser.py"
     pyFns := ["Terminal.__new__", "Terminal.__getnewargs__"]

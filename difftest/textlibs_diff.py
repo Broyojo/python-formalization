@@ -6175,12 +6175,308 @@ def pl_detect_case(r):
     return {"mod": "textlibs", "fn": "plist.detect", "b": list(data[:32])}
 
 
+# ---- plist leaf functions (PlistLeaf.lean): UID, base64, _escape, dates, _dict_items ----------
+
+import copy as _pl_copy  # noqa: E402
+import time as _pl_time  # noqa: E402
+
+PLX_EXC = {"ValueError": ValueError, "TypeError": TypeError, "KeyError": KeyError,
+           "RuntimeError": RuntimeError, "OSError": OSError}
+
+
+def plx_raise(spec):
+    raise PLX_EXC[spec[0]](spec[1])
+
+
+class PlxObj:
+    """A data object for UID: its repr, hash and == are configured ("r", "h", "e")."""
+
+    def __init__(self, k, spec, pool):
+        self.k, self.spec, self.pool = k, spec, pool
+
+    def __repr__(self):
+        r = self.spec["r"]
+        return plx_raise(r["exc"]) if "exc" in r else r["ok"]
+
+    def __hash__(self):
+        h = self.spec["h"]
+        return plx_raise(h["exc"]) if "exc" in h else h["ok"]
+
+    def __str__(self):
+        return "str() is not repr()"
+
+    def __eq__(self, other):
+        e = self.spec["e"]
+        return plx_raise(e["exc"]) if "exc" in e else plx_data(e["ok"], self.pool)
+
+
+def plx_data(d, pool):
+    if "i" in d:
+        return int(d["i"], 16)
+    if "b" in d:
+        return d["b"]
+    return pool[d["o"]]
+
+
+def plx_enc(x, pool):
+    if isinstance(x, bool):
+        return {"b": x}
+    if isinstance(x, int):
+        return {"i": hex(x)}
+    for k, o in enumerate(pool):
+        if x is o:
+            return {"o": k}
+    raise TypeError(type(x))
+
+
+PLX_INTS = [0, 1, 2, -1, -2, 2**64 - 1, 2**64, 2**64 + 1, 2**63, 2**61 - 1, 2**61 - 2, 2**61, 2**62,
+            -(2**61 - 1), -(2**61), -(2**61) + 1, 10**4299, 10**4300, -10**4300, 2**200, -2**200]
+
+
+def plx_rint(r):
+    return r.choice(PLX_INTS) if r.random() < 0.6 else r.randint(-2**70, 2**70)
+
+
+def plx_res(r, ok):
+    if r.random() < 0.2:
+        return {"exc": [r.choice(list(PLX_EXC)), "boom" + str(r.randrange(5))]}
+    return {"ok": ok}
+
+
+def plx_pool(r):
+    pool = []
+    for _ in range(r.randint(1, 3)):
+        pool.append({"r": plx_res(r, r.choice(["o", "<x>", "'s'", ""])),
+                     "h": plx_res(r, r.choice([0, 1, 5, -5, 2**40])),
+                     "e": None})
+    for c in pool:
+        c["e"] = plx_res(r, r.choice([{"b": True}, {"b": False}, {"i": "0x3"}, {"o": r.randrange(len(pool))}]))
+    return pool
+
+
+def plx_rdata(r, n):
+    k = r.random()
+    if k < 0.55:
+        return {"i": hex(plx_rint(r))}
+    if k < 0.75:
+        return {"b": r.random() < 0.5}
+    return {"o": r.randrange(n)}
+
+
+def plx_uid_case(r):
+    pool = plx_pool(r)
+    op = r.choice(["init", "repr", "reduce", "eq", "hash"])
+    c = {"mod": "textlibs", "fn": "plist.uid", "op": op, "pool": pool, "d": plx_rdata(r, len(pool)),
+         "cls": r.choice(["UID", "UID", "MyUID", "U2"])}
+    if op == "eq":
+        c["other"] = plx_rdata(r, len(pool)) if r.random() < 0.8 else None
+    return c
+
+
+def plx_uid_run(c):
+    pool = []
+    for k, spec in enumerate(c["pool"]):
+        pool.append(PlxObj(k, spec, pool))
+    cls = plistlib.UID if c["cls"] == "UID" else type(c["cls"], (plistlib.UID,), {})
+    d = plx_data(c["d"], pool)
+    op = c["op"]
+    if op == "init":
+        return common.py_result(lambda: plx_enc(cls(d).data, pool))
+    u = cls(0)
+    u.data = d
+    if op == "repr":
+        return common.py_result(lambda: repr(u))
+    if op == "hash":
+        return common.py_result(lambda: u.__hash__())
+    if op == "eq":
+        if c["other"] is None:
+            other = "notuid"
+        else:
+            other = plistlib.UID(0)
+            other.data = plx_data(c["other"], pool)
+
+        def eq():
+            res = u.__eq__(other)
+            return "NI" if res is NotImplemented else plx_enc(res, pool)
+        return common.py_result(eq)
+    # reduce, then rebuild the way copy.copy does
+
+    def rebuild():
+        f, args = u.__reduce__()
+        assert f is cls and len(args) == 1 and args[0] is d
+        v = _pl_copy.copy(u)
+        assert type(v) is cls
+        return plx_enc(v.data, pool)
+    return common.py_result(rebuild)
+
+
+def plx_b64_case(r):
+    k = r.random()
+    if r.random() < 0.5:
+        if k < 0.8:
+            s = {"y": [r.randrange(256) for _ in range(r.choice([0, 1, 2, 3, 4, 56, 57, 58, 100, r.randint(0, 300)]))]}
+        elif k < 0.9:
+            s = {"s": [97, 98]}
+        else:
+            s = {"x": "int"}
+        w = r.choice([-1, -2**64, 0, 1, 2, 3, 4, 5, 7, 8, 16, 75, 76, 77, 79, 80, 2**64 - 1, 2**64, 2**70,
+                      r.randint(0, 200)])
+        return {"mod": "textlibs", "fn": "plist.b64e", "s": s, "w": w}
+    alpha = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    if k < 0.4:
+        raw = bytes(r.randrange(256) for _ in range(r.randint(0, 60)))
+        t = plistlib._encode_base64(raw, r.choice([0, 4, 16, 76])).decode()
+    else:
+        t = "".join(r.choice(alpha + "=\n \t\r\xe9€\ud800!") for _ in range(r.randint(0, 30)))
+    if r.random() < 0.5:
+        try:
+            s = {"y": list(t.encode("utf-8"))}
+        except UnicodeEncodeError:
+            s = {"s": cps(t)}
+    elif r.random() < 0.95:
+        s = {"s": cps(t)}
+    else:
+        s = {"x": "int"}
+    return {"mod": "textlibs", "fn": "plist.b64d", "s": s}
+
+
+def plx_b64_arg(s):
+    if "y" in s:
+        return bytes(s["y"])
+    if "s" in s:
+        return txt(s["s"])
+    return 5
+
+
+def plx_esc_case(r):
+    pool = [0, 1, 8, 9, 10, 11, 12, 13, 14, 31, 32, 38, 60, 62, 97, 0x7f, 0xe9, 0x20ac, 0xd800, 0x1f600, 59]
+    t = [r.choice(pool) if r.random() < 0.5 else r.choice([10, 13, 38, 60, 62, 97, 98]) for _ in range(r.randint(0, 25))]
+    if r.random() < 0.4:
+        t = [c for c in t if c >= 32 or c in (9, 10, 13)]
+    return {"mod": "textlibs", "fn": "plist.esc", "t": t}
+
+
+def plx_dfs_case(r):
+    def two_d():
+        return "%02d" % r.choice([0, 1, 9, 10, 12, 13, 23, 24, 28, 29, 30, 31, 32, 59, 60, 99, r.randrange(100)])
+    y = "%04d" % r.choice([0, 1, 1900, 1999, 2000, 2001, 2004, 2100, 9999, r.randrange(10000)])
+    parts = [y]
+    for sep in "--T::"[:r.randint(0, 5)]:
+        parts.append(sep + two_d())
+    s = "".join(parts) + ("Z" if r.random() < 0.85 else r.choice(["", "z", "+00:00", "Q"]))
+    if r.random() < 0.3:
+        s += r.choice(["", "junk", "Z", "\n", ".5"])
+    if r.random() < 0.15:
+        i = r.randrange(len(s) + 1)
+        s = s[:i] + r.choice(["1", "-", "T", ":", "٢", "x", "", "Z"]) + s[i + 1:]
+    if r.random() < 0.1:
+        s = r.choice(["x", " ", "\n", "0", "+"]) + s
+    return {"mod": "textlibs", "fn": "plist.dfs", "s": cps(s), "aware": r.random() < 0.5}
+
+
+def plx_dts_case(r):
+    us = r.choice([0, 1, -1, 999999, 10**6, PL_DT_MIN, PL_DT_MAX, -86400 * 10**6, 500000]) \
+        if r.random() < 0.3 else r.randint(PL_DT_MIN, PL_DT_MAX)
+    off = None if r.random() < 0.4 else r.choice([0, 3600 * 10**6, -3600 * 10**6, 1, -1,
+                                                   86400 * 10**6 - 1, -(86400 * 10**6 - 1),
+                                                   r.randint(-(86400 * 10**6 - 1), 86400 * 10**6 - 1)])
+    aware = r.random() < 0.5
+    if off is None and aware:
+        # the driver converts local time as UTC's identity, which the probes of local_to_seconds
+        # (one day either side) break near datetime.min/max: keep naive aware cases inside
+        us = min(max(us, PL_DT_MIN + 2 * 86400 * 10**6), PL_DT_MAX - 2 * 86400 * 10**6)
+    return {"mod": "textlibs", "fn": "plist.dts", "t": us, "o": off, "aware": aware}
+
+
+def plx_dict_case(r):
+    h = []
+    n = r.randint(0, 8)
+    items = []
+    used = set()
+    for _ in range(n):
+        if r.random() < 0.8:
+            s = r.choice(["", "a", "b", "B", "aa", "ab", "\xe9", "\U0001f600", "\ud800", "a\x00", "k" + str(r.randrange(20))])
+            if ("s", s) in used:
+                continue
+            used.add(("s", s))
+            h.append({"s": cps(s)})
+        else:
+            v = r.choice([0, 1, 5, 2**70, None])
+            if ("o", v) in used:
+                continue
+            used.add(("o", v))
+            h.append({"n": 0} if v is None else {"i": v})
+        h.append({"l": []})
+        items.append([len(h) - 2, len(h) - 1])
+    h.append({"d" if r.random() < 0.7 else "fd": items})
+    return {"mod": "textlibs", "fn": "plist.dict", "h": h, "root": len(h) - 1,
+            "sort": r.random() < 0.7, "skip": r.random() < 0.5}
+
+
+def plx_dict_run(c):
+    objs = pl_build(c["h"])
+    d = objs[c["root"]]
+
+    def go():
+        out = []
+        for k, v in plistlib._dict_items(d, c["sort"], c["skip"]):
+            ki = next(i for i, o in enumerate(objs) if o is k)
+            vi = next(i for i, o in enumerate(objs) if o is v)
+            out.append([ki, vi])
+        return out
+    return common.py_result(go)
+
+
+def plx_leaf_case(r):
+    k = r.random()
+    if k < 0.25:
+        return plx_uid_case(r)
+    if k < 0.4:
+        return plx_b64_case(r)
+    if k < 0.55:
+        return plx_esc_case(r)
+    if k < 0.75:
+        return plx_dfs_case(r)
+    if k < 0.9:
+        return plx_dts_case(r)
+    return plx_dict_case(r)
+
+
+def plx_leaf_run(c):
+    fn = c["fn"]
+    if fn == "plist.uid":
+        return plx_uid_run(c)
+    if fn == "plist.b64e":
+        return common.py_result(lambda: list(plistlib._encode_base64(plx_b64_arg(c["s"]), c["w"])))
+    if fn == "plist.b64d":
+        return common.py_result(lambda: list(plistlib._decode_base64(plx_b64_arg(c["s"]))))
+    if fn == "plist.esc":
+        return common.py_result(lambda: cps(plistlib._escape(txt(c["t"]))))
+    if fn == "plist.dfs":
+        return common.py_result(lambda: pl_enc(plistlib._date_from_string(txt(c["s"]), c["aware"])))
+    if fn == "plist.dts":
+        assert _pl_time.timezone == 0 and _pl_time.daylight == 0, "plist.dts needs TZ=UTC"
+        tz = None if c["o"] is None else _pl_dt.timezone(_pl_dt.timedelta(microseconds=c["o"]))
+        d = (PL_EPOCH + _pl_dt.timedelta(microseconds=c["t"])).replace(tzinfo=tz)
+        return common.py_result(lambda: cps(plistlib._date_to_string(d, c["aware"])))
+    if fn == "plist.dict":
+        return plx_dict_run(c)
+    return None
+
+
+PLX_KINDS = os.environ.get("PLIST_KINDS", "")
+
+
 @area("plist", 8)
 class PlistArea:
     """plistlib's binary reader and writer and format detection (PlistModel.lean, PlistWrite.lean)."""
 
     @classmethod
     def gen(cls, r):
+        if PLX_KINDS == "leaf" or (not PLX_KINDS and r.random() < 0.3):
+            return plx_leaf_case(r)
+        if PLX_KINDS == "detect":
+            return pl_detect_case(r)
         k = r.random()
         if k < 0.5:
             return pl_loads_case(r)
@@ -6193,6 +6489,9 @@ class PlistArea:
     @classmethod
     def run(cls, c):
         fn = c["fn"]
+        res = plx_leaf_run(c)
+        if res is not None:
+            return res
         if fn == "plist.detect":
             b = bytes(c["b"])
             return {"ok": [plistlib._is_fmt_xml(b), plistlib._is_fmt_binary(b)]}
