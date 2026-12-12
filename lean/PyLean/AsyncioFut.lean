@@ -2,6 +2,7 @@ import PyLean.Registry
 import PyLean.AsyncioFut.Model
 import PyLean.AsyncioFut.Refute
 import PyLean.AsyncioFut.Counter
+import PyLean.AsyncioFut.HOps
 
 /-!
 asyncio's `Future` and `Task`, both twins (`Modules/_asynciomodule.c`, `Lib/asyncio/futures.py`,

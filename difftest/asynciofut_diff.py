@@ -616,6 +616,449 @@ def gen_case(rng):
             "grp": grp}
 
 
+# ---------------------------------------------------------------- suite h
+# The rest of futures.py (HModel.lean): Future accessors, __repr__/__del__, _log_traceback,
+# _asyncio_awaited_by and the module helpers, on _PyFuture and concurrent.futures.Future.
+
+import contextvars  # noqa: E402
+import logging  # noqa: E402
+import types  # noqa: E402
+from concurrent.futures import _base as cfb  # noqa: E402
+
+H = {}
+FUT_FILE = futures.__file__
+
+
+class HLoop:
+    def __init__(self):
+        self.closed = False
+        self.ready = []
+        self.handled = []
+
+    def get_debug(self):
+        return False
+
+    def _check_closed(self):
+        if self.closed:
+            raise RuntimeError('Event loop is closed')
+
+    def call_soon(self, callback, *args, context=None):
+        self._check_closed()
+        self.ready.append((callback, args, context, False))
+
+    def call_soon_threadsafe(self, callback, *args, context=None):
+        self._check_closed()
+        self.ready.append((callback, args, context, True))
+
+    def is_closed(self):
+        return self.closed
+
+    def create_future(self):
+        f = PF(loop=self)
+        H["afs"].append(f)
+        return f
+
+    def call_exception_handler(self, context):
+        self.handled.append(context)
+
+    def __repr__(self):
+        return "<HLoop>"
+
+
+class HCB:
+    def __init__(self, k):
+        self.k = k
+
+    def __call__(self, x):
+        H["calls"].append((self.k, x))
+        c = H["raisers"].get(self.k)
+        if c is not None:
+            raise c()
+
+    def __repr__(self):
+        return f"CB({self.k})"
+
+
+HCB.__name__ = HCB.__qualname__ = "CB"
+
+
+class _Count(logging.Handler):
+    def emit(self, record):
+        H["logged"] += 1
+
+
+cfb.LOGGER.addHandler(_Count())
+cfb.LOGGER.propagate = False
+
+HCLS = {"CancelledError": asyncio.CancelledError, "InvalidStateError": asyncio.InvalidStateError,
+        "RuntimeError": RuntimeError, "ValueError": ValueError, "AttributeError": AttributeError,
+        "TypeError": TypeError, "AssertionError": AssertionError, "IndexError": IndexError,
+        "cf.CancelledError": cfb.CancelledError, "cf.InvalidStateError": cfb.InvalidStateError,
+        "StopIteration": StopIteration, "U0": type("U0", (Exception,), {}),
+        "U1": type("U1", (Exception,), {})}
+HKEY = {v: k for k, v in HCLS.items()}
+
+
+def hnorm(s):
+    import re
+    return re.sub(r"instance at 0x[0-9a-f]+>", "instance at 0x?>", s.replace(FUT_FILE, "futures.py"))
+
+
+def hidx(lst, o):
+    for i, x in enumerate(lst):
+        if x is o:
+            return i
+    raise KeyError(o)
+
+
+def henc(v, d=6):
+    if d == 0:
+        return "deep"
+    if v is None or isinstance(v, bool):
+        return v
+    if isinstance(v, int):
+        return v
+    if isinstance(v, str):
+        return {"s": hnorm(v)}
+    if isinstance(v, PF):
+        return {"af": hidx(H["afs"], v)}
+    if isinstance(v, cfb.Future):
+        return {"cf": hidx(H["cfs"], v)}
+    if isinstance(v, HLoop):
+        return {"loop": hidx(H["loops"], v)}
+    if isinstance(v, BaseException):
+        c = v.__cause__
+        return {"exc": {"cls": HKEY[type(v)], "args": [henc(a, d - 1) for a in v.args],
+                        "tag": getattr(v, "tag", None),
+                        "cause": None if c is None else HKEY[type(c)]}}
+    if isinstance(v, frozenset):
+        return {"fset": sorted(hidx(H["afs"], x) for x in v)}
+    if isinstance(v, set):
+        return {"set": sorted(hidx(H["afs"], x) for x in v)}
+    if isinstance(v, contextvars.Context):
+        return "ctx"
+    if isinstance(v, HCB):
+        return {"cb": v.k}
+    if isinstance(v, types.FunctionType):
+        fv = dict(zip(v.__code__.co_freevars, [c.cell_contents for c in v.__closure__ or ()]))
+        if v.__name__ == "_call_check_cancel":
+            return {"checkCancel": [henc(fv["source"], d - 1), henc(fv["source_loop"], d - 1)]}
+        if v.__name__ == "_call_set_state":
+            return {"callSetState": [henc(fv["destination"], d - 1), henc(fv["dest_loop"], d - 1)]}
+        if v.__name__ == "_set_state":
+            return "setState"
+    if isinstance(v, types.MethodType):
+        return {"bound": [henc(v.__self__, d - 1), v.__name__]}
+    if isinstance(v, dict):
+        tb = v.get("source_traceback")
+        return {"ehctx": [hnorm(v["message"]), henc(v["exception"], d - 1), henc(v["future"], d - 1),
+                          None if tb is None else [[a, b] for a, b in tb]]}
+    raise TypeError(f"cannot encode {v!r}")
+
+
+def harg(j):
+    if isinstance(j, dict):
+        if "s" in j:
+            return j["s"]
+        if "af" in j:
+            return H["afs"][j["af"]]
+        if "cf" in j:
+            return H["cfs"][j["cf"]]
+        if "loop" in j:
+            return H["loops"][j["loop"]]
+        if "cb" in j:
+            return H["cbs"][j["cb"]]
+        if "newExc" in j:
+            c, m, tag = j["newExc"]
+            e = HCLS[c]() if m is None else HCLS[c](m)
+            e.tag = tag
+            return e
+    return j
+
+
+def hrun(op):
+    k = op[0]
+    a = [harg(x) for x in op[1:]] if k not in ("af", "cf", "setSrcTb") else None
+    if k == "newLoop":
+        lp = HLoop()
+        H["loops"].append(lp)
+        return lp
+    if k == "newAF":
+        f = PF(loop=H["loops"][op[1]])
+        H["afs"].append(f)
+        return f
+    if k == "newUninit":
+        f = PF.__new__(PF)
+        H["afs"].append(f)
+        return f
+    if k == "newCF":
+        c = cfb.Future()
+        H["cfs"].append(c)
+        return c
+    if k == "setRunning":
+        events._set_running_loop(None if op[1] is None else H["loops"][op[1]])
+        return None
+    if k == "closeLoop":
+        H["loops"][op[1]].closed = True
+        return None
+    if k == "raiser":
+        H["raisers"][op[1]] = HCLS[op[2]]
+        return None
+    if k in ("af", "cf"):
+        obj = H["afs" if k == "af" else "cfs"][op[1]]
+        return getattr(obj, op[2])(*[harg(x) for x in op[3]])
+    if k == "setLogTb":
+        H["afs"][op[1]]._log_traceback = a[1]
+        return None
+    if k == "del":
+        return H["afs"][op[1]].__del__()
+    if k == "awaitedBy":
+        return H["afs"][op[1]]._asyncio_awaited_by
+    if k == "repr":
+        return repr(H["afs"][op[1]])
+    if k == "setCancelledExc":
+        H["afs"][op[1]]._cancelled_exc = a[1]
+        return None
+    if k == "setSrcTb":
+        H["afs"][op[1]]._source_traceback = [tuple(x) for x in op[2]]
+        return None
+    fn = {"getLoopH": futures._get_loop, "srUnless": futures._set_result_unless_cancelled,
+          "convert": futures._convert_future_exc, "setConc": futures._set_concurrent_future_state,
+          "copyState": futures._copy_future_state, "chain": futures._chain_future,
+          "addAw": futures._py_future_add_to_awaited_by,
+          "discAw": futures._py_future_discard_from_awaited_by}.get(k)
+    if fn is not None:
+        return fn(*a)
+    if k == "wrap":
+        return futures.wrap_future(a[0], loop=a[1])
+    if k == "runOne":
+        lp = H["loops"][op[1]]
+        if not lp.ready:
+            return None
+        cb, args, ctx, _ = lp.ready.pop(0)
+        prev = events._get_running_loop()
+        events._set_running_loop(lp)
+        try:
+            if ctx is not None:
+                ctx.run(cb, *args)
+            else:
+                cb(*args)
+        finally:
+            events._set_running_loop(prev)
+        return None
+    raise ValueError(op)
+
+
+def run_python_h(case):
+    H.clear()
+    H.update(afs=[], cfs=[], loops=[], calls=[], raisers={}, logged=0,
+             cbs=[HCB(k) for k in range(4)])
+    events._set_running_loop(None)
+    log = []
+    try:
+        for op in case["ops"]:
+            try:
+                r = hrun(op)
+                log.append({"ok": henc(r)})
+            except BaseException as e:  # noqa: B902
+                log.append({"err": henc(e)})
+        afs = []
+        for f in H["afs"]:
+            cbs = f.__dict__.get("_callbacks")
+            afs.append([f._state, henc(f._result), henc(f._exception), henc(f._cancel_message),
+                        henc(f._cancelled_exc), f._Future__log_traceback,
+                        None if cbs is None else [henc(fn) for fn, _ in cbs],
+                        henc(f._Future__asyncio_awaited_by), henc(f._loop)])
+        cfs = [[c._state, henc(c._result), henc(c._exception), [henc(fn) for fn in c._done_callbacks]]
+               for c in H["cfs"]]
+        loops = [[lp.closed, [[henc(cb), [henc(x) for x in args], ts] for cb, args, _, ts in lp.ready],
+                  [henc(c) for c in lp.handled]] for lp in H["loops"]]
+        return {"ok": {"log": log, "afs": afs, "cfs": cfs, "loops": loops,
+                       "calls": [[k, henc(x)] for k, x in H["calls"]], "logged": H["logged"]}}
+    finally:
+        events._set_running_loop(None)
+
+
+def same_h(py, lean):
+    if isinstance(py, dict) and isinstance(lean, dict):
+        if set(py) != set(lean):
+            return False
+        if set(py) == {"s"} and isinstance(lean["s"], str) and lean["s"].startswith("~"):
+            return msg_ok(py["s"], lean["s"])
+        return all(same_h(py[k], lean[k]) for k in py)
+    if isinstance(py, list) and isinstance(lean, list):
+        return len(py) == len(lean) and all(same_h(a, b) for a, b in zip(py, lean))
+    return py == lean
+
+
+def first_diff_h(py, lean, path="$"):
+    if same_h(py, lean):
+        return None
+    if isinstance(py, dict) and isinstance(lean, dict) and set(py) == set(lean):
+        for k in py:
+            d = first_diff_h(py[k], lean[k], f"{path}.{k}")
+            if d:
+                return d
+    if isinstance(py, list) and isinstance(lean, list) and len(py) == len(lean):
+        for i, (a, b) in enumerate(zip(py, lean)):
+            d = first_diff_h(a, b, f"{path}[{i}]")
+            if d:
+                return d
+    return path, py, lean
+
+
+def gen_case_h(rng):
+    ops = []
+    tag = [100]
+    nl = rng.randint(1, 2)
+    ops += [["newLoop"] for _ in range(nl)]
+    naf = rng.randint(1, 3)
+    for _ in range(naf):
+        ops.append(["newAF", rng.randrange(nl)])
+    ninit = naf  # futures 0..ninit-1 are initialised
+    if rng.random() < 0.15:
+        ops.append(["newUninit"])
+        naf += 1
+    ncf = rng.randint(0, 2)
+    ops += [["newCF"] for _ in range(ncf)]
+    if rng.random() < 0.3:
+        ops.append(["raiser", rng.randrange(4), rng.choice(["U0", "CancelledError", "RuntimeError"])])
+    if rng.random() < 0.4:
+        ops.append(["setRunning", rng.randrange(nl)])
+    if rng.random() < 0.15:
+        ops.append(["closeLoop", rng.randrange(nl)])
+
+    def exc_spec(kinds=("U0", "U1", "cf.CancelledError", "cf.InvalidStateError", "CancelledError",
+                        "InvalidStateError", "StopIteration", "RuntimeError")):
+        tag[0] += 1
+        m = rng.choice([None, "m", "msg"])
+        if rng.random() < 0.1:
+            m = rng.choice(["x" * 31, "abcdefghijklmnopqrstuvwxyzABCDEFGH"])
+        return {"newExc": [rng.choice(kinds), m, tag[0]]}
+
+    def af():
+        return {"af": rng.randrange(naf)}
+
+    def cf():
+        return {"cf": rng.randrange(ncf)} if ncf else af()
+
+    def fut():
+        return af() if rng.random() < 0.55 or not ncf else cf()
+
+    def value():
+        r = rng.random()
+        if r < 0.25:
+            return rng.choice([0, 1, -7, 42, 10 ** rng.randint(35, 50) + 7, -(10 ** 45)])
+        if r < 0.4:
+            return {"s": "".join(rng.choice("abcxyz") for _ in range(rng.choice([0, 1, 5, 28, 29, 30, 40])))}
+        if r < 0.55:
+            return None
+        if r < 0.65:
+            return {"cb": rng.randrange(4)}
+        if r < 0.8:
+            # not the uninitialised future: reprlib's fallback for a raising repr embeds id()
+            return {"af": rng.randrange(ninit)}
+        if r < 0.9:
+            return exc_spec()
+        return rng.choice([True, False])
+
+    def anything():
+        r = rng.random()
+        if r < 0.35:
+            return fut()
+        if r < 0.5:
+            return {"loop": rng.randrange(nl)}
+        return value()
+
+    def one():
+        r = rng.random()
+        if r < 0.30:
+            i = rng.randrange(naf)
+            m = rng.choice(["cancel", "cancel", "cancelled", "done", "exception", "result",
+                            "set_result", "set_exception", "add_done_callback", "get_loop",
+                            "_make_cancelled_error"])
+            args = {"cancel": lambda: rng.choice([[], [value()]]),
+                    "set_result": lambda: [value()],
+                    "set_exception": lambda: [exc_spec() if rng.random() < 0.85 else value()],
+                    "add_done_callback": lambda: [{"cb": rng.randrange(4)}]}.get(m, lambda: [])()
+            return ["af", i, m, args]
+        if r < 0.42 and ncf:
+            j = rng.randrange(ncf)
+            m = rng.choice(["cancel", "set_running_or_notify_cancel", "set_result", "set_exception",
+                            "add_done_callback"])
+            args = {"set_result": lambda: [value()],
+                    "set_exception": lambda: [exc_spec()],
+                    "add_done_callback": lambda: [{"cb": rng.randrange(4)}]}.get(m, lambda: [])()
+            return ["cf", j, m, args]
+        if r < 0.50:
+            k = rng.choice(["setLogTb", "del", "awaitedBy", "repr", "repr", "setCancelledExc", "setSrcTb"])
+            i = rng.randrange(naf)
+            if k == "setLogTb":
+                return [k, i, rng.choice([False, 0, None, {"s": ""}, True, 1, {"s": "a"}, value()])]
+            if k == "setCancelledExc":
+                return [k, i, rng.choice([exc_spec(), None, 5])]
+            if k == "setSrcTb":
+                return [k, i, [[rng.choice(["a.py", "b.py"]), rng.randint(1, 99)]
+                               for _ in range(rng.randint(0, 2))]]
+            return [k, i]
+        if r < 0.56:
+            return ["getLoopH", anything()]
+        if r < 0.62:
+            return ["srUnless", fut() if rng.random() < 0.9 else anything(), value()]
+        if r < 0.66:
+            return ["convert", exc_spec() if rng.random() < 0.85 else value()]
+        if r < 0.72:
+            return ["setConc", cf() if rng.random() < 0.85 else anything(), fut()]
+        if r < 0.78:
+            return ["copyState", cf() if rng.random() < 0.85 else anything(), fut()]
+        if r < 0.88:
+            a = fut() if rng.random() < 0.9 else anything()
+            b = fut() if rng.random() < 0.9 else anything()
+            return ["chain", a, b]
+        if r < 0.92:
+            return ["wrap", cf() if rng.random() < 0.8 else anything(),
+                    rng.choice([None, {"loop": rng.randrange(nl)}, {"loop": rng.randrange(nl)}, 3])]
+        if r < 0.96:
+            return [rng.choice(["addAw", "discAw"]), af() if rng.random() < 0.9 else anything(),
+                    af() if rng.random() < 0.9 else anything()]
+        return ["runOne", rng.randrange(nl)]
+
+    for _ in range(rng.randint(3, 12)):
+        ops.append(one())
+        if rng.random() < 0.3:
+            ops.append(["runOne", rng.randrange(nl)])
+        if rng.random() < 0.05:
+            ops.append(["setRunning", rng.choice([None, rng.randrange(nl)])])
+    for _ in range(rng.randint(0, 4)):
+        ops.append(["runOne", rng.randrange(nl)])
+    if rng.random() < 0.5:
+        ops.append(["repr", rng.randrange(naf)])
+    return {"mod": "asynciofut", "fn": "h", "ops": ops}
+
+
+def main_h(args):
+    rng = random.Random(args.seed)
+    cases = [gen_case_h(rng) for _ in range(args.cases)]
+    if args.only is not None:
+        cases = [cases[args.only]]
+    leans = []
+    for i in range(0, len(cases), 2000):
+        leans += run_lean(cases[i:i + 2000])
+    bad = 0
+    for n, (c, lo) in enumerate(zip(cases, leans)):
+        py = run_python_h(c)
+        if "harness_error" in lo or not same_h(py, lo):
+            bad += 1
+            if bad <= args.show:
+                print("MISMATCH", n, json.dumps(c) if args.full else "", file=sys.stderr)
+                print("  first diff:", first_diff_h(py, lo), file=sys.stderr)
+                if args.full:
+                    print("  python:", json.dumps(py), file=sys.stderr)
+                    print("  lean:  ", json.dumps(lo), file=sys.stderr)
+    print(f"python {sys.version.split()[0]} suite h seed {args.seed}: {len(cases) - bad}/{len(cases)} agree")
+    return bad
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cases", type=int, default=20000)
@@ -623,7 +1066,11 @@ def main():
     ap.add_argument("--show", type=int, default=5)
     ap.add_argument("--full", action="store_true")
     ap.add_argument("--only", type=int)
+    ap.add_argument("--suite", choices=["all", "prog", "h"], default="all",
+                    help="prog: Future/Task programs (Model.lean); h: HModel.lean")
     args = ap.parse_args()
+    if args.suite == "h":
+        sys.exit(1 if main_h(args) else 0)
     rng = random.Random(args.seed)
     cases = [gen_case(rng) for _ in range(args.cases)]
     if args.only is not None:
@@ -650,6 +1097,8 @@ def main():
                     print("  lean:  ", json.dumps(lo), file=sys.stderr)
     print(f"python {sys.version.split()[0]} seed {args.seed}: {len(cases) - bad - skipped}/"
           f"{len(cases) - skipped} agree ({skipped} unbounded-recursion cases skipped)")
+    if args.suite == "all":
+        bad += main_h(args)
     sys.exit(1 if bad else 0)
 
 
