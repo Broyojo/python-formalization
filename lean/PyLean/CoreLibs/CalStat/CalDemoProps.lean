@@ -509,31 +509,43 @@ theorem demo_noColor_text (N : Names) (cal : Calendar) (hl : Highlight) (y m w l
         (textFormatyearExact_proven.2 N cal y w l c mm hN).2.2 hy rows hr |>.1]
       simp only [noColorAnsi, demoName_noColor, demoWeekText_noColor, List.nil_append, List.append_nil]
 
-/-- `_get_theme()` is `_colorize.get_theme(tty_file=sys.stdout)`: the theme set by `set_theme`
-when `can_colorize(file=sys.stdout)` holds for the `sys.stdout` of the call, and the all-empty
-`theme_no_color` otherwise, whatever `can_colorize` says of `sys.stderr` or any other file; neither
-`force_color` nor `force_no_color` is passed. `formatday`, `formatweekheader`, `formatmonthname` and
-`formatyear` read its `calendar` section. With the empty theme, which is what a pipe or `NO_COLOR`
-gives, `_CLIDemoCalendar` prints exactly the `TextCalendar` text: the month and year calendars agree
-for every first weekday, locale table, highlighted day, valid month and year below the 4300-digit
-limit. -/
+/-- `_get_theme()` is `_colorize.get_theme(tty_file=sys.stdout)`: it calls `can_colorize(file=...)`
+on the `sys.stdout` of the call and nothing else (whatever `can_colorize` says of `sys.stderr` or any
+other file; neither `force_color` nor `force_no_color` is passed), and gives the theme set by
+`set_theme` when that holds, the all-empty `theme_no_color` when it does not, and propagates the
+exception `can_colorize` raises (a closed `sys.stdout` makes `fileno()` raise `ValueError`).
+`_CLIDemoCalendar.formatyear` calls it first, so that exception is the result of `formatyear`.
+With the empty theme, which is what a pipe or `NO_COLOR` gives, `_CLIDemoCalendar` prints exactly
+the `TextCalendar` text: the month and year calendars agree for every first weekday, locale table,
+highlighted day, valid month and year below the 4300-digit limit. -/
 def DemoThemeExact : Prop :=
   (∀ (F : Type) (env : ColorEnv F) (sys : SysFiles F),
-    DC.getTheme env sys = (if env.canColorize sys.stdout = true then env.theme else ⟨[], [], [], []⟩)) ∧
+    DC.getTheme env sys = (match env.canColorize sys.stdout with
+      | .error e => .error e
+      | .ok b => .ok (if b then env.theme else noColorAnsi))) ∧
   (∀ (F : Type) (env : ColorEnv F) (sys : SysFiles F) (N : Names) (cal : Calendar) (hl : Highlight)
-    (y m w l c mm : Int), env.canColorize sys.stdout = false → N.WellFormed → ReprOk y →
+    (y w l c mm : Int) (e : PyExc), env.canColorize sys.stdout = .error e →
+    DC.formatyear (demoCalT (DC.getTheme env sys) N cal hl) y w l c mm = .error e) ∧
+  (∀ (F : Type) (env : ColorEnv F) (sys : SysFiles F) (N : Names) (cal : Calendar) (hl : Highlight)
+    (y m w l c mm : Int), env.canColorize sys.stdout = .ok false → N.WellFormed → ReprOk y →
     ((1 ≤ m ∧ m ≤ 12) →
-      DC.formatmonth (demoCal (DC.getTheme env sys) N cal hl) y m w l = TC.formatmonth (textCal N cal) y m w l) ∧
-    DC.formatyear (demoCal (DC.getTheme env sys) N cal hl) y w l c mm = TC.formatyear (textCal N cal) y w l c mm)
+      DC.formatmonth (demoCalT (DC.getTheme env sys) N cal hl) y m w l = TC.formatmonth (textCal N cal) y m w l) ∧
+    DC.formatyear (demoCalT (DC.getTheme env sys) N cal hl) y w l c mm = TC.formatyear (textCal N cal) y w l c mm)
 
 theorem demoThemeExact_proven : DemoThemeExact := by
   have h1 : ∀ (F : Type) (env : ColorEnv F) (sys : SysFiles F),
-      DC.getTheme env sys = (if env.canColorize sys.stdout = true then env.theme else ⟨[], [], [], []⟩) := by
+      DC.getTheme env sys = (match env.canColorize sys.stdout with
+        | .error e => .error e
+        | .ok b => .ok (if b then env.theme else noColorAnsi)) := by
     intro F env sys
-    simp [DC.getTheme, colorizeGetTheme, noColorAnsi]
-  refine ⟨h1, fun F env sys N cal hl y m w l c mm hc hN hy => ?_⟩
-  have : DC.getTheme env sys = noColorAnsi := by rw [h1, hc]; rfl
-  rw [this]
-  exact demo_noColor_text N cal hl y m w l c mm hN hy
+    cases h : env.canColorize sys.stdout with
+    | error e => simp [DC.getTheme, colorizeGetTheme, h, bind, Except.bind]
+    | ok b => cases b <;> simp [DC.getTheme, colorizeGetTheme, h, bind, Except.bind, pure, Except.pure]
+  refine ⟨h1, fun F env sys N cal hl y w l c mm e he => ?_, fun F env sys N cal hl y m w l c mm hc hN hy => ?_⟩
+  · have ht : DC.getTheme env sys = .error e := by rw [h1, he]
+    exact (demoFormatyearExact_proven.1 (demoCalT (DC.getTheme env sys) N cal hl) y w l c mm).1 e ht
+  · have : DC.getTheme env sys = .ok noColorAnsi := by rw [h1, hc]; rfl
+    rw [this]
+    exact demo_noColor_text N cal hl y m w l c mm hN hy
 
 end PyLean.CoreLibs.CalStat

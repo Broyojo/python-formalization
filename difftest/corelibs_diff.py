@@ -10166,8 +10166,8 @@ def calstat_gen_cal(rng):
         c["withyear"] = rng.random() < 0.7
         c["hl"] = calstat_hl(rng, c["y"], c["m"])
     elif fn == "d.get_theme":
-        c["out"] = rng.random() < 0.5
-        c["err"] = rng.random() < 0.5
+        c["out"] = rng.choice([True, False, "raise"])
+        c["err"] = rng.choice([True, False, "raise"])
     elif fn == "t.formatmonthname":
         c["width"] = calstat_small(rng) * 3
         c["withyear"] = rng.random() < 0.7
@@ -10236,6 +10236,10 @@ def calstat_gen_cal(rng):
                        rng.randint(1, 28)]}
         c["month"] = None if c["year"] is None or rng.random() < 0.4 else rng.choice(
             [0, 13, -1, rng.randint(1, 12), rng.randint(1, 12), rng.randint(1, 12)])
+        c["nobuf"] = rng.random() < 0.2
+        c["nowrite"] = rng.random() < 0.15
+        c["wfail"] = rng.random() < 0.15
+        c["gtfail"] = rng.random() < 0.15
     c["fn"] = "calstat." + fn
     if "fw" not in c:
         c["fw"] = calstat_fw(rng)
@@ -10285,17 +10289,67 @@ def calstat_main(c):
     saved = calstat_calendar.datetime
     calstat_calendar.datetime = calstat_types.SimpleNamespace(
         date=D, MINYEAR=calstat_dt.MINYEAR, MAXYEAR=calstat_dt.MAXYEAR)
-    raw = calstat_io.BytesIO()
-    out = calstat_io.TextIOWrapper(raw, encoding="utf-8", write_through=True)
+    log = []
+    out = calstat_Out(log, c)
+    saved_gt = calstat_colorize.get_theme
+    if c["gtfail"]:
+        def gt(**k):
+            raise ValueError("I/O operation on closed file.")
+        calstat_colorize.get_theme = gt
     try:
         with calstat_ctx.redirect_stdout(out), calstat_ctx.redirect_stderr(calstat_io.StringIO()):
             try:
-                calstat_calendar.main(args)
+                ret = calstat_calendar.main(args)
+                res = {"log": log, "ret": None if ret is None else repr(ret)}
             except SystemExit as e:
-                raise calstat_Stop(str(e.code))
+                res = {"log": log, "exc": "SystemExit", "msg": str(e.code)}
+            except Exception as e:
+                res = {"log": log, "exc": type(e).__name__,
+                       "msg": "~" if isinstance(e, UnicodeEncodeError) else str(e)}
     finally:
         calstat_calendar.datetime = saved
-    return raw.getvalue().hex()
+        calstat_colorize.get_theme = saved_gt
+    return res
+
+
+class calstat_Buf:
+    def __init__(self, out):
+        self._out = out
+
+    def write(self, b):
+        self._out._log.append(["b", bytes(b).hex()])
+        if self._out._c["wfail"]:
+            raise OSError("wfail")
+        return len(b)
+
+
+class calstat_Out:
+    """A sys.stdout that records each write: without `buffer` (nobuf), without `write` (nowrite),
+    or whose writes raise OSError after being recorded (wfail)."""
+
+    def __init__(self, log, c):
+        self._log, self._c = log, c
+
+    @property
+    def buffer(self):
+        if self._c["nobuf"]:
+            raise AttributeError("nobuf")
+        return calstat_Buf(self)
+
+    @property
+    def write(self):
+        if self._c["nowrite"]:
+            raise AttributeError("nowrite")
+        return self._write
+
+    def _write(self, s):
+        self._log.append(["t", s.encode("utf-8").hex()])
+        if self._c["wfail"]:
+            raise OSError("wfail")
+        return len(s)
+
+    def flush(self):
+        pass
 
 
 def calstat_table(c):
@@ -10359,35 +10413,81 @@ def calstat_fail_rows(c, rows):
     return rows
 
 
+class calstat_Rec:
+    """Records the calls made on self from outside any recorded method: the calls formatyear
+    itself makes, not those the methods make on self in turn."""
+    _depth = 0
+
+    def _rec(self, ev, f):
+        if self._depth == 0:
+            self._log.append(ev)
+        self._depth += 1
+        try:
+            return f()
+        finally:
+            self._depth -= 1
+
+
+def calstat_wk(theweek):
+    return [[d, wd] for d, wd in theweek]
+
+
 def calstat_TFail(c):
-    class TF(calstat_calendar.TextCalendar):
+    class TF(calstat_Rec, calstat_calendar.TextCalendar):
+        def formatweekheader(self, width):
+            return self._rec(["fwh", width], lambda: super(TF, self).formatweekheader(width))
+
         def formatmonthname(self, theyear, themonth, width, withyear=True):
-            if themonth == c["fm"]:
-                raise ValueError(f"m{themonth}")
-            return super().formatmonthname(theyear, themonth, width, withyear)
+            def f():
+                if themonth == c["fm"]:
+                    raise ValueError(f"m{themonth}")
+                return super(TF, self).formatmonthname(theyear, themonth, width, withyear)
+            return self._rec(["fmn", theyear, themonth, width, withyear], f)
 
         def formatweek(self, theweek, width):
-            return super().formatweek(calstat_fail_week(c, theweek), width)
+            return self._rec(["fw", calstat_wk(theweek), width],
+                             lambda: super(TF, self).formatweek(calstat_fail_week(c, theweek), width))
 
         def yeardays2calendar(self, year, width=3):
-            return calstat_fail_rows(c, super().yeardays2calendar(year, width))
-    return TF(c["fw"])
+            return self._rec(["ydc", year, width],
+                             lambda: calstat_fail_rows(c, super(TF, self).yeardays2calendar(year, width)))
+    t = TF(c["fw"])
+    t._log = []
+    return t
 
 
 def calstat_DFail(c):
-    class DF(calstat_calendar._CLIDemoCalendar):
+    class DF(calstat_Rec, calstat_calendar._CLIDemoCalendar):
+        def _get_theme(self):
+            return self._rec(["gt"], lambda: super(DF, self)._get_theme())
+
+        def formatweekheader(self, width):
+            return self._rec(["fwh", width], lambda: super(DF, self).formatweekheader(width))
+
         def formatmonthname(self, theyear, themonth, width, withyear=True):
-            if themonth == c["fm"]:
-                raise ValueError(f"m{themonth}")
-            return super().formatmonthname(theyear, themonth, width, withyear)
+            def f():
+                if themonth == c["fm"]:
+                    raise ValueError(f"m{themonth}")
+                return super(DF, self).formatmonthname(theyear, themonth, width, withyear)
+            return self._rec(["fmn", theyear, themonth, width, withyear], f)
 
         def formatweek(self, theweek, width, *, highlight_day=None):
-            return super().formatweek(calstat_fail_week(c, theweek), width, highlight_day=highlight_day)
+            return self._rec(["fw", calstat_wk(theweek), width, highlight_day],
+                             lambda: super(DF, self).formatweek(calstat_fail_week(c, theweek), width,
+                                                                highlight_day=highlight_day))
 
         def yeardays2calendar(self, year, width=3):
-            return calstat_fail_rows(c, super().yeardays2calendar(year, width))
+            return self._rec(["ydc", year, width],
+                             lambda: calstat_fail_rows(c, super(DF, self).yeardays2calendar(year, width)))
     hl = c.get("hl")
-    return DF(calstat_dt.date(*hl) if hl else None, c["fw"])
+    d = DF(calstat_dt.date(*hl) if hl else None, c["fw"])
+    d._log = []
+    return d
+
+
+def calstat_logged(obj, f):
+    r = py_result(lambda: calstat_lists(f()))
+    return {"log": obj._log, "r": r}
 
 
 def calstat_HFail(c):
@@ -10440,7 +10540,10 @@ def calstat_get_theme(c):
     saved = calstat_colorize.can_colorize, calstat_colorize.get_theme
     def can_colorize(*, file=None):
         f = calstat_sys.stdout if file is None else file
-        return c["out"] if f is calstat_sys.stdout else c["err"] if f is calstat_sys.stderr else False
+        v = c["out"] if f is calstat_sys.stdout else c["err"] if f is calstat_sys.stderr else False
+        if v == "raise":
+            raise ValueError("I/O operation on closed file.")
+        return v
     calstat_colorize.can_colorize = can_colorize
     calstat_colorize.get_theme = calstat_REAL_GET_THEME
     try:
@@ -10554,9 +10657,11 @@ def calstat_run_cal_inner(c, fn):
     if fn == "hs.formatyear":
         return HS.formatyear(y, c["width"])
     if fn == "tf.formatyear":
-        return calstat_TFail(c).formatyear(y, c["w"], c["l"], c["c"], c["m"])
+        t = calstat_TFail(c)
+        return calstat_logged(t, lambda: t.formatyear(y, c["w"], c["l"], c["c"], c["m"]))
     if fn == "df.formatyear":
-        return calstat_DFail(c).formatyear(y, c["w"], c["l"], c["c"], c["m"])
+        d = calstat_DFail(c)
+        return calstat_logged(d, lambda: d.formatyear(y, c["w"], c["l"], c["c"], c["m"]))
     if fn == "hf.formatyear":
         return calstat_HFail(c).formatyear(y, c["width"])
     if fn == "d.formatday":

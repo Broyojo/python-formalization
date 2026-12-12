@@ -42,6 +42,47 @@ def Gen.mapM {α β : Type} (g : Gen α) (f : α → Py β) : Py (List β) := do
 /-- `enumerate(it)`. -/
 def Gen.enum {α : Type} (g : Gen α) : Gen (α × Nat) := ⟨g.items.zipIdx, g.stop⟩
 
+/-! ## Computations that record their calls -/
+
+/-- A computation that records the calls it makes on `self` (or the writes it makes): the events,
+in order, up to and including the first call that raised, and the outcome. -/
+def Logged (ε α : Type) : Type := List ε × Py α
+
+namespace Logged
+
+def pure' {ε α : Type} (v : α) : Logged ε α := ([], .ok v)
+
+/-- Run `x`; when it raised, stop there with its events; otherwise run `f` on its value and append
+the events. -/
+def bind' {ε α β : Type} (x : Logged ε α) (f : α → Logged ε β) : Logged ε β :=
+  match x.2 with
+  | .error e => (x.1, .error e)
+  | .ok v => let y := f v; (x.1 ++ y.1, y.2)
+
+instance (ε : Type) : Monad (Logged ε) where
+  pure := pure'
+  bind := bind'
+
+/-- A step that is no call on `self`: its outcome, and no event. -/
+def lift {ε α : Type} (r : Py α) : Logged ε α := ([], r)
+
+/-- The call `ev` on `self`, whose outcome is `r`: the event is recorded whether or not it raised. -/
+def call {ε α : Type} (ev : ε) (r : Py α) : Logged ε α := ([ev], r)
+
+/-- `for x in xs: r.append(f(x))`. -/
+def mapM {ε α β : Type} (f : α → Logged ε β) : List α → Logged ε (List β)
+  | [] => pure' []
+  | a :: as => bind' (f a) (fun b => bind' (mapM f as) (fun bs => pure' (b :: bs)))
+
+end Logged
+
+/-- `Gen.mapM` recording calls: the iterator's own exception comes after its last item. -/
+def Gen.mapML {ε α β : Type} (g : Gen α) (f : α → Logged ε β) : Logged ε (List β) := do
+  let r ← Logged.mapM f g.items
+  match g.stop with
+  | some e => Logged.lift (.error e)
+  | none => pure r
+
 /-- `Py_UNICODE_ISSPACE`, Objects/unicodetype_db.h:6546-6581: what `str.strip()` and
 `str.rstrip()` remove. -/
 def pySpace (c : Char) : Bool :=
@@ -176,6 +217,63 @@ def TC.formatyear (S : TextM) (theyear w l c m : Int) : Py Str := do
   let header ← S.formatweekheader w
   let rows ← S.yeardays2calendar theyear m
   let body ← rows.enum.mapM (TC.yearRow S theyear w colwidth c l m header)
+  return v ++ body.flatten
+
+/-! ### `formatyear` with its calls on `self` recorded -/
+
+/-- The calls `TextCalendar.formatyear` can make on `self`, with every argument. -/
+inductive TCall where
+  | formatweekheader (w : Int)
+  | yeardays2calendar (theyear m : Int)
+  | formatmonthname (theyear themonth width : Int) (withyear : Bool)
+  | formatweek (theweek : Gen (Int × Int)) (width : Int)
+
+/-- `yearHead` recording calls, Lib/calendar.py:441-449 (and :785-793): the generator of names is
+consumed by `formatstring` (`' '.join`), which calls `fmn k` for every month in order. -/
+def yearHeadL {ε : Type} (fmn : Int → Logged ε Str) (months : List Int) (header : Str) (colwidth c l : Int) :
+    Logged ε Str := do
+  let names ← Logged.mapM fmn months
+  return nl l ++ pyRstrip (formatstring names colwidth c) ++ nl l ++
+    pyRstrip (formatstring (months.map (fun _ => header)) colwidth c) ++ nl l
+
+/-- `yearWeekLine` recording calls, Lib/calendar.py:453-461 (and :809-819). -/
+def yearWeekLineL {ε : Type} (row : List (List (Gen (Int × Int)))) (colwidth c l : Int)
+    (fw : Nat → Gen (Int × Int) → Logged ε Str) (j : Nat) : Logged ε Str := do
+  let weeks ← Logged.mapM (fun p => match p.1[j]? with
+    | none => pure []
+    | some wk => fw p.2 wk) row.zipIdx
+  return pyRstrip (formatstring weeks colwidth c) ++ nl l
+
+/-- `yearWeeks` recording calls, Lib/calendar.py:450-461 (and :807-819). -/
+def yearWeeksL {ε : Type} (row : List (List (Gen (Int × Int)))) (colwidth c l : Int)
+    (fw : Nat → Gen (Int × Int) → Logged ε Str) : Logged ε Str :=
+  if row.isEmpty then Logged.lift (.error (.valueError "max() iterable argument is empty"))
+  else do
+    let height := (row.map List.length).foldr max 0
+    let lines ← Logged.mapM (yearWeekLineL row colwidth c l fw) (List.range height)
+    return lines.flatten
+
+/-- `TC.yearRow` recording calls, Lib/calendar.py:439-461. -/
+def TC.yearRowL (S : TextM) (theyear w colwidth c l m : Int) (header : Str)
+    (p : List (List (Gen (Int × Int))) × Nat) : Logged TCall Str := do
+  let months := textMonthRow m (p.2 : Int)
+  let head ← yearHeadL (fun k => Logged.call (.formatmonthname theyear k colwidth false)
+    (S.formatmonthname theyear k colwidth false)) months header colwidth c l
+  let weeks ← yearWeeksL p.1 colwidth c l (fun _ wk => Logged.call (.formatweek wk w) (S.formatweek wk w))
+  return head ++ weeks
+
+/-- `TextCalendar.formatyear`, Lib/calendar.py:426-462, recording every call it makes on `self`
+(`TC.formatyear` is its outcome, `tcFormatyearL_snd`). -/
+def TC.formatyearL (S : TextM) (theyear w l c m : Int) : Logged TCall Str := do
+  let w := max 2 w
+  let l := max 1 l
+  let c := max 2 c
+  let colwidth := (w + 1) * 7 - 1
+  let yr ← Logged.lift (reprInt theyear)
+  let v := pyRstrip (center yr (colwidth * m + c * (m - 1))) ++ nl l
+  let header ← Logged.call (.formatweekheader w) (S.formatweekheader w)
+  let rows ← Logged.call (.yeardays2calendar theyear m) (S.yeardays2calendar theyear m)
+  let body ← rows.enum.mapML (TC.yearRowL S theyear w colwidth c l m header)
   return v ++ body.flatten
 
 /-- `TextCalendar.pryear`, Lib/calendar.py:464-466: what it writes. -/
@@ -434,12 +532,14 @@ theorem htmlCal_fix (N : Names) (A : HtmlAttrs) (cal : Calendar) (lookup : Str �
 
 /-! ## class _CLIDemoCalendar, Lib/calendar.py:684-820 -/
 
-/-- What `_colorize` sees, for file objects of type `F`: `can_colorize(file=f)` for each file object
-(Lib/_colorize.py:563-604, which reads the environment, `sys.flags` and `f.fileno()`), and the
-`calendar` section of the theme set by `set_theme` (`_theme`). A theme is modelled by its `calendar`
-section, the only one `calendar` reads. -/
+/-- What `_colorize` sees, for file objects of type `F`: for each file object, the outcome of
+`can_colorize(file=f)` (Lib/_colorize.py:563-604, which reads the environment, `sys.flags` and calls
+`f.fileno()` and `f.isatty()`) followed by the truth test of `if` in `get_theme`: `True`/`False`, or
+the exception either raised (a closed file's `fileno()` raises `ValueError`, which the
+`except OSError` at :603 does not catch); and the `calendar` section of the theme set by `set_theme`
+(`_theme`). A theme is modelled by its `calendar` section, the only one `calendar` reads. -/
 structure ColorEnv (F : Type) where
-  canColorize : F → Bool
+  canColorize : F → Py Bool
   theme : Ansi
 
 /-- `theme_no_color.calendar`, Lib/_colorize.py:608 (`Theme.no_colors()` sets every colour to `""`). -/
@@ -452,14 +552,18 @@ structure SysFiles (F : Type) where
 
 /-- `_colorize.get_theme(*, tty_file=None, force_color=False, force_no_color=False)`,
 Lib/_colorize.py:614-635, with `can_colorize(file=tty_file)` taking `None` as `sys.stdout`
-(Lib/_colorize.py:572-573). -/
+(Lib/_colorize.py:572-573): `force_color or (not force_no_color and can_colorize(...))`
+short-circuits, and an exception of `can_colorize` propagates (:631-635). -/
 def colorizeGetTheme {F : Type} (env : ColorEnv F) (sys : SysFiles F) (ttyFile : Option F)
-    (forceColor forceNoColor : Bool) : Ansi :=
-  if forceColor || (!forceNoColor && env.canColorize (ttyFile.getD sys.stdout)) then env.theme
-  else noColorAnsi
+    (forceColor forceNoColor : Bool) : Py Ansi := do
+  let cond ← if forceColor then pure true
+    else if !forceNoColor then env.canColorize (ttyFile.getD sys.stdout)
+    else pure false
+  if cond then return env.theme
+  return noColorAnsi
 
 /-- `_CLIDemoCalendar._get_theme`, Lib/calendar.py:689-692: `get_theme(tty_file=sys.stdout)`. -/
-def DC.getTheme {F : Type} (env : ColorEnv F) (sys : SysFiles F) : Ansi :=
+def DC.getTheme {F : Type} (env : ColorEnv F) (sys : SysFiles F) : Py Ansi :=
   colorizeGetTheme env sys (some sys.stdout) false false
 
 /-- What `self.<name>` finds on a `_CLIDemoCalendar` instance. -/
@@ -565,13 +669,49 @@ def DC.formatyear (S : DemoM) (theyear w l c m : Int) : Py Str := do
   let body ← rows.enum.mapM (DC.yearRow S theyear w colwidth c l m header)
   return v ++ body.flatten
 
+/-- The calls `_CLIDemoCalendar.formatyear` can make on `self`, with every argument;
+`formatweek` carries its `highlight_day` keyword. -/
+inductive DCall where
+  | getTheme
+  | formatweekheader (w : Int)
+  | yeardays2calendar (theyear m : Int)
+  | formatmonthname (theyear themonth width : Int) (withyear : Bool)
+  | formatweek (theweek : Gen (Int × Int)) (width : Int) (highlightDay : Option Int)
+
+/-- `DC.yearRow` recording calls, Lib/calendar.py:783-819. -/
+def DC.yearRowL (S : DemoM) (theyear w colwidth c l m : Int) (header : Str)
+    (p : List (List (Gen (Int × Int))) × Nat) : Logged DCall Str := do
+  let months := textMonthRow m (p.2 : Int)
+  let head ← yearHeadL (fun k => Logged.call (.formatmonthname theyear k colwidth false)
+    (S.formatmonthname theyear k colwidth false)) months header colwidth c l
+  let pos := monthPos S.highlightDay theyear months
+  let weeks ← yearWeeksL p.1 colwidth c l (fun k wk =>
+    Logged.call (.formatweek wk w (colDay S.highlightDay pos k)) (S.formatweek wk w (colDay S.highlightDay pos k)))
+  return head ++ weeks
+
+/-- `_CLIDemoCalendar.formatyear`, Lib/calendar.py:768-820, recording every call it makes on
+`self` (`DC.formatyear` is its outcome, `dcFormatyearL_snd`). -/
+def DC.formatyearL (S : DemoM) (theyear w l c m : Int) : Logged DCall Str := do
+  let w := max 2 w
+  let l := max 1 l
+  let c := max 2 c
+  let colwidth := (w + 1) * 7 - 1
+  let theme ← Logged.call .getTheme S.getTheme
+  let yr ← Logged.lift (reprInt theyear)
+  let year := pyRstrip (center yr (colwidth * m + c * (m - 1)))
+  let v := theme.header ++ year ++ theme.reset ++ nl l
+  let header ← Logged.call (.formatweekheader w) (S.formatweekheader w)
+  let rows ← Logged.call (.yeardays2calendar theyear m) (S.yeardays2calendar theyear m)
+  let body ← rows.enum.mapML (DC.yearRowL S theyear w colwidth c l m header)
+  return v ++ body.flatten
+
 /-- A `_CLIDemoCalendar` instance with first weekday `cal` and `highlight_day = hl` whose
-`_get_theme().calendar` is `A`. `super().formatweekheader` is `TextCalendar.formatweekheader` run on
+`_get_theme().calendar` is the outcome `TA`. `super().formatweekheader` is `TextCalendar.formatweekheader` run on
 this instance, whose `formatweekday` is `T`'s; `formatmonthname` is `fmn` applied to the instance. -/
-def demoCalWith (A : Ansi) (T : TextM) (fmn : DemoM → Int → Int → Int → Bool → Py Str) (cal : Calendar)
+def demoCalWith (TA : Py Ansi) (T : TextM) (fmn : DemoM → Int → Int → Int → Bool → Py Str) (cal : Calendar)
     (hl : Highlight) : DemoM :=
   let S0 : DemoM := {
-    highlightDay := hl, getTheme := .ok A, monthdays2calendar := calMonthdays2 cal,
+    highlightDay := hl, getTheme := TA, monthdays2calendar := calMonthdays2 cal,
     yeardays2calendar := calYeardays2 cal, formatday := fun _ _ _ _ => .ok [],
     formatweek := fun _ _ _ => .ok [], formatweekheader := fun _ => .ok [],
     formatmonthname := fun _ _ _ _ => .ok [] }
@@ -582,10 +722,13 @@ def demoCalWith (A : Ansi) (T : TextM) (fmn : DemoM → Int → Int → Int → 
     formatmonthname := fmn S1 }
 
 /-- A `_CLIDemoCalendar(highlight_day=hl)` instance with first weekday `cal`, under the locale
-table `N`, whose `_get_theme()` gives `A`. `super()` is `TextCalendar`, whose
+table `N`, whose `_get_theme()` has the outcome `TA`. `super()` is `TextCalendar`, whose
 `formatweekheader` runs on this instance with `TextCalendar.formatweekday`. -/
-def demoCal (A : Ansi) (N : Names) (cal : Calendar) (hl : Highlight) : DemoM :=
-  demoCalWith A (textCal N cal) (fun S => DC.formatmonthname (TC.formatmonthname N) S) cal hl
+def demoCalT (TA : Py Ansi) (N : Names) (cal : Calendar) (hl : Highlight) : DemoM :=
+  demoCalWith TA (textCal N cal) (fun S => DC.formatmonthname (TC.formatmonthname N) S) cal hl
+
+/-- `demoCalT` whose `_get_theme()` gives the theme `A`. -/
+def demoCal (A : Ansi) (N : Names) (cal : Calendar) (hl : Highlight) : DemoM := demoCalT (.ok A) N cal hl
 
 theorem demoCal_fix (A : Ansi) (N : Names) (cal : Calendar) (hl : Highlight) :
     let S := demoCal A N cal hl
@@ -613,13 +756,13 @@ def locHtmlCal (e : LocaleEnv) (loc : String) (A : HtmlAttrs) (cal : Calendar)
   htmlCalWith (fun d => inLocale e loc (fun N => HC.formatweekday N A d))
     (fun y m wy => inLocale e loc (fun N => HC.formatmonthname N A y m wy)) A cal lookup
 
-/-- `_CLIDemoLocaleCalendar(highlight_day=hl, locale=loc)` (Lib/calendar.py:823-826) with theme `A`:
+/-- `_CLIDemoLocaleCalendar(highlight_day=hl, locale=loc)` (Lib/calendar.py:823-826) whose `_get_theme()` has the outcome `TA`:
 its MRO is `LocaleTextCalendar`, `_CLIDemoCalendar`, `TextCalendar`, so `formatweekday` is
 `LocaleTextCalendar`'s (Lib/calendar.py:655-657, read by `TextCalendar.formatweekheader` under
 `_CLIDemoCalendar.formatweekheader`) and `formatmonthname` is `LocaleTextCalendar`'s, whose
 `super()` is `_CLIDemoCalendar.formatmonthname` (Lib/calendar.py:659-661). -/
-def locDemoCal (A : Ansi) (e : LocaleEnv) (loc : String) (cal : Calendar) (hl : Highlight) : DemoM :=
-  demoCalWith A
+def locDemoCal (TA : Py Ansi) (e : LocaleEnv) (loc : String) (cal : Calendar) (hl : Highlight) : DemoM :=
+  demoCalWith TA
     (textCalWith (fun d w => inLocale e loc (fun N => TC.formatweekday N d w))
       (fun y m w wy => inLocale e loc (fun N => TC.formatmonthname N y m w wy)) cal)
     (fun S y m w wy => inLocale e loc (fun N => DC.formatmonthname (TC.formatmonthname N) S y m w wy)) cal hl

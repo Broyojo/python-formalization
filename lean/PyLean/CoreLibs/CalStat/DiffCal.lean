@@ -185,6 +185,53 @@ def htmlCalFail (cal : Calendar) (fails : List Int) : HtmlM :=
 
 def encAnsi (a : Ansi) : Json := Json.arr #[encS a.header, encS a.highlight, encS a.weekday, encS a.reset]
 
+def encOptInt : Option Int → Json
+  | some d => toJson d
+  | none => Json.null
+
+def encTCall : TCall → Json
+  | .formatweekheader w => Json.arr #[toJson "fwh", toJson w]
+  | .yeardays2calendar y m => Json.arr #[toJson "ydc", toJson y, toJson m]
+  | .formatmonthname y k w wy => Json.arr #[toJson "fmn", toJson y, toJson k, toJson w, toJson wy]
+  | .formatweek wk w => Json.arr #[toJson "fw", encL encPair wk.items, toJson w]
+
+def encDCall : DCall → Json
+  | .getTheme => Json.arr #[toJson "gt"]
+  | .formatweekheader w => Json.arr #[toJson "fwh", toJson w]
+  | .yeardays2calendar y m => Json.arr #[toJson "ydc", toJson y, toJson m]
+  | .formatmonthname y k w wy => Json.arr #[toJson "fmn", toJson y, toJson k, toJson w, toJson wy]
+  | .formatweek wk w hd => Json.arr #[toJson "fw", encL encPair wk.items, toJson w, encOptInt hd]
+
+/-- A recorded call log and the outcome. -/
+def encLogged {ε α : Type} (encE : ε → Json) (enc : α → Json) (x : Logged ε α) : Json :=
+  Json.mkObj [("log", encL encE x.1), ("r", encPy enc x.2)]
+
+/-- `main`'s writes and outcome; a message the model does not render is `~`. -/
+def encMainLog (x : Logged MainOut Unit) : Json :=
+  let log := encL (fun w => match w with
+    | .text s => Json.arr #[toJson "t", encBytes (s.flatMap utf8Bytes)]
+    | .bytes b => Json.arr #[toJson "b", encBytes b]) x.1
+  match x.2 with
+  | .ok () => Json.mkObj [("log", log), ("ret", Json.null)]
+  | .error e => Json.mkObj [("log", log), ("exc", toJson e.className),
+      ("msg", toJson (if e.message.startsWith "~" then "~" else e.message))]
+
+/-- The `sys.stdout` of a `main` case: `nobuf` has no `buffer`, `nowrite` no `write`, and with
+`wfail` both `write` methods raise `OSError('wfail')` after recording the write. -/
+def testStdout (nobuf nowrite wfail : Bool) : StdoutOps where
+  buffer := if nobuf then some (.named "AttributeError" "nobuf") else none
+  bufferWrite := none
+  write := if nowrite then some (.named "AttributeError" "nowrite") else none
+  writeBytes := fun _ => if wfail then some (.named "OSError" "wfail") else none
+  writeText := fun _ => if wfail then some (.named "OSError" "wfail") else none
+
+/-- What the stubbed `can_colorize` returns for a file: `true`, `false`, or `"raise"` for
+`ValueError('I/O operation on closed file.')`. -/
+def getColor (j : Json) (k : String) : Except String (Py Bool) := do
+  match (← field j k) with
+  | .bool b => return .ok b
+  | _ => return .error (.valueError "I/O operation on closed file.")
+
 /-- `calendar` cases. `none` for a name that is not a calendar function. -/
 def runCal (fn : String) (j : Json) : Option (Except String Json) :=
   let cal : Except String Calendar := do return ⟨← getInt j "fw"⟩
@@ -298,10 +345,10 @@ def runCal (fn : String) (j : Json) : Option (Except String Json) :=
   | "hs.formatmonth" => some do
     return encPy encS ((htmlCalSub (← cal)).formatmonth (← getInt j "y") (← getInt j "m") (← getBool j "withyear"))
   | "tf.formatyear" => some do
-    return encPy encS ((textCalFail (← cal) (← getInt j "fm") (← getInt j "fd") (← getInt j "ins")).formatyear
+    return encLogged encTCall encS (TC.formatyearL (textCalFail (← cal) (← getInt j "fm") (← getInt j "fd") (← getInt j "ins"))
       (← getInt j "y") (← getInt j "w") (← getInt j "l") (← getInt j "c") (← getInt j "m"))
   | "df.formatyear" => some do
-    return encPy encS (DC.formatyear (demoCalFail (← cal) (← getHl j) (← getInt j "fm") (← getInt j "fd") (← getInt j "ins"))
+    return encLogged encDCall encS (DC.formatyearL (demoCalFail (← cal) (← getHl j) (← getInt j "fm") (← getInt j "fd") (← getInt j "ins"))
       (← getInt j "y") (← getInt j "w") (← getInt j "l") (← getInt j "c") (← getInt j "m"))
   | "hf.formatyear" => some do
     return encPy encS (HC.formatyear (htmlCalFail (← cal) (← getIL j "fails")) (← getInt j "y") (← getInt j "width"))
@@ -340,14 +387,18 @@ def runCal (fn : String) (j : Json) : Option (Except String Json) :=
   | "d.formatyear" => some do
     return encPy encS (DC.formatyear (demoCal testAnsi cNames (← cal) (← getHl j)) (← getInt j "y") (← getInt j "w") (← getInt j "l") (← getInt j "c") (← getInt j "m"))
   | "d.get_theme" => some do
-    let out ← getBool j "out"
-    let err ← getBool j "err"
+    let out ← getColor j "out"
+    let err ← getColor j "err"
     -- file objects: `true` is `sys.stdout`, `false` is `sys.stderr`
-    return encAnsi (DC.getTheme ⟨fun f => if f then out else err, testAnsi⟩ ⟨true, false⟩)
+    return encPy encAnsi (DC.getTheme ⟨fun f => if f then out else err, testAnsi⟩ ⟨true, false⟩)
   | "main" => some do
     let t ← getIL j "today"
-    return encPy encMain (mainBody (⟨fun _ => true, testAnsi⟩ : ColorEnv Bool) ⟨true, false⟩ mainEnv testLocName
-      codecLookup (t[0]!, t[1]!, t[2]!) (← getOptions j))
+    let gt ← getBool j "gtfail"
+    let cenv : ColorEnv Bool := ⟨fun _ => if gt then .error (.valueError "I/O operation on closed file.") else .ok true,
+      testAnsi⟩
+    return Json.mkObj [("ok", encMainLog (mainBody cenv ⟨true, false⟩
+      (testStdout (← getBool j "nobuf") (← getBool j "nowrite") (← getBool j "wfail")) mainEnv testLocName
+      codecLookup (t[0]!, t[1]!, t[2]!) (← getOptions j)))]
   | _ => none
 
 end PyLean.CoreLibs.CalStat

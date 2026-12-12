@@ -25,37 +25,87 @@ def encodeStrictL (lookup : Str → Py (Char → Option (List Nat))) (encoding s
   | some _ => .error (.named "UnicodeEncodeError" "~unencodable")
   | none => return s.flatMap (fun ch => (f ch).getD [])
 
-/-- `main` from Lib/calendar.py:945 on, given the parsed options `o` and `today = date.today()`. -/
-def mainBody {F : Type} (cenv : ColorEnv F) (sys : SysFiles F) (e : LocaleEnv) (locName : Str → Str → String)
-    (lookup : Str → Py (Char → Option (List Nat))) (today : Date) (o : Options) : Py MainOut := do
-  if strTruthy o.locale && !strTruthy o.encoding then throw parserError
+/-- What `main` does with `sys.stdout` (Lib/calendar.py:962 and :989-993), as the exception each
+step raises (`none` when it succeeds): the attribute lookups `sys.stdout.buffer` (`AttributeError`
+for a text stream without one, such as `io.StringIO`, or for `sys.stdout = None`), `.write` on that
+buffer, and `sys.stdout.write`; and the calls `sys.stdout.buffer.write(b)` and
+`sys.stdout.write(s)`, whose return values `main` discards. This is the same `sys.stdout` whose
+`can_colorize` outcome `ColorEnv` gives for `_get_theme()`; the two records describe different
+operations on it. -/
+structure StdoutOps where
+  buffer : Option PyExc
+  bufferWrite : Option PyExc
+  write : Option PyExc
+  writeBytes : List Nat → Option PyExc
+  writeText : Str → Option PyExc
+
+/-- A step that raises `e`, or succeeds with `None`. -/
+def raiseOpt : Option PyExc → Py Unit
+  | some e => .error e
+  | none => .ok ()
+
+/-- `sys.stdout.buffer.write` as a value (`write = sys.stdout.buffer.write`): the two lookups. -/
+def StdoutOps.bufferWriteLookup (so : StdoutOps) : Py Unit := do
+  raiseOpt so.buffer
+  raiseOpt so.bufferWrite
+
+/-- `main` from Lib/calendar.py:945 on, given the parsed options `o` and `today = date.today()`:
+the writes it makes to `sys.stdout` (each with its argument; `.text s` is `sys.stdout.write(s)`,
+`.bytes b` is `sys.stdout.buffer.write(b)`) and its outcome, `None` (it has no `return`) or the
+exception. -/
+def mainBody {F : Type} (cenv : ColorEnv F) (sys : SysFiles F) (so : StdoutOps) (e : LocaleEnv)
+    (locName : Str → Str → String) (lookup : Str → Py (Char → Option (List Nat))) (today : Date)
+    (o : Options) : Logged MainOut Unit := do
+  if strTruthy o.locale && !strTruthy o.encoding then Logged.lift (throw parserError)
   let loc := locName (o.locale.getD []) (o.encoding.getD [])
   let cal : Calendar := (Calendar.mk 0).setfirstweekday o.firstWeekday
   if o.type = lit "html" then
     let H := if strTruthy o.locale then locHtmlCal e loc htmlDefaults cal lookup
       else htmlCal (e.names e.current) htmlDefaults cal lookup
     let encoding := o.encoding.getD (lit "utf-8")
-    match o.year with
-    | none => return .bytes (← HC.formatyearpage H today.1 3 (some o.css) (some encoding))
-    | some y =>
-      match o.month with
-      | some mo =>
-        if mo != 0 then return .bytes (← HC.formatmonthpage H y mo (some o.css) (some encoding))
-        else return .bytes (← HC.formatyearpage H y 3 (some o.css) (some encoding))
-      | none => return .bytes (← HC.formatyearpage H y 3 (some o.css) (some encoding))
+    Logged.lift so.bufferWriteLookup
+    let page ← Logged.lift (match o.year with
+      | none => HC.formatyearpage H today.1 3 (some o.css) (some encoding)
+      | some y =>
+        match o.month with
+        | some mo =>
+          if mo != 0 then HC.formatmonthpage H y mo (some o.css) (some encoding)
+          else HC.formatyearpage H y 3 (some o.css) (some encoding)
+        | none => HC.formatyearpage H y 3 (some o.css) (some encoding))
+    Logged.call (.bytes page) (raiseOpt (so.writeBytes page))
   else
     let D := if strTruthy o.locale then locDemoCal (DC.getTheme cenv sys) e loc cal (some today)
-      else demoCal (DC.getTheme cenv sys) (e.names e.current) cal (some today)
+      else demoCalT (DC.getTheme cenv sys) (e.names e.current) cal (some today)
     match o.month with
-    | some mo => validateMonth mo
+    | some mo => Logged.lift (validateMonth mo)
     | none => pure ()
-    let result ← match o.year, o.month with
+    let result ← Logged.lift (match o.year, o.month with
       | none, some _ => DC.formatyear D today.1 o.width o.lines 6 3
       | none, none => DC.formatyear D today.1 o.width o.lines o.spacing o.months
       | some y, none => DC.formatyear D y o.width o.lines o.spacing o.months
-      | some y, some mo => DC.formatmonth D y mo o.width o.lines
-    if strTruthy o.encoding then return .bytes (← encodeStrictL lookup (o.encoding.getD []) result)
-    return .text result
+      | some y, some mo => DC.formatmonth D y mo o.width o.lines)
+    Logged.lift (raiseOpt so.write)
+    if strTruthy o.encoding then
+      let b ← Logged.lift (encodeStrictL lookup (o.encoding.getD []) result)
+      Logged.lift so.bufferWriteLookup
+      Logged.call (.bytes b) (raiseOpt (so.writeBytes b))
+    else
+      Logged.call (.text result) (raiseOpt (so.writeText result))
+
+/-- `x`, then `k` on its value, adding no event: what `Logged.lift x >>= k` is. -/
+def thenL {ε α β : Type} (x : Py α) (k : α → List ε × Py β) : List ε × Py β :=
+  match x with
+  | .error e => ([], .error e)
+  | .ok v => k v
+
+theorem Logged.lift_bind {ε α β : Type} (x : Py α) (f : α → Logged ε β) :
+    (Logged.lift x >>= f) = thenL x f := by
+  cases x with
+  | error e => rfl
+  | ok v => rfl
+
+theorem Logged.pure_bind {ε α β : Type} (v : α) (f : α → Logged ε β) :
+    ((pure v : Logged ε α) >>= f) = f v := rfl
 
 /-! ## The locale calendars in a sane `LC_TIME` state -/
 
@@ -81,9 +131,9 @@ theorem locHtmlCal_ok (e : LocaleEnv) (t : String) (A : HtmlAttrs) (cal : Calend
   simp only [locHtmlCal, inLocale_ok e t _ he ht hs]
   rfl
 
-theorem locDemoCal_ok (A : Ansi) (e : LocaleEnv) (t : String) (cal : Calendar) (hl : Highlight)
+theorem locDemoCal_ok (A : Py Ansi) (e : LocaleEnv) (t : String) (cal : Calendar) (hl : Highlight)
     (he : e.Sane) (ht : t ≠ "") (hs : e.supported t = true) :
-    locDemoCal A e t cal hl = demoCal A (e.names t) cal hl := by
+    locDemoCal A e t cal hl = demoCalT A (e.names t) cal hl := by
   simp only [locDemoCal, inLocale_ok e t _ he ht hs]
   rfl
 
@@ -116,74 +166,100 @@ theorem locHtml_pages_err (e : LocaleEnv) (t : String) (A : HtmlAttrs) (cal : Ca
   · simp only [HC.formatmonthpage, hm y m true, bind, Except.bind]
 
 /-- With a locale that cannot be set, `_CLIDemoLocaleCalendar.formatmonth` fails with `locale.Error`
-at the month name and `formatyear` at the first weekday name of the header. -/
-theorem locDemo_err (A : Ansi) (e : LocaleEnv) (t : String) (cal : Calendar) (hl : Highlight)
+at the month name, and `formatyear` with the exception of `self._get_theme()`, its first call, or
+else with `locale.Error` at the first weekday name of the header. -/
+theorem locDemo_err (A : Py Ansi) (e : LocaleEnv) (t : String) (cal : Calendar) (hl : Highlight)
     (ht : t ≠ "") (hs : e.supported t = false) :
     (∀ y m w l, DC.formatmonth (locDemoCal A e t cal hl) y m w l = .error localeErr) ∧
-    (∀ y w l c m, ReprOk y → DC.formatyear (locDemoCal A e t cal hl) y w l c m = .error localeErr) := by
+    (∀ y w l c m, ReprOk y → DC.formatyear (locDemoCal A e t cal hl) y w l c m =
+      (match A with
+       | .error x => .error x
+       | .ok _ => .error localeErr)) := by
   have hn : ∀ y m w wy, (locDemoCal A e t cal hl).formatmonthname y m w wy = .error localeErr := by
     intro y m w wy
     simp only [locDemoCal, demoCalWith]
     exact inLocale_err e t _ ht hs
   refine ⟨fun y m w l => ?_, fun y w l c m hy => ?_⟩
   · simp only [DC.formatmonth, hn, bind, Except.bind]
-  · have hh : (locDemoCal A e t cal hl).formatweekheader (max 2 w) = .error localeErr := by
-      obtain ⟨x, rest, hx⟩ := iterweekdays_cons cal
-      simp only [locDemoCal, demoCalWith, textCalWith, DC.formatweekheader, TC.formatweekheader, calIterweekdays,
-        Gen.mapM, Gen.ofList, hx, List.mapM_cons, inLocale_err e t _ ht hs, bind, Except.bind]
-    exact (demoFormatyearExact_proven.1 (locDemoCal A e t cal hl) y w l c m).2.2.1 A rfl hy _ hh
+  · cases A with
+    | error x =>
+      have hg : (locDemoCal (.error x) e t cal hl).getTheme = .error x := rfl
+      exact (demoFormatyearExact_proven.1 (locDemoCal (.error x) e t cal hl) y w l c m).1 x hg
+    | ok a =>
+      have hn : ∀ y m w wy, (locDemoCal (.ok a) e t cal hl).formatmonthname y m w wy = .error localeErr := by
+        intro y m w wy
+        simp only [locDemoCal, demoCalWith]
+        exact inLocale_err e t _ ht hs
+      have hg : (locDemoCal (.ok a) e t cal hl).getTheme = .ok a := rfl
+      have hh : (locDemoCal (.ok a) e t cal hl).formatweekheader (max 2 w) = .error localeErr := by
+        obtain ⟨x, rest, hx⟩ := iterweekdays_cons cal
+        simp only [locDemoCal, demoCalWith, textCalWith, DC.formatweekheader, TC.formatweekheader, calIterweekdays,
+          Gen.mapM, Gen.ofList, hx, List.mapM_cons, inLocale_err e t _ ht hs, bind, Except.bind]
+      exact (demoFormatyearExact_proven.1 (locDemoCal (.ok a) e t cal hl) y w l c m).2.2.1 a hg hy _ hh
 
-/-- `main` after parsing: `--locale` without `--encoding` exits through `parser.error` (status 2)
-before anything else. With `-t html` it writes the bytes of `formatyearpage(year, css=..., encoding=...)`
-(today's year without a year argument, also for month 0) or `formatmonthpage(year, month, ...)`
-for a non-zero month, with UTF-8 when no encoding is given, on an `HTMLCalendar` whose first
-weekday is `-f`, or a `LocaleHTMLCalendar` of `(locale, encoding)` with `--locale`. Otherwise a
-month is validated first (`IllegalMonthError`), then it is `_CLIDemoCalendar(highlight_day=today)`
-(or `_CLIDemoLocaleCalendar` of `(locale, encoding)` with `--locale`) with first weekday `-f` and
-the theme `_get_theme()`: `formatmonth(year, month, w, l)` for a month, `formatyear(year or today's
-year, w, l, c=-s, m=-m)` without one; the text is written as is, or encoded strictly when
-`--encoding` is given.
+/-- `main` after parsing, with every write it makes and its outcome: `--locale` without
+`--encoding` exits through `parser.error` (`SystemExit(2)`, writing argparse's usage to stderr)
+before anything else. With `-t html` it first looks up `sys.stdout.buffer.write` (a `sys.stdout`
+without `buffer` raises there, before any formatting), then writes once, with
+`sys.stdout.buffer.write`, the bytes of `formatyearpage(year, css=..., encoding=...)` (today's year
+without a year argument, also for month 0) or `formatmonthpage(year, month, ...)` for a non-zero
+month, with UTF-8 when no encoding is given, on an `HTMLCalendar` whose first weekday is `-f`, or a
+`LocaleHTMLCalendar` of `(locale, encoding)` with `--locale`. Otherwise a month is validated first
+(`IllegalMonthError`), then it is `_CLIDemoCalendar(highlight_day=today)` (or
+`_CLIDemoLocaleCalendar` of `(locale, encoding)` with `--locale`) with first weekday `-f` and the
+theme `_get_theme()`: `formatmonth(year, month, w, l)` for a month, `formatyear(year or today's
+year, w, l, c=-s, m=-m)` without one; then `sys.stdout.write` is looked up, and the text is written
+once with it, or, with `--encoding`, encoded strictly, `sys.stdout.buffer.write` looked up, and the
+bytes written once with that. Each lookup's or write's exception is the outcome; otherwise `main`
+returns `None` (it has no `return`). Nothing else is written.
 
 `--locale L --encoding E` makes the names those of the locale `locName L E`: when `LC_TIME` can be
-set to it, `main` writes exactly what it writes without `--locale` with `LC_TIME` already set to
-that locale; when it cannot, the output is `locale.Error` (for a valid month and a year below the
-4300-digit limit). -/
+set to it, `main` does exactly what it does without `--locale` with `LC_TIME` already set to that
+locale; when it cannot, the outcome is `locale.Error` with nothing written (for a valid month and a
+year below the 4300-digit limit), after the `sys.stdout.buffer.write` lookup for `-t html` and the
+`_get_theme()` call of `formatyear`. -/
 def MainExact : Prop :=
-  ∀ (F : Type) (cenv : ColorEnv F) (sys : SysFiles F) (e : LocaleEnv) (locName : Str → Str → String)
-    (lookup : Str → Py (Char → Option (List Nat))) (today : Date) (o : Options),
+  ∀ (F : Type) (cenv : ColorEnv F) (sys : SysFiles F) (so : StdoutOps) (e : LocaleEnv)
+    (locName : Str → Str → String) (lookup : Str → Py (Char → Option (List Nat))) (today : Date) (o : Options),
     let cal : Calendar := ⟨o.firstWeekday⟩
     let loc := locName (o.locale.getD []) (o.encoding.getD [])
     let H := if strTruthy o.locale then locHtmlCal e loc htmlDefaults cal lookup
       else htmlCal (e.names e.current) htmlDefaults cal lookup
     let D := if strTruthy o.locale then locDemoCal (DC.getTheme cenv sys) e loc cal (some today)
-      else demoCal (DC.getTheme cenv sys) (e.names e.current) cal (some today)
+      else demoCalT (DC.getTheme cenv sys) (e.names e.current) cal (some today)
     let enc := o.encoding.getD (lit "utf-8")
-    let run := mainBody cenv sys e locName lookup today
-    (strTruthy o.locale = true → strTruthy o.encoding = false → run o = .error parserError) ∧
+    let run := mainBody cenv sys so e locName lookup today
+    let writePage := fun (page : Py (List Nat)) => thenL so.bufferWriteLookup (fun _ =>
+      thenL page (fun b => ([MainOut.bytes b], raiseOpt (so.writeBytes b))))
+    (strTruthy o.locale = true → strTruthy o.encoding = false → run o = ([], .error parserError)) ∧
     (¬(strTruthy o.locale = true ∧ strTruthy o.encoding = false) → o.type = lit "html" →
-      (o.year = none → run o = (HC.formatyearpage H today.1 3 (some o.css) (some enc)).map .bytes) ∧
+      (o.year = none → run o = writePage (HC.formatyearpage H today.1 3 (some o.css) (some enc))) ∧
       (∀ y mo, o.year = some y → o.month = some mo → mo ≠ 0 → run o =
-        (HC.formatmonthpage H y mo (some o.css) (some enc)).map .bytes) ∧
+        writePage (HC.formatmonthpage H y mo (some o.css) (some enc))) ∧
       (∀ y, o.year = some y → (o.month = none ∨ o.month = some 0) → run o =
-        (HC.formatyearpage H y 3 (some o.css) (some enc)).map .bytes)) ∧
+        writePage (HC.formatyearpage H y 3 (some o.css) (some enc)))) ∧
     (¬(strTruthy o.locale = true ∧ strTruthy o.encoding = false) → o.type ≠ lit "html" →
-      (∀ mo, o.month = some mo → ¬(1 ≤ mo ∧ mo ≤ 12) → run o = .error (illegalMonth mo)) ∧
-      (∀ r, (match o.year, o.month with
-          | none, some _ => DC.formatyear D today.1 o.width o.lines 6 3
-          | none, none => DC.formatyear D today.1 o.width o.lines o.spacing o.months
-          | some y, none => DC.formatyear D y o.width o.lines o.spacing o.months
-          | some y, some mo => DC.formatmonth D y mo o.width o.lines) = r →
-        (∀ mo, o.month = some mo → 1 ≤ mo ∧ mo ≤ 12) →
-        run o = (do
-          let s ← r
-          if strTruthy o.encoding then return .bytes (← encodeStrictL lookup (o.encoding.getD []) s)
-          return .text s))) ∧
+      (∀ mo, o.month = some mo → ¬(1 ≤ mo ∧ mo ≤ 12) → run o = ([], .error (illegalMonth mo))) ∧
+      ((∀ mo, o.month = some mo → 1 ≤ mo ∧ mo ≤ 12) →
+        run o = thenL (match o.year, o.month with
+            | none, some _ => DC.formatyear D today.1 o.width o.lines 6 3
+            | none, none => DC.formatyear D today.1 o.width o.lines o.spacing o.months
+            | some y, none => DC.formatyear D y o.width o.lines o.spacing o.months
+            | some y, some mo => DC.formatmonth D y mo o.width o.lines) (fun s =>
+          thenL (raiseOpt so.write) (fun _ =>
+            if strTruthy o.encoding then
+              thenL (encodeStrictL lookup (o.encoding.getD []) s) (fun b =>
+                thenL so.bufferWriteLookup (fun _ => ([MainOut.bytes b], raiseOpt (so.writeBytes b))))
+            else ([MainOut.text s], raiseOpt (so.writeText s)))))) ∧
     (∀ L E, o.locale = some L → o.encoding = some E → L ≠ [] → E ≠ [] → e.Sane → locName L E ≠ "" →
       (e.supported (locName L E) = true →
-        run o = mainBody cenv sys { e with current := locName L E } locName lookup today { o with locale := none }) ∧
+        run o = mainBody cenv sys so { e with current := locName L E } locName lookup today { o with locale := none }) ∧
       (e.supported (locName L E) = false → ReprOk (o.year.getD today.1) →
-        (o.type = lit "html" → run o = .error localeErr) ∧
-        (o.type ≠ lit "html" → (∀ mo, o.month = some mo → 1 ≤ mo ∧ mo ≤ 12) → run o = .error localeErr)))
+        (o.type = lit "html" → run o = thenL so.bufferWriteLookup (fun _ => ([], .error localeErr))) ∧
+        (o.type ≠ lit "html" → (∀ mo, o.month = some mo → 1 ≤ mo ∧ mo ≤ 12) →
+          run o = (match o.year, o.month with
+            | some _, some _ => ([], .error localeErr)
+            | _, _ => thenL (DC.getTheme cenv sys) (fun _ => ([], .error localeErr))))))
 
 theorem strTruthy_some (L : Str) (h : L ≠ []) : strTruthy (some L) = true := by
   cases L with
@@ -191,50 +267,50 @@ theorem strTruthy_some (L : Str) (h : L ≠ []) : strTruthy (some L) = true := b
   | cons _ _ => rfl
 
 theorem mainExact_proven : MainExact := by
-  intro F cenv sys e locName lookup today o
+  intro F cenv sys so e locName lookup today o
   simp only
   refine ⟨?_, ?_, ?_, ?_⟩
   · intro h1 h2
-    simp [mainBody, h1, h2, throw, throwThe, MonadExceptOf.throw]
+    simp only [mainBody, h1, h2, Bool.not_false, Bool.and_self, ite_true, Logged.lift_bind]
     rfl
   · intro hne hh
     have hg : (strTruthy o.locale && !strTruthy o.encoding) = false := by
       cases h1 : strTruthy o.locale <;> cases h2 : strTruthy o.encoding <;> simp_all
     refine ⟨?_, ?_, ?_⟩
     · intro hy
-      simp only [mainBody, hg, hh, hy, Bool.false_eq_true, ite_false, ite_true, Calendar.setfirstweekday]
-      cases HC.formatyearpage _ today.1 3 (some o.css) (some (o.encoding.getD (lit "utf-8"))) <;> rfl
+      simp only [mainBody, hg, hh, hy, Bool.false_eq_true, ite_false, ite_true, Calendar.setfirstweekday,
+        Logged.pure_bind, Logged.lift_bind]
+      rfl
     · intro y mo hy hm h0
       simp only [mainBody, hg, hh, hy, hm, Bool.false_eq_true, ite_false, ite_true, Calendar.setfirstweekday,
-        bne_iff_ne, ne_eq, h0, not_false_eq_true]
-      cases HC.formatmonthpage _ y mo (some o.css) (some (o.encoding.getD (lit "utf-8"))) <;> rfl
+        bne_iff_ne, ne_eq, h0, not_false_eq_true, Logged.pure_bind, Logged.lift_bind]
+      rfl
     · intro y hy hm
       rcases hm with hm | hm
-      · simp only [mainBody, hg, hh, hy, hm, Bool.false_eq_true, ite_false, ite_true, Calendar.setfirstweekday]
-        cases HC.formatyearpage _ y 3 (some o.css) (some (o.encoding.getD (lit "utf-8"))) <;> rfl
       · simp only [mainBody, hg, hh, hy, hm, Bool.false_eq_true, ite_false, ite_true, Calendar.setfirstweekday,
-          bne_self_eq_false]
-        cases HC.formatyearpage _ y 3 (some o.css) (some (o.encoding.getD (lit "utf-8"))) <;> rfl
+          Logged.pure_bind, Logged.lift_bind]
+        rfl
+      · simp only [mainBody, hg, hh, hy, hm, Bool.false_eq_true, ite_false, ite_true, Calendar.setfirstweekday,
+          bne_self_eq_false, Logged.pure_bind, Logged.lift_bind]
+        rfl
   · intro hne hh
     have hg : (strTruthy o.locale && !strTruthy o.encoding) = false := by
       cases h1 : strTruthy o.locale <;> cases h2 : strTruthy o.encoding <;> simp_all
     refine ⟨?_, ?_⟩
     · intro mo hm hbad
-      simp [mainBody, hg, hh, hm, validateMonth_err mo hbad, bind, Except.bind]
-    · intro r hr hv
+      simp only [mainBody, hg, hh, hm, Bool.false_eq_true, ite_false, Calendar.setfirstweekday,
+        Logged.pure_bind, Logged.lift_bind, validateMonth_err mo hbad]
+      rfl
+    · intro hv
       cases hm : o.month with
       | none =>
-        simp only [hm] at hr
-        simp only [mainBody, hg, hh, hm, Bool.false_eq_true, ite_false, Calendar.setfirstweekday, bind, Except.bind,
-          pure, Except.pure]
-        rw [← hr]
+        simp only [mainBody, hg, hh, hm, Bool.false_eq_true, ite_false, Calendar.setfirstweekday,
+          Logged.pure_bind, Logged.lift_bind]
         cases o.year <;> rfl
       | some mo =>
-        simp only [hm] at hr
         have hv' := validateMonth_ok mo (hv mo hm)
-        simp only [mainBody, hg, hh, hm, hv', Bool.false_eq_true, ite_false, Calendar.setfirstweekday, bind,
-          Except.bind, pure, Except.pure]
-        rw [← hr]
+        simp only [mainBody, hg, hh, hm, hv', Bool.false_eq_true, ite_false, Calendar.setfirstweekday,
+          Logged.pure_bind, Logged.lift_bind, thenL]
         cases o.year <;> rfl
   · intro L E hL hE hL0 hE0 he hn
     have tL : strTruthy (some L) = true := strTruthy_some L hL0
@@ -251,21 +327,26 @@ theorem mainExact_proven : MainExact := by
       | none =>
         simp only [hy', Option.getD_none, Option.getD_some] at hy
         simp only [mainBody, hL, hE, tL, tE, hh, hy', Option.getD_some, Bool.not_true, Bool.and_false,
-          Bool.false_eq_true, ↓reduceIte, Calendar.setfirstweekday, h1 today.1 hy, bind, Except.bind]
+          Bool.false_eq_true, ↓reduceIte, Calendar.setfirstweekday, h1 today.1 hy, Logged.pure_bind, Logged.lift_bind]
+        cases so.bufferWriteLookup <;> rfl
       | some y =>
         simp only [hy', Option.getD_none, Option.getD_some] at hy
         cases hm : o.month with
         | none =>
           simp only [mainBody, hL, hE, tL, tE, hh, hy', hm, Option.getD_some, Bool.not_true, Bool.and_false,
-            Bool.false_eq_true, ↓reduceIte, Calendar.setfirstweekday, h1 y hy, bind, Except.bind]
+            Bool.false_eq_true, ↓reduceIte, Calendar.setfirstweekday, h1 y hy, Logged.pure_bind, Logged.lift_bind]
+          cases so.bufferWriteLookup <;> rfl
         | some mo =>
           by_cases h0 : mo = 0
           · subst h0
             simp only [mainBody, hL, hE, tL, tE, hh, hy', hm, Option.getD_some, Bool.not_true, Bool.and_false,
-              Bool.false_eq_true, ↓reduceIte, Calendar.setfirstweekday, bne_self_eq_false, h1 y hy, bind, Except.bind]
+              Bool.false_eq_true, ↓reduceIte, Calendar.setfirstweekday, bne_self_eq_false, h1 y hy,
+              Logged.pure_bind, Logged.lift_bind]
+            cases so.bufferWriteLookup <;> rfl
           · simp only [mainBody, hL, hE, tL, tE, hh, hy', hm, Option.getD_some, Bool.not_true, Bool.and_false,
               Bool.false_eq_true, ↓reduceIte, Calendar.setfirstweekday, bne_iff_ne, ne_eq, h0,
-              not_false_eq_true, h2 y mo, bind, Except.bind]
+              not_false_eq_true, h2 y mo, Logged.pure_bind, Logged.lift_bind]
+            cases so.bufferWriteLookup <;> rfl
     · obtain ⟨h1, h2⟩ := locDemo_err (DC.getTheme cenv sys) e (locName L E) ⟨o.firstWeekday⟩ (some today) hn hs
       cases hm : o.month with
       | none =>
@@ -273,23 +354,27 @@ theorem mainExact_proven : MainExact := by
         | none =>
           simp only [hy', Option.getD_none, Option.getD_some] at hy
           simp only [mainBody, hL, hE, tL, tE, hh, hy', hm, Option.getD_some, Bool.not_true, Bool.and_false,
-            Bool.false_eq_true, ↓reduceIte, Calendar.setfirstweekday, h2 _ _ _ _ _ hy, bind, Except.bind, pure,
-            Except.pure]
+            Bool.false_eq_true, ↓reduceIte, Calendar.setfirstweekday, h2 _ _ _ _ _ hy, Logged.pure_bind,
+            Logged.lift_bind]
+          cases DC.getTheme cenv sys <;> rfl
         | some y =>
           simp only [hy', Option.getD_none, Option.getD_some] at hy
           simp only [mainBody, hL, hE, tL, tE, hh, hy', hm, Option.getD_some, Bool.not_true, Bool.and_false,
-            Bool.false_eq_true, ↓reduceIte, Calendar.setfirstweekday, h2 _ _ _ _ _ hy, bind, Except.bind, pure,
-            Except.pure]
+            Bool.false_eq_true, ↓reduceIte, Calendar.setfirstweekday, h2 _ _ _ _ _ hy, Logged.pure_bind,
+            Logged.lift_bind]
+          cases DC.getTheme cenv sys <;> rfl
       | some mo =>
         have hv' := validateMonth_ok mo (hv mo hm)
         cases hy' : o.year with
         | none =>
           simp only [hy', Option.getD_none, Option.getD_some] at hy
           simp only [mainBody, hL, hE, tL, tE, hh, hy', hm, hv', Option.getD_some, Bool.not_true, Bool.and_false,
-            Bool.false_eq_true, ↓reduceIte, Calendar.setfirstweekday, h2 _ _ _ _ _ hy, bind, Except.bind, pure,
-            Except.pure]
+            Bool.false_eq_true, ↓reduceIte, Calendar.setfirstweekday, h2 _ _ _ _ _ hy, Logged.pure_bind,
+            Logged.lift_bind, thenL]
+          cases DC.getTheme cenv sys <;> rfl
         | some y =>
           simp only [mainBody, hL, hE, tL, tE, hh, hy', hm, hv', Option.getD_some, Bool.not_true, Bool.and_false,
-            Bool.false_eq_true, ↓reduceIte, Calendar.setfirstweekday, h1, bind, Except.bind, pure, Except.pure]
+            Bool.false_eq_true, ↓reduceIte, Calendar.setfirstweekday, h1, Logged.pure_bind, Logged.lift_bind, thenL]
+          rfl
 
 end PyLean.CoreLibs.CalStat
