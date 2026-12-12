@@ -6722,14 +6722,25 @@ def plr_run(c):
 # ---- plistlib on file objects (PlistBinFile.lean, PlistFileIO.lean, PlistFileDiff.lean) ----
 
 class PlbFile:
-    """write() records each call and raises ValueError('boom') at write call `wfail`; tell()
-    returns `base` plus the length written so far and raises OSError(29) at tell call `tfail`."""
+    """write() records each call and raises ValueError('boom'), struct.error('boom') or
+    UnicodeEncodeError('ascii', 'x', 0, 1, 'boom') (by `wexc`) when `wfail` calls are recorded (when
+    `wrec`, it records that call before raising); tell() returns `base` plus the length written
+    so far and raises OSError(29) at tell call `tfail`."""
 
-    def __init__(self, base, wfail, tfail):
+    def __init__(self, base, wfail, tfail, wexc="ValueError", wrec=False):
         self.base, self.wfail, self.tfail, self.out, self.n, self.nt = base, wfail, tfail, [], 0, 0
+        self.wexc, self.wrec = wexc, wrec
 
     def write(self, x):
         if len(self.out) == self.wfail:
+            if self.wrec:
+                self.out.append({"b": list(x)} if isinstance(x, (bytes, bytearray)) else {"s": list(map(ord, x))})
+                self.n += len(x)
+            # made inline (C constructors): a helper would be a Python frame under the frame limit
+            if self.wexc == "error":
+                raise struct.error("boom")
+            if self.wexc == "UnicodeEncodeError":
+                raise UnicodeEncodeError("ascii", "x", 0, 1, "boom")
             raise ValueError("boom")
         self.out.append({"b": list(x)} if isinstance(x, (bytes, bytearray)) else {"s": list(map(ord, x))})
         self.n += len(x)
@@ -6812,6 +6823,15 @@ def pl_io_case(r):
                 "r": 400 if r.random() < 0.8 else r.randint(1, 5)}
     c["base"] = 0 if r.random() < 0.6 else r.choice([1, 7, 255, 256, 65536, 2**32, 2**64 - 40, 2**64])
     c["wfail"] = -1 if r.random() < 0.7 else r.randint(0, 12)
+    c["wexc"] = r.choice(["ValueError", "error", "UnicodeEncodeError"])
+    c["wrec"] = r.random() < 0.5
+    if c["fn"] == "plist.bw" and r.random() < 0.25:
+        # the two try blocks of _write_object (:787-791, :821-827): a negative int and a str,
+        # with the file's write raising at one of the first few calls
+        neg = r.choice([-1, -2, -255, -2**31, -2**63, -2**63 - 1, -2**64, -r.randrange(1, 2**63)])
+        st = r.choice([[97], [97, 98, 99], list(range(97, 97 + 15)), [233], [8364, 97], [0x1F600], []])
+        c["h"], c["root"] = [{"l": [1, 2]}, {"i": neg}, {"s": st}], 0
+        c["wfail"] = r.randint(0, 6)
     c["tfail"] = -1 if r.random() < 0.8 else r.randint(0, 12)
     if r.random() < 0.15:
         c["r"] = r.randint(1, 14)
@@ -6844,7 +6864,7 @@ def pl_io_run(c):
         assert _pl_time.timezone == 0 and _pl_time.daylight == 0, "plist.dump needs TZ=UTC"
     objs = pl_build(c["h"])
     root = objs[c["root"]]
-    f = PlbFile(c["base"], c["wfail"], c["tfail"])
+    f = PlbFile(c["base"], c["wfail"], c["tfail"], c.get("wexc", "ValueError"), c.get("wrec", False))
     if fn == "plist.dump":
         k, v = pl_with_frames(c["r"], lambda: plistlib.dump(
             root, f, fmt=PL_FMT[c["fmt"]], sort_keys=c["sort"], skipkeys=c["skip"],

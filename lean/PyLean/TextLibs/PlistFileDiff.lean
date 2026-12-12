@@ -9,13 +9,26 @@ namespace PyLean.TextLibs.Plist
 
 open Lean PyLean PyLean.Diff
 
-/-- `PlbFile`: `write` records each call and raises `ValueError('boom')` at call number `wfail`;
-`tell` returns `base` plus the length written and raises `OSError(29, 'Illegal seek')` at its
-call number `tfail`. Both are Python methods (a frame each). -/
-def plbFile (base : Nat) (wfail tfail : Int) : WFile (List Chunk × Nat) where
+/-- The exception `PlbFile.write` raises: `ValueError('boom')`, `struct.error('boom')` or
+`UnicodeEncodeError('ascii', 'x', 0, 1, 'boom')`. -/
+def plbExc (k : String) : PyExc :=
+  match k with
+  | "error" => .named "error" "boom"
+  | "UnicodeEncodeError" => .named "UnicodeEncodeError" "'ascii' codec can't encode character '\\x78' in position 0: boom"
+  | _ => .valueError "boom"
+
+/-- `PlbFile`: `write` records each call and raises `plbExc wexc` when it is called with
+`wfail` calls recorded (recording that call first when `wrec`, so it keeps raising only when it
+does not record); `tell` returns `base` plus the length written and raises
+`OSError(29, 'Illegal seek')` at its call number `tfail`. Both are Python methods (a frame each). -/
+def plbFile (base : Nat) (wfail tfail : Int) (wexc : String := "ValueError") (wrec : Bool := false) :
+    WFile (List Chunk × Nat) where
   write s r x := match r with
     | 0 => .error recErr
-    | _ + 1 => if (s.1.length : Int) = wfail then .error (.valueError "boom") else .ok (s.1 ++ [x], s.2)
+    | _ + 1 => if (s.1.length : Int) = wfail then .error (plbExc wexc) else .ok (s.1 ++ [x], s.2)
+  writeFail s r x := match r with
+    | 0 => s
+    | _ + 1 => if wrec then (s.1 ++ [x], s.2) else s
   tell s r := match r with
     | 0 => .error recErr
     | _ + 1 =>
@@ -71,11 +84,15 @@ def runFile (fn : String) (j : Json) : Except String Json := do
   match fn with
   | "plist.dump" =>
     let F := plbFile (← getNat j "base") (← getInt j "wfail") (← getInt j "tfail")
+      ((j.getObjValAs? String "wexc").toOption.getD "ValueError")
+      ((j.getObjValAs? Bool "wrec").toOption.getD false)
     let r := dumpF F (← getNat j "r") (← heapJ j) (← getNat j "root") (fmtJ (← getStr j "fmt")) (← cfgJ j)
       ([], 0)
     return wFileRes r
   | "plist.bw" =>
     let F := plbFile (← getNat j "base") (← getInt j "wfail") (← getInt j "tfail")
+      ((j.getObjValAs? String "wexc").toOption.getD "ValueError")
+      ((j.getObjValAs? Bool "wrec").toOption.getD false)
     let cfg ← cfgJ j
     let aw ← awareJ j
     let r ← getNat j "r"

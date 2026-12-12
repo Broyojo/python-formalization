@@ -246,7 +246,7 @@ def accumSeconds (f : F64) : Py (Int × F64) := do
   -- y = sum + x; *leftover += fracpart
   return (sum + x2, F64.add (F64.zero false) frac2)
 
-/-- The rounding of a nonzero `leftover_us` in `delta_new_impl`, :2899-2926: `whole_us =
+/-- The rounding of a nonzero `leftover_us` in `delta_new_impl`, :2887-2922: `whole_us =
 round(leftover_us)`, or, exactly halfway, `2.0 * round((leftover_us + x_is_odd) * 0.5) -
 x_is_odd` with `x_is_odd = x & 1`; then `(long)whole_us`. -/
 def wholeUs (x : Int) (leftover : F64) : Int :=

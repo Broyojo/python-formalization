@@ -194,36 +194,6 @@ theorem objChunksSpec_proven : ObjChunksSpec := by
   · simp only [objChunks, call, hc, bind, Except.bind]
 
 
-/-- `_write_object(value)` with `r` frames left, on any file (`WFile`) in state `s`, with
-`self._object_offsets` `offs`: `RecursionError` with fewer than two frames (its own and
-`_getrefnum`'s), before touching the file; `KeyError` from `_getrefnum` (:775) for a value
-`_flatten` never recorded, before touching the file; otherwise `fp.tell()` is called first
-(:776; its exception propagates), then the branch's writes (`ObjChunksSpec` gives each one's
-bytes and frames, or the exception raised before the first) are made in order, the first that
-raises ending the call with its exception; on success the offsets have `ref`'s entry set to what
-`tell()` returned, and the file is in the state the last write left. -/
-def WriteObjectCallsSpec : Prop :=
-  ∀ {σ : Type} (F : WFile σ) (H : WHeap) (cfg : WCfg) (refSize : Nat) (st : WState) (c r : Nat)
-    (offs : List Nat) (s : σ),
-    writeObjectF F 0 H cfg refSize st c offs s = .error recErr ∧
-    writeObjectF F 1 H cfg refSize st c offs s = .error recErr ∧
-    (lookupW H st c = none → writeObjectF F (r + 2) H cfg refSize st c offs s = .error (.keyError "~")) ∧
-    ∀ ref, lookupW H st c = some ref →
-      writeObjectF F (r + 2) H cfg refSize st c offs s =
-        match F.tell s (r + 1) with
-        | .error e => .error e
-        | .ok (p, s1) =>
-          match objChunks (r + 1) H cfg refSize st c with
-          | .error e => .error e
-          | .ok cs =>
-            -- the writes in order: the first that raises ends the call
-            match cs.foldl (fun (acc : Py σ) (x : Nat × List Nat) =>
-                match acc with
-                | .error e => .error e
-                | .ok s => F.write s x.1 (.bytes x.2)) (.ok s1) with
-            | .error e => .error e
-            | .ok s2 => .ok (offs.set ref p, s2)
-
 theorem runWrites_fold {σ : Type} (F : WFile σ) : ∀ (cs : List (Nat × List Nat)) (acc : Py σ),
     (match acc with | .error e => .error e | .ok s => runWrites F s cs) =
       cs.foldl (fun (acc : Py σ) (x : Nat × List Nat) =>
@@ -239,6 +209,165 @@ theorem runWrites_fold {σ : Type} (F : WFile σ) : ∀ (cs : List (Nat × List 
       simp only [runWrites]
       cases F.write s r (.bytes b) <;> rfl
 
+/-- The branch of `_write_object` (:777-869) with `r + 1` frames left in its body, on any file
+(`WFile`) in state `s`, for every kind of exception the file's `write` can raise:
+- a negative int (:787-791): below `-2**63` `struct.pack` raises and the call is
+  `OverflowError(value)` with no write; otherwise one `fp.write` of `0x13` and the 8-byte two's
+  complement, and if that `write` raises, a `struct.error` (`isinstance(e, struct.error)`)
+  becomes `OverflowError(value)` and any other exception propagates unchanged;
+- an all-ASCII str (:820-829): the `0x5` header write (one frame deeper, inside `_write_size`),
+  then the ASCII bytes; if the header write raises a `UnicodeEncodeError`, the `except` runs from
+  the state that `write` left (`writeFail`): the `0x6` header with the UTF-16 unit count (here the
+  length), then the UTF-16BE bytes, each of those writes' exceptions propagating; any other
+  exception of the header write propagates; an exception of the data write propagates;
+- a str with a non-ASCII character and no surrogate: the `0x6` header then the UTF-16BE bytes,
+  nothing caught (the header write is in the `except` arm, the data write after the `try`);
+- a str with a surrogate: a `UnicodeEncodeError` before any write;
+- every other value: the writes of `objChunks` (`ObjChunksSpec`) in order, the first that raises
+  ending the call with its exception, uncaught. -/
+def WriteBranchSpec : Prop :=
+  ∀ {σ : Type} (F : WFile σ) (H : WHeap) (cfg : WCfg) (refSize : Nat) (st : WState) (c r : Nat)
+    (s : σ),
+    let B := writeBranchF F (r + 1) H cfg refSize st c s
+    let v := H.getD c .none
+    (∀ i, v = .int i → i < 0 → B =
+      if i < -2 ^ 63 then .error (.overflowError (toString i))
+      else match F.write s (r + 1) (.bytes (0x13 :: beBytes (i + 2 ^ 64).toNat 8)) with
+        | .ok s' => .ok s'
+        | .error e => .error (if isInst e "error" then .overflowError (toString i) else e)) ∧
+    (∀ u, v = .str u → (∀ ch ∈ u, ch < 128) → B =
+      match F.write s r (.bytes (writeSizeB 0x50 u.length)) with
+      | .ok s' => F.write s' (r + 1) (.bytes u)
+      | .error e =>
+        if isInst e "UnicodeEncodeError" then
+          match F.write (F.writeFail s r (.bytes (writeSizeB 0x50 u.length))) r
+              (.bytes (writeSizeB 0x60 u.length)) with
+          | .error e' => .error e'
+          | .ok s' => F.write s' (r + 1) (.bytes (u.flatMap (utf16Char false)))
+        else .error e) ∧
+    (∀ u, v = .str u → (∃ ch ∈ u, 128 ≤ ch) → (∀ ch ∈ u, isSurrogate ch = false) → B =
+      match F.write s r (.bytes (writeSizeB 0x60
+          (u.length + (u.filter (fun ch => decide (0x10000 ≤ ch))).length))) with
+      | .error e => .error e
+      | .ok s' => F.write s' (r + 1) (.bytes (u.flatMap (utf16Char false)))) ∧
+    (∀ u, v = .str u → (∃ ch ∈ u, isSurrogate ch = true) →
+      ∃ e, B = .error e ∧ isInst e "UnicodeEncodeError" = true) ∧
+    ((∀ i, v = .int i → 0 ≤ i) → (∀ u, v ≠ .str u) → B =
+      match objChunks (r + 1) H cfg refSize st c with
+      | .error e => .error e
+      | .ok cs => cs.foldl (fun (acc : Py σ) (x : Nat × List Nat) =>
+          match acc with
+          | .error e => .error e
+          | .ok s => F.write s x.1 (.bytes x.2)) (.ok s))
+
+theorem writeBranchSpec_proven : WriteBranchSpec := by
+  intro σ F H cfg refSize st c r s
+  simp only
+  refine ⟨fun i hc hi => ?_, fun u hc hs => ?_, fun u hc hs hns => ?_, fun u hc hs => ?_,
+    fun hi hu => ?_⟩
+  · simp only [writeBranchF, hc, hi, if_true, writeNegIntF, bind, Except.bind]
+    by_cases hm : i < -2 ^ 63
+    · rw [if_neg (by omega), if_pos hm]; rfl
+    · rw [if_pos (by omega), if_neg hm]
+      cases F.write s (r + 1) _ with
+      | ok s' => rfl
+      | error e => by_cases he : isInst e "error" = true <;> simp [he]
+  · have hok : ucs1Encode u 128 .strict (fun _ => none) = .ok u := by
+      unfold ucs1Encode
+      rw [ucs1Loop_ascii u _ u _ 0 [] (by omega) hs]; rfl
+    have hns : ∀ ch ∈ u, isSurrogate ch = false := fun ch h => by
+      have := hs ch h; simp [isSurrogate]; omega
+    have hu : utf16EncodeFull u 1 .strict (fun _ => none) = .ok (u.flatMap (utf16Char false)) := by
+      unfold utf16EncodeFull
+      rw [encodeWide_plain _ _ _ _ _ _ u u hns _ _ _ (by omega)]
+      simp
+    have hl : (u.flatMap (utf16Char false)).length / 2 = u.length := by
+      rw [utf16_len]
+      have : u.filter (fun ch => decide (0x10000 ≤ ch)) = [] :=
+        List.filter_eq_nil_iff.2 (fun ch h => by have := hs ch h; simp; omega)
+      simp [this]
+    simp only [writeBranchF, hc, writeStrF, hok, writeSizeR, call, Nat.add_sub_cancel]
+    cases F.write s r (.bytes (writeSizeB 0x50 u.length)) with
+    | ok s' => rfl
+    | error e =>
+      simp only
+      by_cases he : isInst e "UnicodeEncodeError" = true
+      · simp only [he, if_true, hu, hl, bind, Except.bind, pure, Except.pure]
+        cases F.write (F.writeFail s r (.bytes (writeSizeB 0x50 u.length))) r
+          (.bytes (writeSizeB 0x60 u.length)) <;> rfl
+      · simp only [he]; rfl
+  · have ha := ascii_encode_spec u
+    cases hae : ucs1Encode u 128 .strict (fun _ => none) with
+    | ok t =>
+      rw [hae] at ha
+      obtain ⟨ch, hch, h128⟩ := hs
+      have := ha.2 ch hch; omega
+    | error e =>
+      rw [hae] at ha
+      have hu : utf16EncodeFull u 1 .strict (fun _ => none) = .ok (u.flatMap (utf16Char false)) := by
+        unfold utf16EncodeFull
+        rw [encodeWide_plain _ _ _ _ _ _ u u hns _ _ _ (by omega)]
+        simp
+      simp only [writeBranchF, hc, writeStrF, hae, ha, if_true, hu, writeSizeR, call,
+        Nat.add_sub_cancel, bind, Except.bind, pure, Except.pure]
+      rw [utf16_len]
+      cases F.write s r _ <;> rfl
+  · have hu := utf16_surrogate (fun _ => none) u u (u.length + 1) 0 [] (by omega) hs
+    obtain ⟨e, he, hce⟩ := hu
+    have ha := ascii_encode_spec u
+    cases hae : ucs1Encode u 128 .strict (fun _ => none) with
+    | ok t =>
+      rw [hae] at ha
+      obtain ⟨ch, hch, hsc⟩ := hs
+      have := ha.2 ch hch
+      simp [isSurrogate] at hsc; omega
+    | error e' =>
+      rw [hae] at ha
+      refine ⟨e, ?_, hce⟩
+      simp only [writeBranchF, hc, writeStrF, hae, ha, if_true]
+      simp [utf16EncodeFull, he, bind, Except.bind]
+  · have key : writeBranchF F (r + 1) H cfg refSize st c s =
+        match objChunks (r + 1) H cfg refSize st c with
+        | .error e => .error e
+        | .ok cs => runWrites F s cs := by
+      unfold writeBranchF
+      split
+      · next v hv =>
+        have := hi v hv
+        rw [if_neg (by omega)]
+        simp only [bind, Except.bind]
+        cases objChunks (r + 1) H cfg refSize st c <;> rfl
+      · next u hv => exact absurd hv (hu u)
+      · simp only [bind, Except.bind]
+        cases objChunks (r + 1) H cfg refSize st c <;> rfl
+    rw [key]
+    cases objChunks (r + 1) H cfg refSize st c with
+    | error e => rfl
+    | ok cs => exact runWrites_fold F cs (.ok s)
+
+/-- `_write_object(value)` with `r` frames left, on any file (`WFile`) in state `s`, with
+`self._object_offsets` `offs`: `RecursionError` with fewer than two frames (its own and
+`_getrefnum`'s), before touching the file; `KeyError` from `_getrefnum` (:775) for a value
+`_flatten` never recorded, before touching the file; otherwise `fp.tell()` is called first
+(:776; its exception propagates), then the branch for the value (`writeBranchF`, given call by
+call for every kind of value and every exception of the file's `write` by `WriteBranchSpec`); on
+success the offsets have `ref`'s entry set to what `tell()` returned, and the file is in the state
+the branch left. -/
+def WriteObjectCallsSpec : Prop :=
+  ∀ {σ : Type} (F : WFile σ) (H : WHeap) (cfg : WCfg) (refSize : Nat) (st : WState) (c r : Nat)
+    (offs : List Nat) (s : σ),
+    writeObjectF F 0 H cfg refSize st c offs s = .error recErr ∧
+    writeObjectF F 1 H cfg refSize st c offs s = .error recErr ∧
+    (lookupW H st c = none → writeObjectF F (r + 2) H cfg refSize st c offs s = .error (.keyError "~")) ∧
+    ∀ ref, lookupW H st c = some ref →
+      writeObjectF F (r + 2) H cfg refSize st c offs s =
+        match F.tell s (r + 1) with
+        | .error e => .error e
+        | .ok (p, s1) =>
+          match writeBranchF F (r + 1) H cfg refSize st c s1 with
+          | .error e => .error e
+          | .ok s2 => .ok (offs.set ref p, s2)
+
 theorem writeObjectCallsSpec_proven : WriteObjectCallsSpec := by
   intro σ F H cfg refSize st c r offs s
   refine ⟨rfl, ?_, fun hn => ?_, fun ref hl => ?_⟩
@@ -251,27 +380,7 @@ theorem writeObjectCallsSpec_proven : WriteObjectCallsSpec := by
     | ok ps =>
       obtain ⟨p, s1⟩ := ps
       simp only
-      cases objChunks (r + 1) H cfg refSize st c with
-      | error e => rfl
-      | ok cs =>
-        simp only
-        rw [← runWrites_fold F cs (.ok s1)]
-        simp only
-        cases runWrites F s1 cs <;> rfl
-
-/-- `_BinaryPlistParser(dict_type, aware_datetime)` (:483-485): a Python call, so
-`RecursionError` without a frame; otherwise the fields `_dict_type` (scope limit: `dict`) and
-`_aware_datime` = `aware_datetime`, `False` when left out. `parse` reads that field and nothing
-else from the arguments: `load` makes the parser and calls `parse(fp)` (`loadR`, `PlistModel.lean`),
-whose `0x33` token reads `cfg.aware` (`ReadTokenAll`, `PlistReadObj.lean`). -/
-def BinParserInitSpec : Prop :=
-  ∀ (r : Nat) (aware : Option Bool),
-    binParserInitR r aware =
-      if r = 0 then .error recErr else .ok ⟨(), match aware with | none => false | some a => a⟩
-
-theorem binParserInitSpec_proven : BinParserInitSpec := by
-  intro r aware
-  rcases r with _ | r <;> cases aware <;> rfl
+      cases writeBranchF F (r + 1) H cfg refSize st c s1 <;> rfl
 
 /-- `_BinaryPlistWriter(fp, sort_keys, skipkeys, aware_datetime)` (:662-666): a Python call, so
 `RecursionError` without a frame; otherwise the four fields, in order `_fp`, `_sort_keys`,

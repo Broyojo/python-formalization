@@ -19,17 +19,25 @@ branch computes everything that can raise before its first `fp.write` (the int r
 conversion, `value.encode('ascii')`/`'utf-16be'`, `_getrefnum` of the elements, `_dict_items` and
 the key check, the `_write_size` call), so the model computes the branch's list of writes first
 (`objChunks`: each with the frames left at that `fp.write`, one fewer inside `_write_size`) and
-then makes them in order (`runWrites`); a write that raises stops there.
+then makes them in order (`runWrites`); a write that raises stops there. Two branches put an
+`fp.write` inside a `try` (`writeNegIntF`, :787-791, and `writeStrF`, :821-829): there the
+exception the file's own `write` raises is caught too, so those branches are modelled call by
+call, and the file state a raising `write` left (`WFile.writeFail`) is where the `except` branch
+of :825-827 goes on writing.
 -/
 
 namespace PyLean.TextLibs.Plist
 
 open PyLean PyLean.TextLibs PyLean.Binary64 PyLean.UnicodeObj
 
-/-- A writable file: `write(x)` and `tell()`, called with the frames left at the call. -/
+/-- A writable file: `write(x)` and `tell()`, called with the frames left at the call.
+`writeFail s r x` is the state of the file after `write(x)` raised (a Python `write` may have
+recorded part of the call before raising); only the `except` branch of :825-827 runs on after a
+raising `write`, and it is the only reader. -/
 structure WFile (σ : Type) where
   write : σ → Nat → Chunk → Py σ
   tell : σ → Nat → Py (Nat × σ)
+  writeFail : σ → Nat → Chunk → σ
 
 /-- The `fp.write(b)` calls `cs`, in order, each with its frames: the first that raises ends it. -/
 def runWrites {σ : Type} (F : WFile σ) : σ → List (Nat × List Nat) → Py σ
@@ -81,6 +89,76 @@ def objChunks (r : Nat) (H : WHeap) (cfg : WCfg) (refSize : Nat) (st : WState) (
       (r, packRefs refSize valRefs)]
   | .other s _ => .error (.typeError s)
 
+/-- `struct.error`'s message for `struct.pack('>Bq', 0x13, value)` with `value < -2**63`. -/
+def packQMsg : String := "'q' format requires -9223372036854775808 <= number <= 9223372036854775807"
+
+/-- The `value < 0` arm of the `int` branch, :787-791, with `r` frames left in `_write_object`:
+```
+try:
+    self._fp.write(struct.pack('>Bq', 0x13, value))
+except struct.error:
+    raise OverflowError(value) from None
+```
+`struct.pack` raises `struct.error` below `-2**63`; the `except` also catches a `struct.error`
+raised by the file's own `write` (`isInst e "error"`: `struct.error`'s `__name__` is `error`). -/
+def writeNegIntF {σ : Type} (F : WFile σ) (r : Nat) (v : Int) (s : σ) : Py σ :=
+  let attempt : Py σ := do
+    let b ← if v ≥ -2 ^ 63 then .ok (0x13 :: beBytes (v + 2 ^ 64).toNat 8)
+      else .error (structErr packQMsg)
+    F.write s r (.bytes b)
+  match attempt with
+  | .ok s => .ok s
+  | .error e => if isInst e "error" then .error (.overflowError (toString v)) else .error e
+
+/-- The `str` branch, :820-829, with `r` frames left in `_write_object`:
+```
+try:
+    t = value.encode('ascii')
+    self._write_size(0x50, len(value))
+except UnicodeEncodeError:
+    t = value.encode('utf-16be')
+    self._write_size(0x60, len(t) // 2)
+
+self._fp.write(t)
+```
+The `try` covers `_write_size`'s call and its `fp.write`, so a `UnicodeEncodeError` (or subclass)
+raised by the file's `write` of the `0x5` header also lands in the `except`, which goes on from
+the state that raising `write` left. -/
+def writeStrF {σ : Type} (F : WFile σ) (r : Nat) (u : List Nat) (s : σ) : Py σ :=
+  -- the try body: its result, or its exception with the file state at that point
+  let body : Except (PyExc × σ) (List Nat × σ) :=
+    match UnicodeObj.ucs1Encode u 128 .strict (fun _ => none) with
+    | .error e => .error (e, s)
+    | .ok t =>
+      match writeSizeR r 0x50 u.length with
+      | .error e => .error (e, s)
+      | .ok h =>
+        match F.write s (r - 1) (.bytes h) with
+        | .error e => .error (e, F.writeFail s (r - 1) (.bytes h))
+        | .ok s' => .ok (t, s')
+  let res : Py (List Nat × σ) :=
+    match body with
+    | .ok x => .ok x
+    | .error (e, s') =>
+      if isInst e "UnicodeEncodeError" then do
+        let t ← UnicodeObj.utf16EncodeFull u 1 .strict (fun _ => none)
+        let h ← writeSizeR r 0x60 (t.length / 2)
+        let s'' ← F.write s' (r - 1) (.bytes h)
+        .ok (t, s'')
+      else .error e
+  match res with
+  | .error e => .error e
+  | .ok (t, s) => F.write s r (.bytes t)
+
+/-- The branch for cell `c` of `_write_object`, :777-869, with `r` frames left, on file state
+`s`: the two `try` arms call by call, every other branch its `objChunks` writes in order. -/
+def writeBranchF {σ : Type} (F : WFile σ) (r : Nat) (H : WHeap) (cfg : WCfg) (refSize : Nat)
+    (st : WState) (c : Nat) (s : σ) : Py σ :=
+  match H.getD c .none with
+  | .int v => if v < 0 then writeNegIntF F r v s else do runWrites F s (← objChunks r H cfg refSize st c)
+  | .str u => writeStrF F r u s
+  | _ => do runWrites F s (← objChunks r H cfg refSize st c)
+
 /-- `_write_object(value)` with `r` frames left, on file state `s`, with `self._object_offsets`
 `offs`: the new offsets and file state. -/
 def writeObjectF {σ : Type} (F : WFile σ) (r : Nat) (H : WHeap) (cfg : WCfg) (refSize : Nat)
@@ -91,8 +169,7 @@ def writeObjectF {σ : Type} (F : WFile σ) (r : Nat) (H : WHeap) (cfg : WCfg) (
     let ref ← getrefnumR r H st c
     let (p, s) ← F.tell s r
     let offs := offs.set ref p
-    let cs ← objChunks r H cfg refSize st c
-    let s ← runWrites F s cs
+    let s ← writeBranchF F r H cfg refSize st c s
     .ok (offs, s)
 
 /-! ## `_BinaryPlistParser.__init__`, :483-485, and `_BinaryPlistWriter.__init__`, :662-666 -/

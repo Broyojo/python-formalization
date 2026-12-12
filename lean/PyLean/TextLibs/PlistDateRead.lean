@@ -10,7 +10,7 @@ rational terms.
 is added as an int, then `1e6 * F` is computed **in double arithmetic** (one rounding), split
 again by `modf`, its integral part added and its fraction kept as `leftover_us`; a nonzero
 leftover is rounded to the nearest integer, ties to even with respect to the running sum
-(:2899-2926). The result, in microseconds, is therefore
+(:2887-2922). The result, in microseconds, is therefore
 
   `roundHalfEven(I * 10**6 + fl(10**6 * F))`
 
@@ -114,7 +114,7 @@ theorem rhe_shift (x : Int) (L : Rat) (w : Int) (hL1 : -1 < L) (hL2 : L < 1)
         rw [if_neg (by grind), if_neg (by grind), c h3]
         split <;> split <;> omega
 
-/-! ## The rounding of the leftover, :2899-2926 -/
+/-! ## The rounding of the leftover, :2887-2922 -/
 
 def fhalf : F64 := F64.ofRat (mkRat 1 2)
 
