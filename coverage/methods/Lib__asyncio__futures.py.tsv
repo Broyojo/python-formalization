@@ -1,6 +1,6 @@
 file	line	endline	name	signature	status	entry	note
 Lib/asyncio/futures.py	75	93	Future.__init__	__init__(self, *, loop=None)	modelled	asynciofut-py-no-lost-callback,asynciofut-py-outcome-final,asynciofut-py-result-after-set,asynciofut-twins-future	
-Lib/asyncio/futures.py	95	96	Future.__repr__	__repr__(self)	todo		awaiting review: entry asynciofut-h-repr
+Lib/asyncio/futures.py	95	96	Future.__repr__	__repr__(self)	todo		withdrawn: clause 5 false about CPython: exact log10 floor in repr_int k (reprlib.py:194 uses binary64; 10**5000-1 vs 10**5000) and exception args rendered with unescaped single quotes
 Lib/asyncio/futures.py	98	112	Future.__del__	__del__(self)	modelled	asynciofut-h-del	
 Lib/asyncio/futures.py	117	118	Future._log_traceback	_log_traceback(self)	excluded		trivial: getter body is `return self.__log_traceback`, one field read with no branch
 Lib/asyncio/futures.py	121	124	Future._log_traceback	_log_traceback(self, val)	modelled	asynciofut-h-log-traceback-setter	
@@ -23,7 +23,7 @@ Lib/asyncio/futures.py	323	327	_set_result_unless_cancelled	_set_result_unless_c
 Lib/asyncio/futures.py	330	337	_convert_future_exc	_convert_future_exc(exc)	modelled	asynciofut-h-convert-future-exc	
 Lib/asyncio/futures.py	340	352	_set_concurrent_future_state	_set_concurrent_future_state(concurrent, source)	modelled	asynciofut-h-set-concurrent-future-state	
 Lib/asyncio/futures.py	355	370	_copy_future_state	_copy_future_state(source, dest)	modelled	asynciofut-h-copy-future-state	
-Lib/asyncio/futures.py	372	413	_chain_future	_chain_future(source, destination)	todo		awaiting review: entry asynciofut-h-chain-future
+Lib/asyncio/futures.py	372	413	_chain_future	_chain_future(source, destination)	modelled	asynciofut-h-chain-future	
 Lib/asyncio/futures.py	416	426	wrap_future	wrap_future(future, *, loop=None)	modelled	asynciofut-h-wrap-future	
 Lib/asyncio/futures.py	429	454	future_add_to_awaited_by	future_add_to_awaited_by(fut, waiter, /)	modelled	asynciofut-h-add-to-awaited-by	
 Lib/asyncio/futures.py	457	466	future_discard_from_awaited_by	future_discard_from_awaited_by(fut, waiter, /)	modelled	asynciofut-h-discard-from-awaited-by	
