@@ -129,7 +129,7 @@ Python's operators (`vadd`, `vmul`, ..., `abs`, `**`, `<`, `sumprod`) and the `m
 `-1/2 * t` with a Decimal `t` is `float * Decimal`, a `TypeError`, while `cosh(t)` converts it.
 `kde_random` only calls `invcdf` on a float `random()` draw; its table stays `kernelTable`. -/
 
-/-- `abs(x)`: `Decimal.__abs__` (Lib/_pydecimal.py:1210-1228; `_decimal` alike) checks a signalling
+/-- `abs(x)`: `Decimal.__abs__` (Lib/_pydecimal.py:1180-1200; `_decimal` alike) checks a signalling
 NaN and rounds to the context. -/
 def vabs (v : Val) : Py Val :=
   match v with

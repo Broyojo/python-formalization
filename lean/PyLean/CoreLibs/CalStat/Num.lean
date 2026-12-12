@@ -61,7 +61,7 @@ arithmetic) is what implementation `I` shows:
 * a type name in a C-level message is the type's `tp_name`: `'decimal.Decimal'` for `_decimal`'s
   static type, `'Decimal'` for `_pydecimal`'s heap class (`Val.tyName` is the `_decimal` one);
 * `float(Decimal('sNaN'))`: "cannot convert signaling NaN to float" (Modules/_decimal/_decimal.c
-  `PyDec_AsFloat`) against "Cannot convert signaling NaN to float" (Lib/_pydecimal.py:1001). -/
+  `PyDec_AsFloat`) against "Cannot convert signaling NaN to float" (Lib/_pydecimal.py:1666). -/
 
 /-- Which `decimal` the interpreter imported. -/
 inductive DecImpl where
@@ -75,10 +75,10 @@ inductive DecImpl where
 explanation `expl`. -/
 def decInvalid (expl : String) : PyExc := .named "InvalidOperation" ("~" ++ expl)
 
-/-- `_check_nans`, Lib/_pydecimal.py:741-768: a signalling NaN operand. -/
+/-- `_check_nans`, Lib/_pydecimal.py:790-820: a signalling NaN operand. -/
 def invalidOp : PyExc := decInvalid "sNaN"
 
-/-- `_compare_check_nans`, Lib/_pydecimal.py:770-800: `<`, `<=`, `>`, `>=` with a NaN operand; a
+/-- `_compare_check_nans`, Lib/_pydecimal.py:822-853: `<`, `<=`, `>`, `>=` with a NaN operand; a
 signalling NaN on either side takes precedence. -/
 def cmpNanErr (anySnan : Bool) : PyExc :=
   decInvalid (if anySnan then "comparison involving sNaN" else "comparison involving NaN")
@@ -362,7 +362,7 @@ def Val.isSnan : Val → Bool
 /-- `a < b` with the exceptions: `TypeError` between unordered types (a Decimal against a str or
 `None` included: its `__lt__` returns `NotImplemented` before looking at NaNs); `InvalidOperation`
 when a Decimal meets a NaN, its own or a float's (`_decimal` converts the float exactly, `_pydecimal`'s
-`_convert_for_comparison` likewise; Lib/_pydecimal.py:6190-6260 then `_compare_check_nans`). -/
+`_convert_for_comparison` likewise; Lib/_pydecimal.py:6115-6149 then `_compare_check_nans`). -/
 def vltPy (a b : Val) : Py Bool :=
   match a, b with
   | .str _, .str _ => .ok (vlt a b)
@@ -409,7 +409,7 @@ def floatOfStr (s : String) : Py Flt :=
 
 /-- `float(x)`, Objects/floatobject.c `float_new`: a `Decimal` through `Decimal.__float__`, which
 refuses a signalling NaN (Modules/_decimal/_decimal.c `PyDec_AsFloat`: "cannot convert signaling NaN
-to float"; `DecImpl.exc .py` gives Lib/_pydecimal.py:1001's capitalised text); a `str` parsed by
+to float"; `DecImpl.exc .py` gives Lib/_pydecimal.py:1666's capitalised text); a `str` parsed by
 `PyFloat_FromString`. -/
 def toFloat (v : Val) : Py Flt :=
   match v with
