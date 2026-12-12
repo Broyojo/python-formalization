@@ -9,10 +9,12 @@ _pydecimal model (set PYTHONPATH to a `_decimal` build when the interpreter lack
 `power`/`pow`/`rpow` the C cases are only those whose result does not come from the
 inexact `exp(y*log(x))` path: libmpdec documents its power as "almost always correctly rounded"
 and differs there by one unit (recorded as a twin difference, not compared here).
-Every case starts from a new `_log10_digits` cache.
+Every case starts from a new `_log10_digits` cache. Each Python call has a time bound
+(CASE_SECONDS); a case that exceeds it is reported as a `CaseTimeout` mismatch, never skipped.
 """
 
 import random
+import signal
 import sys
 
 sys.path.insert(0, __import__("os").path.dirname(__file__))
@@ -23,6 +25,26 @@ from decimal_diff import P, C
 INIT_DIGITS = "23025850929940456840179914546843642076011014886"
 
 UNARY = ("sqrt", "exp", "ln", "log10")
+CASE_SECONDS = 20
+
+
+class CaseTimeout(Exception):
+    pass
+
+
+def _on_alarm(signum, frame):
+    raise CaseTimeout(f"case exceeded {CASE_SECONDS} s")
+
+
+def bounded(thunk):
+    """`common.py_result(thunk)` with a per-case time bound."""
+    old = signal.signal(signal.SIGALRM, _on_alarm)
+    signal.alarm(CASE_SECONDS)
+    try:
+        return common.py_result(thunk)
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, old)
 
 
 def gen_coeff(rng):
@@ -229,7 +251,7 @@ def run_python(case):
         flags = sorted(s for s in D.SIGNALS if ctx.flags[getattr(M, s)])
         return [D.enc_val(M, r), flags]
 
-    res = common.py_result(thunk)
+    res = bounded(thunk)
     if M is C and "exc" in res and res["msg"].startswith("[<class 'decimal."):
         # _decimal's trap message is the signal list, never the explanation _pydecimal passes:
         # the twins are compared on the exception class, the message against _pydecimal.

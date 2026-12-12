@@ -646,6 +646,40 @@ theorem powExact_proven : PowExact := by
       cases bs
       · pwmain (false) [hi, hev', hpar]
       · pwmain (true) [hi, hev', hpar]
-  all_goals sorry
+
+/-- `Decimal.__pow__(other, modulo)` (:2352-2387) for every operand: a `modulo` goes to
+`_power_modulo` unchanged (its value, flags and exception; `PowerModuloExact`); without one,
+`_convert_other(other)` passes a Decimal to the two-argument body (`powD`, `PowExact`), converts an
+int (int/str limit), and gives `NotImplemented` for a tuple or any other object, without flags. -/
+def PowDispatch : Prop :=
+  ∀ (c : Ctx) (fl : List Signal) (st : List Char) (a : Dec),
+    (∀ b md, dcRun (dunderPow c a b (some md)) fl st = ofPy ((powerModulo c a b md).run fl) st) ∧
+    (∀ d : Dec, dcRun (dunderPow c a (.dec d) none) fl st =
+      match dcRun (powD c a d) fl st with
+      | .ok (r, fl') s => .ok (some r, fl') s
+      | .error e s => .error e s) ∧
+    (∀ n : Int, dcRun (dunderPow c a (.int n) none) fl st =
+      if maxStrDigits < numDigits n.natAbs then .error (.valueError limitToStrMsg) st
+      else match dcRun (powD c a (.fin (n < 0) n.natAbs 0)) fl st with
+        | .ok (r, fl') s => .ok (some r, fl') s
+        | .error e s => .error e s) ∧
+    (∀ t : List StrErr, dcRun (dunderPow c a (.tuple t) none) fl st = .ok (none, fl) st) ∧
+    (∀ s : StrErr, dcRun (dunderPow c a (.other s) none) fl st = .ok (none, fl) st)
+
+theorem powDispatch_proven : PowDispatch := by
+  intro c fl st a
+  refine ⟨fun b md => ?_, fun d => ?_, fun n => ?_, fun t => ?_, fun s => ?_⟩
+  · simp only [dunderPow, dcRun_liftDM]
+  · dcsimp [dunderPow, convertOther]
+    generalize (powD c a d fl) st = R
+    rcases R with ⟨⟨r, fl'⟩, s⟩ | ⟨e, s⟩ <;> rfl
+  · by_cases hn : maxStrDigits < numDigits n.natAbs
+    · dcsimp [dunderPow, convertOther, pyFromInt, strLimit, hn]
+    · simp only [hn, if_false]
+      dcsimp [dunderPow, convertOther, pyFromInt, strLimit, hn]
+      generalize (powD c a _ fl) st = R
+      rcases R with ⟨⟨r, fl'⟩, s⟩ | ⟨e, s⟩ <;> rfl
+  · dcsimp [dunderPow, convertOther]
+  · dcsimp [dunderPow, convertOther]
 
 end PyLean.Decimal
