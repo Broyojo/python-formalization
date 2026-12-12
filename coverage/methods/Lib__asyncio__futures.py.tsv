@@ -1,9 +1,9 @@
 file	line	endline	name	signature	status	entry	note
 Lib/asyncio/futures.py	75	93	Future.__init__	__init__(self, *, loop=None)	modelled	asynciofut-py-no-lost-callback,asynciofut-py-outcome-final,asynciofut-py-result-after-set,asynciofut-twins-future	
-Lib/asyncio/futures.py	95	96	Future.__repr__	__repr__(self)	modelled	asynciofut-h-repr	
+Lib/asyncio/futures.py	95	96	Future.__repr__	__repr__(self)	todo		withdrawn: ReprSpec pins _future_repr_info only through concrete clauses for 0 or 1 callbacks, int results and no source traceback; a repr that formats 2+ callbacks without "<n more>", drops "created at" or does not cut str results passes
 Lib/asyncio/futures.py	98	112	Future.__del__	__del__(self)	modelled	asynciofut-h-del	
 Lib/asyncio/futures.py	117	118	Future._log_traceback	_log_traceback(self)	excluded		trivial: getter body is `return self.__log_traceback`, one field read with no branch
-Lib/asyncio/futures.py	121	124	Future._log_traceback	_log_traceback(self, val)	todo		candidates:asynciofut-h-log-traceback-setter
+Lib/asyncio/futures.py	121	124	Future._log_traceback	_log_traceback(self, val)	modelled	asynciofut-h-log-traceback-setter	
 Lib/asyncio/futures.py	127	130	Future._asyncio_awaited_by	_asyncio_awaited_by(self)	modelled	asynciofut-h-awaited-by	
 Lib/asyncio/futures.py	132	137	Future.get_loop	get_loop(self)	modelled	asynciofut-h-get-loop	
 Lib/asyncio/futures.py	139	154	Future._make_cancelled_error	_make_cancelled_error(self)	modelled	asynciofut-h-make-cancelled-error	
@@ -23,7 +23,7 @@ Lib/asyncio/futures.py	323	327	_set_result_unless_cancelled	_set_result_unless_c
 Lib/asyncio/futures.py	330	337	_convert_future_exc	_convert_future_exc(exc)	modelled	asynciofut-h-convert-future-exc	
 Lib/asyncio/futures.py	340	352	_set_concurrent_future_state	_set_concurrent_future_state(concurrent, source)	modelled	asynciofut-h-set-concurrent-future-state	
 Lib/asyncio/futures.py	355	370	_copy_future_state	_copy_future_state(source, dest)	modelled	asynciofut-h-copy-future-state	
-Lib/asyncio/futures.py	372	413	_chain_future	_chain_future(source, destination)	modelled	asynciofut-h-chain-future	
+Lib/asyncio/futures.py	372	413	_chain_future	_chain_future(source, destination)	todo		withdrawn: callCheckCancel evaluates source.cancel before looking up source_loop.call_soon_threadsafe (futures.py:399 looks up the callee first), so ClosuresSpec clause 2 is false about CPython when that lookup fails and source.cancel raises
 Lib/asyncio/futures.py	416	426	wrap_future	wrap_future(future, *, loop=None)	modelled	asynciofut-h-wrap-future	
 Lib/asyncio/futures.py	429	454	future_add_to_awaited_by	future_add_to_awaited_by(fut, waiter, /)	modelled	asynciofut-h-add-to-awaited-by	
 Lib/asyncio/futures.py	457	466	future_discard_from_awaited_by	future_discard_from_awaited_by(fut, waiter, /)	modelled	asynciofut-h-discard-from-awaited-by	
