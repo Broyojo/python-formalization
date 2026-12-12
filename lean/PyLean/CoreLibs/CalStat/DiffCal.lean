@@ -1,5 +1,5 @@
 import PyLean.DiffCore
-import PyLean.CoreLibs.CalStat.CalFmt
+import PyLean.CoreLibs.CalStat.CalMain
 
 /-! Differential-test dispatch for the `calendar` half of the area. -/
 
@@ -65,6 +65,67 @@ def getOptions (j : Json) : Except String Options := do
     encoding := ← getOptS j "encoding", type := ← getS j "type",
     firstWeekday := ← getInt j "fw", year := ← getOptInt j "year", month := ← getOptInt j "month" }
 
+
+/-- A week, or with `"fail": k` a generator that yields the first `k` pairs and raises `ValueError('boom')`. -/
+def getGenWeek (j : Json) : Except String (Gen (Int × Int)) := do
+  let wk ← getWeek j "week"
+  match j.getObjVal? "fail" with
+  | .ok .null | .error _ => return Gen.ofList wk
+  | .ok v =>
+    let k ← v.getNat?
+    return ⟨wk.take k, some (.valueError "boom")⟩
+
+def getGenS (j : Json) (key : String) : Except String (Gen Str) := do
+  let cols ← getSL j key
+  match j.getObjVal? "fail" with
+  | .ok .null | .error _ => return Gen.ofList cols
+  | .ok v =>
+    let k ← v.getNat?
+    return ⟨cols.take k, some (.valueError "boom")⟩
+
+def getDay (j : Json) : Except String Int :=
+  match j.getObjVal? "dexp" with
+  | .ok v => do return 10 ^ (← v.getNat?)
+  | .error _ => getInt j "d"
+
+def tagI (i : Int) : Str := (toString i).toList
+def tagB (b : Bool) : Str := lit (if b then "True" else "False")
+
+/-- The overrides of the difftest's `TextCalendar` subclass. -/
+def subFd (d wd w : Int) : Py Str := .ok (lit "<" ++ tagI d ++ lit "|" ++ tagI wd ++ lit "|" ++ tagI w ++ lit ">")
+def subFwd (d w : Int) : Py Str := .ok (lit "[" ++ tagI d ++ lit ":" ++ tagI w ++ lit "]")
+def subFmn (y m w : Int) (wy : Bool) : Py Str :=
+  .ok (lit "{" ++ tagI y ++ lit "," ++ tagI m ++ lit "," ++ tagI w ++ lit "," ++ tagB wy ++ lit "}")
+
+def textCalSub (cal : Calendar) : TextM :=
+  let S0 : TextM := {
+    formatday := subFd, formatweekday := subFwd, formatmonthname := subFmn, iterweekdays := calIterweekdays cal,
+    monthdays2calendar := calMonthdays2 cal, yeardays2calendar := calYeardays2 cal,
+    formatweek := fun _ _ => .ok [], formatweekheader := fun _ => .ok [],
+    formatmonth := fun _ _ _ _ => .ok [], formatyear := fun _ _ _ _ _ => .ok [] }
+  let S1 := { S0 with formatweek := TC.formatweek S0, formatweekheader := TC.formatweekheader S0 }
+  { S1 with formatmonth := TC.formatmonth S1, formatyear := TC.formatyear S1 }
+
+/-- The class attributes of the difftest's `HTMLCalendar` subclass. -/
+def subAttrs : HtmlAttrs :=
+  ⟨["c0", "c1", "c2", "c3", "c4", "c5", "c6"].map String.toList, ["h0", "h1", "h2", "h3", "h4", "h5", "h6"].map String.toList,
+    lit "ND", lit "MH", lit "M", lit "YH", lit "Y"⟩
+
+/-- The difftest's `HTMLCalendar` subclass that overrides `formatday`, `formatweekday`, `formatmonthname`. -/
+def htmlCalSub (cal : Calendar) : HtmlM :=
+  let S0 : HtmlM := {
+    attrs := subAttrs, formatday := fun d wd => .ok (lit "<" ++ tagI d ++ lit "|" ++ tagI wd ++ lit ">"),
+    formatweekday := fun d => .ok (lit "[" ++ tagI d ++ lit "]"),
+    formatmonthname := fun y m wy => .ok (lit "{" ++ tagI y ++ lit "," ++ tagI m ++ lit "," ++ tagB wy ++ lit "}"),
+    iterweekdays := calIterweekdays cal, monthdays2calendar := calMonthdays2 cal,
+    formatHtmlPage := HC.formatHtmlPage codecLookup, formatweek := fun _ => .ok [], formatweekheader := .ok [],
+    formatmonth := fun _ _ _ => .ok [], formatyear := fun _ _ => .ok [] }
+  let S1 := { S0 with formatweek := HC.formatweek S0, formatweekheader := HC.formatweekheader S0 }
+  let S2 := { S1 with formatmonth := HC.formatmonth S1 }
+  { S2 with formatyear := HC.formatyear S2 }
+
+def encAnsi (a : Ansi) : Json := Json.arr #[encS a.header, encS a.highlight, encS a.weekday, encS a.reset]
+
 /-- `calendar` cases. `none` for a name that is not a calendar function. -/
 def runCal (fn : String) (j : Json) : Option (Except String Json) :=
   let cal : Except String Calendar := do return ⟨← getInt j "fw"⟩
@@ -117,41 +178,67 @@ def runCal (fn : String) (j : Json) : Option (Except String Json) :=
   | "loc_len" => some do
     return toJson (if (← getStr j "table").startsWith "month" then localizedMonthLen else localizedDayLen)
   | "formatstring" => some do
-    return encS (formatstring (← getSL j "cols") (← getInt j "colwidth") (← getInt j "spacing"))
+    return encPy encS (formatstringG (← getGenS j "cols") (← getInt j "colwidth") (← getInt j "spacing"))
   | "format" => some do
-    return encS (formatPrint (← getSL j "cols") (← getInt j "colwidth") (← getInt j "spacing"))
+    return encPy encS (formatG (← getGenS j "cols") (← getInt j "colwidth") (← getInt j "spacing"))
   | "timegm" => some do
     let t ← getIL j "t"
     return encPy toJson (timegm t[0]! t[1]! t[2]! t[3]! t[4]! t[5]!)
-  | "t.formatday" => some do return encS (tFormatday (← getInt j "d") (← getInt j "wd") (← getInt j "width"))
-  | "t.formatweek" => some do return encS (tFormatweek (← getWeek j "week") (← getInt j "width"))
-  | "t.prweek" => some do return encS (tPrweek (← getWeek j "week") (← getInt j "width"))
-  | "t.formatweekday" => some do return encPy encS (tFormatweekday cNames (← getInt j "d") (← getInt j "width"))
-  | "t.formatweekheader" => some do return encPy encS (tFormatweekheader cNames (← cal) (← getInt j "width"))
+  | "t.formatday" => some do
+    return encPy encS ((textCal cNames (← cal)).formatday (← getDay j) (← getInt j "wd") (← getInt j "width"))
+  | "t.formatweek" => some do
+    return encPy encS ((textCal cNames (← cal)).formatweek (← getGenWeek j) (← getInt j "width"))
+  | "t.prweek" => some do return encPy encS (TC.prweek (textCal cNames (← cal)) (← getGenWeek j) (← getInt j "width"))
+  | "t.formatweekday" => some do
+    return encPy encS ((textCal cNames (← cal)).formatweekday (← getInt j "d") (← getInt j "width"))
+  | "t.formatweekheader" => some do return encPy encS ((textCal cNames (← cal)).formatweekheader (← getInt j "width"))
   | "t.formatmonthname" => some do
-    return encPy encS (tFormatmonthname cNames (← getInt j "y") (← getInt j "m") (← getInt j "width") (← getBool j "withyear"))
+    return encPy encS ((textCal cNames (← cal)).formatmonthname (← getInt j "y") (← getInt j "m") (← getInt j "width") (← getBool j "withyear"))
   | "t.formatmonth" => some do
-    return encPy encS (tFormatmonth cNames (← cal) (← getInt j "y") (← getInt j "m") (← getInt j "w") (← getInt j "l"))
+    return encPy encS ((textCal cNames (← cal)).formatmonth (← getInt j "y") (← getInt j "m") (← getInt j "w") (← getInt j "l"))
   | "t.prmonth" => some do
-    return encPy encS (tPrmonth cNames (← cal) (← getInt j "y") (← getInt j "m") (← getInt j "w") (← getInt j "l"))
+    return encPy encS (TC.prmonth (textCal cNames (← cal)) (← getInt j "y") (← getInt j "m") (← getInt j "w") (← getInt j "l"))
   | "t.formatyear" => some do
-    return encPy encS (tFormatyear cNames (← cal) (← getInt j "y") (← getInt j "w") (← getInt j "l") (← getInt j "c") (← getInt j "m"))
+    return encPy encS ((textCal cNames (← cal)).formatyear (← getInt j "y") (← getInt j "w") (← getInt j "l") (← getInt j "c") (← getInt j "m"))
   | "t.pryear" => some do
-    return encPy encS (tPryear cNames (← cal) (← getInt j "y") (← getInt j "w") (← getInt j "l") (← getInt j "c") (← getInt j "m"))
-  | "h.formatday" => some do return encPy encS (hFormatday (← getInt j "d") (← getInt j "wd"))
-  | "h.formatweek" => some do return encPy encS (hFormatweek (← getWeek j "week"))
-  | "h.formatweekday" => some do return encPy encS (hFormatweekday cNames (← getInt j "d"))
-  | "h.formatweekheader" => some do return encPy encS (hFormatweekheader cNames (← cal))
+    return encPy encS (TC.pryear (textCal cNames (← cal)) (← getInt j "y") (← getInt j "w") (← getInt j "l") (← getInt j "c") (← getInt j "m"))
+  | "ts.formatweek" => some do return encPy encS ((textCalSub (← cal)).formatweek (← getGenWeek j) (← getInt j "width"))
+  | "ts.formatweekheader" => some do return encPy encS ((textCalSub (← cal)).formatweekheader (← getInt j "width"))
+  | "ts.formatmonth" => some do
+    return encPy encS ((textCalSub (← cal)).formatmonth (← getInt j "y") (← getInt j "m") (← getInt j "w") (← getInt j "l"))
+  | "ts.formatyear" => some do
+    return encPy encS ((textCalSub (← cal)).formatyear (← getInt j "y") (← getInt j "w") (← getInt j "l") (← getInt j "c") (← getInt j "m"))
+  | "h.formatday" => some do
+    return encPy encS ((htmlCal cNames htmlDefaults (← cal) codecLookup).formatday (← getDay j) (← getInt j "wd"))
+  | "h.formatweek" => some do return encPy encS ((htmlCal cNames htmlDefaults (← cal) codecLookup).formatweek (← getGenWeek j))
+  | "h.formatweekday" => some do
+    return encPy encS ((htmlCal cNames htmlDefaults (← cal) codecLookup).formatweekday (← getInt j "d"))
+  | "h.formatweekheader" => some do return encPy encS (htmlCal cNames htmlDefaults (← cal) codecLookup).formatweekheader
   | "h.formatmonthname" => some do
-    return encPy encS (hFormatmonthname cNames (← getInt j "y") (← getInt j "m") (← getBool j "withyear"))
+    return encPy encS ((htmlCal cNames htmlDefaults (← cal) codecLookup).formatmonthname (← getInt j "y") (← getInt j "m") (← getBool j "withyear"))
   | "h.formatmonth" => some do
-    return encPy encS (hFormatmonth cNames (← cal) (← getInt j "y") (← getInt j "m") (← getBool j "withyear"))
+    return encPy encS ((htmlCal cNames htmlDefaults (← cal) codecLookup).formatmonth (← getInt j "y") (← getInt j "m") (← getBool j "withyear"))
   | "h.formatyear" => some do
-    return encPy encS (hFormatyear cNames (← cal) (← getInt j "y") (← getInt j "width"))
+    return encPy encS ((htmlCal cNames htmlDefaults (← cal) codecLookup).formatyear (← getInt j "y") (← getInt j "width"))
   | "h.formatmonthpage" => some do
-    return encPy encBytes (hFormatmonthpage cNames (← cal) (← getInt j "y") (← getInt j "m") (← getOptS j "css") (← getOptS j "encoding"))
+    return encPy encBytes (HC.formatmonthpage (htmlCal cNames htmlDefaults (← cal) codecLookup) (← getInt j "y") (← getInt j "m") (← getOptS j "css") (← getOptS j "encoding"))
   | "h.formatyearpage" => some do
-    return encPy encBytes (hFormatyearpage cNames (← cal) (← getInt j "y") (← getInt j "width") (← getOptS j "css") (← getOptS j "encoding"))
+    return encPy encBytes (HC.formatyearpage (htmlCal cNames htmlDefaults (← cal) codecLookup) (← getInt j "y") (← getInt j "width") (← getOptS j "css") (← getOptS j "encoding"))
+  | "ha.formatday" => some do
+    return encPy encS ((htmlCal cNames subAttrs (← cal) codecLookup).formatday (← getDay j) (← getInt j "wd"))
+  | "ha.formatweekday" => some do
+    return encPy encS ((htmlCal cNames subAttrs (← cal) codecLookup).formatweekday (← getInt j "d"))
+  | "ha.formatmonthname" => some do
+    return encPy encS ((htmlCal cNames subAttrs (← cal) codecLookup).formatmonthname (← getInt j "y") (← getInt j "m") (← getBool j "withyear"))
+  | "ha.formatmonth" => some do
+    return encPy encS ((htmlCal cNames subAttrs (← cal) codecLookup).formatmonth (← getInt j "y") (← getInt j "m") (← getBool j "withyear"))
+  | "ha.formatyear" => some do
+    return encPy encS ((htmlCal cNames subAttrs (← cal) codecLookup).formatyear (← getInt j "y") (← getInt j "width"))
+  | "hs.formatweek" => some do return encPy encS ((htmlCalSub (← cal)).formatweek (← getGenWeek j))
+  | "hs.formatweekheader" => some do return encPy encS (htmlCalSub (← cal)).formatweekheader
+  | "hs.formatmonth" => some do
+    return encPy encS ((htmlCalSub (← cal)).formatmonth (← getInt j "y") (← getInt j "m") (← getBool j "withyear"))
+  | "hs.formatyear" => some do return encPy encS ((htmlCalSub (← cal)).formatyear (← getInt j "y") (← getInt j "width"))
   | "l.default" => some do
     return encPy toJson (getDefaultLocale (testEnv (← getStr j "cur") (← getStr j "user")))
   | "l.init" => some do
@@ -173,16 +260,22 @@ def runCal (fn : String) (j : Json) : Option (Except String Json) :=
   | "lh.formatmonthname" => some do
     let e := testEnv "C" "C"
     return encPy encS (lhFormatmonthname e (← getStr j "locale") (← getInt j "y") (← getInt j "m") (← getBool j "withyear")).1
+  | "d.formatday" => some do
+    return encPy encS ((demoCal testAnsi cNames (← cal) none).formatday (← getDay j) (← getInt j "wd") (← getInt j "width") (← getOptInt j "hd"))
   | "d.formatweek" => some do
-    let hd ← getOptInt j "hd"
-    return encS (dFormatweek testAnsi (← getWeek j "week") (← getInt j "width") hd)
+    return encPy encS ((demoCal testAnsi cNames (← cal) none).formatweek (← getGenWeek j) (← getInt j "width") (← getOptInt j "hd"))
+  | "d.formatweekheader" => some do
+    return encPy encS ((demoCal testAnsi cNames (← cal) none).formatweekheader (← getInt j "width"))
+  | "d.formatmonthname" => some do
+    return encPy encS ((demoCal testAnsi cNames (← cal) (← getHl j)).formatmonthname (← getInt j "y") (← getInt j "m") (← getInt j "width") (← getBool j "withyear"))
   | "d.formatmonth" => some do
-    return encPy encS (dFormatmonth testAnsi cNames (← cal) (← getHl j) (← getInt j "y") (← getInt j "m") (← getInt j "w") (← getInt j "l"))
+    return encPy encS (DC.formatmonth (demoCal testAnsi cNames (← cal) (← getHl j)) (← getInt j "y") (← getInt j "m") (← getInt j "w") (← getInt j "l"))
   | "d.formatyear" => some do
-    return encPy encS (dFormatyear testAnsi cNames (← cal) (← getHl j) (← getInt j "y") (← getInt j "w") (← getInt j "l") (← getInt j "c") (← getInt j "m"))
+    return encPy encS (DC.formatyear (demoCal testAnsi cNames (← cal) (← getHl j)) (← getInt j "y") (← getInt j "w") (← getInt j "l") (← getInt j "c") (← getInt j "m"))
+  | "d.get_theme" => some do return encAnsi (DC.getTheme (← getBool j "color") testAnsi)
   | "main" => some do
     let t ← getIL j "today"
-    return encPy encMain (mainRun testAnsi cNames (t[0]!, t[1]!, t[2]!) (← getOptions j))
+    return encPy encMain (mainBody testAnsi cNames codecLookup (t[0]!, t[1]!, t[2]!) (← getOptions j))
   | _ => none
 
 end PyLean.CoreLibs.CalStat

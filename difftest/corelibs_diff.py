@@ -10031,6 +10031,7 @@ import datetime as calstat_dt
 import io as calstat_io
 import locale as calstat_locale
 import os as calstat_os
+import sys as calstat_sys
 import types as calstat_types
 import warnings as calstat_warnings
 import _colorize as calstat_colorize
@@ -10041,6 +10042,7 @@ calstat_YEARS = [0, 1, 2, 3, 4, -1, -2, -3, -4, 100, 400, -100, -400, 399, 401, 
 calstat_THEME = calstat_types.SimpleNamespace(calendar=calstat_types.SimpleNamespace(
     header="\x1b[1m", highlight="\x1b[30m\x1b[43m", weekday="\x1b[36m", reset="\x1b[0m"))
 calstat_LOCALES = ["C", "C.utf8", "bogus_XX"]
+calstat_REAL_GET_THEME = calstat_colorize.get_theme
 
 
 def calstat_year(rng):
@@ -10089,7 +10091,6 @@ def calstat_ymfw(rng):
 
 
 def calstat_gen_cal(rng):
-    k = rng.randrange(66)
     c = {}
     names = ["isleap", "leapdays", "weekday", "weekday", "monthrange", "monthrange", "_monthlen",
              "_prevmonth", "_nextmonth", "getfirstweekday", "iterweekdays", "itermonthdates",
@@ -10103,8 +10104,12 @@ def calstat_gen_cal(rng):
              "h.formatmonthname", "h.formatmonth", "h.formatyear", "h.formatyearpage", "h.formatmonthpage",
              "l.default", "l.init", "l.enter_exit", "lt.formatweekday", "lt.formatmonthname",
              "lh.formatweekday", "lh.formatmonthname", "d.formatweek", "d.formatmonth",
-             "d.formatmonth", "d.formatyear", "d.formatyear", "main", "main", "main", "main"]
-    fn = names[k]
+             "d.formatmonth", "d.formatyear", "d.formatyear", "main", "main", "main", "main",
+             "ts.formatweek", "ts.formatweekheader", "ts.formatmonth", "ts.formatyear", "ha.formatday",
+             "ha.formatweekday", "ha.formatmonthname", "ha.formatmonth", "ha.formatyear", "hs.formatweek",
+             "hs.formatweekheader", "hs.formatmonth", "hs.formatyear", "d.formatday", "d.formatweekheader",
+             "d.formatmonthname", "d.get_theme", "d.formatday", "d.formatmonthname"]
+    fn = names[rng.randrange(len(names))]
     c = calstat_ymfw(rng)
     if fn == "leapdays":
         c = {"a": calstat_year(rng), "b": calstat_year(rng)}
@@ -10130,41 +10135,66 @@ def calstat_gen_cal(rng):
              "i": rng.randint(-15, 15), "start": rng.choice([None, 0, 1, -1, 5, 20, -20]),
              "stop": rng.choice([None, 0, 3, -2, 20, -20]), "step": rng.choice([1, 1, 2, -1, -3, 0])}
     elif fn in ("formatstring", "format"):
-        c = {"cols": [rng.choice(["", "a", "abc", "January", "12345678"])
+        c = {"cols": [rng.choice(["", "a", "abc", "January", "12345678", " x ", "\u00e9t\u00e9"])
                       for _ in range(rng.randint(0, 4))],
              "colwidth": calstat_small(rng), "spacing": calstat_small(rng)}
+        if rng.random() < 0.15:
+            c["fail"] = rng.randint(0, len(c["cols"]))
     elif fn == "timegm":
         c = {"t": [rng.choice([1970, 1, 9999, 0, 10000, 2000, 2024, rng.randint(1, 9999)]),
                    calstat_month(rng), rng.randint(-40, 400), rng.randint(-30, 30),
                    rng.randint(-100, 100), rng.randint(-100, 100), 1, 2, 3]}
-    elif fn == "t.formatday":
-        c = {"d": rng.choice([0, 1, 9, 10, 31, -5, 100]), "wd": rng.randint(0, 6),
+    elif fn in ("t.formatday", "d.formatday"):
+        c = {"d": rng.choice([0, 1, 9, 10, 31, -5, 100, -10, 12345]), "wd": rng.randint(0, 6),
              "width": calstat_small(rng)}
-    elif fn in ("t.formatweek", "t.prweek"):
+        if rng.random() < 0.1:
+            c["dexp"] = rng.choice([4299, 4300])
+        if fn == "d.formatday":
+            c["hd"] = rng.choice([None, 0, 1, 9, 31, c["d"], c["d"]])
+    elif fn in ("t.formatweek", "t.prweek", "ts.formatweek", "hs.formatweek"):
         c = {"week": calstat_week(rng), "width": calstat_small(rng)}
+        if rng.random() < 0.15:
+            c["fail"] = rng.randint(0, len(c["week"]))
     elif fn == "t.formatweekday":
         c = {"d": rng.randint(-9, 9), "width": calstat_small(rng)}
-    elif fn == "t.formatweekheader":
+    elif fn in ("t.formatweekheader", "ts.formatweekheader", "d.formatweekheader"):
         c["width"] = calstat_small(rng)
+    elif fn == "d.formatmonthname":
+        c["width"] = calstat_small(rng) * 3
+        c["withyear"] = rng.random() < 0.7
+        c["hl"] = calstat_hl(rng, c["y"], c["m"])
+    elif fn == "d.get_theme":
+        c["color"] = rng.random() < 0.5
     elif fn == "t.formatmonthname":
         c["width"] = calstat_small(rng) * 3
         c["withyear"] = rng.random() < 0.7
-    elif fn in ("t.formatmonth", "t.prmonth", "d.formatmonth"):
+    elif fn in ("t.formatmonth", "t.prmonth", "d.formatmonth", "ts.formatmonth"):
         c["w"] = calstat_small(rng)
         c["l"] = rng.choice([-1, 0, 1, 2, 3])
-    elif fn in ("t.formatyear", "t.pryear", "d.formatyear"):
+        if fn == "d.formatmonth":
+            c["hl"] = calstat_hl(rng, c["y"], c["m"])
+    elif fn in ("t.formatyear", "t.pryear", "d.formatyear", "ts.formatyear"):
         c["w"] = calstat_small(rng)
         c["l"] = rng.choice([-1, 0, 1, 2])
         c["c"] = calstat_small(rng)
         c["m"] = rng.choice([-1, 0, 1, 2, 3, 4, 5, 6, 7, 11, 12, 13, 3, 3])
-    elif fn == "h.formatday":
+        if fn == "d.formatyear":
+            c["hl"] = calstat_hl(rng, c["y"], rng.randint(1, 12))
+    elif fn in ("h.formatday", "ha.formatday"):
         c = {"d": rng.choice([0, 1, 31, -5]), "wd": rng.randint(-9, 9)}
+        if rng.random() < 0.1:
+            c["dexp"] = rng.choice([4299, 4300])
     elif fn == "h.formatweek":
         c = {"week": calstat_week(rng)}
-    elif fn == "h.formatweekday":
+        if rng.random() < 0.15:
+            c["fail"] = rng.randint(0, len(c["week"]))
+    elif fn in ("h.formatweekday", "ha.formatweekday"):
         c = {"d": rng.randint(-9, 9)}
-    elif fn in ("h.formatmonthname", "h.formatmonth"):
+    elif fn in ("h.formatmonthname", "h.formatmonth", "ha.formatmonthname", "ha.formatmonth", "hs.formatmonth"):
         c["withyear"] = rng.random() < 0.7
+    elif fn in ("ha.formatyear", "hs.formatyear"):
+        c["y"] = rng.choice([calstat_year(rng), rng.randint(1, 9999)])
+        c["width"] = calstat_small(rng)
     elif fn in ("l.default", "l.init", "l.enter_exit"):
         c = {"cur": rng.choice(["C", "C.utf8"]), "user": rng.choice(["C", "C.utf8", "bogus_XX"]),
              "locale": rng.choice(calstat_LOCALES + [""])}
@@ -10180,6 +10210,8 @@ def calstat_gen_cal(rng):
     elif fn == "d.formatweek":
         c = {"week": calstat_week(rng), "width": calstat_small(rng),
              "hd": rng.choice([None, 0, 1, 9, 31])}
+        if rng.random() < 0.15:
+            c["fail"] = rng.randint(0, len(c["week"]))
     elif fn == "main":
         c = {"width": rng.choice([2, 2, 3, 0, -1, 5]), "lines": rng.choice([1, 1, 2, 0, -1]),
              "spacing": rng.choice([6, 6, 0, 1, 3, -2]), "months": rng.choice([3, 3, 1, 2, 4, 0, -1, 12]),
@@ -10283,12 +10315,86 @@ def calstat_enter_exit(c):
     return calstat_with_locale(c, body)
 
 
+class calstat_TSub(calstat_calendar.TextCalendar):
+    def formatday(self, day, weekday, width):
+        return f"<{day}|{weekday}|{width}>"
+
+    def formatweekday(self, day, width):
+        return f"[{day}:{width}]"
+
+    def formatmonthname(self, theyear, themonth, width, withyear=True):
+        return f"{{{theyear},{themonth},{width},{withyear}}}"
+
+
+class calstat_HAttr(calstat_calendar.HTMLCalendar):
+    cssclasses = ["c0", "c1", "c2", "c3", "c4", "c5", "c6"]
+    cssclasses_weekday_head = ["h0", "h1", "h2", "h3", "h4", "h5", "h6"]
+    cssclass_noday = "ND"
+    cssclass_month_head = "MH"
+    cssclass_month = "M"
+    cssclass_year_head = "YH"
+    cssclass_year = "Y"
+
+
+class calstat_HSub(calstat_HAttr):
+    def formatday(self, day, weekday):
+        return f"<{day}|{weekday}>"
+
+    def formatweekday(self, day):
+        return f"[{day}]"
+
+    def formatmonthname(self, theyear, themonth, withyear=True):
+        return f"{{{theyear},{themonth},{withyear}}}"
+
+
+def calstat_gweek(c):
+    week = c["week"]
+    if "fail" not in c:
+        return week
+
+    def g():
+        yield from week[:c["fail"]]
+        raise ValueError("boom")
+    return g()
+
+
+def calstat_gcols(c):
+    cols = c["cols"]
+    if "fail" not in c:
+        return cols
+
+    def g():
+        yield from cols[:c["fail"]]
+        raise ValueError("boom")
+    return g()
+
+
+def calstat_day(c):
+    return 10 ** c["dexp"] if "dexp" in c else c["d"]
+
+
+def calstat_get_theme(c):
+    saved = calstat_colorize.can_colorize, calstat_colorize.get_theme
+    calstat_colorize.can_colorize = lambda *, file=None: c["color"] and file is calstat_sys.stdout
+    calstat_colorize.get_theme = calstat_REAL_GET_THEME
+    try:
+        t = calstat_calendar._CLIDemoCalendar()._get_theme().calendar
+    finally:
+        calstat_colorize.can_colorize, calstat_colorize.get_theme = saved
+    return [t.header, t.highlight, t.weekday, t.reset]
+
+
 def calstat_run_cal_inner(c, fn):
     cal = calstat_calendar
     C = cal.Calendar(c["fw"])
     T = cal.TextCalendar(c["fw"])
     H = cal.HTMLCalendar(c["fw"])
+    TS = calstat_TSub(c["fw"])
+    HA = calstat_HAttr(c["fw"])
+    HS = calstat_HSub(c["fw"])
     y, m = c.get("y"), c.get("m")
+    hl = c.get("hl")
+    D = cal._CLIDemoCalendar(calstat_dt.date(*hl) if hl else None, c["fw"])
     if fn == "isleap":
         return bool(cal.isleap(y))
     if fn == "leapdays":
@@ -10344,17 +10450,51 @@ def calstat_run_cal_inner(c, fn):
     if fn == "loc_len":
         return len(calstat_table(c))
     if fn == "formatstring":
-        return cal.formatstring(c["cols"], c["colwidth"], c["spacing"])
+        return cal.formatstring(calstat_gcols(c), c["colwidth"], c["spacing"])
     if fn == "format":
-        return calstat_out(lambda: cal.format(c["cols"], c["colwidth"], c["spacing"]))
+        return calstat_out(lambda: cal.format(calstat_gcols(c), c["colwidth"], c["spacing"]))
     if fn == "timegm":
         return cal.timegm(tuple(c["t"]))
     if fn == "t.formatday":
-        return T.formatday(c["d"], c["wd"], c["width"])
+        return T.formatday(calstat_day(c), c["wd"], c["width"])
     if fn == "t.formatweek":
-        return T.formatweek(c["week"], c["width"])
+        return T.formatweek(calstat_gweek(c), c["width"])
     if fn == "t.prweek":
-        return calstat_out(lambda: T.prweek(c["week"], c["width"]))
+        return calstat_out(lambda: T.prweek(calstat_gweek(c), c["width"]))
+    if fn == "ts.formatweek":
+        return TS.formatweek(calstat_gweek(c), c["width"])
+    if fn == "ts.formatweekheader":
+        return TS.formatweekheader(c["width"])
+    if fn == "ts.formatmonth":
+        return TS.formatmonth(y, m, c["w"], c["l"])
+    if fn == "ts.formatyear":
+        return TS.formatyear(y, c["w"], c["l"], c["c"], c["m"])
+    if fn == "ha.formatday":
+        return HA.formatday(calstat_day(c), c["wd"])
+    if fn == "ha.formatweekday":
+        return HA.formatweekday(c["d"])
+    if fn == "ha.formatmonthname":
+        return HA.formatmonthname(y, m, c["withyear"])
+    if fn == "ha.formatmonth":
+        return HA.formatmonth(y, m, c["withyear"])
+    if fn == "ha.formatyear":
+        return HA.formatyear(y, c["width"])
+    if fn == "hs.formatweek":
+        return HS.formatweek(calstat_gweek(c))
+    if fn == "hs.formatweekheader":
+        return HS.formatweekheader()
+    if fn == "hs.formatmonth":
+        return HS.formatmonth(y, m, c["withyear"])
+    if fn == "hs.formatyear":
+        return HS.formatyear(y, c["width"])
+    if fn == "d.formatday":
+        return D.formatday(calstat_day(c), c["wd"], c["width"], highlight_day=c["hd"])
+    if fn == "d.formatweekheader":
+        return D.formatweekheader(c["width"])
+    if fn == "d.formatmonthname":
+        return D.formatmonthname(y, m, c["width"], c["withyear"])
+    if fn == "d.get_theme":
+        return calstat_get_theme(c)
     if fn == "t.formatweekday":
         return T.formatweekday(c["d"], c["width"])
     if fn == "t.formatweekheader":
@@ -10370,9 +10510,9 @@ def calstat_run_cal_inner(c, fn):
     if fn == "t.pryear":
         return calstat_out(lambda: T.pryear(y, c["w"], c["l"], c["c"], c["m"]))
     if fn == "h.formatday":
-        return H.formatday(c["d"], c["wd"])
+        return H.formatday(calstat_day(c), c["wd"])
     if fn == "h.formatweek":
-        return H.formatweek(c["week"])
+        return H.formatweek(calstat_gweek(c))
     if fn == "h.formatweekday":
         return H.formatweekday(c["d"])
     if fn == "h.formatweekheader":
@@ -10402,13 +10542,11 @@ def calstat_run_cal_inner(c, fn):
     if fn == "lh.formatmonthname":
         return cal.LocaleHTMLCalendar(0, c["locale"]).formatmonthname(y, m, c["withyear"])
     if fn == "d.formatweek":
-        return cal._CLIDemoCalendar(None).formatweek(c["week"], c["width"], highlight_day=c["hd"])
-    if fn in ("d.formatmonth", "d.formatyear"):
-        hl = c.get("hl")
-        d = cal._CLIDemoCalendar(calstat_dt.date(*hl) if hl else None, c["fw"])
-        if fn == "d.formatmonth":
-            return d.formatmonth(y, m, c["w"], c["l"])
-        return d.formatyear(y, c["w"], c["l"], c["c"], c["m"])
+        return D.formatweek(calstat_gweek(c), c["width"], highlight_day=c["hd"])
+    if fn == "d.formatmonth":
+        return D.formatmonth(y, m, c["w"], c["l"])
+    if fn == "d.formatyear":
+        return D.formatyear(y, c["w"], c["l"], c["c"], c["m"])
     if fn == "main":
         return calstat_main(c)
     raise KeyError(fn)
@@ -11251,7 +11389,7 @@ def calstat_run(c):
     return calstat_run_cal(c)
 
 
-calstat_CAL_SHARE = 0.25
+calstat_CAL_SHARE = float(os.environ.get("CALSTAT_CAL_SHARE", "0.25"))
 # ====== END AREA calstat ======
 
 # ====== BEGIN AREA rand (Lib/random.py, Modules/_randommodule.c) ======
