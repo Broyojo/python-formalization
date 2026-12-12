@@ -1,25 +1,25 @@
 file	line	endline	name	signature	status	entry	note
-Lib/asyncio/tasks.py	37	41	current_task	current_task(loop=None)	todo		
-Lib/asyncio/tasks.py	44	53	all_tasks	all_tasks(loop=None)	todo		
-Lib/asyncio/tasks.py	84	122	Task.__init__	__init__(self, coro, *, loop=None, name=None, context=None, eager_start=False)	todo		changed-in-3.15:
-Lib/asyncio/tasks.py	124	133	Task.__del__	__del__(self)	todo		
+Lib/asyncio/tasks.py	37	41	current_task	current_task(loop=None)	modelled	asynciofut-t-current-task	
+Lib/asyncio/tasks.py	44	53	all_tasks	all_tasks(loop=None)	modelled	asynciofut-t-all-tasks	
+Lib/asyncio/tasks.py	84	122	Task.__init__	__init__(self, coro, *, loop=None, name=None, context=None, eager_start=False)	modelled	asynciofut-t-init	
+Lib/asyncio/tasks.py	124	133	Task.__del__	__del__(self)	modelled	asynciofut-t-del	
 Lib/asyncio/tasks.py	137	138	Task.__repr__	__repr__(self)	todo		
-Lib/asyncio/tasks.py	140	141	Task.get_coro	get_coro(self)	todo		
-Lib/asyncio/tasks.py	143	144	Task.get_context	get_context(self)	todo		
-Lib/asyncio/tasks.py	146	147	Task.get_name	get_name(self)	todo		
-Lib/asyncio/tasks.py	149	150	Task.set_name	set_name(self, value)	todo		
-Lib/asyncio/tasks.py	152	153	Task.set_result	set_result(self, result)	todo		
-Lib/asyncio/tasks.py	155	156	Task.set_exception	set_exception(self, exception)	todo		
+Lib/asyncio/tasks.py	140	141	Task.get_coro	get_coro(self)	excluded		trivial: returns self._coro (tasks.py:140-141), one field, no branch.
+Lib/asyncio/tasks.py	143	144	Task.get_context	get_context(self)	excluded		trivial: returns self._context (tasks.py:143-144), one field, no branch.
+Lib/asyncio/tasks.py	146	147	Task.get_name	get_name(self)	excluded		trivial: returns self._name (tasks.py:146-147), one field, no branch.
+Lib/asyncio/tasks.py	149	150	Task.set_name	set_name(self, value)	modelled	asynciofut-t-set-name	
+Lib/asyncio/tasks.py	152	153	Task.set_result	set_result(self, result)	modelled	asynciofut-t-set-result	
+Lib/asyncio/tasks.py	155	156	Task.set_exception	set_exception(self, exception)	modelled	asynciofut-t-set-exception	
 Lib/asyncio/tasks.py	158	179	Task.get_stack	get_stack(self, *, limit=None)	todo		
 Lib/asyncio/tasks.py	181	190	Task.print_stack	print_stack(self, *, limit=None, file=None)	todo		
-Lib/asyncio/tasks.py	192	232	Task.cancel	cancel(self, msg=None)	todo		review: taskCancel mirrors :213-232, but CancelCountsPy assumes s.waiter = .none, which removes the branch that calls user code (_fut_waiter.cancel(msg), able to raise or re-enter, :223-228); only the no-waiter path is pinned.
-Lib/asyncio/tasks.py	234	240	Task.cancelling	cancelling(self)	todo		
+Lib/asyncio/tasks.py	192	232	Task.cancel	cancel(self, msg=None)	todo		review: HOLLOW in coverage/review (done branch unpinned); new entry asynciofut-t-cancel (CancelT) pins the done branch, the waiter branch with any Ops and the no-waiter path, awaiting re-review.
+Lib/asyncio/tasks.py	234	240	Task.cancelling	cancelling(self)	excluded		trivial: returns self._num_cancels_requested (tasks.py:234-240), one field, no branch.
 Lib/asyncio/tasks.py	242	254	Task.uncancel	uncancel(self)	modelled	asynciofut-py-cancel-counts	
-Lib/asyncio/tasks.py	256	273	Task.__eager_start	__eager_start(self)	todo		
+Lib/asyncio/tasks.py	256	273	Task.__eager_start	__eager_start(self)	modelled	asynciofut-t-eager-start	
 Lib/asyncio/tasks.py	275	290	Task.__step	__step(self, exc=None)	modelled	asynciofut-twins-task	
 Lib/asyncio/tasks.py	292	366	Task.__step_run_and_handle_result	__step_run_and_handle_result(self, exc)	modelled	asynciofut-twins-task	
-Lib/asyncio/tasks.py	368	383	Task.__wakeup	__wakeup(self, future)	todo		
-Lib/asyncio/tasks.py	398	404	create_task	create_task(coro, **kwargs)	todo		
+Lib/asyncio/tasks.py	368	383	Task.__wakeup	__wakeup(self, future)	modelled	asynciofut-t-wakeup	
+Lib/asyncio/tasks.py	398	404	create_task	create_task(coro, **kwargs)	modelled	asynciofut-t-create-task	
 Lib/asyncio/tasks.py	414	441	wait	wait(fs, *, timeout=None, return_when=ALL_COMPLETED)	todo		
 Lib/asyncio/tasks.py	444	446	_release_waiter	_release_waiter(waiter, *args)	todo		
 Lib/asyncio/tasks.py	449	495	wait_for	wait_for(fut, timeout)	todo		
@@ -44,10 +44,10 @@ Lib/asyncio/tasks.py	796	939	gather	gather(*coros_or_futures, return_exceptions=
 Lib/asyncio/tasks.py	942	1016	shield	shield(arg)	todo		changed-in-3.15:
 Lib/asyncio/tasks.py	1019	1039	run_coroutine_threadsafe	run_coroutine_threadsafe(coro, loop)	todo		
 Lib/asyncio/tasks.py	1042	1066	create_eager_task_factory	create_eager_task_factory(custom_task_constructor)	todo		
-Lib/asyncio/tasks.py	1083	1085	_register_task	_register_task(task)	todo		
-Lib/asyncio/tasks.py	1088	1090	_register_eager_task	_register_eager_task(task)	todo		
+Lib/asyncio/tasks.py	1083	1085	_register_task	_register_task(task)	modelled	asynciofut-t-register	
+Lib/asyncio/tasks.py	1088	1090	_register_eager_task	_register_eager_task(task)	modelled	asynciofut-t-register-eager	
 Lib/asyncio/tasks.py	1093	1098	_enter_task	_enter_task(loop, task)	modelled	asynciofut-twins-task	
 Lib/asyncio/tasks.py	1101	1106	_leave_task	_leave_task(loop, task)	modelled	asynciofut-twins-task	
 Lib/asyncio/tasks.py	1109	1115	_swap_current_task	_swap_current_task(loop, task)	modelled	asynciofut-twins-current-task	
-Lib/asyncio/tasks.py	1118	1120	_unregister_task	_unregister_task(task)	todo		
-Lib/asyncio/tasks.py	1123	1125	_unregister_eager_task	_unregister_eager_task(task)	todo		
+Lib/asyncio/tasks.py	1118	1120	_unregister_task	_unregister_task(task)	modelled	asynciofut-t-unregister	
+Lib/asyncio/tasks.py	1123	1125	_unregister_eager_task	_unregister_eager_task(task)	modelled	asynciofut-t-unregister-eager	

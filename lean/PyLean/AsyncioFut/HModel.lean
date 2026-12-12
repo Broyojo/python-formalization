@@ -68,6 +68,10 @@ inductive ECls where
   | stopIteration
   /-- `OverflowError` (`int()` of an infinite float). -/
   | overflow
+  /-- `KeyboardInterrupt` and `SystemExit`: `BaseException`s that are not `Exception`s
+  (`tasks.py:338-340` re-raises them). -/
+  | keyboard
+  | systemExit
   | user (n : Nat)
   | modelFuel
   deriving Repr, DecidableEq, Inhabited
@@ -87,6 +91,8 @@ def ECls.name : ECls → String
   | .cfCancelledSub => "CancelledErrorSub"
   | .stopIteration => "StopIteration"
   | .overflow => "OverflowError"
+  | .keyboard => "KeyboardInterrupt"
+  | .systemExit => "SystemExit"
   | .user n => s!"U{n}"
   | .modelFuel => "<model fuel exhausted>"
 
@@ -97,10 +103,10 @@ def ECls.key : ECls → String
   | .cfInvalidState => "cf.InvalidStateError"
   | c => c.name
 
-/-- `isinstance(e, Exception)`: every modelled class except `asyncio.CancelledError` (and the
-model's fuel marker). -/
+/-- `isinstance(e, Exception)`: every modelled class except `asyncio.CancelledError`,
+`KeyboardInterrupt`, `SystemExit` (and the model's fuel marker). -/
 def ECls.isException : ECls → Bool
-  | .cancelled | .modelFuel => false
+  | .cancelled | .keyboard | .systemExit | .modelFuel => false
   | _ => true
 
 /-- Methods the source calls on its arguments. -/
@@ -126,6 +132,22 @@ inductive Meth where
   | callExceptionHandler
   | add
   | discard
+  /-- Task methods (`tasks.py`): `self.__step` and `self.__wakeup` (name-mangled
+  `_Task__step`, `_Task__wakeup`), `uncancel`, `cancelling`. -/
+  | step
+  | wakeup
+  | uncancel
+  | cancelling
+  /-- A coroutine's `send` and `throw`. -/
+  | send
+  | throw
+  /-- `type(o).__str__(o)` (what `str(o)` calls, `Objects/object.c:801-838`). -/
+  | toStr
+  /-- Loop methods: `is_running()`, `get_debug()`, `create_task(coro, **kwargs)` with the
+  keyword names (the values follow the coroutine in the argument list). -/
+  | isRunning
+  | getDebug
+  | createTask (kws : List String)
   deriving Repr, DecidableEq, Inhabited
 
 def Meth.pyName : Meth → String
@@ -149,6 +171,16 @@ def Meth.pyName : Meth → String
   | .callExceptionHandler => "call_exception_handler"
   | .add => "add"
   | .discard => "discard"
+  | .step => "_Task__step"
+  | .wakeup => "_Task__wakeup"
+  | .uncancel => "uncancel"
+  | .cancelling => "cancelling"
+  | .send => "send"
+  | .throw => "throw"
+  | .toStr => "__str__"
+  | .isRunning => "is_running"
+  | .getDebug => "get_debug"
+  | .createTask _ => "create_task"
 
 /-- Attributes the source reads or writes on its arguments. -/
 inductive Attr where
@@ -200,6 +232,14 @@ inductive V where
   /-- A `traceback.StackSummary` of `(filename, lineno)` frames (the `'source_traceback'` value
   of an `ehctx`). -/
   | stack (fr : List (String × Int))
+  /-- A coroutine object (an instance of a class that implements
+  `collections.abc.Coroutine`; the difftest's `Co(k)`). -/
+  | coro (k : Nat)
+  /-- A generator object (`types.GeneratorType`; the difftest's `g()`). -/
+  | gen (k : Nat)
+  /-- `{'task': t, 'message': 'Task was destroyed but it is pending!'[, 'source_traceback': tb]}`
+  (`Task.__del__`, `tasks.py:126-131`). -/
+  | tdctx (t : V) (tb : Option (List (String × Int)))
   deriving Repr, DecidableEq, Inhabited
 
 /-- `_PENDING`, `_CANCELLED`, `_FINISHED` (`Lib/asyncio/base_futures.py:8-10`). -/
@@ -336,6 +376,36 @@ inductive CbMut where
   | rebind
   deriving Repr, DecidableEq, Inhabited
 
+/-- A `_PyTask`'s own attributes (`tasks.py:84-122`), kept beside its future attributes (`AF`,
+same index). `isTask` says the object's class is the difftest's `Task` subclass (see
+`TaskModel.lean`); `logDestroy` is `_log_destroy_pending` (class default `True`, `tasks.py:82`).
+Scope: the attributes `__init__` sets hold values of these types (a user who assigns a non-`bool`
+to `_must_cancel` or a non-`int` to `_num_cancels_requested` is out of scope); an object made by
+`Task.__new__` without `__init__` (where they are missing) is out of scope. -/
+structure TK where
+  isTask : Bool := false
+  logDestroy : Bool := true
+  name : V := .none
+  ncancel : Int := 0
+  mustCancel : Bool := false
+  waiter : V := .none
+  coro : V := .none
+  ctx : V := .none
+  deriving Repr, Inhabited
+
+/-- One answer of the difftest's scripted coroutine `Co(k)` to `send`/`throw` (`TaskOps.lean`):
+yield a value, return one (`StopIteration(v)`), raise a fresh exception, re-raise the thrown
+exception (on `send`: yield `None`), or first call `o.m(*args)` (re-entrant user code). -/
+inductive CoStep where
+  | yld (v : V)
+  /-- `v._asyncio_future_blocking = True`, then yield `v` (what `Future.__await__` does). -/
+  | yldBlk (v : V)
+  | ret (v : V)
+  | raiseC (c : ECls)
+  | rethrow
+  | act (o : V) (m : Meth) (args : List V) (next : CoStep)
+  deriving Repr, Inhabited
+
 structure CW where
   af : Nat → AF := fun _ => {}
   naf : Nat := 0
@@ -374,6 +444,24 @@ structure CW where
   (`Modules/mathmodule.c:687-707`, `m_log10`). The platform is part of the world: every theorem
   quantifies over it, and the difftest uses the pod's (glibc's). The default is arbitrary. -/
   clog10 : PyLean.MathInt.CFun1 := fun x => (x, .zero)
+  /-- Task attributes (`TK`) of future `i`. -/
+  tk : Nat → TK := fun _ => {}
+  /-- `tasks._current_tasks` (`tasks.py:1080`): `(loop, task)` pairs in insertion order. -/
+  cur : List (V × V) := []
+  /-- `tasks._scheduled_tasks` (a `weakref.WeakSet`, `tasks.py:1075`) and `tasks._eager_tasks` (a
+  `set`, `:1076`), each in its iteration order. Scope: CPython iterates a set in hash-table order;
+  the model iterates in the order of these lists, and `add` appends. -/
+  sched : List V := []
+  eager : List V := []
+  /-- The next value of `tasks._task_name_counter` (`itertools.count(1).__next__`, `tasks.py:35`). -/
+  nameCtr : Nat := 1
+  /-- What `format_helpers.extract_stack(sys._getframe(1))` returns in `Future.__init__` on a loop
+  in debug mode (`futures.py:91-93`); the theorems quantify over it. -/
+  dbgStack : List (String × Int) := []
+  /-- The contexts that are entered (`ctx_entered`, `Python/context.c:234-256`). -/
+  ctxOn : List Nat := []
+  /-- The scripts of the difftest's coroutines `Co(k)` (only `TaskOps.lean` reads them). -/
+  cos : Nat → List CoStep := fun _ => []
 
 instance : Inhabited CW := ⟨{}⟩
 
@@ -470,6 +558,9 @@ def typeName (w : CW) : V → String
   | .tup4 .. => "tuple"
   | .ehctx .. => "dict"
   | .stack _ => "StackSummary"
+  | .coro _ => "Co"
+  | .gen _ => "generator"
+  | .tdctx .. => "dict"
 
 /-- The message of a failed attribute lookup. -/
 def attrMsg (ty name : String) : String := s!"'{ty}' object has no attribute '{name}'"
@@ -706,7 +797,8 @@ def rlDispatch (tn md : List Char) : RMeth :=
 /-- `type(o).__module__`. Scope: a `Future` subclass is never defined in the modules `builtins`,
 `array` or `collections` (so `reprlib` never applies a built-in method to a future). -/
 def typeModule (w : CW) : V → String
-  | .none | .bool _ | .int _ | .str _ | .set _ | .fset _ | .tup4 .. | .ehctx .. | .bound .. =>
+  | .none | .bool _ | .int _ | .str _ | .set _ | .fset _ | .tup4 .. | .ehctx .. | .bound .. | .gen _
+  | .tdctx .. =>
     "builtins"
   | .afut _ | .checkCancel .. | .callSetState .. | .setStateFn => "asyncio.futures"
   | .cfut _ => "concurrent.futures._base"
@@ -717,7 +809,7 @@ def typeModule (w : CW) : V → String
     | .cancelled | .invalidState => "asyncio.exceptions"
     | .cfCancelled | .cfInvalidState => "concurrent.futures._base"
     | _ => "builtins"
-  | .loop _ | .ucb _ | .duck _ => "__main__"
+  | .loop _ | .ucb _ | .duck _ | .coro _ => "__main__"
 
 /-- Python's slice index `k` for a sequence of length `n` (`s[:k]`, `s[k:]`). -/
 def pyStop (n : Nat) (k : Int) : Nat := if k < 0 then (n + k).toNat else min k.toNat n
@@ -883,6 +975,7 @@ def contElems (w : CW) : V → List V
   | .ehctx _ _ _ tb =>
     [.str "message", .str "exception", .str "future"] ++
       (if tb.isSome then [.str "source_traceback"] else [])
+  | .tdctx _ tb => [.str "task", .str "message"] ++ (if tb.isSome then [.str "source_traceback"] else [])
   | _ => []
 
 /-- **`Repr.repr1`** (`Lib/reprlib.py:73-91`) with the methods it dispatches to: `repr_tuple`,

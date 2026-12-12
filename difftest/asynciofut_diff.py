@@ -1251,6 +1251,419 @@ def main_h(args):
     return bad
 
 
+# ---------------------------------------------------------------- suite t
+# The pure-Python Task (TaskModel.lean): tasks._PyTask through a subclass T whose only override
+# is __repr__ (and an allocation hook in __new__), scripted coroutines Co(k), and the module
+# functions current_task/all_tasks/create_task/_register_*/_unregister_* (the _py_ versions).
+
+import itertools  # noqa: E402
+
+
+def _hcb_str(self):
+    c = H["raisers"].get(self.k)
+    if c is not None:
+        raise c()
+    return f"CB({self.k})"
+
+
+HCB.__str__ = _hcb_str
+HCLS.update({"KeyboardInterrupt": KeyboardInterrupt, "SystemExit": SystemExit})
+HKEY.update({KeyboardInterrupt: "KeyboardInterrupt", SystemExit: "SystemExit"})
+
+
+class TLoop(HLoop):
+    def is_running(self):
+        return events._get_running_loop() is self
+
+    def create_task(self, coro, **kw):
+        return T(coro, loop=self, **kw)
+
+
+TLoop.__name__ = TLoop.__qualname__ = "HLoop"
+
+
+class T(PT):
+    def __new__(cls, *a, **k):
+        o = object.__new__(cls)
+        H["afs"].append(o)
+        return o
+
+    def __repr__(self):
+        return f"<T{hidx(H['afs'], self)}>"
+
+
+class Co(collections.abc.Coroutine):
+    def __init__(self, k):
+        self.k = k
+
+    def _resume(self, exc):
+        script = H["cos"][self.k]
+        if not script:
+            raise StopIteration
+        return co_run(script.pop(0), exc)
+
+    def send(self, value):
+        return self._resume(None)
+
+    def throw(self, typ, val=None, tb=None):
+        return self._resume(typ)
+
+    def close(self):
+        pass
+
+    def __await__(self):
+        return iter(())
+
+    def __repr__(self):
+        return f"Co({self.k})"
+
+    def __str__(self):
+        return self.k
+
+
+def g():
+    yield
+
+
+def targ(j):
+    if isinstance(j, dict):
+        if "coro" in j:
+            return H["coros"][j["coro"]]
+        if "gen" in j:
+            return H["gens"][j["gen"]]
+        if "ctxOf" in j:
+            return H["afs"][j["ctxOf"]]._context
+        if "newSet" in j:
+            return set()
+        if "newCtx" in j:
+            return contextvars.copy_context()
+    return harg(j)
+
+
+def co_run(step, exc):
+    k = step[0]
+    if k == "y":
+        return targ(step[1])
+    if k == "yb":
+        v = targ(step[1])
+        v._asyncio_future_blocking = True
+        return v
+    if k == "r":
+        raise StopIteration(targ(step[1]))
+    if k == "x":
+        raise HCLS[step[1]]()
+    if k == "rt":
+        if exc is not None:
+            raise exc
+        return None
+    o = targ(step[1])
+    getattr(o, step[2])(*[targ(x) for x in step[3]])
+    return co_run(step[4], exc)
+
+
+def tenc(v, d=6):
+    if isinstance(v, Co):
+        return {"coro": v.k}
+    if isinstance(v, types.GeneratorType):
+        return {"gen": hidx(H["gens"], v)}
+    if isinstance(v, types.MethodType) and isinstance(v.__self__, PT) and v.__name__ in ("__step", "__wakeup"):
+        return {"bound": [tenc(v.__self__, d - 1), "_Task" + v.__name__]}
+    if isinstance(v, dict) and "task" in v:
+        tb = v.get("source_traceback")
+        return {"tdctx": [tenc(v["task"], d - 1), None if tb is None else [[a, b] for a, b in tb]]}
+    if isinstance(v, BaseException) and d > 0:
+        c = v.__cause__
+        return {"exc": {"cls": HKEY[type(v)], "args": [tenc(a, d - 1) for a in v.args],
+                        "tag": getattr(v, "tag", None),
+                        "cause": None if c is None else HKEY[type(c)]}}
+    return henc(v, d)
+
+
+def trun(op):
+    k = op[0]
+    if k == "newLoop":
+        lp = TLoop()
+        H["loops"].append(lp)
+        return lp
+    if k == "setRunning":
+        events._set_running_loop(None if op[1] is None else H["loops"][op[1]])
+        return None
+    if k == "closeLoop":
+        H["loops"][op[1]].closed = True
+        return None
+    if k == "raiser":
+        H["raisers"][op[1]] = HCLS[op[2]]
+        return None
+    if k == "newAF":
+        f = PF(loop=H["loops"][op[1]])
+        H["afs"].append(f)
+        return f
+    if k == "newTask":
+        c, lp, nm, cx, e = [targ(x) for x in op[1:6]]
+        return T(c, loop=lp, name=nm, context=cx, eager_start=e)
+    if k == "call":
+        o = H["afs"][op[1]]
+        return getattr(o, op[2])(*[targ(x) for x in op[3]])
+    if k == "setName":
+        return H["afs"][op[1]].set_name(targ(op[2]))
+    if k == "tdel":
+        return H["afs"][op[1]].__del__()
+    if k == "runOne":
+        lp = H["loops"][op[1]]
+        if not lp.ready:
+            return None
+        cb, args, ctx, _ = lp.ready.pop(0)
+        prev = events._get_running_loop()
+        events._set_running_loop(lp)
+        try:
+            if ctx is not None:
+                ctx.run(cb, *args)
+            else:
+                cb(*args)
+        finally:
+            events._set_running_loop(prev)
+        return None
+    if k == "current":
+        return tasks._py_current_task(targ(op[1]))
+    if k == "all":
+        return tasks._py_all_tasks(targ(op[1]))
+    if k == "create":
+        return tasks.create_task(targ(op[1]), **{a: targ(b) for a, b in op[2]})
+    if k == "reg":
+        f = {"reg": tasks._py_register_task, "unreg": tasks._py_unregister_task,
+             "regE": tasks._py_register_eager_task}.get(op[1], tasks._py_unregister_eager_task)
+        return f(targ(op[2]))
+    raise ValueError(op)
+
+
+def run_python_t(case):
+    H.clear()
+    H.update(afs=[], cfs=[], loops=[], calls=[], raisers={}, muts={}, logged=0,
+             cbs=[HCB(k) for k in range(4)], cos=copy.deepcopy(case["cos"]),
+             coros=[Co(k) for k in range(len(case["cos"]))], gens=[g() for _ in range(2)])
+    events._set_running_loop(None)
+    tasks._current_tasks.clear()
+    tasks._scheduled_tasks.clear()
+    tasks._eager_tasks.clear()
+    tasks._task_name_counter = itertools.count(1).__next__
+    log = []
+    try:
+        for op in case["ops"]:
+            try:
+                r = trun(op)
+                log.append({"ok": tenc(r)})
+            except RecursionError:
+                log.append({"err": "recursion"})
+            except BaseException as e:  # noqa: B902
+                log.append({"err": tenc(e)})
+        afs = []
+        for f in H["afs"]:
+            cbs = f.__dict__.get("_callbacks")
+            row = [f._state, tenc(f._result), tenc(f._exception), tenc(f._cancel_message),
+                   tenc(f._cancelled_exc), f._Future__log_traceback,
+                   None if cbs is None else [[tenc(fn), tenc(c)] for fn, c in cbs],
+                   tenc(f._loop), tenc(f._asyncio_future_blocking)]
+            if isinstance(f, T):
+                row += [tenc(getattr(f, "_name", None)), getattr(f, "_num_cancels_requested", 0),
+                        getattr(f, "_must_cancel", False), tenc(getattr(f, "_fut_waiter", None)),
+                        tenc(getattr(f, "_coro", None)), f._log_destroy_pending]
+            afs.append(row)
+        loops = [[lp.closed, [[tenc(cb), [tenc(x) for x in args], tenc(c)] for cb, args, c, _ in lp.ready],
+                  [tenc(c) for c in lp.handled]] for lp in H["loops"]]
+        return {"ok": {"log": log, "afs": afs, "loops": loops,
+                       "cur": [[tenc(a), tenc(b)] for a, b in tasks._current_tasks.items()],
+                       "sched": [tenc(x) for x in tasks._scheduled_tasks],
+                       "eager": [tenc(x) for x in tasks._eager_tasks], "ctxOn": 0}}
+    finally:
+        events._set_running_loop(None)
+        tasks._current_tasks.clear()
+        tasks._scheduled_tasks.clear()
+        tasks._eager_tasks.clear()
+        for f in H.get("afs", []):
+            if isinstance(f, PT):
+                f._log_destroy_pending = False
+            f._Future__log_traceback = False
+
+
+def norm_t(r):
+    if isinstance(r, dict) and isinstance(r.get("ok"), dict) and "sched" in r["ok"]:
+        r = copy.deepcopy(r)
+        for k in ("sched", "eager"):
+            r["ok"][k] = sorted(r["ok"][k], key=json.dumps)
+    return r
+
+
+def gen_case_t(rng):
+    ops = []
+    tag = [100]
+    nl = rng.randint(1, 2)
+    ops += [["newLoop"] for _ in range(nl)]
+    nco = rng.randint(4, 6)
+    naf = 0
+    tasks_ = []
+    futs = []
+    eager_junk = [False]
+
+    def exc_spec(kinds=("U0", "CancelledError", "RuntimeError", "StopIteration", "KeyboardInterrupt",
+                        "SystemExit", "InvalidStateError")):
+        tag[0] += 1
+        return {"newExc": [rng.choice(kinds), rng.choice([None, "m", 3]), tag[0]]}
+
+    def loop():
+        return {"loop": rng.randrange(nl)}
+
+    def val(early=False, nogen=False):
+        r = rng.random()
+        if r < 0.3:
+            return rng.choice([None, 0, 1, 7, True, {"s": "x"}])
+        if r < 0.55 and futs:
+            return {"af": rng.choice(futs)}
+        if r < 0.7 and tasks_ and not early:
+            return {"af": rng.choice(tasks_)}
+        if r < 0.8 and not nogen:
+            return {"gen": rng.randrange(2)}
+        if r < 0.9:
+            return {"coro": rng.randrange(nco)}
+        return loop()
+
+    def step(depth=0, early=False):
+        # early: a coroutine's first step, which may run during an eager T(...) call, before
+        # later tasks exist, so it names only the plain futures
+        pool = futs if early else futs + tasks_
+        r = rng.random()
+        if r < 0.3:
+            return ["y", rng.choice([None, None, val(early)])]
+        if r < 0.5:
+            return ["yb", {"af": rng.choice(pool)}]
+        if r < 0.65:
+            return ["r", val(early, nogen=True)]
+        if r < 0.75:
+            return ["x", rng.choice(["U0", "CancelledError", "KeyboardInterrupt", "StopIteration"])]
+        if r < 0.85:
+            return ["rt"]
+        if depth < 2:
+            o = rng.choice(pool)
+            m = rng.choice(["cancel", "set_result", "uncancel", "done"])
+            args = {"cancel": rng.choice([[], [{"s": "c"}]]), "set_result": [val(early, nogen=True)]}.get(m, [])
+            if m == "uncancel" and o not in tasks_:
+                m, args = "done", []
+            return ["a", {"af": o}, m, args, step(depth + 1, early)]
+        return ["y", None]
+
+    if rng.random() < 0.5:
+        ops.append(["setRunning", rng.randrange(nl)])
+    for _ in range(rng.randint(1, 2)):
+        ops.append(["newAF", rng.randrange(nl)])
+        futs.append(naf)
+        naf += 1
+    # Task specs first. A task whose __init__ fails before it sets its attributes (a
+    # non-coroutine, a failing str(name), a bad context, no loop) is "doomed": the model's scope
+    # excludes later operations on it, so nothing else names it.
+    ntask = rng.randint(1, 4)
+    specs = []
+    good = []
+    for n in range(ntask):
+        i = naf + n
+        r = rng.random()
+        eager = rng.choice([False, False, True, 1, 0])
+        # an eager task runs its coroutine's first step at once: give each its own coroutine
+        coro = {"coro": n % nco if eager else rng.randrange(nco)} if r < 0.85 or n == 0 else \
+            rng.choice([3, {"gen": 0}, {"cb": 1}, None])
+        name = rng.choice([None, None, {"s": "nm"}, 5, {"cb": rng.randrange(4)}] + ([{"coro": 0}] if n else []))
+        ctx = rng.choice([None, None, None, {"newCtx": 1}] + ([5, {"newSet": 1}] if n else []) +
+                         ([{"ctxOf": rng.choice(good)}] if good else []))
+        lp = loop() if rng.random() < 0.95 or n == 0 else None
+        doomed = not (isinstance(coro, dict) and "coro" in coro) or name == {"coro": 0} or \
+            ctx in (5, {"newSet": 1}) or lp is None
+        specs.append(["newTask", coro, lp, name, ctx, eager])
+        if not doomed:
+            good.append(i)
+    tasks_ = good
+    naf += ntask
+    cos = [[step(early=(n == 0)) for n in range(rng.randint(0, 4))] for _ in range(nco)]
+    ops += specs
+    if rng.random() < 0.3:
+        ops.append(["raiser", rng.randrange(4), rng.choice(["U0", "RuntimeError"])])
+
+    def one():
+        r = rng.random()
+        if r < 0.35:
+            i = rng.choice(tasks_)
+            m = rng.choice(["cancel", "cancel", "uncancel", "cancelling", "set_result", "set_exception",
+                            "done", "result", "_Task__step", "_Task__wakeup"])
+            args = {"cancel": rng.choice([[], [{"s": "m"}], [None]]), "set_result": [val(nogen=True)],
+                    "set_exception": [exc_spec()],
+                    "_Task__step": rng.choice([[], [exc_spec()], [None]]),
+                    "_Task__wakeup": [{"af": rng.choice(futs + tasks_)}]}.get(m, [])
+            return ["call", i, m, args]
+        if r < 0.45:
+            i = rng.choice(futs)
+            m = rng.choice(["set_result", "cancel", "set_exception"])
+            args = {"set_result": [val(nogen=True)], "set_exception": [exc_spec()], "cancel": []}[m]
+            return ["call", i, m, args]
+        if r < 0.5:
+            return ["setName", rng.choice(tasks_),
+                    rng.choice([{"s": "a"}, 3, {"cb": rng.randrange(4)}, {"coro": 0}, None])]
+        if r < 0.53:
+            return ["tdel", rng.choice(tasks_)]
+        if r < 0.58:
+            return ["current", rng.choice([None, loop(), loop(), {"newSet": 1}, 4])]
+        if r < 0.63:
+            return ["all", rng.choice([None, loop(), loop()])]
+        if r < 0.67:
+            return ["create", {"coro": rng.randrange(nco)} if rng.random() < 0.9 else 3,
+                    rng.choice([[], [["name", {"s": "c"}]], [["eager_start", True]]])]
+        if r < 0.72:
+            kind = rng.choice(["reg", "unreg", "regE", "unregE"])
+            arg = rng.choice([{"af": rng.choice(tasks_)}, {"af": rng.choice(tasks_)}, 3, {"newSet": 1},
+                              {"coro": 0}, None, {"s": "z"}])
+            # _eager_tasks is a set iterated in hash order; the model iterates in insertion order,
+            # so at most one hashable non-task object is ever added to it (all_tasks then fails on
+            # the same object in both).
+            if kind == "regE" and not (isinstance(arg, dict) and ("af" in arg or "newSet" in arg)):
+                if eager_junk[0]:
+                    arg = {"af": rng.choice(tasks_)}
+                eager_junk[0] = True
+            return ["reg", kind, arg]
+        if r < 0.75:
+            return ["setRunning", rng.choice([None, rng.randrange(nl)])]
+        return ["runOne", rng.randrange(nl)]
+
+    for _ in range(rng.randint(4, 16)):
+        ops.append(one())
+    for _ in range(rng.randint(0, 4)):
+        ops.append(["runOne", rng.randrange(nl)])
+    return {"mod": "asynciofut", "fn": "t", "ops": ops, "cos": cos}
+
+
+def main_t(args):
+    rng = random.Random(args.seed)
+    cases = [gen_case_t(rng) for _ in range(args.cases)]
+    if args.only is not None:
+        cases = [cases[args.only]]
+    leans = []
+    for i in range(0, len(cases), 2000):
+        leans += run_lean(cases[i:i + 2000])
+    bad = skipped = 0
+    for n, (c, lo) in enumerate(zip(cases, leans)):
+        py = run_python_t(c)
+        if FUEL in json.dumps(lo) and "recursion" in json.dumps(py):
+            skipped += 1
+            continue
+        py, lo = norm_t(py), norm_t(lo)
+        if "harness_error" in lo or not same_h(py, lo):
+            bad += 1
+            if bad <= args.show:
+                print("MISMATCH", n, json.dumps(c) if args.full else "", file=sys.stderr)
+                print("  first diff:", first_diff_h(py, lo), file=sys.stderr)
+                if args.full:
+                    print("  python:", json.dumps(py), file=sys.stderr)
+                    print("  lean:  ", json.dumps(lo), file=sys.stderr)
+    print(f"python {sys.version.split()[0]} suite t seed {args.seed}: {len(cases) - bad - skipped}/"
+          f"{len(cases) - skipped} agree ({skipped} unbounded-recursion cases skipped)")
+    return bad
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cases", type=int, default=20000)
@@ -1258,11 +1671,13 @@ def main():
     ap.add_argument("--show", type=int, default=5)
     ap.add_argument("--full", action="store_true")
     ap.add_argument("--only", type=int)
-    ap.add_argument("--suite", choices=["all", "prog", "h"], default="all",
-                    help="prog: Future/Task programs (Model.lean); h: HModel.lean")
+    ap.add_argument("--suite", choices=["all", "prog", "h", "t"], default="all",
+                    help="prog: Future/Task programs (Model.lean); h: HModel.lean; t: TaskModel.lean")
     args = ap.parse_args()
     if args.suite == "h":
         sys.exit(1 if main_h(args) else 0)
+    if args.suite == "t":
+        sys.exit(1 if main_t(args) else 0)
     rng = random.Random(args.seed)
     cases = [gen_case(rng) for _ in range(args.cases)]
     if args.only is not None:
@@ -1291,6 +1706,7 @@ def main():
           f"{len(cases) - skipped} agree ({skipped} unbounded-recursion cases skipped)")
     if args.suite == "all":
         bad += main_h(args)
+        bad += main_t(args)
     sys.exit(1 if bad else 0)
 
 
