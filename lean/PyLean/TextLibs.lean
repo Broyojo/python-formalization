@@ -64,6 +64,7 @@ import PyLean.TextLibs.EmailAccessGen
 import PyLean.TextLibs.EmailObsStop
 import PyLean.TextLibs.ReEngineFast
 import PyLean.TextLibs.PlistDate
+import PyLean.TextLibs.PlistXmlWriteProps
 import PyLean.TextLibs.PlistLeafProps2
 
 /-!
@@ -3139,6 +3140,83 @@ def entries : List Entry := [
     source := "Lib/plistlib.py:872-873", status := .proven
     prop := ``Plist.IsFmtBinarySpec, thm := some ``Plist.isFmtBinarySpec_proven
     notes := "Wrong functions rejected on 3.15.2: header[:6] == b'bplist', header == b'bplist00', header[1:9]." }
+,
+  { id := "textlibs-plist-xml-writeln", pyFile := "Lib/plistlib.py"
+    pyFns := ["_DumbXMLWriter.writeln"]
+    statement := "writeln(line) makes exactly the file.write calls: b'\\n' alone for an empty str or bytes; otherwise (a str strictly UTF-8 encoded first, a lone surrogate raising before any write) self._indent_level * self.indent, the line's bytes, b'\\n'; RecursionError with no frame left; the writer's fields unchanged."
+    source := "Lib/plistlib.py:331-340", status := .proven
+    prop := ``Plist.WritelnSpec, thm := some ``Plist.writelnSpec_proven
+    notes := "The writer's file.write calls are a trace (frames left, exact str or bytes object) applied to any file by replay, so a raising file.write is covered at every call (difftest: PlxFile raising at call k). Scope limit: a writer whose method raised is not used again (dump discards it), so fields after an exception are not stated. Wrong functions rejected on 3.15.2: writing b'\\n' alone for every line, surrogatepass encoding, indent and line in one write." }
+,
+  { id := "textlibs-plist-xml-begin-element", pyFile := "Lib/plistlib.py"
+    pyFns := ["_DumbXMLWriter.begin_element"]
+    statement := "begin_element(e) writes '<e>' (UTF-8) at the current level, then pushes e on self.stack and raises self._indent_level by one; a lone surrogate in e raises before any write; RecursionError when writeln cannot run."
+    source := "Lib/plistlib.py:312-315, :331-340", status := .proven
+    prop := ``Plist.BeginElementSpec, thm := some ``Plist.beginElementSpec_proven
+    notes := "Wrong functions rejected on 3.15.2: level raised before the write, pushing element.lower(), '<%s >'." }
+,
+  { id := "textlibs-plist-xml-end-element", pyFile := "Lib/plistlib.py"
+    pyFns := ["_DumbXMLWriter.end_element"]
+    statement := "end_element(e) with assertions on raises AssertionError when self._indent_level <= 0, IndexError('pop from empty list') on an empty stack, AssertionError when the popped top differs from e (popped already); under -O nothing is checked or popped; then the level drops by one and '</e>' is written at the new level."
+    source := "Lib/plistlib.py:317-321, :331-340", status := .proven
+    prop := ``Plist.EndElementSpec, thm := some ``Plist.endElementSpec_proven
+    notes := "The -O case is proven but the difftest runs with assertions on. Wrong functions rejected on 3.15.2: '>= 0', peeking instead of popping, writing before lowering the level." }
+,
+  { id := "textlibs-plist-xml-simple-element", pyFile := "Lib/plistlib.py"
+    pyFns := ["_DumbXMLWriter.simple_element", "_escape"]
+    statement := "simple_element(e, value) writes '<e>' + _escape(value) + '</e>' for a value that is not None (_escape's ValueError for control characters raised before any write) and '<e/>' for None, UTF-8 encoded, at the current level; the fields do not change."
+    source := "Lib/plistlib.py:323-329, :181-191, :331-340", status := .proven
+    prop := ``Plist.SimpleElementSpec, thm := some ``Plist.simpleElementSpec_proven
+    notes := "_escape is pinned by textlibs-plist-escape. Wrong functions rejected on 3.15.2: escaping only '<', 'if value:' for 'is not None', '<e></e>' for None." }
+,
+  { id := "textlibs-plist-xml-dumb-init", pyFile := "Lib/plistlib.py"
+    pyFns := ["_DumbXMLWriter.__init__"]
+    statement := "_DumbXMLWriter.__init__(file, indent_level, indent) writes nothing and leaves level = indent_level, stack = [], indent = indent (a str or bytes), which every later write uses."
+    source := "Lib/plistlib.py:306-310", status := .proven
+    prop := ``Plist.DumbInitSpec, thm := some ``Plist.dumbInitSpec_proven
+    notes := "Wrong functions rejected on 3.15.2: level + 1, a non-empty initial stack, indent fixed to b'\\t'." }
+,
+  { id := "textlibs-plist-xml-writer-init", pyFile := "Lib/plistlib.py"
+    pyFns := ["_PlistWriter.__init__"]
+    statement := "_PlistWriter.__init__(file, indent_level, indent, writeHeader, ...) makes the one call file.write(PLISTHEADER) (the exact XML declaration and DOCTYPE bytes) when writeHeader is true and none otherwise, then calls _DumbXMLWriter.__init__, leaving level = indent_level, stack = [], the indent."
+    source := "Lib/plistlib.py:113-116, :344-353", status := .proven
+    prop := ``Plist.PlistWriterInitSpec, thm := some ``Plist.plistWriterInitSpec_proven
+    notes := "sort_keys, skipkeys and aware_datetime are the WCfg the write_* entries take. Scope limit: the frames of the instantiation itself are the interpreter's (the difftest builds the writer outside its frame limit). Wrong functions rejected on 3.15.2: header always written, indent_level ignored, header without its final newline." }
+,
+  { id := "textlibs-plist-xml-write", pyFile := "Lib/plistlib.py"
+    pyFns := ["_PlistWriter.write"]
+    statement := "_PlistWriter.write(value) writes '<plist version=\"1.0\">' at the current level, then everything write_value(value) writes, then, unless write_value raised (its exception ending the call), '</plist>' at the level write_value left."
+    source := "Lib/plistlib.py:355-358", status := .proven
+    prop := ``Plist.WriteSpec, thm := some ``Plist.writeSpec_proven
+    notes := "Wrong functions rejected on 3.15.2: '</plist >', the value indented one more level, '</plist>' written in a finally." }
+,
+  { id := "textlibs-plist-xml-write-value", pyFile := "Lib/plistlib.py"
+    pyFns := ["_PlistWriter.write_value", "_date_to_string"]
+    statement := "write_value(value) dispatches in source order: str -> <string>, True/False -> <true/>/<false/>, int in [-2**63, 2**64) -> <integer>%d</integer> else OverflowError(value) before writing, float -> <real>repr</real>, dict/frozendict -> write_dict, bytes/bytearray -> write_bytes, datetime -> <date>_date_to_string(value, aware_datetime)</date> (its exception first), tuple/list -> write_array; anything else TypeError('unsupported type: <class ...>'); containers call write_value back with the frames left."
+    source := "Lib/plistlib.py:360-393, :154-160", status := .proven
+    prop := ``Plist.WriteValueSpec, thm := some ``Plist.writeValueSpec_proven
+    notes := "Mirrors the 3.15.2 body (frozendict). repr(float) is the exact float_repr model. Scope limit: exact builtin types (WObj); naive datetimes with aware_datetime go through the local-time parameter. Wrong functions rejected on 3.15.2: upper bound 2**63, a 12-digit real, tuples refused, True as <integer>1</integer>." }
+,
+  { id := "textlibs-plist-xml-write-bytes", pyFile := "Lib/plistlib.py"
+    pyFns := ["_PlistWriter.write_bytes"]
+    statement := "write_bytes(data) writes <data> at level L, each non-empty line of the padded base64 of data wrapped every max(16, 76 - len((indent*L).expandtabs())) // 4 * 4 characters at level L, then end_element('data') (AssertionError under assertions when L + 1 <= 0) and </data> at level L; under -O the pushed 'data' stays on the stack."
+    source := "Lib/plistlib.py:395-405; Modules/binascii.c binascii_b2a_base64_impl", status := .proven
+    prop := ``Plist.WriteBytesSpec, thm := some ``Plist.writeBytesSpec_proven
+    notes := "Mirrors the 3.15.2 body (b2a_base64 wrapcol=, no textwrap); the base64 text is the binascii model's, through EncodeBase64Spec. bytes values < 256 is the type invariant. Wrong functions rejected on 3.15.2: minimum 20, no expandtabs, the level not dropped." }
+,
+  { id := "textlibs-plist-xml-write-dict", pyFile := "Lib/plistlib.py"
+    pyFns := ["_PlistWriter.write_dict", "_dict_items"]
+    statement := "write_dict(d) writes <dict/> for an empty dict; otherwise <dict>, then _dict_items(d, sort_keys, skipkeys) (its TypeError after <dict>), then per item in that order: a non-str key skipped under skipkeys, else TypeError('keys must be strings'); a str key as <key>escaped</key> followed by write_value(value), for any behaviour of write_value; the first exception stops it; then end_element('dict')."
+    source := "Lib/plistlib.py:407-421, :162-178", status := .proven
+    prop := ``Plist.WriteDictSpec, thm := some ``Plist.writeDictSpec_proven
+    notes := "Mirrors the 3.15.2 body (_dict_items, frozendict). write_value is a parameter, so a raising or re-entrant write_value is covered. Wrong functions rejected on 3.15.2: value before key, str(key) for non-str keys, always sorting." }
+,
+  { id := "textlibs-plist-xml-write-array", pyFile := "Lib/plistlib.py"
+    pyFns := ["_PlistWriter.write_array"]
+    statement := "write_array(a) writes <array/> for an empty list or tuple; otherwise <array>, then write_value of each item in order (any behaviour; the first exception stops it), then end_element('array') from the fields left."
+    source := "Lib/plistlib.py:423-431", status := .proven
+    prop := ``Plist.WriteArraySpec, thm := some ``Plist.writeArraySpec_proven
+    notes := "Wrong functions rejected on 3.15.2: reversed order, <array/> for one item, <array></array> for empty." }
 ,
   { id := "textlibs-email-terminal-copy", pyFile := "Lib/email/_header_value_parser.py"
     pyFns := ["Terminal.__new__", "Terminal.__getnewargs__"]

@@ -1,5 +1,6 @@
 import PyLean.TextLibs.PlistDiffBase
 import PyLean.TextLibs.PlistLeafDiff
+import PyLean.TextLibs.PlistXmlDiff
 
 /-! The `plist.*` difftest dispatch; the cases are described in `PlistDiffBase.lean` and
 `PlistLeafDiff.lean`. -/
@@ -29,6 +30,7 @@ def run (fn : String) (j : Json) : Except String Json := do
     match dumpsR noXmlW r1 H root .binary cfg with
     | .error e => return Json.mkObj [("ok", Json.mkObj [("wexc", toJson e.className)])]
     | .ok b => return Json.mkObj [("ok", encPy encRes (loadsR noXml r2 (.bytes b) .none cfg.awareDatetime))]
+  | "plist.dw" | "plist.xw" => runXml fn j
   | _ => runLeaf fn j
 
 end PyLean.TextLibs.Plist

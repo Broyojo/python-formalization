@@ -6461,7 +6461,107 @@ def plx_leaf_run(c):
         return common.py_result(lambda: cps(plistlib._date_to_string(d, c["aware"])))
     if fn == "plist.dict":
         return plx_dict_run(c)
+    if fn == "plist.dw":
+        return plx_dw_run(c)
+    if fn == "plist.xw":
+        assert _pl_time.timezone == 0 and _pl_time.daylight == 0, "plist.xw needs TZ=UTC"
+        return plx_xw_run(c)
     return None
+
+
+# ---- plistlib XML writer (PlistXmlWrite.lean) --------------------------------
+
+class PlxFile:
+    """A file whose write() records each call and raises ValueError('boom') at call `fail`."""
+
+    def __init__(self, fail):
+        self.fail, self.out = fail, []
+
+    def write(self, x):
+        if len(self.out) == self.fail:
+            raise ValueError("boom")
+        # no Python-level calls here: write runs with the frames the writer left it
+        self.out.append({"b": list(x)} if isinstance(x, bytes) else {"s": list(map(ord, x))})
+
+
+def plx_wres(f, k, v):
+    if k == "exc":
+        return {"ok": [f.out, {"exc": type(v).__name__, "msg": str(v)}]}
+    return {"ok": [f.out, None]}
+
+
+def plx_xw_case(r):
+    c = pl_dumps_case(r)
+    c["fn"] = "plist.xw"
+    del c["fmt"]
+    c["hdr"] = r.random() < 0.8
+    c["lvl"] = r.choice([0, 0, 0, 1, 2, -1, 5, 12])
+    c["fail"] = -1 if r.random() < 0.7 else r.randint(0, 12)
+    if r.random() < 0.15:
+        c["r"] = r.randint(1, 12)
+    return c
+
+
+PLX_ELEMS = ["a", "dict", "Dict", "key", "\xe9", "\ud800", "", "x y"]
+PLX_TEXTS = ["", "a", "<&>", "a\r\nb", "\r", "\x01", "\x0b", "\t\n", "\xe9", "\ud800", "]]>"]
+
+
+def plx_dw_case(r):
+    ops = []
+    for _ in range(r.randint(0, 8)):
+        k = r.random()
+        e = r.choice(PLX_ELEMS)
+        if k < 0.3:
+            ops.append(["b", cps(e)])
+        elif k < 0.55:
+            ops.append(["e", cps(e)])
+        elif k < 0.8:
+            v = None if r.random() < 0.3 else cps(r.choice(PLX_TEXTS))
+            ops.append(["s", cps(e), v])
+        else:
+            line = r.choice(PLX_TEXTS + ["x"])
+            ops.append(["w", cps(line), r.random() < 0.5])
+    ind = r.choice(["\t", "  ", "", "\t \t"])
+    return {"mod": "textlibs", "fn": "plist.dw", "lvl": r.choice([0, 0, 1, 2, -1, 3]),
+            "ind": cps(ind), "indb": r.random() < 0.4, "ops": ops,
+            "fail": -1 if r.random() < 0.7 else r.randint(0, 10),
+            "r": 400 if r.random() < 0.8 else r.randint(1, 6)}
+
+
+def plx_dw_run(c):
+    f = PlxFile(c["fail"])
+    ind = txt(c["ind"])
+    ind = ind.encode() if c["indb"] else ind
+
+    # constructed outside pl_with_frames: the frames an instantiation takes are the
+    # interpreter's (specialized CALL_ALLOC_AND_ENTER_INIT), not plistlib's
+    w = plistlib._DumbXMLWriter(f, c["lvl"], ind)
+
+    def go():
+        for op in c["ops"]:
+            if op[0] == "b":
+                w.begin_element(txt(op[1]))
+            elif op[0] == "e":
+                w.end_element(txt(op[1]))
+            elif op[0] == "s":
+                w.simple_element(txt(op[1]), None if op[2] is None else txt(op[2]))
+            else:
+                line = txt(op[1])
+                w.writeln(line if op[2] else line.encode("utf-8", "surrogatepass"))
+    k, v = pl_with_frames(c["r"], lambda: go())
+    return plx_wres(f, k, v)
+
+
+def plx_xw_run(c):
+    objs = pl_build(c["h"])
+    root = objs[c["root"]]
+    f = PlxFile(c["fail"])
+    try:
+        w = plistlib._PlistWriter(f, c["lvl"], b"\t", c["hdr"], c["sort"], c["skip"], c["aware"])
+    except Exception as e:
+        return plx_wres(f, "exc", e)
+    k, v = pl_with_frames(c["r"], lambda: w.write(root))
+    return plx_wres(f, k, v)
 
 
 PLX_KINDS = os.environ.get("PLIST_KINDS", "")
@@ -6477,6 +6577,8 @@ class PlistArea:
             return plx_leaf_case(r)
         if PLX_KINDS == "detect":
             return pl_detect_case(r)
+        if PLX_KINDS == "xw" or (not PLX_KINDS and r.random() < 0.2):
+            return plx_dw_case(r) if r.random() < 0.4 else plx_xw_case(r)
         k = r.random()
         if k < 0.5:
             return pl_loads_case(r)
