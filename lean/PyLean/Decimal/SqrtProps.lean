@@ -3,7 +3,7 @@ import PyLean.Decimal.PowerProps
 /-!
 `Decimal.sqrt` and `Context.sqrt` (_pydecimal.py:2781-2878, :5544-5574) for every operand.
 
-The statement replaces Newton's loop (:2846-2852) by what it computes, the integer square root
+The statement replaces Newton's loop (:2846-2854) by what it computes, the integer square root
 `n` of the rescaled coefficient (`n*n <= c < (n+1)*(n+1)`), and writes every other step from the
 source: the `c*100**e` decomposition with `e = op.exp >> 1` and `l` base-100 digits, the rescale
 to `prec+1` base-100 digits (`shift`), the exactness test, the exact rescale or the `n % 5 == 0`

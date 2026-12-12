@@ -48,14 +48,12 @@ def unambiguous (coeff : Int) (p : Nat) (useAbs : Bool) : Py Bool := do
   let m ← pow10 (l - p - 1)
   return coeff % (5 * m) ≠ 0
 
-/-- Fuel for the precision-raising loop of `__pow__` (3 more digits per pass). -/
-def precFuel : Nat := 100
-
 /-- Fuel for the precision-raising loops of `exp`, `ln`, `log10`, from the working precision
-`start` of the first pass (`p + 3` for `exp`, `places` for the logarithms); each pass adds 3.
-It covers every run: a pass whose working precision `w` has `w + 2 >= 4300` always raises
+`start` of the first pass (`p + 3` for `exp` and `**`, `places` for the logarithms); each pass
+adds 3. It covers every run: a pass whose working precision `w` has `w + 2 >= 4300` always raises
 (`_iexp`'s or `_ilog`'s `len(str(M))`, or `_log10_digits`), so a run makes at most
-`(4300 - start) / 3 + 1` passes (`expRun_fuel`, `logRun_fuel` in `PowerProps.lean`). -/
+`(4300 - start) / 3 + 1` passes (`expRun_fuel`, `logRun_fuel` in `PowerProps.lean`, `powRun_fuel`
+in `PowExact.lean`: a pass of `__pow__` with `w + 3 >= 4300` raises or breaks). -/
 def loopFuel (start : Int) : Nat := (4300 - start).toNat + 1
 
 /-- `context._raise_error(InvalidOperation, msg)` (_pydecimal.py:4105-4125): the flag, then the
@@ -68,7 +66,7 @@ def invalidMsg (c : Ctx) (msg : String) : DM Dec := do
 
 /-! ## `sqrt` -/
 
-/-- Newton's loop of `sqrt`, _pydecimal.py:2846-2852: `q = c//n; if n <= q: break; n = n + q >> 1`
+/-- Newton's loop of `sqrt`, _pydecimal.py:2846-2854: `q = c//n; if n <= q: break; n = n + q >> 1`
 (`n` stays positive, see `SqrtCorrect`; `c//0` would raise). -/
 def sqrtNewton (c : Nat) : Nat → Nat → Py Nat
   | 0, _ => .error .modelFuel
@@ -259,7 +257,8 @@ def ipow (b e : Int) : Py Int :=
   if e < 0 then .error (.typeError "~int**negative is a float (outside the int model)")
   else .ok (b ^ e.toNat)
 
-/-- `while xc % 10 == 0: xc //= 10; xe += 1`, _pydecimal.py:2164-2166 and :2170-2172. -/
+/-- `while xc % 10 == 0: xc //= 10; xe += 1`, _pydecimal.py:2164-2166, :2170-2172 and :2179-2181
+(`xc == 0` never leaves the loop: fuel). -/
 def strip10 : Nat → Int → Int → Py (Int × Int)
   | 0, _, _ => .error .modelFuel
   | k + 1, xc, xe => if xc % 10 = 0 then strip10 k (xc / 10) (xe + 1) else .ok (xc, xe)
@@ -451,7 +450,7 @@ def powerModulo (c : Ctx) (a : Dec) (b m : Arg) : DM (Option Dec) := do
 
 /-! ## `__pow__` -/
 
-/-- The `while True` loop of `__pow__`, _pydecimal.py:2483-2488. -/
+/-- The `while True` loop of `__pow__`, _pydecimal.py:2509-2514. -/
 def powLoop (xc xe yc ye : Int) (p : Nat) : Nat → Int → MS (Int × Int)
   | 0, _ => throw .modelFuel
   | k + 1, extra => do
@@ -459,33 +458,48 @@ def powLoop (xc xe yc ye : Int) (p : Nat) : Nat → Int → MS (Int × Int)
     if ← liftMS (unambiguous coeff p false) then return (coeff, exp)
     else powLoop xc xe yc ye p k (extra + 3)
 
+/-- `if len(ans._int) <= context.prec: expdiff = context.prec + 1 - len(ans._int); ans =
+_dec_from_triple(ans._sign, ans._int+'0'*expdiff, ans._exp-expdiff)`, _pydecimal.py:2533-2536. -/
+def powPad (c : Ctx) : Dec → Dec
+  | .fin s co e =>
+    if numDigits co ≤ c.prec then
+      let expdiff := c.prec + 1 - numDigits co
+      Dec.fin s (co * 10 ^ expdiff) (e - expdiff)
+    else .fin s co e
+  | d => d
+
+/-- `for exception in ...: if newcontext.flags[exception]: context._raise_error(exception)`,
+_pydecimal.py:2559-2561. -/
+def raiseIfIn (c : Ctx) (nfl : List Signal) : List Signal → DM Unit
+  | [] => pure ()
+  | s :: ss => do
+    if s ∈ nfl then raiseSig c s
+    raiseIfIn c nfl ss
+
 /-- The ending of `__pow__` when the exact result came from `_power_exact` and `other` is not an
-integer, _pydecimal.py:2508-2547: `_fix` in a copy of the context with no flags and no traps,
+integer, _pydecimal.py:2530-2561: `_fix` in a copy of the context with no flags and no traps,
 then Inexact (and Underflow for a subnormal result) in the copy, then the copy's flags raised in
 the real context in the order Overflow, Underflow, Subnormal, Inexact, Rounded, Clamped. -/
 def powExactNonInt (c : Ctx) (ans : Dec) : DM Dec := do
-  let ans := match ans with
-    | .fin s co e =>
-      if numDigits co ≤ c.prec then
-        let expdiff := c.prec + 1 - numDigits co
-        Dec.fin s (co * 10 ^ expdiff) (e - expdiff)
-      else ans
-    | d => d
+  let ans := powPad c ans
   let nc : Ctx := { c with traps := [] }
   let (ans, nfl) ← liftPy ((fix nc ans).run [])
   let nfl := flagIn .inexact nfl
   let nfl := if .subnormal ∈ nfl then flagIn .underflow nfl else nfl
-  if .overflow ∈ nfl then raiseSig c .overflow
-  for s in [Signal.underflow, .subnormal, .inexact, .rounded, .clamped] do
-    if s ∈ nfl then raiseSig c s
+  -- context._raise_error(Overflow, 'above Emax', ans._sign): trapped, Overflow('above Emax')
+  if .overflow ∈ nfl then
+    modify (fun fl => if Signal.overflow ∈ fl then fl else fl ++ [.overflow])
+    if Signal.overflow ∈ c.traps then throw (.named "Overflow" "above Emax")
+  raiseIfIn c nfl [Signal.underflow, .subnormal, .inexact, .rounded, .clamped]
   return ans
 where flagIn (s : Signal) (fl : List Signal) : List Signal := if s ∈ fl then fl else fl ++ [s]
 
-/-- The two-argument `__pow__` after `other` is converted, _pydecimal.py:2385-2566. -/
+/-- The two-argument `__pow__` after `other` is converted, _pydecimal.py:2385-2566 (the int/str
+limit inside `_power_exact`, `_dpower` and the `str()` calls included). -/
 def powD (c : Ctx) (a0 b : Dec) : DC Dec := do
   if let some ans ← liftDM (checkNans c a0 (some b)) then return ans
   if !decBool b then
-    if !decBool a0 then return ← liftDM (invalid c)
+    if !decBool a0 then return ← liftDM (invalidMsg c "0 ** 0")
     else return oneD
   let mut rs := false
   let mut a := a0
@@ -493,7 +507,7 @@ def powD (c : Ctx) (a0 b : Dec) : DC Dec := do
     if isIntegerD b then
       if !(← liftDM (liftPy (isEvenD b))) then rs := true
     else
-      if decBool a0 then return ← liftDM (invalid c)
+      if decBool a0 then return ← liftDM (invalidMsg c "x ** y with x negative and y not an integer")
     a := copyNegate a0
   if !decBool a then
     return if !b.neg then .fin rs 0 0 else .inf rs
@@ -538,7 +552,7 @@ def powD (c : Ctx) (a0 b : Dec) : DC Dec := do
       let (_, xc, xe) ← liftDM (liftPy (workRep a))
       let (ys, yc, ye) ← liftDM (liftPy (workRep b))
       let yc : Int := if ys then -(yc : Int) else yc
-      let (coeff, exp) ← liftMSc (powLoop xc xe yc ye c.prec precFuel 3)
+      let (coeff, exp) ← liftMSc (powLoop xc xe yc ye c.prec (loopFuel ((c.prec : Int) + 3)) 3)
       liftDM (liftPy (strLimit coeff.natAbs))
       pure (Dec.fin rs coeff.toNat exp)
   if exact ∧ !isIntegerD b then liftDM (powExactNonInt c res)
