@@ -181,7 +181,7 @@ theorem tooFewPoints_proven : TooFewPoints := by
     · simp only [variance, bind, Except.bind, hss]; rfl
     · simp only [stdev, bind, Except.bind, hss]; rfl
 
-/-- `_exact_ratio`'s fallback, statistics.py:1614-1618: an object that is neither float nor Decimal
+/-- `_exact_ratio`'s fallback, statistics.py:1616-1618: an object that is neither float nor Decimal
 but has `numerator` and `denominator` (an Integral or Rational ABC instance) gives that pair. -/
 def ExactRatioFallback : Prop := ∀ (n : Int) (d : Nat), exactRatio (.abc n d) = .ok (.ratio n d)
 

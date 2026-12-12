@@ -522,7 +522,7 @@ theorem covarianceExact_proven : CovarianceExact (α := α) := by
 /-! ## `_rank`, statistics.py:1652-1703 -/
 
 /-- `(a, i) < (b, j)` for the `(value, position)` pairs, as `unsafe_tuple_compare`
-(Objects/listobject.c:2911-2938) runs it: `PyObject_RichCompareBool(a, b, Py_EQ)` (identity first,
+(Objects/listobject.c:2904-2938) runs it: `PyObject_RichCompareBool(a, b, Py_EQ)` (identity first,
 then `==`), and when equal the positions decide (`i == j` is false for distinct positions, so
 `i < j`); otherwise `a < b`. -/
 def pairLtF (same : α → α → Bool) (eq lt : PLt α) (a b : α × Nat) : Py Bool := do
@@ -547,7 +547,7 @@ def grpTake (ceq : α → α → Py Bool) (tgt : α) : List (α × Nat) → Py (
       return (p :: r.1, r.2)
     else return ([], p :: ps)
 
-/-- The `for _, g in groupby(...)` loop, statistics.py:1694-1702: the group is taken (its first item
+/-- The `for _, g in groupby(...)` loop, statistics.py:1696-1702: the group is taken (its first item
 is its key: `tgtkey` and `currkey` are one object, so no comparison), then `rank = i + (size + 1) / 2`,
 the assignments, `i += size`. Fuel `len + 1` is never exhausted (each round consumes an item). -/
 def rankLoopF (ceq : α → α → Py Bool) : Nat → Val → List (α × Nat) → List Val → Py (List Val)

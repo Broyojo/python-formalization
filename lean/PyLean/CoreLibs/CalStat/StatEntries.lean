@@ -36,25 +36,25 @@ def statisticsEntries : List Entry := [
     "statistics.py:1759-1769, 1521-1556" ``MeanStdevExact ``meanStdevExact_proven,
   st "median-grouped-exact" ["median_grouped"]
     "median_grouped over any element type, any fallible < and float(), any fallible iterable: sorted(data) (length hint included), the empty error, x = data[n//2], bisect_left then bisect_right from i (both loops given step by step), float(interval) then float(x) with ValueError becoming TypeError, then (x - interval/2.0) + interval*(n/2 - i)/(j - i) in binary64 in source order."
-    "statistics.py:438-465; Modules/_bisectmodule.c:53-145, 233-325" ``MedianGroupedRow ``medianGroupedRow_proven,
+    "statistics.py:439-465; Modules/_bisectmodule.c:53-145, 233-325" ``MedianGroupedRow ``medianGroupedRow_proven,
   st "covariance-exact" ["covariance"]
     "covariance(x, y) over any element type and fallible sequences: len(x), len(y), the two StatisticsErrors, fsum(x)/n and fsum(y)/n, iter(x) and iter(y) when the generators are made, sumprod of the two lazy generators (p before q each step, a raising subtraction ending its generator), then sxy / (n - 1)."
     "statistics.py:675-684" ``CovarianceRow ``covarianceRow_proven,
   st "rank-exact" ["_rank"]
     "_rank over any element type, key function, fallible iterable, == and < (identity first): the ties test and its ValueError with repr(ties), map(key, data) zipped with positions and sorted (reverse) by the tuple comparison, i = start - 1, then each groupby group (compared with its first key) gets i + (size+1)/2 at its positions and i += size, every step given exactly."
-    "statistics.py:1686-1703; Objects/listobject.c:2911-2938; Modules/itertoolsmodule.c:532-695" ``RankRow ``rankRow_proven,
+    "statistics.py:1689-1703; Objects/listobject.c:2904-2938; Modules/itertoolsmodule.c:532-695" ``RankRow ``rankRow_proven,
   st "kde-exact" ["kde"]
     "kde(data, h, kernel, cumulative) for every list, h, name and flag: the four checks in order (repr(h) in the bandwidth message), the registered spec with each kernel's pdf/cdf lambda mirrored on t = (x - x_i) / h as it comes (float, Fraction or Decimal: Python operators, abs, **, <, sumprod, and math functions through PyFloat_AsDouble), sorted(data) and bandwidth = h * support at kde() time for bounded kernels, __doc__; each call over the current data: the generator consumed item by item by built-in sum (int loop, Neumaier float loop, generic loop), the unbounded sums, or the re-sort when len(data) changed, the bisect window [x - bandwidth, x + bandwidth] and the sums over it (cdf from i) divided by n*h or n; an unchanged length leaves the state alone. Corollaries: a Decimal x with the normal pdf raises TypeError naming 'decimal.Decimal' (_decimal) or 'Decimal' (_pydecimal), sNaN InvalidOperation; logistic/sigmoid convert t like float(t); a Fraction t gives float results."
     "statistics.py:812-929, 936-1092; Python/bltinmodule.c:2878-3111; Objects/floatobject.c:687-803" ``KdeRow ``kdeRow_proven,
   st "kde-random-exact" ["kde_random"]
     "kde_random for every generator: the same four checks, invcdf from the registered table, Random(seed), __doc__; each call is choice(data) (IndexError when empty; getrandbits(len.bit_length()) until below len) then random(), invcdf, h * that, and the sum."
-    "statistics.py:1115-1137; Lib/random.py:245-252, 347-354" ``KdeRandomRow ``kdeRandomRow_proven,
+    "statistics.py:1113-1137; Lib/random.py:245-252, 347-354" ``KdeRandomRow ``kdeRandomRow_proven,
   st "normaldist-init-exact" ["NormalDist.__init__"]
     "NormalDist(mu, sigma) for every mu and sigma of any type: the sigma < 0.0 check with its TypeError/InvalidOperation/StatisticsError, then float(mu), then float(sigma), in that order; float() pinned on every operand kind: str through PyFloat_FromString (NormalDist('1.5') is mu 1.5), Decimal sNaN raising ValueError, 'cannot convert signaling NaN to float' under C _decimal and 'Cannot convert ...' under _pydecimal, the InvalidOperation of a Decimal NaN sigma carrying _pydecimal's 'comparison involving (s)NaN' (C prints the signal list), int/Fraction rounding, TypeError otherwise."
     "statistics.py:1241-1244; Objects/floatobject.c:179-227, 1566-1585" ``NormalDistInitFull ``normalDistInitFull_proven,
   st "nd-samples-exact" ["NormalDist.samples"]
     "samples(n, seed) for every n and seed: Random(seed)'s TypeError for an unsupported seed type first, then repeat's n conversion (TypeError for a non-integer, OverflowError outside [-2**63, 2**63)), then [C _normal_dist_inv_cdf(rnd(), mu, sigma) for each of max(n, 0) draws] in order, the first error ending it."
-    "statistics.py:1251-1257; Lib/random.py:168-170; Modules/itertoolsmodule.c:3744" ``NDSamplesFull ``ndSamplesFull_proven,
+    "statistics.py:1251-1257; Lib/random.py:169-171; Modules/itertoolsmodule.c:3744" ``NDSamplesFull ``ndSamplesFull_proven,
   st "nd-cdf-exact" ["NormalDist.cdf"]
     "cdf(x) for every x: zero sigma raises; otherwise 0.5 * erfc((mu - x) / (sigma * sqrt(2.0))) in binary64 with x converted as float arithmetic does, TypeError for non-numbers."
     "statistics.py:1269-1271" ``NDCdfExact ``ndCdfExact_proven,
@@ -132,7 +132,7 @@ def statisticsEntries : List Entry := [
     "statistics.py:904-910; Objects/floatobject.c:687-803; Objects/complexobject.c:40-69, 150-157, 310-337, 740-771" ``TriweightEstimateFull ``triweightEstimateFull_proven,
   st "inv-cdf-twins" ["_normal_dist_inv_cdf"]
     "Both twins' full outcome for every p, mu, sigma: C raises ValueError('inv_cdf undefined for these parameters') for p <= 0 or p >= 1, a zero denominator or a tail r outside (0, 1), else the value; Python divides (ZeroDivisionError) and calls math.log/math.sqrt (their ValueErrors at p = 0.0, 1.0 and outside (0, 1)); and wherever C returns a value Python returns the same float (log of (0,1) finite and non-positive, log(nan) nan)."
-    "statistics.py:1798-1873; Modules/_statisticsmodule.c:37-126" ``InvCdfTwinsFull ``invCdfTwinsFull_proven,
+    "statistics.py:1798-1873; Modules/_statisticsmodule.c:34-126" ``InvCdfTwinsFull ``invCdfTwinsFull_proven,
   st "sum-exact" ["_sum"]
     "For any mix of finite values, _sum returns the exact rational sum and the count, with the coerced type."
     "docstring of _sum" ``SumExact ``sumExact_proven,
@@ -280,7 +280,7 @@ def statisticsEntries : List Entry := [
   st "normaldist-undefined" ["NormalDist.pdf", "NormalDist.cdf", "NormalDist.zscore",
       "NormalDist.overlap", "NormalDist.inv_cdf"]
     "With sigma == 0, pdf, cdf, zscore and overlap raise StatisticsError; p outside 0 < p < 1 raises in inv_cdf."
-    "docstrings; Lib/statistics.py:1259-1339" ``NormalDistUndefined ``normalDistUndefined_proven,
+    "docstrings; Lib/statistics.py:1259-1341" ``NormalDistUndefined ``normalDistUndefined_proven,
   st "inv-cdf-centre" ["NormalDist.inv_cdf", "NormalDist.quantiles", "NormalDist.samples",
       "_normal_dist_inv_cdf"]
     "inv_cdf(0.5) == mu for finite mu and sigma; quantiles(n) gives n - 1 values and samples one value per draw when they succeed."
@@ -371,7 +371,7 @@ def statisticsEntries : List Entry := [
     "Lib/statistics.py:1499-1503, 1541-1545, 626-627, 649-650" ``SpecialData ``specialData_proven,
   st "exact-ratio-fallback" ["_exact_ratio"]
     "_exact_ratio of an object with numerator and denominator (not float, not Decimal) is that pair."
-    "Lib/statistics.py:1614-1618" ``ExactRatioFallback ``exactRatioFallback_proven,
+    "Lib/statistics.py:1616-1618" ``ExactRatioFallback ``exactRatioFallback_proven,
   st "pos-revalidates" ["NormalDist.__pos__"]
     "+X builds a new instance through __init__: a negative sigma (possible after __setstate__) raises StatisticsError, otherwise the fields are kept."
     "Lib/statistics.py:1416-1418" ``PosRevalidates ``posRevalidates_proven,

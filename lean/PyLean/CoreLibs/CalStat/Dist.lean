@@ -96,7 +96,7 @@ def floatPow (L : Libm) (x y : Flt) : Py Flt :=
     let r := L.pow x y
     if r.isInf then .error (.overflowError "~(34, 'Result too large')") else .ok r
 
-/-! ## `_normal_dist_inv_cdf`, Modules/_statisticsmodule.c:37-126, statistics.py:1798-1873 -/
+/-! ## `_normal_dist_inv_cdf`, Modules/_statisticsmodule.c:34-126, statistics.py:1798-1873 -/
 
 /-- A horner polynomial with coefficients given highest degree first. -/
 def horner (r : Flt) : List Rat → Flt

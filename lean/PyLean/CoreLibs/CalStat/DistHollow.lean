@@ -209,7 +209,7 @@ theorem ndInvCdfRow_proven : NDInvCdfRow := ⟨ndInvCdfExact_proven, decSignalsS
 
 /-! ## `NormalDist.samples` -/
 
-/-- Whether `random.Random(seed)` accepts the seed (Lib/random.py:128-170). -/
+/-- Whether `random.Random(seed)` accepts the seed (Lib/random.py:128-174). -/
 def seedOk : Val → Bool
   | .none | .int _ | .flt _ | .str _ => true
   | .other t => t == "bytes" || t == "bytearray"
@@ -223,7 +223,7 @@ def ssizeCount : Val → Py Int
   | v => .error (.typeError s!"'{v.tyName}' object cannot be interpreted as an integer")
 
 /-- `NormalDist.samples(n, seed=seed)`, statistics.py:1251-1257. `rnd = random.random if seed is None
-else random.Random(seed).random` comes first: `Random.seed` (Lib/random.py:128-170) refuses a seed
+else random.Random(seed).random` comes first: `Random.seed` (Lib/random.py:128-174) refuses a seed
 that is not `None`, `int`, `float`, `str`, `bytes` or `bytearray` (an `.other` object of type
 `bytes`/`bytearray` passes). Then `repeat(None, n)` parses `n` with the `n` format
 (Modules/itertoolsmodule.c:3744, clinic `_PyNumber_Index` then `PyLong_AsSsize_t`): a non-integer is
@@ -269,7 +269,7 @@ theorem ndSamplesFull_proven : NDSamplesFull := by
 /-! ## The two `_normal_dist_inv_cdf` twins, full outcomes -/
 
 /-- Both twins' outcome for every `p`, `mu`, `sigma`, and their agreement.
-1. The C function (Modules/_statisticsmodule.c:37-126, the one `statistics` uses, statistics.py:1876-1880):
+1. The C function (Modules/_statisticsmodule.c:34-126, the one `statistics` uses, statistics.py:1876-1880):
    `ValueError('inv_cdf undefined for these parameters')` for `p <= 0` or `p >= 1` (a NaN passes), for a
    zero denominator, and for a tail `r` outside `(0, 1)`; otherwise the value.
 2. The pure-Python body (statistics.py:1798-1873): no range checks; `num / den` raises

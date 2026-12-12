@@ -268,7 +268,7 @@ def fsumStep (st : FsumState) (xsave : Flt) : Py FsumState :=
             special := Flt.add st.special xsave }
   else .ok { st with partials := p ++ [x] }
 
-/-- The final summation of the partials, mathmodule.c:1365-1394; `ps` is reversed (top first). -/
+/-- The final summation of the partials, mathmodule.c:1356-1384; `ps` is reversed (top first). -/
 def fsumFinish : List Flt → Flt
   | [] => Flt.pz
   | top :: rest =>
@@ -290,7 +290,7 @@ def fsumFinish : List Flt → Flt
         if Flt.eq y yr then x else hi
       else hi
 
-/-- The end of `math.fsum`, mathmodule.c:1357-1394. -/
+/-- The end of `math.fsum`, mathmodule.c:1347-1385. -/
 def fsumEnd (st : FsumState) : Py Flt :=
   if !Flt.eq st.special Flt.pz then
     if st.infSum.isNan then .error (.valueError "-inf + inf in fsum")
@@ -332,7 +332,7 @@ def tlToD (t : TL) : Flt :=
   let last := dlSum t.lo t.hi
   Flt.add (Flt.add t.tiny last.lo) last.hi
 
-/-! ## `math.hypot(x, y)`, `vector_norm`, Modules/mathmodule.c:1897-1936 -/
+/-! ## `math.hypot(x, y)`, `vector_norm`, Modules/mathmodule.c:1897-1945 -/
 
 /-- `vector_norm` for finite coordinates without the subnormal recursion. -/
 def vectorNormCore (vec : List Flt) (maxE : Int) : Flt :=
@@ -369,7 +369,7 @@ def vectorNorm (vec : List Flt) (mx : Flt) (foundNan : Bool) : Flt :=
       Flt.mul dblMin (vectorNormCore vec' (Flt.frexpExp mx'.toRat))
     else vectorNormCore vec e
 
-/-- `math.hypot(x, y)`, Modules/mathmodule.c:2066-2096. -/
+/-- `math.hypot(x, y)`, Modules/mathmodule.c:2066-2105. -/
 def hypot (x y : Flt) : Flt :=
   let a := Flt.abs x
   let b := Flt.abs y

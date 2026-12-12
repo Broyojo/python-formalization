@@ -483,7 +483,7 @@ def groupRuns : List (Val × Nat) → List (List (Val × Nat))
       | some h => if veq a.1 h.1 then (a :: g) :: gs else [a] :: g :: gs
       | none => [a] :: gs
 
-/-- The rank assignment loop, statistics.py:1694-1702. -/
+/-- The rank assignment loop, statistics.py:1696-1702. -/
 def rankLoop : Val → List (List (Val × Nat)) → List (Nat × Val) → Py (List (Nat × Val))
   | _, [], acc => .ok acc
   | i, g :: gs, acc => do
