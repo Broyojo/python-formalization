@@ -29,15 +29,15 @@ Lib/statistics.py	896	902	quartic_kernel	quartic_kernel()	modelled	calstat-stati
 Lib/statistics.py	904	910	_triweight_invcdf_estimate	_triweight_invcdf_estimate(p)	modelled	calstat-statistics-triweight-estimate-exact	
 Lib/statistics.py	913	919	triweight_kernel	triweight_kernel()	modelled	calstat-statistics-triweight-kernel-exact	
 Lib/statistics.py	922	929	cosine_kernel	cosine_kernel()	modelled	calstat-statistics-cosine-kernel-exact	
-Lib/statistics.py	936	1092	kde	kde(data, h, kernel='normal', *, cumulative=False)	todo		withdrawn: body mirrored but the _pydecimal citations are wrong (toFloat :1001 is :1666, _check_nans :741-768 is :790-819, _compare_check_nans :770-800 is :821-851, _convert_for_comparison :6190 is :6115, vabs __abs__ :1210-1228 is :1180-1200); fix and resubmit
+Lib/statistics.py	936	1092	kde	kde(data, h, kernel='normal', *, cumulative=False)	todo		withdrawn: mirror holds but citations are off: floatPowI float_pow infinite base floatobject.c:725-735 is :726-737, zero base :736-749 is :738-749; cosineKernelV statistics.py:920-928 is :921-929, quartic :895-901 is :895-902, triweight :912-918 is :912-919; complex loop bltinmodule.c:3019-3076 is :3020-3077; Flt.lean CS bltinmodule.c:2832-2855/:2973-3017 is :2831-2860/:2974-3018; Num.lean sumprod mathmodule.c:2138-2333 is :2138-2347; fix and resubmit
 Lib/statistics.py	1095	1137	kde_random	kde_random(data, h, kernel='normal', *, seed=None)	modelled	calstat-statistics-kde-random-exact	
 Lib/statistics.py	1176	1224	quantiles	quantiles(data, *, n=4, method='exclusive')	modelled	calstat-statistics-quantiles-hf,calstat-statistics-quantiles-inclusive-in-range,calstat-statistics-quantiles-method,calstat-statistics-quantiles-one,calstat-statistics-quantiles-shape	
-Lib/statistics.py	1239	1244	NormalDist.__init__	__init__(self, mu=0.0, sigma=1.0)	todo		withdrawn: body mirrored but the _pydecimal citations are wrong (toFloat :1001 is :1666, _check_nans :741-768 is :790-819, _compare_check_nans :770-800 is :821-851, _convert_for_comparison :6190 is :6115); fix and resubmit
+Lib/statistics.py	1239	1244	NormalDist.__init__	__init__(self, mu=0.0, sigma=1.0)	modelled	calstat-statistics-normaldist-init-exact	
 Lib/statistics.py	1247	1249	NormalDist.from_samples	from_samples(cls, data)	modelled	calstat-statistics-from-samples-fmean,calstat-statistics-from-samples-short,calstat-statistics-from-samples-twin,calstat-statistics-from-samples-twin-floats	
 Lib/statistics.py	1251	1257	NormalDist.samples	samples(self, n, *, seed=None)	modelled	calstat-statistics-nd-samples-exact	
 Lib/statistics.py	1259	1265	NormalDist.pdf	pdf(self, x)	modelled	calstat-statistics-pdf-one-sigma,calstat-statistics-pdf-shape	
 Lib/statistics.py	1267	1271	NormalDist.cdf	cdf(self, x)	modelled	calstat-statistics-nd-cdf-exact	
-Lib/statistics.py	1273	1285	NormalDist.inv_cdf	inv_cdf(self, p)	todo		withdrawn: body mirrored but the _pydecimal citations are wrong (toFloat :1001 is :1666, _check_nans :741-768 is :790-819, _compare_check_nans :770-800 is :821-851, _convert_for_comparison :6190 is :6115); fix and resubmit
+Lib/statistics.py	1273	1285	NormalDist.inv_cdf	inv_cdf(self, p)	modelled	calstat-statistics-nd-inv-cdf-exact	
 Lib/statistics.py	1287	1296	NormalDist.quantiles	quantiles(self, n=4)	modelled	calstat-statistics-nd-quantiles-base,calstat-statistics-nd-quantiles-exact	
 Lib/statistics.py	1298	1330	NormalDist.overlap	overlap(self, other)	modelled	calstat-statistics-nd-overlap-exact	
 Lib/statistics.py	1332	1341	NormalDist.zscore	zscore(self, x)	modelled	calstat-statistics-nd-zscore-exact	
