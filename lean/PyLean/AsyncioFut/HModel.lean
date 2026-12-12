@@ -380,10 +380,13 @@ def typeName (w : CW) : V → String
   | .tup4 .. => "tuple"
   | .ehctx .. => "dict"
 
+/-- The message of a failed attribute lookup. -/
+def attrMsg (ty name : String) : String := s!"'{ty}' object has no attribute '{name}'"
+
 /-- The `AttributeError` of a failed attribute lookup. -/
 def attrErr {α} (o : V) (name : String) : M α := do
   let w ← getW
-  raiseNew .attribute s!"'{typeName w o}' object has no attribute '{name}'"
+  raiseNew .attribute (attrMsg (typeName w o) name)
 
 /-- `isinstance(e, AttributeError)`. -/
 def isAttrErr (e : V) : M Bool := do
