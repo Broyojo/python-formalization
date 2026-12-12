@@ -2,6 +2,7 @@ import PyLean.Registry
 import PyLean.CoreLibs.CalStat.StatSqrt
 import PyLean.CoreLibs.CalStat.StatExact
 import PyLean.CoreLibs.CalStat.StatFix
+import PyLean.CoreLibs.CalStat.DistExact
 
 /-! Registry entries for `Lib/statistics.py`. -/
 
@@ -22,6 +23,90 @@ private def op (id : String) (fns : List String) (s src note : String) (p : Lean
     source := src, status := .open, prop := p, notes := note }
 
 def statisticsEntries : List Entry := [
+  st "normaldist-init-exact" ["NormalDist.__init__"]
+    "NormalDist(mu, sigma) for every mu and sigma of any type: the sigma < 0.0 check with its TypeError/InvalidOperation/StatisticsError, then float(mu), then float(sigma), in that order."
+    "statistics.py:1241-1244" ``NormalDistInitExact ``normalDistInitExact_proven,
+  st "nd-samples-exact" ["NormalDist.samples"]
+    "samples(n) is [C _normal_dist_inv_cdf(rnd(), mu, sigma) for each of max(n, 0) draws] in order, the first error ending it; a non-int n is repeat's TypeError."
+    "statistics.py:1253-1257" ``NDSamplesExact ``ndSamplesExact_proven,
+  st "nd-cdf-exact" ["NormalDist.cdf"]
+    "cdf(x) for every x: zero sigma raises; otherwise 0.5 * erfc((mu - x) / (sigma * sqrt(2.0))) in binary64 with x converted as float arithmetic does, TypeError for non-numbers."
+    "statistics.py:1269-1271" ``NDCdfExact ``ndCdfExact_proven,
+  st "nd-zscore-exact" ["NormalDist.zscore"]
+    "zscore(x) for every x: zero sigma raises; otherwise (x - mu) / sigma in binary64."
+    "statistics.py:1339-1341" ``NDZscoreExact ``ndZscoreExact_proven,
+  st "nd-inv-cdf-exact" ["NormalDist.inv_cdf"]
+    "inv_cdf(p) for every p: the <= TypeError for non-numbers, InvalidOperation for a Decimal NaN, StatisticsError outside (0, 1), otherwise C _normal_dist_inv_cdf(float(p), mu, sigma)."
+    "statistics.py:1283-1285" ``NDInvCdfExact ``ndInvCdfExact_proven,
+  st "nd-quantiles-exact" ["NormalDist.quantiles"]
+    "quantiles(n) is [self.inv_cdf(i / n) for i in range(1, n)] with inv_cdf looked up on type(self), TypeError for a non-int n; for the base class and n >= 2 each i / n is the correctly rounded quotient."
+    "statistics.py:1296" ``NDQuantilesExact ``ndQuantilesExact_proven,
+  st "nd-quantiles-base" ["NormalDist.quantiles"]
+    "For the base class and n >= 2, quantiles(n) is [inv_cdf(fl(i/n)) for i in range(1, n)]."
+    "statistics.py:1296" ``NDQuantilesBase ``ndQuantilesBase_proven,
+  st "nd-overlap-exact" ["NormalDist.overlap"]
+    "overlap(other) for every pair, with the variance and cdf of the instances' classes: the TypeError, the (sigma, mu) ordering, the zero-variance error, the equal-variance erfc branch, and 1 - (|F_Y(x1) - F_X(x1)| + |F_Y(x2) - F_X(x2)|) at the two crossing points, in binary64 in source order."
+    "statistics.py:1314-1330" ``NDOverlapExact ``ndOverlapExact_proven,
+  st "nd-variance-exact" ["NormalDist.variance"]
+    "variance is the correctly rounded square of sigma (+0.0 for a zero, +inf for an infinity, NaN for NaN), never negative even for a negative sigma."
+    "statistics.py:1370" ``NDVarianceExact ``ndVarianceExact_proven,
+  st "nd-add-exact" ["NormalDist.__add__"]
+    "X + Y and X + c for every operand: NormalDist(mu1 + mu2, hypot(sigma1, sigma2)) for an instance, NormalDist(mu + c, sigma) for a number, TypeError otherwise; the result is always a NormalDist."
+    "statistics.py:1382-1384" ``NDAddExact ``ndAddExact_proven,
+  st "nd-sub-exact" ["NormalDist.__sub__"]
+    "X - Y and X - c for every operand, as for __add__ with the means subtracted."
+    "statistics.py:1396-1398" ``NDSubExact ``ndSubExact_proven,
+  st "nd-mul-exact" ["NormalDist.__mul__"]
+    "X * c for every operand: NormalDist(mu * c, sigma * fabs(c)) for a number, the str and operator TypeErrors, and for an instance Y the __rmul__ round trip followed by fabs's TypeError naming Y's class."
+    "statistics.py:1406" ``NDMulExact ``ndMulExact_proven,
+  st "nd-div-exact" ["NormalDist.__truediv__"]
+    "X / c for every operand: NormalDist(mu / c, sigma / fabs(c)) for a number (ZeroDivisionError first for zero), TypeError for non-numbers and for an instance."
+    "statistics.py:1414" ``NDDivExact ``ndDivExact_proven,
+  st "nd-repr-exact" ["NormalDist.__repr__"]
+    "repr(X) is type(X).__name__ + '(mu=' + repr(mu) + ', sigma=' + repr(sigma) + ')'."
+    "statistics.py:1443" ``NDReprExact ``ndReprExact_proven,
+  st "register-table" ["register"]
+    "The kernel table that kde looks names up in is exactly the one the nine register decorations build in source order: fifteen names, each bound to its builder's spec."
+    "statistics.py:812-929" ``RegisterTable ``registerTable_proven,
+  st "normal-kernel-exact" ["normal_kernel", "register"]
+    "normal/gauss: pdf exp(-1/2*t*t)/sqrt(2pi), cdf 1/2*erfc(t/-sqrt(2)), invcdf C _normal_dist_inv_cdf(t, 0.0, 1.0), no support, constants pinned."
+    "statistics.py:822-829" ``NormalKernelExact ``normalKernelExact_proven,
+  st "logistic-kernel-exact" ["logistic_kernel"]
+    "logistic: the exact pdf, cdf and invcdf closures, no support."
+    "statistics.py:832-838" ``LogisticKernelExact ``logisticKernelExact_proven,
+  st "sigmoid-kernel-exact" ["sigmoid_kernel"]
+    "sigmoid: the exact closures with 1/pi, 2/pi, pi/2 pinned."
+    "statistics.py:841-850" ``SigmoidKernelExact ``sigmoidKernelExact_proven,
+  st "rectangular-kernel-exact" ["rectangular_kernel"]
+    "rectangular/uniform: pdf 1/2, cdf t/2 + 1/2, invcdf 2p - 1, support 1.0."
+    "statistics.py:853-858" ``RectangularKernelExact ``rectangularKernelExact_proven,
+  st "triangular-kernel-exact" ["triangular_kernel"]
+    "triangular: the exact closures, including the sign-dependent cdf and the two sqrt branches of invcdf."
+    "statistics.py:861-866" ``TriangularKernelExact ``triangularKernelExact_proven,
+  st "parabolic-kernel-exact" ["parabolic_kernel"]
+    "parabolic/epanechnikov: the exact closures (float_pow, sumprod, acos, cos)."
+    "statistics.py:869-874" ``ParabolicKernelExact ``parabolicKernelExact_proven,
+  st "quartic-kernel-exact" ["quartic_kernel"]
+    "quartic/biweight: the exact pdf and cdf, and invcdf = _newton_raphson(_quartic_invcdf_estimate, cdf, pdf)."
+    "statistics.py:896-902" ``QuarticKernelExact ``quarticKernelExact_proven,
+  st "triweight-kernel-exact" ["triweight_kernel"]
+    "triweight: the exact pdf and cdf, and invcdf = _newton_raphson(_triweight_invcdf_estimate, cdf, pdf)."
+    "statistics.py:913-919" ``TriweightKernelExact ``triweightKernelExact_proven,
+  st "cosine-kernel-exact" ["cosine_kernel"]
+    "cosine: the exact closures with pi/4 and pi/2 pinned."
+    "statistics.py:922-929" ``CosineKernelExact ``cosineKernelExact_proven,
+  st "newton-exact" ["_newton_raphson"]
+    "f_inv(y) starts at the estimate and steps x -= (f(x) - y) / f_prime(x) while abs(f(x) - y) > 1e-12, every error of the callables propagating in call order."
+    "statistics.py:876-883" ``NewtonExact ``newtonExact_proven,
+  st "quartic-estimate-exact" ["_quartic_invcdf_estimate"]
+    "The exact piecewise estimate with every literal at its binary64 value and float_pow/sin as callees."
+    "statistics.py:885-893" ``QuarticEstimateExact ``quarticEstimateExact_proven,
+  st "triweight-estimate-exact" ["_triweight_invcdf_estimate"]
+    "The exact piecewise estimate with every literal at its binary64 value."
+    "statistics.py:904-910" ``TriweightEstimateExact ``triweightEstimateExact_proven,
+  st "inv-cdf-twins" ["_normal_dist_inv_cdf"]
+    "Wherever the C _normal_dist_inv_cdf returns a value, the pure-Python body returns the same float (log of (0,1) finite and non-positive, log(nan) nan)."
+    "statistics.py:1798-1873; Modules/_statisticsmodule.c:37-126" ``InvCdfTwins ``invCdfTwins_proven,
   st "sum-exact" ["_sum"]
     "For any mix of finite values, _sum returns the exact rational sum and the count, with the coerced type."
     "docstring of _sum" ``SumExact ``sumExact_proven,

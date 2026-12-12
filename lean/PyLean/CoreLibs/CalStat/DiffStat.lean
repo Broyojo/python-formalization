@@ -1,5 +1,6 @@
 import PyLean.DiffCore
 import PyLean.CoreLibs.CalStat.Dist
+import PyLean.CoreLibs.CalStat.DistExact
 import PyLean.CoreLibs.CalStat.StatFix
 import PyLean.CoreLibs.CalStat.DiffCal
 
@@ -188,6 +189,19 @@ def getND (j : Json) (k : String) : Except String ND := do
 
 def encND (X : ND) : Json := Json.arr #[encF X.mu, encF X.sigma]
 
+def getNDO (j : Json) (k : String) : Except String NDObj := do
+  let a ← (← field j k).getArr?
+  return ⟨← (a[0]!).getStr?, ⟨← parseFlt (← (a[1]!).getStr?), ← parseFlt (← (a[2]!).getStr?)⟩⟩
+
+def encNDO (X : NDObj) : Json := Json.arr #[toJson X.cls, encF X.d.mu, encF X.d.sigma]
+
+/-- The operand of a `NormalDist` operator: `{"nd": [cls, mu, sigma]}` or `{"v": spec}`. -/
+def getArg (j : Json) (k : String) : Except String NDArg := do
+  let o ← field j k
+  match o.getObjVal? "nd" with
+  | .ok _ => return .nd (← getNDO o "nd")
+  | .error _ => return .val (← getV o "v").v
+
 def encRatio : Ratio → Json
   | .ratio n d => Json.arr #[toJson n, toJson d]
   | .special v => Json.arr #[encV v, Json.null]
@@ -319,6 +333,33 @@ def runStat (fn : String) (j : Json) : Option (Except String Json) :=
         | "cdf" => k.cdf t
         | _ => k.invcdf t
       return encPy encF r
+  | "s.nd2" => some do
+    let L ← getLibm j
+    let X ← getNDO j "X"
+    match ← getStr j "op" with
+    | "add" => return encPy encNDO (ndAdd X (← getArg j "o"))
+    | "sub" => return encPy encNDO (ndSub X (← getArg j "o"))
+    | "mul" => return encPy encNDO (ndMul X (← getArg j "o"))
+    | "div" => return encPy encNDO (ndDiv X (← getArg j "o"))
+    | "cdf" => return encPy encF (ndCdf L X.d (← getV j "x").v)
+    | "zscore" => return encPy encF (ndZscore X.d (← getV j "x").v)
+    | "inv_cdf" => return encPy encF (ndInvCdf L X.d (← getV j "x").v)
+    | "quantiles" => return encPy (encL encF) (ndQuantiles (ndInvCdf L X.d) (← getV j "x").v)
+    | "samples" =>
+      let us ← getFL j "us"
+      return encPy (encL encF) (ndSamples L X.d (← getV j "x").v (fun i => us.getD i Flt.nan))
+    | "overlap" =>
+      let o ← match ← getArg j "o" with
+        | .nd Y => pure (some (NDView.base L Y.d))
+        | .val _ => pure none
+      return encPy encF (ndOverlap L (NDView.base L X.d) o)
+    | "variance" => return encF X.d.variance
+    | "repr" => return toJson (ndRepr X)
+    | "init" => return encPy encND (ND.mk' (← getV j "mu").v (← getV j "sigma").v)
+    | "pyinv" =>
+      let a ← getFL j "pms"
+      return encPy encF (pyNormalDistInvCdf L (a.getD 0 .nan) (a.getD 1 .nan) (a.getD 2 .nan))
+    | _ => throw "bad op"
   | "s.nd.init" => some do return encPy encND (ND.mk' (← getV j "mu").v (← getV j "sigma").v)
   | "s.nd.from_samples" => some do return encPy encND (ND.fromSamples (← getL j "data"))
   | "s.nd.samples" => some do

@@ -11029,7 +11029,7 @@ def calstat_gen_stat(rng):
            "s.nd.init", "s.nd.from_samples", "s.nd.samples", "s.nd.pdf", "s.nd.cdf", "s.nd.inv_cdf",
            "s.nd.quantiles", "s.nd.overlap", "s.nd.zscore", "s.nd.props", "s.nd.add", "s.nd.sub", "s.nd.addc",
            "s.nd.subc", "s.nd.mulc", "s.nd.divc", "s.nd.rsubc", "s.nd.pos", "s.nd.neg", "s.nd.eq", "s.nd.hash",
-           "s.nd.repr", "s.nd.state"]
+           "s.nd.repr", "s.nd.state", "s.nd2", "s.nd2", "s.nd2", "s.nd2"]
     fn = rng.choice(fns)
     c = {}
     if fn == "s._isfinite":
@@ -11209,6 +11209,40 @@ def calstat_gen_stat(rng):
             c["t"] = calstat_fstr(rng.choice([0.5, 0.25, 0.75, 0.1, 0.9, 1e-3, 0.999, 0.0106, 0.499, rng.uniform(0.0001, 0.9999)]))
         else:
             c["t"] = calstat_fstr(rng.choice([0.0, -0.0, 1.0, -1.0, 0.5, -0.5, rng.uniform(-1, 1), rng.uniform(-1, 1)]))
+    elif fn == "s.nd2":
+        c["X"] = calstat_nd2(rng)
+        op = rng.choice(["add", "sub", "mul", "div", "cdf", "zscore", "inv_cdf", "quantiles", "samples",
+                         "overlap", "variance", "repr", "init", "pyinv"])
+        c["op"] = op
+        if op in ("add", "sub", "mul", "div", "overlap"):
+            if rng.random() < 0.4:
+                c["o"] = {"nd": calstat_nd2(rng)}
+            else:
+                c["o"] = {"v": rng.choice([calstat_const(rng), calstat_const(rng), "s:x", "n:", "i:0",
+                                           "i:" + str(10 ** 400), calstat_spec(0.0), calstat_spec(-0.0),
+                                           calstat_spec(calstat_dec(rng)), calstat_spec(float("nan")), calstat_spec(-2.5)])}
+        elif op in ("cdf", "zscore"):
+            c["x"] = rng.choice([calstat_const(rng), calstat_spec(rng.uniform(-6, 6)), "s:x", "n:",
+                                 "i:" + str(10 ** 400), calstat_spec(calstat_dec(rng)), calstat_spec(float("inf"))])
+        elif op == "inv_cdf":
+            c["x"] = rng.choice([calstat_spec(rng.random()), calstat_spec(0.5), calstat_spec(0.0), calstat_spec(1.0),
+                                 calstat_spec(float("nan")), "s:x", "n:", calstat_spec(calstat_dec(rng)), calstat_const(rng),
+                                 calstat_spec(calstat_F(1, 3)), "i:" + str(10 ** 400), calstat_spec(1e-300)])
+        elif op == "quantiles":
+            c["x"] = rng.choice([calstat_spec(rng.randint(-1, 12)), calstat_spec(2.0), "s:x", "b:1"])
+        elif op == "samples":
+            c["x"] = rng.choice([calstat_spec(rng.randint(-1, 4)), calstat_spec(2.0)])
+            c["seed"] = rng.randint(0, 10 ** 6)
+            r2 = calstat_random.Random(c["seed"])
+            c["us"] = [calstat_fstr(r2.random()) for _ in range(5)]
+        elif op == "init":
+            c["mu"] = rng.choice([calstat_const(rng), "s:x", "n:", "i:" + str(10 ** 400), calstat_spec(calstat_dec(rng))])
+            c["sigma"] = rng.choice([calstat_const(rng), calstat_const(rng), "s:x", "n:", calstat_spec(calstat_dec(rng)),
+                                     calstat_spec(float("nan")), calstat_spec(-1.5), "i:" + str(10 ** 400)])
+        elif op == "pyinv":
+            p = rng.choice([rng.random(), 0.5, 0.025, 0.975, 1e-10, 1 - 1e-10, 1e-300, rng.uniform(0.07, 0.93),
+                            rng.uniform(0.0, 0.07), 1e-12])
+            c["pms"] = [calstat_fstr(p), calstat_fstr(rng.uniform(-5, 5)), calstat_fstr(rng.uniform(0.1, 5))]
     elif fn == "s.nd.init":
         c["mu"] = rng.choice([calstat_const(rng), "s:x", "n:", "i:" + str(10 ** 400)])
         c["sigma"] = rng.choice([calstat_const(rng), calstat_const(rng), "s:x"])
@@ -11241,7 +11275,7 @@ def calstat_gen_stat(rng):
     else:
         c["X"] = calstat_nd(rng)
     c["fn"] = "calstat." + fn
-    if fn in ("s.kde", "s.kernel", "s.nd.cdf", "s.nd.overlap"):
+    if fn in ("s.kde", "s.kernel", "s.nd.cdf", "s.nd.overlap", "s.nd2"):
         c["erfc"] = calstat_record_erfc(c, fn)
     return c
 
@@ -11392,6 +11426,91 @@ def calstat_ndpair(n):
     return [calstat_fstr(n.mean), calstat_fstr(n.stdev)]
 
 
+def calstat_nd2(rng):
+    """[class name, mu, sigma] of an instance; sigma may be negative (set through __setstate__)."""
+    cls = rng.choice(["NormalDist", "NormalDist", "Sub", "N2"])
+    mu = rng.choice([0.0, 1.0, -2.5, rng.uniform(-10, 10), 1e300, 0.1, -0.0, float("nan"), float("inf")])
+    sigma = rng.choice([1.0, 0.5, 2.0, 0.0, rng.uniform(0.01, 10), 3.0, 1e-300, -1.0, -0.0, float("nan"),
+                        float("inf"), 1e-160])
+    return [cls, calstat_fstr(mu), calstat_fstr(sigma)]
+
+
+calstat_ND_SUBS = {}
+
+
+def calstat_nd2obj(l):
+    st = calstat_st
+    if l[0] == "NormalDist":
+        cls = st.NormalDist
+    else:
+        cls = calstat_ND_SUBS.get(l[0])
+        if cls is None:
+            cls = calstat_ND_SUBS[l[0]] = type(l[0], (st.NormalDist,), {"__slots__": ()})
+    X = cls.__new__(cls)
+    X.__setstate__((float(calstat_obj("f:" + l[1])), float(calstat_obj("f:" + l[2]))))
+    return X
+
+
+def calstat_nd2enc(r):
+    mu, sigma = r.__getstate__()
+    return [type(r).__name__, calstat_fstr(mu), calstat_fstr(sigma)]
+
+
+calstat_PYSTAT = None
+
+
+def calstat_pystat():
+    """statistics with the pure-Python _normal_dist_inv_cdf (the C import blocked)."""
+    global calstat_PYSTAT
+    if calstat_PYSTAT is None:
+        import importlib.util
+        saved = calstat_sys.modules.get("_statistics", "missing")
+        calstat_sys.modules["_statistics"] = None
+        try:
+            spec = importlib.util.spec_from_file_location("calstat_pystatistics", calstat_st.__file__)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+        finally:
+            if saved == "missing":
+                del calstat_sys.modules["_statistics"]
+            else:
+                calstat_sys.modules["_statistics"] = saved
+        calstat_PYSTAT = mod
+    return calstat_PYSTAT
+
+
+def calstat_nd2_call(c):
+    st = calstat_st
+    X = calstat_nd2obj(c["X"])
+    op = c["op"]
+    if op in ("add", "sub", "mul", "div", "overlap"):
+        o = c["o"]
+        y = calstat_nd2obj(o["nd"]) if "nd" in o else calstat_obj(o["v"])
+        if op == "overlap":
+            return calstat_fstr(X.overlap(y))
+        meth = {"add": X.__add__, "sub": X.__sub__, "mul": X.__mul__, "div": X.__truediv__}[op]
+        r = meth(y)
+        if r is NotImplemented:
+            raise TypeError("NotImplemented")
+        return calstat_nd2enc(r)
+    if op in ("cdf", "zscore", "inv_cdf"):
+        return calstat_fstr(getattr(X, op)(calstat_obj(c["x"])))
+    if op == "quantiles":
+        return [calstat_fstr(v) for v in X.quantiles(calstat_obj(c["x"]))]
+    if op == "samples":
+        return [calstat_fstr(v) for v in X.samples(calstat_obj(c["x"]), seed=c["seed"])]
+    if op == "variance":
+        return calstat_fstr(X.variance)
+    if op == "repr":
+        return repr(X)
+    if op == "init":
+        return calstat_ndpair(st.NormalDist(calstat_obj(c["mu"]), calstat_obj(c["sigma"])))
+    if op == "pyinv":
+        p, mu, sigma = (float(calstat_obj("f:" + v)) for v in c["pms"])
+        return calstat_fstr(calstat_pystat()._normal_dist_inv_cdf(p, mu, sigma))
+    raise KeyError(op)
+
+
 def calstat_stat_call(c, fn):
     st = calstat_st
     if fn == "_exact_ratio":
@@ -11492,6 +11611,8 @@ def calstat_stat_call(c, fn):
             st._random = saved
     if fn == "kernel":
         return calstat_fstr(st._kernel_specs[c["kernel"]][c["which"]](calstat_obj("f:" + c["t"])))
+    if fn == "nd2":
+        return calstat_nd2_call(c)
     if fn == "nd.init":
         return calstat_ndpair(st.NormalDist(calstat_obj(c["mu"]), calstat_obj(c["sigma"])))
     if fn == "nd.from_samples":
