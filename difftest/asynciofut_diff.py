@@ -694,7 +694,8 @@ HCLS = {"CancelledError": asyncio.CancelledError, "InvalidStateError": asyncio.I
         "RuntimeError": RuntimeError, "ValueError": ValueError, "AttributeError": AttributeError,
         "TypeError": TypeError, "AssertionError": AssertionError, "IndexError": IndexError,
         "cf.CancelledError": cfb.CancelledError, "cf.InvalidStateError": cfb.InvalidStateError,
-        "StopIteration": StopIteration, "U0": type("U0", (Exception,), {}),
+        "StopIteration": StopIteration, "CancelledErrorSub": type("CancelledErrorSub", (cfb.CancelledError,), {}),
+        "U0": type("U0", (Exception,), {}),
         "U1": type("U1", (Exception,), {})}
 HKEY = {v: k for k, v in HCLS.items()}
 
@@ -928,7 +929,7 @@ def gen_case_h(rng):
     if rng.random() < 0.15:
         ops.append(["closeLoop", rng.randrange(nl)])
 
-    def exc_spec(kinds=("U0", "U1", "cf.CancelledError", "cf.InvalidStateError", "CancelledError",
+    def exc_spec(kinds=("U0", "U1", "cf.CancelledError", "cf.InvalidStateError", "CancelledErrorSub", "CancelledError",
                         "InvalidStateError", "StopIteration", "RuntimeError")):
         tag[0] += 1
         m = rng.choice([None, "m", "msg"])

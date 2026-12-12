@@ -1,29 +1,29 @@
 file	line	endline	name	signature	status	entry	note
 Lib/asyncio/futures.py	75	93	Future.__init__	__init__(self, *, loop=None)	modelled	asynciofut-py-no-lost-callback,asynciofut-py-outcome-final,asynciofut-py-result-after-set,asynciofut-twins-future	
-Lib/asyncio/futures.py	95	96	Future.__repr__	__repr__(self)	todo		
-Lib/asyncio/futures.py	98	112	Future.__del__	__del__(self)	todo		
-Lib/asyncio/futures.py	117	118	Future._log_traceback	_log_traceback(self)	todo		
-Lib/asyncio/futures.py	121	124	Future._log_traceback	_log_traceback(self, val)	todo		
-Lib/asyncio/futures.py	127	130	Future._asyncio_awaited_by	_asyncio_awaited_by(self)	todo		
-Lib/asyncio/futures.py	132	137	Future.get_loop	get_loop(self)	todo		
-Lib/asyncio/futures.py	139	154	Future._make_cancelled_error	_make_cancelled_error(self)	todo		
-Lib/asyncio/futures.py	156	169	Future.cancel	cancel(self, msg=None)	todo		
+Lib/asyncio/futures.py	95	96	Future.__repr__	__repr__(self)	modelled	asynciofut-h-repr	
+Lib/asyncio/futures.py	98	112	Future.__del__	__del__(self)	modelled	asynciofut-h-del	
+Lib/asyncio/futures.py	117	118	Future._log_traceback	_log_traceback(self)	excluded		trivial: getter body is `return self.__log_traceback`, one field read with no branch
+Lib/asyncio/futures.py	121	124	Future._log_traceback	_log_traceback(self, val)	todo		candidates:asynciofut-h-log-traceback-setter
+Lib/asyncio/futures.py	127	130	Future._asyncio_awaited_by	_asyncio_awaited_by(self)	modelled	asynciofut-h-awaited-by	
+Lib/asyncio/futures.py	132	137	Future.get_loop	get_loop(self)	modelled	asynciofut-h-get-loop	
+Lib/asyncio/futures.py	139	154	Future._make_cancelled_error	_make_cancelled_error(self)	modelled	asynciofut-h-make-cancelled-error	
+Lib/asyncio/futures.py	156	169	Future.cancel	cancel(self, msg=None)	modelled	asynciofut-h-cancel	
 Lib/asyncio/futures.py	171	183	Future.__schedule_callbacks	__schedule_callbacks(self)	modelled	asynciofut-py-no-lost-callback,asynciofut-py-outcome-final	
-Lib/asyncio/futures.py	185	187	Future.cancelled	cancelled(self)	todo		
-Lib/asyncio/futures.py	191	197	Future.done	done(self)	todo		
+Lib/asyncio/futures.py	185	187	Future.cancelled	cancelled(self)	modelled	asynciofut-h-cancelled	
+Lib/asyncio/futures.py	191	197	Future.done	done(self)	modelled	asynciofut-h-done	
 Lib/asyncio/futures.py	199	213	Future.result	result(self)	modelled	asynciofut-py-result-after-set,asynciofut-twins-future	
-Lib/asyncio/futures.py	215	228	Future.exception	exception(self)	todo		
+Lib/asyncio/futures.py	215	228	Future.exception	exception(self)	modelled	asynciofut-h-exception	
 Lib/asyncio/futures.py	230	242	Future.add_done_callback	add_done_callback(self, fn, *, context=None)	modelled	asynciofut-py-no-lost-callback	
 Lib/asyncio/futures.py	246	257	Future.remove_done_callback	remove_done_callback(self, fn)	modelled	asynciofut-py-no-lost-callback	
 Lib/asyncio/futures.py	261	271	Future.set_result	set_result(self, result)	modelled	asynciofut-py-no-lost-callback,asynciofut-py-outcome-final,asynciofut-py-result-after-set,asynciofut-twins-future	
 Lib/asyncio/futures.py	273	294	Future.set_exception	set_exception(self, exception)	modelled	asynciofut-py-outcome-final,asynciofut-py-result-after-set	
 Lib/asyncio/futures.py	296	302	Future.__await__	__await__(self)	modelled	asynciofut-twins-future	
-Lib/asyncio/futures.py	311	320	_get_loop	_get_loop(fut)	todo		
-Lib/asyncio/futures.py	323	327	_set_result_unless_cancelled	_set_result_unless_cancelled(fut, result)	todo		
-Lib/asyncio/futures.py	330	337	_convert_future_exc	_convert_future_exc(exc)	todo		
-Lib/asyncio/futures.py	340	352	_set_concurrent_future_state	_set_concurrent_future_state(concurrent, source)	todo		
-Lib/asyncio/futures.py	355	370	_copy_future_state	_copy_future_state(source, dest)	todo		changed-in-3.15:
-Lib/asyncio/futures.py	372	413	_chain_future	_chain_future(source, destination)	todo		
-Lib/asyncio/futures.py	416	426	wrap_future	wrap_future(future, *, loop=None)	todo		
-Lib/asyncio/futures.py	429	454	future_add_to_awaited_by	future_add_to_awaited_by(fut, waiter, /)	todo		
-Lib/asyncio/futures.py	457	466	future_discard_from_awaited_by	future_discard_from_awaited_by(fut, waiter, /)	todo		
+Lib/asyncio/futures.py	311	320	_get_loop	_get_loop(fut)	modelled	asynciofut-h-get-loop-helper	
+Lib/asyncio/futures.py	323	327	_set_result_unless_cancelled	_set_result_unless_cancelled(fut, result)	modelled	asynciofut-h-set-result-unless-cancelled	
+Lib/asyncio/futures.py	330	337	_convert_future_exc	_convert_future_exc(exc)	modelled	asynciofut-h-convert-future-exc	
+Lib/asyncio/futures.py	340	352	_set_concurrent_future_state	_set_concurrent_future_state(concurrent, source)	modelled	asynciofut-h-set-concurrent-future-state	
+Lib/asyncio/futures.py	355	370	_copy_future_state	_copy_future_state(source, dest)	modelled	asynciofut-h-copy-future-state	
+Lib/asyncio/futures.py	372	413	_chain_future	_chain_future(source, destination)	modelled	asynciofut-h-chain-future	
+Lib/asyncio/futures.py	416	426	wrap_future	wrap_future(future, *, loop=None)	modelled	asynciofut-h-wrap-future	
+Lib/asyncio/futures.py	429	454	future_add_to_awaited_by	future_add_to_awaited_by(fut, waiter, /)	modelled	asynciofut-h-add-to-awaited-by	
+Lib/asyncio/futures.py	457	466	future_discard_from_awaited_by	future_discard_from_awaited_by(fut, waiter, /)	modelled	asynciofut-h-discard-from-awaited-by	

@@ -592,7 +592,7 @@ def reprInfo (i : Nat) : M (List String) := do
     | some fr => pure (info ++ [s!"created at {fr.1}:{fr.2}"])
 
 /-- **`Future.__repr__`** (`futures.py:95-96`) = `base_futures._future_repr`
-(`base_futures.py:64-67`) under `reprlib.recursive_repr()` (`Lib/reprlib.py:12-31`): a
+(`base_futures.py:64-67`) under `reprlib.recursive_repr()` (`Lib/reprlib.py:15-24`): a
 re-entrant `repr` of the same future gives `'...'`; the key is removed in a `finally`. -/
 def afRepr (i : Nat) : M String := do
   let w ← getW
