@@ -304,6 +304,16 @@ def HC.formatmonth (S : HtmlM) (theyear themonth : Int) (withyear : Bool) : Py S
   let rows ← weeks.mapM S.formatweek
   return v ++ (rows.map (· ++ ['\n'])).flatten ++ lit "</table>" ++ ['\n']
 
+/-- One cell of `HTMLCalendar.formatyear`, Lib/calendar.py:570-572. -/
+def HC.yearCell (S : HtmlM) (theyear m : Int) : Py Str := do
+  let t ← S.formatmonth theyear m false
+  return lit "<td>" ++ t ++ lit "</td>"
+
+/-- One row of `HTMLCalendar.formatyear`, Lib/calendar.py:565-573: `months = range(i, min(i+width, 13))`. -/
+def HC.yearRow (S : HtmlM) (theyear width i : Int) : Py Str := do
+  let cells ← (rangeI i (min (i + width) 13)).mapM (HC.yearCell S theyear)
+  return lit "<tr>" ++ cells.flatten ++ lit "</tr>"
+
 /-- `HTMLCalendar.formatyear`, Lib/calendar.py:555-575; `JANUARY` is 1. -/
 def HC.formatyear (S : HtmlM) (theyear width : Int) : Py Str := do
   let width := max width 1
@@ -312,11 +322,7 @@ def HC.formatyear (S : HtmlM) (theyear width : Int) : Py Str := do
   let ys ← reprInt theyear
   let v := v ++ lit "<tr><th colspan=\"" ++ ws ++ lit "\" class=\"" ++ S.attrs.cssclassYearHead ++
     lit "\">" ++ ys ++ lit "</th></tr>"
-  let rows ← (rangeStep 1 13 width).mapM (fun i => do
-    let cells ← (rangeI i (min (i + width) 13)).mapM (fun m => do
-      let t ← S.formatmonth theyear m false
-      return lit "<td>" ++ t ++ lit "</td>")
-    return lit "<tr>" ++ cells.flatten ++ lit "</tr>")
+  let rows ← (rangeStep 1 13 width).mapM (HC.yearRow S theyear width)
   return v ++ rows.flatten ++ lit "</table>"
 
 /-- `str.encode(codec, "xmlcharrefreplace")`, Python/codecs.c
