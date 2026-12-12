@@ -1,6 +1,6 @@
 file	line	endline	name	signature	status	entry	note
 Lib/asyncio/futures.py	75	93	Future.__init__	__init__(self, *, loop=None)	modelled	asynciofut-py-no-lost-callback,asynciofut-py-outcome-final,asynciofut-py-result-after-set,asynciofut-twins-future	
-Lib/asyncio/futures.py	95	96	Future.__repr__	__repr__(self)	todo		withdrawn: asynciofut-h-repr: reprlib citations off (repr1 cited 64-82/61-82, is 73-91; _join 84-104 is 93-111; _repr_iterable 106-119 is 113-126; 121-152 is 128-151; _lookup 26-36 is 39-49; aRepr 247-248 is 229-230); formatCallbacks reads cb[1]/cb[-1] from the live _callbacks attribute, but base_futures.py:36,40 index the local list, so del/rebinding fut._callbacks from a callback's __qualname__/__repr__ gives IndexError in the model and the original element in CPython
+Lib/asyncio/futures.py	95	96	Future.__repr__	__repr__(self)	todo		awaiting review: entry asynciofut-h-repr
 Lib/asyncio/futures.py	98	112	Future.__del__	__del__(self)	modelled	asynciofut-h-del	
 Lib/asyncio/futures.py	117	118	Future._log_traceback	_log_traceback(self)	excluded		trivial: getter body is `return self.__log_traceback`, one field read with no branch
 Lib/asyncio/futures.py	121	124	Future._log_traceback	_log_traceback(self, val)	modelled	asynciofut-h-log-traceback-setter	

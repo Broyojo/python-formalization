@@ -55,24 +55,24 @@ def ChainSpec : Prop :=
       bindR (P.meth src .addDoneCallback [.callSetState dst dl] w7) fun _ w8 => (w8, .ok .none)) ∧
   (∀ (P : Ops) (w : CW) (src dst : V), clsHasBlocking src = false → isCF src = false →
     chainFuture P src dst w = raisedNew w .typeE [.str "A future is required for source argument"]) ∧
-  (∀ (n : Nat) (w : CW) (i j l : Nat) (cbs : List (V × V)),
+  (∀ (n : Nat) (w : CW) (i j l r : Nat) (cbs : List (V × V)),
     (w.af i).loop = .loop l → (w.af i).blocking = .bool false → (w.af i).st = .pending →
-    (w.af i).cbs = some cbs → (w.cf j).st = .pending →
+    (w.af i).cbs = some r → w.cbl r = cbs → (w.cf j).st = .pending →
     chainFuture (ops0 (n + 3)) (.afut i) (.cfut j) w =
-      ({ w.setAF i { w.af i with cbs := some (cbs ++ [(.callSetState (.cfut j) .none, .ctx w.nctx)]) } with
+      ({ w.setCbl r (cbs ++ [(.callSetState (.cfut j) .none, .ctx w.nctx)]) with
           nctx := w.nctx + 1
           cf := upd w.cf j { w.cf j with cbs := (w.cf j).cbs ++ [.checkCancel (.afut i) (.loop l)] } },
        .ok .none))
 
 theorem chainSpec_proven : ChainSpec := by
   refine ⟨fun P w src dst => ?_, fun P w src dst h1 h2 => ?_,
-    fun n w i j l cbs hl hb hp hc hcf => ?_⟩
+    fun n w i j l r cbs hl hb hp hc hr hcf => ?_⟩
   · simp only [chainFuture, run_bind, run_ite, bindR_ok, bindR_ite, M.pure_run, raiseNew_run,
       bindR_raisedNew]
   · simp [chainFuture, isfuture_no P src w h1, h2, bind, raisedNew]
   · simp [chainFuture, isfuture, clsHasBlocking, getA0, hb, isCF, getLoopH, capture, callF0, meth0,
-      afGetLoop, hl, cfAddDoneCallback, getCF, modCF, hcf, afAddDoneCallback, hp, newCtx, hc,
-      bind, pure, CW.setAF, upd_upd]
+      afGetLoop, hl, cfAddDoneCallback, getCF, modCF, hcf, afAddDoneCallback, hp, newCtx, hc, hr,
+      bind, pure, CW.setAF, CW.setCbl, upd_upd]
 
 /-! ## The nested functions of `_chain_future` -/
 
@@ -225,8 +225,10 @@ def WrapSpec : Prop :=
   (∀ (n : Nat) (w : CW) (j l : Nat), (w.cf j).st = .pending →
     wrapFuture (ops0 (n + 3)) (.cfut j) (.loop l) w =
       ({ w with
-          af := upd w.af w.naf { loop := .loop l, cbs := some [(.checkCancel (.cfut j) .none, .ctx w.nctx)] }
+          af := upd w.af w.naf { loop := .loop l, cbs := some w.ncbl }
           naf := w.naf + 1
+          cbl := upd w.cbl w.ncbl [(.checkCancel (.cfut j) .none, .ctx w.nctx)]
+          ncbl := w.ncbl + 1
           nctx := w.nctx + 1
           cf := upd w.cf j { w.cf j with cbs := (w.cf j).cbs ++ [.callSetState (.afut w.naf) (.loop l)] } },
        .ok (.afut w.naf)))
@@ -240,7 +242,7 @@ theorem wrapSpec_proven : WrapSpec := by
       simp [wrapFuture, isfuture, clsHasBlocking, isCF, repr0, h, bind, pure, raisedNew]
   · simp [wrapFuture, isfuture, clsHasBlocking, isCF, meth0, createFuture0, chainFuture, getA0,
       getLoopH, capture, callF0, afGetLoop, afAddDoneCallback, newCtx, cfAddDoneCallback, getCF,
-      modCF, hp, bind, pure, CW.setAF, upd_upd]
+      modCF, hp, bind, pure, CW.setAF, CW.setCbl, upd_upd]
 
 /-! ## `future_add_to_awaited_by`, `future_discard_from_awaited_by` -/
 

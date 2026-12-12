@@ -65,11 +65,23 @@ def brepr (w : CW) : V → String
     | args => r.cls.name ++ "(" ++ ", ".intercalate (args.map brepr1) ++ ")"
   | v => brepr1 v
 
-/-- `_format_callback_source(cb, ())` (`format_helpers.py:22-27, 51-68`): a function's
-`__qualname__` and source position, else `repr(cb)`; `()` for the (non-debug) arguments. -/
+/-- `_format_callback_source(cb, ())` (`format_helpers.py:10-19, 22-27, 51-67`): a function's
+`__qualname__` and source position, else `repr(cb)`; `()` for the (non-debug) arguments. For
+`CB(k)`, `hasattr(func, '__qualname__')` (`:57`) runs the class's `__getattr__`, which applies
+the hook `CW.cbMut` holds for `k` (if any) and raises `AttributeError`; `hasattr` swallows an
+`AttributeError` (the hook's own or one from the hook's operation) and lets any other
+exception propagate; then `hasattr(func, '__name__')` (`:59`, no hook) fails too and `repr(func)` (`:62`) is
+`CB(k)`; `_get_function_source` finds no function. -/
 def fmtCb0 (v : V) : M String :=
   match v with
-  | .ucb k => pure s!"CB({k})()"
+  | .ucb k => do
+    match (← getW).cbMut.lookup k with
+    | none => pure ()
+    | some (i, m) =>
+      match ← capture (applyMut i m) with
+      | .ok _ => pure ()
+      | .error e => if ← isAttrErr e then pure () else raise e
+    pure s!"CB({k})()"
   | .checkCancel .. => pure "_chain_future.<locals>._call_check_cancel() at futures.py:394"
   | .callSetState .. => pure "_chain_future.<locals>._call_set_state() at futures.py:401"
   | .setStateFn => pure "_chain_future.<locals>._set_state() at futures.py:388"
@@ -131,8 +143,11 @@ def loopCallSoon (l : Nat) (ts : Bool) (fn : V) (args : List V) (ctx : V) : M V 
     modLp l fun y => { y with ready := y.ready ++ [{ fn, args, ctx, ts }] }
     pure .none
 
+/-- `loop.create_future()`: `_PyFuture(loop=loop)`, whose `__init__` binds `_callbacks` to a new
+list (`futures.py:90`). -/
 def createFuture0 (l : Nat) : M V := fun w =>
-  ({ w with af := upd w.af w.naf { loop := .loop l, cbs := some [] }, naf := w.naf + 1 },
+  ({ w with af := upd w.af w.naf { loop := .loop l, cbs := some w.ncbl }, naf := w.naf + 1,
+            cbl := upd w.cbl w.ncbl [], ncbl := w.ncbl + 1 },
    .ok (.afut w.naf))
 
 section

@@ -220,7 +220,9 @@ def FS.lower : FS → String
   | .finished => "finished"
 
 /-- A `_PyFuture`'s attributes (`futures.py:50-73` class defaults, `:82-93` `__init__`).
-`cbs = none` is a missing `_callbacks` (a future `__init__` never ran on); `srcTb` is
+`cbs` is the list object `_callbacks` is bound to, by identity (an index into `CW.cbl`, whose
+contents are that list's current elements); `cbs = none` is a missing `_callbacks` (a future
+`__init__` never ran on, or one whose attribute was deleted); `srcTb` is
 `_source_traceback` as `(filename, lineno)` frames (`None` and `[]` are both falsy). -/
 structure AF where
   name : String := "Future"
@@ -232,7 +234,7 @@ structure AF where
   cancelMsg : V := .none
   cancelledExc : V := .none
   logTb : Bool := false
-  cbs : Option (List (V × V)) := none
+  cbs : Option Nat := none
   srcTb : List (String × Int) := []
   blocking : V := .bool false
   awaitedBy : V := .none
@@ -297,7 +299,7 @@ def upd {α : Type} (f : Nat → α) (i : Nat) (x : α) : Nat → α := fun j =>
 @[simp] theorem upd_ne {α : Type} (f : Nat → α) (i j : Nat) (x : α) (h : j ≠ i) :
     upd f i x j = f j := by simp [upd, h]
 
-/-- `Repr.indent` (`Lib/reprlib.py:54`): `None`, an `int` or a `str`. -/
+/-- `Repr.indent` (`Lib/reprlib.py:68`, the `indent` keyword of `:51-55`): `None`, an `int` or a `str`. -/
 inductive RIndent where
   | none
   | int (k : Int)
@@ -305,7 +307,7 @@ inductive RIndent where
   deriving Repr, DecidableEq, Inhabited
 
 /-- The attributes of `reprlib.aRepr`, the `Repr` instance whose bound method is
-`reprlib.repr` (`Lib/reprlib.py:38-58, 247-248`); defaults from `Repr.__init__`. Scope: they hold
+`reprlib.repr` (`Lib/reprlib.py:229-230`); defaults from `Repr.__init__` (`:51-68`). Scope: they hold
 `int`s, a `str` fill value and an `int`/`str`/`None` indent (other types raise `TypeError` in
 CPython and are not modelled), and no instance attribute named `repr_*` is added. -/
 structure RCfg where
@@ -319,6 +321,19 @@ structure RCfg where
   maxother : Int := 30
   fillvalue : String := "..."
   indent : RIndent := .none
+  deriving Repr, DecidableEq, Inhabited
+
+/-- What the difftest's `CB(k)` does when `_format_callback_source` asks it for `__qualname__`
+(`format_helpers.py:57`, `hasattr(func, '__qualname__')`; `CB` instances have none, so the
+lookup reaches the class's `__getattr__`): an operation on `fut._callbacks` of a future, then
+`AttributeError`. `clear`/`pop` mutate the list object in place (`list.clear()`, `list.pop()`);
+`del` deletes the attribute (`del fut._callbacks`); `rebind` binds it to a new empty list
+(`fut._callbacks = []`). -/
+inductive CbMut where
+  | clear
+  | pop
+  | del
+  | rebind
   deriving Repr, DecidableEq, Inhabited
 
 structure CW where
@@ -341,6 +356,14 @@ structure CW where
   raisers : List (Nat × ECls) := []
   /-- Messages `concurrent.futures._base.LOGGER` emitted (`exception`/`critical`). -/
   logged : Nat := 0
+  /-- The `list` objects bound (now or once) to a future's `_callbacks`, by identity: their
+  current elements, each a `(callback, context)` pair (`futures.py:242`). Scope: a callbacks
+  list holds only such pairs. -/
+  cbl : Nat → List (V × V) := fun _ => []
+  ncbl : Nat := 0
+  /-- `CB(k)`'s `__qualname__` hook (`CbMut`): `(k, (future, operation))`, the first entry for `k`
+  counts. -/
+  cbMut : List (Nat × (Nat × CbMut)) := []
   /-- `reprlib.recursive_repr`'s `repr_running` for `_future_repr` (future indices). -/
   reprOn : List Nat := []
   /-- `reprlib.aRepr`'s attributes (mutable module state). -/
@@ -348,7 +371,7 @@ structure CW where
   /-- `sys.get_int_max_str_digits()` (`0` is unlimited). -/
   maxStrDigits : Nat := 4300
   /-- The C library's `log10` (with the `errno` it leaves), which `math.log10` calls
-  (`Modules/mathmodule.c:687-698`, `m_log10`). The platform is part of the world: every theorem
+  (`Modules/mathmodule.c:687-707`, `m_log10`). The platform is part of the world: every theorem
   quantifies over it, and the difftest uses the pod's (glibc's). The default is arbitrary. -/
   clog10 : PyLean.MathInt.CFun1 := fun x => (x, .zero)
 
@@ -408,6 +431,13 @@ def getAF (i : Nat) : M AF := fun w => (w, .ok (w.af i))
 def modAF (i : Nat) (g : AF → AF) : M Unit := fun w => ({ w with af := upd w.af i (g (w.af i)) }, .ok ())
 def getCF (j : Nat) : M CF := fun w => (w, .ok (w.cf j))
 def modCF (j : Nat) (g : CF → CF) : M Unit := fun w => ({ w with cf := upd w.cf j (g (w.cf j)) }, .ok ())
+/-- The current elements of list object `r` (`CW.cbl`). -/
+def getCbl (r : Nat) : M (List (V × V)) := fun w => (w, .ok (w.cbl r))
+/-- An in-place change of list object `r`. -/
+def modCbl (r : Nat) (g : List (V × V) → List (V × V)) : M Unit :=
+  fun w => ({ w with cbl := upd w.cbl r (g (w.cbl r)) }, .ok ())
+/-- `[]`: a new list object. -/
+def newCbl : M Nat := fun w => ({ w with cbl := upd w.cbl w.ncbl [], ncbl := w.ncbl + 1 }, .ok w.ncbl)
 def getLp (l : Nat) : M Loop := fun w => (w, .ok (w.lp l))
 def modLp (l : Nat) (g : Loop → Loop) : M Unit :=
   fun w => ({ w with lp := upd w.lp l (g (w.lp l)) }, .ok ())
@@ -507,15 +537,18 @@ def schedEach (i : Nat) : List (V × V) → M Unit
     let _ ← P.meth x.loop .callSoon [cb, .afut i, ctx]
     schedEach i rest
 
-/-- **`Future.__schedule_callbacks`** (`futures.py:171-183`). -/
+/-- **`Future.__schedule_callbacks`** (`futures.py:171-183`): `callbacks = self._callbacks[:]`
+copies the elements of the list object; `self._callbacks[:] = []` empties that same object in
+place (no code runs between the two reads of the attribute, so both reach list `r`). -/
 def afSchedule (i : Nat) : M V := do
   let x ← getAF i
   match x.cbs with
   | none => attrErr (.afut i) "_callbacks"
-  | some callbacks =>
+  | some r => do
+    let callbacks ← getCbl r
     if callbacks.isEmpty then pure .none
     else do
-      modAF i fun y => { y with cbs := some [] }
+      modCbl r fun _ => []
       schedEach P i callbacks
       pure .none
 
@@ -615,7 +648,7 @@ def afAwaitedBy (i : Nat) : M V := do
 
 end Future2
 
-/-! ### `reprlib.repr` (`Lib/reprlib.py:60-227`) -/
+/-! ### `reprlib.repr` (`Lib/reprlib.py:38-230`) -/
 
 /-- `Py_UNICODE_ISSPACE` (`Include/cpython/unicodeobject.h`, `Objects/unicodetype_db.h`): the
 separators of `str.split()`. -/
@@ -633,7 +666,7 @@ def pyWords : List Char → List (List Char) → List Char → List (List Char)
     else pyWords cs acc (cur ++ [c])
 
 /-- The methods `Repr.repr1` can find as `getattr(self, 'repr_' + typename)`
-(`Lib/reprlib.py:121-218`). -/
+(`Lib/reprlib.py:128-218`). -/
 inductive RMeth where
   | tuple | list | array | set | frozenset | deque | dict | str | int | instance
   deriving Repr, DecidableEq, Inhabited
@@ -651,14 +684,14 @@ def rMethNamed : List Char → Option RMeth
   | ['i', 'n', 's', 't', 'a', 'n', 'c', 'e'] => some .instance
   | _ => none
 
-/-- `Repr._lookup` (`Lib/reprlib.py:26-36`): the module each built-in method is meant for. -/
+/-- `Repr._lookup` (`Lib/reprlib.py:39-49`): the module each built-in method is meant for. -/
 def RMeth.lookup : RMeth → Option String
   | .array => some "array"
   | .deque => some "collections"
   | .instance => none
   | _ => some "builtins"
 
-/-- The dispatch of `Repr.repr1` (`Lib/reprlib.py:64-82`) for a class named `tn` whose
+/-- The dispatch of `Repr.repr1` (`Lib/reprlib.py:73-91`) for a class named `tn` whose
 `__module__` is `md`: a name containing a space is split on whitespace and rejoined with `_`;
 a method found for a name in `_lookup` is used only for a class of the intended module. -/
 def rlDispatch (tn md : List Char) : RMeth :=
@@ -696,7 +729,7 @@ def sliceFrom {α} (l : List α) (k : Int) : List α := l.drop (pyStop l.length 
 /-- `n * s` for a `str` `s` (empty for `n ≤ 0`). -/
 def strMul (n : Int) (s : String) : String := String.join (List.replicate n.toNat s)
 
-/-- The cut of `repr_int`/`repr_instance` (`Lib/reprlib.py:199-203, 214-217`): a string longer
+/-- The cut of `repr_int`/`repr_instance` (`Lib/reprlib.py:200-203, 214-217`): a string longer
 than `m` keeps `i = max(0, (m-3)//2)` leading and `max(0, m-3-i)` trailing characters around the
 fill value. -/
 def rcut (m : Int) (fill : String) (s : String) : String :=
@@ -729,7 +762,7 @@ def isliceErr {α} : M α :=
 
 def rcfg : M RCfg := do pure (← getW).aRepr
 
-/-- `Repr._join` (`Lib/reprlib.py:84-104`). -/
+/-- `Repr._join` (`Lib/reprlib.py:93-111`). -/
 def rJoin (pieces : List String) (level : Int) : M String := do
   let c ← rcfg
   match c.indent with
@@ -758,7 +791,7 @@ def possiblySorted (x : V) : M (List V) := do
   | .ok l => pure l
   | .error e => if ← isExceptionObj e then P.iterL x else raise e
 
-/-- `Repr._repr_iterable` (`Lib/reprlib.py:106-119`); `f` is `self.repr1(·, level - 1)`. -/
+/-- `Repr._repr_iterable` (`Lib/reprlib.py:113-126`); `f` is `self.repr1(·, level - 1)`. -/
 def rIter (f : V → M String) (xs : List V) (level : Int) (left right : String)
     (maxiter : Int) (trail : String) : M String := do
   let n := xs.length
@@ -775,7 +808,7 @@ def rIter (f : V → M String) (xs : List V) (level : Int) (left right : String)
       pure (left ++ s ++ right)
 
 /-- The text of `Repr.repr_int` for an `int` whose `repr` refused the digit count
-(`Lib/reprlib.py:194-198`): `k = 1 + int(math.log10(abs(x)))`, then
+(`Lib/reprlib.py:194-199`): `k = 1 + int(math.log10(abs(x)))`, then
 `L = sys.get_int_max_str_digits()`, then `<int instance with roughly {k} digits (limit at {L}) at
 0x...>` (`0x?` stands for `id(x)`). `math.log10` of an `int` is `loghelper` → `loghelper_int`
 (`Modules/mathmodule.c:1582-1612, 1614-1619, 1700-1705`; `MathInt.math_log10`) over the world's C
@@ -852,8 +885,8 @@ def contElems (w : CW) : V → List V
       (if tb.isSome then [.str "source_traceback"] else [])
   | _ => []
 
-/-- **`Repr.repr1`** (`Lib/reprlib.py:64-82`) with the methods it dispatches to: `repr_tuple`,
-`repr_set`, `repr_frozenset` (`:121-152`), `repr_dict` (`:157-172`), `repr_str`, `repr_int`,
+/-- **`Repr.repr1`** (`Lib/reprlib.py:73-91`) with the methods it dispatches to: `repr_tuple`,
+`repr_set`, `repr_frozenset` (`:128-129, 140-151`), `repr_dict` (`:156-172`), `repr_str`, `repr_int`,
 `repr_instance`. No object of this world is a `list`, `array` or `deque`, so those methods are
 never selected (`typeModule`); the model sends them to `repr_instance`. -/
 def rl1 (x : V) (level : Int) : M String := do
@@ -899,37 +932,65 @@ def rl1 (x : V) (level : Int) : M String := do
 termination_by level.toNat
 decreasing_by omega
 
-/-- **`reprlib.repr`** = `aRepr.repr` (`Lib/reprlib.py:61-62, 247-248`):
+/-- **`reprlib.repr`** = `aRepr.repr` (`Lib/reprlib.py:70-71, 229-230`):
 `repr1(x, self.maxlevel)`. -/
 def rlRepr (x : V) : M String := do
   rl1 P x (← rcfg).maxlevel
 
 end RL
 
+/-- The difftest's `CB(k)` hook (`CbMut`) on future `i`: `fut._callbacks.clear()`,
+`fut._callbacks.pop()` (`IndexError('pop from empty list')` on an empty list), `del
+fut._callbacks`, `fut._callbacks = []` (which binds the attribute whether or not it exists); for
+the other three a missing attribute raises `AttributeError`. -/
+def applyMut (i : Nat) (m : CbMut) : M Unit := do
+  match m, (← getAF i).cbs with
+  | .rebind, _ => do
+    let r ← newCbl
+    modAF i fun y => { y with cbs := some r }
+  | _, none => attrErr (.afut i) "_callbacks"
+  | .clear, some r => modCbl r fun _ => []
+  | .pop, some r => do
+    if (← getCbl r).isEmpty then raiseNew .indexE "pop from empty list"
+    else modCbl r List.dropLast
+  | .del, some _ => modAF i fun y => { y with cbs := none }
+
 section Future3
 variable (P : Ops)
 
-/-- `base_futures._format_callbacks` (`base_futures.py:24-41`), on the live `_callbacks` list
-of future `i` (`cb[1]`/`cb[-1]` are read after the first `format_cb` call ran). -/
-def formatCallbacks (i : Nat) (cb : List (V × V)) : M String := do
-  let size := cb.length
-  let idx (k : Nat) : M V := do
-    let l := ((← getAF i).cbs).getD []
-    if h : k < l.length then pure l[k].1 else raiseNew .indexE "list index out of range"
+/-- `cb[k]` (`k` = `0`, `1` or `-1`) on list object `r`, read now: `IndexError` when out of
+range (`list_subscript`, `Objects/listobject.c`). -/
+def cbItem (r : Nat) (k : Int) : M (V × V) := do
+  let l ← getCbl r
+  let j := if k < 0 then (l.length : Int) + k else k
+  match (if 0 ≤ j then l[j.toNat]? else none) with
+  | some x => pure x
+  | none => raiseNew .indexE "list index out of range"
+
+/-- `base_futures._format_callbacks(cb)` (`base_futures.py:24-41`). `cb` is the list object `r`
+that `_future_repr_info` passes (`:57`), bound to the local by identity: `size = len(cb)` is
+taken once (`:26`); `cb[0][0]` is read when the first `format_cb` call's argument is evaluated;
+`cb[1]` (`:36`) and `cb[-1]` (`:40`) index that same object after `format_cb(cb[0][0])` ran, so
+an in-place change made by that call (`clear()`, `pop()`) is seen (an `IndexError` if the list
+is now too short; another element if it shrank), while deleting or rebinding the future's
+`_callbacks` attribute is not. `format_cb` is `Ops.fmtCb`. -/
+def formatCallbacks (r : Nat) : M String := do
+  let size := (← getCbl r).length
   let s ← if size = 0 then pure ""
-    else if size = 1 then P.fmtCb (cb.headD (.none, .none)).1
+    else if size = 1 then do P.fmtCb (← cbItem r 0).1
     else if size = 2 then do
-      let a ← P.fmtCb (cb.headD (.none, .none)).1
-      let b ← P.fmtCb (← idx 1)
+      let a ← P.fmtCb (← cbItem r 0).1
+      let b ← P.fmtCb (← cbItem r 1).1
       pure s!"{a}, {b}"
     else do
-      let a ← P.fmtCb (cb.headD (.none, .none)).1
-      let l := ((← getAF i).cbs).getD []
-      let b ← P.fmtCb (← idx (l.length - 1))
+      let a ← P.fmtCb (← cbItem r 0).1
+      let b ← P.fmtCb (← cbItem r (-1)).1
       pure s!"{a}, <{size - 2} more>, {b}"
   pure s!"cb=[{s}]"
 
-/-- `base_futures._future_repr_info` (`base_futures.py:44-61`). -/
+/-- `base_futures._future_repr_info` (`base_futures.py:44-61`): `if future._callbacks:` (`:56`)
+tests the list object's length and `_format_callbacks(future._callbacks)` (`:57`) passes that
+object (no code runs between the two reads of the attribute). -/
 def reprInfo (i : Nat) : M (List String) := do
   let x ← getAF i
   let info := [x.st.lower]
@@ -940,8 +1001,8 @@ def reprInfo (i : Nat) : M (List String) := do
   let y ← getAF i
   match y.cbs with
   | none => attrErr (.afut i) "_callbacks"
-  | some cbs => do
-    let info ← if cbs.isEmpty then pure info else do pure (info ++ [← formatCallbacks P i cbs])
+  | some r => do
+    let info ← if (← getCbl r).isEmpty then pure info else do pure (info ++ [← formatCallbacks P r])
     let z ← getAF i
     match z.srcTb.getLast? with
     | none => pure info
@@ -1011,8 +1072,8 @@ def afAddDoneCallback (i : Nat) (fn : V) : M V := do
     let ctx ← newCtx
     match (← getAF i).cbs with
     | none => attrErr (.afut i) "_callbacks"
-    | some l => do
-      modAF i fun y => { y with cbs := some (l ++ [(fn, ctx)]) }
+    | some r => do
+      modCbl r fun l => l ++ [(fn, ctx)]
       pure .none
 
 end Future3

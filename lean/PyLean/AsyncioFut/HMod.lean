@@ -28,19 +28,19 @@ def isAttrErrIn (w : CW) : V → Bool
 theorem setAF_self (w : CW) (i : Nat) : w.setAF i (w.af i) = w := by
   simp only [CW.setAF, upd_self]
 
-theorem afSchedule_open (n : Nat) (w : CW) (i l : Nat) (cbs : List (V × V))
-    (hl : (w.af i).loop = .loop l) (hc : (w.af i).cbs = some cbs) (ho : (w.lp l).closed = false) :
+theorem afSchedule_open (n : Nat) (w : CW) (i l r : Nat) (cbs : List (V × V))
+    (hl : (w.af i).loop = .loop l) (hc : (w.af i).cbs = some r) (hr : w.cbl r = cbs)
+    (ho : (w.lp l).closed = false) :
     afSchedule (ops0 (n + 1)) i w =
-      ((w.setAF i { w.af i with cbs := some [] }).addReady l (cbs.map (hdOf i)), .ok .none) := by
+      ((w.setCbl r []).addReady l (cbs.map (hdOf i)), .ok .none) := by
   cases cbs with
   | nil =>
-    have : { w.af i with cbs := some [] } = w.af i := by
-      cases h : w.af i; simp_all
-    simp [afSchedule, hc, this, setAF_self, CW.addReady, upd_self, pure]
+    rw [setCbl_eq_self _ r [] hr]
+    simp [afSchedule, hc, hr, CW.addReady, upd_self, pure]
   | cons c rest =>
-    simp only [afSchedule, M.bind_run, getAF_run, hc, List.isEmpty_cons, Bool.false_eq_true,
-      ↓reduceIte, modAF_run]
-    rw [schedEach_open n i l _ _ (by simp [hl]) (by simpa [CW.setAF] using ho)]
+    simp only [afSchedule, M.bind_run, getAF_run, hc, getCbl_run, hr, List.isEmpty_cons,
+      Bool.false_eq_true, ↓reduceIte, modCbl_run]
+    rw [schedEach_open n i l _ _ (by simp [hl]) (by simpa using ho)]
     rfl
 
 /-! ## `_get_loop` -/
@@ -94,15 +94,15 @@ def SetResultUnlessCancelledSpec : Prop :=
   (∀ (n : Nat) (w : CW) (i : Nat) (v : V),
     (w.af i).st = .cancelled →
       setResultUnlessCancelled (ops0 (n + 3)) (.afut i) v w = (w, .ok .none)) ∧
-  (∀ (n : Nat) (w : CW) (i l : Nat) (v : V) (cbs : List (V × V)),
-    (w.af i).st = .pending → (w.af i).loop = .loop l → (w.af i).cbs = some cbs →
+  (∀ (n : Nat) (w : CW) (i l r : Nat) (v : V) (cbs : List (V × V)),
+    (w.af i).st = .pending → (w.af i).loop = .loop l → (w.af i).cbs = some r → w.cbl r = cbs →
     (w.lp l).closed = false →
       setResultUnlessCancelled (ops0 (n + 3)) (.afut i) v w =
-        ((w.setAF i { w.af i with result := v, st := .finished, cbs := some [] }).addReady l
+        (((w.setAF i { w.af i with result := v, st := .finished }).setCbl r []).addReady l
           (cbs.map (hdOf i)), .ok .none))
 
 theorem setResultUnlessCancelledSpec_proven : SetResultUnlessCancelledSpec := by
-  refine ⟨fun P w fut result => ?_, fun n w i v h => ?_, fun n w i l v cbs hp hl hc ho => ?_⟩
+  refine ⟨fun P w fut result => ?_, fun n w i v h => ?_, fun n w i l r v cbs hp hl hc hr ho => ?_⟩
   · simp only [setResultUnlessCancelled, M.bind_run, bindR]
     rcases P.meth fut .cancelled [] w with ⟨w1, e | c⟩
     · rfl
@@ -117,8 +117,8 @@ theorem setResultUnlessCancelledSpec_proven : SetResultUnlessCancelledSpec := by
   · simp only [setResultUnlessCancelled, M.bind_run, ops0_meth, meth0, afCancelled, getAF_run, hp,
       M.pure_run, ops0_truth, truth0, getW_run, reduceCtorEq, decide_false, Bool.false_eq_true,
       ↓reduceIte, afSetResult, ne_eq, not_true_eq_false, modAF_run, setAF_af_same, setAF_setAF]
-    rw [afSchedule_open n _ i l cbs (by simpa using hl) (by simpa using hc) (by simpa [CW.setAF] using ho)]
-    simp [setAF_setAF]
+    rw [afSchedule_open n _ i l r cbs (by simpa using hl) (by simpa using hc) (by simpa using hr)
+      (by simpa [CW.setAF] using ho)]
 
 /-! ## `_convert_future_exc` -/
 

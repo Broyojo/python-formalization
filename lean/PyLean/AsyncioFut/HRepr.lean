@@ -44,12 +44,15 @@ def strS (c : RCfg) (x : String) : String :=
   else s
 
 /-- The callables of this world that `fmtCbS` renders as `_format_callback_source` does
-(`format_helpers.py:22-27, 51-68`): `CB(k)` (no `__qualname__` on the instance, so `repr`), and
+(`format_helpers.py:10-19, 22-27, 51-67`) without changing the world: `CB(k)` with no
+`__qualname__` hook (`CW.cbMut`; no `__qualname__` on the instance, so `repr`), and
 `_chain_future`'s three nested functions (`__qualname__`, then ` at {co_filename}:{co_firstlineno}`,
 where `futures.py` stands for `futures.__file__`). A bound method, a future or another object as a
-callback is outside clause 5 (its `__qualname__`/`repr` is not what `fmtCbS` renders). -/
-def CbFn : V → Prop
-  | .ucb _ | .checkCancel .. | .callSetState .. | .setStateFn => True
+callback is outside clause 5 (its `__qualname__`/`repr` is not what `fmtCbS` renders); a hooked
+`CB(k)` is clauses 12-15. -/
+def CbFn (w : CW) : V → Prop
+  | .ucb k => w.cbMut.lookup k = none
+  | .checkCancel .. | .callSetState .. | .setStateFn => True
   | _ => False
 
 /-- An argument of an exception whose `repr` `brepr1` renders exactly: `None`, `bool`, any `str`
@@ -88,10 +91,43 @@ def stateOut (w : CW) (x : AF) : CW × Except V (List String) :=
       | (w1, .error e) => (w1, .error e)
   else (w, .ok [x.st.lower])
 
+/-- Clauses 12-15 of `ReprSpec` (`_format_callbacks` holds the list object, not the attribute):
+a pending future `i` with no source traceback whose `_callbacks` is list object `r` holding
+`(CB(k), c) :: rest` (at least two callbacks), where `CB(k)`'s `__qualname__` hook acts on
+future `i`'s `_callbacks`. In the `rebind` clause `r < ncbl` is the world invariant that list
+object `r` was allocated (every bound list object is), so the new list is another object. -/
+def AliasSpec : Prop :=
+  ∀ (n : Nat) (w : CW) (i r k : Nat) (c : V) (rest : List (V × V)), i ∉ w.reprOn →
+    (w.af i).st = .pending → (w.af i).srcTb = [] → (w.af i).cbs = some r →
+    w.cbl r = (.ucb k, c) :: rest → rest ≠ [] →
+    (w.cbMut.lookup k = some (i, .clear) →
+      afRepr (ops0 (n + 2)) i w =
+        ((w.setCbl r []).withExc { cls := .indexE, args := [.str "list index out of range"] },
+         .error (.exc w.nex))) ∧
+    (w.cbMut.lookup k = some (i, .pop) → ∀ z, rest = [z] →
+      afRepr (ops0 (n + 2)) i w =
+        ((w.setCbl r [(.ucb k, c)]).withExc
+            { cls := .indexE, args := [.str "list index out of range"] },
+         .error (.exc w.nex))) ∧
+    (w.cbMut.lookup k = some (i, .pop) → ∀ mid b z, rest = mid ++ [b, z] → CbFn w b.1 →
+      afRepr (ops0 (n + 2)) i w =
+        (w.setCbl r ((.ucb k, c) :: (mid ++ [b])),
+         .ok s!"<{(w.af i).name} {" ".intercalate ["pending",
+           s!"cb=[{fmtCbS w (.ucb k)}, <{mid.length + 1} more>, {fmtCbS w b.1}]"]}>")) ∧
+    (w.cbMut.lookup k = some (i, .del) → (∀ x ∈ rest, CbFn w x.1) →
+      afRepr (ops0 (n + 2)) i w =
+        (w.setAF i { w.af i with cbs := none },
+         .ok s!"<{(w.af i).name} {" ".intercalate ["pending", cbText w ((.ucb k, c) :: rest)]}>")) ∧
+    (w.cbMut.lookup k = some (i, .rebind) → r < w.ncbl → (∀ x ∈ rest, CbFn w x.1) →
+      afRepr (ops0 (n + 2)) i w =
+        ({ w with cbl := upd w.cbl w.ncbl [], ncbl := w.ncbl + 1 }.setAF i
+            { w.af i with cbs := some w.ncbl },
+         .ok s!"<{(w.af i).name} {" ".intercalate ["pending", cbText w ((.ucb k, c) :: rest)]}>"))
+
 /-- **`Future.__repr__`** (`futures.py:95-96`), which is `base_futures._future_repr`
 (`base_futures.py:64-67`) under `reprlib.recursive_repr()` (`Lib/reprlib.py:15-24`), with
 `_future_repr_info` (`:44-61`), `_format_callbacks` (`:24-41`) and `reprlib.repr`
-(`Lib/reprlib.py:61-82, 174-218`).
+(`Lib/reprlib.py:70-91, 174-218, 229-230`).
 
 *Any `Ops`.*
 1. A `repr` of a future already being repr'd in this thread is `'...'` and changes nothing.
@@ -101,15 +137,20 @@ def stateOut (w : CW) (x : AF) : CW × Except V (List String) :=
    `info`.
 3. `_future_repr_info`: the state in lower case; if finished, `exception=` + `repr(exception)`
    when the exception is not `None`, else `result=` + `reprlib.repr(result)`; then
-   `_callbacks` is read (missing: `AttributeError`) and, if non-empty, `_format_callbacks` of
-   it; then, if `_source_traceback` is non-empty, `created at {file}:{line}` of its last frame
-   (read after the callbacks were formatted).
-4. `_format_callbacks` for every size: `cb=[]`; one callback; two, `cb[1]` read after the first
-   was formatted; three or more as `'{}, <{} more>, {}'` of the first, `size - 2` and the
-   last, read after the first was formatted (an `IndexError` if the list was emptied).
+   `_callbacks` is read (missing: `AttributeError`) and, if the list object it is bound to is
+   non-empty, `_format_callbacks` of that object; then, if `_source_traceback` is non-empty,
+   `created at {file}:{line}` of its last frame (read after the callbacks were formatted).
+4. `_format_callbacks(cb)` for every size of the list object `cb` (`size` taken once, on entry):
+   `cb=[]`; one callback; two, `cb[1]` read from that same object after the first was formatted;
+   three or more as `'{}, <{} more>, {}'` of the first, `size - 2` and `cb[-1]`, read from that
+   same object after the first was formatted. The local is the object, not the future's
+   attribute: only the object's elements at that moment count (an `IndexError` if the first
+   `format_cb` emptied or shortened it in place), whatever the future's `_callbacks` is then
+   bound to (deleted or rebound).
 
 *CPython's classes (`ops0`)*, for any C `log10` (`CW.clog10`, part of the world), a future not
-being repr'd whose `_callbacks` is any list `cb` of the world's callables (`CbFn`), in any
+being repr'd whose `_callbacks` is a list object holding any list `cb` of the world's callables
+(`CbFn`), in any
 state, with any source traceback, whose exception (if finished with one) is an exception object
 (what `set_exception` stores) with `ArgPlain` arguments, and whose result (if finished without
 one) is `PlainV`:
@@ -135,7 +176,19 @@ one) is `PlainV`:
 10. a finished future whose result is itself: `result=...` (the recursion guard, then the
    `maxother` cut of `repr_instance`);
 11. `_callbacks` missing (`__init__` never ran) on a pending future: `AttributeError`, and the
-   mark is removed. -/
+   mark is removed.
+
+*Aliasing (`ops0`)*: a pending future with no source traceback whose `_callbacks` list object
+holds `(CB(k), ctx)` first and at least one more callback, where `CB(k)`'s `__qualname__` lookup
+(in `format_cb(cb[0][0])`) acts on this future's `_callbacks`:
+12. `fut._callbacks.clear()`: `IndexError('list index out of range')` (from `cb[1]` or
+   `cb[-1]`), the list left empty;
+13. `fut._callbacks.pop()`: with two callbacks, `IndexError`; with `(CB(k), ctx) :: mid ++ [b, z]`
+   the last one shown is `b`, not `z`, after `<len(mid) + 1 more>` (the size counted before
+   the pop);
+14. `del fut._callbacks`: the text of the original list (`cbText`), the attribute left deleted;
+15. `fut._callbacks = []`: the text of the original list, the attribute bound to a new empty
+   list. -/
 def ReprSpec : Prop :=
   (∀ (P : Ops) (w : CW) (i : Nat), i ∈ w.reprOn → afRepr P i w = (w, .ok "...")) ∧
   (∀ (P : Ops) (w : CW) (i : Nat), i ∉ w.reprOn →
@@ -153,28 +206,28 @@ def ReprSpec : Prop :=
         else (w, .ok [(w.af i).st.lower])) fun info w1 =>
       match (w1.af i).cbs with
       | none => raisedNew w1 .attribute [.str (attrMsg (w1.af i).name "_callbacks")]
-      | some cbs =>
-        bindR (if cbs.isEmpty then (w1, .ok info)
-          else bindR (formatCallbacks P i cbs w1) fun s w2 => (w2, .ok (info ++ [s]))) fun info w3 =>
+      | some r =>
+        bindR (if (w1.cbl r).isEmpty then (w1, .ok info)
+          else bindR (formatCallbacks P r w1) fun s w2 => (w2, .ok (info ++ [s]))) fun info w3 =>
         match (w3.af i).srcTb.getLast? with
         | none => (w3, .ok info)
         | some fr => (w3, .ok (info ++ [s!"created at {fr.1}:{fr.2}"]))) ∧
-  (∀ (P : Ops) (w : CW) (i : Nat) (cb : List (V × V)),
-    formatCallbacks P i cb w =
-      match cb with
+  (∀ (P : Ops) (w : CW) (r : Nat),
+    formatCallbacks P r w =
+      match w.cbl r with
       | [] => (w, .ok "cb=[]")
       | [a] => bindR (P.fmtCb a.1 w) fun s w1 => (w1, .ok s!"cb=[{s}]")
       | [a, _] => bindR (P.fmtCb a.1 w) fun s w1 =>
-        match ((w1.af i).cbs.getD [])[1]? with
+        match (w1.cbl r)[1]? with
         | none => raisedNew w1 .indexE [.str "list index out of range"]
         | some b => bindR (P.fmtCb b.1 w1) fun t w2 => (w2, .ok s!"cb=[{s}, {t}]")
       | a :: _ => bindR (P.fmtCb a.1 w) fun s w1 =>
-        match ((w1.af i).cbs.getD []).getLast? with
+        match (w1.cbl r).getLast? with
         | none => raisedNew w1 .indexE [.str "list index out of range"]
         | some b => bindR (P.fmtCb b.1 w1) fun t w2 =>
-          (w2, .ok s!"cb=[{s}, <{cb.length - 2} more>, {t}]")) ∧
-  (∀ (n : Nat) (w : CW) (i : Nat) (cb : List (V × V)), i ∉ w.reprOn →
-    (w.af i).cbs = some cb → (∀ c ∈ cb, CbFn c.1) →
+          (w2, .ok s!"cb=[{s}, <{(w.cbl r).length - 2} more>, {t}]")) ∧
+  (∀ (n : Nat) (w : CW) (i r : Nat) (cb : List (V × V)), i ∉ w.reprOn →
+    (w.af i).cbs = some r → w.cbl r = cb → (∀ c ∈ cb, CbFn w c.1) →
     ((w.af i).st = .finished → (w.af i).exc ≠ .none →
       ∃ j, (w.af i).exc = .exc j ∧ ∀ a ∈ (w.ex j).args, ArgPlain w a) →
     ((w.af i).st = .finished → (w.af i).exc = .none → PlainV w (w.af i).result) →
@@ -201,7 +254,8 @@ def ReprSpec : Prop :=
     afRepr (ops0 (n + 2)) i w =
       (w.withExc { cls := .valueE, args := [.str (intLimitMsg w.maxStrDigits)] },
        .error (.exc w.nex))) ∧
-  (∀ (n : Nat) (w : CW) (i : Nat), i ∉ w.reprOn → (w.af i).cbs = some [] → (w.af i).srcTb = [] →
+  (∀ (n : Nat) (w : CW) (i r : Nat), i ∉ w.reprOn → (w.af i).cbs = some r → w.cbl r = [] →
+    (w.af i).srcTb = [] →
     (w.af i).st = .finished → (w.af i).exc = .none → (w.af i).result = .afut i →
       afRepr (ops0 (n + 2)) i w =
         (w, .ok s!"<{(w.af i).name} {" ".intercalate ["finished",
@@ -209,7 +263,8 @@ def ReprSpec : Prop :=
   (∀ (n : Nat) (w : CW) (i : Nat), i ∉ w.reprOn → (w.af i).st = .pending → (w.af i).cbs = none →
     afRepr (ops0 (n + 2)) i w =
       ((w.withExc { cls := .attribute, args := [.str (attrMsg (w.af i).name "_callbacks")] }),
-       .error (.exc w.nex)))
+       .error (.exc w.nex))) ∧
+  AliasSpec
 
 /-! ## Proofs -/
 
@@ -218,8 +273,28 @@ theorem ite_app {α β : Type} {c : Prop} [Decidable c] (f g : α → β) (x : �
 
 @[simp] theorem toString_str' (s : String) : toString s = s := rfl
 
-theorem fmtCb0_eq (v : V) (w : CW) : fmtCb0 v w = (w, .ok (fmtCbS w v)) := by
-  cases v <;> rfl
+theorem fmtCb0_eq (v : V) (w : CW) (h : CbFn w v) : fmtCb0 v w = (w, .ok (fmtCbS w v)) := by
+  cases v with
+  | ucb k =>
+    simp only [CbFn] at h
+    simp only [fmtCb0, M.bind_run, getW_run]
+    rw [h]
+    rfl
+  | _ => rfl
+
+theorem CbFn_of_cbMut (w w1 : CW) (v : V) (h : w1.cbMut = w.cbMut) (hv : CbFn w v) : CbFn w1 v := by
+  cases v with
+  | ucb k => simp only [CbFn] at hv ⊢; rw [h]; exact hv
+  | _ => exact hv
+
+theorem fmtCbS_ucb (w : CW) (k : Nat) : fmtCbS w (.ucb k) = s!"CB({k})()" := rfl
+
+theorem fmtCbS_fn (w w1 : CW) (v : V) (hv : CbFn w v) : fmtCbS w1 v = fmtCbS w v := by
+  cases v <;> simp_all [CbFn, fmtCbS]
+
+theorem fmtCb0_hook_ok (k i : Nat) (m : CbMut) (w w1 : CW) (h : w.cbMut.lookup k = some (i, m))
+    (ha : applyMut i m w = (w1, .ok ())) : fmtCb0 (.ucb k) w = (w1, .ok s!"CB({k})()") := by
+  simp [fmtCb0, h, capture, ha]
 
 theorem rlDispatch_inst (tn md : List Char) (h1 : md ≠ "builtins".toList)
     (h2 : md ≠ "array".toList) (h3 : md ≠ "collections".toList) :
@@ -309,44 +384,48 @@ theorem bind_pyR_err {α β : Type} (e : PyExc) (k : α → M β) (w : CW) :
 theorem reprIntBig_frame (k : Int) (w : CW) (l : List Nat) :
     reprIntBig k { w with reprOn := l } =
       ({ (reprIntBig k w).1 with reprOn := l }, (reprIntBig k w).2) ∧
-    (reprIntBig k w).1.af = w.af ∧ (reprIntBig k w).1.reprOn = w.reprOn := by
+    (reprIntBig k w).1.af = w.af ∧ (reprIntBig k w).1.reprOn = w.reprOn ∧
+    (reprIntBig k w).1.cbl = w.cbl ∧ (reprIntBig k w).1.cbMut = w.cbMut := by
   simp only [reprIntBig, M.bind_run, getW_run]
   rcases h1 : PyLean.MathInt.math_log10 w.clog10 (.int (k.natAbs : Int)) with e | lg
-  · cases e <;> refine ⟨?_, ?_, ?_⟩ <;> first | rfl | trivial
+  · cases e <;> refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> first | rfl | trivial
   · simp only [pyR, M.pure_run]
     rcases h2 : PyLean.Binary64.PyLong_FromDouble lg with e | t
-    · cases e <;> refine ⟨?_, ?_, ?_⟩ <;> first | rfl | trivial
+    · cases e <;> refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> first | rfl | trivial
     · simp only [M.pure_run]
-      refine ⟨?_, ?_, ?_⟩ <;> first | rfl | trivial
+      refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> first | rfl | trivial
 
 theorem rlOut_frame (w : CW) (v : V) (l : List Nat) :
     rlOut { w with reprOn := l } v = ({ (rlOut w v).1 with reprOn := l }, (rlOut w v).2) ∧
-    (rlOut w v).1.af = w.af ∧ (rlOut w v).1.reprOn = w.reprOn := by
+    (rlOut w v).1.af = w.af ∧ (rlOut w v).1.reprOn = w.reprOn ∧
+    (rlOut w v).1.cbl = w.cbl ∧ (rlOut w v).1.cbMut = w.cbMut := by
   cases v with
   | int k =>
     by_cases hr : intReprRaises w.maxStrDigits k = true
     · have := reprIntBig_frame k (w.withExc { cls := .valueE, args := [.str (intLimitMsg w.maxStrDigits)] }) l
       simp only [rlOut, hr, ↓reduceIte]
-      exact ⟨this.1, this.2.1, this.2.2⟩
+      exact ⟨this.1, this.2.1, this.2.2.1, this.2.2.2.1, this.2.2.2.2⟩
     · simp only [rlOut, hr]
-      refine ⟨?_, ?_, ?_⟩ <;> first | rfl | trivial
-  | _ => refine ⟨?_, ?_, ?_⟩ <;> first | rfl | trivial
+      refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> first | rfl | trivial
+  | _ => refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> first | rfl | trivial
 
 theorem brepr_ro (w : CW) (l : List Nat) (v : V) : brepr { w with reprOn := l } v = brepr w v := by
   cases v <;> rfl
 
 theorem stateOut_frame (w : CW) (x : AF) (l : List Nat) :
     stateOut { w with reprOn := l } x = ({ (stateOut w x).1 with reprOn := l }, (stateOut w x).2) ∧
-    (stateOut w x).1.af = w.af ∧ (stateOut w x).1.reprOn = w.reprOn := by
+    (stateOut w x).1.af = w.af ∧ (stateOut w x).1.reprOn = w.reprOn ∧
+    (stateOut w x).1.cbl = w.cbl ∧ (stateOut w x).1.cbMut = w.cbMut := by
   by_cases hs : x.st = .finished
   · by_cases he : x.exc = .none
-    · obtain ⟨h1, h2, h3⟩ := rlOut_frame w x.result l
+    · obtain ⟨h1, h2, h3, h4, h5⟩ := rlOut_frame w x.result l
       simp only [stateOut, hs, he, ↓reduceIte, ne_eq, not_true_eq_false, h1]
-      rcases hr : rlOut w x.result with ⟨w1, e | r⟩ <;> rw [hr] at h2 h3 <;> exact ⟨rfl, h2, h3⟩
+      rcases hr : rlOut w x.result with ⟨w1, e | r⟩ <;> rw [hr] at h2 h3 h4 h5 <;>
+        exact ⟨rfl, h2, h3, h4, h5⟩
     · simp only [stateOut, hs, he, ↓reduceIte, ne_eq, not_false_eq_true, brepr_ro]
-      refine ⟨?_, ?_, ?_⟩ <;> first | rfl | trivial
+      refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> first | rfl | trivial
   · simp only [stateOut, hs, ↓reduceIte]
-    refine ⟨?_, ?_, ?_⟩ <;> first | rfl | trivial
+    refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> first | rfl | trivial
 
 /-! ### `reprlib.repr` of a plain object -/
 
@@ -400,15 +479,6 @@ theorem rlRepr_plain (n : Nat) (w : CW) (v : V) (hv : PlainV w v) :
     simp [reprInstR, capture, ops0_repr, he, rcfg, rlOut, bind, pure]
   | _ => exact hv.elim
 
-theorem fmtCbs_ops0 (n : Nat) (w : CW) (i : Nat) (cb : List (V × V)) (h : (w.af i).cbs = some cb)
-    (hne : cb ≠ []) : formatCallbacks (ops0 n) i cb w = (w, .ok (cbText w cb)) := by
-  match cb, h, hne with
-  | [a], h, _ => simp [formatCallbacks, fmtCb0_eq, cbText, bind, pure]
-  | [a, b], h, _ => simp [formatCallbacks, fmtCb0_eq, cbText, getAF, h, bind, pure, String.append_assoc]
-  | a :: b :: c :: rest, h, _ =>
-    simp [formatCallbacks, fmtCb0_eq, cbText, getAF, h, bind, pure, List.getLast?_eq_getElem?,
-      String.append_assoc]
-
 theorem tbText_eq (fr : List (String × Int)) :
     tbText fr = match fr.getLast? with
       | none => []
@@ -425,9 +495,9 @@ theorem reprInfo_gen (P : Ops) (w : CW) (i : Nat) :
         else (w, .ok [(w.af i).st.lower])) fun info w1 =>
       match (w1.af i).cbs with
       | none => raisedNew w1 .attribute [.str (attrMsg (w1.af i).name "_callbacks")]
-      | some cbs =>
-        bindR (if cbs.isEmpty then (w1, .ok info)
-          else bindR (formatCallbacks P i cbs w1) fun s w2 => (w2, .ok (info ++ [s]))) fun info w3 =>
+      | some r =>
+        bindR (if (w1.cbl r).isEmpty then (w1, .ok info)
+          else bindR (formatCallbacks P r w1) fun s w2 => (w2, .ok (info ++ [s]))) fun info w3 =>
         match (w3.af i).srcTb.getLast? with
         | none => (w3, .ok info)
         | some fr => (w3, .ok (info ++ [s!"created at {fr.1}:{fr.2}"])) := by
@@ -435,68 +505,120 @@ theorem reprInfo_gen (P : Ops) (w : CW) (i : Nat) :
   · by_cases he : (w.af i).exc = .none
     · rcases h1 : rlRepr P (w.af i).result w with ⟨w1, e | r⟩
       · simp [reprInfo, bindR, bind, pure, getAF, getW, attrErr, typeName, raisedNew, raiseNew, newExc, raise, CW.withExc, *]
-      · rcases h2 : (w1.af i).cbs with _ | cbs
+      · rcases h2 : (w1.af i).cbs with _ | rr
         · simp [reprInfo, bindR, bind, pure, getAF, getW, attrErr, typeName, raisedNew, raiseNew, newExc, raise, CW.withExc, *]
-        · rcases cbs with _ | ⟨c0, cs⟩
+        · rcases h3 : w1.cbl rr with _ | ⟨c0, cs⟩
           · rcases h4 : (w1.af i).srcTb.getLast? with _ | fr <;> simp [reprInfo, bindR, bind, pure, getAF, getW, attrErr, typeName, raisedNew, raiseNew, newExc, raise, CW.withExc, *]
-          · rcases h5 : formatCallbacks P i (c0 :: cs) w1 with ⟨w2, e | t⟩
+          · rcases h5 : formatCallbacks P rr w1 with ⟨w2, e | t⟩
             · simp [reprInfo, bindR, bind, pure, getAF, getW, attrErr, typeName, raisedNew, raiseNew, newExc, raise, CW.withExc, *]
             · rcases h4 : (w2.af i).srcTb.getLast? with _ | fr <;> simp [reprInfo, bindR, bind, pure, getAF, getW, attrErr, typeName, raisedNew, raiseNew, newExc, raise, CW.withExc, *]
     · rcases h1 : P.repr (w.af i).exc w with ⟨w1, e | r⟩
       · simp [reprInfo, bindR, bind, pure, getAF, getW, attrErr, typeName, raisedNew, raiseNew, newExc, raise, CW.withExc, *]
-      · rcases h2 : (w1.af i).cbs with _ | cbs
+      · rcases h2 : (w1.af i).cbs with _ | rr
         · simp [reprInfo, bindR, bind, pure, getAF, getW, attrErr, typeName, raisedNew, raiseNew, newExc, raise, CW.withExc, *]
-        · rcases cbs with _ | ⟨c0, cs⟩
+        · rcases h3 : w1.cbl rr with _ | ⟨c0, cs⟩
           · rcases h4 : (w1.af i).srcTb.getLast? with _ | fr <;> simp [reprInfo, bindR, bind, pure, getAF, getW, attrErr, typeName, raisedNew, raiseNew, newExc, raise, CW.withExc, *]
-          · rcases h5 : formatCallbacks P i (c0 :: cs) w1 with ⟨w2, e | t⟩
+          · rcases h5 : formatCallbacks P rr w1 with ⟨w2, e | t⟩
             · simp [reprInfo, bindR, bind, pure, getAF, getW, attrErr, typeName, raisedNew, raiseNew, newExc, raise, CW.withExc, *]
             · rcases h4 : (w2.af i).srcTb.getLast? with _ | fr <;> simp [reprInfo, bindR, bind, pure, getAF, getW, attrErr, typeName, raisedNew, raiseNew, newExc, raise, CW.withExc, *]
-  · rcases h2 : (w.af i).cbs with _ | cbs
+  · rcases h2 : (w.af i).cbs with _ | rr
     · simp [reprInfo, bindR, bind, pure, getAF, getW, attrErr, typeName, raisedNew, raiseNew, newExc, raise, CW.withExc, *]
-    · rcases cbs with _ | ⟨c0, cs⟩
+    · rcases h3 : w.cbl rr with _ | ⟨c0, cs⟩
       · rcases h4 : (w.af i).srcTb.getLast? with _ | fr <;> simp [reprInfo, bindR, bind, pure, getAF, getW, attrErr, typeName, raisedNew, raiseNew, newExc, raise, CW.withExc, *]
-      · rcases h5 : formatCallbacks P i (c0 :: cs) w with ⟨w2, e | t⟩
+      · rcases h5 : formatCallbacks P rr w with ⟨w2, e | t⟩
         · simp [reprInfo, bindR, bind, pure, getAF, getW, attrErr, typeName, raisedNew, raiseNew, newExc, raise, CW.withExc, *]
         · rcases h4 : (w2.af i).srcTb.getLast? with _ | fr <;> simp [reprInfo, bindR, bind, pure, getAF, getW, attrErr, typeName, raisedNew, raiseNew, newExc, raise, CW.withExc, *]
 
-theorem formatCallbacks_gen (P : Ops) (w : CW) (i : Nat) (cb : List (V × V)) :
-    formatCallbacks P i cb w =
-      match cb with
+theorem cbItem_zero (r : Nat) (w : CW) (a : V × V) (l : List (V × V)) (h : w.cbl r = a :: l) :
+    cbItem r 0 w = (w, .ok a) := by
+  simp [cbItem, h]
+
+theorem cbItem_one (r : Nat) (w : CW) :
+    cbItem r 1 w = match (w.cbl r)[1]? with
+      | none => raisedNew w .indexE [.str "list index out of range"]
+      | some b => (w, .ok b) := by
+  simp only [cbItem, M.bind_run, getCbl_run]
+  rcases h : (w.cbl r)[1]? with _ | b <;> simp [h]
+
+theorem cbItem_neg1 (r : Nat) (w : CW) :
+    cbItem r (-1) w = match (w.cbl r).getLast? with
+      | none => raisedNew w .indexE [.str "list index out of range"]
+      | some b => (w, .ok b) := by
+  simp only [cbItem, M.bind_run, getCbl_run]
+  rcases hl : w.cbl r with _ | ⟨x, l⟩
+  · simp
+  · have hj : ((((x :: l).length : Int) + -1).toNat) = l.length := by simp; omega
+    have h0 : (0 : Int) ≤ ((x :: l).length : Int) + -1 := by simp only [List.length_cons]; omega
+    have hg : (x :: l)[l.length]? = (x :: l).getLast? := by
+      rw [List.getLast?_eq_getElem?]; simp
+    simp only [show ((-1 : Int) < 0) = True from by decide, ↓reduceIte, h0, hj, hg]
+    rcases h2 : (x :: l).getLast? with _ | b <;> simp
+
+theorem formatCallbacks_gen (P : Ops) (w : CW) (r : Nat) :
+    formatCallbacks P r w =
+      match w.cbl r with
       | [] => (w, .ok "cb=[]")
       | [a] => bindR (P.fmtCb a.1 w) fun s w1 => (w1, .ok s!"cb=[{s}]")
       | [a, _] => bindR (P.fmtCb a.1 w) fun s w1 =>
-        match ((w1.af i).cbs.getD [])[1]? with
+        match (w1.cbl r)[1]? with
         | none => raisedNew w1 .indexE [.str "list index out of range"]
         | some b => bindR (P.fmtCb b.1 w1) fun t w2 => (w2, .ok s!"cb=[{s}, {t}]")
       | a :: _ => bindR (P.fmtCb a.1 w) fun s w1 =>
-        match ((w1.af i).cbs.getD []).getLast? with
+        match (w1.cbl r).getLast? with
         | none => raisedNew w1 .indexE [.str "list index out of range"]
         | some b => bindR (P.fmtCb b.1 w1) fun t w2 =>
-          (w2, .ok s!"cb=[{s}, <{cb.length - 2} more>, {t}]") := by
-  match cb with
-  | [] => simp [formatCallbacks, bind, pure]
-  | [a] => simp [formatCallbacks, bind, pure, bindR]; rcases P.fmtCb a.1 w with ⟨w1, e | s⟩ <;> rfl
-  | [a, b] =>
-    simp only [formatCallbacks, List.length_cons, List.length_nil]
-    rcases h1 : P.fmtCb a.1 w with ⟨w1, e | s⟩
-    · simp [bind, h1, bindR]
-    · rcases hl : ((w1.af i).cbs.getD []) with _ | ⟨x, _ | ⟨y, l⟩⟩
-      · simp [bind, h1, bindR, getAF, hl, pure, raisedNew, raiseNew, newExc, raise, CW.withExc]
-      · simp [bind, h1, bindR, getAF, hl, pure, raisedNew, raiseNew, newExc, raise, CW.withExc]
-      · rcases h2 : P.fmtCb y.1 w1 with ⟨w2, e | t⟩ <;> simp [formatCallbacks, M.bind_run, h1, bindR, getAF, hl, run_dite, run_ite, raisedNew, raiseNew, newExc, raise, CW.withExc, String.append_assoc, h2]
-  | a :: b :: c :: rest =>
-    simp only [formatCallbacks, List.length_cons]
-    rcases h1 : P.fmtCb a.1 w with ⟨w1, e | s⟩
-    · simp [bind, h1, bindR]
-    · rcases hl : ((w1.af i).cbs.getD []) with _ | ⟨x, l⟩
-      · simp [bind, h1, bindR, getAF, hl, pure, raisedNew, raiseNew, newExc, raise, CW.withExc]
-      · have hlast : (x :: l).getLast? = some ((x :: l)[l.length]'(by simp)) := by
-          simp [List.getLast?_eq_getElem?]
-        rcases h2 : P.fmtCb ((x :: l)[l.length]'(by simp)).1 w1 with ⟨w2, e | t⟩ <;>
-          simp [formatCallbacks, M.bind_run, h1, bindR, getAF, hl, run_dite, run_ite, raisedNew, raiseNew, newExc, raise, CW.withExc, String.append_assoc, hlast, h2]
+          (w2, .ok s!"cb=[{s}, <{(w.cbl r).length - 2} more>, {t}]") := by
+  rcases hl : w.cbl r with _ | ⟨a, _ | ⟨b, _ | ⟨c, rest⟩⟩⟩
+  · simp [formatCallbacks, hl, run_ite]
+  · rcases h1 : P.fmtCb a.1 w with ⟨w1, e | s⟩ <;>
+      simp [formatCallbacks, hl, run_ite, cbItem_zero r w a _ hl, h1, bindR]
+  · rcases h1 : P.fmtCb a.1 w with ⟨w1, e | s⟩
+    · simp [formatCallbacks, hl, run_ite, cbItem_zero r w a _ hl, h1, bindR]
+    · rcases h2 : (w1.cbl r)[1]? with _ | b'
+      · simp [formatCallbacks, hl, run_ite, cbItem_zero r w a _ hl, h1, bindR, cbItem_one, h2,
+          raisedNew]
+      · rcases h3 : P.fmtCb b'.1 w1 with ⟨w2, e | t⟩ <;>
+          simp [formatCallbacks, hl, run_ite, cbItem_zero r w a _ hl, h1, bindR, cbItem_one, h2, h3,
+            String.append_assoc]
+  · rcases h1 : P.fmtCb a.1 w with ⟨w1, e | s⟩
+    · simp [formatCallbacks, hl, run_ite, cbItem_zero r w a _ hl, h1, bindR]
+    · rcases h2 : (w1.cbl r).getLast? with _ | z
+      · simp [formatCallbacks, hl, run_ite, cbItem_zero r w a _ hl, h1, bindR, cbItem_neg1, h2,
+          raisedNew]
+      · rcases h3 : P.fmtCb z.1 w1 with ⟨w2, e | t⟩ <;>
+          simp [formatCallbacks, hl, run_ite, cbItem_zero r w a _ hl, h1, bindR, cbItem_neg1, h2, h3,
+            String.append_assoc]
 
-theorem reprInfo_ops0 (n : Nat) (w : CW) (i : Nat) (cb : List (V × V))
-    (hc : (w.af i).cbs = some cb)
+/-- `formatCallbacks` on three or more callbacks. -/
+theorem formatCallbacks_ge3 (P : Ops) (w : CW) (r : Nat) (a b c : V × V) (rest : List (V × V))
+    (hl : w.cbl r = a :: b :: c :: rest) :
+    formatCallbacks P r w =
+      bindR (P.fmtCb a.1 w) fun s w1 =>
+        match (w1.cbl r).getLast? with
+        | none => raisedNew w1 .indexE [.str "list index out of range"]
+        | some z => bindR (P.fmtCb z.1 w1) fun t w2 =>
+          (w2, .ok s!"cb=[{s}, <{rest.length + 1} more>, {t}]") := by
+  rw [formatCallbacks_gen, hl]
+  simp
+
+theorem fmtCbs_ops0 (n : Nat) (w : CW) (r : Nat) (cb : List (V × V)) (h : w.cbl r = cb)
+    (hf : ∀ c ∈ cb, CbFn w c.1) (hne : cb ≠ []) :
+    formatCallbacks (ops0 n) r w = (w, .ok (cbText w cb)) := by
+  rw [formatCallbacks_gen, h]
+  match cb, h, hf, hne with
+  | [a], h, hf, _ => simp [fmtCb0_eq a.1 w (hf a (by simp)), bindR, cbText]
+  | [a, b], h, hf, _ =>
+    simp [fmtCb0_eq a.1 w (hf a (by simp)), fmtCb0_eq b.1 w (hf b (by simp)), bindR, cbText, h,
+      String.append_assoc]
+  | a :: b :: c :: rest, h, hf, _ =>
+    obtain ⟨z, hz⟩ : ∃ z, (a :: b :: c :: rest).getLast? = some z :=
+      ⟨_, List.getLast?_eq_some_getLast (by simp)⟩
+    have hzf := hf z (List.mem_of_getLast? hz)
+    simp [fmtCb0_eq a.1 w (hf a (by simp)), fmtCb0_eq z.1 w hzf, bindR, cbText, h, hz,
+      String.append_assoc]
+
+theorem reprInfo_ops0 (n : Nat) (w : CW) (i r : Nat) (cb : List (V × V))
+    (hc : (w.af i).cbs = some r) (hr : w.cbl r = cb) (hf : ∀ c ∈ cb, CbFn w c.1)
     (hx : (w.af i).st = .finished → (w.af i).exc ≠ .none →
       ∃ j, (w.af i).exc = .exc j ∧ ∀ a ∈ (w.ex j).args, ArgPlain w a)
     (hp : (w.af i).st = .finished → (w.af i).exc = .none → PlainV w (w.af i).result) :
@@ -508,30 +630,31 @@ theorem reprInfo_ops0 (n : Nat) (w : CW) (i : Nat) (cb : List (V × V))
   rw [reprInfo_gen]
   by_cases hs : (w.af i).st = .finished
   · by_cases he : (w.af i).exc = .none
-    · have hr := rlRepr_plain n w _ (hp hs he)
-      have haf := (rlOut_frame w (w.af i).result []).2.1
-      rcases ho : rlOut w (w.af i).result with ⟨w1, e | r⟩
-      · simp [hs, he, hr, ho, bindR, stateOut]
-      · rw [ho] at haf
-        simp only at haf
+    · have hr' := rlRepr_plain n w _ (hp hs he)
+      obtain ⟨-, haf, -, hcbl, hmut⟩ := rlOut_frame w (w.af i).result []
+      rcases ho : rlOut w (w.af i).result with ⟨w1, e | t⟩
+      · simp [hs, he, hr', ho, bindR, stateOut]
+      · rw [ho] at haf hcbl hmut
+        simp only at haf hcbl hmut
         rcases cb with _ | ⟨c0, cs⟩
         · cases h4 : (w.af i).srcTb.getLast? <;>
-            simp [hs, he, hr, ho, bindR, haf, hc, h4, stateOut, tbText]
-        · have hf := fmtCbs_ops0 (n + 2) w1 i (c0 :: cs) (by rw [haf]; exact hc) (by simp)
+            simp [hs, he, hr', ho, bindR, haf, hc, hcbl, hr, h4, stateOut, tbText]
+        · have hf' : ∀ c ∈ c0 :: cs, CbFn w1 c.1 := fun c hc' => CbFn_of_cbMut w w1 _ hmut (hf c hc')
+          have hfm := fmtCbs_ops0 (n + 2) w1 r (c0 :: cs) (by rw [hcbl]; exact hr) hf' (by simp)
           cases h4 : (w.af i).srcTb.getLast? <;>
-            simp [hs, he, hr, ho, bindR, haf, hc, h4, hf, stateOut, tbText]
+            simp [hs, he, hr', ho, bindR, haf, hc, hcbl, hr, h4, hfm, stateOut, tbText]
     · obtain ⟨j, hj, ha⟩ := hx hs he
       have hrep := repr_excPlain n w j ha
       rcases cb with _ | ⟨c0, cs⟩
       · cases h4 : (w.af i).srcTb.getLast? <;>
-          simp [hs, hj, hrep, bindR, hc, h4, stateOut, tbText]
-      · have hf := fmtCbs_ops0 (n + 2) w i (c0 :: cs) hc (by simp)
+          simp [hs, hj, hrep, bindR, hc, hr, h4, stateOut, tbText]
+      · have hfm := fmtCbs_ops0 (n + 2) w r (c0 :: cs) hr hf (by simp)
         cases h4 : (w.af i).srcTb.getLast? <;>
-          simp [hs, hj, hrep, bindR, hc, h4, hf, stateOut, tbText]
+          simp [hs, hj, hrep, bindR, hc, hr, h4, hfm, stateOut, tbText]
   · rcases cb with _ | ⟨c0, cs⟩
-    · cases h4 : (w.af i).srcTb.getLast? <;> simp [hs, bindR, hc, h4, stateOut, tbText]
-    · have hf := fmtCbs_ops0 (n + 2) w i (c0 :: cs) hc (by simp)
-      cases h4 : (w.af i).srcTb.getLast? <;> simp [hs, bindR, hc, h4, hf, stateOut, tbText]
+    · cases h4 : (w.af i).srcTb.getLast? <;> simp [hs, bindR, hc, hr, h4, stateOut, tbText]
+    · have hfm := fmtCbs_ops0 (n + 2) w r (c0 :: cs) hr hf (by simp)
+      cases h4 : (w.af i).srcTb.getLast? <;> simp [hs, bindR, hc, hr, h4, hfm, stateOut, tbText]
 
 theorem rlRepr_self (n : Nat) (w : CW) (i : Nat) (h : i ∈ w.reprOn) :
     rlRepr (ops0 (n + 2)) (.afut i) w = (w, .ok (rcut w.aRepr.maxother w.aRepr.fillvalue "...")) := by
@@ -605,13 +728,157 @@ theorem reprStr_its : reprStr "it's" = "\"it's\"" := by decide +kernel
 theorem reprStr_both : reprStr "a'b\"c" = "'a\\'b\"c'" := by decide +kernel
 theorem reprStr_ab : reprStr "ab" = "'ab'" := by decide +kernel
 
+/-! ### Clause 2, and the aliasing clauses -/
+
+theorem afRepr_gen (P : Ops) (w : CW) (i : Nat) (h : i ∉ w.reprOn) :
+    afRepr P i w =
+      match reprInfo P i { w with reprOn := i :: w.reprOn } with
+      | (w2, .ok info) => ({ w2 with reprOn := w2.reprOn.erase i },
+          .ok s!"<{(w2.af i).name} {" ".intercalate info}>")
+      | (w2, .error e) => ({ w2 with reprOn := w2.reprOn.erase i }, .error e) := by
+  simp only [afRepr, M.bind_run, getW_run, h, ↓reduceIte, modW_run, capture]
+  rcases hr : reprInfo P i { w with reprOn := i :: w.reprOn } with ⟨w2, e | info⟩ <;>
+    simp [hr, pure, raise, rethrow]
+
+/-- `_future_repr_info` of a pending future with no source traceback and a non-empty callbacks
+list: `_format_callbacks` of that list object. -/
+theorem reprInfo_pending (P : Ops) (w : CW) (i r : Nat) (hs : (w.af i).st = .pending)
+    (hc : (w.af i).cbs = some r) (hne : w.cbl r ≠ []) :
+    reprInfo P i w =
+      bindR (formatCallbacks P r w) fun s w2 => (w2, .ok (["pending", s] ++ tbText (w2.af i).srcTb)) := by
+  rw [reprInfo_gen]
+  rcases hl : w.cbl r with _ | ⟨x, l⟩
+  · exact absurd hl hne
+  · rcases h5 : formatCallbacks P r w with ⟨w2, e | t⟩
+    · simp [hs, hc, hl, h5, bindR]
+    · cases h4 : (w2.af i).srcTb.getLast? <;> simp [hs, hc, hl, h5, h4, bindR, tbText, FS.lower]
+
+theorem applyMut_clear (i r : Nat) (w : CW) (hc : (w.af i).cbs = some r) :
+    applyMut i .clear w = (w.setCbl r [], .ok ()) := by
+  simp [applyMut, hc]
+
+theorem applyMut_pop (i r : Nat) (w : CW) (x : V × V) (l : List (V × V)) (hc : (w.af i).cbs = some r)
+    (hl : w.cbl r = x :: l) : applyMut i .pop w = (w.setCbl r (x :: l).dropLast, .ok ()) := by
+  simp [applyMut, hc, hl]
+
+theorem applyMut_del (i r : Nat) (w : CW) (hc : (w.af i).cbs = some r) :
+    applyMut i .del w = (w.setAF i { w.af i with cbs := none }, .ok ()) := by
+  simp [applyMut, hc]
+
+theorem applyMut_rebind (i r : Nat) (w : CW) (hc : (w.af i).cbs = some r) :
+    applyMut i .rebind w =
+      ({ w with cbl := upd w.cbl w.ncbl [], ncbl := w.ncbl + 1 }.setAF i
+        { w.af i with cbs := some w.ncbl }, .ok ()) := by
+  simp [applyMut, hc, newCbl]
+
+theorem cw_erase_eta (w : CW) (i : Nat) (w2 : CW) (h : w2.reprOn = i :: w.reprOn) :
+    { w2 with reprOn := w2.reprOn.erase i } = { w2 with reprOn := w.reprOn } := by
+  rw [h, List.erase_cons_head]
+
+/-- A hook that leaves list `r`'s elements alone: the original list's text. -/
+theorem fmtCbs_keep (n : Nat) (w w1 : CW) (r k i : Nat) (m : CbMut) (c : V) (rest : List (V × V))
+    (hl : w.cbl r = (.ucb k, c) :: rest) (hne : rest ≠ [])
+    (hk : w.cbMut.lookup k = some (i, m)) (ha : applyMut i m w = (w1, .ok ()))
+    (h1 : w1.cbl r = w.cbl r) (hm : w1.cbMut = w.cbMut) (hf : ∀ x ∈ rest, CbFn w x.1) :
+    formatCallbacks (ops0 n) r w = (w1, .ok (cbText w ((.ucb k, c) :: rest))) := by
+  have hf1 : ∀ x ∈ rest, CbFn w1 x.1 := fun x hx => CbFn_of_cbMut w w1 _ hm (hf x hx)
+  rcases rest with _ | ⟨z, _ | ⟨z2, rest'⟩⟩
+  · exact absurd rfl hne
+  · rw [formatCallbacks_gen, hl]
+    have hz := hf1 z (by simp)
+    simp [fmtCb0_hook_ok k i m w w1 hk ha, bindR, h1, hl, fmtCb0_eq z.1 w1 hz, cbText,
+      fmtCbS_fn w w1 z.1 (hf z (by simp)), fmtCbS_ucb, String.append_assoc]
+  · rw [formatCallbacks_ge3 _ w r _ z z2 rest' hl]
+    obtain ⟨y, hy⟩ : ∃ y, ((V.ucb k, c) :: z :: z2 :: rest').getLast? = some y :=
+      ⟨_, List.getLast?_eq_some_getLast (by simp)⟩
+    have hym : y ∈ z :: z2 :: rest' := by
+      have := List.mem_of_getLast? hy
+      rcases List.mem_cons.mp this with h | h
+      · -- the first element is the last only for a one-element list
+        have hy' := hy
+        rw [List.getLast?_eq_some_getLast (by simp)] at hy'
+        have : y = (z :: z2 :: rest').getLast (by simp) := by
+          simp only [Option.some.injEq] at hy'
+          rw [← hy']; simp [List.getLast_cons]
+        rw [this]; exact List.getLast_mem _
+      · exact h
+    have hz := hf1 y hym
+    simp [fmtCb0_hook_ok k i m w w1 hk ha, bindR, h1, hl, hy, fmtCb0_eq y.1 w1 hz, cbText,
+      fmtCbS_fn w w1 y.1 (hf y hym), fmtCbS_ucb, String.append_assoc]
+
+theorem aliasSpec_proven : AliasSpec := by
+  intro n w i r k c rest h hs ht hc hl hne
+  have hne' : w.cbl r ≠ [] := by simp [hl]
+  have hs0 : ({ w with reprOn := i :: w.reprOn }.af i).st = .pending := hs
+  have hc0 : ({ w with reprOn := i :: w.reprOn }.af i).cbs = some r := hc
+  have hl0 : ({ w with reprOn := i :: w.reprOn }).cbl r = (.ucb k, c) :: rest := hl
+  have hne0 : ({ w with reprOn := i :: w.reprOn }).cbl r ≠ [] := hne'
+  refine ⟨fun hk => ?_, fun hk z hz => ?_, fun hk mid b z hz hb => ?_, fun hk hf => ?_,
+    fun hk hlt hf => ?_⟩
+  · -- clear
+    have ha := applyMut_clear i r { w with reprOn := i :: w.reprOn } hc0
+    rw [afRepr_gen _ w i h, reprInfo_pending _ _ i r hs0 hc0 hne0]
+    rcases rest with _ | ⟨z, _ | ⟨z2, rest'⟩⟩
+    · exact absurd rfl hne
+    · rw [formatCallbacks_gen, hl0]
+      simp [fmtCb0_hook_ok k i .clear { w with reprOn := i :: w.reprOn } _ hk ha, bindR, raisedNew, CW.withExc, CW.setCbl]
+      all_goals (cases w; rfl)
+    · rw [formatCallbacks_ge3 _ _ r _ z z2 rest' hl0]
+      simp [fmtCb0_hook_ok k i .clear { w with reprOn := i :: w.reprOn } _ hk ha, bindR, raisedNew, CW.withExc, CW.setCbl]
+      all_goals (cases w; rfl)
+  · -- pop, two callbacks
+    subst hz
+    have ha := applyMut_pop i r { w with reprOn := i :: w.reprOn } _ _ hc0 hl0
+    rw [afRepr_gen _ w i h, reprInfo_pending _ _ i r hs0 hc0 hne0, formatCallbacks_gen, hl0]
+    simp [fmtCb0_hook_ok k i .pop { w with reprOn := i :: w.reprOn } _ hk ha, bindR, raisedNew, CW.withExc, CW.setCbl]
+    all_goals (cases w; rfl)
+  · -- pop, three or more: the element before the old last
+    subst hz
+    obtain ⟨a2, a3, rest', heq⟩ : ∃ a2 a3 rest', mid ++ [b, z] = a2 :: a3 :: rest' := by
+      rcases mid with _ | ⟨m1, _ | ⟨m2, mid'⟩⟩
+      · exact ⟨b, z, [], rfl⟩
+      · exact ⟨m1, b, [z], rfl⟩
+      · exact ⟨m1, m2, mid' ++ [b, z], rfl⟩
+    have hlen : rest'.length = mid.length := by
+      have := congrArg List.length heq; simp at this; omega
+    have ha := applyMut_pop i r { w with reprOn := i :: w.reprOn } _ _ hc0 hl0
+    have hdrop : ((V.ucb k, c) :: (mid ++ [b, z])).dropLast = (V.ucb k, c) :: (mid ++ [b]) := by
+      rw [← List.cons_append, List.dropLast_append_cons]; simp
+    have hlast : ((V.ucb k, c) :: (mid ++ [b])).getLast? = some b := by
+      rw [← List.cons_append, List.getLast?_concat]
+    rw [afRepr_gen _ w i h, reprInfo_pending _ _ i r hs0 hc0 hne0,
+      formatCallbacks_ge3 _ _ r _ a2 a3 rest' (by rw [hl0, heq])]
+    rw [hdrop] at ha
+    have hb' := CbFn_of_cbMut w ({ w with reprOn := i :: w.reprOn }.setCbl r
+      ((V.ucb k, c) :: (mid ++ [b]))) b.1 rfl hb
+    simp [fmtCb0_hook_ok k i .pop { w with reprOn := i :: w.reprOn } _ hk ha, bindR, hlast,
+      fmtCb0_eq b.1 _ hb', fmtCbS_fn w _ b.1 hb, hlen, tbText, ht, fmtCbS_ucb, String.append_assoc]
+    try simp only [CW.setCbl, List.erase_cons_head]
+    all_goals (cases w; first | rfl | exact ⟨rfl, rfl⟩ | exact ⟨trivial, rfl⟩)
+  · -- del
+    have ha := applyMut_del i r { w with reprOn := i :: w.reprOn } hc0
+    have hfm := fmtCbs_keep (n + 2) { w with reprOn := i :: w.reprOn } _ r k i .del c rest hl0 hne
+      hk ha rfl rfl hf
+    rw [afRepr_gen _ w i h, reprInfo_pending _ _ i r hs0 hc0 hne0, hfm]
+    simp [bindR, tbText, ht, CW.setAF, cbText_ro]
+    all_goals (cases w; rfl)
+  · -- rebind
+    have ha := applyMut_rebind i r { w with reprOn := i :: w.reprOn } hc0
+    have hfm := fmtCbs_keep (n + 2) { w with reprOn := i :: w.reprOn } _ r k i .rebind c rest hl0
+      hne hk ha (by
+        show upd w.cbl w.ncbl [] r = w.cbl r
+        simp [upd, Nat.ne_of_lt hlt]) rfl hf
+    rw [afRepr_gen _ w i h, reprInfo_pending _ _ i r hs0 hc0 hne0, hfm]
+    simp [bindR, tbText, ht, CW.setAF, cbText_ro]
+    all_goals (cases w; rfl)
+
 theorem reprSpec_proven : ReprSpec := by
   refine ⟨fun P w i h => ?_, fun P w i h => ?_, fun P w i => reprInfo_gen P w i,
-    fun P w i cb => formatCallbacks_gen P w i cb,
-    fun n w i cb h hc _ hx hp => ?_, estimate_same, estimate_glibc,
+    fun P w r => formatCallbacks_gen P w r,
+    fun n w i r cb h hc hr hf hx hp => ?_, estimate_same, estimate_glibc,
     ⟨reprStr_its, reprStr_both, reprStr_ab, fun w j hc ha => ?_⟩,
     fun n w i j k h hs hj ha hr => ?_,
-    fun n w i h hc ht hs he hr => ?_, fun n w i h hs hc => ?_⟩
+    fun n w i r h hc hr0 ht hs he hr => ?_, fun n w i h hs hc => ?_, aliasSpec_proven⟩
   · simp [afRepr, h, bind, pure]
   · simp only [afRepr, M.bind_run, getW_run, h, ↓reduceIte, modW_run, capture]
     rcases hr : reprInfo P i { w with reprOn := i :: w.reprOn } with ⟨w2, e | info⟩ <;>
@@ -621,8 +888,8 @@ theorem reprSpec_proven : ReprSpec := by
         | (w1, .ok info) =>
           (w1, .ok (info ++ (if cb.isEmpty then [] else [cbText w1 cb]) ++ tbText (w.af i).srcTb))
         | (w1, .error e) => (w1, .error e) :=
-      reprInfo_ops0 n { w with reprOn := i :: w.reprOn } i cb hc hx hp
-    obtain ⟨hro, haf, hrr⟩ := stateOut_frame w (w.af i) (i :: w.reprOn)
+      reprInfo_ops0 n { w with reprOn := i :: w.reprOn } i r cb hc hr hf hx hp
+    obtain ⟨hro, haf, hrr, -, -⟩ := stateOut_frame w (w.af i) (i :: w.reprOn)
     rw [hro] at h1
     simp only [afRepr, M.bind_run, getW_run, h, ↓reduceIte, modW_run, capture]
     rw [h1]
@@ -647,7 +914,7 @@ theorem reprSpec_proven : ReprSpec := by
   · have h1 := rlRepr_self n { w with reprOn := i :: w.reprOn } i (by simp)
     simp only [afRepr, M.bind_run, getW_run, h, ↓reduceIte, modW_run, capture]
     rw [reprInfo_gen]
-    simp [hs, he, hr, h1, bindR, hc, ht, rethrow, getAF, FS.lower]
+    simp [hs, he, hr, h1, bindR, hc, hr0, ht, rethrow, getAF, FS.lower]
   · simp [afRepr, reprInfo, rethrow, capture, bind, pure, getW, modW, getAF, attrErr, typeName,
       raisedNew, CW.withExc, FS.lower, h, hs, hc]
 

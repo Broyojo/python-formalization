@@ -110,6 +110,8 @@ inductive Op where
   | addAw (a b : Arg)
   | discAw (a b : Arg)
   | runOne (l : Nat)
+  /-- `CB(k)`'s `__qualname__` hook acts on future `i` (`CbMut`). -/
+  | mut (k i : Nat) (m : CbMut)
 
 def getOp (j : Json) : Except String Op := do
   let a ← j.getArr?
@@ -158,6 +160,14 @@ def getOp (j : Json) : Except String Op := do
   | "addAw" => return .addAw (← g 1) (← g 2)
   | "discAw" => return .discAw (← g 1) (← g 2)
   | "runOne" => return .runOne (← n 1)
+  | "mut" =>
+    let m ← match ← (a.getD 3 .null).getStr? with
+      | "clear" => pure CbMut.clear
+      | "pop" => pure .pop
+      | "del" => pure .del
+      | "rebind" => pure .rebind
+      | s => .error s!"bad mut {s}"
+    return .mut (← n 1) (← n 2) m
   | s => .error s!"unknown op {s}"
 
 /-- Run the first handle of loop `l` with `l` as the running loop; its exception is the
@@ -181,8 +191,10 @@ def runH (P : Ops) : Op → M V
   | .setMaxDigits k => do modW (fun w => { w with maxStrDigits := k }); pure .none
   | .setARepr c => do modW (fun w => { w with aRepr := c }); pure .none
   | .newAF l => fun w =>
-    ({ w with af := upd w.af w.naf { loop := .loop l, cbs := some [] }, naf := w.naf + 1 },
+    ({ w with af := upd w.af w.naf { loop := .loop l, cbs := some w.ncbl }, naf := w.naf + 1,
+              cbl := upd w.cbl w.ncbl [], ncbl := w.ncbl + 1 },
      .ok (.afut w.naf))
+  | .mut k i m => do modW (fun w => { w with cbMut := (k, (i, m)) :: w.cbMut }); pure .none
   | .newUninit => fun w => ({ w with naf := w.naf + 1 }, .ok (.afut w.naf))
   | .newCF => fun w => ({ w with ncf := w.ncf + 1 }, .ok (.cfut w.ncf))
   | .setRunning l => do
@@ -263,7 +275,7 @@ def encFinalH (w : CW) (log : List Json) : Json :=
       toJson x.logTb,
       (match x.cbs with
        | none => .null
-       | some l => Json.arr (l.map fun (f, _) => e f).toArray),
+       | some r => Json.arr ((w.cbl r).map fun (f, _) => e f).toArray),
       e x.awaitedBy, e x.loop]
   let cfs := (List.range w.ncf).map fun j =>
     let c := w.cf j

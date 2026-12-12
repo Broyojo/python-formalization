@@ -143,26 +143,26 @@ def CopySpec : Prop :=
       else bindR (P.meth dest .setResult [q.2.2.1] w8) fun _ w9 => (w9, .ok .none)
       else raisedNew w7 .assertion []
       else raisedNew w4 .assertion []) ∧
-  (∀ (n : Nat) (w : CW) (i j l : Nat) (cbs : List (V × V)),
-    (w.af i).loop = .loop l → (w.af i).cbs = some cbs → (w.lp l).closed = false →
+  (∀ (n : Nat) (w : CW) (i j l r : Nat) (cbs : List (V × V)),
+    (w.af i).loop = .loop l → (w.af i).cbs = some r → w.cbl r = cbs → (w.lp l).closed = false →
     ((w.af i).st = .cancelled →
       copyFutureState (ops0 (n + 3)) (.cfut j) (.afut i) w = (w, .ok .none)) ∧
     ((w.af i).st = .finished →
       copyFutureState (ops0 (n + 3)) (.cfut j) (.afut i) w = raisedNew w .assertion []) ∧
     ((w.af i).st = .pending → (w.cf j).st = .finished → (w.cf j).exc = .none →
       copyFutureState (ops0 (n + 3)) (.cfut j) (.afut i) w =
-        ((w.setAF i { w.af i with result := (w.cf j).result, st := .finished, cbs := some [] }
+        (((w.setAF i { w.af i with result := (w.cf j).result, st := .finished }).setCbl r []
           ).addReady l (cbs.map (hdOf i)), .ok .none)) ∧
     ((w.af i).st = .pending → ((w.cf j).st = .cancelled ∨ (w.cf j).st = .notified) →
       copyFutureState (ops0 (n + 3)) (.cfut j) (.afut i) w =
-        ((w.setAF i
-            { w.af i with logTb := false, st := .cancelled, cancelMsg := .none, cbs := some [] }
+        (((w.setAF i
+            { w.af i with logTb := false, st := .cancelled, cancelMsg := .none }).setCbl r []
           ).addReady l (cbs.map (hdOf i)), .ok .none)) ∧
     ((w.af i).st = .pending → ((w.cf j).st = .pending ∨ (w.cf j).st = .running) →
       copyFutureState (ops0 (n + 3)) (.cfut j) (.afut i) w = raisedNew w .assertion []))
 
 theorem copySpec_proven : CopySpec := by
-  refine ⟨fun P w source dest => ?_, fun n w i j l cbs hl hc ho => ⟨fun h => ?_, fun h => ?_,
+  refine ⟨fun P w source dest => ?_, fun n w i j l r cbs hl hc hr ho => ⟨fun h => ?_, fun h => ?_,
     fun hp hf he => ?_, fun hp hcan => ?_, fun hp hpe => ?_⟩⟩
   · simp only [copyFutureState, run_bind, run_ite, bindR_ok, bindR_ite, M.pure_run, raiseNew0_run,
       bindR_raisedNew, assertT]
@@ -173,7 +173,8 @@ theorem copySpec_proven : CopySpec := by
       ↓reduceIte, afDone, ne_eq, not_true_eq_false, decide_true, Bool.not_false, assertT,
       cfSnapshot, getCF, hf, ops0_unpack4, unpack0, Bool.not_true, he, afSetResult, modAF_run,
       setAF_af_same, setAF_setAF]
-    rw [afSchedule_open n _ i l cbs (by simpa using hl) (by simpa using hc) (by simpa [CW.setAF] using ho)]
+    rw [afSchedule_open n _ i l r cbs (by simpa using hl) (by simpa using hc) (by simpa using hr)
+      (by simpa [CW.setAF] using ho)]
     try simp [setAF_setAF]
   · rcases hcan with hcan | hcan <;>
     · simp only [copyFutureState, M.bind_run, ops0_meth, meth0, afCancelled, getAF_run, hp,
@@ -181,9 +182,9 @@ theorem copySpec_proven : CopySpec := by
         ↓reduceIte, afDone, ne_eq, not_true_eq_false, decide_true, Bool.not_false, assertT,
         cfSnapshot, getCF, hcan, ops0_unpack4, unpack0, Bool.not_true, afCancel, modAF_run,
         setAF_af_same, setAF_setAF, or_true, true_or]
-      rw [afSchedule_open n _ i l cbs (by simpa using hl) (by simpa using hc)
+      rw [afSchedule_open n _ i l r cbs (by simpa using hl) (by simpa using hc) (by simpa using hr)
         (by simpa [CW.setAF] using ho)]
-      simp [setAF_setAF]
+      try simp [setAF_setAF]
   · rcases hpe with hpe | hpe <;>
       simp [copyFutureState, meth0, afCancelled, afDone, truth0, hp, assertT, cfSnapshot, getCF,
         hpe, unpack0, bind, pure, raisedNew]

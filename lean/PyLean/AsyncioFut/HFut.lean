@@ -47,6 +47,24 @@ def raisedNew {α : Type} (w : CW) (c : ECls) (args : List V) : CW × Except V �
   simp only [CW.setAF, CW.mk.injEq, and_true, true_and]
   funext j; by_cases h : j = i <;> simp [upd, h]
 
+/-- The world with list object `r` holding `l` (an in-place change of that list). -/
+def CW.setCbl (w : CW) (r : Nat) (l : List (V × V)) : CW := { w with cbl := upd w.cbl r l }
+
+@[simp] theorem getCbl_run (r : Nat) (w : CW) : getCbl r w = (w, .ok (w.cbl r)) := rfl
+@[simp] theorem modCbl_run (r : Nat) (g : List (V × V) → List (V × V)) (w : CW) :
+    modCbl r g w = (w.setCbl r (g (w.cbl r)), .ok ()) := rfl
+@[simp] theorem setCbl_af (w : CW) (r : Nat) (l : List (V × V)) : (w.setCbl r l).af = w.af := rfl
+@[simp] theorem setCbl_lp (w : CW) (r : Nat) (l : List (V × V)) : (w.setCbl r l).lp = w.lp := rfl
+@[simp] theorem setCbl_cbl_same (w : CW) (r : Nat) (l : List (V × V)) : (w.setCbl r l).cbl r = l := by
+  simp [CW.setCbl]
+@[simp] theorem setAF_cbl (w : CW) (i : Nat) (x : AF) : (w.setAF i x).cbl = w.cbl := rfl
+theorem setCbl_self (w : CW) (r : Nat) : w.setCbl r (w.cbl r) = w := by
+  cases w; simp only [CW.setCbl, CW.mk.injEq, and_true, true_and]
+  funext j; by_cases h : j = r <;> simp [upd, h]
+theorem setCbl_eq_self (w : CW) (r : Nat) (l : List (V × V)) (h : w.cbl r = l) :
+    w.setCbl r l = w := by
+  subst h; exact setCbl_self w r
+
 /-! ## `Future.cancelled`, `Future.done` -/
 
 /-- **`Future.cancelled`** (`futures.py:185-187`, `return self._state == _CANCELLED`) and

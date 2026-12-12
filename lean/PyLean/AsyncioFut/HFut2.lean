@@ -55,8 +55,8 @@ theorem schedEach_closed (n i l : Nat) (c : V × V) (rest : List (V × V)) (w : 
   `self.__schedule_callbacks()` runs on that world; its exception propagates (the state stays
   cancelled), otherwise `True` is returned on the world it left.
 
-For CPython's `Future` (`ops0`), a pending future bound to loop `l` with callbacks `cbs`:
-`__schedule_callbacks` (`:171-183`) empties `_callbacks` and, on an open loop, appends
+For CPython's `Future` (`ops0`), a pending future bound to loop `l` whose `_callbacks` is list
+object `r` holding `cbs`: `__schedule_callbacks` (`:171-183`) empties that list in place and, on an open loop, appends
 `(cb, fut, ctx)` for each registered `(cb, ctx)`, in registration order, and `cancel()` returns
 `True`; with no callbacks nothing is scheduled even on a closed loop; on a closed loop with
 callbacks the first `call_soon` raises `RuntimeError('Event loop is closed')`, the future is
@@ -72,21 +72,19 @@ def CancelSpec : Prop :=
             (w.setAF i { w.af i with logTb := false, st := .cancelled, cancelMsg := msg }) with
         | (w1, .ok _) => (w1, .ok (.bool true))
         | (w1, .error e) => (w1, .error e))) ∧
-  (∀ (n : Nat) (w : CW) (i l : Nat) (msg : V) (cbs : List (V × V)),
-    (w.af i).st = .pending → (w.af i).loop = .loop l → (w.af i).cbs = some cbs →
+  (∀ (n : Nat) (w : CW) (i l r : Nat) (msg : V) (cbs : List (V × V)),
+    (w.af i).st = .pending → (w.af i).loop = .loop l → (w.af i).cbs = some r → w.cbl r = cbs →
     (cbs = [] → afCancel (ops0 (n + 2)) i msg w =
       (w.setAF i { w.af i with logTb := false, st := .cancelled, cancelMsg := msg },
        .ok (.bool true))) ∧
     ((w.lp l).closed = false →
       afCancel (ops0 (n + 2)) i msg w =
-        ((w.setAF i
-            { w.af i with logTb := false, st := .cancelled, cancelMsg := msg, cbs := some [] }
-          ).addReady l (cbs.map (hdOf i)), .ok (.bool true))) ∧
+        (((w.setAF i { w.af i with logTb := false, st := .cancelled, cancelMsg := msg }
+          ).setCbl r []).addReady l (cbs.map (hdOf i)), .ok (.bool true))) ∧
     ((w.lp l).closed = true → cbs ≠ [] →
       afCancel (ops0 (n + 2)) i msg w =
-        raisedNew (w.setAF i
-            { w.af i with logTb := false, st := .cancelled, cancelMsg := msg, cbs := some [] })
-          .runtime [.str "Event loop is closed"])) ∧
+        raisedNew ((w.setAF i { w.af i with logTb := false, st := .cancelled, cancelMsg := msg }
+          ).setCbl r []) .runtime [.str "Event loop is closed"])) ∧
   (∀ (n : Nat) (w : CW) (i : Nat) (msg : V),
     (w.af i).st = .pending → (w.af i).cbs = none →
     afCancel (ops0 (n + 2)) i msg w =
@@ -94,7 +92,7 @@ def CancelSpec : Prop :=
         .attribute [.str (attrMsg (w.af i).name "_callbacks")])
 
 theorem cancelSpec_proven : CancelSpec := by
-  refine ⟨fun P w i msg => ⟨fun h => ?_, fun h => ?_⟩, fun n w i l msg cbs hp hl hc => ?_,
+  refine ⟨fun P w i msg => ⟨fun h => ?_, fun h => ?_⟩, fun n w i l r msg cbs hp hl hc hr => ?_,
     fun n w i msg hp hc => ?_⟩
   · simp [afCancel, h, bind, pure]
   · simp only [afCancel, M.bind_run, modAF_run, getAF_run, setAF_af_same, h, ne_eq,
@@ -102,28 +100,31 @@ theorem cancelSpec_proven : CancelSpec := by
     rcases P.meth (.afut i) .scheduleCallbacks [] _ with ⟨w1, e | v⟩ <;> rfl
   · refine ⟨fun he => ?_, fun ho => ?_, fun hcl hne => ?_⟩
     · subst he
-      simp [afCancel, hp, bind, pure, meth0, afSchedule, hc, setAF_setAF]
+      simp [afCancel, hp, bind, pure, meth0, afSchedule, hc, hr, setAF_setAF]
     · simp only [afCancel, M.bind_run, modAF_run, getAF_run, setAF_af_same, hp, ne_eq,
-        not_true_eq_false, ↓reduceIte, setAF_setAF, ops0_meth, meth0, afSchedule, hc]
+        not_true_eq_false, ↓reduceIte, setAF_setAF, ops0_meth, meth0, afSchedule, hc, getCbl_run,
+        setAF_cbl, hr]
       cases cbs with
       | nil =>
         simp only [List.isEmpty_nil, ↓reduceIte, M.pure_run, List.map_nil, CW.addReady,
           List.append_nil, upd_self]
+        rw [setCbl_eq_self _ r [] (by simp [hr])]
         try rfl
       | cons c rest =>
-        simp only [List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte, M.bind_run, modAF_run,
-          setAF_af_same, setAF_setAF]
-        rw [schedEach_open n i l _ _ (by simp [hl]) (by simpa [CW.setAF] using ho)]
-        try rfl
+        simp only [List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte, M.bind_run, modCbl_run,
+          setAF_cbl, hr]
+        rw [schedEach_open n i l _ _ (by simp [hl]) (by simpa [CW.setAF, CW.setCbl] using ho)]
+        rfl
     · simp only [afCancel, M.bind_run, modAF_run, getAF_run, setAF_af_same, hp, ne_eq,
-        not_true_eq_false, ↓reduceIte, setAF_setAF, ops0_meth, meth0, afSchedule, hc]
+        not_true_eq_false, ↓reduceIte, setAF_setAF, ops0_meth, meth0, afSchedule, hc, getCbl_run,
+        setAF_cbl, hr]
       cases cbs with
       | nil => exact absurd rfl hne
       | cons c rest =>
-        simp only [List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte, M.bind_run, modAF_run,
-          setAF_af_same, setAF_setAF]
-        rw [schedEach_closed n i l c rest _ (by simp [hl]) (by simpa [CW.setAF] using hcl)]
-        try rfl
+        simp only [List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte, M.bind_run, modCbl_run,
+          setAF_cbl, hr]
+        rw [schedEach_closed n i l c rest _ (by simp [hl]) (by simpa [CW.setAF, CW.setCbl] using hcl)]
+        rfl
   · simp [afCancel, hp, bind, pure, meth0, afSchedule, hc, attrErr, typeName, raisedNew,
       setAF_setAF]
 

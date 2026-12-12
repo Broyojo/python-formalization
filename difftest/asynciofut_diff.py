@@ -738,6 +738,24 @@ class HCB:
     def __repr__(self):
         return f"CB({self.k})"
 
+    def __getattr__(self, name):
+        # format_helpers._format_callback asks hasattr(cb, '__qualname__'); an instance has
+        # none, so this runs: the hook set by a "mut" op acts on a future's _callbacks
+        # (in place, or on the attribute), then the lookup fails (HModel.lean CbMut)
+        if name == "__qualname__":
+            m = H["muts"].get(self.k)
+            if m is not None:
+                f = H["afs"][m[0]]
+                if m[1] == "clear":
+                    f._callbacks.clear()
+                elif m[1] == "pop":
+                    f._callbacks.pop()
+                elif m[1] == "del":
+                    del f._callbacks
+                else:
+                    f._callbacks = []
+        raise AttributeError(f"'{type(self).__name__}' object has no attribute '{name}'")
+
 
 HCB.__name__ = HCB.__qualname__ = "CB"
 
@@ -879,6 +897,9 @@ def hrun(op):
     if k == "raiser":
         H["raisers"][op[1]] = HCLS[op[2]]
         return None
+    if k == "mut":
+        H["muts"][op[1]] = (op[2], op[3])
+        return None
     if k in ("af", "cf"):
         obj = H["afs" if k == "af" else "cfs"][op[1]]
         return getattr(obj, op[2])(*[harg(x) for x in op[3]])
@@ -926,7 +947,7 @@ def hrun(op):
 
 def run_python_h(case):
     H.clear()
-    H.update(afs=[], cfs=[], loops=[], calls=[], raisers={}, logged=0,
+    H.update(afs=[], cfs=[], loops=[], calls=[], raisers={}, muts={}, logged=0,
              cbs=[HCB(k) for k in range(4)])
     events._set_running_loop(None)
     log = []
@@ -1179,12 +1200,21 @@ def gen_case_h(rng):
     if rng.random() < 0.3:
         # several callbacks on one future, so that repr shows 2, 3 or more of them
         i = rng.randrange(ninit)
-        for _ in range(rng.randint(2, 6)):
-            ops.append(["af", i, "add_done_callback", [{"cb": rng.randrange(4)}]])
+        ks = [rng.randrange(4) for _ in range(rng.randint(2, 6))]
+        for k in ks:
+            ops.append(["af", i, "add_done_callback", [{"cb": k}]])
+        if rng.random() < 0.5:
+            # _format_callbacks holds the list object: the first callback's __qualname__
+            # lookup empties or shortens it in place, or deletes/rebinds the attribute
+            ops.append(["mut", ks[0] if rng.random() < 0.8 else rng.randrange(4),
+                        i if rng.random() < 0.8 else rng.randrange(naf),
+                        rng.choice(["clear", "pop", "del", "rebind"])])
         if rng.random() < 0.5:
             ops.append(["setSrcTb", i, [[rng.choice(["a.py", "b.py"]), rng.randint(1, 99)]
                                         for _ in range(rng.randint(1, 3))]])
         ops.append(["repr", i])
+    if rng.random() < 0.05:
+        ops.append(["mut", rng.randrange(4), rng.randrange(naf), rng.choice(["clear", "pop", "del", "rebind"])])
     for _ in range(rng.randint(3, 12)):
         ops.append(one())
         if rng.random() < 0.3:
