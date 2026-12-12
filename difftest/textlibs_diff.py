@@ -6719,6 +6719,143 @@ def plr_run(c):
     return {"ok": plr_enc(v)}
 
 
+# ---- plistlib on file objects (PlistBinFile.lean, PlistFileIO.lean, PlistFileDiff.lean) ----
+
+class PlbFile:
+    """write() records each call and raises ValueError('boom') at write call `wfail`; tell()
+    returns `base` plus the length written so far and raises OSError(29) at tell call `tfail`."""
+
+    def __init__(self, base, wfail, tfail):
+        self.base, self.wfail, self.tfail, self.out, self.n, self.nt = base, wfail, tfail, [], 0, 0
+
+    def write(self, x):
+        if len(self.out) == self.wfail:
+            raise ValueError("boom")
+        self.out.append({"b": list(x)} if isinstance(x, (bytes, bytearray)) else {"s": list(map(ord, x))})
+        self.n += len(x)
+
+    def tell(self):
+        if self.nt == self.tfail:
+            raise OSError(29, "Illegal seek")
+        self.nt += 1
+        return self.base + self.n
+
+
+class PllFile:
+    """read(n)/seek(pos) over a buffer, logged; call number `rfail` (a read) raises OSError(5),
+    call number `sfail` (a seek) OSError(29)."""
+
+    def __init__(self, data, pos, rfail, sfail):
+        self.data, self.pos, self.rfail, self.sfail, self.log = data, pos, rfail, sfail, []
+
+    def read(self, n):
+        if len(self.log) == self.rfail:
+            raise OSError(5, "Input/output error")
+        b = self.data[self.pos:self.pos + n]
+        self.pos += len(b)
+        self.log.append(["read", n])
+        return b
+
+    def seek(self, p):
+        if len(self.log) == self.sfail:
+            raise OSError(29, "Illegal seek")
+        self.pos = p
+        self.log.append(["seek", p])
+
+
+def _pll_parse_xml(self, fp):
+    fp.log.append(["pxml", fp.pos])
+    return [fp.log, bool(self._aware_datetime)]
+
+
+def _pll_parse_bin(self, fp):
+    fp.log.append(["pbin", fp.pos])
+    return [fp.log, bool(self._aware_datime)]
+
+
+def pl_fres(f, k, v):
+    if k == "exc":
+        return {"ok": [None, {"exc": type(v).__name__, "msg": str(v)}]}
+    return {"ok": [f.out, None]}
+
+
+def pl_io_case(r):
+    k = r.random()
+    if k < 0.3:
+        c = pl_dumps_case(r)
+        c["fn"] = "plist.dump"
+        c["fmt"] = r.choice(["binary"] * 6 + ["xml"] * 3 + ["none", "'xml'", "3", "[]"])
+    elif k < 0.6:
+        c = pl_dumps_case(r)
+        c["fn"] = "plist.bw"
+        del c["fmt"]
+        c["aw"] = None if r.random() < 0.3 else c["aware"]
+        if c["aw"] is None:
+            c["aware"] = False
+    elif k < 0.75:
+        c = pl_loads_case(r)
+        if "s" in c:
+            c["b"] = list(txt(c.pop("s")).encode("utf-8", "surrogatepass"))
+        c["fn"] = "plist.bp"
+        c["aw"] = None if r.random() < 0.3 else c["aware"]
+        return c
+    else:
+        data = r.choice([pl_file(r), pl_file(r), b"<?xml version", b"<plist>", b"\xef\xbb\xbf<plist",
+                         b"bplist00", b"", bytes(r.randrange(256) for _ in range(r.randint(0, 40)))])
+        if r.random() < 0.3:
+            data = bytes(r.randrange(256) for _ in range(r.randint(0, 12))) + data
+        pos = 0 if r.random() < 0.6 else r.randint(0, len(data) + 3)
+        fmt = r.choice(["none"] * 6 + ["xml", "binary", "'xml'", "3", "[]"])
+        return {"mod": "textlibs", "fn": "plist.load", "b": list(data), "pos": pos, "fmt": fmt,
+                "aware": r.random() < 0.5, "rfail": -1 if r.random() < 0.7 else r.randint(0, 2),
+                "sfail": -1 if r.random() < 0.7 else r.randint(0, 2),
+                "r": 400 if r.random() < 0.8 else r.randint(1, 5)}
+    c["base"] = 0 if r.random() < 0.6 else r.choice([1, 7, 255, 256, 65536, 2**32, 2**64 - 40, 2**64])
+    c["wfail"] = -1 if r.random() < 0.7 else r.randint(0, 12)
+    c["tfail"] = -1 if r.random() < 0.8 else r.randint(0, 12)
+    if r.random() < 0.15:
+        c["r"] = r.randint(1, 14)
+    return c
+
+
+def pl_io_run(c):
+    fn = c["fn"]
+    if fn == "plist.load":
+        f = PllFile(bytes(c["b"]), c["pos"], c["rfail"], c["sfail"])
+        old = plistlib._PlistParser.parse, plistlib._BinaryPlistParser.parse
+        plistlib._PlistParser.parse, plistlib._BinaryPlistParser.parse = _pll_parse_xml, _pll_parse_bin
+        try:
+            k, v = pl_with_frames(c["r"], lambda: plistlib.load(f, fmt=PL_FMT[c["fmt"]],
+                                                                 aware_datetime=c["aware"]))
+        finally:
+            plistlib._PlistParser.parse, plistlib._BinaryPlistParser.parse = old
+        if k == "exc":
+            return {"ok": [None, {"exc": type(v).__name__, "msg": str(v)}]}
+        return {"ok": v}
+    if fn == "plist.bp":
+        # made outside pl_with_frames, as the writer cases do
+        p = plistlib._BinaryPlistParser(dict) if c["aw"] is None else \
+            plistlib._BinaryPlistParser(dict, c["aw"])
+        k, v = pl_with_frames(c["r"], lambda: p.parse(io.BytesIO(bytes(c["b"]))))
+        if k == "exc":
+            return {"exc": type(v).__name__, "msg": str(v)}
+        return {"ok": pl_enc(v)}
+    if fn in ("plist.dump", "plist.xw"):
+        assert _pl_time.timezone == 0 and _pl_time.daylight == 0, "plist.dump needs TZ=UTC"
+    objs = pl_build(c["h"])
+    root = objs[c["root"]]
+    f = PlbFile(c["base"], c["wfail"], c["tfail"])
+    if fn == "plist.dump":
+        k, v = pl_with_frames(c["r"], lambda: plistlib.dump(
+            root, f, fmt=PL_FMT[c["fmt"]], sort_keys=c["sort"], skipkeys=c["skip"],
+            aware_datetime=c["aware"]))
+        return pl_fres(f, k, v)
+    w = plistlib._BinaryPlistWriter(f, c["sort"], c["skip"]) if c["aw"] is None else \
+        plistlib._BinaryPlistWriter(f, c["sort"], c["skip"], c["aw"])
+    k, v = pl_with_frames(c["r"], lambda: w.write(root))
+    return pl_fres(f, k, v)
+
+
 PLX_KINDS = os.environ.get("PLIST_KINDS", "")
 
 
@@ -6734,6 +6871,8 @@ class PlistArea:
             return pl_detect_case(r)
         if PLX_KINDS == "xr" or (not PLX_KINDS and r.random() < 0.2):
             return plr_case(r)
+        if PLX_KINDS == "io" or (not PLX_KINDS and r.random() < 0.25):
+            return pl_io_case(r)
         if PLX_KINDS == "xw" or (not PLX_KINDS and r.random() < 0.2):
             return plx_dw_case(r) if r.random() < 0.4 else plx_xw_case(r)
         k = r.random()
@@ -6750,6 +6889,8 @@ class PlistArea:
         fn = c["fn"]
         if fn == "plist.xr":
             return plr_run(c)
+        if fn in ("plist.dump", "plist.bw", "plist.bp", "plist.load"):
+            return pl_io_run(c)
         res = plx_leaf_run(c)
         if res is not None:
             return res

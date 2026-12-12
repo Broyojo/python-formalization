@@ -4440,6 +4440,10 @@ textlibs-plist-xr-end-string	proven	Lib/plistlib.py	_PlistParser.end_string
 textlibs-plist-xr-end-data	proven	Lib/plistlib.py	_PlistParser.end_data
 textlibs-plist-xr-end-date	proven	Lib/plistlib.py	_PlistParser.end_date
 textlibs-plist-xr-empty-key	refuted	Lib/plistlib.py	_PlistParser.end_dict,_PlistParser.end_key,_PlistParser.add_object
+textlibs-plist-read-object	proven	Lib/plistlib.py	_BinaryPlistParser._read_object
+textlibs-plist-write-object	proven	Lib/plistlib.py	_BinaryPlistWriter._write_object
+textlibs-plist-bp-init	proven	Lib/plistlib.py	_BinaryPlistParser.__init__
+textlibs-plist-bw-init	proven	Lib/plistlib.py	_BinaryPlistWriter.__init__
 coll-count-elements-twins	refuted	Lib/collections/__init__.py	_count_elements
 coll-count-elements-twins-hashable	refuted	Lib/collections/__init__.py	_count_elements
 coll-count-elements-twins-narrow	proven	Lib/collections/__init__.py	_count_elements
