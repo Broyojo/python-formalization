@@ -18,11 +18,11 @@ inductive FC where
   | c (re im : Flt)
   deriving DecidableEq, Repr
 
-/-- `float_pow` (Objects/floatobject.c:687-806) for a finite, positive, non-integer exponent `y` (the
+/-- `float_pow` (Objects/floatobject.c:687-803) for a finite, positive, non-integer exponent `y` (the
 only exponents the two estimates use), over every base `x`, in source order: `nan ** y` is the NaN
-(:705-707); `(+-inf) ** y` is `fabs(iv)` since `y` is positive and not an odd integer (:725-735);
-`0.0 ** y` is `0.0` (:736-749); a negative base with `y != floor(y)` goes to `complex_pow`
-(:751-759, Objects/complexobject.c:740-771): `y` is not a small integer, so `_Py_c_pow`
+(:705-707); `(+-inf) ** y` is `fabs(iv)` since `y` is positive and not an odd integer (:726-737);
+`0.0 ** y` is `0.0` (:738-749); a negative base with `y != floor(y)` goes to `complex_pow`
+(:751-759, Objects/complexobject.c:740-773): `y` is not a small integer, so `_Py_c_pow`
 (:310-337) computes `len = pow(hypot(x, 0.0), y)`, `at = atan2(0.0, x)`, `phase = at * y`, and
 `len * cos(phase)`, `len * sin(phase)`; `_Py_ADJUST_ERANGE2` turns an infinite part into
 `OverflowError('complex exponentiation')`. `hypot(x, +-0) = fabs(x)` and `atan2(+0, x) = pi` for

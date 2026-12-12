@@ -377,7 +377,7 @@ def hypot (x y : Flt) : Flt :=
   let mx := if Flt.lt mx0 b then b else mx0
   vectorNorm [a, b] mx (a.isNan || b.isNan)
 
-/-! ## Built-in `sum` over floats, Python/bltinmodule.c:2832-2855 and :2973-3017 -/
+/-! ## Built-in `sum` over floats, Python/bltinmodule.c:2831-2860 and :2974-3018 -/
 
 structure CS where
   hi : Flt

@@ -145,7 +145,7 @@ def vabs (v : Val) : Py Val :=
 /-- `x ** n` for a float `x` and an int `n >= 1` (the kernels' 2, 3, 5, 7): `float_pow`,
 Objects/floatobject.c:687-803, with `iw = n` an integer, so the `iw` NaN/infinity branches and the
 complex branch cannot be taken: NaN base (:705-707); infinite base, `iv` if `n` is odd else
-`fabs(iv)` (:725-735); zero base, `iv` if odd else `0.0` (:736-749); a negative base is replaced by
+`fabs(iv)` (:726-737); zero base, `iv` if odd else `0.0` (:738-749); a negative base is replaced by
 `-iv`, the result negated for odd `n` (:751-767); `1.0` gives `+-1.0` (:769-781); otherwise libm
 `pow`, an infinite result being `ERANGE`, `OverflowError` (:786-803; libm is assumed to set `errno`
 only then). -/
@@ -258,7 +258,7 @@ def parabolicKernelV (L : Libm) : KernelV :=
       sumprod [fN (fq (-1) 4), fN (fq 3 4), fN Flt.half] [t3.toN, t.toN, fN Flt.one]
     support := some Flt.one }
 
-/-- `quartic_kernel`, statistics.py:895-901: `15/16 * (1.0 - t * t) ** 2`,
+/-- `quartic_kernel`, statistics.py:895-902: `15/16 * (1.0 - t * t) ** 2`,
 `sumprod((3/16, -5/8, 15/16, 1/2), (t**5, t**3, t, 1.0))`. -/
 def quarticKernelV (L : Libm) : KernelV :=
   { pdf := fun t => do
@@ -271,7 +271,7 @@ def quarticKernelV (L : Libm) : KernelV :=
       sumprod [fN (fq 3 16), fN (fq (-5) 8), fN (fq 15 16), fN Flt.half] [t5.toN, t3.toN, t.toN, fN Flt.one]
     support := some Flt.one }
 
-/-- `triweight_kernel`, statistics.py:912-918: `35/32 * (1.0 - t * t) ** 3`,
+/-- `triweight_kernel`, statistics.py:912-919: `35/32 * (1.0 - t * t) ** 3`,
 `sumprod((-5/32, 21/32, -35/32, 35/32, 1/2), (t**7, t**5, t**3, t, 1.0))`. -/
 def triweightKernelV (L : Libm) : KernelV :=
   { pdf := fun t => do
@@ -286,7 +286,7 @@ def triweightKernelV (L : Libm) : KernelV :=
         [t7.toN, t5.toN, t3.toN, t.toN, fN Flt.one]
     support := some Flt.one }
 
-/-- `cosine_kernel`, statistics.py:920-928: `c1 * cos(c2 * t)`, `1/2 * sin(c2 * t) + 1/2`. -/
+/-- `cosine_kernel`, statistics.py:921-929: `c1 * cos(c2 * t)`, `1/2 * sin(c2 * t) + 1/2`. -/
 def cosineKernelV (L : Libm) : KernelV :=
   let c1 := Flt.div piF (Flt.ofInt 4)
   let c2 := Flt.div piF Flt.two
@@ -321,7 +321,7 @@ def kernelTableV (L : Libm) : String → Option KernelV :=
 `sum(K(...) for x_i in xs)` and `sum((...), i)`: the generator is resumed by `sum`, so each item is
 computed right before it is added and the first exception, from an item or from an addition, ends
 it. The start is `0` or the bisect index `i`, an exact small int, so the int loop runs first. `Val`
-has no complex numbers, so the complex loop (:3019-3076) is not reached. A `.int` item stands for an
+has no complex numbers, so the complex loop (:3020-3077) is not reached. A `.int` item stands for an
 exact `int` (the kernels return floats). -/
 
 section
