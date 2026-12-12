@@ -11298,10 +11298,19 @@ def calstat_gen_stat(rng):
         elif op == "quantiles":
             c["x"] = rng.choice([calstat_spec(rng.randint(-1, 12)), calstat_spec(2.0), "s:x", "b:1"])
         elif op == "samples":
-            c["x"] = rng.choice([calstat_spec(rng.randint(-1, 4)), calstat_spec(2.0)])
+            c["x"] = rng.choice([calstat_spec(rng.randint(-1, 4)), calstat_spec(2.0), "i:" + str(2 ** 63),
+                                 "i:" + str(-2 ** 63), "i:" + str(-2 ** 63 - 1), "i:" + str(10 ** 30),
+                                 calstat_spec(calstat_F(3, 1)), calstat_spec(calstat_dec(rng)), "s:2"])
             c["seed"] = rng.randint(0, 10 ** 6)
-            r2 = calstat_random.Random(c["seed"])
-            c["us"] = [calstat_fstr(r2.random()) for _ in range(5)]
+            if rng.random() < 0.3:
+                c["seedv"] = rng.choice(["s:abc", calstat_spec(2.5), "q:1/3", calstat_spec(calstat_dec(rng)),
+                                         "b:1", "i:" + str(c["seed"])])
+            sd = calstat_obj(c["seedv"]) if "seedv" in c else c["seed"]
+            try:
+                r2 = calstat_random.Random(sd)
+                c["us"] = [calstat_fstr(r2.random()) for _ in range(5)]
+            except TypeError:
+                c["us"] = []
         elif op == "init":
             c["mu"] = rng.choice([calstat_const(rng), "s:x", "n:", "i:" + str(10 ** 400), calstat_spec(calstat_dec(rng))])
             c["sigma"] = rng.choice([calstat_const(rng), calstat_const(rng), "s:x", "n:", calstat_spec(calstat_dec(rng)),
@@ -11620,7 +11629,8 @@ def calstat_nd2_call(c):
     if op == "quantiles":
         return [calstat_fstr(v) for v in X.quantiles(calstat_obj(c["x"]))]
     if op == "samples":
-        return [calstat_fstr(v) for v in X.samples(calstat_obj(c["x"]), seed=c["seed"])]
+        sd = calstat_obj(c["seedv"]) if "seedv" in c else c["seed"]
+        return [calstat_fstr(v) for v in X.samples(calstat_obj(c["x"]), seed=sd)]
     if op == "variance":
         return calstat_fstr(X.variance)
     if op == "repr":

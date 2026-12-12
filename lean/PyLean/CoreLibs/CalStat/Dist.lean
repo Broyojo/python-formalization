@@ -80,8 +80,9 @@ def mathLog (L : Libm) (v : Val) : Py Flt :=
         .ok (Flt.add (mLog L x) (Flt.mul (mLog L Flt.two) (Flt.ofInt e)))
   | v => do mathLogF L (← asDouble v)
 
-/-- `x ** y` for floats, Objects/floatobject.c `float_pow`. Negative bases with a fractional
-exponent (complex results) do not arise here. -/
+/-- `x ** y` for floats, Objects/floatobject.c `float_pow`, where both kernels call it: on
+`[0, 1]`-valued arguments, so negative bases with a fractional exponent (complex results) do not
+arise. `DistHollow.lean` has the full-domain `float_pow` for the two invcdf estimates. -/
 def floatPow (L : Libm) (x y : Flt) : Py Flt :=
   if Flt.eq y Flt.pz then .ok Flt.one
   else if x.isNan then .ok x
@@ -212,18 +213,24 @@ def fdiv := fltDiv
 def sumprodF (a b : List Flt) : Py Flt := do
   toFloat (← sumprod (a.map (fun x => (Val.flt x).toN)) (b.map (fun x => (Val.flt x).toN)))
 
-/-- `_newton_raphson`, statistics.py:876-883. The `while` runs on fuel. -/
-def newtonLoop (f fPrime : Flt → Py Flt) (y : Flt) : Nat → Flt → Py Flt
+/-- `_newton_raphson`, statistics.py:876-883: the loop of `f_inv` for a float `tolerance`. The `while`
+runs on fuel. -/
+def newtonLoop (f fPrime : Flt → Py Flt) (tol y : Flt) : Nat → Flt → Py Flt
   | 0, _ => .error .modelFuel
   | fuel + 1, x => do
     let diff := Flt.sub (← f x) y
-    if Flt.lt (Flt.ofRat (dec10 1 12)) (Flt.abs diff) then
+    if Flt.lt tol (Flt.abs diff) then
       let step ← fltDiv diff (← fPrime x)
-      newtonLoop f fPrime y fuel (Flt.sub x step)
+      newtonLoop f fPrime tol y fuel (Flt.sub x step)
     else return x
 
-def newtonRaphson (est f fPrime : Flt → Py Flt) (y : Flt) : Py Flt := do
-  newtonLoop f fPrime y 10000 (← est y)
+/-- `_newton_raphson(f_inv_estimate, f, f_prime, tolerance)(y)`. -/
+def newtonRaphsonT (est f fPrime : Flt → Py Flt) (tol : Flt) (y : Flt) : Py Flt := do
+  newtonLoop f fPrime tol y 10000 (← est y)
+
+/-- The default `tolerance=1e-12`, as the two kernels call it. -/
+def newtonRaphson (est f fPrime : Flt → Py Flt) : Flt → Py Flt :=
+  newtonRaphsonT est f fPrime (Flt.ofRat (dec10 1 12))
 
 def fq (n d : Int) : Flt := Flt.ofRat ((n : Rat) / (d : Rat))
 

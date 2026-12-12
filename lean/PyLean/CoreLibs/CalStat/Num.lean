@@ -171,11 +171,9 @@ def Val.cls : Val → Cls
   | .other t => ⟨t, [t], .none⟩
   | .abc _ _ => ⟨"abc", ["abc"], .none⟩
 
-/-- `type(x).__name__` as an operator error message spells it. -/
-def Val.tyName (v : Val) : String :=
-  match v with
-  | .dec _ => "decimal.Decimal"
-  | _ => v.cls.name
+/-- `type(x).__name__` as an operator error message spells it (3.15.2 spells `Decimal` unqualified:
+"unsupported operand type(s) for /: 'float' and 'Decimal'"). -/
+def Val.tyName (v : Val) : String := v.cls.name
 
 structure PyN where
   cls : Cls

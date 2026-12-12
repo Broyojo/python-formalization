@@ -5089,6 +5089,14 @@ calstat-calendar-main-month-output	proven	calendar.py	main
 calstat-calendar-setfirstweekday	proven	calendar.py	setfirstweekday,IllegalWeekdayError.__init__,IllegalWeekdayError.__str__
 calstat-calendar-module-getattr	proven	calendar.py	__getattr__
 calstat-calendar-localized-tables	proven	calendar.py	_localized_month.__init__,_localized_month.__getitem__,_localized_month.__len__,_localized_day.__init__,_localized_day.__getitem__,_localized_day.__len__
+calstat-statistics-coerce-exact	proven	statistics.py	_coerce
+calstat-statistics-float-sqrt-of-frac-exact	proven	statistics.py	_float_sqrt_of_frac
+calstat-statistics-mean-stdev-exact	proven	statistics.py	_mean_stdev
+calstat-statistics-median-grouped-exact	proven	statistics.py	median_grouped
+calstat-statistics-covariance-exact	proven	statistics.py	covariance
+calstat-statistics-rank-exact	proven	statistics.py	_rank
+calstat-statistics-kde-exact	proven	statistics.py	kde
+calstat-statistics-kde-random-exact	proven	statistics.py	kde_random
 calstat-statistics-normaldist-init-exact	proven	statistics.py	NormalDist.__init__
 calstat-statistics-nd-samples-exact	proven	statistics.py	NormalDist.samples
 calstat-statistics-nd-cdf-exact	proven	statistics.py	NormalDist.cdf

@@ -258,32 +258,37 @@ theorem cosineKernelExact_proven : CosineKernelExact := by
 theorem tol_val : Flt.ofRat (dec10 1 12) = .fin (mkRat 4951760157141521 4951760157141521099596496896) := by
   decide +kernel
 
-/-- `_newton_raphson(f_inv_estimate, f, f_prime)`, statistics.py:876-883: `f_inv(y)` starts at
-`f_inv_estimate(y)`; each pass computes `diff = f(x) - y` and, while `abs(diff) > 1e-12` (the binary64
-value shown), steps `x -= diff / f_prime(x)` (`f_prime` called after `f`, `ZeroDivisionError` on a zero
-derivative); any error of the three callables ends it. The loop runs on fuel; running out is not a
-Python outcome. -/
+/-- `_newton_raphson(f_inv_estimate, f, f_prime, tolerance)`, statistics.py:876-883, for every float
+`tolerance`: `f_inv(y)` starts at `f_inv_estimate(y)`; each pass computes `diff = f(x) - y` and, while
+`abs(diff) > tolerance`, steps `x -= diff / f_prime(x)` (`f_prime` called after `f`,
+`ZeroDivisionError` on a zero derivative); any error of the three callables ends it. The default
+`tolerance=1e-12` is the binary64 value shown, and the two kernels use it. The loop runs on fuel;
+running out is not a Python outcome. Scope: a float `tolerance` (the only kind the module passes). -/
 def NewtonExact : Prop :=
-  ∀ (est f fPrime : Flt → Py Flt) (y : Flt),
-    newtonRaphson est f fPrime y = (do newtonLoop f fPrime y 10000 (← est y)) ∧
-    newtonLoop f fPrime y 0 = (fun _ => .error .modelFuel) ∧
-    ∀ (n : Nat) (x : Flt), newtonLoop f fPrime y (n + 1) x =
+  (∀ (est f fPrime : Flt → Py Flt) (y : Flt),
+    newtonRaphson est f fPrime y =
+      newtonRaphsonT est f fPrime (.fin (mkRat 4951760157141521 4951760157141521099596496896)) y) ∧
+  ∀ (est f fPrime : Flt → Py Flt) (tol y : Flt),
+    newtonRaphsonT est f fPrime tol y = (do newtonLoop f fPrime tol y 10000 (← est y)) ∧
+    newtonLoop f fPrime tol y 0 = (fun _ => .error .modelFuel) ∧
+    ∀ (n : Nat) (x : Flt), newtonLoop f fPrime tol y (n + 1) x =
       match f x with
       | .error e => .error e
       | .ok fx =>
-        if Flt.lt (.fin (mkRat 4951760157141521 4951760157141521099596496896)) (Flt.abs (Flt.sub fx y)) then
+        if Flt.lt tol (Flt.abs (Flt.sub fx y)) then
           match fPrime x with
           | .error e => .error e
           | .ok d => match fltDiv (Flt.sub fx y) d with
             | .error e => .error e
-            | .ok st => newtonLoop f fPrime y n (Flt.sub x st)
+            | .ok st => newtonLoop f fPrime tol y n (Flt.sub x st)
         else .ok x
 
 theorem newtonExact_proven : NewtonExact := by
-  intro est f fPrime y
+  refine ⟨fun est f fPrime y => by simp only [newtonRaphson, tol_val], ?_⟩
+  intro est f fPrime tol y
   refine ⟨rfl, rfl, ?_⟩
   intro n x
-  simp only [newtonLoop, tol_val, bind, Except.bind, pure, Except.pure]
+  simp only [newtonLoop, bind, Except.bind, pure, Except.pure]
   cases f x with
   | error e => rfl
   | ok fx =>

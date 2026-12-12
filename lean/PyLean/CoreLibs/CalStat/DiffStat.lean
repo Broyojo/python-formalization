@@ -4,6 +4,7 @@ import PyLean.CoreLibs.CalStat.DistExact
 import PyLean.CoreLibs.CalStat.StatFix
 import PyLean.CoreLibs.CalStat.DiffCal
 import PyLean.CoreLibs.CalStat.StatKde
+import PyLean.CoreLibs.CalStat.DistHollow
 
 /-! Differential-test dispatch for the `statistics` half of the area.
 
@@ -410,10 +411,13 @@ def runStat (fn : String) (j : Json) : Option (Except String Json) :=
     | "quantiles" => return encPy (encL encF) (ndQuantiles (ndInvCdf L X.d) (← getV j "x").v)
     | "samples" =>
       let us ← getFL j "us"
-      return encPy (encL encF) (ndSamples L X.d (← getV j "x").v (fun i => us.getD i Flt.nan))
+      let seed : Val := match ← getOptV j "seedv" with
+        | some v => v.v
+        | none => .int 0
+      return encPy (encL encF) (ndSamplesFull L X.d (← getV j "x").v seed (fun i => us.getD i Flt.nan))
     | "overlap" =>
       let o ← match ← getArg j "o" with
-        | .nd Y => pure (some (NDView.base L Y.d))
+        | .nd Y => pure (some ⟨NDView.base L Y.d, false, false⟩)
         | .val _ => pure none
       return encPy encF (ndOverlap L (NDView.base L X.d) o)
     | "variance" => return encF X.d.variance

@@ -474,14 +474,14 @@ theorem kernelsCentred_proven : KernelsCentred := by
 of `f_inv` promises (`Return x such that f(x) ≈ y within the specified tolerance`). The
 two estimates are exact at the centre: `0` at `p = 0.5`. -/
 def NewtonPost : Prop :=
-  (∀ (f fp : Flt → Py Flt) (y x r : Flt) (fuel : Nat), newtonLoop f fp y fuel x = .ok r →
-    ∃ v, f r = .ok v ∧ Flt.lt (Flt.ofRat (dec10 1 12)) (Flt.abs (Flt.sub v y)) = false) ∧
+  (∀ (f fp : Flt → Py Flt) (tol y x r : Flt) (fuel : Nat), newtonLoop f fp tol y fuel x = .ok r →
+    ∃ v, f r = .ok v ∧ Flt.lt tol (Flt.abs (Flt.sub v y)) = false) ∧
   (∀ L : Libm, LibmFacts L → ∃ b c, quarticEstimate L Flt.half = .ok (.zero b) ∧
     triweightEstimate L Flt.half = .ok (.zero c))
 
 theorem newtonPost_proven : NewtonPost := by
   constructor
-  · intro f fp y x r fuel h
+  · intro f fp tol y x r fuel h
     induction fuel generalizing x with
     | zero => cases h
     | succ n ih =>

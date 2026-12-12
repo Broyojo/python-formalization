@@ -289,16 +289,18 @@ theorem ndQuantilesBase_proven : NDQuantilesBase := by
 
 /-- `NormalDist.overlap(other)`, statistics.py:1314-1330, for every pair of instances and any
 `variance` and `cdf` their classes define: a non-instance raises `TypeError`; the pair is ordered by
-`(sigma, mu)`; a zero variance raises; equal variances give `erfc(|dmu| / (2 sigma_X sqrt 2))`;
+the tuple comparison of `(sigma, mu)`, a slot object shared by both instances counting as equal
+(the identity shortcut: a shared NaN sigma falls through to comparing `mu`); a zero variance raises; equal variances give `erfc(|dmu| / (2 sigma_X sqrt 2))`;
 otherwise the two crossing points `x1, x2` of the densities and `1 - (|F_Y(x1) - F_X(x1)| +
 |F_Y(x2) - F_X(x2)|)`, with the `cdf` calls in that order. -/
 def NDOverlapExact : Prop :=
-  ∀ (L : Libm) (A : NDView) (o : Option NDView), ndOverlap L A o =
+  ∀ (L : Libm) (A : NDView) (o : Option NDOvArg), ndOverlap L A o =
     match o with
     | none => .error (.typeError "Expected another NormalDist instance")
-    | some B =>
-      let XY := if Flt.lt B.d.sigma A.d.sigma || (Flt.eq B.d.sigma A.d.sigma && Flt.lt B.d.mu A.d.mu)
-        then (B, A) else (A, B)
+    | some ⟨B, sameS, sameM⟩ =>
+      let XY := if (if sameS || Flt.eq B.d.sigma A.d.sigma then
+          (if sameM || Flt.eq B.d.mu A.d.mu then false else Flt.lt B.d.mu A.d.mu)
+        else Flt.lt B.d.sigma A.d.sigma) then (B, A) else (A, B)
       let X := XY.1
       let Y := XY.2
       match X.variance, Y.variance with
@@ -346,10 +348,12 @@ theorem ndOverlapExact_proven : NDOverlapExact := by
   intro L A o
   cases o with
   | none => rfl
-  | some B =>
+  | some O =>
+    obtain ⟨B, sameS, sameM⟩ := O
     simp only [ndOverlap]
-    generalize (if Flt.lt B.d.sigma A.d.sigma || (Flt.eq B.d.sigma A.d.sigma && Flt.lt B.d.mu A.d.mu)
-        then (B, A) else (A, B)) = XY
+    generalize (if (if sameS || Flt.eq B.d.sigma A.d.sigma then
+          (if sameM || Flt.eq B.d.mu A.d.mu then false else Flt.lt B.d.mu A.d.mu)
+        else Flt.lt B.d.sigma A.d.sigma) = true then (B, A) else (A, B)) = XY
     obtain ⟨X, Y⟩ := XY
     simp only [bind, Except.bind, pure, Except.pure]
     cases X.variance with

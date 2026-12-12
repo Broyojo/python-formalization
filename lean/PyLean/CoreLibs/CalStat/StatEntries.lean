@@ -4,6 +4,7 @@ import PyLean.CoreLibs.CalStat.StatExact
 import PyLean.CoreLibs.CalStat.StatFix
 import PyLean.CoreLibs.CalStat.DistExact
 import PyLean.CoreLibs.CalStat.StatKde
+import PyLean.CoreLibs.CalStat.DistHollow
 
 /-! Registry entries for `Lib/statistics.py`. -/
 
@@ -49,11 +50,11 @@ def statisticsEntries : List Entry := [
     "kde_random for every generator: the same four checks, invcdf from the registered table, Random(seed), __doc__; each call is choice(data) (IndexError when empty; getrandbits(len.bit_length()) until below len) then random(), invcdf, h * that, and the sum."
     "statistics.py:1115-1137; Lib/random.py:245-252, 347-354" ``KdeRandomRow ``kdeRandomRow_proven,
   st "normaldist-init-exact" ["NormalDist.__init__"]
-    "NormalDist(mu, sigma) for every mu and sigma of any type: the sigma < 0.0 check with its TypeError/InvalidOperation/StatisticsError, then float(mu), then float(sigma), in that order."
-    "statistics.py:1241-1244" ``NormalDistInitExact ``normalDistInitExact_proven,
+    "NormalDist(mu, sigma) for every mu and sigma of any type: the sigma < 0.0 check with its TypeError/InvalidOperation/StatisticsError, then float(mu), then float(sigma), in that order; float() pinned on every operand kind: str through PyFloat_FromString (NormalDist('1.5') is mu 1.5), Decimal sNaN raising ValueError('Cannot convert signaling NaN to float'), int/Fraction rounding, TypeError otherwise."
+    "statistics.py:1241-1244; Objects/floatobject.c:179-227, 1566-1585" ``NormalDistInitFull ``normalDistInitFull_proven,
   st "nd-samples-exact" ["NormalDist.samples"]
-    "samples(n) is [C _normal_dist_inv_cdf(rnd(), mu, sigma) for each of max(n, 0) draws] in order, the first error ending it; a non-int n is repeat's TypeError."
-    "statistics.py:1253-1257" ``NDSamplesExact ``ndSamplesExact_proven,
+    "samples(n, seed) for every n and seed: Random(seed)'s TypeError for an unsupported seed type first, then repeat's n conversion (TypeError for a non-integer, OverflowError outside [-2**63, 2**63)), then [C _normal_dist_inv_cdf(rnd(), mu, sigma) for each of max(n, 0) draws] in order, the first error ending it."
+    "statistics.py:1251-1257; Lib/random.py:168-170; Modules/itertoolsmodule.c:3744" ``NDSamplesFull ``ndSamplesFull_proven,
   st "nd-cdf-exact" ["NormalDist.cdf"]
     "cdf(x) for every x: zero sigma raises; otherwise 0.5 * erfc((mu - x) / (sigma * sqrt(2.0))) in binary64 with x converted as float arithmetic does, TypeError for non-numbers."
     "statistics.py:1269-1271" ``NDCdfExact ``ndCdfExact_proven,
@@ -70,7 +71,7 @@ def statisticsEntries : List Entry := [
     "For the base class and n >= 2, quantiles(n) is [inv_cdf(fl(i/n)) for i in range(1, n)]."
     "statistics.py:1296" ``NDQuantilesBase ``ndQuantilesBase_proven,
   st "nd-overlap-exact" ["NormalDist.overlap"]
-    "overlap(other) for every pair, with the variance and cdf of the instances' classes: the TypeError, the (sigma, mu) ordering, the zero-variance error, the equal-variance erfc branch, and 1 - (|F_Y(x1) - F_X(x1)| + |F_Y(x2) - F_X(x2)|) at the two crossing points, in binary64 in source order."
+    "overlap(other) for every pair, with the variance and cdf of the instances' classes: the TypeError, the (sigma, mu) tuple ordering with its identity shortcut (a shared slot object, a shared NaN included, counts as equal), the zero-variance error, the equal-variance erfc branch, and 1 - (|F_Y(x1) - F_X(x1)| + |F_Y(x2) - F_X(x2)|) at the two crossing points, in binary64 in source order."
     "statistics.py:1314-1330" ``NDOverlapExact ``ndOverlapExact_proven,
   st "nd-variance-exact" ["NormalDist.variance"]
     "variance is the correctly rounded square of sigma (+0.0 for a zero, +inf for an infinity, NaN for NaN), never negative even for a negative sigma."
@@ -121,17 +122,17 @@ def statisticsEntries : List Entry := [
     "cosine: the exact closures with pi/4 and pi/2 pinned."
     "statistics.py:922-929" ``CosineKernelExact ``cosineKernelExact_proven,
   st "newton-exact" ["_newton_raphson"]
-    "f_inv(y) starts at the estimate and steps x -= (f(x) - y) / f_prime(x) while abs(f(x) - y) > 1e-12, every error of the callables propagating in call order."
+    "f_inv(y) starts at the estimate and steps x -= (f(x) - y) / f_prime(x) while abs(f(x) - y) > tolerance, for every float tolerance (the default is the binary64 1e-12), every error of the callables propagating in call order."
     "statistics.py:876-883" ``NewtonExact ``newtonExact_proven,
   st "quartic-estimate-exact" ["_quartic_invcdf_estimate"]
-    "The exact piecewise estimate with every literal at its binary64 value and float_pow/sin as callees."
-    "statistics.py:885-893" ``QuarticEstimateExact ``quarticEstimateExact_proven,
+    "The exact piecewise estimate for every float p, every literal at its binary64 value, ** the full float_pow: a negative base (p outside [0, 1]) gives the complex _Py_c_pow value len*cos(pi*y), len*sin(pi*y), carried through - 1.0 and * sign by the mixed-mode complex rules."
+    "statistics.py:885-893; Objects/floatobject.c:687-806; Objects/complexobject.c:40-69, 150-157, 310-337, 740-771" ``QuarticEstimateFull ``quarticEstimateFull_proven,
   st "triweight-estimate-exact" ["_triweight_invcdf_estimate"]
-    "The exact piecewise estimate with every literal at its binary64 value."
-    "statistics.py:904-910" ``TriweightEstimateExact ``triweightEstimateExact_proven,
+    "The exact piecewise estimate for every float p, every literal at its binary64 value, ** the full float_pow (complex for p outside [0, 1])."
+    "statistics.py:904-910; Objects/floatobject.c:687-806; Objects/complexobject.c:40-69, 150-157, 310-337, 740-771" ``TriweightEstimateFull ``triweightEstimateFull_proven,
   st "inv-cdf-twins" ["_normal_dist_inv_cdf"]
-    "Wherever the C _normal_dist_inv_cdf returns a value, the pure-Python body returns the same float (log of (0,1) finite and non-positive, log(nan) nan)."
-    "statistics.py:1798-1873; Modules/_statisticsmodule.c:37-126" ``InvCdfTwins ``invCdfTwins_proven,
+    "Both twins' full outcome for every p, mu, sigma: C raises ValueError('inv_cdf undefined for these parameters') for p <= 0 or p >= 1, a zero denominator or a tail r outside (0, 1), else the value; Python divides (ZeroDivisionError) and calls math.log/math.sqrt (their ValueErrors at p = 0.0, 1.0 and outside (0, 1)); and wherever C returns a value Python returns the same float (log of (0,1) finite and non-positive, log(nan) nan)."
+    "statistics.py:1798-1873; Modules/_statisticsmodule.c:37-126" ``InvCdfTwinsFull ``invCdfTwinsFull_proven,
   st "sum-exact" ["_sum"]
     "For any mix of finite values, _sum returns the exact rational sum and the count, with the coerced type."
     "docstring of _sum" ``SumExact ``sumExact_proven,

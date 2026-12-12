@@ -141,14 +141,25 @@ structure NDView where
 def NDView.base (L : Libm) (X : ND) : NDView :=
   ⟨X, .ok X.variance, fun x => ndCdf L X (.flt x)⟩
 
+/-- The other operand of `overlap`: an instance, and whether its `_sigma` and `_mu` are the very
+objects in `self`'s slots (`float(x)` of an exact float returns `x` itself, so two instances built
+from one NaN share it). -/
+structure NDOvArg where
+  B : NDView
+  sameSigma : Bool
+  sameMu : Bool
+
 /-- `NormalDist.overlap`, statistics.py:1298-1330. `(Y._sigma, Y._mu) < (X._sigma, X._mu)` is the
-tuple comparison: the first pair of items that differ decides; a NaN slot compares unequal to the
-other one (the identity shortcut of a tuple comparison can only matter for NaN slots, and every
-result computed from a NaN `sigma` is NaN either way). -/
-def ndOverlap (L : Libm) (A : NDView) : Option NDView → Py Flt
+tuple comparison (Objects/tupleobject.c `tuple_richcompare`): the first index whose items are not
+equal under `PyObject_RichCompareBool(.., Py_EQ)`, whose identity shortcut makes a shared object
+(a shared NaN included) equal, decides by `<`; if both pairs are equal the tuples are equal and the
+answer is `False`. -/
+def ndOverlap (L : Libm) (A : NDView) : Option NDOvArg → Py Flt
   | none => .error (.typeError "Expected another NormalDist instance")
-  | some B => do
-    let swap := Flt.lt B.d.sigma A.d.sigma || (Flt.eq B.d.sigma A.d.sigma && Flt.lt B.d.mu A.d.mu)
+  | some ⟨B, sameS, sameM⟩ => do
+    let swap := if sameS || Flt.eq B.d.sigma A.d.sigma then
+        (if sameM || Flt.eq B.d.mu A.d.mu then false else Flt.lt B.d.mu A.d.mu)
+      else Flt.lt B.d.sigma A.d.sigma
     let (X, Y) := if swap then (B, A) else (A, B)
     let xv ← X.variance
     let yv ← Y.variance
