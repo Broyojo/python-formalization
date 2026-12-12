@@ -1,6 +1,6 @@
 file	line	endline	name	signature	status	entry	note
 Lib/asyncio/futures.py	75	93	Future.__init__	__init__(self, *, loop=None)	modelled	asynciofut-py-no-lost-callback,asynciofut-py-outcome-final,asynciofut-py-result-after-set,asynciofut-twins-future	
-Lib/asyncio/futures.py	95	96	Future.__repr__	__repr__(self)	todo		awaiting review: entry asynciofut-h-repr
+Lib/asyncio/futures.py	95	96	Future.__repr__	__repr__(self)	modelled	asynciofut-h-repr	
 Lib/asyncio/futures.py	98	112	Future.__del__	__del__(self)	modelled	asynciofut-h-del	
 Lib/asyncio/futures.py	117	118	Future._log_traceback	_log_traceback(self)	excluded		trivial: getter body is `return self.__log_traceback`, one field read with no branch
 Lib/asyncio/futures.py	121	124	Future._log_traceback	_log_traceback(self, val)	modelled	asynciofut-h-log-traceback-setter	
