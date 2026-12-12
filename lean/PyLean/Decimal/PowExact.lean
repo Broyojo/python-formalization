@@ -695,7 +695,12 @@ def yFrac (yc : Nat) (ye : Int) : Nat × Nat :=
 finite and positive, x != 1; y finite and non-zero) and `p >= 1`: a returned Decimal is
 positive, has at most `p` digits, and is exactly x**y: with y = ±M/N in lowest terms,
 `d**N == x**M` (y > 0) or `d**N * x**M == 1` (y < 0), in primitive integer terms.
-OPEN (no proof): needs closed forms of the stripping loops and the nth-root Newton lemma.
+OPEN (no proof). The loops are now in closed form (`PowerExactBody`, PowerExactBody.lean: the
+stripping loops, `y` in lowest terms by gcd, Newton's loop ending at the integer `n`th root), so
+what is missing is the arithmetic of each branch: `10**(X*y)` for `xc == 1`; for `y < 0`, that a
+divisor of `5**e0` is a power of 5 and an `xc` with `xc & -xc == xc` a power of 2 (prime
+factorisation, not in core Lean), with `_decimal_lshift_exact` exact; for `y > 0`,
+`(rt**m)**N == xc**M` from `rt**N == xc`, and the ideal-exponent padding.
 Smoke-tested on 3.15.2 (39,764 random operands, 3,661 exact results, 0 violations). -/
 def PowerExactSound : Prop :=
   ∀ (xc : Nat) (xe : Int) (ys : Bool) (yc : Nat) (ye : Int) (p : Int) (s : Bool) (dc : Nat) (de : Int),

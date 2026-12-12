@@ -1020,6 +1020,7 @@ decimal-context-power-delegate	proven	Lib/_pydecimal.py	Context.power
 decimal-power-modulo-exact	proven	Lib/_pydecimal.py	Decimal._power_modulo
 decimal-pow-exact	proven	Lib/_pydecimal.py	Decimal.__pow__
 decimal-power-exact-body	open	Lib/_pydecimal.py	Decimal._power_exact
+decimal-power-exact-whole	proven	Lib/_pydecimal.py	Decimal._power_exact
 decimal-pow-dispatch	proven	Lib/_pydecimal.py	Decimal.__pow__
 decimal-exp-exact	proven	Lib/_pydecimal.py	Decimal.exp,Context.exp
 decimal-exp-tiny-twins	refuted	Lib/_pydecimal.py	Decimal.exp

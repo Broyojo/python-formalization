@@ -25,6 +25,12 @@ def invalidOutV (c : Ctx) (msg : String) (fl : List Signal) (v : Dec) : Py (Dec 
 
 /-! ## The statement -/
 
+/-- `_convert_other(x)` (:6096-6113) returns the Decimal `o`: `x` is the Decimal `o`, or an int
+`n` within the int/str limit with `o = Decimal(n)` (coefficient `|n|`, exponent 0, negative iff
+`n < 0`; `Decimal.__new__` for an int, :615-624). -/
+def ConvOk (x : Arg) (o : Dec) : Prop :=
+  x = .dec o ∨ ∃ n : Int, x = .int n ∧ numDigits n.natAbs ≤ maxStrDigits ∧ o = .fin (decide (n < 0)) n.natAbs 0
+
 /-- The integral case of `_power_modulo`, in source order (:2054-2102). -/
 def powModSpec (c : Ctx) (fl : List Signal) (as : Bool) (aco : Nat) (ae : Int) (bs : Bool) (bco : Nat)
     (be : Int) (mco : Nat) (me : Int) : Py (Dec × List Signal) :=
@@ -63,10 +69,32 @@ def powModSpec (c : Ctx) (fl : List Signal) (as : Bool) (aco : Nat) (ae : Int) (
   int/str limit, and the result is `A**B % M` at exponent 0, negative exactly when `self` is and
   `B` is odd, without flags.
 
+The prologue (:2022-2027) comes first, for every kind of `other` and `modulo` (`Arg`):
+`other = _convert_other(other)` before `modulo = _convert_other(modulo)`. A tuple or any other
+object as `other` gives `NotImplemented` (`none`) without flags, whatever `modulo` is; an int
+`other` over the int/str limit raises `Decimal(int)`'s `ValueError` (`str(abs(value))`), whatever
+`modulo` is; an `other` that converts (a Decimal as is, an int `n` as `Decimal(n)`, `n < 0`
+negative, coefficient `|n|`, exponent 0) is followed by the same for `modulo`: a tuple or other
+object gives `NotImplemented`, an over-limit int the `ValueError`; when both convert, the result
+is that of the body below on the converted operands, wrapped in `some`.
+
 The message `'sNaN'` and the four others are exact (the model raised a generic
-InvalidOperation before). OPEN: not yet proven (registry entry `decimal-power-modulo-exact`). -/
+InvalidOperation before). -/
 def PowerModuloExact : Prop :=
   ∀ (c : Ctx) (fl : List Signal),
+    (∀ a t m, (powerModulo c a (.tuple t) m).run fl = .ok (none, fl)) ∧
+    (∀ a s m, (powerModulo c a (.other s) m).run fl = .ok (none, fl)) ∧
+    (∀ a n m, maxStrDigits < numDigits n.natAbs →
+      (powerModulo c a (.int n) m).run fl = .error (.valueError limitToStrMsg)) ∧
+    (∀ a b o t, ConvOk b o → (powerModulo c a b (.tuple t)).run fl = .ok (none, fl)) ∧
+    (∀ a b o s, ConvOk b o → (powerModulo c a b (.other s)).run fl = .ok (none, fl)) ∧
+    (∀ a b o n, ConvOk b o → maxStrDigits < numDigits n.natAbs →
+      (powerModulo c a b (.int n)).run fl = .error (.valueError limitToStrMsg)) ∧
+    (∀ a b o m md, ConvOk b o → ConvOk m md →
+      (powerModulo c a b m).run fl =
+        match (powerModuloD c a o md).run fl with
+        | .ok (r, fl') => .ok (some r, fl')
+        | .error e => .error e) ∧
     (∀ a b m : Dec, isnan a = 2 →
       (powerModuloD c a b m).run fl = invalidOutV c "sNaN" fl (quietOf c a)) ∧
     (∀ a b m : Dec, isnan a ≠ 2 → isnan b = 2 →
@@ -280,8 +308,34 @@ theorem isZero_fin' (s : Bool) (co : Nat) (e : Int) : isZero (.fin s co e) = dec
   cases co <;> rfl
 
 
+theorem not_gt_of_le {a b : Nat} (h : a ≤ b) : ¬ b < a := by omega
+
 theorem powerModuloExact_proven : PowerModuloExact := by
   intro c fl
+  refine ⟨fun a t m => ?_, fun a s m => ?_, fun a n m hn => ?_, fun a b o t hb => ?_, fun a b o s hb => ?_,
+    fun a b o n hb hn => ?_, fun a b o m md hb hm => ?_, ?_⟩
+  · dmsimp [powerModulo, convertOther]
+  · dmsimp [powerModulo, convertOther]
+  · dmsimp [powerModulo, convertOther, pyFromInt, strLimit, show numDigits n.natAbs > maxStrDigits from hn]
+  · rcases hb with rfl | ⟨n', rfl, hn', rfl⟩
+    · dmsimp [powerModulo, convertOther]
+    · dmsimp [powerModulo, convertOther, pyFromInt, strLimit, not_gt_of_le hn']
+  · rcases hb with rfl | ⟨n', rfl, hn', rfl⟩
+    · dmsimp [powerModulo, convertOther]
+    · dmsimp [powerModulo, convertOther, pyFromInt, strLimit, not_gt_of_le hn']
+  · have hn2 : numDigits n.natAbs > maxStrDigits := hn
+    rcases hb with rfl | ⟨n', rfl, hn', rfl⟩
+    · dmsimp [powerModulo, convertOther, pyFromInt, strLimit, hn2]
+    · dmsimp [powerModulo, convertOther, pyFromInt, strLimit, not_gt_of_le hn', hn2]
+  · rcases hb with rfl | ⟨n', rfl, hn', rfl⟩ <;> rcases hm with rfl | ⟨k', rfl, hk', rfl⟩
+    · dmsimp [powerModulo, convertOther]
+      generalize powerModuloD c a _ _ fl = R; rcases R with ⟨r, fl'⟩ | e <;> rfl
+    · dmsimp [powerModulo, convertOther, pyFromInt, strLimit, not_gt_of_le hk']
+      generalize powerModuloD c a _ _ fl = R; rcases R with ⟨r, fl'⟩ | e <;> rfl
+    · dmsimp [powerModulo, convertOther, pyFromInt, strLimit, not_gt_of_le hn']
+      generalize powerModuloD c a _ _ fl = R; rcases R with ⟨r, fl'⟩ | e <;> rfl
+    · dmsimp [powerModulo, convertOther, pyFromInt, strLimit, not_gt_of_le hn', not_gt_of_le hk']
+      generalize powerModuloD c a _ _ fl = R; rcases R with ⟨r, fl'⟩ | e <;> rfl
   refine ⟨fun a b m ha => ?_, fun a b m ha hb => ?_, fun a b m ha hb hm => ?_, fun a b m ha hb hm => ?_,
     fun a b m ha hb hm => ?_, fun a b m ha hb hm => ?_, fun a b m ha hb hm hi => ?_, ?_⟩
   · have h0 : isnan a ≠ 0 := by omega
