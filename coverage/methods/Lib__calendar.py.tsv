@@ -41,7 +41,7 @@ Lib/calendar.py	387	391	TextCalendar.formatweekheader	formatweekheader(self, wid
 Lib/calendar.py	393	402	TextCalendar.formatmonthname	formatmonthname(self, theyear, themonth, width, withyear=True)	modelled	calstat-calendar-text-formatmonthname-exact	
 Lib/calendar.py	404	408	TextCalendar.prmonth	prmonth(self, theyear, themonth, w=0, l=0)	modelled	calstat-calendar-text-formatmonth-exact	
 Lib/calendar.py	410	424	TextCalendar.formatmonth	formatmonth(self, theyear, themonth, w=0, l=0)	modelled	calstat-calendar-text-formatmonth-exact	
-Lib/calendar.py	426	462	TextCalendar.formatyear	formatyear(self, theyear, w=2, l=1, c=6, m=3)	todo		awaiting review: entry calstat-calendar-text-formatyear-exact
+Lib/calendar.py	426	462	TextCalendar.formatyear	formatyear(self, theyear, w=2, l=1, c=6, m=3)	modelled	calstat-calendar-text-formatyear-exact	
 Lib/calendar.py	464	466	TextCalendar.pryear	pryear(self, theyear, w=0, l=0, c=6, m=3)	modelled	calstat-calendar-text-formatyear-exact	
 Lib/calendar.py	495	503	HTMLCalendar.formatday	formatday(self, day, weekday)	modelled	calstat-calendar-html-formatday-exact	
 Lib/calendar.py	505	510	HTMLCalendar.formatweek	formatweek(self, theweek)	modelled	calstat-calendar-html-formatweek-exact	
@@ -64,16 +64,16 @@ Lib/calendar.py	669	673	LocaleHTMLCalendar.__init__	__init__(self, firstweekday=
 Lib/calendar.py	675	677	LocaleHTMLCalendar.formatweekday	formatweekday(self, day)	modelled	calstat-calendar-locale-calendar-methods	
 Lib/calendar.py	679	681	LocaleHTMLCalendar.formatmonthname	formatmonthname(self, theyear, themonth, withyear=True)	modelled	calstat-calendar-locale-calendar-methods	
 Lib/calendar.py	685	687	_CLIDemoCalendar.__init__	__init__(self, highlight_day=None, *args, **kwargs)	modelled	calstat-calendar-demo-is-text	
-Lib/calendar.py	689	692	_CLIDemoCalendar._get_theme	_get_theme(self)	todo		awaiting review: entry calstat-calendar-demo-theme-exact
+Lib/calendar.py	689	692	_CLIDemoCalendar._get_theme	_get_theme(self)	modelled	calstat-calendar-demo-theme-exact	
 Lib/calendar.py	694	706	_CLIDemoCalendar.formatday	formatday(self, day, weekday, width, *, highlight_day=None)	modelled	calstat-calendar-demo-formatday-exact	
 Lib/calendar.py	708	715	_CLIDemoCalendar.formatweek	formatweek(self, theweek, width, *, highlight_day=None)	modelled	calstat-calendar-demo-formatweek-exact	
 Lib/calendar.py	717	723	_CLIDemoCalendar.formatweekheader	formatweekheader(self, width)	modelled	calstat-calendar-demo-head-exact	
 Lib/calendar.py	725	742	_CLIDemoCalendar.formatmonthname	formatmonthname(self, theyear, themonth, width, withyear=True)	modelled	calstat-calendar-demo-head-exact	
 Lib/calendar.py	744	766	_CLIDemoCalendar.formatmonth	formatmonth(self, theyear, themonth, w=0, l=0)	modelled	calstat-calendar-demo-formatmonth-exact	
-Lib/calendar.py	768	820	_CLIDemoCalendar.formatyear	formatyear(self, theyear, w=2, l=1, c=6, m=3)	todo		awaiting review: entry calstat-calendar-demo-formatyear-exact
+Lib/calendar.py	768	820	_CLIDemoCalendar.formatyear	formatyear(self, theyear, w=2, l=1, c=6, m=3)	modelled	calstat-calendar-demo-formatyear-exact	
 Lib/calendar.py	824	826	_CLIDemoLocaleCalendar.__init__	__init__(self, highlight_day=None, *args, **kwargs)	modelled	calstat-calendar-demo-is-text	
 Lib/calendar.py	834	837	setfirstweekday	setfirstweekday(firstweekday)	modelled	calstat-calendar-setfirstweekday	
 Lib/calendar.py	854	856	format	format(cols, colwidth=_colwidth, spacing=_spacing)	modelled	calstat-calendar-formatstring-exact	
 Lib/calendar.py	859	862	formatstring	formatstring(cols, colwidth=_colwidth, spacing=_spacing)	modelled	calstat-calendar-formatstring-exact	
 Lib/calendar.py	869	876	timegm	timegm(tuple)	modelled	calstat-calendar-timegm-ordinal,calstat-calendar-timegm-roundtrip	
-Lib/calendar.py	879	993	main	main(args=None)	todo		awaiting review: entry calstat-calendar-main-exact
+Lib/calendar.py	879	993	main	main(args=None)	modelled	calstat-calendar-main-exact	
