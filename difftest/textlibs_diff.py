@@ -6564,6 +6564,161 @@ def plx_xw_run(c):
     return plx_wres(f, k, v)
 
 
+# ---- plist XML reader (PlistXmlRead.lean): _PlistParser over the events expat delivers ----
+
+import collections as _plr_coll  # noqa: E402
+import functools as _plr_ft  # noqa: E402
+from io import BytesIO as _plr_BytesIO  # noqa: E402
+from xml.parsers.expat import ParserCreate as _plr_ParserCreate  # noqa: E402
+
+PLR_DT = {"dict": dict, "odict": _plr_coll.OrderedDict, "list": list, "other": object,
+          "raise": _plr_ft.partial(int, "x")}
+PLR_TEXT = {
+    "integer": ["0", "1", "-1", "12", "0x1F", "0X1f", "0x", "0xg", " 7", "7 ", "1_000", "+5", "-0x10",
+                "x0x1", "0b101", "1.5", "", "9" * 30, "9" * 4301, "١٢", "0x" + "f" * 20],
+    "real": ["0", "1.5", "-0.0", "1e5", "1e400", "-1e400", "nan", "-inf", "Infinity", "", "x", " 2.5 ",
+             "1_0.5", "0x1p3", "4.9e-324", "١.5"],
+    "data": ["", "AAEC", "AAE=", "YQ==", "Y", "!!", "YW Jj", "YQ", "YQ===", "€", "AA\nEC", "Y\tQ=="],
+    "date": ["2001-01-01T00:00:00Z", "2024-02-29T12:34:56Z", "2001", "2001-02", "2001-13",
+             "1999-12-31T23:59:60Z", "0000-01-01T00:00:00Z", "2023-02-29T00:00:00Z", "9999-12-31T23:59:59Z",
+             "2001-01-01T24:00:00Z", "x", "", "2001-01-01T00:00:00", "1969-07-20T20:17:40Z"],
+    "string": ["", "a", "x y", "€", "&", "<b>", "line\nbreak", "\U0001f600", "  "],
+    "key": ["", "", "a", "b", "key", "a", "€", " "],
+}
+PLR_LEAF = ["key", "string", "integer", "real", "true", "false", "data", "date", "foo", "key", "string"]
+
+
+def plr_esc(t):
+    return t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def plr_text(r, name):
+    t = r.choice(PLR_TEXT.get(name, PLR_TEXT["string"]))
+    if r.random() < 0.05:
+        return "<![CDATA[" + t.replace("]]>", "") + "]]>"
+    return plr_esc(t)
+
+
+def plr_leaf(r, name=None):
+    name = name or r.choice(PLR_LEAF)
+    if r.random() < 0.1:
+        return "<%s/>" % name
+    return "<%s>%s</%s>" % (name, plr_text(r, name), name)
+
+
+def plr_node(r, depth):
+    if depth > 3 or r.random() < 0.5:
+        return plr_leaf(r)
+    name = r.choice(["dict", "dict", "array", "array", "plist", "foo"])
+    sep = r.choice(["", "\n", "\n\t", " "])
+    kids = []
+    for _ in range(r.choice([0, 1, 1, 2, 3, 4])):
+        if name == "dict" and r.random() < 0.85:
+            k = r.random()
+            if k < 0.85:
+                kids.append(plr_leaf(r, "key"))
+            elif k < 0.92:
+                kids.append(plr_leaf(r, "key"))
+                kids.append(plr_leaf(r, "key"))
+            if r.random() < 0.92:
+                kids.append(plr_node(r, depth + 1))
+        else:
+            kids.append(plr_node(r, depth + 1))
+    if not kids and r.random() < 0.3:
+        return "<%s/>" % name
+    return "<%s>" % name + sep + sep.join(kids) + sep + "</%s>" % name
+
+
+def plr_doc(r):
+    head = r.choice(['<?xml version="1.0" encoding="UTF-8"?>\n', "", '<?xml version="1.0"?>'])
+    k = r.random()
+    if k < 0.06:
+        head += '<!DOCTYPE plist [<!ENTITY e "x">]>\n'
+    elif k < 0.08:
+        head += '<!DOCTYPE plist [<!ENTITY e SYSTEM "f">]>\n'
+    elif k < 0.4:
+        head += ('<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" '
+                 '"http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n')
+    sep = r.choice(["", "\n"])
+    body = sep.join(plr_node(r, 0) for _ in range(r.choice([0, 1, 1, 1, 1, 2, 3])))
+    if r.random() < 0.85:
+        doc = head + '<plist version="1.0">' + sep + body + sep + "</plist>\n"
+    else:
+        doc = head + (body if body.startswith("<") and r.random() < 0.7 else "<x>" + body + "</x>")
+    if r.random() < 0.04:
+        doc = doc[:r.randrange(len(doc) + 1)]
+    if r.random() < 0.04 and doc:
+        i = r.randrange(len(doc))
+        doc = doc[:i] + r.choice("<>&/x\n") + doc[i + 1:]
+    if r.random() < 0.03 and "<plist" in doc:
+        doc = doc.replace("<plist", "<plist>&e;<q", 1).replace("</plist>", "</q></plist>", 1)
+    return doc.encode("utf-8")
+
+
+def plr_events(data):
+    p = _plr_ParserCreate()
+    evs = []
+    p.StartElementHandler = lambda n, a: evs.append(["s", cps(n), p.CurrentLineNumber])
+    p.EndElementHandler = lambda n: evs.append(["e", cps(n), p.CurrentLineNumber])
+    p.CharacterDataHandler = lambda d: evs.append(["c", cps(d), p.CurrentLineNumber])
+    p.EntityDeclHandler = lambda *a: evs.append(["n", p.CurrentLineNumber])
+    try:
+        p.ParseFile(_plr_BytesIO(data))
+        fin = None
+    except Exception as e:
+        fin = {"exc": type(e).__name__, "msg": str(e)}
+    return evs, fin
+
+
+def plr_case(r):
+    data = plr_doc(r)
+    evs, fin = plr_events(data)
+    dt = r.choice(["dict"] * 6 + ["odict", "list", "other", "raise"])
+    fr = 400 if r.random() < 0.9 else r.randint(1, 8)
+    return {"mod": "textlibs", "fn": "plist.xr", "data": list(data), "evs": evs, "fin": fin, "dt": dt,
+            "aware": r.random() < 0.3, "r": fr}
+
+
+def plr_enc(o):
+    n = [0]
+
+    def go(o):
+        if isinstance(o, (dict, list)) or type(o) is object:
+            i = n[0]
+            n[0] += 1
+            if isinstance(o, dict):
+                return {"D": i, "v": [[{"s": cps(k)}, go(v)] for k, v in o.items()]}
+            if isinstance(o, list):
+                return {"L": i, "v": [go(x) for x in o]}
+            return {"O": i}
+        if o is None:
+            return {"n": 0}
+        if isinstance(o, bool):
+            return {"b": o}
+        if isinstance(o, int):
+            return {"i": hex(o)}
+        if isinstance(o, float):
+            return {"f": float_bits(o)}
+        if isinstance(o, _pl_dt.datetime):
+            return {"t": (o.replace(tzinfo=None) - PL_EPOCH) // PL_US, "a": o.tzinfo is not None}
+        if isinstance(o, bytes):
+            return {"y": list(o)}
+        if isinstance(o, str):
+            return {"s": cps(o)}
+        raise TypeError(type(o))
+    return go(o)
+
+
+def plr_run(c):
+    data = bytes(c["data"])
+    # constructed outside pl_with_frames, as the writer cases do
+    p = plistlib._PlistParser(PLR_DT[c["dt"]], c["aware"])
+    k, v = pl_with_frames(c["r"], lambda: p.parse(_plr_BytesIO(data)))
+    if k == "exc":
+        return {"exc": type(v).__name__, "msg": str(v)}
+    return {"ok": plr_enc(v)}
+
+
 PLX_KINDS = os.environ.get("PLIST_KINDS", "")
 
 
@@ -6577,6 +6732,8 @@ class PlistArea:
             return plx_leaf_case(r)
         if PLX_KINDS == "detect":
             return pl_detect_case(r)
+        if PLX_KINDS == "xr" or (not PLX_KINDS and r.random() < 0.2):
+            return plr_case(r)
         if PLX_KINDS == "xw" or (not PLX_KINDS and r.random() < 0.2):
             return plx_dw_case(r) if r.random() < 0.4 else plx_xw_case(r)
         k = r.random()
@@ -6591,6 +6748,8 @@ class PlistArea:
     @classmethod
     def run(cls, c):
         fn = c["fn"]
+        if fn == "plist.xr":
+            return plr_run(c)
         res = plx_leaf_run(c)
         if res is not None:
             return res

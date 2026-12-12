@@ -66,6 +66,8 @@ import PyLean.TextLibs.ReEngineFast
 import PyLean.TextLibs.PlistDate
 import PyLean.TextLibs.PlistXmlWriteProps
 import PyLean.TextLibs.PlistLeafProps2
+import PyLean.TextLibs.PlistXmlReadRefute
+import PyLean.TextLibs.PlistDispatch
 
 /-!
 Text and binary formats, CPython 3.15.2. `Modules/_struct.c` is modelled in
@@ -87,6 +89,8 @@ left below the recursion limit as parameters.
 The binary side of `Lib/plistlib.py` (reader, writer, `load`/`loads`/`dump`/`dumps` dispatch) is in
 `TextLibs/PlistModel.lean` and `TextLibs/PlistWrite.lean`, with the frames left as a parameter,
 `dict_type=dict`, and the XML parser and writer as parameters.
+The XML reader `_PlistParser` is in `TextLibs/PlistXmlRead.lean`, with expat's event stream,
+`dict_type()`, `int()` and `float()` as parameters.
 -/
 
 namespace PyLean.TextLibs
@@ -117,6 +121,165 @@ def structIntFns : List String :=
    "bp_int", "bp_uint", "bp_longlong", "bp_ulonglong",
    "lu_short", "lu_int", "lu_uint", "lu_longlong", "lu_ulonglong",
    "lp_int", "lp_uint", "lp_longlong", "lp_ulonglong"]
+
+/-- The XML reader (`_PlistParser`) and `load`/`dump` entries of `Lib/plistlib.py`, kept out of
+`entries`'s literal, which is at Lean's recursion depth. -/
+def plistReaderEntries : List Entry := [
+  { id := "textlibs-plist-load", pyFile := "Lib/plistlib.py"
+    pyFns := ["load"]
+    statement := "load(fp, fmt=fmt, aware_datetime=aware) on a BytesIO: fmt=None reads the 32-byte header and calls the XML parser when _is_fmt_xml holds, else the binary one when _is_fmt_binary holds, else raises InvalidFileException('Invalid file'); FMT_XML and FMT_BINARY call their parser; any other hashable fmt is KeyError(fmt); an unhashable one the frozendict's TypeError(\"cannot use '<type>' as a frozendict key (<hash error>)\") or its hash's other exception; the parser's parse(fp) runs with the frames left in load (RecursionError when fewer than two frames reach a parser or detector)."
+    source := "Lib/plistlib.py:894-913; Objects/dictobject.c:2442-2460", status := .proven
+    prop := ``Plist.LoadSpec, thm := some ``Plist.loadSpec_proven
+    notes := "PlistDispatch.lean on loadR (PlistModel.lean). Every fmt is in the one theorem, the explicit FMT_XML dispatch included. Scope limits: fp is a BytesIO at position 0; dict_type=dict for the binary parser; an fmt equal to a format by its own __eq__/__hash__ is not represented; the parsers are the binary model and the XML parser parameter (PlistXmlRead.lean models it). Wrong functions rejected on 3.15.2 (mutated plistlib.py under the plist difftest): 'if not fmt' for 'is None' (fmt=[] then detects), ValueError for InvalidFileException, _FORMATS.get(fmt, FMT_BINARY) for _FORMATS[fmt]." }
+,
+  { id := "textlibs-plist-dump", pyFile := "Lib/plistlib.py"
+    pyFns := ["dump"]
+    statement := "dump(value, fp, fmt=fmt, ...) into a BytesIO: None and any other hashable non-format raise ValueError('Unsupported format: %r' % (fmt,)); an unhashable fmt the frozendict's TypeError (or its hash's other exception); FMT_XML runs the XML writer and FMT_BINARY makes _BinaryPlistWriter (one frame) and runs its write(value), both with the frames left in dump."
+    source := "Lib/plistlib.py:929-939; Objects/dictobject.c:2442-2460", status := .proven
+    prop := ``Plist.DumpSpec, thm := some ``Plist.dumpSpec_proven
+    notes := "PlistDispatch.lean on dumpR (PlistWrite.lean); the unhashable fmt is the badHash case. Scope limits: fp is an empty BytesIO; an fmt equal to a format by its own __eq__/__hash__ is not represented; the XML writer is a parameter (PlistXmlWrite.lean models it). Wrong functions rejected on 3.15.2: '%s' for '%r', `fmt not in (FMT_XML, FMT_BINARY)` (no TypeError for []), sort_keys negated." }
+,
+  { id := "textlibs-plist-xr-init", pyFile := "Lib/plistlib.py"
+    pyFns := ["_PlistParser.__init__"]
+    statement := "__init__(dict_type, aware_datetime) leaves stack = [], current_key = None, root = None and the two arguments (one frame); so a fresh parser fed no events returns None and its first value becomes the root."
+    source := "Lib/plistlib.py:194-199", status := .proven
+    prop := ``Plist.XInitSpec, thm := some ``Plist.xInitSpec_proven
+    notes := "Model PlistXmlRead.lean (expat as its event stream and ending, dict_type() as a parameter of the instance, int()/float() as parameters; scope limit: dict_type's call pushes no frame and a dict subclass does not override __setitem__); difftest plist.xr records expat's events for random, malformed and entity-declaring documents and compares _PlistParser(dt, aware).parse under a frame limit (dict, OrderedDict, list, object, a raising partial). Wrong functions rejected on 3.15.2 (mutated plistlib.py under the plist.xr difftest): current_key = '' (the first value then indexes an empty stack), root = '' (an empty document returns ''), aware_datetime dropped." }
+,
+  { id := "textlibs-plist-xr-parse", pyFile := "Lib/plistlib.py"
+    pyFns := ["_PlistParser.parse"]
+    statement := "parse(fileobj) sends each event expat delivers, in order, to the handler set for it (start, end, character data, entity declaration), with the frames left in parse; the first exception is raised; otherwise ParseFile's own ExpatError if any; otherwise self.root."
+    source := "Lib/plistlib.py:201-208", status := .proven
+    prop := ``Plist.XParseSpec, thm := some ``Plist.xParseSpec_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated plistlib.py under the plist.xr difftest): no EntityDeclHandler, Parse(data, False) for ParseFile (no final-chunk errors), {} returned for a None root." }
+,
+  { id := "textlibs-plist-xr-entity-decl", pyFile := "Lib/plistlib.py"
+    pyFns := ["_PlistParser.handle_entity_decl"]
+    statement := "handle_entity_decl(...) raises InvalidFileException('XML entity declarations are not supported in plist files') for every declaration (RecursionError with fewer than two frames: the exception's __init__ is a Python frame)."
+    source := "Lib/plistlib.py:210-214, :468-469", status := .proven
+    prop := ``Plist.XEntityDeclSpec, thm := some ``Plist.xEntityDeclSpec_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated plistlib.py under the plist.xr difftest): returning (declaration accepted), ValueError for InvalidFileException, a changed message." }
+,
+  { id := "textlibs-plist-xr-begin-element", pyFile := "Lib/plistlib.py"
+    pyFns := ["_PlistParser.handle_begin_element"]
+    statement := "handle_begin_element(element, attrs) sets self.data = [] and then calls begin_dict for 'dict', begin_array for 'array' and nothing else for any other name."
+    source := "Lib/plistlib.py:216-220", status := .proven
+    prop := ``Plist.XBeginElementSpec, thm := some ``Plist.xBeginElementSpec_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated plistlib.py under the plist.xr difftest): data not reset (text accumulates across elements), begin_array skipped, data reset to [' ']." }
+,
+  { id := "textlibs-plist-xr-end-element", pyFile := "Lib/plistlib.py"
+    pyFns := ["_PlistParser.handle_end_element"]
+    statement := "handle_end_element(element) calls end_<element> for exactly dict, key, array, true, false, integer, real, string, data, date, and nothing for any other name."
+    source := "Lib/plistlib.py:222-225", status := .proven
+    prop := ``Plist.XEndElementSpec, thm := some ``Plist.xEndElementSpec_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated plistlib.py under the plist.xr difftest): 'real' sent to end_integer, end_true skipped, unknown elements sent to end_true." }
+,
+  { id := "textlibs-plist-xr-data", pyFile := "Lib/plistlib.py"
+    pyFns := ["_PlistParser.handle_data"]
+    statement := "handle_data(data) appends the text to self.data (AttributeError before the first start tag made it)."
+    source := "Lib/plistlib.py:227-228", status := .proven
+    prop := ``Plist.XDataSpec, thm := some ``Plist.xDataSpec_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated plistlib.py under the plist.xr difftest): data.strip() appended, only the last chunk kept, chunks prepended." }
+,
+  { id := "textlibs-plist-xr-add-object", pyFile := "Lib/plistlib.py"
+    pyFns := ["_PlistParser.add_object"]
+    statement := "add_object(value): with current_key not None (the empty key included) the top of the stack (IndexError when empty) must be a dict, else ValueError('unexpected element at line N'), and gets d[key] = value (an equal key keeps its place), current_key reset to None; with no key, an empty stack makes the value the root (replacing an earlier one), else the top must be a list, which gets it appended, else the same ValueError."
+    source := "Lib/plistlib.py:230-244", status := .proven
+    prop := ``Plist.XAddObjectSpec, thm := some ``Plist.xAddObjectSpec_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated plistlib.py under the plist.xr difftest): truthiness for 'is not None', current_key not reset, a second root refused, the line number off by one." }
+,
+  { id := "textlibs-plist-xr-get-data", pyFile := "Lib/plistlib.py"
+    pyFns := ["_PlistParser.get_data"]
+    statement := "get_data() returns ''.join(self.data) and resets self.data to [] (AttributeError when absent)."
+    source := "Lib/plistlib.py:246-249", status := .proven
+    prop := ``Plist.XGetDataSpec, thm := some ``Plist.xGetDataSpec_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated plistlib.py under the plist.xr difftest): ' '.join, the result stripped, the chunks reversed." }
+,
+  { id := "textlibs-plist-xr-begin-dict", pyFile := "Lib/plistlib.py"
+    pyFns := ["_PlistParser.begin_dict"]
+    statement := "begin_dict(attrs) calls self._dict_type() (its exception first), puts the new object at the next address, add_object of it (its exception), then pushes it."
+    source := "Lib/plistlib.py:253-256", status := .proven
+    prop := ``Plist.XBeginDictSpec, thm := some ``Plist.xBeginDictSpec_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated plistlib.py under the plist.xr difftest): pushed before add_object, {} for dict_type(), not pushed." }
+,
+  { id := "textlibs-plist-xr-end-dict", pyFile := "Lib/plistlib.py"
+    pyFns := ["_PlistParser.end_dict"]
+    statement := "end_dict(): a current_key that is a non-empty str raises ValueError(\"missing value for key '<key>' at line N\"); None or the empty key passes, and stack.pop() drops the top (IndexError when empty) without checking it is a dict."
+    source := "Lib/plistlib.py:258-262", status := .proven
+    prop := ``Plist.XEndDictSpec, thm := some ``Plist.xEndDictSpec_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated plistlib.py under the plist.xr difftest): 'is not None' for truthiness (the empty key refused), no pop, the key without quotes." }
+,
+  { id := "textlibs-plist-xr-end-key", pyFile := "Lib/plistlib.py"
+    pyFns := ["_PlistParser.end_key"]
+    statement := "end_key(): a truthy current_key raises ValueError('unexpected key at line N'); otherwise stack[-1] (IndexError on an empty stack) must be a dict, else the same ValueError; then current_key = ''.join(self.data) and self.data = []."
+    source := "Lib/plistlib.py:264-268, :246-249", status := .proven
+    prop := ``Plist.XEndKeySpec, thm := some ``Plist.xEndKeySpec_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated plistlib.py under the plist.xr difftest): the current_key test dropped, an empty-stack check added (gh-152960's ValueError), the key stripped." }
+,
+  { id := "textlibs-plist-xr-begin-array", pyFile := "Lib/plistlib.py"
+    pyFns := ["_PlistParser.begin_array"]
+    statement := "begin_array(attrs) puts a new empty list at the next address, add_object of it (its exception), then pushes it."
+    source := "Lib/plistlib.py:270-273", status := .proven
+    prop := ``Plist.XBeginArraySpec, thm := some ``Plist.xBeginArraySpec_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated plistlib.py under the plist.xr difftest): pushed before add_object, not pushed, dict_type() for the list." }
+,
+  { id := "textlibs-plist-xr-end-array", pyFile := "Lib/plistlib.py"
+    pyFns := ["_PlistParser.end_array"]
+    statement := "end_array() is stack.pop() (IndexError when empty), with no check of the top."
+    source := "Lib/plistlib.py:275-276", status := .proven
+    prop := ``Plist.XEndArraySpec, thm := some ``Plist.xEndArraySpec_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated plistlib.py under the plist.xr difftest): pop(0), clearing the stack, no pop." }
+,
+  { id := "textlibs-plist-xr-end-bool", pyFile := "Lib/plistlib.py"
+    pyFns := ["_PlistParser.end_true", "_PlistParser.end_false"]
+    statement := "end_true() is add_object(True) and end_false() add_object(False), whatever text the element held."
+    source := "Lib/plistlib.py:278-279", status := .proven
+    prop := ``Plist.XEndBoolSpec, thm := some ``Plist.xEndBoolSpec_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated plistlib.py under the plist.xr difftest): end_true: 1 for True, not get_data(), False; end_false: 0, bool(get_data()), None." }
+,
+  { id := "textlibs-plist-xr-end-integer", pyFile := "Lib/plistlib.py"
+    pyFns := ["_PlistParser.end_integer"]
+    statement := "end_integer() takes the text (''.join(self.data), data reset) and passes exactly it to int(raw, 16) when it starts with '0x' or '0X', else to int(raw); int's exception, or add_object of the int."
+    source := "Lib/plistlib.py:284-289, :246-249", status := .proven
+    prop := ``Plist.XEndIntegerSpec, thm := some ``Plist.xEndIntegerSpec_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated plistlib.py under the plist.xr difftest): only '0x' tested, int(raw, 0) for the hex branch, int(raw, 0) for the decimal one." }
+,
+  { id := "textlibs-plist-xr-end-real", pyFile := "Lib/plistlib.py"
+    pyFns := ["_PlistParser.end_real"]
+    statement := "end_real() passes exactly the text to float(); its exception, or add_object of the float."
+    source := "Lib/plistlib.py:291-292, :246-249", status := .proven
+    prop := ``Plist.XEndRealSpec, thm := some ``Plist.xEndRealSpec_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated plistlib.py under the plist.xr difftest): '' read as '0', 'nan' replaced, the float truncated to an int." }
+,
+  { id := "textlibs-plist-xr-end-string", pyFile := "Lib/plistlib.py"
+    pyFns := ["_PlistParser.end_string"]
+    statement := "end_string() is add_object of the text itself."
+    source := "Lib/plistlib.py:294-295, :246-249", status := .proven
+    prop := ``Plist.XEndStringSpec, thm := some ``Plist.xEndStringSpec_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated plistlib.py under the plist.xr difftest): the text stripped, encoded to bytes, '' read as None." }
+,
+  { id := "textlibs-plist-xr-end-data", pyFile := "Lib/plistlib.py"
+    pyFns := ["_PlistParser.end_data"]
+    statement := "end_data() is add_object(_decode_base64(text)): the text UTF-8 encoded (its UnicodeEncodeError), then binascii.a2b_base64 with every option at its default (its binascii.Error); _decode_base64 is one frame."
+    source := "Lib/plistlib.py:297-298, :127-132", status := .proven
+    prop := ``Plist.XEndDataSpec, thm := some ``Plist.xEndDataSpec_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated plistlib.py under the plist.xr difftest): strict_mode=True, the text's bytes unchanged, '=' removed first." }
+,
+  { id := "textlibs-plist-xr-end-date", pyFile := "Lib/plistlib.py"
+    pyFns := ["_PlistParser.end_date"]
+    statement := "end_date() is add_object(_date_from_string(text, aware_datetime=self._aware_datetime)) (one frame; its exception)."
+    source := "Lib/plistlib.py:300-302, :140-151", status := .proven
+    prop := ``Plist.XEndDateSpec, thm := some ``Plist.xEndDateSpec_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated plistlib.py under the plist.xr difftest): aware_datetime=False, its negation, the text cut to 10 characters." }
+,
+  { id := "textlibs-plist-xr-empty-key", pyFile := "Lib/plistlib.py"
+    pyFns := ["_PlistParser.end_dict", "_PlistParser.end_key", "_PlistParser.add_object"]
+    statement := "A dict whose last key has no value is refused whatever the key's text: parsing <plist><dict><key>K</key></dict></plist> raises for every K."
+    source := "Lib/plistlib.py:259-261 (end_dict refuses a key without a value), :231 vs :259, :265", status := .refuted
+    prop := ``Plist.XmlMissingValueRefused, thm := some ``Plist.xmlMissingValueRefused_refuted
+    bug := some "textlibs-plist-xml-empty-key"
+    notes := "With K = 'b' CPython raises ValueError(\"missing value for key 'b' at line 1\"); with the empty key the model returns {} (xmlEmptyKey_accepted), as 3.15.2 and main do. The leftover current_key = '' then misplaces the next value: <dict><key>a</key><dict><key></key></dict><string>v</string></dict> loads as {'a': {}, '': 'v'} (measured; the bug's reproducer). end_dict and end_key test the truthiness of current_key, add_object tests is not None." }
+]
 
 def entries : List Entry := [
   { id := "textlibs-struct-int-round-trip", pyFile := "Modules/_struct.c", pyFns := structIntFns
@@ -3217,6 +3380,7 @@ def entries : List Entry := [
     source := "Lib/plistlib.py:423-431", status := .proven
     prop := ``Plist.WriteArraySpec, thm := some ``Plist.writeArraySpec_proven
     notes := "Wrong functions rejected on 3.15.2: reversed order, <array/> for one item, <array></array> for empty." }
+
 ,
   { id := "textlibs-email-terminal-copy", pyFile := "Lib/email/_header_value_parser.py"
     pyFns := ["Terminal.__new__", "Terminal.__getnewargs__"]
@@ -3384,6 +3548,6 @@ def entries : List Entry := [
     source := ":1529-1579 (docstring obs-local-part = word *(\".\" word))", status := .proven
     prop := ``PyLean.TextLibs.Email.ObsLocalPartFull, thm := some ``PyLean.TextLibs.Email.obsLocalPartFull_proven
     notes := "EmailLex.lean obsLocalLoop/getObsLocalPart (difftested in the email area), EmailAccessAddr.lean (obsLoop_shape by induction on the loop), EmailAccessGen.lean (obsLoop_defects: the loop adds only its three defects; olpFinish_eq; obsLoop_rd by induction on the loop, with getWord_ty/getCfws_ty for the element types). Wrong functions: dropping the CFWS alternative of the trailing check (:1572-1574) fails ObsLocalEdgeSpec on 'a. ' (3.15.2 flags it); resetting last_non_ws_was_dot on CFWS fails 'a. .b' and ObsLocalRepeatSpec; dropping its reset after get_word (:1556) flags 'a.b.c' and fails ObsLocalRepeatSpec; dropping the reset after a misplaced backslash (:1549) fails it on 'a.\\\\.b'; checking \"missing '.'\" only when len(obs_local_part) == 1 fails ObsLocalMissingSpec on 'a.b c' (obsLoop_md by induction on the loop), flagging after a dot fails 'a.b.c', not flagging after a misplaced backslash fails 'a.\\\\b', skipping the check before CFWS fails '\\\\(c)'; testing only obs_local_part[0] for a leading dot fails ' .a'; setting the type without defects fails the general statement. EmailObsStop.lean (ObsLocalStopSpec: olpLoop_ok/olpLoop_run/olpLoop_fail/olpLoop_err by induction on the loop and its runs). Wrong functions for the stop: `while value:` (dropping the PHRASE_ENDS test of :1534) raises from get_word on '@b' for 'a@b', which no OlpFail allows and the run refutes; returning '' as the remainder fails the run statement and 'a@b'; stopping at a backslash fails '\\\\@x'; raising at a CFWS_LEADER instead of calling get_cfws fails the converse. EmailObsStop.lean ObsLocalDefectsSpec (obsLoop_ds by induction on the loop: o.ds = olpDs false false o.kids ++ edge defects; olpDs_count_bs: the misplaced-backslash count equals the misplaced-special elements). Wrong functions: flagging only the first misplaced backslash gives 'BBa' one such defect (3.15.2 two), failing the sequence, the count and the run; moving the defect before the missing-'.' check or after the edges fails the order. Smoke-tested on 3.15.2." }
-]
+] ++ plistReaderEntries
 
 end PyLean.TextLibs

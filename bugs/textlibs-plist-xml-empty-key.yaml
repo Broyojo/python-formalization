@@ -1,0 +1,74 @@
+id: textlibs-plist-xml-empty-key
+title: "plistlib: an empty <key></key> with no value is accepted and its value taken from the enclosing dict (or IndexError)"
+priority: P3
+kind: wrong-result
+module: textlibs
+files: [Lib/plistlib.py]
+functions: ["_PlistParser.end_dict", "_PlistParser.end_key", "_PlistParser.add_object"]
+summary: |
+  The XML reader keeps the pending dict key in self.current_key. add_object (:231) tests
+  `if self.current_key is not None`, but end_dict (:259) and end_key (:265) test
+  `if self.current_key:`, so the empty key '' is a key for add_object and no key for the checks
+  that a key got its value. A dict closed right after <key></key> is accepted (a non-empty key
+  there raises ValueError("missing value for key 'k' at line N")), and current_key = '' is left
+  behind: the next value read anywhere is stored under '' in whatever dict is then on top of the
+  stack. So
+    <dict><key>a</key><dict><key></key></dict><string>v</string></dict>
+  loads as {'a': {}, '': 'v'}: the outer dict's string lands under the inner dict's key, and the
+  malformed file (the outer string has no key) is accepted. Inside an array the same leftover gives
+  ValueError("unexpected element"); at the top level, after the root dict closed, it makes
+  add_object index self.stack[-1] on an empty stack and IndexError leaks out of loads. A second
+  key after an empty one is also accepted (<key></key><key>a</key>... keeps only 'a'), while two
+  non-empty keys in a row raise ValueError("unexpected key").
+likelihood: |
+  Low: needs a malformed XML plist with an empty key and no value. Empty keys themselves are
+  valid ({'': 1} round-trips), and the effect is silently restructured data rather than an error.
+maybe_intended: |
+  No: the truthiness tests are the only difference between the two kinds of key; the error
+  messages show the intent is to refuse a key without a value.
+reproducer: |
+  import plistlib
+  H = b'<?xml version="1.0"?><plist version="1.0">'
+  def load(body):
+      try:
+          return repr(plistlib.loads(H + body + b'</plist>'))
+      except Exception as e:
+          return type(e).__name__ + ": " + str(e)
+  a = load(b'<dict><key>a</key><dict><key>b</key></dict><string>v</string></dict>')
+  b = load(b'<dict><key>a</key><dict><key></key></dict><string>v</string></dict>')
+  c = load(b'<dict><key></key></dict><string>x</string>')
+  d = load(b'<dict><key>b</key></dict>')
+  e = load(b'<dict><key></key></dict>')
+  for x in (a, b, c, d, e):
+      print(x)
+  if (a.startswith("ValueError: missing value for key 'b'") and b == "{'a': {}, '': 'v'}"
+          and c.startswith("IndexError") and d.startswith("ValueError") and e == "{}"):
+      print("REPRODUCED textlibs-plist-xml-empty-key")
+expected: |
+  Every key without a value is refused the same way: ValueError("missing value for key '' at line
+  1") for the empty key, as for 'b'.
+observed: |
+  python3 3.15.2: ValueError: missing value for key 'b' at line 1 / {'a': {}, '': 'v'} /
+  IndexError: list index out of range / ValueError: missing value for key 'b' at line 1 / {}.
+  REPRODUCED.
+  main 3.16.0a2+dev (c76d734): the same output. REPRODUCED.
+promised_by: |
+  The parser's own checks (:259-261, :265-267): a key must be followed by its value. Doc/library/
+  plistlib.rst: load raises an exception for files it cannot parse; it does not document
+  accepting a key without a value.
+cause: |
+  Lib/plistlib.py:259 (end_dict) and :265 (end_key) test the truthiness of self.current_key, while
+  :231 (add_object) tests `is not None`.
+possible_fix: |
+  Test `self.current_key is not None` in end_dict and end_key (with the empty-stack check of
+  gh-152959 in end_key).
+duplicates: |
+  None found for the empty key. Related, different trigger: gh-152959 (open; PR gh-152960) is the
+  IndexError of a <key> outside any dict, from end_key indexing an empty stack; its fix does not
+  change the truthiness tests, so the empty-key cases above stay. gh-155397 (open) is about
+  ExpatError/LookupError not being InvalidFileException.
+  Queries: gh search issues --repo python/cpython plistlib empty key; plistlib IndexError;
+  plistlib current_key; plistlib missing value key; plistlib key truthiness; plistlib xml parser;
+  plistlib unexpected key; plistlib malformed xml. Bugforge list: no plistlib empty-key entry
+  (plistlib entries there are datetime fold, UserDict keys, non-seekable dump, CR in keys).
+lean: lean/PyLean/TextLibs/PlistXmlReadRefute.lean (XmlMissingValueRefused, xmlMissingValueRefused_refuted, xmlEmptyKey_accepted)
