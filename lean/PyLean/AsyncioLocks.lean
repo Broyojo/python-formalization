@@ -9,6 +9,7 @@ import PyLean.AsyncioLocks.QueueCount
 import PyLean.AsyncioLocks.QueueShutdown
 import PyLean.AsyncioLocks.Objects
 import PyLean.AsyncioLocks.CondNotify
+import PyLean.AsyncioLocks.CondWait
 
 /-!
 asyncio's synchronization primitives (`Lib/asyncio/locks.py`) and queues
@@ -155,7 +156,25 @@ def entries : List Entry := [
     statement := "notify_all() on a condition whose lock is not locked raises RuntimeError('cannot notify on un-acquired lock') and changes nothing; with the lock locked it completes every distinct pending waiter with False, callbacks scheduled in deque order, and changes nothing else."
     source := "notify_all docstring (locks.py:344-348); locks.py:343-349"
     status := .proven, prop := ``CondNotifyAllSpec, thm := some ``condNotifyAll_proven
-    notes := "Wrong functions rejected on 3.15.2 (mutated locks.py copies run under a hand-driven loop): notify(1); _notify without the lock check; notify(len - 1)." }
+    notes := "Wrong functions rejected on 3.15.2 (mutated locks.py copies run under a hand-driven loop): notify(1); _notify without the lock check; notify(len - 1)." },
+  { id := "asynciolocks-aenter", pyFile := "Lib/asyncio/locks.py"
+    pyFns := ["_ContextManagerMixin.__aenter__"]
+    statement := "For a Lock (and a Condition, whose acquire is its lock's), in every world: when acquire() would take the lock at once, __aenter__ takes it and returns None without suspending; otherwise it appends one fresh pending future to the lock's _waiters and suspends on it, exactly as acquire() does. Resumed in any world with any thrown-in exception, it has exactly the effect of acquire()'s resumption, raises what that raises (CancelledError included) and otherwise returns None where acquire() returns True."
+    source := "locks.py:13-17 ('We have no use for the \"as ...\" clause'); Lock docstring (locks.py:55-63)"
+    status := .proven, prop := ``AEnterSpec, thm := some ``aenter_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated locks.py copies run under a hand-driven loop): return True; catching CancelledError around acquire(); acquiring only when not locked (a contended __aenter__ returns at once). Checked by running the same contended/cancelled schedules with acquire() and __aenter__() and comparing outcomes. Scope: Semaphore's async with (the same mixin over Semaphore.acquire) is not in the scheduler model's ops." },
+  { id := "asynciolocks-aexit", pyFile := "Lib/asyncio/locks.py"
+    pyFns := ["_ContextManagerMixin.__aexit__"]
+    statement := "For a lock (or a condition's lock) whose waiters are futures, __aexit__ on a locked lock unlocks it, counts the release, completes the first waiter with True if it is still pending and returns None (so an exception from the async with body propagates); on an unlocked lock it raises RuntimeError('Lock is not acquired.') and changes nothing."
+    source := "locks.py:19-20; Lock.release docstring (locks.py:128-136)"
+    status := .proven, prop := ``AExitSpec, thm := some ``aexit_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated locks.py copies run under a hand-driven loop): return True (swallows the body's exception; checked with async with raising KeyError); not releasing; releasing only when locked (no RuntimeError). The exception arguments are ignored by the body; the model's lExit takes none." },
+  { id := "asynciolocks-condition-wait", pyFile := "Lib/asyncio/locks.py"
+    pyFns := ["Condition.wait"]
+    statement := "Every segment of Condition.wait(), in every world and for every thrown-in exception: at the start, RuntimeError('cannot wait on un-acquired lock') with no change when the lock is not locked, else a new pending future is created, the lock released (first lock waiter completed with True), the future appended to _waiters and the task suspends on it; after await fut, the future is removed (ValueError if gone) giving True or the exception, then the lock is re-acquired: taken at once, the outcome is returned and an exception first runs _notify(1); else the task suspends on a new lock future; after each await self.acquire() in the loop, a caught CancelledError is raised (after _notify(1)) once the lock is held, a CancelledError from acquire() loops again, any other exception is raised after _notify(1)."
+    source := "wait docstring (locks.py:249-262); the comments at locks.py:278-280, :295-299; locks.py:263-301"
+    status := .proven, prop := ``CondWaitSpec, thm := some ``condWait_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated locks.py copies run under a hand-driven loop): breaking out of the re-acquire loop on CancelledError (the task raises while another task holds the lock); no _notify(1) in except (a notified-then-cancelled waiter's wake-up is lost); _notify(2); return await fut (False) instead of True; not removing fut from _waiters. Hypotheses (type invariants): the condition's lock exists and its waiters are futures. Scope: _get_loop's different-loop RuntimeError is outside the one-loop model." }
 ]
 
 end PyLean.AsyncioLocks
