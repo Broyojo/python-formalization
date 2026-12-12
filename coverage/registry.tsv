@@ -374,6 +374,7 @@ asynciolocks-condition-notify	proven	Lib/asyncio/locks.py	Condition.notify
 asynciolocks-condition-notify-all	proven	Lib/asyncio/locks.py	Condition.notify_all
 asynciolocks-aenter	proven	Lib/asyncio/locks.py	_ContextManagerMixin.__aenter__
 asynciolocks-aexit	proven	Lib/asyncio/locks.py	_ContextManagerMixin.__aexit__
+asynciolocks-barrier-aenter	proven	Lib/asyncio/locks.py	Barrier.__aenter__
 asynciolocks-condition-wait	proven	Lib/asyncio/locks.py	Condition.wait
 asynciolocks-condition-wait-for	proven	Lib/asyncio/locks.py	Condition.wait_for
 asynciolocks-barrier-wait	proven	Lib/asyncio/locks.py	Barrier.wait

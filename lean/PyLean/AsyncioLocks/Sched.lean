@@ -22,7 +22,7 @@ def Handle.task : Handle → Nat
 
 /-- The future a suspended frame awaits. -/
 def Frame.fut? : Frame → Option Nat
-  | .lockAcq _ f _ | .evWait _ f | .condWait _ f | .semAcq _ f | .qPut _ f _ | .qGet _ f => some f
+  | .lockAcq _ f _ | .evWait _ f | .condWait _ f | .semAcq _ f | .semEnter _ f | .qPut _ f _ | .qGet _ f => some f
   | _ => none
 
 def HandleOK (w : World) : Handle → Prop

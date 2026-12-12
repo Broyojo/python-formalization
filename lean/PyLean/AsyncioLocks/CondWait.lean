@@ -24,14 +24,14 @@ theorem setC_run (c : Nat) (x : CondSt) (w : World) :
 /-- `Lock.acquire()` takes the lock at once (`locks.py:98-103`). -/
 def fastAcq (W : World) (l : Nat) : Bool := !(W.lock l).locked && allCanc W (W.lock l).waiters
 
-/-- **`_ContextManagerMixin.__aenter__`** (`locks.py:13-17`): `await self.acquire(); return None`.
+/-- The `Lock` part of `AEnterSpec` (`Mixin.lean`), `_ContextManagerMixin.__aenter__` (`locks.py:13-17`): `await self.acquire(); return None`.
 For a `Lock` (and for a `Condition`, whose `acquire` is its lock's, `locks.py:236`), in every
 world: when `acquire()` takes the lock at once, `__aenter__` returns `None` without suspending
 with exactly `acquire()`'s effect; otherwise it appends the same fresh pending future and suspends
 on it. Resumed with any world and any thrown-in exception, it has exactly the effect of
 `acquire()`'s resumption, raises what it raises (`CancelledError` included) and otherwise returns
 `None` where `acquire()` returns `True`. -/
-def AEnterSpec : Prop :=
+def AEnterLockSpec : Prop :=
   (∀ (t l : Nat) (W : World),
     opStart t (.lEnter l) W =
       if fastAcq W l then (acqFastW W l, .ok (.ret .none))
@@ -51,7 +51,7 @@ def AEnterSpec : Prop :=
       | (W', .ok ()) => (W', .ok (.ret (.bool true)))
       | (W', .error e) => (W', .error e))
 
-theorem aenter_proven : AEnterSpec := by
+theorem aenterLock_proven : AEnterLockSpec := by
   have h0 : ∀ (t l : Nat) (k : LKont) (v : Val) (W : World), lockAcqOp l k v W =
       if fastAcq W l then (acqFastW W l, .ok (.ret v))
       else (acqSlowW W l, .ok (.wait W.futs.length (.lockAcq l W.futs.length k))) := by
@@ -69,19 +69,19 @@ theorem aenter_proven : AEnterSpec := by
   · show (lockAcquireResume l f exc >>= fun _ => pure (Susp.ret (.bool true))) W = _
     rw [M.bind_run]; rcases lockAcquireResume l f exc W with ⟨W', _ | _⟩ <;> rfl
 
-/-- **`_ContextManagerMixin.__aexit__`** (`locks.py:19-20`): `self.release()`, returning `None`
+/-- The `Lock` part of `AExitSpec` (`Mixin.lean`), `_ContextManagerMixin.__aexit__` (`locks.py:19-20`): `self.release()`, returning `None`
 (a false value, so an exception raised in the `async with` body is not suppressed). For a lock
 (or a condition's lock) at index `l` whose waiters are futures (type invariant): when the lock is
 locked it is unlocked, the release is counted and the first waiter, if still pending, completes
 with `True`; the result is `None`. When it is not locked, `RuntimeError('Lock is not acquired.')`
 and nothing changes. -/
-def AExitSpec : Prop :=
+def AExitLockSpec : Prop :=
   ∀ (t l : Nat) (W : World), l < W.locks.length → (∀ f ∈ (W.lock l).waiters, f < W.futs.length) →
     opStart t (.lExit l) W =
       if (W.lock l).locked then (wakeW (relW W l) l, .ok (.ret .none))
       else (W, .error (.runtimeError "Lock is not acquired."))
 
-theorem aexit_proven : AExitSpec := by
+theorem aexitLock_proven : AExitLockSpec := by
   intro t l W hL hl
   show (do lockRelease l; return Susp.ret .none : M Susp) W = _
   rw [M.bind_run, lockRelease_run l W hl hL]

@@ -45,12 +45,29 @@ expected: |
   B, C and D, which pass the barrier together, receive the indices 0, 1 and 2 in some order.
 observed: |
   python3 3.15.2: {'A': 'cancelled', 'D': 2, 'B': 1, 'C': 1}. REPRODUCED.
-  main (vendor/cpython-main/python.exe, 3.16.0a2+dev): {'A': 'cancelled', 'D': 2, 'B': 0, 'C': 1}.
-  Not reproduced on that build. Lib/asyncio/locks.py on main differs from 3.15.2 only in
-  Lock._wake_up_first (:144-155), and vendor main has no NEWS entry for gh-155233, so this
-  build does not contain the upstream fix: the different result comes from a scheduling
-  change elsewhere (tasks.py / _asynciomodule.c differ), not from a Barrier fix. (Corrected
-  by review; the earlier text named Condition._notify and called it fixed on main.)
+  main (the pod's ~/pf/vendor/cpython-main/python.exe, 3.16.0a2+dev, built 2026-12-06 from
+  commit c76d734c1dbcce724cb570a541688406c28ad347 of 2026-12-05, as its sys._git reports):
+  {'A': 'cancelled', 'D': 2, 'B': 0, 'C': 1}. Not reproduced, because that build contains the
+  upstream fix: its Lib/asyncio/locks.py has Barrier._index (lines 495, 528-529, 577, 593),
+  its Misc/NEWS.d/3.16.0a2.rst lists gh-issue 155233 (line 3040), and the GitHub compare
+  49c43f7de0...c76d734c1d reports c76d734 479 commits ahead of the fix and 0 behind.
+  The Mac checkout vendor/cpython-main is a different, older commit (HEAD
+  ef1fce0a69a19360643fb82ea3545ede21495c73, committed 2026-10-29) that predates the fix (compare
+  ef1fce0a69...49c43f7de0: the fix is 137 commits ahead, 0 behind); its locks.py differs from
+  3.15.2 only in Lock._wake_up_first (:144-155), which is why the review found no Barrier change
+  there. The earlier text's explanation (a scheduling change elsewhere) was wrong.
+fixed_in:
+  - {branch: main, commit: 49c43f7de0c31c65e4128118dc989754fcace54d, pr: 158957, date: 2026-11-05, title: "gh-155233: Fix asyncio.Barrier reusing a cancelled task's index (alternative to GH-155235)"}
+  - {branch: "3.15", commit: 50504817a8c78f038b20a5f43865d0972f625e27, pr: 161410, date: 2026-11-05, note: "not in v3.15.2: compare v3.15.2...50504817a8 gives ahead_by 127, behind_by 0"}
+  - {branch: "3.14", commit: e35d3409602b287a72834c98b22183f156d27255, pr: 161411, date: 2026-11-05}
+fix_summary: |
+  49c43f7de0 changes only Barrier in Lib/asyncio/locks.py (plus a test and a NEWS entry): __init__
+  sets self._index = parties - 1; wait() no longer takes index = self._count but, after _release()
+  or _wait() returns, takes index = self._index and advances self._index = (self._index + 1) %
+  parties; _exit() and reset() set self._index = parties - 1 when the barrier goes back to
+  FILLING. Indices are handed out at release time, so a waiter cancelled while filling no longer
+  leaves its index to be taken again.
+duplicate_of: {issue: 155233, state: closed, state_reason: completed, closed: 2026-11-05}
 promised_by: |
   Lib/asyncio/locks.py:516 (Barrier.wait docstring): "Returns an unique and individual index
   number from 0 to 'parties-1'."
@@ -58,12 +75,12 @@ cause: |
   Lib/asyncio/locks.py:521-522 hands out _count as the index, and :529-530 decrements _count when
   a waiter leaves early, without renumbering the waiters that remain.
 possible_fix: |
-  Already fixed upstream (gh-155233). The alternatives discussed there are to assign indices at
-  release time, or to hand out the lowest index that is still free.
+  Already fixed upstream (gh-155233, see fixed_in): indices are assigned at release time from
+  Barrier._index.
 duplicates:
   issues:
-    - {number: 155233, state: closed, relation: "duplicate: same defect and same cancel-while-filling scenario; closed as completed 2026-11-05 ('Fixed'); main no longer reproduces it, 3.15.2 still does"}
-  queries: ['gh search issues --repo python/cpython asyncio Barrier index cancelled (155233)', 'gh search issues --repo python/cpython asyncio barrier unique index (155233)', 'gh search issues --repo python/cpython Barrier wait cancel count (155233)']
+    - {number: 155233, state: closed, relation: "duplicate: same defect and same cancel-while-filling scenario; closed as completed 2026-11-05; fixed by 49c43f7de0 (main), 50504817a8 (3.15), e35d340960 (3.14); the main build used here contains the fix, v3.15.2 does not"}
+  queries: ['gh api repos/python/cpython/commits/<sha> for 49c43f7de0, 50504817a8, e35d340960, ef1fce0a69, c76d734c1d (GET)', 'gh api repos/python/cpython/compare/ ef1fce0a69...49c43f7de0, 49c43f7de0...c76d734c1d, v3.15.2...50504817a8 (GET)','gh search issues --repo python/cpython asyncio Barrier index cancelled (155233)', 'gh search issues --repo python/cpython asyncio barrier unique index (155233)', 'gh search issues --repo python/cpython Barrier wait cancel count (155233)']
   bugforge: "README has no Barrier entries (grep -i barrier: none)"
 lean:
   property: PyLean.AsyncioLocks.BarIndexUnique

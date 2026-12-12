@@ -223,6 +223,9 @@ inductive Op where
   | cWaitFor (c : Nat) (p : Pred)
   | bWait (b : Nat) | bEnter (b : Nat) | bReset (b : Nat) | bAbort (b : Nat)
   | bNWaiting (b : Nat) | bBroken (b : Nat)
+  /-- `async with` on a `Semaphore`/`BoundedSemaphore` or a `Condition`: the inherited
+  `_ContextManagerMixin.__aenter__`/`__aexit__` (`locks.py:13-20`). -/
+  | sEnter (s : Nat) | sExit (s : Nat) | cEnter (c : Nat) | cExit (c : Nat)
   deriving Repr, DecidableEq, Inhabited
 
 instance : DecidableEq (Except Exc Val)
@@ -263,6 +266,9 @@ inductive Frame where
   | condWaitK (c f : Nat) (k : WK)
   /-- `await fut` in `Semaphore.acquire`, `locks.py:407`. -/
   | semAcq (s f : Nat)
+  /-- The same `await fut`, in a `Semaphore.acquire` awaited by `_ContextManagerMixin.__aenter__`
+  (`locks.py:14`), which returns `None` (`:17`). -/
+  | semEnter (s f : Nat)
   /-- `await putter` in `Queue.put`, `queues.py:139`. -/
   | qPut (q f : Nat) (x : Int)
   /-- `await getter` in `Queue.get`, `queues.py:186`. -/
@@ -1084,6 +1090,13 @@ def opStart (_t : Nat) : Op → M Susp
     let x ← getB b
     return .ret (.int (if x.state = .filling then x.count else 0))
   | .bBroken b => do return .ret (.bool ((← getB b).state == .broken))
+  | .sEnter s => do
+    match ← semAcquire0 s with
+    | none => return .ret .none
+    | some f => return .wait f (.semEnter s f)
+  | .sExit s => do semRelease s; return .ret .none
+  | .cEnter c => do lockAcqOp (← getC c).lock .enter .none
+  | .cExit c => do lockRelease (← getC c).lock; return .ret .none
 
 /-- Resume a suspended frame, `exc` being what `Task.__step` throws in (or `none` to send). -/
 def resumeFrame (fr : Frame) (exc : Option Exc) : M Susp :=
@@ -1110,6 +1123,7 @@ def resumeFrame (fr : Frame) (exc : Option Exc) : M Susp :=
     let r ← capture (wfStageG c (predOf k) k r)
     wkCont k r
   | .semAcq s f => do semAcquireResume s f exc; return .ret (.bool true)
+  | .semEnter s f => do semAcquireResume s f exc; return .ret .none
   | .qPut q f x => do
     match ← capture (awaitResume f exc) with
     | .error e => do qPutExcept q f e; return .bare

@@ -136,6 +136,9 @@ def barNew {α : Type} (lt1 : α → Except Exc Bool) (parties : α) : M (BarSt 
   let c ← condNew none
   return { cond := c, parties, state := .filling, count := 0 }
 
+/-- `parties < 1` for an `int` `parties` (`locks.py:487`), with its truth value. -/
+def intLt1 (p : Int) : Except Exc Bool := .ok (decide (p < 1))
+
 /-- `Barrier.n_waiting`, `locks.py:607-612`. -/
 def barNWaiting {α : Type} (b : BarSt α) : Int :=
   if b.state = .filling then b.count else 0
@@ -387,13 +390,19 @@ theorem semRepr_proven : SemReprSpec := by
     simp only [h2, decide_true, decide_false, ite_true, ite_false, Bool.false_eq_true] <;>
     simp [wrapRepr, addWaiters, pyMid, fmtInt, List.isEmpty_iff, h]
 
-/-- **`Barrier.__init__`** (`locks.py:485-494`), for `parties` of any type. An exception from
-`parties < 1` (or its truth value) is the outcome and the world is unchanged; a true comparison
-raises `ValueError('parties must be >= 1')` with the world unchanged; otherwise one new `Lock` and
-one `Condition` on it are appended and the barrier holds that condition, `parties` itself,
-state `FILLING` and count 0. -/
+/-- **`Barrier.__init__`** (`locks.py:485-494`).
+
+*`parties` of any type.* An exception from `parties < 1` (or its truth value) is the outcome and
+the world is unchanged; a true comparison raises `ValueError('parties must be >= 1')` with the
+world unchanged; otherwise one new `Lock` and one `Condition` on it are appended and the barrier
+holds that condition, `parties` itself, state `FILLING` and count 0.
+
+*`int` parties* (`intLt1`, the comparison an `int` makes): for every `p`, `ValueError('parties
+must be >= 1')` with the world unchanged exactly when `p < 1` (so `Barrier(0)` and every negative
+`p` are refused and `Barrier(1)` is accepted), and otherwise exactly the new lock, condition and
+fields above, with `parties = p`. -/
 def BarInitSpec : Prop :=
-  ∀ (α : Type) (lt1 : α → Except Exc Bool) (p : α) (W : World),
+  (∀ (α : Type) (lt1 : α → Except Exc Bool) (p : α) (W : World),
     barNew lt1 p W =
       match lt1 p with
       | .error e => (W, .error e)
@@ -401,14 +410,35 @@ def BarInitSpec : Prop :=
       | .ok false =>
         ({ W with locks := W.locks ++ [{ locked := false, waiters := [], acqOk := 0, relOk := 0 }],
                   conds := W.conds ++ [{ lock := W.locks.length, waiters := [] }] },
-         .ok { cond := W.conds.length, parties := p, state := .filling, count := 0 })
+         .ok { cond := W.conds.length, parties := p, state := .filling, count := 0 })) ∧
+  (∀ (p : Int) (W : World),
+    barNew intLt1 p W =
+      if p < 1 then (W, .error (.valueError "parties must be >= 1"))
+      else
+        ({ W with locks := W.locks ++ [{ locked := false, waiters := [], acqOk := 0, relOk := 0 }],
+                  conds := W.conds ++ [{ lock := W.locks.length, waiters := [] }] },
+         .ok { cond := W.conds.length, parties := p, state := .filling, count := 0 }))
 
 theorem barInit_proven : BarInitSpec := by
-  intro α lt1 p W
-  unfold barNew
-  rcases h : lt1 p with e | b
-  · rfl
-  · cases b <;> rfl
+  have h1 : ∀ (α : Type) (lt1 : α → Except Exc Bool) (p : α) (W : World),
+      barNew lt1 p W =
+        match lt1 p with
+        | .error e => (W, .error e)
+        | .ok true => (W, .error (.valueError "parties must be >= 1"))
+        | .ok false =>
+          ({ W with locks := W.locks ++ [{ locked := false, waiters := [], acqOk := 0, relOk := 0 }],
+                    conds := W.conds ++ [{ lock := W.locks.length, waiters := [] }] },
+           .ok { cond := W.conds.length, parties := p, state := .filling, count := 0 }) := by
+    intro α lt1 p W
+    unfold barNew
+    rcases h : lt1 p with e | b
+    · rfl
+    · cases b <;> rfl
+  refine ⟨h1, fun p W => ?_⟩
+  rw [h1 Int intLt1 p W]
+  by_cases hp : p < 1
+  · simp [intLt1, hp]
+  · simp [intLt1, hp]
 
 /-- **`Barrier.n_waiting`** (`locks.py:607-612`): `_count` while the state is `FILLING`, `0` in
 every other state, for every count. -/
@@ -421,13 +451,6 @@ theorem barNWaiting_proven : BarNWaitingSpec := by
   intro α b
   refine ⟨fun h => by simp [barNWaiting, h], fun h => ?_⟩
   rcases h with h | h | h <;> simp [barNWaiting, h]
-
-/-- **`Barrier.broken`** (`locks.py:614-617`): `True` exactly in state `BROKEN`. -/
-def BarBrokenSpec : Prop :=
-  ∀ (α : Type) (b : BarSt α), (barBroken b = true ↔ b.state = .broken)
-
-theorem barBroken_proven : BarBrokenSpec := by
-  intro α b; simp [barBroken]
 
 /-- **`Barrier.__repr__`** (`locks.py:496-501`). For every `res`, every state and count, and
 every `format(parties)` outcome: in state `BROKEN` the text is `<res[1:-1] [broken]>` and

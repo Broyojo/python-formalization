@@ -1,5 +1,5 @@
 import PyLean.DiffCore
-import PyLean.AsyncioLocks.Objects
+import PyLean.AsyncioLocks.Mixin
 
 /-!
 Differential-testing handler for `"mod": "asynciolocks"`. A case lists the primitives (`locks`
@@ -63,6 +63,10 @@ def getOp (j : Json) : Except String Op := do
   | "bAbort" => return .bAbort (← n 1)
   | "bNWaiting" => return .bNWaiting (← n 1)
   | "bBroken" => return .bBroken (← n 1)
+  | "sEnter" => return .sEnter (← n 1)
+  | "sExit" => return .sExit (← n 1)
+  | "cEnter" => return .cEnter (← n 1)
+  | "cExit" => return .cExit (← n 1)
   | s => throw s!"unknown op {s}"
 
 def encVal : Val → Json
@@ -130,7 +134,7 @@ def runCase (j : Json) : Except String Json := do
   match semsJ.mapM fun (v, b) => semNew v b with
   | .error e => return encOut (.error e)
   | .ok sems =>
-    let w0 := bars.foldl (fun w p => match barNew (fun p : Int => .ok (decide (p < 1))) p w with
+    let w0 := bars.foldl (fun w p => match barNew intLt1 p w with
       | (w', .ok x) => { w' with bars := w'.bars ++ [x] }
       | (w', .error _) => w') (initWorld progs nLocks nEvents conds sems queues)
     match runLoop 100000 w0 with
@@ -152,7 +156,7 @@ def barrierCase (j : Json) : Except String Json := do
   let st ← getState (← (← field j "state").getStr?)
   let cnt ← getInt j "count"
   let w0 := initWorld [] 0 0 [] [] []
-  match barNew (fun p : Int => .ok (decide (p < 1))) p w0 with
+  match barNew intLt1 p w0 with
   | (_, .error e) => return encOut (.error e)
   | (w, .ok b) =>
     let b := { b with state := st, count := cnt }
@@ -164,10 +168,94 @@ def barrierCase (j : Json) : Except String Json := do
       ("locks", toJson w.locks.length), ("conds", toJson w.conds.length),
       ("lock_locked", toJson (w.locks.getD (w.conds.getD b.cond default).lock default).locked)])]
 
+/-! ### `__aenter__`/`__aexit__` over a scripted receiver
+
+The receiver's `acquire()`/`wait()` is a script: the call logs `call` and may raise
+`LookupError(callErr)`; the coroutine it returns awaits `n` objects yielding `0 .. n-1`, catching
+(and logging `caught <class>`) or not an exception thrown in at each, then logs `end` and returns
+`final` (or raises it). `release()` logs `release` and returns or raises, or is an `async def`
+(not run). The Python side builds the receiver as a subclass of `Lock`, `Semaphore`,
+`BoundedSemaphore`, `Barrier` overriding the method, or a `Condition` with the instance attribute
+replaced, and drives the coroutine by hand. -/
+
+def valOfJson (j : Json) : Except String Val :=
+  match j with
+  | .null => .ok .none
+  | .bool b => .ok (.bool b)
+  | _ => do return .int (← j.getInt?)
+
+def excOfJson (j : Json) : Except String Exc := do
+  let a ← j.getArr?
+  match ← (a.getD 0 .null).getStr? with
+  | "cancel" => return .cancelled
+  | "raise" => return .raised "ValueError" (← (a.getD 1 .null).getStr?)
+  | s => throw s!"unknown exception {s}"
+
+def scriptLoop (n : Nat) (final : Except Exc Val) (j : Nat) (s : List String) :
+    List String × Except Exc (Sum Val (Nat × Nat)) :=
+  if j < n then (s, .ok (.inr (j, j + 1)))
+  else match final with
+    | .ok v => (s ++ ["end"], .ok (.inl v))
+    | .error e => (s ++ ["end"], .error e)
+
+def scriptAw (n : Nat) (catchIt : Bool) (final : Except Exc Val) (callErr : Option String) :
+    Awaitable (List String) Exc Nat Val Nat where
+  call s := match callErr with
+    | some m => (s ++ ["call"], .error (.raised "LookupError" m))
+    | none => (s ++ ["call"], .ok 0)
+  step j x s :=
+    if j = 0 then match x with
+      | some e => (s, .error e)
+      | none => scriptLoop n final 0 s
+    else match x with
+      | some e =>
+        let s := s ++ ["caught " ++ e.className]
+        if catchIt then scriptLoop n final j s else (s, .error e)
+      | none => scriptLoop n final j s
+
+def mixinCase (j : Json) : Except String Json := do
+  let meth ← getStr j "meth"
+  let sc ← field j "script"
+  let n ← getNat sc "n"
+  let catchIt ← getBool sc "catch"
+  let fa ← (← field sc "final").getArr?
+  let final ← match ← (fa.getD 0 .null).getStr? with
+    | "ok" => do pure (Except.ok (← valOfJson (fa.getD 1 .null)))
+    | _ => do pure (Except.error (Exc.raised "LookupError" (← (fa.getD 1 .null).getStr?)))
+  let callErr ← match ← field sc "callErr" with
+    | .null => pure none
+    | m => do pure (some (← m.getStr?))
+  let inputs ← (← (← field j "inputs").getArr?).toList.mapM fun x => match x with
+    | .null => pure none
+    | e => do pure (some (← excOfJson e))
+  let A := scriptAw n catchIt final callErr
+  let enc (ys : List Nat) (log : List String) (r : Option (Except Exc Val)) : Json :=
+    Json.mkObj [("ok", Json.mkObj [("log", toJson log), ("ys", toJson ys),
+      ("out", match r with | none => Json.null | some r => encOut r)])]
+  match meth with
+  | "aenter" =>
+    let (ys, log, r) := drive (mixinAEnter A Val.none) .start inputs []
+    return enc ys log r
+  | "baenter" =>
+    let (ys, log, r) := drive (barAEnter A) .start inputs []
+    return enc ys log r
+  | "aexit" =>
+    let ra ← (← field j "rel").getArr?
+    let rel : List String → List String × Except Exc Val ← match ← (ra.getD 0 .null).getStr? with
+      | "ok" => do let v ← valOfJson (ra.getD 1 .null); pure fun s => (s ++ ["release"], .ok v)
+      | "raise" => do
+        let m ← (ra.getD 1 .null).getStr?
+        pure fun s => (s ++ ["release"], .error (.raised "LookupError" m))
+      | _ => pure fun s => (s, .ok .none)
+    let (log, r) := mixinAExit rel Val.none (inputs.headD none) []
+    return enc [] log (some r)
+  | m => throw s!"unknown method {m}"
+
 def handler : Handler := fun fn j =>
   match fn with
   | "run" => some (runCase j)
   | "barrier" => some (barrierCase j)
+  | "mixin" => some (mixinCase j)
   | _ => none
 
 end PyLean.AsyncioLocks

@@ -40,10 +40,12 @@ def gen_op(rng, theme, n):
     if nc and theme in ("cond", "mix"):
         c = rng.randrange(nc)
         choices += ([("cWait", c)] * 3 + [("cAcq", c)] * 3 + [("cRel", c)] * 2
-                    + [("cNotify", c, rng.choice([-1, 0, 1, 1, 2, 5])), ("cNotifyAll", c), ("cLocked", c)])
+                    + [("cNotify", c, rng.choice([-1, 0, 1, 1, 2, 5])), ("cNotifyAll", c), ("cLocked", c)]
+                    + [("cEnter", c)] * 2 + [("cExit", c)] * 2)
     if ns and theme in ("sem", "mix"):
         s = rng.randrange(ns)
-        choices += [("sAcq", s)] * 4 + [("sRel", s)] * 3 + [("sLocked", s)]
+        choices += ([("sAcq", s)] * 4 + [("sRel", s)] * 3 + [("sLocked", s)]
+                    + [("sEnter", s)] * 3 + [("sExit", s)] * 3)
     if nc and theme in ("cond", "mix", "waitfor"):
         c = rng.randrange(nc)
         pred = rng.choice([["evIsSet", rng.randrange(ne)]] * 3 + [["qSize", rng.randrange(nq)]] * 2 + [["boom"]])
@@ -91,8 +93,115 @@ def gen_barrier(rng):
             "count": rng.choice([-1, 0, 0, 1, 2, 3, 2**64])}
 
 
+RECVS = ["Lock", "Semaphore", "BoundedSemaphore", "Condition"]
+
+
+def gen_val(rng):
+    return rng.choice([None, True, False, 0, 1, 7, -3, 2**64])
+
+
+def gen_mixin(rng):
+    meth = rng.choice(["aenter", "aenter", "aexit", "baenter"])
+    recv = "Barrier" if meth == "baenter" else rng.choice(RECVS)
+    final = ["ok", gen_val(rng)] if rng.random() < 0.7 else ["raise", rng.choice(["f", "g"])]
+    script = {"n": rng.choice([0, 1, 1, 2, 3]), "catch": rng.random() < 0.5, "final": final,
+              "callErr": "c" if rng.random() < 0.15 else None}
+    rel = rng.choice([["ok", gen_val(rng)], ["raise", "r"], ["async"]])
+    inputs = [rng.choice([None, None, None, ["cancel"], ["raise", "t"]]) for _ in range(rng.randint(0, 6))]
+    return {"mod": "asynciolocks", "fn": "mixin", "recv": recv, "meth": meth, "script": script,
+            "rel": rel, "inputs": inputs}
+
+
 def gen(rng):
-    return gen_barrier(rng) if rng.random() < 0.15 else gen_case(rng)
+    x = rng.random()
+    if x < 0.15:
+        return gen_mixin(rng)
+    return gen_barrier(rng) if x < 0.28 else gen_case(rng)
+
+
+class _Y:
+    def __init__(self, t):
+        self.t = t
+
+    def __await__(self):
+        return (yield self.t)
+
+
+def run_mixin(c):
+    import types
+    import warnings
+    log = []
+    sc = c["script"]
+
+    def call(self):
+        log.append("call")
+        if sc["callErr"] is not None:
+            raise LookupError(sc["callErr"])
+
+        async def body():
+            for j in range(sc["n"]):
+                try:
+                    await _Y(j)
+                except BaseException as e:
+                    log.append("caught " + type(e).__name__)
+                    if not sc["catch"]:
+                        raise
+            log.append("end")
+            if sc["final"][0] == "raise":
+                raise LookupError(sc["final"][1])
+            return sc["final"][1]
+        return body()
+
+    rel = c["rel"]
+    if rel[0] == "async":
+        async def release(self):
+            log.append("release body")
+    else:
+        def release(self):
+            log.append("release")
+            if rel[0] == "raise":
+                raise LookupError(rel[1])
+            return rel[1]
+
+    r = c["recv"]
+    if r == "Barrier":
+        o = type("B", (asyncio.Barrier,), {"wait": call})(1)
+    elif r == "Condition":
+        o = asyncio.Condition()
+        o.acquire = types.MethodType(call, o)
+        o.release = types.MethodType(release, o)
+    else:
+        base = getattr(asyncio, r)
+        o = type("S", (base,), {"acquire": call, "release": release})()
+    if c["meth"] == "aexit":
+        coro = o.__aexit__(None, None, None)
+    else:
+        coro = o.__aenter__()
+    ys, out = [], None
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        inputs = c["inputs"] if c["meth"] != "aexit" else c["inputs"][:1] or [None]
+        for x in inputs:
+            try:
+                if x is None:
+                    y = coro.send(None)
+                elif x[0] == "cancel":
+                    y = coro.throw(asyncio.CancelledError())
+                else:
+                    y = coro.throw(ValueError(x[1]))
+            except StopIteration as e:
+                out = {"ok": e.value}
+                break
+            except BaseException as e:
+                out = {"exc": type(e).__name__, "msg": str(e)}
+                break
+            ys.append(y)
+        snapshot = list(log)
+        try:
+            coro.close()
+        except BaseException:
+            pass
+    return {"ok": {"log": snapshot, "ys": ys, "out": out}}
 
 
 def objrepr(o):
@@ -114,6 +223,8 @@ def run_barrier(c):
 def run_python(c):
     if c["fn"] == "barrier":
         return run_barrier(c)
+    if c["fn"] == "mixin":
+        return run_mixin(c)
     try:
         sems = [(asyncio.BoundedSemaphore if b else asyncio.Semaphore)(v) for v, b in c["sems"]]
     except Exception as e:
@@ -152,6 +263,10 @@ def run_python(c):
         if k == "sAcq": return await sems[a[0]].acquire()
         if k == "sRel": return sems[a[0]].release()
         if k == "sLocked": return sems[a[0]].locked()
+        if k == "sEnter": return await sems[a[0]].__aenter__()
+        if k == "sExit": return await sems[a[0]].__aexit__(None, None, None)
+        if k == "cEnter": return await conds[a[0]].__aenter__()
+        if k == "cExit": return await conds[a[0]].__aexit__(None, None, None)
         if k == "qPut": return await queues[a[0]].put(a[1])
         if k == "qGet": return await queues[a[0]].get()
         if k == "qPutNw": return queues[a[0]].put_nowait(a[1])
