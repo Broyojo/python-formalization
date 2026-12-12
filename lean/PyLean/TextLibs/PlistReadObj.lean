@@ -563,7 +563,8 @@ theorem readToken_objs (cfg : PCfg) (r : Nat) (rd : Nat → PState → Py PState
     readToken cfg r rd ref ⟨fp0, objs⟩ t fp = readToken cfg r rd ref ⟨fp1, objs⟩ t fp := by
   simp only [readToken]
 
-/-- `_read_object(ref)`, :547-644, on every input. With no frame left the call raises
+/-- `_read_object(ref)`, :547-644, with `dict_type=dict` (`readObj`, the instance of `readObjG`
+for `dictD`: `readObjG_dict` in `PlistReadObjG.lean`), on every input. With no frame left the call raises
 `RecursionError`. Otherwise `self._objects[ref]` raises `IndexError` for a reference past the
 object count; an object already read (or being read: a container stores itself before its
 elements, :618-619, :633-634, so a cycle ends here) is returned as it is, the file untouched;
@@ -572,7 +573,7 @@ the token byte read (`IndexError` at the end of the file), and the token handled
 `ReadTokenAll` states for any recursive call, here `_read_object` itself with the frames left.
 That call always leaves an object in the slot it read (`readObj_slot`), so `rdDictStep`'s
 `modelFuel` branch is never taken. -/
-def ReadObjectSpec : Prop :=
+def ReadObjectSpecDict : Prop :=
   ReadTokenAll ∧
   (∀ (cfg : PCfg) (ref : Nat) (st : PState), readObj cfg 0 ref st = .error recErr) ∧
   (∀ (cfg : PCfg) (r ref : Nat) (st : PState),
@@ -591,7 +592,7 @@ def ReadObjectSpec : Prop :=
     (∀ (i : Nat) (o : Obj), st.objs[i]? = some (some o) → ∃ o', st'.objs[i]? = some (some o')) ∧
     ∃ o, st'.objs[x]? = some (some o))
 
-theorem readObjectSpec_proven : ReadObjectSpec := by
+theorem readObjectSpecDict_proven : ReadObjectSpecDict := by
   refine ⟨readTokenAll_proven, fun cfg ref st => rfl, fun cfg r ref st => ?_,
     fun cfg r x st st' h => ?_⟩
   · simp only [readObj]

@@ -6869,6 +6869,42 @@ def pl_fres(f, k, v):
     return {"ok": [f.out, None]}
 
 
+def pl_dict_file(r):
+    """A small object table aimed at _read_object's dict branch (:629-639): dicts whose key and
+    value refs point at dicts (themselves included: a cycle ends at the cache, :634), lists,
+    strings, ints, an unknown token, a ref past the table, or a dict whose ref lists run past the
+    end of the file (dict_type must not be called before both lists are read)."""
+    n = r.randint(1, 6)
+
+    def ref():
+        return n if r.random() < 0.03 else r.randrange(n)
+    objs = []
+    for _ in range(n):
+        k = r.random()
+        if k < 0.5:
+            m = r.choice([0, 1, 1, 2, 3])
+            objs.append(bytes([0xD0 | m]) + bytes(ref() for _ in range(2 * m)))
+        elif k < 0.6:
+            m = r.choice([0, 1, 2])
+            objs.append(bytes([0xA0 | m]) + bytes(ref() for _ in range(m)))
+        elif k < 0.75:
+            objs.append(b"\x51" + r.choice([b"a", b"b", b"k"]))
+        elif k < 0.82:
+            objs.append(bytes([0x10, r.randrange(4)]))
+        elif k < 0.9:
+            objs.append(bytes([r.choice([0x70, 0x90, 0xC0])]))
+        else:
+            objs.append(bytes([0xDF, 0x10, r.choice([200, 255])]))
+    offsets, body = [], b""
+    for o in objs:
+        offsets.append(8 + len(body))
+        body += o
+    tbl = 8 + len(body)
+    top = 0 if r.random() < 0.8 else r.randrange(n)
+    trailer = bytes(6) + bytes([1, 1]) + struct.pack(">QQQ", n, top, tbl)
+    return b"bplist00" + body + bytes(offsets) + trailer
+
+
 def pl_io_case(r):
     k = r.random()
     if k < 0.3:
@@ -6890,9 +6926,15 @@ def pl_io_case(r):
         c["aw"] = None if r.random() < 0.3 else c["aware"]
         if r.random() < 0.6:
             c["dt"] = pl_dt_cfg(r)
-            if r.random() < 0.5:
+            k2 = r.random()
+            if k2 < 0.4:
                 c["b"] = list(plistlib.dumps(pl_rand_tree(r), fmt=plistlib.FMT_BINARY))
                 c["r"] = 400 if r.random() < 0.85 else r.randint(1, 14)
+            elif k2 < 0.8:
+                c["b"] = list(pl_dict_file(r))
+                c["r"] = 400 if r.random() < 0.9 else r.randint(1, 14)
+                if r.random() < 0.6:
+                    c["dt"].update(f=True, nfail=r.choice([-1, 0, 1, 2, 3]))
         return c
     else:
         data = r.choice([pl_file(r), pl_file(r), b"<?xml version", b"<plist>", b"\xef\xbb\xbf<plist",
