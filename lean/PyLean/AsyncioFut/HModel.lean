@@ -60,6 +60,8 @@ inductive ECls where
   | indexE
   | cfCancelled
   | cfInvalidState
+  /-- A user subclass of `concurrent.futures.CancelledError` (`class CancelledErrorSub(...)`). -/
+  | cfCancelledSub
   | stopIteration
   | user (n : Nat)
   | modelFuel
@@ -76,6 +78,7 @@ def ECls.name : ECls → String
   | .indexE => "IndexError"
   | .cfCancelled => "CancelledError"
   | .cfInvalidState => "InvalidStateError"
+  | .cfCancelledSub => "CancelledErrorSub"
   | .stopIteration => "StopIteration"
   | .user n => s!"U{n}"
   | .modelFuel => "<model fuel exhausted>"

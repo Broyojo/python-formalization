@@ -24,6 +24,7 @@ def eclsOfKey (s : String) : Except String ECls :=
   | "cf.CancelledError" => .ok .cfCancelled
   | "cf.InvalidStateError" => .ok .cfInvalidState
   | "StopIteration" => .ok .stopIteration
+  | "CancelledErrorSub" => .ok .cfCancelledSub
   | s =>
     if s.startsWith "U" then
       match (s.drop 1).toString.toNat? with
