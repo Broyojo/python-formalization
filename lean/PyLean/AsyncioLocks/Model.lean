@@ -47,6 +47,11 @@ inductive Exc where
   | queueFull
   | queueEmpty
   | invalidState (msg : String)
+  /-- `asyncio.BrokenBarrierError` (`Lib/asyncio/exceptions.py:61-62`), a `RuntimeError` subclass. -/
+  | brokenBarrier (msg : String)
+  /-- An exception raised by user code the primitives call (a predicate, a comparison, an
+  attribute lookup, `__bool__`, `__format__`): its class name and message. -/
+  | raised (cls msg : String)
   | modelFuel
   deriving Repr, DecidableEq, Inhabited
 
@@ -58,10 +63,12 @@ def Exc.className : Exc → String
   | .queueFull => "QueueFull"
   | .queueEmpty => "QueueEmpty"
   | .invalidState _ => "InvalidStateError"
+  | .brokenBarrier _ => "BrokenBarrierError"
+  | .raised c _ => c
   | .modelFuel => "<model fuel exhausted>"
 
 def Exc.message : Exc → String
-  | .runtimeError m | .valueError m | .invalidState m => m
+  | .runtimeError m | .valueError m | .invalidState m | .brokenBarrier m | .raised _ m => m
   | _ => ""
 
 /-- Python values an operation returns. -/
@@ -516,26 +523,36 @@ def semRelease (s : Nat) : M Unit := do
 def getC (c : Nat) : M CondSt := read (·.conds.getD c default)
 def setC (c : Nat) (x : CondSt) : M Unit := modify' fun w => { w with conds := w.conds.set c x }
 
-/-- `Condition._notify`, `locks.py:333-341`. -/
-def condNotifyLoop : List Nat → Int → Int → M Unit
-  | [], _, _ => pure ()
-  | f :: fs, idx, n => do
-    if idx >= n then return
+/-- The `for` loop of `Condition._notify`, `locks.py:334-341`: for each waiter in deque order,
+first `if idx >= n: break`, then `if not fut.done(): idx += 1; fut.set_result(False)`. `ge idx` is
+the outcome of `idx >= n` with its truth value (for an `int` `n`, `intGe n`; a float or another
+object compares however its `__le__`/`__ge__` says, and may raise). -/
+def condNotifyLoop (ge : Int → Except Exc Bool) : List Nat → Int → M Unit
+  | [], _ => pure ()
+  | f :: fs, idx => do
+    if ← rethrow (ge idx) then return
     if !(← getFut f).done then
       futSetResult f (.bool false)
-      condNotifyLoop fs (idx + 1) n
-    else condNotifyLoop fs idx n
+      condNotifyLoop ge fs (idx + 1)
+    else condNotifyLoop ge fs idx
 
-def condNotifyIn (c : Nat) (n : Int) : M Unit := do
-  condNotifyLoop (← getC c).waiters 0 n
+/-- `idx >= n` for an `int` `n`. -/
+def intGe (n : Int) (idx : Int) : Except Exc Bool := .ok (decide (idx ≥ n))
 
-/-- `Condition.notify`, `locks.py:317-331`. -/
-def condNotify (c : Nat) (n : Int) : M Unit := do
+/-- `Condition._notify(n)`, `locks.py:333-341`: `idx = 0`, then the loop over `self._waiters`. -/
+def condNotifyIn (c : Nat) (ge : Int → Except Exc Bool) : M Unit := do
+  condNotifyLoop ge (← getC c).waiters 0
+
+/-- `Condition.notify(n)`, `locks.py:317-331`: `self.locked()` (the lock's `_locked`) is tested
+before `n` is used at all. -/
+def condNotifyG (c : Nat) (ge : Int → Except Exc Bool) : M Unit := do
   let x ← getC c
   if !(← getL x.lock).locked then throw (.runtimeError "cannot notify on un-acquired lock")
-  condNotifyIn c n
+  condNotifyIn c ge
 
-/-- `Condition.notify_all`, `locks.py:343-349`. -/
+def condNotify (c : Nat) (n : Int) : M Unit := condNotifyG c (intGe n)
+
+/-- `Condition.notify_all`, `locks.py:343-349`: `self.notify(len(self._waiters))`. -/
 def condNotifyAll (c : Nat) : M Unit := do
   condNotify c (← getC c).waiters.length
 
@@ -736,7 +753,7 @@ def condReacq (c : Nat) (pend : Except Exc Val) (err : Bool) : M Susp := do
 
 /-- `except BaseException: self._notify(1); raise`, `locks.py:294-301`. -/
 def condOuter (c : Nat) (m : M Susp) : M Susp :=
-  tryCatch m fun e => do condNotifyIn c 1; throw e
+  tryCatch m fun e => do condNotifyIn c (intGe 1); throw e
 
 /-- `Condition.wait` up to `await fut` (`locks.py:263-272`). -/
 def condWaitStart (c : Nat) : M Susp := do

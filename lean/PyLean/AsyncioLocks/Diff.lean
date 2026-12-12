@@ -1,5 +1,5 @@
 import PyLean.DiffCore
-import PyLean.AsyncioLocks.Model
+import PyLean.AsyncioLocks.Objects
 
 /-!
 Differential-testing handler for `"mod": "asynciolocks"`. A case lists the primitives (`locks`
@@ -64,6 +64,20 @@ def encTEnd : TEnd → Json
   | .ok => "ok"
   | .cancelled => "cancelled"
 
+/-- `super().__repr__()` replaced by `<OBJ>` on both sides. -/
+def objRes : List Char := "<OBJ>".toList
+
+/-- The repr of every lock, event, condition and semaphore, in that order. -/
+def reprs (w : World) : List Json :=
+  w.locks.map (fun s => toJson (String.ofList (lockRepr objRes s))) ++
+  w.events.map (fun s => toJson (String.ofList (evRepr objRes s))) ++
+  w.conds.map (fun x => match condRepr objRes (.ok (w.locks.getD x.lock default).locked) x.waiters with
+    | .ok r => toJson (String.ofList r)
+    | .error _ => Json.null) ++
+  (List.range w.sems.length).map (fun i => match (semRepr objRes i w).2 with
+    | .ok r => toJson (String.ofList r)
+    | .error _ => Json.null)
+
 def encWorld (w : World) : Json :=
   Json.mkObj [
     ("log", Json.arr (w.log.map fun (t, k, r) => Json.arr #[toJson t, toJson k, encOut r]).toArray),
@@ -74,7 +88,8 @@ def encWorld (w : World) : Json :=
     ("sems", Json.arr (w.sems.map fun s => Json.arr #[toJson s.value, toJson s.waiters.length]).toArray),
     ("queues", Json.arr (w.queues.map fun x => Json.arr #[toJson x.items, toJson x.getters.length,
       toJson x.putters.length, toJson x.unfinished, toJson x.isShutdown, toJson x.finished.value,
-      toJson x.finished.waiters.length]).toArray)]
+      toJson x.finished.waiters.length]).toArray),
+    ("reprs", Json.arr (reprs w).toArray)]
 
 def getKind (s : String) : Except String QKind :=
   match s with
@@ -102,9 +117,37 @@ def runCase (j : Json) : Except String Json := do
     | none => return encOut (.error .modelFuel)
     | some w => return Json.mkObj [("ok", encWorld w)]
 
+def getState (s : String) : Except String BState :=
+  match s with
+  | "filling" => .ok .filling
+  | "draining" => .ok .draining
+  | "resetting" => .ok .resetting
+  | "broken" => .ok .broken
+  | _ => .error s!"unknown state {s}"
+
+/-- `Barrier(parties)` for an int, then (on success) the state and count set by hand, and the
+repr, `n_waiting`, `broken` and the number of locks and conditions created. -/
+def barrierCase (j : Json) : Except String Json := do
+  let p ← getInt j "parties"
+  let st ← getState (← (← field j "state").getStr?)
+  let cnt ← getInt j "count"
+  let w0 := initWorld [] 0 0 [] [] []
+  match barNew (fun p : Int => .ok (decide (p < 1))) p w0 with
+  | (_, .error e) => return encOut (.error e)
+  | (w, .ok b) =>
+    let b := { b with state := st, count := cnt }
+    let r := match barRepr (fun p : Int => .ok (toString p).toList) objRes b with
+      | .ok r => toJson (String.ofList r)
+      | .error _ => Json.null
+    return Json.mkObj [("ok", Json.mkObj [("repr", r), ("n_waiting", toJson (barNWaiting b)),
+      ("broken", toJson (barBroken b)), ("parties", toJson b.parties),
+      ("locks", toJson w.locks.length), ("conds", toJson w.conds.length),
+      ("lock_locked", toJson (w.locks.getD (w.conds.getD b.cond default).lock default).locked)])]
+
 def handler : Handler := fun fn j =>
   match fn with
   | "run" => some (runCase j)
+  | "barrier" => some (barrierCase j)
   | _ => none
 
 end PyLean.AsyncioLocks

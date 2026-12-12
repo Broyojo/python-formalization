@@ -7,6 +7,8 @@ import PyLean.AsyncioLocks.EventWake
 import PyLean.AsyncioLocks.SemConserve
 import PyLean.AsyncioLocks.QueueCount
 import PyLean.AsyncioLocks.QueueShutdown
+import PyLean.AsyncioLocks.Objects
+import PyLean.AsyncioLocks.CondNotify
 
 /-!
 asyncio's synchronization primitives (`Lib/asyncio/locks.py`) and queues
@@ -63,7 +65,97 @@ def entries : List Entry := [
     statement := "Under every schedule with cancellation, while an event is set every future in its _waiters is done; set() leaves the flag true with every waiter done; wait() on a set event returns True without suspending, on a clear one appends one fresh pending future; clear() leaves the flag false and _waiters unchanged."
     source := "Event docstring (locks.py:159-165), set docstring (:183-186); locks.py:182-216"
     status := .proven, prop := ``EventNoLostWakeup, thm := some ``eventNoLostWakeup_proven
-    notes := "Smoke-tested on 3.15.2 (20000 random programs). Proof: runAt_pres instance (EventWake.lean). Event.is_set is `return self._value` (trivial)." }
+    notes := "Smoke-tested on 3.15.2 (20000 random programs). Proof: runAt_pres instance (EventWake.lean). Event.is_set is `return self._value` (trivial)." },
+  { id := "asynciolocks-lock-init", pyFile := "Lib/asyncio/locks.py"
+    pyFns := ["Lock.__init__"]
+    statement := "Lock() appends exactly one lock, unlocked with no waiter, and changes nothing else; on it locked() is False, release() raises RuntimeError('Lock is not acquired.') and changes nothing, acquire() takes the lock at once without creating a future, and its repr ends [unlocked]>."
+    source := "Lock docstring (locks.py:23-73); locks.py:75-77"
+    status := .proven, prop := ``LockInitSpec, thm := some ``lockInit_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated locks.py copies run under a hand-driven loop): _locked = True; _locked = 0 (locked() must be False itself); _waiters = deque([None]). initWorld (the difftest's start) builds its locks from lockInit (initWorld_objs)." },
+  { id := "asynciolocks-lock-repr", pyFile := "Lib/asyncio/locks.py"
+    pyFns := ["Lock.__repr__"]
+    statement := "For every super().__repr__() string res and every lock state, repr is '<' + res[1:-1] + ' [' + locked/unlocked + (', waiters:' + len(_waiters) when _waiters is non-empty, cancelled waiters included) + ']>'."
+    source := "locks.py:79-84"
+    status := .proven, prop := ``LockReprSpec, thm := some ``lockRepr_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated locks.py copies run under a hand-driven loop): res instead of res[1:-1]; counting only non-cancelled waiters (checked with a cancelled future still in the deque); locked/unlocked swapped. Scope: super().__repr__() is object.__repr__, a str. The difftest compares the repr of every lock at the end of each run." },
+  { id := "asynciolocks-event-init", pyFile := "Lib/asyncio/locks.py"
+    pyFns := ["Event.__init__"]
+    statement := "Event() appends exactly one event, clear with no waiter; on it is_set() is False, wait() appends one fresh pending future (the next future index) to _waiters instead of returning, and its repr ends [unset]>."
+    source := "Event docstring (locks.py:159-165: 'The flag is initially false'); locks.py:167-169"
+    status := .proven, prop := ``EventInitSpec, thm := some ``evInit_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated locks.py copies run under a hand-driven loop): _value = True; _value = None (is_set() must be False itself); _waiters = deque([None])." },
+  { id := "asynciolocks-event-repr", pyFile := "Lib/asyncio/locks.py"
+    pyFns := ["Event.__repr__"]
+    statement := "For every res and every event state, repr is '<' + res[1:-1] + ' [' + set/unset + (', waiters:' + len(_waiters) when non-empty) + ']>'."
+    source := "locks.py:171-176"
+    status := .proven, prop := ``EventReprSpec, thm := some ``evRepr_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated locks.py copies run under a hand-driven loop): set/unset swapped; len - 1 waiters; res[1:-2]." },
+  { id := "asynciolocks-condition-init", pyFile := "Lib/asyncio/locks.py"
+    pyFns := ["Condition.__init__"]
+    statement := "For a lock object of any type, Condition(lock) looks up lock.locked, lock.acquire, lock.release in this order and the first lookup that raises is the outcome; otherwise it stores the lock, the three bound methods and an empty _waiters. In the world, Condition() appends a new unlocked Lock and then a condition on it; Condition(lock) appends a condition on that lock and creates no lock."
+    source := "Condition docstring (locks.py:220-227); locks.py:229-239"
+    status := .proven, prop := ``CondInitSpec, thm := some ``condInit_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated locks.py copies run under a hand-driven loop): acquire looked up before locked (order of the AttributeError probe); always making a new Lock; _waiters = deque([None]). Scope: an exception leaves __init__ at once; the partly initialised object is unobservable unless a subclass __init__ catches it (not modelled)." },
+  { id := "asynciolocks-condition-repr", pyFile := "Lib/asyncio/locks.py"
+    pyFns := ["Condition.__repr__"]
+    statement := "For every res, every outcome of self.locked() (the stored bound method, which for a duck-typed lock may raise or return any object) and every _waiters: an exception from self.locked() is the outcome; else repr is '<' + res[1:-1] + ' [' + locked/unlocked by the truth of the result + (', waiters:N' when non-empty) + ']>'. In the world self.locked() is the lock's _locked."
+    source := "locks.py:241-246"
+    status := .proven, prop := ``CondReprSpec, thm := some ``condRepr_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated locks.py copies run under a hand-driven loop): reading self._lock._locked instead of calling self.locked(); 'self.locked() is True' instead of truthiness (a lock whose locked() returns 1); swallowing an exception from self.locked()." },
+  { id := "asynciolocks-semaphore-init", pyFile := "Lib/asyncio/locks.py"
+    pyFns := ["Semaphore.__init__"]
+    statement := "For a value of any type, Semaphore(value) raises what value < 0 (or its truth value) raises, raises ValueError('Semaphore initial value must be >= 0') when it is true, and otherwise stores value itself with _waiters None; for an int v the semaphore has _value v, no waiter, and locked() is True exactly when v == 0."
+    source := "Semaphore docstring (locks.py:362-364); locks.py:367-371"
+    status := .proven, prop := ``SemInitSpec, thm := some ``semInit_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated locks.py copies run under a hand-driven loop): value <= 0 (refuses Semaphore(0)); _value = int(value) (2.5 must be stored as is); 'not value >= 0' (a __lt__ that raises must propagate; checked with a user class). The scheduler model's semaphore value is an int (semNew)." },
+  { id := "asynciolocks-semaphore-repr", pyFile := "Lib/asyncio/locks.py"
+    pyFns := ["Semaphore.__repr__"]
+    statement := "For every res and every world, repr is '<' + res[1:-1] + ' [' + ('locked' when self.locked(), i.e. _value == 0 or some waiter not cancelled; else 'unlocked, value:' + _value) + (', waiters:' + len(_waiters) when non-empty) + ']>' and the world is unchanged."
+    source := "locks.py:373-378"
+    status := .proven, prop := ``SemReprSpec, thm := some ``semRepr_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated locks.py copies run under a hand-driven loop): testing _value == 0 instead of locked() (a semaphore with value 1 and a pending waiter); printing the value when locked; counting only non-cancelled waiters." },
+  { id := "asynciolocks-barrier-init", pyFile := "Lib/asyncio/locks.py"
+    pyFns := ["Barrier.__init__"]
+    statement := "For parties of any type, Barrier(parties) raises what parties < 1 raises, raises ValueError('parties must be >= 1') with the world unchanged when it is true, and otherwise appends one new Lock and one Condition on it and holds that condition, parties itself, state FILLING and count 0."
+    source := "Barrier docstring (locks.py:477-483); locks.py:485-494"
+    status := .proven, prop := ``BarInitSpec, thm := some ``barInit_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated locks.py copies run under a hand-driven loop): parties < 0 (accepts Barrier(0) and Barrier(0.5)); _parties = int(parties); _count = 1." },
+  { id := "asynciolocks-barrier-repr", pyFile := "Lib/asyncio/locks.py"
+    pyFns := ["Barrier.__repr__"]
+    statement := "For every res, state, count and format(parties) outcome: in state BROKEN repr is '<' + res[1:-1] + ' [broken]>' and parties is not formatted; otherwise an exception from formatting parties is the outcome, else '<' + res[1:-1] + ' [' + state value + ', waiters:' + (count while FILLING, else 0) + '/' + format(parties) + ']>'."
+    source := "locks.py:496-501"
+    status := .proven, prop := ``BarReprSpec, thm := some ``barRepr_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated locks.py copies run under a hand-driven loop): waiters part also when broken; _count instead of n_waiting; parties/n_waiting swapped. A parties whose __format__ raises was checked." },
+  { id := "asynciolocks-barrier-n-waiting", pyFile := "Lib/asyncio/locks.py"
+    pyFns := ["Barrier.n_waiting"]
+    statement := "n_waiting is _count while the state is FILLING and 0 in DRAINING, RESETTING and BROKEN, for every count."
+    source := "n_waiting docstring (locks.py:609); locks.py:607-612"
+    status := .proven, prop := ``BarNWaitingSpec, thm := some ``barNWaiting_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated locks.py copies run under a hand-driven loop): always _count; _count unless BROKEN; -1 outside FILLING." },
+  { id := "asynciolocks-barrier-broken", pyFile := "Lib/asyncio/locks.py"
+    pyFns := ["Barrier.broken"]
+    statement := "broken is True exactly in state BROKEN."
+    source := "broken docstring (locks.py:616); locks.py:614-617"
+    status := .proven, prop := ``BarBrokenSpec, thm := some ``barBroken_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated locks.py copies run under a hand-driven loop): state is RESETTING; state is not FILLING; always False." },
+  { id := "asynciolocks-condition-notify-in", pyFile := "Lib/asyncio/locks.py"
+    pyFns := ["Condition._notify"]
+    statement := "For every n comparing like an integer threshold m (every int; a float as its ceiling), _notify(n) completes exactly the first max(m, 0) distinct waiters still pending, in deque order, with False and schedules their callbacks in that order, skipping and not counting done waiters, and changes nothing else; with no waiter n is never compared (no error for any n); with a waiter an exception from 0 >= n is raised before any change."
+    source := "notify docstring (locks.py:322-323: 'wakes up n of the tasks'); locks.py:333-341"
+    status := .proven, prop := ``CondNotifyInSpec, thm := some ``condNotifyIn_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated locks.py copies run under a hand-driven loop): counting done waiters toward n; set_result(True); idx > n; comparing 0 >= n before the loop (raises on an empty deque). Checked with cancelled, already-done and repeated futures in the deque and n in {-1, 0, 1, 2, 5, 1.5, 'x'}. Hypothesis (type invariant): every waiter is a future made by create_future (index in range). Not stated: a comparison that raises only at a later idx." },
+  { id := "asynciolocks-condition-notify", pyFile := "Lib/asyncio/locks.py"
+    pyFns := ["Condition.notify"]
+    statement := "notify(n) on a condition whose lock is not locked raises RuntimeError('cannot notify on un-acquired lock') before n is looked at and changes nothing; with the lock locked and an int n it completes the first max(n, 0) distinct pending waiters with False, callbacks scheduled in deque order, and changes nothing else."
+    source := "notify docstring (locks.py:318-327); locks.py:317-331"
+    status := .proven, prop := ``CondNotifySpec, thm := some ``condNotify_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated locks.py copies run under a hand-driven loop): checking the lock after _notify (n = 'x' must give RuntimeError); _notify(n + 1); no lock check; waking every waiter." },
+  { id := "asynciolocks-condition-notify-all", pyFile := "Lib/asyncio/locks.py"
+    pyFns := ["Condition.notify_all"]
+    statement := "notify_all() on a condition whose lock is not locked raises RuntimeError('cannot notify on un-acquired lock') and changes nothing; with the lock locked it completes every distinct pending waiter with False, callbacks scheduled in deque order, and changes nothing else."
+    source := "notify_all docstring (locks.py:344-348); locks.py:343-349"
+    status := .proven, prop := ``CondNotifyAllSpec, thm := some ``condNotifyAll_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated locks.py copies run under a hand-driven loop): notify(1); _notify without the lock check; notify(len - 1)." }
 ]
 
 end PyLean.AsyncioLocks

@@ -68,7 +68,38 @@ def gen_case(rng):
             "sems": sems, "queues": queues, "tasks": tasks}
 
 
+STATES = ["filling", "draining", "resetting", "broken"]
+
+
+def gen_barrier(rng):
+    p = rng.choice([-(2**64), -2, -1, 0, 0, 1, 1, 2, 3, 7, 2**63, 2**64 + 1])
+    return {"mod": "asynciolocks", "fn": "barrier", "parties": p, "state": rng.choice(STATES),
+            "count": rng.choice([-1, 0, 0, 1, 2, 3, 2**64])}
+
+
+def gen(rng):
+    return gen_barrier(rng) if rng.random() < 0.15 else gen_case(rng)
+
+
+def objrepr(o):
+    return repr(o).replace(object.__repr__(o)[1:-1], "OBJ", 1)
+
+
+def run_barrier(c):
+    try:
+        b = asyncio.Barrier(c["parties"])
+    except Exception as e:
+        return {"exc": type(e).__name__, "msg": str(e)}
+    b._state = asyncio.locks._BarrierState(c["state"])
+    b._count = c["count"]
+    return {"ok": {"repr": objrepr(b), "n_waiting": b.n_waiting, "broken": b.broken,
+                   "parties": b.parties, "locks": 1, "conds": 1,
+                   "lock_locked": b._cond._lock.locked()}}
+
+
 def run_python(c):
+    if c["fn"] == "barrier":
+        return run_barrier(c)
     try:
         sems = [(asyncio.BoundedSemaphore if b else asyncio.Semaphore)(v) for v, b in c["sems"]]
     except Exception as e:
@@ -145,6 +176,7 @@ def run_python(c):
             "sems": [[s._value, len(s._waiters or ())] for s in sems],
             "queues": [[list(q._queue), len(q._getters), len(q._putters), q._unfinished_tasks,
                         q._is_shutdown, q._finished._value, len(q._finished._waiters)] for q in queues],
+            "reprs": [objrepr(o) for o in locks + evs + conds + sems],
         }
         return {"ok": out}
     finally:
@@ -155,4 +187,4 @@ def run_python(c):
 
 
 if __name__ == "__main__":
-    main(gen_case, run_python, default_cases=50000)
+    main(gen, run_python, default_cases=50000)
