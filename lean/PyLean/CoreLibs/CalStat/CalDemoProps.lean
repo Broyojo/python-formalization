@@ -482,32 +482,24 @@ theorem demoWeekText_noColor (wk : List (Int × Int)) (w : Int) (hd : Option Int
   intro p _
   split <;> simp
 
-/-- `_get_theme()` is the calendar section of the current theme when `can_colorize(file=sys.stdout)`
-and the all-empty `theme_no_color` otherwise (`_colorize.get_theme(tty_file=sys.stdout)`). With
-the empty theme, which is what a pipe or `NO_COLOR` gives, `_CLIDemoCalendar` prints exactly the
-`TextCalendar` text: the month and year calendars agree for every first weekday, locale table,
-highlighted day, valid month and year below the 4300-digit limit. -/
-def DemoThemeExact : Prop :=
-  (∀ (A : Ansi), DC.getTheme true A = A ∧ DC.getTheme false A = ⟨[], [], [], []⟩) ∧
-  (∀ (A : Ansi) (N : Names) (cal : Calendar) (hl : Highlight) (y m w l c mm : Int), N.WellFormed → ReprOk y →
+/-- With the empty theme, `_CLIDemoCalendar` prints exactly the `TextCalendar` text. -/
+theorem demo_noColor_text (N : Names) (cal : Calendar) (hl : Highlight) (y m w l c mm : Int) (hN : N.WellFormed)
+    (hy : ReprOk y) :
     ((1 ≤ m ∧ m ≤ 12) →
-      DC.formatmonth (demoCal (DC.getTheme false A) N cal hl) y m w l = TC.formatmonth (textCal N cal) y m w l) ∧
-    DC.formatyear (demoCal (DC.getTheme false A) N cal hl) y w l c mm = TC.formatyear (textCal N cal) y w l c mm)
-
-theorem demoThemeExact_proven : DemoThemeExact := by
-  refine ⟨fun A => ⟨rfl, rfl⟩, fun A N cal hl y m w l c mm hN hy => ⟨?_, ?_⟩⟩
+      DC.formatmonth (demoCal noColorAnsi N cal hl) y m w l = TC.formatmonth (textCal N cal) y m w l) ∧
+    DC.formatyear (demoCal noColorAnsi N cal hl) y w l c mm = TC.formatyear (textCal N cal) y w l c mm := by
+  refine ⟨?_, ?_⟩
   · intro hm
     obtain ⟨_, -, hweeks, -⟩ := monthdays2calendar_ok cal y m hm
     rw [(demoFormatmonthExact_proven.2 _ N cal hl y m w l hN).2 hm hy _ hweeks,
       (textFormatmonthExact_proven.2 N cal y m w l hN).2.2.2 hm hy _ hweeks |>.1]
-    simp only [DC.getTheme, Bool.false_eq_true, ite_false, demoName_noColor, demoWeekText_noColor, List.nil_append,
-      List.append_nil]
+    simp only [noColorAnsi, demoName_noColor, demoWeekText_noColor, List.nil_append, List.append_nil]
   · cases hr : cal.yeardays2calendar y mm with
     | error e =>
       have h1 := (textFormatyearExact_proven.2 N cal y w l c mm hN).2.1 hy e hr
-      have h2 : DC.formatyear (demoCal (DC.getTheme false A) N cal hl) y w l c mm = .error e := by
-        have hh := (demoHeadExact_proven.2.2 (DC.getTheme false A) N cal hl y 1 (max 2 w) true hN).1
-        have hr' : (demoCal (DC.getTheme false A) N cal hl).yeardays2calendar y mm = .error e := by
+      have h2 : DC.formatyear (demoCal noColorAnsi N cal hl) y w l c mm = .error e := by
+        have hh := (demoHeadExact_proven.2.2 noColorAnsi N cal hl y 1 (max 2 w) true hN).1
+        have hr' : (demoCal noColorAnsi N cal hl).yeardays2calendar y mm = .error e := by
           show calYeardays2 cal y mm = _
           simp only [calYeardays2, hr, Except.map]
         exact demoFormatyearExact_proven.1 _ y w l c mm |>.2.2.2.1 _ rfl hy _ e hh hr'
@@ -515,7 +507,33 @@ theorem demoThemeExact_proven : DemoThemeExact := by
     | ok rows =>
       rw [demoFormatyearExact_proven.2.2 _ N cal hl y w l c mm hN hy rows hr,
         (textFormatyearExact_proven.2 N cal y w l c mm hN).2.2 hy rows hr |>.1]
-      simp only [DC.getTheme, Bool.false_eq_true, ite_false, demoName_noColor, demoWeekText_noColor, List.nil_append,
-        List.append_nil]
+      simp only [noColorAnsi, demoName_noColor, demoWeekText_noColor, List.nil_append, List.append_nil]
+
+/-- `_get_theme()` is `_colorize.get_theme(tty_file=sys.stdout)`: the theme set by `set_theme`
+when `can_colorize(file=sys.stdout)` holds for the `sys.stdout` of the call, and the all-empty
+`theme_no_color` otherwise, whatever `can_colorize` says of `sys.stderr` or any other file; neither
+`force_color` nor `force_no_color` is passed. `formatday`, `formatweekheader`, `formatmonthname` and
+`formatyear` read its `calendar` section. With the empty theme, which is what a pipe or `NO_COLOR`
+gives, `_CLIDemoCalendar` prints exactly the `TextCalendar` text: the month and year calendars agree
+for every first weekday, locale table, highlighted day, valid month and year below the 4300-digit
+limit. -/
+def DemoThemeExact : Prop :=
+  (∀ (F : Type) (env : ColorEnv F) (sys : SysFiles F),
+    DC.getTheme env sys = (if env.canColorize sys.stdout = true then env.theme else ⟨[], [], [], []⟩)) ∧
+  (∀ (F : Type) (env : ColorEnv F) (sys : SysFiles F) (N : Names) (cal : Calendar) (hl : Highlight)
+    (y m w l c mm : Int), env.canColorize sys.stdout = false → N.WellFormed → ReprOk y →
+    ((1 ≤ m ∧ m ≤ 12) →
+      DC.formatmonth (demoCal (DC.getTheme env sys) N cal hl) y m w l = TC.formatmonth (textCal N cal) y m w l) ∧
+    DC.formatyear (demoCal (DC.getTheme env sys) N cal hl) y w l c mm = TC.formatyear (textCal N cal) y w l c mm)
+
+theorem demoThemeExact_proven : DemoThemeExact := by
+  have h1 : ∀ (F : Type) (env : ColorEnv F) (sys : SysFiles F),
+      DC.getTheme env sys = (if env.canColorize sys.stdout = true then env.theme else ⟨[], [], [], []⟩) := by
+    intro F env sys
+    simp [DC.getTheme, colorizeGetTheme, noColorAnsi]
+  refine ⟨h1, fun F env sys N cal hl y m w l c mm hc hN hy => ?_⟩
+  have : DC.getTheme env sys = noColorAnsi := by rw [h1, hc]; rfl
+  rw [this]
+  exact demo_noColor_text N cal hl y m w l c mm hN hy
 
 end PyLean.CoreLibs.CalStat

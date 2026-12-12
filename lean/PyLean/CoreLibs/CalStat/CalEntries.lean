@@ -1,6 +1,7 @@
 import PyLean.Registry
 import PyLean.CoreLibs.CalStat.CalHtmlProps
 import PyLean.CoreLibs.CalStat.CalMain
+import PyLean.CoreLibs.CalStat.CalCalls
 
 /-! Registry entries for `Lib/calendar.py`. -/
 
@@ -32,8 +33,8 @@ def calendarEntries : List Entry := [
     "For any methods, formatmonth calls self.formatmonthname(y, m, 7*(w+1)-1), self.formatweekheader(w), self.monthdays2calendar(y, m) and self.formatweek(week, w) in order with w, l clamped, and is their stripped results each followed by l newlines; prmonth writes it; for a TextCalendar the exact text over any locale table."
     "Lib/calendar.py:404-424" ``TextFormatmonthExact ``textFormatmonthExact_proven,
   cal "text-formatyear-exact" ["TextCalendar.formatyear", "TextCalendar.pryear"]
-    "For any methods, formatyear is the centred year line, then per row of self.yeardays2calendar(y, m) the self.formatmonthname(y, k, cw, False) and self.formatweekheader(w) lines and the self.formatweek week lines in c-spaced columns, with its failure order; pryear writes it; for a TextCalendar the exact text."
-    "Lib/calendar.py:426-466" ``TextFormatyearExact ``textFormatyearExact_proven,
+    "For any methods, formatyear is the centred year line, then per row of self.yeardays2calendar(y, m) the self.formatmonthname(y, k, cw, False) and self.formatweekheader(w) lines and the self.formatweek week lines in c-spaced columns; the first raising call among all self.formatmonthname, the empty-row ValueError and self.formatweek calls, in source order across rows, months, lines and columns, gives the exception; pryear writes it; for a TextCalendar the exact text."
+    "Lib/calendar.py:426-466" ``TextFormatyearCalls ``textFormatyearCalls_proven,
   cal "formatstring-exact" ["formatstring", "format"]
     "formatstring centres each column of any iterable in colwidth and joins them with spacing blanks; format prints that and a newline; an exception from the iterable propagates."
     "Lib/calendar.py:854-862" ``FormatstringExact ``formatstringExact_proven,
@@ -53,11 +54,11 @@ def calendarEntries : List Entry := [
     "For any methods, formatmonth is the cssclass_month table with self.formatmonthname(y, m, withyear=withyear), self.formatweekheader() and self.formatweek(week) of self.monthdays2calendar(y, m) each on its own line, with the first exception; for an HTMLCalendar the exact table."
     "Lib/calendar.py:536-553" ``HtmlFormatmonthExact ``htmlFormatmonthExact_proven,
   cal "html-formatyear-exact" ["HTMLCalendar.formatyear"]
-    "For any methods, formatyear clamps width to 1, heads the cssclass_year table with a cell spanning width columns, then rows of range(i, min(i+width, 13)) holding self.formatmonth(y, m, withyear=False); for an HTMLCalendar the exact year table."
-    "Lib/calendar.py:555-575" ``HtmlFormatyearExact ``htmlFormatyearExact_proven,
+    "For any methods, formatyear clamps width to 1, heads the cssclass_year table with a cell spanning width columns, then rows of range(i, min(i+width, 13)) holding self.formatmonth(y, m, withyear=False); the first raising self.formatmonth of months 1..12 in order gives the exception; for an HTMLCalendar the exact year table."
+    "Lib/calendar.py:555-575" ``HtmlFormatyearCalls ``htmlFormatyearCalls_proven,
   cal "html-page-exact-text" ["HTMLCalendar._format_html_page", "HTMLCalendar.formatyearpage",
       "HTMLCalendar.formatmonthpage"]
-    "_format_html_page is the fixed page around the content, the stylesheet line exactly when css is given, UTF-8 for None, the year before the codec lookup, encoded with xmlcharrefreplace for any codec; the page methods pass self.formatyear/self.formatmonth to self._format_html_page."
+    "_format_html_page is the fixed page around the content, the stylesheet line exactly when css is given, UTF-8 for None, the year before the codec lookup, encoded with xmlcharrefreplace for any stateless codec, an unencodable character becoming &#N; encoded by that same codec (EBCDIC bytes for cp037) or UnicodeEncodeError; the page methods pass self.formatyear/self.formatmonth to self._format_html_page."
     "Lib/calendar.py:577-617" ``HtmlPageExact2 ``htmlPageExact2_proven,
   cal "demo-formatday-exact" ["_CLIDemoCalendar.formatday"]
     "_CLIDemoCalendar.formatday is the text cell, wrapped in the theme's highlight and reset exactly when day == highlight_day, which alone calls self._get_theme() and gets its exception."
@@ -72,13 +73,13 @@ def calendarEntries : List Entry := [
     "For any methods, _CLIDemoCalendar.formatmonth is the text layout with self.formatweek(week, w, highlight_day=d) where d is highlight_day.day in its month; for a _CLIDemoCalendar the exact coloured text."
     "Lib/calendar.py:744-766" ``DemoFormatmonthExact ``demoFormatmonthExact_proven,
   cal "demo-formatyear-exact" ["_CLIDemoCalendar.formatyear"]
-    "For any methods, _CLIDemoCalendar.formatyear calls self._get_theme() first and is the text layout with the year in the header colour and highlight_day.day passed only in the column months.index(highlight_day.month); for a _CLIDemoCalendar the exact coloured text."
-    "Lib/calendar.py:768-820" ``DemoFormatyearExact ``demoFormatyearExact_proven,
+    "For any methods, _CLIDemoCalendar.formatyear calls self._get_theme() first and is the text layout with the year in the header colour and highlight_day.day passed only in the column months.index(highlight_day.month); the first raising call among all self.formatmonthname, the empty-row ValueError and self.formatweek calls, in source order, gives the exception; for a _CLIDemoCalendar the exact coloured text."
+    "Lib/calendar.py:768-820" ``DemoFormatyearCalls ``demoFormatyearCalls_proven,
   cal "demo-theme-exact" ["_CLIDemoCalendar._get_theme"]
-    "_get_theme is the current theme's calendar section when can_colorize(file=sys.stdout) and the empty theme otherwise; with the empty theme _CLIDemoCalendar.formatmonth and formatyear return exactly TextCalendar's text."
+    "_get_theme is get_theme(tty_file=sys.stdout): the set theme exactly when can_colorize holds for the sys.stdout of the call, whatever it says of sys.stderr, without force_color or force_no_color, and the empty theme otherwise; then _CLIDemoCalendar.formatmonth and formatyear return exactly TextCalendar's text."
     "Lib/calendar.py:689-692; Lib/_colorize.py:614-635" ``DemoThemeExact ``demoThemeExact_proven,
   cal "main-exact" ["main"]
-    "After parse_args, main exits 2 for --locale without --encoding, writes formatyearpage/formatmonthpage bytes for -t html (month 0 is the year page), and otherwise validates the month and writes _CLIDemoCalendar(highlight_day=today).formatmonth or formatyear (c and m only without a month), strictly encoded with --encoding."
+    "After parse_args, main exits 2 for --locale without --encoding, writes formatyearpage/formatmonthpage bytes for -t html (month 0 is the year page), and otherwise validates the month and writes _CLIDemoCalendar(highlight_day=today).formatmonth or formatyear (c and m only without a month), strictly encoded with --encoding; --locale L uses LocaleHTMLCalendar/_CLIDemoLocaleCalendar of (L, E), which writes what main writes without --locale under LC_TIME set to that locale, or raises locale.Error when it cannot be set."
     "Lib/calendar.py:945-993" ``MainExact ``mainExact_proven,
   cal "leapdays-count" ["leapdays", "isleap"]
     "For all ints y1 <= y2, leapdays(y1, y2) equals the number of y in range(y1, y2) with isleap(y)."

@@ -471,11 +471,109 @@ theorem htmlPageText_eq (y e : Str) (css : Option Str) (content : Str) :
     htmlPageText y e css content = htmlPageSpec y e css content := by
   cases css <;> simp only [htmlPageText, htmlPageHead, htmlPageSpec, List.append_assoc, List.nil_append]
 
+/-- What `str.encode(codec, "xmlcharrefreplace")` gives for the text `s` in the codec `f` when every
+reference it needs can be encoded: each character's bytes in `f`, and for a character `f` cannot
+encode, the bytes `f` gives for the characters of `&#N;` (`N` its code point in decimal). For
+`cp037` those are EBCDIC bytes, not ASCII. -/
+def xmlSpec (f : Char → Option (List Nat)) (s : Str) : List Nat :=
+  s.flatMap (fun ch => match f ch with
+    | some b => b
+    | none => (lit "&#" ++ Nat.toDigits 10 ch.toNat ++ [';']).flatMap (fun c => (f c).getD []))
+
+/-- Every character of `s` that `f` cannot encode has a reference `&#N;` that `f` can encode. -/
+def RefsEncodable (f : Char → Option (List Nat)) (s : Str) : Prop :=
+  ∀ ch ∈ s, f ch = none → ∀ c ∈ lit "&#" ++ Nat.toDigits 10 ch.toNat ++ [';'], f c ≠ none
+
+theorem flatten_map_eq_flatMap {α β : Type} (l : List α) (g : α → List β) : (l.map g).flatten = l.flatMap g := by
+  induction l with
+  | nil => rfl
+  | cons a as ih => simp [List.flatMap_cons, ih]
+
+theorem xmlEncodeChar_ok (f : Char → Option (List Nat)) (ch : Char)
+    (h : f ch = none → ∀ c ∈ lit "&#" ++ Nat.toDigits 10 ch.toNat ++ [';'], f c ≠ none) :
+    xmlEncodeChar f ch = .ok (match f ch with
+      | some b => b
+      | none => (lit "&#" ++ Nat.toDigits 10 ch.toNat ++ [';']).flatMap (fun c => (f c).getD [])) := by
+  unfold xmlEncodeChar
+  cases hf : f ch with
+  | some b => rfl
+  | none =>
+    have hm := mapM_ok (xmlRefByte f) (fun c => (f c).getD []) (xmlRefText ch) (by
+      intro c hc
+      have hne := h hf c hc
+      cases hfc : f c with
+      | none => exact absurd hfc hne
+      | some b => simp [xmlRefByte, hfc])
+    rw [hm]
+    simp only [bind, Except.bind, pure, Except.pure, flatten_map_eq_flatMap, xmlRefText]
+
+theorem xmlRefs_cases (f : Char → Option (List Nat)) (l : Str) :
+    (∃ r, l.mapM (xmlRefByte f) = .ok r) ∨ l.mapM (xmlRefByte f) = .error xmlRefFail := by
+  induction l with
+  | nil => exact .inl ⟨[], rfl⟩
+  | cons c cs ih =>
+    simp only [List.mapM_cons]
+    cases hfc : f c with
+    | none => exact .inr (by simp [xmlRefByte, hfc, bind, Except.bind])
+    | some b =>
+      rcases ih with ⟨r, hr⟩ | hr
+      · exact .inl ⟨b :: r, by simp [xmlRefByte, hfc, hr, bind, Except.bind, pure, Except.pure]⟩
+      · exact .inr (by simp [xmlRefByte, hfc, hr, bind, Except.bind])
+
+theorem xmlEncodeChar_cases (f : Char → Option (List Nat)) (ch : Char) :
+    (∃ b, xmlEncodeChar f ch = .ok b) ∨ xmlEncodeChar f ch = .error xmlRefFail := by
+  unfold xmlEncodeChar
+  cases hf : f ch with
+  | some b => exact .inl ⟨b, rfl⟩
+  | none =>
+    rcases xmlRefs_cases f (xmlRefText ch) with ⟨r, hr⟩ | hr
+    · exact .inl ⟨r.flatten, by simp [hr, bind, Except.bind, pure, Except.pure]⟩
+    · exact .inr (by simp [hr, bind, Except.bind])
+
+theorem xmlEncodeChar_err (f : Char → Option (List Nat)) (ch : Char) (h0 : f ch = none)
+    (h : ∃ c ∈ lit "&#" ++ Nat.toDigits 10 ch.toNat ++ [';'], f c = none) :
+    xmlEncodeChar f ch = .error xmlRefFail := by
+  obtain ⟨c, hc, hfc⟩ := h
+  rcases xmlRefs_cases f (xmlRefText ch) with ⟨r, hr⟩ | hr
+  · exfalso
+    obtain ⟨e, he⟩ := mapM_error (xmlRefByte f) (xmlRefText ch) c hc ⟨xmlRefFail, by simp [xmlRefByte, hfc]⟩
+    rw [he] at hr
+    cases hr
+  · unfold xmlEncodeChar
+    simp [h0, hr, bind, Except.bind]
+
+theorem xmlEncode_ok (f : Char → Option (List Nat)) (s : Str) (h : RefsEncodable f s) :
+    xmlEncode f s = .ok (xmlSpec f s) := by
+  unfold xmlEncode xmlSpec
+  rw [mapM_ok _ _ s (fun ch hch => xmlEncodeChar_ok f ch (h ch hch))]
+  simp only [bind, Except.bind, pure, Except.pure, flatten_map_eq_flatMap]
+
+theorem xmlEncode_err (f : Char → Option (List Nat)) (s : Str)
+    (h : ∃ ch ∈ s, f ch = none ∧ ∃ c ∈ lit "&#" ++ Nat.toDigits 10 ch.toNat ++ [';'], f c = none) :
+    xmlEncode f s = .error xmlRefFail := by
+  obtain ⟨ch, hch, h0, h1⟩ := h
+  have : s.mapM (xmlEncodeChar f) = .error xmlRefFail := by
+    induction s with
+    | nil => simp at hch
+    | cons a as ih =>
+      simp only [List.mapM_cons]
+      rcases List.mem_cons.mp hch with rfl | hm
+      · rw [xmlEncodeChar_err f _ h0 h1]; rfl
+      · rcases xmlEncodeChar_cases f a with ⟨b, hb⟩ | hb
+        · rw [hb, ih hm]; rfl
+        · rw [hb]; rfl
+  unfold xmlEncode
+  rw [this]
+  rfl
+
 /-- `_format_html_page(y, content, css, encoding)`: `None` means `'utf-8'`; `str(y)` is formatted
 into the title (a `ValueError` past 4300 digits) before the codec is looked up (a `LookupError`
 for an unknown name); the page is `htmlPageSpec`, with the stylesheet line exactly when `css` is
-not `None`, encoded with `xmlcharrefreplace`. `formatyearpage(y, width, css, encoding)` and
-`formatmonthpage(y, m, css=, encoding=)` call `self.formatyear(y, width)` or
+not `None`, encoded with `xmlcharrefreplace` in that codec: a character the codec cannot encode
+becomes `&#N;` encoded by the same codec (`xmlSpec`; EBCDIC bytes for `cp037`), and the
+`UnicodeEncodeError` when the codec cannot encode that reference either. The codec is any
+stateless one (a byte-order mark, as `utf-16` writes, is out of scope). `formatyearpage(y, width,
+css, encoding)` and `formatmonthpage(y, m, css=, encoding=)` call `self.formatyear(y, width)` or
 `self.formatmonth(y, m)` (with the year) and pass the result to `self._format_html_page`. For an
 `HTMLCalendar` the content is the year or month table. -/
 def HtmlPageExact2 : Prop :=
@@ -483,8 +581,12 @@ def HtmlPageExact2 : Prop :=
     (¬ReprOk y → HC.formatHtmlPage lookup y content css enc = .error (.valueError Fractions.limitToStrMsg)) ∧
     (ReprOk y → ∀ x, lookup (enc.getD (lit "utf-8")) = .error x → HC.formatHtmlPage lookup y content css enc = .error x) ∧
     (ReprOk y → ∀ f, lookup (enc.getD (lit "utf-8")) = .ok f →
-      HC.formatHtmlPage lookup y content css enc =
-        .ok (xmlEncode f (htmlPageSpec (yearDigits y) (enc.getD (lit "utf-8")) css content)))) ∧
+      (RefsEncodable f (htmlPageSpec (yearDigits y) (enc.getD (lit "utf-8")) css content) →
+        HC.formatHtmlPage lookup y content css enc =
+          .ok (xmlSpec f (htmlPageSpec (yearDigits y) (enc.getD (lit "utf-8")) css content))) ∧
+      ((∃ ch ∈ htmlPageSpec (yearDigits y) (enc.getD (lit "utf-8")) css content, f ch = none ∧
+          ∃ c ∈ lit "&#" ++ Nat.toDigits 10 ch.toNat ++ [';'], f c = none) →
+        HC.formatHtmlPage lookup y content css enc = .error (.named "UnicodeEncodeError" "~character maps to <undefined>")))) ∧
   (∀ (S : HtmlM) (y m width : Int) (css enc : Option Str),
     (∀ e, S.formatyear y width = .error e → HC.formatyearpage S y width css enc = .error e) ∧
     (∀ t, S.formatyear y width = .ok t → HC.formatyearpage S y width css enc = S.formatHtmlPage y t css enc) ∧
@@ -496,24 +598,36 @@ def HtmlPageExact2 : Prop :=
     (htmlCal N A cal lookup).formatHtmlPage = HC.formatHtmlPage lookup ∧
     (ReprOk (max width 1) → ∀ wks : Int → List (List (Int × Int)),
       (∀ k, 1 ≤ k → k ≤ 12 → cal.monthdays2calendar y k = .ok (wks k)) →
-      HC.formatyearpage (htmlCal N A cal lookup) y width css enc = .ok (xmlEncode f (htmlPageSpec (yearDigits y)
-        (enc.getD (lit "utf-8")) css (htmlYearSpec A.cssclassYear A.cssclassYearHead (max width 1) y
+      let P := htmlPageSpec (yearDigits y) (enc.getD (lit "utf-8")) css
+        (htmlYearSpec A.cssclassYear A.cssclassYearHead (max width 1) y
           (fun k => htmlMonthSpec A.cssclassMonth (htmlMonthName N A y k false) (htmlHead N A cal)
-            ((wks k).map (htmlWeekRow A))))))) ∧
+            ((wks k).map (htmlWeekRow A))))
+      RefsEncodable f P → HC.formatyearpage (htmlCal N A cal lookup) y width css enc = .ok (xmlSpec f P)) ∧
     (∀ weeks, cal.monthdays2calendar y m = .ok weeks →
-      HC.formatmonthpage (htmlCal N A cal lookup) y m css enc = .ok (xmlEncode f (htmlPageSpec (yearDigits y)
-        (enc.getD (lit "utf-8")) css (htmlMonthSpec A.cssclassMonth (htmlMonthName N A y m true) (htmlHead N A cal)
-          (weeks.map (htmlWeekRow A)))))) ∧
+      let P := htmlPageSpec (yearDigits y) (enc.getD (lit "utf-8")) css
+        (htmlMonthSpec A.cssclassMonth (htmlMonthName N A y m true) (htmlHead N A cal) (weeks.map (htmlWeekRow A)))
+      RefsEncodable f P → HC.formatmonthpage (htmlCal N A cal lookup) y m css enc = .ok (xmlSpec f P)) ∧
     (¬(1 ≤ m ∧ m ≤ 12) → HC.formatmonthpage (htmlCal N A cal lookup) y m css enc = .error (illegalMonth m)))
 
 theorem hcPage_ok (lookup : Str → Py (Char → Option (List Nat))) (y : Int) (content : Str) (css enc : Option Str)
-    (hy : ReprOk y) (f : Char → Option (List Nat)) (hf : lookup (enc.getD (lit "utf-8")) = .ok f) :
+    (hy : ReprOk y) (f : Char → Option (List Nat)) (hf : lookup (enc.getD (lit "utf-8")) = .ok f)
+    (hr : RefsEncodable f (htmlPageSpec (yearDigits y) (enc.getD (lit "utf-8")) css content)) :
     HC.formatHtmlPage lookup y content css enc =
-      .ok (xmlEncode f (htmlPageSpec (yearDigits y) (enc.getD (lit "utf-8")) css content)) := by
-  simp only [HC.formatHtmlPage, reprInt_ok' y hy, hf, bind, Except.bind, pure, Except.pure, htmlPageText_eq, yearDigits]
+      .ok (xmlSpec f (htmlPageSpec (yearDigits y) (enc.getD (lit "utf-8")) css content)) := by
+  simp only [HC.formatHtmlPage, reprInt_ok' y hy, hf, bind, Except.bind, htmlPageText_eq]
+  exact xmlEncode_ok f _ hr
+
+theorem hcPage_err (lookup : Str → Py (Char → Option (List Nat))) (y : Int) (content : Str) (css enc : Option Str)
+    (hy : ReprOk y) (f : Char → Option (List Nat)) (hf : lookup (enc.getD (lit "utf-8")) = .ok f)
+    (hr : ∃ ch ∈ htmlPageSpec (yearDigits y) (enc.getD (lit "utf-8")) css content, f ch = none ∧
+          ∃ c ∈ lit "&#" ++ Nat.toDigits 10 ch.toNat ++ [';'], f c = none) :
+    HC.formatHtmlPage lookup y content css enc = .error (.named "UnicodeEncodeError" "~character maps to <undefined>") := by
+  simp only [HC.formatHtmlPage, reprInt_ok' y hy, hf, bind, Except.bind, htmlPageText_eq]
+  exact xmlEncode_err f _ hr
 
 theorem htmlPageExact2_proven : HtmlPageExact2 := by
-  refine ⟨fun lookup y content css enc => ⟨?_, ?_, hcPage_ok lookup y content css enc⟩,
+  refine ⟨fun lookup y content css enc => ⟨?_, ?_, fun hy f hf => ⟨hcPage_ok lookup y content css enc hy f hf,
+      hcPage_err lookup y content css enc hy f hf⟩⟩,
     fun S y m width css enc => ⟨?_, ?_, ?_, ?_⟩, fun N A cal lookup y m width css enc f hN hA hy hf => ⟨rfl, ?_, ?_, ?_⟩⟩
   · intro hy
     simp only [HC.formatHtmlPage, reprInt_err y hy, bind, Except.bind]
@@ -527,17 +641,17 @@ theorem htmlPageExact2_proven : HtmlPageExact2 := by
     simp only [HC.formatmonthpage, h, bind, Except.bind]
   · intro t h
     simp only [HC.formatmonthpage, h, bind, Except.bind]
-  · intro hw wks hwks
+  · intro hw wks hwks _ hr
     have ht := (htmlFormatyearExact_proven.2 N A cal lookup y width hN hA hw hy).2 wks hwks
     have ht' : (htmlCal N A cal lookup).formatyear y width = _ := ht
     simp only [HC.formatyearpage, ht', bind, Except.bind]
-    exact hcPage_ok lookup y _ css enc hy f hf
-  · intro weeks hweeks
+    exact hcPage_ok lookup y _ css enc hy f hf hr
+  · intro weeks hweeks _ hr
     have hm := md2_valid cal y m weeks hweeks
     have ht := htmlMonth_concrete N A cal lookup y m true hN hA hm (fun _ => hy) weeks hweeks
     have ht' : (htmlCal N A cal lookup).formatmonth y m true = _ := ht
     simp only [HC.formatmonthpage, ht', bind, Except.bind]
-    exact hcPage_ok lookup y _ css enc hy f hf
+    exact hcPage_ok lookup y _ css enc hy f hf hr
   · intro hm
     have ht := (htmlFormatmonthExact_proven.2 N A cal lookup y m true hN hA).2.1 hm
     have ht' : (htmlCal N A cal lookup).formatmonth y m true = _ := ht

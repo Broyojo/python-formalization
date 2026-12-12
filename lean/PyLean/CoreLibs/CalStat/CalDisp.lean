@@ -191,16 +191,21 @@ def calMonthdays2 (cal : Calendar) (y m : Int) : Py (Gen (Gen (Int × Int))) :=
 def calYeardays2 (cal : Calendar) (y w : Int) : Py (Gen (List (List (Gen (Int × Int))))) :=
   (cal.yeardays2calendar y w).map (fun rows => Gen.ofList (rows.map (·.map (·.map Gen.ofList))))
 
-/-- A `TextCalendar` instance with first weekday `cal` under the locale table `N`. -/
-def textCal (N : Names) (cal : Calendar) : TextM :=
+/-- A `TextCalendar` instance with first weekday `cal` whose `formatweekday` and
+`formatmonthname` are `fwd` and `fmn` (the `TextCalendar` ones, or `LocaleTextCalendar`'s). -/
+def textCalWith (fwd : Int → Int → Py Str) (fmn : Int → Int → Int → Bool → Py Str) (cal : Calendar) : TextM :=
   let S0 : TextM := {
-    formatday := TC.formatday, formatweekday := TC.formatweekday N,
-    formatmonthname := TC.formatmonthname N, iterweekdays := calIterweekdays cal,
+    formatday := TC.formatday, formatweekday := fwd,
+    formatmonthname := fmn, iterweekdays := calIterweekdays cal,
     monthdays2calendar := calMonthdays2 cal, yeardays2calendar := calYeardays2 cal,
     formatweek := fun _ _ => .ok [], formatweekheader := fun _ => .ok [],
     formatmonth := fun _ _ _ _ => .ok [], formatyear := fun _ _ _ _ _ => .ok [] }
   let S1 := { S0 with formatweek := TC.formatweek S0, formatweekheader := TC.formatweekheader S0 }
   { S1 with formatmonth := TC.formatmonth S1, formatyear := TC.formatyear S1 }
+
+/-- A `TextCalendar` instance with first weekday `cal` under the locale table `N`. -/
+def textCal (N : Names) (cal : Calendar) : TextM :=
+  textCalWith (TC.formatweekday N) (TC.formatmonthname N) cal
 
 /-- `textCal` is a fixed point: each method is its body run on `textCal` itself. -/
 theorem textCal_fix (N : Names) (cal : Calendar) :
@@ -325,12 +330,38 @@ def HC.formatyear (S : HtmlM) (theyear width : Int) : Py Str := do
   let rows ← (rangeStep 1 13 width).mapM (HC.yearRow S theyear width)
   return v ++ rows.flatten ++ lit "</table>"
 
-/-- `str.encode(codec, "xmlcharrefreplace")`, Python/codecs.c
-`PyCodec_XMLCharRefReplaceErrors`: a character the codec cannot encode becomes `&#N;`. -/
-def xmlEncode (enc : Char → Option (List Nat)) (s : Str) : List Nat :=
-  s.flatMap (fun ch => match enc ch with
-    | some b => b
-    | none => (lit "&#" ++ Nat.toDigits 10 ch.toNat ++ [';']).map Char.toNat)
+/-- The replacement `xmlcharrefreplace` puts for a character: `"&#%d;" % ord(ch)`
+(Python/codecs.c `PyCodec_XMLCharRefReplaceErrors`, Objects/unicodeobject.c:8914). -/
+def xmlRefText (ch : Char) : Str := lit "&#" ++ Nat.toDigits 10 ch.toNat ++ [';']
+
+/-- The exception when the codec cannot encode a character of the replacement either,
+Objects/unicodeobject.c:8919-8921 (`raise_encode_exception(..., "character maps to <undefined>")`). -/
+def xmlRefFail : PyExc := .named "UnicodeEncodeError" "~character maps to <undefined>"
+
+/-- One character of the reference through the codec, Objects/unicodeobject.c:8916-8922
+(`charmapencode_output`, `enc_FAILED` raising). -/
+def xmlRefByte (enc : Char → Option (List Nat)) (c : Char) : Py (List Nat) :=
+  match enc c with
+  | some b => .ok b
+  | none => .error xmlRefFail
+
+/-- One character of `str.encode(codec, "xmlcharrefreplace")`: its bytes when the codec can encode it;
+otherwise the reference `&#N;`, each of whose characters is encoded by the same codec
+(Objects/unicodeobject.c:8909-8926, `charmap_encoding_error` passes every replacement character
+through `charmapencode_output`; the ASCII and Latin-1 encoders write the ASCII bytes, which is
+what those codecs give for `&`, `#`, digits and `;`), failing with `xmlRefFail` when it cannot. -/
+def xmlEncodeChar (enc : Char → Option (List Nat)) (ch : Char) : Py (List Nat) :=
+  match enc ch with
+  | some b => .ok b
+  | none => do
+    let parts ← (xmlRefText ch).mapM (xmlRefByte enc)
+    return parts.flatten
+
+/-- `str.encode(codec, "xmlcharrefreplace")` for a stateless codec `enc` (a map from a character
+to its bytes, or `none` when the codec cannot encode it), character by character. -/
+def xmlEncode (enc : Char → Option (List Nat)) (s : Str) : Py (List Nat) := do
+  let parts ← s.mapM (xmlEncodeChar enc)
+  return parts.flatten
 
 /-- `HTMLCalendar._format_html_page`, Lib/calendar.py:577-603. `lookup` is the codec registry
 (`codecs.lookup`, which raises `LookupError` for an unknown name). The year is formatted into the
@@ -340,7 +371,7 @@ def HC.formatHtmlPage (lookup : Str → Py (Char → Option (List Nat))) (theyea
   let encoding := encoding.getD (lit "utf-8")
   let y ← reprInt theyear
   let enc ← lookup encoding
-  return xmlEncode enc (htmlPageText y encoding css content)
+  xmlEncode enc (htmlPageText y encoding css content)
 
 /-- `HTMLCalendar.formatyearpage`, Lib/calendar.py:605-610. -/
 def HC.formatyearpage (S : HtmlM) (theyear width : Int) (css encoding : Option Str) : Py (List Nat) := do
@@ -352,23 +383,45 @@ def HC.formatmonthpage (S : HtmlM) (theyear themonth : Int) (css encoding : Opti
   let content ← S.formatmonth theyear themonth true
   S.formatHtmlPage theyear content css encoding
 
-/-- The codecs the difftest passes, as `lookup`. -/
-def codecLookup (name : Str) : Py (Char → Option (List Nat)) := do
-  let k ← codecOf name
-  return fun ch => if ch.toNat < k.limit then some (encodeChar k ch) else none
+/-- The decoding table of `cp037` (EBCDIC), Lib/encodings/cp037.py: the code point of each byte. -/
+def cp037Table : List Nat := [0, 1, 2, 3, 156, 9, 134, 127, 151, 141, 142, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+  157, 133, 8, 135, 24, 25, 146, 143, 28, 29, 30, 31, 128, 129, 130, 131, 132, 10, 23, 27, 136, 137, 138, 139,
+  140, 5, 6, 7, 144, 145, 22, 147, 148, 149, 150, 4, 152, 153, 154, 155, 20, 21, 158, 26, 32, 160, 226, 228,
+  224, 225, 227, 229, 231, 241, 162, 46, 60, 40, 43, 124, 38, 233, 234, 235, 232, 237, 238, 239, 236, 223, 33,
+  36, 42, 41, 59, 172, 45, 47, 194, 196, 192, 193, 195, 197, 199, 209, 166, 44, 37, 95, 62, 63, 248, 201, 202,
+  203, 200, 205, 206, 207, 204, 96, 58, 35, 64, 39, 61, 34, 216, 97, 98, 99, 100, 101, 102, 103, 104, 105, 171,
+  187, 240, 253, 254, 177, 176, 106, 107, 108, 109, 110, 111, 112, 113, 114, 170, 186, 230, 184, 198, 164, 181,
+  126, 115, 116, 117, 118, 119, 120, 121, 122, 161, 191, 208, 221, 222, 174, 94, 163, 165, 183, 169, 167, 182,
+  188, 189, 190, 91, 93, 175, 168, 180, 215, 123, 65, 66, 67, 68, 69, 70, 71, 72, 73, 173, 244, 246, 242, 243,
+  245, 125, 74, 75, 76, 77, 78, 79, 80, 81, 82, 185, 251, 252, 249, 250, 255, 92, 247, 83, 84, 85, 86, 87, 88,
+  89, 90, 178, 212, 214, 210, 211, 213, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 179, 219, 220, 217, 218, 159]
 
-/-- An `HTMLCalendar` instance. -/
-def htmlCal (N : Names) (A : HtmlAttrs) (cal : Calendar) (lookup : Str → Py (Char → Option (List Nat))) :
-    HtmlM :=
+/-- The codecs the difftest passes, as `lookup`: UTF-8, ASCII, Latin-1 and the EBCDIC charmap `cp037`. -/
+def codecLookup (name : Str) : Py (Char → Option (List Nat)) :=
+  if name = lit "cp037" then
+    .ok fun ch => (cp037Table.idxOf? ch.toNat).map (fun i => [i])
+  else do
+    let k ← codecOf name
+    return fun ch => if ch.toNat < k.limit then some (encodeChar k ch) else none
+
+/-- An `HTMLCalendar` instance whose `formatweekday` and `formatmonthname` are `fwd` and `fmn`
+(the `HTMLCalendar` ones, or `LocaleHTMLCalendar`'s). -/
+def htmlCalWith (fwd : Int → Py Str) (fmn : Int → Int → Bool → Py Str) (A : HtmlAttrs) (cal : Calendar)
+    (lookup : Str → Py (Char → Option (List Nat))) : HtmlM :=
   let S0 : HtmlM := {
-    attrs := A, formatday := HC.formatday A, formatweekday := HC.formatweekday N A,
-    formatmonthname := HC.formatmonthname N A, iterweekdays := calIterweekdays cal,
+    attrs := A, formatday := HC.formatday A, formatweekday := fwd,
+    formatmonthname := fmn, iterweekdays := calIterweekdays cal,
     monthdays2calendar := calMonthdays2 cal, formatHtmlPage := HC.formatHtmlPage lookup,
     formatweek := fun _ => .ok [], formatweekheader := .ok [], formatmonth := fun _ _ _ => .ok [],
     formatyear := fun _ _ => .ok [] }
   let S1 := { S0 with formatweek := HC.formatweek S0, formatweekheader := HC.formatweekheader S0 }
   let S2 := { S1 with formatmonth := HC.formatmonth S1 }
   { S2 with formatyear := HC.formatyear S2 }
+
+/-- An `HTMLCalendar` instance. -/
+def htmlCal (N : Names) (A : HtmlAttrs) (cal : Calendar) (lookup : Str → Py (Char → Option (List Nat))) :
+    HtmlM :=
+  htmlCalWith (HC.formatweekday N A) (HC.formatmonthname N A) A cal lookup
 
 theorem htmlCal_fix (N : Names) (A : HtmlAttrs) (cal : Calendar) (lookup : Str → Py (Char → Option (List Nat))) :
     let S := htmlCal N A cal lookup
@@ -381,11 +434,33 @@ theorem htmlCal_fix (N : Names) (A : HtmlAttrs) (cal : Calendar) (lookup : Str �
 
 /-! ## class _CLIDemoCalendar, Lib/calendar.py:684-820 -/
 
-/-- `_CLIDemoCalendar._get_theme`, Lib/calendar.py:689-692, with `_colorize.get_theme`,
-Lib/_colorize.py:614-635: the calendar section of the theme set by `set_theme` when
-`can_colorize(file=sys.stdout)`, and the all-empty `theme_no_color` otherwise. -/
-def DC.getTheme (canColorize : Bool) (current : Ansi) : Ansi :=
-  if canColorize then current else ⟨[], [], [], []⟩
+/-- What `_colorize` sees, for file objects of type `F`: `can_colorize(file=f)` for each file object
+(Lib/_colorize.py:563-604, which reads the environment, `sys.flags` and `f.fileno()`), and the
+`calendar` section of the theme set by `set_theme` (`_theme`). A theme is modelled by its `calendar`
+section, the only one `calendar` reads. -/
+structure ColorEnv (F : Type) where
+  canColorize : F → Bool
+  theme : Ansi
+
+/-- `theme_no_color.calendar`, Lib/_colorize.py:608 (`Theme.no_colors()` sets every colour to `""`). -/
+def noColorAnsi : Ansi := ⟨[], [], [], []⟩
+
+/-- `sys.stdout` and `sys.stderr` when the call happens. -/
+structure SysFiles (F : Type) where
+  stdout : F
+  stderr : F
+
+/-- `_colorize.get_theme(*, tty_file=None, force_color=False, force_no_color=False)`,
+Lib/_colorize.py:614-635, with `can_colorize(file=tty_file)` taking `None` as `sys.stdout`
+(Lib/_colorize.py:572-573). -/
+def colorizeGetTheme {F : Type} (env : ColorEnv F) (sys : SysFiles F) (ttyFile : Option F)
+    (forceColor forceNoColor : Bool) : Ansi :=
+  if forceColor || (!forceNoColor && env.canColorize (ttyFile.getD sys.stdout)) then env.theme
+  else noColorAnsi
+
+/-- `_CLIDemoCalendar._get_theme`, Lib/calendar.py:689-692: `get_theme(tty_file=sys.stdout)`. -/
+def DC.getTheme {F : Type} (env : ColorEnv F) (sys : SysFiles F) : Ansi :=
+  colorizeGetTheme env sys (some sys.stdout) false false
 
 /-- What `self.<name>` finds on a `_CLIDemoCalendar` instance. -/
 structure DemoM where
@@ -490,21 +565,27 @@ def DC.formatyear (S : DemoM) (theyear w l c m : Int) : Py Str := do
   let body ← rows.enum.mapM (DC.yearRow S theyear w colwidth c l m header)
   return v ++ body.flatten
 
-/-- A `_CLIDemoCalendar(highlight_day=hl)` instance with first weekday `cal`, under the locale
-table `N`, whose `_get_theme()` gives `A`. `super()` is `TextCalendar`, whose
-`formatweekheader` runs on this instance with `TextCalendar.formatweekday`. -/
-def demoCal (A : Ansi) (N : Names) (cal : Calendar) (hl : Highlight) : DemoM :=
+/-- A `_CLIDemoCalendar` instance with first weekday `cal` and `highlight_day = hl` whose
+`_get_theme().calendar` is `A`. `super().formatweekheader` is `TextCalendar.formatweekheader` run on
+this instance, whose `formatweekday` is `T`'s; `formatmonthname` is `fmn` applied to the instance. -/
+def demoCalWith (A : Ansi) (T : TextM) (fmn : DemoM → Int → Int → Int → Bool → Py Str) (cal : Calendar)
+    (hl : Highlight) : DemoM :=
   let S0 : DemoM := {
     highlightDay := hl, getTheme := .ok A, monthdays2calendar := calMonthdays2 cal,
     yeardays2calendar := calYeardays2 cal, formatday := fun _ _ _ _ => .ok [],
     formatweek := fun _ _ _ => .ok [], formatweekheader := fun _ => .ok [],
     formatmonthname := fun _ _ _ _ => .ok [] }
-  let T := textCal N cal
   let S1 := { S0 with formatday := DC.formatday S0 }
   { S1 with
     formatweek := DC.formatweek S1
     formatweekheader := DC.formatweekheader (TC.formatweekheader T) S1
-    formatmonthname := DC.formatmonthname (TC.formatmonthname N) S1 }
+    formatmonthname := fmn S1 }
+
+/-- A `_CLIDemoCalendar(highlight_day=hl)` instance with first weekday `cal`, under the locale
+table `N`, whose `_get_theme()` gives `A`. `super()` is `TextCalendar`, whose
+`formatweekheader` runs on this instance with `TextCalendar.formatweekday`. -/
+def demoCal (A : Ansi) (N : Names) (cal : Calendar) (hl : Highlight) : DemoM :=
+  demoCalWith A (textCal N cal) (fun S => DC.formatmonthname (TC.formatmonthname N) S) cal hl
 
 theorem demoCal_fix (A : Ansi) (N : Names) (cal : Calendar) (hl : Highlight) :
     let S := demoCal A N cal hl
@@ -514,5 +595,33 @@ theorem demoCal_fix (A : Ansi) (N : Names) (cal : Calendar) (hl : Highlight) :
     S.formatmonthname = DC.formatmonthname (TC.formatmonthname N) S ∧
     S.monthdays2calendar = calMonthdays2 cal ∧ S.yeardays2calendar = calYeardays2 cal :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+/-! ## The locale subclasses, Lib/calendar.py:643-681 and :823-826 -/
+
+/-- `with different_locale(loc): return body`, as a method's result: `__enter__` switches `LC_TIME`
+to `loc` (its `locale.Error` is the result), the body reads the names of the locale now set, and
+`__exit__` restores the old locale (`withDifferentLocale`, Lib/calendar.py:620-630; that `LC_TIME`
+is back afterwards is `DifferentLocaleRestores`). -/
+def inLocale {α : Type} (e : LocaleEnv) (loc : String) (body : Names → Py α) : Py α :=
+  (withDifferentLocale e loc (fun e' => body (e'.names e'.current))).1
+
+/-- `LocaleHTMLCalendar(locale=loc)` with first weekday `cal`, in the `LC_TIME` state `e`:
+`formatweekday` and `formatmonthname` run `HTMLCalendar`'s inside `different_locale(self.locale)`,
+Lib/calendar.py:675-681. -/
+def locHtmlCal (e : LocaleEnv) (loc : String) (A : HtmlAttrs) (cal : Calendar)
+    (lookup : Str → Py (Char → Option (List Nat))) : HtmlM :=
+  htmlCalWith (fun d => inLocale e loc (fun N => HC.formatweekday N A d))
+    (fun y m wy => inLocale e loc (fun N => HC.formatmonthname N A y m wy)) A cal lookup
+
+/-- `_CLIDemoLocaleCalendar(highlight_day=hl, locale=loc)` (Lib/calendar.py:823-826) with theme `A`:
+its MRO is `LocaleTextCalendar`, `_CLIDemoCalendar`, `TextCalendar`, so `formatweekday` is
+`LocaleTextCalendar`'s (Lib/calendar.py:655-657, read by `TextCalendar.formatweekheader` under
+`_CLIDemoCalendar.formatweekheader`) and `formatmonthname` is `LocaleTextCalendar`'s, whose
+`super()` is `_CLIDemoCalendar.formatmonthname` (Lib/calendar.py:659-661). -/
+def locDemoCal (A : Ansi) (e : LocaleEnv) (loc : String) (cal : Calendar) (hl : Highlight) : DemoM :=
+  demoCalWith A
+    (textCalWith (fun d w => inLocale e loc (fun N => TC.formatweekday N d w))
+      (fun y m w wy => inLocale e loc (fun N => TC.formatmonthname N y m w wy)) cal)
+    (fun S y m w wy => inLocale e loc (fun N => DC.formatmonthname (TC.formatmonthname N) S y m w wy)) cal hl
 
 end PyLean.CoreLibs.CalStat

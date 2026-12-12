@@ -12,7 +12,10 @@ def encIL (l : List Int) : Json := Json.arr (l.map toJson).toArray
 def encDate (d : Date) : Json := encIL [d.1, d.2.1, d.2.2]
 def encPair (p : Int × Int) : Json := encIL [p.1, p.2]
 def encL {α : Type} (f : α → Json) (l : List α) : Json := Json.arr (l.map f).toArray
-def encBytes (b : List Nat) : Json := toJson (String.ofList (b.map Char.ofNat))
+/-- Bytes as lowercase hex, as Python's `bytes.hex()` (raw bytes such as 0x85 would break the line protocol). -/
+def encBytes (b : List Nat) : Json :=
+  let hex (n : Nat) : Char := "0123456789abcdef".toList.getD n '0'
+  toJson (String.ofList (b.flatMap (fun x => [hex (x / 16 % 16), hex (x % 16)])))
 
 def getS (j : Json) (k : String) : Except String Str := do return (← getStr j k).toList
 def getIL (j : Json) (k : String) : Except String (List Int) := do
@@ -44,6 +47,22 @@ def testEnv (cur user : String) : LocaleEnv where
   userDefault := user
   supported := fun l => l == "C" || l == "C.utf8"
   names := fun _ => cNames
+
+/-- The `LC_TIME` state of the difftest's `main` cases: `C`, with the C names everywhere. -/
+def mainEnv : LocaleEnv where
+  current := "C"
+  userDefault := "C"
+  supported := fun l => l == "C" || l == "C.utf8" || l == "C.UTF-8"
+  names := fun _ => cNames
+
+/-- `locale.normalize(locale._build_localename((L, E)))` for the names the difftest passes
+(Lib/locale.py), checked on 3.15.2. -/
+def testLocName (L E : Str) : String :=
+  match String.ofList L, String.ofList E with
+  | "C", "utf-8" => "C.UTF-8"
+  | "C", "ascii" => "C"
+  | "C", "latin-1" => "C.ISO8859-1"
+  | l, e => l ++ "." ++ e
 
 def testAnsi : Ansi := ⟨lit "\x1b[1m", lit "\x1b[30m\x1b[43m", lit "\x1b[36m", lit "\x1b[0m"⟩
 
@@ -123,6 +142,46 @@ def htmlCalSub (cal : Calendar) : HtmlM :=
   let S1 := { S0 with formatweek := HC.formatweek S0, formatweekheader := HC.formatweekheader S0 }
   let S2 := { S1 with formatmonth := HC.formatmonth S1 }
   { S2 with formatyear := HC.formatyear S2 }
+
+/-- The difftest's failing overrides: `formatweek` raises `ValueError("d" + days)` for a week
+holding day `fd`, `yeardays2calendar` inserts an empty row at `ins` when `0 <= ins <= len(rows)`. -/
+def failWeekErr (fd : Int) (wk : List (Int × Int)) : Option PyExc :=
+  if wk.any (fun p => p.1 == fd) then
+    some (.valueError (String.ofList (lit "d" ++ join [','] (wk.map (fun p => tagI p.1)))))
+  else none
+
+def insertEmpty {α : Type} (ins : Int) (l : List (List α)) : List (List α) :=
+  if 0 ≤ ins ∧ ins.toNat ≤ l.length then l.take ins.toNat ++ [[]] ++ l.drop ins.toNat else l
+
+def failRows (ins : Int) (r : Py (Gen (List (List (Gen (Int × Int)))))) : Py (Gen (List (List (Gen (Int × Int))))) :=
+  r.map (fun g => ⟨insertEmpty ins g.items, g.stop⟩)
+
+def mErr (m : Int) : PyExc := .valueError (String.ofList (lit "m" ++ tagI m))
+
+def textCalFail (cal : Calendar) (fm fd ins : Int) : TextM :=
+  let S0 := textCal cNames cal
+  let S1 := { S0 with
+    formatmonthname := fun y m w wy =>
+      if m = fm then .error (mErr m) else TC.formatmonthname cNames y m w wy
+    formatweek := fun wk w => match failWeekErr fd wk.items with
+      | some e => .error e
+      | none => TC.formatweek S0 (Gen.ofList wk.items) w
+    yeardays2calendar := fun y m => failRows ins (calYeardays2 cal y m) }
+  { S1 with formatyear := TC.formatyear S1 }
+
+def demoCalFail (cal : Calendar) (hl : Highlight) (fm fd ins : Int) : DemoM :=
+  let S := demoCal testAnsi cNames cal hl
+  { S with
+    formatmonthname := fun y m w wy =>
+      if m = fm then .error (mErr m) else S.formatmonthname y m w wy
+    formatweek := fun wk w hd => match failWeekErr fd wk.items with
+      | some e => .error e
+      | none => S.formatweek (Gen.ofList wk.items) w hd
+    yeardays2calendar := fun y m => failRows ins (calYeardays2 cal y m) }
+
+def htmlCalFail (cal : Calendar) (fails : List Int) : HtmlM :=
+  let S := htmlCal cNames htmlDefaults cal codecLookup
+  { S with formatmonth := fun y m wy => if m ∈ fails then .error (mErr m) else S.formatmonth y m wy }
 
 def encAnsi (a : Ansi) : Json := Json.arr #[encS a.header, encS a.highlight, encS a.weekday, encS a.reset]
 
@@ -238,6 +297,14 @@ def runCal (fn : String) (j : Json) : Option (Except String Json) :=
   | "hs.formatweekheader" => some do return encPy encS (htmlCalSub (← cal)).formatweekheader
   | "hs.formatmonth" => some do
     return encPy encS ((htmlCalSub (← cal)).formatmonth (← getInt j "y") (← getInt j "m") (← getBool j "withyear"))
+  | "tf.formatyear" => some do
+    return encPy encS ((textCalFail (← cal) (← getInt j "fm") (← getInt j "fd") (← getInt j "ins")).formatyear
+      (← getInt j "y") (← getInt j "w") (← getInt j "l") (← getInt j "c") (← getInt j "m"))
+  | "df.formatyear" => some do
+    return encPy encS (DC.formatyear (demoCalFail (← cal) (← getHl j) (← getInt j "fm") (← getInt j "fd") (← getInt j "ins"))
+      (← getInt j "y") (← getInt j "w") (← getInt j "l") (← getInt j "c") (← getInt j "m"))
+  | "hf.formatyear" => some do
+    return encPy encS (HC.formatyear (htmlCalFail (← cal) (← getIL j "fails")) (← getInt j "y") (← getInt j "width"))
   | "hs.formatyear" => some do return encPy encS ((htmlCalSub (← cal)).formatyear (← getInt j "y") (← getInt j "width"))
   | "l.default" => some do
     return encPy toJson (getDefaultLocale (testEnv (← getStr j "cur") (← getStr j "user")))
@@ -272,10 +339,15 @@ def runCal (fn : String) (j : Json) : Option (Except String Json) :=
     return encPy encS (DC.formatmonth (demoCal testAnsi cNames (← cal) (← getHl j)) (← getInt j "y") (← getInt j "m") (← getInt j "w") (← getInt j "l"))
   | "d.formatyear" => some do
     return encPy encS (DC.formatyear (demoCal testAnsi cNames (← cal) (← getHl j)) (← getInt j "y") (← getInt j "w") (← getInt j "l") (← getInt j "c") (← getInt j "m"))
-  | "d.get_theme" => some do return encAnsi (DC.getTheme (← getBool j "color") testAnsi)
+  | "d.get_theme" => some do
+    let out ← getBool j "out"
+    let err ← getBool j "err"
+    -- file objects: `true` is `sys.stdout`, `false` is `sys.stderr`
+    return encAnsi (DC.getTheme ⟨fun f => if f then out else err, testAnsi⟩ ⟨true, false⟩)
   | "main" => some do
     let t ← getIL j "today"
-    return encPy encMain (mainBody testAnsi cNames codecLookup (t[0]!, t[1]!, t[2]!) (← getOptions j))
+    return encPy encMain (mainBody (⟨fun _ => true, testAnsi⟩ : ColorEnv Bool) ⟨true, false⟩ mainEnv testLocName
+      codecLookup (t[0]!, t[1]!, t[2]!) (← getOptions j))
   | _ => none
 
 end PyLean.CoreLibs.CalStat
