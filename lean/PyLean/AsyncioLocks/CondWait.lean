@@ -142,12 +142,13 @@ theorem condAfterReacq_run (pend : Except Exc Val) (err : Bool) (V : World) :
   · cases pend <;> rfl
   · rfl
 
-theorem condReacq_run (c : Nat) (pend : Except Exc Val) (err : Bool) (V : World) :
-    condReacq c pend err V =
+theorem condReacq_run (c : Nat) (pend : Except Exc Val) (err : Bool)
+    (rk : Except Exc Val → Bool → LKont) (V : World) :
+    condReacqF c pend err rk V =
       if fastAcq V (V.cond c).lock then condAfterReacq pend err (acqFastW V (V.cond c).lock)
       else (acqSlowW V (V.cond c).lock,
-        .ok (.wait V.futs.length (.lockAcq (V.cond c).lock V.futs.length (.reacq c pend err)))) := by
-  unfold condReacq
+        .ok (.wait V.futs.length (.lockAcq (V.cond c).lock V.futs.length (rk pend err)))) := by
+  unfold condReacqF
   rw [M.bind_run, getC_run]; dsimp only
   rw [M.bind_run, lockAcquire0_run]
   unfold fastAcq
@@ -269,7 +270,7 @@ def CondWaitSpec : Prop :=
 theorem condWait_proven : CondWaitSpec := by
   refine ⟨fun c W hL hl => ?_, fun c f exc W => ?_, fun c g pend err exc W => ?_⟩
   · -- start
-    unfold condWaitStart
+    unfold condWaitStart condWaitStartF
     simp only [M.bind_run, getC_run, getL_run]
     by_cases hk : (W.lock (W.cond c).lock).locked = true
     · simp only [hk, Bool.not_true, Bool.false_eq_true, ite_false, ite_true, newFut_run, M.bind_run]

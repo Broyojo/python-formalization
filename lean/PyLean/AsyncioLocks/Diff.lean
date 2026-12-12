@@ -13,6 +13,14 @@ namespace PyLean.AsyncioLocks
 
 open Lean PyLean.Diff
 
+def getPred (j : Json) : Except String Pred := do
+  let a ← j.getArr?
+  match ← (a.getD 0 .null).getStr? with
+  | "evIsSet" => return .evIsSet (← (a.getD 1 .null).getNat?)
+  | "qSize" => return .qSize (← (a.getD 1 .null).getNat?)
+  | "boom" => return .boom
+  | s => throw s!"unknown predicate {s}"
+
 def getOp (j : Json) : Except String Op := do
   let a ← j.getArr?
   let n (i : Nat) : Except String Nat := (a.getD i .null).getNat?
@@ -48,6 +56,13 @@ def getOp (j : Json) : Except String Op := do
   | "qEmpty" => return .qEmpty (← n 1)
   | "sleep0" => return .sleep0
   | "cancel" => return .cancel (← n 1)
+  | "cWaitFor" => return .cWaitFor (← n 1) (← getPred (a.getD 2 .null))
+  | "bWait" => return .bWait (← n 1)
+  | "bEnter" => return .bEnter (← n 1)
+  | "bReset" => return .bReset (← n 1)
+  | "bAbort" => return .bAbort (← n 1)
+  | "bNWaiting" => return .bNWaiting (← n 1)
+  | "bBroken" => return .bBroken (← n 1)
   | s => throw s!"unknown op {s}"
 
 def encVal : Val → Json
@@ -89,6 +104,7 @@ def encWorld (w : World) : Json :=
     ("queues", Json.arr (w.queues.map fun x => Json.arr #[toJson x.items, toJson x.getters.length,
       toJson x.putters.length, toJson x.unfinished, toJson x.isShutdown, toJson x.finished.value,
       toJson x.finished.waiters.length]).toArray),
+    ("bars", Json.arr (w.bars.map fun x => Json.arr #[toJson (String.ofList x.state.value), toJson x.count]).toArray),
     ("reprs", Json.arr (reprs w).toArray)]
 
 def getKind (s : String) : Except String QKind :=
@@ -110,10 +126,14 @@ def runCase (j : Json) : Except String Json := do
     pure (← getKind (← (a.getD 0 .null).getStr?), ← (a.getD 1 .null).getInt?)
   let progs ← (← (← field j "tasks").getArr?).toList.mapM fun p => do
     (← p.getArr?).toList.mapM getOp
+  let bars ← (← (← field j "bars").getArr?).toList.mapM (·.getInt?)
   match semsJ.mapM fun (v, b) => semNew v b with
   | .error e => return encOut (.error e)
   | .ok sems =>
-    match runLoop 100000 (initWorld progs nLocks nEvents conds sems queues) with
+    let w0 := bars.foldl (fun w p => match barNew (fun p : Int => .ok (decide (p < 1))) p w with
+      | (w', .ok x) => { w' with bars := w'.bars ++ [x] }
+      | (w', .error _) => w') (initWorld progs nLocks nEvents conds sems queues)
+    match runLoop 100000 w0 with
     | none => return encOut (.error .modelFuel)
     | some w => return Json.mkObj [("ok", encWorld w)]
 

@@ -29,7 +29,7 @@ LIMIT = 100000
 
 
 def gen_op(rng, theme, n):
-    nl, ne, nc, ns, nq, nt = n
+    nl, ne, nc, ns, nq, nt, nb = n
     choices = [("sleep0",)] * 3 + [("cancel", rng.randrange(nt))] * 2
     if nl and theme in ("lock", "cond", "mix"):
         l = rng.randrange(nl)
@@ -44,6 +44,18 @@ def gen_op(rng, theme, n):
     if ns and theme in ("sem", "mix"):
         s = rng.randrange(ns)
         choices += [("sAcq", s)] * 4 + [("sRel", s)] * 3 + [("sLocked", s)]
+    if nc and theme in ("cond", "mix", "waitfor"):
+        c = rng.randrange(nc)
+        pred = rng.choice([["evIsSet", rng.randrange(ne)]] * 3 + [["qSize", rng.randrange(nq)]] * 2 + [["boom"]])
+        choices += [("cWaitFor", c, pred)] * (4 if theme == "waitfor" else 1)
+        if theme == "waitfor":
+            choices += [("cAcq", c)] * 3 + [("cRel", c)] * 2 + [("cNotifyAll", c)] * 2 + [("cNotify", c, 1)]
+            choices += [("eSet", rng.randrange(ne)), ("eClear", rng.randrange(ne)),
+                        ("qPutNw", rng.randrange(nq), 1), ("qGetNw", rng.randrange(nq))]
+    if nb and theme in ("barrier", "mix"):
+        b = rng.randrange(nb)
+        choices += ([("bWait", b)] * 5 + [("bEnter", b)] * 2 + [("bReset", b)] * 2 + [("bAbort", b)]
+                    + [("bNWaiting", b), ("bBroken", b)])
     if nq and theme in ("queue", "mix"):
         q = rng.randrange(nq)
         x = rng.choice([0, 1, 2, 3, -5, 7, 2**64])
@@ -54,7 +66,8 @@ def gen_op(rng, theme, n):
 
 
 def gen_case(rng):
-    theme = rng.choice(["lock", "lock", "event", "cond", "cond", "sem", "sem", "queue", "queue", "mix"])
+    theme = rng.choice(["lock", "lock", "event", "cond", "cond", "sem", "sem", "queue", "queue", "mix",
+                        "waitfor", "waitfor", "barrier", "barrier", "barrier"])
     nl = rng.randint(1, 2)
     ne = rng.randint(1, 2)
     nc = rng.randint(1, 2)
@@ -62,10 +75,11 @@ def gen_case(rng):
     sems = [[-1 if rng.random() < 0.02 else rng.choice([0, 1, 1, 2, 3]), rng.random() < 0.5] for _ in range(rng.randint(1, 2))]
     queues = [[rng.choice(list(KINDS)), rng.choice([-1, 0, 1, 1, 2, 3])] for _ in range(rng.randint(1, 2))]
     nt = rng.randint(1, 5)
-    n = (nl, ne, nc, len(sems), len(queues), nt)
+    bars = [rng.choice([1, 2, 2, 3, 3, 4]) for _ in range(rng.randint(1, 2))]
+    n = (nl, ne, nc, len(sems), len(queues), nt, len(bars))
     tasks = [[gen_op(rng, theme, n) for _ in range(rng.randint(0, 8))] for _ in range(nt)]
     return {"mod": "asynciolocks", "fn": "run", "locks": nl, "events": ne, "conds": conds,
-            "sems": sems, "queues": queues, "tasks": tasks}
+            "sems": sems, "queues": queues, "bars": bars, "tasks": tasks}
 
 
 STATES = ["filling", "draining", "resetting", "broken"]
@@ -108,8 +122,15 @@ def run_python(c):
     evs = [asyncio.Event() for _ in range(c["events"])]
     conds = [asyncio.Condition(locks[i]) for i in c["conds"]]
     queues = [KINDS[k](m) for k, m in c["queues"]]
+    bars = [asyncio.Barrier(p) for p in c["bars"]]
     tasks = []
     log = []
+
+    def pred(p):
+        if p[0] == "evIsSet": return lambda: evs[p[1]].is_set()
+        if p[0] == "qSize": return lambda: queues[p[1]].qsize()
+        if p[0] == "boom": return lambda: 1 / 0
+        raise AssertionError(p)
 
     async def do(op):
         k, a = op[0], op[1:]
@@ -143,6 +164,13 @@ def run_python(c):
         if k == "qEmpty": return queues[a[0]].empty()
         if k == "sleep0": return await asyncio.sleep(0)
         if k == "cancel": return tasks[a[0]].cancel()
+        if k == "cWaitFor": return await conds[a[0]].wait_for(pred(a[1]))
+        if k == "bWait": return await bars[a[0]].wait()
+        if k == "bEnter": return await bars[a[0]].__aenter__()
+        if k == "bReset": return await bars[a[0]].reset()
+        if k == "bAbort": return await bars[a[0]].abort()
+        if k == "bNWaiting": return bars[a[0]].n_waiting
+        if k == "bBroken": return bars[a[0]].broken
         raise AssertionError(k)
 
     async def prog(i, ops):
@@ -167,16 +195,19 @@ def run_python(c):
             if n > LIMIT:
                 return {"exc": "<model fuel exhausted>", "msg": ""}
             loop._run_once()
+        all_locks = locks + [b._cond._lock for b in bars]
+        all_conds = conds + [b._cond for b in bars]
         out = {
             "log": [list(e) for e in log],
             "tasks": [("cancelled" if t.cancelled() else "ok") if t.done() else "pending" for t in tasks],
-            "locks": [[l._locked, len(l._waiters or ())] for l in locks],
+            "locks": [[l._locked, len(l._waiters or ())] for l in all_locks],
             "events": [[e._value, len(e._waiters)] for e in evs],
-            "conds": [len(cd._waiters) for cd in conds],
+            "conds": [len(cd._waiters) for cd in all_conds],
             "sems": [[s._value, len(s._waiters or ())] for s in sems],
             "queues": [[list(q._queue), len(q._getters), len(q._putters), q._unfinished_tasks,
                         q._is_shutdown, q._finished._value, len(q._finished._waiters)] for q in queues],
-            "reprs": [objrepr(o) for o in locks + evs + conds + sems],
+            "bars": [[b._state.value, b._count] for b in bars],
+            "reprs": [objrepr(o) for o in all_locks + evs + all_conds + sems],
         }
         return {"ok": out}
     finally:

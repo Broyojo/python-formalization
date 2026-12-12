@@ -1,0 +1,67 @@
+id: asynciolocks-barrier-duplicate-index
+title: "asyncio.Barrier.wait: a waiter cancelled while filling lets a later arrival reuse an index held in the same round"
+priority: P3
+kind: logic-error
+module: asynciolocks
+files: [Lib/asyncio/locks.py]
+functions: ["Barrier.wait", "Barrier._exit"]
+status: duplicate
+summary: |
+  Barrier.wait (Lib/asyncio/locks.py:511-532) assigns index = self._count, then
+  self._count += 1 (:521-522). A waiter cancelled while the barrier is still filling leaves
+  through the finally at :529-532, which does self._count -= 1. The waiters that remain keep
+  the indices they already hold. The next arrival takes index = self._count, so for
+  Barrier(3) two tasks in the same round both get index 1 and index 0 is never returned.
+likelihood: |
+  Moderate for code that cancels barrier waiters (timeouts around wait()), but it only matters
+  to callers that use the returned index to divide work.
+maybe_intended: |
+  No. The docstring promises a unique index, and upstream accepted the report and fixed it.
+reproducer: |
+  import asyncio, sys
+  async def main():
+      b = asyncio.Barrier(3)
+      got = {}
+      async def party(name):
+          try:
+              got[name] = await b.wait()
+          except asyncio.CancelledError:
+              got[name] = "cancelled"
+      t0 = asyncio.create_task(party("A"))
+      t1 = asyncio.create_task(party("B"))
+      await asyncio.sleep(0)
+      t0.cancel()
+      await asyncio.sleep(0)
+      await asyncio.sleep(0)
+      t2 = asyncio.create_task(party("C"))
+      t3 = asyncio.create_task(party("D"))
+      await asyncio.gather(t1, t2, t3)
+      idx = [got[k] for k in "BCD"]
+      print(sys.version.split()[0], got)
+      if sorted(idx) != [0, 1, 2]:
+          print("REPRODUCED asynciolocks-barrier-duplicate-index")
+  asyncio.run(main())
+expected: |
+  B, C and D, which pass the barrier together, receive the indices 0, 1 and 2 in some order.
+observed: |
+  python3 3.15.2: {'A': 'cancelled', 'D': 2, 'B': 1, 'C': 1}. REPRODUCED.
+  main (vendor/cpython-main/python.exe, 3.16.0a2+dev): {'A': 'cancelled', 'D': 2, 'B': 0, 'C': 1}.
+  Not reproduced; fixed on main. Lib/asyncio/locks.py on main differs from 3.15.2 only in
+  Condition._notify, so the fix is not in Barrier's Python source.
+promised_by: |
+  Lib/asyncio/locks.py:516 (Barrier.wait docstring): "Returns an unique and individual index
+  number from 0 to 'parties-1'."
+cause: |
+  Lib/asyncio/locks.py:521-522 hands out _count as the index, and :529-530 decrements _count when
+  a waiter leaves early, without renumbering the waiters that remain.
+possible_fix: |
+  Already fixed upstream (gh-155233). The alternatives discussed there are to assign indices at
+  release time, or to hand out the lowest index that is still free.
+duplicates:
+  issues:
+    - {number: 155233, state: closed, relation: "duplicate: same defect and same cancel-while-filling scenario; closed as completed 2026-11-05 ('Fixed'); main no longer reproduces it, 3.15.2 still does"}
+  queries: ['gh search issues --repo python/cpython asyncio Barrier index cancelled (155233)', 'gh search issues --repo python/cpython asyncio barrier unique index (155233)', 'gh search issues --repo python/cpython Barrier wait cancel count (155233)']
+  bugforge: "README has no Barrier entries (grep -i barrier: none)"
+lean:
+  property: PyLean.AsyncioLocks.BarIndexUnique
+  theorem: PyLean.AsyncioLocks.barIndexUnique_refuted

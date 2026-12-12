@@ -10,6 +10,8 @@ import PyLean.AsyncioLocks.QueueShutdown
 import PyLean.AsyncioLocks.Objects
 import PyLean.AsyncioLocks.CondNotify
 import PyLean.AsyncioLocks.CondWait
+import PyLean.AsyncioLocks.Barrier
+import PyLean.AsyncioLocks.BarrierIndex
 
 /-!
 asyncio's synchronization primitives (`Lib/asyncio/locks.py`) and queues
@@ -174,7 +176,62 @@ def entries : List Entry := [
     statement := "Every segment of Condition.wait(), in every world and for every thrown-in exception: at the start, RuntimeError('cannot wait on un-acquired lock') with no change when the lock is not locked, else a new pending future is created, the lock released (first lock waiter completed with True), the future appended to _waiters and the task suspends on it; after await fut, the future is removed (ValueError if gone) giving True or the exception, then the lock is re-acquired: taken at once, the outcome is returned and an exception first runs _notify(1); else the task suspends on a new lock future; after each await self.acquire() in the loop, a caught CancelledError is raised (after _notify(1)) once the lock is held, a CancelledError from acquire() loops again, any other exception is raised after _notify(1)."
     source := "wait docstring (locks.py:249-262); the comments at locks.py:278-280, :295-299; locks.py:263-301"
     status := .proven, prop := ``CondWaitSpec, thm := some ``condWait_proven
-    notes := "Wrong functions rejected on 3.15.2 (mutated locks.py copies run under a hand-driven loop): breaking out of the re-acquire loop on CancelledError (the task raises while another task holds the lock); no _notify(1) in except (a notified-then-cancelled waiter's wake-up is lost); _notify(2); return await fut (False) instead of True; not removing fut from _waiters. Hypotheses (type invariants): the condition's lock exists and its waiters are futures. Scope: _get_loop's different-loop RuntimeError is outside the one-loop model." }
+    notes := "Wrong functions rejected on 3.15.2 (mutated locks.py copies run under a hand-driven loop): breaking out of the re-acquire loop on CancelledError (the task raises while another task holds the lock); no _notify(1) in except (a notified-then-cancelled waiter's wake-up is lost); _notify(2); return await fut (False) instead of True; not removing fut from _waiters. Hypotheses (type invariants): the condition's lock exists and its waiters are futures. Scope: _get_loop's different-loop RuntimeError is outside the one-loop model." },
+  { id := "asynciolocks-condition-wait-for", pyFile := "Lib/asyncio/locks.py"
+    pyFns := ["Condition.wait_for"]
+    statement := "For every predicate (a fallible world action returning an object plus a fallible truth test) and every caller, in every world and for every thrown-in exception: the predicate is called first; its exception, or one from the truth test, is the outcome; a true result returns the predicate's object itself; a false one starts Condition.wait() (raising what its start raises or suspending); when that wait() segment returns the predicate is called again, when it raises (CancelledError included) the exception propagates without another predicate call, and while it is suspended the task stays suspended."
+    source := "locks.py:303-315 (docstring: 'The final predicate value is the return value')"
+    status := .proven, prop := ``WaitForSpec, thm := some ``waitFor_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated locks.py copies run under a hand-driven loop): return True instead of result; an extra wait() before the first predicate call; swallowing CancelledError from wait(); treating a raising predicate as false. Generic over the predicate: evIsSet/qSize are real world reads, boom raises, and truth testing an arbitrary object is a fallible step (checked with an object whose __bool__ raises)." },
+  { id := "asynciolocks-barrier-wait", pyFile := "Lib/asyncio/locks.py"
+    pyFns := ["Barrier.wait"]
+    statement := "Every segment of Barrier.wait() in every world: async with self._cond acquires as Lock.acquire does (suspending or raising as it does) and its exit releases the lock after the finally, a release error replacing the outcome; the body runs _block(); in the try, index is _count read once and _count becomes index + 1; when index + 1 == parties, _release() is run and index returned, otherwise _wait() runs with that index; the finally (on return or exception, never on suspension) decrements _count and runs _exit(), whose exception replaces the outcome."
+    source := "locks.py:511-532"
+    status := .proven, prop := ``BarWaitSpec, thm := some ``barWait_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated locks.py copies run under a hand-driven loop): index read after the increment; no decrement in the finally; releasing at index == parties; _exit() before the decrement. _block, _wait, _release and _exit are pinned by their own entries; this one fixes their order and the try/finally. The index-uniqueness docstring sentence is refuted separately (asynciolocks-barrier-index-unique)." },
+  { id := "asynciolocks-barrier-block", pyFile := "Lib/asyncio/locks.py"
+    pyFns := ["Barrier._block"]
+    statement := "_block() waits with wait_for on the predicate state not in (DRAINING, RESETTING), read at every call: in those states the task starts Condition.wait(), otherwise the loop ends at once. When wait_for has an outcome: an exception propagates; still waiting, the task stays suspended; done, a BROKEN barrier raises BrokenBarrierError('Barrier aborted') with nothing changed, any other state goes on into wait()'s try body."
+    source := "locks.py:534-548"
+    status := .proven, prop := ``BarBlockSpec, thm := some ``barBlock_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated locks.py copies run under a hand-driven loop): predicate checks only DRAINING; no BROKEN check; inverted predicate (state in ...). Checked with a reset while two tasks wait, then new arrivals that must block until the barrier is filling again." },
+  { id := "asynciolocks-barrier-wait-inner", pyFile := "Lib/asyncio/locks.py"
+    pyFns := ["Barrier._wait"]
+    statement := "_wait() waits with wait_for on the predicate state is not FILLING: while filling the task starts Condition.wait(), otherwise the loop ends at once. When wait_for has an outcome: an exception propagates; still waiting, the task stays suspended; done, a BROKEN or RESETTING barrier raises BrokenBarrierError('Abort or reset of barrier') with nothing changed, otherwise wait() returns the task's index."
+    source := "locks.py:558-567"
+    status := .proven, prop := ``BarWaitInSpec, thm := some ``barWaitIn_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated locks.py copies run under a hand-driven loop): raising only for BROKEN (a reset lets waiters return); waiting only while DRAINING; no broken check at all." },
+  { id := "asynciolocks-barrier-release", pyFile := "Lib/asyncio/locks.py"
+    pyFns := ["Barrier._release"]
+    statement := "For a barrier whose condition waiters are futures (type invariant), in every world: the state becomes DRAINING first; then with the lock locked every distinct pending condition waiter is completed with False (callbacks scheduled in order) and None is returned; with it not locked RuntimeError('cannot notify on un-acquired lock') is raised and the DRAINING state is kept."
+    source := "locks.py:550-556"
+    status := .proven, prop := ``BarReleaseSpec, thm := some ``barRelease_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated locks.py copies run under a hand-driven loop): notify_all() before the state change; notify(1) instead of notify_all(); RESETTING instead of DRAINING. Also checked by calling _release() directly without the lock (RuntimeError after the state change)." },
+  { id := "asynciolocks-barrier-exit", pyFile := "Lib/asyncio/locks.py"
+    pyFns := ["Barrier._exit"]
+    statement := "For a barrier whose condition waiters are futures (type invariant), in every world: with _count not 0 nothing happens; with _count == 0 a RESETTING or DRAINING barrier becomes FILLING (FILLING and BROKEN are kept), then notify_all() wakes every distinct pending condition waiter with False if the lock is locked, else raises RuntimeError('cannot notify on un-acquired lock') after the state change."
+    source := "locks.py:569-575"
+    status := .proven, prop := ``BarExitSpec, thm := some ``barExit_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated locks.py copies run under a hand-driven loop): _count <= 0 instead of == 0 (checked with _count == -1); setting FILLING in every state (un-breaks a BROKEN barrier); notifying only when the state changed. Also checked by calling _exit() directly with _count 1, -1 and 0 in DRAINING and BROKEN." },
+  { id := "asynciolocks-barrier-reset", pyFile := "Lib/asyncio/locks.py"
+    pyFns := ["Barrier.reset"]
+    statement := "reset() in every world: async with self._cond acquires as Lock.acquire does; the body sets RESETTING when _count > 0 and the state is not already RESETTING (else leaves it), sets FILLING when _count <= 0, then notify_all() (waking every pending condition waiter with False); the exit releases the lock even when notify_all() raised, a release error replacing the outcome; the result is None."
+    source := "locks.py:577-590"
+    status := .proven, prop := ``BarResetSpec, thm := some ``barReset_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated locks.py copies run under a hand-driven loop): always FILLING; no notify_all(); _count >= 0 instead of > 0. Checked with reset while two tasks wait (both get BrokenBarrierError, the barrier then fills again) and with reset on an empty barrier." },
+  { id := "asynciolocks-barrier-abort", pyFile := "Lib/asyncio/locks.py"
+    pyFns := ["Barrier.abort"]
+    statement := "abort() in every world: async with self._cond acquires as Lock.acquire does; the body sets BROKEN in every state and runs notify_all() (waking every pending condition waiter with False); the exit releases the lock even when notify_all() raised, a release error replacing the outcome; the result is None."
+    source := "locks.py:592-600"
+    status := .proven, prop := ``BarAbortSpec, thm := some ``barAbort_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated locks.py copies run under a hand-driven loop): no notify_all() (waiters hang); RESETTING instead of BROKEN; notify_all() without holding the lock (RuntimeError). Checked with abort while a task waits (BrokenBarrierError 'Abort or reset of barrier') and a later wait() ('Barrier aborted')." },
+  { id := "asynciolocks-barrier-index-unique", pyFile := "Lib/asyncio/locks.py"
+    pyFns := ["Barrier.wait", "Barrier._block", "Barrier._wait", "Barrier._release", "Barrier._exit", "Barrier.__init__"]
+    statement := "For every program of Barrier(p).wait(), yields and cancellations under every schedule: when at most p wait() calls have returned normally (one round), their indices are pairwise distinct."
+    source := "Barrier.wait docstring (locks.py:516): 'Returns an unique and individual index number from 0 to parties-1'"
+    status := .refuted, prop := ``BarIndexUnique, thm := some ``barIndexUnique_refuted
+    bug := some "asynciolocks-barrier-duplicate-index"
+    notes := "Barrier(3): two tasks wait (indices 0 and 1), the first is cancelled and its finally drops _count to 1; a third arrival takes index 1 again and a fourth completes the round with 2, so the round returns [1, 1, 2]. Computed on the FIFO loop (runLoop). Duplicate of gh-155233 (closed, fixed on main; 3.15.2 still reproduces)." }
 ]
 
 end PyLean.AsyncioLocks

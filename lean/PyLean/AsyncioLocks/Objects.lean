@@ -119,28 +119,12 @@ def semRepr (res : List Char) (s : Nat) : M (List Char) := do
 
 /-! ## Barrier -/
 
-/-- `_BarrierState`, `locks.py:469-473`. -/
-inductive BState where
-  | filling
-  | draining
-  | resetting
-  | broken
-  deriving Repr, DecidableEq, Inhabited
-
 /-- `_BarrierState.X.value`. -/
 def BState.value : BState → List Char
   | .filling => "filling".toList
   | .draining => "draining".toList
   | .resetting => "resetting".toList
   | .broken => "broken".toList
-
-/-- A barrier's attributes; `parties` is whatever object was passed. -/
-structure BarSt (α : Type) where
-  cond : Nat
-  parties : α
-  state : BState := .filling
-  count : Int := 0
-  deriving Repr, DecidableEq
 
 /-- `Barrier.__init__`, `locks.py:485-494`. `lt1 parties` is the outcome of `parties < 1` with
 its truth value (any exception a non-int comparison raises). -/

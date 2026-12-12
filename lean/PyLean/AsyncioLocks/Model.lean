@@ -163,6 +163,51 @@ structure QSt where
   isShutdown : Bool := false
   deriving Repr, DecidableEq, Inhabited
 
+/-- `_BarrierState`, `locks.py:469-473`. -/
+inductive BState where
+  | filling
+  | draining
+  | resetting
+  | broken
+  deriving Repr, DecidableEq, Inhabited
+
+/-- A barrier's attributes (`locks.py:490-494`); `parties` is whatever object was passed (in the
+event-loop world an `int`). -/
+structure BarSt (α : Type) where
+  cond : Nat
+  parties : α
+  state : BState := .filling
+  count : Int := 0
+  deriving Repr, DecidableEq, Inhabited
+
+/-- A `wait_for` predicate a program can pass (the difftest's lambdas); its meaning is `predRun`.
+Statements about `wait_for` quantify over every predicate (any world action), not these. -/
+inductive Pred where
+  /-- `lambda: ev.is_set()` -/
+  | evIsSet (e : Nat)
+  /-- `lambda: q.qsize()`, an int (true when non-zero) -/
+  | qSize (q : Nat)
+  /-- `lambda: 1 / 0` -/
+  | boom
+  deriving Repr, DecidableEq, Inhabited
+
+/-- Who called `Condition.wait_for` (and so what happens when it returns or raises). -/
+inductive WK where
+  /-- `await cond.wait_for(p)` in a program. -/
+  | user (p : Pred)
+  /-- `Barrier._block` inside `Barrier.wait` (`locks.py:540-544`). -/
+  | barBlock (b : Nat)
+  /-- `Barrier._wait` inside `Barrier.wait`, with the task's `index` (`locks.py:564`). -/
+  | barWait (b : Nat) (index : Int)
+  deriving Repr, DecidableEq, Inhabited
+
+/-- The body of an `async with self._cond:` in a barrier method. -/
+inductive BOp where
+  | wait
+  | reset
+  | abort
+  deriving Repr, DecidableEq, Inhabited
+
 /-- One step of a task program. -/
 inductive Op where
   | lAcq (l : Nat) | lRel (l : Nat) | lLocked (l : Nat) | lEnter (l : Nat) | lExit (l : Nat)
@@ -175,6 +220,9 @@ inductive Op where
   | qSize (q : Nat) | qFull (q : Nat) | qEmpty (q : Nat)
   | sleep0
   | cancel (t : Nat)
+  | cWaitFor (c : Nat) (p : Pred)
+  | bWait (b : Nat) | bEnter (b : Nat) | bReset (b : Nat) | bAbort (b : Nat)
+  | bNWaiting (b : Nat) | bBroken (b : Nat)
   deriving Repr, DecidableEq, Inhabited
 
 instance : DecidableEq (Except Exc Val)
@@ -193,6 +241,10 @@ inductive LKont where
   /-- The re-acquire loop of `Condition.wait` (`locks.py:282-293`): the outcome of the inner
   `try` (`pend`) and whether a `CancelledError` was caught so far (`err`). -/
   | reacq (c : Nat) (pend : Except Exc Val) (err : Bool)
+  /-- The same loop inside a `Condition.wait` called by `wait_for` on behalf of `k`. -/
+  | reacqK (c : Nat) (pend : Except Exc Val) (err : Bool) (k : WK)
+  /-- `async with self._cond:` entering a barrier method (`locks.py:518, 583, 598`). -/
+  | barEnter (b : Nat) (op : BOp)
   deriving Repr, DecidableEq, Inhabited
 
 /-- Where a task's coroutine is suspended. -/
@@ -207,6 +259,8 @@ inductive Frame where
   | evWait (r : EvRef) (f : Nat)
   /-- `await fut` in `Condition.wait`, `locks.py:272`. -/
   | condWait (c f : Nat)
+  /-- `await fut` in a `Condition.wait` called by `wait_for` on behalf of `k`. -/
+  | condWaitK (c f : Nat) (k : WK)
   /-- `await fut` in `Semaphore.acquire`, `locks.py:407`. -/
   | semAcq (s f : Nat)
   /-- `await putter` in `Queue.put`, `queues.py:139`. -/
@@ -243,6 +297,8 @@ structure World where
   conds : List CondSt := []
   sems : List SemSt := []
   queues : List QSt := []
+  /-- Barriers (with `int` parties). -/
+  bars : List (BarSt Int) := []
   /-- `(task, op index, outcome)` in the order operations finish. -/
   log : List (Nat × Nat × Except Exc Val) := []
   deriving Repr, Inhabited
@@ -744,35 +800,227 @@ def lockAcqOp (l : Nat) (k : LKont) (v : Val) : M Susp := do
 def condAfterReacq (pend : Except Exc Val) (err : Bool) : M Susp :=
   if err then throw .cancelled else .ret <$> rethrow pend
 
-/-- `while True: try: await self.acquire(); break ...`, `locks.py:282-288`, started afresh. -/
-def condReacq (c : Nat) (pend : Except Exc Val) (err : Bool) : M Susp := do
+/-- `while True: try: await self.acquire(); break ...`, `locks.py:282-288`, started afresh; a
+suspension resumes in frame `.lockAcq lk f (rk pend err)`. -/
+def condReacqF (c : Nat) (pend : Except Exc Val) (err : Bool) (rk : Except Exc Val → Bool → LKont) :
+    M Susp := do
   let lk := (← getC c).lock
   match ← lockAcquire0 lk with
   | none => condAfterReacq pend err
-  | some f => return .wait f (.lockAcq lk f (.reacq c pend err))
+  | some f => return .wait f (.lockAcq lk f (rk pend err))
+
+def condReacq (c : Nat) (pend : Except Exc Val) (err : Bool) : M Susp := condReacqF c pend err (.reacq c)
 
 /-- `except BaseException: self._notify(1); raise`, `locks.py:294-301`. -/
 def condOuter (c : Nat) (m : M Susp) : M Susp :=
   tryCatch m fun e => do condNotifyIn c (intGe 1); throw e
 
-/-- `Condition.wait` up to `await fut` (`locks.py:263-272`). -/
-def condWaitStart (c : Nat) : M Susp := do
+/-- `Condition.wait` up to `await fut` (`locks.py:263-272`), suspending in frame `mk fut`. -/
+def condWaitStartF (c : Nat) (mk : Nat → Frame) : M Susp := do
   let x ← getC c
   if !(← getL x.lock).locked then throw (.runtimeError "cannot wait on un-acquired lock")
   let f ← newFut (.cond c)
   lockRelease x.lock
   let x ← getC c
   setC c { x with waiters := x.waiters ++ [f] }
-  return .wait f (.condWait c f)
+  return .wait f (mk f)
+
+def condWaitStart (c : Nat) : M Susp := condWaitStartF c (.condWait c)
 
 /-- `Condition.wait` after `await fut` (`locks.py:272-301`). -/
-def condWaitResume (c f : Nat) (exc : Option Exc) : M Susp :=
+def condWaitResumeF (c f : Nat) (exc : Option Exc) (rk : Except Exc Val → Bool → LKont) : M Susp :=
   condOuter c (do
     let pend ← capture (finallyM (do discard (awaitResume f exc); pure (Val.bool true)) (do
       let x ← getC c
       let ws ← rethrow (dequeRemove x.waiters f)
       setC c { x with waiters := ws }))
-    condReacq c pend false)
+    condReacqF c pend false rk)
+
+def condWaitResume (c f : Nat) (exc : Option Exc) : M Susp := condWaitResumeF c f exc (.reacq c)
+
+/-- `Condition.wait` after `await self.acquire()` in the re-acquire loop (`locks.py:284-301`). -/
+def condReacqResumeF (c l f : Nat) (pend : Except Exc Val) (err : Bool) (exc : Option Exc)
+    (rk : Except Exc Val → Bool → LKont) : M Susp :=
+  condOuter c (do
+    match ← capture (lockAcquireResume l f exc) with
+    | .ok () => condAfterReacq pend err
+    | .error .cancelled => condReacqF c pend true rk
+    | .error e => throw e)
+
+/-! ### `Condition.wait_for` and `Barrier`, `locks.py:303-315, 476-617` -/
+
+def getB (b : Nat) : M (BarSt Int) := read (·.bars.getD b default)
+def setB (b : Nat) (x : BarSt Int) : M Unit := modify' fun w => { w with bars := w.bars.set b x }
+
+/-- What a predicate returns: the object and the outcome of its truth test (`not result` calls
+`__bool__`, which may raise). -/
+abbrev PRes := Val × Except Exc Bool
+
+def valTruth : Val → Bool
+  | .none => false
+  | .bool b => b
+  | .int i => i != 0
+
+/-- The difftest's predicates. -/
+def predRun : Pred → M PRes
+  | .evIsSet e => do let v := (← getEv (.ev e)).value; return (.bool v, .ok v)
+  | .qSize q => do let n : Int := (← getQ q).items.length; return (.int n, .ok (n != 0))
+  | .boom => throw (.raised "ZeroDivisionError" "division by zero")
+
+/-- `Barrier._block`'s predicate, `lambda: self._state not in (DRAINING, RESETTING)`
+(`locks.py:541-543`), and `Barrier._wait`'s, `lambda: self._state is not FILLING` (`:564`). -/
+def predOf : WK → M PRes
+  | .user p => predRun p
+  | .barBlock b => do
+    let st := (← getB b).state
+    let t := !(st == .draining || st == .resetting)
+    return (.bool t, .ok t)
+  | .barWait b _ => do
+    let t := (← getB b).state != .filling
+    return (.bool t, .ok t)
+
+/-- `Condition.wait_for(predicate)`, `locks.py:311-313`: `result = predicate()`, then
+`while not result:` starts `await self.wait()` (suspending in frame `condWaitK c fut k`), or the
+loop ends with the predicate's object. `pred` is any world action. -/
+def wfLoopG (c : Nat) (pred : M PRes) (k : WK) : M (Sum Val Susp) := do
+  let (v, t) ← pred
+  if ← rethrow t then return .inl v
+  return .inr (← condWaitStartF c (fun f => .condWaitK c f k))
+
+/-- One pass of `wait_for`'s loop after a `self.wait()` segment ended with `r`
+(`locks.py:312-314`): still suspended, or (returned) evaluate the predicate again, or (raised)
+propagate. -/
+def wfStageG (c : Nat) (pred : M PRes) (k : WK) (r : Except Exc Susp) : M (Sum Val Susp) :=
+  match r with
+  | .ok (.wait f fr) => pure (.inr (.wait f fr))
+  | .ok _ => wfLoopG c pred k
+  | .error e => throw e
+
+/-- `async with self._cond:`'s `__aexit__` (`locks.py:19-20`) after the body of a barrier method
+ended with `r`: a suspended body is not exited yet; otherwise `self.release()`, whose exception
+replaces the body's outcome. -/
+def barWithExit (b : Nat) (r : Except Exc Susp) : M Susp :=
+  match r with
+  | .ok (.wait f fr) => pure (.wait f fr)
+  | _ => do
+    lockRelease (← getC (← getB b).cond).lock
+    rethrow r
+
+/-- `Barrier._exit`, `locks.py:569-575`. -/
+def barExit (b : Nat) : M Unit := do
+  let x ← getB b
+  if x.count == 0 then
+    if x.state == .resetting || x.state == .draining then setB b { x with state := .filling }
+    condNotifyAll (← getB b).cond
+
+/-- The `finally:` of `Barrier.wait` (`locks.py:529-532`) after the `try` body ended with `r`: a
+suspended body has not left the `try`; otherwise `self._count -= 1; self._exit()`, whose
+exception replaces the body's outcome. -/
+def barFinally (b : Nat) (r : Except Exc Susp) : M Susp :=
+  match r with
+  | .ok (.wait f fr) => pure (.wait f fr)
+  | _ => do
+    let x ← getB b
+    setB b { x with count := x.count - 1 }
+    barExit b
+    rethrow r
+
+/-- `Barrier._release`, `locks.py:550-556`. -/
+def barRelease (b : Nat) : M Unit := do
+  let x ← getB b
+  setB b { x with state := .draining }
+  condNotifyAll x.cond
+
+/-- After `await self._cond.wait_for(...)` in `Barrier._wait` (`locks.py:566-567`), then
+`return index` (`:528`). -/
+def barWaitAfter (b : Nat) (index : Int) : M Susp := do
+  let st := (← getB b).state
+  if st == .broken || st == .resetting then throw (.brokenBarrier "Abort or reset of barrier")
+  return .ret (.int index)
+
+/-- `Barrier._wait` (`locks.py:558-567`) as a stage: the `wait_for` loop's outcome `r`. -/
+def barWaitStage (b : Nat) (index : Int) (r : Except Exc (Sum Val Susp)) : M Susp :=
+  match r with
+  | .ok (.inr s) => pure s
+  | .ok (.inl _) => barWaitAfter b index
+  | .error e => throw e
+
+/-- The `try:` body of `Barrier.wait` after `_block` (`locks.py:520-528`). -/
+def barTryBody (b : Nat) : M Susp := do
+  let x ← getB b
+  let index := x.count
+  setB b { x with count := x.count + 1 }
+  if index + 1 == x.parties then
+    barRelease b
+    return .ret (.int index)
+  else
+    let r ← capture (wfLoopG x.cond (predOf (.barWait b index)) (.barWait b index))
+    barWaitStage b index r
+
+/-- After `await self._cond.wait_for(...)` in `Barrier._block` (`locks.py:546-548`), then the
+`try`/`finally` of `Barrier.wait`. -/
+def barBlockAfter (b : Nat) : M Susp := do
+  if (← getB b).state == .broken then throw (.brokenBarrier "Barrier aborted")
+  let r ← capture (barTryBody b)
+  barFinally b r
+
+/-- `Barrier._block` (`locks.py:534-548`) as a stage: the `wait_for` loop's outcome `r`. -/
+def barBlockStage (b : Nat) (r : Except Exc (Sum Val Susp)) : M Susp :=
+  match r with
+  | .ok (.inr s) => pure s
+  | .ok (.inl _) => barBlockAfter b
+  | .error e => throw e
+
+/-- The body of `async with self._cond:` in `Barrier.wait`, `reset`, `abort`, once the lock is
+held, followed by `__aexit__`. -/
+def barBody (b : Nat) : BOp → M Susp
+  | .wait => do
+    let c := (← getB b).cond
+    let r ← capture (wfLoopG c (predOf (.barBlock b)) (.barBlock b))
+    let r ← capture (barBlockStage b r)
+    barWithExit b r
+  | .reset => do
+    -- `locks.py:584-590`
+    let r ← capture (do
+      let x ← getB b
+      if x.count > 0 then
+        if x.state != .resetting then setB b { x with state := .resetting }
+      else setB b { x with state := .filling }
+      condNotifyAll (← getB b).cond
+      return Susp.ret .none)
+    barWithExit b r
+  | .abort => do
+    -- `locks.py:599-600`
+    let r ← capture (do
+      let x ← getB b
+      setB b { x with state := .broken }
+      condNotifyAll (← getB b).cond
+      return Susp.ret .none)
+    barWithExit b r
+
+/-- `async with self._cond:` (`locks.py:518, 583, 598`): `__aenter__` is `await lock.acquire()`;
+taken at once, the body runs; else suspend in frame `lockAcq lk fut (barEnter b op)`. -/
+def barStart (b : Nat) (op : BOp) : M Susp := do
+  let lk := (← getC (← getB b).cond).lock
+  match ← lockAcquire0 lk with
+  | none => barBody b op
+  | some f => return .wait f (.lockAcq lk f (.barEnter b op))
+
+/-- Where a `wait_for` called on behalf of `k` continues once its loop has an outcome `r`, inside
+the enclosing coroutines (`Barrier._block`/`_wait`, the `try`/`finally`, the `async with`). -/
+def wkCont (k : WK) (r : Except Exc (Sum Val Susp)) : M Susp :=
+  match k with
+  | .user _ => match r with
+    | .ok (.inl v) => pure (.ret v)
+    | .ok (.inr s) => pure s
+    | .error e => throw e
+  | .barBlock b => do
+    let r ← capture (barBlockStage b r)
+    barWithExit b r
+  | .barWait b index => do
+    let r ← capture (barWaitStage b index r)
+    let r ← capture (barFinally b r)
+    barWithExit b r
 
 /-- `Queue.join` (`queues.py:240-250`) up to `await self._finished.wait()`. -/
 def qJoinStart (q : Nat) : M Susp := do
@@ -826,6 +1074,16 @@ def opStart (_t : Nat) : Op → M Susp
   | .qEmpty q => do return .ret (.bool (← getQ q).items.isEmpty)
   | .sleep0 => return .bare
   | .cancel j => do return .ret (.bool (← taskCancel j))
+  | .cWaitFor c p => do
+    let r ← capture (wfLoopG c (predRun p) (.user p))
+    wkCont (.user p) r
+  | .bWait b | .bEnter b => barStart b .wait
+  | .bReset b => barStart b .reset
+  | .bAbort b => barStart b .abort
+  | .bNWaiting b => do
+    let x ← getB b
+    return .ret (.int (if x.state = .filling then x.count else 0))
+  | .bBroken b => do return .ret (.bool ((← getB b).state == .broken))
 
 /-- Resume a suspended frame, `exc` being what `Task.__step` throws in (or `none` to send). -/
 def resumeFrame (fr : Frame) (exc : Option Exc) : M Susp :=
@@ -835,15 +1093,22 @@ def resumeFrame (fr : Frame) (exc : Option Exc) : M Susp :=
     | none => return .ret .none
   | .lockAcq l f .op => do lockAcquireResume l f exc; return .ret (.bool true)
   | .lockAcq l f .enter => do lockAcquireResume l f exc; return .ret .none
-  | .lockAcq l f (.reacq c pend err) => condOuter c (do
-    match ← capture (lockAcquireResume l f exc) with
-    | .ok () => condAfterReacq pend err
-    | .error .cancelled => condReacq c pend true
-    | .error e => throw e)
+  | .lockAcq l f (.reacq c pend err) => condReacqResumeF c l f pend err exc (.reacq c)
+  | .lockAcq l f (.reacqK c pend err k) => do
+    let r ← capture (condReacqResumeF c l f pend err exc (fun p e => .reacqK c p e k))
+    let r ← capture (wfStageG c (predOf k) k r)
+    wkCont k r
+  | .lockAcq l f (.barEnter b op) => do
+    lockAcquireResume l f exc
+    barBody b op
   | .evWait r f => do
     evWaitResume r f exc
     return .ret (match r with | .ev _ => .bool true | .qfin _ => .none)
   | .condWait c f => condWaitResume c f exc
+  | .condWaitK c f k => do
+    let r ← capture (condWaitResumeF c f exc (fun p e => .reacqK c p e k))
+    let r ← capture (wfStageG c (predOf k) k r)
+    wkCont k r
   | .semAcq s f => do semAcquireResume s f exc; return .ret (.bool true)
   | .qPut q f x => do
     match ← capture (awaitResume f exc) with
