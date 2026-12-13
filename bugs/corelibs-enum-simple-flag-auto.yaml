@@ -43,7 +43,7 @@ promised_by: |
   behaviour _simple_enum reproduces ("Class decorator that converts a normal class into an Enum", :1758-1760).
 cause: |
   Lib/enum.py:1839 `if isinstance(value, auto) and auto.value is _auto_null:` reads the class attribute; compare
-  :1895 `if isinstance(value, auto) and value.value is _auto_null:`.
+  :1894-1895 `if isinstance(value, auto):` / `if value.value is _auto_null:` (the instance).
 possible_fix: |
   Use `value.value` at :1839 (and store the result back into value.value as :1896-1897 does, so later code sees it).
 duplicates:
