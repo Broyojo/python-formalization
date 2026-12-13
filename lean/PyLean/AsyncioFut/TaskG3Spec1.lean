@@ -553,4 +553,10 @@ theorem sleepG3t_proven : SleepG3t := by
       CW.withExc, CW.cancelTimer, upd_upd, hf, hg, hne, Ne.symm hne, upd_shadow _ _ _ _ _ _ (Ne.symm hne),
       getW_run, H.M.pure_run, H.M.bind_run, raise_run, modW_run, modLp, getLp]
 
+/-- The `sleep` row: the `await` step, the whole body for every `Ops`, and the concrete runs. -/
+def SleepRowG3 : Prop := SubResumeG3 ∧ SleepG3 ∧ SleepG3c ∧ SleepG3t
+
+theorem sleepRowG3_proven : SleepRowG3 :=
+  ⟨subResumeG3_proven, sleepG3_proven, sleepG3c_proven, sleepG3t_proven⟩
+
 end PyLean.AsyncioFut.H
