@@ -817,6 +817,38 @@ theorem iterPhaseExact_proven : @IterPhaseExact σ C O := by
   · simp only [iterPhase, bind_apply, h1, h2, h3, liftPy, h, pure_apply, ↓reduceIte, h4]
   · simp only [iterPhase, bind_apply, h1, h2, h3, liftPy, h, pure_apply, ↓reduceIte, h4]
 
+/-- Step 2 (:670-674), every outcome: a name not in `_member_map_` (read from the state at that name) is kept; for a
+member, `enum_class[o]._value_` is read (exception out), and kept when `_is_single_bit` of it holds: for an `int` that
+is `isSingleBitInt` (no code runs), for anything else the fallible `singleBitOther`; the rest of the list follows from
+the state that left, the kept names in their order. -/
+def Order2Exact : Prop :=
+  ∀ (X : TNEnv σ C O) (c : C) (s : σ),
+    orderStep2 X c [] s = .ok [] s ∧
+    ∀ (o : Name) (rest : List Name),
+      ((X.memberMapOf s c).lookup o = none →
+        orderStep2 X c (o :: rest) s = andThen (orderStep2 X c rest s) (fun r s' => .ok (o :: r) s')) ∧
+      ∀ m, (X.memberMapOf s c).lookup o = some m →
+        (∀ e s1, X.getattrO m "_value_".toList s = .error e s1 → orderStep2 X c (o :: rest) s = .error e s1) ∧
+        ∀ v s1, X.getattrO m "_value_".toList s = .ok v s1 →
+          (∀ n, X.asInt v = some n → orderStep2 X c (o :: rest) s =
+            andThen (orderStep2 X c rest s1) (fun r s' => .ok (if isSingleBitInt n then o :: r else r) s')) ∧
+          (X.asInt v = none →
+            (∀ e s2, X.singleBitOther v s1 = .error e s2 → orderStep2 X c (o :: rest) s = .error e s2) ∧
+            ∀ b s2, X.singleBitOther v s1 = .ok b s2 → orderStep2 X c (o :: rest) s =
+              andThen (orderStep2 X c rest s2) (fun r s' => .ok (if b then o :: r else r) s'))
+
+theorem order2Exact_proven : @Order2Exact σ C O := by
+  intro X c s
+  refine ⟨rfl, fun o rest => ⟨fun h => ?_, fun m hm => ⟨fun e s1 h => ?_, fun v s1 h1 =>
+    ⟨fun n hn => ?_, fun hn => ⟨fun e s2 h2 => ?_, fun b s2 h2 => ?_⟩⟩⟩⟩⟩
+  · simp only [orderStep2, bind_apply, get_apply, h, pure_apply, andThen]
+    cases orderStep2 X c rest s <;> try simp
+  · simp only [orderStep2, bind_apply, get_apply, hm, h]
+  · simp only [orderStep2, bind_apply, get_apply, hm, h1, singleBitO, hn, pure_apply, andThen]
+  · simp only [orderStep2, bind_apply, get_apply, hm, h1, singleBitO, hn, h2]
+  · simp only [orderStep2, bind_apply, get_apply, hm, h1, singleBitO, hn, h2, andThen]
+    cases orderStep2 X c rest s2 <;> try simp [pure_apply]
+
 /-- :649-691, every outcome, for every state: step 1 (`orderStep1`); then, when `Flag` exists and `enum_class` is not
 a `Flag` (or, while `Flag` is `None`, the class is not named `'Flag'`), the five `delattr` in order (each exception
 out); when it is a `Flag`, `IterPhaseExact` and, for a non-empty `_order_`, step 2; then steps 3-4 (`Order34Exact`)
@@ -871,5 +903,122 @@ theorem orderPhaseExact_proven : @OrderPhaseExact σ C O _ := by
     have hc2 : (!X.isNoneC X.flagC && decide (X.flagC ∈ X.mroS s c)) = false := by simp [h1]
     simp only [orderPhase, bind_apply, get_apply, hc, hc2, Bool.false_eq_true, ↓reduceIte, pure_apply]
     rcases orderStep1 (X.orderOf orderO) with _ | ⟨_ | ⟨x, xs⟩⟩ <;> rfl
+
+/-! ### Instances checked against 3.15.2
+
+`class F(Flag): A = 1; B = 2; N = -2` gives `F.N is F.B` with `_value_ == 2` (the inversion mask is `&`, not `|`);
+`class E(Enum): _order_ = 'b a'; a = 1; b = 2` raises exactly the message below; `_order_ = 'a b c'` with `c = 1` an
+alias of `a` is accepted (the alias is dropped by step 3). -/
+
+theorem invert_instance : andMask (-2) (0 ||| 1 ||| 2) = 2 := by decide
+
+theorem orderMsg_instance : orderMsg ["a".toList, "b".toList] ["b".toList, "a".toList] =
+    "member order does not match _order_:\n  ['a', 'b']\n  ['b', 'a']" := by decide
+
+theorem order_alias_instance :
+    ["a".toList, "b".toList, "c".toList].filter (fun o =>
+      ([("a".toList, ()), ("b".toList, ()), ("c".toList, ())].lookup o).isNone ||
+        ["a".toList, "b".toList].contains o) = ["a".toList, "b".toList] := by decide
+
+/-! ### The whole body (:481-693) -/
+
+/-- `EnumType.__new__`, Lib/enum.py:481-693, every outcome for every class graph, callback and state, the phases
+composed in source order, each phase pinned by its own theorem (conjoined; `_get_mixins_`, `_find_new_` and
+`_find_data_repr_` by `DataTypeExact`, `FindNewExact` and `DataReprExact`): a true `_simple` hands the items and
+keywords straight to `type.__new__` (:487-488); otherwise `_ignore_` (:491-494), the invalid-name check (:500-504),
+the sunder pops (:507-514), `_get_mixins_` (:517), `_find_new_` (:518-520), the two `classdict` stores (:521-522), the
+placeholders (:525-527), house-keeping (:530-548), the negative-`Flag` inversion (:550-571), `type.__new__` and the
+in-progress flag (:572-582), `classdict.update(enum_class.__dict__)` (:584), `ReprEnum` (:592-608), the `__repr__`
+loop (:609-617), the `Flag` operators (:620-629), `Enum.__new__` (:633-638) and `_order_` (:649-691) run in that
+order; the first exception goes out with the state it left, and when none is raised the class `type.__new__` made is
+the result (:693), with the state the last phase left. -/
+def EnumTypeNewExact : Prop :=
+  @IgnorePhaseExact σ C O ∧ @IgnoreRemoves σ C O ∧ @InvalidExact σ C O ∧ @SunderExact σ C O ∧ @DataTypeExact σ C O _ ∧
+  @FindNewExact σ O ∧ @ProtoLoopExact σ C O ∧ @InvertExact σ C O _ ∧ @HouseExact σ C O ∧ @DataReprExact σ C O ∧
+  @BoundaryOrExact σ C O ∧ @TypePhaseExact σ C O ∧ @ReprEnumExact σ C O _ ∧ @MethodStepExact σ C O ∧
+  @FlagOpsExact σ C O _ ∧ @NewPhaseExact σ C O ∧ @OrderPhaseExact σ C O _ ∧ @Order2Exact σ C O ∧
+  ∀ (X : TNEnv σ C O) (metacls : O) (cls : Name) (bases : List C) (cd : EnumDictO O) (boundary simple : Option O)
+    (kwds : List (Name × O)) (s : σ),
+    let run := enumTypeNewG X metacls cls bases cd boundary simple kwds s
+    (∀ e s1, simpleTest X simple s = .error e s1 → run = .error e s1) ∧
+    (∀ s1, simpleTest X simple s = .ok true s1 → run = X.typeNew metacls cls bases cd.items kwds s1) ∧
+    ∀ s1, simpleTest X simple s = .ok false s1 →
+    (∀ e s2, ignorePhase X cd.items s1 = .error e s2 → run = .error e s2) ∧
+    ∀ items1 s2, ignorePhase X cd.items s1 = .ok items1 s2 →
+    (∀ e s3, invalidPhase X cd.memberNames s2 = .error e s3 → run = .error e s3) ∧
+    ∀ s3, invalidPhase X cd.memberNames s2 = .ok () s3 →
+    (∀ e s4, getMixins X.g X.setRepr X.objectC X.enumC cls bases s3 = .error e s4 → run = .error e s4) ∧
+    ∀ mt first s4, getMixins X.g X.setRepr X.objectC X.enumC cls bases s3 = .ok (mt, first) s4 →
+    let fn := findNew X.ne ((sunderPhase X items1).1.lookup kNew) (X.ofC mt)
+      (if X.isNoneC first then none else some (X.ofC first))
+    (∀ e s5, fn s4 = .error e s5 → run = .error e s5) ∧
+    ∀ new saveNew useArgs s5, fn s4 = .ok (new, saveNew, useArgs) s5 →
+    let items3 := nsStore (nsStore (sunderPhase X items1).1 kNewMember_ new) kUseArgs (X.boolO useArgs)
+    (∀ e s6, protoLoop X cd.memberNames items3 [] s5 = .error e s6 → run = .error e s6) ∧
+    ∀ items4 protos s6, protoLoop X cd.memberNames items3 [] s5 = .ok (items4, protos) s6 →
+    (∀ e s7, housePhase X bases mt first boundary items4 s6 = .error e s7 → run = .error e s7) ∧
+    ∀ items5 s7, housePhase X bases mt first boundary items4 s6 = .ok items5 s7 →
+    (∀ e s8, invPhase X bases (protos.map Prod.snd) s7 = .error e s8 → run = .error e s8) ∧
+    ∀ s8, invPhase X bases (protos.map Prod.snd) s7 = .ok () s8 →
+    (∀ e s9, typePhase X metacls cls bases items5 kwds s8 = .error e s9 → run = .error e s9) ∧
+    ∀ c items6 s9, typePhase X metacls cls bases items5 kwds s8 = .ok (c, items6) s9 →
+    let items7 := updateFrom items6 (X.clsItems s9 c)
+    (∀ e s10, reprEnumPhase X c bases mt items7 s9 = .error e s10 → run = .error e s10) ∧
+    ∀ items8 s10, reprEnumPhase X c bases mt items7 s9 = .ok items8 s10 →
+    (∀ e s11, methodLoop X c first mt items8 enumMethodNames s10 = .error e s11 → run = .error e s11) ∧
+    ∀ s11, methodLoop X c first mt items8 enumMethodNames s10 = .ok () s11 →
+    (∀ e s12, flagOpsPhase X c items8 s11 = .error e s12 → run = .error e s12) ∧
+    ∀ r s12, flagOpsPhase X c items8 s11 = .ok r s12 →
+    (∀ e s13, newPhase X c new saveNew s12 = .error e s13 → run = .error e s13) ∧
+    ∀ s13, newPhase X c new saveNew s12 = .ok () s13 →
+    (∀ e s14, orderPhase X cls c (sunderPhase X items1).2 s13 = .error e s14 → run = .error e s14) ∧
+    ∀ s14, orderPhase X cls c (sunderPhase X items1).2 s13 = .ok () s14 → run = .ok c s14
+
+theorem enumTypeNewExact_proven : @EnumTypeNewExact σ C O _ := by
+  refine ⟨ignorePhaseExact_proven, ignoreRemoves_proven, invalidExact_proven, sunderExact_proven,
+    dataTypeExact_proven, findNewExact_proven, protoLoopExact_proven, invertExact_proven, houseExact_proven,
+    dataReprExact_proven, boundaryOrExact_proven, typePhaseExact_proven, reprEnumExact_proven,
+    methodStepExact_proven, flagOpsExact_proven, newPhaseExact_proven, orderPhaseExact_proven, order2Exact_proven,
+    fun X metacls cls bases cd boundary simple kwds s => ?_⟩
+  intro run
+  refine ⟨fun e s1 h => ?_, fun s1 h => ?_, fun s1 h0 => ⟨fun e s2 h => ?_, fun items1 s2 h1 =>
+    ⟨fun e s3 h => ?_, fun s3 h2 => ⟨fun e s4 h => ?_, fun mt first s4 h3 => ?_⟩⟩⟩⟩
+  · simp only [run, enumTypeNewG, bind_apply, h]
+  · simp only [run, enumTypeNewG, bind_apply, h, ↓reduceIte]
+  · simp only [run, enumTypeNewG, bind_apply, h0, Bool.false_eq_true, ↓reduceIte, h]
+  · simp only [run, enumTypeNewG, bind_apply, h0, Bool.false_eq_true, ↓reduceIte, h1, h]
+  · simp only [run, enumTypeNewG, bind_apply, h0, Bool.false_eq_true, ↓reduceIte, h1, h2, h]
+  intro fn
+  refine ⟨fun e s5 h => ?_, fun new saveNew useArgs s5 h4 => ?_⟩
+  · simp only [run, enumTypeNewG, bind_apply, h0, Bool.false_eq_true, ↓reduceIte, h1, h2, h3]
+    exact (by simp only [fn] at h; rw [h])
+  intro items3
+  refine ⟨fun e s6 h => ?_, fun items4 protos s6 h5 => ⟨fun e s7 h => ?_, fun items5 s7 h6 => ⟨fun e s8 h => ?_,
+    fun s8 h7 => ⟨fun e s9 h => ?_, fun c items6 s9 h8 => ?_⟩⟩⟩⟩
+  all_goals simp only [fn] at h4
+  · simp only [run, enumTypeNewG, bind_apply, h0, Bool.false_eq_true, ↓reduceIte, h1, h2, h3, h4]
+    simp only [items3] at h; rw [h]
+  · simp only [run, enumTypeNewG, bind_apply, h0, Bool.false_eq_true, ↓reduceIte, h1, h2, h3, h4]
+    simp only [items3] at h5; rw [h5]; simp only [h]
+  · simp only [run, enumTypeNewG, bind_apply, h0, Bool.false_eq_true, ↓reduceIte, h1, h2, h3, h4]
+    simp only [items3] at h5; rw [h5]; simp only [h6, h]
+  · simp only [run, enumTypeNewG, bind_apply, h0, Bool.false_eq_true, ↓reduceIte, h1, h2, h3, h4]
+    simp only [items3] at h5; rw [h5]; simp only [h6, h7, h]
+  intro items7
+  refine ⟨fun e s10 h => ?_, fun items8 s10 h9 => ⟨fun e s11 h => ?_, fun s11 h10 => ⟨fun e s12 h => ?_,
+    fun r s12 h11 => ⟨fun e s13 h => ?_, fun s13 h12 => ⟨fun e s14 h => ?_, fun s14 h13 => ?_⟩⟩⟩⟩⟩
+  all_goals
+    simp only [run, enumTypeNewG, bind_apply, h0, Bool.false_eq_true, ↓reduceIte, h1, h2, h3, h4]
+    simp only [items3] at h5; rw [h5]; simp only [h6, h7, h8, get_apply]
+    try simp only [items7] at *
+  · simp only [h]
+  · simp only [h9, h]
+  · simp only [h9, h10, h]
+  · simp only [h9, h10, h11, h]
+  · simp only [h9, h10, h11, h12, h]
+  · simp only [h9, h10, h11, h12, h13, pure_apply]
+
+def EnumTypeNewExactAll : Prop := ∀ (σ C O : Type) [DecidableEq C], @EnumTypeNewExact σ C O _
+theorem enumTypeNewExactAll_proven : EnumTypeNewExactAll := fun σ C O _ => @enumTypeNewExact_proven σ C O _
 
 end PyLean.CoreLibs.EnumDC

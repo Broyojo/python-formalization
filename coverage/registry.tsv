@@ -5066,6 +5066,7 @@ corelibs-enum-prepare	proven	Lib/enum.py	EnumType.__prepare__
 corelibs-enum-global-enum	proven	Lib/enum.py	global_enum
 corelibs-enum-convert	proven	Lib/enum.py	EnumType._convert_
 corelibs-enum-old-convert	proven	Lib/enum.py	_old_convert_
+corelibs-enum-type-new	proven	Lib/enum.py	EnumType.__new__
 misc-graphlib-add-invariant	proven	Lib/graphlib.py	_NodeInfo.__init__,TopologicalSorter.__init__,TopologicalSorter._get_nodeinfo,TopologicalSorter.add
 misc-graphlib-prepare-guards	proven	Lib/graphlib.py	TopologicalSorter.get_ready,TopologicalSorter.is_active,TopologicalSorter.__bool__,TopologicalSorter.done,TopologicalSorter.add
 misc-graphlib-prepare-cases	proven	Lib/graphlib.py	TopologicalSorter.prepare

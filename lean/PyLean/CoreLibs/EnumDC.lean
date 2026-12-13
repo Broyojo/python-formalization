@@ -9,6 +9,7 @@ import PyLean.CoreLibs.EnumDC.EnumMemberProps
 import PyLean.CoreLibs.EnumDC.EnumG2Props
 import PyLean.CoreLibs.EnumDC.EnumTypeG2Props
 import PyLean.CoreLibs.EnumDC.EnumG3Props
+import PyLean.CoreLibs.EnumDC.EnumTypeNewProps
 
 /-! Registry for the `EnumDC` area of CoreLibs: Lib/enum.py, Lib/dataclasses.py, CPython 3.15.2. -/
 
@@ -1038,7 +1039,15 @@ def entries : List Entry := [
     source := "Lib/enum.py:2170-2198"
     status := .proven
     prop := ``OldConvertExactAll
-    thm := some ``oldConvertExactAll_proven }
+    thm := some ``oldConvertExactAll_proven },
+  { id := "corelibs-enum-type-new"
+    pyFile := "Lib/enum.py"
+    pyFns := ["EnumType.__new__"]
+    statement := "EnumType.__new__ for every class graph, callback and state (classes by identity; type.__new__, which runs _proto_member.__set_name__ and __init_subclass__, an abstract fallible callback): a true _simple goes straight to type.__new__; otherwise, in source order with the first exception going out with its state: _ignore_ keys popped (in order, the key itself last), ValueError invalid enum member name(s) for 'mro' or '' in set order, _order_ popped and _generate_next_value_ wrapped in staticmethod unless already one or None, _get_mixins_, _find_new_ (on the post-pop dict), _new_member_ and _use_args_ stored, every member value wrapped in a _proto_member (KeyError for a name the body removed), the thirteen house-keeping keys appended (six fresh containers, member type, _find_data_repr_, boundary or getattr(first_enum, '_boundary_', None)), for a Flag last base every negative int (or tuple head) member value replaced by its & with the or of the non-negative ones, type.__new__ with '_<cls>__in_progress' True then delattr, classdict updated from the new class dict, the ReprEnum __format__/__str__ rules (TypeError without a data type), the __repr__/__str__/__format__/__reduce_ex__ loop (first_enum's method set when the class's is the data type's or object's), the Flag operators copied, __new_member__ and Enum.__new__ set, and _order_ (Flag: member values iterated and sorted, _iter_member_ = _iter_member_by_def_ when out of order, names of members whose _value_ is not single-bit dropped; non-Flag: the five Flag-only attributes deleted; aliases dropped, then TypeError member order does not match _order_ unless equal to _member_names_); the result is the new class."
+    source := "Lib/enum.py:481-693"
+    status := .proven
+    prop := ``EnumTypeNewExactAll
+    thm := some ``enumTypeNewExactAll_proven }
 ]
 
 end PyLean.CoreLibs.EnumDC

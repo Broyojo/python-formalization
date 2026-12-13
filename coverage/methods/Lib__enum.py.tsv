@@ -26,7 +26,7 @@ Lib/enum.py	343	443	EnumDict.__setitem__	__setitem__(self, key, value)	modelled	
 Lib/enum.py	446	447	EnumDict.member_names	member_names(self)	modelled	corelibs-enum-member-names	
 Lib/enum.py	449	457	EnumDict.update	update(self, members, **more_members)	modelled	corelibs-enum-dict-update,corelibs-enum-dict-update-keys	
 Lib/enum.py	468	479	EnumType.__prepare__	__prepare__(metacls, cls, bases, **kwds)	modelled	corelibs-enum-prepare	
-Lib/enum.py	481	693	EnumType.__new__	__new__(metacls, cls, bases, classdict, *, boundary=None, _simple=False, **kwds)	todo		changed-in-3.15: not yet modelled: 213 lines (:481-693) of member creation, _order_, boundary and Flag masks; _convert_ reaches it only through the _simple_enum callback, _old_convert_ through etype(...); a partial whole-body model would be worse than this honest todo
+Lib/enum.py	481	693	EnumType.__new__	__new__(metacls, cls, bases, classdict, *, boundary=None, _simple=False, **kwds)	modelled	corelibs-enum-type-new	
 Lib/enum.py	695	699	EnumType.__bool__	__bool__(cls)	excluded		trivial: body is the constant return True with no branch (Lib/enum.py:695-699); nothing to prove
 Lib/enum.py	701	748	EnumType.__call__	__call__(cls, value, names=_not_given, *values, module=None, qualname=None, type=None, start=1, boundary=None)	modelled	corelibs-enum-call-rules	
 Lib/enum.py	750	769	EnumType.__contains__	__contains__(cls, value)	modelled	corelibs-enum-contains-paths,corelibs-enum-flag-class-contains	
