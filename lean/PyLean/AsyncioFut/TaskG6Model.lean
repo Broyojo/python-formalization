@@ -214,7 +214,7 @@ again: `EXPIRING` becomes `EXPIRED` and `toExpired` runs; `ENTERED` becomes `EXI
 `None`. -/
 def toAexit (n : Nat) (exc : Option V) : M V := do
   let st := (← getTO n).st
-  if !(st = .entered ∨ st = .expiring) then raiseNew0 .assertion
+  if ¬(st = .entered ∨ st = .expiring) then raiseNew0 .assertion
   else do
     if (← getTO n).handler ≠ .none then do
       let _ ← P.meth (← getTO n).handler .cancel []
