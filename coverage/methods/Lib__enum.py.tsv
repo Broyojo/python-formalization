@@ -40,7 +40,7 @@ Lib/enum.py	828	832	EnumType.__repr__	__repr__(cls)	modelled	corelibs-enum-type-
 Lib/enum.py	834	838	EnumType.__reversed__	__reversed__(cls)	modelled	corelibs-enum-round-trip	
 Lib/enum.py	840	851	EnumType.__setattr__	__setattr__(cls, name, value)	modelled	corelibs-enum-attr-guards	
 Lib/enum.py	853	907	EnumType._create_	_create_(cls, class_name, names, *, module=None, qualname=None, type=None, start=1, boundary=None)	modelled	corelibs-enum-functional-class	
-Lib/enum.py	909	945	EnumType._convert_	_convert_(cls, name, module, filter, source=None, *, boundary=None, as_global=False)	todo		awaiting review: entry corelibs-enum-convert
+Lib/enum.py	909	945	EnumType._convert_	_convert_(cls, name, module, filter, source=None, *, boundary=None, as_global=False)	modelled	corelibs-enum-convert	
 Lib/enum.py	948	955	EnumType._check_for_existing_members_	_check_for_existing_members_(mcls, class_name, bases)	modelled	corelibs-enum-check-existing	
 Lib/enum.py	958	974	EnumType._get_mixins_	_get_mixins_(mcls, class_name, bases)	modelled	corelibs-enum-data-type	
 Lib/enum.py	977	996	EnumType._find_data_repr_	_find_data_repr_(mcls, class_name, bases)	modelled	corelibs-enum-data-repr	
@@ -88,7 +88,7 @@ Lib/enum.py	1691	1697	_dataclass_repr	_dataclass_repr(self)	modelled	corelibs-en
 Lib/enum.py	1699	1706	global_enum_repr	global_enum_repr(self)	modelled	corelibs-enum-global-reprs	
 Lib/enum.py	1708	1729	global_flag_repr	global_flag_repr(self)	modelled	corelibs-enum-global-reprs	
 Lib/enum.py	1731	1739	global_str	global_str(self)	modelled	corelibs-enum-global-reprs	
-Lib/enum.py	1741	1754	global_enum	global_enum(cls, update_str=False)	todo		awaiting review: entry corelibs-enum-global-enum
+Lib/enum.py	1741	1754	global_enum	global_enum(cls, update_str=False)	modelled	corelibs-enum-global-enum	
 Lib/enum.py	1756	1949	_simple_enum	_simple_enum(etype=Enum, *, boundary=None, use_args=None)	todo		todo: not internal bootstrap: the decorator behind the enums of re, ssl, uuid, http, tkinter and pstats, rebuilding EnumType.__new__ and __set_name__ inline (:1756-1949) without EnumDict: members, aliases, Flag masks, boundary, _iter_member_by_def_. Not modelled yet; the generic EClassG.setName of EnumObj.lean is the piece to reuse, and _test_simple_enum the twin to state it against.
 Lib/enum.py	1966	1967	verify.__init__	__init__(self, *checks)	excluded		trivial: the body is the single assignment self.checks = checks (:1966-1967), storing the argument tuple with no branch and no call; verify.__call__ (:1968-2046), the decorator that reads it, is modelled separately
 Lib/enum.py	1968	2046	verify.__call__	__call__(self, enumeration)	modelled	corelibs-enum-verify-rules,corelibs-enum-continuous-ints,corelibs-enum-continuous-errors,corelibs-enum-verify-named,corelibs-enum-verify,corelibs-enum-unique-aliases	
