@@ -10,6 +10,7 @@ import PyLean.CoreLibs.EnumDC.EnumG2Props
 import PyLean.CoreLibs.EnumDC.EnumTypeG2Props
 import PyLean.CoreLibs.EnumDC.EnumG3Props
 import PyLean.CoreLibs.EnumDC.EnumTypeNewProps
+import PyLean.CoreLibs.EnumDC.SimpleEnumProps
 
 /-! Registry for the `EnumDC` area of CoreLibs: Lib/enum.py, Lib/dataclasses.py, CPython 3.15.2. -/
 
@@ -1047,7 +1048,24 @@ def entries : List Entry := [
     source := "Lib/enum.py:481-693"
     status := .proven
     prop := ``EnumTypeNewExactAll
-    thm := some ``enumTypeNewExactAll_proven }
+    thm := some ``enumTypeNewExactAll_proven },
+  { id := "corelibs-enum-simple-enum"
+    pyFile := "Lib/enum.py"
+    pyFns := ["_simple_enum"]
+    statement := "_simple_enum(etype, boundary=, use_args=)(cls) for every environment (classes by identity; type(...), member constructors, gnv, setattr, dict/list hash and == fallible callbacks; comparisons side-effect-free): the use_args cell (etype._use_args_ when None), new_member (staticmethod __new__ unwrapped, else _member_type_.__new__), the body items exactly (__new_member__ when __new__ is set, the eleven stores, _member_type_/_value_repr_ from etype, Flag: _boundary_ (boundary or etype._boundary_), the four masks None, the seven operators), cls.__dict__ split (dunders, sunders, private names and descriptors to body; __dict__/__weakref__ skipped), __doc__ default, type(cls_name, (etype,), body, boundary=, _simple=True), the __repr__/__str__/__format__/__reduce_ex__ loop, then members in order (Flag: auto read from the class auto.value, member via new_member with use_args, alias by value2member_map or the unhashable scan, _add_alias_ or _add_member_ with _sort_order_, single/multi bits, then _flag_mask_, _singles_mask_, _all_bits_ = 2**bit_length-1, _iter_member_by_def_ when out of order; other: auto via the instance's value, value tables with the TypeError fallback), finally __new_member__ = __new__ and __new__ = Enum.__new__; first exception out with its state, else the class."
+    source := "Lib/enum.py:1756-1949"
+    status := .proven
+    prop := ``SimpleEnumExactAll
+    thm := some ``simpleEnumExactAll_proven },
+  { id := "corelibs-enum-simple-flag-auto"
+    pyFile := "Lib/enum.py"
+    pyFns := ["_simple_enum"]
+    statement := "_simple_enum(Flag) resolves an auto() member through _generate_next_value_, as its non-Flag branch (:1896) and EnumType do."
+    source := "Lib/enum.py:1838-1840 vs :1894-1897"
+    status := .refuted
+    prop := ``FlagAutoUsesGnvAll
+    thm := some ``flagAutoUses_refuted
+    bug := some "corelibs-enum-simple-flag-auto" }
 ]
 
 end PyLean.CoreLibs.EnumDC

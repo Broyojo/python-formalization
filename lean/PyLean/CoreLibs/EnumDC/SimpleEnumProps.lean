@@ -1028,4 +1028,31 @@ theorem simpleEnumExact_proven : @SimpleEnumExact σ C O _ := by
 def SimpleEnumExactAll : Prop := ∀ (σ C O : Type) [DecidableEq C], @SimpleEnumExact σ C O _
 theorem simpleEnumExactAll_proven : SimpleEnumExactAll := fun σ C O _ => @simpleEnumExact_proven σ C O _
 
+/-! ### Refutation: the `Flag` branch reads `auto.value` (Lib/enum.py:1839) -/
+
+/-- A 3.15.2 environment for `@_simple_enum(Flag) class F: A = auto()`: object 0 is the class `auto`, 1 the class
+`_auto_null`, 2 the `auto()` instance (whose `value` is `_auto_null`), 3 `None`; `getattr(auto, 'value')` raises
+`AttributeError: type object 'auto' has no attribute 'value'` (the class has no such attribute); `gnv` returns 5. The
+other fields are never read by `flagAutoValue` or `gnvCall`. -/
+def flagAutoEnv : SEnv Unit Unit Nat :=
+   { isAuto := fun o => o == 2, autoO := 0, autoNullO := 1,
+           getattrO := fun o _ => if o = 0 then throw (.named "AttributeError" "type object 'auto' has no attribute 'value'")
+             else pure 1,
+           callO := fun _ _ => pure 5,
+           ne := { same := fun a b => a == b, noneO := 3, eqItem := default, hash := default, getattrD := default, enumNew := default, objectNew := default, noneNew := default },
+           typeCall := default, setCell := default, cell := default, powOther := default, orOther := default, listAppend := default, dictSetStr := default, listInV := default, dictSetV := default, dictGetV := default, setattrO := default, strO := default, nameOf := default, excParent := default, singleBitOther := default, eqB := default, ltB := default, nextO := default, iterC := default, eqS := default, memberNamesOf := default, memberMapOf := default, mroS := default, clsItems := default, delattrC := default, setattrC := default, typeNew := default, orderOf := fun _ => .none, setOrder := default, setProtoValue := default, protoValue := default, mkProto := default, setStrList := default, strList := default, fresh := default, truth := default, mkSM := default, isExactSM := default, asTuple := default, asInt := default, tupleO := default, intO := default, boolO := default, dataclassReprO := default, ownRepr := default, ofC := default, isNoneC := default, reprEnumC := default, flagC := default, enumC := default, objectC := default, dcRepr := default, setRepr := default, g := ⟨default, default, default, default, default, default, default⟩ }
+
+/-- `FlagAutoUsesGnv` is false: the `Flag` loop raises where the other loop calls `gnv`. Reproduced on 3.15.2
+and main by `bugs/corelibs-enum-simple-flag-auto.yaml`. -/
+def FlagAutoUsesGnvAll : Prop := ∀ (σ C O : Type), @FlagAutoUsesGnv σ C O
+
+theorem flagAutoUses_refuted : ¬ FlagAutoUsesGnvAll := by
+  intro h
+  have h1 := h Unit Unit Nat flagAutoEnv ⟨[], 0, 0, 0, 0, 0, 0, 0⟩ 0 "A".toList 2 () rfl rfl
+  have h2 : flagAutoValue flagAutoEnv ⟨[], 0, 0, 0, 0, 0, 0, 0⟩ 0 "A".toList 2 () =
+      .error (.named "AttributeError" "type object 'auto' has no attribute 'value'") () := rfl
+  have h3 : gnvCall flagAutoEnv ⟨[], 0, 0, 0, 0, 0, 0, 0⟩ 0 "A".toList () = .ok 5 () := rfl
+  rw [h2, h3] at h1
+  cases h1
+
 end PyLean.CoreLibs.EnumDC
