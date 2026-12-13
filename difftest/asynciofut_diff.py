@@ -1052,8 +1052,10 @@ def gen_case_h(rng):
             # str.__repr__'s quote choice and escapes inside BaseException.__repr__
             m = {"s": qstr()}
         elif r < 0.5:
-            # an int argument: repr(exc) raises past the digit limit
-            m = rng.choice([0, -3, 10 ** 20]) if rng.random() < 0.5 else big()
+            # an int argument: repr(exc) raises past the digit limit (big ints only in bigmode,
+            # where no future is another future's result: a nested future's cut repr would keep
+            # part of an id() that hnorm cannot normalise)
+            m = big() if bigmode and rng.random() >= 0.5 else rng.choice([0, -3, 10 ** 20])
         return {"newExc": [rng.choice(kinds), m, tag[0]]}
 
     def qstr():
