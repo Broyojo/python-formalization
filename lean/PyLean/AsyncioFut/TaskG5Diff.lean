@@ -31,7 +31,7 @@ def callG5 (f : V) (args : List V) : M V :=
 
 end
 
-/-- `o._cancel_message` (`futures.py:62`, an attribute of every `_PyFuture`) and
+/-- `o._cancel_message` (`futures.py:55`, an attribute of every `_PyFuture`) and
 `o._cancel_requested` (set by `_GatheringFuture.__init__`, `tasks.py:774`; missing on any other
 object). -/
 def getA5 (o : V) (a : Attr) : M V := do
