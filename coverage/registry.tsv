@@ -443,6 +443,9 @@ asynciofut-t-ensure-future	proven	Lib/asyncio/tasks.py	ensure_future
 asynciofut-t-sleep0	proven	Lib/asyncio/tasks.py	__sleep0
 asynciofut-t-sleep	proven	Lib/asyncio/tasks.py	sleep
 asynciofut-t-cancel-and-wait	proven	Lib/asyncio/tasks.py	_cancel_and_wait
+asynciofut-t-wait-inner	proven	Lib/asyncio/tasks.py	_wait
+asynciofut-t-wait	proven	Lib/asyncio/tasks.py	wait
+asynciofut-frame-throw-delegate	proven	Lib/asyncio/tasks.py	
 threadingprims-semaphore-conserve	proven	Lib/threading.py	Semaphore.__init__,Semaphore.acquire,Semaphore.release
 threadingprims-boundedsemaphore-bound	proven	Lib/threading.py	BoundedSemaphore.__init__,BoundedSemaphore.release
 threadingprims-semaphore-init	proven	Lib/threading.py	Semaphore.__init__,BoundedSemaphore.__init__
