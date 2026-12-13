@@ -31,11 +31,11 @@ Lib/enum.py	695	699	EnumType.__bool__	__bool__(cls)	excluded		trivial: body is t
 Lib/enum.py	701	748	EnumType.__call__	__call__(cls, value, names=_not_given, *values, module=None, qualname=None, type=None, start=1, boundary=None)	modelled	corelibs-enum-call-rules	
 Lib/enum.py	750	769	EnumType.__contains__	__contains__(cls, value)	modelled	corelibs-enum-contains-paths,corelibs-enum-flag-class-contains	
 Lib/enum.py	771	776	EnumType.__delattr__	__delattr__(cls, attr)	modelled	corelibs-enum-attr-guards	
-Lib/enum.py	778	798	EnumType.__dir__	__dir__(cls)	todo		awaiting review: entry corelibs-enum-type-dir
+Lib/enum.py	778	798	EnumType.__dir__	__dir__(cls)	modelled	corelibs-enum-type-dir	
 Lib/enum.py	800	804	EnumType.__getitem__	__getitem__(cls, name)	modelled	corelibs-enum-round-trip	
 Lib/enum.py	806	810	EnumType.__iter__	__iter__(cls)	modelled	corelibs-enum-round-trip	
 Lib/enum.py	812	816	EnumType.__len__	__len__(cls)	modelled	corelibs-enum-add-alias	
-Lib/enum.py	819	826	EnumType.__members__	__members__(cls)	todo		awaiting review: entry corelibs-enum-type-members
+Lib/enum.py	819	826	EnumType.__members__	__members__(cls)	modelled	corelibs-enum-type-members	
 Lib/enum.py	828	832	EnumType.__repr__	__repr__(cls)	modelled	corelibs-enum-type-repr	
 Lib/enum.py	834	838	EnumType.__reversed__	__reversed__(cls)	modelled	corelibs-enum-round-trip	
 Lib/enum.py	840	851	EnumType.__setattr__	__setattr__(cls, name, value)	modelled	corelibs-enum-attr-guards	
@@ -66,7 +66,7 @@ Lib/enum.py	1354	1356	Enum.value	value(self)	excluded		trivial: returns the fiel
 Lib/enum.py	1376	1395	StrEnum.__new__	__new__(cls, *values)	modelled	corelibs-enum-strenum-rules	review: The fallible repr at :1379, :1383 and :1387 is right (probes on 3.15.2: R(), (b'x', R()), (b'x', 'ascii', R()) and four arguments raise the repr's exception; class S2(StrEnum): A = R() too), but :1391 is `% (values[2])`, not a 1-tuple, so a tuple errors argument is formatted item by item: S._new_member_(S, b'x', 'ascii', (1, R())) and class S3(StrEnum): A = b'x', 'ascii', (1, R()) raise TypeError('not all arguments converted during string formatting (required 1, got 2)'), where withRepr (c.repr reprA) gives the repr's KeyError ((R(),) and () agree by luck). StrEnumNewRules still holds, as its error clause allows a TypeError, but the mirror is wrong at :1391.
 Lib/enum.py	1398	1402	StrEnum._generate_next_value_	_generate_next_value_(name, start, count, last_values)	modelled	corelibs-enum-strenum-generate	
 Lib/enum.py	1405	1407	pickle_by_global_name	pickle_by_global_name(self, proto)	modelled	corelibs-enum-hash-name	
-Lib/enum.py	1410	1412	pickle_by_enum_name	pickle_by_enum_name(self, proto)	todo		awaiting review: entry corelibs-enum-reduce-roundtrip
+Lib/enum.py	1410	1412	pickle_by_enum_name	pickle_by_enum_name(self, proto)	modelled	corelibs-enum-reduce-roundtrip	
 Lib/enum.py	1437	1453	Flag._generate_next_value_	_generate_next_value_(name, start, count, last_values)	modelled	corelibs-enum-flag-generate-g	review: :1452 is `'invalid flag value %r' % last_value`, with no tuple around last_value, so a tuple last value is formatted item by item rather than by repr, and FlagGenerateG's new clause (repr m raises e' -> e' goes out) is false: Flag._generate_next_value_('n', 1, 1, [(1, R())]) and class F(Flag): A = (1, R()); B = auto() raise TypeError('not all arguments converted during string formatting (required 1, got 2)') on 3.15.2, while repr((1, R())) raises KeyError. The rest holds (probes: [R(ValueError)] raises ValueError('repr'); [(R(),)] KeyError; [()] and [(1, 2)] TypeError; a bit_length raising SystemExit goes out with no repr).
 Lib/enum.py	1456	1461	Flag._iter_member_by_value_	_iter_member_by_value_(cls, value)	modelled	corelibs-enum-flag-iter,corelibs-enum-flag-iter-members,corelibs-enum-len-iter	
 Lib/enum.py	1466	1473	Flag._iter_member_by_def_	_iter_member_by_def_(cls, value)	modelled	corelibs-enum-flag-iter	
