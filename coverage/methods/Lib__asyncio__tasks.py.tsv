@@ -1,6 +1,6 @@
 file	line	endline	name	signature	status	entry	note
-Lib/asyncio/tasks.py	37	41	current_task	current_task(loop=None)	todo		awaiting review: entry asynciofut-t-current-task
-Lib/asyncio/tasks.py	44	53	all_tasks	all_tasks(loop=None)	todo		awaiting review: entry asynciofut-t-all-tasks
+Lib/asyncio/tasks.py	37	41	current_task	current_task(loop=None)	modelled	asynciofut-t-current-task	
+Lib/asyncio/tasks.py	44	53	all_tasks	all_tasks(loop=None)	modelled	asynciofut-t-all-tasks	
 Lib/asyncio/tasks.py	84	122	Task.__init__	__init__(self, coro, *, loop=None, name=None, context=None, eager_start=False)	modelled	asynciofut-t-init	
 Lib/asyncio/tasks.py	124	133	Task.__del__	__del__(self)	modelled	asynciofut-t-del	
 Lib/asyncio/tasks.py	137	138	Task.__repr__	__repr__(self)	todo		
@@ -44,10 +44,10 @@ Lib/asyncio/tasks.py	796	939	gather	gather(*coros_or_futures, return_exceptions=
 Lib/asyncio/tasks.py	942	1016	shield	shield(arg)	todo		changed-in-3.15:
 Lib/asyncio/tasks.py	1019	1039	run_coroutine_threadsafe	run_coroutine_threadsafe(coro, loop)	todo		
 Lib/asyncio/tasks.py	1042	1066	create_eager_task_factory	create_eager_task_factory(custom_task_constructor)	todo		
-Lib/asyncio/tasks.py	1083	1085	_register_task	_register_task(task)	todo		awaiting review: entry asynciofut-t-register
-Lib/asyncio/tasks.py	1088	1090	_register_eager_task	_register_eager_task(task)	todo		awaiting review: entry asynciofut-t-register-eager
+Lib/asyncio/tasks.py	1083	1085	_register_task	_register_task(task)	modelled	asynciofut-t-register	
+Lib/asyncio/tasks.py	1088	1090	_register_eager_task	_register_eager_task(task)	modelled	asynciofut-t-register-eager	
 Lib/asyncio/tasks.py	1093	1098	_enter_task	_enter_task(loop, task)	modelled	asynciofut-twins-task	
 Lib/asyncio/tasks.py	1101	1106	_leave_task	_leave_task(loop, task)	modelled	asynciofut-twins-task	
 Lib/asyncio/tasks.py	1109	1115	_swap_current_task	_swap_current_task(loop, task)	modelled	asynciofut-twins-current-task	
-Lib/asyncio/tasks.py	1118	1120	_unregister_task	_unregister_task(task)	todo		awaiting review: entry asynciofut-t-unregister
-Lib/asyncio/tasks.py	1123	1125	_unregister_eager_task	_unregister_eager_task(task)	todo		awaiting review: entry asynciofut-t-unregister-eager
+Lib/asyncio/tasks.py	1118	1120	_unregister_task	_unregister_task(task)	modelled	asynciofut-t-unregister	
+Lib/asyncio/tasks.py	1123	1125	_unregister_eager_task	_unregister_eager_task(task)	modelled	asynciofut-t-unregister-eager	
