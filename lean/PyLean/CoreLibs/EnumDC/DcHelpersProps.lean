@@ -1042,4 +1042,95 @@ theorem getSlotsExact_proven : @GetSlotsExact σ O := by
                 | error e s6 => rfl
                 | ok n s6 => simp only [bind_apply]; cases fmtS E n s6 <;> rfl
 
+
+/-! ### For every state and object type -/
+
+/-- `FieldBaseInitExact` for every state and object type. -/
+def FieldBaseInitExactAll : Prop := ∀ (σ O : Type), @FieldBaseInitExact σ O
+theorem fieldBaseInitExactAll_proven : FieldBaseInitExactAll := fun σ O => @fieldBaseInitExact_proven σ O
+
+/-- `InitVarInitExact` for every state and object type. -/
+def InitVarInitExactAll : Prop := ∀ (σ O : Type), @InitVarInitExact σ O
+theorem initVarInitExactAll_proven : InitVarInitExactAll := fun σ O => @initVarInitExact_proven σ O
+
+/-- `InitVarReprExact` for every state and object type. -/
+def InitVarReprExactAll : Prop := ∀ (σ O : Type), @InitVarReprExact σ O
+theorem initVarReprExactAll_proven : InitVarReprExactAll := fun σ O => @initVarReprExact_proven σ O
+
+/-- `FieldInitExact` for every state and object type. -/
+def FieldInitExactAll : Prop := ∀ (σ O : Type), @FieldInitExact σ O
+theorem fieldInitExactAll_proven : FieldInitExactAll := fun σ O => @fieldInitExact_proven σ O
+
+/-- `FieldReprExact` for every state and object type. -/
+def FieldReprExactAll : Prop := ∀ (σ O : Type), @FieldReprExact σ O
+theorem fieldReprExactAll_proven : FieldReprExactAll := fun σ O => @fieldReprExact_proven σ O
+
+/-- `FieldSetNameExact` for every state and object type. -/
+def FieldSetNameExactAll : Prop := ∀ (σ O : Type), @FieldSetNameExact σ O
+theorem fieldSetNameExactAll_proven : FieldSetNameExactAll := fun σ O => @fieldSetNameExact_proven σ O
+
+/-- `ParamsInitExact` for every state and object type. -/
+def ParamsInitExactAll : Prop := ∀ (σ O : Type), @ParamsInitExact σ O
+theorem paramsInitExactAll_proven : ParamsInitExactAll := fun σ O => @paramsInitExact_proven σ O
+
+/-- `ParamsReprExact` for every state and object type. -/
+def ParamsReprExactAll : Prop := ∀ (σ O : Type), @ParamsReprExact σ O
+theorem paramsReprExactAll_proven : ParamsReprExactAll := fun σ O => @paramsReprExact_proven σ O
+
+/-- `TupleStrExact` for every state and object type. -/
+def TupleStrExactAll : Prop := ∀ (σ O : Type), @TupleStrExact σ O
+theorem tupleStrExactAll_proven : TupleStrExactAll := fun σ O => @tupleStrExact_proven σ O
+
+/-- `FieldAssignExact` for every state and object type. -/
+def FieldAssignExactAll : Prop := ∀ (σ O : Type), @FieldAssignExact σ O
+theorem fieldAssignExactAll_proven : FieldAssignExactAll := fun σ O => @fieldAssignExact_proven σ O
+
+/-- `InitParamExact` for every state and object type. -/
+def InitParamExactAll : Prop := ∀ (σ O : Type), @InitParamExact σ O
+theorem initParamExactAll_proven : InitParamExactAll := fun σ O => @initParamExact_proven σ O
+
+/-- `AnnotationTestsExact` for every state and object type. -/
+def AnnotationTestsExactAll : Prop := ∀ (σ O : Type), @AnnotationTestsExact σ O
+theorem annotationTestsExactAll_proven : AnnotationTestsExactAll := fun σ O => @annotationTestsExact_proven σ O
+
+/-- `HashSetNoneExact` for every state and object type. -/
+def HashSetNoneExactAll : Prop := ∀ (σ O : Type), @HashSetNoneExact σ O
+theorem hashSetNoneExactAll_proven : HashSetNoneExactAll := fun σ O => @hashSetNoneExact_proven σ O
+
+/-- `HashExceptionExact` for every state and object type. -/
+def HashExceptionExactAll : Prop := ∀ (σ O : Type), @HashExceptionExact σ O
+theorem hashExceptionExactAll_proven : HashExceptionExactAll := fun σ O => @hashExceptionExact_proven σ O
+
+/-- `FieldsExact` for every state and object type. -/
+def FieldsExactAll : Prop := ∀ (σ O : Type), @FieldsExact σ O
+theorem fieldsExactAll_proven : FieldsExactAll := fun σ O => @fieldsExact_proven σ O
+
+/-- `IsDataclassExact` for every state and object type. -/
+def IsDataclassExactAll : Prop := ∀ (σ O : Type), @IsDataclassExact σ O
+theorem isDataclassExactAll_proven : IsDataclassExactAll := fun σ O => @isDataclassExact_proven σ O
+
+/-- `GetstateExact` for every state and object type. -/
+def GetstateExactAll : Prop := ∀ (σ O : Type), @GetstateExact σ O
+theorem getstateExactAll_proven : GetstateExactAll := fun σ O => @getstateExact_proven σ O
+
+/-- `SetstateExact` for every state and object type. -/
+def SetstateExactAll : Prop := ∀ (σ O : Type), @SetstateExact σ O
+theorem setstateExactAll_proven : SetstateExactAll := fun σ O => @setstateExact_proven σ O
+
+/-- `GetSlotsExact` for every state and object type. -/
+def GetSlotsExactAll : Prop := ∀ (σ O : Type), @GetSlotsExact σ O
+theorem getSlotsExactAll_proven : GetSlotsExactAll := fun σ O => @getSlotsExact_proven σ O
+
+/-- `InitVarGetitemExact` for every object type. -/
+def InitVarGetitemExactAll : Prop := ∀ (O : Type), @InitVarGetitemExact O
+theorem initVarGetitemExactAll_proven : InitVarGetitemExactAll := fun O => @initVarGetitemExact_proven O
+
+/-- `AddFnExact` for every object type. -/
+def AddFnExactAll : Prop := ∀ (O : Type), @AddFnExact O
+theorem addFnExactAll_proven : AddFnExactAll := fun O => @addFnExact_proven O
+
+/-- `FuncBuilderInitExact` for every object type. -/
+def FuncBuilderInitExactAll : Prop := ∀ (O : Type), @FuncBuilderInitExact O
+theorem funcBuilderInitExactAll_proven : FuncBuilderInitExactAll := fun O => @funcBuilderInitExact_proven O
+
 end PyLean.CoreLibs.EnumDC
