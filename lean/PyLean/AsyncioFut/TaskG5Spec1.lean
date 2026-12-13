@@ -376,4 +376,178 @@ theorem gatherG5_proven : GatherG5 := by
     g5s
     simp only [gDones_eq]
 
+/-! ## Concrete runs, for the difftest's classes (`opsG5`) -/
+
+@[simp] theorem opsG5_meth (k : Nat) : (opsG5 (k + 1)).meth = methG3 (opsG5 k) := rfl
+@[simp] theorem opsG5_truth (k : Nat) : (opsG5 (k + 1)).truth = truthG4 := rfl
+@[simp] theorem opsG5_getA (k : Nat) : (opsG5 (k + 1)).getA = getA5 := rfl
+
+/-- `__schedule_callbacks` of a plain future (not a `Task`, not a `_GatheringFuture`) with no
+callbacks, through `opsG5`. -/
+theorem g5_sched_empty (k : Nat) (w : CW) (i r : Nat) (hg : (w.gf i).isGF = false)
+    (hc : (w.af i).cbs = some r) (hr : w.cbl r = []) :
+    methG3 (opsG5 k) (.afut i) .scheduleCallbacks [] w = (w, .ok .none) := by
+  rw [methG3_plain _ _ _ _ _ hg (by simp)]
+  simp only [methT, H.M.bind_run, getW_run]
+  split <;> simp [meth0, afSchedule, hc, hr, H.M.pure_run, H.M.bind_run]
+
+theorem g5_cancel_pending (k : Nat) (w : CW) (i r : Nat) (hg : (w.gf i).isGF = false)
+    (ht : (w.tk i).isTask = false) (hs : (w.af i).st = .pending) (hc : (w.af i).cbs = some r)
+    (hr : w.cbl r = []) :
+    methG3 (opsG5 (k + 1)) (.afut i) .cancel [] w =
+      (w.setAF i { w.af i with logTb := false, st := .cancelled, cancelMsg := .none }, .ok (.bool true)) := by
+  rw [methG3_plain _ _ _ _ _ hg (by simp)]
+  simp only [methT, H.M.bind_run, getW_run, ht, Bool.false_eq_true, ↓reduceIte]
+  simp only [meth0, afCancel, H.M.bind_run, modAF_run, getAF_run, setAF_af_same, hs, ne_eq,
+    not_true_eq_false, ↓reduceIte, setAF_setAF, opsG5_meth]
+  rw [g5_sched_empty k _ i r (by simpa [CW.setAF] using hg) (by simpa [CW.setAF] using hc)
+    (by simpa [CW.setAF] using hr)]
+  rfl
+
+theorem g5_setResult_pending (k : Nat) (w : CW) (i r : Nat) (v : V) (hg : (w.gf i).isGF = false)
+    (ht : (w.tk i).isTask = false) (hs : (w.af i).st = .pending) (hc : (w.af i).cbs = some r)
+    (hr : w.cbl r = []) :
+    methG3 (opsG5 (k + 1)) (.afut i) .setResult [v] w =
+      (w.setAF i { w.af i with result := v, st := .finished }, .ok .none) := by
+  rw [methG3_plain _ _ _ _ _ hg (by simp)]
+  simp only [methT, H.M.bind_run, getW_run, ht, Bool.false_eq_true, ↓reduceIte]
+  simp only [meth0, afSetResult, H.M.bind_run, modAF_run, getAF_run, setAF_af_same, hs, ne_eq,
+    not_true_eq_false, ↓reduceIte, setAF_setAF, opsG5_meth]
+  rw [g5_sched_empty k _ i r (by simpa [CW.setAF] using hg) (by simpa [CW.setAF] using hc)
+    (by simpa [CW.setAF] using hr)]
+  rfl
+
+theorem g5_setException_pending (k : Nat) (w : CW) (i r x : Nat) (hg : (w.gf i).isGF = false)
+    (ht : (w.tk i).isTask = false) (hs : (w.af i).st = .pending) (hc : (w.af i).cbs = some r)
+    (hr : w.cbl r = []) (hx : (w.ex x).cls ≠ .stopIteration) :
+    methG3 (opsG5 (k + 1)) (.afut i) .setException [.exc x] w =
+      (w.setAF i { w.af i with exc := .exc x, excTb := (w.ex x).tb, st := .finished, logTb := true }, .ok .none) := by
+  rw [methG3_plain _ _ _ _ _ hg (by simp)]
+  simp only [methT, H.M.bind_run, getW_run, ht, Bool.false_eq_true, ↓reduceIte]
+  simp only [meth0, afSetException, H.M.bind_run, modAF_run, getAF_run, setAF_af_same, hs, ne_eq,
+    not_true_eq_false, ↓reduceIte, setAF_setAF, opsG5_meth, getW_run, hx, H.M.pure_run]
+  rw [g5_sched_empty k _ i r (by simpa [CW.setAF] using hg) (by simpa [CW.setAF] using hc)
+    (by simpa [CW.setAF] using hr)]
+  simp [CW.setAF, upd_upd, H.M.bind_run, modAF_run, H.M.pure_run]
+
+theorem g5_result_fin (P : Ops) (w : CW) (i : Nat) (hg : (w.gf i).isGF = false)
+    (hs : (w.af i).st = .finished) (he : (w.af i).exc = .none) :
+    methG3 P (.afut i) .result [] w = (w.setAF i { w.af i with logTb := false }, .ok (w.af i).result) := by
+  rw [methG3_plain _ _ _ _ _ hg (by simp)]
+  by_cases ht : (w.tk i).isTask = true <;>
+    simp [methT, ht, meth0, afResult, hs, he, H.M.bind_run, getW_run, getAF_run, modAF_run, H.M.pure_run,
+      CW.setAF]
+
+/-- **`shield` on the difftest's classes**, for every `Env5`: a `Future` (whose
+`_asyncio_future_blocking` is a bool, never `None`: a type invariant) that is already done is
+returned itself, and nothing else happens (no new future, no callback). -/
+def ShieldC : Prop :=
+  ∀ (m : Nat) (E : Env5) (w : CW) (i : Nat), (w.af i).st ≠ .pending → (w.af i).blocking ≠ .none →
+    shieldF (opsG5 (m + 2)) E (.afut i) w = (w, .ok (.afut i))
+
+theorem shieldC_proven : ShieldC := by
+  intro m E w i hs hb
+  rw [shieldG5_proven]
+  simp [ensureFuture, isfuture, clsHasBlocking, getA5, getA0, getAF_run, hb, hs, run_bind, bindR,
+    H.M.bind_run, H.M.pure_run, getW_run, opsG5_getA, opsG5_meth, g4_done, opsG5_truth, truthG4_bool]
+
+/-- **`_inner_done_callback` on the difftest's classes**, for every world and closure `n` whose cell
+`outer` is a plain `Future` `o` (not a `Task` or a `_GatheringFuture`, so its methods are
+`Future`'s):
+
+1. `outer` already cancelled: nothing happens, whatever `inner` is (its exception is not
+   retrieved: an exception set on `inner` stays unretrieved);
+2. `outer` pending with no callbacks, `inner` a cancelled plain future: `outer` is cancelled
+   (`_log_traceback` cleared, no message), and nothing else changes;
+3. `outer` pending with no callbacks, `inner` a plain future finished with result `v`: `inner`'s
+   `_log_traceback` is cleared (by `exception()` and `result()`) and `outer` is finished with
+   result `v`;
+4. the same with `inner` holding exception `x` (not a `StopIteration`): `inner`'s
+   `_log_traceback` cleared, `outer` finished with exception `x`, its traceback and
+   `_log_traceback` set. -/
+def ShInnerC : Prop :=
+  (∀ (m : Nat) (w : CW) (n o : Nat) (inner : V), (w.scl n).outer = .afut o →
+    (w.af o).st = .cancelled → (w.gf o).isGF = false →
+    shInnerCb (opsG5 (m + 2)) n inner w = (w, .ok .none)) ∧
+  (∀ (m : Nat) (w : CW) (n o j r : Nat), (w.scl n).outer = .afut o →
+    (w.af o).st = .pending → (w.gf o).isGF = false → (w.tk o).isTask = false →
+    (w.af o).cbs = some r → w.cbl r = [] → (w.af j).st = .cancelled → (w.gf j).isGF = false →
+    shInnerCb (opsG5 (m + 2)) n (.afut j) w =
+      (w.setAF o { w.af o with logTb := false, st := .cancelled, cancelMsg := .none }, .ok .none)) ∧
+  (∀ (m : Nat) (w : CW) (n o j r : Nat) (v : V), (w.scl n).outer = .afut o → j ≠ o →
+    (w.af o).st = .pending → (w.gf o).isGF = false → (w.tk o).isTask = false →
+    (w.af o).cbs = some r → w.cbl r = [] →
+    (w.af j).st = .finished → (w.af j).exc = .none → (w.af j).result = v → (w.gf j).isGF = false →
+    shInnerCb (opsG5 (m + 2)) n (.afut j) w =
+      ((w.setAF j { w.af j with logTb := false }).setAF o { w.af o with result := v, st := .finished },
+        .ok .none)) ∧
+  (∀ (m : Nat) (w : CW) (n o j r x : Nat), (w.scl n).outer = .afut o → j ≠ o →
+    (w.af o).st = .pending → (w.gf o).isGF = false → (w.tk o).isTask = false →
+    (w.af o).cbs = some r → w.cbl r = [] →
+    (w.af j).st = .finished → (w.af j).exc = .exc x → (w.ex x).cls ≠ .stopIteration → (w.gf j).isGF = false →
+    shInnerCb (opsG5 (m + 2)) n (.afut j) w =
+      ((w.setAF j { w.af j with logTb := false }).setAF o
+        { w.af o with exc := .exc x, excTb := (w.ex x).tb, st := .finished, logTb := true }, .ok .none))
+
+theorem shInnerC_proven : ShInnerC := by
+  refine ⟨fun m w n o inner ho hs hg => ?_, fun m w n o j r ho hs hg ht hc hr hj hgj => ?_,
+    fun m w n o j r v ho hjo hs hg ht hc hr hj he hv hgj => ?_,
+    fun m w n o j r x ho hjo hs hg ht hc hr hj he hx hgj => ?_⟩
+  · rw [shInnerG5_proven]
+    simp [ho, g4_cancelled _ _ _ hg, hs, bindR, opsG5_meth, opsG5_truth, truthG4_bool]
+  · rw [shInnerG5_proven]
+    simp [ho, g4_cancelled _ _ _ hg, g4_cancelled _ _ _ hgj, hs, hj, bindR, opsG5_meth, opsG5_truth,
+      truthG4_bool]
+    rw [g5_cancel_pending m w o r hg ht hs hc hr]
+  · have hoj : o ≠ j := Ne.symm hjo
+    rw [shInnerG5_proven]
+    simp [ho, g4_cancelled _ _ _ hg, g4_cancelled _ _ _ hgj, hs, hj, bindR, opsG5_meth, opsG5_truth,
+      truthG4_bool, g4_exception_fin _ _ _ hgj hj, he]
+    rw [g5_result_fin _ _ _ (by simpa [CW.setAF] using hgj) (by simpa [CW.setAF] using hj)
+      (by simpa [CW.setAF] using he)]
+    simp only [bindR, CW.setAF, upd_upd, upd_same, ho]
+    rw [g5_setResult_pending m _ o r _ (by simpa [CW.setAF] using hg) (by simpa [CW.setAF] using ht)
+      (by simp [CW.setAF, upd, hoj, hs]) (by simp [CW.setAF, upd, hoj, hc]) (by simpa [CW.setAF] using hr)]
+    simp [CW.setAF, upd, hoj, hv]
+  · have hoj : o ≠ j := Ne.symm hjo
+    rw [shInnerG5_proven]
+    simp [ho, g4_cancelled _ _ _ hg, g4_cancelled _ _ _ hgj, hs, hj, bindR, opsG5_meth, opsG5_truth,
+      truthG4_bool, g4_exception_fin _ _ _ hgj hj, he]
+    simp only [show ∀ y : AF, (w.setAF j y).scl = w.scl from fun _ => rfl, ho]
+    rw [g5_setException_pending m _ o r x (by simpa [CW.setAF] using hg) (by simpa [CW.setAF] using ht)
+      (by simp [CW.setAF, upd, hoj, hs]) (by simp [CW.setAF, upd, hoj, hc]) (by simpa [CW.setAF] using hr)
+      (by simpa [CW.setAF] using hx)]
+    simp [CW.setAF, upd, hoj]
+
+/-- **`_outer_done_callback` on the difftest's classes**, for every `Env5`, world, argument and
+closure `n` whose cell `inner` is a `Future` `j` and whose cell `cur_task` is `None`:
+
+1. `inner` pending: every `(fn, ctx)` entry with `fn` the closure's `_inner_done_callback` is
+   removed from `inner`'s callback list, nothing else changes (in particular `inner` keeps
+   running: it is not cancelled);
+2. `inner` done: nothing happens. -/
+def ShOuterC : Prop :=
+  (∀ (m : Nat) (E : Env5) (w : CW) (n j r : Nat) (o : V), (w.scl n).inner = .afut j →
+    (w.scl n).innerCb = .shInner n → (w.scl n).cur = .none → (w.af j).st = .pending → (w.af j).cbs = some r →
+    shOuterCb (opsG5 (m + 2)) E n o w =
+      ({ w with cbl := upd w.cbl r ((w.cbl r).filter fun p => p.1 ≠ .shInner n) }, .ok .none)) ∧
+  (∀ (m : Nat) (E : Env5) (w : CW) (n j : Nat) (o : V), (w.scl n).inner = .afut j →
+    (w.af j).st ≠ .pending → shOuterCb (opsG5 (m + 2)) E n o w = (w, .ok .none))
+
+theorem shOuterC_proven : ShOuterC := by
+  refine ⟨fun m E w n j r o hi hcb hcur hs hc => ?_, fun m E w n j o hi hs => ?_⟩
+  · rw [shOuterG5_proven]
+    by_cases hz : (w.cbl r).length - (List.filter (fun p => !decide (p.1 = V.shInner n)) (w.cbl r)).length = 0
+    · have hl : (List.filter (fun p => !decide (p.1 = V.shInner n)) (w.cbl r)).length = (w.cbl r).length := by
+        have := List.length_filter_le (fun p => !decide (p.1 = V.shInner n)) (w.cbl r)
+        omega
+      have hf : List.filter (fun p => !decide (p.1 = V.shInner n)) (w.cbl r) = w.cbl r :=
+        List.filter_eq_self.mpr ((List.length_filter_eq_length_iff).mp hl)
+      simp [hi, hcb, hcur, g4_done, hs, bindR, opsG5_meth, opsG5_truth, truthG4_bool, methG3,
+        afRemoveDoneCallback, getAF_run, getCbl, hc, H.M.bind_run, H.M.pure_run, getW_run, hz, hf, upd_self]
+    · simp [hi, hcb, hcur, g4_done, hs, bindR, opsG5_meth, opsG5_truth, truthG4_bool, methG3,
+        afRemoveDoneCallback, getAF_run, getCbl, hc, H.M.bind_run, H.M.pure_run, getW_run, hz, modCbl]
+  · rw [shOuterG5_proven]
+    simp [hi, g4_done, hs, bindR, opsG5_meth, opsG5_truth, truthG4_bool]
+
 end PyLean.AsyncioFut.H
