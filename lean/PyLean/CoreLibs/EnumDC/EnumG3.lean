@@ -213,6 +213,19 @@ def exportMembers (X : ConvEnv σ C O M D) (cls : C) : PyS σ Unit := do
 
 /-! ### `global_enum`, Lib/enum.py:1741-1754 -/
 
+/-- `not issubclass(cls, ReprEnum) or update_str` (Lib/enum.py:1751) for the `__mro__` `mro`: `not` of a class that is
+not a `ReprEnum` is `True` and short-circuits; otherwise `update_str` is tested (`none` is the default `False`, whose
+test runs no code). -/
+def strTest (X : ConvEnv σ C O M D) (mro : List C) (updateStr : Option O) : PyS σ Bool :=
+  if X.reprEnumC ∉ mro then pure true
+  else match updateStr with
+    | none => pure false
+    | some o => X.truth o
+
+/-- `if ...: cls.__str__ = global_str` (Lib/enum.py:1751-1752). -/
+def strAssign (X : ConvEnv σ C O M D) (cls : C) (doStr : Bool) : PyS σ Unit :=
+  if doStr then X.setattrC cls "__str__".toList X.gStr else pure ()
+
 /-- `global_enum(cls, update_str=False)`, Lib/enum.py:1741-1754, for a class `cls`: `issubclass(cls, Flag)` (:1747)
 chooses `global_flag_repr` or `global_enum_repr` for `cls.__repr__` (:1748, :1750); `not issubclass(cls, ReprEnum) or
 update_str` (:1751), with the `__mro__` as the assignment left it, short-circuits on a class that is not a `ReprEnum`
@@ -220,14 +233,10 @@ and otherwise tests `update_str` (`none` is the default `False`, which runs no c
 (:1752); then the export of :1753; the result is `cls` (:1754). -/
 def globalEnum (X : ConvEnv σ C O M D) (cls : C) (updateStr : Option O) : PyS σ C := do
   let s0 ← get
-  if X.flagC ∈ X.mro s0 cls then X.setattrC cls "__repr__".toList X.gFlagRepr
-  else X.setattrC cls "__repr__".toList X.gEnumRepr
+  X.setattrC cls "__repr__".toList (if X.flagC ∈ X.mro s0 cls then X.gFlagRepr else X.gEnumRepr)
   let s1 ← get
-  let doStr ← if X.reprEnumC ∉ X.mro s1 cls then pure true
-    else match updateStr with
-      | none => pure false
-      | some o => X.truth o
-  if doStr then X.setattrC cls "__str__".toList X.gStr
+  let doStr ← strTest X (X.mro s1 cls) updateStr
+  strAssign X cls doStr
   exportMembers X cls
   pure cls
 
@@ -262,7 +271,7 @@ def filterMembers (X : ConvEnv σ C O M D) (d : D) (filt : O) : PyS σ (List (Na
 (`unsafe_tuple_compare`, Objects/listobject.c): `PyObject_RichCompareBool(v1, v2, Py_EQ)` first (its exception goes
 out); equal values compare the names (`str`s: `n1 == n2` then `n1 < n2`, so equal names give false); otherwise the
 values are compared with `<` (`tuple_elem_compare`, a specialised compare that agrees with `bool(v1 < v2)`). -/
-def tupLt (X : ConvEnv σ C O M D) (p q : O × Name) : Py Bool :=
+def convTupLt (X : ConvEnv σ C O M D) (p q : O × Name) : Py Bool :=
   match X.eqB p.1 q.1 with
   | .error e => .error e
   | .ok true => .ok (strLt p.2 q.2)
@@ -273,7 +282,7 @@ key function builds a tuple and never raises), and on a `TypeError` (or subclass
 on the list as the failed sort left it (names are `str`s, so this sort's comparisons never raise); any other exception
 goes out. -/
 def sortMembers (X : ConvEnv σ C O M D) (members : List (Name × O)) : Py (List (Name × O)) :=
-  match ListSort.listSortKeyImplF (tupLt X) (fun t u => (.ok (t.2, t.1), u)) members false with
+  match ListSort.listSortKeyImplF (convTupLt X) (fun t u => (.ok (t.2, t.1), u)) members false with
   | (r, none) => .ok r
   | (r, some e) =>
     if excIs X.excParent e "TypeError" then
@@ -305,6 +314,11 @@ def orKeep (X : ConvEnv σ C O M D) (boundary : Option O) : PyS σ O :=
     let t ← X.truth b
     pure (if t then b else X.keepO)
 
+/-- `if as_global: global_enum(cls) else: <the export line>` (Lib/enum.py:940-943); `global_enum`'s result is
+dropped. -/
+def globalOrExport (X : ConvEnv σ C O M D) (c : C) (g : Bool) : PyS σ Unit :=
+  if g then do let _ ← globalEnum X c none; pure () else exportMembers X c
+
 /-- `EnumType._convert_(cls, name, module, filter, source=None, *, boundary=None, as_global=False)`, Lib/enum.py:909-945:
 the members (:918-935), `body = {t[0]: t[1] for t in members}` (:936) with `body['__module__'] = module` (:937),
 `tmp_cls = type(name, (object, ), body)` (:938), `boundary or KEEP` then `_simple_enum(etype=cls, boundary=...)(tmp_cls)`
@@ -320,8 +334,7 @@ def convertG (X : ConvEnv σ C O M D) (cls : C) (name : Name) (module filt : O) 
   let g ← match asGlobal with
     | none => pure false
     | some o => X.truth o
-  if g then do let _ ← globalEnum X c none
-  else exportMembers X c
+  globalOrExport X c g
   storeIn X mg name (X.ofC c)
   pure c
 

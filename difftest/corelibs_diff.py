@@ -8310,16 +8310,468 @@ def enumdc_e3_prepdata(case):
     return r, data
 
 
-def enumdc_e3gen(rng):
-    c = enumdc_e3_gprep(rng)
-    c.update(enumdc_e3_prepdata(c)[1])
+enumdc_E3CFG = {}
+enumdc_E3MISSING = object()
+
+
+class enumdc_E3TE(TypeError):
+    pass
+
+
+def enumdc_e3_exc(c, msg):
+    return {"TypeError": TypeError, "enumdc_E3TE": enumdc_E3TE, "ValueError": ValueError, "KeyError": KeyError}[c](msg)
+
+
+class enumdc_E3Boom:
+    def __bool__(self):
+        raise ValueError("b")
+
+
+class enumdc_E3KB:
+    def keys(self):
+        raise TypeError("k")
+
+
+class enumdc_E3IB:
+    def __init__(self, m, j):
+        self.m, self.j = m, j
+
+    def keys(self):
+        return list(self.m)
+
+    def __getitem__(self, k):
+        if list(self.m).index(k) >= self.j:
+            raise KeyError(k)
+        return self.m[k]
+
+
+class enumdc_E3Hook:
+    def __getattribute__(cls, n):
+        cfg = enumdc_E3CFG.get(id(cls))
+        if cfg is not None and n in cfg:
+            a = cfg[n]
+            if a == "boom":
+                raise ValueError("m" if n == "__module__" else "mm")
+            real = super().__getattribute__(n)
+            if a == "dict":
+                return dict(real)
+            if a == "pairs":
+                return list(real.items())
+            if a == "keysboom":
+                return enumdc_E3KB()
+            if a.startswith("itemboom:"):
+                return enumdc_E3IB(real, int(a[9:]))
+            return real
+        return super().__getattribute__(n)
+
+    def __setattr__(cls, n, v):
+        cfg = enumdc_E3CFG.get(id(cls))
+        if cfg is not None and cfg.get("set" + n):
+            raise ValueError(n)
+        super().__setattr__(n, v)
+
+
+class enumdc_E3MetaG(enumdc_E3Hook, enumdc_enum.EnumType):
+    pass
+
+
+class enumdc_E3MetaP(enumdc_E3Hook, type):
+    pass
+
+
+enumdc_E3BASES = None
+
+
+def enumdc_e3_mkcls(kind, modattr):
+    global enumdc_E3BASES
+    E = enumdc_enum
+    if enumdc_E3BASES is None:
+        class GE(E.Enum, metaclass=enumdc_E3MetaG):
+            pass
+
+        class GF(E.Flag, metaclass=enumdc_E3MetaG):
+            pass
+
+        class GI(E.IntEnum, metaclass=enumdc_E3MetaG):
+            pass
+
+        class GIF(E.IntFlag, metaclass=enumdc_E3MetaG):
+            pass
+        enumdc_E3BASES = {"enum": GE, "flag": GF, "intenum": GI, "intflag": GIF}
+    if kind == "plain":
+        return enumdc_E3MetaP("P", (), {"__module__": modattr})
+    return enumdc_E3BASES[kind]("X", [("A", 1), ("B", 2), ("C", 4)], module=modattr)
+
+
+class enumdc_E3V:
+    """A value: `==` raises `eq(...)` when set (else NotImplemented), `<`/`>` raise `lt(...)` when set (else
+    NotImplemented), `__set_name__` raises ValueError('sn') when `sn`."""
+
+    def __init__(self, eq, lt, sn):
+        self.eq, self.lt, self.sn = eq, lt, sn
+
+    def __eq__(self, o):
+        if self.eq:
+            raise enumdc_e3_exc(self.eq, "eq")
+        return NotImplemented
+
+    def __lt__(self, o):
+        if self.lt:
+            raise enumdc_e3_exc(self.lt, "lt")
+        return NotImplemented
+
+    __gt__ = __lt__
+    __hash__ = object.__hash__
+
+    def __set_name__(self, owner, name):
+        if self.sn:
+            raise ValueError("sn")
+
+
+class enumdc_E3Src:
+    def __init__(self, boom):
+        if boom:
+            self.boom = True
+
+    def __getattribute__(self, n):
+        if n == "__dict__" and "boom" in object.__getattribute__(self, "__dict__"):
+            raise RuntimeError("d")
+        return object.__getattribute__(self, n)
+
+
+class enumdc_E3DB:
+    @property
+    def __dict__(self):
+        raise RuntimeError("d")
+
+
+def enumdc_e3_gtruth(rng):
+    return rng.choice(["T", "F", "boom", "0", "x", "1"])
+
+
+def enumdc_e3_truthval(t):
+    return {"T": True, "F": False, "boom": enumdc_E3Boom(), "0": 0, "x": "x", "1": 1}[t]
+
+
+def enumdc_e3_gmods(rng):
+    mods = {}
+    for k in ("pf_e3_mod", "pf_e3_mod2"):
+        r = rng.random()
+        if r < .8 or k == "pf_e3_mod" and r < .93:
+            mods[k] = "mod"
+        elif r < .95:
+            mods[k] = "dictboom"
+    return mods
+
+
+def enumdc_e3_gclsspec(rng):
+    kind = rng.choice(["enum", "flag", "intenum", "intflag", "plain", "enum", "flag"])
+    modattr = rng.choice(["pf_e3_mod"] * 5 + ["pf_e3_mod2", "pf_e3_mod2", "pf_e3_nomod", 5])
+    cfg = {}
+    if rng.random() < .1:
+        cfg["__module__"] = "boom"
+    if kind != "plain" and rng.random() < .4:
+        cfg["__members__"] = rng.choice(["dict", "pairs", "keysboom", "itemboom:0", "itemboom:1", "itemboom:2",
+                                         "boom"])
+    for n in ("__repr__", "__str__"):
+        if rng.random() < .08:
+            cfg["set" + n] = True
+    return {"kind": kind, "modattr": modattr, "cfg": cfg}
+
+
+def enumdc_e3_clsdata(spec):
+    E = enumdc_enum
+    X = enumdc_e3_mkcls(spec["kind"], spec["modattr"])
+    return X, {"flag": issubclass(X, E.Flag), "repr": issubclass(X, E.ReprEnum),
+               "names": list(X._member_map_) if spec["kind"] != "plain" else []}
+
+
+def enumdc_e3_enc(v, objs):
+    E = enumdc_enum
+    if v is None:
+        return None
+    if v is E.global_flag_repr:
+        return "gf"
+    if v is E.global_enum_repr:
+        return "ge"
+    if v is E.global_str:
+        return "gs"
+    for i, o in enumerate(objs):
+        if v is o:
+            return ["o", i]
+    if isinstance(v, E.Enum):
+        return "m:" + v._name_
+    if isinstance(v, type):
+        return "cls"
+    if isinstance(v, bool):
+        return "?"
+    if isinstance(v, int):
+        return v
+    if isinstance(v, float):
+        return ["f", int(v * 2)]
+    if isinstance(v, str):
+        return "s:" + v
+    return "?"
+
+
+def enumdc_e3_modsetup(case, objs):
+    import types as T
+    saved = {k: enumdc_sys.modules.get(k, enumdc_E3MISSING) for k in ("pf_e3_mod", "pf_e3_mod2", "pf_e3_nomod")}
+    for k in saved:
+        enumdc_sys.modules.pop(k, None)
+    mods = {}
+    for k, kind in case["mods"].items():
+        if kind == "mod":
+            m = T.ModuleType(k)
+            for n, v in case["preset"].get(k, []):
+                m.__dict__[n] = enumdc_e3_val(v, objs)
+        else:
+            m = enumdc_E3DB()
+        enumdc_sys.modules[k] = m
+        mods[k] = m
+    return saved, mods
+
+
+def enumdc_e3_modrestore(saved):
+    for k, v in saved.items():
+        if v is enumdc_E3MISSING:
+            enumdc_sys.modules.pop(k, None)
+        else:
+            enumdc_sys.modules[k] = v
+
+
+def enumdc_e3_val(v, objs):
+    if v is None or isinstance(v, int):
+        return v
+    if isinstance(v, str):
+        return v[2:]
+    k = v[0]
+    if k == "f":
+        return v[1] / 2
+    if k == "o":
+        return objs[v[1]]
+    raise ValueError(v)
+
+
+def enumdc_e3_nss(mods, src, objs):
+    out = []
+    for k in ("pf_e3_mod", "pf_e3_mod2"):
+        m = mods.get(k)
+        if isinstance(m, enumdc_types.ModuleType):
+            out.append([[n, enumdc_e3_enc(v, objs)] for n, v in m.__dict__.items()])
+        else:
+            out.append(None)
+    out.append(None if src is None else [[n, enumdc_e3_enc(v, objs)] for n, v in src.items()])
+    return out
+
+
+def enumdc_e3_gglob(rng):
+    c = {"fn": "enumdc.e3_glob", "mods": enumdc_e3_gmods(rng), "objs": [],
+         "preset": {"pf_e3_mod": [["A", 99]] if rng.random() < .3 else []}, "cls": enumdc_e3_gclsspec(rng),
+         "us": None if rng.random() < .4 else enumdc_e3_gtruth(rng)}
+    c.update(enumdc_e3_clsdata(c["cls"])[1])
     return c
+
+
+def enumdc_e3_globrun(case):
+    E = enumdc_enum
+    objs = []
+    saved, mods = enumdc_e3_modsetup(case, objs)
+    try:
+        X, _ = enumdc_e3_clsdata(case["cls"])
+        enumdc_E3CFG[id(X)] = case["cls"]["cfg"]
+        try:
+            if case["us"] is None:
+                out = py_result(lambda: E.global_enum(X) is X)
+            else:
+                us = enumdc_e3_truthval(case["us"])
+                out = py_result(lambda: E.global_enum(X, update_str=us) is X)
+        finally:
+            del enumdc_E3CFG[id(X)]
+        d = type.__getattribute__(X, "__dict__")
+        rs = [enumdc_e3_enc(d.get(n), objs) if d.get(n) in (E.global_flag_repr, E.global_enum_repr, E.global_str)
+              else "other" for n in ("__repr__", "__str__")]
+        return {"ok": [out, rs, enumdc_e3_nss(mods, None, objs)]}
+    finally:
+        enumdc_e3_modrestore(saved)
+
+
+# ---- _convert_ and _old_convert_ ----
+
+enumdc_E3NAMES = ["a", "b", "c", "d", "e", "Zed", "__x__", "_s_", "__module__", "B2", "aa"]
+
+
+def enumdc_e3_gvals(rng, n, objs):
+    out = []
+    for _ in range(n):
+        r = rng.random()
+        if r < .35:
+            out.append(rng.choice([0, 1, -1, 2, 3, 5, 2 ** 63, -2 ** 64, rng.randrange(-5, 6)]))
+        elif r < .5:
+            out.append(["f", rng.randrange(-8, 9)])
+        elif r < .58:
+            out.append("s:" + rng.choice(["x", "y", ""]))
+        elif r < .62:
+            out.append(None)
+        elif r < .72 and objs:
+            out.append(["o", rng.randrange(len(objs))])
+        else:
+            if rng.random() < .1:
+                objs.append(["nan"])
+            else:
+                objs.append(["v", rng.choice(["", "", "", "TypeError", "enumdc_E3TE", "ValueError"]),
+                             rng.choice(["", "", "TypeError", "enumdc_E3TE", "ValueError", "KeyError"]),
+                             rng.random() < .1])
+            out.append(["o", len(objs) - 1])
+    return out
+
+
+def enumdc_e3_mkobjs(specs):
+    out = []
+    for s in specs:
+        if s[0] == "nan":
+            out.append(float("nan"))
+        else:
+            out.append(enumdc_E3V(s[1], s[2], s[3]))
+    return out
+
+
+def enumdc_e3_gconv(rng):
+    objs = []
+    which = rng.choice(["new", "new", "old"])
+    mods = enumdc_e3_gmods(rng)
+    names = rng.sample(enumdc_E3NAMES, rng.randrange(0, 7))
+    vals = enumdc_e3_gvals(rng, len(names), objs)
+    srckind = rng.choice([None, None, None, "obj", "0", "boom", "srcboom"])
+    sitems = []
+    if srckind == "obj":
+        snames = rng.sample(enumdc_E3NAMES, rng.randrange(0, 6))
+        sitems = [list(p) for p in zip(snames, enumdc_e3_gvals(rng, len(snames), objs))]
+    allnames = (["__name__", "__doc__", "__package__", "__loader__", "__spec__"] + names if srckind != "obj"
+                else [p[0] for p in sitems])
+    acts = {}
+    for n in allnames:
+        r = rng.random()
+        acts[n] = ("T" if r < .6 else "F" if r < .96 else
+                   rng.choice(["raise", "boom", "mutate", "rep:" + rng.choice(allnames), "T"]))
+    cls = enumdc_e3_gclsspec(rng)
+    c = {"fn": "enumdc.e3_conv", "which": which, "mods": mods, "objs": objs,
+         "preset": {"pf_e3_mod": [list(p) for p in zip(names, vals)]},
+         "module": rng.choice(["pf_e3_mod"] * 10 + ["pf_e3_mod2", "pf_e3_mod2", "pf_e3_nomod", 5]),
+         "name": rng.choice(["NewE", "a", "__x__"]), "src": srckind, "sitems": sitems, "acts": acts,
+         "bnd": rng.choice([None, None, None, "strict", "0", "keep", "boom"]),
+         "glob": rng.choice([None, None, "T", "T", "F", "0", "boom"]), "cls": cls}
+    c.update(enumdc_e3_clsdata(cls)[1])
+    return c
+
+
+class enumdc_E3F:
+    def __init__(self, acts, target):
+        self.acts, self.target = acts, target
+
+    def __call__(self, name):
+        a = self.acts.get(name, "F")
+        if a == "raise":
+            raise ValueError("f")
+        if a == "boom":
+            return enumdc_E3Boom()
+        if a == "mutate":
+            self.target["zz"] = 1
+            return True
+        if a.startswith("rep:"):
+            self.target[a[4:]] = 77
+            return True
+        return a == "T"
+
+
+def enumdc_e3_convrun(case):
+    E = enumdc_enum
+    objs = enumdc_e3_mkobjs(case["objs"])
+    saved, mods = enumdc_e3_modsetup(case, objs)
+    log = []
+    try:
+        X, _ = enumdc_e3_clsdata(case["cls"])
+        sk = case["src"]
+        src = None
+        if sk is None:
+            source = None
+        elif sk == "obj" or sk == "srcboom":
+            source = enumdc_E3Src(sk == "srcboom")
+            if sk == "obj":
+                src = source.__dict__
+                for n, v in case["sitems"]:
+                    src[n] = enumdc_e3_val(v, objs)
+        else:
+            source = enumdc_e3_truthval(sk)
+        m0 = mods.get(case["module"]) if isinstance(case["module"], str) else None
+        target = src if sk == "obj" else (m0.__dict__ if isinstance(m0, enumdc_types.ModuleType) else {})
+        filt = enumdc_E3F(case["acts"], target)
+        kw = {}
+        if case["src"] is not None:
+            kw["source"] = source
+        if case["bnd"] is not None:
+            kw["boundary"] = {"strict": E.STRICT, "keep": E.KEEP}.get(case["bnd"]) or enumdc_e3_truthval(case["bnd"])
+        real_type = type
+
+        def rec_type(*a):
+            if len(a) == 3:
+                log.append(["mk", a[0], [[k, enumdc_e3_enc(v, objs)] for k, v in a[2].items()]])
+            return real_type(*a)
+
+        def rec_simple(etype=None, *, boundary=None, use_args=None):
+            def conv(tmp):
+                log.append(["se", etype is E.Enum, enumdc_e3_enc(boundary, objs)])
+                return X
+            return conv
+
+        class ET:
+            def __call__(self, name, members, module=None, boundary=None):
+                log.append(["call", name, [[k, enumdc_e3_enc(v, objs)] for k, v in members],
+                            enumdc_e3_enc(module, objs), enumdc_e3_enc(boundary, objs)])
+                return X
+        enumdc_E3CFG[id(X)] = case["cls"]["cfg"]
+        try:
+            if case["which"] == "new":
+                if case["glob"] is not None:
+                    kw["as_global"] = enumdc_e3_truthval(case["glob"])
+                E.type = rec_type
+                E._simple_enum, saved_se = rec_simple, E._simple_enum
+                try:
+                    out = py_result(lambda: E.Enum._convert_(case["name"], case["module"], filt, **kw) is X)
+                finally:
+                    del E.type
+                    E._simple_enum = saved_se
+            else:
+                out = py_result(lambda: E._old_convert_(ET(), case["name"], case["module"], filt, **kw) is X)
+        finally:
+            del enumdc_E3CFG[id(X)]
+        d = type.__getattribute__(X, "__dict__")
+        rs = [enumdc_e3_enc(d.get(n), objs) if d.get(n) in (E.global_flag_repr, E.global_enum_repr, E.global_str)
+              else "other" for n in ("__repr__", "__str__")]
+        return {"ok": [out, rs, log, enumdc_e3_nss(mods, src, objs)]}
+    finally:
+        enumdc_e3_modrestore(saved)
+
+
+def enumdc_e3gen(rng):
+    r = rng.random()
+    if r < float(os.environ.get("ENUMDC_E3PREP", ".3")):
+        c = enumdc_e3_gprep(rng)
+        c.update(enumdc_e3_prepdata(c)[1])
+        return c
+    if r < float(os.environ.get("ENUMDC_E3GLOB", ".55")):
+        return enumdc_e3_gglob(rng)
+    return enumdc_e3_gconv(rng)
 
 
 def enumdc_e3run(case):
     fn = case["fn"].split(".")[1]
     if fn == "e3_prep":
         return enumdc_e3_prepdata(case)[0]
+    if fn == "e3_glob":
+        return enumdc_e3_globrun(case)
+    if fn == "e3_conv":
+        return enumdc_e3_convrun(case)
     raise ValueError(fn)
 
 

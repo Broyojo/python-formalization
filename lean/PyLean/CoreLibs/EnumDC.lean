@@ -1014,7 +1014,15 @@ def entries : List Entry := [
     source := "Lib/enum.py:335-341, 343-374, 443, 468-479"
     status := .proven
     prop := ``PrepareExactAll
-    thm := some ``prepareExactAll_proven }
+    thm := some ``prepareExactAll_proven },
+  { id := "corelibs-enum-global-enum"
+    pyFile := "Lib/enum.py"
+    pyFns := ["global_enum"]
+    statement := "global_enum for every class, mro, __setattr__, attribute lookup, sys.modules and update_str: cls.__repr__ = global_flag_repr when Flag is in the mro else global_enum_repr; then cls.__str__ = global_str unless cls is a ReprEnum (by the mro after that assignment) and update_str is false (its truth tested only for a ReprEnum); then sys.modules[cls.__module__].__dict__.update(cls.__members__) in evaluation order (KeyError for a missing str name, dict.update item by item); returns cls; every exception goes out with the state it left."
+    source := "Lib/enum.py:1741-1754"
+    status := .proven
+    prop := ``GlobalEnumExactAll
+    thm := some ``globalEnumExactAll_proven }
 ]
 
 end PyLean.CoreLibs.EnumDC
