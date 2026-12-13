@@ -700,4 +700,286 @@ theorem propSetExact_proven : @PropSetExact σ O := by
   · simp only [propSetName, bind_apply, modify_apply]
     cases E.getattr owner "__name__".toList _ <;> rfl
 
+/-! ### Member methods -/
+
+/-- Run `k` on the success of `r`, keeping an exception and its state. -/
+def andThen {α β : Type} (r : EStateM.Result PyExc σ α) (k : α → σ → EStateM.Result PyExc σ β) :
+    EStateM.Result PyExc σ β :=
+  match r with
+  | .ok a s => k a s
+  | .error e s => .error e s
+
+/-- `Enum.__repr__`, `Enum.__str__` and `Enum.__format__`, every outcome, for every member state, value type and
+callback behaviour. `__repr__`: the truth of `type(self)._value_repr_` (read in `s`) is tested first; then, from the
+state that left, the value's text is `_value_repr_(self._value_)` passed through `%s`, or `repr(self._value_)` (both
+reading `_value_` after the test), then `%s` of `self._name_` runs before the `%s` of that result, and the text is
+`'<' + type(self).__name__ + '.' + name + ': ' + value text + '>'` with the class name and `_name_` read after the truth
+test; the first exception goes out with its state. `__str__`: `type(self).__name__ + '.' + %s of _name_`.
+`__format__`: `str(self)` (the type's `__str__`), then `str.__format__` of that text with the spec: the text itself for
+an empty spec, otherwise the `format_string_internal` result or its `ValueError`. -/
+def EnumReprStrExact : Prop :=
+  ∀ (E : Env σ O) (view : σ → MView O) (s : σ),
+    enumRepr E view s =
+      (andThen (E.truth (view s).valueRepr s) fun t s1 =>
+        let m := view s1
+        if t then
+          andThen (E.call (view s).valueRepr [m.value] s1) fun o s2 =>
+          andThen (pctS E m.name s2) fun a s3 =>
+          andThen (pctS E o s3) fun b s4 =>
+          .ok ("<".toList ++ m.clsName ++ ".".toList ++ a ++ ": ".toList ++ b ++ ">".toList) s4
+        else
+          andThen (E.repr m.value s1) fun r s2 =>
+          andThen (pctS E m.name s2) fun a s3 =>
+          .ok ("<".toList ++ m.clsName ++ ".".toList ++ a ++ ": ".toList ++ r ++ ">".toList) s3) ∧
+    enumStr E view s = (andThen (pctS E (view s).name s) fun a s1 => .ok ((view s).clsName ++ ".".toList ++ a) s1) ∧
+    (∀ (self : O) (spec : List Char), enumFormat E self spec s =
+      andThen (E.str self s) fun t s1 =>
+        if spec = [] then .ok ((t.map Char.toNat).map Char.ofNat) s1 else
+        match UnicodeObj.formatStrAdvanced (t.map Char.toNat) (spec.map Char.toNat) with
+        | .ok r => .ok (r.map Char.ofNat) s1
+        | .error e => .error e s1)
+
+theorem enumReprStrExact_proven : @EnumReprStrExact σ O := by
+  intro E view s
+  refine ⟨?_, ?_, fun self spec => ?_⟩
+  · simp only [enumRepr, bind_apply, get_apply, andThen]
+    cases E.truth (view s).valueRepr s with
+    | error e s1 => rfl
+    | ok t s1 =>
+      cases t
+      · simp only [Bool.false_eq_true, ↓reduceIte, bind_apply, Functor.map, EStateM.map]
+        cases E.repr (view s1).value s1 with
+        | error e s2 => rfl
+        | ok r s2 =>
+          simp only [bind_apply]
+          cases pctS E (view s1).name s2 <;> rfl
+      · simp only [↓reduceIte, bind_apply, Functor.map, EStateM.map]
+        cases E.call (view s).valueRepr [(view s1).value] s1 with
+        | error e s2 => rfl
+        | ok o s2 =>
+          simp only [bind_apply]
+          cases pctS E (view s1).name s2 with
+          | error e s3 => rfl
+          | ok a s3 =>
+            simp only [bind_apply]
+            cases pctS E o s3 <;> rfl
+  · simp only [enumStr, bind_apply, get_apply, andThen]
+    cases pctS E (view s).name s <;> rfl
+  · simp only [enumFormat, bind_apply, andThen]
+    cases E.str self s with
+    | error e s1 => rfl
+    | ok t s1 =>
+      by_cases hs : spec = []
+      · subst hs
+        simp [UnicodeObj.formatStrAdvanced, UnicodeObj.formatStrAdvancedObj, liftPy, bind_apply, pure_apply]
+      · simp only [hs, ↓reduceIte, bind_apply]
+        cases UnicodeObj.formatStrAdvanced (t.map Char.toNat) (spec.map Char.toNat) <;> rfl
+
+/-- `Enum.__hash__` is the hash of the member's name as `member.name` gives it, and `pickle_by_global_name(member,
+proto)` is that name: for a member whose class's `name` attribute is the `enum.property` with `fget` the function
+`Enum.name`, whose call on the member returns its `_name_` without effects, `hash(member)` runs `hash(_name_)` and
+nothing else, exactly what `hash(member.name)` through `property.__get__` runs, and `pickle_by_global_name` returns
+that `_name_` object. -/
+def EnumHashName : Prop :=
+  ∀ (E : Env σ O) (view : σ → MView O) (nameProp : σ → PropObj O) (self f : O) (s : σ),
+    (nameProp s).fget = some f → E.call f [self] s = .ok (view s).name s →
+    enumHash E view s = (andThen (propGet E nameProp (some self) (view s).cls s) fun n s1 => E.hash n s1) ∧
+    enumHash E view s = E.hash (view s).name s ∧
+    pickleByGlobalName E nameProp view self s = .ok (view s).name s
+
+theorem enumHashName_proven : @EnumHashName σ O := by
+  intro E view nameProp self f s hf hc
+  have hp : propGet E nameProp (some self) (view s).cls s = .ok (view s).name s := by
+    simp only [propGet, bind_apply, get_apply, hf, hc]
+  refine ⟨?_, rfl, ?_⟩
+  · rw [hp]; rfl
+  · simp only [pickleByGlobalName, bind_apply, get_apply, hp]
+
+/-- `Flag.__repr__`, `Flag.__str__` and `Flag.__bool__`, every outcome. `__repr__`: the class name and
+`_value_repr_` are read in `s`, the truth of `_value_repr_` is tested, then (from the state that left) the value text
+is computed as for `Enum.__repr__`; with `_name_ is None` the text is `'<' + cls_name + ': ' + value text + '>'`,
+otherwise `%s` of `_name_` runs first and the text is `'<' + cls_name + '.' + name + ': ' + value text + '>'`.
+`__str__`: with `_name_ is None`, `cls_name + '(' + repr(value) + ')'` (an exact `int` in decimal; `%` does not unpack a
+tuple value here, since the tuple is written), otherwise `cls_name + '.' + %s of _name_`. `__bool__`: for an exact
+`int` value, true exactly when its `bit_count()` (what `__len__` returns) is not zero, so `bool(f) == (len(f) != 0)`;
+any other value through its own `bool()`. -/
+def FlagReprStrBool : Prop :=
+  ∀ (E : Env σ O) (view : σ → MView O) (s : σ),
+    flagRepr' E view s =
+      (andThen (E.truth (view s).valueRepr s) fun t s1 =>
+        let m := view s1
+        let cn := (view s).clsName
+        if t then
+          andThen (E.call (view s).valueRepr [m.value] s1) fun o s2 =>
+          if E.isNone m.name then andThen (pctS E o s2) fun b s3 => .ok ("<".toList ++ cn ++ ": ".toList ++ b ++ ">".toList) s3
+          else
+            andThen (pctS E m.name s2) fun a s3 =>
+            andThen (pctS E o s3) fun b s4 =>
+            .ok ("<".toList ++ cn ++ ".".toList ++ a ++ ": ".toList ++ b ++ ">".toList) s4
+        else
+          andThen (E.repr m.value s1) fun r s2 =>
+          if E.isNone m.name then .ok ("<".toList ++ cn ++ ": ".toList ++ r ++ ">".toList) s2
+          else
+            andThen (pctS E m.name s2) fun a s3 =>
+            .ok ("<".toList ++ cn ++ ".".toList ++ a ++ ": ".toList ++ r ++ ">".toList) s3) ∧
+    (E.isNone (view s).name = true →
+      flagStr' E view s = andThen (pctR E (view s).value s) fun r s1 =>
+        .ok ((view s).clsName ++ "(".toList ++ r ++ ")".toList) s1) ∧
+    (E.isNone (view s).name = false →
+      flagStr' E view s = andThen (pctS E (view s).name s) fun a s1 => .ok ((view s).clsName ++ ".".toList ++ a) s1) ∧
+    (∀ n, E.asInt (view s).value = some n → flagBoolM E view s = .ok (decide (bitCount n.natAbs ≠ 0)) s) ∧
+    (E.asInt (view s).value = none → flagBoolM E view s = E.truth (view s).value s)
+
+theorem bitCount_eq_zero (k : Nat) : bitCount k = 0 ↔ k = 0 := by
+  simp only [bitCount, bitsOf_spec]
+  constructor
+  · intro h
+    apply Classical.byContradiction
+    intro hk
+    have hb : (2 ^ Nat.log2 k) ∈ bitsSpec k := (mem_bitsSpec k _).2 ⟨Nat.log2 k, rfl, Nat.testBit_log2 hk⟩
+    rw [List.length_eq_zero_iff.mp h] at hb
+    simp at hb
+  · rintro rfl; rw [bitsSpec]; rfl
+
+theorem flagReprStrBool_proven : @FlagReprStrBool σ O := by
+  intro E view s
+  refine ⟨?_, fun hn => ?_, fun hn => ?_, fun n hi => ?_, fun hi => ?_⟩
+  · simp only [flagRepr', bind_apply, get_apply, andThen]
+    cases E.truth (view s).valueRepr s with
+    | error e s1 => rfl
+    | ok t s1 =>
+      cases t
+      · simp only [Bool.false_eq_true, ↓reduceIte, bind_apply, Functor.map, EStateM.map]
+        cases E.repr (view s1).value s1 with
+        | error e s2 => rfl
+        | ok r s2 =>
+          cases hn : E.isNone (view s1).name
+          · simp only [Bool.false_eq_true, ↓reduceIte, bind_apply]
+            cases pctS E (view s1).name s2 <;> rfl
+          · rfl
+      · simp only [↓reduceIte, bind_apply, Functor.map, EStateM.map]
+        cases E.call (view s).valueRepr [(view s1).value] s1 with
+        | error e s2 => rfl
+        | ok o s2 =>
+          cases hn : E.isNone (view s1).name
+          · simp only [Bool.false_eq_true, ↓reduceIte, bind_apply]
+            cases pctS E (view s1).name s2 with
+            | error e s3 => rfl
+            | ok a s3 =>
+              simp only [bind_apply]
+              cases pctS E o s3 <;> rfl
+          · simp only [↓reduceIte, bind_apply]
+            cases pctS E o s2 <;> rfl
+  · simp only [flagStr', bind_apply, get_apply, hn, ↓reduceIte, andThen]
+    cases pctR E (view s).value s <;> rfl
+  · simp only [flagStr', bind_apply, get_apply, hn, Bool.false_eq_true, ↓reduceIte, andThen]
+    cases pctS E (view s).name s <;> rfl
+  · simp only [flagBoolM, bind_apply, get_apply, hi, pure_apply]
+    by_cases hz : n = 0
+    · subst hz; simp [bitCount_eq_zero]
+    · have : n.natAbs ≠ 0 := by omega
+      simp [hz, bitCount_eq_zero, this]
+  · simp only [flagBoolM, bind_apply, get_apply, hi]
+
+/-- `global_enum_repr`, `global_flag_repr` and `global_str`, every outcome. The module part is the text of
+`type(self).__module__` after its last dot (all of it when there is none). `global_enum_repr`: module, a dot, and
+`%s` of `_name_`. `global_flag_repr`: with `_name_ is None`, module, a dot, the class name and the value's `repr` in
+parentheses; for a value that is a positive power of two, module, a dot and the name; otherwise the name split at each
+bar, each part prefixed by the module and a dot, except that for a class with boundary `KEEP` a part whose first
+character is a digit (`str.isdigit`) is kept as it is and an empty part is the `IndexError` of `n[0]`; joined with
+bars. `global_str`: with `_name_ is None`, the class name and the value's `repr` in parentheses, otherwise the `_name_`
+object itself. -/
+def GlobalReprs : Prop :=
+  ∀ (E : Env σ O) (isDigit : Char → Bool) (view : σ → MView O) (s : σ),
+    globalEnumRepr E view s = andThen (pctS E (view s).name s)
+      (fun a s1 => .ok (lastDotted (view s).module ++ ".".toList ++ a) s1) ∧
+    (E.isNone (view s).name = true →
+      globalFlagRepr E isDigit view s = andThen (pctR E (view s).value s) (fun r s1 =>
+        .ok (lastDotted (view s).module ++ ".".toList ++ (view s).clsName ++ "(".toList ++ r ++ ")".toList) s1) ∧
+      globalStr E view s = andThen (pctR E (view s).value s) (fun r s1 =>
+        .ok (.inl ((view s).clsName ++ "(".toList ++ r ++ ")".toList)) s1)) ∧
+    (E.isNone (view s).name = false → globalStr E view s = .ok (.inr (view s).name) s) ∧
+    (∀ (name : List Char) (v : Int), E.isNone (view s).name = false → E.asStr (view s).name = some name →
+      E.asInt (view s).value = some v →
+      globalFlagRepr E isDigit view s =
+        if 0 < v ∧ isSingleBit v.toNat then .ok (lastDotted (view s).module ++ ".".toList ++ name) s
+        else if (view s).keep = false then
+          .ok ("|".toList.intercalate ((name.splitOn '|').map fun n => lastDotted (view s).module ++ ".".toList ++ n)) s
+        else if [] ∈ name.splitOn '|' then .error (.indexError "string index out of range") s
+        else .ok ("|".toList.intercalate ((name.splitOn '|').map fun n =>
+          if isDigit (n.headD ' ') then n else lastDotted (view s).module ++ ".".toList ++ n)) s)
+
+theorem mapM_keepPart (isDigit : Char → Bool) (module : List Char) (s : σ) : ∀ l : List (List Char),
+    (l.mapM (keepPart isDigit module) : PyS σ (List (List Char))) s =
+      if [] ∈ l then .error (.indexError "string index out of range") s
+      else .ok (l.map fun n => if isDigit (n.headD ' ') then n else module ++ ".".toList ++ n) s
+  | [] => rfl
+  | n :: l => by
+    have ih := mapM_keepPart isDigit module s l
+    rw [List.mapM_cons, bind_apply]
+    cases n with
+    | nil => simp [keepPart, throw_apply]
+    | cons c t =>
+      simp only [keepPart, pure_apply, bind_apply, ih]
+      by_cases h : [] ∈ l
+      · simp [h]
+      · simp [h]; try rfl
+
+theorem globalReprs_proven : @GlobalReprs σ O := by
+  intro E isDigit view s
+  refine ⟨?_, fun hn => ⟨?_, ?_⟩, fun hn => ?_, fun name v hn hs hv => ?_⟩
+  · simp only [globalEnumRepr, bind_apply, get_apply, andThen]
+    cases pctS E (view s).name s <;> rfl
+  · simp only [globalFlagRepr, bind_apply, get_apply, hn, ↓reduceIte, andThen]
+    cases pctR E (view s).value s <;> rfl
+  · simp only [globalStr, bind_apply, get_apply, hn, ↓reduceIte, andThen]
+    cases pctR E (view s).value s <;> rfl
+  · simp only [globalStr, bind_apply, get_apply, hn, Bool.false_eq_true, ↓reduceIte, pure_apply]
+  · simp only [globalFlagRepr, bind_apply, get_apply, hn, hs, hv, Option.getD_some, Bool.false_eq_true,
+      ↓reduceIte]
+    have hsb : isSingleBitInt v = true ↔ (0 < v ∧ isSingleBit v.toNat = true) := by
+      unfold isSingleBitInt
+      by_cases h : v ≤ 0
+      · simp [h]; omega
+      · simp [h]; omega
+    by_cases h1 : 0 < v ∧ isSingleBit v.toNat = true
+    · simp only [hsb.mpr h1, ↓reduceIte, h1, and_self, pure_apply]
+    · have h2 : isSingleBitInt v = false := by
+        cases h : isSingleBitInt v
+        · rfl
+        · exact absurd (hsb.mp h) h1
+      simp only [h2, Bool.false_eq_true, ↓reduceIte, h1]
+      cases hk : (view s).keep
+      · simp [pure_apply]
+      · simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, bind_apply, mapM_keepPart]
+        by_cases he : [] ∈ name.splitOn '|'
+        · simp [he]
+        · simp [he, pure_apply]
+
+/-- `StrEnum._generate_next_value_(name, start, count, last_values)`: `name.lower()`, whatever the other arguments:
+for an ASCII name, each of `A`-`Z` becomes the lower-case letter and every other character stays; for any name, the
+full Unicode lower-casing of `str.lower` (`unicode_lower_impl`). -/
+def StrEnumGenerateExact : Prop :=
+  (∀ name : List Char, (∀ c ∈ name, c.toNat < 128) →
+    strEnumGenerate name = .ok (name.map fun c => if 65 ≤ c.toNat ∧ c.toNat ≤ 90 then Char.ofNat (c.toNat + 32) else c)) ∧
+  (∀ name : List Char, strEnumGenerate name =
+    (UnicodeObj.unicodeLower (name.map Char.toNat)).map (·.map Char.ofNat))
+
+theorem strEnumGenerateExact_proven : StrEnumGenerateExact := by
+  refine ⟨fun name h => ?_, fun name => ?_⟩
+  · have ha : UnicodeObj.isAscii (name.map Char.toNat) = true := by
+      simp only [UnicodeObj.isAscii, List.all_map, List.all_eq_true, Function.comp_apply, decide_eq_true_eq]
+      exact h
+    simp only [strEnumGenerate, UnicodeObj.unicodeLower, ha, ↓reduceIte, UnicodeObj.asciiUpperOrLower, bind,
+      Except.bind, pure, Except.pure, List.map_map, Except.ok.injEq]
+    apply List.map_congr_left
+    intro c _
+    simp only [Function.comp_apply, UnicodeObj.pyToLower, UnicodeObj.pyIsUpper, Bool.and_eq_true,
+      decide_eq_true_eq]
+    split
+    · rfl
+    · exact Char.ofNat_toNat c
+  · simp only [strEnumGenerate, bind, Except.bind, pure, Except.pure]
+    cases UnicodeObj.unicodeLower (name.map Char.toNat) <;> rfl
+
 end PyLean.CoreLibs.EnumDC

@@ -457,8 +457,8 @@ def flagStr' (E : Env σ O) (view : σ → MView O) : PyS σ (List Char) := do
   let m := view (← get)
   let cn := m.clsName
   if E.isNone m.name then
-    let r ← fmtOneS E (pctR E) m.value
-    -- `'%s(%r)' % (cls_name, self._value_)`: the tuple is written, so the value is the second item
+    let r ← pctR E m.value
+    -- `'%s(%r)' % (cls_name, self._value_)`: the tuple is written, so a tuple value is not unpacked
     pure (cn ++ "(".toList ++ r ++ ")".toList)
   else
     let a ← pctS E m.name
@@ -482,6 +482,13 @@ def globalEnumRepr (E : Env σ O) (view : σ → MView O) : PyS σ (List Char) :
   let a ← pctS E m.name
   pure (module ++ ".".toList ++ a)
 
+/-- One iteration of the loop of `global_flag_repr` for a `KEEP` class, Lib/enum.py:1724-1728: `n[0]` (the
+`IndexError` of an empty part), then a part starting with a digit is kept and any other gets the module prefix. -/
+def keepPart (isDigit : Char → Bool) (module n : List Char) : PyS σ (List Char) :=
+  match n with
+  | [] => throw (.indexError "string index out of range")
+  | c :: _ => pure (if isDigit c then n else module ++ ".".toList ++ n)
+
 /-- `global_flag_repr`, Lib/enum.py:1708-1729. `isDigit` is `str.isdigit` of one character (`_PyUnicode_IsDigit`).
 `self.name` (:1722) is the `name` property, whose `fget` gives `self._name_`; a named member's `_name_` is a `str`
 and its `_value_` an `int` (out of scope otherwise, the `str` text being read with `asStr`, the `int` with `asInt`). -/
@@ -499,10 +506,7 @@ def globalFlagRepr (E : Env σ O) (isDigit : Char → Bool) (view : σ → MView
     else if !m.keep then
       pure ("|".toList.intercalate ((name.splitOn '|').map fun n => module ++ ".".toList ++ n))
     else
-      let parts ← (name.splitOn '|').mapM fun n =>
-        match n with
-        | [] => throw (.indexError "string index out of range")
-        | c :: _ => pure (if isDigit c then n else module ++ ".".toList ++ n)
+      let parts ← (name.splitOn '|').mapM (keepPart isDigit module)
       pure ("|".toList.intercalate parts)
 
 /-- `global_str`, Lib/enum.py:1731-1739: the `_name_` object itself when it is not `None`. -/
