@@ -982,4 +982,43 @@ theorem strEnumGenerateExact_proven : StrEnumGenerateExact := by
   · simp only [strEnumGenerate, bind, Except.bind, pure, Except.pure]
     cases UnicodeObj.unicodeLower (name.map Char.toNat) <;> rfl
 
+
+/-! ### Closed statements for the registry: each property for every state type `σ` and object type `O`. -/
+
+/-- `IsDescriptorExact` for every state and object type. -/
+def IsDescriptorExactAll : Prop := ∀ (σ O : Type), @IsDescriptorExact σ O
+theorem isDescriptorExactAll_proven : IsDescriptorExactAll := fun σ O => @isDescriptorExact_proven σ O
+
+/-- `MakeClassUnpicklableExact` for every state and object type. -/
+def MakeClassUnpicklableExactAll : Prop := ∀ (σ O : Type), @MakeClassUnpicklableExact σ O
+theorem makeClassUnpicklableExactAll_proven : MakeClassUnpicklableExactAll := fun σ O => @makeClassUnpicklableExact_proven σ O
+
+/-- `ValueHoldersExact` for every state and object type. -/
+def ValueHoldersExactAll : Prop := ∀ (σ O : Type), @ValueHoldersExact σ O
+theorem valueHoldersExactAll_proven : ValueHoldersExactAll := fun σ O => @valueHoldersExact_proven σ O
+
+/-- `PropGetExact` for every state and object type. -/
+def PropGetExactAll : Prop := ∀ (σ O : Type), @PropGetExact σ O
+theorem propGetExactAll_proven : PropGetExactAll := fun σ O => @propGetExact_proven σ O
+
+/-- `PropSetExact` for every state and object type. -/
+def PropSetExactAll : Prop := ∀ (σ O : Type), @PropSetExact σ O
+theorem propSetExactAll_proven : PropSetExactAll := fun σ O => @propSetExact_proven σ O
+
+/-- `EnumReprStrExact` for every state and object type. -/
+def EnumReprStrExactAll : Prop := ∀ (σ O : Type), @EnumReprStrExact σ O
+theorem enumReprStrExactAll_proven : EnumReprStrExactAll := fun σ O => @enumReprStrExact_proven σ O
+
+/-- `EnumHashName` for every state and object type. -/
+def EnumHashNameAll : Prop := ∀ (σ O : Type), @EnumHashName σ O
+theorem enumHashNameAll_proven : EnumHashNameAll := fun σ O => @enumHashName_proven σ O
+
+/-- `FlagReprStrBool` for every state and object type. -/
+def FlagReprStrBoolAll : Prop := ∀ (σ O : Type), @FlagReprStrBool σ O
+theorem flagReprStrBoolAll_proven : FlagReprStrBoolAll := fun σ O => @flagReprStrBool_proven σ O
+
+/-- `GlobalReprs` for every state and object type. -/
+def GlobalReprsAll : Prop := ∀ (σ O : Type), @GlobalReprs σ O
+theorem globalReprsAll_proven : GlobalReprsAll := fun σ O => @globalReprs_proven σ O
+
 end PyLean.CoreLibs.EnumDC

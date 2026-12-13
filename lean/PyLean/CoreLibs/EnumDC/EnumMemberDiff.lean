@@ -250,7 +250,12 @@ def runEm (fn : String) (j : Json) : Except String Json := do
     let r : PyS (IDict DO) (List Char) := do
       autoInit h (.a (.fn "_auto_null")) (if dflt then none else some v)
       autoRepr (doEnv []) id "auto".toList
-    pure (strJ (match r [] with | .ok a _ => .ok a | .error e _ => .error e))
+    let held (f : Holder (IDict DO) DO → DO → PyS (IDict DO) Unit) : Bool :=
+      match f h v [] with
+      | .ok () d => (d.lookup "value".toList).isSome && d.length == 1
+      | .error _ _ => false
+    pure (okJ' (toJson [strJ (match r [] with | .ok a _ => .ok a | .error e _ => .error e),
+      toJson [held nonmemberInit, held memberInit, held protoMemberInit]]))
   | "em_prop" =>
     let p : PropObj DO := {
       fget := if ← getBool j "fget" then some (.a (.fn "fget")) else none,
@@ -269,6 +274,13 @@ def runEm (fn : String) (j : Json) : Except String Json := do
     match ← getStr j "op" with
     | "get" => pure (encPy doJ (runS (propGet E view inst owner)))
     | "set" => pure (encPy doJ (runS (propSet E view (.a (.ref 3)) (.a (.int 7)))))
+    | "setname" =>
+      let E' : Env (PropObj DO) DO := doEnv attrs
+      let r := propSetName E' id (fun _ q => q) owner "N".toList p
+      let st (q : PropObj DO) : Json := toJson [toJson (q.name.map String.ofList), (q.clsname.map doJ).getD Json.null]
+      pure (match r with
+        | .ok () q => Json.mkObj [("ok", st q)]
+        | .error e q => Json.mkObj [("ok", Json.mkObj [("exc", toJson e.className), ("st", st q)])])
     | _ => pure (encPy doJ (runS (propDelete E view (.a (.ref 3)))))
   | "em_member" =>
     let m : MView DO := {
@@ -281,7 +293,8 @@ def runEm (fn : String) (j : Json) : Except String Json := do
     pure (okJ' <| toJson [strJ (runS (enumRepr E view)), strJ (runS (enumStr E view)), strJ (runS (flagRepr' E view)),
       strJ (runS (flagStr' E view)), strJ (runS (globalEnumRepr E view)), strJ (runS (globalFlagRepr E isDigitC view)),
       encPy (fun (r : Sum (List Char) DO) => match r with | .inl s => toJson (String.ofList s) | .inr o => doJ o) gs,
-      encPy (fun (b : Bool) => toJson b) (runS (flagBoolM E view))])
+      encPy (fun (b : Bool) => toJson b) (runS (flagBoolM E view)),
+      encPy (fun (b : Bool) => toJson b) (runS (do let h ← enumHash E view; let h' ← E.hash m.name; pure (h == h')))])
   | "em_format" =>
     let s := (← getStr j "s").toList
     let spec := (← getStr j "spec").toList

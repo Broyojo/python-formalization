@@ -5034,6 +5034,21 @@ corelibs-dataclasses-init-order	proven	Lib/dataclasses.py	_fields_in_init_order
 corelibs-dataclasses-default-order	proven	Lib/dataclasses.py	
 corelibs-dataclasses-helpers	proven	Lib/dataclasses.py	
 corelibs-dataclasses-replace	proven	Lib/dataclasses.py	
+corelibs-enum-bin	proven	Lib/enum.py	bin
+corelibs-enum-high-bit	proven	Lib/enum.py	_high_bit
+corelibs-enum-show-flag-values	proven	Lib/enum.py	show_flag_values,_iter_bits_lsb
+corelibs-enum-is-private	proven	Lib/enum.py	_is_private
+corelibs-enum-internal-class	proven	Lib/enum.py	_is_internal_class
+corelibs-enum-is-descriptor	proven	Lib/enum.py	_is_descriptor
+corelibs-enum-unpicklable	proven	Lib/enum.py	_make_class_unpicklable
+corelibs-enum-value-holders	proven	Lib/enum.py	nonmember.__init__,member.__init__,_proto_member.__init__,auto.__init__,auto.__repr__
+corelibs-enum-property-get	proven	Lib/enum.py	property.__get__
+corelibs-enum-property-set	proven	Lib/enum.py	property.__set__,property.__delete__,property.__set_name__
+corelibs-enum-repr-str	proven	Lib/enum.py	Enum.__repr__,Enum.__str__,Enum.__format__
+corelibs-enum-hash-name	proven	Lib/enum.py	Enum.__hash__,pickle_by_global_name
+corelibs-enum-flag-repr	proven	Lib/enum.py	Flag.__repr__,Flag.__str__,Flag.__bool__
+corelibs-enum-global-reprs	proven	Lib/enum.py	global_enum_repr,global_flag_repr,global_str
+corelibs-enum-strenum-generate	proven	Lib/enum.py	StrEnum._generate_next_value_
 misc-graphlib-add-invariant	proven	Lib/graphlib.py	_NodeInfo.__init__,TopologicalSorter.__init__,TopologicalSorter._get_nodeinfo,TopologicalSorter.add
 misc-graphlib-prepare-guards	proven	Lib/graphlib.py	TopologicalSorter.get_ready,TopologicalSorter.is_active,TopologicalSorter.__bool__,TopologicalSorter.done,TopologicalSorter.add
 misc-graphlib-prepare-cases	proven	Lib/graphlib.py	TopologicalSorter.prepare

@@ -7297,16 +7297,16 @@ enumdc_AttrSub.__name__ = "AttrSub"
 enumdc_KeySub.__name__ = "KeySub"
 
 
-enumdc_EXC = {"AttributeError": AttributeError, "AttrSub": enumdc_AttrSub, "KeyError": KeyError,
+enumdc_EMEXC = {"AttributeError": AttributeError, "AttrSub": enumdc_AttrSub, "KeyError": KeyError,
               "KeySub": enumdc_KeySub, "TypeError": TypeError, "ValueError": ValueError, "LookupError": LookupError}
 
 
 def enumdc_em_exc(cls, msg):
-    e = enumdc_EXC[cls]
+    e = enumdc_EMEXC[cls]
     return e(msg) if not issubclass(e, KeyError) else e(msg.strip("'"))
 
 
-class enumdc_Boom:
+class enumdc_EMBoom:
     def __init__(self, cls, msg):
         self.e = (cls, msg)
 
@@ -7331,7 +7331,7 @@ def enumdc_em_atom(j, refs=None):
         return j
     k = j[0]
     if k == "boom":
-        return enumdc_Boom(j[1], j[2])
+        return enumdc_EMBoom(j[1], j[2])
     if k == "fn":
         return enumdc_em_fn(j[1])
     if k == "ref":
@@ -7443,11 +7443,12 @@ def enumdc_emgen(rng):
         attrs.append([2, rng.choice(["A", "Z"]), rng.choice(["c2", ["raise", "KeySub", "'c'"]])])
         attrs.append([3, "_value_", rng.choice([["ref", 4], ["raise", "ValueError", "v"]])])
         attrs.append([4, rng.choice(["A", "Z"]), rng.choice([9, ["raise", "AttrSub", "q"]])])
-        c = {"fn": "enumdc.em_prop", "op": rng.choice(["get", "get", "get", "set", "del"]),
+        attrs.append([1, "__name__", rng.choice(["Own", 4, ["raise", "KeyError", "'nm'"]])])
+        c = {"fn": "enumdc.em_prop", "op": rng.choice(["get", "get", "get", "set", "del", "setname"]),
              "fget": rng.random() < .3, "fset": rng.random() < .4, "fdel": rng.random() < .4,
              "owner_none": rng.random() < .15, "via_class": rng.random() < .3, "attrs": attrs}
         if rng.random() < .3:
-            c["member"] = "m"
+            c["member"] = rng.choice(["m", ""])
         at = rng.choice([None, None, "attr", "desc", "other"])
         if at is not None:
             c["attr_type"] = at
@@ -7557,7 +7558,11 @@ def enumdc_emrun(case):
         return {"ok": [out, py_result(lambda: brk(slf, 2))]}
     if fn == "em_auto":
         v = enumdc_em_obj(case["v"])
-        return py_result(lambda: repr(E.auto() if case["default"] else E.auto(v)))
+        nv = object()
+        return {"ok": [py_result(lambda: repr(E.auto() if case["default"] else E.auto(v))),
+                       [vars(E.nonmember(v)).get("value", nv) is v and len(vars(E.nonmember(v))) == 1,
+                        vars(E.member(v)).get("value", nv) is v and len(vars(E.member(v))) == 1,
+                        vars(E._proto_member(v)).get("value", nv) is v and len(vars(E._proto_member(v))) == 1]]}
     if fn == "em_prop":
         refs = enumdc_em_refs(case)
         p = E.property(enumdc_em_fn("fget") if case["fget"] else None, enumdc_em_fn("fset") if case["fset"] else None,
@@ -7578,6 +7583,14 @@ def enumdc_emrun(case):
             return py_result(lambda: enumdc_em_enc(p.__get__(inst, owner)))
         if op == "set":
             return py_result(lambda: enumdc_em_enc(p.__set__(refs[3], 7)))
+        if op == "setname":
+            def st():
+                return [getattr(p, "name", None), enumdc_em_enc(getattr(p, "clsname", None))]
+            try:
+                p.__set_name__(owner, "N")
+                return {"ok": st()}
+            except Exception as e:
+                return {"ok": {"exc": type(e).__name__, "st": st()}}
         return py_result(lambda: enumdc_em_enc(p.__delete__(refs[3])))
     if fn == "em_member":
         vr = enumdc_em_obj(case["vr"])
@@ -7591,7 +7604,8 @@ def enumdc_emrun(case):
         return {"ok": [py_result(lambda: E.Enum.__repr__(o)), py_result(lambda: E.Enum.__str__(o)),
                        py_result(lambda: E.Flag.__repr__(o)), py_result(lambda: E.Flag.__str__(o)),
                        py_result(lambda: E.global_enum_repr(o)), py_result(lambda: E.global_flag_repr(o)),
-                       py_result(lambda: enumdc_em_enc(E.global_str(o))), py_result(lambda: E.Flag.__bool__(o))]}
+                       py_result(lambda: enumdc_em_enc(E.global_str(o))), py_result(lambda: E.Flag.__bool__(o)),
+                       py_result(lambda: E.Enum.__hash__(o) == hash(o._name_))]}
     if fn == "em_format":
         s = case["s"]
 
