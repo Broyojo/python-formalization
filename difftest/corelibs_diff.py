@@ -8345,6 +8345,62 @@ class enumdc_E3IB:
         return self.m[k]
 
 
+class enumdc_E3DS(dict):
+    """A dict subclass keeping dict.__iter__: dict.update copies its stored items, never calling these."""
+
+    def keys(self):
+        raise TypeError("no keys")
+
+    def __getitem__(self, k):
+        return 42
+
+
+class enumdc_E3DI(dict):
+    """A dict subclass overriding __iter__: dict.update goes through keys() and __getitem__."""
+
+    def __iter__(self):
+        return iter(dict.keys(self))
+
+    def __getitem__(self, k):
+        return 42
+
+
+class enumdc_E3KN:
+    def keys(self):
+        return 5
+
+
+class enumdc_E3HB:
+    @property
+    def keys(self):
+        raise ValueError("hb")
+
+
+class enumdc_E3HA:
+    def __init__(self, m):
+        self.m = m
+
+    @property
+    def keys(self):
+        raise AttributeError("ha")
+
+    def __iter__(self):
+        return iter(list(self.m.items()) + [("zz", 1, 2)])
+
+
+class enumdc_E3LV:
+    def __init__(self, m):
+        self.m, self.ks = m, list(m)
+
+    def keys(self):
+        return self.ks
+
+    def __getitem__(self, k):
+        if self.ks and k == self.ks[0] and "zz" not in self.ks:
+            self.ks.append("zz")
+        return self.m[k] if k in self.m else 7
+
+
 class enumdc_E3Hook:
     def __getattribute__(cls, n):
         cfg = enumdc_E3CFG.get(id(cls))
@@ -8361,6 +8417,22 @@ class enumdc_E3Hook:
                 return enumdc_E3KB()
             if a.startswith("itemboom:"):
                 return enumdc_E3IB(real, int(a[9:]))
+            if a == "dsub":
+                return enumdc_E3DS(real)
+            if a == "diter":
+                return enumdc_E3DI(real)
+            if a == "frozen":
+                return frozendict(real)
+            if a == "keysni":
+                return enumdc_E3KN()
+            if a == "hasboom":
+                return enumdc_E3HB()
+            if a == "hasae":
+                return enumdc_E3HA(real)
+            if a == "live":
+                return enumdc_E3LV(real)
+            if a == "seqni":
+                return list(real.items()) + [5]
             return real
         return super().__getattribute__(n)
 
@@ -8472,7 +8544,8 @@ def enumdc_e3_gclsspec(rng):
         cfg["__module__"] = "boom"
     if kind != "plain" and rng.random() < .4:
         cfg["__members__"] = rng.choice(["dict", "pairs", "keysboom", "itemboom:0", "itemboom:1", "itemboom:2",
-                                         "boom"])
+                                         "boom", "dsub", "diter", "frozen", "keysni", "hasboom", "hasae", "live",
+                                         "seqni"])
     for n in ("__repr__", "__str__"):
         if rng.random() < .08:
             cfg["set" + n] = True

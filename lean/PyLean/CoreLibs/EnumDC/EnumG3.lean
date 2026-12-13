@@ -1,4 +1,4 @@
-import PyLean.CoreLibs.EnumDC.EnumTypeG2
+import PyLean.CoreLibs.EnumDC.DictUpdate
 
 /-!
 Group 3 of Lib/enum.py (CPython 3.15.2): `EnumType.__prepare__`, `global_enum`, `EnumType._convert_`, `_old_convert_`.
@@ -16,10 +16,6 @@ open PyLean
 variable {σ C O : Type} [DecidableEq C]
 
 /-! ### `EnumType.__prepare__`, Lib/enum.py:468-479 -/
-
-/-- `d[k] = v` on the items of a dict with `str` keys, in insertion order: an existing key keeps its place. -/
-def nsStore (l : List (Name × O)) (k : Name) (v : O) : List (Name × O) :=
-  if l.any (fun p => p.1 == k) then l.map (fun p => if p.1 == k then (k, v) else p) else l ++ [(k, v)]
 
 /-- An `EnumDict` over objects of any type `O`: the dict items, and the attributes `EnumDict.__init__` sets
 (Lib/enum.py:335-341) plus `_generate_next_value`, which only `__setitem__` sets (:373-374); `gen = none` is that
@@ -102,10 +98,11 @@ def enumPrepareG (g : CG C O) (clsRepr : C → PyS σ (List Char)) (setRepr : Li
 
 /-- What `global_enum`, `_convert_` and `_old_convert_` read and run. `C` are classes (by identity), `O` objects, `M`
 the objects stored in `sys.modules`, `D` dicts whose items live in the state. Scope: `sys.modules` (enum.py's own `sys`)
-is a dict; a module's `__dict__` and a class's namespace are dicts with `str` keys (a non-`str` key is out of scope);
-`dict.update`'s `keys()` gives `str`s. A comparison (`==`, `<`) of two values is a function of its operands: one that
-changes the state is out of scope (`eqB` and `ltB` are not in `PyS`). -/
-structure ConvEnv (σ C O M D : Type) where
+is a dict; the `__dict__` of an entry is an exact dict (a module's always is; a `__dict__` descriptor giving something
+else is out of scope), so `.update` is `dict.update` (`DictUpdate.lean`, whose scope applies), and it and a class's
+namespace have `str` keys. A comparison (`==`, `<`) of two values is a function of its operands: one that changes the
+state is out of scope (`eqB` and `ltB` are not in `PyS`). -/
+structure ConvEnv (σ C O M D : Type) extends DUEnv σ O D where
   /-- `cls.__mro__` (`tp_mro`) in a state: `issubclass(cls, X)` for a class `cls` is `X in cls.__mro__`
   (`PyType_IsSubtype`; `Flag` and `ReprEnum` have the metaclass `EnumType`, which keeps `type.__subclasscheck__`). -/
   mro : σ → C → List C
@@ -124,10 +121,6 @@ structure ConvEnv (σ C O M D : Type) where
   /-- `cls.name = v`: the metaclass's `__setattr__` (`EnumType.__setattr__`, Lib/enum.py:840-851, for an enum class),
   Python code. -/
   setattrC : C → Name → O → PyS σ Unit
-  /-- The text of an exact `str`. -/
-  asStr : O → Option Name
-  /-- The `str` object with this text. -/
-  ofStr : Name → O
   /-- The entries of `sys.modules` in a state, by name. -/
   modules : σ → List (Name × M)
   /-- `sys.modules[k]` for a key that is not an exact `str`: its `__hash__` and `__eq__` are Python code. -/
@@ -136,20 +129,8 @@ structure ConvEnv (σ C O M D : Type) where
   dictOf : M → PyS σ D
   /-- `source.__dict__` (Lib/enum.py:920, :2181) and the dict its `items()` iterates. -/
   dictAttr : O → PyS σ D
-  /-- The items of a dict in a state, in insertion order, and the state with them replaced. -/
-  nsGet : σ → D → List (Name × O)
-  nsSet : D → List (Name × O) → σ → σ
-  /-- For `dict.update(arg)` (`dict_update_arg`, Objects/dictobject.c:3991-4005): `PyAnyDict_CheckExact(arg)` gives
-  the dict; `PyObject_HasAttrWithError(arg, 'keys')`; `PyMapping_Keys(arg)` (Objects/abstract.c:2459-2469, `arg.keys()`
-  collected in a list); `PyObject_GetItem(arg, key)`; `dict_merge_from_seq2` for an `arg` without `keys`. -/
-  asDict : O → Option D
-  hasKeys : O → PyS σ Bool
-  keysList : O → PyS σ (List Name)
-  getitem : O → Name → PyS σ O
-  mergeSeq2 : D → O → PyS σ Unit
-  /-- `bool(o)` and `f(*args)`. -/
+  /-- `bool(o)`. -/
   truth : O → PyS σ Bool
-  call : O → List O → PyS σ O
   /-- `PyObject_RichCompareBool(a, b, Py_EQ)` (the identity shortcut included) and `bool(a < b)`. -/
   eqB : O → O → Py Bool
   ltB : O → O → Py Bool
@@ -160,8 +141,6 @@ structure ConvEnv (σ C O M D : Type) where
   simpleEnum : C → O → C → PyS σ C
   /-- `etype(name, members, module=module, boundary=b)` (Lib/enum.py:2197), `members` a list of 2-tuples. -/
   callFunctional : O → Name → List (Name × O) → O → O → PyS σ O
-  /-- The bases of each exception class, for `except TypeError`. -/
-  excParent : String → List String
 
 variable {M D : Type}
 
@@ -180,36 +159,15 @@ def sysModulesGet (X : ConvEnv σ C O M D) (key : O) : PyS σ M := do
     | none => throw (.keyError (String.ofList (strRepr n)))
   | none => X.lookupOther key
 
-/-- The loop of `dict_merge`'s generic path (Objects/dictobject.c:4297-4341) over the collected keys: `arg[key]`, then
-the store, the first exception going out with the items stored so far kept. -/
-def updLoop (X : ConvEnv σ C O M D) (d : D) (arg : O) : List Name → PyS σ Unit
-  | [] => pure ()
-  | k :: ks => do
-    let v ← X.getitem arg k
-    storeIn X d k v
-    updLoop X d arg ks
-
-/-- `d.update(arg)`, `dict_update_arg` (Objects/dictobject.c:3991-4005): an exact dict is merged item by item in its
-order (`dict_dict_merge`, :4170, override); otherwise `keys` is looked for, and with it `dict_merge` (:4278-4352) collects
-`PyMapping_Keys(arg)` and stores `arg[key]` for each; without it `dict_merge_from_seq2`. -/
-def dictUpdate (X : ConvEnv σ C O M D) (d : D) (arg : O) : PyS σ Unit :=
-  match X.asDict arg with
-  | some src => modify fun s => X.nsSet d ((X.nsGet s src).foldl (fun acc p => nsStore acc p.1 p.2) (X.nsGet s d)) s
-  | none => do
-    let hk ← X.hasKeys arg
-    if hk then do
-      let ks ← X.keysList arg
-      updLoop X d arg ks
-    else X.mergeSeq2 d arg
-
 /-- `sys.modules[cls.__module__].__dict__.update(cls.__members__)` (Lib/enum.py:1753, :943), in Python's order of
-evaluation: `cls.__module__`, the subscript, `.__dict__`, then the argument `cls.__members__`, then the call. -/
+evaluation: `cls.__module__`, the subscript, `.__dict__`, `.update` (a method of the exact dict: no Python code, no
+failure), then the argument `cls.__members__`, then `dict.update` (`dictUpdate`, every path of `dict_update_arg`). -/
 def exportMembers (X : ConvEnv σ C O M D) (cls : C) : PyS σ Unit := do
   let mo ← X.getattrC cls "__module__".toList
   let m ← sysModulesGet X mo
   let d ← X.dictOf m
   let mem ← X.getattrC cls "__members__".toList
-  dictUpdate X d mem
+  dictUpdate X.toDUEnv d mem
 
 /-! ### `global_enum`, Lib/enum.py:1741-1754 -/
 

@@ -45,6 +45,25 @@ inductive GO where
   | pairs
   | keysBoom
   | itemBoom (j : Nat)
+  /-- `__members__` as `enumdc_E3DS`, `enumdc_E3DI`, `frozendict`, `enumdc_E3KN`, `enumdc_E3HB`, `enumdc_E3HA`,
+  `enumdc_E3LV`, and `list(items) + [5]`. -/
+  | dsub
+  | diter
+  | frozen
+  | keysNI
+  | hasBoom
+  | hasAE
+  | live
+  | seqNI
+  /-- The bound `keys` of an object; a `dict_keys` view; the exact list `enumdc_E3IB.keys()` returns; the exact list
+  `enumdc_E3LV.ks`; an iterator over an object; the tuple `(n, member n)`; the tuple `('zz', 1, 2)`. -/
+  | km (o : GO)
+  | kview
+  | ibList
+  | liveL
+  | it (o : GO)
+  | pt (n : String)
+  | bad3
   deriving Inhabited, BEq
 
 def goJ : GO → Json
@@ -138,6 +157,9 @@ structure G3S where
   log : List Json := []
   nss : List (List (Name × GO)) := []
   attrs : List (String × String) := []
+  /-- The position of the one iterator a case advances, and the items of `enumdc_E3LV.ks`. -/
+  pos : Nat := 0
+  live : List String := []
 
 def truthTag (t : String) : GO :=
   match t with
@@ -201,6 +223,7 @@ def g3Env (j : Json) : Except String (ConvEnv G3S Nat GO Nat Nat × G3S) := do
     | .str "pf_e3_mod2" => 1
     | _ => 0
   let memItems : List (Name × GO) := names.map fun n => (n.toList, .memb n)
+  let pairsL : List GO := names.map GO.pt
   let nsGet : G3S → Nat → List (Name × GO) := fun s d => if d == 3 then memItems else s.nss.getD d []
   let nsSet : Nat → List (Name × GO) → G3S → G3S := fun d l s => { s with nss := setNth s.nss d l }
   let X : ConvEnv G3S Nat GO Nat Nat :=
@@ -217,6 +240,14 @@ def g3Env (j : Json) : Except String (ConvEnv G3S Nat GO Nat Nat × G3S) := do
             | some "dict" => pure .dictM
             | some "pairs" => pure .pairs
             | some "keysboom" => pure .keysBoom
+            | some "dsub" => pure .dsub
+            | some "diter" => pure .diter
+            | some "frozen" => pure .frozen
+            | some "keysni" => pure .keysNI
+            | some "hasboom" => pure .hasBoom
+            | some "hasae" => pure .hasAE
+            | some "live" => pure .live
+            | some "seqni" => pure .seqNI
             | some a => pure (.itemBoom ((a.drop 9).toString.toNat!))
             | none => pure .proxy
         else throw (.named "AttributeError" "?"),
@@ -226,8 +257,6 @@ def g3Env (j : Json) : Except String (ConvEnv G3S Nat GO Nat Nat × G3S) := do
           let a := (String.ofList n, (match v with | .fn k => k | _ => "other")) ::
             s.attrs.filter (fun p => p.1 != String.ofList n)
           .ok () { s with attrs := a },
-      asStr := fun o => match o with | .str s => some s.toList | _ => none,
-      ofStr := fun k => .str (String.ofList k),
       modules := fun _ => (["pf_e3_mod", "pf_e3_mod2"].filter (fun k => (modKind k).isSome)).map fun k =>
         (k.toList, if k == "pf_e3_mod" then 0 else 1),
       lookupOther := fun o => match o with
@@ -239,31 +268,86 @@ def g3Env (j : Json) : Except String (ConvEnv G3S Nat GO Nat Nat × G3S) := do
         | .src => pure 2
         | _ => throw (.named "RuntimeError" "d"),
       nsGet := nsGet, nsSet := nsSet,
-      asDict := fun o => match o with | .dictM => some 3 | _ => none,
-      hasKeys := fun o => match o with | .pairs => pure false | _ => pure true,
-      keysList := fun o => match o with
-        | .keysBoom => throw (.typeError "k")
-        | _ => pure (names.map String.toList),
-      getitem := fun o k => match o with
+      asStr := fun o => match o with | .str s => some s.toList | _ => none,
+      ofStr := fun k => .str (String.ofList k),
+      anyDict := fun o => match o with
+        | .dictM | .frozen => some (3, true, true)
+        | .dsub => some (3, false, true)
+        | .diter => some (3, false, false)
+        | _ => none,
+      sameD := fun a b => a == b,
+      getattrO := fun o n =>
+        if n != "keys".toList then throw (.named "AttributeError" "?")
+        else match o with
+          | .hasBoom => throw (.valueError "hb")
+          | .hasAE => throw (.named "AttributeError" "ha")
+          | .pairs | .seqNI => throw (.named "AttributeError" "'list' object has no attribute 'keys'")
+          | o => pure (.km o),
+      isExactList := fun o => match o with | .pairs | .seqNI | .ibList | .liveL => true | _ => false,
+      listItems := fun s o => match o with
+        | .pairs => pairsL
+        | .seqNI => pairsL ++ [.int 5]
+        | .ibList => names.map GO.str
+        | .liveL => s.live.map GO.str
+        | _ => [],
+      exactTuple := fun o => match o with
+        | .pt n => some [.str n, .memb n]
+        | .bad3 => some [.str "zz", .int 1, .int 2]
+        | _ => none,
+      getIter := fun o => match o with
+        | .kview | .hasAE | .pairs | .seqNI => pure (.it o)
+        | .int _ => throw (.typeError "'int' object is not iterable")
+        | _ => throw (.typeError "?"),
+      iterNext := fun o => fun s =>
+        let l : List GO := match o with
+          | .it .pairs => pairsL
+          | .it .seqNI => pairsL ++ [.int 5]
+          | .it .hasAE => pairsL ++ [.bad3]
+          | _ => []
+        match l[s.pos]? with
+        | some x => .ok (some x) { s with pos := s.pos + 1 }
+        | none => .ok none s,
+      seqList := fun o => match o with
+        | .it .kview => pure (names.map GO.str)
+        | _ => throw (.typeError "?"),
+      getitem := fun o k => fun s =>
+        let kn : String := match k with | .str t => t | _ => ""
+        match o with
         | .itemBoom jj =>
-          if (names.idxOf (String.ofList k)) ≥ jj then throw (.keyError (String.ofList (strRepr k)))
-          else pure (.memb (String.ofList k))
-        | _ => pure (.memb (String.ofList k)),
-      mergeSeq2 := fun d _ => modify fun s =>
-        nsSet d (memItems.foldl (fun acc p => nsStore acc p.1 p.2) (nsGet s d)) s,
+          if names.idxOf kn ≥ jj then .error (.keyError (String.ofList (strRepr kn.toList))) s
+          else .ok (.memb kn) s
+        | .diter | .dsub => .ok (.int 42) s
+        | .live =>
+          let s1 := if s.live.head? == some kn && !(s.live.contains "zz") then { s with live := s.live ++ ["zz"] }
+            else s
+          .ok (if names.contains kn then .memb kn else .int 7) s1
+        | _ => .ok (.memb kn) s,
+      setOther := fun _ _ _ => throw (.typeError "?"),
+      typeFQName := fun o => match o with
+        | .km .keysNI => "enumdc_E3KN"
+        | .keysNI => "enumdc_E3KN"
+        | .int _ => "int"
+        | _ => "?",
       truth := goTruth,
-      call := fun _ args => do
-        let k : String := match args with | [.str k] => k | _ => ""
-        let a : String := ((acts.getObjValAs? String k).toOption).getD "F"
-        if a == "raise" then throw (.valueError "f")
-        else if a == "boom" then pure .boom
-        else if a == "mutate" then do
-          modify fun s => nsSet tgt (nsStore (nsGet s tgt) "zz".toList (.int 1)) s
-          pure (.int 1)
-        else if a.startsWith "rep:" then do
-          modify fun s => nsSet tgt (nsStore (nsGet s tgt) (a.drop 4).toString.toList (.int 77)) s
-          pure (.int 1)
-        else pure (.int (if a == "T" then 1 else 0)),
+      call := fun f args => match f, args with
+        | .km .keysBoom, [] => throw (.typeError "k")
+        | .km .keysNI, [] => pure (.int 5)
+        | .km (.itemBoom _), [] => pure .ibList
+        | .km .live, [] => pure .liveL
+        | .km .dsub, [] => throw (.typeError "no keys")
+        | .km _, [] => pure .kview
+        | _, _ => do
+          let k : String := match args with | [.str k] => k | _ => ""
+          let a : String := ((acts.getObjValAs? String k).toOption).getD "F"
+          if a == "raise" then throw (.valueError "f")
+          else if a == "boom" then pure .boom
+          else if a == "mutate" then do
+            modify fun s => nsSet tgt (nsStore (nsGet s tgt) "zz".toList (.int 1)) s
+            pure (.int 1)
+          else if a.startsWith "rep:" then do
+            modify fun s => nsSet tgt (nsStore (nsGet s tgt) (a.drop 4).toString.toList (.int 77)) s
+            pure (.int 1)
+          else pure (.int (if a == "T" then 1 else 0)),
       eqB := goEq os, ltB := goLt os,
       mkType := fun n body => do
         modify fun s => { s with log := s.log ++ [toJson [toJson "mk", toJson (String.ofList n),
@@ -280,7 +364,7 @@ def g3Env (j : Json) : Except String (ConvEnv G3S Nat GO Nat Nat × G3S) := do
           toJson (ms.map fun p => toJson [toJson (String.ofList p.1), goJ p.2]), goJ m, goJ b]] }
         pure .cls,
       excParent := g3Parent }
-  let s0 : G3S := { nss := [defaultNs "pf_e3_mod" ++ preset, defaultNs "pf_e3_mod2", sitems] }
+  let s0 : G3S := { nss := [defaultNs "pf_e3_mod" ++ preset, defaultNs "pf_e3_mod2", sitems], live := names }
   pure (X, s0)
 where
   decGO' (j : Json) : Except String GO :=

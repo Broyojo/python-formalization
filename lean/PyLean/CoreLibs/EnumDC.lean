@@ -1018,7 +1018,7 @@ def entries : List Entry := [
   { id := "corelibs-enum-global-enum"
     pyFile := "Lib/enum.py"
     pyFns := ["global_enum"]
-    statement := "global_enum for every class, mro, __setattr__, attribute lookup, sys.modules and update_str: cls.__repr__ = global_flag_repr when Flag is in the mro else global_enum_repr; then cls.__str__ = global_str unless cls is a ReprEnum (by the mro after that assignment) and update_str is false (its truth tested only for a ReprEnum); then sys.modules[cls.__module__].__dict__.update(cls.__members__) in evaluation order (KeyError for a missing str name, dict.update item by item); returns cls; every exception goes out with the state it left."
+    statement := "global_enum for every class, mro, __setattr__, attribute lookup, sys.modules and update_str: cls.__repr__ = global_flag_repr when Flag is in the mro else global_enum_repr; then cls.__str__ = global_str unless cls is a ReprEnum (by the mro after that assignment) and update_str is false (its truth tested only for a ReprEnum); then sys.modules[cls.__module__].__dict__.update(cls.__members__) in evaluation order (KeyError for a missing str name), with dict.update's every path (DictUpdateExact): an exact dict/frozendict or a subclass keeping dict.__iter__ has its stored items copied without calling keys() or __getitem__, after the keys lookup for a subclass; any other argument with keys (the default mappingproxy, a dict subclass overriding __iter__) goes through keys() (exact list read live, otherwise iter/list with the 'must return an iterable' TypeError) and arg[key] key by key, partial updates kept on each exception; without keys (AttributeError) the 2-sequence merge with its exact errors; returns cls; every exception goes out with the state it left."
     source := "Lib/enum.py:1741-1754"
     status := .proven
     prop := ``GlobalEnumExactAll
@@ -1026,7 +1026,7 @@ def entries : List Entry := [
   { id := "corelibs-enum-convert"
     pyFile := "Lib/enum.py"
     pyFns := ["EnumType._convert_"]
-    statement := "EnumType._convert_ for every sys.modules, namespace, filter, comparison and constructor: sys.modules[module].__dict__, then source.__dict__ when source is true, then the live dict_items scan (RuntimeError when the filter changes the size; filter(name) and its truth per item), then the sort by (value, name) with list.sort's tuple comparison, a TypeError falling back to a sort by name; then type(name, (object,), body with __module__), boundary or KEEP, _simple_enum(etype=cls, boundary)(tmp_cls), global_enum or the export line by the truth of as_global, module_globals[name] = cls; returns the new class; every exception goes out in that order with the state it left."
+    statement := "EnumType._convert_ for every sys.modules, namespace, filter, comparison and constructor: sys.modules[module].__dict__, then source.__dict__ when source is true, then the live dict_items scan (RuntimeError when the filter changes the size; filter(name) and its truth per item), then the sort by (value, name) with list.sort's tuple comparison, a TypeError falling back to a sort by name; then type(name, (object,), body with __module__), boundary or KEEP, _simple_enum(etype=cls, boundary)(tmp_cls), global_enum or the export line (dict.update with every path of DictUpdateExact, the dict-subclass fast path included) by the truth of as_global, module_globals[name] = cls; returns the new class; every exception goes out in that order with the state it left."
     source := "Lib/enum.py:909-945"
     status := .proven
     prop := ``ConvertExactAll

@@ -1,4 +1,5 @@
 import PyLean.CoreLibs.EnumDC.EnumG3
+import PyLean.CoreLibs.EnumDC.DictUpdateProps
 import PyLean.CoreLibs.EnumDC.EnumTypeG2Props
 import PyLean.ListSort.FallibleSort
 
@@ -108,23 +109,14 @@ variable {M D : Type}
 outcome, for every attribute lookup, `sys.modules`, `__dict__`, mapping protocol and state: `cls.__module__` runs first;
 an exact `str` names an entry of `sys.modules` (a missing one is `KeyError` with the name's `repr`), any other key is
 looked up by its own `__hash__`/`__eq__`; then `.__dict__` of the entry, then `cls.__members__`, each exception going out
-with the state it left. `dict.update` of an exact dict stores its items in order into the module's dict, each key
-keeping its place when already there and going last otherwise; of another object it looks up `keys` (exception out),
-then without it merges pairs (`dict_merge_from_seq2`), and with it collects `keys()` (exception out) and then, key by
-key, reads `arg[key]` (exception out, the items stored so far kept) and stores it. -/
+with the state it left; then `dict.update` of the module's dict with that object, every path of which is
+`DictUpdateExact`: an exact dict or `frozendict`, or a subclass that keeps `dict.__iter__`, has its stored items copied
+(after the `keys` lookup for a subclass) without calling its `keys()` or `__getitem__`; a mapping such as the default
+`mappingproxy`, or a dict subclass overriding `__iter__`, goes through `keys()` and `arg[key]`, key by key, with every
+exception keeping the items stored before; an object without `keys` merges 2-sequences. -/
 def ExportExact : Prop :=
+  @DictUpdateExact σ O D ∧
   ∀ (X : ConvEnv σ C O M D) (s : σ),
-    (∀ d arg src, X.asDict arg = some src → dictUpdate X d arg s =
-      .ok () (X.nsSet d ((X.nsGet s src).foldl (fun acc p => nsStore acc p.1 p.2) (X.nsGet s d)) s)) ∧
-    (∀ d arg, X.asDict arg = none →
-      (∀ e s1, X.hasKeys arg s = .error e s1 → dictUpdate X d arg s = .error e s1) ∧
-      (∀ s1, X.hasKeys arg s = .ok false s1 → dictUpdate X d arg s = X.mergeSeq2 d arg s1) ∧
-      (∀ s1, X.hasKeys arg s = .ok true s1 →
-        (∀ e s2, X.keysList arg s1 = .error e s2 → dictUpdate X d arg s = .error e s2) ∧
-        (∀ ks s2, X.keysList arg s1 = .ok ks s2 → dictUpdate X d arg s = updLoop X d arg ks s2))) ∧
-    (∀ d arg, updLoop X d arg [] s = .ok () s) ∧
-    (∀ d arg k ks, updLoop X d arg (k :: ks) s = andThen (X.getitem arg k s)
-      (fun v s1 => updLoop X d arg ks (X.nsSet d (nsStore (X.nsGet s1 d) k v) s1))) ∧
     (∀ key n m, X.asStr key = some n → (X.modules s).lookup n = some m → sysModulesGet X key s = .ok m s) ∧
     (∀ key n, X.asStr key = some n → (X.modules s).lookup n = none →
       sysModulesGet X key s = .error (.keyError (String.ofList (strRepr n))) s) ∧
@@ -137,20 +129,14 @@ def ExportExact : Prop :=
       (∀ e s3, X.dictOf m s2 = .error e s3 → exportMembers X cls s = .error e s3) ∧
       ∀ d s3, X.dictOf m s2 = .ok d s3 →
       (∀ e s4, X.getattrC cls "__members__".toList s3 = .error e s4 → exportMembers X cls s = .error e s4) ∧
-      ∀ mem s4, X.getattrC cls "__members__".toList s3 = .ok mem s4 → exportMembers X cls s = dictUpdate X d mem s4)
+      ∀ mem s4, X.getattrC cls "__members__".toList s3 = .ok mem s4 →
+        exportMembers X cls s = dictUpdate X.toDUEnv d mem s4)
 
 theorem exportExact_proven : @ExportExact σ C O M D := by
-  intro X s
-  refine ⟨fun d arg src h => ?_, fun d arg h => ⟨fun e s1 h1 => ?_, fun s1 h1 => ?_, fun s1 h1 =>
-    ⟨fun e s2 h2 => ?_, fun ks s2 h2 => ?_⟩⟩, fun _ _ => rfl, fun d arg k ks => ?_, fun key n m h1 h2 => ?_,
-    fun key n h1 h2 => ?_, fun key h1 => ?_, fun cls => ⟨fun e s1 h1 => ?_, fun mo s1 h1 => ⟨fun e s2 h2 => ?_,
-    fun m s2 h2 => ⟨fun e s3 h3 => ?_, fun d s3 h3 => ⟨fun e s4 h4 => ?_, fun mem s4 h4 => ?_⟩⟩⟩⟩⟩
-  · simp only [dictUpdate, h, modify_apply]
-  · simp only [dictUpdate, h, bind_apply, h1]
-  · simp only [dictUpdate, h, bind_apply, h1, Bool.false_eq_true, ↓reduceIte]
-  · simp only [dictUpdate, h, bind_apply, h1, ↓reduceIte, h2]
-  · simp only [dictUpdate, h, bind_apply, h1, ↓reduceIte, h2]
-  · simp only [updLoop, bind_apply, andThen, storeIn, modify_apply]
+  refine ⟨dictUpdateExact_proven, fun X s => ?_⟩
+  refine ⟨fun key n m h1 h2 => ?_, fun key n h1 h2 => ?_, fun key h1 => ?_, fun cls => ⟨fun e s1 h1 => ?_,
+    fun mo s1 h1 => ⟨fun e s2 h2 => ?_, fun m s2 h2 => ⟨fun e s3 h3 => ?_, fun d s3 h3 => ⟨fun e s4 h4 => ?_,
+    fun mem s4 h4 => ?_⟩⟩⟩⟩⟩
   · simp only [sysModulesGet, h1, bind_apply, get_apply, h2, pure_apply]
   · simp only [sysModulesGet, h1, bind_apply, get_apply, h2, throw_apply]
   · simp only [sysModulesGet, h1]
