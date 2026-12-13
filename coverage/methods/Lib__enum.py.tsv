@@ -90,7 +90,7 @@ Lib/enum.py	1708	1729	global_flag_repr	global_flag_repr(self)	modelled	corelibs-
 Lib/enum.py	1731	1739	global_str	global_str(self)	modelled	corelibs-enum-global-reprs	
 Lib/enum.py	1741	1754	global_enum	global_enum(cls, update_str=False)	todo		
 Lib/enum.py	1756	1949	_simple_enum	_simple_enum(etype=Enum, *, boundary=None, use_args=None)	todo		todo: not internal bootstrap: the decorator behind the enums of re, ssl, uuid, http, tkinter and pstats, rebuilding EnumType.__new__ and __set_name__ inline (:1756-1949) without EnumDict: members, aliases, Flag masks, boundary, _iter_member_by_def_. Not modelled yet; the generic EClassG.setName of EnumObj.lean is the piece to reuse, and _test_simple_enum the twin to state it against.
-Lib/enum.py	1966	1967	verify.__init__	__init__(self, *checks)	todo		
+Lib/enum.py	1966	1967	verify.__init__	__init__(self, *checks)	excluded		trivial: the body is the single assignment self.checks = checks (:1966-1967), storing the argument tuple with no branch and no call; verify.__call__ (:1968-2046), the decorator that reads it, is modelled separately
 Lib/enum.py	1968	2046	verify.__call__	__call__(self, enumeration)	modelled	corelibs-enum-verify-rules,corelibs-enum-continuous-ints,corelibs-enum-continuous-errors,corelibs-enum-verify-named,corelibs-enum-verify,corelibs-enum-unique-aliases	
 Lib/enum.py	2048	2168	_test_simple_enum	_test_simple_enum(checked_enum, simple_enum)	excluded		test-support: compares a hand-written enum with a _simple_enum one in the test suite
 Lib/enum.py	2170	2198	_old_convert_	_old_convert_(etype, name, module, filter, source=None, *, boundary=None)	todo		
