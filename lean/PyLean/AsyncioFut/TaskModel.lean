@@ -27,7 +27,7 @@ is the C function (`events.py:857-869`; `_asynciomodule.c:3684-3697`).
 
 **Scope.** One thread. Classes are modelled by identity, except that keys hash and compare as
 `TaskHash.lean` describes (`int`/`bool` by value with `True == 1`, `str`, `tuple`, `frozenset`,
-and `K` with user `__hash__`/`__eq__`; the probe and iteration orders of the hash tables are the
+and `K` with user `__hash__`/`__eq__`; the probe sequences (which may revisit an entry) and iteration orders of the hash tables are the
 world's, `CW.pseq`/`CW.irank`, and every theorem holds for all of them).
 `tasks._task_name_counter` is the original `itertools.count(1).__next__`. Implicit exception
 chaining (`__context__`) and tracebacks are not modelled.

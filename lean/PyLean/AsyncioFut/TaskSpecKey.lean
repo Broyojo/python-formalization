@@ -6,7 +6,7 @@ import PyLean.AsyncioFut.TaskSpec1
 
 For every `Ops` (so for every user `__eq__`, which may return any object, raise, or run any code)
 and every world (so for every hash of a `str` or identity-hashed object, every user `__hash__`, and
-every probe and iteration order of the tables): the exact sequence of hashing, identity tests and
+every probe sequence, which may visit an entry more than once, and iteration order of the tables): the exact sequence of hashing, identity tests and
 `__eq__` calls of each lookup, and what each outcome does. Then, for every `Ops` where no user code
 can run and for every `Ops` where it does, results that separate the bodies from plausible wrong
 ones (comparison by structure, no identity shortcut, no hash test, insertion-order iteration).
