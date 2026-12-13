@@ -377,4 +377,223 @@ theorem waitForG6_proven : WaitForG6 := by
     rw [← wfAwR_eq P E n]
     rcases h : subResume P it r w with ⟨w1, e | x⟩ <;> simp [capture, H.M.bind_run, h, H.M.pure_run, bindR]
 
+/-! ## Concrete runs, for the difftest's classes (`opsG6`) -/
+
+@[simp] theorem opsG6_meth (k : Nat) : (opsG6 (k + 1)).meth = methG6 (opsG6 k) := rfl
+@[simp] theorem opsG6_truth (k : Nat) : (opsG6 (k + 1)).truth = truthG4 := rfl
+@[simp] theorem opsG6_getA (k : Nat) : (opsG6 (k + 1)).getA = getA5 := rfl
+
+theorem methG6_af (P : Ops) (i : Nat) (m : Meth) (args : List V) (hm : m ≠ .plus ∧ m ≠ .le) :
+    methG6 P (.afut i) m args = methG3 P (.afut i) m args := by
+  funext w
+  unfold methG6
+  simp only [H.M.bind_run, getW_run]
+  rcases m <;> simp_all <;> rcases args with _ | ⟨a, _ | ⟨b, l⟩⟩ <;> rfl
+
+theorem methG6_timer (P : Ops) (k : Nat) : methG6 P (.timer k) .cancel [] = timerCancel k := rfl
+
+@[simp] theorem methG6_time (P : Ops) (l : Nat) (w : CW) :
+    methG6 P (.loop l) .time [] w = (w, .ok (.flt w.clock)) := rfl
+
+@[simp] theorem methG6_callAt (P : Ops) (l : Nat) (wh fn : V) (rest : List V) :
+    methG6 P (.loop l) .callAt (wh :: fn :: rest) = loopCallAt l wh fn rest := rfl
+
+theorem g6_cancelling (P : Ops) (w : CW) (t : Nat) (hg : (w.gf t).isGF = false) (ht : (w.tk t).isTask = true) :
+    methG6 P (.afut t) .cancelling [] w = (w, .ok (.int (w.tk t).ncancel)) := by
+  rw [methG6_af _ _ _ _ (by simp), methG3_plain _ _ _ _ _ hg (by simp)]
+  simp [methT, ht, H.M.bind_run, getW_run, H.M.pure_run]
+
+theorem g6_uncancel (P : Ops) (w : CW) (t : Nat) (hg : (w.gf t).isGF = false) (ht : (w.tk t).isTask = true) :
+    methG6 P (.afut t) .uncancel [] w = taskUncancel t w := by
+  rw [methG6_af _ _ _ _ (by simp), methG3_plain _ _ _ _ _ hg (by simp)]
+  simp [methT, ht, H.M.bind_run, getW_run]
+
+/-- **`wait_for(fut, timeout)` with `timeout <= 0` on a finished future** (`tasks.py:483-487`), on
+the difftest's classes, for every `Env`, world and `int` `k ≤ 0` (so `0` too, not only negative
+values), `fut` a plain `Future` (not a `Task`, not a `_GatheringFuture`; its
+`_asyncio_future_blocking` a bool, never `None`) that is finished with a result (no exception):
+`fut.result()` is returned at once (its `_log_traceback` cleared): no `Timeout` is made, no
+`_cancel_and_wait` frame, no loop or task is looked at. -/
+def WaitForC : Prop :=
+  ∀ (m : Nat) (E : Env) (w : CW) (i : Nat) (k : Int), k ≤ 0 →
+    (w.af i).st = .finished → (w.af i).exc = .none → (w.af i).blocking ≠ .none →
+    (w.gf i).isGF = false → (w.tk i).isTask = false →
+    wfStart (opsG6 (m + 3)) E (.afut i) (.int k) w =
+      (w.setAF i { w.af i with logTb := false }, .ok (.ret (w.af i).result))
+
+theorem waitForC_proven : WaitForC := by
+  intro m E w i k hk hs he hb hg ht
+  have hr := fun P => methG_result_fin P w i hg ht hs he
+  simp only [wfStart, wfSmall, le0, ensureFuture, isfuture, clsHasBlocking, run_bind, run_ite, bindR_ok,
+    H.M.pure_run, opsG6_getA, opsG6_meth, opsG6_truth]
+  simp [getA5, getA0, getAF_run, hb, hk, truthG4_bool, bindR, H.M.bind_run, H.M.pure_run, getW_run,
+    methG6_af, methG3_done, methG_done, hs, methG3_result, hr]
+
+/-- `Task.uncancel()` (`taskUncancel`) on the world: the count less one, and `_must_cancel`
+cleared when it reaches `0`. -/
+def CW.uncancelled (w : CW) (t : Nat) : CW :=
+  let k := (w.tk t).ncancel - 1
+  w.setTK t { w.tk t with ncancel := k, mustCancel := (if k = 0 then false else (w.tk t).mustCancel) }
+
+/-- **`Timeout.__aexit__` on the difftest's classes** (`timeouts.py:96-124`), for every world and
+`Timeout` `n` whose task is a `Task` `t` (not a `_GatheringFuture`), its handler `None`, and its
+`_cancelling` snapshot the `int` `c ≥ 0`:
+
+1. `EXPIRING`, the task's count `c + 1` (only the timeout's own `cancel()` since `__aenter__`), and
+   a `CancelledError` `e` (the `with`'s exception): the state becomes `EXPIRED`, `uncancel()` brings
+   the count back to `c` (clearing `_must_cancel` at `0`), and a new `TimeoutError()` is raised whose
+   `__cause__` and `__context__` are `e`;
+2. `EXPIRING`, the count `c + 2` (another cancellation was requested meanwhile): the state becomes
+   `EXPIRED`, the count `c + 1`, and `None` is returned (so `wait_for` re-raises the
+   `CancelledError`: the outer cancellation is not swallowed);
+3. `ENTERED` with no exception and a handler that is a scheduled, not cancelled `TimerHandle` `h`
+   of loop `l`: the timer is cancelled (`_timer_cancelled_count` of `l` incremented), the handler
+   becomes `None`, the state `EXITED`, and the task is not touched. -/
+def AexitC : Prop :=
+  (∀ (m : Nat) (w : CW) (n t j : Nat) (c : Int), 0 ≤ c →
+    (w.tos n).st = .expiring → (w.tos n).handler = .none → (w.tos n).task = .afut t →
+    (w.tos n).cancelling = some (.int c) →
+    (w.tk t).isTask = true → (w.gf t).isGF = false → (w.tk t).ncancel = c + 1 → (w.ex j).cls = .cancelled →
+    toAexit (opsG6 (m + 2)) n (some (.exc j)) w =
+      raisedTimeout ((w.setTO n { w.tos n with st := .expired }).uncancelled t) (.exc j)) ∧
+  (∀ (m : Nat) (w : CW) (n t j : Nat) (c : Int), 0 ≤ c →
+    (w.tos n).st = .expiring → (w.tos n).handler = .none → (w.tos n).task = .afut t →
+    (w.tos n).cancelling = some (.int c) →
+    (w.tk t).isTask = true → (w.gf t).isGF = false → (w.tk t).ncancel = c + 2 → (w.ex j).cls = .cancelled →
+    toAexit (opsG6 (m + 2)) n (some (.exc j)) w =
+      ((w.setTO n { w.tos n with st := .expired }).uncancelled t, .ok .none)) ∧
+  (∀ (m : Nat) (w : CW) (n k l : Nat),
+    (w.tos n).st = .entered → (w.tos n).handler = .timer k →
+    (w.timers k).cancelled = false → (w.timers k).sched = true → (w.timers k).loop = .loop l →
+    toAexit (opsG6 (m + 2)) n none w =
+      ((w.cancelTimer k l).setTO n { w.tos n with handler := .none, st := .exited }, .ok .none))
+
+set_option maxRecDepth 100000 in
+theorem aexitC_proven : AexitC := by
+  refine ⟨fun m w n t j c hc hs hh hk hcl ht hg hn hj => ?_, fun m w n t j c hc hs hh hk hcl ht hg hn hj => ?_,
+    fun m w n k l hs hh htc hts htl => ?_⟩
+  · have hu : (c + 1 > 0) := by omega
+    rw [aexitG6_proven]
+    simp only [hs, hh, expR, CW.setTO, upd_same, ne_eq, not_true_eq_false, ↓reduceIte, bindR_ok, true_or,
+      not_false_eq_true, opsG6_meth, hk, hcl]
+    simp [g6_uncancel, hg, ht, taskUncancel, run_bind, bindR, H.M.bind_run, H.M.pure_run, hn, hu, leV, truthG4_bool, isCancelledIn,
+      hj, raisedTimeout, CW.uncancelled, CW.setTK, CW.setTO, upd_same, upd_upd]
+    by_cases hc0 : c = 0 <;> simp [hc0, run_ite, run_bind, bindR, H.M.bind_run, H.M.pure_run, modTK_run,
+      getTK_run, CW.setTK, upd_same, upd_upd, leV, truthG4_bool, isCancelledIn, hj, hcl, CW.withExc]
+  · have hu : (c + 2 > 0) := by omega
+    have h1 : ¬ (c + 2 - 1 = 0) := by omega
+    have h2 : ¬ (c + 2 - 1 ≤ c) := by omega
+    rw [aexitG6_proven]
+    simp only [hs, hh, expR, CW.setTO, upd_same, ne_eq, not_true_eq_false, ↓reduceIte, bindR_ok, true_or,
+      not_false_eq_true, opsG6_meth, hk, hcl]
+    simp [g6_uncancel, hg, ht, taskUncancel, run_bind, bindR, H.M.bind_run, H.M.pure_run, hn, hu, h1, h2, leV,
+      truthG4_bool, run_ite, modTK_run, getTK_run, CW.uncancelled, CW.setTK, CW.setTO, upd_same, upd_upd, hcl]
+  · have hne : TOSt.entered ≠ TOSt.expiring := by decide
+    rw [aexitG6_proven]
+    simp only [hs, hh, CW.setTO, upd_same, ne_eq, true_or, not_true_eq_false, not_false_eq_true, ↓reduceIte,
+      reduceCtorEq, opsG6_meth, methG6_timer]
+    simp [timerCancel, htc, hts, htl, run_bind, bindR, H.M.bind_run, H.M.pure_run, getW_run, modW_run, modLp,
+      getLp, CW.cancelTimer, CW.setTO, upd_same, upd_upd, hs]
+
+theorem g6_newCtx_run (w : CW) : newCtx w = ({ w with nctx := w.nctx + 1 }, .ok (.ctx w.nctx)) := rfl
+
+theorem g6_loopCallAt (l : Nat) (x : F64) (fn : V) (args : List V) (w : CW) (hc : (w.lp l).closed = false) :
+    loopCallAt l (.flt x) fn args w =
+      ({ w with nctx := w.nctx + 1,
+                timers := upd w.timers w.ntimer { when := .flt x, fn := fn, args := some args, ctx := .ctx w.nctx,
+                                                  loop := .loop l, sched := true },
+                ntimer := w.ntimer + 1 }, .ok (.timer w.ntimer)) := by
+  unfold loopCallAt
+  simp only [reduceCtorEq, ↓reduceIte, H.M.bind_run, getLp, hc, Bool.false_eq_true]
+  rfl
+
+@[simp] theorem methG6_callSoon1 (P : Ops) (l : Nat) (cb : V) :
+    methG6 P (.loop l) .callSoon [cb] = loopCallSoon l false cb [] .none := rfl
+
+/-- **`Timeout._on_timeout` on the difftest's classes** (`timeouts.py:126-131`), for every world and
+`Timeout` `n`:
+
+1. `ENTERED`, its task a `Task` `t` that is already done: `task.cancel()` clears the task's
+   `_log_traceback` and returns `False` (no cancellation is requested: the count is unchanged), the
+   state becomes `EXPIRING` and the handler `None`;
+2. any other state: `AssertionError()`, nothing changed (the task is not cancelled). -/
+def OnTimeoutC : Prop :=
+  (∀ (m : Nat) (w : CW) (n t : Nat),
+    (w.tos n).st = .entered → (w.tos n).task = .afut t → (w.tk t).isTask = true → (w.gf t).isGF = false →
+    (w.af t).st ≠ .pending →
+    toOnTimeout (opsG6 (m + 2)) n w =
+      ((w.setAF t { w.af t with logTb := false }).setTO n { w.tos n with st := .expiring, handler := .none },
+        .ok .none)) ∧
+  (∀ (P : Ops) (w : CW) (n : Nat), (w.tos n).st ≠ .entered → toOnTimeout P n w = raisedNew w .assertion [])
+
+theorem onTimeoutC_proven : OnTimeoutC := by
+  refine ⟨fun m w n t hs hk ht hg hd => ?_, fun P w n hs => ?_⟩
+  · rw [onTimeoutG6_proven]
+    have hc : methG6 (opsG6 (m + 1)) (.afut t) .cancel [] w = taskCancel (opsG6 (m + 1)) t .none w := by
+      rw [methG6_af _ _ _ _ (by simp), methG3_plain _ _ _ _ _ hg (by simp)]
+      simp [methT, ht, H.M.bind_run, getW_run]
+    simp only [hs, hk, ne_eq, not_true_eq_false, ↓reduceIte, opsG6_meth, hc]
+    simp [taskCancel, run_bind, bindR, H.M.bind_run, H.M.pure_run, modAF_run, opsG6_meth, opsG6_truth,
+        methG6_af, methG3_done, methG_done, CW.setAF, hd, truthG4_bool, CW.setTO, upd_same, upd_upd, hk]
+  · rw [onTimeoutG6_proven]
+    simp [hs]
+
+/-- **`Timeout.__aenter__` on the difftest's classes** (`timeouts.py:84-94` with `reschedule`,
+`:49-70`), with the `_asyncio` helpers' `current_task()` giving a `Task` `t` (`envC`), for every
+world whose running loop is `l` (open) and `Timeout` `n` that is `CREATED` with no handler and
+`_when` the `float` `x`:
+
+1. `x` later than `loop.time()` (`not x <= clock`): the state becomes `ENTERED`, `_task = t`,
+   `_cancelling` the task's count at entry, and the handler a new `TimerHandle` (a new context) for
+   `x` calling `self._on_timeout` with no arguments, scheduled on `l`; `self` is returned;
+2. `x <= loop.time()`: the same, but `loop.call_soon(self._on_timeout)` puts a handle with no
+   arguments and no context on `l`'s ready queue, and the handler is that call's result (`None` for
+   the difftest's loop); no timer is made. -/
+def AenterC : Prop :=
+  (∀ (m : Nat) (w : CW) (n t l : Nat) (x : F64),
+    (w.tos n).st = .created → (w.tos n).handler = .none → (w.tos n).when = .flt x →
+    (w.tk t).isTask = true → (w.gf t).isGF = false → w.running = .loop l → (w.lp l).closed = false →
+    x.le w.clock = false →
+    toAenter (opsG6 (m + 2)) (envC (.afut t)) n w =
+      ({ (w.setTO n { w.tos n with st := .entered, task := .afut t, cancelling := some (.int (w.tk t).ncancel),
+                                    handler := .timer w.ntimer }) with
+          nctx := w.nctx + 1,
+          timers := upd w.timers w.ntimer { when := .flt x, fn := .bound (.tmo n) .onTimeout, args := some [],
+                                            ctx := .ctx w.nctx, loop := .loop l, sched := true },
+          ntimer := w.ntimer + 1 }, .ok (.tmo n))) ∧
+  (∀ (m : Nat) (w : CW) (n t l : Nat) (x : F64),
+    (w.tos n).st = .created → (w.tos n).handler = .none → (w.tos n).when = .flt x →
+    (w.tk t).isTask = true → (w.gf t).isGF = false → w.running = .loop l → (w.lp l).closed = false →
+    x.le w.clock = true →
+    toAenter (opsG6 (m + 2)) (envC (.afut t)) n w =
+      ({ (w.setTO n { w.tos n with st := .entered, task := .afut t, cancelling := some (.int (w.tk t).ncancel),
+                                    handler := .none }) with
+          lp := upd w.lp l { w.lp l with ready := (w.lp l).ready ++
+            [{ fn := .bound (.tmo n) .onTimeout, args := [], ctx := .none, ts := false }] } }, .ok (.tmo n)))
+
+theorem aenterC_proven : AenterC := by
+  refine ⟨fun m w n t l x hs hh hw ht hg hr hc hx => ?_, fun m w n t l x hs hh hw ht hg hr hc hx => ?_⟩
+  · have hA := aenterG6_proven; unfold AenterG6 at hA
+    have hR := reschedG6_proven; unfold ReschedG6 at hR
+    simp [hA, hR, hs, hh, hw, hr, hc, hx, envC, CW.setTO, upd_same, upd_upd, bindR, H.M.pure_run, opsG6_meth,
+      opsG6_truth, g6_cancelling, ht, hg, leV, truthG4_bool, g6_loopCallAt, H.M.bind_run,
+      getW_run]
+  · have hA := aenterG6_proven; unfold AenterG6 at hA
+    have hR := reschedG6_proven; unfold ReschedG6 at hR
+    simp [hA, hR, hs, hh, hw, hr, hc, hx, envC, CW.setTO, upd_same, upd_upd, bindR, H.M.pure_run, opsG6_meth,
+      opsG6_truth, g6_cancelling, ht, hg, leV, truthG4_bool, loopCallSoon, getLp, modLp, H.M.bind_run,
+      getW_run]
+
+/-- Row `wait_for` (`tasks.py:449-495`): the whole body for every `Ops` and `Env` (`WaitForG6`)
+with the `Timeout` methods its `async with` runs (`TONewG6`, `ReschedG6`, `AenterG6`,
+`OnTimeoutG6`, `InsertTEG6`, `AexitG6`), and the cases on the difftest's classes (`WaitForC`,
+`AexitC`, `OnTimeoutC`, `AenterC`). -/
+def WaitForRowG6 : Prop :=
+  WaitForG6 ∧ TONewG6 ∧ ReschedG6 ∧ AenterG6 ∧ OnTimeoutG6 ∧ InsertTEG6 ∧ AexitG6 ∧
+  WaitForC ∧ AexitC ∧ OnTimeoutC ∧ AenterC
+
+theorem waitForRowG6_proven : WaitForRowG6 :=
+  ⟨waitForG6_proven, toNewG6_proven, reschedG6_proven, aenterG6_proven, onTimeoutG6_proven,
+   insertTEG6_proven, aexitG6_proven, waitForC_proven, aexitC_proven, onTimeoutC_proven, aenterC_proven⟩
+
 end PyLean.AsyncioFut.H

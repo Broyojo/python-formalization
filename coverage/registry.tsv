@@ -447,6 +447,7 @@ asynciofut-t-wait-inner	proven	Lib/asyncio/tasks.py	_wait
 asynciofut-t-wait	proven	Lib/asyncio/tasks.py	wait
 asynciofut-t-shield	proven	Lib/asyncio/tasks.py	shield
 asynciofut-t-gather	proven	Lib/asyncio/tasks.py	gather
+asynciofut-t-wait-for	proven	Lib/asyncio/tasks.py	wait_for
 asynciofut-frame-throw-delegate	proven	Lib/asyncio/tasks.py	
 threadingprims-semaphore-conserve	proven	Lib/threading.py	Semaphore.__init__,Semaphore.acquire,Semaphore.release
 threadingprims-boundedsemaphore-bound	proven	Lib/threading.py	BoundedSemaphore.__init__,BoundedSemaphore.release

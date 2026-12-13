@@ -22,7 +22,7 @@ Lib/asyncio/tasks.py	368	383	Task.__wakeup	__wakeup(self, future)	modelled	async
 Lib/asyncio/tasks.py	398	404	create_task	create_task(coro, **kwargs)	modelled	asynciofut-t-create-task	
 Lib/asyncio/tasks.py	414	441	wait	wait(fs, *, timeout=None, return_when=ALL_COMPLETED)	modelled	asynciofut-t-wait	
 Lib/asyncio/tasks.py	444	446	_release_waiter	_release_waiter(waiter, *args)	modelled	asynciofut-t-release-waiter	
-Lib/asyncio/tasks.py	449	495	wait_for	wait_for(fut, timeout)	todo		
+Lib/asyncio/tasks.py	449	495	wait_for	wait_for(fut, timeout)	modelled	asynciofut-t-wait-for	
 Lib/asyncio/tasks.py	497	542	_wait	_wait(fs, timeout, return_when, loop)	modelled	asynciofut-t-wait-inner	
 Lib/asyncio/tasks.py	545	564	_cancel_and_wait	_cancel_and_wait(fut)	modelled	asynciofut-t-cancel-and-wait	
 Lib/asyncio/tasks.py	574	589	_AsCompletedIterator.__init__	__init__(self, aws, timeout)	todo		changed-in-3.15:
