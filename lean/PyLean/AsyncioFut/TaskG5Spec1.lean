@@ -550,4 +550,98 @@ theorem shOuterC_proven : ShOuterC := by
   · rw [shOuterG5_proven]
     simp [hi, g4_done, hs, bindR, opsG5_meth, opsG5_truth, truthG4_bool]
 
+/-- `__schedule_callbacks` of a future that is not a `Task` (any class of the difftest's futures,
+`_GatheringFuture` included) with no callbacks, through `opsG5`. -/
+theorem g5_sched_empty' (k : Nat) (w : CW) (i r : Nat) (ht : (w.tk i).isTask = false)
+    (hc : (w.af i).cbs = some r) (hr : w.cbl r = []) :
+    methG3 (opsG5 k) (.afut i) .scheduleCallbacks [] w = (w, .ok .none) := by
+  have h1 : methG3 (opsG5 k) (.afut i) .scheduleCallbacks [] w =
+      methT (opsG5 k) (.afut i) .scheduleCallbacks [] w := rfl
+  rw [h1]
+  simp [methT, ht, meth0, afSchedule, hc, hr, H.M.pure_run, H.M.bind_run, getW_run, getAF_run, getCbl]
+
+theorem g5_gf_setResult_pending (k : Nat) (w : CW) (i r : Nat) (v : V)
+    (ht : (w.tk i).isTask = false) (hs : (w.af i).st = .pending) (hc : (w.af i).cbs = some r)
+    (hr : w.cbl r = []) :
+    methG3 (opsG5 (k + 1)) (.afut i) .setResult [v] w =
+      (w.setAF i { w.af i with result := v, st := .finished }, .ok .none) := by
+  have h1 : methG3 (opsG5 (k + 1)) (.afut i) .setResult [v] w =
+      methT (opsG5 (k + 1)) (.afut i) .setResult [v] w := rfl
+  rw [h1]
+  simp only [methT, H.M.bind_run, getW_run, ht, Bool.false_eq_true, ↓reduceIte]
+  simp only [meth0, afSetResult, H.M.bind_run, modAF_run, getAF_run, setAF_af_same, hs, ne_eq,
+    not_true_eq_false, ↓reduceIte, setAF_setAF, opsG5_meth]
+  rw [g5_sched_empty' k _ i r (by simpa [CW.setAF] using ht) (by simpa [CW.setAF] using hc)
+    (by simpa [CW.setAF] using hr)]
+  rfl
+
+@[simp] theorem g5_setAF_gcl (w : CW) (i : Nat) (y : AF) : (w.setAF i y).gcl = w.gcl := rfl
+@[simp] theorem g5_setAF_lists (w : CW) (i : Nat) (y : AF) : (w.setAF i y).lists = w.lists := rfl
+@[simp] theorem g5_setAF_cbl (w : CW) (i : Nat) (y : AF) : (w.setAF i y).cbl = w.cbl := rfl
+@[simp] theorem g5_setAF_gf (w : CW) (i : Nat) (y : AF) : (w.setAF i y).gf = w.gf := rfl
+@[simp] theorem g5_setAF_tk (w : CW) (i : Nat) (y : AF) : (w.setAF i y).tk = w.tk := rfl
+
+theorem discPy_none (P : Ops) (x : V) (w : CW) :
+    discBody (discardFromAwaitedBy P) .none x () w = (w, .ok ()) := by
+  simp [discBody, discardFromAwaitedBy, isPyFut, H.M.bind_run, H.M.pure_run]
+
+/-- **`_done_callback` on the difftest's classes**, for every world and closure `n` with
+`cur_task` `None`:
+
+1. (counting) `return_exceptions` true, the cell `outer` a pending future, `nfinished + 1 ≠ nfuts`:
+   only the cell `nfinished` changes, whatever `fut` is and whatever the module helpers are;
+2. (`outer` already done) `fut` a cancelled plain future: only the cell `nfinished` changes
+   (`fut.exception()` is not called, which would raise);
+3. (first exception) `return_exceptions` false, `children` a list of at most `listFuel` elements (the
+   model's loop bound), `fut` a plain future holding exception `x` (not a `StopIteration`), `outer` a
+   pending plain future with no callbacks, the pure-Python helpers: `nfinished` incremented, `fut`'s
+   `_log_traceback` cleared, `outer` finished with exception `x` (whatever `nfinished` and `nfuts`
+   are: the outer does not wait for the other children);
+   -/
+def GdCbC : Prop :=
+  (∀ (m : Nat) (E : Env5) (w : CW) (n o : Nat) (k t : Int) (ch fut : V),
+    w.gcl n = { nfinished := k, nfuts := t, outer := .afut o, children := ch, rexc := .bool true, cur := .none } →
+    k + 1 ≠ t → (w.af o).st = .pending →
+    gdCb (opsG5 (m + 2)) E n fut w = ({ w with gcl := upd w.gcl n { w.gcl n with nfinished := k + 1 } }, .ok .none)) ∧
+  (∀ (m : Nat) (E : Env5) (w : CW) (n o j : Nat), (w.gcl n).outer = .afut o → (w.gcl n).cur = .none →
+    (w.af o).st ≠ .pending → (w.af j).st = .cancelled → (w.gf j).isGF = false →
+    gdCb (opsG5 (m + 2)) E n (.afut j) w =
+      ({ w with gcl := upd w.gcl n { w.gcl n with nfinished := (w.gcl n).nfinished + 1 } }, .ok .none)) ∧
+  (∀ (m : Nat) (w : CW) (n o j c r x : Nat) (k t : Int),
+    w.gcl n = { nfinished := k, nfuts := t, outer := .afut o, children := .lst c, rexc := .bool false, cur := .none } →
+    (w.lists c).length ≤ listFuel → j ≠ o →
+    (w.af o).st = .pending → (w.gf o).isGF = false → (w.tk o).isTask = false → (w.af o).cbs = some r → w.cbl r = [] →
+    (w.af j).st = .finished → (w.af j).exc = .exc x → (w.ex x).cls ≠ .stopIteration → (w.gf j).isGF = false →
+    gdCb (opsG5 (m + 2)) (envPy5 (opsG5 (m + 2))) n (.afut j) w =
+      ((({ w with gcl := upd w.gcl n { w.gcl n with nfinished := k + 1 } } : CW).setAF j
+          { w.af j with logTb := false }).setAF o
+        { w.af o with exc := .exc x, excTb := (w.ex x).tb, st := .finished, logTb := true }, .ok .none))
+
+theorem gdCbC_proven : GdCbC := by
+  refine ⟨fun m E w n o k t ch fut hw hk hs => ?_, fun m E w n o j ho hc hs hj hg => ?_,
+    fun m w n o j c r x k t hw hl hjo hs hg ht hc hr hj he hx hgj => ?_⟩
+  · rw [gdCbG5_proven]
+    simp [hw, g4_done, hs, bindR, opsG5_meth, opsG5_truth, truthG4_bool, upd_same, hk]
+  · have hC : ∀ (P : Ops) (w' : CW), w'.gf j = w.gf j → w'.af j = w.af j →
+        methG3 P (.afut j) .cancelled [] w' = (w', .ok (.bool true)) := fun P w' h1 h2 => by
+      rw [g4_cancelled P w' j (h1 ▸ hg), h2, hj]; simp
+    rw [gdCbG5_proven]
+    simp [ho, hc, g4_done, hs, hC, bindR, opsG5_meth, opsG5_truth, truthG4_bool, upd_same]
+  · have hoj : o ≠ j := Ne.symm hjo
+    have hC : ∀ (P : Ops) (w' : CW), w'.gf j = w.gf j → w'.af j = w.af j →
+        methG3 P (.afut j) .cancelled [] w' = (w', .ok (.bool false)) := fun P w' h1 h2 => by
+      rw [g4_cancelled P w' j (h1 ▸ hgj), h2, hj]; simp
+    have hE : ∀ (P : Ops) (w' : CW), w'.gf j = w.gf j → w'.af j = w.af j →
+        methG3 P (.afut j) .exception [] w' = (w'.setAF j { w.af j with logTb := false }, .ok (.exc x)) :=
+      fun P w' h1 h2 => by rw [g4_exception_fin P w' j (h1 ▸ hgj) (h2 ▸ hj), h2, he]
+    rw [gdCbG5_proven]
+    simp [hw, g4_done, hs, hC, hE, bindR, opsG5_meth, opsG5_truth, truthG4_bool, upd_same, failR,
+      discardAwaitedBy, forEach, envPy5, envPy]
+    rw [listLoop_noop c _ (discPy_none _) listFuel 0 _ (by simpa using hl)]
+    simp only [bindR, g5_setAF_gcl, upd_same]
+    rw [g5_setException_pending m _ o r x (by simpa using hg) (by simpa using ht)
+      (by simp [CW.setAF, upd, hoj, hs]) (by simp [CW.setAF, upd, hoj, hc]) (by simpa using hr)
+      (by simpa using hx)]
+    simp [CW.setAF, upd, hoj]
+
 end PyLean.AsyncioFut.H
