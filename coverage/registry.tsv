@@ -356,6 +356,13 @@ asynciolocks-boundedsemaphore-bound	refuted	Lib/asyncio/locks.py	BoundedSemaphor
 asynciolocks-semaphore-conserve	proven	Lib/asyncio/locks.py	Semaphore.acquire,Semaphore.release,Semaphore._wake_up_next,Semaphore.locked
 asynciolocks-queue-count	proven	Lib/asyncio/queues.py	Queue.put,Queue.put_nowait,Queue.get,Queue.get_nowait,Queue.task_done,Queue.join,Queue.shutdown,Queue.full,Queue._get
 asynciolocks-queue-full-shutdown	proven	Lib/asyncio/queues.py	Queue.full,Queue.shutdown
+asynciolocks-queue-init	proven	Lib/asyncio/queues.py	Queue.__init__,Queue._init,PriorityQueue._init,LifoQueue._init
+asynciolocks-queue-format	proven	Lib/asyncio/queues.py	Queue._format,Queue.__repr__,Queue.__str__
+asynciolocks-queue-size	proven	Lib/asyncio/queues.py	Queue.qsize,Queue.empty
+asynciolocks-queue-wakeup-next	proven	Lib/asyncio/queues.py	Queue._wakeup_next
+asynciolocks-queue-shutdown	proven	Lib/asyncio/queues.py	Queue.shutdown
+asynciolocks-queue-fifo-lifo	proven	Lib/asyncio/queues.py	Queue._put,Queue._get,LifoQueue._put,LifoQueue._get
+asynciolocks-priorityqueue-heap	proven	Lib/asyncio/queues.py	PriorityQueue._put,PriorityQueue._get
 asynciolocks-event-no-lost-wakeup	proven	Lib/asyncio/locks.py	Event.set,Event.clear,Event.wait
 asynciolocks-lock-init	proven	Lib/asyncio/locks.py	Lock.__init__
 asynciolocks-lock-repr	proven	Lib/asyncio/locks.py	Lock.__repr__

@@ -1,5 +1,6 @@
 import PyLean.DiffCore
 import PyLean.AsyncioLocks.Mixin
+import PyLean.AsyncioLocks.QueueItems
 
 /-!
 Differential-testing handler for `"mod": "asynciolocks"`. A case lists the primitives (`locks`
@@ -251,11 +252,163 @@ def mixinCase (j : Json) : Except String Json := do
     return enc [] log (some r)
   | m => throw s!"unknown method {m}"
 
+/-! ### The queue object on its own (`"fn": "qobj"`)
+
+A queue of one of the three classes (or a subclass, for its `__name__`) whose attributes are set
+by hand: `maxsize` (an int `base * 10**pow`, a short str, `None`, or an object whose `repr`
+raises `LookupError('m')`), the items (ints, or objects `R<n>` whose `repr` is `R<n>`, or `B<n>`
+whose `repr` raises `KeyError('r<n>')`; both compare by `n`), the lengths of `_getters` and
+`_putters`, `_unfinished_tasks`, `_is_shutdown`, and whether `_queue` was deleted. Then a list
+of calls, each logged: `_put(item)`, `_get()`, `str()`, `repr()` (the address replaced by
+`0xadd`), `_format()`, `qsize()`, `empty()`. The items' `__lt__` counts its calls; the call
+numbered `raiseAt` raises `TypeError('cmp')` and the one numbered `appendAt` first appends
+`R999` to `_queue`. -/
+
+inductive DV where
+  | int (i : Int)
+  | r (n : Int)
+  | b (n : Int)
+  deriving Inhabited
+
+def DV.key : DV → Int
+  | .int i | .r i | .b i => i
+
+def DV.repr : DV → Except Exc (List Char)
+  | .int i => fmtIntP i
+  | .r n => .ok ("R" ++ toString n).toList
+  | .b n => .error (.raised "KeyError" s!"'r{n}'")
+
+def DV.toJ : DV → Json
+  | .int i => Json.arr #["int", toJson i]
+  | .r n => Json.arr #["r", toJson n]
+  | .b n => Json.arr #["b", toJson n]
+
+def DV.ofJ (j : Json) : Except String DV := do
+  let a ← j.getArr?
+  let n ← (a.getD 1 .null).getInt?
+  match ← (a.getD 0 .null).getStr? with
+  | "int" => return .int n
+  | "r" => return .r n
+  | "b" => return .b n
+  | s => throw s!"unknown item {s}"
+
+inductive MV where
+  | int (i : Int)
+  | str (s : String)
+  | none
+  | boom
+
+def MV.repr : MV → Except Exc (List Char)
+  | .int i => fmtIntP i
+  | .str s => .ok ("'" ++ s ++ "'").toList
+  | .none => .ok "None".toList
+  | .boom => .error (.raised "LookupError" "m")
+
+def bigOfJ (j : Json) : Except String Int := do
+  let a ← j.getArr?
+  return (← (a.getD 0 .null).getInt?) * 10 ^ (← (a.getD 1 .null).getNat?)
+
+def MV.ofJ (j : Json) : Except String MV := do
+  let a ← j.getArr?
+  match ← (a.getD 0 .null).getStr? with
+  | "int" => return .int (← bigOfJ (a.getD 1 .null))
+  | "str" => return .str (← (a.getD 1 .null).getStr?)
+  | "none" => return .none
+  | "boom" => return .boom
+  | s => throw s!"unknown maxsize {s}"
+
+/-- The scripted `__lt__`: one call counter in the world's state. -/
+def scriptLt (raiseAt appendAt : Option Nat) : PyLean.Accel.Heapq.Cmp Nat DV := fun a b =>
+  ⟨fun w =>
+    let c := w.st + 1
+    if raiseAt = some c then (.error (.named "TypeError" "cmp"), { w with st := c })
+    else
+      let heap := if appendAt = some c then w.heap ++ [DV.r 999] else w.heap
+      (.ok (decide (a.key < b.key)), { st := c, heap })⟩
+
+def encPyE (e : PyExc) : Json := Json.mkObj [("exc", toJson e.className), ("msg", toJson e.message)]
+/-- The model renders these messages in full (the `~` marks only that they embed an object), so the
+difftest compares the text after it. -/
+def encExc (e : Exc) : Json :=
+  Json.mkObj [("exc", toJson e.className), ("msg", toJson (if e.message.startsWith "~" then String.ofList (e.message.toList.drop 1) else e.message))]
+def encStr (r : Except Exc (List Char)) : Json :=
+  match r with
+  | .ok s => Json.mkObj [("ok", toJson (String.ofList s))]
+  | .error e => encExc e
+
+def encCErr : PyLean.Accel.Heapq.CErr → Json
+  | .py e => encPyE e
+  | .crash w => Json.mkObj [("exc", "crash"), ("msg", toJson w)]
+
+structure QS where
+  items : List DV
+  cnt : Nat
+
+def qobjOp (k : QKind) (o0 : QObj MV DV) (tp : List Char) (lt : PyLean.Accel.Heapq.Cmp Nat DV)
+    (s : QS) (op : Json) : Except String (QS × Json) := do
+  let a ← op.getArr?
+  let o : QObj MV DV := { o0 with queue := o0.queue.map fun (c, _) => (c, s.items) }
+  match ← (a.getD 0 .null).getStr? with
+  | "put" =>
+    let x ← DV.ofJ (a.getD 1 .null)
+    match k with
+    | .fifo => return ({ s with items := fifoPut s.items x }, Json.mkObj [("ok", Json.null)])
+    | .lifo => return ({ s with items := lifoPut s.items x }, Json.mkObj [("ok", Json.null)])
+    | .prio =>
+      match (prioPut lt x).run ⟨s.cnt, s.items⟩ with
+      | (.ok (), w) => return (⟨w.heap, w.st⟩, Json.mkObj [("ok", Json.null)])
+      | (.error e, w) => return (⟨w.heap, w.st⟩, encCErr e)
+  | "get" =>
+    match k with
+    | .fifo => match fifoGet s.items with
+      | .ok (x, r) => return ({ s with items := r }, Json.mkObj [("ok", x.toJ)])
+      | .error e => return (s, encExc e)
+    | .lifo => match lifoGet s.items with
+      | .ok (x, r) => return ({ s with items := r }, Json.mkObj [("ok", x.toJ)])
+      | .error e => return (s, encExc e)
+    | .prio =>
+      match (prioGet lt).run ⟨s.cnt, s.items⟩ with
+      | (.ok x, w) => return (⟨w.heap, w.st⟩, Json.mkObj [("ok", x.toJ)])
+      | (.error e, w) => return (⟨w.heap, w.st⟩, encCErr e)
+  | "str" => return (s, encStr (qStr MV.repr DV.repr tp o))
+  | "repr" => return (s, encStr (qRepr MV.repr DV.repr tp 0xadd o))
+  | "format" => return (s, encStr (qFormat MV.repr DV.repr o))
+  | "qsize" => return (s, match qQsize tp o with
+      | .ok n => Json.mkObj [("ok", toJson n)]
+      | .error e => encExc e)
+  | "empty" => return (s, match qEmpty tp o with
+      | .ok b => Json.mkObj [("ok", toJson b)]
+      | .error e => encExc e)
+  | x => throw s!"unknown op {x}"
+
+def qobjCase (j : Json) : Except String Json := do
+  let k ← getKind (← getStr j "kind")
+  let tp := (← getStr j "name").toList
+  let m ← MV.ofJ (← field j "maxsize")
+  let items ← (← (← field j "items").getArr?).toList.mapM DV.ofJ
+  let raiseAt ← (do let x ← getOptInt j "raiseAt"; pure (x.map Int.toNat))
+  let appendAt ← (do let x ← getOptInt j "appendAt"; pure (x.map Int.toNat))
+  let o0 : QObj MV DV := queueInit k m
+  let o0 : QObj MV DV := { o0 with
+    getters := List.replicate (← getNat j "getters") 0,
+    putters := List.replicate (← getNat j "putters") 0,
+    unfinished := ← bigOfJ (← field j "unfinished"),
+    isShutdown := ← getBool j "shutdown",
+    queue := if ← getBool j "noqueue" then none else o0.queue }
+  let lt := scriptLt raiseAt appendAt
+  let ops := (← (← field j "ops").getArr?).toList
+  let (s, log) ← ops.foldlM (fun (st : QS × List Json) op => do
+    let (s, r) ← qobjOp k o0 tp lt st.1 op
+    pure (s, st.2 ++ [r])) (⟨items, 0⟩, [])
+  return Json.mkObj [("ok", Json.mkObj [("log", Json.arr log.toArray),
+    ("items", Json.arr (if o0.queue.isNone then #[] else (s.items.map DV.toJ).toArray))])]
+
 def handler : Handler := fun fn j =>
   match fn with
   | "run" => some (runCase j)
   | "barrier" => some (barrierCase j)
   | "mixin" => some (mixinCase j)
+  | "qobj" => some (qobjCase j)
   | _ => none
 
 end PyLean.AsyncioLocks

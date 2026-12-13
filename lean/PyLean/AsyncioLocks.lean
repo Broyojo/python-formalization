@@ -14,6 +14,7 @@ import PyLean.AsyncioLocks.Barrier
 import PyLean.AsyncioLocks.BarrierIndex
 import PyLean.AsyncioLocks.Mixin
 import PyLean.AsyncioLocks.BarState
+import PyLean.AsyncioLocks.QueueItems
 
 /-!
 asyncio's synchronization primitives (`Lib/asyncio/locks.py`) and queues
@@ -22,7 +23,9 @@ asyncio's synchronization primitives (`Lib/asyncio/locks.py`) and queues
 Scope (`AsyncioLocks/Model.lean`): one loop, no threads, no I/O, no timeouts; tasks run
 programs of primitive operations, `asyncio.sleep(0)` and `Task.cancel()` (no cancel message,
 no `uncancel`); futures carry only `True`/`None`/int results; queue items are ints (so
-`PriorityQueue` comparisons cannot raise). Properties quantify over every schedule (`Reach`
+`PriorityQueue` comparisons cannot raise) in the event-loop world, while the queue object's own
+methods (`QueueObj.lean`, `QueueItems.lean`) are modelled for any `maxsize` and item type, with
+`repr` and `__lt__` as Python code that may raise (and, for `heapq`, re-enter). Properties quantify over every schedule (`Reach`
 runs any ready handle), which includes CPython's FIFO order; the difftest checks the FIFO loop
 against CPython.
 -/
@@ -65,6 +68,48 @@ def entries : List Entry := [
     source := "Queue.full docstring (queues.py:114-123); Queue.shutdown docstring (queues.py:252-262); queues.py:264-280"
     status := .proven, prop := ``QueueFullShutdown, thm := some ``queueFullShutdown_proven
     notes := "Wrong-function test: full = always True fails the maxsize <= 0 clause, always False the bounded clause; a no-op shutdown() fails the _is_shutdown and release clauses; one that drains the items fails the kept-items clause; one that cancels other futures fails the last clause. Checked on 3.15.2: full() of Queue(0)/Queue(-1) stays False after 3 puts, Queue(2) becomes True at 2 items; after shutdown() a blocked put and get raise QueueShutDown, items and _unfinished_tasks are kept. Hypothesis on futures: index in range (made by create_future)." },
+  { id := "asynciolocks-queue-init", pyFile := "Lib/asyncio/queues.py"
+    pyFns := ["Queue.__init__", "Queue._init", "PriorityQueue._init", "LifoQueue._init"]
+    statement := "For every maxsize of any type and each of Queue, LifoQueue, PriorityQueue, __init__ stores maxsize itself (unchecked), empty _getters/_putters deques, _unfinished_tasks 0, a set _finished Event with no waiter, an empty _queue that is a deque for Queue and a list for the other two (each class's _init), and _is_shutdown False; qsize() is 0, empty() True, _format() 'maxsize=' + repr(maxsize) (its exception propagating). In the event-loop world (int maxsize) the new queue is appended and nothing else changes; full() is False, get_nowait() raises QueueEmpty, task_done() raises ValueError('task_done() called too many times'), join() returns at once, put_nowait(x) stores [x], counts one task and clears _finished."
+    source := "Queue class docstring (queues.py:34-43); queues.py:45-61, :289-290, :302-303"
+    status := .proven, prop := ``QueueInitSpec, thm := some ``queueInit_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated queues.py copies loaded as asyncio.queues in a subprocess, checks = concrete instances of the statement): _unfinished_tasks = 1; no _finished.set(); _is_shutdown = True; Queue._init storing a list; PriorityQueue._init and LifoQueue._init storing a deque; _maxsize = maxsize or 0. initWorld (the difftest's start) builds its queues with queueInit (initWorld_queues). The difftest's qobj cases start from queueInit for each class and maxsize type." },
+  { id := "asynciolocks-queue-format", pyFile := "Lib/asyncio/queues.py"
+    pyFns := ["Queue._format", "Queue.__repr__", "Queue.__str__"]
+    statement := "For every maxsize and item type, every repr of them (Python code that may raise) and every object state: _format evaluates repr(maxsize) first, then (when _queue is present and non-empty) the items' reprs left to right, then (when _unfinished_tasks is non-zero, negative included) its decimal text, the first exception propagating and a count of more than 4300 digits raising ValueError; otherwise the text is 'maxsize=' + repr + ' _queue=[r1, r2, ...]' when there are items + ' _getters[n]'/' _putters[n]' with the deque lengths when non-empty + ' tasks=n' when non-zero + ' shutdown' when shut down. __repr__ is '<' + type name + ' at 0x' + lowercase hex id + ' ' + that text + '>', __str__ '<' + type name + ' ' + that text + '>', both propagating _format's exception."
+    source := "queues.py:79-99; list_repr (Objects/listobject.c:601-668); the int/str digit limit (Objects/longobject.c:33, :2207-2216)"
+    status := .proven, prop := ``QueueFormatSpec, thm := some ``queueFormat_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated queues.py copies): `if self._unfinished_tasks > 0` (negative counts); `_queue={self._queue!r}` (deque repr); no ' shutdown'; __repr__ without ' at id'; `{id(self):x}` without 0x; __str__ with ' at'; `maxsize={self._maxsize}` (str instead of repr). Checked on 3.15.2: '<Queue maxsize=-1 _getters[2] _putters[1] tasks=-2 shutdown>', a raising maxsize repr wins over a raising item repr, the first raising item wins, 10**4300 unfinished raises ValueError, a deleted _queue prints as empty. The difftest's qobj cases compare str(), repr() (id replaced) and _format() for int/str/None/raising maxsize, int/repr-raising items, big counts and both digit-limit boundaries." },
+  { id := "asynciolocks-queue-size", pyFile := "Lib/asyncio/queues.py"
+    pyFns := ["Queue.qsize", "Queue.empty"]
+    statement := "For every object: qsize() is len(self._queue), the number of items of the deque or list, and empty() is True exactly when it has no item; with _queue absent both raise AttributeError. In the event-loop world the qsize()/empty() operations of a task return these methods' results on the queue's object and change nothing."
+    source := "Queue.qsize and Queue.empty docstrings (queues.py:102, :111); queues.py:101-112"
+    status := .proven, prop := ``QueueSizeSpec, thm := some ``queueSize_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated queues.py copies): qsize returning _maxsize; qsize counting _getters too; empty testing _getters; empty returning bool(self._queue). Queue.maxsize is `return self._maxsize` (excluded as trivial)." },
+  { id := "asynciolocks-queue-wakeup-next", pyFile := "Lib/asyncio/queues.py"
+    pyFns := ["Queue._wakeup_next"]
+    statement := "In every world, for _getters and for _putters of every queue: when every future in the deque is done the deque is emptied and nothing else changes; otherwise, with the deque D + [f] + R, every future of D done and f pending, D and f are popped, f gets the result None (its callbacks scheduled in order), the deque becomes R (later futures untouched, even pending ones) and nothing else changes; it never raises."
+    source := "the comment at queues.py:72 ('Wake up the next waiter (if any) that isn't cancelled'); queues.py:71-77"
+    status := .proven, prop := ``QueueWakeupNext, thm := some ``queueWakeupNext_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated queues.py copies, run on a deque [done, pending, pending, done] of stand-in futures): no break (wakes every pending waiter); no done() check (set_result on a done future raises InvalidStateError); peeking waiters[0] and popping only done ones (the woken future stays in the deque). The two cases cover every deque." },
+  { id := "asynciolocks-queue-shutdown", pyFile := "Lib/asyncio/queues.py"
+    pyFns := ["Queue.shutdown"]
+    statement := "In every world, for every queue and both values of immediate: _is_shutdown becomes True; with immediate=True _queue is emptied and _unfinished_tasks u becomes max(u - n, 0) for u > 0 (n items drained) and stays u for u <= 0, then when it is 0 _finished is set and, if it was clear, its pending waiters get True in order; with immediate=False _queue, the count and _finished are kept; then every pending future of the former _getters, then of the former _putters, gets None in deque order and both deques become empty; nothing else changes and the call returns None."
+    source := "Queue.shutdown docstring (queues.py:253-262); queues.py:264-280"
+    status := .proven, prop := ``QueueShutdownSpec, thm := some ``queueShutdown_proven
+    notes := "Exact for every world, not only reachable ones (asynciolocks-queue-full-shutdown pins immediate=False in reachable worlds). Wrong functions rejected on 3.15.2 (mutated queues.py copies, stand-in futures): unguarded `_unfinished_tasks -= 1` (u < n); no drain; `_finished.set()` outside `if immediate` (checked on a clear _finished with count 0); break after the first released getter; putters not released. Scope: queue items are ints in the event-loop world, so the drain's _get() cannot raise; a PriorityQueue _get whose comparison raises is pinned in asynciolocks-priorityqueue-heap." },
+  { id := "asynciolocks-queue-fifo-lifo", pyFile := "Lib/asyncio/queues.py"
+    pyFns := ["Queue._put", "Queue._get", "LifoQueue._put", "LifoQueue._get"]
+    statement := "For every item type: Queue._put and LifoQueue._put append the item; Queue._get pops the leftmost item, IndexError('pop from an empty deque') when empty; LifoQueue._get pops the rightmost item, IndexError('pop from empty list') when empty. The event-loop world's _put/_get are these. On an open queue that is not full, put_nowait(i) appends i; then get_nowait() returns i and restores the items for a LifoQueue, and returns y leaving ys + [i] for a Queue holding y, *ys."
+    source := "LifoQueue docstring (queues.py:300: 'retrieves most recently added entries first'); Queue class docstring; queues.py:63-67, :305-309"
+    status := .proven, prop := ``QueueFifoLifoSpec, thm := some ``queueFifoLifo_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated queues.py copies): Queue._put with appendleft; Queue._get with pop(); LifoQueue._get with pop(0); LifoQueue._put with insert(0, item). The difftest's qobj cases run _put/_get directly on all three classes, including empty deques and lists." },
+  { id := "asynciolocks-priorityqueue-heap", pyFile := "Lib/asyncio/queues.py"
+    pyFns := ["PriorityQueue._put", "PriorityQueue._get"]
+    statement := "For every item type and every comparison (Python code that may raise, keep state, read or change the heap list), with heappush/heappop the C functions of _heapq: under an honest strict weak order on a heap, _put keeps a heap of the old items plus the item and _get returns an item no other is less than and keeps a heap of the rest (lowest first); _get on an empty list raises IndexError('index out of range'), _put on it stores [item] without comparing; _put's first comparison is item < old[(n-1)//2] on the list with item appended, whose exception propagates with item left in the list, a length change raising RuntimeError('list changed size during iteration'), a false result ending the call; on x0, x1, x2, ..., last, _get's first comparison is x1 < x2 on [last, x1, x2, ...], whose exception propagates with x0 gone; every outcome is a success with one more (one fewer) item, an exception the comparison raised, the size-change RuntimeError for a length-changing comparison, or IndexError on an empty list, never a crash."
+    source := "PriorityQueue docstring (queues.py:284-287: 'retrieves entries in priority order (lowest first)'); queues.py:292-296; Lib/heapq.py:595-599 (the C functions); Modules/_heapqmodule.c:25-200"
+    status := .proven, prop := ``PrioQueueSpec, thm := some ``prioQueue_proven
+    notes := "heappush/heappop are PyLean.Accel.Heapq.cHeappush/cHeappop (the reviewed re-entrant model of _heapqmodule.c); the lowest-first clauses reuse HeapOpsKeepInvariant through HeapTwinsAgree, the no-crash clauses CHeapRobust. Wrong functions rejected on 3.15.2 (mutated queues.py copies): _put as plain append (no heap); bisect.insort; the pure-Python heappush; _get as pop(0); min()+remove(); the pure-Python heappop (empty message 'pop from empty list'). Checked on 3.15.2: a raising first comparison leaves [C1, C2] after put_nowait and drops the root in get_nowait ([C3, C1, C2]). Not filed: the inconsistent queue after a raising comparison is the heapq behaviour maintainers declined to change (gh-100968, which names PriorityQueue)." },
   { id := "asynciolocks-event-no-lost-wakeup", pyFile := "Lib/asyncio/locks.py"
     pyFns := ["Event.set", "Event.clear", "Event.wait"]
     statement := "Under every schedule with cancellation, while an event is set every future in its _waiters is done; set() leaves the flag true with every waiter done; wait() on a set event returns True without suspending, on a clear one appends one fresh pending future; clear() leaves the flag false and _waiters unchanged."
