@@ -537,4 +537,167 @@ theorem valueHoldersExact_proven : @ValueHoldersExact σ O := by
   · simp only [autoRepr, bind_apply, get_apply, hl, fmtOneS, h1]
     cases pctR E x s <;> rfl
 
+/-! ### `enum.property` -/
+
+/-- The `AttributeError('%r has no attribute %r' % (ownerclass, self.name))` outcome, from state `s`. -/
+def propMissOut (E : Env σ O) (view : σ → PropObj O) (owner : O) (s : σ) : EStateM.Result PyExc σ O :=
+  match (view s).name with
+  | none => .error (propNoAttr "name") s
+  | some n =>
+    match pctR E owner s with
+    | .ok a s1 => .error (.named "AttributeError" (String.ofList (a ++ " has no attribute ".toList ++ strRepr n))) s1
+    | .error e s1 => .error e s1
+
+/-- `enum.property.__get__(instance, ownerclass)`, every outcome, for every property state, owner, instance and
+callback behaviour. Through the class (`instance is None`): the stored member, or the `AttributeError`
+`'<repr(ownerclass)> has no attribute <repr(name)>'` (with the `AttributeError` for a missing `name` first, and the
+owner's `repr` exception instead). Through an instance: `fget(instance)` when set; else for `_attr_type == 'attr'`
+`getattr(_cls_type, name)`; for `'desc'` `getattr(instance._value_, name)`, `name` read after `instance._value_` ran;
+otherwise `ownerclass._member_map_[name]`, where a `KeyError` (or subclass) from either step becomes that
+`AttributeError` (read from the state the failure left) and any other exception goes out. Hypothesis (a type invariant
+of Python's exceptions): `AttributeError` is not a subclass of `KeyError`. -/
+def PropGetExact : Prop :=
+  ∀ (E : Env σ O) (view : σ → PropObj O) (owner : O) (s : σ),
+    ((view s).member.isSome → ∀ m, (view s).member = some m → propGet E view none owner s = .ok m s) ∧
+    ((view s).member = none → propGet E view none owner s = propMissOut E view owner s) ∧
+    (∀ i f, (view s).fget = some f → propGet E view (some i) owner s = E.call f [i] s) ∧
+    (∀ i, (view s).fget = none → (view s).attrType = some "attr".toList →
+      propGet E view (some i) owner s = match (view s).name with
+        | none => .error (propNoAttr "name") s
+        | some n => E.getattr (view s).clsType n s) ∧
+    (∀ i, (view s).fget = none → (view s).attrType = some "desc".toList →
+      propGet E view (some i) owner s = match E.getattr i "_value_".toList s with
+        | .error e s1 => .error e s1
+        | .ok v s1 => match (view s1).name with
+          | none => .error (propNoAttr "name") s1
+          | some n => E.getattr v n s1) ∧
+    (∀ i, (view s).fget = none → (view s).attrType ≠ some "attr".toList → (view s).attrType ≠ some "desc".toList →
+      E.catches (propNoAttr "name") "KeyError" = false →
+      propGet E view (some i) owner s = match E.getattr owner "_member_map_".toList s with
+        | .error e s1 => if E.catches e "KeyError" then propMissOut E view owner s1 else .error e s1
+        | .ok mm s1 => match (view s1).name with
+          | none => .error (propNoAttr "name") s1
+          | some n => match E.getitem mm (E.ofStr n) s1 with
+            | .ok r s2 => .ok r s2
+            | .error e s2 => if E.catches e "KeyError" then propMissOut E view owner s2 else .error e s2)
+
+theorem tryCatch_apply {α : Type} (x : PyS σ α) (h : PyExc → PyS σ α) (s : σ) :
+    (tryCatch x h : PyS σ α) s = match x s with
+      | .ok a s' => .ok a s'
+      | .error e s' => h e s' := by
+  show EStateM.tryCatch x h s = _
+  unfold EStateM.tryCatch
+  cases x s <;> rfl
+
+theorem propMissing_apply (E : Env σ O) (view : σ → PropObj O) (owner : O) (s : σ) :
+    (do throw (← propMissing E view owner) : PyS σ O) s = propMissOut E view owner s := by
+  simp only [propMissing, bind_apply, get_apply, propMissOut, PropObj.getName]
+  cases (view s).name with
+  | none => rfl
+  | some n =>
+    simp only [liftPy, bind_apply, pure_apply]
+    cases pctR E owner s <;> rfl
+
+theorem propGetExact_proven : @PropGetExact σ O := by
+  intro E view owner s
+  refine ⟨fun _ m hm => ?_, fun hm => ?_, fun i f hf => ?_, fun i hf ha => ?_, fun i hf ha => ?_,
+    fun i hf ha hd hk => ?_⟩
+  · simp only [propGet, bind_apply, get_apply, hm]; rfl
+  · simp only [propGet, bind_apply, get_apply, hm]; first | exact propMissing_apply E view owner s | exact (bind_apply _ _ _).symm.trans (propMissing_apply E view owner s)
+  · simp only [propGet, bind_apply, get_apply, hf]
+  · simp only [propGet, bind_apply, get_apply, hf, ha, ↓reduceIte, PropObj.getName]
+    cases (view s).name <;> rfl
+  · have hda : (some "desc".toList == some "attr".toList) = false := by decide
+    simp only [propGet, bind_apply, get_apply, hf, ha, hda, ↓reduceIte, Bool.false_eq_true, beq_self_eq_true]
+    cases E.getattr i "_value_".toList s with
+    | error e s1 => rfl
+    | ok v s1 =>
+      simp only [PropObj.getName]
+      cases (view s1).name <;> rfl
+  · have h1 : ((view s).attrType == some "attr".toList) = false := by simpa using ha
+    have h2 : ((view s).attrType == some "desc".toList) = false := by simpa using hd
+    simp only [propGet, bind_apply, get_apply, hf, h1, h2, Bool.false_eq_true, ↓reduceIte]
+    rw [tryCatch_apply]
+    simp only [bind_apply, get_apply]
+    cases h1 : E.getattr owner "_member_map_".toList s with
+    | error e s1 =>
+      cases c : E.catches e "KeyError"
+      · simp only [c, Bool.false_eq_true, ↓reduceIte]; rfl
+      · simp only [c, ↓reduceIte]; first | exact propMissing_apply E view owner s1 | exact (bind_apply _ _ _).symm.trans (propMissing_apply E view owner s1)
+    | ok mm s1 =>
+      cases hn : (view s1).name with
+      | none => simp only [PropObj.getName, hn, liftPy, bind_apply, throw_apply, hk, Bool.false_eq_true, ↓reduceIte]
+      | some n =>
+        simp only [PropObj.getName, hn, liftPy, bind_apply, pure_apply]
+        cases h2 : E.getitem mm (E.ofStr n) s1 with
+        | ok r s2 => rfl
+        | error e s2 =>
+          cases c : E.catches e "KeyError"
+          · simp only [c, Bool.false_eq_true, ↓reduceIte]; rfl
+          · simp only [c, ↓reduceIte]; first | exact propMissing_apply E view owner s2 | exact (bind_apply _ _ _).symm.trans (propMissing_apply E view owner s2)
+
+/-- `enum.property.__set__` and `__delete__`, every outcome: with `fset` (`fdel`) set, its call on `(instance, value)`
+(`(instance,)`) and its result, whatever it is; otherwise `self.clsname` then `self.name` are read (the
+`AttributeError` of a missing one), then `repr(clsname)` runs, and the result is
+`AttributeError('<enum ' + repr(clsname) + '> cannot set attribute ' + repr(name))` (`delete` for `__delete__`), or
+that `repr`'s exception. `__set_name__(ownerclass, name)` stores `name`, then reads `ownerclass.__name__` (its
+exception goes out with `name` already stored) and stores it as `clsname`, returning `None`. -/
+def PropSetExact : Prop :=
+  ∀ (E : Env σ O) (view : σ → PropObj O) (s : σ),
+    (∀ i v f, (view s).fset = some f → propSet E view i v s = E.call f [i, v] s) ∧
+    (∀ i f, (view s).fdel = some f → propDelete E view i s = E.call f [i] s) ∧
+    (∀ i v, (view s).fset = none → propSet E view i v s =
+      match (view s).clsname, (view s).name with
+      | none, _ => .error (propNoAttr "clsname") s
+      | some _, none => .error (propNoAttr "name") s
+      | some c, some n => match pctR E c s with
+        | .ok a s1 => .error (.named "AttributeError" (String.ofList ("<enum ".toList ++ a ++
+            "> cannot set attribute ".toList ++ strRepr n))) s1
+        | .error e s1 => .error e s1) ∧
+    (∀ i, (view s).fdel = none → propDelete E view i s =
+      match (view s).clsname, (view s).name with
+      | none, _ => .error (propNoAttr "clsname") s
+      | some _, none => .error (propNoAttr "name") s
+      | some c, some n => match pctR E c s with
+        | .ok a s1 => .error (.named "AttributeError" (String.ofList ("<enum ".toList ++ a ++
+            "> cannot delete attribute ".toList ++ strRepr n))) s1
+        | .error e s1 => .error e s1) ∧
+    (∀ (set : σ → PropObj O → σ) (owner : O) (name : List Char),
+      propSetName E view set owner name s =
+        let s1 := set s { view s with name := some name }
+        match E.getattr owner "__name__".toList s1 with
+        | .error e s2 => .error e s2
+        | .ok c s2 => .ok () (set s2 { view s2 with clsname := some c }))
+
+theorem propCannot_apply (E : Env σ O) (p : PropObj O) (what : String) (s : σ) :
+    (do throw (← propCannot E p what) : PyS σ O) s =
+      match p.clsname, p.name with
+      | none, _ => .error (propNoAttr "clsname") s
+      | some _, none => .error (propNoAttr "name") s
+      | some c, some n => match pctR E c s with
+        | .ok a s1 => .error (.named "AttributeError" (String.ofList ("<enum ".toList ++ a ++
+            s!"> cannot {what} attribute ".toList ++ strRepr n))) s1
+        | .error e s1 => .error e s1 := by
+  simp only [propCannot, bind_apply]
+  cases p.clsname with
+  | none => rfl
+  | some c =>
+    simp only [pure_apply, PropObj.getName]
+    cases p.name with
+    | none => rfl
+    | some n =>
+      simp only [liftPy, bind_apply, pure_apply]
+      cases pctR E c s <;> rfl
+
+theorem propSetExact_proven : @PropSetExact σ O := by
+  intro E view s
+  refine ⟨fun i v f hf => ?_, fun i f hf => ?_, fun i v hf => ?_, fun i hf => ?_,
+    fun set owner name => ?_⟩
+  · simp only [propSet, bind_apply, get_apply, hf]
+  · simp only [propDelete, bind_apply, get_apply, hf]
+  · simp only [propSet, bind_apply, get_apply, hf]; first | exact propCannot_apply E (view s) "set" s | exact (bind_apply _ _ _).symm.trans (propCannot_apply E (view s) "set" s)
+  · simp only [propDelete, bind_apply, get_apply, hf]; first | exact propCannot_apply E (view s) "delete" s | exact (bind_apply _ _ _).symm.trans (propCannot_apply E (view s) "delete" s)
+  · simp only [propSetName, bind_apply, modify_apply]
+    cases E.getattr owner "__name__".toList _ <;> rfl
+
 end PyLean.CoreLibs.EnumDC
