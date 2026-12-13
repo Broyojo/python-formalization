@@ -301,8 +301,8 @@ def efCoro (x : V) (w : CW) : V × Bool × CW :=
 
 /-- **`ensure_future(coro_or_future, *, loop=None)`** (`tasks.py:730-759`). For every `Ops`, world,
 argument and loop: `futures.isfuture(x)` (reading `x._asyncio_future_blocking` when its class
-declares it); for a future, with `loop` given, `futures._get_loop(x)`, and a different object
-raises a fresh `ValueError` with the source's message; else `x` itself is returned. For a
+declares it); for a future, with `loop` given, `futures._get_loop(x)`, and an object that is not
+`loop` (identity, `pyIs`, so an equal but distinct `int` or `str` counts as different) raises a fresh `ValueError` with the source's message; else `x` itself is returned. For a
 non-future: a coroutine is used as is (and closed on failure); an awaitable gets a new
 `_wrap_awaitable(x)` coroutine (never closed); anything else raises a fresh `TypeError` with the
 source's message before any loop is looked up. Then `events.get_event_loop()` if `loop` is
@@ -311,7 +311,8 @@ the coroutine (when it is the argument) and is re-raised (an exception from `clo
 it); any other exception propagates untouched.
 
 For the difftest's classes (`opsG`): a plain future with no loop given, or with its own loop,
-is returned unchanged with the world untouched; with another loop, `ValueError`; an `int` gives
+is returned unchanged with the world untouched; with another loop, `ValueError`; with a loop
+argument equal to the future's `int` `_loop` but not the same object, `ValueError`; an `int` gives
 `TypeError`; a coroutine `Co(k)` on a closed loop fails with the fresh
 `RuntimeError('Event loop is closed')` of `call_soon` and is closed (the only call of `close`);
 an awaitable `Aw(k)` on a closed loop fails with that error and nothing is closed. -/
@@ -322,7 +323,7 @@ def EnsureFutureG2 : Prop :=
       if f then
         (if loop ≠ .none then
           bindR (getLoopH P x w1) fun l w2 =>
-          if loop ≠ l then raisedNew w2 .valueE
+          if !pyIs w2 loop l then raisedNew w2 .valueE
             [.str "The future belongs to a different loop than the one specified as the loop argument"]
           else (w2, .ok x)
         else (w1, .ok x))
@@ -344,6 +345,11 @@ def EnsureFutureG2 : Prop :=
   (∀ (n : Nat) (w : CW) (i l l' : Nat), (w.gf i).isGF = false → (w.af i).blocking ≠ .none →
     (w.af i).loop = .loop l' → l ≠ l' →
     ensureFuture (opsG (n + 2)) (.afut i) (.loop l) w =
+      raisedNew w .valueE
+        [.str "The future belongs to a different loop than the one specified as the loop argument"]) ∧
+  (∀ (n : Nat) (w : CW) (i : Nat) (z : Int), (w.gf i).isGF = false → (w.af i).blocking ≠ .none →
+    (w.af i).loop = .int z → w.isId (.int z) (.int z) = false →
+    ensureFuture (opsG (n + 2)) (.afut i) (.int z) w =
       raisedNew w .valueE
         [.str "The future belongs to a different loop than the one specified as the loop argument"]) ∧
   (∀ (n : Nat) (w : CW) (z : Int) (loop : V),
@@ -502,13 +508,21 @@ theorem getLoopH_g (n : Nat) (w : CW) (j l : Nat) (hg : (w.gf j).isGF = false)
     simp [getA0, callF0, methG_plain _ _ _ _ _ hg, methT, meth0, afGetLoop, h, ht, H.M.bind_run,
       getW_run, getAF_run, H.M.pure_run]
 
+theorem getLoopH_gv (n : Nat) (w : CW) (j : Nat) (v : V) (hg : (w.gf j).isGF = false)
+    (h : (w.af j).loop = v) (hv : v ≠ .none) :
+    getLoopH (opsG (n + 2)) (.afut j) w = (w, .ok v) := by
+  simp only [getLoopH, H.M.bind_run, capture, opsG_getA, opsG_callF]
+  by_cases ht : (w.tk j).isTask = true <;>
+    simp [getA0, callF0, methG_plain _ _ _ _ _ hg, methT, meth0, afGetLoop, h, hv, ht, H.M.bind_run,
+      getW_run, getAF_run, H.M.pure_run]
+
 /-- The simp set for `ensure_future`'s generic clause. -/
 macro "efs" : tactic => `(tactic| simp_all [ensureFuture, run_bind, run_ite, bindR, efCoro, newWrapAw,
   capture, H.M.bind_run, H.M.pure_run, getW_run, raise_run, raiseNew_run, raisedNew])
 
 theorem ensureFutureG2_proven : EnsureFutureG2 := by
   refine ⟨fun P w x loop => ?_, fun n w i hb => ?_, fun n w i l hg hb hl => ?_,
-    fun n w i l l' hg hb hl hne => ?_, fun n w z loop => ?_, fun n w k l hc => ?_, fun n w k l hc => ?_⟩
+    fun n w i l l' hg hb hl hne => ?_, fun n w i z hg hb hl hid => ?_, fun n w z loop => ?_, fun n w k l hc => ?_, fun n w k l hc => ?_⟩
   · rcases h1 : isfuture P x w with ⟨w1, e | f⟩
     · efs
     cases f
@@ -539,13 +553,17 @@ theorem ensureFutureG2_proven : EnsureFutureG2 := by
       · efs
       · rcases h2 : getLoopH P x w1 with ⟨w2, e | l⟩
         · efs
-        · by_cases hl : loop = l <;> efs
+        · by_cases hl : pyIs w2 loop l = true <;> efs
   · simp [ensureFuture, isfuture, clsHasBlocking, getA0, hb, run_bind, bindR, H.M.pure_run, getAF_run, H.M.bind_run]
   · have hgl := getLoopH_g n w i l hg hl
     simp [ensureFuture, isfuture, clsHasBlocking, getA0, hb, run_bind, bindR, H.M.pure_run, getAF_run,
-      H.M.bind_run, hgl]
+      H.M.bind_run, hgl, pyIs, hasIdentity]
   · have hgl := getLoopH_g n w i l' hg hl
-    have hne' : (V.loop l) ≠ V.loop l' := by simpa using hne
+    have hne' : pyIs w (V.loop l) (V.loop l') = false := by simp [pyIs, hne]
+    simp [ensureFuture, isfuture, clsHasBlocking, getA0, hb, run_bind, bindR, H.M.pure_run, getAF_run,
+      H.M.bind_run, hgl, hne', raiseNew_run, raisedNew]
+  · have hgl := getLoopH_gv n w i (.int z) hg hl (by simp)
+    have hne' : pyIs w (V.int z) (V.int z) = false := by simp [pyIs, hasIdentity, hid]
     simp [ensureFuture, isfuture, clsHasBlocking, getA0, hb, run_bind, bindR, H.M.pure_run, getAF_run,
       H.M.bind_run, hgl, hne', raiseNew_run, raisedNew]
   · simp [ensureFuture, isfuture, clsHasBlocking, isCoroutine, isAwaitable, run_bind, bindR, H.M.pure_run,

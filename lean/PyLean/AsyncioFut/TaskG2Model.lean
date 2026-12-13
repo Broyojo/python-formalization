@@ -97,12 +97,14 @@ def isAwaitable : V → Bool
 its body. -/
 def newWrapAw (aw : V) : M V := fun w => ({ w with nwrap := w.nwrap + 1 }, .ok (.wrapAw aw w.nwrap))
 
-/-- **`ensure_future(coro_or_future, *, loop=None)`** (`tasks.py:730-759`). -/
+/-- **`ensure_future(coro_or_future, *, loop=None)`** (`tasks.py:730-759`). `loop is not
+futures._get_loop(...)` is object identity (`pyIs`, read in the world after `_get_loop` ran);
+`loop is None`, `loop = .none`, is identity with the singleton. -/
 def ensureFuture (x loop : V) : M V := do
   if ← isfuture P x then do
     if loop ≠ .none then do
       let l ← getLoopH P x
-      if loop ≠ l then
+      if !pyIs (← getW) loop l then
         raiseNew .valueE
           "The future belongs to a different loop than the one specified as the loop argument"
       else pure x

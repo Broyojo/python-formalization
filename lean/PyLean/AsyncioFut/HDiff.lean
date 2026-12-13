@@ -272,6 +272,11 @@ def encV (w : CW) : Nat → V → Json
   | _, .lst c => Json.mkObj [("lst", toJson c)]
   | _, .awt k => Json.mkObj [("aw", toJson k)]
   | d + 1, .wrapAw a _ => Json.mkObj [("wrap", encV w d a)]
+  | _, .flt x => Json.mkObj [("flt", toJson x.bits)]
+  | _, .frame n _ => Json.mkObj [("frame", toJson n)]
+  | _, .timer n => Json.mkObj [("timer", toJson n)]
+  | _, .srUnlessFn => "srUnless"
+  | d + 1, .partialRW a n => Json.mkObj [("partial", Json.arr #[encV w d a, toJson n])]
 
 def encR (w : CW) (r : Except V V) : Json :=
   match r with

@@ -153,6 +153,20 @@ inductive Meth where
   | eq
   /-- A coroutine's `close()`. -/
   | close
+  /-- `type(o).__await__(o)` with the checks of `_PyCoro_GetAwaitableIter` on its result
+  (`Objects/genobject.c`): what `await o` does first for an object that is not a coroutine. -/
+  | await_
+  /-- `loop.call_later(delay, callback, *args)` (`Lib/asyncio/base_events.py`). -/
+  | callLater
+  /-- `fut.remove_done_callback(fn)` (`Lib/asyncio/futures.py:244-257`). -/
+  | removeDoneCallback
+  /-- `o <= other`: the whole rich comparison `PyObject_RichCompare(o, other, Py_LE)`
+  (`Objects/object.c`), both reflected attempts and its `TypeError`, for an `o` that is not an
+  `int`, `bool` or `float`. -/
+  | le
+  /-- `PyFloat_AsDouble(o)` (`Objects/floatobject.c`) for an `o` that is not an `int`, `bool` or
+  `float`: `__float__`, then `__index__`, else `TypeError`; the result is a `float`. -/
+  | asDouble
   deriving Repr, DecidableEq, Inhabited
 
 def Meth.pyName : Meth → String
@@ -188,6 +202,11 @@ def Meth.pyName : Meth → String
   | .createTask _ => "create_task"
   | .eq => "__eq__"
   | .close => "close"
+  | .await_ => "__await__"
+  | .callLater => "call_later"
+  | .removeDoneCallback => "remove_done_callback"
+  | .le => "__le__"
+  | .asDouble => "__float__"
 
 /-- Attributes the source reads or writes on its arguments. -/
 inductive Attr where
@@ -261,6 +280,19 @@ inductive V where
   /-- The coroutine object `_wrap_awaitable(aw)` that `ensure_future` creates (`tasks.py:747-750`),
   the `n`-th one made (`CW.nwrap`, identity). -/
   | wrapAw (aw : V) (n : Nat)
+  /-- A `float` (exact binary64, `Binary64/Model.lean`). -/
+  | flt (x : PyLean.Binary64.F64)
+  /-- A generator or coroutine object whose frame the model runs (`TaskG3Model.lean`): frame `n`
+  of `CW.frames`; `g` says it is a generator (`__sleep0()`, `Future.__await__()`), else a
+  coroutine (`sleep(...)`, `_cancel_and_wait(...)`). -/
+  | frame (n : Nat) (g : Bool)
+  /-- An `asyncio.TimerHandle` (`Lib/asyncio/events.py`), `CW.timers n`. -/
+  | timer (n : Nat)
+  /-- The function object `futures._set_result_unless_cancelled`. -/
+  | srUnlessFn
+  /-- `functools.partial(_release_waiter, waiter)`, the `n`-th partial object made (`CW.npart`,
+  identity). -/
+  | partialRW (waiter : V) (n : Nat)
   deriving Repr, DecidableEq, Inhabited
 
 /-- `_PENDING`, `_CANCELLED`, `_FINISHED` (`Lib/asyncio/base_futures.py:8-10`). -/
@@ -339,6 +371,8 @@ the difftest's `HLoopBase`). -/
 structure Loop where
   closed : Bool := false
   noCst : Bool := false
+  /-- `_timer_cancelled_count` (`base_events.py`). -/
+  tcc : Nat := 0
   ready : List Hd := []
   handled : List V := []
   deriving Repr, Inhabited
@@ -469,6 +503,61 @@ structure GF where
   cancelReq : Bool := false
   deriving Repr, Inhabited
 
+/-- The coroutine functions of `tasks.py` (and the generator `Future.__await__`) whose frames the
+model runs, with the arguments of the call (`TaskG3Model.lean`). -/
+inductive CoFn where
+  /-- `__sleep0()` (`tasks.py:698-707`), a generator (`@types.coroutine`). -/
+  | sleep0
+  /-- `Future.__await__(fut)` (`futures.py:296-302`), a generator. -/
+  | futAwait (fut : V)
+  /-- `sleep(delay, result)` (`tasks.py:710-727`). -/
+  | sleep (delay result : V)
+  /-- `_cancel_and_wait(fut)` (`tasks.py:545-564`). -/
+  | cancelAndWait (fut : V)
+  deriving Repr, DecidableEq, Inhabited
+
+/-- Whether calling the function makes a generator (else a coroutine). -/
+def CoFn.isGen : CoFn → Bool
+  | .sleep0 | .futAwait _ => true
+  | _ => false
+
+/-- Where a frame is: not started, running (`FRAME_EXECUTING`), finished (`FRAME_COMPLETED`/
+`FRAME_CLEARED`), or suspended at one of the function's `yield`/`await` points with the locals
+still needed after it (`it` is the iterator an `await` delegates to). -/
+inductive FrSt where
+  | fresh
+  | running
+  | done
+  /-- `__sleep0` at its `yield` (`tasks.py:707`). -/
+  | s0Yield
+  /-- `Future.__await__` at `yield self` (`futures.py:299`). -/
+  | faYield (fut : V)
+  /-- `sleep` in `await __sleep0()` (`tasks.py:713`), delegating to the generator `it`. -/
+  | slZero (it result : V)
+  /-- `sleep` in `return await future` (`tasks.py:725`), delegating to `it`, with `h` for the
+  `finally`. -/
+  | slFut (it h : V)
+  /-- `_cancel_and_wait` in `await waiter` (`tasks.py:561`), delegating to `it`, with `fut`, `cb`
+  and `cur_task` for the `finally`. -/
+  | caw (it fut cb cur : V)
+  deriving Repr, DecidableEq, Inhabited
+
+structure Frame where
+  fn : CoFn := .sleep0
+  st : FrSt := .fresh
+  deriving Repr, Inhabited
+
+/-- An `asyncio.TimerHandle` (`events.py`): `_when`, `_callback`/`_args` (`None` after `cancel()`),
+`_context`, `_cancelled`. -/
+structure Timer where
+  when : V := .none
+  fn : V := .none
+  args : Option (List V) := none
+  ctx : V := .none
+  cancelled : Bool := false
+  loop : V := .none
+  deriving Repr, Inhabited
+
 structure CW where
   af : Nat → AF := fun _ => {}
   naf : Nat := 0
@@ -560,8 +649,38 @@ structure CW where
   nwrap : Nat := 0
   /-- The objects the difftest's `Co(k).close()` was called on, in order. -/
   closed : List V := []
+  /-- Frames of `V.frame` objects. -/
+  frames : Nat → Frame := fun _ => {}
+  nframe : Nat := 0
+  /-- `TimerHandle`s (`V.timer`). -/
+  timers : Nat → Timer := fun _ => {}
+  ntimer : Nat := 0
+  /-- How many `functools.partial` objects exist (`V.partialRW`). -/
+  npart : Nat := 0
+  /-- `loop.time()` of the difftest's loops (`opsG3`), a `float`. -/
+  clock : PyLean.Binary64.F64 := PyLean.Binary64.F64.zero false
+  /-- Object identity of two equal values the model does not give an identity (an `int` outside
+  the small-int cache, a `str`, a `float`, a tuple, a bound method, ...): `a is b` for such
+  `a == b` (`pyIs`). Every theorem quantifies over it. -/
+  isId : V → V → Bool := fun _ _ => true
 
 instance : Inhabited CW := ⟨{}⟩
+
+/-- Whether the model gives a value its own identity: references into the world (futures, loops,
+exceptions, sets, contexts, lists, frames, timers, the difftest's objects, the coroutine objects
+`_wrap_awaitable` makes, partial objects), the singletons `None`, `True`, `False`,
+`NotImplemented`, and module-level functions. An `int`, `str`, `float`, tuple, `dict`, bound method or
+closure value says nothing about which object holds it. -/
+def hasIdentity : V → Bool
+  | .int _ | .str _ | .flt _ | .bound .. | .tup4 .. | .ehctx .. | .stack _ | .tdctx ..
+  | .checkCancel .. | .callSetState .. => false
+  | _ => true
+
+/-- `a is b` (`Py_Is`): for values with identity (`hasIdentity`), equality of the values; for
+any other value, equality and `CW.isId` (equal `int`s or `str`s may be distinct objects; even
+the small-int cache is not assumed, so every theorem holds for every identity relation). -/
+def pyIs (w : CW) (a b : V) : Bool :=
+  decide (a = b) && (hasIdentity a || w.isId a b)
 
 /-! ### The state-and-exception monad (an exception is the raised object) -/
 
@@ -664,6 +783,11 @@ def typeName (w : CW) : V → String
   | .lst _ => "list"
   | .awt _ => "Aw"
   | .wrapAw .. => "coroutine"
+  | .flt _ => "float"
+  | .frame _ g => if g then "generator" else "coroutine"
+  | .timer _ => "TimerHandle"
+  | .srUnlessFn => "function"
+  | .partialRW .. => "partial"
 
 /-- The message of a failed attribute lookup. -/
 def attrMsg (ty name : String) : String := s!"'{ty}' object has no attribute '{name}'"
@@ -901,7 +1025,7 @@ def rlDispatch (tn md : List Char) : RMeth :=
 `array` or `collections` (so `reprlib` never applies a built-in method to a future). -/
 def typeModule (w : CW) : V → String
   | .none | .bool _ | .int _ | .str _ | .set _ | .fset _ | .tup4 .. | .ehctx .. | .bound .. | .gen _
-  | .tdctx .. | .notImpl | .lst _ | .wrapAw .. =>
+  | .tdctx .. | .notImpl | .lst _ | .wrapAw .. | .flt _ | .frame .. =>
     "builtins"
   | .afut _ | .checkCancel .. | .callSetState .. | .setStateFn => "asyncio.futures"
   | .cfut _ => "concurrent.futures._base"
@@ -913,6 +1037,9 @@ def typeModule (w : CW) : V → String
     | .cfCancelled | .cfInvalidState => "concurrent.futures._base"
     | _ => "builtins"
   | .loop _ | .ucb _ | .duck _ | .coro _ | .ukey _ | .awt _ => "__main__"
+  | .timer _ => "asyncio.events"
+  | .srUnlessFn => "builtins"
+  | .partialRW .. => "functools"
 
 /-- Python's slice index `k` for a sequence of length `n` (`s[:k]`, `s[k:]`). -/
 def pyStop (n : Nat) (k : Int) : Nat := if k < 0 then (n + k).toNat else min k.toNat n
