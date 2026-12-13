@@ -314,6 +314,12 @@ def orKeep (X : ConvEnv σ C O M D) (boundary : Option O) : PyS σ O :=
     let t ← X.truth b
     pure (if t then b else X.keepO)
 
+/-- `if as_global:` (Lib/enum.py:940): the default `False` (`none`) runs no code; a given object has its truth tested. -/
+def globalTest (X : ConvEnv σ C O M D) (asGlobal : Option O) : PyS σ Bool :=
+  match asGlobal with
+  | none => pure false
+  | some o => X.truth o
+
 /-- `if as_global: global_enum(cls) else: <the export line>` (Lib/enum.py:940-943); `global_enum`'s result is
 dropped. -/
 def globalOrExport (X : ConvEnv σ C O M D) (c : C) (g : Bool) : PyS σ Unit :=
@@ -331,9 +337,7 @@ def convertG (X : ConvEnv σ C O M D) (cls : C) (name : Name) (module filt : O) 
   let tmp ← X.mkType name body
   let b ← orKeep X boundary
   let c ← X.simpleEnum cls b tmp
-  let g ← match asGlobal with
-    | none => pure false
-    | some o => X.truth o
+  let g ← globalTest X asGlobal
   globalOrExport X c g
   storeIn X mg name (X.ofC c)
   pure c

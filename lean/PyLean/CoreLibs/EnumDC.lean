@@ -1022,7 +1022,23 @@ def entries : List Entry := [
     source := "Lib/enum.py:1741-1754"
     status := .proven
     prop := ``GlobalEnumExactAll
-    thm := some ``globalEnumExactAll_proven }
+    thm := some ``globalEnumExactAll_proven },
+  { id := "corelibs-enum-convert"
+    pyFile := "Lib/enum.py"
+    pyFns := ["EnumType._convert_"]
+    statement := "EnumType._convert_ for every sys.modules, namespace, filter, comparison and constructor: sys.modules[module].__dict__, then source.__dict__ when source is true, then the live dict_items scan (RuntimeError when the filter changes the size; filter(name) and its truth per item), then the sort by (value, name) with list.sort's tuple comparison, a TypeError falling back to a sort by name; then type(name, (object,), body with __module__), boundary or KEEP, _simple_enum(etype=cls, boundary)(tmp_cls), global_enum or the export line by the truth of as_global, module_globals[name] = cls; returns the new class; every exception goes out in that order with the state it left."
+    source := "Lib/enum.py:909-945"
+    status := .proven
+    prop := ``ConvertExactAll
+    thm := some ``convertExactAll_proven },
+  { id := "corelibs-enum-old-convert"
+    pyFile := "Lib/enum.py"
+    pyFns := ["_old_convert_"]
+    statement := "_old_convert_ for every sys.modules, namespace, filter, comparison and callable etype: the members exactly as for _convert_ (module dict, source, live filtered scan, sort by (value, name) with the by-name fallback on TypeError), then boundary or KEEP, then etype(name, members, module=module, boundary=...) whose result or exception is returned."
+    source := "Lib/enum.py:2170-2198"
+    status := .proven
+    prop := ``OldConvertExactAll
+    thm := some ``oldConvertExactAll_proven }
 ]
 
 end PyLean.CoreLibs.EnumDC

@@ -1,5 +1,6 @@
 import PyLean.CoreLibs.EnumDC.EnumG3
 import PyLean.CoreLibs.EnumDC.EnumTypeG2Props
+import PyLean.ListSort.FallibleSort
 
 /-!
 Whole-body theorems for `EnumG3.lean`.
@@ -206,5 +207,278 @@ theorem globalEnumExact_proven : @GlobalEnumExact σ C O _ M D := by
 
 def GlobalEnumExactAll : Prop := ∀ (σ C O M D : Type) [DecidableEq C], @GlobalEnumExact σ C O _ M D
 theorem globalEnumExactAll_proven : GlobalEnumExactAll := fun σ C O M D _ => @globalEnumExact_proven σ C O _ M D
+
+/-! ### `_convert_` and `_old_convert_` -/
+
+theorem filterLoop_fuel (X : ConvEnv σ C O M D) (d : D) (filt : O) (n0 : Nat) :
+    ∀ (fuel fuel' i : Nat) (acc : List (Name × O)) (s : σ), n0 - i < fuel → n0 - i < fuel' →
+      filterLoop X d filt n0 fuel i acc s = filterLoop X d filt n0 fuel' i acc s := by
+  intro fuel
+  induction fuel with
+  | zero => intro _ _ _ _ h; omega
+  | succ f ih =>
+    intro fuel' i acc s h1 h2
+    cases fuel' with
+    | zero => omega
+    | succ f' =>
+      simp only [filterLoop]
+      by_cases hlen : (X.nsGet s d).length = n0
+      · simp only [hlen, ne_eq, not_true_eq_false, ↓reduceIte]
+        cases hget : (X.nsGet s d)[i]? with
+        | none => rfl
+        | some kv =>
+          obtain ⟨k, v⟩ := kv
+          obtain ⟨hlt, _⟩ := List.getElem?_eq_some_iff.1 hget
+          simp only [bind_apply]
+          cases X.call filt [X.ofStr k] s with
+          | error e s1 => rfl
+          | ok r s1 =>
+            simp only
+            cases X.truth r s1 with
+            | error e s2 => rfl
+            | ok b s2 => exact ih f' (i + 1) _ s2 (by omega) (by omega)
+      · simp only [hlen, ne_eq, not_false_eq_true, ↓reduceIte]
+
+/-- The members of `_convert_` and `_old_convert_` (Lib/enum.py:918-935, :2179-2196), every outcome, for every
+`sys.modules`, `__dict__`, `source`, filter, comparison and state:
+
+* `sys.modules[module]` (an exact `str` by its text, `KeyError` when missing; `ExportExact`) then its `__dict__` run
+  first, each exception going out; `source` (when given) has its truth tested, and a true one gives `source.__dict__`
+  (exception out) as the dict to scan, otherwise the module's dict is scanned;
+* the scan, from position 0 with the size `n0` the dict had then: at each step a size other than `n0` is the
+  `RuntimeError` "dictionary changed size during iteration" (also at the step that would end); otherwise no item at the
+  position ends the scan with the items kept so far, and an item `(k, v)` (as the dict holds it now) has `filter(k)`
+  called and its truth tested, exceptions out, and is kept when true; the fuel `n0 + 1` never runs out (the result is
+  the same for any fuel above `n0 - i`);
+* the sort: when `members.sort(key=lambda t: (t[1], t[0]))` (`list.sort` with the tuple comparison: values compared for
+  equality first, then names for equal values, otherwise values with `<`) ends without exception its result is
+  the members; a `TypeError` (or subclass) gives `members.sort(key=lambda t: t[0])` of the list as the failed sort left
+  it, by name; any other exception goes out. When no comparison raises, the result is `list.sort`'s (`listSortKey`) for
+  that order; when every equality test raises a `TypeError` and there are two members or more, the result is the
+  members sorted by name. -/
+def ConvertMembersExact : Prop :=
+  ∀ (X : ConvEnv σ C O M D),
+    (∀ d filt n0 fuel i acc s, (X.nsGet s d).length ≠ n0 →
+      filterLoop X d filt n0 (fuel + 1) i acc s = .error sizeChanged s) ∧
+    (∀ d filt n0 fuel i acc s, (X.nsGet s d).length = n0 → (X.nsGet s d)[i]? = none →
+      filterLoop X d filt n0 (fuel + 1) i acc s = .ok acc s) ∧
+    (∀ d filt n0 fuel i acc s k v, (X.nsGet s d).length = n0 → (X.nsGet s d)[i]? = some (k, v) →
+      filterLoop X d filt n0 (fuel + 1) i acc s = andThen (X.call filt [X.ofStr k] s) (fun r s1 =>
+        andThen (X.truth r s1) (fun b s2 =>
+          filterLoop X d filt n0 fuel (i + 1) (if b then acc ++ [(k, v)] else acc) s2))) ∧
+    (∀ d filt n0 fuel fuel' i acc s, n0 - i < fuel → n0 - i < fuel' →
+      filterLoop X d filt n0 fuel i acc s = filterLoop X d filt n0 fuel' i acc s) ∧
+    (∀ d filt s, filterMembers X d filt s =
+      filterLoop X d filt (X.nsGet s d).length ((X.nsGet s d).length + 1) 0 [] s) ∧
+    (∀ members r, ListSort.listSortKeyImplF (convTupLt X) (fun t u => (.ok (t.2, t.1), u)) members false = (r, none) →
+      sortMembers X members = .ok r) ∧
+    (∀ members r e, ListSort.listSortKeyImplF (convTupLt X) (fun t u => (.ok (t.2, t.1), u)) members false =
+      (r, some e) → excIs X.excParent e "TypeError" = true →
+      sortMembers X members = .ok (ListSort.listSortKey (fun t => t.1) strLt r false)) ∧
+    (∀ members r e, ListSort.listSortKeyImplF (convTupLt X) (fun t u => (.ok (t.2, t.1), u)) members false =
+      (r, some e) → excIs X.excParent e "TypeError" = false → sortMembers X members = .error e) ∧
+    (∀ (fe fl : O → O → Bool) members, (∀ a b, X.eqB a b = .ok (fe a b)) → (∀ a b, X.ltB a b = .ok (fl a b)) →
+      sortMembers X members = .ok (ListSort.listSortKey (fun t => (t.2, t.1))
+        (fun p q => if fe p.1 q.1 then strLt p.2 q.2 else fl p.1 q.1) members false)) ∧
+    (∀ e members, (∀ a b, X.eqB a b = .error e) → excIs X.excParent e "TypeError" = true → 2 ≤ members.length →
+      sortMembers X members = .ok (ListSort.listSortKey (fun t => t.1) strLt members false)) ∧
+    (∀ module filt source s,
+      let fin := fun (mg src : D) (s' : σ) => andThen (filterMembers X src filt s') (fun ms s'' =>
+        match sortMembers X ms with
+        | .ok r => .ok (mg, r) s''
+        | .error e => .error e s'')
+      (∀ e s1, sysModulesGet X module s = .error e s1 → convertMembers X module filt source s = .error e s1) ∧
+      ∀ m s1, sysModulesGet X module s = .ok m s1 →
+      (∀ e s2, X.dictOf m s1 = .error e s2 → convertMembers X module filt source s = .error e s2) ∧
+      ∀ mg s2, X.dictOf m s1 = .ok mg s2 →
+      (source = none → convertMembers X module filt source s = fin mg mg s2) ∧
+      ∀ o, source = some o →
+      (∀ e s3, X.truth o s2 = .error e s3 → convertMembers X module filt source s = .error e s3) ∧
+      (∀ s3, X.truth o s2 = .ok false s3 → convertMembers X module filt source s = fin mg mg s3) ∧
+      ∀ s3, X.truth o s2 = .ok true s3 →
+      (∀ e s4, X.dictAttr o s3 = .error e s4 → convertMembers X module filt source s = .error e s4) ∧
+      ∀ d s4, X.dictAttr o s3 = .ok d s4 → convertMembers X module filt source s = fin mg d s4)
+
+theorem keyImpl_pure {α κ : Type} (kf : α → κ) (g : κ → κ → Bool) (xs : List α) :
+    ListSort.listSortKeyImplF (ListSort.pureLt g) (fun x u => (.ok (kf x), u)) xs false =
+      (ListSort.listSortKey kf g xs false, none) := by
+  simp only [ListSort.listSortKeyImplF, ListSort.keysLoop_pure, List.reverse_nil, List.nil_append,
+    ListSort.zip_map_self]
+  have hp : (fun p q : κ × α => ListSort.pureLt g p.1 q.1) = ListSort.pureLt (fun p q : κ × α => g p.1 q.1) := rfl
+  rw [hp, ListSort.listSortCntF_pure]
+  simp only [ListSort.LView.during, ne_eq, Int.reduceNeg, not_true_eq_false, ↓reduceIte]
+  rfl
+
+theorem keyImpl_pure' {α κ : Type} (kf : α → κ) (g : κ → κ → Bool) (xs : List α) :
+    ListSort.listSortKeyImplF (fun a b => (.ok (g a b) : Py Bool)) (fun x u => (.ok (kf x), u)) xs false =
+      (ListSort.listSortKey kf g xs false, none) := keyImpl_pure kf g xs
+
+theorem sortMembers_pure (X : ConvEnv σ C O M D) (fe fl : O → O → Bool) (members : List (Name × O))
+    (hE : ∀ a b, X.eqB a b = .ok (fe a b)) (hL : ∀ a b, X.ltB a b = .ok (fl a b)) :
+    sortMembers X members = .ok (ListSort.listSortKey (fun t => (t.2, t.1))
+      (fun p q => if fe p.1 q.1 then strLt p.2 q.2 else fl p.1 q.1) members false) := by
+  have hlt : convTupLt X = ListSort.pureLt (fun p q : O × Name => if fe p.1 q.1 then strLt p.2 q.2 else fl p.1 q.1) := by
+    funext p q
+    simp only [convTupLt, hE, hL, ListSort.pureLt]
+    cases fe p.1 q.1 <;> rfl
+  simp only [sortMembers, hlt, keyImpl_pure]
+
+theorem sortMembers_allRaise (X : ConvEnv σ C O M D) (e : PyExc) (members : List (Name × O))
+    (hE : ∀ a b, X.eqB a b = .error e) (hT : excIs X.excParent e "TypeError" = true) (h2 : 2 ≤ members.length) :
+    sortMembers X members = .ok (ListSort.listSortKey (fun t => t.1) strLt members false) := by
+  have hlt : (fun p q : (O × Name) × (Name × O) => convTupLt X p.1 q.1) = fun _ _ => (.error e : Py Bool) := by
+    funext p q
+    simp only [convTupLt, hE]
+  have hraise := (ListSort.sortFails_proven ((O × Name) × (Name × O)) Unit e
+    (members.map (fun t => ((t.2, t.1), t))) false (fun _ _ => true) (fun _ => ())
+    (fun _ u => (.ok (), u)) (by simpa using h2)).1
+  have h1 : ListSort.listSortKeyImplF (convTupLt X) (fun t u => (.ok (t.2, t.1), u)) members false =
+      (members, some e) := by
+    unfold ListSort.listSortKeyImplF
+    rw [ListSort.keysLoop_pure (fun t : Name × O => (t.2, t.1))]
+    simp only [List.reverse_nil, List.nil_append]
+    rw [ListSort.zip_map_self, hlt, hraise]
+    simp [Function.comp_def]
+  simp only [sortMembers, h1, hT, ↓reduceIte, keyImpl_pure']
+
+theorem convertMembersExact_proven : @ConvertMembersExact σ C O M D := by
+  intro X
+  refine ⟨fun d filt n0 fuel i acc s h => ?_, fun d filt n0 fuel i acc s h hg => ?_,
+    fun d filt n0 fuel i acc s k v h hg => ?_, fun d filt n0 fuel fuel' i acc s h1 h2 =>
+    filterLoop_fuel X d filt n0 fuel fuel' i acc s h1 h2, fun _ _ _ => rfl, fun members r h => ?_,
+    fun members r e h hT => ?_, fun members r e h hT => ?_, fun fe fl members hE hL => sortMembers_pure X fe fl members hE hL,
+    fun e members hE hT h2 => sortMembers_allRaise X e members hE hT h2, fun module filt source s => ?_⟩
+  · simp only [filterLoop, h, ne_eq, not_false_eq_true, ↓reduceIte]
+  · simp only [filterLoop, h, ne_eq, not_true_eq_false, ↓reduceIte, hg]
+  · simp only [filterLoop, h, ne_eq, not_true_eq_false, ↓reduceIte, hg, bind_apply, andThen]
+  · simp only [sortMembers, h]
+  · simp only [sortMembers, h, hT, ↓reduceIte, keyImpl_pure']
+  · simp only [sortMembers, h, hT, Bool.false_eq_true, ↓reduceIte]
+  · intro fin
+    refine ⟨fun e s1 h => ?_, fun m s1 h1 => ⟨fun e s2 h => ?_, fun mg s2 h2 => ⟨fun hs => ?_, fun o hs =>
+      ⟨fun e s3 h3 => ?_, fun s3 h3 => ?_, fun s3 h3 => ⟨fun e s4 h4 => ?_, fun d s4 h4 => ?_⟩⟩⟩⟩⟩
+    · simp only [convertMembers, bind_apply, h]
+    · simp only [convertMembers, bind_apply, h1, h]
+    · subst hs
+      simp only [convertMembers, bind_apply, h1, h2, pure_apply, fin, andThen, liftPy]
+      cases filterMembers X mg filt s2 with
+      | error e _ => rfl
+      | ok ms s5 =>
+        simp only
+        cases sortMembers X ms <;> rfl
+    · subst hs
+      simp only [convertMembers, bind_apply, h1, h2, h3]
+    · subst hs
+      simp only [convertMembers, bind_apply, h1, h2, h3, Bool.false_eq_true, ↓reduceIte, pure_apply, fin, andThen,
+        liftPy]
+      cases filterMembers X mg filt s3 with
+      | error e _ => rfl
+      | ok ms s5 =>
+        simp only
+        cases sortMembers X ms <;> rfl
+    · subst hs
+      simp only [convertMembers, bind_apply, h1, h2, h3, ↓reduceIte, h4]
+    · subst hs
+      simp only [convertMembers, bind_apply, h1, h2, h3, ↓reduceIte, h4, pure_apply, fin, andThen, liftPy]
+      cases filterMembers X d filt s4 with
+      | error e _ => rfl
+      | ok ms s5 =>
+        simp only
+        cases sortMembers X ms <;> rfl
+
+/-- `boundary or KEEP`: `None` gives `KEEP` with no code run; another object has its truth tested (exception out) and
+gives itself when true, `KEEP` otherwise. `if as_global: global_enum(cls) else: <export>`: `global_enum(cls)` (its
+result dropped) or the export line. -/
+def OrKeepExact : Prop :=
+  ∀ (X : ConvEnv σ C O M D) (s : σ),
+    orKeep X none s = .ok X.keepO s ∧
+    globalTest X none s = .ok false s ∧ (∀ o, globalTest X (some o) s = X.truth o s) ∧
+    (∀ b e s1, X.truth b s = .error e s1 → orKeep X (some b) s = .error e s1) ∧
+    (∀ b t s1, X.truth b s = .ok t s1 → orKeep X (some b) s = .ok (if t then b else X.keepO) s1) ∧
+    (∀ c, globalOrExport X c true s = andThen (globalEnum X c none s) (fun _ s1 => .ok () s1)) ∧
+    (∀ c, globalOrExport X c false s = exportMembers X c s)
+
+theorem orKeepExact_proven : @OrKeepExact σ C O _ M D := by
+  intro X s
+  refine ⟨rfl, rfl, fun _ => rfl, fun b e s1 h => ?_, fun b t s1 h => ?_, fun c => ?_, fun c => rfl⟩
+  · simp only [orKeep, bind_apply, h]
+  · simp only [orKeep, bind_apply, h, pure_apply]
+  · simp only [globalOrExport, ↓reduceIte, bind_apply, andThen, pure_apply]
+
+/-- `EnumType._convert_(cls, name, module, filter, source, boundary=..., as_global=...)`, every outcome, for every
+class graph, `sys.modules`, namespace, filter, comparison, class constructor and state, `name` a `str`: the members
+(`ConvertMembersExact`; their exception goes out); then `body = {t[0]: t[1] for t in members}` with
+`body['__module__'] = module` (each key keeping its first place) is passed to `type(name, (object, ), body)`; then
+`boundary or KEEP` (`OrKeepExact`); then `_simple_enum(etype=cls, boundary=that)(tmp_cls)`; then the truth of
+`as_global` (the default `False` runs no code) chooses `global_enum(cls)` (`GlobalEnumExact`) or the export line
+(`ExportExact`); each exception going out with the state it left; finally `module_globals[name] = cls` (the module's dict
+found at the start, whatever `sys.modules` holds now; the key keeps its place when present) and the new class is the
+result. -/
+def ConvertExact : Prop :=
+  @ConvertMembersExact σ C O M D ∧ @OrKeepExact σ C O _ M D ∧ @GlobalEnumExact σ C O _ M D ∧
+  ∀ (X : ConvEnv σ C O M D) (cls : C) (name : Name) (module filt : O) (source boundary asGlobal : Option O) (s : σ),
+    (∀ e s1, convertMembers X module filt source s = .error e s1 →
+      convertG X cls name module filt source boundary asGlobal s = .error e s1) ∧
+    ∀ mg ms s1, convertMembers X module filt source s = .ok (mg, ms) s1 →
+    (∀ e s2, X.mkType name (nsStore (ms.foldl (fun acc t => nsStore acc t.1 t.2) []) "__module__".toList module) s1 =
+      .error e s2 → convertG X cls name module filt source boundary asGlobal s = .error e s2) ∧
+    ∀ tmp s2, X.mkType name (nsStore (ms.foldl (fun acc t => nsStore acc t.1 t.2) []) "__module__".toList module) s1 =
+      .ok tmp s2 →
+    (∀ e s3, orKeep X boundary s2 = .error e s3 → convertG X cls name module filt source boundary asGlobal s =
+      .error e s3) ∧
+    ∀ b s3, orKeep X boundary s2 = .ok b s3 →
+    (∀ e s4, X.simpleEnum cls b tmp s3 = .error e s4 → convertG X cls name module filt source boundary asGlobal s =
+      .error e s4) ∧
+    ∀ c s4, X.simpleEnum cls b tmp s3 = .ok c s4 →
+    (∀ e s5, globalTest X asGlobal s4 = .error e s5 →
+      convertG X cls name module filt source boundary asGlobal s = .error e s5) ∧
+    ∀ g s5, globalTest X asGlobal s4 = .ok g s5 →
+    (∀ e s6, globalOrExport X c g s5 = .error e s6 → convertG X cls name module filt source boundary asGlobal s =
+      .error e s6) ∧
+    ∀ s6, globalOrExport X c g s5 = .ok () s6 →
+    convertG X cls name module filt source boundary asGlobal s =
+      .ok c (X.nsSet mg (nsStore (X.nsGet s6 mg) name (X.ofC c)) s6)
+
+theorem convertExact_proven : @ConvertExact σ C O _ M D := by
+  refine ⟨convertMembersExact_proven, orKeepExact_proven, globalEnumExact_proven,
+    fun X cls name module filt source boundary asGlobal s => ?_⟩
+  refine ⟨fun e s1 h => ?_, fun mg ms s1 h1 => ⟨fun e s2 h => ?_, fun tmp s2 h2 => ⟨fun e s3 h => ?_,
+    fun b s3 h3 => ⟨fun e s4 h => ?_, fun c s4 h4 => ⟨fun e s5 h => ?_, fun g s5 h5 => ⟨fun e s6 h => ?_,
+    fun s6 h6 => ?_⟩⟩⟩⟩⟩⟩
+  · simp only [convertG, bind_apply, h]
+  · simp only [convertG, bind_apply, h1, h]
+  · simp only [convertG, bind_apply, h1, h2, h]
+  · simp only [convertG, bind_apply, h1, h2, h3, h]
+  · simp only [convertG, bind_apply, h1, h2, h3, h4, h]
+  · simp only [convertG, bind_apply, h1, h2, h3, h4, h5, h]
+  · simp only [convertG, bind_apply, h1, h2, h3, h4, h5, h6, storeIn, modify_apply, pure_apply]
+
+/-- `_old_convert_(etype, name, module, filter, source, boundary=...)`, every outcome, for every `sys.modules`,
+namespace, filter, comparison, callable `etype` and state: the members (`ConvertMembersExact`; their exception goes out),
+then `boundary or KEEP` (`OrKeepExact`), then `etype(name, members, module=module, boundary=that)` with the sorted
+members list, whose result or exception is the function's. -/
+def OldConvertExact : Prop :=
+  @ConvertMembersExact σ C O M D ∧ @OrKeepExact σ C O _ M D ∧
+  ∀ (X : ConvEnv σ C O M D) (etype : O) (name : Name) (module filt : O) (source boundary : Option O) (s : σ),
+    (∀ e s1, convertMembers X module filt source s = .error e s1 →
+      oldConvertG X etype name module filt source boundary s = .error e s1) ∧
+    ∀ mg ms s1, convertMembers X module filt source s = .ok (mg, ms) s1 →
+    (∀ e s2, orKeep X boundary s1 = .error e s2 → oldConvertG X etype name module filt source boundary s =
+      .error e s2) ∧
+    ∀ b s2, orKeep X boundary s1 = .ok b s2 →
+    oldConvertG X etype name module filt source boundary s = X.callFunctional etype name ms module b s2
+
+theorem oldConvertExact_proven : @OldConvertExact σ C O _ M D := by
+  refine ⟨convertMembersExact_proven, orKeepExact_proven, fun X etype name module filt source boundary s => ?_⟩
+  refine ⟨fun e s1 h => ?_, fun mg ms s1 h1 => ⟨fun e s2 h => ?_, fun b s2 h2 => ?_⟩⟩
+  · simp only [oldConvertG, bind_apply, h]
+  · simp only [oldConvertG, bind_apply, h1, h]
+  · simp only [oldConvertG, bind_apply, h1, h2]
+
+def ConvertExactAll : Prop := ∀ (σ C O M D : Type) [DecidableEq C], @ConvertExact σ C O _ M D
+theorem convertExactAll_proven : ConvertExactAll := fun σ C O M D _ => @convertExact_proven σ C O _ M D
+
+def OldConvertExactAll : Prop := ∀ (σ C O M D : Type) [DecidableEq C], @OldConvertExact σ C O _ M D
+theorem oldConvertExactAll_proven : OldConvertExactAll := fun σ C O M D _ => @oldConvertExact_proven σ C O _ M D
 
 end PyLean.CoreLibs.EnumDC
