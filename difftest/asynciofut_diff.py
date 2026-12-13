@@ -1377,7 +1377,8 @@ class K:
 
 def bump():
     H["lay"] = H.get("lay", 0) + 1
-    record_layout()
+    if "pord" in H and "afs" in H:  # suite t only
+        record_layout()
 
 
 class CSet(set):
