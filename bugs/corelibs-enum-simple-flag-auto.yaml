@@ -1,0 +1,59 @@
+id: corelibs-enum-simple-flag-auto
+title: "_simple_enum(Flag) cannot take auto(): the Flag branch reads auto.value on the class auto, not the instance"
+priority: P4
+kind: crash-on-valid-input
+module: corelibs
+files: [Lib/enum.py]
+functions: ["_simple_enum"]
+summary: |
+  In _simple_enum's Flag/IntFlag branch the test for an unresolved auto() reads `auto.value` (the class auto)
+  instead of `value.value` (the instance). The class has no attribute `value` (it is set per instance in
+  auto.__init__), so `@_simple_enum(Flag) class F: A = auto()` raises AttributeError: type object 'auto' has no
+  attribute 'value'. The non-Flag branch (:1894-1896) reads `value.value` and works, and the same class written as
+  `class F(Flag): A = auto()` works too. So _simple_enum, whose purpose is to build the same class as EnumType faster,
+  disagrees with itself and with its twin.
+likelihood: |
+  Low. _simple_enum is private; the stdlib Flags decorated with it (re.RegexFlag, ssl options, ...) give explicit
+  values. A third-party user of the private decorator, or a future stdlib Flag written with auto(), would hit it.
+maybe_intended: |
+  No. The docstring says "No safety checks are done", but this is not a missing check: the code clearly means to
+  resolve auto() (it calls gnv right after), and the non-Flag branch spells the same test as value.value.
+reproducer: |
+  from enum import _simple_enum, Flag, Enum, auto
+  try:
+      @_simple_enum(Flag)
+      class F:
+          A = auto()
+      flag = 'ok %r' % (F.A._value_,)
+  except AttributeError as e:
+      flag = 'AttributeError: %s' % e
+  @_simple_enum(Enum)
+  class E:
+      A = auto()
+  print(flag, E.A._value_)
+  if flag.startswith('AttributeError') and "'auto'" in flag and E.A._value_ == 1:
+      print('REPRODUCED corelibs-enum-simple-flag-auto')
+expected: |
+  F.A has value 1, as for class F(Flag): A = auto() and as for the Enum branch.
+observed: |
+  python3 3.15.2: AttributeError: type object 'auto' has no attribute 'value'. REPRODUCED.
+  main (~/pf/vendor/cpython-main/python.exe): REPRODUCED.
+promised_by: |
+  Twin disagreement: the non-Flag branch of the same function (Lib/enum.py:1894-1897) and EnumType/EnumDict, whose
+  behaviour _simple_enum reproduces ("Class decorator that converts a normal class into an Enum", :1758-1760).
+cause: |
+  Lib/enum.py:1839 `if isinstance(value, auto) and auto.value is _auto_null:` reads the class attribute; compare
+  :1895 `if isinstance(value, auto) and value.value is _auto_null:`.
+possible_fix: |
+  Use `value.value` at :1839 (and store the result back into value.value as :1896-1897 does, so later code sees it).
+duplicates:
+  issues:
+    - {number: 117663, state: closed, relation: "search hit, '[Enum] _simple_enum does not handle complex aliases'", reason: "different (aliases)"}
+    - {number: 73780, state: closed, relation: "search hit, 'implementation of __or__ in enum.auto'", reason: "different"}
+  queries: ["gh search issues --repo python/cpython _simple_enum Flag auto", "gh search issues --repo python/cpython simple_enum auto value",
+            "gh search issues --repo python/cpython auto.value _auto_null", "gh search issues --repo python/cpython _simple_enum gnv",
+            "gh search issues --repo python/cpython simple enum decorator Flag", "gh search issues --repo python/cpython _simple_enum",
+            "gh search issues --repo python/cpython _auto_null", "bugforge README: no match for simple_enum"]
+lean:
+  property: PyLean.CoreLibs.EnumDC.FlagAutoUsesGnvAll
+  theorem: PyLean.CoreLibs.EnumDC.flagAutoUses_refuted
