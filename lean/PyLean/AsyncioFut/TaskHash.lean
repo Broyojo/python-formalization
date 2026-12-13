@@ -129,7 +129,7 @@ def weakrefable : V → Bool
   | .afut _ | .cfut _ | .loop _ | .ucb _ | .duck _ | .coro _ | .gen _ | .set _ | .fset _ | .ctx _
   | .checkCancel .. | .callSetState .. | .setStateFn | .bound .. | .stack _ | .ukey _ | .awt _
   | .wrapAw .. | .frame .. | .timer _ | .srUnlessFn | .partialRW .. | .releaseWaiterFn | .onCompl _
-  | .shInner _ | .shOuter _ | .shClear _ | .gDone _ => true
+  | .shInner _ | .shOuter _ | .shClear _ | .gDone _ | .rctsCb _ | .eagerFac _ | .aci _ => true
   | _ => false
 
 def numV : V → Option Int

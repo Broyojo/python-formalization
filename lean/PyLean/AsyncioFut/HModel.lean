@@ -74,6 +74,8 @@ inductive ECls where
   | systemExit
   /-- `TimeoutError` (an `OSError` subclass, an `Exception`; `timeouts.py:115`, `tasks.py:493`). -/
   | timeoutE
+  /-- `StopAsyncIteration` (an `Exception`; `tasks.py:599`). -/
+  | stopAsyncIteration
   | user (n : Nat)
   | modelFuel
   deriving Repr, DecidableEq, Inhabited
@@ -96,6 +98,7 @@ def ECls.name : ECls → String
   | .keyboard => "KeyboardInterrupt"
   | .systemExit => "SystemExit"
   | .timeoutE => "TimeoutError"
+  | .stopAsyncIteration => "StopAsyncIteration"
   | .user n => s!"U{n}"
   | .modelFuel => "<model fuel exhausted>"
 
@@ -184,6 +187,15 @@ inductive Meth where
   /-- `Timeout._on_timeout` (`timeouts.py:126-131`), the method `reschedule` binds
   (`self._on_timeout`). -/
   | onTimeout
+  /-- `o(*args, **kw)` with keyword names `kws` (the last `kws.length` arguments are their values;
+  `type(o).__call__`, `_PyObject_Call`). -/
+  | callKw (kws : List String)
+  /-- `_AsCompletedIterator._handle_completion` and `_handle_timeout` (`tasks.py:611-625`), the
+  methods `__init__` binds (`self._handle_completion`, `self._handle_timeout`). -/
+  | handleCompletion
+  | handleTimeout
+  /-- `it.__anext__()` (`tasks.py:597-602`). -/
+  | anext
   deriving Repr, DecidableEq, Inhabited
 
 def Meth.pyName : Meth → String
@@ -229,6 +241,10 @@ def Meth.pyName : Meth → String
   | .callAt => "call_at"
   | .plus => "__add__"
   | .onTimeout => "_on_timeout"
+  | .callKw _ => "__call__"
+  | .handleCompletion => "_handle_completion"
+  | .handleTimeout => "_handle_timeout"
+  | .anext => "__anext__"
 
 /-- Attributes the source reads or writes on its arguments. -/
 inductive Attr where
@@ -345,6 +361,14 @@ inductive V where
   | gDone (n : Nat)
   /-- An `asyncio.timeouts.Timeout` instance, `CW.tos n` (`timeouts.py:25-141`). -/
   | tmo (n : Nat)
+  /-- The closure `callback` that `run_coroutine_threadsafe` call `n` defines
+  (`tasks.py:1027-1035`), cells `CW.rcl n`. -/
+  | rctsCb (n : Nat)
+  /-- The closure `factory` that `create_eager_task_factory` call `n` defines
+  (`tasks.py:1062-1064`), its cell `custom_task_constructor` `CW.ecl n`. -/
+  | eagerFac (n : Nat)
+  /-- An `asyncio.tasks._AsCompletedIterator` instance, `CW.acs n` (`tasks.py:567-639`). -/
+  | aci (n : Nat)
   deriving Repr, DecidableEq, Inhabited
 
 /-- `_PENDING`, `_CANCELLED`, `_FINISHED` (`Lib/asyncio/base_futures.py:8-10`). -/
@@ -579,6 +603,12 @@ inductive CoFn where
   | waitI (fs timeout rw loop : V)
   /-- `wait_for(fut, timeout)` (`tasks.py:449-495`). -/
   | waitFor (fut timeout : V)
+  /-- `Queue.get()` (`queues.py:177-201`) of the queue `_done` of `_AsCompletedIterator` `n`. -/
+  | qGet (n : Nat)
+  /-- `_AsCompletedIterator._wait_for_one(resolve)` (`tasks.py:627-639`) of iterator `n`. -/
+  | acWait (n : Nat) (resolve : Bool)
+  /-- `_AsCompletedIterator.__anext__()` (`tasks.py:597-602`) of iterator `n`. -/
+  | acAnext (n : Nat)
   deriving Repr, DecidableEq, Inhabited
 
 /-- Whether calling the function makes a generator (else a coroutine). -/
@@ -619,6 +649,14 @@ inductive FrSt where
   (`tasks.py:494-495`), delegating to `it`; `n` is the `Timeout` (`V.tmo n`) whose `__aexit__`
   the `async with` holds. -/
   | wfAw (it : V) (n : Nat)
+  /-- `Queue.get` of iterator `n`'s queue in `await getter` (`queues.py:187`), delegating to `it`,
+  with `getter` for the `except`. -/
+  | qgAw (it getter : V) (n : Nat)
+  /-- `_wait_for_one` of iterator `n` in `f = await self._done.get()` (`tasks.py:632`), delegating
+  to `it`. -/
+  | awAw (it : V) (n : Nat) (resolve : Bool)
+  /-- `__anext__` in `return await self._wait_for_one()` (`tasks.py:602`), delegating to `it`. -/
+  | anAw (it : V)
   deriving Repr, DecidableEq, Inhabited
 
 structure Frame where
@@ -700,6 +738,43 @@ structure TO where
   task : V := .none
   when : V := .none
   cancelling : Option V := none
+  deriving Repr, Inhabited
+
+/-- The cells of a `run_coroutine_threadsafe` call's closure `callback` (`tasks.py:1019-1039`):
+`coro`, `loop`, `future` (cell variables of the call too, read through the cell at every use). -/
+structure RCl where
+  coro : V := .none
+  loop : V := .none
+  future : V := .none
+  deriving Repr, Inhabited
+
+/-- The `asyncio.Queue()` an `_AsCompletedIterator` holds as `_done` (`queues.py:47-57`, maxsize
+`0`): `_queue` (the `deque` of items), `_getters` (a `deque` of futures), `_unfinished_tasks`, the
+value of the `Event` `_finished`, and `_loop` (`_LoopBoundMixin`, `mixins.py:10-19`; `None` until
+the first `_get_loop()`). `_putters` stays empty and `_is_shutdown` false (scope: the queue is
+private to the iterator; no user code calls its methods). -/
+structure AQ where
+  items : List V := []
+  getters : List V := []
+  unf : Int := 0
+  finished : Bool := true
+  loop : V := .none
+  /-- The `_getters` deque's `state` counter (`Modules/_collectionsmodule.c`: every append, pop
+  and deletion changes it; `deque.remove` compares it after each `==`). -/
+  gst : Nat := 0
+  deriving Repr, Inhabited
+
+/-- An `_AsCompletedIterator`'s attributes (`tasks.py:574-589`): `_done` (`q`), `_timeout_handle`,
+`_cur_task`, `_todo` (a `set` object, `CW.sets`; `none` until `__init__` binds it) and
+`_todo_left` (`none` until bound). Scope: user code does not rebind or delete these attributes
+(it reaches the object only through the bound methods `__init__` hands out, and the methods it
+calls), and `_todo_left` holds an `int`. -/
+structure AC where
+  q : AQ := {}
+  th : V := .none
+  cur : V := .none
+  todo : Option Nat := none
+  left : Option Int := none
   deriving Repr, Inhabited
 
 structure CW where
@@ -819,6 +894,16 @@ structure CW where
   /-- `Timeout` objects (`V.tmo`). -/
   tos : Nat → TO := fun _ => {}
   ntos : Nat := 0
+  /-- The cells of the `run_coroutine_threadsafe` closures (`V.rctsCb`). -/
+  rcl : Nat → RCl := fun _ => {}
+  nrcl : Nat := 0
+  /-- The cell `custom_task_constructor` of the `create_eager_task_factory` closures
+  (`V.eagerFac`). -/
+  ecl : Nat → V := fun _ => .none
+  necl : Nat := 0
+  /-- `_AsCompletedIterator` objects (`V.aci`). -/
+  acs : Nat → AC := fun _ => {}
+  nacs : Nat := 0
 
 instance : Inhabited CW := ⟨{}⟩
 
@@ -948,6 +1033,8 @@ def typeName (w : CW) : V → String
   | .shInner _ | .shOuter _ | .shClear _ | .gDone _ => "function"
   | .tup2 .. => "tuple"
   | .tmo _ => "Timeout"
+  | .rctsCb _ | .eagerFac _ => "function"
+  | .aci _ => "_AsCompletedIterator"
 
 /-- The message of a failed attribute lookup. -/
 def attrMsg (ty name : String) : String := s!"'{ty}' object has no attribute '{name}'"
@@ -1204,6 +1291,7 @@ def typeModule (w : CW) : V → String
   | .shInner _ | .shOuter _ | .shClear _ | .gDone _ => "asyncio.tasks"
   | .tup2 .. => "builtins"
   | .tmo _ => "asyncio.timeouts"
+  | .rctsCb _ | .eagerFac _ | .aci _ => "asyncio.tasks"
 
 /-- Python's slice index `k` for a sequence of length `n` (`s[:k]`, `s[k:]`). -/
 def pyStop (n : Nat) (k : Int) : Nat := if k < 0 then (n + k).toNat else min k.toNat n

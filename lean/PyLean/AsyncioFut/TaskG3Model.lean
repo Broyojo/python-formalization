@@ -89,13 +89,15 @@ inductive Step where
 
 /-- The suspension points inside an `await` (`FRAME_SUSPENDED_YIELD_FROM`). -/
 def FrSt.delegating : FrSt → Bool
-  | .slZero .. | .slFut .. | .caw .. | .wtAw .. | .wtWait .. | .wfCaw .. | .wfAw .. => true
+  | .slZero .. | .slFut .. | .caw .. | .wtAw .. | .wtWait .. | .wfCaw .. | .wfAw .. | .qgAw ..
+  | .awAw .. | .anAw .. => true
   | _ => false
 
 /-- The iterator a frame suspended in an `await` delegates to (`_PyFrame_StackPeek(frame, 2)`,
 `Objects/genobject.c:653`). -/
 def FrSt.awIt : FrSt → V
-  | .slZero it _ | .slFut it _ | .caw it .. | .wtAw it | .wtWait it .. | .wfCaw it _ | .wfAw it _ => it
+  | .slZero it _ | .slFut it _ | .caw it .. | .wtAw it | .wtWait it .. | .wfCaw it _ | .wfAw it _
+  | .qgAw it .. | .awAw it .. | .anAw it => it
   | _ => .none
 
 /-- The module globals `tasks.py` calls that are C functions with `_asyncio` and Python ones

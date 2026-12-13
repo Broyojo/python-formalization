@@ -1,4 +1,4 @@
-import PyLean.AsyncioFut.TaskG6Model
+import PyLean.AsyncioFut.TaskG7ACModel
 
 /-!
 # The coroutine-frame protocol (CPython 3.15.2)
@@ -23,6 +23,9 @@ def bodyStart (E : Env) : CoFn → M Step
   | .wait fs t rw => waitStart P fs t rw
   | .waitI fs t rw loop => wtStart P E fs t rw loop
   | .waitFor f t => wfStart P E f t
+  | .qGet n => qgLoop P n listFuel
+  | .acWait n r => acwStart P n r
+  | .acAnext n => anStart P n
 
 def bodyResume (E : Env) (f : CoFn) (st : FrSt) (r : Res) : M Step :=
   match f with
@@ -33,6 +36,9 @@ def bodyResume (E : Env) (f : CoFn) (st : FrSt) (r : Res) : M Step :=
   | .wait .. => waitResume P st r
   | .waitI .. => wtResume P E st r
   | .waitFor .. => wfResume P E st r
+  | .qGet _ => qgResume P st r
+  | .acWait .. => acwResume P st r
+  | .acAnext _ => anResume P st r
 
 /-- Run a piece of the body of frame `n` (marked running meanwhile) and turn its `Step` into what
 `send`/`throw` give their caller. -/

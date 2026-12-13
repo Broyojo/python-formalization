@@ -25,6 +25,7 @@ def eclsOfKey (s : String) : Except String ECls :=
   | "cf.CancelledError" => .ok .cfCancelled
   | "cf.InvalidStateError" => .ok .cfInvalidState
   | "StopIteration" => .ok .stopIteration
+  | "StopAsyncIteration" => .ok .stopAsyncIteration
   | "CancelledErrorSub" => .ok .cfCancelledSub
   | s =>
     if s.startsWith "U" then
@@ -285,6 +286,9 @@ def encV (w : CW) : Nat → V → Json
   | _, .shClear n => Json.mkObj [("shClear", toJson n)]
   | _, .gDone n => Json.mkObj [("gDone", toJson n)]
   | _, .tmo n => Json.mkObj [("tmo", toJson n)]
+  | _, .rctsCb n => Json.mkObj [("rctsCb", toJson n)]
+  | _, .eagerFac n => Json.mkObj [("eagerFac", toJson n)]
+  | _, .aci n => Json.mkObj [("aci", toJson n)]
 
 def encR (w : CW) (r : Except V V) : Json :=
   match r with
