@@ -6057,6 +6057,8 @@ def enumdc_gboundrepr(rng):
 
 
 def enumdc_gen(rng):
+    if rng.random() < float(os.environ.get("ENUMDC_D1", ".06")):
+        return enumdc_d1gen(rng)
     if rng.random() < float(os.environ.get("ENUMDC_E5", ".06")):
         return enumdc_e5gen(rng)
     if rng.random() < float(os.environ.get("ENUMDC_E4", ".08")):
@@ -9368,6 +9370,8 @@ def enumdc_e5gen(rng):
 
 def enumdc_run(case):
     fn = case["fn"].split(".")[1]
+    if fn.startswith("d1_"):
+        return enumdc_d1run(case)
     if fn.startswith("e5_"):
         return enumdc_e5_exec(case)[0]
     if fn.startswith("e4_"):
@@ -9459,6 +9463,244 @@ def enumdc_run(case):
             enumdc_dc.replace(o, **ch)
             return sorted(seen)
         return py_result(go)
+    raise ValueError(fn)
+
+
+# ---- group d1: dataclasses helpers (DcHelpers.lean) ----
+class enumdc_D1Boom:
+    def __repr__(self):
+        raise KeyError("r")
+
+    def __format__(self, spec):
+        raise KeyError("f")
+
+    def __bool__(self):
+        raise KeyError("b")
+
+
+class enumdc_D1Txt:
+    def __init__(self, t):
+        self.t = t
+
+    def __repr__(self):
+        return self.t
+
+    def __format__(self, spec):
+        return "F" + self.t
+
+
+enumdc_D1MARK = {"_FIELD": enumdc_dc._FIELD, "_FIELD_CLASSVAR": enumdc_dc._FIELD_CLASSVAR,
+                 "_FIELD_INITVAR": enumdc_dc._FIELD_INITVAR}
+enumdc_D1SLOTS = list(enumdc_dc.Field.__slots__)
+enumdc_D1META = {None: None, "empty": {}, "kv": {"k": 1}, "list": [1], "int": 5, "tuple": (1,)}
+
+
+def enumdc_d1atom(a):
+    if a is None or isinstance(a, (int, str)):
+        return a
+    tag = a[0]
+    if tag == "b":
+        return a[1]
+    if tag == "boom":
+        return enumdc_D1Boom()
+    if tag == "txt":
+        return enumdc_D1Txt(a[1])
+    if tag == "missing":
+        return enumdc_dc.MISSING
+    if tag == "mark":
+        return enumdc_D1MARK[a[1]]
+    raise ValueError(a)
+
+
+def enumdc_d1gatom(rng):
+    r = rng.random()
+    if r < .2:
+        return rng.choice([0, 1, -3, 12])
+    if r < .4:
+        return rng.choice(["x", "a b", "q'", ""])
+    if r < .5:
+        return None
+    if r < .6:
+        return ["b", rng.random() < .5]
+    if r < .7:
+        return ["boom"]
+    if r < .85:
+        return ["txt", rng.choice(["T", "<t>", ""])]
+    return ["missing"]
+
+
+def enumdc_d1gen(rng):
+    k = rng.randrange(0, 8)
+    A = enumdc_d1gatom
+    if k == 0:
+        return {"fn": "enumdc.d1_field", "default": rng.choice([["missing"], ["self"], A(rng), A(rng)]),
+                "factory": rng.choice([["missing"], ["missing"], A(rng)]),
+                "rest": [A(rng) for _ in range(4)],
+                "meta": rng.choice([None, None, "empty", "kv", "list", "int", "tuple"]),
+                "kw": rng.choice([["missing"], A(rng)]), "doc": A(rng),
+                "name": rng.choice([None, "nm", "x", ["txt", "N"], ["boom"]]),
+                "ft": rng.choice([None, ["mark", "_FIELD"], ["mark", "_FIELD_INITVAR"], ["txt", "W"], ["boom"]]),
+                "del": rng.choice([None] * 6 + enumdc_D1SLOTS)}
+    if k == 1:
+        return {"fn": "enumdc.d1_params", "args": [A(rng) for _ in range(10)],
+                "del": rng.choice([None] * 4 + ["init", "eq", "weakref_slot"])}
+    if k == 2:
+        return {"fn": "enumdc.d1_initvar", "t": rng.choice([["cls", "int"], ["cls", "str"], A(rng), A(rng)]),
+                "unset": rng.random() < .1}
+    if k == 3:
+        return {"fn": "enumdc.d1_tuple", "obj": rng.choice(["self", "other", ["txt", "O"], ["boom"], 3]),
+                "names": [rng.choice(["x", "y", "_z", ["txt", "N"], ["boom"], ["del"]])
+                          for _ in range(rng.randrange(0, 4))]}
+    if k == 4:
+        return {"fn": "enumdc.d1_assign", "frozen": A(rng),
+                "name": rng.choice(["x", "a_b", ["txt", "N"], ["boom"], 7]),
+                "value": rng.choice(["v", "x", "__dataclass_dflt_x__()"]),
+                "self": rng.choice(["self", "__dataclass_self__"])}
+    if k == 5:
+        calls = []
+        for _ in range(rng.randrange(0, 4)):
+            calls.append({"name": rng.choice(["__init__", "__repr__", "f", "h"]),
+                          "args": rng.sample(["self", "a", "b=1", "*"], rng.randrange(0, 4)),
+                          "body": rng.sample(["  pass", "  return 1", "  x=1"], rng.randrange(0, 3)),
+                          "locals": rng.choice([None, [], [["k", 1]], [["k", 2], ["j", 3]]]),
+                          "rt": rng.choice([None, 4]),
+                          "oe": rng.choice([False, True, "msg", ""]), "ua": rng.random() < .3,
+                          "dec": rng.choice([None, "@d", ""]), "af": rng.choice([None, 5])})
+        return {"fn": "enumdc.d1_fb", "calls": calls}
+    if k == 6:
+        base = rng.choice(["object", "object", "int", "bytes"])
+        sl = rng.choice(["absent", "str", "list", "tuple", "dict", "iter", "empty"]) if base == "object" else \
+            rng.choice(["absent", "empty"])
+        C = enumdc_d1slotcls(sl, base)
+        return {"fn": "enumdc.d1_slots", "slots": sl, "base": base, "wo": C.__weakrefoffset__, "do": C.__dictoffset__}
+    return {"fn": "enumdc.d1_fields", "fd": rng.choice(["dict", "dict", "missing", "none", "prop"]),
+            "marks": [rng.choice(list(enumdc_D1MARK)) for _ in range(rng.randrange(0, 4))],
+            "state": rng.choice([["list", rng.randrange(0, 4)], ["gen", rng.randrange(0, 3)], ["int", 0]]),
+            "n": rng.randrange(1, 4)}
+
+
+def enumdc_d1slotcls(sl, base):
+    ns = {}
+    if sl != "absent":
+        ns["__slots__"] = {"str": "a", "list": ["a", "b"], "tuple": ("a",), "dict": {"a": 1, "b": 2},
+                           "iter": iter(["a"]), "empty": ()}[sl]
+    return type("C", ({"object": object, "int": int, "bytes": bytes}[base],), ns)
+
+
+def enumdc_d1enc(v):
+    if v is None or isinstance(v, (int, str)):
+        return v
+    return ["r", repr(v)]
+
+
+def enumdc_d1run(case):
+    fn = case["fn"].split(".")[1]
+    E = enumdc_d1atom
+    if fn == "d1_field":
+        d = case["default"]
+        try:
+            f = enumdc_dc.Field(enumdc_dc.MISSING if d == ["self"] else E(d), E(case["factory"]),
+                                *[E(a) for a in case["rest"]], enumdc_D1META[case["meta"]],
+                                E(case["kw"]), E(case["doc"]))
+        except Exception as e:
+            f = enumdc_dc.Field.__new__(enumdc_dc.Field)
+            try:
+                enumdc_dc.Field.__init__(f, None, None, None, None, None, None, enumdc_D1META[case["meta"]],
+                                         None, None)
+            except Exception:
+                pass
+            return {"ok": ["init", type(e).__name__, str(e), [hasattr(f, n) for n in enumdc_D1SLOTS]]}
+        if d == ["self"]:
+            f.default = f
+        if case["name"] is not None:
+            f.name = E(case["name"])
+        if case["ft"] is not None:
+            f._field_type = E(case["ft"])
+        if case["del"] is not None:
+            delattr(f, case["del"])
+        return {"ok": [py_result(lambda: repr(f)), py_result(lambda: enumdc_dc._init_param(f))]}
+    if fn == "d1_params":
+        p = enumdc_dc._DataclassParams(*[E(a) for a in case["args"]])
+        if case["del"] is not None:
+            delattr(p, case["del"])
+        return py_result(lambda: repr(p))
+    if fn == "d1_initvar":
+        t = case["t"]
+        x = {"int": int, "str": str}[t[1]] if isinstance(t, list) and t[0] == "cls" else E(t)
+        iv = enumdc_dc.InitVar.__new__(enumdc_dc.InitVar) if case["unset"] else enumdc_dc.InitVar(x)
+
+        class S(enumdc_dc.InitVar):
+            pass
+        g = S[x]
+        return {"ok": [py_result(lambda: repr(iv)), type(g).__name__, g.type is x]}
+    if fn == "d1_tuple":
+        fs = []
+        for n in case["names"]:
+            f = enumdc_dc.field()
+            if n == ["del"]:
+                del f.name
+            else:
+                f.name = E(n)
+            fs.append(f)
+        return py_result(lambda: enumdc_dc._tuple_str(E(case["obj"]), fs))
+    if fn == "d1_assign":
+        return py_result(lambda: enumdc_dc._field_assign(E(case["frozen"]), E(case["name"]), case["value"],
+                                                         case["self"]))
+    if fn == "d1_fb":
+        g = {"g": 0}
+        fb = enumdc_dc._FuncBuilder(g)
+        for c in case["calls"]:
+            kw = {"locals": None if c["locals"] is None else dict(c["locals"]), "overwrite_error": c["oe"],
+                  "unconditional_add": c["ua"], "decorator": c["dec"], "annotation_fields": c["af"]}
+            if c["rt"] is not None:
+                kw["return_type"] = c["rt"]
+            fb.add_fn(c["name"], c["args"], c["body"], **kw)
+        return {"ok": [fb.names, fb.src, fb.globals is g, [[k, v] for k, v in fb.locals.items()],
+                       [[k, v] for k, v in fb.overwrite_errors.items()], list(fb.unconditional_adds),
+                       [[k, [a, enumdc_d1enc(r)]] for k, (a, r) in fb.method_annotations.items()]]}
+    if fn == "d1_slots":
+        C = enumdc_d1slotcls(case["slots"], case["base"])
+        return {"ok": [C.__weakrefoffset__, C.__dictoffset__, py_result(lambda: list(enumdc_dc._get_slots(C)))]}
+    if fn == "d1_fields":
+        n = case["n"]
+        ns = {"__annotations__": {f"f{i}": int for i in range(n)}}
+        P = enumdc_dc.dataclass(frozen=True, slots=True)(type("P", (), ns))
+        o = P(*range(10, 10 + n))
+        st = case["state"]
+
+        def gen(k):
+            for i in range(k):
+                yield 20 + i
+            raise KeyError("g")
+        state = list(range(30, 30 + st[1])) if st[0] == "list" else gen(st[1]) if st[0] == "gen" else 5
+        r1 = py_result(lambda: o.__getstate__())
+        r2 = py_result(lambda: o.__setstate__(state))
+        r3 = py_result(lambda: o.__getstate__())
+        fd = case["fd"]
+        cns = {}
+        if fd == "dict":
+            d = {}
+            for i, m in enumerate(case["marks"]):
+                f = enumdc_dc.field()
+                f.name = f"m{i}"
+                f._field_type = enumdc_D1MARK[m]
+                d[f.name] = f
+            cns["__dataclass_fields__"] = d
+        elif fd == "none":
+            cns["__dataclass_fields__"] = None
+        elif fd == "prop":
+            def boom(self):
+                raise RuntimeError("p")
+            cns["__dataclass_fields__"] = property(boom)
+        X = type("X", (), cns)
+
+        def names(r):
+            return [f.name for f in r]
+        return {"ok": [r1, r2, r3, py_result(lambda: names(enumdc_dc.fields(X))),
+                       py_result(lambda: names(enumdc_dc.fields(X()))),
+                       py_result(lambda: enumdc_dc.is_dataclass(X)), py_result(lambda: enumdc_dc.is_dataclass(X())),
+                       py_result(lambda: enumdc_dc._is_dataclass_instance(X())),
+                       py_result(lambda: enumdc_dc._is_dataclass_instance(X))]}
     raise ValueError(fn)
 # ====== END AREA enumdc ======
 
