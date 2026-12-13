@@ -4,7 +4,7 @@ Lib/dataclasses.py	193	194	_FIELD_BASE.__init__	__init__(self, name)	modelled	co
 Lib/dataclasses.py	195	196	_FIELD_BASE.__repr__	__repr__(self)	excluded		trivial: returns the one field self.name with no branch (an unset name is the instance __dict__ lookup's AttributeError)
 Lib/dataclasses.py	248	249	InitVar.__init__	__init__(self, type)	modelled	corelibs-dc-initvar-init	
 Lib/dataclasses.py	251	257	InitVar.__repr__	__repr__(self)	modelled	corelibs-dc-initvar-repr	
-Lib/dataclasses.py	259	260	InitVar.__class_getitem__	__class_getitem__(cls, type)	modelled	corelibs-dc-initvar-getitem	
+Lib/dataclasses.py	259	260	InitVar.__class_getitem__	__class_getitem__(cls, type)	todo		withdrawn: rfl on a one-line definition returning a hard-coded value with no identity; a memoising InitVar[t] that returns one shared object passes (CPython makes a fresh object each call), and cls is unused
 Lib/dataclasses.py	287	302	Field.__init__	__init__(self, default, default_factory, init, repr, hash, compare, metadata, kw_only, doc)	modelled	corelibs-dc-field-init	
 Lib/dataclasses.py	305	319	Field.__repr__	__repr__(self)	modelled	corelibs-dc-field-repr	
 Lib/dataclasses.py	329	334	Field.__set_name__	__set_name__(self, owner, name)	modelled	corelibs-dc-field-set-name	
