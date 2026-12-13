@@ -6,9 +6,9 @@ import PyLean.AsyncioFut.TaskG6Model
 `as_completed(fs, *, timeout=None)` (`tasks.py:642-695`) and the class `_AsCompletedIterator`
 (`:567-639`): `__init__`, `__anext__`, `__next__`, `_handle_timeout`, `_handle_completion`,
 `_wait_for_one`, with the parts of `asyncio.Queue` (`Lib/asyncio/queues.py`) the iterator's queue
-`_done` runs: `__init__` (`:47-57`, maxsize `0`), `_wakeup_next` (`:70-76`), `put_nowait`
-(`:143-156`), `get` (`:177-201`), `get_nowait` (`:203-217`), `__repr__`/`_format` (`:78-96`),
-`empty`/`full` (`:106-118`) and `_LoopBoundMixin._get_loop` (`Lib/asyncio/mixins.py:13-21`), over
+`_done` runs: `__init__` (`:45-56`, maxsize `0`), `_wakeup_next` (`:71-77`), `put_nowait`
+(`:156-170`), `get` (`:172-201`), `get_nowait` (`:203-218`), `__repr__`/`_format` (`:79-99`),
+`empty`/`full` (`:110-123`) and `_LoopBoundMixin._get_loop` (`Lib/asyncio/mixins.py:13-21`), over
 the world of `HModel.lean` and the frame model of `TaskG3Model.lean` (`…Start` from the first line
 to the first suspension, `…Resume` from a suspension point).
 
@@ -27,11 +27,11 @@ so in its stored order), calls `ensure_future` for each member and adds the resu
 hashing, `==` with the members of equal hash); the new set `todo` is stored in the order of its
 first iteration (`CW.irank`, `iterOrder`). `todo` becomes reachable once bound to `self._todo`;
 removals keep the order of the rest (a removed entry leaves a dummy slot). `for f in self._todo`
-in `_handle_timeout` is the set iterator (`setiter_iternext`, `Objects/setobject.c:1046-1083`):
+in `_handle_timeout` is the set iterator (`setiter_iternext`, `Objects/setobject.c:1095-1136`):
 each step first compares the set's size with its size when the loop started and raises
 `RuntimeError('Set changed size during iteration')` when they differ; a loop body that changes
 the members but not the size is out of scope (model fuel). `self._todo.remove(f)` is `set_remove`
-(`Objects/setobject.c:2654-2678`): hash, lookup, `KeyError(f)` when absent; a `set` argument is
+(`Objects/setobject.c:2641-2665`): hash, lookup, `KeyError(f)` when absent; a `set` argument is
 looked up with the hash of the equal `frozenset`.
 
 **The iterator object** `V.aci n` has the attributes `AC` (scope stated there). Its bound methods
@@ -55,7 +55,7 @@ def modAC (n : Nat) (g : AC → AC) : M Unit :=
 def modQ (n : Nat) (g : AQ → AQ) : M Unit := modAC n fun a => { a with q := g a.q }
 
 /-- `_AsCompletedIterator.__new__` and the first two lines of `__init__` (`tasks.py:575-576`):
-a new object whose `_done` is a new `Queue()` (`queues.py:47-57`: `_maxsize = 0`, empty
+a new object whose `_done` is a new `Queue()` (`queues.py:45-56`: `_maxsize = 0`, empty
 `_getters`/`_putters`/`_queue`, `_unfinished_tasks = 0`, the `Event` `_finished` set,
 `_is_shutdown = False`; `_loop` the class default `None`) and `_timeout_handle = None`; no user
 code runs. -/
@@ -82,7 +82,7 @@ variable (P : Ops)
 
 /-! ## The queue -/
 
-/-- **`Queue._wakeup_next(self._getters)`** (`queues.py:70-76`): while the deque is not empty,
+/-- **`Queue._wakeup_next(self._getters)`** (`queues.py:71-77`): while the deque is not empty,
 `popleft()` its first future (read now) and test `waiter.done()`; the first not done gets
 `waiter.set_result(None)` and the loop ends. (Each popped future is gone from the deque even when
 a later call raises.) -/
@@ -98,7 +98,7 @@ def wakeupNext (n : Nat) : Nat → M Unit
         pure ()
       else wakeupNext n k
 
-/-- **`Queue.put_nowait(item)`** (`queues.py:143-156`) on iterator `n`'s queue: not shut down, not
+/-- **`Queue.put_nowait(item)`** (`queues.py:156-170`) on iterator `n`'s queue: not shut down, not
 full (maxsize `0`); `_queue.append(item)`, `_unfinished_tasks += 1`, `_finished.clear()`, then
 `_wakeup_next(self._getters)`. Returns `None`. -/
 def qPutNowait (n : Nat) (item : V) : M Unit := do
@@ -107,7 +107,7 @@ def qPutNowait (n : Nat) (item : V) : M Unit := do
   modQ n fun q => { q with finished := false }
   wakeupNext P n listFuel
 
-/-- `repr(self)` of iterator `n`'s queue (`Queue.__repr__`/`_format`, `queues.py:78-96`):
+/-- `repr(self)` of iterator `n`'s queue (`Queue.__repr__`/`_format`, `queues.py:79-99`):
 `<Queue at 0x… maxsize=0` then ` _queue=[…]` (the `repr` of each item, in order) when there are
 items, ` _getters[k]` when there are getters, ` tasks=k` when `_unfinished_tasks` is not `0`, and
 `>`; the address is not rendered (`~`). -/
@@ -145,7 +145,7 @@ def dqRemove (n : Nat) (v : V) (st : Nat) : Nat → List V → M Unit
     else if c then modQ n fun q => { q with getters := q.getters.eraseIdx i, gst := q.gst + 1 }
     else dqRemove n v st (i + 1) xs
 
-/-- The `except:` of `Queue.get` (`queues.py:188-200`) for the exception `e` raised at
+/-- The `except:` of `Queue.get` (`queues.py:187-200`) for the exception `e` raised at
 `await getter`: `getter.cancel()`; `self._getters.remove(getter)` with a `ValueError` ignored;
 then, when the queue is not empty and `getter.cancelled()` is false, `_wakeup_next(self._getters)`;
 then `e` is re-raised. -/
@@ -160,7 +160,7 @@ def qgFail (n : Nat) (getter e : V) : M Step := do
   else pure ()
   raise e
 
-/-- **`Queue.get_nowait()`** (`queues.py:203-217`) on a queue that is not empty: `popleft()`, then
+/-- **`Queue.get_nowait()`** (`queues.py:203-218`) on a queue that is not empty: `popleft()`, then
 `_wakeup_next(self._putters)` (empty: nothing); the item is returned. -/
 def qGetNowait (n : Nat) : M V := do
   match (← getAC n).q.items with
@@ -170,7 +170,7 @@ def qGetNowait (n : Nat) : M V := do
   | [] => raiseNew0 .modelFuel
 
 /-- **`Queue.get()`** of iterator `n`'s queue from the top of its `while self.empty()` loop
-(`queues.py:184-201`): not empty: `return self.get_nowait()`; empty (not shut down):
+(`queues.py:180-201`): not empty: `return self.get_nowait()`; empty (not shut down):
 `self._get_loop().create_future()`, appended to `_getters`, then `await getter`: suspended there,
 finished (back to the loop test), or raised (`qgFail`). -/
 def qgLoop (n : Nat) : Nat → M Step
@@ -209,7 +209,7 @@ def acTodo (n : Nat) : M Nat := do
   | some t => pure t
   | none => attrErr (.aci n) "_todo"
 
-/-- The rest of `_wait_for_one` after `f = await self._done.get()` (`tasks.py:630-639`), from the
+/-- The rest of `_wait_for_one` after `f = await self._done.get()` (`tasks.py:631-639`), from the
 outcome of the `await`: suspended in it; finished with `f`: `None` raises `TimeoutError()`, else
 `f.result()` when `resolve`, `f` itself otherwise; raised `e` (the bare `except:` catches every
 exception): `self._todo_left += 1`, then `e` re-raised. -/

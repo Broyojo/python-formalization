@@ -270,7 +270,7 @@ theorem acwG7_proven : AcwG7 := by
 
 /-! ## The callbacks -/
 
-/-- **`Queue.put_nowait(item)`** (`queues.py:143-156`) on iterator `n`'s queue and
+/-- **`Queue.put_nowait(item)`** (`queues.py:156-170`) on iterator `n`'s queue and
 **`_wakeup_next(self._getters)`** (`:70-76`), for every `Ops` and world: the item is appended,
 `_unfinished_tasks` incremented and `_finished` cleared, then the getters are popped from the left
 one at a time (the deque's state advancing), each tested with `done()` and its truth, until the
@@ -383,7 +383,7 @@ theorem handleTimeoutG7_proven : HandleTimeoutG7 := by
 
 /-! ## Cases and rows -/
 
-/-- **`as_completed` refusing an awaitable** (`tasks.py:679-680`), for every `Ops`, `Env`, world and
+/-- **`as_completed` refusing an awaitable** (`tasks.py:690-693`), for every `Ops`, `Env`, world and
 timeout: a coroutine of the difftest's class `Co`, a coroutine frame (`async def`), and a
 `_PyFuture` each raise `TypeError` naming their type (`Co`, `coroutine`, `Future`) with no object
 made; a `list` is accepted (a new iterator `n`, then `__init__`). -/

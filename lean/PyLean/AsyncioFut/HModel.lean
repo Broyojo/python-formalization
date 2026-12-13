@@ -603,7 +603,7 @@ inductive CoFn where
   | waitI (fs timeout rw loop : V)
   /-- `wait_for(fut, timeout)` (`tasks.py:449-495`). -/
   | waitFor (fut timeout : V)
-  /-- `Queue.get()` (`queues.py:177-201`) of the queue `_done` of `_AsCompletedIterator` `n`. -/
+  /-- `Queue.get()` (`queues.py:172-201`) of the queue `_done` of `_AsCompletedIterator` `n`. -/
   | qGet (n : Nat)
   /-- `_AsCompletedIterator._wait_for_one(resolve)` (`tasks.py:627-639`) of iterator `n`. -/
   | acWait (n : Nat) (resolve : Bool)
@@ -649,7 +649,7 @@ inductive FrSt where
   (`tasks.py:494-495`), delegating to `it`; `n` is the `Timeout` (`V.tmo n`) whose `__aexit__`
   the `async with` holds. -/
   | wfAw (it : V) (n : Nat)
-  /-- `Queue.get` of iterator `n`'s queue in `await getter` (`queues.py:187`), delegating to `it`,
+  /-- `Queue.get` of iterator `n`'s queue in `await getter` (`queues.py:186`), delegating to `it`,
   with `getter` for the `except`. -/
   | qgAw (it getter : V) (n : Nat)
   /-- `_wait_for_one` of iterator `n` in `f = await self._done.get()` (`tasks.py:632`), delegating
@@ -748,9 +748,9 @@ structure RCl where
   future : V := .none
   deriving Repr, Inhabited
 
-/-- The `asyncio.Queue()` an `_AsCompletedIterator` holds as `_done` (`queues.py:47-57`, maxsize
+/-- The `asyncio.Queue()` an `_AsCompletedIterator` holds as `_done` (`queues.py:45-56`, maxsize
 `0`): `_queue` (the `deque` of items), `_getters` (a `deque` of futures), `_unfinished_tasks`, the
-value of the `Event` `_finished`, and `_loop` (`_LoopBoundMixin`, `mixins.py:10-19`; `None` until
+value of the `Event` `_finished`, and `_loop` (`_LoopBoundMixin`, `mixins.py:10-21`; `None` until
 the first `_get_loop()`). `_putters` stays empty and `_is_shutdown` false (scope: the queue is
 private to the iterator; no user code calls its methods). -/
 structure AQ where
