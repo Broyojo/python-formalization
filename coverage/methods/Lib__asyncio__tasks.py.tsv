@@ -3,7 +3,7 @@ Lib/asyncio/tasks.py	37	41	current_task	current_task(loop=None)	modelled	asyncio
 Lib/asyncio/tasks.py	44	53	all_tasks	all_tasks(loop=None)	modelled	asynciofut-t-all-tasks	
 Lib/asyncio/tasks.py	84	122	Task.__init__	__init__(self, coro, *, loop=None, name=None, context=None, eager_start=False)	modelled	asynciofut-t-init	
 Lib/asyncio/tasks.py	124	133	Task.__del__	__del__(self)	modelled	asynciofut-t-del	
-Lib/asyncio/tasks.py	137	138	Task.__repr__	__repr__(self)	todo		not yet modelled: needs base_tasks._task_repr_info and coroutines._format_coroutine (several fallible attribute lookups) on the HRepr machinery.
+Lib/asyncio/tasks.py	137	138	Task.__repr__	__repr__(self)	todo		
 Lib/asyncio/tasks.py	140	141	Task.get_coro	get_coro(self)	excluded		trivial: returns self._coro (tasks.py:140-141), one field, no branch.
 Lib/asyncio/tasks.py	143	144	Task.get_context	get_context(self)	excluded		trivial: returns self._context (tasks.py:143-144), one field, no branch.
 Lib/asyncio/tasks.py	146	147	Task.get_name	get_name(self)	excluded		trivial: returns self._name (tasks.py:146-147), one field, no branch.

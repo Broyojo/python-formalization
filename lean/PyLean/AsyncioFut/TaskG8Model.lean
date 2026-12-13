@@ -476,16 +476,24 @@ def fsLine (line : String) : List Char :=
 
 /-- **`StackSummary.format_frame_summary`** (`Lib/traceback.py:575-757`) for a summary built by
 `from_list` from `(filename, lineno, name, line)` (no column, no locals; the no-colour theme,
-whose strings are empty): `filename.startswith("<stdin-")` (a non-`str` filename has no
-`startswith`), `'  File "{}", line {}, in {}\n'.format(...)`, then, when
+whose strings are empty): `filename.startswith("<stdin-") and filename.endswith('>')` (`:584`;
+for a non-`str` filename each method is looked up through `G.ga`, called through `Ops.callF` and
+its result tested through `Ops.truth`), `'  File "{}", line {}, in {}\n'.format(...)`, then, when
 `textwrap.dedent(line)` is true and has non-whitespace, `textwrap.indent(frame_summary.line, '    ')
 + "\n"`. -/
-def fmtFrameSummary (G : G8) (x : V × V × V × String) : M String := do
+def fmtFrameSummary (P : Ops) (G : G8) (x : V × V × V × String) : M String := do
   let (filename, lineno, name, line) := x
   let fn ← (match filename with
     | .str s =>
       if s.startsWith "<stdin-" && s.endsWith ">" then pure (.str "<stdin>") else pure (.str s)
-    | v => attrErr v "startswith")
+    | v => do
+      let m ← G.ga v "startswith"
+      let r ← P.callF m [.str "<stdin-"]
+      if ← P.truth r then
+        let m2 ← G.ga v "endswith"
+        let r2 ← P.callF m2 [.str ">"]
+        if ← P.truth r2 then pure (.str "<stdin>") else pure v
+      else pure v)
   let a ← fmtS G fn
   let b ← fmtS G lineno
   let c ← fmtS G name
@@ -507,12 +515,12 @@ def repeatLine (count : Nat) : String :=
 `last_line`, `last_name` (`None` at the start); a frame that differs from them (or any of them
 `None`) closes the run (with its summary line when the run was longer than 3) and starts a new
 one; the 4th and later frames of a run are not shown. -/
-def ssFormatLoop (G : G8) : List (V × V × V × String) → V × V × V → Nat → List String →
+def ssFormatLoop (P : Ops) (G : G8) : List (V × V × V × String) → V × V × V → Nat → List String →
     M (List String)
   | [], _, count, result =>
     pure (if count > recCutoff then result ++ [repeatLine count] else result)
   | x :: xs, (lf, ll, ln), count, result => do
-    let formatted ← fmtFrameSummary G x
+    let formatted ← fmtFrameSummary P G x
     let w ← getW
     let neq (a b : V) : Bool := !pyEqV w a b
     let (filename, lineno, name, _) := x
@@ -523,15 +531,15 @@ def ssFormatLoop (G : G8) : List (V × V × V × String) → V × V × V → Nat
           (filename, lineno, name), 0)
       else (result, (lf, ll, ln), count)
     let count := count + 1
-    if count > recCutoff then ssFormatLoop G xs last count result
-    else ssFormatLoop G xs last count (result ++ [formatted])
+    if count > recCutoff then ssFormatLoop P G xs last count result
+    else ssFormatLoop P G xs last count (result ++ [formatted])
 
 /-- **`traceback.print_list(extracted_list, file=file)`** (`Lib/traceback.py:70-76`): `file=None`
 means `sys.stderr` (read now); `StackSummary.from_list` (`:557-573`) builds the summaries (no code
 for 4-tuples), `format()` makes every string first, then each is printed with `end=""`. -/
-def printList8 (G : G8) (xs : List (V × V × V × String)) (file : V) : M Unit := do
+def printList8 (P : Ops) (G : G8) (xs : List (V × V × V × String)) (file : V) : M Unit := do
   let file ← if file = .none then do pure (← getW).serr else pure file
-  let items ← ssFormatLoop G xs (.none, .none, .none) 0 []
+  let items ← ssFormatLoop P G xs (.none, .none, .none) 0 []
   items.forM fun item => pyPrint G item file ""
 
 /-- **`traceback.format_exception_only(exc.__class__, exc)`** (`Lib/traceback.py:204-223`) for an
@@ -561,6 +569,6 @@ def g8base (P : Ops) : G8 :=
     write := write8, printList := fun _ _ => pure (), fmtExcOnly := fmtExcOnly8 }
 
 def g8c (P : Ops) : G8 :=
-  { g8base P with printList := printList8 (g8base P) }
+  { g8base P with printList := printList8 P (g8base P) }
 
 end PyLean.AsyncioFut.H

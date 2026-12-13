@@ -1,0 +1,77 @@
+id: asynciofut-print-stack-split-streams
+title: "asyncio Task.print_stack() with the default file=None writes the header and exception to stdout but the frames to stderr"
+priority: P4
+kind: doc-mismatch
+module: asynciofut
+files: [Lib/asyncio/base_tasks.py, Lib/asyncio/tasks.py, Doc/library/asyncio-task.rst]
+functions: ["_task_print_stack", "Task.print_stack"]
+status: new
+summary: |
+  _task_print_stack passes file (default None) to three different printers. print(..., file=None)
+  writes to sys.stdout (the "No stack/Stack/Traceback for ..." header, base_tasks.py:83-88, and the
+  format_exception_only lines, :92-94), but traceback.print_list(extracted_list, file=None)
+  (:90) writes to sys.stderr (Lib/traceback.py print_list: "if file is None: file = sys.stderr").
+  One call therefore splits its report over two streams: redirecting either stream loses part of
+  it, and interleaving puts the frames before or after their own header. The Task.print_stack
+  docstring (tasks.py:181-189) still says "by default output is written to sys.stderr"; the docs
+  were changed to sys.stdout by gh-97725 (PR gh-101652), which assumed every line went to stdout.
+likelihood: |
+  Every print_stack() call without file= on a task that has frames. Low impact (diagnostic output).
+maybe_intended: |
+  No: gh-97725 decided the default is sys.stdout ("print_* suggests it does the same thing as
+  print()", gvanrossum on gh-97726); the frames going to stderr was not noticed there.
+reproducer: |
+  import asyncio
+  import io
+  import sys
+
+
+  async def main():
+      async def sleeper():
+          await asyncio.sleep(10)
+      t = asyncio.create_task(sleeper())
+      await asyncio.sleep(0)
+      out, err = io.StringIO(), io.StringIO()
+      so, se = sys.stdout, sys.stderr
+      sys.stdout, sys.stderr = out, err
+      try:
+          t.print_stack()
+      finally:
+          sys.stdout, sys.stderr = so, se
+      t.cancel()
+      print("stdout:", repr(out.getvalue()))
+      print("stderr:", repr(err.getvalue()))
+      if out.getvalue().startswith("Stack for") and 'File "' in err.getvalue() \
+              and 'File "' not in out.getvalue():
+          print("REPRODUCED asynciofut-print-stack-split-streams")
+
+
+  asyncio.run(main())
+expected: |
+  The whole report (header, frames, exception lines) on one stream: sys.stdout per the
+  documentation (Doc/library/asyncio-task.rst:1361-1362), or sys.stderr per the docstring.
+observed: |
+  python3 3.15.2: stdout holds only "Stack for <Task pending ...> (most recent call last):\n";
+  stderr holds '  File "...rep.py", line 8, in sleeper\n    await asyncio.sleep(10)\n'. REPRODUCED.
+  main (vendor/cpython-main/python.exe, 3.16.0a2+dev c76d734): identical. REPRODUCED.
+promised_by: |
+  Doc/library/asyncio-task.rst:1361-1362: "The *file* argument is an I/O stream to which the output
+  is written; by default output is written to sys.stdout." Lib/asyncio/tasks.py:186-188 (docstring):
+  "The file argument is an I/O stream to which the output is written; by default output is written
+  to sys.stderr."
+cause: |
+  Lib/asyncio/base_tasks.py:90 traceback.print_list(extracted_list, file=file) with file=None
+  defaults to sys.stderr inside traceback, while the print() calls at :83-88 and :94 default to
+  sys.stdout.
+possible_fix: |
+  At the top of _task_print_stack: "if file is None: file = sys.stdout" (keeps the documented
+  default), and fix the stale "sys.stderr" in the Task.print_stack docstring.
+duplicates:
+  issues: [97725]
+  related: "gh-97725 (closed, docs changed to sys.stdout by gh-101652; the stderr frames were not discussed); gh-161166 and gh-161178 (other print_stack bugs, fixed by 4b7b581193 and 313dfd842a, unrelated)"
+  queries: ['gh search issues --repo python/cpython print_stack stderr stdout (none)', 'gh search issues --repo python/cpython task print_stack sys.stdout (none)', 'gh search issues --repo python/cpython asyncio print_stack file None (none)', 'gh search issues --repo python/cpython print_stack traceback print_list stderr (none)', 'gh search issues --repo python/cpython Task.print_stack output stream (none)', 'gh search issues --repo python/cpython print_stack asyncio (161166, 161178: unrelated)', 'gh search issues --repo python/cpython print_stack task (none)', 'gh search issues --repo python/cpython _task_print_stack (none)', 'gh search issues --repo python/cpython print_stack docs stdout (none)', 'gh search issues --repo python/cpython asyncio task print stack stderr (none)', 'gh search issues --repo python/cpython print_stack sys.stderr (none)', 'gh search issues --repo python/cpython print_stack file default (none)', 'gh search commits --repo python/cpython print_stack (f87f6e2396 gh-97725 docs fix; no code fix)', 'gh search prs --repo python/cpython print_stack stderr (none)']
+  bugforge: "README has no print_stack entry (grep -i print_stack)"
+  upstream_fix: "none: Lib/asyncio/base_tasks.py:69-94 identical on main"
+lean:
+  property: PyLean.AsyncioFut.H.PrintStackOneStream
+  theorem: PyLean.AsyncioFut.H.printStackOneStream_refuted

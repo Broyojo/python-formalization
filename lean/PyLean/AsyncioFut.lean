@@ -18,6 +18,7 @@ import PyLean.AsyncioFut.TaskG4Spec1
 import PyLean.AsyncioFut.TaskG5Spec1
 import PyLean.AsyncioFut.TaskG6Spec1
 import PyLean.AsyncioFut.TaskG7Spec2
+import PyLean.AsyncioFut.TaskG8Spec3
 
 /-!
 asyncio's `Future` and `Task`, both twins (`Modules/_asynciomodule.c`, `Lib/asyncio/futures.py`,
@@ -481,6 +482,30 @@ def entries : List Entry := [
     source := "Lib/asyncio/tasks.py:611-616"
     status := .proven, prop := ``H.HandleTimeoutRowG7, thm := some ``H.handleTimeoutRowG7_proven
     notes := "Scope as asynciofut-t-as-completed; a loop body that changes the set's members without changing its size is out of scope (model fuel). Wrong-function test (3.15.2, real asyncio, mutated copy per subprocess): f queued instead of None, remove_done_callback dropped, _todo not cleared: each rejected." },
+  { id := "asynciofut-t-repr", pyFile := "Lib/asyncio/tasks.py"
+    pyFns := ["Task.__repr__"]
+    statement := "For every Ops, G8 (attribute lookup, format, comparisons, linecache, write) and world, repr(task) = base_tasks._task_repr(task): recursive_repr keyed on the task returns '...' when re-entered, else the set entry is removed on every exit; _task_repr_info: base_futures._future_repr_info, then cancelling() truth and done() truth (info[0] = 'cancelling' only when cancelling and not done), 'name=%r' % get_name() (a tuple name raises the % TypeError after repr of its first item), wait_for=repr(_fut_waiter) inserted at 2 when not None, then, when _coro is truthy, _format_coroutine(_coro) (assert iscoroutine; hasattr-and-truthy lookups of cr_code/gi_code, __qualname__/__name__, cr_running/gi_running with AttributeError fallbacks, gi_frame/cr_frame, co_filename or '<empty co_filename>', f_lineno running / co_firstlineno done, each through f-string format) inserted at 2; result '<{type name} {' '.join(info)}>'; every exception propagates in Python evaluation order. Concrete runs on 3.15.2 classes: running, cancelling+done-coroutine with wait_for, nameless running coroutine, non-coroutine assert, tuple name, self-waiting task."
+    source := "Lib/asyncio/tasks.py:137-138; Lib/asyncio/base_tasks.py:9-31; Lib/asyncio/coroutines.py:57-118"
+    status := .proven, prop := ``H.TaskReprFullG8, thm := some ``H.taskReprFullG8_proven
+    notes := "Scope (H world, AsyncioFut/HModel.lean): one thread; classes by identity; the pure-Python _PyTask (py8 tasks); every attribute lookup on a coroutine, code, frame or traceback goes through G8.ga (any override, any exception; hasattr maps AttributeError to False, others propagate). Helpers base_tasks._task_repr_info/_task_repr and coroutines._format_coroutine are covered by this entry's theorems but their own tsv rows are not credited here. Difftest: asynciofut_diff.py --suite g8 (repr ops). Wrong-function test (3.15.2, mutated base_tasks/coroutines per subprocess): coro appended after wait_for, cancelling shown when done, co_firstlineno for a running frame, no recursive_repr, name with %s: each rejected." },
+  { id := "asynciofut-t-get-stack", pyFile := "Lib/asyncio/tasks.py"
+    pyFns := ["Task.get_stack"]
+    statement := "For every G8, world, task and limit, get_stack(limit=limit) = base_tasks._task_get_stack(task, limit): a new list; f from the first of cr_frame/gi_frame/ag_frame that hasattr finds on _coro (re-read each time; none: None); f not None: walk f_back, each step with limit not None first testing limit <= 0 (break) then limit -= 1 (through the operations, so float and arbitrary limits behave as in Python), append; then reverse in place (newest frames of a stack kept); else _exception not None: walk _exception.__traceback__ by tb_next appending tb_frame with the same limit test (oldest traceback frames kept); returns the list; every exception propagates. Concrete runs: limits None, 1, 0, 0.5 and '1' (TypeError) on a stack, None and 1 on a traceback, no frame and no exception."
+    source := "Lib/asyncio/tasks.py:158-179; Lib/asyncio/base_tasks.py:34-66"
+    status := .proven, prop := ``H.TaskGetStackFullG8, thm := some ``H.taskGetStackFullG8_proven
+    notes := "Scope as asynciofut-t-repr; frame chains longer than the model fuel (100000) are out of scope. Difftest: suite g8 with real generator frames and TracebackType chains. Wrong-function test (3.15.2): no reverse, stack limit counted from the oldest end, traceback limit ignored, limit < 0 instead of <= 0: each rejected." },
+  { id := "asynciofut-t-print-stack", pyFile := "Lib/asyncio/tasks.py"
+    pyFns := ["Task.print_stack"]
+    statement := "For every Ops, G8, world, task, limit and file, print_stack(limit=limit, file=file) = base_tasks._task_print_stack(task, limit, file): task.get_stack(limit=limit) through Ops (any iterable); per frame f_lineno, f_code, co_filename, co_name, then filename in checked (hash, then identity or ==) and, when absent, add and linecache.checkcache(filename), then linecache.getline(filename, lineno, f_globals); then _exception read; header 'No stack for {repr}' when nothing was extracted, else 'Traceback for {repr} (most recent call last):' with an exception, else 'Stack for ...', printed to file (None: sys.stdout read then; print writes the text then the end); traceback.print_list(extracted, file) (None: sys.stderr); with an exception each line of format_exception_only printed with end=''; returns None; every exception propagates at once. Concrete runs on 3.15.2: frames with source line, failed task with traceback, no stack, five repeated frames (repeat cutoff), a failing write."
+    source := "Lib/asyncio/tasks.py:181-190; Lib/asyncio/base_tasks.py:69-94"
+    status := .proven, prop := ``H.TaskPrintStackFullG8, thm := some ``H.taskPrintStackFullG8_proven
+    notes := "Scope as asynciofut-t-repr; traceback.print_list/StackSummary.format and format_exception_only are mirrored concretely (TaskG8Model.lean: printList8, fmtExcOnly8, no-colour theme) and abstract (G8) in the generic clause. Difftest: suite g8 with patched linecache and swapped sys.stdout/stderr. Wrong-function test (3.15.2): checkcache every frame, frames on the same stream as the header, exception lines with the default end, Stack header with an exception: each rejected (getline without globals survives the runtime scenario, whose frames have f_globals None, but contradicts the theorem's getline argument). See asynciofut-t-print-stack-one-stream." },
+  { id := "asynciofut-t-print-stack-one-stream", pyFile := "Lib/asyncio/tasks.py"
+    pyFns := ["Task.print_stack"]
+    statement := "print_stack() with the default file=None writes all of its output to one stream (the docs say sys.stdout, the docstring sys.stderr). False: the header and exception lines go to sys.stdout, the frames from traceback.print_list to sys.stderr."
+    source := "Lib/asyncio/base_tasks.py:83-94; Lib/asyncio/tasks.py:181-189; Doc/library/asyncio-task.rst:1361-1362"
+    status := .refuted, prop := ``H.PrintStackOneStream, thm := some ``H.printStackOneStream_refuted
+    notes := "bugs/asynciofut-print-stack-split-streams.yaml; REPRODUCED on 3.15.2 and main. Related: gh-97725 (docs changed to sys.stdout; the stderr frames not discussed)." },
   { id := "asynciofut-frame-throw-delegate", pyFile := "Lib/asyncio/tasks.py"
     pyFns := []
     statement := "For every Ops, Env, world and coroutine frame suspended in an await on an iterator that is not a coroutine frame, throw(e): the frame is marked running and the iterator's throw attribute is looked up through Ops; a lookup error other than AttributeError puts the frame back in the same suspended state (no frame code runs) and propagates; a found throw m resumes the body with the outcome of m(e); a missing throw with e an exception instance raises e at the await point inside the body."
