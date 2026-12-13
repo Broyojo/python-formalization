@@ -58,103 +58,119 @@ theorem enumTypeReprExact_proven : EnumTypeReprExact := by
 
 /-! ### `EnumType.__dir__` -/
 
-/-- `EnumType.__dir__(cls)`, every outcome: for a class without a mixed-in type the result is the sorted list of the
-distinct names of the ten fixed dunders, the member names (`_member_map_`'s keys, aliases included, for a `Flag`;
-`_member_names_` otherwise), `'__new__'` when the class has its own member `__new__`, and `'__init_subclass__'`, always
-(the identity test of :792 compares two new bound methods); with a mixed-in type `dir(member_type)` runs (its exception
-goes out) and its names join the set. The list is strictly increasing in code-point order. -/
+/-- The set `interesting` of `EnumType.__dir__` after :783-793, for the member names `ms` and the test `ownNew` of
+:790. -/
+def typeDirSet (ms : List (List Char)) (ownNew : Bool) : List (List Char) :=
+  setAdd (if ownNew then setAdd ((typeDirBase ++ ms).foldl setAdd []) "__new__".toList
+    else (typeDirBase ++ ms).foldl setAdd []) "__init_subclass__".toList
+
+theorem mem_typeDirSet (ms : List (List Char)) (b : Bool) (x : List Char) : x ∈ typeDirSet ms b ↔
+    x ∈ typeDirBase ∨ x ∈ ms ∨ (b = true ∧ x = "__new__".toList) ∨ x = "__init_subclass__".toList := by
+  rw [typeDirSet, mem_setAdd]
+  cases b
+  · simp only [Bool.false_eq_true, ↓reduceIte, mem_foldl_setAdd, List.not_mem_nil, false_or, List.mem_append,
+      false_and]
+    constructor
+    · rintro ((h | h) | h)
+      · exact .inl h
+      · exact .inr (.inl h)
+      · exact .inr (.inr h)
+    · rintro (h | h | h)
+      · exact .inl (.inl h)
+      · exact .inl (.inr h)
+      · exact .inr h
+  · simp only [↓reduceIte, mem_setAdd, mem_foldl_setAdd, List.not_mem_nil, false_or, List.mem_append, true_and]
+    constructor
+    · rintro (((h | h) | h) | h)
+      · exact .inl h
+      · exact .inr (.inl h)
+      · exact .inr (.inr (.inl h))
+      · exact .inr (.inr (.inr h))
+    · rintro (h | h | h | h)
+      · exact .inl (.inl (.inl h))
+      · exact .inl (.inl (.inr h))
+      · exact .inl (.inr h)
+      · exact .inr h
+
+/-- `EnumType.__dir__(cls)`, every outcome, the lookups in source order, each one's exception going out with the state
+it left: first the member names (`list(cls._member_map_.keys())`, aliases included, for a `Flag`; `cls._member_names_`
+otherwise), then `cls._new_member_`, then `cls.__init_subclass__` (looked up even though the identity test of :792
+always holds, since `object.__init_subclass__` is a new bound method), then `cls._member_type_`, then, for a mixed-in
+type, `dir(member_type)`. On success the result is the strictly increasing (code-point order) list of the distinct
+names of the ten fixed dunders, the member names, `'__new__'` when `_new_member_` is not `object.__new__`,
+`'__init_subclass__'`, and the names `dir(member_type)` gave when `_member_type_` is not `object`; the state is the one
+the last lookup left. -/
 def EnumTypeDirExact : Prop :=
-  ∀ (v : TypeDirView σ) (s : σ),
-    (v.plain = true → ∃ L, enumTypeDir v s = .ok L s ∧ L.Pairwise (fun a b => strLt a b = true) ∧
-      ∀ x, x ∈ L ↔ x ∈ typeDirBase ∨ x ∈ (if v.isFlag then v.memberMapKeys else v.memberNames) ∨
-        (v.ownNew = true ∧ x = "__new__".toList) ∨ x = "__init_subclass__".toList) ∧
-    (v.plain = false →
-      (∀ e s1, v.dirMixin s = .error e s1 → enumTypeDir v s = .error e s1) ∧
-      ∀ d s1, v.dirMixin s = .ok d s1 → ∃ L, enumTypeDir v s = .ok L s1 ∧
+  ∀ (v : TypeDirView σ O) (s : σ),
+    (∀ e s1, (if v.isFlag then v.memberMapKeys else v.memberNames) s = .error e s1 →
+      enumTypeDir v s = .error e s1) ∧
+    ∀ ms s1, (if v.isFlag then v.memberMapKeys else v.memberNames) s = .ok ms s1 →
+    (∀ e s2, v.newMember s1 = .error e s2 → enumTypeDir v s = .error e s2) ∧
+    ∀ nm s2, v.newMember s1 = .ok nm s2 →
+    (∀ e s3, v.initSubclass s2 = .error e s3 → enumTypeDir v s = .error e s3) ∧
+    ∀ i s3, v.initSubclass s2 = .ok i s3 →
+    (∀ e s4, v.memberType s3 = .error e s4 → enumTypeDir v s = .error e s4) ∧
+    ∀ mt s4, v.memberType s3 = .ok mt s4 →
+    (v.isObject mt = true → ∃ L, enumTypeDir v s = .ok L s4 ∧ L.Pairwise (fun a b => strLt a b = true) ∧
+      ∀ x, x ∈ L ↔ x ∈ typeDirBase ∨ x ∈ ms ∨ (v.isObjectNew nm = false ∧ x = "__new__".toList) ∨
+        x = "__init_subclass__".toList) ∧
+    (v.isObject mt = false →
+      (∀ e s5, v.dir mt s4 = .error e s5 → enumTypeDir v s = .error e s5) ∧
+      ∀ d s5, v.dir mt s4 = .ok d s5 → ∃ L, enumTypeDir v s = .ok L s5 ∧
         L.Pairwise (fun a b => strLt a b = true) ∧
-        ∀ x, x ∈ L ↔ x ∈ d ∨ x ∈ typeDirBase ∨ x ∈ (if v.isFlag then v.memberMapKeys else v.memberNames) ∨
-          (v.ownNew = true ∧ x = "__new__".toList) ∨ x = "__init_subclass__".toList)
+        ∀ x, x ∈ L ↔ x ∈ d ∨ x ∈ typeDirBase ∨ x ∈ ms ∨ (v.isObjectNew nm = false ∧ x = "__new__".toList) ∨
+          x = "__init_subclass__".toList)
 
-/-- The set `interesting` of `EnumType.__dir__` before the mixin's names. -/
-def typeDirSet (v : TypeDirView σ) : List (List Char) :=
-  setAdd (if v.ownNew then setAdd ((typeDirBase ++ (if v.isFlag then v.memberMapKeys else
-      v.memberNames)).foldl setAdd []) "__new__".toList else ((typeDirBase ++ (if v.isFlag then v.memberMapKeys else
-      v.memberNames)).foldl setAdd [])) "__init_subclass__".toList
-
-theorem enumTypeDirExact_proven : @EnumTypeDirExact σ := by
+theorem enumTypeDirExact_proven : @EnumTypeDirExact σ O := by
   intro v s
-  have hint : ∀ x, x ∈ typeDirSet v ↔
-      x ∈ typeDirBase ∨ x ∈ (if v.isFlag then v.memberMapKeys else v.memberNames) ∨
-        (v.ownNew = true ∧ x = "__new__".toList) ∨ x = "__init_subclass__".toList := by
-    intro x
-    rw [typeDirSet, mem_setAdd]
-    cases v.ownNew
-    · simp only [Bool.false_eq_true, ↓reduceIte, mem_foldl_setAdd, List.not_mem_nil, false_or, List.mem_append,
-        false_and]
-      constructor
-      · rintro ((h | h) | h)
-        · exact .inl h
-        · exact .inr (.inl h)
-        · exact .inr (.inr h)
-      · rintro (h | h | h)
-        · exact .inl (.inl h)
-        · exact .inl (.inr h)
-        · exact .inr h
-    · simp only [↓reduceIte, mem_setAdd, mem_foldl_setAdd, List.not_mem_nil, false_or, List.mem_append, true_and]
-      constructor
-      · rintro (((h | h) | h) | h)
-        · exact .inl h
-        · exact .inr (.inl h)
-        · exact .inr (.inr (.inl h))
-        · exact .inr (.inr (.inr h))
-      · rintro (h | h | h | h)
-        · exact .inl (.inl (.inl h))
-        · exact .inl (.inl (.inr h))
-        · exact .inl (.inr h)
-        · exact .inr h
-  refine ⟨fun hp => ?_, fun hp => ⟨fun e s1 he => ?_, fun d s1 hd => ?_⟩⟩
-  · refine ⟨sortedSet (typeDirSet v), ?_, (sortedSet_spec _).1, fun x => ((sortedSet_spec _).2 x).trans (hint x)⟩
-    simp only [enumTypeDir, hp, ↓reduceIte]; rfl
-  · simp only [enumTypeDir, hp, Bool.false_eq_true, ↓reduceIte, bind_apply, he]
-  · refine ⟨sortedSet (d.foldl setAdd [] ++ typeDirSet v), ?_, (sortedSet_spec _).1, fun x => ?_⟩
-    · simp only [enumTypeDir, hp, Bool.false_eq_true, ↓reduceIte, bind_apply, hd, pure_apply]; rfl
-    · rw [(sortedSet_spec _).2 x, List.mem_append, mem_foldl_setAdd, hint x]
+  have hint : ∀ ms nm x, x ∈ typeDirSet ms (!v.isObjectNew nm) ↔ x ∈ typeDirBase ∨ x ∈ ms ∨
+      (v.isObjectNew nm = false ∧ x = "__new__".toList) ∨ x = "__init_subclass__".toList := by
+    intro ms nm x
+    rw [mem_typeDirSet]
+    cases v.isObjectNew nm <;> simp
+  refine ⟨fun e s1 h => ?_, fun ms s1 h1 => ⟨fun e s2 h => ?_, fun nm s2 h2 => ⟨fun e s3 h => ?_,
+    fun i s3 h3 => ⟨fun e s4 h => ?_, fun mt s4 h4 => ⟨fun ho => ?_, fun ho => ⟨fun e s5 h => ?_,
+    fun d s5 h5 => ?_⟩⟩⟩⟩⟩⟩
+  · simp only [enumTypeDir, typeDirMembers, bind_apply, h]
+  · simp only [enumTypeDir, typeDirMembers, bind_apply, h1, h]
+  · simp only [enumTypeDir, typeDirMembers, bind_apply, h1, h2, h]
+  · simp only [enumTypeDir, typeDirMembers, bind_apply, h1, h2, h3, h]
+  · refine ⟨sortedSet (typeDirSet ms (!v.isObjectNew nm)), ?_, (sortedSet_spec _).1,
+      fun x => ((sortedSet_spec _).2 x).trans (hint ms nm x)⟩
+    simp only [enumTypeDir, typeDirMembers, bind_apply, h1, h2, h3, h4, ho, ↓reduceIte, pure_apply]; rfl
+  · simp only [enumTypeDir, typeDirMembers, bind_apply, h1, h2, h3, h4, ho, Bool.false_eq_true, ↓reduceIte, h]
+  · refine ⟨sortedSet (d.foldl setAdd [] ++ typeDirSet ms (!v.isObjectNew nm)), ?_, (sortedSet_spec _).1,
+      fun x => ?_⟩
+    · simp only [enumTypeDir, typeDirMembers, bind_apply, h1, h2, h3, h4, ho, Bool.false_eq_true, ↓reduceIte, h5,
+        pure_apply]; rfl
+    · rw [(sortedSet_spec _).2 x, List.mem_append, mem_foldl_setAdd, hint ms nm x]
       simp
 
 /-! ### `EnumType.__members__` -/
 
-/-- `EnumType.__members__`, for every class body with distinct names: the mapping has exactly the body's names (aliases
-included), each giving the first name with its value (the member), any other name is a `KeyError`, and assigning
-to it is the `TypeError` of a read-only `mappingproxy`. -/
+/-- `EnumType.__members__`, every outcome: the lookup of `cls._member_map_` runs first and its exception goes out; a
+list, a tuple or a non-mapping is the `TypeError` of `mappingproxy_check_mapping` naming its type; otherwise the result
+is a `mappingproxy` over that very object (no copy), with the state the lookup left. Indexing the proxy in any later
+state is `PyObject_GetItem` on that object in that state, so the view is live (an alias `_add_member_` adds later is
+seen), and item assignment is the read-only `mappingproxy` `TypeError`. -/
 def MembersExact : Prop :=
-  ∀ body : List (Name × EV), (body.map Prod.fst).Nodup → ∃ c, ({} : EClass).build body = .ok c ∧
-    (∀ n v, (n, v) ∈ body → ∃ m, canon body v = some m ∧ (enumMembers c).getItem n = .ok m) ∧
-    (∀ n, n ∉ body.map Prod.fst → ∃ e, (enumMembers c).getItem n = .error e ∧ e.className = "KeyError") ∧
-    (∀ (n : Name) (m : Name), (enumMembers c).setItem n m =
-      .error (.typeError "'mappingproxy' object does not support item assignment"))
+  ∀ (memberMap : PyS σ O) (isMapping : O → Bool) (tpName : O → String) (s : σ),
+    (∀ e s1, memberMap s = .error e s1 → enumMembers memberMap isMapping tpName s = .error e s1) ∧
+    (∀ m s1, memberMap s = .ok m s1 →
+      (isMapping m = true → enumMembers memberMap isMapping tpName s = .ok ⟨m⟩ s1) ∧
+      (isMapping m = false → enumMembers memberMap isMapping tpName s =
+        .error (.typeError ("mappingproxy() argument must be a mapping, not " ++ tpName m)) s1)) ∧
+    (∀ (getitem : O → O → PyS σ O) (p : ProxyObj O) (k : O) (s' : σ),
+      p.getItem getitem k s' = getitem p.mapping k s') ∧
+    (∀ (p : ProxyObj O) (k w : O) (s' : σ),
+      p.setItem k w s' = .error (.typeError "'mappingproxy' object does not support item assignment") s')
 
-theorem membersExact_proven : MembersExact := by
-  intro body hn
-  obtain ⟨c, hc, h1, -, -, -, -, -, -, -, hkeys⟩ := memberRoundTrip_proven body hn
-  refine ⟨c, hc, fun n v hm => ?_, fun n hn' => ?_, fun _ _ => rfl⟩
-  · obtain ⟨m, hm1, hg, -⟩ := h1 n v hm
-    refine ⟨m, hm1, ?_⟩
-    unfold EClass.getItem at hg
-    unfold MappingProxy.getItem enumMembers
-    simp only
-    split at hg
-    · rename_i x hx; rw [hx]; exact hg
-    · simp at hg
-  · have : (c.memberMap.lookup n).isSome = false := by
-      cases h : (c.memberMap.lookup n).isSome
-      · rfl
-      · exact absurd ((hkeys n).1 h) hn'
-    refine ⟨.keyError "~k", ?_, rfl⟩
-    unfold MappingProxy.getItem enumMembers
-    simp only
-    cases h : c.memberMap.lookup n
-    · rfl
-    · simp [h] at this
+theorem membersExact_proven : @MembersExact σ O := by
+  intro memberMap isMapping tpName s
+  refine ⟨fun e s1 h => ?_, fun m s1 h => ⟨fun hm => ?_, fun hm => ?_⟩, fun _ _ _ _ => rfl, fun _ _ _ _ => rfl⟩
+  · simp only [enumMembers, bind_apply, h]
+  · simp only [enumMembers, bind_apply, h, mappingProxyNew, hm, ↓reduceIte, pure_apply]
+  · simp only [enumMembers, bind_apply, h, mappingProxyNew, hm, Bool.false_eq_true, ↓reduceIte, throw_apply]
 
 /-! ### `EnumType.__signature__` -/
 
@@ -490,8 +506,11 @@ theorem findNewExact_proven : @FindNewExact σ O := by
 
 /-! ### Closed statements for the registry -/
 
-def EnumTypeDirExactAll : Prop := ∀ σ : Type, @EnumTypeDirExact σ
-theorem enumTypeDirExactAll_proven : EnumTypeDirExactAll := fun σ => @enumTypeDirExact_proven σ
+def EnumTypeDirExactAll : Prop := ∀ σ O : Type, @EnumTypeDirExact σ O
+theorem enumTypeDirExactAll_proven : EnumTypeDirExactAll := fun σ O => @enumTypeDirExact_proven σ O
+
+def MembersExactAll : Prop := ∀ σ O : Type, @MembersExact σ O
+theorem membersExactAll_proven : MembersExactAll := fun σ O => @membersExact_proven σ O
 
 def CheckExistingExactAll : Prop := ∀ (σ C O : Type) [DecidableEq C], @CheckExistingExact σ C O
 theorem checkExistingExactAll_proven : CheckExistingExactAll := fun σ C O _ => @checkExistingExact_proven σ C O _

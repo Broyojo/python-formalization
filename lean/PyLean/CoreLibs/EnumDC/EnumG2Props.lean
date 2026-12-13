@@ -198,35 +198,48 @@ theorem memberNamesExact_proven : MemberNamesExact := by
 
 /-! ### `Enum.__reduce_ex__` and `pickle_by_enum_name` -/
 
-/-- `Enum.__reduce_ex__` and `pickle_by_enum_name` round-trip, for every class body with different names, however its
-values alias, and every member state: `__reduce_ex__` returns `(type(member), (member._value_,))` without effects, and
-calling the class with that argument (`EnumType.__call__` to `Enum.__new__`) returns the member itself (the first name
-with that value); `pickle_by_enum_name` returns `(getattr, (type(member), member._name_))`, and the class's attribute of
-that name (`_add_member_` stores each member under its name; read here as `cls[name]`) is the member itself. -/
+/-- `Enum.__reduce_ex__` and `pickle_by_enum_name`, every outcome, for every object `self` and however its attribute
+lookups behave (each may raise and change the state). `__reduce_ex__` looks up `self.__class__`, then `self._value_`,
+each one's exception going out with the state it left, and returns `(cls, (value,))` in the state the second lookup
+left. `pickle_by_enum_name` evaluates the global name `getattr`, then `self.__class__`, then `self._name_`, in that order
+with the same rule for exceptions, and returns `(getattr, (cls, name))`, its first item the very object the global
+name gave (normally the builtin `getattr`). And the round trip of `__reduce_ex__`: for every class body with distinct
+names, however its values alias, calling the class with a member value (`EnumType.__call__` to `Enum.__new__`) gives the
+member itself, the first name with that value. -/
 def ReduceRoundTrip : Prop :=
+  (∀ (σ O : Type) (E : Env σ O) (self : O) (s : σ),
+    (∀ e s1, E.getattr self "__class__".toList s = .error e s1 → enumReduceEx E self s = .error e s1) ∧
+    ∀ c s1, E.getattr self "__class__".toList s = .ok c s1 →
+    (∀ e s2, E.getattr self "_value_".toList s1 = .error e s2 → enumReduceEx E self s = .error e s2) ∧
+    ∀ v s2, E.getattr self "_value_".toList s1 = .ok v s2 → enumReduceEx E self s = .ok (c, [v]) s2) ∧
+  (∀ (σ O : Type) (E : Env σ O) (g : PyS σ O) (self : O) (s : σ),
+    (∀ e s1, g s = .error e s1 → pickleByEnumName E g self s = .error e s1) ∧
+    ∀ f s1, g s = .ok f s1 →
+    (∀ e s2, E.getattr self "__class__".toList s1 = .error e s2 → pickleByEnumName E g self s = .error e s2) ∧
+    ∀ c s2, E.getattr self "__class__".toList s1 = .ok c s2 →
+    (∀ e s3, E.getattr self "_name_".toList s2 = .error e s3 → pickleByEnumName E g self s = .error e s3) ∧
+    ∀ n s3, E.getattr self "_name_".toList s2 = .ok n s3 → pickleByEnumName E g self s = .ok (f, (c, n)) s3) ∧
   ∀ body : List (Name × EV), (body.map Prod.fst).Nodup → ∃ c, ({} : EClass).build body = .ok c ∧
-    ∀ (σ : Type) (view : σ → MView EV) (s : σ) (n : Name) (v : EV) (m : Name), (n, v) ∈ body →
-      canon body v = some m → (view s).value = v → (view s).name = .atom (.str (String.ofList m)) →
-      enumReduceEx view s = .ok ((view s).cls, [v]) s ∧ enumNew c none v false .none = .ok m ∧
-      pickleByEnumName view s = .ok ((view s).cls, .atom (.str (String.ofList m))) s ∧ c.getItem m = .ok m
+    ∀ (n : Name) (v : EV) (m : Name), (n, v) ∈ body → canon body v = some m → enumNew c none v false .none = .ok m
 
 theorem reduceRoundTrip_proven : ReduceRoundTrip := by
-  intro body hn
-  obtain ⟨c, hc, h1, -⟩ := memberRoundTrip_proven body hn
-  refine ⟨c, hc, fun σ view s n v m hnv hm hv hname => ?_⟩
-  obtain ⟨m1, hm1, _, _, hnew⟩ := h1 n v hnv
-  rw [hm] at hm1
-  simp only [Option.some.injEq] at hm1
-  subst hm1
-  obtain ⟨m2, hm2, hget, _, _⟩ := h1 m v (canon_mem hm)
-  rw [hm] at hm2
-  simp only [Option.some.injEq] at hm2
-  subst hm2
-  refine ⟨?_, hnew, ?_, hget⟩
-  · show EStateM.Result.ok ((view s).cls, [(view s).value]) s = _
-    rw [hv]
-  · show EStateM.Result.ok ((view s).cls, (view s).name) s = _
-    rw [hname]
+  refine ⟨fun σ O E self s => ⟨fun e s1 h => ?_, fun c s1 h1 => ⟨fun e s2 h => ?_, fun v s2 h2 => ?_⟩⟩,
+    fun σ O E g self s => ⟨fun e s1 h => ?_, fun f s1 h1 => ⟨fun e s2 h => ?_, fun c s2 h2 =>
+      ⟨fun e s3 h => ?_, fun n s3 h3 => ?_⟩⟩⟩, fun body hn => ?_⟩
+  · simp only [enumReduceEx, bind_apply, h]
+  · simp only [enumReduceEx, bind_apply, h1, h]
+  · simp only [enumReduceEx, bind_apply, h1, h2, pure_apply]
+  · simp only [pickleByEnumName, bind_apply, h]
+  · simp only [pickleByEnumName, bind_apply, h1, h]
+  · simp only [pickleByEnumName, bind_apply, h1, h2, h]
+  · simp only [pickleByEnumName, bind_apply, h1, h2, h3, pure_apply]
+  · obtain ⟨c, hc, h1, -⟩ := memberRoundTrip_proven body hn
+    refine ⟨c, hc, fun n v m hnv hm => ?_⟩
+    obtain ⟨m1, hm1, _, _, hnew⟩ := h1 n v hnv
+    rw [hm] at hm1
+    simp only [Option.some.injEq] at hm1
+    subst hm1
+    exact hnew
 
 /-! ### `Enum._generate_next_value_` -/
 

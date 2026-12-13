@@ -7951,7 +7951,69 @@ def enumdc_e2_newdata(case):
 
 
 def enumdc_e2_gtdir(rng):
-    return {"fn": "enumdc.e2_tdir", "k": rng.randrange(0, 8)}
+    k = rng.randrange(0, 8)
+    c = {"fn": "enumdc.e2_tdir", "k": k}
+    if k < 7 and rng.random() < .7:   # never touch enum.Enum itself
+        excs = [["KeyError", "'kd'"], ["ValueError", "vd"], ["AttributeError", "ad"], ["RuntimeError", "rd"]]
+        rng.shuffle(excs)
+        c["raise"] = {w: excs.pop() for w in ("map", "names", "newm", "init", "mtype") if rng.random() < .3}
+        if rng.random() < .3:
+            c["initval"] = True
+        if rng.random() < .3:
+            c["mobj"] = rng.choice(["names", "raise"])
+    return c
+
+
+class enumdc_E2Raiser:
+    def __init__(self, cls, msg):
+        self.e = (cls, msg)
+
+    def __get__(self, o, t):
+        cls, msg = self.e
+        raise {"KeyError": KeyError, "ValueError": ValueError, "AttributeError": AttributeError,
+               "RuntimeError": RuntimeError}[cls](msg.strip("'") if cls == "KeyError" else msg)
+
+
+class enumdc_E2Getter:
+    def __init__(self, v):
+        self.v = v
+
+    def __get__(self, o, t):
+        return self.v
+
+
+def enumdc_e2_look(thunk, conv=lambda v: v):
+    try:
+        return conv(thunk())
+    except Exception as e:
+        return ["raise", type(e).__name__, str(e)]
+
+
+def enumdc_e2_tdirclass(case):
+    C = enumdc_e2_tclasses()[case["k"]]
+    rs = case.get("raise", {})
+    if case.get("initval"):
+        C.__init_subclass__ = enumdc_E2Getter(5)
+    if "init" in rs:
+        C.__init_subclass__ = enumdc_E2Raiser(*rs["init"])
+    if "newm" in rs:
+        C._new_member_ = enumdc_E2Raiser(*rs["newm"])
+    if case.get("mobj"):
+        mode = case["mobj"]
+
+        class X:
+            def __dir__(self):
+                if mode == "raise":
+                    raise LookupError("xd")
+                return ["zq", "__class__", "ab"]
+        C._member_type_ = enumdc_E2Getter(X())
+    if "mtype" in rs:
+        C._member_type_ = enumdc_E2Raiser(*rs["mtype"])
+    if "names" in rs:
+        C._member_names_ = enumdc_E2Raiser(*rs["names"])
+    if "map" in rs:   # last: EnumType.__setattr__ reads _member_map_
+        C._member_map_ = enumdc_E2Raiser(*rs["map"])
+    return C
 
 
 def enumdc_e2_tclasses():
@@ -7991,16 +8053,67 @@ def enumdc_e2_tclasses():
 
 def enumdc_e2_tdirdata(case):
     E = enumdc_enum
+    C = enumdc_e2_tdirclass(case)
+    look = enumdc_e2_look
+    return C, {"flag": issubclass(C, E.Flag), "mapkeys": look(lambda: list(C._member_map_.keys())),
+               "names": look(lambda: list(C._member_names_)),
+               "newm": look(lambda: C._new_member_ is not object.__new__),
+               "init": look(lambda: C.__init_subclass__, lambda v: None),
+               "mtype": look(lambda: C._member_type_ is object),
+               "dirmix": look(lambda: dir(C._member_type_))}
+
+
+def enumdc_e2_gmembers(rng):
+    return {"fn": "enumdc.e2_members", "k": rng.randrange(0, 7),
+            "var": rng.choice(["ok", "ok", "ok", "list", "tuple", "str", "int", "raise", "raiseK"])}
+
+
+def enumdc_e2_membersclass(case):
     C = enumdc_e2_tclasses()[case["k"]]
-    return C, {"flag": issubclass(C, E.Flag), "mapkeys": list(C._member_map_.keys()), "names": list(C._member_names_),
-               "ownnew": C._new_member_ is not object.__new__, "plain": C._member_type_ is object,
-               "dirmix": dir(C._member_type_)}
+    v = case["var"]
+    if v != "ok":
+        C._member_map_ = {"list": [1], "tuple": (1,), "str": "ab", "int": 3,
+                          "raise": enumdc_E2Raiser("ValueError", "mv"),
+                          "raiseK": enumdc_E2Raiser("KeyError", "'mk'")}[v]
+    return C
+
+
+def enumdc_e2_membersrun(C):
+    """Make the proxy, then add a key to the mapping it wraps: a view shows it."""
+    p = enumdc_enum.EnumType.__members__.fget(C)
+    if isinstance(C.__dict__.get("_member_map_"), dict):
+        C._member_map_["later_" + str(len(p))] = None
+    return [k for k in p]
+
+
+def enumdc_e2_membersdata(case):
+    C = enumdc_e2_membersclass(case)
+    m = enumdc_e2_look(lambda: C._member_map_, lambda v: None)
+    try:
+        mm = C._member_map_
+        isinstance_map = not isinstance(mm, (list, tuple)) and hasattr(type(mm), "__getitem__")
+        tn = type(mm).__name__
+    except Exception:
+        isinstance_map, tn = False, ""
+    later = enumdc_e2_look(lambda: enumdc_e2_membersrun(enumdc_e2_membersclass(case)), lambda v: v)
+    return {"map": m, "ismap": isinstance_map, "tpname": tn,
+            "later": later if isinstance(later, list) and (not later or later[0] != "raise") else []}
+
+
+def enumdc_e2_gpickle(rng):
+    attrs = []
+    for n in ("__class__", "_name_", "_value_"):
+        if rng.random() < .9:
+            attrs.append([0, n, rng.choice([3, "Q", "nm", ["raise", "ValueError", "pv"],
+                                            ["raise", "KeyError", "'pk'"], ["raise", "AttributeError", n]])])
+    return {"fn": "enumdc.e2_pickle", "which": rng.choice(["pk", "rx"]),
+            "g": rng.choice(["builtin", "builtin", "rebind"]), "attrs": attrs}
 
 
 def enumdc_e2gen(rng):
     r = rng.randrange(0, 10)
     if rng.random() < float(os.environ.get("ENUMDC_E2B", ".4")):
-        r2 = rng.randrange(0, 10)
+        r2 = rng.randrange(0, 12)
         if r2 < 5:
             c = enumdc_e2_gcls(rng)
             _, rows, own, o, e = enumdc_e2_clsrun(c)
@@ -8018,6 +8131,12 @@ def enumdc_e2gen(rng):
             c = enumdc_e2_gtdir(rng)
             c.update(enumdc_e2_tdirdata(c)[1])
             return c
+        if r2 >= 10:
+            if rng.random() < .5:
+                c = enumdc_e2_gmembers(rng)
+                c.update(enumdc_e2_membersdata(c))
+                return c
+            return enumdc_e2_gpickle(rng)
         k = rng.randrange(0, 8)
         C = enumdc_e2_tclasses()[k]
         return {"fn": "enumdc.e2_trepr", "k": k,
@@ -8078,6 +8197,22 @@ def enumdc_e2run(case):
     if fn == "e2_tdir":
         C, _ = enumdc_e2_tdirdata(case)
         return py_result(lambda: E.EnumType.__dir__(C))
+    if fn == "e2_members":
+        C = enumdc_e2_membersclass(case)
+        return py_result(lambda: enumdc_e2_membersrun(C))
+    if fn == "e2_pickle":
+        refs = enumdc_em_refs(case)
+        if case["which"] == "rx":
+            return py_result(lambda: (lambda r: [enumdc_em_enc(r[0]), [enumdc_em_enc(x) for x in r[1]]])(
+                E.Enum.__reduce_ex__(refs[0], 2)))
+        if case["g"] == "rebind":
+            E.getattr = 7
+        try:
+            return py_result(lambda: (lambda r: [r[0] is getattr, enumdc_em_enc(r[1][0]), enumdc_em_enc(r[1][1])])(
+                E.pickle_by_enum_name(refs[0], 2)))
+        finally:
+            if case["g"] == "rebind":
+                del E.getattr
     if fn == "e2_trepr":
         C = enumdc_e2_tclasses()[case["k"]]
         return {"ok": [repr(C), str(C.__signature__)]}

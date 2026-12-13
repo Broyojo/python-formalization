@@ -135,6 +135,15 @@ def decStrs (j : Json) : Except String (List (List Char)) := do
   pure ((← j.getArr?).toList.filterMap fun x => (x.getStr?.toOption.map String.toList))
 
 
+/-- A fallible lookup: `["raise", cls, msg]` raises, anything else is decoded by `ok`. -/
+def decLook {α : Type} (j : Json) (ok : Json → Except String α) : Except String (PyS Unit α) := do
+  match j with
+  | .arr a =>
+    if (a.getD 0 .null) == Json.str "raise" then
+      pure (throw (.named (← (a.getD 1 .null).getStr?) (← (a.getD 2 .null).getStr?)))
+    else pure (pure (← ok j))
+  | _ => pure (pure (← ok j))
+
 def natsOf (j : Json) : Except String (List Nat) := do (← j.getArr?).toList.mapM (·.getNat?)
 
 /-- One class of a case's graph. -/
@@ -222,12 +231,44 @@ def runE2b (fn : String) (j : Json) : Except String Json := do
     let r := runS (findNew ne (optNat j "cnew") mt (optNat j "fe"))
     pure (encPy (fun (t : Nat × Bool × Bool) => toJson [toJson t.1, toJson t.2.1, toJson t.2.2]) r)
   | "e2_tdir" =>
-    let dm ← decStrs (← field j "dirmix")
-    let v : TypeDirView Unit :=
-      { isFlag := ← getBool j "flag", memberMapKeys := ← decStrs (← field j "mapkeys"),
-        memberNames := ← decStrs (← field j "names"), ownNew := ← getBool j "ownnew", plain := ← getBool j "plain",
-        dirMixin := pure dm }
+    -- objects: 0 is `object` / `object.__new__`, 1 anything else
+    let dm ← decLook (← field j "dirmix") decStrs
+    let v : TypeDirView Unit Nat :=
+      { isFlag := ← getBool j "flag", memberMapKeys := ← decLook (← field j "mapkeys") decStrs,
+        memberNames := ← decLook (← field j "names") decStrs,
+        newMember := ← decLook (← field j "newm") (fun x => do pure (if ← x.getBool? then 1 else 0)),
+        isObjectNew := fun o => o == 0,
+        initSubclass := ← decLook (← field j "init") (fun _ => pure 1),
+        memberType := ← decLook (← field j "mtype") (fun x => do pure (if ← x.getBool? then 0 else 1)),
+        isObject := fun o => o == 0,
+        dir := fun _ => dm }
     pure (encPy strsJ (runS (enumTypeDir v)))
+  | "e2_members" =>
+    -- object 0 is what `cls._member_map_` gave; `getitem` reads its keys as they are when the proxy is indexed
+    let mm : PyS Unit Nat ← decLook (← field j "map") (fun _ => pure 0)
+    let isMap ← getBool j "ismap"
+    let tn ← getStr j "tpname"
+    let later ← decStrs (← field j "later")
+    let r := runS (enumMembers mm (fun _ => isMap) (fun _ => tn))
+    let gi : Nat → Nat → PyS Unit Nat := fun o k => if o == 0 then pure k else throw (.named "KeyError" "?")
+    pure (encPy (fun (p : ProxyObj Nat) =>
+      toJson ((List.range later.length).filterMap fun i =>
+        match runS (p.getItem gi i) with
+        | .ok k => later[k]?.map String.ofList
+        | .error _ => none)) r)
+  | "e2_pickle" =>
+    let attrs ← decAttrs j
+    let E : Env Unit DO := doEnv attrs
+    -- the global `getattr`: the builtin, or rebound in enum's globals to the int 7
+    let g : PyS Unit DO ← decLook (← field j "g") (fun x =>
+      pure (if x == Json.str "rebind" then .a (.int 7) else .a (.fn "getattr")))
+    let self : DO := .a (.ref 0)
+    let isG : DO → Bool := fun o => match o with | .a (.fn "getattr") => true | _ => false
+    if (← getStr j "which") == "rx" then
+      pure (encPy (fun (t : DO × List DO) => toJson [doJ t.1, toJson (t.2.map doJ)]) (runS (enumReduceEx E self)))
+    else
+      pure (encPy (fun (t : DO × (DO × DO)) => toJson [toJson (isG t.1), doJ t.2.1, doJ t.2.2])
+        (runS (pickleByEnumName E g self)))
   | "e2_trepr" =>
     let r := enumTypeRepr true (← getBool j "flag") (← getStr j "name").toList
     let hm ← getBool j "members"

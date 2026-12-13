@@ -32,14 +32,14 @@ def EnumDict.takesMemberBranch (d : EnumDict) (key : Name) (v : EV) : Bool :=
 variable {α : Type}
 
 /-- `Enum._generate_next_value_(name, start, count, last_values)`, Lib/enum.py:1265-1283, for values of any type
-`α`, `last_values` a list. `if not last_values` (:1275) is the truth of a list. `sorted(last_values)` (:1278) is
+`α`, `last_values` a list. `if not last_values` (:1274) is the truth of a list. `sorted(last_values)` (:1277) is
 `list.sort` of a copy, `ListSort.listSortImplF` with `bool(a < b)` (`o.lt`) as the comparison, which may raise: count_run,
 binarysort and the merges of `Objects/listobject.c`, so whether and which comparison raises, and which of equal items
 ends last, are those of the C code. A comparison is a function of its operands (one that changes other objects is out of
 scope). A `TypeError` (or subclass) from the sort is replaced by `TypeError('unable to sort non-numeric values')`
-(:1279-1280), anything else goes out. `.pop()` (:1278) takes the last item; the sorted list of a non-empty list is not
-empty, so the `IndexError` branch is never taken. `last_value + 1` (:1282) is `o.succ`; a `TypeError` (or subclass)
-from it is replaced by `TypeError('unable to increment %r' % (last_value, ))` (:1283-1284), whose `%r` runs first
+(:1278-1279), anything else goes out. `.pop()` (:1277) takes the last item; the sorted list of a non-empty list is not
+empty, so the `IndexError` branch is never taken. `last_value + 1` (:1281) is `o.succ`; a `TypeError` (or subclass)
+from it is replaced by `TypeError('unable to increment %r' % (last_value, ))` (:1282-1283), whose `%r` runs first
 (`o.repr`; its exception goes out instead). -/
 def enumGenerateG (o : Ops α) (start : α) (last : List α) : Py α :=
   if last.isEmpty then .ok start

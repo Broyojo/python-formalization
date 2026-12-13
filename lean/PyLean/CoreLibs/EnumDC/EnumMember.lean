@@ -428,10 +428,13 @@ def enumFormat (E : Env σ O) (self : O) (spec : List Char) : PyS σ (List Char)
 def enumHash (E : Env σ O) (view : σ → MView O) : PyS σ Int := do
   E.hash (view (← get)).name
 
-/-- `Enum.__reduce_ex__`, Lib/enum.py:1331-1332: `self.__class__, (self._value_, )`. -/
-def enumReduceEx (view : σ → MView O) : PyS σ (O × List O) := do
-  let m := view (← get)
-  pure (m.cls, [m.value])
+/-- `Enum.__reduce_ex__`, Lib/enum.py:1331-1332: `self.__class__, (self._value_, )`, the two attribute lookups in
+that order (`E.getattr`, Python code through `type(self).__getattribute__`, which a mixed-in type may override; each
+may raise). The result is the pair `(cls, (value,))`, the one-tuple as a one-item list. -/
+def enumReduceEx (E : Env σ O) (self : O) : PyS σ (O × List O) := do
+  let c ← E.getattr self "__class__".toList
+  let v ← E.getattr self "_value_".toList
+  pure (c, [v])
 
 /-- `Flag.__repr__`, Lib/enum.py:1590-1596: `cls_name` and `v_repr` first, then `self._name_ is None`, then the tuple
 read again. -/
@@ -553,10 +556,14 @@ def pickleByGlobalName (E : Env σ O) (nameProp : σ → PropObj O) (view : σ �
   let m := view (← get)
   propGet E nameProp (some self) m.cls
 
-/-- `pickle_by_enum_name(self, proto)`, Lib/enum.py:1410-1412: `getattr, (self.__class__, self._name_)`; the pair is
-the arguments for `getattr`. -/
-def pickleByEnumName (view : σ → MView O) : PyS σ (O × O) := do
-  let m := view (← get)
-  pure (m.cls, m.name)
+/-- `pickle_by_enum_name(self, proto)`, Lib/enum.py:1410-1412: `getattr, (self.__class__, self._name_)`, evaluated
+left to right: the global name `getattr` (`globalGetattr`: enum.py's module globals, then `builtins`, so normally the
+builtin `getattr` itself, and a `NameError` if neither has it), then `self.__class__`, then `self._name_` (each through
+`E.getattr`, which may raise). The result is the 2-tuple `(getattr, (cls, name))`. -/
+def pickleByEnumName (E : Env σ O) (globalGetattr : PyS σ O) (self : O) : PyS σ (O × (O × O)) := do
+  let g ← globalGetattr
+  let c ← E.getattr self "__class__".toList
+  let n ← E.getattr self "_name_".toList
+  pure (g, (c, n))
 
 end PyLean.CoreLibs.EnumDC

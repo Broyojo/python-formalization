@@ -57,56 +57,85 @@ def typeDirBase : List (List Char) :=
   ["__class__".toList, "__contains__".toList, "__doc__".toList, "__getitem__".toList, "__iter__".toList,
    "__len__".toList, "__members__".toList, "__module__".toList, "__name__".toList, "__qualname__".toList]
 
-/-- What `EnumType.__dir__` reads of the class. -/
-structure TypeDirView (σ : Type) where
+/-- What `EnumType.__dir__` reads of the class, in source order. Each attribute of `cls` is looked up through the
+metaclass (`type_getattro`), which runs a descriptor's `__get__`: Python code that may raise, so each lookup is a
+callback in `PyS`. Scope: `issubclass(cls, Flag)` is a fact of the class graph (no `__subclasscheck__` override);
+`_member_map_` is a dict with `str` keys and `_member_names_` a list of `str` (as `EnumType.__new__` leaves them;
+rebinding them to other types, which makes `[...] + members` or `sorted` raise, is out of scope), and `dir()` of the
+member type gives `str`s. -/
+structure TypeDirView (σ O : Type) where
   /-- `issubclass(cls, Flag)` (:779). -/
   isFlag : Bool
-  /-- `list(cls._member_map_.keys())`, aliases included (:780). -/
-  memberMapKeys : List (List Char)
+  /-- `list(cls._member_map_.keys())`, aliases included (:780): the lookup, `.keys()` and `list`. -/
+  memberMapKeys : PyS σ (List (List Char))
   /-- `cls._member_names_` (:782). -/
-  memberNames : List (List Char)
-  /-- `cls._new_member_ is not object.__new__` (:790). -/
-  ownNew : Bool
-  /-- `cls._member_type_ is object` (:794). -/
-  plain : Bool
-  /-- `dir(cls._member_type_)` (:798), Python code (a metaclass `__dir__`): its names. -/
-  dirMixin : PyS σ (List (List Char))
+  memberNames : PyS σ (List (List Char))
+  /-- `cls._new_member_` (:790). -/
+  newMember : PyS σ O
+  /-- `o is object.__new__` (:790): `object.__new__` is one object, the `tp_new` wrapper stored in `object`'s dict. -/
+  isObjectNew : O → Bool
+  /-- `cls.__init_subclass__` (:792). -/
+  initSubclass : PyS σ O
+  /-- `cls._member_type_` (:794). -/
+  memberType : PyS σ O
+  /-- `o is object` (:794). -/
+  isObject : O → Bool
+  /-- `dir(o)` (:798), Python code (the type's `__dir__`): its names. -/
+  dir : O → PyS σ (List (List Char))
 
-/-- `EnumType.__dir__(cls)`, Lib/enum.py:778-798. The test of :792, `cls.__init_subclass__ is not
-object.__init_subclass__`, is always true: `__init_subclass__` is a class method, found on `object` as a
-`classmethod_descriptor` (Objects/typeobject.c `object_methods`, `METH_CLASS`) or on the class as a `classmethod`, and
-each attribute access binds it anew (`classmethod_get`, Objects/descrobject.c; `cm_descr_get`, Objects/funcobject.c),
-so the two sides are two new bound-method objects, never the same; `'__init_subclass__'` is always added. -/
-def enumTypeDir (v : TypeDirView σ) : PyS σ (List (List Char)) := do
-  let members := if v.isFlag then v.memberMapKeys else v.memberNames
+/-- `members`, :779-782: the keys of `_member_map_` for a `Flag`, `_member_names_` otherwise. -/
+def typeDirMembers (v : TypeDirView σ O) : PyS σ (List (List Char)) :=
+  if v.isFlag then v.memberMapKeys else v.memberNames
+
+/-- `EnumType.__dir__(cls)`, Lib/enum.py:778-798, every lookup in source order. The test of :792,
+`cls.__init_subclass__ is not object.__init_subclass__`, evaluates `cls.__init_subclass__` first (its exception goes
+out), then `object.__init_subclass__`: a class method found on `object` as a `classmethod_descriptor`
+(Objects/typeobject.c `object_methods`, `METH_CLASS`), which each access binds anew (`classmethod_get`,
+Objects/descrobject.c), so the right side is a new bound-method object, never the object the left side gave (that one is
+still held on the stack); once the lookup succeeds `'__init_subclass__'` is always added. -/
+def enumTypeDir (v : TypeDirView σ O) : PyS σ (List (List Char)) := do
+  let members ← typeDirMembers v
   let interesting := (typeDirBase ++ members).foldl setAdd []
-  let interesting := if v.ownNew then setAdd interesting "__new__".toList else interesting
+  let nm ← v.newMember
+  let interesting := if !v.isObjectNew nm then setAdd interesting "__new__".toList else interesting
+  let _ ← v.initSubclass
   let interesting := setAdd interesting "__init_subclass__".toList
-  if v.plain then pure (sortedSet interesting)
+  let mt ← v.memberType
+  if v.isObject mt then pure (sortedSet interesting)
   else do
-    let d ← v.dirMixin
+    let d ← v.dir mt
     pure (sortedSet (d.foldl setAdd [] ++ interesting))
 
 /-! ### `EnumType.__members__`, Lib/enum.py:819-826 -/
 
-/-- A `types.MappingProxyType` over a dict: its items in order. -/
-structure MappingProxy (β : Type) where
-  items : List (Name × β)
+/-- A `mappingproxy` object (Objects/descrobject.c `mappingproxyobject`): the mapping object it holds by reference
+(`mappingproxy->mapping = Py_NewRef(mapping)`, :1298), not a copy. -/
+structure ProxyObj (O : Type) where
+  mapping : O
 
-/-- `EnumType.__members__(cls)`: `MappingProxyType(cls._member_map_)`, a read-only view of the name to member
-mapping, aliases included. -/
-def enumMembers (c : EClass) : MappingProxy Name := ⟨c.memberMap⟩
+/-- `types.MappingProxyType(m)`, `mappingproxy_new_impl` (Objects/descrobject.c:1286-1301) and
+`mappingproxy_check_mapping` (:1263-1275): `isMapping m` is `PyMapping_Check(m) && !PyList_Check(m) &&
+!PyTuple_Check(m)`, `tpName m` is `Py_TYPE(m)->tp_name`. -/
+def mappingProxyNew (isMapping : O → Bool) (tpName : O → String) (m : O) : PyS σ (ProxyObj O) :=
+  if isMapping m then pure ⟨m⟩
+  else throw (.typeError ("mappingproxy() argument must be a mapping, not " ++ tpName m))
 
-/-- `proxy[k]`: the dict's item, or `KeyError`. -/
-def MappingProxy.getItem {β : Type} (p : MappingProxy β) (k : Name) : Py β :=
-  match p.items.lookup k with
-  | some v => .ok v
-  | none => .error (.keyError "~k")
+/-- `EnumType.__members__(cls)`, Lib/enum.py:819-826: `MappingProxyType(cls._member_map_)`. `memberMap` is the lookup
+of `cls._member_map_` through the metaclass (a descriptor's `__get__` may raise); the proxy wraps the very object it
+gives. Scope: enum.py's global `MappingProxyType` is `types.MappingProxyType` (rebinding it is out of scope). -/
+def enumMembers (memberMap : PyS σ O) (isMapping : O → Bool) (tpName : O → String) : PyS σ (ProxyObj O) := do
+  let m ← memberMap
+  mappingProxyNew isMapping tpName m
 
-/-- `proxy[k] = v`: `mappingproxy` has no `mp_ass_subscript` (Objects/descrobject.c `mappingproxy_as_mapping`), so
+/-- `proxy[k]`, `mappingproxy_getitem` (Objects/descrobject.c:1051-1056): `PyObject_GetItem(pp->mapping, key)` on the
+wrapped object, run in the state of the access, so a change to that object after the proxy was made is seen. -/
+def ProxyObj.getItem (getitem : O → O → PyS σ O) (p : ProxyObj O) (k : O) : PyS σ O :=
+  getitem p.mapping k
+
+/-- `proxy[k] = v`: `mappingproxy` has no `mp_ass_subscript` (Objects/descrobject.c:1058-1062), so
 `PyObject_SetItem` raises (Objects/abstract.c). -/
-def MappingProxy.setItem {β : Type} (_p : MappingProxy β) (_k : Name) (_v : β) : Py Unit :=
-  .error (.typeError "'mappingproxy' object does not support item assignment")
+def ProxyObj.setItem (_p : ProxyObj O) (_k _v : O) : PyS σ Unit :=
+  throw (.typeError "'mappingproxy' object does not support item assignment")
 
 /-! ### `EnumType.__signature__`, Lib/enum.py:1118-1129 -/
 
