@@ -505,6 +505,7 @@ def entries : List Entry := [
     statement := "print_stack() with the default file=None writes all of its output to one stream (the docs say sys.stdout, the docstring sys.stderr). False: the header and exception lines go to sys.stdout, the frames from traceback.print_list to sys.stderr."
     source := "Lib/asyncio/base_tasks.py:83-94; Lib/asyncio/tasks.py:181-189; Doc/library/asyncio-task.rst:1361-1362"
     status := .refuted, prop := ``H.PrintStackOneStream, thm := some ``H.printStackOneStream_refuted
+    bug := some "asynciofut-print-stack-split-streams"
     notes := "bugs/asynciofut-print-stack-split-streams.yaml; REPRODUCED on 3.15.2 and main. Related: gh-97725 (docs changed to sys.stdout; the stderr frames not discussed)." },
   { id := "asynciofut-frame-throw-delegate", pyFile := "Lib/asyncio/tasks.py"
     pyFns := []

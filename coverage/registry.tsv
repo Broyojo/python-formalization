@@ -456,6 +456,10 @@ asynciofut-t-aci-anext	proven	Lib/asyncio/tasks.py	_AsCompletedIterator.__anext_
 asynciofut-t-aci-wait-for-one	proven	Lib/asyncio/tasks.py	_AsCompletedIterator._wait_for_one
 asynciofut-t-aci-handle-completion	proven	Lib/asyncio/tasks.py	_AsCompletedIterator._handle_completion
 asynciofut-t-aci-handle-timeout	proven	Lib/asyncio/tasks.py	_AsCompletedIterator._handle_timeout
+asynciofut-t-repr	proven	Lib/asyncio/tasks.py	Task.__repr__
+asynciofut-t-get-stack	proven	Lib/asyncio/tasks.py	Task.get_stack
+asynciofut-t-print-stack	proven	Lib/asyncio/tasks.py	Task.print_stack
+asynciofut-t-print-stack-one-stream	refuted	Lib/asyncio/tasks.py	Task.print_stack
 asynciofut-frame-throw-delegate	proven	Lib/asyncio/tasks.py	
 threadingprims-semaphore-conserve	proven	Lib/threading.py	Semaphore.__init__,Semaphore.acquire,Semaphore.release
 threadingprims-boundedsemaphore-bound	proven	Lib/threading.py	BoundedSemaphore.__init__,BoundedSemaphore.release
