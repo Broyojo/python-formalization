@@ -1691,10 +1691,10 @@ def gen_case_t(rng):
     # Hashes are small and non-negative when they can equal another key's: CPython's probe sequence
     # can come back to an entry of equal hash before it reaches an empty slot when the hash is large
     # (the perturbation), comparing that entry again, which the model does not count (a stated
-    # scope limit (4), TaskHash.lean). So a K hashes like a small int or a loop (as a key of _current_tasks), never like a str.
+    # scope limit (4), TaskHash.lean). So a K hashes like a small int, never like a str, a loop or a task (identity hashes are large).
     for _ in range(rng.randint(0, 4)):
         hs = rng.choice([5, 5, 5, 1, 0, 7, ["raise", rng.choice(["TypeError", "U0"]), "hm"], ["nonint"],
-                         ["of", rng.choice([5, True, 0, {"fs": 0}])]])
+                         ["of", rng.choice([5, True, 0])]])
         es = rng.choice([["ret", True], ["ret", False], ["ret", {"ni": 1}], ["ret", 0], ["ret", {"s": "y"}],
                          ["raise", rng.choice(["U0", "RuntimeError"])], ["ident"], ["ident"]])
         keys.append([hs, es])

@@ -38,8 +38,9 @@ entries for the same object (only in the `WeakSet`, for an object whose `__eq__`
 reflexive) are ranked alike and probed in the order they were added. (4) A lookup compares each
 entry of equal hash at most once. CPython's probe sequence (`Objects/setobject.c:221-249`,
 `Objects/dictobject.c:1082-1121`) can return to a slot it has visited before reaching an empty
-one, comparing that entry again, when the perturbation keeps the index cycling (seen with a hash
-of `-2`); the difftest keeps colliding hashes small and non-negative.
+one, comparing that entry again, when the perturbation keeps the index cycling (seen with hashes
+of `-2`, of a `str` and of an identity-hashed object); the difftest keeps colliding hashes small
+and non-negative.
 -/
 
 namespace PyLean.AsyncioFut.H
