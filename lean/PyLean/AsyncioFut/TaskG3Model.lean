@@ -70,10 +70,15 @@ def newFrame (f : CoFn) : M V := fun w =>
 no user code). -/
 def newPartial (waiter : V) : M V := fun w => ({ w with npart := w.npart + 1 }, .ok (.partialRW waiter w.npart))
 
-/-- How a frame is resumed. -/
+/-- How a frame is resumed: `send(v)`; `throw(e)`; and, for a frame suspended in an `await` whose
+iterator is not a generator or coroutine object, the two outcomes of `_gen_throw`'s lookup of the
+iterator's `throw` (`Objects/genobject.c:689-710`): found as `m`, so `m(e)` is called (`throwM`);
+or missing, so `e` is raised in the frame at the `await` (`raiseAt`, `throw_here`, `:719-725`). -/
 inductive Res where
   | send (v : V)
   | throw (e : V)
+  | throwM (m e : V)
+  | raiseAt (e : V)
   deriving Repr, Inhabited
 
 /-- How a piece of a body ends: suspended at `s`, yielding `y`; or returning `v`. -/
@@ -84,8 +89,14 @@ inductive Step where
 
 /-- The suspension points inside an `await` (`FRAME_SUSPENDED_YIELD_FROM`). -/
 def FrSt.delegating : FrSt → Bool
-  | .slZero .. | .slFut .. | .caw .. => true
+  | .slZero .. | .slFut .. | .caw .. | .wtAw .. | .wtWait .. => true
   | _ => false
+
+/-- The iterator a frame suspended in an `await` delegates to (`_PyFrame_StackPeek(frame, 2)`,
+`Objects/genobject.c:653`). -/
+def FrSt.awIt : FrSt → V
+  | .slZero it _ | .slFut it _ | .caw it .. | .wtAw it | .wtWait it .. => it
+  | _ => .none
 
 /-- The module globals `tasks.py` calls that are C functions with `_asyncio` and Python ones
 without (`futures.py:478-486`, `tasks.py:1137-1146`). -/
@@ -104,12 +115,22 @@ def stopExc (v : V) : ExcR :=
 section
 variable (P : Ops)
 
-/-- Resume the iterator an `await` delegates to: `inl y` when it yields `y`, `inr v` when it
-raises `StopIteration` with value `v`; any other exception propagates. -/
+/-- Resume the iterator an `await` delegates to (`SEND`, `Python/bytecodes.c:1676-1716`, and
+`PyIter_Send`, `Objects/abstract.c:2931-2953`; `_gen_throw`, `Objects/genobject.c:651-716`):
+`send(v)` of a generator or coroutine object resumes its frame (`it.send(v)`); any other iterator
+gets `__next__()` for `None` (`Meth.next`) and `it.send(v)` otherwise; `throw(e)` of a generator or
+coroutine object is `it.throw(e)`; the `throw` method `_gen_throw` found on another iterator is
+called with `e`; when it found none, `e` is raised at the `await`. Then: `inl y` when the
+iterator yields `y`, `inr v` when it raises `StopIteration` with value `v` (`CLEANUP_THROW`
+treats a `StopIteration` raised at the `await` the same way); any other exception propagates. -/
 def subResume (it : V) (r : Res) : M (Sum V V) := do
   let o ← capture (match r with
-    | .send v => P.meth it .send [v]
-    | .throw e => P.meth it .throw [e])
+    | .send v => match it with
+      | .frame .. => P.meth it .send [v]
+      | _ => if v = .none then P.meth it .next [] else P.meth it .send [v]
+    | .throw e => P.meth it .throw [e]
+    | .throwM m e => P.callF m [e]
+    | .raiseAt e => raise e)
   match o with
   | .ok y => pure (.inl y)
   | .error e => do
@@ -151,6 +172,8 @@ def sleep0Resume (r : Res) : M Step :=
   match r with
   | .send _ => pure (.ret .none)
   | .throw e => raise e
+  -- unreachable: `frameResume` makes these only for a frame suspended in an `await`
+  | .throwM _ e | .raiseAt e => raise e
 
 /-! ## `Future.__await__` (`futures.py:296-302`), the iterator of a `_PyFuture` -/
 
@@ -170,6 +193,8 @@ def faResume (fut : V) (r : Res) : M Step :=
   match r with
   | .send _ => faTail P fut
   | .throw e => raise e
+  -- unreachable: `frameResume` makes these only for a frame suspended in an `await`
+  | .throwM _ e | .raiseAt e => raise e
 
 /-! ## `sleep(delay, result=None)` (`tasks.py:710-727`) -/
 
@@ -274,69 +299,6 @@ def cawResume (E : Env) (st : FrSt) (r : Res) : M Step :=
   match st with
   | .caw it fut cb cur => do cawAfter P E fut cb cur (← capture (awaitAgain P it r))
   | _ => fuel
-
-/-! ## The frame protocol -/
-
-def bodyStart (E : Env) : CoFn → M Step
-  | .sleep0 => sleep0Start
-  | .futAwait f => faStart P f
-  | .sleep d r => sleepStart P d r
-  | .cancelAndWait f => cawStart P E f
-
-def bodyResume (E : Env) (f : CoFn) (st : FrSt) (r : Res) : M Step :=
-  match f with
-  | .sleep0 => sleep0Resume r
-  | .futAwait fut => faResume P fut r
-  | .sleep .. => sleepResume P st r
-  | .cancelAndWait _ => cawResume P E st r
-
-/-- Run a piece of the body of frame `n` (marked running meanwhile) and turn its `Step` into what
-`send`/`throw` give their caller. -/
-def runBody (n : Nat) (kind : String) (b : M Step) : M V := do
-  setFrSt n .running
-  match ← capture b with
-  | .ok (.yld y s) => do
-    setFrSt n s
-    pure y
-  | .ok (.ret v) => do
-    setFrSt n .done
-    raise (← newExc (stopExc v))
-  | .error e => do
-    setFrSt n .done
-    if excCls (← getW) e = some .stopIteration then
-      raise (← newExc { cls := .runtime, args := [.str s!"{kind} raised StopIteration"], cause := e })
-    else raise e
-
-/-- `throw(e)`'s check of its argument (`gen_set_exception`, `Objects/genobject.c:560-602`). -/
-def throwChk {α} (e : V) (k : M α) : M α := do
-  match e with
-  | .exc _ => k
-  | e => do
-    let w ← getW
-    raiseNew .typeE s!"exceptions must be classes or instances deriving from BaseException, not {typeName w e}"
-
-/-- **`gen.send(v)` / `gen.throw(e)`** of a modelled frame (`gen_send_ex`,
-`Objects/genobject.c:330-376`; `_gen_throw`, `:625-728`). -/
-def frameResume (E : Env) (n : Nat) (r : Res) : M V := do
-  let fr ← getFrame n
-  let g := fr.fn.isGen
-  let kind := if g then "generator" else "coroutine"
-  match r, fr.st with
-  | .send v, .fresh =>
-    if v ≠ .none then raiseNew .typeE s!"can't send non-None value to a just-started {kind}"
-    else runBody n kind (bodyStart P E fr.fn)
-  | _, .running => raiseNew .valueE s!"{kind} already executing"
-  | .send _, .done =>
-    if g then raise (← newExc (stopExc .none)) else raiseNew .runtime "cannot reuse already awaited coroutine"
-  | .throw e, .done =>
-    if g then throwChk e (raise e) else raiseNew .runtime "cannot reuse already awaited coroutine"
-  | .throw e, .fresh => throwChk e (do
-      setFrSt n .done
-      raise e)
-  | .throw e, st =>
-    if st.delegating then runBody n kind (bodyResume P E fr.fn st (.throw e))
-    else throwChk e (runBody n kind (bodyResume P E fr.fn st (.throw e)))
-  | .send v, st => runBody n kind (bodyResume P E fr.fn st (.send v))
 
 end
 

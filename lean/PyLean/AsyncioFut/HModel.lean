@@ -167,6 +167,10 @@ inductive Meth where
   /-- `PyFloat_AsDouble(o)` (`Objects/floatobject.c`) for an `o` that is not an `int`, `bool` or
   `float`: `__float__`, then `__index__`, else `TypeError`; the result is a `float`. -/
   | asDouble
+  /-- What `await`'s `SEND` does to resume an iterator that is not a generator or coroutine object
+  with `None` (`PyIter_Send`, `Objects/abstract.c:2931-2953`): `type(it).__next__(it)` when the
+  type has `tp_iternext`, else `it.send(None)`. -/
+  | next
   deriving Repr, DecidableEq, Inhabited
 
 def Meth.pyName : Meth → String
@@ -207,6 +211,7 @@ def Meth.pyName : Meth → String
   | .removeDoneCallback => "remove_done_callback"
   | .le => "__le__"
   | .asDouble => "__float__"
+  | .next => "__next__"
 
 /-- Attributes the source reads or writes on its arguments. -/
 inductive Attr where
@@ -216,6 +221,9 @@ inductive Attr where
   | awaitedBy
   | cancel
   | callSoonThreadsafe
+  /-- `throw`, looked up by `_gen_throw` on an iterator an `await` delegates to
+  (`Objects/genobject.c:690-700`). -/
+  | throw
   deriving Repr, DecidableEq, Inhabited
 
 def Attr.pyName : Attr → String
@@ -225,6 +233,7 @@ def Attr.pyName : Attr → String
   | .awaitedBy => "_Future__asyncio_awaited_by"
   | .cancel => "cancel"
   | .callSoonThreadsafe => "call_soon_threadsafe"
+  | .throw => "throw"
 
 /-- Python objects. Futures, loops, exceptions, sets and contexts are references into the world
 (identity); `ucb k` is the user callable `CB(k)`; `duck k` an instance of a user class that
@@ -293,6 +302,13 @@ inductive V where
   /-- `functools.partial(_release_waiter, waiter)`, the `n`-th partial object made (`CW.npart`,
   identity). -/
   | partialRW (waiter : V) (n : Nat)
+  /-- The function object `tasks._release_waiter`. -/
+  | releaseWaiterFn
+  /-- A 2-tuple `(a, b)`. -/
+  | tup2 (a b : V)
+  /-- The closure `_on_completion` that the `n`-th call of `tasks._wait` defines
+  (`tasks.py:510-520`), its cells `CW.wcl n`. -/
+  | onCompl (n : Nat)
   deriving Repr, DecidableEq, Inhabited
 
 /-- `_PENDING`, `_CANCELLED`, `_FINISHED` (`Lib/asyncio/base_futures.py:8-10`). -/
@@ -514,6 +530,10 @@ inductive CoFn where
   | sleep (delay result : V)
   /-- `_cancel_and_wait(fut)` (`tasks.py:545-564`). -/
   | cancelAndWait (fut : V)
+  /-- `wait(fs, timeout=timeout, return_when=rw)` (`tasks.py:414-441`). -/
+  | wait (fs timeout rw : V)
+  /-- `_wait(fs, timeout, return_when, loop)` (`tasks.py:497-542`). -/
+  | waitI (fs timeout rw loop : V)
   deriving Repr, DecidableEq, Inhabited
 
 /-- Whether calling the function makes a generator (else a coroutine). -/
@@ -540,6 +560,13 @@ inductive FrSt where
   /-- `_cancel_and_wait` in `await waiter` (`tasks.py:561`), delegating to `it`, with `fut`, `cb`
   and `cur_task` for the `finally`. -/
   | caw (it fut cb cur : V)
+  /-- `wait` in `return await _wait(...)` (`tasks.py:441`), delegating to `it`. -/
+  | wtAw (it : V)
+  /-- `_wait` in `await waiter` (`tasks.py:527`), delegating to `it`, with `fs` for the `finally`
+  and what follows, and the closure `_on_completion` (`V.onCompl n`), whose cells (`CW.wcl n`) are
+  also `_wait`'s own `timeout_handle`, `waiter` and `cur_task` (cell variables, read through the
+  cell at every use). -/
+  | wtWait (it fs : V) (n : Nat)
   deriving Repr, DecidableEq, Inhabited
 
 structure Frame where
@@ -557,6 +584,18 @@ structure Timer where
   ctx : V := .none
   cancelled : Bool := false
   loop : V := .none
+  deriving Repr, Inhabited
+
+/-- The cells of a `_wait` call's closure `_on_completion` (`tasks.py:497-520`): `counter` (the
+one the closure rebinds, `nonlocal`), `return_when`, `timeout_handle`, `waiter`, `cur_task`. They
+are `_wait`'s cell variables too (`LOAD_DEREF`/`STORE_DEREF` in both functions), and a cell can be
+rebound from outside (`fn.__closure__[i].cell_contents = x`), so every use reads the cell. -/
+structure WCl where
+  counter : Int := 0
+  rw : V := .none
+  h : V := .none
+  waiter : V := .none
+  cur : V := .none
   deriving Repr, Inhabited
 
 structure CW where
@@ -664,6 +703,9 @@ structure CW where
   the small-int cache, a `str`, a `float`, a tuple, a bound method, ...): `a is b` for such
   `a == b` (`pyIs`). Every theorem quantifies over it. -/
   isId : V → V → Bool := fun _ _ => true
+  /-- The cells of the `_on_completion` closures (`V.onCompl`). -/
+  wcl : Nat → WCl := fun _ => {}
+  nwcl : Nat := 0
 
 instance : Inhabited CW := ⟨{}⟩
 
@@ -673,7 +715,7 @@ exceptions, sets, contexts, lists, frames, timers, the difftest's objects, the c
 `NotImplemented`, and module-level functions. An `int`, `str`, `float`, tuple, `dict`, bound method or
 closure value says nothing about which object holds it. -/
 def hasIdentity : V → Bool
-  | .int _ | .str _ | .flt _ | .bound .. | .tup4 .. | .ehctx .. | .stack _ | .tdctx ..
+  | .int _ | .str _ | .flt _ | .bound .. | .tup4 .. | .tup2 .. | .ehctx .. | .stack _ | .tdctx ..
   | .checkCancel .. | .callSetState .. => false
   | _ => true
 
@@ -789,6 +831,8 @@ def typeName (w : CW) : V → String
   | .timer _ => "TimerHandle"
   | .srUnlessFn => "function"
   | .partialRW .. => "partial"
+  | .releaseWaiterFn | .onCompl _ => "function"
+  | .tup2 .. => "tuple"
 
 /-- The message of a failed attribute lookup. -/
 def attrMsg (ty name : String) : String := s!"'{ty}' object has no attribute '{name}'"
@@ -1041,6 +1085,8 @@ def typeModule (w : CW) : V → String
   | .timer _ => "asyncio.events"
   | .srUnlessFn => "builtins"
   | .partialRW .. => "functools"
+  | .releaseWaiterFn | .onCompl _ => "asyncio.tasks"
+  | .tup2 .. => "builtins"
 
 /-- Python's slice index `k` for a sequence of length `n` (`s[:k]`, `s[k:]`). -/
 def pyStop (n : Nat) (k : Int) : Nat := if k < 0 then (n + k).toNat else min k.toNat n

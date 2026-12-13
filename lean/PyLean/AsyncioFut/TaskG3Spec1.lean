@@ -36,32 +36,45 @@ open PyLean.Binary64
 /-! ## The `await` step -/
 
 /-- **`await`'s resumption of its iterator** (`subResume`). For every `Ops`, world, iterator and
-resumption: `it.send(v)` (for `send(v)`) or `it.throw(e)` (for `throw(e)`); a value it returns is
-yielded (`inl`); a `StopIteration` it raises ends the `await` with the exception's value (`inr`,
+resumption: for `send(v)`, `it.send(v)` when `it` is a generator or coroutine object (a modelled
+frame), and otherwise `it.__next__()` for `v` `None` (`Meth.next`) and `it.send(v)` for any other
+`v`; for `throw(e)`, `it.throw(e)`; for the `throw` method `m` that `_gen_throw` found, `m(e)`; when
+it found none, `e` itself, raised at the `await`. A value the call returns is yielded (`inl`); a
+`StopIteration` it raises ends the `await` with the exception's value (`inr`,
 `StopIteration.value`, its first argument or `None`); any other exception propagates. -/
 def SubResumeG3 : Prop :=
   ∀ (P : Ops) (w : CW) (it : V) (r : Res),
     subResume P it r w =
-      match (match r with | .send v => P.meth it .send [v] | .throw e => P.meth it .throw [e]) w with
+      match (match r with
+        | .send v => (match it with
+          | .frame .. => P.meth it .send [v]
+          | _ => if v = V.none then P.meth it .next [] else P.meth it .send [v])
+        | .throw e => P.meth it .throw [e]
+        | .throwM m e => P.callF m [e]
+        | .raiseAt e => (raise e : M V)) w with
       | (w1, .ok y) => (w1, .ok (.inl y))
       | (w1, .error e) =>
-        if excCls w1 e = some .stopIteration then (w1, .ok (.inr (stopValue w1 e))) else (w1, .error e)
+        if excCls w1 e = some ECls.stopIteration then (w1, .ok (.inr (stopValue w1 e))) else (w1, .error e)
+
+theorem capRes (m : M V) (w : CW) :
+    (do
+      let o ← capture m
+      match o with
+      | .ok y => pure (Sum.inl y)
+      | .error e => do
+        let w ← getW
+        if excCls w e = some ECls.stopIteration then pure (Sum.inr (stopValue w e)) else raise e : M (Sum V V)) w =
+    match m w with
+    | (w1, .ok y) => (w1, .ok (Sum.inl y))
+    | (w1, .error e) =>
+      if excCls w1 e = some ECls.stopIteration then (w1, .ok (.inr (stopValue w1 e))) else (w1, .error e) := by
+  rcases h : m w with ⟨w1, e | y⟩
+  · simp only [capture, H.M.bind_run, h, getW_run]; split <;> rfl
+  · simp only [capture, H.M.bind_run, h]; rfl
 
 theorem subResumeG3_proven : SubResumeG3 := by
   intro P w it r
-  cases r with
-  | send v =>
-    unfold subResume
-    simp only [capture_bind]
-    rcases h : P.meth it .send [v] w with ⟨w1, e | y⟩
-    · simp only [h, H.M.bind_run, getW_run]; split <;> rfl
-    · rfl
-  | throw x =>
-    unfold subResume
-    simp only [capture_bind]
-    rcases h : P.meth it .throw [x] w with ⟨w1, e | y⟩
-    · simp only [h, H.M.bind_run, getW_run]; split <;> rfl
-    · rfl
+  exact capRes _ w
 
 /-- `awaitFirst` on an object that is not a modelled frame: `type(x).__await__(x)`, then the
 first resumption of the iterator it returned. -/
@@ -426,7 +439,7 @@ theorem sleepG3c_proven : SleepG3c := by
       upd_shadow _ _ _ _ _ _ (Ne.symm hne), Ne.symm hne, getW_run, H.M.pure_run]
   · have hfr : frameResume (opsG3 (m + 2)) E n (.throw (.exc j)) w =
         runBody n "coroutine" (sleepResume (opsG3 (m + 2)) (.slZero (.frame g true) r) (.throw (.exc j))) w := by
-      simp [frameResume, hf, H.M.bind_run, getW_run, bodyResume, CoFn.isGen, FrSt.delegating]
+      simp [frameResume, hf, H.M.bind_run, getW_run, bodyResume, CoFn.isGen, FrSt.delegating, FrSt.awIt]
     rw [hfr, runBody_eq]
     have h0 := sleep0G3_proven.2.2.2.1 (opsG3 (m + 1)) (envPy (opsG3 (m + 1)))
       (w.setFr n { w.frames n with st := .running }) g j (by simp [CW.setFr, upd, hg, hne])
@@ -509,7 +522,7 @@ theorem sleepG3t_proven : SleepG3t := by
   · have hfr : frameResume (opsG3 (m + 2)) E n (.throw (.exc j)) w =
         runBody n "coroutine" (sleepResume (opsG3 (m + 2)) (.slFut (.frame g true) (.timer t))
           (.throw (.exc j))) w := by
-      simp [frameResume, hf, H.M.bind_run, getW_run, bodyResume, CoFn.isGen, FrSt.delegating]
+      simp [frameResume, hf, H.M.bind_run, getW_run, bodyResume, CoFn.isGen, FrSt.delegating, FrSt.awIt]
     rw [hfr, runBody_eq]
     have hin : frameResume (opsG3 (m + 1)) (envPy (opsG3 (m + 1))) g (.throw (.exc j))
         (w.setFr n { w.frames n with st := .running }) =

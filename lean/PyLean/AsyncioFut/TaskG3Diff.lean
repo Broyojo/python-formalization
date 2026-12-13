@@ -1,5 +1,5 @@
 import PyLean.AsyncioFut.TaskG2Diff
-import PyLean.AsyncioFut.TaskG3Model
+import PyLean.AsyncioFut.TaskFrame
 
 /-!
 `opsG3`, the difftest's classes for `tasks.py` group 3, and the differential-testing handler for

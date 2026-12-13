@@ -277,6 +277,9 @@ def encV (w : CW) : Nat → V → Json
   | _, .timer n => Json.mkObj [("timer", toJson n)]
   | _, .srUnlessFn => "srUnless"
   | d + 1, .partialRW a n => Json.mkObj [("partial", Json.arr #[encV w d a, toJson n])]
+  | _, .releaseWaiterFn => "releaseWaiter"
+  | d + 1, .tup2 a b => Json.mkObj [("tup", Json.arr #[encV w d a, encV w d b])]
+  | _, .onCompl n => Json.mkObj [("onCompl", toJson n)]
 
 def encR (w : CW) (r : Except V V) : Json :=
   match r with
