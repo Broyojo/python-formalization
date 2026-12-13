@@ -553,10 +553,96 @@ theorem sleepG3t_proven : SleepG3t := by
       CW.withExc, CW.cancelTimer, upd_upd, hf, hg, hne, Ne.symm hne, upd_shadow _ _ _ _ _ _ (Ne.symm hne),
       getW_run, H.M.pure_run, H.M.bind_run, raise_run, modW_run, modLp, getLp]
 
+/-! ## `_cancel_and_wait` -/
+
+/-- **`_cancel_and_wait(fut)`** (`tasks.py:545-564`), whole body, for every `Ops`, `Env` and
+world. From the first line: `events.get_running_loop()` (none: a fresh `RuntimeError('no running
+event loop')`), `loop.create_future()` (the waiter), a new `functools.partial(_release_waiter,
+waiter)` `cb`, `fut.add_done_callback(cb)`, `current_task()`, `futures.future_add_to_awaited_by(fut,
+cur_task)` (each exception propagating with no `finally` yet), then inside `try/finally`:
+`fut.cancel()` (result dropped) and `await waiter`. A value the waiter's iterator yields is yielded,
+the frame suspended in `await waiter`; when the `await` ends, the `finally` runs
+(`fut.remove_done_callback(cb)`, then `futures.future_discard_from_awaited_by(fut, cur_task)`) and
+`None` is returned; when `fut.cancel()` or the `await` raises `e`, the `finally` runs and `e`
+propagates (an exception from the `finally` replacing it). Resumed in `await waiter` with `r` (a
+task's `send(None)` once the waiter is done, or `throw(CancelledError)`): the iterator is resumed
+with `r`, and the same `try/finally` applies. -/
+def CawG3 : Prop :=
+  (∀ (P : Ops) (E : Env) (w : CW) (fut : V),
+    cawStart P E fut w =
+      if w.running = .none then raisedNew w .runtime [.str "no running event loop"] else
+      bindR (P.meth w.running .createFuture [] w) fun waiter w1 =>
+      bindR (P.meth fut .addDoneCallback [.partialRW waiter w1.npart] { w1 with npart := w1.npart + 1 })
+        fun _ w2 =>
+      bindR (E.cur w2) fun cur w3 =>
+      bindR (E.add fut cur w3) fun _ w4 =>
+      match bindR (P.meth fut .cancel [] w4) (fun _ w5 => awaitFirst P waiter w5) with
+      | (w6, .ok (it, .inl y)) => (w6, .ok (.yld y (.caw it fut (.partialRW waiter w1.npart) cur)))
+      | (w6, .ok (_, .inr _)) =>
+        bindR (P.meth fut .removeDoneCallback [.partialRW waiter w1.npart] w6) fun _ w7 =>
+        bindR (E.disc fut cur w7) fun _ w8 => (w8, .ok (.ret .none))
+      | (w6, .error e) =>
+        bindR (P.meth fut .removeDoneCallback [.partialRW waiter w1.npart] w6) fun _ w7 =>
+        bindR (E.disc fut cur w7) fun _ w8 => (w8, .error e)) ∧
+  (∀ (P : Ops) (E : Env) (w : CW) (it fut cb cur : V) (r : Res),
+    cawResume P E (.caw it fut cb cur) r w =
+      match subResume P it r w with
+      | (w1, .ok (.inl y)) => (w1, .ok (.yld y (.caw it fut cb cur)))
+      | (w1, .ok (.inr _)) =>
+        bindR (P.meth fut .removeDoneCallback [cb] w1) fun _ w2 =>
+        bindR (E.disc fut cur w2) fun _ w3 => (w3, .ok (.ret .none))
+      | (w1, .error e) =>
+        bindR (P.meth fut .removeDoneCallback [cb] w1) fun _ w2 =>
+        bindR (E.disc fut cur w2) fun _ w3 => (w3, .error e))
+
+macro "cs" : tactic => `(tactic| simp [cawStart, cawResume, cawAfter, cawFinally, awaitAgain, capture,
+  H.M.bind_run, H.M.pure_run, bindR, run_bind, getW_run, raise_run, raisedNew, getRunningLoop, newPartial, raiseNew, *])
+
+theorem cawG3_proven : CawG3 := by
+  refine ⟨fun P E w fut => ?_, fun P E w it fut cb cur r => ?_⟩
+  · by_cases hr : w.running = .none
+    · cs
+    rcases h1 : P.meth w.running .createFuture [] w with ⟨w1, e | waiter⟩
+    · cs
+    rcases h2 : P.meth fut .addDoneCallback [.partialRW waiter w1.npart] { w1 with npart := w1.npart + 1 }
+      with ⟨w2, e | u2⟩
+    · cs
+    rcases h3 : E.cur w2 with ⟨w3, e | cur⟩
+    · cs
+    rcases h4 : E.add fut cur w3 with ⟨w4, e | u4⟩
+    · cs
+    rcases h5 : P.meth fut .cancel [] w4 with ⟨w5, e | u5⟩
+    · rcases h7 : P.meth fut .removeDoneCallback [.partialRW waiter w1.npart] w5 with ⟨w7, e' | u7⟩
+      · cs
+      rcases h8 : E.disc fut cur w7 with ⟨w8, e'' | u8⟩ <;> cs
+    rcases h6 : awaitFirst P waiter w5 with ⟨w6, e | ⟨it, s⟩⟩
+    · rcases h7 : P.meth fut .removeDoneCallback [.partialRW waiter w1.npart] w6 with ⟨w7, e' | u7⟩
+      · cs
+      rcases h8 : E.disc fut cur w7 with ⟨w8, e'' | u8⟩ <;> cs
+    · cases s
+      · cs
+      · rcases h7 : P.meth fut .removeDoneCallback [.partialRW waiter w1.npart] w6 with ⟨w7, e' | u7⟩
+        · cs
+        rcases h8 : E.disc fut cur w7 with ⟨w8, e'' | u8⟩ <;> cs
+  · rcases h1 : subResume P it r w with ⟨w1, e | s⟩
+    · rcases h7 : P.meth fut .removeDoneCallback [cb] w1 with ⟨w7, e' | u7⟩
+      · cs
+      rcases h8 : E.disc fut cur w7 with ⟨w8, e'' | u8⟩ <;> cs
+    · cases s
+      · cs
+      · rcases h7 : P.meth fut .removeDoneCallback [cb] w1 with ⟨w7, e' | u7⟩
+        · cs
+        rcases h8 : E.disc fut cur w7 with ⟨w8, e'' | u8⟩ <;> cs
+
 /-- The `sleep` row: the `await` step, the whole body for every `Ops`, and the concrete runs. -/
 def SleepRowG3 : Prop := SubResumeG3 ∧ SleepG3 ∧ SleepG3c ∧ SleepG3t
 
 theorem sleepRowG3_proven : SleepRowG3 :=
   ⟨subResumeG3_proven, sleepG3_proven, sleepG3c_proven, sleepG3t_proven⟩
+
+/-- The `_cancel_and_wait` row: the `await` step and the whole body for every `Ops` and `Env`. -/
+def CawRowG3 : Prop := SubResumeG3 ∧ CawG3
+
+theorem cawRowG3_proven : CawRowG3 := ⟨subResumeG3_proven, cawG3_proven⟩
 
 end PyLean.AsyncioFut.H

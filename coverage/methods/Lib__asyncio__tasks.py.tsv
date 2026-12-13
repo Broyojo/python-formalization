@@ -24,7 +24,7 @@ Lib/asyncio/tasks.py	414	441	wait	wait(fs, *, timeout=None, return_when=ALL_COMP
 Lib/asyncio/tasks.py	444	446	_release_waiter	_release_waiter(waiter, *args)	modelled	asynciofut-t-release-waiter	
 Lib/asyncio/tasks.py	449	495	wait_for	wait_for(fut, timeout)	todo		
 Lib/asyncio/tasks.py	497	542	_wait	_wait(fs, timeout, return_when, loop)	todo		
-Lib/asyncio/tasks.py	545	564	_cancel_and_wait	_cancel_and_wait(fut)	todo		changed-in-3.15:
+Lib/asyncio/tasks.py	545	564	_cancel_and_wait	_cancel_and_wait(fut)	modelled	asynciofut-t-cancel-and-wait	
 Lib/asyncio/tasks.py	574	589	_AsCompletedIterator.__init__	__init__(self, aws, timeout)	todo		changed-in-3.15:
 Lib/asyncio/tasks.py	591	592	_AsCompletedIterator.__aiter__	__aiter__(self)	todo		
 Lib/asyncio/tasks.py	594	595	_AsCompletedIterator.__iter__	__iter__(self)	todo		
@@ -34,8 +34,8 @@ Lib/asyncio/tasks.py	611	616	_AsCompletedIterator._handle_timeout	_handle_timeou
 Lib/asyncio/tasks.py	618	625	_AsCompletedIterator._handle_completion	_handle_completion(self, f)	todo		changed-in-3.15:
 Lib/asyncio/tasks.py	627	639	_AsCompletedIterator._wait_for_one	_wait_for_one(self, resolve=False)	todo		changed-in-3.15:
 Lib/asyncio/tasks.py	642	695	as_completed	as_completed(fs, *, timeout=None)	todo		
-Lib/asyncio/tasks.py	699	707	__sleep0	__sleep0()	todo		
-Lib/asyncio/tasks.py	710	727	sleep	sleep(delay, result=None)	todo		
+Lib/asyncio/tasks.py	699	707	__sleep0	__sleep0()	modelled	asynciofut-t-sleep0	
+Lib/asyncio/tasks.py	710	727	sleep	sleep(delay, result=None)	modelled	asynciofut-t-sleep	
 Lib/asyncio/tasks.py	730	759	ensure_future	ensure_future(coro_or_future, *, loop=None)	modelled	asynciofut-t-ensure-future	
 Lib/asyncio/tasks.py	770	774	_GatheringFuture.__init__	__init__(self, children, *, loop)	modelled	asynciofut-t-gathering-init	
 Lib/asyncio/tasks.py	776	788	_GatheringFuture.cancel	cancel(self, msg=None)	modelled	asynciofut-t-gathering-cancel	
