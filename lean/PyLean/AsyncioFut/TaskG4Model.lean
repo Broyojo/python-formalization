@@ -66,17 +66,9 @@ or return_when == FIRST_EXCEPTION and (not f.cancelled() and f.exception() is no
 operand evaluated only when the ones before it leave the answer open; if true,
 `timeout_handle.cancel()` (when not `None`) and, if `not waiter.done()`, `waiter.set_result(None)`;
 then `futures.future_discard_from_awaited_by(f, cur_task)` in every case. Every name of `_wait` is
-read from its cell where the source names it (`LOAD_DEREF`). Returns `None`. -/
-def onCompletion (E : Env) (n : Nat) (f : V) : M V := do
-  modWCl n fun c => { c with counter := c.counter - 1 }
-  let fire ← if (← getWCl n).counter ≤ 0 then pure true
-    else if ← rwIs P (← getWCl n).rw "FIRST_COMPLETED" then pure true
-    else if ← rwIs P (← getWCl n).rw "FIRST_EXCEPTION" then do
-      if ← P.truth (← P.meth f .cancelled []) then pure false
-      else do
-        let x ← P.meth f .exception []
-        pure (x ≠ .none)
-    else pure false
+read from its cell where the source names it (`LOAD_DEREF`). Returns `None`. `ocWake` is the part
+after the condition (`tasks.py:517-520`). -/
+def ocWake (E : Env) (n : Nat) (f : V) (fire : Bool) : M V := do
   if fire then do
     if (← getWCl n).h ≠ .none then do
       let _ ← P.meth (← getWCl n).h .cancel []
@@ -89,6 +81,21 @@ def onCompletion (E : Env) (n : Nat) (f : V) : M V := do
   else pure ()
   let _ ← E.disc f (← getWCl n).cur
   pure .none
+
+/-- The condition of `tasks.py:513-516`, after `counter -= 1`. -/
+def ocCond (n : Nat) (f : V) : M Bool := do
+  if (← getWCl n).counter ≤ 0 then pure true
+  else if ← rwIs P (← getWCl n).rw "FIRST_COMPLETED" then pure true
+  else if ← rwIs P (← getWCl n).rw "FIRST_EXCEPTION" then do
+    if ← P.truth (← P.meth f .cancelled []) then pure false
+    else do
+      let x ← P.meth f .exception []
+      pure (x ≠ .none)
+  else pure false
+
+def onCompletion (E : Env) (n : Nat) (f : V) : M V := do
+  modWCl n fun c => { c with counter := c.counter - 1 }
+  ocWake P E n f (← ocCond P n f)
 
 /-- `for f in fs: f.add_done_callback(_on_completion); futures.future_add_to_awaited_by(f,
 cur_task)` (`tasks.py:522-524`), `cur_task` read from its cell at each step. -/
@@ -177,17 +184,20 @@ def inReturnWhens (rw : V) : M Bool := do
   else if ← cmpBool P cmpFuel (.str "FIRST_EXCEPTION") rw then pure true
   else cmpBool P cmpFuel (.str "ALL_COMPLETED") rw
 
-/-- `set(fs)` (see the module docstring): the members, then a new `set` stored in the order of its
-first iteration. -/
+/-- The members `set(fs)` collects (see the module docstring), in the order they were added. -/
+def setMem (fs : V) : M (List V) :=
+  match fs with
+  | .set j | .fset j => do pure ((← getW).sets j)
+  | fs => forEach P fs [] fun x acc => do
+    match ← setAdd P .res acc x with
+    | some ys => do
+      modW fun w => { w with lay := w.lay + 1 }
+      pure ys
+    | none => pure acc
+
+/-- `set(fs)`: the members, then a new `set` stored in the order of its first iteration. -/
 def setOf (fs : V) : M V := do
-  let xs ← match fs with
-    | .set j | .fset j => do pure ((← getW).sets j)
-    | fs => forEach P fs [] fun x acc => do
-      match ← setAdd P .res acc x with
-      | some ys => do
-        modW fun w => { w with lay := w.lay + 1 }
-        pure ys
-      | none => pure acc
+  let xs ← setMem P fs
   let w ← getW
   let ys := iterOrder w w.nit xs
   modW fun w => { w with nit := w.nit + 1 }
