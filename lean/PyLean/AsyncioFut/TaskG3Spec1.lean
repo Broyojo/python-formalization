@@ -262,4 +262,197 @@ theorem sleepG3_proven : SleepG3 := by
     · rfl
     · cases s <;> rfl
 
+/-! ### `sleep` through the coroutine protocol, for the difftest's classes -/
+
+@[simp] theorem opsG3_meth (n : Nat) : (opsG3 (n + 1)).meth = methG3 (opsG3 n) := rfl
+@[simp] theorem opsG3_callF (n : Nat) : (opsG3 (n + 1)).callF = callG3 (opsG3 n) := rfl
+@[simp] theorem opsG3_truth (n : Nat) : (opsG3 n).truth = truth0 := by cases n <;> rfl
+@[simp] theorem opsG3_setA (n : Nat) : (opsG3 n).setA = setAT := by cases n <;> rfl
+
+theorem upd_shadow {α : Type} (f : Nat → α) (i j : Nat) (a b c : α) (h : i ≠ j) :
+    upd (upd (upd f i a) j b) i c = upd (upd f j b) i c := by
+  funext k; by_cases h1 : k = i <;> by_cases h2 : k = j <;> simp_all [upd]
+
+/-- The world with frame `n` set to `f`. -/
+def CW.setFr (w : CW) (n : Nat) (f : Frame) : CW := { w with frames := upd w.frames n f }
+
+/-- `delay <= 0` for the numbers (`le0` without user code): `none` for any other object. -/
+def numLe0 : V → Option Bool
+  | .int k => some (decide (k ≤ 0))
+  | .bool b => some !b
+  | .flt x => some (x.le (F64.zero false))
+  | _ => none
+
+theorem le0_num (P : Ops) (w : CW) (d : V) (b : Bool) (h : numLe0 d = some b) :
+    le0 P d w = (w, .ok (.bool b)) := by
+  cases d <;> simp_all [numLe0, le0]
+
+/-- The world after one more frame was allocated (`nframe + 1`). -/
+def CW.incFr (w : CW) : CW := { w with nframe := w.nframe + 1 }
+
+/-- **`sleep(delay, result)` driven by `send`/`throw`** (`tasks.py:710-727` with the frame protocol),
+for the difftest's classes (`opsG3`), any `Env`, any world, frame `n` (an existing frame,
+`n < nframe`) made by `sleep(delay, result)`:
+
+1. `delay <= 0` true (an `int` `k ≤ 0`, `False`, a `float` `≤ 0`): the first `send(None)` yields
+   `None`; a new `__sleep0` generator (frame `nframe`) is suspended at its `yield` and frame `n`
+   in `await __sleep0()`; nothing else changes (no loop, future or timer is touched);
+2. from there, `send(v)`: `StopIteration(result)` (`StopIteration()` for `None`), both frames
+   finished;
+3. from there, `throw(e)` of a non-`StopIteration` exception (`CancelledError` included): `e`
+   propagates, both frames finished;
+4. a NaN `float`: a fresh `ValueError('Invalid delay: NaN (not a number)')` whatever the loop (no
+   loop is looked up), the frame finished;
+5. a `str`: `TypeError("'<=' not supported between instances of 'str' and 'int'")`;
+6. an `int` that rounds past `DBL_MAX` (positive): `OverflowError('int too large to convert to
+   float')`;
+7. a positive delay with no running loop: `RuntimeError('no running event loop')`. -/
+def SleepG3c : Prop :=
+  (∀ (m : Nat) (E : Env) (w : CW) (n : Nat) (d r : V), w.frames n = { fn := .sleep d r } →
+    n < w.nframe → numLe0 d = some true →
+    frameResume (opsG3 (m + 2)) E n (.send .none) w =
+      (((w.setFr w.nframe { fn := .sleep0, st := .s0Yield }).setFr n
+          { fn := .sleep d r, st := .slZero (.frame w.nframe true) r }).incFr, .ok .none)) ∧
+  (∀ (m : Nat) (E : Env) (w : CW) (n g : Nat) (d r v : V),
+    w.frames n = { fn := .sleep d r, st := .slZero (.frame g true) r } →
+    w.frames g = { fn := .sleep0, st := .s0Yield } → g ≠ n →
+    frameResume (opsG3 (m + 2)) E n (.send v) w =
+      ((((w.setFr g { fn := .sleep0, st := .done }).setFr n { fn := .sleep d r, st := .done }).withExc
+          { cls := .stopIteration }).withExc (stopExc r), .error (.exc (w.nex + 1)))) ∧
+  (∀ (m : Nat) (E : Env) (w : CW) (n g j : Nat) (d r : V),
+    w.frames n = { fn := .sleep d r, st := .slZero (.frame g true) r } →
+    w.frames g = { fn := .sleep0, st := .s0Yield } → g ≠ n → (w.ex j).cls ≠ .stopIteration →
+    frameResume (opsG3 (m + 2)) E n (.throw (.exc j)) w =
+      ((w.setFr g { fn := .sleep0, st := .done }).setFr n { fn := .sleep d r, st := .done },
+        .error (.exc j))) ∧
+  (∀ (m : Nat) (E : Env) (w : CW) (n : Nat) (x : F64) (r : V), w.frames n = { fn := .sleep (.flt x) r } →
+    x.isNaN = true →
+    frameResume (opsG3 (m + 2)) E n (.send .none) w =
+      raisedNew (w.setFr n { fn := .sleep (.flt x) r, st := .done }) .valueE
+        [.str "Invalid delay: NaN (not a number)"]) ∧
+  (∀ (m : Nat) (E : Env) (w : CW) (n : Nat) (t : String) (r : V), w.frames n = { fn := .sleep (.str t) r } →
+    frameResume (opsG3 (m + 2)) E n (.send .none) w =
+      raisedNew (w.setFr n { fn := .sleep (.str t) r, st := .done }) .typeE
+        [.str "'<=' not supported between instances of 'str' and 'int'"]) ∧
+  (∀ (m : Nat) (E : Env) (w : CW) (n : Nat) (k : Int) (r : V), w.frames n = { fn := .sleep (.int k) r } →
+    0 < k → (F64.ofInt k).isInf = true →
+    frameResume (opsG3 (m + 2)) E n (.send .none) w =
+      raisedNew (w.setFr n { fn := .sleep (.int k) r, st := .done }) .overflow
+        [.str "int too large to convert to float"]) ∧
+  (∀ (m : Nat) (E : Env) (w : CW) (n : Nat) (d r : V), w.frames n = { fn := .sleep d r } →
+    w.running = .none → numLe0 d = some false → (∀ x, d = .flt x → x.isNaN = false) →
+    (∀ k, d = .int k → (F64.ofInt k).isInf = false) →
+    frameResume (opsG3 (m + 2)) E n (.send .none) w =
+      raisedNew (w.setFr n { fn := .sleep d r, st := .done }) .runtime [.str "no running event loop"])
+
+
+macro "sg" : tactic => `(tactic| simp [frameResume, runBody, bodyStart, bodyResume, sleepStart, sleepResume,
+  slZeroAfter, slAfter, awaitFirst, awaitAgain, getAwaitable, subResume, sleep0Start, sleep0Resume,
+  faStart, faTail, faResume, le0, isnanV, throwChk, methG3, CoFn.isGen, FrSt.delegating, capture,
+  excCls, stopValue, stopExc, H.M.bind_run, H.M.pure_run, getW_run, raise_run, raisedNew, CW.withExc,
+  CW.setFr, CW.incFr, upd_upd, typeName, truth0, *])
+
+
+theorem F64.le_nan (x y : F64) (h : x.isNaN = true) : x.le y = false := by
+  simp [F64.le, F64.lt, F64.eq, h]
+
+theorem frameResume_fresh_none (P : Ops) (E : Env) (w : CW) (n : Nat) (f : CoFn)
+    (h : w.frames n = { fn := f, st := .fresh }) :
+    frameResume P E n (.send .none) w =
+      runBody n (if f.isGen then "generator" else "coroutine") (bodyStart P E f) w := by
+  simp [frameResume, h, H.M.bind_run, getW_run]
+
+/-- `runBody` in primitive terms. -/
+theorem runBody_eq (n : Nat) (k : String) (b : M Step) (w : CW) :
+    runBody n k b w =
+      match b (w.setFr n { w.frames n with st := .running }) with
+      | (w1, .ok (.yld y s)) => (w1.setFr n { w1.frames n with st := s }, .ok y)
+      | (w1, .ok (.ret v)) =>
+        ((w1.setFr n { w1.frames n with st := .done }).withExc (stopExc v), .error (.exc w1.nex))
+      | (w1, .error e) =>
+        if excCls w1 e = some .stopIteration then
+          ((w1.setFr n { w1.frames n with st := .done }).withExc
+            { cls := .runtime, args := [.str s!"{k} raised StopIteration"], cause := e }, .error (.exc w1.nex))
+        else (w1.setFr n { w1.frames n with st := .done }, .error e) := by
+  unfold runBody
+  have e0 : ({ w with frames := upd w.frames n { w.frames n with st := .running } } : CW) =
+      w.setFr n { w.frames n with st := .running } := rfl
+  simp only [H.M.bind_run, setFrSt_run, capture, e0]
+  rcases h : b (w.setFr n { w.frames n with st := .running }) with ⟨w1, e | st⟩
+  · cases e with
+    | exc j =>
+      by_cases hc : (w1.ex j).cls = ECls.stopIteration <;>
+        simp [hc, CW.setFr, getW_run, H.M.bind_run, excCls, raise_run, newExc_run, setFrSt_run, CW.withExc]
+    | _ => simp [CW.setFr, getW_run, H.M.bind_run, excCls, raise_run, setFrSt_run]
+  · cases st <;> simp [CW.setFr, H.M.pure_run, raise_run, newExc_run, CW.withExc, setFrSt_run]
+
+theorem methG3_send (P : Ops) (n : Nat) (g : Bool) (v : V) :
+    methG3 P (.frame n g) .send [v] = frameResume P (envPy P) n (.send v) := rfl
+theorem methG3_throw (P : Ops) (n : Nat) (g : Bool) (v : V) :
+    methG3 P (.frame n g) .throw [v] = frameResume P (envPy P) n (.throw v) := rfl
+
+theorem setFr_frames (w : CW) (n : Nat) (f : Frame) : (w.setFr n f).frames = upd w.frames n f := rfl
+theorem setFr_nframe (w : CW) (n : Nat) (f : Frame) : (w.setFr n f).nframe = w.nframe := rfl
+theorem setFr_nex (w : CW) (n : Nat) (f : Frame) : (w.setFr n f).nex = w.nex := rfl
+theorem setFr_ex (w : CW) (n : Nat) (f : Frame) : (w.setFr n f).ex = w.ex := rfl
+theorem setFr_setFr (w : CW) (n : Nat) (f g : Frame) : (w.setFr n f).setFr n g = w.setFr n g := by
+  simp [CW.setFr, upd_upd]
+
+set_option maxHeartbeats 4000000 in
+theorem sleepG3c_proven : SleepG3c := by
+  refine ⟨fun m E w n d r hf hn hd => ?_, fun m E w n g d r v hf hg hne => ?_,
+    fun m E w n g j d r hf hg hne hc => ?_, fun m E w n x r hf hx => ?_, fun m E w n t r hf => ?_,
+    fun m E w n k r hf hk hi => ?_, fun m E w n d r hf hr hd hnan hinf => ?_⟩
+  · have hne : n ≠ w.nframe := by omega
+    rw [frameResume_fresh_none _ _ _ _ _ hf, runBody_eq]
+    have h0 := sleep0G3_proven.1 (opsG3 (m + 1)) (envPy (opsG3 (m + 1)))
+      { (w.setFr n { w.frames n with st := .running }) with
+        frames := upd (upd w.frames n { w.frames n with st := .running }) w.nframe { fn := .sleep0 },
+        nframe := w.nframe + 1 } w.nframe (by simp)
+    simp only [bodyStart, sleepStart, H.M.bind_run, le0_num _ _ _ _ hd, opsG3_truth, truth0, getW_run,
+      H.M.pure_run, ↓reduceIte, newFrame_run, CoFn.isGen, subResume, capture_bind, opsG3_meth,
+      methG3_send, CW.setFr, capture] at h0 ⊢
+    rw [h0]
+    simp [slZeroAfter, H.M.pure_run, CW.setFr, CW.incFr, hf, hne, upd_upd, upd_shadow _ _ _ _ _ _ hne]
+  · have hfr : frameResume (opsG3 (m + 2)) E n (.send v) w =
+        runBody n "coroutine" (sleepResume (opsG3 (m + 2)) (.slZero (.frame g true) r) (.send v)) w := by
+      simp [frameResume, hf, H.M.bind_run, getW_run, bodyResume, CoFn.isGen]
+    rw [hfr, runBody_eq]
+    have h0 := sleep0G3_proven.2.2.1 (opsG3 (m + 1)) (envPy (opsG3 (m + 1)))
+      (w.setFr n { w.frames n with st := .running }) g v (by simp [CW.setFr, upd, hg, hne])
+    simp only [sleepResume, H.M.bind_run, subResume, capture, opsG3_meth, methG3_send] at ⊢
+    rw [h0]
+    simp [slZeroAfter, raisedNew, CW.withExc, excCls, stopValue, CW.setFr, upd_upd, hf, hg, hne,
+      upd_shadow _ _ _ _ _ _ (Ne.symm hne), Ne.symm hne, getW_run, H.M.pure_run]
+  · have hfr : frameResume (opsG3 (m + 2)) E n (.throw (.exc j)) w =
+        runBody n "coroutine" (sleepResume (opsG3 (m + 2)) (.slZero (.frame g true) r) (.throw (.exc j))) w := by
+      simp [frameResume, hf, H.M.bind_run, getW_run, bodyResume, CoFn.isGen, FrSt.delegating]
+    rw [hfr, runBody_eq]
+    have h0 := sleep0G3_proven.2.2.2.1 (opsG3 (m + 1)) (envPy (opsG3 (m + 1)))
+      (w.setFr n { w.frames n with st := .running }) g j (by simp [CW.setFr, upd, hg, hne])
+      (by simpa [CW.setFr] using hc)
+    simp only [sleepResume, H.M.bind_run, subResume, capture, opsG3_meth, methG3_throw] at ⊢
+    rw [h0]
+    simp [slZeroAfter, excCls, CW.setFr, upd_upd, hf, hg, hne, hc,
+      upd_shadow _ _ _ _ _ _ (Ne.symm hne), Ne.symm hne, getW_run, H.M.pure_run, raise_run]
+  · simp [frameResume_fresh_none _ _ _ _ _ hf, runBody_eq, bodyStart, sleepStart, le0, isnanV,
+      F64.le_nan _ _ hx, hx, truth0, H.M.bind_run, H.M.pure_run, getW_run, raisedNew, CW.withExc,
+      excCls, hf, CoFn.isGen, CW.setFr, upd_upd]
+  · simp [frameResume_fresh_none _ _ _ _ _ hf, runBody_eq, bodyStart, sleepStart, le0, opsG3_meth,
+      methG3, H.M.bind_run, H.M.pure_run, getW_run, raisedNew, CW.withExc, excCls, hf, CoFn.isGen,
+      typeName, CW.setFr, upd_upd]
+  · have hn : (F64.ofInt k).isNaN = false := F64.ofRat_isNaN _
+    have hk' : ¬ k ≤ 0 := by omega
+    simp [frameResume_fresh_none _ _ _ _ _ hf, runBody_eq, bodyStart, sleepStart, le0, isnanV, pyR,
+      PyLong_AsDouble, hi, hk', truth0, H.M.bind_run, H.M.pure_run, getW_run, raisedNew, CW.withExc,
+      excCls, hf, CoFn.isGen, CW.setFr, upd_upd]
+  · have hd' := fun w' => le0_num (opsG3 (m + 2)) w' d false hd
+    have hn' : ∀ w', isnanV (opsG3 (m + 2)) d w' = (w', .ok false) := by
+      intro w'
+      cases d <;> simp_all [numLe0, isnanV, pyR, PyLong_AsDouble, F64.ofInt, F64.ofRat_isNaN, H.M.bind_run,
+        H.M.pure_run]
+    simp [frameResume_fresh_none _ _ _ _ _ hf, runBody_eq, bodyStart, sleepStart, hd', hn', truth0,
+      H.M.bind_run, H.M.pure_run, getW_run, getRunningLoop_run, hr, raisedNew, CW.withExc, excCls, hf,
+      CoFn.isGen, CW.setFr, upd_upd]
+
 end PyLean.AsyncioFut.H
