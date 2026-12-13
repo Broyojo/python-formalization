@@ -7954,7 +7954,8 @@ def enumdc_e2_gtdir(rng):
     k = rng.randrange(0, 8)
     c = {"fn": "enumdc.e2_tdir", "k": k}
     if k < 7 and rng.random() < .7:   # never touch enum.Enum itself
-        excs = [["KeyError", "'kd'"], ["ValueError", "vd"], ["AttributeError", "ad"], ["RuntimeError", "rd"]]
+        excs = [["KeyError", "'kd'"], ["ValueError", "vd"], ["AttributeError", "ad"], ["RuntimeError", "rd"],
+                ["TypeError", "td"]]
         rng.shuffle(excs)
         c["raise"] = {w: excs.pop() for w in ("map", "names", "newm", "init", "mtype") if rng.random() < .3}
         if rng.random() < .3:
@@ -7971,7 +7972,7 @@ class enumdc_E2Raiser:
     def __get__(self, o, t):
         cls, msg = self.e
         raise {"KeyError": KeyError, "ValueError": ValueError, "AttributeError": AttributeError,
-               "RuntimeError": RuntimeError}[cls](msg.strip("'") if cls == "KeyError" else msg)
+               "RuntimeError": RuntimeError, "TypeError": TypeError}[cls](msg.strip("'") if cls == "KeyError" else msg)
 
 
 class enumdc_E2Getter:
