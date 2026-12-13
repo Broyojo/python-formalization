@@ -17,6 +17,7 @@ semaphore value, queue contents, getters, putters, unfinished count, shutdown, j
 """
 
 import asyncio
+import os
 import sys
 from asyncio import events
 
@@ -112,8 +113,20 @@ def gen_mixin(rng):
             "rel": rel, "inputs": inputs}
 
 
+def gen_qacts(rng):
+    acts = []
+    for _ in range(rng.choice([0, 1, 1, 2, 3])):
+        acts.append(rng.choice([
+            ["g"], ["g"], ["p"], ["pg"], ["sd", rng.random() < 0.7],
+            ["u", rng.choice([[0, 0], [1, 0], [-2, 0], [5, 0], [1, 4300], [-7, 4299]])],
+            ["q", rng.choice([0, 4, 8])], ["dq"], ["cls", rng.randrange(3)], ["raise"]]))
+    return acts
+
+
 def gen_qitem(rng, kind):
     n = rng.choice([-3, 0, 1, 1, 2, 3, 5, 7, 7, 10])
+    if rng.random() < 0.3:
+        return ["m", n, gen_qacts(rng)]
     if kind == "prio":
         return ["b" if rng.random() < 0.1 else "r", n]
     return rng.choice([["int", n], ["int", rng.choice([0, -1, 2**63, 2**64])], ["r", n], ["b", n]])
@@ -122,19 +135,20 @@ def gen_qitem(rng, kind):
 def gen_qobj(rng):
     kind = rng.choice(list(KINDS))
     ms = rng.choice([["int", [rng.choice([0, 1, -1, 2, 5, 2**63]), 0]], ["int", [1, 4300]],
-                     ["int", [3, 4299]], ["str", rng.choice(["", "abc"])], ["none"], ["boom"]])
+                     ["int", [3, 4299]], ["str", rng.choice(["", "abc"])], ["none"], ["boom"],
+                     ["eff", gen_qacts(rng)], ["eff", gen_qacts(rng)]])
     noq = rng.random() < 0.05
     ops = []
     for _ in range(rng.randint(0, 10)):
         r = rng.random()
-        if noq or r < 0.3:
-            ops.append([rng.choice(["str", "repr", "format", "qsize", "empty"])])
-        elif r < 0.65:
+        if noq or r < 0.4:
+            ops.append([rng.choice(["str", "repr", "format", "format", "qsize", "empty"])])
+        elif r < 0.7:
             ops.append(["put", gen_qitem(rng, kind)])
         else:
             ops.append(["get"])
     return {"mod": "asynciolocks", "fn": "qobj", "kind": kind,
-            "name": rng.choice([KINDS[kind].__name__, "MyQueue"]),
+            "cls": rng.choice([0, 0, 1, 2]),
             "maxsize": ms,
             "items": [gen_qitem(rng, kind) for _ in range(rng.choice([0, 0, 1, 2, 3, 4, 6, 9]))],
             "getters": rng.choice([0, 0, 1, 2, 7]), "putters": rng.choice([0, 0, 1, 3]),
@@ -145,15 +159,47 @@ def gen_qobj(rng):
             "ops": ops}
 
 
+def _qact(n, a):
+    """One scripted effect of a repr on the queue `ctx["q"]` (its class list `ctx["classes"]`)."""
+    c = _QItem.ctx
+    q = c["q"]
+    k = a[0]
+    if k == "g":
+        q._getters.append(object())
+    elif k == "p":
+        q._putters.append(object())
+    elif k == "pg":
+        if q._getters:
+            q._getters.popleft()
+    elif k == "sd":
+        q._is_shutdown = a[1]
+    elif k == "u":
+        q._unfinished_tasks = _big(a[1])
+    elif k == "q":
+        if hasattr(q, "_queue"):
+            q._queue.append(_QItem("r", a[1]))
+    elif k == "dq":
+        if hasattr(q, "_queue"):
+            del q._queue
+    elif k == "cls":
+        q.__class__ = c["classes"][a[1]]
+    elif k == "raise":
+        raise KeyError("m%d" % n)
+
+
 class _QItem:
     ctx = None
 
-    def __init__(self, tag, n):
-        self.tag, self.n = tag, n
+    def __init__(self, tag, n, acts=()):
+        self.tag, self.n, self.acts = tag, n, acts
 
     def __repr__(self):
         if self.tag == "b":
             raise KeyError("r%d" % self.n)
+        if self.tag == "m":
+            for a in self.acts:
+                _qact(self.n, a)
+            return "M%d" % self.n
         return "R%d" % self.n
 
     def __lt__(self, other):
@@ -171,16 +217,30 @@ class _Boom:
         raise LookupError("m")
 
 
+class _Eff:
+    def __init__(self, acts):
+        self.acts = acts
+
+    def __repr__(self):
+        for a in self.acts:
+            _qact(0, a)
+        return "M"
+
+
 def _big(b):
     return b[0] * 10 ** b[1]
 
 
 def _qitem(d):
-    return d[1] if d[0] == "int" else _QItem(d[0], d[1])
+    if d[0] == "int":
+        return d[1]
+    return _QItem(d[0], d[1], d[2] if d[0] == "m" else ())
 
 
 def _qdesc(x):
-    return ["int", x] if isinstance(x, int) else [x.tag, x.n]
+    if isinstance(x, int):
+        return ["int", x]
+    return [x.tag, x.n, x.acts] if x.tag == "m" else [x.tag, x.n]
 
 
 def _qres(thunk):
@@ -192,11 +252,17 @@ def _qres(thunk):
 
 def run_qobj(c):
     ms = c["maxsize"]
-    m = {"int": lambda: _big(ms[1]), "str": lambda: ms[1], "none": lambda: None, "boom": _Boom}[ms[0]]()
+    m = {"int": lambda: _big(ms[1]), "str": lambda: ms[1], "none": lambda: None, "boom": _Boom,
+         "eff": lambda: _Eff(ms[1])}[ms[0]]()
     base = KINDS[c["kind"]]
-    cls = base if c["name"] == base.__name__ else type(c["name"], (base,), {})
-    q = cls(m)
-    _QItem.ctx = {"cnt": 0, "raiseAt": c["raiseAt"], "appendAt": c["appendAt"], "q": q}
+
+    def _format(self):
+        return "X" + super(fmtq, self)._format()
+    fmtq = type("FmtQueue", (base,), {"_format": _format})
+    classes = [base, type("MyQueue", (base,), {}), fmtq]
+    q = classes[c["cls"]](m)
+    _QItem.ctx = {"cnt": 0, "raiseAt": c["raiseAt"], "appendAt": c["appendAt"], "q": q,
+                  "classes": classes}
     q._queue.extend(_qitem(d) for d in c["items"])
     for _ in range(c["getters"]):
         q._getters.append(object())
@@ -223,11 +289,16 @@ def run_qobj(c):
             log.append(_qres(lambda: q.qsize()))
         elif k == "empty":
             log.append(_qres(lambda: q.empty()))
-    items = [] if c["noqueue"] else [_qdesc(x) for x in q._queue]
-    return {"ok": {"log": log, "items": items}}
+    items = [_qdesc(x) for x in q._queue] if hasattr(q, "_queue") else None
+    u = q._unfinished_tasks
+    return {"ok": {"log": log, "items": items, "getters": len(q._getters),
+                   "putters": len(q._putters), "unfinished": [u % 1000003, u.bit_length()],
+                   "shutdown": q._is_shutdown, "cls": classes.index(type(q))}}
 
 
 def gen(rng):
+    if os.environ.get("ASYNCIOLOCKS_ONLY") == "qobj":  # focused runs of the queue-object cases
+        return gen_qobj(rng)
     x = rng.random()
     if x < 0.15:
         return gen_mixin(rng)

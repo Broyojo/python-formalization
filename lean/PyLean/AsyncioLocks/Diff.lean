@@ -254,34 +254,112 @@ def mixinCase (j : Json) : Except String Json := do
 
 /-! ### The queue object on its own (`"fn": "qobj"`)
 
-A queue of one of the three classes (or a subclass, for its `__name__`) whose attributes are set
-by hand: `maxsize` (an int `base * 10**pow`, a short str, `None`, or an object whose `repr`
-raises `LookupError('m')`), the items (ints, or objects `R<n>` whose `repr` is `R<n>`, or `B<n>`
-whose `repr` raises `KeyError('r<n>')`; both compare by `n`), the lengths of `_getters` and
-`_putters`, `_unfinished_tasks`, `_is_shutdown`, and whether `_queue` was deleted. Then a list
-of calls, each logged: `_put(item)`, `_get()`, `str()`, `repr()` (the address replaced by
-`0xadd`), `_format()`, `qsize()`, `empty()`. The items' `__lt__` counts its calls; the call
-numbered `raiseAt` raises `TypeError('cmp')` and the one numbered `appendAt` first appends
-`R999` to `_queue`. -/
+A queue of one of the three classes, of class `0` (that class), `1` (a subclass `MyQueue`) or
+`2` (a subclass `FmtQueue` whose `_format` returns `'X' + super()._format()`), whose attributes
+are set by hand: `maxsize` (an int `base * 10**pow`, a short str, `None`, an object whose `repr`
+raises `LookupError('m')`, or an object whose `repr` runs a script of effects and returns `M`),
+the items (ints; objects `R<n>` whose `repr` is `R<n>`; `B<n>` whose `repr` raises
+`KeyError('r<n>')`; `M<n>` whose `repr` runs a script of effects on the queue, then returns
+`M<n>`; all compare by `n`), the lengths of `_getters` and `_putters`, `_unfinished_tasks`,
+`_is_shutdown`, and whether `_queue` was deleted. An effect appends a getter or a putter, pops a
+getter, sets `_is_shutdown` or `_unfinished_tasks`, appends `R<k>` to `_queue` or deletes it
+(when present), reassigns `q.__class__` to one of the three classes, or raises `KeyError('m<n>')`.
+Then a list of calls, each logged: `_put(item)`, `_get()`, `str()`, `repr()` (the address
+replaced by `0xadd`), `_format()`, `qsize()`, `empty()`; and the final attributes and class. The
+items' `__lt__` counts its calls; the call numbered `raiseAt` raises `TypeError('cmp')` and the
+one numbered `appendAt` first appends `R999` to `_queue`. -/
 
+inductive QAct where
+  | g | p | pg
+  | sd (b : Bool)
+  | u (v : Int)
+  | q (n : Int)
+  | dq
+  | cls (j : Nat)
+  | raise
+  deriving Inhabited
+
+/-- An item; `m` keeps its script's JSON for the final echo of `_queue`. -/
 inductive DV where
   | int (i : Int)
   | r (n : Int)
   | b (n : Int)
+  | m (n : Int) (acts : List QAct) (raw : Json)
   deriving Inhabited
 
 def DV.key : DV → Int
-  | .int i | .r i | .b i => i
+  | .int i | .r i | .b i | .m i _ _ => i
 
-def DV.repr : DV → Except Exc (List Char)
-  | .int i => fmtIntP i
-  | .r n => .ok ("R" ++ toString n).toList
-  | .b n => .error (.raised "KeyError" s!"'r{n}'")
+inductive MV where
+  | int (i : Int)
+  | str (s : String)
+  | none
+  | boom
+  | eff (acts : List QAct)
+
+/-- The difftest's state: the queue object, its class, and the `__lt__` call counter. -/
+structure QS where
+  obj : QObj MV DV
+  cls : Nat
+  cnt : Nat
+
+def qsMod (f : QObj MV DV → QObj MV DV) : SM QS Unit :=
+  fun s => (.ok (), { s with obj := f s.obj })
+
+def QAct.run (n : Int) : QAct → SM QS Unit
+  | .g => qsMod fun o => { o with getters := o.getters ++ [0] }
+  | .p => qsMod fun o => { o with putters := o.putters ++ [0] }
+  | .pg => qsMod fun o => { o with getters := o.getters.drop 1 }
+  | .sd b => qsMod fun o => { o with isShutdown := b }
+  | .u v => qsMod fun o => { o with unfinished := v }
+  | .q k => qsMod fun o => { o with queue := o.queue.map fun (c, xs) => (c, xs ++ [DV.r k]) }
+  | .dq => qsMod fun o => { o with queue := none }
+  | .cls j => fun s => (.ok (), { s with cls := j })
+  | .raise => SM.lift (.error (.raised "KeyError" s!"'m{n}'"))
+
+def runActs (n : Int) : List QAct → SM QS Unit
+  | [] => pure ()
+  | a :: as => do a.run n; runActs n as
+
+def DV.repr : DV → SM QS (List Char)
+  | .int i => SM.lift (fmtIntP i)
+  | .r n => pure ("R" ++ toString n).toList
+  | .b n => SM.lift (.error (.raised "KeyError" s!"'r{n}'"))
+  | .m n acts _ => do runActs n acts; pure ("M" ++ toString n).toList
+
+def MV.repr : MV → SM QS (List Char)
+  | .int i => SM.lift (fmtIntP i)
+  | .str s => pure ("'" ++ s ++ "'").toList
+  | .none => pure "None".toList
+  | .boom => SM.lift (.error (.raised "LookupError" "m"))
+  | .eff acts => do runActs 0 acts; pure "M".toList
+
+def bigOfJ (j : Json) : Except String Int := do
+  let a ← j.getArr?
+  return (← (a.getD 0 .null).getInt?) * 10 ^ (← (a.getD 1 .null).getNat?)
+
+def QAct.ofJ (j : Json) : Except String QAct := do
+  let a ← j.getArr?
+  match ← (a.getD 0 .null).getStr? with
+  | "g" => return .g
+  | "p" => return .p
+  | "pg" => return .pg
+  | "sd" => return .sd (← (a.getD 1 .null).getBool?)
+  | "u" => return .u (← bigOfJ (a.getD 1 .null))
+  | "q" => return .q (← (a.getD 1 .null).getInt?)
+  | "dq" => return .dq
+  | "cls" => return .cls (← (a.getD 1 .null).getNat?)
+  | "raise" => return .raise
+  | s => throw s!"unknown act {s}"
+
+def actsOfJ (j : Json) : Except String (List QAct) := do
+  (← j.getArr?).toList.mapM QAct.ofJ
 
 def DV.toJ : DV → Json
   | .int i => Json.arr #["int", toJson i]
   | .r n => Json.arr #["r", toJson n]
   | .b n => Json.arr #["b", toJson n]
+  | .m n _ raw => Json.arr #["m", toJson n, raw]
 
 def DV.ofJ (j : Json) : Except String DV := do
   let a ← j.getArr?
@@ -290,23 +368,8 @@ def DV.ofJ (j : Json) : Except String DV := do
   | "int" => return .int n
   | "r" => return .r n
   | "b" => return .b n
+  | "m" => return .m n (← actsOfJ (a.getD 2 .null)) (a.getD 2 .null)
   | s => throw s!"unknown item {s}"
-
-inductive MV where
-  | int (i : Int)
-  | str (s : String)
-  | none
-  | boom
-
-def MV.repr : MV → Except Exc (List Char)
-  | .int i => fmtIntP i
-  | .str s => .ok ("'" ++ s ++ "'").toList
-  | .none => .ok "None".toList
-  | .boom => .error (.raised "LookupError" "m")
-
-def bigOfJ (j : Json) : Except String Int := do
-  let a ← j.getArr?
-  return (← (a.getD 0 .null).getInt?) * 10 ^ (← (a.getD 1 .null).getNat?)
 
 def MV.ofJ (j : Json) : Except String MV := do
   let a ← j.getArr?
@@ -315,6 +378,7 @@ def MV.ofJ (j : Json) : Except String MV := do
   | "str" => return .str (← (a.getD 1 .null).getStr?)
   | "none" => return .none
   | "boom" => return .boom
+  | "eff" => return .eff (← actsOfJ (a.getD 1 .null))
   | s => throw s!"unknown maxsize {s}"
 
 /-- The scripted `__lt__`: one call counter in the world's state. -/
@@ -340,50 +404,76 @@ def encCErr : PyLean.Accel.Heapq.CErr → Json
   | .py e => encPyE e
   | .crash w => Json.mkObj [("exc", "crash"), ("msg", toJson w)]
 
-structure QS where
-  items : List DV
-  cnt : Nat
+/-- `type(q).__name__` of the three classes. -/
+def qName (k : QKind) : Nat → List Char
+  | 0 => (match k with | .fifo => "Queue" | .lifo => "LifoQueue" | .prio => "PriorityQueue").toList
+  | 1 => "MyQueue".toList
+  | _ => "FmtQueue".toList
 
-def qobjOp (k : QKind) (o0 : QObj MV DV) (tp : List Char) (lt : PyLean.Accel.Heapq.Cmp Nat DV)
-    (s : QS) (op : Json) : Except String (QS × Json) := do
+/-- `self._format` looked up on class `c`: `FmtQueue._format` is `'X' + super()._format()`. -/
+def qFmtOf (c : Nat) : SM QS (List Char) :=
+  if c = 2 then do let f ← qFormat (·.obj) MV.repr DV.repr; pure ("X".toList ++ f)
+  else qFormat (·.obj) MV.repr DV.repr
+
+def okNull : Json := Json.mkObj [("ok", Json.null)]
+
+def setItems (s : QS) (xs : List DV) : QS :=
+  { s with obj := { s.obj with queue := s.obj.queue.map fun (c, _) => (c, xs) } }
+
+def qobjOp (k : QKind) (lt : PyLean.Accel.Heapq.Cmp Nat DV) (s : QS) (op : Json) :
+    Except String (QS × Json) := do
   let a ← op.getArr?
-  let o : QObj MV DV := { o0 with queue := o0.queue.map fun (c, _) => (c, s.items) }
+  let tp := qName k s.cls
   match ← (a.getD 0 .null).getStr? with
   | "put" =>
     let x ← DV.ofJ (a.getD 1 .null)
-    match k with
-    | .fifo => return ({ s with items := fifoPut s.items x }, Json.mkObj [("ok", Json.null)])
-    | .lifo => return ({ s with items := lifoPut s.items x }, Json.mkObj [("ok", Json.null)])
-    | .prio =>
-      match (prioPut lt x).run ⟨s.cnt, s.items⟩ with
-      | (.ok (), w) => return (⟨w.heap, w.st⟩, Json.mkObj [("ok", Json.null)])
-      | (.error e, w) => return (⟨w.heap, w.st⟩, encCErr e)
+    match s.obj.queue with
+    | none => return (s, encExc (noQueueAttr tp))
+    | some (_, xs) =>
+      match k with
+      | .fifo => return (setItems s (fifoPut xs x), okNull)
+      | .lifo => return (setItems s (lifoPut xs x), okNull)
+      | .prio =>
+        match (prioPut lt x).run ⟨s.cnt, xs⟩ with
+        | (.ok (), w) => return ({ setItems s w.heap with cnt := w.st }, okNull)
+        | (.error e, w) => return ({ setItems s w.heap with cnt := w.st }, encCErr e)
   | "get" =>
-    match k with
-    | .fifo => match fifoGet s.items with
-      | .ok (x, r) => return ({ s with items := r }, Json.mkObj [("ok", x.toJ)])
-      | .error e => return (s, encExc e)
-    | .lifo => match lifoGet s.items with
-      | .ok (x, r) => return ({ s with items := r }, Json.mkObj [("ok", x.toJ)])
-      | .error e => return (s, encExc e)
-    | .prio =>
-      match (prioGet lt).run ⟨s.cnt, s.items⟩ with
-      | (.ok x, w) => return (⟨w.heap, w.st⟩, Json.mkObj [("ok", x.toJ)])
-      | (.error e, w) => return (⟨w.heap, w.st⟩, encCErr e)
-  | "str" => return (s, encStr (qStr MV.repr DV.repr tp o))
-  | "repr" => return (s, encStr (qRepr MV.repr DV.repr tp 0xadd o))
-  | "format" => return (s, encStr (qFormat MV.repr DV.repr o))
-  | "qsize" => return (s, match qQsize tp o with
+    match s.obj.queue with
+    | none => return (s, encExc (noQueueAttr tp))
+    | some (_, xs) =>
+      match k with
+      | .fifo => match fifoGet xs with
+        | .ok (x, r) => return (setItems s r, Json.mkObj [("ok", x.toJ)])
+        | .error e => return (s, encExc e)
+      | .lifo => match lifoGet xs with
+        | .ok (x, r) => return (setItems s r, Json.mkObj [("ok", x.toJ)])
+        | .error e => return (s, encExc e)
+      | .prio =>
+        match (prioGet lt).run ⟨s.cnt, xs⟩ with
+        | (.ok x, w) => return ({ setItems s w.heap with cnt := w.st }, Json.mkObj [("ok", x.toJ)])
+        | (.error e, w) => return ({ setItems s w.heap with cnt := w.st }, encCErr e)
+  | "str" =>
+    let (r, s) := qStr (·.cls) (qName k) qFmtOf s
+    return (s, encStr r)
+  | "repr" =>
+    let (r, s) := qRepr (·.cls) (qName k) 0xadd qFmtOf s
+    return (s, encStr r)
+  | "format" =>
+    -- `q._format()`: looked up on `type(q)`
+    let (r, s) := (do let c ← SM.read (·.cls); qFmtOf c : SM QS (List Char)) s
+    return (s, encStr r)
+  | "qsize" => return (s, match qQsize tp s.obj with
       | .ok n => Json.mkObj [("ok", toJson n)]
       | .error e => encExc e)
-  | "empty" => return (s, match qEmpty tp o with
+  | "empty" => return (s, match qEmpty tp s.obj with
       | .ok b => Json.mkObj [("ok", toJson b)]
       | .error e => encExc e)
   | x => throw s!"unknown op {x}"
 
+def bitLen (u : Int) : Nat := if u = 0 then 0 else Nat.log2 u.natAbs + 1
+
 def qobjCase (j : Json) : Except String Json := do
   let k ← getKind (← getStr j "kind")
-  let tp := (← getStr j "name").toList
   let m ← MV.ofJ (← field j "maxsize")
   let items ← (← (← field j "items").getArr?).toList.mapM DV.ofJ
   let raiseAt ← (do let x ← getOptInt j "raiseAt"; pure (x.map Int.toNat))
@@ -394,14 +484,21 @@ def qobjCase (j : Json) : Except String Json := do
     putters := List.replicate (← getNat j "putters") 0,
     unfinished := ← bigOfJ (← field j "unfinished"),
     isShutdown := ← getBool j "shutdown",
-    queue := if ← getBool j "noqueue" then none else o0.queue }
+    queue := if ← getBool j "noqueue" then none else o0.queue.map fun (c, _) => (c, items) }
   let lt := scriptLt raiseAt appendAt
   let ops := (← (← field j "ops").getArr?).toList
+  let s0 : QS := ⟨o0, ← getNat j "cls", 0⟩
   let (s, log) ← ops.foldlM (fun (st : QS × List Json) op => do
-    let (s, r) ← qobjOp k o0 tp lt st.1 op
-    pure (s, st.2 ++ [r])) (⟨items, 0⟩, [])
-  return Json.mkObj [("ok", Json.mkObj [("log", Json.arr log.toArray),
-    ("items", Json.arr (if o0.queue.isNone then #[] else (s.items.map DV.toJ).toArray))])]
+    let (s, r) ← qobjOp k lt st.1 op
+    pure (s, st.2 ++ [r])) (s0, [])
+  let itemsJ := match s.obj.queue with
+    | none => Json.null
+    | some (_, xs) => Json.arr (xs.map DV.toJ).toArray
+  let u := s.obj.unfinished
+  return Json.mkObj [("ok", Json.mkObj [("log", Json.arr log.toArray), ("items", itemsJ),
+    ("getters", toJson s.obj.getters.length), ("putters", toJson s.obj.putters.length),
+    ("unfinished", Json.arr #[toJson (u % 1000003), toJson (bitLen u)]),
+    ("shutdown", toJson s.obj.isShutdown), ("cls", toJson s.cls)])]
 
 def handler : Handler := fun fn j =>
   match fn with
