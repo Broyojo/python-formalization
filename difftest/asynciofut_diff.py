@@ -1351,21 +1351,33 @@ class K:
             return targ(s[1])
         if s[0] == "raise":
             raise HCLS[s[1]]()
+        if s[0] == "seq":
+            i = sum(1 for e in H["eqlog"][:-1] if e[0] == self.k)
+            rs = s[1]
+            return targ(rs[i]) if i < len(rs) else (targ(rs[-1]) if rs else False)
+        if s[0] == "setCur":
+            if any(x is self for x in tasks._current_tasks):
+                tasks._current_tasks[self] = targ(s[1])
+            return targ(s[2])
         return self is other
 
     def __repr__(self):
         return f"K({self.k})"
 
 
-# The layout of the registries. The model takes the order in which a lookup probes the entries of
-# equal hash as a world parameter (CW.prank t lay h), which changes only at an insertion (CW.lay
-# counts insertions into the four tables). The harness counts the insertions and, before each
-# registry operation, observes the probe order with a probe key of the same hash whose __eq__
-# records what it is compared with (each entry's own __eq__ returns NotImplemented to it, so
-# the reflected call runs); a failed lookup visits every entry of that hash.
+# The layout of the registries. The model takes the sequence of slots a lookup of a given hash
+# visits as a world parameter (CW.pseq t lay h, each slot named by its entry (v, n), the n-th entry
+# whose key is v), which changes only at an insertion (CW.lay counts insertions into the four
+# tables). After every insertion the harness observes, for each table and each hash its entries
+# have, the slots a failed lookup visits, with a probe key of that hash whose __eq__ records what
+# it is compared with (each entry's own __eq__ returns NotImplemented to it, so the reflected call
+# runs). A sequence may visit an entry twice (LINEAR_PROBES runs and perturbed jumps overlap). The
+# hash is sent as a representative entry, whose hash the model computes (its str and identity
+# hashes are not CPython's). A sequence of at most one visit is what the model does by default.
 
 def bump():
     H["lay"] = H.get("lay", 0) + 1
+    record_layout()
 
 
 class CSet(set):
@@ -1405,25 +1417,36 @@ class Probe:
         return False
 
 
-def probe_order(tbl, x):
-    """Record the probe order of the entries of `tbl` whose hash is hash(x), at this layout."""
+def record_layout():
     H["probing"] = True
     try:
-        try:
-            h = hash(x)
-        except TypeError:
-            if not isinstance(x, set):
-                return
-            h = hash(frozenset(x))
-        except BaseException:  # noqa: B902
-            return
-        pr = Probe(h)
-        if tbl == "sched":
-            _ = weakref.ref(pr) in tasks._scheduled_tasks.data
-        else:
-            _ = pr in tasks._eager_tasks
-        if len(pr.seen) > 1:
-            H["pord"].append([tbl, H["lay"], h, [tenc(o) for o in pr.seen]])
+        for tbl in ("cur", "sched", "eager"):
+            if tbl == "cur":
+                es = list(dict.keys(tasks._current_tasks))
+            elif tbl == "sched":
+                es = [r() for r in set.copy(tasks._scheduled_tasks.data)]
+                es = [e for e in es if e is not None]
+            else:
+                es = list(set.__iter__(tasks._eager_tasks))
+            reps = {}
+            for e in es:
+                reps.setdefault(hash(e), e)
+            for h, rep in reps.items():
+                pr = Probe(h)
+                if tbl == "cur":
+                    _ = pr in tasks._current_tasks
+                elif tbl == "sched":
+                    _ = weakref.ref(pr) in tasks._scheduled_tasks.data
+                else:
+                    _ = pr in tasks._eager_tasks
+                if len(pr.seen) > 1:
+                    seq, occ = [], {}
+                    for o in pr.seen:
+                        copies = sum(1 for e in es if e is o) or 1
+                        j = occ.get(id(o), 0)
+                        occ[id(o)] = j + 1
+                        seq.append([tenc(o), j % copies])
+                    H["pord"].append([tbl, H["lay"], tenc(rep), seq])
     finally:
         H["probing"] = False
 
@@ -1599,9 +1622,10 @@ def trun(op):
     if k == "reg":
         f = {"reg": tasks._py_register_task, "unreg": tasks._py_unregister_task,
              "regE": tasks._py_register_eager_task}.get(op[1], tasks._py_unregister_eager_task)
-        x = targ(op[2])
-        probe_order("sched" if op[1] in ("reg", "unreg") else "eager", x)
-        return f(x)
+        return f(targ(op[2]))
+    if k == "curPut":
+        tasks._current_tasks[targ(op[1])] = targ(op[2])
+        return None
     raise ValueError(op)
 
 
@@ -1688,16 +1712,26 @@ def gen_case_t(rng):
         return rng.choice([0, 1, 5, 7, True, False, None, {"s": "z"}])
 
     keys = []
-    # Hashes are small and non-negative when they can equal another key's: CPython's probe sequence
-    # can come back to an entry of equal hash before it reaches an empty slot when the hash is large
-    # (the perturbation), comparing that entry again, which the model does not count (a stated
-    # scope limit (4), TaskHash.lean). So a K hashes like a small int, never like a str, a loop or a task (identity hashes are large).
+    # Colliding hashes of every sign and size: the probe sequence may visit an entry more than
+    # once (CW.pseq), at small hashes too (ten keys of hash 0 fill slots 0-9 of a 32-slot set).
+    eqs = [["ret", True], ["ret", False], ["ret", {"ni": 1}], ["ret", 0], ["ret", {"s": "y"}],
+           ["raise", rng.choice(["U0", "RuntimeError"])], ["ident"], ["ident"],
+           ["seq", [False, True]], ["seq", [{"ni": 1}, False, True]],
+           ["setCur", rng.choice([7, {"s": "t2"}, None]), rng.choice([True, False, 1])]]
     for _ in range(rng.randint(0, 4)):
-        hs = rng.choice([5, 5, 5, 1, 0, 7, ["raise", rng.choice(["TypeError", "U0"]), "hm"], ["nonint"],
-                         ["of", rng.choice([5, True, 0])]])
-        es = rng.choice([["ret", True], ["ret", False], ["ret", {"ni": 1}], ["ret", 0], ["ret", {"s": "y"}],
-                         ["raise", rng.choice(["U0", "RuntimeError"])], ["ident"], ["ident"]])
-        keys.append([hs, es])
+        hs = rng.choice([5, 5, 5, 1, 0, 7, -2, -5, 2 ** 62, -2 ** 62, 2 ** 64,
+                         ["raise", rng.choice(["TypeError", "U0"]), "hm"], ["nonint"],
+                         ["of", rng.choice([5, True, 0, {"s": "z"}])]])
+        keys.append([hs, rng.choice(eqs)])
+    collide = rng.random() < 0.25
+    if collide:
+        # a crowd of keys of one hash, enough to make the linear runs overlap
+        h = rng.choice([0, 0, 1, -2, 5, 2 ** 62, -7, ["of", {"s": "z"}]])
+        k0 = len(keys)
+        for _ in range(rng.randint(8, 13)):
+            keys.append([h, rng.choice([["ret", False], ["ret", False], ["ident"], ["seq", [False, True]],
+                                        ["seq", [False, False, True]], ["ret", {"ni": 1}],
+                                        ["setCur", 7, False]])])
     fsets = []
     for _ in range(rng.randint(1, 3)):
         m = []
@@ -1842,13 +1876,28 @@ def gen_case_t(rng):
 
     for _ in range(rng.randint(4, 16)):
         ops.append(one())
+    if collide:
+        kind = rng.choice(["regE", "reg"])
+        for k in range(k0, len(keys)):
+            ops.append(["reg", kind, {"k": k}])
+        for _ in range(rng.randint(1, 3)):
+            ops.append(["curPut", {"k": rng.randrange(k0, len(keys))}, rng.choice([7, {"s": "t"}, None])])
+        for _ in range(rng.randint(2, 8)):
+            r = rng.random()
+            k = {"k": rng.randrange(len(keys))}
+            if r < 0.6:
+                ops.append(["reg", rng.choice(["regE", "unregE", "reg", "unreg"]), k])
+            else:
+                ops.append(["current", k])
     # a burst on the registries and lookups with keys of equal hash (user __eq__ calls)
     for _ in range(rng.randint(0, 8)):
         r = rng.random()
         if r < 0.7:
             ops.append(["reg", rng.choice(["regE", "regE", "unregE", "reg", "unreg"]), kval()])
-        elif r < 0.85:
+        elif r < 0.78:
             ops.append(["current", rng.choice([kval(), loop()])])
+        elif r < 0.85:
+            ops.append(["curPut", kval(), rng.choice([7, {"s": "t"}, None])])
         else:
             ops.append(["all", rng.choice([None, loop()])])
     for _ in range(rng.randint(0, 4)):

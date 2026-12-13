@@ -10,7 +10,7 @@ only override is `__repr__` (`<T{i}>`, so that messages embedding a task are det
 positional argument, `is_running()` (the loop is the running loop), `get_debug()` (`False`) and
 `create_task(coro, **kw)` (`T(coro, loop=self, **kw)`); the scripted coroutines `Co(k)`
 (`CoStep`); `str()` of the difftest's values; the key class `K(k)`, whose `__eq__` records the
-call in `CW.eqLog` and then does what `CW.keq k` says. Used by the difftest; the theorems quantify over
+call in `CW.eqLog` and then does what `CW.keq k` says (`KEq`). Used by the difftest; the theorems quantify over
 every `Ops`.
 -/
 
@@ -117,6 +117,12 @@ def methT (o : V) (m : Meth) (args : List V) : M V := do
     | .ret r => pure r
     | .raiseE c => raiseNew0 c
     | .ident => pure (.bool (o = .ukey k))
+    | .seq rs =>
+      let i := (w.eqLog.filter fun e => e.1 = k).length
+      pure (rs.getD i (rs.getLastD (.bool false)))
+    | .setCur v r => do
+      if w.cur.any fun e => e.1 = .ukey k then curSet P (.ukey k) v else pure ()
+      pure r
   | .loop l, .createTask kws, coro :: vals =>
     newTask P coro (.loop l) (kwGet kws vals "name" .none) (kwGet kws vals "context" .none)
       (kwGet kws vals "eager_start" (.bool false))

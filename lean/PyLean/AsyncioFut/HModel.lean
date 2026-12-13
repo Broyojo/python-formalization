@@ -436,11 +436,16 @@ inductive Tbl where
   deriving Repr, DecidableEq, Inhabited
 
 /-- What the difftest's `K(k).__eq__(other)` does (only `opsT` reads it): return `r`, raise a
-fresh exception of class `c`, or return `self is other`. -/
+fresh exception of class `c`, return `self is other`, return `rs[i]` at its `i`-th call (counting
+the calls of `K(k).__eq__` logged so far; the last item once past the end, `False` if empty), or
+`_current_tasks[self] = v` when `self` is a key of `_current_tasks` by identity (`any(x is self for
+x in _current_tasks)`, no user code) and then return `r`. -/
 inductive KEq where
   | ret (r : V)
   | raiseE (c : ECls)
   | ident
+  | seq (rs : List V)
+  | setCur (v r : V)
   deriving Repr, Inhabited
 
 structure CW where
@@ -487,7 +492,7 @@ structure CW where
   cur : List (V × V) := []
   /-- The members of `tasks._scheduled_tasks` (a `weakref.WeakSet`, `tasks.py:1075`) and of
   `tasks._eager_tasks` (a `set`, `:1076`), in the order they were added. This order is not an
-  iteration order: an iteration is ordered by `irank` and a lookup by `prank`. -/
+  iteration order: an iteration is ordered by `irank` and a lookup by `pseq`. -/
   sched : List V := []
   eager : List V := []
   /-- `hash(o)` of a `str` (randomised per process) and of an object hashed by identity
@@ -499,14 +504,17 @@ structure CW where
   uh : Nat → UH := fun _ => .ok 0
   /-- The hash-table layout, which CPython derives from the hashes and the whole history of
   insertions, deletions and resizes and the model does not compute. `lay` counts the insertions
-  into the tables of `Tbl`; `prank t lay h` ranks the entries of table `t` whose stored hash is
-  `h` in the order a lookup probes them (`Objects/dictobject.c:1082-1121`,
-  `Objects/setobject.c:221-249`), which changes only when an insertion changes the layout.
+  into the tables of `Tbl`; `pseq t lay h` is the sequence of slots a lookup of hash `h` in table
+  `t` visits (`Objects/dictobject.c:1082-1121`, `Objects/setobject.c:221-249`), each named by the
+  entry it holds: `(v, n)` is the `n`-th entry (in insertion order) whose key is `v`. The sequence
+  may visit an entry more than once (the linear runs of `LINEAR_PROBES` and the perturbed jumps
+  overlap) and in any order; it changes only when an insertion changes the layout. A lookup visits
+  the slots of `pseq` and then the entries of equal hash it did not name (`TaskHash.cands`).
   `irank n` ranks the members in the order of the `n`-th iteration of a set (`nit` counts the
-  iterations). Every theorem quantifies over these, so it holds for every probe and iteration
-  order. -/
+  iterations). Every theorem quantifies over these, so it holds for every probe sequence and
+  iteration order. -/
   lay : Nat := 0
-  prank : Tbl → Nat → Int → V → Nat := fun _ _ _ _ => 0
+  pseq : Tbl → Nat → Int → List (V × Nat) := fun _ _ _ => []
   nit : Nat := 0
   irank : Nat → V → Nat := fun _ _ => 0
   /-- The difftest's `K(k).__eq__` (`opsT` only) and its calls `(k, other)`. -/

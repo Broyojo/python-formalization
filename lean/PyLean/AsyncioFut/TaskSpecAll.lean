@@ -5,7 +5,7 @@ import PyLean.AsyncioFut.TaskSpec2
 
 `list(_eager_tasks)` and the `WeakSet`'s iteration over a copy of its `set` of references visit the
 members in hash-table order, which the model takes from the world (`CW.irank`, one stamp per
-iteration, `iterOrder`); the result set is built with `set.add` (`SetAddSpec`). Every concrete
+iteration, `iterOrder`); the result set is built with `set.add` (`SetAddSpec`, `SetAddRevisit`). Every concrete
 clause was run on CPython 3.15.2 first.
 -/
 
@@ -123,9 +123,11 @@ loop')` without one); `list(_eager_tasks)` is taken in the set's iteration order
 new `set` is built; the `WeakSet` iterates a copy of its references in that copy's order (stamp
 `nit + 1`); for each of those, then each of the list, `futures._get_loop(t)` runs (its exception
 propagates) and only when it is `loop` itself `t.done()` and its truth; a task that is not done is
-added with `set.add` (`SetAddSpec`: hash, identity, `==`).
+added with `set.add` (`SetAddSpec`: hash, then identity and `==` at every visit of the world's
+probe sequence, which may visit a member more than once; `SetAddRevisit`: a member visited twice
+whose comparison is `False` and then `True` is found, so nothing is added).
 
-For every world (so for every iteration order, hash and probe order), checked on 3.15.2: with
+For every world (so for every iteration order, hash and probe sequence), checked on 3.15.2: with
 `_eager_tasks = {3, 'x'}` and no scheduled task, the `AttributeError` raised is `'int' object has
 no attribute '_loop'` exactly when the int comes first in the iteration order, else the str's
 (after the `get_loop` lookup failed with its own `AttributeError`); two pending scheduled tasks of
@@ -154,7 +156,7 @@ def AllTasksT : Prop :=
             | some xs => ({ w5 with sets := upd w5.sets j xs, lay := w5.lay + 1 }, .ok ())
             | none => (w5, .ok ())
         else (w4, .ok ())) fun _ w6 => allLoop P loop j ts w6) ∧
-  SetAddSpec ∧ CmpSpec ∧
+  SetAddSpec ∧ SetAddRevisit ∧ CmpSpec ∧
   (∀ (n : Nat) (w : CW) (l : Nat), w.eager = [.int 3, .str "x"] → w.sched = [] →
     (allTasks (opsT (n + 2)) (.loop l) w).2 = .error (.exc (w.nex + 1)) ∧
     (allTasks (opsT (n + 2)) (.loop l) w).1.ex (w.nex + 1) =
@@ -174,6 +176,7 @@ def AllTasksT : Prop :=
       ({ w with nit := w.nit + 2, sets := upd w.sets w.nset [.afut a], nset := w.nset + 1, lay := w.lay + 1 }, .ok (.set w.nset)))
 
 theorem allTasksT_proven : AllTasksT :=
-  ⟨allTasks_run, allLoop_nil, allLoop_cons, setAddSpec_proven, cmpSpec_proven, at_order, at_two, at_filter⟩
+  ⟨allTasks_run, allLoop_nil, allLoop_cons, setAddSpec_proven, setAddRevisit_proven, cmpSpec_proven, at_order,
+    at_two, at_filter⟩
 
 end PyLean.AsyncioFut.H

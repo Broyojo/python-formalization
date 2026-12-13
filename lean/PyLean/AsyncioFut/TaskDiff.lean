@@ -111,6 +111,7 @@ inductive TOp where
   | all (a : TArg)
   | create (coro : TArg) (kws : List (String × TArg))
   | reg (k : String) (a : TArg)
+  | curPut (k v : TArg)
 
 def getTOp (j : Json) : Except String TOp := do
   let a ← j.getArr?
@@ -139,6 +140,7 @@ def getTOp (j : Json) : Except String TOp := do
       pure ((← (q.getD 0 .null).getStr?), (← getTArg (q.getD 1 .null)))
     return .create (← g 1) kws
   | "reg" => return .reg (← (a.getD 1 .null).getStr?) (← g 2)
+  | "curPut" => return .curPut (← g 1) (← g 2)
   | s => .error s!"unknown op {s}"
 
 /-- Run the first handle of loop `l` with `l` running, inside its context (`ctx.run`). -/
@@ -190,6 +192,9 @@ def runT (P : Ops) : TOp → M V
     | "unreg" => unregisterTask P v
     | "regE" => registerEager P v
     | _ => unregisterEager P v
+    pure .none
+  | .curPut k v => do
+    curSet P (← evalTArg k) (← evalTArg v)
     pure .none
 
 /-- The suite's encoding: `set`s by their members (the harness sorts them), the `frozenset`
@@ -279,6 +284,8 @@ def getKEq (j : Json) : Except String KEq := do
     | _ => .error "bad eq spec"
   | "raise" => return .raiseE (← eclsOfKeyT (← (a.getD 1 .null).getStr?))
   | "ident" => return .ident
+  | "seq" => return .seq (← (← (a.getD 1 .null).getArr?).toList.mapM getTArg.getTV)
+  | "setCur" => return .setCur (← getTArg.getTV (a.getD 1 .null)) (← getTArg.getTV (a.getD 2 .null))
   | s => .error s!"bad eq spec {s}"
 
 def runCaseT (j : Json) : Except String Json := do
@@ -300,23 +307,30 @@ def runCaseT (j : Json) : Except String Json := do
     | .ok a => (← a.getArr?).toList.mapM fun f => do
       let q ← f.getArr?
       let t ← match ← (q.getD 0 .null).getStr? with
+        | "cur" => pure Tbl.cur
         | "sched" => pure Tbl.sched
         | "eager" => pure Tbl.eager
         | s => throw s!"bad table {s}"
-      pure (t, (← (q.getD 1 .null).getNat?), (← (q.getD 2 .null).getInt?),
-        (← (← (q.getD 3 .null).getArr?).toList.mapM getTArg.getTV))
+      let sq ← (← (q.getD 3 .null).getArr?).toList.mapM fun e => do
+        let r ← e.getArr?
+        pure ((← getTArg.getTV (r.getD 0 .null)), (← (r.getD 1 .null).getNat?))
+      pure (t, (← (q.getD 1 .null).getNat?), (← getTArg.getTV (q.getD 2 .null)), sq)
     | .error _ => pure []
   let w0 : CW := { cos := fun k => cos.getD k [] }
-  let pr : Tbl → Nat → Int → V → Nat := fun t l h v =>
-    match pord.find? (fun q => q.1 == t && q.2.1 == l && q.2.2.1 == h) with
-    | some q => q.2.2.2.idxOf v
-    | none => 0
-  let w0 : CW := { w0 with prank := pr }
   let w0 : CW := { w0 with hb := hbT }
   let w0 : CW := { w0 with uh := fun k => (keys.getD k (.ok 0, .ident)).1 }
   let w0 : CW := { w0 with keq := fun k => (keys.getD k (.ok 0, .ident)).2 }
   let w0 : CW := { w0 with sets := fun i => fsets.getD i [] }
   let w0 : CW := { w0 with nset := fsets.length }
+  -- each observed sequence is keyed by a representative entry, whose hash the model computes
+  let ps : Tbl → Nat → Int → List (V × Nat) := fun t l h =>
+    match pord.find? (fun q => q.1 == t && q.2.1 == l &&
+        (match phash w0 hashFuel q.2.2.1 with
+         | .ok h' => h' == h
+         | .error _ => false)) with
+    | some q => q.2.2.2
+    | none => []
+  let w0 : CW := { w0 with pseq := ps }
   let w0 : CW := { w0 with irank := fun n v => (ords.getD n []).idxOf v }
   let (w, log) := runListT (opsT 60) ops w0 []
   return Json.mkObj [("ok", encFinalT w log)]

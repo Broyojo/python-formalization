@@ -28,7 +28,7 @@ is the C function (`events.py:857-869`; `_asynciomodule.c:3684-3697`).
 **Scope.** One thread. Classes are modelled by identity, except that keys hash and compare as
 `TaskHash.lean` describes (`int`/`bool` by value with `True == 1`, `str`, `tuple`, `frozenset`,
 and `K` with user `__hash__`/`__eq__`; the probe and iteration orders of the hash tables are the
-world's, `CW.prank`/`CW.irank`, and every theorem holds for all of them).
+world's, `CW.pseq`/`CW.irank`, and every theorem holds for all of them).
 `tasks._task_name_counter` is the original `itertools.count(1).__next__`. Implicit exception
 chaining (`__context__`) and tracebacks are not modelled.
 -/
@@ -73,15 +73,23 @@ def isCtx : V → Bool
 section Tables
 variable (P : Ops)
 
+/-- The value of entry `i` of `_current_tasks` now. -/
+def curVal (w : CW) (i : Nat) : V :=
+  match w.cur[i]? with
+  | some e => e.2
+  | none => .none
+
 /-- `_current_tasks.get(loop)` (`dict_get_impl`, `Objects/dictobject.c:4749-4769`): hash the key
 (`TypeError("cannot use '<type>' as a dict key (...)")` on a hash `TypeError`), look it up
-(`_Py_dict_lookup`, `:1328-1391`, `compare_generic`, `:1182-1207`): the value of the entry found,
-or `None`. -/
+(`_Py_dict_lookup`, `:1328-1391`, `compare_generic`, `:1182-1207`): the lookup returns the index
+of the entry found, and the value is read from that entry after the lookup, so after every
+`__eq__` it ran (`*value_addr = DK_ENTRIES(dk)[ix].me_value`, `:1383`); `None` when none is
+found. (An `__eq__` that removes the entry is out of scope (2), `TaskHash.lean`.) -/
 def curGet (k : V) : M V := do
   let h ← keyHash "dict key" (qualTypeName (← getW) k) k
   let w ← getW
   match ← probe Prod.fst true (cmpBool P cmpFuel) k (cands w .cur Prod.fst h w.cur) with
-  | some p => pure p.2.2
+  | some p => do pure (curVal (← getW) p.1)
   | none => pure .none
 
 /-- `_current_tasks[loop] = task` (`setitem_take2_lock_held`, `Objects/dictobject.c:2749-2760`;

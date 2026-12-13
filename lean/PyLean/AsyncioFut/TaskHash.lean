@@ -28,19 +28,32 @@ each item through `PyObject_RichCompareBool`), bound methods by function and `se
 which may return any object, raise, or run any code), every other object by identity
 (`object_richcompare`, `Objects/typeobject.c:7577-7588`).
 
+**Lookup.** A lookup visits slots in its probe sequence (`set_do_lookup`/`set_add_entry_takeref`,
+`Objects/setobject.c:221-249, 253-305`; `do_lookup`, `Objects/dictobject.c:1082-1121`) until it
+reaches an empty slot. At each slot holding an entry it runs the entry comparison
+(`set_compare_entry_lock_held`, `setobject.c:137-165`, inlined in `set_add_entry_takeref` at
+`:277-296`; `compare_generic`, `dictobject.c:1182-1207`): a different stored hash skips the entry;
+the same object is found (in the `dict`, identity is tested before the hash, `:1187`, which is the
+same thing under scope (1) of `CW.uh`); for a `set`, two exact `str`s equal by value are found
+without a call (`setobject.c:148-151`, the same answer as `str.__eq__`, which runs no user code);
+otherwise `PyObject_RichCompareBool(stored, key)`, whose exception propagates, and whose true
+result finds the entry. The probe sequence is the world's (`CW.pseq`): it may visit an entry
+more than once, so a lookup may compare the same entry again (CPython does this at small hashes
+too: ten keys of hash `0` fill slots `0`-`9` of a 32-slot set, and a lookup of an eleventh scans
+`0`-`9` and then `1`-`10`), and the model runs the comparison at every visit. Because entries of
+equal hash were stored along that same sequence, it visits every one of them before an empty slot;
+`cands` makes that structural by appending the entries of equal hash that `pseq` did not name.
+
 **Scope.** (1) A `K` is compared by its `__eq__` as a key or a tuple item; inside a `frozenset`
 (whose `==` runs `set_issubset`'s lookups) elements compare without user code, so a `K` there
 compares by identity. (2) `__eq__` called by a lookup does not insert into or delete from the
-table being searched: CPython then restarts the lookup or continues it over the changed table
-(`dictobject.c:1198-1204`, `setobject.c:157-160, 294-295`), depending on a layout the model does
-not have. (3) The probe and iteration orders are the world's (`CW.prank`, `CW.irank`); two
-entries for the same object (only in the `WeakSet`, for an object whose `__eq__` is not
-reflexive) are ranked alike and probed in the order they were added. (4) A lookup compares each
-entry of equal hash at most once. CPython's probe sequence (`Objects/setobject.c:221-249`,
-`Objects/dictobject.c:1082-1121`) can return to a slot it has visited before reaching an empty
-one, comparing that entry again, when the perturbation keeps the index cycling (seen with hashes
-of `-2`, of a `str` and of an identity-hashed object); the difftest keeps colliding hashes small
-and non-negative.
+table being searched (it may do anything else, such as replace a `dict` value, which the
+model follows): CPython then restarts the lookup or continues it over the changed table
+(`table != so->table || entry->key != startkey`, `setobject.c:159-160, 294-295`; `DKIX_KEY_CHANGED`,
+`dictobject.c:1198-1204, 1379-1380`), depending on a layout the model does not have. Without such
+a change those tests never fire. (3) The probe and iteration orders are the world's (`CW.pseq`,
+`CW.irank`); two entries for the same object (only in the `WeakSet`, for an object whose `__eq__`
+is not reflexive) share one iteration rank and are told apart in `pseq` by their insertion order.
 -/
 
 namespace PyLean.AsyncioFut.H
@@ -361,12 +374,30 @@ end
 
 /-! ## Lookup -/
 
-/-- The entries (with their positions) of a table whose stored hash is `h`, in probe order. -/
+/-- The entries (with their positions) of a table whose stored hash is `h`, in insertion order. -/
+def eligOf {α} (w : CW) (key : α → V) (h : Int) (es : List α) : List (Nat × α) :=
+  (es.zipIdx.map fun (e, i) => (i, e)).filter fun p => match phash w hashFuel (key p.2) with
+    | .ok h' => h' == h
+    | .error _ => false
+
+/-- The entries the slots of the world's probe sequence hold, in visit order: `(v, n)` names the
+`n`-th entry of equal hash whose key is `v`; a slot naming no such entry is skipped. -/
+def hitsOf {α} (w : CW) (t : Tbl) (key : α → V) (h : Int) (es : List α) : List (Nat × α) :=
+  (w.pseq t w.lay h).filterMap fun q => ((eligOf w key h es).filter fun p => decide (key p.2 = q.1))[q.2]?
+
+/-- The entries (with their positions) of a table that a lookup of hash `h` compares, in order:
+the slots of the world's probe sequence `pseq` (an entry of equal stored hash named `(v, n)`, the
+`n`-th entry with key `v`; a slot naming no such entry is skipped, as an entry of different hash
+is), then the entries of equal hash that sequence did not name, in insertion order. An entry may
+occur more than once. -/
 def cands {α} (w : CW) (t : Tbl) (key : α → V) (h : Int) (es : List α) : List (Nat × α) :=
-  sortBy (fun p => w.prank t w.lay h (key p.2))
-    ((es.zipIdx.map fun (e, i) => (i, e)).filter fun p => match phash w hashFuel (key p.2) with
-      | .ok h' => h' == h
-      | .error _ => false)
+  hitsOf w t key h es ++ (eligOf w key h es).filter fun p => !((hitsOf w t key h es).any fun r => r.1 == p.1)
+
+/-- How many times a lookup of hash `h` in table `t` compares the `n`-th entry whose key is `v`,
+when that entry has hash `h`: the times `pseq` names it, or once if it does not. -/
+def visits (w : CW) (t : Tbl) (h : Int) (v : V) (n : Nat) : Nat :=
+  let c := (w.pseq t w.lay h).count (v, n)
+  if c = 0 then 1 else c
 
 /-- Probe the candidates in order: the first one that is identical to `k` (when `ident`) or that
 `cmp stored k` finds equal; an exception of `cmp` propagates. -/
