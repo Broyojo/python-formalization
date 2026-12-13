@@ -207,11 +207,11 @@ def gGet (n : Nat) (es : List (V × V)) (k : V) : M V := do
   | some p => pure (entVal es p.1)
   | none => raise (← newExc { cls := .keyE, args := [k] })
 
-/-- `'' if fut._cancel_message is None else fut._cancel_message` (`tasks.py:880-881`). -/
+/-- `'' if fut._cancel_message is None else fut._cancel_message` (`tasks.py:882-883`). -/
 def gdMsg (child : V) : M V := do
   if (← P.getA child .cancelMessage) = .none then pure (.str "") else P.getA child .cancelMessage
 
-/-- `res = fut.exception(); if res is None: res = fut.result()` (`tasks.py:883-885`). -/
+/-- `res = fut.exception(); if res is None: res = fut.result()` (`tasks.py:885-887`). -/
 def gdVal (child : V) : M V := do
   let r ← P.meth child .exception []
   if r = .none then P.meth child .result [] else pure r
