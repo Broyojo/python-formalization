@@ -121,12 +121,14 @@ def unhash1 : V → Option String
   | .ehctx .. | .tdctx .. => some "dict"
   | .stack _ => some "StackSummary"
   | .ctx _ => some "_contextvars.Context"
+  | .lst _ => some "list"
   | _ => none
 
 /-- `type(o)` supports weak references (`_PyType_SUPPORTS_WEAKREFS`). -/
 def weakrefable : V → Bool
   | .afut _ | .cfut _ | .loop _ | .ucb _ | .duck _ | .coro _ | .gen _ | .set _ | .fset _ | .ctx _
-  | .checkCancel .. | .callSetState .. | .setStateFn | .bound .. | .stack _ | .ukey _ => true
+  | .checkCancel .. | .callSetState .. | .setStateFn | .bound .. | .stack _ | .ukey _ | .awt _
+  | .wrapAw .. => true
   | _ => false
 
 def numV : V → Option Int

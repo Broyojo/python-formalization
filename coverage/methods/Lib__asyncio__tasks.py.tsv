@@ -21,7 +21,7 @@ Lib/asyncio/tasks.py	292	366	Task.__step_run_and_handle_result	__step_run_and_ha
 Lib/asyncio/tasks.py	368	383	Task.__wakeup	__wakeup(self, future)	modelled	asynciofut-t-wakeup	
 Lib/asyncio/tasks.py	398	404	create_task	create_task(coro, **kwargs)	modelled	asynciofut-t-create-task	
 Lib/asyncio/tasks.py	414	441	wait	wait(fs, *, timeout=None, return_when=ALL_COMPLETED)	todo		
-Lib/asyncio/tasks.py	444	446	_release_waiter	_release_waiter(waiter, *args)	todo		
+Lib/asyncio/tasks.py	444	446	_release_waiter	_release_waiter(waiter, *args)	modelled	asynciofut-t-release-waiter	
 Lib/asyncio/tasks.py	449	495	wait_for	wait_for(fut, timeout)	todo		
 Lib/asyncio/tasks.py	497	542	_wait	_wait(fs, timeout, return_when, loop)	todo		
 Lib/asyncio/tasks.py	545	564	_cancel_and_wait	_cancel_and_wait(fut)	todo		changed-in-3.15:
@@ -36,10 +36,10 @@ Lib/asyncio/tasks.py	627	639	_AsCompletedIterator._wait_for_one	_wait_for_one(se
 Lib/asyncio/tasks.py	642	695	as_completed	as_completed(fs, *, timeout=None)	todo		
 Lib/asyncio/tasks.py	699	707	__sleep0	__sleep0()	todo		
 Lib/asyncio/tasks.py	710	727	sleep	sleep(delay, result=None)	todo		
-Lib/asyncio/tasks.py	730	759	ensure_future	ensure_future(coro_or_future, *, loop=None)	todo		
-Lib/asyncio/tasks.py	770	774	_GatheringFuture.__init__	__init__(self, children, *, loop)	todo		
-Lib/asyncio/tasks.py	776	788	_GatheringFuture.cancel	cancel(self, msg=None)	todo		
-Lib/asyncio/tasks.py	791	793	_discard_awaited_by	_discard_awaited_by(children, waiter)	todo		changed-in-3.15: new function
+Lib/asyncio/tasks.py	730	759	ensure_future	ensure_future(coro_or_future, *, loop=None)	modelled	asynciofut-t-ensure-future	
+Lib/asyncio/tasks.py	770	774	_GatheringFuture.__init__	__init__(self, children, *, loop)	modelled	asynciofut-t-gathering-init	
+Lib/asyncio/tasks.py	776	788	_GatheringFuture.cancel	cancel(self, msg=None)	modelled	asynciofut-t-gathering-cancel	
+Lib/asyncio/tasks.py	791	793	_discard_awaited_by	_discard_awaited_by(children, waiter)	modelled	asynciofut-t-discard-awaited-by	
 Lib/asyncio/tasks.py	796	939	gather	gather(*coros_or_futures, return_exceptions=False)	todo		changed-in-3.15:
 Lib/asyncio/tasks.py	942	1016	shield	shield(arg)	todo		changed-in-3.15:
 Lib/asyncio/tasks.py	1019	1039	run_coroutine_threadsafe	run_coroutine_threadsafe(coro, loop)	todo		

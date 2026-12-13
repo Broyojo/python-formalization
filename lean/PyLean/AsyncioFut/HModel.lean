@@ -151,6 +151,8 @@ inductive Meth where
   /-- `type(o).__eq__(o, other)`, the rich-comparison slot (`slot_tp_richcompare`) of the
   difftest's key class `K` (`TaskHash.lean`). -/
   | eq
+  /-- A coroutine's `close()`. -/
+  | close
   deriving Repr, DecidableEq, Inhabited
 
 def Meth.pyName : Meth → String
@@ -185,6 +187,7 @@ def Meth.pyName : Meth → String
   | .getDebug => "get_debug"
   | .createTask _ => "create_task"
   | .eq => "__eq__"
+  | .close => "close"
 
 /-- Attributes the source reads or writes on its arguments. -/
 inductive Attr where
@@ -249,6 +252,15 @@ inductive V where
   | ukey (k : Nat)
   /-- `NotImplemented`. -/
   | notImpl
+  /-- A `list` object, by identity (its current elements are `CW.lists i`). -/
+  | lst (i : Nat)
+  /-- An instance `Aw(k)` of the difftest's user class that defines `__await__` (so
+  `inspect.isawaitable` is true, through `collections.abc.Awaitable`) and is neither a future nor
+  a coroutine. -/
+  | awt (k : Nat)
+  /-- The coroutine object `_wrap_awaitable(aw)` that `ensure_future` creates (`tasks.py:747-750`),
+  the `n`-th one made (`CW.nwrap`, identity). -/
+  | wrapAw (aw : V) (n : Nat)
   deriving Repr, DecidableEq, Inhabited
 
 /-- `_PENDING`, `_CANCELLED`, `_FINISHED` (`Lib/asyncio/base_futures.py:8-10`). -/
@@ -448,6 +460,15 @@ inductive KEq where
   | setCur (v r : V)
   deriving Repr, Inhabited
 
+/-- The attributes `_GatheringFuture.__init__` adds (`tasks.py:770-774`); `isGF` says the object's
+class is `tasks._GatheringFuture` (classes by identity). -/
+structure GF where
+  isGF : Bool := false
+  /-- `_children`; `none` while the attribute is missing (an `__init__` that failed). -/
+  children : Option V := none
+  cancelReq : Bool := false
+  deriving Repr, Inhabited
+
 structure CW where
   af : Nat → AF := fun _ => {}
   naf : Nat := 0
@@ -530,6 +551,15 @@ structure CW where
   ctxOn : List Nat := []
   /-- The scripts of the difftest's coroutines `Co(k)` (only `TaskOps.lean` reads them). -/
   cos : Nat → List CoStep := fun _ => []
+  /-- `list` objects (`V.lst`): their current elements. -/
+  lists : Nat → List V := fun _ => []
+  nlists : Nat := 0
+  /-- `_GatheringFuture` attributes of future `i` (`GF`). -/
+  gf : Nat → GF := fun _ => {}
+  /-- How many `_wrap_awaitable` coroutine objects exist (`V.wrapAw`). -/
+  nwrap : Nat := 0
+  /-- The objects the difftest's `Co(k).close()` was called on, in order. -/
+  closed : List V := []
 
 instance : Inhabited CW := ⟨{}⟩
 
@@ -631,6 +661,9 @@ def typeName (w : CW) : V → String
   | .tdctx .. => "dict"
   | .ukey _ => "K"
   | .notImpl => "NotImplementedType"
+  | .lst _ => "list"
+  | .awt _ => "Aw"
+  | .wrapAw .. => "coroutine"
 
 /-- The message of a failed attribute lookup. -/
 def attrMsg (ty name : String) : String := s!"'{ty}' object has no attribute '{name}'"
@@ -868,7 +901,7 @@ def rlDispatch (tn md : List Char) : RMeth :=
 `array` or `collections` (so `reprlib` never applies a built-in method to a future). -/
 def typeModule (w : CW) : V → String
   | .none | .bool _ | .int _ | .str _ | .set _ | .fset _ | .tup4 .. | .ehctx .. | .bound .. | .gen _
-  | .tdctx .. | .notImpl =>
+  | .tdctx .. | .notImpl | .lst _ | .wrapAw .. =>
     "builtins"
   | .afut _ | .checkCancel .. | .callSetState .. | .setStateFn => "asyncio.futures"
   | .cfut _ => "concurrent.futures._base"
@@ -879,7 +912,7 @@ def typeModule (w : CW) : V → String
     | .cancelled | .invalidState => "asyncio.exceptions"
     | .cfCancelled | .cfInvalidState => "concurrent.futures._base"
     | _ => "builtins"
-  | .loop _ | .ucb _ | .duck _ | .coro _ | .ukey _ => "__main__"
+  | .loop _ | .ucb _ | .duck _ | .coro _ | .ukey _ | .awt _ => "__main__"
 
 /-- Python's slice index `k` for a sequence of length `n` (`s[:k]`, `s[k:]`). -/
 def pyStop (n : Nat) (k : Int) : Nat := if k < 0 then (n + k).toNat else min k.toNat n

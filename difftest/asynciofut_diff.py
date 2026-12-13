@@ -1312,7 +1312,8 @@ class Co(collections.abc.Coroutine):
         return self._resume(typ)
 
     def close(self):
-        pass
+        # recorded for suite g2 (ensure_future closes the coroutine when create_task fails)
+        H.setdefault("closed", []).append(self)
 
     def __await__(self):
         return iter(())
@@ -1959,6 +1960,305 @@ def main_t(args):
     return bad
 
 
+# ---------------------------------------------------------------- suite g2
+# tasks.py group 2, synchronous functions (TaskG2Model.lean): _release_waiter, ensure_future,
+# _GatheringFuture.__init__/cancel (tasks.py's class body compiled over _PyFuture, the base it has
+# without _asyncio) and _discard_awaited_by (with the C helper, as imported, and with the Python
+# helper futures._py_future_discard_from_awaited_by).
+
+import inspect as _inspect  # noqa: E402
+import warnings  # noqa: E402
+
+_gf_src = _inspect.getsource(tasks._GatheringFuture)
+assert "class _GatheringFuture(futures.Future):" in _gf_src
+_gf_ns = dict(vars(tasks))
+exec(_gf_src.replace("(futures.Future)", "(futures._PyFuture)", 1), _gf_ns)
+PGF = _gf_ns["_GatheringFuture"]
+
+
+class G(PGF):
+    def __new__(cls, *a, **k):
+        o = object.__new__(cls)
+        H["afs"].append(o)
+        return o
+
+
+G.__name__ = G.__qualname__ = "_GatheringFuture"
+
+_disc_py = types.FunctionType(
+    tasks._discard_awaited_by.__code__,
+    {**vars(tasks), "futures": types.SimpleNamespace(
+        future_discard_from_awaited_by=futures._py_future_discard_from_awaited_by)})
+
+
+class Aw:
+    def __init__(self, k):
+        self.k = k
+
+    def __await__(self):
+        return iter(())
+
+    def __repr__(self):
+        return f"Aw({self.k})"
+
+
+def garg(j):
+    if isinstance(j, dict):
+        if "lst" in j:
+            return H["lists"][j["lst"]]
+        if "aw" in j:
+            return H["aws"][j["aw"]]
+    return targ(j)
+
+
+def genc(v, d=6):
+    if d == 0:
+        return "deep"
+    if isinstance(v, list):
+        for i, x in enumerate(H["lists"]):
+            if x is v:
+                return {"lst": i}
+    if isinstance(v, Aw):
+        return {"aw": v.k}
+    if isinstance(v, types.CoroutineType) and v.cr_code.co_name == "_wrap_awaitable":
+        return {"wrap": genc(v.cr_frame.f_locals["awaitable"], d - 1)}
+    if isinstance(v, BaseException) and d > 0:
+        c = v.__cause__
+        return {"exc": {"cls": HKEY[type(v)], "args": [genc(a, d - 1) for a in v.args],
+                        "tag": getattr(v, "tag", None),
+                        "cause": None if c is None else HKEY[type(c)]}}
+    return tenc(v, d)
+
+
+def grun(op):
+    k = op[0]
+    if k == "newList":
+        lst = [garg(x) for x in op[1]]
+        H["lists"].append(lst)
+        return lst
+    if k == "newGF":
+        return G(garg(op[1]), loop=garg(op[2]))
+    if k == "gfInit":
+        return H["afs"][op[1]].__init__(garg(op[2]), loop=garg(op[3]))
+    if k == "release":
+        return tasks._release_waiter(garg(op[1]), *[garg(x) for x in op[2]])
+    if k == "ensure":
+        return tasks.ensure_future(garg(op[1]), loop=garg(op[2]))
+    if k == "discard":
+        f = _disc_py if op[1] == "py" else tasks._discard_awaited_by
+        return f(garg(op[2]), garg(op[3]))
+    if k == "addAw":
+        return futures._py_future_add_to_awaited_by(garg(op[1]), garg(op[2]))
+    if k == "call":
+        o = H["afs"][op[1]]
+        return getattr(o, op[2])(*[garg(x) for x in op[3]])
+    return trun(op)
+
+
+def run_python_g2(case):
+    H.clear()
+    H.update(afs=[], cfs=[], loops=[], calls=[], raisers={}, muts={}, logged=0,
+             cbs=[HCB(k) for k in range(4)], cos=copy.deepcopy(case["cos"]),
+             coros=[Co(k) for k in range(len(case["cos"]))], gens=[g() for _ in range(2)],
+             keys=[], eqlog=[], ords=[], fsets=[], lay=0, pord=[], probing=False,
+             lists=[], aws=[Aw(k) for k in range(2)], closed=[])
+    H["Ks"] = []
+    events._set_running_loop(None)
+    tasks._current_tasks.clear()
+    tasks._scheduled_tasks.clear()
+    tasks._eager_tasks.clear()
+    tasks._task_name_counter = itertools.count(1).__next__
+    log = []
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            for op in case["ops"]:
+                try:
+                    r = grun(op)
+                    log.append({"ok": genc(r)})
+                except RecursionError:
+                    log.append({"err": "recursion"})
+                except BaseException as e:  # noqa: B902
+                    log.append({"err": genc(e)})
+        afs, g2 = [], []
+        for f in H["afs"]:
+            cbs = f.__dict__.get("_callbacks")
+            row = [f._state, genc(f._result), genc(f._exception), genc(f._cancel_message),
+                   genc(f._cancelled_exc), f._Future__log_traceback,
+                   None if cbs is None else [[genc(fn), genc(c)] for fn, c in cbs],
+                   genc(f._loop), genc(f._asyncio_future_blocking)]
+            if isinstance(f, T):
+                row += [genc(getattr(f, "_name", None)), getattr(f, "_num_cancels_requested", 0),
+                        getattr(f, "_must_cancel", False), genc(getattr(f, "_fut_waiter", None)),
+                        genc(getattr(f, "_coro", None)), f._log_destroy_pending]
+            afs.append(row)
+            g2.append([genc(f._Future__asyncio_awaited_by),
+                       [genc(f.__dict__.get("_children")), f.__dict__.get("_cancel_requested", False)]
+                       if isinstance(f, G) else None])
+        loops = [[lp.closed, [[genc(cb), [genc(x) for x in args], genc(c)] for cb, args, c, _ in lp.ready],
+                  [genc(c) for c in lp.handled]] for lp in H["loops"]]
+        return {"ok": {"log": log, "afs": afs, "loops": loops,
+                       "cur": [[genc(a), genc(b)] for a, b in tasks._current_tasks.items()],
+                       "sched": [genc(x) for x in tasks._scheduled_tasks],
+                       "eager": [genc(x) for x in tasks._eager_tasks],
+                       "ctxOn": 0, "eqlog": [],
+                       "g2": g2, "lists": [[genc(x) for x in lst] for lst in H["lists"]],
+                       "closed": [genc(x) for x in H["closed"]]}}
+    finally:
+        events._set_running_loop(None)
+        tasks._current_tasks.clear()
+        tasks._scheduled_tasks.clear()
+        tasks._eager_tasks.clear()
+        for f in H.get("afs", []):
+            if isinstance(f, PT):
+                f._log_destroy_pending = False
+            f._Future__log_traceback = False
+
+
+def gen_case_g2(rng):
+    ops = []
+    tag = [100]
+    nl = rng.randint(1, 2)
+    ops += [["newLoop"] for _ in range(nl)]
+    nco = rng.randint(2, 4)
+    objs = []   # indices into H["afs"] of the objects made so far by newAF/newTask/newGF
+    gfs = []
+    wrapped = [False]
+    nlists = [0]
+    cos = []
+    for _ in range(nco):
+        sc = []
+        for _ in range(rng.randint(0, 3)):
+            sc.append(rng.choice([["y", None], ["r", rng.choice([None, 3])],
+                                  ["x", rng.choice(["U0", "RuntimeError"])], ["rt"]]))
+        cos.append(sc)
+
+    def loop():
+        return {"loop": rng.randrange(nl)}
+
+    def exc_spec():
+        tag[0] += 1
+        return {"newExc": [rng.choice(["U0", "CancelledError", "RuntimeError"]), rng.choice([None, "m"]), tag[0]]}
+
+    def obj():
+        return {"af": rng.choice(objs)}
+
+    def anyval():
+        r = rng.random()
+        if r < 0.35:
+            return obj()
+        if r < 0.5:
+            return {"coro": rng.randrange(nco)}
+        if r < 0.6:
+            return {"aw": rng.randrange(2)}
+        if r < 0.67:
+            return {"duck": rng.randrange(nl)}
+        if r < 0.72:
+            return {"gen": rng.randrange(2)}
+        if r < 0.8 and nlists[0]:
+            return {"lst": rng.randrange(nlists[0])}
+        return rng.choice([None, 0, 5, True, {"s": "x"}, loop()])
+
+    def iterarg():
+        # a non-list children argument: only objects that are not iterable (an iterable whose
+        # __next__ runs code, a future or a generator, is outside the model, TaskG2Model.lean)
+        return rng.choice([None, 5, True, loop(), {"duck": rng.randrange(nl)}, {"coro": 0}, {"aw": 0}])
+
+    def new_list():
+        xs = []
+        for _ in range(rng.randint(0, 4)):
+            xs.append(obj() if objs and rng.random() < 0.85 else rng.choice([None, 5, {"coro": 0}]))
+        ops.append(["newList", xs])
+        nlists[0] += 1
+        return {"lst": nlists[0] - 1}
+
+    if rng.random() < 0.3:
+        ops.append(["setRunning", rng.randrange(nl)])
+    for _ in range(rng.randint(1, 4)):
+        ops.append(["newAF", rng.randrange(nl)])
+        objs.append(len(objs))
+    for _ in range(rng.randint(0, 2)):
+        ops.append(["newTask", {"coro": rng.randrange(nco)}, loop(), None, None, False])
+        objs.append(len(objs))
+    for _ in range(rng.randint(1, 2)):
+        ch = new_list()
+        ops.append(["newGF", ch, loop() if rng.random() < 0.93 else None])
+        objs.append(len(objs))
+        gfs.append(objs[-1])
+    if rng.random() < 0.15:
+        ops.append(["closeLoop", rng.randrange(nl)])
+    for _ in range(rng.randint(3, 12)):
+        r = rng.random()
+        if r < 0.2:
+            ops.append(["call", rng.choice(objs), "cancel", rng.choice([[], [{"s": "m"}], [None]])])
+        elif r < 0.3:
+            ops.append(["call", rng.choice(objs), rng.choice(["set_result", "set_exception"]),
+                        [rng.choice([None, 1]) if rng.random() < 0.5 else exc_spec()]])
+        elif r < 0.37:
+            ops.append(["gfInit", rng.choice(gfs), new_list() if rng.random() < 0.5 else iterarg(),
+                        loop() if rng.random() < 0.6 else None])
+        elif r < 0.5:
+            ops.append(["release", anyval() if rng.random() < 0.3 else obj(),
+                        [anyval() for _ in range(rng.randint(0, 2))]])
+        elif r < 0.68:
+            ops.append(["ensure", anyval(), loop() if rng.random() < 0.5 else None])
+            if isinstance(ops[-1][1], dict) and "aw" in ops[-1][1]:
+                # the task would run _wrap_awaitable's body, which is not modelled (no row)
+                wrapped[0] = True
+        elif r < 0.78:
+            ops.append(["addAw", obj(), obj()])
+        elif r < 0.88:
+            ops.append(["discard", rng.choice(["py", "c"]), new_list() if rng.random() < 0.3 else
+                        ({"lst": rng.randrange(nlists[0])} if rng.random() < 0.9 else iterarg()), obj()])
+        elif r < 0.92:
+            ops.append(["closeLoop", rng.randrange(nl)])
+        elif r < 0.95:
+            ops.append(["setRunning", rng.choice([None, rng.randrange(nl)])])
+        elif not wrapped[0]:
+            ops.append(["runOne", rng.randrange(nl)])
+    return {"mod": "asynciofut", "fn": "g2", "ops": ops, "cos": cos}
+
+
+def norm_g2(r):
+    """norm_t, and the WeakSet/set iteration orders (not modelled in this suite) as sorted lists."""
+    r = norm_t(r)
+    ok = r.get("ok") if isinstance(r, dict) else None
+    if isinstance(ok, dict):
+        for key in ("sched", "eager"):
+            if isinstance(ok.get(key), list):
+                ok[key] = sorted(ok[key], key=json.dumps)
+    return r
+
+
+def main_g2(args):
+    warnings.filterwarnings("ignore", category=RuntimeWarning)
+    rng = random.Random(args.seed)
+    cases = [gen_case_g2(rng) for _ in range(args.cases)]
+    if args.only is not None:
+        cases = [cases[args.only]]
+    leans = []
+    for i in range(0, len(cases), 2000):
+        leans += run_lean(cases[i:i + 2000])
+    bad = skipped = 0
+    for n, (c, lo) in enumerate(zip(cases, leans)):
+        py = run_python_g2(c)
+        if FUEL in json.dumps(lo) and "recursion" in json.dumps(py):
+            skipped += 1
+            continue
+        py, lo = norm_g2(py), norm_g2(lo)
+        if "harness_error" in lo or not same_h(py, lo):
+            bad += 1
+            if bad <= args.show:
+                print("MISMATCH", n, json.dumps(c) if args.full else "", file=sys.stderr)
+                print("  first diff:", first_diff_h(py, lo), file=sys.stderr)
+                if args.full:
+                    print("  python:", json.dumps(py), file=sys.stderr)
+                    print("  lean:  ", json.dumps(lo), file=sys.stderr)
+    print(f"python {sys.version.split()[0]} suite g2 seed {args.seed}: {len(cases) - bad - skipped}/"
+          f"{len(cases) - skipped} agree ({skipped} unbounded-recursion cases skipped)")
+    return bad
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cases", type=int, default=20000)
@@ -1966,13 +2266,16 @@ def main():
     ap.add_argument("--show", type=int, default=5)
     ap.add_argument("--full", action="store_true")
     ap.add_argument("--only", type=int)
-    ap.add_argument("--suite", choices=["all", "prog", "h", "t"], default="all",
-                    help="prog: Future/Task programs (Model.lean); h: HModel.lean; t: TaskModel.lean")
+    ap.add_argument("--suite", choices=["all", "prog", "h", "t", "g2"], default="all",
+                    help="prog: Future/Task programs (Model.lean); h: HModel.lean; t: TaskModel.lean; "
+                         "g2: TaskG2Model.lean")
     args = ap.parse_args()
     if args.suite == "h":
         sys.exit(1 if main_h(args) else 0)
     if args.suite == "t":
         sys.exit(1 if main_t(args) else 0)
+    if args.suite == "g2":
+        sys.exit(1 if main_g2(args) else 0)
     rng = random.Random(args.seed)
     cases = [gen_case(rng) for _ in range(args.cases)]
     if args.only is not None:
@@ -2002,6 +2305,7 @@ def main():
     if args.suite == "all":
         bad += main_h(args)
         bad += main_t(args)
+        bad += main_g2(args)
     sys.exit(1 if bad else 0)
 
 

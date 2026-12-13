@@ -269,6 +269,9 @@ def encV (w : CW) : Nat → V → Json
       match tb with
       | none => .null
       | some l => Json.arr (l.map fun (a, b) => Json.arr #[toJson a, toJson b]).toArray])]
+  | _, .lst c => Json.mkObj [("lst", toJson c)]
+  | _, .awt k => Json.mkObj [("aw", toJson k)]
+  | d + 1, .wrapAw a _ => Json.mkObj [("wrap", encV w d a)]
 
 def encR (w : CW) (r : Except V V) : Json :=
   match r with

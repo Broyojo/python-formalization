@@ -55,7 +55,7 @@ def stopValue (w : CW) (e : V) : V :=
 /-- `coroutines.iscoroutine(o)` (`coroutines.py:41-54`): an instance of `types.CoroutineType` or
 of a `collections.abc.Coroutine` (the type cache it fills does not change the answer). -/
 def isCoroutine : V → Bool
-  | .coro _ => true
+  | .coro _ | .wrapAw .. => true
   | _ => false
 
 /-- `inspect.isgenerator(o)`: `isinstance(o, types.GeneratorType)`. -/
