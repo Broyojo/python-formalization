@@ -40,8 +40,8 @@ Lib/asyncio/tasks.py	730	759	ensure_future	ensure_future(coro_or_future, *, loop
 Lib/asyncio/tasks.py	770	774	_GatheringFuture.__init__	__init__(self, children, *, loop)	modelled	asynciofut-t-gathering-init	
 Lib/asyncio/tasks.py	776	788	_GatheringFuture.cancel	cancel(self, msg=None)	modelled	asynciofut-t-gathering-cancel	
 Lib/asyncio/tasks.py	791	793	_discard_awaited_by	_discard_awaited_by(children, waiter)	modelled	asynciofut-t-discard-awaited-by	
-Lib/asyncio/tasks.py	796	939	gather	gather(*coros_or_futures, return_exceptions=False)	todo		changed-in-3.15:
-Lib/asyncio/tasks.py	942	1016	shield	shield(arg)	todo		changed-in-3.15:
+Lib/asyncio/tasks.py	796	939	gather	gather(*coros_or_futures, return_exceptions=False)	modelled	asynciofut-t-gather	
+Lib/asyncio/tasks.py	942	1016	shield	shield(arg)	modelled	asynciofut-t-shield	
 Lib/asyncio/tasks.py	1019	1039	run_coroutine_threadsafe	run_coroutine_threadsafe(coro, loop)	todo		
 Lib/asyncio/tasks.py	1042	1066	create_eager_task_factory	create_eager_task_factory(custom_task_constructor)	todo		
 Lib/asyncio/tasks.py	1083	1085	_register_task	_register_task(task)	modelled	asynciofut-t-register	

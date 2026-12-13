@@ -644,4 +644,21 @@ theorem gdCbC_proven : GdCbC := by
       (by simpa using hx)]
     simp [CW.setAF, upd, hoj]
 
+/-! ## Rows -/
+
+/-- The `shield` row: the whole body and its three closures for every `Ops`/`Env5`, and the
+concrete clauses on the difftest's classes. -/
+def ShieldRowG5 : Prop :=
+  ShieldG5 ∧ ShClearG5 ∧ ShInnerG5 ∧ ShOuterG5 ∧ ShieldC ∧ ShInnerC ∧ ShOuterC
+
+theorem shieldRowG5_proven : ShieldRowG5 :=
+  ⟨shieldG5_proven, shClearG5_proven, shInnerG5_proven, shOuterG5_proven, shieldC_proven,
+    shInnerC_proven, shOuterC_proven⟩
+
+/-- The `gather` row: the whole body and `_done_callback` for every `Ops`/`Env5`, and the
+concrete `_done_callback` clauses on the difftest's classes. -/
+def GatherRowG5 : Prop := GatherG5 ∧ GdCbG5 ∧ GdCbC
+
+theorem gatherRowG5_proven : GatherRowG5 := ⟨gatherG5_proven, gdCbG5_proven, gdCbC_proven⟩
+
 end PyLean.AsyncioFut.H

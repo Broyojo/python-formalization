@@ -208,12 +208,6 @@ def gGet (n : Nat) (es : List (V × V)) (k : V) : M V := do
   | none => raise (← newExc { cls := .keyE, args := [k] })
 
 /-- `'' if fut._cancel_message is None else fut._cancel_message` (`tasks.py:880-881`). -/
-def gdMsgDoc : Unit := ()
-
-/-- One step of the result loop of `_done_callback` (`tasks.py:873-888`), the loop variable `fut`
-rebound to the child: `fut.cancelled()` true gives `CancelledError('' if fut._cancel_message is
-None else fut._cancel_message)` (the attribute read for the test and, when not `None`, again); else `fut.exception()`, and `fut.result()` when that is `None`;
-`results.append(res)` on the list object `results`. The locals threaded are `fut`. -/
 def gdMsg (child : V) : M V := do
   if (← P.getA child .cancelMessage) = .none then pure (.str "") else P.getA child .cancelMessage
 
@@ -222,6 +216,10 @@ def gdVal (child : V) : M V := do
   let r ← P.meth child .exception []
   if r = .none then P.meth child .result [] else pure r
 
+/-- One step of the result loop of `_done_callback` (`tasks.py:873-888`), the loop variable `fut`
+rebound to the child: `fut.cancelled()` true gives `CancelledError('' if fut._cancel_message is
+None else fut._cancel_message)` (the attribute read for the test and, when not `None`, again); else `fut.exception()`, and `fut.result()` when that is `None`;
+`results.append(res)` on the list object `results`. The locals threaded are `fut`. -/
 def gdRes (results : V) (child : V) (_fut : V) : M V := do
   if ← P.truth (← P.meth child .cancelled []) then do
     let m ← gdMsg P child
