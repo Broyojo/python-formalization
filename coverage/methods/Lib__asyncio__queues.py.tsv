@@ -4,9 +4,9 @@ Lib/asyncio/queues.py	60	61	Queue._init	_init(self, maxsize)	modelled	asyncioloc
 Lib/asyncio/queues.py	63	64	Queue._get	_get(self)	modelled	asynciolocks-queue-count	
 Lib/asyncio/queues.py	66	67	Queue._put	_put(self, item)	modelled	asynciolocks-queue-fifo-lifo	
 Lib/asyncio/queues.py	71	77	Queue._wakeup_next	_wakeup_next(self, waiters)	modelled	asynciolocks-queue-wakeup-next	
-Lib/asyncio/queues.py	79	80	Queue.__repr__	__repr__(self)	todo		awaiting review: entry asynciolocks-queue-format
-Lib/asyncio/queues.py	82	83	Queue.__str__	__str__(self)	todo		awaiting review: entry asynciolocks-queue-format
-Lib/asyncio/queues.py	87	99	Queue._format	_format(self)	todo		awaiting review: entry asynciolocks-queue-format
+Lib/asyncio/queues.py	79	80	Queue.__repr__	__repr__(self)	modelled	asynciolocks-queue-format	
+Lib/asyncio/queues.py	82	83	Queue.__str__	__str__(self)	modelled	asynciolocks-queue-format	
+Lib/asyncio/queues.py	87	99	Queue._format	_format(self)	modelled	asynciolocks-queue-format	
 Lib/asyncio/queues.py	101	103	Queue.qsize	qsize(self)	modelled	asynciolocks-queue-size	
 Lib/asyncio/queues.py	106	108	Queue.maxsize	maxsize(self)	excluded		trivial: property body is `return self._maxsize` (queues.py:108), one field, no branch
 Lib/asyncio/queues.py	110	112	Queue.empty	empty(self)	modelled	asynciolocks-queue-size	
