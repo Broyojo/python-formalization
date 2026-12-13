@@ -72,6 +72,8 @@ inductive ECls where
   (`tasks.py:312-314` re-raises them). -/
   | keyboard
   | systemExit
+  /-- `TimeoutError` (an `OSError` subclass, an `Exception`; `timeouts.py:115`, `tasks.py:493`). -/
+  | timeoutE
   | user (n : Nat)
   | modelFuel
   deriving Repr, DecidableEq, Inhabited
@@ -93,6 +95,7 @@ def ECls.name : ECls → String
   | .overflow => "OverflowError"
   | .keyboard => "KeyboardInterrupt"
   | .systemExit => "SystemExit"
+  | .timeoutE => "TimeoutError"
   | .user n => s!"U{n}"
   | .modelFuel => "<model fuel exhausted>"
 
@@ -171,6 +174,16 @@ inductive Meth where
   with `None` (`PyIter_Send`, `Objects/abstract.c:2931-2953`): `type(it).__next__(it)` when the
   type has `tp_iternext`, else `it.send(None)`. -/
   | next
+  /-- `loop.time()` (`Lib/asyncio/base_events.py`). -/
+  | time
+  /-- `loop.call_at(when, callback, *args)` (`Lib/asyncio/base_events.py:804-820`). -/
+  | callAt
+  /-- `o + other`: the whole binary protocol `PyNumber_Add(o, other)` (`Objects/abstract.c`), for
+  a pair the model does not add itself (see `addV`, `TaskG6Model.lean`). -/
+  | plus
+  /-- `Timeout._on_timeout` (`timeouts.py:126-131`), the method `reschedule` binds
+  (`self._on_timeout`). -/
+  | onTimeout
   deriving Repr, DecidableEq, Inhabited
 
 def Meth.pyName : Meth → String
@@ -212,6 +225,10 @@ def Meth.pyName : Meth → String
   | .le => "__le__"
   | .asDouble => "__float__"
   | .next => "__next__"
+  | .time => "time"
+  | .callAt => "call_at"
+  | .plus => "__add__"
+  | .onTimeout => "_on_timeout"
 
 /-- Attributes the source reads or writes on its arguments. -/
 inductive Attr where
@@ -326,6 +343,8 @@ inductive V where
   /-- The closure `_done_callback` that `gather` call `n` defines (`tasks.py:838-897`), cells
   `CW.gcl n`. -/
   | gDone (n : Nat)
+  /-- An `asyncio.timeouts.Timeout` instance, `CW.tos n` (`timeouts.py:25-141`). -/
+  | tmo (n : Nat)
   deriving Repr, DecidableEq, Inhabited
 
 /-- `_PENDING`, `_CANCELLED`, `_FINISHED` (`Lib/asyncio/base_futures.py:8-10`). -/
@@ -418,6 +437,11 @@ structure ExcR where
   tb : V := .none
   cause : V := .none
   tag : Option Nat := none
+  /-- `__context__` where this group's source sets it apart from `__cause__`
+  (`timeouts.py:138-139`, `te.__context__ = te.__cause__ = ...`, `exc_val.__context__ = te`; and
+  `raise ... from x` inside the handler of `x`, which sets both). Implicit chaining elsewhere is
+  not modelled (`TaskG3Model.lean` scope). -/
+  ctx : V := .none
   deriving Repr, Inhabited
 
 def upd {α : Type} (f : Nat → α) (i : Nat) (x : α) : Nat → α := fun j => if j = i then x else f j
@@ -553,6 +577,8 @@ inductive CoFn where
   | wait (fs timeout rw : V)
   /-- `_wait(fs, timeout, return_when, loop)` (`tasks.py:497-542`). -/
   | waitI (fs timeout rw loop : V)
+  /-- `wait_for(fut, timeout)` (`tasks.py:449-495`). -/
+  | waitFor (fut timeout : V)
   deriving Repr, DecidableEq, Inhabited
 
 /-- Whether calling the function makes a generator (else a coroutine). -/
@@ -586,6 +612,13 @@ inductive FrSt where
   also `_wait`'s own `timeout_handle`, `waiter` and `cur_task` (cell variables, read through the
   cell at every use). -/
   | wtWait (it fs : V) (n : Nat)
+  /-- `wait_for` in `await _cancel_and_wait(fut)` (`tasks.py:488`), delegating to `it`, with the
+  `fut` that `ensure_future` returned. -/
+  | wfCaw (it fut : V)
+  /-- `wait_for` in `return await fut` inside `async with timeouts.timeout(timeout)`
+  (`tasks.py:494-495`), delegating to `it`; `n` is the `Timeout` (`V.tmo n`) whose `__aexit__`
+  the `async with` holds. -/
+  | wfAw (it : V) (n : Nat)
   deriving Repr, DecidableEq, Inhabited
 
 structure Frame where
@@ -639,6 +672,34 @@ structure GCl where
   children : V := .none
   rexc : V := .none
   cur : V := .none
+  deriving Repr, Inhabited
+
+/-- `timeouts._State` (`timeouts.py:17-22`). -/
+inductive TOSt where
+  | created
+  | entered
+  | expiring
+  | expired
+  | exited
+  deriving Repr, DecidableEq, Inhabited
+
+/-- The member's `value` (`timeouts.py:18-22`). -/
+def TOSt.value : TOSt → String
+  | .created => "created"
+  | .entered => "active"
+  | .expiring => "expiring"
+  | .expired => "expired"
+  | .exited => "finished"
+
+/-- A `Timeout`'s attributes (`timeouts.py:39-43, 92`): `_state`, `_timeout_handler`, `_task`,
+`_when`, `_cancelling` (set by `__aenter__`; `none` before). Scope: `_state` holds a `_State`
+member (a user who assigns anything else is out of scope). -/
+structure TO where
+  st : TOSt := .created
+  handler : V := .none
+  task : V := .none
+  when : V := .none
+  cancelling : Option V := none
   deriving Repr, Inhabited
 
 structure CW where
@@ -755,6 +816,9 @@ structure CW where
   /-- The cells of the `gather` closures (`V.gDone`). -/
   gcl : Nat → GCl := fun _ => {}
   ngcl : Nat := 0
+  /-- `Timeout` objects (`V.tmo`). -/
+  tos : Nat → TO := fun _ => {}
+  ntos : Nat := 0
 
 instance : Inhabited CW := ⟨{}⟩
 
@@ -883,6 +947,7 @@ def typeName (w : CW) : V → String
   | .releaseWaiterFn | .onCompl _ => "function"
   | .shInner _ | .shOuter _ | .shClear _ | .gDone _ => "function"
   | .tup2 .. => "tuple"
+  | .tmo _ => "Timeout"
 
 /-- The message of a failed attribute lookup. -/
 def attrMsg (ty name : String) : String := s!"'{ty}' object has no attribute '{name}'"
@@ -1138,6 +1203,7 @@ def typeModule (w : CW) : V → String
   | .releaseWaiterFn | .onCompl _ => "asyncio.tasks"
   | .shInner _ | .shOuter _ | .shClear _ | .gDone _ => "asyncio.tasks"
   | .tup2 .. => "builtins"
+  | .tmo _ => "asyncio.timeouts"
 
 /-- Python's slice index `k` for a sequence of length `n` (`s[:k]`, `s[k:]`). -/
 def pyStop (n : Nat) (k : Int) : Nat := if k < 0 then (n + k).toNat else min k.toNat n

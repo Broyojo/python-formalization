@@ -284,6 +284,7 @@ def encV (w : CW) : Nat → V → Json
   | _, .shOuter n => Json.mkObj [("shOuter", toJson n)]
   | _, .shClear n => Json.mkObj [("shClear", toJson n)]
   | _, .gDone n => Json.mkObj [("gDone", toJson n)]
+  | _, .tmo n => Json.mkObj [("tmo", toJson n)]
 
 def encR (w : CW) (r : Except V V) : Json :=
   match r with

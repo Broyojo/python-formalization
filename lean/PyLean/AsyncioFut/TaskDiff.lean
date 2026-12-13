@@ -15,6 +15,7 @@ def eclsOfKeyT (s : String) : Except String ECls :=
   match s with
   | "KeyboardInterrupt" => .ok .keyboard
   | "SystemExit" => .ok .systemExit
+  | "TimeoutError" => .ok .timeoutE
   | s => eclsOfKey s
 
 def methOfT (s : String) : Except String Meth :=
