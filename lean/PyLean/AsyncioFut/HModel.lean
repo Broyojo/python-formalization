@@ -224,6 +224,12 @@ inductive Attr where
   /-- `throw`, looked up by `_gen_throw` on an iterator an `await` delegates to
   (`Objects/genobject.c:690-700`). -/
   | throw
+  /-- `_log_destroy_pending` (`tasks.py:82`), written by `gather` (`tasks.py:915`). -/
+  | logDestroy
+  /-- `_cancel_message` (`futures.py:62`), read by `gather`'s `_done_callback`. -/
+  | cancelMessage
+  /-- `_cancel_requested` (`tasks.py:774`), read by `gather`'s `_done_callback`. -/
+  | cancelRequested
   deriving Repr, DecidableEq, Inhabited
 
 def Attr.pyName : Attr → String
@@ -234,6 +240,9 @@ def Attr.pyName : Attr → String
   | .cancel => "cancel"
   | .callSoonThreadsafe => "call_soon_threadsafe"
   | .throw => "throw"
+  | .logDestroy => "_log_destroy_pending"
+  | .cancelMessage => "_cancel_message"
+  | .cancelRequested => "_cancel_requested"
 
 /-- Python objects. Futures, loops, exceptions, sets and contexts are references into the world
 (identity); `ucb k` is the user callable `CB(k)`; `duck k` an instance of a user class that
@@ -309,6 +318,14 @@ inductive V where
   /-- The closure `_on_completion` that the `n`-th call of `tasks._wait` defines
   (`tasks.py:510-521`), its cells `CW.wcl n`. -/
   | onCompl (n : Nat)
+  /-- The closures `shield` call `n` defines (`tasks.py:982-1009`), cells `CW.scl n`:
+  `_inner_done_callback`, `_outer_done_callback`, `_clear_awaited_by_callback`. -/
+  | shInner (n : Nat)
+  | shOuter (n : Nat)
+  | shClear (n : Nat)
+  /-- The closure `_done_callback` that `gather` call `n` defines (`tasks.py:833-905`), cells
+  `CW.gcl n`. -/
+  | gDone (n : Nat)
   deriving Repr, DecidableEq, Inhabited
 
 /-- `_PENDING`, `_CANCELLED`, `_FINISHED` (`Lib/asyncio/base_futures.py:8-10`). -/
@@ -489,12 +506,14 @@ inductive UH where
 
 /-- The hash tables of `tasks.py` the model searches: `_current_tasks` (a `dict`),
 `_scheduled_tasks.data` (the `set` of weak references inside the `WeakSet`), `_eager_tasks` (a
-`set`), and the new `set` `all_tasks` builds. -/
+`set`), the new `set`s `all_tasks` and `wait` build, and `gather`'s `dict`s. -/
 inductive Tbl where
   | cur
   | sched
   | eager
   | res
+  /-- The `dict` `arg_to_fut` of `gather` call `n` (`tasks.py:907`). -/
+  | gat (n : Nat)
   deriving Repr, DecidableEq, Inhabited
 
 /-- What the difftest's `K(k).__eq__(other)` does (only `opsT` reads it): return `r`, raise a
@@ -595,6 +614,30 @@ structure WCl where
   rw : V := .none
   h : V := .none
   waiter : V := .none
+  cur : V := .none
+  deriving Repr, Inhabited
+
+/-- The cells of a `shield` call's closures (`tasks.py:964-1016`): `inner`, `outer`, `cur_task`,
+and the cells holding `_inner_done_callback` and `_clear_awaited_by_callback` (which
+`_outer_done_callback` reads). -/
+structure SCl where
+  inner : V := .none
+  outer : V := .none
+  cur : V := .none
+  innerCb : V := .none
+  clearCb : V := .none
+  deriving Repr, Inhabited
+
+/-- The cells of a `gather` call's closure `_done_callback` (`tasks.py:833-913`): `nfinished`
+(rebound by the closure, `nonlocal`), `nfuts`, `outer`, `children`, `return_exceptions`; and `cur`,
+the closure's default argument `cur_task=cur_task` (`__defaults__`, evaluated at the `def`).
+Scope: `nfinished`/`nfuts` hold `int`s. -/
+structure GCl where
+  nfinished : Int := 0
+  nfuts : Int := 0
+  outer : V := .none
+  children : V := .none
+  rexc : V := .none
   cur : V := .none
   deriving Repr, Inhabited
 
@@ -706,6 +749,12 @@ structure CW where
   /-- The cells of the `_on_completion` closures (`V.onCompl`). -/
   wcl : Nat → WCl := fun _ => {}
   nwcl : Nat := 0
+  /-- The cells of the `shield` closures (`V.shInner` and the others). -/
+  scl : Nat → SCl := fun _ => {}
+  nscl : Nat := 0
+  /-- The cells of the `gather` closures (`V.gDone`). -/
+  gcl : Nat → GCl := fun _ => {}
+  ngcl : Nat := 0
 
 instance : Inhabited CW := ⟨{}⟩
 
@@ -832,6 +881,7 @@ def typeName (w : CW) : V → String
   | .srUnlessFn => "function"
   | .partialRW .. => "partial"
   | .releaseWaiterFn | .onCompl _ => "function"
+  | .shInner _ | .shOuter _ | .shClear _ | .gDone _ => "function"
   | .tup2 .. => "tuple"
 
 /-- The message of a failed attribute lookup. -/
@@ -1086,6 +1136,7 @@ def typeModule (w : CW) : V → String
   | .srUnlessFn => "builtins"
   | .partialRW .. => "functools"
   | .releaseWaiterFn | .onCompl _ => "asyncio.tasks"
+  | .shInner _ | .shOuter _ | .shClear _ | .gDone _ => "asyncio.tasks"
   | .tup2 .. => "builtins"
 
 /-- Python's slice index `k` for a sequence of length `n` (`s[:k]`, `s[k:]`). -/
