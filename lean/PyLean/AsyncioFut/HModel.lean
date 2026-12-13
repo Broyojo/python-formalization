@@ -307,7 +307,7 @@ inductive V where
   /-- A 2-tuple `(a, b)`. -/
   | tup2 (a b : V)
   /-- The closure `_on_completion` that the `n`-th call of `tasks._wait` defines
-  (`tasks.py:510-520`), its cells `CW.wcl n`. -/
+  (`tasks.py:510-521`), its cells `CW.wcl n`. -/
   | onCompl (n : Nat)
   deriving Repr, DecidableEq, Inhabited
 

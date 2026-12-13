@@ -439,7 +439,7 @@ theorem sleepG3c_proven : SleepG3c := by
       upd_shadow _ _ _ _ _ _ (Ne.symm hne), Ne.symm hne, getW_run, H.M.pure_run]
   · have hfr : frameResume (opsG3 (m + 2)) E n (.throw (.exc j)) w =
         runBody n "coroutine" (sleepResume (opsG3 (m + 2)) (.slZero (.frame g true) r) (.throw (.exc j))) w := by
-      simp [frameResume, hf, H.M.bind_run, getW_run, bodyResume, CoFn.isGen, FrSt.delegating, FrSt.awIt]
+      simp [frameResume, hf, H.M.bind_run, getW_run, bodyResume, CoFn.isGen, FrSt.delegating, FrSt.awIt, V.isFrameV]
     rw [hfr, runBody_eq]
     have h0 := sleep0G3_proven.2.2.2.1 (opsG3 (m + 1)) (envPy (opsG3 (m + 1)))
       (w.setFr n { w.frames n with st := .running }) g j (by simp [CW.setFr, upd, hg, hne])
@@ -522,7 +522,7 @@ theorem sleepG3t_proven : SleepG3t := by
   · have hfr : frameResume (opsG3 (m + 2)) E n (.throw (.exc j)) w =
         runBody n "coroutine" (sleepResume (opsG3 (m + 2)) (.slFut (.frame g true) (.timer t))
           (.throw (.exc j))) w := by
-      simp [frameResume, hf, H.M.bind_run, getW_run, bodyResume, CoFn.isGen, FrSt.delegating, FrSt.awIt]
+      simp [frameResume, hf, H.M.bind_run, getW_run, bodyResume, CoFn.isGen, FrSt.delegating, FrSt.awIt, V.isFrameV]
     rw [hfr, runBody_eq]
     have hin : frameResume (opsG3 (m + 1)) (envPy (opsG3 (m + 1))) g (.throw (.exc j))
         (w.setFr n { w.frames n with st := .running }) =

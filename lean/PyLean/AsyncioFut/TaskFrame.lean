@@ -57,6 +57,33 @@ def throwChk {α} (e : V) (k : M α) : M α := do
     let w ← getW
     raiseNew .typeE s!"exceptions must be classes or instances deriving from BaseException, not {typeName w e}"
 
+/-- Whether a value is a coroutine or generator frame of this model. -/
+def V.isFrameV : V → Bool
+  | .frame .. => true
+  | _ => false
+
+/-- `throw(e)` into frame `fr` (number `n`) suspended in an `await` whose iterator `it` is not a
+frame of this model (`_gen_throw`, `Objects/genobject.c:689-725`): the frame is marked executing and
+`it.throw` is looked up (`PyObject_GetOptionalAttr`, `:692`). Found: the body resumes with its call's
+outcome. Lookup error other than `AttributeError`: the frame state is restored and the error
+propagates (`:692-696`). No `throw`: `throw_here` (`:719-725`) raises `e` at the await point, after
+the argument check for a non-exception. -/
+def throwDeleg (E : Env) (n : Nat) (fr : Frame) (e it : V) : M V := do
+  let kind := if fr.fn.isGen then "generator" else "coroutine"
+  setFrSt n .running
+  match ← capture (P.getA it .throw) with
+  | .ok m => runBody n kind (bodyResume P E fr.fn fr.st (.throwM m e))
+  | .error x => do
+    if ← isAttrErr x then
+      match e with
+      | .exc _ => runBody n kind (bodyResume P E fr.fn fr.st (.raiseAt e))
+      | _ => do
+        setFrSt n fr.st
+        throwChk e (raise e)
+    else do
+      setFrSt n fr.st
+      raise x
+
 /-- **`gen.send(v)` / `gen.throw(e)`** of a modelled frame (`gen_send_ex`,
 `Objects/genobject.c:330-376`; `_gen_throw`, `:625-725`). A `throw` into a frame suspended in an
 `await` (`FRAME_SUSPENDED_YIELD_FROM`, `:651-717`) is passed on: to a generator or coroutine object
@@ -84,22 +111,8 @@ def frameResume (E : Env) (n : Nat) (r : Res) : M V := do
       raise e)
   | .throw e, st =>
     if st.delegating then
-      match st.awIt with
-      | .frame .. => runBody n kind (bodyResume P E fr.fn st (.throw e))
-      | it => do
-        setFrSt n .running
-        match ← capture (P.getA it .throw) with
-        | .ok m => runBody n kind (bodyResume P E fr.fn st (.throwM m e))
-        | .error x => do
-          if ← isAttrErr x then
-            match e with
-            | .exc _ => runBody n kind (bodyResume P E fr.fn st (.raiseAt e))
-            | _ => do
-              setFrSt n st
-              throwChk e (raise e)
-          else do
-            setFrSt n st
-            raise x
+      if st.awIt.isFrameV then runBody n kind (bodyResume P E fr.fn st (.throw e))
+      else throwDeleg P E n fr e st.awIt
     else throwChk e (runBody n kind (bodyResume P E fr.fn st (.throw e)))
   | .send v, st => runBody n kind (bodyResume P E fr.fn st (.send v))
   -- not a resumption from outside a frame (`subResume` makes these for the iterator an `await`

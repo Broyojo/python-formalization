@@ -3,7 +3,7 @@ import PyLean.AsyncioFut.TaskG3Model
 /-!
 # `tasks.py` group 4, coroutines (CPython 3.15.2): `wait` and `_wait`
 
-`wait` (`tasks.py:414-441`), `_wait` (`:497-542`) with its closure `_on_completion` (`:510-520`),
+`wait` (`tasks.py:414-441`), `_wait` (`:497-542`) with its closure `_on_completion` (`:510-521`),
 over the world of `HModel.lean` and the frame model of `TaskG3Model.lean` (a body is a piece from
 the first line to the first suspension, `…Start`, and pieces from each suspension point,
 `…Resume`; a `try/finally` is a continuation applied to every outcome of the `await` it guards).
@@ -26,7 +26,7 @@ then `do_richcompare` with `str.__eq__` and the reflected `type(return_when).__e
 of the result). `return_when == FIRST_COMPLETED` in `_on_completion` is `PyObject_RichCompare`
 (`richCmp`, no identity shortcut), and the `if` takes the truth of its result (`Ops.truth`). The
 three constants are the `str`s `'FIRST_COMPLETED'`, `'FIRST_EXCEPTION'`, `'ALL_COMPLETED'`
-(`concurrent/futures/_base.py:14-16`, `tasks.py:407-409`).
+(`concurrent/futures/_base.py:14-16`, `tasks.py:409-411`).
 
 **Scope.** `f'Invalid return_when value: {return_when}'` formats with `format(return_when, '')`,
 which is `str(return_when)` unless the class defines its own `__format__` (out of scope: `pyStr`).
@@ -60,14 +60,14 @@ variable (P : Ops)
 def rwIs (rw : V) (c : String) : M Bool := do
   P.truth (← richCmp P (cmpBool P cmpFuel) rw (.str c))
 
-/-- **`_on_completion(f)`** (`tasks.py:510-520`), the closure of `_wait` call `n`: `counter -= 1`
+/-- **`_on_completion(f)`** (`tasks.py:510-521`), the closure of `_wait` call `n`: `counter -= 1`
 (the cell); then the condition in Python's order, `counter <= 0 or return_when == FIRST_COMPLETED
 or return_when == FIRST_EXCEPTION and (not f.cancelled() and f.exception() is not None)`, each
 operand evaluated only when the ones before it leave the answer open; if true,
 `timeout_handle.cancel()` (when not `None`) and, if `not waiter.done()`, `waiter.set_result(None)`;
 then `futures.future_discard_from_awaited_by(f, cur_task)` in every case. Every name of `_wait` is
 read from its cell where the source names it (`LOAD_DEREF`). Returns `None`. `ocWake` is the part
-after the condition (`tasks.py:517-520`). -/
+after the condition (`tasks.py:517-521`). -/
 def ocWake (E : Env) (n : Nat) (f : V) (fire : Bool) : M V := do
   if fire then do
     if (← getWCl n).h ≠ .none then do
@@ -98,7 +98,7 @@ def onCompletion (E : Env) (n : Nat) (f : V) : M V := do
   ocWake P E n f (← ocCond P n f)
 
 /-- `for f in fs: f.add_done_callback(_on_completion); futures.future_add_to_awaited_by(f,
-cur_task)` (`tasks.py:522-524`), `cur_task` read from its cell at each step. -/
+cur_task)` (`tasks.py:523-525`), `cur_task` read from its cell at each step. -/
 def wtAddEach (E : Env) (n : Nat) : List V → M Unit
   | [] => pure ()
   | f :: fs => do
@@ -107,7 +107,7 @@ def wtAddEach (E : Env) (n : Nat) : List V → M Unit
     wtAddEach E n fs
 
 /-- `for f in fs: f.remove_done_callback(_on_completion);
-futures.future_discard_from_awaited_by(f, cur_task)` (`tasks.py:531-533`). -/
+futures.future_discard_from_awaited_by(f, cur_task)` (`tasks.py:532-534`). -/
 def wtRemEach (E : Env) (n : Nat) : List V → M Unit
   | [] => pure ()
   | f :: fs => do
@@ -121,14 +121,14 @@ def setAddTo (s : Nat) (f : V) : M Unit := do
   | some xs => modW fun w => { w with sets := upd w.sets s xs, lay := w.lay + 1 }
   | none => pure ()
 
-/-- `for f in fs: if f.done(): done.add(f) else: pending.add(f)` (`tasks.py:536-540`). -/
+/-- `for f in fs: if f.done(): done.add(f) else: pending.add(f)` (`tasks.py:537-541`). -/
 def wtPart (d p : Nat) : List V → M Unit
   | [] => pure ()
   | f :: fs => do
     if ← P.truth (← P.meth f .done []) then setAddTo P d f else setAddTo P p f
     wtPart d p fs
 
-/-- The `finally` of `tasks.py:528-533`: `timeout_handle.cancel()` when not `None` (the cell read
+/-- The `finally` of `tasks.py:529-534`: `timeout_handle.cancel()` when not `None` (the cell read
 for the test and again for the call), then the loop over `fs`. -/
 def wtFinally (E : Env) (fs : V) (n : Nat) : M Unit := do
   if (← getWCl n).h ≠ .none then do
@@ -137,7 +137,7 @@ def wtFinally (E : Env) (fs : V) (n : Nat) : M Unit := do
   else pure ()
   wtRemEach P E n (← setElems fs)
 
-/-- The `try: await waiter / finally: …` of `tasks.py:526-533` and what follows (`:535-541`), from
+/-- The `try: await waiter / finally: …` of `tasks.py:527-534` and what follows (`:536-542`), from
 the outcome of the `await`: suspended (the frame stays in the `try`); finished (the `finally`, then
 `done, pending = set(), set()`, the partition, `return done, pending`); or raised `e` (the
 `finally`, whose own exception replaces `e`, then `e`). -/
@@ -154,7 +154,7 @@ def wtAfter (E : Env) (fs : V) (n : Nat) (r : Except V (V × Sum V V)) : M Step 
     wtFinally P E fs n
     raise e
 
-/-- **`_wait(fs, timeout, return_when, loop)`** from its first line (`tasks.py:501-527`):
+/-- **`_wait(fs, timeout, return_when, loop)`** from its first line (`tasks.py:502-528`):
 `assert fs` (`AssertionError('Set of Futures is empty.')`), `loop.create_future()`,
 `loop.call_later(timeout, _release_waiter, waiter)` when `timeout is not None`, `len(fs)`,
 `current_task()`, the closure (`def`, after which `_wait`'s cell variables are read through the

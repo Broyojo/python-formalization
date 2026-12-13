@@ -45,7 +45,7 @@ def ocTail (P : Ops) (E : Env) (n : Nat) (f : V) (fire : Bool) (w1 : CW) : CW ×
     else (w1, .ok ())) fun _ w6 =>
   bindR (E.disc f (w6.wcl n).cur w6) fun _ w7 => (w7, .ok .none)
 
-/-- **`_on_completion(f)`** (`tasks.py:510-520`), the closure of a `_wait` call whose cells are
+/-- **`_on_completion(f)`** (`tasks.py:510-521`), the closure of a `_wait` call whose cells are
 `CW.wcl n`, for every `Ops`, `Env` and world: the cell `counter` is decremented; then, in Python's
 order and stopping as soon as the answer is known, `counter <= 0` (the new value), the truth of
 `return_when == 'FIRST_COMPLETED'` (`PyObject_RichCompare`, `richCmp`; `return_when` read from the
@@ -165,13 +165,13 @@ def partR (d p : Nat) : List V → CW → CW × Except V Unit
     bindR (P.truth x w1) fun b w2 =>
     bindR (if b then addToR P d f w2 else addToR P p f w2) fun _ w3 => partR d p fs w3
 
-/-- The `finally` (`tasks.py:529-533`) for `fs` the `set` object `s`. -/
+/-- The `finally` (`tasks.py:529-534`) for `fs` the `set` object `s`. -/
 def finR (s n : Nat) (w : CW) : CW × Except V Unit :=
   bindR (if (w.wcl n).h ≠ .none then bindR (P.meth (w.wcl n).h .cancel [] w) fun _ w1 => (w1, .ok ())
          else (w, .ok ())) fun _ w1 =>
   remR P E n (w1.sets s) w1
 
-/-- From the outcome of `await waiter` to the next suspension or the end (`tasks.py:526-541`). -/
+/-- From the outcome of `await waiter` to the next suspension or the end (`tasks.py:527-542`). -/
 def wtTail (s n : Nat) : CW × Except V (V × Sum V V) → CW × Except V Step
   | (w1, .ok (it, .inl y)) => (w1, .ok (.yld y (.wtWait it (.set s) n)))
   | (w1, .ok (_, .inr _)) =>
@@ -464,5 +464,268 @@ theorem waitG4_proven : WaitG4 := by
     rcases subResume P it r w with ⟨w1, e | x⟩
     · rfl
     · cases x <;> rfl
+
+/-! ## Concrete runs, for the difftest's classes (`opsG4`) -/
+
+/-- The module helpers with `_asyncio` (`Modules/_asynciomodule.c:4162-4204`): the C
+`future_add_to_awaited_by`/`future_discard_from_awaited_by` do nothing unless both arguments are C
+futures or tasks (none here); `current_task()` gives `cur`. -/
+def envC (cur : V) : Env := { add := fun _ _ => pure .none, disc := discC, cur := pure cur }
+
+/-- The world with cell record `n` replaced. -/
+def CW.setWcl (w : CW) (n : Nat) (c : WCl) : CW := { w with wcl := upd w.wcl n c }
+
+@[simp] theorem opsG4_meth (k : Nat) : (opsG4 (k + 1)).meth = methG3 (opsG4 k) := rfl
+@[simp] theorem opsG4_callF (k : Nat) : (opsG4 (k + 1)).callF = callG4 (opsG4 k) := rfl
+@[simp] theorem opsG4_truth (k : Nat) : (opsG4 (k + 1)).truth = truthG4 := rfl
+@[simp] theorem opsG4_getA (k : Nat) : (opsG4 (k + 1)).getA = getA0 := rfl
+@[simp] theorem truthG4_bool (b : Bool) (w : CW) : truthG4 (.bool b) w = (w, .ok b) := by
+  simp [truthG4, truth0, H.M.bind_run, getW_run]
+
+theorem methG3_plain (P : Ops) (w : CW) (i : Nat) (m : Meth) (args : List V) (hg : (w.gf i).isGF = false)
+    (hm : m ≠ .await_ ∧ m ≠ .removeDoneCallback ∧ m ≠ .le ∧ m ≠ .asDouble) :
+    methG3 P (.afut i) m args w = methT P (.afut i) m args w := by
+  have : methG3 P (.afut i) m args w = methG P (.afut i) m args w := by
+    unfold methG3
+    simp only [H.M.bind_run, getW_run]
+    rcases m <;> simp_all <;> rcases args with _ | ⟨a, _ | ⟨b, l⟩⟩ <;> rfl
+  rw [this, methG_plain _ _ _ _ _ hg]
+
+theorem g4_cancelled (P : Ops) (w : CW) (i : Nat) (hg : (w.gf i).isGF = false) :
+    methG3 P (.afut i) .cancelled [] w = (w, .ok (.bool ((w.af i).st = .cancelled))) := by
+  rw [methG3_plain _ _ _ _ _ hg (by simp)]
+  by_cases ht : (w.tk i).isTask = true <;>
+    simp [methT, ht, meth0, afCancelled, H.M.bind_run, getW_run, getAF_run, H.M.pure_run]
+
+theorem g4_done (P : Ops) (w : CW) (i : Nat) :
+    methG3 P (.afut i) .done [] w = (w, .ok (.bool ((w.af i).st ≠ .pending))) := by
+  rw [methG3_done]; exact methG_done P w i
+
+theorem g4_exception_fin (P : Ops) (w : CW) (i : Nat) (hg : (w.gf i).isGF = false)
+    (hs : (w.af i).st = .finished) :
+    methG3 P (.afut i) .exception [] w = (w.setAF i { w.af i with logTb := false }, .ok (w.af i).exc) := by
+  rw [methG3_plain _ _ _ _ _ hg (by simp)]
+  by_cases ht : (w.tk i).isTask = true <;>
+    simp [methT, ht, meth0, afException, hs, H.M.bind_run, getW_run, getAF_run, modAF_run, H.M.pure_run,
+      CW.setAF]
+
+/-- `waiter.set_result(None)` on a plain pending future whose callbacks list is empty: the result,
+then the state, then `__schedule_callbacks` with nothing to schedule. -/
+theorem g4_setResult_empty (k : Nat) (w : CW) (i r : Nat) (v : V) (hg : (w.gf i).isGF = false)
+    (ht : (w.tk i).isTask = false) (hs : (w.af i).st = .pending) (hc : (w.af i).cbs = some r)
+    (hl : w.cbl r = []) :
+    methG3 (opsG4 (k + 1)) (.afut i) .setResult [v] w =
+      (w.setAF i { w.af i with result := v, st := .finished }, .ok .none) := by
+  rw [methG3_plain _ _ _ _ _ hg (by simp)]
+  simp [methT, ht, meth0, afSetResult, hs, H.M.bind_run, getW_run, getAF_run, modAF_run, H.M.pure_run,
+    CW.setAF, upd_upd]
+  rw [methG3_plain _ _ _ _ _ (by simpa [CW.setAF] using hg) (by simp)]
+  simp [methT, CW.setAF, ht, meth0, afSchedule, hc, hl, H.M.bind_run, getW_run, getAF_run, getCbl,
+    H.M.pure_run, upd_upd]
+
+theorem g4_setResult_empty2 (m : Nat) (w : CW) (i r : Nat) (v : V) (hg : (w.gf i).isGF = false)
+    (ht : (w.tk i).isTask = false) (hs : (w.af i).st = .pending) (hc : (w.af i).cbs = some r)
+    (hl : w.cbl r = []) :
+    methG3 (opsG4 (m + 2)) (.afut i) .setResult [v] w =
+      (w.setAF i { w.af i with result := v, st := .finished }, .ok .none) :=
+  g4_setResult_empty (m + 1) w i r v hg ht hs hc hl
+
+/-- **`_on_completion` on the difftest's classes** (`tasks.py:510-521`), with the `_asyncio` helpers
+(`envC`), for every world and closure `n` whose waiter is a plain `Future` `i` (not a `Task` or a
+`_GatheringFuture`) and whose counter is `k` before the call:
+
+1. `FIRST_COMPLETED`, `k > 1`, no timeout handle, a pending waiter with no callbacks: the counter
+   becomes `k - 1` and the waiter is finished with result `None`;
+2. `ALL_COMPLETED`, `k > 1`: only the counter changes, whatever `f` is;
+3. `ALL_COMPLETED`, `k = 1` (the last member), a timeout handle (a scheduled, not cancelled
+   `TimerHandle` of loop `l`): the counter becomes `0`, the timer is cancelled, the waiter finished;
+4. `FIRST_EXCEPTION`, `k > 1`, `f` a cancelled plain future: only the counter changes
+   (`f.exception()` is never called, which would raise `CancelledError`);
+5. `FIRST_EXCEPTION`, `k > 1`, `f` a finished plain future holding an exception: `f.exception()`
+   clears its `_log_traceback`, and the waiter is finished;
+6. `FIRST_COMPLETED`, `k > 1`, a waiter already done: only the counter changes (no second
+   `set_result`, which would raise `InvalidStateError`). -/
+def OnComplC : Prop :=
+  (∀ (m : Nat) (w : CW) (n i r : Nat) (k : Int) (c f : V),
+    w.wcl n = { counter := k, rw := .str "FIRST_COMPLETED", h := .none, waiter := .afut i, cur := c } →
+    1 < k → (w.af i).st = .pending → (w.af i).cbs = some r → w.cbl r = [] →
+    (w.tk i).isTask = false → (w.gf i).isGF = false →
+    onCompletion (opsG4 (m + 3)) (envC c) n f w =
+      (((w.setWcl n { w.wcl n with counter := k - 1 }).setAF i
+        { w.af i with result := .none, st := .finished }), .ok .none)) ∧
+  (∀ (m : Nat) (w : CW) (n : Nat) (k : Int) (h wt c f : V),
+    w.wcl n = { counter := k, rw := .str "ALL_COMPLETED", h := h, waiter := wt, cur := c } → 1 < k →
+    onCompletion (opsG4 (m + 3)) (envC c) n f w = (w.setWcl n { w.wcl n with counter := k - 1 }, .ok .none)) ∧
+  (∀ (m : Nat) (w : CW) (n i r t l : Nat) (c f : V),
+    w.wcl n = { counter := 1, rw := .str "ALL_COMPLETED", h := .timer t, waiter := .afut i, cur := c } →
+    (w.timers t).cancelled = false → (w.timers t).sched = true → (w.timers t).loop = .loop l →
+    (w.af i).st = .pending → (w.af i).cbs = some r → w.cbl r = [] →
+    (w.tk i).isTask = false → (w.gf i).isGF = false →
+    onCompletion (opsG4 (m + 3)) (envC c) n f w =
+      ((((w.setWcl n { w.wcl n with counter := 0 }).cancelTimer t l).setAF i
+        { w.af i with result := .none, st := .finished }), .ok .none)) ∧
+  (∀ (m : Nat) (w : CW) (n j : Nat) (k : Int) (h wt c : V),
+    w.wcl n = { counter := k, rw := .str "FIRST_EXCEPTION", h := h, waiter := wt, cur := c } → 1 < k →
+    (w.af j).st = .cancelled → (w.gf j).isGF = false →
+    onCompletion (opsG4 (m + 3)) (envC c) n (.afut j) w =
+      (w.setWcl n { w.wcl n with counter := k - 1 }, .ok .none)) ∧
+  (∀ (m : Nat) (w : CW) (n i j r x : Nat) (k : Int) (c : V),
+    w.wcl n = { counter := k, rw := .str "FIRST_EXCEPTION", h := .none, waiter := .afut i, cur := c } →
+    1 < k → i ≠ j → (w.af j).st = .finished → (w.af j).exc = .exc x → (w.gf j).isGF = false →
+    (w.af i).st = .pending → (w.af i).cbs = some r → w.cbl r = [] →
+    (w.tk i).isTask = false → (w.gf i).isGF = false →
+    onCompletion (opsG4 (m + 3)) (envC c) n (.afut j) w =
+      ((((w.setWcl n { w.wcl n with counter := k - 1 }).setAF j { w.af j with logTb := false }).setAF i
+        { w.af i with result := .none, st := .finished }), .ok .none)) ∧
+  (∀ (m : Nat) (w : CW) (n i : Nat) (k : Int) (c f : V),
+    w.wcl n = { counter := k, rw := .str "FIRST_COMPLETED", h := .none, waiter := .afut i, cur := c } →
+    1 < k → (w.af i).st ≠ .pending →
+    onCompletion (opsG4 (m + 3)) (envC c) n f w = (w.setWcl n { w.wcl n with counter := k - 1 }, .ok .none))
+
+macro "oc" : tactic => `(tactic| simp [onCompletion, ocCond, ocWake, rwIs, richCmp, slotEqI, builtinEq,
+  numV, subRev, envC, discC, CW.setWcl, CW.setAF, CW.cancelTimer, run_bind, bindR, H.M.bind_run, H.M.pure_run,
+  getW_run, getWCl_run, modWCl_run, upd_same, upd_upd, opsG4_meth, opsG4_truth, truthG4_bool, *])
+
+theorem onComplC_proven : OnComplC := by
+  refine ⟨fun m w n i r k c f hw hk hs hc hl ht hg => ?_, fun m w n k h wt c f hw hk => ?_,
+    fun m w n i r t l c f hw htc hts htl hs hc hl ht hg => ?_, fun m w n j k h wt c hw hk hs hg => ?_,
+    fun m w n i j r x k c hw hk hij hs he hg hsi hci hli hti hgi => ?_, fun m w n i k c f hw hk hs => ?_⟩
+  · have hk' : ¬ k - 1 ≤ 0 := by omega
+    have hsr := g4_setResult_empty (m + 1) (w.setWcl n { w.wcl n with counter := k - 1 }) i r .none
+      (by simpa [CW.setWcl] using hg) (by simpa [CW.setWcl] using ht) (by simpa [CW.setWcl] using hs)
+      (by simpa [CW.setWcl] using hc) (by simpa [CW.setWcl] using hl)
+    simp only [CW.setWcl, hw] at hsr
+    simp [onCompletion, ocCond, ocWake, rwIs, richCmp, slotEqI, builtinEq, numV, subRev, run_bind, run_ite,
+      bindR, H.M.pure_run, getW_run, getWCl_run, modWCl_run, upd_same, hw, hk', hs, g4_done, truthG4_bool,
+      opsG4_meth, opsG4_truth, hsr, envC, discC, CW.setWcl, CW.setAF]
+  · have hk' : ¬ k - 1 ≤ 0 := by omega
+    simp [onCompletion, ocCond, ocWake, rwIs, richCmp, slotEqI, builtinEq, numV, subRev, run_bind, run_ite,
+      bindR, H.M.pure_run, getW_run, getWCl_run, modWCl_run, upd_same, hw, hk', truthG4_bool,
+      opsG4_meth, opsG4_truth, envC, discC, CW.setWcl]
+  · simp [onCompletion, ocCond, ocWake, rwIs, run_bind, run_ite, bindR, H.M.pure_run, getW_run, getWCl_run,
+      modWCl_run, upd_same, hw, hs, g4_done, truthG4_bool, opsG4_meth, opsG4_truth, methG3_tcancel,
+      timerCancel, htc, hts, htl, modLp, getLp, modW_run, envC, discC, CW.setWcl, CW.cancelTimer]
+    rw [g4_setResult_empty2 m _ i r .none ?_ ?_ ?_ ?_ ?_]
+    all_goals simp [CW.setAF, CW.setWcl, CW.cancelTimer, envC, discC, bindR, run_bind, getWCl_run,
+      H.M.pure_run, hw, hts, htl, hg, ht, hs, hc, hl]
+  · have hk' : ¬ k - 1 ≤ 0 := by omega
+    have hcn := g4_cancelled (opsG4 (m + 2)) (w.setWcl n { w.wcl n with counter := k - 1 }) j
+      (by simpa [CW.setWcl] using hg)
+    simp only [CW.setWcl, hw] at hcn
+    simp [onCompletion, ocCond, ocWake, rwIs, richCmp, slotEqI, builtinEq, numV, subRev, run_bind, run_ite,
+      bindR, H.M.pure_run, getW_run, getWCl_run, modWCl_run, upd_same, hw, hk', hs, truthG4_bool,
+      opsG4_meth, opsG4_truth, hcn, envC, discC, CW.setWcl]
+  · have hk' : ¬ k - 1 ≤ 0 := by omega
+    have hji : j ≠ i := Ne.symm hij
+    simp [onCompletion, ocCond, ocWake, rwIs, richCmp, slotEqI, builtinEq, numV, subRev, run_bind, run_ite,
+      bindR, H.M.pure_run, getW_run, getWCl_run, modWCl_run, upd_same, hw, hk', truthG4_bool,
+      opsG4_meth, opsG4_truth, envC, discC, CW.setWcl]
+    rw [g4_cancelled _ _ j ?_]
+    rotate_left
+    · simp [hg]
+    simp [hs, bindR, run_bind, H.M.pure_run, getWCl_run, upd_same]
+    rw [g4_exception_fin _ _ j ?_ ?_]
+    rotate_left
+    · simp [hg]
+    · simp [hs]
+    simp [he, bindR, run_bind, H.M.pure_run, getWCl_run, upd_same, CW.setAF, getW_run, g4_done, upd, hij,
+      hji, hsi, truthG4_bool, opsG4_meth]
+    rw [g4_setResult_empty2 m _ i r .none ?_ ?_ ?_ ?_ ?_]
+    all_goals simp [CW.setAF, CW.setWcl, envC, discC, bindR, run_bind, getWCl_run, H.M.pure_run, hw, upd,
+      hij, hji, hgi, hti, hsi, hci, hli, hs]
+  · have hk' : ¬ k - 1 ≤ 0 := by omega
+    simp [onCompletion, ocCond, ocWake, rwIs, richCmp, slotEqI, builtinEq, numV, subRev, run_bind, run_ite,
+      bindR, H.M.pure_run, getW_run, getWCl_run, modWCl_run, upd_same, hw, hk', hs, g4_done, truthG4_bool,
+      opsG4_meth, opsG4_truth, envC, discC, CW.setWcl]
+
+/-- **`wait`'s argument checks on the difftest's classes** (`tasks.py:428-433`), for every world,
+timeout and `return_when`:
+
+1. a `Future` (whose `_asyncio_future_blocking` is a bool, never `None`: a type invariant, the class
+   attribute is `False` and only bools are stored) is refused with `TypeError`, naming its type, before
+   anything else is looked at (an invalid `return_when` makes no difference);
+2. an empty list is refused with `ValueError('Set of Tasks/Futures is empty.')`, before
+   `return_when` is checked (so `return_when='bogus'` still gives this message);
+3. a non-empty list with `return_when='bogus'` is refused with
+   `ValueError('Invalid return_when value: bogus')`, before `set(fs)` is built. -/
+def WaitC : Prop :=
+  (∀ (m : Nat) (w : CW) (i : Nat) (t rw : V), (w.af i).blocking ≠ .none →
+    waitStart (opsG4 (m + 2)) (.afut i) t rw w =
+      raisedNew w .typeE [.str ("expect a list of futures, not " ++ typeName w (.afut i))]) ∧
+  (∀ (m : Nat) (w : CW) (l : Nat) (t rw : V), w.lists l = [] →
+    waitStart (opsG4 (m + 2)) (.lst l) t rw w = raisedNew w .valueE [.str "Set of Tasks/Futures is empty."]) ∧
+  (∀ (m : Nat) (w : CW) (l : Nat) (t : V), w.lists l ≠ [] →
+    waitStart (opsG4 (m + 2)) (.lst l) t (.str "bogus") w =
+      raisedNew w .valueE [.str "Invalid return_when value: bogus"])
+
+theorem waitC_proven : WaitC := by
+  refine ⟨fun m w i t rw hb => ?_, fun m w l t rw hl => ?_, fun m w l t hl => ?_⟩
+  · simp [waitStart, isfuture, clsHasBlocking, getA0, getAF_run, hb, run_bind, bindR, H.M.bind_run,
+      H.M.pure_run, getW_run, opsG4_getA]
+  · simp [waitStart, isfuture, clsHasBlocking, isCoroutine, truthG4, hl, run_bind, bindR, H.M.bind_run,
+      H.M.pure_run, getW_run, opsG4_truth]
+  · simp [waitStart, isfuture, clsHasBlocking, isCoroutine, truthG4, hl, run_bind, bindR, H.M.bind_run,
+      H.M.pure_run, getW_run, opsG4_truth, inReturnWhens, cmpBool, cmpFuel, richCmp, cmpTruth, pyStr,
+      slotEqI, builtinEq, truth0, subRev, numV]
+
+theorem isAttrErr_run (x : V) (w : CW) : isAttrErr x w = (w, .ok (isAttrErrIn w x)) := by
+  cases x <;> rfl
+
+/-- **`throw()` into a frame suspended in an `await` on an iterator that is not a coroutine frame**
+(`_gen_throw`, `Objects/genobject.c:689-725`), for every Ops, Env, world and frame `n` suspended at an
+await point (`st.delegating`) on iterator `it`: the frame is marked executing and `it.throw` is
+looked up (`PyObject_GetOptionalAttr`, `:692`);
+
+1. the lookup raises `x` that is not an `AttributeError`: the frame goes back to `st` (still
+   suspended in the same await, its `finally` blocks not run) and `x` propagates (`:692-696`);
+2. the lookup finds `m`: the body is resumed with `m(e)`'s outcome (`:701-716`; `subResume` calls
+   `P.callF m [e]`, see `SubResumeG3`);
+3. there is no `throw` (an `AttributeError`) and `e` is an exception instance: `e` is raised at the
+   await point inside the body (`throw_here`, `:719-725`), so its `except`/`finally` run. -/
+def FrameThrowG4 : Prop :=
+  ∀ (P : Ops) (E : Env) (w : CW) (n : Nat) (e it : V),
+    (w.frames n).st.delegating = true → (w.frames n).st.awIt = it → (∀ a g, it ≠ .frame a g) →
+    let fr := w.frames n
+    let kind := if fr.fn.isGen then "generator" else "coroutine"
+    let w1 : CW := { w with frames := upd w.frames n { fr with st := .running } }
+    (∀ w2 x, P.getA it .throw w1 = (w2, .error x) → isAttrErrIn w2 x = false →
+      frameResume P E n (.throw e) w =
+        ({ w2 with frames := upd w2.frames n { w2.frames n with st := fr.st } }, .error x)) ∧
+    (∀ w2 m, P.getA it .throw w1 = (w2, .ok m) →
+      frameResume P E n (.throw e) w = runBody n kind (bodyResume P E fr.fn fr.st (.throwM m e)) w2) ∧
+    (∀ w2 x j, P.getA it .throw w1 = (w2, .error x) → isAttrErrIn w2 x = true → e = .exc j →
+      frameResume P E n (.throw e) w = runBody n kind (bodyResume P E fr.fn fr.st (.raiseAt e)) w2)
+
+theorem frameThrowG4_proven : FrameThrowG4 := by
+  intro P E w n e it hd ha hf
+  have hfr : ∀ a g, (w.frames n).st.awIt ≠ .frame a g := by rw [ha]; exact hf
+  have hnf : (w.frames n).st.awIt.isFrameV = false := by
+    rw [ha]; cases it <;> simp_all [V.isFrameV]
+  have key : frameResume P E n (.throw e) w = throwDeleg P E n (w.frames n) e it w := by
+    unfold frameResume
+    simp only [H.M.bind_run, getFrame_run]
+    cases hs : (w.frames n).st <;> simp_all [FrSt.delegating, FrSt.awIt]
+  refine ⟨fun w2 x hx hna => ?_, fun w2 m hm => ?_, fun w2 x j hx hy he => ?_⟩
+  · rw [key]
+    simp only [throwDeleg, H.M.bind_run, setFrSt_run, capture_run, hx, isAttrErr_run, hna]
+    simp [raise_run, H.M.bind_run]
+  · rw [key]
+    simp only [throwDeleg, H.M.bind_run, setFrSt_run, capture_run, hm]
+  · rw [key]
+    subst he
+    simp only [throwDeleg, H.M.bind_run, setFrSt_run, capture_run, hx, isAttrErr_run, hy]
+    simp
+
+/-- Row `_wait`: the whole body for every Ops and Env (`WaitIG4`), the closure `_on_completion`
+(`OnComplG4` generic, `OnComplC` on the difftest's classes). -/
+def WaitIRowG4 : Prop := WaitIG4 ∧ OnComplG4 ∧ OnComplC
+
+theorem waitIRowG4_proven : WaitIRowG4 := ⟨waitIG4_proven, onComplG4_proven, onComplC_proven⟩
+
+/-- Row `wait`: the whole body for every Ops (`WaitG4`), its argument checks on the difftest's
+classes (`WaitC`). -/
+def WaitRowG4 : Prop := WaitG4 ∧ WaitC
+
+theorem waitRowG4_proven : WaitRowG4 := ⟨waitG4_proven, waitC_proven⟩
 
 end PyLean.AsyncioFut.H
