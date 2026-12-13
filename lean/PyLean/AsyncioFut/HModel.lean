@@ -548,8 +548,9 @@ structure Frame where
   deriving Repr, Inhabited
 
 /-- An `asyncio.TimerHandle` (`events.py`): `_when`, `_callback`/`_args` (`None` after `cancel()`),
-`_context`, `_cancelled`. -/
+`_context`, `_cancelled`, `_scheduled`. -/
 structure Timer where
+  sched : Bool := false
   when : V := .none
   fn : V := .none
   args : Option (List V) := none

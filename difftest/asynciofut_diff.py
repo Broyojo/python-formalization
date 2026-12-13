@@ -2259,6 +2259,312 @@ def main_g2(args):
     return bad
 
 
+# ---------------------------------------------------------------- suite g3
+# tasks.py group 3, coroutines (TaskG3Model.lean): __sleep0, sleep and _cancel_and_wait (with the
+# Python helpers _py_current_task/_py_future_add_to_awaited_by/_py_future_discard_from_awaited_by),
+# driven by send/throw directly or by a T task, on a loop with a fake clock whose call_later/call_at/
+# _timer_handle_cancelled are BaseEventLoop's.
+
+import functools  # noqa: E402
+import struct  # noqa: E402
+from asyncio import base_events  # noqa: E402
+
+HCLS.update({"OverflowError": OverflowError})
+HKEY.update({OverflowError: "OverflowError"})
+
+
+def _bits(x):
+    return struct.unpack("<Q", struct.pack("<d", x))[0]
+
+
+def _flt(b):
+    return struct.unpack("<d", struct.pack("<Q", b))[0]
+
+
+class G3Loop(TLoop):
+    def __init__(self):
+        super().__init__()
+        self._scheduled = []
+        self._timer_cancelled_count = 0
+        self._debug = False
+
+    def time(self):
+        return H["clock"]
+
+    call_later = base_events.BaseEventLoop.call_later
+    _timer_handle_cancelled = base_events.BaseEventLoop._timer_handle_cancelled
+
+    def call_at(self, *a, **k):
+        t = base_events.BaseEventLoop.call_at(self, *a, **k)
+        H["timers"].append(t)
+        return t
+
+
+G3Loop.__name__ = G3Loop.__qualname__ = "HLoop"
+
+_caw = types.FunctionType(
+    tasks._cancel_and_wait.__code__,
+    {**vars(tasks), "current_task": tasks._py_current_task, "futures": types.SimpleNamespace(
+        future_add_to_awaited_by=futures._py_future_add_to_awaited_by,
+        future_discard_from_awaited_by=futures._py_future_discard_from_awaited_by)})
+
+
+def g3arg(j):
+    if isinstance(j, dict):
+        if "flt" in j:
+            return _flt(j["flt"])
+        if "frame" in j:
+            return H["frames"][j["frame"]]
+        if "timer" in j:
+            return H["timers"][j["timer"]]
+    if j == "srUnless":
+        return futures._set_result_unless_cancelled
+    return garg(j)
+
+
+def g3enc(v, d=6):
+    if d == 0:
+        return "deep"
+    if isinstance(v, (types.CoroutineType, types.GeneratorType)) and not any(v is x for x in H["gens"]):
+        for i, f in enumerate(H["frames"]):
+            if f is v:
+                return {"frame": i}
+        return "inner"
+    if isinstance(v, functools.partial) and v.func is tasks._release_waiter:
+        return {"partial": [g3enc(v.args[0], d - 1)]}
+    if v is futures._set_result_unless_cancelled:
+        return "srUnless"
+    if type(v) is float:
+        return {"flt": _bits(v)}
+    if isinstance(v, events.TimerHandle):
+        return {"timer": hidx(H["timers"], v)}
+    if isinstance(v, BaseException):
+        c = v.__cause__
+        return {"exc": {"cls": HKEY[type(v)], "args": [g3enc(a, d - 1) for a in v.args],
+                        "tag": getattr(v, "tag", None),
+                        "cause": None if c is None else HKEY[type(c)]}}
+    return genc(v, d)
+
+
+def g3run(op):
+    k = op[0]
+    if k == "newLoop":
+        lp = G3Loop()
+        H["loops"].append(lp)
+        return lp
+    if k == "sleep":
+        c = tasks.sleep(g3arg(op[1]), g3arg(op[2]))
+        H["frames"].append(c)
+        return c
+    if k == "caw":
+        c = _caw(g3arg(op[1]))
+        H["frames"].append(c)
+        return c
+    if k == "send":
+        return H["frames"][op[1]].send(g3arg(op[2]))
+    if k == "throw":
+        return H["frames"][op[1]].throw(g3arg(op[2]))
+    if k == "fire":
+        if op[1] >= len(H["timers"]):
+            return None
+        t = H["timers"][op[1]]
+        t._scheduled = False
+        return None if t._cancelled else t._callback(*t._args)
+    if k == "tcancel":
+        if op[1] >= len(H["timers"]):
+            return None
+        return H["timers"][op[1]].cancel()
+    if k == "clock":
+        H["clock"] = _flt(op[1])
+        return None
+    if k == "rdc":
+        return H["afs"][op[1]].remove_done_callback(g3arg(op[2]))
+    if k == "task":
+        return T(g3arg(op[1]), loop=g3arg(op[2]))
+    if k == "callAf":
+        if op[1] >= len(H["afs"]):
+            return None
+        return getattr(H["afs"][op[1]], op[2])(*[g3arg(x) for x in op[3]])
+    return grun(op)
+
+
+def _fstate(c):
+    if isinstance(c, types.CoroutineType):
+        return _inspect.getcoroutinestate(c)[5:]
+    return _inspect.getgeneratorstate(c)[4:]
+
+
+def run_python_g3(case):
+    H.clear()
+    H.update(afs=[], cfs=[], loops=[], calls=[], raisers={}, muts={}, logged=0,
+             cbs=[HCB(k) for k in range(4)], cos=copy.deepcopy(case["cos"]),
+             coros=[Co(k) for k in range(len(case["cos"]))], gens=[g() for _ in range(2)],
+             keys=[], eqlog=[], ords=[], fsets=[], lay=0, pord=[], probing=False,
+             lists=[], aws=[Aw(k) for k in range(2)], closed=[], frames=[], timers=[], clock=0.0)
+    H["Ks"] = []
+    events._set_running_loop(None)
+    tasks._current_tasks.clear()
+    tasks._scheduled_tasks.clear()
+    tasks._eager_tasks.clear()
+    tasks._task_name_counter = itertools.count(1).__next__
+    log = []
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            for op in case["ops"]:
+                try:
+                    r = g3run(op)
+                    log.append({"ok": g3enc(r)})
+                except RecursionError:
+                    log.append({"err": "recursion"})
+                except BaseException as e:  # noqa: B902
+                    log.append({"err": g3enc(e)})
+        afs = []
+        for f in H["afs"]:
+            cbs = f.__dict__.get("_callbacks")
+            row = [f._state, g3enc(f._result), g3enc(f._exception), g3enc(f._cancel_message),
+                   g3enc(f._cancelled_exc), f._Future__log_traceback,
+                   None if cbs is None else [[g3enc(fn), g3enc(c)] for fn, c in cbs],
+                   g3enc(f._loop), g3enc(f._asyncio_future_blocking)]
+            if isinstance(f, T):
+                row += [g3enc(getattr(f, "_name", None)), getattr(f, "_num_cancels_requested", 0),
+                        getattr(f, "_must_cancel", False), g3enc(getattr(f, "_fut_waiter", None)),
+                        g3enc(getattr(f, "_coro", None)), f._log_destroy_pending]
+            afs.append(row)
+        loops = [[lp.closed, [[g3enc(cb), [g3enc(x) for x in args], g3enc(c)] for cb, args, c, _ in lp.ready],
+                  [g3enc(c) for c in lp.handled], lp._timer_cancelled_count] for lp in H["loops"]]
+        tms = [[g3enc(t._when), g3enc(t._callback), None if t._args is None else [g3enc(a) for a in t._args],
+                t._cancelled, t._scheduled, g3enc(t._loop)] for t in H["timers"]]
+        return {"ok": {"log": log, "afs": afs, "loops": loops, "timers": tms,
+                       "frames": [_fstate(c) for c in H["frames"]],
+                       "cur": [[g3enc(a), g3enc(b)] for a, b in tasks._current_tasks.items()]}}
+    finally:
+        events._set_running_loop(None)
+        tasks._current_tasks.clear()
+        tasks._scheduled_tasks.clear()
+        tasks._eager_tasks.clear()
+        for f in H.get("afs", []):
+            if isinstance(f, PT):
+                f._log_destroy_pending = False
+            f._Future__log_traceback = False
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            for c in H.get("frames", []):
+                try:
+                    c.close()
+                except BaseException:  # noqa: B902
+                    pass
+
+
+_NAN = 0x7ff8000000000000
+
+
+def _g3_delay(rng):
+    return rng.choice([
+        0, 1, -1, 2, 10 ** 400, -(10 ** 400), 2 ** 63, True, False, None, {"s": "x"},
+        {"flt": _bits(0.0)}, {"flt": _bits(-0.0)}, {"flt": _bits(1.5)}, {"flt": _bits(-2.5)},
+        {"flt": _NAN}, {"flt": _bits(float("inf"))}, {"flt": _bits(float("-inf"))},
+        {"flt": _bits(1e308)}, {"flt": _bits(5e-324)}, {"flt": 0xfff8000000000001}])
+
+
+def gen_case_g3(rng):
+    ops = []
+    tag = [100]
+
+    def exc():
+        tag[0] += 1
+        c = rng.choice(["CancelledError", "ValueError", "StopIteration", "RuntimeError", "U0"])
+        return {"newExc": [c, rng.choice([None, "m", 3]), tag[0]]}
+
+    def val():
+        return rng.choice([None, 7, {"s": "r"}, -4])
+
+    nl = rng.randint(1, 2)
+    ops += [["newLoop"] for _ in range(nl)]
+    ops.append(["clock", _bits(rng.choice([0.0, 1.0, 1e9, 0.5, -3.0, 1e308, -0.0]))])
+    if rng.random() < 0.9:
+        ops.append(["setRunning", 0])
+    if rng.random() < 0.08:
+        ops.append(["closeLoop", 0])
+    cos = []
+    for _ in range(rng.randint(1, 2)):
+        sc = []
+        for _ in range(rng.randint(0, 3)):
+            sc.append(rng.choice([["y", None], ["r", rng.choice([None, 3])],
+                                  ["x", rng.choice(["U0", "RuntimeError"])], ["rt"]]))
+        cos.append(sc)
+    nobj = 0
+    targets = []
+    for _ in range(rng.randint(0, 2)):
+        ops.append(["newAF", rng.randrange(nl)])
+        targets.append({"af": nobj})
+        nobj += 1
+    if rng.random() < 0.4:
+        ops.append(["newTask", {"coro": 0}, {"loop": 0}, None, None, False])
+        targets.append({"af": nobj})
+        nobj += 1
+    nfr = 0
+    for _ in range(rng.randint(1, 3)):
+        if rng.random() < 0.7 or not targets:
+            ops.append(["sleep", _g3_delay(rng), val()])
+        else:
+            ops.append(["caw", rng.choice(targets + [5])])
+        nfr += 1
+    if rng.random() < 0.3:
+        ops.append(["task", {"frame": rng.randrange(nfr)}, {"loop": 0}])
+    for _ in range(rng.randint(4, 16)):
+        r = rng.random()
+        k = rng.randrange(nfr)
+        if r < 0.3:
+            ops.append(["send", k, None if rng.random() < 0.85 else 1])
+        elif r < 0.45:
+            ops.append(["throw", k, exc() if rng.random() < 0.9 else 5])
+        elif r < 0.55:
+            ops.append(["fire", rng.randrange(4)])
+        elif r < 0.6:
+            ops.append(["tcancel", rng.randrange(4)])
+        elif r < 0.75:
+            m = rng.choice(["set_result", "cancel", "set_exception", "done"])
+            args = [val()] if m == "set_result" else [exc()] if m == "set_exception" else []
+            ops.append(["callAf", rng.randrange(nobj + 4), m, args])
+        elif r < 0.9:
+            ops.append(["runOne", 0])
+        elif r < 0.95:
+            ops.append(["setRunning", rng.choice([0, None])])
+        else:
+            ops.append(["clock", _bits(rng.choice([2.0, 100.0, float("inf")]))])
+    return {"mod": "asynciofut", "fn": "g3", "ops": ops, "cos": cos}
+
+
+def main_g3(args):
+    warnings.filterwarnings("ignore", category=RuntimeWarning)
+    rng = random.Random(args.seed)
+    cases = [gen_case_g3(rng) for _ in range(args.cases)]
+    if args.only is not None:
+        cases = [cases[args.only]]
+    leans = []
+    for i in range(0, len(cases), 2000):
+        leans += run_lean(cases[i:i + 2000])
+    bad = skipped = 0
+    for n, (c, lo) in enumerate(zip(cases, leans)):
+        py = run_python_g3(c)
+        if FUEL in json.dumps(lo) and "recursion" in json.dumps(py):
+            skipped += 1
+            continue
+        py, lo = norm_t(py), norm_t(lo)
+        if "harness_error" in lo or not same_h(py, lo):
+            bad += 1
+            if bad <= args.show:
+                print("MISMATCH", n, json.dumps(c) if args.full else "", file=sys.stderr)
+                print("  first diff:", first_diff_h(py, lo), file=sys.stderr)
+                if args.full:
+                    print("  python:", json.dumps(py), file=sys.stderr)
+                    print("  lean:  ", json.dumps(lo), file=sys.stderr)
+    print(f"python {sys.version.split()[0]} suite g3 seed {args.seed}: {len(cases) - bad - skipped}/"
+          f"{len(cases) - skipped} agree ({skipped} unbounded-recursion cases skipped)")
+    return bad
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cases", type=int, default=20000)
@@ -2266,9 +2572,9 @@ def main():
     ap.add_argument("--show", type=int, default=5)
     ap.add_argument("--full", action="store_true")
     ap.add_argument("--only", type=int)
-    ap.add_argument("--suite", choices=["all", "prog", "h", "t", "g2"], default="all",
+    ap.add_argument("--suite", choices=["all", "prog", "h", "t", "g2", "g3"], default="all",
                     help="prog: Future/Task programs (Model.lean); h: HModel.lean; t: TaskModel.lean; "
-                         "g2: TaskG2Model.lean")
+                         "g2: TaskG2Model.lean; g3: TaskG3Model.lean")
     args = ap.parse_args()
     if args.suite == "h":
         sys.exit(1 if main_h(args) else 0)
@@ -2276,6 +2582,8 @@ def main():
         sys.exit(1 if main_t(args) else 0)
     if args.suite == "g2":
         sys.exit(1 if main_g2(args) else 0)
+    if args.suite == "g3":
+        sys.exit(1 if main_g3(args) else 0)
     rng = random.Random(args.seed)
     cases = [gen_case(rng) for _ in range(args.cases)]
     if args.only is not None:
@@ -2306,6 +2614,7 @@ def main():
         bad += main_h(args)
         bad += main_t(args)
         bad += main_g2(args)
+        bad += main_g3(args)
     sys.exit(1 if bad else 0)
 
 
