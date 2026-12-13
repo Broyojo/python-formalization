@@ -69,7 +69,7 @@ inductive ECls where
   /-- `OverflowError` (`int()` of an infinite float). -/
   | overflow
   /-- `KeyboardInterrupt` and `SystemExit`: `BaseException`s that are not `Exception`s
-  (`tasks.py:338-340` re-raises them). -/
+  (`tasks.py:312-314` re-raises them). -/
   | keyboard
   | systemExit
   | user (n : Nat)
@@ -148,6 +148,9 @@ inductive Meth where
   | isRunning
   | getDebug
   | createTask (kws : List String)
+  /-- `type(o).__eq__(o, other)`, the rich-comparison slot (`slot_tp_richcompare`) of the
+  difftest's key class `K` (`TaskHash.lean`). -/
+  | eq
   deriving Repr, DecidableEq, Inhabited
 
 def Meth.pyName : Meth → String
@@ -181,6 +184,7 @@ def Meth.pyName : Meth → String
   | .isRunning => "is_running"
   | .getDebug => "get_debug"
   | .createTask _ => "create_task"
+  | .eq => "__eq__"
 
 /-- Attributes the source reads or writes on its arguments. -/
 inductive Attr where
@@ -240,6 +244,11 @@ inductive V where
   /-- `{'task': t, 'message': 'Task was destroyed but it is pending!'[, 'source_traceback': tb]}`
   (`Task.__del__`, `tasks.py:126-131`). -/
   | tdctx (t : V) (tb : Option (List (String × Int)))
+  /-- An instance `K(k)` of a user class whose `__hash__` and `__eq__` are user code
+  (`CW.uh`, `Meth.eq`; see `TaskHash.lean`). -/
+  | ukey (k : Nat)
+  /-- `NotImplemented`. -/
+  | notImpl
   deriving Repr, DecidableEq, Inhabited
 
 /-- `_PENDING`, `_CANCELLED`, `_FINISHED` (`Lib/asyncio/base_futures.py:8-10`). -/
@@ -406,6 +415,34 @@ inductive CoStep where
   | act (o : V) (m : Meth) (args : List V) (next : CoStep)
   deriving Repr, Inhabited
 
+/-- What `K(k).__hash__()` does (`slot_tp_hash`, `Objects/typeobject.c:11004-11039`): return an
+`int`, raise an exception of class `c` with the one argument `msg`, or return a non-`int`. -/
+inductive UH where
+  | ok (h : Int)
+  | err (c : ECls) (msg : String)
+  | nonInt
+  /-- Return `hash(v)` (`return hash(v)` in the body). -/
+  | of (v : V)
+  deriving Repr, Inhabited
+
+/-- The hash tables of `tasks.py` the model searches: `_current_tasks` (a `dict`),
+`_scheduled_tasks.data` (the `set` of weak references inside the `WeakSet`), `_eager_tasks` (a
+`set`), and the new `set` `all_tasks` builds. -/
+inductive Tbl where
+  | cur
+  | sched
+  | eager
+  | res
+  deriving Repr, DecidableEq, Inhabited
+
+/-- What the difftest's `K(k).__eq__(other)` does (only `opsT` reads it): return `r`, raise a
+fresh exception of class `c`, or return `self is other`. -/
+inductive KEq where
+  | ret (r : V)
+  | raiseE (c : ECls)
+  | ident
+  deriving Repr, Inhabited
+
 structure CW where
   af : Nat → AF := fun _ => {}
   naf : Nat := 0
@@ -448,12 +485,34 @@ structure CW where
   tk : Nat → TK := fun _ => {}
   /-- `tasks._current_tasks` (`tasks.py:1080`): `(loop, task)` pairs in insertion order. -/
   cur : List (V × V) := []
-  /-- `tasks._scheduled_tasks` (a `weakref.WeakSet`, `tasks.py:1075`) and `tasks._eager_tasks` (a
-  `set`, `:1076`), each in its iteration order. Scope: CPython iterates a set in hash-table order;
-  the model iterates in the order of these lists, and `add` appends. -/
+  /-- The members of `tasks._scheduled_tasks` (a `weakref.WeakSet`, `tasks.py:1075`) and of
+  `tasks._eager_tasks` (a `set`, `:1076`), in the order they were added. This order is not an
+  iteration order: an iteration is ordered by `irank` and a lookup by `prank`. -/
   sched : List V := []
   eager : List V := []
-  /-- The next value of `tasks._task_name_counter` (`itertools.count(1).__next__`, `tasks.py:35`). -/
+  /-- `hash(o)` of a `str` (randomised per process) and of an object hashed by identity
+  (`object.__hash__`, from its address). `int`, `bool`, `None`, `tuple` and `frozenset` hashes
+  are computed (`TaskHash.lean`). -/
+  hb : V → Int := fun _ => 0
+  /-- `K(k).__hash__()`. Scope: it runs no other code (the data model requires a hash not to
+  change during an object's lifetime, so CPython's cached entry hashes equal a recomputation). -/
+  uh : Nat → UH := fun _ => .ok 0
+  /-- The hash-table layout, which CPython derives from the hashes and the whole history of
+  insertions, deletions and resizes and the model does not compute. `lay` counts the insertions
+  into the tables of `Tbl`; `prank t lay h` ranks the entries of table `t` whose stored hash is
+  `h` in the order a lookup probes them (`Objects/dictobject.c:1082-1121`,
+  `Objects/setobject.c:221-249`), which changes only when an insertion changes the layout.
+  `irank n` ranks the members in the order of the `n`-th iteration of a set (`nit` counts the
+  iterations). Every theorem quantifies over these, so it holds for every probe and iteration
+  order. -/
+  lay : Nat := 0
+  prank : Tbl → Nat → Int → V → Nat := fun _ _ _ _ => 0
+  nit : Nat := 0
+  irank : Nat → V → Nat := fun _ _ => 0
+  /-- The difftest's `K(k).__eq__` (`opsT` only) and its calls `(k, other)`. -/
+  keq : Nat → KEq := fun _ => .ident
+  eqLog : List (Nat × V) := []
+  /-- The next value of `tasks._task_name_counter` (`itertools.count(1).__next__`, `tasks.py:34`). -/
   nameCtr : Nat := 1
   /-- What `format_helpers.extract_stack(sys._getframe(1))` returns in `Future.__init__` on a loop
   in debug mode (`futures.py:91-93`); the theorems quantify over it. -/
@@ -561,6 +620,8 @@ def typeName (w : CW) : V → String
   | .coro _ => "Co"
   | .gen _ => "generator"
   | .tdctx .. => "dict"
+  | .ukey _ => "K"
+  | .notImpl => "NotImplementedType"
 
 /-- The message of a failed attribute lookup. -/
 def attrMsg (ty name : String) : String := s!"'{ty}' object has no attribute '{name}'"
@@ -798,7 +859,7 @@ def rlDispatch (tn md : List Char) : RMeth :=
 `array` or `collections` (so `reprlib` never applies a built-in method to a future). -/
 def typeModule (w : CW) : V → String
   | .none | .bool _ | .int _ | .str _ | .set _ | .fset _ | .tup4 .. | .ehctx .. | .bound .. | .gen _
-  | .tdctx .. =>
+  | .tdctx .. | .notImpl =>
     "builtins"
   | .afut _ | .checkCancel .. | .callSetState .. | .setStateFn => "asyncio.futures"
   | .cfut _ => "concurrent.futures._base"
@@ -809,7 +870,7 @@ def typeModule (w : CW) : V → String
     | .cancelled | .invalidState => "asyncio.exceptions"
     | .cfCancelled | .cfInvalidState => "concurrent.futures._base"
     | _ => "builtins"
-  | .loop _ | .ucb _ | .duck _ | .coro _ => "__main__"
+  | .loop _ | .ucb _ | .duck _ | .coro _ | .ukey _ => "__main__"
 
 /-- Python's slice index `k` for a sequence of length `n` (`s[:k]`, `s[k:]`). -/
 def pyStop (n : Nat) (k : Int) : Nat := if k < 0 then (n + k).toNat else min k.toNat n

@@ -1325,6 +1325,35 @@ def g():
     yield
 
 
+class K:
+    """A key with a user __hash__ and __eq__ (spec per case: case["keys"][k] = [hash, eq]); its
+    __eq__ calls are logged."""
+    def __init__(self, k):
+        self.k = k
+
+    def __hash__(self):
+        s = H["keys"][self.k][0]
+        if isinstance(s, int):
+            return s
+        if s[0] == "raise":
+            raise HCLS[s[1]](s[2])
+        if s[0] == "nonint":
+            return "x"
+        return hash(targ(s[1]))
+
+    def __eq__(self, other):
+        H["eqlog"].append([self.k, tenc(other)])
+        s = H["keys"][self.k][1]
+        if s[0] == "ret":
+            return targ(s[1])
+        if s[0] == "raise":
+            raise HCLS[s[1]]()
+        return self is other
+
+    def __repr__(self):
+        return f"K({self.k})"
+
+
 def targ(j):
     if isinstance(j, dict):
         if "coro" in j:
@@ -1337,6 +1366,16 @@ def targ(j):
             return set()
         if "newCtx" in j:
             return contextvars.copy_context()
+        if "k" in j:
+            return H["Ks"][j["k"]]
+        if "fs" in j:
+            return H["fsets"][j["fs"]]
+        if "ni" in j:
+            return NotImplemented
+        if "tup" in j:
+            return tuple(targ(x) for x in j["tup"])
+        if "setOf" in j:
+            return set(targ(x) for x in j["setOf"])
     return harg(j)
 
 
@@ -1362,6 +1401,20 @@ def co_run(step, exc):
 
 
 def tenc(v, d=6):
+    if d == 0:
+        return "deep"
+    if isinstance(v, K):
+        return {"k": v.k}
+    if v is NotImplemented:
+        return "NI"
+    if isinstance(v, frozenset):
+        for i, f in enumerate(H.get("fsets", [])):
+            if f is v:
+                return {"fs": i}
+    if isinstance(v, tuple) and len(v) == 4:
+        return {"tup": [tenc(x, d - 1) for x in v]}
+    if isinstance(v, set):
+        return {"set": [tenc(x, d - 1) for x in v]}
     if isinstance(v, Co):
         return {"coro": v.k}
     if isinstance(v, types.GeneratorType):
@@ -1426,7 +1479,13 @@ def trun(op):
     if k == "current":
         return tasks._py_current_task(targ(op[1]))
     if k == "all":
-        return tasks._py_all_tasks(targ(op[1]))
+        a = targ(op[1])
+        if a is not None or events._get_running_loop() is not None:
+            # the iteration orders of list(_eager_tasks) and of the WeakSet's copy, which the
+            # model takes as world parameters (CW.irank, one stamp each)
+            H["ords"].append(list(tasks._eager_tasks))
+            H["ords"].append([r() for r in tasks._scheduled_tasks.data.copy()])
+        return tasks._py_all_tasks(a)
     if k == "create":
         return tasks.create_task(targ(op[1]), **{a: targ(b) for a, b in op[2]})
     if k == "reg":
@@ -1440,7 +1499,10 @@ def run_python_t(case):
     H.clear()
     H.update(afs=[], cfs=[], loops=[], calls=[], raisers={}, muts={}, logged=0,
              cbs=[HCB(k) for k in range(4)], cos=copy.deepcopy(case["cos"]),
-             coros=[Co(k) for k in range(len(case["cos"]))], gens=[g() for _ in range(2)])
+             coros=[Co(k) for k in range(len(case["cos"]))], gens=[g() for _ in range(2)],
+             keys=case.get("keys", []), eqlog=[], ords=[], fsets=[])
+    H["Ks"] = [K(k) for k in range(len(H["keys"]))]
+    H["fsets"] = [frozenset(targ(x) for x in m) for m in case.get("fsets", [])]
     events._set_running_loop(None)
     tasks._current_tasks.clear()
     tasks._scheduled_tasks.clear()
@@ -1470,10 +1532,15 @@ def run_python_t(case):
             afs.append(row)
         loops = [[lp.closed, [[tenc(cb), [tenc(x) for x in args], tenc(c)] for cb, args, c, _ in lp.ready],
                   [tenc(c) for c in lp.handled]] for lp in H["loops"]]
+        # the final iteration orders are two more stamps
+        eager_f = list(tasks._eager_tasks)
+        sched_f = list(tasks._scheduled_tasks)
+        H["ords"] += [eager_f, sched_f]
+        case["ords"] = [[tenc(x) for x in o] for o in H["ords"]]
         return {"ok": {"log": log, "afs": afs, "loops": loops,
                        "cur": [[tenc(a), tenc(b)] for a, b in tasks._current_tasks.items()],
-                       "sched": [tenc(x) for x in tasks._scheduled_tasks],
-                       "eager": [tenc(x) for x in tasks._eager_tasks], "ctxOn": 0}}
+                       "sched": [tenc(x) for x in sched_f],
+                       "eager": [tenc(x) for x in eager_f], "ctxOn": 0, "eqlog": H["eqlog"]}}
     finally:
         events._set_running_loop(None)
         tasks._current_tasks.clear()
@@ -1486,10 +1553,13 @@ def run_python_t(case):
 
 
 def norm_t(r):
-    if isinstance(r, dict) and isinstance(r.get("ok"), dict) and "sched" in r["ok"]:
-        r = copy.deepcopy(r)
-        for k in ("sched", "eager"):
-            r["ok"][k] = sorted(r["ok"][k], key=json.dumps)
+    """A `set` value (an all_tasks result, a set argument) is compared as a set of members."""
+    if isinstance(r, dict):
+        if set(r) == {"set"} and isinstance(r["set"], list):
+            return {"set": sorted((norm_t(x) for x in r["set"]), key=json.dumps)}
+        return {k: norm_t(x) for k, x in r.items()}
+    if isinstance(r, list):
+        return [norm_t(x) for x in r]
     return r
 
 
@@ -1502,7 +1572,38 @@ def gen_case_t(rng):
     naf = 0
     tasks_ = []
     futs = []
-    eager_junk = [False]
+    # keys with a user __hash__/__eq__, and frozenset constants (members distinct by value)
+    def simple():
+        return rng.choice([0, 1, 5, 7, True, False, None, {"s": "z"}])
+
+    keys = []
+    for _ in range(rng.randint(0, 3)):
+        hs = rng.choice([5, 5, 1, 0, -1, 7, ["raise", rng.choice(["TypeError", "U0"]), "hm"], ["nonint"],
+                         ["of", rng.choice([5, True, {"s": "z"}, {"loop": 0}, {"fs": 0}])]])
+        es = rng.choice([["ret", True], ["ret", False], ["ret", {"ni": 1}], ["ret", 0], ["ret", {"s": "y"}],
+                         ["raise", rng.choice(["U0", "RuntimeError"])], ["ident"], ["ident"]])
+        keys.append([hs, es])
+    fsets = []
+    for _ in range(rng.randint(1, 3)):
+        m = []
+        for cls in rng.sample([[1, True], [0, False], [5], [None], [{"s": "z"}], [7]], rng.randint(0, 3)):
+            m.append(rng.choice(cls))
+        fsets.append(m)
+    for hk in keys:
+        if hk[0][0:1] == ["of"] and hk[0][1] == {"fs": 0} and not fsets:
+            hk[0] = 5
+
+    def kval():
+        r = rng.random()
+        if r < 0.3 and keys:
+            return {"k": rng.randrange(len(keys))}
+        if r < 0.5:
+            return {"fs": rng.randrange(len(fsets))}
+        if r < 0.6:
+            return {"tup": [simple() for _ in range(4)]}
+        if r < 0.7:
+            return {"setOf": [rng.choice([1, True, 5, 0, None])]}
+        return simple()
 
     def exc_spec(kinds=("U0", "CancelledError", "RuntimeError", "StopIteration", "KeyboardInterrupt",
                         "SystemExit", "InvalidStateError")):
@@ -1607,25 +1708,18 @@ def gen_case_t(rng):
         if r < 0.53:
             return ["tdel", rng.choice(tasks_)]
         if r < 0.58:
-            return ["current", rng.choice([None, loop(), loop(), {"newSet": 1}, 4])]
+            return ["current", rng.choice([None, loop(), loop(), {"newSet": 1}, 4, kval(), kval()])]
         if r < 0.63:
             return ["all", rng.choice([None, loop(), loop()])]
         if r < 0.67:
             return ["create", {"coro": rng.randrange(nco)} if rng.random() < 0.9 else 3,
                     rng.choice([[], [["name", {"s": "c"}]], [["eager_start", True]]])]
-        if r < 0.72:
+        if r < 0.78:
             kind = rng.choice(["reg", "unreg", "regE", "unregE"])
             arg = rng.choice([{"af": rng.choice(tasks_)}, {"af": rng.choice(tasks_)}, 3, {"newSet": 1},
-                              {"coro": 0}, None, {"s": "z"}])
-            # _eager_tasks is a set iterated in hash order; the model iterates in insertion order,
-            # so at most one hashable non-task object is ever added to it (all_tasks then fails on
-            # the same object in both).
-            if kind == "regE" and not (isinstance(arg, dict) and ("af" in arg or "newSet" in arg)):
-                if eager_junk[0]:
-                    arg = {"af": rng.choice(tasks_)}
-                eager_junk[0] = True
+                              {"coro": 0}, None, {"s": "z"}, kval(), kval(), kval()])
             return ["reg", kind, arg]
-        if r < 0.75:
+        if r < 0.81:
             return ["setRunning", rng.choice([None, rng.randrange(nl)])]
         return ["runOne", rng.randrange(nl)]
 
@@ -1633,7 +1727,7 @@ def gen_case_t(rng):
         ops.append(one())
     for _ in range(rng.randint(0, 4)):
         ops.append(["runOne", rng.randrange(nl)])
-    return {"mod": "asynciofut", "fn": "t", "ops": ops, "cos": cos}
+    return {"mod": "asynciofut", "fn": "t", "ops": ops, "cos": cos, "keys": keys, "fsets": fsets}
 
 
 def main_t(args):
@@ -1641,12 +1735,13 @@ def main_t(args):
     cases = [gen_case_t(rng) for _ in range(args.cases)]
     if args.only is not None:
         cases = [cases[args.only]]
+    # Python first: each run records the iteration orders it saw (case["ords"]) for the model
+    pys = [run_python_t(c) for c in cases]
     leans = []
     for i in range(0, len(cases), 2000):
         leans += run_lean(cases[i:i + 2000])
     bad = skipped = 0
-    for n, (c, lo) in enumerate(zip(cases, leans)):
-        py = run_python_t(c)
+    for n, (c, lo, py) in enumerate(zip(cases, leans, pys)):
         if FUEL in json.dumps(lo) and "recursion" in json.dumps(py):
             skipped += 1
             continue

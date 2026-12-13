@@ -29,9 +29,21 @@ inductive TArg where
   | ctxOf (i : Nat)
   | newSet
   | newCtx
+  /-- A new `set` holding these values. -/
+  | setOf (xs : List V)
 
 partial def getTArg (j : Json) : Except String TArg := do
   if let .ok k := j.getObjVal? "coro" then return .v (.coro (← k.getNat?))
+  if let .ok k := j.getObjVal? "fs" then return .v (.fset (← k.getNat?))
+  if let .ok k := j.getObjVal? "k" then return .v (.ukey (← k.getNat?))
+  if let .ok _ := j.getObjVal? "ni" then return .v .notImpl
+  if let .ok a := j.getObjVal? "tup" then
+    let xs ← (← a.getArr?).toList.mapM getTV
+    match xs with
+    | [a, b, c, d] => return .v (.tup4 a b c d)
+    | _ => .error "bad tuple"
+  if let .ok a := j.getObjVal? "setOf" then
+    return .setOf (← (← a.getArr?).toList.mapM getTV)
   if let .ok k := j.getObjVal? "gen" then return .v (.gen (← k.getNat?))
   if let .ok k := j.getObjVal? "ctxOf" then return .ctxOf (← k.getNat?)
   if let .ok _ := j.getObjVal? "newSet" then return .newSet
@@ -49,6 +61,11 @@ partial def getTArg (j : Json) : Except String TArg := do
   match ← getArg j with
   | .v x => pure (.v x)
   | _ => .error s!"bad arg {j.compress}"
+where
+  getTV (j : Json) : Except String V := do
+    match ← getTArg j with
+    | .v x => pure x
+    | _ => .error s!"bad value {j.compress}"
 
 def evalTArg : TArg → M V
   | .v x => pure x
@@ -56,6 +73,7 @@ def evalTArg : TArg → M V
   | .ctxOf i => do pure (← getTK i).ctx
   | .newSet => newSetOf []
   | .newCtx => H.newCtx
+  | .setOf xs => newSetOf xs
 
 /-- A coroutine step; values only (no fresh exceptions). -/
 partial def getStep (j : Json) : Except String CoStep := do
@@ -159,7 +177,7 @@ def runT (P : Ops) : TOp → M V
   | .setName i a => do taskSetName P i (← evalTArg a)
   | .tdel i => taskDel P i
   | .runOne l => runOneT P l
-  | .current a => do currentTask (← evalTArg a)
+  | .current a => do currentTask P (← evalTArg a)
   | .all a => do allTasks P (← evalTArg a)
   | .create c kws => do
     let c ← evalTArg c
@@ -168,24 +186,32 @@ def runT (P : Ops) : TOp → M V
   | .reg k a => do
     let v ← evalTArg a
     match k with
-    | "reg" => registerTask v
-    | "unreg" => unregisterTask v
-    | "regE" => registerEager v
-    | _ => unregisterEager v
+    | "reg" => registerTask P v
+    | "unreg" => unregisterTask P v
+    | "regE" => registerEager P v
+    | _ => unregisterEager P v
     pure .none
 
-def encVT (w : CW) (v : V) : Json :=
-  match v with
-  | .set s => Json.mkObj [("set", toJson (((w.sets s).filterMap afIdx).mergeSort))]
-  | v => encV w 6 v
+/-- The suite's encoding: `set`s by their members (the harness sorts them), the `frozenset`
+constants by index, `K(k)`, `NotImplemented`, tuples item by item; the rest as `encV`. -/
+def encT (w : CW) : Nat → V → Json
+  | 0, _ => "deep"
+  | d + 1, .set s => Json.mkObj [("set", Json.arr ((w.sets s).map (encT w d)).toArray)]
+  | _, .fset s => Json.mkObj [("fs", toJson s)]
+  | _, .ukey k => Json.mkObj [("k", toJson k)]
+  | _, .notImpl => "NI"
+  | d + 1, .tup4 a b c e => Json.mkObj [("tup", Json.arr #[encT w d a, encT w d b, encT w d c, encT w d e])]
+  | d + 1, v => encV w (d + 1) v
+
+def encVT (w : CW) (v : V) : Json := encT w 6 v
 
 def encRT (w : CW) (r : Except V V) : Json :=
   match r with
   | .ok v => Json.mkObj [("ok", encVT w v)]
-  | .error e => Json.mkObj [("err", encV w 6 e)]
+  | .error e => Json.mkObj [("err", encT w 6 e)]
 
 def encFinalT (w : CW) (log : List Json) : Json :=
-  let e := encV w 6
+  let e := encT w 6
   let afs := (List.range w.naf).map fun i =>
     let x := w.af i
     let t := w.tk i
@@ -206,8 +232,11 @@ def encFinalT (w : CW) (log : List Json) : Json :=
   Json.mkObj [("log", Json.arr log.toArray), ("afs", Json.arr afs.toArray),
     ("loops", Json.arr lps.toArray),
     ("cur", Json.arr (w.cur.map fun (a, b) => Json.arr #[e a, e b]).toArray),
-    ("sched", Json.arr (w.sched.map e).toArray), ("eager", Json.arr (w.eager.map e).toArray),
-    ("ctxOn", toJson w.ctxOn.length)]
+    -- the final iteration orders of the two sets are the last two stamps
+    ("sched", Json.arr ((iterOrder w (w.nit + 1) w.sched).map e).toArray),
+    ("eager", Json.arr ((iterOrder w w.nit w.eager).map e).toArray),
+    ("ctxOn", toJson w.ctxOn.length),
+    ("eqlog", Json.arr (w.eqLog.map fun (k, x) => Json.arr #[toJson k, e x]).toArray)]
 
 def runListT (P : Ops) : List TOp → CW → List Json → CW × List Json
   | [], w, log => (w, log)
@@ -215,11 +244,62 @@ def runListT (P : Ops) : List TOp → CW → List Json → CW × List Json
     let (w', r) := runT P op w
     runListT P ops w' (log ++ [encRT w' r])
 
+/-- The difftest's stand-in for `hash()` of a `str` and of an identity-hashed object: distinct
+objects get distinct values far from the small `int`s the cases use (CPython's values differ, but
+only which hashes are equal matters, and `K` objects that copy a hash use `UH.of`). -/
+def hbT : V → Int
+  | .str s => 2 ^ 70 + (s.toList.foldl (fun acc c => acc * 1114112 + c.toNat + 1) 0 : Nat)
+  | .afut i => 2 ^ 80 + 16 * i + 1
+  | .loop i => 2 ^ 80 + 16 * i + 2
+  | .coro i => 2 ^ 80 + 16 * i + 3
+  | .gen i => 2 ^ 80 + 16 * i + 4
+  | .exc i => 2 ^ 80 + 16 * i + 5
+  | .ucb i => 2 ^ 80 + 16 * i + 6
+  | .ukey i => 2 ^ 80 + 16 * i + 7
+  | _ => 2 ^ 90
+
+def getUH (j : Json) : Except String UH := do
+  match j with
+  | .num _ => return .ok (← j.getInt?)
+  | _ =>
+    let a ← j.getArr?
+    match ← (a.getD 0 .null).getStr? with
+    | "raise" => return .err (← eclsOfKeyT (← (a.getD 1 .null).getStr?)) (← (a.getD 2 .null).getStr?)
+    | "nonint" => return .nonInt
+    | "of" => match ← getTArg (a.getD 1 .null) with
+      | .v x => return .of x
+      | _ => .error "bad hash spec"
+    | s => .error s!"bad hash spec {s}"
+
+def getKEq (j : Json) : Except String KEq := do
+  let a ← j.getArr?
+  match ← (a.getD 0 .null).getStr? with
+  | "ret" => match ← getTArg (a.getD 1 .null) with
+    | .v x => return .ret x
+    | _ => .error "bad eq spec"
+  | "raise" => return .raiseE (← eclsOfKeyT (← (a.getD 1 .null).getStr?))
+  | "ident" => return .ident
+  | s => .error s!"bad eq spec {s}"
+
 def runCaseT (j : Json) : Except String Json := do
   let ops ← (← (← field j "ops").getArr?).toList.mapM getTOp
   let cos ← (← (← field j "cos").getArr?).toList.mapM fun c => do
     (← c.getArr?).toList.mapM getStep
-  let w0 : CW := { cos := fun k => cos.getD k [] }
+  let keys ← match j.getObjVal? "keys" with
+    | .ok a => (← a.getArr?).toList.mapM fun k => do
+      let q ← k.getArr?
+      pure ((← getUH (q.getD 0 .null)), (← getKEq (q.getD 1 .null)))
+    | .error _ => pure []
+  let fsets ← match j.getObjVal? "fsets" with
+    | .ok a => (← a.getArr?).toList.mapM fun f => do (← f.getArr?).toList.mapM getTArg.getTV
+    | .error _ => pure []
+  let ords ← match j.getObjVal? "ords" with
+    | .ok a => (← a.getArr?).toList.mapM fun f => do (← f.getArr?).toList.mapM getTArg.getTV
+    | .error _ => pure []
+  let w0 : CW := { cos := fun k => cos.getD k [], hb := hbT,
+    uh := fun k => (keys.getD k (.ok 0, .ident)).1, keq := fun k => (keys.getD k (.ok 0, .ident)).2,
+    sets := fun i => fsets.getD i [], nset := fsets.length,
+    irank := fun n v => (ords.getD n []).idxOf v }
   let (w, log) := runListT (opsT 60) ops w0 []
   return Json.mkObj [("ok", encFinalT w log)]
 

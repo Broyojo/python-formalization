@@ -9,7 +9,8 @@ only override is `__repr__` (`<T{i}>`, so that messages embedding a task are det
 `Future.add_done_callback(fn, context=ctx)`; loop methods `call_soon(cb, context=ctx)` with no
 positional argument, `is_running()` (the loop is the running loop), `get_debug()` (`False`) and
 `create_task(coro, **kw)` (`T(coro, loop=self, **kw)`); the scripted coroutines `Co(k)`
-(`CoStep`); `str()` of the difftest's values. Used by the difftest; the theorems quantify over
+(`CoStep`); `str()` of the difftest's values; the key class `K(k)`, whose `__eq__` records the
+call in `CW.eqLog` and then does what `CW.keq k` says. Used by the difftest; the theorems quantify over
 every `Ops`.
 -/
 
@@ -110,6 +111,12 @@ def methT (o : V) (m : Meth) (args : List V) : M V := do
   | .loop l, .callSoon, [cb, ctx] => loopCallSoon l false cb [] ctx
   | .loop l, .isRunning, [] => pure (.bool (w.running = .loop l))
   | .loop _, .getDebug, [] => pure (.bool false)
+  | .ukey k, .eq, [o] => do
+    modW fun w => { w with eqLog := w.eqLog ++ [(k, o)] }
+    match w.keq k with
+    | .ret r => pure r
+    | .raiseE c => raiseNew0 c
+    | .ident => pure (.bool (o = .ukey k))
   | .loop l, .createTask kws, coro :: vals =>
     newTask P coro (.loop l) (kwGet kws vals "name" .none) (kwGet kws vals "context" .none)
       (kwGet kws vals "eager_start" (.bool false))
@@ -122,6 +129,8 @@ def reprT (o : V) : M String := do
   | .coro k => pure s!"Co({k})"
   | .gen _ => pure "<generator object g at 0x?>"
   | .ctx _ => pure "<_contextvars.Context object at 0x?>"
+  | .ukey k => pure s!"K({k})"
+  | .notImpl => pure "NotImplemented"
   | o => repr0 P o
 
 end

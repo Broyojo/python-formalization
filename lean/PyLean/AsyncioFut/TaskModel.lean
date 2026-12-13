@@ -1,4 +1,4 @@
-import PyLean.AsyncioFut.HModel
+import PyLean.AsyncioFut.TaskHash
 
 /-!
 # The pure-Python `Task` (`Lib/asyncio/tasks.py`, CPython 3.15.2) over the world of `HModel.lean`
@@ -25,12 +25,12 @@ property on a future class, out of scope).
 that runs no code); `self` is a `_PyTask`, so the model does nothing there. `events.get_running_loop`
 is the C function (`events.py:857-869`; `_asynciomodule.c:3684-3697`).
 
-**Scope.** One thread. Classes are modelled by identity: dict and set keys hash and compare by
-identity except `int`/`bool` (by value, `True == 1`), `str` (by value), `frozenset` (by contents),
-and the unhashable `set`, `dict`, `StackSummary`, `Context` and tuples holding one of them.
+**Scope.** One thread. Classes are modelled by identity, except that keys hash and compare as
+`TaskHash.lean` describes (`int`/`bool` by value with `True == 1`, `str`, `tuple`, `frozenset`,
+and `K` with user `__hash__`/`__eq__`; the probe and iteration orders of the hash tables are the
+world's, `CW.prank`/`CW.irank`, and every theorem holds for all of them).
 `tasks._task_name_counter` is the original `itertools.count(1).__next__`. Implicit exception
-chaining (`__context__`) and tracebacks are not modelled. The iteration order of a set is the
-order of the model's list (`CW.sched`, `CW.eager`).
+chaining (`__context__`) and tracebacks are not modelled.
 -/
 
 namespace PyLean.AsyncioFut.H
@@ -68,129 +68,110 @@ def isCtx : V → Bool
   | .ctx _ => true
   | _ => false
 
-/-- `%T`: `type(o).__fully_qualified_name__` (the module is omitted for `builtins` and
-`__main__`). -/
-def qualTypeName (w : CW) (o : V) : String :=
-  let m := typeModule w o
-  if m = "builtins" ∨ m = "__main__" then typeName w o else m ++ "." ++ typeName w o
+/-! ## `_current_tasks` (a `dict`), `_scheduled_tasks` (a `WeakSet`), `_eager_tasks` (a `set`) -/
 
-/-- `hash(o)` fails for these objects: `(%T of o, the name in "unhashable type: '...'")`. -/
-def unhash1 : V → Option (String × String)
-  | .set _ => some ("set", "set")
-  | .ehctx .. | .tdctx .. => some ("dict", "dict")
-  | .stack _ => some ("traceback.StackSummary", "StackSummary")
-  | .ctx _ => some ("_contextvars.Context", "_contextvars.Context")
-  | _ => none
+section Tables
+variable (P : Ops)
 
-def unhashOf : V → Option (String × String)
-  | .tup4 a b c d =>
-    match unhash1 a <|> unhash1 b <|> unhash1 c <|> unhash1 d with
-    | some (_, s) => some ("tuple", s)
-    | none => none
-  | o => unhash1 o
-
-/-- `type(o)` supports weak references (`_PyType_SUPPORTS_WEAKREFS`). -/
-def weakrefable : V → Bool
-  | .afut _ | .cfut _ | .loop _ | .ucb _ | .duck _ | .coro _ | .gen _ | .set _ | .fset _ | .ctx _
-  | .checkCancel .. | .callSetState .. | .setStateFn | .bound .. | .stack _ => true
-  | _ => false
-
-def numV : V → Option Int
-  | .int k => some k
-  | .bool b => some (if b then 1 else 0)
-  | _ => none
-
-/-- Key equality of a dict/set lookup between hashable objects (see the scope). -/
-def keyEq (w : CW) (a b : V) : Bool :=
-  match numV a, numV b with
-  | some x, some y => x == y
-  | _, _ =>
-    match a, b with
-    | .fset i, .fset j => (w.sets i).all (· ∈ w.sets j) && (w.sets j).all (· ∈ w.sets i)
-    | _, _ => a == b
-
-/-! ## `_current_tasks` (a `dict`) -/
-
-/-- Hashing a dict key: an unhashable one raises `TypeError("cannot use '%T' as a dict key
-(unhashable type: ...)")` (`Objects/dictobject.c:2440-2459`). -/
-def dictKeyChk (k : V) : M Unit := do
-  match unhashOf k with
-  | some (q, s) => raiseNew .typeE s!"cannot use '{q}' as a dict key (unhashable type: '{s}')"
-  | none => pure ()
-
-/-- `_current_tasks.get(loop)`: the value, or `None`. -/
+/-- `_current_tasks.get(loop)` (`dict_get_impl`, `Objects/dictobject.c:4749-4766`): hash the key
+(`TypeError("cannot use '<type>' as a dict key (...)")` on a hash `TypeError`), look it up
+(`_Py_dict_lookup`, `:1328-1380`, `compare_generic`, `:1182-1207`): the value of the entry found,
+or `None`. -/
 def curGet (k : V) : M V := do
-  dictKeyChk k
+  let h ← keyHash "dict key" (qualTypeName (← getW) k) k
   let w ← getW
-  match w.cur.find? (fun p => keyEq w p.1 k) with
-  | some p => pure p.2
+  match ← probe Prod.fst true (cmpBool P cmpFuel) k (cands w .cur Prod.fst h w.cur) with
+  | some p => pure p.2.2
   | none => pure .none
 
-/-- `_current_tasks[loop] = task`: an existing equal key keeps its place. -/
+/-- `_current_tasks[loop] = task` (`setitem_take2_lock_held`, `Objects/dictobject.c:2749-2760`;
+`insertdict`, `:2001-2045`): hash, look up; a found entry keeps its key and takes the value
+(`replace_value`), else the pair is inserted (a new layout). -/
 def curSet (k v : V) : M Unit := do
-  dictKeyChk k
-  modW fun w =>
-    if w.cur.any (fun p => keyEq w p.1 k) then
-      { w with cur := w.cur.map fun p => if keyEq w p.1 k then (p.1, v) else p }
-    else { w with cur := w.cur ++ [(k, v)] }
-
-/-- `del _current_tasks[loop]`: `KeyError(loop)` when absent. -/
-def curDel (k : V) : M Unit := do
-  dictKeyChk k
+  let h ← keyHash "dict key" (qualTypeName (← getW) k) k
   let w ← getW
-  if w.cur.any (fun p => keyEq w p.1 k) then
-    modW fun w => { w with cur := w.cur.filter fun p => !keyEq w p.1 k }
-  else raise (← newExc { cls := .keyE, args := [k] })
+  match ← probe Prod.fst true (cmpBool P cmpFuel) k (cands w .cur Prod.fst h w.cur) with
+  | some p => modW fun w => { w with cur := w.cur.set p.1 (p.2.1, v) }
+  | none => modW fun w => { w with cur := w.cur ++ [(k, v)], lay := w.lay + 1 }
 
-/-! ## `_scheduled_tasks` (a `WeakSet`) and `_eager_tasks` (a `set`) -/
+/-- `del _current_tasks[loop]` (`PyDict_DelItem`, `Objects/dictobject.c:2926-2970`): hash, look
+up; `KeyError(loop)` when absent, else the entry is removed. -/
+def curDel (k : V) : M Unit := do
+  let h ← keyHash "dict key" (qualTypeName (← getW) k) k
+  let w ← getW
+  match ← probe Prod.fst true (cmpBool P cmpFuel) k (cands w .cur Prod.fst h w.cur) with
+  | some p => modW fun w => { w with cur := w.cur.eraseIdx p.1 }
+  | none => raise (← newExc { cls := .keyE, args := [k] })
 
-/-- `ref(item)` (`Objects/weakrefobject.c:414-419`) then hashing the reference, which hashes the
-referent (`Objects/setobject.c:345-358`): the checks of `WeakSet.add`/`discard`
-(`Lib/_weakrefset.py:45-46, 67-68`). -/
-def wsChk (o : V) : M Unit := do
+/-- `ref(item)` (`Objects/weakrefobject.c:414-419`): `TypeError` for a type without weak
+references. -/
+def refChk (o : V) : M Unit := do
   let w ← getW
   if !weakrefable o then raiseNew .typeE s!"cannot create weak reference to '{typeName w o}' object"
-  else match unhashOf o with
-    | some (_, s) =>
-      raiseNew .typeE s!"cannot use 'weakref.ReferenceType' as a set element (unhashable type: '{s}')"
-    | none => pure ()
+  else pure ()
 
-/-- Hashing a set element (`Objects/setobject.c:345-358`). -/
-def setElemChk (o : V) : M Unit := do
-  match unhashOf o with
-  | some (q, s) => raiseNew .typeE s!"cannot use '{q}' as a set element (unhashable type: '{s}')"
+/-- **`_register_task`** (`tasks.py:1083-1085`): `_scheduled_tasks.add(task)`, i.e.
+`self.data.add(ref(item, self._remove))` (`Lib/_weakrefset.py:45-46`): `ref(item)`, then `set.add`
+of the reference (`set_add_key`, `Objects/setobject.c:601-609`; `set_add_entry`, `:253-344`),
+whose hash is the referent's (`TypeError("cannot use 'weakref.ReferenceType' as a set element
+(...)")`) and whose comparisons compare the referents with no identity shortcut (`weakCmp`). -/
+def registerTask (t : V) : M Unit := do
+  refChk t
+  let h ← keyHash "set element" "weakref.ReferenceType" t
+  let w ← getW
+  match ← probe id false (weakCmp P) t (cands w .sched id h w.sched) with
+  | some _ => pure ()
+  | none => modW fun w => { w with sched := w.sched ++ [t], lay := w.lay + 1 }
+
+/-- **`_unregister_task`** (`tasks.py:1118-1120`): `_scheduled_tasks.discard(task)`, i.e.
+`self.data.discard(ref(item))` (`Lib/_weakrefset.py:67-68`; `set_discard_key`,
+`Objects/setobject.c:623-631`; `set_discard_entry`, `:580-598`). A reference is not a `set`, so
+`set.discard`'s retry of `:2689-2697` does not apply. -/
+def unregisterTask (t : V) : M Unit := do
+  refChk t
+  let h ← keyHash "set element" "weakref.ReferenceType" t
+  let w ← getW
+  match ← probe id false (weakCmp P) t (cands w .sched id h w.sched) with
+  | some p => modW fun w => { w with sched := w.sched.eraseIdx p.1 }
   | none => pure ()
 
-/-- **`_register_task`** (`tasks.py:1083-1085`): `_scheduled_tasks.add(task)`. -/
-def registerTask (t : V) : M Unit := do
-  wsChk t
+/-- `set.add(o)` on a table holding `xs` (`set_add_key`, `Objects/setobject.c:601-609`;
+`set_add_entry`, `:253-344`): hash (`TypeError("cannot use '<type>' as a set element (...)")`),
+look up (identity, then `PyObject_RichCompareBool`); `some` of the new members when `o` is new. -/
+def setAdd (t : Tbl) (xs : List V) (o : V) : M (Option (List V)) := do
+  let h ← keyHash "set element" (qualTypeName (← getW) o) o
   let w ← getW
-  if w.sched.any (keyEq w · t) then pure ()
-  else modW fun w => { w with sched := w.sched ++ [t] }
-
-/-- **`_unregister_task`** (`tasks.py:1118-1120`): `_scheduled_tasks.discard(task)`. -/
-def unregisterTask (t : V) : M Unit := do
-  wsChk t
-  modW fun w => { w with sched := w.sched.filter fun x => !keyEq w x t }
+  match ← probe id true (cmpBool P cmpFuel) o (cands w t id h xs) with
+  | some _ => pure none
+  | none => pure (some (xs ++ [o]))
 
 /-- **`_register_eager_task`** (`tasks.py:1088-1090`): `_eager_tasks.add(task)`. -/
 def registerEager (t : V) : M Unit := do
-  setElemChk t
-  let w ← getW
-  if w.eager.any (keyEq w · t) then pure ()
-  else modW fun w => { w with eager := w.eager ++ [t] }
+  match ← setAdd P .eager (← getW).eager t with
+  | some xs => modW fun w => { w with eager := xs, lay := w.lay + 1 }
+  | none => pure ()
 
-/-- **`_unregister_eager_task`** (`tasks.py:1123-1125`): `_eager_tasks.discard(task)`; a `set`
-argument is looked up as a `frozenset` of its contents (`Objects/setobject.c:2681-2700`). -/
+/-- **`_unregister_eager_task`** (`tasks.py:1123-1125`): `_eager_tasks.discard(task)`
+(`set_discard_impl`, `Objects/setobject.c:2680-2700`). A `set` argument fails to hash with
+`TypeError` in `set_discard_key` (`:623-631`, before any lookup or user code), which is cleared,
+and the set itself is looked up with the hash of the equal `frozenset` (`:2689-2697`). -/
 def unregisterEager (t : V) : M Unit := do
-  match t with
-  | .set i =>
-    modW fun w => { w with eager := w.eager.filter fun x => match x with
-      | .fset j => !((w.sets i).all (· ∈ w.sets j) && (w.sets j).all (· ∈ w.sets i))
-      | _ => true }
-  | _ => do
-    setElemChk t
-    modW fun w => { w with eager := w.eager.filter fun x => !keyEq w x t }
+  let w ← getW
+  let h ← match t with
+    | .set i => match setContentsHash w (w.sets i) with
+      | .ok h => pure h
+      | .error _ => fuel
+    | _ => keyHash "set element" (qualTypeName w t) t
+  let w ← getW
+  match ← probe id true (cmpBool P cmpFuel) t (cands w .eager id h w.eager) with
+  | some p => modW fun w => { w with eager := w.eager.eraseIdx p.1 }
+  | none => pure ()
+
+end Tables
+
+/-- `set()`: a new empty `set`, by its index. -/
+def allocSet : M Nat :=
+  fun w => ({ w with sets := upd w.sets w.nset [], nset := w.nset + 1 }, .ok w.nset)
 
 /-- A new `set` holding `xs`. -/
 def newSetOf (xs : List V) : M V :=
@@ -256,29 +237,29 @@ def afInit (i : Nat) (loop : V) : M Unit := do
 
 /-- **`_enter_task`** (`tasks.py:1093-1098`). -/
 def enterTask (loop task : V) : M Unit := do
-  let c ← curGet loop
+  let c ← curGet P loop
   if c ≠ .none then do
     let rt ← P.repr task
     let rc ← P.repr c
     raiseNew .runtime s!"Cannot enter into task {rt} while another task {rc} is being executed."
-  else curSet loop task
+  else curSet P loop task
 
 /-- **`_leave_task`** (`tasks.py:1101-1106`). -/
 def leaveTask (loop task : V) : M Unit := do
-  let c ← curGet loop
+  let c ← curGet P loop
   if c ≠ task then do
     let rt ← P.repr task
     let rc ← P.repr c
     raiseNew .runtime s!"Leaving task {rt} does not match the current task {rc}."
-  else curDel loop
-
-end Task
+  else curDel P loop
 
 /-- **`_swap_current_task`** (`tasks.py:1109-1115`). -/
 def swapTask (loop task : V) : M V := do
-  let prev ← curGet loop
-  if task = .none then curDel loop else curSet loop task
+  let prev ← curGet P loop
+  if task = .none then curDel P loop else curSet P loop task
   pure prev
+
+end Task
 
 section Task2
 variable (P : Ops)
@@ -394,19 +375,19 @@ def taskWakeup (i : Nat) (fut : V) : M Unit := do
 
 /-- **`Task.__eager_start`** (`tasks.py:256-273`). -/
 def eagerStart (i : Nat) : M Unit := do
-  let prev ← swapTask (← getAF i).loop (.afut i)
+  let prev ← swapTask P (← getAF i).loop (.afut i)
   let r1 ← capture (do
-    registerEager (.afut i)
+    registerEager P (.afut i)
     let r2 ← capture (do
       let t ← getTK i
       ctxRun t.ctx (stepRun P i .none))
-    unregisterEager (.afut i)
+    unregisterEager P (.afut i)
     rethrow r2)
   let r3 ← capture (do
-    let cur ← swapTask (← getAF i).loop prev
+    let cur ← swapTask P (← getAF i).loop prev
     assertT (cur = .afut i))
   if ← P.truth (← P.meth (.afut i) .done []) then modTK i fun t => { t with coro := .none }
-  else registerTask (.afut i)
+  else registerTask P (.afut i)
   rethrow r3
   rethrow r1
 
@@ -448,7 +429,7 @@ def taskInit (i : Nat) (coro loop name context eager : V) : M Unit := do
         raise e
     else do
       callSoonStep P i []
-      registerTask (.afut i)
+      registerTask P (.afut i)
 
 /-- **`Task.__del__`** (`tasks.py:124-133`). -/
 def taskDel (i : Nat) : M V := do
@@ -482,32 +463,45 @@ def taskCancel (i : Nat) (msg : V) : M V := do
       modAF i fun y => { y with cancelMsg := msg }
       pure (.bool true)
 
-/-- **`current_task(loop)`** (`tasks.py:37-41`). -/
+/-- **`current_task(loop)`** (`tasks.py:36-41`). -/
 def currentTask (loop : V) : M V := do
   let loop ← if loop = .none then getRunningLoop else pure loop
-  curGet loop
+  curGet P loop
 
-/-- The set comprehension of `all_tasks` (`tasks.py:52-53`) over `ts`, accumulating `acc`. -/
-def allLoop (loop : V) : List V → List V → M (List V)
-  | [], acc => pure acc
-  | t :: ts, acc => do
+/-- The set comprehension of `all_tasks` (`tasks.py:52-53`) over the candidates `ts`, adding to
+the new set `j`: for each, `futures._get_loop(t) is loop`, then (only then) `not t.done()`, then
+`SET_ADD` (`setAdd`). -/
+def allLoop (loop : V) (j : Nat) : List V → M Unit
+  | [] => pure ()
+  | t :: ts => do
     let l ← getLoopH P t
     let keep ← if l = loop then do pure !(← P.truth (← P.meth t .done [])) else pure false
-    let w ← getW
-    let acc := if keep && !acc.any (keyEq w · t) then acc ++ [t] else acc
-    allLoop loop ts acc
+    if keep then do
+      match ← setAdd P .res ((← getW).sets j) t with
+      | some xs => modW fun w => { w with sets := upd w.sets j xs, lay := w.lay + 1 }
+      | none => pure ()
+    else pure ()
+    allLoop loop j ts
 
-/-- **`all_tasks(loop)`** (`tasks.py:44-53`): `list(_eager_tasks)` is taken first; the
-`WeakSet` iterates over a copy of its contents taken when the iteration starts
-(`Lib/_weakrefset.py:24-30`), after `eager_tasks` (`itertools.chain` starts it at its first
-`next`, when no user code has run since). The result set is allocated when complete (its
-allocation is unobservable). -/
+/-- The `n`-th iteration of a set holding `xs` visits them in the order of `irank n`. -/
+def iterOrder (w : CW) (n : Nat) (xs : List V) : List V := sortBy (w.irank n) xs
+
+/-- **`all_tasks(loop)`** (`tasks.py:44-53`): `list(_eager_tasks)` is taken first (an iteration of
+the `set`), then the set comprehension builds a new `set` (`BUILD_SET`) and iterates
+`itertools.chain(_scheduled_tasks, eager_tasks)`: the `WeakSet` iterates over a copy of its `set`
+of references taken when that iteration starts (`Lib/_weakrefset.py:24-30`), at the chain's first
+`next`, when no user code has run since (an iteration of the copy), then the list. -/
 def allTasks (loop : V) : M V := do
   let loop ← if loop = .none then getRunningLoop else pure loop
-  let eagerL := (← getW).eager
-  let schedL := (← getW).sched
-  let ts ← allLoop P loop (schedL ++ eagerL) []
-  newSetOf ts
+  let w ← getW
+  let eagerL := iterOrder w w.nit w.eager
+  modW fun w => { w with nit := w.nit + 1 }
+  let j ← allocSet
+  let w ← getW
+  let schedL := iterOrder w w.nit w.sched
+  modW fun w => { w with nit := w.nit + 1 }
+  allLoop P loop j (schedL ++ eagerL)
+  pure (.set j)
 
 /-- **`create_task(coro, **kwargs)`** (`tasks.py:398-404`). -/
 def createTask (coro : V) (kws : List (String × V)) : M V := do

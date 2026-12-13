@@ -1,4 +1,4 @@
-import PyLean.AsyncioFut.TaskSpec1
+import PyLean.AsyncioFut.TaskSpecKey
 
 /-!
 # The task step machine (`Lib/asyncio/tasks.py`, `_PyTask`), whole bodies
@@ -399,38 +399,6 @@ theorem stepRunT_proven : StepRunT := by
 
 /-! ## `_enter_task`, `_leave_task`, `_swap_current_task` -/
 
-theorem curGet_run (w : CW) (k : V) :
-    curGet k w = match unhashOf k with
-      | some (q, s) => raisedNew w .typeE [.str s!"cannot use '{q}' as a dict key (unhashable type: '{s}')"]
-      | none => (w, .ok (match w.cur.find? (fun p => keyEq w p.1 k) with
-          | some p => p.2
-          | none => .none)) := curGetSpec_proven w k
-
-/-- `_current_tasks[k] = v` (`dict.__setitem__`): a hash failure raises the dict-key `TypeError`;
-an equal key keeps its place and takes the new value; a new key is appended. -/
-theorem curSet_run (w : CW) (k v : V) :
-    curSet k v w = match unhashOf k with
-      | some (q, s) => raisedNew w .typeE [.str s!"cannot use '{q}' as a dict key (unhashable type: '{s}')"]
-      | none => (if w.cur.any (fun p => keyEq w p.1 k) then
-          { w with cur := w.cur.map fun p => if keyEq w p.1 k then (p.1, v) else p }
-        else { w with cur := w.cur ++ [(k, v)] }, .ok ()) := by
-  simp only [curSet, dictKeyChk, run_bind]
-  cases unhashOf k <;> rfl
-
-/-- `del _current_tasks[k]`: the dict-key `TypeError`, `KeyError(k)` when absent, else the entry
-is removed. -/
-theorem curDel_run (w : CW) (k : V) :
-    curDel k w = match unhashOf k with
-      | some (q, s) => raisedNew w .typeE [.str s!"cannot use '{q}' as a dict key (unhashable type: '{s}')"]
-      | none => if w.cur.any (fun p => keyEq w p.1 k) then
-          ({ w with cur := w.cur.filter fun p => !keyEq w p.1 k }, .ok ())
-        else raisedNew w .keyE [k] := by
-  simp only [curDel, dictKeyChk, run_bind]
-  cases unhashOf k
-  · simp only [M.pure_run, bindR_ok, getW_run]
-    split <;> rfl
-  · rfl
-
 /-- **`_enter_task(loop, task)`**, **`_leave_task(loop, task)`** and **`_swap_current_task(loop,
 task)`** (`tasks.py:1093-1115`, the pure-Python `_py_*` versions used by `_PyTask`). For every
 `Ops`, world and arguments: `_enter_task` reads `_current_tasks.get(loop)` (`CurGetSpec`) and
@@ -450,28 +418,28 @@ None.`; swapping in `None` with no entry raises `KeyError(loop)`. -/
 def EnterLeaveSwapT : Prop :=
   (∀ (P : Ops) (w : CW) (loop task : V),
     enterTask P loop task w =
-      bindR (curGet loop w) fun c w1 =>
+      bindR (curGet P loop w) fun c w1 =>
       if c ≠ .none then
         bindR (P.repr task w1) fun rt w2 => bindR (P.repr c w2) fun rc w3 =>
         raisedNew w3 .runtime [.str s!"Cannot enter into task {rt} while another task {rc} is being executed."]
-      else curSet loop task w1) ∧
+      else curSet P loop task w1) ∧
   (∀ (P : Ops) (w : CW) (loop task : V),
     leaveTask P loop task w =
-      bindR (curGet loop w) fun c w1 =>
+      bindR (curGet P loop w) fun c w1 =>
       if c ≠ task then
         bindR (P.repr task w1) fun rt w2 => bindR (P.repr c w2) fun rc w3 =>
         raisedNew w3 .runtime [.str s!"Leaving task {rt} does not match the current task {rc}."]
-      else curDel loop w1) ∧
-  (∀ (w : CW) (loop task : V),
-    swapTask loop task w =
-      bindR (curGet loop w) fun prev w1 =>
-      bindR (if task = .none then curDel loop w1 else curSet loop task w1) fun _ w2 => (w2, .ok prev)) ∧
+      else curDel P loop w1) ∧
+  (∀ (P : Ops) (w : CW) (loop task : V),
+    swapTask P loop task w =
+      bindR (curGet P loop w) fun prev w1 =>
+      bindR (if task = .none then curDel P loop w1 else curSet P loop task w1) fun _ w2 => (w2, .ok prev)) ∧
   (∀ (n : Nat) (w : CW) (l : Nat) (t : V), w.cur = [] →
-    enterTask (opsT (n + 1)) (.loop l) t w = ({ w with cur := [(.loop l, t)] }, .ok ()) ∧
-    swapTask (.loop l) .none w = raisedNew w .keyE [.loop l]) ∧
+    enterTask (opsT (n + 1)) (.loop l) t w = ({ w with cur := [(.loop l, t)], lay := w.lay + 1 }, .ok ()) ∧
+    ∀ P : Ops, swapTask P (.loop l) .none w = raisedNew w .keyE [.loop l]) ∧
   (∀ (n : Nat) (w : CW) (l : Nat) (t u : V), w.cur = [(.loop l, t)] → u ≠ .none →
     leaveTask (opsT (n + 1)) (.loop l) t w = ({ w with cur := [] }, .ok ()) ∧
-    swapTask (.loop l) u w = ({ w with cur := [(.loop l, u)] }, .ok t)) ∧
+    ∀ P : Ops, swapTask P (.loop l) u w = ({ w with cur := [(.loop l, u)] }, .ok t)) ∧
   (∀ (n : Nat) (w : CW) (i l : Nat), (w.tk i).isTask = true → w.cur = [] →
     leaveTask (opsT (n + 1)) (.loop l) (.afut i) w =
       raisedNew w .runtime [.str s!"Leaving task {s!"<T{i}>"} does not match the current task {"None"}."]) ∧
@@ -483,7 +451,7 @@ def EnterLeaveSwapT : Prop :=
       [.str s!"Leaving task {s!"<T{i}>"} does not match the current task {s!"<T{j}>"}."])
 
 theorem enterLeaveSwapT_proven : EnterLeaveSwapT := by
-  refine ⟨fun P w loop task => ?_, fun P w loop task => ?_, fun w loop task => ?_,
+  refine ⟨fun P w loop task => ?_, fun P w loop task => ?_, fun P w loop task => ?_,
     fun n w l t h => ⟨?_, ?_⟩, fun n w l t u h hu => ⟨?_, ?_⟩, fun n w i l hi h => ?_,
     fun n w i j l hij hi hj h => (fun hji => ⟨?_, ?_⟩) (Ne.symm hij)⟩
   · simp only [enterTask, run_bind, run_ite, bindR_ite, bindR_assoc]
@@ -492,8 +460,9 @@ theorem enterLeaveSwapT_proven : EnterLeaveSwapT := by
     try rfl
   · simp only [swapTask, run_bind, run_ite, bindR_ite, bindR_assoc, M.pure_run]
     try rfl
-  all_goals simp_all [enterTask, leaveTask, swapTask, curGet_run, curSet_run, curDel_run,
-    unhashOf, unhash1, keyEq, numV, bindR, reprT, getW, bind, pure,
+  all_goals (try intro P)
+  all_goals simp_all [enterTask, leaveTask, swapTask, curGet_nil, curGet_one, curSet_nil, curSet_one,
+    curDel_nil, curDel_one, bindR, reprT, getW, bind, pure,
     repr0, brepr, brepr1, raisedNew]
 
 /-! ## `Task.uncancel` -/
@@ -570,9 +539,9 @@ def StepT : Prop :=
     (w.lp l).closed = false → (w.af i).cbs = some r → w.cbl r = [] → (w.tk i).coro = .coro k → (w.tk i).mustCancel = false →
     w.cur = [] → w.cos k = .ret v :: rest →
     taskStep (opsT (n + 4)) i .none w =
-      (((w.popCo k rest).withExc { cls := .stopIteration, args := [v] }).setTK i
-          { w.tk i with waiter := .none } |>.setAF i
-          { w.af i with result := v, st := .finished }, .ok ()))
+      ({ (((w.popCo k rest).withExc { cls := .stopIteration, args := [v] }).setTK i
+          { w.tk i with waiter := .none }).setAF i
+          { w.af i with result := v, st := .finished } with lay := w.lay + 1 }, .ok ()))
 
 theorem stepT_general (P : Ops) (w : CW) (i : Nat) (exc : V) :
     taskStep P i exc w =
@@ -622,8 +591,7 @@ theorem stepT_proven : StepT := by
     simp [methT, ht, meth0, afDone, hs, truth0, bindR, reprT, repr0, brepr, brepr1, getW, bind, pure,
       raisedNew, getAF]
   · rw [stepT_general]
-    simp [methT, hi, meth0, afDone, hs, truth0, bindR, hm, enterTask, curGet_run, hl, hc, unhashOf,
-      unhash1, keyEq, numV, reprT, hj, getW, bind, pure, raisedNew, getAF, Ne.symm hij,
+    simp [methT, hi, meth0, afDone, hs, truth0, bindR, hm, enterTask, curGet_one, hl, hc, reprT, hj, getW, bind, pure, raisedNew, getAF, Ne.symm hij,
       setTK_tk_other _ _ _ _ (Ne.symm hij)]
   · rw [stepT_general]
     simp only [opsT_meth, opsT_truth]
@@ -714,17 +682,17 @@ registered in `_scheduled_tasks` (its `_coro` kept). -/
 def EagerStartT : Prop :=
   (∀ (P : Ops) (w : CW) (i : Nat),
     eagerStart P i w =
-      bindR (swapTask (w.af i).loop (.afut i) w) fun prev w1 =>
+      bindR (swapTask P (w.af i).loop (.afut i) w) fun prev w1 =>
       let body : CW × Except V Unit :=
-        bindR (registerEager (.afut i) w1) fun _ w2 =>
+        bindR (registerEager P (.afut i) w1) fun _ w2 =>
         let r := ctxRun (w2.tk i).ctx (stepRun P i .none) w2
-        bindR (unregisterEager (.afut i) r.1) fun _ w4 => (w4, r.2)
+        bindR (unregisterEager P (.afut i) r.1) fun _ w4 => (w4, r.2)
       let fin : CW × Except V Unit :=
-        bindR (swapTask (body.1.af i).loop prev body.1) fun cur w6 =>
+        bindR (swapTask P (body.1.af i).loop prev body.1) fun cur w6 =>
         if cur = .afut i then (w6, .ok ()) else raisedNew w6 .assertion []
       bindR (P.meth (.afut i) .done [] fin.1) fun d w8 => bindR (P.truth d w8) fun b w9 =>
       bindR (if b = true then (w9.setTK i { w9.tk i with coro := .none }, .ok ())
-             else registerTask (.afut i) w9) fun _ w10 =>
+             else registerTask P (.afut i) w9) fun _ w10 =>
       bindR (w10, fin.2) fun _ w11 => (w11, body.2)) ∧
   (∀ (n : Nat) (w : CW) (i k c l r : Nat) (rest : List CoStep) (v : V),
     (w.tk i).isTask = true → (w.af i).st = .pending → (w.af i).loop = .loop l →
@@ -734,27 +702,28 @@ def EagerStartT : Prop :=
     (w.cos k = .ret v :: rest →
       eagerStart (opsT (n + 4)) i w =
         ((((w.popCo k rest).withExc { cls := .stopIteration, args := [v] }).setAF i
-          { w.af i with result := v, st := .finished }).setTK i { w.tk i with coro := .none }, .ok ())) ∧
+          { w.af i with result := v, st := .finished }).setTK i { w.tk i with coro := .none } |>
+          fun x => { x with lay := w.lay + 2 }, .ok ())) ∧
     (w.cos k = .yld .none :: rest →
       eagerStart (opsT (n + 4)) i w =
         let w0 := (w.popCo k rest).withExc { cls := .attribute, args := [.str (attrMsg "NoneType" "_asyncio_future_blocking")] }
         let h : Hd := { fn := .bound (.afut i) .step, args := [], ctx := .ctx c, ts := false }
         let lp1 : Loop := { w.lp l with ready := (w.lp l).ready ++ [h] }
-        ({ w0 with lp := upd w.lp l lp1, sched := [.afut i] }, .ok ())))
+        ({ w0 with lp := upd w.lp l lp1, sched := [.afut i], lay := w.lay + 3 }, .ok ())))
 
 theorem eagerStartT_general (P : Ops) (w : CW) (i : Nat) :
     eagerStart P i w =
-      bindR (swapTask (w.af i).loop (.afut i) w) fun prev w1 =>
+      bindR (swapTask P (w.af i).loop (.afut i) w) fun prev w1 =>
       let body : CW × Except V Unit :=
-        bindR (registerEager (.afut i) w1) fun _ w2 =>
+        bindR (registerEager P (.afut i) w1) fun _ w2 =>
         let r := ctxRun (w2.tk i).ctx (stepRun P i .none) w2
-        bindR (unregisterEager (.afut i) r.1) fun _ w4 => (w4, r.2)
+        bindR (unregisterEager P (.afut i) r.1) fun _ w4 => (w4, r.2)
       let fin : CW × Except V Unit :=
-        bindR (swapTask (body.1.af i).loop prev body.1) fun cur w6 =>
+        bindR (swapTask P (body.1.af i).loop prev body.1) fun cur w6 =>
         if cur = .afut i then (w6, .ok ()) else raisedNew w6 .assertion []
       bindR (P.meth (.afut i) .done [] fin.1) fun d w8 => bindR (P.truth d w8) fun b w9 =>
       bindR (if b = true then (w9.setTK i { w9.tk i with coro := .none }, .ok ())
-             else registerTask (.afut i) w9) fun _ w10 =>
+             else registerTask P (.afut i) w9) fun _ w10 =>
       bindR (w10, fin.2) fun _ w11 => (w11, body.2) := by
   have hre : ∀ {α} (r : Except V α) (x : CW), rethrow r x = (x, r) := by
     intro α r x; cases r <;> rfl
@@ -770,33 +739,31 @@ theorem eagerStartT_proven : EagerStartT := by
   refine ⟨eagerStartT_general, fun n w i k c l r rest v ht hs hl hlc hcb hr hco hcx hcn hm hc he hsc =>
     ⟨fun hp => ?_, fun hp => ?_⟩⟩
   · rw [eagerStartT_general]
-    simp [swapTask, curGet_run, curSet_run, hl, hc, unhashOf, unhash1, keyEq, numV, bindR,
-      registerEager, setElemChk, he, getW, bind, pure, modW, ctxRun, hcx, hcn]
+    simp [swapTask, curGet_nil, curSet_nil, hl, hc, bindR,
+      registerEager_nil, he, getW, bind, pure, modW, ctxRun, hcx, hcn]
     simp only [capture_run]
     have key := fun W hb hm hp => (stepRunT_proven.2 (n + 1) W i k l r (W.tk i).ctx rest hb).1 v hm hp
     simp only [show n + 1 + 3 = n + 4 from rfl] at key
-    have hk := key { w with cur := [(.loop l, .afut i)], eager := [.afut i], ctxOn := c :: w.ctxOn }
+    have hk := key { w with cur := [(.loop l, .afut i)], lay := w.lay + 2, eager := [.afut i], ctxOn := c :: w.ctxOn }
       ⟨by simpa using ht, by simpa using hs, by simpa using hl, by simpa using hlc,
        by simpa using hcb, by simpa using hr, by simpa using hco, trivial⟩ (by simpa using hm)
       (by simpa using hp)
     simp only [hk]
-    simp [capture_run, rethrow_run, unregisterEager, setElemChk, unhashOf, unhash1, weakrefable,
-      keyEq, numV, curGet_run, curDel_run, hl, getW, bind, pure, modW, bindR, CW.setAF, CW.withExc,
+    simp [capture_run, rethrow_run, unregisterEager_one, curGet_one, curDel_one, hl, getW, bind, pure, modW, bindR, CW.setAF, CW.withExc,
       CW.popCo, methT, ht, meth0, afDone, truth0, getAF, CW.setTK, modTK, getTK, hcx, hc, he]
   · rw [eagerStartT_general]
-    simp [swapTask, curGet_run, curSet_run, hl, hc, unhashOf, unhash1, keyEq, numV, bindR,
-      registerEager, setElemChk, he, getW, bind, pure, modW, ctxRun, hcx, hcn]
+    simp [swapTask, curGet_nil, curSet_nil, hl, hc, bindR,
+      registerEager_nil, he, getW, bind, pure, modW, ctxRun, hcx, hcn]
     simp only [capture_run]
     have key := fun W hb hp => (stepRunT_proven.2 (n + 1) W i k l r (W.tk i).ctx rest hb).2.2.2.2.2.1 hp
     simp only [show n + 1 + 3 = n + 4 from rfl] at key
-    have hk := key { w with cur := [(.loop l, .afut i)], eager := [.afut i], ctxOn := c :: w.ctxOn }
+    have hk := key { w with cur := [(.loop l, .afut i)], lay := w.lay + 2, eager := [.afut i], ctxOn := c :: w.ctxOn }
       ⟨by simpa using ht, by simpa using hs, by simpa using hl, by simpa using hlc,
        by simpa using hcb, by simpa using hr, by simpa using hco, trivial⟩ (by simpa using hp)
     simp only [hk]
-    simp [capture_run, rethrow_run, unregisterEager, setElemChk, unhashOf, unhash1, weakrefable,
-      keyEq, numV, curGet_run, curDel_run, hl, getW, bind, pure, modW, bindR, CW.setAF, CW.withExc,
+    simp [capture_run, rethrow_run, unregisterEager_one, curGet_one, curDel_one, hl, getW, bind, pure, modW, bindR, CW.setAF, CW.withExc,
       CW.popCo, methT, ht, meth0, afDone, truth0, getAF, CW.setTK, modTK, getTK, hcx, hc, he, hs,
-      registerTask, wsChk, hsc]
+      registerTask_nil, hsc]
 
 /-! ## `Task.__init__` -/
 
@@ -850,7 +817,7 @@ def InitT : Prop :=
             | .ok _ => fun (x : CW) => ((x, .ok ()) : CW × Except V Unit)
             | .error e => fun (x : CW) => ((x.setTK i { x.tk i with logDestroy := false }, .error e) : CW × Except V Unit))
             (eagerStart P i w8).1
-        else bindR (callSoonStep P i [] w8) fun _ w9 => registerTask (.afut i) w9)
+        else bindR (callSoonStep P i [] w8) fun _ w9 => registerTask P (.afut i) w9)
 
 theorem modW_run' (f : CW → CW) (w : CW) : modW f w = (f w, .ok ()) := rfl
 theorem newCtx_run' (w : CW) : newCtx w = ({ w with nctx := w.nctx + 1 }, .ok (.ctx w.nctx)) := rfl
@@ -907,7 +874,7 @@ def InitConcreteT : Prop :=
       (let t : TK := { w.tk i with name := .str s!"Task-{w.nameCtr}", ncancel := 0, mustCancel := false, waiter := .none, coro := .coro k, ctx := .ctx w.nctx }
        let h : Hd := { fn := .bound (.afut i) .step, args := [], ctx := .ctx w.nctx, ts := false }
        let w1 := w.futInit i l
-       (({ w1 with nameCtr := w.nameCtr + 1, nctx := w.nctx + 1, sched := [.afut i], lp := upd w1.lp l { w1.lp l with ready := (w1.lp l).ready ++ [h] } } : CW).setTK i t, .ok ())))
+       (({ w1 with nameCtr := w.nameCtr + 1, nctx := w.nctx + 1, sched := [.afut i], lay := w.lay + 1, lp := upd w1.lp l { w1.lp l with ready := (w1.lp l).ready ++ [h] } } : CW).setTK i t, .ok ())))
 
 theorem initConcreteT_proven : InitConcreteT := by
   intro n w i l k hl hsrc hc
@@ -915,9 +882,9 @@ theorem initConcreteT_proven : InitConcreteT := by
   all_goals rw [initT_general]
   all_goals simp [afInit, getAF, getW, bind, pure, hl, modAF, newCbl, methT, truth0, isCoroutine,
     isCtx, raisedNew, bindR, CW.futInit, CW.setAF, CW.setTK, hsrc, typeName, repr0, reprT,
-    intReprRaises_five, callSoonStep_run, callSoon0_open, hc, registerTask, wsChk, upd_upd,
+    intReprRaises_five, callSoonStep_run, callSoon0_open, hc, registerTask_nil, upd_upd,
     show Int.repr 5 = "5" from rfl, loopCallSoon, getLp, modLp]
-  all_goals try simp [hs, ht, CW.withExc, upd_upd, weakrefable, unhashOf, unhash1, keyEq, numV, getW,
+  all_goals try simp [hs, ht, CW.withExc, upd_upd, registerTask_nil, getW,
     bind, pure, modW]
 
 end PyLean.AsyncioFut.H
