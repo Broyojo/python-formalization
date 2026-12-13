@@ -387,7 +387,8 @@ theorem convertMembersExact_proven : @ConvertMembersExact σ C O M D := by
         cases sortMembers X ms <;> rfl
 
 /-- `boundary or KEEP`: `None` gives `KEEP` with no code run; another object has its truth tested (exception out) and
-gives itself when true, `KEEP` otherwise. `if as_global: global_enum(cls) else: <export>`: `global_enum(cls)` (its
+gives itself when true, `KEEP` otherwise. `if as_global:` runs no code for the default `False` and tests the truth
+of a given object. `if as_global: global_enum(cls) else: <export>`: `global_enum(cls)` (its
 result dropped) or the export line. -/
 def OrKeepExact : Prop :=
   ∀ (X : ConvEnv σ C O M D) (s : σ),

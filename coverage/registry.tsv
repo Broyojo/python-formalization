@@ -5062,6 +5062,10 @@ corelibs-enum-check-existing	proven	Lib/enum.py	EnumType._check_for_existing_mem
 corelibs-enum-data-type	proven	Lib/enum.py	EnumType._find_data_type_,EnumType._get_mixins_
 corelibs-enum-data-repr	proven	Lib/enum.py	EnumType._find_data_repr_
 corelibs-enum-find-new	proven	Lib/enum.py	EnumType._find_new_
+corelibs-enum-prepare	proven	Lib/enum.py	EnumType.__prepare__
+corelibs-enum-global-enum	proven	Lib/enum.py	global_enum
+corelibs-enum-convert	proven	Lib/enum.py	EnumType._convert_
+corelibs-enum-old-convert	proven	Lib/enum.py	_old_convert_
 misc-graphlib-add-invariant	proven	Lib/graphlib.py	_NodeInfo.__init__,TopologicalSorter.__init__,TopologicalSorter._get_nodeinfo,TopologicalSorter.add
 misc-graphlib-prepare-guards	proven	Lib/graphlib.py	TopologicalSorter.get_ready,TopologicalSorter.is_active,TopologicalSorter.__bool__,TopologicalSorter.done,TopologicalSorter.add
 misc-graphlib-prepare-cases	proven	Lib/graphlib.py	TopologicalSorter.prepare

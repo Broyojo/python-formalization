@@ -226,7 +226,8 @@ def strTest (X : ConvEnv σ C O M D) (mro : List C) (updateStr : Option O) : PyS
 def strAssign (X : ConvEnv σ C O M D) (cls : C) (doStr : Bool) : PyS σ Unit :=
   if doStr then X.setattrC cls "__str__".toList X.gStr else pure ()
 
-/-- `global_enum(cls, update_str=False)`, Lib/enum.py:1741-1754, for a class `cls`: `issubclass(cls, Flag)` (:1747)
+/-- `global_enum(cls, update_str=False)`, Lib/enum.py:1741-1754, for a class `cls` (a non-class, for which
+`issubclass` raises `TypeError`, is out of scope): `issubclass(cls, Flag)` (:1747)
 chooses `global_flag_repr` or `global_enum_repr` for `cls.__repr__` (:1748, :1750); `not issubclass(cls, ReprEnum) or
 update_str` (:1751), with the `__mro__` as the assignment left it, short-circuits on a class that is not a `ReprEnum`
 and otherwise tests `update_str` (`none` is the default `False`, which runs no code); then `cls.__str__ = global_str`

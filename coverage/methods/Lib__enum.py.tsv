@@ -25,8 +25,8 @@ Lib/enum.py	335	341	EnumDict.__init__	__init__(self, cls_name=None)	modelled	cor
 Lib/enum.py	343	443	EnumDict.__setitem__	__setitem__(self, key, value)	modelled	corelibs-enum-dict-branches,corelibs-enum-dict-names-new,corelibs-enum-dict-sunders,corelibs-enum-functional-class,corelibs-enum-dict-auto,corelibs-enum-ignore-tuple	
 Lib/enum.py	446	447	EnumDict.member_names	member_names(self)	modelled	corelibs-enum-member-names	
 Lib/enum.py	449	457	EnumDict.update	update(self, members, **more_members)	modelled	corelibs-enum-dict-update,corelibs-enum-dict-update-keys	
-Lib/enum.py	468	479	EnumType.__prepare__	__prepare__(metacls, cls, bases, **kwds)	todo		
-Lib/enum.py	481	693	EnumType.__new__	__new__(metacls, cls, bases, classdict, *, boundary=None, _simple=False, **kwds)	todo		changed-in-3.15:
+Lib/enum.py	468	479	EnumType.__prepare__	__prepare__(metacls, cls, bases, **kwds)	modelled	corelibs-enum-prepare	
+Lib/enum.py	481	693	EnumType.__new__	__new__(metacls, cls, bases, classdict, *, boundary=None, _simple=False, **kwds)	todo		changed-in-3.15: not yet modelled: 213 lines (:481-693) of member creation, _order_, boundary and Flag masks; _convert_ reaches it only through the _simple_enum callback, _old_convert_ through etype(...); a partial whole-body model would be worse than this honest todo
 Lib/enum.py	695	699	EnumType.__bool__	__bool__(cls)	excluded		trivial: body is the constant return True with no branch (Lib/enum.py:695-699); nothing to prove
 Lib/enum.py	701	748	EnumType.__call__	__call__(cls, value, names=_not_given, *values, module=None, qualname=None, type=None, start=1, boundary=None)	modelled	corelibs-enum-call-rules	
 Lib/enum.py	750	769	EnumType.__contains__	__contains__(cls, value)	modelled	corelibs-enum-contains-paths,corelibs-enum-flag-class-contains	
@@ -40,7 +40,7 @@ Lib/enum.py	828	832	EnumType.__repr__	__repr__(cls)	modelled	corelibs-enum-type-
 Lib/enum.py	834	838	EnumType.__reversed__	__reversed__(cls)	modelled	corelibs-enum-round-trip	
 Lib/enum.py	840	851	EnumType.__setattr__	__setattr__(cls, name, value)	modelled	corelibs-enum-attr-guards	
 Lib/enum.py	853	907	EnumType._create_	_create_(cls, class_name, names, *, module=None, qualname=None, type=None, start=1, boundary=None)	modelled	corelibs-enum-functional-class	
-Lib/enum.py	909	945	EnumType._convert_	_convert_(cls, name, module, filter, source=None, *, boundary=None, as_global=False)	todo		
+Lib/enum.py	909	945	EnumType._convert_	_convert_(cls, name, module, filter, source=None, *, boundary=None, as_global=False)	modelled	corelibs-enum-convert	
 Lib/enum.py	948	955	EnumType._check_for_existing_members_	_check_for_existing_members_(mcls, class_name, bases)	modelled	corelibs-enum-check-existing	
 Lib/enum.py	958	974	EnumType._get_mixins_	_get_mixins_(mcls, class_name, bases)	modelled	corelibs-enum-data-type	
 Lib/enum.py	977	996	EnumType._find_data_repr_	_find_data_repr_(mcls, class_name, bases)	modelled	corelibs-enum-data-repr	
@@ -88,9 +88,9 @@ Lib/enum.py	1691	1697	_dataclass_repr	_dataclass_repr(self)	modelled	corelibs-en
 Lib/enum.py	1699	1706	global_enum_repr	global_enum_repr(self)	modelled	corelibs-enum-global-reprs	
 Lib/enum.py	1708	1729	global_flag_repr	global_flag_repr(self)	modelled	corelibs-enum-global-reprs	
 Lib/enum.py	1731	1739	global_str	global_str(self)	modelled	corelibs-enum-global-reprs	
-Lib/enum.py	1741	1754	global_enum	global_enum(cls, update_str=False)	todo		
+Lib/enum.py	1741	1754	global_enum	global_enum(cls, update_str=False)	modelled	corelibs-enum-global-enum	
 Lib/enum.py	1756	1949	_simple_enum	_simple_enum(etype=Enum, *, boundary=None, use_args=None)	todo		todo: not internal bootstrap: the decorator behind the enums of re, ssl, uuid, http, tkinter and pstats, rebuilding EnumType.__new__ and __set_name__ inline (:1756-1949) without EnumDict: members, aliases, Flag masks, boundary, _iter_member_by_def_. Not modelled yet; the generic EClassG.setName of EnumObj.lean is the piece to reuse, and _test_simple_enum the twin to state it against.
 Lib/enum.py	1966	1967	verify.__init__	__init__(self, *checks)	excluded		trivial: the body is the single assignment self.checks = checks (:1966-1967), storing the argument tuple with no branch and no call; verify.__call__ (:1968-2046), the decorator that reads it, is modelled separately
 Lib/enum.py	1968	2046	verify.__call__	__call__(self, enumeration)	modelled	corelibs-enum-verify-rules,corelibs-enum-continuous-ints,corelibs-enum-continuous-errors,corelibs-enum-verify-named,corelibs-enum-verify,corelibs-enum-unique-aliases	
 Lib/enum.py	2048	2168	_test_simple_enum	_test_simple_enum(checked_enum, simple_enum)	excluded		test-support: compares a hand-written enum with a _simple_enum one in the test suite
-Lib/enum.py	2170	2198	_old_convert_	_old_convert_(etype, name, module, filter, source=None, *, boundary=None)	todo		
+Lib/enum.py	2170	2198	_old_convert_	_old_convert_(etype, name, module, filter, source=None, *, boundary=None)	modelled	corelibs-enum-old-convert	
