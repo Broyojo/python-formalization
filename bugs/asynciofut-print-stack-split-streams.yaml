@@ -8,9 +8,9 @@ functions: ["_task_print_stack", "Task.print_stack"]
 status: new
 summary: |
   _task_print_stack passes file (default None) to three different printers. print(..., file=None)
-  writes to sys.stdout (the "No stack/Stack/Traceback for ..." header, base_tasks.py:83-88, and the
+  writes to sys.stdout (the "No stack/Stack/Traceback for ..." header, base_tasks.py:84-89, and the
   format_exception_only lines, :92-94), but traceback.print_list(extracted_list, file=None)
-  (:90) writes to sys.stderr (Lib/traceback.py print_list: "if file is None: file = sys.stderr").
+  (:91) writes to sys.stderr (Lib/traceback.py print_list: "if file is None: file = sys.stderr").
   One call therefore splits its report over two streams: redirecting either stream loses part of
   it, and interleaving puts the frames before or after their own header. The Task.print_stack
   docstring (tasks.py:181-189) still says "by default output is written to sys.stderr"; the docs
@@ -18,8 +18,11 @@ summary: |
 likelihood: |
   Every print_stack() call without file= on a task that has frames. Low impact (diagnostic output).
 maybe_intended: |
-  No: gh-97725 decided the default is sys.stdout ("print_* suggests it does the same thing as
-  print()", gvanrossum on gh-97726); the frames going to stderr was not noticed there.
+  Not intended, but possibly kept: gh-97725 decided the default is sys.stdout ("print_* suggests it
+  does the same thing as print()", gvanrossum on gh-97726); the issue body says None "is passed all
+  the way to print statements", so the frames going to stderr was not noticed there. The same
+  comment prefers fixing docs over code when they have long disagreed ("fixing the code may actually
+  break apps"), so maintainers may choose to document the split rather than change it.
 reproducer: |
   import asyncio
   import io
@@ -60,16 +63,17 @@ promised_by: |
   "The file argument is an I/O stream to which the output is written; by default output is written
   to sys.stderr."
 cause: |
-  Lib/asyncio/base_tasks.py:90 traceback.print_list(extracted_list, file=file) with file=None
-  defaults to sys.stderr inside traceback, while the print() calls at :83-88 and :94 default to
-  sys.stdout.
+  Lib/asyncio/base_tasks.py:91 traceback.print_list(extracted_list, file=file) with file=None
+  defaults to sys.stderr inside traceback (Lib/traceback.py:73-74), while the print() calls at
+  :85, :87, :89 and :94 default to sys.stdout (Python/bltinmodule.c:2323-2334).
 possible_fix: |
   At the top of _task_print_stack: "if file is None: file = sys.stdout" (keeps the documented
-  default), and fix the stale "sys.stderr" in the Task.print_stack docstring.
+  default), and fix the stale "sys.stderr" in the Task.print_stack docstring (tasks.py:187-188).
+  Docs-only alternative: say that the frames go to sys.stderr and the rest to sys.stdout.
 duplicates:
   issues: [97725]
   related: "gh-97725 (closed, docs changed to sys.stdout by gh-101652; the stderr frames were not discussed); gh-161166 and gh-161178 (other print_stack bugs, fixed by 4b7b581193 and 313dfd842a, unrelated)"
-  queries: ['gh search issues --repo python/cpython print_stack stderr stdout (none)', 'gh search issues --repo python/cpython task print_stack sys.stdout (none)', 'gh search issues --repo python/cpython asyncio print_stack file None (none)', 'gh search issues --repo python/cpython print_stack traceback print_list stderr (none)', 'gh search issues --repo python/cpython Task.print_stack output stream (none)', 'gh search issues --repo python/cpython print_stack asyncio (161166, 161178: unrelated)', 'gh search issues --repo python/cpython print_stack task (none)', 'gh search issues --repo python/cpython _task_print_stack (none)', 'gh search issues --repo python/cpython print_stack docs stdout (none)', 'gh search issues --repo python/cpython asyncio task print stack stderr (none)', 'gh search issues --repo python/cpython print_stack sys.stderr (none)', 'gh search issues --repo python/cpython print_stack file default (none)', 'gh search commits --repo python/cpython print_stack (f87f6e2396 gh-97725 docs fix; no code fix)', 'gh search prs --repo python/cpython print_stack stderr (none)']
+  queries: ['gh search issues --repo python/cpython print_stack stderr stdout (none)', 'gh search issues --repo python/cpython task print_stack sys.stdout (none)', 'gh search issues --repo python/cpython asyncio print_stack file None (none)', 'gh search issues --repo python/cpython print_stack traceback print_list stderr (none)', 'gh search issues --repo python/cpython Task.print_stack output stream (none)', 'gh search issues --repo python/cpython print_stack asyncio (161166, 161178: unrelated)', 'gh search issues --repo python/cpython print_stack task (none)', 'gh search issues --repo python/cpython _task_print_stack (none)', 'gh search issues --repo python/cpython print_stack docs stdout (none)', 'gh search issues --repo python/cpython asyncio task print stack stderr (none)', 'gh search issues --repo python/cpython print_stack sys.stderr (none)', 'gh search issues --repo python/cpython print_stack file default (none)', 'gh search commits --repo python/cpython print_stack (f87f6e2396 gh-97725 docs fix; no code fix)', 'gh search prs --repo python/cpython print_stack stderr (none)', 'review 2026-12-13: gh issue view 97725 and gh pr view 101652/97726 (split not discussed; 97726 code fix to stderr superseded by docs fix 101652)', 'gh search issues --repo python/cpython print_stack stderr stdout task (none)', 'gh search issues --repo python/cpython print_stack print_list stderr (none)', 'gh search issues --repo python/cpython asyncio print_stack frames stderr (none)', 'gh search issues --repo python/cpython task print_stack split output (none)', 'gh search issues --repo python/cpython base_tasks print_list file None (none)', 'gh search issues --repo python/cpython Task.print_stack (161166, 161178, 69055: unrelated)', 'gh search issues --repo python/cpython print_stack (83241 full stack, others unrelated)', 'gh search prs --repo python/cpython print_stack stdout (none)']
   bugforge: "README has no print_stack entry (grep -i print_stack)"
   upstream_fix: "none: Lib/asyncio/base_tasks.py:69-94 identical on main"
 lean:

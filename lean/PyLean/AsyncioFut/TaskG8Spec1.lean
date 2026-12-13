@@ -214,7 +214,7 @@ theorem taskReprInfoG8_proven : TaskReprInfoG8 := by
   simp only [taskReprInfo, getTK, run_bind, run_ite, getW_run, H.M.pure_run, bindR_ok, ↓reduceIte, Bool.false_eq_true, Bool.not_false, Bool.not_true, bindR_assoc, Bool.true_eq_false]
 
 /-- **`Task.__repr__`** (`tasks.py:137-138`; `base_tasks._task_repr`, `base_tasks.py:28-31`, under
-`reprlib.recursive_repr()`, `Lib/reprlib.py:12-30`), whole body: a task whose `repr` is already
+`reprlib.recursive_repr()`, `Lib/reprlib.py:9-28`), whole body: a task whose `repr` is already
 running gives `'...'` and changes nothing; otherwise the key is added, `_task_repr_info(task)` runs,
 the key is removed whatever happened (`finally`), and the result is
 `'<' + type(task).__name__ + ' ' + ' '.join(info) + '>'` (the class name read after the info) or

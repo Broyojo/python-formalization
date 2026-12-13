@@ -4,12 +4,12 @@ import PyLean.AsyncioFut.TaskG7Diff
 # `tasks.py` group 8 (CPython 3.15.2): `Task.__repr__`, `Task.get_stack`, `Task.print_stack`
 
 `Task.__repr__` (`tasks.py:137-138`) is `base_tasks._task_repr` (`base_tasks.py:28-31`) under
-`reprlib.recursive_repr()` (`Lib/reprlib.py:12-30`), over `_task_repr_info` (`base_tasks.py:9-25`),
+`reprlib.recursive_repr()` (`Lib/reprlib.py:9-28`), over `_task_repr_info` (`base_tasks.py:9-25`),
 `base_futures._future_repr_info` (`reprInfo`, `HModel.lean`) and `coroutines._format_coroutine`
 (`coroutines.py:57-118`). `Task.get_stack` (`tasks.py:158-179`) is `base_tasks._task_get_stack`
 (`base_tasks.py:34-66`); `Task.print_stack` (`tasks.py:181-190`) is `base_tasks._task_print_stack`
 (`base_tasks.py:69-94`), with the built-in `print` (`builtin_print_impl`,
-`Python/bltinmodule.c:2316-2398`; `PyFile_WriteObject`, `Objects/fileobject.c:107-134`).
+`Python/bltinmodule.c:2316-2400`; `PyFile_WriteObject`, `Objects/fileobject.c:107-134`).
 
 **Operations.** Methods of the task (`cancelling`, `done`, `get_name`, `get_stack`), `repr()` and
 truth go through `Ops` as everywhere in this world. The rest goes through a `G8` record, and every
@@ -22,7 +22,7 @@ object, frame or traceback may be missing, raise, run user code or change betwee
 or exception, a stated scope limit), `traceback.print_list` and `traceback.format_exception_only`.
 The concrete record `g8c` gives the difftest's objects and a model of `print_list`
 (`Lib/traceback.py:70-76, 557-573, 575-757, 792-833`) and of `format_exception_only`
-(`:204-223, 1133-1166, 1333-1342, 1357-1399`) for the exceptions of this world.
+(`:204-223, 1133-1166, 1333-1342, 1357-1414`) for the exceptions of this world.
 
 **Scope.** As `TaskModel.lean`. In `_task_print_stack` the filenames hash and compare without
 running code (`str`, `int`, `bool`, `None`, `float` and identity-hashed objects; a `list`, `set` or
@@ -168,7 +168,7 @@ def taskReprInfo (i : Nat) : M (List String) := do
   else pure info
 
 /-- **`Task.__repr__`** (`tasks.py:137-138`) = `base_tasks._task_repr(task)` (`base_tasks.py:28-31`)
-under `reprlib.recursive_repr()` (`Lib/reprlib.py:12-30`; key `id(self)`, one thread): a re-entrant
+under `reprlib.recursive_repr()` (`Lib/reprlib.py:9-28`; key `id(self)`, one thread): a re-entrant
 `repr` of the same task gives `'...'`; the key is removed in a `finally`. -/
 def taskRepr (i : Nat) : M String := do
   let w ← getW
@@ -229,7 +229,7 @@ def taskGetStack (i : Nat) (limit : V) : M V := do
   pure (.lst l)
 
 /-- The `print(s, file=file, end=e)` calls of this group (`builtin_print_impl`,
-`Python/bltinmodule.c:2316-2398`): `file=None` means `sys.stdout` (read now), and when that is
+`Python/bltinmodule.c:2316-2400`): `file=None` means `sys.stdout` (read now), and when that is
 `None` nothing is written; then `file.write(s)` and `file.write(e)` (`PyFile_WriteObject`,
 `Objects/fileobject.c:107-134`: `write` looked up for each call; `str()` of a `str` runs no code). -/
 def pyPrint (s : String) (file : V) (e : String) : M Unit := do
@@ -469,7 +469,7 @@ def twDedent (text : List Char) : List Char :=
   let margin := marginLoop (minL nb) (maxL nb) 0
   List.intercalate ['\n'] (lines.map fun l => if !pyIsSpaceS l then l.drop margin else [])
 
-/-- `FrameSummary.line` for a summary built with `line=line` (`Lib/traceback.py:430-436`):
+/-- `FrameSummary.line` for a summary built with `line=line` (`Lib/traceback.py:420-426`):
 `line.partition("\n")[0].strip()`. -/
 def fsLine (line : String) : List Char :=
   pyStrip (line.toList.takeWhile (· ≠ '\n'))
@@ -546,7 +546,7 @@ def printList8 (P : Ops) (G : G8) (xs : List (V × V × V × String)) (file : V)
 exception of this world with no `__cause__`/`__context__` (others are out of this record's scope):
 `TracebackException(type(exc), exc, None, compact=True)` (`:1133-1166`) takes `str(exc)` and the
 class's `__qualname__`/`__module__`; `exc_type_str` (`:1333-1342`) prefixes the module unless it is
-`__main__` or `builtins`; `format_exception_only` (`:1357-1399`) yields
+`__main__` or `builtins`; `format_exception_only` (`:1357-1414`) yields
 `_format_final_exc_line(stype, str)` (`:228-239`): `stype + "\n"` for an empty `str`, else
 `stype + ": " + str + "\n"`; no `__notes__`. -/
 def fmtExcOnly8 (v : V) : M (List String) := do
