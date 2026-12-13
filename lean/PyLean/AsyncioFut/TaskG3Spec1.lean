@@ -455,4 +455,102 @@ theorem sleepG3c_proven : SleepG3c := by
       H.M.bind_run, H.M.pure_run, getW_run, getRunningLoop_run, hr, raisedNew, CW.withExc, excCls, hf,
       CoFn.isGen, CW.setFr, upd_upd]
 
+theorem methG3_tcancel (P : Ops) (k : Nat) : methG3 P (.timer k) .cancel [] = timerCancel k := rfl
+theorem methG3_done (P : Ops) (i : Nat) : methG3 P (.afut i) .done [] = methG P (.afut i) .done [] := rfl
+theorem methG3_result (P : Ops) (i : Nat) : methG3 P (.afut i) .result [] = methG P (.afut i) .result [] := rfl
+
+theorem methG_result_fin (P : Ops) (w : CW) (i : Nat) (hg : (w.gf i).isGF = false)
+    (ht : (w.tk i).isTask = false) (hs : (w.af i).st = .finished) (he : (w.af i).exc = .none) :
+    methG P (.afut i) .result [] w = (w.setAF i { w.af i with logTb := false }, .ok (w.af i).result) := by
+  rw [methG_plain _ _ _ _ _ hg]
+  simp [methT, meth0, afResult, ht, hs, he, H.M.bind_run, getW_run, getAF_run, modAF_run, H.M.pure_run,
+    CW.setAF]
+
+/-- The world after `TimerHandle.cancel()` of a scheduled, not cancelled timer `t` of loop `l`:
+`_timer_cancelled_count + 1`, `_cancelled`, `_callback = _args = None`. -/
+def CW.cancelTimer (w : CW) (t l : Nat) : CW :=
+  { w with lp := upd w.lp l { w.lp l with tcc := (w.lp l).tcc + 1 },
+           timers := upd w.timers t { w.timers t with cancelled := true, fn := .none, args := none } }
+
+/-- **`sleep` in `return await future`, resumed** (`tasks.py:724-727`), for the difftest's classes:
+frame `n` suspended in `await future` with the iterator of `Future.__await__` (frame `g`, at its
+`yield`) for future `i`, and timer `t` (scheduled, not cancelled, of loop `l`):
+
+1. `throw(e)` (a task's cancellation: `CancelledError`, or any exception that is not a
+   `StopIteration`): `Future.__await__` raises `e` at its `yield`, the `finally` cancels the timer
+   (`h.cancel()`), `e` propagates; both frames finished, nothing else changes;
+2. `send(None)` once the future is finished with result `v` (no exception): `Future.__await__`
+   returns `v` (`future.result()`, which clears `_log_traceback`), the timer is cancelled, and
+   `StopIteration(v)` is raised; both frames finished. -/
+def SleepG3t : Prop :=
+  (∀ (m : Nat) (E : Env) (w : CW) (n g t l i j : Nat) (d r : V),
+    w.frames n = { fn := .sleep d r, st := .slFut (.frame g true) (.timer t) } →
+    w.frames g = { fn := .futAwait (.afut i), st := .faYield (.afut i) } → g ≠ n →
+    (w.timers t).cancelled = false → (w.timers t).sched = true → (w.timers t).loop = .loop l →
+    (w.ex j).cls ≠ .stopIteration →
+    frameResume (opsG3 (m + 2)) E n (.throw (.exc j)) w =
+      ((((w.setFr g { fn := .futAwait (.afut i), st := .done }).cancelTimer t l).setFr n
+          { fn := .sleep d r, st := .done }), .error (.exc j))) ∧
+  (∀ (m : Nat) (E : Env) (w : CW) (n g t l i : Nat) (d r v : V),
+    w.frames n = { fn := .sleep d r, st := .slFut (.frame g true) (.timer t) } →
+    w.frames g = { fn := .futAwait (.afut i), st := .faYield (.afut i) } → g ≠ n →
+    (w.timers t).cancelled = false → (w.timers t).sched = true → (w.timers t).loop = .loop l →
+    (w.af i).st = .finished → (w.af i).exc = .none → (w.af i).result = v →
+    (w.tk i).isTask = false → (w.gf i).isGF = false →
+    frameResume (opsG3 (m + 3)) E n (.send .none) w =
+      (((((w.setAF i { w.af i with logTb := false }).setFr g { fn := .futAwait (.afut i), st := .done }).withExc
+          (stopExc v)).cancelTimer t l).setFr n { fn := .sleep d r, st := .done } |>.withExc (stopExc v),
+        .error (.exc (w.nex + 1))))
+
+set_option maxHeartbeats 4000000 in
+theorem sleepG3t_proven : SleepG3t := by
+  refine ⟨fun m E w n g t l i j d r hf hg hne htc hts htl hc => ?_,
+    fun m E w n g t l i d r v hf hg hne htc hts htl hst hex hres htk hgf => ?_⟩
+  · have hfr : frameResume (opsG3 (m + 2)) E n (.throw (.exc j)) w =
+        runBody n "coroutine" (sleepResume (opsG3 (m + 2)) (.slFut (.frame g true) (.timer t))
+          (.throw (.exc j))) w := by
+      simp [frameResume, hf, H.M.bind_run, getW_run, bodyResume, CoFn.isGen, FrSt.delegating]
+    rw [hfr, runBody_eq]
+    have hin : frameResume (opsG3 (m + 1)) (envPy (opsG3 (m + 1))) g (.throw (.exc j))
+        (w.setFr n { w.frames n with st := .running }) =
+        ((w.setFr n { w.frames n with st := .running }).setFr g { fn := .futAwait (.afut i), st := .done },
+          .error (.exc j)) := by
+      have hg' : (w.setFr n { w.frames n with st := .running }).frames g =
+          { fn := .futAwait (.afut i), st := .faYield (.afut i) } := by simp [CW.setFr, upd, hg, hne]
+      simp only [frameResume, getFrame_run, hg', H.M.bind_run, CoFn.isGen, FrSt.delegating, throwChk,
+        Bool.false_eq_true, ↓reduceIte, getW_run]
+      rw [runBody_eq]
+      simp [bodyResume, faResume, raise_run, excCls, hc, CW.setFr, upd_upd, upd, hne, hg, CoFn.isGen]
+    simp only [sleepResume, slAfter, awaitAgain, H.M.bind_run, subResume, capture, opsG3_meth,
+      methG3_throw]
+    rw [hin]
+    simp [excCls, hc, methG3_tcancel, timerCancel, htc, hts, htl, CW.setFr, CW.cancelTimer, upd_upd,
+      hf, hg, hne, Ne.symm hne, upd_shadow _ _ _ _ _ _ (Ne.symm hne), getW_run, H.M.pure_run,
+      H.M.bind_run, raise_run, modW_run, modLp, getLp]
+  · have hfr : frameResume (opsG3 (m + 3)) E n (.send .none) w =
+        runBody n "coroutine" (sleepResume (opsG3 (m + 3)) (.slFut (.frame g true) (.timer t))
+          (.send .none)) w := by
+      simp [frameResume, hf, H.M.bind_run, getW_run, bodyResume, CoFn.isGen]
+    rw [hfr, runBody_eq]
+    have hg' : (w.setFr n { w.frames n with st := .running }).frames g =
+        { fn := .futAwait (.afut i), st := .faYield (.afut i) } := by simp [CW.setFr, upd, hg, hne]
+    have hin : frameResume (opsG3 (m + 2)) (envPy (opsG3 (m + 2))) g (.send .none)
+        (w.setFr n { w.frames n with st := .running }) =
+        ((((w.setFr n { w.frames n with st := .running }).setAF i { w.af i with logTb := false }).setFr g
+          { fn := .futAwait (.afut i), st := .done }).withExc (stopExc v), .error (.exc w.nex)) := by
+      simp only [frameResume, getFrame_run, hg', H.M.bind_run, CoFn.isGen, getW_run]
+      rw [runBody_eq]
+      simp [bodyResume, faResume, faTail, opsG3_meth, methG3_done, methG3_result, methG_done,
+        hst, truth0, CoFn.isGen, H.M.bind_run, H.M.pure_run, getW_run, CW.setFr, upd, hne, hg]
+      rw [methG_result_fin (opsG3 (m + 1))]
+      all_goals simp [htk, hst, hex, hres, hgf, CW.setFr, CW.setAF, upd_upd, upd, hne, hg, excCls, stopExc,
+        H.M.pure_run, CW.withExc]
+    simp only [sleepResume, slAfter, awaitAgain, H.M.bind_run, subResume, capture, opsG3_meth,
+      methG3_send]
+    rw [hin]
+    by_cases hv : v = .none <;>
+    simp [hv, excCls, stopExc, stopValue, methG3_tcancel, timerCancel, htc, hts, htl, CW.setFr, CW.setAF,
+      CW.withExc, CW.cancelTimer, upd_upd, hf, hg, hne, Ne.symm hne, upd_shadow _ _ _ _ _ _ (Ne.symm hne),
+      getW_run, H.M.pure_run, H.M.bind_run, raise_run, modW_run, modLp, getLp]
+
 end PyLean.AsyncioFut.H
