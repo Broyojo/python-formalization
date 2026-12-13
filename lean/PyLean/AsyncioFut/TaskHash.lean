@@ -32,7 +32,7 @@ which may return any object, raise, or run any code), every other object by iden
 (whose `==` runs `set_issubset`'s lookups) elements compare without user code, so a `K` there
 compares by identity. (2) `__eq__` called by a lookup does not insert into or delete from the
 table being searched: CPython then restarts the lookup or continues it over the changed table
-(`dictobject.c:1198-1204`, `setobject.c:157-160, 300-302`), depending on a layout the model does
+(`dictobject.c:1198-1204`, `setobject.c:157-160, 294-295`), depending on a layout the model does
 not have. (3) The probe and iteration orders are the world's (`CW.prank`, `CW.irank`); two
 entries for the same object (only in the `WeakSet`, for an object whose `__eq__` is not
 reflexive) are ranked alike and probed in the order they were added. (4) A lookup compares each
@@ -236,7 +236,7 @@ def keyHash (what ty : String) (k : V) : M Int := do
 
 /-! ## `==` -/
 
-/-- `set_richcompare`'s `==` (`Objects/setobject.c:2480-2494`) given the members' `==`: equal
+/-- `set_richcompare`'s `==` (`Objects/setobject.c:2480-2497`) given the members' `==`: equal
 sizes and every member of the first has an equal member in the second. -/
 def setEqWith (eq : V → V → Option Bool) (xs ys : List V) : Option Bool := do
   if xs.length ≠ ys.length then pure false
