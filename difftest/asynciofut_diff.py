@@ -3725,6 +3725,448 @@ def main_g7(args):
     return bad
 
 
+# ---------------------------------------------------------------- suite g8
+# Task.__repr__, get_stack and print_stack (TaskG8Model.lean) on T8, a _PyTask subclass named Task
+# with no override, built with __new__ and its attributes set directly. Coroutine stand-ins are
+# scripted objects (C8, a collections.abc.Coroutine, and the plain O8) whose every __getattr__
+# answers from a table and is logged; real generator frames, their code objects and globals, and
+# tracebacks built with types.TracebackType are handed to the model as unlogged table objects.
+# linecache.checkcache/getline are replaced by logged table functions (the world's file system,
+# a scope limit of the model); sys.stdout/sys.stderr are FileW objects or None.
+
+import linecache  # noqa: E402
+
+G8 = {}
+G8CLS = {"RuntimeError": RuntimeError, "ValueError": ValueError, "TypeError": TypeError,
+         "AttributeError": AttributeError, "AssertionError": AssertionError, "KeyError": KeyError,
+         "CancelledError": asyncio.CancelledError, "InvalidStateError": asyncio.InvalidStateError,
+         "U0": HCLS["U0"], "U1": HCLS["U1"]}
+G8KEY = {v: k for k, v in G8CLS.items()}
+
+
+class T8(PT):
+    pass
+
+
+T8.__name__ = T8.__qualname__ = "Task"
+
+
+class O8:
+    def __init__(self, k):
+        self._k = k
+
+    def __getattr__(self, name):
+        k = self.__dict__["_k"]
+        cnt = sum(1 for x in G8["galog"] if x == [k, name])
+        G8["galog"].append([k, name])
+        ans = dict(G8["o8"][k]["attrs"]).get(name)
+        if not ans:
+            raise AttributeError(f"'{type(self).__name__}' object has no attribute '{name}'")
+        a = ans[min(cnt, len(ans) - 1)]
+        if "v" in a:
+            return g8dec(a["v"])
+        raise G8CLS[a["e"]]()
+
+    def __repr__(self):
+        return f"{type(self).__name__}({self.__dict__['_k']})"
+
+
+class C8(O8, collections.abc.Coroutine):
+    def send(self, v):
+        raise StopIteration
+
+    def throw(self, *a):
+        raise StopIteration
+
+    def __await__(self):
+        return iter(())
+
+
+class FileW:
+    def __init__(self, k, fail):
+        self.k = k
+        self.fail = fail
+
+    def write(self, s):
+        if self.fail is not None and sum(1 for x in G8["wlog"] if x[0] == self.k) >= self.fail[0]:
+            raise G8CLS[self.fail[1]]()
+        G8["wlog"].append([self.k, s])
+
+    def __repr__(self):
+        return f"FileW({self.k})"
+
+
+def _g8a():
+    yield
+
+
+def _g8b():
+    yield 1
+
+
+def _g8c():
+    x = yield 2
+    return x
+
+
+G8GENS = [_g8a, _g8b, _g8c]
+
+
+def g8dec(j):
+    if j is None or isinstance(j, (bool, int)):
+        return j
+    if "s" in j:
+        return j["s"]
+    if "af" in j:
+        return G8["tasks"][j["af"]]
+    if "o8" in j:
+        return G8["objs"][j["o8"]]
+    if "fobj" in j:
+        return G8["files"][j["fobj"]]
+    if "cb" in j:
+        return H["cbs"][j["cb"]]
+    if "exc" in j:
+        return G8["excs"][j["exc"]]
+    if "flt" in j:
+        return _flt(j["flt"])
+    if "tup" in j:
+        return tuple(g8dec(x) for x in j["tup"])
+    raise ValueError(j)
+
+
+def g8enc(v, d=8):
+    if d == 0:
+        return "deep"
+    if v is None or isinstance(v, bool):
+        return v
+    if isinstance(v, int):
+        return v
+    if isinstance(v, str):
+        return {"s": v}
+    if isinstance(v, float):
+        return {"flt": _bits(v)}
+    i = G8["ids"].get(id(v))
+    if i is not None:
+        return {"o8": i}
+    if isinstance(v, O8):
+        return {"o8": v.__dict__["_k"]}
+    if isinstance(v, T8):
+        return {"af": hidx(G8["tasks"], v)}
+    if isinstance(v, FileW):
+        return {"fobj": v.k}
+    if isinstance(v, HCB):
+        return {"cb": v.k}
+    if isinstance(v, BaseException):
+        return {"exc": {"cls": G8KEY[type(v)], "args": [g8enc(a, d - 1) for a in v.args]}}
+    if isinstance(v, list):
+        return {"list": [g8enc(x, d - 1) for x in v]}
+    if isinstance(v, tuple) and len(v) == 2:
+        return {"tup": [g8enc(x, d - 1) for x in v]}
+    raise TypeError(f"cannot encode {v!r}")
+
+
+def _subst_real(j, rmap):
+    if isinstance(j, list):
+        return [_subst_real(x, rmap) for x in j]
+    if isinstance(j, dict):
+        if set(j) == {"real"}:
+            return {"o8": rmap[j["real"]]}
+        return {k: _subst_real(v, rmap) for k, v in j.items()}
+    return j
+
+
+def _lc_checkcache(filename=None):
+    G8["lclog"].append([g8enc(filename)])
+    e = g8enc(filename)
+    for fn, c in G8["case"].get("chk", []):
+        if fn == e:
+            raise G8CLS[c]()
+
+
+def _lc_getline(filename, lineno, module_globals=None):
+    G8["lclog"].append([g8enc(filename), g8enc(lineno), g8enc(module_globals)])
+    e, ln = g8enc(filename), g8enc(lineno)
+    for fn, l2, r in G8["case"].get("lc", []):
+        if fn == e and l2 == ln:
+            if "s" in r:
+                return r["s"]
+            raise G8CLS[r["e"]]()
+    return ""
+
+
+def g8_materialize(case):
+    """Make the real objects of the case (once: the case is then sent to the model as it is),
+    append their table entries to case["o8"], replace their {"real": r} references by {"o8": k},
+    and give the `lc` entries of real frames their (co_filename, f_lineno)."""
+    G8["ids"] = {}
+    G8["keep"] = []
+    if "reals" not in case:
+        return
+    reals = []
+    o8 = case["o8"]
+    rmap = {}
+    finfo = {}
+
+    def idx_of(obj, entry):
+        k = G8["ids"].get(id(obj))
+        if k is None:
+            k = len(o8)
+            o8.append(None)
+            G8["ids"][id(obj)] = k
+            o8[k] = entry()
+        G8["keep"].append((k, obj))
+        return k
+
+    gk = idx_of(globals(), lambda: {"cls": "dict", "logged": False, "attrs": []})
+    for r, spec in enumerate(case["reals"]):
+        if "frame" in spec:
+            g = G8GENS[spec["frame"]]()
+            next(g)
+            G8["keep"].append((None, g))
+            f = g.gi_frame
+            co = f.f_code
+            ck = idx_of(co, lambda: {"cls": "code", "logged": False, "attrs": [
+                ["co_filename", [{"v": {"s": co.co_filename}}]], ["co_name", [{"v": {"s": co.co_name}}]],
+                ["co_firstlineno", [{"v": co.co_firstlineno}]]]})
+            fk = idx_of(f, lambda: {"cls": "frame", "logged": False, "attrs": [
+                ["f_lineno", [{"v": f.f_lineno}]], ["f_code", [{"v": {"o8": ck}}]],
+                ["f_globals", [{"v": {"o8": gk}}]], ["f_back", [{"v": None}]]]})
+            reals.append(f)
+            rmap[r] = fk
+            finfo[r] = ({"s": co.co_filename}, f.f_lineno)
+        else:
+            fr, nx = spec["tb"]
+            tb = types.TracebackType(None if nx is None else reals[nx], reals[fr], 0, 1)
+            tk = idx_of(tb, lambda: {"cls": "traceback", "logged": False, "attrs": [
+                ["tb_frame", [{"v": {"o8": rmap[fr]}}]],
+                ["tb_next", [{"v": None if nx is None else {"o8": rmap[nx]}}]]]})
+            reals.append(tb)
+            rmap[r] = tk
+    case["lc"] = [list(finfo[fn["real_fn"]]) + [r] if isinstance(fn, dict) and "real_fn" in fn else [fn, ln, r]
+                  for fn, ln, r in case["lc"]]
+    for key in ("o8", "excs", "tasks", "ops"):
+        case[key] = _subst_real(case[key], rmap)
+    del case["reals"]
+    case["_keep"] = True
+
+
+def run_python_g8(case):
+    H.clear()
+    H.update(muts={}, raisers={}, cbs=[HCB(k) for k in range(4)])
+    G8.clear()
+    G8.update(galog=[], lclog=[], wlog=[], case=case)
+    g8_materialize(case)
+    case.pop("_keep", None)
+    G8["o8"] = case["o8"]
+    objs = []
+    real = {k: o for k, o in G8["keep"] if k is not None}
+    for k, spec in enumerate(case["o8"]):
+        if spec["logged"]:
+            objs.append(C8(k) if spec["cls"] == "C8" else O8(k))
+        else:
+            objs.append(real[k])
+    G8["objs"] = objs
+    fails = {k: (n, c) for k, n, c in case.get("wfail", [])}
+    G8["files"] = [FileW(k, fails.get(k)) for k in range(3)]
+    G8["excs"] = []
+    for e in case["excs"]:
+        x = G8CLS[e["cls"]](*[g8dec(a) for a in e["args"]])
+        x.__traceback__ = g8dec(e["tb"])
+        G8["excs"].append(x)
+    G8["tasks"] = []
+    for t in case["tasks"]:
+        o = T8.__new__(T8)
+        o._log_destroy_pending = False
+        G8["tasks"].append(o)
+    for o, t in zip(G8["tasks"], case["tasks"]):
+        o._state = t["st"]
+        o._result = g8dec(t["result"])
+        o._exception = g8dec(t["exc"])
+        o._callbacks = [(H["cbs"][k], None) for k in t["cbs"]]
+        o._source_traceback = [tuple(x) for x in t["src"]]
+        o._name = g8dec(t["name"])
+        o._num_cancels_requested = t["nc"]
+        o._must_cancel = False
+        o._fut_waiter = g8dec(t["waiter"])
+        o._coro = g8dec(t["coro"])
+    log = []
+    so, se = sys.stdout, sys.stderr
+    old_cc, old_gl = linecache.checkcache, linecache.getline
+    linecache.checkcache, linecache.getline = _lc_checkcache, _lc_getline
+    try:
+        sys.stdout, sys.stderr = g8dec(case["sout"]), g8dec(case["serr"])
+        for op in case["ops"]:
+            t = G8["tasks"][op[1]]
+            try:
+                if op[0] == "repr":
+                    r = repr(t)
+                elif op[0] == "stack":
+                    r = t.get_stack(limit=g8dec(op[2]))
+                else:
+                    r = t.print_stack(limit=g8dec(op[2]), file=g8dec(op[3]))
+                log.append({"ok": g8enc(r)})
+            except RecursionError:
+                log.append({"err": "recursion"})
+            except BaseException as e:  # noqa: B902
+                log.append({"err": g8enc(e)})
+    finally:
+        sys.stdout, sys.stderr = so, se
+        linecache.checkcache, linecache.getline = old_cc, old_gl
+    return {"ok": {"log": log, "galog": G8["galog"], "lclog": G8["lclog"], "wlog": G8["wlog"]}}
+
+
+G8PRIM = [None, True, False, 0, 1, 7, -3, {"s": ""}, {"s": "f.py"}, {"s": "<stdin-3>"}, {"s": "<x>"},
+          {"s": "a b"}, {"s": "co"}, {"s": "q.r"}]
+G8LINES = ["    x = 1\n", "", "  \n", "\tfoo()\r\n", "a\x0cb\n", "\x0c  y\n", "z", "\n  w\n", "   \t",
+           "  a\rb  \n", " k\n", "  it's\n", "\x85 t \x0b u\n"]
+G8ERR = ["AttributeError", "RuntimeError", "ValueError"]
+
+
+def gen_case_g8(rng):
+    nreal = rng.choice([0, 0, 1, 2, 3, 4, 5])
+    reals = []
+    frames = []
+    for r in range(nreal):
+        if frames and rng.random() < 0.5:
+            nx = rng.choice([None] + [i for i, s in enumerate(reals) if "tb" in s])
+            reals.append({"tb": [rng.choice(frames), nx]})
+        else:
+            reals.append({"frame": rng.randrange(3)})
+            frames.append(r)
+    tbs = [i for i, s in enumerate(reals) if "tb" in s]
+    n = rng.randint(2, 9)
+    kinds = [rng.choice(["coro", "coro", "code", "frame", "frame", "plain"]) for _ in range(n)]
+
+    def of(kind):
+        return [i for i in range(n) if kinds[i] == kind]
+
+    def ref(kind):
+        c = of(kind)
+        if kind == "frame" and frames and rng.random() < 0.3:
+            return {"real": rng.choice(frames)}
+        return {"o8": rng.choice(c)} if c else rng.choice(G8PRIM)
+
+    def val(kind=None):
+        x = rng.random()
+        if kind and x < 0.75:
+            return ref(kind)
+        if x < 0.85:
+            return rng.choice(G8PRIM)
+        return {"o8": rng.randrange(n)}
+
+    def answers(kind=None):
+        out = []
+        for _ in range(rng.choice([1, 1, 1, 2, 3])):
+            if rng.random() < 0.12:
+                out.append({"e": rng.choice(G8ERR)})
+            else:
+                out.append({"v": val(kind)})
+        return out
+
+    names = {
+        "coro": [("cr_code", "code"), ("gi_code", "code"), ("__qualname__", None), ("__name__", None),
+                 ("cr_running", None), ("gi_running", None), ("gi_frame", "frame"), ("cr_frame", "frame"),
+                 ("ag_frame", "frame")],
+        "code": [("co_filename", None), ("co_firstlineno", None), ("co_name", None)],
+        "frame": [("f_lineno", None), ("f_back", "frame"), ("f_code", "code"), ("f_globals", None)],
+        "plain": [("cr_frame", "frame"), ("gi_frame", "frame"), ("__qualname__", None)],
+    }
+    o8 = []
+    for i in range(n):
+        attrs = []
+        for nm, kind in names[kinds[i]]:
+            if rng.random() < 0.75:
+                if nm == "f_back":
+                    # acyclic: an earlier frame, a real frame, None or a non-frame value
+                    lower = [j for j in of("frame") if j < i]
+                    opts = [{"v": None}] * 3 + [{"v": {"o8": j}} for j in lower] * 2 + \
+                        [{"v": {"real": f}} for f in frames] + [{"v": rng.choice(G8PRIM)}, {"e": rng.choice(G8ERR)}]
+                    attrs.append([nm, [rng.choice(opts) for _ in range(rng.choice([1, 1, 2]))]])
+                elif nm in ("co_filename", "co_name") and rng.random() < 0.7:
+                    attrs.append([nm, [{"v": rng.choice([{"s": "f.py"}, {"s": "g.py"}, {"s": "<stdin-1>"},
+                                                         {"s": "co"}, {"s": ""}])}]])
+                elif nm in ("f_lineno", "co_firstlineno") and rng.random() < 0.7:
+                    attrs.append([nm, [{"v": rng.choice([1, 2, 3, 10, None])}]])
+                else:
+                    attrs.append([nm, answers(kind)])
+        o8.append({"cls": "C8" if kinds[i] == "coro" else "O8", "logged": True, "attrs": attrs})
+    excs = []
+    for _ in range(rng.randint(0, 2)):
+        excs.append({"cls": rng.choice(["RuntimeError", "ValueError", "U0", "CancelledError"]),
+                     "args": rng.choice([[], [{"s": "boom"}], [{"s": ""}]]),
+                     "tb": {"real": rng.choice(tbs)} if tbs and rng.random() < 0.7 else None})
+    nt = rng.randint(1, 3)
+    tasks_ = []
+    for _ in range(nt):
+        st = rng.choice(["PENDING", "PENDING", "CANCELLED", "FINISHED"])
+        exc = {"exc": rng.randrange(len(excs))} if excs and rng.random() < 0.6 else None
+        coro_c = of("coro")
+        plain = of("plain")
+        choices = ([{"o8": rng.choice(coro_c)}] * 6 if coro_c else []) + [None, 0, {"s": ""}, {"s": "x"}, 5] + \
+            ([{"o8": rng.choice(plain)}] if plain else [])
+        tasks_.append({"st": st, "result": rng.choice([None, 1, {"s": "r"}, {"s": "x" * 40}]),
+                       "exc": exc, "cbs": rng.choice([[], [0], [0, 1], [0, 1, 2]]),
+                       "src": rng.choice([[], [["s.py", 3]]]),
+                       "name": rng.choice([{"s": "Task-1"}, {"s": "n'm"}, 7, None, {"tup": [{"s": "a"}, 1]}]),
+                       "nc": rng.choice([0, 0, 1, 2]),
+                       "waiter": rng.choice([None, None, {"af": rng.randrange(nt)}, {"cb": 1}, 3, {"s": "w"},
+                                             {"o8": rng.randrange(n)}]),
+                       "coro": rng.choice(choices)})
+    fnames = [{"s": "f.py"}, {"s": "g.py"}, {"s": "<stdin-1>"}, {"s": "co"}, {"s": ""}, None, 1]
+    lc = [[rng.choice(fnames), rng.choice([1, 2, 3, 10, None]),
+           {"s": rng.choice(G8LINES)} if rng.random() < 0.9 else {"e": "RuntimeError"}]
+          for _ in range(rng.randint(0, 6))]
+    for f in frames:
+        if rng.random() < 0.6:
+            lc.append([{"real_fn": f}, None, {"s": rng.choice(G8LINES)}])
+    chk = [[rng.choice(fnames), "ValueError"]] if rng.random() < 0.1 else []
+    limits = [None, None, None, 0, 1, 2, 3, -1, True, False, {"flt": _bits(2.5)}, {"flt": _bits(0.5)},
+              {"flt": _bits(float("nan"))}, {"flt": _bits(-0.0)}, {"s": "1"}, {"tup": [1, 2]}]
+    files = [None, None, {"fobj": 0}, {"fobj": 1}, 7]
+    ops = []
+    for _ in range(rng.randint(1, 4)):
+        i = rng.randrange(nt)
+        k = rng.random()
+        if k < 0.35:
+            ops.append(["repr", i])
+        elif k < 0.6:
+            ops.append(["stack", i, rng.choice(limits)])
+        else:
+            ops.append(["print", i, rng.choice(limits), rng.choice(files)])
+    return {"mod": "asynciofut", "fn": "g8", "reals": reals, "o8": o8, "excs": excs, "tasks": tasks_,
+            "lc": lc, "chk": chk, "wfail": [[k, rng.randint(0, 3), rng.choice(["RuntimeError", "ValueError"])]
+                                            for k in range(3) if rng.random() < 0.15],
+            "sout": rng.choice([None, {"fobj": 0}, {"fobj": 1}, {"fobj": 2}]),
+            "serr": rng.choice([None, {"fobj": 0}, {"fobj": 2}, {"fobj": 2}]), "ops": ops}
+
+
+def main_g8(args):
+    rng = random.Random(args.seed)
+    cases = [gen_case_g8(rng) for _ in range(args.cases)]
+    if args.only is not None:
+        cases = [cases[args.only]]
+    pys = [run_python_g8(c) for c in cases]  # materializes each case's real objects first
+    leans = []
+    for i in range(0, len(cases), 2000):
+        leans += run_lean(cases[i:i + 2000])
+    bad = skipped = 0
+    for n, (c, lo, py) in enumerate(zip(cases, leans, pys)):
+        if FUEL in json.dumps(lo) and "recursion" in json.dumps(py):
+            skipped += 1
+            continue
+        if "harness_error" in lo or py != lo:
+            bad += 1
+            if bad <= args.show:
+                print("MISMATCH", n, json.dumps(c) if args.full else "", file=sys.stderr)
+                print("  first diff:", first_diff_h(py, lo), file=sys.stderr)
+                if args.full:
+                    print("  python:", json.dumps(py), file=sys.stderr)
+                    print("  lean:  ", json.dumps(lo), file=sys.stderr)
+    print(f"python {sys.version.split()[0]} suite g8 seed {args.seed}: {len(cases) - bad - skipped}/"
+          f"{len(cases) - skipped} agree ({skipped} unbounded-recursion cases skipped)")
+    return bad
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cases", type=int, default=20000)
@@ -3732,7 +4174,7 @@ def main():
     ap.add_argument("--show", type=int, default=5)
     ap.add_argument("--full", action="store_true")
     ap.add_argument("--only", type=int)
-    ap.add_argument("--suite", choices=["all", "prog", "h", "t", "g2", "g3", "g4", "g5", "g6", "g7"], default="all",
+    ap.add_argument("--suite", choices=["all", "prog", "h", "t", "g2", "g3", "g4", "g5", "g6", "g7", "g8"], default="all",
                     help="prog: Future/Task programs (Model.lean); h: HModel.lean; t: TaskModel.lean; "
                          "g2: TaskG2Model.lean; g3: TaskG3Model.lean; g4: TaskG4Model.lean")
     args = ap.parse_args()
@@ -3744,6 +4186,8 @@ def main():
         sys.exit(1 if main_g6(args) else 0)
     if args.suite == "g7":
         sys.exit(1 if main_g7(args) else 0)
+    if args.suite == "g8":
+        sys.exit(1 if main_g8(args) else 0)
     if args.suite == "h":
         sys.exit(1 if main_h(args) else 0)
     if args.suite == "t":
@@ -3787,6 +4231,7 @@ def main():
         bad += main_g5(args)
         bad += main_g6(args)
         bad += main_g7(args)
+        bad += main_g8(args)
     sys.exit(1 if bad else 0)
 
 

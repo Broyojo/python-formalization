@@ -6,6 +6,7 @@ import PyLean.AsyncioFut.TaskG2Diff
 import PyLean.AsyncioFut.TaskG4Diff
 import PyLean.AsyncioFut.TaskG6Diff
 import PyLean.AsyncioFut.TaskG7Diff
+import PyLean.AsyncioFut.TaskG8Diff
 
 /-!
 Differential-testing handler for `"mod": "asynciofut"`. A case gives the program (`ops`), the
@@ -225,6 +226,7 @@ def handler : Handler := fun fn j =>
   | "g5" => some (H.runCaseG5 j)
   | "g6" => some (H.runCaseG6 j)
   | "g7" => some (H.runCaseG7 j)
+  | "g8" => some (H.runCaseG8 j)
   | _ => none
 
 end PyLean.AsyncioFut

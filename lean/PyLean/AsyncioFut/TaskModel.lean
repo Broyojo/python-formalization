@@ -53,10 +53,12 @@ def stopValue (w : CW) (e : V) : V :=
   | _ => .none
 
 /-- `coroutines.iscoroutine(o)` (`coroutines.py:41-54`): an instance of `types.CoroutineType` or
-of a `collections.abc.Coroutine` (the type cache it fills does not change the answer). -/
+of a `collections.abc.Coroutine` (the type cache it fills does not change the answer); a
+group-8 object `V.o8 k co` is one when `co` (the difftest's `C8`). -/
 def isCoroutine : V → Bool
   | .coro _ | .wrapAw .. => true
   | .frame _ g => !g
+  | .o8 _ co => co
   | _ => false
 
 /-- `inspect.isgenerator(o)`: `isinstance(o, types.GeneratorType)`. -/

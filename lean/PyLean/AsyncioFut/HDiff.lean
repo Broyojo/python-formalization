@@ -289,6 +289,8 @@ def encV (w : CW) : Nat → V → Json
   | _, .rctsCb n => Json.mkObj [("rctsCb", toJson n)]
   | _, .eagerFac n => Json.mkObj [("eagerFac", toJson n)]
   | _, .aci n => Json.mkObj [("aci", toJson n)]
+  | _, .o8 k _ => Json.mkObj [("o8", toJson k)]
+  | _, .fobj k => Json.mkObj [("fobj", toJson k)]
 
 def encR (w : CW) (r : Except V V) : Json :=
   match r with

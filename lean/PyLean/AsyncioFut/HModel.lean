@@ -196,6 +196,10 @@ inductive Meth where
   | handleTimeout
   /-- `it.__anext__()` (`tasks.py:597-602`). -/
   | anext
+  /-- `get_name()` (`tasks.py:146-147`). -/
+  | getName
+  /-- `get_stack(limit=...)` (`tasks.py:158-179`), the keyword `limit` as its one argument. -/
+  | getStack
   deriving Repr, DecidableEq, Inhabited
 
 def Meth.pyName : Meth → String
@@ -245,6 +249,8 @@ def Meth.pyName : Meth → String
   | .handleCompletion => "_handle_completion"
   | .handleTimeout => "_handle_timeout"
   | .anext => "__anext__"
+  | .getName => "get_name"
+  | .getStack => "get_stack"
 
 /-- Attributes the source reads or writes on its arguments. -/
 inductive Attr where
@@ -369,6 +375,12 @@ inductive V where
   | eagerFac (n : Nat)
   /-- An `asyncio.tasks._AsCompletedIterator` instance, `CW.acs n` (`tasks.py:567-639`). -/
   | aci (n : Nat)
+  /-- An object of `tasks.py` group 8 (`TaskG8Model.lean`) whose attribute lookups are given by
+  `CW.o8 k`: the difftest's scripted classes `O8`/`C8` (`co`: a `collections.abc.Coroutine`
+  subclass) and the real frame, code, traceback and globals objects it hands to the model. -/
+  | o8 (k : Nat) (co : Bool)
+  /-- The difftest's file object `FileW(k)` (`TaskG8Model.lean`): `write(s)` records `s` or raises. -/
+  | fobj (k : Nat)
   deriving Repr, DecidableEq, Inhabited
 
 /-- `_PENDING`, `_CANCELLED`, `_FINISHED` (`Lib/asyncio/base_futures.py:8-10`). -/
@@ -520,6 +532,9 @@ to `_must_cancel` or a non-`int` to `_num_cancels_requested` is out of scope); a
 `Task.__new__` without `__init__` (where they are missing) is out of scope. -/
 structure TK where
   isTask : Bool := false
+  /-- The difftest's group-8 class `T8` (`TaskG8Model.lean`): a `_PyTask` subclass named `Task` with no
+  override, so `repr` is `Task.__repr__`. -/
+  py8 : Bool := false
   logDestroy : Bool := true
   name : V := .none
   ncancel : Int := 0
@@ -777,6 +792,24 @@ structure AC where
   left : Option Int := none
   deriving Repr, Inhabited
 
+/-- One answer of an attribute lookup on a group-8 object (`V.o8`): a value, or a fresh exception of
+class `c` (an `AttributeError` makes `hasattr` false). -/
+inductive AR where
+  | val (v : V)
+  | err (c : ECls)
+  deriving Repr, Inhabited
+
+/-- A group-8 object: its class name, whether its lookups are logged (the difftest's scripted
+classes log every `__getattr__` call; real objects run no code), and for each attribute name the
+answers of its successive lookups (the `j`-th lookup of that name gets item `j`, the last one
+repeating). A name with no answers raises `AttributeError("'<cls>' object has no attribute
+'<name>'")`. -/
+structure O8 where
+  cls : String := "O8"
+  logged : Bool := true
+  attrs : List (String × List AR) := []
+  deriving Repr, Inhabited
+
 structure CW where
   af : Nat → AF := fun _ => {}
   naf : Nat := 0
@@ -904,6 +937,24 @@ structure CW where
   /-- `_AsCompletedIterator` objects (`V.aci`). -/
   acs : Nat → AC := fun _ => {}
   nacs : Nat := 0
+  /-- Group-8 objects (`V.o8`) and the log of lookups on the logged ones, `(object, name)`. -/
+  o8 : Nat → O8 := fun _ => {}
+  galog : List (Nat × String) := []
+  /-- `reprlib.recursive_repr`'s `repr_running` for `base_tasks._task_repr` (task indices). -/
+  trOn : List Nat := []
+  /-- `sys.stdout` and `sys.stderr`. -/
+  sout : V := .none
+  serr : V := .none
+  /-- `FileW(k).write`: `wfail k = some (n, c)` makes its `n`-th call (from 0) raise `c()`;
+  `wlog` holds the strings written, `(k, s)`, in order. -/
+  wfail : Nat → Option (Nat × ECls) := fun _ => none
+  wlog : List (Nat × String) := []
+  /-- The world's `linecache` (the file system it reads, `Lib/linecache.py`): what
+  `getline(filename, lineno, module_globals)` returns (a `str`) or the class of what it raises,
+  and whether `checkcache(filename)` raises; `lclog` logs the calls' arguments in order. -/
+  lcGet : V → V → V → Except ECls String := fun _ _ _ => .ok ""
+  lcChk : V → Option ECls := fun _ => none
+  lclog : List (List V) := []
 
 instance : Inhabited CW := ⟨{}⟩
 
@@ -1035,6 +1086,8 @@ def typeName (w : CW) : V → String
   | .tmo _ => "Timeout"
   | .rctsCb _ | .eagerFac _ => "function"
   | .aci _ => "_AsCompletedIterator"
+  | .o8 k _ => (w.o8 k).cls
+  | .fobj _ => "FileW"
 
 /-- The message of a failed attribute lookup. -/
 def attrMsg (ty name : String) : String := s!"'{ty}' object has no attribute '{name}'"
@@ -1292,6 +1345,8 @@ def typeModule (w : CW) : V → String
   | .tup2 .. => "builtins"
   | .tmo _ => "asyncio.timeouts"
   | .rctsCb _ | .eagerFac _ | .aci _ => "asyncio.tasks"
+  | .o8 k _ => if (w.o8 k).logged then "__main__" else "builtins"
+  | .fobj _ => "__main__"
 
 /-- Python's slice index `k` for a sequence of length `n` (`s[:k]`, `s[k:]`). -/
 def pyStop (n : Nat) (k : Int) : Nat := if k < 0 then (n + k).toNat else min k.toNat n
