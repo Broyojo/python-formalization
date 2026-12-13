@@ -1367,8 +1367,8 @@ class K:
 
 # The layout of the registries. The model takes the sequence of slots a lookup of a given hash
 # visits as a world parameter (CW.pseq t lay h, each slot named by its entry (v, n), the n-th entry
-# whose key is v), which changes only at an insertion (CW.lay counts insertions into the four
-# tables). After every insertion the harness observes, for each table and each hash its entries
+# whose key is v), which changes only at an insertion or a deletion (CW.lay counts both, over the
+# four tables). After every insertion and deletion the harness observes, for each table and each hash its entries
 # have, the slots a failed lookup visits, with a probe key of that hash whose __eq__ records what
 # it is compared with (each entry's own __eq__ returns NotImplemented to it, so the reflected call
 # runs). A sequence may visit an entry twice (LINEAR_PROBES runs and perturbed jumps overlap). The
@@ -1387,12 +1387,24 @@ class CSet(set):
         if len(self) > n:
             bump()
 
+    def discard(self, x):
+        n = len(self)
+        super().discard(x)
+        if len(self) < n:
+            bump()
+
 
 class CWS(weakref.WeakSet):
     def add(self, x):
         n = len(self.data)
         super().add(x)
         if len(self.data) > n:
+            bump()
+
+    def discard(self, x):
+        n = len(self.data)
+        super().discard(x)
+        if len(self.data) < n:
             bump()
 
 
@@ -1402,6 +1414,10 @@ class CDict(dict):
         super().__setitem__(k, v)
         if len(self) > n:
             bump()
+
+    def __delitem__(self, k):
+        super().__delitem__(k)
+        bump()
 
 
 class Probe:

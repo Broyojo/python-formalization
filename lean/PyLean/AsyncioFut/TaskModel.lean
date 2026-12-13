@@ -108,7 +108,7 @@ def curDel (k : V) : M Unit := do
   let h ← keyHash "dict key" (qualTypeName (← getW) k) k
   let w ← getW
   match ← probe Prod.fst true (cmpBool P cmpFuel) k (cands w .cur Prod.fst h w.cur) with
-  | some p => modW fun w => { w with cur := w.cur.eraseIdx p.1 }
+  | some p => modW fun w => { w with cur := w.cur.eraseIdx p.1, lay := w.lay + 1 }
   | none => raise (← newExc { cls := .keyE, args := [k] })
 
 /-- `ref(item)` (`Objects/weakrefobject.c:414-419`): `TypeError` for a type without weak
@@ -140,7 +140,7 @@ def unregisterTask (t : V) : M Unit := do
   let h ← keyHash "set element" "weakref.ReferenceType" t
   let w ← getW
   match ← probe id false (weakCmp P) t (cands w .sched id h w.sched) with
-  | some p => modW fun w => { w with sched := w.sched.eraseIdx p.1 }
+  | some p => modW fun w => { w with sched := w.sched.eraseIdx p.1, lay := w.lay + 1 }
   | none => pure ()
 
 /-- `set.add(o)` on a table holding `xs` (`set_add_key`, `Objects/setobject.c:601-609`;
@@ -172,7 +172,7 @@ def unregisterEager (t : V) : M Unit := do
     | _ => keyHash "set element" (qualTypeName w t) t
   let w ← getW
   match ← probe id true (cmpBool P cmpFuel) t (cands w .eager id h w.eager) with
-  | some p => modW fun w => { w with eager := w.eager.eraseIdx p.1 }
+  | some p => modW fun w => { w with eager := w.eager.eraseIdx p.1, lay := w.lay + 1 }
   | none => pure ()
 
 end Tables

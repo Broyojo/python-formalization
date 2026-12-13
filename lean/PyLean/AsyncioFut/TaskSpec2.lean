@@ -438,7 +438,7 @@ def EnterLeaveSwapT : Prop :=
     enterTask (opsT (n + 1)) (.loop l) t w = ({ w with cur := [(.loop l, t)], lay := w.lay + 1 }, .ok ()) ∧
     ∀ P : Ops, swapTask P (.loop l) .none w = raisedNew w .keyE [.loop l]) ∧
   (∀ (n : Nat) (w : CW) (l : Nat) (t u : V), w.cur = [(.loop l, t)] → u ≠ .none →
-    leaveTask (opsT (n + 1)) (.loop l) t w = ({ w with cur := [] }, .ok ()) ∧
+    leaveTask (opsT (n + 1)) (.loop l) t w = ({ w with cur := [], lay := w.lay + 1 }, .ok ()) ∧
     ∀ P : Ops, swapTask P (.loop l) u w = ({ w with cur := [(.loop l, u)] }, .ok t)) ∧
   (∀ (n : Nat) (w : CW) (i l : Nat), (w.tk i).isTask = true → w.cur = [] →
     leaveTask (opsT (n + 1)) (.loop l) (.afut i) w =
@@ -541,7 +541,7 @@ def StepT : Prop :=
     taskStep (opsT (n + 4)) i .none w =
       ({ (((w.popCo k rest).withExc { cls := .stopIteration, args := [v] }).setTK i
           { w.tk i with waiter := .none }).setAF i
-          { w.af i with result := v, st := .finished } with lay := w.lay + 1 }, .ok ()))
+          { w.af i with result := v, st := .finished } with lay := w.lay + 2 }, .ok ()))
 
 theorem stepT_general (P : Ops) (w : CW) (i : Nat) (exc : V) :
     taskStep P i exc w =
@@ -703,13 +703,13 @@ def EagerStartT : Prop :=
       eagerStart (opsT (n + 4)) i w =
         ((((w.popCo k rest).withExc { cls := .stopIteration, args := [v] }).setAF i
           { w.af i with result := v, st := .finished }).setTK i { w.tk i with coro := .none } |>
-          fun x => { x with lay := w.lay + 2 }, .ok ())) ∧
+          fun x => { x with lay := w.lay + 4 }, .ok ())) ∧
     (w.cos k = .yld .none :: rest →
       eagerStart (opsT (n + 4)) i w =
         let w0 := (w.popCo k rest).withExc { cls := .attribute, args := [.str (attrMsg "NoneType" "_asyncio_future_blocking")] }
         let h : Hd := { fn := .bound (.afut i) .step, args := [], ctx := .ctx c, ts := false }
         let lp1 : Loop := { w.lp l with ready := (w.lp l).ready ++ [h] }
-        ({ w0 with lp := upd w.lp l lp1, sched := [.afut i], lay := w.lay + 3 }, .ok ())))
+        ({ w0 with lp := upd w.lp l lp1, sched := [.afut i], lay := w.lay + 5 }, .ok ())))
 
 theorem eagerStartT_general (P : Ops) (w : CW) (i : Nat) :
     eagerStart P i w =

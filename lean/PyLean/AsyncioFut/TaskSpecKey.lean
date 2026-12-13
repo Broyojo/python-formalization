@@ -733,7 +733,7 @@ theorem unregisterTask_run (P : Ops) (w : CW) (t : V) :
         | .error e => hashErr "set element" "weakref.ReferenceType" e w
         | .ok h => bindR (probe id false (weakCmp P) t (cands w .sched id h w.sched) w) fun r w1 =>
           match r with
-          | some p => ({ w1 with sched := w1.sched.eraseIdx p.1 }, .ok ())
+          | some p => ({ w1 with sched := w1.sched.eraseIdx p.1, lay := w1.lay + 1 }, .ok ())
           | none => (w1, .ok ()) := by
   simp only [unregisterTask, refChk, run_bind, getW_run, bindR_ok]
   cases hw : weakrefable t
@@ -822,7 +822,7 @@ theorem rt_kvis (P : Ops) (w : CW) (k : Nat) (h : Int) (hs : w.sched = [.ukey k]
 theorem unregisterTask_kvis (P : Ops) (w : CW) (k : Nat) (h : Int) (hs : w.sched = [.ukey k]) (hk : w.uh k = .ok h) :
     unregisterTask P (.ukey k) w =
       bindR (eqVisits (weakCmp P (.ukey k) (.ukey k)) (visits w .sched (userHash h) (.ukey k) 0) w) fun b w1 =>
-        if b then ({ w1 with sched := w1.sched.eraseIdx 0 }, .ok ()) else (w1, .ok ()) := by
+        if b then ({ w1 with sched := w1.sched.eraseIdx 0, lay := w1.lay + 1 }, .ok ()) else (w1, .ok ()) := by
   rw [unregisterTask_run]
   simp only [weakrefable, Bool.not_true, Bool.false_eq_true, ite_false, phash_ukeyF w k h hk, hs]
   rw [probe_single w .sched id (userHash h) (.ukey k) false (weakCmp P) (.ukey k) (phash_ukeyF w k h hk) (by simp)]
@@ -866,7 +866,7 @@ theorem ut_kft (P : Ops) (w w1 w2 : CW) (k : Nat) (h : Int) (hs : w.sched = [.uk
     (hv : 2 ≤ visits w .sched (userHash h) (.ukey k) 0)
     (h1 : P.meth (.ukey k) .eq [.ukey k] w = (w1, .ok (.bool false)))
     (h2 : P.meth (.ukey k) .eq [.ukey k] w1 = (w2, .ok (.bool true))) :
-    unregisterTask P (.ukey k) w = ({ w2 with sched := w2.sched.eraseIdx 0 }, .ok ()) := by
+    unregisterTask P (.ukey k) w = ({ w2 with sched := w2.sched.eraseIdx 0, lay := w2.lay + 1 }, .ok ()) := by
   rw [unregisterTask_kvis P w k h hs hk, eqVisits_ft _ w w1 w2 _ hv
     (by rw [weakCmp_kk P k w w1 _ (by simp) h1]; rfl) (by rw [weakCmp_kk P k w1 w2 _ (by simp) h2]; rfl)]
   rfl
@@ -894,7 +894,7 @@ theorem rt_fset (P : Ops) (w : CW) (a b : Nat) (ha : w.sets a = [.int 1]) (hb : 
   rfl
 
 theorem ut_fset (P : Ops) (w : CW) (a b : Nat) (ha : w.sets a = [.int 1]) (hb : w.sets b = [.bool true])
-    (hs : w.sched = [.fset a]) : unregisterTask P (.fset b) w = ({ w with sched := [] }, .ok ()) := by
+    (hs : w.sched = [.fset a]) : unregisterTask P (.fset b) w = ({ w with sched := [], lay := w.lay + 1 }, .ok ()) := by
   rw [unregisterTask_run, phash_fsetT w b hb]
   simp only [weakrefable, Bool.not_true, Bool.false_eq_true, ite_false, hs]
   rw [probe_single_pure w .sched id _ (.fset a) false (weakCmp P) (.fset b) true (phash_fset1 w a ha) (by simp)
@@ -912,7 +912,7 @@ theorem rt_afut (P : Ops) (w : CW) (i : Nat) (hs : w.sched = [.afut i]) :
   rfl
 
 theorem ut_two (P : Ops) (w : CW) (i j : Nat) (hij : i ≠ j) (hs : w.sched = [.afut i, .afut j]) :
-    unregisterTask P (.afut j) w = ({ w with sched := [.afut i] }, .ok ()) := by
+    unregisterTask P (.afut j) w = ({ w with sched := [.afut i], lay := w.lay + 1 }, .ok ()) := by
   rw [unregisterTask_run]
   simp only [weakrefable, Bool.not_true, Bool.false_eq_true, ite_false, hs]
   rw [show phash w hashFuel (.afut j) = .ok (w.hb (.afut j)) from rfl]
@@ -997,12 +997,12 @@ def UnregisterTaskT : Prop :=
         | .error e => hashErr "set element" "weakref.ReferenceType" e w
         | .ok h => bindR (probe id false (weakCmp P) t (cands w .sched id h w.sched) w) fun r w1 =>
           match r with
-          | some p => ({ w1 with sched := w1.sched.eraseIdx p.1 }, .ok ())
+          | some p => ({ w1 with sched := w1.sched.eraseIdx p.1, lay := w1.lay + 1 }, .ok ())
           | none => (w1, .ok ())) ∧
   (∀ (P : Ops) (w : CW) (a b : Nat), w.sets a = [.int 1] → w.sets b = [.bool true] →
-    w.sched = [.fset a] → unregisterTask P (.fset b) w = ({ w with sched := [] }, .ok ())) ∧
+    w.sched = [.fset a] → unregisterTask P (.fset b) w = ({ w with sched := [], lay := w.lay + 1 }, .ok ())) ∧
   (∀ (P : Ops) (w : CW) (i j : Nat), i ≠ j → w.sched = [.afut i, .afut j] →
-    unregisterTask P (.afut j) w = ({ w with sched := [.afut i] }, .ok ())) ∧
+    unregisterTask P (.afut j) w = ({ w with sched := [.afut i], lay := w.lay + 1 }, .ok ())) ∧
   (∀ (P : Ops) (w : CW) (f : CW → CW) (k : Nat) (h : Int), w.sched = [.ukey k] → w.uh k = .ok h →
     (∀ w', P.meth (.ukey k) .eq [.ukey k] w' = (f w', .ok (.bool false))) →
     unregisterTask P (.ukey k) w = (iterW f (visits w .sched (userHash h) (.ukey k) 0) w, .ok ())) ∧
@@ -1010,7 +1010,7 @@ def UnregisterTaskT : Prop :=
     2 ≤ visits w .sched (userHash h) (.ukey k) 0 →
     P.meth (.ukey k) .eq [.ukey k] w = (w1, .ok (.bool false)) →
     P.meth (.ukey k) .eq [.ukey k] w1 = (w2, .ok (.bool true)) →
-    unregisterTask P (.ukey k) w = ({ w2 with sched := w2.sched.eraseIdx 0 }, .ok ())) ∧
+    unregisterTask P (.ukey k) w = ({ w2 with sched := w2.sched.eraseIdx 0, lay := w2.lay + 1 }, .ok ())) ∧
   (∀ (P : Ops) (w w1 : CW) (k : Nat) (h : Int) (e : V), w.sched = [.ukey k] → w.uh k = .ok h →
     P.meth (.ukey k) .eq [.ukey k] w = (w1, .error e) → unregisterTask P (.ukey k) w = (w1, .error e))
 
@@ -1057,7 +1057,7 @@ theorem unregisterEager_run (P : Ops) (w : CW) (t : V) :
         | _ => keyHash "set element" (qualTypeName w t) t w) fun h w1 =>
       bindR (probe id true (cmpBool P cmpFuel) t (cands w1 .eager id h w1.eager) w1) fun r w2 =>
         match r with
-        | some p => ({ w2 with eager := w2.eager.eraseIdx p.1 }, .ok ())
+        | some p => ({ w2 with eager := w2.eager.eraseIdx p.1, lay := w2.lay + 1 }, .ok ())
         | none => (w2, .ok ()) := by
   simp only [unregisterEager, run_bind, getW_run, bindR_ok]
   cases t with
@@ -1178,7 +1178,7 @@ theorem re_set (P : Ops) (w : CW) (s : Nat) : registerEager P (.set s) w =
   simp [hashFuel_succ, hashErr, qualTypeName, typeModule, typeName, bindR_raisedNew]
 
 theorem ue_set (P : Ops) (w : CW) (a s : Nat) (ha : w.sets a = [.int 1]) (hs : w.sets s = [.bool true])
-    (he : w.eager = [.fset a]) : unregisterEager P (.set s) w = ({ w with eager := [] }, .ok ()) := by
+    (he : w.eager = [.fset a]) : unregisterEager P (.set s) w = ({ w with eager := [], lay := w.lay + 1 }, .ok ()) := by
   rw [unregisterEager_run]
   simp only [hs, setContentsHash_T, bindR_ok, he]
   rw [probe_single_pure w .eager id _ (.fset a) true (cmpBool P cmpFuel) (.set s) true
@@ -1186,7 +1186,7 @@ theorem ue_set (P : Ops) (w : CW) (a s : Nat) (ha : w.sets a = [.int 1]) (hs : w
   simp [bindR, he]
 
 theorem ue_fset (P : Ops) (w : CW) (a b : Nat) (ha : w.sets a = [.int 1]) (hb : w.sets b = [.bool true])
-    (he : w.eager = [.fset a]) : unregisterEager P (.fset b) w = ({ w with eager := [] }, .ok ()) := by
+    (he : w.eager = [.fset a]) : unregisterEager P (.fset b) w = ({ w with eager := [], lay := w.lay + 1 }, .ok ()) := by
   rw [unregisterEager_run]
   simp only [keyHash_run, phash_fsetT w b hb, bindR_ok, he]
   rw [probe_single_pure w .eager id _ (.fset a) true (cmpBool P cmpFuel) (.fset b) true (phash_fset1 w a ha)
@@ -1194,7 +1194,7 @@ theorem ue_fset (P : Ops) (w : CW) (a b : Nat) (ha : w.sets a = [.int 1]) (hb : 
   simp [bindR, he]
 
 theorem ue_kid (P : Ops) (w : CW) (k : Nat) (h : Int) (he : w.eager = [.ukey k]) (hk : w.uh k = .ok h) :
-    unregisterEager P (.ukey k) w = ({ w with eager := [] }, .ok ()) := by
+    unregisterEager P (.ukey k) w = ({ w with eager := [], lay := w.lay + 1 }, .ok ()) := by
   rw [unregisterEager_run]
   simp only [keyHash_run, phash_ukeyF w k h hk, bindR_ok, he]
   rw [probe_single_id' w .eager id _ (.ukey k) (cmpBool P cmpFuel) (.ukey k) rfl (phash_ukeyF w k h hk)]
@@ -1203,7 +1203,7 @@ theorem ue_kid (P : Ops) (w : CW) (k : Nat) (h : Int) (he : w.eager = [.ukey k])
 theorem unregisterEager_kvis (P : Ops) (w : CW) (k : Nat) (he : w.eager = [.int 5]) (hk : w.uh k = .ok 5) :
     unregisterEager P (.ukey k) w =
       bindR (eqVisits (kVisit P k (.int 5)) (visits w .eager 5 (.int 5) 0) w) fun b w1 =>
-        if b then ({ w1 with eager := w1.eager.eraseIdx 0 }, .ok ()) else (w1, .ok ()) := by
+        if b then ({ w1 with eager := w1.eager.eraseIdx 0, lay := w1.lay + 1 }, .ok ()) else (w1, .ok ()) := by
   rw [unregisterEager_run]
   simp only [keyHash_run, phash_ukeyF w k 5 hk, userHash_five, bindR_ok, he]
   rw [probe_single w .eager id 5 (.int 5) true (cmpBool P cmpFuel) (.ukey k) (phash_int5 w) (by simp)]
@@ -1223,7 +1223,7 @@ theorem ue_kft (P : Ops) (w w1 w2 : CW) (k : Nat) (he : w.eager = [.int 5]) (hk 
     (hv : 2 ≤ visits w .eager 5 (.int 5) 0)
     (h1 : P.meth (.ukey k) .eq [.int 5] w = (w1, .ok (.bool false)))
     (h2 : P.meth (.ukey k) .eq [.int 5] w1 = (w2, .ok (.bool true))) :
-    unregisterEager P (.ukey k) w = ({ w2 with eager := w2.eager.eraseIdx 0 }, .ok ()) := by
+    unregisterEager P (.ukey k) w = ({ w2 with eager := w2.eager.eraseIdx 0, lay := w2.lay + 1 }, .ok ()) := by
   rw [unregisterEager_kvis P w k he hk, eqVisits_ft _ w w1 w2 _ hv (kVisit_false P k _ w w1 h1)
     (kVisit_true P k _ w1 w2 h2)]
   rfl
@@ -1312,14 +1312,14 @@ def UnregisterEagerT : Prop :=
         | _ => keyHash "set element" (qualTypeName w t) t w) fun h w1 =>
       bindR (probe id true (cmpBool P cmpFuel) t (cands w1 .eager id h w1.eager) w1) fun r w2 =>
         match r with
-        | some p => ({ w2 with eager := w2.eager.eraseIdx p.1 }, .ok ())
+        | some p => ({ w2 with eager := w2.eager.eraseIdx p.1, lay := w2.lay + 1 }, .ok ())
         | none => (w2, .ok ())) ∧
   (∀ (P : Ops) (w : CW) (a s : Nat), w.sets a = [.int 1] → w.sets s = [.bool true] →
-    w.eager = [.fset a] → unregisterEager P (.set s) w = ({ w with eager := [] }, .ok ())) ∧
+    w.eager = [.fset a] → unregisterEager P (.set s) w = ({ w with eager := [], lay := w.lay + 1 }, .ok ())) ∧
   (∀ (P : Ops) (w : CW) (a b : Nat), w.sets a = [.int 1] → w.sets b = [.bool true] →
-    w.eager = [.fset a] → unregisterEager P (.fset b) w = ({ w with eager := [] }, .ok ())) ∧
+    w.eager = [.fset a] → unregisterEager P (.fset b) w = ({ w with eager := [], lay := w.lay + 1 }, .ok ())) ∧
   (∀ (P : Ops) (w : CW) (k : Nat) (h : Int), w.eager = [.ukey k] → w.uh k = .ok h →
-    unregisterEager P (.ukey k) w = ({ w with eager := [] }, .ok ())) ∧
+    unregisterEager P (.ukey k) w = ({ w with eager := [], lay := w.lay + 1 }, .ok ())) ∧
   (∀ (P : Ops) (w w1 : CW) (k : Nat) (e : V), w.eager = [.int 5] → w.uh k = .ok 5 →
     P.meth (.ukey k) .eq [.int 5] w = (w1, .error e) → unregisterEager P (.ukey k) w = (w1, .error e)) ∧
   (∀ (P : Ops) (w : CW) (f : CW → CW) (k : Nat), w.eager = [.int 5] → w.uh k = .ok 5 →
@@ -1329,7 +1329,7 @@ def UnregisterEagerT : Prop :=
     2 ≤ visits w .eager 5 (.int 5) 0 →
     P.meth (.ukey k) .eq [.int 5] w = (w1, .ok (.bool false)) →
     P.meth (.ukey k) .eq [.int 5] w1 = (w2, .ok (.bool true)) →
-    unregisterEager P (.ukey k) w = ({ w2 with eager := w2.eager.eraseIdx 0 }, .ok ()))
+    unregisterEager P (.ukey k) w = ({ w2 with eager := w2.eager.eraseIdx 0, lay := w2.lay + 1 }, .ok ()))
 
 theorem setAddSpec_proven : SetAddSpec := setAddSpec_proven'
 
@@ -1370,7 +1370,7 @@ theorem registerEager_nil (P : Ops) (w : CW) (i : Nat) (he : w.eager = []) :
   simp [hashFuel_succ, he, probe_nil, bindR]
 
 theorem unregisterEager_one (P : Ops) (w : CW) (i : Nat) (he : w.eager = [.afut i]) :
-    unregisterEager P (.afut i) w = ({ w with eager := [] }, .ok ()) := by
+    unregisterEager P (.afut i) w = ({ w with eager := [], lay := w.lay + 1 }, .ok ()) := by
   rw [unregisterEager_run]
   simp only [keyHash_run, phash_afutF, bindR_ok, he]
   rw [probe_single_id' w .eager id _ (.afut i) (cmpBool P cmpFuel) (.afut i) rfl (phash_afutF w i)]
@@ -1412,7 +1412,7 @@ theorem curDel_nil (P : Ops) (w : CW) (l : Nat) (hc : w.cur = []) :
     CW.withExc]
 
 theorem curDel_one (P : Ops) (w : CW) (l : Nat) (t : V) (hc : w.cur = [(.loop l, t)]) :
-    curDel P (.loop l) w = ({ w with cur := [] }, .ok ()) := by
+    curDel P (.loop l) w = ({ w with cur := [], lay := w.lay + 1 }, .ok ()) := by
   simp only [curDel, run_bind, keyHash_run, getW_run, bindR_ok, phash_loopF, hc, probe_cur_one]
   simp [modW, hc]
 
