@@ -761,21 +761,45 @@ inductive BitsArg where
   | intSub (n : Int) (repr : Py String)
   /-- An `Enum` member with an `int` value, with its `repr`. -/
   | member (value : Int) (repr : Py String)
-  deriving Repr, DecidableEq, Inhabited
+  /-- Any other object without `__invert__` (a `float`, a `str`, `None`), or an `Enum` member whose value is such an
+  object: `lt0` is `bool(num < 0)` on the value, `truth` is `bool(num)`, `typeName` its type, and `repr` is
+  `repr(original)`. -/
+  | other (lt0 : Py Bool) (truth : Py Bool) (typeName : String) (repr : Py String)
+  deriving DecidableEq
 
 /-- `repr(original)`: digits for a plain `int`, otherwise what the object's `__repr__` gives or raises. -/
 def BitsArg.repr : BitsArg → Py String
   | .int n => .ok (toString n)
   | .intSub _ r => r
   | .member _ r => r
+  | .other _ _ _ r => r
+
+instance : Inhabited BitsArg := ⟨.int 0⟩
 
 /-- `_iter_bits_lsb`, run to the end, as `list()` does: a member is replaced by its value, :118-119, a negative value is
-the `ValueError` of :120-121, and the loop of :122-125 yields `num & (~num + 1)`, the lowest bit, until `num` is 0. -/
+the `ValueError` of :120-121, and the loop of :122-125 yields `num & (~num + 1)`, the lowest bit, until `num` is 0.
+For an `other` value, `num < 0` runs first; `while num:` tests its truth, and a true one reaches `~num` at :123, the
+`TypeError` "bad operand type for unary ~" (Objects/abstract.c, `PyNumber_Invert`). -/
 def iterBitsLsb (a : BitsArg) : Py (List Nat) :=
+  match a with
+  | .other lt0 truth tn r =>
+    match lt0 with
+    | .error e => .error e
+    | .ok true =>
+      match r with
+      | .error e => .error e
+      | .ok s => .error (.valueError s!"{s} is not a positive integer")
+    | .ok false =>
+      match truth with
+      | .error e => .error e
+      | .ok false => .ok []
+      | .ok true => .error (.typeError s!"bad operand type for unary ~: '{tn}'")
+  | _ =>
   let num : Int := match a with
     | .int n => n
     | .intSub n _ => n
     | .member v _ => v
+    | .other .. => 0
   if num < 0 then
     -- `'%r is not a positive integer' % original`: `original` is not a tuple
     match a.repr with
