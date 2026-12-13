@@ -404,7 +404,7 @@ theorem ct_run (P : Ops) (w : CW) (l : Nat) (t : V) (hr : w.running = .loop l) (
   rw [curGetSpec_proven P w]
   simp [hashFuel_succ, cands, hc, probe_cons, bindR]
 
-/-- **`current_task(loop=None)`** (`tasks.py:36-41`, the pure-Python `_py_current_task`). For every
+/-- **`current_task(loop=None)`** (`tasks.py:37-41`, the pure-Python `_py_current_task`). For every
 `Ops`, world and argument: `loop` `None` becomes the running loop (`RuntimeError('no running event
 loop')` without one, the C `events.get_running_loop`, `_asynciomodule.c:3684-3697`); then
 `_current_tasks.get(loop)` (`CurGetSpec`, with `CmpSpec` and `probe_cons`).

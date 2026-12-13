@@ -238,6 +238,8 @@ def encV (w : CW) : Nat → V → Json
   | _, .afut i => Json.mkObj [("af", toJson i)]
   | _, .cfut j => Json.mkObj [("cf", toJson j)]
   | _, .loop l => Json.mkObj [("loop", toJson l)]
+  | _, .ukey k => Json.mkObj [("k", toJson k)]
+  | _, .notImpl => "NI"
   | d + 1, .exc i =>
     let r := w.ex i
     Json.mkObj [("exc", Json.mkObj [("cls", toJson r.cls.key),

@@ -7,7 +7,7 @@ import PyLean.AsyncioFut.HModel
 (a `set` of weak references, `Lib/_weakrefset.py`), and `all_tasks` builds a new `set`. A lookup
 in any of them hashes the key, then compares it with the stored entries whose stored hash is equal,
 in probe order: identity first, then `PyObject_RichCompareBool(stored, key, Py_EQ)`
-(`Objects/dictobject.c:1182-1207`, `Objects/setobject.c:138-165` and `:253-336`), whose
+(`Objects/dictobject.c:1182-1207`, `Objects/setobject.c:138-165` and `:253-343`), whose
 `do_richcompare` (`Objects/object.c:1049-1095`) tries `type(stored).__eq__(stored, key)`, then
 the reflected `type(key).__eq__(key, stored)`, then identity, and whose result is converted by
 `PyObject_IsTrue` unless it is a `bool` (`:1122-1146`). A `WeakSet` stores weak references:
@@ -15,9 +15,9 @@ comparing two live references compares the referents with `PyObject_RichCompare`
 identity shortcut (`Objects/weakrefobject.c:249-273`), and hashing one hashes the referent
 (`:190-202`).
 
-**Hashes.** `int`/`bool` (`long_hash`, `Objects/longobject.c:3672-3742`: the value modulo
+**Hashes.** `int`/`bool` (`long_hash`, `Objects/longobject.c:3673-3743`: the value modulo
 `2**61 - 1` with its sign, `-1` becomes `-2`), `None` (`0xFCA86420`, `Objects/object.c:2312-2315`),
-`tuple` (`Objects/tupleobject.c:372-413`) and `frozenset` (`Objects/setobject.c:947-1013`) are
+`tuple` (`Objects/tupleobject.c:372-413`) and `frozenset` (`Objects/setobject.c:953-1012`) are
 computed; `str` and identity-hashed objects take `CW.hb`; `K(k)` (`V.ukey`) runs its user
 `__hash__` (`CW.uh`, through `slot_tp_hash`, `Objects/typeobject.c:11004-11039`).
 
@@ -32,10 +32,14 @@ which may return any object, raise, or run any code), every other object by iden
 (whose `==` runs `set_issubset`'s lookups) elements compare without user code, so a `K` there
 compares by identity. (2) `__eq__` called by a lookup does not insert into or delete from the
 table being searched: CPython then restarts the lookup or continues it over the changed table
-(`dictobject.c:1196-1203`, `setobject.c:157-160, 300-302`), depending on a layout the model does
+(`dictobject.c:1198-1204`, `setobject.c:157-160, 300-302`), depending on a layout the model does
 not have. (3) The probe and iteration orders are the world's (`CW.prank`, `CW.irank`); two
 entries for the same object (only in the `WeakSet`, for an object whose `__eq__` is not
-reflexive) are ranked alike and probed in the order they were added.
+reflexive) are ranked alike and probed in the order they were added. (4) A lookup compares each
+entry of equal hash at most once. CPython's probe sequence (`Objects/setobject.c:221-249`,
+`Objects/dictobject.c:1082-1121`) can return to a slot it has visited before reaching an empty
+one, comparing that entry again, when the perturbation keeps the index cycling (seen with a hash
+of `-2`); the difftest keeps colliding hashes small and non-negative.
 -/
 
 namespace PyLean.AsyncioFut.H
@@ -126,7 +130,7 @@ def u64 (x : Int) : Nat := (x % (two64 : Int)).toNat
 /-- A `Py_uhash_t` as a `Py_hash_t`. -/
 def s64 (x : Nat) : Int := if x < 2 ^ 63 then x else (x : Int) - two64
 
-/-- `long_hash` (`Objects/longobject.c:3672-3742`): `|n|` modulo `2**61 - 1` with the sign of
+/-- `long_hash` (`Objects/longobject.c:3673-3743`): `|n|` modulo `2**61 - 1` with the sign of
 `n`; `-1` becomes `-2`. -/
 def hashInt (n : Int) : Int :=
   let r : Int := ((n.natAbs % (2 ^ 61 - 1) : Nat) : Int)
@@ -139,11 +143,11 @@ def userHash (h : Int) : Int :=
   let x := if -2 ^ 63 ≤ h ∧ h < 2 ^ 63 then h else hashInt h
   if x = -1 then -2 else x
 
-/-- `_shuffle_bits` (`Objects/setobject.c:952-956`). -/
+/-- `_shuffle_bits` (`Objects/setobject.c:953-956`). -/
 def shuffleBits (h : Nat) : Nat := (((h ^^^ 89869747) ^^^ ((h <<< 16) % two64)) * 3644798167) % two64
 
-/-- `frozenset_hash_impl` (`Objects/setobject.c:972-1013`) over the hashes of the members: the
-null and dummy slots' contributions cancel (`:994-1000`), so only the active entries count. -/
+/-- `frozenset_hash_impl` (`Objects/setobject.c:972-1012`) over the hashes of the members: the
+null and dummy slots' contributions cancel (`:992-998`), so only the active entries count. -/
 def fsetHash (hs : List Int) : Int :=
   let x := hs.foldl (fun acc h => acc ^^^ shuffleBits (u64 h)) 0
   let x := x ^^^ (((hs.length + 1) * 1927868237) % two64)
@@ -207,7 +211,7 @@ def phash (w : CW) : Nat → V → Except HErr Int
 def hashFuel : Nat := 64
 
 /-- The hash of a `set`'s contents as a `frozenset` (`frozenset_hash_impl` applied to a `set`,
-`Objects/setobject.c:2694-2697`). -/
+`Objects/setobject.c:2690-2697`). -/
 def setContentsHash (w : CW) (xs : List V) : Except HErr Int := do
   let hs ← xs.mapM (phash w hashFuel)
   pure (fsetHash hs)

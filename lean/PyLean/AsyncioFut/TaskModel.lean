@@ -73,9 +73,9 @@ def isCtx : V → Bool
 section Tables
 variable (P : Ops)
 
-/-- `_current_tasks.get(loop)` (`dict_get_impl`, `Objects/dictobject.c:4749-4766`): hash the key
+/-- `_current_tasks.get(loop)` (`dict_get_impl`, `Objects/dictobject.c:4749-4769`): hash the key
 (`TypeError("cannot use '<type>' as a dict key (...)")` on a hash `TypeError`), look it up
-(`_Py_dict_lookup`, `:1328-1380`, `compare_generic`, `:1182-1207`): the value of the entry found,
+(`_Py_dict_lookup`, `:1328-1391`, `compare_generic`, `:1182-1207`): the value of the entry found,
 or `None`. -/
 def curGet (k : V) : M V := do
   let h ← keyHash "dict key" (qualTypeName (← getW) k) k
@@ -85,7 +85,7 @@ def curGet (k : V) : M V := do
   | none => pure .none
 
 /-- `_current_tasks[loop] = task` (`setitem_take2_lock_held`, `Objects/dictobject.c:2749-2760`;
-`insertdict`, `:2001-2045`): hash, look up; a found entry keeps its key and takes the value
+`insertdict`, `:2001-2049`): hash, look up; a found entry keeps its key and takes the value
 (`replace_value`), else the pair is inserted (a new layout). -/
 def curSet (k v : V) : M Unit := do
   let h ← keyHash "dict key" (qualTypeName (← getW) k) k
@@ -94,7 +94,7 @@ def curSet (k v : V) : M Unit := do
   | some p => modW fun w => { w with cur := w.cur.set p.1 (p.2.1, v) }
   | none => modW fun w => { w with cur := w.cur ++ [(k, v)], lay := w.lay + 1 }
 
-/-- `del _current_tasks[loop]` (`PyDict_DelItem`, `Objects/dictobject.c:2926-2970`): hash, look
+/-- `del _current_tasks[loop]` (`PyDict_DelItem`, `Objects/dictobject.c:2926-2936`): hash, look
 up; `KeyError(loop)` when absent, else the entry is removed. -/
 def curDel (k : V) : M Unit := do
   let h ← keyHash "dict key" (qualTypeName (← getW) k) k
@@ -112,7 +112,7 @@ def refChk (o : V) : M Unit := do
 
 /-- **`_register_task`** (`tasks.py:1083-1085`): `_scheduled_tasks.add(task)`, i.e.
 `self.data.add(ref(item, self._remove))` (`Lib/_weakrefset.py:45-46`): `ref(item)`, then `set.add`
-of the reference (`set_add_key`, `Objects/setobject.c:601-609`; `set_add_entry`, `:253-344`),
+of the reference (`set_add_key`, `Objects/setobject.c:601-609`; `set_add_entry`, `:253-343`),
 whose hash is the referent's (`TypeError("cannot use 'weakref.ReferenceType' as a set element
 (...)")`) and whose comparisons compare the referents with no identity shortcut (`weakCmp`). -/
 def registerTask (t : V) : M Unit := do
@@ -126,7 +126,7 @@ def registerTask (t : V) : M Unit := do
 /-- **`_unregister_task`** (`tasks.py:1118-1120`): `_scheduled_tasks.discard(task)`, i.e.
 `self.data.discard(ref(item))` (`Lib/_weakrefset.py:67-68`; `set_discard_key`,
 `Objects/setobject.c:623-631`; `set_discard_entry`, `:580-598`). A reference is not a `set`, so
-`set.discard`'s retry of `:2689-2697` does not apply. -/
+`set.discard`'s retry of `:2688-2697` does not apply. -/
 def unregisterTask (t : V) : M Unit := do
   refChk t
   let h ← keyHash "set element" "weakref.ReferenceType" t
@@ -136,7 +136,7 @@ def unregisterTask (t : V) : M Unit := do
   | none => pure ()
 
 /-- `set.add(o)` on a table holding `xs` (`set_add_key`, `Objects/setobject.c:601-609`;
-`set_add_entry`, `:253-344`): hash (`TypeError("cannot use '<type>' as a set element (...)")`),
+`set_add_entry`, `:253-343`): hash (`TypeError("cannot use '<type>' as a set element (...)")`),
 look up (identity, then `PyObject_RichCompareBool`); `some` of the new members when `o` is new. -/
 def setAdd (t : Tbl) (xs : List V) (o : V) : M (Option (List V)) := do
   let h ← keyHash "set element" (qualTypeName (← getW) o) o
@@ -154,7 +154,7 @@ def registerEager (t : V) : M Unit := do
 /-- **`_unregister_eager_task`** (`tasks.py:1123-1125`): `_eager_tasks.discard(task)`
 (`set_discard_impl`, `Objects/setobject.c:2680-2700`). A `set` argument fails to hash with
 `TypeError` in `set_discard_key` (`:623-631`, before any lookup or user code), which is cleared,
-and the set itself is looked up with the hash of the equal `frozenset` (`:2689-2697`). -/
+and the set itself is looked up with the hash of the equal `frozenset` (`:2688-2697`). -/
 def unregisterEager (t : V) : M Unit := do
   let w ← getW
   let h ← match t with
@@ -463,7 +463,7 @@ def taskCancel (i : Nat) (msg : V) : M V := do
       modAF i fun y => { y with cancelMsg := msg }
       pure (.bool true)
 
-/-- **`current_task(loop)`** (`tasks.py:36-41`). -/
+/-- **`current_task(loop)`** (`tasks.py:37-41`). -/
 def currentTask (loop : V) : M V := do
   let loop ← if loop = .none then getRunningLoop else pure loop
   curGet P loop

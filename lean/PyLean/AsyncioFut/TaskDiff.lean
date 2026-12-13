@@ -296,10 +296,28 @@ def runCaseT (j : Json) : Except String Json := do
   let ords ← match j.getObjVal? "ords" with
     | .ok a => (← a.getArr?).toList.mapM fun f => do (← f.getArr?).toList.mapM getTArg.getTV
     | .error _ => pure []
-  let w0 : CW := { cos := fun k => cos.getD k [], hb := hbT,
-    uh := fun k => (keys.getD k (.ok 0, .ident)).1, keq := fun k => (keys.getD k (.ok 0, .ident)).2,
-    sets := fun i => fsets.getD i [], nset := fsets.length,
-    irank := fun n v => (ords.getD n []).idxOf v }
+  let pord ← match j.getObjVal? "pord" with
+    | .ok a => (← a.getArr?).toList.mapM fun f => do
+      let q ← f.getArr?
+      let t ← match ← (q.getD 0 .null).getStr? with
+        | "sched" => pure Tbl.sched
+        | "eager" => pure Tbl.eager
+        | s => throw s!"bad table {s}"
+      pure (t, (← (q.getD 1 .null).getNat?), (← (q.getD 2 .null).getInt?),
+        (← (← (q.getD 3 .null).getArr?).toList.mapM getTArg.getTV))
+    | .error _ => pure []
+  let w0 : CW := { cos := fun k => cos.getD k [] }
+  let pr : Tbl → Nat → Int → V → Nat := fun t l h v =>
+    match pord.find? (fun q => q.1 == t && q.2.1 == l && q.2.2.1 == h) with
+    | some q => q.2.2.2.idxOf v
+    | none => 0
+  let w0 : CW := { w0 with prank := pr }
+  let w0 : CW := { w0 with hb := hbT }
+  let w0 : CW := { w0 with uh := fun k => (keys.getD k (.ok 0, .ident)).1 }
+  let w0 : CW := { w0 with keq := fun k => (keys.getD k (.ok 0, .ident)).2 }
+  let w0 : CW := { w0 with sets := fun i => fsets.getD i [] }
+  let w0 : CW := { w0 with nset := fsets.length }
+  let w0 : CW := { w0 with irank := fun n v => (ords.getD n []).idxOf v }
   let (w, log) := runListT (opsT 60) ops w0 []
   return Json.mkObj [("ok", encFinalT w log)]
 

@@ -34,6 +34,7 @@ def run_lean(cases):
 
 import asyncio  # noqa: E402
 from asyncio import events, futures, tasks  # noqa: E402
+import weakref  # noqa: E402
 
 CF, PF = futures._CFuture, futures._PyFuture
 CT, PT = tasks._CTask, tasks._PyTask
@@ -1342,6 +1343,8 @@ class K:
         return hash(targ(s[1]))
 
     def __eq__(self, other):
+        if H.get("probing"):
+            return NotImplemented
         H["eqlog"].append([self.k, tenc(other)])
         s = H["keys"][self.k][1]
         if s[0] == "ret":
@@ -1352,6 +1355,111 @@ class K:
 
     def __repr__(self):
         return f"K({self.k})"
+
+
+# The layout of the registries. The model takes the order in which a lookup probes the entries of
+# equal hash as a world parameter (CW.prank t lay h), which changes only at an insertion (CW.lay
+# counts insertions into the four tables). The harness counts the insertions and, before each
+# registry operation, observes the probe order with a probe key of the same hash whose __eq__
+# records what it is compared with (each entry's own __eq__ returns NotImplemented to it, so
+# the reflected call runs); a failed lookup visits every entry of that hash.
+
+def bump():
+    H["lay"] = H.get("lay", 0) + 1
+
+
+class CSet(set):
+    def add(self, x):
+        n = len(self)
+        super().add(x)
+        if len(self) > n:
+            bump()
+
+
+class CWS(weakref.WeakSet):
+    def add(self, x):
+        n = len(self.data)
+        super().add(x)
+        if len(self.data) > n:
+            bump()
+
+
+class CDict(dict):
+    def __setitem__(self, k, v):
+        n = len(self)
+        super().__setitem__(k, v)
+        if len(self) > n:
+            bump()
+
+
+class Probe:
+    def __init__(self, h):
+        self.h = h
+        self.seen = []
+
+    def __hash__(self):
+        return self.h
+
+    def __eq__(self, other):
+        self.seen.append(other)
+        return False
+
+
+def probe_order(tbl, x):
+    """Record the probe order of the entries of `tbl` whose hash is hash(x), at this layout."""
+    H["probing"] = True
+    try:
+        try:
+            h = hash(x)
+        except TypeError:
+            if not isinstance(x, set):
+                return
+            h = hash(frozenset(x))
+        except BaseException:  # noqa: B902
+            return
+        pr = Probe(h)
+        if tbl == "sched":
+            _ = weakref.ref(pr) in tasks._scheduled_tasks.data
+        else:
+            _ = pr in tasks._eager_tasks
+        if len(pr.seen) > 1:
+            H["pord"].append([tbl, H["lay"], h, [tenc(o) for o in pr.seen]])
+    finally:
+        H["probing"] = False
+
+
+tasks._eager_tasks = CSet()
+tasks._scheduled_tasks = CWS()
+tasks._current_tasks = CDict()
+
+
+def all_counted(a):
+    """tasks._py_all_tasks(a), counting the insertions into the result set (CW.lay)."""
+    rec = []
+    orig = futures._get_loop
+
+    def gl(t):
+        rec.append(t)
+        return orig(t)
+
+    futures._get_loop = gl
+    try:
+        r = tasks._py_all_tasks(a)
+    except BaseException:  # noqa: B902
+        futures._get_loop = orig
+        loop = events._get_running_loop() if a is None else a
+        added = []
+        for t in rec[:-1]:
+            if orig(t) is loop and not t.done() and not any(t is u for u in added):
+                added.append(t)
+        for _ in added:
+            bump()
+        raise
+    finally:
+        futures._get_loop = orig
+    for _ in r:
+        bump()
+    return r
 
 
 def targ(j):
@@ -1485,13 +1593,15 @@ def trun(op):
             # model takes as world parameters (CW.irank, one stamp each)
             H["ords"].append(list(tasks._eager_tasks))
             H["ords"].append([r() for r in tasks._scheduled_tasks.data.copy()])
-        return tasks._py_all_tasks(a)
+        return all_counted(a)
     if k == "create":
         return tasks.create_task(targ(op[1]), **{a: targ(b) for a, b in op[2]})
     if k == "reg":
         f = {"reg": tasks._py_register_task, "unreg": tasks._py_unregister_task,
              "regE": tasks._py_register_eager_task}.get(op[1], tasks._py_unregister_eager_task)
-        return f(targ(op[2]))
+        x = targ(op[2])
+        probe_order("sched" if op[1] in ("reg", "unreg") else "eager", x)
+        return f(x)
     raise ValueError(op)
 
 
@@ -1500,7 +1610,7 @@ def run_python_t(case):
     H.update(afs=[], cfs=[], loops=[], calls=[], raisers={}, muts={}, logged=0,
              cbs=[HCB(k) for k in range(4)], cos=copy.deepcopy(case["cos"]),
              coros=[Co(k) for k in range(len(case["cos"]))], gens=[g() for _ in range(2)],
-             keys=case.get("keys", []), eqlog=[], ords=[], fsets=[])
+             keys=case.get("keys", []), eqlog=[], ords=[], fsets=[], lay=0, pord=[], probing=False)
     H["Ks"] = [K(k) for k in range(len(H["keys"]))]
     H["fsets"] = [frozenset(targ(x) for x in m) for m in case.get("fsets", [])]
     events._set_running_loop(None)
@@ -1537,6 +1647,7 @@ def run_python_t(case):
         sched_f = list(tasks._scheduled_tasks)
         H["ords"] += [eager_f, sched_f]
         case["ords"] = [[tenc(x) for x in o] for o in H["ords"]]
+        case["pord"] = H["pord"]
         return {"ok": {"log": log, "afs": afs, "loops": loops,
                        "cur": [[tenc(a), tenc(b)] for a, b in tasks._current_tasks.items()],
                        "sched": [tenc(x) for x in sched_f],
@@ -1577,9 +1688,13 @@ def gen_case_t(rng):
         return rng.choice([0, 1, 5, 7, True, False, None, {"s": "z"}])
 
     keys = []
-    for _ in range(rng.randint(0, 3)):
-        hs = rng.choice([5, 5, 1, 0, -1, 7, ["raise", rng.choice(["TypeError", "U0"]), "hm"], ["nonint"],
-                         ["of", rng.choice([5, True, {"s": "z"}, {"loop": 0}, {"fs": 0}])]])
+    # Hashes are small and non-negative when they can equal another key's: CPython's probe sequence
+    # can come back to an entry of equal hash before it reaches an empty slot when the hash is large
+    # (the perturbation), comparing that entry again, which the model does not count (a stated
+    # scope limit (4), TaskHash.lean). So a K hashes like a small int or a loop (as a key of _current_tasks), never like a str.
+    for _ in range(rng.randint(0, 4)):
+        hs = rng.choice([5, 5, 5, 1, 0, 7, ["raise", rng.choice(["TypeError", "U0"]), "hm"], ["nonint"],
+                         ["of", rng.choice([5, True, 0, {"fs": 0}])]])
         es = rng.choice([["ret", True], ["ret", False], ["ret", {"ni": 1}], ["ret", 0], ["ret", {"s": "y"}],
                          ["raise", rng.choice(["U0", "RuntimeError"])], ["ident"], ["ident"]])
         keys.append([hs, es])
@@ -1590,19 +1705,21 @@ def gen_case_t(rng):
             m.append(rng.choice(cls))
         fsets.append(m)
     for hk in keys:
-        if hk[0][0:1] == ["of"] and hk[0][1] == {"fs": 0} and not fsets:
+        if isinstance(hk[0], list) and hk[0][0] == "of" and hk[0][1] == {"fs": 0} and not fsets:
             hk[0] = 5
 
     def kval():
         r = rng.random()
-        if r < 0.3 and keys:
+        if r < 0.4 and keys:
             return {"k": rng.randrange(len(keys))}
-        if r < 0.5:
+        if r < 0.55:
             return {"fs": rng.randrange(len(fsets))}
-        if r < 0.6:
+        if r < 0.65:
             return {"tup": [simple() for _ in range(4)]}
-        if r < 0.7:
+        if r < 0.72:
             return {"setOf": [rng.choice([1, True, 5, 0, None])]}
+        if r < 0.85:
+            return rng.choice([5, 1, True])
         return simple()
 
     def exc_spec(kinds=("U0", "CancelledError", "RuntimeError", "StopIteration", "KeyboardInterrupt",
@@ -1725,6 +1842,15 @@ def gen_case_t(rng):
 
     for _ in range(rng.randint(4, 16)):
         ops.append(one())
+    # a burst on the registries and lookups with keys of equal hash (user __eq__ calls)
+    for _ in range(rng.randint(0, 8)):
+        r = rng.random()
+        if r < 0.7:
+            ops.append(["reg", rng.choice(["regE", "regE", "unregE", "reg", "unreg"]), kval()])
+        elif r < 0.85:
+            ops.append(["current", rng.choice([kval(), loop()])])
+        else:
+            ops.append(["all", rng.choice([None, loop()])])
     for _ in range(rng.randint(0, 4)):
         ops.append(["runOne", rng.randrange(nl)])
     return {"mod": "asynciofut", "fn": "t", "ops": ops, "cos": cos, "keys": keys, "fsets": fsets}
@@ -1746,6 +1872,12 @@ def main_t(args):
             skipped += 1
             continue
         py, lo = norm_t(py), norm_t(lo)
+        # one object referenced twice in the WeakSet (a K whose __eq__ is False) has one iteration
+        # rank in the model (stated scope limit): compare that final list as a multiset
+        for r in (py, lo):
+            sch = r.get("ok", {}).get("sched") if isinstance(r.get("ok"), dict) else None
+            if sch is not None and len({json.dumps(x) for x in sch}) < len(sch):
+                r["ok"]["sched"] = sorted(sch, key=json.dumps)
         if "harness_error" in lo or not same_h(py, lo):
             bad += 1
             if bad <= args.show:
