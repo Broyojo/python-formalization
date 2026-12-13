@@ -12312,7 +12312,7 @@ class calstat_Script:
         return calstat_obj("f:" + self.cur[1])
 
 
-class calstat_Rec(calstat_random.Random):
+class calstat_RandRec(calstat_random.Random):
     """random.Random that logs what getrandbits() and random() return."""
 
     def __init__(self, seed, log):
@@ -12344,13 +12344,13 @@ def calstat_record_rand(c):
     """The draws a kde_random case makes, and the TypeError of a bad seed."""
     log = []
     try:
-        calstat_Rec(calstat_seed(c["seed"]), [])
+        calstat_RandRec(calstat_seed(c["seed"]), [])
         err = None
     except TypeError as e:
         err = str(e)
     st = calstat_st
     saved = st._random
-    st._random = calstat_types.SimpleNamespace(Random=lambda seed: calstat_Rec(seed, log))
+    st._random = calstat_types.SimpleNamespace(Random=lambda seed: calstat_RandRec(seed, log))
     try:
         d = calstat_L(c["data"])
         f = st.kde_random(d, calstat_obj(c["h"]), c["kernel"], seed=c["seed"])
@@ -12571,7 +12571,7 @@ def calstat_stat_call(c, fn):
     if fn == "kde_random":
         log = []
         saved = st._random
-        st._random = calstat_types.SimpleNamespace(Random=lambda seed: calstat_Rec(seed, log))
+        st._random = calstat_types.SimpleNamespace(Random=lambda seed: calstat_RandRec(seed, log))
         try:
             d = calstat_L(c["data"])
             h = calstat_obj(c["h"])
