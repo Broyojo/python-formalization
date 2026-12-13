@@ -281,4 +281,260 @@ theorem isPrivateExact_proven : IsPrivateExact := by
       · exact Or.inr fun hb => hs ⟨ha, hb⟩
       · exact Or.inl ha
 
+/-! ### `_is_internal_class` -/
+
+/-- `_is_internal_class(cls_name, obj)`: for a class, true exactly when its `__qualname__` is `cls_name.name` or
+ends with `.cls_name.name` (the class was defined in the body of a class called `cls_name`, at any nesting); for
+anything else `False`, after the exception of the `__class__` lookup `isinstance` makes, if any. -/
+def IsInternalClassExact : Prop :=
+  (∀ c q n : List Char, ∃ b, isInternalClass c (.cls q n) = .ok b ∧
+    (b = true ↔ (q = c ++ ['.'] ++ n ∨ ∃ P, q = P ++ ['.'] ++ c ++ ['.'] ++ n))) ∧
+  (∀ (c : List Char) (r : Py Unit), isInternalClass c (.notType r) = r.map (fun _ => false))
+
+theorem isInternalClassExact_proven : IsInternalClassExact := by
+  refine ⟨fun c q n => ⟨_, rfl, ?_⟩, fun c r => by cases r <;> rfl⟩
+  simp only [Bool.or_eq_true, beq_iff_eq, List.isSuffixOf_iff_suffix]
+  constructor
+  · rintro (h | ⟨P, hP⟩)
+    · exact Or.inl h
+    · exact Or.inr ⟨P, by rw [← hP]; simp⟩
+  · rintro (h | ⟨P, hP⟩)
+    · exact Or.inl h
+    · exact Or.inr ⟨P, by rw [hP]; simp⟩
+
+/-! ### Callbacks in `PyS` -/
+
+variable {σ O : Type}
+
+theorem bind_apply {α β : Type} (x : PyS σ α) (f : α → PyS σ β) (s : σ) :
+    (x >>= f) s = match x s with
+      | .ok a s' => f a s'
+      | .error e s' => .error e s' := by
+  show EStateM.bind x f s = _
+  unfold EStateM.bind
+  cases x s <;> rfl
+
+theorem pure_apply {α : Type} (a : α) (s : σ) : (pure a : PyS σ α) s = .ok a s := rfl
+theorem get_apply (s : σ) : (get : PyS σ σ) s = .ok s s := rfl
+theorem throw_apply {α : Type} (e : PyExc) (s : σ) : (throw e : PyS σ α) s = .error e s := rfl
+theorem modify_apply (f : σ → σ) (s : σ) : (modify f : PyS σ Unit) s = .ok () (f s) := rfl
+
+/-! ### `_is_descriptor` -/
+
+/-- `_is_descriptor(obj)`, every outcome, for every object and lookup behaviour: the lookups of `__get__`, `__set__`,
+`__delete__` run in that order, each from the state the one before left; the first that succeeds gives `True`; an
+`AttributeError` (or subclass) moves on; any other exception goes out at once; three `AttributeError`s give `False`. -/
+def IsDescriptorExact : Prop :=
+  ∀ (E : Env σ O) (obj : O) (s : σ), isDescriptor E obj s =
+    match E.getattr obj "__get__".toList s with
+    | .ok _ s1 => .ok true s1
+    | .error e s1 => if E.catches e "AttributeError" = false then .error e s1 else
+      match E.getattr obj "__set__".toList s1 with
+      | .ok _ s2 => .ok true s2
+      | .error e s2 => if E.catches e "AttributeError" = false then .error e s2 else
+        match E.getattr obj "__delete__".toList s2 with
+        | .ok _ s3 => .ok true s3
+        | .error e s3 => if E.catches e "AttributeError" then .ok false s3 else .error e s3
+
+theorem isDescriptorExact_proven : @IsDescriptorExact σ O := by
+  intro E obj s
+  simp only [isDescriptor, bind_apply, hasattrS]
+  generalize "__get__".toList = g
+  generalize "__set__".toList = t
+  generalize "__delete__".toList = d
+  cases h1 : E.getattr obj g s with
+  | ok _ s1 => rfl
+  | error e s1 =>
+    cases c1 : E.catches e "AttributeError"
+    · simp [c1]
+    · cases h2 : E.getattr obj t s1 with
+      | ok _ s2 => simp [c1, h2, pure_apply, bind_apply, hasattrS]
+      | error e2 s2 =>
+        cases c2 : E.catches e2 "AttributeError"
+        · simp [c1, h2, c2, bind_apply, hasattrS]
+        · cases h3 : E.getattr obj d s2 with
+          | ok _ s3 => simp [c1, h2, c2, h3, pure_apply, bind_apply, hasattrS]
+          | error e3 s3 => cases c3 : E.catches e3 "AttributeError" <;> simp [c1, h2, c2, h3, c3, pure_apply, bind_apply, hasattrS]
+
+/-! ### `_make_class_unpicklable` -/
+
+/-- `_make_class_unpicklable(obj)`, every outcome: `isinstance(obj, dict)` runs first (its exception goes out); for a
+dict (an `EnumDict` included) `obj['__reduce_ex__'] = _break_on_call_reduce` then `obj['__module__'] = '<unknown>'`
+through the type's `__setitem__`, otherwise the same two stores through `setattr`, the second only after the first
+succeeded; the result is `None`. The installed `_break_on_call_reduce(self, proto)` always raises: for a `self`
+that is not a tuple, `TypeError(repr(self) + ' cannot be pickled')` (an exact `int` in decimal), or the exception of
+that `repr`; for a tuple `self` (a member of a `tuple` mix-in) `%` unpacks it: `()` is "not enough arguments", a
+1-tuple formats its item, a longer one runs its first item's `repr` and then is "not all arguments converted". -/
+def MakeClassUnpicklableExact : Prop :=
+  (∀ (E : Env σ O) (isDict : PyS σ Bool) (setItem setAttr : List Char → O → PyS σ Unit) (brk : O) (s : σ),
+    makeClassUnpicklable E isDict setItem setAttr brk s =
+      match isDict s with
+      | .error e s1 => .error e s1
+      | .ok true s1 =>
+        match setItem "__reduce_ex__".toList brk s1 with
+        | .error e s2 => .error e s2
+        | .ok () s2 => setItem "__module__".toList (E.ofStr "<unknown>".toList) s2
+      | .ok false s1 =>
+        match setAttr "__reduce_ex__".toList brk s1 with
+        | .error e s2 => .error e s2
+        | .ok () s2 => setAttr "__module__".toList (E.ofStr "<unknown>".toList) s2) ∧
+  (∀ (E : Env σ O) (self : O) (s : σ), E.tupleItems self = none → E.asInt self = none →
+    breakOnCallReduce E self s =
+      match E.repr self s with
+      | .ok r s1 => .error (.typeError (String.ofList (r ++ " cannot be pickled".toList))) s1
+      | .error e s1 => .error e s1) ∧
+  (∀ (E : Env σ O) (self : O) (n : Int) (s : σ), E.tupleItems self = none → E.asInt self = some n →
+    breakOnCallReduce E self s = .error (.typeError (String.ofList ((toString n).toList ++ " cannot be pickled".toList))) s) ∧
+  (∀ (E : Env σ O) (self : O) (s : σ), E.tupleItems self = some [] →
+    breakOnCallReduce E self s = .error (.typeError "not enough arguments for format string (got 0)") s) ∧
+  (∀ (E : Env σ O) (self x : O) (s : σ), E.tupleItems self = some [x] → E.asInt x = none →
+    breakOnCallReduce E self s =
+      match E.repr x s with
+      | .ok r s1 => .error (.typeError (String.ofList (r ++ " cannot be pickled".toList))) s1
+      | .error e s1 => .error e s1) ∧
+  (∀ (E : Env σ O) (self x y : O) (rest : List O) (s : σ), E.tupleItems self = some (x :: y :: rest) →
+    breakOnCallReduce E self s =
+      match pctR E x s with
+      | .ok _ s1 => .error (.typeError s!"not all arguments converted during string formatting (required 1, got {rest.length + 2})") s1
+      | .error e s1 => .error e s1)
+
+theorem makeClassUnpicklableExact_proven : @MakeClassUnpicklableExact σ O := by
+  refine ⟨fun E isDict setItem setAttr brk s => ?_, fun E self s h1 h2 => ?_, fun E self n s h1 h2 => ?_,
+    fun E self s h => ?_, fun E self x s h hx => ?_, fun E self x y rest s h => ?_⟩
+  · simp only [makeClassUnpicklable, bind_apply]
+    cases h : isDict s with
+    | error e s1 => rfl
+    | ok b s1 =>
+      cases b
+      · simp only [Bool.false_eq_true, ↓reduceIte, bind_apply]
+        cases setAttr "__reduce_ex__".toList brk s1 <;> rfl
+      · simp only [↓reduceIte, bind_apply]
+        cases setItem "__reduce_ex__".toList brk s1 <;> rfl
+  · simp only [breakOnCallReduce, fmtOneS, h1, pctR, h2, bind_apply]
+    cases E.repr self s <;> rfl
+  · simp only [breakOnCallReduce, fmtOneS, h1, pctR, h2, bind_apply]; rfl
+  · simp only [breakOnCallReduce, fmtOneS, h, bind_apply]; rfl
+  · simp only [breakOnCallReduce, fmtOneS, h, pctR, hx, bind_apply]
+    cases E.repr x s <;> rfl
+  · simp only [breakOnCallReduce, fmtOneS, h, bind_apply]
+    cases pctR E x s <;> rfl
+
+/-! ### The value holders -/
+
+theorem lookup_cons' (k a : List Char) (b : O) (d : IDict O) :
+    ((a, b) :: d).lookup k = if k = a then some b else d.lookup k := by
+  by_cases h : k = a
+  · subst h; simp [List.lookup]
+  · have : (k == a) = false := by simp [h]
+    simp [List.lookup, this, h]
+
+theorem lookup_map_put (k k' : List Char) (v : O) : ∀ d : IDict O,
+    (d.map (fun p => if (p.1 == k) = true then (k, v) else p)).lookup k' =
+      if k' = k then (if k ∈ d.map Prod.fst then some v else none) else d.lookup k'
+  | [] => by simp [List.lookup]
+  | (a, b) :: d => by
+    have ih := lookup_map_put k k' v d
+    by_cases hak : a = k
+    · subst hak
+      simp only [List.map_cons, beq_self_eq_true, ↓reduceIte, lookup_cons', ih]
+      by_cases hk : k' = a <;> simp [hk]
+    · have hb : (a == k) = false := by simp [hak]
+      simp only [List.map_cons, hb, Bool.false_eq_true, ↓reduceIte, lookup_cons', ih]
+      by_cases hk : k' = a
+      · subst hk; simp [hak]
+      · by_cases hk2 : k' = k
+        · subst hk2
+          by_cases hm : k' ∈ List.map Prod.fst d
+          · simp [hm, hk]
+          · have : k' ∉ a :: List.map Prod.fst d := by simp [hm, hk]
+            simp [hm, this, hk]
+        · simp [hk, hk2]
+
+theorem lookup_append_put (k k' : List Char) (v : O) : ∀ d : IDict O, k ∉ d.map Prod.fst →
+    (d ++ [(k, v)]).lookup k' = if k' = k then some v else d.lookup k'
+  | [], _ => by simp [List.lookup, lookup_cons']
+  | (a, b) :: d, h => by
+    have hak : a ≠ k := fun e => h (by simp [e])
+    have ih := lookup_append_put k k' v d (fun hm => h (by simp at hm ⊢; exact Or.inr hm))
+    simp only [List.cons_append, lookup_cons', ih]
+    by_cases hk : k' = a
+    · subst hk; simp [hak]
+    · simp [hk]
+
+theorem dictPut_props (d : IDict O) (k : List Char) (v : O) : (dictPut d k v).lookup k = some v ∧
+    (∀ k', k' ≠ k → (dictPut d k v).lookup k' = d.lookup k') ∧
+    (dictPut d k v).map Prod.fst = (if k ∈ d.map Prod.fst then d.map Prod.fst else d.map Prod.fst ++ [k]) := by
+  have hany : d.any (fun p => p.1 == k) = true ↔ k ∈ d.map Prod.fst := by
+    rw [List.any_eq_true]; simp
+  unfold dictPut
+  by_cases h : k ∈ d.map Prod.fst
+  · simp only [hany.mpr h, ↓reduceIte, h, lookup_map_put]
+    refine ⟨by simp, fun k' hk => by simp [hk], ?_⟩
+    rw [List.map_map]
+    apply List.map_congr_left
+    intro p _
+    by_cases hp : p.1 = k <;> simp [hp]
+  · have h' : d.any (fun p => p.1 == k) = false := by
+      cases hh : d.any (fun p => p.1 == k)
+      · rfl
+      · exact absurd (hany.mp hh) h
+    simp only [h', Bool.false_eq_true, ↓reduceIte, h, lookup_append_put k _ v d h]
+    exact ⟨by simp, fun k' hk => by simp [hk], by simp⟩
+
+/-- `nonmember.__init__`, `member.__init__`, `_proto_member.__init__`, `auto.__init__` and `auto.__repr__`, every
+outcome: with no data descriptor `value` on the type, `__init__(value)` stores the object given (for `auto()` with no
+argument, the `_auto_null` sentinel) under `'value'` in the instance `__dict__`, keeping every other key, its value
+and the order of keys (a new key last), and returns `None`; a data descriptor `value` that a subclass defines gets the
+store instead. `repr(auto(v))` is `'auto(' + repr(v) + ')'` for `v` read back from the `__dict__` (an exact `int` in
+decimal) when `v` is not a tuple, with `%`'s unpacking for a tuple, its `repr`'s exception going out, and the
+`AttributeError` when `value` was deleted. -/
+def ValueHoldersExact : Prop :=
+  (∀ (h : Holder σ O) (null v : O) (s : σ), h.desc = none →
+    nonmemberInit h v s = .ok () (h.setDict s (dictPut (h.dict s) "value".toList v)) ∧
+    memberInit h v s = .ok () (h.setDict s (dictPut (h.dict s) "value".toList v)) ∧
+    protoMemberInit h v s = .ok () (h.setDict s (dictPut (h.dict s) "value".toList v)) ∧
+    autoInit h null (some v) s = .ok () (h.setDict s (dictPut (h.dict s) "value".toList v)) ∧
+    autoInit h null none s = .ok () (h.setDict s (dictPut (h.dict s) "value".toList null))) ∧
+  (∀ (h : Holder σ O) (set : O → PyS σ Unit) (null v : O) (s : σ), h.desc = some set →
+    nonmemberInit h v s = set v s ∧ memberInit h v s = set v s ∧ protoMemberInit h v s = set v s ∧
+    autoInit h null (some v) s = set v s ∧ autoInit h null none s = set null s) ∧
+  (∀ (d : IDict O) (k : List Char) (v : O), (dictPut d k v).lookup k = some v ∧
+    (∀ k', k' ≠ k → (dictPut d k v).lookup k' = d.lookup k') ∧
+    (dictPut d k v).map Prod.fst = (if k ∈ d.map Prod.fst then d.map Prod.fst else d.map Prod.fst ++ [k])) ∧
+  (∀ (E : Env σ O) (dict : σ → IDict O) (tn : List Char) (s : σ), (dict s).lookup "value".toList = none →
+    autoRepr E dict tn s =
+      .error (.named "AttributeError" (String.ofList ("'".toList ++ tn ++ "' object has no attribute 'value'".toList))) s) ∧
+  (∀ (E : Env σ O) (dict : σ → IDict O) (tn : List Char) (v : O) (s : σ), (dict s).lookup "value".toList = some v →
+    E.tupleItems v = none → E.asInt v = none →
+    autoRepr E dict tn s = match E.repr v s with
+      | .ok r s1 => .ok ("auto(".toList ++ r ++ ")".toList) s1
+      | .error e s1 => .error e s1) ∧
+  (∀ (E : Env σ O) (dict : σ → IDict O) (tn : List Char) (v : O) (n : Int) (s : σ),
+    (dict s).lookup "value".toList = some v → E.tupleItems v = none → E.asInt v = some n →
+    autoRepr E dict tn s = .ok ("auto(".toList ++ (toString n).toList ++ ")".toList) s) ∧
+  (∀ (E : Env σ O) (dict : σ → IDict O) (tn : List Char) (v : O) (s : σ),
+    (dict s).lookup "value".toList = some v → E.tupleItems v = some [] →
+    autoRepr E dict tn s = .error (.typeError "not enough arguments for format string (got 0)") s) ∧
+  (∀ (E : Env σ O) (dict : σ → IDict O) (tn : List Char) (v x y : O) (rest : List O) (s : σ),
+    (dict s).lookup "value".toList = some v → E.tupleItems v = some (x :: y :: rest) →
+    autoRepr E dict tn s = match pctR E x s with
+      | .ok _ s1 => .error (.typeError s!"not all arguments converted during string formatting (required 1, got {rest.length + 2})") s1
+      | .error e s1 => .error e s1)
+
+theorem valueHoldersExact_proven : @ValueHoldersExact σ O := by
+  refine ⟨fun h null v s hd => ?_, fun h set null v s hd => ?_, dictPut_props, fun E dict tn s hl => ?_,
+    fun E dict tn v s hl h1 h2 => ?_, fun E dict tn v n s hl h1 h2 => ?_, fun E dict tn v s hl h1 => ?_,
+    fun E dict tn v x y rest s hl h1 => ?_⟩
+  · simp only [nonmemberInit, memberInit, protoMemberInit, autoInit, setValue, hd, Option.getD_some,
+      Option.getD_none]
+    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  · simp [nonmemberInit, memberInit, protoMemberInit, autoInit, setValue, hd]
+  · simp only [autoRepr, bind_apply, get_apply, hl]; rfl
+  · simp only [autoRepr, bind_apply, get_apply, hl, fmtOneS, h1, pctR, h2]
+    cases E.repr v s <;> rfl
+  · simp only [autoRepr, bind_apply, get_apply, hl, fmtOneS, h1, pctR, h2]; rfl
+  · simp only [autoRepr, bind_apply, get_apply, hl, fmtOneS, h1]; rfl
+  · simp only [autoRepr, bind_apply, get_apply, hl, fmtOneS, h1]
+    cases pctR E x s <;> rfl
+
 end PyLean.CoreLibs.EnumDC
