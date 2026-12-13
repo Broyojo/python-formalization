@@ -377,7 +377,7 @@ def reprEnumPhase (c : C) (bases : List C) (mt : C) (items : List (Name × O)) :
 
 /-! ### :609-617, `__repr__` and friends -/
 
-def methodNames : List Name := ["__repr__".toList, "__str__".toList, "__format__".toList, "__reduce_ex__".toList]
+def enumMethodNames : List Name := ["__repr__".toList, "__str__".toList, "__format__".toList, "__reduce_ex__".toList]
 
 /-- `found in (a, b)` (`tuple_contains`, Objects/tupleobject.c:424-432): `PyObject_RichCompareBool(item, found, Py_EQ)`
 for each item in order, identity first. -/
@@ -579,7 +579,7 @@ def enumTypeNewG (metacls : O) (cls : Name) (bases : List C) (cd : EnumDictO O) 
     let s ← get
     let items7 := updateFrom items6 (X.clsItems s c)
     let items8 ← reprEnumPhase X c bases mt items7
-    methodLoop X c first mt items8 methodNames
+    methodLoop X c first mt items8 enumMethodNames
     let _ ← flagOpsPhase X c items8
     newPhase X c new saveNew
     orderPhase X cls c orderO

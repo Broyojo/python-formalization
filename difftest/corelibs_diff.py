@@ -6057,6 +6057,8 @@ def enumdc_gboundrepr(rng):
 
 
 def enumdc_gen(rng):
+    if rng.random() < float(os.environ.get("ENUMDC_E4", ".08")):
+        return enumdc_e4gen(rng)
     if rng.random() < float(os.environ.get("ENUMDC_E3", ".1")):
         return enumdc_e3gen(rng)
     if rng.random() < float(os.environ.get("ENUMDC_E2", ".15")):
@@ -8848,8 +8850,269 @@ def enumdc_e3run(case):
     raise ValueError(fn)
 
 
+# ---- group 4: EnumType.__new__ ----
+enumdc_E4REC = {}
+
+
+class enumdc_E4Hook(type):
+    """Next after EnumType in the metaclass's mro: `super().__new__` in EnumType.__new__ lands here, so the namespace
+    passed to type.__new__ and the class right after it can be recorded."""
+    def __new__(mcls, name, bases, ns, **kw):
+        rec = enumdc_E4REC
+        rec["arg"] = rec["enc"](list(ns.items()))
+        rec["kw"] = sorted(kw)
+        if rec.get("tnfail"):
+            rec["tn"] = ["exc", "RuntimeError", "tn"]
+            raise RuntimeError("tn")
+        try:
+            c = super().__new__(mcls, name, bases, ns, **kw)
+        except Exception as e:
+            rec["tn"] = ["exc", type(e).__name__, str(e)]
+            raise
+        rec["tn"] = ["ok", rec["snap"](c)]
+        return c
+
+
+class enumdc_E4M(enumdc_enum.EnumType, enumdc_E4Hook):
+    pass
+
+
+enumdc_E4KINDS = {
+    "enum": lambda E: (E.Enum,), "int": lambda E: (E.IntEnum,), "str": lambda E: (E.StrEnum,),
+    "flag": lambda E: (E.Flag,), "intflag": lambda E: (E.IntFlag,), "mixint": lambda E: (int, E.Enum),
+    "mixstr": lambda E: (str, E.Enum), "mixintflag": lambda E: (int, E.Flag), "repr": lambda E: (E.ReprEnum,),
+    "reprint": lambda E: (int, E.ReprEnum), "none": lambda E: (), "mixfloat": lambda E: (float, E.Enum),
+}
+enumdc_E4METH = ["__repr__", "__str__", "__format__", "__reduce_ex__"]
+enumdc_E4FOPS = ["__or__", "__and__", "__xor__", "__ror__", "__rand__", "__rxor__", "__invert__"]
+enumdc_E4NAMES = (enumdc_E4METH + enumdc_E4FOPS +
+                  ["__new__", "__new_member__", "_boundary_", "_generate_next_value_", "_iter_member_by_def_"])
+enumdc_E4MEM = ["A", "B", "C", "D", "E", "F"]
+
+
+def enumdc_e4_gval(rng, kind):
+    flag = "flag" in kind
+    r = rng.random()
+    if r < .06:
+        return ["none"]
+    if r < .12:
+        return ["auto"]
+    if r < .2:
+        if flag:
+            return ["t", [rng.randrange(-5, 9), rng.choice(["x", 1])]]
+        return ["t", [rng.randrange(0, 4), rng.randrange(0, 4)]]
+    if kind in ("str", "mixstr") or (r < .28 and (not flag or r < .23)):
+        return ["s", rng.choice(["a", "b", "c", "1", "2", "a"])]
+    if flag:
+        return ["i", rng.choice([1, 2, 4, 8, 3, 6, 7, 0, -1, -2, -3, -8, 16, 5, rng.randrange(-20, 40)])]
+    return ["i", rng.randrange(-3, 6)]
+
+
+def enumdc_e4_gen(rng):
+    kind = rng.choice(list(enumdc_E4KINDS) + ["flag", "flag", "intflag", "enum", "int"])
+    body = []
+    names = rng.sample(enumdc_E4MEM, rng.randrange(0, 5))
+    if rng.random() < .07:
+        names.insert(rng.randrange(len(names) + 1), rng.choice(["mro", ""]))
+    if rng.random() < .03:
+        names[0:0] = ["mro", ""]
+    ign = []
+    if rng.random() < .15:
+        ign = rng.sample(["X", "Y", "Z"], rng.randrange(1, 3))
+        body.append(["_ignore_", ["s", " ".join(ign)] if rng.random() < .5 else ["l", ign]])
+    if rng.random() < .15:
+        body.append(["_generate_next_value_", ["fn", "gnv"] if rng.random() < .6 else ["smfn", "gnv"]])
+    if rng.random() < .15:
+        body.append(["__new__", ["new", "int" if kind in ("int", "mixint", "intflag", "mixintflag", "reprint")
+                                 else "str" if kind in ("str", "mixstr") else "obj"]])
+    for n in names:
+        body.append([n, enumdc_e4_gval(rng, kind)])
+        if ign and rng.random() < .3:
+            body.append([rng.choice(ign), ["i", 9]])
+    for m in enumdc_E4METH + ["__or__", "__invert__"]:
+        if rng.random() < .08:
+            body.append([m, ["fn", m]])
+    if rng.random() < .3:
+        order = list(names)
+        r = rng.random()
+        if r < .3 and order:
+            rng.shuffle(order)
+        elif r < .45 and order:
+            order.pop(rng.randrange(len(order)))
+        elif r < .55:
+            order.append(rng.choice(enumdc_E4MEM + ["Q"]))
+        sep = rng.choice([" ", ",", ", ", "  "])
+        body.append(["_order_", ["s", sep.join(order)] if rng.random() < .75 else ["l", order]])
+    raw = []
+    if names and rng.random() < .04:
+        raw.append(["del", rng.choice(names)])
+    if names and rng.random() < .04:
+        raw.append(["ign", [rng.choice(names), "X"]])
+    bnd = None
+    if rng.random() < .3:
+        bnd = rng.choice(["strict", "conform", "eject", "keep", "zero"])
+    return {"fn": "enumdc.e4_new", "kind": kind, "body": body, "raw": raw, "bnd": bnd,
+            "simple": rng.random() < .04, "tnfail": rng.random() < .04, "kw": rng.random() < .03}
+
+
+def enumdc_e4_obj(v, fns):
+    E = enumdc_enum
+    tag = v[0]
+    if tag == "none":
+        return None
+    if tag == "auto":
+        return E.auto()
+    if tag == "t":
+        return tuple(v[1])
+    if tag in ("s", "i"):
+        return v[1]
+    if tag == "l":
+        return list(v[1])
+    if tag in ("fn", "smfn"):
+        f = fns.setdefault(v[1], (lambda *a, **k: 1))
+        return staticmethod(f) if tag == "smfn" else f
+    if tag == "new":
+        base = {"int": int, "str": str, "obj": object}[v[1]]
+
+        def __new__(cls, *args):
+            if base is object:
+                o = object.__new__(cls)
+            elif base is str:
+                o = str.__new__(cls, *args[:1])
+            else:
+                o = int.__new__(cls, len(args))
+            o._value_ = args[0] if len(args) == 1 else args
+            return o
+        fns["__new__"] = __new__
+        return __new__
+    raise ValueError(v)
+
+
+def enumdc_e4_exec(case):
+    """Build the class of `case` with the recording metaclass; gives (the harness result, the data for the model)."""
+    E = enumdc_enum
+    bases = enumdc_E4KINDS[case["kind"]](E)
+    allc, objs, rows, own, cid, oid = enumdc_e2_graph(bases + (E.Flag, E.ReprEnum))
+    for c in list(allc) + [type(None), E.FlagBoundary, E.EnumType]:
+        for v in vars(c).values():
+            oid(v)
+            if isinstance(v, (staticmethod, classmethod)):
+                oid(v.__func__)
+    for v in (E.STRICT, E.CONFORM, E.EJECT, E.KEEP, E._dataclass_repr, None.__new__, object.__new__, E.Enum.__new__,
+              enumdc_E4M):
+        oid(v)
+    newbox = []
+
+    def enc(v):
+        if v is None:
+            return ["none"]
+        if type(v) is bool:
+            return ["b", v]
+        if type(v) is int:
+            return ["i", v]
+        if type(v) is str:
+            return ["s", v]
+        if type(v) is tuple:
+            return ["t", [enc(x) for x in v]]
+        if isinstance(v, type):
+            return ["c", cid(v)]
+        if newbox and isinstance(v, newbox[0]):
+            return ["m", v._name_]
+        if type(v) is E._proto_member:
+            return ["p", enc(v.value)]
+        if type(v) is enumdc_types.MethodType:
+            return ["bm", enc(v.__func__), enc(v.__self__)]
+        for i, x in enumerate(objs):
+            if x is v:
+                return ["r", i]
+        if type(v) is staticmethod:
+            return ["sm", enc(v.__func__)]
+        if type(v) is list:
+            return ["f", "list"]
+        if type(v) is dict:
+            return ["f", "dict"]
+        return ["r", oid(v)]
+
+    def encitems(items):
+        return [[k, enc(v)] for k, v in items]
+
+    def ga(c, n):
+        try:
+            return ["ok", enc(getattr(c, n))]
+        except Exception as e:
+            return ["exc", type(e).__name__, str(e)]
+
+    def snap(c):
+        newbox.append(c)
+        mm = c.__dict__.get("_member_map_", {})
+        return {"c": cid(c), "items": encitems(c.__dict__.items()), "mro": [cid(x) for x in c.__mro__],
+                "mm": [[k, m._name_] for k, m in mm.items()], "names": list(c.__dict__.get("_member_names_", [])),
+                "vals": [[m._name_, enc(m._value_)] for m in mm.values()],
+                "inh": [[n, ga(c, n)] for n in enumdc_E4NAMES if n not in c.__dict__]}
+    fns = {}
+    rec = enumdc_E4REC
+    rec.clear()
+    rec["enc"] = encitems
+    rec["snap"] = snap
+    rec["tnfail"] = case["tnfail"]
+    ns = enumdc_E4M.__prepare__("N", bases)
+    for k, v in case["body"]:
+        ns[k] = enumdc_e4_obj(v, fns)
+    for op in case["raw"]:
+        if op[0] == "del":
+            if op[1] in ns:
+                dict.__delitem__(ns, op[1])
+        else:
+            dict.__setitem__(ns, "_ignore_", list(op[1]))
+    for f in fns.values():
+        oid(f)
+    lists = [[oid(v), list(v)] for k, v in ns.items()
+             if type(v) in (list, tuple) and all(type(x) is str for x in v)]
+    inp = [encitems(ns.items()), list(ns._member_names)]
+    bnd = {None: None, "strict": E.STRICT, "conform": E.CONFORM, "eject": E.EJECT, "keep": E.KEEP,
+           "zero": 0}[case["bnd"]]
+    kw = {}
+    if bnd is not None:
+        kw["boundary"] = bnd
+    if case["simple"]:
+        kw["_simple"] = True
+    if case["kw"]:
+        kw["extra"] = 1
+    setorder = list(set(ns._member_names) & {"mro", ""})
+    data = {"cls": rows, "own": own, "object": cid(object), "enum": cid(E.Enum), "flag": cid(E.Flag),
+            "reprenum": cid(E.ReprEnum), "bases": [cid(b) for b in bases], "meta": oid(enumdc_E4M),
+            "dcrepr": oid(E._dataclass_repr),
+            "k": [oid(None.__new__), oid(object.__new__), oid(E.Enum.__new__)],
+            "ga": [[cid(c), n, ga(c, n)] for c in list(allc) for n in enumdc_E4NAMES],
+            "sms": [i for i, o in enumerate(objs) if type(o) is staticmethod],
+            "truth": [[i, bool(o)] for i, o in enumerate(objs) if isinstance(o, E.FlagBoundary)],
+            "lists": lists, "inp": inp, "setorder": setorder,
+            "bndo": None if bnd is None else enc(bnd), "kwnames": sorted(kw.keys() - {"boundary", "_simple"})}
+    try:
+        cls = enumdc_E4M("N", bases, ns, **kw)
+        res = ["ok", encitems(cls.__dict__.items())]
+    except Exception as e:
+        res = ["exc", type(e).__name__, str(e)]
+    data["tn"] = rec.get("tn")
+    return {"ok": [rec.get("arg"), rec.get("kw", []), res]}, data
+
+
+def enumdc_e4gen(rng):
+    for _ in range(50):
+        c = enumdc_e4_gen(rng)
+        try:
+            _, data = enumdc_e4_exec(c)
+        except Exception:
+            continue
+        c.update(data)
+        return c
+    return None
+
+
 def enumdc_run(case):
     fn = case["fn"].split(".")[1]
+    if fn.startswith("e4_"):
+        return enumdc_e4_exec(case)[0]
     if fn.startswith("e3_"):
         return enumdc_e3run(case)
     if fn.startswith("e2_"):
