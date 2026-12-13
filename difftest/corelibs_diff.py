@@ -6057,6 +6057,8 @@ def enumdc_gboundrepr(rng):
 
 
 def enumdc_gen(rng):
+    if rng.random() < float(os.environ.get("ENUMDC_E3", ".1")):
+        return enumdc_e3gen(rng)
     if rng.random() < float(os.environ.get("ENUMDC_E2", ".15")):
         return enumdc_e2gen(rng)
     if rng.random() < float(os.environ.get("ENUMDC_EM", ".25")):
@@ -8220,8 +8222,111 @@ def enumdc_e2run(case):
     raise ValueError(fn)
 
 
+# ---- group 3: EnumType.__prepare__, global_enum, EnumType._convert_, _old_convert_ ----
+enumdc_E3BOOM = [False]
+
+
+class enumdc_E3AE(AttributeError):
+    pass
+
+
+enumdc_E3EXTRA = None
+
+
+def enumdc_e3_pool():
+    """The pool of group 2, then three enum classes whose `getattr(c, '_generate_next_value_')` raises KeyError('g'),
+    raises a subclass of AttributeError (while enumdc_E3BOOM[0] is set), or gives a staticmethod object."""
+    global enumdc_E2POOL, enumdc_E3EXTRA
+    if enumdc_E2POOL is None:
+        enumdc_E2POOL = enumdc_e2_pool()
+    if enumdc_E3EXTRA is None:
+        E = enumdc_enum
+
+        class MBK(E.EnumType):
+            def __getattribute__(cls, n):
+                if n == "_generate_next_value_" and enumdc_E3BOOM[0]:
+                    raise KeyError("g")
+                return super().__getattribute__(n)
+
+        class MBA(E.EnumType):
+            def __getattribute__(cls, n):
+                if n == "_generate_next_value_" and enumdc_E3BOOM[0]:
+                    raise enumdc_E3AE("g")
+                return super().__getattribute__(n)
+
+        class EBK(E.Enum, metaclass=MBK):
+            pass
+
+        class EBA(E.Flag, metaclass=MBA):
+            pass
+
+        class ESM(E.Enum):
+            _generate_next_value_ = staticmethod(staticmethod(lambda *a: 1))
+        enumdc_E3EXTRA = [EBK, EBA, ESM]
+    return enumdc_E2POOL + enumdc_E3EXTRA
+
+
+def enumdc_e3_gprep(rng):
+    pool = enumdc_e3_pool()
+    idx = [rng.randrange(len(pool)) for _ in range(rng.choice([0, 0, 1, 1, 1, 2, 3]))]
+    if idx and rng.random() < .7:
+        idx[-1] = rng.choice([11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 21, 22, 23])
+    return {"fn": "enumdc.e3_prep", "idx": idx, "none": (not idx) and rng.random() < .4}
+
+
+def enumdc_e3_prepdata(case):
+    E = enumdc_enum
+    pool = enumdc_e3_pool()
+    bases = tuple(pool[i] for i in case["idx"])
+    allc, objs, rows, own, cid, oid = enumdc_e2_graph(bases)
+    enumdc_E3BOOM[0] = True
+    try:
+        gat = []
+        for c in allc:
+            if isinstance(c, E.EnumType):
+                try:
+                    gat.append(["ok", oid(getattr(c, "_generate_next_value_"))])
+                except Exception as e:
+                    gat.append(["exc", type(e).__name__, str(e)])
+            else:
+                gat.append(["exc", "AttributeError", "x"])
+        saved = E.Enum
+        if case["none"]:
+            E.Enum = None
+        try:
+            def go():
+                d = E.EnumType.__prepare__("N", bases)
+                g = d.__dict__["_generate_next_value"] if "_generate_next_value" in d.__dict__ else "absent"
+                return [[[k, oid(v)] for k, v in d.items()], g if isinstance(g, str) else oid(g), d._cls_name,
+                        list(d._member_names), len(d._last_values), list(d._ignore), d._auto_called]
+            r = py_result(go)
+        finally:
+            E.Enum = saved
+    finally:
+        enumdc_E3BOOM[0] = False
+    sm = [[i, oid(o.__func__)] for i, o in enumerate(list(objs)) if isinstance(o, staticmethod)]
+    data = {"cls": rows, "bases": [cid(b) for b in bases], "object": cid(object), "enum": cid(E.Enum), "gat": gat,
+            "sm": sm}
+    return r, data
+
+
+def enumdc_e3gen(rng):
+    c = enumdc_e3_gprep(rng)
+    c.update(enumdc_e3_prepdata(c)[1])
+    return c
+
+
+def enumdc_e3run(case):
+    fn = case["fn"].split(".")[1]
+    if fn == "e3_prep":
+        return enumdc_e3_prepdata(case)[0]
+    raise ValueError(fn)
+
+
 def enumdc_run(case):
     fn = case["fn"].split(".")[1]
+    if fn.startswith("e3_"):
+        return enumdc_e3run(case)
     if fn.startswith("e2_"):
         return enumdc_e2run(case)
     if fn.startswith("em_"):

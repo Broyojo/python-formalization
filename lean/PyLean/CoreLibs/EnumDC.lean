@@ -8,6 +8,7 @@ import PyLean.CoreLibs.EnumDC.EnumFlagProps
 import PyLean.CoreLibs.EnumDC.EnumMemberProps
 import PyLean.CoreLibs.EnumDC.EnumG2Props
 import PyLean.CoreLibs.EnumDC.EnumTypeG2Props
+import PyLean.CoreLibs.EnumDC.EnumG3Props
 
 /-! Registry for the `EnumDC` area of CoreLibs: Lib/enum.py, Lib/dataclasses.py, CPython 3.15.2. -/
 
@@ -1005,7 +1006,15 @@ def entries : List Entry := [
     source := "Lib/enum.py:1025-1068"
     status := .proven
     prop := ``FindNewExactAll
-    thm := some ``findNewExactAll_proven }
+    thm := some ``findNewExactAll_proven },
+  { id := "corelibs-enum-prepare"
+    pyFile := "Lib/enum.py"
+    pyFns := ["EnumType.__prepare__"]
+    statement := "EnumType.__prepare__ for every class graph, repr and attribute lookup: _check_for_existing_members_ then _get_mixins_ run, their exceptions going out; with first_enum None the result is a fresh EnumDict (cls_name set, no items, no _generate_next_value); otherwise getattr(first_enum, '_generate_next_value_') runs, an AttributeError giving None and any other exception going out, and that value is the one item, with _generate_next_value its __func__ for a staticmethod and the value otherwise."
+    source := "Lib/enum.py:335-341, 343-374, 443, 468-479"
+    status := .proven
+    prop := ``PrepareExactAll
+    thm := some ``prepareExactAll_proven }
 ]
 
 end PyLean.CoreLibs.EnumDC

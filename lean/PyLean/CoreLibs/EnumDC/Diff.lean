@@ -4,6 +4,7 @@ import PyLean.CoreLibs.EnumDC.Dataclass
 import PyLean.CoreLibs.EnumDC.DcAnnot
 import PyLean.CoreLibs.EnumDC.EnumMemberDiff
 import PyLean.CoreLibs.EnumDC.EnumG2Diff
+import PyLean.CoreLibs.EnumDC.EnumG3Diff
 
 /-! Differential-testing handler for `corelibs` cases with `"fn": "enumdc.<name>"`.
 The dispatcher in `CoreLibs/Diff.lean` strips the `enumdc.` prefix. -/
@@ -879,7 +880,7 @@ def run (fn : String) (j : Json) : Except String Json := do
               encAtom k.start, toJson (k.boundary.map (fun b => if b == 0 then "strict" else "keep")), toJson k.module,
               toJson k.qualname])
           (enumCallG evOps c none value more kw .none))
-  | _ => if fn.startsWith "e2_" then runE2 fn j else runEm fn j
+  | _ => if fn.startsWith "e2_" then runE2 fn j else if fn.startsWith "e3_" then runE3 fn j else runEm fn j
 
 def handler : Handler := fun fn j => some (run fn j)
 
