@@ -6057,6 +6057,8 @@ def enumdc_gboundrepr(rng):
 
 
 def enumdc_gen(rng):
+    if rng.random() < float(os.environ.get("ENUMDC_E5", ".06")):
+        return enumdc_e5gen(rng)
     if rng.random() < float(os.environ.get("ENUMDC_E4", ".08")):
         return enumdc_e4gen(rng)
     if rng.random() < float(os.environ.get("ENUMDC_E3", ".1")):
@@ -9109,8 +9111,265 @@ def enumdc_e4gen(rng):
     return None
 
 
+# ---- group 5: _simple_enum ----
+def enumdc_e5_gnv(name, start, count, last_values):
+    if name == "E":
+        raise ValueError("gnv")
+    return count * 1000 + len(last_values) * 10 + len(name)
+
+
+class enumdc_E5GEnum(enumdc_enum.Enum):
+    _generate_next_value_ = staticmethod(enumdc_e5_gnv)
+
+
+enumdc_E5KINDS = {"enum": lambda E: E.Enum, "int": lambda E: E.IntEnum, "str": lambda E: E.StrEnum,
+                  "flag": lambda E: E.Flag, "intflag": lambda E: E.IntFlag, "genum": lambda E: enumdc_E5GEnum}
+enumdc_E5METH = ["__repr__", "__str__", "__format__", "__reduce_ex__"]
+enumdc_E5FOPS = ["__or__", "__xor__", "__and__", "__ror__", "__rxor__", "__rand__", "__invert__"]
+enumdc_E5ET = ["_use_args_", "_member_type_", "_generate_next_value_", "_value_repr_", "_boundary_"] + enumdc_E5METH
+enumdc_E5INH = enumdc_E5METH + ["__new__", "_iter_member_by_def_"]
+enumdc_E5MEM = ["A", "B", "C", "D", "E", "F"]
+
+
+def enumdc_e5_gval(rng, flag, strlike):
+    r = rng.random()
+    if r < .05:
+        return ["none"]
+    if r < .13:
+        return ["auto"]
+    if r < .2:
+        return ["t", [rng.randrange(0, 4) for _ in range(rng.choice([0, 1, 1, 1, 2, 2, 3]))]]
+    if r < .23:
+        return ["l", [rng.randrange(0, 3)]]
+    if r < .26:
+        return ["b", rng.random() < .5]
+    if r < .34 or (strlike and r < .85):
+        return ["s", rng.choice(["a", "b", "1", "12", "-3", "a"])]
+    if flag:
+        return ["i", rng.choice([1, 2, 4, 8, 3, 6, 7, 0, -1, -2, -8, 16, 5, rng.randrange(-20, 40)])]
+    return ["i", rng.randrange(-3, 6)]
+
+
+def enumdc_e5_gen(rng):
+    kind = rng.choice(list(enumdc_E5KINDS) + ["flag", "intflag", "enum", "int"])
+    flag = kind in ("flag", "intflag")
+    names = rng.sample(enumdc_E5MEM, rng.randrange(0, 6))
+    if rng.random() < .1:
+        names.insert(rng.randrange(len(names) + 1), rng.choice(["name", "value"]))
+    body = [[n, enumdc_e5_gval(rng, flag, kind == "str")] for n in names]
+    for i in range(1, len(body)):
+        if rng.random() < .2:
+            body[i][1] = list(body[rng.randrange(i)][1])
+    extras = []
+    if rng.random() < .15:
+        extras.append(["__doc__", ["s", "doc"] if rng.random() < .5 else ["none"]])
+    if rng.random() < .1 and kind != "str":
+        extras.append(["__new__", ["new", "int" if kind in ("int", "intflag") else "obj"]])
+    if rng.random() < .1:
+        extras.append(["__init__", ["init"]])
+    if rng.random() < .15:
+        extras.append([rng.choice(["_x_", "__x__", "_N__p", "_N__p__"]), ["i", 5]])
+    if rng.random() < .15:
+        extras.append([rng.choice(["f", "_q"]), ["fn"] if rng.random() < .6 else ["i", 3]])
+    if rng.random() < .08:
+        extras.append([rng.choice(enumdc_E5METH), ["fn"]])
+    for e in extras:
+        body.insert(rng.randrange(len(body) + 1), e)
+    return {"fn": "enumdc.e5_simple", "kind": kind, "body": body,
+            "ua": rng.choice(["none"] * 6 + [True, False, 0, 1]),
+            "bnd": rng.choice([None] * 6 + ["strict", "keep", "conform", "eject", "zero"])}
+
+
+def enumdc_e5_exec(case):
+    """Decorate a class built from `case` with the real `_simple_enum`, `enum.type` recording the call of :1824;
+    gives (the harness result, the data for the model)."""
+    E = enumdc_enum
+    objs = []
+
+    def oid(o):
+        for i, x in enumerate(objs):
+            if x is o:
+                return i
+        objs.append(o)
+        return len(objs) - 1
+    etype = enumdc_E5KINDS[case["kind"]](E)
+    for o in (None, object, int, str, E.Enum, E.Flag, E.auto, E._auto_null, etype, object.__new__, int.__new__,
+              str.__new__, E.Enum.__new__, E.STRICT, E.CONFORM, E.EJECT, E.KEEP, enumdc_e5_gnv):
+        oid(o)
+    for c in list(etype.__mro__) + [E.Flag, E.Enum, E.StrEnum, E.FlagBoundary]:
+        for v in vars(c).values():
+            oid(v)
+            if isinstance(v, (staticmethod, classmethod)):
+                oid(v.__func__)
+    newc = []
+
+    def enc(v):
+        if v is None:
+            return ["none"]
+        if type(v) is bool:
+            return ["b", v]
+        if type(v) is int:
+            return ["i", v]
+        if type(v) is str:
+            return ["s", v]
+        if type(v) is tuple:
+            return ["t", [enc(x) for x in v]]
+        if type(v) is list:
+            return ["l", [enc(x) for x in v]]
+        if type(v) is dict:
+            return ["d", [[enc(k), enc(x)] for k, x in v.items()]]
+        if newc and type(v) is newc[0]:
+            return ["m", v.__dict__.get("_name_")]
+        if type(v) is E.auto:
+            return ["auto", enc(v.value)]
+        if type(v) is E.property:
+            return ["prop", v.name, enc(v.member)]
+        if type(v) is enumdc_types.MethodType:
+            return ["bm", enc(v.__func__), enc(v.__self__)]
+        return ["r", oid(v)]
+
+    def ga(o, n):
+        try:
+            return ["ok", enc(getattr(o, n))]
+        except Exception as e:
+            return ["exc", type(e).__name__, str(e)]
+
+    def mkval(v):
+        tag = v[0]
+        if tag == "none":
+            return None
+        if tag == "auto":
+            return E.auto()
+        if tag == "t":
+            return tuple(v[1])
+        if tag == "l":
+            return list(v[1])
+        if tag in ("s", "i", "b"):
+            return v[1]
+        if tag == "fn":
+            return lambda *a, **k: 1
+        if tag == "init":
+            def __init__(self, *args):
+                if args and args[0] == 3:
+                    raise ValueError("init")
+            return __init__
+        if tag == "new":
+            base = v[1]
+
+            def __new__(cls, *args):
+                o = object.__new__(cls) if base == "obj" else int.__new__(cls, len(args))
+                o._value_ = args[0] if len(args) == 1 else args
+                return o
+            return __new__
+        raise ValueError(v)
+    ns = {"__module__": "m", "__qualname__": "N"}
+    for k, v in case["body"]:
+        ns[k] = mkval(v)
+    cls = type("N", (), ns)
+    oid(cls)
+    vals = list(cls.__dict__.values())
+    for v in vals:
+        if isinstance(v, (staticmethod, classmethod)):
+            oid(v)
+            oid(v.__func__)
+        elif not isinstance(v, (type(None), bool, int, str, tuple, list, E.auto)):
+            oid(v)
+    mt = etype._member_type_
+    gal = ([(etype, n) for n in enumdc_E5ET] + [(mt, n) for n in ["__new__"] + enumdc_E5METH] +
+           [(object, n) for n in enumdc_E5METH] + [(E.Flag, n) for n in enumdc_E5FOPS] + [(E.Enum, "__new__"),
+                                                                                      (E.auto, "value")])
+    for v in vals:
+        if not isinstance(v, (type(None), bool, int, str, tuple, list, E.auto)):
+            gal += [(v, n) for n in ("__get__", "__set__", "__delete__", "__func__")]
+    gtab = [[oid(o), n, ga(o, n)] for o, n in gal]
+
+    def scan(n):
+        found = None
+        for base in etype.__mro__:
+            attr = base.__dict__.get(n)
+            if attr is not None:
+                if isinstance(attr, (E.property, enumdc_types.DynamicClassAttribute)):
+                    found = attr
+                    break
+                elif E._is_descriptor(attr):
+                    found = attr
+        return bool(found)
+    items = [[k, enc(v)] for k, v in cls.__dict__.items()]
+    rec = {}
+    real_type = type
+
+    def rec_type(*a, **kw):
+        rec["body"] = [[k, enc(v)] for k, v in a[2].items()]
+        try:
+            c = real_type(*a, **kw)
+        except Exception as e:
+            rec["tn"] = ["exc", real_type(e).__name__, str(e)]
+            raise
+        newc.append(c)
+        rec["tn"] = ["ok", oid(c), [[k, enc(v)] for k, v in c.__dict__.items()],
+                     [[n, ga(c, n)] for n in enumdc_E5INH if n not in c.__dict__], [oid(x) for x in c.__mro__]]
+        rec["cls"] = c
+        return c
+    bnd = {None: None, "strict": E.STRICT, "keep": E.KEEP, "conform": E.CONFORM, "eject": E.EJECT,
+           "zero": 0}[case["bnd"]]
+    kw = {}
+    if case["ua"] != "none":
+        kw["use_args"] = case["ua"]
+    if bnd is not None:
+        kw["boundary"] = bnd
+    E.type = rec_type
+    try:
+        try:
+            E._simple_enum(etype, **kw)(cls)
+            res = ["ok"]
+        except Exception as e:
+            res = ["exc", type(e).__name__, str(e)]
+    finally:
+        del E.type
+    c = rec.get("cls")
+    final = None
+    if c is not None:
+        seen = []
+        for m in c.__dict__.get("_member_map_", {}).values():
+            if not any(m is x for x in seen):
+                seen.append(m)
+        final = [[[k, enc(v)] for k, v in c.__dict__.items()],
+                 [[enc(m.__dict__.get("_name_")),
+                   enc(m.__dict__["_value_"]) if "_value_" in m.__dict__ else ["missing"],
+                   enc(m.__dict__.get("_sort_order_")), m.__dict__.get("__objclass__") is c] for m in seen]]
+    fnew = cls.__dict__.get("__new__")
+    data = {"items": items, "etype": oid(etype), "object": oid(object), "flag": oid(E.Flag), "enum": oid(E.Enum),
+            "auto": oid(E.auto), "autonull": oid(E._auto_null),
+            "objnew": oid(object.__new__), "intnew": oid(int.__new__), "strnew": oid(str.__new__),
+            "gnvenum": oid(E.Enum.__dict__["_generate_next_value_"].__func__),
+            "gnvstr": oid(E.StrEnum.__dict__["_generate_next_value_"].__func__),
+            "gnvcustom": oid(enumdc_e5_gnv),
+            "cnew": None if fnew is None else [oid(fnew.__func__), "int" if case["kind"] in ("int", "intflag") else "obj"],
+            "init": oid(cls.__dict__["__init__"]) if "__init__" in cls.__dict__ else None,
+            "ga": gtab, "mro": [oid(x) for x in etype.__mro__],
+            "scan": [[k, scan(k)] for k, _ in case["body"]],
+            "truth": [[i, bool(o)] for i, o in enumerate(objs) if isinstance(o, E.FlagBoundary)],
+            "uao": None if case["ua"] == "none" else enc(case["ua"]),
+            "bndo": None if bnd is None else enc(bnd), "tn": rec.get("tn")}
+    return {"ok": [res, rec.get("body"), final]}, data
+
+
+def enumdc_e5gen(rng):
+    for _ in range(50):
+        c = enumdc_e5_gen(rng)
+        try:
+            _, data = enumdc_e5_exec(c)
+        except Exception:
+            continue
+        c.update(data)
+        return c
+    return None
+
+
 def enumdc_run(case):
     fn = case["fn"].split(".")[1]
+    if fn.startswith("e5_"):
+        return enumdc_e5_exec(case)[0]
     if fn.startswith("e4_"):
         return enumdc_e4_exec(case)[0]
     if fn.startswith("e3_"):
