@@ -6057,6 +6057,8 @@ def enumdc_gboundrepr(rng):
 
 
 def enumdc_gen(rng):
+    if rng.random() < float(os.environ.get("ENUMDC_E2", ".15")):
+        return enumdc_e2gen(rng)
     if rng.random() < float(os.environ.get("ENUMDC_EM", ".25")):
         return enumdc_emgen(rng)
     if rng.random() < .03:
@@ -7618,8 +7620,208 @@ def enumdc_emrun(case):
     raise ValueError(fn)
 
 
+# ---- e2_*: group 2 of enum.py (EnumG2.lean, _dataclass_repr) ----
+class enumdc_E2TE(TypeError):
+    pass
+
+
+def enumdc_e2_exc(cls, msg):
+    return {"KeyError": KeyError, "TypeError": TypeError, "TE": enumdc_E2TE, "ValueError": ValueError}[cls](msg)
+
+
+class enumdc_E2L:
+    def __init__(self, c):
+        self.c = c
+
+    def __lt__(self, o):
+        raise enumdc_e2_exc(self.c, "lt")
+
+    __gt__ = __lt__
+
+    def __repr__(self):
+        return "<L %s>" % self.c
+
+
+class enumdc_E2N:
+    def __init__(self, k):
+        self.k = k
+
+    def __repr__(self):
+        return "<N %d>" % self.k
+
+
+class enumdc_E2A:
+    def __init__(self, k, add, boom):
+        self.k, self.add, self.boom = k, add, boom
+
+    def __lt__(self, o):
+        if isinstance(o, enumdc_E2A):
+            return self.k < o.k
+        if isinstance(o, (int, float)):
+            return self.k < o
+        return NotImplemented
+
+    def __gt__(self, o):
+        if isinstance(o, enumdc_E2A):
+            return self.k > o.k
+        if isinstance(o, (int, float)):
+            return self.k > o
+        return NotImplemented
+
+    def __add__(self, o):
+        raise enumdc_e2_exc(self.add, "add")
+
+    def __repr__(self):
+        if self.boom:
+            raise ValueError("r")
+        return "<A %d>" % self.k
+
+
+def enumdc_e2_val(j):
+    if isinstance(j, (int, str)):
+        return j
+    k = j[0]
+    if k == "half":
+        return j[1] / 2
+    if k == "tup":
+        return tuple(j[1])
+    if k == "lb":
+        return enumdc_E2L(j[1])
+    if k == "noord":
+        return enumdc_E2N(j[1])
+    return enumdc_E2A(j[1], j[2], j[3])
+
+
+def enumdc_e2_gval(rng):
+    r = rng.random()
+    if r < .4:
+        return rng.choice([0, 1, -1, 2, 3, 5, -7, 2 ** 63, -2 ** 64, rng.randrange(-20, 20)])
+    if r < .6:
+        return ["half", rng.randrange(-12, 13)]
+    if r < .68:
+        return rng.choice(["", "a", "b", "ab", "é"])
+    if r < .74:
+        return ["tup", [rng.randrange(-2, 3) for _ in range(rng.randrange(0, 3))]]
+    if r < .8:
+        return ["lb", rng.choice(["KeyError", "TypeError", "TE", "ValueError"])]
+    if r < .86:
+        return ["noord", rng.randrange(0, 5)]
+    return ["ab", rng.randrange(-6, 7), rng.choice(["KeyError", "TypeError", "TE", "ValueError"]), rng.random() < .3]
+
+
+def enumdc_e2_dirdata(spec):
+    E = enumdc_enum
+    mix = {"none": (), "int": (int,), "str": (str,)}[spec["mixin"]]
+    ns = {}
+    for i, n in enumerate(spec["members"]):
+        ns[n] = str(i + 1) if spec["mixin"] == "str" else i + 1
+    if spec["meth"]:
+        ns["m"] = lambda self: 1
+        ns["_p"] = lambda self: 2
+    if spec["prop"]:
+        ns["pp"] = E.property(lambda self: 3)
+    if spec["propnone"]:
+        ns["qq"] = E.property(None)
+    body = E.EnumType.__prepare__("C", mix + (E.Enum,))
+    for k, v in ns.items():
+        body[k] = v
+    C = E.EnumType("C", mix + (E.Enum,), body)
+    if spec["clsempty"]:
+        type.__setattr__(C, "", 1)
+    if not spec["members"]:
+        return None
+    m = getattr(C, spec["members"][0])
+    for k in spec["inst"]:
+        m.__dict__[k] = 1
+    def kind(o):
+        if isinstance(o, E.property):
+            return "pf" if o.fget is not None else "pn"
+        return "o"
+    data = {"mixin": C._member_type_ is not object,
+            "objdir": list(object.__dir__(m)) if C._member_type_ is not object else [],
+            "inst": list(getattr(m, "__dict__", [])),
+            "members": list(C._member_map_),
+            "mro": [[[n, kind(o)] for n, o in c.__dict__.items()] for c in C.mro()]}
+    return C, m, data
+
+
+def enumdc_e2_gdir(rng):
+    spec = {"mixin": rng.choice(["none", "none", "int", "str"]),
+            "members": rng.sample(["A", "B", "pp", "zz", "m"], rng.randrange(1, 4)),
+            "meth": rng.random() < .5, "prop": rng.random() < .5, "propnone": rng.random() < .3,
+            "clsempty": rng.random() < .05,
+            "inst": rng.sample(["zz", "_q", "A", "y", ""], rng.randrange(0, 3))}
+    if "" in spec["inst"] and rng.random() < .7:
+        spec["inst"].remove("")
+    for n in ("pp", "m"):
+        if n in spec["members"]:
+            if (n == "pp" and spec["prop"]) or (n == "m" and spec["meth"]):
+                spec["members"].remove(n)
+    if not spec["members"]:
+        spec["members"] = ["A"]
+    _, _, data = enumdc_e2_dirdata(spec)
+    c = {"fn": "enumdc.e2_dir", "spec": spec}
+    c.update(data)
+    return c
+
+
+def enumdc_e2gen(rng):
+    r = rng.randrange(0, 10)
+    if r < 5:
+        n = rng.choice([0, 1, 1, 2, 2, 3, 4, 6, 70])
+        vals = [enumdc_e2_gval(rng) for _ in range(n)]
+        return {"fn": "enumdc.e2_gen", "vals": vals, "start": rng.choice([1, 0, "s", ["half", 3]])}
+    if r < 8:
+        names = rng.sample(["x", "y", "z", "w"], rng.randrange(0, 5))
+        flags = [0, 1, 2, "", "s", None, ["boom", "KeyError", "'f'"]]
+        fields = [[k, rng.choice(flags)] for k in names]
+        attrs = []
+        for k in names:
+            if rng.random() < .9:
+                attrs.append([0, k, rng.choice([0, 7, -3, "s", "q'r", None, ["tup", [1, "a"]], ["tup", [2]],
+                                                ["boom", "ValueError", "rv"], ["raise", "AttributeError", "v"],
+                                                ["raise", "KeyError", "'g'"]])])
+        return {"fn": "enumdc.e2_dcrepr", "fields": "raise" if rng.random() < .05 else fields, "attrs": attrs}
+    return enumdc_e2_gdir(rng)
+
+
+def enumdc_e2run(case):
+    E = enumdc_enum
+    fn = case["fn"].split(".")[1]
+    if fn == "e2_gen":
+        vals = [enumdc_e2_val(v) for v in case["vals"]]
+        start = enumdc_e2_val(case["start"])
+
+        def go():
+            r = E.Enum._generate_next_value_("x", start, len(vals), vals)
+            return r if isinstance(r, int) and not isinstance(r, bool) else repr(r)
+        return py_result(go)
+    if fn == "e2_dcrepr":
+        refs = enumdc_em_refs(case)
+        fields = case["fields"]
+
+        class F:
+            def __init__(self, r):
+                self.repr = r
+
+        class D:
+            def __getattribute__(self, n):
+                if n == "__dataclass_fields__":
+                    if fields == "raise":
+                        raise KeyError("dcf")
+                    return {k: F(enumdc_em_obj(v)) for k, v in fields}
+                return getattr(refs[0], n)
+        return py_result(lambda: E._dataclass_repr(D()))
+    if fn == "e2_dir":
+        _, m, _ = enumdc_e2_dirdata(case["spec"])
+        return py_result(lambda: m.__dir__())
+    raise ValueError(fn)
+
+
 def enumdc_run(case):
     fn = case["fn"].split(".")[1]
+    if fn.startswith("e2_"):
+        return enumdc_e2run(case)
     if fn.startswith("em_"):
         return enumdc_emrun(case)
     if fn.startswith("eh_"):

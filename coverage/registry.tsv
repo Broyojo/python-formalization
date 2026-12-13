@@ -5049,6 +5049,11 @@ corelibs-enum-hash-name	proven	Lib/enum.py	Enum.__hash__,pickle_by_global_name
 corelibs-enum-flag-repr	proven	Lib/enum.py	Flag.__repr__,Flag.__str__,Flag.__bool__
 corelibs-enum-global-reprs	proven	Lib/enum.py	global_enum_repr,global_flag_repr,global_str
 corelibs-enum-strenum-generate	proven	Lib/enum.py	StrEnum._generate_next_value_
+corelibs-enum-dataclass-repr	proven	Lib/enum.py	_dataclass_repr
+corelibs-enum-member-names	proven	Lib/enum.py	EnumDict.member_names
+corelibs-enum-reduce-roundtrip	proven	Lib/enum.py	Enum.__reduce_ex__,pickle_by_enum_name
+corelibs-enum-generate-g	proven	Lib/enum.py	Enum._generate_next_value_
+corelibs-enum-member-dir	proven	Lib/enum.py	Enum.__dir__
 misc-graphlib-add-invariant	proven	Lib/graphlib.py	_NodeInfo.__init__,TopologicalSorter.__init__,TopologicalSorter._get_nodeinfo,TopologicalSorter.add
 misc-graphlib-prepare-guards	proven	Lib/graphlib.py	TopologicalSorter.get_ready,TopologicalSorter.is_active,TopologicalSorter.__bool__,TopologicalSorter.done,TopologicalSorter.add
 misc-graphlib-prepare-cases	proven	Lib/graphlib.py	TopologicalSorter.prepare

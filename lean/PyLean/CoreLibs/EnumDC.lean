@@ -6,6 +6,7 @@ import PyLean.CoreLibs.EnumDC.DcProps
 import PyLean.CoreLibs.EnumDC.EnumObjProps
 import PyLean.CoreLibs.EnumDC.EnumFlagProps
 import PyLean.CoreLibs.EnumDC.EnumMemberProps
+import PyLean.CoreLibs.EnumDC.EnumG2Props
 
 /-! Registry for the `EnumDC` area of CoreLibs: Lib/enum.py, Lib/dataclasses.py, CPython 3.15.2. -/
 
@@ -899,7 +900,47 @@ def entries : List Entry := [
     source := "Lib/enum.py:1398-1402"
     status := .proven
     prop := ``StrEnumGenerateExact
-    thm := some ``strEnumGenerateExact_proven }
+    thm := some ``strEnumGenerateExact_proven },
+  { id := "corelibs-enum-dataclass-repr"
+    pyFile := "Lib/enum.py"
+    pyFns := ["_dataclass_repr"]
+    statement := "_dataclass_repr reads __dataclass_fields__, then for each field in order tests its repr flag, reads the attribute and formats k=%r, the first exception going out with its state; with effect-free callbacks the text is the k=repr parts of the repr=True fields joined by ', '."
+    source := "Lib/enum.py:1691-1697"
+    status := .proven
+    prop := ``DataclassReprExactAll
+    thm := some ``dataclassReprExactAll_proven },
+  { id := "corelibs-enum-member-names"
+    pyFile := "Lib/enum.py"
+    pyFns := ["EnumDict.member_names"]
+    statement := "EnumDict.member_names is empty for a new namespace, gains the key at the end exactly when __setitem__ takes the member branch (the key being new), and so keeps definition order without repeats along any sequence of assignments."
+    source := "Lib/enum.py:445-447"
+    status := .proven
+    prop := ``MemberNamesExact
+    thm := some ``memberNamesExact_proven },
+  { id := "corelibs-enum-reduce-roundtrip"
+    pyFile := "Lib/enum.py"
+    pyFns := ["Enum.__reduce_ex__", "pickle_by_enum_name"]
+    statement := "For every class body with distinct names, __reduce_ex__ returns (cls, (value,)) and cls(value) gives the member back; pickle_by_enum_name returns (getattr, (cls, name)) and the class attribute of that name is the member."
+    source := "Lib/enum.py:1331-1332,1410-1412"
+    status := .proven
+    prop := ``ReduceRoundTrip
+    thm := some ``reduceRoundTrip_proven },
+  { id := "corelibs-enum-generate-g"
+    pyFile := "Lib/enum.py"
+    pyFns := ["Enum._generate_next_value_"]
+    statement := "Enum._generate_next_value_ for every value type: start for no values; the sort's TypeError as 'unable to sort non-numeric values' and other exceptions as they are; otherwise the last item of sorted(last_values) plus one, a TypeError of + becoming 'unable to increment ' + repr; under a key order that item is the last one with the greatest key."
+    source := "Lib/enum.py:1265-1283"
+    status := .proven
+    prop := ``EnumGenerateGExact
+    thm := some ``enumGenerateGExact_proven },
+  { id := "corelibs-enum-member-dir"
+    pyFile := "Lib/enum.py"
+    pyFns := ["Enum.__dir__"]
+    statement := "Enum.__dir__ runs object.__dir__ for a mixed-in class, reads __dict__ (AttributeError giving nothing), adds public non-member instance names, walks the mro adding or (for an fget-less property named like a member) discarding names, IndexError on an empty name, and returns the strictly sorted distinct names with the five fixed dunders."
+    source := "Lib/enum.py:1296-1323"
+    status := .proven
+    prop := ``EnumDirExactAll
+    thm := some ``enumDirExactAll_proven }
 ]
 
 end PyLean.CoreLibs.EnumDC

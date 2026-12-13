@@ -23,7 +23,7 @@ Lib/enum.py	237	238	_proto_member.__init__	__init__(self, value)	modelled	coreli
 Lib/enum.py	240	325	_proto_member.__set_name__	__set_name__(self, enum_class, member_name)	modelled	corelibs-enum-set-name	
 Lib/enum.py	335	341	EnumDict.__init__	__init__(self, cls_name=None)	modelled	corelibs-enum-functional-class,corelibs-enum-dict-auto	
 Lib/enum.py	343	443	EnumDict.__setitem__	__setitem__(self, key, value)	modelled	corelibs-enum-dict-branches,corelibs-enum-dict-names-new,corelibs-enum-dict-sunders,corelibs-enum-functional-class,corelibs-enum-dict-auto,corelibs-enum-ignore-tuple	
-Lib/enum.py	446	447	EnumDict.member_names	member_names(self)	todo		todo: list(self._member_names) over the EnumDict model of EnumBuild.lean; no theorem yet
+Lib/enum.py	446	447	EnumDict.member_names	member_names(self)	modelled	corelibs-enum-member-names	
 Lib/enum.py	449	457	EnumDict.update	update(self, members, **more_members)	modelled	corelibs-enum-dict-update,corelibs-enum-dict-update-keys	
 Lib/enum.py	468	479	EnumType.__prepare__	__prepare__(metacls, cls, bases, **kwds)	todo		
 Lib/enum.py	481	693	EnumType.__new__	__new__(metacls, cls, bases, classdict, *, boundary=None, _simple=False, **kwds)	todo		changed-in-3.15:
@@ -51,14 +51,14 @@ Lib/enum.py	1118	1129	EnumType.__signature__	__signature__(cls)	todo
 Lib/enum.py	1175	1234	Enum.__new__	__new__(cls, value)	modelled	corelibs-enum-lookup-g,corelibs-enum-strict-named,corelibs-enum-value-alias-found	review: afterSearch now runs the value's repr (:1220) before every non-member outcome, .raises e included, but :1207 catches only Exception, so a BaseException from _missing_ goes out before :1220 formats anything, and EnumLookupG's new clause rv = .error e' -> afterSearch ip rv (.raises e) = .error e' is false (probe on 3.15.2: E2(R()) with _missing_ raising SystemExit(7) and R.__repr__ raising KeyError raises SystemExit(7), where the clause gives KeyError; KeyboardInterrupt likewise); the %r of _missing_'s result at :1225 is also assumed infallible (E3(2) whose _missing_ returns an object with a __repr__ raising LookupError raises LookupError; the clause says TypeError). The value repr itself is right (E(R()) raises KeyError; E5(R()) with _missing_ raising RuntimeError raises KeyError; a member from _missing_ skips the repr).
 Lib/enum.py	1236	1237	Enum._add_alias_	_add_alias_(self, name)	modelled	corelibs-enum-add-alias	
 Lib/enum.py	1239	1262	Enum._add_value_alias_	_add_value_alias_(self, value)	modelled	corelibs-enum-value-alias-paths,corelibs-enum-value-alias-linked-raises,corelibs-enum-value-alias-exclusive,corelibs-enum-value-alias-bound,corelibs-enum-value-alias-found	
-Lib/enum.py	1265	1283	Enum._generate_next_value_	_generate_next_value_(name, start, count, last_values)	todo		todo: sorted(last_values).pop() at :1276 decides the result through the comparison order of list.sort (Objects/listobject.c count_run and binarysort) whenever < raises or is not a total order; the atom model of EnumClass.lean (corelibs-enum-generate) has no float and no raising <, and the generic mirror is not written. Earlier review: works over a fixed atom set, not an abstract ordered type with + 1.
+Lib/enum.py	1265	1283	Enum._generate_next_value_	_generate_next_value_(name, start, count, last_values)	todo		remodelled: corelibs-enum-generate-g (generic over Ops, sorted() through ListSort.listSortImplF, floats and raising < difftested); awaiting re-review, prefill skips rows a review found HOLLOW
 Lib/enum.py	1286	1287	Enum._missing_	_missing_(cls, value)	excluded		trivial: returns None whatever the arguments, no branch
 Lib/enum.py	1289	1291	Enum.__repr__	__repr__(self)	modelled	corelibs-enum-repr-str	
 Lib/enum.py	1293	1294	Enum.__str__	__str__(self)	modelled	corelibs-enum-repr-str	
-Lib/enum.py	1296	1323	Enum.__dir__	__dir__(self)	todo		todo: needs the class __dict__, the mro walk over _member_map_ and object.__dir__; not modelled at member level
+Lib/enum.py	1296	1323	Enum.__dir__	__dir__(self)	modelled	corelibs-enum-member-dir	
 Lib/enum.py	1325	1326	Enum.__format__	__format__(self, format_spec)	modelled	corelibs-enum-repr-str	candidates:coll-userstring-format-spec
 Lib/enum.py	1328	1329	Enum.__hash__	__hash__(self)	modelled	corelibs-enum-hash-name	
-Lib/enum.py	1331	1332	Enum.__reduce_ex__	__reduce_ex__(self, proto)	todo		todo: returns (self.__class__, (self._value_,)); the meaning is the pickle round trip through EnumType.__call__, which the member-level model does not connect to the class model yet
+Lib/enum.py	1331	1332	Enum.__reduce_ex__	__reduce_ex__(self, proto)	modelled	corelibs-enum-reduce-roundtrip	
 Lib/enum.py	1334	1335	Enum.__deepcopy__	__deepcopy__(self, memo)	excluded		trivial: returns self, no branch; memo is not read
 Lib/enum.py	1337	1338	Enum.__copy__	__copy__(self)	excluded		trivial: returns self, no branch
 Lib/enum.py	1349	1351	Enum.name	name(self)	excluded		trivial: returns the field self._name_, no branch; the enum.property access path is property.__get__ (corelibs-enum-property-get)
@@ -66,7 +66,7 @@ Lib/enum.py	1354	1356	Enum.value	value(self)	excluded		trivial: returns the fiel
 Lib/enum.py	1376	1395	StrEnum.__new__	__new__(cls, *values)	modelled	corelibs-enum-strenum-rules	review: The fallible repr at :1379, :1383 and :1387 is right (probes on 3.15.2: R(), (b'x', R()), (b'x', 'ascii', R()) and four arguments raise the repr's exception; class S2(StrEnum): A = R() too), but :1391 is `% (values[2])`, not a 1-tuple, so a tuple errors argument is formatted item by item: S._new_member_(S, b'x', 'ascii', (1, R())) and class S3(StrEnum): A = b'x', 'ascii', (1, R()) raise TypeError('not all arguments converted during string formatting (required 1, got 2)'), where withRepr (c.repr reprA) gives the repr's KeyError ((R(),) and () agree by luck). StrEnumNewRules still holds, as its error clause allows a TypeError, but the mirror is wrong at :1391.
 Lib/enum.py	1398	1402	StrEnum._generate_next_value_	_generate_next_value_(name, start, count, last_values)	modelled	corelibs-enum-strenum-generate	
 Lib/enum.py	1405	1407	pickle_by_global_name	pickle_by_global_name(self, proto)	modelled	corelibs-enum-hash-name	
-Lib/enum.py	1410	1412	pickle_by_enum_name	pickle_by_enum_name(self, proto)	todo		todo: returns (getattr, (self.__class__, self._name_)); as for Enum.__reduce_ex__, the round trip through getattr on the class model is not stated yet
+Lib/enum.py	1410	1412	pickle_by_enum_name	pickle_by_enum_name(self, proto)	modelled	corelibs-enum-reduce-roundtrip	
 Lib/enum.py	1437	1453	Flag._generate_next_value_	_generate_next_value_(name, start, count, last_values)	modelled	corelibs-enum-flag-generate-g	review: :1452 is `'invalid flag value %r' % last_value`, with no tuple around last_value, so a tuple last value is formatted item by item rather than by repr, and FlagGenerateG's new clause (repr m raises e' -> e' goes out) is false: Flag._generate_next_value_('n', 1, 1, [(1, R())]) and class F(Flag): A = (1, R()); B = auto() raise TypeError('not all arguments converted during string formatting (required 1, got 2)') on 3.15.2, while repr((1, R())) raises KeyError. The rest holds (probes: [R(ValueError)] raises ValueError('repr'); [(R(),)] KeyError; [()] and [(1, 2)] TypeError; a bit_length raising SystemExit goes out with no repr).
 Lib/enum.py	1456	1461	Flag._iter_member_by_value_	_iter_member_by_value_(cls, value)	modelled	corelibs-enum-flag-iter,corelibs-enum-flag-iter-members,corelibs-enum-len-iter	
 Lib/enum.py	1466	1473	Flag._iter_member_by_def_	_iter_member_by_def_(cls, value)	modelled	corelibs-enum-flag-iter	
@@ -84,7 +84,7 @@ Lib/enum.py	1637	1646	Flag.__xor__	__xor__(self, other)	modelled	corelibs-enum-f
 Lib/enum.py	1648	1657	Flag.__invert__	__invert__(self)	modelled	corelibs-enum-flag-operands,corelibs-enum-invert-bits	
 Lib/enum.py	1670	1674	_high_bit	_high_bit(value)	modelled	corelibs-enum-high-bit	
 Lib/enum.py	1676	1689	unique	unique(enumeration)	modelled	corelibs-enum-unique-distinct,corelibs-enum-unique-named,corelibs-enum-unique-aliases	
-Lib/enum.py	1691	1697	_dataclass_repr	_dataclass_repr(self)	todo		todo: model dataclassRepr in EnumMember.lean (filterMapM over __dataclass_fields__); its theorem is not written yet
+Lib/enum.py	1691	1697	_dataclass_repr	_dataclass_repr(self)	modelled	corelibs-enum-dataclass-repr	
 Lib/enum.py	1699	1706	global_enum_repr	global_enum_repr(self)	modelled	corelibs-enum-global-reprs	
 Lib/enum.py	1708	1729	global_flag_repr	global_flag_repr(self)	modelled	corelibs-enum-global-reprs	
 Lib/enum.py	1731	1739	global_str	global_str(self)	modelled	corelibs-enum-global-reprs	

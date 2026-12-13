@@ -517,17 +517,27 @@ def globalStr (E : Env σ O) (view : σ → MView O) : PyS σ (Sum (List Char) O
     pure (.inl (m.clsName ++ "(".toList ++ r ++ ")".toList))
   else pure (.inr m.name)
 
-/-- `_dataclass_repr(self)`, Lib/enum.py:1691-1697. `fields` is `self.__dataclass_fields__`, its keys (the field
-names, `str`s) in order with each `Field`'s `repr` attribute; the callbacks do not change it (a change of that dict
-during the loop is out of scope). The generator is consumed by `', '.join` item by item: `dcf[k].repr` tested, then
-`getattr(self, k)`, then `'%s=%r' % (k, ...)`. -/
-def dataclassRepr (E : Env σ O) (self : O) (fields : List (List Char × O)) : PyS σ (List Char) := do
-  let parts ← fields.filterMapM fun (k, r) => do
+/-- The generator of `_dataclass_repr`, Lib/enum.py:1693-1697, run to its end by `', '.join` (which makes a list of
+it first, `PySequence_Fast`, Objects/unicodeobject.c `PyUnicode_Join`): for each key `k` of `dcf` in order,
+`dcf[k].repr` is tested (its truth, Python code), and when true `getattr(self, k)` runs, then `'%s=%r' % (k, value)`:
+`%s` of the `str` `k` is `k`, `%r` of the value is `pctR`. The first exception goes out with its state. -/
+def dcReprParts (E : Env σ O) (self : O) : List (List Char × O) → PyS σ (List (List Char))
+  | [] => pure []
+  | (k, r) :: rest => do
     if ← E.truth r then
       let v ← E.getattr self k
       let s ← pctR E v
-      pure (some (k ++ "=".toList ++ s))
-    else pure none
+      let ps ← dcReprParts E self rest
+      pure ((k ++ "=".toList ++ s) :: ps)
+    else dcReprParts E self rest
+
+/-- `_dataclass_repr(self)`, Lib/enum.py:1691-1697. `dcf` is `self.__dataclass_fields__` (:1692), an attribute
+lookup that may raise; it gives the dict's keys (the field names, `str`s) in order, each with its `Field`'s `repr`
+attribute (a slot of `Field`, read without Python code). The callbacks do not change that dict (a change during the loop
+is out of scope). Then the generator, then `', '.join`. -/
+def dataclassRepr (E : Env σ O) (self : O) (dcf : PyS σ (List (List Char × O))) : PyS σ (List Char) := do
+  let fields ← dcf
+  let parts ← dcReprParts E self fields
   pure (", ".toList.intercalate parts)
 
 /-- `StrEnum._generate_next_value_(name, start, count, last_values)`, Lib/enum.py:1398-1402: `name.lower()`, for a

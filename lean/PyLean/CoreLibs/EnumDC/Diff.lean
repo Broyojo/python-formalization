@@ -3,6 +3,7 @@ import PyLean.CoreLibs.EnumDC.EnumObj
 import PyLean.CoreLibs.EnumDC.Dataclass
 import PyLean.CoreLibs.EnumDC.DcAnnot
 import PyLean.CoreLibs.EnumDC.EnumMemberDiff
+import PyLean.CoreLibs.EnumDC.EnumG2Diff
 
 /-! Differential-testing handler for `corelibs` cases with `"fn": "enumdc.<name>"`.
 The dispatcher in `CoreLibs/Diff.lean` strips the `enumdc.` prefix. -/
@@ -282,7 +283,7 @@ def runClass (j : Json) : Except String Json := do
     | .ok c => classOp d { c with ownRepr := ownReprOf j } (← field j "op")
 
 def dictJ (d : EnumDict) : Json :=
-  toJson [toJson (d.items.map fun p => toJson [nameJ p.1, encEV p.2]), toJson (d.memberNames.map nameJ),
+  toJson [toJson (d.items.map fun p => toJson [nameJ p.1, encEV p.2]), toJson (d.memberNamesProp.map nameJ),
     toJson (d.lastValues.map encEV)]
 
 def runUpdate (j : Json) : Except String Json := do
@@ -878,7 +879,7 @@ def run (fn : String) (j : Json) : Except String Json := do
               encAtom k.start, toJson (k.boundary.map (fun b => if b == 0 then "strict" else "keep")), toJson k.module,
               toJson k.qualname])
           (enumCallG evOps c none value more kw .none))
-  | _ => runEm fn j
+  | _ => if fn.startsWith "e2_" then runE2 fn j else runEm fn j
 
 def handler : Handler := fun fn j => some (run fn j)
 
