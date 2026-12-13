@@ -7,6 +7,7 @@ import PyLean.CoreLibs.EnumDC.EnumObjProps
 import PyLean.CoreLibs.EnumDC.EnumFlagProps
 import PyLean.CoreLibs.EnumDC.EnumMemberProps
 import PyLean.CoreLibs.EnumDC.EnumG2Props
+import PyLean.CoreLibs.EnumDC.EnumTypeG2Props
 
 /-! Registry for the `EnumDC` area of CoreLibs: Lib/enum.py, Lib/dataclasses.py, CPython 3.15.2. -/
 
@@ -940,7 +941,71 @@ def entries : List Entry := [
     source := "Lib/enum.py:1296-1323"
     status := .proven
     prop := ``EnumDirExactAll
-    thm := some ``enumDirExactAll_proven }
+    thm := some ``enumDirExactAll_proven },
+  { id := "corelibs-enum-type-repr"
+    pyFile := "Lib/enum.py"
+    pyFns := ["EnumType.__repr__"]
+    statement := "EnumType.__repr__ gives <flag 'Name'> for a Flag subclass once Flag exists and <enum 'Name'> otherwise, the name written as repr writes a str."
+    source := "Lib/enum.py:828-832"
+    status := .proven
+    prop := ``EnumTypeReprExact
+    thm := some ``enumTypeReprExact_proven },
+  { id := "corelibs-enum-type-dir"
+    pyFile := "Lib/enum.py"
+    pyFns := ["EnumType.__dir__"]
+    statement := "EnumType.__dir__ returns the strictly sorted distinct names of the ten fixed dunders, the member names (_member_map_ keys for a Flag, _member_names_ otherwise), __new__ when the class has its own member __new__, and __init_subclass__ always (the identity test compares fresh bound methods), plus dir(member_type) for a mixed-in type, whose exception goes out."
+    source := "Lib/enum.py:778-798"
+    status := .proven
+    prop := ``EnumTypeDirExactAll
+    thm := some ``enumTypeDirExactAll_proven },
+  { id := "corelibs-enum-type-members"
+    pyFile := "Lib/enum.py"
+    pyFns := ["EnumType.__members__"]
+    statement := "For every class body with distinct names, __members__ maps exactly the body's names (aliases included) to the canonical member, any other name is a KeyError, and item assignment is the read-only mappingproxy TypeError."
+    source := "Lib/enum.py:819-826"
+    status := .proven
+    prop := ``MembersExact
+    thm := some ``membersExact_proven },
+  { id := "corelibs-enum-type-signature"
+    pyFile := "Lib/enum.py"
+    pyFns := ["EnumType.__signature__"]
+    statement := "For every class body with distinct names, a class with members has signature (*values) and a call looks a value up; an empty class has the functional-API signature and a call with two or more arguments creates a class."
+    source := "Lib/enum.py:1118-1129"
+    status := .proven
+    prop := ``SignatureExact
+    thm := some ``signatureExact_proven },
+  { id := "corelibs-enum-check-existing"
+    pyFile := "Lib/enum.py"
+    pyFns := ["EnumType._check_for_existing_members_"]
+    statement := "_check_for_existing_members_ returns None when no base's mro holds an enum class with members; otherwise the first such class in loop order is reported: its repr runs, then TypeError <enum 'name'> cannot extend repr(base)."
+    source := "Lib/enum.py:946-955"
+    status := .proven
+    prop := ``CheckExistingExactAll
+    thm := some ``checkExistingExactAll_proven },
+  { id := "corelibs-enum-data-type"
+    pyFile := "Lib/enum.py"
+    pyFns := ["EnumType._find_data_type_", "EnumType._get_mixins_"]
+    statement := "_find_data_type_ walks each base's mro (object skipped, an enum contributes its non-object _member_type_, a class with __new__ or __dataclass_fields__ contributes the first non-enum candidate of that chain), returns None, the one data type, or raises TypeError too many data types; _get_mixins_ returns (object, Enum) for no bases, the TypeError for a non-enum last base, else (data type or object, last base)."
+    source := "Lib/enum.py:957-974, 998-1023"
+    status := .proven
+    prop := ``DataTypeExactAll
+    thm := some ``dataTypeExactAll_proven },
+  { id := "corelibs-enum-data-repr"
+    pyFile := "Lib/enum.py"
+    pyFns := ["EnumType._find_data_repr_"]
+    statement := "_find_data_repr_ returns, for the first non-object class in the bases' mros that is an enum or has its own __repr__: the enum's _value_repr_, _dataclass_repr for a dataclass with generated repr (its params' repr flag is read, fallibly), or the class's own __repr__; None when none exists."
+    source := "Lib/enum.py:976-996"
+    status := .proven
+    prop := ``DataReprExactAll
+    thm := some ``dataReprExactAll_proven },
+  { id := "corelibs-enum-find-new"
+    pyFile := "Lib/enum.py"
+    pyFns := ["EnumType._find_new_"]
+    statement := "_find_new_ with a non-None classdict __new__ returns it, save_new when there is a first enum; otherwise it searches __new_member__ then __new__ over (member_type, first_enum) skipping None, None.__new__, object.__new__ and Enum.__new__, falling back to object.__new__; use_args is False with no first enum, else whether the chosen __new__ is not Enum.__new__ or object.__new__."
+    source := "Lib/enum.py:1025-1068"
+    status := .proven
+    prop := ``FindNewExactAll
+    thm := some ``findNewExactAll_proven }
 ]
 
 end PyLean.CoreLibs.EnumDC

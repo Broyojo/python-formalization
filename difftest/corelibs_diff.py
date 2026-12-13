@@ -7765,8 +7765,263 @@ def enumdc_e2_gdir(rng):
     return c
 
 
+# ---- e2_* for the EnumType methods (EnumTypeG2.lean) ----
+def enumdc_e2_pool():
+    E = enumdc_enum
+    import dataclasses
+
+    class M0:
+        pass
+
+    class MN:
+        def __new__(cls, *a):
+            return object.__new__(cls)
+
+    class MR:
+        def __repr__(self):
+            return "MR"
+
+    class SubMN(MN):
+        pass
+
+    class SubM0(M0):
+        pass
+
+    @dataclasses.dataclass
+    class DC:
+        x: int = 0
+
+    @dataclasses.dataclass(repr=False)
+    class DCnr:
+        x: int = 0
+
+    class NM:
+        __new_member__ = staticmethod(lambda cls, *a: None)
+
+    class E0(E.Enum):
+        pass
+
+    class EM(E.Enum):
+        A = 1
+
+    class EI(E.IntEnum):
+        pass
+
+    class EIM(E.IntEnum):
+        A = 1
+
+    class EN(E.Enum):
+        def __new__(cls, v):
+            o = object.__new__(cls)
+            o._value_ = v
+            return o
+
+    class FM(E.Flag):
+        A = 1
+    return [object, int, str, M0, MN, MR, SubMN, SubM0, DC, DCnr, NM, E.Enum, E0, EM, E.IntEnum, EI, EIM, EN,
+            E.Flag, FM, E.StrEnum]
+
+
+enumdc_E2POOL = None
+
+
+def enumdc_e2_graph(bases):
+    E = enumdc_enum
+    allc, objs = [], []
+
+    def cid(c):
+        for i, x in enumerate(allc):
+            if x is c:
+                return i
+        allc.append(c)
+        return len(allc) - 1
+
+    def oid(o):
+        for i, x in enumerate(objs):
+            if x is o:
+                return i
+        objs.append(o)
+        return len(objs) - 1
+    oid(None)
+    cid(object)
+    cid(E.Enum)
+    for b in bases:
+        for c in b.__mro__:
+            cid(c)
+    rows, own = [], []
+    i = 0
+    while i < len(allc):
+        c = allc[i]
+        isE = isinstance(c, E.EnumType)
+        mt = cid(c._member_type_) if isE else 0
+        vr = oid(c._value_repr_) if isE else 0
+        names = [n for n in ("__new__", "__dataclass_fields__", "__repr__", "__dataclass_params__") if n in c.__dict__]
+        dcr = bool(c.__dict__["__dataclass_params__"].repr) if "__dataclass_params__" in c.__dict__ else False
+        own.append(oid(c.__dict__["__repr__"]) if "__repr__" in c.__dict__ else 0)
+        rows.append([c is object, isE, bool(c._member_names_) if isE else False, mt, vr, names,
+                     [cid(m) for m in c.__mro__], repr(c), dcr])
+        i += 1
+    return allc, objs, rows, own, cid, oid
+
+
+def enumdc_e2_gcls(rng):
+    global enumdc_E2POOL
+    if enumdc_E2POOL is None:
+        enumdc_E2POOL = enumdc_e2_pool()
+    pool = enumdc_E2POOL
+    idx = [rng.randrange(len(pool)) for _ in range(rng.choice([0, 1, 1, 2, 2, 2, 3]))]
+    if idx and rng.random() < .6:
+        idx[-1] = rng.choice([11, 12, 13, 14, 15, 16, 17, 18, 19, 20])
+    return {"fn": "enumdc.e2_cls", "idx": idx}
+
+
+def enumdc_e2_clsrun(case):
+    E = enumdc_enum
+    pool = enumdc_E2POOL or enumdc_e2_pool()
+    bases = tuple(pool[i] for i in case["idx"])
+    allc, objs, rows, own, cid, oid = enumdc_e2_graph(bases)
+
+    def enc(f):
+        return f
+    r1 = py_result(lambda: E.EnumType._check_for_existing_members_("N", bases))
+    r2 = py_result(lambda: (lambda t: None if t is None else cid(t))(E.EnumType._find_data_type_("N", bases)))
+    r3 = py_result(lambda: [cid(x) for x in E.EnumType._get_mixins_("N", bases)])
+
+    def dr():
+        r = E.EnumType._find_data_repr_("N", bases)
+        if r is None:
+            return None
+        if r is E._dataclass_repr:
+            return "dc"
+        return oid(r)
+    r4 = py_result(dr)
+    if "exc" in r2:
+        r2["msg"] = "?"
+    if "exc" in r3 and r3["msg"].startswith("too many"):
+        r3["msg"] = "?"
+    return {"ok": [r1, r2, r3, r4]}, rows, own, cid(object), cid(E.Enum)
+
+
+def enumdc_e2_gnew(rng):
+    return {"fn": "enumdc.e2_new", "cnewq": rng.random() < .25, "mti": rng.randrange(0, 7), "fei": rng.randrange(0, 6)}
+
+
+def enumdc_e2_newdata(case):
+    E = enumdc_enum
+
+    class MN:
+        def __new__(cls, *a):
+            return object.__new__(cls)
+
+    class NM:
+        __new_member__ = staticmethod(lambda cls, *a: None)
+
+    class EN(E.Enum):
+        def __new__(cls, v):
+            o = object.__new__(cls)
+            o._value_ = v
+            return o
+
+    class ENM(E.Enum):
+        A = 1
+    mts = [object, int, str, MN, NM, E.Enum, float]
+    fes = [None, E.Enum, E.IntEnum, EN, ENM, E.Flag]
+    objs = []
+
+    def oid(o):
+        for i, x in enumerate(objs):
+            if x is o:
+                return i
+        objs.append(o)
+        return len(objs) - 1
+    k = [oid(None), oid(None.__new__), oid(object.__new__), oid(E.Enum.__new__)]
+    mt, fe = mts[case["mti"]], fes[case["fei"]]
+    f = lambda cls, *a: None
+    cd = {"__new__": f} if case["cnewq"] else {}
+    attrs = []
+    for o in (mt, fe):
+        for m in ("__new_member__", "__new__"):
+            attrs.append([oid(o), m, oid(getattr(o, m, None))])
+    data = {"k": k, "attrs": attrs, "mt": oid(mt)}
+    if fe is not None:
+        data["fe"] = oid(fe)
+    if case["cnewq"]:
+        data["cnew"] = oid(f)
+    return data, (cd, mt, fe), oid
+
+
+def enumdc_e2_gtdir(rng):
+    return {"fn": "enumdc.e2_tdir", "k": rng.randrange(0, 8)}
+
+
+def enumdc_e2_tclasses():
+    E = enumdc_enum
+
+    class A(E.Enum):
+        X = 1
+        Y = 2
+        Z = 1
+
+    class B(E.IntEnum):
+        P = 1
+
+    class C(E.Flag):
+        R = 1
+        G = 2
+        RG = 3
+        W = 1
+
+    class D(E.Enum):
+        def __new__(cls, v):
+            o = object.__new__(cls)
+            o._value_ = v
+            return o
+        Q = 5
+
+    class F(E.StrEnum):
+        S = "s"
+
+    class G(E.IntFlag):
+        H = 4
+
+    class H(E.Enum):
+        pass
+    return [A, B, C, D, F, G, H, E.Enum]
+
+
+def enumdc_e2_tdirdata(case):
+    E = enumdc_enum
+    C = enumdc_e2_tclasses()[case["k"]]
+    return C, {"flag": issubclass(C, E.Flag), "mapkeys": list(C._member_map_.keys()), "names": list(C._member_names_),
+               "ownnew": C._new_member_ is not object.__new__, "plain": C._member_type_ is object,
+               "dirmix": dir(C._member_type_)}
+
+
 def enumdc_e2gen(rng):
     r = rng.randrange(0, 10)
+    if rng.random() < float(os.environ.get("ENUMDC_E2B", ".4")):
+        r2 = rng.randrange(0, 10)
+        if r2 < 5:
+            c = enumdc_e2_gcls(rng)
+            _, rows, own, o, e = enumdc_e2_clsrun(c)
+            c.update({"cls": rows, "own": own, "object": o, "enum": e, "bases": list(range(0))})
+            pool = enumdc_E2POOL
+            allc, _, _, _, cid, _ = enumdc_e2_graph(tuple(pool[i] for i in c["idx"]))
+            c["bases"] = [cid(pool[i]) for i in c["idx"]]
+            return c
+        if r2 < 8:
+            c = enumdc_e2_gnew(rng)
+            data, _, _ = enumdc_e2_newdata(c)
+            c.update(data)
+            return c
+        if r2 < 9:
+            c = enumdc_e2_gtdir(rng)
+            c.update(enumdc_e2_tdirdata(c)[1])
+            return c
+        k = rng.randrange(0, 8)
+        C = enumdc_e2_tclasses()[k]
+        return {"fn": "enumdc.e2_trepr", "k": k,
+                "name": C.__name__, "flag": issubclass(C, enumdc_enum.Flag), "members": bool(C._member_names_)}
     if r < 5:
         n = rng.choice([0, 1, 1, 2, 2, 3, 4, 6, 70])
         vals = [enumdc_e2_gval(rng) for _ in range(n)]
@@ -7815,6 +8070,17 @@ def enumdc_e2run(case):
     if fn == "e2_dir":
         _, m, _ = enumdc_e2_dirdata(case["spec"])
         return py_result(lambda: m.__dir__())
+    if fn == "e2_cls":
+        return enumdc_e2_clsrun(case)[0]
+    if fn == "e2_new":
+        data, (cd, mt, fe), oid = enumdc_e2_newdata(case)
+        return py_result(lambda: (lambda r: [oid(r[0]), r[1], r[2]])(E.EnumType._find_new_(cd, mt, fe)))
+    if fn == "e2_tdir":
+        C, _ = enumdc_e2_tdirdata(case)
+        return py_result(lambda: E.EnumType.__dir__(C))
+    if fn == "e2_trepr":
+        C = enumdc_e2_tclasses()[case["k"]]
+        return {"ok": [repr(C), str(C.__signature__)]}
     raise ValueError(fn)
 
 

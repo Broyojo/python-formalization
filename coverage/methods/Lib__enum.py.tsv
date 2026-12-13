@@ -27,27 +27,27 @@ Lib/enum.py	446	447	EnumDict.member_names	member_names(self)	modelled	corelibs-e
 Lib/enum.py	449	457	EnumDict.update	update(self, members, **more_members)	modelled	corelibs-enum-dict-update,corelibs-enum-dict-update-keys	
 Lib/enum.py	468	479	EnumType.__prepare__	__prepare__(metacls, cls, bases, **kwds)	todo		
 Lib/enum.py	481	693	EnumType.__new__	__new__(metacls, cls, bases, classdict, *, boundary=None, _simple=False, **kwds)	todo		changed-in-3.15:
-Lib/enum.py	695	699	EnumType.__bool__	__bool__(cls)	todo		
+Lib/enum.py	695	699	EnumType.__bool__	__bool__(cls)	excluded		trivial: body is the constant return True with no branch (Lib/enum.py:695-699); nothing to prove
 Lib/enum.py	701	748	EnumType.__call__	__call__(cls, value, names=_not_given, *values, module=None, qualname=None, type=None, start=1, boundary=None)	modelled	corelibs-enum-call-rules	
 Lib/enum.py	750	769	EnumType.__contains__	__contains__(cls, value)	modelled	corelibs-enum-contains-paths,corelibs-enum-flag-class-contains	
 Lib/enum.py	771	776	EnumType.__delattr__	__delattr__(cls, attr)	modelled	corelibs-enum-attr-guards	
-Lib/enum.py	778	798	EnumType.__dir__	__dir__(cls)	todo		changed-in-3.15:
+Lib/enum.py	778	798	EnumType.__dir__	__dir__(cls)	modelled	corelibs-enum-type-dir	
 Lib/enum.py	800	804	EnumType.__getitem__	__getitem__(cls, name)	modelled	corelibs-enum-round-trip	
 Lib/enum.py	806	810	EnumType.__iter__	__iter__(cls)	modelled	corelibs-enum-round-trip	
 Lib/enum.py	812	816	EnumType.__len__	__len__(cls)	modelled	corelibs-enum-add-alias	
-Lib/enum.py	819	826	EnumType.__members__	__members__(cls)	todo		
-Lib/enum.py	828	832	EnumType.__repr__	__repr__(cls)	todo		
+Lib/enum.py	819	826	EnumType.__members__	__members__(cls)	modelled	corelibs-enum-type-members	
+Lib/enum.py	828	832	EnumType.__repr__	__repr__(cls)	modelled	corelibs-enum-type-repr	
 Lib/enum.py	834	838	EnumType.__reversed__	__reversed__(cls)	modelled	corelibs-enum-round-trip	
 Lib/enum.py	840	851	EnumType.__setattr__	__setattr__(cls, name, value)	modelled	corelibs-enum-attr-guards	
 Lib/enum.py	853	907	EnumType._create_	_create_(cls, class_name, names, *, module=None, qualname=None, type=None, start=1, boundary=None)	modelled	corelibs-enum-functional-class	
 Lib/enum.py	909	945	EnumType._convert_	_convert_(cls, name, module, filter, source=None, *, boundary=None, as_global=False)	todo		
-Lib/enum.py	948	955	EnumType._check_for_existing_members_	_check_for_existing_members_(mcls, class_name, bases)	todo		
-Lib/enum.py	958	974	EnumType._get_mixins_	_get_mixins_(mcls, class_name, bases)	todo		
-Lib/enum.py	977	996	EnumType._find_data_repr_	_find_data_repr_(mcls, class_name, bases)	todo		
-Lib/enum.py	999	1023	EnumType._find_data_type_	_find_data_type_(mcls, class_name, bases)	todo		
-Lib/enum.py	1026	1068	EnumType._find_new_	_find_new_(mcls, classdict, member_type, first_enum)	todo		
+Lib/enum.py	948	955	EnumType._check_for_existing_members_	_check_for_existing_members_(mcls, class_name, bases)	modelled	corelibs-enum-check-existing	
+Lib/enum.py	958	974	EnumType._get_mixins_	_get_mixins_(mcls, class_name, bases)	modelled	corelibs-enum-data-type	
+Lib/enum.py	977	996	EnumType._find_data_repr_	_find_data_repr_(mcls, class_name, bases)	modelled	corelibs-enum-data-repr	
+Lib/enum.py	999	1023	EnumType._find_data_type_	_find_data_type_(mcls, class_name, bases)	modelled	corelibs-enum-data-type	
+Lib/enum.py	1026	1068	EnumType._find_new_	_find_new_(mcls, classdict, member_type, first_enum)	modelled	corelibs-enum-find-new	
 Lib/enum.py	1070	1115	EnumType._add_member_	_add_member_(cls, name, member)	modelled	corelibs-enum-add-alias,corelibs-enum-scan-bases	
-Lib/enum.py	1118	1129	EnumType.__signature__	__signature__(cls)	todo		
+Lib/enum.py	1118	1129	EnumType.__signature__	__signature__(cls)	modelled	corelibs-enum-type-signature	
 Lib/enum.py	1175	1234	Enum.__new__	__new__(cls, value)	modelled	corelibs-enum-lookup-g,corelibs-enum-strict-named,corelibs-enum-value-alias-found	review: afterSearch now runs the value's repr (:1220) before every non-member outcome, .raises e included, but :1207 catches only Exception, so a BaseException from _missing_ goes out before :1220 formats anything, and EnumLookupG's new clause rv = .error e' -> afterSearch ip rv (.raises e) = .error e' is false (probe on 3.15.2: E2(R()) with _missing_ raising SystemExit(7) and R.__repr__ raising KeyError raises SystemExit(7), where the clause gives KeyError; KeyboardInterrupt likewise); the %r of _missing_'s result at :1225 is also assumed infallible (E3(2) whose _missing_ returns an object with a __repr__ raising LookupError raises LookupError; the clause says TypeError). The value repr itself is right (E(R()) raises KeyError; E5(R()) with _missing_ raising RuntimeError raises KeyError; a member from _missing_ skips the repr).
 Lib/enum.py	1236	1237	Enum._add_alias_	_add_alias_(self, name)	modelled	corelibs-enum-add-alias	
 Lib/enum.py	1239	1262	Enum._add_value_alias_	_add_value_alias_(self, value)	modelled	corelibs-enum-value-alias-paths,corelibs-enum-value-alias-linked-raises,corelibs-enum-value-alias-exclusive,corelibs-enum-value-alias-bound,corelibs-enum-value-alias-found	

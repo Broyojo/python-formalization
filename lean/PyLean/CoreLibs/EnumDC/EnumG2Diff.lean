@@ -1,5 +1,5 @@
 import PyLean.CoreLibs.EnumDC.EnumMemberDiff
-import PyLean.CoreLibs.EnumDC.EnumG2
+import PyLean.CoreLibs.EnumDC.EnumTypeG2
 
 /-! Differential-testing cases `enumdc.e2_*` for `EnumG2.lean` and `_dataclass_repr`. -/
 
@@ -134,6 +134,106 @@ def strsJ (l : List (List Char)) : Json := toJson (l.map String.ofList)
 def decStrs (j : Json) : Except String (List (List Char)) := do
   pure ((← j.getArr?).toList.filterMap fun x => (x.getStr?.toOption.map String.toList))
 
+
+def natsOf (j : Json) : Except String (List Nat) := do (← j.getArr?).toList.mapM (·.getNat?)
+
+/-- One class of a case's graph. -/
+structure CgRow where
+  isObject : Bool := false
+  isEnum : Bool := false
+  hasMembers : Bool := false
+  memberType : Nat := 0
+  valueRepr : Nat := 0
+  names : List String := []
+  mro : List Nat := []
+  repr : String := ""
+  dcRepr : Bool := false
+  deriving Inhabited
+
+/-- The class graph of a case: `cls` is a list of `[isObject, isEnum, hasMembers, memberType, valueRepr, inDict
+names, mro, repr, dcRepr]`. -/
+def decCG (j : Json) : Except String (CG Nat Nat × (Nat → List Char) × (Nat → Bool)) := do
+  let cs ← (← (← field j "cls").getArr?).toList.mapM fun c => do
+    let a ← c.getArr?
+    let names ← (← (a.getD 5 .null).getArr?).toList.mapM (·.getStr?)
+    let f0 ← (a.getD 0 .null).getBool?
+    let f1 ← (a.getD 1 .null).getBool?
+    let f2 ← (a.getD 2 .null).getBool?
+    let f3 ← (a.getD 3 .null).getNat?
+    let f4 ← (a.getD 4 .null).getNat?
+    let f6 ← natsOf (a.getD 6 .null)
+    let f7 ← (a.getD 7 .null).getStr?
+    let f8 ← (a.getD 8 .null).getBool?
+    let r : CgRow := ⟨f0, f1, f2, f3, f4, names, f6, f7, f8⟩
+    pure r
+  let row (i : Nat) : CgRow := cs.getD i default
+  let g : CG Nat Nat :=
+    { mro := fun i => (row i).mro, isObject := fun i => (row i).isObject, isEnum := fun i => (row i).isEnum,
+      hasMembers := fun i => (row i).hasMembers, memberType := fun i => (row i).memberType,
+      valueRepr := fun i => (row i).valueRepr, inDict := fun i n => (row i).names.contains (String.ofList n) }
+  pure (g, fun i => (row i).repr.toList, fun i => (row i).dcRepr)
+
+def optNat (j : Json) (k : String) : Option Nat :=
+  match j.getObjValAs? Nat k with
+  | .ok n => some n
+  | .error _ => none
+
+/-- `encPy`, a message that starts with `~` written as `?` (the harness writes `?` for those). -/
+def encQ {α : Type} (enc : α → Json) : Py α → Json
+  | .ok v => Json.mkObj [("ok", enc v)]
+  | .error e => Json.mkObj [("exc", toJson e.className),
+      ("msg", toJson (if e.message.startsWith "~" then "?" else e.message))]
+
+def runE2b (fn : String) (j : Json) : Except String Json := do
+  match fn with
+  | "e2_cls" =>
+    let (g, rp, dcr) ← decCG j
+    let bases ← natsOf (← field j "bases")
+    let own ← natsOf (← field j "own")
+    let cn := "N".toList
+    let setRepr : List Nat → PyS Unit (List Char) := fun _ => pure "?".toList
+    let chk := runS (checkExisting g (fun c => pure (rp c)) cn bases)
+    let dt := runS (findDataType g setRepr cn bases)
+    let objC ← getNat j "object"
+    let enumC ← getNat j "enum"
+    let mx := runS (getMixins g setRepr objC enumC cn bases)
+    let dr := runS (findDataRepr g (fun c => pure (dcr c)) bases)
+    let drJ : DataRepr Nat Nat → Json := fun r => match r with
+      | .valueRepr o => if o == 0 then Json.null else toJson o
+      | .dataclass => toJson "dc"
+      | .own b => toJson (own.getD b 0)
+      | .none => Json.null
+    pure (Json.mkObj [("ok", toJson [encPy (fun (_ : Unit) => Json.null) chk, encQ (fun (o : Option Nat) => toJson o) dt,
+      encQ (fun (p : Nat × Nat) => toJson [p.1, p.2]) mx, encPy drJ dr])])
+  | "e2_new" =>
+    let k ← natsOf (← field j "k")
+    let tbl ← (← (← field j "attrs").getArr?).toList.mapM fun t => do
+      let o ← (← t.getArrVal? 0).getNat?
+      let m ← (← t.getArrVal? 1).getStr?
+      let r ← (← t.getArrVal? 2).getNat?
+      pure (o, m, r)
+    let ne : NewEnv Unit Nat :=
+      { same := fun a b => a == b, noneO := k.getD 0 0, noneNew := k.getD 1 0, objectNew := k.getD 2 0,
+        enumNew := k.getD 3 0,
+        getattrD := fun o m => pure (((tbl.find? (fun t => t.1 == o && t.2.1 == String.ofList m)).map
+          (fun t => t.2.2)).getD (k.getD 0 0)),
+        hash := fun _ => pure 0, eqItem := fun a b => pure (a == b) }
+    let mt ← getNat j "mt"
+    let r := runS (findNew ne (optNat j "cnew") mt (optNat j "fe"))
+    pure (encPy (fun (t : Nat × Bool × Bool) => toJson [toJson t.1, toJson t.2.1, toJson t.2.2]) r)
+  | "e2_tdir" =>
+    let dm ← decStrs (← field j "dirmix")
+    let v : TypeDirView Unit :=
+      { isFlag := ← getBool j "flag", memberMapKeys := ← decStrs (← field j "mapkeys"),
+        memberNames := ← decStrs (← field j "names"), ownNew := ← getBool j "ownnew", plain := ← getBool j "plain",
+        dirMixin := pure dm }
+    pure (encPy strsJ (runS (enumTypeDir v)))
+  | "e2_trepr" =>
+    let r := enumTypeRepr true (← getBool j "flag") (← getStr j "name").toList
+    let hm ← getBool j "members"
+    pure (Json.mkObj [("ok", toJson [toJson (String.ofList r), toJson (sigText (enumSignature hm))])])
+  | _ => throw s!"unknown fn enumdc.{fn}"
+
 def runE2 (fn : String) (j : Json) : Except String Json := do
   match fn with
   | "e2_gen" =>
@@ -162,6 +262,6 @@ def runE2 (fn : String) (j : Json) : Except String Json := do
       { mixin := mixin, objectDir := pure od, instDict := pure inst, memberKeys := members, mro := mro,
         isProp := fun k => pure (k == "pf" || k == "pn") }
     pure (encPy strsJ (runS (enumDir kindEnv dv)))
-  | _ => throw s!"unknown fn enumdc.{fn}"
+  | _ => runE2b fn j
 
 end PyLean.CoreLibs.EnumDC
