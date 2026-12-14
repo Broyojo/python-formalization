@@ -140,7 +140,7 @@ def specialSel {P E M : Type} (F : GFields) (O : GOps P E M) (sr : List S → Py
     let path ← O.concat path part
     next path ex
 
-/-- The `while parts and magic_check.search(parts[-1]) is None` loop, `Lib/glob.py:420-421`. -/
+/-- The `while parts and magic_check.search(parts[-1]) is None` loop, `Lib/glob.py:421-422`. -/
 def litLoop (sep : S) : S → List S → S × List S
   | part, [] => (part, [])
   | part, h :: t => if magicSearch h = none then litLoop sep (part ++ (sep ++ h)) t else (part, h :: t)
