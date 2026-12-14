@@ -11,7 +11,7 @@ Lib/tokenize.py	176	184	Untokenizer.add_whitespace	add_whitespace(self, start)	m
 Lib/tokenize.py	186	201	Untokenizer.add_backslash_continuation	add_backslash_continuation(self, start)	modelled	pygrammar-lex-untokenize-lossless,pygrammar-tok-addws	
 Lib/tokenize.py	203	224	Untokenizer.escape_brackets	escape_brackets(self, token)	modelled	pygrammar-tok-escape	
 Lib/tokenize.py	226	271	Untokenizer.untokenize	untokenize(self, iterable)	modelled	pygrammar-tok-untokenize-method	
-Lib/tokenize.py	273	324	Untokenizer.compat	compat(self, token, iterable)	todo		awaiting review: entry pygrammar-tok-compat
+Lib/tokenize.py	273	324	Untokenizer.compat	compat(self, token, iterable)	modelled	pygrammar-tok-compat	
 Lib/tokenize.py	327	345	untokenize	untokenize(iterable)	modelled	pygrammar-tok-untokenize	
 Lib/tokenize.py	348	357	_get_normal_name	_get_normal_name(orig_enc)	modelled	pygrammar-tok-detect,pygrammar-tok-normal-name	
 Lib/tokenize.py	359	455	detect_encoding	detect_encoding(readline)	modelled	pygrammar-tok-detect,pygrammar-tok-detect-noncodec,pygrammar-tok-open,pygrammar-tok-tokenize	
