@@ -3792,9 +3792,95 @@ class DifflibArea:
             return [out, None]
         return common.py_result(body)
 
+    # ---- diff_bytes with a dfunc that yields a, b, the joined strings and str(n), then extra lines
+    @classmethod
+    def gen_bytes(cls, r):
+        def byt():
+            k = r.random()
+            if k < 0.4:
+                return [r.randrange(128) for _ in range(r.randint(0, 4))]
+            if k < 0.8:
+                return [r.choice([0, 10, 97, 127, 128, 129, 200, 255]) for _ in range(r.randint(0, 4))]
+            return [r.randrange(256) for _ in range(r.randint(0, 6))]
+
+        def arg(p_bad):
+            if r.random() < p_bad:
+                o, v = r.choice(["str", "int", "bad", "none"]), r.randrange(100)
+                ty, rep = {"str": ("str", "'s%d'" % v), "int": ("int", str(v)), "bad": ("Bad", None),
+                           "none": ("NoneType", "None")}[o]
+                d = {"o": o, "v": v, "ty": ty}
+                if rep is not None:
+                    d["r"] = [ord(ch) for ch in rep]
+                return d
+            return {"b": byt(), "ba": r.random() < 0.2}
+
+        def gen_side():
+            return {"items": [arg(0.05) for _ in range(r.randint(0, 4))],
+                    "end": r.choice(["ok"] * 8 + ["boom", "noniter"])}
+
+        def line():
+            k = r.random()
+            if k < 0.6:
+                return {"s": [r.choice([0, 97, 127, 128, 233, 0xdc7f, 0xdc80, 0xdcab, 0xdcff, 0xdd00, 0xd800, 0x10000, 0x1f600])
+                              for _ in range(r.randint(0, 5))]}
+            if k < 0.8:
+                return {"s": [r.randrange(128) for _ in range(r.randint(0, 4))]}
+            return {"ty": "int"}
+
+        return {"mod": "textlibs", "fn": "difflib.bytes", "a": gen_side(), "b": gen_side(),
+                "named": [arg(0.06) for _ in range(5)], "n": r.choice([0, 3, -1, 12]),
+                "extra": [line() for _ in range(r.randint(0, 3))], "dboom": r.random() < 0.1}
+
+    @classmethod
+    def run_bytes(cls, c):
+        import difflib
+
+        class Bad:
+            def __repr__(self):
+                raise ValueError("repr boom")
+
+        def obj(x):
+            if "b" in x:
+                return bytearray(x["b"]) if x["ba"] else bytes(x["b"])
+            o = x["o"]
+            return {"str": "s%d" % x["v"], "int": x["v"], "bad": Bad(), "none": None}[o]
+
+        def side(s):
+            if s["end"] == "noniter":
+                return 5
+            items = [obj(x) for x in s["items"]]
+            if s["end"] == "boom":
+                def it():
+                    yield from items
+                    raise ValueError("iter boom")
+                return it()
+            return items
+
+        def dfunc(a, b, f, t, fd, td, n, lt):
+            yield from a
+            yield from b
+            yield f + t + fd + td + lt + str(n)
+            for x in c["extra"]:
+                yield "".join(map(chr, x["s"])) if "s" in x else 7
+            if c["dboom"]:
+                raise ValueError("dfunc boom")
+
+        def body():
+            out = []
+            nm = [obj(x) for x in c["named"]]
+            try:
+                for x in difflib.diff_bytes(dfunc, side(c["a"]), side(c["b"]), nm[0], nm[1], nm[2], nm[3], c["n"], nm[4]):
+                    out.append(list(x))
+            except Exception as e:
+                return [out, ["exc", {"exc": type(e).__name__, "msg": str(e)}]]
+            return [out, None]
+        return common.py_result(body)
+
     @classmethod
     def gen(cls, r):
         x = r.random()
+        if x < 0.06:
+            return cls.gen_bytes(r)
         if x < 0.2:
             return cls.gen_text(r)
         if x < 0.27:
@@ -3852,6 +3938,8 @@ class DifflibArea:
             return cls.run_html(c)
         if c["fn"] == "difflib.mdiff":
             return cls.run_mdiff(c)
+        if c["fn"] == "difflib.bytes":
+            return cls.run_bytes(c)
 
         def junk(x):
             if x in c["boom"]:

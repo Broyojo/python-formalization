@@ -1,5 +1,6 @@
 import PyLean.DiffCore
 import PyLean.TextLibs.DifflibHtml
+import PyLean.TextLibs.DifflibBytes
 
 /-! `difflib.*` difftest cases; see `difftest/textlibs_diff.py`. -/
 
@@ -374,11 +375,47 @@ def djrunMdiff (j : Json) : Except String Json := do
     (← lineFn (← field j "lj")) (← charFn (← field j "cj"))
   return encPy (fun (x : Json) => x) (.ok (djgenJ djitemJ g))
 
+/-! ### `diff_bytes` cases: `dfunc` yields `a`, `b`, the five strings joined with `str(n)`, then extra lines -/
+
+def djbargOf (j : Json) : Except String BArg := do
+  match j.getObjVal? "b" with
+  | .ok v => return .bytes (← nats v)
+  | .error _ =>
+    let ty ← (← field j "ty").getStr?
+    match j.getObjVal? "r" with
+    | .ok v => return .other ty (.ok (← nats v))
+    | .error _ => return .other ty (.error (.valueError "repr boom"))
+
+def djbgenOf (j : Json) : Except String (Gen BArg) := do
+  let xs ← (← (← field j "items").getArr?).toList.mapM djbargOf
+  match ← (← field j "end").getStr? with
+  | "boom" => return (xs, .error (.valueError "iter boom"))
+  | "noniter" => return ([], .error (.typeError "'int' object is not iterable"))
+  | _ => return (xs, .ok ())
+
+def djdlineOf (j : Json) : Except String DLine := do
+  match j.getObjVal? "s" with
+  | .ok v => return .str (← nats v)
+  | .error _ => return .other (← (← field j "ty").getStr?)
+
+def djrunBytes (j : Json) : Except String Json := do
+  let extra ← (← (← field j "extra").getArr?).toList.mapM djdlineOf
+  let dboom ← getBool j "dboom"
+  let df : DFunc := fun a b f t fd td n lt =>
+    ((a ++ b ++ [f ++ t ++ fd ++ td ++ lt ++ decS n]).map .str ++ extra,
+      if dboom then .error (.valueError "dfunc boom") else .ok ())
+  let ns ← (← (← field j "named").getArr?).toList.mapM djbargOf
+  let g := diffBytes df (← djbgenOf (← field j "a")) (← djbgenOf (← field j "b"))
+    (ns.getD 0 (.bytes [])) (ns.getD 1 (.bytes [])) (ns.getD 2 (.bytes [])) (ns.getD 3 (.bytes []))
+    (← (← field j "n").getInt?) (ns.getD 4 (.bytes []))
+  return encPy (fun (x : Json) => x) (.ok (djgenJ (fun b => Json.arr (b.map toJson).toArray) g))
+
 def run (fn : String) (j : Json) : Except String Json := do
   match fn with
   | "difflib.text" => runText j
   | "difflib.html" => djrunHtml j
   | "difflib.mdiff" => djrunMdiff j
+  | "difflib.bytes" => djrunBytes j
   | "difflib.obj" =>
     let t ← ((← (← field j "elems").getArr?).mapM elOf)
     let o := elOps t
