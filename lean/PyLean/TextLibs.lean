@@ -18,6 +18,8 @@ import PyLean.TextLibs.DifflibHtmlProps
 import PyLean.TextLibs.DifflibBytesProps
 import PyLean.TextLibs.DifflibFlags
 import PyLean.TextLibs.DifflibSplit
+import PyLean.TextLibs.DifflibTable
+import PyLean.TextLibs.DifflibCloseProps
 import PyLean.TextLibs.CsvSniffProps
 import PyLean.TextLibs.EtreeProps
 import PyLean.TextLibs.EtreePathProps
@@ -331,7 +333,22 @@ def difflibHtmlEntries : List Entry := [
     statement := "_split_line for every line number, text and int/None wrapcolumn: the scan takes the fewest marker tokens (\\0 with its mark char, \\1, visible chars) whose visible chars reach max, its wrap point their length and the mark open after them, a reached trailing \\0 the IndexError; the call is the recursion on that split point (falsy line number or fitting text appended as is, else text[:i] (+\\1 when a mark is open) then the rest ('\\0'+mark in front) under '>'; no progress ends in RecursionError after the first entry); the model's fuel never runs out."
     source := "Lib/difflib.py:1807-1860", status := .proven
     prop := ``SplitLineBody, thm := some ``splitLineBody_proven
-    notes := "Witnesses slW_plain, slW_marks, slW_close, slW_nulfit, slW_trail, slW_norep (each run on 3.15.2) reject not skipping the mark character, dropping the NUL allowance of the fit test, not placing markers, n <= max, not resetting the mark at \\1, and keeping the line number. Scope: an int or None wrapcolumn; at the recursion limit only the first appended entry is kept." }
+    notes := "Witnesses slW_plain, slW_marks, slW_close, slW_nulfit, slW_trail, slW_norep (each run on 3.15.2) reject not skipping the mark character, dropping the NUL allowance of the fit test, not placing markers, n <= max, not resetting the mark at \\1, and keeping the line number. Scope: an int or None wrapcolumn; at the recursion limit only the first appended entry is kept." },
+  { id := "textlibs-difflib-make-table", pyFile := "Lib/difflib.py", pyFns := ["HtmlDiff.make_table"]
+    statement := "make_table for every HtmlDiff state, _default_prefix, line lists, descriptions, context and int or float numlines: the str-limit ValueError of _make_prefix first; else the prefix pair and the class attribute + 1 are kept whatever follows, then _tab_newline_replace (its error), _mdiff with context_lines = numlines only when context, _line_wrapper only for a truthy wrapcolumn, _collect_lines, _convert_flags (their errors), the rows (a separator row before each None flag past index 0, else the fmt row; IndexError on short lists), the header row when either description is non-empty, the table template with prefix[1], and the \\0+ \\0- \\0^ \\1 \\t replace chain, in that order"
+    source := "Lib/difflib.py:1995-2072", status := .proven
+    prop := ``MakeTableBody, thm := some ``makeTableBody_proven
+    notes := "Composes the models of _make_prefix, _tab_newline_replace, _mdiff (DifflibHtml.mdiff, difftested; its own row is still todo), _line_wrapper, _collect_lines and _convert_flags. Witnesses mtW_noDiff, mtW_sep, mtW_wc0, mtW_todesc, mtW_prefixFirst, mtW_tab (each run on 3.15.2) reject ignoring context, a separator at index 0, swapped add/sub spans, wrapcolumn is not None, a header needing both descriptions, prefixing after the tab pass, no tab replace, prefix[0]. Scope: float numlines with context raises the TypeError of [None]*float; ctx past 2**60-1 is the deterministic MemoryError of list_repeat." },
+  { id := "textlibs-difflib-make-file", pyFile := "Lib/difflib.py", pyFns := ["HtmlDiff.make_file"]
+    statement := "make_file for every state and charset: make_table runs first (its state change and error kept), then an unknown encoding raises LookupError('unknown encoding: <name>'), a non-text codec the 'is not a text encoding' LookupError, else the file template with the charset name, styles, table and legend, every character the codec cannot encode replaced by &#<decimal>;"
+    source := "Lib/difflib.py:1757-1782", status := .proven
+    prop := ``MakeFileBody, thm := some ``makeFileBody_proven
+    notes := "Witnesses mfW_ascii, mfW_lookup (run on 3.15.2) reject the strict and replace error handlers, a hard-coded charset, and looking the codec up before make_table. Scope: a codec is the set of code points it encodes (single-character xmlcharrefreplace); other codec behaviour is out of scope." },
+  { id := "textlibs-difflib-get-close-matches", pyFile := "Lib/difflib.py", pyFns := ["get_close_matches"]
+    statement := "get_close_matches for every element type (fallible __hash__/__eq__), possibility objects (fallible ==, <, >), int n, float or int cutoff and list.sort: n <= 0 raises ValueError('n must be > 0: <repr>'), then an out-of-range cutoff ValueError, then set_seq2(word) errors, then each possibility in order scored as on a fresh matcher (real_quick, quick, ratio, each only when the previous passed; the reused matcher's caches and the x is self.a shortcut are unobservable), and the (ratio, x) list goes through the reviewed heapq.nlargest model with tuple comparison"
+    source := "Lib/difflib.py:667-715", status := .proven
+    prop := ``GetCloseMatchesBody, thm := some ``getCloseMatchesBody_proven
+    notes := "Type invariants: the same object (is) has the same elements, and '' has none. Witnesses clW_ge, clW_tie, clW_n0, clW_cut0, clW_doc, clW_quick, clW_real, clW_max, clW_stable (each run on 3.15.2) reject ratio > cutoff, if n < 0, 0.0 < cutoff, no real_quick test, no quick test, no _nlargest, sorted() for n == 1, a ratio-only key, and a reversed ascending sort in heapq. Scope: possibilities is a list; n an int; cutoff a float or an int." }
 ]
 
 def entries : List Entry := [

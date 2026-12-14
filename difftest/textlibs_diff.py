@@ -3213,6 +3213,99 @@ class DifflibArea:
                 "boom": [r.randrange(n)] if r.random() < 0.2 else [], "ops": cls.gen_ops(r, a, b, seq)}
 
     @classmethod
+    def gen_close(cls, r):
+        """get_close_matches over element objects (as gen_obj) and possibility objects: list subclasses
+        with a key, whose __eq__/__lt__/__gt__ may raise, repeated in the list; equal keys and equal
+        ratios, so ties reach the possibilities' comparisons; int or float n and cutoff edges."""
+        base = cls.gen_obj(r)
+        elems = base["elems"]
+        ne = len(elems)
+
+        def seq():
+            return [r.randrange(ne) for _ in range(r.randint(0, 6))]
+        word = seq()
+        np_ = r.randint(0, 7)
+        poss = []
+        boom = r.random() < 0.3
+        for _ in range(np_):
+            e = seq() if r.random() < 0.6 or not word else list(word)
+            if word and r.random() < 0.3:
+                e = list(word[:-1]) if r.random() < 0.5 else list(word) + [r.randrange(ne)]
+            poss.append({"e": e, "k": r.randrange(3), "eqb": boom and r.random() < 0.2,
+                         "ltb": boom and r.random() < 0.2, "gtb": boom and r.random() < 0.2})
+        ps = []
+        if np_:
+            for _ in range(r.randint(0, 9)):
+                ps.append(r.randrange(np_))
+                if ps and r.random() < 0.2:
+                    ps.append(ps[-1])
+        x = r.random()
+        if x < 0.8:
+            cut = {"f": float_bits(r.choice([0.0, 0.0, -0.0, 0.1, 0.3, 0.5, 0.5, 0.6, 2 / 3, 0.75, 1.0, -0.1, 1.5,
+                                             float("nan"), float("inf"), 5e-324]))}
+        else:
+            cut = {"i": cls.int_spec(r, [0, 0, 1, 1, 2, -1, True, False])}
+            if cut["i"] is True or cut["i"] is False:
+                cut["i"] = int(cut["i"])
+        n = cls.int_spec(r, [1, 1, 2, 2, 3, 3, 4, 10, 0, -1, 2 ** 63])
+        return {"mod": "textlibs", "fn": "difflib.close", "elems": elems, "poss": poss, "ps": ps,
+                "w": "" if r.random() < 0.08 else word, "n": n, "cut": cut}
+
+    @classmethod
+    def run_close(cls, c):
+        import difflib
+
+        class El:
+            __slots__ = ("i", "v", "h", "bad")
+
+            def __init__(self, i, d):
+                self.i, self.v, self.h, self.bad = i, d["v"], d["h"], d["bad"]
+
+            def __hash__(self):
+                if self.h is None:
+                    raise ValueError(f"hash {self.i}")
+                return self.h
+
+            def __eq__(self, o):
+                if o.i in self.bad:
+                    raise ValueError(f"eq {self.i} {o.i}")
+                return self.v == o.v
+
+        els = [El(i, d) for i, d in enumerate(c["elems"])]
+
+        class P(list):
+            def __init__(self, i, d):
+                super().__init__(els[j] for j in d["e"])
+                self.i, self.d = i, d
+
+            def __eq__(self, o):
+                if self.d["eqb"]:
+                    raise ValueError(f"peq {self.i} {o.i}")
+                return self.d["k"] == o.d["k"]
+
+            def __lt__(self, o):
+                if self.d["ltb"]:
+                    raise ValueError(f"plt {self.i} {o.i}")
+                return self.d["k"] < o.d["k"]
+
+            def __gt__(self, o):
+                if self.d["gtb"]:
+                    raise ValueError(f"pgt {self.i} {o.i}")
+                return self.d["k"] > o.d["k"]
+
+            __hash__ = None
+
+        pt = [P(i, d) for i, d in enumerate(c["poss"])]
+        ps = [pt[i] for i in c["ps"]]
+        word = "" if c["w"] == "" else [els[i] for i in c["w"]]
+        cut = bits_float(c["cut"]["f"]) if "f" in c["cut"] else cls.int_of(c["cut"]["i"])
+
+        def body():
+            res = difflib.get_close_matches(word, ps, cls.int_of(c["n"]), cut)
+            return [x.i for x in res]
+        return common.py_result(body)
+
+    @classmethod
     def run_obj(cls, c):
         import difflib
 
@@ -3601,8 +3694,12 @@ class DifflibArea:
                       "fd": [ord(ch) for ch in r.choice(["", "", "from.txt", "f\tx"])],
                       "td": [ord(ch) for ch in r.choice(["", "", "to.txt"])],
                       "ctx": r.random() < 0.4, "nl": r.choice([5, 5, 0, 1, 2, -1, -3, 3])}
+                if r.random() < 0.1:
+                    op["nl"] = {"f": float_bits(r.choice([0.0, 1.0, 2.5, -1.5, float("inf"), float("nan"), 7.0]))}
+                elif r.random() < 0.03:
+                    op["nl"] = r.choice([2**63 - 1, 2**63, -2**63 - 2, 2**60, 2**60 - 1, -2**70])
                 if k >= 0.33:
-                    op["cs"] = r.choice(["utf-8", "utf-8", "ascii", "latin-1", "utf-16", "nope"])
+                    op["cs"] = r.choice(["utf-8", "utf-8", "ascii", "latin-1", "utf-16", "nope", "rot13", "base64"])
                 ops.append(op)
             elif k < 0.57:
                 ops.append({"op": "fmt", "side": r.choice([0, 1, 1, 0, 2, -1, -3]), "flag": r.choice([True, False, None]),
@@ -3693,9 +3790,10 @@ class DifflibArea:
             k = o["op"]
             if k in ("table", "file"):
                 a, b = [s(x) for x in o["a"]], [s(x) for x in o["b"]]
+                nl = bits_float(o["nl"]["f"]) if isinstance(o["nl"], dict) else o["nl"]
                 if k == "table":
-                    return nats(h.make_table(a, b, s(o["fd"]), s(o["td"]), context=o["ctx"], numlines=o["nl"]))
-                return nats(h.make_file(a, b, s(o["fd"]), s(o["td"]), context=o["ctx"], numlines=o["nl"], charset=o["cs"]))
+                    return nats(h.make_table(a, b, s(o["fd"]), s(o["td"]), context=o["ctx"], numlines=nl))
+                return nats(h.make_file(a, b, s(o["fd"]), s(o["td"]), context=o["ctx"], numlines=nl, charset=o["cs"]))
             if k == "fmt":
                 return nats(h._format_line(o["side"], o["flag"], lnv(o["ln"]), s(o["text"])))
             if k == "split":
@@ -3777,7 +3875,9 @@ class DifflibArea:
             for _ in range(r.randint(1, 4)):
                 b[r.randrange(len(b))] = [ord(ch) for ch in r.choice(cls.HLINES)]
         return {"mod": "textlibs", "fn": "difflib.mdiff", "a": a, "b": b,
-                "ctx": r.choice([None, None, 0, 1, 2, 5, -1, -2]), "lj": c["init"]["lj"], "cj": c["init"]["cj"]}
+                "ctx": r.choice([None, None, 0, 1, 2, 5, -1, -2]) if r.random() < 0.97 else
+                r.choice([2**63 - 2, 2**63 - 1, -2**63 - 1, -2**63 - 2, 2**60 - 1, 2**64]),
+                "lj": c["init"]["lj"], "cj": c["init"]["cj"]}
 
     @classmethod
     def run_mdiff(cls, c):
@@ -3969,8 +4069,10 @@ class DifflibArea:
             return cls.gen_html(r)
         if x < 0.57:
             return cls.gen_mdiff(r)
-        if x < 0.8:
+        if x < 0.72:
             return cls.gen_obj(r)
+        if x < 0.8:
+            return cls.gen_close(r)
         a, b = cls.seq(r), cls.seq(r)
         if r.random() < 0.3:
             b = list(a)
@@ -4010,6 +4112,8 @@ class DifflibArea:
         import difflib
         if c["fn"] == "difflib.obj":
             return cls.run_obj(c)
+        if c["fn"] == "difflib.close":
+            return cls.run_close(c)
         if c["fn"] == "difflib.text":
             if c["op"] in ("ratio", "charjunk", "rangeI"):
                 return cls.run_misc(c)

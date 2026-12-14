@@ -53,14 +53,11 @@ def intStr (n : Int) : Py Str :=
 /-- `s.replace(c, new)` for a one-character `c`. -/
 def replace1 (c : Nat) (new : Str) (s : Str) : Str := s.flatMap fun x => if x = c then new else [x]
 
-/-- `s.replace(old, new)` for `old = o :: os`: left to right, without overlaps. -/
-def replaceS (o : Nat) (os new : Str) : Str → Str
+/-- `s.replace(o + p, new)` for a two-character `o + p`: left to right, without overlaps. -/
+def replace2 (o p : Nat) (new : Str) : Str → Str
   | [] => []
-  | c :: r =>
-    if c = o ∧ os.isPrefixOf r then new ++ replaceS o os new (r.drop os.length)
-    else c :: replaceS o os new r
-termination_by s => s.length
-decreasing_by all_goals (simp <;> omega)
+  | [c] => [c]
+  | c :: d :: r => if c = o ∧ d = p then new ++ replace2 o p new r else c :: replace2 o p new (d :: r)
 
 /-- `s.rstrip('\n')`. -/
 def rstripNL (s : Str) : Str := (s.reverse.dropWhile (· = 10)).reverse
@@ -158,17 +155,16 @@ abbrev Item := Option Side × Option Side × Option Bool
 /-- A `+`, `-` or `^`. -/
 def isMk (c : Nat) : Bool := c == 43 || c == 45 || c == 94
 
-/-- The matches of `change_re = re.compile(r'(\++|\-+|\^+)')` in the markers, left to right, as
-`(key, begin, end)`: a run of one of the three characters, as long as it goes. -/
-def runsGo : Str → Nat → List (Nat × Nat × Nat)
-  | [], _ => []
-  | c :: r, pos =>
-    if isMk c then
-      let k := (r.takeWhile (· = c)).length
-      (c, pos, pos + 1 + k) :: runsGo (r.drop k) (pos + 1 + k)
-    else runsGo r (pos + 1)
-termination_by s => s.length
-decreasing_by all_goals (simp <;> omega)
+/-- The matches of `change_re = re.compile(r'(\++|\-+|\^+)')` in the markers from position `pos` on, left
+to right, as `(key, begin, end)`: a run of one of the three characters, as long as it goes; `cur` is the
+run being read. -/
+def runsGo : Str → Nat → Option (Nat × Nat) → List (Nat × Nat × Nat)
+  | [], _, none => []
+  | [], pos, some (k, b) => [(k, b, pos)]
+  | c :: r, pos, some (k, b) =>
+    if c = k then runsGo r (pos + 1) (some (k, b))
+    else (k, b, pos) :: (if isMk c then runsGo r (pos + 1) (some (c, pos)) else runsGo r (pos + 1) none)
+  | c :: r, pos, none => if isMk c then runsGo r (pos + 1) (some (c, pos)) else runsGo r (pos + 1) none
 
 /-- `text = text[0:begin]+'\0'+key+text[begin:end]+'\1'+text[end:]`, `Lib/difflib.py:1443`. -/
 def markOne (text : Str) (r : Nat × Nat × Nat) : Str :=
@@ -193,7 +189,7 @@ def makeLine (lines : List Str) (key : Option Nat) (side : Bool) (nl : Nat × Na
     if k = 63 then
       let text := lines.headD []
       let markers := lines.tail.headD []
-      let text := (runsGo markers 0).reverse.foldl markOne text
+      let text := (runsGo markers 0 none).reverse.foldl markOne text
       ((num, text.drop 2), lines.tail.tail, nl)
     else
       let text := (lines.headD []).drop 2
@@ -383,8 +379,19 @@ def ctxLoop (ctx : Int) (fin : Py Unit) : (fuel : Nat) → List PItem → Gen It
         | none => (head.1 ++ r.1.1, r.1.2)
         | some ps => Gen.and (head.1 ++ r.1.1, r.1.2) (ctxLoop ctx fin fuel ps)
 
+/-- `[None]*(context)`, `Lib/difflib.py:1593`, before anything is pulled: `sequence_repeat`
+(Objects/abstract.c:1157-1173) refuses a count outside `Py_ssize_t` (`PyNumber_AsSsize_t` with
+`OverflowError`), and `list_repeat_lock_held` (Objects/listobject.c:841-880) gives `MemoryError` for a
+count past `PY_SSIZE_T_MAX / sizeof(PyObject *)`, which `list_new_prealloc` (:303-327) cannot allocate
+(`PyMem_New`, Include/pymem.h:63-65). A count `<= 0` is the empty list. -/
+def ctxAlloc (ctx : Int) : Py Unit :=
+  if ctx > 9223372036854775807 ∨ ctx < -9223372036854775808 then
+    .error (.overflowError "cannot fit 'int' into an index-sized integer")
+  else if ctx > 1152921504606846975 then .error (.named "MemoryError" "")
+  else .ok ()
+
 /-- `_mdiff(fromlines, tolines, context, linejunk, charjunk)`, `Lib/difflib.py:1361-1628`, on top of
-`ndiff` (`compareO`). -/
+`ndiff` (`compareO`), for an int or `None` `context`. -/
 def mdiff (fromlines tolines : List Str) (context : Option Int) (lj : Option (Str → Py Bool))
     (cj : Option (Nat → Py Bool)) : Gen Item :=
   let nd := compareO lj cj fromlines tolines
@@ -392,7 +399,10 @@ def mdiff (fromlines tolines : List Str) (context : Option Int) (lj : Option (St
   let pi := pairIter li
   match context with
   | none => (pi.1.map ofP, pi.2)
-  | some c => ctxLoop (c + 1) pi.2 (pi.1.length + 1) pi.1
+  | some c =>
+    match ctxAlloc (c + 1) with
+    | .error e => ([], .error e)
+    | .ok () => ctxLoop (c + 1) pi.2 (pi.1.length + 1) pi.1
 
 /-! ### `HtmlDiff` -/
 
@@ -638,6 +648,16 @@ inductive NumL where
   | int (n : Int)
   | float (x : PyLean.Binary64.F64)
 
+/-- `_mdiff` with the `numlines` of `make_table` as `context`: a float passes `context += 1` and is
+refused by `[None]*(context)` (`sequence_repeat`, Objects/abstract.c:1166-1169) at the first `next()`,
+before anything is pulled. -/
+def mdiffN (fromlines tolines : List Str) (context : Option NumL) (lj : Option (Str → Py Bool))
+    (cj : Option (Nat → Py Bool)) : Gen Item :=
+  match context with
+  | none => mdiff fromlines tolines none lj cj
+  | some (.int c) => mdiff fromlines tolines (some c) lj cj
+  | some (.float _) => ([], .error (.typeError "can't multiply sequence by non-int of type 'float'"))
+
 /-- `i = max([0, i - numlines]); next_id[i] = v`, `Lib/difflib.py:1967-1968`. For an int the index is
 `max(0, i - numlines)`; `list_ass_subscript_lock_held` (Objects/listobject.c:3758-3764) refuses one past
 `sys.maxsize` through `PyNumber_AsSsize_t` and `list_ass_item_lock_held` (Objects/listobject.c:1161-1165)
@@ -731,9 +751,9 @@ def tblT3 : String := "        </tbody>\n    </table>"
 /-- The last statement of `make_table`, `Lib/difflib.py:2068-2072`. -/
 def spanChain (t : Str) : Str :=
   replace1 9 (toStr "&nbsp;") (replace1 1 (toStr "</span>")
-    (replaceS 0 [94] (toStr "<span class=\"diff_chg\">")
-      (replaceS 0 [45] (toStr "<span class=\"diff_sub\">")
-        (replaceS 0 [43] (toStr "<span class=\"diff_add\">") t))))
+    (replace2 0 94 (toStr "<span class=\"diff_chg\">")
+      (replace2 0 45 (toStr "<span class=\"diff_sub\">")
+        (replace2 0 43 (toStr "<span class=\"diff_add\">") t))))
 
 /-- `header_row`, `Lib/difflib.py:2054-2061`. -/
 def headerRow (fromdesc todesc : Str) : Str :=
@@ -750,16 +770,16 @@ def wcTruthy : Option Int → Bool
 
 /-- What `make_table` does once the prefix is made, `Lib/difflib.py:2021-2072`. -/
 def tableBody (h : HD) (tp : Str) (fromlines tolines : List Str) (fromdesc todesc : Str) (context : Bool)
-    (numlines : Int) : Py Str :=
+    (numlines : NumL) : Py Str :=
   match tabNewlineReplace h fromlines tolines with
   | .error e => .error e
   | .ok (fl, tl) =>
-    let diffs := mdiff fl tl (if context then some numlines else none) h.linejunk h.charjunk
+    let diffs := mdiffN fl tl (if context then some numlines else none) h.linejunk h.charjunk
     let diffs := if wcTruthy h.wrapcolumn then lineWrapper h diffs else diffs
     match collectLines h diffs with
     | .error e => .error e
     | .ok (a, b, c) =>
-      match convertFlags h a b c context (.int numlines) with
+      match convertFlags h a b c context numlines with
       | .error e => .error e
       | .ok (a, b, c, nh, nid) =>
         match rowsGo a b c nh nid 0 (List.range c.length) with
@@ -771,7 +791,7 @@ def tableBody (h : HD) (tp : Str) (fromlines tolines : List Str) (fromdesc todes
 /-- `make_table`, `Lib/difflib.py:1995-2072`: the object and `HtmlDiff._default_prefix` after it,
 which keep what `_make_prefix` did whatever happens next, and the table. -/
 def makeTable (h : HD) (dp : Int) (fromlines tolines : List Str) (fromdesc todesc : Str) (context : Bool)
-    (numlines : Int) : (HD × Int) × Py Str :=
+    (numlines : NumL) : (HD × Int) × Py Str :=
   match makePrefix h dp with
   | .error e => ((h, dp), .error e)
   | .ok (h', dp') =>
@@ -794,10 +814,13 @@ def legendT : String := "\n    <table class=\"diff\" summary=\"Legends\">\n     
 encode, or one it does not. -/
 inductive Charset where
   | codec (name : Str) (encodable : Nat → Bool)
+  /-- A codec that is not a text encoding (`rot13`, `base64`, ...). -/
+  | nonText (name : Str)
   | unknown (name : Str)
 
 def Charset.name : Charset → Str
   | .codec n _ => n
+  | .nonText n => n
   | .unknown n => n
 
 /-- `s.encode(charset, 'xmlcharrefreplace').decode(charset)` for a codec that decodes what it
@@ -807,7 +830,7 @@ def xmlRef (enc : Nat → Bool) (s : Str) : Str :=
 
 /-- `make_file`, `Lib/difflib.py:1757-1782`. -/
 def makeFile (h : HD) (dp : Int) (fromlines tolines : List Str) (fromdesc todesc : Str) (context : Bool)
-    (numlines : Int) (charset : Charset) : (HD × Int) × Py Str :=
+    (numlines : NumL) (charset : Charset) : (HD × Int) × Py Str :=
   let r := makeTable h dp fromlines tolines fromdesc todesc context numlines
   (r.1, match r.2 with
     | .error e => .error e
@@ -816,6 +839,8 @@ def makeFile (h : HD) (dp : Int) (fromlines tolines : List Str) (fromdesc todesc
         toStr legendT ++ toStr fileT3
       match charset with
       | .unknown n => .error (.named "LookupError" s!"unknown encoding: {String.ofList (n.map Char.ofNat)}")
+      | .nonText n => .error (.named "LookupError"
+          s!"'{String.ofList (cutUtf8 400 (n.map Char.ofNat))}' is not a text encoding; use codecs.encode() to handle arbitrary codecs")
       | .codec _ enc => .ok (xmlRef enc doc))
 
 end PyLean.TextLibs.Difflib

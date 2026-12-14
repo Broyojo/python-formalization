@@ -4,7 +4,7 @@ import PyLean.UnicodeObj.Ctype
 
 /-!
 The text functions of `Lib/difflib.py`, on the matcher over objects: `unified_diff`, `context_diff`,
-`Differ`, `ndiff`, `restore`, `IS_LINE_JUNK`, `IS_CHARACTER_JUNK` and `get_close_matches`.
+`Differ`, `ndiff`, `restore`, `IS_LINE_JUNK` and `IS_CHARACTER_JUNK` (`get_close_matches` is in `DifflibClose.lean`).
 
 A `str` is its code points. The matcher runs over lines, and in `Differ` over characters, as objects
 whose `__hash__` and `__eq__` never raise. `hash` of a `str` is not modelled: the result of the matcher
@@ -389,45 +389,5 @@ def isLineJunk (line : Str) : Bool :=
 
 /-- `IS_CHARACTER_JUNK`, `Lib/difflib.py:1067-1081`, on a character. -/
 def isCharJunk (c : Nat) : Bool := c == 32 || c == 9
-
-/-! ### `get_close_matches` -/
-
-/-- `_nlargest` on `(ratio, x)`: largest first. Ties on the ratio go by `x`, and equal pairs are the same. -/
-def insertBest (x : F64 × Str) : List (F64 × Str) → List (F64 × Str)
-  | [] => [x]
-  | y :: r =>
-    if F64.gt x.1 y.1 || (F64.eq x.1 y.1 && decide (y.2 < x.2)) then x :: y :: r
-    else y :: insertBest x r
-
-/-- The `for x in possibilities` of `get_close_matches`, `Lib/difflib.py:698-704`. -/
-def closeLoop (cutoff : F64) (s : SMO Nat) : List Str → List (F64 × Str) → Py (List (F64 × Str))
-  | [], acc => .ok acc
-  | x :: r, acc =>
-    let s := setSeq1O s x false
-    let la := s.a.length
-    let lb := s.b.length
-    if F64.lt (calcRatio (min la lb) (la + lb)) cutoff then closeLoop cutoff s r acc
-    else
-      match quickPairO charOps s with
-      | (_, .error e) => .error e
-      | (s, .ok (m, l)) =>
-        if F64.lt (calcRatio m l) cutoff then closeLoop cutoff s r acc
-        else
-          match ratioPairO charOps s with
-          | .error e => .error e
-          | .ok (s, m, l) =>
-            let ratio := calcRatio m l
-            closeLoop cutoff s r (if F64.ge ratio cutoff then acc ++ [(ratio, x)] else acc)
-
-/-- `get_close_matches`, `Lib/difflib.py:667-708`. -/
-def closeMatches (word : Str) (possibilities : List Str) (n : Int) (cutoff : F64) : Py (List Str) := do
-  if !(n > 0) then throw (.valueError "~n must be > 0")
-  if !(F64.le (F64.zero false) cutoff && F64.le cutoff F64.one) then throw (.valueError "~cutoff must be in [0.0, 1.0]")
-  let s ← makeO charOps none [] [] true
-  let (s, r) := setSeq2O charOps s word false
-  r
-  let acc ← closeLoop cutoff s possibilities []
-  let sorted := acc.foldr insertBest []
-  return (sorted.take n.toNat).map (·.2)
 
 end PyLean.TextLibs.Difflib

@@ -1,6 +1,7 @@
 import PyLean.DiffCore
 import PyLean.TextLibs.DifflibHtml
 import PyLean.TextLibs.DifflibBytes
+import PyLean.TextLibs.DifflibCloseDiff
 
 /-! `difflib.*` difftest cases; see `difftest/textlibs_diff.py`. -/
 
@@ -235,7 +236,8 @@ def runText (j : Json) : Except String Json := do
     let e ← djintSpec (← field j "e")
     return encPy (fun (x : Json) => x) (.ok (Json.arr #[encPy (fun (x : Str) => Json.arr (x.map toJson).toArray) (fmtRangeUPy s e), encPy (fun (x : Str) => Json.arr (x.map toJson).toArray) (fmtRangeCPy s e)]))
   | "close" =>
-    return encPy strsJ (closeMatches (← nats (← field j "w")) (← strsOf (← field j "ps")) (← getInt j "n") (PyLean.Binary64.F64.ofBits (← getNat j "cut")))
+    return encPy strsJ (closeMatchesG charOps CloseDiff.strPoss CloseDiff.sorter (← nats (← field j "w"))
+      false (← strsOf (← field j "ps")) (← getInt j "n") (.float (PyLean.Binary64.F64.ofBits (← getNat j "cut"))))
   | _ => throw s!"unknown op {op}"
 
 
@@ -300,6 +302,7 @@ def djcharsetOf (n : String) : Charset :=
   | "utf-16" => .codec nm fun c => !(0xD800 ≤ c && c ≤ 0xDFFF)
   | "ascii" => .codec nm fun c => c < 128
   | "latin-1" => .codec nm fun c => c < 256
+  | "rot13" | "base64" => .nonText nm
   | _ => .unknown nm
 
 def djhdState (h : HD) (dp : Int) : Json :=
@@ -315,7 +318,10 @@ def djhtmlStep (h : HD) (dp : Int) (c : Json) : Except String (HD × Int × Json
     let fd ← nats (← field c "fd")
     let td ← nats (← field c "td")
     let ctx ← getBool c "ctx"
-    let nl ← getInt c "nl"
+    let nlj ← field c "nl"
+    let nl : NumL ← match nlj.getInt? with
+      | .ok n => pure (.int n)
+      | .error _ => pure (.float (PyLean.Binary64.F64.ofBits (← getNat nlj "f")))
     let cs ← if op == "table" then pure "utf-8" else getStr c "cs"
     let r :=
       if op == "table" then makeTable h dp a b fd td ctx nl
@@ -457,8 +463,28 @@ def djrunBytes (j : Json) : Except String Json := do
   return encPy (fun (x : Json) => x) (.ok (djgenJ djbobjJ g))
 
 
+def poOf (j : Json) : Except String CloseDiff.PO := do
+  return ⟨← nats (← field j "e"), ← getInt j "k", ← getBool j "eqb", ← getBool j "ltb", ← getBool j "gtb"⟩
+
+/-- `difflib.close`: `get_close_matches` over element objects and possibility objects. -/
+def runClose (j : Json) : Except String Json := do
+  let t ← ((← (← field j "elems").getArr?).mapM elOf)
+  let pt ← ((← (← field j "poss").getArr?).mapM poOf)
+  let (word, ws) ← match j.getObjVal? "w" with
+    | .ok (.str _) => pure ([], true)
+    | .ok w => pure (← nats w, false)
+    | .error e => throw e
+  let cut ← field j "cut"
+  let cutoff : Cutoff ← match cut.getObjVal? "f" with
+    | .ok b => pure (.float (PyLean.Binary64.F64.ofBits (← b.getNat?)))
+    | .error _ => pure (.int (← djintSpec (← field cut "i")))
+  let r := closeMatchesG (elOps t) (CloseDiff.poOps pt) CloseDiff.sorter word ws (← nats (← field j "ps"))
+    (← djintSpec (← field j "n")) cutoff
+  return encPy (fun (l : List Nat) => Json.arr (l.map toJson).toArray) r
+
 def run (fn : String) (j : Json) : Except String Json := do
   match fn with
+  | "difflib.close" => runClose j
   | "difflib.text" => runText j
   | "difflib.html" => djrunHtml j
   | "difflib.mdiff" => djrunMdiff j
