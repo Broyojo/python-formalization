@@ -275,46 +275,59 @@ def rpTry (o : PxOs) (m : RpMode) (isb trailing : Bool) (pc : Nat) (seen : List 
       let t ← osReadlink o (.val ⟨isb, newpath⟩)
       return .link t.s
 
-/-- The `while part_count:` of `Lib/posixpath.py:441-511`. `rest.pop()` takes the top. -/
+/-- How one pass of `realpath`'s loop ends: `next` with the state the next pass starts from
+(`continue`, or the end of the body), or `done` with what `realpath` returns or raises. -/
+inductive RpNext where
+  | next (st : RpSt)
+  | done (r : Py (List Nat))
+
+/-- One pass of the `while part_count:` of `Lib/posixpath.py:441-511`, its test included.
+`rest.pop()` takes the top. -/
+def rpBody (o : PxOs) (m : RpMode) (isb trailing : Bool) (st : RpSt) : RpNext :=
+  if st.pc == 0 then .done (.ok st.path)
+  else
+  match st.rest with
+  | [] => .done (.error (.indexError "pop from empty list"))
+  | none :: r =>
+    -- :443-446, a resolved symlink: `seen[rest.pop()] = path`
+    match r with
+    | [] => .done (.error (.indexError "pop from empty list"))
+    | k :: r' => .next { st with rest := r', seen := dictSet st.seen k (some st.path) }
+  | some name :: r =>
+    let pc := st.pc - 1
+    if name.isEmpty || name == [46] then
+      .next { st with rest := r, pc }
+    else if name == [46, 46] then
+      -- :453, `path[:path.rindex(sep)] or sep`; `bytes.rindex` says "subsection"
+      if rfind 47 st.path < 0 then
+        .done (.error (.valueError (if isb then "subsection not found" else "substring not found")))
+      else
+        let p := st.path.take (rfind 47 st.path).toNat
+        .next { st with rest := r, pc, path := if p.isEmpty then [47] else p }
+    else
+    let newpath := if st.path == [47] then st.path ++ name else st.path ++ [47] ++ name
+    match rpTry o m isb trailing pc st.seen newpath with
+    | .error e =>
+      -- :489-491, then :511
+      if m.ign e then
+        if m.abl && pc != 0 then .done (.error e)
+        else .next { st with rest := r, pc, path := newpath }
+      else .done (.error e)
+    | .ok (.cont p) => .next { st with rest := r, pc, path := p }
+    | .ok (.link target) =>
+      -- :494-509
+      let path := if startsWithL target [47] then [47] else st.path
+      let parts := target.splitOn 47
+      .next { rest := parts.map some ++ none :: some newpath :: r, pc := pc + parts.length, path,
+              seen := dictSet st.seen (some newpath) none }
+
+/-- The loop, pass after pass, for at most `fuel` passes. -/
 def rpLoop (o : PxOs) (m : RpMode) (isb trailing : Bool) : Nat → RpSt → Py (List Nat)
   | 0, _ => .error .modelFuel
   | fuel + 1, st =>
-    if st.pc == 0 then .ok st.path
-    else
-    match st.rest with
-    | [] => .error (.indexError "pop from empty list")
-    | none :: r =>
-      -- :443-446, a resolved symlink: `seen[rest.pop()] = path`
-      match r with
-      | [] => .error (.indexError "pop from empty list")
-      | k :: r' => rpLoop o m isb trailing fuel { st with rest := r', seen := dictSet st.seen k (some st.path) }
-    | some name :: r =>
-      let pc := st.pc - 1
-      if name.isEmpty || name == [46] then
-        rpLoop o m isb trailing fuel { st with rest := r, pc }
-      else if name == [46, 46] then
-        -- :453, `path[:path.rindex(sep)] or sep`
-        if rfind 47 st.path < 0 then .error (.valueError "substring not found")
-        else
-          let p := st.path.take (rfind 47 st.path).toNat
-          rpLoop o m isb trailing fuel { st with rest := r, pc, path := if p.isEmpty then [47] else p }
-      else
-      let newpath := if st.path == [47] then st.path ++ name else st.path ++ [47] ++ name
-      match rpTry o m isb trailing pc st.seen newpath with
-      | .error e =>
-        -- :489-491, then :511
-        if m.ign e then
-          if m.abl && pc != 0 then .error e
-          else rpLoop o m isb trailing fuel { st with rest := r, pc, path := newpath }
-        else .error e
-      | .ok (.cont p) => rpLoop o m isb trailing fuel { st with rest := r, pc, path := p }
-      | .ok (.link target) =>
-        -- :494-509
-        let path := if startsWithL target [47] then [47] else st.path
-        let parts := target.splitOn 47
-        rpLoop o m isb trailing fuel
-          { rest := parts.map some ++ none :: some newpath :: r, pc := pc + parts.length, path,
-            seen := dictSet st.seen (some newpath) none }
+    match rpBody o m isb trailing st with
+    | .done r => r
+    | .next st' => rpLoop o m isb trailing fuel st'
 
 /-- The state `realpath` enters its loop with, `Lib/posixpath.py:420-435`, given the starting
 `path`. -/
