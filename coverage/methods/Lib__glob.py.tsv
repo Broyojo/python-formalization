@@ -1,22 +1,22 @@
 file	line	endline	name	signature	status	entry	note
-Lib/glob.py	16	44	glob	glob(pathname, *, root_dir=None, dir_fd=None, recursive=False, include_hidden=False)	modelled	textlibs-glob-glob	awaiting review: entry textlibs-glob-glob
-Lib/glob.py	46	88	iglob	iglob(pathname, *, root_dir=None, dir_fd=None, recursive=False, include_hidden=False)	modelled	textlibs-glob-iglob	awaiting review: entry textlibs-glob-iglob
-Lib/glob.py	90	129	_iglob	_iglob(pathname, root_dir, dir_fd, recursive, dironly, include_hidden=False)	modelled	textlibs-glob-iglob-inner	awaiting review: entry textlibs-glob-iglob-inner
-Lib/glob.py	135	139	_glob1	_glob1(dirname, pattern, dir_fd, dironly, include_hidden=False)	modelled	textlibs-glob-glob1	awaiting review: entry textlibs-glob-glob1
-Lib/glob.py	141	150	_glob0	_glob0(dirname, basename, dir_fd, dironly, include_hidden=False)	modelled	textlibs-glob-glob0	awaiting review: entry textlibs-glob-glob0
-Lib/glob.py	155	160	_glob2	_glob2(dirname, pattern, dir_fd, dironly, include_hidden=False)	modelled	textlibs-glob-glob2	awaiting review: entry textlibs-glob-glob2
-Lib/glob.py	164	196	_iterdir	_iterdir(dirname, dir_fd, dironly)	modelled	textlibs-glob-iterdir	awaiting review: entry textlibs-glob-iterdir
-Lib/glob.py	198	200	_listdir	_listdir(dirname, dir_fd, dironly)	modelled	textlibs-glob-listdir	awaiting review: entry textlibs-glob-listdir
-Lib/glob.py	203	211	_rlistdir	_rlistdir(dirname, dir_fd, dironly, include_hidden=False)	modelled	textlibs-glob-rlistdir	awaiting review: entry textlibs-glob-rlistdir
-Lib/glob.py	214	223	_lexists	_lexists(pathname, dir_fd)	modelled	textlibs-glob-lexists	awaiting review: entry textlibs-glob-lexists
-Lib/glob.py	225	234	_isdir	_isdir(pathname, dir_fd)	modelled	textlibs-glob-isdir	awaiting review: entry textlibs-glob-isdir
-Lib/glob.py	236	240	_join	_join(dirname, basename)	modelled	textlibs-glob-join	awaiting review: entry textlibs-glob-join
-Lib/glob.py	245	250	has_magic	has_magic(s)	modelled	textlibs-glob-has-magic	awaiting review: entry textlibs-glob-has-magic
-Lib/glob.py	252	253	_ishidden	_ishidden(path)	modelled	textlibs-glob-ishidden	awaiting review: entry textlibs-glob-ishidden
-Lib/glob.py	255	259	_isrecursive	_isrecursive(pattern)	modelled	textlibs-glob-isrecursive	awaiting review: entry textlibs-glob-isrecursive
-Lib/glob.py	261	271	escape	escape(pathname)	modelled	textlibs-glob-escape	awaiting review: entry textlibs-glob-escape
-Lib/glob.py	279	331	translate	translate(pat, *, recursive=False, include_hidden=False, seps=None)	modelled	textlibs-glob-bracket-negation,textlibs-glob-translate	awaiting review: entries textlibs-glob-translate, textlibs-glob-bracket-negation
-Lib/glob.py	335	340	_compile_pattern	_compile_pattern(pat, seps, case_sensitive, recursive=True)	modelled	textlibs-glob-compile-pattern	awaiting review: entry textlibs-glob-compile-pattern
+Lib/glob.py	16	44	glob	glob(pathname, *, root_dir=None, dir_fd=None, recursive=False, include_hidden=False)	modelled	textlibs-glob-glob	
+Lib/glob.py	46	88	iglob	iglob(pathname, *, root_dir=None, dir_fd=None, recursive=False, include_hidden=False)	todo		withdrawn: review found sys.audit modelled without its documented arguments (Doc/library/glob.rst:108-109); sys.audit("glob.glob/2", pathname, recursive, dir_fd, root_dir) passes every IglobSpec clause; give aud the event arguments and pin them
+Lib/glob.py	90	129	_iglob	_iglob(pathname, root_dir, dir_fd, recursive, dironly, include_hidden=False)	modelled	textlibs-glob-iglob-inner	
+Lib/glob.py	135	139	_glob1	_glob1(dirname, pattern, dir_fd, dironly, include_hidden=False)	modelled	textlibs-glob-glob1	
+Lib/glob.py	141	150	_glob0	_glob0(dirname, basename, dir_fd, dironly, include_hidden=False)	modelled	textlibs-glob-glob0	
+Lib/glob.py	155	160	_glob2	_glob2(dirname, pattern, dir_fd, dironly, include_hidden=False)	modelled	textlibs-glob-glob2	
+Lib/glob.py	164	196	_iterdir	_iterdir(dirname, dir_fd, dironly)	modelled	textlibs-glob-iterdir	
+Lib/glob.py	198	200	_listdir	_listdir(dirname, dir_fd, dironly)	modelled	textlibs-glob-listdir	
+Lib/glob.py	203	211	_rlistdir	_rlistdir(dirname, dir_fd, dironly, include_hidden=False)	modelled	textlibs-glob-rlistdir	
+Lib/glob.py	214	223	_lexists	_lexists(pathname, dir_fd)	modelled	textlibs-glob-lexists	
+Lib/glob.py	225	234	_isdir	_isdir(pathname, dir_fd)	modelled	textlibs-glob-isdir	
+Lib/glob.py	236	240	_join	_join(dirname, basename)	modelled	textlibs-glob-join	
+Lib/glob.py	245	250	has_magic	has_magic(s)	modelled	textlibs-glob-has-magic	
+Lib/glob.py	252	253	_ishidden	_ishidden(path)	modelled	textlibs-glob-ishidden	
+Lib/glob.py	255	259	_isrecursive	_isrecursive(pattern)	modelled	textlibs-glob-isrecursive	
+Lib/glob.py	261	271	escape	escape(pathname)	modelled	textlibs-glob-escape	
+Lib/glob.py	279	331	translate	translate(pat, *, recursive=False, include_hidden=False, seps=None)	modelled	textlibs-glob-bracket-negation,textlibs-glob-translate	
+Lib/glob.py	335	340	_compile_pattern	_compile_pattern(pat, seps, case_sensitive, recursive=True)	modelled	textlibs-glob-compile-pattern	
 Lib/glob.py	347	351	_GlobberBase.__init__	__init__(self, sep, case_sensitive, case_pedantic=False, recursive=False)	todo		not modelled yet: reachable through pathlib (Path.glob/rglob/full_match via _StringGlobber, pathlib.types._PathGlobber); needs a model of the selector closures over pathlib paths
 Lib/glob.py	356	359	_GlobberBase.lexists	lexists(path)	todo		not modelled: the body is `raise NotImplementedError`; both subclasses (_StringGlobber here, _PathGlobber in Lib/pathlib/types.py) override it, so it runs only when called on the private base directly
 Lib/glob.py	362	365	_GlobberBase.scandir	scandir(path)	todo		not modelled: the body is `raise NotImplementedError`; both subclasses (_StringGlobber here, _PathGlobber in Lib/pathlib/types.py) override it, so it runs only when called on the private base directly
