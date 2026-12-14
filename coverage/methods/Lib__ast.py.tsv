@@ -1,24 +1,24 @@
 file	line	endline	name	signature	status	entry	note
-Lib/ast.py	26	48	parse	parse(source, filename='<unknown>', mode='exec', *, type_comments=False, feature_version=None, optimize=-1, module=None)	modelled	pygrammar-astlib-parse	awaiting review: entry pygrammar-astlib-parse
+Lib/ast.py	26	48	parse	parse(source, filename='<unknown>', mode='exec', *, type_comments=False, feature_version=None, optimize=-1, module=None)	modelled	pygrammar-astlib-parse	
 Lib/ast.py	51	64	literal_eval	literal_eval(node_or_string)	todo		todo: AstLib/Literal.lean mirrors the 3.15.2 body (difftest astlib part at 100%); whole-body theorem not yet written
 Lib/ast.py	67	114	_convert_literal	_convert_literal(node)	todo		todo: AstLib/Literal.lean conv mirrors the 3.15.2 body (difftest astlib part at 100%); whole-body theorem not yet written
 Lib/ast.py	117	226	dump	dump(node, annotate_fields=True, include_attributes=False, *, color=False, indent=None, show_empty=False)	todo		todo: AstLib/Dump.lean mirrors the 3.15.2 body (difftest astlib part at 100%); whole-body theorem not yet written; crashes with AttributeError on user AST subclasses without _field_types (related to open gh-135797)
-Lib/ast.py	229	243	copy_location	copy_location(new_node, old_node)	modelled	pygrammar-astlib-copy-location	awaiting review: entry pygrammar-astlib-copy-location
-Lib/ast.py	246	278	fix_missing_locations	fix_missing_locations(node)	modelled	pygrammar-astlib-fix-missing-locations	awaiting review: entry pygrammar-astlib-fix-missing-locations
-Lib/ast.py	281	301	increment_lineno	increment_lineno(node, n=1)	modelled	pygrammar-astlib-increment-lineno	awaiting review: entry pygrammar-astlib-increment-lineno
-Lib/ast.py	304	313	iter_fields	iter_fields(node)	modelled	pygrammar-astlib-generic-visit,pygrammar-astlib-iter-child-nodes,pygrammar-astlib-iter-fields,pygrammar-astlib-transformer-generic-visit	awaiting review: entry pygrammar-astlib-iter-fields
-Lib/ast.py	316	327	iter_child_nodes	iter_child_nodes(node)	modelled	pygrammar-astlib-fix-missing-locations,pygrammar-astlib-iter-child-nodes,pygrammar-astlib-walk	awaiting review: entry pygrammar-astlib-iter-child-nodes
-Lib/ast.py	330	351	get_docstring	get_docstring(node, clean=True)	modelled	pygrammar-astlib-get-docstring	awaiting review: entry pygrammar-astlib-get-docstring
-Lib/ast.py	355	371	_splitlines_no_ff	_splitlines_no_ff(source, maxlines=None)	modelled	pygrammar-astlib-source-segment,pygrammar-astlib-splitlines	awaiting review: entry pygrammar-astlib-splitlines
+Lib/ast.py	229	243	copy_location	copy_location(new_node, old_node)	modelled	pygrammar-astlib-copy-location	
+Lib/ast.py	246	278	fix_missing_locations	fix_missing_locations(node)	modelled	pygrammar-astlib-fix-missing-locations	
+Lib/ast.py	281	301	increment_lineno	increment_lineno(node, n=1)	modelled	pygrammar-astlib-increment-lineno	
+Lib/ast.py	304	313	iter_fields	iter_fields(node)	modelled	pygrammar-astlib-generic-visit,pygrammar-astlib-iter-child-nodes,pygrammar-astlib-iter-fields,pygrammar-astlib-transformer-generic-visit	
+Lib/ast.py	316	327	iter_child_nodes	iter_child_nodes(node)	modelled	pygrammar-astlib-fix-missing-locations,pygrammar-astlib-iter-child-nodes,pygrammar-astlib-walk	
+Lib/ast.py	330	351	get_docstring	get_docstring(node, clean=True)	modelled	pygrammar-astlib-get-docstring	
+Lib/ast.py	355	371	_splitlines_no_ff	_splitlines_no_ff(source, maxlines=None)	modelled	pygrammar-astlib-source-segment,pygrammar-astlib-splitlines	
 Lib/ast.py	374	382	_pad_whitespace	_pad_whitespace(source)	modelled	pygrammar-ast-pad-whitespace	
-Lib/ast.py	385	419	get_source_segment	get_source_segment(source, node, *, padded=False)	modelled	pygrammar-astlib-source-segment	awaiting review: entry pygrammar-astlib-source-segment
-Lib/ast.py	422	433	walk	walk(node)	modelled	pygrammar-astlib-increment-lineno,pygrammar-astlib-walk	awaiting review: entry pygrammar-astlib-walk
-Lib/ast.py	436	515	compare	compare(a, b, /, *, compare_attributes=False)	modelled	pygrammar-astlib-compare	awaiting review: entry pygrammar-astlib-compare
-Lib/ast.py	538	542	NodeVisitor.visit	visit(self, node)	modelled	pygrammar-astlib-visit	awaiting review: entry pygrammar-astlib-visit
-Lib/ast.py	544	552	NodeVisitor.generic_visit	generic_visit(self, node)	modelled	pygrammar-astlib-generic-visit	awaiting review: entry pygrammar-astlib-generic-visit
-Lib/ast.py	591	611	NodeTransformer.generic_visit	generic_visit(self, node)	modelled	pygrammar-astlib-transformer-generic-visit	awaiting review: entry pygrammar-astlib-transformer-generic-visit
+Lib/ast.py	385	419	get_source_segment	get_source_segment(source, node, *, padded=False)	modelled	pygrammar-astlib-source-segment	
+Lib/ast.py	422	433	walk	walk(node)	modelled	pygrammar-astlib-increment-lineno,pygrammar-astlib-walk	
+Lib/ast.py	436	515	compare	compare(a, b, /, *, compare_attributes=False)	todo		withdrawn: the leaf tests a == b (:475) and a_attr != b_attr (:504) run on arbitrary values, but pyEq compares every obj by identity with no fallible __eq__/__ne__ or bool() of the result, so a raising __eq__ (e.g. a numpy array in a Constant) is inexpressible; a compare using 'is' for non-builtin leaves passes CompareSpec
+Lib/ast.py	538	542	NodeVisitor.visit	visit(self, node)	modelled	pygrammar-astlib-visit	
+Lib/ast.py	544	552	NodeVisitor.generic_visit	generic_visit(self, node)	modelled	pygrammar-astlib-generic-visit	
+Lib/ast.py	591	611	NodeTransformer.generic_visit	generic_visit(self, node)	modelled	pygrammar-astlib-transformer-generic-visit	
 Lib/ast.py	618	619	Index.__new__	__new__(cls, value, **kwargs)	excluded		deprecated: class Index is documented as a deprecated AST node class (ast.py:617, docs since 3.9); __new__ only returns value
-Lib/ast.py	623	624	ExtSlice.__new__	__new__(cls, dims=(), **kwargs)	excluded		deprecated: class ExtSlice is documented as a deprecated AST node class (ast.py:622, docs since 3.9); builds Tuple(list(dims), Load())
+Lib/ast.py	623	624	ExtSlice.__new__	__new__(cls, dims=(), **kwargs)	todo		exclusion withdrawn: no DeprecationWarning is emitted and the body has observable, fallible behaviour (list(dims) over any iterable, **kwargs forwarded to the Tuple constructor, a new Tuple returned); not modelled yet
 Lib/ast.py	631	633	_dims_getter	_dims_getter(self)	excluded		deprecated: backward-compatibility Tuple.dims property, docstring says Deprecated, use elts instead; returns self.elts
 Lib/ast.py	635	636	_dims_setter	_dims_setter(self, value)	excluded		deprecated: backward-compatibility Tuple.dims property setter; sets self.elts
 Lib/ast.py	653	660	unparse	unparse(ast_obj)	modelled	pygrammar-unparse-roundtrip	
