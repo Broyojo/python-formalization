@@ -4288,7 +4288,6 @@ textlibs-difflib-keep-original-ws	proven	Lib/difflib.py	_keep_original_ws
 textlibs-difflib-format-range-unified	proven	Lib/difflib.py	_format_range_unified
 textlibs-difflib-format-range-context	proven	Lib/difflib.py	_format_range_context
 textlibs-difflib-diff-bytes	proven	Lib/difflib.py	diff_bytes
-textlibs-difflib-htmldiff-init	proven	Lib/difflib.py	HtmlDiff.__init__
 textlibs-difflib-make-prefix	proven	Lib/difflib.py	HtmlDiff._make_prefix
 textlibs-difflib-format-line	proven	Lib/difflib.py	HtmlDiff._format_line
 textlibs-difflib-tab-newline-replace	proven	Lib/difflib.py	HtmlDiff._tab_newline_replace
@@ -4572,6 +4571,8 @@ textlibs-plist-read-object	proven	Lib/plistlib.py	_BinaryPlistParser._read_objec
 textlibs-plist-write-object	proven	Lib/plistlib.py	_BinaryPlistWriter._write_object
 textlibs-plist-bp-init	proven	Lib/plistlib.py	_BinaryPlistParser.__init__
 textlibs-plist-bw-init	proven	Lib/plistlib.py	_BinaryPlistWriter.__init__
+textlibs-difflib-convert-flags	proven	Lib/difflib.py	HtmlDiff._convert_flags
+textlibs-difflib-split-line	proven	Lib/difflib.py	HtmlDiff._split_line
 coll-count-elements-twins	refuted	Lib/collections/__init__.py	_count_elements
 coll-count-elements-twins-hashable	refuted	Lib/collections/__init__.py	_count_elements
 coll-count-elements-twins-narrow	proven	Lib/collections/__init__.py	_count_elements
