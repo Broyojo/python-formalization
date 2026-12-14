@@ -1,4 +1,4 @@
-import PyLean.TextLibs.ShlexModel
+import PyLean.TextLibs.ShlexObj
 
 /-! Properties of `shlex`. The round trip walks the state machine over what `quote` writes. -/
 
@@ -13,7 +13,6 @@ def scOf (W : List Nat) : Cfg :=
   { posix := true, commenters := [], wordchars := W, whitespace := [32, 9, 13, 10], whitespaceSplit := true,
     quotes := [39, 34], escape := [92], escapedquotes := [34], punct := [] }
 
-theorem split_is_scOf : splitCfg false true = scOf (wordcharsOf true) := rfl
 
 /-- A lexer in a plain state. -/
 def M (d : List Nat) (st : Option Nat) (t : List Nat) (n : Nat) : Lx :=
@@ -25,12 +24,12 @@ section
 variable (W : List Nat) (f : Nat) (q : Bool) (e : Nat) (d t : List Nat) (n : Nat)
 
 theorem rt_read (c : Nat) (st : Option Nat) : readToken (scOf W) (f + 1) q e (M (c :: d) st t n) =
-    step (scOf W) f q e (M d st t n) (some c) := by
+    step (scOf W) (readToken (scOf W) f) q e (M d st t n) (some c) := by
   simp only [readToken, scOf, List.isEmpty_nil, Bool.not_true, Bool.false_and, Bool.false_eq_true, if_false]
   rfl
 
 theorem rt_eof (st : Option Nat) : readToken (scOf W) (f + 1) q e (M [] st t n) =
-    step (scOf W) f q e (M [] st t n) none := by
+    step (scOf W) (readToken (scOf W) f) q e (M [] st t n) none := by
   simp only [readToken, scOf, List.isEmpty_nil, Bool.not_true, Bool.false_and, Bool.false_eq_true, if_false]
   rfl
 
@@ -244,25 +243,62 @@ theorem token_go (W : List Nat) (hW : W.contains 39 = false) (a : List Nat) (e n
         rw [show g + 1 + 1 + 1 - 1 + 0 = g + 2 by omega, h, end_eof]
         simp [hne]
 
-theorem lexAll_succ (c : Cfg) (F calls : Nat) (l : Lx) : lexAll c F (calls + 1) l =
-    match getToken c F l with
-    | .error e => .error e
-    | .ok (l, t) =>
-      if t == eofOf c then .ok []
-      else
-        match lexAll c F calls l with
-        | .error e => .error e
-        | .ok r => .ok (t.getD [] :: r) := by
-  rw [lexAll]
+/-- A plain lexer object of `split`'s kind. -/
+def OS (W d : List Nat) (st : Option Nat) (t : List Nat) (n : Nat) : Obj :=
+  { c := scOf W, l := M d st t n, infile := .none, eof := none }
+
+/-- With no pushback, no `source` and no stacked file, `get_token` is `read_token`. -/
+theorem getTok_plain (H : Hook) (F : Nat) (o : Obj) (h1 : o.l.pushback = []) (h2 : o.source = none)
+    (h3 : o.filestack = []) : getTok H (F + 1) o = readTokO F o := by
+  rw [getTok, h1]
+  simp only
+  unfold readTokO
+  cases hr : readToken o.c F false 32 o.l with
+  | error e => rfl
+  | ok p =>
+    obtain ⟨l, raw⟩ := p
+    simp only [h2, Option.isSome_none, Bool.false_eq_true, if_false]
+    cases F with
+    | zero =>
+      rw [eofLoop]
+      by_cases he : (raw == o.eof) = true
+      · simp only [he, if_true, h3, List.isEmpty_nil]
+        have : raw = o.eof := by simpa using he
+        rw [this]
+      · simp [he]
+    | succ g =>
+      rw [eofLoop]
+      by_cases he : (raw == o.eof) = true
+      · simp only [he, if_true, h3]
+        have : raw = o.eof := by simpa using he
+        rw [this]
+      · simp [he]
+
+theorem getTok_OS (H : Hook) (W : List Nat) (F : Nat) (d : List Nat) (st : Option Nat) (t : List Nat) (n : Nat) :
+    getTok H (F + 1) (OS W d st t n) =
+      match readToken (scOf W) F false 32 (M d st t n) with
+      | .error e => .error e
+      | .ok (l, raw) => .ok ({ OS W d st t n with l }, raw) := by
+  rw [getTok_plain H F _ rfl rfl rfl]
   rfl
 
-theorem eof_sc (W : List Nat) : eofOf (scOf W) = none := rfl
+theorem listAll_succ (H : Hook) (F calls : Nat) (o : Obj) : listAll H F (calls + 1) o =
+    match nextTok H F o with
+    | .error .stopIteration => .ok []
+    | .error e => .error e
+    | .ok (o, t) =>
+      match listAll H F calls o with
+      | .error e => .error e
+      | .ok r => .ok (t :: r) := by
+  rw [listAll]
+  rfl
 
-/-- `lexAll` walks the tokens of `join`. -/
-theorem lex_go (W : List Nat) (hW : W.contains 39 = false) (F : Nat) : ∀ (args : List (List Nat))
+/-- `list(lex)` walks the tokens of `join`. -/
+theorem lex_go (H : Hook) (W : List Nat) (hW : W.contains 39 = false) (F : Nat) : ∀ (args : List (List Nat))
     (calls n : Nat) (hd : List Nat),
     (∀ a ∈ hd :: args, (quoteS a).length + 2 ≤ F) → args.length + 2 ≤ calls → 2 ≤ F →
-    lexAll (scOf W) F calls (M (List.intercalate [32] ((hd :: args).map quoteS)) (some 32) [] n) = .ok (hd :: args) := by
+    listAll H (F + 1) calls (OS W (List.intercalate [32] ((hd :: args).map quoteS)) (some 32) [] n) =
+      .ok ((hd :: args).map some) := by
   intro args
   induction args with
   | nil =>
@@ -270,16 +306,16 @@ theorem lex_go (W : List Nat) (hW : W.contains 39 = false) (F : Nat) : ∀ (args
     obtain ⟨c2, rfl⟩ : ∃ c, calls = c + 1 + 1 := ⟨calls - 2, by simp at hc; omega⟩
     obtain ⟨n', h⟩ := (token_go W hW hd 32 n F (hf hd (by simp))).2
     obtain ⟨g, rfl⟩ : ∃ g, F = g + 1 := ⟨F - 1, by omega⟩
-    have h1 : getToken (scOf W) (g + 1) (M (quoteS hd) (some 32) [] n) = .ok (M [] none [] n', some hd) := h
-    have h3 : getToken (scOf W) (g + 1) (M [] none [] n') = .ok (M [] none [] n', none) := past_end W g 32 n'
-    simp only [List.map_cons, List.map_nil, List.intercalate_singleton]
-    have hne : (some hd == eofOf (scOf W)) = false := by
-      rw [eof_sc]
+    have h1 : nextTok H (g + 1 + 1) (OS W (quoteS hd) (some 32) [] n) = .ok (OS W [] none [] n', some hd) := by
+      rw [nextTok, getTok_OS, h]
       rfl
-    rw [lexAll_succ, h1]
-    simp only [hne, Bool.false_eq_true, if_false]
-    rw [lexAll_succ, h3]
-    simp [eof_sc]
+    have h3 : nextTok H (g + 1 + 1) (OS W [] none [] n') = .error .stopIteration := by
+      rw [nextTok, getTok_OS, past_end W g 32 n']
+      rfl
+    simp only [List.map_cons, List.map_nil, List.intercalate_singleton]
+    rw [listAll_succ, h1]
+    simp only
+    rw [listAll_succ, h3]
   | cons b rest ih =>
     intro calls n hd hf hc h2
     obtain ⟨c2, rfl⟩ : ∃ c, calls = c + 1 := ⟨calls - 1, by simp at hc; omega⟩
@@ -287,14 +323,13 @@ theorem lex_go (W : List Nat) (hW : W.contains 39 = false) (F : Nat) : ∀ (args
         quoteS hd ++ 32 :: List.intercalate [32] ((b :: rest).map quoteS) := by
       simp [List.intercalate_cons_cons]
     obtain ⟨n', h⟩ := (token_go W hW hd 32 n F (hf hd (by simp))).1 (List.intercalate [32] ((b :: rest).map quoteS))
-    have h1 : getToken (scOf W) F (M (quoteS hd ++ 32 :: List.intercalate [32] ((b :: rest).map quoteS)) (some 32) [] n) =
-        .ok (M (List.intercalate [32] ((b :: rest).map quoteS)) (some 32) [] n', some hd) := h
-    have hne : (some hd == eofOf (scOf W)) = false := by
-      rw [eof_sc]
+    have h1 : nextTok H (F + 1) (OS W (quoteS hd ++ 32 :: List.intercalate [32] ((b :: rest).map quoteS)) (some 32) [] n) =
+        .ok (OS W (List.intercalate [32] ((b :: rest).map quoteS)) (some 32) [] n', some hd) := by
+      rw [nextTok, getTok_OS, h]
       rfl
-    rw [hj, lexAll_succ, h1]
+    rw [hj, listAll_succ, h1]
     have hr := ih c2 n' b (fun a ha => hf a (List.mem_cons_of_mem _ ha)) (by simp at hc ⊢; omega) h2
-    simp only [hne, Bool.false_eq_true, if_false]
+    simp only
     rw [hr]
     rfl
 
@@ -337,28 +372,33 @@ theorem join_len : ∀ (args : List (List Nat)) (hd : List Nat),
 /-- `shlex.split(shlex.join(args)) == args`, the round trip the docs give `join` for, for every list
 of strings: spaces, quotes, newlines, backslashes, empty strings and non-ASCII text included. -/
 def JoinRoundTrip : Prop :=
-  ∀ args : List (List Nat), split (joinS args) false true = .ok args
+  ∀ args : List (List Nat), split (some (.str (joinS args))) false true = .ok (args.map some)
 
 /-- The words of POSIX mode hold no `'`. -/
 theorem word_no_quote : (wordcharsOf true).contains 39 = false := by
   decide +kernel
 
+theorem split_obj (s : List Nat) : splitObj {data := []} (.str s) false true = OS (wordcharsOf true) s (some 32) [] 1 := rfl
+
 theorem joinRoundTrip_proven : JoinRoundTrip := by
   intro args
   unfold split joinS
-  rw [split_is_scOf]
+  simp only [splitFuel]
+  rw [split_obj]
   match args with
   | [] =>
-    show lexAll (scOf _) (0 * 2 + 8) (0 + 2) (M [] (some 32) [] 1) = _
-    rw [lexAll_succ]
-    have h : getToken (scOf (wordcharsOf true)) (0 * 2 + 8) (M [] (some 32) [] 1) = .ok (M [] none [] 1, none) :=
-      blank_end _ _ _ _
+    show listAll _ (0 * 2 + 7 + 1) (0 + 2) (OS _ [] (some 32) [] 1) = _
+    rw [listAll_succ]
+    have h : nextTok (fun o _ => .ok (o, none)) (0 * 2 + 7 + 1) (OS (wordcharsOf true) [] (some 32) [] 1) =
+        .error .stopIteration := by
+      rw [nextTok, getTok_OS, show (7 : Nat) = 6 + 1 from rfl, blank_end]
+      rfl
     rw [h]
-    simp [eof_sc]
+    rfl
   | hd :: rest =>
     obtain ⟨h1, h2⟩ := join_len rest hd
     generalize hT : List.intercalate [32] ((hd :: rest).map quoteS) = T at *
-    have := lex_go (wordcharsOf true) word_no_quote (T.length * 2 + 8) rest (T.length + 2) 1 hd
+    have := lex_go (fun o _ => .ok (o, none)) (wordcharsOf true) word_no_quote (T.length * 2 + 7) rest (T.length + 2) 1 hd
       (fun a ha => by have := h2 a ha; omega) (by simp at h1; omega) (by omega)
     rw [hT] at this
     exact this

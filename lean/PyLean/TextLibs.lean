@@ -17,6 +17,7 @@ import PyLean.TextLibs.PathPxSplit
 import PyLean.TextLibs.PathPxUser
 import PyLean.TextLibs.PathPxReal
 import PyLean.TextLibs.ShlexProps
+import PyLean.TextLibs.ShlexObjProps
 import PyLean.TextLibs.TextwrapProps
 import PyLean.TextLibs.QuopriProps
 import PyLean.TextLibs.HtmlProps
@@ -824,6 +825,68 @@ def fnmatchEntries : List Entry := [
     prop := ``Fnmatch.BracketNotNegated, thm := some ``Fnmatch.bracketNotNegated_refuted
     bug := some "textlibs-fnmatch-range-removal-exposes-negation"
     notes := "FnmatchRefute.lean: translate('[b-a!]') is '(?s:.)\\z' (translate_bang_any) and translate('[b-a!x]') '(?s:[^x])\\z' (translate_bang_neg), both by decide +kernel on the mirror of the 3.15.2 body and both run on 3.15.2 and main: removing the leading empty range b-a leaves '!' first, and :169/:175-176 read it as negation. fnmatchcase('c', '[b-a!x]') is True and fnmatchcase('x', '[b-a!x]') False on both." }
+]
+
+def shlexObjEntries : List Entry := [
+  { id := "textlibs-shlex-join-round-trip", pyFile := "Lib/shlex.py"
+    pyFns := ["shlex.read_token", "shlex.__next__", "split", "join", "quote"]
+    statement := "shlex.split(shlex.join(args)) == args, for every list of strings."
+    source := "docs: shlex.join", status := .proven
+    prop := ``JoinRoundTrip, thm := some ``joinRoundTrip_proven
+    notes := "Walks the state machine over what quote writes: safe words, quoted text, the five-character form of a quote, and empty strings." },
+  { id := "textlibs-shlex-quote-type", pyFile := "Lib/shlex.py", pyFns := ["quote"]
+    statement := "quote raises TypeError for anything but a string."
+    source := "the check at Lib/shlex.py:326", status := .refuted
+    prop := ``QuoteRejectsNonStr, thm := some ``quoteRejectsNonStr_refuted
+    bug := some "textlibs-shlex-quote-false-objects" },
+  { id := "textlibs-shlex-stream-failure", pyFile := "Lib/shlex.py", pyFns := ["shlex.read_token"]
+    statement := "A stream that raises stops the lexer with that exception."
+    source := "invariant: failures pass through", status := .proven
+    prop := ``StreamFailurePasses, thm := some ``streamFailurePasses_proven },
+  { id := "textlibs-shlex-open-quote", pyFile := "Lib/shlex.py", pyFns := ["shlex.read_token"]
+    statement := "An open quote at the end of the text raises ValueError, whatever was read."
+    source := "Lib/shlex.py:183-189", status := .proven
+    prop := ``OpenQuoteRaises, thm := some ``openQuoteRaises_proven },
+  { id := "textlibs-shlex-init", pyFile := "Lib/shlex.py", pyFns := ["shlex.__init__"]
+    statement := "shlex() sets instream (StringIO of a str, the stream, or sys.stdin with infile None), eof, every setting, and word characters exactly: ASCII word characters, Latin-1 letters in POSIX mode, ~-./*?= with punctuation characters, minus the punctuation characters."
+    source := "Lib/shlex.py:17-64", status := .proven
+    prop := ``ShlexInitSpec, thm := some ``shlexInitSpec_proven },
+  { id := "textlibs-shlex-push-token", pyFile := "Lib/shlex.py", pyFns := ["shlex.push_token"]
+    statement := "After push_token(t), get_token returns t and leaves the lexer exactly as before the push."
+    source := "docs: shlex.push_token", status := .proven
+    prop := ``PushTokenSpec, thm := some ``pushTokenSpec_proven },
+  { id := "textlibs-shlex-push-source", pyFile := "Lib/shlex.py", pyFns := ["shlex.push_source"]
+    statement := "push_source stacks (infile, instream, lineno), reads the new stream from line 1 and keeps everything else; pop_source then restores the lexer with state ' '."
+    source := "docs: shlex.push_source, shlex.pop_source", status := .proven
+    prop := ``PushSourceSpec, thm := some ``pushSourceSpec_proven },
+  { id := "textlibs-shlex-pop-source", pyFile := "Lib/shlex.py", pyFns := ["shlex.pop_source"]
+    statement := "pop_source raises close()'s error first, then IndexError on an empty stack, and otherwise restores the top (infile, instream, lineno) with state ' ' and nothing else changed."
+    source := "Lib/shlex.py:90-97", status := .proven
+    prop := ``PopSourceSpec, thm := some ``popSourceSpec_proven },
+  { id := "textlibs-shlex-get-token", pyFile := "Lib/shlex.py", pyFns := ["shlex.get_token"]
+    statement := "get_token returns a pushed-back token first; otherwise read_token's token, after inclusions through sourcehook and push_source while it equals source, and after pop_source while it equals eof with files stacked; errors pass through in order."
+    source := "Lib/shlex.py:99-129", status := .proven
+    prop := ``GetTokenSpec, thm := some ``getTokenSpec_proven },
+  { id := "textlibs-shlex-sourcehook", pyFile := "Lib/shlex.py", pyFns := ["shlex.sourcehook"]
+    statement := "sourcehook strips a leading and trailing double quote, joins a relative name to the directory of a str infile, opens it, and returns the name and stream; None and '' raise as newfile[0] does."
+    source := "docs: shlex.sourcehook", status := .proven
+    prop := ``SourcehookSpec, thm := some ``sourcehookSpec_proven },
+  { id := "textlibs-shlex-error-leader", pyFile := "Lib/shlex.py", pyFns := ["shlex.error_leader"]
+    statement := "error_leader formats '\"%s\", line %d: ' of the given or the lexer's infile and lineno, with str()'s error first, then %d's TypeError, int()'s error or the int-to-str limit."
+    source := "docs: shlex.error_leader", status := .proven
+    prop := ``ErrorLeaderSpec, thm := some ``errorLeaderSpec_proven },
+  { id := "textlibs-shlex-next", pyFile := "Lib/shlex.py", pyFns := ["shlex.__next__"]
+    statement := "__next__ raises get_token's error, StopIteration at a token equal to eof, and returns any other token."
+    source := "Lib/shlex.py:298-302", status := .proven
+    prop := ``ShlexNextSpec, thm := some ``shlexNextSpec_proven },
+  { id := "textlibs-shlex-split", pyFile := "Lib/shlex.py", pyFns := ["split"]
+    statement := "split(None) raises ValueError; otherwise split is list() of shlex(s, posix=posix) with whitespace_split on and commenters '' unless comments."
+    source := "docs: shlex.split", status := .proven
+    prop := ``ShlexSplitSpec, thm := some ``shlexSplitSpec_proven },
+  { id := "textlibs-shlex-print-tokens", pyFile := "Lib/shlex.py", pyFns := ["_print_tokens"]
+    statement := "_print_tokens prints 'Token: ' + repr(tok) for each token until get_token raises or returns a false token (None, or '' even mid-text in POSIX mode)."
+    source := "Lib/shlex.py:341-343", status := .proven
+    prop := ``PrintTokensSpec, thm := some ``printTokensSpec_proven }
 ]
 
 def entries : List Entry := [
@@ -1793,25 +1856,6 @@ def entries : List Entry := [
     prop := ``NtNormpathKeepsRelative, thm := some ``ntNormpathKeepsRelative_refuted
     bug := some "textlibs-path-ntpath-normpath-drive"
     notes := "Duplicate of #100162 (open). normpath is in a try/except row the fallback sits in; no row credited." },
-  { id := "textlibs-shlex-join-round-trip", pyFile := "Lib/shlex.py"
-    pyFns := ["shlex.read_token", "shlex.__next__", "split", "join", "quote"]
-    statement := "shlex.split(shlex.join(args)) == args, for every list of strings."
-    source := "docs: shlex.join", status := .proven
-    prop := ``JoinRoundTrip, thm := some ``joinRoundTrip_proven
-    notes := "Walks the state machine over what quote writes: safe words, quoted text, the five-character form of a quote, and empty strings." },
-  { id := "textlibs-shlex-quote-type", pyFile := "Lib/shlex.py", pyFns := ["quote"]
-    statement := "quote raises TypeError for anything but a string."
-    source := "the check at Lib/shlex.py:326", status := .refuted
-    prop := ``QuoteRejectsNonStr, thm := some ``quoteRejectsNonStr_refuted
-    bug := some "textlibs-shlex-quote-false-objects" },
-  { id := "textlibs-shlex-stream-failure", pyFile := "Lib/shlex.py", pyFns := ["shlex.read_token"]
-    statement := "A stream that raises stops the lexer with that exception."
-    source := "invariant: failures pass through", status := .proven
-    prop := ``StreamFailurePasses, thm := some ``streamFailurePasses_proven },
-  { id := "textlibs-shlex-open-quote", pyFile := "Lib/shlex.py", pyFns := ["shlex.read_token"]
-    statement := "An open quote at the end of the text raises ValueError, whatever was read."
-    source := "Lib/shlex.py:192-196", status := .proven
-    prop := ``OpenQuoteRaises, thm := some ``openQuoteRaises_proven },
   { id := "textlibs-csv-round-trip", pyFile := "Modules/_csv.c"
     pyFns := ["join_reset", "join_append_data", "join_append", "join_append_lineterminator", "csv_writerow_lock_held",
       "csv_writerow", "parse_add_char", "parse_process_char"]
@@ -4139,6 +4183,6 @@ def entries : List Entry := [
     source := ":1529-1579 (docstring obs-local-part = word *(\".\" word))", status := .proven
     prop := ``PyLean.TextLibs.Email.ObsLocalPartFull, thm := some ``PyLean.TextLibs.Email.obsLocalPartFull_proven
     notes := "EmailLex.lean obsLocalLoop/getObsLocalPart (difftested in the email area), EmailAccessAddr.lean (obsLoop_shape by induction on the loop), EmailAccessGen.lean (obsLoop_defects: the loop adds only its three defects; olpFinish_eq; obsLoop_rd by induction on the loop, with getWord_ty/getCfws_ty for the element types). Wrong functions: dropping the CFWS alternative of the trailing check (:1572-1574) fails ObsLocalEdgeSpec on 'a. ' (3.15.2 flags it); resetting last_non_ws_was_dot on CFWS fails 'a. .b' and ObsLocalRepeatSpec; dropping its reset after get_word (:1556) flags 'a.b.c' and fails ObsLocalRepeatSpec; dropping the reset after a misplaced backslash (:1549) fails it on 'a.\\\\.b'; checking \"missing '.'\" only when len(obs_local_part) == 1 fails ObsLocalMissingSpec on 'a.b c' (obsLoop_md by induction on the loop), flagging after a dot fails 'a.b.c', not flagging after a misplaced backslash fails 'a.\\\\b', skipping the check before CFWS fails '\\\\(c)'; testing only obs_local_part[0] for a leading dot fails ' .a'; setting the type without defects fails the general statement. EmailObsStop.lean (ObsLocalStopSpec: olpLoop_ok/olpLoop_run/olpLoop_fail/olpLoop_err by induction on the loop and its runs). Wrong functions for the stop: `while value:` (dropping the PHRASE_ENDS test of :1534) raises from get_word on '@b' for 'a@b', which no OlpFail allows and the run refutes; returning '' as the remainder fails the run statement and 'a@b'; stopping at a backslash fails '\\\\@x'; raising at a CFWS_LEADER instead of calling get_cfws fails the converse. EmailObsStop.lean ObsLocalDefectsSpec (obsLoop_ds by induction on the loop: o.ds = olpDs false false o.kids ++ edge defects; olpDs_count_bs: the misplaced-backslash count equals the misplaced-special elements). Wrong functions: flagging only the first misplaced backslash gives 'BBa' one such defect (3.15.2 two), failing the sequence, the count and the run; moving the defect before the missing-'.' check or after the edges fails the order. Smoke-tested on 3.15.2." }
-] ++ plistReaderEntries ++ ntpathEntries ++ posixpathEntries ++ plistBinaryEntries ++ difflibHtmlEntries ++ urllibFinishEntries ++ fnmatchEntries ++ globEntries
+] ++ plistReaderEntries ++ ntpathEntries ++ posixpathEntries ++ plistBinaryEntries ++ difflibHtmlEntries ++ urllibFinishEntries ++ fnmatchEntries ++ globEntries ++ shlexObjEntries
 
 end PyLean.TextLibs

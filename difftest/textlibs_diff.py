@@ -3274,6 +3274,82 @@ class PathArea:
         return common.py_result(body)
 
 
+class ShlexStream:
+    """A stream for shlex: read(1) and readline() of a text, the call numbered `fail` raising."""
+
+    def __init__(self, d):
+        self.inner = io.StringIO(txt(d["s"]))
+        self.n = d.get("fail")
+        self.close_fail = d.get("close", False)
+
+    def tick(self):
+        if self.n is not None:
+            if self.n == 0:
+                raise ValueError("boom")
+            self.n -= 1
+
+    def read(self, k):
+        self.tick()
+        return self.inner.read(k)
+
+    def readline(self):
+        self.tick()
+        return self.inner.readline()
+
+    def close(self):
+        if self.close_fail:
+            raise ValueError("closefail")
+
+
+class ShlexInfile:
+    def __init__(self, d):
+        self.d = d
+
+    def __str__(self):
+        if "obj" in self.d:
+            return txt(self.d["obj"])
+        raise ValueError("strfail")
+
+
+class LN:
+    def __init__(self, d):
+        self.d = d
+
+    def __int__(self):
+        if "iv" in self.d:
+            return self.d["iv"]
+        if "ivp10" in self.d:
+            return 10 ** self.d["ivp10"]
+        e = self.d["iverr"]
+        raise {"TypeError": TypeError, "ValueError": ValueError}[e[0]](e[1])
+
+
+class LO:
+    pass
+
+
+def shlex_infile(d):
+    if d is None:
+        return None
+    if isinstance(d, list):
+        return txt(d)
+    return ShlexInfile(d)
+
+
+def shlex_lineno(d):
+    if d is None or isinstance(d, int):
+        return d
+    if "p10" in d:
+        return -(10 ** d["p10"]) if d.get("neg") else 10 ** d["p10"]
+    if "float" in d:
+        return float(d["float"])
+    if d["tn"] == "LN":
+        return LN(d)
+    if d["tn"] == "str":
+        return "3"
+    return LO()
+
+
 @area("shlex", 6)
 class ShlexArea:
     PARTS = ["a", "b", " ", "  ", "'", '"', "\\", "#", "\n", "\t", "\r", "$", "\xe9", "(", ")", ";", "&", "|", "<", ">", "=", "*", "~", "-", ".",
@@ -3285,10 +3361,19 @@ class ShlexArea:
 
     @classmethod
     def gen(cls, r):
-        f = r.choice(["split", "split", "lex", "lex", "lex", "quote", "join"])
+        f = r.choice(["split", "split", "lex", "lex", "lex", "quote", "join", "obj", "obj", "obj"])
         c = {"mod": "textlibs", "fn": "shlex." + f}
+        if f == "obj":
+            return cls.gen_obj(r, c)
         if f == "split":
-            c.update(s=cps(cls.text(r)), comments=r.random() < 0.3, posix=r.random() < 0.7)
+            c.update(comments=r.random() < 0.3, posix=r.random() < 0.7)
+            x = r.random()
+            if x < 0.05:
+                c["s"] = None
+            elif x < 0.2:
+                c["stream"] = cls.stream(r)
+            else:
+                c["s"] = cps(cls.text(r))
         elif f == "lex":
             c.update(s=cps(cls.text(r)), posix=r.random() < 0.6, wsplit=r.random() < 0.4)
             if r.random() < 0.4:
@@ -3313,13 +3398,172 @@ class ShlexArea:
         return c
 
     @classmethod
+    def stream(cls, r, n=12):
+        d = {"s": cps(cls.text(r, n))}
+        if r.random() < 0.15:
+            d["fail"] = r.randint(0, 12)
+        if r.random() < 0.15:
+            d["close"] = True
+        return d
+
+    NAMES = ["inc", "a/inc", "/abs/f", "f", '"f"', '"a/inc"', '"', '"f', "nofile", "dir/", "", "x y"]
+    LINENOS = [None, None, 0, 7, -3, 2 ** 70, True, {"p10": 4300}, {"p10": 4299}, {"p10": 4300, "neg": True},
+               {"tn": "LN", "iv": 5}, {"tn": "LN", "ivp10": 4301}, {"tn": "LN", "iverr": ["TypeError", "x"]},
+               {"tn": "LN", "iverr": ["ValueError", "intfail"]}, {"tn": "str"}, {"tn": "LO"},
+               {"tn": "float", "float": "2.5", "iv": 2}, {"tn": "float", "float": "-1.5", "iv": -1},
+               {"tn": "float", "float": "1e20", "iv": 10 ** 20},
+               {"tn": "float", "float": "inf", "iverr": ["OverflowError", "cannot convert float infinity to integer"]},
+               {"tn": "float", "float": "nan", "iverr": ["ValueError", "cannot convert float NaN to integer"]}]
+
+    @classmethod
+    def name(cls, r):
+        return cps(r.choice(cls.NAMES))
+
+    @classmethod
+    def gen_obj(cls, r, c):
+        k = r.random()
+        init = {"in": "str" if k < 0.5 else ("stream" if k < 0.85 else "none"), "posix": r.random() < 0.5}
+        if init["in"] == "str":
+            init["s"] = cps(cls.text(r))
+        elif init["in"] == "stream":
+            init.update(cls.stream(r))
+        init["punct"] = r.choice([False, False, True, None, [], cps("();"), cps("|&"), cps("a")])
+        x = r.random()
+        init["infile"] = (None if x < 0.3 else cps(r.choice(["/d/f.txt", "d/f", "f", "", "/", "//x/", "a//b/c"])) if x < 0.85
+                          else ({"obj": cps("O")} if x < 0.95 else {"objerr": True}))
+        files = [[cps(n), cps(cls.text(r, 5))] for n in ["inc", "/d/inc", "d/inc", "/abs/f", "f", "/d/f", "a/inc", "/d/a/inc", "", "/d/",
+                                                          "a//b/inc", "//x/inc", "/inc"]
+                 if r.random() < 0.5]
+        c.update(init=init, stdin=cps(cls.text(r)), files=files, hook=r.choice(["default", "default", "none", "raise", "inc"]),
+                 source=r.choice([None, None, cps("source"), cps("a"), cps("inc")]), wsplit=r.random() < 0.3)
+        words = ["source", "inc", "a", "f", '"f"', "/abs/f", "a/inc", "'q'"]
+        if c["source"] is not None and r.random() < 0.7 and init["in"] == "str":
+            init["s"] = cps(" ".join(r.choice(words + [cls.text(r, 3)]) for _ in range(r.randint(1, 6))))
+        ops = []
+        for _ in range(r.randint(1, 8)):
+            o = r.choice(["get", "get", "get", "next", "next", "push", "psrc", "pop", "hook", "lead", "lead", "print", "state", "state"])
+            if o == "push":
+                ops.append([o, cps(r.choice(["", "t", "source", "a b"]))])
+            elif o == "psrc":
+                sa = {"str": cps(cls.text(r, 6))} if r.random() < 0.6 else cls.stream(r, 6)
+                ops.append([o, sa, r.choice([None, cps("/d/g"), cps("g"), {"obj": cps("P")}])])
+            elif o == "hook":
+                ops.append([o, r.choice([None, cls.name(r), cls.name(r)])])
+            elif o == "lead":
+                ops.append([o, r.choice([None, None, cps("f"), cps(""), {"obj": cps("O")}, {"objerr": True}]), r.choice(cls.LINENOS)])
+            else:
+                ops.append([o])
+        c["ops"] = ops
+        c["size"] = len(str(c))
+        return c
+
+    @classmethod
+    def run_obj(cls, c):
+        import contextlib
+        import shlex
+        files = {txt(n): txt(t) for n, t in c["files"]}
+
+        def fake_open(name, mode="r"):
+            if name in files:
+                return io.StringIO(files[name])
+            raise FileNotFoundError("nofile " + name)
+        mode = c["hook"]
+
+        class Lx(shlex.shlex):
+            if mode == "none":
+                def sourcehook(self, newfile):
+                    return None
+            elif mode == "raise":
+                def sourcehook(self, newfile):
+                    raise ValueError("hookfail")
+            elif mode == "inc":
+                def sourcehook(self, newfile):
+                    return ("inc", "p q") if newfile == "inc" else None
+        ini = c["init"]
+        if ini["in"] == "none":
+            inst = None
+        elif ini["in"] == "str":
+            inst = txt(ini["s"])
+        else:
+            inst = ShlexStream(ini)
+        pc = ini["punct"]
+        pc = txt(pc) if isinstance(pc, list) else pc
+        old_stdin = sys.stdin
+        sys.stdin = io.StringIO(txt(c["stdin"]))
+        shlex.open = fake_open
+        out = []
+        try:
+            lx = Lx(inst, shlex_infile(ini["infile"]), posix=ini["posix"], punctuation_chars=pc)
+            if c["source"] is not None:
+                lx.source = txt(c["source"])
+            lx.whitespace_split = c["wsplit"]
+
+            def tok(t):
+                return None if t is None else cps(t)
+            for op in c["ops"]:
+                k = op[0]
+                if k == "print":
+                    buf = io.StringIO()
+                    end = None
+                    with contextlib.redirect_stdout(buf):
+                        try:
+                            shlex._print_tokens(lx)
+                        except Exception as e:
+                            end = {"exc": type(e).__name__, "msg": str(e)}
+                    lines = [cps(x) for x in buf.getvalue().split("\n")[:-1]]
+                    out.append({"lines": lines, "end": end})
+                    if end is not None:
+                        break
+                    continue
+                try:
+                    if k == "get":
+                        v = tok(lx.get_token())
+                    elif k == "next":
+                        v = tok(next(lx))
+                    elif k == "push":
+                        lx.push_token(txt(op[1]))
+                        v = None
+                    elif k == "psrc":
+                        sa = op[1]
+                        lx.push_source(txt(sa["str"]) if "str" in sa else ShlexStream(sa), shlex_infile(op[2]))
+                        v = None
+                    elif k == "pop":
+                        lx.pop_source()
+                        v = None
+                    elif k == "hook":
+                        res = lx.sourcehook(None if op[1] is None else txt(op[1]))
+                        v = None if res is None else [cps(res[0]), cps(res[1] if isinstance(res[1], str) else res[1].getvalue())]
+                    elif k == "lead":
+                        v = cps(lx.error_leader(shlex_infile(op[1]), shlex_lineno(op[2])))
+                    elif k == "state":
+                        inf = lx.infile
+                        v = [None if inf is None else (cps(inf) if isinstance(inf, str) else "obj"), lx.lineno,
+                             None if lx.state is None else cps(lx.state), cps(lx.token), len(lx.filestack),
+                             [cps(t) for t in lx.pushback]]
+                    out.append({"ok": v})
+                except Exception as e:
+                    out.append({"exc": type(e).__name__, "msg": str(e)})
+                    break
+        finally:
+            sys.stdin = old_stdin
+            del shlex.open
+        return {"ok": out}
+
+    @classmethod
     def run(cls, c):
         import shlex
         f = c["fn"].split(".")[1]
 
+        if f == "obj":
+            return cls.run_obj(c)
+
         def body():
             if f == "split":
-                return [cps(x) for x in shlex.split(txt(c["s"]), comments=c["comments"], posix=c["posix"])]
+                if "stream" in c:
+                    arg = ShlexStream(c["stream"])
+                else:
+                    arg = None if c["s"] is None else txt(c["s"])
+                return [None if x is None else cps(x) for x in shlex.split(arg, comments=c["comments"], posix=c["posix"])]
             if f == "lex":
                 inner = io.StringIO(txt(c["s"]))
 
