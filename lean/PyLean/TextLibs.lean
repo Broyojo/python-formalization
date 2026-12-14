@@ -320,6 +320,20 @@ def plistReaderEntries : List Entry := [
     notes := "With K = 'b' CPython raises ValueError(\"missing value for key 'b' at line 1\"); with the empty key the model returns {} (xmlEmptyKey_accepted), as 3.15.2 and main do. The leftover current_key = '' then misplaces the next value: <dict><key>a</key><dict><key></key></dict><string>v</string></dict> loads as {'a': {}, '': 'v'} (measured; the bug's reproducer). end_dict and end_key test the truthiness of current_key, add_object tests is not None." }
 ]
 
+/-- More `difflib` entries, kept apart so that the literal of `entries` stays within the recursion depth. -/
+def difflibHtmlEntries : List Entry := [
+  { id := "textlibs-difflib-convert-flags", pyFile := "Lib/difflib.py", pyFns := ["HtmlDiff._convert_flags"]
+    statement := "_convert_flags for every flag list, context and int or float numlines: AttributeError without _prefix; the one-row Empty File / No Differences Found result for no flags; else the first change start whose anchor max([0, s - numlines]) is refused (float index > 0, past the end, past sys.maxsize) raises, otherwise next_id holds at each index the anchor of the last change landing there and next_href the top link at the last change start, the f link at 0 when the first flag is not true, the link to change k+1 at start k."
+    source := "Lib/difflib.py:1948-1993", status := .proven
+    prop := ``ConvertFlagsBody, thm := some ``convertFlagsBody_proven
+    notes := "Witnesses cfW_two, cfW_overlap, cfW_float, cfW_neg, cfW_none (each run on 3.15.2) reject a loop that never resets in_change, the n link formatted before the increment, an inverted first-flag test, int(numlines), keeping the first anchor at an index, and a clamped anchor index." },
+  { id := "textlibs-difflib-split-line", pyFile := "Lib/difflib.py", pyFns := ["HtmlDiff._split_line"]
+    statement := "_split_line for every line number, text and int/None wrapcolumn: the scan takes the fewest marker tokens (\\0 with its mark char, \\1, visible chars) whose visible chars reach max, its wrap point their length and the mark open after them, a reached trailing \\0 the IndexError; the call is the recursion on that split point (falsy line number or fitting text appended as is, else text[:i] (+\\1 when a mark is open) then the rest ('\\0'+mark in front) under '>'; no progress ends in RecursionError after the first entry); the model's fuel never runs out."
+    source := "Lib/difflib.py:1807-1860", status := .proven
+    prop := ``SplitLineBody, thm := some ``splitLineBody_proven
+    notes := "Witnesses slW_plain, slW_marks, slW_close, slW_nulfit, slW_trail, slW_norep (each run on 3.15.2) reject not skipping the mark character, dropping the NUL allowance of the fit test, not placing markers, n <= max, not resetting the mark at \\1, and keeping the line number. Scope: an int or None wrapcolumn; at the recursion limit only the first appended entry is kept." }
+]
+
 def entries : List Entry := [
   { id := "textlibs-struct-int-round-trip", pyFile := "Modules/_struct.c", pyFns := structIntFns
     statement := "For every integer entry of every format table, including the little-endian table before init_endian_tables runs, and every value in that entry's range, pack succeeds, gives exactly size bytes, and unpack returns the value."
@@ -1946,16 +1960,6 @@ def entries : List Entry := [
     statement := "_tab_newline_replace maps each line by one pass that fills a tab with tabs to the next tab stop, turns spaces and NULs into spaces, resets the column at \\n and \\r, then strips trailing newlines; a non-int or non-C-int tabsize raises at the first line only, the TypeError naming the type cut to 200 UTF-8 bytes (%.200s)."
     source := "Lib/difflib.py:1784-1805", status := .proven
     prop := ``TabReplaceBody, thm := some ``tabReplaceBody_proven },
-  { id := "textlibs-difflib-convert-flags", pyFile := "Lib/difflib.py", pyFns := ["HtmlDiff._convert_flags"]
-    statement := "_convert_flags for every flag list, context and int or float numlines: AttributeError without _prefix; the one-row Empty File / No Differences Found result for no flags; else the first change start whose anchor max([0, s - numlines]) is refused (float index > 0, past the end, past sys.maxsize) raises, otherwise next_id holds at each index the anchor of the last change landing there and next_href the top link at the last change start, the f link at 0 when the first flag is not true, the link to change k+1 at start k."
-    source := "Lib/difflib.py:1948-1993", status := .proven
-    prop := ``ConvertFlagsBody, thm := some ``convertFlagsBody_proven
-    notes := "Witnesses cfW_two, cfW_overlap, cfW_float, cfW_neg, cfW_none (each run on 3.15.2) reject a loop that never resets in_change, the n link formatted before the increment, an inverted first-flag test, int(numlines), keeping the first anchor at an index, and a clamped anchor index." },
-  { id := "textlibs-difflib-split-line", pyFile := "Lib/difflib.py", pyFns := ["HtmlDiff._split_line"]
-    statement := "_split_line for every line number, text and int/None wrapcolumn: the scan takes the fewest marker tokens (\\0 with its mark char, \\1, visible chars) whose visible chars reach max, its wrap point their length and the mark open after them, a reached trailing \\0 the IndexError; the call is the recursion on that split point (falsy line number or fitting text appended as is, else text[:i] (+\\1 when a mark is open) then the rest ('\\0'+mark in front) under '>'; no progress ends in RecursionError after the first entry); the model's fuel never runs out."
-    source := "Lib/difflib.py:1807-1860", status := .proven
-    prop := ``SplitLineBody, thm := some ``splitLineBody_proven
-    notes := "Witnesses slW_plain, slW_marks, slW_close, slW_nulfit, slW_trail, slW_norep (each run on 3.15.2) reject not skipping the mark character, dropping the NUL allowance of the fit test, not placing markers, n <= max, not resetting the mark at \\1, and keeping the line number. Scope: an int or None wrapcolumn; at the recursion limit only the first appended entry is kept." },
   { id := "textlibs-difflib-collect-lines", pyFile := "Lib/difflib.py", pyFns := ["HtmlDiff._collect_lines"]
     statement := "_collect_lines on any run of triples: the concatenation of each triple's cells (side 0 then 1) and flag, None for both when fromdata is None, the from cell then None when only todata is None; other _format_line errors and the iterator's end it."
     source := "Lib/difflib.py:1890-1909", status := .proven
@@ -3643,6 +3647,6 @@ def entries : List Entry := [
     source := ":1529-1579 (docstring obs-local-part = word *(\".\" word))", status := .proven
     prop := ``PyLean.TextLibs.Email.ObsLocalPartFull, thm := some ``PyLean.TextLibs.Email.obsLocalPartFull_proven
     notes := "EmailLex.lean obsLocalLoop/getObsLocalPart (difftested in the email area), EmailAccessAddr.lean (obsLoop_shape by induction on the loop), EmailAccessGen.lean (obsLoop_defects: the loop adds only its three defects; olpFinish_eq; obsLoop_rd by induction on the loop, with getWord_ty/getCfws_ty for the element types). Wrong functions: dropping the CFWS alternative of the trailing check (:1572-1574) fails ObsLocalEdgeSpec on 'a. ' (3.15.2 flags it); resetting last_non_ws_was_dot on CFWS fails 'a. .b' and ObsLocalRepeatSpec; dropping its reset after get_word (:1556) flags 'a.b.c' and fails ObsLocalRepeatSpec; dropping the reset after a misplaced backslash (:1549) fails it on 'a.\\\\.b'; checking \"missing '.'\" only when len(obs_local_part) == 1 fails ObsLocalMissingSpec on 'a.b c' (obsLoop_md by induction on the loop), flagging after a dot fails 'a.b.c', not flagging after a misplaced backslash fails 'a.\\\\b', skipping the check before CFWS fails '\\\\(c)'; testing only obs_local_part[0] for a leading dot fails ' .a'; setting the type without defects fails the general statement. EmailObsStop.lean (ObsLocalStopSpec: olpLoop_ok/olpLoop_run/olpLoop_fail/olpLoop_err by induction on the loop and its runs). Wrong functions for the stop: `while value:` (dropping the PHRASE_ENDS test of :1534) raises from get_word on '@b' for 'a@b', which no OlpFail allows and the run refutes; returning '' as the remainder fails the run statement and 'a@b'; stopping at a backslash fails '\\\\@x'; raising at a CFWS_LEADER instead of calling get_cfws fails the converse. EmailObsStop.lean ObsLocalDefectsSpec (obsLoop_ds by induction on the loop: o.ds = olpDs false false o.kids ++ edge defects; olpDs_count_bs: the misplaced-backslash count equals the misplaced-special elements). Wrong functions: flagging only the first misplaced backslash gives 'BBa' one such defect (3.15.2 two), failing the sequence, the count and the run; moving the defect before the missing-'.' check or after the edges fails the order. Smoke-tested on 3.15.2." }
-] ++ plistReaderEntries ++ plistBinaryEntries
+] ++ plistReaderEntries ++ plistBinaryEntries ++ difflibHtmlEntries
 
 end PyLean.TextLibs
