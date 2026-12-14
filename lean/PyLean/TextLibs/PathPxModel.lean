@@ -83,7 +83,7 @@ def strerr (n : Nat) : Option String :=
   | _ => none
 
 /-- `OSError(errno, os.strerror(errno), filename)`, and what `path_error` raises
-(`PyErr_SetFromErrnoWithFilenameObject`, `Modules/posixmodule.c:1952-1956`): the subclass of the
+(`PyErr_SetFromErrnoWithFilenameObject`, `Modules/posixmodule.c:1951-1955`): the subclass of the
 `errno`, and `[Errno n] <strerror>: <repr(filename)>`. -/
 def osErr (n : Nat) (fname : PV) : PyExc :=
   .named (errnoCls n) (match strerr n with
@@ -467,7 +467,7 @@ def lstripSep (isb : Bool) (v : PV) : Py (List Nat) :=
   if v.isb != isb then .error (.typeError "~lstrip() argument of the other kind")
   else .ok (v.s.dropWhile (· == 47))
 
-/-- `_commonprefix([a, b])` of two lists, `Lib/genericpath.py:115-131`: `m[0]` is a list, so no
+/-- `_commonprefix([a, b])` of two lists, `Lib/genericpath.py:115-129`: `m[0]` is a list, so no
 `os.fspath`; `min`, `max`, then the first index where they differ. -/
 def commonprefix2 (a b : List (List Nat)) : Py (List (List Nat)) := do
   let s1 := minL [a, b]
