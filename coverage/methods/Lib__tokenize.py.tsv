@@ -4,7 +4,7 @@ Lib/tokenize.py	55	59	TokenInfo.exact_type	exact_type(self)	modelled	pygrammar-t
 Lib/tokenize.py	61	61	group	group(*choices)	modelled	pygrammar-tok-group	
 Lib/tokenize.py	62	62	any	any(*choices)	modelled	pygrammar-tok-group	
 Lib/tokenize.py	63	63	maybe	maybe(*choices)	modelled	pygrammar-tok-group	
-Lib/tokenize.py	86	99	_all_string_prefixes	_all_string_prefixes()	todo		withdrawn: citation of _valid_string_prefixes is the 3.14.7 line :91 (3.15.2 :90); model and AllStringPrefixesSpec otherwise sound (review 2026-12-14)
+Lib/tokenize.py	86	99	_all_string_prefixes	_all_string_prefixes()	todo		awaiting review: entry pygrammar-tok-prefixes (citation of _valid_string_prefixes fixed to :90)
 Lib/tokenize.py	102	103	_compile	_compile(expr)	todo		not yet modelled: lru_cache plus re.compile with re.UNICODE; needs a model of the re compiler
 Lib/tokenize.py	168	174	Untokenizer.__init__	__init__(self)	todo		withdrawn: the model and difftest exist, but no theorem yet depends on this body
 Lib/tokenize.py	176	184	Untokenizer.add_whitespace	add_whitespace(self, start)	modelled	pygrammar-lex-untokenize-lossless	
@@ -14,12 +14,12 @@ Lib/tokenize.py	226	271	Untokenizer.untokenize	untokenize(self, iterable)	todo		
 Lib/tokenize.py	273	324	Untokenizer.compat	compat(self, token, iterable)	todo		
 Lib/tokenize.py	327	345	untokenize	untokenize(iterable)	todo		withdrawn: the model and difftest exist, but no theorem yet depends on this body
 Lib/tokenize.py	348	357	_get_normal_name	_get_normal_name(orig_enc)	modelled	pygrammar-tok-detect,pygrammar-tok-normal-name	
-Lib/tokenize.py	359	455	detect_encoding	detect_encoding(readline)	todo		withdrawn: internal citations are stale 3.14.7 lines (read_or_stop :382-386 is :383-387, check :388-397 is :389-399, find_cookie :399-424 is :401-426, :426-430/:426-455 is :428-455); model and DetectEncodingSpec otherwise sound (review 2026-12-14)
+Lib/tokenize.py	359	455	detect_encoding	detect_encoding(readline)	todo		awaiting review: entry pygrammar-tok-detect (read_or_stop :383-387, check :389-399, find_cookie :401-426, body :428-455 fixed)
 Lib/tokenize.py	458	471	open	open(filename)	todo		not yet modelled: needs builtins.open, TextIOWrapper and buffer.seek, and the close-on-error path
-Lib/tokenize.py	473	499	tokenize	tokenize(readline)	todo		withdrawn: rl_gen cited as :494 (entry source, TokPyGen.lean:202); on 3.15.2 it is :493; model, TokenizeSpec and RlGenSpec otherwise sound (review 2026-12-14)
+Lib/tokenize.py	473	499	tokenize	tokenize(readline)	todo		awaiting review: entry pygrammar-tok-tokenize (rl_gen citation fixed to :493)
 Lib/tokenize.py	501	507	generate_tokens	generate_tokens(readline)	modelled	pygrammar-tok-generate	
 Lib/tokenize.py	510	532	_get_token_colors	_get_token_colors(syntax, tokenize)	modelled	pygrammar-tok-colors	
 Lib/tokenize.py	535	556	_format_tokens	_format_tokens(tokens, *, color=False, exact=False)	todo		changed-in-3.15: new function; not yet modelled (theme colors and % formatting)
 Lib/tokenize.py	559	615	_main	_main(args=None)	todo		changed-in-3.15: not yet modelled (argparse, file I/O, stdout)
 Lib/tokenize.py	617	625	_transform_msg	_transform_msg(msg)	modelled	pygrammar-tok-cgen,pygrammar-tok-transform-msg	
-Lib/tokenize.py	627	640	_generate_tokens_from_c_tokenizer	_generate_tokens_from_c_tokenizer(source, encoding=None, extra_tokens=False)	todo		withdrawn: TokenError cited as :162 (TokPy.lean:382), 3.15.2 :163; also conjoin translate_cases into CGenSpec; otherwise sound (review 2026-12-14)
+Lib/tokenize.py	627	640	_generate_tokens_from_c_tokenizer	_generate_tokens_from_c_tokenizer(source, encoding=None, extra_tokens=False)	todo		awaiting review: entry pygrammar-tok-cgen (TokenError cited :163; CGenSpec now conjoins translate_cases)

@@ -19,7 +19,7 @@ theorem nameMsg_cases (fn : Option FObj) (plain : String) (w : String → String
   refine ⟨fun h => by subst h; rfl, fun f r h hr => by subst h; simp [nameMsg, hr, Except.map],
     fun f x h hr => by subst h; simp [nameMsg, hr, Except.map]⟩
 
-/-- `check(line, encoding)`, `Lib/tokenize.py:388-397`: a NUL byte first (no filename, no
+/-- `check(line, encoding)`, `Lib/tokenize.py:389-399`: a NUL byte first (no filename, no
 decoding), then `line.decode(encoding)`; only `UnicodeDecodeError` (or a subclass) becomes the
 `SyntaxError`, raised inside the handler (so the decode error is its context), with
 `repr(filename)` when there is a filename (an exception from `repr` propagates instead, with the
@@ -53,7 +53,7 @@ theorem checkSpec_proven : CheckSpec := by
     · unfold check; rw [if_neg (hn h), hd]; dsimp only; rw [if_pos he, n2 f r hf hr]; rfl
     · unfold check; rw [if_neg (hn h), hd]; dsimp only; rw [if_pos he, n3 f x hf hr]; rfl
 
-/-- `find_cookie(line)`, `Lib/tokenize.py:399-424`, in terms of `cookie_re` (`CookieRe`): no
+/-- `find_cookie(line)`, `Lib/tokenize.py:401-426`, in terms of `cookie_re` (`CookieRe`): no
 match gives `None`; otherwise the group is normalized by `_get_normal_name`, then
 `codecs.lookup` runs: a `LookupError` (or subclass) becomes `SyntaxError` inside the handler, with
 the filename when there is one; any other exception propagates; and after a BOM only `utf-8` is
@@ -177,7 +177,7 @@ theorem readOrStop_of (rl : Readline) (n : Nat) (v : LVal) (h : ReadIs rl n v) :
     readOrStop rl n = .ok v := by
   rcases h with h | ⟨e, h, hs, rfl⟩ <;> simp [readOrStop, h, *]
 
-/-- The BOM test of `Lib/tokenize.py:426-430`: `first` is what is left, `dflt` the default. -/
+/-- The BOM test of `Lib/tokenize.py:428-432`: `first` is what is left, `dflt` the default. -/
 def BomSplit (b first dflt : List Nat) (bom : Bool) : Prop :=
   (b = bomUtf8 ++ first ∧ dflt = lit "utf-8-sig" ∧ bom = true) ∨
   ((¬ ∃ r, b = bomUtf8 ++ r) ∧ first = b ∧ dflt = lit "utf-8" ∧ bom = false)

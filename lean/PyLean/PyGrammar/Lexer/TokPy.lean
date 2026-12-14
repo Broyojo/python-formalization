@@ -119,7 +119,7 @@ structure Codecs where
   /-- What `line.decode(name)` raises. -/
   decode : List Nat → List Nat → Option Exn
 
-/-- `read_or_stop`, `Lib/tokenize.py:382-386`. -/
+/-- `read_or_stop`, `Lib/tokenize.py:383-387`. -/
 def readOrStop (rl : Readline) (n : Nat) : Except Exn LVal :=
   match rl n with
   | .ok v => .ok v
@@ -138,7 +138,7 @@ def synIn (h : Exn) : Except Exn String → Exn
   | .ok m => (synErr m).inHandler h
   | .error e => e.inHandler h
 
-/-- `check`, `Lib/tokenize.py:388-397`. -/
+/-- `check`, `Lib/tokenize.py:389-399`. -/
 def check (C : Codecs) (fn : Option FObj) (line enc : List Nat) : Except Exn Unit :=
   if line.contains 0 then .error (synErr "source code cannot contain null bytes")
   else match C.decode enc line with
@@ -155,7 +155,7 @@ def cookieGroup (line : List Nat) : Option (List Nat) :=
   | 35 :: r => findCoding (r.takeWhile (· != 10))
   | _ => none
 
-/-- `find_cookie`, `Lib/tokenize.py:399-424`. `match.group(1).decode()` of ASCII bytes keeps the
+/-- `find_cookie`, `Lib/tokenize.py:401-426`. `match.group(1).decode()` of ASCII bytes keeps the
 code points. -/
 def findCookie (C : Codecs) (fn : Option FObj) (bom : Bool) (line : List Nat) :
     Except Exn (Option (List Nat)) :=
@@ -199,7 +199,7 @@ def checkRet (C : Codecs) (fn : Option FObj) (line enc : List Nat) (lines : List
    | .ok () => .ok (enc, lines)
    | .error e => .error e, n)
 
-/-- `Lib/tokenize.py:426-455`, after the first line turned out to be `bytes` or `bytearray`. -/
+/-- `Lib/tokenize.py:428-455`, after the first line turned out to be `bytes` or `bytearray`. -/
 def afterFirst (C : Codecs) (fn : Option FObj) (rl : Readline) (arr : Bool) (b : List Nat) : DEOut :=
   let bom := bomUtf8.isPrefixOf b
   let first := if bom then b.drop 3 else b
@@ -309,7 +309,7 @@ def maybe (choices : List UnicodeObj.JItem) : Py (List Nat) := do
 
 /-! ## `_all_string_prefixes`, `Lib/tokenize.py:86-99` -/
 
-/-- `_valid_string_prefixes`, `Lib/tokenize.py:91`. -/
+/-- `_valid_string_prefixes`, `Lib/tokenize.py:90`. -/
 def validStringPrefixes : List (List Nat) :=
   [lit "b", lit "r", lit "u", lit "f", lit "t", lit "br", lit "fr", lit "tr"]
 
@@ -379,7 +379,7 @@ inductive GOut where
   | raise (e : Exn)
   deriving Repr, DecidableEq, Inhabited
 
-/-- `TokenError`, `Lib/tokenize.py:162`. -/
+/-- `TokenError`, `Lib/tokenize.py:163`. -/
 def tokenError (msg : String) (lineno offset : Option Int) : Exn :=
   { mro := ["TokenError", "Exception", "BaseException"], msg, lineno, offset }
 

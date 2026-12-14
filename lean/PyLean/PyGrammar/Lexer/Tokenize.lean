@@ -115,7 +115,7 @@ def cCookie (s : List Nat) : Option (List Nat) :=
         | [] => none
       else none
 
-/-- The cookie `detect_encoding` finds, `Lib/tokenize.py:397-455` without the BOM. -/
+/-- The cookie `detect_encoding` finds, `Lib/tokenize.py:401-455` without the BOM. -/
 def pyCookie (s : List Nat) : Option (List Nat) :=
   match splitLinesLF s with
   | [] => none

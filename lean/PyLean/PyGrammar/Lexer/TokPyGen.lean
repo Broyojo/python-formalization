@@ -61,8 +61,8 @@ for every `TokenizerIter`: nothing runs until the first `next()`; if the constru
 otherwise the `k`-th `next()` yields the `k`-th token while the iterator yields; its first
 `StopIteration` ends the generator, and its first exception is raised through `translate`
 (`translate_cases`), after which every `next()` stops. The encoding is passed only when not
-`None`. -/
-def CGenSpec : Prop :=
+`None`. This is the loop; `CGenSpec` conjoins it with what `translate` does. -/
+def CGenRun : Prop :=
   ∀ (TI : TIter) (src : Readline) (enc : Option (List Nat)) (extra : Bool),
     (∀ e, TI src enc extra = .error e →
       cGen TI src enc extra 0 = .raise e ∧ ∀ k, cGen TI src enc extra (k + 1) = .stop) ∧
@@ -86,7 +86,7 @@ theorem cGen_init_ok (TI : TIter) (src : Readline) (enc : Option (List Nat)) (ex
   | zero => show (cStep _ _ _ _ .init).2 = _; rw [hs]; rfl
   | succ k => show nth _ (cStep _ _ _ _ .init).1 k = _; rw [hs]; rfl
 
-theorem cGenSpec_proven : CGenSpec := by
+theorem cGenRun_proven : CGenRun := by
   intro TI src enc extra
   have hmade : (match enc with | none => TI src none extra | some e => TI src (some e) extra) =
       TI src enc extra := by cases enc <;> rfl
@@ -117,7 +117,24 @@ theorem cGenSpec_proven : CGenSpec := by
       show nth _ (pull outs m).1 j = _
       simp only [pull, he]; exact nth_done_c _ _ _ _ j
 
-/-- `generate_tokens(readline)`, `Lib/tokenize.py:501-507`: `CGenSpec` with `readline` itself as
+/-- `_generate_tokens_from_c_tokenizer(source, encoding, extra_tokens)`, `Lib/tokenize.py:627-640`:
+the loop of `CGenRun`, where the exception raised is `translate e` for the iterator's exception `e`,
+and `translate e` is, in primitive terms, the clause of `:636-640`: a non-`SyntaxError` unchanged;
+a strict subclass of `SyntaxError` re-raised with `__suppress_context__` set (`raise e from None`);
+an exact `SyntaxError` becomes `TokenError(_transform_msg(e.msg), (e.lineno, e.offset))` (class
+`TokenError` of `:163`) with the `SyntaxError` as its suppressed context. -/
+def CGenSpec : Prop :=
+  (∀ e : Exn,
+    (e.isa "SyntaxError" = false → translate e = e) ∧
+    (e.isa "SyntaxError" = true → e.cls ≠ "SyntaxError" → translate e = { e with suppress := true }) ∧
+    (e.isa "SyntaxError" = true → e.cls = "SyntaxError" →
+      translate e = Exn.mk ["TokenError", "Exception", "BaseException"] (transformMsg e.msg)
+        e.lineno e.offset (some "SyntaxError") true)) ∧
+  CGenRun
+
+theorem cGenSpec_proven : CGenSpec := ⟨translate_cases, cGenRun_proven⟩
+
+/-- `generate_tokens(readline)`, `Lib/tokenize.py:501-507`: `CGenRun` with `readline` itself as
 the source, no encoding, and `extra_tokens=True`; nothing runs at the call. -/
 def GenerateTokensSpec : Prop :=
   ∀ (TI : TIter) (rl : Readline),
@@ -129,7 +146,7 @@ def GenerateTokensSpec : Prop :=
       (∀ m e, (∀ i < m, (outs i).isTok) → outs m = .raise e →
         generateTokens TI rl m = .raise (translate e) ∧ ∀ k, m < k → generateTokens TI rl k = .stop)
 
-theorem generateTokensSpec_proven : GenerateTokensSpec := fun TI rl => cGenSpec_proven TI rl none true
+theorem generateTokensSpec_proven : GenerateTokensSpec := fun TI rl => cGenRun_proven TI rl none true
 
 /-! ### `chain(consumed, iter(readline, b""))` -/
 
@@ -199,7 +216,7 @@ theorem rlGenState_dead (consumed : List LVal) (rl : Readline) (d m : Nat)
       intro ih; simp only at ih; subst ih
       simp only [if_true, show ¬ (consumed.length + m + 1 + k < consumed.length) by omega, if_false]
 
-/-- `rl_gen.__next__` in `tokenize`, `Lib/tokenize.py:494`: the `i`-th call returns the lines
+/-- `rl_gen.__next__` in `tokenize`, `Lib/tokenize.py:493`: the `i`-th call returns the lines
 `detect_encoding` consumed, in order, without calling `readline`; then it calls `readline` from its
 `d`-th call (after `detect_encoding`'s `d` calls) and returns each result while `readline` returns
 something other than `b""`/`bytearray(b"")`; an exception other than `StopIteration` propagates
