@@ -283,15 +283,17 @@ def transformMsg (msg : String) : String :=
 
 /-! ## `group`, `any`, `maybe`, `Lib/tokenize.py:61-63` -/
 
+/-- The text of what `join` returned: `items[0]` itself, or the new string. -/
+def joinText (choices : List UnicodeObj.JItem) : UnicodeObj.JOut → List Nat
+  | .itself => (choices.headD (.other "")).text
+  | .fresh t _ _ => t
+
 /-- `'(' + '|'.join(choices) + ')'`, `Lib/tokenize.py:61`: `choices` is a tuple, so
 `PySequence_Fast` returns it and `_PyUnicode_JoinArray` runs on its items; each `+` is
 `PyUnicode_Concat` of two `str`. -/
 def group (choices : List UnicodeObj.JItem) : Py (List Nat) := do
   let j ← UnicodeObj.pyUnicodeJoin (.str [124]) (.array choices)
-  let jt : List Nat := match j with
-    | .itself => (choices.headD (.other "")).text
-    | .fresh t _ _ => t
-  let a ← UnicodeObj.pyUnicodeConcat [40] jt
+  let a ← UnicodeObj.pyUnicodeConcat [40] (joinText choices j)
   let b ← UnicodeObj.pyUnicodeConcat a.1 [41]
   return b.1
 
