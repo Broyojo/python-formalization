@@ -1,5 +1,6 @@
 import PyLean.CoreLibs.EnumDC.DcMakeDiff
 import PyLean.CoreLibs.EnumDC.DcMakeProps
+import PyLean.CoreLibs.EnumDC.DcMakeStr
 
 /-! Concrete runs of `makeDataclassS` (`make_dataclass`, Lib/dataclasses.py:1649-1773) over the universe of
 `DcMakeDiff.lean` (whose `dm_make` difftest compares it with CPython 3.15.2), each checked on 3.15.2 with the same
@@ -24,84 +25,113 @@ namespace PyLean.CoreLibs.EnumDC
 open PyLean
 
 /-- A run with the stub decorator over `fields`, the other arguments not passed (module only when given). -/
-def wRun (s : DmS) (fields : MO) (module : Option MO := none) : EStateM.Result PyExc DmS MO :=
+def dmWRun (s : DmS) (fields : MO) (module : Option MO := none) : EStateM.Result PyExc DmS MO :=
   makeDataclassS dmEnv (dmM []) (fun b => .bool b) (.str "C".toList) fields none none {} module (some .deco) s
 
-def wExc (r : EStateM.Result PyExc DmS MO) : Option (String × String) :=
+def dmWExc (r : EStateM.Result PyExc DmS MO) : Option (String × String) :=
   match r with
   | .ok _ _ => none
   | .error e _ => some (e.className, e.message)
 
-def wCls (r : EStateM.Result PyExc DmS MO) : Option String :=
+def dmWCls (r : EStateM.Result PyExc DmS MO) : Option String :=
   match r with
   | .ok _ _ => none
   | .error e _ => some e.className
 
 /-- The class namespace after a run that returned. -/
-def wNs (r : EStateM.Result PyExc DmS MO) : Option (List (MO × MO)) :=
+def dmWNs (r : EStateM.Result PyExc DmS MO) : Option (List (MO × MO)) :=
   match r with
   | .ok _ s => some (mDictGet s s.clsNs)
   | .error _ _ => none
 
 /-- The class's `__annotate__` called with VALUE in the state a run left (as the Python side's `post`). -/
-def wPost (r : EStateM.Result PyExc DmS MO) : Option (List (MO × MO)) × Option String :=
+def dmWPost (r : EStateM.Result PyExc DmS MO) : Option (List (MO × MO)) × Option String :=
   let s := match r with | .ok _ s => s | .error _ s => s
   match annotateMethodBody dmEnv (dmM0 []) (mAnnCells s) (.int 1) s with
   | .ok (.dict i) s' => (some (mDictGet s' i), none)
   | .ok _ _ => (none, none)
   | .error e _ => (none, some e.className)
 
-def wLogSize (r : EStateM.Result PyExc DmS MO) : Nat :=
+def dmWLogSize (r : EStateM.Result PyExc DmS MO) : Nat :=
   match r with
   | .ok _ s => s.log.size
   | .error _ s => s.log.size
 
 /-- `fields` an exact list of the given items (held as sequence `0`), the other sequences after it. -/
-def wSt (items : List MO) (more : List (List MO) := []) : DmS :=
+def dmWSt (items : List MO) (more : List (List MO) := []) : DmS :=
   { seqs := (items :: more).toArray, callermod := "M" }
 
 /-- `[([], int, 1)]`: the hash of `[]` for `defaults` is the first failure. -/
 theorem dmW_defaultsFirst :
-    wExc (wRun (wSt [.tup 1] [[.lst 2, .typ "int", .int 1], []]) (.lst 0)) =
+    dmWExc (dmWRun (dmWSt [.tup 1] [[.lst 2, .typ "int", .int 1], []]) (.lst 0)) =
       some ("TypeError", "cannot use 'list' as a dict key (unhashable type: 'list')") := by decide +kernel
 
 /-- An object of lengths `1` then `3` iterating `('a', int, field(default=1))`: a 3-tuple spec. -/
 theorem dmW_lenTwice :
-    wNs (wRun { wSt [.w 0] with wlens := #[[1, 3]], wk := #[0], witems := #[[.str "a".toList, .typ "int", .fld 1]] }
+    dmWNs (dmWRun { dmWSt [.w 0] with wlens := #[[1, 3]], wk := #[0], witems := #[[.str "a".toList, .typ "int", .fld 1]] }
       (.lst 0)) =
       some [(.str "a".toList, .fld 1), (.str "__module__".toList, .str "M".toList)] := by decide +kernel
 
 /-- The decorator raised: VALUE stays blocked. -/
 theorem dmW_blockedAfterRaise :
-    wPost (wRun { wSt [.str "a".toList] with mode := "raise" } (.lst 0)) = (none, some "NotImplementedError") := by
+    dmWPost (dmWRun { dmWSt [.str "a".toList] with mode := "raise" } (.lst 0)) = (none, some "NotImplementedError") := by
   decide +kernel
 
 /-- The decorator returned: VALUE gives `typing.Any`. -/
 theorem dmW_unblockedAfterReturn :
-    wPost (wRun (wSt [.str "a".toList]) (.lst 0)) = (some [(.str "a".toList, .anyT)], none) := by decide +kernel
+    dmWPost (dmWRun (dmWSt [.str "a".toList]) (.lst 0)) = (some [(.str "a".toList, .anyT)], none) := by decide +kernel
 
 /-- `AttributeError` subclass, then `ValueError`: `__module__` is left as `type()` set it. -/
 theorem dmW_moduleLeft :
-    wNs (wRun { wSt [] with gfm := "aes", gf := "ve" } (.lst 0)) =
+    dmWNs (dmWRun { dmWSt [] with gfm := "aes", gf := "ve" } (.lst 0)) =
       some [(.str "__module__".toList, .str "types".toList)] := by decide +kernel
 
 /-- A `ValueError` from `sys._getframemodulename` goes out. -/
 theorem dmW_moduleValueError :
-    wExc (wRun { wSt [] with gfm := "ve" } (.lst 0)) = some ("ValueError", "gv") := by decide +kernel
+    dmWExc (dmWRun { dmWSt [] with gfm := "ve" } (.lst 0)) = some ("ValueError", "gv") := by decide +kernel
 
 /-- A false module name becomes `'__main__'`. -/
 theorem dmW_moduleFalse :
-    wNs (wRun { wSt [] with gfm := "zero" } (.lst 0)) =
+    dmWNs (dmWRun { dmWSt [] with gfm := "zero" } (.lst 0)) =
       some [(.str "__module__".toList, .str "__main__".toList)] := by decide +kernel
 
 /-- Two always-equal names of hash `7`: a duplicate, after seven logged calls. -/
 theorem dmW_eqDuplicate :
-    let r := wRun (wSt [.sub "E" "a".toList 0, .str "c".toList, .sub "E" "x".toList 1]) (.lst 0)
-    wCls r = some "TypeError" ∧ wLogSize r = 7 := by decide +kernel
+    let r := dmWRun (dmWSt [.sub "E" "a".toList 0, .str "c".toList, .sub "E" "x".toList 1]) (.lst 0)
+    dmWCls r = some "TypeError" ∧ dmWLogSize r = 7 := by decide +kernel
 
 /-- `isidentifier` is asked before the keyword check. -/
 theorem dmW_identFirst :
-    let r := wRun (wSt [.sub "I" "class".toList 0]) (.lst 0)
-    wCls r = some "TypeError" ∧ wLogSize r = 1 := by decide +kernel
+    let r := dmWRun (dmWSt [.sub "I" "class".toList 0]) (.lst 0)
+    dmWCls r = some "TypeError" ∧ dmWLogSize r = 1 := by decide +kernel
+
+/-- The concrete runs above, together. -/
+def MakeDataclassWitness : Prop :=
+  dmWExc (dmWRun (dmWSt [.tup 1] [[.lst 2, .typ "int", .int 1], []]) (.lst 0)) =
+      some ("TypeError", "cannot use 'list' as a dict key (unhashable type: 'list')") ∧
+  dmWNs (dmWRun { dmWSt [.w 0] with wlens := #[[1, 3]], wk := #[0], witems := #[[.str "a".toList, .typ "int", .fld 1]] }
+      (.lst 0)) = some [(.str "a".toList, .fld 1), (.str "__module__".toList, .str "M".toList)] ∧
+  dmWPost (dmWRun { dmWSt [.str "a".toList] with mode := "raise" } (.lst 0)) = (none, some "NotImplementedError") ∧
+  dmWPost (dmWRun (dmWSt [.str "a".toList]) (.lst 0)) = (some [(.str "a".toList, .anyT)], none) ∧
+  dmWNs (dmWRun { dmWSt [] with gfm := "aes", gf := "ve" } (.lst 0)) = some [(.str "__module__".toList, .str "types".toList)] ∧
+  dmWExc (dmWRun { dmWSt [] with gfm := "ve" } (.lst 0)) = some ("ValueError", "gv") ∧
+  dmWNs (dmWRun { dmWSt [] with gfm := "zero" } (.lst 0)) = some [(.str "__module__".toList, .str "__main__".toList)] ∧
+  (let r := dmWRun (dmWSt [.sub "E" "a".toList 0, .str "c".toList, .sub "E" "x".toList 1]) (.lst 0)
+   dmWCls r = some "TypeError" ∧ dmWLogSize r = 7) ∧
+  (let r := dmWRun (dmWSt [.sub "I" "class".toList 0]) (.lst 0)
+   dmWCls r = some "TypeError" ∧ dmWLogSize r = 1)
+
+theorem makeDataclassWitness_proven : MakeDataclassWitness :=
+  ⟨dmW_defaultsFirst, dmW_lenTwice, dmW_blockedAfterRaise, dmW_unblockedAfterReturn, dmW_moduleLeft,
+   dmW_moduleValueError, dmW_moduleFalse, dmW_eqDuplicate, dmW_identFirst⟩
+
+def MakeDataclassExactAll : Prop := ∀ (σ O : Type), @MakeDataclassExact σ O
+theorem makeDataclassExactAll_proven : MakeDataclassExactAll := fun σ O => @makeDataclassExact_proven σ O
+
+/-- The `make_dataclass` row: every outcome of the body and of each phase (`MakeDataclassExact`), the loop over exact
+`str`s decided by `strFieldsSpec` (`MakeStrFields`), and the concrete runs. -/
+def MakeDataclassRow : Prop := MakeDataclassExactAll ∧ MakeStrFieldsAll ∧ MakeDataclassWitness
+theorem makeDataclassRow_proven : MakeDataclassRow :=
+  ⟨makeDataclassExactAll_proven, makeStrFieldsAll_proven, makeDataclassWitness_proven⟩
 
 end PyLean.CoreLibs.EnumDC

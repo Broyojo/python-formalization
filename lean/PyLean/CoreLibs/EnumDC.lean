@@ -15,6 +15,7 @@ import PyLean.CoreLibs.EnumDC.DcHelpersProps
 import PyLean.CoreLibs.EnumDC.DcSlotsProps
 import PyLean.CoreLibs.EnumDC.DcProcessProps
 import PyLean.CoreLibs.EnumDC.DcIterWitness
+import PyLean.CoreLibs.EnumDC.DcMakeWitness
 
 /-! Registry for the `EnumDC` area of CoreLibs: Lib/enum.py, Lib/dataclasses.py, CPython 3.15.2. -/
 
@@ -115,6 +116,15 @@ def entries : List Entry := [
     prop := ``ProcessClassRow
     thm := some ``processClassRow_proven
     notes := "Scope: classes by identity; field, annotation and namespace keys exact str; _get_field, _get_type_from_annotation, _init_fn, _DataclassParams(...), annotationlib.get_annotations, abc.update_abstractmethods and exec(txt, globals, ns) with the __create_fn__ call are callbacks whose arguments are pinned (the exec text exactly). After :1123 the fields dict is one object in the state (DcEnv.dictTab), which any callback may change. The loops of :1040 (a base's fields dict), :1105 (cls.__dict__), :1142 and :1171 consume CPython's dict iterator live (DictIter.lean over DictSet's dictiterNext: size check, deleted slots, compacting resize, len check; the hash index is unobserved). Concrete runs: DcIterWitness.lean, each checked on 3.15.2." },
+  { id := "corelibs-dc-make-dataclass"
+    pyFile := "Lib/dataclasses.py"
+    pyFns := ["make_dataclass"]
+    statement := "make_dataclass replaces a None namespace with a new {}, iterates fields live (next per item), splits each item (isinstance str, else len() == 2 and a 2-unpack, else len() called again == 3 and a 3-unpack with defaults[name] = spec stored before any check, else TypeError Invalid field with repr), checks isinstance(name, str) and name.isidentifier(), keyword.iskeyword (the frozenset lookup), name in seen, then seen.add and annotations[name] = tp, every container operation hashing the key and comparing equal-hash entries with ==, an exact TypeError from hash becoming the dict's or set's message; then makes the value_blocked cell (True), annotate_method over annotations and the cell, the defaults dict and exec_body_callback over namespace and it, a new {}, calls types.new_class, sets __annotate__, runs the __module__ chain (sys._getframemodulename(1) or '__main__', an AttributeError or subclass falling back to sys._getframe(1).f_globals.get, whose AttributeError/ValueError leave module None; other exceptions go out) and stores a module that is not None, calls the decorator with the class and the ten flags as keywords in order, and stores False in the cell only after it returned. annotate_method builds a new dict over annotations (get_any for _ANY_MARKER: the match re-reading annotationlib.Format.STRING/FORWARDREF/VALUE, sys.modules.get('typing') or a ForwardRef, VALUE NotImplementedError while the cell is True, else from typing import Any; any other format NotImplementedError), then annotations_to_string for STRING; exec_body_callback calls ns.update(namespace) and ns.update(defaults). Over exact str names the loop accepts exactly the distinct identifiers that are not keywords, mapping each to _ANY_MARKER, else the first refusal's TypeError."
+    source := "Lib/dataclasses.py:1649-1773"
+    status := .proven
+    prop := ``MakeDataclassRow
+    thm := some ``makeDataclassRow_proven
+    notes := "Scope: seen/annotations/defaults are local hash containers (entries in insertion order with their stored hashes; equal-hash entries visited in insertion order, a key colliding with two or more stored keys after a resize that reorders a wrapped probe chain is out of scope); closure-cell and frame introspection out of scope, so annotations is a value and defaults is allocated when exec_body_callback is made; types.new_class (its own rows), the decorator, annotations_to_string, ForwardRef(...), from typing import Any and ns.update are callbacks pinned by their arguments. Concrete runs: DcMakeWitness.lean, each checked on 3.15.2 (dm_make difftest)." },
   { id := "corelibs-dc-create-slots"
     pyFile := "Lib/dataclasses.py"
     pyFns := ["_create_slots"]
