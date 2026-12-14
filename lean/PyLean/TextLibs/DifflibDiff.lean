@@ -1,5 +1,5 @@
 import PyLean.DiffCore
-import PyLean.TextLibs.DifflibText
+import PyLean.TextLibs.DifflibHtml
 
 /-! `difflib.*` difftest cases; see `difftest/textlibs_diff.py`. -/
 
@@ -175,6 +175,17 @@ def charFn (j : Json) : Except String (Option (Nat → Py Bool)) := do
     let boom ← nats (← field j "boom")
     return some fun x => if boom.contains x then .error (.valueError "boom") else .ok (junk.contains x)
 
+/-- An int, or `{"p10": k, "add": a, "neg": b}` for `±(10 ** k + a)` (JSON cannot carry ints past the
+`str` limit). -/
+def djintSpec (j : Json) : Except String Int := do
+  match j.getInt? with
+  | .ok n => return n
+  | .error _ =>
+    let k ← getNat j "p10"
+    let a ← getInt j "add"
+    let v : Int := (10 : Int) ^ k + a
+    return if (← getBool j "neg") then -v else v
+
 def runText (j : Json) : Except String Json := do
   let op ← getStr j "op"
   match op with
@@ -199,13 +210,175 @@ def runText (j : Json) : Except String Json := do
     return encPy (fun (x : Json) => x) (.ok (Json.arr #[toJson (isLineJunk l), toJson (l.map isCharJunk)]))
   | "keepws" =>
     return encPy strsJ (.ok [keepWs (← nats (← field j "s")) (← nats (← field j "tags"))])
+  | "ratio" =>
+    return encPy (fun (x : PyLean.Binary64.F64) => toJson x.bits) (calcRatioPy (← djintSpec (← field j "m")) (← djintSpec (← field j "l")))
+  | "charjunk" =>
+    let ch : ChArg ← match (← field j "ch").getStr? with
+      | .ok ty => pure (.other ty)
+      | .error _ => pure (.str (← nats (← field j "ch")))
+    let ws : WsArg ← match j.getObjVal? "ws" with
+      | .ok w =>
+        match w.getObjVal? "list" with
+        | .ok l =>
+          let mem ← strsOf l
+          let boom := (w.getObjVal? "boom").toOption.isSome
+          pure (.other fun c => if boom then .error (.valueError "boom") else
+            match c with
+            | .str c => .ok (mem.contains c)
+            | .other _ => .ok false)
+        | .error _ => pure (.str (← nats w))
+      | .error _ => pure wsDefault
+    return encPy toJson (isCharJunkPy ch ws)
+  | "rangeI" =>
+    let s ← djintSpec (← field j "s")
+    let e ← djintSpec (← field j "e")
+    return encPy (fun (x : Json) => x) (.ok (Json.arr #[encPy (fun (x : Str) => Json.arr (x.map toJson).toArray) (fmtRangeUPy s e), encPy (fun (x : Str) => Json.arr (x.map toJson).toArray) (fmtRangeCPy s e)]))
   | "close" =>
     return encPy strsJ (closeMatches (← nats (← field j "w")) (← strsOf (← field j "ps")) (← getInt j "n") (PyLean.Binary64.F64.ofBits (← getNat j "cut")))
   | _ => throw s!"unknown op {op}"
 
+
+/-! ### `_mdiff` and `HtmlDiff` cases -/
+
+def djstrJ (s : Str) : Json := Json.arr (s.map toJson).toArray
+
+def djlnJ : LN → Json
+  | .int n => Json.mkObj [("i", toJson n)]
+  | .str s => Json.mkObj [("s", djstrJ s)]
+  | .none => Json.null
+
+def djsideJ : Option Side → Json
+  | some (l, t) => Json.arr #[djlnJ l, djstrJ t]
+  | none => Json.null
+
+def djflagJ : Option Bool → Json
+  | some b => toJson b
+  | none => Json.null
+
+def djitemJ (i : Item) : Json := Json.arr #[djsideJ i.1, djsideJ i.2.1, djflagJ i.2.2]
+
+def djgenJ {β : Type} (f : β → Json) (g : Gen β) : Json :=
+  Json.arr #[Json.arr (g.1.map f).toArray, match g.2 with | .ok () => Json.null | .error e => excJ e]
+
+def djresJ {β : Type} (f : β → Json) : Py β → Json
+  | .ok v => f v
+  | .error e => excJ e
+
+def djlnOf (j : Json) : Except String LN := do
+  if j.isNull then return .none
+  match j.getObjVal? "i" with
+  | .ok v => return .int (← v.getInt?)
+  | .error _ => return .str (← nats (← field j "s"))
+
+def djsideOf (j : Json) : Except String (Option Side) := do
+  if j.isNull then return none
+  let a ← j.getArr?
+  return some (← djlnOf (a.getD 0 Json.null), ← nats (a.getD 1 Json.null))
+
+def djflagOf (j : Json) : Except String (Option Bool) := do
+  if j.isNull then return none
+  return some (← j.getBool?)
+
+def djitemOf (j : Json) : Except String Item := do
+  let a ← j.getArr?
+  return (← djsideOf (a.getD 0 Json.null), ← djsideOf (a.getD 1 Json.null), ← djflagOf (a.getD 2 Json.null))
+
+def djitemsOf (j : Json) : Except String (Gen Item) := do
+  let items ← (← (← field j "items").getArr?).toList.mapM djitemOf
+  let fin : Py Unit := if (← getBool j "boom") then .error (.valueError "boom") else .ok ()
+  return (items, fin)
+
+def djoptStrJ : Option Str → Json
+  | some s => djstrJ s
+  | none => Json.null
+
+def djcharsetOf (n : String) : Charset :=
+  let nm := toStr n
+  match n with
+  | "utf-8" => .codec nm fun c => !(0xD800 ≤ c && c ≤ 0xDFFF)
+  | "utf-16" => .codec nm fun c => !(0xD800 ≤ c && c ≤ 0xDFFF)
+  | "ascii" => .codec nm fun c => c < 128
+  | "latin-1" => .codec nm fun c => c < 256
+  | _ => .unknown nm
+
+def djhdState (h : HD) (dp : Int) : Json :=
+  Json.arr #[toJson dp, match h.pfx with | some (a, b) => Json.arr #[djstrJ a, djstrJ b] | none => Json.null]
+
+/-- One method call on the object: its result, and the state after it. -/
+def djhtmlStep (h : HD) (dp : Int) (c : Json) : Except String (HD × Int × Json) := do
+  let op ← getStr c "op"
+  match op with
+  | "table" | "file" =>
+    let a ← strsOf (← field c "a")
+    let b ← strsOf (← field c "b")
+    let fd ← nats (← field c "fd")
+    let td ← nats (← field c "td")
+    let ctx ← getBool c "ctx"
+    let nl ← getInt c "nl"
+    let cs ← if op == "table" then pure "utf-8" else getStr c "cs"
+    let r :=
+      if op == "table" then makeTable h dp a b fd td ctx nl
+      else makeFile h dp a b fd td ctx nl (djcharsetOf cs)
+    return (r.1.1, r.1.2, djresJ djstrJ r.2)
+  | "fmt" =>
+    return (h, dp, djresJ djstrJ (formatLine h (← getInt c "side") (← djflagOf (← field c "flag")) (← djlnOf (← field c "ln"))
+      (← nats (← field c "text"))))
+  | "split" =>
+    let g := splitTop h.wrapcolumn (← djlnOf (← field c "ln")) (← nats (← field c "text"))
+    return (h, dp, djgenJ (fun (s : Side) => djsideJ (some s)) g)
+  | "conv" =>
+    let fl ← (← (← field c "fl").getArr?).toList.mapM fun x => if x.isNull then pure none else some <$> nats x
+    let tl ← (← (← field c "tl").getArr?).toList.mapM fun x => if x.isNull then pure none else some <$> nats x
+    let gl ← (← (← field c "gl").getArr?).toList.mapM djflagOf
+    let r := convertFlags h fl tl gl (← getBool c "ctx") (← getInt c "nl")
+    return (h, dp, djresJ (fun (x : List (Option Str) × List (Option Str) × List (Option Bool) × List Str × List Str) =>
+      Json.arr #[Json.arr (x.1.map djoptStrJ).toArray, Json.arr (x.2.1.map djoptStrJ).toArray,
+        Json.arr (x.2.2.1.map djflagJ).toArray, strsJ x.2.2.2.1, strsJ x.2.2.2.2]) r)
+  | "collect" =>
+    let r := collectLines h (← djitemsOf c)
+    return (h, dp, djresJ (fun (x : List (Option Str) × List (Option Str) × List (Option Bool)) =>
+      Json.arr #[Json.arr (x.1.map djoptStrJ).toArray, Json.arr (x.2.1.map djoptStrJ).toArray,
+        Json.arr (x.2.2.map djflagJ).toArray]) r)
+  | "wrap" =>
+    return (h, dp, djgenJ djitemJ (lineWrapper h (← djitemsOf c)))
+  | "tabs" =>
+    let r := tabNewlineReplace h (← strsOf (← field c "a")) (← strsOf (← field c "b"))
+    return (h, dp, djresJ (fun (x : List Str × List Str) => Json.arr #[strsJ x.1, strsJ x.2]) r)
+  | "prefix" =>
+    match makePrefix h dp with
+    | .ok (h, dp) => return (h, dp, Json.null)
+    | .error e => return (h, dp, excJ e)
+  | _ => throw s!"unknown op {op}"
+
+def djrunHtml (j : Json) : Except String Json := do
+  let i ← field j "init"
+  let ts : TabArg ← match (← field i "tabsize").getInt? with
+    | .ok n => pure (.int n)
+    | .error _ => pure (.other (← getStr i "tabsize"))
+  let wc ← getOptInt i "wc"
+  let h := hdInit ts wc (← lineFn (← field i "lj")) (← charFn (← field i "cj"))
+  let mut h := h
+  let dp0 ← djintSpec (← field j "dp")
+  let big := ((← field j "dp").getInt?).toOption.isNone
+  let mut dp := dp0
+  let mut out : Array Json := #[]
+  for c in (← (← field j "ops").getArr?) do
+    let (h', dp', r) ← djhtmlStep h dp c
+    h := h'
+    dp := dp'
+    out := out.push (Json.arr #[r, if big then (match djhdState h dp with | Json.arr a => Json.arr (a.set! 0 (Json.mkObj [("d", toJson (dp - dp0))])) | x => x) else djhdState h dp])
+  return encPy (fun (x : Json) => x) (.ok (Json.arr out))
+
+def djrunMdiff (j : Json) : Except String Json := do
+  let g := mdiff (← strsOf (← field j "a")) (← strsOf (← field j "b")) (← getOptInt j "ctx")
+    (← lineFn (← field j "lj")) (← charFn (← field j "cj"))
+  return encPy (fun (x : Json) => x) (.ok (djgenJ djitemJ g))
+
 def run (fn : String) (j : Json) : Except String Json := do
   match fn with
   | "difflib.text" => runText j
+  | "difflib.html" => djrunHtml j
+  | "difflib.mdiff" => djrunMdiff j
   | "difflib.obj" =>
     let t ← ((← (← field j "elems").getArr?).mapM elOf)
     let o := elOps t

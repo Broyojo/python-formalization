@@ -3132,7 +3132,7 @@ class HtmlArea:
         return common.py_result(body)
 
 
-@area("difflib", 5)
+@area("difflib", 8)
 class DifflibArea:
     @staticmethod
     def seq(r):
@@ -3429,12 +3429,381 @@ class DifflibArea:
             return nats(difflib.get_close_matches(s(c["w"]), [s(x) for x in c["ps"]], c["n"], cut))
         return common.py_result(body)
 
+
+    # ---- _calculate_ratio, IS_CHARACTER_JUNK with any ws, the range formatters on ints, _mdiff, HtmlDiff
+    # (DifflibHtml.lean). Ints past the str limit travel as {"p10": k, "add": a, "neg": b}.
+
+    HLINES = ["a\n", "b\n", "abc\n", "abd\n", "\tab\n", "a\tb\n", "  x\n", "\n", "", "x", "hello world\n",
+              "hello wurld\n", "one two three\n", "one tree three\n", "abcdefghijklmnop\n", "abcdefghijkXmnop\n",
+              "a\x00b\n", "\x01\x01\x01\x01\x01\x01\x00", "<b>&amp;</b>\n", "café\n", "été\n",
+              "\ud800x\n", "中文\n", "tab\t\tend\t\n", "x\r\n", " \x1c\n", "\x00+y\n", "\x01z\n",
+              "  # c\n", "abcdefghijklmnopqrstuvwxyz0123456789\n"]
+
+    @staticmethod
+    def int_spec(r, small):
+        if r.random() < 0.08:
+            return {"p10": r.choice([18, 19, 300, 307, 308, 309, 400, 4299, 4300, 4301]), "add": r.choice([0, 1, -1, 7]),
+                    "neg": r.random() < 0.4}
+        return r.choice(small)
+
+    @staticmethod
+    def int_of(v):
+        if isinstance(v, dict):
+            x = 10 ** v["p10"] + v["add"]
+            return -x if v["neg"] else x
+        return v
+
+    @classmethod
+    def gen_misc(cls, r):
+        k = r.choice(["ratio", "charjunk", "rangeI"])
+        c = {"mod": "textlibs", "fn": "difflib.text", "op": k}
+        if k == "ratio":
+            c.update({"m": cls.int_spec(r, [0, 1, 2, 3, 5, 7, -1, 2**53, 2**53 + 1, 2**60 + 3, -5]),
+                      "l": cls.int_spec(r, [0, 0, 1, 2, 3, 7, 10, -3, 2**53 + 1, 2**61 - 1])})
+        elif k == "charjunk":
+            x = r.random()
+            if x < 0.15:
+                c["ch"] = r.choice(["int", "NoneType", "bytes"])
+            else:
+                c["ch"] = [ord(ch) for ch in r.choice(["", " ", "\t", " \t", "\t ", "x", "\n", "  ", "a b", "　"])]
+            y = r.random()
+            if y < 0.4:
+                pass
+            elif y < 0.7:
+                c["ws"] = [ord(ch) for ch in r.choice(["", " ", "ab", " \t\n", "xyz", "　"])]
+            else:
+                c["ws"] = {"list": [[ord(ch) for ch in w] for w in r.choice([[], [" "], ["x", "\t"], ["a b"]])]}
+                if r.random() < 0.3:
+                    c["ws"]["boom"] = 1
+        else:
+            small = [0, 1, 2, 3, 5, 10, -1, -2, 99]
+            c.update({"s": cls.int_spec(r, small), "e": cls.int_spec(r, small)})
+        return c
+
+    @classmethod
+    def run_misc(cls, c):
+        import difflib
+        import struct
+
+        def s(l):
+            return "".join(map(chr, l))
+
+        def nats(x):
+            return [ord(ch) for ch in x]
+
+        k = c["op"]
+
+        def body():
+            if k == "ratio":
+                x = difflib._calculate_ratio(cls.int_of(c["m"]), cls.int_of(c["l"]))
+                return struct.unpack("<Q", struct.pack("<d", x))[0]
+            if k == "charjunk":
+                ch = c["ch"]
+                ch = {"int": 5, "NoneType": None, "bytes": b"x"}[ch] if isinstance(ch, str) else s(ch)
+                if "ws" not in c:
+                    return difflib.IS_CHARACTER_JUNK(ch)
+                ws = c["ws"]
+                if isinstance(ws, list):
+                    return difflib.IS_CHARACTER_JUNK(ch, s(ws))
+                mem = [s(w) for w in ws["list"]]
+
+                class Box:
+                    def __contains__(self, x):
+                        if "boom" in ws:
+                            raise ValueError("boom")
+                        return x in mem
+                return difflib.IS_CHARACTER_JUNK(ch, Box())
+            a, b = cls.int_of(c["s"]), cls.int_of(c["e"])
+            out = []
+            for f in (difflib._format_range_unified, difflib._format_range_context):
+                try:
+                    out.append({"ok": nats(f(a, b))})
+                except Exception as e:
+                    out.append({"exc": type(e).__name__, "msg": str(e)})
+            return out
+        return common.py_result(body)
+
+    @classmethod
+    def gen_html(cls, r):
+        def ln():
+            return [ord(ch) for ch in r.choice(cls.HLINES)]
+
+        def lines(m=7):
+            return [ln() for _ in range(r.randint(0, m))]
+
+        def edited(a):
+            b = [list(x) for x in a]
+            for _ in range(r.randint(0, 3)):
+                k = r.random()
+                if b and k < 0.5:
+                    b[r.randrange(len(b))] = ln()
+                elif b and k < 0.7:
+                    del b[r.randrange(len(b))]
+                else:
+                    b.insert(r.randint(0, len(b)), ln())
+            return b
+
+        def pair():
+            a = lines()
+            return a, (edited(a) if r.random() < 0.75 else lines())
+
+        def lnj():
+            k = r.random()
+            if k < 0.6:
+                return {"i": r.choice([0, 1, 2, 7, 10, 123, -1])}
+            if k < 0.9:
+                return {"s": r.choice([[], [62]])}
+            return None
+
+        def txt():
+            base = [ord(ch) for ch in r.choice(["abcdefghij", "ab", "", "x y  z", "a<b>&c", "tab\there", "é" * 5,
+                                                "abcdefghijklmnopqrstuvwxyz", "trail \t\x1f"])]
+            k = r.random()
+            if k < 0.3:
+                return [0, r.choice([43, 45, 94])] + base + [1]
+            if k < 0.45:
+                return base[:2] + [0, 94] + base[2:5] + [1] + base[5:]
+            if k < 0.5:
+                return [1] * r.randint(0, 6) + [0]
+            if k < 0.55:
+                return base + [0]
+            return base
+
+        def side():
+            if r.random() < 0.07:
+                return None
+            return [lnj(), txt()]
+
+        def item():
+            if r.random() < 0.12:
+                return [None, None, None]
+            return [side(), side(), r.choice([True, False, True])]
+
+        def jf():
+            x = r.random()
+            if x < 0.6:
+                return "default"
+            if x < 0.8:
+                return None
+            return {"junk": [32], "boom": [r.choice([97, 98, 104, 120])] if r.random() < 0.3 else []}
+
+        lj = None
+        if r.random() < 0.2:
+            lj = {"junk": [ln() for _ in range(2)], "boom": [ln()] if r.random() < 0.2 else []}
+        init = {"tabsize": r.choice([8, 8, 8, 4, 1, 0, -2, 3]) if r.random() < 0.95 else r.choice(["float", 2**31, -2**31 - 1]),
+                "wc": r.choice([None, None, None, 5, 10, 3, 1, 0, -1, 20, 2]), "lj": lj, "cj": jf()}
+        ops = []
+        for _ in range(r.randint(1, 4)):
+            k = r.random()
+            if k < 0.45:
+                a, b = pair()
+                op = {"op": "table" if k < 0.33 else "file", "a": a, "b": b,
+                      "fd": [ord(ch) for ch in r.choice(["", "", "from.txt", "f\tx"])],
+                      "td": [ord(ch) for ch in r.choice(["", "", "to.txt"])],
+                      "ctx": r.random() < 0.4, "nl": r.choice([5, 5, 0, 1, 2, -1, -3, 3])}
+                if k >= 0.33:
+                    op["cs"] = r.choice(["utf-8", "utf-8", "ascii", "latin-1", "utf-16", "nope"])
+                ops.append(op)
+            elif k < 0.57:
+                ops.append({"op": "fmt", "side": r.choice([0, 1, 1, 0, 2, -1, -3]), "flag": r.choice([True, False, None]),
+                            "ln": lnj(), "text": txt()})
+            elif k < 0.69:
+                ops.append({"op": "split", "ln": lnj(), "text": txt()})
+            elif k < 0.77:
+                n = r.randint(0, 9)
+                ops.append({"op": "conv",
+                            "fl": [None if r.random() < 0.2 else [ord(ch) for ch in "f%d" % i] for i in range(n)],
+                            "tl": [None if r.random() < 0.2 else [ord(ch) for ch in "t%d" % i] for i in range(n)],
+                            "gl": [r.choice([True, False, False, None]) for _ in range(n)],
+                            "ctx": r.random() < 0.5, "nl": r.choice([5, 0, 1, 2, -1, -3, -20])})
+            elif k < 0.86:
+                ops.append({"op": "collect", "items": [item() for _ in range(r.randint(0, 5))], "boom": r.random() < 0.15})
+            elif k < 0.94:
+                ops.append({"op": "wrap", "items": [item() for _ in range(r.randint(0, 5))], "boom": r.random() < 0.15})
+            elif k < 0.97:
+                a, b = pair()
+                ops.append({"op": "tabs", "a": a, "b": b})
+            else:
+                ops.append({"op": "prefix"})
+        return {"mod": "textlibs", "fn": "difflib.html", "dp": cls.int_spec(r, [0, 0, 1, 5, 41, -3]), "init": init, "ops": ops}
+
+    @staticmethod
+    def side_j(v):
+        def nats(x):
+            return [ord(ch) for ch in x]
+        if v is None:
+            return None
+        l = v[0]
+        lj = {"i": l} if isinstance(l, int) else ({"s": nats(l)} if isinstance(l, str) else None)
+        return [lj, nats(v[1])]
+
+    @classmethod
+    def item_j(cls, v):
+        return [cls.side_j(v[0]), cls.side_j(v[1]), v[2]]
+
+    @staticmethod
+    def fns(c):
+        import difflib
+
+        def lj(x):
+            if [ord(ch) for ch in x] in c["lj"]["boom"]:
+                raise ValueError("boom")
+            return [ord(ch) for ch in x] in c["lj"]["junk"]
+
+        def cj(x):
+            if ord(x) in c["cj"]["boom"]:
+                raise ValueError("boom")
+            return ord(x) in c["cj"]["junk"]
+        cjf = None if c["cj"] is None else difflib.IS_CHARACTER_JUNK if isinstance(c["cj"], str) else cj
+        return (lj if c["lj"] is not None else None), cjf
+
+    @classmethod
+    def run_html(cls, c):
+        import difflib
+
+        def s(l):
+            return "".join(map(chr, l))
+
+        def nats(x):
+            return [ord(ch) for ch in x]
+
+        def lnv(j):
+            return None if j is None else j["i"] if "i" in j else s(j["s"])
+
+        def sidev(j):
+            return None if j is None else (lnv(j[0]), s(j[1]))
+
+        def exc(e):
+            return ["exc", {"exc": type(e).__name__, "msg": str(e)}]
+
+        def items(o):
+            for it in o["items"]:
+                yield (sidev(it[0]), sidev(it[1]), it[2])
+            if o["boom"]:
+                raise ValueError("boom")
+
+        def opt(x):
+            return None if x is None else nats(x)
+
+        def op(h, o):
+            k = o["op"]
+            if k in ("table", "file"):
+                a, b = [s(x) for x in o["a"]], [s(x) for x in o["b"]]
+                if k == "table":
+                    return nats(h.make_table(a, b, s(o["fd"]), s(o["td"]), context=o["ctx"], numlines=o["nl"]))
+                return nats(h.make_file(a, b, s(o["fd"]), s(o["td"]), context=o["ctx"], numlines=o["nl"], charset=o["cs"]))
+            if k == "fmt":
+                return nats(h._format_line(o["side"], o["flag"], lnv(o["ln"]), s(o["text"])))
+            if k == "split":
+                d = []
+                e = None
+                try:
+                    h._split_line(d, lnv(o["ln"]), s(o["text"]))
+                except Exception as ex:
+                    e = exc(ex)
+                    if isinstance(ex, RecursionError):
+                        # the entries appended before the recursion limit are out of scope: the model keeps the first
+                        d = d[:1]
+                return [[cls.side_j(x) for x in d], e]
+            if k == "conv":
+                fl = [None if x is None else s(x) for x in o["fl"]]
+                tl = [None if x is None else s(x) for x in o["tl"]]
+                r = h._convert_flags(fl, tl, list(o["gl"]), o["ctx"], o["nl"])
+                return [[opt(x) for x in r[0]], [opt(x) for x in r[1]], list(r[2]), [nats(x) for x in r[3]],
+                        [nats(x) for x in r[4]]]
+            if k == "collect":
+                r = h._collect_lines(items(o))
+                return [[opt(x) for x in r[0]], [opt(x) for x in r[1]], list(r[2])]
+            if k == "wrap":
+                out = []
+                try:
+                    for x in h._line_wrapper(items(o)):
+                        out.append(cls.item_j(x))
+                except Exception as ex:
+                    return [out, exc(ex)]
+                return [out, None]
+            if k == "tabs":
+                r = h._tab_newline_replace([s(x) for x in o["a"]], [s(x) for x in o["b"]])
+                return [[nats(x) for x in r[0]], [nats(x) for x in r[1]]]
+            h._make_prefix()
+            return None
+
+        def body():
+            init = c["init"]
+            ts = init["tabsize"]
+            ts = 2.5 if ts == "float" else ts
+            lj, cjf = cls.fns(init)
+            dp0 = cls.int_of(c["dp"])
+            difflib.HtmlDiff._default_prefix = dp0
+            h = difflib.HtmlDiff(tabsize=ts, wrapcolumn=init["wc"], linejunk=lj, charjunk=cjf)
+            out = []
+            for o in c["ops"]:
+                try:
+                    res = op(h, o)
+                except Exception as e:
+                    res = exc(e)
+                dp = difflib.HtmlDiff._default_prefix
+                if isinstance(c["dp"], dict):
+                    # past the str limit: the offset from the start, so it travels in JSON
+                    dp = {"d": dp - dp0}
+                st = [dp, [nats(h._prefix[0]), nats(h._prefix[1])] if hasattr(h, "_prefix") else None]
+                out.append([res, st])
+            return out
+        return common.py_result(body)
+
+    @classmethod
+    def gen_mdiff(cls, r):
+        c = cls.gen_html(r)
+        a = [[ord(ch) for ch in r.choice(cls.HLINES)] for _ in range(r.randint(0, 8))]
+        b = [list(x) for x in a]
+        for _ in range(r.randint(0, 4)):
+            k = r.random()
+            if b and k < 0.5:
+                b[r.randrange(len(b))] = [ord(ch) for ch in r.choice(cls.HLINES)]
+            elif b and k < 0.7:
+                del b[r.randrange(len(b))]
+            else:
+                b.insert(r.randint(0, len(b)), [ord(ch) for ch in r.choice(cls.HLINES)])
+        if r.random() < 0.2:
+            b = [[ord(ch) for ch in r.choice(cls.HLINES)] for _ in range(r.randint(0, 8))]
+        if r.random() < 0.15:
+            a = [[ord(ch) for ch in "line%d\n" % (i % 7)] for i in range(r.randint(10, 30))]
+            b = [list(x) for x in a]
+            for _ in range(r.randint(1, 4)):
+                b[r.randrange(len(b))] = [ord(ch) for ch in r.choice(cls.HLINES)]
+        return {"mod": "textlibs", "fn": "difflib.mdiff", "a": a, "b": b,
+                "ctx": r.choice([None, None, 0, 1, 2, 5, -1, -2]), "lj": c["init"]["lj"], "cj": c["init"]["cj"]}
+
+    @classmethod
+    def run_mdiff(cls, c):
+        import difflib
+
+        def s(l):
+            return "".join(map(chr, l))
+
+        def body():
+            lj, cjf = cls.fns(c)
+            out = []
+            try:
+                for x in difflib._mdiff([s(x) for x in c["a"]], [s(x) for x in c["b"]], c["ctx"], linejunk=lj, charjunk=cjf):
+                    out.append(cls.item_j(x))
+            except Exception as e:
+                return [out, ["exc", {"exc": type(e).__name__, "msg": str(e)}]]
+            return [out, None]
+        return common.py_result(body)
+
     @classmethod
     def gen(cls, r):
         x = r.random()
-        if x < 0.35:
+        if x < 0.2:
             return cls.gen_text(r)
-        if x < 0.7:
+        if x < 0.27:
+            return cls.gen_misc(r)
+        if x < 0.45:
+            return cls.gen_html(r)
+        if x < 0.57:
+            return cls.gen_mdiff(r)
+        if x < 0.8:
             return cls.gen_obj(r)
         a, b = cls.seq(r), cls.seq(r)
         if r.random() < 0.3:
@@ -3476,7 +3845,13 @@ class DifflibArea:
         if c["fn"] == "difflib.obj":
             return cls.run_obj(c)
         if c["fn"] == "difflib.text":
+            if c["op"] in ("ratio", "charjunk", "rangeI"):
+                return cls.run_misc(c)
             return cls.run_text(c)
+        if c["fn"] == "difflib.html":
+            return cls.run_html(c)
+        if c["fn"] == "difflib.mdiff":
+            return cls.run_mdiff(c)
 
         def junk(x):
             if x in c["boom"]:
