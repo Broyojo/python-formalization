@@ -466,19 +466,24 @@ def cutLoop (s2 : List (List Nat)) : List (List Nat) → Nat → Py (Option Nat)
 /-- `[c for c in s if c and c != curdir]`. -/
 def dropDots (s : List (List Nat)) : List (List Nat) := s.filter fun c => !c.isEmpty && c != [46]
 
+/-- One item of `drivesplits`, `Lib/ntpath.py:836`: `splitroot(p.replace(altsep, sep).lower())`, with
+`altsep` and `sep` of the kind `isb` of the first path, so a path of the other kind raises
+`TypeError` in `replace`. -/
+def lowerSplit (isb : Bool) (p : PV) : Py (List Nat × List Nat × List Nat) :=
+  if p.isb != isb then .error (.typeError "~replace() argument of the other kind")
+  else (lowerPV ⟨isb, toBack p.s⟩).map splitrootN
+
 /-- The `try` body of `commonpath`, `Lib/ntpath.py:836-865`. -/
 def commonBody (paths : List PV) (p0 : PV) : Py PV := do
   let isb := p0.isb
-  let ds ← paths.mapM fun p => do
-    if p.isb != isb then .error (.typeError "~replace() argument of the other kind")
-    else
-    let l ← lowerPV ⟨isb, toBack p.s⟩
-    pure (splitrootN l)
+  let ds ← paths.mapM (lowerSplit isb)
   let splitPaths := ds.map fun x => x.2.2.splitOn 92
-  if (ds.map (·.1)).eraseDups.length != 1 then .error (.valueError "Paths don't have the same drive")
+  -- `len({d for d, r, p in drivesplits}) != 1` of a non-empty list: some drive is not the first
+  if !ds.all (fun x => x.1 == (ds.headD default).1) then
+    .error (.valueError "Paths don't have the same drive")
   else
   let (drive, root, path) := splitrootN (toBack p0.s)
-  if (ds.map (·.2.1)).eraseDups.length != 1 then
+  if !ds.all (fun x => x.2.1 == (ds.headD default).2.1) then
     if !drive.isEmpty then .error (.valueError "Can't mix absolute and relative paths")
     else .error (.valueError "Can't mix rooted and not-rooted paths")
   else
@@ -491,6 +496,14 @@ def commonBody (paths : List PV) (p0 : PV) : Py PV := do
     | none => pure (common.take s1.length)
   return ⟨isb, drive ++ root ++ List.intercalate [92] common⟩
 
+/-- The `except (TypeError, AttributeError)` of `commonpath`, `Lib/ntpath.py:866-868`. -/
+def commonCatch (paths : List PV) (e : PyExc) : Py PV :=
+  match e with
+  | .typeError _ | .named "AttributeError" _ => do
+    argCheck "commonpath" (paths.map .val)
+    .error e
+  | _ => .error e
+
 /-- `ntpath.commonpath`, `Lib/ntpath.py:820-868`. -/
 def commonpathNt (it : PIter) : Py PV := do
   let paths ← fspathAll it.items it.stop
@@ -499,11 +512,6 @@ def commonpathNt (it : PIter) : Py PV := do
   | p0 :: _ =>
     match commonBody paths p0 with
     | .ok v => .ok v
-    | .error e =>
-      match e with
-      | .typeError _ | .named "AttributeError" _ => do
-        argCheck "commonpath" (paths.map .val)
-        .error e
-      | _ => .error e
+    | .error e => commonCatch paths e
 
 end PyLean.TextLibs.Path
