@@ -32,7 +32,7 @@ Lib/dataclasses.py	929	934	_hash_set_none	_hash_set_none(cls, fields, func_build
 Lib/dataclasses.py	936	942	_hash_add	_hash_add(cls, fields, func_builder)	modelled	corelibs-dc-hash-fields	
 Lib/dataclasses.py	944	947	_hash_exception	_hash_exception(cls, fields, func_builder)	modelled	corelibs-dc-hash-exception	
 Lib/dataclasses.py	983	997	_AutoDocstring.__get__	__get__(self, _obj, cls)	modelled	corelibs-dc-auto-doc	
-Lib/dataclasses.py	1002	1250	_process_class	_process_class(cls, init, repr, eq, order, unsafe_hash, frozen, match_args, kw_only, slots, weakref_slot)	todo		withdrawn: model snapshots the `fields` dict published at :1123; a metaclass __setattr__ (in scope) or callback mutating it changes :1142/:1162/:1171/:1246 in CPython but not in the model; state or model the alias
+Lib/dataclasses.py	1002	1250	_process_class	_process_class(cls, init, repr, eq, order, unsafe_hash, frozen, match_args, kw_only, slots, weakref_slot)	todo		awaiting review: entry corelibs-dc-process-class
 Lib/dataclasses.py	1258	1259	_dataclass_getstate	_dataclass_getstate(self)	modelled	corelibs-dc-getstate	
 Lib/dataclasses.py	1262	1265	_dataclass_setstate	_dataclass_setstate(self, state)	modelled	corelibs-dc-setstate	
 Lib/dataclasses.py	1268	1288	_get_slots	_get_slots(cls)	modelled	corelibs-dc-get-slots	
