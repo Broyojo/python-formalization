@@ -143,20 +143,6 @@ def initVarRepr (E : DcEnv σ O) (tn : List Char) (slot : σ → Option O) (kind
       E.repr t'
   pure ("dataclasses.InitVar[".toList ++ typeName ++ "]".toList)
 
-/-- A new instance of `InitVar`: the name of the class it was made from and its `type` slot. -/
-structure NewInitVar (O : Type) where
-  cls : List Char
-  type : Option O
-
-/-- `InitVar.__class_getitem__(cls, type)`, Lib/dataclasses.py:259-260: `InitVar(type)`, a new `InitVar` (not an
-instance of `cls`) made by `object.__new__` with its slot unset, then `__init__` (an exact `InitVar` has no descriptor
-of its own on `type`). -/
-def initVarClassGetitem (_cls t : O) : NewInitVar O :=
-  let st := initVarInit (σ := Option O) (fun _ v => v) none t none
-  match st with
-  | .ok () v => ⟨"InitVar".toList, v⟩
-  | .error _ v => ⟨"InitVar".toList, v⟩
-
 /-! ### `Field`, Lib/dataclasses.py:272-336 -/
 
 /-- The slots of a `Field`, Lib/dataclasses.py:273-285: `none` for unset. -/

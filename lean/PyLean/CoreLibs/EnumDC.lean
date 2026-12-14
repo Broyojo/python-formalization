@@ -12,6 +12,7 @@ import PyLean.CoreLibs.EnumDC.EnumG3Props
 import PyLean.CoreLibs.EnumDC.EnumTypeNewProps
 import PyLean.CoreLibs.EnumDC.SimpleEnumProps
 import PyLean.CoreLibs.EnumDC.DcHelpersProps
+import PyLean.CoreLibs.EnumDC.DcSlotsProps
 
 /-! Registry for the `EnumDC` area of CoreLibs: Lib/enum.py, Lib/dataclasses.py, CPython 3.15.2. -/
 
@@ -63,11 +64,43 @@ def entries : List Entry := [
   { id := "corelibs-dc-initvar-getitem"
     pyFile := "Lib/dataclasses.py"
     pyFns := ["InitVar.__class_getitem__"]
-    statement := "InitVar[t] and Sub[t] for any subclass give a new exact InitVar holding t."
+    statement := "InitVar[t] and Sub[t] for any subclass make exactly one new object, not any existing one, whose type slot is t; no other slot changes."
     source := "Lib/dataclasses.py:259-260"
     status := .proven
-    prop := ``InitVarGetitemExactAll
-    thm := some ``initVarGetitemExactAll_proven },
+    prop := ``InitVarClassGetitemFreshAll
+    thm := some ``initVarClassGetitemFreshAll_proven },
+  { id := "corelibs-dc-decorator"
+    pyFile := "Lib/dataclasses.py"
+    pyFns := ["dataclass"]
+    statement := "dataclass makes a new wrap closure over the ten parameters (defaults filled in); without cls or with None it returns it, else it returns _process_class(cls, init, repr, eq, order, unsafe_hash, frozen, match_args, kw_only, slots, weakref_slot)."
+    source := "Lib/dataclasses.py:1434-1462"
+    status := .proven
+    prop := ``DataclassExactAll
+    thm := some ``dataclassExactAll_proven },
+  { id := "corelibs-dc-update-cell"
+    pyFns := ["_update_func_cell_for__class__"]
+    pyFile := "Lib/dataclasses.py"
+    statement := "None gives False; ValueError from co_freevars.index or an empty cell gives False, other exceptions go out; the __class__ cell is set to newcls and True returned exactly when it held oldcls."
+    source := "Lib/dataclasses.py:1291-1317"
+    status := .proven
+    prop := ``UpdateFuncCellExactAll
+    thm := some ``updateFuncCellExactAll_proven },
+  { id := "corelibs-dc-create-slots"
+    pyFile := "Lib/dataclasses.py"
+    pyFns := ["_create_slots"]
+    statement := "weakref_slot is tested first; field names then __weakref__ not in inherited_slots are kept in order with getattr(field, 'doc', None); a dict when any doc is not None, else the tuple of names."
+    source := "Lib/dataclasses.py:1320-1342"
+    status := .proven
+    prop := ``CreateSlotsExactAll
+    thm := some ``createSlotsExactAll_proven },
+  { id := "corelibs-dc-make-annotate"
+    pyFile := "Lib/dataclasses.py"
+    pyFns := ["_make_annotate_function"]
+    statement := "A new function flagged __generated_by_dataclasses__ with qualname <cls qualname>.<method>.__annotate__; called with VALUE/FORWARDREF/STRING it merges get_annotations over the reversed MRO, keeps the init fields found, and adds return (type_repr for STRING); any other format raises NotImplementedError(format)."
+    source := "Lib/dataclasses.py:529-569"
+    status := .proven
+    prop := ``MakeAnnotateExactAll
+    thm := some ``makeAnnotateExactAll_proven },
   { id := "corelibs-dc-initvar-repr"
     pyFile := "Lib/dataclasses.py"
     pyFns := ["InitVar.__repr__"]

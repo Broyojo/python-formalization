@@ -1,5 +1,6 @@
 import PyLean.DiffCore
 import PyLean.CoreLibs.EnumDC.DcHelpersProps
+import PyLean.CoreLibs.EnumDC.DcSlots
 
 /-! Differential-testing cases `enumdc.d1_*` for `DcHelpers.lean`. The objects of a case are `D1`s: atoms whose `repr`,
 `format` and truth the harness defines the way the Python side's classes do, and the objects of a case (fields,
@@ -238,8 +239,16 @@ def runD1 (fn : String) (j : Json) : Except String Json := do
     let unset ← getBool j "unset"
     let kind : D1 → IVType Unit D1 := fun o => if o == .cls then .cls clsName else .notType (pure ())
     let rep := runPy (initVarRepr E "dataclasses.InitVar".toList (fun _ => if unset then none else some x) kind) ()
-    let g := initVarClassGetitem D1.cls x
-    pure (Json.mkObj [("ok", toJson [strPy rep, toJson (String.ofList g.cls), toJson (g.type == some x)])])
+    -- The heap: the `InitVar`s made so far, each with its `type` slot; the two the case starts with are not new.
+    let X : IVHeap (List (D1 × Option D1)) D1 :=
+      { newIV := fun s => (.mark s!"iv{s.length}", s ++ [(.mark s!"iv{s.length}", none)])
+        slot := fun s o => ((s.find? (·.1 == o)).map (·.2)).getD none
+        setSlot := fun s o v => s.map (fun p => if p.1 == o then (o, v) else p) }
+    let s0 : List (D1 × Option D1) := [(.mark "iv0", some x), (.mark "iv1", none)]
+    let (gName, gType) := match initVarClassGetitem X D1.cls x s0 with
+      | .ok o s1 => (if s0.any (·.1 == o) then "old" else "InitVar", X.slot s1 o == some x)
+      | .error _ _ => ("error", false)
+    pure (Json.mkObj [("ok", toJson [strPy rep, toJson gName, toJson gType])])
   | "d1_tuple" =>
     let obj ← decD1 (← field j "obj")
     let names ← d1Arr j "names"

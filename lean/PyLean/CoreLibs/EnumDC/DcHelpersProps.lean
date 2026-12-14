@@ -115,13 +115,6 @@ def InitVarInitExact : Prop :=
 theorem initVarInitExact_proven : @InitVarInitExact σ O :=
   ⟨fun _ _ _ => rfl, fun _ _ _ _ => rfl⟩
 
-/-- `InitVar.__class_getitem__(cls, type)`: a new `InitVar` holding `type`, whatever `cls` is, a subclass included (it is
-not an instance of `cls`). -/
-def InitVarGetitemExact : Prop :=
-  ∀ (c t : O), initVarClassGetitem c t = ⟨"InitVar".toList, some t⟩
-
-theorem initVarGetitemExact_proven : @InitVarGetitemExact O := fun _ _ => rfl
-
 /-- `InitVar.__repr__`, every outcome: an unset `type` slot is the `AttributeError`; a class gives
 `dataclasses.InitVar[<__name__>]` with no code run; any other object runs the `__class__` lookup of `isinstance` first,
 then (the slot read again from the state that left) its `repr()`, giving `dataclasses.InitVar[<repr>]`; the first
@@ -1120,10 +1113,6 @@ theorem setstateExactAll_proven : SetstateExactAll := fun σ O => @setstateExact
 /-- `GetSlotsExact` for every state and object type. -/
 def GetSlotsExactAll : Prop := ∀ (σ O : Type), @GetSlotsExact σ O
 theorem getSlotsExactAll_proven : GetSlotsExactAll := fun σ O => @getSlotsExact_proven σ O
-
-/-- `InitVarGetitemExact` for every object type. -/
-def InitVarGetitemExactAll : Prop := ∀ (O : Type), @InitVarGetitemExact O
-theorem initVarGetitemExactAll_proven : InitVarGetitemExactAll := fun O => @initVarGetitemExact_proven O
 
 /-- `AddFnExact` for every object type. -/
 def AddFnExactAll : Prop := ∀ (O : Type), @AddFnExact O
