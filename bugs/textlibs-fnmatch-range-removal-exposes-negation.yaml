@@ -1,0 +1,67 @@
+id: textlibs-fnmatch-range-removal-exposes-negation
+title: "fnmatch.translate negates a [seq] bracket when removing a reversed range leaves '!' first"
+priority: P3
+kind: wrong-result
+module: textlibs
+files: [Lib/fnmatch.py]
+functions: ["translate", "_translate", "_join_translated_parts", "fnmatch", "fnmatchcase", "filter", "filterfalse"]
+summary: |
+  Since 3.12 `_translate` drops an empty (reversed) range such as `b-a` from a bracket, so that
+  `[d-bx-z]` matches `x`, `y`, `z` (Lib/test/test_fnmatch.py:155-163 checks this, including
+  `[d-b^-`]` and `[d-b[-^]`). When the removed range is at the start and the next character is
+  `!`, the merged `stuff` starts with `!`, and the code that follows reads that `!` as the
+  bracket's negation: `translate('[b-a!x]')` is `'(?s:[^x])\z'` (every character but `x`) instead of
+  a set of `!` and `x`, and `translate('[b-a!]')` is `'(?s:.)\z'` (any character) instead of `!`.
+  So `fnmatchcase('c', '[b-a!x]')` is True and `fnmatchcase('x', '[b-a!x]')` is False. The same
+  `_translate` serves `glob.translate`, so `PurePath('c').full_match('[b-a!x]')` is True too.
+likelihood: |
+  Low. It needs a reversed range at the start of a bracket followed by `!`, which a human rarely
+  writes; generated patterns (escaping user input into a character class) could produce it. The
+  result is a silent wrong match, not an exception.
+maybe_intended: |
+  Unlikely. The removal of empty ranges was added so the rest of the set keeps its meaning, and the
+  test suite checks that for the neighbouring cases `^` and `[` (which the code escapes); `!` is the
+  one first character it misses. The docs give `[!seq]` as the only negated form.
+reproducer: |
+  import fnmatch
+  tr = fnmatch.translate('[b-a!x]')
+  c_matches = fnmatch.fnmatchcase('c', '[b-a!x]')   # 'c' is not in the set: expected False
+  x_matches = fnmatch.fnmatchcase('x', '[b-a!x]')   # 'x' is in the set: expected True
+  any_matches = fnmatch.fnmatchcase('c', '[b-a!]')  # only '!' is in the set: expected False
+  print(repr(tr), repr(fnmatch.translate('[b-a!]')), c_matches, x_matches, any_matches)
+  if tr == '(?s:[^x])\\z' and c_matches and not x_matches and any_matches:
+      print('REPRODUCED textlibs-fnmatch-range-removal-exposes-negation')
+expected: |
+  `[b-a!x]` matches exactly `!` and `x` (the range `b-a` is empty), as `[d-bx-z]` matches exactly
+  `x`, `y`, `z`; `[b-a!]` matches only `!`.
+observed: |
+  python3 3.15.2: '(?s:[^x])\\z' '(?s:.)\\z' True False True. REPRODUCED.
+  main 3.16.0a2+dev (~/pf/vendor/cpython-main/python.exe on the pod): the same. REPRODUCED.
+  glob.translate('[b-a!x]') is '(?s:[^x])\\z' and PurePosixPath('c').full_match('[b-a!x]') True on
+  both.
+promised_by: |
+  Lib/fnmatch.py:29-30 and Doc/library/fnmatch.rst:33-35: `[seq]` matches any character in seq,
+  `[!seq]` any character not in seq. The comment at Lib/fnmatch.py:156 ("Remove empty ranges --
+  invalid in RE") and the tests at Lib/test/test_fnmatch.py:155-163 give the meaning of a reversed
+  range: it matches nothing and the rest of the set stays.
+cause: |
+  Lib/fnmatch.py:143 starts the hyphen search after a leading `!` (pat[i] == '!' is the negation),
+  but Lib/fnmatch.py:157-160 merges chunks[0] with chunks[1] when chunks[0] ends above chunks[1]'s
+  first character, dropping both; with chunks ['b', 'a!x'] the merged first chunk is '!x'. Then
+  Lib/fnmatch.py:169 (`stuff == '!'`) and :175-176 (`stuff[0] == '!'` becomes `^`) test the merged
+  text, which no longer tells a negation from a `!` that the removal brought to the front.
+  Lean: lean/PyLean/TextLibs/FnmatchRefute.lean, translate_bang_any and translate_bang_neg
+  (`decide +kernel` on the mirror of the 3.15.2 body), bracketNotNegated_refuted.
+possible_fix: |
+  Decide the negation from pat[i] before chunking (negated = pat[i] == '!'), strip it from the
+  chunks, and after merging prepend '^' only when negated; a leading '!' of the merged text is then
+  a literal (it needs no escape inside a regex set). Equivalently, in the `else` of :175-178 treat
+  a leading '!' as literal when pat[i] != '!'.
+duplicates: |
+  None found. Nearest: #163137 (translate quadratic in unclosed '['), #130942 (glob.translate and
+  separators in ranges), #140922 (\Z to \z, docs). Bugforge: no fnmatch or glob entry. Queries
+  (gh search issues --repo python/cpython, unquoted): fnmatch range negation; fnmatch empty range;
+  fnmatch reversed range; fnmatch translate exclamation; fnmatch bracket !; fnmatch invalid range;
+  fnmatch character class negation; fnmatch translate negated; fnmatch range removal; fnmatch;
+  fnmatch range.
+lean: lean/PyLean/TextLibs/FnmatchRefute.lean (BracketNotNegated)

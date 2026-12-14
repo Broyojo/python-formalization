@@ -86,6 +86,7 @@ import PyLean.TextLibs.PlistDispatch
 import PyLean.TextLibs.PlistFileIO
 import PyLean.TextLibs.PlistDictTypeSpec
 import PyLean.TextLibs.PlistReadObjG
+import PyLean.TextLibs.FnmatchRefute
 
 /-!
 Text and binary formats, CPython 3.15.2. `Modules/_struct.c` is modelled in
@@ -614,6 +615,58 @@ def difflibHtmlEntries : List Entry := [
     source := "Lib/difflib.py:667-715", status := .proven
     prop := ``GetCloseMatchesBody, thm := some ``getCloseMatchesBody_proven
     notes := "Type invariants: the same object (is) has the same elements, and '' has none. Witnesses clW_ge, clW_tie, clW_n0, clW_cut0, clW_doc, clW_quick, clW_real, clW_max, clW_stable (each run on 3.15.2) reject ratio > cutoff, if n < 0, 0.0 < cutoff, no real_quick test, no quick test, no _nlargest, sorted() for n == 1, a ratio-only key, and a reversed ascending sort in heapq. Scope: possibilities is a list; n an int; cutoff a float or an int." }
+]
+
+def fnScope : String := "Scope: Lib/fnmatch.py as it runs on Linux 3.15.2 (os.path is posixpath, so os.path.normcase is posixpath.normcase = os.fspath, reviewed PxNormcaseSpec; filter/filterfalse are stated for either value of `os.path is posixpath` and any normcase). A str is its code points; a bytes its byte values (below 256, type invariant). re.compile (cp) and the bound Pattern.match (mt) are callbacks: cp gets exactly the translated pattern (str, or bytes for a bytes pattern), mt can raise and its result counts as matched or None. functools.lru_cache only returns an earlier result for an equal argument of the same type, so it is not observable; its hash() comes first (an unhashable pattern raises there). translate's pattern is a str, a bytes or an object without __len__; other sequences (a tuple of strs, which _translate duck-types) are out of scope. FnmatchModel.lean mirrors the 3.15.2 bodies line by line (indices, str.find, slices, the chunk list mutated in place, fuel loops); FnmatchSpec.lean is the structural description over lists (tokens, chunkSplit, mergeR as a right fold, splitStars, globRe). Difftest (difftest/textlibs_diff.py, FnmatchArea: edge-heavy globs of brackets, ranges, '!', ']', '\\\\', '-', '^', '&&', '~~', '||', '*' runs; translate on str, bytes and other objects; _translate with other star/question_mark; _join_translated_parts on random parts and increasing indices; fnmatchcase, fnmatch, filter, filterfalse with fnmatch's re replaced by a fake whose compile and match are fixed functions of their arguments, PathLike names and patterns with raising or bad __fspath__, iterators that raise at the end, a non-iterable): whole textlibs mix 17000/17000 on seeds 1, 2, 3 (fnmatch cases about 750 per seed), and TEXTLIBS_ONLY=fnmatch 6000/6000 on seed 1. Wrong functions: mutated fnmatch.py copies, each in a subprocess with a timeout, run on 6000 FnmatchArea cases and 36 real-re fnmatchcase checks, all rejected (scratch harness)."
+
+def fnmatchEntries : List Entry := [
+  { id := "textlibs-fnmatch-translate", pyFile := "Lib/fnmatch.py", pyFns := ["translate"]
+    statement := "translate(pat) for every str pat is exactly globRe pat: '(?s:' + the first star-free segment + '(?>.*?' seg ')' for each later segment but the last + '.*' and the last segment + ')\\z', each token's part being '.' for '?', re.escape of a literal character (an unclosed '[' is '\\['), and for a closed bracket its stuff with '\\' doubled (no '-'), or chunked at the hyphens past the first character (and past a range's end), empty ranges removed right to left, '\\' and '-' escaped, joined by '-'; then '(?!)' if empty, '.' if '!', else &~| escaped, a leading '!' made '^' and a leading '^' or '[' escaped. b'' gives '(?s:)\\z', another bytes the TypeError of re.escape on an int, an object without __len__ the TypeError of len()."
+    source := "Lib/fnmatch.py:95-102 (docstring: 'Translate a shell PATTERN to a regular expression'), :109-209", status := .proven
+    prop := ``Fnmatch.TranslateSpec, thm := some ``Fnmatch.translateSpec_proven
+    notes := fnScope ++ " FnmatchTranslate.lean translateStr_spec composes TranslatePartsSpec, JoinSpec and split_decomp (the parts split at the star tokens). Wrong functions rejected on 3.15.2: '\\Z' for '\\z', no '!' to '^', '-' left unescaped in chunks." },
+  { id := "textlibs-fnmatch-translate-parts", pyFile := "Lib/fnmatch.py", pyFns := ["_translate"]
+    statement := "_translate(pat, star, question_mark) for every str pat and every star and question_mark returns (the parts of tokens(pat) in order, the indices of its star tokens): a run of '*' is one star token (part star), '?' gives question_mark, '[' with a ']' after an optional '!' and an optional ']' gives the bracket part of the text before that ']' (hyphenStuff: chunkLoop, lastChunk and the in-place merge loop compute chunkSplit, fixLast and mergeR), an unclosed '[' gives '\\[', any other character re.escape of it; never an exception (no IndexError from chunks[k-1][-1], chunks[k][0] or chunks[-1], no AssertionError) and no fuel exhaustion."
+    source := "Lib/fnmatch.py:109-183", status := .proven
+    prop := ``Fnmatch.TranslatePartsSpec, thm := some ``Fnmatch.translatePartsSpec_proven
+    notes := fnScope ++ " FnmatchTranslate.lean tLoop_spec (induction on fuel; skipStars_spec, scanClose_spec, bracket_none, bracket_some); FnmatchChunks.lean chunkLoop_spec, mergeLoop_inv (the list after step k is chunks[:k] ++ mergeR(chunks[k:]); every chunk past the first is non-empty and every inner one has two characters, MidOk, so the string indexing never fails), hyphenStuff_spec. Wrong functions rejected on 3.15.2: no '*' run compression, k = i+1 after '!', '>=' in the merge test, '[' for an unclosed bracket." },
+  { id := "textlibs-fnmatch-join", pyFile := "Lib/fnmatch.py", pyFns := ["_join_translated_parts"]
+    statement := "_join_translated_parts(parts, star_indices) for every first segment and list of (star part, segment) pairs, with the stars' indices: no star gives '(?s:' + the parts + ')\\z'; otherwise '(?s:' + the first segment + '(?>.*?' + segment + ')' for each star but the last + '.*' + the last segment + ')\\z', whatever the star parts hold."
+    source := "Lib/fnmatch.py:186-209", status := .proven
+    prop := ``Fnmatch.JoinSpec, thm := some ``Fnmatch.joinSpec_proven
+    notes := fnScope ++ " Indices that _translate cannot produce (decreasing, out of range, negative) are out of scope; the difftest also runs random increasing indices. FnmatchTranslate.lean joinFold (induction on the pairs). Wrong functions rejected on 3.15.2: '(?:.*?' for the atomic group, '.*?' for the final '.*', parts[:j+1] for the head." },
+  { id := "textlibs-fnmatch-compile-pattern", pyFile := "Lib/fnmatch.py", pyFns := ["_compile_pattern"]
+    statement := "_compile_pattern(pat): for a str, re.compile(globRe pat) and its result (or error); for a bytes, re.compile(bytes(globRe of its ISO-8859-1 decoding)) (each character below 256, so the encoding never fails); an unhashable object raises TypeError(\"unhashable type: '<cls>'\") in the cache before translate; another object without __len__ raises the TypeError of len()."
+    source := "Lib/fnmatch.py:42-50", status := .proven
+    prop := ``Fnmatch.CompileSpec, thm := some ``Fnmatch.compileSpec_proven
+    notes := fnScope ++ " FnmatchApi.lean; FnmatchLatin.lean lt_globRe (every part's characters come from the pattern or are ASCII). Wrong functions rejected on 3.15.2: UTF-8 for the re-encoding, ASCII decoding with replacement, isinstance(pat, bytearray) for bytes." },
+  { id := "textlibs-fnmatch-fnmatchcase", pyFile := "Lib/fnmatch.py", pyFns := ["fnmatchcase"]
+    statement := "fnmatchcase(name, pat) is whether match(name) on re.compile(translate(pat)) matched (str or bytes pattern as given, no normcase of either argument), with the errors in order: the cache's hash, translate (len), re.compile, match."
+    source := "Lib/fnmatch.py:85-92 (docstring: matches including case, no case-normalization)", status := .proven
+    prop := ``Fnmatch.FnmatchcaseSpec, thm := some ``Fnmatch.fnmatchcaseSpec_proven
+    notes := fnScope ++ " FnmatchApi.lean, composing CompileSpec. Wrong functions rejected on 3.15.2: 'is None', normcase of the pattern, normcase of the name." },
+  { id := "textlibs-fnmatch-fnmatch", pyFile := "Lib/fnmatch.py", pyFns := ["fnmatch"]
+    statement := "fnmatch(name, pat) on Linux: os.fspath(name)'s error, else os.fspath(pat)'s, else whether match(the normalized name) on re.compile(translate(the normalized pattern)) matched (a bytes pattern compiled from bytes), re.compile's and match's errors passing through."
+    source := "Lib/fnmatch.py:22-39 (docstring: both case-normalized if the OS requires it, then fnmatchcase)", status := .proven
+    prop := ``Fnmatch.FnmatchSpec, thm := some ``Fnmatch.fnmatchSpec_proven
+    notes := fnScope ++ " FnmatchApi.lean. Wrong functions rejected on 3.15.2: the pattern normalized first (error order), the name not normalized (a PathLike name reaches match), the name normalized into the pattern." },
+  { id := "textlibs-fnmatch-filter", pyFile := "Lib/fnmatch.py", pyFns := ["filter"]
+    statement := "filter(names, pat) for either value of `os.path is posixpath` and any normcase: normcase(pat)'s error, re.compile(translate)'s, iter(names)'s TypeError; then the names whose test (match(name) on posix, match(normcase(name)) otherwise) is true, in order, when every test succeeds, followed by the iterator's own error if it raises at the end; else the first failing test's error."
+    source := "Lib/fnmatch.py:53-67 (docstring: the elements of NAMES that match PAT)", status := .proven
+    prop := ``Fnmatch.FilterSpec, thm := some ``Fnmatch.filterSpec_proven
+    notes := fnScope ++ " FnmatchApi.lean keepLoop_all, keepLoop_err (induction on the names). Wrong functions rejected on 3.15.2: 'if not match(name)', result.insert(0, name), the normcase loop on posix (a PathLike name matched by its path)." },
+  { id := "textlibs-fnmatch-filterfalse", pyFile := "Lib/fnmatch.py", pyFns := ["filterfalse"]
+    statement := "filterfalse(names, pat) as filter, keeping the names whose test is false: on posix list(itertools.filterfalse(match, names)) (iter(names) when filterfalse is built), otherwise the loop testing match(normcase(name)) is None."
+    source := "Lib/fnmatch.py:70-82 (docstring: the elements of NAMES that do not match PAT)", status := .proven
+    prop := ``Fnmatch.FilterfalseSpec, thm := some ``Fnmatch.filterfalseSpec_proven
+    notes := fnScope ++ " FnmatchApi.lean. Wrong functions rejected on 3.15.2: builtins filter for itertools.filterfalse, no normcase of the pattern, the normcase loop on posix." },
+  { id := "textlibs-fnmatch-bracket-negation", pyFile := "Lib/fnmatch.py",
+    pyFns := ["translate", "_translate", "_join_translated_parts"]
+    statement := "A bracket that does not start with '!' ([seq], not [!seq]) is never translated to a negated set: translate('[' + seq + ']'), for every seq without ']' not starting with '!', is neither '(?s:.)\\z' nor a regex starting '(?s:[^'."
+    source := "Lib/fnmatch.py:29-30 and Doc/library/fnmatch.rst:33-35 ('[seq] matches any character in seq'); Lib/test/test_fnmatch.py:155-163 (a reversed range matches nothing and the rest of the set stays)", status := .refuted
+    prop := ``Fnmatch.BracketNotNegated, thm := some ``Fnmatch.bracketNotNegated_refuted
+    bug := some "textlibs-fnmatch-range-removal-exposes-negation"
+    notes := "FnmatchRefute.lean: translate('[b-a!]') is '(?s:.)\\z' (translate_bang_any) and translate('[b-a!x]') '(?s:[^x])\\z' (translate_bang_neg), both by decide +kernel on the mirror of the 3.15.2 body and both run on 3.15.2 and main: removing the leading empty range b-a leaves '!' first, and :169/:175-176 read it as negation. fnmatchcase('c', '[b-a!x]') is True and fnmatchcase('x', '[b-a!x]') False on both." }
 ]
 
 def entries : List Entry := [
@@ -3929,6 +3982,6 @@ def entries : List Entry := [
     source := ":1529-1579 (docstring obs-local-part = word *(\".\" word))", status := .proven
     prop := ``PyLean.TextLibs.Email.ObsLocalPartFull, thm := some ``PyLean.TextLibs.Email.obsLocalPartFull_proven
     notes := "EmailLex.lean obsLocalLoop/getObsLocalPart (difftested in the email area), EmailAccessAddr.lean (obsLoop_shape by induction on the loop), EmailAccessGen.lean (obsLoop_defects: the loop adds only its three defects; olpFinish_eq; obsLoop_rd by induction on the loop, with getWord_ty/getCfws_ty for the element types). Wrong functions: dropping the CFWS alternative of the trailing check (:1572-1574) fails ObsLocalEdgeSpec on 'a. ' (3.15.2 flags it); resetting last_non_ws_was_dot on CFWS fails 'a. .b' and ObsLocalRepeatSpec; dropping its reset after get_word (:1556) flags 'a.b.c' and fails ObsLocalRepeatSpec; dropping the reset after a misplaced backslash (:1549) fails it on 'a.\\\\.b'; checking \"missing '.'\" only when len(obs_local_part) == 1 fails ObsLocalMissingSpec on 'a.b c' (obsLoop_md by induction on the loop), flagging after a dot fails 'a.b.c', not flagging after a misplaced backslash fails 'a.\\\\b', skipping the check before CFWS fails '\\\\(c)'; testing only obs_local_part[0] for a leading dot fails ' .a'; setting the type without defects fails the general statement. EmailObsStop.lean (ObsLocalStopSpec: olpLoop_ok/olpLoop_run/olpLoop_fail/olpLoop_err by induction on the loop and its runs). Wrong functions for the stop: `while value:` (dropping the PHRASE_ENDS test of :1534) raises from get_word on '@b' for 'a@b', which no OlpFail allows and the run refutes; returning '' as the remainder fails the run statement and 'a@b'; stopping at a backslash fails '\\\\@x'; raising at a CFWS_LEADER instead of calling get_cfws fails the converse. EmailObsStop.lean ObsLocalDefectsSpec (obsLoop_ds by induction on the loop: o.ds = olpDs false false o.kids ++ edge defects; olpDs_count_bs: the misplaced-backslash count equals the misplaced-special elements). Wrong functions: flagging only the first misplaced backslash gives 'BBa' one such defect (3.15.2 two), failing the sequence, the count and the run; moving the defect before the missing-'.' check or after the edges fails the order. Smoke-tested on 3.15.2." }
-] ++ plistReaderEntries ++ ntpathEntries ++ posixpathEntries ++ plistBinaryEntries ++ difflibHtmlEntries ++ urllibFinishEntries
+] ++ plistReaderEntries ++ ntpathEntries ++ posixpathEntries ++ plistBinaryEntries ++ difflibHtmlEntries ++ urllibFinishEntries ++ fnmatchEntries
 
 end PyLean.TextLibs

@@ -292,7 +292,7 @@ theorem mergeLoop_spec (L : List S) (c0 : S) (rest : List S) (hL : L = c0 :: res
   rw [hm, List.take_append_drop] at h
   exact h
 
-theorem mem_dropLast' : ∀ (l : List S) (y : S), y ∈ l.dropLast → y ∈ l
+theorem mem_dropLast' {α : Type} : ∀ (l : List α) (y : α), y ∈ l.dropLast → y ∈ l
   | [], y, h => by simp at h
   | [a], y, h => by simp at h
   | a :: b :: r, y, h => by
