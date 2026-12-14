@@ -29,7 +29,18 @@ case. Each fixes one outcome that a wrong implementation gets differently:
 - `annotations` and `defaults` are dicts (Objects/dictobject.c:1182-1207: identity before the stored hash): the same
   instance whose hash is `8n + 3` (slot 3 of a small table whatever `n`) given twice is one key of `annotations` (the
   class's `__annotate__` gives one item) and, given twice in 3-tuples, one key of `defaults`, the later default kept
-  (`'a': 2` in the namespace); a dict that compares the stored hash first keeps two keys in each. -/
+  (`'a': 2` in the namespace); a dict that compares the stored hash first keeps two keys in each;
+- the membership tests retry a `set` key whose hash failed (Objects/setobject.c:2549-2562, :2609-2619): a `set`
+  subclass claiming `str` as `__class__`, after an always-equal `str` subclass whose hash is `hash(frozenset())`, is
+  "Field name duplicated" (a test with no retry, or one deciding "is a set" by `__class__`, gives the set-element
+  `TypeError`); the retried hash is `frozenset_hash_impl` of the table as the failed `__hash__` left it (a `__hash__`
+  adding `100 + len(self)` twice matches `hash(frozenset({100, 101}))`; the table before the call does not);
+- `set.add` has no retry (:601-610): that set alone passes both membership tests and then `seen.add` gives
+  `cannot use 'enumdc_DmS' as a set element (unhashable type: 'enumdc_DmS')` (a retrying add reaches `annotations`,
+  the dict-key `TypeError`); one whose `__hash__` raises a `TypeError` subclass gives that exception as it is, after
+  three hashes (`set_unhashable_type` replaces only an exact `TypeError`);
+- the retry is for a real `set` (`PySet_Check`): a `str` subclass claiming `set` as `__class__`, whose hash raises
+  `TypeError('n')`, gives `cannot use 'enumdc_DmN' as a set element (n)` at `keyword.iskeyword`. -/
 
 namespace PyLean.CoreLibs.EnumDC
 
@@ -139,6 +150,32 @@ theorem dmW_defaultsIdentityFirst :
     dmWNs r = some [(.sub "C" "a".toList 0, .int 2), (.str "__module__".toList, .str "M".toList)] ∧
       (dmWPost r).1 = some [(.sub "C" "a".toList 0, .typ "int")] := by decide +kernel
 
+/-- An always-equal name of hash `hash(frozenset())`, then an empty `set` claiming `str`: a duplicate, by the retry. -/
+theorem dmW_setRetryDup :
+    let r := dmWRun { dmWSt [.tsub "a".toList 133146708735736 0, .sset "S" 0] with ssets := #[[]] } (.lst 0)
+    dmWExc r = some ("TypeError", "Field name duplicated: <S>") ∧ dmWLogSize r = 6 := by decide +kernel
+
+/-- The `__hash__` that adds `100 + len(self)` then raises: the retry reads the table it left. -/
+theorem dmW_setRetryMut :
+    let r := dmWRun { dmWSt [.tsub "a".toList (-231128216305225560) 0, .sset "SM" 0] with ssets := #[[]] } (.lst 0)
+    dmWExc r = some ("TypeError", "Field name duplicated: <SM>") ∧ dmWLogSize r = 8 := by decide +kernel
+
+/-- The `set` alone: `seen.add` has no retry. -/
+theorem dmW_setAddNoRetry :
+    dmWExc (dmWRun { dmWSt [.sset "S" 0] with ssets := #[[]] } (.lst 0)) =
+      some ("TypeError", "cannot use 'enumdc_DmS' as a set element (unhashable type: 'enumdc_DmS')") := by
+  decide +kernel
+
+/-- A `TypeError` subclass from the hash: retried twice, then raised as it is by `seen.add`. -/
+theorem dmW_setRetrySubclass :
+    let r := dmWRun { dmWSt [.sset "SH" 0] with ssets := #[[]] } (.lst 0)
+    dmWExc r = some ("enumdc_DmTE", "sh") ∧ dmWLogSize r = 4 := by decide +kernel
+
+/-- A `str` subclass claiming `set` as `__class__`: no retry. -/
+theorem dmW_classNotSet :
+    dmWExc (dmWRun (dmWSt [.nsub "a".toList 0]) (.lst 0)) =
+      some ("TypeError", "cannot use 'enumdc_DmN' as a set element (n)") := by decide +kernel
+
 /-- The concrete runs above, together. -/
 def MakeDataclassWitness : Prop :=
   dmWExc (dmWRun (dmWSt [.tup 1] [[.lst 2, .typ "int", .int 1], []]) (.lst 0)) =
@@ -164,12 +201,23 @@ def MakeDataclassWitness : Prop :=
   (let r := dmWRun (dmWSt [.tup 1, .tup 2] [[.sub "C" "a".toList 0, .typ "int", .int 1],
       [.sub "C" "a".toList 0, .typ "int", .int 2]]) (.lst 0)
    dmWNs r = some [(.sub "C" "a".toList 0, .int 2), (.str "__module__".toList, .str "M".toList)] ∧
-     (dmWPost r).1 = some [(.sub "C" "a".toList 0, .typ "int")])
+     (dmWPost r).1 = some [(.sub "C" "a".toList 0, .typ "int")]) ∧
+  (let r := dmWRun { dmWSt [.tsub "a".toList 133146708735736 0, .sset "S" 0] with ssets := #[[]] } (.lst 0)
+   dmWExc r = some ("TypeError", "Field name duplicated: <S>") ∧ dmWLogSize r = 6) ∧
+  (let r := dmWRun { dmWSt [.tsub "a".toList (-231128216305225560) 0, .sset "SM" 0] with ssets := #[[]] } (.lst 0)
+   dmWExc r = some ("TypeError", "Field name duplicated: <SM>") ∧ dmWLogSize r = 8) ∧
+  dmWExc (dmWRun { dmWSt [.sset "S" 0] with ssets := #[[]] } (.lst 0)) =
+    some ("TypeError", "cannot use 'enumdc_DmS' as a set element (unhashable type: 'enumdc_DmS')") ∧
+  (let r := dmWRun { dmWSt [.sset "SH" 0] with ssets := #[[]] } (.lst 0)
+   dmWExc r = some ("enumdc_DmTE", "sh") ∧ dmWLogSize r = 4) ∧
+  dmWExc (dmWRun (dmWSt [.nsub "a".toList 0]) (.lst 0)) =
+    some ("TypeError", "cannot use 'enumdc_DmN' as a set element (n)")
 
 theorem makeDataclassWitness_proven : MakeDataclassWitness :=
   ⟨dmW_defaultsFirst, dmW_lenTwice, dmW_blockedAfterRaise, dmW_unblockedAfterReturn, dmW_moduleLeft,
    dmW_moduleValueError, dmW_moduleFalse, dmW_eqDuplicate, dmW_identFirst, dmW_setHashFirst, dmW_setCallsEq,
-   dmW_dictIdentityFirst, dmW_defaultsIdentityFirst⟩
+   dmW_dictIdentityFirst, dmW_defaultsIdentityFirst, dmW_setRetryDup, dmW_setRetryMut, dmW_setAddNoRetry,
+   dmW_setRetrySubclass, dmW_classNotSet⟩
 
 def MakeDataclassExactAll : Prop := ∀ (σ O : Type), @MakeDataclassExact σ O
 theorem makeDataclassExactAll_proven : MakeDataclassExactAll := fun σ O => @makeDataclassExact_proven σ O
