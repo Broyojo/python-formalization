@@ -4,6 +4,7 @@ import PyLean.PyGrammar.Lexer.Entries
 import PyLean.PyGrammar.Unparse.Entries
 import PyLean.PyGrammar.Check.Entries
 import PyLean.PyGrammar.Peg.Entries
+import PyLean.PyGrammar.AstLib.Entries
 
 /-!
 Syntax: `Grammar/python.gram`, `Parser/lexer/`, `Parser/tokenizer/`, `Parser/string_parser.c`, `Parser/action_helpers.c`, `Lib/tokenize.py`, `Lib/ast.py`, CPython 3.15.2.
@@ -20,6 +21,6 @@ namespace PyLean.PyGrammar
 open PyLean.Registry
 
 def entries : List Entry :=
-  Lexer.entries ++ Peg.entries ++ Unparse.entries ++ Check.entries
+  Lexer.entries ++ Peg.entries ++ Unparse.entries ++ Check.entries ++ AstLib.entries
 
 end PyLean.PyGrammar

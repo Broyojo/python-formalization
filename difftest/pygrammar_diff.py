@@ -2738,6 +2738,8 @@ def al_gen(rng):
         if rng.random() < 0.4:
             al_mutate(t, rng, rng.randrange(1, 3))
         x = t if k < 0.5 else t.body
+        if isinstance(x, str):  # a mutation put a str there; str inputs are the case above
+            return None
         return al_case("literal_eval", enc, [enc.ref(x)], parse=None, _x=x)
     got = al_tree(rng)
     if got is None:
