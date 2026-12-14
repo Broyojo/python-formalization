@@ -22,7 +22,8 @@ arguments, answering a result or an `errno`, so every file system, as it is duri
 of them:
 * `lstat(2)` and `stat(2)` of a path's bytes, or `fstatat(2)` relative to a directory fd: the
   `st_mode`;
-* `open(2)`/`openat(2)` of a directory (`O_RDONLY|O_DIRECTORY`): the new fd;
+* `open(2)`/`openat(2)` of a directory (`O_RDONLY|O_DIRECTORY`): the new fd (a non-negative C
+  `int`);
 * `close(2)`;
 * `opendir(3)` of a path's bytes and `fdopendir(3)` of a duplicated fd, with the `readdir(3)` that
   follows: the entries in order (each its `d_name` bytes and what `DirEntry.is_dir()` returns, or
@@ -295,7 +296,7 @@ without `*at`). -/
 structure GOs where
   lstat : Option Int → List Nat → Except Nat UInt32
   stat : Option Int → List Nat → Except Nat UInt32
-  openDir : Option Int → List Nat → Except Nat Int
+  openDir : Option Int → List Nat → Except Nat (Fin 2147483648)
   close : Int → Except Nat Unit
   scandir : List Nat → Except Nat Listing
   fdscandir : Int → Except Nat Listing
@@ -342,7 +343,7 @@ def osOpenDir (o : GOs) (v : PV) (n : Int) : Py Int := do
   let (_, b) ← pathConv "open" (.val v)
   let d ← dirFdConv n
   match o.openDir d b with
-  | .ok fd => .ok fd
+  | .ok fd => .ok (fd.val : Int)
   | .error e => .error (oserr e)
 
 /-- The argument of `os.scandir`: a path or an fd. -/
@@ -543,8 +544,10 @@ def isdirG (o : GOs) (v : PV) (dirFd : Option Int) : Py Bool :=
 
 /-! ### `_glob0`, `_glob1`, `_glob2` -/
 
-/-- `_glob0(dirname, basename, dir_fd, dironly)`, `Lib/glob.py:141-150`. -/
-def glob0 (o : GOs) (dirname basename : PV) (dirFd : Option Int) : Py (List PV) :=
+/-- `_glob0(dirname, basename, dir_fd, dironly, include_hidden)`, `Lib/glob.py:141-150` (`dironly`
+and `include_hidden` are not read). -/
+def glob0 (o : GOs) (dirname basename : PV) (dirFd : Option Int) (_dironly _incl : Bool) :
+    Py (List PV) :=
   if basename.s ≠ [] then do
     let p ← joinG dirname basename
     let ex ← lexistsG o p dirFd
@@ -649,7 +652,7 @@ def iglobR {M : Type} (cp : PV → Py M) (mt : M → PathArg → Py Bool) (o : G
         if hasMagicV basename then
           if rec ∧ isrecursive (.pv basename) then fun p => glob2 o p basename dirFd dironly incl
           else fun p => .ofPy (glob1 cp mt o p basename dirFd dironly incl)
-        else fun p => .ofPy (glob0 o p basename dirFd)
+        else fun p => .ofPy (glob0 o p basename dirFd dironly incl)
       Run.forR dirs fun d =>
         match joinG root d with
         | .error e => .raise e

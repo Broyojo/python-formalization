@@ -63,7 +63,7 @@ def decTbl {β : Type} (j : Json) (f : Json → Except String β) :
 def decOs (j : Json) : Except String GOs := do
   let lst ← decTbl (← field j "lstat") fun a => decErrOr a "m" fun m => UInt32.ofNat <$> m.getNat?
   let st ← decTbl (← field j "stat") fun a => decErrOr a "m" fun m => UInt32.ofNat <$> m.getNat?
-  let op ← decTbl (← field j "open") fun a => decErrOr a "fd" Json.getInt?
+  let op ← decTbl (← field j "open") fun a => decErrOr a "fd" fun x => (Fin.ofNat 2147483648 ·) <$> x.getNat?
   let sc ← (← (← field j "scan").getArr?).toList.mapM fun x => do
     let a ← x.getArr?
     return (← nats a[0]!, ← decListing a[1]!)
@@ -131,7 +131,7 @@ def run (fn : String) (j : Json) : Except String Json := do
       match fn with
       | "glob.iterdir" => return encPy encRun (.ok (iterdir o d dfd dironly) : Py Run)
       | "glob.rlistdir" => return encPy encRun (.ok (rlistdir o o.fuel d dfd dironly incl) : Py Run)
-      | "glob.glob0" => return encPy encList (glob0 o d b dfd)
+      | "glob.glob0" => return encPy encList (glob0 o d b dfd dironly incl)
       | "glob.glob1" => return encPy encList (glob1 fakeCp fakeMt o d b dfd dironly incl)
       | "glob.glob2" => return encPy encRun (.ok (glob2 o d b dfd dironly incl) : Py Run)
       | "glob.lexists" => return encPy toJson (lexistsG o d dfd)
