@@ -4952,6 +4952,7 @@ corelibs-dc-update-cell	proven	Lib/dataclasses.py	_update_func_cell_for__class__
 corelibs-dataclasses-slots-property-non-function	refuted	Lib/dataclasses.py	_update_func_cell_for__class__
 corelibs-dc-add-slots	proven	Lib/dataclasses.py	_add_slots
 corelibs-dc-process-class	proven	Lib/dataclasses.py	_process_class,_fields_in_init_order,_set_new_attribute,_frozen_set_del_attr,_hash_add,_FuncBuilder.add_fns_to_class
+corelibs-dc-make-dataclass	proven	Lib/dataclasses.py	make_dataclass
 corelibs-dc-create-slots	proven	Lib/dataclasses.py	_create_slots
 corelibs-dc-make-annotate	proven	Lib/dataclasses.py	_make_annotate_function
 corelibs-dc-initvar-repr	proven	Lib/dataclasses.py	InitVar.__repr__
