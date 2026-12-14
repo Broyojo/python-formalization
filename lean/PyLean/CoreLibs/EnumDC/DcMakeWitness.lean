@@ -1,0 +1,107 @@
+import PyLean.CoreLibs.EnumDC.DcMakeDiff
+import PyLean.CoreLibs.EnumDC.DcMakeProps
+
+/-! Concrete runs of `makeDataclassS` (`make_dataclass`, Lib/dataclasses.py:1649-1773) over the universe of
+`DcMakeDiff.lean` (whose `dm_make` difftest compares it with CPython 3.15.2), each checked on 3.15.2 with the same
+case. Each fixes one outcome that a wrong implementation gets differently:
+- `defaults[name] = spec` (:1695) runs before the name checks: a 3-tuple whose name is a list is the dict's
+  unhashable-key `TypeError`, not "Field names must be valid identifiers" (checks first gives the latter);
+- `len(item)` is called again for the comparison with 3 (:1693): an object whose length is `1` and then `3` is a
+  3-tuple spec (a single `len` call gives "Invalid field");
+- `value_blocked` is cleared only after the decorator returned (:1772): the class's `__annotate__` called with VALUE
+  afterwards gives `typing.Any` when the decorator returned, and `NotImplementedError` when it raised (clearing before
+  the call, or never, gets one of the two wrong);
+- the `__module__` chain (:1755-1764): an `AttributeError` subclass from `sys._getframemodulename` then a `ValueError`
+  from `sys._getframe` leaves `__module__` as `type()` set it (`'types'`); a `ValueError` from
+  `sys._getframemodulename` goes out (an `except Exception` swallows it); a false result becomes `'__main__'`;
+- `name in seen` (:1703) compares by hash and `__eq__`: two always-equal `str` subclass names of equal hash are a
+  duplicate after exactly seven logged calls (four hashes for the first name, two for the second, one `__eq__`);
+- the identifier check comes before the keyword check (:1699-1702): a `str` subclass whose `isidentifier` is false
+  logs that call (a keyword check first refuses `'class'` without calling it). -/
+
+namespace PyLean.CoreLibs.EnumDC
+
+open PyLean
+
+/-- A run with the stub decorator over `fields`, the other arguments not passed (module only when given). -/
+def wRun (s : DmS) (fields : MO) (module : Option MO := none) : EStateM.Result PyExc DmS MO :=
+  makeDataclassS dmEnv (dmM []) (fun b => .bool b) (.str "C".toList) fields none none {} module (some .deco) s
+
+def wExc (r : EStateM.Result PyExc DmS MO) : Option (String × String) :=
+  match r with
+  | .ok _ _ => none
+  | .error e _ => some (e.className, e.message)
+
+def wCls (r : EStateM.Result PyExc DmS MO) : Option String :=
+  match r with
+  | .ok _ _ => none
+  | .error e _ => some e.className
+
+/-- The class namespace after a run that returned. -/
+def wNs (r : EStateM.Result PyExc DmS MO) : Option (List (MO × MO)) :=
+  match r with
+  | .ok _ s => some (mDictGet s s.clsNs)
+  | .error _ _ => none
+
+/-- The class's `__annotate__` called with VALUE in the state a run left (as the Python side's `post`). -/
+def wPost (r : EStateM.Result PyExc DmS MO) : Option (List (MO × MO)) × Option String :=
+  let s := match r with | .ok _ s => s | .error _ s => s
+  match annotateMethodBody dmEnv (dmM0 []) (mAnnCells s) (.int 1) s with
+  | .ok (.dict i) s' => (some (mDictGet s' i), none)
+  | .ok _ _ => (none, none)
+  | .error e _ => (none, some e.className)
+
+def wLogSize (r : EStateM.Result PyExc DmS MO) : Nat :=
+  match r with
+  | .ok _ s => s.log.size
+  | .error _ s => s.log.size
+
+/-- `fields` an exact list of the given items (held as sequence `0`), the other sequences after it. -/
+def wSt (items : List MO) (more : List (List MO) := []) : DmS :=
+  { seqs := (items :: more).toArray, callermod := "M" }
+
+/-- `[([], int, 1)]`: the hash of `[]` for `defaults` is the first failure. -/
+theorem dmW_defaultsFirst :
+    wExc (wRun (wSt [.tup 1] [[.lst 2, .typ "int", .int 1], []]) (.lst 0)) =
+      some ("TypeError", "cannot use 'list' as a dict key (unhashable type: 'list')") := by decide +kernel
+
+/-- An object of lengths `1` then `3` iterating `('a', int, field(default=1))`: a 3-tuple spec. -/
+theorem dmW_lenTwice :
+    wNs (wRun { wSt [.w 0] with wlens := #[[1, 3]], wk := #[0], witems := #[[.str "a".toList, .typ "int", .fld 1]] }
+      (.lst 0)) =
+      some [(.str "a".toList, .fld 1), (.str "__module__".toList, .str "M".toList)] := by decide +kernel
+
+/-- The decorator raised: VALUE stays blocked. -/
+theorem dmW_blockedAfterRaise :
+    wPost (wRun { wSt [.str "a".toList] with mode := "raise" } (.lst 0)) = (none, some "NotImplementedError") := by
+  decide +kernel
+
+/-- The decorator returned: VALUE gives `typing.Any`. -/
+theorem dmW_unblockedAfterReturn :
+    wPost (wRun (wSt [.str "a".toList]) (.lst 0)) = (some [(.str "a".toList, .anyT)], none) := by decide +kernel
+
+/-- `AttributeError` subclass, then `ValueError`: `__module__` is left as `type()` set it. -/
+theorem dmW_moduleLeft :
+    wNs (wRun { wSt [] with gfm := "aes", gf := "ve" } (.lst 0)) =
+      some [(.str "__module__".toList, .str "types".toList)] := by decide +kernel
+
+/-- A `ValueError` from `sys._getframemodulename` goes out. -/
+theorem dmW_moduleValueError :
+    wExc (wRun { wSt [] with gfm := "ve" } (.lst 0)) = some ("ValueError", "gv") := by decide +kernel
+
+/-- A false module name becomes `'__main__'`. -/
+theorem dmW_moduleFalse :
+    wNs (wRun { wSt [] with gfm := "zero" } (.lst 0)) =
+      some [(.str "__module__".toList, .str "__main__".toList)] := by decide +kernel
+
+/-- Two always-equal names of hash `7`: a duplicate, after seven logged calls. -/
+theorem dmW_eqDuplicate :
+    let r := wRun (wSt [.sub "E" "a".toList 0, .str "c".toList, .sub "E" "x".toList 1]) (.lst 0)
+    wCls r = some "TypeError" ∧ wLogSize r = 7 := by decide +kernel
+
+/-- `isidentifier` is asked before the keyword check. -/
+theorem dmW_identFirst :
+    let r := wRun (wSt [.sub "I" "class".toList 0]) (.lst 0)
+    wCls r = some "TypeError" ∧ wLogSize r = 1 := by decide +kernel
+
+end PyLean.CoreLibs.EnumDC
