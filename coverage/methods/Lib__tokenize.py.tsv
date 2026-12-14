@@ -1,25 +1,25 @@
 file	line	endline	name	signature	status	entry	note
-Lib/tokenize.py	49	52	TokenInfo.__repr__	__repr__(self)	modelled	pygrammar-tok-repr	awaiting review: entry pygrammar-tok-repr
+Lib/tokenize.py	49	52	TokenInfo.__repr__	__repr__(self)	modelled	pygrammar-tok-repr	
 Lib/tokenize.py	55	59	TokenInfo.exact_type	exact_type(self)	modelled	pygrammar-tok-exact-type	
 Lib/tokenize.py	61	61	group	group(*choices)	modelled	pygrammar-tok-group	
 Lib/tokenize.py	62	62	any	any(*choices)	modelled	pygrammar-tok-group	
 Lib/tokenize.py	63	63	maybe	maybe(*choices)	modelled	pygrammar-tok-group	
-Lib/tokenize.py	86	99	_all_string_prefixes	_all_string_prefixes()	todo		awaiting review: entry pygrammar-tok-prefixes (citation of _valid_string_prefixes fixed to :90)
+Lib/tokenize.py	86	99	_all_string_prefixes	_all_string_prefixes()	modelled	pygrammar-tok-prefixes	
 Lib/tokenize.py	102	103	_compile	_compile(expr)	todo		not yet modelled: lru_cache plus re.compile with re.UNICODE; needs a model of the re compiler
-Lib/tokenize.py	168	174	Untokenizer.__init__	__init__(self)	modelled	pygrammar-tok-untokenize	awaiting review: entry pygrammar-tok-untokenize
-Lib/tokenize.py	176	184	Untokenizer.add_whitespace	add_whitespace(self, start)	modelled	pygrammar-lex-untokenize-lossless,pygrammar-tok-addws	awaiting review: entry pygrammar-tok-addws
-Lib/tokenize.py	186	201	Untokenizer.add_backslash_continuation	add_backslash_continuation(self, start)	modelled	pygrammar-lex-untokenize-lossless,pygrammar-tok-addws	awaiting review: entry pygrammar-tok-addws
-Lib/tokenize.py	203	224	Untokenizer.escape_brackets	escape_brackets(self, token)	modelled	pygrammar-tok-escape	awaiting review: entry pygrammar-tok-escape
-Lib/tokenize.py	226	271	Untokenizer.untokenize	untokenize(self, iterable)	modelled	pygrammar-tok-untokenize-method	awaiting review: entry pygrammar-tok-untokenize-method
-Lib/tokenize.py	273	324	Untokenizer.compat	compat(self, token, iterable)	modelled	pygrammar-tok-compat	awaiting review: entry pygrammar-tok-compat
-Lib/tokenize.py	327	345	untokenize	untokenize(iterable)	todo		awaiting review: entry pygrammar-tok-untokenize (prefill cannot match the name: 'untokenize' is also Untokenizer.untokenize); candidates:pygrammar-tok-untokenize
+Lib/tokenize.py	168	174	Untokenizer.__init__	__init__(self)	modelled	pygrammar-tok-untokenize	
+Lib/tokenize.py	176	184	Untokenizer.add_whitespace	add_whitespace(self, start)	modelled	pygrammar-lex-untokenize-lossless,pygrammar-tok-addws	
+Lib/tokenize.py	186	201	Untokenizer.add_backslash_continuation	add_backslash_continuation(self, start)	modelled	pygrammar-lex-untokenize-lossless,pygrammar-tok-addws	
+Lib/tokenize.py	203	224	Untokenizer.escape_brackets	escape_brackets(self, token)	modelled	pygrammar-tok-escape	
+Lib/tokenize.py	226	271	Untokenizer.untokenize	untokenize(self, iterable)	modelled	pygrammar-tok-untokenize-method	
+Lib/tokenize.py	273	324	Untokenizer.compat	compat(self, token, iterable)	todo		withdrawn: compat drops token[0] at :276, so compat((), it) is modelled as ValueError where CPython raises IndexError, and the 'equivalent mutant' startline=False passes CompatSpec
+Lib/tokenize.py	327	345	untokenize	untokenize(iterable)	modelled	pygrammar-tok-untokenize	
 Lib/tokenize.py	348	357	_get_normal_name	_get_normal_name(orig_enc)	modelled	pygrammar-tok-detect,pygrammar-tok-normal-name	
-Lib/tokenize.py	359	455	detect_encoding	detect_encoding(readline)	todo		awaiting review: entry pygrammar-tok-detect (read_or_stop :383-387, check :389-399, find_cookie :401-426, body :428-455 fixed)
-Lib/tokenize.py	458	471	open	open(filename)	modelled	pygrammar-tok-open	awaiting review: entry pygrammar-tok-open
-Lib/tokenize.py	473	499	tokenize	tokenize(readline)	todo		awaiting review: entry pygrammar-tok-tokenize (rl_gen citation fixed to :493)
+Lib/tokenize.py	359	455	detect_encoding	detect_encoding(readline)	modelled	pygrammar-tok-detect,pygrammar-tok-detect-noncodec,pygrammar-tok-open,pygrammar-tok-tokenize	
+Lib/tokenize.py	458	471	open	open(filename)	modelled	pygrammar-tok-open	
+Lib/tokenize.py	473	499	tokenize	tokenize(readline)	modelled	pygrammar-tok-rlgen,pygrammar-tok-tokenize	
 Lib/tokenize.py	501	507	generate_tokens	generate_tokens(readline)	modelled	pygrammar-tok-generate	
 Lib/tokenize.py	510	532	_get_token_colors	_get_token_colors(syntax, tokenize)	modelled	pygrammar-tok-colors	
-Lib/tokenize.py	535	556	_format_tokens	_format_tokens(tokens, *, color=False, exact=False)	modelled	pygrammar-tok-format	awaiting review: entry pygrammar-tok-format
+Lib/tokenize.py	535	556	_format_tokens	_format_tokens(tokens, *, color=False, exact=False)	modelled	pygrammar-tok-format	
 Lib/tokenize.py	559	615	_main	_main(args=None)	todo		changed-in-3.15: not yet modelled (argparse, file I/O, stdout)
 Lib/tokenize.py	617	625	_transform_msg	_transform_msg(msg)	modelled	pygrammar-tok-cgen,pygrammar-tok-transform-msg	
-Lib/tokenize.py	627	640	_generate_tokens_from_c_tokenizer	_generate_tokens_from_c_tokenizer(source, encoding=None, extra_tokens=False)	todo		awaiting review: entry pygrammar-tok-cgen (TokenError cited :163; CGenSpec now conjoins translate_cases)
+Lib/tokenize.py	627	640	_generate_tokens_from_c_tokenizer	_generate_tokens_from_c_tokenizer(source, encoding=None, extra_tokens=False)	modelled	pygrammar-tok-cgen,pygrammar-tok-generate,pygrammar-tok-tokenize	
