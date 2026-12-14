@@ -8396,6 +8396,162 @@ class SqArea:
         return common.py_result(lambda: q.get(block=c["block"], timeout=t))
 
 
+# ---- fnmatch ---------------------------------------------------------------
+
+@area("fnmatch", 6)
+class FnmatchArea:
+    """Lib/fnmatch.py. translate, _translate and _join_translated_parts run as they are; for
+    fnmatchcase, fnmatch, filter and filterfalse, fnmatch's `re` is a fake whose compile and match
+    are fixed functions of their arguments (the model's callbacks `cp` and `mt`, FnmatchDiff.lean),
+    with the lru_cache cleared around each case."""
+    PARTS = ["*", "**", "***", "?", "[", "]", "!", "-", "\\", "^", "&", "&&", "~~", "||", "|", "~", "a", "b", "c", "z", "A", "0",
+             "9", ".", "(", ")", " ", "\n", "\xe9", "Ā", "[!", "[]", "[!]", "[a-z]", "[z-a]", "[!b-a", "-]", "[^", "[[", ":]",
+             "\x00", "{", "$", "#", "+", "--", "a-", "-a", "b-a", "[]-", "[!]-", "]]"]
+    NAME_PARTS = ["a", "b", "c", "z", "-", "]", "[", "^", "\\", ".", "\n", "\xe9", "!", "*", "?", "&", "", "ab", "Ā"]
+
+    @classmethod
+    def pat_text(cls, r, latin=False):
+        t = "".join(r.choice(cls.PARTS) for _ in range(r.choice([0, 1, 1, 2, 2, 3, 3, 4, 5, 6, 8, 10])))
+        return t.encode("latin-1", "replace").decode("latin-1") if latin else t
+
+    @classmethod
+    def name_text(cls, r):
+        return "".join(r.choice(cls.NAME_PARTS) for _ in range(r.choice([0, 1, 1, 2, 3, 4, 6])))
+
+    @classmethod
+    def pv(cls, r, t):
+        if r.random() < 0.2:
+            return {"b": list(t.encode("latin-1", "replace"))}
+        return {"s": cps(t)}
+
+    @classmethod
+    def arg(cls, r, pat):
+        x = r.random()
+        t = cls.pat_text(r) if pat else cls.name_text(r)
+        if x < 0.84:
+            return cls.pv(r, t)
+        if x < 0.92:
+            return {"pl": cls.pv(r, t)}
+        if x < 0.95:
+            return {"pl": {"raise": r.choice([["ValueError", "boom"], ["TypeError", "boom"]])}}
+        if x < 0.97:
+            return {"pl": {"bad": "int"}}
+        return {"o": r.choice(["int", "NoneType"])}
+
+    @classmethod
+    def gen(cls, r):
+        f = r.choice(["translate"] * 5 + ["tparts", "join", "fnmatchcase", "fnmatchcase", "fnmatch", "fnmatch", "filter",
+                                         "filterfalse"])
+        c = {"mod": "textlibs", "fn": "fnmatch." + f}
+        if f == "translate":
+            x = r.random()
+            if x < 0.9:
+                c["pat"] = {"s": cps(cls.pat_text(r))}
+            elif x < 0.96:
+                c["pat"] = {"b": list(cls.pat_text(r).encode("latin-1", "replace"))[:r.choice([0, 0, 1, 3])]}
+            else:
+                c["pat"] = {"o": r.choice(["int", "NoneType"])}
+        elif f == "tparts":
+            c.update(pat=cps(cls.pat_text(r)), star=cps(r.choice(["*", "", ".*", "\xe9x"])), qm=cps(r.choice([".", "", "[^/]"])))
+        elif f == "join":
+            parts = [cps(r.choice(["a", "", ".", "\\*", "(?>", "[x]", "\xe9"])) for _ in range(r.randint(0, 7))]
+            si = sorted(r.sample(range(len(parts)), r.randint(0, len(parts))))
+            c.update(parts=parts, si=si)
+        elif f == "fnmatchcase":
+            x = r.random()
+            if x < 0.6:
+                c["pat"] = {"s": cps(cls.pat_text(r))}
+            elif x < 0.85:
+                c["pat"] = {"b": list(cls.pat_text(r, True).encode("latin-1"))}
+            elif x < 0.9:
+                c["pat"] = {"pl": {"s": cps("a")}}
+            else:
+                c["pat"] = {"o": r.choice(["int", "NoneType", "list"])}
+            c["name"] = cls.arg(r, False)
+        elif f == "fnmatch":
+            c.update(name=cls.arg(r, False), pat=cls.arg(r, True))
+        else:
+            c["pat"] = cls.arg(r, True)
+            if r.random() < 0.05:
+                c["names"] = {"o": "int"}
+            else:
+                c["names"] = {"xs": [cls.arg(r, False) for _ in range(r.randint(0, 5))]}
+                if r.random() < 0.15:
+                    c["names"]["stop"] = r.choice([["ValueError", "iboom"], ["TypeError", "iboom"]])
+        return c
+
+    class FakeRe:
+        @staticmethod
+        def compile(res):
+            k = list(res) if isinstance(res, bytes) else cps(res)
+            if sum(k) % 7 == 0:
+                raise ValueError("cboom")
+            return FnmatchArea.FakePat(isinstance(res, bytes), k)
+
+    class FakePat:
+        def __init__(self, b, k):
+            self.b, self.k = b, k
+
+        def match(self, name):
+            if isinstance(name, str):
+                nb, w = False, cps(name)
+            elif isinstance(name, bytes):
+                nb, w = True, list(name)
+            else:
+                raise TypeError(f"expected string or bytes-like object, got '{type(name).__name__}'")
+            if nb != self.b:
+                raise TypeError("cannot use a bytes pattern on a string-like object" if self.b else
+                                "cannot use a string pattern on a bytes-like object")
+            if 33 in w:
+                raise ValueError("mboom")
+            return self if (sum(self.k) + sum(w)) % 3 == 0 else None
+
+    @classmethod
+    def run(cls, c):
+        import fnmatch
+        f = c["fn"].split(".")[1]
+
+        def body():
+            if f == "translate":
+                p = c["pat"]
+                o = txt(p["s"]) if "s" in p else bytes(p["b"]) if "b" in p else {"int": 1, "NoneType": None}[p["o"]]
+                return cps(fnmatch.translate(o))
+            if f == "tparts":
+                parts, si = fnmatch._translate(txt(c["pat"]), txt(c["star"]), txt(c["qm"]))
+                return [[cps(x) for x in parts], si]
+            if f == "join":
+                return cps(fnmatch._join_translated_parts([txt(x) for x in c["parts"]], c["si"]))
+            if f == "fnmatchcase":
+                p = c["pat"]
+                o = [] if p.get("o") == "list" else PathArea.obj(p)
+                return fnmatch.fnmatchcase(PathArea.obj(c["name"]), o)
+            if f == "fnmatch":
+                return fnmatch.fnmatch(PathArea.obj(c["name"]), PathArea.obj(c["pat"]))
+            nm = c["names"]
+            if "o" in nm:
+                names = 1
+                objs = []
+            else:
+                objs = [PathArea.obj(j) for j in nm["xs"]]
+
+                def gen():
+                    yield from objs
+                    if "stop" in nm:
+                        raise mk_exc(nm["stop"])
+                names = gen()
+            res = getattr(fnmatch, f)(names, PathArea.obj(c["pat"]))
+            return [nm["xs"][next(i for i, o in enumerate(objs) if o is x)] for x in res]
+
+        saved = fnmatch.re
+        fnmatch.re = cls.FakeRe
+        fnmatch._compile_pattern.cache_clear()
+        try:
+            return common.py_result(body)
+        finally:
+            fnmatch.re = saved
+            fnmatch._compile_pattern.cache_clear()
+
+
 only = os.environ.get("TEXTLIBS_ONLY")
 names = [n for n in AREAS if not only or n in only.split(",")]
 weights = [AREAS[n][1] for n in names]
