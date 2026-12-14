@@ -373,7 +373,10 @@ theorem gen_examples :
     rlGen [.bytes (bs "a")] (rlOf [.bytes (bs "a"), .str (lit "b")]) 1 0 = .ok (.bytes (bs "a")) ∧
     rlGen [.bytes (bs "a")] (rlOf [.bytes (bs "a"), .str (lit "b")]) 1 1 = .ok (.str (lit "b")) ∧
     rlGen [.bytes (bs "a")] (rlOf [.bytes (bs "a"), .str (lit "b")]) 1 2 = .error stopIter ∧
-    rlGen [] (rlOf [.barr [], .bytes (bs "c")]) 0 1 = .error stopIter := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel
+    rlGen [] (rlOf [.barr [], .bytes (bs "c")]) 0 1 = .error stopIter ∧
+    rlGen [.bytes (bs "x\n")] (rlOf [.bytes (bs "x\n"), .str [], .bytes (bs "y\n")]) 1 1 = .ok (.str []) ∧
+    rlGen [.bytes (bs "x\n")] (rlOf [.bytes (bs "x\n"), .str [], .bytes (bs "y\n")]) 1 2 =
+      .ok (.bytes (bs "y\n")) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel
 
 end PyLean.PyGrammar.Lexer.TokPy

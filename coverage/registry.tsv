@@ -3550,6 +3550,18 @@ pygrammar-lex-exact-type	proven	Lib/tokenize.py
 pygrammar-lex-normal-name-twin	proven	Lib/tokenize.py	
 pygrammar-lex-cookie-twin	refuted	Lib/tokenize.py	
 pygrammar-lex-untokenize-lossless	refuted	Lib/tokenize.py	Untokenizer.add_whitespace,Untokenizer.add_backslash_continuation
+pygrammar-tok-transform-msg	proven	Lib/tokenize.py	_transform_msg
+pygrammar-tok-exact-type	proven	Lib/tokenize.py	TokenInfo.exact_type
+pygrammar-tok-normal-name	proven	Lib/tokenize.py	_get_normal_name
+pygrammar-tok-group	proven	Lib/tokenize.py	group,any,maybe
+pygrammar-tok-prefixes	proven	Lib/tokenize.py	_all_string_prefixes
+pygrammar-tok-colors	proven	Lib/tokenize.py	_get_token_colors
+pygrammar-tok-detect	proven	Lib/tokenize.py	detect_encoding,_get_normal_name
+pygrammar-tok-detect-noncodec	refuted	Lib/tokenize.py	detect_encoding
+pygrammar-tok-cgen	proven	Lib/tokenize.py	_generate_tokens_from_c_tokenizer,_transform_msg
+pygrammar-tok-generate	proven	Lib/tokenize.py	generate_tokens,_generate_tokens_from_c_tokenizer
+pygrammar-tok-tokenize	proven	Lib/tokenize.py	tokenize,detect_encoding,_generate_tokens_from_c_tokenizer
+pygrammar-tok-rlgen	proven	Lib/tokenize.py	tokenize
 pygrammar-grammar-left-recursion	proven	Grammar/python.gram	
 pygrammar-grammar-refs	proven	Grammar/python.gram	
 pygrammar-grammar-nullable-fixpoint	proven	Grammar/python.gram	

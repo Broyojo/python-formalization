@@ -2,6 +2,8 @@ import PyLean.Registry
 import PyLean.PyGrammar.RowNames
 import PyLean.PyGrammar.Lexer.Props
 import PyLean.PyGrammar.Lexer.Stacks
+import PyLean.PyGrammar.Lexer.TokPyProps
+import PyLean.PyGrammar.Lexer.TokPyGen
 
 /-! Registry entries for the `Lexer` part of `PyGrammar`. -/
 
@@ -130,7 +132,107 @@ def entries : List Entry := [
     status := .refuted
     prop := ``UntokenizeLossless
     thm := some ``untokenizeLossless_refuted
-    bug := some "pygrammar-lex-untokenize-continuation" }
+    bug := some "pygrammar-lex-untokenize-continuation" },
+  { id := "pygrammar-tok-transform-msg"
+    pyFile := "Lib/tokenize.py"
+    pyFns := ["_transform_msg"]
+    statement := "_transform_msg returns 'EOF in multi-line string' exactly when 'unterminated triple-quoted string literal' occurs in the message (case-sensitive), else the message unchanged."
+    source := "Lib/tokenize.py:617-625"
+    status := .proven
+    prop := ``TokPy.TransformMsgSpec
+    thm := some ``TokPy.transformMsgSpec_proven },
+  { id := "pygrammar-tok-exact-type"
+    pyFile := "Lib/tokenize.py"
+    pyFns := ["TokenInfo.exact_type"]
+    statement := "exact_type keeps a non-OP type; for OP it is the Grammar/Tokens number of the string when the string is one of EXACT_TOKEN_TYPES (not '<>'), else OP."
+    source := "Lib/tokenize.py:55-59; Lib/token.py:86-135"
+    status := .proven
+    prop := ``TokPy.ExactTypeSpec
+    thm := some ``TokPy.exactTypeSpec_proven },
+  { id := "pygrammar-tok-normal-name"
+    pyFile := "Lib/tokenize.py"
+    pyFns := ["_get_normal_name"]
+    statement := "_get_normal_name lowercases the first 12 characters, maps '_' to '-', and returns 'utf-8', 'iso-8859-1' or the original name by exact and prefix matches."
+    source := "Lib/tokenize.py:348-357"
+    status := .proven
+    prop := ``TokPy.NormalNameSpec
+    thm := some ``TokPy.normalNameSpec_proven },
+  { id := "pygrammar-tok-group"
+    pyFile := "Lib/tokenize.py"
+    pyFns := ["group", "any", "maybe"]
+    statement := "group(*choices) is '(' + '|'.join(choices) + ')' for str choices, raises join's TypeError naming the position and type of the first non-str, and join's OverflowError past PY_SSIZE_T_MAX; any appends '*', maybe '?'."
+    source := "Lib/tokenize.py:61-63"
+    status := .proven
+    prop := ``TokPy.GroupSpec
+    thm := some ``TokPy.groupSpec_proven
+    notes := "The OverflowError of the final concatenation near PY_SSIZE_T_MAX is not stated." },
+  { id := "pygrammar-tok-prefixes"
+    pyFile := "Lib/tokenize.py"
+    pyFns := ["_all_string_prefixes"]
+    statement := "_all_string_prefixes holds exactly the documented string prefixes (every case and order of the valid ones, and ''), 35 in all, without repeats."
+    source := "Lib/tokenize.py:86-99"
+    status := .proven
+    prop := ``TokPy.AllStringPrefixesSpec
+    thm := some ``TokPy.allStringPrefixesSpec_proven },
+  { id := "pygrammar-tok-colors"
+    pyFile := "Lib/tokenize.py"
+    pyFns := ["_get_token_colors"]
+    statement := "_get_token_colors reads the 19 theme attributes in source order, stops at the first that raises, and pairs each token number with the attribute the source names."
+    source := "Lib/tokenize.py:510-532"
+    status := .proven
+    prop := ``TokPy.TokenColorsSpec
+    thm := some ``TokPy.tokenColorsSpec_proven },
+  { id := "pygrammar-tok-detect"
+    pyFile := "Lib/tokenize.py"
+    pyFns := ["detect_encoding", "_get_normal_name"]
+    statement := "detect_encoding, for every readline, filename and codec registry: the filename lookup, at most two readline calls, the BOM, cookie_re and blank_re as regular-expression matches, the codec lookup, check(), every exception and message, and the number of readline calls."
+    source := "Lib/tokenize.py:359-455"
+    status := .proven
+    prop := ``TokPy.DetectEncodingSpec
+    thm := some ``TokPy.detectEncodingSpec_proven
+    notes := "Also proves CheckSpec and FindCookieSpec. The codec registry is a parameter (lookup and decode results); regex semantics are in TokPyRe." },
+  { id := "pygrammar-tok-detect-noncodec"
+    pyFile := "Lib/tokenize.py"
+    pyFns := ["detect_encoding"]
+    statement := "For a registry raising only LookupError from lookup and UnicodeDecodeError or LookupError from decode, every exception detect_encoding raises on a cookie line is a SyntaxError."
+    source := "the detect_encoding docstring, Lib/tokenize.py:370-371"
+    status := .refuted
+    prop := ``TokPy.CookieCharsetSyntaxError
+    thm := some ``TokPy.cookieCharsetSyntaxError_refuted
+    bug := some "pygrammar-tokenize-detect-noncodec" },
+  { id := "pygrammar-tok-cgen"
+    pyFile := "Lib/tokenize.py"
+    pyFns := ["_generate_tokens_from_c_tokenizer", "_transform_msg"]
+    statement := "The k-th next() of _generate_tokens_from_c_tokenizer, for every TokenizerIter: the constructor's exception untranslated, then the iterator's tokens, its StopIteration, or its first exception through the except SyntaxError clause, then StopIteration forever."
+    source := "Lib/tokenize.py:627-640"
+    status := .proven
+    prop := ``TokPy.CGenSpec
+    thm := some ``TokPy.cGenSpec_proven
+    notes := "TokenizerIter is abstract; send/throw/close are out of scope." },
+  { id := "pygrammar-tok-generate"
+    pyFile := "Lib/tokenize.py"
+    pyFns := ["generate_tokens", "_generate_tokens_from_c_tokenizer"]
+    statement := "generate_tokens(readline) behaves as CGenSpec with readline as the source, no encoding and extra_tokens=True."
+    source := "Lib/tokenize.py:501-507"
+    status := .proven
+    prop := ``TokPy.GenerateTokensSpec
+    thm := some ``TokPy.generateTokensSpec_proven },
+  { id := "pygrammar-tok-tokenize"
+    pyFile := "Lib/tokenize.py"
+    pyFns := ["tokenize", "detect_encoding", "_generate_tokens_from_c_tokenizer"]
+    statement := "tokenize(readline): detect_encoding's exception at the first next(), else the ENCODING token (utf-8-sig as utf-8), then exactly the next()s of the C-tokenizer generator over rl_gen.__next__ with that encoding."
+    source := "Lib/tokenize.py:473-499"
+    status := .proven
+    prop := ``TokPy.TokenizeSpec
+    thm := some ``TokPy.tokenizeSpec_proven },
+  { id := "pygrammar-tok-rlgen"
+    pyFile := "Lib/tokenize.py"
+    pyFns := ["tokenize"]
+    statement := "rl_gen.__next__ in tokenize returns the consumed lines, then readline's results until b'', bytearray(b'') or StopIteration, propagating other exceptions, then raises StopIteration forever without calling readline."
+    source := "Lib/tokenize.py:494"
+    status := .proven
+    prop := ``TokPy.RlGenSpec
+    thm := some ``TokPy.rlGenSpec_proven }
 ]
 
 end PyLean.PyGrammar.Lexer
