@@ -18,6 +18,7 @@ import PyLean.TextLibs.PathPxUser
 import PyLean.TextLibs.PathPxReal
 import PyLean.TextLibs.ShlexProps
 import PyLean.TextLibs.ShlexObjProps
+import PyLean.TextLibs.ShlexStep
 import PyLean.TextLibs.TextwrapProps
 import PyLean.TextLibs.QuopriProps
 import PyLean.TextLibs.HtmlProps
@@ -847,46 +848,61 @@ def shlexObjEntries : List Entry := [
     statement := "An open quote at the end of the text raises ValueError, whatever was read."
     source := "Lib/shlex.py:183-189", status := .proven
     prop := ``OpenQuoteRaises, thm := some ``openQuoteRaises_proven },
+  { id := "textlibs-shlex-read-token", pyFile := "Lib/shlex.py", pyFns := ["shlex.read_token"]
+    statement := "read_token takes nextchar from _pushback_chars or read(1) (its error raised), then runs one turn of its loop per state (None, ' ', quotes, escape, 'a'/'c', other) exactly as the source orders its tests, breaking with the token (None when empty and unquoted in POSIX mode) or continuing, and raising 'No closing quotation' / 'No escaped character' at EOF."
+    source := "Lib/shlex.py:131-275", status := .proven
+    prop := ``ReadTokenSpec, thm := some ``readTokenSpec_proven
+    notes := "ShlexStep.lean StepSpec, every branch for any continuation. Scope: debug is 0." },
   { id := "textlibs-shlex-init", pyFile := "Lib/shlex.py", pyFns := ["shlex.__init__"]
     statement := "shlex() sets instream (StringIO of a str, the stream, or sys.stdin with infile None), eof, every setting, and word characters exactly: ASCII word characters, Latin-1 letters in POSIX mode, ~-./*?= with punctuation characters, minus the punctuation characters."
     source := "Lib/shlex.py:17-64", status := .proven
-    prop := ``ShlexInitSpec, thm := some ``shlexInitSpec_proven },
+    prop := ``ShlexInitSpec, thm := some ``shlexInitSpec_proven
+    notes := "ShlexObj.lean init; ShlexObjProps.lean. Wrong functions rejected on 3.15.2 (mutated shlex.py copies, difftest shlex area, seed 5, 3000 cases): infile kept when instream is None (2974/3000), True giving '();<>|' (2996), wordchars not filtered (2982), eof '' in POSIX mode (hangs)." },
   { id := "textlibs-shlex-push-token", pyFile := "Lib/shlex.py", pyFns := ["shlex.push_token"]
     statement := "After push_token(t), get_token returns t and leaves the lexer exactly as before the push."
     source := "docs: shlex.push_token", status := .proven
-    prop := ``PushTokenSpec, thm := some ``pushTokenSpec_proven },
+    prop := ``PushTokenSpec, thm := some ``pushTokenSpec_proven
+    notes := "Wrong functions rejected on 3.15.2: append for appendleft (2996/3000), pushed twice (2930), reversed token (2952)." },
   { id := "textlibs-shlex-push-source", pyFile := "Lib/shlex.py", pyFns := ["shlex.push_source"]
     statement := "push_source stacks (infile, instream, lineno), reads the new stream from line 1 and keeps everything else; pop_source then restores the lexer with state ' '."
     source := "docs: shlex.push_source, shlex.pop_source", status := .proven
-    prop := ``PushSourceSpec, thm := some ``pushSourceSpec_proven },
+    prop := ``PushSourceSpec, thm := some ``pushSourceSpec_proven
+    notes := "Wrong functions rejected on 3.15.2: filestack.append (2999/3000), None newfile keeping infile (2993), no StringIO for a str (2940), state reset to ' ' (2987). The statement also rejects lineno not reset, which the difftest missed." },
   { id := "textlibs-shlex-pop-source", pyFile := "Lib/shlex.py", pyFns := ["shlex.pop_source"]
     statement := "pop_source raises close()'s error first, then IndexError on an empty stack, and otherwise restores the top (infile, instream, lineno) with state ' ' and nothing else changed."
     source := "Lib/shlex.py:90-97", status := .proven
-    prop := ``PopSourceSpec, thm := some ``popSourceSpec_proven },
+    prop := ``PopSourceSpec, thm := some ``popSourceSpec_proven
+    notes := "Wrong functions rejected on 3.15.2: close() after popleft() (2948/3000), state kept (2973), pop() for popleft() (2999)." },
   { id := "textlibs-shlex-get-token", pyFile := "Lib/shlex.py", pyFns := ["shlex.get_token"]
     statement := "get_token returns a pushed-back token first; otherwise read_token's token, after inclusions through sourcehook and push_source while it equals source, and after pop_source while it equals eof with files stacked; errors pass through in order."
     source := "Lib/shlex.py:99-129", status := .proven
-    prop := ``GetTokenSpec, thm := some ``getTokenSpec_proven },
+    prop := ``GetTokenSpec, thm := some ``getTokenSpec_proven
+    notes := "Scope: a hook does not re-enter the lexer; debug is 0. Wrong functions rejected on 3.15.2: spec ignored (2996/3000), pushback.pop() (2998), read_token() after pop_source (2998). 'if' for 'while raw == self.eof' is equivalent (the inner get_token returns eof only with an empty stack) and passes." },
   { id := "textlibs-shlex-sourcehook", pyFile := "Lib/shlex.py", pyFns := ["shlex.sourcehook"]
-    statement := "sourcehook strips a leading and trailing double quote, joins a relative name to the directory of a str infile, opens it, and returns the name and stream; None and '' raise as newfile[0] does."
+    statement := "sourcehook drops the first and last characters of a name starting with a double quote, joins a relative name to the directory of a str infile, opens it, and returns the name and stream; None and '' raise as newfile[0] does."
     source := "docs: shlex.sourcehook", status := .proven
-    prop := ``SourcehookSpec, thm := some ``sourcehookSpec_proven },
+    prop := ``SourcehookSpec, thm := some ``sourcehookSpec_proven
+    notes := "Composes the reviewed PxIsabsSpec, PxDirnameSpec and JoinLaw; open is opn. Wrong functions rejected on 3.15.2: newfile[1:] (2984/3000), join to infile (2990), startswith('\"') (2975), truthy infile (2991). Dropping the isabs test is equivalent (posixpath.join keeps an absolute second part)." },
   { id := "textlibs-shlex-error-leader", pyFile := "Lib/shlex.py", pyFns := ["shlex.error_leader"]
     statement := "error_leader formats '\"%s\", line %d: ' of the given or the lexer's infile and lineno, with str()'s error first, then %d's TypeError, int()'s error or the int-to-str limit."
     source := "docs: shlex.error_leader", status := .proven
-    prop := ``ErrorLeaderSpec, thm := some ``errorLeaderSpec_proven },
+    prop := ``ErrorLeaderSpec, thm := some ``errorLeaderSpec_proven
+    notes := "A lineno that is not an int is given by what int() does (LArg.num); the int-to-str limit comes through the reviewed StrIntExact. Wrong functions rejected on 3.15.2: 'if not infile' (2974/3000), %s for lineno (2857), 'if not lineno' (2988)." },
   { id := "textlibs-shlex-next", pyFile := "Lib/shlex.py", pyFns := ["shlex.__next__"]
     statement := "__next__ raises get_token's error, StopIteration at a token equal to eof, and returns any other token."
     source := "Lib/shlex.py:298-302", status := .proven
-    prop := ``ShlexNextSpec, thm := some ``shlexNextSpec_proven },
+    prop := ``ShlexNextSpec, thm := some ``shlexNextSpec_proven
+    notes := "Wrong functions rejected on 3.15.2: 'token is None' (hangs in non-POSIX mode), 'not token' (2942/3000), 'token or None' (2942)." },
   { id := "textlibs-shlex-split", pyFile := "Lib/shlex.py", pyFns := ["split"]
     statement := "split(None) raises ValueError; otherwise split is list() of shlex(s, posix=posix) with whitespace_split on and commenters '' unless comments."
     source := "docs: shlex.split", status := .proven
-    prop := ``ShlexSplitSpec, thm := some ``shlexSplitSpec_proven },
+    prop := ``ShlexSplitSpec, thm := some ``shlexSplitSpec_proven
+    notes := "Wrong functions rejected on 3.15.2: no whitespace_split (2677/3000), comments flag negated (2916), posix forced (2900)." },
   { id := "textlibs-shlex-print-tokens", pyFile := "Lib/shlex.py", pyFns := ["_print_tokens"]
     statement := "_print_tokens prints 'Token: ' + repr(tok) for each token until get_token raises or returns a false token (None, or '' even mid-text in POSIX mode)."
     source := "Lib/shlex.py:341-343", status := .proven
-    prop := ``PrintTokensSpec, thm := some ``printTokensSpec_proven }
+    prop := ``PrintTokensSpec, thm := some ``printTokensSpec_proven
+    notes := "print to sys.stdout assumed to succeed. Wrong functions rejected on 3.15.2: loop until eof (2992/3000), str for repr (2879), 'Token:' without the space (2879)." }
 ]
 
 def entries : List Entry := [
