@@ -6,6 +6,8 @@
   --part unparse   `Lib/_ast_unparse.py` and `Python/ast_unparse.c`
   --part tokenize  the pure-Python functions of `Lib/tokenize.py`, with fallible `readline`, filename,
                    codec registry and a stand-in `TokenizerIter`
+  --part astlib    the tree helpers of `Lib/ast.py` on an object heap: shared and mutated nodes,
+                   subclasses with raising properties, duck-typed objects, fallible visitors
 
 Source text comes from four places: a random derivation of `Grammar/python.gram`, read with pegen,
 invalid_ rules included; mutations of such programs and of corpus snippets; every string in
@@ -2236,11 +2238,639 @@ def run_python_unparse(c):
             return {"exc": "ValueError", "msg": str(e)}
 
 
+# ---- part astlib: the tree helpers of Lib/ast.py on the object heap (lean/PyLean/PyGrammar/AstLib/)
+#
+# The objects of a case are encoded as a heap: an index per object (by identity), a class table, and
+# cells. The answer is canonical: atoms and tuples by value, the other objects by number (an input
+# object keeps its index, a new one is numbered in the order a walk of the input cells and then of
+# the result meets it), set items sorted by their compact JSON.
+
+import _colorize  # noqa: E402
+
+AL_NAMES = ["lineno", "col_offset", "end_lineno", "end_col_offset", "value", "keys", "values",
+            "elts", "func", "id", "args", "keywords", "op", "operand", "left", "right", "body",
+            "tag", "ctx", "a", "b", "c", "type_ignores", "name", "targets", "decorator_list"]
+
+
+def al_bits(x):
+    return struct.unpack("<Q", struct.pack("<d", x))[0]
+
+
+def al_hex(n):
+    return ("-" if n < 0 else "") + format(abs(n), "x")
+
+
+def al_exn(e):
+    return {"mro": [c.__name__ for c in type(e).__mro__ if c is not object], "msg": str(e)}
+
+
+def al_res(thunk):
+    try:
+        return {"ok": thunk()}
+    except Exception as e:
+        return {"err": al_exn(e)}
+
+
+ATOMS = (type(None), type(Ellipsis), bool, int, float, complex, str, bytes)
+
+
+def al_atom(o):
+    if o is None:
+        return ["none"]
+    if o is Ellipsis:
+        return ["ell"]
+    t = type(o)
+    if t is bool:
+        return ["bool", o]
+    if t is int:
+        return ["int", al_hex(o)]
+    if t is float:
+        return ["float", al_bits(o)]
+    if t is complex:
+        return ["complex", al_bits(o.real), al_bits(o.imag)]
+    if t is str:
+        return ["str", [ord(c) for c in o]]
+    return ["bytes", list(o)]
+
+
+class RaisingProp:
+    """What a generated property raises: one exception per access kind."""
+
+    def __init__(self, get, set_, del_):
+        self.get, self.set, self.del_ = get, set_, del_
+
+
+class HeapEnc:
+    def __init__(self, offset=0, classes=None):
+        self.offset = offset
+        self.idx = {}
+        self.objs = []
+        self.cells = []
+        self.classes = classes if classes is not None else {"list": [], "idx": {}, "keep": []}
+
+    def cls(self, C):
+        tab = self.classes
+        if id(C) in tab["idx"]:
+            return tab["idx"][id(C)]
+        i = len(tab["list"])
+        tab["idx"][id(C)] = i
+        tab["list"].append(None)
+        tab["keep"].append(C)
+
+        def opt(name):
+            try:
+                v = getattr(C, name)
+            except AttributeError:
+                return None
+            return list(v)
+        ft = None
+        try:
+            ftd = C._field_types
+            ft = []
+            for k, t in ftd.items():
+                if getattr(t, "__origin__", ...) is list:
+                    ft.append([k, "list"])
+                elif t is ast.expr_context:
+                    ft.append([k, "ctx"])
+                else:
+                    ft.append([k, "other"])
+        except AttributeError:
+            pass
+        names = list(AL_NAMES) + (opt("_fields") or []) + (opt("_attributes") or [])
+        ca, props, seen = [], [], set()
+        for name in names:
+            if name in seen:
+                continue
+            seen.add(name)
+            for k in C.__mro__:
+                if name in k.__dict__:
+                    v = k.__dict__[name]
+                    if isinstance(v, property):
+                        rp = v.fget.__rp__
+                        props.append([name, {"get": al_exn(rp.get), "set": al_exn(rp.set),
+                                             "del": al_exn(rp.del_)}])
+                    else:
+                        ca.append([name, self.ref(v)])
+                    break
+        tab["list"][i] = {"name": C.__name__, "mro": [k.__name__ for k in C.__mro__],
+                          "fields": opt("_fields"), "attributes": opt("_attributes"), "ft": ft,
+                          "ca": ca, "props": props}
+        return i
+
+    def ref(self, o):
+        if id(o) in self.idx:
+            return self.idx[id(o)]
+        i = self.offset + len(self.cells)
+        self.idx[id(o)] = i
+        self.objs.append(o)
+        self.cells.append(None)
+        self.cells[i - self.offset] = self.cell(o)
+        return i
+
+    def cell(self, o):
+        t = type(o)
+        if t in ATOMS:
+            return al_atom(o)
+        if t is list:
+            return ["list", [self.ref(x) for x in o]]
+        if t is tuple:
+            return ["tuple", [self.ref(x) for x in o]]
+        if t is set:
+            return ["set", [self.ref(x) for x in o]]
+        if t is dict:
+            return ["dict", [[self.ref(k), self.ref(v)] for k, v in o.items()]]
+        c = self.cls(t)
+        attrs = [[k, self.ref(v)] for k, v in vars(o).items()]
+        return ["obj", c, attrs, al_res(lambda: [ord(x) for x in repr(o)]), al_res(lambda: bool(o))]
+
+    def heap(self):
+        return {"classes": self.classes["list"], "cells": self.cells}
+
+
+class Canon:
+    def __init__(self, enc):
+        self.enc = enc
+        self.n0 = len(enc.cells)
+        self.fresh = []
+        self.fidx = {}
+
+    def val(self, o):
+        t = type(o)
+        if t in ATOMS:
+            return al_atom(o)
+        if t is tuple:
+            return ["tuple", [self.val(x) for x in o]]
+        if id(o) in self.enc.idx:
+            return ["ref", self.enc.idx[id(o)]]
+        if id(o) not in self.fidx:
+            self.fidx[id(o)] = len(self.fresh)
+            self.fresh.append(o)
+        return ["ref", self.n0 + self.fidx[id(o)]]
+
+    def body(self, o):
+        t = type(o)
+        if t is list:
+            return ["list", [self.val(x) for x in o]]
+        if t is set:
+            items = [self.val(x) for x in o]
+            return ["set", sorted(items, key=lambda x: json.dumps(x, separators=(",", ":")))]
+        if t is dict:
+            return ["dict", [[self.val(k), self.val(v)] for k, v in o.items()]]
+        if t in ATOMS or t is tuple:
+            return self.val(o)
+        return ["obj", self.enc.classes["idx"][id(t)], [[k, self.val(v)] for k, v in vars(o).items()]]
+
+    def out(self, res_thunk):
+        cells = [self.body(o) for o in self.enc.objs]
+        r = res_thunk(self)
+        fr, i = [], 0
+        while i < len(self.fresh):
+            fr.append(self.body(self.fresh[i]))
+            i += 1
+        return {"res": r, "heap": cells, "fresh": fr}
+
+
+# -- exceptions and odd objects
+
+class AErr(AttributeError):
+    pass
+
+
+class Boom(Exception):
+    pass
+
+
+def al_mk_exc(rng):
+    k = rng.randrange(5)
+    if k == 0:
+        return AErr("aerr")
+    if k == 1:
+        return Boom("boom")
+    if k == 2:
+        return KeyError("k")
+    if k == 3:
+        return AttributeError("plain")
+    return RuntimeError("rt")
+
+
+class TruthBomb:
+    _fields = ()
+
+    def __bool__(self):
+        raise Boom("bool")
+
+    def __repr__(self):
+        return "TruthBomb()"
+
+
+class ReprBomb:
+    def __repr__(self):
+        raise Boom("repr")
+
+
+class Duck:
+    _fields = ("a", "b")
+    _attributes = ("lineno", "end_lineno")
+
+
+def al_subclass(cls, rng, names):
+    name = rng.choice(names)
+    rp = RaisingProp(al_mk_exc(rng), al_mk_exc(rng), al_mk_exc(rng))
+
+    def fget(self):
+        raise rp.get
+
+    def fset(self, v):
+        raise rp.set
+
+    def fdel(self):
+        raise rp.del_
+    fget.__rp__ = rp
+    return type("Sub" + cls.__name__, (cls,), {name: property(fget, fset, fdel)})
+
+
+AL_SRC = ["x = 1", "f(a, b=2)\n", "def f(x):\n    '''doc\n\tmore\n      x'''\n    return x\n",
+          "class C:\n  '  doc  '\n  y: int = 3\n", "async def g():\n    'a'\n    await x\n",
+          "'''mod\n\n  doc\n'''\nimport os\n", "if a:\n    b\nelse:\n    c\n", "a.b[c](*d, **e)",
+          "x = [1, 2, (3, 4)]\n", "{1: 'a', **b}", "lambda x, *y: x + y", "try:\n  pass\nexcept E as e:\n  raise\n",
+          "for i in range(3):\n    print(i)  # type: ignore\n", "x = 'é' + \"日本\" + 'a\\tb'\n",
+          "with a as b, c:\n    d\n", "match x:\n    case [1, *r]:\n        pass\n", "del a, b\n",
+          "def f():\n    pass\n", "def f():\n    x\n", "def f():\n    1\n", "x = (\n  1 +\n  2\n)\n",
+          "\ufeffx = 1\r\ny = 2\rz = 3\n", "a = b = c\n", "global x\n", "f'{x!r:>{w}}'\n",
+          "type T[X] = list[X]\n", "x: int\n", "assert x, 'm'\n", "x = -1j + 2 - 3.5\n",
+          "def f():\n\t'''\ta\n\t  b\n\n\t'''\n", "class D:\n    '''\n\n    x\n     y\n    '''\n"]
+
+
+def al_tree(rng):
+    r = rng.random()
+    if r < 0.45:
+        s = rng.choice(AL_SRC)
+    elif r < 0.75:
+        s = rng.choice(CORPUS)
+    else:
+        s = gen_source(rng)
+    try:
+        t = ast.parse(s, type_comments=rng.random() < 0.2)
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return None
+    if sum(1 for _ in ast.walk(t)) > 120:
+        return None
+    return s, t
+
+
+def al_kids(x):
+    out = []
+    for v in vars(x).values():
+        if isinstance(v, ast.AST):
+            out.append(v)
+        elif isinstance(v, list):
+            out.extend(i for i in v if isinstance(i, ast.AST))
+    return out
+
+
+def al_nodes(t):
+    # by __dict__, so that a raising property does not stop it; each node once
+    seen, out, todo = set(), [], [t]
+    while todo:
+        x = todo.pop(0)
+        if id(x) in seen:
+            continue
+        seen.add(id(x))
+        out.append(x)
+        todo.extend(al_kids(x))
+    return out
+
+
+def al_rand_val(rng, nodes):
+    k = rng.randrange(14)
+    if k == 0:
+        return None
+    if k == 1:
+        return rng.choice([0, 1, -1, 2, 5, 2**63, -2**64, 10**4400])
+    if k == 2:
+        return rng.choice([True, False])
+    if k == 3:
+        return rng.choice(["", "x", "set", "日"])
+    if k == 4:
+        return rng.choice([1.5, -0.0, float("inf"), float("nan"), 1e300])
+    if k == 5:
+        return []
+    if k == 6:
+        return [rng.choice(nodes), 3, None] if nodes else [1]
+    if k == 7:
+        return rng.choice(nodes) if nodes else None
+    if k == 8:
+        return (1, "a")
+    if k == 9:
+        return b"by"
+    if k == 10:
+        return 1 + 2j
+    if k == 11:
+        return ast.Load()
+    if k == 12:
+        d = Duck()
+        d.a = rng.choice(nodes) if nodes else 1
+        if rng.random() < 0.5:
+            d.b = [1, rng.choice(nodes) if nodes else 2]
+        return d
+    return TruthBomb() if rng.random() < 0.5 else ReprBomb()
+
+
+def node0(nodes):
+    return nodes[0]
+
+
+def al_mutate(t, rng, n, ints_only=False):
+    nodes = al_nodes(t)
+    # values only ever point at leaves, so the graph stays acyclic (walk would not end)
+    for _ in range(n):
+        try:
+            leaves = [x for x in nodes if not al_kids(x) and x is not node0(nodes)]
+            node = rng.choice(nodes)
+            leaves = [x for x in leaves if x is not node]
+            k = rng.randrange(6)
+            names = list(getattr(node, "_fields", ())) + list(getattr(node, "_attributes", ()))
+            if not names:
+                continue
+            name = rng.choice(names)
+            if k == 0:
+                try:
+                    delattr(node, name)
+                except AttributeError:
+                    pass
+            elif k == 1 and name in getattr(node, "_attributes", ()):
+                setattr(node, name, rng.choice([None, 0, 1, 2, -1, 3, True, 7, 100]) if ints_only
+                        else al_rand_val(rng, leaves))
+            elif k == 2 and not ints_only:
+                setattr(node, name, al_rand_val(rng, leaves))
+            elif k == 3:
+                try:
+                    node.__class__ = al_subclass(type(node), rng, names)
+                except TypeError:
+                    pass
+            elif k == 4 and not ints_only:
+                v = getattr(node, name, None)
+                if isinstance(v, list):
+                    v.insert(rng.randrange(len(v) + 1), al_rand_val(rng, leaves))
+            elif k == 5:
+                # share a leaf between two parents
+                if leaves and name in getattr(node, "_fields", ()):
+                    v = getattr(node, name, None)
+                    if isinstance(v, ast.AST) and not al_kids(v):
+                        setattr(node, name, rng.choice(leaves))
+        except Exception:
+            pass
+    return t
+
+
+def al_case(fn, enc, args, **kw):
+    c = {"mod": "pygrammar", "fn": "astlib." + fn, "heap": enc.heap(), "args": args, "_enc": enc}
+    c.update(kw)
+    return c
+
+
+AL_VISIT = ["Name", "Constant", "Load", "Expr", "Call", "BinOp", "Module", "arguments", "FunctionDef",
+            "Assign", "Attribute", "Store", "Return", "Pass"]
+
+
+def al_visitor(rng, enc, nodes, transformer):
+    meths, ns = [], {}
+    pool = nodes + [None, [], 3, "ab", (1,), ast.Name("q"), [ast.Pass(), 4], b"z", {"k": 1}]
+    for cname in rng.sample(AL_VISIT, rng.randrange(5)):
+        name = "visit_" + cname
+        k = rng.randrange(7)
+        if k == 0:
+            e = al_mk_exc(rng)
+
+            def fget(self, e=e):
+                raise e
+            ns[name] = property(fget)
+            meths.append([name, {"k": "raises", "e": al_exn(e)}])
+        elif k == 1:
+            r = rng.choice(pool)
+            ns[name] = lambda self, node, r=r: r
+            meths.append([name, {"k": "ret", "r": enc.ref(r)}])
+        elif k == 2:
+            ns[name] = lambda self, node: None
+            meths.append([name, {"k": "retnone"}])
+        elif k == 3:
+            e = al_mk_exc(rng)
+
+            def m(self, node, e=e):
+                raise e
+            ns[name] = m
+            meths.append([name, {"k": "raise", "e": al_exn(e)}])
+        elif k == 4:
+            ns[name] = lambda self, node: self.generic_visit(node)
+            meths.append([name, {"k": "generic"}])
+        else:
+            r = rng.choice(pool)
+
+            def m2(self, node, r=r):
+                self.generic_visit(node)
+                return r
+            ns[name] = m2
+            meths.append([name, {"k": "genericthen", "r": enc.ref(r)}])
+    base = ast.NodeTransformer if transformer else ast.NodeVisitor
+    V = type("V", (base,), ns)
+    return V(), {"meths": meths, "transformer": transformer}
+
+
+AL_LIT = ["1", "-1", "+1.5", "-2.5e3", "1+2j", "-1-2j", "3.0-1j", "(1, 2)", "[1, [2, 3]]", "{1, 2, 1.0}",
+          "{'a': 1, 'b': [2]}", "{1: 2, 1.0: 3, True: 4}", "set()", "b'x'", "None", "True", "...",
+          "'s'", "(1,)", "[]", "{}", "{[1]: 2}", "{(1, [2]): 3}", "{[1]}", "x", "f()", "set(1)", "-x",
+          "1 + 2", "1 + -2j", "-1 + 2j", "1j + 1", "+True", "-(1)", "not 1", "{**a}", "a.b", "1 if 2 else 3",
+          "set([])", "f(*a)", "(1, x)", "[y]", "{1: x}", "10**400", "1e400 + 1j", "-1e400j", "2**1024",
+          "\t 1", "  (1,\n 2)", "1 +", "(-1) + 2j", "0x10 - 1j", "--1", "'a' + 1j", "1 + 'a'",
+          "{1: 2, 3}", "[1, 2,]", "((), [], {})", "-0.0 - 0j", "0 - 0j", "\n1", "{1, (2, 3), (2, 3)}",
+          "1_000 - 2j", "-1 - -1j", "+1 + 1j", "-(1+2j)", "{0: 1, -0.0: 2, 0j: 3}"]
+
+
+def gen_case_astlib(rng):
+    try:
+        return al_gen(rng)
+    except Exception:
+        # a generated object that cannot be built (a raising property met by deepcopy)
+        return None
+
+
+def al_gen(rng):
+    kind = rng.choice(["iter_fields", "iter_child_nodes", "walk", "copy_location", "fix_missing_locations",
+                       "increment_lineno", "get_docstring", "get_source_segment", "splitlines", "compare",
+                       "visit", "visit", "literal_eval", "literal_eval", "dump", "dump", "parse"])
+    if kind == "splitlines":
+        s = "".join(rng.choice(["a", "\r", "\n", "\r\n", "\f", "\x0b", "\x1c", "\u2028", "é", " "])
+                    for _ in range(rng.randrange(8)))
+        m = rng.choice([None, None, 0, 1, 2, 3, -1, 10])
+        return {"mod": "pygrammar", "fn": "astlib.splitlines", "heap": {"classes": [], "cells": []},
+                "args": [], "src": [ord(c) for c in s], "maxlines": m, "_s": s, "_m": m}
+    if kind == "parse":
+        enc = HeapEnc()
+        src = rng.choice(["x", b"x", "1 +", 5, None])
+        vals = [enc.ref(src), enc.ref(rng.choice(["<unknown>", "f.py"])),
+                enc.ref(rng.choice(["exec", "eval"])), enc.ref(rng.choice([False, True, 0, 2, TruthBomb()])),
+                enc.ref(rng.choice([None, None, (3, 8), (3,), (2, 7), (3, 10, 1), 10, "x", (3.0, 5), (True, 5),
+                                    (float("nan"), 1), ("3", 1), (Duck(), 1), ()])),
+                enc.ref(rng.choice([-1, 0, 1, 2, True, False, 1.5, -0.5, "x", None, 1j])),
+                enc.ref(rng.choice([None, "m"]))]
+        e = al_mk_exc(rng) if rng.random() < 0.2 else None
+        return al_case("parse", enc, vals, compile=None if e is None else al_exn(e), _e=e)
+    if kind == "literal_eval":
+        s = rng.choice(AL_LIT)
+        enc = HeapEnc()
+        k = rng.random()
+        if k < 0.3:
+            x = s
+            enc.ref(x)
+            src = s.lstrip(" \t")
+            try:
+                t = ast.parse(src, mode="eval")
+                sub = HeapEnc(offset=len(enc.cells), classes=enc.classes)
+                sub.ref(t)
+                p = {"src": [ord(c) for c in src], "cells": sub.cells}
+            except Exception as e2:
+                p = {"src": [ord(c) for c in src], "err": al_exn(e2)}
+            return al_case("literal_eval", enc, [enc.idx[id(x)]], parse=p, _x=x)
+        try:
+            t = ast.parse(s.lstrip(" \t"), mode="eval")
+        except SyntaxError:
+            return None
+        if rng.random() < 0.4:
+            al_mutate(t, rng, rng.randrange(1, 3))
+        x = t if k < 0.5 else t.body
+        return al_case("literal_eval", enc, [enc.ref(x)], parse=None, _x=x)
+    got = al_tree(rng)
+    if got is None:
+        return None
+    s, t = got
+    seg = kind == "get_source_segment"
+    if rng.random() < 0.6:
+        al_mutate(t, rng, rng.randrange(1, 5), ints_only=seg)
+    nodes = al_nodes(t)
+    enc = HeapEnc()
+    if kind in ("iter_fields", "iter_child_nodes", "walk", "fix_missing_locations"):
+        if rng.random() < 0.1:
+            x = rng.choice([Duck(), 5, [1], TruthBomb()])
+        else:
+            x = t if rng.random() < 0.5 else rng.choice(nodes)
+        return al_case(kind, enc, [enc.ref(x)], _x=x)
+    if kind == "copy_location":
+        a, b = rng.choice(nodes), rng.choice(nodes + [Duck(), 3])
+        return al_case(kind, enc, [enc.ref(a), enc.ref(b)], _x=(a, b))
+    if kind == "increment_lineno":
+        x = rng.choice([t, rng.choice(nodes)])
+        n = rng.choice([1, 1, 0, -3, 2**70, True, 1.5, None, "s", 1j])
+        return al_case(kind, enc, [enc.ref(x), enc.ref(n)], _x=(x, n))
+    if kind == "get_docstring":
+        x = rng.choice([t] + [n for n in nodes if isinstance(n, (ast.FunctionDef, ast.ClassDef,
+                                                                 ast.AsyncFunctionDef))]
+                       + [rng.choice(nodes)])
+        clean = rng.choice([True, False, 0, "", TruthBomb()])
+        return al_case(kind, enc, [enc.ref(x), enc.ref(clean)], _x=(x, clean))
+    if kind == "get_source_segment":
+        x = rng.choice(nodes)
+        padded = rng.choice([True, False, 1, TruthBomb()])
+        if rng.random() < 0.2:
+            s = s.replace("\n", "\r\n") if rng.random() < 0.5 else s + "\n#\u00e9\ud800"
+        return al_case(kind, enc, [enc.ref(x), enc.ref(padded)], src=[ord(c) for c in s], _x=(s, x, padded))
+    if kind == "compare":
+        a = t
+        b = copy.deepcopy(t)
+        if rng.random() < 0.6:
+            al_mutate(b, rng, rng.randrange(1, 3))
+        if rng.random() < 0.3:
+            a, b = rng.choice(nodes), rng.choice(al_nodes(b))
+        ca = rng.choice([False, True, 0, 1, TruthBomb()])
+        return al_case(kind, enc, [enc.ref(a), enc.ref(b), enc.ref(ca)], _x=(a, b, ca))
+    if kind == "visit":
+        tr = rng.random() < 0.6
+        x = t if rng.random() < 0.6 else rng.choice(nodes)
+        enc.ref(x)
+        v, spec = al_visitor(rng, enc, nodes, tr)
+        return al_case(kind, enc, [enc.idx[id(x)]], visitor=spec, _x=(v, x))
+    if kind == "dump":
+        x = t if rng.random() < 0.6 else rng.choice(nodes + [5])
+        ann = rng.choice([True, False, 0, 1, TruthBomb()])
+        incl = rng.choice([False, True, 1, TruthBomb()])
+        color = rng.choice([False, False, True, 0])
+        ind = rng.choice([None, None, 0, 2, -1, "  ", "\t", "", True, 1.5, [1]])
+        se = rng.choice([False, True, 0, TruthBomb()])
+        args = [enc.ref(v) for v in (x, ann, incl, color, ind, se)]
+        th = _colorize.get_theme(force_color=True).ast
+        theme = {k: [ord(c) for c in getattr(th, k)] for k in
+                 ("node", "field", "attribute", "string", "number", "keyword", "reset")}
+        return al_case(kind, enc, args, theme=theme, _x=(x, ann, incl, color, ind, se))
+    return None
+
+
+def al_compile_stub(e):
+    def compile(source, filename, mode, flags, _feature_version=-1, optimize=-1, module=None):
+        if e is not None:
+            raise e
+        return (source, filename, mode, flags, _feature_version, optimize, module)
+    return compile
+
+
+def run_python_astlib(c):
+    fn = c["fn"][len("astlib."):]
+    if fn == "splitlines":
+        return {"ok": {"lines": [[ord(x) for x in ln] for ln in ast._splitlines_no_ff(c["_s"], c["_m"])]}}
+    enc = c["_enc"]
+    cn = Canon(enc)
+    x = c.get("_x")
+    try:
+        if fn == "iter_fields":
+            r = list(ast.iter_fields(x))
+            return {"ok": cn.out(lambda cn: [[k, cn.val(v)] for k, v in r])}
+        if fn == "iter_child_nodes":
+            r = list(ast.iter_child_nodes(x))
+            return {"ok": cn.out(lambda cn: [cn.val(v) for v in r])}
+        if fn == "walk":
+            r = list(ast.walk(x))
+            return {"ok": cn.out(lambda cn: [cn.val(v) for v in r])}
+        if fn == "copy_location":
+            r = ast.copy_location(*x)
+        elif fn == "fix_missing_locations":
+            r = ast.fix_missing_locations(x)
+        elif fn == "increment_lineno":
+            r = ast.increment_lineno(*x)
+        elif fn == "get_docstring":
+            r = ast.get_docstring(x[0], clean=x[1])
+        elif fn == "get_source_segment":
+            r = ast.get_source_segment(x[0], x[1], padded=x[2])
+            return {"ok": cn.out(lambda cn: ["none"] if r is None else ["str", [ord(ch) for ch in r]])}
+        elif fn == "compare":
+            r = ast.compare(x[0], x[1], compare_attributes=x[2])
+            return {"ok": cn.out(lambda cn: r)}
+        elif fn == "visit":
+            r = x[0].visit(x[1])
+        elif fn == "literal_eval":
+            r = ast.literal_eval(x)
+        elif fn == "dump":
+            node, ann, incl, color, ind, se = x
+            r = ast.dump(node, ann, incl, color=color, indent=ind, show_empty=se)
+            return {"ok": cn.out(lambda cn: [ord(ch) for ch in r])}
+        elif fn == "parse":
+            ast.compile = al_compile_stub(c["_e"])
+            try:
+                vals = [enc.objs[i] for i in c["args"]]
+                r = ast.parse(vals[0], vals[1], vals[2], type_comments=vals[3], feature_version=vals[4],
+                              optimize=vals[5], module=vals[6])
+            finally:
+                del ast.compile
+        return {"ok": cn.out(lambda cn: cn.val(r))}
+    except RecursionError:
+        return {"exc": "RecursionError", "msg": ""}
+    except Exception as e:
+        return {"exc": type(e).__name__, "msg": str(e)}
+
+
 
 
 PARTS = {"peg": (gen_case_peg, run_python_peg), "lexer": (gen_case_lex, run_python_lex),
          "check": (gen_case_check, run_python_check), "tokenize": (gen_case_tokenize, run_python_tokenize),
-         "unparse": (gen_case_unparse, run_python_unparse)}
+         "unparse": (gen_case_unparse, run_python_unparse),
+         "astlib": (gen_case_astlib, run_python_astlib)}
 
 if __name__ == "__main__":
     part = "peg"
