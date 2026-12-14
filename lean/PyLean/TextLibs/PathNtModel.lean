@@ -353,6 +353,11 @@ def splitSep (isb : Bool) (v : PV) : Py (List (List Nat)) :=
   if v.isb != isb then .error (.typeError "~split() argument of the other kind")
   else .ok (v.s.splitOn 92)
 
+/-- `start_rest.split(sep)` (or `path_rest`) of `Lib/ntpath.py:789-794`, `[]` for an empty rest, with
+`sep` of the kind `isb` of `path`. -/
+def relParts (isb kb : Bool) (r : List Nat) : Py (List (List Nat)) :=
+  if r.isEmpty then pure [] else splitSep isb ⟨kb, r⟩
+
 /-- The `for` of `relpath`, `Lib/ntpath.py:795-799`: how many leading components agree under
 `normcase`. -/
 def relCount (ka kb : Bool) : List (List Nat) → List (List Nat) → Nat → Py Nat
@@ -383,8 +388,8 @@ def relBody (o : NtOs) (isb : Bool) (path start : PV) : Py PV := do
   if n1 != n2 then
     .error (.valueError s!"path is on mount {natsStr (reprPV ⟨pa.isb, pd⟩)}, start on mount {natsStr (reprPV ⟨sa.isb, sd⟩)}")
   else
-  let sl ← if sr.isEmpty then pure [] else splitSep isb ⟨sa.isb, sr⟩
-  let pl ← if pr.isEmpty then pure [] else splitSep isb ⟨pa.isb, pr⟩
+  let sl ← relParts isb sa.isb sr
+  let pl ← relParts isb pa.isb pr
   let i ← relCount sa.isb pa.isb sl pl 0
   let rel := List.replicate (sl.length - i) [46, 46] ++ pl.drop i
   if rel.isEmpty then return ⟨isb, [46]⟩
