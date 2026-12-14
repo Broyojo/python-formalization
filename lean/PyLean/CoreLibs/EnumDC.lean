@@ -14,6 +14,7 @@ import PyLean.CoreLibs.EnumDC.SimpleEnumProps
 import PyLean.CoreLibs.EnumDC.DcHelpersProps
 import PyLean.CoreLibs.EnumDC.DcSlotsProps
 import PyLean.CoreLibs.EnumDC.DcProcessProps
+import PyLean.CoreLibs.EnumDC.DcIterWitness
 
 /-! Registry for the `EnumDC` area of CoreLibs: Lib/enum.py, Lib/dataclasses.py, CPython 3.15.2. -/
 
@@ -98,11 +99,12 @@ def entries : List Entry := [
   { id := "corelibs-dc-add-slots"
     pyFile := "Lib/dataclasses.py"
     pyFns := ["_add_slots"]
-    statement := "_add_slots checks __slots__, copies the class dict, sets __slots__ from _create_slots over the inherited slots of __mro__[1:-1], pops the field names, __dict__ and __weakref__, rebuilds the class with its qualname, adds the frozen pickling helpers, fixes the first __class__ cell, the field types and the __init__ annotate cell, in that order."
+    statement := "_add_slots checks __slots__, copies the class dict, sets __slots__ from _create_slots over the inherited slots of __mro__[1:-1], pops the field names, __dict__ and __weakref__, rebuilds the class with its qualname, adds the frozen pickling helpers, fixes the first __class__ cell (iterating newcls.__dict__ live with CPython's dict iterator), the field types (iterating __dataclass_fields__ live) and the __init__ annotate cell, in that order; concretely, a key added or removed by hasattr(member, '__wrapped__') or f.name is the RuntimeError at the next step, a re-stored key is not, and the walk stops at the first cell updated."
     source := "Lib/dataclasses.py:1345-1431"
     status := .proven
-    prop := ``AddSlotsExactAll
-    thm := some ``addSlotsExactAll_proven },
+    prop := ``AddSlotsRow
+    thm := some ``addSlotsRow_proven
+    notes := "Dict iteration: DictIter.lean over DictSet's dict and dictiterNext (size check, deleted slots, insertion order, compacting resize, the len check). Unobserved: the hash index of the table (iteration reads only the entries array). Concrete runs: DcIterWitness.lean, each checked on 3.15.2 (dz_slots difftest)." },
   { id := "corelibs-dc-process-class"
     pyFile := "Lib/dataclasses.py"
     pyFns := ["_process_class", "_fields_in_init_order", "_set_new_attribute", "_frozen_set_del_attr", "_hash_add",
@@ -110,9 +112,9 @@ def entries : List Entry := [
     statement := "_process_class finds globals, sets __dataclass_params__, merges the fields of the dataclass bases in reversed MRO order with the and/or of their frozen flags, scans the FORWARDREF annotations (KW_ONLY once, else _get_field with the current kw_only), replaces or deletes Field class attributes, rejects a Field without annotation and frozen/non-frozen inheritance, sets __dataclass_fields__ to the fields dict, rejects order without eq, then builds __init__ (through _init_fn, the init fields and 'self' in fields read from that dict object as the metaclass __setattr__ and later code left it), __replace__, the real fields read from the dict again after it, the exact source text of __repr__, __eq__, the four ordering methods, the frozen __setattr__/__delattr__ and __hash__ by the table, execs it and adds the methods (overwrite TypeErrors), sets __doc__ and __match_args__, checks weakref_slot, runs _add_slots on the dict object and abc.update_abstractmethods, in that order, every failure going out where it happens."
     source := "Lib/dataclasses.py:1002-1250"
     status := .proven
-    prop := ``ProcessClassExactAll
-    thm := some ``processClassExactAll_proven
-    notes := "Scope: classes by identity; field, annotation and namespace keys exact str; _get_field, _get_type_from_annotation, _init_fn, _DataclassParams(...), annotationlib.get_annotations, abc.update_abstractmethods and exec(txt, globals, ns) with the __create_fn__ call are callbacks whose arguments are pinned (the exec text exactly). After :1123 the fields dict is one object in the state (DcEnv.dictItems), which any callback may change; code that changes a dict while a loop iterates it is out of scope." },
+    prop := ``ProcessClassRow
+    thm := some ``processClassRow_proven
+    notes := "Scope: classes by identity; field, annotation and namespace keys exact str; _get_field, _get_type_from_annotation, _init_fn, _DataclassParams(...), annotationlib.get_annotations, abc.update_abstractmethods and exec(txt, globals, ns) with the __create_fn__ call are callbacks whose arguments are pinned (the exec text exactly). After :1123 the fields dict is one object in the state (DcEnv.dictTab), which any callback may change. The loops of :1040 (a base's fields dict), :1105 (cls.__dict__), :1142 and :1171 consume CPython's dict iterator live (DictIter.lean over DictSet's dictiterNext: size check, deleted slots, compacting resize, len check; the hash index is unobserved). Concrete runs: DcIterWitness.lean, each checked on 3.15.2." },
   { id := "corelibs-dc-create-slots"
     pyFile := "Lib/dataclasses.py"
     pyFns := ["_create_slots"]
@@ -244,11 +246,12 @@ def entries : List Entry := [
   { id := "corelibs-dc-fields"
     pyFile := "Lib/dataclasses.py"
     pyFns := ["fields"]
-    statement := "fields() turns an AttributeError from __dataclass_fields__ into TypeError, then keeps the values whose _field_type is _FIELD in dict order; other exceptions, including from .values, go out."
+    statement := "fields() turns an AttributeError from __dataclass_fields__ into TypeError, then takes next() of the dict's values iterator (an exact dict live, with CPython's size check, deleted slots, resize and len check; another object's values() collected) and keeps the values whose _field_type is _FIELD; other exceptions, including from .values, go out. Concretely, a _field_type getter that pops a field is the RuntimeError, one that re-stores it is not, and a delete-and-re-add revisits the key (skipping the entry a resize moved under the iterator) or ends in 'dictionary keys changed during iteration'."
     source := "Lib/dataclasses.py:1465-1480"
     status := .proven
-    prop := ``FieldsExactAll
-    thm := some ``fieldsExactAll_proven },
+    prop := ``FieldsRow
+    thm := some ``fieldsRow_proven
+    notes := "Dict iteration: DictIter.lean over DictSet's dict and dictiterNext; the hash index is unobserved by iteration. Concrete runs: DcIterWitness.lean, each checked on 3.15.2 (dz_fields difftest)." },
   { id := "corelibs-dc-is-dataclass"
     pyFile := "Lib/dataclasses.py"
     pyFns := ["_is_dataclass_instance", "is_dataclass"]
