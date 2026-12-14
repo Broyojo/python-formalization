@@ -4947,6 +4947,12 @@ corelibs-dc-asdict-frozendict	proven	Lib/dataclasses.py	_asdict_inner,_astuple_i
 corelibs-dc-field-base-init	proven	Lib/dataclasses.py	_FIELD_BASE.__init__
 corelibs-dc-initvar-init	proven	Lib/dataclasses.py	InitVar.__init__
 corelibs-dc-initvar-getitem	proven	Lib/dataclasses.py	InitVar.__class_getitem__
+corelibs-dc-decorator	proven	Lib/dataclasses.py	dataclass
+corelibs-dc-update-cell	proven	Lib/dataclasses.py	_update_func_cell_for__class__
+corelibs-dataclasses-slots-property-non-function	refuted	Lib/dataclasses.py	_update_func_cell_for__class__
+corelibs-dc-add-slots	proven	Lib/dataclasses.py	_add_slots
+corelibs-dc-create-slots	proven	Lib/dataclasses.py	_create_slots
+corelibs-dc-make-annotate	proven	Lib/dataclasses.py	_make_annotate_function
 corelibs-dc-initvar-repr	proven	Lib/dataclasses.py	InitVar.__repr__
 corelibs-dc-field-init	proven	Lib/dataclasses.py	Field.__init__
 corelibs-dc-field-repr	proven	Lib/dataclasses.py	Field.__repr__
