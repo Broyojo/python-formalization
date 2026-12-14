@@ -34,7 +34,7 @@ Lib/difflib.py	1361	1628	_mdiff	_mdiff(fromlines, tolines, context=None, linejun
 Lib/difflib.py	1740	1755	HtmlDiff.__init__	__init__(self, tabsize=8, wrapcolumn=None, linejunk=None, charjunk=IS_CHARACTER_JUNK)	excluded		no-behaviour: stores its four arguments, unchecked; they are read only by _tab_newline_replace, _split_line and make_table, modelled in their own rows
 Lib/difflib.py	1757	1782	HtmlDiff.make_file	make_file(self, fromlines, tolines, fromdesc='', todesc='', context=False, numlines=5, *, charset='utf-8')	todo		modelled in DifflibHtml.makeFile and difftested; no whole-body theorem yet (rests on make_table)
 Lib/difflib.py	1784	1805	HtmlDiff._tab_newline_replace	_tab_newline_replace(self, fromlines, tolines)	modelled	textlibs-difflib-tab-newline-replace	
-Lib/difflib.py	1807	1860	HtmlDiff._split_line	_split_line(self, data_list, line_num, text)	todo		modelled in DifflibHtml.splitLine and difftested; no theorem yet: the declarative form of the marker scan (visible chars, 0x marks, 1 ends, IndexError on a trailing 0) is not proven
+Lib/difflib.py	1807	1860	HtmlDiff._split_line	_split_line(self, data_list, line_num, text)	todo		awaiting review: entry textlibs-difflib-split-line
 Lib/difflib.py	1862	1888	HtmlDiff._line_wrapper	_line_wrapper(self, diffs)	modelled	textlibs-difflib-line-wrapper	
 Lib/difflib.py	1890	1909	HtmlDiff._collect_lines	_collect_lines(self, diffs)	modelled	textlibs-difflib-collect-lines	
 Lib/difflib.py	1911	1935	HtmlDiff._format_line	_format_line(self, side, flag, linenum, text)	modelled	textlibs-difflib-format-line	

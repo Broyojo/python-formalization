@@ -17,6 +17,7 @@ import PyLean.TextLibs.DifflibHunks
 import PyLean.TextLibs.DifflibHtmlProps
 import PyLean.TextLibs.DifflibBytesProps
 import PyLean.TextLibs.DifflibFlags
+import PyLean.TextLibs.DifflibSplit
 import PyLean.TextLibs.CsvSniffProps
 import PyLean.TextLibs.EtreeProps
 import PyLean.TextLibs.EtreePathProps
@@ -1950,6 +1951,11 @@ def entries : List Entry := [
     source := "Lib/difflib.py:1948-1993", status := .proven
     prop := ``ConvertFlagsBody, thm := some ``convertFlagsBody_proven
     notes := "Witnesses cfW_two, cfW_overlap, cfW_float, cfW_neg, cfW_none (each run on 3.15.2) reject a loop that never resets in_change, the n link formatted before the increment, an inverted first-flag test, int(numlines), keeping the first anchor at an index, and a clamped anchor index." },
+  { id := "textlibs-difflib-split-line", pyFile := "Lib/difflib.py", pyFns := ["HtmlDiff._split_line"]
+    statement := "_split_line for every line number, text and int/None wrapcolumn: the scan takes the fewest marker tokens (\\0 with its mark char, \\1, visible chars) whose visible chars reach max, its wrap point their length and the mark open after them, a reached trailing \\0 the IndexError; the call is the recursion on that split point (falsy line number or fitting text appended as is, else text[:i] (+\\1 when a mark is open) then the rest ('\\0'+mark in front) under '>'; no progress ends in RecursionError after the first entry); the model's fuel never runs out."
+    source := "Lib/difflib.py:1807-1860", status := .proven
+    prop := ``SplitLineBody, thm := some ``splitLineBody_proven
+    notes := "Witnesses slW_plain, slW_marks, slW_close, slW_nulfit, slW_trail, slW_norep (each run on 3.15.2) reject not skipping the mark character, dropping the NUL allowance of the fit test, not placing markers, n <= max, not resetting the mark at \\1, and keeping the line number. Scope: an int or None wrapcolumn; at the recursion limit only the first appended entry is kept." },
   { id := "textlibs-difflib-collect-lines", pyFile := "Lib/difflib.py", pyFns := ["HtmlDiff._collect_lines"]
     statement := "_collect_lines on any run of triples: the concatenation of each triple's cells (side 0 then 1) and flag, None for both when fromdata is None, the from cell then None when only todata is None; other _format_line errors and the iterator's end it."
     source := "Lib/difflib.py:1890-1909", status := .proven
@@ -1958,7 +1964,7 @@ def entries : List Entry := [
     statement := "_line_wrapper passes flag-None triples through, splits both sides (from first) and yields max(len) pairs padded with ('', ' ') with the flag, TypeError for a None side with a flag; outputs before a failing triple are yielded."
     source := "Lib/difflib.py:1862-1888", status := .proven
     prop := ``LineWrapperBody, thm := some ``lineWrapperBody_proven
-    notes := "_split_line itself is characterised only by its model (todo)." },
+    notes := "_split_line itself is characterised by textlibs-difflib-split-line." },
   { id := "textlibs-etree-slice-store-list", pyFile := "Modules/_elementtree.c"
     pyFns := ["element_ass_subscr"]
     statement := "e[s] = xs, for a list or tuple xs of Elements and every slice with int/None parts, leaves the children l[s] = xs leaves in a list and raises what it raises."
