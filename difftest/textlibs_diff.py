@@ -2887,10 +2887,277 @@ class PathArea:
             cls.nt_os(r, c)
         return c
 
+    # ---- posixpath rows past join/split/splitext (PathPxModel.lean) ----
+    PX_PARTS = ["a", "b", "l", "m", "c", ".", "..", "/", "//", "", "\xe9", "\x00", "~", "~u", "~r", "~\xe9", "$a", "${a}", "${a",
+                "$", "{", "}", "$$", "x.y", "\udcff", "\ud800", "$HOME", "${HOME}", "-", "_x", "$A1", "${}", "$\xe9"]
+    PX_NAMES = ["a", "b", "c", "l", "m", "\xe9", "\udcff"]
+    PX_ENV_KEYS = ["HOME", "a", "A1", "x_1", "", "\xe9", "\udcff", "_x"]
+    PX_ENV_VALS = ["", "/home/u", "/", "//", "/home/u/", "u", "x$y", "\xe9", "\udcff", "/h//"]
+    PX_TARGETS = ["a", "/a", "../a", "l", "a/b", "/a/b/", "/", "", "./c", "m/../a", "b/l", "/l", "..", "c/", "\xe9", "a/l",
+                  "/m", "m", "/a/c"]
+
+    @staticmethod
+    def fsb(t):
+        return list(t.encode("utf-8", "surrogateescape"))
+
+    @classmethod
+    def px_val(cls, r, parts=None):
+        n = r.choice([0, 1, 1, 2, 3, 3, 4, 5, 6, 8])
+        t = "".join(r.choice(parts or cls.PX_PARTS) for _ in range(n))
+        return {"b": cls.enc_b(t)} if r.random() < 0.25 else {"s": cps(t)}
+
+    @classmethod
+    def px_fsval(cls, r):
+        comps = [r.choice(cls.PX_NAMES + [".", "..", ""]) for _ in range(r.choice([0, 1, 1, 2, 2, 3, 4]))]
+        t = "/".join(comps)
+        if r.random() < 0.7:
+            t = "/" + t
+        if r.random() < 0.2:
+            t = t + "/"
+        if r.random() < 0.03:
+            t = t + "\x00"
+        if r.random() < 0.03:
+            t = t + "\ud800"
+        if r.random() < 0.25:
+            try:
+                return {"b": cls.fsb(t)}
+            except UnicodeEncodeError:
+                return {"s": cps(t)}
+        return {"s": cps(t)}
+
+    @classmethod
+    def px_arg(cls, r, mk):
+        x = r.random()
+        if x < 0.85:
+            return mk(r)
+        if x < 0.93:
+            return {"pl": mk(r)}
+        if x < 0.96:
+            return {"pl": {"raise": r.choice([["ValueError", "boom"], ["TypeError", "boom"], ["OSError", "boom"]])}}
+        if x < 0.98:
+            return {"pl": {"bad": "int"}}
+        return {"o": r.choice(["int", "NoneType"])}
+
+    @classmethod
+    def px_os(cls, r, c):
+        env = {}
+        for _ in range(r.choice([0, 1, 2, 3, 4, 5])):
+            k = r.choice(cls.PX_ENV_KEYS)
+            v = r.choice(cls.PX_ENV_VALS) if r.random() < 0.8 else "".join(r.choice(cls.PX_PARTS) for _ in range(r.randint(0, 3)))
+            env[bytes(cls.fsb(k))] = bytes(cls.fsb(v.replace("\ud800", "")))
+        c["env"] = [[list(k), list(v)] for k, v in env.items()]
+        if r.random() < 0.05:
+            c["cwd"] = {"raise": ["FileNotFoundError", "[Errno 2] No such file or directory"]}
+        else:
+            c["cwd"] = list(r.choice([b"/", b"/a", b"/a/b", b"/l", b"/h/\xff", b"/a/", b"x", b"", b"/m/c"]))
+        c["uid"] = r.choice([0, 1000, 5])
+        c["pwuid"] = [[u, list(d)] for u, d in [(0, b"/root"), (1000, b"/home/u/"), (5, b"/")] if r.random() < 0.6]
+        c["pwnam"] = [[list(n), list(d)] for n, d in [(b"u", b"/home/u"), (b"r", b"/"), (b"\xc3\xa9", b"/home/\xc3\xa9/"),
+                                                      (b"\xff", b"//x"), (b"", b"/e")] if r.random() < 0.6]
+        # The file system: lstat and readlink of each path, by its bytes.
+        lst, rl = {}, {}
+
+        def st(mode):
+            return [mode, r.choice([1, 1, 1, 2]), r.choice([1, 2, 3, 4, 5, 6])]
+        root = st(0o40755)
+        lst[b"/"] = root
+        lst[b"/.."] = root if r.random() < 0.9 else st(0o40755)
+
+        def add(prefix, depth, pst):
+            for n in cls.PX_NAMES:
+                if r.random() >= (0.55 if depth == 0 else 0.3):
+                    continue
+                p = prefix + b"/" + n.encode("utf-8", "surrogateescape")
+                k = r.random()
+                if k < 0.45:
+                    s = st(0o40755)
+                    lst[p] = s
+                    lst[p + b"/.."] = pst if r.random() < 0.85 else st(0o40755)
+                    if depth < 2:
+                        add(p, depth + 1, s)
+                elif k < 0.65:
+                    lst[p] = st(0o100644)
+                elif k < 0.95:
+                    lst[p] = st(0o120777)
+                    rl[p] = list(r.choice(cls.PX_TARGETS).encode("utf-8")) if r.random() < 0.92 else r.choice([13, 2])
+                else:
+                    lst[p] = r.choice([13, 20, 40, 36])
+        add(b"", 0, root)
+        c["lstat"] = [[list(k), v] for k, v in lst.items()]
+        c["readlink"] = [[list(k), v] for k, v in rl.items()]
+
+    PX_STRICT = ["F", "F", "F", "T", "T", "AM", "AM", "ABL", "ABL", "Z", "O", "raise"]
+
+    @classmethod
+    def px_gen(cls, r):
+        f = r.choice(["pgetsep", "pnormcase", "pisabs", "psplitdrive", "pbasename", "pdirname", "pismount", "pismount",
+                      "pexpanduser", "pexpanduser", "pexpandvars", "pexpandvars", "pabspath", "pabspath", "prealpath",
+                      "prealpath", "prealpath", "prealpath", "prelpath", "prelpath", "pcommonpath", "pcommonpath"])
+        c = {"mod": "textlibs", "fn": "path." + f}
+        if f in ("prealpath", "pismount", "pabspath"):
+            c["args"] = [cls.px_arg(r, cls.px_fsval)]
+            if f == "prealpath":
+                c["strict"] = r.choice(cls.PX_STRICT)
+        elif f == "prelpath":
+            a = cls.px_arg(r, cls.px_fsval)
+            k = r.random()
+            if k < 0.3:
+                c["args"] = [a]
+            elif k < 0.4:
+                c["args"] = [a]
+                c["snone"] = True
+            else:
+                b = cls.px_arg(r, cls.px_fsval)
+                if r.random() < 0.85 and ("s" in a or "b" in a) and ("s" in b or "b" in b):
+                    v = b["s"] if "s" in b else cps(bytes(b["b"]).decode("utf-8", "surrogateescape"))
+                    try:
+                        b = {"b": cls.fsb(txt(v))} if "b" in a else {"s": v}
+                    except UnicodeEncodeError:
+                        pass
+                c["args"] = [a, b]
+        elif f == "pcommonpath":
+            k = r.choice([0, 1, 1, 2, 2, 2, 3, 3, 4])
+            isb = r.random() < 0.25
+            items = []
+            for _ in range(k):
+                a = cls.px_arg(r, cls.px_fsval) if r.random() < 0.15 else cls.px_fsval(r)
+                if r.random() < 0.9 and ("s" in a or "b" in a):
+                    v = a["s"] if "s" in a else cps(bytes(a["b"]).decode("utf-8", "surrogateescape"))
+                    try:
+                        a = {"b": cls.fsb(txt(v))} if isb else {"s": v}
+                    except UnicodeEncodeError:
+                        pass
+                items.append(a)
+            c["args"] = items
+            x = r.random()
+            if x < 0.05 and not items:
+                c["stop"] = ["TypeError", "'int' object is not iterable"]
+            elif x < 0.1:
+                c["stop"] = ["ValueError", "gen"]
+        else:
+            c["args"] = [cls.px_arg(r, cls.px_val)]
+        if f in ("pismount", "pexpanduser", "pexpandvars", "pabspath", "prealpath", "prelpath"):
+            cls.px_os(r, c)
+        return c
+
+    PX_FNS = ("pgetsep", "pnormcase", "psplitdrive", "pismount", "pexpanduser", "pexpandvars", "pabspath", "prealpath",
+              "prelpath", "pcommonpath")
+
+    @staticmethod
+    def px_conv(fn, p):
+        """path_converter of os.lstat/os.readlink (Modules/posixmodule.c:1398-1597), without the system call."""
+        if not isinstance(p, (str, bytes)):
+            f = getattr(type(p), "__fspath__", None)
+            if f is None:
+                raise TypeError(f"{fn}: path should be string, bytes or os.PathLike, not {type(p).__name__}")
+            q = f(p)
+            if not isinstance(q, (str, bytes)):
+                raise TypeError(f"expected {type(p).__name__}.__fspath__() to return str or bytes, not {type(q).__name__}")
+            p = q
+        b = p if isinstance(p, bytes) else p.encode(sys.getfilesystemencoding(), "surrogateescape")
+        if b"\x00" in b:
+            raise ValueError(f"{fn}: embedded null character in path")
+        return p, b
+
+    @classmethod
+    def px_run(cls, c):
+        import posixpath
+        import pwd
+        import types
+        f = c["fn"].split(".")[1]
+        args = [cls.obj(j) for j in c["args"]]
+        saved = (os.environ, os.environb, os.getcwd, os.getcwdb, os.lstat, os.readlink, os.getuid, pwd.getpwuid, pwd.getpwnam)
+
+        def body():
+            if warnings:
+                warnings.simplefilter("ignore")
+            if f == "pgetsep":
+                return cls.enc(posixpath._get_sep(args[0]))
+            if "env" in c:
+                data = {bytes(k): bytes(v) for k, v in c["env"]}
+                e0, e1 = saved[0], saved[1]
+                os.environ = os._Environ(data, e0.encodekey, e0.decodekey, e0.encodevalue, e0.decodevalue)
+                os.environb = os._Environ(data, e1.encodekey, e1.decodekey, e1.encodevalue, e1.decodevalue)
+                cwd = c["cwd"]
+
+                def getcwdb():
+                    if isinstance(cwd, dict):
+                        raise FileNotFoundError(2, "No such file or directory")
+                    return bytes(cwd)
+                os.getcwdb = getcwdb
+                os.getcwd = lambda: getcwdb().decode(sys.getfilesystemencoding(), "surrogateescape")
+                lst = {bytes(k): v for k, v in c["lstat"]}
+                rl = {bytes(k): v for k, v in c["readlink"]}
+
+                def lstat(p):
+                    p, b = cls.px_conv("lstat", p)
+                    v = lst.get(b, 2)
+                    if isinstance(v, int):
+                        raise OSError(v, os.strerror(v), p)
+                    return types.SimpleNamespace(st_mode=v[0], st_dev=v[1], st_ino=v[2])
+
+                def readlink(p):
+                    p, b = cls.px_conv("readlink", p)
+                    v = rl.get(b, 22)
+                    if isinstance(v, int):
+                        raise OSError(v, os.strerror(v), p)
+                    return bytes(v) if isinstance(p, bytes) else bytes(v).decode(sys.getfilesystemencoding(), "surrogateescape")
+                os.lstat = lstat
+                os.readlink = readlink
+                os.getuid = lambda: c["uid"]
+                pu = {u: bytes(d) for u, d in c["pwuid"]}
+                pn = {bytes(n): bytes(d) for n, d in c["pwnam"]}
+
+                def getpwuid(u):
+                    if u not in pu:
+                        raise KeyError(f"getpwuid(): uid not found: {u}")
+                    return types.SimpleNamespace(pw_dir=os.fsdecode(pu[u]))
+
+                def getpwnam(n):
+                    b = n.encode(sys.getfilesystemencoding(), "surrogateescape")
+                    if b"\x00" in b:
+                        raise ValueError("embedded null byte")
+                    if b not in pn:
+                        raise KeyError(f"getpwnam(): name not found: {n!r}")
+                    return types.SimpleNamespace(pw_dir=os.fsdecode(pn[b]))
+                pwd.getpwuid = getpwuid
+                pwd.getpwnam = getpwnam
+            if f == "prealpath":
+                s = c["strict"]
+                if s == "raise":
+                    class SB:
+                        def __bool__(self):
+                            raise ValueError("sb")
+                    sv = SB()
+                else:
+                    sv = {"F": False, "T": True, "AM": posixpath.ALLOW_MISSING, "ABL": posixpath.ALL_BUT_LAST, "Z": 0, "O": 1}[s]
+                return cls.enc(posixpath.realpath(args[0], strict=sv))
+            if f == "prelpath":
+                return cls.enc(posixpath.relpath(*(args + ([None] if c.get("snone") else []))))
+            if f == "pcommonpath":
+                stop = c.get("stop")
+                if stop and stop[0] == "TypeError":
+                    return cls.enc(posixpath.commonpath(1))
+
+                def g():
+                    yield from args
+                    if stop:
+                        raise mk_exc(stop)
+                return cls.enc(posixpath.commonpath(g()))
+            return cls.enc(getattr(posixpath, f[1:])(*args))
+        try:
+            return common.py_result(body)
+        finally:
+            (os.environ, os.environb, os.getcwd, os.getcwdb, os.lstat, os.readlink, os.getuid, pwd.getpwuid,
+             pwd.getpwnam) = saved
+
     @classmethod
     def gen(cls, r):
-        if r.random() < 0.5:
+        x = r.random()
+        if x < 0.35:
             return cls.nt_gen(r)
+        if x < 0.7:
+            return cls.px_gen(r)
         f = r.choice(["pisabs", "psplit", "psplitext", "pbasename", "pdirname", "pjoin", "pjoin", "psplitroot", "pnormpath", "pnormpath",
                       "nisabs", "nsplit", "nsplitext", "nsplitroot", "njoin", "njoin", "njoin", "nnormpath", "nnormpath"])
         c = {"mod": "textlibs", "fn": "path." + f}
@@ -2992,6 +3259,8 @@ class PathArea:
         f = c["fn"].split(".")[1]
         if f in cls.NT_FNS:
             return cls.nt_run(c)
+        if f in cls.PX_FNS:
+            return cls.px_run(c)
         mod = posixpath if f[0] == "p" else ntpath
         args = [cls.obj(j) for j in c["args"]]
 

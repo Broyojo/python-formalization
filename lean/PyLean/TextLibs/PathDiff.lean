@@ -1,5 +1,5 @@
 import PyLean.DiffCore
-import PyLean.TextLibs.PathNtModel
+import PyLean.TextLibs.PathPxModel
 
 /-! `path.*` difftest cases; see `difftest/textlibs_diff.py`. -/
 
@@ -48,6 +48,47 @@ def decOs (j : Json) : Except String NtOs := do
     | .error _ => do let x ← nats c; pure (Except.ok x)
   return { env, cwdb }
 
+/-- The `PxOs` of a case: `decOs`, the tables of `lstat` (stat triple or errno; missing paths
+`ENOENT`) and `readlink` (target bytes or errno; missing paths `EINVAL`), the uid and the password
+tables. -/
+def decPx (j : Json) : Except String PxOs := do
+  let base ← decOs j
+  let lst ← (← (← field j "lstat").getArr?).toList.mapM fun p => do
+    let a ← p.getArr?
+    let k ← nats a[0]!
+    match a[1]!.getNat? with
+    | .ok n => pure (k, (Except.error n : Except Nat PxStat))
+    | .error _ =>
+      let t ← a[1]!.getArr?
+      pure (k, Except.ok ⟨(← t[0]!.getNat?).toUInt32, ← t[1]!.getNat?, ← t[2]!.getNat?⟩)
+  let rl ← (← (← field j "readlink").getArr?).toList.mapM fun p => do
+    let a ← p.getArr?
+    let k ← nats a[0]!
+    match a[1]!.getNat? with
+    | .ok n => pure (k, (Except.error n : Except Nat (List Nat)))
+    | .error _ => pure (k, Except.ok (← nats a[1]!))
+  let pu ← (← (← field j "pwuid").getArr?).toList.mapM fun p => do
+    let a ← p.getArr?
+    return (← a[0]!.getNat?, ← nats a[1]!)
+  let pn ← (← (← field j "pwnam").getArr?).toList.mapM fun p => do
+    let a ← p.getArr?
+    return (← nats a[0]!, ← nats a[1]!)
+  return { base with
+    lstat := fun b => match lst.find? (·.1 == b) with | some (_, x) => x | none => .error 2
+    readlink := fun b => match rl.find? (·.1 == b) with | some (_, x) => x | none => .error 22
+    uid := ← getNat j "uid"
+    pwuid := fun u => (pu.find? (·.1 == u)).map (·.2)
+    pwnam := fun n => (pn.find? (·.1 == n)).map (·.2)
+    fuel := 100000 }
+
+def decStrict (j : Json) : Except String Strict := do
+  match ← getStr j "strict" with
+  | "AM" => return .allowMissing
+  | "ABL" => return .allButLast
+  | "T" | "O" => return .other (.ok true)
+  | "raise" => return .other (.error (.valueError "sb"))
+  | _ => return .other (.ok false)
+
 def encPV (v : PV) : Json := Json.arr #[toJson v.isb, toJson v.s]
 
 def enc2 (x : PV × PV) : Json := Json.arr #[encPV x.1, encPV x.2]
@@ -70,6 +111,25 @@ def run (fn : String) (j : Json) : Except String Json := do
       Json.arr #[encPV ⟨v.isb, d⟩, encPV ⟨v.isb, r⟩, encPV ⟨v.isb, t⟩]
   | "path.pnormpath" =>
     return lift fun s v => Json.arr #[encPV ⟨v.isb, normpathC s⟩, encPV ⟨v.isb, normpathPy s⟩]
+  | "path.pgetsep" => return encPy encPV (.ok (getSepP a))
+  | "path.pnormcase" => return encPy encPV (normcaseP a)
+  | "path.psplitdrive" => return encPy enc2 (splitdriveP a)
+  | "path.pismount" => return encPy toJson (ismountPx (← decPx j) a)
+  | "path.pexpanduser" => return encPy encPV (expanduserPx (← decPx j) a)
+  | "path.pexpandvars" => return encPy encPV (expandvarsPx (← decPx j) a)
+  | "path.pabspath" => return encPy encPV (abspathPx (← decPx j) a)
+  | "path.prealpath" => return encPy encPV (realpathPx (← decPx j) a (← decStrict j))
+  | "path.prelpath" =>
+    let st := if (j.getObjVal? "snone").isOk then none else
+      match rest.head? with
+      | some (.other "NoneType") => none
+      | x => x
+    return encPy encPV (relpathPx (← decPx j) a st)
+  | "path.pcommonpath" =>
+    let stop ← match j.getObjVal? "stop" with
+      | .ok .null | .error _ => pure none
+      | .ok e => some <$> decExc e
+    return encPy encPV (commonpathPx ⟨args, stop⟩)
   | "path.nisabs" => return encPy toJson (isabsN a)
   | "path.nsplit" => return encPy enc2 (splitNt a)
   | "path.nsplitext" => return encPy enc2 (splitextN a)

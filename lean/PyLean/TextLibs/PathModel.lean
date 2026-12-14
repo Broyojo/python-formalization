@@ -86,7 +86,7 @@ def splitextL (p : List Nat) (sep : Nat) (altsep : Option Nat) : List Nat × Lis
 
 def isSepP (c : Nat) : Bool := c == 47
 
-/-- `_path_splitroot_ex` on POSIX, `Python/fileutils.c`, and the fallback at `Lib/posixpath.py:146-162`. -/
+/-- `_path_splitroot_ex` on POSIX, `Python/fileutils.c`, and the fallback at `Lib/posixpath.py:142-162`. -/
 def splitrootP (p : List Nat) : List Nat × List Nat × List Nat :=
   match p with
   | 47 :: 47 :: 47 :: _ => ([], [47], p.drop 1)
@@ -94,12 +94,23 @@ def splitrootP (p : List Nat) : List Nat × List Nat × List Nat :=
   | 47 :: _ => ([], [47], p.drop 1)
   | _ => ([], [], p)
 
-/-- `posixpath.isabs`, `Lib/posixpath.py:59-63`. -/
+/-- `_get_sep`, `Lib/posixpath.py:43-47`. The argument is any object; only
+`isinstance(path, bytes)` is asked of it. -/
+def getSepP : PathArg → PV
+  | .val v => if v.isb then ⟨true, [47]⟩ else ⟨false, [47]⟩
+  | _ => ⟨false, [47]⟩
+
+/-- `s.startswith(p)` of two values of one kind. -/
+def startsWithL (s p : List Nat) : Bool := s.take p.length == p
+
+/-- `posixpath.isabs`, `Lib/posixpath.py:62-66`. `_get_sep(s)` gets the `str` or `bytes` that
+`os.fspath` returned, so `sep` is of its kind. -/
 def isabsP (a : PathArg) : Py Bool := do
   let v ← fspath a
-  return v.s.head? == some 47
+  let sep := getSepP (.val v)
+  return startsWithL v.s sep.s
 
-/-- `posixpath.split`, `Lib/posixpath.py:97-106`. -/
+/-- `posixpath.split`, `Lib/posixpath.py:101-110`. -/
 def splitP (a : PathArg) : Py (PV × PV) := do
   let v ← fspath a
   let i := (rfind 47 v.s + 1).toNat
@@ -108,25 +119,31 @@ def splitP (a : PathArg) : Py (PV × PV) := do
   let head := if !head.isEmpty && head != List.replicate head.length 47 then rstrip isSepP head else head
   return (⟨v.isb, head⟩, ⟨v.isb, tail⟩)
 
-/-- `posixpath.splitext`, `Lib/posixpath.py:113-121`. -/
+/-- `posixpath.splitext`, `Lib/posixpath.py:118-126`. -/
 def splitextP (a : PathArg) : Py (PV × PV) := do
   let v ← fspath a
   let (r, e) := splitextL v.s 47 none
   return (⟨v.isb, r⟩, ⟨v.isb, e⟩)
 
-/-- `posixpath.basename`, `Lib/posixpath.py:167-172`. -/
+/-- `posixpath.basename`, `Lib/posixpath.py:167-172`: `p.rfind(sep) + 1` (`-1` when there is no
+separator), then `p[i:]`. `sep` is `_get_sep(p)`, of `p`'s kind, so the `rfind` never meets the other
+kind. -/
 def basenameP (a : PathArg) : Py PV := do
   let v ← fspath a
-  return ⟨v.isb, v.s.drop (rfind 47 v.s + 1).toNat⟩
+  let sep := getSepP (.val v)
+  let i := (rfind (sep.s.headD 47) v.s + 1).toNat
+  return ⟨v.isb, v.s.drop i⟩
 
-/-- `posixpath.dirname`, `Lib/posixpath.py:177-185`. -/
+/-- `posixpath.dirname`, `Lib/posixpath.py:177-185`: `head = p[:i]`, stripped of trailing separators
+unless it is empty or all separators (`head != sep*len(head)`). -/
 def dirnameP (a : PathArg) : Py PV := do
   let v ← fspath a
-  let i := (rfind 47 v.s + 1).toNat
+  let sep := getSepP (.val v)
+  let i := (rfind (sep.s.headD 47) v.s + 1).toNat
   let head := v.s.take i
   return ⟨v.isb, if !head.isEmpty && head != List.replicate head.length 47 then rstrip isSepP head else head⟩
 
-/-- The body of the `for b in p` of `posixpath.join`, `Lib/posixpath.py:75-85`. `none` is a `TypeError`
+/-- The body of the `for b in p` of `posixpath.join`, `Lib/posixpath.py:82-89`. `none` is a `TypeError`
 in the `try`, from mixing kinds or from `os.fspath`; `some (.error e)` is any other exception. -/
 def joinStep (sep : PV) (path : PV) (b : PathArg) : Option (Py PV) :=
   match fspath b with
@@ -141,7 +158,7 @@ def joinStep (sep : PV) (path : PV) (b : PathArg) : Option (Py PV) :=
     else if path.s.getLast? == some 47 then some (.ok ⟨sep.isb, path.s ++ b.s⟩)
     else some (.ok ⟨sep.isb, path.s ++ [47] ++ b.s⟩)
 
-/-- `posixpath.join`, `Lib/posixpath.py:67-89`. -/
+/-- `posixpath.join`, `Lib/posixpath.py:73-93`. -/
 def joinP (a : PathArg) (ps : List PathArg) : Py PV := do
   let a0 ← fspath a
   let sep : PV := ⟨a0.isb, [47]⟩
