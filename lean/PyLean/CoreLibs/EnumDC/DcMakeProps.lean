@@ -107,11 +107,26 @@ def MakeDataclassContainers (E : DcEnv σ O) (M : MkEnv σ O) : Prop :=
         | .found => pure (some true)
         | .noMatch => pure none)
       t.mask (t.mask + 15) (DictSet.toU64 h &&& t.mask) (DictSet.toU64 h) s) ∧
+  -- the hash of `_PySet_Contains` and `frozenset___contains___impl` (Objects/setobject.c:2549-2562, :2609-2619)
+  (∀ (key : O) (s : σ), setKeyHash (hops E M) key s =
+    catchR (E.hash key s) fun e s1 =>
+      match M.setOf s1 key with
+      | some so =>
+        if E.catches e "TypeError" then .ok (DictSet.frozensetHashImpl so) s1
+        else if e.className = "TypeError" then
+          .error (.typeError (String.ofList ("cannot use '".toList ++ M.typeFQ key ++ "' as a set element (".toList ++
+            e.message.toList ++ ")".toList))) s1
+        else .error e s1
+      | none =>
+        if e.className = "TypeError" then
+          .error (.typeError (String.ofList ("cannot use '".toList ++ M.typeFQ key ++ "' as a set element (".toList ++
+            e.message.toList ++ ")".toList))) s1
+        else .error e s1) ∧
   -- `k in seen`, `frozenset.__contains__`
   (∀ (t : STab O) (key : O) (s : σ), setContains (hops E M) t key s =
-    thenR (hashIn (hops E M) "set element" key s) fun h s1 => setDoLookup (setCmpLocked (hops E M) key h) t h s1) ∧
+    thenR (setKeyHash (hops E M) key s) fun h s1 => setDoLookup (setCmpLocked (hops E M) key h) t h s1) ∧
   (∀ (t : STab O) (key : O) (s : σ), frozenContains (hops E M) t key s =
-    thenR (hashIn (hops E M) "set element" key s) fun h s1 => setDoLookup (setCmpFrozen (hops E M) key h) t h s1) ∧
+    thenR (setKeyHash (hops E M) key s) fun h s1 => setDoLookup (setCmpFrozen (hops E M) key h) t h s1) ∧
   -- set_add_entry_takeref, :253-336
   (∀ (t : STab O) (key : O) (h : Int) (i : Nat), setAddStep (hops E M) t key h i =
     match t.at i with
@@ -366,7 +381,7 @@ macro "hc_close" : tactic => `(tactic| ((repeat' (first | (apply thenR_congr; in
   simp_all [iteApp, pure_apply, bindR, thenR, throw_apply, hops]))
 
 theorem makeDataclassContainers_proven (E : DcEnv σ O) (M : MkEnv σ O) : MakeDataclassContainers E M := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro what key s
     simp only [hashIn, hops, catchR_tryCatch, throw_apply, iteApp, beq_iff_eq] <;> mk_close
   · intro key h s; rfl
@@ -378,6 +393,12 @@ theorem makeDataclassContainers_proven (E : DcEnv σ O) (M : MkEnv σ O) : MakeD
   · intro β step mask i perturb s; rfl
   · intro β step mask f i perturb s; simp only [setProbe, bindR, pure_apply] <;> mk_close
   · intro cmp t h s; rfl
+  · intro key s
+    simp only [setKeyHash, catchR_tryCatch]
+    apply catchR_congr; rfl; intro e s1
+    simp only [bindR, get_apply, thenR_ok, hops]
+    rcases h : M.setOf s1 key with _ | so <;> by_cases hc : E.catches e "TypeError" = true <;>
+      by_cases ht : e.className = "TypeError" <;> simp [hc, ht, pure_apply, throw_apply]
   · intro t key s; simp only [setContains, bindR] <;> mk_close
   · intro t key s; simp only [frozenContains, bindR] <;> mk_close
   · intro t key h i; rfl

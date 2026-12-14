@@ -12,7 +12,9 @@ Scope, stated once for the file:
 - The three local containers `seen = set()`, `annotations = {}` and `defaults = {}` (:1684-1686) are CPython's tables
   with their layout (`DcHashTab.lean`): a set's slots, a dict's index array and entries. Every store or membership test
   hashes the key with `hash()` (`DcEnv.hash`: Python code for a key that is not an exact `str`, called again on every
-  operation; an exact `TypeError` from it becomes the dict's or the set's own message, `hashIn`), then walks the probe
+  operation; an exact `TypeError` from it becomes the dict's or the set's own message, `hashIn`; a membership test
+  given a `set` key whose hash raised a `TypeError` or subclass uses `frozenset_hash_impl` of the key instead,
+  `setKeyHash`), then walks the probe
   sequence of that hash, comparing each entry by the container's own rule: the set compares the stored hash first and
   only then identity, the `str` shortcut and `stored == key` (`MkEnv.eqB`, Python code); the dict tests identity first
   (general table), or the stored hash then `stored == key` (unicode table, a key that is not an exact `str`). No other
@@ -72,6 +74,9 @@ structure MkEnv (σ O : Type) where
   typeFQ : O → List Char
   /-- The hash of an exact `str` with this text in this process. -/
   strHash : List Char → Int
+  /-- `PySet_Check(o)` (the real type: `set` or a subclass, whatever `__class__` says) and then the object's table in
+  this state (`DictSet.SetObj`), which `frozenset_hash_impl` reads; `none` for any other object. -/
+  setOf : σ → O → Option (DictSet.SetObj O)
   /-- A new exact `dict` object whose keys object is this table (`Py_EMPTY_KEYS` for `none`). -/
   mkDict : HDict O → σ → O × σ
   /-- A new cell holding `True` or `False`, its contents in a state, and a store into it. -/
@@ -97,8 +102,10 @@ structure MkEnv (σ O : Type) where
 
 /-! ### The local hash containers (`DcHashTab.lean`) -/
 
-/-- The operations the tables run on keys: `hash()`, `stored == key`, identity, exact `str`, `%T`. -/
-def hops (E : DcEnv σ O) (M : MkEnv σ O) : HOps σ O := ⟨E.hash, M.eqB, E.same, E.asStr, M.typeFQ⟩
+/-- The operations the tables run on keys: `hash()`, `stored == key`, identity, exact `str`, `%T`, the `TypeError`
+match of an exception (`E.catches`, subclasses included) and `PySet_Check` with the key's table. -/
+def hops (E : DcEnv σ O) (M : MkEnv σ O) : HOps σ O :=
+  ⟨E.hash, M.eqB, E.same, E.asStr, M.typeFQ, fun e => E.catches e "TypeError", M.setOf⟩
 
 /-- `frozenset(kwlist)` (Lib/keyword.py:64), the table `set_update_iterable_lock_held` (Objects/setobject.c:1222-1244)
 built at import with `set_add_key` per item of `kwlist`, in order: these are distinct exact `str`s, each stored with

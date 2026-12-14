@@ -10002,6 +10002,87 @@ class enumdc_DmQ(str):
         raise ValueError("eq")
 
 
+class enumdc_DmTE(TypeError):
+    pass
+
+
+# `set` subclasses whose `__class__` claims `str` (so `isinstance(o, str)` holds and `o.isidentifier()` is called):
+# `_PySet_Contains` and `frozenset.__contains__` retry a failed hash of a real `set` with `frozenset_hash_impl`
+# (Objects/setobject.c:2549-2562, :2609-2619) when the exception is a `TypeError` or subclass; `set.add` does not.
+class enumdc_DmSBase(set):
+    __class__ = property(lambda s: str)
+
+    def isidentifier(self):
+        enumdc_DMLOG.append(["isid", self.kind])
+        return True
+
+    def __repr__(self):
+        return "<" + self.kind + ">"
+
+
+class enumdc_DmS(enumdc_DmSBase):
+    kind = "S"
+
+
+class enumdc_DmSH(enumdc_DmSBase):
+    kind = "SH"
+
+    def __hash__(self):
+        enumdc_DMLOG.append(["hash", self.kind])
+        raise enumdc_DmTE("sh")
+
+
+class enumdc_DmSV(enumdc_DmSBase):
+    kind = "SV"
+
+    def __hash__(self):
+        enumdc_DMLOG.append(["hash", self.kind])
+        raise ValueError("sv")
+
+
+class enumdc_DmSX(enumdc_DmSBase):
+    kind = "SX"
+
+    def __hash__(self):
+        enumdc_DMLOG.append(["hash", self.kind])
+        raise TypeError("sx")
+
+
+class enumdc_DmSM(enumdc_DmSBase):
+    kind = "SM"
+
+    def __hash__(self):
+        enumdc_DMLOG.append(["hash", self.kind])
+        self.add(100 + len(self))
+        raise TypeError("sm")
+
+
+enumdc_DMSSET = {"S": enumdc_DmS, "SH": enumdc_DmSH, "SV": enumdc_DmSV, "SX": enumdc_DmSX, "SM": enumdc_DmSM}
+
+
+class enumdc_DmT(str):
+    def __new__(cls, t, h):
+        o = str.__new__(cls, t)
+        o.h = h
+        return o
+
+    def __hash__(self):
+        enumdc_DMLOG.append(["hash", enumdc_dmtxt(self)])
+        return self.h
+
+    def __eq__(self, other):
+        enumdc_DMLOG.append(["eqT", enumdc_dmtxt(self)])
+        return True
+
+
+class enumdc_DmN(str):
+    __class__ = property(lambda s: set)
+
+    def __hash__(self):
+        enumdc_DMLOG.append(["hash", enumdc_dmtxt(self)])
+        raise TypeError("n")
+
+
 enumdc_DMSUB = {"HV": enumdc_DmHV, "HT": enumdc_DmHT, "E": enumdc_DmE, "I": enumdc_DmI, "R": enumdc_DmR,
                 "C": enumdc_DmC, "K": enumdc_DmK, "F": enumdc_DmF, "Q": enumdc_DmQ}
 enumdc_DMSUBS = []
@@ -10057,6 +10138,10 @@ def enumdc_dmdec(x):
         return o
     if k == "re":
         return enumdc_DMSUBS[x[1]]
+    if k in ("ss", "ts", "ns"):
+        o = (enumdc_DMSSET[x[1]](x[2]) if k == "ss" else enumdc_DmT(x[1], x[2]) if k == "ts" else enumdc_DmN(x[1]))
+        enumdc_DMSUBS.append(o)
+        return o
     if k == "i":
         return x[1]
     if k == "none":
@@ -10083,6 +10168,8 @@ def enumdc_dmenc(v):
         return v
     if type(v) is int:
         return v
+    if isinstance(v, enumdc_DmSBase):
+        return ["o", "?"]
     if isinstance(v, str):
         return ["s", enumdc_dmtxt(v)]
     if v is enumdc_typing.Any:
@@ -10265,7 +10352,38 @@ def enumdc_dmgen(rng):
     rng.shuffle(fmts)
     items = [enumdc_dmgitem(rng) for _ in range(n)]
     mix = False
-    if rng.random() < .1:
+    if rng.random() < .12:
+        # `set` keys: the membership tests retry a failed hash of a real `set` (a `TypeError` or subclass) with
+        # `frozenset_hash_impl`, so an always-equal `str` subclass (`T`) of that hash makes it a duplicate; `set.add`
+        # has no retry; a `str` subclass claiming `set` as `__class__` (`N`) is not retried. No exact `str` key.
+        mix = True
+        specs = [(rng.choice(["S", "S", "SH", "SV", "SX", "SM"]), rng.sample(range(1, 7), rng.randrange(0, 4)))
+                 for _ in range(rng.randrange(1, 3))]
+        hs = []
+        for k, es in specs:
+            hs.append(hash(frozenset(es)))
+            if k == "SM":
+                hs += [hash(frozenset(es + [100 + len(es)])), hash(frozenset(es + [100 + len(es), 101 + len(es)]))]
+        pool, items = [], []
+        for _ in range(rng.randrange(1, 5)):
+            r = rng.random()
+            if pool and r < .15:
+                nm = ["re", rng.randrange(len(pool))]
+            elif specs and r < .55:
+                k, es = specs.pop(0)
+                nm = ["ss", k, es]
+                pool.append(nm)
+            elif r < .9:
+                h = rng.choice(hs) if rng.random() < .8 else hash(frozenset(rng.sample(range(1, 7), rng.randrange(0, 3))))
+                nm = ["ts", rng.choice(["a", "b"]), h]
+                pool.append(nm)
+            else:
+                nm = ["ns", rng.choice(["a", "b"])]
+                pool.append(nm)
+            r = rng.random()
+            items.append(nm if r < .6 else (["tu", [nm, ["t", "int"]]] if r < .85 else
+                                           ["tu", [nm, ["t", "int"], ["i", rng.randrange(3)]]]))
+    elif rng.random() < .1:
         # two always-equal names of hash 7: `name in seen` compares them (`__eq__` runs, the second is a duplicate)
         items = [["sub", "E", rng.choice(["a", "b"])], ["s", "c"], ["sub", "E", rng.choice(["a", "x"])]][:rng.randrange(1, 4)]
     elif rng.random() < .25:

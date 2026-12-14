@@ -51,6 +51,11 @@ structure HOps (σ O : Type) where
   strOf : O → Option (List Char)
   /-- `%T` of an object. -/
   typeFQ : O → List Char
+  /-- `PyErr_ExceptionMatches(PyExc_TypeError)`: the exception is a `TypeError` or of a subclass. -/
+  catchesTE : PyExc → Bool
+  /-- `PySet_Check(key)` (Include/setobject.h:36-38: `Py_TYPE(key)` is `set` or a subclass, the real type, not
+  `__class__`) and then the object's own table in this state, which `frozenset_hash_impl` reads. -/
+  setOf : σ → O → Option (DictSet.SetObj O)
 
 /-- `PyUnicode_CheckExact(a) && PyUnicode_CheckExact(b) && unicode_eq(a, b)`. -/
 def HOps.uniEq (H : HOps σ O) (a b : O) : Bool :=
@@ -147,17 +152,40 @@ def setDoLookup (cmp : Option (O × Int) → PyS σ SLook) (t : STab O) (h : Int
       | .noMatch => pure none)
     t.mask t.fuel (DictSet.toU64 h &&& t.mask) (DictSet.toU64 h)
 
-/-- `k in s` (`CONTAINS_OP` on a set: `_PySet_Contains`, :2545-2566, then `set_contains_entry` and `set_lookkey`,
-:414-430, with `set_compare_entry_lock_held`): the hash (the key here is a `str` instance, which cannot also be a `set`,
-so a failing hash is `set_unhashable_type`), then the lookup. -/
+/-- The hash of a membership test, as `_PySet_Contains` (:2549-2562) and `frozenset___contains___impl` (:2609-2619)
+both compute it: `_PyObject_HashFast(key)`; when it fails, a key that is not a `set` (`!PySet_Check(key)`, the real
+type) or an exception that is not a `TypeError` (`!PyErr_ExceptionMatches(PyExc_TypeError)`, subclasses included) goes
+to `set_unhashable_type` (:346-359: an exception of exactly the class `TypeError` replaced by `TypeError("cannot use
+'<%T of key>' as a set element (<str of it>)")`, any other one raised again as it is); otherwise the exception is
+cleared and the hash is `frozenset_hash_impl(key)` (:972-1012, `DictSet.frozensetHashImpl`) over the key's table as
+the failed `__hash__` left it: no copy, no Python code, no failure. -/
+def setKeyHash (H : HOps σ O) (k : O) : PyS σ Int :=
+  tryCatch (H.hash k) fun e => do
+    let s ← get
+    match H.setOf s k with
+    | some so =>
+      if H.catchesTE e then pure (DictSet.frozensetHashImpl so)
+      else if e.className == "TypeError" then
+        throw (.typeError (String.ofList ("cannot use '".toList ++ H.typeFQ k ++ "' as a set element (".toList ++
+          e.message.toList ++ ")".toList)))
+      else throw e
+    | none =>
+      if e.className == "TypeError" then
+        throw (.typeError (String.ofList ("cannot use '".toList ++ H.typeFQ k ++ "' as a set element (".toList ++
+          e.message.toList ++ ")".toList)))
+      else throw e
+
+/-- `k in s` (`CONTAINS_OP` on a set: `_PySet_Contains`, :2545-2564, then `set_contains_entry` and `set_lookkey`,
+:414-430, with `set_compare_entry_lock_held`): the hash of `setKeyHash` (a `set` key retried with
+`frozenset_hash_impl`), then the lookup. -/
 def setContains (H : HOps σ O) (t : STab O) (k : O) : PyS σ Bool := do
-  let h ← hashIn H "set element" k
+  let h ← setKeyHash H k
   setDoLookup (setCmpLocked H k h) t h
 
-/-- `frozenset.__contains__(k)` (`frozenset___contains___impl`, :2606-2627): the hash, then `set_do_lookup` with
-`set_compare_frozenset`. -/
+/-- `frozenset.__contains__(k)` (`frozenset___contains___impl`, :2606-2626): the hash of `setKeyHash` (the same
+retry for a `set` key), then `set_do_lookup` with `set_compare_frozenset`. -/
 def frozenContains (H : HOps σ O) (t : STab O) (k : O) : PyS σ Bool := do
-  let h ← hashIn H "set element" k
+  let h ← setKeyHash H k
   setDoLookup (setCmpFrozen H k h) t h
 
 /-- The `newsize` loop of `set_table_resize` (:494-498): `newsize <<= 1` while `newsize <= minused`, from
@@ -246,7 +274,8 @@ def setInsertNew (t : STab O) (key : O) (h : Int) : Option (STab O) := do
   if t1.fill * 5 < t.mask * 3 then some t1
   else setTableResize t1 (if t1.fill > 50000 then t1.fill * 2 else t1.fill * 4)
 
-/-- `s.add(k)` (`set_add_impl`, :2536-2542, `set_add_key`, :601-610): the hash, then `set_add_entry`. -/
+/-- `s.add(k)` (`set_add_impl`, :2536-2542, `set_add_key`, :601-610): the hash, then `set_add_entry`; a failing
+hash is `set_unhashable_type` whatever the key, with no retry for a `set` key (unlike the membership tests). -/
 def tabSetAdd (H : HOps σ O) (t : STab O) (k : O) : PyS σ (STab O) := do
   let h ← hashIn H "set element" k
   setAddEntry H t k h

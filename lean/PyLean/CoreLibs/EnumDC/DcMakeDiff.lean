@@ -8,7 +8,12 @@ over a universe mirroring the objects the Python side builds:
   `TypeError` (`HT`), logs and returns `7` with an `__eq__` that logs and is always true (`E`), always false (`F`) or
   raises `ValueError` (`Q`), logs and returns `8 * n + 3` (`C`) or `n` (`K`) for a counter `n` shared by both and
   bumped per call (with `__eq__ = str.__eq__`), or whose `isidentifier` logs and returns `0` (`I`) or raises `KeyError`
-  (`R`); the same instance again (`re`); tuples and lists; `int`s, `None`, `[]`; objects whose `__len__` logs and gives
+  (`R`); the same instance again (`re`); instances of `set` subclasses (`sset k i`, its `int` elements in the state)
+  whose `__class__` is a property giving `str` (so `isinstance(o, str)` is true) and whose `isidentifier` logs and is
+  true, with `set`'s `__hash__ = None` (`S`) or a `__hash__` that logs and raises a `TypeError` subclass (`SH`),
+  `ValueError` (`SV`), `TypeError` (`SX`), or adds `100 + len(self)` to the set and raises `TypeError` (`SM`); `str`
+  subclass instances whose `__hash__` logs and returns a given number and whose `__eq__` logs and is true (`tsub`), or
+  whose `__class__` is a property giving `set` and whose `__hash__` logs and raises `TypeError` (`nsub`); tuples and lists; `int`s, `None`, `[]`; objects whose `__len__` logs and gives
   the next of a list of lengths, with an `__iter__` over items (`w`) or with no iteration (`wn`);
 - `fields` itself an exact list, a generator logging each `next` (and raising `RuntimeError('g')` at its end, `genfail`),
   or the `int` `5`;
@@ -38,6 +43,12 @@ inductive MO where
   | str (t : List Char)
   /-- An instance of a `str` subclass: kind, text, identity. -/
   | sub (k : String) (t : List Char) (id : Nat)
+  /-- An instance of a `set` subclass claiming `str` as `__class__`: kind, its index in `DmS.ssets`. -/
+  | sset (k : String) (i : Nat)
+  /-- A `str` subclass instance of the given hash, always equal (`T`): text, hash, identity. -/
+  | tsub (t : List Char) (h : Int) (id : Nat)
+  /-- A `str` subclass instance claiming `set` as `__class__`, unhashable (`N`): text, identity. -/
+  | nsub (t : List Char) (id : Nat)
   /-- An exact `tuple` or `list`, its items in the state (`DmS.seqs`). -/
   | tup (i : Nat)
   | lst (i : Nat)
@@ -86,6 +97,8 @@ structure DmS where
   hctr : Nat := 0
   /-- The `str` subclass instances made so far, in order (`re` refers to them). -/
   subs : Array MO := #[]
+  /-- The elements of each `sset`, in the order they were added. -/
+  ssets : Array (List Int) := #[]
   iters : Array (List MO) := #[]
   gen : List MO := []
   genFail : Bool := false
@@ -115,6 +128,8 @@ abbrev DmM := PyS DmS
 def mTxt : MO → List Char
   | .str t => t
   | .sub _ t _ => t
+  | .tsub t _ _ => t
+  | .nsub t _ => t
   | _ => []
 
 def mLog (j : Json) : DmM Unit := modify fun s => { s with log := s.log.push j }
@@ -134,6 +149,9 @@ def mRepr (s : DmS) : Nat → MO → List Char
     | .int n => intText n
     | .str t => strRepr t
     | .sub _ t _ => strRepr t
+    | .tsub t _ _ => strRepr t
+    | .nsub t _ => strRepr t
+    | .sset k _ => ("<".toList ++ k.toList ++ ">".toList)
     | .tup i =>
       let xs := s.seqs.getD i []
       ['('] ++ mSep (xs.map (mRepr s d)) ++ (if xs.length == 1 then [','] else []) ++ [')']
@@ -172,7 +190,8 @@ def mGetattr (o : MO) (n : List Char) : DmM MO := fun s =>
       else if n == "VALUE".toList then some (.int 1)
       else none
     | .typingMod => if n == "Any".toList then some .anyT else none
-    | .str _ | .sub .. => if n == "isidentifier".toList then some (.isidM o) else none
+    | .str _ | .sub .. | .tsub .. | .nsub .. | .sset .. =>
+      if n == "isidentifier".toList then some (.isidM o) else none
     | .dict i => if n == "update".toList then some (.updM i) else none
     | _ => none
   match r with
@@ -199,11 +218,24 @@ def mHash (o : MO) : DmM Int :=
       let s ← get
       pure s.hctr
     else pure (mStrHash t)
+  | .tsub t h _ => do mLogHash t; pure h
+  | .nsub t _ => do mLogHash t; throw (.typeError "n")
+  | .sset k i =>
+    if k == "S" then throw (.typeError "unhashable type: 'enumdc_DmS'")
+    else do
+      mLogHash k.toList
+      if k == "SH" then throw (.named "enumdc_DmTE" "sh")
+      else if k == "SV" then throw (.valueError "sv")
+      else if k == "SX" then throw (.typeError "sx")
+      else do
+        modify fun s => let es := s.ssets.getD i []; { s with ssets := s.ssets.set! i (es ++ [((100 + es.length : Nat) : Int)]) }
+        throw (.typeError "sm")
   | .int n => pure n
   | .lst _ => throw (.typeError "unhashable type: 'list'")
   | _ => pure 1234567
 
-def mIsStr (o : MO) : Bool := match o with | .str _ | .sub .. => true | _ => false
+/-- `PyUnicode_Check(o)`: the real type (a `sset` is not a `str`, whatever its `__class__`). -/
+def mIsStr (o : MO) : Bool := match o with | .str _ | .sub .. | .tsub .. | .nsub .. => true | _ => false
 
 /-- `type(a).__eq__(a, b)`: `none` for `NotImplemented`. `E`, `F`, `Q` log; `str.__eq__` compares the texts of two
 `str` instances; `int.__eq__` two `int`s; `object.__eq__` is identity. -/
@@ -215,8 +247,10 @@ def mEqOwn (a b : MO) : Option (DmM Bool) :=
   | .sub "E" x _ => some (lg x (pure true))
   | .sub "F" x _ => some (lg x (pure false))
   | .sub "Q" x _ => some (lg x (throw (.valueError "eq")))
+  | .tsub x _ _ => some (do mLog (toJson [toJson "eqT", toJson (String.ofList x)]); pure true)
   | .str x => if mIsStr b then some (pure (x == mTxt b)) else none
   | .sub _ x _ => if mIsStr b then some (pure (x == mTxt b)) else none
+  | .nsub x _ => if mIsStr b then some (pure (x == mTxt b)) else none
   | .int n => match b with
     | .int m => some (pure (n == m))
     | _ => none
@@ -227,7 +261,7 @@ def mEqOwn (a b : MO) : Option (DmM Bool) :=
 `NotImplemented` is identity. -/
 def mEqB (a b : MO) : DmM Bool :=
   let refl := match a, b with
-    | .str _, .sub .. => true
+    | .str _, .sub .. | .str _, .tsub .. | .str _, .nsub .. => true
     | _, _ => false
   if refl then
     match mEqOwn b a with
@@ -244,8 +278,29 @@ def mEqB (a b : MO) : DmM Bool :=
 
 def mStrOf (o : MO) : Option (List Char) := match o with | .str t => some t | _ => none
 
+/-- `PyErr_ExceptionMatches(PyExc_TypeError)` in the universe: `TypeError` and the subclass `enumdc_DmTE`. -/
+def mCatchesTE (e : PyExc) : Bool :=
+  excIs (fun c => if c == "enumdc_DmTE" then ["TypeError"] else builtinParent c) e "TypeError"
+
+/-- The table of a set of `int`s (`hash(n) == n` for these), each added in order to a new set (`set_add_entry`, no
+compare matches: the `int`s are distinct). -/
+def mIntSetTab (es : List Int) : STab MO :=
+  (es.foldl (fun acc e => acc.bind fun t => setInsertNew t (MO.int e) e) (some {})).getD {}
+
+/-- The `SetObj` of an `sset`'s elements: its slots, `fill == used` (no deletion). -/
+def mSetObj (es : List Int) : DictSet.SetObj MO :=
+  let t := mIntSetTab es
+  { fill := t.fill, used := t.fill, mask := t.mask,
+    table := t.slots.map fun e => match e with | none => .null | some (k, h) => .active k h }
+
+/-- `PySet_Check(o)` and its table: only an `sset` is a `set`. -/
+def mSetOf (s : DmS) (o : MO) : Option (DictSet.SetObj MO) :=
+  match o with
+  | .sset _ i => some (mSetObj (s.ssets.getD i []))
+  | _ => none
+
 /-- The operations the universe's dicts run on keys. -/
-def dmH : HOps DmS MO := ⟨mHash, mEqB, (· == ·), mStrOf, fun _ => "object".toList⟩
+def dmH : HOps DmS MO := ⟨mHash, mEqB, (· == ·), mStrOf, fun _ => "object".toList, mCatchesTE, mSetOf⟩
 
 /-- The keys object `Py_EMPTY_KEYS` (a unicode table of size 8, no usable entry). -/
 def mEmptyKeys : DTab MO := { dictNewKeys 3 true with usable := 0 }
@@ -295,6 +350,7 @@ def mCall (f : MO) (args : List MO) : DmM MO := fun s =>
   match f, args with
   | .isidM o, [] =>
     match o with
+    | .sset k _ => .ok (.bool true) { s with log := s.log.push (toJson [toJson "isid", toJson k]) }
     | .sub "I" t _ => .ok (.int 0) { s with log := s.log.push (toJson [toJson "isid", toJson (String.ofList t)]) }
     | .sub "R" t _ => .error (.keyError "'i'") { s with log := s.log.push (toJson [toJson "isid", toJson (String.ofList t)]) }
     | _ => .ok (.bool (isIdent (String.ofList (mTxt o)))) s
@@ -385,6 +441,7 @@ def dmEnv : DcEnv DmS MO where
     | .int n => n != 0
     | .str t => !t.isEmpty
     | .sub _ t _ => !t.isEmpty
+    | .tsub t _ _ | .nsub t _ => !t.isEmpty
     | _ => true)
   call := mCall
   hash := mHash
@@ -395,13 +452,15 @@ def dmEnv : DcEnv DmS MO where
   asInt o := match o with | .int n => some n | _ => none
   ofStr t := .str t
   tupleItems _ := none
-  excParent c := if c == "enumdc_DmAE" then ["AttributeError"] else builtinParent c
+  excParent c :=
+    if c == "enumdc_DmAE" then ["AttributeError"] else if c == "enumdc_DmTE" then ["TypeError"] else builtinParent c
   same a b := a == b
   typeOf _ := .typ "type"
   noneO := .none
   fmt o := fun s => .ok (mRepr s 8 o) s
   isType o := pure (match o with | .typ _ | .cls => true | _ => false)
-  isStrInst o := pure (match o with | .str _ | .sub .. => true | _ => false)
+  -- `isinstance(o, str)`: the real type, then `__class__` (a `sset` claims `str`)
+  isStrInst o := pure (match o with | .str _ | .sub .. | .tsub .. | .nsub .. | .sset .. => true | _ => false)
   getattrO _ _ := throw (.typeError "~getattr")
   setattr := mSetattr
   objSetattr _ _ _ := pure ()
@@ -459,9 +518,12 @@ def dmMWith (tfq : List Char) (ck : MO → List MO → List (List Char × MO) �
   callKw := ck
   typeFQ o := match o with
     | .sub "HT" _ _ => tfq
+    | .sset k _ => (tfq.take (tfq.length - "enumdc_DmHT".length)) ++ "enumdc_Dm".toList ++ k.toList
+    | .nsub .. => (tfq.take (tfq.length - "enumdc_DmHT".length)) ++ "enumdc_DmN".toList
     | .lst _ => "list".toList
     | _ => "object".toList
   strHash := mStrHash
+  setOf := mSetOf
   mkDict d := mNewDict d
   newCell b s := (.cell s.cells.size, { s with cells := s.cells.push b })
   cellGet s c := match c with | .cell i => s.cells.getD i true | _ => true
@@ -491,6 +553,7 @@ def mEnc0 : MO → Json
   | .int n => toJson n
   | .str t => toJson [toJson "s", toJson (String.ofList t)]
   | .sub _ t _ => toJson [toJson "s", toJson (String.ofList t)]
+  | .tsub t _ _ | .nsub t _ => toJson [toJson "s", toJson (String.ofList t)]
   | .anyT => toJson [toJson "any"]
   | .fwdref => toJson [toJson "fr"]
   | .typ n => toJson [toJson "t", toJson n]
@@ -544,6 +607,21 @@ partial def mDec (j : Json) : StateM DmS MO := do
   | "re" => do
     let s ← get
     pure (s.subs.getD (((a.getD 1 .null).getNat?.toOption).getD 0) .none)
+  | "ss" => do
+    let s ← get
+    let o := MO.sset (str 1) s.ssets.size
+    set { s with ssets := s.ssets.push ((arr 2).map fun (x : Json) => (x.getInt?.toOption).getD 0), subs := s.subs.push o }
+    pure o
+  | "ts" => do
+    let s ← get
+    let o := MO.tsub (str 1).toList (((a.getD 2 .null).getInt?.toOption).getD 0) s.log.size
+    set { s with log := s.log.push Json.null, subs := s.subs.push o }
+    pure o
+  | "ns" => do
+    let s ← get
+    let o := MO.nsub (str 1).toList s.log.size
+    set { s with log := s.log.push Json.null, subs := s.subs.push o }
+    pure o
   | "i" => pure (.int (((a.getD 1 .null).getInt?.toOption).getD 0))
   | "none" => pure .none
   | "tu" | "li" => do

@@ -170,6 +170,13 @@ theorem hashIn_str (hL : StrLaw E M idP) (what : String) (t : List Char) (s : σ
   rw [hL.hash]
   rfl
 
+theorem setKeyHash_str (hL : StrLaw E M idP) (t : List Char) (s : σ) :
+    setKeyHash (hops E M) (E.ofStr t) s = .ok (M.strHash t) s := by
+  rw [setKeyHash, catchR_tryCatch]
+  simp only [hops]
+  rw [hL.hash]
+  rfl
+
 theorem setCmpLocked_str (hL : StrLaw E M idP) (w w' : List Char) (s : σ) :
     setCmpLocked (hops E M) (E.ofStr w) (M.strHash w) (some (E.ofStr w', M.strHash w')) s =
       .ok (if w' = w then .found else .noMatch) s := by
@@ -200,12 +207,12 @@ theorem setCmpFrozen_str (hL : StrLaw E M idP) (w w' : List Char) (s : σ) :
 
 theorem setContains_str (hL : StrLaw E M idP) (t : STab O) (texts : List (List Char)) (hg : SGood E M t texts)
     (w : List Char) (s : σ) : setContains (hops E M) t (E.ofStr w) s = .ok (texts.contains w) s := by
-  simp only [setContains, bindR, hashIn_str hL, thenR]
+  simp only [setContains, bindR, setKeyHash_str hL, thenR]
   exact setDoLookup_str hL t texts hg w _ (fun s => rfl) (fun w' s => setCmpLocked_str hL w w' s) s
 
 theorem frozenContains_str (hL : StrLaw E M idP) (t : STab O) (texts : List (List Char)) (hg : SGood E M t texts)
     (w : List Char) (s : σ) : frozenContains (hops E M) t (E.ofStr w) s = .ok (texts.contains w) s := by
-  simp only [frozenContains, bindR, hashIn_str hL, thenR]
+  simp only [frozenContains, bindR, setKeyHash_str hL, thenR]
   exact setDoLookup_str hL t texts hg w _ (fun s => rfl) (fun w' s => setCmpFrozen_str hL w w' s) s
 
 /-- `set_table_resize` of a table of exact `str`s gives a table of the same `str`s. -/
@@ -562,7 +569,7 @@ theorem checkName_str (hL : StrLaw E M idP) (seen : List (List Char)) (acc : MkA
   simp only [hL.isStr, thenR_ok, ↓reduceIte]
   rw [hL.ident t s, thenR_ok]
   have hkw : isKeywordS E M (E.ofStr t) s = .ok ((kwList.map String.toList).contains t) s := by
-    rw [(makeDataclassContainers_proven E M).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 (E.ofStr t), hkt]
+    rw [(makeDataclassContainers_proven E M).2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 (E.ofStr t), hkt]
     exact frozenContains_str hL kt _ hkg t s
   cases hid : idP t
   · simp only [Bool.not_false, ↓reduceIte, hL.repr, thenR_ok, throw_apply]
