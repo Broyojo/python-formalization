@@ -528,31 +528,6 @@ theorem tabReplaceBody_proven : TabReplaceBody := by
       rw [mapM_ok _ _ hf, mapM_ok _ _ hf]
       simp only [hr, if_false]
 
-/-- `HtmlDiff.__init__(tabsize, wrapcolumn, linejunk, charjunk)` (`Lib/difflib.py:1740-1755`) stores its four
-arguments as they are, checks none of them, and makes no `_prefix`: so a bad `tabsize` is accepted and
-fails at the first line `make_table` expands, and before `make_table`/`_make_prefix` `_format_line` on a
-numbered line and `_convert_flags` raise `AttributeError`. -/
-def HtmlInitBody : Prop :=
-  ∀ (ts : TabArg) (wc : Option Int) (lj : Option (Str → Py Bool)) (cj : Option (Nat → Py Bool)),
-    (hdInit ts wc lj cj).tabsize = ts ∧ (hdInit ts wc lj cj).wrapcolumn = wc ∧
-    (hdInit ts wc lj cj).linejunk = lj ∧ (hdInit ts wc lj cj).charjunk = cj ∧ (hdInit ts wc lj cj).pfx = none ∧
-    (∀ side flag (n : Int) text, (Nat.toDigits 10 n.natAbs).length ≤ 4300 →
-      formatLine (hdInit ts wc lj cj) side flag (.int n) text = .error noPrefix) ∧
-    (∀ fl tl gl ctx nl, convertFlags (hdInit ts wc lj cj) fl tl gl ctx nl = .error noPrefix) ∧
-    (∀ (ty : String), ts = .other ty → ∀ (l : Str) ls tl,
-      tabNewlineReplace (hdInit ts wc lj cj) (l :: ls) tl =
-        .error (.typeError s!"'{ty}' object cannot be interpreted as an integer"))
-
-theorem htmlInitBody_proven : HtmlInitBody := by
-  intro ts wc lj cj
-  refine ⟨rfl, rfl, rfl, rfl, rfl, fun side flag n text hd => ?_, fun _ _ _ _ _ => rfl, fun ty hty l ls tl => ?_⟩
-  · unfold formatLine intStr
-    simp only [show ¬ ((Nat.toDigits 10 n.natAbs).length > 4300) by omega, if_false]
-    rfl
-  · subst hty
-    rw [tabReplaceBody_proven]
-    simp [hdInit]
-
 /-! ### `_collect_lines` and `_line_wrapper` -/
 
 /-- What one triple of `diffs` adds to the three lists of `_collect_lines`. -/

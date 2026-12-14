@@ -375,40 +375,83 @@ def djrunMdiff (j : Json) : Except String Json := do
     (← lineFn (← field j "lj")) (← charFn (← field j "cj"))
   return encPy (fun (x : Json) => x) (.ok (djgenJ djitemJ g))
 
-/-! ### `diff_bytes` cases: `dfunc` yields `a`, `b`, the five strings joined with `str(n)`, then extra lines -/
+/-! ### `diff_bytes` cases: objects of a table of user classes; `dfunc` yields the decoded `a`, `b`, the five
+named arguments, `n` when asked, then extra lines -/
 
-def djbargOf (j : Json) : Except String BArg := do
+def djbobjOf (j : Json) : Except String BObj := do
   match j.getObjVal? "b" with
-  | .ok v => return .bytes (← nats v)
+  | .ok v => return .bytes (← getBool j "ba") (← nats v)
   | .error _ =>
-    let ty ← (← field j "ty").getStr?
-    match j.getObjVal? "r" with
-    | .ok v => return .other ty (.ok (← nats v))
-    | .error _ => return .other ty (.error (.valueError "repr boom"))
+    match j.getObjVal? "s" with
+    | .ok v => return .str (← nats v)
+    | .error _ => return .user (← getNat j "u")
 
-def djbgenOf (j : Json) : Except String (Gen BArg) := do
-  let xs ← (← (← field j "items").getArr?).toList.mapM djbargOf
+def djexcOf (j : Json) : Except String PyExc := do
+  match ← getStr j "raise" with
+  | "ValueError" => return .valueError (← getStr j "msg")
+  | "StopIteration" => return .stopIteration
+  | c => return .named c (← getStr j "msg")
+
+/-- A method of a user class: absent (`null`), returning an object, or raising. -/
+def djmethOf (ty name : String) (j : Json) : Except String (Py BObj) := do
+  if j.isNull then return .error (.named "AttributeError" s!"'{ty}' object has no attribute '{name}'")
+  match j.getObjVal? "ret" with
+  | .ok v => return .ok (← djbobjOf v)
+  | .error _ => return .error (← djexcOf j)
+
+structure DjUser where
+  ty : String
+  repr : Py Str
+  dec : Py BObj
+  enc : Py BObj
+
+def djuserOf (j : Json) : Except String DjUser := do
+  let ty ← getStr j "ty"
+  let r ← field j "repr"
+  let repr : Py Str ← if r.isNull then pure (.error (.valueError "repr boom")) else pure (.ok (← nats r))
+  return { ty, repr, dec := ← djmethOf ty "decode" (← field j "dec"), enc := ← djmethOf ty "encode" (← field j "enc") }
+
+def djworld (us : List DjUser) : BWorld where
+  decode k := match us[k]? with | some u => u.dec | none => .error (.named "AttributeError" "?")
+  encode k := match us[k]? with | some u => u.enc | none => .error (.named "AttributeError" "?")
+  tyName k := match us[k]? with | some u => u.ty | none => "?"
+  repr k := match us[k]? with | some u => u.repr | none => .ok []
+  attrSub c := c == "MyAttr"
+  stopSub _ := false
+
+def djbsideOf (j : Json) : Except String (Py (Gen BObj)) := do
+  let xs ← (← (← field j "items").getArr?).toList.mapM djbobjOf
   match ← (← field j "end").getStr? with
-  | "boom" => return (xs, .error (.valueError "iter boom"))
-  | "noniter" => return ([], .error (.typeError "'int' object is not iterable"))
-  | _ => return (xs, .ok ())
+  | "boom" => return .ok (xs, .error (.valueError "iter boom"))
+  | "noniter" => return .error (.typeError "'int' object is not iterable")
+  | "iterstop" => return .error .stopIteration
+  | _ => return .ok (xs, .ok ())
 
-def djdlineOf (j : Json) : Except String DLine := do
-  match j.getObjVal? "s" with
-  | .ok v => return .str (← nats v)
-  | .error _ => return .other (← (← field j "ty").getStr?)
+def djbobjJ : BObj → Json
+  | .bytes false b => Json.mkObj [("b", toJson b)]
+  | .bytes true b => Json.mkObj [("ba", toJson b)]
+  | .str s => Json.mkObj [("s", toJson s)]
+  | .user k => Json.mkObj [("u", toJson k)]
 
 def djrunBytes (j : Json) : Except String Json := do
-  let extra ← (← (← field j "extra").getArr?).toList.mapM djdlineOf
+  let us ← (← (← field j "users").getArr?).toList.mapM djuserOf
+  let W := djworld us
+  let extra ← (← (← field j "extra").getArr?).toList.mapM djbobjOf
   let dboom ← getBool j "dboom"
+  let yn ← getBool j "yn"
+  let dcall ← getStr j "dcall"
   let df : DFunc := fun a b f t fd td n lt =>
-    ((a ++ b ++ [f ++ t ++ fd ++ td ++ lt ++ decS n]).map .str ++ extra,
-      if dboom then .error (.valueError "dfunc boom") else .ok ())
-  let ns ← (← (← field j "named").getArr?).toList.mapM djbargOf
-  let g := diffBytes df (← djbgenOf (← field j "a")) (← djbgenOf (← field j "b"))
-    (ns.getD 0 (.bytes [])) (ns.getD 1 (.bytes [])) (ns.getD 2 (.bytes [])) (ns.getD 3 (.bytes []))
-    (← (← field j "n").getInt?) (ns.getD 4 (.bytes []))
-  return encPy (fun (x : Json) => x) (.ok (djgenJ (fun b => Json.arr (b.map toJson).toArray) g))
+    match dcall with
+    | "raise" => .error (.valueError "dfunc call")
+    | "stop" => .error .stopIteration
+    | _ => .ok (a ++ b ++ [f, t, fd, td, lt] ++ (if yn then [n] else []) ++ extra,
+        if dboom then .error (.valueError "dfunc boom") else .ok ())
+  let ns ← (← (← field j "named").getArr?).toList.mapM djbobjOf
+  let e : BObj := .bytes false []
+  let g := diffBytes W df (← djbsideOf (← field j "a")) (← djbsideOf (← field j "b"))
+    (ns.getD 0 e) (ns.getD 1 e) (ns.getD 2 e) (ns.getD 3 e) (← djbobjOf (← field j "n")) (ns.getD 4 e)
+  return encPy (fun (x : Json) => x) (.ok (djgenJ djbobjJ g))
+
 
 def run (fn : String) (j : Json) : Except String Json := do
   match fn with

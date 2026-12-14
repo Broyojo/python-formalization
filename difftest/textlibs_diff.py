@@ -3792,7 +3792,8 @@ class DifflibArea:
             return [out, None]
         return common.py_result(body)
 
-    # ---- diff_bytes with a dfunc that yields a, b, the joined strings and str(n), then extra lines
+    # ---- diff_bytes over bytes, bytearray, str and a table of user classes (fallible decode, encode
+    # and repr); dfunc yields the decoded a, b, the five named arguments, n when asked, then extra lines
     @classmethod
     def gen_bytes(cls, r):
         def byt():
@@ -3803,51 +3804,106 @@ class DifflibArea:
                 return [r.choice([0, 10, 97, 127, 128, 129, 200, 255]) for _ in range(r.randint(0, 4))]
             return [r.randrange(256) for _ in range(r.randint(0, 6))]
 
-        def arg(p_bad):
-            if r.random() < p_bad:
-                o, v = r.choice(["str", "int", "bad", "none"]), r.randrange(100)
-                ty, rep = {"str": ("str", "'s%d'" % v), "int": ("int", str(v)), "bad": ("Bad", None),
-                           "none": ("NoneType", "None")}[o]
-                d = {"o": o, "v": v, "ty": ty}
-                if rep is not None:
-                    d["r"] = [ord(ch) for ch in rep]
-                return d
+        def strv():
+            return [r.choice([0, 39, 34, 92, 97, 127, 128, 233, 0xdc7f, 0xdc80, 0xdcab, 0xdcff, 0xdd00, 0xd800])
+                    for _ in range(r.randint(0, 4))]
+
+        nu = r.randint(0, 5)
+
+        def obj(p_user=0.15, p_str=0.05):
+            k = r.random()
+            if nu and k < p_user:
+                return {"u": r.randrange(nu)}
+            if k < p_user + p_str:
+                return {"s": strv()}
             return {"b": byt(), "ba": r.random() < 0.2}
 
+        def meth():
+            k = r.random()
+            if k < 0.3:
+                return None
+            if k < 0.65:
+                return {"ret": obj(0.2, 0.5)}
+            return {"raise": r.choice(["ValueError", "MyAttr", "AttributeError", "StopIteration"]),
+                    "msg": "m%d" % r.randrange(3)}
+
+        users = []
+        for _ in range(nu):
+            users.append({"ty": r.choice(["D", "E", "Bad"]),
+                          "repr": None if r.random() < 0.15 else [ord(ch) for ch in "U%d'" % r.randrange(9)],
+                          "dec": meth(), "enc": meth()})
+
         def gen_side():
-            return {"items": [arg(0.05) for _ in range(r.randint(0, 4))],
-                    "end": r.choice(["ok"] * 8 + ["boom", "noniter"])}
+            return {"items": [obj() for _ in range(r.randint(0, 4))],
+                    "end": r.choice(["ok"] * 8 + ["boom", "noniter", "iterstop"])}
 
         def line():
             k = r.random()
-            if k < 0.6:
-                return {"s": [r.choice([0, 97, 127, 128, 233, 0xdc7f, 0xdc80, 0xdcab, 0xdcff, 0xdd00, 0xd800, 0x10000, 0x1f600])
-                              for _ in range(r.randint(0, 5))]}
-            if k < 0.8:
+            if nu and k < 0.25:
+                return {"u": r.randrange(nu)}
+            if k < 0.75:
+                return {"s": [r.choice([0, 97, 127, 128, 233, 0xdc7f, 0xdc80, 0xdcab, 0xdcff, 0xdd00, 0xd800,
+                                        0x10000, 0x1f600]) for _ in range(r.randint(0, 5))]}
+            if k < 0.9:
                 return {"s": [r.randrange(128) for _ in range(r.randint(0, 4))]}
-            return {"ty": "int"}
+            return {"b": byt(), "ba": r.random() < 0.5}
 
-        return {"mod": "textlibs", "fn": "difflib.bytes", "a": gen_side(), "b": gen_side(),
-                "named": [arg(0.06) for _ in range(5)], "n": r.choice([0, 3, -1, 12]),
+        return {"mod": "textlibs", "fn": "difflib.bytes", "users": users, "a": gen_side(), "b": gen_side(),
+                "named": [obj(0.1, 0.06) for _ in range(5)], "n": obj(0.3, 0.3),
+                "yn": r.random() < 0.2, "dcall": r.choice(["ok"] * 18 + ["raise", "stop"]),
                 "extra": [line() for _ in range(r.randint(0, 3))], "dboom": r.random() < 0.1}
 
     @classmethod
     def run_bytes(cls, c):
         import difflib
 
-        class Bad:
-            def __repr__(self):
-                raise ValueError("repr boom")
+        class MyAttr(AttributeError):
+            pass
+
+        excs = {"ValueError": ValueError, "MyAttr": MyAttr, "AttributeError": AttributeError,
+                "StopIteration": StopIteration}
+        objs = []
 
         def obj(x):
-            if "b" in x:
-                return bytearray(x["b"]) if x["ba"] else bytes(x["b"])
-            o = x["o"]
-            return {"str": "s%d" % x["v"], "int": x["v"], "bad": Bad(), "none": None}[o]
+            if "u" in x:
+                return objs[x["u"]]
+            if "s" in x:
+                return "".join(map(chr, x["s"]))
+            return bytearray(x["b"]) if x["ba"] else bytes(x["b"])
+
+        def method(m):
+            def f(self, *args):
+                assert args == ("ascii", "surrogateescape")
+                if "ret" in m:
+                    return obj(m["ret"])
+                raise excs[m["raise"]](*([] if m["raise"] == "StopIteration" else [m["msg"]]))
+            return f
+
+        for k, u in enumerate(c["users"]):
+            ns = {"_k": k}
+            rep = u["repr"]
+            if rep is None:
+                def __repr__(self):
+                    raise ValueError("repr boom")
+            else:
+                def __repr__(self, s="".join(map(chr, rep))):
+                    return s
+            ns["__repr__"] = __repr__
+            if u["dec"] is not None:
+                ns["decode"] = method(u["dec"])
+            if u["enc"] is not None:
+                ns["encode"] = method(u["enc"])
+            objs.append(type(u["ty"], (), ns)())
+
+        class IterStop:
+            def __iter__(self):
+                raise StopIteration
 
         def side(s):
             if s["end"] == "noniter":
                 return 5
+            if s["end"] == "iterstop":
+                return IterStop()
             items = [obj(x) for x in s["items"]]
             if s["end"] == "boom":
                 def it():
@@ -3857,20 +3913,39 @@ class DifflibArea:
             return items
 
         def dfunc(a, b, f, t, fd, td, n, lt):
-            yield from a
-            yield from b
-            yield f + t + fd + td + lt + str(n)
-            for x in c["extra"]:
-                yield "".join(map(chr, x["s"])) if "s" in x else 7
-            if c["dboom"]:
-                raise ValueError("dfunc boom")
+            if c["dcall"] == "raise":
+                raise ValueError("dfunc call")
+            if c["dcall"] == "stop":
+                raise StopIteration
+
+            def it():
+                yield from a
+                yield from b
+                yield from (f, t, fd, td, lt)
+                if c["yn"]:
+                    yield n
+                for x in c["extra"]:
+                    yield obj(x)
+                if c["dboom"]:
+                    raise ValueError("dfunc boom")
+            return it()
+
+        def desc(x):
+            if type(x) is bytes:
+                return {"b": list(x)}
+            if type(x) is bytearray:
+                return {"ba": list(x)}
+            if type(x) is str:
+                return {"s": [ord(ch) for ch in x]}
+            return {"u": x._k}
 
         def body():
             out = []
             nm = [obj(x) for x in c["named"]]
             try:
-                for x in difflib.diff_bytes(dfunc, side(c["a"]), side(c["b"]), nm[0], nm[1], nm[2], nm[3], c["n"], nm[4]):
-                    out.append(list(x))
+                for x in difflib.diff_bytes(dfunc, side(c["a"]), side(c["b"]), nm[0], nm[1], nm[2], nm[3],
+                                            obj(c["n"]), nm[4]):
+                    out.append(desc(x))
             except Exception as e:
                 return [out, ["exc", {"exc": type(e).__name__, "msg": str(e)}]]
             return [out, None]

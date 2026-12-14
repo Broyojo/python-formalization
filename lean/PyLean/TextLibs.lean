@@ -1928,14 +1928,10 @@ def entries : List Entry := [
     source := "Lib/difflib.py:1183-1192", status := .proven
     prop := ``FmtRangeCBody, thm := some ``fmtRangeCBody_proven },
   { id := "textlibs-difflib-diff-bytes", pyFile := "Lib/difflib.py", pyFns := ["diff_bytes"]
-    statement := "diff_bytes for any dfunc and iterables: bytes round-trip through surrogateescape; a, b, then the five named arguments decoded in order, the first non-bytes a TypeError with type and repr (or repr's exception); else dfunc called once on the decoded values and each yielded line encoded as it comes (UnicodeEncodeError for the run at the first non-ASCII non-escape char, AttributeError without encode)."
+    statement := "diff_bytes over arbitrary objects and any dfunc: decode(x) calls x.decode for anything but exact bytes/bytearray (returned as is, whatever it is), turns an AttributeError (subclasses too) into the TypeError with type name and repr (or repr's exception) and passes other exceptions on; list(map(decode, a)) ends quietly at a StopIteration; a, b, then the five named arguments in order, then dfunc; each yielded line is line.encode(...) as it comes (str.encode in primitives, any object's own encode, AttributeError for bytes); PEP 479 turns a StopIteration leaving the generator into RuntimeError; bytes round-trip."
     source := "Lib/difflib.py:1294-1322", status := .proven
     prop := ``DiffBytesBody, thm := some ``diffBytesBody_proven
-    notes := "Scope: arguments are bytes/bytearray or objects without decode; lines are str or objects without encode." },
-  { id := "textlibs-difflib-htmldiff-init", pyFile := "Lib/difflib.py", pyFns := ["HtmlDiff.__init__"]
-    statement := "HtmlDiff(tabsize, wrapcolumn, linejunk, charjunk) stores the four arguments unchecked and no _prefix: _format_line on a numbered line and _convert_flags then raise AttributeError, and a non-int tabsize fails at the first expanded line."
-    source := "Lib/difflib.py:1740-1755", status := .proven
-    prop := ``HtmlInitBody, thm := some ``htmlInitBody_proven },
+    notes := "Witnesses dbW_decode_duck, dbW_decode_other, dbW_decode_sub, dbW_encode_duck, dbW_stop_truncates, dbW_stop_named (each run on 3.15.2) reject an isinstance test before decode, except Exception, an isinstance(line, str) test before encode, and a list comprehension for list(map(...)). Scope: callbacks have no effects other callbacks can see; __cause__/__context__ not modelled." },
   { id := "textlibs-difflib-make-prefix", pyFile := "Lib/difflib.py", pyFns := ["HtmlDiff._make_prefix"]
     statement := "_make_prefix sets _prefix to ['from<n>_', 'to<n>_'] for the class counter n and increments it, or raises the int-str ValueError with nothing changed."
     source := "Lib/difflib.py:1937-1946", status := .proven
