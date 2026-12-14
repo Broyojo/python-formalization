@@ -8714,6 +8714,8 @@ class GlobArea:
             root = {"o": "int"}
         elif rk < 0.42:
             root = {"b": []} if r.random() < 0.5 else {"s": []}
+        elif rk < 0.44:
+            root, prefix = {"pl": {"b": list(b"R")}}, b"R"
         dir_fd = None if r.random() < 0.7 else r.choice([5, 5, 5, 5, 5, -100, 2 ** 31, -2 ** 31 - 1])
         dkey = None if dir_fd in (None, -100) else dir_fd
         fs = cls.gen_fs(r, prefix, dkey, dir_fd)
@@ -8742,7 +8744,7 @@ class GlobArea:
             pb = b"/".join(out)
             pat = pb if isb else pb.decode("utf-8", "surrogateescape")
         c.update(pat=cls.pv(pat), root=root, dir_fd=dir_fd, rec=r.random() < 0.6, incl=r.random() < 0.3,
-                 fs=fs, aud=[e for e in ["glob.glob", "glob.glob/2"] if r.random() < 0.02])
+                 fs=fs, aud=[e for e in ["glob.glob", "glob.glob/2"] if r.random() < (0.3 if c["fn"] == "glob.iglob_aud" else 0.02)])
         return c
 
     @classmethod
@@ -8788,9 +8790,11 @@ class GlobArea:
     @classmethod
     def gen(cls, r):
         f = r.choice(["has_magic", "ishidden", "isrecursive", "escape", "translate", "translate", "translate", "compile",
-                      "join", "glob", "glob", "glob", "iglob", "iglob", "iterdir", "rlistdir", "glob0", "glob1", "glob2",
-                      "lexists", "isdir"])
+                      "join", "glob", "glob", "glob", "iglob", "iglob", "iglob_aud", "iterdir", "rlistdir", "glob0", "glob1", "glob2",
+                      "lexists", "isdir", "select", "select", "select", "select", "gcompile", "sscandir"])
         c = {"mod": "textlibs", "fn": "glob." + f}
+        if f in ("select", "gcompile", "sscandir"):
+            return cls.gen_sel(r, c, f)
         if f in ("has_magic", "isrecursive"):
             c["x"] = cls.gen_obj(r)
         elif f == "ishidden":
@@ -8845,6 +8849,131 @@ class GlobArea:
                 c["b"] = cls.pv(b.encode("utf-8", "surrogateescape") if isb else b)
         return c
 
+    SEL_SEGS = ["*", "*", "**", "**", "?", "a", "b", ".a", "[ab]", "*a", "", ".", "..", "x*", "\xe9", "ab", "a?",
+                "[!a]*", "\udcff"]
+    SEL_NAMES = [b"a", b"b", b"ab", b".a", b"x*", "\xe9".encode(), b"\xff", b"aa", b"c"]
+
+    @staticmethod
+    def join_pf(b, nm):
+        return b + (b"/" if b and not b.endswith(b"/") else b"") + nm
+
+    @classmethod
+    def gen_sfs(cls, r, root):
+        """A tree for the selector cases: scandir by path bytes (with and without a trailing '/'),
+        lstat by path bytes; entries are [name, is_dir(), is_dir(follow_symlinks=False)]."""
+        lst, sc = [], []
+        DIR, REG, LNK = 0o40755, 0o100644, 0o120777
+
+        def listing(b, depth):
+            if r.random() < 0.05:
+                return {"e": r.choice([13, 20, 2])}
+            ents = []
+            for nm in r.sample(cls.SEL_NAMES, r.randint(0, 4)):
+                kind = r.choice("dddffl") if depth < 3 else r.choice("ffl")
+                full = cls.join_pf(b, nm)
+                isd = kind == "d" or (kind == "l" and r.random() < 0.5)
+                isdnf = kind == "d"
+                if r.random() < 0.05:
+                    isd = {"e": r.choice([13, 5, 2])}
+                if r.random() < 0.05:
+                    isdnf = {"e": r.choice([13, 5])}
+                ents.append([list(nm), isd, isdnf])
+                if r.random() < 0.9:
+                    lst.append([None, list(full), {"m": DIR if kind == "d" else (LNK if kind == "l" else REG)}])
+                if kind == "d" or (kind == "l" and isd is True):
+                    if r.random() < 0.9:
+                        lst.append([None, list(full + b"/"), {"m": DIR}])
+                    sub = listing(full, depth + 1)
+                    sc.append([list(full), sub])
+                    sc.append([list(full + b"/"), sub if r.random() < 0.95 else {"e": 13}])
+            stop = r.choice([5, 13]) if r.random() < 0.04 else None
+            return {"ents": ents, "stop": stop}
+
+        rb = root.encode("utf-8", "surrogateescape") if isinstance(root, str) else root
+        top = listing(rb, 0)
+        if rb:
+            sc.append([list(rb), top])
+            lst.append([None, list(rb), {"m": DIR}])
+        if rb.endswith(b"/") and len(rb) > 1:
+            sc.append([list(rb[:-1]), top])
+        return {"lstat": lst, "stat": [], "open": [], "scan": sc, "fdscan": [], "close": []}
+
+    @classmethod
+    def gen_sel(cls, r, c, f):
+        isb = r.random() < 0.08
+        root = r.choice(["R/", "R/", "./", "/R/", "R", ""])
+        if r.random() < 0.03:
+            root = r.choice(["R\x00/", "\ud800/"])
+        rootv = root.encode("utf-8", "surrogatepass") if isb else root
+        fs = cls.gen_sfs(r, root.encode("utf-8", "surrogatepass") if "\x00" not in root and "\ud800" not in root else b"R/")
+        n = r.choice([1, 1, 2, 2, 3, 4])
+        parts = [r.choice(cls.SEL_SEGS) for _ in range(n)]
+        if r.random() < 0.3:
+            # parts taken from the tree
+            names = [bytes(p) for _, p, _ in fs["lstat"]]
+            if names:
+                pth = r.choice(names).decode("utf-8", "surrogateescape")
+                parts = [x for x in pth.split("/") if x] or parts
+                parts = [x if r.random() < 0.6 else r.choice(["*", "**", "?" + x[1:], "[" + x[:1] + "]" + x[1:]])
+                         for x in parts]
+        sep = "/" if r.random() < 0.95 else r.choice(["\\", "", "//"])
+        c.update(fs=fs, parts=[cps(x) for x in parts], sep=cps(sep), cs=r.random() < 0.7, ped=r.random() < 0.2,
+                 recur=r.choice(["no", "yes", "nosym", "nosym"]), root=cls.pv(rootv), ex=r.random() < 0.15,
+                 alt=None if r.random() < 0.6 else cps(r.choice(["\\", "", ":", "ab"])))
+        if f == "sscandir":
+            paths = [bytes(p) for p, _ in fs["scan"]]
+            pb = r.choice(paths) if paths and r.random() < 0.85 else b"nope/"
+            c["root"] = cls.pv(pb if isb else pb.decode("utf-8", "surrogateescape"))
+        return c
+
+    @staticmethod
+    def sel_match(regex, s, pos=None):
+        if isinstance(s, bytes):
+            raise TypeError("cannot use a string pattern on a bytes-like object")
+        k = sum(cps(regex)) + sum(cps(s)) + 3 * (pos or 0)
+        if k % 13 == 0:
+            raise ValueError("mboom")
+        return None if k % 4 == 0 else True
+
+    class FakeSelRe:
+        def __getattr__(self, k):
+            return getattr(re, k)
+
+        @staticmethod
+        def compile(regex, flags=0):
+            if sum(cps(regex)) % 29 == 0:
+                raise ValueError("cboom")
+            k = regex + ("I" if flags & re.IGNORECASE else "")
+            return _glob_types.SimpleNamespace(match=lambda s, *pos: GlobArea.sel_match(k, s, *pos))
+
+    @classmethod
+    def run_sel(cls, c, f, G, GP):
+        fo = cls.FakeOs(c["fs"], GP)
+        G.os, GP.os = fo, fo
+        rec = {"no": False, "yes": True, "nosym": G._no_recurse_symlinks}[c["recur"]]
+        SG = G._StringGlobber
+        saved = SG.__dict__["lexists"]
+        SG.lexists = staticmethod(GP.lexists)
+        G._compile_pattern.cache_clear()
+        try:
+            root = cls.unpv(c["root"])
+            if f == "sscandir":
+                return [[cls.pv(n), cls.pv(p)] for _e, n, p in SG.scandir(root)]
+            if f == "gcompile":
+                G.re = cls.FakeCompileRe()
+                g = SG(txt(c["sep"]), c["cs"], c["ped"], rec)
+                alt = None if c["alt"] is None else txt(c["alt"])
+                return g.compile(txt(c["parts"][0]) if c["parts"] else "", alt)
+            G.re = cls.FakeSelRe()
+            g = SG(txt(c["sep"]), c["cs"], c["ped"], rec)
+            parts = [txt(x) for x in c["parts"]]
+            sel = g.selector(parts[::-1])
+            return cls.run_gen(sel(root, c["ex"]))
+        finally:
+            SG.lexists = saved
+            G.re = re
+            G._compile_pattern.cache_clear()
+
     class FakeOs:
         curdir = "."
         fspath = staticmethod(os.fspath)
@@ -8858,7 +8987,7 @@ class GlobArea:
             self.fdscan = {fd: a for fd, a in fs["fdscan"]}
             self.cl = {fd: e for fd, e in fs["close"]}
             self.path = _glob_types.SimpleNamespace(split=_glob_posixpath.split, join=_glob_posixpath.join,
-                                                    lexists=gp.lexists, isdir=gp.isdir)
+                                                    lexists=gp.lexists, isdir=gp.isdir, sep="/", altsep=None)
 
         def _st(self, k, path, dir_fd):
             b = _glob_conv(k, path)
@@ -8895,11 +9024,11 @@ class GlobArea:
                 isb = isinstance(arg, bytes)
             if "e" in a:
                 raise OSError(a["e"], "x")
-            return GlobArea.FakeScan(a, isb)
+            return GlobArea.FakeScan(a, isb, None if isinstance(arg, int) else _glob_conv("scandir", arg))
 
     class FakeScan:
-        def __init__(self, a, isb):
-            self.a, self.isb = a, isb
+        def __init__(self, a, isb, b=None):
+            self.a, self.isb, self.b = a, isb, b
 
         def __enter__(self):
             return self
@@ -8908,26 +9037,44 @@ class GlobArea:
             return False
 
         def __iter__(self):
-            for nm, isdir in self.a["ents"]:
-                nm = bytes(nm)
-                yield GlobArea.FakeEntry(nm if self.isb else nm.decode("utf-8", "surrogateescape"), isdir)
+            for e in self.a["ents"]:
+                nm = bytes(e[0])
+                ent = GlobArea.FakeEntry(nm if self.isb else nm.decode("utf-8", "surrogateescape"), e[1],
+                                         e[2] if len(e) > 2 else e[1])
+                if self.b is not None:
+                    jp = GlobArea.join_pf(self.b, nm)
+                    ent.path = jp if self.isb else jp.decode("utf-8", "surrogateescape")
+                yield ent
             if self.a["stop"] is not None:
                 raise OSError(self.a["stop"], "x")
 
     class FakeEntry:
-        def __init__(self, name, isdir):
-            self.name, self.d = name, isdir
+        def __init__(self, name, isdir, isdirnf=None):
+            self.name, self.d, self.dnf = name, isdir, isdirnf
 
-        def is_dir(self):
-            if isinstance(self.d, dict):
-                raise OSError(self.d["e"], "x")
-            return self.d
+        def is_dir(self, *, follow_symlinks=True):
+            d = self.d if follow_symlinks else self.dnf
+            if isinstance(d, dict):
+                raise OSError(d["e"], "x")
+            return d
 
     class FakeSys:
         def __init__(self, evs):
             self.evs = evs
+            self.calls = []
+
+        @staticmethod
+        def enc_arg(i, x):
+            if x is None or isinstance(x, bool):
+                return x
+            if isinstance(x, (str, bytes)):
+                return GlobArea.pv(x)
+            if isinstance(x, int) and i != 2:
+                return {"i": x}
+            return {"o": type(x).__qualname__}
 
         def audit(self, ev, *args):
+            self.calls.append([ev, [self.enc_arg(i, x) for i, x in enumerate(args)]])
             if ev in self.evs:
                 raise RuntimeError("hook")
 
@@ -8984,8 +9131,11 @@ class GlobArea:
                     G._compile_pattern.cache_clear()
             if f == "join":
                 return cls.pv(realglob._join(cls.unpv(c["d"]), cls.unpv(c["b"])))
+            if f in ("select", "gcompile", "sscandir"):
+                return cls.run_sel(c, f, G, GP)
             fo = cls.FakeOs(c["fs"], GP)
-            G.os, GP.os, G.sys = fo, fo, cls.FakeSys(c["aud"])
+            fsys = cls.FakeSys(c["aud"])
+            G.os, GP.os, G.sys = fo, fo, fsys
             pat = cls.unpv(c["pat"])
             root = None if c["root"] is None else PathArea.obj(c["root"])
             dfd, rec, incl = c["dir_fd"], c["rec"], c["incl"]
@@ -8993,6 +9143,13 @@ class GlobArea:
                 return [cls.pv(x) for x in G.glob(pat, root_dir=root, dir_fd=dfd, recursive=rec, include_hidden=incl)]
             if f == "iglob":
                 return cls.run_gen(G.iglob(pat, root_dir=root, dir_fd=dfd, recursive=rec, include_hidden=incl))
+            if f == "iglob_aud":
+                try:
+                    G.iglob(pat, root_dir=root, dir_fd=dfd, recursive=rec, include_hidden=incl)
+                    raised = None
+                except Exception as e:
+                    raised = type(e).__name__
+                return {"aud": fsys.calls, "raised": raised}
             d, b = cls.unpv(c["d"]), cls.unpv(c["b"])
             if f == "iterdir":
                 return cls.run_gen(G._iterdir(d, dfd, c["dironly"]))

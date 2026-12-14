@@ -1,5 +1,5 @@
 import PyLean.DiffCore
-import PyLean.TextLibs.GlobModel
+import PyLean.TextLibs.GlobSel
 import PyLean.TextLibs.FnmatchDiff
 
 /-! `glob.*` difftest cases; see `GlobArea` in `difftest/textlibs_diff.py`. The file system is the
@@ -91,12 +91,97 @@ def encRun (r : Run) : Json :=
 
 def encList (l : List PV) : Json := toJson (l.map encPV)
 
+def encAObj : AObj → Json
+  | .none => Json.null
+  | .bool b => toJson b
+  | .int n => Json.mkObj [("i", toJson n)]
+  | .path (.val v) => encPV v
+  | .path (.fsp c _ _) => Json.mkObj [("o", toJson c)]
+  | .path (.other c) => Json.mkObj [("o", toJson c)]
+
+def encAud (c : AudCall) : Json := Json.arr #[toJson c.ev, Json.arr (c.args.map encAObj).toArray]
+
 /-- The fake `re.compile` of `_compile_pattern`. -/
 def fakeCompile (regex : S) (ign : Bool) : Py (S × Bool) :=
   if regex.sum % 7 = 0 then .error (.valueError "cboom") else .ok (regex, ign)
 
+/-- An unused matcher (the `gcompile` cases only look at what `re.compile` returned). -/
+def fakeMtU (_ : S × Bool) (_ : PV) (_ : Option Nat) : Py Bool := .ok true
+
+def decEB (j : Json) : Except String (Except Nat Bool) :=
+  match j.getBool? with
+  | .ok b => pure (.ok b)
+  | .error _ => do return .error (← (← field j "e").getNat?)
+
+def decSListing (a : Json) : Except String (Except Nat (List SEnt × Option Nat)) := do
+  if let .ok e := a.getObjVal? "e" then return .error (← e.getNat?)
+  let ents ← (← (← field a "ents").getArr?).toList.mapM fun x => do
+    let p ← x.getArr?
+    return ({ name := ← nats p[0]!, isDir := ← decEB p[1]!, isDirNF := ← decEB p[2]! } : SEnt)
+  let stop ← match ← field a "stop" with
+    | .null => pure none
+    | s => some <$> s.getNat?
+  return .ok (ents, stop)
+
+def decSOs (j : Json) : Except String SOs := do
+  let lst ← decTbl (← field j "lstat") fun a => decErrOr a "m" fun m => UInt32.ofNat <$> m.getNat?
+  let sc ← (← (← field j "scan").getArr?).toList.mapM fun x => do
+    let a ← x.getArr?
+    return (← nats a[0]!, ← decSListing a[1]!)
+  return { lstat := fun b => (lk lst (none, b)).getD (.error 2)
+           scandir := fun b => (lk sc b).getD (.error 2)
+           fuel := 2000 }
+
+/-- The fake `re.compile` of the selector cases: `ValueError('cboom')` when the code points of the
+regex sum to a multiple of 29; the matcher is the regex with `I` appended when `re.IGNORECASE`. -/
+def fakeSelCp (regex : S) (ign : Bool) : Py S :=
+  if regex.sum % 29 = 0 then .error (.valueError "cboom") else .ok (regex ++ (if ign then [73] else []))
+
+/-- Its `match(s[, pos])`. -/
+def fakeSelMt (k : S) (s : PV) (pos : Option Nat) : Py Bool :=
+  if s.isb then .error (.typeError "cannot use a string pattern on a bytes-like object")
+  else
+    let n := k.sum + s.s.sum + 3 * pos.getD 0
+    if n % 13 = 0 then .error (.valueError "mboom") else .ok (n % 4 != 0)
+
+def encGRun (r : GRun PV) : Json :=
+  Json.mkObj [("ys", toJson (r.ys.map encPV)),
+    ("exc", match r.exc with
+      | none => Json.null
+      | some e => toJson [e.className, e.message])]
+
+def decRecur (j : Json) : Except String Recur := do
+  match ← j.getStr? with
+  | "no" => pure .no
+  | "yes" => pure .yes
+  | _ => pure .noSym
+
+def runSel (fn : String) (j : Json) : Except String Json := do
+  let so ← decSOs (← field j "fs")
+  let parts ← (← (← field j "parts").getArr?).toList.mapM nats
+  let F := GFields.init (← nats (← field j "sep")) (← getBool j "cs") (← getBool j "ped")
+    (← decRecur (← field j "recur"))
+  let root ← decPVg (← field j "root")
+  match fn with
+  | "glob.sscandir" =>
+    return encPy (fun (l : List (SEnt × PV × PV) × Option PyExc) =>
+      toJson (l.1.map fun (_, n, p) => Json.arr #[encPV n, encPV p])) (strScandir so root)
+  | "glob.gcompile" =>
+    let alt ← match ← field j "alt" with
+      | .null => pure none
+      | a => some <$> nats a
+    let r := gCompile F (strOps so fakeCompile fakeMtU) (parts.headD []) alt
+    return encPy (fun (p : S × Bool) => Json.arr #[toJson p.1, toJson p.2]) r
+  | _ =>
+    let O := strOps so fakeSelCp fakeSelMt
+    let ex ← getBool j "ex"
+    return encPy encGRun (do
+      let sel ← selector F O parts
+      sel root ex)
+
 def run (fn : String) (j : Json) : Except String Json := do
   match fn with
+  | "glob.select" | "glob.gcompile" | "glob.sscandir" => runSel fn j
   | "glob.has_magic" => return encPy toJson (hasMagic (← decObj (← field j "x")))
   | "glob.isrecursive" => return encPy toJson (.ok (isrecursive (← decObj (← field j "x"))) : Py Bool)
   | "glob.ishidden" => return encPy toJson (ishidden (← decPVg (← field j "x")))
@@ -119,11 +204,17 @@ def run (fn : String) (j : Json) : Except String Json := do
     let rec_ ← getBool j "rec"
     let incl ← getBool j "incl"
     let auds ← (← (← field j "aud").getArr?).toList.mapM Json.getStr?
-    let aud : String → Py Unit := fun ev =>
+    let aud : String → List AObj → Py Unit := fun ev _ =>
       if auds.contains ev then .error (.named "RuntimeError" "hook") else .ok ()
     match fn with
-    | "glob.glob" => return encPy encList (glob fakeCp fakeMt aud o pat root dfd rec_ incl)
-    | "glob.iglob" => return encPy encRun (iglob fakeCp fakeMt aud o pat root dfd rec_ incl)
+    | "glob.glob" => return encPy encList (glob fakeCp fakeMt aud o pat root dfd rec_ incl).2
+    | "glob.iglob" => return encPy encRun (iglob fakeCp fakeMt aud o pat root dfd rec_ incl).2
+    | "glob.iglob_aud" =>
+      let r := iglob fakeCp fakeMt aud o pat root dfd rec_ incl
+      return Json.mkObj [("ok", Json.mkObj [("aud", Json.arr (r.1.map encAud).toArray),
+        ("raised", match r.2 with
+          | .ok _ => Json.null
+          | .error e => toJson e.className)])]
     | _ =>
       let d ← decPVg (← field j "d")
       let b ← decPVg (← field j "b")

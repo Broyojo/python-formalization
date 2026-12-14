@@ -34,8 +34,9 @@ Scope limits, stated:
 * The file system does not change during one call of `glob`, and the iteration of an `iglob`
   iterator; with that, a generator is fully described by what it yields and how it ends (`Run`).
   A consumer that stops early sees a prefix of `ys`. The audit events of `os.scandir`, `open` and
-  `os.listdir` (`PySys_Audit`) are not modelled; the two `sys.audit` calls of `iglob` are a
-  callback that can raise.
+  `os.listdir` (`PySys_Audit`) are not modelled; the two `sys.audit` calls of `iglob` are
+  modelled with their arguments, as the calls the hooks see in order (`AudCall`), and a hook is a
+  callback of the event and its arguments that can raise.
 * The recursion of `_rlistdir` is bounded by `GOs.fuel` (Python's own bound is the recursion limit,
   `RecursionError`, not modelled).
 * `pathname` is a `str` or a `bytes`; `dir_fd` is `None` or an `int`; `recursive` and
@@ -662,33 +663,70 @@ def iglobR {M : Type} (cp : PV → Py M) (mt : M → PathArg → Py Bool) (o : G
           | .error e => .raise e
 termination_by pathname.s.length
 
-/-- `iglob(pathname, *, root_dir, dir_fd, recursive, include_hidden)`, `Lib/glob.py:46-88`: an
-exception raised by the call itself, or the iterator returned (its run). `aud` is `sys.audit` of
-the event (its arguments are those of the call), which raises if a hook does. -/
-def iglob {M : Type} (cp : PV → Py M) (mt : M → PathArg → Py Bool) (aud : String → Py Unit)
+/-- An argument of `sys.audit` as a hook receives it: `None`, a `bool`, an `int`, or a path argument
+(`pathname`, a `str` or `bytes`; `root_dir`, any object, before `os.fspath`). -/
+inductive AObj where
+  | none
+  | bool (b : Bool)
+  | int (n : Int)
+  | path (a : PathArg)
+  deriving Inhabited
+
+/-- One `sys.audit(event, *args)` call, as every audit hook sees it. -/
+structure AudCall where
+  ev : String
+  args : List AObj
+  deriving Inhabited
+
+/-- `None` or the object. -/
+def AObj.ofRoot : Option PathArg → AObj
+  | Option.none => AObj.none
+  | some a => .path a
+
+/-- `None` or the `int`. -/
+def AObj.ofFd : Option Int → AObj
+  | Option.none => AObj.none
+  | some n => .int n
+
+/-- `iglob(pathname, *, root_dir, dir_fd, recursive, include_hidden)`, `Lib/glob.py:46-88`: the
+`sys.audit` calls the call makes, in order, and the exception raised by the call itself or the
+iterator returned (its run). `aud ev args` is what the audit hooks do with the event: return, or
+raise (`sys.audit` raises the hook's exception, `Python/sysmodule.c` `sys_audit_impl`). Both audit
+calls run when `iglob` is called, before `os.fspath(root_dir)` and before the generator `_iglob`
+is created (`iglob` is not itself a generator function). -/
+def iglob {M : Type} (cp : PV → Py M) (mt : M → PathArg → Py Bool) (aud : String → List AObj → Py Unit)
     (o : GOs) (pathname : PV) (rootDir : Option PathArg) (dirFd : Option Int) (rec incl : Bool) :
-    Py Run := do
-  aud "glob.glob"
-  aud "glob.glob/2"
-  let root ← match rootDir with
-    | some a => fspath a
-    | none => pure ⟨pathname.isb, []⟩
-  let it := iglobR cp mt o pathname root dirFd rec false incl
-  if pathname.s = [] ∨ (rec ∧ isrecursive (.pv ⟨pathname.isb, pathname.s.take 2⟩)) then
-    match it.ys with
-    | [] =>
-      match it.exc with
-      | none => .ok it
-      | some e => .error e
-    | s :: rest => .ok (if s.s ≠ [] then it else ⟨rest, it.exc⟩)
-  else .ok it
+    List AudCall × Py Run :=
+  let a1 : List AObj := [.path (.val pathname), .bool rec]
+  match aud "glob.glob" a1 with
+  | .error e => ([⟨"glob.glob", a1⟩], .error e)
+  | .ok () =>
+    let a2 : List AObj := [.path (.val pathname), .bool rec, AObj.ofRoot rootDir, AObj.ofFd dirFd]
+    let tr : List AudCall := [⟨"glob.glob", a1⟩, ⟨"glob.glob/2", a2⟩]
+    match aud "glob.glob/2" a2 with
+    | .error e => (tr, .error e)
+    | .ok () => (tr, do
+      let root ← match rootDir with
+        | some a => fspath a
+        | none => pure ⟨pathname.isb, []⟩
+      let it := iglobR cp mt o pathname root dirFd rec false incl
+      if pathname.s = [] ∨ (rec ∧ isrecursive (.pv ⟨pathname.isb, pathname.s.take 2⟩)) then
+        match it.ys with
+        | [] =>
+          match it.exc with
+          | none => .ok it
+          | some e => .error e
+        | s :: rest => .ok (if s.s ≠ [] then it else ⟨rest, it.exc⟩)
+      else .ok it)
 
 /-- `glob(pathname, *, root_dir, dir_fd, recursive, include_hidden)`, `Lib/glob.py:16-44`:
-`list(iglob(...))`. -/
-def glob {M : Type} (cp : PV → Py M) (mt : M → PathArg → Py Bool) (aud : String → Py Unit)
+`list(iglob(...))`, with `iglob`'s audit calls. -/
+def glob {M : Type} (cp : PV → Py M) (mt : M → PathArg → Py Bool) (aud : String → List AObj → Py Unit)
     (o : GOs) (pathname : PV) (rootDir : Option PathArg) (dirFd : Option Int) (rec incl : Bool) :
-    Py (List PV) := do
-  let it ← iglob cp mt aud o pathname rootDir dirFd rec incl
-  it.toList
+    List AudCall × Py (List PV) :=
+  let r := iglob cp mt aud o pathname rootDir dirFd rec incl
+  (r.1, do
+    let it ← r.2
+    it.toList)
 
 end PyLean.TextLibs.Glob

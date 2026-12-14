@@ -363,34 +363,45 @@ theorem iglobRSpec_proven : IglobRSpec := by
 /-! ### `iglob`, `glob` -/
 
 /-- `iglob(pathname, *, root_dir, dir_fd, recursive, include_hidden)`, for every audit hook,
-compiler, matcher and file system: the audit events `glob.glob` then `glob.glob/2` (a hook's
-exception raised), then `os.fspath(root_dir)` (its exception raised; `pathname[:0]` without one);
+compiler, matcher and file system. When called, it makes the audit call
+`sys.audit('glob.glob', pathname, recursive)`; if a hook raises, that is the only audit call and
+the call raises the exception. Otherwise it makes
+`sys.audit('glob.glob/2', pathname, recursive, root_dir, dir_fd)` (`root_dir` and `dir_fd` as
+passed: `None` or the object); if a hook raises, the call raises it. Otherwise, after exactly
+these two audit calls: `os.fspath(root_dir)` (its exception raised; `pathname[:0]` without one);
 then the run `it` of `_iglob(pathname, root, dir_fd, recursive, False)`; for an empty `pathname`
 or, with `recursive`, one starting `'**'`, its first item is taken at once: an exception it raises
 is raised by `iglob` itself, and an empty first item is dropped. -/
 def IglobSpec : Prop :=
   IglobRSpec ∧
-  ∀ (M : Type) (cp : PV → Py M) (mt : M → PathArg → Py Bool) (aud : String → Py Unit) (o : GOs)
-    (pathname : PV) (rootDir : Option PathArg) (dfd : Option Int) (rec incl : Bool),
-    (∀ e, aud "glob.glob" = .error e → iglob cp mt aud o pathname rootDir dfd rec incl = .error e) ∧
-    (aud "glob.glob" = .ok () → ∀ e, aud "glob.glob/2" = .error e →
-      iglob cp mt aud o pathname rootDir dfd rec incl = .error e) ∧
-    (aud "glob.glob" = .ok () → aud "glob.glob/2" = .ok () →
-      (∀ a e, rootDir = some a → fspath a = .error e → iglob cp mt aud o pathname rootDir dfd rec incl = .error e) ∧
+  ∀ (M : Type) (cp : PV → Py M) (mt : M → PathArg → Py Bool) (aud : String → List AObj → Py Unit)
+    (o : GOs) (pathname : PV) (rootDir : Option PathArg) (dfd : Option Int) (rec incl : Bool),
+    let a1 : List AObj := [.path (.val pathname), .bool rec]
+    let a2 : List AObj := [.path (.val pathname), .bool rec,
+      (match rootDir with | none => .none | some a => .path a),
+      (match dfd with | none => .none | some n => .int n)]
+    (∀ e, aud "glob.glob" a1 = .error e →
+      iglob cp mt aud o pathname rootDir dfd rec incl = ([⟨"glob.glob", a1⟩], .error e)) ∧
+    (aud "glob.glob" a1 = .ok () → ∀ e, aud "glob.glob/2" a2 = .error e →
+      iglob cp mt aud o pathname rootDir dfd rec incl =
+        ([⟨"glob.glob", a1⟩, ⟨"glob.glob/2", a2⟩], .error e)) ∧
+    (aud "glob.glob" a1 = .ok () → aud "glob.glob/2" a2 = .ok () →
+      (iglob cp mt aud o pathname rootDir dfd rec incl).1 = [⟨"glob.glob", a1⟩, ⟨"glob.glob/2", a2⟩] ∧
+      (∀ a e, rootDir = some a → fspath a = .error e → (iglob cp mt aud o pathname rootDir dfd rec incl).2 = .error e) ∧
       (∀ root, (rootDir = none ∧ root = ⟨pathname.isb, []⟩ ∨ ∃ a, rootDir = some a ∧ fspath a = .ok root) →
         (¬ (pathname.s = [] ∨ (rec = true ∧ pathname.s.take 2 = [42, 42])) →
-          iglob cp mt aud o pathname rootDir dfd rec incl = .ok (iglobR cp mt o pathname root dfd rec false incl)) ∧
+          (iglob cp mt aud o pathname rootDir dfd rec incl).2 = .ok (iglobR cp mt o pathname root dfd rec false incl)) ∧
         ((pathname.s = [] ∨ (rec = true ∧ pathname.s.take 2 = [42, 42])) →
           ((iglobR cp mt o pathname root dfd rec false incl).ys = [] → ∀ e,
             (iglobR cp mt o pathname root dfd rec false incl).exc = some e →
-            iglob cp mt aud o pathname rootDir dfd rec incl = .error e) ∧
+            (iglob cp mt aud o pathname rootDir dfd rec incl).2 = .error e) ∧
           ((iglobR cp mt o pathname root dfd rec false incl).ys = [] →
             (iglobR cp mt o pathname root dfd rec false incl).exc = none →
-            iglob cp mt aud o pathname rootDir dfd rec incl = .ok ⟨[], none⟩) ∧
+            (iglob cp mt aud o pathname rootDir dfd rec incl).2 = .ok ⟨[], none⟩) ∧
           (∀ y rest, (iglobR cp mt o pathname root dfd rec false incl).ys = y :: rest → y.s ≠ [] →
-            iglob cp mt aud o pathname rootDir dfd rec incl = .ok (iglobR cp mt o pathname root dfd rec false incl)) ∧
+            (iglob cp mt aud o pathname rootDir dfd rec incl).2 = .ok (iglobR cp mt o pathname root dfd rec false incl)) ∧
           (∀ y rest, (iglobR cp mt o pathname root dfd rec false incl).ys = y :: rest → y.s = [] →
-            iglob cp mt aud o pathname rootDir dfd rec incl =
+            (iglob cp mt aud o pathname rootDir dfd rec incl).2 =
               .ok ⟨rest, (iglobR cp mt o pathname root dfd rec false incl).exc⟩))))
 
 /-- The tail of `iglob` after the audits and `root_dir`: the first-item skip, when `c`. -/
@@ -404,11 +415,18 @@ def iglobTail (it : Run) (c : Prop) [Decidable c] : Py Run :=
     | s :: rest => .ok (if s.s ≠ [] then it else ⟨rest, it.exc⟩)
   else .ok it
 
-theorem iglob_eq {M : Type} (cp : PV → Py M) (mt : M → PathArg → Py Bool) (aud : String → Py Unit)
+theorem aobj_root (r : Option PathArg) :
+    AObj.ofRoot r = (match r with | none => .none | some a => .path a) := by cases r <;> rfl
+
+theorem aobj_fd (r : Option Int) :
+    AObj.ofFd r = (match r with | none => .none | some a => .int a) := by cases r <;> rfl
+
+theorem iglob_eq {M : Type} (cp : PV → Py M) (mt : M → PathArg → Py Bool) (aud : String → List AObj → Py Unit)
     (o : GOs) (pathname : PV) (rootDir : Option PathArg) (dfd : Option Int) (rec incl : Bool) (root : PV)
-    (h1 : aud "glob.glob" = .ok ()) (h2 : aud "glob.glob/2" = .ok ())
+    (h1 : aud "glob.glob" [.path (.val pathname), .bool rec] = .ok ())
+    (h2 : aud "glob.glob/2" [.path (.val pathname), .bool rec, AObj.ofRoot rootDir, AObj.ofFd dfd] = .ok ())
     (hr : rootDir = none ∧ root = ⟨pathname.isb, []⟩ ∨ ∃ a, rootDir = some a ∧ fspath a = .ok root) :
-    iglob cp mt aud o pathname rootDir dfd rec incl =
+    (iglob cp mt aud o pathname rootDir dfd rec incl).2 =
       iglobTail (iglobR cp mt o pathname root dfd rec false incl)
         (pathname.s = [] ∨ (rec = true ∧ pathname.s.take 2 = [42, 42])) := by
   have hrec : isrecursive (.pv ⟨pathname.isb, pathname.s.take 2⟩) = decide (pathname.s.take 2 = [42, 42]) :=
@@ -426,10 +444,12 @@ theorem iglob_eq {M : Type} (cp : PV → Py M) (mt : M → PathArg → Py Bool) 
     · rw [if_neg hc, if_neg hc]
 
 theorem iglobSpec_proven : IglobSpec := by
-  refine ⟨iglobRSpec_proven, fun M cp mt aud o pathname rootDir dfd rec incl =>
-    ⟨fun e he => ?_, fun h1 e he => ?_, fun h1 h2 => ⟨fun a e ha he => ?_, fun root hr => ?_⟩⟩⟩
-  · simp [iglob, he, bind, Except.bind]
-  · simp [iglob, h1, he, bind, Except.bind]
+  refine ⟨iglobRSpec_proven, fun M cp mt aud o pathname rootDir dfd rec incl => ?_⟩
+  simp only [← aobj_root, ← aobj_fd]
+  refine ⟨fun e he => ?_, fun h1 e he => ?_, fun h1 h2 => ⟨?_, fun a e ha he => ?_, fun root hr => ?_⟩⟩
+  · simp [iglob, he]
+  · simp [iglob, h1, he]
+  · simp [iglob, h1, h2]
   · subst ha; simp [iglob, h1, h2, he, bind, Except.bind]
   · rw [iglob_eq cp mt aud o pathname rootDir dfd rec incl root h1 h2 hr]
     refine ⟨fun hc => ?_, fun hc => ⟨fun hy e he => ?_, fun hy he => ?_, fun y rest hy hne => ?_,
@@ -443,21 +463,22 @@ theorem iglobSpec_proven : IglobSpec := by
     · simp only [iglobTail, hc, ite_true, hy, he, ne_eq, not_true_eq_false, ite_false]
 
 
-/-- `glob(...)` is `list(iglob(...))`: `iglob`'s exception, else the run's items, or the exception
-it ends in. With `IglobSpec` this pins every case. -/
+/-- `glob(...)` is `list(iglob(...))`: the same audit calls as `iglob`; `iglob`'s exception, else the
+run's items, or the exception it ends in. With `IglobSpec` this pins every case. -/
 def GlobSpec : Prop :=
   IglobSpec ∧
-  ∀ (M : Type) (cp : PV → Py M) (mt : M → PathArg → Py Bool) (aud : String → Py Unit) (o : GOs)
-    (pathname : PV) (rootDir : Option PathArg) (dfd : Option Int) (rec incl : Bool),
-    (∀ e, iglob cp mt aud o pathname rootDir dfd rec incl = .error e →
-      glob cp mt aud o pathname rootDir dfd rec incl = .error e) ∧
-    (∀ it, iglob cp mt aud o pathname rootDir dfd rec incl = .ok it →
-      (it.exc = none → glob cp mt aud o pathname rootDir dfd rec incl = .ok it.ys) ∧
-      (∀ e, it.exc = some e → glob cp mt aud o pathname rootDir dfd rec incl = .error e))
+  ∀ (M : Type) (cp : PV → Py M) (mt : M → PathArg → Py Bool) (aud : String → List AObj → Py Unit)
+    (o : GOs) (pathname : PV) (rootDir : Option PathArg) (dfd : Option Int) (rec incl : Bool),
+    (glob cp mt aud o pathname rootDir dfd rec incl).1 = (iglob cp mt aud o pathname rootDir dfd rec incl).1 ∧
+    (∀ e, (iglob cp mt aud o pathname rootDir dfd rec incl).2 = .error e →
+      (glob cp mt aud o pathname rootDir dfd rec incl).2 = .error e) ∧
+    (∀ it, (iglob cp mt aud o pathname rootDir dfd rec incl).2 = .ok it →
+      (it.exc = none → (glob cp mt aud o pathname rootDir dfd rec incl).2 = .ok it.ys) ∧
+      (∀ e, it.exc = some e → (glob cp mt aud o pathname rootDir dfd rec incl).2 = .error e))
 
 theorem globSpec_proven : GlobSpec := by
   refine ⟨iglobSpec_proven, fun M cp mt aud o pathname rootDir dfd rec incl =>
-    ⟨fun e he => ?_, fun it hi => ⟨fun hx => ?_, fun e hx => ?_⟩⟩⟩
+    ⟨rfl, fun e he => ?_, fun it hi => ⟨fun hx => ?_, fun e hx => ?_⟩⟩⟩
   · simp [glob, he, bind, Except.bind]
   · simp [glob, hi, hx, bind, Except.bind, Run.toList]
   · simp [glob, hi, hx, bind, Except.bind, Run.toList]
