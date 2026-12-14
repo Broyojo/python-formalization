@@ -1,6 +1,7 @@
 import PyLean.DiffCore
 import PyLean.Fractions.Format
 import PyLean.Fractions.CtorOne
+import PyLean.Fractions.ObjDiff
 
 /-! Differential-testing handler for `fractions` cases (`"mod": "fractions"`).
 
@@ -81,6 +82,7 @@ def getCtorArg (j : Json) : Except String CtorArg := do
     rational := ← optPair (← v.getObjVal? "rational") }
 
 def run (fn : String) (j : Json) : Except String Json := do
+  if fn.startsWith "o_" then return ← Obj.runCase fn j
   match fn with
   | "ctor1" => return encPy encFrac (ofOne (← getCtorArg j))
   | "ctor" => return encPy encFrac (ofInts (← getBig j "n") (← getBig j "d"))

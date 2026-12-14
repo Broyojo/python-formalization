@@ -280,8 +280,486 @@ def rand_ctor_obj(rng):
         ["ratio", enc(a), enc(b)], ["ratio", enc(a), enc(b), enc(c)], ["ratioraises", "from callback"],
         ["ratiotype"], ["rationaltype"], ["inttype"], ["none"], ["object"]])
 
+# ---------------------------------------------------------------------------
+# Object-level cases ("o_*"): which object comes back, of which class, and what the
+# other operand is asked. An operand that is not an exact builtin travels as its answers
+# to every question the source can ask (computed here by asking the real object), and
+# the Lean side answers from that table (Fractions/ObjDiff.lean). Calls and operators the
+# model leaves to the operand travel the same way, keyed by their arguments.
+
+import operator
+import struct
+from abc import abstractmethod
+import decimal as _decimal_mod
+
+try:
+    import _decimal
+    C_DEC = _decimal_mod.Decimal is _decimal.Decimal
+except ImportError:
+    C_DEC = False
+
+
+class Sub(Fraction):
+    pass
+
+
+class Abs1(Fraction):
+    @abstractmethod
+    def zz(self): ...
+
+    @abstractmethod
+    def aa(self): ...
+
+
+class Abs2(Fraction):
+    @abstractmethod
+    def zz(self): ...
+
+
+class RC(Fraction):
+    def _richcmp(self, other, op):
+        return "rc:" + op.__name__
+
+
+CLASSES = [Fraction, Sub, Abs1, Abs2, RC]
+
+
+def bits(x):
+    return struct.unpack("<Q", struct.pack("<d", x))[0]
+
+
+def unbits(b):
+    return struct.unpack("<d", struct.pack("<Q", b))[0]
+
+
+EXC = {"RuntimeError": RuntimeError, "ValueError": ValueError, "TypeError": TypeError,
+       "AttributeError": AttributeError}
+
+
+def answer(spec):
+    """An answer spec is a value, or ["raise", cls, msg]."""
+    if isinstance(spec, list) and spec and spec[0] == "raise":
+        raise EXC[spec[1]](spec[2])
+    return dec(spec) if isinstance(spec, dict) else spec
+
+
+class Named:
+    def __repr__(self):
+        return type(self).__name__ + "()"
+
+
+class RatObj(Named, numbers.Rational):
+    def __init__(self, n, d):
+        self.n, self.d = n, d
+
+    numerator = property(lambda self: answer(self.n))
+    denominator = property(lambda self: answer(self.d))
+    __hash__ = None
+
+
+for _name in RatObj.__abstractmethods__ - {"numerator", "denominator"}:
+    setattr(RatObj, _name, lambda self, *a: NotImplemented)
+RatObj.__abstractmethods__ = frozenset()
+
+
+def _payload(p):
+    p = answer(p)
+    return tuple(dec(t) for t in p) if isinstance(p, list) else p
+
+
+class RatioObj(Named):
+    def __init__(self, p):
+        self.p = p
+
+    def as_integer_ratio(self):
+        return _payload(self.p)
+
+
+class FloatSub(float):
+    pass
+
+
+class FloatSubRatio(float):
+    def __new__(cls, v, p):
+        o = float.__new__(cls, v)
+        o.p = p
+        return o
+
+    def as_integer_ratio(self):
+        return _payload(self.p)
+
+
+class DecSub(Decimal):
+    pass
+
+
+class DecSubRatio(Decimal):
+    def __new__(cls, v, p):
+        o = Decimal.__new__(cls, v)
+        o.p = p
+        return o
+
+    def as_integer_ratio(self):
+        return _payload(self.p)
+
+
+class IntSub(int):
+    pass
+
+
+class IntegralObj:
+    def __init__(self, i, r):
+        self.i, self.r = i, r
+
+    def __int__(self):
+        return answer(self.i)
+
+    def __repr__(self):
+        return answer(self.r)
+
+
+numbers.Integral.register(IntegralObj)
+
+
+class BadClass:
+    @property
+    def __class__(self):
+        raise RuntimeError("no class")
+
+    def __repr__(self):
+        return "BadClass()"
+
+
+class Num:
+    """A slot value that is not an int."""
+
+    def __init__(self, s, t, n, a):
+        self.s, self.t, self.n, self.a = s, t, n, a
+
+    def __str__(self):
+        return answer(self.s)
+
+    __repr__ = __str__
+
+    def __bool__(self):
+        return answer(self.t)
+
+    def __neg__(self):
+        return answer(self.n)
+
+    def __abs__(self):
+        return answer(self.a)
+
+
+class Opaque(Named):
+    pass
+
+
+def make_val(sp, objs, ins):
+    """Build the Python value of a spec. Objects are numbered in `objs`, Fraction inputs in
+    `ins`, in the order the Lean side allocates them."""
+    k, a = sp[0], sp[1:]
+    if k == "int":
+        return dec(a[0])
+    if k == "bool":
+        return bool(a[0])
+    if k == "float":
+        return unbits(a[0])
+    if k == "dec":
+        return Decimal(a[0])
+    if k == "str":
+        return a[0]
+    if k == "none":
+        return None
+    if k == "cls":
+        return CLASSES[a[0]]
+    if k == "frac":
+        f = CLASSES[a[0]]._from_coprime_ints(make_val(a[1], objs, ins), make_val(a[2], objs, ins))
+        ins.append(f)
+        return f
+    o = {"rat": lambda: RatObj(a[0], a[1]), "ratio": lambda: RatioObj(a[0]),
+         "intsub": lambda: IntSub(dec(a[0])), "floatsub": lambda: FloatSub(unbits(a[0])),
+         "floatsubratio": lambda: FloatSubRatio(unbits(a[0]), a[1]),
+         "decsub": lambda: DecSub(a[0]), "decsubratio": lambda: DecSubRatio(a[0], a[1]),
+         "integral": lambda: IntegralObj(a[0], a[1]), "badclass": lambda: BadClass(),
+         "num": lambda: Num(*a), "opaque": lambda: Opaque(), "inttype": lambda: int}[k]()
+    objs.append(o)
+    return o
+
+
+def encdec(v):
+    t = v.as_tuple()
+    coeff = int("".join(map(str, t.digits)) or "0")
+    if t.exponent == "F":
+        return {"dec": ["inf", t.sign]}
+    if t.exponent in ("n", "N"):
+        return {"dec": ["nan", t.sign, t.exponent == "N", coeff]}
+    return {"dec": ["fin", t.sign, coeff, t.exponent]}
+
+
+def encv(v, objs, ins):
+    """The model's encoding of a Python value."""
+    if v is None:
+        return None
+    if v is NotImplemented:
+        return "NI"
+    if type(v) is bool:
+        return {"bool": v}
+    if type(v) is int:
+        return {"int": enc(v)}
+    if type(v) is float:
+        return {"float": bits(v)}
+    if type(v) is str:
+        return {"str": v}
+    if type(v) is Decimal:
+        return encdec(v)
+    if issubclass(type(v), Fraction):
+        idx = next((i for i, f in enumerate(ins) if f is v), "new")
+        return {"frac": [type(v).__name__, encv(v._numerator, objs, ins),
+                         encv(v._denominator, objs, ins)], "id": idx}
+    if type(v) is tuple and len(v) == 2:
+        return {"pair": [encv(v[0], objs, ins), encv(v[1], objs, ins)]}
+    if issubclass(type(v), type) and v in CLASSES:
+        return {"cls": CLASSES.index(v)}
+    for i, o in enumerate(objs):
+        if o is v:
+            return {"obj": i}
+    return {"opaque": type(v).__name__}
+
+
+def ask(thunk, conv=lambda v: v):
+    try:
+        return {"ok": conv(thunk())}
+    except Exception as e:
+        return {"exc": type(e).__name__, "msg": str(e)}
+
+
+def describe_obj(x, objs, ins):
+    """Every answer the source can ask of an object the model does not compute."""
+    ev = lambda v: encv(v, objs, ins)
+
+    def ratio():
+        r = x.as_integer_ratio()
+        try:
+            it = iter(r)
+        except TypeError:
+            return {"noniter": type(r).__name__}
+        return {"items": [ev(t) for t in it]}
+
+    return {
+        "isRational": ask(lambda: isinstance(x, numbers.Rational)),
+        "isIntegral": ask(lambda: isinstance(x, numbers.Integral)),
+        "floatOf": ask(lambda: bits(x) if isinstance(x, float) else None),
+        "isDecimal": ask(lambda: isinstance(x, Decimal)),
+        "isType": ask(lambda: isinstance(x, type)),
+        "hasRatio": ask(lambda: hasattr(x, "as_integer_ratio")),
+        "ratio": ask(ratio),
+        "numerator": ask(lambda: x.numerator, ev),
+        "denominator": ask(lambda: x.denominator, ev),
+        "typeName": type(x).__name__,
+        "repr": ask(lambda: repr(x)),
+        "str": ask(lambda: str(x)),
+        "truth": ask(lambda: bool(x)),
+        "toInt": ask(lambda: enc(int(x))),
+        "neg": ask(lambda: -x, ev),
+        "abs": ask(lambda: abs(x), ev),
+    }
+
+
+def rand_answer(rng, gen):
+    if rng.random() < 0.12:
+        return ["raise", rng.choice(list(EXC)), "from callback"]
+    return gen()
+
+
+FLOATS = [0.0, -0.0, 0.5, 1.5, -2.25, 0.1, 1e300, -1e-300, 5e-324, 2.0 ** 1023 * 1.5, 2.0 ** -1074,
+          3.0, -7.0, 1e16, 2.0 ** 60, float("inf"), float("-inf"), float("nan")]
+
+
+def rand_float_bits(rng):
+    r = rng.random()
+    if r < 0.7:
+        return bits(rng.choice(FLOATS))
+    if r < 0.8:
+        return bits(float("nan")) | rng.randrange(1, 2 ** 51)
+    if r < 0.9:
+        return bits(float(rng.randrange(-1000, 1000)) / rng.choice([1, 2, 4, 8, 3, 10]))
+    return rng.randrange(0, 2 ** 64)
+
+
+DECS = ["1.47", "-0", "0", "1E+3", "-12.5E-7", "NaN", "-sNaN", "Infinity", "-Infinity", "7",
+        "123456789012345678901234567890.5", "1E-40", "NaN123"]
+
+
+def rand_payload(rng):
+    a, b, c = edge_int(rng), edge_int(rng) or 1, edge_int(rng)
+    return rand_answer(rng, lambda: rng.choice([[enc(a), enc(b)], [enc(a), enc(b)], [enc(a)], [],
+                                                 [enc(a), enc(b), enc(c)], enc(a)]))
+
+
+def rand_operand(rng):
+    a, b = edge_int(rng), edge_int(rng)
+    ans_int = lambda v: rand_answer(rng, lambda: enc(v))
+    return rng.choice([
+        ["int", enc(a)], ["int", enc(rng.randrange(-5, 6))], ["bool", rng.randrange(2)],
+        ["float", rand_float_bits(rng)], ["float", rand_float_bits(rng)],
+        ["dec", rng.choice(DECS)], ["str", rng.choice(["1.5", "x", ""])], ["none"],
+        ["cls", rng.randrange(2)],
+        ["frac", rng.choice([0, 1]), ["int", enc(a)], ["int", enc(abs(b) or 1)]],
+        ["rat", ans_int(a), ans_int(b or 1)],
+        ["ratio", rand_payload(rng)],
+        ["intsub", enc(a)], ["floatsub", rand_float_bits(rng)],
+        ["floatsubratio", rand_float_bits(rng), rand_payload(rng)],
+        ["decsub", rng.choice(DECS)], ["decsubratio", rng.choice(DECS), rand_payload(rng)],
+        ["integral", ans_int(a), rand_answer(rng, lambda: "Integral()")],
+        ["badclass"], ["opaque"], ["inttype"],
+    ])
+
+
+def rand_slot(rng, allow_obj):
+    if allow_obj and rng.random() < 0.3:
+        return ["num", rand_answer(rng, lambda: rng.choice(["N", "", "big"])),
+                rand_answer(rng, lambda: rng.random() < 0.5),
+                rand_answer(rng, lambda: enc(edge_int(rng))),
+                rand_answer(rng, lambda: enc(edge_int(rng)))]
+    return ["int", enc(edge_int(rng, rng.random() < 0.05))]
+
+
+def rand_self(rng, allow_obj=False):
+    n = rand_slot(rng, allow_obj)
+    d = rand_slot(rng, allow_obj)
+    if d[0] == "int":
+        d = ["int", enc(abs(dec(d[1])) or 1)]
+    if rng.random() < 0.3:
+        d = ["int", 1]
+    if rng.random() < 0.1:
+        n = ["int", 0]
+    return ["frac", rng.choice([0, 0, 1, 4]), n, d]
+
+
+O_FNS = ["o_from_number", "o_from_number", "o_from_float", "o_from_float", "o_from_decimal",
+         "o_from_decimal", "o_fci", "o_repr", "o_bool", "o_reduce", "o_copy", "o_deepcopy",
+         "o_pos", "o_neg", "o_abs", "o_cmp", "o_cmp", "o_cmp", "o_rpow", "o_rpow", "o_rpow"]
+
+OPS = {"lt": "__lt__", "gt": "__gt__", "le": "__le__", "ge": "__ge__"}
+ORDER = ("self", "x", "n", "d", "modulo")
+
+
+def o_build(c):
+    objs, ins, vals = [], [], {}
+    for key in ORDER:
+        if key in c["specs"]:
+            vals[key] = make_val(c["specs"][key], objs, ins)
+    return objs, ins, vals
+
+
+def o_gen(rng, fn):
+    c = {"mod": "fractions", "fn": fn, "cdec": C_DEC}
+    specs = {}
+    if fn in ("o_from_number", "o_from_float", "o_from_decimal"):
+        c["cls"] = rng.choice([0, 0, 1, 2, 3])
+        specs["x"] = rand_operand(rng)
+    elif fn == "o_fci":
+        c["cls"] = rng.choice([0, 1, 2, 3])
+        specs["n"] = rand_slot(rng, True) if rng.random() < 0.5 else rand_operand(rng)
+        specs["d"] = rand_slot(rng, False)
+    elif fn in ("o_cmp", "o_rpow"):
+        specs["self"] = rand_self(rng)
+        if fn == "o_rpow":
+            # keep `x ** numerator` cheap
+            specs["self"][2] = ["int", rng.randrange(-6, 7)]
+        specs["x"] = rand_operand(rng)
+        if fn == "o_cmp":
+            c["op"] = rng.choice(list(OPS))
+        elif rng.random() < 0.1:
+            specs["modulo"] = ["int", 3]
+    else:
+        specs["self"] = rand_self(rng, allow_obj=fn != "o_deepcopy")
+    c["specs"] = specs
+    objs, ins, vals = o_build(c)
+    ev = lambda v: encv(v, objs, ins)
+
+    def inenc(v):
+        if issubclass(type(v), Fraction):
+            return {"newfrac": [CLASSES.index(type(v)), ev(v._numerator), ev(v._denominator)]}
+        return ev(v)
+
+    c["inputs"] = [[k, inenc(vals[k])] for k in ORDER if k in vals]
+    c["objs"] = [describe_obj(o, objs, ins) for o in objs]
+    calls, binops = [], []
+    x, s = vals.get("x"), vals.get("self")
+    if fn == "o_from_float":
+        calls.append([[c["cls"], [ev(x)]], ask(lambda: CLASSES[c["cls"]](x), ev)])
+    if fn in ("o_copy", "o_deepcopy") and type(s) is not Fraction:
+        calls.append([[CLASSES.index(type(s)), [ev(s._numerator), ev(s._denominator)]],
+                      ask(lambda: type(s)(s._numerator, s._denominator), ev)])
+    if fn == "o_cmp":
+        op = getattr(operator, c["op"])
+        binops.append([[c["op"], ev(0.0), ev(x)], ask(lambda: op(0.0, x), ev)])
+    if fn == "o_rpow":
+        binops.append([["pow", ev(x), ev(s._numerator)], ask(lambda: x ** s._numerator, ev)])
+        try:
+            fb = float(s)
+        except Exception:
+            fb = None
+        if fb is not None:
+            binops.append([["pow", ev(x), ev(fb)], ask(lambda: x ** fb, ev)])
+            try:
+                fa = float(Fraction(x.numerator, x.denominator))
+                binops.append([["pow", ev(fa), ev(fb)], ask(lambda: fa ** fb, ev)])
+            except Exception:
+                pass
+    c["calls"], c["binops"] = calls, binops
+    if "x" in vals:
+        c["reprs"] = [[ev(x), ask(lambda: repr(x))]]
+    return c
+
+
+def o_run(c):
+    objs, ins, vals = o_build(c)
+    fn = c["fn"]
+    ev = lambda v: encv(v, objs, ins)
+    s, x = vals.get("self"), vals.get("x")
+
+    def go():
+        if fn == "o_from_number":
+            return ev(CLASSES[c["cls"]].from_number(x))
+        if fn == "o_from_float":
+            return ev(CLASSES[c["cls"]].from_float(x))
+        if fn == "o_from_decimal":
+            return ev(CLASSES[c["cls"]].from_decimal(x))
+        if fn == "o_fci":
+            return ev(CLASSES[c["cls"]]._from_coprime_ints(vals["n"], vals["d"]))
+        if fn == "o_repr":
+            return Fraction.__repr__(s)
+        if fn == "o_bool":
+            return ev(Fraction.__bool__(s))
+        if fn == "o_reduce":
+            return ev(Fraction.__reduce__(s))
+        if fn == "o_copy":
+            return ev(Fraction.__copy__(s))
+        if fn == "o_deepcopy":
+            return ev(Fraction.__deepcopy__(s, {}))
+        if fn == "o_pos":
+            return ev(Fraction.__pos__(s))
+        if fn == "o_neg":
+            return ev(Fraction.__neg__(s))
+        if fn == "o_abs":
+            return ev(Fraction.__abs__(s))
+        if fn == "o_cmp":
+            return ev(getattr(Fraction, OPS[c["op"]])(s, x))
+        if fn == "o_rpow":
+            if "modulo" in vals:
+                return ev(Fraction.__rpow__(s, x, vals["modulo"]))
+            return ev(Fraction.__rpow__(s, x))
+        raise AssertionError(fn)
+
+    return ask(go)
+
 
 def gen_case(rng):
+    if rng.random() < 0.5:
+        return o_gen(rng, rng.choice(O_FNS))
     fn = rng.choice(FNS_UNARY + FNS_BINARY + FNS_OTHER)
     c = {"mod": "fractions", "fn": fn}
     if fn == "ctor1":
@@ -329,6 +807,8 @@ def enc_frac(x):
 
 def run_python(c):
     fn = c["fn"]
+    if fn.startswith("o_"):
+        return o_run(c)
     try:
         if fn == "ctor":
             v = enc_frac(Fraction(dec(c["n"]), dec(c["d"])))
