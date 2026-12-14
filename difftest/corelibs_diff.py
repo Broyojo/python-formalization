@@ -6057,6 +6057,8 @@ def enumdc_gboundrepr(rng):
 
 
 def enumdc_gen(rng):
+    if rng.random() < float(os.environ.get("ENUMDC_DZ", ".02")):
+        return enumdc_dzgen(rng)
     if rng.random() < float(os.environ.get("ENUMDC_DP", ".04")):
         return enumdc_dpgen(rng)
     if rng.random() < float(os.environ.get("ENUMDC_D1", ".06")):
@@ -9447,6 +9449,65 @@ def enumdc_dpkind(v):
     return "?:" + type(v).__name__
 
 
+enumdc_FT = enumdc_dc.Field._field_type
+enumdc_FNAME = enumdc_dc.Field.name
+# The armed field hook: [action, k, reads counted, target class] (DcProcessDiff.lean's DPS.fhook/fhookK/fcount).
+enumdc_HFSTATE = [None, 0, 0, None]
+
+
+def enumdc_hfact(h, d, own):
+    # DcProcessDiff.lean's dpFieldAct on the `fields` dict object.
+    if h == "pop":
+        if d:
+            d.pop(list(d)[-1])
+    elif h == "add":
+        d["zz"] = enumdc_dpnewfield("zz")
+    elif h == "delre":
+        if own in d:
+            v = d.pop(own)
+            d[own] = v
+    elif h == "delre0":
+        if d:
+            k = next(iter(d))
+            v = d.pop(k)
+            d[k] = v
+    elif h == "set":
+        if own in d:
+            d[own] = d[own]
+
+
+class enumdc_HF(enumdc_dc.Field):
+    """A Field subclass whose `_field_type` getter, once the target class has `__dataclass_fields__` in its own dict,
+    counts the read and runs the armed action on that dict at the k-th read (every read for k == 0)."""
+    __slots__ = ()
+
+    @property
+    def _field_type(self):
+        st = enumdc_HFSTATE
+        if st[0] is not None and st[3] is not None:
+            d = st[3].__dict__.get("__dataclass_fields__")
+            if d is not None:
+                st[2] += 1
+                if st[1] == 0 or st[1] == st[2]:
+                    enumdc_hfact(st[0], d, enumdc_FNAME.__get__(self))
+        return enumdc_FT.__get__(self)
+
+    @_field_type.setter
+    def _field_type(self, v):
+        enumdc_FT.__set__(self, v)
+
+
+def enumdc_hfcopy(f):
+    h = enumdc_HF.__new__(enumdc_HF)
+    for slot in enumdc_dc.Field.__slots__:
+        desc = enumdc_dc.Field.__dict__[slot]
+        try:
+            desc.__set__(h, desc.__get__(f))
+        except AttributeError:
+            pass
+    return h
+
+
 def enumdc_dpfield(f):
     kw = {}
     if f["default"] is not None:
@@ -9459,7 +9520,8 @@ def enumdc_dpfield(f):
     kw["compare"] = f["compare"]
     if f["kw"] is not None:
         kw["kw_only"] = f["kw"]
-    return enumdc_dc.field(**kw)
+    r = enumdc_dc.field(**kw)
+    return enumdc_hfcopy(r) if f.get("hooked") else r
 
 
 def enumdc_dpann(kind):
@@ -9529,16 +9591,19 @@ def enumdc_dprun(case):
     enumdc_DPMeta.log = log = []
     enumdc_DPMeta.target = C
     enumdc_DPMeta.hook = case.get("hook")
+    enumdc_HFSTATE[:] = [case.get("fhook"), case.get("fhookk", 0), 0, C]
     enumdc_dc.exec = spy
     real_init = enumdc_dc._init_fn
     enumdc_dc._init_fn = enumdc_dpinit
     try:
         r = enumdc_dc.dataclass(**case["params"])(C)
+        enumdc_HFSTATE[:] = [None, 0, 0, None]
         out = ["ok", [[n, f._field_type.name, enumdc_dpkind(f.kw_only)] for n, f in r.__dataclass_fields__.items()]]
     except Exception as e:
         out = ["exc", type(e).__name__, str(e)]
     finally:
         del enumdc_dc.exec
+        enumdc_HFSTATE[:] = [None, 0, 0, None]
         enumdc_dc._init_fn = real_init
         enumdc_DPMeta.log = None
         enumdc_DPMeta.target = None
@@ -9584,6 +9649,12 @@ def enumdc_dpgen(rng):
             if rng.random() < .9 and kind == "classvar":
                 attr[1]["kw"] = None
         anns.append({"name": name, "kind": kind, "attr": attr})
+    # A `Field` subclass whose `_field_type` getter changes the `fields` dict while :1142 or :1171 iterates it.
+    fhook = None
+    fl = [a for a in anns if a["attr"][0] == "field"]
+    if fl and rng.random() < .3:
+        rng.choice(fl)["attr"][1]["hooked"] = True
+        fhook = rng.choice(["pop", "add", "delre", "delre", "delre0", "set"])
     if rng.random() < .15:
         anns.insert(rng.randrange(0, len(anns) + 1), {"name": "_", "kind": "kw", "attr": ["missing"]})
     if rng.random() < .03:
@@ -9600,11 +9671,195 @@ def enumdc_dpgen(rng):
             "module": "here" if rng.random() < .9 else "enumdc_no_such_module",
             # A metaclass `__setattr__` that changes the published `fields` dict (Lib/dataclasses.py:1123, and via
             # `C.__dict__` when `__replace__` is stored at :1167); it is read again at :1142, :1162 and :1171.
-            "hook": rng.choice(["pop", "add", "addself", "rev", "popr"]) if rng.random() < .35 else None}
+            "hook": rng.choice(["pop", "add", "addself", "rev", "popr"]) if rng.random() < .35 else None,
+            "fhook": fhook, "fhookk": rng.choice([0, 1, 1, 2, 3, 4])}
+
+
+# ---- dz_: the dict loops of fields() (Lib/dataclasses.py:1480) and _add_slots (:1395, :1417) run while hooks change the
+# dict being iterated, against DcIterDiff.lean. A `Field` subclass hooks its `_field_type` (dz_fields, enumdc_HF) or its
+# `name` (dz_slots, enumdc_HN) on the k-th read (every read for k == 0); a class member's `__wrapped__` property hooks
+# the class `_add_slots` is iterating (enumdc_W, which learns it through `__set_name__`). ----
+import types as enumdc_types  # noqa: E402
+
+# The armed `name` hook: [action, k, reads counted, the fields dict it acts on].
+enumdc_HNSTATE = [None, 0, 0, None]
+# The armed `__wrapped__` hook: [action, k, reads counted].
+enumdc_WSTATE = [None, 0, 0]
+
+
+class enumdc_HN(enumdc_dc.Field):
+    __slots__ = ()
+
+    @property
+    def name(self):
+        st = enumdc_HNSTATE
+        n = enumdc_FNAME.__get__(self)
+        if st[0] is not None:
+            st[2] += 1
+            if st[1] == 0 or st[1] == st[2]:
+                enumdc_hfact(st[0], st[3], n)
+        return n
+
+    @name.setter
+    def name(self, v):
+        enumdc_FNAME.__set__(self, v)
+
+
+class enumdc_W:
+    def __set_name__(self, owner, name):
+        self.owner = owner
+
+    @property
+    def __wrapped__(self):
+        st = enumdc_WSTATE
+        if st[0] is not None:
+            st[2] += 1
+            if st[1] == 0 or st[1] == st[2]:
+                o = self.owner
+                if st[0] == "add":
+                    setattr(o, "zz", 1)
+                elif st[0] == "set":
+                    setattr(o, "w", self)
+                elif st[0] == "del":
+                    delattr(o, "__dataclass_params__")
+        raise AttributeError("w")
+
+
+def enumdc_dzhooked(cls):
+    def mk():
+        h = cls.__new__(cls)
+        f = enumdc_dc.field()
+        for slot in enumdc_dc.Field.__slots__:
+            desc = enumdc_dc.Field.__dict__[slot]
+            try:
+                desc.__set__(h, desc.__get__(f))
+            except AttributeError:
+                pass
+        return h
+    return mk
+
+
+def enumdc_dzbuild(case):
+    hooked = enumdc_HF if case["fn"] == "enumdc.dz_fields" else enumdc_HN
+    lines = ["class C:"]
+    for f in case["fields"]:
+        ann = {"plain": "int", "classvar": "ClassVar[int]", "initvar": "InitVar[int]"}[f["kind"]]
+        if f["hooked"]:
+            lines.append("    %s: %s = HOOKED()" % (f["name"], ann))
+        elif f["default"] is not None:
+            lines.append("    %s: %s = %d" % (f["name"], ann, f["default"]))
+        else:
+            lines.append("    %s: %s" % (f["name"], ann))
+    mem = case.get("members", [])
+    if "m" in mem:
+        lines += ["    def m(self):", "        return 1"]
+    if "sm" in mem:
+        lines += ["    def sm(self):", "        return super().__repr__()"]
+    if "p" in mem:
+        lines += ["    @property", "    def p(self):", "        return super().__repr__()"]
+    if "w" in mem:
+        lines.append("    w = W()")
+    ns = {"ClassVar": enumdc_typing.ClassVar, "InitVar": enumdc_dc.InitVar, "HOOKED": enumdc_dzhooked(hooked),
+          "W": enumdc_W}
+    exec("\n".join(lines), ns)
+    return enumdc_dc.dataclass(**case.get("params", {}))(ns["C"])
+
+
+def enumdc_dzdescribe(C):
+    """C's namespace for DcIterDiff.lean: each key with what its value is, a function by its free variables and the
+    group of its `__class__` cell (groups numbered as first seen: the members in order, a wrapper's wrapped function,
+    a property's getter, then `__init__.__annotate__`); and the cells of the groups."""
+    cells = []
+
+    def fd(f):
+        fv = list(f.__code__.co_freevars)
+        g = None
+        if "__class__" in fv:
+            c = f.__closure__[fv.index("__class__")]
+            g = next((i for i, x in enumerate(cells) if x is c), None)
+            if g is None:
+                cells.append(c)
+                g = len(cells) - 1
+        return [fv, g]
+    desc = []
+    for k, v in C.__dict__.items():
+        if isinstance(v, enumdc_types.FunctionType):
+            if hasattr(v, "__wrapped__"):
+                desc.append([k, "wrap", fd(v.__wrapped__)])
+            else:
+                desc.append([k, "fn", fd(v)])
+        elif isinstance(v, property):
+            desc.append([k, "prop", fd(v.fget)])
+        elif isinstance(v, enumdc_W):
+            desc.append([k, "w", None])
+        elif v is C.__dict__.get("__dataclass_fields__"):
+            desc.append([k, "fd", None])
+        else:
+            desc.append([k, "other", None])
+    ann = fd(C.__init__.__annotate__)
+    return desc, ann, cells
+
+
+def enumdc_dzgen(rng):
+    kind = "dz_fields" if rng.random() < .4 else "dz_slots"
+    names = rng.sample(["a", "b", "c", "d", "e", "f", "g"], rng.randrange(1, 8))
+    fields = []
+    for n in names:
+        k = rng.choice(["plain", "plain", "plain", "plain", "classvar", "initvar"])
+        fields.append({"name": n, "kind": k, "hooked": False,
+                       "default": rng.randrange(5) if k == "classvar" and rng.random() < .5 else None})
+    if rng.random() < .85:
+        f = rng.choice(fields)
+        f["hooked"], f["default"] = True, None
+    case = {"fn": "enumdc." + kind, "fields": fields,
+            "fh": rng.choice(["pop", "add", "delre", "delre", "delre0", "set"]),
+            "fhk": rng.choice([0, 1, 1, 2, 2, 3, 4])}
+    if kind == "dz_slots":
+        case["params"] = {"frozen": rng.random() < .3, "eq": rng.random() < .8, "repr": rng.random() < .8,
+                          "order": rng.random() < .2, "unsafe_hash": rng.random() < .1,
+                          "match_args": rng.random() < .8}
+        case["params"]["order"] = case["params"]["order"] and case["params"]["eq"]
+        case["members"] = [m for m in ["m", "sm", "p", "w"] if rng.random() < .5]
+        case["weakref_slot"] = rng.random() < .2
+        case["wh"] = rng.choice(["add", "set", "del", None])
+        case["whk"] = rng.choice([0, 1, 1, 2])
+        desc, ann, _ = enumdc_dzdescribe(enumdc_dzbuild(case))
+        case["desc"], case["ann"] = desc, ann
+    return case
+
+
+def enumdc_dzrun(case):
+    C = enumdc_dzbuild(case)
+    if case["fn"] == "enumdc.dz_fields":
+        enumdc_HFSTATE[:] = [case["fh"], case["fhk"], 0, C]
+        try:
+            out = ["ok", [enumdc_FNAME.__get__(f) for f in enumdc_dc.fields(C)]]
+        except Exception as e:
+            out = ["exc", type(e).__name__, str(e)]
+        finally:
+            enumdc_HFSTATE[:] = [None, 0, 0, None]
+        return {"ok": [out, list(C.__dict__["__dataclass_fields__"])]}
+    _, _, cells = enumdc_dzdescribe(C)
+    fd = C.__dict__["__dataclass_fields__"]
+    enumdc_HNSTATE[:] = [case["fh"], case["fhk"], 0, fd]
+    enumdc_WSTATE[:] = [case["wh"], case["whk"], 0]
+    try:
+        nc = enumdc_dc._add_slots(C, case["params"]["frozen"], case["weakref_slot"], fd)
+        enumdc_HNSTATE[:] = [None, 0, 0, None]
+        enumdc_WSTATE[:] = [None, 0, 0]
+        out = ["ok", list(nc.__dict__), [i for i, c in enumerate(cells) if c.cell_contents is nc]]
+    except Exception as e:
+        out = ["exc", type(e).__name__, str(e)]
+    finally:
+        enumdc_HNSTATE[:] = [None, 0, 0, None]
+        enumdc_WSTATE[:] = [None, 0, 0]
+    return {"ok": [out, list(fd)]}
 
 
 def enumdc_run(case):
     fn = case["fn"].split(".")[1]
+    if fn.startswith("dz_"):
+        return enumdc_dzrun(case)
     if fn == "dp_class":
         return enumdc_dprun(case)
     if fn.startswith("d1_"):

@@ -387,6 +387,20 @@ def dpRetNames (txt : List Char) : List (List Char) :=
   let last := (lines.getLast?.getD []).drop " return (".length
   ((last.splitOn ',').filter (fun x => !x.isEmpty && x != [')']))
 
+/-- The first parameter named twice in a `def` of the text (the compiler's `SyntaxError` of `exec`), with the line of
+that `def`, 1-based. The generated parameters are plain names. -/
+def dpDupParam (txt : List Char) : Option (List Char × Nat) :=
+  let firstDup (ps : List (List Char)) : Option (List Char) :=
+    (ps.zipIdx.find? (fun (p, i) => (ps.take i).contains p)).map (·.1)
+  let lines := txt.splitOn '\n'
+  (lines.zipIdx.findSome? fun (l, i) =>
+    let l' := l.dropWhile (· == ' ')
+    if l'.take 4 == "def ".toList then
+      let inner := ((l'.dropWhile (· != '(')).drop 1).takeWhile (· != ')')
+      let ps := (inner.splitOn ',').filter (!·.isEmpty) |>.map (fun p => p.takeWhile (· != '='))
+      (firstDup ps).map (fun n => (n, i + 1))
+    else none)
+
 def dpPcEnv : PcEnv DPS DP where
   modIn m := fun s => .ok (m != .str "enumdc_no_such_module".toList) s
   modGet m := pure (if m == .str "dataclasses".toList then .dcmod else .modObj)
@@ -397,7 +411,11 @@ def dpPcEnv : PcEnv DPS DP where
   getField := dpGetField
   initFn := dpInitFn
   execCreate txt _ _ := fun s =>
-    .ok ((dpRetNames txt).map DP.fn) { s with txts := s.txts.push (String.ofList txt) }
+    let s1 := { s with txts := s.txts.push (String.ofList txt) }
+    match dpDupParam txt with
+    | some (n, ln) => .error (.named "SyntaxError"
+        s!"duplicate parameter '{String.ofList n}' in function definition (<string>, line {ln})") s1
+    | none => .ok ((dpRetNames txt).map DP.fn) s1
   updateAbstract o := pure o
   newTuple items s := (.tup (items.map dpKey), s)
   annNames _ := []
