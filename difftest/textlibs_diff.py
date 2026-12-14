@@ -3615,7 +3615,11 @@ class DifflibArea:
                             "fl": [None if r.random() < 0.2 else [ord(ch) for ch in "f%d" % i] for i in range(n)],
                             "tl": [None if r.random() < 0.2 else [ord(ch) for ch in "t%d" % i] for i in range(n)],
                             "gl": [r.choice([True, False, False, None]) for _ in range(n)],
-                            "ctx": r.random() < 0.5, "nl": r.choice([5, 0, 1, 2, -1, -3, -20])})
+                            "ctx": r.random() < 0.5,
+                            "nl": r.choice([5, 0, 1, 2, -1, -3, -20, -2**63 + 3, -2**63 - 5, -2**70])
+                            if r.random() < 0.8 else {"f": float_bits(r.choice(
+                                [0.0, -0.0, 0.5, 1.0, 2.5, 3.0, 9.5, -1.5, float("inf"), float("-inf"),
+                                 float("nan"), 1e300, 5e-324, float(r.randint(0, 9))]))}})
             elif k < 0.86:
                 ops.append({"op": "collect", "items": [item() for _ in range(r.randint(0, 5))], "boom": r.random() < 0.15})
             elif k < 0.94:
@@ -3708,7 +3712,8 @@ class DifflibArea:
             if k == "conv":
                 fl = [None if x is None else s(x) for x in o["fl"]]
                 tl = [None if x is None else s(x) for x in o["tl"]]
-                r = h._convert_flags(fl, tl, list(o["gl"]), o["ctx"], o["nl"])
+                nl = bits_float(o["nl"]["f"]) if isinstance(o["nl"], dict) else o["nl"]
+                r = h._convert_flags(fl, tl, list(o["gl"]), o["ctx"], nl)
                 return [[opt(x) for x in r[0]], [opt(x) for x in r[1]], list(r[2]), [nats(x) for x in r[3]],
                         [nats(x) for x in r[4]]]
             if k == "collect":

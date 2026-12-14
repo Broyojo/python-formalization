@@ -331,7 +331,11 @@ def djhtmlStep (h : HD) (dp : Int) (c : Json) : Except String (HD × Int × Json
     let fl ← (← (← field c "fl").getArr?).toList.mapM fun x => if x.isNull then pure none else some <$> nats x
     let tl ← (← (← field c "tl").getArr?).toList.mapM fun x => if x.isNull then pure none else some <$> nats x
     let gl ← (← (← field c "gl").getArr?).toList.mapM djflagOf
-    let r := convertFlags h fl tl gl (← getBool c "ctx") (← getInt c "nl")
+    let nlj ← field c "nl"
+    let nl : NumL ← match nlj.getInt? with
+      | .ok n => pure (.int n)
+      | .error _ => pure (.float (PyLean.Binary64.F64.ofBits (← getNat nlj "f")))
+    let r := convertFlags h fl tl gl (← getBool c "ctx") nl
     return (h, dp, djresJ (fun (x : List (Option Str) × List (Option Str) × List (Option Bool) × List Str × List Str) =>
       Json.arr #[Json.arr (x.1.map djoptStrJ).toArray, Json.arr (x.2.1.map djoptStrJ).toArray,
         Json.arr (x.2.2.1.map djflagJ).toArray, strsJ x.2.2.2.1, strsJ x.2.2.2.2]) r)

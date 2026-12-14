@@ -16,6 +16,7 @@ import PyLean.TextLibs.HtmlProps
 import PyLean.TextLibs.DifflibHunks
 import PyLean.TextLibs.DifflibHtmlProps
 import PyLean.TextLibs.DifflibBytesProps
+import PyLean.TextLibs.DifflibFlags
 import PyLean.TextLibs.CsvSniffProps
 import PyLean.TextLibs.EtreeProps
 import PyLean.TextLibs.EtreePathProps
@@ -1944,6 +1945,11 @@ def entries : List Entry := [
     statement := "_tab_newline_replace maps each line by one pass that fills a tab with tabs to the next tab stop, turns spaces and NULs into spaces, resets the column at \\n and \\r, then strips trailing newlines; a non-int or non-C-int tabsize raises at the first line only, the TypeError naming the type cut to 200 UTF-8 bytes (%.200s)."
     source := "Lib/difflib.py:1784-1805", status := .proven
     prop := ``TabReplaceBody, thm := some ``tabReplaceBody_proven },
+  { id := "textlibs-difflib-convert-flags", pyFile := "Lib/difflib.py", pyFns := ["HtmlDiff._convert_flags"]
+    statement := "_convert_flags for every flag list, context and int or float numlines: AttributeError without _prefix; the one-row Empty File / No Differences Found result for no flags; else the first change start whose anchor max([0, s - numlines]) is refused (float index > 0, past the end, past sys.maxsize) raises, otherwise next_id holds at each index the anchor of the last change landing there and next_href the top link at the last change start, the f link at 0 when the first flag is not true, the link to change k+1 at start k."
+    source := "Lib/difflib.py:1948-1993", status := .proven
+    prop := ``ConvertFlagsBody, thm := some ``convertFlagsBody_proven
+    notes := "Witnesses cfW_two, cfW_overlap, cfW_float, cfW_neg, cfW_none (each run on 3.15.2) reject a loop that never resets in_change, the n link formatted before the increment, an inverted first-flag test, int(numlines), keeping the first anchor at an index, and a clamped anchor index." },
   { id := "textlibs-difflib-collect-lines", pyFile := "Lib/difflib.py", pyFns := ["HtmlDiff._collect_lines"]
     statement := "_collect_lines on any run of triples: the concatenation of each triple's cells (side 0 then 1) and flag, None for both when fromdata is None, the from cell then None when only todata is None; other _format_line errors and the iterator's end it."
     source := "Lib/difflib.py:1890-1909", status := .proven

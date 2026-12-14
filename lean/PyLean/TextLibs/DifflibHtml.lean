@@ -633,16 +633,37 @@ def makePrefix (h : HD) (dp : Int) : Py (HD × Int) :=
 def setIdx {β : Type} (l : List β) (i : Nat) (v : β) : Py (List β) :=
   if i < l.length then .ok (l.set i v) else .error (.indexError "list assignment index out of range")
 
+/-- The `numlines` that `_convert_flags` subtracts from an index: an int or a float. -/
+inductive NumL where
+  | int (n : Int)
+  | float (x : PyLean.Binary64.F64)
+
+/-- `i = max([0, i - numlines]); next_id[i] = v`, `Lib/difflib.py:1967-1968`. For an int the index is
+`max(0, i - numlines)`; `list_ass_subscript_lock_held` (Objects/listobject.c:3758-3764) refuses one past
+`sys.maxsize` through `PyNumber_AsSsize_t` and `list_ass_item_lock_held` (Objects/listobject.c:1161-1165)
+one past the end. For a float, `i - numlines` is the float difference, `max` (`min_max`,
+Python/bltinmodule.c:2046) keeps it only when it is `> 0`, and a float index is refused
+(Objects/listobject.c:3911-3913); else the index is the int `0`. -/
+def anchorSet (numlines : NumL) (l : List Str) (i : Nat) (v : Str) : Py (List Str) :=
+  match numlines with
+  | .int n =>
+    let j := max 0 ((i : Int) - n)
+    if j > 9223372036854775807 then .error (.indexError "cannot fit 'int' into an index-sized integer")
+    else setIdx l j.toNat v
+  | .float x =>
+    if PyLean.Binary64.F64.lt (PyLean.Binary64.F64.ofInt 0) (PyLean.Binary64.F64.sub (PyLean.Binary64.F64.ofInt i) x) then
+      .error (.typeError "list indices must be integers or slices, not float")
+    else setIdx l 0 v
+
 /-- The `for` of `_convert_flags`, `Lib/difflib.py:1959-1975`: `next_id`, `next_href`, `num_chg`,
 `in_change`, `last`. -/
-def flagsLoop (tp : Str) (numlines : Int) :
+def flagsLoop (tp : Str) (numlines : NumL) :
     List (Option Bool) → Nat → List Str × List Str × Nat × Bool × Nat → Py (List Str × List Str × Nat × Bool × Nat)
   | [], _, st => .ok st
   | f :: r, i, (nid, nh, nc, inch, last) =>
     if f = some true then
       if !inch then
-        let j := max 0 ((i : Int) - numlines)
-        match setIdx nid j.toNat (toStr " id=\"difflib_chg_" ++ tp ++ [95] ++ num nc ++ toStr "\"") with
+        match anchorSet numlines nid i (toStr " id=\"difflib_chg_" ++ tp ++ [95] ++ num nc ++ toStr "\"") with
         | .error e => .error e
         | .ok nid =>
           let nh := nh.set i (toStr "<a href=\"#difflib_chg_" ++ tp ++ [95] ++ num (nc + 1) ++ toStr "\">n</a>")
@@ -652,7 +673,7 @@ def flagsLoop (tp : Str) (numlines : Int) :
 
 /-- `_convert_flags`, `Lib/difflib.py:1948-1993`: `fromlist, tolist, flaglist, next_href, next_id`. -/
 def convertFlags (h : HD) (fromlist tolist : List (Option Str)) (flaglist : List (Option Bool))
-    (context : Bool) (numlines : Int) :
+    (context : Bool) (numlines : NumL) :
     Py (List (Option Str) × List (Option Str) × List (Option Bool) × List Str × List Str) :=
   match h.pfx with
   | none => .error noPrefix
@@ -738,7 +759,7 @@ def tableBody (h : HD) (tp : Str) (fromlines tolines : List Str) (fromdesc todes
     match collectLines h diffs with
     | .error e => .error e
     | .ok (a, b, c) =>
-      match convertFlags h a b c context numlines with
+      match convertFlags h a b c context (.int numlines) with
       | .error e => .error e
       | .ok (a, b, c, nh, nid) =>
         match rowsGo a b c nh nid 0 (List.range c.length) with

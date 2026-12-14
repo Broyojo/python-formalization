@@ -39,6 +39,6 @@ Lib/difflib.py	1862	1888	HtmlDiff._line_wrapper	_line_wrapper(self, diffs)	model
 Lib/difflib.py	1890	1909	HtmlDiff._collect_lines	_collect_lines(self, diffs)	modelled	textlibs-difflib-collect-lines	
 Lib/difflib.py	1911	1935	HtmlDiff._format_line	_format_line(self, side, flag, linenum, text)	modelled	textlibs-difflib-format-line	
 Lib/difflib.py	1937	1946	HtmlDiff._make_prefix	_make_prefix(self)	modelled	textlibs-difflib-make-prefix	
-Lib/difflib.py	1948	1993	HtmlDiff._convert_flags	_convert_flags(self, fromlist, tolist, flaglist, context, numlines)	todo		modelled in DifflibHtml.convertFlags and difftested; no theorem yet (declarative change-start form of next_id/next_href not proven)
+Lib/difflib.py	1948	1993	HtmlDiff._convert_flags	_convert_flags(self, fromlist, tolist, flaglist, context, numlines)	todo		awaiting review: entry textlibs-difflib-convert-flags
 Lib/difflib.py	1995	2072	HtmlDiff.make_table	make_table(self, fromlines, tolines, fromdesc='', todesc='', context=False, numlines=5)	todo		modelled in DifflibHtml.makeTable and difftested; no whole-body theorem yet (rests on _mdiff, _split_line, _convert_flags)
 Lib/difflib.py	2075	2105	restore	restore(delta, which)	modelled	textlibs-difflib-restore	
