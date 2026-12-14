@@ -1,9 +1,9 @@
 file	line	endline	name	signature	status	entry	note
-Lib/fnmatch.py	22	39	fnmatch	fnmatch(name, pat)	todo		
-Lib/fnmatch.py	43	50	_compile_pattern	_compile_pattern(pat)	todo		
-Lib/fnmatch.py	53	67	filter	filter(names, pat)	todo		
-Lib/fnmatch.py	70	82	filterfalse	filterfalse(names, pat)	todo		
-Lib/fnmatch.py	85	92	fnmatchcase	fnmatchcase(name, pat)	todo		
-Lib/fnmatch.py	95	102	translate	translate(pat)	todo		
-Lib/fnmatch.py	109	183	_translate	_translate(pat, star, question_mark)	todo		
-Lib/fnmatch.py	186	209	_join_translated_parts	_join_translated_parts(parts, star_indices)	todo		
+Lib/fnmatch.py	22	39	fnmatch	fnmatch(name, pat)	modelled	textlibs-fnmatch-fnmatch	
+Lib/fnmatch.py	43	50	_compile_pattern	_compile_pattern(pat)	modelled	textlibs-fnmatch-compile-pattern	
+Lib/fnmatch.py	53	67	filter	filter(names, pat)	modelled	textlibs-fnmatch-filter	
+Lib/fnmatch.py	70	82	filterfalse	filterfalse(names, pat)	modelled	textlibs-fnmatch-filterfalse	
+Lib/fnmatch.py	85	92	fnmatchcase	fnmatchcase(name, pat)	modelled	textlibs-fnmatch-fnmatchcase	
+Lib/fnmatch.py	95	102	translate	translate(pat)	modelled	textlibs-fnmatch-bracket-negation,textlibs-fnmatch-translate	
+Lib/fnmatch.py	109	183	_translate	_translate(pat, star, question_mark)	modelled	textlibs-fnmatch-bracket-negation,textlibs-fnmatch-translate-parts	
+Lib/fnmatch.py	186	209	_join_translated_parts	_join_translated_parts(parts, star_indices)	modelled	textlibs-fnmatch-bracket-negation,textlibs-fnmatch-join	

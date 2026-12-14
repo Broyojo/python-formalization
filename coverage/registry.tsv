@@ -4655,6 +4655,15 @@ textlibs-urllib-getstate-never-raises	refuted	Lib/urllib/parse.py	_ResultBase.__
 textlibs-urllib-quoter-repr	proven	Lib/urllib/parse.py	_Quoter.__repr__,_Quoter.__missing__
 textlibs-urllib-to-bytes	proven	Lib/urllib/parse.py	_to_bytes
 textlibs-urllib-unwrap	proven	Lib/urllib/parse.py	unwrap
+textlibs-fnmatch-translate	proven	Lib/fnmatch.py	translate
+textlibs-fnmatch-translate-parts	proven	Lib/fnmatch.py	_translate
+textlibs-fnmatch-join	proven	Lib/fnmatch.py	_join_translated_parts
+textlibs-fnmatch-compile-pattern	proven	Lib/fnmatch.py	_compile_pattern
+textlibs-fnmatch-fnmatchcase	proven	Lib/fnmatch.py	fnmatchcase
+textlibs-fnmatch-fnmatch	proven	Lib/fnmatch.py	fnmatch
+textlibs-fnmatch-filter	proven	Lib/fnmatch.py	filter
+textlibs-fnmatch-filterfalse	proven	Lib/fnmatch.py	filterfalse
+textlibs-fnmatch-bracket-negation	refuted	Lib/fnmatch.py	translate,_translate,_join_translated_parts
 coll-count-elements-twins	refuted	Lib/collections/__init__.py	_count_elements
 coll-count-elements-twins-hashable	refuted	Lib/collections/__init__.py	_count_elements
 coll-count-elements-twins-narrow	proven	Lib/collections/__init__.py	_count_elements
