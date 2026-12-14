@@ -4181,10 +4181,6 @@ textlibs-path-p-normpath-idempotent	open	Lib/posixpath.py
 textlibs-path-n-splitroot	proven	Lib/ntpath.py	splitdrive
 textlibs-path-n-join-absolute	proven	Lib/ntpath.py	join
 textlibs-path-n-normpath-relative	refuted	Lib/ntpath.py	
-textlibs-shlex-join-round-trip	proven	Lib/shlex.py	shlex.read_token,shlex.__next__,split,join,quote
-textlibs-shlex-quote-type	refuted	Lib/shlex.py	quote
-textlibs-shlex-stream-failure	proven	Lib/shlex.py	shlex.read_token
-textlibs-shlex-open-quote	proven	Lib/shlex.py	shlex.read_token
 textlibs-csv-round-trip	refuted	Modules/_csv.c	join_reset,join_append_data,join_append,join_append_lineterminator,csv_writerow_lock_held,csv_writerow,parse_add_char,parse_process_char
 textlibs-csv-round-trip-no-skip	proven	Modules/_csv.c	join_append_data,join_append,join_append_lineterminator,csv_writerow_lock_held,csv_writerow,parse_save_field,parse_add_char,parse_process_char,parse_reset,Reader_iternext_lock_held,Reader_iternext
 textlibs-csv-round-trip-any-terminator	refuted	Modules/_csv.c	parse_process_char,join_append_lineterminator
@@ -4692,6 +4688,21 @@ textlibs-glob-globber-wildcard-selector	proven	Lib/glob.py	_GlobberBase.wildcard
 textlibs-glob-globber-recursive-selector	proven	Lib/glob.py	_GlobberBase.recursive_selector
 textlibs-glob-globber-select-exists	proven	Lib/glob.py	_GlobberBase.select_exists
 textlibs-glob-stringglobber-scandir	proven	Lib/glob.py	_StringGlobber.scandir
+textlibs-shlex-join-round-trip	proven	Lib/shlex.py	shlex.read_token,shlex.__next__,split,join,quote
+textlibs-shlex-quote-type	refuted	Lib/shlex.py	quote
+textlibs-shlex-stream-failure	proven	Lib/shlex.py	shlex.read_token
+textlibs-shlex-open-quote	proven	Lib/shlex.py	shlex.read_token
+textlibs-shlex-read-token	proven	Lib/shlex.py	shlex.read_token
+textlibs-shlex-init	proven	Lib/shlex.py	shlex.__init__
+textlibs-shlex-push-token	proven	Lib/shlex.py	shlex.push_token
+textlibs-shlex-push-source	proven	Lib/shlex.py	shlex.push_source
+textlibs-shlex-pop-source	proven	Lib/shlex.py	shlex.pop_source
+textlibs-shlex-get-token	proven	Lib/shlex.py	shlex.get_token
+textlibs-shlex-sourcehook	proven	Lib/shlex.py	shlex.sourcehook
+textlibs-shlex-error-leader	proven	Lib/shlex.py	shlex.error_leader
+textlibs-shlex-next	proven	Lib/shlex.py	shlex.__next__
+textlibs-shlex-split	proven	Lib/shlex.py	split
+textlibs-shlex-print-tokens	proven	Lib/shlex.py	_print_tokens
 coll-count-elements-twins	refuted	Lib/collections/__init__.py	_count_elements
 coll-count-elements-twins-hashable	refuted	Lib/collections/__init__.py	_count_elements
 coll-count-elements-twins-narrow	proven	Lib/collections/__init__.py	_count_elements
