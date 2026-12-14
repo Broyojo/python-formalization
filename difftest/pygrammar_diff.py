@@ -2890,7 +2890,7 @@ def al_gen(rng):
                 t = ast.parse(src, mode="eval")
                 sub = HeapEnc(offset=len(enc.cells), classes=enc.classes)
                 sub.ref(t)
-                p = {"src": [ord(c) for c in src], "cells": sub.cells}
+                p = {"src": [ord(c) for c in src], "cells": sub.cells, "off": len(enc.cells)}
             except Exception as e2:
                 p = {"src": [ord(c) for c in src], "err": al_exn(e2)}
             return al_case("literal_eval", enc, [enc.idx[id(x)]], parse=p, _x=x)
@@ -3000,7 +3000,8 @@ def al_gen(rng):
         ann = rng.choice([True, False, 0, 1, TruthBomb()])
         incl = rng.choice([False, True, 1, TruthBomb()])
         color = rng.choice([False, False, True, 0])
-        ind = rng.choice([None, None, 0, 2, -1, "  ", "\t", "", True, 1.5, [1]])
+        ind = rng.choice([None, None, 0, 2, -1, "  ", "\t", "", True, 1.5, [1], 2**70, -2**70, 2**63,
+                          -2**63])
         se = rng.choice([False, True, 0, TruthBomb()])
         args = [enc.ref(v) for v in (x, ann, incl, color, ind, se)]
         th = _colorize.get_theme(force_color=True).ast
@@ -3055,7 +3056,16 @@ def run_python_astlib(c):
             r = ast.literal_eval(x)
         elif fn == "dump":
             node, ann, incl, color, ind, se = x
-            r = ast.dump(node, ann, incl, color=color, indent=ind, show_empty=se)
+            try:
+                r = ast.dump(node, ann, incl, color=color, indent=ind, show_empty=se)
+            except OverflowError as e:
+                # `' ' * indent` (Lib/ast.py:225): unspecialized BINARY_OP goes through
+                # sequence_repeat -> PyNumber_AsSsize_t(n, OverflowError) ("cannot fit ..."), but once
+                # the instruction is specialized for str * int (Python/specialize.c:2147-2160, 2321) the
+                # same overflow reports PyLong_AsSsize_t's message. The model has the unspecialized one.
+                if type(ind) is int and str(e) == "Python int too large to convert to C ssize_t":
+                    raise OverflowError("cannot fit 'int' into an index-sized integer") from None
+                raise
             return {"ok": cn.out(lambda cn: [ord(ch) for ch in r])}
         elif fn == "extslice":
             dims, kw = x

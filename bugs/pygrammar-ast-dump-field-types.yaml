@@ -1,0 +1,69 @@
+id: pygrammar-ast-dump-field-types
+title: "ast.dump() raises AttributeError for a user subclass of ast.AST with an empty-list field, because it reads cls._field_types, which such classes lack"
+priority: P5
+kind: wrong-exception
+module: pygrammar
+files: [Lib/ast.py]
+functions: ["dump"]
+summary: |
+  Since gh-134718 (3.14), dump() decides whether to elide an empty list or a Load() by looking
+  the field up in cls._field_types (Lib/ast.py:173 and :179). _field_types is set only on the
+  concrete node classes built by Python-ast.c; a user subclass of ast.AST (or of an abstract node
+  class such as ast.expr or ast.mod) with its own _fields has none. So with the default
+  show_empty=False, dump() of such a node whose field holds [] raises
+  AttributeError("type object 'MyNode' has no attribute '_field_types'"), while
+  show_empty=True prints MyNode(items=[], name='x'). A field holding a Load() hits the same read.
+  3.14.7 has the same code (its Lib/ast.py dump reads cls._field_types the same way); 3.13 had no
+  show_empty and printed empty lists, so it did not read _field_types (from its source).
+likelihood: |
+  Low to medium: user AST subclasses with list fields are a documented pattern (AST node
+  hierarchies for transformers, test fixtures, linters building synthetic nodes), and dump() is the
+  usual way to print them; dump() of such nodes worked before show_empty elision (3.13, read from source, not run).
+maybe_intended: |
+  Probably not: _field_types is documented only for concrete classes (gh-135797 discusses whether
+  abstract and user classes should have it), but dump() accepts any AST instance and its fallback
+  `cls._field_types.get(name, object)` shows the intent to tolerate unknown fields; it just does not
+  tolerate a missing attribute.
+reproducer: |
+  import ast
+  class MyNode(ast.AST):
+      _fields = ('items', 'name')
+  n = MyNode()
+  n.items = []
+  n.name = 'x'
+  print(ast.dump(n, show_empty=True))
+  try:
+      print(ast.dump(n))
+  except AttributeError as e:
+      print("AttributeError", e)
+      if "_field_types" in str(e):
+          print("REPRODUCED pygrammar-ast-dump-field-types")
+expected: |
+  ast.dump(n) returns a string (e.g. "MyNode(name='x')" or "MyNode(items=[], name='x')"), as
+  with show_empty=True.
+promised_by: |
+  Undisputed invariant (dump of an AST instance does not raise for readable fields); the docs of ast.dump do not restrict it to built-in node classes.
+cause: |
+  Lib/ast.py:172-174 (3.15.2):
+      if value == []:
+          field_type = cls._field_types.get(name, object)
+  and :178-179 for Load(); cls._field_types raises AttributeError on classes without it
+  (Python/Python-ast.c sets it only in the generated concrete types).
+possible_fix: |
+  Use getattr(cls, '_field_types', {}).get(name, object) in both places, or give AST and the
+  abstract classes an empty _field_types (python/cpython PR #159567, "Add _field_types to abstract
+  AST classes", open, would fix the abstract-class case and, if AST itself gets one, this too).
+tested:
+  python3 (3.15.2): "REPRODUCED (AttributeError type object 'MyNode' has no attribute '_field_types')"
+  main (vendor/cpython-main/python.exe, 3.16.0a2+dev): REPRODUCED
+duplicates:
+  related: ["gh-135797 (open): `ast.class._field_types` causes Exception when `ast.class._fields` does not; PR #159567 (open) adds _field_types to abstract classes",
+            "gh-134718 (closed 2025-05-31): ast.dump() elision of empty values should use field types (introduced the read)"]
+  status: "related/likely duplicate of gh-135797 as a consequence; the dump() symptom is not reported there"
+  queries: ["dump _field_types AST subclass", "ast.dump AttributeError _field_types",
+            "ast dump show_empty custom node", "_field_types missing user defined AST",
+            "_field_types", "field_types dump", "dump AttributeError subclass", "135797"]
+  bugforge: "none (no ast.dump or _field_types entries)"
+lean:
+  property: PyLean.PyGrammar.AstLib.DumpNoAttributeError
+  theorem: PyLean.PyGrammar.AstLib.dumpNoAttributeError_refuted

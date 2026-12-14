@@ -1,6 +1,6 @@
 import PyLean.DiffCore
 import PyLean.PyGrammar.AstLib.Dump
-import PyLean.PyGrammar.AstLib.Parse
+import PyLean.PyGrammar.AstLib.LiteralEval
 import PyLean.PyGrammar.AstLib.Segment
 import PyLean.PyGrammar.AstLib.ExtSlice
 
@@ -239,18 +239,36 @@ def decTheme (j : Json) : Except String Theme := do
   return ⟨← g "node", ← g "field", ← g "attribute", ← g "string", ← g "number", ← g "keyword",
     ← g "reset"⟩
 
-/-- The `parse` stand-in of a `literal_eval` case: for the source text the case names, the cells
-of the tree, appended to the heap (the `Expression` is the first), or the exception. -/
-def decParse (j : Json) : Except String ParseEval := do
+/-- Move the references of a cell encoded for position `off` to position `p`. -/
+def shiftCell (off p : Nat) : Cell → Cell
+  | .list xs => .list (xs.map fun r => r - off + p)
+  | .tuple xs => .tuple (xs.map fun r => r - off + p)
+  | .set xs => .set (xs.map fun r => r - off + p)
+  | .dict kvs => .dict (kvs.map fun (k, v) => (k - off + p, v - off + p))
+  | .obj c attrs rp tr => .obj c (attrs.map fun (k, v) => (k, v - off + p)) rp tr
+  | c => c
+
+/-- The `compile` stand-in of a `literal_eval` case: what the real `compile` returns for the
+source text the case names, with the arguments `parse(src, mode='eval')` passes (`'<unknown>'`,
+`'eval'`, `PyCF_ONLY_AST`, `-1`, `-1`, `None`): the cells of the tree appended to the heap (the
+`Expression` first), or the exception. Any other call is a model error (`MISSING`). -/
+def decLitCompile (j : Json) : Except String Compile := do
   let pj ← field j "parse"
-  if pj.isNull then return fun _ _ => .error (excOf "MISSING" "")
+  let missing : Except Exn (Heap × Ref) := .error (excOf "MISSING" "")
+  if pj.isNull then return fun _ _ _ _ _ _ _ _ => missing
   let src : List Nat ← fromJson? (← field pj "src")
-  match pj.getObjVal? "err" with
-  | .ok e => let e ← decExn e; return fun s _ => if s == src then .error e else .error (excOf "MISSING" "")
-  | .error _ =>
-    let cells ← (← (← field pj "cells").getArr?).toList.mapM decCell
-    return fun s h => if s == src then .ok ({ h with cells := h.cells ++ cells }, h.cells.length)
-      else .error (excOf "MISSING" "")
+  let res : Heap → Except Exn (Heap × Ref) ← match pj.getObjVal? "err" with
+    | .ok e => do let e ← decExn e; pure fun _ => .error e
+    | .error _ => do
+      let cells ← (← (← field pj "cells").getArr?).toList.mapM decCell
+      let off ← getNat pj "off"
+      pure fun h => .ok ({ h with cells := h.cells ++ cells.map (shiftCell off h.cells.length) },
+        h.cells.length)
+  return fun h s fn m fl fv o md =>
+    if h.get s == .str src && h.get fn == .str (cps "<unknown>") && h.get m == .str (cps "eval") &&
+        fl == pyCFOnlyAst && h.get fv == .int (-1) && h.get o == .int (-1) && h.get md == .none then
+      res h
+    else missing
 
 /-- The `compile` stand-in of a `parse` case: it returns a new tuple of what it was given, or
 raises the case's exception. -/
@@ -324,8 +342,8 @@ def run (fn : String) (j : Json) : Except String Json := do
     let V ← decVisitor (← field j "visitor")
     return outcome n0 (visit fuel V h (← arg 0)) fun h r => encOptRef h n0 r
   | "astlib.literal_eval" =>
-    let P ← decParse j
-    return outcome n0 (literalEval P fuel h (← arg 0)) fun h r => encVal h n0 r
+    let C ← decLitCompile j
+    return outcome n0 (literalEval C fuel h (← arg 0)) fun h r => encVal h n0 r
   | "astlib.dump" =>
     let t ← decTheme (← field j "theme")
     return outcome n0 (withH h (dump t fuel h (← arg 0) (← arg 1) (← arg 2) (← arg 3) (← arg 4) (← arg 5)))

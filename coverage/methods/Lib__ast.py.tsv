@@ -1,8 +1,8 @@
 file	line	endline	name	signature	status	entry	note
 Lib/ast.py	26	48	parse	parse(source, filename='<unknown>', mode='exec', *, type_comments=False, feature_version=None, optimize=-1, module=None)	modelled	pygrammar-astlib-parse	
-Lib/ast.py	51	64	literal_eval	literal_eval(node_or_string)	todo		todo: AstLib/Literal.lean mirrors the 3.15.2 body (difftest astlib part at 100%); whole-body theorem not yet written
-Lib/ast.py	67	114	_convert_literal	_convert_literal(node)	todo		todo: AstLib/Literal.lean conv mirrors the 3.15.2 body (difftest astlib part at 100%); whole-body theorem not yet written
-Lib/ast.py	117	226	dump	dump(node, annotate_fields=True, include_attributes=False, *, color=False, indent=None, show_empty=False)	todo		todo: AstLib/Dump.lean mirrors the 3.15.2 body (difftest astlib part at 100%); whole-body theorem not yet written; crashes with AttributeError on user AST subclasses without _field_types (related to open gh-135797)
+Lib/ast.py	51	64	literal_eval	literal_eval(node_or_string)	todo		awaiting review: entry pygrammar-astlib-literal-eval
+Lib/ast.py	67	114	_convert_literal	_convert_literal(node)	todo		awaiting review: entry pygrammar-astlib-convert-literal
+Lib/ast.py	117	226	dump	dump(node, annotate_fields=True, include_attributes=False, *, color=False, indent=None, show_empty=False)	todo		awaiting review: entries pygrammar-astlib-dump, pygrammar-astlib-dump-field-types (refuted, related to open gh-135797)
 Lib/ast.py	229	243	copy_location	copy_location(new_node, old_node)	modelled	pygrammar-astlib-copy-location	
 Lib/ast.py	246	278	fix_missing_locations	fix_missing_locations(node)	modelled	pygrammar-astlib-fix-missing-locations	
 Lib/ast.py	281	301	increment_lineno	increment_lineno(node, n=1)	modelled	pygrammar-astlib-increment-lineno	
@@ -22,4 +22,4 @@ Lib/ast.py	623	624	ExtSlice.__new__	__new__(cls, dims=(), **kwargs)	todo		awaiti
 Lib/ast.py	631	633	_dims_getter	_dims_getter(self)	excluded		deprecated: backward-compatibility Tuple.dims property, docstring says Deprecated, use elts instead; returns self.elts
 Lib/ast.py	635	636	_dims_setter	_dims_setter(self, value)	excluded		deprecated: backward-compatibility Tuple.dims property setter; sets self.elts
 Lib/ast.py	653	660	unparse	unparse(ast_obj)	modelled	pygrammar-unparse-roundtrip	
-Lib/ast.py	663	715	main	main(args=None)	todo		changed-in-3.15: todo: CLI over argparse and file I/O, not modelled
+Lib/ast.py	663	715	main	main(args=None)	todo		changed-in-3.15: todo: CLI over argparse, file/stdin I/O and print; not modelled (no heap model of argparse or files)

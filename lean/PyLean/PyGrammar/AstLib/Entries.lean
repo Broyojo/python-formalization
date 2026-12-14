@@ -5,6 +5,8 @@ import PyLean.PyGrammar.AstLib.VisitProps
 import PyLean.PyGrammar.AstLib.MiscProps
 import PyLean.PyGrammar.AstLib.CompareProps
 import PyLean.PyGrammar.AstLib.ExtSliceProps
+import PyLean.PyGrammar.AstLib.LiteralExamples
+import PyLean.PyGrammar.AstLib.DumpExamples
 
 /-! Registry entries for the object-heap models of the `Lib/ast.py` tree helpers. -/
 
@@ -154,7 +156,65 @@ def entries : List Entry := [
     source := "Lib/ast.py:623-624"
     status := .proven
     prop := ``ExtSliceSpec
-    thm := some ``extSliceSpec_proven }
+    thm := some ``extSliceSpec_proven },
+  { id := "pygrammar-astlib-literal-eval"
+    pyFile := "Lib/ast.py"
+    pyFns := ["literal_eval"]
+    statement := "literal_eval(x): for a str, x.lstrip(' \\t') (the same object when nothing is " ++
+      "stripped) goes to parse(..., mode='eval') with its default arguments, so compile gets " ++
+      "PyCF_ONLY_AST and feature_version -1; what compile raises propagates, and the tree's .body " ++
+      "is converted by _convert_literal; an Expression (or subclass) has its .body converted; " ++
+      "anything else is converted itself."
+    source := "Lib/ast.py:51-64"
+    status := .proven
+    prop := ``LiteralEvalSpec
+    thm := some ``literalEvalSpec_proven
+    notes := "compile is a parameter (the reviewed parse row's model); concrete runs in convert_literal_examples." },
+  { id := "pygrammar-astlib-convert-literal"
+    pyFile := "Lib/ast.py"
+    pyFns := ["_convert_literal"]
+    statement := "_convert_literal(node) returns node.value (the same object) for a Constant; for a " ++
+      "Dict whose len(keys) == len(values) (len may raise) a new dict built key, value, key, value " ++
+      "in order through the rich-comparison hash protocol; a new tuple, list or set of the elts " ++
+      "converted one at a time from a fallible iterator, the iterator's exception raised after the " ++
+      "items before it are converted; set() for Call(Name(id == 'set'), [], []) with == on " ++
+      "user objects; +x/-x of an exact int, float or complex Constant value; left +/- right for " ++
+      "an exact int/float left converted from a Constant or UnaryOp and an exact complex right; " ++
+      "otherwise ValueError('malformed node or string[ on line N]: repr(node)') with N the truthy " ++
+      "lineno; every read and test happens in source order and its exception propagates."
+    source := "Lib/ast.py:67-114"
+    status := .proven
+    prop := ``ConvSpec
+    thm := some ``convSpec_proven
+    notes := "MalformedSpec (malformedSpec_proven) states the error message; convert_literal_examples runs eight trees checked on 3.15.2." },
+  { id := "pygrammar-astlib-dump"
+    pyFile := "Lib/ast.py"
+    pyFns := ["dump"]
+    statement := "dump(node, annotate_fields, include_attributes, color=, indent=, show_empty=) " ++
+      "picks the theme from bool(color), raises TypeError('expected AST, got ...') for a non-node, " ++
+      "turns indent into None, a str or ' ' * indent (OverflowError outside Py_ssize_t, TypeError " ++
+      "for non-ints), then formats fields in _fields order: AttributeError on read sets keywords " ++
+      "and skips, None with a None class default sets keywords and skips, unless show_empty a value " ++
+      "== [] with a list[...] _field_types entry or a Load with an expr_context entry is skipped " ++
+      "(buffered while positional; reading cls._field_types may raise), else formatted as " ++
+      "name=value or positional after flushing the buffer; attributes only when include_attributes " ++
+      "and _attributes; one line when all simple and at most three, else indented; lists, keyword, " ++
+      "number and string constants in their theme colours, other values by repr."
+    source := "Lib/ast.py:117-226"
+    status := .proven
+    prop := ``DumpSpec
+    thm := some ``dumpSpec_proven
+    notes := "The _colorize theme is a parameter; dump_examples runs four calls checked on 3.15.2." },
+  { id := "pygrammar-astlib-dump-field-types"
+    pyFile := "Lib/ast.py"
+    pyFns := ["dump"]
+    statement := "dump with default options never raises AttributeError for an AST instance whose " ++
+      "fields all read as empty lists."
+    source := "invariant (dump accepts any AST instance)"
+    status := .refuted
+    prop := ``DumpNoAttributeError
+    thm := some ``dumpNoAttributeError_refuted
+    bug := some "pygrammar-ast-dump-field-types" }
 ]
 
 end PyLean.PyGrammar.AstLib
