@@ -160,15 +160,15 @@ def zFtRun (s : ZS) : Option String :=
   zUnit (fieldTypeLoop zEnv zSlotsEnv (s.flds.toList.map fun f => (f.name, ZO.other)) (zSrc s).fuel (zSrc s) s)
 
 theorem dzFieldType_pop : zFtRun (zSt "slots" ["a", "b", "c"] 0 "pop" 1) =
-    some "RuntimeError: dictionary changed size during iteration" := by decide
+    some "RuntimeError: dictionary changed size during iteration" := by decide +kernel
 
 theorem dzFieldType_add : zFtRun (zSt "slots" ["a", "b", "c"] 2 "add" 1) =
-    some "RuntimeError: dictionary changed size during iteration" := by decide
+    some "RuntimeError: dictionary changed size during iteration" := by decide +kernel
 
 theorem dzFieldType_delreKeys : zFtRun (zSt "slots" ["a", "b", "c"] 0 "delre" 1) =
-    some "RuntimeError: dictionary keys changed during iteration" := by decide
+    some "RuntimeError: dictionary keys changed during iteration" := by decide +kernel
 
-theorem dzFieldType_set : zFtRun (zSt "slots" ["a", "b", "c"] 0 "set" 0) = none := by decide
+theorem dzFieldType_set : zFtRun (zSt "slots" ["a", "b", "c"] 0 "set" 0) = none := by decide +kernel
 
 /-! ### The `try` of :1418-1421 (`name` getter of field `b` hooked)
 
@@ -186,13 +186,13 @@ def zFtRunT (s : ZS) : Option String × Nat :=
   | .ok () s' => (none, s'.tset)
   | .error e s' => (some (e.className ++ ": " ++ e.message), s'.tset)
 
-theorem dzFieldType_rKE : zFtRunT (zSt "slots" ["a", "b", "c"] 1 "rKE" 1) = (none, 0) := by decide
-theorem dzFieldType_rKEs : zFtRunT (zSt "slots" ["a", "b", "c"] 1 "rKEs" 1) = (none, 0) := by decide
-theorem dzFieldType_rTE : zFtRunT (zSt "slots" ["a", "b", "c"] 1 "rTE" 1) = (some "TypeError: n", 0) := by decide
-theorem dzFieldType_hKEs : zFtRunT (zSt "slots" ["a", "b", "c"] 1 "hKEs" 1) = (none, 0) := by decide
-theorem dzFieldType_hVE : zFtRunT (zSt "slots" ["a", "b", "c"] 1 "hVE" 1) = (some "ValueError: h", 0) := by decide
-theorem dzFieldType_int : zFtRunT (zSt "slots" ["a", "b", "c"] 1 "int" 1) = (none, 0) := by decide
-theorem dzFieldType_store : zFtRunT (zSt "slots" ["a", "b", "c"] 1 "" 1) = (none, 1) := by decide
+theorem dzFieldType_rKE : zFtRunT (zSt "slots" ["a", "b", "c"] 1 "rKE" 1) = (none, 0) := by decide +kernel
+theorem dzFieldType_rKEs : zFtRunT (zSt "slots" ["a", "b", "c"] 1 "rKEs" 1) = (none, 0) := by decide +kernel
+theorem dzFieldType_rTE : zFtRunT (zSt "slots" ["a", "b", "c"] 1 "rTE" 1) = (some "TypeError: n", 0) := by decide +kernel
+theorem dzFieldType_hKEs : zFtRunT (zSt "slots" ["a", "b", "c"] 1 "hKEs" 1) = (none, 0) := by decide +kernel
+theorem dzFieldType_hVE : zFtRunT (zSt "slots" ["a", "b", "c"] 1 "hVE" 1) = (some "ValueError: h", 0) := by decide +kernel
+theorem dzFieldType_int : zFtRunT (zSt "slots" ["a", "b", "c"] 1 "int" 1) = (none, 0) := by decide +kernel
+theorem dzFieldType_store : zFtRunT (zSt "slots" ["a", "b", "c"] 1 "" 1) = (none, 1) := by decide +kernel
 
 /-- The rows' concrete runs, for the registry. -/
 def FieldsWitness : Prop :=
