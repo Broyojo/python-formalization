@@ -4590,6 +4590,13 @@ class EtreeCopyArea:
 import ipaddress
 import unicodedata
 import urllib.parse as UP
+import builtins as _url_builtins  # noqa: E402
+import collections as _url_coll  # noqa: E402
+import types as _url_types  # noqa: E402
+
+
+class RecWarn(Exception):
+    """Raised by the recording `warnings.warn` stand-in of the url.qslobj cases."""
 
 # Non-ASCII characters whose NFKC forms do not interact with their neighbours.
 URL_NONASCII = "é℀＠／？＃：ｆÅ¼İßΣ․å中"
@@ -4781,7 +4788,7 @@ class UrlArea:
         fn = r.choice(["split", "split", "parse", "parse", "defrag", "unsplit", "unparse", "join", "join",
                        "quote", "quote_plus", "qfb", "unquote", "unquote_plus", "uqtb", "qsl", "qs",
                        "encode", "encode", "geturl", "helpers", "rt_qsl", "netloc", "rcodec", "splitparams",
-                       "replace", "getstate", "quoter", "objs"])
+                       "replace", "getstate", "quoter", "objs", "qslobj", "qslobj"])
         c = {"mod": "textlibs", "fn": "url." + fn}
         if fn in ("split", "parse", "defrag"):
             u = cls.url(r)
@@ -4800,10 +4807,12 @@ class UrlArea:
         elif fn == "join":
             b, u = cls.url(r), cls.url(r)
             if r.random() < 0.3:
-                b = r.choice(["http://a/b/c/d;p?q", "http://a/b/", "http:/a", "x:y", "", "//h/p", "http://a"])
+                b = r.choice(["http://a/b/c/d;p?q", "http://a/b/", "http:/a", "x:y", "", "//h/p", "http://a",
+                              "http://h/p?q#f", "http://a/b//c/", "http://a/b/c/d", "http://a/b", "http://a/b//"])
             if r.random() < 0.3:
                 u = r.choice(["g", "./g", "../g", "../..", "..", ".", "g/", "/g", "//g", "?y", "#s", "", "../../../g",
-                              "g;x", "./", "/./g", "g/../h", "http:g", "https:g", "//h/./x"])
+                              "g;x", "./", "/./g", "g/../h", "http:g", "https:g", "//h/./x",
+                              "g//h", "/g//h", "#g", "d", "../x//y/./", "a//..", "?y#z", "g///", "./..//"])
             if not nfkc_ok([b, u]):
                 return None
             ba, ua = cls.wrap(r, b), cls.wrap(r, u)
@@ -4970,9 +4979,37 @@ class UrlArea:
             bs = [r.choice([97, 32, 47, 37, 233, 128, 39, 92, 255, 0, 126, 10, 34]) for _ in range(r.randint(0, 5))]
             c.update(safe=safe, bs=bs)
         elif fn == "objs":
-            c.update(o=cps(r.choice(["", " <URL:x> ", "<a>", "URL:", "x", " \u3000y ", "<URL: <b> >"])))
+            c.update(o=cps(r.choice(["", " <URL:x> ", "<a>", "URL:", "x", " \u3000y ", "<URL: <b> >",
+                                     " \x1c<URL:\u2000x\xa0>\x85 ", "\u200b<x>", "\u1680URL:\u202fy"])))
+        elif fn == "qslobj":
+            q = r.choice(["a=1", "a=1&b", "", "x=%41+", "a=&&b=2"])
+            if r.random() < 0.5:
+                k = r.choice(["0", "5", "[]", "[1]", "()", "0.0", "set()", "deque()", "deque1", "mv", "array"])
+                info = {"0": ("int", "int", None, False), "5": ("int", "int", None, True),
+                        "[]": ("list", "list", None, False), "[1]": ("list", "list", None, True),
+                        "()": ("tuple", "tuple", None, False), "0.0": ("float", "float", None, False),
+                        "set()": ("set", "set", None, False), "deque()": ("deque", "collections.deque", None, False),
+                        "deque1": ("deque", "collections.deque", None, True),
+                        "mv": ("memoryview", "memoryview", {"ok": list(q.encode())}, bool(q)),
+                        "array": ("array", "array.array", {"ok": list(q.encode())}, bool(q))}[k]
+                obj = {"real": k, "q": list(q.encode()), "name": info[0], "tp": info[1], "buf": info[2],
+                       "truth": {"ok": info[3]}}
+            else:
+                name = r.choice(["Q", "Obj", "\xe9\u578b", "N" * 250, "\xe9" * 150, "a" * 199 + "\xe9"])
+                def ex():
+                    return r.choice([{"exc": "TypeError", "msg": "tb"}, {"exc": "ValueError", "msg": "vb"},
+                                     {"exc": "RuntimeError", "msg": "rb"}])
+                kb = r.random()
+                buf = None if kb < 0.5 else ({"ok": list(q.encode())} if kb < 0.75 else ex())
+                truth = {"ok": r.random() < 0.5} if r.random() < 0.85 else ex()
+                obj = {"name": name, "tp": name, "buf": buf, "truth": truth}
+            sep = r.choice(["&", "&", "&", ";", ""])
+            sk = r.random()
+            c.update(obj=obj, which=r.choice(["qsl", "qs"]), mode=r.choice(["quiet", "rec", "error"]),
+                     sep={"s": cps(sep)} if sk < 0.8 else ({"b": list(sep.encode())} if sk < 0.95 else None),
+                     keep=r.random() < 0.5, strict=r.random() < 0.2, max=r.choice([None, None, 0, 1, 2]))
         else:  # helpers
-            al = ":/?#@;=<>  　URLaAİ1\t" + "9"
+            al = ":/?#@;=<>  　URLaAİ1\t" + "9" +"\x1c\x85\xa0\u2000\u200b\u2028"
             s = "".join(r.choice(al) for _ in range(r.randint(0, 9)))
             if r.random() < 0.2:
                 s = r.choice(["<URL:http://h/p>", " <a> ", "URL: x", "user:pw@host:80", "//h:1/p?q#t", "//h?q",
@@ -5033,6 +5070,45 @@ class UrlArea:
             tb = UP._to_bytes(ob)
             return {"ok": {"tobytes": {"ok": {"other": True} if tb is ob else repr(tb)},
                            "unwrap": {"ok": cps(UP.unwrap(ob))}}}
+        if fn == "qslobj":
+            oj = c["obj"]
+            if "real" in oj:
+                q = bytes(oj["q"])
+                obj = {"0": lambda: 0, "5": lambda: 5, "[]": lambda: [], "[1]": lambda: [1], "()": lambda: (),
+                       "0.0": lambda: 0.0, "set()": lambda: set(), "deque()": lambda: _url_coll.deque(),
+                       "deque1": lambda: _url_coll.deque([1]), "mv": lambda: memoryview(q),
+                       "array": lambda: array.array("B", q)}[oj["real"]]()
+            else:
+                def act(spec, val):
+                    if "exc" in spec:
+                        raise getattr(_url_builtins, spec["exc"])(spec["msg"])
+                    return val(spec["ok"])
+                ns = {"__bool__": lambda self, t=oj["truth"]: act(t, bool)}
+                if oj["buf"] is not None:
+                    ns["__buffer__"] = lambda self, flags, bf=oj["buf"]: act(bf, lambda b: memoryview(bytes(b)))
+                obj = type(oj["name"], (), ns)()
+            k = {"keep_blank_values": c["keep"], "strict_parsing": c["strict"], "max_num_fields": c["max"],
+                 "separator": arg_dec(c["sep"])}
+            f = UP.parse_qsl if c["which"] == "qsl" else UP.parse_qs
+            old = UP.warnings
+            try:
+                if c["mode"] == "rec":
+                    def w(message, category, stacklevel=1):
+                        raise RecWarn(f"{category.__name__}|{message}|{stacklevel}")
+                    UP.warnings = _url_types.SimpleNamespace(warn=w)
+                    o = common.py_result(lambda: f(obj, **k))
+                else:
+                    with warnings.catch_warnings():
+                        warnings.simplefilter("error" if c["mode"] == "error" else "ignore")
+                        o = common.py_result(lambda: f(obj, **k))
+            finally:
+                UP.warnings = old
+            if "ok" in o:
+                if c["which"] == "qsl":
+                    o["ok"] = [[list(a), list(b)] for a, b in o["ok"]]
+                else:
+                    o["ok"] = [[list(a), [list(v) for v in b]] for a, b in o["ok"].items()]
+            return o
         if fn == "splitparams":
             p = UP._splitparams(txt(c["s"]), missing_as_none=c["man"])
             return {"ok": [cps(p[0]), None if p[1] is None else cps(p[1])]}

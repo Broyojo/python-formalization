@@ -272,6 +272,35 @@ def run (fn : String) (j : Json) : Except String Json := do
         | .str s => Json.mkObj [("s", toJson s)]
         | .other _ => Json.mkObj [("other", toJson true)]) tb),
       ("unwrap", encPyStr (unwrapG (fun (x : Str) => .ok x) (Obj.other t)))])]
+  | "url.qslobj" =>
+    let oj ← field j "obj"
+    let excJ (e : Json) : Except String PyExc := do
+      let cls ← getStr e "exc"
+      let msg ← getStr e "msg"
+      return match cls with
+        | "TypeError" => .typeError msg
+        | "ValueError" => .valueError msg
+        | c => .named c msg
+    let buf ← match ← field oj "buf" with
+      | .null => pure none
+      | b => match b.getObjVal? "ok" with
+        | .ok v => (fun x => some (.ok x)) <$> natsJ v
+        | .error _ => (fun e => some (.error e)) <$> excJ b
+    let tj ← field oj "truth"
+    let truth : Py Bool ← match tj.getObjVal? "ok" with
+      | .ok v => Except.ok <$> v.getBool?
+      | .error _ => Except.error <$> excJ tj
+    let mode ← getStr j "mode"
+    let warn : WarnFn := fun cat msg lvl =>
+      if mode == "quiet" then .ok ()
+      else if mode == "error" then .error (.named cat msg)
+      else .error (.named "RecWarn" s!"{cat}|{msg}|{lvl}")
+    let qs := QsObj.obj (← getStr oj "name") (← getStr oj "tp") buf truth
+    let o ← qslOptsJ j
+    if (← getStr j "which") == "qsl" then
+      return encPy (fun (l : List (Str × Str)) => toJson l) (parseQslX warn qs o)
+    else
+      return encPy (fun (l : List (Str × List Str)) => toJson l) (parseQsX warn qs o)
   | _ => throw s!"unknown fn {fn}"
 
 end PyLean.TextLibs.Url
