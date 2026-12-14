@@ -128,17 +128,30 @@ inductive SlotsOut (O : Type) where
   | dict (items : IDict O)
   | tuple (names : List (List Char))
 
+/-- `d.get(k)` for an exact `str` `k` (Lib/dataclasses.py:1334): on an exact `dict`, the value of the item whose key is
+the `str` `k` in the dict as the state holds it now, else `None` (its keys are exact `str`s, so the lookup runs no code;
+a key that is not an exact `str` is out of scope); on any other object `get` is looked up and called. -/
+def dictGetS (E : DcEnv σ O) (d : O) (k : List Char) : PyS σ O := do
+  let s ← get
+  match E.dictItems s d with
+  | some its => pure (((its.find? (fun p => E.asStr p.1 == some k)).map (·.2)).getD E.noneO)
+  | none => do
+    let m ← E.getattr d "get".toList
+    E.call m [E.ofStr k]
+
 /-- The loop of Lib/dataclasses.py:1325-1337 over the slot names `chain` gives, `filterfalse` dropping those
-`inh` (`inherited_slots.__contains__`, Python code: the set compares by `==`) answers true for. `df` is
-`defined_fields`, an exact `dict` keyed by `str` (`.get` runs no code); `getattr(x, 'doc', None)` defaults on an
+`inh` (`inherited_slots.__contains__`, Python code: the set compares by `==`) answers true for. `df` is the object
+`defined_fields`, read by `.get` (`dictGetS`) at each name, as the state then holds it: the code run before (the
+`__contains__` tests, the `doc` lookups) may have changed it; `getattr(x, 'doc', None)` defaults on an
 `AttributeError` (the `None` of a name `df` lacks has no `doc`). The state carries `seen_docs` and `slots`. -/
-def createSlotsLoop (E : DcEnv σ O) (inh : List Char → PyS σ Bool) (df : IDict O) :
+def createSlotsLoop (E : DcEnv σ O) (inh : List Char → PyS σ Bool) (df : O) :
     List (List Char) → Bool → IDict O → PyS σ (Bool × IDict O)
   | [], seen, slots => pure (seen, slots)
   | n :: rest, seen, slots => do
     if ← inh n then createSlotsLoop E inh df rest seen slots
     else
-      let doc ← dcGetattrDflt E (((df.find? (·.1 == n)).map (·.2)).getD E.noneO) "doc".toList
+      let v ← dictGetS E df n
+      let doc ← dcGetattrDflt E v "doc".toList
       let d := doc.getD E.noneO
       let seen' := if E.isNone d then seen else true
       createSlotsLoop E inh df rest seen' (dictPut slots n d)
@@ -146,7 +159,7 @@ def createSlotsLoop (E : DcEnv σ O) (inh : List Char → PyS σ Bool) (df : IDi
 /-- `_create_slots(defined_fields, inherited_slots, field_names, weakref_slot)`, Lib/dataclasses.py:1320-1342.
 `fieldNames` are the field names, exact `str`s (the tuple `_add_slots` builds; a `str` subclass name is out of scope).
 The conditional expression of :1333 tests `weakref_slot` before the loop starts. -/
-def createSlots (E : DcEnv σ O) (df : IDict O) (inh : List Char → PyS σ Bool) (fieldNames : List (List Char))
+def createSlots (E : DcEnv σ O) (df : O) (inh : List Char → PyS σ Bool) (fieldNames : List (List Char))
     (weakrefSlot : O) : PyS σ (SlotsOut O) := do
   let w ← truthOf E weakrefSlot
   let names := fieldNames ++ (if w then ["__weakref__".toList] else [])
@@ -293,7 +306,7 @@ def inheritedSlots (E : DcEnv σ O) (X : SlotsEnv σ O) : List O → PyS σ (Lis
 
 /-- :1355-1374: the copy of `cls.__dict__` (taken first), `fields(cls)`, the names, the inherited slots of
 `cls.__mro__[1:-1]`, `__slots__` from `_create_slots` (a new object), then the pops. -/
-def addSlotsDict (E : DcEnv σ O) (A : AnnEnv σ O) (X : SlotsEnv σ O) (cls weakrefSlot : O) (df : IDict O) :
+def addSlotsDict (E : DcEnv σ O) (A : AnnEnv σ O) (X : SlotsEnv σ O) (cls weakrefSlot df : O) :
     PyS σ (IDict O) := do
   let d0 := X.clsDict (← get) cls
   let fs ← dcFields E X.fieldMark cls
@@ -356,14 +369,15 @@ def fieldTypeLoop (E : DcEnv σ O) (X : SlotsEnv σ O) (ann : IDict O) : List O 
     | none => fieldTypeLoop E X ann rest
 
 /-- :1413-1423: `get_annotations(newcls, format=Format.FORWARDREF)`, then `getattr(newcls, _FIELDS).values()` (an
-exact `dict` gives its values; any other object has `values` looked up, called and iterated) and the loop. -/
+exact `dict` gives its values as the state then holds them; any other object has `values` looked up, called and iterated) and the loop. -/
 def addSlotsAnn (E : DcEnv σ O) (A : AnnEnv σ O) (X : SlotsEnv σ O) (newcls : O) : PyS σ Unit := do
   let fc ← E.getattr A.annlib "Format".toList
   let fr ← E.getattr fc "FORWARDREF".toList
   let ann ← A.getAnn newcls fr
   let d ← E.getattr newcls "__dataclass_fields__".toList
-  let vs ← match E.dictValues d with
-    | some vs => pure vs
+  let s ← get
+  let vs ← match E.dictItems s d with
+    | some its => pure (its.map (·.2))
     | none => do
       let m ← E.getattr d "values".toList
       let r ← E.call m []
@@ -384,8 +398,10 @@ def addSlotsInit (E : DcEnv σ O) (cls newcls : O) : PyS σ Unit := do
       let _ ← updateFuncCell E ia cls newcls
 
 /-- `_add_slots(cls, is_frozen, weakref_slot, defined_fields)`, Lib/dataclasses.py:1345-1431, the phases above in
-order; the loop of :1395 runs over the values `newcls.__dict__` holds when it starts. -/
-def addSlots (E : DcEnv σ O) (A : AnnEnv σ O) (X : SlotsEnv σ O) (cls isFrozen weakrefSlot : O) (df : IDict O) :
+order; the loop of :1395 runs over the values `newcls.__dict__` holds when it starts. `df` is the object
+`defined_fields` (the `fields` dict of `_process_class`, which is also `cls.__dataclass_fields__`), read where
+`_create_slots` reads it. -/
+def addSlots (E : DcEnv σ O) (A : AnnEnv σ O) (X : SlotsEnv σ O) (cls isFrozen weakrefSlot df : O) :
     PyS σ O := do
   addSlotsCheck E X cls
   let d ← addSlotsDict E A X cls weakrefSlot df

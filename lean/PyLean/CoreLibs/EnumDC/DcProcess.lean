@@ -20,6 +20,22 @@ Scope, stated once for the file:
   its end before the names are read, as `dcFields` (`DcHelpers.lean`) takes it.
 - The dict `fields` (:1008) and the dict `globals = {}` (:1018) are allocated when they are first handed to other code
   (`setattr(cls, _FIELDS, fields)`, `_FuncBuilder(globals)`), holding their items then: no code sees them earlier.
+- From :1123 on, `fields` is that one dict object `fd` in the state, read through `DcEnv.dictItems` where the body
+  reads it: `fields.values()` at :1142 and at :1171, `'self' in fields` at :1162 (after `hasattr(cls,
+  '__post_init__')`), and `_add_slots(cls, frozen, weakref_slot, fields)` at :1246, which gets the object and reads it
+  where `_create_slots` does. Every callback before a read (the metaclass `__setattr__` that receives `fd` at :1123,
+  every later store or deletion on `cls`, `__bool__` of the arguments, `_init_fn`, the attribute lookups) runs on the
+  state and may change the dict (it is `cls.__dataclass_fields__`); the read sees what the state then holds. Keys put in
+  it by such code are exact `str`s too (else `'self' in fields` would compare by `==`, out of scope).
+- A dict iterated in a loop that runs code (`base_fields.values()` at :1040, `fields.values()` at :1142 and :1171,
+  `cls_annotations.items()`, `cls.__dict__.items()`) is read when the loop starts; that code changing the dict being
+  iterated is out of scope (CPython's dict iterator raises `RuntimeError` or sees the change).
+- No other local aliases an object that code run by the body can reach: `cls_annotations` is a new dict
+  (`annotationlib.get_annotations` "always returns a freshly-created dict", Lib/annotationlib.py:975, built by `dict(ann)`);
+  `cls_fields`, `all_init_fields` and `field_list` are new lists, the first two handed only to dataclasses.py's own
+  `_init_fn`, which reads them (:674-718); `_fields_in_init_order` returns tuples; the `_DataclassParams` object is not
+  read again; the class namespace is read from the state each time (`SlotsEnv.clsDict`); `globals` is passed on by
+  identity. Frame introspection (`sys._getframe`, `gc.get_referrers`) reaching a local is out of scope.
 - Callbacks with their own rows, pinned by the arguments `_process_class` passes: `_get_field` (`PcEnv.getField`),
   `_get_type_from_annotation` (`PcEnv.typeFromAnn`), `_init_fn` (`PcEnv.initFn`, which gets the `_FuncBuilder` as it
   stands and gives it back with `__init__` added), `_DataclassParams(...)` (`PcEnv.newParams`, an allocator),
@@ -105,11 +121,12 @@ structure MroAcc (O : Type) where
   allF : O
   has : Bool
 
-/-- `base_fields.values()` (:1040): an exact `dict` gives its values; any other object has `values` looked up, called and
-its result iterated. -/
-def pcValues (E : DcEnv σ O) (d : O) : PyS σ (List O) :=
-  match E.dictValues d with
-  | some vs => pure vs
+/-- `base_fields.values()` (:1040), also `fields.values()` (:1142, :1171): an exact `dict` gives its values as the state
+holds them now; any other object has `values` looked up, called and its result iterated. -/
+def pcValues (E : DcEnv σ O) (d : O) : PyS σ (List O) := do
+  let s ← get
+  match E.dictItems s d with
+  | some its => pure (its.map (·.2))
   | none => do
     let m ← E.getattr d "values".toList
     let r ← E.call m []
@@ -297,15 +314,25 @@ def setNewAttr (E : DcEnv σ O) (X : SlotsEnv σ O) (cls : O) (name : List Char)
     E.setattr cls name v
     pure false)
 
-/-- :1149-1165: for a true `init`, `hasattr(cls, '__post_init__')` and `_init_fn(...)`, `self` renamed when it is a
-field. -/
-def pcInit (E : DcEnv σ O) (P : PcEnv σ O) (cls init frozen slots : O) (fields : IDict O) (all std kw : List O)
+/-- `k in d` for the exact `dict` `fields` and an exact `str` `k` (:1162): whether the dict, as the state holds it now,
+has the key (its keys are exact `str`s, so the lookup runs no code). `fields` is always the exact `dict` made at
+:1008, so the `false` of a non-`dict` is never taken. -/
+def dictHasStr (E : DcEnv σ O) (d : O) (k : List Char) : PyS σ Bool := do
+  let s ← get
+  match E.dictItems s d with
+  | some its => pure (its.any (fun p => E.asStr p.1 == some k))
+  | none => pure false
+
+/-- :1149-1165: for a true `init`, `hasattr(cls, '__post_init__')`, then the arguments of `_init_fn(...)` in order, of
+which only `'__dataclass_self__' if 'self' in fields else 'self'` reads anything (the dict object `fd` as the state holds
+it after the `hasattr`), then the call. -/
+def pcInit (E : DcEnv σ O) (P : PcEnv σ O) (cls init frozen slots fd : O) (all std kw : List O)
     (fb : FuncBuilder O) : PyS σ (FuncBuilder O) := do
   let bi ← truthOf E init
   if bi then (do
     let hp ← hasattrS E.toEnv (E.getattr cls "__post_init__".toList)
-    P.initFn all std kw frozen hp
-      (if fields.any (·.1 == "self".toList) then "__dataclass_self__".toList else "self".toList) fb slots)
+    let hs ← dictHasStr E fd "self".toList
+    P.initFn all std kw frozen hp (if hs then "__dataclass_self__".toList else "self".toList) fb slots)
   else pure fb
 
 /-- :1171: the fields whose `_field_type is _FIELD`. -/
@@ -559,21 +586,23 @@ def pcMatchArgs (E : DcEnv σ O) (X : SlotsEnv σ O) (P : PcEnv σ O) (cls match
     let _ ← setNewAttr E X cls "__match_args__".toList t)
   else pure ()
 
-/-- :1243-1246: `weakref_slot and not slots`, then `if slots:` (its truth taken again) and `_add_slots`. -/
-def pcSlots (E : DcEnv σ O) (A : AnnEnv σ O) (X : SlotsEnv σ O) (cls frozen slots weakrefSlot : O)
-    (fields : IDict O) : PyS σ O := do
+/-- :1243-1246: `weakref_slot and not slots`, then `if slots:` (its truth taken again) and `_add_slots` given the dict
+object `fd`. -/
+def pcSlots (E : DcEnv σ O) (A : AnnEnv σ O) (X : SlotsEnv σ O) (cls frozen slots weakrefSlot fd : O) :
+    PyS σ O := do
   let bw ← truthOf E weakrefSlot
   let _ ← (if bw then (do
       let bs ← truthOf E slots
       if !bs then throw (.typeError "weakref_slot is True but slots is False") else pure ())
     else pure ())
   let bs ← truthOf E slots
-  if bs then addSlots E A X cls frozen weakrefSlot fields else pure cls
+  if bs then addSlots E A X cls frozen weakrefSlot fd else pure cls
 
 /-! ### `_process_class` -/
 
 /-- `_process_class(cls, init, repr, eq, order, unsafe_hash, frozen, match_args, kw_only, slots, weakref_slot)`,
-Lib/dataclasses.py:1002-1250, the phases in the order of the body. -/
+Lib/dataclasses.py:1002-1250, the phases in the order of the body. `fields` is a local list of items until :1123 makes
+it the dict object `fd`; after that every read of `fields` reads `fd` in the state of that moment. -/
 def processClassS (E : DcEnv σ O) (A : AnnEnv σ O) (F : FnHeap σ O) (X : SlotsEnv σ O) (P : PcEnv σ O)
     (cls init repr eq order unsafeHash frozen matchArgs kwOnly slots weakrefSlot : O) : PyS σ O := do
   let g ← pcGlobals E X P cls
@@ -591,13 +620,15 @@ def processClassS (E : DcEnv σ O) (A : AnnEnv σ O) (F : FnHeap σ O) (X : Slot
   let s10 ← get
   let explicit := explicitHashS E P (X.clsDict s10 cls)
   orderCheck E order eq
-  let all ← allInitFields E A P (fields.map (·.2))
+  let vs1 ← pcValues E fd
+  let all ← allInitFields E A P vs1
   let std ← stdInitFields E all
   let kw ← kwInitFields E all
   let fb0 := funcBuilderInit g
-  let fb1 ← pcInit E P cls init frozen slots fields all std kw fb0
+  let fb1 ← pcInit E P cls init frozen slots fd all std kw fb0
   let _ ← setNewAttr E X cls "__replace__".toList P.replaceO
-  let fl ← realFieldsS E P (fields.map (·.2))
+  let vs2 ← pcValues E fd
+  let fl ← realFieldsS E P vs2
   let fb2 ← pcRepr E P repr fl fb1
   let fb3 ← pcEq E P eq fl fb2
   let fb4 ← pcOrder E P order fl fb3
@@ -607,7 +638,7 @@ def processClassS (E : DcEnv σ O) (A : AnnEnv σ O) (F : FnHeap σ O) (X : Slot
   addFnsToClass E A F X P fb6 cls
   pcDoc E P cls
   pcMatchArgs E X P cls matchArgs std
-  let cls' ← pcSlots E A X cls frozen slots weakrefSlot fields
+  let cls' ← pcSlots E A X cls frozen slots weakrefSlot fd
   let _ ← P.updateAbstract cls'
   pure cls'
 

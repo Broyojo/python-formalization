@@ -55,8 +55,9 @@ structure DcEnv (σ O : Type) extends Env σ O where
   next : O → PyS σ (Option O)
   /-- Iterating `o` to its end (`yield from o`, `list(o)`), what the iteration raises included. -/
   iterAll : O → PyS σ (List O)
-  /-- The values of an exact `dict`, in order; `none` for any other object. -/
-  dictValues : O → Option (List O)
+  /-- The items (key object, value) an exact `dict` holds in this state, in order; `none` for any other object. A
+  `dict` is an object in the state, so code that runs may change what it holds; each read sees it as it is then. -/
+  dictItems : σ → O → Option (List (O × O))
   /-- `bool(o != 0)` for an object that is not an exact `int`. -/
   neZero : O → PyS σ Bool
   /-- `PyMapping_Check(o) && !PyList_Check(o) && !PyTuple_Check(o)`, Objects/descrobject.c:1266-1268. -/
@@ -456,7 +457,8 @@ def keepFields (E : DcEnv σ O) (marker : O) : List O → PyS σ (List O)
     pure (if E.same t marker then v :: r else r)
 
 /-- `fields(class_or_instance)`, Lib/dataclasses.py:1465-1480: `getattr(x, '__dataclass_fields__')`, whose
-`AttributeError` (or subclass) becomes the `TypeError`; then `.values()`: for an exact `dict` its values in order (a
+`AttributeError` (or subclass) becomes the `TypeError`; then `.values()`: for an exact `dict` its values in order as
+the state then holds them (a
 `_field_type` lookup that changes the dict is out of scope), for any other object the method is looked up, called and its
 result iterated (the iteration runs to its end before the lookups, which is exact unless the iterator and the lookups see
 each other's effects, out of scope). `marker` is `_FIELD`. -/
@@ -464,8 +466,9 @@ def dcFields (E : DcEnv σ O) (marker x : O) : PyS σ (List O) := do
   let d ← tryCatch (E.getattr x "__dataclass_fields__".toList) fun e =>
     if E.catches e "AttributeError" then throw (.typeError "must be called with a dataclass type or instance")
     else throw e
-  let vs ← match E.dictValues d with
-    | some vs => pure vs
+  let s ← get
+  let vs ← match E.dictItems s d with
+    | some its => pure (its.map (·.2))
     | none => do
       let m ← E.getattr d "values".toList
       let r ← E.call m []

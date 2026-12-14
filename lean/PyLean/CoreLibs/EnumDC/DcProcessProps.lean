@@ -29,12 +29,14 @@ def thenR {α β : Type} (r : EStateM.Result PyExc σ α) (k : α → σ → ESt
 (:1057-1058); `sys.modules['dataclasses']` (:1066); the annotation loop from the argument `kw_only` and no `KW_ONLY`
 seen (:1067-1083); the class-attribute loop over its fields, starting from the bases' fields (:1085-1102); the stray
 `Field` scan over the class namespace as it is then (:1105-1107); the inheritance checks (:1110-1119);
-`__dataclass_fields__` set to a new dict of the fields (:1123); `has_explicit_hash` read from the namespace after that
-(:1130-1132); `order and not eq` (:1136-1137); the init fields of the fields' values, then the two tuples of
-`_fields_in_init_order` (:1142-1145); a new `_FuncBuilder(globals)` (:1147) through `__init__` (:1149-1165);
-`__replace__` (:1167); the real fields (:1171); `__repr__`, `__eq__`, the ordering methods (:1173-1216); the frozen
+`__dataclass_fields__` set to a new dict object `fd` of the fields (:1123); `has_explicit_hash` read from the namespace
+after that (:1130-1132); `order and not eq` (:1136-1137); the init fields of `fd.values()` as the state holds `fd` then
+(after the metaclass `__setattr__` that got it and the `__bool__`s), then the two tuples of `_fields_in_init_order`
+(:1142-1145); a new `_FuncBuilder(globals)` (:1147) through `__init__` (:1149-1165, `'self' in fd` read after the
+`hasattr`); `__replace__` (:1167); the real fields of `fd.values()` as the state holds `fd` after that store (:1171); `__repr__`, `__eq__`, the ordering methods (:1173-1216); the frozen
 methods when `frozen` is true (:1218-1219); `__hash__` (:1222-1227); `add_fns_to_class` (:1230); `__doc__`
-(:1232-1235); `__match_args__` over the first tuple (:1237-1240); the slots step (:1243-1246);
+(:1232-1235); `__match_args__` over the first tuple (:1237-1240); the slots step, `_add_slots` given `fd` itself
+(:1243-1246);
 `abc.update_abstractmethods` on the class it gave, whose result is dropped (:1248); that class returned (:1250). The
 first exception goes out with its state. -/
 def ProcessClassWhole (E : DcEnv σ O) (A : AnnEnv σ O) (F : FnHeap σ O) (X : SlotsEnv σ O) (P : PcEnv σ O) : Prop :=
@@ -49,14 +51,17 @@ def ProcessClassWhole (E : DcEnv σ O) (A : AnnEnv σ O) (F : FnHeap σ O) (X : 
       thenR (cleanupLoop E X P cls acc.fields own s6) fun fields s7 =>
       thenR (strayLoop E P anns (X.clsDict s7 cls) s7) fun _ s8 =>
       thenR (inheritCheck E P acc z s8) fun _ s9 =>
-      thenR (E.setattr cls "__dataclass_fields__".toList (X.mkDict fields s9).1 (X.mkDict fields s9).2) fun _ s10 =>
+      let fd := (X.mkDict fields s9).1
+      thenR (E.setattr cls "__dataclass_fields__".toList fd (X.mkDict fields s9).2) fun _ s10 =>
       thenR (orderCheck E o q s10) fun _ s11 =>
-      thenR (allInitFields E A P (fields.map (·.2)) s11) fun all s12 =>
+      thenR (pcValues E fd s11) fun vs1 s11' =>
+      thenR (allInitFields E A P vs1 s11') fun all s12 =>
       thenR (stdInitFields E all s12) fun std s13 =>
       thenR (kwInitFields E all s13) fun kw s14 =>
-      thenR (pcInit E P cls i z sl fields all std kw (funcBuilderInit g) s14) fun fb1 s15 =>
+      thenR (pcInit E P cls i z sl fd all std kw (funcBuilderInit g) s14) fun fb1 s15 =>
       thenR (setNewAttr E X cls "__replace__".toList P.replaceO s15) fun _ s16 =>
-      thenR (realFieldsS E P (fields.map (·.2)) s16) fun fl s17 =>
+      thenR (pcValues E fd s16) fun vs2 s16' =>
+      thenR (realFieldsS E P vs2 s16') fun fl s17 =>
       thenR (pcRepr E P r fl fb1 s17) fun fb2 s18 =>
       thenR (pcEq E P q fl fb2 s18) fun fb3 s19 =>
       thenR (pcOrder E P o fl fb3 s19) fun fb4 s20 =>
@@ -66,7 +71,7 @@ def ProcessClassWhole (E : DcEnv σ O) (A : AnnEnv σ O) (F : FnHeap σ O) (X : 
       thenR (addFnsToClass E A F X P fb6 cls s23) fun _ s24 =>
       thenR (pcDoc E P cls s24) fun _ s25 =>
       thenR (pcMatchArgs E X P cls m std s25) fun _ s26 =>
-      thenR (pcSlots E A X cls z sl w fields s26) fun c s27 =>
+      thenR (pcSlots E A X cls z sl w fd s26) fun c s27 =>
       thenR (P.updateAbstract c s27) fun _ s28 => .ok c s28
 
 /-- The phases up to the checks, :1008-1137. -/
@@ -87,8 +92,8 @@ def ProcessClassFront (E : DcEnv σ O) (A : AnnEnv σ O) (X : SlotsEnv σ O) (P 
   (∀ (c : O), basesRev A c = ((A.mro c).drop 1).reverse) ∧
   -- :1040
   (∀ (d : O) (s : σ), pcValues E d s =
-    match E.dictValues d with
-    | some vs => .ok vs s
+    match E.dictItems s d with
+    | some its => .ok (its.map (·.2)) s
     | none =>
       thenR (E.getattr d "values".toList s) fun mt s1 =>
         thenR (E.call mt [] s1) fun rr s2 => E.iterAll rr s2) ∧
@@ -212,13 +217,17 @@ def ProcessClassFields (E : DcEnv σ O) (A : AnnEnv σ O) (X : SlotsEnv σ O) (P
     else
       thenR (E.setattr cls name v s) fun _ s1 => .ok false s1) ∧
   -- :1149-1165
-  (∀ (cls i z sl : O) (fields : IDict O) (all std kw : List O) (fb : FuncBuilder O) (s : σ),
-    pcInit E P cls i z sl fields all std kw fb s =
+  (∀ (d : O) (k : List Char) (s : σ), dictHasStr E d k s =
+    .ok (match E.dictItems s d with
+      | some its => its.any (fun p => E.asStr p.1 == some k)
+      | none => false) s) ∧
+  (∀ (cls i z sl fd : O) (all std kw : List O) (fb : FuncBuilder O) (s : σ),
+    pcInit E P cls i z sl fd all std kw fb s =
     thenR (truthOf E i s) fun bi s1 =>
       if bi then
         thenR (hasattrS E.toEnv (E.getattr cls "__post_init__".toList) s1) fun hp s2 =>
-          P.initFn all std kw z hp
-            (if fields.any (·.1 == "self".toList) then "__dataclass_self__".toList else "self".toList) fb sl s2
+          thenR (dictHasStr E fd "self".toList s2) fun hs s3 =>
+            P.initFn all std kw z hp (if hs then "__dataclass_self__".toList else "self".toList) fb sl s3
       else .ok fb s1) ∧
   -- :1171
   (∀ (s : σ), realFieldsS E P [] s = .ok [] s) ∧
@@ -393,13 +402,13 @@ def ProcessClassBack (E : DcEnv σ O) (A : AnnEnv σ O) (F : FnHeap σ O) (X : S
         thenR (fieldNamesOf E std s1) fun ns s2 =>
           thenR (setNewAttr E X cls "__match_args__".toList (P.newTuple ns s2).1 (P.newTuple ns s2).2) fun _ s3 => .ok () s3
       else .ok () s1) ∧
-  (∀ (cls z sl w : O) (fields : IDict O) (s : σ), pcSlots E A X cls z sl w fields s =
+  (∀ (cls z sl w fd : O) (s : σ), pcSlots E A X cls z sl w fd s =
     thenR (truthOf E w s) fun bw s1 =>
       thenR (if bw then
           thenR (truthOf E sl s1) fun bs s2 =>
             if !bs then .error (.typeError "weakref_slot is True but slots is False") s2 else .ok () s2
         else .ok () s1) fun _ s3 =>
-        thenR (truthOf E sl s3) fun bs s4 => if bs then addSlots E A X cls z w fields s4 else .ok cls s4)
+        thenR (truthOf E sl s3) fun bs s4 => if bs then addSlots E A X cls z w fd s4 else .ok cls s4)
 
 /-- A builder holding two methods and the frozen locals. -/
 def fbEx : FuncBuilder Unit :=
@@ -477,7 +486,8 @@ theorem processClassFront_proven (E : DcEnv σ O) (A : AnnEnv σ O) (X : SlotsEn
   · intro cls args s; simp only [pcParams, bindR, allocS_apply] <;> pc_close
   · intro c b1 b2 ob h; simp [basesRev, h]
   · intro c; rfl
-  · intro d s; unfold pcValues; cases E.dictValues d <;> simp only [bindR, pure_apply] <;> pc_close
+  · intro d s; unfold pcValues; simp only [bindR, get_apply, thenR]
+    cases h : E.dictItems s d <;> simp only [h, bindR, pure_apply] <;> pc_close
   · intro acc s; rfl
   · intro acc f rest s; simp only [putByName, bindR] <;> pc_close
   · intro acc s; rfl
@@ -494,7 +504,7 @@ theorem processClassFront_proven (E : DcEnv σ O) (A : AnnEnv σ O) (X : SlotsEn
 
 theorem processClassFields_proven (E : DcEnv σ O) (A : AnnEnv σ O) (X : SlotsEnv σ O) (P : PcEnv σ O) :
     ProcessClassFields E A X P := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro x s; rfl
   · intro x mk rest s; simp only [inTuple, bindR, iteApp, pure_apply] <;> pc_close
   · intro s; rfl
@@ -504,7 +514,8 @@ theorem processClassFields_proven (E : DcEnv σ O) (A : AnnEnv σ O) (X : SlotsE
   · intro s; rfl
   · intro f rest s; simp only [kwInitFields, bindR, iteApp, pure_apply] <;> pc_close
   · intro cls name v s; simp only [setNewAttr, bindR, iteApp, pure_apply, get_apply] <;> pc_close
-  · intro cls i z sl fields all std kw fb s; simp only [pcInit, bindR, iteApp, pure_apply] <;> pc_close
+  · intro d k s; simp only [dictHasStr, bindR, get_apply, thenR]; cases E.dictItems s d <;> rfl
+  · intro cls i z sl fd all std kw fb s; simp only [pcInit, bindR, iteApp, pure_apply] <;> pc_close
   · intro s; rfl
   · intro f rest s; simp only [realFieldsS, bindR, pure_apply] <;> pc_close
   · intro attr s; rfl
@@ -566,7 +577,7 @@ theorem processClassBack_proven (E : DcEnv σ O) (A : AnnEnv σ O) (F : FnHeap �
   · intro fb cls s; simp only [addFnsToClass, bindR] <;> pc_close
   · intro cls s; simp only [pcDoc, bindR, iteApp, pure_apply] <;> pc_close
   · intro cls ma std s; simp only [pcMatchArgs, bindR, iteApp, pure_apply, allocS_apply] <;> pc_close
-  · intro cls z sl w fields s; simp only [pcSlots, bindR, iteApp, pure_apply, throw_apply] <;> pc_close
+  · intro cls z sl w fd s; simp only [pcSlots, bindR, iteApp, pure_apply, throw_apply] <;> pc_close
 
 theorem processClassExact_proven : @ProcessClassExact σ O := fun E A F X P =>
   ⟨processClassWhole_proven E A F X P, processClassFront_proven E A X P, processClassFields_proven E A X P,

@@ -9376,14 +9376,48 @@ import typing as enumdc_typing  # noqa: E402
 enumdc_DPFAC = [(lambda k: (lambda: k))(k) for k in range(10)]
 
 
+def enumdc_dpnewfield(nm):
+    f = enumdc_dc.field()
+    f.name = nm
+    f.type = int
+    f._field_type = enumdc_dc._FIELD
+    f.kw_only = False
+    return f
+
+
+def enumdc_dpmut(h, d):
+    # The hook's change to the `fields` dict object (DcProcessDiff.lean's dpMutDict).
+    if h == "pop":
+        if d:
+            d.pop(next(iter(d)))
+    elif h == "poplast":
+        if d:
+            d.pop(list(d)[-1])
+    elif h == "rev":
+        items = list(d.items())
+        d.clear()
+        d.update(reversed(items))
+    elif h in ("add", "addself"):
+        if d:
+            nm = "zz" if h == "add" else "self"
+            d[nm] = enumdc_dpnewfield(nm)
+
+
 class enumdc_DPMeta(type):
     log = None
     target = None
+    hook = None
 
     def __setattr__(cls, n, v):
         if enumdc_DPMeta.log is not None:
             enumdc_DPMeta.log.append(["C" if cls is enumdc_DPMeta.target else "N", "set", n, enumdc_dpkind(v)])
         super().__setattr__(n, v)
+        h = enumdc_DPMeta.hook
+        if h and cls is enumdc_DPMeta.target:
+            if n == "__dataclass_fields__" and h in ("pop", "add", "addself", "rev"):
+                enumdc_dpmut(h, v)
+            elif n == "__replace__" and h == "popr":
+                enumdc_dpmut("poplast", cls.__dict__["__dataclass_fields__"])
 
     def __delattr__(cls, n):
         if enumdc_DPMeta.log is not None:
@@ -9494,6 +9528,7 @@ def enumdc_dprun(case):
         return exec(txt, g, ns)
     enumdc_DPMeta.log = log = []
     enumdc_DPMeta.target = C
+    enumdc_DPMeta.hook = case.get("hook")
     enumdc_dc.exec = spy
     real_init = enumdc_dc._init_fn
     enumdc_dc._init_fn = enumdc_dpinit
@@ -9507,6 +9542,7 @@ def enumdc_dprun(case):
         enumdc_dc._init_fn = real_init
         enumdc_DPMeta.log = None
         enumdc_DPMeta.target = None
+        enumdc_DPMeta.hook = None
     return {"ok": [out, log, txts]}
 
 
@@ -9561,7 +9597,10 @@ def enumdc_dpgen(rng):
         defined.remove("__docempty__")
     return {"fn": "enumdc.dp_class", "params": params, "bases": bases, "anns": anns,
             "stray": "s" if rng.random() < .03 else None, "defined": defined,
-            "module": "here" if rng.random() < .9 else "enumdc_no_such_module"}
+            "module": "here" if rng.random() < .9 else "enumdc_no_such_module",
+            # A metaclass `__setattr__` that changes the published `fields` dict (Lib/dataclasses.py:1123, and via
+            # `C.__dict__` when `__replace__` is stored at :1167); it is read again at :1142, :1162 and :1171.
+            "hook": rng.choice(["pop", "add", "addself", "rev", "popr"]) if rng.random() < .35 else None}
 
 
 def enumdc_run(case):

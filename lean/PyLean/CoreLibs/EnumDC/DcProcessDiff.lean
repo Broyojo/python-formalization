@@ -7,7 +7,8 @@ that mirrors the classes the Python side builds (a class `C` of the metaclass th
 bases, real `Field`s). The callbacks with their own rows are concrete here as the Python side fixes them:
 `_get_field` is mirrored (Lib/dataclasses.py:820-913, for the annotations generated: `int`, `ClassVar[int]`,
 `InitVar[int]`, `KW_ONLY`), `_init_fn` is replaced on both sides by the same stub, `exec` records its text.
-`slots` is never true in these cases (`_add_slots` has its own difftest). -/
+`slots` is never true in these cases (`_add_slots` has its own difftest). A case may give `C`'s metaclass a hook that
+changes the `fields` dict after `__dataclass_fields__` (or `__replace__`) is stored (`DPS.hook`). -/
 
 namespace PyLean.CoreLibs.EnumDC
 
@@ -78,6 +79,10 @@ structure DPS where
   txts : Array String := #[]
   modName : List Char := "M".toList
   nbases : Nat := 0
+  /-- What the metaclass `__setattr__` of `C` does to the `fields` dict after the store: `pop`, `add`, `addself`, `rev`
+  when `__dataclass_fields__` is set (the value it receives), `popr` when `__replace__` is set (on
+  `C.__dict__['__dataclass_fields__']`), `""` nothing. -/
+  hook : String := ""
   deriving Inhabited
 
 abbrev DPM := PyS DPS
@@ -160,11 +165,41 @@ def dpKind (s : DPS) : DP → String
 
 def dpSetCd (s : DPS) (i : Nat) (d : IDict DP) : DPS := { s with cd := s.cd.set! i d }
 
+/-- A new `Field` the hook puts in: `field()` with `name`, `type = int`, `_field_type = _FIELD`, `kw_only = False`. -/
+def dpNewField (s : DPS) (nm : List Char) : DPS × DP :=
+  ({ s with flds := s.flds.push { name := .str nm, type := .intT, ftype := .mark 0, kw := .bool false } },
+   .fld s.flds.size)
+
+/-- The hook's change to the dict object `j`: the first key popped, the last key popped, a new field under `zz` or
+`self` (an existing key keeps its place), or the items put back in reverse order. -/
+def dpMutDict (h : String) (s : DPS) (j : Nat) : DPS :=
+  let d := s.dicts.getD j []
+  let put (s' : DPS) (d' : IDict DP) : DPS := { s' with dicts := s'.dicts.set! j d' }
+  match h with
+  | "pop" => put s (d.drop 1)
+  | "poplast" => put s d.dropLast
+  | "rev" => put s d.reverse
+  | "add" => if d.isEmpty then s else let (s', f) := dpNewField s "zz".toList; put s' (dictPut d "zz".toList f)
+  | "addself" => if d.isEmpty then s else let (s', f) := dpNewField s "self".toList; put s' (dictPut d "self".toList f)
+  | _ => s
+
+def dpHook (n : List Char) (v : DP) (s : DPS) : DPS :=
+  if n == "__dataclass_fields__".toList && ["pop", "add", "addself", "rev"].contains s.hook then
+    match v with
+    | .dict j => dpMutDict s.hook s j
+    | _ => s
+  else if n == "__replace__".toList && s.hook == "popr" then
+    match (s.cd.getD 0 []).find? (·.1 == "__dataclass_fields__".toList) with
+    | some (_, .dict j) => dpMutDict "poplast" s j
+    | _ => s
+  else s
+
 def dpSetattr (o : DP) (n : List Char) (v : DP) : DPM Unit := fun s =>
   match o with
   | .cls i =>
     let s1 := { s with log := s.log.push (toJson [if i == 0 then "C" else "N", "set", String.ofList n, dpKind s v]) }
-    .ok () (dpSetCd s1 i (dictPut (s1.cd.getD i []) n v))
+    let s2 := dpSetCd s1 i (dictPut (s1.cd.getD i []) n v)
+    .ok () (if i == 0 then dpHook n v s2 else s2)
   | .fn _ => .ok () s
   | _ => .error (.typeError "~setattr") s
 
@@ -201,7 +236,10 @@ def dpEnv : DcEnv DPS DP where
   iter _ := throw (.typeError "~iter")
   next _ := pure none
   iterAll _ := throw (.typeError "~iter")
-  dictValues o := match o with | .fdict fs => some (fs.map DP.fld) | _ => none
+  dictItems s o := match o with
+    | .dict i => some ((s.dicts.getD i []).map (fun p => (DP.str p.1, p.2)))
+    | .fdict fs => some (fs.map (fun i => ((s.flds.getD i default).name, DP.fld i)))
+    | _ => none
   neZero _ := pure true
   proxyable _ := false
   tpName _ := "object".toList
@@ -378,7 +416,7 @@ def runDP (j : Json) : Except String Json := do
   let pv (k : String) : DP := decDPv ((pj.getObjVal? k).toOption.getD .null)
   let bases := dpArr j "bases"
   let modName : List Char := (jStr j "module").toList
-  let s0 : DPS := { cd := #[[]], names := #["C".toList], nbases := bases.size,
+  let s0 : DPS := { cd := #[[]], names := #["C".toList], nbases := bases.size, hook := jStr j "hook",
                     modName := if modName == "here".toList then "M".toList else modName }
   let s1 := (bases.toList.zipIdx.map (fun (b, i) => (i, b))).foldl dpAddBase s0
   -- `C`'s namespace, in order.

@@ -177,11 +177,13 @@ theorem updateFuncCellExactAll_proven : UpdateFuncCellExactAll := fun σ O => @u
 
 /-- `_create_slots(...)`, every outcome: `weakref_slot` is tested first; then for each name of `field_names`, followed
 by `'__weakref__'` when the test was true, `inherited_slots.__contains__` runs, a name it holds being skipped; a kept
-name's docstring is `getattr(defined_fields.get(name), 'doc', None)` (only an `AttributeError` defaults); the name goes
+name's docstring is `getattr(defined_fields.get(name), 'doc', None)` (only an `AttributeError` defaults), the `.get`
+reading the dict object as the state holds it at that name (an exact `dict` by its items, keys matched as exact
+`str`s; any other object through its `get`); the name goes
 into the dict with it (a name met again keeps its first place, with the later value). The dict is the result when any
 docstring is not `None`, else the tuple of its keys in order. Exceptions go out at once. -/
 def CreateSlotsExact : Prop :=
-  ∀ (E : DcEnv σ O) (df : IDict O) (inh : List Char → PyS σ Bool),
+  ∀ (E : DcEnv σ O) (df : O) (inh : List Char → PyS σ Bool),
     (∀ (fieldNames : List (List Char)) (w : O) (s : σ),
       createSlots E df inh fieldNames w s =
         match truthOf E w s with
@@ -197,13 +199,23 @@ def CreateSlotsExact : Prop :=
       | .error e s1 => .error e s1
       | .ok true s1 => createSlotsLoop E inh df rest seen slots s1
       | .ok false s1 =>
-        match E.getattr (((df.find? (·.1 == n)).map (·.2)).getD E.noneO) "doc".toList s1 with
+        match dictGetS E df n s1 with
+        | .error e s1' => .error e s1'
+        | .ok v s1' =>
+        match E.getattr v "doc".toList s1' with
         | .error e s2 =>
           if E.catches e "AttributeError" then
             createSlotsLoop E inh df rest (if E.isNone E.noneO then seen else true)
               (dictPut slots n E.noneO) s2
           else .error e s2
-        | .ok d s2 => createSlotsLoop E inh df rest (if E.isNone d then seen else true) (dictPut slots n d) s2)
+        | .ok d s2 => createSlotsLoop E inh df rest (if E.isNone d then seen else true) (dictPut slots n d) s2) ∧
+    (∀ n (s : σ), dictGetS E df n s =
+      match E.dictItems s df with
+      | some its => .ok (((its.find? (fun p => E.asStr p.1 == some n)).map (·.2)).getD E.noneO) s
+      | none =>
+        match E.getattr df "get".toList s with
+        | .error e s1 => .error e s1
+        | .ok m s1 => E.call m [E.ofStr n] s1)
 
 theorem dcGetattrDflt_apply (E : DcEnv σ O) (o : O) (name : List Char) (s : σ) :
     dcGetattrDflt E o name s = match E.getattr o name s with
@@ -217,7 +229,7 @@ theorem dcGetattrDflt_apply (E : DcEnv σ O) (o : O) (name : List Char) (s : σ)
 
 theorem createSlotsExact_proven : @CreateSlotsExact σ O := by
   intro E df inh
-  refine ⟨fun fieldNames w s => ?_, fun _ _ _ => rfl, fun n rest seen slots s => ?_⟩
+  refine ⟨fun fieldNames w s => ?_, fun _ _ _ => rfl, fun n rest seen slots s => ?_, fun n s => ?_⟩
   · simp only [createSlots, bind_apply]
     cases truthOf E w s with
     | error e s1 => rfl
@@ -233,10 +245,18 @@ theorem createSlotsExact_proven : @CreateSlotsExact σ O := by
       cases b with
       | true => rfl
       | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, bind_apply, dcGetattrDflt_apply]
-        cases E.getattr (((df.find? (·.1 == n)).map (·.2)).getD E.noneO) "doc".toList s1 with
-        | ok d s2 => rfl
-        | error e s2 => by_cases h : E.catches e "AttributeError" <;> simp [h, pure_apply, throw_apply]
+        simp only [Bool.false_eq_true, ↓reduceIte, bind_apply]
+        cases dictGetS E df n s1 with
+        | error e s1' => rfl
+        | ok v s1' =>
+          simp only [bind_apply, dcGetattrDflt_apply]
+          cases E.getattr v "doc".toList s1' with
+          | ok d s2 => rfl
+          | error e s2 => by_cases h : E.catches e "AttributeError" <;> simp [h, pure_apply, throw_apply]
+  · simp only [dictGetS, bind_apply, get_apply]
+    cases E.dictItems s df with
+    | some its => rfl
+    | none => simp only [bind_apply]; cases E.getattr df "get".toList s <;> rfl
 
 def CreateSlotsExactAll : Prop := ∀ (σ O : Type), @CreateSlotsExact σ O
 theorem createSlotsExactAll_proven : CreateSlotsExactAll := fun σ O => @createSlotsExact_proven σ O
@@ -386,7 +406,7 @@ cells fixed in that order, stopping at the first fixed; the `FORWARDREF` annotat
 `type`; the `__class__` cell of a flagged `__init__.__annotate__` fixed; `newcls` returned. -/
 def AddSlotsExact : Prop :=
   ∀ (E : DcEnv σ O) (A : AnnEnv σ O) (X : SlotsEnv σ O),
-    (∀ (cls fz w : O) (df : IDict O) (s : σ),
+    (∀ (cls fz w df : O) (s : σ),
       addSlots E A X cls fz w df s =
         match addSlotsCheck E X cls s with
         | .error e s1 => .error e s1
@@ -418,7 +438,7 @@ def AddSlotsExact : Prop :=
           | .error e s2 => .error e s2
           | .ok t s2 => .error (.typeError (String.ofList (t ++ " already specifies __slots__".toList))) s2
       else .ok () s) ∧
-    (∀ (cls w : O) (df : IDict O) (s : σ), addSlotsDict E A X cls w df s =
+    (∀ (cls w df : O) (s : σ), addSlotsDict E A X cls w df s =
       match dcFields E X.fieldMark cls s with
       | .error e s1 => .error e s1
       | .ok fs s1 =>
@@ -521,8 +541,8 @@ def AddSlotsExact : Prop :=
             match E.getattr nc "__dataclass_fields__".toList s3 with
             | .error e s4 => .error e s4
             | .ok d s4 =>
-              match E.dictValues d with
-              | some vs => fieldTypeLoop E X ann vs s4
+              match E.dictItems s4 d with
+              | some its => fieldTypeLoop E X ann (its.map (·.2)) s4
               | none =>
                 match E.getattr d "values".toList s4 with
                 | .error e s5 => .error e s5
@@ -753,9 +773,9 @@ theorem addSlotsExact_proven : @AddSlotsExact σ O := by
           cases E.getattr nc "__dataclass_fields__".toList s3 with
           | error e s4 => rfl
           | ok d s4 =>
-            simp only
-            cases E.dictValues d with
-            | some vs => rfl
+            simp only [get_apply, bind_apply]
+            cases E.dictItems s4 d with
+            | some its => rfl
             | none =>
               simp only [bind_apply]
               cases E.getattr d "values".toList s4 with
@@ -861,7 +881,7 @@ def noCodeEnv : DcEnv Unit Unit where
   iter := fun _ => throw noCodeErr
   next := fun _ => throw noCodeErr
   iterAll := fun _ => throw noCodeErr
-  dictValues := fun _ => none
+  dictItems := fun _ _ => none
   neZero := fun _ => pure true
   proxyable := fun _ => false
   tpName := fun _ => "operator.attrgetter".toList

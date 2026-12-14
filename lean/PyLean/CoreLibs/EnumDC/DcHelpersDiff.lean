@@ -122,7 +122,7 @@ def d1Env {σ : Type} : DcEnv σ D1 where
   iter o := throw (.typeError "~iter")
   next _ := pure none
   iterAll o := match o with | .seq xs => pure (xs.map .str) | _ => throw (.typeError "~iter")
-  dictValues _ := none
+  dictItems _ _ := none
   neZero _ := pure true
   proxyable o := match o with | .metaArg "empty" | .metaArg "kv" => true | _ => false
   tpName o := match o with | .metaArg k => k.toList | _ => "object".toList
@@ -355,9 +355,9 @@ def runD1 (fn : String) (j : Json) : Except String Json := do
           if fd == "dict" then pure .dictM else if fd == "none" then pure .none
           else if fd == "prop" then throw (.named "RuntimeError" "p") else throw (d1Attr o nm)
         | _, _ => throw (d1Attr o nm)
-      dictValues := fun o => match o with
-        | .dictF => some ((List.range n).map .fld)
-        | .dictM => some ((List.range marks.length).map .fldm)
+      dictItems := fun _ o => match o with
+        | .dictF => some ((List.range n).map (fun i => (.str s!"f{i}", .fld i)))
+        | .dictM => some ((List.range marks.length).map (fun i => (.str s!"m{i}", .fldm i)))
         | _ => none
       getattrO := fun o nm => fun s => match o, nm with
         | .inst, .str k => match s.1.lookup k with

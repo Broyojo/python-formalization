@@ -737,7 +737,7 @@ theorem hashExceptionExact_proven : @HashExceptionExact σ O := by
 
 /-- `fields(class_or_instance)`, every outcome: `__dataclass_fields__` looked up, its `AttributeError` (or subclass)
 becoming `TypeError('must be called with a dataclass type or instance')`, any other exception going out; for a `dict`
-its values in order, for anything else `.values` looked up (an `AttributeError` here goes out as it is), called, and its
+its values in order as the state after the lookup holds them, for anything else `.values` looked up (an `AttributeError` here goes out as it is), called, and its
 result iterated; then each value's `_field_type` read in order, keeping those that are `_FIELD`. With `_field_type`
 lookups that run no code: exactly the values whose `_field_type` is `_FIELD`, in dict order. -/
 def FieldsExact : Prop :=
@@ -748,8 +748,8 @@ def FieldsExact : Prop :=
         if E.catches e "AttributeError" then .error (.typeError "must be called with a dataclass type or instance") s1
         else .error e s1
       | .ok d s1 =>
-        match E.dictValues d with
-        | some vs => keepFields E mk vs s1
+        match E.dictItems s1 d with
+        | some its => keepFields E mk (its.map (·.2)) s1
         | none =>
           match E.getattr d "values".toList s1 with
           | .error e s2 => .error e s2
@@ -780,15 +780,15 @@ theorem keepFields_pure (E : DcEnv σ O) (mk : O) (ft : O → O) (hf : ∀ v s, 
 theorem fieldsExact_proven : @FieldsExact σ O := by
   intro E mk x s
   refine ⟨?_, rfl, fun v vs => ?_, fun ft vs hf => keepFields_pure E mk ft hf s vs⟩
-  · simp only [dcFields, bind_apply, tryCatch_apply]
+  · simp only [dcFields, bind_apply, tryCatch_apply, get_apply]
     cases E.getattr x "__dataclass_fields__".toList s with
     | error e s1 =>
       simp only
       cases E.catches e "AttributeError" <;> rfl
     | ok d s1 =>
       simp only
-      cases E.dictValues d with
-      | some vs => simp only [bind_apply, pure_apply]
+      cases E.dictItems s1 d with
+      | some its => simp only [bind_apply, pure_apply]
       | none =>
         simp only [bind_apply]
         cases E.getattr d "values".toList s1 with
