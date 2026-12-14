@@ -32,7 +32,7 @@ Lib/difflib.py	1294	1322	diff_bytes	diff_bytes(dfunc, a, b, fromfile=b'', tofile
 Lib/difflib.py	1324	1359	ndiff	ndiff(a, b, linejunk=None, charjunk=IS_CHARACTER_JUNK)	modelled	textlibs-difflib-restore	
 Lib/difflib.py	1361	1628	_mdiff	_mdiff(fromlines, tolines, context=None, linejunk=None, charjunk=IS_CHARACTER_JUNK)	todo		modelled in DifflibHtml.mdiff (ctx allocation errors, float context) and difftested; no whole-body theorem yet: needs the ndiff marker-stream grammar, the line_iterator look-ahead invariant and the context-window spec
 Lib/difflib.py	1740	1755	HtmlDiff.__init__	__init__(self, tabsize=8, wrapcolumn=None, linejunk=None, charjunk=IS_CHARACTER_JUNK)	excluded		no-behaviour: stores its four arguments, unchecked; they are read only by _tab_newline_replace, _split_line and make_table, modelled in their own rows
-Lib/difflib.py	1757	1782	HtmlDiff.make_file	make_file(self, fromlines, tolines, fromdesc='', todesc='', context=False, numlines=5, *, charset='utf-8')	modelled	textlibs-difflib-make-file	
+Lib/difflib.py	1757	1782	HtmlDiff.make_file	make_file(self, fromlines, tolines, fromdesc='', todesc='', context=False, numlines=5, *, charset='utf-8')	todo		withdrawn: Charset is a set of encodable code points with decode as identity; raw_unicode_escape does not round-trip and idna raises UnicodeError for xmlcharrefreplace, neither expressible; also built on the hollow make_table
 Lib/difflib.py	1784	1805	HtmlDiff._tab_newline_replace	_tab_newline_replace(self, fromlines, tolines)	modelled	textlibs-difflib-tab-newline-replace	
 Lib/difflib.py	1807	1860	HtmlDiff._split_line	_split_line(self, data_list, line_num, text)	modelled	textlibs-difflib-split-line	
 Lib/difflib.py	1862	1888	HtmlDiff._line_wrapper	_line_wrapper(self, diffs)	modelled	textlibs-difflib-line-wrapper	
@@ -40,5 +40,5 @@ Lib/difflib.py	1890	1909	HtmlDiff._collect_lines	_collect_lines(self, diffs)	mod
 Lib/difflib.py	1911	1935	HtmlDiff._format_line	_format_line(self, side, flag, linenum, text)	modelled	textlibs-difflib-format-line	
 Lib/difflib.py	1937	1946	HtmlDiff._make_prefix	_make_prefix(self)	modelled	textlibs-difflib-make-prefix	
 Lib/difflib.py	1948	1993	HtmlDiff._convert_flags	_convert_flags(self, fromlist, tolist, flaglist, context, numlines)	modelled	textlibs-difflib-convert-flags	
-Lib/difflib.py	1995	2072	HtmlDiff.make_table	make_table(self, fromlines, tolines, fromdesc='', todesc='', context=False, numlines=5)	modelled	textlibs-difflib-make-table	
+Lib/difflib.py	1995	2072	HtmlDiff.make_table	make_table(self, fromlines, tolines, fromdesc='', todesc='', context=False, numlines=5)	todo		withdrawn: MakeTableBody states the table through mdiffN, the _mdiff model whose row has no theorem, so a wrong _mdiff (no context separator, misaligned pairing) passes; re-credit once _mdiff is pinned
 Lib/difflib.py	2075	2105	restore	restore(delta, which)	modelled	textlibs-difflib-restore	
