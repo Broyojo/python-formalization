@@ -87,6 +87,8 @@ import PyLean.TextLibs.PlistFileIO
 import PyLean.TextLibs.PlistDictTypeSpec
 import PyLean.TextLibs.PlistReadObjG
 import PyLean.TextLibs.FnmatchRefute
+import PyLean.TextLibs.GlobRefute
+import PyLean.TextLibs.GlobRec
 
 /-!
 Text and binary formats, CPython 3.15.2. `Modules/_struct.c` is modelled in
@@ -615,6 +617,107 @@ def difflibHtmlEntries : List Entry := [
     source := "Lib/difflib.py:667-715", status := .proven
     prop := ``GetCloseMatchesBody, thm := some ``getCloseMatchesBody_proven
     notes := "Type invariants: the same object (is) has the same elements, and '' has none. Witnesses clW_ge, clW_tie, clW_n0, clW_cut0, clW_doc, clW_quick, clW_real, clW_max, clW_stable (each run on 3.15.2) reject ratio > cutoff, if n < 0, 0.0 < cutoff, no real_quick test, no quick test, no _nlargest, sorted() for n == 1, a ratio-only key, and a reversed ascending sort in heapq. Scope: possibilities is a list; n an int; cutoff a float or an int." }
+]
+
+def globScope : String := "Scope: Lib/glob.py as it runs on Linux 3.15.2 (os.path is posixpath, os.sep '/', no altsep; AT_FDCWD -100). A str is its code points, a bytes its byte values (below 256). The file system is static during a call and is a structure of callbacks (GOs): lstat/stat/open/close/scandir/fdscandir answer a value or an errno, a scandir stream is its entries (d_name bytes and what DirEntry.is_dir() answers or raises) then how readdir ended; os.fsencode/fsdecode are the reviewed posixpath models (UTF-8, surrogateescape), the path converter mirrors path_converter (NUL check, fsencode errors). Generators are runs (the items in order, then the exception or the return): with a static file system the run is what list() or a for loop sees; laziness shows only through iglob's eager first item, which is modelled. re.compile (cp) and the compiled match (mt) are callbacks that can raise; _compile_pattern's lru_cache is not observable. sys.audit is a callback that can raise. Asserts are enabled. The recursion depth of _rlistdir is bounded by fuel (CPython raises RecursionError, not modelled). pathname is a str or bytes, dir_fd None or an int, flags truth values; root_dir any os.fspath argument. Difftest (difftest/textlibs_diff.py, GlobArea): fresh copies of glob.py and genericpath.py on fake os/sys/re over random trees with hidden names, unreadable and vanishing directories, failing is_dir, close and readdir errors, surrogate and NUL names, bytes and str, dir_fd tables (AT_FDCWD, bad and huge fds) and root_dir, patterns derived from the tree; every function of the module run directly. Wrong functions: mutated glob.py copies, each in a subprocess with a timeout, on a battery over a real temp tree under ~/pf/tmp (files, hidden files and directories, a symlinked directory, a broken link, a link out of a subdirectory), str and bytes, root_dir and dir_fd, recursive and include_hidden: 61 mutants, every row at least 3 rejected; the 2 survivors are equivalent on Linux (escape's empty drive, `basename or dirname` in _join)."
+
+def globEntries : List Entry := [
+  { id := "textlibs-glob-has-magic", pyFile := "Lib/glob.py", pyFns := ["has_magic"]
+    statement := "has_magic(s) for every str or bytes s is whether it holds '*', '?' or '[' (each kind searched by its own pattern); a bytes-like object that is not bytes raises TypeError('cannot use a string pattern on a bytes-like object'), any other object TypeError(\"expected string or bytes-like object, got '<cls>'\")."
+    source := "Lib/glob.py:242-250", status := .proven
+    prop := ``Glob.HasMagicSpec, thm := some ``Glob.hasMagicSpec_proven
+    notes := globScope ++ " GlobPure.lean: magicSearch_isSome, any_isMagic (the search over the list). Wrong functions rejected on 3.15.2: 'is None', the str pattern on bytes, '([*?])'." },
+  { id := "textlibs-glob-ishidden", pyFile := "Lib/glob.py", pyFns := ["_ishidden"]
+    statement := "_ishidden(path) for every str or bytes path is whether its first item is the dot ('.' for a str, 46 for a bytes; the other form never equals it); an empty one raises IndexError('string index out of range') for a str, IndexError('index out of range') for a bytes."
+    source := "Lib/glob.py:252-253", status := .proven
+    prop := ``Glob.IshiddenSpec, thm := some ``Glob.ishiddenSpec_proven
+    notes := globScope ++ " Wrong functions rejected on 3.15.2: path[0] == '.', path[:1] (no IndexError), path[-1]." },
+  { id := "textlibs-glob-isrecursive", pyFile := "Lib/glob.py", pyFns := ["_isrecursive"]
+    statement := "_isrecursive(pattern) is whether a str is '**' or a bytes is b'**'; a bytes-like object that is not bytes, and any other object without its own __eq__, is False."
+    source := "Lib/glob.py:255-259", status := .proven
+    prop := ``Glob.IsrecursiveSpec, thm := some ``Glob.isrecursiveSpec_proven
+    notes := globScope ++ " Wrong functions rejected on 3.15.2: b'**' in pattern, startswith('**'), '**' in pattern." },
+  { id := "textlibs-glob-escape", pyFile := "Lib/glob.py", pyFns := ["escape"]
+    statement := "escape(pathname): os.fspath's error, else the same kind with every '*', '?' and '[' replaced by '[*]', '[?]', '[[]' (the posix drive is empty), and fnmatch reads the result back as one literal token per character of the input."
+    source := "Lib/glob.py:261-271 (docstring: 'Escape all special characters')", status := .proven
+    prop := ``Glob.EscapeSpec, thm := some ``Glob.escapeSpec_proven
+    notes := globScope ++ " GlobPure.lean: magicSub_eq (the re.sub as a flatMap), tokens_esc (composes the reviewed Fnmatch.tokens). Wrong functions rejected on 3.15.2: backslash escaping, no bracket for bytes, the first two characters as drive." },
+  { id := "textlibs-glob-translate", pyFile := "Lib/glob.py", pyFns := ["translate"]
+    statement := "translate(pat, recursive, include_hidden, seps) for every str pat, flags and list of str seps (a false seps meaning '/'): seps whose escaped join makes an empty class raise PatternError('unterminated character set at position 0'); else '(?s:' + the parts of re.split(any_sep, pat), each '*' one segment (with any_sep unless last), with recursive each '**' any number of segments (nothing before another '**') or, last, any last segments, any other part a '(?!\\.)' when hidden names are excluded and it starts with '*' or '?', then fnmatch._translate's parts with not_sep* and not_sep, then any_sep unless last, + ')\\z'; a bytes or bytes-like pat raises TypeError('cannot use a string pattern on a bytes-like object'), any other object TypeError(\"expected string or bytes-like object, got '<cls>'\")."
+    source := "Lib/glob.py:279-331", status := .proven
+    prop := ``Glob.TranslateSpec, thm := some ``Glob.translateSpec_proven
+    notes := globScope ++ " GlobPure.lean tLoop_spec (induction on the parts), the re.split shapes (a class, a literal, the empty class), composing the reviewed Fnmatch.translatePartsSpec_proven. GlobRefute.lean runs: '**' recursive, 'a/**/**/b', '.a/*b', seps ['XY'], seps ('','') (each checked on 3.15.2). Wrong functions rejected on 3.15.2: no '(?!\\.)', every '**' appended, '*' always with its separator, '(?:.*sep)?', '\\Z', a class for one separator." },
+  { id := "textlibs-glob-bracket-negation", pyFile := "Lib/glob.py", pyFns := ["translate"]
+    statement := "glob.translate never turns a one-segment bracket that does not start with '!' ([seq], not [!seq]) into any-character or a negated set: for every seq without ']' and '/', not starting with '!', and all flags, translate('[' + seq + ']') is neither '(?s:.)\\z' nor a regex starting '(?s:[^'."
+    source := "Doc/library/fnmatch.rst:33-35 and Lib/fnmatch.py:29-30 ('[seq] matches any character in seq'; glob uses fnmatch's rules); Lib/test/test_fnmatch.py:155-163 (a reversed range matches nothing and the rest of the set stays)", status := .refuted
+    prop := ``Glob.GlobBracketNotNegated, thm := some ``Glob.globBracketNotNegated_refuted
+    bug := some "textlibs-fnmatch-range-removal-exposes-negation"
+    notes := "GlobRefute.lean: glob.translate('[b-a!]') is '(?s:.)\\z' (glob_translate_bang_any) and glob.translate('[b-a!x]') '(?s:[^x])\\z' (glob_translate_bang_neg), by decide +kernel on the mirror of the 3.15.2 body, both run on 3.15.2: the fnmatch defect reached through glob.translate's call of fnmatch._translate (:327); under (?s: the result also matches '/'. glob.glob('[b-a!x]') in a directory holding 'c', 'x' and '!' returns ['!', 'c'] on 3.15.2. Same defect as the fnmatch record (a note there), not a separate report." },
+  { id := "textlibs-glob-compile-pattern", pyFile := "Lib/glob.py", pyFns := ["_compile_pattern"]
+    statement := "_compile_pattern(pat, seps, case_sensitive, recursive) for every str pat is re.compile(translate(pat, recursive=recursive, include_hidden=True, seps=seps), IGNORECASE exactly when not case_sensitive) and its result or error; bad seps raise translate's PatternError before re.compile is called."
+    source := "Lib/glob.py:335-340", status := .proven
+    prop := ``Glob.CompileSpec, thm := some ``Glob.compileSpec_proven
+    notes := globScope ++ " Composes TranslateSpec. Wrong functions rejected on 3.15.2: the flags swapped, include_hidden=False, recursive=False." },
+  { id := "textlibs-glob-join", pyFile := "Lib/glob.py", pyFns := ["_join"]
+    statement := "_join(dirname, basename): an empty dirname gives basename, an empty basename dirname; else a str and a bytes raise posixpath.join's TypeError, and two of a kind give basename if it starts with '/', else dirname + basename if dirname ends with '/', else dirname + '/' + basename."
+    source := "Lib/glob.py:236-240", status := .proven
+    prop := ``Glob.JoinGSpec, thm := some ``Glob.joinGSpec_proven
+    notes := globScope ++ " Composes the reviewed Path.joinLaw_proven. Wrong functions rejected on 3.15.2: dirname dropped when only it is non-empty, the arguments of os.path.join swapped, dirname + '/' + basename." },
+  { id := "textlibs-glob-lexists", pyFile := "Lib/glob.py", pyFns := ["_lexists"]
+    statement := "_lexists(pathname, dir_fd) for every file system: a path conversion error (NUL, UnicodeEncodeError) is False when it is an OSError or ValueError and raised otherwise; then without dir_fd whether lstat(2) answers, with a dir_fd above or below the C int range the converter's OverflowError, else whether fstatat(dir_fd, path, AT_SYMLINK_NOFOLLOW) answers (plain lstat for AT_FDCWD); never an OSError."
+    source := "Lib/glob.py:214-223; Lib/genericpath.py lexists; Modules/posixmodule.c path_converter, _fd_converter, dir_fd_converter", status := .proven
+    prop := ``Glob.LexistsSpec, thm := some ``Glob.lexistsSpec_proven
+    notes := globScope ++ " GlobWalk.lean (ConvSpec, dirFdConv_*). Wrong functions rejected on 3.15.2: stat for lstat (a broken link), os.path.exists, ValueError not caught (a NUL path)." },
+  { id := "textlibs-glob-isdir", pyFile := "Lib/glob.py", pyFns := ["_isdir"]
+    statement := "_isdir(pathname, dir_fd): as _lexists, with stat(2) following links and S_ISDIR of the mode it answers; never an OSError."
+    source := "Lib/glob.py:225-234; Lib/genericpath.py isdir", status := .proven
+    prop := ``Glob.IsdirSpec, thm := some ``Glob.isdirSpec_proven
+    notes := globScope ++ " GlobWalk.lean. Wrong functions rejected on 3.15.2: os.path.exists, lstat for stat (a symlinked directory), always True." },
+  { id := "textlibs-glob-iterdir", pyFile := "Lib/glob.py", pyFns := ["_iterdir"]
+    statement := "_iterdir(dirname, dir_fd, dironly): without dir_fd scandir of dirname (or '.'/b'.'), names of its kind; with dir_fd and no dirname scandir(dir_fd) (str names encoded for a bytes dirname; an fd out of range raises OverflowError); with both, os.open(dirname, dir_fd=dir_fd), scandir of that fd, then os.close of it (an OSError from close replaces the exception in flight). It yields the names of the entries kept (all, or with dironly those whose is_dir() is True; an OSError from is_dir or from fsencode skips the entry), in stream order; every OSError (open, scandir, readdir, close) ends the run quietly and no other conversion error is caught, so the run never ends in an OSError."
+    source := "Lib/glob.py:164-196", status := .proven
+    prop := ``Glob.IterdirSpec, thm := some ``Glob.iterdirSpec_proven
+    notes := globScope ++ " GlobWalk.lean EntLoopSpec (entLoop_good by induction), catchOS_noOS. Wrong functions rejected on 3.15.2: is_dir(follow_symlinks=False), no fsencode, '.' for dir_fd, only FileNotFoundError caught." },
+  { id := "textlibs-glob-listdir", pyFile := "Lib/glob.py", pyFns := ["_listdir"]
+    statement := "_listdir(dirname, dir_fd, dironly) is the list of _iterdir's items in order, or the non-OSError it ends in; for a readable directory with good entries (no dir_fd), the names of the kept entries."
+    source := "Lib/glob.py:198-200", status := .proven
+    prop := ``Glob.ListdirSpec, thm := some ``Glob.listdirSpec_proven
+    notes := globScope ++ " Composes IterdirSpec. Wrong functions rejected on 3.15.2: the first name dropped, reversed, dironly ignored." },
+  { id := "textlibs-glob-rlistdir", pyFile := "Lib/glob.py", pyFns := ["_rlistdir"]
+    statement := "_rlistdir(dirname, dir_fd, dironly, include_hidden): _listdir's exception is raised first; with non-empty names, for each name kept (include_hidden, or not starting with '.') in order it yields the name, then _join(name, y) for every y of _rlistdir on _join(dirname, name) (the name itself for an empty dirname); hidden names are neither yielded nor descended into; without include_hidden an empty name raises IndexError at its turn; the run never ends in an OSError."
+    source := "Lib/glob.py:203-211", status := .proven
+    prop := ``Glob.RlistdirSpec, thm := some ``Glob.rlistdirSpec_proven
+    notes := globScope ++ " GlobRec.lean (forL_filter, forL_err, rlistdir_noOS by induction on the fuel). Recursion depth: fuel stands for the interpreter's recursion limit (RecursionError not modelled). Wrong functions rejected on 3.15.2: hidden names kept, the name alone as the next directory, y yielded without its prefix." },
+  { id := "textlibs-glob-glob0", pyFile := "Lib/glob.py", pyFns := ["_glob0"]
+    statement := "_glob0(dirname, basename, dir_fd, dironly, include_hidden), whatever dironly and include_hidden: a non-empty basename gives [basename] when _lexists(_join(dirname, basename), dir_fd), else [] (_join's error first); an empty one [basename] when _isdir(dirname, dir_fd), else []; without dir_fd, exactly whether lstat(2) / stat(2) answers (a directory); never an OSError."
+    source := "Lib/glob.py:141-150", status := .proven
+    prop := ``Glob.Glob0Spec, thm := some ``Glob.glob0Spec_proven
+    notes := globScope ++ " GlobLevel.lean, composing LexistsSpec, IsdirSpec, JoinGSpec. Wrong functions rejected on 3.15.2: the joined path returned, _isdir for a basename, _lexists for an empty basename." },
+  { id := "textlibs-glob-glob1", pyFile := "Lib/glob.py", pyFns := ["_glob1"]
+    statement := "_glob1(dirname, pattern, dir_fd, dironly, include_hidden): _listdir's exception, then (without include_hidden) _ishidden(pattern)'s IndexError for an empty pattern, then re.compile of fnmatch's translation of the pattern (its error); then the names (all of them when include_hidden or the pattern starts with '.', else those not starting with '.') matched in order: the matching names in order, the first exception of match raised, and an empty name raises IndexError at its turn when hidden names are filtered."
+    source := "Lib/glob.py:135-139", status := .proven
+    prop := ``Glob.Glob1Spec, thm := some ``Glob.glob1Spec_proven
+    notes := globScope ++ " GlobLevel.lean (hiddenFilter_ok, hiddenFilter_err by induction), composing ListdirSpec and the reviewed Fnmatch.filterSpec_proven. Wrong functions rejected on 3.15.2: hidden names filtered for a hidden pattern, only '..' filtered, case-folded matching." },
+  { id := "textlibs-glob-glob2", pyFile := "Lib/glob.py", pyFns := ["_glob2"]
+    statement := "_glob2(dirname, pattern, dir_fd, dironly, include_hidden): a pattern other than '**'/b'**' fails the assert; else pattern[:0] first when dirname is empty or _isdir(dirname, dir_fd) (its exception raised), then the whole run of _rlistdir(dirname, ...); never ends in an OSError."
+    source := "Lib/glob.py:155-160", status := .proven
+    prop := ``Glob.Glob2Spec, thm := some ``Glob.glob2Spec_proven
+    notes := globScope ++ " GlobRec.lean, composing IsdirSpec and RlistdirSpec. Wrong functions rejected on 3.15.2: no _isdir check, '' always yielded, no assert." },
+  { id := "textlibs-glob-iglob-inner", pyFile := "Lib/glob.py", pyFns := ["_iglob"]
+    statement := "_iglob(pathname, root_dir, dir_fd, recursive, dironly, include_hidden), with os.path.split(pathname) == (dn, bn): without '*', '?' or '[' the assert on dironly, then pathname when _lexists(_join(root_dir, pathname)) (non-empty bn) or _isdir(_join(root_dir, dn)) (empty bn); with magic and no dn, _glob2 in root_dir for recursive '**', else _glob1; else for each d of (_iglob(dn, ..., dironly=True) when dn has magic and differs from pathname, else [dn]) and each name of glob_in_dir(_join(root_dir, d), bn) (_glob2 for recursive '**', _glob1 for other magic, _glob0 without), os.path.join(d, name); exceptions end the run where raised."
+    source := "Lib/glob.py:90-129", status := .proven
+    prop := ``Glob.IglobRSpec, thm := some ``Glob.iglobRSpec_proven
+    notes := globScope ++ " GlobRec.lean iglobR_unfold (well-founded recursion on the length of pathname: os.path.split's head is shorter when it differs, splitP_dir_lt), composing HasMagicSpec, IsrecursiveSpec, Glob0/1/2Spec. Wrong functions rejected on 3.15.2: dn never globbed, the bare name yielded, '**' recursive without recursive=True, _lexists for a trailing '/'." },
+  { id := "textlibs-glob-iglob", pyFile := "Lib/glob.py", pyFns := ["iglob"]
+    statement := "iglob(pathname, root_dir, dir_fd, recursive, include_hidden): sys.audit('glob.glob', ...) then sys.audit('glob.glob/2', ...) (a hook's exception raised), os.fspath(root_dir) (its error; pathname[:0] without), then the run of _iglob(pathname, root, dir_fd, recursive, False); for an empty pathname or, with recursive, one starting '**', the first item is taken at once: its exception is raised by iglob itself, and an empty first item is dropped."
+    source := "Lib/glob.py:46-88", status := .proven
+    prop := ``Glob.IglobSpec, thm := some ``Glob.iglobSpec_proven
+    notes := globScope ++ " GlobRec.lean iglob_eq. Wrong functions rejected on 3.15.2: the empty first item kept, no skip for an empty pathname, str(root_dir) for os.fspath." },
+  { id := "textlibs-glob-glob", pyFile := "Lib/glob.py", pyFns := ["glob"]
+    statement := "glob(pathname, ...) is list(iglob(pathname, ...)) with the same arguments: iglob's exception, else the run's items in order, or the exception the run ends in."
+    source := "Lib/glob.py:16-44", status := .proven
+    prop := ``Glob.GlobSpec, thm := some ``Glob.globSpec_proven
+    notes := globScope ++ " GlobRec.lean, composing IglobSpec. Wrong functions rejected on 3.15.2: include_hidden not passed, sorted(set(...)), dir_fd not passed." }
 ]
 
 def fnScope : String := "Scope: Lib/fnmatch.py as it runs on Linux 3.15.2 (os.path is posixpath, so os.path.normcase is posixpath.normcase = os.fspath, reviewed PxNormcaseSpec; filter/filterfalse are stated for either value of `os.path is posixpath` and any normcase). A str is its code points; a bytes its byte values (below 256, type invariant). re.compile (cp) and the bound Pattern.match (mt) are callbacks: cp gets exactly the translated pattern (str, or bytes for a bytes pattern), mt can raise and its result counts as matched or None. functools.lru_cache only returns an earlier result for an equal argument of the same type, so it is not observable; its hash() comes first (an unhashable pattern raises there). translate's pattern is a str, a bytes or an object without __len__; other sequences (a tuple of strs, which _translate duck-types) are out of scope. FnmatchModel.lean mirrors the 3.15.2 bodies line by line (indices, str.find, slices, the chunk list mutated in place, fuel loops); FnmatchSpec.lean is the structural description over lists (tokens, chunkSplit, mergeR as a right fold, splitStars, globRe). Difftest (difftest/textlibs_diff.py, FnmatchArea: edge-heavy globs of brackets, ranges, '!', ']', '\\\\', '-', '^', '&&', '~~', '||', '*' runs; translate on str, bytes and other objects; _translate with other star/question_mark; _join_translated_parts on random parts and increasing indices; fnmatchcase, fnmatch, filter, filterfalse with fnmatch's re replaced by a fake whose compile and match are fixed functions of their arguments, PathLike names and patterns with raising or bad __fspath__, iterators that raise at the end, a non-iterable): whole textlibs mix 17000/17000 on seeds 1, 2, 3 (fnmatch cases about 750 per seed), and TEXTLIBS_ONLY=fnmatch 6000/6000 on seed 1. Wrong functions: mutated fnmatch.py copies, each in a subprocess with a timeout, run on 6000 FnmatchArea cases and 36 real-re fnmatchcase checks, all rejected (scratch harness)."
@@ -3982,6 +4085,6 @@ def entries : List Entry := [
     source := ":1529-1579 (docstring obs-local-part = word *(\".\" word))", status := .proven
     prop := ``PyLean.TextLibs.Email.ObsLocalPartFull, thm := some ``PyLean.TextLibs.Email.obsLocalPartFull_proven
     notes := "EmailLex.lean obsLocalLoop/getObsLocalPart (difftested in the email area), EmailAccessAddr.lean (obsLoop_shape by induction on the loop), EmailAccessGen.lean (obsLoop_defects: the loop adds only its three defects; olpFinish_eq; obsLoop_rd by induction on the loop, with getWord_ty/getCfws_ty for the element types). Wrong functions: dropping the CFWS alternative of the trailing check (:1572-1574) fails ObsLocalEdgeSpec on 'a. ' (3.15.2 flags it); resetting last_non_ws_was_dot on CFWS fails 'a. .b' and ObsLocalRepeatSpec; dropping its reset after get_word (:1556) flags 'a.b.c' and fails ObsLocalRepeatSpec; dropping the reset after a misplaced backslash (:1549) fails it on 'a.\\\\.b'; checking \"missing '.'\" only when len(obs_local_part) == 1 fails ObsLocalMissingSpec on 'a.b c' (obsLoop_md by induction on the loop), flagging after a dot fails 'a.b.c', not flagging after a misplaced backslash fails 'a.\\\\b', skipping the check before CFWS fails '\\\\(c)'; testing only obs_local_part[0] for a leading dot fails ' .a'; setting the type without defects fails the general statement. EmailObsStop.lean (ObsLocalStopSpec: olpLoop_ok/olpLoop_run/olpLoop_fail/olpLoop_err by induction on the loop and its runs). Wrong functions for the stop: `while value:` (dropping the PHRASE_ENDS test of :1534) raises from get_word on '@b' for 'a@b', which no OlpFail allows and the run refutes; returning '' as the remainder fails the run statement and 'a@b'; stopping at a backslash fails '\\\\@x'; raising at a CFWS_LEADER instead of calling get_cfws fails the converse. EmailObsStop.lean ObsLocalDefectsSpec (obsLoop_ds by induction on the loop: o.ds = olpDs false false o.kids ++ edge defects; olpDs_count_bs: the misplaced-backslash count equals the misplaced-special elements). Wrong functions: flagging only the first misplaced backslash gives 'BBa' one such defect (3.15.2 two), failing the sequence, the count and the run; moving the defect before the missing-'.' check or after the edges fails the order. Smoke-tested on 3.15.2." }
-] ++ plistReaderEntries ++ ntpathEntries ++ posixpathEntries ++ plistBinaryEntries ++ difflibHtmlEntries ++ urllibFinishEntries ++ fnmatchEntries
+] ++ plistReaderEntries ++ ntpathEntries ++ posixpathEntries ++ plistBinaryEntries ++ difflibHtmlEntries ++ urllibFinishEntries ++ fnmatchEntries ++ globEntries
 
 end PyLean.TextLibs

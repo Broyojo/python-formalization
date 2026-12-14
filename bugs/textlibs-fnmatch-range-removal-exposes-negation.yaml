@@ -65,3 +65,11 @@ duplicates: |
   fnmatch character class negation; fnmatch translate negated; fnmatch range removal; fnmatch;
   fnmatch range.
 lean: lean/PyLean/TextLibs/FnmatchRefute.lean (BracketNotNegated)
+notes: |
+  Reaches glob too. glob.translate passes each segment to fnmatch._translate (Lib/glob.py:327), so
+  on 3.15.2 glob.translate('[b-a!]') is '(?s:.)\z' and glob.translate('[b-a!x]') is
+  '(?s:[^x])\z'; under (?s: the '.' and '[^x]' also match '/', so the one-segment pattern matches
+  across a separator. glob.glob('[b-a!x]') goes through _glob1 and fnmatch.filter, so a directory
+  holding 'c' and 'x' returns ['c'] (expected ['x']). Lean: lean/PyLean/TextLibs/GlobRefute.lean,
+  glob_translate_bang_any and glob_translate_bang_neg (`decide +kernel` on the mirror of the
+  3.15.2 body), globBracketNotNegated_refuted. Same defect and fix; not a separate report.
