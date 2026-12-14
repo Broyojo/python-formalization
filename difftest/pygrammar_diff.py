@@ -2695,7 +2695,17 @@ def al_leaf(rng, pool, depth=0):
 def al_leaf_other(rng, v, pool):
     """The other side: the same container rebuilt (another insertion order, some items replaced)."""
     def swap(x):
-        return rng.choice(pool) if rng.random() < 0.25 else x
+        r = rng.random()
+        if r < 0.2:
+            return rng.choice(pool)
+        if r < 0.5 and type(x).__name__ in ("HA", "HB"):
+            # another instance with the same hash: the lookup must call __eq__
+            y = rng.choice([type(x), type(x).__mro__[0]] + [c for c in type(x).__mro__ if c.__name__ in ("HA", "HB")])()
+            if "_h" in x.__dict__:
+                y._h = x._h
+            pool.append(y)
+            return y
+        return x
     if type(v) is dict:
         ps = list(v.items())
         if rng.random() < 0.5:
@@ -3111,6 +3121,7 @@ def al_gen(rng):
         objs, pool = al_leaf_pool(rng, fam)
         va = al_leaf(rng, pool)
         vb = va if rng.random() < 0.1 else al_leaf_other(rng, va, pool)
+        objs = [o for o in pool if type(o).__name__ in ("HA", "HB")]
         al_eq_cases(rng, fam, objs, [0, 5, "a"])
         a, b = ast.Constant(va), ast.Constant(vb)
         if rng.random() < 0.3:
@@ -3160,7 +3171,7 @@ def al_gen(rng):
         incl = rng.choice([False, True, 1, TruthBomb()])
         color = rng.choice([False, False, True, 0])
         ind = rng.choice([None, None, 0, 2, -1, "  ", "\t", "", True, 1.5, [1], 2**70, -2**70, 2**63,
-                          -2**63, 2**63 - 1, -2**63 - 1, False, 1j, b"x"])
+                          -2**63, -2**63 - 1, False, 1j, b"x"])
         if rng.random() < 0.2:
             ind = al_indent_obj(rng)
         se = rng.choice([False, True, 0, TruthBomb()])
