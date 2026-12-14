@@ -26,7 +26,7 @@ def Emits (fin : Option Exn) (t : UTok) (ts : List UTok) (ind : List (List Nat))
 iterator, object state, indent stack, `startline` and call count `n`. The iterator's end is the
 `next()` call that raises: `StopIteration` ends the loop normally, anything else propagates.
 Each item costs one call and then: two items hand the item and the rest of the iterator to
-`compat` (`CompatSpec`); any length but 2 and 5 fails to unpack; `ENCODING` (68) sets `encoding`;
+`compat` (`CompatSpec`; `iter()` of the iterator is the iterator itself); any length but 2 and 5 fails to unpack; `ENCODING` (68) sets `encoding`;
 `ENDMARKER` (0) ends the loop without another call; `INDENT` (5) pushes its string; `DEDENT` (6)
 pops (`IndexError` on an empty stack) and moves `(prev_row, prev_col)` to its end; any other
 token is written by `Emits`, after: a `NEWLINE`/`NL` sets `startline`; else, at the start of a
@@ -38,7 +38,8 @@ def UntokLoopSpec : Prop :=
   ∀ (fin : Option Exn) (s : UState) (ind : List (List Nat)) (sl : Bool) (n : Nat),
     untokLoop fin [] s ind sl n = ((match fin with | none => .ok () | some e => .error e), s, n + 1) ∧
     ∀ t ts,
-      (t.len = 2 → untokLoop fin (t :: ts) s ind sl n = compat fin t ts s (n + 1)) ∧
+      (t.len = 2 → untokLoop fin (t :: ts) s ind sl n =
+        compat t.toCU (.ok { items := ts.map UTok.toCU, fin }) s (n + 1)) ∧
       (t.len < 2 → untokLoop fin (t :: ts) s ind sl n = (.error (excOf "ValueError"
         ("not enough values to unpack (expected " ++ toString (5 : Nat) ++ ", got " ++
           toString t.len ++ ")")), s, n + 1)) ∧
@@ -93,7 +94,7 @@ theorem untokLoopSpec_proven : UntokLoopSpec := by
   refine ⟨by cases fin <;> rfl, fun t ts => ⟨fun h => ?_, fun h => ?_, fun h1 h2 => ?_,
     fun h => ?_, fun h5 => ⟨fun h => ?_, fun h => ?_, fun h => ?_, fun h hi => ?_, fun h hi => ?_,
       fun h68 h0 hi5 h6 => ?_⟩⟩⟩
-  · simp [untokLoop, h]
+  · simp only [untokLoop, h, if_true]
   · have a : t.len ≠ 2 := by omega
     have b : t.len ≠ 5 := by omega
     have c : t.len < 5 := by omega

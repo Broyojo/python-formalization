@@ -99,6 +99,42 @@ theorem compat_examples :
       (.ok (lit "'s'x 't'"), ⟨[lit "'s'", lit "x ", lit "'t'"], 1, 0, some 3, [], none⟩, 4) := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel
 
+/-- A token object whose `__getitem__` answers `tok[0]` with `i0` and `tok[:2]` with `hd`. -/
+def objC (i0 : Except Exn Int) (hd : Except Exn (Int × List Nat)) : CTok := { item0 := i0, head := hd }
+
+/-- `Untokenizer().compat(token, iterable)` called directly, checked against CPython 3.15.2:
+`compat((), it)` and `compat([], it)` raise `IndexError` at `token[0]` (`startline = False` and a
+read of `token[:1]` give the `ValueError` of the unpack instead); `compat((1,), it)` fails to
+unpack; `compat(None, it)` is not subscriptable; `compat((1, 'a'), 5)` writes `'a '` before
+`iter(5)` raises (an eager `iter(iterable)` raises with nothing written); an object whose
+`[0]` is `NEWLINE` and whose `[:2]` is an `INDENT` writes the indent before the next token
+(`startline = False` writes no indent); a later `()` fails to unpack after one `next()`; an object
+whose `[:2]` raises `KeyError('sl')` raises it with nothing written. -/
+theorem compatDirect_examples :
+    compat ((⟨0, 0, [], (0, 0), (0, 0), []⟩ : UTok).toC "tuple") (.ok { items := [] }) uInit 0 =
+      (.error (indexErr "tuple index out of range"), uInit, 0) ∧
+    compat ((⟨0, 0, [], (0, 0), (0, 0), []⟩ : UTok).toC "list") (.ok { items := [] }) uInit 0 =
+      (.error (indexErr "list index out of range"), uInit, 0) ∧
+    compat ((⟨1, 1, [], (0, 0), (0, 0), []⟩ : UTok).toC "tuple") (.ok { items := [] }) uInit 0 =
+      (.error (valueErr "not enough values to unpack (expected 2, got 1)"), uInit, 0) ∧
+    compat (nonSubC "NoneType") (.ok { items := [] }) uInit 0 =
+      (.error (excOf "TypeError" "'NoneType' object is not subscriptable"), uInit, 0) ∧
+    compat ((tok2 1 "a").toC "tuple") (.error (excOf "TypeError" "'int' object is not iterable"))
+        uInit 0 =
+      (.error (excOf "TypeError" "'int' object is not iterable"),
+        ⟨[lit "a "], 1, 0, some 1, [], none⟩, 0) ∧
+    compat (objC (.ok 4) (.ok (5, lit "  "))) (.ok { items := [(tok2 1 "x").toC "tuple"] }) uInit 0 =
+      (.ok (), ⟨[lit "  ", lit "x "], 1, 0, some 1, [], none⟩, 2) ∧
+    compat ((tok2 1 "a").toC "tuple")
+        (.ok { items := [(⟨0, 0, [], (0, 0), (0, 0), []⟩ : UTok).toC "tuple"] }) uInit 0 =
+      (.error (valueErr "not enough values to unpack (expected 2, got 0)"),
+        ⟨[lit "a "], 1, 0, some 1, [], none⟩, 1) ∧
+    compat (objC (.ok 1) (.error (excOf "KeyError" "'sl'"))) (.ok { items := [] }) uInit 0 =
+      (.error (excOf "KeyError" "'sl'"), uInit, 0) ∧
+    compat ((tok2 4 "\n").toC "tuple") (.ok { items := [(tok2 1 "x").toC "tuple"] }) uInit 0 =
+      (.ok (), ⟨[lit "\n", lit "x "], 1, 0, some 1, [], none⟩, 2) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel
+
 theorem untokenize_examples :
     untokenizeMod asciiE (itOf [tok5 1 "a" (0, 0) (0, 1) ""]) =
       (.error (valueErr "start (0,0) precedes previous end (1,0)"), 1) ∧

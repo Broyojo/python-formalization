@@ -1527,6 +1527,104 @@ def run_python_untok(c):
     return {"ok": [r, 0 if it is None else it.n]}
 
 
+# -- Untokenizer.compat called directly, over arbitrary token objects (`CTok` in TokPyUntok.lean)
+
+class CompatObj:
+    """A token whose `__getitem__` answers an int key and a slice key separately."""
+
+    def __init__(self, i0, hd):
+        self.i0, self.hd = i0, hd
+
+    def __getitem__(self, k):
+        what = self.i0 if isinstance(k, int) else self.hd
+        if isinstance(what, dict):
+            raise tok_mk_exc(what)
+        return what
+
+
+CPT_NONSUB = [None, 5, 1.5, object()]
+
+
+def cpt_read(f):
+    try:
+        return {"ok": f()}
+    except BaseException as e:
+        return {"e": unt_exc_spec(e)}
+
+
+def cpt_head(obj):
+    def go():
+        a, b = obj[:2]
+        return [a, [ord(x) for x in b]]
+    return cpt_read(go)
+
+
+def cpt_tok(rng, hand):
+    """A token object and its JSON for the model: a tuple/list/TokenInfo (`UTok.toC`), a
+    non-subscriptable object (`nonSubC`), or a `CompatObj` whose reads the model is given."""
+    r = rng.random()
+    if r < 0.75:
+        o = dict(rng.choice(hand)) if hand and rng.random() < 0.7 else {
+            "n": 2, "t": rng.choice(UNT_TYPES), "s": rng.choice(UNT_STRS), "a": [1, 0], "b": [1, 0], "l": ""}
+        o["n"] = rng.choice([2] * 8 + [5] * 4 + [0, 1, 3])
+        kind = rng.choice(["tuple", "tuple", "list", "info"])
+        obj = unt_obj(o, kind)
+        seq = "list" if isinstance(obj, list) else "tuple"
+        return obj, {"k": "seq", "seq": seq, "n": o["n"], "t": o["t"], "s": [ord(x) for x in o["s"]]}
+    if r < 0.85:
+        obj = rng.choice(CPT_NONSUB)
+        return obj, {"k": "nonsub", "tp": type(obj).__name__}
+    pool = ["ValueError", "KeyError", "LookupError", "KeyboardInterrupt"]
+    i0 = tok_exc_spec(rng, pool) if rng.random() < 0.3 else rng.choice(UNT_TYPES)
+    x = rng.random()
+    if x < 0.3:
+        hd = tok_exc_spec(rng, pool)
+    elif x < 0.45:
+        hd = tuple([rng.choice(UNT_TYPES), "a", "b"][:rng.choice([0, 1, 3])])
+    else:
+        hd = (rng.choice(UNT_TYPES), rng.choice(UNT_STRS))
+    obj = CompatObj(i0, hd)
+    return obj, {"k": "obj", "i0": cpt_read(lambda: obj[0]), "hd": cpt_head(obj)}
+
+
+def gen_case_compat(rng):
+    hand = unt_hand(rng) if rng.random() < 0.5 else unt_real(rng)
+    tok, tj = cpt_tok(rng, hand)
+    objs, js = [], []
+    for _ in range(rng.choice([0, 1, 2, 3, 5, 8, 12])):
+        o, j = cpt_tok(rng, hand)
+        objs.append(o)
+        js.append(j)
+    c = {"mod": "pygrammar", "fn": "tok.compat", "tok": tj, "_tok": tok,
+         "st": unt_rand_state(rng) if rng.random() < 0.4 else [[], 1, 0, None, [], None]}
+    if rng.random() < 0.06:
+        c["_bad"] = rng.choice([5, None, 1.5])
+        try:
+            iter(c["_bad"])
+        except TypeError as e:
+            c["it"] = {"iterr": unt_exc_spec(e)}
+    else:
+        fin = tok_exc_spec(rng, ["ValueError", "LookupError", "KeyboardInterrupt"]) if rng.random() < 0.15 else None
+        c["_objs"], c["_fin"] = objs, fin
+        c["it"] = {"items": js, "fin": None if fin is None else tok_strip(fin)}
+    return c
+
+
+def run_python_compat(c):
+    if "_bad" in c:
+        obj, it = c["_bad"], None
+    else:
+        obj = it = UntIt(c["_objs"], c["_fin"])
+    ut = tokenize.Untokenizer()
+    unt_set_state(ut, c["st"])
+    try:
+        ut.compat(c["_tok"], obj)
+        r = None
+    except BaseException as e:
+        r = unt_exc(e)
+    return {"ok": [r, unt_state(ut), 0 if it is None else it.n]}
+
+
 def untok_enc_table(c):
     """The `str.encode` answer the model will ask for: run `Untokenizer.untokenize` and encode."""
     if c["fn"] != "tok.untok" or "iterr" in c:
@@ -1621,6 +1719,8 @@ def gen_case_tokenize(rng):
         return gen_case_open(rng)
     if rng.random() < 0.08:
         return gen_case_fmt(rng)
+    if rng.random() < 0.06:
+        return gen_case_compat(rng)
     if rng.random() < 0.4:
         c = gen_case_untok(rng)
         c["enc"] = untok_enc_table(c)
@@ -1777,6 +1877,8 @@ def run_python_tokenize(c):
     fn = c["fn"]
     if fn in ("tok.untok", "tok.untokm", "tok.esc", "tok.addws", "tok.repr"):
         return run_python_untok(c)
+    if fn == "tok.compat":
+        return run_python_compat(c)
     if fn == "tok.open":
         return run_python_open(c)
     if fn == "tok.fmt":

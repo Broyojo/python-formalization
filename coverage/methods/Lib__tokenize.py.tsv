@@ -5,13 +5,13 @@ Lib/tokenize.py	61	61	group	group(*choices)	modelled	pygrammar-tok-group
 Lib/tokenize.py	62	62	any	any(*choices)	modelled	pygrammar-tok-group	
 Lib/tokenize.py	63	63	maybe	maybe(*choices)	modelled	pygrammar-tok-group	
 Lib/tokenize.py	86	99	_all_string_prefixes	_all_string_prefixes()	modelled	pygrammar-tok-prefixes	
-Lib/tokenize.py	102	103	_compile	_compile(expr)	todo		not yet modelled: lru_cache plus re.compile with re.UNICODE; needs a model of the re compiler
+Lib/tokenize.py	102	103	_compile	_compile(expr)	todo		not yet modelled: @functools.lru_cache (maxsize 128) over re.compile(expr, re.UNICODE); no reviewed model of re.compile to compose (Lib/re/_compiler.py compile and _compile are todo; Lib/re/__init__.py _compile, entry textlibs-re-compile-law, has no review), so a statement now would pin only the cache plumbing
 Lib/tokenize.py	168	174	Untokenizer.__init__	__init__(self)	modelled	pygrammar-tok-untokenize	
 Lib/tokenize.py	176	184	Untokenizer.add_whitespace	add_whitespace(self, start)	modelled	pygrammar-lex-untokenize-lossless,pygrammar-tok-addws	
 Lib/tokenize.py	186	201	Untokenizer.add_backslash_continuation	add_backslash_continuation(self, start)	modelled	pygrammar-lex-untokenize-lossless,pygrammar-tok-addws	
 Lib/tokenize.py	203	224	Untokenizer.escape_brackets	escape_brackets(self, token)	modelled	pygrammar-tok-escape	
 Lib/tokenize.py	226	271	Untokenizer.untokenize	untokenize(self, iterable)	modelled	pygrammar-tok-untokenize-method	
-Lib/tokenize.py	273	324	Untokenizer.compat	compat(self, token, iterable)	todo		withdrawn: compat drops token[0] at :276, so compat((), it) is modelled as ValueError where CPython raises IndexError, and the 'equivalent mutant' startline=False passes CompatSpec
+Lib/tokenize.py	273	324	Untokenizer.compat	compat(self, token, iterable)	todo		awaiting review: entry pygrammar-tok-compat
 Lib/tokenize.py	327	345	untokenize	untokenize(iterable)	modelled	pygrammar-tok-untokenize	
 Lib/tokenize.py	348	357	_get_normal_name	_get_normal_name(orig_enc)	modelled	pygrammar-tok-detect,pygrammar-tok-normal-name	
 Lib/tokenize.py	359	455	detect_encoding	detect_encoding(readline)	modelled	pygrammar-tok-detect,pygrammar-tok-detect-noncodec,pygrammar-tok-open,pygrammar-tok-tokenize	

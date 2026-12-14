@@ -255,12 +255,12 @@ def entries : List Entry := [
   { id := "pygrammar-tok-compat"
     pyFile := "Lib/tokenize.py"
     pyFns := ["Untokenizer.compat"]
-    statement := "compat, for every iterator of 2-or-more-item token sequences: chain([token], iterable) without a next() for token; per token the unpack error, ENCODING, INDENT/DEDENT (IndexError on an empty stack), the NAME/NUMBER trailing space, the STRING-after-STRING space, the f-/t-string depth, the indent at a line start, bracket escaping of FSTRING_MIDDLE/TSTRING_MIDDLE, the space between repeated braces inside an f-/t-string and between adjacent strings; stopping at the first exception or the iterator's end."
+    statement := "compat(token, iterable), for every token object (tuple, list, TokenInfo, non-subscriptable object, or any __getitem__ answering token[0] and tok[:2] with a value or an exception), every iterable and object state: token[0] first (its IndexError/TypeError/any exception ends it at once), startline = token[0] in (NEWLINE, NL); then chain([token], iterable): token without a next(), then iter(iterable) lazily (its exception after token's output), then one next() per item; per token the tok[:2] read or unpack error, ENCODING, INDENT/DEDENT (IndexError on an empty stack), the NAME/NUMBER trailing space, the STRING-after-STRING space, the f-/t-string depth, the indent at a line start, bracket escaping of FSTRING_MIDDLE/TSTRING_MIDDLE, the space between repeated braces inside an f-/t-string and between adjacent strings; stopping at the first exception or the iterator's end."
     source := "Lib/tokenize.py:273-324"
     status := .proven
     prop := ``TokPy.CompatSpec
     thm := some ``TokPy.compatSpec_proven
-    notes := "Token items are int/str/position/str as tokenize makes them; the iterator is any finite or exception-ending one." },
+    notes := "Values read from a token are an int (tok[0], toknum) and a str (tokval); __getitem__ and the iterator do not touch the Untokenizer; the iterator is any finite or exception-ending one." },
   { id := "pygrammar-tok-untokenize-method"
     pyFile := "Lib/tokenize.py"
     pyFns := ["Untokenizer.untokenize"]

@@ -133,11 +133,33 @@ structure CLocals where
   depth : Int
   deriving Repr, DecidableEq, Inhabited
 
-/-- One iteration of `compat`'s loop, `Lib/tokenize.py:281-324`. -/
-def compatTok (tok : UTok) (s : UState) (L : CLocals) : Except Exn (UState × CLocals) :=
-  if tok.len < 2 then .error (unpackErr 2 tok.len) else
-  let toknum := tok.type
-  let tokval := tok.str
+/-- A token object as `compat` reads it, each read its value or the exception it raises:
+`item0` is `token[0]` (`Lib/tokenize.py:276`, read for the `token` argument only) and `head` is
+`toknum, tokval = tok[:2]` (`:281`, read for every token): the subscript by `slice(None, 2)` and
+the unpacking of what it returns into two names. An object's `__getitem__` may answer the two
+reads differently. Scope, stated: the values read are an `int` and a `str` (other types are out
+of scope, as in `untokenize`), and `__getitem__` does not touch the `Untokenizer`. -/
+structure CTok where
+  item0 : Except Exn Int
+  head : Except Exn (Int × List Nat)
+
+/-- A `tuple` (`seq` is `"tuple"`; also a `TokenInfo`) or `list` (`"list"`) token of `t.len`
+items: `tok[0]` of an empty one raises `IndexError` (`Objects/tupleobject.c:435-441`,
+`Objects/listobject.c:696-702`), and `tok[:2]` has `min(len, 2)` items, so fewer than two fail
+to unpack. -/
+def UTok.toC (seq : String) (t : UTok) : CTok :=
+  { item0 := if t.len = 0 then .error (indexErr s!"{seq} index out of range") else .ok t.type
+    head := if t.len < 2 then .error (unpackErr 2 t.len) else .ok (t.type, t.str) }
+
+/-- An instance of a type `tyName` without `__getitem__` (`None`, an `int`): both reads raise
+`TypeError`, `Objects/abstract.c:155-205`. -/
+def nonSubC (tyName : String) : CTok :=
+  let e := excOf "TypeError" s!"'{tyName}' object is not subscriptable"
+  { item0 := .error e, head := .error e }
+
+/-- The body of `compat`'s loop after `toknum, tokval = tok[:2]`, `Lib/tokenize.py:282-324`. -/
+def compatBody (toknum : Int) (tokval : List Nat) (s : UState) (L : CLocals) :
+    Except Exn (UState × CLocals) :=
   if toknum = 68 then .ok ({ s with encoding := some tokval }, L) else
   let tokval := if toknum = 1 ∨ toknum = 2 then tokval ++ [32] else tokval
   -- `if toknum == STRING: if prevstring: tokval = ' ' + tokval; prevstring = True
@@ -169,23 +191,52 @@ def compatTok (tok : UTok) (s : UState) (L : CLocals) : Except Exn (UState × CL
       then s.push [32] else s
     .ok ({ s.push tokval with prevType := some toknum }, { L with startline })
 
+/-- One iteration of `compat`'s loop, `Lib/tokenize.py:281-324`: `toknum, tokval = tok[:2]`, then
+the body. -/
+def compatTok (tok : CTok) (s : UState) (L : CLocals) : Except Exn (UState × CLocals) :=
+  match tok.head with
+  | .error e => .error e
+  | .ok (toknum, tokval) => compatBody toknum tokval s L
+
+/-- An iterator over token objects: `next()` returns `items` in order, then raises `fin`
+(`none`: `StopIteration`). -/
+structure CIter where
+  items : List CTok
+  fin : Option Exn := none
+
+/-- What `iter(iterable)` does for the `iterable` argument of `compat`. -/
+abbrev CIterable := Except Exn CIter
+
 /-- The rest of `compat`'s loop over the iterator, after `n` calls. -/
-def compatRest (fin : Option Exn) : List UTok → UState → CLocals → Nat → URun
+def compatRest (fin : Option Exn) : List CTok → UState → CLocals → Nat → URun
   | [], s, _, n => finRun fin s n
   | t :: ts, s, L, n =>
     match compatTok t s L with
     | .error e => (.error e, s, n + 1)
     | .ok (s, L) => compatRest fin ts s L (n + 1)
 
-/-- `compat(token, iterable)`, `Lib/tokenize.py:273-324`: `chain([token], iterable)` gives
-`token` without calling `next()`, then the iterator's items. -/
-def compat (fin : Option Exn) (token : UTok) (rest : List UTok) (s : UState) (n : Nat) : URun :=
-  let L : CLocals :=
-    { indents := [], startline := token.type = 4 ∨ token.type = 66, prevstring := false,
-      depth := 0 }
-  match compatTok token s L with
+/-- `compat(token, iterable)`, `Lib/tokenize.py:273-324`, after `n` calls of the caller's
+iterator: `startline = token[0] in (NEWLINE, NL)` (`:276`); then the loop over
+`chain([token], iterable)` (`:281`), which gives `token` first, without a `next()` call, and only
+then calls `iter(iterable)` (`Modules/itertoolsmodule.c:1975-1999`: `chain` gets each iterator
+when it reaches it), then the iterator's items. -/
+def compat (token : CTok) (iterable : CIterable) (s : UState) (n : Nat) : URun :=
+  match token.item0 with
   | .error e => (.error e, s, n)
-  | .ok (s, L) => compatRest fin rest s L n
+  | .ok t0 =>
+    let L : CLocals :=
+      { indents := [], startline := t0 = 4 ∨ t0 = 66, prevstring := false, depth := 0 }
+    match compatTok token s L with
+    | .error e => (.error e, s, n)
+    | .ok (s, L) =>
+      match iterable with
+      | .error e => (.error e, s, n)
+      | .ok i => compatRest i.fin i.items s L n
+
+/-- The token `untokenize` hands to `compat`. `untokenize` calls `compat` only with a two-item
+token and never reads `[0]` of a later one, so `seq` (the `IndexError` message of an empty
+token) is never read there. -/
+def UTok.toCU (t : UTok) : CTok := t.toC "tuple"
 
 /-! ## `Untokenizer.untokenize`, `Lib/tokenize.py:226-271` -/
 
@@ -214,7 +265,7 @@ calls of `next()`. -/
 def untokLoop (fin : Option Exn) : List UTok → UState → List (List Nat) → Bool → Nat → URun
   | [], s, _, _, n => finRun fin s n
   | t :: ts, s, indents, startline, n =>
-    if t.len = 2 then compat fin t ts s (n + 1)
+    if t.len = 2 then compat t.toCU (.ok { items := ts.map UTok.toCU, fin }) s (n + 1)
     else if t.len ≠ 5 then (.error (unpackErr 5 t.len), s, n + 1)
     else if t.type = 68 then untokLoop fin ts { s with encoding := some t.str } indents startline (n + 1)
     else if t.type = 0 then (.ok (), s, n + 1)

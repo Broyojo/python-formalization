@@ -180,6 +180,30 @@ def decUState (j : Json) : Except String UState := do
   return { tokens := ← fromJson? a[0]!, prevRow := ← a[1]!.getInt?, prevCol := ← a[2]!.getInt?,
            prevType := pt, prevLine := ← fromJson? a[4]!, encoding := en }
 
+/-- A token object for `compat`: `{"k": "seq", "seq", "n", "t", "s"}` (`UTok.toC`),
+`{"k": "nonsub", "tp"}` (`nonSubC`), or `{"k": "obj", "i0", "hd"}` with the two reads. -/
+def decCTok (j : Json) : Except String CTok := do
+  let k ← getStr j "k"
+  if k == "seq" then
+    let t : UTok := { len := ← getNat j "n", type := ← getInt j "t", str := ← fromJson? (← field j "s") }
+    return t.toC (← getStr j "seq")
+  else if k == "nonsub" then return nonSubC (← getStr j "tp")
+  else
+    let i0 ← decOrExn (← field j "i0") fun v => do (← field v "ok").getInt?
+    let hd ← decOrExn (← field j "hd") fun v => do
+      let a ← (← field v "ok").getArr?
+      let s : List Nat ← fromJson? a[1]!
+      return (← a[0]!.getInt?, s)
+    return { item0 := i0, head := hd }
+
+/-- `{"items": [...], "fin": exc-or-null}` or `{"iterr": exc}`. -/
+def decCIterable (j : Json) : Except String CIterable := do
+  match j.getObjVal? "iterr" with
+  | .ok e => return .error (← decExn e)
+  | .error _ =>
+    let items ← (← field j "items").getArr?
+    return .ok { items := ← items.toList.mapM decCTok, fin := ← decOptExn (← field j "fin") }
+
 def handler : Handler := fun fn j =>
   if fn == "tok.untok" then
     some do
@@ -193,6 +217,13 @@ def handler : Handler := fun fn j =>
       let (r, s, n) := untokenizeM (← decUIterable j) (← decUState (← field j "st"))
       return Json.mkObj [("ok", Json.arr #[match r with
         | .ok out => toJson out
+        | .error e => encUExn e, encUState s, toJson n])]
+  else if fn == "tok.compat" then
+    some do
+      let it ← decCIterable (← field j "it")
+      let (r, s, n) := compat (← decCTok (← field j "tok")) it (← decUState (← field j "st")) 0
+      return Json.mkObj [("ok", Json.arr #[match r with
+        | .ok () => Json.null
         | .error e => encUExn e, encUState s, toJson n])]
   else if fn == "tok.addws" then
     some do
