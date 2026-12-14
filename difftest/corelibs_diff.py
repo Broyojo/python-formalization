@@ -10374,7 +10374,8 @@ def enumdc_dmgen(rng):
                 nm = ["ss", k, es]
                 pool.append(nm)
             elif r < .9:
-                h = rng.choice(hs) if rng.random() < .8 else hash(frozenset(rng.sample(range(1, 7), rng.randrange(0, 3))))
+                h = (rng.choice(hs) if rng.random() < .8 else
+                     hash(frozenset(rng.sample(range(1, 7), rng.randrange(0, 3)))))
                 nm = ["ts", rng.choice(["a", "b"]), h]
                 pool.append(nm)
             else:

@@ -13,7 +13,8 @@ over a universe mirroring the objects the Python side builds:
   true, with `set`'s `__hash__ = None` (`S`) or a `__hash__` that logs and raises a `TypeError` subclass (`SH`),
   `ValueError` (`SV`), `TypeError` (`SX`), or adds `100 + len(self)` to the set and raises `TypeError` (`SM`); `str`
   subclass instances whose `__hash__` logs and returns a given number and whose `__eq__` logs and is true (`tsub`), or
-  whose `__class__` is a property giving `set` and whose `__hash__` logs and raises `TypeError` (`nsub`); tuples and lists; `int`s, `None`, `[]`; objects whose `__len__` logs and gives
+  whose `__class__` is a property giving `set` and whose `__hash__` logs and raises `TypeError` (`nsub`); tuples and
+  lists; `int`s, `None`, `[]`; objects whose `__len__` logs and gives
   the next of a list of lengths, with an `__iter__` over items (`w`) or with no iteration (`wn`);
 - `fields` itself an exact list, a generator logging each `next` (and raising `RuntimeError('g')` at its end, `genfail`),
   or the `int` `5`;
@@ -228,7 +229,9 @@ def mHash (o : MO) : DmM Int :=
       else if k == "SV" then throw (.valueError "sv")
       else if k == "SX" then throw (.typeError "sx")
       else do
-        modify fun s => let es := s.ssets.getD i []; { s with ssets := s.ssets.set! i (es ++ [((100 + es.length : Nat) : Int)]) }
+        modify fun s =>
+          let es := s.ssets.getD i []
+          { s with ssets := s.ssets.set! i (es ++ [((100 + es.length : Nat) : Int)]) }
         throw (.typeError "sm")
   | .int n => pure n
   | .lst _ => throw (.typeError "unhashable type: 'list'")
@@ -610,7 +613,8 @@ partial def mDec (j : Json) : StateM DmS MO := do
   | "ss" => do
     let s ← get
     let o := MO.sset (str 1) s.ssets.size
-    set { s with ssets := s.ssets.push ((arr 2).map fun (x : Json) => (x.getInt?.toOption).getD 0), subs := s.subs.push o }
+    let es := (arr 2).map fun (x : Json) => (x.getInt?.toOption).getD 0
+    set { s with ssets := s.ssets.push es, subs := s.subs.push o }
     pure o
   | "ts" => do
     let s ← get
