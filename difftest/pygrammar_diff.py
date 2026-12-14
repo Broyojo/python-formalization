@@ -1415,7 +1415,79 @@ def untok_enc_table(c):
     return [[[ord(x) for x in ut.encoding], [ord(x) for x in out], res]]
 
 
+def gen_case_open(rng):
+    c = {"mod": "pygrammar", "fn": "tok.open", "rl": tok_rl_spec(rng, rng.choice([1, 2, 2, 3]))}
+    c = tok_finish(c, rng)
+    for k in ("bopen", "seek", "wrap", "mode", "close"):
+        spec = (tok_exc_spec(rng, ["ValueError", "AttributeError", "KeyboardInterrupt", "LookupError", "TokSyn"])
+                if rng.random() < 0.12 else None)
+        c["_" + k] = spec
+        c[k] = None if spec is None else tok_strip(spec)
+    return c
+
+
+def run_python_open(c):
+    rl = TokReadline(c["_rl"])
+    f = c["_fname"]
+    ev = []
+    fname_obj = object()
+
+    def seek(self, *a):
+        ev.append(["seek", list(a)])
+        if c["_seek"] is not None:
+            raise tok_mk_exc(c["_seek"])
+
+    def close(self):
+        ev.append(["close"])
+        if c["_close"] is not None:
+            raise tok_mk_exc(c["_close"])
+    attrs = {"readline": lambda self: rl(), "seek": seek, "close": close}
+    if f["k"] == "none":
+        attrs["name"] = None
+    elif f["k"] == "obj":
+        text = f["repr"]
+        attrs["name"] = type("N", (), {"__repr__": lambda self: text})()
+    elif f["k"] in ("raise", "objraise"):
+        spec = f["e"]
+
+        def boom(self):
+            raise tok_mk_exc(spec)
+        attrs["name"] = property(boom) if f["k"] == "raise" else type("N", (), {"__repr__": boom})()
+    buf = type("B", (), attrs)()
+
+    def fake_open(filename, mode):
+        if filename is not fname_obj or mode != "rb":
+            raise AssertionError("open called with the wrong arguments")
+        if c["_bopen"] is not None:
+            raise tok_mk_exc(c["_bopen"])
+        return buf
+
+    class W:
+        def __init__(self, buffer, encoding, line_buffering=False):
+            ev.append(["wrap", [ord(x) for x in encoding], line_buffering, buffer is buf])
+            if c["_wrap"] is not None:
+                raise tok_mk_exc(c["_wrap"])
+
+        def __setattr__(self, k, v):
+            ev.append(["mode", [ord(x) for x in v]] if k == "mode" else ["attr", k])
+            if c["_mode"] is not None:
+                raise tok_mk_exc(c["_mode"])
+    saved = tokenize._builtin_open, tokenize.TextIOWrapper
+    tokenize._builtin_open, tokenize.TextIOWrapper = fake_open, W
+    try:
+        try:
+            t = tokenize.open(fname_obj)
+            r = ["ok", type(t) is W]
+        except BaseException as e:
+            r = tok_enc_exc(e)
+    finally:
+        tokenize._builtin_open, tokenize.TextIOWrapper = saved
+    return {"ok": [r, [["rl", rl.n]] + ev if c["_bopen"] is None else ev]}
+
+
 def gen_case_tokenize(rng):
+    if rng.random() < 0.08:
+        return gen_case_open(rng)
     if rng.random() < 0.4:
         c = gen_case_untok(rng)
         c["enc"] = untok_enc_table(c)
@@ -1572,6 +1644,8 @@ def run_python_tokenize(c):
     fn = c["fn"]
     if fn in ("tok.untok", "tok.untokm", "tok.esc", "tok.addws", "tok.repr"):
         return run_python_untok(c)
+    if fn == "tok.open":
+        return run_python_open(c)
     if fn == "tok.detect":
         rl, readline = tok_make_readline(c)
         try:

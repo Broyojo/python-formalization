@@ -1,5 +1,6 @@
 import PyLean.DiffCore
 import PyLean.PyGrammar.Lexer.TokPyRepr
+import PyLean.PyGrammar.Lexer.TokPyOpen
 
 /-! Difftest handler for the `Lib/tokenize.py` models of `TokPy`: `fn` starts with `tok.`. -/
 
@@ -178,6 +179,26 @@ def handler : Handler := fun fn j =>
       let r := tokenInfoRepr (← getInt j "t") (← fromJson? (← field j "s")) (← decPair (← field j "a"))
         (← decPair (← field j "b")) (← fromJson? (← field j "l"))
       return Json.mkObj [("ok", match r with | .ok s => toJson s | .error e => encUExn e)]
+  else if fn == "tok.open" then
+    some do
+      let res (k : String) : Except String (Except Exn Unit) := do
+        let v ← field j k
+        if v.isNull then return .ok () else return .error (← decExn v)
+      let b : OBuf := { readline := ← decReadline j, name := ← decFname j, seek := ← res "seek",
+                        close := ← res "close" }
+      let bopen : Except Exn OBuf := match ← res "bopen" with | .ok () => .ok b | .error e => .error e
+      let wr ← res "wrap"
+      let E : OEnv := { bopen, codecs := ← decCodecs j, wrap := fun _ => wr, setMode := ← res "mode" }
+      let (r, evs) := openM E
+      let ev : OEv → Json
+        | .readlines n => Json.arr #[toJson "rl", toJson n]
+        | .seek => Json.arr #[toJson "seek", toJson [0]]
+        | .wrap enc lb => Json.arr #[toJson "wrap", toJson enc, toJson lb, toJson true]
+        | .mode => Json.arr #[toJson "mode", toJson [114]]
+        | .close => Json.arr #[toJson "close"]
+      return Json.mkObj [("ok", Json.arr #[match r with
+        | .ok _ => Json.arr #[toJson "ok", toJson true]
+        | .error e => encExn e, Json.arr (evs.map ev).toArray])]
   else if fn == "tok.esc" then
     some do
       let t : List Nat ← fromJson? (← field j "s")

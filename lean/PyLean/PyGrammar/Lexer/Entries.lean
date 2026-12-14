@@ -5,6 +5,7 @@ import PyLean.PyGrammar.Lexer.Stacks
 import PyLean.PyGrammar.Lexer.TokPyProps
 import PyLean.PyGrammar.Lexer.TokPyGen
 import PyLean.PyGrammar.Lexer.TokPyRepr
+import PyLean.PyGrammar.Lexer.TokPyOpen
 
 /-! Registry entries for the `Lexer` part of `PyGrammar`. -/
 
@@ -284,7 +285,16 @@ def entries : List Entry := [
     status := .proven
     prop := ``TokPy.TokenInfoReprSpec
     thm := some ``TokPy.tokenInfoReprSpec_proven
-    notes := "str repr is UnicodeObj.unicodeRepr (Objects/unicodeobject.c unicode_repr)." }
+    notes := "str repr is UnicodeObj.unicodeRepr (Objects/unicodeobject.c unicode_repr)." },
+  { id := "pygrammar-tok-open"
+    pyFile := "Lib/tokenize.py"
+    pyFns := ["open", "detect_encoding"]
+    statement := "tokenize.open(filename), for every builtins.open, buffer, codec registry and TextIOWrapper: builtins.open(filename, 'rb') errors propagate; then detect_encoding(buffer.readline), buffer.seek(0), TextIOWrapper(buffer, encoding, line_buffering=True) and text.mode = 'r' in order, returning the wrapper; the first exception (any BaseException) closes the buffer and is re-raised unchanged, or close()'s own exception propagates with it as __context__."
+    source := "Lib/tokenize.py:458-471"
+    status := .proven
+    prop := ``TokPy.OpenSpec
+    thm := some ``TokPy.openSpec_proven
+    notes := "builtins.open, seek, close, TextIOWrapper and the mode assignment are fallible callbacks." }
 ]
 
 end PyLean.PyGrammar.Lexer

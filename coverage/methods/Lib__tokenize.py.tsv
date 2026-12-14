@@ -15,7 +15,7 @@ Lib/tokenize.py	273	324	Untokenizer.compat	compat(self, token, iterable)	todo		a
 Lib/tokenize.py	327	345	untokenize	untokenize(iterable)	todo		awaiting review: entry pygrammar-tok-untokenize (prefill cannot match the name: 'untokenize' is also Untokenizer.untokenize)
 Lib/tokenize.py	348	357	_get_normal_name	_get_normal_name(orig_enc)	modelled	pygrammar-tok-detect,pygrammar-tok-normal-name	
 Lib/tokenize.py	359	455	detect_encoding	detect_encoding(readline)	todo		awaiting review: entry pygrammar-tok-detect (read_or_stop :383-387, check :389-399, find_cookie :401-426, body :428-455 fixed)
-Lib/tokenize.py	458	471	open	open(filename)	todo		not yet modelled: needs builtins.open, TextIOWrapper and buffer.seek, and the close-on-error path
+Lib/tokenize.py	458	471	open	open(filename)	todo		awaiting review: entry pygrammar-tok-open
 Lib/tokenize.py	473	499	tokenize	tokenize(readline)	todo		awaiting review: entry pygrammar-tok-tokenize (rl_gen citation fixed to :493)
 Lib/tokenize.py	501	507	generate_tokens	generate_tokens(readline)	modelled	pygrammar-tok-generate	
 Lib/tokenize.py	510	532	_get_token_colors	_get_token_colors(syntax, tokenize)	modelled	pygrammar-tok-colors	
