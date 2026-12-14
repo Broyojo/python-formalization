@@ -17,6 +17,7 @@ import PyLean.TextLibs.EmailAccDiff
 import PyLean.TextLibs.PlistDiff
 import PyLean.TextLibs.SimpleQueueDiff
 import PyLean.TextLibs.FnmatchDiff
+import PyLean.TextLibs.GlobDiff
 
 /-! Differential-testing handler for `textlibs` cases (`"mod": "textlibs"`).
 The function name's prefix (`struct.`, `binascii.`, ...) selects the sub-handler. -/
@@ -50,6 +51,7 @@ def run (fn : String) (j : Json) : Except String Json :=
   else if fn.startsWith "plist." then Plist.run fn j
   else if fn.startsWith "sq." then SQ.run fn j
   else if fn.startsWith "fnmatch." then Fnmatch.run fn j
+  else if fn.startsWith "glob." then Glob.run fn j
   else throw s!"unknown fn {fn}"
 
 def handler : Handler := fun fn j => some (run fn j)
