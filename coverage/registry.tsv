@@ -3978,6 +3978,11 @@ pygrammar-astlib-splitlines	proven	Lib/ast.py	_splitlines_no_ff
 pygrammar-astlib-source-segment	proven	Lib/ast.py	get_source_segment,_splitlines_no_ff
 pygrammar-astlib-get-docstring	proven	Lib/ast.py	get_docstring
 pygrammar-astlib-compare	proven	Lib/ast.py	compare
+pygrammar-astlib-extslice-new	proven	Lib/ast.py	ExtSlice.__new__
+pygrammar-astlib-literal-eval	proven	Lib/ast.py	literal_eval
+pygrammar-astlib-convert-literal	proven	Lib/ast.py	_convert_literal
+pygrammar-astlib-dump	proven	Lib/ast.py	dump
+pygrammar-astlib-dump-field-types	refuted	Lib/ast.py	dump
 textlibs-struct-int-round-trip	proven	Modules/_struct.c	get_pylong,get_long,get_ulong,get_longlong,get_ulonglong,get_ssize_t,get_size_t,nu_byte,nu_ubyte,nu_short,nu_ushort,nu_int,nu_uint,nu_long,nu_ulong,nu_ssize_t,nu_size_t,nu_longlong,nu_ulonglong,nu_void_p,np_byte,np_ubyte,np_short,np_ushort,np_int,np_uint,np_long,np_ulong,np_ssize_t,np_size_t,np_longlong,np_ulonglong,np_void_p,bu_short,bu_int,bu_uint,bu_longlong,bu_ulonglong,bp_int,bp_uint,bp_longlong,bp_ulonglong,lu_short,lu_int,lu_uint,lu_longlong,lu_ulonglong,lp_int,lp_uint,lp_longlong,lp_ulonglong
 textlibs-struct-endian-tables	proven	Modules/_struct.c	init_endian_tables
 textlibs-struct-std-int-range	proven	Modules/_struct.c	bp_int,bp_uint,bp_longlong,bp_ulonglong,lp_int,lp_uint,lp_longlong,lp_ulonglong,_range_error,get_pylong,get_long,get_ulong
