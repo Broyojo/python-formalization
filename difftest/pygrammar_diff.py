@@ -4,6 +4,8 @@
   --part lexer     `_tokenize.TokenizerIter`, with and without extra_tokens
   --part check     `Python/ast.c` and `Python/ast_preprocess.c`
   --part unparse   `Lib/_ast_unparse.py` and `Python/ast_unparse.c`
+  --part tokenize  the pure-Python functions of `Lib/tokenize.py`, with fallible `readline`, filename,
+                   codec registry and a stand-in `TokenizerIter`
 
 Source text comes from four places: a random derivation of `Grammar/python.gram`, read with pegen,
 invalid_ rules included; mutations of such programs and of corpus snippets; every string in
@@ -20,6 +22,7 @@ Errors compare by class, message, lineno, offset, end_lineno, end_offset and tex
 import _tokenize
 import ast
 import builtins
+import codecs
 import copy
 import io
 import json
@@ -981,6 +984,440 @@ def run_python_lex(c):
 
 
 
+# ---- part tokenize: the pure-Python functions of Lib/tokenize.py (lean/PyLean/PyGrammar/Lexer/TokPy.lean)
+
+class TokStop(StopIteration):
+    pass
+
+
+class TokAttr(AttributeError):
+    pass
+
+
+class TokSyn(SyntaxError):
+    pass
+
+
+TOK_EXC = {"ValueError": ValueError, "StopIteration": StopIteration, "TokStop": TokStop,
+           "AttributeError": AttributeError, "TokAttr": TokAttr, "LookupError": LookupError,
+           "KeyError": KeyError, "SyntaxError": SyntaxError, "IndentationError": IndentationError,
+           "TabError": TabError, "TokSyn": TokSyn, "UnicodeError": UnicodeError,
+           "KeyboardInterrupt": KeyboardInterrupt}
+
+
+def tok_mro(cls):
+    return [c.__name__ for c in cls.__mro__ if c is not object]
+
+
+def tok_exc_spec(rng, pool):
+    cls = rng.choice(pool)
+    spec = {"mro": tok_mro(TOK_EXC[cls]), "msg": rng.choice(["v", "boom", "", "x y"]),
+            "lineno": None, "offset": None, "_cls": cls}
+    if issubclass(TOK_EXC[cls], SyntaxError):
+        spec["msg"] = rng.choice(["unterminated triple-quoted string literal (detected at line 3)",
+                                  "invalid token", "x unterminated triple-quoted string literal",
+                                  "unterminated triple-quoted string litera", "m"])
+        if rng.random() < 0.8:
+            spec["lineno"] = rng.choice([0, 1, 7, -1])
+            spec["offset"] = rng.choice([0, 1, 12, -3])
+    return spec
+
+
+def tok_mk_exc(spec):
+    cls = TOK_EXC[spec["_cls"]]
+    if issubclass(cls, SyntaxError):
+        if spec["lineno"] is None:
+            return cls(spec["msg"])
+        return cls(spec["msg"], ("f", spec["lineno"], spec["offset"], "t"))
+    if cls is StopIteration or cls is TokStop:
+        return cls()
+    return cls(spec["msg"])
+
+
+def tok_strip(spec):
+    return {k: v for k, v in spec.items() if not k.startswith("_")}
+
+
+def tok_enc_exc(e):
+    if isinstance(e, SyntaxError):
+        msg, lineno, offset = e.msg, e.lineno, e.offset
+    elif isinstance(e, tokenize.TokenError):
+        msg, (lineno, offset) = e.args[0], e.args[1]
+    else:
+        msg = e.args[0] if e.args else ""
+        lineno = offset = None
+    ctx = type(e.__context__).__name__ if e.__context__ is not None else None
+    return ["exc", type(e).__name__, msg, lineno, offset, ctx, e.__suppress_context__]
+
+
+TOK_OTHER = [(None, "NoneType"), (0, "int"), (7, "int"), (1.5, "float"), (0.0, "float"), ([], "list"),
+             ([1], "list")]
+COOKIE_NAMES = ["latin-1", "utf-8", "UTF-8", "utf8", "ascii", "rot13", "hex", "foo", "utf-16", "cp1252",
+                "Latin_1-unix", "iso_latin_1-x", "UTF_8-unix", "euc-jp", "big5", "base64", "idna", "utf-8-sig",
+                "utf_8_sig", "iso-8859-1", "ISO-8859-15", "latin-1-", "iso-latin-1", "koi8-r", "x.y", "zlib",
+                "uu", "utf-32", "punycode", "mbcs", "unicode_escape", "raw-unicode-escape", "LATIN-1-xxxxxxxx"]
+
+
+def tok_cookie_line(rng):
+    name = rng.choice(COOKIE_NAMES)
+    form = rng.choice(["# coding: {}\n", "#coding={}\n", "# -*- coding: {} -*-\n", "  # vim: set fileencoding={} :\n",
+                       "\f# coding:\t{}\r\n", "x = 1 # coding: {}\n", "# coding : {}\n", "#coding:{}", "# coding: \n",
+                       "#\tcoding={}\x00\n", "# coding={} \xff\n", "# coding:{}\n# coding: ascii\n",
+                       "#codingcoding:{}\n", "# c\x85coding={}\n", "#\ncoding: {}\n", "##coding:{}\n",
+                       "# coding=  {}é\n"])
+    return form.format(name).encode("latin-1", "replace") if rng.random() < 0.5 else form.format(name).encode("utf-8")
+
+
+def tok_bytes_line(rng):
+    r = rng.random()
+    if r < 0.35:
+        b = tok_cookie_line(rng)
+    elif r < 0.6:
+        b = rng.choice([b"", b"\n", b"#\n", b"  \t\f\n", b"\r\n", b"#!/usr/bin/python\n", b"x = 1\n", b"\xff\n",
+                        b"\xc3\xa9\n", b"x\x00\n", b"\x00", b"\f", b"#", b" ", b"\r", b"print('\xe9')\n", b"\xed\xa0\x80\n",
+                        b"\xef\xbb", b"\xef\xbb\xbf", b"\xef\xbb\xbf\xef\xbb\xbf", b"# \xc3\n", b"\xe2\x82"])
+    else:
+        b = bytes(rng.choice(b" \t\f#\n\r\x00ac=:-_.\xff\xc3\xa9\x80") for _ in range(rng.randrange(6)))
+        if rng.random() < 0.3:
+            b = b"# coding" + b
+    if rng.random() < 0.25:
+        b = b"\xef\xbb\xbf" + b
+    return b
+
+
+def tok_lval(rng):
+    r = rng.random()
+    if r < 0.8:
+        b = tok_bytes_line(rng)
+        return {"k": "barr" if rng.random() < 0.2 else "bytes", "v": list(b)}
+    if r < 0.9:
+        s = rng.choice(["", "x\n", "# coding: latin-1\n", "\n"])
+        return {"k": "str", "v": [ord(c) for c in s]}
+    i = rng.randrange(len(TOK_OTHER))
+    v, tp = TOK_OTHER[i]
+    return {"k": "other", "tp": tp, "t": bool(v), "_i": i}
+
+
+def tok_rl_spec(rng, n):
+    outs = []
+    for _ in range(n):
+        if rng.random() < 0.12:
+            outs.append({"raise": tok_exc_spec(rng, ["ValueError", "StopIteration", "TokStop", "AttributeError",
+                                                       "KeyError"])})
+        else:
+            outs.append({"ret": tok_lval(rng)})
+    return outs
+
+
+def tok_lval_obj(lv):
+    if lv["k"] == "bytes":
+        return bytes(lv["v"])
+    if lv["k"] == "barr":
+        return bytearray(lv["v"])
+    if lv["k"] == "str":
+        return "".join(map(chr, lv["v"]))
+    return copy.copy(TOK_OTHER[lv["_i"]][0])
+
+
+def tok_enc_lval(v):
+    if type(v) is bytes:
+        return {"k": "bytes", "v": list(v)}
+    if type(v) is bytearray:
+        return {"k": "barr", "v": list(v)}
+    if type(v) is str:
+        return {"k": "str", "v": [ord(c) for c in v]}
+    return {"k": "other", "tp": type(v).__name__, "t": bool(v)}
+
+
+def tok_fn_spec(rng):
+    r = rng.random()
+    if r < 0.3:
+        return {"k": "noself"}
+    if r < 0.45:
+        return {"k": "none"}
+    if r < 0.75:
+        return {"k": "obj", "repr": rng.choice(["'x.py'", "<stdin>", "3", "b'f'"])}
+    if r < 0.88:
+        return {"k": "raise", "e": tok_exc_spec(rng, ["ValueError", "AttributeError", "TokAttr", "KeyError"])}
+    return {"k": "objraise", "e": tok_exc_spec(rng, ["ValueError", "KeyError"])}
+
+
+class TokReadline:
+    """`readline` objects: the outcomes in order, then `b""`; the `name` of `__self__` per spec."""
+
+    def __init__(self, outs):
+        self.outs, self.n = outs, 0
+
+    def __call__(self):
+        i = self.n
+        self.n += 1
+        if i >= len(self.outs):
+            return b""
+        o = self.outs[i]
+        if "raise" in o:
+            raise tok_mk_exc(o["raise"])
+        return tok_lval_obj(o["ret"])
+
+
+def tok_exc_json(e):
+    return {"mro": tok_mro(type(e)), "msg": str(e) if not isinstance(e, StopIteration) else "",
+            "lineno": None, "offset": None}
+
+
+def tok_oracle(c):
+    """The codec registry, as CPython has it, on every name and byte string the case can ask."""
+    lines = [bytes(o["ret"]["v"]) for o in c["rl"][:2]
+             if "ret" in o and o["ret"]["k"] in ("bytes", "barr")]
+    cands = []
+    for b in lines:
+        cands += [b, b[3:]]
+    if len(lines) == 2:
+        cands += [lines[0] + lines[1], lines[0][3:] + lines[1]]
+    names = {"utf-8", "utf-8-sig"}
+    for b in cands:
+        m = tokenize.cookie_re.match(b)
+        if m:
+            n = tokenize._get_normal_name(m.group(1).decode())
+            names |= {n, n + "-sig"}
+    lookup, decode = [], []
+    for n in sorted(names):
+        try:
+            codecs.lookup(n)
+            lookup.append([[ord(x) for x in n], None])
+        except Exception as e:
+            lookup.append([[ord(x) for x in n], tok_exc_json(e)])
+        for b in sorted(set(cands)):
+            try:
+                b.decode(n)
+                decode.append([[ord(x) for x in n], list(b), None])
+            except Exception as e:
+                decode.append([[ord(x) for x in n], list(b), tok_exc_json(e)])
+    return lookup, decode
+
+
+def gen_case_tokenize(rng):
+    r = rng.random()
+    if r < 0.45:
+        c = {"mod": "pygrammar", "fn": "tok.detect", "rl": tok_rl_spec(rng, rng.choice([1, 2, 2, 3]))}
+        return tok_finish(c, rng)
+    if r < 0.5:
+        s = rng.choice(["utf-8", "UTF_8", "utf-8-x", "Latin_1", "latin-1-y", "ISO-8859-1", "iso_latin_1",
+                        "iso-latin-1-zzzzzzzzz", "utf-8İ", "İutf-8", "utfK-8", "LATINK",
+                        "UTF-8İİİİİİİ", "aaaaaaaaaaaautf-8", "utf-8-", "utf-", "", "İso-8859-1", "ıso-8859-1",
+                        "UTF_8_", "latin -1", "utf‑8", "Ｕtf-8", "utf-8\U0001f600", "ǅ", "ΣUTF-8"])
+        if rng.random() < 0.4:
+            s = "".join(rng.choice("uUtTfF-_8lLaAiInNsSoO19İKK") for _ in range(rng.randrange(14)))
+        return {"mod": "pygrammar", "fn": "tok.normal", "s": [ord(x) for x in s]}
+    if r < 0.55:
+        ty = rng.choice([55, 55, 55, 1, 2, 54, 0, -1, 300, 7])
+        s = rng.choice(list(token.EXACT_TOKEN_TYPES) + ["<>", "", "a", "...", "....", "=>", "!==", " +", "(("])
+        return {"mod": "pygrammar", "fn": "tok.exact", "type": ty, "s": s}
+    if r < 0.6:
+        s = rng.choice(["unterminated triple-quoted string literal (detected at line 2)", "unterminated string literal",
+                        "x unterminated triple-quoted string literal", "unterminated triple-quoted string litera",
+                        "", "EOF", "Unterminated triple-quoted string literal",
+                        "unterminated triple-quoted f-string literal (detected at line 1)",
+                        "unterminated triple-quoted string literalunterminated triple-quoted string literal"])
+        return {"mod": "pygrammar", "fn": "tok.transform", "s": s}
+    if r < 0.7:
+        items = []
+        for _ in range(rng.choice([0, 1, 1, 2, 3, 4])):
+            k = rng.choice(["exact", "exact", "exact", "sub", "other"])
+            if k == "other":
+                items.append({"k": "other", "tp": rng.choice(["int", "bytes", "NoneType", "list"])})
+            else:
+                items.append({"k": k, "v": [ord(x) for x in rng.choice(["", "a", "\\d+", "é", "€", "\U0001f600", "a|b"])]})
+        return {"mod": "pygrammar", "fn": rng.choice(["tok.group", "tok.any", "tok.maybe"]), "items": items}
+    if r < 0.71:
+        return {"mod": "pygrammar", "fn": "tok.prefixes"}
+    if r < 0.76:
+        syn_names = ["comment", "string", "reset", "number", "op", "soft_keyword"]
+        tok_names = ["whitespace", "error"]
+        syn = [[n, rng.randrange(100) if rng.random() < 0.93 else None] for n in syn_names]
+        tok = [[n, rng.randrange(100) if rng.random() < 0.93 else None] for n in tok_names]
+        return {"mod": "pygrammar", "fn": "tok.colors", "syn": syn, "tok": tok}
+    kind = rng.choice(["tokenize", "tokenize", "generate", "cgen"])
+    c = {"mod": "pygrammar", "fn": "tok.gen", "kind": kind, "rl": tok_rl_spec(rng, rng.choice([1, 2, 3, 5]))}
+    c["N"] = rng.choice([0, 1, 2, 3, 6])
+    c["ctor"] = tok_exc_spec(rng, ["ValueError", "SyntaxError", "KeyError"]) if rng.random() < 0.08 else None
+    c["end"] = (tok_exc_spec(rng, ["SyntaxError", "SyntaxError", "IndentationError", "TabError", "TokSyn",
+                                   "ValueError", "KeyboardInterrupt"]) if rng.random() < 0.6 else None)
+    c["steps"] = c["N"] + 3
+    c["enc"] = rng.choice([None, [ord(x) for x in "utf-8"], [ord(x) for x in "latin-1"]]) if kind == "cgen" else None
+    c["extra"] = rng.random() < 0.5
+    return tok_finish(c, rng)
+
+
+def tok_finish(c, rng):
+    """Fill in the filename spec and the codec tables, and split what the model reads (exception
+    specs without `_cls`) from what the Python side keeps (keys starting with `_`)."""
+    f = tok_fn_spec(rng)
+    c["lookup"], c["decode"] = tok_oracle(c)
+    c["_rl"] = c["rl"]
+    c["rl"] = [{"raise": tok_strip(o["raise"])} if "raise" in o else {"ret": tok_strip(o["ret"])} for o in c["rl"]]
+    c["_fname"] = f
+    jf = dict(f)
+    if "e" in jf:
+        jf["e"] = tok_strip(jf["e"])
+    c["fname"] = jf
+    for k in ("ctor", "end"):
+        if c.get(k) is not None:
+            c["_" + k] = c[k]
+            c[k] = tok_strip(c[k])
+    return c
+
+
+def tok_make_readline(c):
+    rl = TokReadline(c["_rl"])
+    f = c["_fname"]
+    if f["k"] == "noself":
+        return rl, (lambda: rl())
+    attrs = {"readline": lambda self: rl()}
+    if f["k"] == "none":
+        attrs["name"] = None
+    elif f["k"] == "obj":
+        text = f["repr"]
+        attrs["name"] = type("N", (), {"__repr__": lambda self: text})()
+    elif f["k"] == "raise":
+        spec = f["e"]
+
+        def name(self):
+            raise tok_mk_exc(spec)
+        attrs["name"] = property(name)
+    else:
+        spec = f["e"]
+
+        def rep(self):
+            raise tok_mk_exc(spec)
+        attrs["name"] = type("N", (), {"__repr__": rep})()
+    return rl, type("H", (), attrs)().readline
+
+
+class TokFakeTI:
+    """Stands in for `_tokenize.TokenizerIter` (`fakeTI` in TokPyDiff.lean)."""
+    spec = None
+    MISSING = object()
+
+    def __init__(self, source, *, extra_tokens, encoding=MISSING):
+        c = TokFakeTI.spec
+        if c.get("_ctor") is not None:
+            raise tok_mk_exc(c["_ctor"])
+        self.src, self.n = source, 0
+        self.line = ("?" if encoding is TokFakeTI.MISSING else encoding) + ("1" if extra_tokens else "0")
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        c = TokFakeTI.spec
+        n = self.n
+        if n < c["N"]:
+            self.n += 1
+            try:
+                v = self.src()
+                if type(v) is bytes:
+                    code = [0] + list(v)
+                elif type(v) is bytearray:
+                    code = [1] + list(v)
+                elif type(v) is str:
+                    code = [2] + [ord(x) for x in v]
+                else:
+                    code = [3] + [ord(x) for x in type(v).__name__]
+            except BaseException as e:
+                code = [4] + [ord(x) for x in type(e).__name__]
+            return (1, "".join(map(chr, code)), (n, 0), (n, 0), self.line)
+        if c.get("_end") is not None:
+            raise tok_mk_exc(c["_end"])
+        raise StopIteration
+
+
+class TokFakeModule:
+    TokenizerIter = TokFakeTI
+
+
+def tok_enc_gout(t):
+    return ["y", t.type, [ord(x) for x in t.string], t.start[0], t.start[1], t.end[0], t.end[1],
+            [ord(x) for x in t.line]]
+
+
+TOK_PREFIX_ORDER = ["", "b", "B", "r", "R", "u", "U", "f", "F", "t", "T", "br", "bR", "Br", "BR", "rb", "rB", "Rb",
+                    "RB", "fr", "fR", "Fr", "FR", "rf", "rF", "Rf", "RF", "tr", "tR", "Tr", "TR", "rt", "rT", "Rt", "RT"]
+
+
+def run_python_tokenize(c):
+    fn = c["fn"]
+    if fn == "tok.detect":
+        rl, readline = tok_make_readline(c)
+        try:
+            enc, lines = tokenize.detect_encoding(readline)
+            r = [[ord(x) for x in enc], [tok_enc_lval(v) for v in lines]]
+        except BaseException as e:
+            r = tok_enc_exc(e)
+        return {"ok": {"r": r, "n": rl.n}}
+    if fn == "tok.normal":
+        return {"ok": [ord(x) for x in tokenize._get_normal_name("".join(map(chr, c["s"])))]}
+    if fn == "tok.exact":
+        return {"ok": tokenize.TokenInfo(c["type"], c["s"], (1, 0), (1, 0), "").exact_type}
+    if fn == "tok.transform":
+        return {"ok": tokenize._transform_msg(c["s"])}
+    if fn in ("tok.group", "tok.any", "tok.maybe"):
+        class S(str):
+            pass
+        others = {"int": 1, "bytes": b"x", "NoneType": None, "list": []}
+        items = [others[x["tp"]] if x["k"] == "other" else
+                 (S if x["k"] == "sub" else str)("".join(map(chr, x["v"]))) for x in c["items"]]
+        f = {"tok.group": tokenize.group, "tok.any": tokenize.any, "tok.maybe": tokenize.maybe}[fn]
+        return common.py_result(lambda: [ord(x) for x in f(*items)])
+    if fn == "tok.prefixes":
+        # a set: the model's list is in `result.add` order, which the set does not keep, so the
+        # set is checked against that list as a set, with its size
+        got = tokenize._all_string_prefixes()
+        if set(TOK_PREFIX_ORDER) != got or len(TOK_PREFIX_ORDER) != len(got):
+            return {"ok": sorted(got)}
+        return {"ok": [[ord(x) for x in p] for p in TOK_PREFIX_ORDER]}
+    if fn == "tok.colors":
+        def obj(tab):
+            d = dict(tab)
+
+            class O:
+                def __getattr__(self, a):
+                    if d.get(a) is None:
+                        raise AttributeError(a)
+                    return d[a]
+            return O()
+        try:
+            r = tokenize._get_token_colors(obj(c["syn"]), obj(c["tok"]))
+            return {"ok": [[k, v] for k, v in r.items()]}
+        except AttributeError as e:
+            return {"ok": tok_enc_exc(e)}
+    if fn == "tok.gen":
+        rl, readline = tok_make_readline(c)
+        TokFakeTI.spec = c
+        saved = tokenize._tokenize
+        tokenize._tokenize = TokFakeModule
+        try:
+            if c["kind"] == "tokenize":
+                g = tokenize.tokenize(readline)
+            elif c["kind"] == "generate":
+                g = tokenize.generate_tokens(readline)
+            else:
+                enc = None if c["enc"] is None else "".join(map(chr, c["enc"]))
+                g = tokenize._generate_tokens_from_c_tokenizer(readline, enc, extra_tokens=c["extra"])
+            out = []
+            for _ in range(c["steps"]):
+                try:
+                    out.append(tok_enc_gout(next(g)))
+                except StopIteration:
+                    out.append(["s"])
+                except BaseException as e:
+                    out.append(tok_enc_exc(e))
+        finally:
+            tokenize._tokenize = saved
+        return {"ok": out}
+
+
+
+
 # ---- part check
 
 FOLD = ["__debug__", "if __debug__: pass", "x = __debug__", "__debug__ = 1", "def f():\n  '''d'''\n",
@@ -1265,7 +1702,7 @@ def run_python_unparse(c):
 
 
 PARTS = {"peg": (gen_case_peg, run_python_peg), "lexer": (gen_case_lex, run_python_lex),
-         "check": (gen_case_check, run_python_check),
+         "check": (gen_case_check, run_python_check), "tokenize": (gen_case_tokenize, run_python_tokenize),
          "unparse": (gen_case_unparse, run_python_unparse)}
 
 if __name__ == "__main__":
