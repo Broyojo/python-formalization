@@ -25,7 +25,7 @@ def argJ (j : Json) : Except String Arg :=
     | _, _, .ok v => (natsJ v).map (fun b => .bytes b true)
     | _, _, _ => .error "arg"
 
-def encArg : Arg → Json
+def encArgJ : Arg → Json
   | .none => .null
   | .str s => Json.mkObj [("s", toJson s)]
   | .bytes b false => Json.mkObj [("b", toJson b)]
@@ -106,7 +106,7 @@ def ipJ (j : Json) : Except String (Str → Option Bool) := do
     | .error _ => pure []
   return fun s => (tbl.find? (·.1 == s)).map (·.2)
 
-def encPyArg (r : Py Arg) : Json := encPy encArg r
+def encPyArg (r : Py Arg) : Json := encPy encArgJ r
 def encPyStr (r : Py Str) : Json := encPy (fun (s : Str) => toJson s) r
 
 def portJ' (x : Option Nat) : Json := match x with

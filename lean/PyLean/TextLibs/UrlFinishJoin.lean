@@ -335,6 +335,7 @@ def UrljoinWhole : Prop :=
   urljoin id (fun _ => none) (.str (cs "mailto:a@b")) (.str (cs "c")) true = .ok (.str (cs "c")) ∧
   urljoin id (fun _ => none) (.str (cs "x:/a/b")) (.str (cs "x:c")) true = .ok (.str (cs "x:c")) ∧
   urljoin id (fun _ => none) (.str (cs "svn://h/a/b")) (.str (cs "//g/x")) true = .ok (.str (cs "svn://g/x")) ∧
+  urljoin id (fun _ => none) (.str (cs "//h/a/b")) (.str (cs "//g/x")) true = .ok (.str (cs "//g/x")) ∧
   urljoin id (fun _ => none) (.str (cs "http://h/a/b#f")) (.str (cs "#")) true = .ok (.str (cs "http://h/a/b#")) ∧
   urljoin id (fun _ => none) (.bytes (cs "http://a/b/c") false) (.bytes (cs "../d") true) true =
     .ok (.bytes (cs "http://a/d") false))

@@ -1,0 +1,63 @@
+id: textlibs-urllib-getstate-unset
+title: "urllib.parse: results without _keep_empty cannot be pickled (__getstate__ raises TypeError), including a default result after one pickle round trip"
+priority: P3
+kind: crash
+module: textlibs
+files: [Lib/urllib/parse.py]
+functions: ["_ResultBase.__getstate__"]
+summary: |
+  3.15 added the _keep_empty slot to the urllib.parse result classes and a __getstate__ that
+  drops the slot from the pickled state when it holds the default (False). When the slot is unset,
+  object.__getstate__() returns None (the classes have no instance dict and no set slot), and
+  `state[1]` raises TypeError("'NoneType' object is not subscriptable"), which `except
+  LookupError` does not catch. The slot is unset on every result built directly
+  (SplitResult('http', 'h', '/p', '', ''), and so on for ParseResult, DefragResult and the Bytes
+  classes), and also on every default result that has been unpickled once: a default
+  urlsplit() result pickles to state None, so the copy comes back with the slot unset, and
+  pickling the copy raises. copy.copy/deepcopy are unaffected (__copy__/__deepcopy__ return self).
+likelihood: |
+  Medium for 3.15 users who pickle URL results (multiprocessing, caches): direct construction is
+  documented, and re-pickling an unpickled default result needs no unusual code.
+maybe_intended: |
+  No: the try/except shows the method is meant to tolerate a missing slot, and on 3.14 these
+  objects pickle fine.
+reproducer: |
+  import pickle
+  from urllib.parse import SplitResult, urlsplit
+  def go(f):
+      try:
+          f()
+          return "ok"
+      except Exception as e:
+          return type(e).__name__ + ": " + str(e)
+  a = go(lambda: pickle.dumps(SplitResult('http', 'h', '/p', '', '')))
+  once = pickle.loads(pickle.dumps(urlsplit('http://h/p')))
+  b = go(lambda: pickle.dumps(once))
+  c = go(lambda: pickle.dumps(urlsplit('http://h/p')))
+  print(a); print(b); print(c)
+  if (a == "TypeError: 'NoneType' object is not subscriptable" and a == b and c == "ok"):
+      print("REPRODUCED textlibs-urllib-getstate-unset")
+expected: |
+  Every result object pickles; with the slot unset __getstate__ returns None (as for a default
+  result).
+observed: |
+  python3 3.15.2: TypeError: 'NoneType' object is not subscriptable / the same / ok. REPRODUCED.
+  main 3.16.0a2+dev (c76d734): the same output. REPRODUCED.
+promised_by: |
+  pickle support of namedtuple instances (the classes are namedtuples), and the method's own
+  except clause, which means to accept a state without the slot.
+cause: |
+  Lib/urllib/parse.py:308-317: `state[1]['_keep_empty']` assumes object.__getstate__() returned
+  (None, slots); with no set slot it returns None (Objects/typeobject.c:7991-7992, :8030-8094),
+  and the TypeError of subscripting None is not a LookupError.
+possible_fix: |
+  `if state is not None:` before the subscript (as proposed in gh-160761).
+duplicates: |
+  Duplicate of gh-160761 (open, "TypeError when pickling directly instantiated urllib.parse result
+  objects"; PR gh-160762), which reports the direct-construction case; the re-pickling of an
+  unpickled default urlsplit() result is the same cause and is not mentioned there.
+  Queries: gh search issues --repo python/cpython SplitResult pickle; urllib parse pickle TypeError
+  NoneType; _keep_empty getstate; ParseResult pickle 3.15; missing_as_none pickle; urlsplit
+  __getstate__; missing_as_none; keep_empty urllib; urllib.parse pickle (found gh-160761);
+  urlparse result pickle. Bugforge list: no urllib getstate or pickle entry.
+lean: lean/PyLean/TextLibs/UrlFinishMisc.lean (GetstateWhole, getstateWhole_proven, GetstateNeverRaises, getstateNeverRaises_refuted)

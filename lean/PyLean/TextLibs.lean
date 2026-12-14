@@ -34,6 +34,7 @@ import PyLean.TextLibs.UrlBrackets
 import PyLean.TextLibs.UrlTwins
 import PyLean.TextLibs.UrlLegacy
 import PyLean.TextLibs.UrlSpecBytes
+import PyLean.TextLibs.UrlFinishQuery
 import PyLean.TextLibs.TomlErr
 import PyLean.TextLibs.TomlStr
 import PyLean.TextLibs.TomlKey
@@ -320,6 +321,97 @@ def plistReaderEntries : List Entry := [
     prop := ``Plist.XmlMissingValueRefused, thm := some ``Plist.xmlMissingValueRefused_refuted
     bug := some "textlibs-plist-xml-empty-key"
     notes := "With K = 'b' CPython raises ValueError(\"missing value for key 'b' at line 1\"); with the empty key the model returns {} (xmlEmptyKey_accepted), as 3.15.2 and main do. The leftover current_key = '' then misplaces the next value: <dict><key>a</key><dict><key></key></dict><string>v</string></dict> loads as {'a': {}, '': 'v'} (measured; the bug's reproducer). end_dict and end_key test the truthiness of current_key, add_object tests is not None." }
+]
+
+/-- The rest of `urllib.parse`: whole-body entries for `_coerce_args`, `_encode_result`, `port`,
+`geturl`, `urljoin`, `parse_qsl`, `parse_qs`, `unquote_plus`, the 3.15 result methods,
+`_Quoter.__repr__`, `_to_bytes` and `unwrap`. -/
+def urllibFinishEntries : List Entry := [
+  { id := "textlibs-urllib-coerce-whole", pyFile := "Lib/urllib/parse.py"
+    pyFns := ["_coerce_args", "_decode_args", "_noop"]
+    statement := "_coerce_args for every argument list (None, str, bytes, bytearray): a true str next to a true non-str raises TypeError('Cannot mix str and non-str arguments') before any decoding; otherwise the kind is that of the first true argument, or with none true of the first non-None one (so urlsplit(b'') gives a bytes result, urlunsplit((b'', '', '', '', '')) is b'' and urlunsplit(('', b'', '', '', '')) is ''); a str kind (or all None) returns the arguments with _noop; a bytes kind decodes each true one as ASCII (UnicodeDecodeError on a byte from 128), turns other non-None ones into '' and keeps None, with _encode_result."
+    source := "Lib/urllib/parse.py:113-141; docs ('Attempting to mix str data with bytes or bytearray in a single function call will raise TypeError, while attempting to pass in non-ASCII byte values will trigger UnicodeDecodeError')", status := .proven
+    prop := ``Url.CoerceWhole, thm := some ``Url.coerceWhole_proven
+    notes := "Kills the review's wrong functions: no mixing check, and the second loop (:134-138) skipped (urlsplit(b'') read as str). Mutated parse.py copies rejected on 3.15.2: the mixing check removed, the second loop always choosing str, decoding as latin-1." },
+  { id := "textlibs-urllib-encode-result", pyFile := "Lib/urllib/parse.py"
+    pyFns := ["_encode_result", "urlunsplit", "urlunparse", "_ResultMixinStr.encode"]
+    statement := "Every use of _encode_result: urlsplit/urlparse of ASCII bytes give the str result with each field encoded (BytesTwin, ParseBytesTwin), and urlunsplit/urlunparse of None and ASCII bytes/bytearray components, for every keep_empty and _keep_empty, give the bytes of what the decoded str components give and the same errors, a byte from 128 raising UnicodeDecodeError (UnsplitBytesTwin); urlunsplit((b'http', b'h', b'/p', b'', b'')) is b'http://h/p', with keep_empty=True b'http://h/p?#', and urlunparse((b'http', b'h', b'/p', b'x', None, bytearray(b'f'))) is b'http://h/p;x#f'."
+    source := "the bytes path against the str path; docs 'Parsing ASCII Encoded Bytes' ('the return value will also always be bytes')", status := .proven
+    prop := ``Url.EncodeResultWhole, thm := some ``Url.encodeResultWhole_proven
+    notes := "Kills the review's wrong function (urlunsplit/urlunparse returning the str unencoded, :654/:681). Mutated parse.py copies rejected on 3.15.2: returning obj, encoding only non-str objects, encoding only str objects." },
+  { id := "textlibs-urllib-port-whole", pyFile := "Lib/urllib/parse.py"
+    pyFns := ["_NetlocResultMixinBase.port", "_NetlocResultMixinStr._hostinfo", "_NetlocResultMixinBytes._hostinfo"]
+    statement := "port for every str or bytes result and every netloc: None without port text (no ':' after the host or ']', or an empty one); a port of ASCII digits 0-9 is int(port) (with int's 4300-digit ValueError) and then must be in 0-65535, else ValueError('Port out of range 0-65535'); any other port text raises ValueError('Port could not be cast to integer value as ...'); so '//h:abc' and '//h:\\u0661' raise the cast error, '//h:' has None, '//h:0' is 0, '//u:1@h:080' is 80, '//[::1]:65536' raises the range error, b'//h:65535' is 65535."
+    source := "Lib/urllib/parse.py:197-207; docs of urlsplit ('Reading the port attribute will raise a ValueError if an invalid port is specified in the URL')", status := .proven
+    prop := ``Url.PortWhole, thm := some ``Url.portWhole_proven
+    notes := "The port text is (hostinfoS netloc).2, pinned by NetlocAttrSpec; bytes results through NetlocTwin. Kills the review's wrong function (None for a non-digit port). Mutated parse.py copies rejected on 3.15.2: returning None instead of the cast error, dropping isascii(), a 65536 bound." },
+  { id := "textlibs-urllib-geturl-whole", pyFile := "Lib/urllib/parse.py"
+    pyFns := ["_SplitResultBase.geturl", "_ParseResultBase.geturl"]
+    statement := "geturl() of every SplitResult/ParseResult (str fields, None allowed) and every _keep_empty (unset, False, True) is urlunsplit/urlunparse(self) with keep_empty unspecified: _keep_empty true joins every non-None component, otherwise false components are dropped first (an empty netloc kept only for a uses_netloc scheme with an empty or '/' path); params are ';'-appended when not None after that; a None path raises TypeError, or reads 'None' when params are appended; ASCII Bytes results give the bytes of the str result, a byte from 128 raises UnicodeDecodeError. Runs: urlsplit('http://h/p?').geturl() == 'http://h/p', with missing_as_none=True 'http://h/p?', SplitResult('http', '', 'p', None, None).geturl() == 'http:p', ParseResult(None, None, None, 'x', None, None).geturl() == 'None;x'."
+    source := "docs of geturl ('empty components may be dropped'), urlunsplit and missing_as_none", status := .proven
+    prop := ``Url.GeturlWhole, thm := some ``Url.geturlWhole_proven
+    notes := "Composes UnsplitSpec (normalized vs keep_empty) and UnsplitBytesTwin. Kills the review's wrong function (geturl passing keep_empty=True, which raises on default results). Mutated parse.py copies rejected on 3.15.2: keep_empty=True, keep_empty=False, dropping the fragment (and for ParseResult, dropping params)." },
+  { id := "textlibs-urllib-urljoin-whole", pyFile := "Lib/urllib/parse.py"
+    pyFns := ["urljoin"]
+    statement := "urljoin for every pair of arguments (None, str, bytes, bytearray), every allow_fragments and every NFKC/ipaddress oracle: a false base gives url, then a false url gives base; a true str with a true non-str raises Cannot mix; non-ASCII bytes raise UnicodeDecodeError; two strs give joinPure (the url's scheme defaulting to the base's; a different scheme or one not in uses_relative gives url; a netloc with no scheme or a uses_netloc scheme rebuilds the url; an empty path takes the base's path, its query when the url has none, its fragment when the url has neither; otherwise the RFC 3986 dot-segment resolution) once the base's and then the url's netloc pass _urlsplit's checks; ASCII bytes give the bytes of the str result; no resolved path has a '.' or '..' segment; RFC 3986 5.4.1/5.4.2 examples resolve as the RFC says, 'http:g' as 'http://a/b/c/g'."
+    source := "Lib/urllib/parse.py:697-766; docstring; RFC 3986 sections 5.2 and 5.4", status := .proven
+    prop := ``Url.UrljoinWhole, thm := some ``Url.urljoinWhole_proven
+    notes := "Witnesses run on 3.15.2 (including urljoin('http://h/a/b#f', '#') == 'http://h/a/b#' and '//h/a/b' + '//g/x' == '//g/x'). Mutated parse.py copies rejected on 3.15.2: no pop for '..', the netloc branch only with a scheme, the base query taken always, no trailing '/' after a final '..'." },
+  { id := "textlibs-urllib-parse-qsl-whole", pyFile := "Lib/urllib/parse.py"
+    pyFns := ["parse_qsl"]
+    statement := "parse_qsl for every query (None, str, bytes, bytearray) and every option: a separator that is not a non-empty str or bytes raises ValueError('Separator must be of type string or bytes.') first; None gives []; a str query takes str(separator, 'ascii') (UnicodeDecodeError even for an empty query) and unquote_plus(s, encoding, errors); a bytes-like one bytes(separator, 'ascii') (UnicodeEncodeError) and the %XX scan of the '+'-replaced bytes; then '' gives [], more than max_num_fields fields raise ValueError('Max number of fields exceeded'), and the result is fieldSem of each field of qs.split(separator) in order (an empty field skipped unless strict_parsing; no '=' under strict_parsing raises ValueError('bad query field: %r'); name before the first '=', value after it; a blank value dropped unless keep_blank_values; name then value unquoted), concatenated; with a one-character separator the fields are the list that joins back to qs with no separator in a field."
+    source := "Lib/urllib/parse.py:902-981; docstring of parse_qsl", status := .proven
+    prop := ``Url.ParseQslWhole, thm := some ``Url.parseQslWhole_proven
+    notes := "Kills the review's wrong functions: the separator check, strict errors (including empty fields: 'a=1&&b=2' under strict_parsing raises bad query field: ''), max_num_fields, blank dropping and None input are each run. Mutated parse.py copies rejected on 3.15.2: empty fields skipped under strict, max_num_fields off by one, blanks always kept, bytearray separators accepted. Scope: qs is None, str, bytes or bytearray (the DeprecationWarning path for other false objects is not modelled)." },
+  { id := "textlibs-urllib-parse-qs-whole", pyFile := "Lib/urllib/parse.py"
+    pyFns := ["parse_qs"]
+    statement := "parse_qs for every query and option is parse_qsl (its errors included) grouped into a dict whose keys are the distinct names in first-seen order, each with all its values in order; parse_qs('a=1&b=2&a=3') == {'a': ['1', '3'], 'b': ['2']}."
+    source := "Lib/urllib/parse.py:859-899; docs ('The dictionary keys are the unique query variable names and the values are lists of values for each name')", status := .proven
+    prop := ``Url.ParseQsWhole, thm := some ``Url.parseQsWhole_proven
+    notes := "Mutated parse.py copies rejected on 3.15.2: keeping only the last value, prepending values, sorted keys." },
+  { id := "textlibs-urllib-unquote-plus-whole", pyFile := "Lib/urllib/parse.py"
+    pyFns := ["unquote_plus"]
+    statement := "unquote_plus for every str and every encoding/errors (None meaning utf-8/replace) is unquote after '+' -> ' ': ASCII text without '%' comes back '+'-replaced, with '%' it is the decoding (encoding, errors) of the %XX scan; a non-ASCII character is kept and splits the work, the part before first; bytes raise TypeError, None AttributeError; '%ff+' raises UnicodeDecodeError with errors='strict', gives ' ' with 'ignore' and '\\ufffd ' by default, 'é+%41' gives 'é A', '%e9+' in latin-1 'é '."
+    source := "Lib/urllib/parse.py:983-990; docstring ('Like unquote(), but also replace plus signs by spaces')", status := .proven
+    prop := ``Url.UnquotePlusWhole, thm := some ``Url.unquotePlusWhole_proven
+    notes := "Composes UnquoteSpec. Kills the review's wrong function (ignoring errors). Mutated parse.py copies rejected on 3.15.2: errors not passed, no '+' replacement, encoding not passed." },
+  { id := "textlibs-urllib-replace", pyFile := "Lib/urllib/parse.py"
+    pyFns := ["_ResultBase.__replace__", "_ResultBase._replace"]
+    statement := "For every result with fields of any type (2, 5 or 6 fields), every _keep_empty (any object or unset) and every keyword dict: _replace(**kw) and __replace__(**kw) give a result of the same class whose field i is kw[name_i] when given and the old field otherwise, with _keep_empty copied (unset stays unset), when every keyword is a field name, and raise TypeError('Got unexpected field names: ...') otherwise; urlsplit('http://h/p?', missing_as_none=True)._replace(path='/q').geturl() == 'http://h/q?', copy.replace of a default result gives 'http://h/q'."
+    source := "Lib/urllib/parse.py:286-300, Lib/collections/__init__.py:454-467,504; docs of namedtuple._replace and copy.replace", status := .proven
+    prop := ``Url.ReplaceAll, thm := some ``Url.replaceAll_proven
+    notes := "Mutated parse.py copies rejected on 3.15.2: _replace not copying _keep_empty, __replace__ setting it False, _replace dropping unknown keywords." },
+  { id := "textlibs-urllib-getstate", pyFile := "Lib/urllib/parse.py"
+    pyFns := ["_ResultBase.__getstate__"]
+    statement := "__getstate__ for every _keep_empty (any object or unset) and every outcome of v == False: unset raises TypeError(\"'NoneType' object is not subscriptable\"); a comparison raising LookupError gives (None, {'_keep_empty': v}), any other exception propagates; true gives None; false gives (None, {'_keep_empty': v}); for bools False gives None, True (None, {'_keep_empty': True})."
+    source := "Lib/urllib/parse.py:308-317; Objects/typeobject.c:7979-8101 (object.__getstate__)", status := .proven
+    prop := ``Url.GetstateWhole, thm := some ``Url.getstateWhole_proven
+    notes := "Mutated parse.py copies rejected on 3.15.2: an `if state is None` guard, never deleting the default, catching every exception. The unset case is the defect textlibs-urllib-getstate-unset." },
+  { id := "textlibs-urllib-getstate-never-raises", pyFile := "Lib/urllib/parse.py"
+    pyFns := ["_ResultBase.__getstate__"]
+    statement := "Every result of the public classes can be pickled: __getstate__ never raises for a bool or unset _keep_empty."
+    source := "pickle support of namedtuple instances; the method's own except clause", status := .refuted
+    prop := ``Url.GetstateNeverRaises, thm := some ``Url.getstateNeverRaises_refuted
+    bug := some "textlibs-urllib-getstate-unset"
+    notes := "A directly built SplitResult, or a default urlsplit() result after one pickle round trip, raises TypeError. Duplicate of gh-160761 (open). Reproduces on main." },
+  { id := "textlibs-urllib-quoter-repr", pyFile := "Lib/urllib/parse.py"
+    pyFns := ["_Quoter.__repr__", "_Quoter.__missing__"]
+    statement := "repr(quoter) for every cache of any key and value types and every fallible repr of keys and values: '<Quoter {' + ', '.join(repr(k) + ': ' + repr(v)) in insertion order + '}>', the first failing repr (key 1, value 1, key 2, ...) propagating; _Quoter(b'/') after looking up 97, 32, 97 holds 97: 'a', 32: '%20' once each, repr \"<Quoter {97: 'a', 32: '%20'}>\"; an empty one '<Quoter {}>'."
+    source := "Lib/urllib/parse.py:1011-1018; Objects/dictobject.c:3642-3725 (dict_repr)", status := .proven
+    prop := ``Url.QuoterReprWhole, thm := some ``Url.quoterReprWhole_proven
+    notes := "Mutated parse.py copies rejected on 3.15.2: sorted items, repr of safe, the values only." },
+  { id := "textlibs-urllib-to-bytes", pyFile := "Lib/urllib/parse.py"
+    pyFns := ["_to_bytes"]
+    statement := "_to_bytes for every argument of any type: an ASCII str is returned as it is, a str with a character from 128 raises UnicodeError('URL ' + repr(url) + ' contains non-ASCII characters'), any other object is returned unchanged."
+    source := "Lib/urllib/parse.py:1209-1220; docstring", status := .proven
+    prop := ``Url.ToBytesWhole, thm := some ``Url.toBytesWhole_proven
+    notes := "Mutated parse.py copies rejected on 3.15.2: the UnicodeEncodeError leaking, encoding with 'ignore', str() of non-str arguments." },
+  { id := "textlibs-urllib-unwrap", pyFile := "Lib/urllib/parse.py"
+    pyFns := ["unwrap"]
+    statement := "unwrap for every object takes str(url) (its error propagating); for every s without whitespace at either end, unwrap('<URL:' + s + '>') == s, unwrap('<' + s + '>') == s when s does not start with 'URL:', and unwrap(s) == s when s is not wrapped; runs: '  <URL: scheme://h/p >\\t' -> 'scheme://h/p', 'URL:  x' -> 'x', '<>' -> '', '<' and '>' unchanged, 'url:x' unchanged, '<URL:<x>>' -> '<x>', '< URL:x>' -> 'x'."
+    source := "Lib/urllib/parse.py:1223-1233; docstring ('The string is returned unchanged if it's not a wrapped URL')", status := .proven
+    prop := ``Url.UnwrapWhole, thm := some ``Url.unwrapWhole_proven
+    notes := "Mutated parse.py copies rejected on 3.15.2: case-insensitive 'URL:', no strip inside the brackets, no strip after 'URL:'." }
 ]
 
 /-- More `difflib` entries, kept apart so that the literal of `entries` stays within the recursion depth. -/
@@ -3669,6 +3761,6 @@ def entries : List Entry := [
     source := ":1529-1579 (docstring obs-local-part = word *(\".\" word))", status := .proven
     prop := ``PyLean.TextLibs.Email.ObsLocalPartFull, thm := some ``PyLean.TextLibs.Email.obsLocalPartFull_proven
     notes := "EmailLex.lean obsLocalLoop/getObsLocalPart (difftested in the email area), EmailAccessAddr.lean (obsLoop_shape by induction on the loop), EmailAccessGen.lean (obsLoop_defects: the loop adds only its three defects; olpFinish_eq; obsLoop_rd by induction on the loop, with getWord_ty/getCfws_ty for the element types). Wrong functions: dropping the CFWS alternative of the trailing check (:1572-1574) fails ObsLocalEdgeSpec on 'a. ' (3.15.2 flags it); resetting last_non_ws_was_dot on CFWS fails 'a. .b' and ObsLocalRepeatSpec; dropping its reset after get_word (:1556) flags 'a.b.c' and fails ObsLocalRepeatSpec; dropping the reset after a misplaced backslash (:1549) fails it on 'a.\\\\.b'; checking \"missing '.'\" only when len(obs_local_part) == 1 fails ObsLocalMissingSpec on 'a.b c' (obsLoop_md by induction on the loop), flagging after a dot fails 'a.b.c', not flagging after a misplaced backslash fails 'a.\\\\b', skipping the check before CFWS fails '\\\\(c)'; testing only obs_local_part[0] for a leading dot fails ' .a'; setting the type without defects fails the general statement. EmailObsStop.lean (ObsLocalStopSpec: olpLoop_ok/olpLoop_run/olpLoop_fail/olpLoop_err by induction on the loop and its runs). Wrong functions for the stop: `while value:` (dropping the PHRASE_ENDS test of :1534) raises from get_word on '@b' for 'a@b', which no OlpFail allows and the run refutes; returning '' as the remainder fails the run statement and 'a@b'; stopping at a backslash fails '\\\\@x'; raising at a CFWS_LEADER instead of calling get_cfws fails the converse. EmailObsStop.lean ObsLocalDefectsSpec (obsLoop_ds by induction on the loop: o.ds = olpDs false false o.kids ++ edge defects; olpDs_count_bs: the misplaced-backslash count equals the misplaced-special elements). Wrong functions: flagging only the first misplaced backslash gives 'BBa' one such defect (3.15.2 two), failing the sequence, the count and the run; moving the defect before the missing-'.' check or after the edges fails the order. Smoke-tested on 3.15.2." }
-] ++ plistReaderEntries ++ plistBinaryEntries ++ difflibHtmlEntries
+] ++ plistReaderEntries ++ plistBinaryEntries ++ difflibHtmlEntries ++ urllibFinishEntries
 
 end PyLean.TextLibs
