@@ -373,6 +373,449 @@ theorem makeAnnotateExact_proven : @MakeAnnotateExact σ O := by
 def MakeAnnotateExactAll : Prop := ∀ (σ O : Type), @MakeAnnotateExact σ O
 theorem makeAnnotateExactAll_proven : MakeAnnotateExactAll := fun σ O => @makeAnnotateExact_proven σ O
 
+/-! ### `_add_slots` -/
+
+/-- `_add_slots(cls, is_frozen, weakref_slot, defined_fields)`, every outcome, phase by phase, each from the state the
+one before left: the `__slots__` check (`cls.__name__` formatted into the `TypeError`); the class dict copied from the
+state at entry, then `fields(cls)`, each field's `name`, `_get_slots` of `cls.__mro__[1:-1]` in order, `_create_slots`
+(its object new), `__slots__` stored, the field names, `__dict__` and `__weakref__` popped; `__qualname__` (default
+`None`), `__name__`, `__bases__` read, `type(cls)(name, bases, <new dict>)` called, `__qualname__` set unless `None`;
+for a true `is_frozen`, `__getstate__`/`__setstate__` set unless in the dict; the members of `newcls.__dict__` as it is
+then, each unwrapped when not a class and with `__wrapped__`, a function's cell or a property's `fget`, `fset`, `fdel`
+cells fixed in that order, stopping at the first fixed; the `FORWARDREF` annotations of `newcls` copied into each field's
+`type`; the `__class__` cell of a flagged `__init__.__annotate__` fixed; `newcls` returned. -/
+def AddSlotsExact : Prop :=
+  ∀ (E : DcEnv σ O) (A : AnnEnv σ O) (X : SlotsEnv σ O),
+    (∀ (cls fz w : O) (df : IDict O) (s : σ),
+      addSlots E A X cls fz w df s =
+        match addSlotsCheck E X cls s with
+        | .error e s1 => .error e s1
+        | .ok () s1 =>
+          match addSlotsDict E A X cls w df s1 with
+          | .error e s2 => .error e s2
+          | .ok d s2 =>
+            match addSlotsNew E X cls d s2 with
+            | .error e s3 => .error e s3
+            | .ok nc s3 =>
+              match addSlotsFrozen E X nc fz d s3 with
+              | .error e s4 => .error e s4
+              | .ok () s4 =>
+                match cellLoop E X cls nc ((X.clsDict s4 nc).map (·.2)) s4 with
+                | .error e s5 => .error e s5
+                | .ok () s5 =>
+                  match addSlotsAnn E A X nc s5 with
+                  | .error e s6 => .error e s6
+                  | .ok () s6 =>
+                    match addSlotsInit E cls nc s6 with
+                    | .error e s7 => .error e s7
+                    | .ok () s7 => .ok nc s7) ∧
+    (∀ (cls : O) (s : σ), addSlotsCheck E X cls s =
+      if (X.clsDict s cls).any (·.1 == "__slots__".toList) then
+        match E.getattr cls "__name__".toList s with
+        | .error e s1 => .error e s1
+        | .ok n s1 =>
+          match fmtS E n s1 with
+          | .error e s2 => .error e s2
+          | .ok t s2 => .error (.typeError (String.ofList (t ++ " already specifies __slots__".toList))) s2
+      else .ok () s) ∧
+    (∀ (cls w : O) (df : IDict O) (s : σ), addSlotsDict E A X cls w df s =
+      match dcFields E X.fieldMark cls s with
+      | .error e s1 => .error e s1
+      | .ok fs s1 =>
+        match fieldNamesOf E fs s1 with
+        | .error e s2 => .error e s2
+        | .ok names s2 =>
+          match inheritedSlots E X ((A.mro cls).drop 1).dropLast s2 with
+          | .error e s3 => .error e s3
+          | .ok inh s3 =>
+            match createSlots E df (fun n => pure (inh.contains n)) (names.map X.keyOf) w s3 with
+            | .error e s4 => .error e s4
+            | .ok so s4 =>
+              .ok (dictErase (dictErase ((names.map X.keyOf).foldl dictErase
+                (dictPut (X.clsDict s cls) "__slots__".toList (X.mkSlots so s4).1)) "__dict__".toList)
+                "__weakref__".toList) (X.mkSlots so s4).2) ∧
+    (∀ (cls : O) (d : IDict O) (s : σ), addSlotsNew E X cls d s =
+      match dcGetattrDflt E cls "__qualname__".toList s with
+      | .error e s1 => .error e s1
+      | .ok q s1 =>
+        match E.getattr cls "__name__".toList s1 with
+        | .error e s2 => .error e s2
+        | .ok nm s2 =>
+          match E.getattr cls "__bases__".toList s2 with
+          | .error e s3 => .error e s3
+          | .ok b s3 =>
+            match E.call (E.typeOf cls) [nm, b, (X.mkDict d s3).1] (X.mkDict d s3).2 with
+            | .error e s4 => .error e s4
+            | .ok nc s4 =>
+              if E.isNone (q.getD E.noneO) then .ok nc s4 else
+              match E.setattr nc "__qualname__".toList (q.getD E.noneO) s4 with
+              | .error e s5 => .error e s5
+              | .ok () s5 => .ok nc s5) ∧
+    (∀ (nc fz : O) (d : IDict O) (s : σ), addSlotsFrozen E X nc fz d s =
+      match truthOf E fz s with
+      | .error e s1 => .error e s1
+      | .ok false s1 => .ok () s1
+      | .ok true s1 =>
+        match (if d.any (·.1 == "__getstate__".toList) then .ok () s1
+               else E.setattr nc "__getstate__".toList X.getstateO s1) with
+        | .error e s2 => .error e s2
+        | .ok () s2 =>
+          if d.any (·.1 == "__setstate__".toList) then .ok () s2
+          else E.setattr nc "__setstate__".toList X.setstateO s2) ∧
+    (∀ (m : O) (s : σ), unwrapMember E X m s =
+      match E.isType m s with
+      | .error e s1 => .error e s1
+      | .ok true s1 => .ok m s1
+      | .ok false s1 =>
+        match E.getattr m "__wrapped__".toList s1 with
+        | .ok _ s2 => X.unwrap m s2
+        | .error e s2 => if E.catches e "AttributeError" then .ok m s2 else .error e s2) ∧
+    (∀ (cls nc : O) (s : σ), cellLoop E X cls nc [] s = .ok () s) ∧
+    (∀ (cls nc m0 : O) rest (s : σ), cellLoop E X cls nc (m0 :: rest) s =
+      match unwrapMember E X m0 s with
+      | .error e s1 => .error e s1
+      | .ok m s1 =>
+        match X.isFunc m s1 with
+        | .error e s2 => .error e s2
+        | .ok true s2 =>
+          match updateFuncCell E m cls nc s2 with
+          | .error e s3 => .error e s3
+          | .ok true s3 => .ok () s3
+          | .ok false s3 => cellLoop E X cls nc rest s3
+        | .ok false s2 =>
+          match X.isProp m s2 with
+          | .error e s3 => .error e s3
+          | .ok false s3 => cellLoop E X cls nc rest s3
+          | .ok true s3 =>
+            match E.getattr m "fget".toList s3 with
+            | .error e s4 => .error e s4
+            | .ok g s4 =>
+              match updateFuncCell E g cls nc s4 with
+              | .error e s5 => .error e s5
+              | .ok true s5 => .ok () s5
+              | .ok false s5 =>
+                match E.getattr m "fset".toList s5 with
+                | .error e s6 => .error e s6
+                | .ok st s6 =>
+                  match updateFuncCell E st cls nc s6 with
+                  | .error e s7 => .error e s7
+                  | .ok true s7 => .ok () s7
+                  | .ok false s7 =>
+                    match E.getattr m "fdel".toList s7 with
+                    | .error e s8 => .error e s8
+                    | .ok dl s8 =>
+                      match updateFuncCell E dl cls nc s8 with
+                      | .error e s9 => .error e s9
+                      | .ok true s9 => .ok () s9
+                      | .ok false s9 => cellLoop E X cls nc rest s9) ∧
+    (∀ (nc : O) (s : σ), addSlotsAnn E A X nc s =
+      match E.getattr A.annlib "Format".toList s with
+      | .error e s1 => .error e s1
+      | .ok fc s1 =>
+        match E.getattr fc "FORWARDREF".toList s1 with
+        | .error e s2 => .error e s2
+        | .ok fr s2 =>
+          match A.getAnn nc fr s2 with
+          | .error e s3 => .error e s3
+          | .ok ann s3 =>
+            match E.getattr nc "__dataclass_fields__".toList s3 with
+            | .error e s4 => .error e s4
+            | .ok d s4 =>
+              match E.dictValues d with
+              | some vs => fieldTypeLoop E X ann vs s4
+              | none =>
+                match E.getattr d "values".toList s4 with
+                | .error e s5 => .error e s5
+                | .ok m s5 =>
+                  match E.call m [] s5 with
+                  | .error e s6 => .error e s6
+                  | .ok r s6 =>
+                    match E.iterAll r s6 with
+                    | .error e s7 => .error e s7
+                    | .ok vs s7 => fieldTypeLoop E X ann vs s7) ∧
+    (∀ (ann : IDict O) (s : σ), fieldTypeLoop E X ann [] s = .ok () s) ∧
+    (∀ (ann : IDict O) (f : O) rest (s : σ), fieldTypeLoop E X ann (f :: rest) s =
+      match E.getattr f "name".toList s with
+      | .error e s1 => .error e s1
+      | .ok n s1 =>
+        match ann.find? (·.1 == X.keyOf n) with
+        | some p =>
+          match E.setattr f "type".toList p.2 s1 with
+          | .error e s2 => .error e s2
+          | .ok () s2 => fieldTypeLoop E X ann rest s2
+        | none => fieldTypeLoop E X ann rest s1) ∧
+    (∀ (cls nc : O) (s : σ), addSlotsInit E cls nc s =
+      match E.getattr nc "__init__".toList s with
+      | .error e s1 => .error e s1
+      | .ok init s1 =>
+        match dcGetattrDflt E init "__annotate__".toList s1 with
+        | .error e s2 => .error e s2
+        | .ok ia s2 =>
+          match truthOf E (ia.getD E.noneO) s2 with
+          | .error e s3 => .error e s3
+          | .ok false s3 => .ok () s3
+          | .ok true s3 =>
+            match dcGetattrDflt E (ia.getD E.noneO) "__generated_by_dataclasses__".toList s3 with
+            | .error e s4 => .error e s4
+            | .ok none s4 => .ok () s4
+            | .ok (some o) s4 =>
+              match truthOf E o s4 with
+              | .error e s5 => .error e s5
+              | .ok false s5 => .ok () s5
+              | .ok true s5 =>
+                match updateFuncCell E (ia.getD E.noneO) cls nc s5 with
+                | .error e s6 => .error e s6
+                | .ok _ s6 => .ok () s6) ∧
+    (∀ (s : σ), fieldNamesOf E [] s = .ok [] s) ∧
+    (∀ (f : O) rest (s : σ), fieldNamesOf E (f :: rest) s =
+      match E.getattr f "name".toList s with
+      | .error e s1 => .error e s1
+      | .ok n s1 =>
+        match fieldNamesOf E rest s1 with
+        | .error e s2 => .error e s2
+        | .ok r s2 => .ok (n :: r) s2) ∧
+    (∀ (s : σ), inheritedSlots E X [] s = .ok [] s) ∧
+    (∀ (b : O) rest (s : σ), inheritedSlots E X (b :: rest) s =
+      match getSlots E b s with
+      | .error e s1 => .error e s1
+      | .ok l s1 =>
+        match inheritedSlots E X rest s1 with
+        | .error e s2 => .error e s2
+        | .ok r s2 => .ok (l.map X.keyOf ++ r) s2)
+
+theorem addSlotsExact_proven : @AddSlotsExact σ O := by
+  intro E A X
+  refine ⟨fun cls fz w df s => ?_, fun cls s => ?_, fun cls w df s => ?_, fun cls d s => ?_,
+    fun nc fz d s => ?_, fun m s => ?_, fun _ _ _ => rfl, fun cls nc m0 rest s => ?_, fun nc s => ?_,
+    fun _ _ => rfl, fun ann f rest s => ?_, fun cls nc s => ?_, fun _ => rfl, fun f rest s => ?_, fun _ => rfl,
+    fun b rest s => ?_⟩
+  · simp only [addSlots, bind_apply, get_apply]
+    cases addSlotsCheck E X cls s with
+    | error e s1 => rfl
+    | ok u s1 =>
+      cases u; simp only
+      cases addSlotsDict E A X cls w df s1 with
+      | error e s2 => rfl
+      | ok d s2 =>
+        simp only
+        cases addSlotsNew E X cls d s2 with
+        | error e s3 => rfl
+        | ok nc s3 =>
+          simp only
+          cases addSlotsFrozen E X nc fz d s3 with
+          | error e s4 => rfl
+          | ok u4 s4 =>
+            cases u4; simp only
+            cases cellLoop E X cls nc ((X.clsDict s4 nc).map (·.2)) s4 with
+            | error e s5 => rfl
+            | ok u5 s5 =>
+              cases u5; simp only
+              cases addSlotsAnn E A X nc s5 with
+              | error e s6 => rfl
+              | ok u6 s6 => cases u6; simp only; cases addSlotsInit E cls nc s6 <;> rfl
+  · simp only [addSlotsCheck, bind_apply, get_apply]
+    cases (X.clsDict s cls).any (·.1 == "__slots__".toList) with
+    | false => rfl
+    | true =>
+      simp only [↓reduceIte, bind_apply]
+      cases E.getattr cls "__name__".toList s with
+      | error e s1 => rfl
+      | ok n s1 => simp only [bind_apply]; cases fmtS E n s1 <;> rfl
+  · simp only [addSlotsDict, bind_apply, get_apply]
+    cases dcFields E X.fieldMark cls s with
+    | error e s1 => rfl
+    | ok fs s1 =>
+      simp only [bind_apply]
+      cases fieldNamesOf E fs s1 with
+      | error e s2 => rfl
+      | ok names s2 =>
+        simp only [bind_apply]
+        cases inheritedSlots E X ((A.mro cls).drop 1).dropLast s2 with
+        | error e s3 => rfl
+        | ok inh s3 =>
+          simp only [bind_apply]
+          cases createSlots E df (fun n => pure (inh.contains n)) (names.map X.keyOf) w s3 <;> rfl
+  · simp only [addSlotsNew, bind_apply]
+    cases dcGetattrDflt E cls "__qualname__".toList s with
+    | error e s1 => rfl
+    | ok q s1 =>
+      simp only [bind_apply]
+      cases E.getattr cls "__name__".toList s1 with
+      | error e s2 => rfl
+      | ok nm s2 =>
+        simp only [bind_apply]
+        cases E.getattr cls "__bases__".toList s2 with
+        | error e s3 => rfl
+        | ok b s3 =>
+          simp only [bind_apply, allocS_apply]
+          cases E.call (E.typeOf cls) [nm, b, (X.mkDict d s3).1] (X.mkDict d s3).2 with
+          | error e s4 => rfl
+          | ok nc s4 =>
+            simp only
+            cases E.isNone (q.getD E.noneO) with
+            | true => rfl
+            | false =>
+              simp only [Bool.not_false, ↓reduceIte, bind_apply]
+              cases E.setattr nc "__qualname__".toList (q.getD E.noneO) s4 <;> rfl
+  · simp only [addSlotsFrozen, bind_apply]
+    cases truthOf E fz s with
+    | error e s1 => rfl
+    | ok b s1 =>
+      cases b with
+      | false => rfl
+      | true =>
+        simp only [↓reduceIte, bind_apply]
+        cases d.any (·.1 == "__getstate__".toList) with
+        | true =>
+          simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, pure_apply]
+          cases d.any (·.1 == "__setstate__".toList) <;> rfl
+        | false =>
+          simp only [Bool.not_false, ↓reduceIte, bind_apply, Bool.false_eq_true]
+          cases E.setattr nc "__getstate__".toList X.getstateO s1 with
+          | error e s2 => rfl
+          | ok u s2 => cases u; simp only; cases d.any (·.1 == "__setstate__".toList) <;> rfl
+  · simp only [unwrapMember, bind_apply]
+    cases E.isType m s with
+    | error e s1 => rfl
+    | ok b s1 =>
+      cases b with
+      | true => rfl
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte, bind_apply, hasattrS]
+        cases E.getattr m "__wrapped__".toList s1 with
+        | ok v s2 => rfl
+        | error e s2 => by_cases h : E.catches e "AttributeError" <;> simp [h, pure_apply]
+  · simp only [cellLoop, bind_apply]
+    cases unwrapMember E X m0 s with
+    | error e s1 => rfl
+    | ok m s1 =>
+      simp only [bind_apply]
+      cases X.isFunc m s1 with
+      | error e s2 => rfl
+      | ok b s2 =>
+        cases b with
+        | true =>
+          simp only [↓reduceIte, bind_apply]
+          cases updateFuncCell E m cls nc s2 with
+          | error e s3 => rfl
+          | ok b3 s3 => cases b3 <;> rfl
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte, bind_apply]
+          cases X.isProp m s2 with
+          | error e s3 => rfl
+          | ok b3 s3 =>
+            cases b3 with
+            | false => rfl
+            | true =>
+              simp only [↓reduceIte, bind_apply]
+              cases E.getattr m "fget".toList s3 with
+              | error e s4 => rfl
+              | ok g s4 =>
+                simp only [bind_apply]
+                cases updateFuncCell E g cls nc s4 with
+                | error e s5 => rfl
+                | ok b5 s5 =>
+                  cases b5 with
+                  | true => rfl
+                  | false =>
+                    simp only [Bool.false_eq_true, ↓reduceIte, bind_apply]
+                    cases E.getattr m "fset".toList s5 with
+                    | error e s6 => rfl
+                    | ok st s6 =>
+                      simp only [bind_apply]
+                      cases updateFuncCell E st cls nc s6 with
+                      | error e s7 => rfl
+                      | ok b7 s7 =>
+                        cases b7 with
+                        | true => rfl
+                        | false =>
+                          simp only [Bool.false_eq_true, ↓reduceIte, bind_apply]
+                          cases E.getattr m "fdel".toList s7 with
+                          | error e s8 => rfl
+                          | ok dl s8 =>
+                            simp only [bind_apply]
+                            cases updateFuncCell E dl cls nc s8 with
+                            | error e s9 => rfl
+                            | ok b9 s9 => cases b9 <;> rfl
+  · simp only [addSlotsAnn, bind_apply]
+    cases E.getattr A.annlib "Format".toList s with
+    | error e s1 => rfl
+    | ok fc s1 =>
+      simp only [bind_apply]
+      cases E.getattr fc "FORWARDREF".toList s1 with
+      | error e s2 => rfl
+      | ok fr s2 =>
+        simp only [bind_apply]
+        cases A.getAnn nc fr s2 with
+        | error e s3 => rfl
+        | ok ann s3 =>
+          simp only [bind_apply]
+          cases E.getattr nc "__dataclass_fields__".toList s3 with
+          | error e s4 => rfl
+          | ok d s4 =>
+            simp only
+            cases E.dictValues d with
+            | some vs => rfl
+            | none =>
+              simp only [bind_apply]
+              cases E.getattr d "values".toList s4 with
+              | error e s5 => rfl
+              | ok m s5 =>
+                simp only [bind_apply]
+                cases E.call m [] s5 with
+                | error e s6 => rfl
+                | ok r s6 => simp only; cases E.iterAll r s6 <;> rfl
+  · simp only [fieldTypeLoop, bind_apply]
+    cases E.getattr f "name".toList s with
+    | error e s1 => rfl
+    | ok n s1 =>
+      simp only
+      cases ann.find? (·.1 == X.keyOf n) with
+      | none => rfl
+      | some p => simp only [bind_apply]; cases E.setattr f "type".toList p.2 s1 <;> rfl
+  · simp only [addSlotsInit, bind_apply]
+    cases E.getattr nc "__init__".toList s with
+    | error e s1 => rfl
+    | ok init s1 =>
+      simp only [bind_apply]
+      cases dcGetattrDflt E init "__annotate__".toList s1 with
+      | error e s2 => rfl
+      | ok ia s2 =>
+        simp only [bind_apply]
+        cases truthOf E (ia.getD E.noneO) s2 with
+        | error e s3 => rfl
+        | ok b3 s3 =>
+          cases b3 with
+          | false => rfl
+          | true =>
+            simp only [↓reduceIte, bind_apply]
+            cases dcGetattrDflt E (ia.getD E.noneO) "__generated_by_dataclasses__".toList s3 with
+            | error e s4 => rfl
+            | ok g s4 =>
+              cases g with
+              | none => rfl
+              | some o =>
+                simp only [bind_apply]
+                cases truthOf E o s4 with
+                | error e s5 => rfl
+                | ok b5 s5 =>
+                  cases b5 with
+                  | false => rfl
+                  | true =>
+                    simp only [↓reduceIte, bind_apply]
+                    cases updateFuncCell E (ia.getD E.noneO) cls nc s5 <;> rfl
+  · simp only [fieldNamesOf, bind_apply]
+    cases E.getattr f "name".toList s with
+    | error e s1 => rfl
+    | ok n s1 => simp only [bind_apply]; cases fieldNamesOf E rest s1 <;> rfl
+  · simp only [inheritedSlots, bind_apply]
+    cases getSlots E b s with
+    | error e s1 => rfl
+    | ok l s1 => simp only [bind_apply]; cases inheritedSlots E X rest s1 <;> rfl
+
+def AddSlotsExactAll : Prop := ∀ (σ O : Type), @AddSlotsExact σ O
+theorem addSlotsExactAll_proven : AddSlotsExactAll := fun σ O => @addSlotsExact_proven σ O
+
 /-! ### A getter that is not a Python function
 
 `_add_slots` (Lib/dataclasses.py:1408-1412) passes each of a property's `fget`, `fset`, `fdel` to

@@ -241,4 +241,159 @@ def makeAnnotateFunction (E : DcEnv σ O) (A : AnnEnv σ O) (F : FnHeap σ O) (c
   modify fun s => F.fnSet s f "__qualname__".toList (E.ofStr qual)
   pure f
 
+/-! ### `_add_slots`, Lib/dataclasses.py:1345-1431 -/
+
+/-- What `_add_slots` reads and runs besides `DcEnv` and `AnnEnv`. Scope: classes by identity, so `cls.__dict__` is the
+class namespace held in the state (`clsDict`) and `__mro__` is `AnnEnv.mro`; field names and slot names are exact `str`s
+(`keyOf` is the text: `type_new` requires `__slots__` items to be `str`, and field names are the keys of the
+annotations), so building `inherited_slots` and testing membership in it runs no code; the class namespace is not
+changed by the code the loop of :1394-1412 runs (else that loop's `RuntimeError`); `import inspect` finds the module. -/
+structure SlotsEnv (σ O : Type) where
+  clsDict : σ → O → IDict O
+  keyOf : O → List Char
+  /-- A new `dict` holding these items. -/
+  mkDict : IDict O → σ → O × σ
+  /-- The new `dict` or `tuple` `_create_slots` returns. -/
+  mkSlots : SlotsOut O → σ → O × σ
+  /-- `isinstance(member, types.FunctionType)`, `isinstance(member, property)`: Python code (`__class__` lookups). -/
+  isFunc : O → PyS σ Bool
+  isProp : O → PyS σ Bool
+  /-- `inspect.unwrap(member)`, Python code. -/
+  unwrap : O → PyS σ O
+  /-- The module functions `_dataclass_getstate`, `_dataclass_setstate`, and the marker `_FIELD`. -/
+  getstateO : O
+  setstateO : O
+  fieldMark : O
+
+/-- `d.pop(k, None)` on a dict with `str` keys, the value discarded. -/
+def dictErase (d : IDict O) (k : List Char) : IDict O := d.filter (fun p => p.1 != k)
+
+/-- :1351-1352: `'__slots__' in cls.__dict__` and the `TypeError`, `cls.__name__` read and formatted. -/
+def addSlotsCheck (E : DcEnv σ O) (X : SlotsEnv σ O) (cls : O) : PyS σ Unit := do
+  if (X.clsDict (← get) cls).any (·.1 == "__slots__".toList) then
+    let n ← E.getattr cls "__name__".toList
+    let t ← fmtS E n
+    throw (.typeError (String.ofList (t ++ " already specifies __slots__".toList)))
+
+/-- `tuple(f.name for f in fields(cls))` after `fields` (:1356): each `name` read in order. -/
+def fieldNamesOf (E : DcEnv σ O) : List O → PyS σ (List O)
+  | [] => pure []
+  | f :: rest => do
+    let n ← E.getattr f "name".toList
+    let r ← fieldNamesOf E rest
+    pure (n :: r)
+
+/-- `itertools.chain.from_iterable(map(_get_slots, bases))` collected (:1358-1360), base by base. -/
+def inheritedSlots (E : DcEnv σ O) (X : SlotsEnv σ O) : List O → PyS σ (List (List Char))
+  | [] => pure []
+  | b :: rest => do
+    let l ← getSlots E b
+    let r ← inheritedSlots E X rest
+    pure (l.map X.keyOf ++ r)
+
+/-- :1355-1373: the copy of `cls.__dict__` (taken first), `fields(cls)`, the names, the inherited slots of
+`cls.__mro__[1:-1]`, `__slots__` from `_create_slots` (a new object), then the pops. -/
+def addSlotsDict (E : DcEnv σ O) (A : AnnEnv σ O) (X : SlotsEnv σ O) (cls weakrefSlot : O) (df : IDict O) :
+    PyS σ (IDict O) := do
+  let d0 := X.clsDict (← get) cls
+  let fs ← dcFields E X.fieldMark cls
+  let names ← fieldNamesOf E fs
+  let inh ← inheritedSlots E X ((A.mro cls).drop 1).dropLast
+  let so ← createSlots E df (fun n => pure (inh.contains n)) (names.map X.keyOf) weakrefSlot
+  let soO ← allocS (X.mkSlots so)
+  let d1 := dictPut d0 "__slots__".toList soO
+  let d2 := (names.map X.keyOf).foldl dictErase d1
+  pure (dictErase (dictErase d2 "__dict__".toList) "__weakref__".toList)
+
+/-- :1376-1379: `getattr(cls, '__qualname__', None)`, then `type(cls)(cls.__name__, cls.__bases__, cls_dict)` (the
+dict object made from `d`), then `newcls.__qualname__ = qualname` unless it is `None`. -/
+def addSlotsNew (E : DcEnv σ O) (X : SlotsEnv σ O) (cls : O) (d : IDict O) : PyS σ O := do
+  let q ← dcGetattrDflt E cls "__qualname__".toList
+  let mcls := E.typeOf cls
+  let nm ← E.getattr cls "__name__".toList
+  let bases ← E.getattr cls "__bases__".toList
+  let dO ← allocS (X.mkDict d)
+  let newcls ← E.call mcls [nm, bases, dO]
+  let qo := q.getD E.noneO
+  if !E.isNone qo then E.setattr newcls "__qualname__".toList qo
+  pure newcls
+
+/-- :1381-1386: for a frozen class, the pickling helpers that `cls_dict` lacks. -/
+def addSlotsFrozen (E : DcEnv σ O) (X : SlotsEnv σ O) (newcls isFrozen : O) (d : IDict O) : PyS σ Unit := do
+  if ← truthOf E isFrozen then
+    if !d.any (·.1 == "__getstate__".toList) then E.setattr newcls "__getstate__".toList X.getstateO
+    if !d.any (·.1 == "__setstate__".toList) then E.setattr newcls "__setstate__".toList X.setstateO
+
+/-- :1397-1399: a member that is not a class and has `__wrapped__` is unwrapped. -/
+def unwrapMember (E : DcEnv σ O) (X : SlotsEnv σ O) (m : O) : PyS σ O := do
+  if ← E.isType m then pure m
+  else if ← hasattrS E.toEnv (E.getattr m "__wrapped__".toList) then X.unwrap m
+  else pure m
+
+/-- The loop of :1394-1412 over the values of `newcls.__dict__`, stopping at the first cell updated. -/
+def cellLoop (E : DcEnv σ O) (X : SlotsEnv σ O) (cls newcls : O) : List O → PyS σ Unit
+  | [] => pure ()
+  | m0 :: rest => do
+    let m ← unwrapMember E X m0
+    if ← X.isFunc m then
+      if ← updateFuncCell E m cls newcls then pure () else cellLoop E X cls newcls rest
+    else if ← X.isProp m then
+      let g ← E.getattr m "fget".toList
+      if ← updateFuncCell E g cls newcls then pure () else
+      let st ← E.getattr m "fset".toList
+      if ← updateFuncCell E st cls newcls then pure () else
+      let dl ← E.getattr m "fdel".toList
+      if ← updateFuncCell E dl cls newcls then pure () else cellLoop E X cls newcls rest
+    else cellLoop E X cls newcls rest
+
+/-- The loop of :1421-1426: each field's `type` becomes its `FORWARDREF` annotation when there is one. -/
+def fieldTypeLoop (E : DcEnv σ O) (X : SlotsEnv σ O) (ann : IDict O) : List O → PyS σ Unit
+  | [] => pure ()
+  | f :: rest => do
+    let n ← E.getattr f "name".toList
+    match ann.find? (·.1 == X.keyOf n) with
+    | some p => do E.setattr f "type".toList p.2; fieldTypeLoop E X ann rest
+    | none => fieldTypeLoop E X ann rest
+
+/-- :1416-1426: `get_annotations(newcls, format=Format.FORWARDREF)`, then `getattr(newcls, _FIELDS).values()` (an
+exact `dict` gives its values; any other object has `values` looked up, called and iterated) and the loop. -/
+def addSlotsAnn (E : DcEnv σ O) (A : AnnEnv σ O) (X : SlotsEnv σ O) (newcls : O) : PyS σ Unit := do
+  let fc ← E.getattr A.annlib "Format".toList
+  let fr ← E.getattr fc "FORWARDREF".toList
+  let ann ← A.getAnn newcls fr
+  let d ← E.getattr newcls "__dataclass_fields__".toList
+  let vs ← match E.dictValues d with
+    | some vs => pure vs
+    | none => do
+      let m ← E.getattr d "values".toList
+      let r ← E.call m []
+      E.iterAll r
+  fieldTypeLoop E X ann vs
+
+/-- :1429-1432: the `__annotate__` of `newcls.__init__`, if true and flagged `__generated_by_dataclasses__`, gets its
+`__class__` cell fixed (the answer discarded). -/
+def addSlotsInit (E : DcEnv σ O) (cls newcls : O) : PyS σ Unit := do
+  let init ← E.getattr newcls "__init__".toList
+  let ia := (← dcGetattrDflt E init "__annotate__".toList).getD E.noneO
+  if ← truthOf E ia then
+    let g ← dcGetattrDflt E ia "__generated_by_dataclasses__".toList
+    let gb ← match g with
+      | none => pure false
+      | some o => truthOf E o
+    if gb then
+      let _ ← updateFuncCell E ia cls newcls
+
+/-- `_add_slots(cls, is_frozen, weakref_slot, defined_fields)`, Lib/dataclasses.py:1345-1431, the phases above in
+order; the loop of :1394 runs over the values `newcls.__dict__` holds when it starts. -/
+def addSlots (E : DcEnv σ O) (A : AnnEnv σ O) (X : SlotsEnv σ O) (cls isFrozen weakrefSlot : O) (df : IDict O) :
+    PyS σ O := do
+  addSlotsCheck E X cls
+  let d ← addSlotsDict E A X cls weakrefSlot df
+  let newcls ← addSlotsNew E X cls d
+  addSlotsFrozen E X newcls isFrozen d
+  cellLoop E X cls newcls ((X.clsDict (← get) newcls).map (·.2))
+  addSlotsAnn E A X newcls
+  addSlotsInit E cls newcls
+  pure newcls
+
 end PyLean.CoreLibs.EnumDC
