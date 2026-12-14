@@ -373,4 +373,63 @@ theorem makeAnnotateExact_proven : @MakeAnnotateExact σ O := by
 def MakeAnnotateExactAll : Prop := ∀ (σ O : Type), @MakeAnnotateExact σ O
 theorem makeAnnotateExactAll_proven : MakeAnnotateExactAll := fun σ O => @makeAnnotateExact_proven σ O
 
+/-! ### A getter that is not a Python function
+
+`_add_slots` (Lib/dataclasses.py:1408-1412) passes each of a property's `fget`, `fset`, `fdel` to
+`_update_func_cell_for__class__`. Its comment (:1294-1296) says the only non-function it expects is `None` ("Nothing to
+do in that case"); a getter that is any other callable (`operator.attrgetter`, `functools.partial`, a builtin) has no
+`__code__`, and the `AttributeError` of :1298 is not caught, so `@dataclass(slots=True)` rejects a class that
+`@dataclass` accepts. -/
+
+/-- A callable that is not `None` and has no `__code__` attribute has no cell to fix: `_update_func_cell_for__class__`
+answers `False` from the state the failed lookup left. -/
+def UpdateFuncCellNonFunction : Prop :=
+  ∀ (σ O : Type) (E : DcEnv σ O) (f oldcls newcls : O) (s s1 : σ) (e : PyExc),
+    E.isNone f = false → E.getattr f "__code__".toList s = .error e s1 → E.catches e "AttributeError" = true →
+    updateFuncCell E f oldcls newcls s = .ok false s1
+
+/-- The `AttributeError` of a lookup on `operator.attrgetter('x')`. -/
+def noCodeErr : PyExc := .named "AttributeError" "'operator.attrgetter' object has no attribute '__code__'"
+
+/-- One object, the getter, which is not `None` and has no attributes; nothing else is needed. -/
+def noCodeEnv : DcEnv Unit Unit where
+  repr := fun _ => throw noCodeErr
+  str := fun _ => throw noCodeErr
+  truth := fun _ => pure true
+  call := fun _ _ => throw noCodeErr
+  hash := fun _ => pure 0
+  getattr := fun _ _ => throw noCodeErr
+  getitem := fun _ _ => throw noCodeErr
+  isNone := fun _ => false
+  asStr := fun _ => none
+  asInt := fun _ => none
+  ofStr := fun _ => ()
+  tupleItems := fun _ => none
+  excParent := fun _ => []
+  same := fun _ _ => true
+  typeOf := fun _ => ()
+  noneO := ()
+  fmt := fun _ => throw noCodeErr
+  isType := fun _ => pure false
+  isStrInst := fun _ => pure false
+  getattrO := fun _ _ => throw noCodeErr
+  setattr := fun _ _ _ => throw noCodeErr
+  objSetattr := fun _ _ _ => throw noCodeErr
+  iter := fun _ => throw noCodeErr
+  next := fun _ => throw noCodeErr
+  iterAll := fun _ => throw noCodeErr
+  dictValues := fun _ => none
+  neZero := fun _ => pure true
+  proxyable := fun _ => false
+  tpName := fun _ => "operator.attrgetter".toList
+  proxy := fun _ => ()
+
+theorem updateFuncCellNonFunction_refuted : ¬ UpdateFuncCellNonFunction := by
+  intro h
+  have := h Unit Unit noCodeEnv () () () () () noCodeErr rfl rfl (by decide)
+  have h2 : updateFuncCell noCodeEnv () () () () = .error noCodeErr () := by
+    rw [updateFuncCellExact_proven]; rfl
+  rw [h2] at this
+  cases this
+
 end PyLean.CoreLibs.EnumDC

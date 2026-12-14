@@ -1,0 +1,71 @@
+id: corelibs-dataclasses-slots-property-non-function
+title: "dataclass(slots=True) fails with AttributeError when a property's getter is not a Python function"
+priority: P3
+kind: spurious-exception
+module: corelibs
+files: [Lib/dataclasses.py]
+functions: ["_update_func_cell_for__class__", "_add_slots"]
+summary: |
+  _add_slots passes each property's fget, fset and fdel to _update_func_cell_for__class__, which handles None and
+  Python functions only: f.__code__ at :1298 raises AttributeError for any other callable (operator.attrgetter,
+  functools.partial, a builtin, a callable instance), and only ValueError is caught. So
+  `p = property(operator.attrgetter('x'))` works in a @dataclass but makes @dataclass(slots=True) raise
+  "AttributeError: 'operator.attrgetter' object has no attribute '__code__'".
+likelihood: |
+  Low to moderate: property(attrgetter(...)) and property(partial(...)) are idioms; combined with slots=True they
+  fail at class creation with an error that points at dataclasses internals.
+maybe_intended: |
+  No. The comment at :1294-1296 expects None for unused accessors and treats a missing __class__ reference as
+  "nothing to do"; a non-function accessor has nothing to fix either.
+reproducer: |
+  import operator
+  from dataclasses import dataclass
+  @dataclass
+  class Plain:
+      x: int
+      p = property(operator.attrgetter('x'))
+  assert Plain(3).p == 3
+  try:
+      @dataclass(slots=True)
+      class Slotted:
+          x: int
+          p = property(operator.attrgetter('x'))
+  except AttributeError as e:
+      print(type(e).__name__, e)
+      if '__code__' in str(e):
+          print('REPRODUCED corelibs-dataclasses-slots-property-non-function')
+  else:
+      print('fixed:', Slotted(3).p)
+expected: |
+  Slotted(3).p == 3, as without slots.
+observed: |
+  python3 3.15.2: REPRODUCED ("'operator.attrgetter' object has no attribute '__code__'").
+  main (3.16.0a2+dev c76d734): REPRODUCED.
+promised_by: |
+  Doc/library/dataclasses.rst: slots=True only changes the class to use __slots__ (and returns a new class);
+  the comment of _update_func_cell_for__class__ (Lib/dataclasses.py:1294-1296, :1300-1301).
+cause: |
+  Lib/dataclasses.py:1297-1301 catches only ValueError around f.__code__.co_freevars.index("__class__"); the property
+  branch of _add_slots (:1408-1412) calls it with arbitrary accessor objects. The function branch (:1406) is guarded
+  by isinstance(member, types.FunctionType), the property branch is not.
+possible_fix: |
+  Return False when f is not a types.FunctionType (or catch AttributeError around the __code__ lookup).
+duplicates:
+  issues:
+    - {number: 148947, state: closed, relation: "related", reason: "same function, empty __class__ cell; fixed by the ValueError handler at :1307-1309, not this case"}
+    - {number: 90562, state: closed, relation: "related", reason: "added the __class__ cell fix-up for properties"}
+  queries: ["gh search issues --repo python/cpython dataclass slots property __code__",
+            "gh search issues --repo python/cpython dataclass slots property builtin",
+            "gh search issues --repo python/cpython dataclass slots __code__",
+            "gh search issues --repo python/cpython slots=True property AttributeError",
+            "gh search issues --repo python/cpython dataclass slots partial property",
+            "gh search issues --repo python/cpython _update_func_cell_for__class__",
+            "gh search issues --repo python/cpython dataclass slots fget builtin",
+            "gh search issues --repo python/cpython attrgetter property dataclass slots",
+            "gh search issues --repo python/cpython add_slots property fget",
+            "gh search issues --repo python/cpython dataclass slots (60 results scanned)",
+            "bugforge README: no match for dataclass"]
+  upstream_fix: "none on main (Lib/dataclasses.py unchanged there)"
+lean:
+  property: PyLean.CoreLibs.EnumDC.UpdateFuncCellNonFunction
+  theorem: PyLean.CoreLibs.EnumDC.updateFuncCellNonFunction_refuted
