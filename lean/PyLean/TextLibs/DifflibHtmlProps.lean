@@ -553,4 +553,174 @@ theorem htmlInitBody_proven : HtmlInitBody := by
     rw [tabReplaceBody_proven]
     simp [hdInit]
 
+/-! ### `_collect_lines` and `_line_wrapper` -/
+
+/-- What one triple of `diffs` adds to the three lists of `_collect_lines`. -/
+def clPiece (h : HD) : Item → Py (List (Option Str) × List (Option Str) × Option Bool)
+  | (none, _, flag) => .ok ([none], [none], flag)
+  | (some (ln, tx), td, flag) =>
+    match formatLine h 0 flag ln tx with
+    | .error e => .error e
+    | .ok s =>
+      match td with
+      | none => .ok ([some s, none], [none], flag)
+      | some (l2, t2) =>
+        match formatLine h 1 flag l2 t2 with
+        | .error e => .error e
+        | .ok s2 => .ok ([some s], [some s2], flag)
+
+/-- `_collect_lines(diffs)` (`Lib/difflib.py:1890-1909`) on every run of `diffs`: the three lists are the
+concatenation of what each triple adds, in order: the two `_format_line` cells (side 0 then side 1) and
+the flag; `None` for both when `fromdata` is `None` (the `TypeError` of `*None`, caught, with `todata`
+never looked at); the `from` cell then `None` in `fromlist` and one `None` in `tolist` when only `todata`
+is `None`, so `fromlist` gets two entries. Any other exception of `_format_line` (the `str` limit, no
+`_prefix`, a bad side) ends it, and so does the iterator's own. -/
+def CollectLinesBody : Prop :=
+  ∀ (h : HD) (items : List Item) (fin : Py Unit),
+    collectLines h (items, fin) =
+      match items.mapM (clPiece h) with
+      | .error e => .error e
+      | .ok ps =>
+        match fin with
+        | .error e => .error e
+        | .ok () => .ok (ps.flatMap (·.1), ps.flatMap (·.2.1), ps.map (·.2.2))
+
+theorem collectGo_eq (h : HD) (fin : Py Unit) : ∀ (items : List Item) (A B : List (Option Str)) (C : List (Option Bool)),
+    collectGo h fin (A, B, C) items =
+      match items.mapM (clPiece h) with
+      | .error e => .error e
+      | .ok ps =>
+        match fin with
+        | .error e => .error e
+        | .ok () => .ok (A ++ ps.flatMap (·.1), B ++ ps.flatMap (·.2.1), C ++ ps.map (·.2.2)) := by
+  intro items
+  induction items with
+  | nil => intro A B C; cases fin <;> simp [collectGo, pure, Except.pure]
+  | cons it r ih =>
+    intro A B C
+    obtain ⟨fd, td, flag⟩ := it
+    cases fd with
+    | none =>
+      simp only [collectGo, collectItem, clPiece, List.mapM_cons, bind, Except.bind, ih, pure, Except.pure]
+      cases r.mapM (clPiece h) <;> cases fin <;> simp
+    | some p =>
+      obtain ⟨ln, tx⟩ := p
+      cases hf : formatLine h 0 flag ln tx with
+      | error e => simp only [collectGo, collectItem, clPiece, List.mapM_cons, bind, Except.bind, hf]
+      | ok s =>
+        cases td with
+        | none =>
+          simp only [collectGo, collectItem, clPiece, List.mapM_cons, bind, Except.bind, hf, ih, pure, Except.pure]
+          cases r.mapM (clPiece h) <;> cases fin <;> simp
+        | some q =>
+          obtain ⟨l2, t2⟩ := q
+          cases hg : formatLine h 1 flag l2 t2 with
+          | error e => simp only [collectGo, collectItem, clPiece, List.mapM_cons, bind, Except.bind, hf, hg]
+          | ok s2 =>
+            simp only [collectGo, collectItem, clPiece, List.mapM_cons, bind, Except.bind, hf, hg, ih, pure, Except.pure]
+            cases r.mapM (clPiece h) <;> cases fin <;> simp
+
+theorem collectLinesBody_proven : CollectLinesBody := by
+  intro h items fin
+  unfold collectLines
+  rw [collectGo_eq]
+  rfl
+
+/-- The pairs `_line_wrapper` yields for one changed or unchanged line, from the two lists of pieces: as
+many as the longer list, the shorter one padded with `('', ' ')`, each with the line's flag. -/
+def padPair (flag : Option Bool) (a b : List Side) (i : Nat) : Item :=
+  (some (a.getD i (.str [], [32])), some (b.getD i (.str [], [32])), flag)
+
+/-- `_line_wrapper(diffs)` (`Lib/difflib.py:1862-1888`) on every run of `diffs`: a triple whose flag is `None`
+(a context separator) passes through as it is; any other has both sides split by `_split_line` (from side
+first, so its exception wins), then yields `max(len)` pairs padded with `('', ' ')`; a `None` side with a
+flag is the `TypeError` of unpacking. Each triple's pairs come out before the next is read, and how the
+iterator ends is how `_line_wrapper` ends. -/
+def LineWrapperBody : Prop :=
+  (∀ (h : HD) f t, wrapItem h (f, t, none) = ([(f, t, none)], .ok ())) ∧
+  (∀ (h : HD) fl ft tl tt (flag : Bool),
+    wrapItem h (some (fl, ft), some (tl, tt), some flag) =
+      match (splitTop h.wrapcolumn fl ft).2 with
+      | .error e => ([], .error e)
+      | .ok () =>
+        match (splitTop h.wrapcolumn tl tt).2 with
+        | .error e => ([], .error e)
+        | .ok () =>
+          let a := (splitTop h.wrapcolumn fl ft).1
+          let b := (splitTop h.wrapcolumn tl tt).1
+          ((List.range (max a.length b.length)).map (padPair (some flag) a b), .ok ())) ∧
+  (∀ (h : HD) t (flag : Bool), wrapItem h (none, t, some flag) =
+    ([], .error (.typeError "cannot unpack non-iterable NoneType object"))) ∧
+  (∀ (h : HD) f (flag : Bool), wrapItem h (some f, none, some flag) =
+    ([], .error (.typeError "cannot unpack non-iterable NoneType object"))) ∧
+  (∀ (h : HD) (items : List Item) (fin : Py Unit), (∀ it ∈ items, (wrapItem h it).2 = .ok ()) →
+    lineWrapper h (items, fin) = (items.flatMap (fun it => (wrapItem h it).1), fin)) ∧
+  (∀ (h : HD) (pre : List Item) (it : Item) (rest : List Item) (fin : Py Unit) (e : PyExc),
+    (∀ p ∈ pre, (wrapItem h p).2 = .ok ()) → (wrapItem h it).2 = .error e →
+    lineWrapper h (pre ++ it :: rest, fin) = (pre.flatMap (fun it => (wrapItem h it).1) ++ (wrapItem h it).1, .error e))
+
+theorem wrapPairs_eq (flag : Option Bool) : ∀ (a b : List Side),
+    wrapPairs flag a b = (List.range (max a.length b.length)).map (padPair flag a b) := by
+  intro a
+  induction a with
+  | nil =>
+    intro b
+    induction b with
+    | nil => simp [wrapPairs]
+    | cons y r ih =>
+      rw [wrapPairs, ih]
+      simp only [List.length_nil, List.length_cons, Nat.zero_max]
+      rw [List.range_succ_eq_map, List.map_cons, List.map_map]
+      congr 1
+  | cons x r ih =>
+    intro b
+    cases b with
+    | nil =>
+      rw [wrapPairs, ih]
+      simp only [List.length_nil, List.length_cons, Nat.max_zero]
+      rw [List.range_succ_eq_map, List.map_cons, List.map_map]
+      congr 1
+    | cons y q =>
+      rw [wrapPairs, ih]
+      simp only [List.length_cons, Nat.succ_max_succ]
+      rw [List.range_succ_eq_map, List.map_cons, List.map_map]
+      congr 1
+
+theorem lw_go_ok (h : HD) (g : Gen Item) : ∀ (items : List Item), (∀ it ∈ items, (wrapItem h it).2 = .ok ()) →
+    lineWrapper.go h g items = (items.flatMap (fun it => (wrapItem h it).1), g.2) := by
+  intro items
+  induction items with
+  | nil => intro _; rfl
+  | cons it r ih =>
+    intro hall
+    rw [lineWrapper.go, ih (fun p hp => hall p (by simp [hp]))]
+    simp only [Gen.and, hall it (by simp), List.flatMap_cons]
+
+theorem lw_go_err (h : HD) (g : Gen Item) (it : Item) (rest : List Item) (e : PyExc)
+    (he : (wrapItem h it).2 = .error e) : ∀ (pre : List Item), (∀ p ∈ pre, (wrapItem h p).2 = .ok ()) →
+    lineWrapper.go h g (pre ++ it :: rest) =
+      (pre.flatMap (fun it => (wrapItem h it).1) ++ (wrapItem h it).1, .error e) := by
+  intro pre
+  induction pre with
+  | nil => intro _; simp [lineWrapper.go, Gen.and, he]
+  | cons p r ih =>
+    intro hall
+    rw [List.cons_append, lineWrapper.go, ih (fun q hq => hall q (by simp [hq]))]
+    simp only [Gen.and, hall p (by simp), List.flatMap_cons, List.append_assoc]
+
+theorem lineWrapperBody_proven : LineWrapperBody := by
+  refine ⟨fun h f t => rfl, fun h fl ft tl tt flag => ?_, fun h t flag => ?_, fun h f flag => ?_,
+    fun h items fin hall => ?_, fun h pre it rest fin e hall he => ?_⟩
+  · simp only [wrapItem]
+    cases (splitTop h.wrapcolumn fl ft).2 with
+    | error e => rfl
+    | ok u =>
+      cases (splitTop h.wrapcolumn tl tt).2 with
+      | error e => rfl
+      | ok v => simp only [wrapPairs_eq]
+  · cases t <;> rfl
+  · rfl
+  · exact lw_go_ok h (items, fin) items hall
+  · exact lw_go_err h (pre ++ it :: rest, fin) it rest e he pre hall
+
 end PyLean.TextLibs.Difflib
