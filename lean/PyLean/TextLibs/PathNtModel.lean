@@ -256,73 +256,66 @@ def varLook (look : List Nat → Py (Option (List Nat))) (name m0 : List Nat) : 
   | some v => return v
   | none => return m0
 
-/-- `sub(repl, path)`, `Lib/ntpath.py:440-467`, with `_varpattern` (`:405`),
-`'[^']*'?|%(%|[^%]*%?)|\$(\$|[-\w]+|\{[^}]*\}?)`. A match starts at `'`, `%` or `$` and is never
-empty, so `sub` copies any other character and goes on after each match. The first alternative
-has no group (`lastindex` is `None`); a match at `%` sets group 1 and one at `$` group 2. A `$`
-followed by none of `$`, `[-\w]` and `{` does not match, and is copied. -/
+/-- Group 1 of a match at `%` and what follows it: `%` if the next character is one, else
+`[^%]*%?`, the text up to the next `%` and that `%` if there is one. -/
+def pctParts (r : List Nat) : List Nat × List Nat :=
+  if r.head? == some 37 then ([37], r.drop 1)
+  else
+    let q := r.takeWhile (· != 37)
+    let after := r.drop q.length
+    if after.head? == some 37 then (q ++ [37], after.drop 1) else (q, after)
+
+/-- Group 2 of a match at `${` and what follows it: `\{[^}]*\}?`, given what follows the `$`. -/
+def braceParts (r : List Nat) : List Nat × List Nat :=
+  let r' := r.drop 1
+  let q := r'.takeWhile (· != 125)
+  let after := r'.drop q.length
+  if after.head? == some 125 then (123 :: q ++ [125], after.drop 1) else (123 :: q, after)
+
+/-- One step of `sub(repl, path)`, `Lib/ntpath.py:440-467`, at the head `c :: r` of what is left, with
+`_varpattern` (`:405`), `'[^']*'?|%(%|[^%]*%?)|\$(\$|[-\w]+|\{[^}]*\}?)`: what goes to the output and
+what is left after it. A match starts at `'`, `%` or `$` and is never empty, so any other character
+is copied. The first alternative has no group, so `repl` returns `m[0]` (`:442-443`); a match at
+`%` sets group 1 (`:445-450`) and one at `$` group 2 (`:451-457`). A `$` followed by none of `$`,
+`[-\w]` and `{` does not match, and is copied. -/
+def varTok (look : List Nat → Py (Option (List Nat))) (c : Nat) (r : List Nat) :
+    Py (List Nat × List Nat) :=
+  if c == 39 then
+    let q := r.takeWhile (· != 39)
+    let after := r.drop q.length
+    if after.head? == some 39 then .ok (39 :: q ++ [39], after.drop 1)
+    else .ok (39 :: q, after)
+  else if c == 37 then
+    let g := (pctParts r).1
+    let rest := (pctParts r).2
+    if g == [37] then .ok ([37], rest)
+    else if g.getLast? != some 37 then .ok (37 :: g, rest)
+    else (varLook look g.dropLast (37 :: g)).map fun rep => (rep, rest)
+  else if c == 36 then
+    if r.head? == some 36 then .ok ([36], r.drop 1)
+    else if r.head?.map isVarChar == some true then
+      let g := r.takeWhile isVarChar
+      (varLook look g (36 :: g)).map fun rep => (rep, r.drop g.length)
+    else if r.head? == some 123 then
+      let g := (braceParts r).1
+      let rest := (braceParts r).2
+      if g.getLast? != some 125 then .ok (36 :: g, rest)
+      else (varLook look ((g.drop 1).dropLast) (36 :: g)).map fun rep => (rep, rest)
+    else .ok ([36], r)
+  else .ok ([c], r)
+
+/-- `sub(repl, path)`: the steps of `varTok` from the left, each replacement computed (and each
+lookup made) before the rest is scanned. -/
 def varScan (look : List Nat → Py (Option (List Nat))) : (fuel : Nat) → List Nat → Py (List Nat)
   | 0, _ => .error .modelFuel
   | _ + 1, [] => .ok []
   | fuel + 1, c :: r =>
-    if c == 39 then
-      let q := r.takeWhile (· != 39)
-      let after := r.drop q.length
-      let (m0, rest) : List Nat × List Nat :=
-        match after with
-        | 39 :: rest => (39 :: q ++ [39], rest)
-        | _ => (39 :: q, after)
-      do
-        let t ← varScan look fuel rest
-        return m0 ++ t
-    else if c == 37 then
-      let (g, rest) : List Nat × List Nat :=
-        match r with
-        | 37 :: rest => ([37], rest)
-        | _ =>
-          let q := r.takeWhile (· != 37)
-          match r.drop q.length with
-          | 37 :: rest => (q ++ [37], rest)
-          | after => (q, after)
-      let m0 := 37 :: g
-      do
-        let rep ←
-          if g == [37] then pure [37]
-          else if g.getLast? != some 37 then pure m0
-          else varLook look g.dropLast m0
-        let t ← varScan look fuel rest
-        return rep ++ t
-    else if c == 36 then
-      match r with
-      | 36 :: rest => do
-        let t ← varScan look fuel rest
-        return [36] ++ t
-      | d :: r' =>
-        if isVarChar d then
-          let g := r.takeWhile isVarChar
-          do
-            let rep ← varLook look g (36 :: g)
-            let t ← varScan look fuel (r.drop g.length)
-            return rep ++ t
-        else if d == 123 then
-          let q := r'.takeWhile (· != 125)
-          let (g, rest) : List Nat × List Nat :=
-            match r'.drop q.length with
-            | 125 :: rest => (123 :: q ++ [125], rest)
-            | after => (123 :: q, after)
-          do
-            let rep ←
-              if g.getLast? != some 125 then pure (36 :: g)
-              else varLook look ((g.drop 1).dropLast) (36 :: g)
-            let t ← varScan look fuel rest
-            return rep ++ t
-        else do
-          let t ← varScan look fuel r
-          return 36 :: t
-      | [] => .ok [36]
-    else do
-      let t ← varScan look fuel r
-      return c :: t
+    match varTok look c r with
+    | .error e => .error e
+    | .ok (rep, rest) =>
+      match varScan look fuel rest with
+      | .error e => .error e
+      | .ok t => .ok (rep ++ t)
 
 /-- The lookup of `repl`: `os.environ[name]` for a `str` (`:438`), and `os.environb[name]` for a
 `bytes`, since `getattr(os, 'environb', None)` (`:426`) is not `None` on Linux. -/
