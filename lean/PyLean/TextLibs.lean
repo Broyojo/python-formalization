@@ -13,6 +13,9 @@ import PyLean.TextLibs.PathNtReserved
 import PyLean.TextLibs.PathNtVars
 import PyLean.TextLibs.PathNtUser
 import PyLean.TextLibs.PathNtRel
+import PyLean.TextLibs.PathPxSplit
+import PyLean.TextLibs.PathPxUser
+import PyLean.TextLibs.PathPxReal
 import PyLean.TextLibs.ShlexProps
 import PyLean.TextLibs.TextwrapProps
 import PyLean.TextLibs.QuopriProps
@@ -248,6 +251,89 @@ def ntpathEntries : List Entry := [
 
 /-- The XML reader (`_PlistParser`) and `load`/`dump` entries of `Lib/plistlib.py`, kept out of
 `entries`'s literal, which is at Lean's recursion depth. -/
+def pxScope : String := "Platform scope: Lib/posixpath.py as `import posixpath` runs it on the Linux build of 3.15.2: normpath is the C posix._path_normpath (bytes decoded and re-encoded with UTF-8 and surrogateescape), os.environ/os.environb a pinned mapping (keys encoded and values decoded with UTF-8 and surrogateescape), os.getcwd()/os.getcwdb() fallible, os.lstat/os.readlink abstract fallible calls behind CPython's path_converter (TypeError naming the function, __fspath__ errors, UnicodeEncodeError of surrogateescape, ValueError for an embedded NUL, OSError subclass by errno with the converted filename), pwd.getpwuid/getpwnam pinned databases (pwd is importable on Linux, so the ImportError branches are dead; the vxworks branch is dead on Linux). str, bytes, os.PathLike (fallible __fspath__) and non-path arguments. Difftest (difftest/textlibs_diff.py, path area, posixpath cases with patched os.environ, os.environb, os.getcwd, os.getcwdb, os.lstat, os.readlink, os.getuid, pwd.getpwuid, pwd.getpwnam drawn from per-case tables, including symlink trees): whole textlibs mix 17000/17000 on seeds 1, 2, 3."
+
+def posixpathEntries : List Entry := [
+  { id := "textlibs-path-px-get-sep", pyFile := "Lib/posixpath.py"
+    pyFns := ["_get_sep"]
+    statement := "posixpath._get_sep(path) is b'/' exactly when path is a bytes and '/' for every other object (str, os.PathLike whose __fspath__ is not called, anything else)."
+    source := "Lib/posixpath.py:43-47", status := .proven
+    prop := ``Path.PxGetSepSpec, thm := some ``Path.pxGetSepSpec_proven
+    notes := pxScope ++ " PathModel.lean getSepP; PathPxSplit.lean. Difftest path.pgetsep 41/41 (seed 1). Wrong functions rejected on 3.15.2 (mutated posixpath.py copies in a subprocess with a timeout): '/' for bytes (isabs(b'/x') raises), isinstance(path, str), '\\\\' for str." },
+  { id := "textlibs-path-px-normcase", pyFile := "Lib/posixpath.py"
+    pyFns := ["normcase"]
+    statement := "posixpath.normcase(s) is os.fspath(s): a str or bytes unchanged, the result of __fspath__ (or its error, or the TypeError for a bad result), and the TypeError for any other object."
+    source := "Lib/posixpath.py:54-56", status := .proven
+    prop := ``Path.PxNormcaseSpec, thm := some ``Path.pxNormcaseSpec_proven
+    notes := pxScope ++ " PathPxModel.lean normcaseP (mirrors the 3.15.2 body); PathPxSplit.lean. Difftest path.pnormcase 30/30 (seed 1). Wrong functions rejected on 3.15.2: return s (no fspath), .lower(), str(...) of bytes." },
+  { id := "textlibs-path-px-isabs", pyFile := "Lib/posixpath.py"
+    pyFns := ["isabs"]
+    statement := "posixpath.isabs(s): the error of os.fspath, else whether the str or bytes it returns starts with '/' (b'/')."
+    source := "Lib/posixpath.py:62-66", status := .proven
+    prop := ``Path.PxIsabsSpec, thm := some ``Path.pxIsabsSpec_proven
+    notes := pxScope ++ " PathModel.lean isabsP (getSepP, startsWithL; mirrors the 3.15.2 body); PathPxSplit.lean. Difftest path.pisabs 80/80 (seed 1). Wrong functions rejected on 3.15.2: startswith(sep*2), no os.fspath (PathLike raises), s[:1] == '/' (bytes False)." },
+  { id := "textlibs-path-px-splitdrive", pyFile := "Lib/posixpath.py"
+    pyFns := ["splitdrive"]
+    statement := "posixpath.splitdrive(p): the error of os.fspath, else the pair (empty of the same kind, the str or bytes itself)."
+    source := "Lib/posixpath.py:132-136", status := .proven
+    prop := ``Path.PxSplitdriveSpec, thm := some ``Path.pxSplitdriveSpec_proven
+    notes := pxScope ++ " PathPxModel.lean splitdriveP (mirrors the 3.15.2 body); PathPxSplit.lean. Difftest path.psplitdrive 22/22 (seed 1). Wrong functions rejected on 3.15.2: '' for bytes, (p[:1], p[1:]), no os.fspath." },
+  { id := "textlibs-path-px-basename", pyFile := "Lib/posixpath.py"
+    pyFns := ["basename"]
+    statement := "posixpath.basename(p): the error of os.fspath, else, of the same kind, the text after the last '/' (all of it when there is none): the suffix with no '/' that leaves a prefix empty or ending in '/'."
+    source := "Lib/posixpath.py:167-172", status := .proven
+    prop := ``Path.PxBasenameSpec, thm := some ``Path.pxBasenameSpec_proven
+    notes := pxScope ++ " PathModel.lean basenameP (mirrors the 3.15.2 body with _get_sep); PathPxSplit.lean PxTailShape. Difftest path.pbasename 65/65 (seed 1). Wrong functions rejected on 3.15.2: find for rfind, rfind without + 1, p[i:] or p." },
+  { id := "textlibs-path-px-dirname", pyFile := "Lib/posixpath.py"
+    pyFns := ["dirname"]
+    statement := "posixpath.dirname(p): the error of os.fspath, else, of the same kind, the text up to and including the last '/', with trailing '/'s stripped unless it is all '/'s (empty when there is no '/')."
+    source := "Lib/posixpath.py:177-185", status := .proven
+    prop := ``Path.PxDirnameSpec, thm := some ``Path.pxDirnameSpec_proven
+    notes := pxScope ++ " PathModel.lean dirnameP (mirrors the 3.15.2 body with _get_sep); PathPxSplit.lean PxHeadShape. Difftest path.pdirname 61/61 (seed 1). Wrong functions rejected on 3.15.2: 'if head:' (dirname('//') ''), head[:-1] for rstrip, rfind without + 1." },
+  { id := "textlibs-path-px-expanduser", pyFile := "Lib/posixpath.py"
+    pyFns := ["expanduser"]
+    statement := "posixpath.expanduser(path): the error of os.fspath; the path unless it starts with ~; for ~ alone (up to the first /) $HOME, else the current uid's pw_dir, else the path unchanged; for ~user, user (fsdecoded for bytes) passed to pwd.getpwnam, whose UnicodeEncodeError and ValueError('embedded null byte') are raised, the path unchanged when there is no such user; the home (fsencoded for bytes) stripped of trailing '/', then the rest, or '/' when that is empty."
+    source := "Lib/posixpath.py:230-281", status := .proven
+    prop := ``Path.PxExpanduserSpec, thm := some ``Path.pxExpanduserSpec_proven
+    notes := pxScope ++ " PathPxModel.lean expanduserPx/getpwnam (Modules/pwdmodule.c:226-301); PathPxUser.lean. Run on 3.15.2: expanduser('~a\\x00b/x') raises ValueError('embedded null byte') and expanduser('~\\ud800/x') UnicodeEncodeError, both stated as exact behaviour (not filed: the docstring's 'do nothing' is about unknown users). Difftest path.pexpanduser 59/59 (seed 1). Wrong functions rejected on 3.15.2: 'if i == 0' (~/x unchanged), no rstrip(sep) ('/home/u//x'), no 'or sep' (HOME='/' gives ''), HOME ignored." },
+  { id := "textlibs-path-px-expandvars", pyFile := "Lib/posixpath.py"
+    pyFns := ["expandvars"]
+    statement := "posixpath.expandvars(path): the error of os.fspath; the path itself when it has no $; else the re.ASCII scan of \\$(\\w+|\\{[^}]*\\}?) from the left, $name and ${name} replaced by os.environb[name] (bytes) or os.environ[name] (str, whose encoding error is raised), left as written when unset, an unterminated ${... copied, a lone $ copied."
+    source := "Lib/posixpath.py:292-334", status := .proven
+    prop := ``Path.PxExpandvarsSpec, thm := some ``Path.pxExpandvarsSpec_proven
+    notes := pxScope ++ " PathPxModel.lean expandvarsPx/varScanP (the nested repl, :318-332, included); PathPxUser.lean PxVarScanSpec clause by clause. Difftest path.pexpandvars 49/49 (seed 1). Wrong functions rejected on 3.15.2: no endswith(end) check ('${FOOx' gives 'bar'), KeyError returning name, path[:0] when there is no $." },
+  { id := "textlibs-path-px-abspath", pyFile := "Lib/posixpath.py"
+    pyFns := ["abspath"]
+    statement := "posixpath.abspath(path): the error of os.fspath; for a path not starting with '/', the error of os.getcwdb()/os.getcwd() or the path joined to it; then normpath (posix._path_normpath: bytes via fsdecode/fsencode)."
+    source := "Lib/posixpath.py:374-383", status := .proven
+    prop := ``Path.PxAbspathSpec, thm := some ``Path.pxAbspathSpec_proven
+    notes := pxScope ++ " PathPxModel.lean abspathPx/normpathPx (Modules/posixmodule.c path_t make_wide nonstrict); PathPxRel.lean (join via joinLaw_proven). Difftest path.pabspath 50/50 (seed 1). Wrong functions rejected on 3.15.2: no normpath, getcwd() for bytes (TypeError), join('/', path)." },
+  { id := "textlibs-path-px-relpath", pyFile := "Lib/posixpath.py"
+    pyFns := ["relpath"]
+    statement := "posixpath.relpath(path, start=None): the error of os.fspath(path); ValueError('no path specified') for an empty path; then start ('.' of path's kind) through os.fspath; the abspaths stripped of leading '/' and split at '/', the common prefix length i (genericpath._commonprefix of the two lists, lexicographic), then '..' for each start part past i and the path parts past i, joined with '/', or '.'; a TypeError/AttributeError inside goes through _check_arg_types('relpath', ...) and is re-raised."
+    source := "Lib/posixpath.py:518-553", status := .proven
+    prop := ``Path.PxRelpathSpec, thm := some ``Path.pxRelpathSpec_proven
+    notes := pxScope ++ " PathPxModel.lean relpathPx/relBodyP/commonprefix2 (mirrors the 3.15.2 body); PathPxRel.lean commonprefix2_len (the min/max cut is the longest common prefix). Difftest path.prelpath 56/56 (seed 1). Wrong functions rejected on 3.15.2: i = 0, no '..' parts, '' for curdir, no empty-path check." },
+  { id := "textlibs-path-px-commonpath", pyFile := "Lib/posixpath.py"
+    pyFns := ["commonpath"]
+    statement := "posixpath.commonpath(paths): os.fspath of each in order (first error raised); ValueError for none; the split at '/', ValueError(\"Can't mix absolute and relative paths\") when some but not all start with '/'; the components without '' and '.', the common prefix of the least and greatest lists; '/' (if absolute) and the components joined with '/'; TypeError/AttributeError through _check_arg_types('commonpath', ...) and re-raised."
+    source := "Lib/posixpath.py:561-597", status := .proven
+    prop := ``Path.PxCommonpathSpec, thm := some ``Path.pxCommonpathSpec_proven
+    notes := pxScope ++ " PathPxModel.lean commonpathPx/commonBodyP; PathPxRel.lean. Difftest path.pcommonpath 58/58 (seed 1). Wrong functions rejected on 3.15.2: c == s2[i], s1 = split_paths[0], always the '/' prefix, '' for no paths." },
+  { id := "textlibs-path-px-realpath", pyFile := "Lib/posixpath.py"
+    pyFns := ["realpath"]
+    statement := "posixpath.realpath(filename, *, strict) over any file system: the error of os.fspath, of bool(strict), of getcwd; the dispatch of ALLOW_MISSING/ALL_BUT_LAST/true/false to the ignored errors; the loop from the parts of the path stripped of trailing '/' with path '/' or the working directory, each pass in primitive terms (None markers, '' and '.', '..' with rindex, newpath, lstat, ENOTDIR in strict mode before the last part or with a trailing '/', the seen dict and ELOOP, readlink and the pushed target parts, the except clause with the ALL_BUT_LAST re-raise); plus three small file systems (a self-loop, missing parts under ALL_BUT_LAST/ALLOW_MISSING/strict, a trailing / after a file)."
+    source := "Lib/posixpath.py:389-513", status := .proven
+    prop := ``Path.PxRealpathFull, thm := some ``Path.pxRealpathFull_proven
+    notes := pxScope ++ " Scope: maxlinks is None in 3.15.2, so :468-475 are dead; os.lstat/os.readlink on an abstract file system (any answers per path, including errors), seen keyed by path; the loop has fuel (PxOs.fuel, modelFuel never a Python outcome; PxRpLoopRun proves more fuel never changes a result). PathPxModel.lean rpBody/rpTry/rpLoop (one pass per rpBody, mirrors the 3.15.2 body, including the trailing_sep ENOTDIR check of :462-465 and the ALL_BUT_LAST re-raise of :490-491, and bytes.rindex's 'subsection not found'); PathPxReal.lean. Difftest path.prealpath 134/134 (seed 1), over random symlink trees with loops, absolute and relative targets, missing parts and errno tables. Wrong functions rejected on 3.15.2 on a temp tree with symlinks: OSError ignored under ALLOW_MISSING (ELOOP lost), ALL_BUT_LAST re-raising at the last part, no seen[newpath] = None (hangs), no 'or sep' after '..', no trailing_sep in the ENOTDIR test, no reset to '/' for an absolute target." },
+  { id := "textlibs-path-px-ismount", pyFile := "Lib/posixpath.py"
+    pyFns := ["ismount"]
+    statement := "posixpath.ismount(path): os.lstat(path) through path_converter, whose OSError or ValueError gives False and any other error is raised; a symlink is not a mount point; else the lstat of path joined with '..' (or, on its OSError, of realpath of it, whose error is raised, with an OSError there giving False); the result is st_dev differing or st_ino equal."
+    source := "Lib/posixpath.py:191-218", status := .proven
+    prop := ``Path.PxIsmountSpec, thm := some ``Path.pxIsmountSpec_proven
+    notes := pxScope ++ " PathPxModel.lean ismountPx (stat.S_ISLNK as the S_IFMT bits); PathPxReal.lean, with realpath as the reviewed callee (PxRealpathSpec). Difftest path.pismount 62/62 (seed 1). Wrong functions rejected on 3.15.2: except OSError only (ismount('a\\x00b') raises), no symlink test (a link to /proc/self is then a mount point), no st_ino test (ismount('/') False)." }
+]
+
 def plistReaderEntries : List Entry := [
   { id := "textlibs-plist-load", pyFile := "Lib/plistlib.py"
     pyFns := ["load"]
@@ -3843,6 +3929,6 @@ def entries : List Entry := [
     source := ":1529-1579 (docstring obs-local-part = word *(\".\" word))", status := .proven
     prop := ``PyLean.TextLibs.Email.ObsLocalPartFull, thm := some ``PyLean.TextLibs.Email.obsLocalPartFull_proven
     notes := "EmailLex.lean obsLocalLoop/getObsLocalPart (difftested in the email area), EmailAccessAddr.lean (obsLoop_shape by induction on the loop), EmailAccessGen.lean (obsLoop_defects: the loop adds only its three defects; olpFinish_eq; obsLoop_rd by induction on the loop, with getWord_ty/getCfws_ty for the element types). Wrong functions: dropping the CFWS alternative of the trailing check (:1572-1574) fails ObsLocalEdgeSpec on 'a. ' (3.15.2 flags it); resetting last_non_ws_was_dot on CFWS fails 'a. .b' and ObsLocalRepeatSpec; dropping its reset after get_word (:1556) flags 'a.b.c' and fails ObsLocalRepeatSpec; dropping the reset after a misplaced backslash (:1549) fails it on 'a.\\\\.b'; checking \"missing '.'\" only when len(obs_local_part) == 1 fails ObsLocalMissingSpec on 'a.b c' (obsLoop_md by induction on the loop), flagging after a dot fails 'a.b.c', not flagging after a misplaced backslash fails 'a.\\\\b', skipping the check before CFWS fails '\\\\(c)'; testing only obs_local_part[0] for a leading dot fails ' .a'; setting the type without defects fails the general statement. EmailObsStop.lean (ObsLocalStopSpec: olpLoop_ok/olpLoop_run/olpLoop_fail/olpLoop_err by induction on the loop and its runs). Wrong functions for the stop: `while value:` (dropping the PHRASE_ENDS test of :1534) raises from get_word on '@b' for 'a@b', which no OlpFail allows and the run refutes; returning '' as the remainder fails the run statement and 'a@b'; stopping at a backslash fails '\\\\@x'; raising at a CFWS_LEADER instead of calling get_cfws fails the converse. EmailObsStop.lean ObsLocalDefectsSpec (obsLoop_ds by induction on the loop: o.ds = olpDs false false o.kids ++ edge defects; olpDs_count_bs: the misplaced-backslash count equals the misplaced-special elements). Wrong functions: flagging only the first misplaced backslash gives 'BBa' one such defect (3.15.2 two), failing the sequence, the count and the run; moving the defect before the missing-'.' check or after the edges fails the order. Smoke-tested on 3.15.2." }
-] ++ plistReaderEntries ++ ntpathEntries ++ plistBinaryEntries ++ difflibHtmlEntries ++ urllibFinishEntries
+] ++ plistReaderEntries ++ ntpathEntries ++ posixpathEntries ++ plistBinaryEntries ++ difflibHtmlEntries ++ urllibFinishEntries
 
 end PyLean.TextLibs
