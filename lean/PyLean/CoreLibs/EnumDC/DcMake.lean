@@ -11,7 +11,8 @@ Scope, stated once for the file:
 - The three local containers `seen = set()`, `annotations = {}` and `defaults = {}` (:1684-1686) are held as their
   entries in insertion order: (key object, the hash stored with it[, value]). A store or a membership test hashes the
   key with `hash()` (`DcEnv.hash`: Python code for a key that is not an exact `str`; `PyObject_Hash` is called again on
-  every operation, an exact `str` using its cached hash) and then looks for a stored entry that is the key itself or has
+  every operation, an exact `str` using its cached hash; an exact `TypeError` from it is replaced by the dict's or the
+  set's own message, `hashIn`) and then looks for a stored entry that is the key itself or has
   the same hash and compares equal (`stored == key`, `MkEnv.eqB`, Python code), in insertion order; the first match is
   the key's entry (`set_lookkey`, Objects/setobject.c; `unicodekeys_lookup_generic`/`dictkeys_generic_lookup`,
   Objects/dictobject.c). Visiting entries of equal hash in insertion order is what the probe sequence does in a table
@@ -67,6 +68,8 @@ structure MkEnv (σ O : Type) where
   exactLen : σ → O → Option Int
   /-- `f(*args, **kwargs)`, the keywords in order: Python code. -/
   callKw : O → List O → List (List Char × O) → PyS σ O
+  /-- `%T` of an object: `_PyType_GetFullyQualifiedName(type(o), '.')`. -/
+  typeFQ : O → List Char
   /-- The hash of an exact `str` with this text in this process. -/
   strHash : List Char → Int
   /-- A new exact `dict` holding these items (key object, value) in this order. -/
@@ -104,23 +107,35 @@ def hFind (E : DcEnv σ O) (M : MkEnv σ O) (k : O) (h : Int) : List (O × Int) 
       if ← M.eqB k' k then pure (some i) else hFind E M k h rest (i + 1)
     else hFind E M k h rest (i + 1)
 
-/-- `d[k] = v` on a local dict (`PyDict_SetItem`): `hash(k)`, the lookup, then the value replaced in the entry found
-(its key object and hash kept) or a new entry appended. -/
+/-- `_PyObject_HashFast(k)` as a dict or a set calls it: `hash(k)`, an exception of exactly the class `TypeError`
+replaced by `TypeError("cannot use '<%T of k>' as a <what> (<str of it>)")` (`dict_unhashable_type`,
+Objects/dictobject.c:2441-2459, `what` = `dict key`; `set_unhashable_type`, Objects/setobject.c:345-358, `what` =
+`set element`); any other exception goes out as it is. -/
+def hashIn (E : DcEnv σ O) (M : MkEnv σ O) (what : String) (k : O) : PyS σ Int :=
+  tryCatch (E.hash k) fun e =>
+    if e.className == "TypeError" then
+      throw (.typeError (String.ofList ("cannot use '".toList ++ M.typeFQ k ++ s!"' as a {what} (".toList ++
+        e.message.toList ++ ")".toList)))
+    else throw e
+
+/-- `d[k] = v` on a local dict (`setitem_take2_lock_held`, Objects/dictobject.c:2747-2759): the hash, the lookup,
+then the value replaced in the entry found (its key object and hash kept) or a new entry appended. -/
 def hPut (E : DcEnv σ O) (M : MkEnv σ O) (d : List (O × Int × O)) (k v : O) : PyS σ (List (O × Int × O)) := do
-  let h ← E.hash k
+  let h ← hashIn E M "dict key" k
   match ← hFind E M k h (d.map fun e => (e.1, e.2.1)) 0 with
   | some i => pure (d.modify i fun e => (e.1, e.2.1, v))
   | none => pure (d ++ [(k, h, v)])
 
-/-- `k in s` on a local set (`set_contains_key`): `hash(k)`, then the lookup. -/
+/-- `k in s` on a local set (`set_contains_key`, Objects/setobject.c:611-620): the hash, then the lookup. -/
 def hHas (E : DcEnv σ O) (M : MkEnv σ O) (s : List (O × Int)) (k : O) : PyS σ Bool := do
-  let h ← E.hash k
+  let h ← hashIn E M "set element" k
   let r ← hFind E M k h s 0
   pure r.isSome
 
-/-- `s.add(k)` on a local set (`set_add_key`): `hash(k)`, the lookup, and a new entry when none matched. -/
+/-- `s.add(k)` on a local set (`set_add_key`, Objects/setobject.c:600-609): the hash, the lookup, and a new entry when
+none matched. -/
 def hAdd (E : DcEnv σ O) (M : MkEnv σ O) (s : List (O × Int)) (k : O) : PyS σ (List (O × Int)) := do
-  let h ← E.hash k
+  let h ← hashIn E M "set element" k
   match ← hFind E M k h s 0 with
   | some _ => pure s
   | none => pure (s ++ [(k, h)])

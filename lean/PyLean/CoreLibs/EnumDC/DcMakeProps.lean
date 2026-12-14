@@ -69,16 +69,22 @@ def MakeDataclassContainers (E : DcEnv σ O) (M : MkEnv σ O) : Prop :=
     else if h' = h then
       thenR (M.eqB k' key s) fun b s1 => if b then .ok (some i) s1 else hFind E M key h rest (i + 1) s1
     else hFind E M key h rest (i + 1) s) ∧
+  (∀ (what : String) (key : O) (s : σ), hashIn E M what key s =
+    catchR (E.hash key s) fun e s1 =>
+      if e.className = "TypeError" then
+        .error (.typeError (String.ofList ("cannot use '".toList ++ M.typeFQ key ++ s!"' as a {what} (".toList ++
+          e.message.toList ++ ")".toList))) s1
+      else .error e s1) ∧
   (∀ (d : List (O × Int × O)) (key v : O) (s : σ), hPut E M d key v s =
-    thenR (E.hash key s) fun h s1 =>
+    thenR (hashIn E M "dict key" key s) fun h s1 =>
       thenR (hFind E M key h (d.map fun e => (e.1, e.2.1)) 0 s1) fun r s2 =>
         match r with
         | some i => .ok (d.modify i fun e => (e.1, e.2.1, v)) s2
         | none => .ok (d ++ [(key, h, v)]) s2) ∧
   (∀ (st : List (O × Int)) (key : O) (s : σ), hHas E M st key s =
-    thenR (E.hash key s) fun h s1 => thenR (hFind E M key h st 0 s1) fun r s2 => .ok r.isSome s2) ∧
+    thenR (hashIn E M "set element" key s) fun h s1 => thenR (hFind E M key h st 0 s1) fun r s2 => .ok r.isSome s2) ∧
   (∀ (st : List (O × Int)) (key : O) (s : σ), hAdd E M st key s =
-    thenR (E.hash key s) fun h s1 =>
+    thenR (hashIn E M "set element" key s) fun h s1 =>
       thenR (hFind E M key h st 0 s1) fun r s2 =>
         match r with
         | some _ => .ok st s2
@@ -270,10 +276,12 @@ theorem makeDataclassWhole_proven (E : DcEnv σ O) (M : MkEnv σ O) : MakeDatacl
     List.map, List.zip, List.zipWith] <;> mk_close
 
 theorem makeDataclassContainers_proven (E : DcEnv σ O) (M : MkEnv σ O) : MakeDataclassContainers E M := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro key h i s; rfl
   · intro key k' h h' rest i s
     simp only [hFind, bindR, iteApp, pure_apply, beq_iff_eq] <;> mk_close
+  · intro what key s
+    simp only [hashIn, catchR_tryCatch, throw_apply, iteApp, beq_iff_eq] <;> mk_close
   · intro d key v s; simp only [hPut, bindR, pure_apply] <;> mk_close
   · intro st key s; simp only [hHas, bindR, pure_apply] <;> mk_close
   · intro st key s; simp only [hAdd, bindR, pure_apply] <;> mk_close
