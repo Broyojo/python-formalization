@@ -4,7 +4,7 @@ import PyLean.PyGrammar.Lexer.Props
 import PyLean.PyGrammar.Lexer.Stacks
 import PyLean.PyGrammar.Lexer.TokPyProps
 import PyLean.PyGrammar.Lexer.TokPyGen
-import PyLean.PyGrammar.Lexer.TokPyUntokWit
+import PyLean.PyGrammar.Lexer.TokPyRepr
 
 /-! Registry entries for the `Lexer` part of `PyGrammar`. -/
 
@@ -275,7 +275,16 @@ def entries : List Entry := [
     status := .proven
     prop := ``TokPy.UntokenizeModSpec
     thm := some ``TokPy.untokenizeModSpec_proven
-    notes := "str.encode is a parameter (the difftest feeds CPython's answers)." }
+    notes := "str.encode is a parameter (the difftest feeds CPython's answers)." },
+  { id := "pygrammar-tok-repr"
+    pyFile := "Lib/tokenize.py"
+    pyFns := ["TokenInfo.__repr__"]
+    statement := "repr(TokenInfo) for every int type, str string and line, and int-pair positions: KeyError(type) when type is not a value in Lib/token.py, else 'TokenInfo(type=<n> (<NAME>), string=<repr>, start=(a, b), end=(c, d), line=<repr>)'; the names agree with Grammar/Tokens."
+    source := "Lib/tokenize.py:49-52; Lib/token.py:7-83"
+    status := .proven
+    prop := ``TokPy.TokenInfoReprSpec
+    thm := some ``TokPy.tokenInfoReprSpec_proven
+    notes := "str repr is UnicodeObj.unicodeRepr (Objects/unicodeobject.c unicode_repr)." }
 ]
 
 end PyLean.PyGrammar.Lexer

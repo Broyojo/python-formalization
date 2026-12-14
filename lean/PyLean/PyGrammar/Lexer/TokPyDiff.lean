@@ -1,5 +1,5 @@
 import PyLean.DiffCore
-import PyLean.PyGrammar.Lexer.TokPyUntok
+import PyLean.PyGrammar.Lexer.TokPyRepr
 
 /-! Difftest handler for the `Lib/tokenize.py` models of `TokPy`: `fn` starts with `tok.`. -/
 
@@ -173,6 +173,11 @@ def handler : Handler := fun fn j =>
       let st ← decPair (← field j "start")
       let r := if (← getBool j "bc") then .ok (addBackslash s st.1) else addWs s st
       return Json.mkObj [("ok", match r with | .ok s => encUState s | .error e => encUExn e)]
+  else if fn == "tok.repr" then
+    some do
+      let r := tokenInfoRepr (← getInt j "t") (← fromJson? (← field j "s")) (← decPair (← field j "a"))
+        (← decPair (← field j "b")) (← fromJson? (← field j "l"))
+      return Json.mkObj [("ok", match r with | .ok s => toJson s | .error e => encUExn e)]
   else if fn == "tok.esc" then
     some do
       let t : List Nat ← fromJson? (← field j "s")

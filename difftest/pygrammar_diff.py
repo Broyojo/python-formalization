@@ -1314,6 +1314,12 @@ def unt_rand_state(rng):
 
 def gen_case_untok(rng):
     r = rng.random()
+    if r < 0.1:
+        s = rng.choice(UNT_STRS + ["'", '"', "'\"", "\\", "\x00", "\x7f", "\xa0", "​", "\U000e0001"])
+        return {"mod": "pygrammar", "fn": "tok.repr", "t": rng.choice(list(range(-2, 72)) + [256, 255, 257, 300]),
+                "s": [ord(x) for x in s], "a": unt_pos(rng, [1, 0]), "b": unt_pos(rng, [1, 0]),
+                "l": [ord(x) for x in rng.choice(UNT_LINES + ["'", "\"'"])]}
+    r = rng.random()
     if r < 0.12:
         s = rng.choice(UNT_STRS)
         if rng.random() < 0.7:
@@ -1356,6 +1362,13 @@ def unt_iterable(c):
 
 def run_python_untok(c):
     fn = c["fn"]
+    if fn == "tok.repr":
+        t = tokenize.TokenInfo(c["t"], "".join(map(chr, c["s"])), tuple(c["a"]), tuple(c["b"]),
+                               "".join(map(chr, c["l"])))
+        try:
+            return {"ok": [ord(x) for x in repr(t)]}
+        except Exception as e:
+            return {"ok": unt_exc(e)}
     if fn == "tok.esc":
         return {"ok": [ord(x) for x in tokenize.Untokenizer().escape_brackets("".join(map(chr, c["s"])))]}
     if fn == "tok.addws":
@@ -1385,7 +1398,7 @@ def run_python_untok(c):
 
 def untok_enc_table(c):
     """The `str.encode` answer the model will ask for: run `Untokenizer.untokenize` and encode."""
-    if "iterr" in c or c["fn"] != "tok.untok":
+    if c["fn"] != "tok.untok" or "iterr" in c:
         return []
     obj, it = unt_iterable(c)
     ut = tokenize.Untokenizer()
@@ -1557,7 +1570,7 @@ TOK_PREFIX_ORDER = ["", "b", "B", "r", "R", "u", "U", "f", "F", "t", "T", "br", 
 
 def run_python_tokenize(c):
     fn = c["fn"]
-    if fn in ("tok.untok", "tok.untokm", "tok.esc", "tok.addws"):
+    if fn in ("tok.untok", "tok.untokm", "tok.esc", "tok.addws", "tok.repr"):
         return run_python_untok(c)
     if fn == "tok.detect":
         rl, readline = tok_make_readline(c)

@@ -1,5 +1,5 @@
 file	line	endline	name	signature	status	entry	note
-Lib/tokenize.py	49	52	TokenInfo.__repr__	__repr__(self)	todo		not yet modelled: needs str.__repr__ of the string and line and the tok_name table
+Lib/tokenize.py	49	52	TokenInfo.__repr__	__repr__(self)	todo		awaiting review: entry pygrammar-tok-repr
 Lib/tokenize.py	55	59	TokenInfo.exact_type	exact_type(self)	modelled	pygrammar-tok-exact-type	
 Lib/tokenize.py	61	61	group	group(*choices)	modelled	pygrammar-tok-group	
 Lib/tokenize.py	62	62	any	any(*choices)	modelled	pygrammar-tok-group	
