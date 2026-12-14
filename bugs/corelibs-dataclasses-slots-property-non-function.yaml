@@ -46,13 +46,13 @@ promised_by: |
   the comment of _update_func_cell_for__class__ (Lib/dataclasses.py:1294-1296, :1300-1301).
 cause: |
   Lib/dataclasses.py:1297-1301 catches only ValueError around f.__code__.co_freevars.index("__class__"); the property
-  branch of _add_slots (:1408-1412) calls it with arbitrary accessor objects. The function branch (:1406) is guarded
+  branch of _add_slots (:1405-1409) calls it with arbitrary accessor objects. The function branch (:1402) is guarded
   by isinstance(member, types.FunctionType), the property branch is not.
 possible_fix: |
   Return False when f is not a types.FunctionType (or catch AttributeError around the __code__ lookup).
 duplicates:
   issues:
-    - {number: 148947, state: closed, relation: "related", reason: "same function, empty __class__ cell; fixed by the ValueError handler at :1307-1309, not this case"}
+    - {number: 148947, state: closed, relation: "related", reason: "same function, empty __class__ cell; fixed by the ValueError handler at :1306-1310, not this case"}
     - {number: 90562, state: closed, relation: "related", reason: "added the __class__ cell fix-up for properties"}
   queries: ["gh search issues --repo python/cpython dataclass slots property __code__",
             "gh search issues --repo python/cpython dataclass slots property builtin",

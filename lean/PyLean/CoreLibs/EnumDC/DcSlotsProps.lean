@@ -818,7 +818,7 @@ theorem addSlotsExactAll_proven : AddSlotsExactAll := fun σ O => @addSlotsExact
 
 /-! ### A getter that is not a Python function
 
-`_add_slots` (Lib/dataclasses.py:1408-1412) passes each of a property's `fget`, `fset`, `fdel` to
+`_add_slots` (Lib/dataclasses.py:1405-1409) passes each of a property's `fget`, `fset`, `fdel` to
 `_update_func_cell_for__class__`. Its comment (:1294-1296) says the only non-function it expects is `None` ("Nothing to
 do in that case"); a getter that is any other callable (`operator.attrgetter`, `functools.partial`, a builtin) has no
 `__code__`, and the `AttributeError` of :1298 is not caught, so `@dataclass(slots=True)` rejects a class that
