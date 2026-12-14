@@ -128,7 +128,7 @@ inductive SlotsOut (O : Type) where
   | dict (items : IDict O)
   | tuple (names : List (List Char))
 
-/-- `d.get(k)` for an exact `str` `k` (Lib/dataclasses.py:1334): on an exact `dict`, the value of the item whose key is
+/-- `d.get(k)` for an exact `str` `k` (Lib/dataclasses.py:1333): on an exact `dict`, the value of the item whose key is
 the `str` `k` in the dict as the state holds it now, else `None` (its keys are exact `str`s, so the lookup runs no code;
 a key that is not an exact `str` is out of scope); on any other object `get` is looked up and called. -/
 def dictGetS (E : DcEnv σ O) (d : O) (k : List Char) : PyS σ O := do
@@ -139,7 +139,7 @@ def dictGetS (E : DcEnv σ O) (d : O) (k : List Char) : PyS σ O := do
     let m ← E.getattr d "get".toList
     E.call m [E.ofStr k]
 
-/-- The loop of Lib/dataclasses.py:1325-1337 over the slot names `chain` gives, `filterfalse` dropping those
+/-- The loop of Lib/dataclasses.py:1325-1336 over the slot names `chain` gives, `filterfalse` dropping those
 `inh` (`inherited_slots.__contains__`, Python code: the set compares by `==`) answers true for. `df` is the object
 `defined_fields`, read by `.get` (`dictGetS`) at each name, as the state then holds it: the code run before (the
 `__contains__` tests, the `doc` lookups) may have changed it; `getattr(x, 'doc', None)` defaults on an
@@ -158,7 +158,7 @@ def createSlotsLoop (E : DcEnv σ O) (inh : List Char → PyS σ Bool) (df : O) 
 
 /-- `_create_slots(defined_fields, inherited_slots, field_names, weakref_slot)`, Lib/dataclasses.py:1320-1342.
 `fieldNames` are the field names, exact `str`s (the tuple `_add_slots` builds; a `str` subclass name is out of scope).
-The conditional expression of :1333 tests `weakref_slot` before the loop starts. -/
+The conditional expression of :1330 tests `weakref_slot` before the loop starts. -/
 def createSlots (E : DcEnv σ O) (df : O) (inh : List Char → PyS σ Bool) (fieldNames : List (List Char))
     (weakrefSlot : O) : PyS σ (SlotsOut O) := do
   let w ← truthOf E weakrefSlot
@@ -257,12 +257,14 @@ def makeAnnotateFunction (E : DcEnv σ O) (A : AnnEnv σ O) (F : FnHeap σ O) (c
 /-! ### `_add_slots`, Lib/dataclasses.py:1345-1431 -/
 
 /-- What `_add_slots` reads and runs besides `DcEnv` and `AnnEnv`. Scope: classes by identity, so `cls.__dict__` is the
-class namespace held in the state (`clsDict`) and `__mro__` is `AnnEnv.mro`; field names and slot names are exact `str`s
+class namespace held in the state (`clsTab`) and `__mro__` is `AnnEnv.mro`; field names and slot names are exact `str`s
 (`keyOf` is the text: `type_new` requires `__slots__` items to be `str`, and field names are the keys of the
-annotations), so building `inherited_slots` and testing membership in it runs no code; the class namespace is not
-changed by the code the loop of :1395-1409 runs (else that loop's `RuntimeError`); `import inspect` finds the module. -/
+annotations), so building `inherited_slots` and testing membership in it runs no code; `import inspect` finds the
+module. The class namespace is a dict in the state (`clsTab`, keyed by the text of its exact-`str` keys), read where
+the body reads it: the loop of :1395-1409 iterates it live (`DictIter.lean`). -/
 structure SlotsEnv (σ O : Type) where
-  clsDict : σ → O → IDict O
+  /-- `cls.__dict__` of a class in this state: the class namespace (a combined dict). -/
+  clsTab : σ → O → DictSet.PyDict (List Char) O
   keyOf : O → List Char
   /-- A new `dict` holding these items. -/
   mkDict : IDict O → σ → O × σ
@@ -277,6 +279,15 @@ structure SlotsEnv (σ O : Type) where
   getstateO : O
   setstateO : O
   fieldMark : O
+
+/-- The items of the class namespace in this state, in order. -/
+def SlotsEnv.clsDict (X : SlotsEnv σ O) (s : σ) (c : O) : IDict O := DictSet.dictItemsList (X.clsTab s c)
+
+/-- A new iterator over `cls.__dict__` in this state (`cls.__dict__.values()`/`.items()` and `iter()`, no code). -/
+def SlotsEnv.clsIter (X : SlotsEnv σ O) (s : σ) (c : O) : DictSet.DictIter := dictIterOf (X.clsTab s c)
+
+/-- The class namespace of `c` as each step of an iterator reads it. -/
+def SlotsEnv.clsTabO (X : SlotsEnv σ O) (c : O) : σ → Option (DictSet.PyDict (List Char) O) := fun s => some (X.clsTab s c)
 
 /-- `d.pop(k, None)` on a dict with `str` keys, the value discarded. -/
 def dictErase (d : IDict O) (k : List Char) : IDict O := d.filter (fun p => p.1 != k)
@@ -343,46 +354,57 @@ def unwrapMember (E : DcEnv σ O) (X : SlotsEnv σ O) (m : O) : PyS σ O := do
   else if ← hasattrS E.toEnv (E.getattr m "__wrapped__".toList) then X.unwrap m
   else pure m
 
-/-- The loop of :1395-1409 over the values of `newcls.__dict__`, stopping at the first cell updated. -/
-def cellLoop (E : DcEnv σ O) (X : SlotsEnv σ O) (cls newcls : O) : List O → PyS σ Unit
-  | [] => pure ()
-  | m0 :: rest => do
-    let m ← unwrapMember E X m0
-    if ← X.isFunc m then
-      if ← updateFuncCell E m cls newcls then pure () else cellLoop E X cls newcls rest
-    else if ← X.isProp m then
-      let g ← E.getattr m "fget".toList
-      if ← updateFuncCell E g cls newcls then pure () else
-      let st ← E.getattr m "fset".toList
-      if ← updateFuncCell E st cls newcls then pure () else
-      let dl ← E.getattr m "fdel".toList
-      if ← updateFuncCell E dl cls newcls then pure () else cellLoop E X cls newcls rest
-    else cellLoop E X cls newcls rest
+/-- The loop of :1395-1409 over `newcls.__dict__.values()`, stopping at the first cell updated: per step `next()` of
+the iterator over the class namespace as the state then holds it (`hasattr(member, '__wrapped__')`, `inspect.unwrap`,
+the `isinstance` tests and the cell lookups are Python code that may have changed it: a key added or removed makes the
+next step the `RuntimeError`), then the member's tests. `fuel` is what the iterator's `len` allows; it never runs out. -/
+def cellLoop (E : DcEnv σ O) (X : SlotsEnv σ O) (cls newcls : O) : Nat → DictSet.DictIter → PyS σ Unit
+  | 0, it => do
+    match ← dictNextS (X.clsTabO newcls) it with
+    | none => pure ()
+    | some _ => throw .modelFuel
+  | n + 1, it => do
+    match ← dictNextS (X.clsTabO newcls) it with
+    | none => pure ()
+    | some ((_, m0), it') => do
+      let m ← unwrapMember E X m0
+      if ← X.isFunc m then
+        if ← updateFuncCell E m cls newcls then pure () else cellLoop E X cls newcls n it'
+      else if ← X.isProp m then
+        let g ← E.getattr m "fget".toList
+        if ← updateFuncCell E g cls newcls then pure () else
+        let st ← E.getattr m "fset".toList
+        if ← updateFuncCell E st cls newcls then pure () else
+        let dl ← E.getattr m "fdel".toList
+        if ← updateFuncCell E dl cls newcls then pure () else cellLoop E X cls newcls n it'
+      else cellLoop E X cls newcls n it'
 
-/-- The loop of :1417-1423: each field's `type` becomes its `FORWARDREF` annotation when there is one. -/
-def fieldTypeLoop (E : DcEnv σ O) (X : SlotsEnv σ O) (ann : IDict O) : List O → PyS σ Unit
-  | [] => pure ()
-  | f :: rest => do
-    let n ← E.getattr f "name".toList
-    match ann.find? (·.1 == X.keyOf n) with
-    | some p => do E.setattr f "type".toList p.2; fieldTypeLoop E X ann rest
-    | none => fieldTypeLoop E X ann rest
+/-- The loop of :1417-1423 over `getattr(newcls, _FIELDS).values()`: per step `next()` (for a dict: the dict as the
+state then holds it; `f.name` and the `f.type` store are Python code that may have changed it), then `f.name`, and the
+field's `type` becomes its `FORWARDREF` annotation when there is one. -/
+def fieldTypeLoop (E : DcEnv σ O) (X : SlotsEnv σ O) (ann : IDict O) : Nat → VSrc σ O O → PyS σ Unit
+  | 0, src => do
+    match ← src.next with
+    | none => pure ()
+    | some _ => throw .modelFuel
+  | n + 1, src => do
+    match ← src.next with
+    | none => pure ()
+    | some (f, src') => do
+      let nm ← E.getattr f "name".toList
+      match ann.find? (·.1 == X.keyOf nm) with
+      | some p => do E.setattr f "type".toList p.2; fieldTypeLoop E X ann n src'
+      | none => fieldTypeLoop E X ann n src'
 
-/-- :1413-1423: `get_annotations(newcls, format=Format.FORWARDREF)`, then `getattr(newcls, _FIELDS).values()` (an
-exact `dict` gives its values as the state then holds them; any other object has `values` looked up, called and iterated) and the loop. -/
+/-- :1413-1423: `get_annotations(newcls, format=Format.FORWARDREF)`, then `getattr(newcls, _FIELDS).values()` iterated
+(`valuesSrc`: an exact `dict` live, any other object's `values()` collected first) by the loop. -/
 def addSlotsAnn (E : DcEnv σ O) (A : AnnEnv σ O) (X : SlotsEnv σ O) (newcls : O) : PyS σ Unit := do
   let fc ← E.getattr A.annlib "Format".toList
   let fr ← E.getattr fc "FORWARDREF".toList
   let ann ← A.getAnn newcls fr
   let d ← E.getattr newcls "__dataclass_fields__".toList
-  let s ← get
-  let vs ← match E.dictItems s d with
-    | some its => pure (its.map (·.2))
-    | none => do
-      let m ← E.getattr d "values".toList
-      let r ← E.call m []
-      E.iterAll r
-  fieldTypeLoop E X ann vs
+  let src ← valuesSrc E d
+  fieldTypeLoop E X ann src.fuel src
 
 /-- :1426-1429: the `__annotate__` of `newcls.__init__`, if true and flagged `__generated_by_dataclasses__`, gets its
 `__class__` cell fixed (the answer discarded). -/
@@ -398,7 +420,7 @@ def addSlotsInit (E : DcEnv σ O) (cls newcls : O) : PyS σ Unit := do
       let _ ← updateFuncCell E ia cls newcls
 
 /-- `_add_slots(cls, is_frozen, weakref_slot, defined_fields)`, Lib/dataclasses.py:1345-1431, the phases above in
-order; the loop of :1395 runs over the values `newcls.__dict__` holds when it starts. `df` is the object
+order; the loop of :1395 iterates `newcls.__dict__` from the state after the frozen helpers. `df` is the object
 `defined_fields` (the `fields` dict of `_process_class`, which is also `cls.__dataclass_fields__`), read where
 `_create_slots` reads it. -/
 def addSlots (E : DcEnv σ O) (A : AnnEnv σ O) (X : SlotsEnv σ O) (cls isFrozen weakrefSlot df : O) :
@@ -407,7 +429,8 @@ def addSlots (E : DcEnv σ O) (A : AnnEnv σ O) (X : SlotsEnv σ O) (cls isFroze
   let d ← addSlotsDict E A X cls weakrefSlot df
   let newcls ← addSlotsNew E X cls d
   addSlotsFrozen E X newcls isFrozen d
-  cellLoop E X cls newcls ((X.clsDict (← get) newcls).map (·.2))
+  let it := X.clsIter (← get) newcls
+  cellLoop E X cls newcls (dictFuel it) it
   addSlotsAnn E A X newcls
   addSlotsInit E cls newcls
   pure newcls

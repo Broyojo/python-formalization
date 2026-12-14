@@ -14,10 +14,11 @@ Scope, stated once for the file:
   the state (`SlotsEnv.clsDict`); a metaclass that overrides `__mro__` or `__dict__` is out of scope. Attribute stores
   and deletions on the class go through `DcEnv.setattr` and `PcEnv.delattr`, so a metaclass `__setattr__` is in scope.
 - Field names, annotation names and class-namespace keys are exact `str`s (`SlotsEnv.keyOf` is the text): hashing them
-  and testing membership in a `dict` runs no code. The annotation dict and the class namespace are not changed by the
-  code the loops over them run (else the `RuntimeError` of a dict changed during iteration).
-- `base_fields.values()` is the values of an exact `dict`, else `values` looked up, called and its result iterated to
-  its end before the names are read, as `dcFields` (`DcHelpers.lean`) takes it.
+  and testing membership in a `dict` runs no code.
+- `base_fields.values()` (:1040) and `fields.values()` (:1142, :1171) are iterated by `valuesSrc` (`DcHelpers.lean`): an
+  exact `dict` through a dict iterator, each step reading the dict as the state then holds it (`DictIter.lean`), any
+  other object's `values()` iterated to its end before the loop body runs. `cls.__dict__.items()` (:1105) is a dict
+  iterator over the class namespace, read the same way.
 - The dict `fields` (:1008) and the dict `globals = {}` (:1018) are allocated when they are first handed to other code
   (`setattr(cls, _FIELDS, fields)`, `_FuncBuilder(globals)`), holding their items then: no code sees them earlier.
 - From :1123 on, `fields` is that one dict object `fd` in the state, read through `DcEnv.dictItems` where the body
@@ -27,9 +28,13 @@ Scope, stated once for the file:
   every later store or deletion on `cls`, `__bool__` of the arguments, `_init_fn`, the attribute lookups) runs on the
   state and may change the dict (it is `cls.__dataclass_fields__`); the read sees what the state then holds. Keys put in
   it by such code are exact `str`s too (else `'self' in fields` would compare by `==`, out of scope).
-- A dict iterated in a loop that runs code (`base_fields.values()` at :1040, `fields.values()` at :1142 and :1171,
-  `cls_annotations.items()`, `cls.__dict__.items()`) is read when the loop starts; that code changing the dict being
-  iterated is out of scope (CPython's dict iterator raises `RuntimeError` or sees the change).
+- The loops over `base_fields.values()` (:1040: `f.name`), `cls.__dict__.items()` (:1105: `isinstance(value, Field)`)
+  and `fields.values()` (:1142: `f._field_type`, `==` with the markers; :1171: `f._field_type`) run Python code between
+  their steps; a change it makes to the dict being iterated is seen by the next step exactly as CPython's dict iterator
+  sees it: a key added or removed is `RuntimeError('dictionary changed size during iteration')`, keys moved at the same
+  size are followed through the entries array (deleted slots, appends, a compacting resize), and more items than the
+  dict had at the start is `RuntimeError('dictionary keys changed during iteration')`. `cls_annotations.items()`
+  (:1067) is iterated over a dict no other code can reach (below), so it is read once.
 - No other local aliases an object that code run by the body can reach: `cls_annotations` is a new dict
   (`annotationlib.get_annotations` "always returns a freshly-created dict", Lib/annotationlib.py:975, built by `dict(ann)`);
   `cls_fields`, `all_init_fields` and `field_list` are new lists, the first two handed only to dataclasses.py's own
@@ -121,23 +126,19 @@ structure MroAcc (O : Type) where
   allF : O
   has : Bool
 
-/-- `base_fields.values()` (:1040), also `fields.values()` (:1142, :1171): an exact `dict` gives its values as the state
-holds them now; any other object has `values` looked up, called and its result iterated. -/
-def pcValues (E : DcEnv σ O) (d : O) : PyS σ (List O) := do
-  let s ← get
-  match E.dictItems s d with
-  | some its => pure (its.map (·.2))
-  | none => do
-    let m ← E.getattr d "values".toList
-    let r ← E.call m []
-    E.iterAll r
-
-/-- `fields[f.name] = f` for each field in order (:1040-1041, :1085-1086 without the rest of that loop). -/
-def putByName (E : DcEnv σ O) (X : SlotsEnv σ O) : IDict O → List O → PyS σ (IDict O)
-  | acc, [] => pure acc
-  | acc, f :: rest => do
-    let n ← E.getattr f "name".toList
-    putByName E X (dictPut acc (X.keyOf n) f) rest
+/-- `fields[f.name] = f` for each value of `base_fields.values()` (:1040-1041): per step `next()` of the values
+iterator (`valuesSrc`; for a dict, as the state then holds it: `f.name` may have changed it), then `f.name`. -/
+def putByName (E : DcEnv σ O) (X : SlotsEnv σ O) : Nat → IDict O → VSrc σ O O → PyS σ (IDict O)
+  | 0, acc, src => do
+    match ← src.next with
+    | none => pure acc
+    | some _ => throw .modelFuel
+  | n + 1, acc, src => do
+    match ← src.next with
+    | none => pure acc
+    | some (f, src') => do
+      let nm ← E.getattr f "name".toList
+      putByName E X n (dictPut acc (X.keyOf nm) f) src'
 
 /-- The loop of :1034-1046 over `cls.__mro__[-1:0:-1]`: `getattr(b, _FIELDS, None)`; for one that is not `None`, its
 fields put by name, `all_frozen_bases` set to `True` when it is `None`, `getattr(b, _PARAMS).frozen` read, then
@@ -150,8 +151,8 @@ def mroWalk (E : DcEnv σ O) (A : AnnEnv σ O) (X : SlotsEnv σ O) : List O → 
     let bf := bf0.getD E.noneO
     if E.isNone bf then mroWalk E A X rest acc
     else
-      let vs ← pcValues E bf
-      let fs ← putByName E X acc.fields vs
+      let src ← valuesSrc E bf
+      let fs ← putByName E X src.fuel acc.fields src
       let all0 := if E.isNone acc.allF then A.trueO else acc.allF
       let pr ← E.getattr b "__dataclass_params__".toList
       let cf ← E.getattr pr "frozen".toList
@@ -216,16 +217,24 @@ def cleanupLoop (E : DcEnv σ O) (X : SlotsEnv σ O) (P : PcEnv σ O) (cls : O) 
       else pure ())
     cleanupLoop E X P cls acc' rest
 
-/-- The loop of :1105-1107 over `cls.__dict__.items()`: a `Field` whose name is not annotated is the `TypeError` with
-`repr(name)`. -/
-def strayLoop (E : DcEnv σ O) (P : PcEnv σ O) (anns : IDict O) : IDict O → PyS σ Unit
-  | [] => pure ()
-  | (k, v) :: rest => do
-    let bf ← P.isField v
-    if bf && !anns.any (·.1 == k) then (do
-      let r ← E.repr (E.ofStr k)
-      throw (.typeError (String.ofList (r ++ " is a field but has no type annotation".toList))))
-    else strayLoop E P anns rest
+/-- The loop of :1105-1107 over `cls.__dict__.items()`: per step `next()` of the iterator over the class namespace as
+the state then holds it (`isinstance(value, Field)` is Python code, `__class__` lookups, that may have changed it); a
+`Field` whose name is not annotated is the `TypeError` with `repr(name)`. -/
+def strayLoop (E : DcEnv σ O) (X : SlotsEnv σ O) (P : PcEnv σ O) (anns : IDict O) (cls : O) :
+    Nat → DictSet.DictIter → PyS σ Unit
+  | 0, it => do
+    match ← dictNextS (X.clsTabO cls) it with
+    | none => pure ()
+    | some _ => throw .modelFuel
+  | n + 1, it => do
+    match ← dictNextS (X.clsTabO cls) it with
+    | none => pure ()
+    | some ((k, v), it') => do
+      let bf ← P.isField v
+      if bf && !anns.any (·.1 == k) then (do
+        let r ← E.repr (E.ofStr k)
+        throw (.typeError (String.ofList (r ++ " is a field but has no type annotation".toList))))
+      else strayLoop E X P anns cls n it'
 
 /-! ### :1110-1137, the checks -/
 
@@ -270,14 +279,21 @@ def inTuple (E : DcEnv σ O) (A : AnnEnv σ O) (x : O) : List O → PyS σ Bool
       let b ← A.eqB m x
       if b then pure true else inTuple E A x rest)
 
-/-- :1142-1143: the fields whose `_field_type in (_FIELD, _FIELD_INITVAR)`. -/
-def allInitFields (E : DcEnv σ O) (A : AnnEnv σ O) (P : PcEnv σ O) : List O → PyS σ (List O)
-  | [] => pure []
-  | f :: rest => do
-    let ft ← E.getattr f "_field_type".toList
-    let keep ← inTuple E A ft [P.fieldMark, P.initVarMark]
-    let r ← allInitFields E A P rest
-    pure (if keep then f :: r else r)
+/-- :1142-1143, the list comprehension over `fields.values()`: per step `next()` (the dict as the state then holds it),
+then `f._field_type` read and tested against `(_FIELD, _FIELD_INITVAR)` (identity, then `==`); kept when in it. -/
+def allInitFields (E : DcEnv σ O) (A : AnnEnv σ O) (P : PcEnv σ O) : Nat → VSrc σ O O → PyS σ (List O)
+  | 0, src => do
+    match ← src.next with
+    | none => pure []
+    | some _ => throw .modelFuel
+  | n + 1, src => do
+    match ← src.next with
+    | none => pure []
+    | some (f, src') => do
+      let ft ← E.getattr f "_field_type".toList
+      let keep ← inTuple E A ft [P.fieldMark, P.initVarMark]
+      let r ← allInitFields E A P n src'
+      pure (if keep then f :: r else r)
 
 /-- `_fields_in_init_order`, Lib/dataclasses.py:408-414, first tuple: `f.init and not f.kw_only`. -/
 def stdInitFields (E : DcEnv σ O) : List O → PyS σ (List O)
@@ -335,13 +351,20 @@ def pcInit (E : DcEnv σ O) (P : PcEnv σ O) (cls init frozen slots fd : O) (all
     P.initFn all std kw frozen hp (if hs then "__dataclass_self__".toList else "self".toList) fb slots)
   else pure fb
 
-/-- :1171: the fields whose `_field_type is _FIELD`. -/
-def realFieldsS (E : DcEnv σ O) (P : PcEnv σ O) : List O → PyS σ (List O)
-  | [] => pure []
-  | f :: rest => do
-    let ft ← E.getattr f "_field_type".toList
-    let r ← realFieldsS E P rest
-    pure (if E.same ft P.fieldMark then f :: r else r)
+/-- :1171, the list comprehension over `fields.values()`: per step `next()` (the dict as the state then holds it), then
+`f._field_type` read; kept when it `is _FIELD`. -/
+def realFieldsS (E : DcEnv σ O) (P : PcEnv σ O) : Nat → VSrc σ O O → PyS σ (List O)
+  | 0, src => do
+    match ← src.next with
+    | none => pure []
+    | some _ => throw .modelFuel
+  | n + 1, src => do
+    match ← src.next with
+    | none => pure []
+    | some (f, src') => do
+      let ft ← E.getattr f "_field_type".toList
+      let r ← realFieldsS E P n src'
+      pure (if E.same ft P.fieldMark then f :: r else r)
 
 /-- `[f for f in fs if f.<attr>]`. -/
 def filterAttr (E : DcEnv σ O) (attr : List Char) : List O → PyS σ (List O)
@@ -602,7 +625,8 @@ def pcSlots (E : DcEnv σ O) (A : AnnEnv σ O) (X : SlotsEnv σ O) (cls frozen s
 
 /-- `_process_class(cls, init, repr, eq, order, unsafe_hash, frozen, match_args, kw_only, slots, weakref_slot)`,
 Lib/dataclasses.py:1002-1250, the phases in the order of the body. `fields` is a local list of items until :1123 makes
-it the dict object `fd`; after that every read of `fields` reads `fd` in the state of that moment. -/
+it the dict object `fd`; after that every read of `fields` reads `fd` in the state of that moment, and the two loops
+over `fields.values()` read it at every step. -/
 def processClassS (E : DcEnv σ O) (A : AnnEnv σ O) (F : FnHeap σ O) (X : SlotsEnv σ O) (P : PcEnv σ O)
     (cls init repr eq order unsafeHash frozen matchArgs kwOnly slots weakrefSlot : O) : PyS σ O := do
   let g ← pcGlobals E X P cls
@@ -613,22 +637,22 @@ def processClassS (E : DcEnv σ O) (A : AnnEnv σ O) (F : FnHeap σ O) (X : Slot
   let own ← scanLoop E A P cls dcm anns kwOnly false
   let fields ← cleanupLoop E X P cls acc.fields own
   let s7 ← get
-  strayLoop E P anns (X.clsDict s7 cls)
+  strayLoop E X P anns cls (dictFuel (X.clsIter s7 cls)) (X.clsIter s7 cls)
   inheritCheck E P acc frozen
   let fd ← allocS (X.mkDict fields)
   E.setattr cls "__dataclass_fields__".toList fd
   let s10 ← get
   let explicit := explicitHashS E P (X.clsDict s10 cls)
   orderCheck E order eq
-  let vs1 ← pcValues E fd
-  let all ← allInitFields E A P vs1
+  let src1 ← valuesSrc E fd
+  let all ← allInitFields E A P src1.fuel src1
   let std ← stdInitFields E all
   let kw ← kwInitFields E all
   let fb0 := funcBuilderInit g
   let fb1 ← pcInit E P cls init frozen slots fd all std kw fb0
   let _ ← setNewAttr E X cls "__replace__".toList P.replaceO
-  let vs2 ← pcValues E fd
-  let fl ← realFieldsS E P vs2
+  let src2 ← valuesSrc E fd
+  let fl ← realFieldsS E P src2.fuel src2
   let fb2 ← pcRepr E P repr fl fb1
   let fb3 ← pcEq E P eq fl fb2
   let fb4 ← pcOrder E P order fl fb3

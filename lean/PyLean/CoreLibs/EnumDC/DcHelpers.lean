@@ -1,4 +1,5 @@
 import PyLean.CoreLibs.EnumDC.EnumMember
+import PyLean.CoreLibs.EnumDC.DictIter
 
 /-!
 The small helpers of `Lib/dataclasses.py` (CPython 3.15.2): the marker and parameter classes (`_FIELD_BASE`, `InitVar`,
@@ -55,9 +56,10 @@ structure DcEnv (σ O : Type) extends Env σ O where
   next : O → PyS σ (Option O)
   /-- Iterating `o` to its end (`yield from o`, `list(o)`), what the iteration raises included. -/
   iterAll : O → PyS σ (List O)
-  /-- The items (key object, value) an exact `dict` holds in this state, in order; `none` for any other object. A
-  `dict` is an object in the state, so code that runs may change what it holds; each read sees it as it is then. -/
-  dictItems : σ → O → Option (List (O × O))
+  /-- The table of an exact `dict` in this state (`DictIter.lean`: `ma_used` and `dk_entries` with its deleted slots);
+  `none` for any other object. A `dict` is an object in the state, so code that runs may change it; each read sees it
+  as it is then. -/
+  dictTab : σ → O → Option (DictSet.PyDict O O)
   /-- `bool(o != 0)` for an object that is not an exact `int`. -/
   neZero : O → PyS σ Bool
   /-- `PyMapping_Check(o) && !PyList_Check(o) && !PyTuple_Check(o)`, Objects/descrobject.c:1266-1268. -/
@@ -68,6 +70,11 @@ structure DcEnv (σ O : Type) extends Env σ O where
   proxy : O → O
 
 variable {σ O : Type}
+
+/-- The items (key object, value) of an exact `dict` in this state, in iteration order (`PyDict_Items`); `none` for any
+other object. -/
+def DcEnv.dictItems (E : DcEnv σ O) (s : σ) (d : O) : Option (List (O × O)) :=
+  (E.dictTab s d).map DictSet.dictItemsList
 
 /-- An f-string replacement field with no conversion and no spec, `FORMAT_SIMPLE` (Python/bytecodes.c:5883-5897): an
 exact `str` is itself, anything else goes through `PyObject_Format(value, NULL)`. -/
@@ -448,32 +455,45 @@ def hashException (E : DcEnv σ O) (cls _fields _funcBuilder : O) : PyS σ Unit 
 
 /-! ### `fields`, `_is_dataclass_instance`, `is_dataclass`, Lib/dataclasses.py:1465-1492 -/
 
-/-- The generator of `fields`, Lib/dataclasses.py:1480: each value's `_field_type` read, kept when it `is _FIELD`. -/
-def keepFields (E : DcEnv σ O) (marker : O) : List O → PyS σ (List O)
-  | [] => pure []
-  | v :: rest => do
-    let t ← E.getattr v "_field_type".toList
-    let r ← keepFields E marker rest
-    pure (if E.same t marker then v :: r else r)
+/-- `.values()` of `d`, iterated: for an exact `dict`, a dict iterator over it (`dict.values()` and `iter()` of the view
+run no code; every step reads the dict as the state then holds it); for any other object `values` is looked up and
+called and its result iterated to its end (`iterAll`) before the loop body runs, which is exact unless that iteration
+and the body see each other's effects (out of scope). -/
+def valuesSrc (E : DcEnv σ O) (d : O) : PyS σ (VSrc σ O O) := do
+  let s ← get
+  match E.dictTab s d with
+  | some t => pure (.dict (fun s' => E.dictTab s' d) (dictIterOf t))
+  | none => do
+    let m ← E.getattr d "values".toList
+    let r ← E.call m []
+    let xs ← E.iterAll r
+    pure (.list xs)
+
+/-- The generator of `fields`, Lib/dataclasses.py:1480, as `tuple()` consumes it: `next()` of the values iterator, then
+that value's `_field_type` read (Python code: it may change the dict being iterated, which the next step sees), kept
+when it `is _FIELD`. `fuel` is what the iterator's `len` allows (`VSrc.fuel`); it never runs out. -/
+def keepFields (E : DcEnv σ O) (marker : O) : Nat → VSrc σ O O → PyS σ (List O)
+  | 0, src => do
+    match ← src.next with
+    | none => pure []
+    | some _ => throw .modelFuel
+  | n + 1, src => do
+    match ← src.next with
+    | none => pure []
+    | some (v, src') => do
+      let t ← E.getattr v "_field_type".toList
+      let r ← keepFields E marker n src'
+      pure (if E.same t marker then v :: r else r)
 
 /-- `fields(class_or_instance)`, Lib/dataclasses.py:1465-1480: `getattr(x, '__dataclass_fields__')`, whose
-`AttributeError` (or subclass) becomes the `TypeError`; then `.values()`: for an exact `dict` its values in order as
-the state then holds them (a
-`_field_type` lookup that changes the dict is out of scope), for any other object the method is looked up, called and its
-result iterated (the iteration runs to its end before the lookups, which is exact unless the iterator and the lookups see
-each other's effects, out of scope). `marker` is `_FIELD`. -/
+`AttributeError` (or subclass) becomes the `TypeError`; then `fields.values()` iterated by the generator, its first
+iterator made when the generator expression is (`valuesSrc`), and `tuple()` running it. `marker` is `_FIELD`. -/
 def dcFields (E : DcEnv σ O) (marker x : O) : PyS σ (List O) := do
   let d ← tryCatch (E.getattr x "__dataclass_fields__".toList) fun e =>
     if E.catches e "AttributeError" then throw (.typeError "must be called with a dataclass type or instance")
     else throw e
-  let s ← get
-  let vs ← match E.dictItems s d with
-    | some its => pure (its.map (·.2))
-    | none => do
-      let m ← E.getattr d "values".toList
-      let r ← E.call m []
-      E.iterAll r
-  keepFields E marker vs
+  let src ← valuesSrc E d
+  keepFields E marker src.fuel src
 
 /-- `_is_dataclass_instance(obj)`, Lib/dataclasses.py:1483-1485: `hasattr(type(obj), '__dataclass_fields__')`. -/
 def isDataclassInstance (E : DcEnv σ O) (obj : O) : PyS σ Bool :=

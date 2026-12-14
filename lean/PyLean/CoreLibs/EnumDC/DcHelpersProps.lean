@@ -735,11 +735,72 @@ theorem hashExceptionExact_proven : @HashExceptionExact σ O := by
 
 /-! ### `fields`, `_is_dataclass_instance`, `is_dataclass` -/
 
+/-- `.values()` iterated (`valuesSrc`), every outcome: an exact `dict` gives an iterator over that dict object, new at
+this state, every later step reading the dict as the state of that step holds it; anything else has `values` looked up
+(its `AttributeError` going out as it is), called, and the result iterated to its end. A step over the dict is
+`dictNextS` (`DictStep`, `DictIter.lean`). -/
+def ValuesSrcExact : Prop :=
+  ∀ (E : DcEnv σ O) (d : O) (s : σ),
+    valuesSrc E d s =
+      (match E.dictTab s d with
+      | some t => .ok (.dict (fun s' => E.dictTab s' d) (dictIterOf t)) s
+      | none =>
+        match E.getattr d "values".toList s with
+        | .error e s2 => .error e s2
+        | .ok m s2 =>
+          match E.call m [] s2 with
+          | .error e s3 => .error e s3
+          | .ok r s3 =>
+            match E.iterAll r s3 with
+            | .error e s4 => .error e s4
+            | .ok vs s4 => .ok (.list vs) s4) ∧
+    (∀ (tab : σ → Option (DictSet.PyDict O O)) (it : DictSet.DictIter), (VSrc.dict tab it : VSrc σ O O).next s =
+      match dictNextS tab it s with
+      | .error e s1 => .error e s1
+      | .ok none s1 => .ok none s1
+      | .ok (some (kv, it')) s1 => .ok (some (kv.2, .dict tab it')) s1) ∧
+    (VSrc.list [] : VSrc σ O O).next s = .ok none s ∧
+    (∀ (v : O) vs, (VSrc.list (v :: vs) : VSrc σ O O).next s = .ok (some (v, .list vs)) s)
+
+theorem vsrc_dict_next {K V : Type} (tab : σ → Option (DictSet.PyDict K V)) (it : DictSet.DictIter) (s : σ) :
+    (VSrc.dict tab it : VSrc σ K V).next s =
+      match dictNextS tab it s with
+      | .error e s1 => .error e s1
+      | .ok none s1 => .ok none s1
+      | .ok (some (kv, it')) s1 => .ok (some (kv.2, .dict tab it')) s1 := by
+  simp only [VSrc.next]
+  cases dictNextS tab it s with
+  | error e s1 => rfl
+  | ok o s1 => cases o <;> rfl
+
+theorem valuesSrcExact_proven : @ValuesSrcExact σ O := by
+  intro E d s
+  refine ⟨?_, fun tab it => ?_, rfl, fun _ _ => rfl⟩
+  rotate_left
+  · simp only [VSrc.next]
+    cases dictNextS tab it s with
+    | error e s1 => rfl
+    | ok o s1 => cases o <;> rfl
+  simp only [valuesSrc, bind_apply, get_apply]
+  cases E.dictTab s d with
+  | some t => rfl
+  | none =>
+    simp only [bind_apply]
+    cases E.getattr d "values".toList s with
+    | error e s2 => rfl
+    | ok m s2 =>
+      simp only
+      cases E.call m [] s2 with
+      | error e s3 => rfl
+      | ok r s3 => simp only [bind_apply]; cases E.iterAll r s3 <;> rfl
+
 /-- `fields(class_or_instance)`, every outcome: `__dataclass_fields__` looked up, its `AttributeError` (or subclass)
-becoming `TypeError('must be called with a dataclass type or instance')`, any other exception going out; for a `dict`
-its values in order as the state after the lookup holds them, for anything else `.values` looked up (an `AttributeError` here goes out as it is), called, and its
-result iterated; then each value's `_field_type` read in order, keeping those that are `_FIELD`. With `_field_type`
-lookups that run no code: exactly the values whose `_field_type` is `_FIELD`, in dict order. -/
+becoming `TypeError('must be called with a dataclass type or instance')`, any other exception going out; then
+`fields.values()` iterated (`ValuesSrcExact`): per step `next()` of the iterator first (for a dict: the dict as the
+state then holds it, so a `_field_type` lookup that added or removed a key makes the next step the `RuntimeError`, and
+one that moved keys is seen), then that value's `_field_type` read, keeping those that are `_FIELD`; the end of the
+iterator ends the tuple. `fuel` is never exhausted (`dictNextS_fuel`). With `_field_type` lookups that run no code, over
+collected values: exactly the values whose `_field_type` is `_FIELD`, in order. -/
 def FieldsExact : Prop :=
   ∀ (E : DcEnv σ O) (mk x : O) (s : σ),
     dcFields E mk x s =
@@ -748,60 +809,63 @@ def FieldsExact : Prop :=
         if E.catches e "AttributeError" then .error (.typeError "must be called with a dataclass type or instance") s1
         else .error e s1
       | .ok d s1 =>
-        match E.dictItems s1 d with
-        | some its => keepFields E mk (its.map (·.2)) s1
-        | none =>
-          match E.getattr d "values".toList s1 with
-          | .error e s2 => .error e s2
-          | .ok m s2 =>
-            match E.call m [] s2 with
-            | .error e s3 => .error e s3
-            | .ok r s3 =>
-              match E.iterAll r s3 with
-              | .error e s4 => .error e s4
-              | .ok vs s4 => keepFields E mk vs s4) ∧
-    keepFields E mk [] s = .ok [] s ∧
-    (∀ v vs, keepFields E mk (v :: vs) s =
-      match E.getattr v "_field_type".toList s with
+        match valuesSrc E d s1 with
+        | .error e s2 => .error e s2
+        | .ok src s2 => keepFields E mk src.fuel src s2) ∧
+    (∀ (fuel : Nat) (src : VSrc σ O O), keepFields E mk fuel src s =
+      match src.next s with
       | .error e s1 => .error e s1
-      | .ok t s1 =>
-        match keepFields E mk vs s1 with
-        | .ok l s2 => .ok (if E.same t mk then v :: l else l) s2
-        | .error e s2 => .error e s2) ∧
+      | .ok none s1 => .ok [] s1
+      | .ok (some (v, src')) s1 =>
+        match fuel with
+        | 0 => .error .modelFuel s1
+        | n + 1 =>
+          match E.getattr v "_field_type".toList s1 with
+          | .error e s2 => .error e s2
+          | .ok t s2 =>
+            match keepFields E mk n src' s2 with
+            | .ok l s3 => .ok (if E.same t mk then v :: l else l) s3
+            | .error e s3 => .error e s3) ∧
     (∀ (ft : O → O) (vs : List O), (∀ v s, E.getattr v "_field_type".toList s = .ok (ft v) s) →
-      keepFields E mk vs s = .ok (vs.filter (fun v => E.same (ft v) mk)) s)
+      keepFields E mk vs.length (.list vs) s = .ok (vs.filter (fun v => E.same (ft v) mk)) s)
 
 theorem keepFields_pure (E : DcEnv σ O) (mk : O) (ft : O → O) (hf : ∀ v s, E.getattr v "_field_type".toList s = .ok (ft v) s)
-    (s : σ) : ∀ vs : List O, keepFields E mk vs s = .ok (vs.filter (fun v => E.same (ft v) mk)) s
-  | [] => rfl
+    (s : σ) : ∀ vs : List O, keepFields E mk vs.length (.list vs) s = .ok (vs.filter (fun v => E.same (ft v) mk)) s
+  | [] => by simp only [List.length_nil, keepFields, VSrc.next, bind_apply, pure_apply, List.filter_nil]
   | v :: vs => by
-    simp only [keepFields, bind_apply, hf, keepFields_pure E mk ft hf s vs, pure_apply, List.filter_cons]
+    simp only [keepFields, VSrc.next, List.length_cons, bind_apply, pure_apply, hf,
+      keepFields_pure E mk ft hf s vs, List.filter_cons]
 
 theorem fieldsExact_proven : @FieldsExact σ O := by
   intro E mk x s
-  refine ⟨?_, rfl, fun v vs => ?_, fun ft vs hf => keepFields_pure E mk ft hf s vs⟩
-  · simp only [dcFields, bind_apply, tryCatch_apply, get_apply]
+  refine ⟨?_, fun fuel src => ?_, fun ft vs hf => keepFields_pure E mk ft hf s vs⟩
+  · simp only [dcFields, bind_apply, tryCatch_apply]
     cases E.getattr x "__dataclass_fields__".toList s with
     | error e s1 =>
       simp only
       cases E.catches e "AttributeError" <;> rfl
     | ok d s1 =>
       simp only
-      cases E.dictItems s1 d with
-      | some its => simp only [bind_apply, pure_apply]
-      | none =>
-        simp only [bind_apply]
-        cases E.getattr d "values".toList s1 with
-        | error e s2 => rfl
-        | ok m s2 =>
-          simp only
-          cases E.call m [] s2 with
-          | error e s3 => rfl
-          | ok r s3 => simp only; cases E.iterAll r s3 <;> rfl
-  · simp only [keepFields, bind_apply]
-    cases E.getattr v "_field_type".toList s with
-    | error e s1 => rfl
-    | ok t s1 => simp only [pure_apply]; cases keepFields E mk vs s1 <;> rfl
+      cases valuesSrc E d s1 <;> rfl
+  · cases fuel with
+    | zero =>
+      simp only [keepFields, bind_apply]
+      cases src.next s with
+      | error e s1 => rfl
+      | ok o s1 => cases o <;> rfl
+    | succ n =>
+      simp only [keepFields, bind_apply]
+      cases src.next s with
+      | error e s1 => rfl
+      | ok o s1 =>
+        cases o with
+        | none => rfl
+        | some p =>
+          obtain ⟨v, src'⟩ := p
+          simp only [bind_apply]
+          cases E.getattr v "_field_type".toList s1 with
+          | error e s2 => rfl
+          | ok t s2 => simp only [pure_apply]; cases keepFields E mk n src' s2 <;> rfl
 
 /-- `_is_dataclass_instance(obj)` and `is_dataclass(obj)`, every outcome. The first looks up `__dataclass_fields__` on
 `type(obj)`: success is `True`, an `AttributeError` (or subclass) `False`, anything else goes out. The second tests
@@ -1094,9 +1158,10 @@ theorem hashSetNoneExactAll_proven : HashSetNoneExactAll := fun σ O => @hashSet
 def HashExceptionExactAll : Prop := ∀ (σ O : Type), @HashExceptionExact σ O
 theorem hashExceptionExactAll_proven : HashExceptionExactAll := fun σ O => @hashExceptionExact_proven σ O
 
-/-- `FieldsExact` for every state and object type. -/
-def FieldsExactAll : Prop := ∀ (σ O : Type), @FieldsExact σ O
-theorem fieldsExactAll_proven : FieldsExactAll := fun σ O => @fieldsExact_proven σ O
+/-- `FieldsExact` and `ValuesSrcExact` for every state and object type, with the dict iterator's step (`DictStep`). -/
+def FieldsExactAll : Prop := (∀ (σ O : Type), @FieldsExact σ O ∧ @ValuesSrcExact σ O) ∧ DictStep
+theorem fieldsExactAll_proven : FieldsExactAll :=
+  ⟨fun σ O => ⟨@fieldsExact_proven σ O, @valuesSrcExact_proven σ O⟩, dictStep_proven⟩
 
 /-- `IsDataclassExact` for every state and object type. -/
 def IsDataclassExactAll : Prop := ∀ (σ O : Type), @IsDataclassExact σ O

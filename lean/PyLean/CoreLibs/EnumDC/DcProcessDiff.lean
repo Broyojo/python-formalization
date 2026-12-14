@@ -54,7 +54,7 @@ inductive DP where
   | annlib
   | fmtCls
   | fwdref
-  deriving Inhabited, BEq
+  deriving Inhabited, DecidableEq
 
 structure DPF where
   name : DP := .none
@@ -67,13 +67,25 @@ structure DPF where
   hash : DP := .none
   compare : DP := .bool true
   kw : DP := .missing
+  /-- A `Field` subclass whose `_field_type` getter runs the case's field hook (`DPS.fhook`). -/
+  hooked : Bool := false
   deriving Inhabited
+
+/-- The text of a `str` key. -/
+def dpTxt : DP → List Char
+  | .str s => s
+  | _ => []
+
+/-- A class namespace or a `dict` of the universe: a table of `DictIter.lean`, so that the entries array (deleted slots,
+appends, compacting resizes) is the one CPython's iterator walks. -/
+abbrev DPNs := DictSet.PyDict (List Char) DP
+abbrev DPD := DictSet.PyDict DP DP
 
 structure DPS where
   flds : Array DPF := #[]
-  cd : Array (IDict DP) := #[]
+  cd : Array DPNs := #[]
   names : Array (List Char) := #[]
-  dicts : Array (IDict DP) := #[]
+  dicts : Array DPD := #[]
   params : Array (List DP) := #[]
   log : Array Json := #[]
   txts : Array String := #[]
@@ -83,6 +95,12 @@ structure DPS where
   when `__dataclass_fields__` is set (the value it receives), `popr` when `__replace__` is set (on
   `C.__dict__['__dataclass_fields__']`), `""` nothing. -/
   hook : String := ""
+  /-- What a hooked field's `_field_type` getter does to `C.__dict__['__dataclass_fields__']`, once that key is there:
+  `pop` (the last key), `add` (a new field `zz`), `delre` (delete and re-add the field's own key), `delre0` (the first
+  key), `set` (store the field again under its own key); and on which such read: the `k`-th (`0`: every one). -/
+  fhook : String := ""
+  fhookK : Nat := 0
+  fcount : Nat := 0
   deriving Inhabited
 
 abbrev DPM := PyS DPS
@@ -125,12 +143,60 @@ def dpFieldAttr (f : DPF) : List Char → Option DP
 
 def dpLookup (s : DPS) : List DP → List Char → Option DP
   | [], _ => none
-  | .cls i :: rest, n => match ((s.cd.getD i []).find? (·.1 == n)) with
-    | some p => some p.2
+  | .cls i :: rest, n => match tGet id (s.cd.getD i {}) n with
+    | some v => some v
     | none => dpLookup s rest n
   | _ :: rest, n => dpLookup s rest n
 
-def dpGetattr (o : DP) (n : List Char) : DPM DP := fun s =>
+/-- The `fields` dict object of `C` (`C.__dict__['__dataclass_fields__']`), once stored. -/
+def dpFd (s : DPS) : Option Nat :=
+  match tGet id (s.cd.getD 0 {}) "__dataclass_fields__".toList with
+  | some (.dict j) => some j
+  | _ => none
+
+def dpSetDict (s : DPS) (j : Nat) (d : DPD) : DPS := { s with dicts := s.dicts.set! j d }
+
+/-- A new `Field` the hook puts in: `field()` with `name`, `type = int`, `_field_type = _FIELD`, `kw_only = False`. -/
+def dpNewField (s : DPS) (nm : List Char) : DPS × DP :=
+  ({ s with flds := s.flds.push { name := .str nm, type := .intT, ftype := .mark 0, kw := .bool false } },
+   .fld s.flds.size)
+
+/-- The field hook's action on the dict object `j` (the getter of field `i`). -/
+def dpFieldAct (h : String) (i : Nat) (s : DPS) (j : Nat) : DPS :=
+  let d := s.dicts.getD j {}
+  let items := DictSet.dictItemsList d
+  let own : DP := (s.flds.getD i default).name
+  match h with
+  | "pop" => match items.getLast? with
+    | some (k, _) => dpSetDict s j (tDel dpTxt k d)
+    | none => s
+  | "add" => let (s', f) := dpNewField s "zz".toList; dpSetDict s' j (tPut dpTxt (.str "zz".toList) f d)
+  | "delre" => match items.find? (·.1 == own) with
+    | some (k, v) => dpSetDict s j (tPut dpTxt k v (tDel dpTxt k d))
+    | none => s
+  | "delre0" => match items.head? with
+    | some (k, v) => dpSetDict s j (tPut dpTxt k v (tDel dpTxt k d))
+    | none => s
+  | "set" => match items.find? (·.1 == own) with
+    | some (k, v) => dpSetDict s j (tPut dpTxt k v d)
+    | none => s
+  | _ => s
+
+/-- A read of a hooked field's `_field_type`: once `C` has `__dataclass_fields__`, the read is counted and the `k`-th
+(or every one, for `k = 0`) runs the action. -/
+def dpFieldHook (i : Nat) (s : DPS) : DPS :=
+  if !(s.flds.getD i default).hooked then s else
+  match dpFd s with
+  | none => s
+  | some j =>
+    let c := s.fcount + 1
+    let s1 := { s with fcount := c }
+    if s.fhookK == 0 || s.fhookK == c then dpFieldAct s.fhook i s1 j else s1
+
+def dpGetattr (o : DP) (n : List Char) : DPM DP := fun s0 =>
+  let s := match o with
+    | .fld i => if n == "_field_type".toList then dpFieldHook i s0 else s0
+    | _ => s0
   let r : Option DP := match o with
     | .cls i =>
       if n == "__module__".toList then some (.str (if i == 0 then s.modName else "M".toList))
@@ -154,7 +220,7 @@ def dpKind (s : DPS) : DP → String
   | .int n => s!"i:{n}"
   | .str x => "s:" ++ String.ofList x
   | .tup xs => "t:" ++ ",".intercalate (xs.map (fun x => "s:" ++ String.ofList x))
-  | .dict i => "d:" ++ ",".intercalate ((s.dicts.getD i []).map (fun p => String.ofList p.1))
+  | .dict i => "d:" ++ ",".intercalate ((DictSet.dictItemsList (s.dicts.getD i {})).map (fun p => String.ofList (dpTxt p.1)))
   | .params _ => "params"
   | .autoDoc => "autodoc"
   | .fn name => "f:" ++ String.ofList name
@@ -163,24 +229,27 @@ def dpKind (s : DPS) : DP → String
   | .missing => "?:sentinel"
   | _ => "?"
 
-def dpSetCd (s : DPS) (i : Nat) (d : IDict DP) : DPS := { s with cd := s.cd.set! i d }
-
-/-- A new `Field` the hook puts in: `field()` with `name`, `type = int`, `_field_type = _FIELD`, `kw_only = False`. -/
-def dpNewField (s : DPS) (nm : List Char) : DPS × DP :=
-  ({ s with flds := s.flds.push { name := .str nm, type := .intT, ftype := .mark 0, kw := .bool false } },
-   .fld s.flds.size)
+def dpSetCd (s : DPS) (i : Nat) (d : DPNs) : DPS := { s with cd := s.cd.set! i d }
 
 /-- The hook's change to the dict object `j`: the first key popped, the last key popped, a new field under `zz` or
 `self` (an existing key keeps its place), or the items put back in reverse order. -/
 def dpMutDict (h : String) (s : DPS) (j : Nat) : DPS :=
-  let d := s.dicts.getD j []
-  let put (s' : DPS) (d' : IDict DP) : DPS := { s' with dicts := s'.dicts.set! j d' }
+  let d := s.dicts.getD j {}
+  let items := DictSet.dictItemsList d
+  let put (s' : DPS) (d' : DPD) : DPS := { s' with dicts := s'.dicts.set! j d' }
   match h with
-  | "pop" => put s (d.drop 1)
-  | "poplast" => put s d.dropLast
-  | "rev" => put s d.reverse
-  | "add" => if d.isEmpty then s else let (s', f) := dpNewField s "zz".toList; put s' (dictPut d "zz".toList f)
-  | "addself" => if d.isEmpty then s else let (s', f) := dpNewField s "self".toList; put s' (dictPut d "self".toList f)
+  | "pop" => match items.head? with
+    | some (k, _) => put s (tDel dpTxt k d)
+    | none => s
+  | "poplast" => match items.getLast? with
+    | some (k, _) => put s (tDel dpTxt k d)
+    | none => s
+  -- `d.clear()` then `d.update(reversed(items))`
+  | "rev" => put s (items.reverse.foldl (fun d' p => tPut dpTxt p.1 p.2 d') (DictSet.dictClear d))
+  | "add" => if items.isEmpty then s else
+    let (s', f) := dpNewField s "zz".toList; put s' (tPut dpTxt (.str "zz".toList) f d)
+  | "addself" => if items.isEmpty then s else
+    let (s', f) := dpNewField s "self".toList; put s' (tPut dpTxt (.str "self".toList) f d)
   | _ => s
 
 def dpHook (n : List Char) (v : DP) (s : DPS) : DPS :=
@@ -189,16 +258,16 @@ def dpHook (n : List Char) (v : DP) (s : DPS) : DPS :=
     | .dict j => dpMutDict s.hook s j
     | _ => s
   else if n == "__replace__".toList && s.hook == "popr" then
-    match (s.cd.getD 0 []).find? (·.1 == "__dataclass_fields__".toList) with
-    | some (_, .dict j) => dpMutDict "poplast" s j
-    | _ => s
+    match dpFd s with
+    | some j => dpMutDict "poplast" s j
+    | none => s
   else s
 
 def dpSetattr (o : DP) (n : List Char) (v : DP) : DPM Unit := fun s =>
   match o with
   | .cls i =>
     let s1 := { s with log := s.log.push (toJson [if i == 0 then "C" else "N", "set", String.ofList n, dpKind s v]) }
-    let s2 := dpSetCd s1 i (dictPut (s1.cd.getD i []) n v)
+    let s2 := dpSetCd s1 i (tPut id n v (s1.cd.getD i {}))
     .ok () (if i == 0 then dpHook n v s2 else s2)
   | .fn _ => .ok () s
   | _ => .error (.typeError "~setattr") s
@@ -207,7 +276,7 @@ def dpDelattr (o : DP) (n : List Char) : DPM Unit := fun s =>
   match o with
   | .cls i =>
     let s1 := { s with log := s.log.push (toJson [if i == 0 then "C" else "N", "del", String.ofList n, ""]) }
-    .ok () (dpSetCd s1 i (dictErase (s1.cd.getD i []) n))
+    .ok () (dpSetCd s1 i (tDel id n (s1.cd.getD i {})))
   | _ => .error (.typeError "~delattr") s
 
 def dpEnv : DcEnv DPS DP where
@@ -236,9 +305,9 @@ def dpEnv : DcEnv DPS DP where
   iter _ := throw (.typeError "~iter")
   next _ := pure none
   iterAll _ := throw (.typeError "~iter")
-  dictItems s o := match o with
-    | .dict i => some ((s.dicts.getD i []).map (fun p => (DP.str p.1, p.2)))
-    | .fdict fs => some (fs.map (fun i => ((s.flds.getD i default).name, DP.fld i)))
+  dictTab s o := match o with
+    | .dict i => some (s.dicts.getD i {})
+    | .fdict fs => some (tOfItems dpTxt (fs.map (fun i => ((s.flds.getD i default).name, DP.fld i))))
     | _ => none
   neZero _ := pure true
   proxyable _ := false
@@ -263,9 +332,9 @@ def dpKey : DP → List Char
   | _ => []
 
 def dpSlotsEnv : SlotsEnv DPS DP where
-  clsDict s o := match o with | .cls i => s.cd.getD i [] | _ => []
+  clsTab s o := match o with | .cls i => s.cd.getD i {} | _ => {}
   keyOf := dpKey
-  mkDict items s := (.dict s.dicts.size, { s with dicts := s.dicts.push items })
+  mkDict items s := (.dict s.dicts.size, { s with dicts := s.dicts.push (tOfItems dpTxt (items.map fun p => (DP.str p.1, p.2))) })
   mkSlots _ s := (.none, s)
   isFunc _ := pure false
   isProp _ := pure false
@@ -393,7 +462,7 @@ def dpAddBase (s : DPS) (ib : Nat × Json) : DPS :=
   if jTrue b "plain" then
     let d : IDict DP := (if jTrue b "post" then [("__post_init__".toList, DP.post)] else []) ++
       [("__doc__".toList, DP.none)]
-    { s with cd := s.cd.push d, names := s.names.push s!"P{i}".toList }
+    { s with cd := s.cd.push (tOfItems id d), names := s.names.push s!"P{i}".toList }
   else
     let (s1, fs, d) := (dpArr b "fields").foldl (fun (acc : DPS × List (List Char × Nat) × IDict DP) (fj : Json) =>
       let (s0, fs, d) := acc
@@ -409,14 +478,15 @@ def dpAddBase (s : DPS) (ib : Nat × Json) : DPS :=
     let s2 := { s1 with params := s1.params.push [.none, .none, .none, .none, .none, fr] }
     let d2 := d ++ [("__dataclass_fields__".toList, .fdict (fs.map (·.2))), ("__dataclass_params__".toList, .params pi),
       ("__doc__".toList, .autoDoc)]
-    { s2 with cd := s2.cd.push d2, names := s2.names.push s!"B{i}".toList }
+    { s2 with cd := s2.cd.push (tOfItems id d2), names := s2.names.push s!"B{i}".toList }
 
 def runDP (j : Json) : Except String Json := do
   let pj ← field j "params"
   let pv (k : String) : DP := decDPv ((pj.getObjVal? k).toOption.getD .null)
   let bases := dpArr j "bases"
   let modName : List Char := (jStr j "module").toList
-  let s0 : DPS := { cd := #[[]], names := #["C".toList], nbases := bases.size, hook := jStr j "hook",
+  let s0 : DPS := { cd := #[{}], names := #["C".toList], nbases := bases.size, hook := jStr j "hook",
+                    fhook := jStr j "fhook", fhookK := ((j.getObjVal? "fhookk").toOption.bind (·.getNat?.toOption)).getD 0,
                     modName := if modName == "here".toList then "M".toList else modName }
   let s1 := (bases.toList.zipIdx.map (fun (b, i) => (i, b))).foldl dpAddBase s0
   -- `C`'s namespace, in order.
@@ -430,7 +500,9 @@ def runDP (j : Json) : Except String Json := do
     if tag == "value" then (s, anns', dictPut d name (decDPv (aT.getD 1 .null)))
     else if tag == "list" then (s, anns', dictPut d name .lst)
     else if tag == "field" then
-      ({ s with flds := s.flds.push (dpSpecField (aT.getD 1 .null)) }, anns', dictPut d name (.fld s.flds.size))
+      let fj := aT.getD 1 .null
+      ({ s with flds := s.flds.push { dpSpecField fj with hooked := jTrue fj "hooked" } }, anns',
+        dictPut d name (.fld s.flds.size))
     else (s, anns', d)) (s1, [], [])
   let (s3, d1) := match j.getObjVal? "stray" with
     | .ok (.str n) => ({ s2 with flds := s2.flds.push {} }, dictPut d n.toList (.fld s2.flds.size))
@@ -446,19 +518,19 @@ def runDP (j : Json) : Except String Json := do
   let d3 := if d2.any (·.1 == "__doc__".toList) then d2 else d2 ++ [("__doc__".toList, .none)]
   let d4 := if d3.any (·.1 == "__eq__".toList) && !d3.any (·.1 == "__hash__".toList) then
     d3 ++ [("__hash__".toList, .none)] else d3
-  let s4 := dpSetCd s3 0 d4
+  let s4 := dpSetCd s3 0 (tOfItems id d4)
   let A := { dpAnnEnv anns with mro := dpMro bases.size }
   let r := processClassS dpEnv A dpFnHeap dpSlotsEnv dpPcEnv (.cls 0) (pv "init") (pv "repr") (pv "eq") (pv "order")
     (pv "unsafe_hash") (pv "frozen") (pv "match_args") (pv "kw_only") (pv "slots") (pv "weakref_slot") s4
   let (out, s) : Json × DPS := match r with
     | .ok _ s =>
-      let fd := match ((s.cd.getD 0 []).find? (·.1 == "__dataclass_fields__".toList)) with
-        | some (_, .dict i) => s.dicts.getD i []
-        | _ => []
+      let fd := match dpFd s with
+        | some i => DictSet.dictItemsList (s.dicts.getD i {})
+        | none => []
       (toJson [toJson "ok", toJson (fd.map (fun (n, f) => match f with
         | .fld i => let fr := s.flds.getD i default
-          toJson [String.ofList n, dpMarkName fr.ftype, dpKind s fr.kw]
-        | _ => toJson [String.ofList n, "?", "?"]))], s)
+          toJson [String.ofList (dpTxt n), dpMarkName fr.ftype, dpKind s fr.kw]
+        | _ => toJson [String.ofList (dpTxt n), "?", "?"]))], s)
     | .error e s => (toJson [toJson "exc", toJson e.className, toJson e.message], s)
   pure (Json.mkObj [("ok", toJson [out, toJson s.log, toJson s.txts])])
 
