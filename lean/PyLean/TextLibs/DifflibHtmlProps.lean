@@ -433,14 +433,18 @@ def tabFill (ts : Int) : Nat → Str → Str
 `tabFill` (tabs filled with tab characters to the tab stops of `self._tabsize`, which is what the docstring
 promises, and a NUL of the input turned into a space along with the hidden spaces), then its trailing
 newlines dropped. A `tabsize` that is not an int, or not a C int, raises at the first line, and only when
-there is one. -/
+there is one; the type name in its message is cut to the longest prefix whose UTF-8 encoding fits in 200
+bytes (`%.200s`). -/
 def TabReplaceBody : Prop :=
+  (∀ ty : String, ∃ k, (tpName200 ty).toList = ty.toList.take k ∧
+    ((ty.toList.take k).map Char.utf8Size).sum ≤ 200 ∧
+    (k < ty.toList.length → ((ty.toList.take (k + 1)).map Char.utf8Size).sum > 200)) ∧
   ∀ (h : HD) (fl tl : List Str),
     tabNewlineReplace h fl tl =
       match h.tabsize with
       | .other ty =>
         if fl = [] ∧ tl = [] then .ok ([], [])
-        else .error (.typeError s!"'{ty}' object cannot be interpreted as an integer")
+        else .error (.typeError s!"'{tpName200 ty}' object cannot be interpreted as an integer")
       | .int n =>
         if n < -2147483648 ∨ n > 2147483647 then
           (if fl = [] ∧ tl = [] then .ok ([], []) else .error (.overflowError "Python int too large to convert to C int"))
@@ -507,12 +511,30 @@ theorem mapM_err {β γ : Type} (f : β → Py γ) (e : PyExc) (hf : ∀ x, f x 
   | nil => rfl
   | cons x r => simp [List.mapM_cons, hf]; rfl
 
+theorem cutUtf8_spec : ∀ (l : List Char) (n : Nat), ∃ k, cutUtf8 n l = l.take k ∧
+    ((l.take k).map Char.utf8Size).sum ≤ n ∧ (k < l.length → ((l.take (k + 1)).map Char.utf8Size).sum > n)
+  | [], n => ⟨0, by simp [cutUtf8]⟩
+  | c :: r, n => by
+    by_cases hc : c.utf8Size ≤ n
+    · obtain ⟨k, h1, h2, h3⟩ := cutUtf8_spec r (n - c.utf8Size)
+      refine ⟨k + 1, ?_, ?_, ?_⟩
+      · simp [cutUtf8, hc, h1]
+      · simp only [List.take_succ_cons, List.map_cons, List.sum_cons]; omega
+      · intro hk
+        have := h3 (by simp at hk; omega)
+        simp only [List.take_succ_cons, List.map_cons, List.sum_cons]; omega
+    · refine ⟨0, by simp [cutUtf8, hc], by simp, fun _ => ?_⟩
+      simp; omega
+
 theorem tabReplaceBody_proven : TabReplaceBody := by
+  refine ⟨fun ty => ?_, ?_⟩
+  · obtain ⟨k, h1, h2, h3⟩ := cutUtf8_spec ty.toList 200
+    exact ⟨k, by simp [tpName200, h1], h2, h3⟩
   intro h fl tl
   unfold tabNewlineReplace
   cases hts : h.tabsize with
   | other ty =>
-    have hf : ∀ x, expandTabsLine (.other ty) x = .error (.typeError s!"'{ty}' object cannot be interpreted as an integer") :=
+    have hf : ∀ x, expandTabsLine (.other ty) x = .error (.typeError s!"'{tpName200 ty}' object cannot be interpreted as an integer") :=
       fun x => rfl
     rw [mapM_err _ _ hf, mapM_err _ _ hf]
     by_cases h1 : fl = [] <;> by_cases h2 : tl = [] <;> simp [h1, h2]

@@ -1941,7 +1941,7 @@ def entries : List Entry := [
     source := "Lib/difflib.py:1911-1935", status := .proven
     prop := ``FormatLineBody, thm := some ``formatLineBody_proven },
   { id := "textlibs-difflib-tab-newline-replace", pyFile := "Lib/difflib.py", pyFns := ["HtmlDiff._tab_newline_replace"]
-    statement := "_tab_newline_replace maps each line by one pass that fills a tab with tabs to the next tab stop, turns spaces and NULs into spaces, resets the column at \\n and \\r, then strips trailing newlines; a non-int or non-C-int tabsize raises at the first line only."
+    statement := "_tab_newline_replace maps each line by one pass that fills a tab with tabs to the next tab stop, turns spaces and NULs into spaces, resets the column at \\n and \\r, then strips trailing newlines; a non-int or non-C-int tabsize raises at the first line only, the TypeError naming the type cut to 200 UTF-8 bytes (%.200s)."
     source := "Lib/difflib.py:1784-1805", status := .proven
     prop := ``TabReplaceBody, thm := some ``tabReplaceBody_proven },
   { id := "textlibs-difflib-collect-lines", pyFile := "Lib/difflib.py", pyFns := ["HtmlDiff._collect_lines"]

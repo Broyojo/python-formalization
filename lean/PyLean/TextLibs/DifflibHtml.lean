@@ -433,10 +433,21 @@ def expandGo (ts : Int) : Nat → Str → Str
     else if c = 10 ∨ c = 13 then c :: expandGo ts 0 r
     else c :: expandGo ts (col + 1) r
 
+/-- The longest prefix of `l` whose UTF-8 encoding fits in `n` bytes. -/
+def cutUtf8 : Nat → List Char → List Char
+  | _, [] => []
+  | n, c :: r => if c.utf8Size ≤ n then c :: cutUtf8 (n - c.utf8Size) r else []
+
+/-- `'%.200s'` of a type's `tp_name` in `PyErr_Format`: `unicode_fromformat_write_utf8`
+(Objects/unicodeobject.c:2623-2661) reads at most 200 bytes and drops an incomplete UTF-8 sequence at the
+cut. -/
+def tpName200 (ty : String) : String := String.ofList (cutUtf8 200 ty.toList)
+
 /-- `str.expandtabs(tabsize)`: the argument goes through `PyLong_AsInt`
-(Objects/clinic/unicodeobject.c.h:356-359). -/
+(Objects/clinic/unicodeobject.c.h:356-359), whose `_PyNumber_Index` refuses a non-integer with the type
+name cut at 200 bytes (Objects/abstract.c:1419-1423). -/
 def expandtabsPy (s : Str) : TabArg → Py Str
-  | .other ty => .error (.typeError s!"'{ty}' object cannot be interpreted as an integer")
+  | .other ty => .error (.typeError s!"'{tpName200 ty}' object cannot be interpreted as an integer")
   | .int n =>
     if n < -2147483648 ∨ n > 2147483647 then .error (.overflowError "Python int too large to convert to C int")
     else .ok (expandGo n 0 s)

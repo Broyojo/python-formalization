@@ -3590,7 +3590,7 @@ class DifflibArea:
         lj = None
         if r.random() < 0.2:
             lj = {"junk": [ln() for _ in range(2)], "boom": [ln()] if r.random() < 0.2 else []}
-        init = {"tabsize": r.choice([8, 8, 8, 4, 1, 0, -2, 3]) if r.random() < 0.95 else r.choice(["float", 2**31, -2**31 - 1]),
+        init = {"tabsize": r.choice([8, 8, 8, 4, 1, 0, -2, 3]) if r.random() < 0.95 else r.choice(["float", 2**31, -2**31 - 1, "N" * r.choice([197, 198, 199, 200, 201, 250]) + r.choice(["", "\u00e9", "\u20ac", "\U0001f600"]) + "x"]),
                 "wc": r.choice([None, None, None, 5, 10, 3, 1, 0, -1, 20, 2]), "lj": lj, "cj": jf()}
         ops = []
         for _ in range(r.randint(1, 4)):
@@ -3731,7 +3731,7 @@ class DifflibArea:
         def body():
             init = c["init"]
             ts = init["tabsize"]
-            ts = 2.5 if ts == "float" else ts
+            ts = 2.5 if ts == "float" else type(ts, (), {})() if isinstance(ts, str) else ts
             lj, cjf = cls.fns(init)
             dp0 = cls.int_of(c["dp"])
             difflib.HtmlDiff._default_prefix = dp0
