@@ -10,6 +10,7 @@ import PyLean.CoreLibs.EnumDC.SimpleEnumDiff
 import PyLean.CoreLibs.EnumDC.DcHelpersDiff
 import PyLean.CoreLibs.EnumDC.DcProcessDiff
 import PyLean.CoreLibs.EnumDC.DcIterDiff
+import PyLean.CoreLibs.EnumDC.DcMakeDiff
 
 /-! Differential-testing handler for `corelibs` cases with `"fn": "enumdc.<name>"`.
 The dispatcher in `CoreLibs/Diff.lean` strips the `enumdc.` prefix. -/
@@ -885,7 +886,7 @@ def run (fn : String) (j : Json) : Except String Json := do
               encAtom k.start, toJson (k.boundary.map (fun b => if b == 0 then "strict" else "keep")), toJson k.module,
               toJson k.qualname])
           (enumCallG evOps c none value more kw .none))
-  | _ => if fn.startsWith "e2_" then runE2 fn j else if fn.startsWith "e3_" then runE3 fn j else if fn == "e4_new" then runE4 j else if fn == "e5_simple" then runE5 j else if fn.startsWith "d1_" then runD1 fn j else if fn == "dp_class" then runDP j else if fn.startsWith "dz_" then runDZ fn j else runEm fn j
+  | _ => if fn.startsWith "e2_" then runE2 fn j else if fn.startsWith "e3_" then runE3 fn j else if fn == "e4_new" then runE4 j else if fn == "e5_simple" then runE5 j else if fn.startsWith "d1_" then runD1 fn j else if fn == "dp_class" then runDP j else if fn == "dm_make" then runDM j else if fn.startsWith "dz_" then runDZ fn j else runEm fn j
 
 def handler : Handler := fun fn j => some (run fn j)
 

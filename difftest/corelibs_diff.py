@@ -6057,6 +6057,8 @@ def enumdc_gboundrepr(rng):
 
 
 def enumdc_gen(rng):
+    if rng.random() < float(os.environ.get("ENUMDC_DM", ".02")):
+        return enumdc_dmgen(rng)
     if rng.random() < float(os.environ.get("ENUMDC_DZ", ".02")):
         return enumdc_dzgen(rng)
     if rng.random() < float(os.environ.get("ENUMDC_DP", ".04")):
@@ -9905,8 +9907,336 @@ def enumdc_dzrun(case):
     return {"ok": [out, list(fd)]}
 
 
+# ---- dm_: make_dataclass (Lib/dataclasses.py:1649-1773) against DcMakeDiff.lean. Field specs are generated: exact
+# `str`s, `str` subclasses whose `__hash__`/`__eq__`/`isidentifier` log and misbehave (enumdc_DmHV, _DmHT, _DmE, _DmI,
+# _DmR), tuples and lists of every length, non-`str` names, objects whose `__len__` changes between calls, with or
+# without `__iter__` (enumdc_DmW, _DmWN), a generator that may raise, and a non-iterable `fields`. The decorator is a
+# stub that records its keywords, the class's `__module__` and namespace, and calls `cls.__annotate__` with formats
+# (sys.modules without `typing` for FORWARDREF when the case says so), then returns the class, returns 7 or raises; the
+# class it got is called again with VALUE after `make_dataclass` finished. `sys._getframemodulename`/`sys._getframe`
+# are replaced or deleted per case until the decorator starts. ----
+import annotationlib as enumdc_annlib  # noqa: E402
+
+enumdc_DMLOG = []
+enumdc_DMSTASH = [None]
+enumdc_DMMOD = __name__
+enumdc_DMSYS = [None, None]
+
+
+def enumdc_dmtxt(o):
+    return str.__str__(o)
+
+
+class enumdc_DmHV(str):
+    def __hash__(self):
+        enumdc_DMLOG.append(["hash", enumdc_dmtxt(self)])
+        raise ValueError("h")
+
+
+class enumdc_DmHT(str):
+    def __hash__(self):
+        enumdc_DMLOG.append(["hash", enumdc_dmtxt(self)])
+        raise TypeError("ht")
+
+
+class enumdc_DmE(str):
+    def __hash__(self):
+        enumdc_DMLOG.append(["hash", enumdc_dmtxt(self)])
+        return 7
+
+    def __eq__(self, other):
+        enumdc_DMLOG.append(["eq", enumdc_dmtxt(self), enumdc_dmtxt(other) if isinstance(other, str) else "?"])
+        return True
+
+
+class enumdc_DmI(str):
+    def isidentifier(self):
+        enumdc_DMLOG.append(["isid", enumdc_dmtxt(self)])
+        return 0
+
+
+class enumdc_DmR(str):
+    def isidentifier(self):
+        enumdc_DMLOG.append(["isid", enumdc_dmtxt(self)])
+        raise KeyError("i")
+
+
+enumdc_DMSUB = {"HV": enumdc_DmHV, "HT": enumdc_DmHT, "E": enumdc_DmE, "I": enumdc_DmI, "R": enumdc_DmR}
+
+
+class enumdc_DmW:
+    def __init__(self, lens, items):
+        self.lens, self.items, self.k = lens, items, 0
+
+    def __len__(self):
+        n = self.lens[min(self.k, len(self.lens) - 1)]
+        self.k += 1
+        enumdc_DMLOG.append(["len", n])
+        return n
+
+    def __iter__(self):
+        enumdc_DMLOG.append(["iter"])
+        return iter(self.items)
+
+    def __repr__(self):
+        return "W"
+
+
+class enumdc_DmWN:
+    def __init__(self, lens, items):
+        self.lens, self.items, self.k = lens, items, 0
+
+    def __len__(self):
+        n = self.lens[min(self.k, len(self.lens) - 1)]
+        self.k += 1
+        enumdc_DMLOG.append(["len", n])
+        return n
+
+    def __repr__(self):
+        return "W"
+
+
+class enumdc_DmB:
+    pass
+
+
+class enumdc_DmAE(AttributeError):
+    pass
+
+
+def enumdc_dmdec(x):
+    k = x[0]
+    if k == "s":
+        return x[1]
+    if k == "sub":
+        return enumdc_DMSUB[x[1]](x[2])
+    if k == "i":
+        return x[1]
+    if k == "none":
+        return None
+    if k == "tu":
+        return tuple(enumdc_dmdec(y) for y in x[1])
+    if k == "li":
+        return [enumdc_dmdec(y) for y in x[1]]
+    if k == "t":
+        return {"int": int, "float": float}[x[1]]
+    if k == "f":
+        return enumdc_dc.field(default=x[1])
+    if k == "w":
+        return enumdc_DmW(x[1], [enumdc_dmdec(y) for y in x[2]])
+    if k == "wn":
+        return enumdc_DmWN(x[1], [enumdc_dmdec(y) for y in x[2]])
+    raise ValueError(k)
+
+
+def enumdc_dmenc(v):
+    if v is None:
+        return None
+    if isinstance(v, bool):
+        return v
+    if type(v) is int:
+        return v
+    if isinstance(v, str):
+        return ["s", enumdc_dmtxt(v)]
+    if v is enumdc_typing.Any:
+        return ["any"]
+    if isinstance(v, enumdc_annlib.ForwardRef):
+        return ["fr"]
+    if isinstance(v, type):
+        return ["t", v.__name__]
+    if isinstance(v, enumdc_dc.Field):
+        return ["f", enumdc_dmenc(v.default)]
+    if type(v) is dict:
+        return ["d", [[enumdc_dmenc(a), enumdc_dmenc(b)] for a, b in v.items()]]
+    return ["o", type(v).__name__]
+
+
+enumdc_DMTYPEKEYS = frozenset(["__dict__", "__weakref__", "__doc__", "__annotate_func__", "__annotations_cache__",
+                               "__firstlineno__", "__static_attributes__", "__qualname__"])
+
+
+def enumdc_dmrestore():
+    if enumdc_DMSYS[0] is not None:
+        enumdc_sys._getframemodulename, enumdc_sys._getframe = enumdc_DMSYS
+        enumdc_DMSYS[:] = [None, None]
+
+
+def enumdc_dmpatch(case):
+    enumdc_DMSYS[:] = [enumdc_sys._getframemodulename, enumdc_sys._getframe]
+    gfm, gf = case["gfm"], case["gf"]
+
+    def gfm_stub(depth):
+        enumdc_DMLOG.append(["gfm"])
+        if gfm == "none":
+            return None
+        if gfm == "empty":
+            return ""
+        if gfm == "zero":
+            return 0
+        if gfm == "x":
+            return "xmod"
+        if gfm == "ve":
+            raise ValueError("gv")
+        raise enumdc_DmAE("ga")
+
+    class Frame:
+        pass
+
+    def gf_stub(depth):
+        enumdc_DMLOG.append(["gf"])
+        if gf == "ve":
+            raise ValueError("gfv")
+        if gf == "te":
+            raise TypeError("gt")
+        fr = Frame()
+        fr.f_globals = {"__name__": "gmod"} if gf == "x" else {}
+        return fr
+    if gfm == "del":
+        del enumdc_sys._getframemodulename
+    elif gfm != "keep":
+        enumdc_sys._getframemodulename = gfm_stub
+    if gf == "del":
+        del enumdc_sys._getframe
+    elif gf != "keep":
+        enumdc_sys._getframe = gf_stub
+
+
+def enumdc_dmdeco(case):
+    def deco(cls, **kw):
+        enumdc_dmrestore()
+        enumdc_DMSTASH[0] = cls
+        items = [[enumdc_dmenc(k), enumdc_dmenc(v)] for k, v in cls.__dict__.items()
+                 if not (type(k) is str and k in enumdc_DMTYPEKEYS)]
+        enumdc_DMLOG.append(["deco", [[k, enumdc_dmenc(v)] for k, v in kw.items()], enumdc_dmenc(cls.__module__),
+                             items, [b.__name__ for b in cls.__bases__]])
+        for fmt in case["fmts"]:
+            saved = None
+            if case["notyping"] and fmt == 3:
+                saved = enumdc_sys.modules.pop("typing")
+            try:
+                enumdc_DMLOG.append(["ann", fmt, enumdc_dmenc(cls.__annotate__(fmt))])
+            except Exception as e:
+                enumdc_DMLOG.append(["annexc", fmt, type(e).__name__, str(e)])
+            finally:
+                if saved is not None:
+                    enumdc_sys.modules["typing"] = saved
+        if case["mode"] == "raise":
+            raise RuntimeError("deco")
+        if case["mode"] == "ret7":
+            return 7
+        return cls
+    return deco
+
+
+def enumdc_dmfields(items, fail):
+    for x in items:
+        enumdc_DMLOG.append(["next"])
+        yield x
+    enumdc_DMLOG.append(["next"])
+    if fail:
+        raise RuntimeError("g")
+
+
+def enumdc_dmrun(case):
+    enumdc_DMLOG.clear()
+    enumdc_DMSTASH[0] = None
+    items = [enumdc_dmdec(x) for x in case["items"]]
+    fk = case["fields"]
+    fields = items if fk == "list" else (enumdc_dmfields(items, fk == "genfail") if fk.startswith("gen") else 5)
+    kw = {k: v for k, v in case["kw"]}
+    if case["bases"]:
+        kw["bases"] = (enumdc_DmB,)
+    if case["ns"] == "None":
+        kw["namespace"] = None
+    elif case["ns"] is not None:
+        kw["namespace"] = {k: v for k, v in case["ns"]}
+    if case["module"] != "absent":
+        kw["module"] = case["module"]
+    kw["decorator"] = enumdc_dmdeco(case)
+    enumdc_dmpatch(case)
+    try:
+        res = ["ok", enumdc_dmenc(enumdc_dc.make_dataclass("C", fields, **kw))]
+    except Exception as e:
+        res = ["exc", type(e).__name__, str(e)]
+    finally:
+        enumdc_dmrestore()
+    post = None
+    if enumdc_DMSTASH[0] is not None:
+        C = enumdc_DMSTASH[0]
+        try:
+            post = ["ok", enumdc_dmenc(C.__annotate__(1)), enumdc_dmenc(C.__module__)]
+        except Exception as e:
+            post = ["exc", type(e).__name__, str(e)]
+    return {"ok": [res, post, list(enumdc_DMLOG)]}
+
+
+def enumdc_dmgname(rng):
+    r = rng.random()
+    if r < .7:
+        t = rng.choice(["a", "b", "c", "x", "a", "b"])
+    elif r < .82:
+        t = rng.choice(["class", "def", "None", "if"])
+    else:
+        t = rng.choice(["1a", "", "a b", "_"])
+    if rng.random() < .15:
+        return ["sub", rng.choice(["HV", "HT", "E", "I", "R"]), t]
+    return ["s", t]
+
+
+def enumdc_dmgtype(rng):
+    return rng.choice([["t", "int"], ["t", "float"], ["s", "int"], ["none"]])
+
+
+def enumdc_dmgitem(rng):
+    r = rng.random()
+    if r < .45:
+        return enumdc_dmgname(rng)
+    name = enumdc_dmgname(rng) if rng.random() < .85 else rng.choice([["i", 5], ["none"], ["li", []]])
+    if r < .65:
+        return [rng.choice(["tu", "tu", "li"]), [name, enumdc_dmgtype(rng)]]
+    if r < .82:
+        return [rng.choice(["tu", "tu", "li"]),
+                [name, enumdc_dmgtype(rng), rng.choice([["f", rng.randrange(3)], ["i", rng.randrange(3)]])]]
+    if r < .88:
+        return ["tu", rng.choice([[], [name], [name, ["t", "int"], ["i", 1], ["i", 2]]])]
+    if r < .92:
+        return rng.choice([["i", 5], ["none"]])
+    lens = [rng.choice([1, 2, 3, 4, -1]) for _ in range(rng.randrange(1, 3))]
+    items = [enumdc_dmgname(rng), ["t", "int"], ["f", 1], ["i", 9]][:rng.randrange(0, 5)]
+    return [rng.choice(["w", "w", "wn"]), lens, items]
+
+
+enumdc_DMKW = ["init", "repr", "eq", "order", "unsafe_hash", "frozen", "match_args", "kw_only", "slots",
+               "weakref_slot"]
+
+
+def enumdc_dmgen(rng):
+    n = rng.choice([0, 1, 2, 2, 3, 3, 4, 5])
+    fmts = [1, 2, 3, 4, 5]
+    rng.shuffle(fmts)
+    items = [enumdc_dmgitem(rng) for _ in range(n)]
+    if rng.random() < .1:
+        # two always-equal names of hash 7: `name in seen` compares them (`__eq__` runs, the second is a duplicate)
+        items = [["sub", "E", rng.choice(["a", "b"])], ["s", "c"], ["sub", "E", rng.choice(["a", "x"])]][:rng.randrange(1, 4)]
+    return {"fn": "enumdc.dm_make", "items": items,
+            "fields": rng.choice(["list"] * 8 + ["gen", "gen", "genfail", "int"]),
+            "kw": [[k, rng.random() < .5] for k in enumdc_DMKW if rng.random() < .3],
+            "bases": rng.random() < .3,
+            "ns": rng.choice([None, None, "None", [], [["q", 1]], [["a", 2], ["__module__", "nsm"]], [["b", 3]]]),
+            "module": rng.choice(["absent", "absent", None, "mm", 5]),
+            "gfm": rng.choice(["keep", "keep", "none", "empty", "zero", "x", "del", "ve", "aes"]),
+            "gf": rng.choice(["keep", "del", "ve", "te", "x", "nokey"]),
+            "fmts": fmts[:rng.randrange(0, 5)], "notyping": rng.random() < .3,
+            "mode": rng.choice(["ok", "ok", "raise", "ret7"]),
+            "callermod": enumdc_DMMOD,
+            "tfq": (enumdc_DmHT.__qualname__ if enumdc_DmHT.__module__ in ("builtins", "__main__")
+                    else enumdc_DmHT.__module__ + "." + enumdc_DmHT.__qualname__)}
+
+
 def enumdc_run(case):
     fn = case["fn"].split(".")[1]
+    if fn == "dm_make":
+        return enumdc_dmrun(case)
     if fn.startswith("dz_"):
         return enumdc_dzrun(case)
     if fn == "dp_class":

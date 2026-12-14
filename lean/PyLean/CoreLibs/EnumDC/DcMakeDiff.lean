@@ -1,0 +1,531 @@
+import PyLean.DiffCore
+import PyLean.CoreLibs.EnumDC.DcMake
+import PyLean.CoreLibs.EnumDC.DcProcessDiff
+
+/-! Differential-testing cases `enumdc.dm_make`: `makeDataclassS` (`make_dataclass`, Lib/dataclasses.py:1649-1773) run
+over a universe mirroring the objects the Python side builds:
+- field specs: exact `str`s; `str` subclasses (`sub k t id`) whose `__hash__` logs and raises `ValueError` (`HV`) or
+  `TypeError` (`HT`), logs and returns `7` with an `__eq__` that logs and is always true (`E`), or whose `isidentifier`
+  logs and returns `0` (`I`) or raises `KeyError` (`R`); tuples and lists; `int`s, `None`, `[]`; objects whose `__len__`
+  logs and gives the next of a list of lengths, with an `__iter__` over items (`w`) or with no iteration (`wn`);
+- `fields` itself an exact list, a generator logging each `next` (and raising `RuntimeError('g')` at its end, `genfail`),
+  or the `int` `5`;
+- `types.new_class` as `Lib/types.py:86-94` runs for these bases (no `__mro_entries__`, metaclass `type`): a new dict from
+  `type.__prepare__`, `exec_body(ns)`, then `type(name, bases, ns)`, whose namespace is a copy of `ns` with
+  `__module__` set to `'types'` (the globals of `new_class`'s frame) when absent;
+- `ns.update(x)` on that dict copying `x`'s stored items (`dict_dict_merge`: no hashing);
+- `sys._getframemodulename`/`sys._getframe` as the case replaces or deletes them; `sys.modules.get('typing')` gives
+  `typing` except during the decorator's FORWARDREF call when the case removes it;
+- the decorator is the Python side's stub: it records the keywords, `cls.__module__`, the class namespace and the
+  bases, calls `cls.__annotate__` (the function `make_dataclass` stored, run by `annotateMethodBody`) with each format,
+  logging results, then raises, returns `7` or returns the class; `annotations_to_string` builds its dict hashing each
+  key (`Lib/annotationlib.py:1150-1158`). -/
+
+namespace PyLean.CoreLibs.EnumDC
+
+open Lean PyLean PyLean.Diff
+
+inductive MO where
+  | none
+  | bool (b : Bool)
+  | int (n : Int)
+  | str (t : List Char)
+  /-- An instance of a `str` subclass: kind, text, identity. -/
+  | sub (k : String) (t : List Char) (id : Nat)
+  /-- An exact `tuple` or `list`, its items in the state (`DmS.seqs`). -/
+  | tup (i : Nat)
+  | lst (i : Nat)
+  | typ (n : String)
+  | fld (d : Int)
+  | w (i : Nat)
+  | wn (i : Nat)
+  /-- A list iterator, its remaining items in the state. -/
+  | lit (i : Nat)
+  | gen
+  | cls
+  | dict (i : Nat)
+  | cell (i : Nat)
+  | annfn (i : Nat)
+  | execfn (i : Nat)
+  | marker
+  | annlib
+  | fmtCls
+  | sysO
+  | emptyTup
+  | basesTup
+  | dcfn
+  | deco
+  | anyT
+  | fwdref
+  | fwdrefCls
+  | ann2str
+  | typingMod
+  | modsDict
+  | getM (o : MO)
+  | isidM (o : MO)
+  | updM (i : Nat)
+  | gfmF
+  | gfF
+  | frame (k : String)
+  | fglob (k : String)
+  deriving Inhabited, DecidableEq
+
+instance : Inhabited (AnnMCells MO) := ⟨⟨[], .none⟩⟩
+instance : Inhabited (ExecCells MO) := ⟨⟨.none, .none⟩⟩
+
+structure DmS where
+  seqs : Array (List MO) := #[]
+  dicts : Array (List (MO × MO)) := #[]
+  iters : Array (List MO) := #[]
+  gen : List MO := []
+  genFail : Bool := false
+  wlens : Array (List Int) := #[]
+  wk : Array Nat := #[]
+  witems : Array (List MO) := #[]
+  cells : Array Bool := #[]
+  annc : Array (AnnMCells MO) := #[]
+  execc : Array (ExecCells MO) := #[]
+  clsNs : Nat := 0
+  clsAnn : MO := .none
+  clsBases : List String := []
+  log : Array Json := #[]
+  gfm : String := "keep"
+  gf : String := "keep"
+  /-- `typing` is out of `sys.modules` now. -/
+  noTyping : Bool := false
+  notyping : Bool := false
+  mode : String := "ok"
+  fmts : List Int := []
+  callermod : String := ""
+  stash : Option MO := none
+  deriving Inhabited
+
+abbrev DmM := PyS DmS
+
+def mTxt : MO → List Char
+  | .str t => t
+  | .sub _ t _ => t
+  | _ => []
+
+def mLog (j : Json) : DmM Unit := modify fun s => { s with log := s.log.push j }
+
+def mStrHash (t : List Char) : Int := textHash t + 100
+
+def mSep : List (List Char) → List Char
+  | [] => []
+  | [x] => x
+  | x :: r => x ++ ", ".toList ++ mSep r
+
+def mRepr (s : DmS) : Nat → MO → List Char
+  | 0, _ => "<deep>".toList
+  | d + 1, o => match o with
+    | .none => "None".toList
+    | .bool b => (if b then "True" else "False").toList
+    | .int n => intText n
+    | .str t => strRepr t
+    | .sub _ t _ => strRepr t
+    | .tup i =>
+      let xs := s.seqs.getD i []
+      ['('] ++ mSep (xs.map (mRepr s d)) ++ (if xs.length == 1 then [','] else []) ++ [')']
+    | .lst i => ['['] ++ mSep ((s.seqs.getD i []).map (mRepr s d)) ++ [']']
+    | .typ n => "<class '".toList ++ n.toList ++ "'>".toList
+    | .w _ | .wn _ => "W".toList
+    | _ => "<obj>".toList
+
+def mNewDict (items : List (MO × MO)) : DmS → MO × DmS := fun s =>
+  (.dict s.dicts.size, { s with dicts := s.dicts.push items })
+
+def mDictGet (s : DmS) (i : Nat) : List (MO × MO) := s.dicts.getD i []
+
+def mDictSet (s : DmS) (i : Nat) (items : List (MO × MO)) : DmS := { s with dicts := s.dicts.set! i items }
+
+/-- A store into a universe dict whose keys never compare equal unless they are the same value. -/
+def mStore (items : List (MO × MO)) (k v : MO) : List (MO × MO) :=
+  if items.any (·.1 == k) then items.map (fun p => if p.1 == k then (k, v) else p) else items ++ [(k, v)]
+
+def mAttrErr (n : List Char) : PyExc := .named "AttributeError" s!"~no attribute {String.ofList n}"
+
+def mGetattr (o : MO) (n : List Char) : DmM MO := fun s =>
+  let r : Option MO := match o with
+    | .sysO =>
+      if n == "_getframemodulename".toList then (if s.gfm == "del" then none else some .gfmF)
+      else if n == "_getframe".toList then (if s.gf == "del" then none else some .gfF)
+      else if n == "modules".toList then some .modsDict
+      else none
+    | .modsDict => if n == "get".toList then some (.getM .modsDict) else none
+    | .frame k => if n == "f_globals".toList then some (.fglob k) else none
+    | .fglob k => if n == "get".toList then some (.getM (.fglob k)) else none
+    | .annlib =>
+      if n == "Format".toList then some .fmtCls
+      else if n == "ForwardRef".toList then some .fwdrefCls
+      else if n == "annotations_to_string".toList then some .ann2str
+      else none
+    | .fmtCls =>
+      if n == "STRING".toList then some (.int 4)
+      else if n == "FORWARDREF".toList then some (.int 3)
+      else if n == "VALUE".toList then some (.int 1)
+      else none
+    | .typingMod => if n == "Any".toList then some .anyT else none
+    | .str _ | .sub .. => if n == "isidentifier".toList then some (.isidM o) else none
+    | .dict i => if n == "update".toList then some (.updM i) else none
+    | _ => none
+  match r with
+  | some v => .ok v s
+  | none => .error (mAttrErr n) s
+
+def mHash (o : MO) : DmM Int :=
+  match o with
+  | .str t => pure (mStrHash t)
+  | .sub k t _ =>
+    if k == "HV" then do mLog (toJson [toJson "hash", toJson (String.ofList t)]); throw (.valueError "h")
+    else if k == "HT" then do mLog (toJson [toJson "hash", toJson (String.ofList t)]); throw (.typeError "ht")
+    else if k == "E" then do mLog (toJson [toJson "hash", toJson (String.ofList t)]); pure 7
+    else pure (mStrHash t)
+  | .int n => pure n
+  | .lst _ => throw (.typeError "unhashable type: 'list'")
+  | _ => pure 1234567
+
+/-- `annotations_to_string(annos)`, Lib/annotationlib.py:1150-1158: a new dict, per item the value (a `str` kept, a
+class by its qualified name, `None` by its repr), then the store hashing the key. -/
+def mAnn2Str : List (MO × MO) → List (MO × MO) → DmM (List (MO × MO))
+  | [], acc => pure acc
+  | (k, v) :: rest, acc => do
+    let v' : MO := match v with
+      | .str t => .str t
+      | .typ n => .str n.toList
+      | .none => .str "None".toList
+      | .anyT => .str "typing.Any".toList
+      | o => o
+    let _ ← mHash k
+    mAnn2Str rest (mStore acc k v')
+
+def mCall (f : MO) (args : List MO) : DmM MO := fun s =>
+  match f, args with
+  | .isidM o, [] =>
+    match o with
+    | .sub "I" t _ => .ok (.int 0) { s with log := s.log.push (toJson [toJson "isid", toJson (String.ofList t)]) }
+    | .sub "R" t _ => .error (.keyError "'i'") { s with log := s.log.push (toJson [toJson "isid", toJson (String.ofList t)]) }
+    | _ => .ok (.bool (isIdent (String.ofList (mTxt o)))) s
+  | .gfmF, [_] =>
+    if s.gfm == "keep" then .ok (.str s.callermod.toList) s else
+    let s1 := { s with log := s.log.push (toJson [toJson "gfm"]) }
+    match s.gfm with
+    | "none" => .ok .none s1
+    | "empty" => .ok (.str []) s1
+    | "zero" => .ok (.int 0) s1
+    | "x" => .ok (.str "xmod".toList) s1
+    | "ve" => .error (.valueError "gv") s1
+    | _ => .error (.named "enumdc_DmAE" "ga") s1
+  | .gfF, [_] =>
+    if s.gf == "keep" then .ok (.frame "real") s else
+    let s1 := { s with log := s.log.push (toJson [toJson "gf"]) }
+    match s.gf with
+    | "ve" => .error (.valueError "gfv") s1
+    | "te" => .error (.typeError "gt") s1
+    | "x" => .ok (.frame "x") s1
+    | _ => .ok (.frame "nokey") s1
+  | .getM .modsDict, [_] => .ok (if s.noTyping then .none else .typingMod) s
+  | .getM (.fglob k), [_, _] =>
+    .ok (if k == "real" then .str s.callermod.toList else if k == "x" then .str "gmod".toList else .str "__main__".toList) s
+  | .updM i, [.dict j] => .ok .none (mDictSet s i ((mDictGet s j).foldl (fun acc p => mStore acc p.1 p.2) (mDictGet s i)))
+  | .ann2str, [.dict j] =>
+    match mAnn2Str (mDictGet s j) [] s with
+    | .ok items s1 => let (d, s2) := mNewDict items s1; .ok d s2
+    | .error e s1 => .error e s1
+  | _, _ => .error (.typeError "~not callable") s
+
+def mIter (o : MO) : DmM MO := fun s =>
+  match o with
+  | .lst i | .tup i => .ok (.lit s.iters.size) { s with iters := s.iters.push (s.seqs.getD i []) }
+  | .gen => .ok .gen s
+  | .w i =>
+    .ok (.lit s.iters.size) { s with iters := s.iters.push (s.witems.getD i []), log := s.log.push (toJson [toJson "iter"]) }
+  | .wn _ => .error (.typeError "'enumdc_DmWN' object is not iterable") s
+  | .int _ => .error (.typeError "'int' object is not iterable") s
+  | .none => .error (.typeError "'NoneType' object is not iterable") s
+  | _ => .error (.typeError "~not iterable") s
+
+def mNext (o : MO) : DmM (Option MO) := fun s =>
+  match o with
+  | .lit i => match s.iters.getD i [] with
+    | [] => .ok none s
+    | x :: r => .ok (some x) { s with iters := s.iters.set! i r }
+  | .gen =>
+    let s1 := { s with log := s.log.push (toJson [toJson "next"]) }
+    match s.gen with
+    | x :: r => .ok (some x) { s1 with gen := r }
+    | [] => if s.genFail then .error (.named "RuntimeError" "g") s1 else .ok none s1
+  | _ => .error (.typeError "~not an iterator") s
+
+def mLen (o : MO) : DmM Int := fun s =>
+  match o with
+  | .tup i | .lst i => .ok (s.seqs.getD i []).length s
+  | .str t | .sub _ t _ => .ok t.length s
+  | .w i | .wn i =>
+    let lens := s.wlens.getD i [1]
+    let k := s.wk.getD i 0
+    let n := lens.getD (min k (lens.length - 1)) 1
+    let s1 := { s with wk := s.wk.set! i (k + 1), log := s.log.push (toJson [toJson "len", toJson n]) }
+    if n < 0 then .error (.valueError "__len__() should return >= 0") s1 else .ok n s1
+  | .int _ => .error (.typeError "object of type 'int' has no len()") s
+  | .none => .error (.typeError "object of type 'NoneType' has no len()") s
+  | _ => .error (.typeError "~no len()") s
+
+def mSetattr (o : MO) (n : List Char) (v : MO) : DmM Unit := fun s =>
+  match o with
+  | .cls =>
+    if n == "__annotate__".toList then .ok () { s with clsAnn := v }
+    else .ok () (mDictSet s s.clsNs (mStore (mDictGet s s.clsNs) (.str n) v))
+  | _ => .error (.typeError "~setattr") s
+
+def dmEnv : DcEnv DmS MO where
+  repr o := fun s => .ok (mRepr s 8 o) s
+  str o := fun s => .ok (mRepr s 8 o) s
+  truth o := pure (match o with
+    | .none => false
+    | .bool b => b
+    | .int n => n != 0
+    | .str t => !t.isEmpty
+    | .sub _ t _ => !t.isEmpty
+    | _ => true)
+  call := mCall
+  hash := mHash
+  getattr := mGetattr
+  getitem _ _ := throw (.typeError "~not subscriptable")
+  isNone o := o == .none
+  asStr o := match o with | .str t => some t | _ => none
+  asInt o := match o with | .int n => some n | _ => none
+  ofStr t := .str t
+  tupleItems _ := none
+  excParent c := if c == "enumdc_DmAE" then ["AttributeError"] else builtinParent c
+  same a b := a == b
+  typeOf _ := .typ "type"
+  noneO := .none
+  fmt o := fun s => .ok (mRepr s 8 o) s
+  isType o := pure (match o with | .typ _ | .cls => true | _ => false)
+  isStrInst o := pure (match o with | .str _ | .sub .. => true | _ => false)
+  getattrO _ _ := throw (.typeError "~getattr")
+  setattr := mSetattr
+  objSetattr _ _ _ := pure ()
+  iter := mIter
+  next := mNext
+  iterAll _ := throw (.typeError "~iter")
+  dictTab _ _ := none
+  neZero _ := pure true
+  proxyable _ := false
+  tpName o := match o with
+    | .wn _ => "enumdc_DmWN".toList
+    | .w _ => "enumdc_DmW".toList
+    | .int _ => "int".toList
+    | .none => "NoneType".toList
+    | _ => "object".toList
+  proxy o := o
+
+def mEqB (a b : MO) : DmM Bool :=
+  let lg (x y : List Char) : DmM Bool := do
+    mLog (toJson [toJson "eq", toJson (String.ofList x), toJson (String.ofList y)]); pure true
+  match a, b with
+  | .sub "E" x _, .sub _ y _ => lg x y
+  | .sub "E" x _, .str y => lg x y
+  | .sub "E" x _, _ => lg x "?".toList
+  | .str x, .sub "E" y _ => lg y x
+  | .sub _ x _, .sub "E" y _ => lg y x
+  | _, .sub "E" y _ => lg y "?".toList
+  | .str x, .sub _ y _ => pure (x == y)
+  | .sub _ x _, .str y => pure (x == y)
+  | .sub _ x _, .sub _ y _ => pure (x == y)
+  | _, _ => pure (a == b)
+
+def dmCallKwBase : MO → List MO → List (List Char × MO) → DmM MO
+  | .fwdrefCls, _, _ => pure .fwdref
+  | _, _, _ => throw (.typeError "~not callable")
+
+/-- `types.new_class(name, bases, kwds, exec_body)` for these bases (Lib/types.py:86-94): `type.__prepare__` gives a
+new dict, `exec_body` runs on it, then `type_new` copies it into the class namespace, adding `__module__` (`'types'`)
+when absent. -/
+def mNewClass (_name bases _kwds eb : MO) : DmM MO := fun s =>
+  let (ns, s1) := mNewDict [] s
+  let cells := match eb with
+    | .execfn i => s1.execc.getD i default
+    | _ => default
+  match execBodyBody dmEnv cells ns s1 with
+  | .error e s2 => .error e s2
+  | .ok _ s2 =>
+    let i := match ns with | .dict i => i | _ => 0
+    let items := mDictGet s2 i
+    let items' := if items.any (·.1 == .str "__module__".toList) then items
+      else items ++ [(.str "__module__".toList, .str "types".toList)]
+    let (d, s3) := mNewDict items' s2
+    let di := match d with | .dict i => i | _ => 0
+    .ok .cls { s3 with clsNs := di, clsBases := if bases == .basesTup then ["enumdc_DmB"] else ["object"] }
+
+def dmMWith (tfq : List Char) (ck : MO → List MO → List (List Char × MO) → DmM MO) : MkEnv DmS MO where
+  eqB := mEqB
+  lenO := mLen
+  noIterSeq o := match o with | .wn _ | .int _ | .none => true | _ => false
+  exactLen s o := match o with | .tup i | .lst i => some (s.seqs.getD i []).length | _ => none
+  callKw := ck
+  typeFQ o := match o with
+    | .sub "HT" _ _ => tfq
+    | .lst _ => "list".toList
+    | _ => "object".toList
+  strHash := mStrHash
+  mkDict items := mNewDict items
+  newCell b s := (.cell s.cells.size, { s with cells := s.cells.push b })
+  cellGet s c := match c with | .cell i => s.cells.getD i true | _ => true
+  cellSet s c b := match c with | .cell i => { s with cells := s.cells.set! i b } | _ => s
+  newAnnotate c s := (.annfn s.annc.size, { s with annc := s.annc.push c })
+  newExecBody c s := (.execfn s.execc.size, { s with execc := s.execc.push c })
+  newClass := mNewClass
+  importFrom _ _ := pure .anyT
+  anyMarker := .marker
+  annlib := .annlib
+  sysO := .sysO
+  oneO := .int 1
+  emptyTuple := .emptyTup
+  dataclassO := .dcfn
+
+def dmM0 (tfq : List Char) : MkEnv DmS MO := dmMWith tfq dmCallKwBase
+
+/-- The cells of the function stored as `cls.__annotate__`. -/
+def mAnnCells (s : DmS) : AnnMCells MO :=
+  match s.clsAnn with
+  | .annfn i => s.annc.getD i default
+  | _ => default
+
+def mEnc0 : MO → Json
+  | .none => Json.null
+  | .bool b => toJson b
+  | .int n => toJson n
+  | .str t => toJson [toJson "s", toJson (String.ofList t)]
+  | .sub _ t _ => toJson [toJson "s", toJson (String.ofList t)]
+  | .anyT => toJson [toJson "any"]
+  | .fwdref => toJson [toJson "fr"]
+  | .typ n => toJson [toJson "t", toJson n]
+  | .cls => toJson [toJson "t", toJson "C"]
+  | .fld d => toJson [toJson "f", toJson d]
+  | _ => toJson [toJson "o", toJson "?"]
+
+def mEnc (s : DmS) : MO → Json
+  | .dict i => toJson [toJson "d", toJson ((mDictGet s i).map fun p => toJson [mEnc0 p.1, mEnc0 p.2])]
+  | o => mEnc0 o
+
+def mExcJ (e : PyExc) : Json := toJson [toJson "exc", toJson e.className, toJson e.message]
+
+/-- The decorator stub of the Python side (`enumdc_dmdeco`). -/
+def mDeco (tfq : List Char) (c : MO) (kw : List (List Char × MO)) : DmM MO := fun s0 =>
+  let s := { s0 with stash := some c }
+  let ns := mDictGet s s.clsNs
+  let mod := ((ns.find? (·.1 == .str "__module__".toList)).map (·.2)).getD .none
+  let ent := toJson [toJson "deco", toJson (kw.map fun p => toJson [toJson (String.ofList p.1), mEnc0 p.2]), mEnc0 mod,
+    toJson (ns.map fun p => toJson [mEnc0 p.1, mEnc0 p.2]), toJson s.clsBases]
+  let s := { s with log := s.log.push ent }
+  let s := s.fmts.foldl (fun st fmt =>
+      let st1 := { st with noTyping := st.notyping && fmt == 3 }
+      match annotateMethodBody dmEnv (dmM0 tfq) (mAnnCells st1) (.int fmt) st1 with
+      | .ok r st2 => { st2 with noTyping := false, log := st2.log.push (toJson [toJson "ann", toJson fmt, mEnc st2 r]) }
+      | .error e st2 =>
+        { st2 with noTyping := false, log := st2.log.push (toJson [toJson "annexc", toJson fmt, toJson e.className, toJson e.message]) })
+    s
+  if s.mode == "raise" then .error (.named "RuntimeError" "deco") s
+  else if s.mode == "ret7" then .ok (.int 7) s
+  else .ok c s
+
+def dmM (tfq : List Char) : MkEnv DmS MO :=
+  dmMWith tfq fun f a kw => match f, a with
+    | .deco, [c] => mDeco tfq c kw
+    | _, _ => dmCallKwBase f a kw
+
+/-- An item of the case. -/
+partial def mDec (j : Json) : StateM DmS MO := do
+  let a := (j.getArr?.toOption).getD #[]
+  let tag := ((a.getD 0 .null).getStr?.toOption).getD ""
+  let str (i : Nat) : String := ((a.getD i .null).getStr?.toOption).getD ""
+  let arr (i : Nat) : List Json := (((a.getD i .null).getArr?.toOption).getD #[]).toList
+  match tag with
+  | "s" => pure (.str (str 1).toList)
+  | "sub" => do
+    let s ← get
+    let id := s.log.size
+    set { s with log := s.log.push Json.null }
+    pure (.sub (str 1) (str 2).toList id)
+  | "i" => pure (.int (((a.getD 1 .null).getInt?.toOption).getD 0))
+  | "none" => pure .none
+  | "tu" | "li" => do
+    let xs ← (arr 1).mapM mDec
+    let s ← get
+    set { s with seqs := s.seqs.push xs }
+    pure (if tag == "tu" then .tup s.seqs.size else .lst s.seqs.size)
+  | "t" => pure (.typ (str 1))
+  | "f" => pure (.fld (((a.getD 1 .null).getInt?.toOption).getD 0))
+  | "w" | "wn" => do
+    let lens := (arr 1).map fun x => (x.getInt?.toOption).getD 0
+    let items ← (arr 2).mapM mDec
+    let s ← get
+    let i := s.wlens.size
+    set { s with wlens := s.wlens.push lens, wk := s.wk.push 0, witems := s.witems.push items }
+    pure (if tag == "w" then .w i else .wn i)
+  | _ => pure .none
+
+def mJsonVal (j : Json) : MO :=
+  match j with
+  | .str x => .str x.toList
+  | j => match j.getInt? with
+    | .ok n => .int n
+    | .error _ => .none
+
+def runDM (j : Json) : Except String Json := do
+  let (items, s0) := ((dpArr j "items").toList.mapM mDec).run {}
+  -- the identities given to `str` subclass instances were counted in `log`; start the log empty
+  let s0 := { s0 with log := #[] }
+  let fk := jStr j "fields"
+  let fields : MO :=
+    if fk == "list" then .lst s0.seqs.size else if fk == "gen" || fk == "genfail" then .gen else .int 5
+  let s0 := { s0 with gen := items, genFail := fk == "genfail", seqs := s0.seqs.push items }
+  let kwl := dpArr j "kw"
+  let kwOf (k : String) : Option MO := (kwl.toList.findSome? fun e =>
+    let a := (e.getArr?.toOption).getD #[]
+    if ((a.getD 0 .null).getStr?.toOption) == some k then
+      some (MO.bool (((a.getD 1 .null).getBool?.toOption).getD false)) else none)
+  let k : DcKw MO :=
+    { init := kwOf "init", repr := kwOf "repr", eq := kwOf "eq", order := kwOf "order",
+      unsafeHash := kwOf "unsafe_hash", frozen := kwOf "frozen", matchArgs := kwOf "match_args",
+      kwOnly := kwOf "kw_only", slots := kwOf "slots", weakrefSlot := kwOf "weakref_slot" }
+  let bases : Option MO := if jTrue j "bases" then some .basesTup else none
+  let nsJ := (j.getObjVal? "ns").toOption.getD .null
+  let (nsOpt, s0) : Option MO × DmS := match nsJ with
+    | .null => (none, s0)
+    | .str _ => (some .none, s0)
+    | .arr es =>
+      let its := es.toList.map fun e =>
+        let a := (e.getArr?.toOption).getD #[]
+        (MO.str (((a.getD 0 .null).getStr?.toOption).getD "").toList, mJsonVal (a.getD 1 .null))
+      let (d, s1) := mNewDict its s0
+      (some d, s1)
+    | _ => (none, s0)
+  let modJ := (j.getObjVal? "module").toOption.getD .null
+  let module : Option MO := match modJ with
+    | .str "absent" => none
+    | .null => some .none
+    | j' => some (mJsonVal j')
+  let fmts := (dpArr j "fmts").toList.map fun x => (x.getInt?.toOption).getD 0
+  let s0 :=
+    { s0 with gfm := jStr j "gfm", gf := jStr j "gf", notyping := jTrue j "notyping", mode := jStr j "mode",
+              fmts := fmts, callermod := jStr j "callermod" }
+  let tfq := (jStr j "tfq").toList
+  let r := makeDataclassS dmEnv (dmM tfq) (fun b => .bool b) (.str "C".toList) fields bases nsOpt k module (some .deco) s0
+  let (res, s1) := match r with
+    | .ok v s1 => (toJson [toJson "ok", mEnc s1 v], s1)
+    | .error e s1 => (mExcJ e, s1)
+  let (post, s2) : Json × DmS := match s1.stash with
+    | none => (Json.null, s1)
+    | some _ =>
+      match annotateMethodBody dmEnv (dmM0 tfq) (mAnnCells s1) (.int 1) s1 with
+      | .ok d s2 =>
+        let ns := mDictGet s2 s2.clsNs
+        let mod := ((ns.find? (·.1 == .str "__module__".toList)).map (·.2)).getD .none
+        (toJson [toJson "ok", mEnc s2 d, mEnc0 mod], s2)
+      | .error e s2 => (mExcJ e, s2)
+  pure (Json.mkObj [("ok", toJson [res, post, toJson s2.log.toList])])
+
+end PyLean.CoreLibs.EnumDC
