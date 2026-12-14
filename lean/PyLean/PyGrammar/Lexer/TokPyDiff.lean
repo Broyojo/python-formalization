@@ -1,6 +1,7 @@
 import PyLean.DiffCore
 import PyLean.PyGrammar.Lexer.TokPyRepr
 import PyLean.PyGrammar.Lexer.TokPyOpen
+import PyLean.PyGrammar.Lexer.TokPyFormat
 
 /-! Difftest handler for the `Lib/tokenize.py` models of `TokPy`: `fn` starts with `tok.`. -/
 
@@ -142,6 +143,31 @@ def decUEnc (j : Json) : Except String UEnc := do
 
 def encUExn (e : Exn) : Json := Json.arr #[toJson "exc", toJson e.mro, toJson (lit e.msg)]
 
+/-- `{"e": exc}` or the value `ok` decodes. -/
+def decOrExn {α : Type} (j : Json) (ok : Json → Except String α) : Except String (Except Exn α) :=
+  match j.getObjVal? "e" with
+  | .ok e => return .error (← decExn e)
+  | .error _ => return .ok (← ok j)
+
+/-- An object's attributes, as `[name, {"s": str} | {"e": exc}]` pairs; others are missing. -/
+def decAttrs (j : Json) : Except String Attrs := do
+  let ps ← j.getArr?
+  let es ← ps.toList.mapM fun p => do
+    let a ← p.getArr?
+    let k ← a[0]!.getStr?
+    return (k, ← decOrExn a[1]! fun v => do fromJson? (← field v "s"))
+  return fun name => (es.lookup name).getD (.error (excOf "AttributeError" name))
+
+def decFTok (j : Json) : Except String FTok := do
+  let a ← j.getArr?
+  return { type := ← a[0]!.getInt?, string := ← fromJson? a[1]!, start := ← decPair a[2]!,
+           stop := ← decPair a[3]! }
+
+def decTheme (j : Json) : Except String (Except Exn FTheme) :=
+  decOrExn j fun v => do
+    return { syn := ← decOrExn (← field v "syn") fun w => do decAttrs (← field w "a"),
+             tok := ← decOrExn (← field v "tok") fun w => do decAttrs (← field w "a") }
+
 def encUState (s : UState) : Json :=
   Json.arr #[toJson s.tokens, toJson s.prevRow, toJson s.prevCol,
     match s.prevType with | some t => toJson t | none => Json.null, toJson s.prevLine,
@@ -179,6 +205,21 @@ def handler : Handler := fun fn j =>
       let r := tokenInfoRepr (← getInt j "t") (← fromJson? (← field j "s")) (← decPair (← field j "a"))
         (← decPair (← field j "b")) (← fromJson? (← field j "l"))
       return Json.mkObj [("ok", match r with | .ok s => toJson s | .error e => encUExn e)]
+  else if fn == "tok.fmt" then
+    some do
+      let gt ← (← field j "gt").getArr?
+      let t0 ← decTheme gt[0]!
+      let t1 ← decTheme gt[1]!
+      let G : GetTheme := fun b => if b then t1 else t0
+      let toks ← decOrExn (← field j "toks") fun v => do
+        let items ← (← (← field v "items").getArr?).toList.mapM decFTok
+        return (items, ← decOptExn (← field v "fin"))
+      let F := formatTokens G (← getBool j "color") (← getBool j "exact") toks
+      let outs := (List.range (← getNat j "n")).map fun k => match F k with
+        | .yield l => Json.arr #[toJson "y", toJson l]
+        | .stop => Json.arr #[toJson "stop"]
+        | .raise e => encUExn e
+      return Json.mkObj [("ok", Json.arr outs.toArray)]
   else if fn == "tok.open" then
     some do
       let res (k : String) : Except String (Except Exn Unit) := do

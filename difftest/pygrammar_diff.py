@@ -1312,6 +1312,137 @@ def unt_rand_state(rng):
             [ord(x) for x in rng.choice(UNT_LINES)], rng.choice([None, None, [ord(x) for x in "ascii"]])]
 
 
+FMT_EXC = ["ValueError", "AttributeError", "KeyboardInterrupt", "LookupError"]
+FMT_VALS = ["", "C", "\x1b[0m", "\x1b[1;31m", "<", ">", "é", "  "]
+FMT_SYN = ["comment", "string", "reset", "number", "op", "soft_keyword"]
+FMT_TOK = ["whitespace", "error", "position", "delimiter"]
+FMT_STRS = ["", "x", "+", "**=", "(", ")", "->", "...", "!=", "'a'", "\n", "é", "\udcff", "~", "a" * 20,
+            ":=", "@", "if", "\\"]
+
+
+def fmt_val(rng, p):
+    if rng.random() < p:
+        return {"_e": tok_exc_spec(rng, FMT_EXC)}
+    return {"s": rng.choice(FMT_VALS)}
+
+
+def fmt_attrs(rng, names, p):
+    return [[n, fmt_val(rng, p)] for n in names]
+
+
+def fmt_theme(rng):
+    if rng.random() < 0.04:
+        return {"_e": tok_exc_spec(rng, FMT_EXC)}
+    p = rng.choice([0, 0, 0, 0.02, 0.1])
+    return {"syn": {"_e": tok_exc_spec(rng, FMT_EXC)} if rng.random() < 0.03 else {"a": fmt_attrs(rng, FMT_SYN, p)},
+            "tok": {"_e": tok_exc_spec(rng, FMT_EXC)} if rng.random() < 0.03 else {"a": fmt_attrs(rng, FMT_TOK, p)}}
+
+
+def fmt_strip(x):
+    if isinstance(x, dict):
+        return {("e" if k == "_e" else k): (tok_strip(v) if k == "_e" else
+                                             [[n, fmt_strip(w)] for n, w in v] if k == "a" else fmt_strip(v))
+                for k, v in x.items()}
+    if isinstance(x, list):
+        return [fmt_strip(v) for v in x]
+    if isinstance(x, str):
+        return [ord(c) for c in x]
+    return x
+
+
+def gen_case_fmt(rng):
+    big = [0, 1, 9, 10, 99, 100, 12345, -1, -12, 10 ** 12]
+    items = []
+    for _ in range(rng.choice([0, 1, 2, 3, 5])):
+        t = rng.choice(list(range(0, 70)) + [55] * 10 + [256, 70, -1, 100, 300])
+        pos = [rng.choice(big), rng.choice(big)], [rng.choice(big), rng.choice(big)]
+        items.append([t, rng.choice(FMT_STRS), pos[0], pos[1]])
+    toks = ({"_e": tok_exc_spec(rng, FMT_EXC)} if rng.random() < 0.04 else
+            {"items": items, "fin": tok_exc_spec(rng, FMT_EXC) if rng.random() < 0.1 else None})
+    raw = {"gt": [fmt_theme(rng), fmt_theme(rng)], "toks": toks, "color": rng.random() < 0.5,
+           "exact": rng.random() < 0.5, "n": len(items) + 2}
+    c = {"mod": "pygrammar", "fn": "tok.fmt", "_raw": raw}
+    for k, v in raw.items():
+        if k == "toks":
+            v = ({"e": tok_strip(v["_e"])} if "_e" in v else
+                 {"items": [[t, [ord(x) for x in s], a, b] for t, s, a, b in v["items"]],
+                  "fin": None if v["fin"] is None else tok_strip(v["fin"])})
+        elif k == "gt":
+            v = fmt_strip(v)
+        c[k] = v
+    return c
+
+
+def fmt_obj(spec):
+    vals = dict((n, v) for n, v in spec)
+
+    class O:
+        def __getattr__(self, name):
+            v = vals[name]
+            if "_e" in v:
+                raise tok_mk_exc(v["_e"])
+            return v["s"]
+    return O()
+
+
+def fmt_mk_theme(spec):
+    if "_e" in spec:
+        raise tok_mk_exc(spec["_e"])
+    syn, tok = spec["syn"], spec["tok"]
+    so = None if "_e" in syn else fmt_obj(syn["a"])
+    to = None if "_e" in tok else fmt_obj(tok["a"])
+
+    class Th:
+        @property
+        def syntax(self):
+            if so is None:
+                raise tok_mk_exc(syn["_e"])
+            return so
+
+        @property
+        def tokenize(self):
+            if to is None:
+                raise tok_mk_exc(tok["_e"])
+            return to
+    return Th()
+
+
+def run_python_fmt(c):
+    import _colorize
+    raw = c["_raw"]
+
+    def get_theme(*, force_no_color):
+        return fmt_mk_theme(raw["gt"][1 if force_no_color else 0])
+    toks = raw["toks"]
+
+    class It:
+        def __iter__(self):
+            if "_e" in toks:
+                raise tok_mk_exc(toks["_e"])
+            return self._gen()
+
+        def _gen(self):
+            for t, s, a, b in toks["items"]:
+                yield tokenize.TokenInfo(t, s, tuple(a), tuple(b), "")
+            if toks["fin"] is not None:
+                raise tok_mk_exc(toks["fin"])
+    saved = _colorize.get_theme
+    _colorize.get_theme = get_theme
+    out = []
+    try:
+        g = tokenize._format_tokens(It(), color=raw["color"], exact=raw["exact"])
+        for _ in range(raw["n"]):
+            try:
+                out.append(["y", [ord(x) for x in next(g)]])
+            except StopIteration:
+                out.append(["stop"])
+            except BaseException as e:
+                out.append(unt_exc(e))
+    finally:
+        _colorize.get_theme = saved
+    return {"ok": out}
+
+
 def gen_case_untok(rng):
     r = rng.random()
     if r < 0.1:
@@ -1488,6 +1619,8 @@ def run_python_open(c):
 def gen_case_tokenize(rng):
     if rng.random() < 0.08:
         return gen_case_open(rng)
+    if rng.random() < 0.08:
+        return gen_case_fmt(rng)
     if rng.random() < 0.4:
         c = gen_case_untok(rng)
         c["enc"] = untok_enc_table(c)
@@ -1646,6 +1779,8 @@ def run_python_tokenize(c):
         return run_python_untok(c)
     if fn == "tok.open":
         return run_python_open(c)
+    if fn == "tok.fmt":
+        return run_python_fmt(c)
     if fn == "tok.detect":
         rl, readline = tok_make_readline(c)
         try:

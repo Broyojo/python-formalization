@@ -19,7 +19,7 @@ Lib/tokenize.py	458	471	open	open(filename)	todo		awaiting review: entry pygramm
 Lib/tokenize.py	473	499	tokenize	tokenize(readline)	todo		awaiting review: entry pygrammar-tok-tokenize (rl_gen citation fixed to :493)
 Lib/tokenize.py	501	507	generate_tokens	generate_tokens(readline)	modelled	pygrammar-tok-generate	
 Lib/tokenize.py	510	532	_get_token_colors	_get_token_colors(syntax, tokenize)	modelled	pygrammar-tok-colors	
-Lib/tokenize.py	535	556	_format_tokens	_format_tokens(tokens, *, color=False, exact=False)	todo		changed-in-3.15: new function; not yet modelled (theme colors and % formatting)
+Lib/tokenize.py	535	556	_format_tokens	_format_tokens(tokens, *, color=False, exact=False)	todo		awaiting review: entry pygrammar-tok-format
 Lib/tokenize.py	559	615	_main	_main(args=None)	todo		changed-in-3.15: not yet modelled (argparse, file I/O, stdout)
 Lib/tokenize.py	617	625	_transform_msg	_transform_msg(msg)	modelled	pygrammar-tok-cgen,pygrammar-tok-transform-msg	
 Lib/tokenize.py	627	640	_generate_tokens_from_c_tokenizer	_generate_tokens_from_c_tokenizer(source, encoding=None, extra_tokens=False)	todo		awaiting review: entry pygrammar-tok-cgen (TokenError cited :163; CGenSpec now conjoins translate_cases)

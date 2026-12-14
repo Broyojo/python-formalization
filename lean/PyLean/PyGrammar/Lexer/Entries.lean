@@ -6,6 +6,7 @@ import PyLean.PyGrammar.Lexer.TokPyProps
 import PyLean.PyGrammar.Lexer.TokPyGen
 import PyLean.PyGrammar.Lexer.TokPyRepr
 import PyLean.PyGrammar.Lexer.TokPyOpen
+import PyLean.PyGrammar.Lexer.TokPyFormat
 
 /-! Registry entries for the `Lexer` part of `PyGrammar`. -/
 
@@ -294,7 +295,16 @@ def entries : List Entry := [
     status := .proven
     prop := ``TokPy.OpenSpec
     thm := some ``TokPy.openSpec_proven
-    notes := "builtins.open, seek, close, TextIOWrapper and the mode assignment are fallible callbacks." }
+    notes := "builtins.open, seek, close, TextIOWrapper and the mode assignment are fallible callbacks." },
+  { id := "pygrammar-tok-format"
+    pyFile := "Lib/tokenize.py"
+    pyFns := ["_format_tokens", "_get_token_colors", "TokenInfo.exact_type"]
+    statement := "_format_tokens(tokens, color=, exact=), a generator, for every get_theme, theme attribute reads (str or raise), iterable and flags, by its k-th next(): get_theme(force_no_color=not color), theme.syntax, theme.tokenize, _get_token_colors and iter(tokens) run at the first next() and the first to raise ends it; each line reads t.position/t.delimiter four times, s.reset, tok_name[exact_type if exact else type] (KeyError), s.reset again, and is the colored range, ' ' * (20 - len(visible range)), the color (s.reset when the type has none), the name and repr(string) padded to 15; a failing line or the iterator's end ends the generator."
+    source := "Lib/tokenize.py:535-556"
+    status := .proven
+    prop := ``TokPy.FormatTokensSpec
+    thm := some ``TokPy.formatTokensSpec_proven
+    notes := "_colorize.get_theme is a parameter; send/throw/close out of scope." }
 ]
 
 end PyLean.PyGrammar.Lexer
