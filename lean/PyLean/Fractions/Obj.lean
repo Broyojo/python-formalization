@@ -168,7 +168,7 @@ structure Rt where
   toInt : Val → M Int
   unary : UOp → Val → M Val
   binary : BOp → Val → Val → M Val
-  /-- `Fraction(x, y)` when `x` and `y` are not both exact ints, fractions.py:291-300. -/
+  /-- `Fraction(x, y)` when `x` and `y` are not both exact ints, fractions.py:292-300. -/
   ctor2 : Val → Val → M Val
 
 /-- `Decimal(int)` and `Decimal.as_integer_ratio` of the loaded `decimal` module. -/
@@ -338,7 +338,7 @@ def cmpV (rt : Rt) (op : Op) : Val → Val → M Val
   | .float a, .float b => pure (.bool (op.float a b))
   | x, y => rt.binary (.cmp op) x y
 
-/-! ## `_from_coprime_ints`, fractions.py:361-371 -/
+/-! ## `_from_coprime_ints`, fractions.py:362-371 -/
 
 /-- `"', '".join(sorted_methods)`. -/
 def joinQuoted : List (List Char) → List Char
@@ -346,14 +346,14 @@ def joinQuoted : List (List Char) → List Char
   | [m] => m
   | m :: ms => m ++ "', '".toList ++ joinQuoted ms
 
-/-- The refusal of `object_new` for an abstract class, Objects/typeobject.c:7478-7521. -/
+/-- The refusal of `object_new` for an abstract class, Objects/typeobject.c:7477-7523. -/
 def abstractMsg (name : List Char) (ms : List (List Char)) : String :=
   String.ofList ("Can't instantiate abstract class ".toList ++ name ++
     " without an implementation for abstract method".toList ++
     (if ms.length > 1 then ['s'] else []) ++ " '".toList ++ joinQuoted ms ++ "'".toList)
 
-/-- `cls._from_coprime_ints(numerator, denominator)`, fractions.py:361-371:
-`super(Fraction, cls).__new__(cls)` is `object_new` (Objects/typeobject.c:7461-7527; no
+/-- `cls._from_coprime_ints(numerator, denominator)`, fractions.py:362-371:
+`super(Fraction, cls).__new__(cls)` is `object_new` (Objects/typeobject.c:7461-7529; no
 excess arguments, so the abstract-class check, then a new object), then the two slot stores.
 The arguments are stored as given. -/
 def fromCoprimeInts (rt : Rt) (c : Nat) (n d : Val) : M Val := do
@@ -380,12 +380,12 @@ def callFCI (rt : Rt) (c : Nat) (r : Except (List Char) (List Val)) : M Val :=
       "Fraction._from_coprime_ints() missing 1 required positional argument: 'denominator'")
   | .ok l => throw (.typeError (fciArityMsg l.length))
 
-/-! ## The alternate constructors, fractions.py:313-359 -/
+/-! ## The alternate constructors, fractions.py:314-359 -/
 
 def fromNumberMsg : String :=
   "argument should be a Rational instance or have the as_integer_ratio() method"
 
-/-- `cls.from_number(number)`, fractions.py:313-333. -/
+/-- `cls.from_number(number)`, fractions.py:314-333. -/
 def fromNumber (rt : Rt) (D : DecTwin) (c : Nat) (x : Val) : M Val := do
   if let .int n := x then return ← fromCoprimeInts rt c (.int n) (.int 1)
   if ← isRational rt x then
@@ -399,7 +399,7 @@ def fromNumber (rt : Rt) (D : DecTwin) (c : Nat) (x : Val) : M Val := do
   if takes then callFCI rt c (← ratioOf rt D x)
   else throw (.typeError fromNumberMsg)
 
-/-- `"%s.from_float() only takes floats, not %r (%s)" % (cls.__name__, f, type(f).__name__)`
+/-- `cls.from_float(f)`, fractions.py:336-347. The message is `"%s.from_float() only takes floats, not %r (%s)" % (cls.__name__, f, type(f).__name__)`
 (the repr runs while formatting, after both names are read). -/
 def fromFloat (rt : Rt) (c : Nat) (f : Val) : M Val := do
   if ← isIntegral rt f then return ← (rt.cls c).call [f]
@@ -411,7 +411,7 @@ def fromFloat (rt : Rt) (c : Nat) (f : Val) : M Val := do
       r ++ " (".toList ++ tn ++ ")".toList)))
   | some _ => callFCI rt c (← ratioOf rt DecTwin.c f)
 
-/-- `cls.from_decimal(dec)`, fractions.py:349-359. An Integral becomes `Decimal(int(dec))`;
+/-- `cls.from_decimal(dec)`, fractions.py:350-359. An Integral becomes `Decimal(int(dec))`;
 anything else must be a `Decimal`; then `dec.as_integer_ratio()` is unpacked into
 `_from_coprime_ints`. -/
 def fromDecimal (rt : Rt) (D : DecTwin) (c : Nat) (x : Val) : M Val := do
@@ -483,7 +483,7 @@ def absF (rt : Rt) (i : Nat) : M Val := do
 
 /-! ## Comparisons, fractions.py:1021-1057 -/
 
-/-- The `numbers.Rational` branch of `_richcmp`, fractions.py:1031-1033:
+/-- The `numbers.Rational` branch of `_richcmp`, fractions.py:1032-1034:
 `op(self._numerator * other.denominator, self._denominator * other.numerator)`, evaluated
 left to right. -/
 def richcmpRat (rt : Rt) (op : Op) (self : Nat) (other : Val) : M Val := do
@@ -502,8 +502,8 @@ def callRichcmpRat (rt : Rt) (op : Op) (self : Nat) (other : Val) : M Val := do
   | some g => g other op
   | none => richcmpRat rt op self other
 
-/-- `op(self, F)` where `F = self.from_float(other)` (fractions.py:1038). With `F` a
-Fraction of `self`'s class, `do_richcompare` (Objects/object.c:1048-1095) calls
+/-- `op(self, F)` where `F = self.from_float(other)` (fractions.py:1039). With `F` a
+Fraction of `self`'s class, `do_richcompare` (Objects/object.c:1048-1094) calls
 `type(self).__lt__` = `Fraction.__lt__`, i.e. `self._richcmp(F, op)`; on `NotImplemented` the
 reflected `F._richcmp(self, swapped op)`; then the `TypeError`. Any other `F` is compared by
 the operator itself. -/
@@ -599,14 +599,14 @@ def ctorPair (rt : Rt) (n d : Val) : M Val :=
     fromCoprimeInts rt 0 (.int r.num) (.int r.den)
   | n, d => rt.ctor2 n d
 
-/-- `__rpow__(b, a, modulo=None)`, fractions.py:919-933, in source order. -/
-def rpow (rt : Rt) (b : Nat) (a : Val) (modulo : Val) : M Val := do
-  if modulo ≠ .none then return .notImpl
-  let first ← do
-    if ← truthV rt (← eqV rt (← getF b).den (.int 1)) then
-      truthV rt (← geV rt (← getF b).num (.int 0))
-    else pure false
-  if first then return ← powV rt a (← getF b).num
+/-- `b._denominator == 1 and b._numerator >= 0` (fractions.py:923). -/
+def rpowFirst (rt : Rt) (b : Nat) : M Bool := do
+  if ← truthV rt (← eqV rt (← getF b).den (.int 1)) then
+    truthV rt (← geV rt (← getF b).num (.int 0))
+  else pure false
+
+/-- `__rpow__` after the first test fails, fractions.py:927-933. -/
+def rpowRest (rt : Rt) (b : Nat) (a : Val) : M Val := do
   if ← isRational rt a then
     let an ← numeratorOf rt a
     let ad ← denominatorOf rt a
@@ -617,5 +617,11 @@ def rpow (rt : Rt) (b : Nat) (a : Val) (modulo : Val) : M Val := do
     return ← powV rt a (← getF b).num
   let x ← floatF rt b
   powV rt a (.float x)
+
+/-- `__rpow__(b, a, modulo=None)`, fractions.py:919-933, in source order. -/
+def rpow (rt : Rt) (b : Nat) (a : Val) (modulo : Val) : M Val := do
+  if modulo ≠ .none then return .notImpl
+  if ← rpowFirst rt b then return ← powV rt a (← getF b).num
+  rpowRest rt b a
 
 end PyLean.Fractions.Obj

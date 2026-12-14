@@ -3,7 +3,7 @@ import PyLean.Binary64.RatioProps
 
 /-!
 Whole-body properties of `Fraction.from_number`, `from_float` and `from_decimal`
-(fractions.py:313-359): the branch each kind of argument takes, the exact result for every
+(fractions.py:314-359): the branch each kind of argument takes, the exact result for every
 builtin argument (a float through `float.as_integer_ratio`, exact for every finite double), the
 exact `TypeError` texts, and, for an object the model does not compute, every answer it gives
 in the order the source asks, with each exception propagated and the state it leaves.
@@ -54,7 +54,7 @@ end
 
 /-! ## `from_number` -/
 
-/-- `Fraction.from_number(x)` (fractions.py:313-333), in the source's order: an exact int is
+/-- `Fraction.from_number(x)` (fractions.py:314-333), in the source's order: an exact int is
 stored over 1; a `numbers.Rational` (a bool, a Fraction, a registered object) is stored as
 its `numerator` and `denominator` answer, unnormalized; a float, or a non-type with
 `as_integer_ratio`, is unpacked into `_from_coprime_ints`; anything else is the `TypeError`.
@@ -150,7 +150,7 @@ end
 def fromFloatMsg (cls tn r : List Char) : String :=
   String.ofList (cls ++ ".from_float() only takes floats, not ".toList ++ r ++ " (".toList ++ tn ++ ")".toList)
 
-/-- `Fraction.from_float(f)` (fractions.py:335-347): a `numbers.Integral` is handed to
+/-- `Fraction.from_float(f)` (fractions.py:336-347): a `numbers.Integral` is handed to
 `cls(f)`; anything that is not a float is the `TypeError` naming the class, the argument's
 repr and its type, with the repr's own exception propagated; a float is unpacked from
 `f.as_integer_ratio()`, exact for every finite double. -/
@@ -227,7 +227,7 @@ end
 def fromDecimalMsg (cls tn r : List Char) : String :=
   String.ofList (cls ++ ".from_decimal() only takes Decimals, not ".toList ++ r ++ " (".toList ++ tn ++ ")".toList)
 
-/-- `Fraction.from_decimal(dec)` (fractions.py:349-359): a `numbers.Integral` becomes
+/-- `Fraction.from_decimal(dec)` (fractions.py:350-359): a `numbers.Integral` becomes
 `Decimal(int(dec))`, which for an int `n` gives `n` over 1 with the C `_decimal` and with
 `_pydecimal` too unless `n` has more than 4300 digits (`_pydecimal`'s `str(abs(value))`
 raises); a `Decimal` is unpacked from its `as_integer_ratio()`; anything else is the

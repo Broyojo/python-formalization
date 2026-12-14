@@ -10,8 +10,8 @@ Lib/fractions.py	362	371	Fraction._from_coprime_ints	_from_coprime_ints(cls, num
 Lib/fractions.py	373	375	Fraction.is_integer	is_integer(self)	modelled	fractions-int-conversions	
 Lib/fractions.py	377	382	Fraction.as_integer_ratio	as_integer_ratio(self)	modelled	fractions-int-conversions	
 Lib/fractions.py	384	439	Fraction.limit_denominator	limit_denominator(self, max_denominator=1000000)	modelled	fractions-limit-denominator-closest	
-Lib/fractions.py	442	443	Fraction.numerator	numerator(a)	todo		
-Lib/fractions.py	446	447	Fraction.denominator	denominator(a)	todo		
+Lib/fractions.py	442	443	Fraction.numerator	numerator(a)	excluded		trivial: property body `return a._numerator` returns one slot with no branch (fractions.py:441-443)
+Lib/fractions.py	446	447	Fraction.denominator	denominator(a)	excluded		trivial: property body `return a._denominator` returns one slot with no branch (fractions.py:445-447)
 Lib/fractions.py	449	452	Fraction.__repr__	__repr__(self)	todo		
 Lib/fractions.py	454	459	Fraction.__str__	__str__(self)	modelled	fractions-format-empty-is-str,fractions-str-roundtrip	
 Lib/fractions.py	461	493	Fraction._format_general	_format_general(self, match)	modelled	fractions-format-empty-is-str	
