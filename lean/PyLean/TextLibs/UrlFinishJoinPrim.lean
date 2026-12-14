@@ -16,7 +16,7 @@ set_option linter.unusedSimpArgs false
 element holds a `'/'`. -/
 def SlashSplit (s : Str) (L : List Str) : Prop := L ≠ [] ∧ List.intercalate [47] L = s ∧ ∀ x ∈ L, 47 ∉ x
 
-/-- The `for seg in segments` loop of :745-756 as a stack: no segment leaves it empty; `'..'`
+/-- The `for seg in segments` loop of :745-758 as a stack: no segment leaves it empty; `'..'`
 pops the last element (nothing when it is empty, the `except IndexError: pass`); `'.'` leaves it
 as it is; any other segment is pushed. -/
 def StackSpec (res : List Str → List Str) : Prop :=
