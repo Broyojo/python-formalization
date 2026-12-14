@@ -1051,4 +1051,236 @@ theorem ctx_main (c : Nat) (fin : Py Unit) (P : List PItem) : ∀ (N m : Nat), P
       | error e => rfl
       | ok u => cases u; rfl
 
+/-! ### `_mdiff` -/
+
+/-- `_mdiff(fromlines, tolines, context, linejunk, charjunk)` (`Lib/difflib.py:1361-1628`) when `ndiff`
+yields the units `us` and then ends with `fin`: `L` is what `_line_iterator` yields (`liU`), `P` the pairs of
+`_line_pair_iterator` (the k-th from-line with the k-th to-line, `zipP`). With `context=None` every pair, then
+how `L` ended. Else `[None]*(context + 1)` is made before anything is pulled: a float is the `TypeError` of
+`sequence_repeat`, a count outside `Py_ssize_t` its `OverflowError`, one past `PY_SSIZE_T_MAX / 8` the
+`MemoryError` of `list_repeat`; a count `<= 0` raises at the first pair stored (`ZeroDivisionError` of
+`index % 0`, `IndexError` of the empty list), or ends as `L` did when there is none; otherwise the pairs within
+`context` pairs of a changed one, with `None, None, None` before each run of them that neither starts the list
+nor follows the last pair yielded (`winOut`), then how `L` ended. -/
+def mdiffSpec (us : List (List Str)) (fin : Py Unit) (context : Option NumL) : Gen Item :=
+  let L := liU fin us 0 0 0
+  let P := zipP (sideF L.1) (sideT L.1)
+  match context with
+  | none => (P.map ofP, L.2)
+  | some (.float _) => ([], .error (.typeError "can't multiply sequence by non-int of type 'float'"))
+  | some (.int c) =>
+    if c + 1 > 9223372036854775807 ∨ c + 1 < -9223372036854775808 then
+      ([], .error (.overflowError "cannot fit 'int' into an index-sized integer"))
+    else if c + 1 > 1152921504606846975 then ([], .error (.named "MemoryError" ""))
+    else if c + 1 ≤ 0 then
+      match P with
+      | [] => ([], L.2)
+      | _ :: _ => ([], .error (if c + 1 = 0 then .zeroDivisionError "division by zero"
+          else .indexError "list assignment index out of range"))
+    else (winOut (c + 1).toNat P, L.2)
+
+theorem units_length : ∀ (us : List (List Str)), (∀ u ∈ us, unitOK u = true) → us.length ≤ us.flatten.length
+  | [], _ => by simp
+  | u :: us, h => by
+    have hu := h u (by simp)
+    have := units_length us (fun v hv => h v (by simp [hv]))
+    have hne : 0 < u.length := by
+      match u, hu with
+      | [_], _ => simp
+      | [_, _, _], _ => simp
+      | [_, _, _, _], _ => simp
+      | [], h => simp [unitOK] at h
+      | _ :: _ :: _ :: _ :: _ :: _, h => simp [unitOK] at h
+    simp only [List.length_cons, List.flatten_cons, List.length_append]
+    omega
+
+theorem ctxLoop_nonpos (ctx : Int) (h : ctx ≤ 0) (fin : Py Unit) (fuel : Nat) (P : List PItem) :
+    ctxLoop ctx fin (fuel + 1) P =
+      match P with
+      | [] => ([], fin)
+      | _ :: _ => ([], .error (if ctx = 0 then .zeroDivisionError "division by zero"
+          else .indexError "list assignment index out of range")) := by
+  unfold ctxLoop
+  cases P with
+  | nil =>
+    simp only [ctxCollect]
+    cases fin with
+    | error e => rfl
+    | ok u => cases u; rfl
+  | cons p r =>
+    simp only [ctxCollect, ctxStore]
+    by_cases h0 : ctx = 0
+    · simp [h0]
+    · have h1 : ctx < 0 := by omega
+      simp [h0, h1]
+
+/-- `_mdiff` on any decomposition of what `ndiff` yields into units. -/
+theorem mdiff_units (fromlines tolines : List Str) (context : Option NumL) (lj : Option (Str → Py Bool))
+    (cj : Option (Nat → Py Bool)) (us : List (List Str)) (hus : ∀ u ∈ us, unitOK u = true)
+    (hflat : us.flatten = (compareO lj cj fromlines tolines).1) :
+    mdiffN fromlines tolines context lj cj = mdiffSpec us (compareO lj cj fromlines tolines).2 context := by
+  generalize hnd : compareO lj cj fromlines tolines = nd at hflat
+  have hli : lineIter nd.2 (nd.1.length + 2) [] nd.1 0 0 (0, 0) none = liU nd.2 us 0 0 0 := by
+    have := units_length us hus
+    rw [hflat] at this
+    exact lineIter_liU nd.2 us hus (nd.1.length + 2) [] nd.1 0 0 0 0 none (by omega) (by simp)
+      (by rw [hflat]; simp) (Or.inl rfl)
+  have hmd : ∀ c, mdiff fromlines tolines c lj cj =
+      let pi := pairIter (liU nd.2 us 0 0 0)
+      match c with
+      | none => (pi.1.map ofP, pi.2)
+      | some c =>
+        match ctxAlloc (c + 1) with
+        | .error e => ([], .error e)
+        | .ok () => ctxLoop (c + 1) pi.2 (pi.1.length + 1) pi.1 := by
+    intro c
+    unfold mdiff
+    rw [hnd]
+    dsimp only
+    rw [hli]
+    cases c <;> rfl
+  unfold mdiffSpec
+  cases context with
+  | none =>
+    simp only [mdiffN, hmd, pairIter_eq]
+  | some n =>
+    cases n with
+    | float x => rfl
+    | int c =>
+      simp only [mdiffN, hmd, pairIter_eq]
+      unfold ctxAlloc
+      by_cases h1 : c + 1 > 9223372036854775807 ∨ c + 1 < -9223372036854775808
+      · simp only [h1, if_true]
+      · simp only [h1, if_false]
+        by_cases h2 : c + 1 > 1152921504606846975
+        · simp only [h2, if_true]
+        · simp only [h2, if_false]
+          by_cases h3 : c + 1 ≤ 0
+          · simp only [h3, if_true]
+            rw [ctxLoop_nonpos (c + 1) h3]
+          · simp only [h3, if_false]
+            obtain ⟨k, hk⟩ : ∃ k : Nat, c + 1 = ((k + 1 : Nat) : Int) := ⟨(c + 1).toNat - 1, by omega⟩
+            rw [hk, Int.toNat_natCast]
+            generalize zipP (sideF (liU nd.2 us 0 0 0).1) (sideT (liU nd.2 us 0 0 0).1) = P
+            have := (ctx_main k (liU nd.2 us 0 0 0).2 P (P.length - 0) 0 rfl).1
+              ⟨Or.inl rfl, fun g hg => absurd hg (Nat.not_lt_zero g)⟩ (P.length + 1) (by omega)
+            rw [List.drop_zero] at this
+            rw [this]
+            simp [winOut, winFrom, List.range_eq_range']
+
+/-! ### The units, read off the lines -/
+
+/-- The units of a list of lines, left to right: `'- '`, `'? '`, `'+ '` then an optional `'? '`; `'- '`, `'+ '`,
+`'? '`; else one line. -/
+def unitsOf : List Str → List (List Str)
+  | [] => []
+  | [a] => [[a]]
+  | [a, q] => [[a], [q]]
+  | a :: q :: b :: rest =>
+    if hd a = 45 ∧ hd q = 63 ∧ hd b = 43 then
+      match rest with
+      | r :: rest' => if hd r = 63 then [a, q, b, r] :: unitsOf rest' else [a, q, b] :: unitsOf (r :: rest')
+      | [] => [[a, q, b]]
+    else if hd a = 45 ∧ hd q = 43 ∧ hd b = 63 then [a, q, b] :: unitsOf rest
+    else [a] :: unitsOf (q :: b :: rest)
+
+theorem flatten_nil_units {us : List (List Str)} (hu : ∀ u ∈ us, unitOK u = true) (h : us.flatten = []) : us = [] := by
+  cases us with
+  | nil => rfl
+  | cons u r =>
+    have := hu u (by simp)
+    simp only [List.flatten_cons, List.append_eq_nil_iff] at h
+    rw [h.1] at this
+    simp [unitOK] at this
+
+theorem head_facts (us : List (List Str)) (hu : ∀ u ∈ us, unitOK u = true) :
+    (∀ q R, us.flatten = q :: R → hd q ≠ 63) ∧ (∀ q b R, us.flatten = q :: b :: R → hd q = 43 → hd b ≠ 63) := by
+  have h := look_facts us hu
+  refine ⟨fun q R e => ?_, fun q b R e hq => ?_⟩
+  · have := h.1
+    rw [show look us.flatten = q :: (R ++ List.replicate 4 [88]) by simp [look, e]] at this
+    exact this
+  · have := h.2
+    rw [show look us.flatten = q :: b :: (R ++ List.replicate 4 [88]) by simp [look, e]] at this
+    exact this hq
+
+/-- On a sequence of units, `unitsOf` gives them back. -/
+theorem unitsOf_flatten : ∀ (us : List (List Str)), (∀ u ∈ us, unitOK u = true) → unitsOf us.flatten = us
+  | [], _ => rfl
+  | u :: us, hus => by
+    have hu := hus u (by simp)
+    have hus' : ∀ v ∈ us, unitOK v = true := fun v h => hus v (by simp [h])
+    have ih := unitsOf_flatten us hus'
+    obtain ⟨F1, F2⟩ := head_facts us hus'
+    match u, hu with
+    | [a], hu =>
+      simp only [unitOK, Bool.or_eq_true, beq_iff_eq] at hu
+      simp only [List.flatten_cons, List.singleton_append]
+      generalize hR : us.flatten = R at ih F1 F2 ⊢
+      match R, hR with
+      | [], hR => rw [flatten_nil_units hus' hR]; rfl
+      | [q], hR => rw [← ih]; rfl
+      | q :: b :: rest, hR =>
+        have n1 := F1 q (b :: rest) rfl
+        have c1 : ¬ (hd a = 45 ∧ hd q = 63 ∧ hd b = 43) := by omega
+        have c2 : ¬ (hd a = 45 ∧ hd q = 43 ∧ hd b = 63) := by
+          intro ⟨_, h2, h3⟩
+          exact F2 q b rest rfl h2 h3
+        cases rest <;> simp only [unitsOf, c1, c2, if_false] <;>
+          first | rw [ih] | (rw [← ih]; simp [unitsOf])
+    | [a, q, b], hu =>
+      simp only [unitOK, Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at hu
+      simp only [List.flatten_cons, List.cons_append, List.nil_append]
+      generalize hR : us.flatten = R at ih F1 F2 ⊢
+      rcases hu with ⟨ha, (⟨hq, hb⟩ | ⟨hq, hb⟩)⟩
+      · have c1 : hd a = 45 ∧ hd q = 63 ∧ hd b = 43 := ⟨ha, hq, hb⟩
+        match R, hR with
+        | [], hR => rw [flatten_nil_units hus' hR]; simp [unitsOf, c1]
+        | r :: rest', hR =>
+          have n1 := F1 r rest' rfl
+          simp only [unitsOf, c1, and_self, if_true, n1, if_false]
+          rw [ih]
+      · have c1 : ¬ (hd a = 45 ∧ hd q = 63 ∧ hd b = 43) := by omega
+        have c2 : hd a = 45 ∧ hd q = 43 ∧ hd b = 63 := ⟨ha, hq, hb⟩
+        cases R <;> simp only [unitsOf, c1, c2, and_self, if_true, if_false, Nat.reduceEqDiff, and_false,
+          false_and, reduceIte] <;>
+          first | rw [ih] | (rw [← ih]; simp [unitsOf])
+    | [a, q, b, r], hu =>
+      simp only [unitOK, Bool.and_eq_true, beq_iff_eq] at hu
+      obtain ⟨⟨⟨ha, hq⟩, hb⟩, hr⟩ := hu
+      simp only [List.flatten_cons, List.cons_append, List.nil_append]
+      have c1 : hd a = 45 ∧ hd q = 63 ∧ hd b = 43 := ⟨ha, hq, hb⟩
+      simp only [unitsOf, c1, and_self, if_true, hr]
+      rw [ih]
+    | [], h => simp [unitOK] at h
+    | _ :: _ :: _ :: _ :: _ :: _, h => simp [unitOK] at h
+
+/-- `_mdiff` on what `ndiff` yields (`S`) and how it ends (`fin`). -/
+def mdiffOf (S : List Str) (fin : Py Unit) (context : Option NumL) : Gen Item := mdiffSpec (unitsOf S) fin context
+
+/-- **`_mdiff` (`Lib/difflib.py:1361-1628`), for every pair of line lists, every `context` (`None`, an int or a
+float) and every `linejunk`/`charjunk` (absent, or a function that may raise)**: what `ndiff` yields before it
+ends or raises (`compareO`, `Differ.compare` and its callees, `ndiff` at `Lib/difflib.py:1324-1359`) is a
+sequence of units (`'  '`, `'- '` or `'+ '` alone, or the `'- '` `['? ']` `'+ '` `['? ']` of `_qformat`), and
+the generator yields exactly `mdiffSpec` of those units and ends as it says: the lines of `_line_iterator`
+(`liU`: `_make_line`'s markup and line numbers, the four-line look-ahead with `'X'` past the end,
+`num_blanks_pending` and the blank lines), paired by `_line_pair_iterator` (`zipP`), all of them for
+`context=None`, else the context window (`winOut`, with the `None, None, None` separators) after the checks
+of `[None]*(context + 1)`. An exception of `ndiff` (the two callbacks' included) surfaces when the look-ahead
+first needs a line it cannot get, after everything yielded before it; nothing is yielded after it. -/
+def MdiffBody : Prop :=
+  ∀ (fromlines tolines : List Str) (context : Option NumL) (lj : Option (Str → Py Bool))
+    (cj : Option (Nat → Py Bool)),
+    Units (compareO lj cj fromlines tolines).1 ∧
+    mdiffN fromlines tolines context lj cj =
+      mdiffOf (compareO lj cj fromlines tolines).1 (compareO lj cj fromlines tolines).2 context
+
+theorem mdiffBody_proven : MdiffBody := by
+  intro fromlines tolines context lj cj
+  obtain ⟨us, hus, hflat⟩ := units_compareO lj cj fromlines tolines
+  refine ⟨⟨us, hus, hflat⟩, ?_⟩
+  unfold mdiffOf
+  rw [← hflat, unitsOf_flatten us hus]
+  exact mdiff_units fromlines tolines context lj cj us hus hflat
+
 end PyLean.TextLibs.Difflib
