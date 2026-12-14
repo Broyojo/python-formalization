@@ -14,6 +14,8 @@ import PyLean.TextLibs.TextwrapProps
 import PyLean.TextLibs.QuopriProps
 import PyLean.TextLibs.HtmlProps
 import PyLean.TextLibs.DifflibHunks
+import PyLean.TextLibs.DifflibHtmlProps
+import PyLean.TextLibs.DifflibBytesProps
 import PyLean.TextLibs.CsvSniffProps
 import PyLean.TextLibs.EtreeProps
 import PyLean.TextLibs.EtreePathProps
@@ -1905,6 +1907,56 @@ def entries : List Entry := [
     statement := "The two sides of a hunk of context_diff, without their prefixes, are the slices of a and b the group covers."
     source := "docstring of context_diff", status := .proven
     prop := ``ContextSides, thm := some ``contextSides_proven },
+  { id := "textlibs-difflib-calculate-ratio", pyFile := "Lib/difflib.py", pyFns := ["_calculate_ratio"]
+    statement := "_calculate_ratio(matches, length), for all ints: 1.0 for length 0, else float(2*matches)/float(length) rounded as binary64 (OverflowError past the float range); exactly the rounded 2*m/l for small ints, and the ratio of the Nat model where it is finite."
+    source := "Lib/difflib.py:40-43", status := .proven
+    prop := ``CalcRatioBody, thm := some ``calcRatioBody_proven },
+  { id := "textlibs-difflib-is-character-junk", pyFile := "Lib/difflib.py", pyFns := ["IS_CHARACTER_JUNK"]
+    statement := "IS_CHARACTER_JUNK(ch, ws) is `ch in ws`: substring test for str ws, TypeError naming a non-str ch, any other container's own __contains__; with the default ws exactly '', ' ', '\\t' and ' \\t' are junk."
+    source := "Lib/difflib.py:1067-1083", status := .proven
+    prop := ``IsCharJunkBody, thm := some ``isCharJunkBody_proven },
+  { id := "textlibs-difflib-keep-original-ws", pyFile := "Lib/difflib.py", pyFns := ["_keep_original_ws"]
+    statement := "_keep_original_ws(s, tag_s) has the shorter length and at each index the char of s where the tag is ' ' and that char isspace(), else the tag."
+    source := "Lib/difflib.py:718-723", status := .proven
+    prop := ``KeepWsBody, thm := some ``keepWsBody_proven },
+  { id := "textlibs-difflib-format-range-unified", pyFile := "Lib/difflib.py", pyFns := ["_format_range_unified"]
+    statement := "_format_range_unified(start, stop) for all ints: str(start+1) for length 1, 'start,0' for length 0, else 'start+1,length', with the int-str limit; equal to the hunk model's text on naturals."
+    source := "Lib/difflib.py:1090-1099", status := .proven
+    prop := ``FmtRangeUBody, thm := some ``fmtRangeUBody_proven },
+  { id := "textlibs-difflib-format-range-context", pyFile := "Lib/difflib.py", pyFns := ["_format_range_context"]
+    statement := "_format_range_context(start, stop) for all ints: str(start) for length 0, str(start+1) for length <= 1 (negative included), else 'start+1,stop', with the int-str limit; equal to the hunk model's text on naturals."
+    source := "Lib/difflib.py:1183-1192", status := .proven
+    prop := ``FmtRangeCBody, thm := some ``fmtRangeCBody_proven },
+  { id := "textlibs-difflib-diff-bytes", pyFile := "Lib/difflib.py", pyFns := ["diff_bytes"]
+    statement := "diff_bytes for any dfunc and iterables: bytes round-trip through surrogateescape; a, b, then the five named arguments decoded in order, the first non-bytes a TypeError with type and repr (or repr's exception); else dfunc called once on the decoded values and each yielded line encoded as it comes (UnicodeEncodeError for the run at the first non-ASCII non-escape char, AttributeError without encode)."
+    source := "Lib/difflib.py:1294-1322", status := .proven
+    prop := ``DiffBytesBody, thm := some ``diffBytesBody_proven
+    notes := "Scope: arguments are bytes/bytearray or objects without decode; lines are str or objects without encode." },
+  { id := "textlibs-difflib-htmldiff-init", pyFile := "Lib/difflib.py", pyFns := ["HtmlDiff.__init__"]
+    statement := "HtmlDiff(tabsize, wrapcolumn, linejunk, charjunk) stores the four arguments unchecked and no _prefix: _format_line on a numbered line and _convert_flags then raise AttributeError, and a non-int tabsize fails at the first expanded line."
+    source := "Lib/difflib.py:1740-1755", status := .proven
+    prop := ``HtmlInitBody, thm := some ``htmlInitBody_proven },
+  { id := "textlibs-difflib-make-prefix", pyFile := "Lib/difflib.py", pyFns := ["HtmlDiff._make_prefix"]
+    statement := "_make_prefix sets _prefix to ['from<n>_', 'to<n>_'] for the class counter n and increments it, or raises the int-str ValueError with nothing changed."
+    source := "Lib/difflib.py:1937-1946", status := .proven
+    prop := ``MakePrefixBody, thm := some ``makePrefixBody_proven },
+  { id := "textlibs-difflib-format-line", pyFile := "Lib/difflib.py", pyFns := ["HtmlDiff._format_line"]
+    statement := "_format_line(side, flag, linenum, text) for every input: the escaped (&, >, <, space in one pass) right-stripped text cell, class diff_changed when the flag is true, an anchor from _prefix[side] for an int linenum (IndexError for a side outside -2..1, AttributeError before _prefix, the int-str limit), none for a str or None linenum."
+    source := "Lib/difflib.py:1911-1935", status := .proven
+    prop := ``FormatLineBody, thm := some ``formatLineBody_proven },
+  { id := "textlibs-difflib-tab-newline-replace", pyFile := "Lib/difflib.py", pyFns := ["HtmlDiff._tab_newline_replace"]
+    statement := "_tab_newline_replace maps each line by one pass that fills a tab with tabs to the next tab stop, turns spaces and NULs into spaces, resets the column at \\n and \\r, then strips trailing newlines; a non-int or non-C-int tabsize raises at the first line only."
+    source := "Lib/difflib.py:1784-1805", status := .proven
+    prop := ``TabReplaceBody, thm := some ``tabReplaceBody_proven },
+  { id := "textlibs-difflib-collect-lines", pyFile := "Lib/difflib.py", pyFns := ["HtmlDiff._collect_lines"]
+    statement := "_collect_lines on any run of triples: the concatenation of each triple's cells (side 0 then 1) and flag, None for both when fromdata is None, the from cell then None when only todata is None; other _format_line errors and the iterator's end it."
+    source := "Lib/difflib.py:1890-1909", status := .proven
+    prop := ``CollectLinesBody, thm := some ``collectLinesBody_proven },
+  { id := "textlibs-difflib-line-wrapper", pyFile := "Lib/difflib.py", pyFns := ["HtmlDiff._line_wrapper"]
+    statement := "_line_wrapper passes flag-None triples through, splits both sides (from first) and yields max(len) pairs padded with ('', ' ') with the flag, TypeError for a None side with a flag; outputs before a failing triple are yielded."
+    source := "Lib/difflib.py:1862-1888", status := .proven
+    prop := ``LineWrapperBody, thm := some ``lineWrapperBody_proven
+    notes := "_split_line itself is characterised only by its model (todo)." },
   { id := "textlibs-etree-slice-store-list", pyFile := "Modules/_elementtree.c"
     pyFns := ["element_ass_subscr"]
     statement := "e[s] = xs, for a list or tuple xs of Elements and every slice with int/None parts, leaves the children l[s] = xs leaves in a list and raises what it raises."
