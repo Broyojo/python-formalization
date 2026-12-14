@@ -3562,6 +3562,14 @@ pygrammar-tok-cgen	proven	Lib/tokenize.py	_generate_tokens_from_c_tokenizer,_tra
 pygrammar-tok-generate	proven	Lib/tokenize.py	generate_tokens,_generate_tokens_from_c_tokenizer
 pygrammar-tok-tokenize	proven	Lib/tokenize.py	tokenize,detect_encoding,_generate_tokens_from_c_tokenizer
 pygrammar-tok-rlgen	proven	Lib/tokenize.py	tokenize
+pygrammar-tok-escape	proven	Lib/tokenize.py	Untokenizer.escape_brackets
+pygrammar-tok-addws	proven	Lib/tokenize.py	Untokenizer.add_whitespace,Untokenizer.add_backslash_continuation
+pygrammar-tok-compat	proven	Lib/tokenize.py	Untokenizer.compat
+pygrammar-tok-untokenize-method	proven	Lib/tokenize.py	Untokenizer.untokenize
+pygrammar-tok-untokenize	proven	Lib/tokenize.py	untokenize,Untokenizer.__init__
+pygrammar-tok-repr	proven	Lib/tokenize.py	TokenInfo.__repr__
+pygrammar-tok-open	proven	Lib/tokenize.py	open,detect_encoding
+pygrammar-tok-format	proven	Lib/tokenize.py	_format_tokens,_get_token_colors,TokenInfo.exact_type
 pygrammar-grammar-left-recursion	proven	Grammar/python.gram	
 pygrammar-grammar-refs	proven	Grammar/python.gram	
 pygrammar-grammar-nullable-fixpoint	proven	Grammar/python.gram	
