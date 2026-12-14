@@ -13,12 +13,12 @@ Lib/ast.py	355	371	_splitlines_no_ff	_splitlines_no_ff(source, maxlines=None)	mo
 Lib/ast.py	374	382	_pad_whitespace	_pad_whitespace(source)	modelled	pygrammar-ast-pad-whitespace	
 Lib/ast.py	385	419	get_source_segment	get_source_segment(source, node, *, padded=False)	modelled	pygrammar-astlib-source-segment	
 Lib/ast.py	422	433	walk	walk(node)	modelled	pygrammar-astlib-increment-lineno,pygrammar-astlib-walk	
-Lib/ast.py	436	515	compare	compare(a, b, /, *, compare_attributes=False)	todo		withdrawn: the leaf tests a == b (:475) and a_attr != b_attr (:504) run on arbitrary values, but pyEq compares every obj by identity with no fallible __eq__/__ne__ or bool() of the result, so a raising __eq__ (e.g. a numpy array in a Constant) is inexpressible; a compare using 'is' for non-builtin leaves passes CompareSpec
+Lib/ast.py	436	515	compare	compare(a, b, /, *, compare_attributes=False)	todo		awaiting review: entry pygrammar-astlib-compare
 Lib/ast.py	538	542	NodeVisitor.visit	visit(self, node)	modelled	pygrammar-astlib-visit	
 Lib/ast.py	544	552	NodeVisitor.generic_visit	generic_visit(self, node)	modelled	pygrammar-astlib-generic-visit	
 Lib/ast.py	591	611	NodeTransformer.generic_visit	generic_visit(self, node)	modelled	pygrammar-astlib-transformer-generic-visit	
 Lib/ast.py	618	619	Index.__new__	__new__(cls, value, **kwargs)	excluded		deprecated: class Index is documented as a deprecated AST node class (ast.py:617, docs since 3.9); __new__ only returns value
-Lib/ast.py	623	624	ExtSlice.__new__	__new__(cls, dims=(), **kwargs)	todo		exclusion withdrawn: no DeprecationWarning is emitted and the body has observable, fallible behaviour (list(dims) over any iterable, **kwargs forwarded to the Tuple constructor, a new Tuple returned); not modelled yet
+Lib/ast.py	623	624	ExtSlice.__new__	__new__(cls, dims=(), **kwargs)	todo		awaiting review: entry pygrammar-astlib-extslice-new
 Lib/ast.py	631	633	_dims_getter	_dims_getter(self)	excluded		deprecated: backward-compatibility Tuple.dims property, docstring says Deprecated, use elts instead; returns self.elts
 Lib/ast.py	635	636	_dims_setter	_dims_setter(self, value)	excluded		deprecated: backward-compatibility Tuple.dims property setter; sets self.elts
 Lib/ast.py	653	660	unparse	unparse(ast_obj)	modelled	pygrammar-unparse-roundtrip	

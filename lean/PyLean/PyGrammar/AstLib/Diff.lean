@@ -2,6 +2,7 @@ import PyLean.DiffCore
 import PyLean.PyGrammar.AstLib.Dump
 import PyLean.PyGrammar.AstLib.Parse
 import PyLean.PyGrammar.AstLib.Segment
+import PyLean.PyGrammar.AstLib.ExtSlice
 
 /-! Difftest handler for the `Lib/ast.py` helpers on the object heap: `fn` starts with `astlib.`.
 
@@ -69,6 +70,40 @@ def decFT (s : String) : FType :=
 def decOptStrs (j : Json) : Except String (Option (List String)) :=
   if j.isNull then .ok none else do return some (← fromJson? j)
 
+def decCmpOut (j : Json) : Except String CmpOut := do
+  match ← getStr j "k" with
+  | "ret" => return .ret (← getNat j "r")
+  | "ni" => return .notImpl
+  | _ => return .raise (← decExn (← field j "e"))
+
+/-- An optional `"eq"`/`"ne"` member: `null` or absent for `object`'s method. -/
+def decCmpDef (j : Json) (k : String) : Except String (Option CmpDef) :=
+  match j.getObjVal? k with
+  | .error _ => .ok none
+  | .ok d =>
+    if d.isNull then .ok none else do
+      let cs ← (← (← field d "cases").getArr?).toList.mapM fun p => do
+        let q ← p.getArr?
+        return (((← q[0]!.getNat?), (← q[1]!.getNat?)), ← decCmpOut q[2]!)
+      return some { cases := cs, dflt := ← decCmpOut (← field d "dflt") }
+
+def decIterOut (j : Json) : Except String IterOut := do
+  let items : List Nat ← fromJson? (← field j "items")
+  let ej ← field j "err"
+  let err ← if ej.isNull then pure none else do pure (some (← decExn ej))
+  return { items, err }
+
+/-- An optional `"iter"` member: `null` or absent for a class whose instances are not iterable. -/
+def decIterDef (j : Json) : Except String (Option IterDef) :=
+  match j.getObjVal? "iter" with
+  | .error _ => .ok none
+  | .ok d =>
+    if d.isNull then .ok none else do
+      let cs ← (← (← field d "cases").getArr?).toList.mapM fun p => do
+        let q ← p.getArr?
+        return ((← q[0]!.getNat?), ← decIterOut q[1]!)
+      return some { cases := cs, dflt := ← decIterOut (← field d "dflt") }
+
 def decCls (j : Json) : Except String Cls := do
   let ftj ← field j "ft"
   let ft ← if ftj.isNull then pure none else do
@@ -91,7 +126,11 @@ def decCls (j : Json) : Except String Cls := do
   let mro : List String ← fromJson? (← field j "mro")
   let fs ← decOptStrs (← field j "fields")
   let ats ← decOptStrs (← field j "attributes")
-  return ⟨name, mro, fs, ats, ft, ca, props⟩
+  let unhash := match j.getObjVal? "unhash" with
+    | .ok b => (b.getBool?).toOption.getD false
+    | .error _ => false
+  return { name, mro, fields := fs, attributes := ats, fieldTypes := ft, clsAttrs := ca, props,
+           eq := ← decCmpDef j "eq", ne := ← decCmpDef j "ne", unhash, iter := ← decIterDef j }
 
 def decHeap (j : Json) : Except String Heap := do
   let cls ← (← (← field j "classes").getArr?).toList.mapM decCls
@@ -291,6 +330,12 @@ def run (fn : String) (j : Json) : Except String Json := do
     let t ← decTheme (← field j "theme")
     return outcome n0 (withH h (dump t fuel h (← arg 0) (← arg 1) (← arg 2) (← arg 3) (← arg 4) (← arg 5)))
       fun _ s => encStr s
+  | "astlib.extslice" =>
+    let kw ← (← (← field j "kw").getArr?).toList.mapM fun p => do
+      let q ← p.getArr?
+      return ((← q[0]!.getStr?), (← q[1]!.getNat?))
+    return outcome n0 (extSliceNew (← getNat j "T") (← getNat j "L") h (← arg 0) kw)
+      fun h r => encVal h n0 r
   | "astlib.parse" =>
     let C ← decCompile j
     return outcome n0 (parse C fuel h (← arg 0) (← arg 1) (← arg 2) (← arg 3) (← arg 4) (← arg 5) (← arg 6))

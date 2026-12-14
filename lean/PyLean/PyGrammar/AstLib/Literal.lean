@@ -5,7 +5,9 @@ import PyLean.PyGrammar.AstLib.Loc
 # `literal_eval` and `_convert_literal` (`Lib/ast.py:51-114`)
 
 The node is any object: every attribute read is a `getattr` that can raise, and the `Dict`, `Tuple`,
-`List` and `Set` fields are iterated as `map` iterates them. `dict` and `set` insert as
+`List` and `Set` fields are iterated as `map` iterates them: lazily (`iterOut`), so each item is
+converted before a later `__next__` raises (a `Dict`'s fields have their `len` taken first, which an
+`obj` does not have). `dict` and `set` insert as
 `PyDict_SetItem` and `set.add` do: an unhashable key raises, an equal key (`1`, `1.0`, `True`)
 keeps the first key object. For a `str` argument, `parse(..., mode='eval')` is a parameter: what it
 returns (a new tree on the heap) or raises, for every source text. Its own row is `parse`.
@@ -21,18 +23,6 @@ def realMinusComplex (h : Heap) (a : Num) (re im : F64) : Except Exn (Heap × Re
   let d ← realToDouble a
   let c := _Py_rc_diff d ⟨re, im⟩
   return h.alloc (.complex c.re c.im)
-
-/-- `x == 'set'`: a `str` compares by value, anything else modelled is unequal. -/
-def eqLit (h : Heap) (r : Ref) (s : String) : Bool :=
-  match h.get r with
-  | .str x => x == cps s
-  | _ => false
-
-/-- `x == []`. -/
-def eqEmptyList (h : Heap) (r : Ref) : Bool :=
-  match h.get r with
-  | .list xs => xs.isEmpty
-  | _ => false
 
 /-- `type(x) in (int, float, complex)` (`bool` is not). -/
 def exactNum (h : Heap) (r : Ref) : Bool :=
@@ -114,24 +104,27 @@ mutual
         let (h, kvs) ← convDict f h ks vs []
         return h.alloc (.dict kvs)
       if h.isa n "Tuple" then
-        let (h, xs) ← iterItems h (← h.getattr n "elts")
+        let (h, xs, err) ← iterOut h (← h.getattr n "elts")
         let (h, rs) ← convList f h xs
+        if let some e := err then throw e
         return h.alloc (.tuple rs)
       if h.isa n "List" then
-        let (h, xs) ← iterItems h (← h.getattr n "elts")
+        let (h, xs, err) ← iterOut h (← h.getattr n "elts")
         let (h, rs) ← convList f h xs
+        if let some e := err then throw e
         return h.alloc (.list rs)
       if h.isa n "Set" then
-        let (h, xs) ← iterItems h (← h.getattr n "elts")
+        let (h, xs, err) ← iterOut h (← h.getattr n "elts")
         let (h, rs) ← convSet f h xs []
+        if let some e := err then throw e
         return h.alloc (.set rs)
       let isSetCall ← if h.isa n "Call" then do
           let fn ← h.getattr n "func"
           if !h.isa fn "Name" then pure false else do
-          if !eqLit h (← h.getattr fn "id") "set" then pure false else do
+          if !(← eqFresh h f (← h.getattr fn "id") (.str (cps "set"))) then pure false else do
           let a ← h.getattr n "args"
           let k ← h.getattr n "keywords"
-          if !(← pyEq h f a k) then pure false else pure (eqEmptyList h k)
+          if !(← pyEq h f a k) then pure false else eqFresh h f k (.list [])
         else pure false
       if isSetCall then return h.alloc (.set [])
       let unary ← if h.isa n "UnaryOp" then do

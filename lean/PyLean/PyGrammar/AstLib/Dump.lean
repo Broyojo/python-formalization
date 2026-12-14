@@ -74,10 +74,10 @@ inductive EStep where
   | go (args buf : List (List Nat))
 
 /-- The `if not show_empty:` block, `Lib/ast.py:171-188`. -/
-def emptyStep (h : Heap) (C : DCfg) (kw : KW) (n v : Ref) (name : String)
+def emptyStep (f : Nat) (h : Heap) (C : DCfg) (kw : KW) (n v : Ref) (name : String)
     (args buf : List (List Nat)) : Except Exn EStep := do
   if ← truth h C.showEmpty then return .go args buf
-  if eqEmptyList h v then
+  if ← eqFresh h f v (.list []) then
     if (← fieldType h n name) == .list then
       return .skip (if !(← kw.truth h) then buf ++ [cps "[]"] else buf)
   else if h.isa v "Load" then
@@ -143,7 +143,7 @@ mutual
         else .error e
       | .ok v => do
         if noneDefault h n v name then return ← fmtFields f h C A n level rest .yes args buf allsimple
-        match ← emptyStep h C kw n v name args buf with
+        match ← emptyStep f h C kw n v name args buf with
         | .skip buf => fmtFields f h C A n level rest kw args buf allsimple
         | .go args buf => do
           let (s, simple) ← fmt f h C A v level

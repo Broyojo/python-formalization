@@ -3,6 +3,8 @@ import PyLean.PyGrammar.AstLib.IterProps
 import PyLean.PyGrammar.AstLib.LocProps
 import PyLean.PyGrammar.AstLib.VisitProps
 import PyLean.PyGrammar.AstLib.MiscProps
+import PyLean.PyGrammar.AstLib.CompareProps
+import PyLean.PyGrammar.AstLib.ExtSliceProps
 
 /-! Registry entries for the object-heap models of the `Lib/ast.py` tree helpers. -/
 
@@ -134,11 +136,25 @@ def entries : List Entry := [
     pyFile := "Lib/ast.py"
     pyFns := ["compare"]
     statement := "compare checks exact types, then fields (sentinel reads, lists by len and " ++
-      "zip, leaves by type and ==), and only then attributes when compare_attributes is true."
+      "zip, leaves by type and ==), and only then attributes when compare_attributes is true " ++
+      "(!=, no type test); == and != run the rich-comparison protocol (user __eq__/__ne__, " ++
+      "reflected operand first for a subclass, object.__ne__ negating __eq__, identity when both " ++
+      "decline) and take a fallible bool() of the result."
     source := "Lib/ast.py:436-515"
     status := .proven
     prop := ``CompareSpec
-    thm := some ``compareSpec_proven }
+    thm := some ``compareSpec_proven },
+  { id := "pygrammar-astlib-extslice-new"
+    pyFile := "Lib/ast.py"
+    pyFns := ["ExtSlice.__new__"]
+    statement := "ExtSlice(dims, **kwargs) runs list(dims) (exceptions propagate), then returns " ++
+      "three new objects: a list of the items, a new Load and a new ast.Tuple whose __dict__ is " ++
+      "elts, ctx, then the keywords in order; a field-name keyword or a non-attribute keyword " ++
+      "raises the TypeError of ast_type_init for the first one."
+    source := "Lib/ast.py:623-624"
+    status := .proven
+    prop := ``ExtSliceSpec
+    thm := some ``extSliceSpec_proven }
 ]
 
 end PyLean.PyGrammar.AstLib

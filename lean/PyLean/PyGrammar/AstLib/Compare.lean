@@ -4,7 +4,9 @@ import PyLean.PyGrammar.AstLib.Visit
 # `compare` (`Lib/ast.py:436-515`)
 
 `compare_attributes` is any object; its truth value is taken only once the fields compared equal,
-at each level. `getattr(x, name, sentinel)` is `getattrD` (`none` is the sentinel).
+at each level. The leaf tests `a == b` (`:475`) and `a_attr != b_attr` (`:504`) are `pyEq` and
+`pyNe`: the rich-comparison protocol with user `__eq__`/`__ne__` and a fallible `bool()` of the
+result, which the `if not ...`/`if ...` around them takes. `getattr(x, name, sentinel)` is `getattrD` (`none` is the sentinel).
 -/
 
 namespace PyLean.PyGrammar.AstLib
@@ -86,7 +88,8 @@ mutual
       if (← h.attributesOf a) != (← h.attributesOf b) then return false
       cmpAttrList f h a b (← h.attributesOf a)
 
-  /-- The loop of `_compare_attributes`: `a_attr != b_attr`, with no type test. -/
+  /-- The loop of `_compare_attributes`: `a_attr != b_attr` (`pyNe`, the full protocol, then
+  `bool()` by the `if`), with no type test. -/
   def cmpAttrList : Nat → Heap → Ref → Ref → List String → Except Exn Bool
     | 0, _, _, _, _ => .error fuelExn
     | _ + 1, _, _, _, [] => .ok true
@@ -96,7 +99,7 @@ mutual
       match x, y with
       | none, none => cmpAttrList f h a b rest
       | some x, some y =>
-        if ← pyEq h f x y then cmpAttrList f h a b rest else return false
+        if ← pyNe h f x y then return false else cmpAttrList f h a b rest
       | _, _ => return false
 end
 

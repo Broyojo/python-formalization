@@ -26,8 +26,11 @@ identity is a cell number and a mutation is seen through every reference.
   as `PyObject_GenericGetAttr` does. Getters have no side effects.
 * An `obj` carries what `repr(x)` and `bool(x)` give (`repr` of an `ast` node is
   `Python/Python-ast.c` `ast_repr`, not modelled here); for builtin values both are computed.
-  Scope: `obj` instances have no `__eq__`, `__hash__`, `__add__`, `__len__` or `__iter__` of
-  their own: they compare and hash by identity and are not iterable.
+* `==` and `!=` with an `obj` operand run the rich-comparison protocol (`do_richcompare`): the
+  class's user-defined `__eq__`/`__ne__` (`Cls.eq`, `Cls.ne`) return any object, `NotImplemented`,
+  or raise, and `bool()` of the result is taken (and can raise) where the source takes it.
+  Scope: `obj` instances have no `__add__` or `__len__` of their own, are iterable only through
+  their class's `iter` table (`Cls.iter`); a hashable one hashes without raising, and user classes do not subclass builtin types.
 * An exception is a `TokPy.Exn` (its class's MRO by name and its message).
 -/
 
@@ -50,7 +53,47 @@ structure DProp where
   del : Exn
   deriving Repr, DecidableEq, Inhabited
 
-/-- A class. `mro` are the `__name__`s of `type.__mro__`. -/
+/-- What a call `m(self, other)` of a user-defined `__eq__` or `__ne__` does: return the object at
+`r`, return `NotImplemented`, or raise. -/
+inductive CmpOut where
+  | ret (r : Ref)
+  | notImpl
+  | raise (e : Exn)
+  deriving Repr, DecidableEq, Inhabited
+
+/-- A user-defined `__eq__` or `__ne__` (the one `type(self).__mro__` resolves to): its outcome
+for each `(self, other)` pair listed, `dflt` for every other pair, so any function of the two
+operands' identities. Scope: it has no heap effect (it reads nothing it is not given and changes
+nothing). -/
+structure CmpDef where
+  cases : List ((Ref × Ref) × CmpOut)
+  dflt : CmpOut
+  deriving Repr, DecidableEq, Inhabited
+
+/-- `type(s).__eq__(s, o)` (or `__ne__`) for the method `d`. -/
+def CmpDef.call (d : CmpDef) (s o : Ref) : CmpOut := (d.cases.lookup (s, o)).getD d.dflt
+
+/-- What iterating an object yields: these items, then `StopIteration` (`err = none`) or the
+exception `err`. -/
+structure IterOut where
+  items : List Ref
+  err : Option Exn
+  deriving Repr, DecidableEq, Inhabited
+
+/-- The iteration of the instances of a user iterable class (`__iter__` and the iterator's
+`__next__`): the outcome for each instance listed, `dflt` for the others. Scope: an instance is
+iterated once in a call, with no heap effect. -/
+structure IterDef where
+  cases : List (Ref × IterOut)
+  dflt : IterOut
+  deriving Repr, DecidableEq, Inhabited
+
+def IterDef.call (d : IterDef) (s : Ref) : IterOut := (d.cases.lookup s).getD d.dflt
+
+/-- A class. `mro` are the `__name__`s of `type.__mro__`. `eq` and `ne` are the user-defined
+`__eq__` and `__ne__` the MRO resolves to, `none` when they are `object`'s (an `ast` class defines
+neither); `unhash` is `__hash__ is None` (a class that defines `__eq__` and not `__hash__`); `iter`
+is how its instances iterate, `none` when they are not iterable. -/
 structure Cls where
   name : String
   mro : List String
@@ -59,6 +102,10 @@ structure Cls where
   fieldTypes : Option (List (String × FType))
   clsAttrs : List (String × Ref)
   props : List (String × DProp)
+  eq : Option CmpDef := none
+  ne : Option CmpDef := none
+  unhash : Bool := false
+  iter : Option IterDef := none
   deriving Repr, DecidableEq, Inhabited
 
 /-- An outcome of user code that returns a value or raises. -/
@@ -93,6 +140,14 @@ structure Heap where
   cells : List Cell
   classes : List Cls
   deriving Repr, DecidableEq, Inhabited
+
+/-- Equality of outcomes, for the `decide` witnesses (a local instance where used). -/
+def exceptDecEq {ε α : Type} [DecidableEq ε] [DecidableEq α] : DecidableEq (Except ε α)
+  | .ok a, .ok b => if h : a = b then .isTrue (h ▸ rfl) else .isFalse (fun e => h (Except.ok.inj e))
+  | .error a, .error b =>
+    if h : a = b then .isTrue (h ▸ rfl) else .isFalse (fun e => h (Except.error.inj e))
+  | .ok _, .error _ => .isFalse (fun e => nomatch e)
+  | .error _, .ok _ => .isFalse (fun e => nomatch e)
 
 /-- A model limit, never a Python outcome: the fuel ran out. -/
 def fuelExn : Exn := { mro := ["<model fuel exhausted>"], msg := "" }
@@ -247,6 +302,96 @@ def truth (h : Heap) (r : Ref) : Except Exn Bool :=
   | .dict kvs => .ok !kvs.isEmpty
   | .obj _ _ _ t => t.toExcept
 
+/-! ## Rich comparison (`==`, `!=`) -/
+
+/-- The comparison operators the helpers use. Each is its own swapped operator. -/
+inductive CmpOp where
+  | eq
+  | ne
+  deriving Repr, DecidableEq
+
+/-- What a rich comparison returns: an object of the heap (what a user method returned) or the
+`True`/`False` singleton. -/
+inductive CmpRes where
+  | obj (r : Ref)
+  | lit (b : Bool)
+  deriving Repr, DecidableEq
+
+/-- `bool()` of a comparison result (`PyObject_IsTrue`): fallible for a user object. -/
+def cmpTruth (h : Heap) : CmpRes → Except Exn Bool
+  | .obj r => truth h r
+  | .lit b => .ok b
+
+/-- The outcome of a user method call, `none` for `NotImplemented`. -/
+def CmpOut.run : CmpOut → Except Exn (Option CmpRes)
+  | .ret r => .ok (some (.obj r))
+  | .notImpl => .ok none
+  | .raise e => .error e
+
+/-- `PyType_IsSubtype(type(w), type(v))` for two instances (scope: a user class never subclasses
+a builtin type, and a builtin type never subclasses a user class). -/
+def Heap.subtype (h : Heap) (w v : Ref) : Bool :=
+  match h.get w, h.get v with
+  | .obj cw _ _ _, .obj cv _ _ _ => (h.cls cw).mro.contains (h.cls cv).name
+  | _, _ => false
+
+/-- `type(s)->tp_richcompare(s, o, op)`, `none` for `NotImplemented`, where `s` or `o` is an `obj`
+(the only way `richObj` calls it).
+* A builtin `s`: its `tp_richcompare` (`long_richcompare`, `float_richcompare`,
+  `complex_richcompare`, `unicode_richcompare`, `bytes_richcompare`, `list_richcompare`,
+  `tuple_richcompare`, `dict_richcompare`, `set_richcompare`, and `object_richcompare` for `None`
+  and `...`) returns `NotImplemented` for an instance of a user class.
+* An `obj` `s`: `slot_tp_richcompare` (`Objects/typeobject.c:11172-11182`) calls
+  `type(s).__eq__`/`__ne__`: the user's, else `object_richcompare` (`:7577-7614`), where `==` is
+  `True` for the same object and `NotImplemented` otherwise, and `!=` calls
+  `type(s)->tp_richcompare(s, o, Py_EQ)` (so the `__eq__` in force) and, unless that is
+  `NotImplemented`, returns the negation of `PyObject_IsTrue` of its result, which can raise. -/
+def slotCmp (h : Heap) (op : CmpOp) (s o : Ref) : Except Exn (Option CmpRes) :=
+  match h.get s with
+  | .obj c _ _ _ =>
+    let eqSlot : Except Exn (Option CmpRes) :=
+      match (h.cls c).eq with
+      | some d => (d.call s o).run
+      | none => .ok (if s == o then some (.lit true) else none)
+    match op with
+    | .eq => eqSlot
+    | .ne =>
+      match (h.cls c).ne with
+      | some d => (d.call s o).run
+      | none =>
+        match eqSlot with
+        | .error e => .error e
+        | .ok none => .ok none
+        | .ok (some r) =>
+          match cmpTruth h r with
+          | .error e => .error e
+          | .ok t => .ok (some (.lit !t))
+  | _ => .ok none
+
+/-- `v op w` (`PyObject_RichCompare`) where `v` or `w` is an `obj`: `do_richcompare`,
+`Objects/object.c:1049-1094`. When `type(w)` is a proper subtype of `type(v)` the reflected
+`w op v` is tried first; then `v op w`; then (unless already tried) `w op v`; a `NotImplemented`
+moves on, an exception propagates, and when all decline `==` is identity and `!=` its negation. -/
+def richObj (h : Heap) (op : CmpOp) (v w : Ref) : Except Exn CmpRes :=
+  let rev := !h.sameType v w && h.subtype w v
+  let dflt : CmpRes := .lit (match op with | .eq => v == w | .ne => v != w)
+  let fwd : Except Exn CmpRes :=
+    match slotCmp h op v w with
+    | .error e => .error e
+    | .ok (some r) => .ok r
+    | .ok none =>
+      if rev then .ok dflt
+      else match slotCmp h op w v with
+        | .error e => .error e
+        | .ok (some r) => .ok r
+        | .ok none => .ok dflt
+  if rev then
+    match slotCmp h op w v with
+    | .error e => .error e
+    | .ok (some r) => .ok r
+    | .ok none => fwd
+  else fwd
+
 /-- `ValueError` of `str(i)` past 4300 digits, `Objects/longobject.c`
 `long_to_decimal_string_internal`. -/
 def intStrLimit : Exn :=
@@ -331,8 +476,11 @@ def numEq : Num → Num → Bool
   | .complex a b, .float y | .float y, .complex a b => b.isZero && F64.eq a y
 
 mutual
-  /-- `a == b` (`PyObject_RichCompare`, then `bool()` of the builtin result). Identity is not
-  checked at the top: a NaN is not equal to itself. -/
+  /-- `bool(a == b)`: `PyObject_RichCompare`, then `PyObject_IsTrue` of the result. Identity is
+  not checked at the top: a NaN is not equal to itself. With an `obj` operand it is the protocol
+  (`richObj`); `list` and `dict` lengths are checked first (`list_richcompare`, `dict_equal`),
+  a `tuple` compares the common prefix item by item and then the lengths (`tuple_richcompare`,
+  `Objects/tupleobject.c`). -/
   def pyEq (h : Heap) : Nat → Ref → Ref → Except Exn Bool
     | 0, _, _ => .error fuelExn
     | f + 1, a, b =>
@@ -343,13 +491,17 @@ mutual
         | .none, .none | .ellipsis, .ellipsis => .ok true
         | .str x, .str y => .ok (x == y)
         | .bytes x, .bytes y => .ok (x == y)
-        | .list xs, .list ys | .tuple xs, .tuple ys =>
+        | .list xs, .list ys =>
           if xs.length != ys.length then .ok false else eqItems h f xs ys
+        | .tuple xs, .tuple ys => eqItems h f xs ys
         | .dict xs, .dict ys =>
           if xs.length != ys.length then .ok false else dictSub h f xs ys
         | .set xs, .set ys =>
           if xs.length != ys.length then .ok false else setSub h f xs ys
-        | .obj _ _ _ _, _ | _, .obj _ _ _ _ => .ok (a == b)
+        | .obj _ _ _ _, _ | _, .obj _ _ _ _ =>
+          match richObj h .eq a b with
+          | .error e => .error e
+          | .ok r => cmpTruth h r
         | _, _ => .ok false
 
   /-- `PyObject_RichCompareBool` item by item: identity first. -/
@@ -390,6 +542,27 @@ mutual
       | some _ => setSub h f r ys
 end
 
+/-- `bool(a != b)`: with an `obj` operand the protocol (`richObj`); for builtin operands `!=` is
+the negation of `==` (`list_richcompare`, `tuple_richcompare` and `dict_richcompare` return the
+`Py_NE` answer from the same search, `set_richcompare` negates its `Py_EQ` answer, and the numeric,
+`str` and `bytes` comparisons are exact). -/
+def pyNe (h : Heap) (f : Nat) (a b : Ref) : Except Exn Bool :=
+  match h.get a, h.get b with
+  | .obj _ _ _ _, _ | _, .obj _ _ _ _ =>
+    match richObj h .ne a b with
+    | .error e => .error e
+    | .ok r => cmpTruth h r
+  | _, _ =>
+    match pyEq h f a b with
+    | .error e => .error e
+    | .ok t => .ok !t
+
+/-- `bool(a == c)` where `c` is a new object (a literal such as `[]` or `'set'` in the source):
+compared at the next free cell. -/
+def eqFresh (h : Heap) (f : Nat) (a : Ref) (c : Cell) : Except Exn Bool :=
+  let (h', r) := h.alloc c
+  pyEq h' f a r
+
 /-- `TypeError` for an unhashable object: the name of the first unhashable type found. -/
 def unhashable (h : Heap) : Nat → Ref → Option String
   | 0, _ => none
@@ -399,6 +572,7 @@ def unhashable (h : Heap) : Nat → Ref → Option String
     | .dict _ => some "dict"
     | .set _ => some "set"
     | .tuple xs => xs.findSome? (unhashable h f)
+    | .obj c _ _ _ => if (h.cls c).unhash then some (h.cls c).name else none
     | _ => none
 
 end PyLean.PyGrammar.AstLib

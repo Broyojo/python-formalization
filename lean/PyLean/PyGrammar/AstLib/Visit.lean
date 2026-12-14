@@ -57,8 +57,9 @@ def isNoneR (h : Heap) : Option Ref → Bool
   | some r => h.isNone r
 
 /-- `list.extend(value)` with a `value` that is not `None` and not a node: the items it yields.
-`str` and `bytes` yield new one-character `str` and `int` cells. Scope: an `obj` is not iterable,
-and a `set` yields its items in the model's order. -/
+`str` and `bytes` yield new one-character `str` and `int` cells; an `obj` of a user iterable class
+yields what its class's table gives and then stops or raises, and any other `obj` is not iterable.
+Scope: a `set` yields its items in the model's order. -/
 def iterItems (h : Heap) (r : Ref) : Except Exn (Heap × List Ref) :=
   match h.get r with
   | .list xs | .tuple xs | .set xs => .ok (h, xs)
@@ -67,7 +68,28 @@ def iterItems (h : Heap) (r : Ref) : Except Exn (Heap × List Ref) :=
       let (h', x) := acc.1.alloc (.str [c]); (h', acc.2 ++ [x])) (h, []))
   | .bytes s => .ok (s.foldl (fun (acc : Heap × List Ref) (c : Nat) =>
       let (h', x) := acc.1.alloc (.int (c : Int)); (h', acc.2 ++ [x])) (h, []))
+  | .obj c _ _ _ =>
+    match (h.cls c).iter with
+    | some d =>
+      match (d.call r).err with
+      | none => .ok (h, (d.call r).items)
+      | some e => .error e
+    | none => .error (typeErr ("'" ++ h.tpName r ++ "' object is not iterable"))
   | _ => .error (typeErr ("'" ++ h.tpName r ++ "' object is not iterable"))
+
+/-- Iterating `r` lazily, as `map` over it does: `iter(r)` fails at once for a non-iterable;
+otherwise the items it yields and the exception (if any) its `__next__` raises after them, so a
+consumer can act on the items before the error. -/
+def iterOut (h : Heap) (r : Ref) : Except Exn (Heap × List Ref × Option Exn) :=
+  match h.get r with
+  | .obj c _ _ _ =>
+    match (h.cls c).iter with
+    | some d => .ok (h, (d.call r).items, (d.call r).err)
+    | none => .error (typeErr ("'" ++ h.tpName r ++ "' object is not iterable"))
+  | _ =>
+    match iterItems h r with
+    | .error e => .error e
+    | .ok (h', xs) => .ok (h', xs, none)
 
 /-- `old_value[:] = new_values` on a `list`. -/
 def setItems (h : Heap) (l : Ref) (xs : List Ref) : Heap := h.set l (.list xs)

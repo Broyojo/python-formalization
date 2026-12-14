@@ -2354,8 +2354,40 @@ class HeapEnc:
                     break
         tab["list"][i] = {"name": C.__name__, "mro": [k.__name__ for k in C.__mro__],
                           "fields": opt("_fields"), "attributes": opt("_attributes"), "ft": ft,
-                          "ca": ca, "props": props}
+                          "ca": ca, "props": props, "eq": self.cmp_spec(C, "__eq__"),
+                          "ne": self.cmp_spec(C, "__ne__"), "unhash": C.__hash__ is None,
+                          "iter": self.iter_spec(C)}
         return i
+
+    def iter_out(self, v):
+        items, err = v
+        return {"items": [self.ref(x) for x in items], "err": None if err is None else al_exn(err)}
+
+    def iter_spec(self, C):
+        for k in C.__mro__:
+            if "_aliter" in k.__dict__:
+                sp = k.__dict__["_aliter"]
+                return {"cases": [[self.ref(o), self.iter_out(v)] for o, v in sp["cases"]],
+                        "dflt": self.iter_out(sp["dflt"])}
+        return None
+
+    def cmp_out(self, v):
+        if v[0] == "ret":
+            return {"k": "ret", "r": self.ref(v[1])}
+        if v[0] == "ni":
+            return {"k": "ni"}
+        return {"k": "raise", "e": al_exn(v[1])}
+
+    def cmp_spec(self, C, name):
+        # the method the MRO resolves to: a generated one (its table), else object's (null)
+        for k in C.__mro__:
+            if name in k.__dict__:
+                sp = getattr(k.__dict__[name], "_alspec", None)
+                if sp is None:
+                    return None
+                return {"cases": [[self.ref(a), self.ref(b), self.cmp_out(v)] for a, b, v in sp["cases"]],
+                        "dflt": self.cmp_out(sp["dflt"])}
+        return None
 
     def ref(self, o):
         if id(o) in self.idx:
@@ -2471,6 +2503,122 @@ class ReprBomb:
 class Duck:
     _fields = ("a", "b")
     _attributes = ("lineno", "end_lineno")
+
+
+# -- user classes with __eq__/__ne__: each answer is a table over (self, other) identities
+
+class ArrBomb:
+    """What a numpy array is to `bool()`."""
+
+    def __bool__(self):
+        raise ValueError("The truth value of an array with more than one element is ambiguous.")
+
+    def __repr__(self):
+        return "ArrBomb()"
+
+
+def al_cmp_out(v):
+    if v[0] == "ret":
+        return v[1]
+    if v[0] == "ni":
+        return NotImplemented
+    raise v[1]
+
+
+def al_cmp_method(spec):
+    def m(self, other):
+        for a, b, v in spec["cases"]:
+            if a is self and b is other:
+                return al_cmp_out(v)
+        return al_cmp_out(spec["dflt"])
+    m._alspec = spec
+    return m
+
+
+def al_rand_out(rng):
+    k = rng.randrange(10)
+    if k < 6:
+        return ("ret", rng.choice([True, True, True, 1, "x", [0], False, 0, "", [], None, ArrBomb(),
+                                   ArrBomb(), TruthBomb()]))
+    if k < 8:
+        return ("ni",)
+    return ("raise", al_mk_exc(rng))
+
+
+def al_eq_family(rng):
+    """Classes EqA and EqB(EqA), each with or without its own __eq__/__ne__, and their specs."""
+    specs = []
+
+    def ns():
+        d = {}
+        for name in ("__eq__", "__ne__"):
+            if rng.random() < 0.6:
+                sp = {"cases": [], "dflt": al_rand_out(rng)}
+                specs.append(sp)
+                d[name] = al_cmp_method(sp)
+        if rng.random() < 0.2 and "__eq__" in d:
+            d["__hash__"] = object.__hash__
+        return d
+    A = type("EqA", (), ns())
+    B = type("EqB", (A,), ns())
+    return [A, B], specs
+
+
+def al_eq_inject(rng, t, fam):
+    """Put instances of the family (or tuples holding them) into fields and attributes of t."""
+    classes, _ = fam
+    out = []
+    for x in rng.sample(al_nodes(t), min(3, len(al_nodes(t)))):
+        names = list(getattr(x, "_fields", ())) + list(getattr(x, "_attributes", ()))
+        if not names:
+            continue
+        name = rng.choice(names)
+        o = rng.choice(classes)()
+        v = o if rng.random() < 0.8 else rng.choice([(o, 1), (o,), [o]])
+        try:
+            setattr(x, name, v)
+            out.append((x, name, o))
+        except Exception:
+            pass
+    return out
+
+
+def al_eq_cases(rng, fam, objs, extra):
+    """Table entries over pairs of the given objects."""
+    _, specs = fam
+    for sp in specs:
+        for _ in range(rng.randrange(4)):
+            if objs:
+                sp["cases"].append((rng.choice(objs), rng.choice(objs + extra), al_rand_out(rng)))
+
+
+def al_iter_class(rng, pool):
+    """A user iterable class: each instance yields its items, then stops or raises."""
+    def out():
+        items = [rng.choice(pool) for _ in range(rng.randrange(4))]
+        return (items, al_mk_exc(rng) if rng.random() < 0.4 else None)
+    spec = {"cases": [], "dflt": out()}
+
+    def __iter__(self):
+        items, err = spec["dflt"]
+        for o, v in spec["cases"]:
+            if o is self:
+                items, err = v
+                break
+
+        def g():
+            yield from items
+            if err is not None:
+                raise err
+        return g()
+    C = type("It", (), {"__iter__": __iter__, "_aliter": spec})
+
+    def mk():
+        o = C()
+        if rng.random() < 0.5:
+            spec["cases"].append((o, out()))
+        return o
+    return mk
 
 
 def al_subclass(cls, rng, names):
@@ -2676,7 +2824,7 @@ def al_visitor(rng, enc, nodes, transformer):
     return V(), {"meths": meths, "transformer": transformer}
 
 
-AL_LIT = ["1", "-1", "+1.5", "-2.5e3", "1+2j", "-1-2j", "3.0-1j", "(1, 2)", "[1, [2, 3]]", "{1, 2, 1.0}",
+AL_LIT = ["set()", "set()", "{1: 2}", "{(1, 2): 3}", "1", "-1", "+1.5", "-2.5e3", "1+2j", "-1-2j", "3.0-1j", "(1, 2)", "[1, [2, 3]]", "{1, 2, 1.0}",
           "{'a': 1, 'b': [2]}", "{1: 2, 1.0: 3, True: 4}", "set()", "b'x'", "None", "True", "...",
           "'s'", "(1,)", "[]", "{}", "{[1]: 2}", "{(1, [2]): 3}", "{[1]}", "x", "f()", "set(1)", "-x",
           "1 + 2", "1 + -2j", "-1 + 2j", "1j + 1", "+True", "-(1)", "not 1", "{**a}", "a.b", "1 if 2 else 3",
@@ -2697,13 +2845,28 @@ def gen_case_astlib(rng):
 def al_gen(rng):
     kind = rng.choice(["iter_fields", "iter_child_nodes", "walk", "copy_location", "fix_missing_locations",
                        "increment_lineno", "get_docstring", "get_source_segment", "splitlines", "compare",
-                       "visit", "visit", "literal_eval", "literal_eval", "dump", "dump", "parse"])
+                       "visit", "visit", "literal_eval", "literal_eval", "dump", "dump", "parse",
+                       "extslice"])
     if kind == "splitlines":
         s = "".join(rng.choice(["a", "\r", "\n", "\r\n", "\f", "\x0b", "\x1c", "\u2028", "é", " "])
                     for _ in range(rng.randrange(8)))
         m = rng.choice([None, None, 0, 1, 2, 3, -1, 10])
         return {"mod": "pygrammar", "fn": "astlib.splitlines", "heap": {"classes": [], "cells": []},
                 "args": [], "src": [ord(c) for c in s], "maxlines": m, "_s": s, "_m": m}
+    if kind == "extslice":
+        enc = HeapEnc()
+        T, L = enc.cls(ast.Tuple), enc.cls(ast.Load)
+        pool = [1, "a", None, ast.Name("x"), [2], (3,), b"z"]
+        mk = al_iter_class(rng, pool)
+        dims = rng.choice([[], (), [1, 2], (ast.Name("x"), 3), "ab", "", b"xy", {"k": 1, "j": 2}, 5, None,
+                           1.5, TruthBomb(), Duck(), mk(), mk(), [ast.Load()]])
+        names = ["lineno", "col_offset", "end_lineno", "end_col_offset", "elts", "ctx", "foo", "lineno"]
+        kw = {}
+        for _ in range(rng.choice([0, 0, 1, 2, 3, 4])):
+            kw[rng.choice(names)] = rng.choice([1, 0, -5, None, "s", 2**70, [1], ast.Name("y"), TruthBomb()])
+        dref = enc.ref(dims)
+        kwj = [[k, enc.ref(v)] for k, v in kw.items()]
+        return al_case("extslice", enc, [dref], kw=kwj, T=T, L=L, _x=(dims, kw))
     if kind == "parse":
         enc = HeapEnc()
         src = rng.choice(["x", b"x", "1 +", 5, None])
@@ -2737,6 +2900,26 @@ def al_gen(rng):
             return None
         if rng.random() < 0.4:
             al_mutate(t, rng, rng.randrange(1, 3))
+        if rng.random() < 0.25:
+            fam = al_eq_family(rng)
+            inj = al_eq_inject(rng, t, fam)
+            calls = [n for n in al_nodes(t) if isinstance(n, ast.Call)]
+            for c2 in calls:
+                if isinstance(c2.func, ast.Name) and rng.random() < 0.5:
+                    o = rng.choice(fam[0])()
+                    c2.func.id = o
+                    inj.append((c2.func, "id", o))
+                if rng.random() < 0.5:
+                    o = rng.choice(fam[0])()
+                    setattr(c2, rng.choice(["args", "keywords"]), o)
+                    inj.append((c2, "args", o))
+            al_eq_cases(rng, fam, [o for _, _, o in inj], [])
+        if rng.random() < 0.2:
+            seqs = [n for n in al_nodes(t) if isinstance(n, (ast.Tuple, ast.List, ast.Set))]
+            if seqs:
+                mk = al_iter_class(rng, [ast.Constant(1), ast.Constant("s"), ast.Name("x"), 3,
+                                         ast.Constant([1]), ast.Constant(None)])
+                rng.choice(seqs).elts = mk()
         x = t if k < 0.5 else t.body
         if isinstance(x, str):  # a mutation put a str there; str inputs are the case above
             return None
@@ -2777,7 +2960,24 @@ def al_gen(rng):
         return al_case(kind, enc, [enc.ref(x), enc.ref(padded)], src=[ord(c) for c in s], _x=(s, x, padded))
     if kind == "compare":
         a = t
-        b = copy.deepcopy(t)
+        fam = al_eq_family(rng) if rng.random() < 0.5 else None
+        inj = al_eq_inject(rng, a, fam) if fam else []
+        memo = {}
+        b = copy.deepcopy(t, memo)
+        if fam:
+            objs = [o for _, _, o in inj] + [memo[id(o)] for _, _, o in inj if id(o) in memo]
+            for x, name, o in inj:
+                # the other side: a different value of a related or unrelated type
+                if id(x) in memo and rng.random() < 0.4:
+                    y = memo[id(x)]
+                    w = rng.choice([rng.choice(fam[0])(), 3, None, "s", o])
+                    objs.append(w)
+                    try:
+                        setattr(y, name, w)
+                    except Exception:
+                        pass
+            objs = [o for o in objs if type(o) in fam[0]]
+            al_eq_cases(rng, fam, objs, [3, None, "s"])
         if rng.random() < 0.6:
             al_mutate(b, rng, rng.randrange(1, 3))
         if rng.random() < 0.3:
@@ -2791,6 +2991,11 @@ def al_gen(rng):
         v, spec = al_visitor(rng, enc, nodes, tr)
         return al_case(kind, enc, [enc.idx[id(x)]], visitor=spec, _x=(v, x))
     if kind == "dump":
+        if rng.random() < 0.3:
+            fam = al_eq_family(rng)
+            inj = al_eq_inject(rng, t, fam)
+            al_eq_cases(rng, fam, [o for _, _, o in inj], [])
+            nodes = al_nodes(t)
         x = t if rng.random() < 0.6 else rng.choice(nodes + [5])
         ann = rng.choice([True, False, 0, 1, TruthBomb()])
         incl = rng.choice([False, True, 1, TruthBomb()])
@@ -2852,6 +3057,9 @@ def run_python_astlib(c):
             node, ann, incl, color, ind, se = x
             r = ast.dump(node, ann, incl, color=color, indent=ind, show_empty=se)
             return {"ok": cn.out(lambda cn: [ord(ch) for ch in r])}
+        elif fn == "extslice":
+            dims, kw = x
+            r = ast.ExtSlice(dims, **kw)
         elif fn == "parse":
             ast.compile = al_compile_stub(c["_e"])
             try:
