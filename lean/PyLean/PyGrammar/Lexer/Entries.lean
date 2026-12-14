@@ -4,6 +4,7 @@ import PyLean.PyGrammar.Lexer.Props
 import PyLean.PyGrammar.Lexer.Stacks
 import PyLean.PyGrammar.Lexer.TokPyProps
 import PyLean.PyGrammar.Lexer.TokPyGen
+import PyLean.PyGrammar.Lexer.TokPyUntokWit
 
 /-! Registry entries for the `Lexer` part of `PyGrammar`. -/
 
@@ -232,7 +233,49 @@ def entries : List Entry := [
     source := "Lib/tokenize.py:493"
     status := .proven
     prop := ``TokPy.RlGenSpec
-    thm := some ``TokPy.rlGenSpec_proven }
+    thm := some ``TokPy.rlGenSpec_proven },
+  { id := "pygrammar-tok-escape"
+    pyFile := "Lib/tokenize.py"
+    pyFns := ["Untokenizer.escape_brackets"]
+    statement := "escape_brackets doubles every { and } of any str, except that a { right after an N preceded by an odd run of backslashes stays single and so does the first } after it; the source's test on the characters already written (doubled braces included) agrees with this test on the input."
+    source := "Lib/tokenize.py:203-224"
+    status := .proven
+    prop := ``TokPy.EscapeBracketsSpec
+    thm := some ``TokPy.escapeBracketsSpec_proven },
+  { id := "pygrammar-tok-addws"
+    pyFile := "Lib/tokenize.py"
+    pyFns := ["Untokenizer.add_whitespace", "Untokenizer.add_backslash_continuation"]
+    statement := "For every object state and int start: add_whitespace raises ValueError('start (r,c) precedes previous end (pr,pc)') for a start before the previous end, else appends col - prev_col spaces (from column 0 on a later row) after add_backslash_continuation, which on a later row appends the reversed trailing whitespace of prev_line.rstrip('\\\\\\r\\n') and row - prev_row backslash-newlines (\\r\\n when prev_line ends with it) and resets prev_col."
+    source := "Lib/tokenize.py:176-201"
+    status := .proven
+    prop := ``TokPy.AddWhitespaceSpec
+    thm := some ``TokPy.addWhitespaceSpec_proven },
+  { id := "pygrammar-tok-compat"
+    pyFile := "Lib/tokenize.py"
+    pyFns := ["Untokenizer.compat"]
+    statement := "compat, for every iterator of 2-or-more-item token sequences: chain([token], iterable) without a next() for token; per token the unpack error, ENCODING, INDENT/DEDENT (IndexError on an empty stack), the NAME/NUMBER trailing space, the STRING-after-STRING space, the f-/t-string depth, the indent at a line start, bracket escaping of FSTRING_MIDDLE/TSTRING_MIDDLE, the space between repeated braces inside an f-/t-string and between adjacent strings; stopping at the first exception or the iterator's end."
+    source := "Lib/tokenize.py:273-324"
+    status := .proven
+    prop := ``TokPy.CompatSpec
+    thm := some ``TokPy.compatSpec_proven
+    notes := "Token items are int/str/position/str as tokenize makes them; the iterator is any finite or exception-ending one." },
+  { id := "pygrammar-tok-untokenize-method"
+    pyFile := "Lib/tokenize.py"
+    pyFns := ["Untokenizer.untokenize"]
+    statement := "Untokenizer.untokenize, for every iterable and object state: iter() errors before any next(); then each token costs one next() and is handed to compat if it has 2 items, fails to unpack unless it has 5, sets encoding (ENCODING), ends the loop (ENDMARKER), pushes or pops the indent stack (INDENT, DEDENT moving prev to its end, IndexError if empty), or is written after add_whitespace with the start-of-line indent and the f-/t-string middle escaping and end-column shift; the result is ''.join(tokens), with the object state and the number of next() calls."
+    source := "Lib/tokenize.py:226-271"
+    status := .proven
+    prop := ``TokPy.UntokenizeMethodSpec
+    thm := some ``TokPy.untokenizeMethodSpec_proven },
+  { id := "pygrammar-tok-untokenize"
+    pyFile := "Lib/tokenize.py"
+    pyFns := ["untokenize", "Untokenizer.__init__"]
+    statement := "untokenize(iterable) runs Untokenizer.untokenize on Untokenizer() (no tokens, prev_row 1, prev_col 0, prev_type None, prev_line '', encoding None), propagates its exception, and returns the str, or out.encode(encoding) (bytes or its exception) when an ENCODING token set one."
+    source := "Lib/tokenize.py:327-345; Lib/tokenize.py:168-174"
+    status := .proven
+    prop := ``TokPy.UntokenizeModSpec
+    thm := some ``TokPy.untokenizeModSpec_proven
+    notes := "str.encode is a parameter (the difftest feeds CPython's answers)." }
 ]
 
 end PyLean.PyGrammar.Lexer

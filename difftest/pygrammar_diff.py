@@ -1195,7 +1195,218 @@ def tok_oracle(c):
     return lookup, decode
 
 
+# -- Untokenizer / untokenize (lean/PyLean/PyGrammar/Lexer/TokPyUntok.lean)
+
+UNT_TYPES = [0, 1, 2, 3, 4, 5, 6, 55, 59, 60, 61, 62, 63, 64, 65, 66, 68, 67, 58]
+UNT_STRS = ["", "a", "x ", " ", "{", "}", "{{", "}}", "\\N{DASH}", "\\\\N{x}", "\\\\\\N{y}z}", "a{b}c", "N{", "\\{",
+            "{x}\n", "a\r\n}", "a\nb{", "\x0c}", "} {", "\x1c{", "é", "\udcff", "\U0001f600", "    ", "\t",
+            "utf-8", "ascii", "latin-1", "nope", "'s'", '"t"', "f\"", "t'", "\\", "\n", "\r\n", "{}{}", "\\N{a}{b}",
+            "N{a}", "\\N}", "}x{"]
+UNT_LINES = ["", "x\n", "x \\\n", "x \t\\\r\n", "a\r\n", "\\", "  \\\\\n", "y\x0c　\\\n", "　", "z \r", " ",
+             "q\\\r\n\\", "a b"]
+UNT_ENCS = ["utf-8", "ascii", "latin-1", "nope", "utf-16", "utf-8-sig", "cp1252"]
+
+
+def unt_pos(rng, prev):
+    r = rng.random()
+    if r < 0.5:
+        return [prev[0] + rng.choice([0, 0, 0, 1, 2]), prev[1] + rng.choice([0, 0, 1, 2, 4])]
+    if r < 0.7:
+        return [prev[0] + rng.choice([-1, 0, 1]), prev[1] + rng.choice([-3, -1, 0, 1])]
+    return [rng.choice([0, 1, 2, 3, -1]), rng.choice([0, 1, 2, 4, 8, -2])]
+
+
+def unt_hand(rng):
+    out, prev = [], [1, 0]
+    for _ in range(rng.choice([0, 1, 2, 3, 5, 8, 12])):
+        n = rng.choice([5] * 12 + [2] * 3 + [0, 1, 3, 4, 6])
+        ty = rng.choice(UNT_TYPES)
+        s = rng.choice(UNT_STRS)
+        if ty == 68 and rng.random() < 0.8:
+            s = rng.choice(UNT_ENCS)
+        if ty in (60, 63) and rng.random() < 0.5:
+            s = "".join(rng.choice("{}N\\ax\n") for _ in range(rng.randrange(7)))
+        a = unt_pos(rng, prev)
+        b = [a[0] + rng.choice([0, 0, 1]), a[1] + rng.choice([0, 1, 2, 3])] if rng.random() < 0.8 else unt_pos(rng, a)
+        prev = b
+        out.append({"n": n, "t": ty, "s": s, "a": a, "b": b, "l": rng.choice(UNT_LINES)})
+    return out
+
+
+def unt_real(rng):
+    text = gen_text(rng) if rng.random() < 0.6 else rng.choice(LEX_EDGE)
+    toks = []
+    try:
+        for t in tokenize.generate_tokens(io.StringIO(text).readline):
+            toks.append(t)
+            if len(toks) > 60:
+                break
+    except Exception:
+        pass
+    if rng.random() < 0.3:
+        toks = [tokenize.TokenInfo(68, rng.choice(UNT_ENCS), (0, 0), (0, 0), "")] + toks
+    out = [{"n": 5, "t": t.type, "s": t.string, "a": list(t.start), "b": list(t.end), "l": t.line} for t in toks]
+    r = rng.random()
+    if r < 0.25 and out:
+        for o in out[rng.randrange(len(out)):]:
+            o["n"] = 2
+    elif r < 0.35 and out:
+        i = rng.randrange(len(out))
+        out[i] = dict(out[i], **rng.choice(unt_hand(rng) or [{"n": 3}]))
+    elif r < 0.45 and out:
+        del out[rng.randrange(len(out))]
+    return out
+
+
+def unt_obj(o, kind):
+    vals = [o["t"], o["s"], tuple(o["a"]), tuple(o["b"]), o["l"]]
+    n = o["n"]
+    vals = (vals + ["extra"] * max(0, n - 5))[:n]
+    if kind == "info" and n == 5:
+        return tokenize.TokenInfo(*vals)
+    if kind == "list":
+        return list(vals)
+    return tuple(vals)
+
+
+class UntIt:
+    def __init__(self, items, fin):
+        self.items, self.fin, self.n = items, fin, 0
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        i = self.n
+        self.n += 1
+        if i < len(self.items):
+            return self.items[i]
+        if self.fin is not None:
+            raise tok_mk_exc(self.fin)
+        raise StopIteration
+
+
+def unt_exc(e):
+    return ["exc", tok_mro(type(e)), [ord(x) for x in str(e)]]
+
+
+def unt_exc_spec(e):
+    return {"mro": tok_mro(type(e)), "msg": str(e), "lineno": None, "offset": None}
+
+
+def unt_state(ut):
+    return [[[ord(x) for x in t] for t in ut.tokens], ut.prev_row, ut.prev_col, ut.prev_type,
+            [ord(x) for x in ut.prev_line], None if ut.encoding is None else [ord(x) for x in ut.encoding]]
+
+
+def unt_set_state(ut, st):
+    ut.tokens = ["".join(map(chr, t)) for t in st[0]]
+    ut.prev_row, ut.prev_col, ut.prev_type = st[1], st[2], st[3]
+    ut.prev_line = "".join(map(chr, st[4]))
+    ut.encoding = None if st[5] is None else "".join(map(chr, st[5]))
+
+
+def unt_rand_state(rng):
+    return [[[ord(x) for x in rng.choice(["a", "{", "}", " ", ""])] for _ in range(rng.choice([0, 0, 1, 2]))],
+            rng.choice([1, 1, 0, 2, 5]), rng.choice([0, 0, 1, 3, 7]), rng.choice([None, 3, 61, 1, 4]),
+            [ord(x) for x in rng.choice(UNT_LINES)], rng.choice([None, None, [ord(x) for x in "ascii"]])]
+
+
+def gen_case_untok(rng):
+    r = rng.random()
+    if r < 0.12:
+        s = rng.choice(UNT_STRS)
+        if rng.random() < 0.7:
+            s = "".join(rng.choice("{}N\\a\n") for _ in range(rng.randrange(10)))
+        return {"mod": "pygrammar", "fn": "tok.esc", "s": [ord(x) for x in s]}
+    if r < 0.25:
+        st = unt_rand_state(rng)
+        return {"mod": "pygrammar", "fn": "tok.addws", "st": st, "start": unt_pos(rng, [st[1], st[2]]),
+                "bc": rng.random() < 0.3}
+    items = unt_hand(rng) if rng.random() < 0.5 else unt_real(rng)
+    for o in items:
+        o["_k"] = rng.choice(["tuple", "tuple", "info", "list"])
+    c = {"mod": "pygrammar", "fn": "tok.untokm" if rng.random() < 0.3 else "tok.untok"}
+    if rng.random() < 0.03:
+        c["_bad"] = rng.choice([5, None, 1.5])
+        try:
+            iter(c["_bad"])
+        except TypeError as e:
+            c["iterr"] = unt_exc_spec(e)
+    else:
+        c["_items"] = items
+        c["items"] = [{k: ([ord(x) for x in v] if k in ("s", "l") else v) for k, v in o.items() if not k.startswith("_")}
+                      for o in items]
+        fin = tok_exc_spec(rng, ["ValueError", "LookupError", "AttributeError", "KeyboardInterrupt"]) \
+            if rng.random() < 0.15 else None
+        c["_fin"] = fin
+        c["fin"] = None if fin is None else {"mro": fin["mro"], "msg": fin["msg"], "lineno": None, "offset": None}
+    if c["fn"] == "tok.untokm":
+        c["st"] = unt_rand_state(rng) if rng.random() < 0.3 else [[], 1, 0, None, [], None]
+    c["enc"] = []
+    return c
+
+
+def unt_iterable(c):
+    if "iterr" in c:
+        return c["_bad"], None
+    it = UntIt([unt_obj(o, o["_k"]) for o in c["_items"]], c["_fin"])
+    return it, it
+
+
+def run_python_untok(c):
+    fn = c["fn"]
+    if fn == "tok.esc":
+        return {"ok": [ord(x) for x in tokenize.Untokenizer().escape_brackets("".join(map(chr, c["s"])))]}
+    if fn == "tok.addws":
+        ut = tokenize.Untokenizer()
+        unt_set_state(ut, c["st"])
+        try:
+            (ut.add_backslash_continuation if c["bc"] else ut.add_whitespace)(tuple(c["start"]))
+            return {"ok": unt_state(ut)}
+        except Exception as e:
+            return {"ok": unt_exc(e)}
+    obj, it = unt_iterable(c)
+    if fn == "tok.untokm":
+        ut = tokenize.Untokenizer()
+        unt_set_state(ut, c["st"])
+        try:
+            r = [ord(x) for x in ut.untokenize(obj)]
+        except BaseException as e:
+            r = unt_exc(e)
+        return {"ok": [r, unt_state(ut), 0 if it is None else it.n]}
+    try:
+        out = tokenize.untokenize(obj)
+        r = ["bytes", list(out)] if isinstance(out, bytes) else ["str", [ord(x) for x in out]]
+    except BaseException as e:
+        r = unt_exc(e)
+    return {"ok": [r, 0 if it is None else it.n]}
+
+
+def untok_enc_table(c):
+    """The `str.encode` answer the model will ask for: run `Untokenizer.untokenize` and encode."""
+    if "iterr" in c or c["fn"] != "tok.untok":
+        return []
+    obj, it = unt_iterable(c)
+    ut = tokenize.Untokenizer()
+    try:
+        out = ut.untokenize(obj)
+    except BaseException:
+        return []
+    if ut.encoding is None:
+        return []
+    try:
+        res = {"ok": list(out.encode(ut.encoding))}
+    except BaseException as e:
+        res = {"raise": unt_exc_spec(e)}
+    return [[[ord(x) for x in ut.encoding], [ord(x) for x in out], res]]
+
+
 def gen_case_tokenize(rng):
+    if rng.random() < 0.4:
+        c = gen_case_untok(rng)
+        c["enc"] = untok_enc_table(c)
+        return c
     r = rng.random()
     if r < 0.45:
         c = {"mod": "pygrammar", "fn": "tok.detect", "rl": tok_rl_spec(rng, rng.choice([1, 2, 2, 3]))}
@@ -1346,6 +1557,8 @@ TOK_PREFIX_ORDER = ["", "b", "B", "r", "R", "u", "U", "f", "F", "t", "T", "br", 
 
 def run_python_tokenize(c):
     fn = c["fn"]
+    if fn in ("tok.untok", "tok.untokm", "tok.esc", "tok.addws"):
+        return run_python_untok(c)
     if fn == "tok.detect":
         rl, readline = tok_make_readline(c)
         try:

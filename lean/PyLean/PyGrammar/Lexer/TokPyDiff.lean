@@ -1,5 +1,5 @@
 import PyLean.DiffCore
-import PyLean.PyGrammar.Lexer.TokPy
+import PyLean.PyGrammar.Lexer.TokPyUntok
 
 /-! Difftest handler for the `Lib/tokenize.py` models of `TokPy`: `fn` starts with `tok.`. -/
 
@@ -109,8 +109,75 @@ def fakeTI (N : Nat) (ctor : Option Exn) (fin : Option Exn) : TIter := fun src e
       | some e => .raise e
       | none => .stop
 
+def decPair (j : Json) : Except String (Int × Int) := do
+  let a ← j.getArr?
+  return (← a[0]!.getInt?, ← a[1]!.getInt?)
+
+def decUTok (j : Json) : Except String UTok := do
+  return { len := ← getNat j "n", type := ← getInt j "t", str := ← fromJson? (← field j "s"),
+           start := ← decPair (← field j "a"), stop := ← decPair (← field j "b"),
+           line := ← fromJson? (← field j "l") }
+
+/-- `{"items": [...], "fin": exc-or-null}` or `{"iterr": exc}`. -/
+def decUIterable (j : Json) : Except String UIterable := do
+  match j.getObjVal? "iterr" with
+  | .ok e => return .error (← decExn e)
+  | .error _ =>
+    let items ← (← field j "items").getArr?
+    return .ok { items := ← items.toList.mapM decUTok, fin := ← decOptExn (← field j "fin") }
+
+/-- The `str.encode` answers CPython gave; a query outside them raises `MISSING`. -/
+def decUEnc (j : Json) : Except String UEnc := do
+  let es ← (← field j "enc").getArr?
+  let tab ← es.toList.mapM fun e => do
+    let a ← e.getArr?
+    let n : List Nat ← fromJson? a[0]!
+    let s : List Nat ← fromJson? a[1]!
+    let r : Except Exn (List Nat) ← match a[2]!.getObjVal? "ok" with
+      | .ok v => do let b : List Nat ← fromJson? v; pure (.ok b)
+      | .error _ => do pure (.error (← decExn (← field a[2]! "raise")))
+    return ((n, s), r)
+  return fun n s => (tab.lookup (n, s)).getD (.error (excOf "MISSING" ""))
+
+def encUExn (e : Exn) : Json := Json.arr #[toJson "exc", toJson e.mro, toJson (lit e.msg)]
+
+def encUState (s : UState) : Json :=
+  Json.arr #[toJson s.tokens, toJson s.prevRow, toJson s.prevCol,
+    match s.prevType with | some t => toJson t | none => Json.null, toJson s.prevLine,
+    match s.encoding with | some e => toJson e | none => Json.null]
+
+def decUState (j : Json) : Except String UState := do
+  let a ← j.getArr?
+  let pt : Option Int ← if a[3]!.isNull then pure none else some <$> a[3]!.getInt?
+  let en : Option (List Nat) ← if a[5]!.isNull then pure none else some <$> fromJson? a[5]!
+  return { tokens := ← fromJson? a[0]!, prevRow := ← a[1]!.getInt?, prevCol := ← a[2]!.getInt?,
+           prevType := pt, prevLine := ← fromJson? a[4]!, encoding := en }
+
 def handler : Handler := fun fn j =>
-  if fn == "tok.detect" then
+  if fn == "tok.untok" then
+    some do
+      let (r, n) := untokenizeMod (← decUEnc j) (← decUIterable j)
+      return Json.mkObj [("ok", Json.arr #[match r with
+        | .ok (.str s) => Json.arr #[toJson "str", toJson s]
+        | .ok (.bytes b) => Json.arr #[toJson "bytes", toJson b]
+        | .error e => encUExn e, toJson n])]
+  else if fn == "tok.untokm" then
+    some do
+      let (r, s, n) := untokenizeM (← decUIterable j) (← decUState (← field j "st"))
+      return Json.mkObj [("ok", Json.arr #[match r with
+        | .ok out => toJson out
+        | .error e => encUExn e, encUState s, toJson n])]
+  else if fn == "tok.addws" then
+    some do
+      let s ← decUState (← field j "st")
+      let st ← decPair (← field j "start")
+      let r := if (← getBool j "bc") then .ok (addBackslash s st.1) else addWs s st
+      return Json.mkObj [("ok", match r with | .ok s => encUState s | .error e => encUExn e)]
+  else if fn == "tok.esc" then
+    some do
+      let t : List Nat ← fromJson? (← field j "s")
+      return Json.mkObj [("ok", toJson (escapeBrackets t [] false))]
+  else if fn == "tok.detect" then
     some do
       return encDE (detectEncoding (← decCodecs j) (← decFname j) (← decReadline j))
   else if fn == "tok.normal" then
