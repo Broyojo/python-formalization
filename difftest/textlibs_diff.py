@@ -4780,7 +4780,8 @@ class UrlArea:
     def gen(cls, r):
         fn = r.choice(["split", "split", "parse", "parse", "defrag", "unsplit", "unparse", "join", "join",
                        "quote", "quote_plus", "qfb", "unquote", "unquote_plus", "uqtb", "qsl", "qs",
-                       "encode", "encode", "geturl", "helpers", "rt_qsl", "netloc", "rcodec", "splitparams"])
+                       "encode", "encode", "geturl", "helpers", "rt_qsl", "netloc", "rcodec", "splitparams",
+                       "replace", "getstate", "quoter", "objs"])
         c = {"mod": "textlibs", "fn": "url." + fn}
         if fn in ("split", "parse", "defrag"):
             u = cls.url(r)
@@ -4948,6 +4949,28 @@ class UrlArea:
                 else:
                     fields.append(list(r.choice(pool).encode()) if isb else cps(r.choice(pool)))
             c.update(kind=kind, res={"f": fields, "b": isb, "k": r.choice([None, True, False])})
+        elif fn in ("replace", "getstate"):
+            n = r.choice([2, 5, 6])
+            isb = r.random() < 0.3
+            pool = ["", "x", "/p", "h", "a:b"]
+            def fv():
+                if r.random() < 0.2:
+                    return None
+                v = r.choice(pool)
+                return list(v.encode()) if isb else cps(v)
+            fields = [fv() for _ in range(n)]
+            c.update(res={"f": fields, "b": isb, "k": r.choice([None, True, False])})
+            if fn == "replace":
+                names = {2: ["url", "fragment"], 5: ["scheme", "netloc", "path", "query", "fragment"],
+                         6: ["scheme", "netloc", "path", "params", "query", "fragment"]}[n]
+                keys = r.sample(names + ["bogus", "self", "params", "url"], r.randint(0, 3))
+                c.update(kw=[[k, fv()] for k in dict.fromkeys(keys)], dunder=r.random() < 0.5)
+        elif fn == "quoter":
+            safe = [r.choice([47, 32, 37, 233, 128, 39, 92, 255, 0]) for _ in range(r.randint(0, 3))]
+            bs = [r.choice([97, 32, 47, 37, 233, 128, 39, 92, 255, 0, 126, 10, 34]) for _ in range(r.randint(0, 5))]
+            c.update(safe=safe, bs=bs)
+        elif fn == "objs":
+            c.update(o=cps(r.choice(["", " <URL:x> ", "<a>", "URL:", "x", " \u3000y ", "<URL: <b> >"])))
         else:  # helpers
             al = ":/?#@;=<>  　URLaAİ1\t" + "9"
             s = "".join(r.choice(al) for _ in range(r.randint(0, 9)))
@@ -4974,6 +4997,42 @@ class UrlArea:
             if "ok" in o:
                 o["ok"] = res_enc(o["ok"])
             return o
+        if fn in ("replace", "getstate"):
+            rj = c["res"]
+            vals = [None if f is None else (bytes(f) if rj["b"] else txt(f)) for f in rj["f"]]
+            cl = {(2, False): UP.DefragResult, (2, True): UP.DefragResultBytes,
+                  (5, False): UP.SplitResult, (5, True): UP.SplitResultBytes,
+                  (6, False): UP.ParseResult, (6, True): UP.ParseResultBytes}[(len(vals), rj["b"])]
+            obj = cl(*vals)
+            if rj["k"] is not None:
+                obj._keep_empty = rj["k"]
+            if fn == "getstate":
+                o = common.py_result(obj.__getstate__)
+                if "ok" in o:
+                    st = o["ok"]
+                    o["ok"] = None if st is None else {"pair": st[1].get("_keep_empty")}
+                return o
+            kw = {k: (None if v is None else (bytes(v) if rj["b"] else txt(v))) for k, v in c["kw"]}
+            f = obj.__replace__ if c["dunder"] else obj._replace
+            o = common.py_result(lambda: f(**kw))
+            if "ok" in o:
+                o["ok"] = res_enc(o["ok"])
+            elif o.get("msg", "").startswith("Got unexpected field names"):
+                o["msg"] = "~Got unexpected field names"
+            return o
+        if fn == "quoter":
+            q = UP._Quoter(bytes(c["safe"]))
+            for b in c["bs"]:
+                q[b]
+            return {"ok": cps(repr(q))}
+        if fn == "objs":
+            class O:
+                def __str__(self):
+                    return txt(c["o"])
+            ob = O()
+            tb = UP._to_bytes(ob)
+            return {"ok": {"tobytes": {"ok": {"other": True} if tb is ob else repr(tb)},
+                           "unwrap": {"ok": cps(UP.unwrap(ob))}}}
         if fn == "splitparams":
             p = UP._splitparams(txt(c["s"]), missing_as_none=c["man"])
             return {"ok": [cps(p[0]), None if p[1] is None else cps(p[1])]}

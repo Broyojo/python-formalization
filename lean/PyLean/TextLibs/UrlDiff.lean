@@ -1,5 +1,5 @@
 import PyLean.DiffCore
-import PyLean.TextLibs.UrlModel
+import PyLean.TextLibs.UrlExtra
 
 /-! `url.*` difftest cases; see `UrlArea` in `difftest/textlibs_diff.py`.
 
@@ -243,6 +243,35 @@ def run (fn : String) (j : Json) : Except String Json := do
       ("attr", Json.arr #[toJson (splitattr s).1, toJson (splitattr s).2]),
       ("value", pj (splitvalue s)), ("unwrap", toJson (unwrap s)),
       ("tobytes", encPyStr (toBytes s))])]
+  | "url.replace" =>
+    let r ← resJ (← field j "res")
+    let kw ← (← (← field j "kw").getArr?).toList.mapM (fun p => do
+      match (← p.getArr?).toList with
+      | [k, v] => return ((← k.getStr?), (← match v with
+          | .null => pure none
+          | v => (natsJ v).map some))
+      | _ => throw "kw")
+    let f := if ← getBool j "dunder" then resDunderReplace r.toG kw else resReplace r.toG kw
+    return encPy (fun (x : ResG (Option Str) Bool) => encRes x.toRes) f
+  | "url.getstate" =>
+    let r ← resJ (← field j "res")
+    return encPy (fun (s : PState Bool) => match s with
+      | .none => Json.null
+      | .pair k => Json.mkObj [("pair", match k with
+          | none => Json.null
+          | some b => toJson b)]) (resGetstate boolEqFalse r.keep)
+  | "url.quoter" =>
+    let safe ← natsJ (← field j "safe")
+    let bs ← natsJ (← field j "bs")
+    return encPyStr (quoterRepr (fun n => .ok (natRepr n)) strRepr (quoterAfter safe bs))
+  | "url.objs" =>
+    let t ← natsJ (← field j "o")
+    let tb := toBytesG (Obj.other t)
+    return Json.mkObj [("ok", Json.mkObj [
+      ("tobytes", encPy (fun (o : Obj Str) => match o with
+        | .str s => Json.mkObj [("s", toJson s)]
+        | .other _ => Json.mkObj [("other", toJson true)]) tb),
+      ("unwrap", encPyStr (unwrapG (fun (x : Str) => .ok x) (Obj.other t)))])]
   | _ => throw s!"unknown fn {fn}"
 
 end PyLean.TextLibs.Url
