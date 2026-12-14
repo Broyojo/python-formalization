@@ -1,0 +1,74 @@
+id: pygrammar-tokenize-detect-noncodec
+title: "tokenize.detect_encoding raises LookupError, not SyntaxError, for a coding cookie naming a non-text codec"
+priority: P4
+kind: twin-disagreement
+module: pygrammar
+files: [Lib/tokenize.py]
+functions: ["detect_encoding", "_get_normal_name"]
+summary: |
+  For a cookie such as `# coding: rot13` (also hex, base64, zlib, uu, bz2), find_cookie's
+  codecs.lookup() succeeds, because these are registered codecs. check() then runs
+  line.decode('rot13'), which raises LookupError("'rot13' is not a text encoding; use
+  codecs.decode() to handle arbitrary codecs"). check() only catches UnicodeDecodeError, so the
+  LookupError escapes detect_encoding, and so tokenize.tokenize(), tokenize.open() and
+  `python -m tokenize` ("unexpected error: ..."). The compiler rejects the same file with
+  SyntaxError and the same text, and the docstring says an invalid charset in the cookie raises
+  SyntaxError.
+likelihood: |
+  Very low: nobody declares rot13 as a source encoding on purpose. Tools that run tokenize over
+  untrusted or fuzzed files and catch SyntaxError (linters, pydoc's synopsis, IDLE's checks) get an
+  unexpected exception type instead.
+maybe_intended: |
+  Unlikely to be intended: bpo-14990 and bpo-4021 changed detect_encoding so that every bad
+  encoding declaration raises SyntaxError like the interpreter; non-text codecs were not
+  considered. A maintainer may still call it not worth changing.
+reproducer: |
+  import io, tokenize
+  src = b'# coding: rot13\nx = 1\n'
+  try:
+      tokenize.detect_encoding(io.BytesIO(src).readline)
+      got = 'no error'
+  except SyntaxError:
+      got = 'SyntaxError'
+  except LookupError as e:
+      got = 'LookupError: %s' % e
+  try:
+      compile(src, 'x', 'exec')
+      comp = 'compiled'
+  except SyntaxError as e:
+      comp = 'SyntaxError: %s' % e.msg
+  print('detect_encoding:', got)
+  print('compile:', comp)
+  if got.startswith('LookupError') and comp.startswith('SyntaxError'):
+      print('REPRODUCED pygrammar-tokenize-detect-noncodec')
+expected: |
+  SyntaxError("invalid or missing encoding declaration") or SyntaxError with the codec's message,
+  as compile() raises.
+promised_by: |
+  The detect_encoding docstring (Lib/tokenize.py:370-371): "If the encoding cookie is an invalid
+  charset, raise a SyntaxError."; and the twin, compile() of the same bytes.
+cause: |
+  Lib/tokenize.py:406-415: find_cookie accepts any name codecs.lookup() finds, text encoding or
+  not. Lib/tokenize.py:388-397: check() catches only UnicodeDecodeError around line.decode(encoding),
+  and bytes.decode raises LookupError for a codec whose _is_text_encoding is false
+  (Python/codecs.c, _PyCodec_LookupTextEncoding).
+possible_fix: |
+  In find_cookie, also reject a codec that is not a text encoding
+  (`if not getattr(codecs.lookup(encoding), '_is_text_encoding', True): raise SyntaxError(...)`),
+  or catch LookupError next to UnicodeDecodeError in check().
+tested:
+  python3 (3.15.2): REPRODUCED
+  main (vendor/cpython-main/python.exe): REPRODUCED
+duplicates:
+  issues: [59195, 48271]
+  note: |
+    #59195 (bpo-14990) and #48271 (bpo-4021) fixed LookupError for unknown names and the BOM
+    mismatch; both closed as fixed, neither covers registered non-text codecs. Not duplicates.
+  queries: ["detect_encoding LookupError", "tokenize rot13", "detect_encoding text encoding",
+    "coding cookie LookupError", "tokenize open LookupError", "detect_encoding codec",
+    "rot13 coding SyntaxError", "detect_encoding invalid charset", "not a text encoding source file",
+    "coding hex source"]
+  bugforge: "none (no tokenize entries in vendor/bugforge-results/README.md)"
+lean:
+  property: PyLean.PyGrammar.Lexer.TokPy.CookieCharsetSyntaxError
+  theorem: PyLean.PyGrammar.Lexer.TokPy.cookieCharsetSyntaxError_refuted
