@@ -9685,6 +9685,22 @@ import types as enumdc_types  # noqa: E402
 enumdc_HNSTATE = [None, 0, 0, None]
 # The armed `__wrapped__` hook: [action, k, reads counted].
 enumdc_WSTATE = [None, 0, 0]
+# Stores of `type` on a hooked field while armed: [armed, count].
+enumdc_TSET = [False, 0]
+enumdc_FTYPE = enumdc_dc.Field.__dict__["type"]
+
+
+class enumdc_KE(KeyError):
+    pass
+
+
+class enumdc_HashRaise:
+    # A `name` that is not a str: its `__hash__` (run by `newcls_ann[f.name]`, Lib/dataclasses.py:1419) raises.
+    def __init__(self, exc):
+        self.exc = exc
+
+    def __hash__(self):
+        raise self.exc("h")
 
 
 class enumdc_HN(enumdc_dc.Field):
@@ -9697,12 +9713,36 @@ class enumdc_HN(enumdc_dc.Field):
         if st[0] is not None:
             st[2] += 1
             if st[1] == 0 or st[1] == st[2]:
-                enumdc_hfact(st[0], st[3], n)
+                # DcIterDiff.lean's zNameOut: the getter raises, or returns a name that is not a str.
+                a = st[0]
+                if a == "rKE":
+                    raise KeyError("n")
+                if a == "rKEs":
+                    raise enumdc_KE("n")
+                if a == "rTE":
+                    raise TypeError("n")
+                if a == "hKEs":
+                    return enumdc_HashRaise(enumdc_KE)
+                if a == "hVE":
+                    return enumdc_HashRaise(ValueError)
+                if a == "int":
+                    return 5
+                enumdc_hfact(a, st[3], n)
         return n
 
     @name.setter
     def name(self, v):
         enumdc_FNAME.__set__(self, v)
+
+    @property
+    def type(self):
+        return enumdc_FTYPE.__get__(self)
+
+    @type.setter
+    def type(self, v):
+        if enumdc_TSET[0]:
+            enumdc_TSET[1] += 1
+        enumdc_FTYPE.__set__(self, v)
 
 
 class enumdc_W:
@@ -9814,6 +9854,12 @@ def enumdc_dzgen(rng):
     case = {"fn": "enumdc." + kind, "fields": fields,
             "fh": rng.choice(["pop", "add", "delre", "delre", "delre0", "set"]),
             "fhk": rng.choice([0, 1, 1, 2, 2, 3, 4])}
+    if kind == "dz_slots" and rng.random() < .4:
+        # The name getter raises (any read: the one at :1356 propagates, the one in the try of :1418-1421 is caught
+        # for a KeyError or subclass), or returns a non-str name on the read in that try only (the 2nd read; an
+        # earlier non-str name would reach `_create_slots`, out of the model's scope).
+        case["fh"] = rng.choice(["rKE", "rKEs", "rTE", "hKEs", "hVE", "int"])
+        case["fhk"] = rng.choice([0, 1, 2, 2, 3]) if case["fh"].startswith("r") else 2
     if kind == "dz_slots":
         case["params"] = {"frozen": rng.random() < .3, "eq": rng.random() < .8, "repr": rng.random() < .8,
                           "order": rng.random() < .2, "unsafe_hash": rng.random() < .1,
@@ -9843,16 +9889,19 @@ def enumdc_dzrun(case):
     fd = C.__dict__["__dataclass_fields__"]
     enumdc_HNSTATE[:] = [case["fh"], case["fhk"], 0, fd]
     enumdc_WSTATE[:] = [case["wh"], case["whk"], 0]
+    enumdc_TSET[:] = [True, 0]
     try:
         nc = enumdc_dc._add_slots(C, case["params"]["frozen"], case["weakref_slot"], fd)
         enumdc_HNSTATE[:] = [None, 0, 0, None]
         enumdc_WSTATE[:] = [None, 0, 0]
-        out = ["ok", list(nc.__dict__), [i for i, c in enumerate(cells) if c.cell_contents is nc]]
+        enumdc_TSET[0] = False
+        out = ["ok", list(nc.__dict__), [i for i, c in enumerate(cells) if c.cell_contents is nc], enumdc_TSET[1]]
     except Exception as e:
         out = ["exc", type(e).__name__, str(e)]
     finally:
         enumdc_HNSTATE[:] = [None, 0, 0, None]
         enumdc_WSTATE[:] = [None, 0, 0]
+        enumdc_TSET[:] = [False, 0]
     return {"ok": [out, list(fd)]}
 
 

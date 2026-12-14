@@ -562,15 +562,27 @@ def AddSlotsExact : Prop :=
       match fuel with
       | 0 => .error .modelFuel s0
       | k + 1 =>
-      match E.getattr f "name".toList s0 with
+      match annTry E X ann f s0 with
       | .error e s1 => .error e s1
+      | .ok none s1 => fieldTypeLoop E X ann k src' s1
+      | .ok (some a) s1 =>
+        match E.setattr f "type".toList a s1 with
+        | .error e s2 => .error e s2
+        | .ok () s2 => fieldTypeLoop E X ann k src' s2) ∧
+    (∀ (ann : IDict O) (f : O) (s : σ), annTry E X ann f s =
+      match E.getattr f "name".toList s with
+      | .error e s1 => if E.catches e "KeyError" then .ok none s1 else .error e s1
       | .ok n s1 =>
-        match ann.find? (·.1 == X.keyOf n) with
-        | some p =>
-          match E.setattr f "type".toList p.2 s1 with
-          | .error e s2 => .error e s2
-          | .ok () s2 => fieldTypeLoop E X ann k src' s2
-        | none => fieldTypeLoop E X ann k src' s1) ∧
+        match annSubscript E X ann n s1 with
+        | .error e s2 => if E.catches e "KeyError" then .ok none s2 else .error e s2
+        | .ok a s2 => .ok (some a) s2) ∧
+    (∀ (ann : IDict O) (k : O) (s : σ), annSubscript E X ann k s =
+      match E.asStr k with
+      | some t =>
+        match ann.find? (·.1 == t) with
+        | some p => .ok p.2 s
+        | none => .error (.named "KeyError" (String.ofList ("~'".toList ++ t ++ "'".toList))) s
+      | none => X.annGetO ann k s) ∧
     (∀ (cls nc : O) (s : σ), addSlotsInit E cls nc s =
       match E.getattr nc "__init__".toList s with
       | .error e s1 => .error e s1
@@ -614,7 +626,7 @@ theorem addSlotsExact_proven : @AddSlotsExact σ O := by
   intro E A X
   refine ⟨fun cls fz w df s => ?_, fun cls s => ?_, fun cls w df s => ?_, fun cls d s => ?_,
     fun nc fz d s => ?_, fun m s => ?_, fun cls nc fuel it s => ?_, fun nc s => ?_,
-    fun ann fuel src s => ?_, fun cls nc s => ?_, fun _ => rfl, fun f rest s => ?_, fun _ => rfl,
+    fun ann fuel src s => ?_, fun ann f s => ?_, fun ann k s => ?_, fun cls nc s => ?_, fun _ => rfl, fun f rest s => ?_, fun _ => rfl,
     fun b rest s => ?_⟩
   · simp only [addSlots, bind_apply, get_apply]
     cases addSlotsCheck E X cls s with
@@ -813,13 +825,28 @@ theorem addSlotsExact_proven : @AddSlotsExact σ O := by
         | some p =>
           obtain ⟨f, src'⟩ := p
           simp only [bind_apply]
-          cases E.getattr f "name".toList s0 with
+          cases annTry E X ann f s0 with
           | error e s1 => rfl
-          | ok n s1 =>
-            simp only
-            cases ann.find? (·.1 == X.keyOf n) with
+          | ok o s1 =>
+            cases o with
             | none => rfl
-            | some p => simp only [bind_apply]; cases E.setattr f "type".toList p.2 s1 <;> rfl
+            | some a => simp only [bind_apply]; cases E.setattr f "type".toList a s1 <;> rfl
+  · unfold annTry
+    rw [tryCatch_apply]
+    simp only [bind_apply]
+    cases E.getattr f "name".toList s with
+    | error e s1 => by_cases h : E.catches e "KeyError" <;> simp [h, pure_apply, throw_apply]
+    | ok n s1 =>
+      simp only [bind_apply]
+      cases annSubscript E X ann n s1 with
+      | ok a s2 => rfl
+      | error e s2 => by_cases h : E.catches e "KeyError" <;> simp [h, pure_apply, throw_apply]
+  · unfold annSubscript
+    cases E.asStr k with
+    | none => rfl
+    | some t =>
+      simp only
+      cases ann.find? (·.1 == t) <;> rfl
   · simp only [addSlotsInit, bind_apply]
     cases E.getattr nc "__init__".toList s with
     | error e s1 => rfl

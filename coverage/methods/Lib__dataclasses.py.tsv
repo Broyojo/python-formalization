@@ -38,7 +38,7 @@ Lib/dataclasses.py	1262	1265	_dataclass_setstate	_dataclass_setstate(self, state
 Lib/dataclasses.py	1268	1288	_get_slots	_get_slots(cls)	modelled	corelibs-dc-get-slots	
 Lib/dataclasses.py	1291	1317	_update_func_cell_for__class__	_update_func_cell_for__class__(f, oldcls, newcls)	modelled	corelibs-dataclasses-slots-property-non-function,corelibs-dc-update-cell	
 Lib/dataclasses.py	1320	1342	_create_slots	_create_slots(defined_fields, inherited_slots, field_names, weakref_slot)	modelled	corelibs-dc-create-slots	
-Lib/dataclasses.py	1345	1431	_add_slots	_add_slots(cls, is_frozen, weakref_slot, defined_fields)	todo		withdrawn: :1418-1423 runs newcls_ann[f.name] inside try/except KeyError, so a KeyError from the f.name lookup is swallowed; fieldTypeLoop propagates it
+Lib/dataclasses.py	1345	1431	_add_slots	_add_slots(cls, is_frozen, weakref_slot, defined_fields)	todo		awaiting review: entry corelibs-dc-add-slots
 Lib/dataclasses.py	1434	1462	dataclass	dataclass(cls=None, /, *, init=True, repr=True, eq=True, order=False, unsafe_hash=False, frozen=False, match_args=True, kw_only=False, slots=False, weakref_slot=False)	modelled	corelibs-dc-decorator	
 Lib/dataclasses.py	1465	1480	fields	fields(class_or_instance)	modelled	corelibs-dc-fields	
 Lib/dataclasses.py	1483	1485	_is_dataclass_instance	_is_dataclass_instance(obj)	modelled	corelibs-dc-is-dataclass	

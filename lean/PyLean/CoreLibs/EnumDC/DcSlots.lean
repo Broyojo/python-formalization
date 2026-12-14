@@ -275,6 +275,12 @@ structure SlotsEnv (σ O : Type) where
   isProp : O → PyS σ Bool
   /-- `inspect.unwrap(member)`, Python code. -/
   unwrap : O → PyS σ O
+  /-- `d[k]` (`_PyDict_Subscript`, Objects/dictobject.c:3786-3794 and :3756-3783) on the exact `dict` of exact-`str`
+  keys that `get_annotations` returned, for a key `k` that is not an exact `str` (a `str` subclass included): `hash(k)`
+  (the type's `__hash__`; an unhashable key is the `TypeError` of `dict_unhashable_type`), then `k.__eq__` reflected
+  against each stored key of equal hash: Python code, which may raise anything; a missing key is the `KeyError`. The
+  dict is local to `_add_slots` (no code run here can reach it), so its items are a value. -/
+  annGetO : IDict O → O → PyS σ O
   /-- The module functions `_dataclass_getstate`, `_dataclass_setstate`, and the marker `_FIELD`. -/
   getstateO : O
   setstateO : O
@@ -379,9 +385,33 @@ def cellLoop (E : DcEnv σ O) (X : SlotsEnv σ O) (cls newcls : O) : Nat → Dic
         if ← updateFuncCell E dl cls newcls then pure () else cellLoop E X cls newcls n it'
       else cellLoop E X cls newcls n it'
 
+/-- `newcls_ann[k]`, Lib/dataclasses.py:1419 (`BINARY_OP` subscript of an exact `dict`, `_PyDict_Subscript`,
+Objects/dictobject.c:3786-3794): an exact `str` key in a dict whose keys are exact `str`s is looked up by its text
+without running code (`unicode_get_hash`, `unicodekeys_lookup_unicode`), the `KeyError` (`_PyErr_SetKeyError`,
+:3779) when it is missing (an exact `dict` has no `__missing__`, :3766); any other key goes through `annGetO`. -/
+def annSubscript (E : DcEnv σ O) (X : SlotsEnv σ O) (ann : IDict O) (k : O) : PyS σ O :=
+  match E.asStr k with
+  | some t =>
+    match ann.find? (·.1 == t) with
+    | some p => pure p.2
+    | none => throw (.named "KeyError" (String.ofList ("~'".toList ++ t ++ "'".toList)))
+  | none => X.annGetO ann k
+
+/-- The `try` of Lib/dataclasses.py:1418-1421: `ann = newcls_ann[f.name]` with `except KeyError: pass`. Its body is
+the lookup of `f.name` (a `name` property of a `Field` subclass is Python code and may raise anything) and the
+subscript (`annSubscript`, the key's `__hash__`/`__eq__` included); a `KeyError` or an instance of a subclass of it
+(`E.catches`: the `except` clause tests `isinstance`) raised by either gives `none`, with the state the raise left;
+any other exception goes out. -/
+def annTry (E : DcEnv σ O) (X : SlotsEnv σ O) (ann : IDict O) (f : O) : PyS σ (Option O) :=
+  tryCatch (do
+      let nm ← E.getattr f "name".toList
+      let a ← annSubscript E X ann nm
+      pure (some a))
+    fun e => if E.catches e "KeyError" then pure none else throw e
+
 /-- The loop of :1417-1423 over `getattr(newcls, _FIELDS).values()`: per step `next()` (for a dict: the dict as the
-state then holds it; `f.name` and the `f.type` store are Python code that may have changed it), then `f.name`, and the
-field's `type` becomes its `FORWARDREF` annotation when there is one. -/
+state then holds it; `f.name`, the subscript and the `f.type` store are Python code that may have changed it), then the
+`try` (`annTry`), and in its `else` (outside the `try`, so whatever it raises goes out) `f.type = ann`. -/
 def fieldTypeLoop (E : DcEnv σ O) (X : SlotsEnv σ O) (ann : IDict O) : Nat → VSrc σ O O → PyS σ Unit
   | 0, src => do
     match ← src.next with
@@ -391,9 +421,8 @@ def fieldTypeLoop (E : DcEnv σ O) (X : SlotsEnv σ O) (ann : IDict O) : Nat →
     match ← src.next with
     | none => pure ()
     | some (f, src') => do
-      let nm ← E.getattr f "name".toList
-      match ann.find? (·.1 == X.keyOf nm) with
-      | some p => do E.setattr f "type".toList p.2; fieldTypeLoop E X ann n src'
+      match ← annTry E X ann f with
+      | some a => do E.setattr f "type".toList a; fieldTypeLoop E X ann n src'
       | none => fieldTypeLoop E X ann n src'
 
 /-- :1413-1423: `get_annotations(newcls, format=Format.FORWARDREF)`, then `getattr(newcls, _FIELDS).values()` iterated

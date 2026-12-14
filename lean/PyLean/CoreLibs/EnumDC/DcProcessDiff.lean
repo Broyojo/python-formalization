@@ -339,6 +339,7 @@ def dpSlotsEnv : SlotsEnv DPS DP where
   isFunc _ := pure false
   isProp _ := pure false
   unwrap o := pure o
+  annGetO _ _ := throw (.typeError "~non-str key")
   getstateO := .none
   setstateO := .none
   fieldMark := .mark 0

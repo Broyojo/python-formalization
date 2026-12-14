@@ -170,6 +170,30 @@ theorem dzFieldType_delreKeys : zFtRun (zSt "slots" ["a", "b", "c"] 0 "delre" 1)
 
 theorem dzFieldType_set : zFtRun (zSt "slots" ["a", "b", "c"] 0 "set" 0) = none := by decide
 
+/-! ### The `try` of :1418-1421 (`name` getter of field `b` hooked)
+
+The outcome of the loop and the number of `type` stores on `b`. Each run rejects a wrong `try`:
+- the getter raises `KeyError`: swallowed, `b` skipped (rejects "propagate every exception of `f.name`", the model
+  before this fix);
+- it raises an instance of a `KeyError` subclass: swallowed too (rejects an exact-class test);
+- it raises `TypeError`: goes out (rejects "swallow everything");
+- it returns a name whose `__hash__` raises a `KeyError` subclass: swallowed (rejects a `try` holding only the
+  `name` lookup), one whose `__hash__` raises `ValueError`: goes out; an `int` name is missing: skipped;
+- the getter returns the name: `b.type` is stored once (rejects "never store"). -/
+
+def zFtRunT (s : ZS) : Option String × Nat :=
+  match fieldTypeLoop zEnv zSlotsEnv (s.flds.toList.map fun f => (f.name, ZO.other)) (zSrc s).fuel (zSrc s) s with
+  | .ok () s' => (none, s'.tset)
+  | .error e s' => (some (e.className ++ ": " ++ e.message), s'.tset)
+
+theorem dzFieldType_rKE : zFtRunT (zSt "slots" ["a", "b", "c"] 1 "rKE" 1) = (none, 0) := by decide
+theorem dzFieldType_rKEs : zFtRunT (zSt "slots" ["a", "b", "c"] 1 "rKEs" 1) = (none, 0) := by decide
+theorem dzFieldType_rTE : zFtRunT (zSt "slots" ["a", "b", "c"] 1 "rTE" 1) = (some "TypeError: n", 0) := by decide
+theorem dzFieldType_hKEs : zFtRunT (zSt "slots" ["a", "b", "c"] 1 "hKEs" 1) = (none, 0) := by decide
+theorem dzFieldType_hVE : zFtRunT (zSt "slots" ["a", "b", "c"] 1 "hVE" 1) = (some "ValueError: h", 0) := by decide
+theorem dzFieldType_int : zFtRunT (zSt "slots" ["a", "b", "c"] 1 "int" 1) = (none, 0) := by decide
+theorem dzFieldType_store : zFtRunT (zSt "slots" ["a", "b", "c"] 1 "" 1) = (none, 1) := by decide
+
 /-- The rows' concrete runs, for the registry. -/
 def FieldsWitness : Prop :=
   zNames (dcFields zEnv (.mark 0) (.cls 0) (zSt "fields" ["a", "b", "c"] 0 "pop" 1)) =
@@ -216,21 +240,36 @@ def AddSlotsWitness : Prop :=
   zFtRun (zSt "slots" ["a", "b", "c"] 0 "pop" 1) = some "RuntimeError: dictionary changed size during iteration" ∧
   zFtRun (zSt "slots" ["a", "b", "c"] 2 "add" 1) = some "RuntimeError: dictionary changed size during iteration" ∧
   zFtRun (zSt "slots" ["a", "b", "c"] 0 "delre" 1) = some "RuntimeError: dictionary keys changed during iteration" ∧
-  zFtRun (zSt "slots" ["a", "b", "c"] 0 "set" 0) = none
+  zFtRun (zSt "slots" ["a", "b", "c"] 0 "set" 0) = none ∧
+  zFtRunT (zSt "slots" ["a", "b", "c"] 1 "rKE" 1) = (none, 0) ∧
+  zFtRunT (zSt "slots" ["a", "b", "c"] 1 "rKEs" 1) = (none, 0) ∧
+  zFtRunT (zSt "slots" ["a", "b", "c"] 1 "rTE" 1) = (some "TypeError: n", 0) ∧
+  zFtRunT (zSt "slots" ["a", "b", "c"] 1 "hKEs" 1) = (none, 0) ∧
+  zFtRunT (zSt "slots" ["a", "b", "c"] 1 "hVE" 1) = (some "ValueError: h", 0) ∧
+  zFtRunT (zSt "slots" ["a", "b", "c"] 1 "int" 1) = (none, 0) ∧
+  zFtRunT (zSt "slots" ["a", "b", "c"] 1 "" 1) = (none, 1)
 
 theorem addSlotsWitness_proven : AddSlotsWitness :=
   ⟨dzCell_add, dzCell_set, dzCell_breakFirst, dzFieldType_pop, dzFieldType_add, dzFieldType_delreKeys,
-   dzFieldType_set⟩
+   dzFieldType_set, dzFieldType_rKE, dzFieldType_rKEs, dzFieldType_rTE, dzFieldType_hKEs, dzFieldType_hVE,
+   dzFieldType_int, dzFieldType_store⟩
 
 /-! ### The rows: the mirror for every environment, and the concrete runs -/
 
 def FieldsRow : Prop := FieldsExactAll ∧ FieldsWitness
 theorem fieldsRow_proven : FieldsRow := ⟨fieldsExactAll_proven, fieldsWitness_proven⟩
 
-def ProcessClassRow : Prop := ProcessClassExactAll ∧ ProcessClassWitness
-theorem processClassRow_proven : ProcessClassRow := ⟨processClassExactAll_proven, processClassWitness_proven⟩
+/-- The `_process_class` row: its whole-body mirror, with `valuesSrc` (`ValuesSrcExact`) and the dict iterator's step
+(`DictStep`) that its loops run, and the concrete runs. -/
+def ProcessClassRow : Prop :=
+  ProcessClassExactAll ∧ (∀ (σ O : Type), @ValuesSrcExact σ O) ∧ DictStep ∧ ProcessClassWitness
+theorem processClassRow_proven : ProcessClassRow :=
+  ⟨processClassExactAll_proven, fun σ O => @valuesSrcExact_proven σ O, dictStep_proven, processClassWitness_proven⟩
 
-def AddSlotsRow : Prop := AddSlotsExactAll ∧ AddSlotsWitness
-theorem addSlotsRow_proven : AddSlotsRow := ⟨addSlotsExactAll_proven, addSlotsWitness_proven⟩
+/-- The `_add_slots` row, likewise self-contained: its loops run `valuesSrc` (:1417) and the dict iterator (:1395,
+:1417). -/
+def AddSlotsRow : Prop := AddSlotsExactAll ∧ (∀ (σ O : Type), @ValuesSrcExact σ O) ∧ DictStep ∧ AddSlotsWitness
+theorem addSlotsRow_proven : AddSlotsRow :=
+  ⟨addSlotsExactAll_proven, fun σ O => @valuesSrcExact_proven σ O, dictStep_proven, addSlotsWitness_proven⟩
 
 end PyLean.CoreLibs.EnumDC

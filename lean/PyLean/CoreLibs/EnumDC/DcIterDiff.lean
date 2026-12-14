@@ -50,6 +50,9 @@ inductive ZO where
   | annlib
   | fmtCls
   | fwdref
+  /-- A `name` the hooked field's getter returns in place of its text: an object whose `__hash__` raises an exception
+  of class `c` (`dz_slots`). -/
+  | hraise (c : String)
   deriving Inhabited, DecidableEq
 
 def zTxt : ZO → List Char
@@ -79,6 +82,8 @@ structure ZS where
   whk : Nat := 0
   wcount : Nat := 0
   ann : ZO := .none
+  /-- The stores of `type` on the hooked field (`dz_slots`). -/
+  tset : Nat := 0
   deriving Inhabited
 
 abbrev ZM := PyS ZS
@@ -129,7 +134,27 @@ def zWHook (s : ZS) : ZS :=
 
 def zAttrErr (n : List Char) : PyExc := .named "AttributeError" s!"~no attribute {String.ofList n}"
 
+/-- The `dz_slots` name hook's outcome on a read that fires (`fh` one of these actions): a raise from the getter (a
+`KeyError`, an instance of the `KeyError` subclass `enumdc_KE`, a `TypeError`), or a name that is not a `str`
+(an object whose `__hash__` raises `enumdc_KE` or `ValueError`, the `int` `5`). -/
+def zNameOut (fh : String) : Option (Except PyExc ZO) :=
+  match fh with
+  | "rKE" => some (.error (.named "KeyError" "'n'"))
+  | "rKEs" => some (.error (.named "enumdc_KE" "'n'"))
+  | "rTE" => some (.error (.typeError "n"))
+  | "hKEs" => some (.ok (.hraise "enumdc_KE"))
+  | "hVE" => some (.ok (.hraise "ValueError"))
+  | "int" => some (.ok (.int 5))
+  | _ => none
+
+/-- Whether the read of the hooked field `i`'s getter in state `s` fires. -/
+def zFires (s : ZS) (i : Nat) : Bool :=
+  (s.flds.getD i default).hooked && (s.fhk == 0 || s.fhk == s.fcount + 1)
+
 def zGetattr (o : ZO) (n : List Char) : ZM ZO := fun s0 =>
+  let nameOut : Option (Except PyExc ZO) := match o with
+    | .fld i => if s0.mode == "slots" && n == "name".toList && zFires s0 i then zNameOut s0.fh else none
+    | _ => none
   let s := match o with
     | .fld i =>
       if (s0.mode == "fields" && n == "_field_type".toList) || (s0.mode == "slots" && n == "name".toList) then
@@ -165,6 +190,10 @@ def zGetattr (o : ZO) (n : List Char) : ZM ZO := fun s0 =>
     | .annlib => if n == "Format".toList then some .fmtCls else none
     | .fmtCls => if n == "FORWARDREF".toList then some .fwdref else none
     | _ => none
+  match nameOut with
+  | some (.error e) => .error e s
+  | some (.ok v) => .ok v s
+  | none =>
   match r with
   | some v => .ok v s
   | none => .error (zAttrErr n) s
@@ -185,7 +214,7 @@ def zCall (f : ZO) (args : List ZO) : ZM ZO := fun s =>
 def zSetattr (o : ZO) (n : List Char) (v : ZO) : ZM Unit := fun s =>
   match o with
   | .cls i => if n == "__qualname__".toList then .ok () s else .ok () (zSetCd s i (tPut id n v (s.cd.getD i {})))
-  | .fld _ => .ok () s
+  | .fld i => .ok () (if n == "type".toList && (s.flds.getD i default).hooked then { s with tset := s.tset + 1 } else s)
   | .cell g => .ok () { s with cells := s.cells.set! g v }
   | _ => .error (.typeError "~setattr") s
 
@@ -204,7 +233,7 @@ def zEnv : DcEnv ZS ZO where
   asInt o := match o with | .int n => some n | _ => none
   ofStr s := .str s
   tupleItems _ := none
-  excParent := builtinParent
+  excParent c := if c == "enumdc_KE" then ["KeyError"] else builtinParent c
   same a b := a == b
   typeOf _ := .typeT
   noneO := .none
@@ -244,6 +273,10 @@ def zSlotsEnv : SlotsEnv ZS ZO where
   isFunc o := pure (match o with | .fn .. | .initfn .. | .annfn .. => true | _ => false)
   isProp o := pure (match o with | .prop .. => true | _ => false)
   unwrap o := pure (match o with | .wrap fv g => .fn fv g | _ => o)
+  annGetO _ k := match k with
+    | .hraise c => throw (.named c "h")
+    | .int n => throw (.named "KeyError" s!"{n}")
+    | _ => throw (.typeError "~unhashable")
   getstateO := .fn [] none
   setstateO := .fn [] none
   fieldMark := .mark 0
@@ -308,7 +341,7 @@ def runDZ (fn : String) (j : Json) : Except String Json := do
     | .ok _ s =>
       let keys := (DictSet.dictItemsList (s.cd.getD 1 {})).map (fun p => String.ofList p.1)
       let gs := (List.range s.cells.size).filter (fun g => s.cells.getD g .none == .cls 1)
-      pure (Json.mkObj [("ok", toJson [toJson [toJson "ok", toJson keys, toJson gs], fdOut s])])
+      pure (Json.mkObj [("ok", toJson [toJson [toJson "ok", toJson keys, toJson gs, toJson s.tset], fdOut s])])
     | .error e s => pure (Json.mkObj [("ok", toJson [errJ e, fdOut s])])
 
 end PyLean.CoreLibs.EnumDC
