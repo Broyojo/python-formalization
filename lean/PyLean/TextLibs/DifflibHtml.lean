@@ -810,25 +810,122 @@ def stylesT : String := "\n        :root {color-scheme: light dark}\n        tab
 
 def legendT : String := "\n    <table class=\"diff\" summary=\"Legends\">\n        <tr> <th colspan=\"2\"> Legends </th> </tr>\n        <tr> <td> <table border=\"\" summary=\"Colors\">\n                      <tr><th> Colors </th> </tr>\n                      <tr><td class=\"diff_add\">&nbsp;Added&nbsp;</td></tr>\n                      <tr><td class=\"diff_chg\">Changed</td> </tr>\n                      <tr><td class=\"diff_sub\">Deleted</td> </tr>\n                  </table></td>\n             <td> <table border=\"\" summary=\"Links\">\n                      <tr><th colspan=\"2\"> Links </th> </tr>\n                      <tr><td>(f)irst change</td> </tr>\n                      <tr><td>(n)ext change</td> </tr>\n                      <tr><td>(t)op</td> </tr>\n                  </table></td> </tr>\n    </table>"
 
-/-- The `charset` of `make_file`: a name the codec registry knows, with the characters its codec can
-encode, or one it does not. -/
-inductive Charset where
-  | codec (name : Str) (encodable : Nat → Bool)
-  /-- A codec that is not a text encoding (`rot13`, `base64`, ...). -/
-  | nonText (name : Str)
-  | unknown (name : Str)
+/-! ### The codec of `make_file`
 
-def Charset.name : Charset → Str
-  | .codec n _ => n
-  | .nonText n => n
-  | .unknown n => n
+`.encode(charset, 'xmlcharrefreplace')` is `unicode_encode` (`Objects/clinic/unicodeobject.c.h:217-297`, the
+argument checks) and `PyUnicode_AsEncodedString` (`Objects/unicodeobject.c:3828-3925`); `.decode(charset)` is
+`bytes_decode` (`Objects/clinic/bytesobject.c.h:1091-1170`), `PyUnicode_FromEncodedObject`
+(`Objects/unicodeobject.c:3467-3517`) and `PyUnicode_Decode` (`Objects/unicodeobject.c:3570-3657`), through
+`_PyCodec_LookupTextEncoding`, `_PyCodec_EncodeInternal` and `_PyCodec_DecodeInternal`
+(`Python/codecs.c:399-480`, `Python/codecs.c:510-609`). The codec is arbitrary: what the registry gives for
+the name (`_PyCodec_Lookup` caches it, so the decode finds what the encode found), and two callbacks that may
+raise or return anything. The built-in shortcuts (`utf-8`, `ascii`, `latin-1`, ...) skip the registry but
+run the codec the registry would give. Scope: release mode (the `-X dev` checks of
+`unicode_check_encoding_errors` are off), callbacks that do not change the registry, exception notes
+(`encoding with '<name>' codec failed`) dropped, and a `str` subclass from the decoder read as its value. -/
 
-/-- `s.encode(charset, 'xmlcharrefreplace').decode(charset)` for a codec that decodes what it
-encodes: each character it cannot encode becomes `&#<decimal>;`. -/
-def xmlRef (enc : Nat → Bool) (s : Str) : Str :=
-  s.flatMap fun c => if enc c then [c] else toStr "&#" ++ decS c ++ [59]
+/-- What the encoder callback returns: a 2-tuple whose item 0 is bytes, a bytearray or another type (its
+name), or something that is not a 2-tuple. -/
+inductive EncRes where
+  | bytes (b : List Nat)
+  | bytearray (b : List Nat)
+  | other (ty : String)
+  | notPair
 
-/-- `make_file`, `Lib/difflib.py:1757-1782`. -/
+/-- What the decoder callback returns. -/
+inductive DecRes where
+  | str (s : Str)
+  | other (ty : String)
+  | notPair
+
+/-- A text codec: `encoder(input, errors)` and `decoder(memoryview)` (called with no `errors`, since
+`.decode(charset)` passes none). -/
+structure TextCodec where
+  enc : Str → Str → Py EncRes
+  dec : List Nat → Py DecRes
+
+/-- What the codec registry does with the name: no codec, a codec that is not a text encoding (`rot13`,
+`base64`), a search function that raises, or a text codec. -/
+inductive Lookup where
+  | unknown
+  | nonText
+  | fails (e : PyExc)
+  | text (c : TextCodec)
+
+/-- The `charset` argument: its name, what the registry gives for it, and whether the warnings filter turns
+`RuntimeWarning` into an error. -/
+structure Charset where
+  name : Str
+  look : Lookup
+  warnRaises : Bool
+
+def isSur (c : Nat) : Bool := 0xD800 ≤ c && c ≤ 0xDFFF
+
+def hexL (d : Nat) : Nat := if d < 10 then 48 + d else 87 + d
+
+/-- `'\udXXX'`, the `repr` of a lone surrogate. -/
+def surRepr (c : Nat) : String :=
+  String.ofList ([92, 117, hexL (c / 4096 % 16), hexL (c / 256 % 16), hexL (c / 16 % 16), hexL (c % 16)].map
+    Char.ofNat)
+
+/-- `PyUnicode_AsUTF8AndSize` on the name, then the `strlen` test (`Objects/clinic/unicodeobject.c.h:266-274`):
+the first run of lone surrogates is the strict UTF-8 `UnicodeEncodeError`, else a NUL the `ValueError`. -/
+def nameCheck (n : Str) : Py Unit :=
+  match n.findIdx? isSur with
+  | some i =>
+    let run := ((n.drop i).takeWhile isSur).length
+    .error (.named "UnicodeEncodeError" (if run = 1
+      then s!"'utf-8' codec can't encode character '{surRepr n[i]!}' in position {i}: surrogates not allowed"
+      else s!"'utf-8' codec can't encode characters in position {i}-{i + run - 1}: surrogates not allowed"))
+  | none => if n.contains 0 then .error (.valueError "embedded null character") else .ok ()
+
+def nameS (n : Str) : String := String.ofList (n.map Char.ofNat)
+def name400 (n : Str) : String := String.ofList (cutUtf8 400 (n.map Char.ofNat))
+def ty400 (ty : String) : String := String.ofList (cutUtf8 400 ty.toList)
+
+/-- `str.encode(cs.name, 'xmlcharrefreplace')` after the argument checks: the lookup
+(`_PyCodec_LookupTextEncoding` with `codecs.encode()`), the encoder call with the error handler's name, the
+2-tuple check of `_PyCodec_EncodeInternal`, then bytes, a bytearray with its `RuntimeWarning`, or the
+`TypeError` (`Objects/unicodeobject.c:3889-3925`). -/
+def csEncode (cs : Charset) (doc : Str) : Py (List Nat) :=
+  match cs.look with
+  | .unknown => .error (.named "LookupError" s!"unknown encoding: {nameS cs.name}")
+  | .nonText => .error (.named "LookupError"
+      s!"'{name400 cs.name}' is not a text encoding; use codecs.encode() to handle arbitrary codecs")
+  | .fails e => .error e
+  | .text c =>
+    match c.enc doc (toStr "xmlcharrefreplace") with
+    | .error e => .error e
+    | .ok .notPair => .error (.typeError "encoder must return a tuple (object, integer)")
+    | .ok (.bytes b) => .ok b
+    | .ok (.bytearray b) =>
+      if cs.warnRaises then .error (.named "RuntimeWarning"
+        s!"encoder {nameS cs.name} returned bytearray instead of bytes; use codecs.encode() to encode to arbitrary types")
+      else .ok b
+    | .ok (.other ty) => .error (.typeError
+        s!"'{name400 cs.name}' encoder returned '{ty400 ty}' instead of 'bytes'; use codecs.encode() to encode to arbitrary types")
+
+/-- `bytes.decode(cs.name)`: empty bytes give `''` without the codec (`Objects/unicodeobject.c:3480-3485`);
+else the lookup with `codecs.decode()`, the decoder on the bytes, the 2-tuple check of
+`_PyCodec_DecodeInternal`, and the `str` check of `PyUnicode_Decode`. -/
+def csDecode (cs : Charset) (b : List Nat) : Py Str :=
+  if b = [] then .ok []
+  else
+    match cs.look with
+    | .unknown => .error (.named "LookupError" s!"unknown encoding: {nameS cs.name}")
+    | .nonText => .error (.named "LookupError"
+        s!"'{name400 cs.name}' is not a text encoding; use codecs.decode() to handle arbitrary codecs")
+    | .fails e => .error e
+    | .text c =>
+      match c.dec b with
+      | .error e => .error e
+      | .ok .notPair => .error (.typeError "decoder must return a tuple (object,integer)")
+      | .ok (.str s) => .ok s
+      | .ok (.other ty) => .error (.typeError
+          s!"'{name400 cs.name}' decoder returned '{ty400 ty}' instead of 'str'; use codecs.decode() to decode to arbitrary types")
+
+/-- `make_file`, `Lib/difflib.py:1757-1782`: the template filled (`make_table` first), then
+`.encode(charset, 'xmlcharrefreplace').decode(charset)`. -/
 def makeFile (h : HD) (dp : Int) (fromlines tolines : List Str) (fromdesc todesc : Str) (context : Bool)
     (numlines : NumL) (charset : Charset) : (HD × Int) × Py Str :=
   let r := makeTable h dp fromlines tolines fromdesc todesc context numlines
@@ -837,10 +934,11 @@ def makeFile (h : HD) (dp : Int) (fromlines tolines : List Str) (fromdesc todesc
     | .ok t =>
       let doc := toStr fileT0 ++ charset.name ++ toStr fileT1 ++ toStr stylesT ++ toStr fileT2 ++ t ++
         toStr legendT ++ toStr fileT3
-      match charset with
-      | .unknown n => .error (.named "LookupError" s!"unknown encoding: {String.ofList (n.map Char.ofNat)}")
-      | .nonText n => .error (.named "LookupError"
-          s!"'{String.ofList (cutUtf8 400 (n.map Char.ofNat))}' is not a text encoding; use codecs.encode() to handle arbitrary codecs")
-      | .codec _ enc => .ok (xmlRef enc doc))
+      match nameCheck charset.name with
+      | .error e => .error e
+      | .ok () =>
+        match csEncode charset doc with
+        | .error e => .error e
+        | .ok b => csDecode charset b)
 
 end PyLean.TextLibs.Difflib

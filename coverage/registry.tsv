@@ -4573,6 +4573,7 @@ textlibs-plist-bp-init	proven	Lib/plistlib.py	_BinaryPlistParser.__init__
 textlibs-plist-bw-init	proven	Lib/plistlib.py	_BinaryPlistWriter.__init__
 textlibs-difflib-convert-flags	proven	Lib/difflib.py	HtmlDiff._convert_flags
 textlibs-difflib-split-line	proven	Lib/difflib.py	HtmlDiff._split_line
+textlibs-difflib-mdiff	proven	Lib/difflib.py	_mdiff
 textlibs-difflib-make-table	proven	Lib/difflib.py	HtmlDiff.make_table
 textlibs-difflib-make-file	proven	Lib/difflib.py	HtmlDiff.make_file
 textlibs-difflib-get-close-matches	proven	Lib/difflib.py	get_close_matches

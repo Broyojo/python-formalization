@@ -171,12 +171,12 @@ def look (s : List Str) : List Str := s ++ List.replicate 4 [88]
 /-- The first characters of the next `k` lines (`k <= 4`), `'X'` past the end. -/
 def heads (k : Nat) (s : List Str) : List Nat := ((look s).take k).map hd
 
-/-- `_make_line(lines, '-' or '+', side)`, `Lib/difflib.py:1446-1453`: the text after the two-character tag,
+/-- `_make_line(lines, '-' or '+', side)`, `Lib/difflib.py:1446-1457`: the text after the two-character tag,
 a space for an empty one, between `'\0' + key` and `'\1'`. -/
 def wholeMark (k : Nat) (t : Str) : Str :=
   [0, k] ++ (if (t.drop 2).isEmpty then [32] else t.drop 2) ++ [1]
 
-/-- `_make_line(lines, '?', side)`, `Lib/difflib.py:1434-1445`: each run of the markers line `m` (`runsGo`, the
+/-- `_make_line(lines, '?', side)`, `Lib/difflib.py:1432-1444`: each run of the markers line `m` (`runsGo`, the
 matches of `change_re`) wraps the same span of `t` in `'\0' + key` and `'\1'`, the last run first, then the
 two-character tag goes. -/
 def intraMark (t m : Str) : Str := ((runsGo m 0 none).reverse.foldl markOne t).drop 2

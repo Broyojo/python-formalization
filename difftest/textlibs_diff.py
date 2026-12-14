@@ -3132,7 +3132,57 @@ class HtmlArea:
         return common.py_result(body)
 
 
+
+# Codecs for make_file (difflib): a search function answering the pfx-* names, mirrored by
+# DifflibDiff.djlookOf. Each encoder/decoder may raise or return a wrong type.
+HTML_PFX_CODECS = ["pfx-tag", "pfx-echo", "pfx-empty", "pfx-decerr", "pfx-ba", "pfx-other", "pfx-notpair",
+                   "pfx-eraise", "pfx-dother", "pfx-dnot", "pfx-search", "pfx-nontext"]
+_HTML_CODECS_DONE = []
+
+
+def html_register_codecs():
+    if _HTML_CODECS_DONE:
+        return
+    import codecs
+
+    def draise(m, errors="strict"):
+        raise ValueError("d")
+
+    def eraise(t, errors="strict"):
+        raise ValueError("e")
+
+    table = {
+        "pfx_tag": (lambda t, errors="strict": (b"A" if errors == "xmlcharrefreplace" else b"B", len(t)),
+                    lambda m, errors="strict": (bytes(m).decode("latin-1") + "!", len(m))),
+        "pfx_echo": (lambda t, errors="strict": (t.encode("utf-32-le", "surrogatepass"), len(t)),
+                     lambda m, errors="strict": (bytes(m).decode("utf-32-le", "surrogatepass"), len(m))),
+        "pfx_empty": (lambda t, errors="strict": (b"", len(t)), draise),
+        "pfx_decerr": (lambda t, errors="strict": (b"A", len(t)), draise),
+        "pfx_ba": (lambda t, errors="strict": (bytearray(b"A"), len(t)), lambda m, errors="strict": ("ok", 1)),
+        "pfx_other": (lambda t, errors="strict": ("x", 1), lambda m, errors="strict": ("", 0)),
+        "pfx_notpair": (lambda t, errors="strict": b"A", lambda m, errors="strict": ("", 0)),
+        "pfx_eraise": (eraise, lambda m, errors="strict": ("", 0)),
+        "pfx_dother": (lambda t, errors="strict": (b"A", 1), lambda m, errors="strict": (5, 1)),
+        "pfx_dnot": (lambda t, errors="strict": (b"A", 1), lambda m, errors="strict": "x"),
+    }
+
+    def search(name):
+        n = name.replace("-", "_").lower()
+        if n == "pfx_search":
+            raise ValueError("s")
+        if n == "pfx_nontext":
+            return codecs.CodecInfo(lambda t, e="strict": (b"", 0), lambda m, e="strict": ("", 0),
+                                    name=n, _is_text_encoding=False)
+        if n in table:
+            e, d = table[n]
+            return codecs.CodecInfo(e, d, name=n)
+        return None
+    codecs.register(search)
+    _HTML_CODECS_DONE.append(True)
+
+
 @area("difflib", 8)
+
 class DifflibArea:
     @staticmethod
     def seq(r):
@@ -3699,7 +3749,10 @@ class DifflibArea:
                 elif r.random() < 0.03:
                     op["nl"] = r.choice([2**63 - 1, 2**63, -2**63 - 2, 2**60, 2**60 - 1, -2**70])
                 if k >= 0.33:
-                    op["cs"] = r.choice(["utf-8", "utf-8", "ascii", "latin-1", "utf-16", "nope", "rot13", "base64"])
+                    op["cs"] = [ord(ch) for ch in r.choice(
+                        ["utf-8", "utf-8", "ascii", "latin-1", "utf-16", "nope", "rot13", "base64"] + HTML_PFX_CODECS
+                        + ["a\x00b", "\udc80x", "x\udc80\udc81y", "\x00\udc80"])]
+                    op["we"] = r.random() < 0.5
                 ops.append(op)
             elif k < 0.57:
                 ops.append({"op": "fmt", "side": r.choice([0, 1, 1, 0, 2, -1, -3]), "flag": r.choice([True, False, None]),
@@ -3793,7 +3846,11 @@ class DifflibArea:
                 nl = bits_float(o["nl"]["f"]) if isinstance(o["nl"], dict) else o["nl"]
                 if k == "table":
                     return nats(h.make_table(a, b, s(o["fd"]), s(o["td"]), context=o["ctx"], numlines=nl))
-                return nats(h.make_file(a, b, s(o["fd"]), s(o["td"]), context=o["ctx"], numlines=nl, charset=o["cs"]))
+                html_register_codecs()
+                with warnings.catch_warnings():
+                    warnings.simplefilter("error" if o["we"] else "ignore")
+                    return nats(h.make_file(a, b, s(o["fd"]), s(o["td"]), context=o["ctx"], numlines=nl,
+                                            charset=s(o["cs"])))
             if k == "fmt":
                 return nats(h._format_line(o["side"], o["flag"], lnv(o["ln"]), s(o["text"])))
             if k == "split":

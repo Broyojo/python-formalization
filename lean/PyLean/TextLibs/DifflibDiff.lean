@@ -295,15 +295,49 @@ def djoptStrJ : Option Str → Json
   | some s => djstrJ s
   | none => Json.null
 
-def djcharsetOf (n : String) : Charset :=
-  let nm := toStr n
+def djxml (c : Nat) : Str := toStr "&#" ++ decS c ++ [59]
+
+/-- A code point as three or four bytes, and back. -/
+def dj3 (c : Nat) : List Nat := [c / 65536, c / 256 % 256, c % 256]
+def djun3 : List Nat → Str
+  | a :: b :: c :: r => (a * 65536 + b * 256 + c) :: djun3 r
+  | _ => []
+def dj4 (c : Nat) : List Nat := [c % 256, c / 256 % 256, c / 65536 % 256, c / 16777216]
+def djun4 : List Nat → Str
+  | a :: b :: c :: d :: r => (a + b * 256 + c * 65536 + d * 16777216) :: djun4 r
+  | _ => []
+
+/-- A built-in codec as `make_file` sees it: with `'xmlcharrefreplace'` the characters it cannot encode
+become `&#..;`, and the decoder gives back what was encoded (the byte layout is not observable here). -/
+def djcpC (keep : Nat → Bool) : TextCodec where
+  enc s e := if e = toStr "xmlcharrefreplace" then
+      .ok (.bytes ((s.flatMap fun c => if keep c then [c] else djxml c).flatMap dj3))
+    else .error (.named "UnicodeEncodeError" "strict")
+  dec b := .ok (.str (djun3 b))
+
+/-- The codecs `textlibs_diff.py` registers (`pfx-*`), and the built-in ones it uses. -/
+def djlookOf (n : String) : Lookup :=
   match n with
-  | "utf-8" => .codec nm fun c => !(0xD800 ≤ c && c ≤ 0xDFFF)
-  | "utf-16" => .codec nm fun c => !(0xD800 ≤ c && c ≤ 0xDFFF)
-  | "ascii" => .codec nm fun c => c < 128
-  | "latin-1" => .codec nm fun c => c < 256
-  | "rot13" | "base64" => .nonText nm
-  | _ => .unknown nm
+  | "utf-8" | "utf-16" => .text (djcpC fun c => !(0xD800 ≤ c && c ≤ 0xDFFF))
+  | "ascii" => .text (djcpC fun c => c < 128)
+  | "latin-1" => .text (djcpC fun c => c < 256)
+  | "rot13" | "base64" | "pfx-nontext" => .nonText
+  | "pfx-search" => .fails (.valueError "s")
+  | "pfx-tag" => .text ⟨fun _ e => .ok (.bytes (if e = toStr "xmlcharrefreplace" then [65] else [66])),
+      fun b => .ok (.str (b ++ [33]))⟩
+  | "pfx-echo" => .text ⟨fun s _ => .ok (.bytes (s.flatMap dj4)), fun b => .ok (.str (djun4 b))⟩
+  | "pfx-empty" => .text ⟨fun _ _ => .ok (.bytes []), fun _ => .error (.valueError "d")⟩
+  | "pfx-decerr" => .text ⟨fun _ _ => .ok (.bytes [65]), fun _ => .error (.valueError "d")⟩
+  | "pfx-ba" => .text ⟨fun _ _ => .ok (.bytearray [65]), fun _ => .ok (.str (toStr "ok"))⟩
+  | "pfx-other" => .text ⟨fun _ _ => .ok (.other "str"), fun _ => .ok (.str [])⟩
+  | "pfx-notpair" => .text ⟨fun _ _ => .ok .notPair, fun _ => .ok (.str [])⟩
+  | "pfx-eraise" => .text ⟨fun _ _ => .error (.valueError "e"), fun _ => .ok (.str [])⟩
+  | "pfx-dother" => .text ⟨fun _ _ => .ok (.bytes [65]), fun _ => .ok (.other "int")⟩
+  | "pfx-dnot" => .text ⟨fun _ _ => .ok (.bytes [65]), fun _ => .ok .notPair⟩
+  | _ => .unknown
+
+def djcharsetOf (n : Str) (we : Bool) : Charset :=
+  ⟨n, djlookOf (String.ofList (n.map Char.ofNat)), we⟩
 
 def djhdState (h : HD) (dp : Int) : Json :=
   Json.arr #[toJson dp, match h.pfx with | some (a, b) => Json.arr #[djstrJ a, djstrJ b] | none => Json.null]
@@ -322,10 +356,11 @@ def djhtmlStep (h : HD) (dp : Int) (c : Json) : Except String (HD × Int × Json
     let nl : NumL ← match nlj.getInt? with
       | .ok n => pure (.int n)
       | .error _ => pure (.float (PyLean.Binary64.F64.ofBits (← getNat nlj "f")))
-    let cs ← if op == "table" then pure "utf-8" else getStr c "cs"
+    let cs ← if op == "table" then pure [] else nats (← field c "cs")
+    let we ← if op == "table" then pure false else getBool c "we"
     let r :=
       if op == "table" then makeTable h dp a b fd td ctx nl
-      else makeFile h dp a b fd td ctx nl (djcharsetOf cs)
+      else makeFile h dp a b fd td ctx nl (djcharsetOf cs we)
     return (r.1.1, r.1.2, djresJ djstrJ r.2)
   | "fmt" =>
     return (h, dp, djresJ djstrJ (formatLine h (← getInt c "side") (← djflagOf (← field c "flag")) (← djlnOf (← field c "ln"))

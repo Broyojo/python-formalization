@@ -1,4 +1,4 @@
-import PyLean.TextLibs.DifflibHtml
+import PyLean.TextLibs.DifflibMdiff
 
 /-!
 `HtmlDiff.make_table` (`Lib/difflib.py:1995-2072`) and `HtmlDiff.make_file` (`Lib/difflib.py:1757-1782`):
@@ -43,7 +43,8 @@ description, every `context` truth value and every int or float `numlines`:
 * `_make_prefix` runs first: past the `str` limit, its `ValueError` with nothing changed; else
   `self._prefix = ['from<dp>_', 'to<dp>_']` and `_default_prefix == dp + 1`, kept whatever happens next;
 * then `_tab_newline_replace` on the two lists; `_mdiff` with `context=numlines` when `context` is true,
-  `None` otherwise, and the object's `linejunk`/`charjunk`; `_line_wrapper` around it exactly when
+  `None` otherwise, and the object's `linejunk`/`charjunk`, as `MdiffBody` characterises it (`mdiffOf` of what
+  `ndiff` yields: the units' lines and numbers, the pairing, the context window and its separators); `_line_wrapper` around it exactly when
   `self._wrapcolumn` is truthy (not `None`, not `0`); `_collect_lines`; `_convert_flags` with `context` and
   `numlines`; each exception passing through in that order;
 * the rows: for each index of the flag list, the separator for a `None` flag except at index 0, else the
@@ -63,7 +64,8 @@ def MakeTableBody : Prop :=
           match tabNewlineReplace h' fromlines tolines with
           | .error e => .error e
           | .ok (f, t) =>
-            let d := mdiffN f t (if context then some numlines else none) h.linejunk h.charjunk
+            let d := mdiffOf (compareO h.linejunk h.charjunk f t).1 (compareO h.linejunk h.charjunk f t).2
+              (if context then some numlines else none)
             let d := if h.wrapcolumn = none ∨ h.wrapcolumn = some 0 then d else lineWrapper h' d
             match collectLines h' d with
             | .error e => .error e
@@ -87,12 +89,18 @@ def MakeTableBody : Prop :=
                           (replace2 0 43 (toStr "<span class=\"diff_add\">") table))))))
 
 /-- `make_file(fromlines, tolines, fromdesc, todesc, context, numlines, charset=charset)`
-(`Lib/difflib.py:1757-1782`) for every argument: `make_table` runs first, with its effects on the object
-and the class attribute kept whatever follows, and its exception passed on; then the file template with
-the charset name, the styles, the table and the legend, and `.encode(charset, 'xmlcharrefreplace')`: an
-unknown codec is the `LookupError` `unknown encoding: <name>`, a codec that is not a text encoding the
-`LookupError` naming it (cut at 400 UTF-8 bytes); else every character the codec cannot encode becomes
-`&#<decimal>;` and the rest stays (the decode giving back what was encoded). -/
+(`Lib/difflib.py:1757-1782`) for every argument and every codec (`Charset`: what the registry gives for the
+name, with callbacks that may raise or return anything): `make_table` runs first, with its effects on the
+object and the class attribute kept whatever follows, and its exception passed on; then the file template
+`doc` with the charset name, the styles, the table and the legend, and
+`doc.encode(charset, 'xmlcharrefreplace').decode(charset)`:
+* the name's lone surrogates (`UnicodeEncodeError`), then a NUL (`ValueError`);
+* the lookup: `LookupError('unknown encoding: <name>')`, the "is not a text encoding" `LookupError` naming
+  `codecs.encode()`, or the search function's exception;
+* the encoder called on `doc` and `'xmlcharrefreplace'`: its exception, the 2-tuple `TypeError`, bytes, a
+  bytearray (its `RuntimeWarning` raised when the filter says so), or the "instead of 'bytes'" `TypeError`;
+* then `b''` decodes to `''` with no call; else the decoder on the bytes: its exception, the 2-tuple
+  `TypeError`, the "instead of 'str'" `TypeError`, or its `str`, which `make_file` returns. -/
 def MakeFileBody : Prop :=
   ∀ (h : HD) (dp : Int) (fromlines tolines : List Str) (fromdesc todesc : Str) (context : Bool) (numlines : NumL)
     (cs : Charset),
@@ -101,13 +109,48 @@ def MakeFileBody : Prop :=
         match (makeTable h dp fromlines tolines fromdesc todesc context numlines).2 with
         | .error e => .error e
         | .ok t =>
-          match cs with
-          | .unknown n => .error (.named "LookupError" s!"unknown encoding: {String.ofList (n.map Char.ofNat)}")
-          | .nonText n => .error (.named "LookupError"
-              s!"'{String.ofList (cutUtf8 400 (n.map Char.ofNat))}' is not a text encoding; use codecs.encode() to handle arbitrary codecs")
-          | .codec n enc =>
-            .ok ((toStr fileT0 ++ n ++ toStr fileT1 ++ toStr stylesT ++ toStr fileT2 ++ t ++ toStr legendT ++
-              toStr fileT3).flatMap fun c => if enc c then [c] else toStr "&#" ++ decS c ++ [59]))
+          let doc := toStr fileT0 ++ cs.name ++ toStr fileT1 ++ toStr stylesT ++ toStr fileT2 ++ t ++
+            toStr legendT ++ toStr fileT3
+          let n := cs.name
+          let encoded : Py (List Nat) :=
+            match n.findIdx? isSur with
+            | some i =>
+              let run := ((n.drop i).takeWhile isSur).length
+              .error (.named "UnicodeEncodeError" (if run = 1
+                then s!"'utf-8' codec can't encode character '{surRepr n[i]!}' in position {i}: surrogates not allowed"
+                else s!"'utf-8' codec can't encode characters in position {i}-{i + run - 1}: surrogates not allowed"))
+            | none =>
+              if n.contains 0 then .error (.valueError "embedded null character")
+              else
+                match cs.look with
+                | .unknown => .error (.named "LookupError" s!"unknown encoding: {nameS n}")
+                | .nonText => .error (.named "LookupError"
+                    s!"'{name400 n}' is not a text encoding; use codecs.encode() to handle arbitrary codecs")
+                | .fails e => .error e
+                | .text c =>
+                  match c.enc doc (toStr "xmlcharrefreplace") with
+                  | .error e => .error e
+                  | .ok .notPair => .error (.typeError "encoder must return a tuple (object, integer)")
+                  | .ok (.bytes b) => .ok b
+                  | .ok (.bytearray b) =>
+                    if cs.warnRaises then .error (.named "RuntimeWarning"
+                      s!"encoder {nameS n} returned bytearray instead of bytes; use codecs.encode() to encode to arbitrary types")
+                    else .ok b
+                  | .ok (.other ty) => .error (.typeError
+                      s!"'{name400 n}' encoder returned '{ty400 ty}' instead of 'bytes'; use codecs.encode() to encode to arbitrary types")
+          match encoded with
+          | .error e => .error e
+          | .ok [] => .ok []
+          | .ok b =>
+            match cs.look with
+            | .text c =>
+              match c.dec b with
+              | .error e => .error e
+              | .ok .notPair => .error (.typeError "decoder must return a tuple (object,integer)")
+              | .ok (.str s) => .ok s
+              | .ok (.other ty) => .error (.typeError
+                  s!"'{name400 n}' decoder returned '{ty400 ty}' instead of 'str'; use codecs.decode() to decode to arbitrary types")
+            | _ => .ok [])
 
 /-! ### Proofs -/
 
@@ -211,6 +254,10 @@ theorem tableBody_eq (h : HD) (tp : Str) (fromlines tolines : List Str) (fromdes
           intro hr <;> simp only [Except.map, Except.ok.injEq, Except.error.injEq, reduceCtorEq] at hr <;>
           simp only [hr]
 
+theorem mdiffN_eq (f t : List Str) (c : Option NumL) (lj : Option (Str → Py Bool)) (cj : Option (Nat → Py Bool)) :
+    mdiffN f t c lj cj = mdiffOf (compareO lj cj f t).1 (compareO lj cj f t).2 c :=
+  (mdiffBody_proven f t c lj cj).2
+
 theorem makeTableBody_proven : MakeTableBody := by
   intro h dp fromlines tolines fromdesc todesc context numlines
   unfold makeTable makePrefix intStr
@@ -218,6 +265,7 @@ theorem makeTableBody_proven : MakeTableBody := by
   · simp only [hd, if_true]
   · simp only [hd, if_false]
     rw [tableBody_eq]
+    simp only [mdiffN_eq]
 
 theorem makeFileBody_proven : MakeFileBody := by
   intro h dp fromlines tolines fromdesc todesc context numlines cs
@@ -226,7 +274,32 @@ theorem makeFileBody_proven : MakeFileBody := by
   obtain ⟨st, res⟩ := r
   cases res with
   | error e => rfl
-  | ok t => cases cs <;> rfl
+  | ok t =>
+    obtain ⟨n, look, w⟩ := cs
+    dsimp only
+    unfold nameCheck
+    cases n.findIdx? isSur with
+    | some i => rfl
+    | none =>
+      dsimp only
+      by_cases h0 : n.contains 0 = true
+      · simp only [h0, if_true]
+      · simp only [h0, if_false, Bool.false_eq_true]
+        unfold csEncode csDecode
+        cases look with
+        | unknown => rfl
+        | nonText => rfl
+        | fails e => rfl
+        | text c =>
+          dsimp only
+          cases c.enc _ (toStr "xmlcharrefreplace") with
+          | error e => rfl
+          | ok r =>
+            cases r with
+            | notPair => rfl
+            | other ty => rfl
+            | bytes b => cases b <;> rfl
+            | bytearray b => cases w <;> cases b <;> rfl
 
 /-! ### Witnesses against wrong functions, each run on CPython 3.15.2 (`HtmlDiff._default_prefix = 0`) -/
 
@@ -273,36 +346,93 @@ theorem mtW_tab : (makeTable hd0 0 [] [] [102, 9, 120] [] false (.int 5)).2 = .o
     [10, 32, 32, 32, 32, 60, 116, 97, 98, 108, 101, 32, 99, 108, 97, 115, 115, 61, 34, 100, 105, 102, 102, 34, 32, 105, 100, 61, 34, 100, 105, 102, 102, 108, 105, 98, 95, 99, 104, 103, 95, 116, 111, 48, 95, 95, 116, 111, 112, 34, 10, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 99, 101, 108, 108, 115, 112, 97, 99, 105, 110, 103, 61, 34, 48, 34, 32, 99, 101, 108, 108, 112, 97, 100, 100, 105, 110, 103, 61, 34, 48, 34, 32, 114, 117, 108, 101, 115, 61, 34, 103, 114, 111, 117, 112, 115, 34, 32, 62, 10, 32, 32, 32, 32, 32, 32, 32, 32, 60, 99, 111, 108, 103, 114, 111, 117, 112, 62, 60, 47, 99, 111, 108, 103, 114, 111, 117, 112, 62, 32, 60, 99, 111, 108, 103, 114, 111, 117, 112, 62, 60, 47, 99, 111, 108, 103, 114, 111, 117, 112, 62, 32, 60, 99, 111, 108, 103, 114, 111, 117, 112, 62, 60, 47, 99, 111, 108, 103, 114, 111, 117, 112, 62, 10, 32, 32, 32, 32, 32, 32, 32, 32, 60, 99, 111, 108, 103, 114, 111, 117, 112, 62, 60, 47, 99, 111, 108, 103, 114, 111, 117, 112, 62, 32, 60, 99, 111, 108, 103, 114, 111, 117, 112, 62, 60, 47, 99, 111, 108, 103, 114, 111, 117, 112, 62, 32, 60, 99, 111, 108, 103, 114, 111, 117, 112, 62, 60, 47, 99, 111, 108, 103, 114, 111, 117, 112, 62, 10, 32, 32, 32, 32, 32, 32, 32, 32, 60, 116, 104, 101, 97, 100, 62, 60, 116, 114, 62, 60, 116, 104, 32, 99, 108, 97, 115, 115, 61, 34, 100, 105, 102, 102, 95, 110, 101, 120, 116, 34, 62, 60, 98, 114, 32, 47, 62, 60, 47, 116, 104, 62, 60, 116, 104, 32, 99, 111, 108, 115, 112, 97, 110, 61, 34, 50, 34, 32, 99, 108, 97, 115, 115, 61, 34, 100, 105, 102, 102, 95, 104, 101, 97, 100, 101, 114, 34, 62, 102, 38, 110, 98, 115, 112, 59, 120, 60, 47, 116, 104, 62, 60, 116, 104, 32, 99, 108, 97, 115, 115, 61, 34, 100, 105, 102, 102, 95, 110, 101, 120, 116, 34, 62, 60, 98, 114, 32, 47, 62, 60, 47, 116, 104, 62, 60, 116, 104, 32, 99, 111, 108, 115, 112, 97, 110, 61, 34, 50, 34, 32, 99, 108, 97, 115, 115, 61, 34, 100, 105, 102, 102, 95, 104, 101, 97, 100, 101, 114, 34, 62, 60, 47, 116, 104, 62, 60, 47, 116, 114, 62, 60, 47, 116, 104, 101, 97, 100, 62, 10, 32, 32, 32, 32, 32, 32, 32, 32, 60, 116, 98, 111, 100, 121, 62, 10, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 60, 116, 114, 62, 60, 116, 100, 32, 99, 108, 97, 115, 115, 61, 34, 100, 105, 102, 102, 95, 110, 101, 120, 116, 34, 62, 60, 97, 32, 104, 114, 101, 102, 61, 34, 35, 100, 105, 102, 102, 108, 105, 98, 95, 99, 104, 103, 95, 116, 111, 48, 95, 95, 116, 111, 112, 34, 62, 116, 60, 47, 97, 62, 60, 47, 116, 100, 62, 60, 116, 100, 62, 60, 47, 116, 100, 62, 60, 116, 100, 62, 38, 110, 98, 115, 112, 59, 69, 109, 112, 116, 121, 32, 70, 105, 108, 101, 38, 110, 98, 115, 112, 59, 60, 47, 116, 100, 62, 60, 116, 100, 32, 99, 108, 97, 115, 115, 61, 34, 100, 105, 102, 102, 95, 110, 101, 120, 116, 34, 62, 60, 97, 32, 104, 114, 101, 102, 61, 34, 35, 100, 105, 102, 102, 108, 105, 98, 95, 99, 104, 103, 95, 116, 111, 48, 95, 95, 116, 111, 112, 34, 62, 116, 60, 47, 97, 62, 60, 47, 116, 100, 62, 60, 116, 100, 62, 60, 47, 116, 100, 62, 60, 116, 100, 62, 38, 110, 98, 115, 112, 59, 69, 109, 112, 116, 121, 32, 70, 105, 108, 101, 38, 110, 98, 115, 112, 59, 60, 47, 116, 100, 62, 60, 47, 116, 114, 62, 10, 32, 32, 32, 32, 32, 32, 32, 32, 60, 47, 116, 98, 111, 100, 121, 62, 10, 32, 32, 32, 32, 60, 47, 116, 97, 98, 108, 101, 62] := by
   decide +kernel
 
-/-- The ASCII codec of the difftest: code points below 128. -/
-def asciiCs : Charset := .codec (toStr "ascii") fun c => decide (c < 128)
+/-! Codecs registered by a search function for the `make_file` witnesses (`HtmlDiff().make_file(['a'], ['b'],
+charset=...)`, each run on 3.15.2, and against copies of `difflib.py` with `make_file` changed). -/
 
-/-- `xmlcharrefreplace` for a codec. -/
-def xmlRefF (enc : Nat → Bool) (c : Nat) : Str := if enc c then [c] else toStr "&#" ++ decS c ++ [59]
+/-- `pfx-tag`: the encoder returns `b'A'` for `'xmlcharrefreplace'`, `b'B'` for any other handler; the
+decoder returns the bytes as Latin-1 with `'!'` appended. -/
+def tagC : TextCodec where
+  enc _ e := .ok (.bytes (if e = toStr "xmlcharrefreplace" then [65] else [66]))
+  dec b := .ok (.str (b ++ [33]))
 
-/-- `make_table(['é'], ['é'])` with prefix 0. -/
-def eTable : Str := [10, 32, 32, 32, 32, 60, 116, 97, 98, 108, 101, 32, 99, 108, 97, 115, 115, 61, 34, 100, 105, 102, 102, 34, 32, 105, 100, 61, 34, 100, 105, 102, 102, 108, 105, 98, 95, 99, 104, 103, 95, 116, 111, 48, 95, 95, 116, 111, 112, 34, 10, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 99, 101, 108, 108, 115, 112, 97, 99, 105, 110, 103, 61, 34, 48, 34, 32, 99, 101, 108, 108, 112, 97, 100, 100, 105, 110, 103, 61, 34, 48, 34, 32, 114, 117, 108, 101, 115, 61, 34, 103, 114, 111, 117, 112, 115, 34, 32, 62, 10, 32, 32, 32, 32, 32, 32, 32, 32, 60, 99, 111, 108, 103, 114, 111, 117, 112, 62, 60, 47, 99, 111, 108, 103, 114, 111, 117, 112, 62, 32, 60, 99, 111, 108, 103, 114, 111, 117, 112, 62, 60, 47, 99, 111, 108, 103, 114, 111, 117, 112, 62, 32, 60, 99, 111, 108, 103, 114, 111, 117, 112, 62, 60, 47, 99, 111, 108, 103, 114, 111, 117, 112, 62, 10, 32, 32, 32, 32, 32, 32, 32, 32, 60, 99, 111, 108, 103, 114, 111, 117, 112, 62, 60, 47, 99, 111, 108, 103, 114, 111, 117, 112, 62, 32, 60, 99, 111, 108, 103, 114, 111, 117, 112, 62, 60, 47, 99, 111, 108, 103, 114, 111, 117, 112, 62, 32, 60, 99, 111, 108, 103, 114, 111, 117, 112, 62, 60, 47, 99, 111, 108, 103, 114, 111, 117, 112, 62, 10, 32, 32, 32, 32, 32, 32, 32, 32, 10, 32, 32, 32, 32, 32, 32, 32, 32, 60, 116, 98, 111, 100, 121, 62, 10, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 60, 116, 114, 62, 60, 116, 100, 32, 99, 108, 97, 115, 115, 61, 34, 100, 105, 102, 102, 95, 110, 101, 120, 116, 34, 62, 60, 97, 32, 104, 114, 101, 102, 61, 34, 35, 100, 105, 102, 102, 108, 105, 98, 95, 99, 104, 103, 95, 116, 111, 48, 95, 95, 116, 111, 112, 34, 62, 116, 60, 47, 97, 62, 60, 47, 116, 100, 62, 60, 116, 100, 32, 99, 108, 97, 115, 115, 61, 34, 100, 105, 102, 102, 95, 104, 101, 97, 100, 101, 114, 34, 32, 105, 100, 61, 34, 102, 114, 111, 109, 48, 95, 49, 34, 62, 49, 60, 47, 116, 100, 62, 60, 116, 100, 32, 110, 111, 119, 114, 97, 112, 61, 34, 110, 111, 119, 114, 97, 112, 34, 62, 233, 60, 47, 116, 100, 62, 60, 116, 100, 32, 99, 108, 97, 115, 115, 61, 34, 100, 105, 102, 102, 95, 110, 101, 120, 116, 34, 62, 60, 97, 32, 104, 114, 101, 102, 61, 34, 35, 100, 105, 102, 102, 108, 105, 98, 95, 99, 104, 103, 95, 116, 111, 48, 95, 95, 116, 111, 112, 34, 62, 116, 60, 47, 97, 62, 60, 47, 116, 100, 62, 60, 116, 100, 32, 99, 108, 97, 115, 115, 61, 34, 100, 105, 102, 102, 95, 104, 101, 97, 100, 101, 114, 34, 32, 105, 100, 61, 34, 116, 111, 48, 95, 49, 34, 62, 49, 60, 47, 116, 100, 62, 60, 116, 100, 32, 110, 111, 119, 114, 97, 112, 61, 34, 110, 111, 119, 114, 97, 112, 34, 62, 233, 60, 47, 116, 100, 62, 60, 47, 116, 114, 62, 10, 32, 32, 32, 32, 32, 32, 32, 32, 60, 47, 116, 98, 111, 100, 121, 62, 10, 32, 32, 32, 32, 60, 47, 116, 97, 98, 108, 101, 62]
+/-- A decoder that raises `ValueError('d')`, with an encoder giving `b` (or a bytearray). -/
+def rawC (b : List Nat) (ba : Bool) : TextCodec where
+  enc _ _ := .ok (if ba then .bytearray b else .bytes b)
+  dec _ := .error (.valueError "d")
 
-/-- The same table after `xmlcharrefreplace` for ASCII: `é` is `&#233;`. -/
-def eTableX : Str := [10, 32, 32, 32, 32, 60, 116, 97, 98, 108, 101, 32, 99, 108, 97, 115, 115, 61, 34, 100, 105, 102, 102, 34, 32, 105, 100, 61, 34, 100, 105, 102, 102, 108, 105, 98, 95, 99, 104, 103, 95, 116, 111, 48, 95, 95, 116, 111, 112, 34, 10, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 99, 101, 108, 108, 115, 112, 97, 99, 105, 110, 103, 61, 34, 48, 34, 32, 99, 101, 108, 108, 112, 97, 100, 100, 105, 110, 103, 61, 34, 48, 34, 32, 114, 117, 108, 101, 115, 61, 34, 103, 114, 111, 117, 112, 115, 34, 32, 62, 10, 32, 32, 32, 32, 32, 32, 32, 32, 60, 99, 111, 108, 103, 114, 111, 117, 112, 62, 60, 47, 99, 111, 108, 103, 114, 111, 117, 112, 62, 32, 60, 99, 111, 108, 103, 114, 111, 117, 112, 62, 60, 47, 99, 111, 108, 103, 114, 111, 117, 112, 62, 32, 60, 99, 111, 108, 103, 114, 111, 117, 112, 62, 60, 47, 99, 111, 108, 103, 114, 111, 117, 112, 62, 10, 32, 32, 32, 32, 32, 32, 32, 32, 60, 99, 111, 108, 103, 114, 111, 117, 112, 62, 60, 47, 99, 111, 108, 103, 114, 111, 117, 112, 62, 32, 60, 99, 111, 108, 103, 114, 111, 117, 112, 62, 60, 47, 99, 111, 108, 103, 114, 111, 117, 112, 62, 32, 60, 99, 111, 108, 103, 114, 111, 117, 112, 62, 60, 47, 99, 111, 108, 103, 114, 111, 117, 112, 62, 10, 32, 32, 32, 32, 32, 32, 32, 32, 10, 32, 32, 32, 32, 32, 32, 32, 32, 60, 116, 98, 111, 100, 121, 62, 10, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 60, 116, 114, 62, 60, 116, 100, 32, 99, 108, 97, 115, 115, 61, 34, 100, 105, 102, 102, 95, 110, 101, 120, 116, 34, 62, 60, 97, 32, 104, 114, 101, 102, 61, 34, 35, 100, 105, 102, 102, 108, 105, 98, 95, 99, 104, 103, 95, 116, 111, 48, 95, 95, 116, 111, 112, 34, 62, 116, 60, 47, 97, 62, 60, 47, 116, 100, 62, 60, 116, 100, 32, 99, 108, 97, 115, 115, 61, 34, 100, 105, 102, 102, 95, 104, 101, 97, 100, 101, 114, 34, 32, 105, 100, 61, 34, 102, 114, 111, 109, 48, 95, 49, 34, 62, 49, 60, 47, 116, 100, 62, 60, 116, 100, 32, 110, 111, 119, 114, 97, 112, 61, 34, 110, 111, 119, 114, 97, 112, 34, 62, 38, 35, 50, 51, 51, 59, 60, 47, 116, 100, 62, 60, 116, 100, 32, 99, 108, 97, 115, 115, 61, 34, 100, 105, 102, 102, 95, 110, 101, 120, 116, 34, 62, 60, 97, 32, 104, 114, 101, 102, 61, 34, 35, 100, 105, 102, 102, 108, 105, 98, 95, 99, 104, 103, 95, 116, 111, 48, 95, 95, 116, 111, 112, 34, 62, 116, 60, 47, 97, 62, 60, 47, 116, 100, 62, 60, 116, 100, 32, 99, 108, 97, 115, 115, 61, 34, 100, 105, 102, 102, 95, 104, 101, 97, 100, 101, 114, 34, 32, 105, 100, 61, 34, 116, 111, 48, 95, 49, 34, 62, 49, 60, 47, 116, 100, 62, 60, 116, 100, 32, 110, 111, 119, 114, 97, 112, 61, 34, 110, 111, 119, 114, 97, 112, 34, 62, 38, 35, 50, 51, 51, 59, 60, 47, 116, 100, 62, 60, 47, 116, 114, 62, 10, 32, 32, 32, 32, 32, 32, 32, 32, 60, 47, 116, 98, 111, 100, 121, 62, 10, 32, 32, 32, 32, 60, 47, 116, 97, 98, 108, 101, 62]
+def csOf (n : String) (l : Lookup) (w : Bool := false) : Charset := ⟨toStr n, l, w⟩
 
-/-- `make_file(['é'], ['é'], charset='ascii')`: the meta tag gets the charset name and the table's `é`
-becomes `&#233;` (the `strict` handler would raise, `replace` would give `?`, a hard-coded `utf-8` would
-not put `ascii` there). The templates, all ASCII, are left as the codec pass leaves them. -/
-theorem mfW_ascii : (makeFile hd0 0 [[233]] [[233]] [] [] false (.int 5) asciiCs).2 =
-    .ok ((toStr fileT0 ++ toStr "ascii" ++ toStr fileT1 ++ toStr stylesT ++ toStr fileT2).flatMap
-      (xmlRefF fun c => decide (c < 128)) ++ eTableX ++
-      (toStr legendT ++ toStr fileT3).flatMap (xmlRefF fun c => decide (c < 128))) := by
-  have ht : (makeTable hd0 0 [[233]] [[233]] [] [] false (.int 5)).2 = .ok eTable := by decide +kernel
-  have hx : eTable.flatMap (xmlRefF fun c => decide (c < 128)) = eTableX := by decide +kernel
-  rw [makeFileBody_proven hd0 0 [[233]] [[233]] [] [] false (.int 5) asciiCs, ht, ← hx]
-  simp only [asciiCs, List.flatMap_append, List.append_assoc]
-  rfl
+/-- `'A!'`: the document goes through the encoder with `'xmlcharrefreplace'` and its bytes through the
+decoder. Rejects a `make_file` that substitutes character references itself (`'&#..;'` text, no codec
+call), one that skips the decode (`b'A'`), and the strict handler (`'B!'`). -/
+theorem mfW_codec : (makeFile hd0 0 [[97]] [[98]] [] [] false (.int 5) (csOf "pfx-tag" (.text tagC))).2 =
+    .ok [65, 33] := by
+  decide +kernel
+
+/-- Empty bytes decode to `''` without the decoder, which would raise. -/
+theorem mfW_empty : (makeFile hd0 0 [[97]] [[98]] [] [] false (.int 5) (csOf "pfx-empty" (.text (rawC [] false)))).2 =
+    .ok [] := by
+  decide +kernel
+
+/-- The decoder's exception passes through (a `make_file` without the decode returns `b'A'`). -/
+theorem mfW_decErr : (makeFile hd0 0 [[97]] [[98]] [] [] false (.int 5) (csOf "pfx-decerr" (.text (rawC [65] false)))).2 =
+    .error (.valueError "d") := by
+  decide +kernel
+
+/-- A bytearray from the encoder, under `warnings.simplefilter('error')`: the `RuntimeWarning`. -/
+theorem mfW_bytearray :
+    (makeFile hd0 0 [[97]] [[98]] [] [] false (.int 5) (csOf "pfx-ba" (.text (rawC [65] true)) true)).2 =
+    .error (.named "RuntimeWarning"
+      "encoder pfx-ba returned bytearray instead of bytes; use codecs.encode() to encode to arbitrary types") := by
+  decide +kernel
+
+/-- A NUL in the name: `ValueError` from the argument check, before any lookup. -/
+theorem mfW_nul : (makeFile hd0 0 [[97]] [[98]] [] [] false (.int 5) (csOf "a\x00b" .unknown)).2 =
+    .error (.valueError "embedded null character") := by
+  decide +kernel
 
 /-- An unknown charset raises the `LookupError` after `make_table` has made the prefix (looking the codec up
 first would leave the class attribute at 0). -/
 theorem mfW_lookup :
-    let r := makeFile hd0 0 [[97]] [[97]] [] [] false (.int 5) (.unknown (toStr "nope"))
+    let r := makeFile hd0 0 [[97]] [[97]] [] [] false (.int 5) (csOf "nope" .unknown)
     r.2 = .error (.named "LookupError" "unknown encoding: nope") ∧ r.1.2 = 1 := by
+  decide +kernel
+
+/-! ### `_mdiff` witnesses (`list(_mdiff(a, b, context))`, each run on 3.15.2 and against copies of
+`difflib.py` with `_mdiff` changed) -/
+
+/-- `context=0` around a change at the third pair: the separator, then that pair. Rejects an `_mdiff` with no
+context separator. -/
+theorem mdW_sep :
+    let r := mdiffN [[97], [98], [99]] [[97], [98], [120]] (some (.int 0)) none (some charJunkDefault)
+    r.1 = [(none, none, none), (some (.int 3, [0, 45, 99, 1]), some (.int 3, [0, 43, 120, 1]), some true)] ∧ r.2 = .ok () := by
+  decide +kernel
+
+/-- `'- a'`, `'  b'`: the deletion is paired with the blank `('', '\n')` (rejects `num_blanks_to_yield`
+set to `num_blanks_pending` instead of one less), and the line numbers count each side (rejects
+numbering an unmarked line one low). -/
+theorem mdW_blank :
+    let r := mdiffN [[97], [98]] [[98]] none none (some charJunkDefault)
+    r.1 = [(some (.int 1, [0, 45, 97, 1]), some (.str [], [10]), some true),
+      (some (.int 2, [98]), some (.int 1, [98]), some false)] ∧ r.2 = .ok () := by
+  decide +kernel
+
+/-- `'- ab'`, `'+ abx'`, `'? ++'`: the intraline marker is the `'+'` of the `'? '` line (rejects marking every
+span `'\0^'`). -/
+theorem mdW_mark :
+    let r := mdiffN [[97, 98], [99, 100]] [[97, 98, 120], [99, 100, 120]] none none (some charJunkDefault)
+    r.1 = [(some (.int 1, [97, 98]), some (.int 1, [97, 98, 0, 43, 120, 1]), some true),
+      (some (.int 2, [99, 100]), some (.int 2, [99, 100, 0, 43, 120, 1]), some true)] ∧ r.2 = .ok () := by
+  decide +kernel
+
+/-- `context=1` around a change at the fourth pair: the separator, one pair before and one after (rejects
+writing `context - 1` fewer lines after the change). -/
+theorem mdW_window :
+    let r := mdiffN [[97], [98], [99], [100], [101], [102]] [[97], [98], [99], [88], [101], [102]] (some (.int 1)) none
+      (some charJunkDefault)
+    r.1 = [(none, none, none), (some (.int 3, [99]), some (.int 3, [99]), some false),
+      (some (.int 4, [0, 45, 100, 1]), some (.int 4, [0, 43, 88, 1]), some true),
+      (some (.int 5, [101]), some (.int 5, [101]), some false)] ∧ r.2 = .ok () := by
   decide +kernel
 
 end PyLean.TextLibs.Difflib
