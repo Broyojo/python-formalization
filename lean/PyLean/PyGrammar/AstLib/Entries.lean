@@ -141,11 +141,16 @@ def entries : List Entry := [
       "zip, leaves by type and ==), and only then attributes when compare_attributes is true " ++
       "(!=, no type test); == and != run the rich-comparison protocol (user __eq__/__ne__, " ++
       "reflected operand first for a subclass, object.__ne__ negating __eq__, identity when both " ++
-      "decline) and take a fallible bool() of the result."
+      "decline) and take a fallible bool() of the result; builtin leaves compare exactly (numbers " ++
+      "across types, NaN unequal), lists and tuples item by item with the identity shortcut, and " ++
+      "dicts and sets by hash-table lookup in the other operand (dict_equal, set_issubset): an " ++
+      "entry is compared only on an equal stored hash, the stored key the left operand of a " ++
+      "fallible ==, in the probe order of the table its insertion history builds."
     source := "Lib/ast.py:436-515"
     status := .proven
     prop := ``CompareSpec
-    thm := some ``compareSpec_proven },
+    thm := some ``compareSpec_proven
+    notes := "Tables reuse CoreLibs/EnumDC/DcHashTab.lean (setInsertNew, dictInsertCombined) with lookups copied into Except Exn (AstLib/HashTab.lean); hashes and set insertion order are heap data. compare_examples and compare_leaf_examples run calls checked on 3.15.2." },
   { id := "pygrammar-astlib-extslice-new"
     pyFile := "Lib/ast.py"
     pyFns := ["ExtSlice.__new__"]
@@ -192,8 +197,10 @@ def entries : List Entry := [
     pyFns := ["dump"]
     statement := "dump(node, annotate_fields, include_attributes, color=, indent=, show_empty=) " ++
       "picks the theme from bool(color), raises TypeError('expected AST, got ...') for a non-node, " ++
-      "turns indent into None, a str or ' ' * indent (OverflowError outside Py_ssize_t, TypeError " ++
-      "for non-ints), then formats fields in _fields order: AttributeError on read sets keywords " ++
+      "turns indent into None, a str or ' ' * indent (PyNumber_Multiply: a user __rmul__ first, " ++
+      "then str's sq_repeat via __index__ / PyNumber_AsSsize_t, TypeError without nb_index; an " ++
+      "exact int outside Py_ssize_t raises OverflowError with the message of the instruction's " ++
+      "state: generic 'cannot fit ...', specialized str*int 'Python int too large ...'), then formats fields in _fields order: AttributeError on read sets keywords " ++
       "and skips, None with a None class default sets keywords and skips, unless show_empty a value " ++
       "== [] with a list[...] _field_types entry or a Load with an expr_context entry is skipped " ++
       "(buffered while positional; reading cls._field_types may raise), else formatted as " ++
@@ -204,7 +211,7 @@ def entries : List Entry := [
     status := .proven
     prop := ``DumpSpec
     thm := some ``dumpSpec_proven
-    notes := "The _colorize theme is a parameter; dump_examples runs four calls checked on 3.15.2." },
+    notes := "The _colorize theme and the BINARY_OP state (BinOpState) are parameters; dump_examples and dump_indent_examples run calls checked on 3.15.2. Scope: an __rmul__ returning a non-str is not modelled." },
   { id := "pygrammar-astlib-dump-field-types"
     pyFile := "Lib/ast.py"
     pyFns := ["dump"]

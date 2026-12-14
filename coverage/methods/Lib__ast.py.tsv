@@ -2,7 +2,7 @@ file	line	endline	name	signature	status	entry	note
 Lib/ast.py	26	48	parse	parse(source, filename='<unknown>', mode='exec', *, type_comments=False, feature_version=None, optimize=-1, module=None)	modelled	pygrammar-astlib-parse	
 Lib/ast.py	51	64	literal_eval	literal_eval(node_or_string)	modelled	pygrammar-astlib-literal-eval	
 Lib/ast.py	67	114	_convert_literal	_convert_literal(node)	modelled	pygrammar-astlib-convert-literal	
-Lib/ast.py	117	226	dump	dump(node, annotate_fields=True, include_attributes=False, *, color=False, indent=None, show_empty=False)	todo		withdrawn: DumpSpec pins indentOf's OverflowError("cannot fit 'int' into an index-sized integer") for an int indent outside Py_ssize_t, but once BINARY_OP at :225 specialises for str * int (Python/specialize.c:2147-2160, :2321) CPython raises "Python int too large to convert to C ssize_t" for the same call, so the proven statement is false on a warmed-up interpreter (the difftest hides it by rewriting the oracle); also an indent object with __index__ or __rmul__ is unmodelled (TypeError in the model) and not a stated scope; model both messages (e.g. a specialised flag) and state the scope. The refutation pygrammar-astlib-dump-field-types itself is sound
+Lib/ast.py	117	226	dump	dump(node, annotate_fields=True, include_attributes=False, *, color=False, indent=None, show_empty=False)	todo		awaiting review: entry pygrammar-astlib-dump
 Lib/ast.py	229	243	copy_location	copy_location(new_node, old_node)	modelled	pygrammar-astlib-copy-location	
 Lib/ast.py	246	278	fix_missing_locations	fix_missing_locations(node)	modelled	pygrammar-astlib-fix-missing-locations	
 Lib/ast.py	281	301	increment_lineno	increment_lineno(node, n=1)	modelled	pygrammar-astlib-increment-lineno	
@@ -13,7 +13,7 @@ Lib/ast.py	355	371	_splitlines_no_ff	_splitlines_no_ff(source, maxlines=None)	mo
 Lib/ast.py	374	382	_pad_whitespace	_pad_whitespace(source)	modelled	pygrammar-ast-pad-whitespace	
 Lib/ast.py	385	419	get_source_segment	get_source_segment(source, node, *, padded=False)	modelled	pygrammar-astlib-source-segment	
 Lib/ast.py	422	433	walk	walk(node)	modelled	pygrammar-astlib-increment-lineno,pygrammar-astlib-walk	
-Lib/ast.py	436	515	compare	compare(a, b, /, *, compare_attributes=False)	todo		withdrawn: the leaf protocol (richObj, reflected-first, bool()) is right, but pyEq's dict/set leaves (dictSub/setSub via findKey) call == on every key pair with no hash gate and with the operands reversed, while dict_equal/set_issubset look keys up by hash (Objects/dictobject.c:4663 _Py_dict_lookup, compare_generic :1182-1200 compares stored == key only on equal hashes); so compare(Constant({a1: 0}), Constant({a2: 0})) with A.__eq__ always True and identity hashes is False on CPython but True in the model (a raising __eq__ raises only in the model); gate findKey with hashMayMatch and call pyEq stored, key
+Lib/ast.py	436	515	compare	compare(a, b, /, *, compare_attributes=False)	todo		awaiting review: entry pygrammar-astlib-compare
 Lib/ast.py	538	542	NodeVisitor.visit	visit(self, node)	modelled	pygrammar-astlib-visit	
 Lib/ast.py	544	552	NodeVisitor.generic_visit	generic_visit(self, node)	modelled	pygrammar-astlib-generic-visit	
 Lib/ast.py	591	611	NodeTransformer.generic_visit	generic_visit(self, node)	modelled	pygrammar-astlib-transformer-generic-visit	

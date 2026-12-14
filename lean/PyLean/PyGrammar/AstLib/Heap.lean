@@ -3,6 +3,7 @@ import PyLean.Binary64.Complex
 import PyLean.Binary64.Float
 import PyLean.UnicodeObj.Repr
 import PyLean.BytesObj.Bytes.Obj
+import PyLean.PyGrammar.AstLib.HashTab
 
 /-!
 # Objects for the tree helpers of `Lib/ast.py` (CPython 3.15.2)
@@ -31,6 +32,9 @@ identity is a cell number and a mutation is seen through every reference.
   or raise, and `bool()` of the result is taken (and can raise) where the source takes it.
   Scope: `obj` instances have no `__add__` or `__len__` of their own, are iterable only through
   their class's `iter` table (`Cls.iter`); a hashable one hashes without raising, and user classes do not subclass builtin types.
+* `==` on two `dict`s or two `set`s looks keys up in the other's hash table (`HashTab.lean`) with
+  the hashes the heap records (`Heap.hashes`), so an entry is compared only on an equal stored hash,
+  the stored key on the left.
 * An exception is a `TokPy.Exn` (its class's MRO by name and its message).
 -/
 
@@ -90,10 +94,48 @@ structure IterDef where
 
 def IterDef.call (d : IterDef) (s : Ref) : IterOut := (d.cases.lookup s).getD d.dflt
 
+/-- What a call `type(x).__index__(x)` does: return the object at `r`, or raise. -/
+inductive IdxOut where
+  | ret (r : Ref)
+  | raise (e : Exn)
+  deriving Repr, DecidableEq, Inhabited
+
+/-- A user-defined `__index__`: its outcome for each instance listed, `dflt` for the others.
+Scope: it has no heap effect. -/
+structure IdxDef where
+  cases : List (Ref × IdxOut)
+  dflt : IdxOut
+  deriving Repr, DecidableEq, Inhabited
+
+def IdxDef.call (d : IdxDef) (s : Ref) : IdxOut := (d.cases.lookup s).getD d.dflt
+
+/-- What a call `type(x).__rmul__(x, other)` does when `other` is a `str`: return a `str` (an exact
+one), return `NotImplemented`, or raise. Scope: an `__rmul__` that returns any other object (which
+`dump` would then go on to multiply and concatenate) is not modelled. -/
+inductive RMulOut where
+  | str (s : List Nat)
+  | notImpl
+  | raise (e : Exn)
+  deriving Repr, DecidableEq, Inhabited
+
+/-- The `nb_multiply` slot of a user class (`slot_nb_multiply`, present when the class defines
+`__mul__` or `__rmul__`) called with the class's instance on the right of a `str`: the outcome of
+`__rmul__` for each instance listed, `dflt` for the others (`notImpl` for a class with `__mul__` and
+no `__rmul__`: `vectorcall_maybe` finds no `__rmul__`). Scope: it has no heap effect. -/
+structure RMulDef where
+  cases : List (Ref × RMulOut)
+  dflt : RMulOut
+  deriving Repr, DecidableEq, Inhabited
+
+def RMulDef.call (d : RMulDef) (s : Ref) : RMulOut := (d.cases.lookup s).getD d.dflt
+
 /-- A class. `mro` are the `__name__`s of `type.__mro__`. `eq` and `ne` are the user-defined
 `__eq__` and `__ne__` the MRO resolves to, `none` when they are `object`'s (an `ast` class defines
 neither); `unhash` is `__hash__ is None` (a class that defines `__eq__` and not `__hash__`); `iter`
-is how its instances iterate, `none` when they are not iterable. -/
+is how its instances iterate, `none` when they are not iterable; `index` is its `__index__`
+(`nb_index`), `rmul` its `nb_multiply` slot as the right operand of a `str`, `none` when it defines
+neither `__mul__` nor `__rmul__`; `fq` is what `%T` prints for it (its module and qualified name,
+the module left out for `builtins` and `__main__`), `none` for its `name`. -/
 structure Cls where
   name : String
   mro : List String
@@ -106,6 +148,9 @@ structure Cls where
   ne : Option CmpDef := none
   unhash : Bool := false
   iter : Option IterDef := none
+  index : Option IdxDef := none
+  rmul : Option RMulDef := none
+  fq : Option String := none
   deriving Repr, DecidableEq, Inhabited
 
 /-- An outcome of user code that returns a value or raises. -/
@@ -136,9 +181,15 @@ inductive Cell where
   | obj (cls : Nat) (attrs : List (String × Ref)) (repr : Res (List Nat)) (truth : Res Bool)
   deriving Repr, DecidableEq, Inhabited
 
+/-- The objects, the classes, and two records the hash tables need: `hashes`, what `hash(x)` gives
+for an object (a function of the object, a stated scope; `0` when unlisted), which is the hash
+stored with it in a dict or a set; and `setIns`, for a set, the order its elements were added to it
+(when unlisted, its iteration order). -/
 structure Heap where
   cells : List Cell
   classes : List Cls
+  hashes : List (Ref × Int) := []
+  setIns : List (Ref × List Ref) := []
   deriving Repr, DecidableEq, Inhabited
 
 /-- Equality of outcomes, for the `decide` witnesses (a local instance where used). -/
@@ -149,15 +200,21 @@ def exceptDecEq {ε α : Type} [DecidableEq ε] [DecidableEq α] : DecidableEq (
   | .ok _, .error _ => .isFalse (fun e => nomatch e)
   | .error _, .ok _ => .isFalse (fun e => nomatch e)
 
-/-- A model limit, never a Python outcome: the fuel ran out. -/
-def fuelExn : Exn := { mro := ["<model fuel exhausted>"], msg := "" }
-
 /-- Code points of a Lean string. -/
 def cps (s : String) : List Nat := s.toList.map Char.toNat
 
 namespace Heap
 
 def get (h : Heap) (r : Ref) : Cell := h.cells.getD r .none
+/-- `hash(x)`, the hash a dict or a set stores with `x`. -/
+def hashOf (h : Heap) (r : Ref) : Int := (h.hashes.lookup r).getD 0
+/-- The order the elements `xs` of the set `r` were added in. -/
+def setOrder (h : Heap) (r : Ref) (xs : List Ref) : List Ref := (h.setIns.lookup r).getD xs
+/-- The text of an exact `str` (`PyUnicode_CheckExact`). -/
+def strText (h : Heap) (r : Ref) : Option (List Nat) :=
+  match h.get r with
+  | .str s => some s
+  | _ => none
 def cls (h : Heap) (c : Nat) : Cls := h.classes.getD c default
 def set (h : Heap) (r : Ref) (c : Cell) : Heap := { h with cells := h.cells.set r c }
 def alloc (h : Heap) (c : Cell) : Heap × Ref := ({ h with cells := h.cells ++ [c] }, h.cells.length)
@@ -475,12 +532,20 @@ def numEq : Num → Num → Bool
   | .complex a b, .int n | .int n, .complex a b => b.isZero && floatEqInt a n
   | .complex a b, .float y | .float y, .complex a b => b.isZero && F64.eq a y
 
+/-- A dict's keys object, as `dictTable` builds it. -/
+abbrev HDict' := CoreLibs.EnumDC.HDict Ref
+
 mutual
   /-- `bool(a == b)`: `PyObject_RichCompare`, then `PyObject_IsTrue` of the result. Identity is
   not checked at the top: a NaN is not equal to itself. With an `obj` operand it is the protocol
-  (`richObj`); `list` and `dict` lengths are checked first (`list_richcompare`, `dict_equal`),
-  a `tuple` compares the common prefix item by item and then the lengths (`tuple_richcompare`,
-  `Objects/tupleobject.c`). -/
+  (`richObj`). `list_richcompare` (`Objects/listobject.c:3459-3519`) checks the lengths first, then
+  the items; `tuple_richcompare` (`Objects/tupleobject.c:738-788`) the common prefix item by item,
+  then the lengths. `dict_richcompare` (`Objects/dictobject.c:4695-4712`) is `dict_equal`
+  (`:4622-4681`): the lengths, then each entry of `a` in order looked up in `b`'s table with its
+  stored hash (`_Py_dict_lookup`, `dictLookupE`); not found is `False`, else the values compared.
+  `set_richcompare` (`Objects/setobject.c:2480-2521`, `Py_EQ`): the sizes (the hash shortcut is for
+  two frozensets only), then `set_issubset(a, b)` (`:2404-2436`): each element of `a` in iteration
+  order looked up in `b`'s table with its stored hash (`set_contains_entry`, `setContainsE`). -/
   def pyEq (h : Heap) : Nat → Ref → Ref → Except Exn Bool
     | 0, _, _ => .error fuelExn
     | f + 1, a, b =>
@@ -495,16 +560,26 @@ mutual
           if xs.length != ys.length then .ok false else eqItems h f xs ys
         | .tuple xs, .tuple ys => eqItems h f xs ys
         | .dict xs, .dict ys =>
-          if xs.length != ys.length then .ok false else dictSub h f xs ys
+          if xs.length != ys.length then .ok false
+          else
+            match dictTable (h.strText) (h.hashOf) ys with
+            | none => .error fuelExn
+            | some d => dictEqE h f d xs
         | .set xs, .set ys =>
-          if xs.length != ys.length then .ok false else setSub h f xs ys
+          if xs.length != ys.length then .ok false
+          else
+            match setTable (h.hashOf) (h.setOrder b ys) with
+            | none => .error fuelExn
+            | some t => setSubE h f t xs
         | .obj _ _ _ _, _ | _, .obj _ _ _ _ =>
           match richObj h .eq a b with
           | .error e => .error e
           | .ok r => cmpTruth h r
         | _, _ => .ok false
 
-  /-- `PyObject_RichCompareBool` item by item: identity first. -/
+  /-- `PyObject_RichCompareBool(x, y, Py_EQ)` item by item (`Objects/object.c:1122-1148`: the
+  same object is equal, else `bool(x == y)`), stopping at the first unequal pair; `True` when both
+  lists end together. -/
   def eqItems (h : Heap) : Nat → List Ref → List Ref → Except Exn Bool
     | 0, _, _ => .error fuelExn
     | _ + 1, [], [] => .ok true
@@ -513,33 +588,35 @@ mutual
       if e then eqItems h f xs ys else pure false
     | _ + 1, _, _ => .ok false
 
-  /-- The same key under `dict` rules: identity, else `==`. -/
-  def findKey (h : Heap) : Nat → Ref → List (Ref × Ref) → Except Exn (Option Ref)
+  /-- The loop of `dict_equal_lock_held` (`Objects/dictobject.c:4634-4678`) over the entries of
+  `a`: `_Py_dict_lookup(b, key, hash)` with the entry's stored hash, the stored key of `b` the left
+  operand of `==` (an exception goes out: `bval == NULL && PyErr_Occurred()`); not found is
+  `False`; else `PyObject_RichCompareBool(aval, bval, Py_EQ)`, `False` or an exception ending the
+  loop. -/
+  def dictEqE (h : Heap) : Nat → HDict' → List (Ref × Ref) → Except Exn Bool
     | 0, _, _ => .error fuelExn
-    | _ + 1, _, [] => .ok none
-    | f + 1, k, (k', v) :: r => do
-      let e ← if k == k' then pure true else pyEq h f k k'
-      if e then pure (some v) else findKey h f k r
+    | _ + 1, _, [] => .ok true
+    | f + 1, d, (k, v) :: r =>
+      match dictLookupE (h.strText) (fun s k => pyEq h f s k) d k (h.hashOf k) with
+      | .error e => .error e
+      | .ok none => .ok false
+      | .ok (some bv) =>
+        match (if v == bv then .ok true else pyEq h f v bv) with
+        | .error e => .error e
+        | .ok false => .ok false
+        | .ok true => dictEqE h f d r
 
-  /-- Every key of `xs` is in `ys` with an equal value. -/
-  def dictSub (h : Heap) : Nat → List (Ref × Ref) → List (Ref × Ref) → Except Exn Bool
+  /-- The loop of `set_issubset_impl` (`Objects/setobject.c:2423-2435`) over the elements of `a`:
+  `set_contains_entry(b, key, entry->hash)` with the element's stored hash; an exception goes out,
+  not found is `False`. -/
+  def setSubE (h : Heap) : Nat → CoreLibs.EnumDC.STab Ref → List Ref → Except Exn Bool
     | 0, _, _ => .error fuelExn
-    | _ + 1, [], _ => .ok true
-    | f + 1, (k, v) :: r, ys => do
-      match ← findKey h f k ys with
-      | none => pure false
-      | some w =>
-        let e ← if v == w then pure true else pyEq h f v w
-        if e then dictSub h f r ys else pure false
-
-  /-- Every item of `xs` is in `ys`. -/
-  def setSub (h : Heap) : Nat → List Ref → List Ref → Except Exn Bool
-    | 0, _, _ => .error fuelExn
-    | _ + 1, [], _ => .ok true
-    | f + 1, x :: r, ys => do
-      match ← findKey h f x (ys.map fun y => (y, y)) with
-      | none => pure false
-      | some _ => setSub h f r ys
+    | _ + 1, _, [] => .ok true
+    | f + 1, t, x :: r =>
+      match setContainsE (h.strText) (fun s k => pyEq h f s k) t x (h.hashOf x) with
+      | .error e => .error e
+      | .ok false => .ok false
+      | .ok true => setSubE h f t r
 end
 
 /-- `bool(a != b)`: with an `obj` operand the protocol (`richObj`); for builtin operands `!=` is

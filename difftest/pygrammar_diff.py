@@ -26,6 +26,8 @@ import ast
 import builtins
 import codecs
 import copy
+import dis
+import types
 import io
 import json
 import os
@@ -2293,6 +2295,43 @@ def al_atom(o):
     return ["bytes", list(o)]
 
 
+def al_fq(C):
+    """What `%T` prints for an instance of C: its module and qualified name (no module for
+    `builtins` and `__main__`)."""
+    m = C.__module__
+    return C.__qualname__ if m in ("builtins", "__main__") else m + "." + C.__qualname__
+
+
+# the order the elements of a generated set were added in: id(set) -> (set, [elements])
+AL_SETINS = {}
+
+
+def al_mkset(items):
+    """A set built by adding the items in order (each add that raises is skipped); the order of
+    the elements actually added is recorded for the heap."""
+    s, order = set(), []
+    for x in items:
+        n = len(s)
+        try:
+            s.add(x)
+        except Exception:
+            continue
+        if len(s) > n:
+            order.append(x)
+    AL_SETINS[id(s)] = (s, order)
+    return s
+
+
+def al_mkdict(pairs):
+    d = {}
+    for k, v in pairs:
+        try:
+            d[k] = v
+        except Exception:
+            pass
+    return d
+
+
 class RaisingProp:
     """What a generated property raises: one exception per access kind."""
 
@@ -2356,8 +2395,43 @@ class HeapEnc:
                           "fields": opt("_fields"), "attributes": opt("_attributes"), "ft": ft,
                           "ca": ca, "props": props, "eq": self.cmp_spec(C, "__eq__"),
                           "ne": self.cmp_spec(C, "__ne__"), "unhash": C.__hash__ is None,
-                          "iter": self.iter_spec(C)}
+                          "iter": self.iter_spec(C), "index": self.index_spec(C),
+                          "rmul": self.rmul_spec(C), "fq": al_fq(C)}
         return i
+
+    def index_out(self, v):
+        if v[0] == "ret":
+            return {"k": "ret", "r": self.ref(v[1])}
+        return {"k": "raise", "e": al_exn(v[1])}
+
+    def index_spec(self, C):
+        for k in C.__mro__:
+            if "__index__" in k.__dict__:
+                sp = getattr(k.__dict__["__index__"], "_alspec", None)
+                if sp is None:
+                    return None
+                return {"cases": [[self.ref(o), self.index_out(v)] for o, v in sp["cases"]],
+                        "dflt": self.index_out(sp["dflt"])}
+        return None
+
+    def rmul_out(self, v):
+        if v[0] == "str":
+            return {"k": "str", "s": [ord(ch) for ch in v[1]]}
+        if v[0] == "ni":
+            return {"k": "ni"}
+        return {"k": "raise", "e": al_exn(v[1])}
+
+    def rmul_spec(self, C):
+        # slot_nb_multiply is there when the class defines __mul__ or __rmul__; as the right
+        # operand of a str it calls __rmul__ (NotImplemented when there is none)
+        if not any("__mul__" in k.__dict__ or "__rmul__" in k.__dict__ for k in C.__mro__[:-1]):
+            return None
+        for k in C.__mro__:
+            if "__rmul__" in k.__dict__:
+                sp = k.__dict__["__rmul__"]._alspec
+                return {"cases": [[self.ref(o), self.rmul_out(v)] for o, v in sp["cases"]],
+                        "dflt": self.rmul_out(sp["dflt"])}
+        return {"cases": [], "dflt": {"k": "ni"}}
 
     def iter_out(self, v):
         items, err = v
@@ -2416,7 +2490,15 @@ class HeapEnc:
         return ["obj", c, attrs, al_res(lambda: [ord(x) for x in repr(o)]), al_res(lambda: bool(o))]
 
     def heap(self):
-        return {"classes": self.classes["list"], "cells": self.cells}
+        hashes, setins = [], []
+        for i, o in enumerate(self.objs):
+            try:
+                hashes.append([self.offset + i, al_hex(hash(o))])
+            except Exception:
+                pass
+            if type(o) is set and id(o) in AL_SETINS:
+                setins.append([self.offset + i, [self.idx[id(x)] for x in AL_SETINS[id(o)][1]]])
+        return {"classes": self.classes["list"], "cells": self.cells, "hashes": hashes, "setins": setins}
 
 
 class Canon:
@@ -2562,6 +2644,71 @@ def al_eq_family(rng):
     A = type("EqA", (), ns())
     B = type("EqB", (A,), ns())
     return [A, B], specs
+
+
+def al_hash_family(rng):
+    """Classes HA and HB(HA) for dict keys and set elements: each with or without a table __eq__,
+    hashing by object.__hash__ or by a small per-instance value (so that hashes collide)."""
+    specs = []
+
+    def ns():
+        d = {}
+        if rng.random() < 0.8:
+            sp = {"cases": [], "dflt": al_rand_out(rng)}
+            specs.append(sp)
+            d["__eq__"] = al_cmp_method(sp)
+        if rng.random() < 0.3:
+            d["__hash__"] = object.__hash__
+        else:
+            d["__hash__"] = lambda self: self.__dict__.get("_h", 5)
+        return d
+    A = type("HA", (), ns())
+    B = type("HB", (A,), ns())
+    return [A, B], specs
+
+
+def al_leaf_pool(rng, fam):
+    def inst():
+        o = rng.choice(fam[0])()
+        if rng.random() < 0.8:
+            o._h = rng.choice([5, 5, 5, 6, -1, 0, 2**61 + 4])
+        return o
+    objs = [inst() for _ in range(rng.randrange(1, 5))]
+    nan = float("nan")
+    return objs, objs + [0, 1, 5, -1, 5.0, True, "a", "b", "a", nan, nan, (1, "a"), (objs[0],), b"a", None]
+
+
+def al_leaf(rng, pool, depth=0):
+    """A dict, set, tuple or list over the pool, built in a recorded order."""
+    k = rng.randrange(6 if depth == 0 else 4)
+    items = [rng.choice(pool) for _ in range(rng.randrange(0, 5))]
+    if k in (0, 4):
+        vals = [rng.choice(pool) if depth or rng.random() < 0.7 else al_leaf(rng, pool, 1) for _ in items]
+        return al_mkdict(zip(items, vals))
+    if k in (1, 5):
+        return al_mkset(items)
+    if k == 2:
+        return tuple(items)
+    return list(items)
+
+
+def al_leaf_other(rng, v, pool):
+    """The other side: the same container rebuilt (another insertion order, some items replaced)."""
+    def swap(x):
+        return rng.choice(pool) if rng.random() < 0.25 else x
+    if type(v) is dict:
+        ps = list(v.items())
+        if rng.random() < 0.5:
+            rng.shuffle(ps)
+        return al_mkdict([(swap(a), swap(b)) for a, b in ps])
+    if type(v) is set:
+        xs = list(AL_SETINS.get(id(v), (None, list(v)))[1])
+        if rng.random() < 0.6:
+            rng.shuffle(xs)
+        return al_mkset([swap(x) for x in xs])
+    if type(v) is tuple:
+        return tuple(swap(x) for x in v)
+    return [swap(x) for x in v]
 
 
 def al_eq_inject(rng, t, fam):
@@ -2958,6 +3105,18 @@ def al_gen(rng):
         if rng.random() < 0.2:
             s = s.replace("\n", "\r\n") if rng.random() < 0.5 else s + "\n#\u00e9\ud800"
         return al_case(kind, enc, [enc.ref(x), enc.ref(padded)], src=[ord(c) for c in s], _x=(s, x, padded))
+    if kind == "compare" and rng.random() < 0.4:
+        # dict / set / tuple / list leaves: hash-table lookups with user __eq__ and __hash__
+        fam = al_hash_family(rng)
+        objs, pool = al_leaf_pool(rng, fam)
+        va = al_leaf(rng, pool)
+        vb = va if rng.random() < 0.1 else al_leaf_other(rng, va, pool)
+        al_eq_cases(rng, fam, objs, [0, 5, "a"])
+        a, b = ast.Constant(va), ast.Constant(vb)
+        if rng.random() < 0.3:
+            a, b = ast.Expr(a), ast.Expr(b)
+        ca = rng.choice([False, True])
+        return al_case(kind, enc, [enc.ref(a), enc.ref(b), enc.ref(ca)], _x=(a, b, ca))
     if kind == "compare":
         a = t
         fam = al_eq_family(rng) if rng.random() < 0.5 else None
@@ -3001,14 +3160,66 @@ def al_gen(rng):
         incl = rng.choice([False, True, 1, TruthBomb()])
         color = rng.choice([False, False, True, 0])
         ind = rng.choice([None, None, 0, 2, -1, "  ", "\t", "", True, 1.5, [1], 2**70, -2**70, 2**63,
-                          -2**63])
+                          -2**63, 2**63 - 1, -2**63 - 1, False, 1j, b"x"])
+        if rng.random() < 0.2:
+            ind = al_indent_obj(rng)
         se = rng.choice([False, True, 0, TruthBomb()])
         args = [enc.ref(v) for v in (x, ann, incl, color, ind, se)]
         th = _colorize.get_theme(force_color=True).ast
         theme = {k: [ord(c) for c in getattr(th, k)] for k in
                  ("node", "field", "attribute", "string", "number", "keyword", "reset")}
-        return al_case(kind, enc, args, theme=theme, _x=(x, ann, incl, color, ind, se))
+        return al_case(kind, enc, args, theme=theme, warm=rng.random() < 0.5, _x=(x, ann, incl, color, ind, se))
     return None
+
+
+def al_index_method(sp):
+    def __index__(self):
+        v = sp["dflt"]
+        for o, w in sp["cases"]:
+            if o is self:
+                v = w
+        if v[0] == "ret":
+            return v[1]
+        raise v[1]
+    __index__._alspec = sp
+    return __index__
+
+
+def al_rmul_method(sp):
+    def __rmul__(self, other):
+        v = sp["dflt"]
+        for o, w in sp["cases"]:
+            if o is self:
+                v = w
+        if v[0] == "str":
+            return v[1]
+        if v[0] == "ni":
+            return NotImplemented
+        raise v[1]
+    __rmul__._alspec = sp
+    return __rmul__
+
+
+def al_indent_obj(rng):
+    """An indent object: a class with or without __index__, __rmul__ or only __mul__."""
+    d = {}
+    if rng.random() < 0.7:
+        out = (("ret", rng.choice([0, 1, 2, 3, -1, 2**63, -2**63 - 1, 2**70, True, False, "x", 1.5, None,
+                                   Duck()]))
+               if rng.random() < 0.8 else ("raise", al_mk_exc(rng)))
+        d["__index__"] = al_index_method({"cases": [], "dflt": out})
+    k = rng.randrange(4)
+    if k == 0:
+        r = rng.random()
+        out = (("str", rng.choice(["--", "", "\t"])) if r < 0.5 else ("ni",) if r < 0.75
+               else ("raise", al_mk_exc(rng)))
+        d["__rmul__"] = al_rmul_method({"cases": [], "dflt": out})
+    elif k == 1:
+        d["__mul__"] = lambda self, other: "zz"
+    C = type("Ind", (), d)
+    if rng.random() < 0.3:
+        C = type("SubInd", (C,), {})
+    return C()
 
 
 def al_compile_stub(e):
@@ -3017,6 +3228,32 @@ def al_compile_stub(e):
             raise e
         return (source, filename, mode, flags, _feature_version, optimize, module)
     return compile
+
+
+def al_binop_state(f):
+    """The opname of the BINARY_OP of `' ' * indent` (Lib/ast.py:225) in f, as quickened."""
+    for ins in dis.get_instructions(f, adaptive=True):
+        if ins.positions and ins.positions.lineno == 225 and ins.opname.startswith("BINARY_OP"):
+            return ins.opname
+    return None
+
+
+def al_dump_fn(warm):
+    """A fresh copy of ast.dump (its own quickened bytecode), with the BINARY_OP at :225 left
+    generic (cold) or specialized for str * int (warm: BINARY_OP_EXTEND, reached by calls with an
+    int indent); None if the state is not reached."""
+    d = ast.dump
+    f = types.FunctionType(d.__code__.replace(), d.__globals__, d.__name__, d.__defaults__, d.__closure__)
+    f.__kwdefaults__ = d.__kwdefaults__
+    if warm:
+        for _ in range(8):
+            if al_binop_state(f) == "BINARY_OP_EXTEND":
+                break
+            f(ast.Constant(1), indent=2)
+        want = "BINARY_OP_EXTEND"
+    else:
+        want = "BINARY_OP"
+    return f if al_binop_state(f) == want else None
 
 
 def run_python_astlib(c):
@@ -3056,16 +3293,10 @@ def run_python_astlib(c):
             r = ast.literal_eval(x)
         elif fn == "dump":
             node, ann, incl, color, ind, se = x
-            try:
-                r = ast.dump(node, ann, incl, color=color, indent=ind, show_empty=se)
-            except OverflowError as e:
-                # `' ' * indent` (Lib/ast.py:225): unspecialized BINARY_OP goes through
-                # sequence_repeat -> PyNumber_AsSsize_t(n, OverflowError) ("cannot fit ..."), but once
-                # the instruction is specialized for str * int (Python/specialize.c:2147-2160, 2321) the
-                # same overflow reports PyLong_AsSsize_t's message. The model has the unspecialized one.
-                if type(ind) is int and str(e) == "Python int too large to convert to C ssize_t":
-                    raise OverflowError("cannot fit 'int' into an index-sized integer") from None
-                raise
+            f = al_dump_fn(c["warm"])
+            if f is None:
+                return {"exc": "HARNESS", "msg": "could not reach the instruction state"}
+            r = f(node, ann, incl, color=color, indent=ind, show_empty=se)
             return {"ok": cn.out(lambda cn: [ord(ch) for ch in r])}
         elif fn == "extslice":
             dims, kw = x

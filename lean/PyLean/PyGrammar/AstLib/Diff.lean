@@ -104,6 +104,36 @@ def decIterDef (j : Json) : Except String (Option IterDef) :=
         return ((← q[0]!.getNat?), ← decIterOut q[1]!)
       return some { cases := cs, dflt := ← decIterOut (← field d "dflt") }
 
+/-- An optional `"index"` member: `null` or absent for a class without `__index__`. -/
+def decIdxDef (j : Json) : Except String (Option IdxDef) :=
+  match j.getObjVal? "index" with
+  | .error _ => .ok none
+  | .ok d =>
+    if d.isNull then .ok none else do
+      let out (o : Json) : Except String IdxOut := do
+        if (← getStr o "k") == "ret" then return .ret (← getNat o "r")
+        else return .raise (← decExn (← field o "e"))
+      let cs ← (← (← field d "cases").getArr?).toList.mapM fun p => do
+        let q ← p.getArr?
+        return ((← q[0]!.getNat?), ← out q[1]!)
+      return some { cases := cs, dflt := ← out (← field d "dflt") }
+
+/-- An optional `"rmul"` member: `null` or absent for a class with neither `__mul__` nor `__rmul__`. -/
+def decRMulDef (j : Json) : Except String (Option RMulDef) :=
+  match j.getObjVal? "rmul" with
+  | .error _ => .ok none
+  | .ok d =>
+    if d.isNull then .ok none else do
+      let out (o : Json) : Except String RMulOut := do
+        match ← getStr o "k" with
+        | "str" => return .str (← fromJson? (← field o "s"))
+        | "ni" => return .notImpl
+        | _ => return .raise (← decExn (← field o "e"))
+      let cs ← (← (← field d "cases").getArr?).toList.mapM fun p => do
+        let q ← p.getArr?
+        return ((← q[0]!.getNat?), ← out q[1]!)
+      return some { cases := cs, dflt := ← out (← field d "dflt") }
+
 def decCls (j : Json) : Except String Cls := do
   let ftj ← field j "ft"
   let ft ← if ftj.isNull then pure none else do
@@ -130,12 +160,26 @@ def decCls (j : Json) : Except String Cls := do
     | .ok b => (b.getBool?).toOption.getD false
     | .error _ => false
   return { name, mro, fields := fs, attributes := ats, fieldTypes := ft, clsAttrs := ca, props,
-           eq := ← decCmpDef j "eq", ne := ← decCmpDef j "ne", unhash, iter := ← decIterDef j }
+           eq := ← decCmpDef j "eq", ne := ← decCmpDef j "ne", unhash, iter := ← decIterDef j,
+           index := ← decIdxDef j, rmul := ← decRMulDef j,
+           fq := match j.getObjVal? "fq" with
+             | .ok v => (v.getStr?).toOption
+             | .error _ => none }
 
 def decHeap (j : Json) : Except String Heap := do
   let cls ← (← (← field j "classes").getArr?).toList.mapM decCls
   let cells ← (← (← field j "cells").getArr?).toList.mapM decCell
-  return { cells, classes := cls }
+  let hashes ← match j.getObjVal? "hashes" with
+    | .error _ => pure []
+    | .ok hj => (← hj.getArr?).toList.mapM fun p => do
+        let q ← p.getArr?
+        return ((← q[0]!.getNat?), parseHexInt (← q[1]!.getStr?))
+  let setIns ← match j.getObjVal? "setins" with
+    | .error _ => pure []
+    | .ok sj => (← sj.getArr?).toList.mapM fun p => do
+        let q ← p.getArr?
+        return ((← q[0]!.getNat?), ← fromJson? q[1]!)
+  return { cells, classes := cls, hashes, setIns }
 
 /-! ## Canonical output -/
 
@@ -346,7 +390,8 @@ def run (fn : String) (j : Json) : Except String Json := do
     return outcome n0 (literalEval C fuel h (← arg 0)) fun h r => encVal h n0 r
   | "astlib.dump" =>
     let t ← decTheme (← field j "theme")
-    return outcome n0 (withH h (dump t fuel h (← arg 0) (← arg 1) (← arg 2) (← arg 3) (← arg 4) (← arg 5)))
+    let st : BinOpState := if ← getBool j "warm" then .warm else .cold
+    return outcome n0 (withH h (dump st t fuel h (← arg 0) (← arg 1) (← arg 2) (← arg 3) (← arg 4) (← arg 5)))
       fun _ s => encStr s
   | "astlib.extslice" =>
     let kw ← (← (← field j "kw").getArr?).toList.mapM fun p => do

@@ -83,7 +83,25 @@ The leaves (last two clauses): with an instance of a user class on either side, 
 `b`'s reflected method first, else `a`'s, then the other; a `NotImplemented` passes on, anything
 else is the answer once `bool()` of it is taken (and that can raise, as for a numpy array); when
 both decline, `==` is identity and `!=` its negation. `__ne__` not defined by the class is
-`object.__ne__`: the negated truth value of `__eq__`, unless `NotImplemented`. -/
+`object.__ne__`: the negated truth value of `__eq__`, unless `NotImplemented`.
+
+The builtin leaves (the remaining clauses). Numbers compare exactly across `bool`/`int`/`float`/
+`complex` (a NaN is unequal even to itself), `str` and `bytes` by content, `None` and `...` equal
+to themselves, other pairs of different builtin types unequal. A `list` is unequal to one of another
+length, then compared item by item; a `tuple` item by item over the common prefix, then by length;
+each item pair by `PyObject_RichCompareBool` (the same object is equal without a call). A `dict`:
+unequal lengths are `False`; else each entry `(k, v)` of `a`, in order, is looked up in the table of
+`b` (`dictTable`: the reviewed `DcHashTab` insertion, entry order) with `k`'s stored hash: the probe
+sequence from `hash & mask` checks each index met (`dictDoLookupE`) and ends "not found" at an empty
+one; an entry matches when its key is `k`, or (an exact `str` key in a unicode table) has the same
+stored hash and text, or else has the same stored hash and `bool(stored == k)` is true, the stored
+key on the left (`pyEq h f sk k`, which can run user code and raise); not found is `False`, an
+exception propagates, and a found value is compared with `v` by `PyObject_RichCompareBool`. A `set`:
+unequal sizes are `False`; else each element of `a`, in iteration order, is looked up in the table
+of `b` built from the order its elements were added (`setTable`, `Heap.setIns`): blocks of
+`linearProbes` slots along the probe sequence, an empty slot "not found", and a slot compared only on
+an equal stored hash: the same object, two exact `str`s with the same text, or `bool(stored == x)`
+(stored left, fallible). -/
 def CompareSpec : Prop :=
   (∀ (f : Nat) (h : Heap) (a b ca : Ref),
     compare (f + 1) h a b ca =
@@ -152,7 +170,88 @@ def CompareSpec : Prop :=
   (∀ (f : Nat) (h : Heap) (a b : Ref), h.isObj a || h.isObj b →
     pyEq h (f + 1) a b = protocol eqM h a b (a == b)) ∧
   (∀ (f : Nat) (h : Heap) (a b : Ref), h.isObj a || h.isObj b →
-    pyNe h f a b = protocol neM h a b (a != b))
+    pyNe h f a b = protocol neM h a b (a != b)) ∧
+  -- builtin leaves
+  (∀ (f : Nat) (h : Heap) (a b : Ref) (x y : Num), numOf (h.get a) = some x → numOf (h.get b) = some y →
+    pyEq h (f + 1) a b = .ok (numEq x y)) ∧
+  (∀ (f : Nat) (h : Heap) (a b : Ref) (x y : List Nat),
+    (h.get a = .str x ∧ h.get b = .str y) ∨ (h.get a = .bytes x ∧ h.get b = .bytes y) →
+    pyEq h (f + 1) a b = .ok (x == y)) ∧
+  (∀ (f : Nat) (h : Heap) (a b : Ref) (xs ys : List Ref), h.get a = .list xs → h.get b = .list ys →
+    pyEq h (f + 1) a b = if xs.length != ys.length then .ok false else eqItems h f xs ys) ∧
+  (∀ (f : Nat) (h : Heap) (a b : Ref) (xs ys : List Ref), h.get a = .tuple xs → h.get b = .tuple ys →
+    pyEq h (f + 1) a b = eqItems h f xs ys) ∧
+  (∀ (f : Nat) (h : Heap) (x y : Ref) (xs ys : List Ref),
+    eqItems h (f + 1) (x :: xs) (y :: ys) =
+      match (if x == y then .ok true else pyEq h f x y) with
+      | .error e => .error e
+      | .ok true => eqItems h f xs ys
+      | .ok false => .ok false) ∧
+  (∀ (f : Nat) (h : Heap), eqItems h (f + 1) [] [] = .ok true ∧
+    ∀ (x : Ref) (xs : List Ref), eqItems h (f + 1) (x :: xs) [] = .ok false ∧
+      eqItems h (f + 1) [] (x :: xs) = .ok false) ∧
+  (∀ (f : Nat) (h : Heap) (a b : Ref) (xs ys : List (Ref × Ref)), h.get a = .dict xs → h.get b = .dict ys →
+    pyEq h (f + 1) a b =
+      if xs.length != ys.length then .ok false
+      else match dictTable h.strText h.hashOf ys with
+        | none => .error fuelExn
+        | some d => dictEqE h f d xs) ∧
+  (∀ (f : Nat) (h : Heap) (d : HDict') (k v : Ref) (r : List (Ref × Ref)),
+    dictEqE h (f + 1) d ((k, v) :: r) =
+      match dictLookupE h.strText (fun s k => pyEq h f s k) d k (h.hashOf k) with
+      | .error e => .error e
+      | .ok none => .ok false
+      | .ok (some bv) =>
+        match (if v == bv then .ok true else pyEq h f v bv) with
+        | .error e => .error e
+        | .ok false => .ok false
+        | .ok true => dictEqE h f d r) ∧
+  (∀ (f : Nat) (h : Heap) (d : HDict'), dictEqE h (f + 1) d [] = .ok true) ∧
+  (∀ (text : Nat → Option (List Nat)) (eqB : Nat → Nat → Except Exn Bool) (t : CoreLibs.EnumDC.DTab Nat)
+      (key : Nat) (hk : Int) (f i perturb : Nat),
+    dictDoLookupE text eqB t key hk (f + 1) i perturb =
+      match t.idx.getD i none with
+      | none => .ok none
+      | some ix =>
+        match t.ents[ix]? with
+        | none => .error fuelExn
+        | some (sk, eh, _) =>
+          match (if t.unicode then
+                   if (text key).isSome then .ok (sk == key || (decide (eh = hk) && strEq text sk key))
+                   else if eh = hk then eqB sk key
+                   else .ok false
+                 else if sk == key then .ok true
+                 else if eh = hk then eqB sk key
+                 else .ok false) with
+          | .error e => .error e
+          | .ok true => .ok (some ix)
+          | .ok false =>
+            dictDoLookupE text eqB t key hk f (DictSet.probeStep t.mask i perturb).1
+              (DictSet.probeStep t.mask i perturb).2) ∧
+  (∀ (f : Nat) (h : Heap) (a b : Ref) (xs ys : List Ref), h.get a = .set xs → h.get b = .set ys →
+    pyEq h (f + 1) a b =
+      if xs.length != ys.length then .ok false
+      else match setTable h.hashOf (h.setOrder b ys) with
+        | none => .error fuelExn
+        | some t => setSubE h f t xs) ∧
+  (∀ (f : Nat) (h : Heap) (t : CoreLibs.EnumDC.STab Ref) (x : Ref) (r : List Ref),
+    setSubE h (f + 1) t (x :: r) =
+      match setContainsE h.strText (fun s k => pyEq h f s k) t x (h.hashOf x) with
+      | .error e => .error e
+      | .ok false => .ok false
+      | .ok true => setSubE h f t r) ∧
+  (∀ (text : Nat → Option (List Nat)) (eqB : Nat → Nat → Except Exn Bool) (key : Nat) (hk : Int)
+      (sk : Nat) (eh : Int),
+    setCmpE text eqB key hk none = .ok .empty ∧
+    setCmpE text eqB key hk (some (sk, eh)) =
+      if eh = hk then
+        if sk == key then .ok .found
+        else if strEq text sk key then .ok .found
+        else match eqB sk key with
+          | .error e => .error e
+          | .ok true => .ok .found
+          | .ok false => .ok .noMatch
+      else .ok .noMatch)
 
 theorem slotCmp_eq (h : Heap) (s o : Ref) :
     ((slotCmp h .eq s o).bind fun r => match r with
@@ -262,7 +361,7 @@ theorem pyNe_obj (f : Nat) (h : Heap) (a b : Ref) (hab : (h.isObj a || h.isObj b
     simp <;> (try contradiction) <;> (cases richObj h .ne a b <;> rfl)
 
 theorem compareSpec_proven : CompareSpec := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro f h a b ca
     simp only [compare]; rw [cmpNodes]
     split
@@ -338,6 +437,48 @@ theorem compareSpec_proven : CompareSpec := by
   · intro f h a b hab
     rw [pyNe_obj f h a b hab]
     exact richObj_truth h .ne neM (slotCmp_ne h) a b
+  · intro f h a b x y hx hy
+    rw [pyEq]; simp only [hx, hy]
+  · intro f h a b x y hxy
+    rw [pyEq]
+    rcases hxy with ⟨ha, hb⟩ | ⟨ha, hb⟩ <;> simp only [ha, hb, numOf]
+  · intro f h a b xs ys ha hb
+    rw [pyEq]; simp only [ha, hb, numOf]
+  · intro f h a b xs ys ha hb
+    rw [pyEq]; simp only [ha, hb, numOf]
+  · intro f h x y xs ys
+    rw [eqItems]
+    simp only [bind, Except.bind, pure, Except.pure]
+    split
+    · rfl
+    · cases pyEq h f x y with
+      | error e => rfl
+      | ok b => cases b <;> rfl
+  · intro f h
+    refine ⟨rfl, fun x xs => ⟨rfl, rfl⟩⟩
+  · intro f h a b xs ys ha hb
+    rw [pyEq]; simp only [ha, hb, numOf]; try rfl
+  · intro f h d k v r
+    rw [dictEqE]; rfl
+  · intro f h d
+    rw [dictEqE]
+  · intro text eqB t key hk f i perturb
+    rw [dictDoLookupE]
+    cases t.idx.getD i none with
+    | none => rfl
+    | some ix =>
+      simp only [dictCheckE]
+      cases t.ents[ix]? with
+      | none => rfl
+      | some e =>
+        obtain ⟨sk, eh, _⟩ := e
+        rfl
+  · intro f h a b xs ys ha hb
+    rw [pyEq]; simp only [ha, hb, numOf]; try rfl
+  · intro f h t x r
+    rw [setSubE]; rfl
+  · intro text eqB key hk sk eh
+    exact ⟨rfl, rfl⟩
 
 /-! ## Instances, run on CPython 3.15.2 first
 
@@ -388,6 +529,71 @@ theorem compare_examples :
     compare 20 (wHeap 4) 10 11 6 = .ok true ∧
     compare 20 (wHeap 4) 10 11 7 = .ok false ∧
     compare 20 (wHeap 4) 11 10 7 = .ok false := by
+  decide +kernel
+
+/-! ## Builtin leaves, run on CPython 3.15.2 first
+
+`A` has `__eq__` always `True` and `object.__hash__` (distinct hashes, here 1000 and 2000):
+`compare(Constant({a1: 0}), Constant({a2: 0}))` and `compare(Constant({a1}), Constant({a2}))` are
+`False` (no comparison runs), and become `True` when the two hashes are equal. `K1.__eq__` is
+always `False`, `K2.__eq__` always `True`, both hash to 5: `{k1: 0}` vs `{k2: 0}` is `True` (the
+stored `k2` is the left operand). `R.__eq__` raises `ValueError('r')`, hash 5: `{r1}` vs `{r2}`
+raises. A NaN `n`: `Constant((n,))` vs `Constant((n,))` is `True` (identity inside the tuple),
+`Constant(n)` vs `Constant(n)` is `False`. `B1`, `B2`, `X` hash to 5, `Z` to 6; `w` got `b1` then
+`b2` (it iterates `b2`, `b1`), `v` is `{x, z}`; `B1.__eq__(x)` raises `ValueError('b1')`,
+`B2.__eq__(x)` is `True`: `compare(Constant(v), Constant(w))` raises, because the probe meets `b1`
+first; were `w` built in its iteration order, `b2` would answer first and the result be `False`. -/
+
+def cls0 (name : String) (eq : Option CmpDef) : Cls :=
+  { name, mro := [name, "object"], fields := none, attributes := none, fieldTypes := none,
+    clsAttrs := [], props := [], eq }
+
+def nanF : Binary64.F64 := Binary64.F64.ofBits 0x7FF8000000000000
+
+/-- Classes: 0 `Constant`, 1 `A`, 2 `K1`, 3 `K2`, 4 `R`, 5 `B1`, 6 `B2`, 7 `X`, 8 `Z`. Cells: 0
+`None`, 1 `False`, 2 `True`, 3 `0`; 4, 5 `a1`, `a2`; 6, 7 `{a1: 0}`, `{a2: 0}`; 8, 9 their
+`Constant`s; 10, 11 `k1`, `k2`; 12, 13 `{k1: 0}`, `{k2: 0}`; 14, 15 their `Constant`s; 16, 17
+`{a1}`, `{a2}`; 18, 19 their `Constant`s; 20, 21 `r1`, `r2`; 22, 23 `{r1}`, `{r2}`; 24, 25 their
+`Constant`s; 26 a NaN; 27, 28 `(n,)` twice; 29, 30 their `Constant`s; 31, 32 `Constant(n)` twice;
+33..36 `b1`, `b2`, `x`, `z`; 37 `v`, 38 `w`; 39, 40 their `Constant`s. -/
+def lHeap (ha2 : Int) : Heap :=
+  { classes := [wConst, cls0 "A" (some ⟨[], .ret 2⟩), cls0 "K1" (some ⟨[], .ret 1⟩),
+      cls0 "K2" (some ⟨[], .ret 2⟩), cls0 "R" (some ⟨[], .raise (excOf "ValueError" "r")⟩),
+      cls0 "B1" (some ⟨[((33, 35), .raise (excOf "ValueError" "b1"))], .ret 1⟩),
+      cls0 "B2" (some ⟨[((34, 35), .ret 2)], .ret 1⟩), cls0 "X" none, cls0 "Z" none],
+    cells := [.none, .bool false, .bool true, .int 0,
+      .obj 1 [] (.ok []) (.ok true), .obj 1 [] (.ok []) (.ok true),
+      .dict [(4, 3)], .dict [(5, 3)],
+      .obj 0 [("value", 6), ("kind", 0)] (.ok []) (.ok true), .obj 0 [("value", 7), ("kind", 0)] (.ok []) (.ok true),
+      .obj 2 [] (.ok []) (.ok true), .obj 3 [] (.ok []) (.ok true),
+      .dict [(10, 3)], .dict [(11, 3)],
+      .obj 0 [("value", 12), ("kind", 0)] (.ok []) (.ok true), .obj 0 [("value", 13), ("kind", 0)] (.ok []) (.ok true),
+      .set [4], .set [5],
+      .obj 0 [("value", 16), ("kind", 0)] (.ok []) (.ok true), .obj 0 [("value", 17), ("kind", 0)] (.ok []) (.ok true),
+      .obj 4 [] (.ok []) (.ok true), .obj 4 [] (.ok []) (.ok true),
+      .set [20], .set [21],
+      .obj 0 [("value", 22), ("kind", 0)] (.ok []) (.ok true), .obj 0 [("value", 23), ("kind", 0)] (.ok []) (.ok true),
+      .float nanF, .tuple [26], .tuple [26],
+      .obj 0 [("value", 27), ("kind", 0)] (.ok []) (.ok true), .obj 0 [("value", 28), ("kind", 0)] (.ok []) (.ok true),
+      .obj 0 [("value", 26), ("kind", 0)] (.ok []) (.ok true), .obj 0 [("value", 26), ("kind", 0)] (.ok []) (.ok true),
+      .obj 5 [] (.ok []) (.ok true), .obj 6 [] (.ok []) (.ok true), .obj 7 [] (.ok []) (.ok true),
+      .obj 8 [] (.ok []) (.ok true),
+      .set [35, 36], .set [34, 33],
+      .obj 0 [("value", 37), ("kind", 0)] (.ok []) (.ok true), .obj 0 [("value", 38), ("kind", 0)] (.ok []) (.ok true)],
+    hashes := [(4, 1000), (5, ha2), (10, 5), (11, 5), (20, 5), (21, 5), (33, 5), (34, 5), (35, 5), (36, 6)],
+    setIns := [(38, [33, 34])] }
+
+theorem compare_leaf_examples :
+    compare 30 (lHeap 2000) 8 9 1 = .ok false ∧
+    compare 30 (lHeap 1000) 8 9 1 = .ok true ∧
+    compare 30 (lHeap 2000) 14 15 1 = .ok true ∧
+    compare 30 (lHeap 2000) 18 19 1 = .ok false ∧
+    compare 30 (lHeap 1000) 18 19 1 = .ok true ∧
+    compare 30 (lHeap 2000) 24 25 1 = .error (excOf "ValueError" "r") ∧
+    compare 30 (lHeap 2000) 29 30 1 = .ok true ∧
+    compare 30 (lHeap 2000) 31 32 1 = .ok false ∧
+    compare 30 (lHeap 2000) 39 40 1 = .error (excOf "ValueError" "b1") ∧
+    compare 30 { lHeap 2000 with setIns := [] } 39 40 1 = .ok false := by
   decide +kernel
 
 end PyLean.PyGrammar.AstLib

@@ -31,8 +31,19 @@ def finishNode (C : DCfg) (h : Heap) (n : Ref) (pre sep : List Nat) (args : List
 
 * `dump`: `bool(color)` (for `not color`, then `force_color or ...` in `get_theme`, the same answer)
   picks `cur` or the colourless theme; a non-node raises `TypeError('expected AST, got <repr of the
-  class name>')`; `indent` becomes `None`, a `str`, or `' ' * indent` (`OverflowError` outside
-  `Py_ssize_t`, `TypeError` for a non-int).
+  class name>')`; `indent` becomes `None`, a `str`, or `' ' * indent`.
+* `' ' * indent` (`indentOf`, `asSsize`): for an exact `int` outside `Py_ssize_t`, `OverflowError`
+  with the message of the instruction's state `st`: generic (`cold`) `"cannot fit 'int' into an
+  index-sized integer"`, specialized for `str * int` (`warm`) `"Python int too large to convert to C
+  ssize_t"`; inside it, that many spaces (none when not positive), `True`/`False` one or none. An
+  instance of a user class: its `__rmul__(' ')` first when its class defines `__mul__` or `__rmul__`
+  (a `str` result is the indent, an exception goes out, `NotImplemented` passes on); then without
+  `__index__` `TypeError("can't multiply sequence by non-int of type '<name>'")`, with it the
+  result of `__index__` (its exception; a non-int result `TypeError('<C>.__index__() must return an
+  int, not <type>')`; an int outside `Py_ssize_t` `OverflowError("cannot fit '<C>' into an
+  index-sized integer")`; else that many spaces). Any other type: the same `TypeError`. Scope: an
+  `__rmul__` returning a non-`str` object, `str` subclasses, and the `MemoryError` of a huge
+  repeat are not modelled.
 * `_format` of a node: `level + 1` and the `prefix`/`sep` texts when indenting; the fields in
   `_fields` order (`fmtFields`), then, only when `bool(include_attributes)` and `node._attributes` is
   non-empty, the attributes; the class name in the theme's node colour, one line or indented.
@@ -172,20 +183,75 @@ def DumpSpec : Prop :=
           | .ok (s, simple) =>
             fmtAttrs f h C A n level rest (args ++ [C.t.attr ++ cps name ++ C.t.reset ++ [61] ++ s])
               (al && simple)) ∧
-  (∀ (cur : Theme) (f : Nat) (h : Heap) (node ann incl color indent se : Ref),
-    dump cur f h node ann incl color indent se =
+  (∀ (st : BinOpState) (cur : Theme) (f : Nat) (h : Heap) (node ann incl color indent se : Ref),
+    dump st cur f h node ann incl color indent se =
       match truth h color with
       | .error e => .error e
       | .ok c =>
         if !h.isAst node then
           .error (typeErr ("expected AST, got " ++ strOf (UnicodeObj.unicodeRepr (cps (h.tpName node)))))
         else
-          match indentOf h indent with
+          match indentOf st h indent with
           | .error e => .error e
           | .ok ind =>
             match fmt f h { t := if c then cur else noColors, indent := ind, showEmpty := se, inclAttrs := incl } (.ann ann) node 0 with
             | .error e => .error e
-            | .ok (s, _) => .ok s)
+            | .ok (s, _) => .ok s) ∧
+  (∀ (h : Heap) (n : Ref),
+    asSsize h n =
+      match h.get n with
+      | .int k => some (if k < -2 ^ 63 || k ≥ 2 ^ 63 then
+          .error (excOf "OverflowError" "cannot fit 'int' into an index-sized integer") else .ok k)
+      | .bool b => some (.ok (if b then 1 else 0))
+      | .obj c _ _ _ =>
+        match (h.cls c).index with
+        | none => none
+        | some d =>
+          some (match d.call n with
+            | .raise e => .error e
+            | .ret r =>
+              match h.get r with
+              | .int k =>
+                if k < -2 ^ 63 || k ≥ 2 ^ 63 then
+                  .error (excOf "OverflowError" ("cannot fit '" ++ (h.cls c).name ++ "' into an index-sized integer"))
+                else .ok k
+              | .bool b => .ok (if b then 1 else 0)
+              | .obj c' _ _ _ => .error (typeErr ((h.cls c).fq.getD (h.cls c).name ++
+                  ".__index__() must return an int, not " ++ (h.cls c').fq.getD (h.cls c').name))
+              | _ => .error (typeErr ((h.cls c).fq.getD (h.cls c).name ++
+                  ".__index__() must return an int, not " ++ h.tpName r)))
+      | _ => none) ∧
+  (∀ (st : BinOpState) (h : Heap) (indent : Ref),
+    indentOf st h indent =
+      let rep : Except Exn (Option (List Nat)) :=
+        match asSsize h indent with
+        | none => .error (typeErr ("can't multiply sequence by non-int of type '" ++ h.tpName indent ++ "'"))
+        | some (.error e) => .error e
+        | some (.ok k) => .ok (some (List.replicate k.toNat 32))
+      match h.get indent with
+      | .none => .ok none
+      | .str s => .ok (some s)
+      | .int k =>
+        match st with
+        | .warm =>
+          if k < -2 ^ 63 || k ≥ 2 ^ 63 then
+            .error (excOf "OverflowError" "Python int too large to convert to C ssize_t")
+          else .ok (some (List.replicate k.toNat 32))
+        | .cold => rep
+      | .obj c _ _ _ =>
+        match (h.cls c).rmul with
+        | some d =>
+          match d.call indent with
+          | .str s => .ok (some s)
+          | .raise e => .error e
+          | .notImpl => rep
+        | none => rep
+      | _ => rep)
+
+theorem strMul_space (n : Nat) : strMul [32] n = List.replicate n 32 := by
+  induction n with
+  | zero => rfl
+  | succ n ih => simp only [strMul, List.replicate_succ, List.flatten_cons] at ih ⊢; rw [ih]; rfl
 
 /-- Reduce what the last split decided, then close the goal if both sides agree. -/
 macro "dnorm" : tactic => `(tactic| ((try simp only [bind, Except.bind, pure, Except.pure,
@@ -193,7 +259,7 @@ macro "dnorm" : tactic => `(tactic| ((try simp only [bind, Except.bind, pure, Ex
   Bool.false_and, ite_true, ite_false]) <;> try rfl))
 
 theorem dumpSpec_proven : DumpSpec := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro f h C kw n v name args buf
     unfold emptyStep goStep
     cases truth h C.showEmpty with
@@ -292,7 +358,7 @@ theorem dumpSpec_proven : DumpSpec := by
       simp only [bind, Except.bind, pure, Except.pure]
       cases noneDefault h n v name <;> dnorm
       cases fmt f h C A v level <;> rfl
-  · intro cur f h node ann incl color indent se
+  · intro st cur f h node ann incl color indent se
     unfold dump
     simp only [bind, Except.bind, pure, Except.pure]
     cases truth h color with
@@ -300,8 +366,29 @@ theorem dumpSpec_proven : DumpSpec := by
     | ok c =>
       dnorm
       cases h.isAst node <;> dnorm
-      cases indentOf h indent with
+      cases indentOf st h indent with
       | error e => rfl
       | ok ind => dnorm; cases fmt _ _ _ _ _ _ <;> rfl
+  · intro h n
+    unfold asSsize
+    cases hn : h.get n with
+    | int k => simp only [Heap.tpName, hn]; split <;> rfl
+    | bool b => cases b <;> rfl
+    | obj c x rp tr =>
+      simp only
+      cases (h.cls c).index with
+      | none => rfl
+      | some d =>
+        simp only
+        cases d.call n with
+        | raise e => rfl
+        | ret r =>
+          simp only
+          cases hr : h.get r <;> simp only [Heap.tpName, hn, hr] <;> (try split) <;> (try cases ‹Bool›) <;> rfl
+    | _ => rfl
+  · intro st h indent
+    unfold indentOf
+    simp only [strMul_space]
+    cases h.get indent <;> rfl
 
 end PyLean.PyGrammar.AstLib

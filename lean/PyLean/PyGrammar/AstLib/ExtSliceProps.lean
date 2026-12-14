@@ -35,7 +35,7 @@ theorem Heap.set_set (h : Heap) (r : Ref) (c c' : Cell) : (h.set r c).set r c' =
 
 theorem Heap.set_get_self (h : Heap) (r : Ref) (hr : r < h.cells.length) : h.set r (h.get r) = h := by
   cases h with
-  | mk cells classes =>
+  | mk cells classes hashes setIns =>
     simp only [Heap.set, Heap.get, Heap.mk.injEq, and_true]
     simp only at hr
     rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hr, Option.getD_some]
@@ -157,7 +157,7 @@ theorem iterItems_classes (h : Heap) (r : Ref) (h' : Heap) (xs : List Ref)
 
 /-- The heap after the three allocations, with the `Tuple` cell `c`. -/
 def heap3 (h1 : Heap) (xs : List Ref) (L : Nat) (c : Cell) : Heap :=
-  { cells := h1.cells ++ [Cell.list xs] ++ [newNode L] ++ [c], classes := h1.classes }
+  { h1 with cells := h1.cells ++ [Cell.list xs] ++ [newNode L] ++ [c] }
 
 theorem heap3_get (h1 : Heap) (xs : List Ref) (L : Nat) (c : Cell) :
     (heap3 h1 xs L c).get (h1.cells.length + 1 + 1) = c := by
@@ -191,7 +191,7 @@ theorem extSliceSpec_proven : ExtSliceSpec := by
       intro c
       show (h1.classes.getD T default).props = []
       rw [hc1]; exact hp
-    rw [show ({ cells := h1.cells ++ [Cell.list xs] ++ [newNode L] ++ [newNode T], classes := h1.classes } : Heap) = heap3 h1 xs L (newNode T) from rfl]
+    rw [show ({ h1 with cells := h1.cells ++ [Cell.list xs] ++ [newNode L] ++ [newNode T] } : Heap) = heap3 h1 xs L (newNode T) from rfl]
     have s1 : (heap3 h1 xs L (newNode T)).setattr (h1.cells.length + 1 + 1) "elts" h1.cells.length =
         .ok (heap3 h1 xs L (.obj T [("elts", h1.cells.length)] (.err fuelExn) (.ok true))) := by
       simp only [Heap.setattr, heap3_get, newNode, hcls, List.lookup_nil, heap3_set]

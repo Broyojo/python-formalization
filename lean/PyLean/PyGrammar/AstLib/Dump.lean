@@ -8,8 +8,8 @@ values are taken where the source tests them. `color` picks the theme: `_coloriz
 (`Lib/_colorize.py:632-635`) returns the current theme `_theme` (a parameter, set by
 `_colorize.set_theme`) when `color` is true, and `theme_no_color` (every colour `''`) otherwise,
 since `force_no_color=not color` is then true. `indent` is `None`, a `str`, or anything else, which
-`' ' * indent` turns into a `str` (an `int` outside `Py_ssize_t` raises `OverflowError`; scope: the
-`MemoryError` of a huge repeat is not modelled) or a `TypeError`.
+`' ' * indent` turns into a `str` or an exception (`indentOf`: `__rmul__`, `__index__`, and two
+`OverflowError` messages for an `int` outside `Py_ssize_t`, by the state of the instruction).
 -/
 
 namespace PyLean.PyGrammar.AstLib
@@ -173,32 +173,99 @@ mutual
         fmtAttrs f h C A n level rest args (allsimple && simple)
 end
 
+/-- The state of the `BINARY_OP` instruction of `' ' * indent` (`Lib/ast.py:225`), which the
+specializing interpreter rewrites as it runs: `cold` is the generic instruction (`PyNumber_Multiply`);
+`warm` is the instruction specialized for an exact `str` times an exact `int`
+(`BINARY_OP_EXTEND` with `str_int_multiply`, `Python/specialize.c:2157-2161`, table entry `:2321`),
+which `dump` reaches after a few calls with an `int` indent. An operand of another type makes the
+specialized instruction fall back to the generic one, so the state only matters for an exact `int`. -/
+inductive BinOpState where
+  | cold
+  | warm
+  deriving Repr, DecidableEq
+
+/-- `PyNumber_AsSsize_t(n, PyExc_OverflowError)`, `Objects/abstract.c:1468-1515`, for an `n` whose
+type has `nb_index`: `_PyNumber_Index(n)` (`:1410-1449`): an `int` (or `bool`) is itself; an
+instance of a user class calls its `__index__`, whose exception goes out, whose `int` result is
+taken (a `bool` result too, after a `DeprecationWarning`, scope: warnings are not modelled), and
+whose other result raises `TypeError("<%T of n>.__index__() must return an int, not <%T of it>")`;
+then `PyLong_AsSsize_t`, whose overflow is replaced by `OverflowError("cannot fit '<type name of
+n>' into an index-sized integer")`. `none` when `n`'s type has no `nb_index`. -/
+def asSsize (h : Heap) (n : Ref) : Option (Except Exn Int) :=
+  let fit (v : Int) : Except Exn Int :=
+    if v < -2 ^ 63 || v ≥ 2 ^ 63 then
+      .error (excOf "OverflowError" ("cannot fit '" ++ h.tpName n ++ "' into an index-sized integer"))
+    else .ok v
+  match h.get n with
+  | .int k => some (fit k)
+  | .bool b => some (fit (if b then 1 else 0))
+  | .obj c _ _ _ =>
+    match (h.cls c).index with
+    | none => none
+    | some d =>
+      some (match d.call n with
+        | .raise e => .error e
+        | .ret r =>
+          match h.get r with
+          | .int k => fit k
+          | .bool b => fit (if b then 1 else 0)
+          | _ => .error (typeErr (((h.cls c).fq.getD (h.cls c).name) ++ ".__index__() must return an int, not " ++
+              (match h.get r with
+               | .obj c' _ _ _ => (h.cls c').fq.getD (h.cls c').name
+               | _ => h.tpName r))))
+  | _ => none
+
 /-- `indent` after `if indent is not None and not isinstance(indent, str): indent = ' ' * indent`,
-`Lib/ast.py:224-225`: unspecialized `BINARY_OP` reaches `sequence_repeat` (`Objects/abstract.c:1156-1170`), whose
-`PyNumber_AsSsize_t(n, PyExc_OverflowError)` reports "cannot fit 'int' into an index-sized integer". Scope: once
-the instruction is specialized for `str * int` (`Python/specialize.c:2147-2160`) the same overflow reports
-`PyLong_AsSsize_t`'s "Python int too large to convert to C ssize_t"; the model has the unspecialized message. -/
-def indentOf (h : Heap) (indent : Ref) : Except Exn (Option (List Nat)) :=
+`Lib/ast.py:224-225` (scope: no subclasses of `str`; the `MemoryError` of a huge repeat is not
+modelled).
+* `warm` and an exact `int`: `str_int_multiply` (`Python/specialize.c:2146-2161`) calls
+  `PyLong_AsSsize_t`, whose overflow is `OverflowError("Python int too large to convert to C
+  ssize_t")`; then `unicode_repeat(' ', count)`.
+* Otherwise `PyNumber_Multiply(' ', indent)` (`Objects/abstract.c:1176-1192`): `binary_op1`
+  (`:940-990`) finds no `nb_multiply` on `str`, so only `indent`'s is tried: a builtin type's
+  (`long_mul`, `float_mul`, `complex_mul`), when it has one, declines a `str` operand
+  (`NotImplemented`, no effect); for a user class with one (`slot_nb_multiply`, `Objects/typeobject.c:10673-10714`, the right operand) it
+  is `__rmul__(indent, ' ')` when the class has one: a `str` result is the indent, an exception goes
+  out, `NotImplemented` declines. Then `str`'s `sq_repeat`: `sequence_repeat` (`:1157-1173`)
+  raises `TypeError("can't multiply sequence by non-int of type '<type name>'")` when `indent`'s type
+  has no `nb_index`, else `PyNumber_AsSsize_t(indent, OverflowError)` (`asSsize`), and
+  `unicode_repeat(' ', count)` (`Objects/unicodeobject.c:12561-12567`) is `count` spaces (none for `count < 1`). -/
+def indentOf (st : BinOpState) (h : Heap) (indent : Ref) : Except Exn (Option (List Nat)) :=
+  let rep : Unit → Except Exn (Option (List Nat)) := fun _ =>
+    match asSsize h indent with
+    | none => .error (typeErr ("can't multiply sequence by non-int of type '" ++ h.tpName indent ++ "'"))
+    | some (.error e) => .error e
+    | some (.ok k) => .ok (some (strMul [32] k.toNat))
   match h.get indent with
   | .none => .ok none
   | .str s => .ok (some s)
   | .int k =>
-    if k < -2 ^ 63 || k ≥ 2 ^ 63 then
-      .error (excOf "OverflowError" "cannot fit 'int' into an index-sized integer")
-    else .ok (some (strMul [32] k.toNat))
-  | .bool b => .ok (some (if b then [32] else []))
-  | _ => .error (typeErr ("can't multiply sequence by non-int of type '" ++ h.tpName indent ++ "'"))
+    match st with
+    | .warm =>
+      if k < -2 ^ 63 || k ≥ 2 ^ 63 then
+        .error (excOf "OverflowError" "Python int too large to convert to C ssize_t")
+      else .ok (some (strMul [32] k.toNat))
+    | .cold => rep ()
+  | .obj c _ _ _ =>
+    match (h.cls c).rmul with
+    | some d =>
+      match d.call indent with
+      | .str s => .ok (some s)
+      | .raise e => .error e
+      | .notImpl => rep ()
+    | none => rep ()
+  | _ => rep ()
 
 /-- `ast.dump(node, annotate_fields, include_attributes, color=, indent=, show_empty=)` with the
-current theme `cur`, `Lib/ast.py:144-226`. -/
-def dump (cur : Theme) (f : Nat) (h : Heap) (node ann incl color indent showEmpty : Ref) :
+current theme `cur` and the state `st` of the instruction at `:225`, `Lib/ast.py:144-226`. -/
+def dump (st : BinOpState) (cur : Theme) (f : Nat) (h : Heap) (node ann incl color indent showEmpty : Ref) :
     Except Exn (List Nat) := do
   -- `get_theme(force_color=color, force_no_color=not color)`: `not color`, then `force_color or ...`
   let _ ← truth h color
   let t := if ← truth h color then cur else noColors
   if !h.isAst node then
     throw (typeErr ("expected AST, got " ++ strOf (UnicodeObj.unicodeRepr (cps (h.tpName node)))))
-  let ind ← indentOf h indent
+  let ind ← indentOf st h indent
   let (s, _) ← fmt f h { t, indent := ind, showEmpty, inclAttrs := incl } (.ann ann) node 0
   return s
 

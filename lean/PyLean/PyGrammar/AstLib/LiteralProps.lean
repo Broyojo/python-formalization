@@ -479,12 +479,14 @@ theorem getD_app_off (cs ds : List Cell) (k : Nat) (d : Cell) :
     show cs.length + k - cs.length = k by omega, ← List.getD_eq_getElem?_getD]
 
 /-- `parse(src, mode='eval')` with the six default objects appended after `cs`. -/
-theorem parse_defaults (C : Compile) (f : Nat) (cs : List Cell) (cl : List Cls) (src : Ref) :
-    parse C f { cells := cs ++ parseDefaults, classes := cl } src cs.length (cs.length + 1)
-        (cs.length + 2) (cs.length + 3) (cs.length + 4) (cs.length + 5) =
-      C { cells := cs ++ parseDefaults ++ [.int (-1)], classes := cl } src cs.length (cs.length + 1)
-        pyCFOnlyAst (cs.length + 6) (cs.length + 4) (cs.length + 5) := by
-  have g : ∀ k, Heap.get { cells := cs ++ parseDefaults, classes := cl } (cs.length + k) =
+theorem parse_defaults (C : Compile) (f : Nat) (cs : List Cell) (cl : List Cls)
+    (hs : List (Ref × Int)) (si : List (Ref × List Ref)) (src : Ref) :
+    parse C f { cells := cs ++ parseDefaults, classes := cl, hashes := hs, setIns := si } src cs.length
+        (cs.length + 1) (cs.length + 2) (cs.length + 3) (cs.length + 4) (cs.length + 5) =
+      C { cells := cs ++ parseDefaults ++ [.int (-1)], classes := cl, hashes := hs, setIns := si } src
+        cs.length (cs.length + 1) pyCFOnlyAst (cs.length + 6) (cs.length + 4) (cs.length + 5) := by
+  have g : ∀ k, Heap.get { cells := cs ++ parseDefaults, classes := cl, hashes := hs, setIns := si }
+      (cs.length + k) =
       parseDefaults.getD k .none := fun k => getD_app_off _ _ _ _
   unfold parse gtZero truth
   simp only [g, Heap.alloc, List.length_append]
@@ -497,7 +499,7 @@ theorem literalEvalSpec_proven : LiteralEvalSpec := by
   case str s =>
     dsimp only
     generalize lstripObj h x s = p
-    obtain ⟨⟨cs, cl⟩, src⟩ := p
+    obtain ⟨⟨cs, cl, hs, si⟩, src⟩ := p
     dsimp only
     rw [parse_defaults]
     simp only [bind, Except.bind, pure, Except.pure]
