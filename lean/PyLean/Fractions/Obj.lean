@@ -363,6 +363,10 @@ def fromCoprimeInts (rt : Rt) (c : Nat) (n d : Val) : M Val := do
   set { w with fracs := w.fracs ++ [({ cls := c, num := n, den := d } : FObj)] }
   return .frac w.fracs.length
 
+/-- The arity error for `k > 2` unpacked items (`cls` is the first positional argument). -/
+def fciArityMsg (k : Nat) : String :=
+  s!"Fraction._from_coprime_ints() takes 3 positional arguments but {k + 1} were given"
+
 /-- `cls._from_coprime_ints(*r)`: the `*` unpacking (`Value after * must be an iterable`)
 and the binding of the positional parameters `(cls, numerator, denominator, /)`, which
 happen before the body. -/
@@ -374,7 +378,7 @@ def callFCI (rt : Rt) (c : Nat) (r : Except (List Char) (List Val)) : M Val :=
       "Fraction._from_coprime_ints() missing 2 required positional arguments: 'numerator' and 'denominator'")
   | .ok [_] => throw (.typeError
       "Fraction._from_coprime_ints() missing 1 required positional argument: 'denominator'")
-  | .ok l => throw (.typeError s!"Fraction._from_coprime_ints() takes 3 positional arguments but {l.length + 1} were given")
+  | .ok l => throw (.typeError (fciArityMsg l.length))
 
 /-! ## The alternate constructors, fractions.py:313-359 -/
 
