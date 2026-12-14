@@ -83,7 +83,8 @@ structure PcEnv (σ O : Type) where
 or a new `{}`. -/
 def pcGlobals (E : DcEnv σ O) (X : SlotsEnv σ O) (P : PcEnv σ O) (cls : O) : PyS σ O := do
   let m ← E.getattr cls "__module__".toList
-  if ← P.modIn m then
+  let b ← P.modIn m
+  if b then
     let m' ← E.getattr cls "__module__".toList
     let mod ← P.modGet m'
     E.getattr mod "__dict__".toList
@@ -128,7 +129,8 @@ picks. -/
 def mroWalk (E : DcEnv σ O) (A : AnnEnv σ O) (X : SlotsEnv σ O) : List O → MroAcc O → PyS σ (MroAcc O)
   | [], acc => pure acc
   | b :: rest, acc => do
-    let bf := (← dcGetattrDflt E b "__dataclass_fields__".toList).getD E.noneO
+    let bf0 ← dcGetattrDflt E b "__dataclass_fields__".toList
+    let bf := bf0.getD E.noneO
     if E.isNone bf then mroWalk E A X rest acc
     else
       let vs ← pcValues E bf
@@ -136,9 +138,10 @@ def mroWalk (E : DcEnv σ O) (A : AnnEnv σ O) (X : SlotsEnv σ O) : List O → 
       let all0 := if E.isNone acc.allF then A.trueO else acc.allF
       let pr ← E.getattr b "__dataclass_params__".toList
       let cf ← E.getattr pr "frozen".toList
-      let all1 ← do if ← truthOf E all0 then pure cf else pure all0
-      let any1 ← do if ← truthOf E acc.anyF then pure acc.anyF else pure cf
-      mroWalk E A X rest { fields := fs, anyF := any1, allF := all1, has := true }
+      let ta ← truthOf E all0
+      let tn ← truthOf E acc.anyF
+      mroWalk E A X rest { fields := fs, anyF := if tn then acc.anyF else cf, allF := if ta then cf else all0,
+                           has := true }
 
 /-- `cls.__mro__[-1:0:-1]`: the MRO without `cls`, reversed. -/
 def basesRev (A : AnnEnv σ O) (cls : O) : List O := ((A.mro cls).drop 1).reverse
@@ -157,8 +160,10 @@ type, kw_only)` appended. -/
 def scanLoop (E : DcEnv σ O) (A : AnnEnv σ O) (P : PcEnv σ O) (cls dcm : O) : IDict O → O → Bool → PyS σ (List O)
   | [], _, _ => pure []
   | (k, t) :: rest, kw, seen => do
-    let aT ← if ← E.isStrInst t then P.typeFromAnn t cls else pure t
-    if ← isKwOnly E aT dcm then
+    let bs ← E.isStrInst t
+    let aT ← (if bs then P.typeFromAnn t cls else pure t)
+    let bk ← isKwOnly E aT dcm
+    if bk then
       if seen then
         let r ← E.repr (E.ofStr k)
         throw (.typeError (String.ofList (r ++ " is KW_ONLY, but KW_ONLY has already been specified".toList)))
@@ -179,16 +184,19 @@ def cleanupLoop (E : DcEnv σ O) (X : SlotsEnv σ O) (P : PcEnv σ O) (cls : O) 
     let n ← E.getattr f "name".toList
     let acc' := dictPut acc (X.keyOf n) f
     let n2 ← E.getattr f "name".toList
-    let a := (← dcGetattrDflt E cls (X.keyOf n2)).getD E.noneO
-    if ← P.isField a then
-      let d ← E.getattr f "default".toList
-      if E.same d P.missing then
-        let n3 ← E.getattr f "name".toList
-        P.delattr cls (X.keyOf n3)
-      else
-        let n3 ← E.getattr f "name".toList
-        let d2 ← E.getattr f "default".toList
-        E.setattr cls (X.keyOf n3) d2
+    let a0 ← dcGetattrDflt E cls (X.keyOf n2)
+    let a := a0.getD E.noneO
+    let bf ← P.isField a
+    let _ ← (if bf then (do
+        let d ← E.getattr f "default".toList
+        if E.same d P.missing then (do
+          let n3 ← E.getattr f "name".toList
+          P.delattr cls (X.keyOf n3))
+        else (do
+          let n3 ← E.getattr f "name".toList
+          let d2 ← E.getattr f "default".toList
+          E.setattr cls (X.keyOf n3) d2))
+      else pure ())
     cleanupLoop E X P cls acc' rest
 
 /-- The loop of :1105-1107 over `cls.__dict__.items()`: a `Field` whose name is not annotated is the `TypeError` with
@@ -196,21 +204,27 @@ def cleanupLoop (E : DcEnv σ O) (X : SlotsEnv σ O) (P : PcEnv σ O) (cls : O) 
 def strayLoop (E : DcEnv σ O) (P : PcEnv σ O) (anns : IDict O) : IDict O → PyS σ Unit
   | [] => pure ()
   | (k, v) :: rest => do
-    if ← P.isField v then
-      if !anns.any (·.1 == k) then
-        let r ← E.repr (E.ofStr k)
-        throw (.typeError (String.ofList (r ++ " is a field but has no type annotation".toList)))
-    strayLoop E P anns rest
+    let bf ← P.isField v
+    if bf && !anns.any (·.1 == k) then (do
+      let r ← E.repr (E.ofStr k)
+      throw (.typeError (String.ofList (r ++ " is a field but has no type annotation".toList))))
+    else strayLoop E P anns rest
 
 /-! ### :1110-1137, the checks -/
 
 /-- :1110-1119: with a dataclass base, `any_frozen_base and not frozen`, then `all_frozen_bases is False and frozen`. -/
 def inheritCheck (E : DcEnv σ O) (P : PcEnv σ O) (acc : MroAcc O) (frozen : O) : PyS σ Unit := do
-  if acc.has then
-    if ← truthOf E acc.anyF then
-      if !(← truthOf E frozen) then throw (.typeError "cannot inherit non-frozen dataclass from a frozen one")
-    if E.same acc.allF P.falseO then
-      if ← truthOf E frozen then throw (.typeError "cannot inherit frozen dataclass from a non-frozen one")
+  if acc.has then (do
+    let ta ← truthOf E acc.anyF
+    let _ ← (if ta then (do
+        let bz ← truthOf E frozen
+        if !bz then throw (.typeError "cannot inherit non-frozen dataclass from a frozen one") else pure ())
+      else pure ())
+    if E.same acc.allF P.falseO then (do
+      let bz ← truthOf E frozen
+      if bz then throw (.typeError "cannot inherit frozen dataclass from a non-frozen one") else pure ())
+    else pure ())
+  else pure ()
 
 /-- :1130-1132: `class_hash = cls.__dict__.get('__hash__', MISSING)` and `has_explicit_hash`. -/
 def explicitHashS (E : DcEnv σ O) (P : PcEnv σ O) (d : IDict O) : Bool :=
@@ -221,8 +235,11 @@ def explicitHashS (E : DcEnv σ O) (P : PcEnv σ O) (d : IDict O) : Bool :=
 
 /-- :1136-1137: `order and not eq`. -/
 def orderCheck (E : DcEnv σ O) (order eq : O) : PyS σ Unit := do
-  if ← truthOf E order then
-    if !(← truthOf E eq) then throw (.valueError "eq must be true if order is true")
+  let bo ← truthOf E order
+  if bo then (do
+    let bq ← truthOf E eq
+    if !bq then throw (.valueError "eq must be true if order is true") else pure ())
+  else pure ()
 
 /-! ### :1142-1171, the field lists -/
 
@@ -232,8 +249,9 @@ def inTuple (E : DcEnv σ O) (A : AnnEnv σ O) (x : O) : List O → PyS σ Bool
   | [] => pure false
   | m :: rest => do
     if E.same m x then pure true
-    else if ← A.eqB m x then pure true
-    else inTuple E A x rest
+    else (do
+      let b ← A.eqB m x
+      if b then pure true else inTuple E A x rest)
 
 /-- :1142-1143: the fields whose `_field_type in (_FIELD, _FIELD_INITVAR)`. -/
 def allInitFields (E : DcEnv σ O) (A : AnnEnv σ O) (P : PcEnv σ O) : List O → PyS σ (List O)
@@ -249,11 +267,12 @@ def stdInitFields (E : DcEnv σ O) : List O → PyS σ (List O)
   | [] => pure []
   | f :: rest => do
     let i ← E.getattr f "init".toList
-    let keep ← do
-      if ← truthOf E i then
+    let bi ← truthOf E i
+    let keep ← (if bi then (do
         let k ← E.getattr f "kw_only".toList
-        pure !(← truthOf E k)
-      else pure false
+        let bk ← truthOf E k
+        pure !bk)
+      else pure false)
     let r ← stdInitFields E rest
     pure (if keep then f :: r else r)
 
@@ -262,29 +281,31 @@ def kwInitFields (E : DcEnv σ O) : List O → PyS σ (List O)
   | [] => pure []
   | f :: rest => do
     let i ← E.getattr f "init".toList
-    let keep ← do
-      if ← truthOf E i then
+    let bi ← truthOf E i
+    let keep ← (if bi then (do
         let k ← E.getattr f "kw_only".toList
-        truthOf E k
-      else pure false
+        truthOf E k)
+      else pure false)
     let r ← kwInitFields E rest
     pure (if keep then f :: r else r)
 
 /-- `_set_new_attribute(cls, name, value)`, Lib/dataclasses.py:915-921. -/
 def setNewAttr (E : DcEnv σ O) (X : SlotsEnv σ O) (cls : O) (name : List Char) (v : O) : PyS σ Bool := do
-  if (X.clsDict (← get) cls).any (·.1 == name) then pure true
-  else do
+  let s ← get
+  if (X.clsDict s cls).any (·.1 == name) then pure true
+  else (do
     E.setattr cls name v
-    pure false
+    pure false)
 
 /-- :1149-1165: for a true `init`, `hasattr(cls, '__post_init__')` and `_init_fn(...)`, `self` renamed when it is a
 field. -/
 def pcInit (E : DcEnv σ O) (P : PcEnv σ O) (cls init frozen slots : O) (fields : IDict O) (all std kw : List O)
     (fb : FuncBuilder O) : PyS σ (FuncBuilder O) := do
-  if ← truthOf E init then
+  let bi ← truthOf E init
+  if bi then (do
     let hp ← hasattrS E.toEnv (E.getattr cls "__post_init__".toList)
     P.initFn all std kw frozen hp
-      (if fields.any (·.1 == "self".toList) then "__dataclass_self__".toList else "self".toList) fb slots
+      (if fields.any (·.1 == "self".toList) then "__dataclass_self__".toList else "self".toList) fb slots)
   else pure fb
 
 /-- :1171: the fields whose `_field_type is _FIELD`. -/
@@ -319,7 +340,8 @@ def reprParts (E : DcEnv σ O) : List O → PyS σ (List (List Char))
 
 /-- :1173-1181: `__repr__`. -/
 def pcRepr (E : DcEnv σ O) (P : PcEnv σ O) (repr : O) (fl : List O) (fb : FuncBuilder O) : PyS σ (FuncBuilder O) := do
-  if ← truthOf E repr then
+  let br ← truthOf E repr
+  if br then do
     let flds ← filterAttr E "repr".toList fl
     let parts ← reprParts E flds
     pure (addFn fb "__repr__".toList ["self".toList]
@@ -334,7 +356,8 @@ def eqTerms (E : DcEnv σ O) : List O → PyS σ (List (List Char))
   | [] => pure []
   | f :: rest => do
     let c ← E.getattr f "compare".toList
-    if ← truthOf E c then
+    let bc ← truthOf E c
+    if bc then do
       let n1 ← E.getattr f "name".toList
       let s1 ← fmtS E n1
       let n2 ← E.getattr f "name".toList
@@ -345,7 +368,8 @@ def eqTerms (E : DcEnv σ O) : List O → PyS σ (List (List Char))
 
 /-- :1183-1195: `__eq__`; no term is `'True'`. -/
 def pcEq (E : DcEnv σ O) (P : PcEnv σ O) (eq : O) (fl : List O) (fb : FuncBuilder O) : PyS σ (FuncBuilder O) := do
-  if ← truthOf E eq then
+  let bq ← truthOf E eq
+  if bq then do
     let terms ← eqTerms E fl
     let fc := if terms.isEmpty then "True".toList else " and ".toList.intercalate terms
     pure (addFn fb "__eq__".toList ["self".toList, "other".toList]
@@ -370,7 +394,8 @@ def orderFn (P : PcEnv σ O) (st ot : List Char) (fb : FuncBuilder O) (nop : Lis
 methods. -/
 def pcOrder (E : DcEnv σ O) (P : PcEnv σ O) (order : O) (fl : List O) (fb : FuncBuilder O) :
     PyS σ (FuncBuilder O) := do
-  if ← truthOf E order then
+  let bo ← truthOf E order
+  if bo then do
     let flds ← filterAttr E "compare".toList fl
     let st ← dcTupleStr E (E.ofStr "self".toList) flds
     let ot ← dcTupleStr E (E.ofStr "other".toList) flds
@@ -392,9 +417,9 @@ def reprNames (E : DcEnv σ O) : List O → PyS σ (List (List Char))
 def frozenSetDelAttr (E : DcEnv σ O) (P : PcEnv σ O) (cls : O) (fl : List O) (fb : FuncBuilder O) :
     PyS σ (FuncBuilder O) := do
   let locals : IDict O := [("__class__".toList, cls), ("FrozenInstanceError".toList, P.frozenErrO)]
-  let cond ← if fl.isEmpty then pure "type(self) is __class__".toList else do
+  let cond ← (if fl.isEmpty then pure "type(self) is __class__".toList else (do
     let rs ← reprNames E fl
-    pure ("type(self) is __class__".toList ++ " or name in {".toList ++ ", ".toList.intercalate rs ++ "}".toList)
+    pure ("type(self) is __class__".toList ++ " or name in {".toList ++ ", ".toList.intercalate rs ++ "}".toList)))
   let fb1 := addFn fb "__setattr__".toList ["self".toList, "name".toList, "value".toList]
     ["  if ".toList ++ cond ++ ":".toList,
      "   raise FrozenInstanceError(f\"cannot assign to field {name!r}\")".toList,
@@ -411,7 +436,7 @@ def hashFlds (E : DcEnv σ O) : List O → PyS σ (List O)
   | [] => pure []
   | f :: rest => do
     let h ← E.getattr f "hash".toList
-    let v ← if E.isNone h then E.getattr f "compare".toList else E.getattr f "hash".toList
+    let v ← (if E.isNone h then E.getattr f "compare".toList else E.getattr f "hash".toList)
     let keep ← truthOf E v
     let r ← hashFlds E rest
     pure (if keep then f :: r else r)
@@ -423,14 +448,12 @@ def hashAddS (E : DcEnv σ O) (P : PcEnv σ O) (fl : List O) (fb : FuncBuilder O
   pure (addFn fb "__hash__".toList ["self".toList] ["  return hash(".toList ++ st ++ ")".toList]
     none P.missing (.bool false) true none none)
 
-/-- :1222-1227: `bool(unsafe_hash)`, `bool(eq)`, `bool(frozen)` in order, the table, then `cls.__hash__ =` the action's
-result, which is `None` for both actions that return. -/
-def pcHash (E : DcEnv σ O) (P : PcEnv σ O) (cls unsafeHash eq frozen : O) (explicit : Bool) (fl : List O)
-    (fb : FuncBuilder O) : PyS σ (FuncBuilder O) := do
-  let u ← truthOf E unsafeHash
-  let e ← truthOf E eq
-  let z ← truthOf E frozen
-  match hashAction u e z explicit with
+/-- :1226-1227: `if hash_action:` and `cls.__hash__ = hash_action(cls, field_list, func_builder)`: the table's `None`
+does nothing; an action runs, and what it returns (`None`, for both that return) is stored as `__hash__` through the
+metaclass. -/
+def hashStep (E : DcEnv σ O) (P : PcEnv σ O) (cls : O) (act : HashAction) (fl : List O) (fb : FuncBuilder O) :
+    PyS σ (FuncBuilder O) :=
+  match act with
   | .none => pure fb
   | .setNone => do
     hashSetNone E cls E.noneO E.noneO
@@ -444,6 +467,14 @@ def pcHash (E : DcEnv σ O) (P : PcEnv σ O) (cls unsafeHash eq frozen : O) (exp
     hashException E cls E.noneO E.noneO
     E.setattr cls "__hash__".toList E.noneO
     pure fb
+
+/-- :1222-1227: `bool(unsafe_hash)`, `bool(eq)`, `bool(frozen)` in order, then the table (`hashAction`, :958-973). -/
+def pcHash (E : DcEnv σ O) (P : PcEnv σ O) (cls unsafeHash eq frozen : O) (explicit : Bool) (fl : List O)
+    (fb : FuncBuilder O) : PyS σ (FuncBuilder O) := do
+  let u ← truthOf E unsafeHash
+  let e ← truthOf E eq
+  let z ← truthOf E frozen
+  hashStep E P cls (hashAction u e z explicit) fl fb
 
 /-! ### `_FuncBuilder.add_fns_to_class`, Lib/dataclasses.py:471-526 -/
 
@@ -467,6 +498,29 @@ def overwriteErr (E : DcEnv σ O) (cls fn : O) (oe : OverwriteErr) : PyS σ Unit
   | .bool false => throw (.typeError (String.ofList (msg ++ " False".toList)))
   | .str s => throw (.typeError (String.ofList (msg ++ " ".toList ++ s)))
 
+/-- :506-512: when `method_annotations` has the name, `_make_annotate_function(cls, name, annotation_fields,
+return_type)` and `fn.__annotate__`. -/
+def annStep (E : DcEnv σ O) (A : AnnEnv σ O) (F : FnHeap σ O) (P : PcEnv σ O) (fb : FuncBuilder O) (cls : O)
+    (n : List Char) (fn : O) : PyS σ Unit :=
+  match fb.methodAnnotations.find? (·.1 == n) with
+  | some (_, af, rt) => do
+    let a ← makeAnnotateFunction E A F cls (E.ofStr n) (P.annNames af) rt
+    E.setattr fn "__annotate__".toList a
+  | none => pure ()
+
+/-- :514-526: `setattr` for an unconditional add; otherwise `_set_new_attribute`, and an existing attribute with a
+true `overwrite_errors.get(name)` is the `TypeError`. -/
+def storeStep (E : DcEnv σ O) (X : SlotsEnv σ O) (fb : FuncBuilder O) (cls : O) (n : List Char) (fn : O) :
+    PyS σ Unit :=
+  if ((fb.unconditionalAdds.find? (·.1 == n)).map (·.2)).getD false then E.setattr cls n fn
+  else do
+    let ex ← setNewAttr E X cls n fn
+    if ex then
+      match fb.overwriteErrors.find? (·.1 == n) with
+      | some (_, oe) => if oe.truth then overwriteErr E cls fn oe else pure ()
+      | none => pure ()
+    else pure ()
+
 /-- The loop of :503-526 over `zip(self.names, fns)`. -/
 def addFnsLoop (E : DcEnv σ O) (A : AnnEnv σ O) (F : FnHeap σ O) (X : SlotsEnv σ O) (P : PcEnv σ O)
     (fb : FuncBuilder O) (cls : O) : List (List Char) → List O → PyS σ Unit
@@ -476,18 +530,8 @@ def addFnsLoop (E : DcEnv σ O) (A : AnnEnv σ O) (F : FnHeap σ O) (X : SlotsEn
     let fnm ← E.getattr fn "__name__".toList
     let fs ← fmtS E fnm
     E.setattr fn "__qualname__".toList (E.ofStr (qs ++ ".".toList ++ fs))
-    match fb.methodAnnotations.find? (·.1 == n) with
-    | some (_, af, rt) => do
-      let a ← makeAnnotateFunction E A F cls (E.ofStr n) (P.annNames af) rt
-      E.setattr fn "__annotate__".toList a
-    | none => pure ()
-    if ((fb.unconditionalAdds.find? (·.1 == n)).map (·.2)).getD false then E.setattr cls n fn
-    else
-      let ex ← setNewAttr E X cls n fn
-      if ex then
-        match fb.overwriteErrors.find? (·.1 == n) with
-        | some (_, oe) => if oe.truth then overwriteErr E cls fn oe
-        | none => pure ()
+    annStep E A F P fb cls n fn
+    storeStep E X fb cls n fn
     addFnsLoop E A F X P fb cls ns fns
   | _, _ => pure ()
 
@@ -502,23 +546,29 @@ def addFnsToClass (E : DcEnv σ O) (A : AnnEnv σ O) (F : FnHeap σ O) (X : Slot
 /-- :1232-1235: a false `cls.__doc__` becomes `_auto_docstring`. -/
 def pcDoc (E : DcEnv σ O) (P : PcEnv σ O) (cls : O) : PyS σ Unit := do
   let d ← E.getattr cls "__doc__".toList
-  if !(← truthOf E d) then E.setattr cls "__doc__".toList P.autoDocO
+  let bd ← truthOf E d
+  if !bd then E.setattr cls "__doc__".toList P.autoDocO else pure ()
 
 /-- :1237-1240: `__match_args__`, the tuple made before `_set_new_attribute` tests the name. -/
 def pcMatchArgs (E : DcEnv σ O) (X : SlotsEnv σ O) (P : PcEnv σ O) (cls matchArgs : O) (std : List O) :
     PyS σ Unit := do
-  if ← truthOf E matchArgs then
+  let bm ← truthOf E matchArgs
+  if bm then (do
     let ns ← fieldNamesOf E std
     let t ← allocS (P.newTuple ns)
-    let _ ← setNewAttr E X cls "__match_args__".toList t
+    let _ ← setNewAttr E X cls "__match_args__".toList t)
+  else pure ()
 
 /-- :1243-1246: `weakref_slot and not slots`, then `if slots:` (its truth taken again) and `_add_slots`. -/
 def pcSlots (E : DcEnv σ O) (A : AnnEnv σ O) (X : SlotsEnv σ O) (cls frozen slots weakrefSlot : O)
     (fields : IDict O) : PyS σ O := do
-  if ← truthOf E weakrefSlot then
-    if !(← truthOf E slots) then throw (.typeError "weakref_slot is True but slots is False")
-  if ← truthOf E slots then addSlots E A X cls frozen weakrefSlot fields
-  else pure cls
+  let bw ← truthOf E weakrefSlot
+  let _ ← (if bw then (do
+      let bs ← truthOf E slots
+      if !bs then throw (.typeError "weakref_slot is True but slots is False") else pure ())
+    else pure ())
+  let bs ← truthOf E slots
+  if bs then addSlots E A X cls frozen weakrefSlot fields else pure cls
 
 /-! ### `_process_class` -/
 
@@ -533,11 +583,13 @@ def processClassS (E : DcEnv σ O) (A : AnnEnv σ O) (F : FnHeap σ O) (X : Slot
   let dcm ← P.modGet (E.ofStr "dataclasses".toList)
   let own ← scanLoop E A P cls dcm anns kwOnly false
   let fields ← cleanupLoop E X P cls acc.fields own
-  strayLoop E P anns (X.clsDict (← get) cls)
+  let s7 ← get
+  strayLoop E P anns (X.clsDict s7 cls)
   inheritCheck E P acc frozen
   let fd ← allocS (X.mkDict fields)
   E.setattr cls "__dataclass_fields__".toList fd
-  let explicit := explicitHashS E P (X.clsDict (← get) cls)
+  let s10 ← get
+  let explicit := explicitHashS E P (X.clsDict s10 cls)
   orderCheck E order eq
   let all ← allInitFields E A P (fields.map (·.2))
   let std ← stdInitFields E all
@@ -549,7 +601,8 @@ def processClassS (E : DcEnv σ O) (A : AnnEnv σ O) (F : FnHeap σ O) (X : Slot
   let fb2 ← pcRepr E P repr fl fb1
   let fb3 ← pcEq E P eq fl fb2
   let fb4 ← pcOrder E P order fl fb3
-  let fb5 ← if ← truthOf E frozen then frozenSetDelAttr E P cls fl fb4 else pure fb4
+  let bz ← truthOf E frozen
+  let fb5 ← (if bz then frozenSetDelAttr E P cls fl fb4 else pure fb4)
   let fb6 ← pcHash E P cls unsafeHash eq frozen explicit fl fb5
   addFnsToClass E A F X P fb6 cls
   pcDoc E P cls
