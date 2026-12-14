@@ -18,7 +18,18 @@ case. Each fixes one outcome that a wrong implementation gets differently:
 - `name in seen` (:1703) compares by hash and `__eq__`: two always-equal `str` subclass names of equal hash are a
   duplicate after exactly seven logged calls (four hashes for the first name, two for the second, one `__eq__`);
 - the identifier check comes before the keyword check (:1699-1702): a `str` subclass whose `isidentifier` is false
-  logs that call (a keyword check first refuses `'class'` without calling it). -/
+  logs that call (a keyword check first refuses `'class'` without calling it);
+- `seen` is a set (Objects/setobject.c:138-166: the stored hash before identity): the same instance of a `str`
+  subclass whose hash is a counter (1, 2, ...) given twice is not a duplicate (`name in seen` probes slot 5, the instance
+  sits in slot 2 with hash 2), so the class is made with both names, eight hashes logged (a lookup that tests identity
+  first, whatever the stored hash, refuses it as a duplicate);
+- `name in seen` runs `stored == key` on an equal stored hash: two instances of hash 7 whose `__eq__` raises
+  `ValueError` give that `ValueError` after seven logged calls (a set that does not call `__eq__`, matching on the hash
+  or on identity alone, makes the class);
+- `annotations` and `defaults` are dicts (Objects/dictobject.c:1182-1207: identity before the stored hash): the same
+  instance whose hash is `8n + 3` (slot 3 of a small table whatever `n`) given twice is one key of `annotations` (the
+  class's `__annotate__` gives one item) and, given twice in 3-tuples, one key of `defaults`, the later default kept
+  (`'a': 2` in the namespace); a dict that compares the stored hash first keeps two keys in each. -/
 
 namespace PyLean.CoreLibs.EnumDC
 
@@ -105,6 +116,29 @@ theorem dmW_identFirst :
     let r := dmWRun (dmWSt [.sub "I" "class".toList 0]) (.lst 0)
     dmWCls r = some "TypeError" ∧ dmWLogSize r = 1 := by decide +kernel
 
+/-- The same instance, hash a counter, twice: not a duplicate for the set; both names reach the class. -/
+theorem dmW_setHashFirst :
+    let r := dmWRun (dmWSt [.sub "K" "a".toList 0, .sub "K" "a".toList 0]) (.lst 0)
+    dmWExc r = none ∧ dmWLogSize r = 9 ∧
+      (dmWPost r).1 = some [(.sub "K" "a".toList 0, .anyT), (.sub "K" "a".toList 0, .anyT)] := by decide +kernel
+
+/-- Two instances of hash 7 whose `__eq__` raises: the set calls it. -/
+theorem dmW_setCallsEq :
+    let r := dmWRun (dmWSt [.sub "Q" "a".toList 0, .sub "Q" "b".toList 1]) (.lst 0)
+    dmWExc r = some ("ValueError", "eq") ∧ dmWLogSize r = 7 := by decide +kernel
+
+/-- The same instance, hash `8n + 3`, twice: one key of `annotations` (found by identity at slot 3). -/
+theorem dmW_dictIdentityFirst :
+    let r := dmWRun (dmWSt [.sub "C" "a".toList 0, .sub "C" "a".toList 0]) (.lst 0)
+    dmWExc r = none ∧ dmWLogSize r = 9 ∧ (dmWPost r).1 = some [(.sub "C" "a".toList 0, .anyT)] := by decide +kernel
+
+/-- The same instance, hash `8n + 3`, in two 3-tuples: one key of `defaults`, the later default kept. -/
+theorem dmW_defaultsIdentityFirst :
+    let r := dmWRun (dmWSt [.tup 1, .tup 2] [[.sub "C" "a".toList 0, .typ "int", .int 1],
+      [.sub "C" "a".toList 0, .typ "int", .int 2]]) (.lst 0)
+    dmWNs r = some [(.sub "C" "a".toList 0, .int 2), (.str "__module__".toList, .str "M".toList)] ∧
+      (dmWPost r).1 = some [(.sub "C" "a".toList 0, .typ "int")] := by decide +kernel
+
 /-- The concrete runs above, together. -/
 def MakeDataclassWitness : Prop :=
   dmWExc (dmWRun (dmWSt [.tup 1] [[.lst 2, .typ "int", .int 1], []]) (.lst 0)) =
@@ -119,11 +153,23 @@ def MakeDataclassWitness : Prop :=
   (let r := dmWRun (dmWSt [.sub "E" "a".toList 0, .str "c".toList, .sub "E" "x".toList 1]) (.lst 0)
    dmWCls r = some "TypeError" ∧ dmWLogSize r = 7) ∧
   (let r := dmWRun (dmWSt [.sub "I" "class".toList 0]) (.lst 0)
-   dmWCls r = some "TypeError" ∧ dmWLogSize r = 1)
+   dmWCls r = some "TypeError" ∧ dmWLogSize r = 1) ∧
+  (let r := dmWRun (dmWSt [.sub "K" "a".toList 0, .sub "K" "a".toList 0]) (.lst 0)
+   dmWExc r = none ∧ dmWLogSize r = 9 ∧
+     (dmWPost r).1 = some [(.sub "K" "a".toList 0, .anyT), (.sub "K" "a".toList 0, .anyT)]) ∧
+  (let r := dmWRun (dmWSt [.sub "Q" "a".toList 0, .sub "Q" "b".toList 1]) (.lst 0)
+   dmWExc r = some ("ValueError", "eq") ∧ dmWLogSize r = 7) ∧
+  (let r := dmWRun (dmWSt [.sub "C" "a".toList 0, .sub "C" "a".toList 0]) (.lst 0)
+   dmWExc r = none ∧ dmWLogSize r = 9 ∧ (dmWPost r).1 = some [(.sub "C" "a".toList 0, .anyT)]) ∧
+  (let r := dmWRun (dmWSt [.tup 1, .tup 2] [[.sub "C" "a".toList 0, .typ "int", .int 1],
+      [.sub "C" "a".toList 0, .typ "int", .int 2]]) (.lst 0)
+   dmWNs r = some [(.sub "C" "a".toList 0, .int 2), (.str "__module__".toList, .str "M".toList)] ∧
+     (dmWPost r).1 = some [(.sub "C" "a".toList 0, .typ "int")])
 
 theorem makeDataclassWitness_proven : MakeDataclassWitness :=
   ⟨dmW_defaultsFirst, dmW_lenTwice, dmW_blockedAfterRaise, dmW_unblockedAfterReturn, dmW_moduleLeft,
-   dmW_moduleValueError, dmW_moduleFalse, dmW_eqDuplicate, dmW_identFirst⟩
+   dmW_moduleValueError, dmW_moduleFalse, dmW_eqDuplicate, dmW_identFirst, dmW_setHashFirst, dmW_setCallsEq,
+   dmW_dictIdentityFirst, dmW_defaultsIdentityFirst⟩
 
 def MakeDataclassExactAll : Prop := ∀ (σ O : Type), @MakeDataclassExact σ O
 theorem makeDataclassExactAll_proven : MakeDataclassExactAll := fun σ O => @makeDataclassExact_proven σ O

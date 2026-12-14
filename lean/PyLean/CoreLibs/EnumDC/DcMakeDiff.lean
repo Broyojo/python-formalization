@@ -5,15 +5,21 @@ import PyLean.CoreLibs.EnumDC.DcProcessDiff
 /-! Differential-testing cases `enumdc.dm_make`: `makeDataclassS` (`make_dataclass`, Lib/dataclasses.py:1649-1773) run
 over a universe mirroring the objects the Python side builds:
 - field specs: exact `str`s; `str` subclasses (`sub k t id`) whose `__hash__` logs and raises `ValueError` (`HV`) or
-  `TypeError` (`HT`), logs and returns `7` with an `__eq__` that logs and is always true (`E`), or whose `isidentifier`
-  logs and returns `0` (`I`) or raises `KeyError` (`R`); tuples and lists; `int`s, `None`, `[]`; objects whose `__len__`
-  logs and gives the next of a list of lengths, with an `__iter__` over items (`w`) or with no iteration (`wn`);
+  `TypeError` (`HT`), logs and returns `7` with an `__eq__` that logs and is always true (`E`), always false (`F`) or
+  raises `ValueError` (`Q`), logs and returns `8 * n + 3` (`C`) or `n` (`K`) for a counter `n` shared by both and
+  bumped per call (with `__eq__ = str.__eq__`), or whose `isidentifier` logs and returns `0` (`I`) or raises `KeyError`
+  (`R`); the same instance again (`re`); tuples and lists; `int`s, `None`, `[]`; objects whose `__len__` logs and gives
+  the next of a list of lengths, with an `__iter__` over items (`w`) or with no iteration (`wn`);
 - `fields` itself an exact list, a generator logging each `next` (and raising `RuntimeError('g')` at its end, `genfail`),
   or the `int` `5`;
 - `types.new_class` as `Lib/types.py:86-94` runs for these bases (no `__mro_entries__`, metaclass `type`): a new dict from
   `type.__prepare__`, `exec_body(ns)`, then `type(name, bases, ns)`, whose namespace is a copy of `ns` with
   `__module__` set to `'types'` (the globals of `new_class`'s frame) when absent;
-- `ns.update(x)` on that dict copying `x`'s stored items (`dict_dict_merge`: no hashing);
+- every dict of the universe a table of `DcHashTab.lean` (`HDict`), compared by the rich comparison of Python
+  (`mEqB`: the reflected method of a `str` subclass first against an exact `str`, `NotImplemented` falling back to the
+  other side, then identity); `ns.update(x)` is `dict_dict_merge` (Objects/dictobject.c:4170-4257: nothing for an empty
+  `x`, the clone of a small or full `x` into an empty `ns`, else one resize and `insertdict` per entry with its stored
+  hash, no hashing); `type()` copies `ns` (a clone) and adds `__module__` when `PyDict_Contains` misses it;
 - `sys._getframemodulename`/`sys._getframe` as the case replaces or deletes them; `sys.modules.get('typing')` gives
   `typing` except during the decorator's FORWARDREF call when the case removes it;
 - the decorator is the Python side's stub: it records the keywords, `cls.__module__`, the class namespace and the
@@ -75,7 +81,11 @@ instance : Inhabited (ExecCells MO) := ⟨⟨.none, .none⟩⟩
 
 structure DmS where
   seqs : Array (List MO) := #[]
-  dicts : Array (List (MO × MO)) := #[]
+  dicts : Array (HDict MO) := #[]
+  /-- The counter of the `C` and `K` hashes. -/
+  hctr : Nat := 0
+  /-- The `str` subclass instances made so far, in order (`re` refers to them). -/
+  subs : Array MO := #[]
   iters : Array (List MO) := #[]
   gen : List MO := []
   genFail : Bool := false
@@ -132,16 +142,12 @@ def mRepr (s : DmS) : Nat → MO → List Char
     | .w _ | .wn _ => "W".toList
     | _ => "<obj>".toList
 
-def mNewDict (items : List (MO × MO)) : DmS → MO × DmS := fun s =>
-  (.dict s.dicts.size, { s with dicts := s.dicts.push items })
+def mNewDict (d : HDict MO) : DmS → MO × DmS := fun s =>
+  (.dict s.dicts.size, { s with dicts := s.dicts.push d })
 
-def mDictGet (s : DmS) (i : Nat) : List (MO × MO) := s.dicts.getD i []
+def mDictGet (s : DmS) (i : Nat) : List (MO × MO) := (s.dicts.getD i none).items
 
-def mDictSet (s : DmS) (i : Nat) (items : List (MO × MO)) : DmS := { s with dicts := s.dicts.set! i items }
-
-/-- A store into a universe dict whose keys never compare equal unless they are the same value. -/
-def mStore (items : List (MO × MO)) (k v : MO) : List (MO × MO) :=
-  if items.any (·.1 == k) then items.map (fun p => if p.1 == k then (k, v) else p) else items ++ [(k, v)]
+def mDictSet (s : DmS) (i : Nat) (d : HDict MO) : DmS := { s with dicts := s.dicts.set! i d }
 
 def mAttrErr (n : List Char) : PyExc := .named "AttributeError" s!"~no attribute {String.ofList n}"
 
@@ -173,21 +179,107 @@ def mGetattr (o : MO) (n : List Char) : DmM MO := fun s =>
   | some v => .ok v s
   | none => .error (mAttrErr n) s
 
+def mLogHash (t : List Char) : DmM Unit := mLog (toJson [toJson "hash", toJson (String.ofList t)])
+
 def mHash (o : MO) : DmM Int :=
   match o with
   | .str t => pure (mStrHash t)
   | .sub k t _ =>
-    if k == "HV" then do mLog (toJson [toJson "hash", toJson (String.ofList t)]); throw (.valueError "h")
-    else if k == "HT" then do mLog (toJson [toJson "hash", toJson (String.ofList t)]); throw (.typeError "ht")
-    else if k == "E" then do mLog (toJson [toJson "hash", toJson (String.ofList t)]); pure 7
+    if k == "HV" then do mLogHash t; throw (.valueError "h")
+    else if k == "HT" then do mLogHash t; throw (.typeError "ht")
+    else if k == "E" || k == "F" || k == "Q" then do mLogHash t; pure 7
+    else if k == "C" then do
+      mLogHash t
+      modify fun s => { s with hctr := s.hctr + 1 }
+      let s ← get
+      pure (8 * s.hctr + 3)
+    else if k == "K" then do
+      mLogHash t
+      modify fun s => { s with hctr := s.hctr + 1 }
+      let s ← get
+      pure s.hctr
     else pure (mStrHash t)
   | .int n => pure n
   | .lst _ => throw (.typeError "unhashable type: 'list'")
   | _ => pure 1234567
 
-/-- `annotations_to_string(annos)`, Lib/annotationlib.py:1150-1158: a new dict, per item the value (a `str` kept, a
-class by its qualified name, `None` by its repr), then the store hashing the key. -/
-def mAnn2Str : List (MO × MO) → List (MO × MO) → DmM (List (MO × MO))
+def mIsStr (o : MO) : Bool := match o with | .str _ | .sub .. => true | _ => false
+
+/-- `type(a).__eq__(a, b)`: `none` for `NotImplemented`. `E`, `F`, `Q` log; `str.__eq__` compares the texts of two
+`str` instances; `int.__eq__` two `int`s; `object.__eq__` is identity. -/
+def mEqOwn (a b : MO) : Option (DmM Bool) :=
+  let lg (x : List Char) (r : DmM Bool) : DmM Bool := do
+    mLog (toJson [toJson "eq", toJson (String.ofList x), toJson (if mIsStr b then String.ofList (mTxt b) else "?")])
+    r
+  match a with
+  | .sub "E" x _ => some (lg x (pure true))
+  | .sub "F" x _ => some (lg x (pure false))
+  | .sub "Q" x _ => some (lg x (throw (.valueError "eq")))
+  | .str x => if mIsStr b then some (pure (x == mTxt b)) else none
+  | .sub _ x _ => if mIsStr b then some (pure (x == mTxt b)) else none
+  | .int n => match b with
+    | .int m => some (pure (n == m))
+    | _ => none
+  | _ => if a == b then some (pure true) else none
+
+/-- `PyObject_RichCompare(a, b, Py_EQ)` and its truth (`do_richcompare`, Objects/object.c): `b`'s method first when
+`type(b)` is a proper subclass of `type(a)` (a `str` subclass against an exact `str`), else `a`'s then `b`'s; both
+`NotImplemented` is identity. -/
+def mEqB (a b : MO) : DmM Bool :=
+  let refl := match a, b with
+    | .str _, .sub .. => true
+    | _, _ => false
+  if refl then
+    match mEqOwn b a with
+    | some r => r
+    | none => match mEqOwn a b with
+      | some r => r
+      | none => pure (a == b)
+  else
+    match mEqOwn a b with
+    | some r => r
+    | none => match mEqOwn b a with
+      | some r => r
+      | none => pure (a == b)
+
+def mStrOf (o : MO) : Option (List Char) := match o with | .str t => some t | _ => none
+
+/-- The operations the universe's dicts run on keys. -/
+def dmH : HOps DmS MO := ⟨mHash, mEqB, (· == ·), mStrOf, fun _ => "object".toList⟩
+
+/-- The keys object `Py_EMPTY_KEYS` (a unicode table of size 8, no usable entry). -/
+def mEmptyKeys : DTab MO := { dictNewKeys 3 true with usable := 0 }
+
+/-- `insertdict(mp, key, hash, value)` (Objects/dictobject.c:2001-2051) on a combined table, the hash known. -/
+def mInsertKnown (t : DTab MO) (k : MO) (h : Int) (v : MO) : DmM (DTab MO) := do
+  match ← dictLookup dmH t k h with
+  | some ix => pure { t with ents := t.ents.modify ix fun e => (e.1, e.2.1, v) }
+  | none =>
+    match dictInsertCombined dmH t h k v with
+    | some t' => pure t'
+    | none => throw .modelFuel
+
+/-- `dict_dict_merge(mp, other, 1)` (Objects/dictobject.c:4170-4257) of tables without deletions. -/
+def mMerge (mp other : HDict MO) : DmM (HDict MO) := do
+  let oents := match other with | none => [] | some t => t.ents
+  if oents.isEmpty then return mp
+  let used := match mp with | none => 0 | some t => t.ents.length
+  match other with
+  | some ot =>
+    if used == 0 && (ot.log2 == 3 || ((2 ^ ot.log2 / 2) * 2) / 3 < oents.length) then return some ot
+  | none => pure ()
+  let t0 := mp.getD mEmptyKeys
+  let t1 ← if (2 ^ t0.log2 * 2) / 3 < oents.length then
+      match dictResize t0 (calcLog2Keysize (((used + oents.length) * 3 + 1) / 2)) (other.map (·.unicode) |>.getD true) with
+      | some t => pure t
+      | none => throw .modelFuel
+    else pure t0
+  let t2 ← oents.foldlM (fun t e => mInsertKnown t e.1 e.2.1 e.2.2) t1
+  pure (some t2)
+
+/-- `annotations_to_string(annos)`, Lib/annotationlib.py:1150-1158: a new dict from a comprehension, per item the value
+(a `str` kept, a class by its qualified name, `None` by its repr), then the store hashing the key. -/
+def mAnn2Str : List (MO × MO) → HDict MO → DmM (HDict MO)
   | [], acc => pure acc
   | (k, v) :: rest, acc => do
     let v' : MO := match v with
@@ -196,8 +288,8 @@ def mAnn2Str : List (MO × MO) → List (MO × MO) → DmM (List (MO × MO))
       | .none => .str "None".toList
       | .anyT => .str "typing.Any".toList
       | o => o
-    let _ ← mHash k
-    mAnn2Str rest (mStore acc k v')
+    let acc' ← dictSetItem dmH acc k v'
+    mAnn2Str rest acc'
 
 def mCall (f : MO) (args : List MO) : DmM MO := fun s =>
   match f, args with
@@ -227,10 +319,13 @@ def mCall (f : MO) (args : List MO) : DmM MO := fun s =>
   | .getM .modsDict, [_] => .ok (if s.noTyping then .none else .typingMod) s
   | .getM (.fglob k), [_, _] =>
     .ok (if k == "real" then .str s.callermod.toList else if k == "x" then .str "gmod".toList else .str "__main__".toList) s
-  | .updM i, [.dict j] => .ok .none (mDictSet s i ((mDictGet s j).foldl (fun acc p => mStore acc p.1 p.2) (mDictGet s i)))
+  | .updM i, [.dict j] =>
+    match mMerge (s.dicts.getD i none) (s.dicts.getD j none) s with
+    | .ok d s1 => .ok .none (mDictSet s1 i d)
+    | .error e s1 => .error e s1
   | .ann2str, [.dict j] =>
-    match mAnn2Str (mDictGet s j) [] s with
-    | .ok items s1 => let (d, s2) := mNewDict items s1; .ok d s2
+    match mAnn2Str (mDictGet s j) none s with
+    | .ok d s1 => let (o, s2) := mNewDict d s1; .ok o s2
     | .error e s1 => .error e s1
   | _, _ => .error (.typeError "~not callable") s
 
@@ -275,7 +370,10 @@ def mSetattr (o : MO) (n : List Char) (v : MO) : DmM Unit := fun s =>
   match o with
   | .cls =>
     if n == "__annotate__".toList then .ok () { s with clsAnn := v }
-    else .ok () (mDictSet s s.clsNs (mStore (mDictGet s s.clsNs) (.str n) v))
+    else
+      match dictSetItem dmH (s.dicts.getD s.clsNs none) (.str n) v s with
+      | .ok d s1 => .ok () (mDictSet s1 s1.clsNs d)
+      | .error e s1 => .error e s1
   | _ => .error (.typeError "~setattr") s
 
 def dmEnv : DcEnv DmS MO where
@@ -321,21 +419,6 @@ def dmEnv : DcEnv DmS MO where
     | _ => "object".toList
   proxy o := o
 
-def mEqB (a b : MO) : DmM Bool :=
-  let lg (x y : List Char) : DmM Bool := do
-    mLog (toJson [toJson "eq", toJson (String.ofList x), toJson (String.ofList y)]); pure true
-  match a, b with
-  | .sub "E" x _, .sub _ y _ => lg x y
-  | .sub "E" x _, .str y => lg x y
-  | .sub "E" x _, _ => lg x "?".toList
-  | .str x, .sub "E" y _ => lg y x
-  | .sub _ x _, .sub "E" y _ => lg y x
-  | _, .sub "E" y _ => lg y "?".toList
-  | .str x, .sub _ y _ => pure (x == y)
-  | .sub _ x _, .str y => pure (x == y)
-  | .sub _ x _, .sub _ y _ => pure (x == y)
-  | _, _ => pure (a == b)
-
 def dmCallKwBase : MO → List MO → List (List Char × MO) → DmM MO
   | .fwdrefCls, _, _ => pure .fwdref
   | _, _, _ => throw (.typeError "~not callable")
@@ -344,7 +427,7 @@ def dmCallKwBase : MO → List MO → List (List Char × MO) → DmM MO
 new dict, `exec_body` runs on it, then `type_new` copies it into the class namespace, adding `__module__` (`'types'`)
 when absent. -/
 def mNewClass (_name bases _kwds eb : MO) : DmM MO := fun s =>
-  let (ns, s1) := mNewDict [] s
+  let (ns, s1) := mNewDict none s
   let cells := match eb with
     | .execfn i => s1.execc.getD i default
     | _ => default
@@ -352,12 +435,21 @@ def mNewClass (_name bases _kwds eb : MO) : DmM MO := fun s =>
   | .error e s2 => .error e s2
   | .ok _ s2 =>
     let i := match ns with | .dict i => i | _ => 0
-    let items := mDictGet s2 i
-    let items' := if items.any (·.1 == .str "__module__".toList) then items
-      else items ++ [(.str "__module__".toList, .str "types".toList)]
-    let (d, s3) := mNewDict items' s2
-    let di := match d with | .dict i => i | _ => 0
-    .ok .cls { s3 with clsNs := di, clsBases := if bases == .basesTup then ["enumdc_DmB"] else ["object"] }
+    -- `type_new`: `PyDict_Copy(ns)` (a clone), then `__module__` set when `PyDict_Contains` misses it
+    let d := s2.dicts.getD i none
+    let r : DmM (HDict MO) := do
+      let has ← match d with
+        | none => pure false
+        | some t => do
+          let ix ← dictLookup dmH t (.str "__module__".toList) (mStrHash "__module__".toList)
+          pure ix.isSome
+      if has then pure d else dictSetItem dmH d (.str "__module__".toList) (.str "types".toList)
+    match r s2 with
+    | .error e s3 => .error e s3
+    | .ok d' s3 =>
+      let (c, s4) := mNewDict d' s3
+      let di := match c with | .dict i => i | _ => 0
+      .ok .cls { s4 with clsNs := di, clsBases := if bases == .basesTup then ["enumdc_DmB"] else ["object"] }
 
 def dmMWith (tfq : List Char) (ck : MO → List MO → List (List Char × MO) → DmM MO) : MkEnv DmS MO where
   eqB := mEqB
@@ -370,7 +462,7 @@ def dmMWith (tfq : List Char) (ck : MO → List MO → List (List Char × MO) �
     | .lst _ => "list".toList
     | _ => "object".toList
   strHash := mStrHash
-  mkDict items := mNewDict items
+  mkDict d := mNewDict d
   newCell b s := (.cell s.cells.size, { s with cells := s.cells.push b })
   cellGet s c := match c with | .cell i => s.cells.getD i true | _ => true
   cellSet s c b := match c with | .cell i => { s with cells := s.cells.set! i b } | _ => s
@@ -446,9 +538,12 @@ partial def mDec (j : Json) : StateM DmS MO := do
   | "s" => pure (.str (str 1).toList)
   | "sub" => do
     let s ← get
-    let id := s.log.size
-    set { s with log := s.log.push Json.null }
-    pure (.sub (str 1) (str 2).toList id)
+    let o := MO.sub (str 1) (str 2).toList s.log.size
+    set { s with log := s.log.push Json.null, subs := s.subs.push o }
+    pure o
+  | "re" => do
+    let s ← get
+    pure (s.subs.getD (((a.getD 1 .null).getNat?.toOption).getD 0) .none)
   | "i" => pure (.int (((a.getD 1 .null).getInt?.toOption).getD 0))
   | "none" => pure .none
   | "tu" | "li" => do
@@ -500,7 +595,11 @@ def runDM (j : Json) : Except String Json := do
       let its := es.toList.map fun e =>
         let a := (e.getArr?.toOption).getD #[]
         (MO.str (((a.getD 0 .null).getStr?.toOption).getD "").toList, mJsonVal (a.getD 1 .null))
-      let (d, s1) := mNewDict its s0
+      -- `{k: v for k, v in case["ns"]}`: stores into a new dict, exact `str` keys
+      let hd := match its.foldlM (fun d p => dictSetItem dmH d p.1 p.2) none s0 with
+        | .ok d _ => d
+        | .error _ _ => none
+      let (d, s1) := mNewDict hd s0
       (some d, s1)
     | _ => (none, s0)
   let modJ := (j.getObjVal? "module").toOption.getD .null

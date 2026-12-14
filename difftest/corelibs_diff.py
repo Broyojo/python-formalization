@@ -9961,7 +9961,50 @@ class enumdc_DmR(str):
         raise KeyError("i")
 
 
-enumdc_DMSUB = {"HV": enumdc_DmHV, "HT": enumdc_DmHT, "E": enumdc_DmE, "I": enumdc_DmI, "R": enumdc_DmR}
+enumdc_DMCTR = [0]
+
+
+class enumdc_DmC(str):
+    def __hash__(self):
+        enumdc_DMLOG.append(["hash", enumdc_dmtxt(self)])
+        enumdc_DMCTR[0] += 1
+        return 8 * enumdc_DMCTR[0] + 3
+
+    __eq__ = str.__eq__
+
+
+class enumdc_DmK(str):
+    def __hash__(self):
+        enumdc_DMLOG.append(["hash", enumdc_dmtxt(self)])
+        enumdc_DMCTR[0] += 1
+        return enumdc_DMCTR[0]
+
+    __eq__ = str.__eq__
+
+
+class enumdc_DmF(str):
+    def __hash__(self):
+        enumdc_DMLOG.append(["hash", enumdc_dmtxt(self)])
+        return 7
+
+    def __eq__(self, other):
+        enumdc_DMLOG.append(["eq", enumdc_dmtxt(self), enumdc_dmtxt(other) if isinstance(other, str) else "?"])
+        return False
+
+
+class enumdc_DmQ(str):
+    def __hash__(self):
+        enumdc_DMLOG.append(["hash", enumdc_dmtxt(self)])
+        return 7
+
+    def __eq__(self, other):
+        enumdc_DMLOG.append(["eq", enumdc_dmtxt(self), enumdc_dmtxt(other) if isinstance(other, str) else "?"])
+        raise ValueError("eq")
+
+
+enumdc_DMSUB = {"HV": enumdc_DmHV, "HT": enumdc_DmHT, "E": enumdc_DmE, "I": enumdc_DmI, "R": enumdc_DmR,
+                "C": enumdc_DmC, "K": enumdc_DmK, "F": enumdc_DmF, "Q": enumdc_DmQ}
+enumdc_DMSUBS = []
 
 
 class enumdc_DmW:
@@ -10009,7 +10052,11 @@ def enumdc_dmdec(x):
     if k == "s":
         return x[1]
     if k == "sub":
-        return enumdc_DMSUB[x[1]](x[2])
+        o = enumdc_DMSUB[x[1]](x[2])
+        enumdc_DMSUBS.append(o)
+        return o
+    if k == "re":
+        return enumdc_DMSUBS[x[1]]
     if k == "i":
         return x[1]
     if k == "none":
@@ -10140,6 +10187,8 @@ def enumdc_dmfields(items, fail):
 def enumdc_dmrun(case):
     enumdc_DMLOG.clear()
     enumdc_DMSTASH[0] = None
+    enumdc_DMCTR[0] = 0
+    enumdc_DMSUBS.clear()
     items = [enumdc_dmdec(x) for x in case["items"]]
     fk = case["fields"]
     fields = items if fk == "list" else (enumdc_dmfields(items, fk == "genfail") if fk.startswith("gen") else 5)
@@ -10215,14 +10264,31 @@ def enumdc_dmgen(rng):
     fmts = [1, 2, 3, 4, 5]
     rng.shuffle(fmts)
     items = [enumdc_dmgitem(rng) for _ in range(n)]
+    mix = False
     if rng.random() < .1:
         # two always-equal names of hash 7: `name in seen` compares them (`__eq__` runs, the second is a duplicate)
         items = [["sub", "E", rng.choice(["a", "b"])], ["s", "c"], ["sub", "E", rng.choice(["a", "x"])]][:rng.randrange(1, 4)]
+    elif rng.random() < .25:
+        # the hash containers' own rules: counter hashes (`C`: 8n+3, always slot 3 of a small table; `K`: n), constant
+        # hashes with a logging `__eq__` (always true, false, raising), the same instance again; no exact `str` key
+        # anywhere (their hashes differ per process, and so would the tables' layout)
+        mix = True
+        pool, items = [], []
+        for _ in range(rng.randrange(1, 6)):
+            if pool and rng.random() < .45:
+                nm = ["re", rng.randrange(len(pool))]
+            else:
+                nm = ["sub", rng.choice(["C", "C", "C", "K", "K", "E", "F", "Q"]), rng.choice(["a", "b", "x"])]
+                pool.append(nm)
+            r = rng.random()
+            items.append(nm if r < .5 else (["tu", [nm, ["t", "int"]]] if r < .75 else
+                                           ["tu", [nm, ["t", "int"], ["i", rng.randrange(3)]]]))
     return {"fn": "enumdc.dm_make", "items": items,
             "fields": rng.choice(["list"] * 8 + ["gen", "gen", "genfail", "int"]),
             "kw": [[k, rng.random() < .5] for k in enumdc_DMKW if rng.random() < .3],
             "bases": rng.random() < .3,
-            "ns": rng.choice([None, None, "None", [], [["q", 1]], [["a", 2], ["__module__", "nsm"]], [["b", 3]]]),
+            "ns": rng.choice([None, None, "None", []] if mix else
+                             [None, None, "None", [], [["q", 1]], [["a", 2], ["__module__", "nsm"]], [["b", 3]]]),
             "module": rng.choice(["absent", "absent", None, "mm", 5]),
             "gfm": rng.choice(["keep", "keep", "none", "empty", "zero", "x", "del", "ve", "aes"]),
             "gf": rng.choice(["keep", "del", "ve", "te", "x", "nokey"]),

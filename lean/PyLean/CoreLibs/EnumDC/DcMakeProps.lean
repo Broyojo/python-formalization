@@ -35,19 +35,19 @@ def MakeDataclassWhole (E : DcEnv σ O) (M : MkEnv σ O) : Prop :=
   ∀ (boolO : Bool → O) (clsName fields : O) (bases nsOpt : Option O) (k : DcKw O) (module decorator : Option O) (s : σ),
     makeDataclassS E M boolO clsName fields bases nsOpt k module decorator s =
       let nsArg := nsOpt.getD E.noneO
-      thenR ((if E.isNone nsArg then allocS (M.mkDict []) else pure nsArg) s) fun ns s1 =>
+      thenR ((if E.isNone nsArg then allocS (M.mkDict none) else pure nsArg) s) fun ns s1 =>
       thenR (E.iter fields s1) fun it s2 =>
       thenR (fieldLoop E M it (2 ^ 64) {} s2) fun acc s3 =>
       let cell := (M.newCell true s3).1
       let s4 := (M.newCell true s3).2
-      let am := (M.newAnnotate ⟨acc.anns.map (fun e => (e.1, e.2.2)), cell⟩ s4).1
-      let s5 := (M.newAnnotate ⟨acc.anns.map (fun e => (e.1, e.2.2)), cell⟩ s4).2
-      let dd := (M.mkDict (acc.dflts.map fun e => (e.1, e.2.2)) s5).1
-      let s6 := (M.mkDict (acc.dflts.map fun e => (e.1, e.2.2)) s5).2
+      let am := (M.newAnnotate ⟨acc.anns.items, cell⟩ s4).1
+      let s5 := (M.newAnnotate ⟨acc.anns.items, cell⟩ s4).2
+      let dd := (M.mkDict acc.dflts s5).1
+      let s6 := (M.mkDict acc.dflts s5).2
       let eb := (M.newExecBody ⟨ns, dd⟩ s6).1
       let s7 := (M.newExecBody ⟨ns, dd⟩ s6).2
-      let kwds := (M.mkDict [] s7).1
-      let s8 := (M.mkDict [] s7).2
+      let kwds := (M.mkDict none s7).1
+      let s8 := (M.mkDict none s7).2
       thenR (M.newClass clsName (bases.getD M.emptyTuple) kwds eb s8) fun cls s9 =>
       thenR (E.setattr cls "__annotate__".toList am s9) fun _ s10 =>
       thenR (moduleOf E M (module.getD E.noneO) s10) fun mod s11 =>
@@ -61,36 +61,121 @@ def MakeDataclassWhole (E : DcEnv σ O) (M : MkEnv σ O) : Prop :=
           s12) fun c s13 =>
       .ok c (M.cellSet s13 cell false)
 
-/-- The local containers and `keyword.iskeyword`. -/
+/-- The local containers (`DcHashTab.lean`) and `keyword.iskeyword`: each table operation in terms of the operations
+it runs. The set compares the stored hash before identity, the frozenset and a general dict identity before the stored
+hash, a unicode dict given a key that is not an exact `str` the stored hash alone before `==`; each walk visits the
+probe sequence of the hash given. -/
 def MakeDataclassContainers (E : DcEnv σ O) (M : MkEnv σ O) : Prop :=
-  (∀ (key : O) (h : Int) (i : Nat) (s : σ), hFind E M key h [] i s = .ok none s) ∧
-  (∀ (key k' : O) (h h' : Int) rest (i : Nat) (s : σ), hFind E M key h ((k', h') :: rest) i s =
-    if E.same k' key then .ok (some i) s
-    else if h' = h then
-      thenR (M.eqB k' key s) fun b s1 => if b then .ok (some i) s1 else hFind E M key h rest (i + 1) s1
-    else hFind E M key h rest (i + 1) s) ∧
-  (∀ (what : String) (key : O) (s : σ), hashIn E M what key s =
+  (∀ (what : String) (key : O) (s : σ), hashIn (hops E M) what key s =
     catchR (E.hash key s) fun e s1 =>
       if e.className = "TypeError" then
         .error (.typeError (String.ofList ("cannot use '".toList ++ M.typeFQ key ++ s!"' as a {what} (".toList ++
           e.message.toList ++ ")".toList))) s1
       else .error e s1) ∧
-  (∀ (d : List (O × Int × O)) (key v : O) (s : σ), hPut E M d key v s =
-    thenR (hashIn E M "dict key" key s) fun h s1 =>
-      thenR (hFind E M key h (d.map fun e => (e.1, e.2.1)) 0 s1) fun r s2 =>
-        match r with
-        | some i => .ok (d.modify i fun e => (e.1, e.2.1, v)) s2
-        | none => .ok (d ++ [(key, h, v)]) s2) ∧
-  (∀ (st : List (O × Int)) (key : O) (s : σ), hHas E M st key s =
-    thenR (hashIn E M "set element" key s) fun h s1 => thenR (hFind E M key h st 0 s1) fun r s2 => .ok r.isSome s2) ∧
-  (∀ (st : List (O × Int)) (key : O) (s : σ), hAdd E M st key s =
-    thenR (hashIn E M "set element" key s) fun h s1 =>
-      thenR (hFind E M key h st 0 s1) fun r s2 =>
-        match r with
-        | some _ => .ok st s2
-        | none => .ok (st ++ [(key, h)]) s2) ∧
-  (∀ (name : O) (s : σ), isKeywordS E M name s =
-    hHas E M (kwList.map fun t => (E.ofStr t.toList, M.strHash t.toList)) name s)
+  -- set_compare_entry_lock_held, Objects/setobject.c:138-166
+  (∀ (key : O) (h : Int) (s : σ), setCmpLocked (hops E M) key h none s = .ok .empty s) ∧
+  (∀ (key sk : O) (h eh : Int), setCmpLocked (hops E M) key h (some (sk, eh)) =
+    if eh = h then
+      if E.same sk key then pure .found
+      else if (hops E M).uniEq sk key then pure .found
+      else do if ← M.eqB sk key then pure .found else pure .noMatch
+    else pure .noMatch) ∧
+  -- set_compare_frozenset, :172-193
+  (∀ (key : O) (h : Int) (s : σ), setCmpFrozen (hops E M) key h none s = .ok .empty s) ∧
+  (∀ (key sk : O) (h eh : Int), setCmpFrozen (hops E M) key h (some (sk, eh)) =
+    if E.same sk key then pure .found
+    else if eh = h then do if ← M.eqB sk key then pure .found else pure .noMatch
+    else pure .noMatch) ∧
+  -- the probe loops of set_do_lookup (:221-248) and set_add_entry_takeref (:271-306)
+  (∀ (β : Type) (step : Nat → PyS σ (Option β)) (i : Nat) (s : σ), setBlock step i 0 s = step i s) ∧
+  (∀ (β : Type) (step : Nat → PyS σ (Option β)) (i p : Nat) (s : σ), setBlock step i (p + 1) s =
+    thenR (step i s) fun r s1 => match r with
+      | some x => .ok (some x) s1
+      | none => setBlock step (i + 1) p s1) ∧
+  (∀ (β : Type) (step : Nat → PyS σ (Option β)) (mask i perturb : Nat) (s : σ),
+    setProbe step mask 0 i perturb s = .error .modelFuel s) ∧
+  (∀ (β : Type) (step : Nat → PyS σ (Option β)) (mask f i perturb : Nat) (s : σ),
+    setProbe step mask (f + 1) i perturb s =
+      thenR (setBlock step i (DictSet.linearProbes i mask) s) fun r s1 => match r with
+        | some x => .ok x s1
+        | none => setProbe step mask f (DictSet.setProbeStep mask i perturb).1
+            (DictSet.setProbeStep mask i perturb).2 s1) ∧
+  (∀ (cmp : Option (O × Int) → PyS σ SLook) (t : STab O) (h : Int) (s : σ), setDoLookup cmp t h s =
+    setProbe (fun i => do
+        match ← cmp (t.at i) with
+        | .empty => pure (some false)
+        | .found => pure (some true)
+        | .noMatch => pure none)
+      t.mask (t.mask + 15) (DictSet.toU64 h &&& t.mask) (DictSet.toU64 h) s) ∧
+  -- `k in seen`, `frozenset.__contains__`
+  (∀ (t : STab O) (key : O) (s : σ), setContains (hops E M) t key s =
+    thenR (hashIn (hops E M) "set element" key s) fun h s1 => setDoLookup (setCmpLocked (hops E M) key h) t h s1) ∧
+  (∀ (t : STab O) (key : O) (s : σ), frozenContains (hops E M) t key s =
+    thenR (hashIn (hops E M) "set element" key s) fun h s1 => setDoLookup (setCmpFrozen (hops E M) key h) t h s1) ∧
+  -- set_add_entry_takeref, :253-336
+  (∀ (t : STab O) (key : O) (h : Int) (i : Nat), setAddStep (hops E M) t key h i =
+    match t.at i with
+    | none => pure (some (.unused i))
+    | some (sk, eh) =>
+      if eh = h then
+        if E.same sk key then pure (some .active)
+        else if (hops E M).uniEq sk key then pure (some .active)
+        else do if ← M.eqB sk key then pure (some .active) else pure none
+      else pure none) ∧
+  (∀ (t : STab O) (key : O) (h : Int) (s : σ), setAddEntry (hops E M) t key h s =
+    thenR (setProbe (setAddStep (hops E M) t key h) t.mask (t.mask + 15) (DictSet.toU64 h &&& t.mask)
+        (DictSet.toU64 h) s) fun r s1 =>
+      match r with
+      | .active => .ok t s1
+      | .unused i =>
+        if (t.fill + 1) * 5 < t.mask * 3 then .ok { t with fill := t.fill + 1, slots := t.slots.set i (some (key, h)) } s1
+        else
+          match setTableResize { t with fill := t.fill + 1, slots := t.slots.set i (some (key, h)) }
+              (if t.fill + 1 > 50000 then (t.fill + 1) * 2 else (t.fill + 1) * 4) with
+          | some t2 => .ok t2 s1
+          | none => .error .modelFuel s1) ∧
+  (∀ (t : STab O) (key : O) (s : σ), tabSetAdd (hops E M) t key s =
+    thenR (hashIn (hops E M) "set element" key s) fun h s1 => setAddEntry (hops E M) t key h s1) ∧
+  -- the check_lookup functions of _Py_dict_lookup, Objects/dictobject.c:1126-1207
+  (∀ (t : DTab O) (key : O) (h : Int) (ix : Nat), dictCheck (hops E M) t key h ix =
+    match t.ents[ix]? with
+    | none => throw .modelFuel
+    | some (sk, eh, _) =>
+      if t.unicode then
+        if (E.asStr key).isSome then pure (E.same sk key || (decide (eh = h) && (hops E M).uniEq sk key))
+        else if eh = h then M.eqB sk key
+        else pure false
+      else if E.same sk key then pure true
+      else if eh = h then M.eqB sk key
+      else pure false) ∧
+  -- do_lookup, :1082-1124
+  (∀ (t : DTab O) (key : O) (h : Int) (i perturb : Nat) (s : σ),
+    dictDoLookup (hops E M) t key h 0 i perturb s = .error .modelFuel s) ∧
+  (∀ (t : DTab O) (key : O) (h : Int) (f i perturb : Nat) (s : σ), dictDoLookup (hops E M) t key h (f + 1) i perturb s =
+    match t.idx.getD i none with
+    | none => .ok none s
+    | some ix =>
+      thenR (dictCheck (hops E M) t key h ix s) fun b s1 =>
+        if b then .ok (some ix) s1
+        else dictDoLookup (hops E M) t key h f (DictSet.probeStep t.mask i perturb).1
+          (DictSet.probeStep t.mask i perturb).2 s1) ∧
+  -- setitem_take2_lock_held, :2749-2760, insertdict, :2001-2051
+  (∀ (d : HDict O) (key v : O), dictSetItem (hops E M) d key v = do
+    let h ← hashIn (hops E M) "dict key" key
+    match d with
+    | none => pure (some (dictInsertEmpty (hops E M) key h v))
+    | some t =>
+      match ← dictDoLookup (hops E M) t key h (2 ^ t.log2 + 14) (DictSet.toU64 h &&& t.mask) (DictSet.toU64 h) with
+      | some ix => pure (some { t with ents := t.ents.modify ix fun e => (e.1, e.2.1, v) })
+      | none =>
+        match dictInsertCombined (hops E M) t h key v with
+        | some t' => pure (some t')
+        | none => throw .modelFuel) ∧
+  -- keyword.iskeyword
+  (∀ (name : O), isKeywordS E M name =
+    match kwTab E M with
+    | some t => frozenContains (hops E M) t name
+    | none => throw .modelFuel)
 
 /-- The loop over `fields`, :1687-1707, with the unpacking of `UNPACK_SEQUENCE`. -/
 def MakeDataclassLoop (E : DcEnv σ O) (M : MkEnv σ O) : Prop :=
@@ -133,7 +218,7 @@ def MakeDataclassLoop (E : DcEnv σ O) (M : MkEnv σ O) : Prop :=
               thenR (unpackN E M item 3 s3) fun xs s4 =>
                 match xs with
                 | [name, tp, spec] =>
-                  thenR (hPut E M acc.dflts name spec s4) fun d s5 => .ok (name, tp, { acc with dflts := d }) s5
+                  thenR (dictSetItem (hops E M) acc.dflts name spec s4) fun d s5 => .ok (name, tp, { acc with dflts := d }) s5
                 | _ => .error .modelFuel s4
             else
               thenR (E.repr item s3) fun r s4 => .error (.typeError (String.ofList ("Invalid field: ".toList ++ r))) s4) ∧
@@ -155,13 +240,13 @@ def MakeDataclassLoop (E : DcEnv σ O) (M : MkEnv σ O) : Prop :=
           thenR (E.repr name s5) fun r s6 =>
             .error (.typeError (String.ofList ("Field names must not be keywords: ".toList ++ r))) s6
         else
-        thenR (hHas E M acc.seen name s5) fun dup s6 =>
+        thenR (setContains (hops E M) acc.seen name s5) fun dup s6 =>
           if dup then
             thenR (E.repr name s6) fun r s7 =>
               .error (.typeError (String.ofList ("Field name duplicated: ".toList ++ r))) s7
           else
-          thenR (hAdd E M acc.seen name s6) fun seen s7 =>
-            thenR (hPut E M acc.anns name tp s7) fun anns s8 => .ok { acc with seen := seen, anns := anns } s8) ∧
+          thenR (tabSetAdd (hops E M) acc.seen name s6) fun seen s7 =>
+            thenR (dictSetItem (hops E M) acc.anns name tp s7) fun anns s8 => .ok { acc with seen := seen, anns := anns } s8) ∧
   (∀ (acc : MkAcc O) (item : O) (s : σ), fieldItem E M acc item s =
     thenR (splitItem E M acc item s) fun r s1 => checkName E M r.2.2 r.1 r.2.1 s1) ∧
   -- :1687
@@ -200,16 +285,16 @@ def MakeDataclassInner (E : DcEnv σ O) (M : MkEnv σ O) : Prop :=
       else M.importFrom "typing".toList "Any".toList s9
     else .error (.named "NotImplementedError" "") s9) ∧
   -- :1733-1736
-  (∀ (c : AnnMCells O) (format : O) (acc : List (O × Int × O)) (s : σ), annosLoop E M c format [] acc s = .ok acc s) ∧
-  (∀ (c : AnnMCells O) (format key t : O) rest (acc : List (O × Int × O)) (s : σ),
+  (∀ (c : AnnMCells O) (format : O) (acc : HDict O) (s : σ), annosLoop E M c format [] acc s = .ok acc s) ∧
+  (∀ (c : AnnMCells O) (format key t : O) rest (acc : HDict O) (s : σ),
     annosLoop E M c format ((key, t) :: rest) acc s =
       thenR ((if E.same t M.anyMarker then getAny E M c format else pure t) s) fun v s1 =>
-        thenR (hPut E M acc key v s1) fun acc' s2 => annosLoop E M c format rest acc' s2) ∧
+        thenR (dictSetItem (hops E M) acc key v s1) fun acc' s2 => annosLoop E M c format rest acc' s2) ∧
   -- :1715-1740
   (∀ (c : AnnMCells O) (format : O) (s : σ), annotateMethodBody E M c format s =
-    thenR (annosLoop E M c format c.anns [] s) fun items s1 =>
-      let d := (M.mkDict (items.map fun e => (e.1, e.2.2)) s1).1
-      let s2 := (M.mkDict (items.map fun e => (e.1, e.2.2)) s1).2
+    thenR (annosLoop E M c format c.anns none s) fun items s1 =>
+      let d := (M.mkDict items s1).1
+      let s2 := (M.mkDict items s1).2
       thenR (E.getattr M.annlib "Format".toList s2) fun fc s3 =>
       thenR (E.getattr fc "STRING".toList s3) fun st s4 =>
       thenR (M.eqB format st s4) fun b s5 =>
@@ -275,17 +360,36 @@ theorem makeDataclassWhole_proven (E : DcEnv σ O) (M : MkEnv σ O) : MakeDatacl
   simp only [makeDataclassS, mkFuel, decoKw, DcKw.bound, bindR, iteApp, pure_apply, allocS_apply, modify_apply,
     List.map, List.zip, List.zipWith] <;> mk_close
 
+/-- Closes an equation between a table operation and its statement: split every `if` and `match` on both sides, then
+rewrite with the branch hypotheses. -/
+macro "hc_close" : tactic => `(tactic| ((repeat' (first | (apply thenR_congr; intro _ _) | split)) <;>
+  simp_all [iteApp, pure_apply, bindR, thenR, throw_apply, hops]))
+
 theorem makeDataclassContainers_proven (E : DcEnv σ O) (M : MkEnv σ O) : MakeDataclassContainers E M := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · intro key h i s; rfl
-  · intro key k' h h' rest i s
-    simp only [hFind, bindR, iteApp, pure_apply, beq_iff_eq] <;> mk_close
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro what key s
-    simp only [hashIn, catchR_tryCatch, throw_apply, iteApp, beq_iff_eq] <;> mk_close
-  · intro d key v s; simp only [hPut, bindR, pure_apply] <;> mk_close
-  · intro st key s; simp only [hHas, bindR, pure_apply] <;> mk_close
-  · intro st key s; simp only [hAdd, bindR, pure_apply] <;> mk_close
-  · intro name s; rfl
+    simp only [hashIn, hops, catchR_tryCatch, throw_apply, iteApp, beq_iff_eq] <;> mk_close
+  · intro key h s; rfl
+  · intro key sk h eh; rfl
+  · intro key h s; rfl
+  · intro key sk h eh; rfl
+  · intro β step i s; rfl
+  · intro β step i p s; simp only [setBlock, bindR, pure_apply] <;> mk_close
+  · intro β step mask i perturb s; rfl
+  · intro β step mask f i perturb s; simp only [setProbe, bindR, pure_apply] <;> mk_close
+  · intro cmp t h s; rfl
+  · intro t key s; simp only [setContains, bindR] <;> mk_close
+  · intro t key s; simp only [frozenContains, bindR] <;> mk_close
+  · intro t key h i; rfl
+  · intro t key h s
+    simp only [setAddEntry, STab.fuel, bindR, iteApp, pure_apply, throw_apply] <;> hc_close
+  · intro t key s; simp only [tabSetAdd, bindR] <;> mk_close
+  · intro t key h ix; rfl
+  · intro t key h i perturb s; rfl
+  · intro t key h f i perturb s
+    simp only [dictDoLookup, bindR, iteApp, pure_apply] <;> hc_close
+  · intro d key v; rfl
+  · intro name; rfl
 
 theorem unpackItems_length (E : DcEnv σ O) (it : O) (n : Nat) :
     ∀ (m : Nat) (acc xs : List O) (s s' : σ), unpackItems E it n m acc s = .ok xs s' → xs.length = acc.length + m := by

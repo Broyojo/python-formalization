@@ -1,4 +1,5 @@
 import PyLean.CoreLibs.EnumDC.DcSlots
+import PyLean.CoreLibs.EnumDC.DcHashTab
 import PyLean.CoreLibs.EnumDC.Dataclass
 
 /-!
@@ -8,22 +9,21 @@ import PyLean.CoreLibs.EnumDC.Dataclass
 objects of an abstract `O`, `DcEnv`) and `DcSlots.lean` (allocators, `DcKw`), and their scope applies.
 
 Scope, stated once for the file:
-- The three local containers `seen = set()`, `annotations = {}` and `defaults = {}` (:1684-1686) are held as their
-  entries in insertion order: (key object, the hash stored with it[, value]). A store or a membership test hashes the
-  key with `hash()` (`DcEnv.hash`: Python code for a key that is not an exact `str`; `PyObject_Hash` is called again on
-  every operation, an exact `str` using its cached hash; an exact `TypeError` from it is replaced by the dict's or the
-  set's own message, `hashIn`) and then looks for a stored entry that is the key itself or has
-  the same hash and compares equal (`stored == key`, `MkEnv.eqB`, Python code), in insertion order; the first match is
-  the key's entry (`set_lookkey`, Objects/setobject.c; `unicodekeys_lookup_generic`/`dictkeys_generic_lookup`,
-  Objects/dictobject.c). Visiting entries of equal hash in insertion order is what the probe sequence does in a table
-  without deletions; a key whose hash equals that of two or more stored keys after a resize that reordered a
-  wrapped-around probe chain is out of scope. No other code can reach these containers (frame and closure-cell
-  introspection, `__closure__[i].cell_contents`, are out of scope), so `annotations` is a value from the end of the loop
-  on, and `defaults` is allocated as a new exact `dict` object holding its items when `exec_body_callback` is made
-  (:1743), the first point at which other code can be handed it (`ns.update(defaults)`); the allocation order of
-  objects nobody can see is not observable.
-- `keyword.iskeyword` is `frozenset(kwlist).__contains__` (Lib/keyword.py:63): the same lookup over the exact `str`s of
-  `kwlist` (`kwList`), each stored with its hash (`MkEnv.strHash`).
+- The three local containers `seen = set()`, `annotations = {}` and `defaults = {}` (:1684-1686) are CPython's tables
+  with their layout (`DcHashTab.lean`): a set's slots, a dict's index array and entries. Every store or membership test
+  hashes the key with `hash()` (`DcEnv.hash`: Python code for a key that is not an exact `str`, called again on every
+  operation; an exact `TypeError` from it becomes the dict's or the set's own message, `hashIn`), then walks the probe
+  sequence of that hash, comparing each entry by the container's own rule: the set compares the stored hash first and
+  only then identity, the `str` shortcut and `stored == key` (`MkEnv.eqB`, Python code); the dict tests identity first
+  (general table), or the stored hash then `stored == key` (unicode table, a key that is not an exact `str`). No other
+  code can reach these containers (frame and closure-cell introspection, `__closure__[i].cell_contents`,
+  `gc.get_referrers`, are out of scope), so `annotations` is a value from the end of the loop on, and `defaults` is
+  allocated as a new exact `dict` object holding its table when `exec_body_callback` is made (:1743), the first point
+  at which other code can be handed it (`ns.update(defaults)`); the allocation order of objects nobody can see is not
+  observable.
+- `keyword.iskeyword` is `frozenset(kwlist).__contains__` (Lib/keyword.py:64): `frozenset.__contains__` over the table
+  of the exact `str`s of `kwlist` (`kwList`), each stored with its cached hash (`MkEnv.strHash`), built at import
+  (`kwTab`).
 - The cell of `value_blocked` is an object in the state (`MkEnv.newCell`, `cellGet`, `cellSet`): the `annotate_method`
   stored as `cls.__annotate__` reads it whenever it is called, during the decorator or after `make_dataclass` returned;
   the body stores `False` in it only after the decorator returned (:1772).
@@ -61,7 +61,7 @@ structure MkEnv (σ O : Type) where
   /-- `len(o)` (`PyObject_Size`, Objects/abstract.c): Python code (`__len__`), with its `TypeError` for an object
   without a length, and the `ValueError`/`OverflowError` of a bad `__len__` result. -/
   lenO : O → PyS σ Int
-  /-- `Py_TYPE(v)->tp_iter == NULL && !PySequence_Check(v)` (Python/ceval.c:2372-2373). -/
+  /-- `Py_TYPE(v)->tp_iter == NULL && !PySequence_Check(v)` (Python/ceval.c:2371). -/
   noIterSeq : O → Bool
   /-- The size of an exact `list`, `tuple` or `dict` in this state (`Py_SIZE`, `PyDict_Size`); `none` for any other
   object. -/
@@ -72,8 +72,8 @@ structure MkEnv (σ O : Type) where
   typeFQ : O → List Char
   /-- The hash of an exact `str` with this text in this process. -/
   strHash : List Char → Int
-  /-- A new exact `dict` holding these items (key object, value) in this order. -/
-  mkDict : List (O × O) → σ → O × σ
+  /-- A new exact `dict` object whose keys object is this table (`Py_EMPTY_KEYS` for `none`). -/
+  mkDict : HDict O → σ → O × σ
   /-- A new cell holding `True` or `False`, its contents in a state, and a store into it. -/
   newCell : Bool → σ → O × σ
   cellGet : σ → O → Bool
@@ -95,57 +95,23 @@ structure MkEnv (σ O : Type) where
   emptyTuple : O
   dataclassO : O
 
-/-! ### The local hash containers -/
+/-! ### The local hash containers (`DcHashTab.lean`) -/
 
-/-- The lookup of `k` (hash `h`) among stored entries (key, hash), in insertion order: the index of the first that is
-`k` itself, or has hash `h` and `stored == k` is true; the comparisons run in that order and their exceptions go out. -/
-def hFind (E : DcEnv σ O) (M : MkEnv σ O) (k : O) (h : Int) : List (O × Int) → Nat → PyS σ (Option Nat)
-  | [], _ => pure none
-  | (k', h') :: rest, i =>
-    if E.same k' k then pure (some i)
-    else if h' == h then do
-      if ← M.eqB k' k then pure (some i) else hFind E M k h rest (i + 1)
-    else hFind E M k h rest (i + 1)
+/-- The operations the tables run on keys: `hash()`, `stored == key`, identity, exact `str`, `%T`. -/
+def hops (E : DcEnv σ O) (M : MkEnv σ O) : HOps σ O := ⟨E.hash, M.eqB, E.same, E.asStr, M.typeFQ⟩
 
-/-- `_PyObject_HashFast(k)` as a dict or a set calls it: `hash(k)`, an exception of exactly the class `TypeError`
-replaced by `TypeError("cannot use '<%T of k>' as a <what> (<str of it>)")` (`dict_unhashable_type`,
-Objects/dictobject.c:2441-2459, `what` = `dict key`; `set_unhashable_type`, Objects/setobject.c:345-358, `what` =
-`set element`); any other exception goes out as it is. -/
-def hashIn (E : DcEnv σ O) (M : MkEnv σ O) (what : String) (k : O) : PyS σ Int :=
-  tryCatch (E.hash k) fun e =>
-    if e.className == "TypeError" then
-      throw (.typeError (String.ofList ("cannot use '".toList ++ M.typeFQ k ++ s!"' as a {what} (".toList ++
-        e.message.toList ++ ")".toList)))
-    else throw e
+/-- `frozenset(kwlist)` (Lib/keyword.py:64), the table `set_update_iterable_lock_held` (Objects/setobject.c:1222-1244)
+built at import with `set_add_key` per item of `kwlist`, in order: these are distinct exact `str`s, each stored with
+its cached hash (`MkEnv.strHash`), so every compare on an add's walk is false (`unicode_eq` of two different texts) and
+each key goes to the first empty slot of its walk (`setInsertNew`). -/
+def kwTab (E : DcEnv σ O) (M : MkEnv σ O) : Option (STab O) :=
+  kwList.foldl (fun acc w => acc.bind fun t => setInsertNew t (E.ofStr w.toList) (M.strHash w.toList)) (some {})
 
-/-- `d[k] = v` on a local dict (`setitem_take2_lock_held`, Objects/dictobject.c:2747-2759): the hash, the lookup,
-then the value replaced in the entry found (its key object and hash kept) or a new entry appended. -/
-def hPut (E : DcEnv σ O) (M : MkEnv σ O) (d : List (O × Int × O)) (k v : O) : PyS σ (List (O × Int × O)) := do
-  let h ← hashIn E M "dict key" k
-  match ← hFind E M k h (d.map fun e => (e.1, e.2.1)) 0 with
-  | some i => pure (d.modify i fun e => (e.1, e.2.1, v))
-  | none => pure (d ++ [(k, h, v)])
-
-/-- `k in s` on a local set (`set_contains_key`, Objects/setobject.c:611-620): the hash, then the lookup. -/
-def hHas (E : DcEnv σ O) (M : MkEnv σ O) (s : List (O × Int)) (k : O) : PyS σ Bool := do
-  let h ← hashIn E M "set element" k
-  let r ← hFind E M k h s 0
-  pure r.isSome
-
-/-- `s.add(k)` on a local set (`set_add_key`, Objects/setobject.c:600-609): the hash, the lookup, and a new entry when
-none matched. -/
-def hAdd (E : DcEnv σ O) (M : MkEnv σ O) (s : List (O × Int)) (k : O) : PyS σ (List (O × Int)) := do
-  let h ← hashIn E M "set element" k
-  match ← hFind E M k h s 0 with
-  | some _ => pure s
-  | none => pure (s ++ [(k, h)])
-
-/-- The entries of `frozenset(kwlist)` (Lib/keyword.py:63). -/
-def kwEntries (E : DcEnv σ O) (M : MkEnv σ O) : List (O × Int) :=
-  kwList.map fun t => (E.ofStr t.toList, M.strHash t.toList)
-
-/-- `keyword.iskeyword(name)` (:1701): `frozenset(kwlist).__contains__(name)`. -/
-def isKeywordS (E : DcEnv σ O) (M : MkEnv σ O) (name : O) : PyS σ Bool := hHas E M (kwEntries E M) name
+/-- `keyword.iskeyword(name)` (:1701): `frozenset(kwlist).__contains__(name)` (`frozenContains`). -/
+def isKeywordS (E : DcEnv σ O) (M : MkEnv σ O) (name : O) : PyS σ Bool :=
+  match kwTab E M with
+  | some t => frozenContains (hops E M) t name
+  | none => throw .modelFuel
 
 /-! ### The loop over `fields`, :1687-1707 -/
 
@@ -184,9 +150,9 @@ def unpackN (E : DcEnv σ O) (M : MkEnv σ O) (v : O) (n : Nat) : PyS σ (List O
 
 /-- The local state of the loop: `seen`, `annotations` and `defaults`. -/
 structure MkAcc (O : Type) where
-  seen : List (O × Int) := []
-  anns : List (O × Int × O) := []
-  dflts : List (O × Int × O) := []
+  seen : STab O := {}
+  anns : HDict O := none
+  dflts : HDict O := none
 
 /-- :1688-1697: the name, the type and the containers after the item is split; `len(item)` is called a second time
 when the first call did not give `2`; `defaults[name] = spec` runs before any check of `name`. -/
@@ -203,7 +169,7 @@ def splitItem (E : DcEnv σ O) (M : MkEnv σ O) (acc : MkAcc O) (item : O) : PyS
       if n2 == 3 then
         match ← unpackN E M item 3 with
         | [name, tp, spec] =>
-          let d ← hPut E M acc.dflts name spec
+          let d ← dictSetItem (hops E M) acc.dflts name spec
           pure (name, tp, { acc with dflts := d })
         | _ => throw .modelFuel
       else
@@ -225,11 +191,11 @@ def checkName (E : DcEnv σ O) (M : MkEnv σ O) (acc : MkAcc O) (name tp : O) : 
   if ← isKeywordS E M name then
     let r ← E.repr name
     throw (.typeError (String.ofList ("Field names must not be keywords: ".toList ++ r)))
-  if ← hHas E M acc.seen name then
+  if ← setContains (hops E M) acc.seen name then
     let r ← E.repr name
     throw (.typeError (String.ofList ("Field name duplicated: ".toList ++ r)))
-  let seen ← hAdd E M acc.seen name
-  let anns ← hPut E M acc.anns name tp
+  let seen ← tabSetAdd (hops E M) acc.seen name
+  let anns ← dictSetItem (hops E M) acc.anns name tp
   pure { acc with seen := seen, anns := anns }
 
 /-- One item of the loop. -/
@@ -286,19 +252,19 @@ def getAny (E : DcEnv σ O) (M : MkEnv σ O) (c : AnnMCells O) (format : O) : Py
 /-- The dict comprehension of :1733-1736 over `annotations.items()`: per item, `get_any()` when the type is
 `_ANY_MARKER` (identity), else the type; then the store into the new dict (`MAP_ADD`, hashing the key). -/
 def annosLoop (E : DcEnv σ O) (M : MkEnv σ O) (c : AnnMCells O) (format : O) :
-    List (O × O) → List (O × Int × O) → PyS σ (List (O × Int × O))
+    List (O × O) → HDict O → PyS σ (HDict O)
   | [], acc => pure acc
   | (k, t) :: rest, acc => do
     let v ← if E.same t M.anyMarker then getAny E M c format else pure t
-    let acc' ← hPut E M acc k v
+    let acc' ← dictSetItem (hops E M) acc k v
     annosLoop E M c format rest acc'
 
 /-- The body of `annotate_method(format)`, :1715-1740: the comprehension, the new dict (allocated when it is handed
 on), then `format == annotationlib.Format.STRING` (looked up again): `annotationlib.annotations_to_string(annos)`, or
 the dict itself. -/
 def annotateMethodBody (E : DcEnv σ O) (M : MkEnv σ O) (c : AnnMCells O) (format : O) : PyS σ O := do
-  let items ← annosLoop E M c format c.anns []
-  let d ← allocS (M.mkDict (items.map fun e => (e.1, e.2.2)))
+  let items ← annosLoop E M c format c.anns none
+  let d ← allocS (M.mkDict items)
   let fc ← E.getattr M.annlib "Format".toList
   let st ← E.getattr fc "STRING".toList
   if ← M.eqB format st then
@@ -359,18 +325,18 @@ def makeDataclassS (E : DcEnv σ O) (M : MkEnv σ O) (boolO : Bool → O) (clsNa
   let module := module.getD E.noneO
   let decorator := decorator.getD M.dataclassO
   -- :1680-1681
-  let ns ← if E.isNone nsArg then allocS (M.mkDict []) else pure nsArg
+  let ns ← if E.isNone nsArg then allocS (M.mkDict none) else pure nsArg
   -- :1684-1707
   let it ← E.iter fields
   let acc ← fieldLoop E M it mkFuel {}
   -- :1713-1740
   let cell ← allocS (M.newCell true)
-  let am ← allocS (M.newAnnotate ⟨acc.anns.map (fun e => (e.1, e.2.2)), cell⟩)
+  let am ← allocS (M.newAnnotate ⟨acc.anns.items, cell⟩)
   -- :1743-1745
-  let dd ← allocS (M.mkDict (acc.dflts.map fun e => (e.1, e.2.2)))
+  let dd ← allocS (M.mkDict acc.dflts)
   let eb ← allocS (M.newExecBody ⟨ns, dd⟩)
   -- :1749
-  let kwds ← allocS (M.mkDict [])
+  let kwds ← allocS (M.mkDict none)
   let cls ← M.newClass clsName bases kwds eb
   -- :1751
   E.setattr cls "__annotate__".toList am
