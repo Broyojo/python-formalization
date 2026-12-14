@@ -105,7 +105,7 @@ theorem relCatch_eq (p st : PV) (e : PyExc) :
     obtain ⟨sb, ss⟩ := st
     cases pb <;> cases sb <;> rfl
 
-/-- The components of a rest-of-path in `relpath` (`Lib/ntpath.py:789-794`): none for an empty
+/-- The components of a rest-of-path in `relpath` (`Lib/ntpath.py:792-793`): none for an empty
 one, else its pieces between backslashes. -/
 def ntRelParts (r : List Nat) : List (List Nat) := if r.isEmpty then [] else r.splitOn 92
 
