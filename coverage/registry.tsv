@@ -4683,6 +4683,15 @@ textlibs-glob-glob2	proven	Lib/glob.py	_glob2
 textlibs-glob-iglob-inner	proven	Lib/glob.py	_iglob
 textlibs-glob-iglob	proven	Lib/glob.py	iglob
 textlibs-glob-glob	proven	Lib/glob.py	glob
+textlibs-glob-globber-init	proven	Lib/glob.py	_GlobberBase.__init__
+textlibs-glob-globber-compile	proven	Lib/glob.py	_GlobberBase.compile
+textlibs-glob-globber-selector	proven	Lib/glob.py	_GlobberBase.selector
+textlibs-glob-globber-special-selector	proven	Lib/glob.py	_GlobberBase.special_selector
+textlibs-glob-globber-literal-selector	proven	Lib/glob.py	_GlobberBase.literal_selector
+textlibs-glob-globber-wildcard-selector	proven	Lib/glob.py	_GlobberBase.wildcard_selector
+textlibs-glob-globber-recursive-selector	proven	Lib/glob.py	_GlobberBase.recursive_selector
+textlibs-glob-globber-select-exists	proven	Lib/glob.py	_GlobberBase.select_exists
+textlibs-glob-stringglobber-scandir	proven	Lib/glob.py	_StringGlobber.scandir
 coll-count-elements-twins	refuted	Lib/collections/__init__.py	_count_elements
 coll-count-elements-twins-hashable	refuted	Lib/collections/__init__.py	_count_elements
 coll-count-elements-twins-narrow	proven	Lib/collections/__init__.py	_count_elements

@@ -40,7 +40,8 @@ Scope limits, stated:
 * The recursion of `_rlistdir` is bounded by `GOs.fuel` (Python's own bound is the recursion limit,
   `RecursionError`, not modelled).
 * `pathname` is a `str` or a `bytes`; `dir_fd` is `None` or an `int`; `recursive` and
-  `include_hidden` are their truth values (a `__bool__` that raises is out of scope); `root_dir` is
+  `include_hidden` are their truth values (a `__bool__` that raises is out of scope; `recursive` reaches
+  `sys.audit` as passed, so it is a `bool` there); `root_dir` is
   any object (`os.fspath` of it is the reviewed `fspath`).
 * `functools.lru_cache` on `_compile_pattern` only returns an earlier result for equal arguments, and
   `re.compile` is a function of its arguments, so it is not observable; the arguments are hashable
