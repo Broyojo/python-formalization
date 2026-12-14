@@ -273,19 +273,12 @@ def splitrootN (p : List Nat) : List Nat × List Nat × List Nat :=
     else (p.take 2, [], p.drop 2)
   else ([], [], p)
 
-/-- `ntpath.isabs`, `Lib/ntpath.py:80-94`. -/
+/-- `ntpath.isabs`, `Lib/ntpath.py:80-95`: `s[:3]` with `/` made `\\` (:93), then
+`s.startswith(':\\', 1) or s.startswith('\\\\')` (:95). -/
 def isabsN (a : PathArg) : Py Bool := do
   let v ← fspath a
   let s := toBack (v.s.take 3)
   return (s.drop 1).take 2 == [58, 92] || s.take 2 == [92, 92]
-
-/-- `ntpath.split`, `Lib/ntpath.py:222-235`. -/
-def splitN (a : PathArg) : Py (PV × PV) := do
-  let v ← fspath a
-  let (d, r, p) := splitrootN v.s
-  let tailLen := (p.reverse.takeWhile (fun c => !isSepN c)).length
-  let i := p.length - tailLen
-  return (⟨v.isb, d ++ r ++ rstrip isSepN (p.take i)⟩, ⟨v.isb, p.drop i⟩)
 
 /-- `ntpath.splitext`, `Lib/ntpath.py:243-247`. -/
 def splitextN (a : PathArg) : Py (PV × PV) := do

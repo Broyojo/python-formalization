@@ -2769,7 +2769,7 @@ class ReArea:
 
 # ---- driver ----------------------------------------------------------------
 
-@area("path", 8)
+@area("path", 16)
 class PathArea:
     PARTS = ["a", "b", ".", "..", "/", "//", "///", "\\", "\\\\", "C:", "c:", ":", "\\\\?\\", "\\\\?\\UNC\\", "\\\\h\\s", "//h/s", "UNC",
              "x.y", ".z", "..w", "...", " ", "\xe9", "\x00", ""]
@@ -2792,8 +2792,105 @@ class PathArea:
             return {"pl": {"bad": "int"}}
         return {"o": r.choice(["int", "NoneType"])}
 
+    NT_PARTS = PARTS + ["CON", "nul", "com1", "LPT\xb9", "conin$", "aux.txt", "con .x", " .", ". ", "~", "~u", "$a", "${a}", "%a%",
+                        "%%", "$$", "$", "%", "'", "{", "}", "${", "a:b", "*", "\x1f", "\u0131", "\u0130", "\ud800", "\udcff",
+                        "\xff", "-", "_x", "$USERNAME", "%HOMEPATH%", "${A-b}", "u"]
+    ENV_KEYS = ["USERPROFILE", "HOMEPATH", "HOMEDRIVE", "USERNAME", "a", "A", "A-b", "x_1", "", "\xe9", "\udcff", "\u0131"]
+    ENV_VALS = ["", "u", "v", "C:", "c:", "C:\\Users\\u", "\\Users\\u", "\\\\h\\s\\u", "/home/u", "\xe9", "\udcff", "x$y", "D:x\\"]
+
+    @staticmethod
+    def enc_b(t):
+        try:
+            return list(t.encode("latin-1"))
+        except UnicodeEncodeError:
+            return list(t.encode("utf-8", "surrogatepass"))
+
+    @classmethod
+    def nt_val(cls, r):
+        n = r.choice([0, 1, 1, 2, 3, 3, 4, 5, 6, 8])
+        t = "".join(r.choice(cls.NT_PARTS) for _ in range(n))
+        return {"b": cls.enc_b(t)} if r.random() < 0.25 else {"s": cps(t)}
+
+    @classmethod
+    def nt_arg(cls, r):
+        x = r.random()
+        if x < 0.85:
+            return cls.nt_val(r)
+        if x < 0.93:
+            return {"pl": cls.nt_val(r)}
+        if x < 0.96:
+            return {"pl": {"raise": r.choice([["ValueError", "boom"], ["TypeError", "boom"]])}}
+        if x < 0.98:
+            return {"pl": {"bad": "int"}}
+        return {"o": r.choice(["int", "NoneType"])}
+
+    @classmethod
+    def nt_os(cls, r, c):
+        env = {}
+        for _ in range(r.choice([0, 1, 2, 3, 4, 5, 6])):
+            k = r.choice(cls.ENV_KEYS)
+            v = r.choice(cls.ENV_VALS) if r.random() < 0.8 else "".join(r.choice(cls.NT_PARTS) for _ in range(r.randint(0, 3)))
+            kb = cls.enc_b(k) if r.random() < 0.5 else list(k.encode("utf-8", "surrogateescape"))
+            env[bytes(kb)] = bytes(cls.enc_b(v))
+        c["env"] = [[list(k), list(v)] for k, v in env.items()]
+        if r.random() < 0.05:
+            c["cwd"] = {"raise": ["FileNotFoundError", "[Errno 2] No such file or directory"]}
+        else:
+            c["cwd"] = list(r.choice([b"/home/u", b"/", b"/a/b/c", b"/h/\xff", b"C:\\x", b"//h/s", b"/home/u/"]))
+
+    @classmethod
+    def nt_gen(cls, r):
+        f = r.choice(["nbothseps", "nisabs", "nsplit", "nbasename", "ndirname", "nnormcase", "nabspath", "nismount", "nismount",
+                      "nisreserved", "nisreserved", "nisreservedname", "nexpanduser", "nexpanduser", "nexpandvars", "nexpandvars",
+                      "nexpandvars", "nrelpath", "nrelpath", "nrelpath", "ncommonpath", "ncommonpath", "ncommonpath"])
+        c = {"mod": "textlibs", "fn": "path." + f}
+        if f == "nisreservedname":
+            c["args"] = []
+            c["name"] = cps("".join(r.choice(cls.NT_PARTS) for _ in range(r.choice([0, 1, 1, 2, 3]))))
+        elif f == "nrelpath":
+            a = cls.nt_arg(r)
+            k = r.random()
+            if k < 0.3:
+                c["args"] = [a]
+            elif k < 0.4:
+                c["args"] = [a]
+                c["snone"] = True
+            else:
+                b = cls.nt_arg(r)
+                if r.random() < 0.85 and ("s" in a or "b" in a) and ("s" in b or "b" in b):
+                    v = b["s"] if "s" in b else cps(bytes(b["b"]).decode("latin-1"))
+                    b = {"b": cls.enc_b(txt(v))} if "b" in a else {"s": v}
+                c["args"] = [a, b]
+        elif f == "ncommonpath":
+            k = r.choice([0, 1, 1, 2, 2, 2, 3, 3, 4])
+            isb = r.random() < 0.25
+            items = []
+            for _ in range(k):
+                a = cls.nt_arg(r) if r.random() < 0.15 else cls.nt_val(r)
+                if r.random() < 0.9 and ("s" in a or "b" in a):
+                    v = a["s"] if "s" in a else cps(bytes(a["b"]).decode("latin-1"))
+                    a = {"b": cls.enc_b(txt(v))} if isb else {"s": v}
+                items.append(a)
+            if r.random() < 0.5:
+                pre = r.choice(["C:\\a", "c:/A", "\\\\h\\s", "//H/S/", "\\a", "a", "", "C:", "\u0130:\\a"])
+                items = [({"b": cls.enc_b(pre) + x["b"]} if "b" in x else {"s": cps(pre) + x["s"]}) if ("s" in x or "b" in x) else x
+                         for x in items]
+            c["args"] = items
+            x = r.random()
+            if x < 0.05 and not items:
+                c["stop"] = ["TypeError", "'int' object is not iterable"]
+            elif x < 0.1:
+                c["stop"] = ["ValueError", "gen"]
+        else:
+            c["args"] = [cls.nt_arg(r)]
+        if f in ("nabspath", "nismount", "nexpanduser", "nexpandvars", "nrelpath"):
+            cls.nt_os(r, c)
+        return c
+
     @classmethod
     def gen(cls, r):
+        if r.random() < 0.5:
+            return cls.nt_gen(r)
         f = r.choice(["pisabs", "psplit", "psplitext", "pbasename", "pdirname", "pjoin", "pjoin", "psplitroot", "pnormpath", "pnormpath",
                       "nisabs", "nsplit", "nsplitext", "nsplitroot", "njoin", "njoin", "njoin", "nnormpath", "nnormpath"])
         c = {"mod": "textlibs", "fn": "path." + f}
@@ -2840,11 +2937,61 @@ class PathArea:
             return x
         return [isinstance(x, bytes), list(x) if isinstance(x, bytes) else cps(x)]
 
+    NT_FNS = ("nbothseps", "nbasename", "ndirname", "nnormcase", "nabspath", "nismount", "nisreserved", "nisreservedname",
+              "nexpanduser", "nexpandvars", "nrelpath", "ncommonpath")
+
+    @classmethod
+    def nt_run(cls, c):
+        import ntpath
+        f = c["fn"].split(".")[1]
+        args = [cls.obj(j) for j in c["args"]]
+        saved = (os.environ, os.environb, os.getcwd, os.getcwdb)
+
+        def body():
+            if warnings:
+                warnings.simplefilter("ignore")
+            if f == "nbothseps":
+                return cls.enc(ntpath._get_bothseps(args[0]))
+            if f == "nisreservedname":
+                return ntpath._isreservedname(txt(c["name"]))
+            if "env" in c:
+                data = {bytes(k): bytes(v) for k, v in c["env"]}
+                e0, e1 = saved[0], saved[1]
+                os.environ = os._Environ(data, e0.encodekey, e0.decodekey, e0.encodevalue, e0.decodevalue)
+                os.environb = os._Environ(data, e1.encodekey, e1.decodekey, e1.encodevalue, e1.decodevalue)
+                cwd = c["cwd"]
+
+                def getcwdb():
+                    if isinstance(cwd, dict):
+                        raise FileNotFoundError(2, "No such file or directory")
+                    return bytes(cwd)
+                os.getcwdb = getcwdb
+                os.getcwd = lambda: getcwdb().decode(sys.getfilesystemencoding(), "surrogateescape")
+            if f == "nrelpath":
+                return cls.enc(ntpath.relpath(*(args + ([None] if c.get("snone") else []))))
+            if f == "ncommonpath":
+                stop = c.get("stop")
+                if stop and stop[0] == "TypeError":
+                    return cls.enc(ntpath.commonpath(1))
+
+                def g():
+                    yield from args
+                    if stop:
+                        raise mk_exc(stop)
+                return cls.enc(ntpath.commonpath(g()))
+            return cls.enc(getattr(ntpath, f[1:])(*args))
+        try:
+            return common.py_result(body)
+        finally:
+            os.environ, os.environb, os.getcwd, os.getcwdb = saved
+
     @classmethod
     def run(cls, c):
         import ntpath
         import posixpath
         f = c["fn"].split(".")[1]
+        if f in cls.NT_FNS:
+            return cls.nt_run(c)
         mod = posixpath if f[0] == "p" else ntpath
         args = [cls.obj(j) for j in c["args"]]
 
