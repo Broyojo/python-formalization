@@ -106,7 +106,7 @@ def isLookupError : PyExc → Bool
   | _ => false
 
 /-- `_ResultBase.__getstate__`, :308-317. `eqDefault v` is `bool(v == _MISSING_AS_NONE_DEFAULT)`
-(`_MISSING_AS_NONE_DEFAULT` is `False`, :282), which may raise. -/
+(`_MISSING_AS_NONE_DEFAULT` is `False`, :281), which may raise. -/
 def resGetstate {κ : Type} (eqDefault : κ → Py Bool) (keep : Option κ) : Py (PState κ) :=
   let state := objGetstate keep
   let body : Py (PState κ) :=
@@ -133,7 +133,7 @@ def boolEqFalse (b : Bool) : Py Bool := .ok (b == false)
 
 /-! ## `_Quoter.__repr__`, :1011-1012 -/
 
-/-- `repr(d)` of a dict with these items in order, `dict_repr` (Objects/dictobject.c:3642-3725):
+/-- `repr(d)` of a dict with these items in order, `dict_repr` (Objects/dictobject.c:3641-3724):
 `'{}'` for no item, else `'{'`, then `repr(key) + ': ' + repr(value)` for each item with `', '`
 between them, then `'}'`; a failing `repr` propagates. The dict is the fresh copy `dict(self)`,
 so the `Py_ReprEnter` guard never fires. -/
@@ -205,5 +205,81 @@ def unwrapG {α : Type} (strOf : α → Py Str) (url : Obj α) : Py Str := do
     | .str s => pure s
     | .other a => strOf a
   pure (unwrap s)
+
+/-! ## `parse_qsl` and `parse_qs` on any `qs`, :859-981 -/
+
+/-- `warnings.warn(message, category, stacklevel=n)` as a fallible effect, given the category's
+name, the message and `stacklevel`: a filter (`-W error`) or a `showwarning` hook can make it
+raise, and the frame `stacklevel` names decides which filters match. -/
+abbrev WarnFn := String → String → Int → Py Unit
+
+/-- The `qs` argument of `parse_qsl`: `None`, a `str`, `bytes` or `bytearray` (`Arg`), or any
+other object, given by its type's `__name__`, its type's `tp_name`, what `bytes(memoryview(qs))`
+gives when the type has the buffer protocol (its bytes, or the exception `__buffer__` raises;
+`none` when the type has no buffer protocol) and what `bool(qs)` gives (fallible). Exception
+classes are modelled by identity, so a subclass of `TypeError` raised by `__buffer__` is out of
+scope. -/
+inductive QsObj where
+  | arg (a : Arg)
+  | obj (name tpName : String) (buffer : Option (Py Str)) (truth : Py Bool)
+  deriving Repr
+
+/-- `"%.200s"`: at most 200 UTF-8 bytes, an incomplete last character dropped. -/
+def truncU8 : Nat → List Char → List Char
+  | _, [] => []
+  | n, c :: cs => if c.utf8Size ≤ n then c :: truncU8 (n - c.utf8Size) cs else []
+
+/-- `memoryview(qs)` refusing a type without the buffer protocol, Objects/memoryobject.c:821-823. -/
+def memoryviewRefusal (tpName : String) : PyExc :=
+  .typeError ("memoryview: a bytes-like object is required, not '" ++ String.ofList (truncU8 200 tpName.toList) ++ "'")
+
+/-- The message of the `DeprecationWarning` at :948-950. -/
+def qslDeprecMsg (name : String) : String :=
+  "Accepting " ++ name ++ " objects with false value in urllib.parse.parse_qsl() is deprecated as of 3.14"
+
+/-- `except TypeError`. -/
+def isTypeErr : PyExc → Bool
+  | .typeError _ => true
+  | _ => false
+
+/-- `if not separator or not isinstance(separator, (str, bytes))` fails, :931. -/
+def qslSepOk : Arg → Bool
+  | .str s => !s.isEmpty
+  | .bytes b false => !b.isEmpty
+  | _ => false
+
+/-- `parse_qsl`, :902-981, on any `qs`, with `_stacklevel` (default 1). The separator check
+(:931-932) comes first; a `str`, `None`, `bytes` or `bytearray` then goes as `parseQsl` (for
+`bytes`/`bytearray` `bytes(memoryview(qs))` is the same bytes). Any other object reaches the
+`try` of :942-953: `bytes(memoryview(qs))` (:945); bytes go on as a `bytes` query (:954-981); a
+`TypeError` runs the `except` (:946-953): `not qs` (its error propagating), and for a false `qs`
+`warnings.warn(f"Accepting {type(qs).__name__} objects with false value in
+urllib.parse.parse_qsl() is deprecated as of 3.14", DeprecationWarning,
+stacklevel=_stacklevel + 1)` (:948-951; an error from it propagates) and `[]` (:952), and for a
+true `qs` the `TypeError` re-raised (:953); any other exception propagates. -/
+def parseQslX (warn : WarnFn) (qs : QsObj) (o : QslOpts) (stacklevel : Int := 1) : Py (List (Str × Str)) :=
+  match qs with
+  | .arg a => parseQsl a o
+  | .obj name tpName buffer truth =>
+    if !qslSepOk o.sep then .error (.valueError "Separator must be of type string or bytes.")
+    else
+      let mv : Py Str := match buffer with
+        | none => .error (memoryviewRefusal tpName)
+        | some r => r
+      match mv with
+      | .ok b => parseQsl (.bytes b false) o
+      | .error e =>
+        if isTypeErr e then
+          match truth with
+          | .error e' => .error e'
+          | .ok false => (warn "DeprecationWarning" (qslDeprecMsg name) (stacklevel + 1)).map (fun _ => [])
+          | .ok true => .error e
+        else .error e
+
+/-- `parse_qs`, :859-899, on any `qs`: `parse_qsl(..., _stacklevel=2)` (:890-893), then the
+grouping loop (:894-899). -/
+def parseQsX (warn : WarnFn) (qs : QsObj) (o : QslOpts) : Py (List (Str × List Str)) := do
+  let pairs ← parseQslX warn qs o 2
+  pure (groupPairs pairs [])
 
 end PyLean.TextLibs.Url

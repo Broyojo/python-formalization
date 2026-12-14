@@ -183,13 +183,13 @@ theorem qslLoop_eq (o : QslOpts) (unq : Str → Py Str) :
     | error e => rfl
     | ok h => cases r.mapM (fieldSem o unq) <;> rfl
 
-/-- `str(separator, 'ascii')` when `qs` is a `str` (:933-934). -/
+/-- `str(separator, 'ascii')` when `qs` is a `str` (:934-935). -/
 def sepStr : Arg → Py Str
   | .bytes b _ => UnicodeObj.asciiDecode b .strict
   | .str s => .ok s
   | .none => .ok []
 
-/-- `bytes(separator, 'ascii')` when `qs` is bytes-like (:956-957). -/
+/-- `bytes(separator, 'ascii')` when `qs` is bytes-like (:954-955). -/
 def sepBytes : Arg → Py Str
   | .str s => asciiEnc s
   | .bytes b _ => .ok b
@@ -307,6 +307,102 @@ theorem parseQslWhole_proven : ParseQslWhole := by
       by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, raises_of_check _ _ (by decide +kernel), ?_⟩
     refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
 
+/-- `parse_qsl` on every `qs`, the `try`/`except TypeError` of :942-953 included, for every
+`warnings.warn` (a fallible effect), every `_stacklevel` and every option: `None`, a `str`,
+`bytes` and `bytearray` go as `ParseQslWhole` says; for any other object the separator check
+comes first (:931-932); an object with the buffer protocol is its bytes as a `bytes` query
+(`sepBytes`, `qslAfter` with the `%XX` scan of the `+`-replaced bytes); an exception other than
+`TypeError` from `__buffer__` propagates; a `TypeError` (from `__buffer__`, or `memoryview`'s own
+refusal `memoryview: a bytes-like object is required, not '<tp_name>'` for a type without the
+buffer protocol) gives: an exception from `bool(qs)` propagating, a true `qs` the `TypeError`
+re-raised, and a false `qs` exactly one `warnings.warn` call with the `DeprecationWarning` category,
+the message `Accepting <type(qs).__name__> objects with false value in urllib.parse.parse_qsl() is
+deprecated as of 3.14` and `stacklevel=_stacklevel + 1`, and then `[]` (or the warning's
+exception, under `-W error`). The public default `_stacklevel` is 1. Runs on 3.15.2:
+`parse_qsl(0) == []` with a warning, under `-W error` `parse_qsl([])` raises
+`DeprecationWarning`, `parse_qsl(5)` raises `TypeError('memoryview: a bytes-like object is
+required, not 'int'')`, `parse_qsl(memoryview(b'a=1')) == [(b'a', b'1')]`, `parse_qsl(deque())`
+names `collections.deque`, and a bad separator is still checked first. Source: the docs of
+`parse_qsl` ("Changed in version 3.14: Accepting objects with false values (like 0 and []) except
+empty strings and byte-like objects and None is now deprecated"). -/
+def ParseQslObj : Prop :=
+  (∀ (warn : WarnFn) (a : Arg) (o : QslOpts) (stl : Int), parseQslX warn (.arg a) o stl = parseQsl a o) ∧
+  (∀ (warn : WarnFn) (n tp : String) (buf : Option (Py Str)) (t : Py Bool) (o : QslOpts) (stl : Int),
+    ¬SepOk o.sep →
+    parseQslX warn (.obj n tp buf t) o stl = .error (.valueError "Separator must be of type string or bytes.")) ∧
+  (∀ (warn : WarnFn) (n tp : String) (t : Py Bool) (o : QslOpts) (stl : Int) (b : Str), SepOk o.sep →
+    parseQslX warn (.obj n tp (some (.ok b)) t) o stl =
+      (sepBytes o.sep).bind (fun sep => qslAfter o (fun s => .ok (scan (plusSp s))) sep b)) ∧
+  (∀ (warn : WarnFn) (n tp : String) (t : Py Bool) (o : QslOpts) (stl : Int) (e : PyExc), SepOk o.sep →
+    e.className ≠ "TypeError" → parseQslX warn (.obj n tp (some (.error e)) t) o stl = .error e) ∧
+  (∀ (warn : WarnFn) (n tp : String) (buf : Option (Py Str)) (o : QslOpts) (stl : Int) (e : PyExc), SepOk o.sep →
+    (buf = none ∧ e = .typeError ("memoryview: a bytes-like object is required, not '" ++
+      String.ofList (truncU8 200 tp.toList) ++ "'") ∨ ∃ m, buf = some (.error (.typeError m)) ∧ e = .typeError m) →
+    (∀ e' : PyExc, parseQslX warn (.obj n tp buf (.error e')) o stl = .error e') ∧
+    parseQslX warn (.obj n tp buf (.ok true)) o stl = .error e ∧
+    parseQslX warn (.obj n tp buf (.ok false)) o stl =
+      (warn "DeprecationWarning" ("Accepting " ++ n ++
+        " objects with false value in urllib.parse.parse_qsl() is deprecated as of 3.14") (stl + 1)).map
+        (fun _ => [])) ∧
+  (∀ (warn : WarnFn) (n tp : String) (buf : Option (Py Str)) (t : Py Bool) (o : QslOpts),
+    parseQslX warn (.obj n tp buf t) o = parseQslX warn (.obj n tp buf t) o 1) ∧
+  parseQslX (fun _ _ _ => .ok ()) (.obj "int" "int" none (.ok false)) {} = .ok [] ∧
+  parseQslX (fun c m _ => .error (.named c m)) (.obj "list" "list" none (.ok false)) {} =
+    .error (.named "DeprecationWarning"
+      "Accepting list objects with false value in urllib.parse.parse_qsl() is deprecated as of 3.14") ∧
+  parseQslX (fun _ _ _ => .ok ()) (.obj "int" "int" none (.ok true)) {} =
+    .error (.typeError "memoryview: a bytes-like object is required, not 'int'") ∧
+  parseQslX (fun _ _ _ => .ok ()) (.obj "memoryview" "memoryview" (some (.ok (cs "a=1"))) (.ok true)) {} =
+    .ok [(cs "a", cs "1")] ∧
+  parseQslX (fun _ _ _ => .ok ()) (.obj "deque" "collections.deque" none (.ok true)) {} =
+    .error (.typeError "memoryview: a bytes-like object is required, not 'collections.deque'") ∧
+  parseQslX (fun _ _ _ => .ok ()) (.obj "int" "int" none (.ok false)) { sep := .none } =
+    .error (.valueError "Separator must be of type string or bytes.") ∧
+  parseQslX (fun _ _ l => if l = 2 then .ok () else .error (.named "RecWarn" "")) (.obj "int" "int" none (.ok false)) {} =
+    .ok []
+
+theorem parseQslObj_proven : ParseQslObj := by
+  have sepT : ∀ o : QslOpts, SepOk o.sep → qslSepOk o.sep = true := by
+    intro o h
+    rcases hs : o.sep with _ | s | ⟨b, _ | _⟩ <;> rw [hs] at h <;> simp_all [SepOk, qslSepOk]
+  refine ⟨fun _ _ _ _ => rfl, ?_, ?_, ?_, ?_, fun _ _ _ _ _ _ => rfl, by decide +kernel, by decide +kernel,
+    by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
+  · intro warn n tp buf t o stl h
+    have : qslSepOk o.sep = false := by
+      rcases hs : o.sep with _ | s | ⟨b, _ | _⟩ <;> rw [hs] at h <;> simp_all [SepOk, qslSepOk]
+    simp only [parseQslX, this]; rfl
+  · intro warn n tp t o stl b h
+    simp only [parseQslX, sepT o h, Bool.not_true, Bool.false_eq_true, ite_false]
+    obtain ⟨kb, st, en, er, mx, sp⟩ := o
+    have hunq : (fun s => unquoteToBytes (.bytes (s.map (fun c => if c == 43 then 32 else c)) false)) =
+        (fun s => .ok (scan (plusSp s))) := by
+      funext s; exact unquoteSpec_proven.2.2.2.2.1 _
+    rcases sp with _ | s | ⟨c, _ | _⟩
+    · exact absurd h (by simp [SepOk])
+    · have hse : s.isEmpty = false := by cases s <;> simp_all [SepOk, qslSepOk]
+      simp only [parseQsl, hse, Bool.not_false, Bool.not_true, Bool.false_eq_true, ite_false, bind, Except.bind,
+        pure, Except.pure, sepBytes, qslAfter, qslLoop_eq, hunq]
+      cases asciiEnc s with
+      | error e => rfl
+      | ok sep => cases b.isEmpty <;> cases mx <;> simp [py_throw]
+    · have hse : c.isEmpty = false := by cases c <;> simp_all [SepOk, qslSepOk]
+      simp only [parseQsl, hse, Bool.not_false, Bool.not_true, Bool.false_eq_true, ite_false, bind, Except.bind,
+        pure, Except.pure, sepBytes, qslAfter, qslLoop_eq, hunq]
+      cases b.isEmpty <;> cases mx <;> simp [py_throw]
+    · exact absurd h (by simp [SepOk])
+  · intro warn n tp t o stl e h he
+    have hte : isTypeErr e = false := by cases e <;> simp_all [isTypeErr, PyExc.className]
+    simp only [parseQslX, sepT o h, Bool.not_true, Bool.false_eq_true, ite_false, hte]
+  · intro warn n tp buf o stl e h hb
+    rcases hb with ⟨rfl, rfl⟩ | ⟨m, rfl, rfl⟩ <;> refine ⟨fun e' => ?_, ?_, ?_⟩ <;>
+      simp only [parseQslX, sepT o h, Bool.not_true, Bool.false_eq_true, ite_false, memoryviewRefusal,
+        isTypeErr, ite_true, qslDeprecMsg]
+
+/-- `parse_qsl` on every argument. -/
+def ParseQslAll : Prop := ParseQslWhole ∧ ParseQslObj
+
+theorem parseQslAll_proven : ParseQslAll := ⟨parseQslWhole_proven, parseQslObj_proven⟩
+
 /-! ## `parse_qs`, :859-899 -/
 
 /-- The distinct names, in the order they first occur. -/
@@ -415,6 +511,46 @@ theorem parseQsWhole_proven : ParseQsWhole := by
     show Except.ok (groupPairs pairs []) = _
     rw [show ([] : List (Str × List Str)) = groupSpec [] from rfl, h]
     rfl
+
+/-- `parse_qs` on every `qs`: `parse_qsl` with `_stacklevel=2` (:890-893) grouped as
+`groupSpec`; on `None`/`str`/`bytes`/`bytearray` exactly `ParseQsWhole`; and so a false object
+without the buffer protocol makes one `warnings.warn` call with `stacklevel=3`, which names the
+caller of `parse_qs` (with `_stacklevel=1` it would name `parse_qs` itself inside
+urllib/parse.py, which the default `ignore::DeprecationWarning` filter hides). The run: a
+`warnings.warn` that succeeds only for `stacklevel == 3` lets `parse_qs(0)` return `{}`. -/
+def ParseQsObj : Prop :=
+  (∀ (warn : WarnFn) (qs : QsObj) (o : QslOpts), parseQsX warn qs o = (parseQslX warn qs o 2).map groupSpec) ∧
+  (∀ (warn : WarnFn) (a : Arg) (o : QslOpts), parseQsX warn (.arg a) o = parseQs a o) ∧
+  (∀ (warn : WarnFn) (n tp : String) (o : QslOpts), SepOk o.sep →
+    parseQsX warn (.obj n tp none (.ok false)) o =
+      (warn "DeprecationWarning" ("Accepting " ++ n ++
+        " objects with false value in urllib.parse.parse_qsl() is deprecated as of 3.14") 3).map (fun _ => [])) ∧
+  parseQsX (fun _ _ l => if l = 3 then .ok () else .error (.named "RecWarn" "")) (.obj "int" "int" none (.ok false)) {} = .ok []
+
+theorem parseQsObj_proven : ParseQsObj := by
+  have hmap : ∀ (warn : WarnFn) (qs : QsObj) (o : QslOpts), parseQsX warn qs o = (parseQslX warn qs o 2).map groupSpec := by
+    intro warn qs o
+    unfold parseQsX
+    cases parseQslX warn qs o 2 with
+    | error e => rfl
+    | ok pairs =>
+      have h := groupPairs_spec pairs []
+      simp only [List.nil_append] at h
+      show Except.ok (groupPairs pairs []) = _
+      rw [show ([] : List (Str × List Str)) = groupSpec [] from rfl, h]
+      rfl
+  refine ⟨hmap, ?_, ?_, by decide +kernel⟩
+  · intro warn a o
+    rw [hmap, parseQsWhole_proven.1]; rfl
+  · intro warn n tp o h
+    rw [hmap, (parseQslObj_proven.2.2.2.2.1 warn n tp none o 2 _ h (Or.inl ⟨rfl, rfl⟩)).2.2]
+    rw [show (2 : Int) + 1 = 3 from rfl]
+    cases warn "DeprecationWarning" _ 3 <;> rfl
+
+/-- `parse_qs` on every argument. -/
+def ParseQsAll : Prop := ParseQsWhole ∧ ParseQsObj
+
+theorem parseQsAll_proven : ParseQsAll := ⟨parseQsWhole_proven, parseQsObj_proven⟩
 
 /-! ## `_encode_result`, :109-111, at every call site -/
 

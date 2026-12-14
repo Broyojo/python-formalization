@@ -337,7 +337,171 @@ theorem stripWs_ends (c : Nat) (m : Str) (d : Nat) (hc : UnicodeObj.isSpace c = 
   rw [List.cons_append, dropWhile_nonspace c _ hc, ← List.cons_append, List.reverse_append]
   simp [List.dropWhile_cons, hd]
 
-/-- For every object: `unwrap` takes `str(url)` (its exception propagates), and for every
+/-- The code points `str.strip()` with no argument removes, which are those `str.isspace()`
+accepts (`Py_UNICODE_ISSPACE`, Include/cpython/unicodeobject.h): written out, and compared on 3.15.2
+with `[c for c in range(0x110000) if chr(c).strip() == '']`. -/
+def pyWhitespace : List Nat := [9, 10, 11, 12, 13, 0x1C, 0x1D, 0x1E, 0x1F, 0x20, 0x85, 0xA0, 0x1680, 0x2000,
+  0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007, 0x2008, 0x2009, 0x200A, 0x2028, 0x2029, 0x202F,
+  0x205F, 0x3000]
+
+theorem isSpace_iff (c : Nat) : UnicodeObj.isSpace c = true ↔ c ∈ pyWhitespace := by
+  unfold UnicodeObj.isSpace UnicodeObj.isWhitespaceDb
+  by_cases h : c < 128
+  · rw [if_pos h]
+    simp only [List.elem_iff, UnicodeObj.asciiWhitespace, pyWhitespace, List.mem_cons, List.not_mem_nil,
+      or_false, List.contains]
+    constructor <;> intro h' <;> omega
+  · rw [if_neg h]
+    have : UnicodeObj.Tables.whitespace = pyWhitespace := rfl
+    rw [this]
+    simp only [List.elem_iff, List.contains]
+
+/-- `s.strip() == t`, declaratively: `s` is `t` with a run of whitespace before and after it, and
+`t` neither starts nor ends with whitespace. -/
+def StripOf (s t : Str) : Prop :=
+  ∃ pre suf : Str, s = pre ++ t ++ suf ∧ (∀ c ∈ pre, c ∈ pyWhitespace) ∧ (∀ c ∈ suf, c ∈ pyWhitespace) ∧
+    (∀ c ∈ t.head?, c ∉ pyWhitespace) ∧ (∀ c ∈ t.getLast?, c ∉ pyWhitespace)
+
+theorem dropWhile_pre (p : Nat → Bool) : ∀ (pre rest : Str), (∀ c ∈ pre, p c = true) →
+    (pre ++ rest).dropWhile p = rest.dropWhile p
+  | [], rest, _ => rfl
+  | c :: r, rest, h => by
+    rw [List.cons_append, List.dropWhile_cons, if_pos (h c (by simp))]
+    exact dropWhile_pre p r rest (fun x hx => h x (by simp [hx]))
+
+theorem dropWhile_head (p : Nat → Bool) : ∀ (s : Str) (c : Nat) (r : Str), s.dropWhile p = c :: r → p c = false
+  | [], c, r, h => by simp at h
+  | x :: s, c, r, h => by
+    rw [List.dropWhile_cons] at h
+    split at h
+    · exact dropWhile_head p s c r h
+    · next hx => cases h; simpa using hx
+
+theorem takeWhile_allp (p : Nat → Bool) : ∀ (l : Str), ∀ c ∈ l.takeWhile p, p c = true
+  | [] => by simp
+  | x :: l => by
+    intro c hc
+    rw [List.takeWhile_cons] at hc
+    split at hc
+    · next hx =>
+      rcases List.mem_cons.1 hc with rfl | hc
+      · exact hx
+      · exact takeWhile_allp p l c hc
+    · simp at hc
+
+theorem stripWs_of (pre t suf : Str) (hp : ∀ c ∈ pre, UnicodeObj.isSpace c = true)
+    (hs : ∀ c ∈ suf, UnicodeObj.isSpace c = true) (hh : ∀ c ∈ t.head?, UnicodeObj.isSpace c = false)
+    (hl : ∀ c ∈ t.getLast?, UnicodeObj.isSpace c = false) : stripWs (pre ++ t ++ suf) = t := by
+  unfold stripWs rstripBy
+  rw [List.append_assoc, dropWhile_pre _ pre _ hp]
+  match t, hh, hl with
+  | [], _, _ =>
+    simp only [List.nil_append]
+    rw [show suf = suf ++ [] by simp, dropWhile_pre _ suf [] hs]
+    rfl
+  | c :: r, hh, hl =>
+    have hc : UnicodeObj.isSpace c = false := hh c (by simp)
+    rw [List.cons_append, List.dropWhile_cons, if_neg (by simp [hc]), ← List.cons_append, List.reverse_append,
+      dropWhile_pre _ suf.reverse _ (fun x hx => hs x (List.mem_reverse.1 hx))]
+    have hne : (c :: r).reverse ≠ [] := by simp
+    obtain ⟨d, r', hd⟩ : ∃ d r', (c :: r).reverse = d :: r' := by
+      cases h : (c :: r).reverse with
+      | nil => exact absurd h hne
+      | cons d r' => exact ⟨d, r', rfl⟩
+    have hdl : (c :: r).getLast? = some d := by
+      rw [← List.head?_reverse, hd]; rfl
+    have hdf : UnicodeObj.isSpace d = false := hl d (by simp [hdl])
+    rw [hd, List.dropWhile_cons, if_neg (by simp [hdf]), ← hd, List.reverse_reverse]
+
+/-- `stripWs`, the model of `str.strip()`, is exactly `StripOf`. -/
+theorem stripOf_iff (s t : Str) : StripOf s t ↔ stripWs s = t := by
+  have nsp : ∀ c, UnicodeObj.isSpace c = false ↔ c ∉ pyWhitespace := by
+    intro c; rw [← isSpace_iff]; simp
+  constructor
+  · rintro ⟨pre, suf, rfl, hp, hs, hh, hl⟩
+    exact stripWs_of pre t suf (fun c hc => (isSpace_iff c).2 (hp c hc)) (fun c hc => (isSpace_iff c).2 (hs c hc))
+      (fun c hc => (nsp c).2 (hh c hc)) (fun c hc => (nsp c).2 (hl c hc))
+  · rintro rfl
+    unfold stripWs rstripBy
+    let p := UnicodeObj.isSpace
+    let u := s.dropWhile p
+    refine ⟨s.takeWhile p, (u.reverse.takeWhile p).reverse, ?_, ?_, ?_, ?_, ?_⟩
+    · have h1 : u = (u.reverse.dropWhile p).reverse ++ (u.reverse.takeWhile p).reverse := by
+        rw [← List.reverse_append, List.takeWhile_append_dropWhile, List.reverse_reverse]
+      conv => lhs; rw [← List.takeWhile_append_dropWhile (p := p) (l := s)]
+      rw [List.append_assoc]
+      show s.takeWhile p ++ u = _
+      rw [← h1]
+    · intro c hc; exact (isSpace_iff c).1 (takeWhile_allp _ _ c hc)
+    · intro c hc; exact (isSpace_iff c).1 (takeWhile_allp _ _ c (List.mem_reverse.1 hc))
+    · intro c hc
+      have h1 : u = (u.reverse.dropWhile p).reverse ++ (u.reverse.takeWhile p).reverse := by
+        rw [← List.reverse_append, List.takeWhile_append_dropWhile, List.reverse_reverse]
+      obtain ⟨r, hr⟩ : ∃ r, (u.reverse.dropWhile p).reverse = c :: r := by
+        cases h : (u.reverse.dropWhile p).reverse with
+        | nil => rw [h] at hc; simp at hc
+        | cons x r => rw [h] at hc; simp at hc; subst hc; exact ⟨r, rfl⟩
+      rw [hr] at h1
+      have : u = c :: (r ++ (u.reverse.takeWhile p).reverse) := by rw [List.cons_append] at h1; exact h1
+      exact (nsp c).1 (dropWhile_head p s c _ this)
+    · intro c hc
+      rw [← List.head?_reverse, List.reverse_reverse] at hc
+      obtain ⟨r, hr⟩ : ∃ r, u.reverse.dropWhile p = c :: r := by
+        cases h : u.reverse.dropWhile p with
+        | nil => rw [h] at hc; simp at hc
+        | cons x r => rw [h] at hc; simp at hc; subst hc; exact ⟨r, rfl⟩
+      exact (nsp c).1 (dropWhile_head p u.reverse c r hr)
+
+theorem stripOf_exists (s : Str) : ∃ t, StripOf s t := ⟨stripWs s, (stripOf_iff s _).2 rfl⟩
+
+/-- `unwrap` over every string, in primitive terms: `url = str(url).strip()` (`t1`), then when
+`t1` starts with `<` and ends with `>` (`url[:1] == '<' and url[-1:] == '>'`) `t2` is
+`url[1:-1].strip()` and otherwise `t1`, then when `t2` starts with `URL:` the result is
+`t2[4:].strip()` and otherwise `t2`; every strip removes all of `pyWhitespace`, the Unicode
+whitespace too. Runs on 3.15.2: `unwrap('\x1c<x>') == 'x'`, `unwrap('\u3000URL:x') == 'x'`,
+`'\x85<URL:\xa0x\u2000>\u205f'` gives `'x'`, `'\u1680<\u2028>\u3000'` gives `''`,
+`'\x1f\u202fURL:\u200a<y>\u2029'` gives `'<y>'` (one unwrap only), and `'\u200b<x>'` (U+200B is
+not whitespace) is unchanged. -/
+def UnwrapStrip : Prop :=
+  (∀ s : Str, ∃ t, StripOf s t) ∧
+  (∀ s t1 t2 t3 : Str, StripOf s t1 →
+    ((t1.head? = some 60 ∧ t1.getLast? = some 62) → StripOf ((t1.drop 1).dropLast) t2) →
+    (¬(t1.head? = some 60 ∧ t1.getLast? = some 62) → t2 = t1) →
+    (t2.take 4 = cs "URL:" → StripOf (t2.drop 4) t3) → (t2.take 4 ≠ cs "URL:" → t3 = t2) →
+    unwrap s = t3) ∧
+  unwrap (cs "\x1c<x>") = cs "x" ∧ unwrap (cs "　URL:x") = cs "x" ∧
+  unwrap (cs "\x85<URL:\xa0x > ") = cs "x" ∧ unwrap (cs " < >　") = [] ∧
+  unwrap (cs "\x1f URL: <y> ") = cs "<y>" ∧ unwrap (cs "​<x>") = cs "​<x>"
+
+theorem wrapped_iff (t : Str) : (t.take 1 == [60] && t.reverse.take 1 == [62]) = true ↔
+    (t.head? = some 60 ∧ t.getLast? = some 62) := by
+  rw [← List.head?_reverse]
+  cases t with
+  | nil => simp
+  | cons a r =>
+    cases h : (a :: r).reverse with
+    | nil => simp at h
+    | cons b r' => simp [h]
+
+theorem unwrapStrip_proven : UnwrapStrip := by
+  refine ⟨stripOf_exists, ?_, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
+    by decide +kernel, by decide +kernel⟩
+  intro s t1 t2 t3 h1 hw hnw hu hnu
+  rw [stripOf_iff] at h1
+  unfold unwrap
+  simp only [h1]
+  have e2 : (if (t1.take 1 == [60] && t1.reverse.take 1 == [62]) = true then stripWs ((t1.drop 1).dropLast)
+      else t1) = t2 := by
+    split
+    · next h => exact ((stripOf_iff _ _).1 (hw ((wrapped_iff t1).1 h)))
+    · next h => exact (hnw (fun h' => h ((wrapped_iff t1).2 h'))).symm
+  rw [e2]
+  by_cases h4 : t2.take 4 = cs "URL:"
+  · rw [if_pos (by simpa using h4)]; exact (stripOf_iff _ _).1 (hu h4)
+  · rw [if_neg (by simpa using h4)]; exact (hnu h4).symm
+
+/-- `UnwrapStrip` (the whole body over every string, in primitive terms), and: for every object
+`unwrap` takes `str(url)` (its exception propagates), and for every
 string `s` without whitespace at either end, `unwrap('<URL:' + s + '>') == s` and
 `unwrap('<' + s + '>') == s` when `s` does not start with `URL:`, and `unwrap(s) == s` when `s`
 is not wrapped (does not start with `<` and end with `>`, nor start with `URL:`). The concrete
@@ -346,6 +510,7 @@ compare `URL:` case-sensitively and unwrap only once. Source: the docstring ("Tr
 like '<URL:scheme://host/path>' into 'scheme://host/path'. The string is returned unchanged if
 it's not a wrapped URL."). -/
 def UnwrapWhole : Prop :=
+  UnwrapStrip ∧
   (∀ {α : Type} (strOf : α → Py Str) (a : α), unwrapG strOf (.other a) = (strOf a).map unwrap) ∧
   (∀ {α : Type} (strOf : α → Py Str) (s : Str), unwrapG strOf (.str s) = .ok (unwrap s)) ∧
   (∀ (c : Nat) (m : Str) (d : Nat), UnicodeObj.isSpace c = false → UnicodeObj.isSpace d = false →
@@ -383,7 +548,7 @@ theorem unwrap_plain (c : Nat) (m : Str) (d : Nat) (hc : UnicodeObj.isSpace c = 
   simp only [c1, c2, Bool.false_eq_true, ite_false]
 
 theorem unwrapWhole_proven : UnwrapWhole := by
-  refine ⟨?_, fun _ _ => rfl, ?_, ?_, fun c m d hc hd hw hu => unwrap_plain c m d hc hd hw hu, ?_⟩
+  refine ⟨unwrapStrip_proven, ?_, fun _ _ => rfl, ?_, ?_, fun c m d hc hd hw hu => unwrap_plain c m d hc hd hw hu, ?_⟩
   · intro α strOf a
     cases h : strOf a <;> simp [unwrapG, h, Except.map, bind, Except.bind, pure, Except.pure]
   · intro c m d hc hd
