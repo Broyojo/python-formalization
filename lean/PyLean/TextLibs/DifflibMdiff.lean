@@ -802,4 +802,253 @@ theorem collect_found (K : Nat) (hK : 0 < K) (fin : Py Unit) (P : List PItem) (j
     simp only [storeAll]
     rw [show idx + 1 + (j - (p + 1) + 1) = idx + (j - (p + 1) + 1 + 1) by omega]
 
+/-! #### Rounds of the context loop -/
+
+theorem first_flag (P : List PItem) : ∀ (N m : Nat), P.length - m = N → (∃ j, m ≤ j ∧ flagAt P j = true) →
+    ∃ j, m ≤ j ∧ flagAt P j = true ∧ ∀ i, m ≤ i → i < j → flagAt P i = false := by
+  intro N
+  induction N with
+  | zero =>
+    intro m hN ⟨j, h1, h2⟩
+    have := flagAt_lt h2
+    omega
+  | succ N ih =>
+    intro m hN ⟨j, h1, h2⟩
+    cases hm : flagAt P m with
+    | true => exact ⟨m, Nat.le_refl _, hm, fun i h1 h2 => by omega⟩
+    | false =>
+      have hjm : j ≠ m := by intro e; subst e; rw [hm] at h2; cases h2
+      obtain ⟨j', h1', h2', h3'⟩ := ih (m + 1) (by omega) ⟨j, by omega, h2⟩
+      refine ⟨j', by omega, h2', fun i hi1 hi2 => ?_⟩
+      by_cases e : i = m
+      · subst e; exact hm
+      · exact h3' i (by omega) hi2
+
+/-- `ctxAfter` followed, when it stops at `lines_to_write == 0`, by the next round. -/
+def aft (K : Nat) (fin : Py Unit) (fa fl : Nat) (R : List PItem) (ltw : Int) : Gen Item :=
+  match (ctxAfter K fin fa R ltw).2 with
+  | none => (ctxAfter K fin fa R ltw).1
+  | some ps => Gen.and (ctxAfter K fin fa R ltw).1 (ctxLoop K fin fl ps)
+
+theorem gen_and_pre (h : List Item) (x y : Gen Item) :
+    Gen.and (h ++ x.1, x.2) y = (h ++ (Gen.and x y).1, (Gen.and x y).2) := by
+  obtain ⟨a, b⟩ := x
+  cases b <;> simp [Gen.and]
+
+theorem winFrom_cons (c : Nat) (P : List PItem) (m : Nat) (hm : m < P.length) :
+    winFrom c P m = cell c P m ++ winFrom c P (m + 1) := by
+  rw [winFrom_split c P m (m + 1) (by omega) hm, show m + 1 - m = 1 by omega]
+  simp
+
+theorem near_false (c : Nat) (P : List PItem) (i : Nat) (h : ∀ g, flagAt P g = true → g + c < i ∨ i + c < g) :
+    near c P i = false := by
+  cases hn : near c P i with
+  | false => rfl
+  | true =>
+    obtain ⟨g, h1, h2, h3⟩ := (near_iff c P i).1 hn
+    rcases h g h1 with h4 | h4 <;> omega
+
+theorem near_true (c : Nat) (P : List PItem) (i g : Nat) (hg : flagAt P g = true) (h1 : i ≤ g + c) (h2 : g ≤ i + c) :
+    near c P i = true := (near_iff c P i).2 ⟨g, hg, h1, h2⟩
+
+theorem cell_row (c : Nat) (P : List PItem) (i : Nat) (hn : near c P i = true) (hs : i = 0 ∨ near c P (i - 1) = true) :
+    cell c P i = (P[i]?).toList.map ofP := by
+  unfold cell
+  cases P[i]? with
+  | none => rfl
+  | some p =>
+    rcases hs with rfl | hs
+    · simp [hn]
+    · simp [hn, hs]
+
+theorem ctx_main (c : Nat) (fin : Py Unit) (P : List PItem) : ∀ (N m : Nat), P.length - m = N →
+    (Hp c P m → ∀ fuel, P.length - m < fuel →
+      ctxLoop ((c + 1 : Nat) : Int) fin fuel (P.drop m) = (winFrom c P m, fin)) ∧
+    (∀ ltw : Nat, InvA c P m ltw → ∀ fa fl, P.length - m < fa → P.length - m < fl →
+      aft (c + 1) fin fa fl (P.drop m) ltw = (winFrom c P m, fin)) := by
+  have hK : 0 < c + 1 := Nat.succ_pos c
+  intro N
+  induction N using Nat.strongRecOn with
+  | ind N ih =>
+  intro m hN
+  have L2 : Hp c P m → ∀ fuel, P.length - m < fuel →
+      ctxLoop ((c + 1 : Nat) : Int) fin fuel (P.drop m) = (winFrom c P m, fin) := by
+    intro hp fuel hfuel
+    obtain ⟨fuel, rfl⟩ : ∃ f, fuel = f + 1 := ⟨fuel - 1, by omega⟩
+    by_cases hex : ∃ j, m ≤ j ∧ flagAt P j = true
+    · obtain ⟨j, hmj, hfj, hmin⟩ := first_flag P _ m rfl hex
+      have hjn : j < P.length := flagAt_lt hfj
+      unfold ctxLoop
+      rw [collect_found (c + 1) hK fin P j hjn hfj _ m rfl hmj hmin]
+      simp only [Int.toNat_natCast]
+      generalize hM : j - m + 1 = M
+      have hbuf := storeAll_get (c + 1) hK ((P.drop m).take M) (List.replicate (c + 1) none) 0 (by simp)
+      have hLlen : ((P.drop m).take M).length = M := by simp; omega
+      have hhead : (if ((0 + M : Nat) : Int) > ((c + 1 : Nat) : Int) then
+            Gen.and ([(none, none, none)], .ok ())
+              (ctxWrite ((c + 1 : Nat) : Int) (storeAll (c + 1) (List.replicate (c + 1) none) 0 ((P.drop m).take M))
+                (c + 1) (0 + M))
+          else ctxWrite ((c + 1 : Nat) : Int) (storeAll (c + 1) (List.replicate (c + 1) none) 0 ((P.drop m).take M))
+            (0 + M) 0) =
+          ((List.range' m M).flatMap (cell c P), .ok ()) := by
+        rw [Nat.zero_add]
+        by_cases hgt : M > c + 1
+        · have hc : ((M : Nat) : Int) > ((c + 1 : Nat) : Int) := by omega
+          rw [if_pos hc]
+          rw [ctxWrite_eq (c + 1) _ (c + 1) M (((P.drop m).take M).drop (M - (c + 1))) (by simp; omega)
+            (fun t ht => by
+              rw [show (M + t) % (c + 1) = (0 + (M - (c + 1) + t)) % (c + 1) by
+                rw [Nat.zero_add, show M + t = (M - (c + 1) + t) + (c + 1) by omega, Nat.add_mod_right]]
+              rw [hbuf (M - (c + 1) + t) (by omega) (by omega), List.getElem?_drop])]
+          simp only [Gen.and, List.singleton_append]
+          have eL : (((P.drop m).take M).drop (M - (c + 1))).take (c + 1) =
+              P[j - c] :: (P.drop (j - c + 1)).take c := by
+            rw [List.drop_take, List.drop_drop, List.take_take, show m + (M - (c + 1)) = j - c by omega,
+              show min (c + 1) (M - (M - (c + 1))) = c + 1 by omega,
+              List.drop_eq_getElem_cons (by omega : j - c < P.length), List.take_succ_cons]
+          have eR : List.range' m M = List.range' m (M - (c + 1)) ++ ((j - c) :: List.range' (j - c + 1) c) := by
+            have := @List.range'_append m (M - (c + 1)) (c + 1) 1
+            rw [show m + 1 * (M - (c + 1)) = j - c by omega, show M - (c + 1) + (c + 1) = M by omega,
+              List.range'_succ] at this
+            exact this.symm
+          rw [eL, eR, List.flatMap_append]
+          rw [flatMap_empty c P (M - (c + 1)) m (fun i h1 h2 => near_false _ _ _ (fun g hg => by
+            by_cases hgm : g < m
+            · have := hp.2 g hgm hg; omega
+            · by_cases hgj : g < j
+              · rw [hmin g (by omega) hgj] at hg; cases hg
+              · right; omega)), List.nil_append, List.flatMap_cons]
+          have hs : cell c P (j - c) = [(none, none, none), ofP P[j - c]] := by
+            unfold cell
+            rw [List.getElem?_eq_getElem (by omega)]
+            have n1 : near c P (j - c) = true := near_true _ _ _ j hfj (by omega) (by omega)
+            have n2 : near c P (j - c - 1) = false := near_false _ _ _ (fun g hg => by
+              by_cases hgm : g < m
+              · have := hp.2 g hgm hg; omega
+              · by_cases hgj : g < j
+                · rw [hmin g (by omega) hgj] at hg; cases hg
+                · right; omega)
+            have n3 : j - c > 0 := by omega
+            simp [n1, n2, n3]
+          rw [hs, flatMap_rows c P c (j - c + 1) (fun i h1 h2 => cell_row _ _ _
+            (near_true _ _ _ j hfj (by omega) (by omega)) (Or.inr (near_true _ _ _ j hfj (by omega) (by omega))))]
+          simp only [List.map_cons, List.cons_append, List.nil_append]
+        · have hc : ¬ ((M : Nat) : Int) > ((c + 1 : Nat) : Int) := by omega
+          rw [if_neg hc]
+          rw [ctxWrite_eq (c + 1) _ M 0 ((P.drop m).take M) (by simp; omega) (fun t ht => by
+            rw [hbuf t (by omega) (by omega)])]
+          rw [flatMap_rows c P M m (fun i h1 h2 => cell_row _ _ _ (near_true _ _ _ j hfj (by omega) (by omega))
+            (by
+              by_cases him : i = m
+              · subst him
+                rcases hp.1 with h | h
+                · left; exact h
+                · right; exact h
+              · right; exact near_true _ _ _ j hfj (by omega) (by omega)))]
+          simp only [List.take_take, Nat.min_self]
+      rw [hhead]
+      dsimp only
+      have hafter := (ih (P.length - (j + 1)) (by omega) (j + 1) rfl).2 c
+        ⟨j, by omega, hfj, by omega, fun g h1 h2 => by omega, Nat.le_refl _⟩
+        ((P.drop (j + 1)).length + 1) fuel (by simp) (by omega)
+      have hK1 : (((c + 1 : Nat) : Int) - 1) = ((c : Nat) : Int) := by omega
+      rw [hK1]
+      unfold aft at hafter
+      revert hafter
+      cases hr : (ctxAfter ((c + 1 : Nat) : Int) fin ((P.drop (j + 1)).length + 1) (P.drop (j + 1))
+          ((c : Nat) : Int)).2 with
+      | none =>
+        intro hafter
+        dsimp only at hafter ⊢
+        rw [hafter, winFrom_split c P m (j + 1) (by omega) (by omega), show j + 1 - m = M by omega]
+      | some ps =>
+        intro hafter
+        dsimp only at hafter ⊢
+        rw [gen_and_pre, hafter, winFrom_split c P m (j + 1) (by omega) (by omega),
+          show j + 1 - m = M by omega]
+    · have hnone : ∀ i, m ≤ i → flagAt P i = false := by
+        intro i hi
+        cases h : flagAt P i with
+        | false => rfl
+        | true => exact absurd ⟨i, hi, h⟩ hex
+      unfold ctxLoop
+      rw [collect_none (c + 1) hK fin P _ m rfl hnone]
+      have hw : winFrom c P m = [] := by
+        unfold winFrom
+        rw [flatMap_empty c P _ m (fun i h1 h2 => near_false _ _ _ (fun g hg => by
+          by_cases hgm : g < m
+          · have := hp.2 g hgm hg; omega
+          · rw [hnone g (by omega)] at hg; cases hg))]
+      rw [hw]
+      cases fin with
+      | error e => rfl
+      | ok u => cases u; rfl
+  refine ⟨L2, ?_⟩
+  intro ltw hinv fa fl hfa hfl
+  obtain ⟨fa, rfl⟩ : ∃ f, fa = f + 1 := ⟨fa - 1, by omega⟩
+  obtain ⟨f, hfm, hff, hfc, hfg, hlc⟩ := hinv
+  cases ltw with
+  | zero =>
+    unfold aft
+    simp only [ctxAfter]
+    rw [if_pos (by rfl)]
+    show Gen.and ([], .ok ()) (ctxLoop ((c + 1 : Nat) : Int) fin fl (P.drop m)) = _
+    rw [L2 ⟨Or.inr (near_true _ _ _ f hff (by omega) (by omega)), fun g hg1 hg2 => by
+      by_cases hgf : g ≤ f
+      · omega
+      · rw [hfg g (by omega) hg1] at hg2; cases hg2⟩ fl hfl]
+    rfl
+  | succ l =>
+    by_cases hm : m < P.length
+    · unfold aft
+      rw [List.drop_eq_getElem_cons hm]
+      simp only [ctxAfter, pullP]
+      have hne : ((l + 1 : Nat) : Int) ≠ 0 := by omega
+      rw [if_neg hne]
+      have hl' : (if P[m].2.2 = true then ((c + 1 : Nat) : Int) - 1 else ((l + 1 : Nat) : Int) - 1) =
+          (((if P[m].2.2 = true then c else l : Nat)) : Int) := by
+        split <;> omega
+      simp only [hl']
+      have hnext := (ih (P.length - (m + 1)) (by omega) (m + 1) rfl).2
+        (if P[m].2.2 = true then c else l) (by
+          by_cases hb : P[m].2.2 = true
+          · rw [if_pos hb]
+            exact ⟨m, by omega, by rw [flagAt_get P m hm]; exact hb, by omega, fun g h1 h2 => by omega,
+              Nat.le_refl _⟩
+          · rw [if_neg hb]
+            exact ⟨f, by omega, hff, by omega, fun g h1 h2 => by
+              by_cases e : g = m
+              · subst e; rw [flagAt_get P g hm]; simpa using hb
+              · exact hfg g h1 (by omega), by omega⟩) fa fl (by omega) (by omega)
+      unfold aft at hnext
+      revert hnext
+      cases hr : (ctxAfter ((c + 1 : Nat) : Int) fin fa (P.drop (m + 1))
+          (((if P[m].2.2 = true then c else l : Nat)) : Int)).2 with
+      | none =>
+        intro hnext
+        dsimp only at hnext ⊢
+        rw [winFrom_cons c P m hm, cell_row c P m (near_true _ _ _ f hff (by omega) (by omega))
+          (Or.inr (near_true _ _ _ f hff (by omega) (by omega))), List.getElem?_eq_getElem hm]
+        simp only [Option.toList_some, List.map_cons, List.map_nil, List.singleton_append]
+        rw [hnext]
+      | some ps =>
+        intro hnext
+        dsimp only at hnext ⊢
+        rw [winFrom_cons c P m hm, cell_row c P m (near_true _ _ _ f hff (by omega) (by omega))
+          (Or.inr (near_true _ _ _ f hff (by omega) (by omega))), List.getElem?_eq_getElem hm]
+        simp only [Option.toList_some, List.map_cons, List.map_nil, List.singleton_append]
+        have := gen_and_pre [ofP P[m]] (ctxAfter ((c + 1 : Nat) : Int) fin fa (P.drop (m + 1))
+          (((if P[m].2.2 = true then c else l : Nat)) : Int)).1 (ctxLoop ((c + 1 : Nat) : Int) fin fl ps)
+        simp only [List.singleton_append] at this
+        rw [this, hnext]
+    · unfold aft
+      rw [List.drop_eq_nil_of_le (by omega), winFrom_end c P m (by omega)]
+      have hne : ((l + 1 : Nat) : Int) ≠ 0 := by omega
+      simp only [ctxAfter]
+      rw [if_neg hne]
+      simp only [pullP]
+      cases fin with
+      | error e => rfl
+      | ok u => cases u; rfl
+
 end PyLean.TextLibs.Difflib
