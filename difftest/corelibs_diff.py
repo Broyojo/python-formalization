@@ -6057,6 +6057,8 @@ def enumdc_gboundrepr(rng):
 
 
 def enumdc_gen(rng):
+    if rng.random() < float(os.environ.get("ENUMDC_DP", ".04")):
+        return enumdc_dpgen(rng)
     if rng.random() < float(os.environ.get("ENUMDC_D1", ".06")):
         return enumdc_d1gen(rng)
     if rng.random() < float(os.environ.get("ENUMDC_E5", ".06")):
@@ -9368,8 +9370,204 @@ def enumdc_e5gen(rng):
     return None
 
 
+# ---- dp_: _process_class built for real (Lib/dataclasses.py:1002-1250), against DcProcessDiff.lean ----
+import typing as enumdc_typing  # noqa: E402
+
+enumdc_DPFAC = [(lambda k: (lambda: k))(k) for k in range(10)]
+
+
+class enumdc_DPMeta(type):
+    log = None
+    target = None
+
+    def __setattr__(cls, n, v):
+        if enumdc_DPMeta.log is not None:
+            enumdc_DPMeta.log.append(["C" if cls is enumdc_DPMeta.target else "N", "set", n, enumdc_dpkind(v)])
+        super().__setattr__(n, v)
+
+    def __delattr__(cls, n):
+        if enumdc_DPMeta.log is not None:
+            enumdc_DPMeta.log.append(["C" if cls is enumdc_DPMeta.target else "N", "del", n, ""])
+        super().__delattr__(n)
+
+
+def enumdc_dpkind(v):
+    if v is None:
+        return "None"
+    if isinstance(v, bool):
+        return "b:%s" % v
+    if isinstance(v, int):
+        return "i:%d" % v
+    if isinstance(v, str):
+        return "s:" + v
+    if isinstance(v, tuple):
+        return "t:" + ",".join(enumdc_dpkind(x) for x in v)
+    if isinstance(v, dict):
+        return "d:" + ",".join(v)
+    if isinstance(v, enumdc_dc._DataclassParams):
+        return "params"
+    if v is enumdc_dc._auto_docstring:
+        return "autodoc"
+    if callable(v) and hasattr(v, "__name__"):
+        return "f:" + v.__name__
+    return "?:" + type(v).__name__
+
+
+def enumdc_dpfield(f):
+    kw = {}
+    if f["default"] is not None:
+        kw["default"] = [] if f["unhash"] else f["default"]
+    if f["factory"] is not None:
+        kw["default_factory"] = enumdc_DPFAC[f["factory"]]
+    kw["init"] = f["init"]
+    kw["repr"] = f["repr"]
+    kw["hash"] = f["hash"]
+    kw["compare"] = f["compare"]
+    if f["kw"] is not None:
+        kw["kw_only"] = f["kw"]
+    return enumdc_dc.field(**kw)
+
+
+def enumdc_dpann(kind):
+    return {"plain": int, "classvar": enumdc_typing.ClassVar[int], "initvar": enumdc_dc.InitVar[int],
+            "kw": enumdc_dc.KW_ONLY}[kind]
+
+
+def enumdc_dpbuild(case):
+    bases = []
+    for i, b in enumerate(case["bases"]):
+        if b["plain"]:
+            ns = {}
+            if b["post"]:
+                ns["__post_init__"] = lambda self, *a: None
+            bases.append(enumdc_DPMeta("P%d" % i, (), ns))
+        else:
+            ns = {"__annotations__": {}}
+            for f in b["fields"]:
+                ns["__annotations__"][f["name"]] = enumdc_dpann(f["kind"])
+                ns[f["name"]] = enumdc_dpfield(f)
+            bases.append(enumdc_dc.dataclass(frozen=b["frozen"])(enumdc_DPMeta("B%d" % i, (), ns)))
+    ns = {"__annotations__": {}}
+    if case["module"] != "here":
+        ns["__module__"] = case["module"]
+    for a in case["anns"]:
+        ns["__annotations__"][a["name"]] = enumdc_dpann(a["kind"])
+        at = a["attr"]
+        if at[0] == "value":
+            ns[a["name"]] = at[1]
+        elif at[0] == "list":
+            ns[a["name"]] = []
+        elif at[0] == "field":
+            ns[a["name"]] = enumdc_dpfield(at[1])
+    if case["stray"] is not None:
+        ns[case["stray"]] = enumdc_dc.field()
+    for d in case["defined"]:
+        if d == "__hashnone__":
+            ns["__hash__"] = None
+        elif d == "__doc__":
+            ns["__doc__"] = "D"
+        elif d == "__docempty__":
+            ns["__doc__"] = ""
+        elif d == "__slots__":
+            ns["__slots__"] = ()
+        elif d == "__match_args__":
+            ns["__match_args__"] = ("q",)
+        else:
+            ns[d] = (lambda n: (lambda *a, **k: n))(d)
+            ns[d].__name__ = d
+    return enumdc_DPMeta("C", tuple(bases), ns)
+
+
+def enumdc_dpinit(fields, std_fields, kw_only_fields, frozen, has_post_init, self_name, func_builder, slots):
+    # The `_init_fn` stub (its own row); DcProcessDiff.lean's dpInitFn builds the same text.
+    func_builder.add_fn('__init__', [self_name] + [f.name for f in std_fields] + [f.name for f in kw_only_fields],
+                        ['  # ' + ','.join(f.name for f in fields) + '|' + repr(frozen) + '|' + repr(has_post_init)
+                         + '|' + repr(slots), '  pass'])
+
+
+def enumdc_dprun(case):
+    C = enumdc_dpbuild(case)
+    txts = []
+
+    def spy(txt, g, ns):
+        txts.append(txt)
+        return exec(txt, g, ns)
+    enumdc_DPMeta.log = log = []
+    enumdc_DPMeta.target = C
+    enumdc_dc.exec = spy
+    real_init = enumdc_dc._init_fn
+    enumdc_dc._init_fn = enumdc_dpinit
+    try:
+        r = enumdc_dc.dataclass(**case["params"])(C)
+        out = ["ok", [[n, f._field_type.name, enumdc_dpkind(f.kw_only)] for n, f in r.__dataclass_fields__.items()]]
+    except Exception as e:
+        out = ["exc", type(e).__name__, str(e)]
+    finally:
+        del enumdc_dc.exec
+        enumdc_dc._init_fn = real_init
+        enumdc_DPMeta.log = None
+        enumdc_DPMeta.target = None
+    return {"ok": [out, log, txts]}
+
+
+def enumdc_dpparam(rng, p):
+    return rng.choice([True, False, 0, 1, None]) if rng.random() < .1 else p
+
+
+def enumdc_dpgen(rng):
+    params = {"init": rng.random() < .85, "repr": rng.random() < .85, "eq": rng.random() < .85,
+              "order": rng.random() < .2, "unsafe_hash": rng.random() < .15, "frozen": rng.random() < .25,
+              "match_args": rng.random() < .85, "kw_only": rng.random() < .15, "slots": rng.random() < .12,
+              "weakref_slot": rng.random() < .05}
+    params = {k: enumdc_dpparam(rng, v) for k, v in params.items()}
+    # `_add_slots` has its own difftest (d1/dc_class cases): slots stays false here, weakref_slot does not.
+    params["slots"] = rng.choice([False, False, 0, None])
+    bases = []
+    for i in range(rng.choice([0, 0, 1, 1, 2])):
+        if rng.random() < .2:
+            bases.append({"plain": True, "post": rng.random() < .5})
+        else:
+            b = enumdc_gbase(rng)
+            b["plain"] = False
+            b["frozen"] = rng.choice([params["frozen"], params["frozen"], True, False, 0, None])
+            bases.append(b)
+    anns = []
+    for name in rng.sample(["a", "b", "c", "e", "f", "self"], rng.randrange(0, 5)):
+        kind = rng.choice(["plain", "plain", "plain", "plain", "classvar", "initvar"])
+        r = rng.randrange(0, 7)
+        if r <= 1:
+            attr = ["missing"]
+        elif r <= 3:
+            attr = ["value", rng.randrange(0, 5)]
+        elif r == 4 and rng.random() < .3:
+            attr = ["list"]
+        else:
+            attr = ["field", enumdc_gfield(rng, name, kind)]
+            if rng.random() < .9 and kind != "plain":
+                attr[1]["factory"] = None
+            if rng.random() < .9 and kind == "classvar":
+                attr[1]["kw"] = None
+        anns.append({"name": name, "kind": kind, "attr": attr})
+    if rng.random() < .15:
+        anns.insert(rng.randrange(0, len(anns) + 1), {"name": "_", "kind": "kw", "attr": ["missing"]})
+    if rng.random() < .03:
+        anns.insert(rng.randrange(0, len(anns) + 1), {"name": "__", "kind": "kw", "attr": ["missing"]})
+    defined = [n for n in ["__repr__", "__eq__", "__lt__", "__ge__", "__setattr__", "__delattr__", "__init__",
+                           "__match_args__", "__replace__", "__hash__", "__hashnone__", "__post_init__", "__doc__",
+                           "__docempty__", "__slots__"] if rng.random() < .05]
+    if "__hash__" in defined and "__hashnone__" in defined:
+        defined.remove("__hashnone__")
+    if "__doc__" in defined and "__docempty__" in defined:
+        defined.remove("__docempty__")
+    return {"fn": "enumdc.dp_class", "params": params, "bases": bases, "anns": anns,
+            "stray": "s" if rng.random() < .03 else None, "defined": defined,
+            "module": "here" if rng.random() < .9 else "enumdc_no_such_module"}
+
+
 def enumdc_run(case):
     fn = case["fn"].split(".")[1]
+    if fn == "dp_class":
+        return enumdc_dprun(case)
     if fn.startswith("d1_"):
         return enumdc_d1run(case)
     if fn.startswith("e5_"):

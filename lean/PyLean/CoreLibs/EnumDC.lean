@@ -13,6 +13,7 @@ import PyLean.CoreLibs.EnumDC.EnumTypeNewProps
 import PyLean.CoreLibs.EnumDC.SimpleEnumProps
 import PyLean.CoreLibs.EnumDC.DcHelpersProps
 import PyLean.CoreLibs.EnumDC.DcSlotsProps
+import PyLean.CoreLibs.EnumDC.DcProcessProps
 
 /-! Registry for the `EnumDC` area of CoreLibs: Lib/enum.py, Lib/dataclasses.py, CPython 3.15.2. -/
 
@@ -102,6 +103,16 @@ def entries : List Entry := [
     status := .proven
     prop := ``AddSlotsExactAll
     thm := some ``addSlotsExactAll_proven },
+  { id := "corelibs-dc-process-class"
+    pyFile := "Lib/dataclasses.py"
+    pyFns := ["_process_class", "_fields_in_init_order", "_set_new_attribute", "_frozen_set_del_attr", "_hash_add",
+              "_FuncBuilder.add_fns_to_class"]
+    statement := "_process_class finds globals, sets __dataclass_params__, merges the fields of the dataclass bases in reversed MRO order with the and/or of their frozen flags, scans the FORWARDREF annotations (KW_ONLY once, else _get_field with the current kw_only), replaces or deletes Field class attributes, rejects a Field without annotation and frozen/non-frozen inheritance, sets __dataclass_fields__, rejects order without eq, then builds __init__ (through _init_fn), __replace__, the exact source text of __repr__, __eq__, the four ordering methods, the frozen __setattr__/__delattr__ and __hash__ by the table, execs it and adds the methods (overwrite TypeErrors), sets __doc__ and __match_args__, checks weakref_slot, runs _add_slots and abc.update_abstractmethods, in that order, every failure going out where it happens."
+    source := "Lib/dataclasses.py:1002-1250"
+    status := .proven
+    prop := ``ProcessClassExactAll
+    thm := some ``processClassExactAll_proven
+    notes := "Scope: classes by identity; field, annotation and namespace keys exact str; _get_field, _get_type_from_annotation, _init_fn, _DataclassParams(...), annotationlib.get_annotations, abc.update_abstractmethods and exec(txt, globals, ns) with the __create_fn__ call are callbacks whose arguments are pinned (the exec text exactly)." },
   { id := "corelibs-dc-create-slots"
     pyFile := "Lib/dataclasses.py"
     pyFns := ["_create_slots"]

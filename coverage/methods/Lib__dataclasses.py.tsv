@@ -32,7 +32,7 @@ Lib/dataclasses.py	929	934	_hash_set_none	_hash_set_none(cls, fields, func_build
 Lib/dataclasses.py	936	942	_hash_add	_hash_add(cls, fields, func_builder)	modelled	corelibs-dc-hash-fields	
 Lib/dataclasses.py	944	947	_hash_exception	_hash_exception(cls, fields, func_builder)	modelled	corelibs-dc-hash-exception	
 Lib/dataclasses.py	983	997	_AutoDocstring.__get__	__get__(self, _obj, cls)	modelled	corelibs-dc-auto-doc	
-Lib/dataclasses.py	1002	1250	_process_class	_process_class(cls, init, repr, eq, order, unsafe_hash, frozen, match_args, kw_only, slots, weakref_slot)	todo		changed-in-3.15: not yet mirrored: the 3.15.2 body (lines 1002-1250) needs phases for the MRO field merge, annotation scan via _get_field, the class-attribute cleanup, the abc/__match_args__/__replace__/doc steps and the _FuncBuilder text of every generated method; the reviewed pieces (_get_field, _init_fn, add_fns_to_class, _add_slots) are ready to compose
+Lib/dataclasses.py	1002	1250	_process_class	_process_class(cls, init, repr, eq, order, unsafe_hash, frozen, match_args, kw_only, slots, weakref_slot)	modelled	corelibs-dc-process-class	
 Lib/dataclasses.py	1258	1259	_dataclass_getstate	_dataclass_getstate(self)	modelled	corelibs-dc-getstate	
 Lib/dataclasses.py	1262	1265	_dataclass_setstate	_dataclass_setstate(self, state)	modelled	corelibs-dc-setstate	
 Lib/dataclasses.py	1268	1288	_get_slots	_get_slots(cls)	modelled	corelibs-dc-get-slots	
