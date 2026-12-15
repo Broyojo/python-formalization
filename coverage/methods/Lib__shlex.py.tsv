@@ -1,16 +1,16 @@
 file	line	endline	name	signature	status	entry	note
-Lib/shlex.py	17	64	shlex.__init__	__init__(self, instream=None, infile=None, posix=False, punctuation_chars=False)	modelled	textlibs-shlex-init
+Lib/shlex.py	17	64	shlex.__init__	__init__(self, instream=None, infile=None, posix=False, punctuation_chars=False)	modelled	textlibs-shlex-init	
 Lib/shlex.py	67	68	shlex.punctuation_chars	punctuation_chars(self)	excluded		trivial: a property whose body returns the _punctuation_chars field, no branch; read_token's uses of it are Cfg.punct in ShlexModel.lean
-Lib/shlex.py	70	74	shlex.push_token	push_token(self, tok)	todo		withdrawn: awaiting re-review: textlibs-shlex-push-token (debug >= 1 test, its error and the exact print now pinned)
-Lib/shlex.py	76	88	shlex.push_source	push_source(self, newstream, newfile=None)	todo		withdrawn: awaiting re-review: textlibs-shlex-push-source (if self.debug, file vs stream message on newfile is not None, errors after the push now pinned)
-Lib/shlex.py	90	97	shlex.pop_source	pop_source(self)	todo		withdrawn: awaiting re-review: textlibs-shlex-pop-source (debug print with str() and %d errors after the pop, closed stream on IndexError now pinned)
-Lib/shlex.py	99	129	shlex.get_token	get_token(self)	todo		withdrawn: awaiting re-review: textlibs-shlex-get-token (popping-token and token= prints, object state on every error, while-vs-if witness now pinned)
-Lib/shlex.py	131	275	shlex.read_token	read_token(self)	todo		withdrawn: awaiting re-review: textlibs-shlex-read-token (every debug print and the lexer state on each exception now pinned)
-Lib/shlex.py	277	285	shlex.sourcehook	sourcehook(self, newfile)	modelled	textlibs-shlex-sourcehook
-Lib/shlex.py	287	293	shlex.error_leader	error_leader(self, infile=None, lineno=None)	modelled	textlibs-shlex-error-leader
+Lib/shlex.py	70	74	shlex.push_token	push_token(self, tok)	modelled	textlibs-shlex-push-token	
+Lib/shlex.py	76	88	shlex.push_source	push_source(self, newstream, newfile=None)	modelled	textlibs-shlex-push-source	
+Lib/shlex.py	90	97	shlex.pop_source	pop_source(self)	modelled	textlibs-shlex-pop-source	
+Lib/shlex.py	99	129	shlex.get_token	get_token(self)	modelled	textlibs-shlex-get-token	
+Lib/shlex.py	131	275	shlex.read_token	read_token(self)	modelled	textlibs-shlex-read-token,textlibs-shlex-join-round-trip	
+Lib/shlex.py	277	285	shlex.sourcehook	sourcehook(self, newfile)	modelled	textlibs-shlex-sourcehook	
+Lib/shlex.py	287	293	shlex.error_leader	error_leader(self, infile=None, lineno=None)	modelled	textlibs-shlex-error-leader	
 Lib/shlex.py	295	296	shlex.__iter__	__iter__(self)	excluded		trivial: returns self, no branch; iteration goes through __next__ (textlibs-shlex-next, listAll in ShlexObj.lean)
-Lib/shlex.py	298	302	shlex.__next__	__next__(self)	modelled	textlibs-shlex-next,textlibs-shlex-join-round-trip
-Lib/shlex.py	304	312	split	split(s, comments=False, posix=True)	modelled	textlibs-shlex-split,textlibs-shlex-join-round-trip
-Lib/shlex.py	315	317	join	join(split_command)	todo		withdrawn: awaiting re-review: textlibs-shlex-join (' ' separator, per-item quote over a fallible iterable now pinned)
-Lib/shlex.py	320	338	quote	quote(s)	todo		withdrawn: awaiting re-review: textlibs-shlex-quote (safe_chars fast path returns the string unchanged, exact class and replacement now pinned)
-Lib/shlex.py	341	343	_print_tokens	_print_tokens(lexer)	modelled	textlibs-shlex-print-tokens
+Lib/shlex.py	298	302	shlex.__next__	__next__(self)	modelled	textlibs-shlex-next,textlibs-shlex-join-round-trip	
+Lib/shlex.py	304	312	split	split(s, comments=False, posix=True)	modelled	textlibs-shlex-split,textlibs-shlex-join-round-trip	
+Lib/shlex.py	315	317	join	join(split_command)	modelled	textlibs-shlex-join,textlibs-shlex-join-round-trip	
+Lib/shlex.py	320	338	quote	quote(s)	modelled	textlibs-shlex-quote,textlibs-shlex-quote-type	
+Lib/shlex.py	341	343	_print_tokens	_print_tokens(lexer)	modelled	textlibs-shlex-print-tokens	
