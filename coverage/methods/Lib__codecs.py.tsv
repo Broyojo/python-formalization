@@ -1,31 +1,31 @@
 file	line	endline	name	signature	status	entry	note
-Lib/codecs.py	94	107	CodecInfo.__new__	__new__(cls, encode, decode, streamreader=None, streamwriter=None, incrementalencoder=None, incrementaldecoder=None, name=None, *, _is_text_encoding=None)	modelled	unicodeobj-codecs-py-codecinfo-new	awaiting review: entry unicodeobj-codecs-py-codecinfo-new
-Lib/codecs.py	109	112	CodecInfo.__repr__	__repr__(self)	modelled	unicodeobj-codecs-py-codecinfo-repr	awaiting review: entry unicodeobj-codecs-py-codecinfo-repr
-Lib/codecs.py	114	115	CodecInfo.__getnewargs__	__getnewargs__(self)	modelled	unicodeobj-codecs-py-codecinfo-getnewargs	awaiting review: entry unicodeobj-codecs-py-codecinfo-getnewargs
+Lib/codecs.py	94	107	CodecInfo.__new__	__new__(cls, encode, decode, streamreader=None, streamwriter=None, incrementalencoder=None, incrementaldecoder=None, name=None, *, _is_text_encoding=None)	todo		withdrawn: Cls has no case for tp_new_wrapper's staticbase check (Objects/typeobject.c:10551-10570), so tuple.__new__(time.struct_time) \"is not safe, use time.struct_time.__new__()\" and type(sys.version_info) \"cannot create ... instances\" TypeErrors at codecs.py:97 are unrepresentable; the check-free model passes every clause (unicodeobj-codecs-py-codecinfo-new, review 2026-12-15)
+Lib/codecs.py	109	112	CodecInfo.__repr__	__repr__(self)	modelled	unicodeobj-codecs-py-codecinfo-repr	
+Lib/codecs.py	114	115	CodecInfo.__getnewargs__	__getnewargs__(self)	modelled	unicodeobj-codecs-py-codecinfo-getnewargs	
 Lib/codecs.py	141	158	Codec.encode	encode(self, input, errors='strict')	todo		awaiting policy: NotImplementedError stub
 Lib/codecs.py	160	181	Codec.decode	decode(self, input, errors='strict')	todo		awaiting policy: NotImplementedError stub
-Lib/codecs.py	189	198	IncrementalEncoder.__init__	__init__(self, errors='strict')	modelled	unicodeobj-codecs-py-encoder-state	awaiting review: entry unicodeobj-codecs-py-encoder-state
+Lib/codecs.py	189	198	IncrementalEncoder.__init__	__init__(self, errors='strict')	modelled	unicodeobj-codecs-py-encoder-state	
 Lib/codecs.py	200	204	IncrementalEncoder.encode	encode(self, input, final=False)	todo		awaiting policy: NotImplementedError stub
 Lib/codecs.py	206	209	IncrementalEncoder.reset	reset(self)	excluded		no-behaviour: docstring-only body (codecs.py:206-209); returns None with no effect on self or its arguments; the reset hook for subclasses, whose overrides are modelled with them
 Lib/codecs.py	211	215	IncrementalEncoder.getstate	getstate(self)	todo		awaiting policy: constant-return base method (body is `return 0`)
 Lib/codecs.py	217	221	IncrementalEncoder.setstate	setstate(self, state)	excluded		no-behaviour: docstring-only body (codecs.py:217-221); returns None, ignores state, no effect; the setstate hook for subclasses, whose overrides are modelled with them
-Lib/codecs.py	229	232	BufferedIncrementalEncoder.__init__	__init__(self, errors='strict')	modelled	unicodeobj-codecs-py-encoder-state	awaiting review: entry unicodeobj-codecs-py-encoder-state
+Lib/codecs.py	229	232	BufferedIncrementalEncoder.__init__	__init__(self, errors='strict')	modelled	unicodeobj-codecs-py-encoder-state	
 Lib/codecs.py	234	237	BufferedIncrementalEncoder._buffer_encode	_buffer_encode(self, input, errors, final)	todo		awaiting policy: NotImplementedError stub
-Lib/codecs.py	239	245	BufferedIncrementalEncoder.encode	encode(self, input, final=False)	modelled	unicodeobj-codecs-py-buffered-code	awaiting review: entry unicodeobj-codecs-py-buffered-code
-Lib/codecs.py	247	249	BufferedIncrementalEncoder.reset	reset(self)	modelled	unicodeobj-codecs-py-encoder-state	awaiting review: entry unicodeobj-codecs-py-encoder-state
-Lib/codecs.py	251	252	BufferedIncrementalEncoder.getstate	getstate(self)	modelled	unicodeobj-codecs-py-encoder-state	awaiting review: entry unicodeobj-codecs-py-encoder-state
-Lib/codecs.py	254	255	BufferedIncrementalEncoder.setstate	setstate(self, state)	modelled	unicodeobj-codecs-py-encoder-state	awaiting review: entry unicodeobj-codecs-py-encoder-state
-Lib/codecs.py	263	271	IncrementalDecoder.__init__	__init__(self, errors='strict')	modelled	unicodeobj-codecs-py-decoder-state	awaiting review: entry unicodeobj-codecs-py-decoder-state
+Lib/codecs.py	239	245	BufferedIncrementalEncoder.encode	encode(self, input, final=False)	modelled	unicodeobj-codecs-py-buffered-code	
+Lib/codecs.py	247	249	BufferedIncrementalEncoder.reset	reset(self)	modelled	unicodeobj-codecs-py-encoder-state	
+Lib/codecs.py	251	252	BufferedIncrementalEncoder.getstate	getstate(self)	modelled	unicodeobj-codecs-py-encoder-state	
+Lib/codecs.py	254	255	BufferedIncrementalEncoder.setstate	setstate(self, state)	modelled	unicodeobj-codecs-py-encoder-state	
+Lib/codecs.py	263	271	IncrementalDecoder.__init__	__init__(self, errors='strict')	modelled	unicodeobj-codecs-py-decoder-state	
 Lib/codecs.py	273	277	IncrementalDecoder.decode	decode(self, input, final=False)	todo		awaiting policy: NotImplementedError stub
 Lib/codecs.py	279	282	IncrementalDecoder.reset	reset(self)	excluded		no-behaviour: docstring-only body (codecs.py:279-282); returns None with no effect on self or its arguments; the reset hook for subclasses, whose overrides are modelled with them
 Lib/codecs.py	284	296	IncrementalDecoder.getstate	getstate(self)	todo		awaiting policy: constant-return base method (body is `return (b\"\", 0)`)
 Lib/codecs.py	298	304	IncrementalDecoder.setstate	setstate(self, state)	excluded		no-behaviour: docstring-only body (codecs.py:298-304); returns None, ignores state, no effect (so setstate((b\"\", 0)) matches the equally empty reset()); the setstate hook for subclasses
-Lib/codecs.py	312	315	BufferedIncrementalDecoder.__init__	__init__(self, errors='strict')	modelled	unicodeobj-codecs-py-decoder-state	awaiting review: entry unicodeobj-codecs-py-decoder-state
+Lib/codecs.py	312	315	BufferedIncrementalDecoder.__init__	__init__(self, errors='strict')	modelled	unicodeobj-codecs-py-decoder-state	
 Lib/codecs.py	317	320	BufferedIncrementalDecoder._buffer_decode	_buffer_decode(self, input, errors, final)	todo		awaiting policy: NotImplementedError stub
-Lib/codecs.py	322	328	BufferedIncrementalDecoder.decode	decode(self, input, final=False)	modelled	unicodeobj-codecs-py-buffered-code	awaiting review: entry unicodeobj-codecs-py-buffered-code
-Lib/codecs.py	330	332	BufferedIncrementalDecoder.reset	reset(self)	modelled	unicodeobj-codecs-py-decoder-state	awaiting review: entry unicodeobj-codecs-py-decoder-state
-Lib/codecs.py	334	336	BufferedIncrementalDecoder.getstate	getstate(self)	modelled	unicodeobj-codecs-py-decoder-state	awaiting review: entry unicodeobj-codecs-py-decoder-state
-Lib/codecs.py	338	340	BufferedIncrementalDecoder.setstate	setstate(self, state)	modelled	unicodeobj-codecs-py-decoder-state	awaiting review: entry unicodeobj-codecs-py-decoder-state
+Lib/codecs.py	322	328	BufferedIncrementalDecoder.decode	decode(self, input, final=False)	modelled	unicodeobj-codecs-py-buffered-code	
+Lib/codecs.py	330	332	BufferedIncrementalDecoder.reset	reset(self)	modelled	unicodeobj-codecs-py-decoder-state	
+Lib/codecs.py	334	336	BufferedIncrementalDecoder.getstate	getstate(self)	modelled	unicodeobj-codecs-py-decoder-state	
+Lib/codecs.py	338	340	BufferedIncrementalDecoder.setstate	setstate(self, state)	modelled	unicodeobj-codecs-py-decoder-state	
 Lib/codecs.py	351	374	StreamWriter.__init__	__init__(self, stream, errors='strict')	todo		
 Lib/codecs.py	376	381	StreamWriter.write	write(self, object)	todo		candidates:pyio-bytesio-getvalue-zero-fill,pyio-bytesio-tell-after-write,pyio-bytesio-writes-concat,pyio-stringio-writes-twins,pyio-stringio-writes-twins-not-none
 Lib/codecs.py	383	388	StreamWriter.writelines	writelines(self, list)	todo		
@@ -84,7 +84,7 @@ Lib/codecs.py	995	1007	getincrementalencoder	getincrementalencoder(encoding)	mod
 Lib/codecs.py	1009	1021	getincrementaldecoder	getincrementaldecoder(encoding)	modelled	unicodeobj-codecs-capi-matches-lib	
 Lib/codecs.py	1023	1031	getreader	getreader(encoding)	modelled	unicodeobj-codecs-capi-matches-lib	
 Lib/codecs.py	1033	1041	getwriter	getwriter(encoding)	modelled	unicodeobj-codecs-capi-matches-lib	
-Lib/codecs.py	1043	1059	iterencode	iterencode(iterator, encoding, errors='strict', **kwargs)	modelled	unicodeobj-codecs-py-iterencode	awaiting review: entry unicodeobj-codecs-py-iterencode
-Lib/codecs.py	1061	1077	iterdecode	iterdecode(iterator, encoding, errors='strict', **kwargs)	modelled	unicodeobj-codecs-py-iterencode	awaiting review: entry unicodeobj-codecs-py-iterencode
-Lib/codecs.py	1081	1089	make_identity_dict	make_identity_dict(rng)	modelled	unicodeobj-codecs-py-identity-dict	awaiting review: entry unicodeobj-codecs-py-identity-dict
-Lib/codecs.py	1091	1110	make_encoding_map	make_encoding_map(decoding_map)	modelled	unicodeobj-codecs-py-encoding-map	awaiting review: entry unicodeobj-codecs-py-encoding-map
+Lib/codecs.py	1043	1059	iterencode	iterencode(iterator, encoding, errors='strict', **kwargs)	modelled	unicodeobj-codecs-py-iterencode	
+Lib/codecs.py	1061	1077	iterdecode	iterdecode(iterator, encoding, errors='strict', **kwargs)	modelled	unicodeobj-codecs-py-iterencode	
+Lib/codecs.py	1081	1089	make_identity_dict	make_identity_dict(rng)	todo		withdrawn: dict-key == is a total Bool hook (Hooks.keq) and the success clause is gated on KeqLaws, so an __eq__ that raises during {i:i for i in rng} (a same-hash key already stored) is unrepresentable and any result for a non-equivalence == passes; DictSet.Probe models fallible probing (unicodeobj-codecs-py-identity-dict, review 2026-12-15)
+Lib/codecs.py	1091	1110	make_encoding_map	make_encoding_map(decoding_map)	todo		withdrawn: both dict probes (v in m at :1106, m[v] = at :1107/:1109) compare with the total Bool Hooks.keq and the success clause is gated on KeqLaws, so a target whose __eq__ raises against a same-hash stored target is unrepresentable and any result for a non-equivalence == passes; DictSet.Probe models fallible probing (unicodeobj-codecs-py-encoding-map, review 2026-12-15)
