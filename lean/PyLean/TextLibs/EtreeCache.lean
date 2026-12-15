@@ -5,8 +5,8 @@ ElementPath's selector cache as global state (Lib/xml/etree/ElementPath.py:355, 
 CPython 3.15.2), threaded through the nested ElementPath calls that predicates make, with the
 generators run lazily: a consumer pulls elements until it stops.
 
-Nested calls. A predicate calls back into its element: `elem.find(tag)` (:273),
-`elem.findall(tag)` (:288), `elem.iterfind(tag)` (:294) and `parent.findall(elem.tag)` (:336).
+Nested calls. A predicate calls back into its element: `elem.find(tag)` (:274),
+`elem.findall(tag)` (:286), `elem.iterfind(tag)` (:292) and `parent.findall(elem.tag)` (:336).
 On the pure-Python twin these are `ElementPath.find/findall/iterfind(self, path, None)`
 (ElementTree.py:286, 313, 325); on the C accelerator `find` and `findall` go to the same
 `xml.etree.ElementPath` module (`st->elementpath_obj`, Modules/_elementtree.c:4486) only when
@@ -44,7 +44,7 @@ inductive Halt where
   | raise (x : PyExc)
   deriving DecidableEq, Repr
 
-/-- A step's own state across its inputs: `result_map`'s keys for `..` (:217), the position
+/-- A step's own state across its inputs: `result_map`'s keys for `..` (:218), the position
 predicate's per-run `cache` (:327). -/
 inductive SSt where
   | none

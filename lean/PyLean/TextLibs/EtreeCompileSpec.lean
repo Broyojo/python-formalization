@@ -15,7 +15,7 @@ Positions are stated in list terms: `[n]` is the `n`-th element (`l[n-1]`), `[la
 operator's exception, the end of the tokens after a step, a `/` separator skipped, and the
 tokenizer's exception passed through unchanged. The `except StopIteration` at :391-392 is
 unreachable in 3.15.2: only `prepare_descendant` and `prepare_predicate` call `next()`, and both
-catch `StopIteration` themselves (:186-189, :233-236), so no constructor raises
+catch `StopIteration` themselves (:184-187, :233-236), so no constructor raises
 `SyntaxError("invalid path")`.
 -/
 
@@ -53,17 +53,17 @@ def predFormSpec (sig : S) (pred : List S) : Py (XNested → XE → XE → Py Bo
   let value := pred.getLastD []
   -- [@attribute], :247-254: elem.get(key) is not None
   if sig = lit "@-" then .ok fun _ _ e => .ok (decide (e.get p1 ≠ none))
-  -- [@attribute='value'], :255-267: get(key) == value
+  -- [@attribute='value'], :256-268: get(key) == value
   else if sig = lit "@-='" then .ok fun _ _ e => .ok (decide (e.get p1 = some value))
   -- [@attribute!='value']: the attribute exists and differs
   else if sig = lit "@-!='" then
     .ok fun _ _ e => .ok (match e.get p1 with | some a => decide (a ≠ value) | none => false)
-  -- [tag], :268-275: elem.find(tag) is not None
+  -- [tag], :269-276: elem.find(tag) is not None
   else if sig = lit "-" ∧ intLitSpec p0 = false then
     .ok fun N _ e => match N.find e p0 with
       | .error x => .error x
       | .ok r => .ok (r ≠ none)
-  -- [.='value'] / [tag='value'] / their negations, :276-305
+  -- [.='value'] / [tag='value'] / their negations, :277-305
   else if sig = lit ".='" ∨ sig = lit ".!='" ∨
       ((sig = lit "-='" ∨ sig = lit "-!='") ∧ intLitSpec p0 = false) then
     if p0 ≠ [] then
