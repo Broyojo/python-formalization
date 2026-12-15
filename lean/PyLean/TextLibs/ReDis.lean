@@ -68,7 +68,7 @@ def pyIndex {α : Type} (l : List α) (i : Int) : Py α :=
       | some x => .ok x
       | none => .error (.indexError "list index out of range")
 
-/-- `_PyEval_SliceIndex`, `Python/ceval.c:2940-2975`: a slice bound is clamped to the `Py_ssize_t`
+/-- `_PyEval_SliceIndex`, `Python/ceval.c:2949-2979`: a slice bound is clamped to the `Py_ssize_t`
 range. -/
 def clampSsize (x : Int) : Int := if x < -(2 ^ 63) then -(2 ^ 63) else if 2 ^ 63 - 1 < x then 2 ^ 63 - 1 else x
 
@@ -78,7 +78,7 @@ def adjustIdx (n : Nat) (x : Int) : Nat :=
   else if n ≤ x then n else x.toNat
 
 /-- `l[a:b]` on a list: `_PyList_BinarySlice`, `Objects/listobject.c:741-762` (`BINARY_SLICE`,
-`Python/bytecodes.c:1079-1104`); an empty list unless `a < b` once adjusted. -/
+`Python/bytecodes.c:1079-1106`); an empty list unless `a < b` once adjusted. -/
 def pySlice {α : Type} (l : List α) (a b : Int) : List α :=
   let a := adjustIdx l.length (clampSsize a)
   let b := adjustIdx l.length (clampSsize b)
@@ -106,7 +106,7 @@ def unpack4 : List Int → Py (Int × Int × Int × Int)
 def pyChr (a : Int) : Py Nat :=
   if 0 ≤ a ∧ a ≤ 0x10FFFF then .ok a.toNat else .error (.valueError "chr() arg not in range(0x110000)")
 
-/-- `x.to_bytes(4, 'little')`: `int_to_bytes_impl`, `Objects/longobject.c:6395-6420`, and
+/-- `x.to_bytes(4, 'little')`: `int_to_bytes_impl`, `Objects/longobject.c:6395-6425`, and
 `_PyLong_AsByteArray`, `:1125-1131` (a negative value, unsigned) and `:1248-1250` (too wide). -/
 def toBytes4 (x : Int) : Py (List Nat) :=
   if x < 0 then .error (.overflowError "can't convert negative int to unsigned")

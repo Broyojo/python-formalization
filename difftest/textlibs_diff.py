@@ -2820,6 +2820,11 @@ class ReArea:
         roll = r.random()
         if roll < 0.12:
             code = [r.choice(cls.DIS_WORDS) if r.random() < 0.3 else r.randrange(45) for _ in range(r.randrange(8))]
+        elif roll < 0.17:
+            # a `to` at or before its own line: JUMP or GROUPREF_EXISTS with a skip <= 0 between simple opcodes
+            jump = [15, r.choice([-1, -2, -3, 0])] if r.random() < 0.6 else [12, r.randrange(3), r.choice([-1, -2, 0])]
+            code = ([r.choice([0, 1, 2, 3, 21]) for _ in range(r.randrange(4))] + jump +
+                    [r.choice([0, 1, 2, 3, 21]) for _ in range(r.randrange(3))])
         elif roll < 0.5:
             for _ in range(r.choice([1, 1, 2, 3])):
                 k = r.random()
