@@ -2,6 +2,7 @@ import PyLean.DiffCore
 import PyLean.TextLibs.EtreeModel
 import PyLean.TextLibs.EtreePath
 import PyLean.TextLibs.EtreeXPath
+import PyLean.TextLibs.EtreeCache
 import PyLean.TextLibs.EtreeWriters
 import PyLean.TextLibs.EtreeAttrib
 import PyLean.TextLibs.EtreeRemove
@@ -172,23 +173,40 @@ def xpathRun (fn : String) (j : Json) : Except String Json := do
   let ns ← xnsOf j
   let K : EKind := if (← getStr j "impl") == "c" then .c else .py
   let fuel := 20
+  -- `_cache` before the call: `pre` throwaway paths compiled first (ElementPath.iterfind on a
+  -- dummy element), so the >100 clear meets the call's own and its nested inserts.
+  let pre ← match j.getObjVal? "pre" with
+    | .ok v => v.getNat?
+    | .error _ => pure 0
+  let c0 : XCache := (List.range pre).foldl
+    (fun c i => (iterfindCached c (lit ("zz" ++ toString i)) []).2) []
+  let keysJ : XCache → Json := fun c =>
+    Json.arr (c.map fun (k, _) => Json.arr #[strJ k.1, pairsJ' k.2]).toArray
+  let withKeys : Json → XCache → Json := fun r c => Json.mkObj [("ok", Json.mkObj [("res", r), ("keys", keysJ c)])]
   match fn with
-  | "etreepath.xfindall" => return encPy xids (xFindall fuel K [] root path ns).1
+  | "etreepath.xfindall" =>
+    let r := xsFindall fuel K c0 root path ns
+    return withKeys (encPy xids r.1) r.2
   | "etreepath.xfind" =>
-    return encPy (fun (r : Option XE) => match r with | some e => toJson e.id | none => Json.null)
-      (xFind fuel K [] root path ns).1
+    let r := xsFind fuel K c0 root path ns
+    return withKeys (encPy (fun (r : Option XE) => match r with | some e => toJson e.id | none => Json.null) r.1) r.2
   | "etreepath.xfindtext" =>
     let dflt ← match j.getObjVal? "dflt" with
       | .ok .null | .error _ => pure none
       | .ok v => some <$> nats v
-    return encPy (fun (r : Option S) => match r with | some x => strJ x | none => Json.null)
-      (xFindtext fuel K [] root path dflt ns).1
+    let r := xsFindtext fuel K c0 root path dflt ns
+    return withKeys (encPy (fun (r : Option S) => match r with | some x => strJ x | none => Json.null) r.1) r.2
   | "etreepath.xiter" =>
-    return match (xIterfind fuel K [] root path ns).1 with
+    -- iterfind, then the generator drained (`one`: a single next())
+    let one := match j.getObjVal? "one" with | .ok (.bool true) => true | _ => false
+    let r := xsCall fuel K root path ns (fun _ => one) c0
+    let res := match r.1 with
       | .err e => encPy (fun (_ : Unit) => Json.null) (.error e)
       | .none => Json.mkObj [("ok", Json.mkObj [("none", true)])]
-      | .gen (es, x) =>
-        Json.mkObj [("ok", Json.mkObj [("ids", xids es), ("exc", match x with | some e => excJ e | none => Json.null)])]
+      | .ran es h =>
+        Json.mkObj [("ok", Json.mkObj [("ids", xids es),
+          ("exc", match h with | .raise e => excJ e | _ => Json.null)])]
+    return withKeys res r.2
   | _ => throw s!"unknown fn {fn}"
 
 def pathRun (fn : String) (j : Json) : Except String Json := do

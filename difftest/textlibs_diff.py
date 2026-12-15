@@ -6332,7 +6332,8 @@ class EtreePathArea:
     XSTEPS_ODD = ["p:a", "p:b", "q:a", "x:y", "a.b", "}*", "{*}", "{d}a", "{ns}", "{u}*", "{d}1"]
     XPREDS = ["[@k]", "[@k='v']", "[@k!='v']", '[@m="w"]', "[@{ns}k]", "[a]", "[b]", "[a='v']", "[a!='v']",
               "[.='v']", "[.!='v']", "[.='']", "[.!='']", "[.='vw']", "[1]", "[2]", "[3]", "[last()]",
-              "[last()-1]", "[a!='']", "[c]", "[{*}a]", "[ 1 ]", "[last( )]", "[{ns}a]", "[@k='']"]
+              "[last()-1]", "[a!='']", "[c]", "[{*}a]", "[ 1 ]", "[last( )]", "[{ns}a]", "[@k='']",
+              "[a.b]", "[a.b='v']", "[a.b!='v']", "[{}a]", "[{*}b!='']", "[a.b][1]"]
     XPREDS_ODD = ["[@p:k]", "[0]", "[-1]", "[last()-0]", "[last()+1]", "[foo()]", "[last()-x]", "[last( )-1]",
                   "[a/b]", "[@k=v]", "[]", "[1", "[a='v'", "[p:a]", "[*]", "[1_0]", "[٢]", "[x='v']", "[a[1]]",
                   "[@k][1]", "[.]", "[" + "9" * 4301 + "]", "[last()-" + "1" * 4301 + "]"]
@@ -6430,8 +6431,12 @@ class EtreePathArea:
         c["path"] = cps(cls.xpath(r, c["nodes"]))
         c["impl"] = r.choice(["c", "py"])
         c["ns"] = cls.xns(r) if r.random() < 0.5 else None
+        # _cache before the call: the >100 clear against the call's own and its nested inserts
+        c["pre"] = r.choice([0, 0, 0, 0, 0, 50, 99, 100, 100, 101, 101, 102, 140])
         if f == "xfindtext":
             c["dflt"] = r.choice([None, cps("D")])
+        if f == "xiter":
+            c["one"] = r.random() < 0.4
         return c
 
     @classmethod
@@ -6488,20 +6493,37 @@ class EtreePathArea:
                 return {"exc": type(e).__name__, "msg": str(e)}
             return {"ok": drain(sel(None, iter(list(root))))}
         path, ns = txt(c["path"]), nsd(c["ns"])
+        EP._cache.clear()
+        dummy = cls.cmod.Element("r")
+        for i in range(c.get("pre", 0)):
+            EP.iterfind(dummy, "zz%d" % i)
+
+        def keys():
+            return [[cps(k[0]), [[cps(a), cps(b)] for a, b in k[1:]]] for k in EP._cache]
         if f == "xfindall":
-            return common.py_result(lambda: [ids[id(x)] for x in EP.findall(root, path, ns)])
+            res = common.py_result(lambda: [ids[id(x)] for x in EP.findall(root, path, ns)])
+            return {"ok": {"res": res, "keys": keys()}}
         if f == "xfind":
-            return common.py_result(lambda: (lambda x: None if x is None else ids[id(x)])(EP.find(root, path, ns)))
+            res = common.py_result(lambda: (lambda x: None if x is None else ids[id(x)])(EP.find(root, path, ns)))
+            return {"ok": {"res": res, "keys": keys()}}
         if f == "xfindtext":
             d = None if c["dflt"] is None else txt(c["dflt"])
-            return common.py_result(lambda: (lambda x: None if x is None else cps(x))(EP.findtext(root, path, d, ns)))
+            res = common.py_result(lambda: (lambda x: None if x is None else cps(x))(EP.findtext(root, path, d, ns)))
+            return {"ok": {"res": res, "keys": keys()}}
         try:
             it = EP.iterfind(root, path, ns)
         except Exception as e:
-            return {"exc": type(e).__name__, "msg": str(e)}
+            return {"ok": {"res": {"exc": type(e).__name__, "msg": str(e)}, "keys": keys()}}
         if it is None:
-            return {"ok": {"none": True}}
-        return {"ok": drain(it)}
+            return {"ok": {"res": {"ok": {"none": True}}, "keys": keys()}}
+        if c.get("one"):
+            try:
+                x = next(it, None)
+            except Exception as e:
+                return {"ok": {"res": {"ok": {"ids": [], "exc": exc(e)}}, "keys": keys()}}
+            return {"ok": {"res": {"ok": {"ids": [] if x is None else [ids[id(x)]], "exc": None}}, "keys": keys()}}
+        res = {"ok": drain(it)}
+        return {"ok": {"res": res, "keys": keys()}}
 
     @classmethod
     def gen(cls, r):
