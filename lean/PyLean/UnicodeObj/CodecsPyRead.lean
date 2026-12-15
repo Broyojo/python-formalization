@@ -19,13 +19,25 @@ answer; `self.read(...)` in `readline` is a parameter `R` (any override); `srRea
 "read" args`.
 
 **Exceptions.** An exception is a `PyExc` (class and message). `RX.ude e` says whether `e` is an
-instance of `UnicodeDecodeError` (subclasses included, the `except UnicodeDecodeError` test at :511)
-and gives its `start`, a `Py_T_PYSSIZET` member (Objects/exceptions.c:3701-3702), so reading
-`exc.start` never fails and is an `int`.
+instance of `UnicodeDecodeError` (subclasses included: the `except UnicodeDecodeError` test at :511
+is `PyErr_GivenExceptionMatches`, a subtype test on the class). `exc.start` (:514) is the attribute
+read `PyObject_GetAttr(exc, "start")`, resolved on the exception's class (`RX.start e`): when no
+class in its MRO before `UnicodeDecodeError` defines `start` and `__getattribute__` is not
+overridden, it is the `Py_T_PYSSIZET` member that `UnicodeDecodeError`'s own type carries
+(`UnicodeError_members`, Objects/exceptions.c:3701-3702, in `_PyExc_UnicodeDecodeError`'s
+`tp_members`, :3923; `PyMember_GetOne`
+answers `PyLong_FromSsize_t` of the C field, Python/structmember.c:75-77), `StartAttr.member n`, an `int`; a
+subclass that defines `start` (a class attribute, a property, any descriptor) or overrides
+`__getattribute__` shadows it, `StartAttr.user g`, and the read runs `g`: any code, which may raise,
+change `self` or the world, and answer any object (`None`, a `str`, an object with `__index__`).
+The answer is then the stop bound of `data[:exc.start]`, converted by `sliceIdx`
+(`_PyEval_SliceIndex`, Python/ceval.c:2948-2955, and `_PyEval_SliceIndexNotNone`, :2957-2979):
+`None` is no bound (the whole of `data`), an `int` its value, an object with `__index__` the hook's answer or exception, any other builtin the
+`TypeError` "slice indices must be integers or have an __index__ method".
 
 **Builtin operations** are computed with CPython's messages for `str`, `bytes`, `bytearray`, `int`,
 `bool`, `None` and lists; user objects go to the hooks (`Hooks`, `RX`). `str`'s `splitlines` is the
-reviewed `StrSearch.strSplitlines` (`STRINGLIB(splitlines)`, Objects/stringlib/split.h:324-388, with
+reviewed `StrSearch.strSplitlines` (`STRINGLIB(splitlines)`, Objects/stringlib/split.h:335-389, with
 the `Py_UNICODE_ISLINEBREAK` set \n \v \f \r \x1c \x1d \x1e \x85 U+2028 U+2029 and \r\n as one
 break), `bytes`' is `bytesSplitlines` (\n, \r, \r\n).
 
@@ -52,12 +64,20 @@ structure RB where
 
 abbrev RS (σ : Type) := RB × σ
 
+/-- How `exc.start` resolves on the exception's class: the C member on `UnicodeDecodeError`
+(Objects/exceptions.c:3701-3702, :3923) holding `n`, or a user override whose read runs `get`. -/
+inductive StartAttr (S : Type) where
+  | member (n : Int)
+  | user (get : PyS S Val)
+
 /-- What user code does inside `read`/`readline`, beyond `Hooks`. -/
 structure RX (S : Type) where
   /-- `self.decode(data, errors)`: the call, any answer or exception. -/
   decode : Val → Val → PyS S Val
-  /-- `isinstance(e, UnicodeDecodeError)` and then `e.start`. -/
-  ude : PyExc → Option Int
+  /-- `isinstance(e, UnicodeDecodeError)` (subclasses included). -/
+  ude : PyExc → Bool
+  /-- What `e.start` resolves to on `e`'s class. -/
+  start : PyExc → StartAttr S
   /-- `a op b` and the truth of its answer when a user object is involved. -/
   cmp : String → Val → Val → PyS S Bool
   /-- `len(v)` of a user object. -/
@@ -111,7 +131,7 @@ def cmpInt (op : String) (x y : Int) : Bool :=
 /-- `a op b` for an ordering `op`, used where one operand is an `int` (`chars < 0`, `chars >= 0`,
 `size < 0`, `len(...) >= chars`, `readsize < 8000`): two ints compare (`long_richcompare`); a user
 object or a tuple decides through the hook; any other builtin pair has no ordering, and
-`PyObject_RichCompare` raises (Objects/object.c:`do_richcompare`). -/
+`PyObject_RichCompare` raises (`do_richcompare`, Objects/object.c:1049-1094, message :1086-1090). -/
 def cmpV (X : RX (RS σ)) (op : String) (a b : Val) : PyS (RS σ) Bool :=
   match intOf a, intOf b with
   | some x, some y => pure (cmpInt op x y)
@@ -186,8 +206,9 @@ def imulV (X : RX (RS σ)) (v : Val) : PyS (RS σ) Val :=
   | .none => PyS.raise' (.typeError "unsupported operand type(s) for *=: 'NoneType' and 'int'")
   | v => X.imul v (.int 2)
 
-/-- `v.splitlines(keepends=k)`: `str.splitlines` (Objects/unicodeobject.c `unicode_splitlines_impl`
-→ `PyUnicode_Splitlines`), `bytes`/`bytearray.splitlines` (`stringlib_splitlines`), a user object's
+/-- `v.splitlines(keepends=k)`: `str.splitlines` (`unicode_splitlines_impl`, Objects/unicodeobject.c:13107-13112,
+→ `PyUnicode_Splitlines`, :10299-10332), `bytes`/`bytearray.splitlines` (`stringlib_splitlines`,
+Objects/bytesobject.c:2594-2602, Objects/bytearrayobject.c:2674-2682), a user object's
 answer; `None`, `int` and tuples have no such attribute. -/
 def splitL (X : RX (RS σ)) (v : Val) (keep : Bool) : PyS (RS σ) (List Val) :=
   match v with
@@ -202,21 +223,30 @@ def item0L : List Val → PyS (RS σ) Val
   | [] => PyS.raise' (.indexError "list index out of range")
   | x :: _ => pure x
 
-/-- The items of `b''.join(list)`, Objects/stringlib/join.h:5-80. -/
+/-- `PyObject_GetBuffer` of a user object, its exception discarded (Objects/stringlib/join.h:65-70
+replace it). -/
+def bufTry (X : RX (RS σ)) (v : Val) : PyS (RS σ) (Option Bytes) := fun s =>
+  match X.buffer v s with
+  | (s1, .ok r) => (s1, .ok r)
+  | (s1, .error _) => (s1, .ok none)
+
+/-- The items of `b''.join(list)` (`STRINGLIB(bytes_join_lock_held)`, Objects/stringlib/join.h:7-154):
+an exact `bytes` item is taken as is (:55-60), any other goes through `PyObject_GetBuffer`, whose
+failure (the hook's `none` or its exception) is replaced by the `TypeError` of :65-70. -/
 def bytesJoinR (X : RX (RS σ)) : Nat → List Val → PyS (RS σ) (List Bytes)
   | _, [] => pure []
   | i, v :: rest => do
     let b ← match v with
       | .bytes b | .bytearray b => pure (some b)
-      | .obj _ _ | .tuple _ _ false => X.buffer v
+      | .obj _ _ | .tuple _ _ false => bufTry X v
       | _ => pure none
     match b with
     | some b => do let r ← bytesJoinR X (i + 1) rest; pure (b :: r)
     | none => PyS.raise' (.typeError
         s!"sequence item {i}: expected a bytes-like object, {String.ofList (cutUtf8 80 v.tpName.toList)} found")
 
-/-- The items of `''.join(list)` (`_PyUnicode_JoinArray`, Objects/unicodeobject.c:10020-10124):
-each must be a `str`. -/
+/-- The items of `''.join(list)` (`PyUnicode_Join`, Objects/unicodeobject.c:10020-10042, then
+`_PyUnicode_JoinArray`, :10045-10209): each must be a `str` (:10116-10121). -/
 def strJoinR : Nat → List Val → Py (List Str)
   | _, [] => .ok []
   | i, .str x :: rest => do let r ← strJoinR (i + 1) rest; pure (x :: r)
@@ -243,6 +273,12 @@ def endsCR : Val → Bool
 
 /-! ## StreamReader.read, codecs.py:457-535 -/
 
+/-- `exc.start` (:514): the member's `int`, or the override's code and answer. -/
+def readStart (X : RX (RS σ)) (exc : PyExc) : PyS (RS σ) Val :=
+  match X.start exc with
+  | .member n => pure (.int n)
+  | .user g => g
+
 /-- `self.decode(data, self.errors)` and the unpacking into `newchars, decodedbytes` (:510, :513-514). -/
 def decodeTry (H : Hooks (RS σ)) (X : RX (RS σ)) (data : Val) : PyS (RS σ) (Val × Val) := do
   let e ← rget (·.errors)
@@ -255,14 +291,14 @@ def decodeStep (H : Hooks (RS σ)) (X : RX (RS σ)) (data firstline : Val) :
   match decodeTry H X data s with
   | (s1, .ok p) => (s1, .ok p)
   | (s1, .error exc) =>
-    match X.ude exc with
-    | none => (s1, .error exc)
-    | some start =>
+    if !X.ude exc then (s1, .error exc) else
       (do
         -- :512
         if ← truthV H firstline then
-          -- :513-514: `self.decode(data[:exc.start], self.errors)`
-          let d ← sliceTo H X data (.int start)
+          -- :513-514: `self.decode(data[:exc.start], self.errors)`: `exc.start`, the slice, then
+          -- `self.errors` and the call (`decodeTry`)
+          let st ← readStart X exc
+          let d ← sliceTo H X data st
           let p ← decodeTry H X d
           -- :515-517
           let lines ← splitL X p.1 true
@@ -387,7 +423,8 @@ def rlMany (H : Hooks (RS σ)) (X : RX (RS σ)) (keepends l0 : Val) (rest : List
   -- :589-590
   dropEnd H X keepends l0
 
-/-- :604-609 after the line tests: stop (with the `keepends` cut), or double `readsize`. -/
+/-- :604-607 after the line tests: `some` the line to return (with the `keepends` cut), or `none` to
+go on to :608-609. -/
 def rlEnd (H : Hooks (RS σ)) (X : RX (RS σ)) (size keepends data line : Val) :
     PyS (RS σ) (Option Val) := do
   -- :604 `if not data or size is not None:`

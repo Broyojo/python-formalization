@@ -6,9 +6,15 @@ import PyLean.UnicodeObj.CodecsPyReadProps
 `firstline` promise of `read`'s docstring.
 
 The world: the stream is `Val.obj 7 "Stream"`, its chunks and the log of `read` arguments (`-1` for
-`read()`) are the state; `decode` is `codecs.ascii_decode`: `(text, len(data))`, or
-`UnicodeDecodeError` at the first byte `>= 0x80` (the message is abbreviated; `start` is that
-index). -/
+`read()`) are the state; `decode` is `codecs.ascii_decode`: `(text, len(data))`, or an error at the
+first byte `>= 0x80` (the message is abbreviated; the member `start` is that index), raised as the
+world's class `cls`: `UnicodeDecodeError` itself, or a subclass that overrides `start` (checked on
+3.15.2 with `codecs.ascii_decode`'s error re-raised as that subclass):
+* `UDE_none`: `start = None`; `UDE_str`: `start = "x"`; `UDE_idx`: `start = Idx()` whose `__index__`
+  answers 4; `UDE_idxr`: `start = IdxR()` whose `__index__` raises `ValueError("idx")`;
+* `UDE_raise`: a property raising `ValueError("prop")`; `UDE_mut`: a property that sets the
+  reader's `errors` to `'ignore'` and answers 4.
+Each `decode` call is logged with its data and `errors`. -/
 
 namespace PyLean.UnicodeObj.CodecsPy
 
@@ -17,6 +23,8 @@ open PyLean PyLean.UnicodeObj PyLean.UnicodeObj.Codecs
 structure WW where
   chunks : List Bytes
   reads : List Int
+  cls : String := "UnicodeDecodeError"
+  decs : List (Bytes × Option (List Nat)) := []
 
 abbrev WS := RS WW
 
@@ -27,6 +35,8 @@ def witRH : Hooks WS where
   index v := match v with
     | .obj 1 "bool" => PyS.pure' 1
     | .obj 0 "bool" => PyS.pure' 0
+    | .obj 50 "Idx" => PyS.pure' 4
+    | .obj 51 "IdxR" => PyS.raise' (.valueError "idx")
     | _ => PyS.raise' (.named "W" "index")
   truth v := match v with
     | .obj 1 "bool" => PyS.pure' true
@@ -48,26 +58,52 @@ def witRH : Hooks WS where
       let w := s.2
       match w.chunks with
       | [] => ((s.1, { w with reads := w.reads ++ [arg] }), .ok (.bytes []))
-      | c :: rest => ((s.1, { chunks := rest, reads := w.reads ++ [arg] }), .ok (.bytes c))
+      | c :: rest => ((s.1, { w with chunks := rest, reads := w.reads ++ [arg] }), .ok (.bytes c))
     | _, _, _ => (s, .error (.named "W" "method"))
   call _ _ _ := PyS.raise' (.named "W" "call")
 
 /-- The message of the model's `ascii_decode` error at `k`. -/
 def asciiMsg (k : Nat) : String := s!"'ascii' codec can't decode at position {k}"
 
-def asciiDecode (data : Val) : PyS WS Val := fun s =>
+def strV0? : Val → Option (List Nat)
+  | .str t => some t
+  | _ => none
+
+/-- `codecs.ascii_decode(data, errors)` with `'strict'` or `'ignore'`, logged, its error raised as
+the world's class. -/
+def asciiDecode (data errors : Val) : PyS WS Val := fun s =>
   match data with
   | .bytes b =>
+    let s : WS := (s.1, { s.2 with decs := s.2.decs ++ [(b, strV0? errors)] })
+    if strV0? errors == some (lit "ignore") then
+      let t := b.filter (fun x => decide (x < 128))
+      (s, .ok (.tuple 0 [.str t, .int b.length] true))
+    else
     match b.findIdx? (fun x => decide (128 ≤ x)) with
     | none => (s, .ok (.tuple 0 [.str b, .int b.length] true))
-    | some k => (s, .error (.named "UnicodeDecodeError" (asciiMsg k)))
+    | some k => (s, .error (.named s.2.cls (asciiMsg k)))
   | _ => (s, .error (.typeError "a bytes-like object is required"))
 
+/-- `exc.start` on the world's classes. -/
+def witStart : PyExc → StartAttr WS
+  | .named "UDE_none" _ => .user (PyS.pure' .none)
+  | .named "UDE_str" _ => .user (PyS.pure' (.str (lit "x")))
+  | .named "UDE_idx" _ => .user (PyS.pure' (.obj 50 "Idx"))
+  | .named "UDE_idxr" _ => .user (PyS.pure' (.obj 51 "IdxR"))
+  | .named "UDE_raise" _ => .user (PyS.raise' (.valueError "prop"))
+  | .named "UDE_mut" _ => .user (fun s => (({ s.1 with errors := .str (lit "ignore") }, s.2), .ok (.int 4)))
+  | .named _ m => .member ((((List.range 16).find? (fun k => asciiMsg k == m)).map Int.ofNat).getD 0)
+  | _ => .member 0
+
+def witClasses : List String :=
+  ["UnicodeDecodeError", "UDE_none", "UDE_str", "UDE_idx", "UDE_idxr", "UDE_raise", "UDE_mut"]
+
 def witRX : RX WS where
-  decode data _ := asciiDecode data
+  decode data errors := asciiDecode data errors
   ude e := match e with
-    | .named "UnicodeDecodeError" m => ((List.range 16).find? (fun k => asciiMsg k == m)).map Int.ofNat
-    | _ => none
+    | .named c _ => witClasses.contains c
+    | _ => false
+  start := witStart
   cmp _ _ _ := PyS.raise' (.named "W" "cmp")
   len _ := PyS.raise' (.named "W" "len")
   sliceTo _ _ := PyS.raise' (.named "W" "sliceTo")
@@ -78,9 +114,9 @@ def witRX : RX WS where
   buffer _ := PyS.pure' none
 
 /-- A fresh reader (`__init__` with `errors='strict'`) over these chunks. -/
-def wInit (chunks : List Bytes) : WS :=
+def wInit (chunks : List Bytes) (cls : String := "UnicodeDecodeError") : WS :=
   ({ stream := wStream, errors := .str (lit "strict"), bytebuffer := .bytes [], empty := .str [],
-     charbuffer := .str [], linebuffer := none }, { chunks, reads := [] })
+     charbuffer := .str [], linebuffer := none }, { chunks, reads := [], cls })
 
 def wRead (size chars firstline : Val) (s : WS) : WS × Py Val := srRead witRH witRX 20 size chars firstline s
 def wReadline (size keepends : Val) (s : WS) : WS × Py Val :=
@@ -154,6 +190,79 @@ theorem wit_read_firstline_ok :
     (fun r : WS × Py Val => (okStr r.2, bytesV? r.1.1.bytebuffer))
       (wRead (.int 4) (.int (-1)) vTrue (wInit [[97, 10, 98, 99, 255]])) =
       (some [97, 10, 98, 99], some [255]) := by
+  decide +kernel
+
+/-! ## `exc.start` overridden by a `UnicodeDecodeError` subclass
+
+Each run is `read(4, firstline=True)` over `[b"a\nb\nc\xff"]`, the decoder raising the class named;
+observed: the result or exception (class and message), `charbuffer`, `bytebuffer`, and the `decode`
+calls (data, errors). With the member (`start` 5) the recovery decodes `b"a\nb\nc"`. -/
+
+def wSub (cls : String) : WS × Py Val :=
+  wRead (.int 4) (.int (-1)) vTrue (wInit [[97, 10, 98, 10, 99, 255]] cls)
+
+/-- The exception's class and message. -/
+def errOf : Py Val → Option (String × String)
+  | .error e => some (e.className, e.message)
+  | _ => none
+
+def obsSub (r : WS × Py Val) :
+    (Option (List Nat) × Option (String × String)) × (Option (List Nat) × Option (List Nat)) ×
+      List (List Nat × Option (List Nat)) :=
+  ((okStr r.2, errOf r.2), (strV? r.1.1.charbuffer, bytesV? r.1.1.bytebuffer), r.1.2.decs)
+
+/-- The member: `start` 5, `b"a\nb\nc"` decoded, `'a\nb\n'` returned, `'c'` and `b'\xff'` kept. -/
+theorem wit_start_member :
+    obsSub (wSub "UnicodeDecodeError") =
+      ((some (lit "a\nb\n"), none), (some (lit "c"), some [255]),
+       [([97, 10, 98, 10, 99, 255], some (lit "strict")), ([97, 10, 98, 10, 99], some (lit "strict"))]) := by
+  decide +kernel
+
+/-- `start = None`: `data[:None]` is all of `data` (not `data[:0]`), so the second decode fails at
+5 again and that new error propagates; nothing is stored. -/
+theorem wit_start_none :
+    obsSub (wSub "UDE_none") =
+      ((none, some ("UDE_none", asciiMsg 5)), (some [], some []),
+       [([97, 10, 98, 10, 99, 255], some (lit "strict")),
+        ([97, 10, 98, 10, 99, 255], some (lit "strict"))]) := by
+  decide +kernel
+
+/-- `start = "x"`: the slice raises `TypeError("slice indices must be integers or have an __index__
+method")` before any second decode. -/
+theorem wit_start_str :
+    obsSub (wSub "UDE_str") =
+      ((none, some ("TypeError", "slice indices must be integers or have an __index__ method")), (some [], some []),
+       [([97, 10, 98, 10, 99, 255], some (lit "strict"))]) := by
+  decide +kernel
+
+/-- `start = Idx()` with `__index__` answering 4: `data[:4]`, so `'a\nb\n'` is returned and
+`b'c\xff'` kept. -/
+theorem wit_start_index :
+    obsSub (wSub "UDE_idx") =
+      ((some (lit "a\nb\n"), none), (some [], some [99, 255]),
+       [([97, 10, 98, 10, 99, 255], some (lit "strict")), ([97, 10, 98, 10], some (lit "strict"))]) := by
+  decide +kernel
+
+/-- `__index__` raising: its `ValueError` propagates, no second decode. -/
+theorem wit_start_index_raises :
+    obsSub (wSub "UDE_idxr") =
+      ((none, some ("ValueError", "idx")), (some [], some []),
+       [([97, 10, 98, 10, 99, 255], some (lit "strict"))]) := by
+  decide +kernel
+
+/-- A property raising: its `ValueError` propagates, no second decode. -/
+theorem wit_start_raises :
+    obsSub (wSub "UDE_raise") =
+      ((none, some ("ValueError", "prop")), (some [], some []),
+       [([97, 10, 98, 10, 99, 255], some (lit "strict"))]) := by
+  decide +kernel
+
+/-- A property that sets `self.errors = 'ignore'` and answers 4: `self.errors` is read after it, so
+the second decode gets `'ignore'`. -/
+theorem wit_start_mutates :
+    obsSub (wSub "UDE_mut") =
+      ((some (lit "a\nb\n"), none), (some [], some [99, 255]),
+       [([97, 10, 98, 10, 99, 255], some (lit "strict")), ([97, 10, 98, 10], some (lit "ignore"))]) := by
   decide +kernel
 
 /-! ## The `firstline` promise -/

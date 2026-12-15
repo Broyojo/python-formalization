@@ -4772,6 +4772,16 @@ class UDESub(UnicodeDecodeError):
     pass
 
 
+# UnicodeDecodeError subclasses that shadow the C member `start` (Objects/exceptions.c:3701-3702):
+# exc.start at codecs.py:514 then runs user code and may answer any object.
+RD_STARTK = ["none", "str", "bytes", "float", "idxr", "raise", "mut", "int_0", "int_1", "int_2",
+             "int_3", "int_m1", "int_m2", "int_100", "idx_0", "idx_2", "idx_m1", "idx_50"]
+
+
+def rd_tag(t):
+    return -int(t[1:]) if t.startswith("m") else int(t)
+
+
 RD_ATOMS = ["a", "b", "xy", "\r", "\n", "\r\n", "\r\n", "\x85", " ", " ", "\x0b", "\x0c", "\x1c",
             "\xe9", "€", "\U0001f600", "\r\r", "\n\n"]
 
@@ -4818,15 +4828,18 @@ def rd_odd_chunk(rng):
                        {"t": "ba", "v": [97, 10]}, {"t": "bytes", "v": []}, {"t": "str", "v": []}])
 
 
-def rd_dscript_entry(rng):
-    r = rng.random()
+def rd_dscript_entry(rng, hot=False):
+    r = rng.random() * (0.3 if hot and rng.random() < 0.5 else 1)
     if r < 0.15:
         n = rng.randint(0, 6)
         start = rng.randint(0, 6)
         end = rng.randint(0, 7)
         sub = rng.random() < 0.3
         msg = str(UnicodeDecodeError("x", bytes(n), start, end, "r"))
-        return {"ude": [n, start, end], "udemsg": msg, "sub": sub}
+        e = {"ude": [n, start, end], "udemsg": msg, "sub": sub}
+        if rng.random() < (0.8 if hot else 0.4):
+            e["startk"] = rng.choice(RD_STARTK)
+        return e
     if r < 0.2:
         return {"uerr": "u" + str(rng.randint(0, 9))}
     if r < 0.25:
@@ -4871,8 +4884,15 @@ def gen_codecspy_read(rng):
         chunks.insert(rng.randint(0, len(chunks)), rd_odd_chunk(rng))
     case = {"mod": "unicodeobj", "fn": "codecspy_read", "dec": dec, "cbt": cbt,
             "errors": rng.choice(["strict", "strict", "replace", "ignore"]), "chunks": chunks}
+    hot = dec == "script" and rng.random() < 0.5
     if dec == "script":
-        case["dscript"] = [rd_dscript_entry(rng) for _ in range(rng.randint(0, 6))]
+        case["dscript"] = [rd_dscript_entry(rng, hot) for _ in range(rng.randint(1 if hot else 0, 6))]
+        if hot:
+            n, start = rng.randint(0, 6), rng.randint(0, 6)
+            case["dscript"][0] = {"ude": [n, start, start + 1], "sub": False, "startk": rng.choice(RD_STARTK),
+                                  "udemsg": str(UnicodeDecodeError("x", bytes(n), start, start + 1, "r"))}
+            if not chunks:
+                case["chunks"] = chunks = [{"t": "bytes", "v": [97, 10, 98]}]
     init = {}
     if rng.random() < 0.1:
         init["bytebuffer"] = rng.choice([{"t": "bytes", "v": [0xc3]}, {"t": "ba", "v": []},
@@ -4887,6 +4907,10 @@ def gen_codecspy_read(rng):
         init["linebuffer"] = rd_lines(rng)
     case["init"] = init
     case["ops"] = [rd_op(rng) for _ in range(rng.randint(1, 5))]
+    if hot and rng.random() < 0.6:
+        # exc.start is read only under firstline (readline passes firstline=True)
+        case["ops"][0] = rng.choice([["readline"], ["read", {"t": "int", "v": 72}, {"t": "int", "v": -1},
+                                                    {"t": "true"}]])
     return case
 
 
@@ -4902,6 +4926,39 @@ def run_codecspy_read(c):
             return chunks.pop(0) if chunks else b""
 
     dscript = list(c.get("dscript", []))
+    reader = []
+
+    class Idx:
+        def __init__(self, k):
+            self.k = k
+
+        def __index__(self):
+            log.append(["index", self.k])
+            return self.k
+
+    class IdxR:
+        def __index__(self):
+            log.append(["index", "r"])
+            raise ValueError("idx")
+
+    def p_raise(self):
+        log.append(["start"])
+        raise ValueError("prop")
+
+    def p_mut(self):
+        log.append(["start"])
+        reader[0].errors = "ignore"
+        return 2
+
+    def start_cls(k):
+        if k.startswith("int_"):
+            v = rd_tag(k[4:])
+        elif k.startswith("idx_"):
+            v = Idx(rd_tag(k[4:]))
+        else:
+            v = {"none": None, "str": "x", "bytes": b"x", "float": 1.5, "idxr": IdxR(),
+                 "raise": property(p_raise), "mut": property(p_mut)}[k]
+        return type("UDE_" + k, (UnicodeDecodeError,), {"start": v})
 
     def sdecode(self, data, errors):
         log.append(["decode", st_enc(data), st_enc(errors)])
@@ -4910,7 +4967,8 @@ def run_codecspy_read(c):
         r = dscript.pop(0)
         if "ude" in r:
             n, start, end = r["ude"]
-            raise (UDESub if r["sub"] else UnicodeDecodeError)("x", bytes(n), start, end, "r")
+            cls = start_cls(r["startk"]) if "startk" in r else UDESub if r["sub"] else UnicodeDecodeError
+            raise cls("x", bytes(n), start, end, "r")
         if "uerr" in r:
             raise UnicodeError(r["uerr"])
         if "raise" in r:
@@ -4931,6 +4989,7 @@ def run_codecspy_read(c):
         ns["charbuffertype"] = bytes
     K = type("K", (codecs.StreamReader,), ns)
     r = K(Stream(), c["errors"])
+    reader.append(r)
     init = c["init"]
     if "bytebuffer" in init:
         r.bytebuffer = st_dec(init["bytebuffer"], None)

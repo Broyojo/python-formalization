@@ -34,11 +34,21 @@ def harness {α : Type} (m : String) : PyS S α := PyS.raise' (.named "HarnessEr
 
 def streamV : Val := .obj 7 "Stream"
 
+/-- `"m3"` is -3, `"7"` is 7 (the case's class names carry signed ints this way). -/
+def intTag (t : String) : Option Int :=
+  if t.startsWith "m" then (t.drop 1).toNat?.map (fun n => -(n : Int)) else t.toNat?.map Int.ofNat
+
 def hooks : Hooks S where
   add _ _ := harness "add"
   index v := match v with
     | .obj 1 "bool" => PyS.pure' 1
     | .obj 0 "bool" => PyS.pure' 0
+    | .obj 51 "IdxR" => fun s =>
+        (logE (Json.arr #["index", "r"]) s, .error (.valueError "idx"))
+    | .obj 60 "float" => PyS.raise' (.typeError sliceIdxMsg)
+    | .obj 52 t => match intTag (t.drop 4).toString with
+      | some n => fun s => (logE (Json.arr #["index", toJson n]) s, .ok n)
+      | none => harness "index"
     | _ => harness "index"
   truth v := match v with
     | .obj 1 "bool" => PyS.pure' true
@@ -110,7 +120,9 @@ def decode (data errors : Val) : PyS S Val := fun s =>
       let s : S := (s.1, { s.2 with dscript := rest })
       match r.getObjValAs? String "udemsg" with
       | .ok m =>
-        let cls := if (r.getObjValAs? Bool "sub").toOption == some true then "UDESub" else "UnicodeDecodeError"
+        let cls := match (r.getObjValAs? String "startk").toOption with
+          | some k => "UDE_" ++ k
+          | none => if (r.getObjValAs? Bool "sub").toOption == some true then "UDESub" else "UnicodeDecodeError"
         (s, .error (.named cls m))
       | .error _ =>
       match r.getObjValAs? String "uerr" with
@@ -123,11 +135,40 @@ def decode (data errors : Val) : PyS S Val := fun s =>
         | .ok v => (s, .ok v)
         | .error e => (s, .error (.named "HarnessError" e))
 
+/-- `exc.start` on the case's classes: `UDE_<kind>` subclasses override it (a class attribute
+`None`, `"x"`, `b"x"`, `1.5`, an int, an `__index__` object, or a property that raises or sets
+`self.errors`); `UnicodeDecodeError` and `UDESub` keep the member. -/
+def startAttr (e : PyExc) : StartAttr S :=
+  let m := match e with
+    | .named _ m => m
+    | _ => ""
+  let mem : StartAttr S := .member ((startOfMsg m).getD 0)
+  match e with
+  | .named c _ =>
+    if c == "UDE_none" then .user (PyS.pure' .none)
+    else if c == "UDE_str" then .user (PyS.pure' (.str (lit "x")))
+    else if c == "UDE_bytes" then .user (PyS.pure' (.bytes [120]))
+    else if c == "UDE_float" then .user (PyS.pure' (.obj 60 "float"))
+    else if c == "UDE_idxr" then .user (PyS.pure' (.obj 51 "IdxR"))
+    else if c == "UDE_raise" then .user (fun s =>
+      (logE (Json.arr #["start"]) s, .error (.valueError "prop")))
+    else if c == "UDE_mut" then .user (fun s =>
+      let s := logE (Json.arr #["start"]) s
+      (({ s.1 with errors := .str (lit "ignore") }, s.2), .ok (.int 2)))
+    else if c.startsWith "UDE_int_" then
+      match intTag (c.drop 8).toString with
+      | some n => .user (PyS.pure' (.int n))
+      | none => mem
+    else if c.startsWith "UDE_idx_" then .user (PyS.pure' (.obj 52 s!"Idx_{c.drop 8}"))
+    else mem
+  | _ => mem
+
 def rx : RX S where
   decode := decode
   ude e := match e with
-    | .named "UnicodeDecodeError" m | .named "UDESub" m => startOfMsg m
-    | _ => none
+    | .named c _ => c == "UnicodeDecodeError" || c == "UDESub" || c.startsWith "UDE_"
+    | _ => false
+  start := startAttr
   cmp op _ _ := harness s!"cmp {op}"
   len _ := harness "len"
   sliceTo _ _ := harness "sliceTo"

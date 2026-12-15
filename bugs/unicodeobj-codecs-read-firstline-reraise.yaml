@@ -1,7 +1,7 @@
 id: unicodeobj-codecs-read-firstline-reraise
 title: "codecs.StreamReader.read(firstline=True) re-raises a decoding error it had just recovered from, so readline() never returns the lines before it"
-priority: P5
-kind: doc-mismatch
+priority: P4
+kind: logic-error
 module: unicodeobject
 files: [Lib/codecs.py]
 functions: ["StreamReader.read", "StreamReader.readline"]
@@ -52,12 +52,27 @@ promised_by: |
   The StreamReader.read docstring, Lib/codecs.py:472-475 (firstline), and the purpose readline()
   gives it (Lib/codecs.py:564).
 cause: |
-  Lib/codecs.py:509-526: after the firstline recovery (:512-517) the loop does not stop; the next
-  iteration (:497-504) re-reads, `data = self.bytebuffer + newdata` (:506) starts with the bad byte,
-  `self.decode` fails at 0, `data[:0]` decodes to '' and `len(lines)<=1` re-raises (:516-517).
+  Lib/codecs.py:495-526 (3.15.2). The firstline recovery (:511-517) decodes data[:exc.start] and
+  falls through: :521 keeps the undecoded tail, starting with the bad byte, in self.bytebuffer, :523
+  appends the recovered lines to self.charbuffer, and :525-526 break only when newdata is empty.
+  Nothing ends the loop after a recovery, so the next iteration runs: :497-499 continue while
+  len(self.charbuffer) < chars (readline passes 72, then 144, ... at :564 and :608-609), :501-504
+  read again, :506 builds data = self.bytebuffer + newdata, which now begins with the kept bad byte,
+  :510 fails at position 0, :512-514 decode data[:0] to '', and :515-517 find at most one line and
+  re-raise. The recovered text stays in charbuffer and is never returned.
 possible_fix: |
   Break out of the loop after a successful firstline recovery (the rest is in bytebuffer for the
   next call), e.g. set a flag in the except branch and `break` after updating charbuffer.
+review_notes: |
+  Independent review (2026-12-15, coverage/review/Lib__codecs.py.tsv at 012aebbe) checked the
+  refutation and this record and judged the finding genuine. It re-rated it from P5 doc-mismatch to
+  P4 logic-error. The docstring is not the only thing contradicted. The method's own recovery code
+  (:511-517) runs and is then undone by the loop it sits in: after the firstline recovery the loop
+  continues while charbuffer < chars, re-decodes the kept bad byte at position 0 and re-raises. So
+  the code disagrees with itself, not only with its documentation. Our own note, not the
+  reviewer's: P4 rather than higher because StreamReader is legacy (io.TextIOWrapper is preferred),
+  the result is an exception rather than wrong data, and the trigger needs a decoding error before
+  readline's request is filled. Recorded only; nothing is filed or commented upstream.
 lean: |
   Refuted by readFirstlinePromise_refuted (lean/PyLean/UnicodeObj/CodecsPyReadWit.lean), with the
   model of StreamReader.read/readline in CodecsPyRead.lean; wit_read_firstline_raises shows the
