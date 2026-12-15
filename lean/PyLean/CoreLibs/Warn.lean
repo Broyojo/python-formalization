@@ -9,6 +9,7 @@ import PyLean.CoreLibs.Warn.FmtProps
 import PyLean.CoreLibs.Warn.MatchFnProps
 import PyLean.CoreLibs.Warn.DeprProps
 import PyLean.CoreLibs.Warn.UnawaitedProps
+import PyLean.CoreLibs.Warn.ShowCProps
 
 /-! Registry for the `Warn` area of CoreLibs: Python/_warnings.c and Lib/_py_warnings.py,
 `warn_explicit` in both twins, CPython 3.15.2. -/
@@ -53,10 +54,10 @@ def entries : List Entry := [
     notes := "Difftest warn.fmt (WARN_FMT=1) 3 seeds x 17000 cases, user objects as fallible callbacks; mutants of _py_warnings.py rejected on 3.15.2: line dropped, str(msg), _category_name used." },
   { id := "warn-showwarning-exact", pyFile := "Lib/_py_warnings.py"
     pyFns := ["showwarning"]
-    statement := "showwarning writes exactly the formatwarning text to file, or to sys.stderr when file is None (nothing when that is None); OSError from write is swallowed, any other exception propagates; formatting errors propagate before any write."
+    statement := "showwarning writes exactly the formatwarning text to file, or to sys.stderr when file is None (nothing when that is None); OSError from write is swallowed, any other exception propagates; formatting errors propagate before any write; a recording context logs the message instead, and a current context whose log attribute was deleted raises AttributeError naming its class ('_GlobalContext', or '_Context' inside a context-aware catch_warnings)."
     source := ":121-124, :133-150", status := .proven
     prop := ``Fmt.ShowwarningSpec, thm := some ``Fmt.showwarning_proven
-    notes := "Difftest warn.fmt (WARN_FMT=1) 3 seeds x 17000 cases, user objects as fallible callbacks; mutants of _py_warnings.py rejected on 3.15.2: line dropped, file ignored, every Exception swallowed." },
+    notes := "Difftest warn.fmt (WARN_FMT=1) 3 seeds x 17000 cases, user objects as fallible callbacks, with _Context objects whose log was deleted and fresh interpreters under -X context_aware_warnings=1 (inside catch_warnings, catch_warnings(record=True), and outside); mutants of _py_warnings.py rejected on 3.15.2: line dropped, file ignored, every Exception swallowed; and the earlier model naming '_GlobalContext' for every context (99 of 300 missing-log cases mismatch)." },
   { id := "warn-globalctx-init-exact", pyFile := "Lib/_py_warnings.py"
     pyFns := ["_GlobalContext.__init__"]
     statement := "_GlobalContext() has log = None, so _showwarnmsg_impl through the global context writes rather than records."
@@ -93,6 +94,24 @@ def entries : List Entry := [
     source := ":896-917", status := .proven
     prop := ``Unaw.UnawaitedSpec, thm := some ``Unaw.unawaited_proven
     notes := "Difftest warn.fmt (WARN_FMT=1) 3 seeds x 17000 cases, user objects as fallible callbacks; mutants of _py_warnings.py rejected on 3.15.2: origin not reversed, no rstrip, source omitted." },
+  { id := "warn-show-warning-c-twin", pyFile := "Python/_warnings.c"
+    pyFns := ["show_warning"]
+    statement := "C's fallback printer show_warning (used when warnings._showwarnmsg is missing) writes the same text as Python's _showwarnmsg_impl, formatwarning(message, category, filename, lineno, line) with line the source line C got from module_globals, when format(o, '') is str(o), the writes succeed and linecache reads the line C's display_source_line reads."
+    source := "twin: _py_warnings.py:133-210 (through :127-130) against _warnings.c:669-736", status := .refuted
+    prop := ``ShowC.ShowWarningTwin, thm := some ``ShowC.showWarningTwin_refuted, bug := some "corelibs-warnings-c-show-warning-sourceline"
+    notes := "A source line '    x = 1' from module_globals: Python writes '  x = 1', C writes the line raw ('    x = 1', no two-space indent; :711-722 compute the stripped `truncated` and never use it, :724 writes `sourceline`); showWarningTwin_witness gives C's exact writes. Also showWarningTwin_refuted_blank: a blank source line, Python nothing, C an empty line. Measured on 3.15.2 and main." },
+  { id := "warn-show-warning-c-twin-narrow", pyFile := "Python/_warnings.c"
+    pyFns := ["show_warning"]
+    statement := "With no source line from module_globals (C reads the file itself through display_source_line), and a line whose surrounding whitespace is only leading spaces, tabs and form feeds, C's show_warning writes exactly formatwarning's text and reports no lost sys.stderr, when format(o, '') is str(o), the writes succeed and linecache reads the same line."
+    source := "twin: _py_warnings.py:127-210 against _warnings.c:669-736 and traceback.c:486-634", status := .proven
+    prop := ``ShowC.ShowWarningTwinNarrow, thm := some ``ShowC.showWarningTwinNarrow_proven
+    notes := "Without the whitespace condition: showWarningTwinAnyLine_refuted, a file line 'x = 1 ' keeps its trailing space in C (display_source_line strips only leading ' ', '\\t', '\\f', traceback.c:593-609) and loses it in Python's strip(). Difftest warn.cshow (WARN_FMT=1): fresh 3.15.2 interpreters with warnings._showwarnmsg deleted, warn_explicit with module_globals source lines or a real file read by display_source_line, a recorder sys.stderr failing on chosen texts, None or deleted sys.stderr, a category whose __name__ raises or is 42, a text whose str() raises; 3 seeds x 17000 cases (1007, 986, 1031 cshow), 100%. Wrong models rejected on 3.15.2 (1500 cshow cases): the stripped line indented (146 mismatches), going on after a failed header write (125), no newline after the source line (145), no 'lost sys.stderr' (98), no indentation strip in display_source_line (8)." },
+  { id := "warn-show-warning-c-stops", pyFile := "Python/_warnings.c"
+    pyFns := ["show_warning"]
+    statement := "show_warning never raises (every error is cleared, :735) and stops at the first failed write: its writes are always a prefix of what it writes when every write returns; it prints 'lost sys.stderr' exactly when category.__name__ was read and sys.stderr is deleted (a None sys.stderr ends it silently); with a module_globals source line and writes returning, it writes 'filename', ':lineno: ', str(category.__name__), ': ', str(text), newline, the source line as given, newline."
+    source := "invariant: the error label :732-735 and the write sequence :688-730", status := .proven
+    prop := ``ShowC.ShowWarningStops, thm := some ``ShowC.showWarningStops_proven
+    notes := "Difftest warn.cshow (WARN_FMT=1): fresh 3.15.2 interpreters with warnings._showwarnmsg deleted, warn_explicit with module_globals source lines or a real file read by display_source_line, a recorder sys.stderr failing on chosen texts, None or deleted sys.stderr, a category whose __name__ raises or is 42, a text whose str() raises; 3 seeds x 17000 cases (1007, 986, 1031 cshow), 100%. Wrong models rejected on 3.15.2 (1500 cshow cases): the stripped line indented (146 mismatches), going on after a failed header write (125), no newline after the source line (145), no 'lost sys.stderr' (98), no indentation strip in display_source_line (8)." },
   { id := "warn-twins-narrow", pyFile := "Python/_warnings.c"
     pyFns := cFns
     statement := "For callbacks that do not raise, warnings._showwarnmsg (callable) and warnings.WarningMessage present and C's import of warnings succeeding, a filters list (in warnings.filters or a context) of 5-tuples with a str action error/ignore/always/all/default, compiled patterns and int lines that fit Py_ssize_t, such a str defaultaction, a dict onceregistry, an int line that fits C int, a module omitted or a str, a message that can be built and whose __class__ is not overridden, no module_globals, and a registry that is None or a dict whose version is an exact int within C long, C warn_explicit and _py_warnings.warn_explicit give the same result, leave the same registry and once registry (True == 1), and C shows the warning through _showwarnmsg as Python does."

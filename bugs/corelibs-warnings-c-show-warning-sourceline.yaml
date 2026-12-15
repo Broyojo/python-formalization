@@ -1,0 +1,90 @@
+id: corelibs-warnings-c-show-warning-sourceline
+title: "C warnings fallback printer writes the module_globals source line unstripped and unindented, unlike formatwarning"
+priority: P5
+kind: twin-mismatch
+module: corelibs
+files: [Python/_warnings.c, Lib/_py_warnings.py]
+functions: ["show_warning"]
+summary: |
+  When `warnings._showwarnmsg` cannot be found (deleted, or `import warnings` fails with an
+  ImportError), C `warn_explicit` prints through its own `show_warning` (Python/_warnings.c:669-736).
+  For a source line obtained from `module_globals` (`get_source_line`, :1213-1296) it computes the
+  line without its leading spaces, tabs and form feeds into `truncated` (:711-722), never uses it,
+  and writes the raw `sourceline` (:724) followed by "\n" (:726), with no two-space indent.
+  Python's `_formatwarnmsg_impl` (Lib/_py_warnings.py:168-170), used for every other warning, writes
+  "  " + line.strip() + "\n", and nothing for an empty line. Measured on 3.15.2: line 2 of the
+  loader's source being "    x = 1", the C fallback writes "m.py:2: UserWarning: hello\n    x = 1\n",
+  `formatwarning` gives "m.py:2: UserWarning: hello\n  x = 1\n"; an empty source line gives an
+  extra empty output line in C and nothing in Python.
+likelihood: |
+  Very low: the path needs `warnings._showwarnmsg` gone (deleted, or `sys.modules['warnings']`
+  blocked, as late in shutdown) and a `module_globals` source line; the difference is cosmetic.
+maybe_intended: |
+  No: the computed `truncated` (and the "Print \"  source_line\\n\"" comment at :703) show the
+  intent to strip and indent; the dead variable is a leftover. A maintainer on gh-143201 leans to
+  removing the truncation instead and keeping the raw line, so either fix is plausible.
+reproducer: |
+  import sys, types, warnings
+  src = "def f():\n    x = 1\n"
+  class Loader:
+      def get_source(self, name):
+          return src
+  ld = Loader()
+  G = {"__name__": "m", "__loader__": ld, "__spec__": types.SimpleNamespace(name="m", loader=ld)}
+  out = []
+  class Rec:
+      def write(self, s):
+          out.append(s)
+  warnings.simplefilter("always")
+  saved_show, saved_err = warnings._showwarnmsg, sys.stderr
+  del warnings._showwarnmsg  # C falls back to show_warning
+  sys.stderr = Rec()
+  try:
+      warnings.warn_explicit("hello", UserWarning, "m.py", 2, module="m", registry=None,
+                             module_globals=G)
+  finally:
+      sys.stderr = saved_err
+      warnings._showwarnmsg = saved_show
+  c_text = "".join(out)
+  py_text = warnings.formatwarning("hello", UserWarning, "m.py", 2, "    x = 1")
+  print(repr(c_text))
+  print(repr(py_text))
+  if c_text == "m.py:2: UserWarning: hello\n    x = 1\n" and py_text == "m.py:2: UserWarning: hello\n  x = 1\n":
+      print("REPRODUCED corelibs-warnings-c-show-warning-sourceline")
+expected: |
+  The fallback writes what `_showwarnmsg_impl` writes: "m.py:2: UserWarning: hello\n  x = 1\n".
+observed: |
+  python3 3.15.2: 'm.py:2: UserWarning: hello\n    x = 1\n' against
+  'm.py:2: UserWarning: hello\n  x = 1\n'. REPRODUCED.
+  main (cpython-main/python.exe, 3.16.0a2+dev): same output. REPRODUCED.
+promised_by: |
+  Twin agreement between the C fallback and `formatwarning` (Doc/library/warnings.rst describes
+  one output format), and the code's own comment "Print \"  source_line\\n\"" at :703.
+cause: |
+  Python/_warnings.c:711-722 compute `truncated` and drop it (:725); :724 writes `sourceline`
+  itself and no indent is written. Lines read from the file instead (`display_source_line`,
+  Python/traceback.c:593-627) are indented by two spaces and lose their leading ' ', '\t', '\f',
+  but keep trailing whitespace that Python's `strip()` removes (a smaller, separate difference).
+possible_fix: |
+  Write "  " then `truncated` (stripping trailing whitespace too, to match `str.strip()`), and
+  nothing for an empty line; or, as discussed on gh-143201, delete the dead code. Open PR
+  gh-161454 does the former.
+duplicates:
+  issues: [143201]
+  queries: ["show_warning sourceline", "warnings show_warning truncated",
+            "_warnings show_warning source line indentation", "warn_explicit module_globals source line indent",
+            "show_warning unused variable truncated", "warnings C fallback source line not stripped",
+            "show_warning", "warn_explicit module_globals", "warnings truncated sourceline",
+            "_warnings.c truncated", "warnings source line strip C", "showwarnmsg deleted",
+            "warnings fallback indentation source line", "show_warning PyFile_WriteObject",
+            "warnings _showwarnmsg missing output format", "warn_explicit module_globals fallback",
+            "sourceline", "truncated sourceline", "warnings indentation"]
+  note: |
+    DUPLICATE of gh-143201 "warnings writes the full source line instead of the truncated one"
+    (open since 2025-12; PRs gh-143202, gh-157014, gh-157043 closed; gh-161454 by cmaloney open,
+    which uses `truncated` and adds a test against formatwarning). gh-155319 (closed, fixed:
+    call_show_warning now passes the source line to WarningMessage) is related, not the same.
+    Bugforge README: no warnings entry. Nothing to file; recorded for the refutation.
+lean:
+  property: PyLean.CoreLibs.Warn.ShowC.ShowWarningTwin
+  theorem: PyLean.CoreLibs.Warn.ShowC.showWarningTwin_refuted

@@ -17759,7 +17759,7 @@ def warn_run(case):
 def warn_run1(case):
     fn = case["fn"]
     if fn in ("warn.fmt", "warn.fimpl", "warn.wm", "warn.show", "warn.mf", "warn.depinit", "warn.depcall",
-              "warn.depfn", "warn.unaw"):
+              "warn.depfn", "warn.unaw", "warn.cshow"):
         return warn_run_fmtarea(case)
     if fn in ("warn.c", "warn.py"):
         return warn_run_we(case)
@@ -18386,9 +18386,87 @@ def warn_gen_fmt(rng):
         c["sub"] = rng.random() < .2
     if fn == "show":
         c["file"] = None if rng.random() < .5 else warn_gen_o(rng)
-        c["ctx"] = rng.choice(["global", "global", "fresh", "list", "missing"])
+        c["ctx"] = rng.choice(["global", "global", "fresh", "list", "missing", "missingctx"])
         c["stderr"] = rng.choice([None, "del", {"o": 0}, {"o": 0}, {"o": 1}, {"o": 2}, {"o": 3}, {"o": 4}, "s"])
+        if rng.random() < .1:
+            # a fresh interpreter with -X context_aware_warnings=1 and the real catch_warnings:
+            # plain arguments only (the harness objects do not exist there)
+            c.update({"ctx": rng.choice(["aw_missing", "aw_missing", "aw_record", "aw_gmissing"]),
+                      "message": warn_gen_plain(rng), "category": rng.choice([{"o": 10}, {"o": 10}, None, "x", ""]),
+                      "filename": warn_gen_plain(rng), "lineno": warn_gen_plain(rng),
+                      "line": None if rng.random() < .5 else warn_gen_plain(rng), "file": None, "stderr": None})
     return c
+
+
+def warn_gen_plain(rng):
+    k = rng.random()
+    if k < .2:
+        return None
+    if k < .7:
+        return warn_gen_s(rng)
+    return {"i": rng.choice([0, 1, -1, 7, 2**63, rng.randint(-50, 50)])}
+
+
+# showwarning in a fresh interpreter with context-aware warnings: the current context inside
+# catch_warnings is a _Context (Fmt.CtxCls), outside it the _GlobalContext
+WARN_AW_SCRIPT = r"""
+import sys, json, warnings
+c = json.loads(sys.argv[1])
+assert sys.flags.context_aware_warnings
+def obj(v):
+    if v is None or isinstance(v, str):
+        return v
+    if "i" in v:
+        return v["i"]
+    return UserWarning
+def enc(x):
+    if x is None or type(x) is str:
+        return x
+    if type(x) is int:
+        return {"i": x}
+    if x is UserWarning:
+        return {"o": 10}
+    return {"other": type(x).__name__}
+a = [obj(c[k]) for k in ("message", "category", "filename", "lineno")]
+line = obj(c["line"])
+mode = c["ctx"]
+try:
+    if mode == "aw_record":
+        with warnings.catch_warnings(record=True) as w:
+            warnings.showwarning(*a, None, line)
+        m = w[0]
+        r = ["ok", ["logged", len(w)] + [enc(getattr(m, k)) for k in
+             ("message", "category", "filename", "lineno", "file", "line", "source", "module", "_category_name")]]
+    elif mode == "aw_missing":
+        with warnings.catch_warnings():
+            ctx = warnings._get_context()
+            del ctx.log
+            try:
+                warnings.showwarning(*a, None, line)
+                r = ["ok", ["done"]]
+            finally:
+                ctx.log = None
+    else:
+        ctx = warnings._get_context()
+        del ctx.log
+        try:
+            warnings.showwarning(*a, None, line)
+            r = ["ok", ["done"]]
+        finally:
+            ctx.log = None
+except Exception as e:
+    r = ["exc", type(e).__name__, str(e)]
+print(json.dumps(r))
+"""
+
+
+def warn_run_aw(case):
+    p = warn_subprocess.run([sys.executable, "-I", "-X", "context_aware_warnings=1", "-c", WARN_AW_SCRIPT,
+                             warn_json.dumps(case)], capture_output=True, text=True,
+                            env={k: v for k, v in warn_os.environ.items() if k != "PYTHONWARNINGS"})
+    if p.returncode != 0:
+        return {"ok": [["crash", p.stderr[-300:]], []]}
+    return {"ok": [warn_json.loads(p.stdout), []]}
 
 
 class warn_FakeMod:
@@ -18441,6 +18519,8 @@ class warn_SubWM(warn_py.WarningMessage):
 
 
 def warn_run_fmt(case):
+    if case.get("ctx", "").startswith("aw_"):
+        return warn_run_aw(case)
     saved = {k: sys.modules.get(k, warn_SENT) for k in ("linecache", "tracemalloc")}
     saved_err = sys.stderr
     saved_ctx = warn_py.__dict__.get("_get_context")
@@ -18480,6 +18560,9 @@ def warn_run_fmt(case):
                     c.log = []
                 elif ctx == "missing":
                     c = object.__new__(warn_py._GlobalContext)
+                elif ctx == "missingctx":
+                    c = warn_py._Context([])
+                    del c.log
                 elif ctx == "fresh":
                     c = warn_py._GlobalContext()
                 else:
@@ -18806,9 +18889,11 @@ def warn_gen_fmtarea(rng):
         return warn_gen_depinit(rng)
     if k < .8:
         return warn_gen_depcall(rng)
-    if k < .9:
+    if k < .87:
         return warn_gen_depfn(rng)
-    return warn_gen_unaw(rng)
+    if k < .94:
+        return warn_gen_unaw(rng)
+    return warn_gen_cshow(rng)
 
 
 def warn_cpify(x):
@@ -18838,7 +18923,127 @@ def warn_run_fmtarea1(case):
         return warn_run_depfn(case)
     if fn == "warn.unaw":
         return warn_run_unaw(case)
+    if fn == "warn.cshow":
+        return warn_run_cshow(case)
     return warn_run_fmt(case)
+
+
+# --- C show_warning, the fallback printer (Warn/ShowC.lean, DiffShowC.lean), in a fresh interpreter
+# whose warnings._showwarnmsg is deleted: warn_explicit(text, category, filename, lineno, module='m',
+# module_globals=G) with an "always" filter. Objects: text 20 (str raises), 21 (str is 'T21');
+# categories 30 UserWarning, 31 (__name__ raises), 32 (__name__ is 42); sys.stderr a recorder
+# (its write raises OSError for the text `fail`), None, deleted, or a str. G's loader gives the lines
+# `src`; the file wcs_m.py in the working directory has the lines `file`.
+WARN_CS_CHARS = ["x", "=", "1", " ", " ", "\t", "#", "é", "　", "y"]
+WARN_CS_FCHARS = WARN_CS_CHARS + ["\x0c", "\x0b", "\x85", " ", "\xa0"]
+
+
+def warn_gen_csline(rng, chars):
+    return "".join(rng.choice(chars) for _ in range(rng.randint(0, 6)))
+
+
+def warn_gen_cshow(rng):
+    c = {"fn": "warn.cshow",
+         "text": rng.choice([None, "hello", "", "a b", {"i": rng.choice([0, -7, 2**64])}, {"o": 20}, {"o": 21}]),
+         "category": {"o": rng.choice([30] * 8 + [31, 32])},
+         "filename": rng.choice(["wcs_m.py", "wcs_m.py", "nofile.py", "<string>", "<wcs_m.py>", "", "<x"]),
+         "lineno": rng.choice([-1, 0, 1, 1, 2, 2, 3, 4, 5, 7, 2**31 - 1, -2**31]),
+         "stderr": rng.choice(["rec"] * 12 + ["none", "del", "s"]),
+         "mg": rng.random() < .5,
+         "src": [warn_gen_csline(rng, WARN_CS_CHARS) for _ in range(rng.randint(0, 5))] + ["end"],
+         "file": None if rng.random() < .2 else
+         [warn_gen_csline(rng, WARN_CS_FCHARS) for _ in range(rng.randint(0, 5))] + ["end"]}
+    c["fail"] = rng.choice([None] * 10 + [c["filename"], ":%d: " % c["lineno"], ": ", "\n", "  ", "UserWarning",
+                            "hello", rng.choice(c["src"])])
+    return c
+
+
+WARN_CS_SCRIPT = r"""
+import sys, json, types, warnings
+c = json.loads(sys.argv[1])
+class BadName(type):
+    @property
+    def __name__(cls):
+        raise RuntimeError("cn")
+class IntName(type):
+    @property
+    def __name__(cls):
+        return 42
+class W31(UserWarning, metaclass=BadName):
+    pass
+class W32(UserWarning, metaclass=IntName):
+    pass
+class T20:
+    def __str__(self):
+        raise ValueError("t20")
+class T21:
+    def __str__(self):
+        return "T21"
+OBJ = {20: T20(), 21: T21(), 30: UserWarning, 31: W31, 32: W32}
+def obj(v):
+    if v is None or isinstance(v, str):
+        return v
+    if "i" in v:
+        return v["i"]
+    return OBJ[v["o"]]
+out = []
+fail = c["fail"]
+class Rec:
+    def write(self, s):
+        if s == fail:
+            raise OSError("w")
+        out.append(s)
+G = None
+if c["mg"]:
+    src = "\n".join(c["src"])
+    class L:
+        def get_source(self, name):
+            return src
+    ld = L()
+    G = {"__name__": "m", "__loader__": ld, "__spec__": types.SimpleNamespace(name="m", loader=ld)}
+warnings.simplefilter("always")
+del warnings._showwarnmsg
+se = c["stderr"]
+saved = sys.stderr
+if se == "rec":
+    sys.stderr = Rec()
+elif se == "none":
+    sys.stderr = None
+elif se == "del":
+    del sys.stderr
+else:
+    sys.stderr = "s"
+try:
+    warnings.warn_explicit(obj(c["text"]), obj(c["category"]), c["filename"], c["lineno"], module="m",
+                           registry=None, module_globals=G)
+    r = "ok"
+except BaseException as e:
+    r = type(e).__name__
+sys.stderr = saved
+print(json.dumps({"written": out, "r": r}))
+"""
+warn_CS_DIR = None
+
+
+def warn_run_cshow(case):
+    global warn_CS_DIR
+    if warn_CS_DIR is None:
+        import tempfile
+        warn_CS_DIR = tempfile.mkdtemp(prefix="warn_cs_")
+    path = warn_os.path.join(warn_CS_DIR, "wcs_m.py")
+    if case["file"] is None:
+        if warn_os.path.exists(path):
+            warn_os.remove(path)
+    else:
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            f.write("\n".join(case["file"]) + "\n")
+    p = warn_subprocess.run([sys.executable, "-I", "-c", WARN_CS_SCRIPT, warn_json.dumps(case)], capture_output=True,
+                            text=True, cwd=warn_CS_DIR,
+                            env={k: v for k, v in warn_os.environ.items() if k != "PYTHONWARNINGS"})
+    if p.returncode != 0 or p.stderr not in ("", "lost sys.stderr\n"):
+        return {"ok": ["crash", p.returncode, p.stderr[-300:]]}
+    d = warn_json.loads(p.stdout)
+    return {"ok": [d["written"], p.stderr == "lost sys.stderr\n", d["r"]]}
 
 
 # @@WARN_EXT@@
