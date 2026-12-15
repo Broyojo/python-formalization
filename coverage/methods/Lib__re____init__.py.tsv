@@ -2,17 +2,17 @@ file	line	endline	name	signature	status	entry	note
 Lib/re/__init__.py	163	166	prefixmatch	prefixmatch(pattern, string, flags=0)	modelled	textlibs-re-mod-prefixmatch	
 Lib/re/__init__.py	171	174	fullmatch	fullmatch(pattern, string, flags=0)	modelled	textlibs-re-mod-fullmatch	
 Lib/re/__init__.py	176	179	search	search(pattern, string, flags=0)	modelled	textlibs-re-mod-search	
-Lib/re/__init__.py	185	210	sub	sub(pattern, repl, string, *args, count=_zero_sentinel, flags=_zero_sentinel)	todo		awaiting re-review: textlibs-re-mod-sub
-Lib/re/__init__.py	213	240	subn	subn(pattern, repl, string, *args, count=_zero_sentinel, flags=_zero_sentinel)	todo		awaiting re-review: textlibs-re-mod-subn
-Lib/re/__init__.py	243	269	split	split(pattern, string, *args, maxsplit=_zero_sentinel, flags=_zero_sentinel)	todo		awaiting re-review: textlibs-re-mod-split
+Lib/re/__init__.py	185	210	sub	sub(pattern, repl, string, *args, count=_zero_sentinel, flags=_zero_sentinel)	modelled	textlibs-re-mod-sub	
+Lib/re/__init__.py	213	240	subn	subn(pattern, repl, string, *args, count=_zero_sentinel, flags=_zero_sentinel)	modelled	textlibs-re-mod-subn	
+Lib/re/__init__.py	243	269	split	split(pattern, string, *args, maxsplit=_zero_sentinel, flags=_zero_sentinel)	modelled	textlibs-re-mod-split	
 Lib/re/__init__.py	272	280	findall	findall(pattern, string, flags=0)	modelled	textlibs-re-mod-findall	
 Lib/re/__init__.py	282	287	finditer	finditer(pattern, string, flags=0)	modelled	textlibs-re-mod-finditer	
 Lib/re/__init__.py	289	291	compile	compile(pattern, flags=0)	modelled	textlibs-re-mod-compile	
 Lib/re/__init__.py	293	297	purge	purge()	modelled	textlibs-re-mod-purge	
-Lib/re/__init__.py	307	315	escape	escape(pattern)	todo		awaiting re-review: textlibs-re-mod-escape
-Lib/re/__init__.py	332	374	_compile	_compile(pattern, flags)	todo		awaiting re-review: textlibs-re-mod-compile-cache
+Lib/re/__init__.py	307	315	escape	escape(pattern)	modelled	textlibs-re-mod-escape	
+Lib/re/__init__.py	332	374	_compile	_compile(pattern, flags)	todo		withdrawn: the dict lookup model (dlook, LookLaw) compares same-hash entries in insertion order, but find_empty_slot reuses DKIX_DUMMY slots in the default build (Objects/dictobject.c:1833-1859), so after _cache2 evicts (or _cache pops and re-stores) a key, a newer same-hash key is probed before an older one (do_lookup :1082-1112); with flags whose __eq__ raises for the older and is true for the newer, CPython hits the newer entry where compileM raises (textlibs-re-mod-compile-cache, review 2026-12-15)
 Lib/re/__init__.py	377	379	_compile_template	_compile_template(pattern, repl)	modelled	textlibs-re-mod-compile-template	
-Lib/re/__init__.py	385	386	_pickle	_pickle(p)	todo		awaiting re-review: textlibs-re-mod-pickle
+Lib/re/__init__.py	385	386	_pickle	_pickle(p)	modelled	textlibs-re-mod-pickle	
 Lib/re/__init__.py	394	413	Scanner.__init__	__init__(self, lexicon, flags=0)	modelled	textlibs-re-scanner-agrees-compile	
 Lib/re/__init__.py	414	433	Scanner.scan	scan(self, string)	modelled	textlibs-re-scanner-agrees-compile	
 Lib/re/__init__.py	436	442	__getattr__	__getattr__(name)	excluded		deprecated: module __getattr__ for re.__version__, removed in 3.20; it warns, returns a constant and raises AttributeError for anything else
