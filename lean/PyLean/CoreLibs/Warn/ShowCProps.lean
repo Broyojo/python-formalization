@@ -243,7 +243,7 @@ It prints `lost sys.stderr` exactly when `category.__name__` was read and `sys.s
 (not when it is `None`, whose missing `write` ends it silently). With a source line from
 `module_globals` and every write returning, it writes the header and then that line exactly as the
 loader gave it, indentation and all, and a newline. -/
-def ShowWarningStops : Prop :=
+def StopsCore : Prop :=
   ∀ (E : Fmt.OEnv) (stderr : Option O) (readLine : String → Int → Option String) (filename : String)
     (lineno : Int) (text category : O) (sourceline : Option String),
     (showWarning E stderr readLine filename lineno text category sourceline).written <+:
@@ -318,7 +318,7 @@ theorem out_from_hdr (E : Fmt.OEnv) (f : O) (readLine : String → Int → Optio
       · exact List.prefix_refl _
     | none => exact List.prefix_append _ _
 
-theorem showWarningStops_proven : ShowWarningStops := by
+theorem stopsCore_proven : StopsCore := by
   intro E stderr readLine filename lineno text category sourceline
   refine ⟨?_, ?_, ?_⟩
   · cases hn : nameO E category with
@@ -385,5 +385,178 @@ theorem showWarningStops_proven : ShowWarningStops := by
   · intro k sl n nm tx hw hn hnm htx
     rw [showWarning_some E (.obj k) readLine filename lineno text category n (some sl) hn]
     simp [hdrW, writeStr, writeObj_obj E k hw, strO_str, htx, hnm, writes]
+
+/-- Whether `f.write(t)` returns, for the file object `k`. -/
+def pk (E : Fmt.OEnv) (k : Nat) (t : String) : Bool :=
+  match E.write k t with
+  | .ok _ => true
+  | .error _ => false
+
+/-- Which writes happen when some fail: exactly those of the run where every `write` returns, up
+to the first whose text the file refuses (a write that raises ends the output, :689-700 and
+traceback.c:616-627, and a failed source-line write also stops the newline after it, :724-726). -/
+def PartialWrites : Prop :=
+  ∀ (E : Fmt.OEnv) (k : Nat) (readLine : String → Int → Option String) (filename : String)
+    (lineno : Int) (text category : O) (sourceline : Option String),
+    (showWarning E (some (.obj k)) readLine filename lineno text category sourceline).written =
+      (showWarning (okE E) (some (.obj k)) readLine filename lineno text category sourceline).written.takeWhile
+        (pk E k)
+
+theorem writes_map (E : Fmt.OEnv) (k : Nat) : ∀ vs : List O,
+    writes (vs.map (writeObj E (.obj k))) =
+      ((writes (vs.map (strO E))).1.takeWhile (pk E k),
+       (writes (vs.map (strO E))).2 && (writes (vs.map (strO E))).1.all (pk E k))
+  | [] => rfl
+  | v :: vs => by
+    have ih := writes_map E k vs
+    simp only [List.map_cons]
+    cases hs : strO E v with
+    | error e =>
+      have : writeObj E (.obj k) v = .error e := by
+        simp [writeObj, writeAttr, hs, bind, Except.bind]
+      simp [writes, this]
+    | ok s =>
+      cases hp : E.write k s with
+      | error e =>
+        have : writeObj E (.obj k) v = .error e := by
+          simp [writeObj, writeAttr, writeO, hs, hp, bind, Except.bind]
+        have hpk : pk E k s = false := by simp [pk, hp]
+        simp [writes, this, hpk]
+      | ok u =>
+        have : writeObj E (.obj k) v = .ok s := by
+          simp [writeObj, writeAttr, writeO, hs, hp, bind, Except.bind, pure, Except.pure]
+        have hpk : pk E k s = true := by simp [pk, hp]
+        simp only [writes, this, ih, List.takeWhile_cons, hpk, ite_true, List.all_cons, Bool.true_and]
+
+theorem writes_map_okE (E : Fmt.OEnv) (k : Nat) (vs : List O) :
+    writes (vs.map (writeObj (okE E) (.obj k))) = writes (vs.map (strO E)) := by
+  have : (vs.map (writeObj (okE E) (.obj k))) = vs.map (strO E) := by
+    apply List.map_congr_left
+    intro v _
+    rw [writeObj_obj (okE E) k (fun _ => rfl), strO_okE]
+  rw [this]
+
+theorem takeWhile_append_all {p : String → Bool} {xs : List String} (h : xs.all p = true)
+    (ys : List String) : (xs ++ ys).takeWhile p = xs ++ ys.takeWhile p := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [List.all_cons, Bool.and_eq_true] at h
+    simp [List.takeWhile_cons, h.1, ih h.2]
+
+theorem takeWhile_append_not_all {p : String → Bool} {xs : List String} (h : xs.all p = false)
+    (ys : List String) : (xs ++ ys).takeWhile p = xs.takeWhile p := by
+  induction xs with
+  | nil => simp at h
+  | cons x xs ih =>
+    simp only [List.all_cons, Bool.and_eq_false_iff] at h
+    by_cases hx : p x
+    · have h2 : xs.all p = false := by
+        rcases h with h | h
+        · simp [hx] at h
+        · exact h
+      simp [List.takeWhile_cons, hx, ih h2]
+    · simp [List.takeWhile_cons, hx]
+
+theorem takeWhile_all {p : String → Bool} {xs : List String} (h : xs.all p = true) :
+    xs.takeWhile p = xs := by
+  simpa using takeWhile_append_all h []
+
+/-- `showWarning` after `category.__name__` gave `n`, the header as the six values written. -/
+theorem showWarning_hdr (E : Fmt.OEnv) (k : Nat) (readLine : String → Int → Option String)
+    (filename : String) (lineno : Int) (text category n : O) (sl : Option String)
+    (hn : nameO E category = .ok n) :
+    hdrW E (.obj k) filename lineno n text =
+      [O.str filename, O.str (":" ++ toString lineno ++ ": "), n, O.str ": ", text, O.str "\n"].map
+        (writeObj E (.obj k)) := rfl
+
+theorem partialWrites_proven : PartialWrites := by
+  intro E k readLine filename lineno text category sourceline
+  cases hn : nameO E category with
+  | error e =>
+    have hn' : nameO (okE E) category = .error e := by rw [nameO_okE]; exact hn
+    simp [showWarning, hn, hn']
+  | ok n =>
+  have hn' : nameO (okE E) category = .ok n := by rw [nameO_okE]; exact hn
+  rw [showWarning_some E (.obj k) readLine filename lineno text category n sourceline hn,
+    showWarning_some (okE E) (.obj k) readLine filename lineno text category n sourceline hn',
+    showWarning_hdr E k readLine filename lineno text category n sourceline hn,
+    showWarning_hdr (okE E) k readLine filename lineno text category n sourceline hn',
+    writes_map, writes_map_okE]
+  generalize writes ([O.str filename, O.str (":" ++ toString lineno ++ ": "), n, O.str ": ", text,
+    O.str "\n"].map (strO E)) = R
+  obtain ⟨hdr, ok⟩ := R
+  cases ok with
+  | false => simp
+  | true =>
+  cases ha : hdr.all (pk E k) with
+  | false =>
+    simp only [Bool.true_and, ha, Bool.not_false, Bool.not_true, ite_true, ite_false,
+      Bool.false_eq_true]
+    cases sourceline with
+    | some sl =>
+      simp only
+      cases writeObj (okE E) (.obj k) (.str sl) with
+      | error e => rfl
+      | ok s => exact (takeWhile_append_not_all ha _).symm
+    | none => exact (takeWhile_append_not_all ha _).symm
+  | true =>
+    simp only [Bool.true_and, ha, Bool.not_true, ite_false, Bool.false_eq_true, takeWhile_all ha]
+    cases sourceline with
+    | some sl =>
+      simp only
+      rw [writeObj_obj (okE E) k (fun _ => rfl), strO_okE, strO_str]
+      simp only [writeStr, writeObj_obj (okE E) k (fun _ => rfl), strO_okE, strO_str, writes]
+      rw [takeWhile_append_all ha]
+      congr 1
+      cases hp : pk E k sl with
+      | false =>
+        have : writeObj E (.obj k) (.str sl) = .error (match E.write k sl with | .error e => e | .ok _ => .named "" "") := by
+          unfold pk at hp
+          cases hw : E.write k sl <;> simp_all [writeObj, writeAttr, writeO, strO_str, bind, Except.bind]
+        rw [this]
+        simp [List.takeWhile_cons, hp]
+      | true =>
+        have : writeObj E (.obj k) (.str sl) = .ok sl := by
+          unfold pk at hp
+          cases hw : E.write k sl <;> simp_all [writeObj, writeAttr, writeO, strO_str, bind, Except.bind,
+            pure, Except.pure]
+        rw [this]
+        cases hq : pk E k "\n" with
+        | true =>
+          have h3 : writeObj E (.obj k) (.str "\n") = .ok "\n" := by
+            unfold pk at hq
+            cases hw : E.write k "\n" <;> simp_all [writeObj, writeAttr, writeO, strO_str, bind, Except.bind,
+              pure, Except.pure]
+          simp [writeStr, h3, writes, List.takeWhile_cons, hp, hq]
+        | false =>
+          obtain ⟨e, h3⟩ : ∃ e, writeObj E (.obj k) (.str "\n") = .error e := by
+            unfold pk at hq
+            cases hw : E.write k "\n" with
+            | ok u => simp [hw] at hq
+            | error e => exact ⟨e, by simp [writeObj, writeAttr, writeO, strO_str, hw, bind, Except.bind]⟩
+          simp [writeStr, h3, writes, List.takeWhile_cons, hp, hq]
+    | none =>
+      simp only
+      rw [takeWhile_append_all ha]
+      congr 1
+      unfold displaySourceLine
+      split
+      · rfl
+      · cases readLine filename lineno with
+        | none => rfl
+        | some l =>
+          simp only [writeStr]
+          have h1 := writes_map E k [O.str "  ", O.str (String.ofList (l.toList.dropWhile cIndent)), O.str "\n"]
+          have h2 := writes_map_okE E k [O.str "  ", O.str (String.ofList (l.toList.dropWhile cIndent)), O.str "\n"]
+          simp only [List.map_cons, List.map_nil] at h1 h2
+          rw [h1, h2]
+
+/-- `show_warning` never raises and stops at the first failed write (`StopsCore`), and which writes
+happen is exactly the run with every `write` returning, cut at the first refused text
+(`PartialWrites`). -/
+def ShowWarningStops : Prop := StopsCore ∧ PartialWrites
+
+theorem showWarningStops_proven : ShowWarningStops := ⟨stopsCore_proven, partialWrites_proven⟩
 
 end PyLean.CoreLibs.Warn.ShowC
