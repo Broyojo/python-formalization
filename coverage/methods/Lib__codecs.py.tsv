@@ -49,13 +49,13 @@ Lib/codecs.py	666	667	StreamReader.__enter__	__enter__(self)	excluded		trivial: 
 Lib/codecs.py	669	670	StreamReader.__exit__	__exit__(self, type, value, tb)	modelled	unicodeobj-codecs-py-stream-exit-reduce	
 Lib/codecs.py	672	673	StreamReader.__reduce_ex__	__reduce_ex__(self, proto)	modelled	unicodeobj-codecs-py-stream-exit-reduce	
 Lib/codecs.py	690	706	StreamReaderWriter.__init__	__init__(self, stream, Reader, Writer, errors='strict')	modelled	unicodeobj-codecs-py-stream-rw	
-Lib/codecs.py	708	710	StreamReaderWriter.read	read(self, size=-1)	todo		awaiting re-review: unicodeobj-codecs-py-srw-read
-Lib/codecs.py	712	714	StreamReaderWriter.readline	readline(self, size=None, keepends=True)	todo		awaiting re-review: unicodeobj-codecs-py-srw-readline
-Lib/codecs.py	716	718	StreamReaderWriter.readlines	readlines(self, sizehint=None, keepends=True)	todo		awaiting re-review: unicodeobj-codecs-py-srw-readlines
+Lib/codecs.py	708	710	StreamReaderWriter.read	read(self, size=-1)	modelled	unicodeobj-codecs-py-srw-read	
+Lib/codecs.py	712	714	StreamReaderWriter.readline	readline(self, size=None, keepends=True)	modelled	unicodeobj-codecs-py-srw-readline	
+Lib/codecs.py	716	718	StreamReaderWriter.readlines	readlines(self, sizehint=None, keepends=True)	modelled	unicodeobj-codecs-py-srw-readlines	
 Lib/codecs.py	720	723	StreamReaderWriter.__next__	__next__(self)	modelled	unicodeobj-codecs-py-stream-rw	
 Lib/codecs.py	725	726	StreamReaderWriter.__iter__	__iter__(self)	excluded		trivial: the body (codecs.py:726) is `return self`, one value with no branch and no call (as the reviewed csv DictReader.__iter__); the iterator protocol is StreamReaderWriter.__next__, modelled by its own entry
-Lib/codecs.py	728	730	StreamReaderWriter.write	write(self, data)	todo		awaiting re-review: unicodeobj-codecs-py-srw-write
-Lib/codecs.py	732	734	StreamReaderWriter.writelines	writelines(self, list)	todo		awaiting re-review: unicodeobj-codecs-py-srw-writelines
+Lib/codecs.py	728	730	StreamReaderWriter.write	write(self, data)	modelled	unicodeobj-codecs-py-srw-write	
+Lib/codecs.py	732	734	StreamReaderWriter.writelines	writelines(self, list)	modelled	unicodeobj-codecs-py-srw-writelines	
 Lib/codecs.py	736	739	StreamReaderWriter.reset	reset(self)	modelled	unicodeobj-codecs-py-stream-rw	
 Lib/codecs.py	741	745	StreamReaderWriter.seek	seek(self, offset, whence=0)	modelled	unicodeobj-codecs-py-stream-rw	
 Lib/codecs.py	747	752	StreamReaderWriter.__getattr__	__getattr__(self, name, getattr=getattr)	modelled	unicodeobj-codecs-py-stream-getattr	
@@ -70,7 +70,7 @@ Lib/codecs.py	836	841	StreamRecoder.__next__	__next__(self)	modelled	unicodeobj-
 Lib/codecs.py	843	844	StreamRecoder.__iter__	__iter__(self)	excluded		trivial: the body (codecs.py:844) is `return self`, one value with no branch and no call (as the reviewed csv DictReader.__iter__); the iterator protocol is StreamRecoder.__next__, modelled by its own entry
 Lib/codecs.py	846	849	StreamRecoder.write	write(self, data)	modelled	unicodeobj-codecs-py-stream-recoder	
 Lib/codecs.py	851	855	StreamRecoder.writelines	writelines(self, list)	modelled	unicodeobj-codecs-py-stream-recoder	
-Lib/codecs.py	857	860	StreamRecoder.reset	reset(self)	todo		awaiting re-review: unicodeobj-codecs-py-recoder-reset
+Lib/codecs.py	857	860	StreamRecoder.reset	reset(self)	modelled	unicodeobj-codecs-py-recoder-reset	
 Lib/codecs.py	862	866	StreamRecoder.seek	seek(self, offset, whence=0)	modelled	unicodeobj-codecs-py-stream-recoder	
 Lib/codecs.py	868	873	StreamRecoder.__getattr__	__getattr__(self, name, getattr=getattr)	modelled	unicodeobj-codecs-py-stream-getattr	
 Lib/codecs.py	875	876	StreamRecoder.__enter__	__enter__(self)	excluded		trivial: the body (codecs.py:876) is `return self`, one value with no branch and no call (as the reviewed csv DictReader.__iter__); the context-manager protocol's work is the class's __exit__, modelled by unicodeobj-codecs-py-stream-exit-reduce
