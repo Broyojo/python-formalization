@@ -2345,6 +2345,8 @@ class ReArea:
         if not text:
             pat = pat.replace("é", "\xe9")
         c = {"mod": "textlibs", "fn": "re.parse", "pat": [ord(x) for x in pat], "text": text, "flags": flags}
+        if os.environ.get("RE_MOD") == "1" or r.random() < 0.12:
+            return ReMod.gen_tpl(r) if r.random() < 0.25 else ReMod.gen_mod(r)
         if os.environ.get("RE_SEM") == "1" or r.random() < 0.1:
             return cls.gen_sem(r)
         if os.environ.get("RE_EXEC") == "1" or r.random() < 0.5:
@@ -2723,6 +2725,10 @@ class ReArea:
 
     @classmethod
     def run(cls, c):
+        if c["fn"] == "re.mod":
+            return ReMod.run_mod(c)
+        if c["fn"] == "re.tpl":
+            return ReMod.run_tpl(c)
         if c["fn"] == "re.sem":
             return cls.run_sem(c)
         if c["fn"] == "re.exec":
@@ -2765,6 +2771,310 @@ class ReArea:
     @staticmethod
     def norm(lean_exc_msg):
         return lean_exc_msg
+
+
+
+# ---- re module level: _compile's caches, the public functions, purge, escape, _compile_template ----
+# re.mod: `_compiler.compile` and `Pattern` are replaced by recording fakes, so each public function
+# runs its real body against _compile's real caches and the call it forwards is observed.
+
+class ReMod:
+    FNS = ["prefixmatch", "match", "fullmatch", "search", "findall", "finditer", "compile", "sub", "subn",
+           "split", "purge", "escape"]
+
+    @staticmethod
+    def gval(r, for_flags=False):
+        k = r.random()
+        if for_flags:
+            if k < 0.45:
+                return {"i": r.choice([0, 0, 0, 1, 2, 128, 130, -1, -128, 256, 2**64, -2**64 + 128])}
+            if k < 0.6:
+                return {"rf": r.choice([0, 2, 8, 128, 2 | 128, 256])}
+            if k < 0.7:
+                return {"zs": 1}
+            if k < 0.9:
+                return {"fo": {"e": r.choice([{"i": 0}, {"i": 2}, {"i": 128}, {"c": 1}, {"c": 2}]),
+                               "t": r.choice("TFE"), "a": r.choice("TFE"),
+                               "h": r.choice([None, None, None, "TypeError", "ValueError"])}}
+            return r.choice([{"u": 1}, {"h": 1}, {"o": 1}, {"s": [97], "c": "str"}])
+        if k < 0.4:
+            return {"s": r.choice([[97], [98], [97, 33], [], [99, 99]]), "c": r.choice(["str", "str", "str", "S"])}
+        if k < 0.6:
+            return {"b": r.choice([[97], [98], [97, 33], []]), "c": r.choice(["bytes", "bytes", "B"])}
+        if k < 0.75:
+            return {"p": r.randrange(3)}
+        if k < 0.8:
+            return {"i": r.choice([0, 1, 5])}
+        if k < 0.85:
+            return {"zs": 1}
+        return r.choice([{"u": 1}, {"h": 1}, {"o": 1}, {"ba": [97, 46]}, {"mv": [40, 255]},
+                         {"s": [97, 46, 32, 233, 0, 11, 35, 126, 38, 95, 10, 12, 13, 9, 92], "c": "str"}])
+
+    @classmethod
+    def gen_mod(cls, r):
+        ops = []
+        for _ in range(r.choice([1, 2, 3, 4, 6, 8])):
+            f = r.choice(cls.FNS + ["compile", "compile", "prefixmatch", "sub", "escape"])
+            names = {"sub": ["pattern", "repl", "string", "count", "flags"],
+                     "subn": ["pattern", "repl", "string", "count", "flags"],
+                     "split": ["pattern", "string", "maxsplit", "flags"],
+                     "compile": ["pattern", "flags"], "purge": [], "escape": ["pattern"]}.get(
+                         f, ["pattern", "string", "flags"])
+            if r.random() < 0.85:
+                npos = len(names) - r.choice([0, 0, 1, 1, 2]) if names else 0
+                npos = max(0, min(npos, len(names)))
+                if f in ("sub", "subn", "split") and r.random() < 0.6:
+                    npos = len(names) - 2
+            else:
+                npos = r.choice([0, 1, 2, 3, 4, 5, 6])
+            args = []
+            for i in range(npos):
+                nm = names[i] if i < len(names) else "x"
+                args.append(cls.gval(r, nm in ("flags", "count", "maxsplit") and r.random() < 0.8))
+            kws = []
+            for nm in names[npos:]:
+                if r.random() < 0.5:
+                    kws.append([nm, cls.gval(r, nm in ("flags", "count", "maxsplit") and r.random() < 0.8)])
+            if r.random() < 0.1:
+                kws.append([r.choice(["flag", "x", "pattern", "count", "string"]), {"i": 0}])
+            if r.random() < 0.3:
+                r.shuffle(kws)
+            ops.append({"f": f, "args": args, "kws": kws})
+        return {"mod": "textlibs", "fn": "re.mod", "max1": r.choice([0, 1, 2, 3, 512]),
+                "max2": r.choice([0, 1, 2, 256]), "warn": r.choice(["ignore", "error"]), "ops": ops}
+
+    @staticmethod
+    def mk(v, pats):
+        if "s" in v:
+            t = "".join(map(chr, v["s"]))
+            return ReMod.S(t) if v["c"] == "S" else t
+        if "b" in v:
+            return ReMod.B(bytes(v["b"])) if v["c"] == "B" else bytes(v["b"])
+        if "p" in v:
+            return pats[v["p"]]
+        if "i" in v:
+            return v["i"]
+        if "rf" in v:
+            return re.RegexFlag(v["rf"])
+        if "zs" in v:
+            return re._zero_sentinel
+        if "u" in v:
+            return [1]
+        if "h" in v:
+            return ReMod.H()
+        if "o" in v:
+            return ReMod.O()
+        if "ba" in v:
+            return bytearray(v["ba"])
+        if "mv" in v:
+            return memoryview(bytes(v["mv"]))
+        if "fo" in v:
+            return ReMod.FO(v["fo"])
+        raise ValueError(v)
+
+    class S(str):
+        pass
+
+    class B(bytes):
+        pass
+
+    class H:
+        def __hash__(self):
+            raise ValueError("boom")
+
+    class O:
+        pass
+
+    class FO:
+        def __init__(self, d):
+            self.d = d
+
+        def _ek(self):
+            e = self.d["e"]
+            return ("i", e["i"]) if "i" in e else ("c", e["c"])
+
+        def __eq__(self, other):
+            if isinstance(other, ReMod.FO):
+                return self._ek() == other._ek()
+            if isinstance(other, int):
+                return self._ek() == ("i", int(other))
+            return NotImplemented
+
+        def __hash__(self):
+            h = self.d["h"]
+            if h == "TypeError":
+                raise TypeError("fo hash")
+            if h == "ValueError":
+                raise ValueError("fo hash")
+            k = self._ek()
+            return hash(k[1]) if k[0] == "i" else hash(("c", k[1]))
+
+        def __bool__(self):
+            t = self.d["t"]
+            if t == "E":
+                raise RuntimeError("bool")
+            return t == "T"
+
+        def __and__(self, other):
+            a = self.d["a"]
+            if a == "E":
+                raise RuntimeError("and")
+            return a == "T"
+
+    @staticmethod
+    def enc(x):
+        if x is re._zero_sentinel:
+            return "zs"
+        if isinstance(x, ReMod.FakePat):
+            return {"p": x.id}
+        if isinstance(x, ReMod.S):
+            return {"s": [ord(c) for c in x], "c": "S"}
+        if isinstance(x, str):
+            return {"s": [ord(c) for c in x], "c": "str"}
+        if isinstance(x, ReMod.B):
+            return {"b": list(x), "c": "B"}
+        if isinstance(x, bytes):
+            return {"b": list(x), "c": "bytes"}
+        if isinstance(x, re.RegexFlag):
+            return {"rf": x.value}
+        if isinstance(x, int):
+            return {"i": x}
+        if isinstance(x, list):
+            return {"u": 1}
+        if isinstance(x, ReMod.H):
+            return {"h": 1}
+        if isinstance(x, ReMod.O):
+            return {"o": 1}
+        if isinstance(x, bytearray):
+            return {"ba": list(x)}
+        if isinstance(x, memoryview):
+            return {"mv": list(x)}
+        if isinstance(x, ReMod.FO):
+            return {"fo": x.d}
+        return "?"
+
+    class FakePat:
+        def __init__(self, i):
+            self.id = i
+
+        def __getattr__(self, name):
+            def meth(*a):
+                if a and isinstance(a[0], str) and a[0] == "a!":
+                    raise RuntimeError("meth")
+                return [self.id, name, [ReMod.enc(x) for x in a]]
+            return meth
+
+    @classmethod
+    def run_mod(cls, c):
+        counter = [0]
+
+        def fake_compile(pattern, flags=0):
+            if (ord("!") in pattern) if isinstance(pattern, bytes) else ("!" in pattern):
+                raise re.PatternError("bad")
+            p = cls.FakePat(counter[0])
+            counter[0] += 1
+            return p
+
+        pats = [cls.FakePat(1000 + k) for k in range(3)]
+        saved = (re.Pattern, re._compiler.compile, re._MAXCACHE, re._MAXCACHE2)
+        re._cache.clear()
+        re._cache2.clear()
+        re.Pattern, re._compiler.compile = cls.FakePat, fake_compile
+        re._MAXCACHE, re._MAXCACHE2 = c["max1"], c["max2"]
+        out = []
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter(c["warn"])
+                for op in c["ops"]:
+                    args = [cls.mk(v, pats) for v in op["args"]]
+                    kws = {k: cls.mk(v, pats) for k, v in op["kws"]}
+                    if len(kws) < len(op["kws"]):
+                        out.append({"skip": 1})
+                        continue
+                    try:
+                        res = getattr(re, op["f"])(*args, **kws)
+                        if op["f"] == "compile":
+                            res = {"pat": res.id}
+                        elif op["f"] == "escape":
+                            res = cls.enc(res)
+                        out.append({"ok": res})
+                    except Exception as e:
+                        m = str(e)
+                        i = m.find(". Did you mean '")
+                        out.append({"exc": type(e).__name__, "msg": m[:i] if i >= 0 else m})
+
+            def ck(d):
+                res = []
+                for (t, pat, fl), v in d.items():
+                    fk = fl._ek() if isinstance(fl, cls.FO) else ("i", int(fl))
+                    res.append([t.__name__, isinstance(pat, bytes),
+                                [ord(x) for x in pat] if isinstance(pat, str) else list(pat),
+                                {"i": fk[1]} if fk[0] == "i" else {"c": fk[1]}, v.id])
+                return res
+            return {"ok": [out, ck(re._cache), ck(re._cache2), counter[0]]}
+        finally:
+            re.Pattern, re._compiler.compile, re._MAXCACHE, re._MAXCACHE2 = saved
+            re._cache.clear()
+            re._cache2.clear()
+
+    POOL = [("a", 0), ("a", 0), ("(a)", 0), ("(a)", 2), ("(?P<x>a)(b)", 0), ("a", 32), (b"(a)", 0), (b"a", 0)]
+
+    @classmethod
+    def gen_tpl(cls, r):
+        ops = []
+        for _ in range(r.choice([1, 2, 3, 5, 8])):
+            k = r.random()
+            if k < 0.12:
+                ops.append(["purge"])
+            elif k < 0.25:
+                ops.append(["pk", r.randrange(len(cls.POOL) + 1)])
+            else:
+                rk = r.random()
+                if rk < 0.4:
+                    repl = {"s": [ord(x) for x in r.choice(["x", r"\1", r"\g<x>", r"\2", "", r"a\nb", "\\", r"\g<0>-\1"])]}
+                elif rk < 0.75:
+                    repl = {"b": list(r.choice([b"x", rb"\1", rb"\g<x>", b"", rb"\0"]))}
+                else:
+                    repl = r.choice([{"u": 1}, {"o": 1}])
+                ops.append(["t", r.randrange(len(cls.POOL)), repl])
+        return {"mod": "textlibs", "fn": "re.tpl", "ops": ops,
+                "pool": [{"t": isinstance(p, str), "s": [ord(x) for x in p] if isinstance(p, str) else list(p),
+                          "f": f} for p, f in cls.POOL]}
+
+    @classmethod
+    def run_tpl(cls, c):
+        pats = [re._compiler.compile("".join(map(chr, d["s"])) if d["t"] else bytes(d["s"]), d["f"])
+                for d in c["pool"]]
+        re._compile_template.cache_clear()
+        ids = {}
+        keep = []
+        out = []
+        for op in c["ops"]:
+            try:
+                if op[0] == "purge":
+                    out.append({"ok": re.purge()})
+                elif op[0] == "pk":
+                    p = pats[op[1]] if op[1] < len(pats) else 5
+                    g, (a, b) = re._pickle(p)
+                    out.append({"ok": [g is re._compile, None if a is None else
+                                       ([ord(x) for x in a] if isinstance(a, str) else list(a)), b]})
+                else:
+                    v = op[2]
+                    repl = ("".join(map(chr, v["s"])) if "s" in v else bytes(v["b"]) if "b" in v
+                            else [1] if "u" in v else cls.O())
+                    t = re._compile_template(pats[op[1]], repl)
+                    keep.append(t)
+                    if id(t) not in ids:
+                        ids[id(t)] = len(ids)
+                    out.append({"ok": ids[id(t)]})
+            except Exception as e:
+                m = str(e)
+                if m.startswith("unknown group name "):
+                    m = "unknown group name"  # the model does not render the name's repr
+                out.append({"exc": type(e).__name__, "msg": m})
+        ci = re._compile_template.cache_info()
+        re._compile_template.cache_clear()
+        return {"ok": [out, [ci.hits, ci.misses, ci.currsize]]}
 
 
 # ---- driver ----------------------------------------------------------------
