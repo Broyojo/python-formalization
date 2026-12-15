@@ -3818,7 +3818,30 @@ def gen_codecspy_maps(rng):
     else:
         arg = (cp_leaf(rng, nobj, kinds=["obj", "obj", "obj", "int", "none"]) if nobj
                else {"t": "dict", "v": cp_pairs(rng, 0)["v"]})
-    return {"mod": "unicodeobj", "fn": "codecspy_maps", "objs": objs, "ident": ident, "arg": arg}
+    case = {"mod": "unicodeobj", "fn": "codecspy_maps", "objs": objs, "ident": ident, "arg": arg}
+    # This process's hashes of the str/bytes/tuple/None values in the case (the probe order, and so
+    # which effectful __eq__ calls run, depends on them; str hashes are randomized per process).
+    import json
+    hashes, seen = [], set()
+
+    def walk(j):
+        if isinstance(j, list):
+            for x in j:
+                walk(x)
+        elif isinstance(j, dict):
+            if j.get("t") in ("str", "bytes", "tuple", "none"):
+                key = json.dumps(j, sort_keys=True)
+                if key not in seen:
+                    try:
+                        hashes.append([j, hash(cp_dec(j, []))])
+                        seen.add(key)
+                    except Exception:
+                        pass
+            for x in j.values():
+                walk(x)
+    walk(case)
+    case["hashes"] = hashes
+    return case
 
 
 @run("codecspy_maps")

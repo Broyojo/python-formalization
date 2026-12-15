@@ -95,6 +95,9 @@ tuple subclass's own iterator) do. -/
 structure Env where
   objs : Array Json
   dictItems : List Val := []
+  /-- CPython's hashes of the case's `str`/`bytes`/`tuple`/`None` values, measured by the
+  generator in the same process. -/
+  hashes : List (Val × Int) := []
   ownIter : Bool := false
   ownIterSpec : Json := Json.null
   coderOuts : Array Json := #[]
@@ -426,15 +429,20 @@ result. -/
 def seqHash (s : List Nat) : Int :=
   if s.isEmpty then 0 else 2 ^ 50 + ((s.foldl (fun acc c => (acc * 1000003 + c) % 2 ^ 40) 0 : Nat) : Int)
 
+/-- The generator's measured hash of a builtin value, if it recorded one. -/
+def measured (E : Env) (v : Val) : Option Int :=
+  (E.hashes.find? fun p => valEq p.1 v).map Prod.snd
+
 partial def keyHash (E : Env) : Val → Except PyExc Int
-  | .none => .ok 4238894112
+  | .none => .ok ((measured E .none).getD 4238894112)
   | .int n => .ok (intHash n)
-  | .str s => .ok (seqHash s)
-  | .bytes b => .ok (seqHash b)
+  | .str s => .ok ((measured E (.str s)).getD (seqHash s))
+  | .bytes b => .ok ((measured E (.bytes b)).getD (seqHash b))
   | .bytearray _ => .error (.typeError "unhashable type: 'bytearray'")
-  | .tuple _ items _ => do
+  | .tuple i items ex => do
     let hs ← items.mapM (keyHash E)
-    return 2 ^ 51 + ((hs.foldl (fun acc h => (acc * 1000003 + h.natAbs) % 2 ^ 40) 0 : Nat) : Int)
+    return (measured E (.tuple i items ex)).getD
+      (2 ^ 51 + ((hs.foldl (fun acc h => (acc * 1000003 + h.natAbs) % 2 ^ 40) 0 : Nat) : Int))
   | v =>
     match isBool v with
     | some b => .ok (if b then 1 else 0)
@@ -509,7 +517,11 @@ def runMaps (j : Json) : Except String Json := do
   let objs := (← (← field j "objs").getArr?)
   let a ← field j "arg"
   let dictItems ← if (← getStr a "t") == "dict" then (← getArrJ a "v").mapM decV else pure []
-  let E : Env := { objs, dictItems }
+  let hashes ← match j.getObjVal? "hashes" with
+    | .ok (.arr hs) => hs.toList.mapM fun p => do
+        return (← decV (← p.getArrVal? 0), ← (← p.getArrVal? 1).getInt?)
+    | _ => pure []
+  let E : Env := { objs, dictItems, hashes }
   let H := hooks E
   let D := dOps E
   let arg ← decV a
