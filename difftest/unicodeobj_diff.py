@@ -4444,6 +4444,327 @@ def run_cm_encode(c):
 # ==== end l1cm ====
 
 
+# ==== codecspy streams (Lib/codecs.py stream wrappers, open, EncodedFile) ====
+
+ST_METHODS = {"read", "write", "seek", "close", "reset", "readline", "readlines", "writelines", "splitlines"}
+
+
+def st_dec(j, w):
+    t = j["t"]
+    if t == "none":
+        return None
+    if t == "true":
+        return True
+    if t == "false":
+        return False
+    if t == "int":
+        return j["v"]
+    if t == "str":
+        return s_of(j["v"])
+    if t == "bytes":
+        return bytes(j["v"])
+    if t == "ba":
+        return bytearray(j["v"])
+    if t == "tuple":
+        return tuple(st_dec(v, w) for v in j["v"])
+    if t == "p":
+        return w.p(j["id"])
+    raise AssertionError(t)
+
+
+def st_enc(v):
+    if v is None:
+        return {"t": "none"}
+    if v is True:
+        return {"t": "true"}
+    if v is False:
+        return {"t": "false"}
+    if type(v) is int:
+        return {"t": "int", "v": v}
+    if type(v) is str:
+        return {"t": "str", "v": cps_of(v)}
+    if type(v) is bytes:
+        return {"t": "bytes", "v": list(v)}
+    if type(v) is bytearray:
+        return {"t": "ba", "v": list(v)}
+    if type(v) is tuple:
+        return {"t": "tuple", "v": [st_enc(x) for x in v]}
+    if type(v) is list:
+        return {"t": "list", "v": [st_enc(x) for x in v]}
+    if type(v) is StP:
+        return {"t": "p", "id": object.__getattribute__(v, "_id")}
+    return {"t": "other", "tp": type(v).__name__}
+
+
+class StW:
+    def __init__(self, script):
+        self.script = list(script)
+        self.log = []
+        self.ps = {}
+
+    def p(self, i):
+        if i not in self.ps:
+            self.ps[i] = StP(i, self)
+        return self.ps[i]
+
+    def resp(self):
+        r = self.script.pop(0) if self.script else {"ret": {"t": "none"}}
+        if "raise" in r:
+            raise ValueError(r["raise"])
+        if "stop" in r:
+            raise StopIteration
+        return st_dec(r["ret"], self)
+
+
+class StP:
+    def __init__(self, i, w):
+        object.__setattr__(self, "_id", i)
+        object.__setattr__(self, "_w", w)
+
+    def __getattr__(self, name):
+        if name.startswith("__"):
+            raise AttributeError(name)
+        w = object.__getattribute__(self, "_w")
+        i = object.__getattribute__(self, "_id")
+        if name in ST_METHODS:
+            def m(*args, **kw):
+                if kw:
+                    w.log.append(["callkw", i, name, [st_enc(a) for a in args],
+                                  [[k, st_enc(v)] for k, v in kw.items()]])
+                else:
+                    w.log.append(["call", i, name, [st_enc(a) for a in args]])
+                return w.resp()
+            return m
+        w.log.append(["getattr", i, name])
+        return w.resp()
+
+    def __setattr__(self, name, v):
+        self._w.log.append(["setattr", self._id, name, st_enc(v)])
+        self._w.resp()
+
+    def __call__(self, *args):
+        self._w.log.append(["call", self._id, "__call__", [st_enc(a) for a in args]])
+        return self._w.resp()
+
+    def __bool__(self):
+        self._w.log.append(["bool", self._id])
+        return self._w.resp()
+
+    def __next__(self):
+        self._w.log.append(["next", self._id])
+        return self._w.resp()
+
+    def __eq__(self, o):
+        self._w.log.append(["eq0", self._id])
+        return self._w.resp()
+
+    def __contains__(self, x):
+        self._w.log.append(["contains", self._id])
+        return self._w.resp()
+
+    __hash__ = object.__hash__
+
+
+ST_OPS = {
+    "sw": ["init", "write", "write", "writelines", "writelines", "seek", "seek", "getattr", "getattr", "exit",
+           "reduce"],
+    "sr": ["init", "init", "reset", "seek", "seek", "next", "readlines", "readlines", "getattr", "exit", "reduce"],
+    "srw": ["init", "read", "readline", "readlines", "next", "write", "writelines", "reset", "seek", "seek",
+            "getattr", "exit", "reduce"],
+    "rec": ["init", "read", "readline", "readline", "readlines", "next", "write", "writelines", "writelines",
+            "reset", "seek", "getattr", "exit", "reduce"],
+}
+
+
+def st_val_simple(rng):
+    k = rng.choice(["none", "int", "str", "bytes", "p"])
+    if k == "int":
+        return {"t": "int", "v": rng.choice([0, 3])}
+    if k == "str":
+        return {"t": "str", "v": cps_of(rng.choice(["", "a", "a\r\nb", "x\n"]))}
+    if k == "bytes":
+        return {"t": "bytes", "v": rng.choice([[], [97], [97, 13, 10, 98]])}
+    if k == "p":
+        return {"t": "p", "id": rng.choice([1, 2, 3, 12])}
+    return {"t": "none"}
+
+
+def st_val(rng):
+    k = rng.choice(["none", "int", "int", "str", "str", "bytes", "p", "tuple2", "tuple2", "tuple1", "true",
+                    "false"])
+    if k == "int":
+        return {"t": "int", "v": rng.choice([-1, 0, 0, 1, 2, 5])}
+    if k == "str":
+        return {"t": "str", "v": cps_of("".join(rng.choice("ab\r\n\xe9") for _ in range(rng.randint(0, 5))))}
+    if k == "bytes":
+        return {"t": "bytes", "v": [rng.choice([97, 10, 13, 255]) for _ in range(rng.randint(0, 4))]}
+    if k == "p":
+        return {"t": "p", "id": rng.choice([1, 2, 3, 4, 5, 6, 12, 13])}
+    if k == "tuple2":
+        return {"t": "tuple", "v": [st_val_simple(rng), st_val_simple(rng)]}
+    if k == "tuple1":
+        return {"t": "tuple", "v": [st_val_simple(rng)]}
+    return {"t": k}
+
+
+def st_resp(rng):
+    r = rng.random()
+    if r < 0.1:
+        return {"raise": "r" + str(rng.randint(0, 9))}
+    if r < 0.15:
+        return {"stop": 1}
+    if r < 0.45:
+        return {"ret": rng.choice([{"t": "true"}, {"t": "false"}])}
+    return {"ret": st_val(rng)}
+
+
+def st_seq_arg(rng):
+    k = rng.random()
+    if k < 0.5:
+        return {"t": "tuple", "v": [st_val_simple(rng) for _ in range(rng.randint(0, 3))]}
+    if k < 0.7:
+        return {"t": "str", "v": cps_of(rng.choice(["", "ab", "a\nb"]))}
+    if k < 0.8:
+        return {"t": "bytes", "v": [97, 98]}
+    return st_val(rng)
+
+
+@gen("codecspy", 6)
+def gen_codecspy_stream(rng):
+    kind = rng.choice(["sw", "sr", "srw", "rec", "open", "open", "encfile"])
+    case = {"mod": "unicodeobj", "fn": "codecspy_stream", "kind": kind,
+            "script": [st_resp(rng) for _ in range(rng.randint(0, 12))]}
+    if kind == "open":
+        case["warn"] = rng.random() < 0.15
+        case["args"] = [{"t": "str", "v": cps_of("f")},
+                        rng.choice([{"t": "str", "v": cps_of(m)} for m in ["r", "rb", "w", "", "b"]]
+                                   + [{"t": "none"}, {"t": "int", "v": 1}, {"t": "bytes", "v": [114]},
+                                      {"t": "p", "id": 6}]),
+                        rng.choice([{"t": "none"}, {"t": "str", "v": cps_of("utf-8")},
+                                    {"t": "str", "v": cps_of("x")}]),
+                        rng.choice([{"t": "str", "v": cps_of("strict")}, {"t": "none"}]),
+                        rng.choice([{"t": "int", "v": -1}, {"t": "int", "v": 0}])]
+        return case
+    if kind == "encfile":
+        case["args"] = [{"t": "p", "id": 4}, rng.choice([{"t": "str", "v": cps_of("latin-1")}, {"t": "none"}]),
+                        rng.choice([{"t": "none"}, {"t": "str", "v": cps_of("utf-8")}]),
+                        {"t": "str", "v": cps_of("strict")}]
+        return case
+    op = rng.choice(ST_OPS[kind])
+    case["op"] = op
+    names = {"sw": ["stream", "errors"], "sr": ["stream", "errors", "_empty_charbuffer"],
+             "srw": ["stream", "reader", "writer", "errors"],
+             "rec": ["stream", "reader", "writer", "errors", "encode", "decode"]}[kind]
+    vals = {"stream": {"t": "p", "id": 1}, "reader": {"t": "p", "id": 2}, "writer": {"t": "p", "id": 3},
+            "errors": {"t": "str", "v": cps_of("strict")}, "_empty_charbuffer": {"t": "str", "v": []},
+            "encode": {"t": "p", "id": 12}, "decode": {"t": "p", "id": 13}}
+    d = []
+    for n in names:
+        r = rng.random()
+        if r < 0.85:
+            d.append([n, vals[n]])
+        elif r < 0.92:
+            d.append([n, rng.choice([{"t": "none"}, {"t": "int", "v": 0}]) if n == "stream" else st_val(rng)])
+    rng.shuffle(d)
+    case["dict"] = d
+    case["cls"] = {k: rng.random() < 0.5 for k in ["encode", "reset", "write", "charbuffertype", "readline", "read"]}
+    if op == "init":
+        case["args"] = [st_val(rng) for _ in range({"sw": 2, "sr": 2, "srw": 4, "rec": 6}[kind])]
+        if kind in ("srw", "rec"):
+            case["args"][-3] = {"t": "p", "id": 10}
+            case["args"][-2] = {"t": "p", "id": 11}
+    elif op == "write":
+        case["args"] = [st_val(rng)]
+    elif op == "writelines":
+        case["args"] = [st_seq_arg(rng)]
+    elif op == "seek":
+        case["args"] = [rng.choice([{"t": "int", "v": 0}, {"t": "int", "v": 3}, {"t": "p", "id": 5}, {"t": "none"}]),
+                        rng.choice([{"t": "int", "v": 0}, {"t": "int", "v": 1}, {"t": "p", "id": 6},
+                                    {"t": "str", "v": []}])]
+    elif op == "getattr":
+        case["args"] = [rng.choice([{"t": "str", "v": cps_of(n)} for n in ["foo", "errors", "stream", "closed", "reader"]]
+                                   + [{"t": "int", "v": 5}, {"t": "none"}])]
+    elif op == "read":
+        case["args"] = [rng.choice([{"t": "int", "v": -1}, {"t": "int", "v": 3}, {"t": "none"}])]
+    elif op == "readline":
+        case["args"] = [rng.choice([{"t": "none"}, {"t": "int", "v": 4}])] + (
+            [rng.choice([{"t": "true"}, {"t": "false"}])] if kind == "srw" else [])
+    elif op == "readlines":
+        case["args"] = ([] if kind == "rec" else [rng.choice([{"t": "none"}, {"t": "int", "v": 2}])]) + (
+            [rng.choice([{"t": "true"}, {"t": "false"}, {"t": "int", "v": 0}, {"t": "p", "id": 5}])]
+            if kind != "rec" else [])
+    else:
+        case["args"] = []
+    return case
+
+
+@run("codecspy_stream")
+def run_codecspy_stream(c):
+    import codecs
+    import builtins
+    import warnings
+    w = StW(c["script"])
+    args = [st_dec(a, w) for a in c.get("args", [])]
+    kind = c["kind"]
+    out = {}
+    if kind in ("open", "encfile"):
+        saved = (builtins.open, codecs.lookup, codecs.StreamReaderWriter, codecs.StreamRecoder)
+        builtins.open = w.p(9)
+        codecs.lookup = lambda e: (w.log.append(["lookup", st_enc(e)]), w.resp())[1]
+        codecs.StreamReaderWriter = w.p(7)
+        codecs.StreamRecoder = w.p(8)
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("error" if c.get("warn") else "ignore")
+                if kind == "open":
+                    out["res"] = common.py_result(lambda: st_enc(codecs.open(*args)))
+                else:
+                    out["res"] = common.py_result(lambda: st_enc(codecs.EncodedFile(*args)))
+        finally:
+            builtins.open, codecs.lookup, codecs.StreamReaderWriter, codecs.StreamRecoder = saved
+        out["log"] = w.log
+        return out
+    base = {"sw": codecs.StreamWriter, "sr": codecs.StreamReader, "srw": codecs.StreamReaderWriter,
+            "rec": codecs.StreamRecoder}[kind]
+    ca = c["cls"]
+    ns = {}
+    if ca["encode"] and kind in ("sw", "rec"):
+        ns["encode"] = lambda self, *a: w.p(12)(*a)
+    if ca["reset"] and kind in ("sw", "sr"):
+        ns["reset"] = lambda self, *a: w.p(14)(*a)
+    if ca["write"] and kind == "sw":
+        ns["write"] = lambda self, *a: w.p(15)(*a)
+    if kind == "sr":  # the base readline/read are not part of this slice
+        ns["readline"] = lambda self, *a: w.p(16)(*a)
+    if kind == "sr":
+        ns["read"] = lambda self, *a: w.p(17)(*a)
+    if ca["charbuffertype"] and kind == "sr":
+        ns["charbuffertype"] = w.p(18)
+    K = type("K", (base,), ns)
+    obj = K.__new__(K)
+    for n, v in c["dict"]:
+        obj.__dict__[n] = st_dec(v, w)
+    op = c["op"]
+    if op == "getattr":
+        if isinstance(args[0], str):
+            f = lambda: getattr(obj, args[0])
+        else:
+            f = lambda: obj.__getattr__(args[0])
+    elif op == "exit":
+        f = lambda: base.__exit__(obj, None, None, None)
+    elif op == "reduce":
+        f = lambda: base.__reduce_ex__(obj, 2)
+    elif op == "init":
+        f = lambda: base.__init__(obj, *args)
+    else:
+        # the base class's method, not a test override of the same name
+        f = lambda: getattr(base, {"next": "__next__"}.get(op, op))(obj, *args)
+    out["res"] = common.py_result(lambda: st_enc(f()))
+    out["log"] = w.log
+    out["dict"] = [[k, st_enc(v)] for k, v in obj.__dict__.items()]
+    return out
+
+
 active = [(w, f) for s, w, f in GENS if SLICE in (None, s)]
 pending = [c for s, c in ONCE if SLICE in (None, s)]
 total_weight = sum(w for w, _ in active)

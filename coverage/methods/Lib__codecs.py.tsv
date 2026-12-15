@@ -29,23 +29,23 @@ Lib/codecs.py	338	340	BufferedIncrementalDecoder.setstate	setstate(self, state)	
 Lib/codecs.py	351	374	StreamWriter.__init__	__init__(self, stream, errors='strict')	todo		
 Lib/codecs.py	376	381	StreamWriter.write	write(self, object)	todo		candidates:pyio-bytesio-getvalue-zero-fill,pyio-bytesio-tell-after-write,pyio-bytesio-writes-concat,pyio-stringio-writes-twins,pyio-stringio-writes-twins-not-none
 Lib/codecs.py	383	388	StreamWriter.writelines	writelines(self, list)	todo		
-Lib/codecs.py	390	400	StreamWriter.reset	reset(self)	todo		
+Lib/codecs.py	390	400	StreamWriter.reset	reset(self)	excluded		no-behaviour: docstring-only body with `pass` (codecs.py:390-400); returns None with no effect on self or its arguments; the reset hook for subclasses, called by StreamWriter.seek (modelled there as a call of whatever self.reset is)
 Lib/codecs.py	402	405	StreamWriter.seek	seek(self, offset, whence=0)	todo		candidates:pyio-bytesio-read-after-seek,pyio-bytesio-twins-same-class
 Lib/codecs.py	407	412	StreamWriter.__getattr__	__getattr__(self, name, getattr=getattr)	todo		candidates:calstat-calendar-module-getattr
-Lib/codecs.py	414	415	StreamWriter.__enter__	__enter__(self)	todo		
+Lib/codecs.py	414	415	StreamWriter.__enter__	__enter__(self)	todo		awaiting policy: constant-return base method (body is `return self`)
 Lib/codecs.py	417	418	StreamWriter.__exit__	__exit__(self, type, value, tb)	todo		
 Lib/codecs.py	420	421	StreamWriter.__reduce_ex__	__reduce_ex__(self, proto)	todo		
 Lib/codecs.py	429	452	StreamReader.__init__	__init__(self, stream, errors='strict')	todo		
-Lib/codecs.py	454	455	StreamReader.decode	decode(self, input, errors='strict')	todo		
+Lib/codecs.py	454	455	StreamReader.decode	decode(self, input, errors='strict')	todo		awaiting policy: NotImplementedError stub
 Lib/codecs.py	457	535	StreamReader.read	read(self, size=-1, chars=-1, firstline=False)	todo		candidates:pyio-bytesio-read-after-seek
 Lib/codecs.py	537	610	StreamReader.readline	readline(self, size=None, keepends=True)	todo		
 Lib/codecs.py	612	625	StreamReader.readlines	readlines(self, sizehint=None, keepends=True)	todo		candidates:pyio-bytesio-readlines-hint-doc
 Lib/codecs.py	627	638	StreamReader.reset	reset(self)	todo		
 Lib/codecs.py	640	646	StreamReader.seek	seek(self, offset, whence=0)	todo		candidates:pyio-bytesio-read-after-seek,pyio-bytesio-twins-same-class
 Lib/codecs.py	648	654	StreamReader.__next__	__next__(self)	todo		
-Lib/codecs.py	656	657	StreamReader.__iter__	__iter__(self)	todo		
+Lib/codecs.py	656	657	StreamReader.__iter__	__iter__(self)	todo		awaiting policy: constant-return base method (body is `return self`)
 Lib/codecs.py	659	664	StreamReader.__getattr__	__getattr__(self, name, getattr=getattr)	todo		candidates:calstat-calendar-module-getattr
-Lib/codecs.py	666	667	StreamReader.__enter__	__enter__(self)	todo		
+Lib/codecs.py	666	667	StreamReader.__enter__	__enter__(self)	todo		awaiting policy: constant-return base method (body is `return self`)
 Lib/codecs.py	669	670	StreamReader.__exit__	__exit__(self, type, value, tb)	todo		
 Lib/codecs.py	672	673	StreamReader.__reduce_ex__	__reduce_ex__(self, proto)	todo		
 Lib/codecs.py	690	706	StreamReaderWriter.__init__	__init__(self, stream, Reader, Writer, errors='strict')	todo		
@@ -53,13 +53,13 @@ Lib/codecs.py	708	710	StreamReaderWriter.read	read(self, size=-1)	todo		candidat
 Lib/codecs.py	712	714	StreamReaderWriter.readline	readline(self, size=None, keepends=True)	todo		
 Lib/codecs.py	716	718	StreamReaderWriter.readlines	readlines(self, sizehint=None, keepends=True)	todo		candidates:pyio-bytesio-readlines-hint-doc
 Lib/codecs.py	720	723	StreamReaderWriter.__next__	__next__(self)	todo		
-Lib/codecs.py	725	726	StreamReaderWriter.__iter__	__iter__(self)	todo		
+Lib/codecs.py	725	726	StreamReaderWriter.__iter__	__iter__(self)	todo		awaiting policy: constant-return base method (body is `return self`)
 Lib/codecs.py	728	730	StreamReaderWriter.write	write(self, data)	todo		candidates:pyio-bytesio-getvalue-zero-fill,pyio-bytesio-tell-after-write,pyio-bytesio-writes-concat,pyio-stringio-writes-twins,pyio-stringio-writes-twins-not-none
 Lib/codecs.py	732	734	StreamReaderWriter.writelines	writelines(self, list)	todo		
 Lib/codecs.py	736	739	StreamReaderWriter.reset	reset(self)	todo		
 Lib/codecs.py	741	745	StreamReaderWriter.seek	seek(self, offset, whence=0)	todo		candidates:pyio-bytesio-read-after-seek,pyio-bytesio-twins-same-class
 Lib/codecs.py	747	752	StreamReaderWriter.__getattr__	__getattr__(self, name, getattr=getattr)	todo		candidates:calstat-calendar-module-getattr
-Lib/codecs.py	756	757	StreamReaderWriter.__enter__	__enter__(self)	todo		
+Lib/codecs.py	756	757	StreamReaderWriter.__enter__	__enter__(self)	todo		awaiting policy: constant-return base method (body is `return self`)
 Lib/codecs.py	759	760	StreamReaderWriter.__exit__	__exit__(self, type, value, tb)	todo		
 Lib/codecs.py	762	763	StreamReaderWriter.__reduce_ex__	__reduce_ex__(self, proto)	todo		
 Lib/codecs.py	787	813	StreamRecoder.__init__	__init__(self, stream, encode, decode, Reader, Writer, errors='strict')	todo		
@@ -67,13 +67,13 @@ Lib/codecs.py	815	819	StreamRecoder.read	read(self, size=-1)	todo		candidates:py
 Lib/codecs.py	821	828	StreamRecoder.readline	readline(self, size=None)	todo		
 Lib/codecs.py	830	834	StreamRecoder.readlines	readlines(self, sizehint=None)	todo		candidates:pyio-bytesio-readlines-hint-doc
 Lib/codecs.py	836	841	StreamRecoder.__next__	__next__(self)	todo		
-Lib/codecs.py	843	844	StreamRecoder.__iter__	__iter__(self)	todo		
+Lib/codecs.py	843	844	StreamRecoder.__iter__	__iter__(self)	todo		awaiting policy: constant-return base method (body is `return self`)
 Lib/codecs.py	846	849	StreamRecoder.write	write(self, data)	todo		candidates:pyio-bytesio-getvalue-zero-fill,pyio-bytesio-tell-after-write,pyio-bytesio-writes-concat,pyio-stringio-writes-twins,pyio-stringio-writes-twins-not-none
 Lib/codecs.py	851	855	StreamRecoder.writelines	writelines(self, list)	todo		
 Lib/codecs.py	857	860	StreamRecoder.reset	reset(self)	todo		
 Lib/codecs.py	862	866	StreamRecoder.seek	seek(self, offset, whence=0)	todo		candidates:pyio-bytesio-read-after-seek,pyio-bytesio-twins-same-class
 Lib/codecs.py	868	873	StreamRecoder.__getattr__	__getattr__(self, name, getattr=getattr)	todo		candidates:calstat-calendar-module-getattr
-Lib/codecs.py	875	876	StreamRecoder.__enter__	__enter__(self)	todo		
+Lib/codecs.py	875	876	StreamRecoder.__enter__	__enter__(self)	todo		awaiting policy: constant-return base method (body is `return self`)
 Lib/codecs.py	878	879	StreamRecoder.__exit__	__exit__(self, type, value, tb)	todo		
 Lib/codecs.py	881	882	StreamRecoder.__reduce_ex__	__reduce_ex__(self, proto)	todo		
 Lib/codecs.py	886	935	open	open(filename, mode='r', encoding=None, errors='strict', buffering=-1)	todo		

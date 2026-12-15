@@ -1,5 +1,6 @@
 import PyLean.Registry
 import PyLean.UnicodeObj.CodecsPyMaps
+import PyLean.UnicodeObj.CodecsPyStreamBody
 
 /-! Registry entries for the codec base classes and helpers of `Lib/codecs.py`
 (`CodecInfo`, the incremental coders, `iterencode`/`iterdecode`, the charmap helpers). -/
@@ -60,7 +61,54 @@ def codecsPyEntries : List Entry := [
     statement := "For every world and every fallible, effectful __hash__ and == (no law assumed): decoding_map.items() then iter() run first, each exception the result; each step calls next, unpacks k, v (its exception the result), runs v in m (hash, then the DcHashTab lookup with fallible ==; False on the empty dict without a compare) and then a separate store m[v] = k when absent or m[v] = None when present (hash and lookup again, value replaced keeping the key, or pair appended), every exception stopping the loop with the state it left."
     source := "make_encoding_map docstring: 'If a target mapping in the decoding map occurs multiple times, then that target is mapped to None'; codecs.py:1105-1109"
     status := .proven, prop := ``EncodingMapSpec, thm := some ``encodingMapSpec_proven
-    notes := "Dict tables are CoreLibs.EnumDC.DcHashTab (reviewed). m is a local; changing it from inside __eq__ through frame introspection is out of scope (DcHashTab omits the post-compare re-checks). Witnesses (two lookups: {K1: 2}; store-time == raising) checked on 3.15.2." }
+    notes := "Dict tables are CoreLibs.EnumDC.DcHashTab (reviewed). m is a local; changing it from inside __eq__ through frame introspection is out of scope (DcHashTab omits the post-compare re-checks). Witnesses (two lookups: {K1: 2}; store-time == raising) checked on 3.15.2." },
+  { id := "unicodeobj-codecs-py-stream-getattr", pyFile := "Lib/codecs.py"
+    pyFns := ["StreamWriter.__getattr__", "StreamReader.__getattr__", "StreamReaderWriter.__getattr__",
+      "StreamRecoder.__getattr__"]
+    statement := "For every class, world and instance state, __getattr__(name) of the four wrappers reads self.stream (instance __dict__, then class) and returns getattr(stream, name): the stream's value or exception for a str name, TypeError 'attribute name must be string, not T' otherwise; with no stream anywhere it raises RecursionError 'maximum recursion depth exceeded' (__getattr__ calling itself); attribute reads on self take the __dict__, then the class (functions bound), then __getattr__, and self.n(args) calls what they find with exactly args."
+    source := "docstring 'Inherit all other methods from the underlying stream' (codecs.py:407-412, 659-664, 747-752, 868-873)"
+    status := .proven, prop := ``StreamAttrSpec, thm := some ``streamAttrSpec_proven
+    notes := "Classes overriding __getattribute__/__getattr__ or with data descriptors are out of scope (CodecsPyStream). getattr on the stream is a fallible hook. RecursionError message measured on 3.15.2." },
+  { id := "unicodeobj-codecs-py-stream-writer", pyFile := "Lib/codecs.py"
+    pyFns := ["StreamWriter.__init__", "StreamWriter.write", "StreamWriter.writelines", "StreamWriter.seek"]
+    statement := "For every class, world, argument and state: __init__ stores stream then errors; write looks up self.encode, reads self.errors, calls encode(object, errors), unpacks two values and calls self.stream.write with the first only, returning None; writelines looks up self.write, computes ''.join(list) (iter TypeErrors become 'can only join an iterable', items must be str: 'sequence item i: expected str instance, T found') and calls write once; seek calls self.stream.seek(offset, whence) and then self.reset() only when whence == 0 and then offset == 0; the first exception stops each body with the state it left."
+    source := "StreamWriter docstrings (codecs.py:351-405)"
+    status := .proven, prop := ``StreamWriterAll, thm := some ``streamWriterAll_proven
+    notes := "Stated over the attribute, join, splitlines and == 0 primitives of StreamAttrSpec/StreamOpsSpec (same entry). b''.join's __buffer__ of a user object is a hook." },
+  { id := "unicodeobj-codecs-py-stream-exit-reduce", pyFile := "Lib/codecs.py"
+    pyFns := ["StreamWriter.__exit__", "StreamReader.__exit__", "StreamReaderWriter.__exit__", "StreamRecoder.__exit__",
+      "StreamWriter.__reduce_ex__", "StreamReader.__reduce_ex__", "StreamReaderWriter.__reduce_ex__",
+      "StreamRecoder.__reduce_ex__"]
+    statement := "__exit__ reads self.stream, calls close() and returns None whatever close answers (a true answer does not suppress the with block's exception), the first exception propagating; __reduce_ex__ raises TypeError \"can't serialize C\" with C the class __name__, changing nothing."
+    source := "codecs.py:417-421 (and the three copies); invariant: with-statement semantics"
+    status := .proven, prop := ``StreamExitAll, thm := some ``streamExitAll_proven },
+  { id := "unicodeobj-codecs-py-stream-reader-misc", pyFile := "Lib/codecs.py"
+    pyFns := ["StreamReader.__init__", "StreamReader.reset", "StreamReader.seek", "StreamReader.__next__",
+      "StreamReader.readlines"]
+    statement := "StreamReader.__init__ stores stream, errors, bytebuffer=b'', then _empty_charbuffer = self.charbuffertype() (str() is ''), charbuffer = self._empty_charbuffer read back, linebuffer = None (exactly that __dict__ on a fresh base instance); reset stores bytebuffer=b'', charbuffer=self._empty_charbuffer, linebuffer=None; seek calls self.stream.seek(offset, whence) then self.reset() always; __next__ returns self.readline() when true and raises StopIteration otherwise; readlines returns self.read().splitlines(keepends) (str/bytes/bytearray splitlines with keepends' truth, sizehint unused); every hook fallible, first exception stops."
+    source := "StreamReader docstrings (codecs.py:429-654)"
+    status := .proven, prop := ``StreamReaderAll, thm := some ``streamReaderAll_proven },
+  { id := "unicodeobj-codecs-py-stream-rw", pyFile := "Lib/codecs.py"
+    pyFns := ["StreamReaderWriter.__init__", "StreamReaderWriter.read", "StreamReaderWriter.readline",
+      "StreamReaderWriter.readlines", "StreamReaderWriter.__next__", "StreamReaderWriter.write",
+      "StreamReaderWriter.writelines", "StreamReaderWriter.reset", "StreamReaderWriter.seek"]
+    statement := "StreamReaderWriter.__init__ stores stream, reader = Reader(stream, errors), writer = Writer(stream, errors), errors in that order; read/readline/readlines return the reader's method called with exactly (size) / (size, keepends) / (sizehint, keepends), write/writelines the writer's; __next__ is next(self.reader) ('T object is not an iterator' for builtins, StopIteration at the end); reset calls reader.reset() then writer.reset(); seek calls stream.seek(offset, whence), reader.reset(), and writer.reset() only when whence == 0 and then offset == 0; first exception stops."
+    source := "StreamReaderWriter docstrings (codecs.py:690-745)"
+    status := .proven, prop := ``StreamRWAll, thm := some ``streamRWAll_proven
+    notes := "A StopIteration carrying a value is not distinguished from a bare one." },
+  { id := "unicodeobj-codecs-py-stream-recoder", pyFile := "Lib/codecs.py"
+    pyFns := ["StreamRecoder.__init__", "StreamRecoder.read", "StreamRecoder.readline", "StreamRecoder.readlines",
+      "StreamRecoder.__next__", "StreamRecoder.write", "StreamRecoder.writelines", "StreamRecoder.reset",
+      "StreamRecoder.seek"]
+    statement := "StreamRecoder.__init__ stores stream, encode, decode, reader = Reader(stream, errors), writer = Writer(stream, errors), errors; read(size), readline (no argument when size is None, else size), readlines (reader.read() then splitlines(keepends=True) by keyword) and __next__ pass the reader's data through self.encode(data, self.errors) and keep the first of two unpacked values; write and writelines (b''.join first: bytes/bytearray items, 'sequence item i: expected a bytes-like object, T found') pass through self.decode and return self.writer.write(...); reset calls reader.reset() then writer.reset(); seek calls reader.seek then writer.seek with (offset, whence); first exception stops."
+    source := "StreamRecoder docstrings (codecs.py:787-866)"
+    status := .proven, prop := ``StreamRecoderAll, thm := some ``streamRecoderAll_proven },
+  { id := "unicodeobj-codecs-py-open", pyFile := "Lib/codecs.py"
+    pyFns := ["open", "EncodedFile"]
+    statement := "codecs.open calls warnings.warn first (raising under an error filter before anything else); with an encoding that is not None and 'b' not in mode (str substring test; TypeErrors for bytes, None, int modes) it opens with mode + 'b'; builtins.open(filename, mode, buffering) gets exactly those three arguments; with encoding None the file is returned; otherwise lookup(encoding), info.streamreader, info.streamwriter, StreamReaderWriter(file, sr, sw, errors), srw.encoding = encoding run in order and srw is returned, and any exception in them (BaseException included) closes the file and is re-raised, unless close() raises, whose exception propagates. EncodedFile defaults file_encoding to data_encoding, looks up data then file encoding, builds StreamRecoder(file, data.encode, data.decode, file.streamreader, file.streamwriter, errors), sets data_encoding then file_encoding and returns it."
+    source := "open/EncodedFile docstrings (codecs.py:886-971): 'underlying encoded files are always opened in binary mode', '.encoding ... only available if an encoding was specified'"
+    status := .proven, prop := ``CodecsOpenSpec, thm := some ``codecsOpenSpec_proven
+    notes := "builtins.open, lookup, StreamReaderWriter/StreamRecoder (module globals) and warnings.warn are fallible hooks called with the exact arguments; the registry lookup itself is modelled in CodecsRegistry." }
 ]
 
 end PyLean.UnicodeObj
