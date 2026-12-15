@@ -1367,4 +1367,43 @@ theorem findtext_proven : FindtextExact := by
         cases e with
         | mk i t x y a k => cases x <;> rfl
 
+/-! ## Position predicates over trees holding comments (finding) -/
+
+/-- A position predicate `*[1]` selects among siblings and never raises on a well-formed tree
+(acyclic, ids naming one element), for C elements and for the Python twin's elements alike.
+Refuted: `prepare_predicate` calls `parent.findall(elem.tag)` (ElementPath.py:336), and for a
+Comment or ProcessingInstruction child that tag is the factory function, so `iterfind` raises
+`TypeError` at `path[-1:]` (:369); C `checkpath` sends a non-str path to ElementPath too. -/
+def PositionNoRaise : Prop :=
+  ∀ (fuel : Nat) (K : EKind) (t : XE), (∀ e ∈ t.iter, NoSelf e) → Consistent t →
+    isErr (xFindall fuel K [] t (lit "*[1]") []).1 = false
+
+/-- `<r><a/><!-- note --><b/></r>` as `TreeBuilder(insert_comments=True)` builds it. -/
+def commentTree : XE :=
+  .mk 0 (.str (lit "r")) none none []
+    [.mk 1 (.str (lit "a")) none none [] [], .mk 2 (.fn 0) (some (lit " note ")) none [] [],
+     .mk 3 (.str (lit "b")) none none [] []]
+
+theorem commentTree_noSelf : ∀ e ∈ commentTree.iter, NoSelf e := by
+  show ∀ e ∈ commentTree.iter, ∀ d ∈ e.iter.tail, d.id ≠ e.id
+  decide +kernel
+
+theorem commentTree_consistent : Consistent commentTree := by
+  show ∀ x ∈ commentTree.iter, ∀ y ∈ commentTree.iter, x.id = y.id → x = y
+  decide +kernel
+
+theorem commentTree_findall :
+    (xFindall 5 .c [] commentTree (lit "*[1]") []).1 =
+        .error (.typeError "'function' object is not subscriptable") ∧
+      (xFindall 5 .py [] commentTree (lit "*[1]") []).1 =
+        .error (.typeError "'function' object is not subscriptable") := by
+  decide +kernel
+
+theorem positionNoRaise_refuted : ¬PositionNoRaise := by
+  intro h
+  have := h 5 .c commentTree commentTree_noSelf commentTree_consistent
+  rw [commentTree_findall.1] at this
+  cases this
+
+
 end PyLean.TextLibs.Etree

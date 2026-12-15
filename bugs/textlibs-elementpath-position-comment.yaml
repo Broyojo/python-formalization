@@ -1,0 +1,68 @@
+id: textlibs-elementpath-position-comment
+title: "Position predicates ([1], [last()], [last()-1]) raise TypeError when a sibling is a Comment or ProcessingInstruction"
+priority: P3
+kind: internal-error-leak
+module: textlibs
+files: [Lib/xml/etree/ElementPath.py, Modules/_elementtree.c]
+functions: ["prepare_predicate", "iterfind", "findall"]
+summary: |
+  For a positional predicate, prepare_predicate's select looks up each candidate's siblings with
+  `parent.findall(elem.tag)` (ElementPath.py:336). For a Comment or ProcessingInstruction element
+  the tag is the factory function, not a string. findall then reaches ElementPath.iterfind, whose
+  `path[-1:]` (:369) raises TypeError: 'function' object is not subscriptable. The C element's
+  findall does the same: checkpath returns 1 for a non-str tag ("unknown type; might be path
+  expression", _elementtree.c:1243), so it calls ElementPath too. So '*[1]', '*[last()]',
+  '*[last()-1]', './/*[2]' all raise on any tree whose candidates include a comment or PI, as built
+  by TreeBuilder(insert_comments=True) / insert_pis=True or by appending ET.Comment(...). The same
+  paths work on the same tree without the comment. 'a[1]' is unaffected because prepare_child only
+  passes string-tagged children.
+likelihood: |
+  Low to medium: comments in the tree need insert_comments=True or a manual append, but '*[1]'
+  and '*[last()]' are ordinary paths, and the exception is a TypeError from an internal call.
+maybe_intended: |
+  No. '*' itself selects comments (prepare_star yields every child), and the FIXME at :335
+  ("what if the selector is '*' ?") marks this line as unfinished.
+reproducer: |
+  import sys
+  import xml.etree.ElementTree as ET
+  parser = ET.XMLParser(target=ET.TreeBuilder(insert_comments=True))
+  root = ET.fromstring("<r><a/><!-- note --><b/></r>", parser=parser)
+  seen = []
+  for path in ["*[1]", "*[last()]", "*[last()-1]", ".//*[2]"]:
+      try:
+          seen.append((path, [e.tag for e in root.findall(path)]))
+      except TypeError as e:
+          seen.append((path, "TypeError: %s" % e))
+  print(sys.version.split()[0], seen)
+  print([e.tag for e in ET.fromstring("<r><a/><b/></r>").findall("*[1]")])
+  if all(isinstance(r, str) and r.startswith("TypeError") for _, r in seen):
+      print("REPRODUCED textlibs-elementpath-position-comment")
+expected: |
+  '*[1]' gives [a] (or the comment), with no exception, as on the same tree without the comment.
+observed: |
+  python3 3.15.2: every path raises TypeError: 'function' object is not subscriptable. REPRODUCED.
+  main (cpython-main/python.exe, 3.16.0a2+dev): identical. REPRODUCED.
+promised_by: |
+  Doc/library/xml.etree.elementtree.rst, XPath support: "[position]  Selects all elements that are
+  located at the given position." Invariant: no internal TypeError for a supported path.
+cause: |
+  Lib/xml/etree/ElementPath.py:336 passes elem.tag, which can be the Comment or
+  ProcessingInstruction function, to parent.findall as a path; :369 slices it. Modules/_elementtree.c:1243
+  routes a non-str path to ElementPath instead of rejecting or matching it.
+possible_fix: |
+  Collect siblings by identity of tag instead of through findall:
+  `elems = [e for e in parent if e.tag == elem.tag]`. This matches findall for plain str tags,
+  avoids re-parsing a tag as a path, and handles function tags.
+duplicates:
+  issues: []
+  related: ["#132637 (default namespace breaks position predicates; different cause)",
+            "#152674 (quadratic index predicate, closed)", "#79122 (Element subclasses, fixed 2018)"]
+  queries: ["ElementPath comment position", "findall not subscriptable etree",
+            "elementtree insert_comments findall", "ElementPath predicate position star",
+            "ElementPath last()", "etree xpath comment TypeError", "ElementPath",
+            "bugforge README: no etree entry"]
+  note: |
+    gh search issues --repo python/cpython, unquoted terms, read-only.
+lean:
+  property: PyLean.TextLibs.Etree.PositionNoRaise
+  theorem: PyLean.TextLibs.Etree.positionNoRaise_refuted

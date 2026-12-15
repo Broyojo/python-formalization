@@ -49,6 +49,27 @@ inductive XE where
   | mk (id : Nat) (tag : XTag) (text tail : Option S) (attrib : List (S × S)) (kids : List XE)
   deriving Repr
 
+mutual
+def XE.decEq : (a b : XE) → Decidable (a = b)
+  | .mk i t x y a k, .mk i' t' x' y' a' k' =>
+    if h : i = i' ∧ t = t' ∧ x = x' ∧ y = y' ∧ a = a' then
+      match XE.decEqList k k' with
+      | isTrue hk => isTrue (by obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := h; rw [hk])
+      | isFalse hk => isFalse (by intro he; cases he; exact hk rfl)
+    else isFalse (by intro he; cases he; exact h ⟨rfl, rfl, rfl, rfl, rfl⟩)
+def XE.decEqList : (a b : List XE) → Decidable (a = b)
+  | [], [] => isTrue rfl
+  | [], _ :: _ => isFalse (by intro h; cases h)
+  | _ :: _, [] => isFalse (by intro h; cases h)
+  | a :: as, b :: bs =>
+    match XE.decEq a b, XE.decEqList as bs with
+    | isTrue h1, isTrue h2 => isTrue (by rw [h1, h2])
+    | isFalse h1, _ => isFalse (by intro h; cases h; exact h1 rfl)
+    | _, isFalse h2 => isFalse (by intro h; cases h; exact h2 rfl)
+end
+
+instance : DecidableEq XE := XE.decEq
+
 instance : Inhabited XE := ⟨.mk 0 (.str []) none none [] []⟩
 
 namespace XE

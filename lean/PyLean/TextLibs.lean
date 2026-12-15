@@ -1244,6 +1244,106 @@ def reModEntries : List Entry := [
     notes := "(?u:\\w) under re.ASCII on 'é': the group's \\w is Unicode, the INFO block's ASCII, so re.search returns None where re.match matches. Duplicate of the open python/cpython#158374. The counterexample runs _get_charset_prefix's SUBPATTERN loop and IN branch." }
 ]
 
+def elementPathEntries : List Entry := [
+  { id := "textlibs-elementpath-tokenizer-exact", pyFile := "Lib/xml/etree/ElementPath.py"
+    pyFns := ["xpath_tokenizer"]
+    statement := "For every pattern and namespaces map, xpath_tokenizer yields the matches of xpath_tokenizer_re in order, each 'prefix:tag' expanded to '{uri}tag' and each plain tag not after '@' given the '' namespace, and raises SyntaxError('prefix ... not found in prefix map') for an unknown prefix or a missing map, after yielding the earlier tokens."
+    source := "mirror of ElementPath.py:74-95", status := .proven
+    prop := ``Etree.XpathTokenizerExact, thm := some ``Etree.xpathTokenizer_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated module in a subprocess): default namespace applied to attributes ('*[@k]' with {'': 'd'}), rsplit instead of split on ':' ('p:a:b'), no KeyError for namespaces=None, parsing_attribute never set." },
+  { id := "textlibs-elementpath-get-parent-map-exact", pyFile := "Lib/xml/etree/ElementPath.py"
+    pyFns := ["get_parent_map"]
+    statement := "get_parent_map returns context.parent_map unchanged when set; otherwise it stores and returns the map sending each element to the last element of root.iter() that lists it as a child (by identity)."
+    source := "mirror of ElementPath.py:98-105", status := .proven
+    prop := ``Etree.GetParentMapExact, thm := some ``Etree.getParentMap_proven
+    notes := "Wrong functions rejected: first parent wins for a shared child (setdefault), a preset map ignored, only the root's children mapped." },
+  { id := "textlibs-elementpath-is-wildcard-exact", pyFile := "Lib/xml/etree/ElementPath.py"
+    pyFns := ["_is_wildcard_tag", "_prepare_tag"]
+    statement := "_is_wildcard_tag(tag) holds exactly when tag starts with '{*}' or ends with '}*'; _prepare_tag raises RuntimeError('internal parser error, got ...') exactly when it does not."
+    source := "mirror of ElementPath.py:108-150", status := .proven
+    prop := ``Etree.PrepareTagExact, thm := some ``Etree.prepareTag_proven
+    notes := "Wrong functions rejected: ends with '*' ('a*' then raises RuntimeError), starts with '{' ('{ns}a'), 'and' instead of 'or' ('{*}a')." },
+  { id := "textlibs-elementpath-prepare-tag-exact", pyFile := "Lib/xml/etree/ElementPath.py"
+    pyFns := ["_prepare_tag", "_is_wildcard_tag"]
+    statement := "For a wildcard tag, _prepare_tag's selector yields the input elements whose tag satisfies wildSpec ('{*}*': str tags; '{}*': str tags not starting with '{', IndexError on ''; '{*}x': tag 'x' or ending in '}x'; '{ns}*': str tags starting with '{ns}'), in order, stopping at the first exception."
+    source := "mirror of ElementPath.py:112-150", status := .proven
+    prop := ``Etree.PrepareTagExact, thm := some ``Etree.prepareTag_proven
+    notes := "Wrong functions rejected: '{*}*' yielding comments, startswith('{') instead of el_tag[0] (no IndexError on ''), '{*}x' without the exact-tag case, '{ns}*' prefix cut one character short." },
+  { id := "textlibs-elementpath-prepare-child-exact", pyFile := "Lib/xml/etree/ElementPath.py"
+    pyFns := ["prepare_child", "_prepare_tag", "_is_wildcard_tag"]
+    statement := "A tag step yields, for each input element in order, its children whose tag equals the tag with a leading '{}' removed, or for a wildcard the children satisfying wildSpec; duplicates kept, the input's exception re-raised."
+    source := "mirror of ElementPath.py:153-170", status := .proven
+    prop := ``Etree.PrepareChildExact, thm := some ``Etree.prepareChild_proven
+    notes := "Wrong functions rejected: no '{}' strip ('{}a' finds nothing), wildcard applied to the inputs instead of their children, only the first match per parent." },
+  { id := "textlibs-elementpath-prepare-star-exact", pyFile := "Lib/xml/etree/ElementPath.py"
+    pyFns := ["prepare_star"]
+    statement := "'*' yields every child of every input element in order (comments and duplicates included), then re-raises the input's exception."
+    source := "mirror of ElementPath.py:172-176", status := .proven
+    prop := ``Etree.PrepareStarExact, thm := some ``Etree.prepareStar_proven
+    notes := "Wrong functions rejected: yield the input itself, only the first child, all descendants." },
+  { id := "textlibs-elementpath-prepare-self-exact", pyFile := "Lib/xml/etree/ElementPath.py"
+    pyFns := ["prepare_self"]
+    statement := "'.' yields its input sequence unchanged (order, duplicates and exception)."
+    source := "mirror of ElementPath.py:178-181", status := .proven
+    prop := ``Etree.PrepareSelfExact, thm := some ``Etree.prepareSelf_proven
+    notes := "Wrong functions rejected: deduplicate by identity (shared child via './/x/.'), first only, reversed." },
+  { id := "textlibs-elementpath-prepare-descendant-exact", pyFile := "Lib/xml/etree/ElementPath.py"
+    pyFns := ["prepare_descendant", "_prepare_tag", "_is_wildcard_tag"]
+    statement := "'//' reads the next token: None at the end of the path, SyntaxError('invalid descendant') for a non-tag token, else a step yielding for each input element its proper descendants in iter() order that match the tag ('*' all, a wildcard by wildSpec, '{}' stripped), for acyclic trees."
+    source := "mirror of ElementPath.py:183-212; acyclicity is a type invariant of element trees", status := .proven
+    prop := ``Etree.PrepareDescendantExact, thm := some ``Etree.prepareDescendant_proven
+    notes := "Wrong functions rejected: the element itself included ('.//a' on <a><a/></a>), '*' treated as a tag, no '{}' strip, a non-tag token accepted." },
+  { id := "textlibs-elementpath-prepare-parent-exact", pyFile := "Lib/xml/etree/ElementPath.py"
+    pyFns := ["prepare_parent", "get_parent_map"]
+    statement := "'..' yields, in input order, the parent (the last in root.iter() order) of each input element that has one under the context root, each parent once by identity, then re-raises; the context then holds the root's parent map."
+    source := "mirror of ElementPath.py:214-225", status := .proven
+    prop := ``Etree.PrepareParentExact, thm := some ``Etree.prepareParent_proven
+    notes := "Wrong functions rejected: no deduplication ('b/..' with two b), the root as its own parent, the grandparent." },
+  { id := "textlibs-elementpath-prepare-predicate-exact", pyFile := "Lib/xml/etree/ElementPath.py"
+    pyFns := ["prepare_predicate", "get_parent_map"]
+    statement := "prepare_predicate compiles the predicate tokens as predCompileSpec (each SyntaxError message, ValueError past 4300 digits), and each compiled step keeps exactly the input elements satisfying predSpec ([@a], [@a='v'], [@a!='v'], [tag], [tag='v'], [tag!='v'], [.='v'], [.!='v'], [n], [last()], [last()-n] by position among parent.findall(tag)), stopping at the first exception, for consistent trees."
+    source := "mirror of ElementPath.py:227-344; the nested findall/iterfind/itertext calls run the modelled entry points", status := .proven
+    prop := ``Etree.PreparePredicateExact, thm := some ``Etree.preparePredicate_proven
+    notes := "Wrong functions rejected: [@a!='v'] keeping elements without the attribute, [n] off by one, last()-0 accepted, [tag!='v'] checking only the first child, [.='v'] using .text, position cache keyed by parent only, [@a] false on ''." },
+  { id := "textlibs-elementpath-selector-context-exact", pyFile := "Lib/xml/etree/ElementPath.py"
+    pyFns := ["_SelectorContext.__init__"]
+    statement := "_SelectorContext(root) holds root and parent_map None, so the first get_parent_map builds the map from root and later calls reuse it."
+    source := "mirror of ElementPath.py:359-360", status := .proven
+    prop := ``Etree.SelectorContextExact, thm := some ``Etree.selectorContext_proven
+    notes := "Wrong functions rejected: parent_map preset to {}, root not stored, a copy of root stored." },
+  { id := "textlibs-elementpath-iterfind-exact", pyFile := "Lib/xml/etree/ElementPath.py"
+    pyFns := ["iterfind"]
+    statement := "For a coherent cache and a namespaces map with distinct keys, iterfind returns what compiling the path (a trailing '/' completed with '*') gives, whatever the cache holds: the run of the selectors over [elem] with a fresh context, None for a path with no tokens, or the compile exception. _cache is unchanged on a hit; on a miss it is cleared when it holds over 100 entries, then given the entry only on success; it stays coherent."
+    source := "mirror of ElementPath.py:367-406; distinct keys is a dict invariant", status := .proven
+    prop := ``Etree.IterfindExact, thm := some ``Etree.iterfind_proven
+    notes := "Wrong functions rejected: clear at >= 100, cache key without namespaces (a second map gets the first's result), no trailing '/' completion, start from the children, a compiled selector not stored." },
+  { id := "textlibs-elementpath-find-exact", pyFile := "Lib/xml/etree/ElementPath.py"
+    pyFns := ["find"]
+    statement := "find returns the first element the run yields even when the run would raise afterwards, None when it yields nothing and ends, the run's exception when it raises first, and TypeError for an empty path; the cache as in iterfind."
+    source := "mirror of ElementPath.py:411-412", status := .proven
+    prop := ``Etree.FindExact, thm := some ``Etree.find_proven
+    notes := "Wrong functions rejected: eager findall()[0] (raises IndexError where find returns the head), the last match, None for an empty path." },
+  { id := "textlibs-elementpath-findall-exact", pyFile := "Lib/xml/etree/ElementPath.py"
+    pyFns := ["findall"]
+    statement := "findall returns every element the run yields, in order with duplicates by identity, or raises what the run raises after any number of yields, or TypeError for an empty path; the cache as in iterfind."
+    source := "mirror of ElementPath.py:417-418", status := .proven
+    prop := ``Etree.FindallExact, thm := some ``Etree.findall_proven
+    notes := "Wrong functions rejected: swallow a late exception and return the prefix, deduplicate (shared child via './/x'), [] for an empty path." },
+  { id := "textlibs-elementpath-findtext-exact", pyFile := "Lib/xml/etree/ElementPath.py"
+    pyFns := ["findtext"]
+    statement := "findtext returns the first yielded element's text, '' when that text is None (not default), and default when the run yields nothing and ends; exceptions and cache as in find."
+    source := "mirror of ElementPath.py:423-430", status := .proven
+    prop := ``Etree.FindtextExact, thm := some ``Etree.findtext_proven
+    notes := "Wrong functions rejected: default for text None, `text or default` (wrong for ''), '' when nothing matches, eager findall (raises where findtext returns)." },
+  { id := "textlibs-elementpath-position-comment", pyFile := "Lib/xml/etree/ElementPath.py"
+    pyFns := ["prepare_predicate", "iterfind", "findall"]
+    statement := "On every acyclic, consistent tree, findall('*[1]') does not raise, for C elements and for the Python twin's."
+    source := "docs: XPath support '[position] Selects all elements that are located at the given position'", status := .refuted
+    prop := ``Etree.PositionNoRaise, thm := some ``Etree.positionNoRaise_refuted
+    bug := some "textlibs-elementpath-position-comment"
+    notes := "A Comment child: prepare_predicate passes its function tag to parent.findall (:336), and iterfind slices it (:369): TypeError." }
+]
+
 def entries : List Entry := [
   { id := "textlibs-struct-int-round-trip", pyFile := "Modules/_struct.c", pyFns := structIntFns
     statement := "For every integer entry of every format table, including the little-endian table before init_endian_tables runs, and every value in that entry's range, pack succeeds, gives exactly size bytes, and unpack returns the value."
@@ -4548,6 +4648,6 @@ def entries : List Entry := [
     source := ":1529-1579 (docstring obs-local-part = word *(\".\" word))", status := .proven
     prop := ``PyLean.TextLibs.Email.ObsLocalPartFull, thm := some ``PyLean.TextLibs.Email.obsLocalPartFull_proven
     notes := "EmailLex.lean obsLocalLoop/getObsLocalPart (difftested in the email area), EmailAccessAddr.lean (obsLoop_shape by induction on the loop), EmailAccessGen.lean (obsLoop_defects: the loop adds only its three defects; olpFinish_eq; obsLoop_rd by induction on the loop, with getWord_ty/getCfws_ty for the element types). Wrong functions: dropping the CFWS alternative of the trailing check (:1572-1574) fails ObsLocalEdgeSpec on 'a. ' (3.15.2 flags it); resetting last_non_ws_was_dot on CFWS fails 'a. .b' and ObsLocalRepeatSpec; dropping its reset after get_word (:1556) flags 'a.b.c' and fails ObsLocalRepeatSpec; dropping the reset after a misplaced backslash (:1549) fails it on 'a.\\\\.b'; checking \"missing '.'\" only when len(obs_local_part) == 1 fails ObsLocalMissingSpec on 'a.b c' (obsLoop_md by induction on the loop), flagging after a dot fails 'a.b.c', not flagging after a misplaced backslash fails 'a.\\\\b', skipping the check before CFWS fails '\\\\(c)'; testing only obs_local_part[0] for a leading dot fails ' .a'; setting the type without defects fails the general statement. EmailObsStop.lean (ObsLocalStopSpec: olpLoop_ok/olpLoop_run/olpLoop_fail/olpLoop_err by induction on the loop and its runs). Wrong functions for the stop: `while value:` (dropping the PHRASE_ENDS test of :1534) raises from get_word on '@b' for 'a@b', which no OlpFail allows and the run refutes; returning '' as the remainder fails the run statement and 'a@b'; stopping at a backslash fails '\\\\@x'; raising at a CFWS_LEADER instead of calling get_cfws fails the converse. EmailObsStop.lean ObsLocalDefectsSpec (obsLoop_ds by induction on the loop: o.ds = olpDs false false o.kids ++ edge defects; olpDs_count_bs: the misplaced-backslash count equals the misplaced-special elements). Wrong functions: flagging only the first misplaced backslash gives 'BBa' one such defect (3.15.2 two), failing the sequence, the count and the run; moving the defect before the missing-'.' check or after the edges fails the order. Smoke-tested on 3.15.2." }
-] ++ plistReaderEntries ++ ntpathEntries ++ posixpathEntries ++ plistBinaryEntries ++ difflibHtmlEntries ++ urllibFinishEntries ++ fnmatchEntries ++ globEntries ++ shlexObjEntries ++ textwrapEntries ++ stringModEntries ++ reModEntries
+] ++ plistReaderEntries ++ ntpathEntries ++ posixpathEntries ++ plistBinaryEntries ++ difflibHtmlEntries ++ urllibFinishEntries ++ fnmatchEntries ++ globEntries ++ shlexObjEntries ++ textwrapEntries ++ stringModEntries ++ reModEntries ++ elementPathEntries
 
 end PyLean.TextLibs
