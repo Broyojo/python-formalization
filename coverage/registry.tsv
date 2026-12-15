@@ -5831,6 +5831,9 @@ warn-deprecated-init-exact	proven	Lib/_py_warnings.py	deprecated.__init__
 warn-deprecated-call-exact	proven	Lib/_py_warnings.py	deprecated.__call__
 warn-deprecated-fn-exact	proven	Lib/_py_warnings.py	_deprecated
 warn-unawaited-exact	proven	Lib/_py_warnings.py	_warn_unawaited_coroutine
+warn-show-warning-c-twin	refuted	Python/_warnings.c	show_warning
+warn-show-warning-c-twin-narrow	proven	Python/_warnings.c	show_warning
+warn-show-warning-c-stops	proven	Python/_warnings.c	show_warning
 warn-twins-narrow	proven	Python/_warnings.c	warn_explicit,get_filter,check_matched,already_warned,update_registry,get_once_registry,get_default_action,get_warnings_attr,call_show_warning,warnings_warn_explicit_impl
 warn-twins-py	proven	Lib/_py_warnings.py	warn_explicit
 warn-twins-once	refuted	Python/_warnings.c	warn_explicit,get_filter,check_matched,already_warned,update_registry,get_once_registry,get_default_action,get_warnings_attr,call_show_warning,warnings_warn_explicit_impl
