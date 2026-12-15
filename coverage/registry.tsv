@@ -2855,6 +2855,15 @@ unicodeobj-codec-charmap-decode-std	proven	Objects/unicodeobject.c	PyUnicode_Dec
 unicodeobj-codec-charmap-encode-fits	proven	Objects/unicodeobject.c	_PyUnicode_EncodeCharmap,charmapencode_output,charmap_encoding_error
 unicodeobj-codec-charmap-encode-error	proven	Objects/unicodeobject.c	charmap_encoding_error,charmapencode_lookup,charmapencode_output
 unicodeobj-codec-charmap-encode-step	proven	Objects/unicodeobject.c	_PyUnicode_EncodeCharmap,charmapencode_output,charmapencode_lookup,PyUnicode_AsCharmapString
+unicodeobj-codecs-py-codecinfo-new	proven	Lib/codecs.py	CodecInfo.__new__
+unicodeobj-codecs-py-codecinfo-repr	proven	Lib/codecs.py	CodecInfo.__repr__
+unicodeobj-codecs-py-codecinfo-getnewargs	proven	Lib/codecs.py	CodecInfo.__getnewargs__
+unicodeobj-codecs-py-encoder-state	proven	Lib/codecs.py	IncrementalEncoder.__init__,BufferedIncrementalEncoder.__init__,BufferedIncrementalEncoder.reset,BufferedIncrementalEncoder.getstate,BufferedIncrementalEncoder.setstate
+unicodeobj-codecs-py-decoder-state	proven	Lib/codecs.py	IncrementalDecoder.__init__,BufferedIncrementalDecoder.__init__,BufferedIncrementalDecoder.reset,BufferedIncrementalDecoder.getstate,BufferedIncrementalDecoder.setstate
+unicodeobj-codecs-py-buffered-code	proven	Lib/codecs.py	BufferedIncrementalEncoder.encode,BufferedIncrementalDecoder.decode
+unicodeobj-codecs-py-iterencode	proven	Lib/codecs.py	iterencode,iterdecode
+unicodeobj-codecs-py-identity-dict	proven	Lib/codecs.py	make_identity_dict
+unicodeobj-codecs-py-encoding-map	proven	Lib/codecs.py	make_encoding_map
 typeobj-c3-local-precedence	proven	Objects/typeobject.c	tail_contains,pmerge,mro_implementation_unlocked
 typeobj-c3-monotonic	proven	Objects/typeobject.c	pmerge,mro_implementation_unlocked
 typeobj-c3-monotonic-transitive	proven	Objects/typeobject.c	pmerge,mro_implementation_unlocked
