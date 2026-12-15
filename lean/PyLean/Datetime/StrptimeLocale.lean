@@ -213,11 +213,15 @@ structure TzOut where
   hasSaving : List S
   deriving Repr, DecidableEq, Inhabited
 
+/-- `try: time.tzset() except AttributeError: pass`, _strptime.py:326-329. -/
+def tzsetCatch (r : Py Unit) : Py Unit :=
+  match r with
+  | .error e => if e.className = "AttributeError" then .ok () else .error e
+  | .ok () => .ok ()
+
 /-- `LocaleTime.__calc_timezone`, _strptime.py:322-337. -/
 def calcTimezone (env : Env) : Py TzOut := do
-  match env.tzset with
-  | .error e => if e.className = "AttributeError" then pure () else throw e
-  | .ok () => pure ()
+  tzsetCatch env.tzset
   let tzname := env.tzname0
   let daylight := env.daylight0
   let l0 ← lower tzname.1

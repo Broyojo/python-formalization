@@ -274,14 +274,14 @@ class FakeLocale:
         self.tzname0 = (rng.choice(TZS), rng.choice(TZS))
         self.daylight0 = rng.choice([0, 0, 1, 1, 2, -1])
         self.tzname1, self.daylight1 = self.tzname0, self.daylight0
-        if rng.random() < 0.05:
+        if rng.random() < 0.1:
             self.tzname1 = (rng.choice(TZS), self.tzname0[1])
-        if rng.random() < 0.05:
+        if rng.random() < 0.1:
             self.daylight1 = rng.choice([0, 1])
         self.tzset = rng.choice([None] * 18 + ["attr", "val"])
         lang = rng.choice([(None, None), ("en_US", "UTF-8"), ("sv_SE", "UTF-8"), ("tr_TR", None)])
         self.langs = [lang, lang]
-        if rng.random() < 0.05:
+        if rng.random() < 0.1:
             self.langs[1] = ("de_DE", "UTF-8")
         self.lang_fail = rng.choice([None] * 30 + [0, 1])
         self.fail = None
@@ -289,9 +289,9 @@ class FakeLocale:
             self.fail = (rng.choice(["%p", "%x%X", "%x %X", "%c", "%x", "%X", "%r", "%OC", "%Oy", "%OI"]),
                          rng.choice([None, (1999, 3, 17, 22, 44, 55, 2, 76, 0), (1999, 1, 3, 1, 1, 1, 6, 3, 0),
                                      (1999, 7, 17, 22, 44, 55, 2, 76, 0), (1999, 3, 17, 22, 44, 55, 5, 76, 0)]))
-        self.name_fail = None
-        if rng.random() < 0.05:
-            self.name_fail = (rng.choice(["day_abbr", "day_name", "month_abbr", "month_name"]), rng.randrange(7))
+        self.name_fail = []
+        while rng.random() < 0.08:
+            self.name_fail.append((rng.choice(["day_abbr", "day_name", "month_abbr", "month_name"]), rng.randrange(13)))
 
     def lang(self, i):
         if self.lang_fail == i:
@@ -299,7 +299,7 @@ class FakeLocale:
         return self.langs[i]
 
     def name(self, key, i):
-        if self.name_fail == (key, i):
+        if (key, i) in self.name_fail:
             raise ValueError(f"no name {key} {i}")
         if key.startswith("month"):
             if i == 0:
@@ -569,11 +569,15 @@ METHODS = ["slt_weekday", "slt_month", "slt_ampm", "slt_alt", "slt_tz", "slt_fmt
 
 def gen_case(rng):
     global REAL
+    if REAL is None and os.environ.get("STRP_NOREAL"):
+        REAL = []
     if REAL is None:
         REAL = real_cases(random.Random(rng.random()))
         print(f"real locale cases: {len(REAL)} "
               f"({len({tuple(c['_where']) for c in REAL})} locale/TZ pairs)", file=sys.stderr)
     k = rng.random()
+    if os.environ.get("STRP_NOREAL"):
+        k = 0.12 + 0.88 * k
     if k < 0.12 and REAL:
         return dict(rng.choice(REAL))
     if k < 0.4:
