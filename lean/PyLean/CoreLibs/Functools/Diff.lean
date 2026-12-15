@@ -1,6 +1,7 @@
 import PyLean.DiffCore
 import PyLean.CoreLibs.Functools.Wrap
 import PyLean.CoreLibs.Functools.LruPtr
+import PyLean.CoreLibs.Functools.DescrDiff
 
 /-! Differential-testing handler for `corelibs` cases with `"fn": "functools.<name>"`.
 The dispatcher in `CoreLibs/Diff.lean` strips the `functools.` prefix. Most cases carry
@@ -634,6 +635,7 @@ def run (fn : String) (j : Json) : Except String Json := do
       let got ← pmGet newP p obj 502
       callGot got more morekw
     pure (encPy calledJ r)
+  | "descr" => Descr.runDescr j
   | "pm_new" =>
     let t : MTarget Int := { kind := .obj .notCallable, abstract := .ok none }
     let args ← (← getArr j "args").mapM parsePArg

@@ -2708,6 +2708,8 @@ def functools_kw_crashes(stored, call):
 
 
 def functools_gen(rng):
+    if rng.random() < .1:
+        return functools_descr_case(rng)
     if rng.random() < .12:
         return functools_lru_ptr(rng, rng.choice(["c", "py"]))
     r = rng.randrange(0, 27)
@@ -3333,6 +3335,8 @@ def functools_run(case):
         return functools_placeholder(case, m)
     if fn == "pm_get":
         return functools_pm(case, m)
+    if fn == "descr":
+        return functools_descr(case)
     if fn == "unwrap":
         return functools_unwrap(case)
     if fn == "make_key":
@@ -4255,6 +4259,247 @@ def functools_sdm(case):
     if "exc" in r and "has no attribute '__get__'" in r["msg"]:
         r["msg"] = "~object has no attribute '__get__'"
     return r
+
+
+# --- descriptor bodies with object identity: Lean `Functools/Descr.lean`, case "functools.descr" ---
+import pickle as functools_pickle  # noqa: E402
+import types as functools_types  # noqa: E402
+
+functools_ABS = ["absent", "attr", "attrsub", "raise", "true", "false", "obj"]
+
+
+def functools_descr_case(rng):
+    w = rng.choice(["pm", "pm", "pm", "sdm", "sdm", "ph"])
+    if w == "ph":
+        return {"fn": "functools.descr", "w": "ph", "single": rng.random() < .6}
+    absv = rng.choice(functools_ABS)
+    bool_ = rng.choice(["true", "false", "raise"])
+    if w == "sdm":
+        return {"fn": "functools.descr", "w": "sdm", "abs": absv, "bool": bool_,
+                "unb": rng.choice(["sdm", "sdm", "del", "user"]), "sdfunc": rng.choice(["keep", "keep", "del"]),
+                "sdreg": rng.choice(["none", "none", "shadow"]),
+                "ufunc": rng.choice(["value", "attr", "raise"]), "ureg": rng.choice(["value", "attr", "raise"]),
+                "instance": rng.random() < .5}
+    n = rng.randrange(0, 4)
+    args = [("PH" if i < n - 1 and rng.random() < .5 else 100 + i) for i in range(n)]
+    getk = rng.choice(["absent", "none", "raise", "attrraise", "desc", "desc", "desc", "desc"])
+    return {"fn": "functools.descr", "w": "pm", "twin": rng.choice(["c", "py"]), "abs": absv, "bool": bool_,
+            "fcall": getk in ("absent", "raise", "attrraise") or rng.random() < .8,
+            "getk": getk,
+            "getr": rng.choice(["raise", "self", "new", "new", "new", "rebind", "rebindold", "delpm", "none"]),
+            "ncall": rng.random() < .85, "nself": rng.choice(["absent", "raise", "attrsub", "value", "attr"]),
+            "args": args, "kw": rng.choice([[], [["a", 110]], [["a", 110], ["b", 111]]]),
+            "instance": rng.random() < .6, "abc": rng.random() < .3,
+            "more": [120 + i for i in range(rng.randrange(0, 4))],
+            "morekw": rng.choice([[], [["b", 130]], [["c", 131]]])}
+
+
+class functools_AbsErr(AttributeError):
+    pass
+
+
+def functools_abs_ns(case):
+    """`__isabstractmethod__` of `self.func` as the case asks, and the object `A` it may return."""
+    spec, bspec = case["abs"], case["bool"]
+
+    class A:
+        def __bool__(self):
+            if bspec == "raise":
+                raise ValueError("bool")
+            return bspec == "true"
+    a = A()
+
+    def get(self):
+        if spec == "attr":
+            raise AttributeError("abs")
+        if spec == "attrsub":
+            raise functools_AbsErr("abs")
+        if spec == "raise":
+            raise ValueError("abs")
+        if spec == "true":
+            return True
+        if spec == "false":
+            return False
+        return a
+    return ({} if spec == "absent" else {"__isabstractmethod__": property(get)}), a
+
+
+def functools_lab(table, x):
+    if type(x) is int and x >= 100:
+        return x
+    for k, v in table:
+        if v is x:
+            return k
+    return "?"
+
+
+def functools_descr(case):
+    if case["w"] == "ph":
+        return functools_descr_ph(case)
+    if case["w"] == "sdm":
+        return functools_descr_sdm(case)
+    return functools_descr_pm(case)
+
+
+def functools_descr_ph(case):
+    P = functools_P
+    x = P.Placeholder if case["single"] else object.__new__(P._PlaceholderType)
+    ev = py_result(lambda: eval(repr(x), vars(P)) is P.Placeholder)
+    saved = sys.modules["functools"]
+    sys.modules["functools"] = P
+    try:
+        pk = py_result(lambda: functools_pickle._loads(functools_pickle._dumps(x)) is P.Placeholder)
+    finally:
+        sys.modules["functools"] = saved
+    return {"ok": [ev, pk]}
+
+
+def functools_descr_pm(case):
+    m = functools_mod(case)
+    PH = m.Placeholder
+    ns, a = functools_abs_ns(case)
+    S = type("S", (), {})()
+    table = [(0, None), (1, False), (2, True), (24, a), (25, S)]
+    holder = {}
+
+    def rec(label):
+        def call(self, *xs, **k):
+            return [label, [functools_lab(table, x) for x in xs], [[x, functools_lab(table, y)] for x, y in k.items()]]
+        return call
+
+    f2 = type("F2", (), {"__call__": rec(23)})()
+    nsN = {}
+    if case["ncall"]:
+        nsN["__call__"] = rec(22)
+    nself = case["nself"]
+    if nself != "absent":
+        def sget(self):
+            if nself == "raise":
+                raise ValueError("self")
+            if nself == "attrsub":
+                raise functools_AbsErr("self")
+            if nself == "attr":
+                raise AttributeError("self")
+            return S
+        nsN["__self__"] = property(sget)
+    N = type("N", (), nsN)()
+    nsF = dict(ns)
+    if case["fcall"]:
+        nsF["__call__"] = rec(20)
+    getk, getr = case["getk"], case["getr"]
+
+    def raiser(exc):
+        def get(self):
+            raise exc("getattr")
+        return property(get)
+    if getk == "none":
+        nsF["__get__"] = None
+    elif getk == "raise":
+        nsF["__get__"] = raiser(ValueError)
+    elif getk == "attrraise":
+        nsF["__get__"] = raiser(AttributeError)
+    elif getk == "desc":
+        def dget(self, obj, cls=None):
+            pm = holder["pm"]
+            if getr == "raise":
+                raise ValueError("get")
+            if getr == "self":
+                return self
+            if getr == "rebind":
+                pm.func = f2
+                return f2
+            if getr == "rebindold":
+                pm.func = f2
+                return self
+            if getr == "delpm":
+                del pm.func
+                return N
+            if getr == "none":
+                return None
+            return N
+        nsF["__get__"] = dget
+    F = type("F", (), nsF)()
+    O = type("O", (), {})()
+
+    class C:
+        pass
+    table += [(11, O), (12, C), (20, F), (22, N), (23, f2)]
+    args = [PH if x == "PH" else x for x in case["args"]]
+    # the twin's module: its `partialmethod` uses that module's `partial` and `Placeholder`
+    pm = m.partialmethod(F, *args, **dict(case["kw"]))
+    holder["pm"] = pm
+    table.append((10, pm))
+    if case["abc"]:
+        return {"ok": ["abc", py_result(lambda: "m" in functools_abc.ABCMeta("K", (), {"m": pm}).__abstractmethods__)]}
+    r = py_result(lambda: pm.__get__(O if case["instance"] else None, C))
+    if "exc" in r:
+        return {"ok": ["get", r]}
+    g = r["ok"]
+
+    def lab(x):
+        return functools_lab(table, x)
+    if isinstance(g, m.partial):
+        d = g.__dict__
+        return {"ok": ["part", lab(g.func), ["PH" if x is PH else lab(x) for x in g.args],
+                       [[k, lab(v)] for k, v in g.keywords.items()], lab(d["__self__"]) if "__self__" in d else None]}
+    if isinstance(g, functools_types.MethodType):
+        desc = ["bound", lab(g.__self__), g.__func__.__partialmethod__ is pm, lab(g.__func__.__isabstractmethod__)]
+    else:
+        desc = ["fn", g.__partialmethod__ is pm, lab(g.__isabstractmethod__)]
+    return {"ok": desc + [py_result(lambda: g(*case["more"], **dict(case["morekw"])))]}
+
+
+def functools_descr_sdm(case):
+    P = functools_P
+    ns, a = functools_abs_ns(case)
+    nsF = dict(ns)
+    nsF["__call__"] = lambda self, *xs: 0
+    F = type("F", (), nsF)()
+    V = type("V", (), {})()
+    uf, ur = case["ufunc"], case["ureg"]
+
+    def ufunc(self):
+        if uf == "attr":
+            raise AttributeError("ufunc")
+        if uf == "raise":
+            raise ValueError("ufunc")
+        return F
+
+    def ureg(self):
+        if ur == "attr":
+            raise AttributeError("ureg")
+        if ur == "raise":
+            raise ValueError("ureg")
+        return V
+    U = type("U", (), {"func": property(ufunc), "register": property(ureg)})()
+    sd = P.singledispatchmethod(F)
+    O = type("O", (), {})()
+
+    class C:
+        pass
+    g = sd.__get__(O if case["instance"] else None, C)
+    if case["sdfunc"] == "del":
+        del sd.func
+    if case["sdreg"] == "shadow":
+        sd.register = V
+    if case["unb"] == "del":
+        del g.__dict__["_unbound"]
+    elif case["unb"] == "user":
+        g._unbound = U
+    table = [(0, None), (1, False), (2, True), (24, a), (20, F), (26, V), (27, U), (40, sd)]
+
+    def desc(r):
+        if isinstance(r, functools_types.MethodType) and r.__func__ is P.singledispatchmethod.register:
+            return ["bound", functools_lab(table, r.__self__)]
+        return functools_lab(table, r)
+    T = type(g)
+    out = [py_result(lambda: functools_lab(table, T.__dict__["__wrapped__"].fget(g))),
+           py_result(lambda: functools_lab(table, g.__wrapped__)),
+           py_result(lambda: desc(T.__dict__["register"].fget(g))),
+           py_result(lambda: desc(g.register)),
+           py_result(lambda: functools_lab(table, sd.__isabstractmethod__)),
+           py_result(lambda: "m" in functools_abc.ABCMeta("K", (), {"m": sd}).__abstractmethods__)]
+    return {"ok": out}
 # ====== END AREA functools ======
 
 # ====== BEGIN AREA operator (Lib/operator.py, Modules/_operator.c, Lib/copy.py, Lib/abc.py) ======

@@ -5,6 +5,7 @@ import PyLean.CoreLibs.Functools.Props
 import PyLean.CoreLibs.Functools.CompareProps
 import PyLean.CoreLibs.Functools.WrapProps
 import PyLean.CoreLibs.Functools.LruPtrProps
+import PyLean.CoreLibs.Functools.DescrProps
 
 /-! Registry for the `Functools` area of CoreLibs: Lib/functools.py, Modules/_functoolsmodule.c, CPython 3.15.2. -/
 
@@ -609,13 +610,77 @@ def entries : List Entry := [
     thm := some ``partialReprSelfReference_proven },
   { id := "corelibs-functools-placeholder"
     pyFile := file
-    pyFns := ["_PlaceholderType.__init_subclass__", "_PlaceholderType.__new__", "_PlaceholderType.__repr__",
-      "_PlaceholderType.__reduce__", "placeholder_new", "placeholder_repr", "placeholder_reduce"]
+    pyFns := ["_PlaceholderType.__init_subclass__", "_PlaceholderType.__new__", "placeholder_new",
+      "placeholder_repr", "placeholder_reduce"]
     statement := "Placeholder() is one object identity from any state, in both twins; C refuses arguments; subclassing raises TypeError in both."
     source := "docs of Placeholder"
     status := .proven
     prop := ``PlaceholderSingleton
     thm := some ``placeholderSingleton_proven },
+  { id := "corelibs-functools-placeholder-repr-eval"
+    pyFile := file
+    pyFns := ["_PlaceholderType.__repr__"]
+    statement := "For any instance, eval(repr(x), vars(functools)) is the object Placeholder is bound to at Lib/functools.py:295, which every later _PlaceholderType() returns."
+    source := "docs of Placeholder (a singleton named by the global)"
+    status := .proven
+    prop := ``Descr.PlaceholderReprEval
+    thm := some ``Descr.placeholderReprEval_proven },
+  { id := "corelibs-functools-placeholder-pickle"
+    pyFile := file
+    pyFns := ["_PlaceholderType.__reduce__"]
+    statement := "Through Lib/pickle.py, pickle.loads(pickle.dumps(x)) is x for the Placeholder singleton, and any other instance raises PicklingError naming repr(x)."
+    source := "pickle docs for a __reduce__ that returns a string"
+    status := .proven
+    prop := ``Descr.PlaceholderPickle
+    thm := some ``Descr.placeholderPickle_proven },
+  { id := "corelibs-functools-pm-make-unbound"
+    pyFile := file
+    pyFns := ["partialmethod._make_unbound_method", "partialmethod._make_unbound_method._method"]
+    statement := "_make_unbound_method makes the next identity, with __partialmethod__ the identity of self and __isabstractmethod__ the object read (False on AttributeError, other exceptions propagate); calling it fills the placeholders and merges keywords, or raises the cls_or_self or missing-arguments TypeError."
+    source := "Lib/functools.py:453-470"
+    status := .proven
+    prop := ``Descr.MakeUnboundLaw
+    thm := some ``Descr.makeUnboundLaw_proven },
+  { id := "corelibs-functools-pm-get"
+    pyFile := file
+    pyFns := ["partialmethod.__get__"]
+    statement := "partialmethod.__get__ dispatches on getattr(self.func, '__get__', None) for every world: no __get__ or None, or a __get__ returning self.func by identity (re-read), gives the instance method; anything else new gives partial(new_func, ...) with __self__ copied unless an AttributeError; every other exception propagates."
+    source := "partialmethod docs (descriptors and non-descriptor callables)"
+    status := .proven
+    prop := ``Descr.PmGetLaw
+    thm := some ``Descr.pmGetLaw_proven },
+  { id := "corelibs-functools-pm-isabstract"
+    pyFile := file
+    pyFns := ["partialmethod.__isabstractmethod__"]
+    statement := "partialmethod.__isabstractmethod__ is the object read from self.func, False on AttributeError, other exceptions propagate; abc counts the partialmethod abstract exactly when it counts self.func."
+    source := "Lib/functools.py:491-493; abc"
+    status := .proven
+    prop := ``Descr.PmAbstractLaw
+    thm := some ``Descr.pmAbstractLaw_proven },
+  { id := "corelibs-functools-sdm-isabstract"
+    pyFile := file
+    pyFns := ["singledispatchmethod.__isabstractmethod__"]
+    statement := "singledispatchmethod.__isabstractmethod__ is the object read from self.func, False on AttributeError, other exceptions (and a missing func) propagate; abc counts the descriptor abstract exactly when it counts self.func."
+    source := "Lib/functools.py:1040-1042; abc"
+    status := .proven
+    prop := ``Descr.SdmAbstractLaw
+    thm := some ``Descr.sdmAbstractLaw_proven },
+  { id := "corelibs-functools-sdm-get-wrapped"
+    pyFile := file
+    pyFns := ["_singledispatchmethod_get.__wrapped__"]
+    statement := "getter.__wrapped__ is the very func object in the descriptor's __dict__; a missing _unbound or func, or an AttributeError from another _unbound, becomes the bare AttributeError of __getattr__; other exceptions propagate."
+    source := "Lib/functools.py:1122-1124, 1114-1120"
+    status := .proven
+    prop := ``Descr.SdmWrappedLaw
+    thm := some ``Descr.sdmWrappedLaw_proven },
+  { id := "corelibs-functools-sdm-get-register"
+    pyFile := file
+    pyFns := ["_singledispatchmethod_get.register"]
+    statement := "getter.register is a new bound method with __self__ the descriptor and __func__ singledispatchmethod.register, the same as the descriptor's own register (or the instance attribute shadowing it); a missing _unbound or an AttributeError becomes the bare AttributeError of __getattr__."
+    source := "Lib/functools.py:1126-1128, 1114-1120"
+    status := .proven
+    prop := ``Descr.SdmGetRegisterLaw
+    thm := some ``Descr.sdmGetRegisterLaw_proven },
   { id := "corelibs-functools-unwrap-partial"
     pyFile := file
     pyFns := ["_unwrap_partial"]
@@ -642,8 +707,7 @@ def entries : List Entry := [
     thm := some ``unwrapPartialmethodEnds_proven },
   { id := "corelibs-functools-partialmethod-kinds"
     pyFile := file
-    pyFns := ["partialmethod.__get__", "partialmethod._make_unbound_method",
-      "partialmethod._make_unbound_method._method"]
+    pyFns := ["partialmethod._make_unbound_method._method"]
     statement := "Through partialmethod.__get__ a plain function binds the instance, or takes its first argument on the class; a classmethod binds the owner; a staticmethod binds nothing; with either partial."
     source := "partialmethod docs"
     status := .proven
@@ -651,8 +715,7 @@ def entries : List Entry := [
     thm := some ``partialmethodKinds_proven },
   { id := "corelibs-functools-partialmethod-abstract"
     pyFile := file
-    pyFns := ["partialmethod.__isabstractmethod__", "partialmethod._make_unbound_method",
-      "partialmethod.__get__"]
+    pyFns := []
     statement := "An exception reading __isabstractmethod__ propagates from the unbound path; a raising __get__ propagates; the unbound method records __partialmethod__ and the value read."
     source := "Lib/functools.py"
     status := .proven
