@@ -208,17 +208,21 @@ def addLine (E : OEnv) (pfx s : String) (line : O) : Py String := do
     return s ++ pfx ++ t ++ "\n"
   else return s
 
+/-- :190-195: `try: if linecache is not None: line = linecache.getline(frame.filename,
+frame.lineno) else: line = None except Exception: line = None`; reading the unbound local raises
+`UnboundLocalError`. -/
+def frameLineM (F : FEnv) (lc : LC) (fr : O × O) : Py O :=
+  tryExc F.H (match lc with
+      | .mod => F.getline fr.1 fr.2
+      | .none => .ok O.none
+      | .unbound => .error unboundLC) O.none
+
 /-- One frame of the traceback loop, :187-196. -/
 def tbFrame (F : FEnv) (lc : LC) (s : String) (fr : O × O) : Py String := do
   let x ← strO F.E fr.1
   let y ← strO F.E fr.2
   let s := s ++ "  File \"" ++ x ++ "\", lineno " ++ y ++ "\n"
-  -- `if linecache is not None: line = linecache.getline(...) else: line = None`, in
-  -- `try ... except Exception: line = None`; reading the unbound local raises `UnboundLocalError`
-  let line ← tryExc F.H (match lc with
-      | .mod => F.getline fr.1 fr.2
-      | .none => .ok O.none
-      | .unbound => .error unboundLC) O.none
+  let line ← frameLineM F lc fr
   addLine F.E "    " s line
 
 def tbLoop (F : FEnv) (lc : LC) : String → List (O × O) → Py String
@@ -226,6 +230,27 @@ def tbLoop (F : FEnv) (lc : LC) : String → List (O × O) → Py String
   | s, fr :: frs => do
     let s ← tbFrame F lc s fr
     tbLoop F lc s frs
+
+/-- :157-166: `msg.line`, or (`msg.line` is `None`) `import linecache` and
+`linecache.getline(msg.filename, msg.lineno)` under `except Exception: line = None; linecache =
+None`; with the local `linecache` it leaves. -/
+def lineStep (F : FEnv) (m : WM) : Py (O × LC) :=
+  match m.line with
+  | .none =>
+    tryExc F.H ((F.lcImport.bind (fun _ => F.getline m.filename m.lineno)).map (fun l => (l, LC.mod)))
+      (O.none, LC.none)
+  | l => .ok (l, LC.unbound)
+
+/-- :172-186: `import tracemalloc` under `except Exception`, then `not tracemalloc.is_tracing()`
+and `tracemalloc.get_object_traceback(msg.source)` under `except Exception`; both handlers give
+`suggest_tracemalloc = False; tb = None`. -/
+def tmStep (F : FEnv) (src : O) : Py (Bool × Option (List (O × O))) :=
+  match F.tmImport with
+  | .error e => if isA F.H e "Exception" then .ok (false, none) else .error e
+  | .ok () => tryExc F.H (do
+      let t ← F.isTracing
+      let tb ← F.getTb src
+      pure (!t, tb)) (false, none)
 
 def formatImpl (F : FEnv) (m : WM) : Py String := do
   -- :154
@@ -237,22 +262,13 @@ def formatImpl (F : FEnv) (m : WM) : Py String := do
   let d ← fmtO F.E m.message
   let s := a ++ ":" ++ b ++ ": " ++ c ++ ": " ++ d ++ "\n"
   -- :157-166
-  let (line, lc) ← match m.line with
-    | .none =>
-      tryExc F.H ((F.lcImport.bind (fun _ => F.getline m.filename m.lineno)).map (fun l => (l, LC.mod)))
-        (O.none, LC.none)
-    | l => pure (l, LC.unbound)
+  let (line, lc) ← lineStep F m
   -- :167-169
   let s ← addLine F.E "  " s line
   -- :171
   if m.source = .none then return s
   -- :172-186
-  let (sugg, tb) ← match F.tmImport with
-    | .error e => if isA F.H e "Exception" then pure (false, none) else .error e
-    | .ok () => tryExc F.H (do
-        let t ← F.isTracing
-        let tb ← F.getTb m.source
-        pure (!t, tb)) (false, none)
+  let (sugg, tb) ← tmStep F m.source
   match tb with
   | some frames =>
     -- :188-196
