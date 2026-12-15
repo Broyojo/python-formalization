@@ -205,7 +205,7 @@ def ReadOpsSpec : Prop :=
     (∀ n, strItemR X s.1 (.int n) = none) ∧ (strItemR X s.1 .none = none) ∧
     (∀ i xs e, strItemR X s.1 (.tuple i xs e) = none) ∧
     (∀ (sep : Bytes) (i : Nat) (t : String) (rest : List Val) (s1 : RS σ),
-      baAt s.1 (.obj i t) = none →
+      baAt s.1 (.obj i t) = none → (intOf (.obj i t)).isNone →
       ((∃ e, X.buffer (.obj i t) s = (s1, .error e)) ∨ X.buffer (.obj i t) s = (s1, .ok none)) →
       joinR X (.bytes sep) (pure (some (.obj i t :: rest))) s =
         (s1, .error (.typeError
@@ -244,7 +244,7 @@ theorem readOpsSpec_proven : ReadOpsSpec := by
     fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ => rfl,
     fun sep arg => ?c20, fun sep items ts h => ?c21, fun sep pre ts v rest hp hv => ?c22,
     fun _ => rfl, fun i tp hb h => ?csi, ?cst, ?csf, fun _ => rfl, fun _ => rfl, fun _ => rfl, rfl,
-    fun _ _ _ => rfl, fun sep i t rest s1 hb hbuf => ?cj,
+    fun _ _ _ => rfl, fun sep i t rest s1 hb hio hbuf => ?cj,
     fun v arg hb hv => ?cu, fun arg => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ => rfl, fun _ => rfl,
     fun i tp t hb hi hs => ?ce1, fun i tp hb hi hs hbs => ?ce2, fun i tp hb hi hs hbs => ?ce3,
     ?cet, ?cef, fun _ => rfl, rfl, fun _ _ _ => rfl, rfl, fun _ _ => rfl⟩
@@ -289,8 +289,11 @@ theorem readOpsSpec_proven : ReadOpsSpec := by
     have hb' : bufTry X (.obj i t) s = (s1, .ok none) := by
       rcases hbuf with ⟨e, he⟩ | he <;> simp only [bufTry, he]
     have hb2 : baAt s.1 (.bytes sep) = none := rfl
-    simp only [joinR, hb2, pure, PyS.pure', bjAcq, hb, PyS.bind_eq, bind'_Step, Step, hb',
-      Val.tpName, raise'_app, pure'_app]
+    simp only [Option.isNone_iff_eq_none] at hio
+    have hit : bjItem X 0 (.obj i t) s = (s1, .error (joinItemErr 0 (.obj i t))) := by
+      simp only [bjItem, hb, hio, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, hb']
+    simp only [joinR, hb2, pure, PyS.pure', bjoin, bjPre, hit, bjRel, List.foldl_nil, joinItemErr,
+      Val.tpName]
     rfl
   case c20 =>
     simp only [joinR, baAt, Step]
@@ -348,17 +351,42 @@ theorem baDec_baInc {σ : Type} (s : RS σ) (a : Nat) (x : BA) (h : s.1.heap[a]?
     cases x; simp
   rw [this, ← hx, List.set_getElem_self]
 
-theorem bjAcq_bytes {σ : Type} (X : RX (RS σ)) (bs : List Bytes) (i : Nat) (s : RS σ) :
-    bjAcq X i (bs.map Val.bytes) s = (s, .ok (bs.map JB.val)) := by
-  induction bs generalizing i with
-  | nil => rfl
+/-- The pre-pass over exact `bytes` items whose total size (with the separators still to add)
+fits in `Py_ssize_t`: every item is taken as is, no state change, no error. -/
+theorem bjPre_bytes {σ : Type} (X : RX (RS σ)) (seplen : Nat) (bs : List Bytes) :
+    ∀ (i sz : Nat) (acc : List JB) (s : RS σ),
+    sz + (bs.map List.length).sum + (if i = 0 then bs.length - 1 else bs.length) * seplen ≤ ssizeMaxJ →
+    bjPre X seplen i sz acc (bs.map Val.bytes) s = (s, (acc ++ bs.map JB.val, none)) := by
+  induction bs with
+  | nil => intro i sz acc s _; simp [bjPre]
   | cons b bs ih =>
-    simp only [List.map_cons, bjAcq, baAt, PyS.bind_eq, PyS.bind', PyS.pure_eq, PyS.pure', ih]
+    intro i sz acc s h
+    have hit : bjItem X i (.bytes b) s = (s, .ok (.val b)) := rfl
+    simp only [List.map_cons, List.sum_cons, List.length_cons] at h
+    have hk : (bs.length + 1) * seplen = bs.length * seplen + seplen := Nat.succ_mul _ _
+    have h1 : ¬ (ssizeMaxJ - sz < (JB.val b).len) := by
+      simp only [JB.len]
+      by_cases hi : i = 0
+      · simp only [hi, ↓reduceIte, Nat.add_sub_cancel] at h; omega
+      · simp only [hi, ↓reduceIte, hk] at h; omega
+    have h2 : ¬ (i ≠ 0 ∧ ssizeMaxJ - (sz + (JB.val b).len) < seplen) := by
+      simp only [JB.len]
+      by_cases hi : i = 0
+      · simp [hi]
+      · simp only [hi, ↓reduceIte, hk] at h; omega
+    have h3 := ih (i + 1) (if i = 0 then sz + (JB.val b).len else sz + (JB.val b).len + seplen)
+      (acc ++ [JB.val b]) s (by
+        simp only [JB.len, Nat.add_one_ne_zero, ↓reduceIte]
+        by_cases hi : i = 0
+        · simp only [hi, ↓reduceIte, Nat.add_sub_cancel] at h ⊢; omega
+        · simp only [hi, ↓reduceIte, hk] at h ⊢; omega)
+    simp only [List.map_cons, bjPre, hit, h1, h2, ↓reduceIte, h3, List.append_assoc, List.cons_append,
+      List.nil_append]
 
 theorem bjCopy_vals (bs : List Bytes) (b : RB) : bjCopy (bs.map JB.val) b = bs := by
   induction bs with
   | nil => rfl
-  | cons x xs ih => simp only [bjCopy, List.map_cons, List.map_map] at ih ⊢; simp [ih]
+  | cons x xs ih => simp only [bjCopy, List.map_cons, List.map_map] at ih ⊢; simp [ih, jbRead]
 
 theorem bjRel_vals {σ : Type} (bs : List Bytes) (s : RS σ) : bjRel (bs.map JB.val) s = s := by
   induction bs generalizing s with
@@ -434,9 +462,11 @@ def ReadBAOpsSpec : Prop :=
     (∀ y : Bytes, neR X (.obj p "bytearray") (.bytes y) s = (s, .ok (x.data != y))) ∧
     (strItemR X s.1 (.obj p "bytearray") = none) ∧
     (endsR H X (.obj p "bytearray") s = (s, .ok false)) ∧
-    (∀ bs : List Bytes, joinR X (.obj p "bytearray") (PyS.pure' (some (bs.map Val.bytes))) s =
+    (∀ bs : List Bytes,
+      (bs.map List.length).sum + (bs.length - 1) * x.data.length ≤ ssizeMaxJ →
+      joinR X (.obj p "bytearray") (PyS.pure' (some (bs.map Val.bytes))) s =
       newBA (x.data.intercalate bs) s) ∧
-    (∀ t : Bytes, joinR X (.bytes t) (PyS.pure' (some [.obj p "bytearray"])) s =
+    (∀ t : Bytes, x.data.length ≤ ssizeMaxJ → joinR X (.bytes t) (PyS.pure' (some [.obj p "bytearray"])) s =
       (s, .ok (.bytes x.data))) ∧
     (∀ t : Str, joinR X (.str t) (PyS.pure' (some [.obj p "bytearray"])) s =
       (s, .error (.typeError "sequence item 0: expected str instance, bytearray found"))) ∧
@@ -452,7 +482,7 @@ theorem readBAOpsSpec_proven : ReadBAOpsSpec := by
   have hdata : baData s.1 p = x.data := by simp only [baData, hx, Option.map_some, Option.getD_some]
   refine ⟨hb, ?_, ?_, fun op n => ?_, ?_, fun stop => ?_, fun start => ?_, fun y => rfl, fun y => ?_,
     fun y => ?_, fun y => ?_, fun q z hq hz => ?_, ?_, rfl, fun t => ?_, fun y => ?_, fun t => ?_, ?_,
-    fun k => ?_, fun y => ?_, ?_, ?_, fun bs => ?_, fun t => ?_, fun t => ?_, fun a b hab => ?_,
+    fun k => ?_, fun y => ?_, ?_, ?_, fun bs hbs => ?_, fun t hlen => ?_, fun t => ?_, fun a b hab => ?_,
     fun a b c rest habc => ?_⟩
   · simp only [lenR, hd]; rfl
   · simp only [truthR, hd]; rfl
@@ -492,14 +522,15 @@ theorem readBAOpsSpec_proven : ReadBAOpsSpec := by
   · simp only [neR, hd]; rfl
   · simp only [strItemR, hb]
   · simp only [endsR, hd]; rfl
-  · simp only [joinR, hb, PyS.pure', bjAcq_bytes, bjCopy_vals, bjRel_vals]
-    have hi : (baInc p s).1.heap[p]? = some { x with exports := x.exports + 1 } := by
+  · have hi : (baInc p s).1.heap[p]? = some { x with exports := x.exports + 1 } := by
       rcases s with ⟨b, w⟩
       simp only at hx
       have hl : p < b.heap.length := (List.getElem?_eq_some_iff.mp hx).1
       simp only [baInc, baMod, hx, List.getElem?_set_self hl]
     have hd2 : baData (baInc p s).1 p = x.data := by simp only [baData, hi, Option.map_some, Option.getD_some]
-    rw [hd2, baDec_baInc s p x hx]
+    have hpre := bjPre_bytes X x.data.length bs 0 0 [] (baInc p s) (by simpa using hbs)
+    simp only [joinR, hb, PyS.pure', bjoin, hdata, hpre, List.nil_append, bjRel_vals, bjCopy_vals,
+      hd2, List.take_length, baDec_baInc s p x hx]
   · have hbt : baAt s.1 (.bytes t) = none := rfl
     have hi : (baInc p s).1.heap[p]? = some { x with exports := x.exports + 1 } := by
       rcases s with ⟨b, w⟩
@@ -507,9 +538,12 @@ theorem readBAOpsSpec_proven : ReadBAOpsSpec := by
       have hl : p < b.heap.length := (List.getElem?_eq_some_iff.mp hx).1
       simp only [baInc, baMod, hx, List.getElem?_set_self hl]
     have hd2 : baData (baInc p s).1 p = x.data := by simp only [baData, hi, Option.map_some, Option.getD_some]
-    simp only [joinR, hbt, PyS.pure', bjAcq, hb, PyS.bind_eq, PyS.bind', PyS.pure_eq, pure'_app,
-      bjCopy, bjRel, List.map_cons, List.map_nil, List.foldl_cons, List.foldl_nil, hd2,
-      baDec_baInc s p x hx]
+    have hit : bjItem X 0 (.obj p "bytearray") s = (baInc p s, .ok (.view p 0 x.data.length)) := by
+      simp only [bjItem, hb]
+    have h1 : ¬ (ssizeMaxJ - 0 < (JB.view p 0 x.data.length).len) := by simp only [JB.len]; omega
+    simp only [joinR, hbt, PyS.pure', bjoin, bjPre, hit, h1, ↓reduceIte, ne_eq, not_true_eq_false,
+      false_and, bjRel, bjCopy, List.nil_append, List.foldl_cons, List.foldl_nil, List.map_cons,
+      List.map_nil, jbRead, hd2, List.drop_zero, List.take_length, baDec_baInc s p x hx]
     simp [List.intercalate]
   · have hbs : baAt s.1 (.str t) = none := rfl
     simp only [joinR, hbs, PyS.pure', strJoinR, strItemR, hb, Val.tpName]

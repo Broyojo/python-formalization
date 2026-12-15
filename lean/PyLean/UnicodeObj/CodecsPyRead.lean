@@ -81,7 +81,7 @@ namespace PyLean.UnicodeObj.CodecsPy
 open PyLean PyLean.UnicodeObj PyLean.UnicodeObj.Codecs
 
 /-- A `bytearray` object: its bytes and its count of exported buffers (`ob_exports`,
-Objects/bytearrayobject.c:68-85, :128-136): a `memoryview` user code holds raises it, and
+Objects/bytearrayobject.c:69-86, :127-136): a `memoryview` user code holds raises it, and
 `bytes.join`/`bytearray.join` raise it while they run. -/
 structure BA where
   data : Bytes
@@ -102,6 +102,20 @@ structure RB where
   heap : List BA := []
 
 abbrev RS (σ : Type) := RB × σ
+
+/-- What `PyObject_GetBuffer(item, PyBUF_SIMPLE)` of a user object gives (`RX.buffer`): `bytes b`,
+bytes that cannot change while the buffer is held (the storage of an immutable exporter, such as a
+`memoryview` of a `bytes`); or `view a off len`, a view of `len` bytes from offset `off` of the
+`bytearray` object at heap address `a`, read through its live storage: what a `bytearray` subclass
+instance gives (`bytearray_getbuffer_lock_held`, Objects/bytearrayobject.c:69-86, its own object,
+`off = 0` and `len` its size), or a `__buffer__` answering a `memoryview` of a `bytearray` (or of a
+slice of one; `slot_bf_getbuffer`, Objects/typeobject.c:11418-11461, keeps that `memoryview` alive
+in the buffer until the release, `bufferwrapper_releasebuf`, :11374-11399). The view holds one export of `a` from the request to the release;
+the model counts it (`baInc` when the hook answers, `baDec` at the release), the hook's own changes
+to the heap being its own. -/
+inductive BufV where
+  | bytes (b : Bytes)
+  | view (a off len : Nat)
 
 /-- How `exc.start` resolves on the exception's class: the C member on `UnicodeDecodeError`
 (Objects/exceptions.c:3701-3702, :3924) holding `n`, or a user override whose read runs `get`. -/
@@ -133,8 +147,10 @@ structure RX (S : Type) where
   /-- `v.join` of a user object: the attribute load, answering the callable that then runs on the
   argument (a list `some items`, or `None`). -/
   join : Val → PyS S (Option (List Val) → PyS S Val)
-  /-- `PyObject_GetBuffer` of a user object: the bytes, or `none`. -/
-  buffer : Val → PyS S (Option Bytes)
+  /-- `PyObject_GetBuffer(v, PyBUF_SIMPLE)` of a user object (a `__buffer__` method, or the
+  buffer slot a `bytes`/`bytearray` subclass inherits): any code, then the buffer (`BufV`), or
+  `none` (or an exception) when `v` exports none. -/
+  buffer : Val → PyS S (Option BufV)
   /-- For a user object: `some t` when it is an instance of a `str` subclass (`PyUnicode_Check`, a
   flag on its type, Include/unicodeobject.h:102-103), `t` its characters, which reading runs no code; `none`
   otherwise. Not consulted for `True`/`False`. -/
@@ -199,7 +215,7 @@ def baInc (a : Nat) (s : RS σ) : RS σ := baMod a (fun x => { x with exports :=
 def baDec (a : Nat) (s : RS σ) : RS σ := baMod a (fun x => { x with exports := x.exports - 1 }) s
 
 /-- The `BufferError` of resizing an exported `bytearray` (`_canresize`,
-Objects/bytearrayobject.c:128-136). -/
+Objects/bytearrayobject.c:127-136). -/
 def bufErr : PyExc := .named "BufferError" "Existing exports of data: object cannot be re-sized"
 
 /-! ## Builtin operations -/
@@ -292,8 +308,8 @@ def baRead (a : Nat) : PyS (RS σ) Bytes := fun s => (s, .ok (baData s.1 a))
 /-- `v[:stop]`: `BINARY_SLICE` (Python/bytecodes.c:1079-1106): `str` through
 `_PyUnicode_BinarySlice`, any other type through `PySlice_New` and `mp_subscript`. The stop bound
 goes through `_PyEval_SliceIndex` (`sliceIdxR`) first; a `bytearray` object's bytes are read after
-it (`bytearray_subscript_lock_held`, Objects/bytearrayobject.c:551-561: `PySlice_Unpack`, whose
-`__index__` may run code, then the size and the copy) into a new `bytearray`. -/
+it (`bytearray_subscript_lock_held`, Objects/bytearrayobject.c:550-564: `PySlice_Unpack` at :553, whose
+`__index__` may run code, then the size at :556 and the copy at :562-563) into a new `bytearray`. -/
 def sliceToR (H : Hooks (RS σ)) (X : RX (RS σ)) (v stop : Val) : PyS (RS σ) Val := fun s =>
   match baAt s.1 v with
   | some (a, _) =>
@@ -321,7 +337,7 @@ def sliceFromR (H : Hooks (RS σ)) (v start : Val) : PyS (RS σ) Val := fun s =>
 
 /-- `a + b`: a user object or a tuple goes to the hook with the operands themselves; otherwise
 `addV` on what they hold (`bytes + bytearray` is `bytes`; `bytearray + bytes-like` a new
-`bytearray`, `PyByteArray_Concat`, Objects/bytearrayobject.c:356-389). -/
+`bytearray`, `PyByteArray_Concat`, Objects/bytearrayobject.c:355-390). -/
 def addR (H : Hooks (RS σ)) (a b : Val) : PyS (RS σ) Val := fun s =>
   let a' := deref s.1 a
   let b' := deref s.1 b
@@ -348,8 +364,8 @@ def iaddV (X : RX (RS σ)) (a b : Val) : PyS (RS σ) Val :=
 extended in place and is the answer (`bytearray_iconcat_lock_held`,
 Objects/bytearrayobject.c:401-427): `b`'s buffer is requested first (a bytes-like; otherwise
 "can't concat T to bytearray"), which exports `a` when `b` is `a`; an empty `b` leaves `a`
-unchanged (`bytearray_resize_lock_held` returns at :282-284, before the export check); otherwise
-`a` must have no exports (`_canresize`, :128-136, `BufferError`), and its bytes become `x ++ y`, `y`
+unchanged (`bytearray_resize_lock_held` returns at :287-289, before the export check at :290); otherwise
+`a` must have no exports (`_canresize`, :127-136, `BufferError`), and its bytes become `x ++ y`, `y`
 read before the store (so `a += a` with `a` non-empty raises). Any other pair is `iaddV` on what
 the operands hold, a `bytearray` answer a new object. -/
 def iaddR (X : RX (RS σ)) (a b : Val) : PyS (RS σ) Val := fun s =>
@@ -407,53 +423,103 @@ def item0L : List Val → PyS (RS σ) Val
   | [] => PyS.raise' (.indexError "list index out of range")
   | x :: _ => pure x
 
-/-- `PyObject_GetBuffer` of a user object, its exception discarded (Objects/stringlib/join.h:65-70
-replace it). -/
-def bufTry (X : RX (RS σ)) (v : Val) : PyS (RS σ) (Option Bytes) := fun s =>
+/-- `PyObject_GetBuffer` of a user object, its exception discarded (Objects/stringlib/join.h:65-72
+replace it with their own `TypeError`; `PyErr_Format` clears the pending one). -/
+def bufTry (X : RX (RS σ)) (v : Val) : PyS (RS σ) (Option BufV) := fun s =>
   match X.buffer v s with
   | (s1, .ok r) => (s1, .ok r)
   | (s1, .error _) => (s1, .ok none)
 
-/-- An item's buffer in `bytes_join`: bytes taken now, or a `bytearray` object read at the copy. -/
+/-- A buffer `bytes_join` holds (`buffers[i]`, Objects/stringlib/join.h:18-20): `val b`, bytes that
+cannot change (an exact `bytes` item's own storage, taken without a buffer request on the fast path
+:55-60, or an immutable exporter's); `view a off len`, `len` bytes from `off` of the `bytearray`
+object at `a`, copied through the live pointer at :120-139. -/
 inductive JB where
   | val (b : Bytes)
-  | ref (a : Nat)
+  | view (a off len : Nat)
 
-/-- The pre-pass of `STRINGLIB(bytes_join_lock_held)` (Objects/stringlib/join.h:51-102): an exact
-`bytes` item is taken as is (:55-60); a `bytearray` object's buffer is requested (its exports go up,
-:65); any other item goes through `PyObject_GetBuffer`, whose failure (the hook's `none` or its
-exception) is replaced by the `TypeError` of :65-71; on that error the buffers already taken are
-released (:146-148). -/
-def bjAcq (X : RX (RS σ)) : Nat → List Val → PyS (RS σ) (List JB)
-  | _, [] => pure []
-  | i, v :: rest => fun s =>
-    match baAt s.1 v with
-    | some (a, _) =>
-      match bjAcq X (i + 1) rest (baInc a s) with
-      | (s2, .ok r) => (s2, .ok (.ref a :: r))
-      | (s2, .error e) => (baDec a s2, .error e)
-    | none =>
-      (do
-        let b ← match v with
-          | .bytes b | .bytearray b => pure (some b)
-          | .obj _ _ | .tuple _ _ false => bufTry X v
-          | _ => pure none
-        match b with
-        | some b => do let r ← bjAcq X (i + 1) rest; pure (JB.val b :: r)
-        | none => PyS.raise' (.typeError
-            s!"sequence item {i}: expected a bytes-like object, {String.ofList (cutUtf8 80 v.tpName.toList)} found")) s
+/-- `buffers[i].len`, fixed when the buffer is taken (join.h:59, :83). -/
+def JB.len : JB → Nat
+  | .val b => b.length
+  | .view _ _ n => n
 
-/-- The copy (join.h:110-139), reading each `bytearray` object's bytes now. -/
-def bjCopy (r : List JB) (b : RB) : List Bytes :=
-  r.map fun j => match j with
-    | .val x => x
-    | .ref a => baData b a
+/-- `PY_SSIZE_T_MAX`. -/
+def ssizeMaxJ : Nat := 2 ^ 63 - 1
 
-/-- The release of the buffers (join.h:146-148). -/
+/-- The `OverflowError` of join.h:85-86 and :92-93. -/
+def joinTooLong : PyExc := .named "OverflowError" "join() result is too long"
+
+/-- The `TypeError` of join.h:67-70 for item `i`. -/
+def joinItemErr (i : Nat) (v : Val) : PyExc :=
+  .typeError s!"sequence item {i}: expected a bytes-like object, {String.ofList (cutUtf8 80 v.tpName.toList)} found"
+
+/-- One item of the pre-pass (join.h:54-81): an exact `bytes` is taken as is (:55-60, no buffer
+request, no code); any other item goes through `PyObject_GetBuffer` (:64-65): a `bytearray` object's
+own `bytearray_getbuffer_lock_held` (Objects/bytearrayobject.c:69-86: a view of its whole current
+storage, `ob_exports` up at :84), a user object's hook (`bufTry`: a view it answers is counted as
+exported, `BufV`), and any other builtin (`str`, `int`, `None`, a tuple, `True`/`False`) has no
+buffer; a failure raises the `TypeError` of :66-71 in the state the request left. -/
+def bjItem (X : RX (RS σ)) (i : Nat) (v : Val) : PyS (RS σ) JB := fun s =>
+  match baAt s.1 v with
+  | some (a, x) => (baInc a s, .ok (.view a 0 x.data.length))
+  | none =>
+    match v with
+    | .bytes b => (s, .ok (.val b))
+    | .bytearray b => (s, .ok (.val b))
+    | .obj _ _ | .tuple _ _ false =>
+      if (intOf v).isSome then (s, .error (joinItemErr i v)) else
+      match bufTry X v s with
+      | (s1, .ok (some (.bytes b))) => (s1, .ok (.val b))
+      | (s1, .ok (some (.view a off len))) => (baInc a s1, .ok (.view a off len))
+      | (s1, _) => (s1, .error (joinItemErr i v))
+    | _ => (s, .error (joinItemErr i v))
+
+/-- The pre-pass loop of `STRINGLIB(bytes_join_lock_held)` (Objects/stringlib/join.h:52-103) from
+item `i`, `sz` the size so far, `acc` the buffers taken (items `0 .. i-1`, `nbufs = i`): take item
+`i` (`bjItem`; on failure stop with `acc`, :71 before :82); it now counts for the cleanup (`nbufs =
+i + 1`, :82); then `itemlen > PY_SSIZE_T_MAX - sz` (:84-88) and, from the second item on,
+`seplen > PY_SSIZE_T_MAX - sz` after adding it (:90-97) stop with `OverflowError`. Answers the
+buffers taken and the error that stopped it, if any. -/
+def bjPre (X : RX (RS σ)) (seplen : Nat) : Nat → Nat → List JB → List Val →
+    RS σ → RS σ × (List JB × Option PyExc)
+  | _, _, acc, [], s => (s, (acc, none))
+  | i, sz, acc, v :: rest, s =>
+    match bjItem X i v s with
+    | (s1, .error e) => (s1, (acc, some e))
+    | (s1, .ok j) =>
+      if ssizeMaxJ - sz < j.len then (s1, (acc ++ [j], some joinTooLong)) else
+      if i ≠ 0 ∧ ssizeMaxJ - (sz + j.len) < seplen then (s1, (acc ++ [j], some joinTooLong)) else
+      bjPre X seplen (i + 1) (if i = 0 then sz + j.len else sz + j.len + seplen) (acc ++ [j]) rest s1
+
+/-- What the copy reads from a buffer (join.h:121-123, :135-137): `memcpy` of `len` bytes from the
+pointer taken, so a `bytearray` view gives the object's bytes as they are at the copy, after every
+later item's buffer request ran. -/
+def jbRead (b : RB) : JB → Bytes
+  | .val x => x
+  | .view a off len => ((baData b a).drop off).take len
+
+/-- The copy (join.h:110-139). -/
+def bjCopy (r : List JB) (b : RB) : List Bytes := r.map (jbRead b)
+
+/-- The release loop (join.h:148-150, reached from both `error:` and `done:`): `PyBuffer_Release`
+of every buffer taken, a `bytearray` view's export given back (`bytearray_releasebuffer`,
+Objects/bytearrayobject.c:98-106, `ob_exports--` at :103). -/
 def bjRel (r : List JB) (s : RS σ) : RS σ :=
   r.foldl (fun s j => match j with
-    | .ref a => baDec a s
+    | .view a _ _ => baDec a s
     | .val _ => s) s
+
+/-- `STRINGLIB(bytes_join_lock_held)(sep, seq)` (Objects/stringlib/join.h:7-154) over a list's
+items: the pre-pass with `seplen` (read at :11, when the call starts), then on success the copy, the
+separator's `seplen` bytes read at the copy by `sepAt` (`memcpy(p, sepstr, seplen)`, :132), and the
+release; on failure the release and the error. An empty list gives empty bytes (:26-28, the same
+bytes); a single exact `bytes` item with a `bytes` separator is returned itself (:30-35, the same
+bytes, there being nothing to add); the allocation of the result (:106) cannot fail in the model. -/
+def bjoin (X : RX (RS σ)) (seplen : Nat) (sepAt : RB → Bytes) (items : List Val) :
+    RS σ → RS σ × Py Bytes := fun s =>
+  match bjPre X seplen 0 0 [] items s with
+  | (s1, (bufs, some e)) => (bjRel bufs s1, .error e)
+  | (s1, (bufs, none)) => (bjRel bufs s1, .ok ((sepAt s1.1).intercalate (bjCopy bufs s1.1)))
 
 /-- An item as `_PyUnicode_JoinArray` sees it: `PyUnicode_Check` (Objects/unicodeobject.c:10116),
 true for a `str` and for an instance of a `str` subclass, whose characters are then copied
@@ -485,18 +551,24 @@ method, no code runs; `None`, `int` and tuples have none, and the `AttributeErro
 `arg` is evaluated; a user object's load is the hook), then `arg` is evaluated (a list `some items`,
 or `None`), then the call: no iteration protocol runs over a list, and `None` is no iterable
 (`PySequence_Fast`'s "can only join an iterable", Objects/unicodeobject.c:10027-10030 and
-Objects/stringlib/join.h:161-164). A `bytearray` separator object is exported while the join runs
-(`bytearray_join_impl`, Objects/bytearrayobject.c:2631-2639), its bytes are read at the copy, and
-the answer is a new `bytearray`. -/
+Objects/stringlib/join.h:161-164). `bytes.join` and `bytearray.join` over a list are `bjoin`
+(`STRINGLIB(bytes_join)`, join.h:156-172): every item's buffer is taken first, then the bytes are
+copied through the buffers, then released, so an item's `bytearray` storage changed in place by a
+later item's `__buffer__` is copied as changed, and resizing it there raises `BufferError` inside
+that request (which becomes the "expected a bytes-like object" `TypeError`). A `bytearray`
+separator object is exported while the join runs (`bytearray_join_impl`,
+Objects/bytearrayobject.c:2630-2639, :2635-2637), its size read when the join starts and its bytes
+at the copy, and the answer is a new `bytearray`. The list is the one `arg` answered, read as it
+was then (by scope, no code changes it in place). -/
 def joinR (X : RX (RS σ)) (sep : Val) (arg : PyS (RS σ) (Option (List Val))) : PyS (RS σ) Val :=
   fun s =>
   match baAt s.1 sep with
   | some (a, _) =>
     match arg s with
     | (s1, .ok (some items)) =>
-      match bjAcq X 0 items (baInc a s1) with
-      | (s2, .ok r) =>
-        newBA ((baData s2.1 a).intercalate (bjCopy r s2.1)) (baDec a (bjRel r s2))
+      let seplen := (baData s1.1 a).length
+      match bjoin X seplen (fun b => (baData b a).take seplen) items (baInc a s1) with
+      | (s2, .ok r) => newBA r (baDec a s2)
       | (s2, .error e) => (baDec a s2, .error e)
     | (s1, .ok none) => (s1, .error (.typeError "can only join an iterable"))
     | (s1, .error e) => (s1, .error e)
@@ -512,16 +584,16 @@ def joinR (X : RX (RS σ)) (sep : Val) (arg : PyS (RS σ) (Option (List Val))) :
     | .bytes t =>
       match arg s with
       | (s1, .ok (some items)) =>
-        match bjAcq X 0 items s1 with
-        | (s2, .ok r) => (bjRel r s2, .ok (.bytes (t.intercalate (bjCopy r s2.1))))
+        match bjoin X t.length (fun _ => t) items s1 with
+        | (s2, .ok r) => (s2, .ok (.bytes r))
         | (s2, .error e) => (s2, .error e)
       | (s1, .ok none) => (s1, .error (.typeError "can only join an iterable"))
       | (s1, .error e) => (s1, .error e)
     | .bytearray t =>
       match arg s with
       | (s1, .ok (some items)) =>
-        match bjAcq X 0 items s1 with
-        | (s2, .ok r) => newBA (t.intercalate (bjCopy r s2.1)) (bjRel r s2)
+        match bjoin X t.length (fun _ => t) items s1 with
+        | (s2, .ok r) => newBA r s2
         | (s2, .error e) => (s2, .error e)
       | (s1, .ok none) => (s1, .error (.typeError "can only join an iterable"))
       | (s1, .error e) => (s1, .error e)
@@ -583,7 +655,7 @@ def tooMany (X : RX (RS σ)) (v : Val) : PyS (RS σ) (Val × Val) := fun s =>
 enough values … got k" / "too many values … got k"); `None` and ints are not iterable; anything
 else goes through `_PyEval_UnpackIterableStackRef`, Python/ceval.c:2358-2428: `iter(v)`, two
 `next`s, then a third, whose item means too many values (`tooMany`). A `bytearray` object iterates
-its current bytes as ints (`bytearrayiter_next`, Objects/bytearrayobject.c:3043-3068; no code runs
+its current bytes as ints (`bytearrayiter_next`, Objects/bytearrayobject.c:3042-3074; no code runs
 between the `next`s). -/
 def unpack2R (H : Hooks (RS σ)) (X : RX (RS σ)) (v : Val) : PyS (RS σ) (Val × Val) := fun s =>
   let v' := deref s.1 v
