@@ -4,6 +4,7 @@ priority: P5
 kind: twin-mismatch
 module: corelibs
 files: [Python/_warnings.c, Lib/_py_warnings.py]
+status: duplicate
 functions: ["show_warning"]
 summary: |
   When `warnings._showwarnmsg` cannot be found (deleted, or `import warnings` fails with an
