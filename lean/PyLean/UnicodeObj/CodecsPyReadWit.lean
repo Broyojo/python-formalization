@@ -1,4 +1,4 @@
-import PyLean.UnicodeObj.CodecsPyReadProps
+import PyLean.UnicodeObj.CodecsPyReadJoin
 
 /-! Concrete runs of `StreamReader.read`/`readline` (Lib/codecs.py:457-610), each checked on CPython
 3.15.2 with `class R(codecs.StreamReader): decode = codecs.ascii_decode` over a stream whose
@@ -57,6 +57,8 @@ def witRH : Hooks WS where
     | .obj 1 "bool" => PyS.pure' true
     | .obj 0 "bool" => PyS.pure' false
     | .obj 71 "E" | .obj 72 "E2" => PyS.pure' true
+    | .obj 73 "Sz" => fun s => (({ s.1 with linebuffer := some [.obj 0 "BA", .obj 60 "M"] }, s.2), .ok false)
+    | .obj 74 "Sz" => fun s => (({ s.1 with linebuffer := some [.obj 0 "BA", .obj 61 "M"] }, s.2), .ok false)
     | _ => PyS.raise' (.named "W" "truth")
   str _ := PyS.raise' (.named "W" "str")
   slice _ _ := PyS.raise' (.named "W" "slice")
@@ -174,7 +176,17 @@ def witRX : RX WS where
   imul _ _ := PyS.raise' (.named "W" "imul")
   splitlines _ _ := PyS.raise' (.named "W" "splitlines")
   join _ := PyS.raise' (.named "W" "join")
-  buffer _ := PyS.pure' none
+  buffer v := match v with
+    | .obj 0 "BA" => fun s => (s, .ok (some (.view 0 0 (baData s.1 0).length)))
+    | .obj 60 "M" => fun s =>
+      (baMod 0 (fun z => { z with data := z.data.set 0 120 }) s, .ok (some (.bytes (lit "def"))))
+    | .obj 61 "M" => fun s =>
+      match s.1.heap[0]? with
+      | some z =>
+        if 0 < z.exports then (s, .error bufErr)
+        else (baMod 0 (fun z => { z with data := z.data ++ [1] }) s, .ok (some (.bytes (lit "def"))))
+      | none => (s, .ok none)
+    | _ => PyS.pure' none
   strSub v := match v with
     | .obj 70 "MyStr" => some (lit "ab")
     | .obj 71 "E" | .obj 72 "E2" => some (lit "ab\r")
@@ -462,6 +474,55 @@ theorem wit_read_bytearray_alias :
     (okBA r2, baV r2.1.1 (.obj 0 "bytearray")) = (some (lit "hello worldzz"), some (lit "hello worldzz")) := by
   decide +kernel
 
+/-! ## `b''.join(self.linebuffer)` through live buffers (:486) -/
+
+/-- A reader with `charbuffertype = bytes` and the identity bytes decoder, over an empty stream,
+with one `bytearray`-subclass instance `BA` (heap address 0, holding `data`) and `linebuffer`. -/
+def wInitJ (data : Bytes) (lb : Option (List Val)) : WS :=
+  ({ stream := wStream, errors := .str (lit "strict"), bytebuffer := .bytes [], empty := .bytes [],
+     charbuffer := .bytes [], linebuffer := lb, heap := [{ data }] },
+   { chunks := [], reads := [], ident := true })
+
+def okBytes : Py Val → Option Bytes
+  | .ok (.bytes b) => some b
+  | _ => none
+
+/-- `class BA(bytearray)`, `a = BA(b"ab")`, and `M` whose `__buffer__` runs `a[0] = 120` and
+answers `memoryview(b"def")`: `read()` with `linebuffer = [a, M()]` returns `b"xbdef"` (the join
+copies `a` through its buffer after `M`'s request changed it), leaves `linebuffer = None`,
+`charbuffer = b""`, `a == b"xb"` with no export left. `readline(size)` with a `size` whose `__bool__`
+stores that `linebuffer` and answers false (`readsize = size or 72`, :560, runs before `read`'s
+merge) returns the same. With `M` running `a.append(1)` instead, on `a = BA(b"abc")`: the append
+raises `BufferError` (`a` is exported), so the join raises "sequence item 1: expected a bytes-like
+object, M found", `linebuffer` is kept, `a` stays `b"abc"` and its export is given back (a later
+`a.append(7)` succeeds); `readline(size)` raises the same. Checked on 3.15.2, where three wrong
+joins plugged into codecs.py at :486 are rejected: buffers snapshotted at the request give
+`b"abdef"`; buffers released right after the request (no export held) let the append succeed and
+return `b"abcdef"`; buffers not released on the error path leave `a` exported, so `a.append(7)`
+raises `BufferError`. -/
+theorem wit_read_join_live :
+    (fun r : WS × Py Val =>
+     (okBytes r.2, r.1.1.linebuffer.isNone, bytesV? r.1.1.charbuffer,
+       r.1.1.heap.map (fun z => (z.data, z.exports))))
+      (wRead (.int (-1)) (.int (-1)) vFalse (wInitJ (lit "ab") (some [.obj 0 "BA", .obj 60 "M"]))) =
+      (some (lit "xbdef"), true, (some [] : Option (List Nat)), ([(lit "xb", 0)] : List (Bytes × Nat))) ∧
+    (fun r : WS × Py Val =>
+     (okBytes r.2, r.1.1.linebuffer.isNone, bytesV? r.1.1.charbuffer,
+       r.1.1.heap.map (fun z => (z.data, z.exports))))
+      (wReadline (.obj 73 "Sz") vTrue (wInitJ (lit "ab") none)) =
+      (some (lit "xbdef"), true, (some [] : Option (List Nat)), ([(lit "xb", 0)] : List (Bytes × Nat))) ∧
+    (fun r : WS × Py Val =>
+     (errOf r.2, r.1.1.linebuffer.isSome, r.1.1.heap.map (fun z => (z.data, z.exports))))
+      (wRead (.int (-1)) (.int (-1)) vFalse (wInitJ (lit "abc") (some [.obj 0 "BA", .obj 61 "M"]))) =
+      (some ("TypeError", "sequence item 1: expected a bytes-like object, M found"), true,
+       ([(lit "abc", 0)] : List (Bytes × Nat))) ∧
+    (fun r : WS × Py Val =>
+     (errOf r.2, r.1.1.linebuffer.isSome, r.1.1.heap.map (fun z => (z.data, z.exports))))
+      (wReadline (.obj 74 "Sz") vTrue (wInitJ (lit "abc") none)) =
+      (some ("TypeError", "sequence item 1: expected a bytes-like object, M found"), true,
+       ([(lit "abc", 0)] : List (Bytes × Nat))) := by
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> decide +kernel
+
 /-! ## The unpacking at :510 -/
 
 /-- A decoder answering `['a', 1, 2]` (an exact `list`) or a 3-item exact `dict`: `read()` raises
@@ -526,19 +587,20 @@ theorem wit_read_firstline_raises :
 
 /-- `StreamReader.read`: the operations, the whole body and the `chars` bound. -/
 def StreamReaderReadAll : Prop :=
-  ReadOpsSpec ∧ ReadBAOpsSpec ∧ ReadUnpackSpec ∧ ReadBodySpec ∧ ReadCharsBound
+  ReadOpsSpec ∧ ReadBAOpsSpec ∧ BytesJoinSpec ∧ JoinLiveViewSpec ∧ ReadUnpackSpec ∧ ReadBodySpec ∧
+    ReadCharsBound
 
 theorem streamReaderReadAll_proven : StreamReaderReadAll :=
-  ⟨readOpsSpec_proven, readBAOpsSpec_proven, readUnpackSpec_proven, readBodySpec_proven,
-    readCharsBound_proven⟩
+  ⟨readOpsSpec_proven, readBAOpsSpec_proven, bytesJoinSpec_proven, joinLiveViewSpec_proven,
+    readUnpackSpec_proven, readBodySpec_proven, readCharsBound_proven⟩
 
 /-- `StreamReader.readline`: the operations and the whole body, with `self.read` any callable; the
 base `read` it calls by default (`srReadCall`) is pinned by `ReadBodySpec`. -/
 def StreamReaderReadlineAll : Prop :=
-  ReadOpsSpec ∧ ReadBAOpsSpec ∧ ReadUnpackSpec ∧ ReadlineBodySpec ∧ ReadBodySpec
+  ReadOpsSpec ∧ ReadBAOpsSpec ∧ BytesJoinSpec ∧ ReadUnpackSpec ∧ ReadlineBodySpec ∧ ReadBodySpec
 
 theorem streamReaderReadlineAll_proven : StreamReaderReadlineAll :=
-  ⟨readOpsSpec_proven, readBAOpsSpec_proven, readUnpackSpec_proven, readlineBodySpec_proven,
-    readBodySpec_proven⟩
+  ⟨readOpsSpec_proven, readBAOpsSpec_proven, bytesJoinSpec_proven, readUnpackSpec_proven,
+    readlineBodySpec_proven, readBodySpec_proven⟩
 
 end PyLean.UnicodeObj.CodecsPy
