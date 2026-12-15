@@ -2662,6 +2662,8 @@ class ReArea:
         if not text:
             pat = pat.replace("é", "\xe9")
         c = {"mod": "textlibs", "fn": "re.parse", "pat": [ord(x) for x in pat], "text": text, "flags": flags}
+        if os.environ.get("RE_DIS") == "1":
+            return cls.gen_dis(r)
         if os.environ.get("RE_PFX") == "1" or r.random() < 0.05:
             return cls.gen_pfx(r)
         if os.environ.get("RE_COMP") == "1" or r.random() < 0.08:
@@ -2748,6 +2750,98 @@ class ReArea:
             return {"cp": None if cp is None else [re_item(o, a) for o, a in cp],
                     "lp": [[int(x) for x in pfx], skip, got]}
         return common.py_result(body)
+
+    # re.dis: `_compiler.dis(code)` on `_code(parse(p, flags), flags)` (every opcode kind), on mutated
+    # copies (truncated, words replaced by boundary values, inserted or dropped) and on short random
+    # lists. The result is everything written to stdout, as code points, and the exception if one
+    # ended it. A list whose run writes more than DIS_CAP characters (a loop on a negative skip, a huge
+    # BIGCHARSET count) is not emitted.
+    DIS_CAP = 20000
+    DIS_EXTRA = ["abc", "abc|abd", "(?i)abc", "a[bc]d", "[a-z0-9_]x", "[^a-z]", "[\\w\\-]", "[ab\\d]", "[\\s\\S]",
+                 "[Ā-Đ̀Ѐ-Ѕ一]", "[^ĀȀ̀ЀԀ؀܀]",
+                 "(?i)[Ѐ-А]", "(?i)[a-zĀ]", "(?i)k", "(?i)ı", "(?i)[^k]", "x*?y", "(?:ab)*+",
+                 "a{2,5}?", "(?:ab){1,3}", "(?:a|bc)+", "(?>a|bc)", "(a)(?(1)b|cd)", "(a)(?(1)b)", "(?<=ab)c",
+                 "(?<!a)b", "(?=a|bc)", "(?!x)", "(a)\\1", "(?i)(a)\\1", "\\b\\B^$\\A\\Z", "(?m)^a$", "(?s).", ".",
+                 "\\d\\D\\s\\S\\w\\W", "(?a)\\w\\b", "(?u)\\b", "a|b|c", "a|", "|a", "(?:)", "((a)b)c",
+                 "(?P<x>a)(?P=x)", "a++b", "[^\\W\\d]", "\\x00\\x7f\\xff", "'\"", "\\\\", "€\U0001f600",
+                 "\ud800", "(?x) a b", "x{4294967294}", "x{3,}", "(?:a*)*", "a" * 30, "(?i)ſ|K|ß"]
+    DIS_BYTES = [b"abc", b"(?L)a", b"(?Li)a", b"(?Li)[a-c]", b"(?Li)\\w", b"(?L)\\b", b"(?Li)(a)\\1", b"[\\x00-\\xff]",
+                 b"(?i)ab", b"\\xe9", b"(?L)[^a]"]
+    DIS_WORDS = [0, 1, 2, 3, 7, 9, 10, 12, 13, 14, 15, 24, 25, 27, 42, 43, 44, -1, -2, -43, -44, 0x7f, 0x10ffff,
+                 0x110000, 0xd800, 2 ** 31, 2 ** 32 - 1, 2 ** 32, 2 ** 63 - 1, 2 ** 63, -2 ** 63, -2 ** 63 - 1,
+                 2 ** 64, 10 ** 4300 - 1, 10 ** 4300, -10 ** 4300, 10 ** 5000, 5, 6, 8]
+
+    @staticmethod
+    def dis_run(code, cap):
+        import io
+        from re import _compiler
+
+        class Capped(io.StringIO):
+            def write(self, s):
+                if self.tell() + len(s) > cap:
+                    raise OverflowError("dis-cap")
+                return super().write(s)
+        out = Capped()
+        old = sys.stdout
+        sys.stdout = out
+        try:
+            _compiler.dis(code)
+            exc = None
+        except OverflowError as e:
+            if str(e) == "dis-cap":
+                return None
+            exc = [type(e).__name__, str(e)]
+        except Exception as e:
+            exc = [type(e).__name__, str(e)]
+        finally:
+            sys.stdout = old
+        return {"out": [ord(x) for x in out.getvalue()], "exc": exc}
+
+    @classmethod
+    def gen_dis(cls, r):
+        from re import _compiler
+        code = None
+        for _ in range(30):
+            roll = r.random()
+            if roll < 0.15:
+                pat = r.choice(cls.DIS_BYTES)
+                flags = r.choice([0, 0, 2, 4, 2 | 4])
+            else:
+                pat = (cls.compile_pat(r) if roll < 0.45 else cls.gen_pat(r) if roll < 0.6 else
+                       r.choice(cls.DIS_EXTRA) + (r.choice(cls.DIS_EXTRA) if r.random() < 0.3 else ""))
+                flags = r.choice([0, 0, 0, 2, 8, 16, 64, 256, 2 | 256, 32, 2 | 32])
+            try:
+                code = [int(x) for x in _compiler._code(sre_parse.parse(pat, flags), flags)]
+                break
+            except Exception:
+                continue
+        if code is None:
+            code = [17, 0, 1]
+        roll = r.random()
+        if roll < 0.12:
+            code = [r.choice(cls.DIS_WORDS) if r.random() < 0.3 else r.randrange(45) for _ in range(r.randrange(8))]
+        elif roll < 0.5:
+            for _ in range(r.choice([1, 1, 2, 3])):
+                k = r.random()
+                p = r.randrange(len(code) + 1)
+                if k < 0.3:
+                    code = code[:p]
+                elif k < 0.75 and p < len(code):
+                    code[p] = r.choice(cls.DIS_WORDS)
+                elif k < 0.9:
+                    code.insert(p, r.choice(cls.DIS_WORDS))
+                elif p < len(code):
+                    del code[p]
+        if cls.dis_run(code, cls.DIS_CAP) is None:
+            return None
+        enc = [x if abs(x) < 2 ** 200 else {"h": ("-" if x < 0 else "") + format(abs(x), "x")} for x in code]
+        return {"mod": "textlibs", "fn": "re.dis", "code": enc}
+
+    @classmethod
+    def run_dis(cls, c):
+        code = [x if isinstance(x, int) else (-1 if x["h"].startswith("-") else 1) * int(x["h"].lstrip("-"), 16)
+                for x in c["code"]]
+        return common.py_result(lambda: cls.dis_run(code, 10 ** 9))
 
     @classmethod
     def gen_comp(cls, r):
@@ -3157,6 +3251,8 @@ class ReArea:
 
     @classmethod
     def run(cls, c):
+        if c["fn"] == "re.dis":
+            return cls.run_dis(c)
         if c["fn"] == "re.mod":
             return ReMod.run_mod(c)
         if c["fn"] == "re.tpl":
