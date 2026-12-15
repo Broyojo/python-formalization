@@ -2,12 +2,12 @@ import PyLean.CoreLibs.Warn.Option
 
 /-!
 `_warn_unawaited_coroutine(coro)`, Lib/_py_warnings.py:896-917 (CPython 3.15.2), with what it
-calls in Lib/traceback.py: `format_list` (:78-91), `StackSummary.from_list` (:557-573),
-`FrameSummary.__init__` / `line` / `_dedented_lines` (:342-428), `format_frame_summary`
-(:575-...) and `StackSummary.format` (:792-838, the `[Previous line repeated N more times]`
+calls in Lib/traceback.py: `format_list` (:78-90), `StackSummary.from_list` (:557-573),
+`FrameSummary.__init__` / `line` / `_dedented_lines` (:342-426), `format_frame_summary`
+(:575-757) and `StackSummary.format` (:792-838, the `[Previous line repeated N more times]`
 compression), and `textwrap.dedent` / `textwrap.indent` (Lib/textwrap.py).
 
-C `_PyErr_WarnUnawaitedCoroutine` (Python/_warnings.c:1595-1640) is its caller, not a twin: it
+C `_PyErr_WarnUnawaitedCoroutine` (Python/_warnings.c:1595-1643) is its caller, not a twin: it
 calls this function and only formats its own one-line warning when the call fails.
 
 Scope and environment:
@@ -86,7 +86,7 @@ def fmtLoop : List (String × Int × String × String) → Option (String × Int
 /-- `s.rstrip("\n")` -/
 def rstripNL (s : String) : String := String.ofList ((s.toList.reverse.dropWhile (· == '\n')).reverse)
 
-/-- The `extract()` generator consumed by `list(...)`, :903-906: `getline` for each origin frame,
+/-- The `extract()` generator consumed by `list(...)`, :902-905: `getline` for each origin frame,
 most recent last (`reversed`), the first raise propagating. -/
 def extract (U : UEnv) : List (String × Int × String) → Py (List (String × Int × String × String))
   | [] => .ok []
@@ -101,11 +101,11 @@ def warnUnawaited (U : UEnv) (coro : Coro) : Py Unit := do
   let lines ← match coro.origin with
     | none => pure [first]
     | some origin => do
-      -- :901-908
+      -- :900-907
       U.imp
       let fr ← extract U origin.reverse
       pure ([first, "Coroutine created at (most recent call last)\n"] ++ fmtLoop fr none 0)
-  -- :909
+  -- :908
   let msg := rstripNL (String.join lines)
   -- :915-917
   U.warn msg "RuntimeWarning" 2 true

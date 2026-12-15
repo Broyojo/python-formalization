@@ -131,15 +131,21 @@ def runFmt (fn : String) (j : Json) : Except String Json := do
     return Json.mkObj [("ok", Json.arr #[r, Json.arr #[]])]
   | _ =>
     let file ← fld j "file"
-    let log : Fmt.LogV := match optStr j "ctx" "global" with
-      | "list" => .list 0 | "missing" => .missing | _ => globalCtxInit
+    -- `missingctx`: a `_Context` whose `log` was deleted; `aw_*`: a subprocess with
+    -- `-X context_aware_warnings=1`, inside `catch_warnings()` (`aw_missing`, the log deleted),
+    -- `catch_warnings(record=True)` (`aw_record`), or outside one (`aw_gmissing`)
+    let (cls, log) : Fmt.CtxCls × Fmt.LogV := match optStr j "ctx" "global" with
+      | "list" | "aw_record" => (.ctx, .list 0)
+      | "missing" | "aw_gmissing" => (.glob, .missing)
+      | "missingctx" | "aw_missing" => (.ctx, .missing)
+      | _ => (.glob, globalCtxInit)
     let stderr : Py O ← match j.getObjVal? "stderr" with
       | .ok .null => pure (.ok .none)
       | .ok (.str "del") => pure (.error (.named "AttributeError" "module 'sys' has no attribute 'stderr'"))
       | .ok (.str "s") => pure (.ok (.str "s"))
       | .ok v => pure (.ok (← pO v))
       | _ => pure (.ok .none)
-    let S : Fmt.SEnv := { F := F, log := log, stderr := stderr }
+    let S : Fmt.SEnv := { F := F, cls := cls, log := log, stderr := stderr }
     let r := showwarning S msg cat filename lineno file line
     -- the attempted write, from a run whose `write` reports its arguments
     let Srec : Fmt.SEnv := { S with F := { F with E := { dE with write := fun k t => .error (.named "REC" (toString k ++ "\x01" ++ t)) } } }

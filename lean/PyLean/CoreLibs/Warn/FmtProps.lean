@@ -503,7 +503,8 @@ def writeSpec (S : SEnv) (message category filename lineno file line : O) : Py S
 /-- `showwarning(message, category, filename, lineno, file, line)`: building the
 `WarningMessage` may raise first (`bool(category)`, `category.__name__`); then a recording
 context's log gets the message (with `file` and `line` as given, `source` and `module` `None`), a
-context without a `log` attribute raises `AttributeError`, and otherwise the warning is written as
+context without a `log` attribute raises `AttributeError` naming the context's class
+(`'_GlobalContext'`, or `'_Context'` for the one context-aware `catch_warnings` installed), and otherwise the warning is written as
 `writeSpec` says: the text written is exactly `formatwarning(...)`'s. -/
 def ShowwarningSpec : Prop :=
   ∀ (S : SEnv) (message category filename lineno file line : O), HierOk S.F.H →
@@ -511,7 +512,7 @@ def ShowwarningSpec : Prop :=
     showwarning S message category filename lineno file line =
       match S.log with
       | .list r => init.map (.logged r)
-      | .missing => init.bind fun _ => .error (.named "AttributeError" "'_GlobalContext' object has no attribute 'log'")
+      | .missing => init.bind fun _ => .error (attrErr S.cls.name "log")
       | .none => init.bind fun _ => writeSpec S message category filename lineno file line
 
 theorem formatImpl_file (F : FEnv) (m : WM) (f : O) : formatImpl F { m with file := f } = formatImpl F m := rfl

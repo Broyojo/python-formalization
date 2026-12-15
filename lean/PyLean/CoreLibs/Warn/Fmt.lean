@@ -9,7 +9,7 @@ writing half), `_formatwarnmsg_impl` (:153-210), and `WarningMessage` (`__init__
 
 These are pure-Python functions: Python/_warnings.c has no `formatwarning`, `showwarning` or
 `WarningMessage` (it calls the Python ones through `_showwarnmsg`, and only when that cannot be
-found prints with its own `show_warning`, a separate fallback printer).
+found prints with its own `show_warning`, a separate fallback printer, `ShowC.lean`).
 
 Scope and environment:
 * An argument is a Python object `O`: `None`, an exact `str`, an exact `int`, or another object
@@ -28,7 +28,7 @@ Scope and environment:
   `BaseException` that is not an `Exception` propagates, as in CPython.
 * `_wm.WarningMessage`, `_wm._showwarnmsg_impl`, `_wm._formatwarnmsg` and `_wm.formatwarning` are
   the module's originals (`Context.lean` models replaced ones), and `_wm._get_context()` is given
-  by the current context's `log` (`LogV`). `sys.stderr` is a read that can raise (deleted).
+  by the current context's class (`CtxCls`) and `log` (`LogV`). `sys.stderr` is a read that can raise (deleted).
 -/
 
 namespace PyLean.CoreLibs.Warn.Fmt
@@ -183,7 +183,7 @@ structure FEnv where
   /-- `tracemalloc.get_object_traceback(source)`: `None` or the frames `(filename, lineno)` -/
   getTb : O → Py (Option (List (O × O)))
 
-/-- The local `linecache` after :157-166: never bound (`msg.line` was given), `None` (the import
+/-- The local `linecache` after :157-167: never bound (`msg.line` was given), `None` (the import
 or `getline` raised an `Exception`), or the module. -/
 inductive LC where
   | unbound
@@ -200,7 +200,7 @@ def tryExc {α : Type} (H : Hier) (body : Py α) (handler : α) : Py α :=
   | .ok a => .ok a
   | .error e => if isA H e "Exception" then .ok handler else .error e
 
-/-- `if line: line = line.strip(); s += prefix + "%s\n" % line`, :167-169 and :194-196. -/
+/-- `if line: line = line.strip(); s += prefix + "%s\n" % line`, :168-170 and :204-206. -/
 def addLine (E : OEnv) (pfx s : String) (line : O) : Py String := do
   if ← truthO E line then
     let l ← stripO E line
@@ -208,7 +208,7 @@ def addLine (E : OEnv) (pfx s : String) (line : O) : Py String := do
     return s ++ pfx ++ t ++ "\n"
   else return s
 
-/-- :190-195: `try: if linecache is not None: line = linecache.getline(frame.filename,
+/-- :197-203: `try: if linecache is not None: line = linecache.getline(frame.filename,
 frame.lineno) else: line = None except Exception: line = None`; reading the unbound local raises
 `UnboundLocalError`. -/
 def frameLineM (F : FEnv) (lc : LC) (fr : O × O) : Py O :=
@@ -217,7 +217,7 @@ def frameLineM (F : FEnv) (lc : LC) (fr : O × O) : Py O :=
       | .none => .ok O.none
       | .unbound => .error unboundLC) O.none
 
-/-- One frame of the traceback loop, :187-196. -/
+/-- One frame of the traceback loop, :193-206. -/
 def tbFrame (F : FEnv) (lc : LC) (s : String) (fr : O × O) : Py String := do
   let x ← strO F.E fr.1
   let y ← strO F.E fr.2
@@ -231,7 +231,7 @@ def tbLoop (F : FEnv) (lc : LC) : String → List (O × O) → Py String
     let s ← tbFrame F lc s fr
     tbLoop F lc s frs
 
-/-- :157-166: `msg.line`, or (`msg.line` is `None`) `import linecache` and
+/-- :157-167: `msg.line`, or (`msg.line` is `None`) `import linecache` and
 `linecache.getline(msg.filename, msg.lineno)` under `except Exception: line = None; linecache =
 None`; with the local `linecache` it leaves. -/
 def lineStep (F : FEnv) (m : WM) : Py (O × LC) :=
@@ -241,7 +241,7 @@ def lineStep (F : FEnv) (m : WM) : Py (O × LC) :=
       (O.none, LC.none)
   | l => .ok (l, LC.unbound)
 
-/-- :172-186: `import tracemalloc` under `except Exception`, then `not tracemalloc.is_tracing()`
+/-- :173-189: `import tracemalloc` under `except Exception`, then `not tracemalloc.is_tracing()`
 and `tracemalloc.get_object_traceback(msg.source)` under `except Exception`; both handlers give
 `suggest_tracemalloc = False; tb = None`. -/
 def tmStep (F : FEnv) (src : O) : Py (Bool × Option (List (O × O))) :=
@@ -261,21 +261,21 @@ def formatImpl (F : FEnv) (m : WM) : Py String := do
   let c ← fmtO F.E category
   let d ← fmtO F.E m.message
   let s := a ++ ":" ++ b ++ ": " ++ c ++ ": " ++ d ++ "\n"
-  -- :157-166
+  -- :157-167
   let (line, lc) ← lineStep F m
-  -- :167-169
+  -- :168-170
   let s ← addLine F.E "  " s line
-  -- :171
+  -- :172
   if m.source = .none then return s
-  -- :172-186
+  -- :173-189
   let (sugg, tb) ← tmStep F m.source
   match tb with
   | some frames =>
-    -- :188-196
+    -- :191-206
     tbLoop F lc (s ++ "Object allocated at (most recent call last):\n") frames
   | none =>
     if sugg then
-      -- :198-199, `{category}` formatted again
+      -- :207-209, `{category}` formatted again
       let c' ← fmtO F.E category
       return s ++ c' ++ ": Enable tracemalloc to get the object allocation traceback\n"
     else return s
@@ -311,8 +311,24 @@ inductive Shown where
   | lost
   deriving DecidableEq, Repr
 
+/-- The class of the current context `_wm._get_context()` (:89-95): the module's
+`_global_context`, a `_GlobalContext` (:67-83), when context-aware warnings are off
+(`sys.flags.context_aware_warnings`, :49) or no context is set; otherwise what the context variable
+holds, which `catch_warnings` sets to `old.copy()` (:103-108), always a `_Context` (:57-61). The
+class name is what a missing `log` attribute's `AttributeError` names. -/
+inductive CtxCls where
+  | glob
+  | ctx
+  deriving DecidableEq, Repr
+
+def CtxCls.name : CtxCls → String
+  | .glob => "_GlobalContext"
+  | .ctx => "_Context"
+
 structure SEnv where
   F : FEnv
+  /-- the class of `_wm._get_context()` -/
+  cls : CtxCls
   /-- `_wm._get_context().log` -/
   log : LogV
   /-- reading `sys.stderr` -/
@@ -331,7 +347,8 @@ def showImpl (S : SEnv) (m : WM) : Py Shown :=
   match S.log with
   -- :135-137
   | .list r => .ok (.logged r m)
-  | .missing => .error (.named "AttributeError" "'_GlobalContext' object has no attribute 'log'")
+  -- `context.log` (:135) on a context whose `log` was deleted
+  | .missing => .error (attrErr S.cls.name "log")
   | .none =>
     -- :138-144
     if m.file = .none then do

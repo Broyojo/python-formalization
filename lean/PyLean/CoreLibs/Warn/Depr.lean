@@ -117,21 +117,21 @@ inductive ISub where
 
 /-- What `__call__` returned. -/
 inductive DOut where
-  /-- `arg` itself, `category` being `None` (:802-804) -/
+  /-- `arg` itself, `category` being `None` (:804-806) -/
   | same
   /-- `arg` itself, a class whose `__new__` now wraps `orig` and whose `__init_subclass__` is the
-  given wrapper (:805-845) -/
+  given wrapper (:807-851) -/
   | cls (orig : Nat) (isub : ISub)
-  /-- the wrapper function, marked a coroutine function or not (:846-858) -/
+  /-- the wrapper function, marked a coroutine function or not (:852-865) -/
   | wrapper (coro : Bool)
   deriving DecidableEq, Repr
 
 def depCall (A : ArgE) (d : Dep) : Py DOut := do
-  -- :802-804
+  -- :804-806
   if d.category = .none then
     A.setDep
     return .same
-  -- :805-845
+  -- :807-851
   else if ← A.isType then
     let orig ← A.getNew
     A.wraps orig
@@ -146,13 +146,13 @@ def depCall (A : ArgE) (d : Dep) : Py DOut := do
     -- `arg.__deprecated__ = __new__.__deprecated__ = msg`, then `__init_subclass__.__deprecated__`
     A.setDep
     return .cls orig isub
-  -- :846-858
+  -- :852-865
   else if A.callable then
     A.wrapsArg
     let coro ← A.isCoroFn
     A.setDep
     return .wrapper coro
-  -- :859-863
+  -- :866-870
   else
     let r ← A.repr
     throw (.typeError ("@deprecated decorator with non-None category must be applied to a class or callable, not " ++ r))
@@ -165,7 +165,7 @@ structure NewE where
   name : Py String
   callOrig : Bool → Py O
 
-/-- `__new__(cls, /, *args, **kwargs)`, :810-818, for a class `cls` (by id) and whether there are
+/-- `__new__(cls, /, *args, **kwargs)`, :814-823, for a class `cls` (by id) and whether there are
 any positional or keyword arguments. `objNew` is `object.__new__`. -/
 def newCall (W : WarnE) (d : Dep) (arg orig objNew cls : Nat) (hasArgs : Bool) (N : NewE) : Py O := do
   if cls = arg then warnStep W d
@@ -174,8 +174,8 @@ def newCall (W : WarnE) (d : Dep) (arg orig objNew cls : Nat) (hasArgs : Bool) (
     throw (.typeError ((← N.name) ++ "() takes no arguments"))
   else N.callOrig false
 
-/-- The installed `__init_subclass__` (:833-835 or :837-839) and the callable's wrapper
-(:851-854): warn, then forward the call (`fwd`). -/
+/-- The installed `__init_subclass__` (:839-841 or :843-845) and the callable's wrapper
+(:857-859): warn, then forward the call (`fwd`). -/
 def fwdCall (W : WarnE) (d : Dep) (fwd : Py O) : Py O := do
   warnStep W d
   fwd
