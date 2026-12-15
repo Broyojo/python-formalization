@@ -38,6 +38,7 @@ import PyLean.TextLibs.DifflibSplit
 import PyLean.TextLibs.DifflibTable
 import PyLean.TextLibs.DifflibCloseProps
 import PyLean.TextLibs.CsvSniffProps
+import PyLean.TextLibs.CsvHasHeaderProps
 import PyLean.TextLibs.EtreeProps
 import PyLean.TextLibs.EtreePathProps
 import PyLean.TextLibs.EtreeWriters
@@ -118,8 +119,8 @@ so only the proofs reach them, not the difftest.
 
 `Modules/binascii.c` and `Lib/base64.py` are in `TextLibs/BinasciiModel.lean` and
 `TextLibs/BinasciiRest.lean`. `Modules/_csv.c` and
-`Lib/csv.py` are in `TextLibs/CsvModel.lean`, over fallible and re-entrant objects; `Sniffer` is not
-modelled.
+`Lib/csv.py` are in `TextLibs/CsvModel.lean`, over fallible and re-entrant objects; `Sniffer.sniff` is in
+`TextLibs/CsvSniff.lean` and `Sniffer.has_header` in `TextLibs/CsvHasHeader.lean`.
 `Lib/re/_parser.py` is in `TextLibs/ReParse.lean`, without `\\N{...}` and non-ASCII group names.
 `Lib/urllib/parse.py` is in `TextLibs/UrlModel.lean`, with `unicodedata.normalize` and
 `ipaddress.ip_address` as parameters.
@@ -2482,6 +2483,11 @@ def entries : List Entry := [
     statement := "DictReader passes its dialect and keywords to csv.reader, and every failure of csv.reader comes out of the constructor."
     source := "Lib/csv.py:150", status := .proven
     prop := ``DictReaderInit, thm := some ``dictReaderInit_proven },
+  { id := "textlibs-csv-has-header", pyFile := "Lib/csv.py", pyFns := ["Sniffer.has_header"]
+    statement := "For every str sample, every result of self.sniff, registry and field_size_limit: has_header raises what sniff and reader raise, StopIteration for no rows, TypeError for a None cell in a column still in play, and otherwise returns whether the columns whose first 21 full-width data rows agree on one type (complex, or a length) vote for the header row by more than half."
+    source := "docs: Sniffer.has_header; Lib/csv.py:466-527", status := .proven
+    prop := ``HasHeaderSpec, thm := some ``hasHeader_spec
+    notes := "self.sniff is a method, so its result is a parameter (hasHeaderSniff plugs in the sniff model for the difftest). complex() of a cell is complex_from_str (LongObj/ComplexParse.lean) with the exact binary64 strtod and the Unicode database as a parameter. Sample is a str: StringIO(None) and non-str samples are out of scope. Instances hh_* pin the 21-row window, the tie, the None column type, length votes, column dropping, the None-cell TypeError and StopIteration, each checked on 3.15.2." },
   { id := "textlibs-re-digit-limit-parse", pyFile := "Lib/re/_parser.py"
     pyFns := ["_parse", "parse"]
     statement := "For every allowed sys.set_int_max_str_digits value, a str pattern parsed with no flags reports a bad pattern as PatternError or OverflowError, and never leaks ValueError."

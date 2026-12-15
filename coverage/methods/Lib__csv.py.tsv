@@ -2,7 +2,7 @@ file	line	endline	name	signature	status	entry	note
 Lib/csv.py	104	107	Dialect.__init__	__init__(self)	modelled	textlibs-csv-dialect-validate	
 Lib/csv.py	109	114	Dialect._validate	_validate(self)	modelled	textlibs-csv-dialect-validate	
 Lib/csv.py	143	152	DictReader.__init__	__init__(self, f, fieldnames=None, restkey=None, restval=None, dialect='excel', *args, **kwds)	modelled	textlibs-csv-dictreader-init	
-Lib/csv.py	154	155	DictReader.__iter__	__iter__(self)	todo		
+Lib/csv.py	154	155	DictReader.__iter__	__iter__(self)	excluded		trivial: the body is `return self`, one value with no branch and no call; the iterator protocol is DictReader.__next__, modelled by its own entries
 Lib/csv.py	158	165	DictReader.fieldnames	fieldnames(self)	modelled	textlibs-csv-dictreader-header	
 Lib/csv.py	168	169	DictReader.fieldnames	fieldnames(self, value)	modelled	textlibs-csv-dictreader-header	
 Lib/csv.py	171	191	DictReader.__next__	__next__(self)	modelled	textlibs-csv-dictreader-blank,textlibs-csv-dictreader-header,textlibs-csv-dictrow	
@@ -11,9 +11,9 @@ Lib/csv.py	210	212	DictWriter.writeheader	writeheader(self)	modelled	textlibs-cs
 Lib/csv.py	214	220	DictWriter._dict_to_list	_dict_to_list(self, rowdict)	modelled	textlibs-csv-dictwriter-extra,textlibs-csv-dictwriter-order,textlibs-csv-dictwriter-row	
 Lib/csv.py	222	223	DictWriter.writerow	writerow(self, rowdict)	modelled	textlibs-csv-dictwriter-extra,textlibs-csv-dictwriter-row	
 Lib/csv.py	225	226	DictWriter.writerows	writerows(self, rowdicts)	modelled	textlibs-csv-dictwriter-writerows	
-Lib/csv.py	236	238	Sniffer.__init__	__init__(self)	todo		
+Lib/csv.py	236	238	Sniffer.__init__	__init__(self)	excluded		trivial: the body is one store of a constant list in self.preferred, with no branch and no call; that list is `preferred` in TextLibs/CsvSniff.lean, which _guess_delimiter reads, so its effect is part of the sniff entries
 Lib/csv.py	241	273	Sniffer.sniff	sniff(self, sample, delimiters=None)	modelled	textlibs-csv-sniff-usable,textlibs-csv-sniff-respects-delimiters	
 Lib/csv.py	276	358	Sniffer._guess_quote_and_delimiter	_guess_quote_and_delimiter(self, data, delimiters)	modelled	textlibs-csv-sniff-respects-delimiters	
 Lib/csv.py	361	463	Sniffer._guess_delimiter	_guess_delimiter(self, data, delimiters)	modelled	textlibs-csv-sniff-usable,textlibs-csv-sniff-respects-delimiters	
-Lib/csv.py	466	527	Sniffer.has_header	has_header(self, sample)	todo		
+Lib/csv.py	466	527	Sniffer.has_header	has_header(self, sample)	todo		awaiting review: entry textlibs-csv-has-header
 Lib/csv.py	530	536	__getattr__	__getattr__(name)	excluded		deprecated: module __getattr__ for csv.__version__, removed in 3.20; it warns, returns a constant and raises AttributeError for anything else
