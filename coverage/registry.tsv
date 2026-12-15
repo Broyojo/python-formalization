@@ -778,6 +778,19 @@ datetime-timedelta-integral-float-twins	proven	Lib/_pydatetime.py	timedelta.__ne
 datetime-time-fromiso-hour24-c	proven	Modules/_datetimemodule.c	C datetime_time_fromisoformat_impl
 datetime-astimezone-keeps-objects	refuted	Modules/_datetimemodule.c	C datetime_datetime_astimezone_impl,C add_datetime_timedelta
 datetime-astimezone-keeps-objects-py	proven	Lib/_pydatetime.py	datetime.astimezone
+strptime-findall-exact	proven	Lib/_strptime.py	_findall
+strptime-fixmonths-exact	proven	Lib/_strptime.py	_fixmonths
+strptime-calc-weekday-exact	proven	Lib/_strptime.py	LocaleTime.__calc_weekday
+strptime-calc-month-exact	proven	Lib/_strptime.py	LocaleTime.__calc_month
+strptime-calc-am-pm-exact	proven	Lib/_strptime.py	LocaleTime.__calc_am_pm
+strptime-calc-alt-digits-exact	proven	Lib/_strptime.py	LocaleTime.__calc_alt_digits
+strptime-calc-date-time-exact	proven	Lib/_strptime.py	LocaleTime.__calc_date_time
+strptime-find-month-format-exact	proven	Lib/_strptime.py	LocaleTime.__find_month_format
+strptime-find-weekday-format-exact	proven	Lib/_strptime.py	LocaleTime.__find_weekday_format
+strptime-calc-timezone-exact	proven	Lib/_strptime.py	LocaleTime.__calc_timezone
+strptime-locale-init-exact	proven	Lib/_strptime.py	LocaleTime.__init__
+strptime-time-exact	proven	Lib/_strptime.py	_strptime_time
+strptime-date-format-tz-independent	refuted	Lib/_strptime.py	LocaleTime.__calc_date_time
 fractions-ctor-normalizes	proven	Lib/fractions.py	Fraction.__new__
 fractions-ctor-one-arg	proven	Lib/fractions.py	Fraction.__new__
 fractions-ctor-zero-denominator	refuted	Lib/fractions.py	Fraction.__new__
