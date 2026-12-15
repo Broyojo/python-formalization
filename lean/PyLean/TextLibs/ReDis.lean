@@ -45,7 +45,7 @@ def decDigits (n : Int) : Txt := (if n < 0 then [45] else []) ++ (Nat.toDigits 1
 
 /-- `str(n)`, `repr(n)` and `'%d' % n` on an int: `long_to_decimal_string_internal` refuses more
 than 4300 digits, the sign not counted (`Objects/longobject.c:2120-2135`, `:2207-2216`; the quick
-pre-check at `:2124` only fires on values that also fail the exact check). -/
+pre-check at `:2125-2135` only fires on values that also fail the exact check). -/
 def intStr (n : Int) : Py Txt :=
   if (Nat.toDigits 10 n.natAbs).length > 4300 then .error (.valueError disStrLimitMsg) else .ok (decDigits n)
 
@@ -134,7 +134,7 @@ def opNames : List String :=
    "LITERAL_LOC_IGNORE", "NOT_LITERAL_LOC_IGNORE", "GROUPREF_UNI_IGNORE", "IN_UNI_IGNORE",
    "LITERAL_UNI_IGNORE", "NOT_LITERAL_UNI_IGNORE", "RANGE_UNI_IGNORE"]
 
-/-- `ATCODES`, `Lib/re/_constants.py:130-135`. -/
+/-- `ATCODES`, `Lib/re/_constants.py:130-138`. -/
 def atNames : List String :=
   ["AT_BEGINNING", "AT_BEGINNING_LINE", "AT_BEGINNING_STRING", "AT_BOUNDARY", "AT_NON_BOUNDARY",
    "AT_END", "AT_END_LINE", "AT_END_STRING", "AT_LOC_BOUNDARY", "AT_LOC_NON_BOUNDARY",
