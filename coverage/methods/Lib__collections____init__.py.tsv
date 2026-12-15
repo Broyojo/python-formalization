@@ -3,7 +3,7 @@ Lib/collections/__init__.py	71	72	_OrderedDictKeysView.__reversed__	__reversed__
 Lib/collections/__init__.py	76	78	_OrderedDictItemsView.__reversed__	__reversed__(self)	modelled	coll-odict-views	
 Lib/collections/__init__.py	82	84	_OrderedDictValuesView.__reversed__	__reversed__(self)	modelled	coll-odict-views	
 Lib/collections/__init__.py	104	111	OrderedDict.__new__	__new__(cls, /, *args, **kwds)	modelled	coll-odict-update-order	
-Lib/collections/__init__.py	113	117	OrderedDict.__init__	__init__(self, other=(), /, **kwds)	todo		awaiting re-review: coll-odict-init-law
+Lib/collections/__init__.py	113	117	OrderedDict.__init__	__init__(self, other=(), /, **kwds)	modelled	coll-odict-init-law	
 Lib/collections/__init__.py	119	131	OrderedDict.__setitem__	__setitem__(self, key, value, dict_setitem=dict.__setitem__, proxy=_proxy, Link=_Link)	modelled	coll-odict-setitem	
 Lib/collections/__init__.py	133	144	OrderedDict.__delitem__	__delitem__(self, key, dict_delitem=dict.__delitem__)	modelled	coll-odict-absent,coll-odict-del-pop	
 Lib/collections/__init__.py	146	153	OrderedDict.__iter__	__iter__(self)	modelled	coll-odict-iter	
@@ -22,9 +22,9 @@ Lib/collections/__init__.py	285	302	OrderedDict.__reduce__	__reduce__(self)	mode
 Lib/collections/__init__.py	304	306	OrderedDict.copy	copy(self)	modelled	coll-odict-copy-obj,coll-odict-update-order	
 Lib/collections/__init__.py	309	315	OrderedDict.fromkeys	fromkeys(cls, iterable, value=None)	modelled	coll-odict-update-order	
 Lib/collections/__init__.py	317	324	OrderedDict.__eq__	__eq__(self, other)	modelled	coll-odict-eq-full,coll-odict-order-views	
-Lib/collections/__init__.py	326	328	OrderedDict.__ior__	__ior__(self, other)	todo		awaiting re-review: coll-odict-ior-law
-Lib/collections/__init__.py	330	335	OrderedDict.__or__	__or__(self, other)	todo		awaiting re-review: coll-odict-or-law
-Lib/collections/__init__.py	337	342	OrderedDict.__ror__	__ror__(self, other)	todo		awaiting re-review: coll-odict-ror-law
+Lib/collections/__init__.py	326	328	OrderedDict.__ior__	__ior__(self, other)	modelled	coll-odict-ior-law	
+Lib/collections/__init__.py	330	335	OrderedDict.__or__	__or__(self, other)	modelled	coll-odict-or-law	
+Lib/collections/__init__.py	337	342	OrderedDict.__ror__	__ror__(self, other)	modelled	coll-odict-ror-law	
 Lib/collections/__init__.py	361	533	namedtuple	namedtuple(typename, field_names, *, rename=False, defaults=None, module=None)	modelled	coll-namedtuple-asdict-narrow,coll-namedtuple-asdict-roundtrip,coll-namedtuple-conversions,coll-namedtuple-defaults,coll-namedtuple-getnewargs,coll-namedtuple-instance-methods,coll-namedtuple-rename-narrow,coll-namedtuple-rename-total,coll-namedtuple-repr,coll-namedtuple-source-attribute,coll-namedtuple-validation	
 Lib/collections/__init__.py	540	544	_count_elements	_count_elements(mapping, iterable)	modelled	coll-count-elements-twins,coll-count-elements-twins-hashable,coll-count-elements-twins-narrow,coll-counter-count-iter-int	
 Lib/collections/__init__.py	605	617	Counter.__init__	__init__(self, iterable=None, /, **kwds)	modelled	coll-counter-count-iter-int,coll-counter-update-mapping-kw	
@@ -32,7 +32,7 @@ Lib/collections/__init__.py	619	622	Counter.__missing__	__missing__(self, key)	e
 Lib/collections/__init__.py	624	626	Counter.total	total(self)	modelled	coll-counter-total-sum	
 Lib/collections/__init__.py	628	640	Counter.most_common	most_common(self, n=None)	modelled	coll-counter-most-common,coll-counter-most-common-neg	
 Lib/collections/__init__.py	642	661	Counter.elements	elements(self)	modelled	coll-counter-elements	
-Lib/collections/__init__.py	666	675	Counter.fromkeys	fromkeys(cls, iterable, v=None)	todo		awaiting re-review: coll-counter-fromkeys
+Lib/collections/__init__.py	666	675	Counter.fromkeys	fromkeys(cls, iterable, v=None)	modelled	coll-counter-fromkeys	
 Lib/collections/__init__.py	677	709	Counter.update	update(self, iterable=None, /, **kwds)	modelled	coll-counter-count-iter-int,coll-counter-update-fast-slow,coll-counter-update-mapping-kw	
 Lib/collections/__init__.py	711	736	Counter.subtract	subtract(self, iterable=None, /, **kwds)	modelled	coll-counter-count-iter-int,coll-counter-update-mapping-kw	
 Lib/collections/__init__.py	738	740	Counter.copy	copy(self)	modelled	coll-counter-copy-reduce	
@@ -49,7 +49,7 @@ Lib/collections/__init__.py	835	852	Counter.__add__	__add__(self, other)	modelle
 Lib/collections/__init__.py	854	871	Counter.__sub__	__sub__(self, other)	modelled	coll-counter-ops-pointwise	
 Lib/collections/__init__.py	873	891	Counter.__or__	__or__(self, other)	modelled	coll-counter-ops-pointwise	
 Lib/collections/__init__.py	893	908	Counter.__and__	__and__(self, other)	modelled	coll-counter-ops-pointwise	
-Lib/collections/__init__.py	910	935	Counter.__xor__	__xor__(self, other)	todo		awaiting re-review: coll-counter-xor-law
+Lib/collections/__init__.py	910	935	Counter.__xor__	__xor__(self, other)	modelled	coll-counter-xor-law	
 Lib/collections/__init__.py	937	943	Counter.__pos__	__pos__(self)	modelled	coll-counter-keep-positive,coll-counter-unary	
 Lib/collections/__init__.py	945	954	Counter.__neg__	__neg__(self)	modelled	coll-counter-unary	
 Lib/collections/__init__.py	956	961	Counter._keep_positive	_keep_positive(self)	modelled	coll-counter-keep-positive	
@@ -57,7 +57,7 @@ Lib/collections/__init__.py	963	974	Counter.__iadd__	__iadd__(self, other)	model
 Lib/collections/__init__.py	976	987	Counter.__isub__	__isub__(self, other)	modelled	coll-counter-inplace-arith,coll-counter-inplace-operands	
 Lib/collections/__init__.py	989	1002	Counter.__ior__	__ior__(self, other)	modelled	coll-counter-inplace-arith,coll-counter-inplace-operands	
 Lib/collections/__init__.py	1004	1017	Counter.__iand__	__iand__(self, other)	modelled	coll-counter-inplace-arith,coll-counter-inplace-operands	
-Lib/collections/__init__.py	1019	1033	Counter.__ixor__	__ixor__(self, other)	todo		awaiting re-review: coll-counter-ixor-law
+Lib/collections/__init__.py	1019	1033	Counter.__ixor__	__ixor__(self, other)	modelled	coll-counter-ixor-law	
 Lib/collections/__init__.py	1054	1059	ChainMap.__init__	__init__(self, *maps)	modelled	coll-chainmap-init	
 Lib/collections/__init__.py	1061	1062	ChainMap.__missing__	__missing__(self, key)	modelled	coll-chainmap-flat-view	
 Lib/collections/__init__.py	1064	1070	ChainMap.__getitem__	__getitem__(self, key)	modelled	coll-chainmap-getitem-any	
