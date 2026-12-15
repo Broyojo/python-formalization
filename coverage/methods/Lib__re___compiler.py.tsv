@@ -7,9 +7,9 @@ Lib/re/_compiler.py	400	403	_mk_bitmap	_mk_bitmap(bits, _CODEBITS=_CODEBITS, _in
 Lib/re/_compiler.py	405	410	_bytes_to_codes	_bytes_to_codes(b)	modelled	textlibs-re-bytes-to-codes-law	
 Lib/re/_compiler.py	412	419	_simple	_simple(p)	modelled	textlibs-re-simple-width	
 Lib/re/_compiler.py	421	440	_generate_overlap_table	_generate_overlap_table(prefix)	modelled	textlibs-re-overlap-table-law	
-Lib/re/_compiler.py	442	448	_get_iscased	_get_iscased(flags)	todo		awaiting re-review: textlibs-re-literal-prefix-law, textlibs-re-charset-prefix-law
-Lib/re/_compiler.py	450	479	_get_literal_prefix	_get_literal_prefix(pattern, flags)	todo		awaiting re-review: textlibs-re-literal-prefix-law
-Lib/re/_compiler.py	481	523	_get_charset_prefix	_get_charset_prefix(pattern, flags)	todo		awaiting re-review: textlibs-re-charset-prefix-law, textlibs-re-charset-prefix-type-flags
+Lib/re/_compiler.py	442	448	_get_iscased	_get_iscased(flags)	modelled	textlibs-re-literal-prefix-law,textlibs-re-charset-prefix-law	
+Lib/re/_compiler.py	450	479	_get_literal_prefix	_get_literal_prefix(pattern, flags)	modelled	textlibs-re-literal-prefix-law	
+Lib/re/_compiler.py	481	523	_get_charset_prefix	_get_charset_prefix(pattern, flags)	modelled	textlibs-re-charset-prefix-law,textlibs-re-charset-prefix-type-flags	
 Lib/re/_compiler.py	525	585	_compile_info	_compile_info(code, pattern, flags)	modelled	textlibs-re-compiled-prefix-block	
 Lib/re/_compiler.py	587	588	isstring	isstring(obj)	modelled	textlibs-re-compiler-isstring	
 Lib/re/_compiler.py	590	603	_code	_code(p, flags)	modelled	textlibs-re-compiler-code	
