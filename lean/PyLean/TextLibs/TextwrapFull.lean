@@ -30,6 +30,7 @@ open PyLean
 /-- Every attribute `__init__` stores, `Lib/textwrap.py:112-137`. `breakHyph` (from `TW`) is the truth
 value of `break_on_hyphens`, `bohIsTrue` whether it `is True`. -/
 structure Cfg extends TW where
+  width := 70
   expandTabs : Bool := true
   replaceWs : Bool := true
   fixSE : Bool := false
