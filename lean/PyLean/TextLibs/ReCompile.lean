@@ -528,42 +528,64 @@ def literalPrefix : (fuel : Nat) → List Node → Nat → List Nat → Option N
 /-- `any(map(iscased, range(a, b+1)))`. -/
 def rangeCased (f : Nat → Bool) (a b : Nat) : Bool := anyRange f (b + 1 - a) a
 
-/-- `_get_charset_prefix`, `Lib/re/_compiler.py:481-523`. -/
-def charsetPrefix : (fuel : Nat) → List Node → Nat → Option (List SetItem)
-  | 0, _, _ => none
-  | fuel + 1, p, flags =>
-    match p with
-    | [] => none
-    | .subpattern _ add del q :: _ =>
-      let flags := combineFlags flags add del
-      if hasFlag flags FLAG_IGNORECASE && hasFlag flags FLAG_LOCALE then none
-      else charsetPrefix fuel q flags
-    | n :: _ =>
-      let iscased := getIscased flags
+/-- The `if iscased:` scan of an `IN` charset, `Lib/re/_compiler.py:512-521`: `true` when it
+returns `None`. Python stops at the first bad item; the items are pure, so `any` gives the same. -/
+def inCased (f : Nat → Bool) (charset : List SetItem) : Bool :=
+  charset.any fun it =>
+    match it with
+    | .literal c => f c                                  -- :514-516
+    | .range a b => b > 0xffff || rangeCased f a b       -- :517-521
+    | _ => false
+
+/-- The `for p in av[1]` loop of the `BRANCH` case, `Lib/re/_compiler.py:499-509`: an empty
+alternative or one that does not start with an uncased `LITERAL` gives `None`. -/
+def branchPrefix (cased : Nat → Bool) : List (List Node) → List SetItem → Option (List SetItem)
+  | [], acc => some acc                                                        -- :509
+  | a :: as, acc =>
+    match a with
+    | .literal av :: _ => if cased av then none else branchPrefix cased as (acc ++ [.literal av])
+    | _ => none                                                                -- :502-503, :507-508
+
+mutual
+  /-- `_get_charset_prefix`, `Lib/re/_compiler.py:481-523`. The `while True` of `:482-491`
+  descends into a leading `SUBPATTERN` with the combined flags; `charsetPrefixNode` is the part
+  after the `break`. Structural on the tree: CPython has no depth limit. -/
+  def charsetPrefix (flags : Nat) : List Node → Option (List SetItem)
+    | [] => none                                                               -- :483-484
+    | n :: _ => charsetPrefixNode flags n                                      -- :485
+
+  def charsetPrefixNode (flags : Nat) : Node → Option (List SetItem)
+    | .subpattern _ add del q =>                                               -- :486-488
+      let flags := combineFlags flags add del                                  -- :489
+      if hasFlag flags FLAG_IGNORECASE && hasFlag flags FLAG_LOCALE then none  -- :490-491
+      else charsetPrefix flags q
+    | n =>
+      let iscased := getIscased flags                                          -- :493
       let cased (c : Nat) : Bool := match iscased with
         | some f => f c
         | none => false
       match n with
-      | .literal av => if cased av then none else some [.literal av]
-      | .branch alts =>
-        let rec go : List (List Node) → List SetItem → Option (List SetItem)
-          | [], acc => some acc
-          | a :: as, acc =>
-            match a with
-            | .literal av :: _ => if cased av then none else go as (acc ++ [.literal av])
-            | _ => none
-        go alts []
-      | .in_ charset =>
+      | .literal av => if cased av then none else some [.literal av]           -- :494-497
+      | .branch alts => branchPrefix cased alts []                             -- :498-509
+      | .in_ charset =>                                                        -- :510-522
         match iscased with
         | none => some charset
-        | some f =>
-          let bad := charset.any fun it =>
-            match it with
-            | .literal c => f c
-            | .range a b => b > 0xffff || rangeCased f a b
-            | _ => false
-          if bad then none else some charset
-      | _ => none
+        | some f => if inCased f charset then none else some charset
+      | _ => none                                                              -- :523
+end
+
+mutual
+  /-- Every node of a tree, for the fuel of `literalPrefix`: its descent visits each node at
+  most once, so `treeSize p + 1` never runs out (the earlier `p.length + 64` cut a long group
+  short). -/
+  def treeSize : List Node → Nat
+    | [] => 0
+    | n :: ns => nodeSize n + treeSize ns
+
+  def nodeSize : Node → Nat
+    | .subpattern _ _ _ p => 1 + treeSize p
+    | _ => 1
+end
 
 /-- `_compile_info`, `Lib/re/_compiler.py:525-585`. -/
 def compileInfoW (w : Nat × Nat) (p : List Node) (flags : Nat) : List Nat :=
@@ -573,11 +595,11 @@ def compileInfoW (w : Nat × Nat) (p : List Node) (flags : Nat) : List Nat :=
   else
     let locIgnore := hasFlag flags FLAG_IGNORECASE && hasFlag flags FLAG_LOCALE
     let (pfx, skip, gotAll) :=
-      if locIgnore then (([] : List Nat), some 0, false) else literalPrefix (p.length + 64) p flags [] none
+      if locIgnore then (([] : List Nat), some 0, false) else literalPrefix (treeSize p + 1) p flags [] none
     let charset : List CItem :=
       if locIgnore || !pfx.isEmpty then []
       else
-        match charsetPrefix 64 p flags with
+        match charsetPrefix flags p with
         | some cs =>
           let c := (optimizeCharset (cs.map ofSetItem) none).1
           if c == [.neg] then [] else c

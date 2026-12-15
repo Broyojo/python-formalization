@@ -2313,6 +2313,135 @@ def _sre_code(p):
     return _compiler._code(p, 0)
 
 
+# re.comp: `_compiler._compile(code, data, flags)` on a parsed tree, with nodes the parser never
+# makes spliced in (SUCCESS, a top-level CATEGORY, unsupported opcodes), a random `code` prefix and
+# random flags. Each lookbehind body carries its `getwidth()` (the model's callback `W`). The
+# result is `code` as `_compile` left it, and the exception if one left.
+_COMP_OTHER = ["RANGE", "NEGATE", "MARK", "JUMP", "CHARSET", "BIGCHARSET", "INFO", "IN_IGNORE", "REPEAT",
+               "REPEAT_ONE", "MIN_REPEAT_ONE", "MAX_UNTIL", "LITERAL_IGNORE", "RANGE_UNI_IGNORE", "GROUPREF_IGNORE"]
+
+
+def comp_enc(data, r, inj):
+    out = []
+    for op, av in data:
+        if r is not None and r.random() < inj:
+            out.append(r.choice([["succ"], ["cat", r.randrange(18)], ["cat", r.randrange(8)],
+                                 ["other", r.choice(_COMP_OTHER)]]))
+        out.append(comp_enc1(op, av, r, inj))
+    if r is not None and r.random() < inj / 2:
+        out.append(r.choice([["succ"], ["cat", r.randrange(18)], ["other", r.choice(_COMP_OTHER)]]))
+    return out
+
+
+def comp_enc1(op, av, r, inj):
+    n = str(op)
+    if n in ("LITERAL", "NOT_LITERAL"):
+        return ["lit", n == "NOT_LITERAL", int(av)]
+    if n == "IN":
+        return ["in", [re_item(o, a) for o, a in av]]
+    if n == "ANY":
+        return ["any"]
+    if n in ("MAX_REPEAT", "MIN_REPEAT", "POSSESSIVE_REPEAT"):
+        return ["rep", n, int(av[0]), int(av[1]), comp_enc(av[2], r, inj)]
+    if n == "SUBPATTERN":
+        return ["sub", av[0], av[1], av[2], comp_enc(av[3], r, inj)]
+    if n == "ATOMIC_GROUP":
+        return ["atom", comp_enc(av, r, inj)]
+    if n == "FAILURE":
+        return ["fail"]
+    if n in ("ASSERT", "ASSERT_NOT"):
+        return ["as", n == "ASSERT_NOT", av[0], comp_enc(av[1], r, inj)]
+    if n == "AT":
+        return ["at", int(av)]
+    if n == "BRANCH":
+        return ["br", [comp_enc(x, r, inj) for x in av[1]]]
+    if n == "GROUPREF":
+        return ["gref", av]
+    if n == "GROUPREF_EXISTS":
+        return ["gex", av[0], comp_enc(av[1], r, inj), None if av[2] is None else comp_enc(av[2], r, inj)]
+    raise TypeError(n)
+
+
+def comp_dec(nodes, state):
+    from re import _constants as K
+    sp = lambda l: sre_parse.SubPattern(state, comp_dec(l, state))
+    out = []
+    for nd in nodes:
+        k = nd[0]
+        if k == "lit":
+            out.append((K.NOT_LITERAL if nd[1] else K.LITERAL, nd[2]))
+        elif k == "in":
+            items = []
+            for it in nd[1]:
+                if it[0] == "l":
+                    items.append((K.LITERAL, it[1]))
+                elif it[0] == "r":
+                    items.append((K.RANGE, (it[1], it[2])))
+                elif it[0] == "c":
+                    items.append((K.CATEGORY, getattr(K, it[1])))
+                else:
+                    items.append((K.NEGATE, None))
+            out.append((K.IN, items))
+        elif k == "any":
+            out.append((K.ANY, None))
+        elif k == "rep":
+            out.append((getattr(K, nd[1]), (nd[2], nd[3], sp(nd[4]))))
+        elif k == "sub":
+            out.append((K.SUBPATTERN, (nd[1], nd[2], nd[3], sp(nd[4]))))
+        elif k == "atom":
+            out.append((K.ATOMIC_GROUP, sp(nd[1])))
+        elif k == "succ":
+            out.append((K.SUCCESS, None))
+        elif k == "fail":
+            out.append((K.FAILURE, None))
+        elif k == "as":
+            out.append((K.ASSERT_NOT if nd[1] else K.ASSERT, (nd[2], sp(nd[3]))))
+        elif k == "at":
+            out.append((K.AT, K.ATCODES[nd[1]]))
+        elif k == "br":
+            out.append((K.BRANCH, (None, [sp(a) for a in nd[1]])))
+        elif k == "cat":
+            out.append((K.CATEGORY, K.CHCODES[nd[1]]))
+        elif k == "gref":
+            out.append((K.GROUPREF, nd[1]))
+        elif k == "gex":
+            out.append((K.GROUPREF_EXISTS, (nd[1], sp(nd[2]), None if nd[3] is None else sp(nd[3]))))
+        elif k == "other":
+            out.append((getattr(K, nd[1]), None))
+    return out
+
+
+def comp_widths(nodes, state, acc):
+    """Every lookbehind body with its `getwidth()`, as the model's `W` reads it."""
+    for nd in nodes:
+        k = nd[0]
+        kids = []
+        if k in ("rep", "sub"):
+            kids = [nd[4]]
+        elif k == "atom":
+            kids = [nd[1]]
+        elif k == "as":
+            kids = [nd[3]]
+            try:
+                w = {"ok": list(sre_parse.SubPattern(state, comp_dec(nd[3], state)).getwidth())}
+            except Exception as e:
+                w = {"exc": type(e).__name__, "msg": str(e)}
+            acc.append([nd[3], w])
+        elif k == "br":
+            kids = nd[1]
+        elif k == "gex":
+            kids = [nd[2]] + ([] if nd[3] is None else [nd[3]])
+        for kid in kids:
+            comp_widths(kid, state, acc)
+    return acc
+
+
+def comp_state(gw):
+    st = sre_parse.State()
+    st.groupwidths = [None if w is None else tuple(w) for w in gw]
+    return st
+
+
 @area("re", 8)
 class ReArea:
     ATOMS = ["a", "b", "c", "x", "1", "_", " ", "-", ".", "^", "$", r"\d", r"\w", r"\s", r"\D", r"\W", r"\S", r"\b",
@@ -2408,7 +2537,10 @@ class ReArea:
         if roll < 0.5:
             return "ab|ac|" + item()
         if roll < 0.6:
-            return r.choice(["abcabd", "(ab)c", "(a)(b)c", "(?:ab)c", "(?i)ab", "ab(?i:c)d", "1(2)3", "aa", "aba", "abab"]) + body
+            return r.choice(["abcabd", "(ab)c", "(a)(b)c", "(?:ab)c", "(?i)ab", "ab(?i:c)d", "1(2)3", "aa", "aba", "abab",
+                             # a long group and deep nesting: the prefix searches have no depth limit
+                             "(" + "ab" * 50 + ")", "(?:x" + "y" * 80 + ")", "(" * 70 + "[ab]" + ")" * 70,
+                             "(" * 70 + "c" + ")" * 70, "(?s:(?m:" + "q" * 70 + "))"]) + body
         return body
 
     @classmethod
@@ -2429,6 +2561,8 @@ class ReArea:
         if not text:
             pat = pat.replace("é", "\xe9")
         c = {"mod": "textlibs", "fn": "re.parse", "pat": [ord(x) for x in pat], "text": text, "flags": flags}
+        if os.environ.get("RE_COMP") == "1" or r.random() < 0.08:
+            return cls.gen_comp(r)
         if os.environ.get("RE_MOD") == "1" or r.random() < 0.12:
             return ReMod.gen_tpl(r) if r.random() < 0.25 else ReMod.gen_mod(r)
         if os.environ.get("RE_SEM") == "1" or r.random() < 0.1:
@@ -2450,6 +2584,64 @@ class ReArea:
                  "\\g<1", "\\g<1a>", "\\8", "\\12", "\\n", "\\\\", "\\q", "\\_", "\\.", "\\g<" + "9" * 5000 + ">",
                  "\\g<2147483647>", "\\g<99>"]) for _ in range(r.choice([0, 1, 2, 3])))]
         return c
+
+    COMP_EXTRA = [r"(?<=a|bc)", r"(?<!a*)x", r"(?<=(?:a{65536}){65536})", r"(?<=(?:a{65536}){65536,65537})",
+                  r"(?<!(?:a{65535}){65537})x", r"(?<=ab)(?<!c)", r"(?=a|bc)", r"(a)(?(1)b|cd)", r"(a)(?(1)b)",
+                  r"(a)(?(1)|c)", r"(a)?(?(1)(?<=a|bc))", r"(?>a|bc)+", r"(?:ab)*+", r"(?:a|b)++", r"a{2,5}?",
+                  r"(?:ab){1,3}", r"(?:a(?:b|c))*", r"(a)\1", r"(?i)(a)\1", r"(?P<n>a)(?P=n)", r"(?:(?:a)|(?:b))",
+                  r"[^\W\d]", r"[\s\S]", r"[^\s\S]x", r"(?:)", r"a|", r"|a", r"(?<=a(?=b))", r"\b\B^$\A\Z",
+                  r"(?m)^a$", r"(?s).", r"(?x) a b", r"(?i:k)(?-i:k)", r"(?a:\w)(?u:\b)", r"(?<=(a)\1)",
+                  r"((((a))))", r"(?:(?:(?:a|b)c)?d)+?", r"x(?<=(?:ab|cd))", "ſ|K|ß|ﬅ|ς", "(?i)ſ|K|ß|ﬅ|ς|İ|ı"]
+
+    @classmethod
+    def gen_comp(cls, r):
+        for _ in range(30):
+            roll = r.random()
+            if roll < 0.4:
+                pat = cls.compile_pat(r)
+            elif roll < 0.7:
+                pat = cls.gen_pat(r)
+            elif roll < 0.85:
+                pat = r.choice(cls.COMP_EXTRA)
+            else:
+                pat = r.choice(cls.COMP_EXTRA) + cls.compile_pat(r)
+            text = r.random() < 0.75 or any(ord(x) > 255 for x in pat)
+            flags0 = r.choice([0, 0, 2, 8, 16, 2 | 8, 64, 256, 2 | 256] + ([4, 2 | 4] if not text else [32, 2 | 32]))
+            try:
+                src = pat if text else pat.encode("latin-1")
+                p = sre_parse.parse(src, flags0)
+                break
+            except Exception:
+                continue
+        else:
+            p, flags0 = sre_parse.parse("a", 0), 0
+        flags = p.state.flags | flags0
+        if r.random() < 0.3:
+            for b in (2, 4, 8, 16, 32, 256):
+                if r.random() < 0.25:
+                    flags ^= b
+        gw = [None if w is None else list(w) for w in p.state.groupwidths]
+        inj = r.choice([0, 0, 0.05, 0.15, 0.4])
+        tree = comp_enc(p.data, r, inj)
+        st = comp_state(gw)
+        return {"mod": "textlibs", "fn": "re.comp", "tree": tree, "flags": flags, "gw": gw,
+                "prefix": r.choice([[], [], [7], [1, 2, 3], [0] * 5]),
+                "widths": comp_widths(tree, st, [])}
+
+    @classmethod
+    def run_comp(cls, c):
+        from re import _compiler
+
+        def body():
+            st = comp_state(c["gw"])
+            data = comp_dec(c["tree"], st)
+            code = list(c["prefix"])
+            try:
+                _compiler._compile(code, data, c["flags"])
+            except Exception as e:
+                return {"code": [int(x) for x in code], "exc": [type(e).__name__, str(e)]}
+            return {"code": [int(x) for x in code], "exc": None}
+        return common.py_result(body)
 
     SEM_ATOMS = ["a", "b", "c", "a", "b", "A", "s", "k", ".", "[ab]", "[^a]", "[a-c]", "\\w", "\\W", "\\d", "\\s", "\\b",
                  "\\B", "^", "$", "\\A", "\\Z", ""]
@@ -2823,6 +3015,8 @@ class ReArea:
             return cls.run_scanner(c)
         if c["fn"] == "re.args":
             return cls.run_args(c)
+        if c["fn"] == "re.comp":
+            return cls.run_comp(c)
         if c["fn"] == "re.escape":
             s = "".join(map(chr, c["s"]))
             return {"ok": [ord(x) for x in re.escape(s)]}

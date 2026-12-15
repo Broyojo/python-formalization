@@ -403,7 +403,7 @@ def CompiledPrefixBlock : Prop :=
   ∀ (w : Nat × Nat) (p : List Node) (flags : Nat) (P : List Nat) (skip : Option Nat) (got : Bool)
     (rest : List Nat) (s : Array Nat) (endp : Nat) (ma fa : Bool),
     w.1 ≠ 0 → ¬(hasFlag flags FLAG_IGNORECASE = true ∧ hasFlag flags FLAG_LOCALE = true) →
-    literalPrefix (p.length + 64) p flags [] none = (P, skip, got) → 2 ≤ P.length →
+    literalPrefix (treeSize p + 1) p flags [] none = (P, skip, got) → 2 ≤ P.length →
     PrefixBlock ⟨(compileInfoW w p flags ++ rest).toArray, s, endp, ma, fa⟩ 7 P.length P
 
 theorem compiledPrefixBlock_proven : CompiledPrefixBlock := by

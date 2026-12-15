@@ -1,6 +1,7 @@
 import PyLean.DiffCore
 import PyLean.TextLibs.ReSem
 import PyLean.TextLibs.ReModDiff
+import PyLean.TextLibs.ReCompileEmitDiff
 
 /-! `re.*` difftest cases; see `difftest/textlibs_diff.py`. Trees travel as nested arrays with
 the opcode's short name first. -/
@@ -108,6 +109,7 @@ def encPat (p : Pat) : Json := Json.mkObj [("code", toJson p.code.toList), ("gro
 
 def run (fn : String) (j : Json) : Except String Json := do
   if fn == "re.mod" then return ← Mod.runMod j
+  if fn == "re.comp" then return ← runComp j
   if fn == "re.tpl" then return ← Mod.runTpl j
   if fn == "re.sem" then
     let pat ← nats (← field j "pat")
