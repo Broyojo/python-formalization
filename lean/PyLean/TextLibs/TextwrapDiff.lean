@@ -38,6 +38,25 @@ def getKw (j : Json) : Except String Kw := do
   | "placeholder" => return .placeholder (← nats v)
   | n => return .other n
 
+/-- A positional argument: `{"i": n}`, `{"s": codepoints}` or `{"f": {"t": .., "is": ..}}`. -/
+def getPArg (j : Json) : Except String PArg :=
+  match j.getObjVal? "i", j.getObjVal? "s", j.getObjVal? "f" with
+  | .ok v, _, _ => PArg.int <$> v.getInt?
+  | _, .ok v, _ => PArg.str <$> nats v
+  | _, _, .ok v => PArg.flag <$> getFlag v
+  | _, _, _ => throw "bad positional argument"
+
+def getPos (j : Json) (k : String) : Except String (List PArg) :=
+  match j.getObjVal? k with
+  | .ok v => do (← v.getArr?).toList.mapM getPArg
+  | .error _ => .ok []
+
+def getExcCls (j : Json) : Except String ExcCls := do
+  match ← j.getStr? with
+  | "TypeError" => return .typeError
+  | "AttributeError" => return .attributeError
+  | n => return .other n
+
 def hangOr {α : Type} (enc : α → Json) : Py α → Json
   | .error .modelFuel => encPy (fun (r : String) => toJson r) (.ok "hang")
   | r => encPy enc r
@@ -47,7 +66,7 @@ def encL : L → Json := fun r => toJson r
 def runTw (j : Json) : Except String Json := do
   let kws ← (← (← field j "kws").getArr?).toList.mapM getKw
   let op ← getStr j "op"
-  match construct kws with
+  match bindInit (← getPos j "pos") kws with
   | .error e => return encPy encL (.error e)
   | .ok c =>
     let text ← nats (← field j "text")
@@ -66,11 +85,10 @@ def runMod (j : Json) : Except String Json := do
   let kws ← (← (← field j "kws").getArr?).toList.mapM getKw
   let op ← getStr j "op"
   let text ← nats (← field j "text")
-  let width ← getInt j "width"
   match op with
-  | "wrap" => return hangOr encL (modWrap text width kws)
-  | "fill" => return hangOr (fun (r : List Nat) => toJson r) (modFill text width kws)
-  | "shorten" => return hangOr (fun (r : List Nat) => toJson r) (shortenM text width kws)
+  | "wrap" => return hangOr encL (modWrap text (← getPos j "wpos") kws)
+  | "fill" => return hangOr (fun (r : List Nat) => toJson r) (modFill text (← getPos j "wpos") kws)
+  | "shorten" => return hangOr (fun (r : List Nat) => toJson r) (shortenM text (← getInt j "width") kws)
   | _ => throw s!"unknown op {op}"
 
 def run (fn : String) (j : Json) : Except String Json := do
@@ -92,6 +110,16 @@ def run (fn : String) (j : Json) : Except String Json := do
     match wrapChunks t chunks with
     | .error .modelFuel => return encPy (fun (r : String) => toJson r) (.ok "hang")
     | r => return encPy (fun (r : List (List Nat)) => toJson r) r
+  | "textwrap.hlw" =>
+    let t : TW := {
+      width := ← getInt j "width"
+      breakLong := ← getBool j "blw"
+      breakHyph := ← getBool j "boh" }
+    let rc ← (← (← field j "rc").getArr?).toList.mapM nats
+    let cur ← (← (← field j "cur").getArr?).toList.mapM nats
+    -- `rc` is sent in reading order (its head is `reversed_chunks[-1]`), and so is the result.
+    return encPy (fun (r : L × L) => toJson [r.1, r.2])
+      (handleLongPy t rc cur (← getNat j "n") (← getInt j "width"))
   | "textwrap.tw" => runTw j
   | "textwrap.mod" => runMod j
   | "textwrap.dedent" => do
@@ -99,9 +127,11 @@ def run (fn : String) (j : Json) : Except String Json := do
       | .ok o => do
         let q ← getStr o "q"
         let e ← getStr o "e"
-        let ex : PyExc := if e == "TypeError" then .typeError "x"
-          else if e == "AttributeError" then .named "AttributeError" "x" else .valueError "boom"
-        pure (dedentM (.other q ex))
+        let mro ← (← (← field o "mro").getArr?).toList.mapM getExcCls
+        -- The exception raised by `split`; when it passes through, the driver compares its class
+        -- and message.
+        let ex : PyExc := if e == "ValueError" then .valueError "boom" else .named e "boom"
+        pure (dedentM (.other q ex mro))
       | .error _ => do pure (dedentM (.str (← nats (← field j "text"))))
     return encPy (fun (r : List Nat) => toJson r) r
   | "textwrap.indent" => do

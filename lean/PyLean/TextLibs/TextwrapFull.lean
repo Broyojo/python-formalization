@@ -11,7 +11,7 @@ Strings are lists of code points. Scope:
 * The attributes have their documented types: `width`, `tabsize` and `max_lines` are `int` (or `None`),
   the indents and `placeholder` are `str`. A flag is any object whose truth value does not raise; the
   model keeps that truth value, and for `break_on_hyphens` also whether it `is True`, which `_split`
-  tests (`Lib/textwrap.py:174`) while `_handle_long_word` tests the truth value (`:217`).
+  tests (`Lib/textwrap.py:172`) while `_handle_long_word` tests the truth value (`:217`).
 * `text` is a `str` (an exact `str`: a subclass overriding `expandtabs` or `split` is out of scope);
   `dedent` also takes any object whose `split` raises, which is its documented `TypeError`.
 * The two regexes of `_split` are stated as the tokenizers they are (`tokH`, `tokS`), with the regex
@@ -113,9 +113,91 @@ def construct (kws : List Kw) : Py Cfg :=
   | none => .ok (twInit (kwWidth kws) (kwInitial kws) (kwSubsequent kws) (kwExpand kws) (kwReplace kws)
       (kwFix kws) (kwBreakLong kws) (kwDrop kws) (kwBoh kws) (kwTabsize kws) (kwMax kws) (kwPlaceholder kws))
 
+/-! ### Positional arguments -/
+
+/-- A positional argument of `TextWrapper(...)` or of the module's `wrap`/`fill`: an `int`, a `str`, or
+a flag (any object, by its truth value and whether it `is True`). -/
+inductive PArg where
+  | int (v : Int)
+  | str (s : List Nat)
+  | flag (f : Flag)
+  deriving Repr, DecidableEq, Inhabited
+
+/-- The truth value of a positional argument, and whether it is `True` itself (an `int` or `str` never
+is). -/
+def PArg.toFlag : PArg → Flag
+  | .int v => ⟨v != 0, false⟩
+  | .str s => ⟨!s.isEmpty, false⟩
+  | .flag f => f
+
+/-- The ten positional-or-keyword parameters after `self`, in order, `Lib/textwrap.py:113-122`;
+`max_lines` and `placeholder` follow the `*` (:123-125) and are keyword-only. -/
+def initParams : List String :=
+  ["width", "initial_indent", "subsequent_indent", "expand_tabs", "replace_whitespace",
+   "fix_sentence_endings", "break_long_words", "drop_whitespace", "break_on_hyphens", "tabsize"]
+
+/-- The keyword loop of `initialize_locals`, Python/ceval.c:1803-1903, for `__init__`, with `npos`
+positional arguments after `self` already bound (:1765-1774; at most ten are bound). In keyword order:
+`self`, a parameter bound by a positional argument, or one an earlier keyword bound is "got multiple
+values" (:1894-1899); a name that is no parameter is "unexpected keyword argument" (:1868-1878; its
+"Did you mean" suffix is not rendered). `seen` holds the names bound so far. -/
+def initKwCheck (npos : Nat) : List String → List Kw → Py Unit
+  | _, [] => .ok ()
+  | _, .other n :: _ =>
+    if n = "self" then .error (.typeError "TextWrapper.__init__() got multiple values for argument 'self'")
+    else .error (.typeError s!"~TextWrapper.__init__() got an unexpected keyword argument '{n}'")
+  | seen, k :: r =>
+    if (initParams.take npos).contains k.name || seen.contains k.name then
+      .error (.typeError s!"TextWrapper.__init__() got multiple values for argument '{k.name}'")
+    else initKwCheck npos (k.name :: seen) r
+
+/-- `too_many_positional`, Python/ceval.c:1616-1672, for `__init__` (`co_argcount` 11, ten defaults):
+`nGiven` counts `self`, and the keyword-only arguments given are counted in the message. -/
+def initTooMany (nGiven kwonly : Nat) : String :=
+  let pl := if kwonly = 1 then "" else "s"
+  let kwSig := if kwonly = 0 then "" else
+    s!" positional arguments (and {kwonly} keyword-only argument{pl})"
+  s!"TextWrapper.__init__() takes from 1 to 11 positional arguments but {nGiven}{kwSig} were given"
+
+/-- Not a Python outcome: a positional argument whose type is not the documented type of its
+parameter (`int` for `width` and `tabsize`, `str` for the indents), which the model's attributes
+cannot hold. -/
+def scopeErr : PyExc := .named "ModelScope" "positional argument outside the model's types"
+
+def asInt : Option PArg → Int → Py Int
+  | none, d => .ok d
+  | some (.int v), _ => .ok v
+  | some _, _ => .error scopeErr
+
+def asStr : Option PArg → List Nat → Py (List Nat)
+  | none, d => .ok d
+  | some (.str s), _ => .ok s
+  | some _, _ => .error scopeErr
+
+def asFlag : Option PArg → Flag → Flag
+  | none, d => d
+  | some a, _ => a.toFlag
+
+/-- `TextWrapper(*pos, **kws)`: argument binding (Python/ceval.c:1740-1935: positional arguments to
+the first parameters in order, then the keywords, then the count check of :1906-1910, then the
+defaults), then `__init__`, `Lib/textwrap.py:112-137`. -/
+def bindInit (pos : List PArg) (kws : List Kw) : Py Cfg := do
+  initKwCheck pos.length [] kws
+  if pos.length > 10 then
+    throw (.typeError (initTooMany (pos.length + 1)
+      (kws.filter (fun k => k.name == "max_lines" || k.name == "placeholder")).length))
+  let width ← asInt pos[0]? (kwWidth kws)
+  let ii ← asStr pos[1]? (kwInitial kws)
+  let si ← asStr pos[2]? (kwSubsequent kws)
+  let tabsize ← asInt pos[9]? (kwTabsize kws)
+  return twInit width ii si (asFlag pos[3]? ⟨kwExpand kws, false⟩).truthy
+    (asFlag pos[4]? ⟨kwReplace kws, false⟩).truthy (asFlag pos[5]? ⟨kwFix kws, false⟩).truthy
+    (asFlag pos[6]? ⟨kwBreakLong kws, false⟩).truthy (asFlag pos[7]? ⟨kwDrop kws, false⟩).truthy
+    (asFlag pos[8]? (kwBoh kws)) tabsize (kwMax kws) (kwPlaceholder kws)
+
 /-! ## `_munge_whitespace` -/
 
-/-- `PyLong_AsInt` for the `int tabsize` of `str.expandtabs` (Objects/clinic/unicodeobject.c.h:355). -/
+/-- `PyLong_AsInt` for the `int tabsize` of `str.expandtabs` (Objects/clinic/unicodeobject.c.h:356). -/
 def asCInt (v : Int) : Py Int :=
   if v < -2 ^ 31 ∨ v > 2 ^ 31 - 1 then .error (.overflowError "Python int too large to convert to C int")
   else .ok v
@@ -154,7 +236,7 @@ def expandtabs (s : List Nat) (tabsize : Int) : Py (List Nat) := do
 /-- `_whitespace`, `Lib/textwrap.py:15`. -/
 def isTwWs (c : Nat) : Bool := c == 9 || c == 10 || c == 11 || c == 12 || c == 13 || c == 32
 
-/-- `text.translate(self.unicode_whitespace_trans)`, `Lib/textwrap.py:69` and `:153`: each character
+/-- `text.translate(self.unicode_whitespace_trans)`, `Lib/textwrap.py:66` and `:153`: each character
 of `_whitespace` becomes a space. -/
 def transWs (s : List Nat) : List Nat := s.map fun c => if isTwWs c then 32 else c
 
@@ -169,14 +251,14 @@ def munge (c : Cfg) (text : List Nat) : Py (List Nat) := do
 /-- `\w`: `SRE_UNI_IS_WORD`, Modules/_sre/sre.c:171. -/
 def isW (c : Nat) : Bool := Re.isWordUni c
 
-/-- `letter = r'[^\d\W]'`, `Lib/textwrap.py:77`: `\w` but not `\d` (`Py_UNICODE_ISDECIMAL`,
+/-- `letter = r'[^\d\W]'`, `Lib/textwrap.py:75`: `\w` but not `\d` (`Py_UNICODE_ISDECIMAL`,
 Modules/_sre/sre.c:167). -/
 def isLt (c : Nat) : Bool := isW c && !PyLean.UnicodeObj.isDecimalDigit c
 
-/-- `word_punct = r'[\w!"\'&.,?]'`, `Lib/textwrap.py:76`. -/
+/-- `word_punct = r'[\w!"\'&.,?]'`, `Lib/textwrap.py:74`. -/
 def isWp (c : Nat) : Bool := isW c || c == 33 || c == 34 || c == 39 || c == 38 || c == 46 || c == 44 || c == 63
 
-/-- `-{2,}\w` at the start of `r` (`Lib/textwrap.py:84` and `:93`): a run of two or more hyphens and
+/-- `-{2,}\w` at the start of `r` (`Lib/textwrap.py:82` and `:91`): a run of two or more hyphens and
 then a word character. -/
 def dashesWord (r : List Nat) : Bool :=
   decide (2 ≤ (r.takeWhile (· == 45)).length) &&
@@ -184,7 +266,7 @@ def dashesWord (r : List Nat) : Bool :=
     | c :: _ => isW c
     | [] => false
 
-/-- The hyphen alternative, `Lib/textwrap.py:88-89`, at a hyphen with `back` before it (reversed) and
+/-- The hyphen alternative, `Lib/textwrap.py:86-87`, at a hyphen with `back` before it (reversed) and
 `r` after it: `(?<=lt{2}-)` or `(?<=lt-lt-)`, then `(?= lt -? lt)`. -/
 def hyphBreak (back r : List Nat) : Bool :=
   ((match back with
@@ -198,10 +280,10 @@ def hyphBreak (back r : List Nat) : Bool :=
    | x :: y :: _ => isLt x && isLt y
    | _ => false)
 
-/-- `%(nws)s+? (?: ... )`, `Lib/textwrap.py:86-95`: the lazy loop over one more non-whitespace
+/-- `%(nws)s+? (?: ... )`, `Lib/textwrap.py:84-92`: the lazy loop over one more non-whitespace
 character. `acc` (non-empty) is taken, `back` is everything before the current position, reversed,
 and `rest` is what follows. At each position the three alternatives are tried in order: hyphen
-(:88-89, takes the hyphen), end of word (:91), em-dash (:93). It gives the match and what is left. -/
+(:86-87, takes the hyphen), end of word (:89), em-dash (:91). It gives the match and what is left. -/
 def scanWord (back acc : List Nat) : List Nat → List Nat × List Nat
   | [] => (acc, [])
   | c :: r =>
@@ -223,10 +305,10 @@ theorem scanWord_len (back acc rest : List Nat) : (scanWord back acc rest).2.len
         · simp
         · have := ih (c :: back) (acc ++ [c]); simp at this ⊢; omega
 
-/-- `wordsep_re.split(text)` with the empty strings dropped, `Lib/textwrap.py:80-97` and `:175`. The
+/-- `wordsep_re.split(text)` with the empty strings dropped, `Lib/textwrap.py:78-95` and `:173`, `:176`. The
 three alternatives of the group are tried in order at the current position, and one always matches a
-non-empty piece there, so the pieces between matches are all empty: whitespace (:82), em-dash
-(:84), or a word (:86-95). `back` is the text before the position, reversed, which the lookbehinds
+non-empty piece there, so the pieces between matches are all empty: whitespace (:80), em-dash
+(:82), or a word (:84-92). `back` is the text before the position, reversed, which the lookbehinds
 read. -/
 def tokH (back : List Nat) : List Nat → List (List Nat)
   | [] => []
@@ -246,7 +328,7 @@ decreasing_by
     have h3 := scanWord_len (c :: back) [c] r
     simp; omega
 
-/-- `wordsep_simple_re.split(text)` with the empty strings dropped, `Lib/textwrap.py:102` and `:175`:
+/-- `wordsep_simple_re.split(text)` with the empty strings dropped, `Lib/textwrap.py:102` and `:175-176`:
 the maximal runs of whitespace and of the rest. -/
 def tokS : List Nat → List (List Nat)
   | [] => []
@@ -267,7 +349,7 @@ def split (c : Cfg) (text : List Nat) : L :=
 
 /-! ## `_fix_sentence_endings` -/
 
-/-- `sentence_end_re.search(chunk)`, `Lib/textwrap.py:106-109`: `[a-z][\.\!\?][\"\']?\z`. -/
+/-- `sentence_end_re.search(chunk)`, `Lib/textwrap.py:107-110`: `[a-z][\.\!\?][\"\']?\z`. -/
 def sentEnd (chunk : List Nat) : Bool :=
   let ends : List Nat → Bool := fun
     | p :: l :: _ => (p == 46 || p == 33 || p == 63) && decide (97 ≤ l ∧ l ≤ 122)
@@ -309,15 +391,44 @@ def fillM (c : Cfg) (text : List Nat) : Py (List Nat) := do
 
 /-! ## The module functions -/
 
-/-- `textwrap.wrap(text, width, **kws)`, `Lib/textwrap.py:373-384`. `kws` never holds `width`, which
-binds to the parameter. -/
-def modWrap (text : List Nat) (width : Int) (kws : List Kw) : Py L := do
-  let w ← construct (.width width :: kws)
+/-- The keyword loop of `initialize_locals` (Python/ceval.c:1803-1903) for `wrap(text, width=70,
+**kwargs)` and `fill`, with `text` given positionally: a `text` keyword is "got multiple values"; a
+`width` keyword is too when `width` was given positionally or by an earlier keyword; every other name
+goes to `**kwargs` (:1880-1885). -/
+def modKwCheck (fname : String) (hasPos : Bool) : Bool → List Kw → Py Unit
+  | _, [] => .ok ()
+  | seenW, .width _ :: r =>
+    if hasPos || seenW then .error (.typeError s!"{fname}() got multiple values for argument 'width'")
+    else modKwCheck fname hasPos true r
+  | seenW, .other n :: r =>
+    if n = "text" then .error (.typeError s!"{fname}() got multiple values for argument 'text'")
+    else modKwCheck fname hasPos seenW r
+  | seenW, _ :: r => modKwCheck fname hasPos seenW r
+
+/-- A `width` keyword. -/
+def isWkw : Kw → Bool
+  | .width _ => true
+  | _ => false
+
+/-- The binding of `wrap(text, *wpos, **kws)` / `fill` (Python/ceval.c:1740-1935): the keywords, then
+more than two positional arguments (:1906-1910), then `width` from `wpos`, the keyword or the default
+70 (`Lib/textwrap.py:373`, `:386`), then `TextWrapper(width=width, **kwargs)` (:383, :395), the keywords
+other than `width` in their order. -/
+def modArgs (fname : String) (wpos : List PArg) (kws : List Kw) : Py Cfg := do
+  modKwCheck fname (!wpos.isEmpty) false kws
+  if wpos.length > 1 then
+    throw (.typeError s!"{fname}() takes from 1 to 2 positional arguments but {wpos.length + 1} were given")
+  let width ← asInt wpos[0]? (kwWidth kws)
+  bindInit [] (.width width :: kws.filter (fun k => !isWkw k))
+
+/-- `textwrap.wrap`, `Lib/textwrap.py:373-384`. -/
+def modWrap (text : List Nat) (wpos : List PArg) (kws : List Kw) : Py L := do
+  let w ← modArgs "wrap" wpos kws
   wrapM w text
 
 /-- `textwrap.fill`, `Lib/textwrap.py:386-396`. -/
-def modFill (text : List Nat) (width : Int) (kws : List Kw) : Py (List Nat) := do
-  let w ← construct (.width width :: kws)
+def modFill (text : List Nat) (wpos : List PArg) (kws : List Kw) : Py (List Nat) := do
+  let w ← modArgs "fill" wpos kws
   fillM w text
 
 /-- `' '.join(text.strip().split())`, `Lib/textwrap.py:411`. -/
@@ -367,17 +478,30 @@ def marginLoop (l2 : List Nat) : List Nat → Nat → Py Nat
     | none => .error (.indexError "string index out of range")
     | some c2 => if c ≠ c2 ∨ ¬(c = 32 ∨ c = 9) then .ok i else marginLoop l2 r (i + 1)
 
-/-- The argument of `dedent`: a `str`, or another object whose `split('\n')` raises `exc`. -/
+/-- A class in the MRO of a raised exception: the two classes `dedent`'s `except` names, or another
+(`other` never names either of them). -/
+inductive ExcCls where
+  | attributeError
+  | typeError
+  | other (name : String)
+  deriving Repr, DecidableEq, Inhabited
+
+/-- The argument of `dedent`: a `str`, or another object whose `split('\n')` raises `exc`, an
+instance of a class whose MRO is `mro`. -/
 inductive DArg where
   | str (s : List Nat)
-  | other (qualname : String) (exc : PyExc)
+  | other (qualname : String) (exc : PyExc) (mro : List ExcCls)
+
+/-- `except (AttributeError, TypeError)`, `Lib/textwrap.py:431`: `PyErr_GivenExceptionMatches`
+(Python/errors.c:338-366) tries each class of the tuple; `PyType_IsSubtype` looks for it in the MRO of
+the exception's class (Objects/typeobject.c:2944-2960), so subclasses are caught. -/
+def dedentCatches (mro : List ExcCls) : Bool := mro.contains .attributeError || mro.contains .typeError
 
 /-- `textwrap.dedent`, `Lib/textwrap.py:416-444`. -/
 def dedentM : DArg → Py (List Nat)
-  | .other q e =>
-    match e with
-    | .typeError _ | .named "AttributeError" _ => .error (.typeError s!"~expected str object, not '{q}'")
-    | e => .error e
+  | .other q e mro =>
+    if dedentCatches mro then .error (.typeError s!"~expected str object, not '{q}'")
+    else .error e
   | .str text => do
     let lines := text.splitOn 10
     let nonBlank := lines.filter (fun l => !l.isEmpty && !isspace l)

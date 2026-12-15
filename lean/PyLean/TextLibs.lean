@@ -25,6 +25,9 @@ import PyLean.TextLibs.TextwrapMunge
 import PyLean.TextLibs.TextwrapDedent
 import PyLean.TextLibs.TextwrapWrap
 import PyLean.TextLibs.TextwrapShorten
+import PyLean.TextLibs.TextwrapSplitExact
+import PyLean.TextLibs.TextwrapChunksExact
+import PyLean.TextLibs.TextwrapBind
 import PyLean.TextLibs.QuopriProps
 import PyLean.TextLibs.HtmlProps
 import PyLean.TextLibs.DifflibHunks

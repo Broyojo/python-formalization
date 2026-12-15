@@ -71,6 +71,19 @@ def handleLong (t : TW) (chunk : List Nat) (rest cur : L) (curLen : Nat) (width 
   else if cur.isEmpty then (rest, [chunk])
   else (chunk :: rest, cur)
 
+/-- `_handle_long_word`, `Lib/textwrap.py:197-236`, for any `reversed_chunks` (here `rc`, in reading
+order, so its head is `reversed_chunks[-1]`): an empty list raises at `reversed_chunks[-1]` (:216) or at
+`reversed_chunks.pop()` (:230), or is left alone (:232-236). The two lists are changed in place and
+`None` is returned; the model gives the two lists. `_wrap_chunks` calls it only with chunks left (:301),
+which is `handleLong`. -/
+def handleLongPy (t : TW) (rc cur : L) (curLen : Nat) (width : Int) : Py (L × L) :=
+  match rc with
+  | chunk :: rest => .ok (handleLong t chunk rest cur curLen width)
+  | [] =>
+    if t.breakLong && decide (spaceLeft curLen width > 0) then .error (.indexError "list index out of range")
+    else if cur.isEmpty then .error (.indexError "pop from empty list")
+    else .ok ([], cur)
+
 /-- `indent`, `Lib/textwrap.py:274-277`. -/
 def indentOf (t : TW) (lines : L) : List Nat := if lines.isEmpty then t.initial else t.subsequent
 

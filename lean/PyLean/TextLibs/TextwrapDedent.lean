@@ -290,26 +290,27 @@ theorem isSpace_32 : PyLean.UnicodeObj.isSpace 32 = true := by decide
 theorem isSpace_9 : PyLean.UnicodeObj.isSpace 9 = true := by decide
 
 /-- `textwrap.dedent`, `Lib/textwrap.py:416-444`, for every argument: an object whose `split('\n')`
-raises `AttributeError` or `TypeError` gives the documented `TypeError`, any other exception passes
-through; a `str` has every line cut by the margin of its non-blank lines (`Margin`), and a line of
-only whitespace becomes empty. -/
+raises an exception whose class has `AttributeError` or `TypeError` in its MRO (a subclass included,
+`except (AttributeError, TypeError)` at :431) gives the documented `TypeError`; any other exception
+passes through unchanged; a `str` has every line cut by the margin of its non-blank lines (`Margin`),
+and a line of only whitespace becomes empty. -/
 def DedentExact : Prop :=
-  (∀ q msg, dedentM (.other q (.typeError msg)) = .error (.typeError s!"~expected str object, not '{q}'")) ∧
-  (∀ q msg, dedentM (.other q (.named "AttributeError" msg)) = .error (.typeError s!"~expected str object, not '{q}'")) ∧
-  (∀ q e, (∀ msg, e ≠ .typeError msg) → (∀ msg, e ≠ .named "AttributeError" msg) → dedentM (.other q e) = .error e) ∧
+  (∀ q e mro, (ExcCls.typeError ∈ mro ∨ ExcCls.attributeError ∈ mro) →
+    dedentM (.other q e mro) = .error (.typeError s!"~expected str object, not '{q}'")) ∧
+  (∀ q e mro, ExcCls.typeError ∉ mro → ExcCls.attributeError ∉ mro → dedentM (.other q e mro) = .error e) ∧
   ∀ s : List Nat, ∃ m, Margin ((s.splitOn 10).filter (fun l => !l.isEmpty && !isspace l)) m ∧
     dedentM (.str s) = .ok ([10].intercalate ((s.splitOn 10).map fun l => if !isspace l then l.drop m else []))
 
 theorem dedentExact_proven : DedentExact := by
-  refine ⟨fun q msg => rfl, fun q msg => rfl, ?_, ?_⟩
-  · intro q e h1 h2
-    cases e with
-    | typeError msg => exact absurd rfl (h1 msg)
-    | named cls msg =>
-      by_cases hc : cls = "AttributeError"
-      · subst hc; exact absurd rfl (h2 msg)
-      · simp [dedentM, hc]
-    | _ => rfl
+  refine ⟨?_, ?_, ?_⟩
+  · intro q e mro h
+    have : dedentCatches mro = true := by
+      rcases h with h | h <;> simp [dedentCatches, List.contains_iff_mem, h]
+    simp [dedentM, this]
+  · intro q e mro h1 h2
+    have : dedentCatches mro = false := by
+      simp [dedentCatches, List.contains_iff_mem, h1, h2]
+    simp [dedentM, this]
   · intro s
     generalize hnb : (s.splitOn 10).filter (fun l => !l.isEmpty && !isspace l) = nb
     by_cases hne : nb = []

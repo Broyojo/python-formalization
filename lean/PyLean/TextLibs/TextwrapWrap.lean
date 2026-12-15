@@ -1,6 +1,7 @@
 import PyLean.TextLibs.TextwrapProps
 import PyLean.TextLibs.TextwrapSplit
 import PyLean.TextLibs.TextwrapMunge
+import PyLean.TextLibs.TextwrapBind
 
 /-!
 `_split_chunks`, `TextWrapper.wrap`, `TextWrapper.fill` and the module's `wrap` and `fill`, for every input,
@@ -364,31 +365,93 @@ theorem lastOr_width (w : Int) (kws : List Kw) (h : ∀ k ∈ kws, k.name ≠ "w
     | _ => rfl
   simp [lastOr, List.filterMap_cons, selWidth, this]
 
-/-- `textwrap.wrap` and `textwrap.fill`, `Lib/textwrap.py:373-396`, for every text, `width` and
-keywords (a `width` keyword binds to the parameter, so `kws` has none): the first unknown keyword is a
-`TypeError`; otherwise they are `TextWrapper.wrap` and `.fill` on the wrapper whose `width` is `width`
-and whose other attributes are the keywords or their defaults. With no keywords and a positive
-`width`, every line fits in `width` and all non-whitespace text is kept, in order (or the text is
-over `PY_SSIZE_T_MAX` characters once tabs are expanded). -/
+/-- Keywords that pass the binding of `wrap`/`fill` itself: no `text`, and no `width` when `width` was
+given positionally (`hasPos`), else at most one. -/
+def ModPreOk (hasPos : Bool) (pre : List Kw) : Prop :=
+  (∀ x ∈ pre, x ≠ .other "text") ∧ (pre.filter isWkw).length ≤ (if hasPos = true then 0 else 1)
+
+/-- `textwrap.wrap(text, width=70, **kwargs)` and `textwrap.fill`, `Lib/textwrap.py:373-396`, called as
+`f(text, *wpos, **kws)`, for every text, positional arguments and keywords, with CPython's binding
+(Python/ceval.c:1740-1935): the first keyword (in order) that is `text`, or a second `width`, gives
+"got multiple values"; then more than two positional arguments is the "takes from 1 to 2" error; then
+the result is exactly `TextWrapper(width=W, **rest).wrap(text)` (`.fill`), with `W` the positional
+`width`, else the keyword, else 70, and `rest` the other keywords in their order (bound as `InitBinds`
+states). With no arguments at all the wrapper is the default one with width 70. With only a positive
+`width`, every line fits in it and all non-whitespace text is kept, in order (or the text is over
+`PY_SSIZE_T_MAX` characters once tabs are expanded). -/
 def ModWrapFill : Prop :=
-  ∀ (text : List Nat) (w : Int) (kws : List Kw), (∀ k ∈ kws, k.name ≠ "width") →
-    (∀ pre n post, kws = pre ++ .other n :: post → (∀ k ∈ pre, ∀ m, k ≠ .other m) →
-      modWrap text w kws = .error (.typeError s!"~TextWrapper.__init__() got an unexpected keyword argument '{n}'") ∧
-      modFill text w kws = .error (.typeError s!"~TextWrapper.__init__() got an unexpected keyword argument '{n}'")) ∧
-    ((∀ k ∈ kws, ∀ m, k ≠ .other m) → ∃ c : Cfg,
-      c.width = w ∧ c.initial = lastOr selInitial kws [] ∧ c.subsequent = lastOr selSubsequent kws [] ∧
-      c.expandTabs = lastOr selExpand kws true ∧ c.replaceWs = lastOr selReplace kws true ∧
-      c.fixSE = lastOr selFix kws false ∧ c.breakLong = lastOr selBreakLong kws true ∧
-      c.dropWs = lastOr selDrop kws true ∧ c.breakHyph = (lastOr selBoh kws ⟨true, true⟩).truthy ∧
-      c.bohIsTrue = (lastOr selBoh kws ⟨true, true⟩).isTrue ∧ c.tabsize = lastOr selTabsize kws 8 ∧
-      c.maxLines = lastOr selMax kws none ∧ c.placeholder = lastOr selPlaceholder kws [32, 91, 46, 46, 46, 93] ∧
-      modWrap text w kws = wrapM c text ∧ modFill text w kws = fillM c text) ∧
-    (kws = [] → 0 < w →
-      (∃ ls, modWrap text w [] = .ok ls ∧ modFill text w [] = .ok ([10].intercalate ls) ∧
+  ∀ (text : List Nat) (wpos : List PArg) (kws : List Kw),
+    (∀ pre k post, kws = pre ++ k :: post → ModPreOk (!wpos.isEmpty) pre →
+      (k = .other "text" →
+        modWrap text wpos kws = .error (.typeError "wrap() got multiple values for argument 'text'") ∧
+        modFill text wpos kws = .error (.typeError "fill() got multiple values for argument 'text'")) ∧
+      (∀ v, k = .width v → (wpos ≠ [] ∨ ∃ v', Kw.width v' ∈ pre) →
+        modWrap text wpos kws = .error (.typeError "wrap() got multiple values for argument 'width'") ∧
+        modFill text wpos kws = .error (.typeError "fill() got multiple values for argument 'width'"))) ∧
+    (ModPreOk (!wpos.isEmpty) kws → 1 < wpos.length →
+      modWrap text wpos kws =
+        .error (.typeError s!"wrap() takes from 1 to 2 positional arguments but {wpos.length + 1} were given") ∧
+      modFill text wpos kws =
+        .error (.typeError s!"fill() takes from 1 to 2 positional arguments but {wpos.length + 1} were given")) ∧
+    (ModPreOk (!wpos.isEmpty) kws → wpos.length ≤ 1 → (∀ a, wpos[0]? = some a → ∃ v, a = .int v) →
+      let W : Int := match wpos[0]? with | some (PArg.int v) => v | _ => lastOr selWidth kws 70
+      let rest := kws.filter (fun k => !isWkw k)
+      modWrap text wpos kws = (bindInit [] (.width W :: rest) >>= fun c => wrapM c text) ∧
+      modFill text wpos kws = (bindInit [] (.width W :: rest) >>= fun c => fillM c text)) ∧
+    (wpos = [] → kws = [] →
+      modWrap text [] [] = wrapM (twInit 70 [] [] true true false true true ⟨true, true⟩ 8 none [32, 91, 46, 46, 46, 93]) text ∧
+      modFill text [] [] = fillM (twInit 70 [] [] true true false true true ⟨true, true⟩ 8 none [32, 91, 46, 46, 46, 93]) text) ∧
+    (∀ w, wpos = [.int w] → kws = [] → 0 < w →
+      (∃ ls, modWrap text [.int w] [] = .ok ls ∧ modFill text [.int w] [] = .ok ([10].intercalate ls) ∧
         (∀ l ∈ ls, (l.length : Int) ≤ w) ∧ (∀ l ∈ ls, 10 ∉ l) ∧
         ls.flatten.filter (fun x => !PyLean.UnicodeObj.isSpace x) = text.filter (fun x => !PyLean.UnicodeObj.isSpace x)) ∨
-      (modWrap text w [] = .error (.overflowError "new string is too long") ∧
-        modFill text w [] = .error (.overflowError "new string is too long")))
+      (modWrap text [.int w] [] = .error (.overflowError "new string is too long") ∧
+        modFill text [.int w] [] = .error (.overflowError "new string is too long")))
+
+theorem modKwCheck_pre (fname : String) (hasPos : Bool) : ∀ (pre rest : List Kw) (seenW : Bool),
+    (∀ x ∈ pre, x ≠ .other "text") → (pre.filter isWkw).length ≤ (if (hasPos || seenW) = true then 0 else 1) →
+    modKwCheck fname hasPos seenW (pre ++ rest) = modKwCheck fname hasPos (seenW || pre.any isWkw) rest := by
+  intro pre
+  induction pre with
+  | nil => intro rest seenW _ _; simp
+  | cons x pre ih =>
+    intro rest seenW h1 h2
+    have h1' : ∀ y ∈ pre, y ≠ .other "text" := fun y hy => h1 y (by simp [hy])
+    cases x with
+    | width v =>
+      have hf : (hasPos || seenW) = false := by
+        cases h : (hasPos || seenW) with
+        | false => rfl
+        | true => simp [h, isWkw] at h2
+      have hl : (List.filter isWkw (Kw.width v :: pre)).length = (pre.filter isWkw).length + 1 := by
+        simp [List.filter_cons, isWkw]
+      rw [hf, hl] at h2
+      simp only [Bool.false_eq_true, if_false] at h2
+      simp only [List.cons_append, modKwCheck, hf, Bool.false_eq_true, if_false]
+      rw [ih rest true h1' (by simp only [Bool.or_true, if_true]; omega)]
+      have : seenW = false := by cases seenW <;> simp_all
+      simp [this, isWkw]
+    | other n =>
+      have hn : n ≠ "text" := fun h => h1 (.other n) (by simp) (by rw [h])
+      simp only [List.cons_append, modKwCheck, hn, if_false]
+      rw [ih rest seenW h1' (by simpa [isWkw] using h2)]
+      simp [isWkw]
+    | _ =>
+      simp only [List.cons_append, modKwCheck]
+      rw [ih rest seenW h1' (by simpa [isWkw] using h2)]
+      simp [isWkw]
+
+theorem modArgs_err (fname : String) (wpos : List PArg) (kws : List Kw) (e : PyExc)
+    (h : modKwCheck fname (!wpos.isEmpty) false kws = .error e) : modArgs fname wpos kws = .error e := by
+  unfold modArgs; rw [h]; rfl
+
+theorem modArgs_eq (fname : String) (wpos : List PArg) (kws : List Kw) (h : ModPreOk (!wpos.isEmpty) kws) :
+    modKwCheck fname (!wpos.isEmpty) false kws = .ok () := by
+  have := modKwCheck_pre fname (!wpos.isEmpty) kws [] false h.1 (by simpa using h.2)
+  rw [List.append_nil] at this; rw [this]; rfl
+
+theorem kwWidth_eq (kws : List Kw) : kwWidth kws = lastOr selWidth kws 70 :=
+  foldl_sel _ _ (by intro a k; cases k <;> rfl) _ _
 
 theorem expSpec_filter (ts : Int) : ∀ (s out : List Nat),
     (expSpec ts out s).filter (fun x => !PyLean.UnicodeObj.isSpace x) =
@@ -421,41 +484,49 @@ theorem map_ws_filter (s : List Nat) :
     · simp [h]
 
 theorem modWrapFill_proven : ModWrapFill := by
-  intro text w kws hw
-  have hin := twInitStores_proven (.width w :: kws)
-  refine ⟨?_, ?_, ?_⟩
-  · intro pre n post hk hp
-    have := hin.1 (.width w :: pre) n post (by simp [hk]) (by
-      intro k hk' m; simp only [List.mem_cons] at hk'; rcases hk' with rfl | hk'
-      · simp
-      · exact hp k hk' m)
-    exact ⟨by simp only [modWrap, this]; rfl, by simp only [modFill, this]; rfl⟩
-  · intro hno
-    obtain ⟨c, hc, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13⟩ := hin.2 (by
-      intro k hk m; simp only [List.mem_cons] at hk; rcases hk with rfl | hk
-      · simp
-      · exact hno k hk m)
-    refine ⟨c, by rw [f1, lastOr_width w kws hw], ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-      by simp only [modWrap, hc]; rfl, by simp only [modFill, hc]; rfl⟩ <;>
-    first
-      | (rw [f2]; exact lastOr_width_cons _ (fun _ => rfl) _ _ _)
-      | (rw [f3]; exact lastOr_width_cons _ (fun _ => rfl) _ _ _)
-      | (rw [f4]; exact lastOr_width_cons _ (fun _ => rfl) _ _ _)
-      | (rw [f5]; exact lastOr_width_cons _ (fun _ => rfl) _ _ _)
-      | (rw [f6]; exact lastOr_width_cons _ (fun _ => rfl) _ _ _)
-      | (rw [f7]; exact lastOr_width_cons _ (fun _ => rfl) _ _ _)
-      | (rw [f8]; exact lastOr_width_cons _ (fun _ => rfl) _ _ _)
-      | (rw [f9, lastOr_width_cons _ (fun _ => rfl)])
-      | (rw [f10, lastOr_width_cons _ (fun _ => rfl)])
-      | (rw [f11]; exact lastOr_width_cons _ (fun _ => rfl) _ _ _)
-      | (rw [f12]; exact lastOr_width_cons _ (fun _ => rfl) _ _ _)
-      | (rw [f13]; exact lastOr_width_cons _ (fun _ => rfl) _ _ _)
-  · intro hk hwp
+  intro text wpos kws
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · intro pre k post hk hp
+    have hpre := modKwCheck_pre "wrap" (!wpos.isEmpty) pre (k :: post) false hp.1 (by simpa using hp.2)
+    have hpre' := modKwCheck_pre "fill" (!wpos.isEmpty) pre (k :: post) false hp.1 (by simpa using hp.2)
     subst hk
+    refine ⟨?_, ?_⟩
+    · intro hk; subst hk
+      exact ⟨by unfold modWrap; rw [modArgs_err _ _ _ (.typeError "wrap() got multiple values for argument 'text'")
+          (by rw [hpre]; simp [modKwCheck] <;> rfl)]; rfl,
+        by unfold modFill; rw [modArgs_err _ _ _ (.typeError "fill() got multiple values for argument 'text'")
+          (by rw [hpre']; simp [modKwCheck] <;> rfl)]; rfl⟩
+    · intro v hk hc; subst hk
+      have hb : ((!wpos.isEmpty) || (false || pre.any isWkw)) = true := by
+        rcases hc with hc | ⟨v', hv'⟩
+        · cases wpos with
+          | nil => exact absurd rfl hc
+          | cons _ _ => rfl
+        · have : pre.any isWkw = true := List.any_eq_true.mpr ⟨_, hv', rfl⟩
+          simp [this]
+      exact ⟨by unfold modWrap; rw [modArgs_err _ _ _ (.typeError "wrap() got multiple values for argument 'width'")
+          (by rw [hpre]; simp only [modKwCheck, hb, if_true]; rfl)]; rfl,
+        by unfold modFill; rw [modArgs_err _ _ _ (.typeError "fill() got multiple values for argument 'width'")
+          (by rw [hpre']; simp only [modKwCheck, hb, if_true]; rfl)]; rfl⟩
+  · intro hp hl
+    have hl' : wpos.length > 1 := hl
+    refine ⟨?_, ?_⟩
+    · unfold modWrap modArgs; rw [modArgs_eq _ _ _ hp]; simp only [hl', if_true]; rfl
+    · unfold modFill modArgs; rw [modArgs_eq _ _ _ hp]; simp only [hl', if_true]; rfl
+  · intro hp hl t0
+    have hl' : ¬ wpos.length > 1 := by omega
+    have a0 := asInt_ok wpos[0]? (kwWidth kws) t0
+    refine ⟨?_, ?_⟩
+    · unfold modWrap modArgs; rw [modArgs_eq _ _ _ hp]; simp only [hl', if_false]
+      rw [a0, kwWidth_eq]; rfl
+    · unfold modFill modArgs; rw [modArgs_eq _ _ _ hp]; simp only [hl', if_false]
+      rw [a0, kwWidth_eq]; rfl
+  · intro _ _; exact ⟨rfl, rfl⟩
+  · intro w hwpos hk hwp
+    subst hwpos; subst hk
     let c : Cfg := twInit w [] [] true true false true true ⟨true, true⟩ 8 none [32, 91, 46, 46, 46, 93]
-    have hc : construct [.width w] = .ok c := rfl
-    have hW : modWrap text w [] = wrapM c text := by simp only [modWrap, hc]; rfl
-    have hF : modFill text w [] = fillM c text := by simp only [modFill, hc]; rfl
+    have hW : modWrap text [.int w] [] = wrapM c text := rfl
+    have hF : modFill text [.int w] [] = fillM c text := rfl
     cases hm : munge c text with
     | error e =>
       right
