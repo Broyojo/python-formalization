@@ -37,7 +37,7 @@ def getKw (j : Json) : Except String Kw := do
   | "tabsize" => return .tabsize (← v.getInt?)
   | "max_lines" => return .maxLines (← getOptI v)
   | "placeholder" => return .placeholder (← nats v)
-  | n => return .other n
+  | n => if h : n ∈ twKwNames then throw s!"unreachable keyword {n}" else return .other n h
 
 /-- A positional argument: `{"i": n}`, `{"s": codepoints}` or `{"f": {"t": .., "is": ..}}`. -/
 def getPArg (j : Json) : Except String PArg :=
@@ -81,6 +81,19 @@ def runTw (j : Json) : Except String Json := do
     | "wrap" => return hangOr encL (wrapM c text)
     | "fill" => return hangOr (fun (r : List Nat) => toJson r) (fillM c text)
     | _ => throw s!"unknown op {op}"
+
+/-- The twelve attributes of a `TextWrapper`, in the order of `Lib/textwrap.py:126-137`, with the truth
+value of `break_on_hyphens` and whether it is `True`. -/
+def encCfg (c : Cfg) : Json :=
+  Json.arr #[toJson c.width, toJson c.initial, toJson c.subsequent, toJson c.expandTabs, toJson c.replaceWs,
+    toJson c.fixSE, toJson c.breakLong, toJson c.dropWs, toJson c.breakHyph, toJson c.bohIsTrue,
+    toJson c.tabsize, toJson c.maxLines, toJson c.placeholder]
+
+/-- `TextWrapper(*pos, **kws)`: `construct` for keywords only, else `bindInit`. -/
+def runInit (j : Json) : Except String Json := do
+  let kws ← (← (← field j "kws").getArr?).toList.mapM getKw
+  let pos ← getPos j "pos"
+  return encPy encCfg (if pos.isEmpty then construct kws else bindInit pos kws)
 
 /-- The value of the first `text=` keyword given as a string (a call has at most one). -/
 def textKw (j : Json) : Except String (List Nat) := do
@@ -145,6 +158,7 @@ def run (fn : String) (j : Json) : Except String Json := do
     return encPy (fun (r : L × L) => toJson [r.1, r.2])
       (handleLongPy t rc cur (← getNat j "n") (← getInt j "width"))
   | "textwrap.tw" => runTw j
+  | "textwrap.init" => runInit j
   | "textwrap.mod" => runMod j
   | "textwrap.dedent" => do
     let r ← match j.getObjVal? "other" with

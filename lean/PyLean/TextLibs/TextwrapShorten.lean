@@ -161,12 +161,12 @@ def ShortenWhole : Prop :=
     let t := [32].intercalate parts
     ((∃ k ∈ kws, k.name = "max_lines") →
       shortenM text w kws = .error (.typeError "textwrap.TextWrapper() got multiple values for keyword argument 'max_lines'")) ∧
-    ((∀ k ∈ kws, k.name ≠ "max_lines") → ∀ pre n post, kws = pre ++ .other n :: post → (∀ k ∈ pre, ∀ m, k ≠ .other m) →
+    ((∀ k ∈ kws, k.name ≠ "max_lines") → ∀ pre n hn post, kws = pre ++ .other n hn :: post → (∀ k ∈ pre, ∀ m hm, k ≠ .other m hm) →
       (n = "self" →
         shortenM text w kws = .error (.typeError "TextWrapper.__init__() got multiple values for argument 'self'")) ∧
       (n ≠ "self" →
         shortenM text w kws = .error (.typeError s!"~TextWrapper.__init__() got an unexpected keyword argument '{n}'"))) ∧
-    ((∀ k ∈ kws, k.name ≠ "max_lines") → (∀ k ∈ kws, ∀ m, k ≠ .other m) → ∃ c : Cfg,
+    ((∀ k ∈ kws, k.name ≠ "max_lines") → (∀ k ∈ kws, ∀ m hm, k ≠ .other m hm) → ∃ c : Cfg,
       c.width = w ∧ c.maxLines = some 1 ∧ c.initial = lastOr selInitial kws [] ∧
       c.subsequent = lastOr selSubsequent kws [] ∧ c.expandTabs = lastOr selExpand kws true ∧
       c.replaceWs = lastOr selReplace kws true ∧ c.fixSE = lastOr selFix kws false ∧
@@ -204,7 +204,7 @@ theorem shortenWhole_proven : ShortenWhole := by
       rw [this]; omega
   -- the keywords `shorten` passes, then the dict, are a valid keyword list for `__init__` up to any
   -- prefix of the dict with no unknown name
-  have hok : ∀ pre post, kws = pre ++ post → (∀ k ∈ pre, ∀ m, k ≠ .other m) → (∀ k ∈ kws, k.name ≠ "max_lines") →
+  have hok : ∀ pre post, kws = pre ++ post → (∀ k ∈ pre, ∀ m hm, k ≠ .other m hm) → (∀ k ∈ kws, k.name ≠ "max_lines") →
       KwsOk 0 (.width w :: .maxLines (some 1) :: pre) := by
     intro pre post hk hp hno
     subst hk
@@ -223,16 +223,16 @@ theorem shortenWhole_proven : ShortenWhole := by
   · rintro ⟨k, hk, hn⟩
     have : kws.any (fun k => k.name == "max_lines") = true := List.any_eq_true.mpr ⟨k, hk, by simp [hn]⟩
     simp only [shortenM, this, if_true]; rfl
-  · intro hno pre n post hk hp
+  · intro hno pre n hn post hk hp
     have hany : kws.any (fun k => k.name == "max_lines") = false := by
       rw [List.any_eq_false]; intro k hk'; simpa using hno k hk'
     have hb := (initBinds_proven [] (.width w :: .maxLines (some 1) :: kws)).1
-      (.width w :: .maxLines (some 1) :: pre) (.other n) post (by simp [hk]) (hok pre _ hk hp hno)
+      (.width w :: .maxLines (some 1) :: pre) (.other n hn) post (by simp [hk]) (hok pre _ hk hp hno)
     refine ⟨?_, ?_⟩
     · intro hs
-      simp only [shortenM, hany, Bool.false_eq_true, if_false, hb.1 (by rw [hs])]; rfl
+      simp only [shortenM, hany, Bool.false_eq_true, if_false, hb.1 (by subst hs; rfl)]; rfl
     · intro hs
-      simp only [shortenM, hany, Bool.false_eq_true, if_false, hb.2.1 n hs rfl]; rfl
+      simp only [shortenM, hany, Bool.false_eq_true, if_false, hb.2.1 n hn hs rfl]; rfl
   · intro hno hno2
     have hany : kws.any (fun k => k.name == "max_lines") = false := by
       rw [List.any_eq_false]; intro k hk'; simpa using hno k hk'

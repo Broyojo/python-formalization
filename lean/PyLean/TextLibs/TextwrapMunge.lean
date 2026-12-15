@@ -47,57 +47,6 @@ theorem foldl_sel {α : Type} (g : α → Kw → α) (sel : Kw → Option α) (h
           rw [List.getLast?_cons]; simp [h]
         simp [this]
 
-theorem firstOther_app (pre post : List Kw) (n : String) (h : ∀ k ∈ pre, ∀ m, k ≠ .other m) :
-    firstOther (pre ++ .other n :: post) = some n := by
-  induction pre with
-  | nil => rfl
-  | cons k ks ih =>
-    have h1 := h k (by simp)
-    have ih' := ih (fun k' hk' => h k' (by simp [hk']))
-    cases k <;> first | (exact absurd rfl (h1 _)) | (simp only [List.cons_append, firstOther]; exact ih')
-
-theorem firstOther_none (kws : List Kw) (h : ∀ k ∈ kws, ∀ m, k ≠ .other m) : firstOther kws = none := by
-  induction kws with
-  | nil => rfl
-  | cons k ks ih =>
-    have h1 := h k (by simp)
-    have ih' := ih (fun k' hk' => h k' (by simp [hk']))
-    cases k <;> first | (exact absurd rfl (h1 _)) | (simp only [firstOther]; exact ih')
-
-/-- `TextWrapper(**kws)`, `Lib/textwrap.py:112-137`: a keyword that names no parameter is a `TypeError`
-that names the first one; otherwise each of the twelve attributes is its keyword's value, or the
-default of the signature. -/
-def TwInitStores : Prop :=
-  ∀ kws : List Kw,
-    (∀ pre n post, kws = pre ++ .other n :: post → (∀ k ∈ pre, ∀ m, k ≠ .other m) →
-      construct kws = .error (.typeError s!"~TextWrapper.__init__() got an unexpected keyword argument '{n}'")) ∧
-    ((∀ k ∈ kws, ∀ m, k ≠ .other m) → ∃ c, construct kws = .ok c ∧
-      c.width = lastOr selWidth kws 70 ∧ c.initial = lastOr selInitial kws [] ∧
-      c.subsequent = lastOr selSubsequent kws [] ∧ c.expandTabs = lastOr selExpand kws true ∧
-      c.replaceWs = lastOr selReplace kws true ∧ c.fixSE = lastOr selFix kws false ∧
-      c.breakLong = lastOr selBreakLong kws true ∧ c.dropWs = lastOr selDrop kws true ∧
-      c.breakHyph = (lastOr selBoh kws ⟨true, true⟩).truthy ∧ c.bohIsTrue = (lastOr selBoh kws ⟨true, true⟩).isTrue ∧
-      c.tabsize = lastOr selTabsize kws 8 ∧ c.maxLines = lastOr selMax kws none ∧
-      c.placeholder = lastOr selPlaceholder kws [32, 91, 46, 46, 46, 93])
-
-theorem twInitStores_proven : TwInitStores := by
-  intro kws
-  refine ⟨?_, ?_⟩
-  · intro pre n post h hp
-    subst h
-    simp [construct, firstOther_app pre post n hp]
-  · intro h
-    refine ⟨twInit (kwWidth kws) (kwInitial kws) (kwSubsequent kws) (kwExpand kws) (kwReplace kws)
-      (kwFix kws) (kwBreakLong kws) (kwDrop kws) (kwBoh kws) (kwTabsize kws) (kwMax kws) (kwPlaceholder kws),
-      by simp [construct, firstOther_none kws h], ?_⟩
-    simp only [twInit]
-    have hb : kwBoh kws = lastOr selBoh kws ⟨true, true⟩ := foldl_sel _ _ (by intro a k; cases k <;> rfl) _ _
-    refine ⟨foldl_sel _ _ ?_ _ _, foldl_sel _ _ ?_ _ _, foldl_sel _ _ ?_ _ _, foldl_sel _ _ ?_ _ _,
-      foldl_sel _ _ ?_ _ _, foldl_sel _ _ ?_ _ _, foldl_sel _ _ ?_ _ _, foldl_sel _ _ ?_ _ _,
-      by rw [hb], by rw [hb],
-      foldl_sel _ _ ?_ _ _, foldl_sel _ _ ?_ _ _, foldl_sel _ _ ?_ _ _⟩ <;>
-    intro a k <;> cases k <;> rfl
-
 /-! ## `_munge_whitespace` -/
 
 /-- The column after `out`: the characters since the last `\n` or `\r`. -/

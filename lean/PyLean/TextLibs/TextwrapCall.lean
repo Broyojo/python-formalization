@@ -3,7 +3,7 @@ import PyLean.TextLibs.TextwrapDedent
 
 /-!
 Calling the module functions `wrap`, `fill`, `shorten`, `dedent` and `indent` (`Lib/textwrap.py:373-469`):
-the argument binding of `initialize_locals` (Python/ceval.c:1738-1935, `bindArgs` in
+the argument binding of `initialize_locals` (Python/ceval.c:1738-1984, `bindArgs` in
 `TextwrapFull.lean`) and then the body. Binding comes first: `shorten('a', 5, text='x', max_lines=2)` is
 "shorten() got multiple values for argument 'text'", not the `max_lines` collision of the body.
 -/
@@ -74,7 +74,7 @@ theorem sigKwLoop_ok (s : Sig) (npos : Nat) (names : List String) (h : KwOkS s n
   have := sigKwLoop_pre s npos names [] [] h (by simp)
   rw [List.append_nil] at this; rw [this]; rfl
 
-/-- `initialize_locals` (Python/ceval.c:1738-1935) for a signature of positional-or-keyword
+/-- `initialize_locals` (Python/ceval.c:1738-1984) for a signature of positional-or-keyword
 parameters, for every count of positional arguments and every list of keyword names: the first
 keyword (in call order) that names a parameter already bound, by a positional argument or an earlier
 keyword, is "got multiple values"; the first that names no parameter, without `**kwargs`, is
@@ -185,7 +185,7 @@ theorem names_split2 {α : Type} (kws pre post : List (String × α)) (n : Strin
 only then the body (`ShortenWhole`), with `text` and `width` as bound and `**kwargs` the other
 keywords in order. -/
 def ShortenCall : Prop :=
-  ∀ (pos : List PArg) (kws : List Kw) (tkw : List Nat), (∀ k ∈ kws, k ≠ .other "width") →
+  ∀ (pos : List PArg) (kws : List Kw) (tkw : List Nat),
     let names := kws.map Kw.name
     (∀ pre k post, kws = pre ++ k :: post → KwOkS shortenSig pos.length (pre.map Kw.name) →
       (k.name = "text" → (pos ≠ [] ∨ "text" ∈ pre.map Kw.name) →
@@ -219,7 +219,7 @@ theorem take_tw2 (n : Nat) (hn : 2 ≤ n) : "width" ∈ (["text", "width"].take 
   | n + 2, _ => simp
 
 theorem shortenCall_proven : ShortenCall := by
-  intro pos kws tkw hw names
+  intro pos kws tkw names
   have B := bindArgs_proven shortenSig pos.length names
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro pre k post hk hok
@@ -292,7 +292,7 @@ is `TextWrapper(width=W, **rest).wrap(T)` (`.fill`), `T` and `W` as bound (`W` 7
 the other keywords in order. Called with `text` positionally, this is the same function as `modWrap`
 / `modFill` (`ModWrapFill`), whose binding is written for that call shape alone. -/
 def WrapFillCall : Prop :=
-  ∀ (pos : List PArg) (kws : List Kw) (tkw : List Nat), (∀ k ∈ kws, k ≠ .other "width") →
+  ∀ (pos : List PArg) (kws : List Kw) (tkw : List Nat),
     let names := kws.map Kw.name
     (∀ pre k post, kws = pre ++ k :: post → KwOkS wrapSig pos.length (pre.map Kw.name) →
       (k.name = "text" → (pos ≠ [] ∨ "text" ∈ pre.map Kw.name) →
@@ -330,15 +330,14 @@ theorem sigKwLoop_skip (s : Sig) (hp : s.params = ["text", "width"]) (hv : s.var
   simp [sigKwLoop, this, hv]
 
 theorem kwLoop_mod (s : Sig) (hp : s.params = ["text", "width"]) (hv : s.varkw = true) (wpos : List PArg) :
-    ∀ (kws : List Kw) (seenW : Bool), (∀ k ∈ kws, k ≠ .other "width") →
+    ∀ (kws : List Kw) (seenW : Bool),
       sigKwLoop s (wpos.length + 1) (if seenW then ["width"] else []) (kws.map Kw.name) =
         modKwCheck s.fname (!wpos.isEmpty) seenW kws := by
   intro kws
   induction kws with
-  | nil => intro _ _; rfl
+  | nil => intro _; rfl
   | cons k r ih =>
-    intro seenW hk
-    have hr : ∀ k ∈ r, k ≠ .other "width" := fun k' h => hk k' (by simp [h])
+    intro seenW
     cases k with
     | width v =>
       have hc : s.params.contains "width" = true := by rw [hp]; decide
@@ -350,11 +349,11 @@ theorem kwLoop_mod (s : Sig) (hp : s.params = ["text", "width"]) (hv : s.varkw =
       · have hs : seenW = false := by cases seenW <;> simp_all
         subst hs
         simp only [Bool.false_eq_true, if_false]
-        simpa using ih true hr
+        simpa using ih true
       · simp only [if_true, String.append_assoc]
         exact congrArg Except.error (msg_eq _ _ _ (by decide +kernel))
-    | other n =>
-      have hn : n ≠ "width" := fun h => hk (.other n) (by simp) (by rw [h])
+    | other n hm =>
+      have hn : n ≠ "width" := fun h => hm (by subst h; decide)
       by_cases ht : n = "text"
       · subst ht
         have hc : s.params.contains "text" = true := by rw [hp]; decide
@@ -365,12 +364,12 @@ theorem kwLoop_mod (s : Sig) (hp : s.params = ["text", "width"]) (hv : s.varkw =
         exact congrArg Except.error (msg_eq _ _ _ (by decide +kernel))
       · have hnc : s.params.contains n = false := by rw [hp]; simp [ht, hn]
         simp only [List.map_cons, Kw.name, sigKwLoop, modKwCheck, hnc, hv, ht, if_false, Bool.false_eq_true, if_true]
-        exact ih seenW hr
+        exact ih seenW
     | _ =>
       all_goals
         simp only [List.map_cons]
         rw [sigKwLoop_skip s hp hv _ (by simp [Kw.name]) (by simp [Kw.name])]
-        exact ih seenW hr
+        exact ih seenW
 
 theorem modKwCheck_noText (fname : String) (hasPos : Bool) : ∀ (kws : List Kw) (seenW : Bool),
     modKwCheck fname hasPos seenW kws = .ok () → ∀ k ∈ kws, k ≠ .other "text" := by
@@ -388,7 +387,7 @@ theorem modKwCheck_noText (fname : String) (hasPos : Bool) : ∀ (kws : List Kw)
         rcases hk' with rfl | hk'
         · simp
         · exact ih true h k' hk'
-    | other n =>
+    | other n hm =>
       simp only [modKwCheck] at h
       split at h
       · cases h
@@ -406,11 +405,10 @@ theorem modKwCheck_noText (fname : String) (hasPos : Bool) : ∀ (kws : List Kw)
 
 theorem wrapCall_twin (s : Sig) (hs : s = wrapSig ∨ s = fillSig) (hp : s.params = ["text", "width"])
     (hv : s.varkw = true) (hd : s.ndef = 1)
-    {β : Type} (body : Cfg → List Nat → Py β) (text : List Nat) (wpos : List PArg) (kws : List Kw) (tkw : List Nat)
-    (hw : ∀ k ∈ kws, k ≠ .other "width") :
+    {β : Type} (body : Cfg → List Nat → Py β) (text : List Nat) (wpos : List PArg) (kws : List Kw) (tkw : List Nat) :
     modCall s body (.str text :: wpos) kws tkw = (modArgs s.fname wpos kws >>= fun w => body w text) := by
   unfold modCall bindArgs modArgs
-  have hl := kwLoop_mod s hp hv wpos kws false hw
+  have hl := kwLoop_mod s hp hv wpos kws false
   simp only [Bool.false_eq_true, if_false] at hl
   simp only [List.length_cons]
   rw [hl]
@@ -423,9 +421,9 @@ theorem wrapCall_twin (s : Sig) (hs : s = wrapSig ∨ s = fillSig) (hp : s.param
       apply List.filter_congr
       intro k hk
       cases k with
-      | other n =>
-        have h1 : n ≠ "text" := fun h => hnt _ hk (by rw [h])
-        have h2 : n ≠ "width" := fun h => hw _ hk (by rw [h])
+      | other n hm =>
+        have h1 : n ≠ "text" := fun h => hnt _ hk (by subst h; rfl)
+        have h2 : n ≠ "width" := fun h => hm (by subst h; decide)
         simp [Kw.name, isWkw, h1, h2]
       | _ => simp [Kw.name, isWkw]
     by_cases hlen : 1 < wpos.length
@@ -448,7 +446,7 @@ theorem wrapCall_twin (s : Sig) (hs : s = wrapSig ∨ s = fillSig) (hp : s.param
       cases asInt wpos[0]? (kwWidth kws) <;> rfl
 
 theorem wrapFillCall_proven : WrapFillCall := by
-  intro pos kws tkw hw names
+  intro pos kws tkw names
   have B := bindArgs_proven wrapSig pos.length names
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · intro pre k post hk hok
@@ -518,8 +516,8 @@ theorem wrapFillCall_proven : WrapFillCall := by
   · intro text wpos hp
     subst hp
     refine ⟨?_, ?_⟩
-    · exact wrapCall_twin wrapSig (.inl rfl) rfl rfl rfl wrapM text wpos kws tkw hw
-    · exact wrapCall_twin fillSig (.inr rfl) rfl rfl rfl fillM text wpos kws tkw hw
+    · exact wrapCall_twin wrapSig (.inl rfl) rfl rfl rfl wrapM text wpos kws tkw
+    · exact wrapCall_twin fillSig (.inr rfl) rfl rfl rfl fillM text wpos kws tkw
 
 /-! ### `dedent` -/
 

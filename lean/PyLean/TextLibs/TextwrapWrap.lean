@@ -372,7 +372,7 @@ def ModPreOk (hasPos : Bool) (pre : List Kw) : Prop :=
 
 /-- `textwrap.wrap(text, width=70, **kwargs)` and `textwrap.fill`, `Lib/textwrap.py:373-396`, called as
 `f(text, *wpos, **kws)`, for every text, positional arguments and keywords, with CPython's binding
-(Python/ceval.c:1740-1935): the first keyword (in order) that is `text`, or a second `width`, gives
+(Python/ceval.c:1738-1984): the first keyword (in order) that is `text`, or a second `width`, gives
 "got multiple values"; then more than two positional arguments is the "takes from 1 to 2" error; then
 the result is exactly `TextWrapper(width=W, **rest).wrap(text)` (`.fill`), with `W` the positional
 `width`, else the keyword, else 70, and `rest` the other keywords in their order (bound as `InitBinds`
@@ -431,8 +431,8 @@ theorem modKwCheck_pre (fname : String) (hasPos : Bool) : ∀ (pre rest : List K
       rw [ih rest true h1' (by simp only [Bool.or_true, if_true]; omega)]
       have : seenW = false := by cases seenW <;> simp_all
       simp [this, isWkw]
-    | other n =>
-      have hn : n ≠ "text" := fun h => h1 (.other n) (by simp) (by rw [h])
+    | other n hm =>
+      have hn : n ≠ "text" := fun h => h1 (.other n hm) (by simp) (by subst h; rfl)
       simp only [List.cons_append, modKwCheck, hn, if_false]
       rw [ih rest seenW h1' (by simpa [isWkw] using h2)]
       simp [isWkw]

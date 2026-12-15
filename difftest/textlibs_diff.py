@@ -4734,8 +4734,24 @@ class TextwrapArea:
         r.shuffle(kw)
         return kw
 
+    BAD_KEYS = ["self", "self", "foo", "widht", "text", "bad key", "maxlines", "Width", "tab_size"]
+
+    @classmethod
+    def gen_init(cls, r):
+        """TextWrapper(*pos, **kws): self= and unknown keys anywhere in the dict, keywords that rebind a
+        positional argument, too many positional arguments, keyword-only arguments counted."""
+        kw = cls.kws(r)
+        for name in set(r.sample(cls.BAD_KEYS, r.choice([0, 1, 1, 1, 2, 3]))):
+            kw.insert(r.randint(0, len(kw)), [name, r.choice([1, 0, None])])
+        pos = cls.pos(r) if r.random() < 0.5 else []
+        if pos and r.random() < 0.3:
+            kw = [x for x in kw if x[0] not in cls.PARAMS[:len(pos)]]
+        return {"mod": "textlibs", "fn": "textwrap.init", "kws": kw, "pos": pos}
+
     @classmethod
     def gen(cls, r):
+        if r.random() < 0.08:
+            return cls.gen_init(r)
         k = r.random()
         if k < 0.15:
             return cls.gen_chunks(r)
@@ -4901,6 +4917,14 @@ class TextwrapArea:
             return cls.run_chunks(c)
         import textwrap
         fn = c["fn"]
+        if fn == "textwrap.init":
+            def init():
+                w = textwrap.TextWrapper(*cls.posobj(c["pos"]), **cls.kwobj(c["kws"]))
+                return [w.width, cps(w.initial_indent), cps(w.subsequent_indent), bool(w.expand_tabs),
+                        bool(w.replace_whitespace), bool(w.fix_sentence_endings), bool(w.break_long_words),
+                        bool(w.drop_whitespace), bool(w.break_on_hyphens), w.break_on_hyphens is True, w.tabsize,
+                        w.max_lines, cps(w.placeholder)]
+            return common.py_result(init)
         if fn == "textwrap.dedent":
             if "other" in c:
                 o = c["other"]

@@ -53,8 +53,17 @@ def twInit (width : Int) (initialIndent subsequentIndent : List Nat) (expandTabs
     dropWs := dropWhitespace, breakHyph := breakOnHyphens.truthy, bohIsTrue := breakOnHyphens.isTrue,
     tabsize := tabsize, maxLines := maxLines, placeholder := placeholder }
 
+/-- The twelve keyword names of `TextWrapper.__init__`, `Lib/textwrap.py:113-125` (`self` is not one:
+`slot_tp_init` binds it positionally, Objects/typeobject.c:11282, so a `self` keyword is "got multiple values"). -/
+def twKwNames : List String :=
+  ["width", "initial_indent", "subsequent_indent", "expand_tabs", "replace_whitespace",
+   "fix_sentence_endings", "break_long_words", "drop_whitespace", "break_on_hyphens", "tabsize",
+   "max_lines", "placeholder"]
+
 /-- One keyword argument of `TextWrapper(...)`, with a value of the parameter's documented type, or a
-name that is no parameter. -/
+name that is none of the twelve parameter names (`other`, e.g. `self`, `text` or an unknown name; its
+value is never used). A keyword naming one of the twelve is always its own constructor: `other`
+cannot carry such a name (`h`), so every keyword has exactly one encoding. -/
 inductive Kw where
   | width (v : Int)
   | initialIndent (s : List Nat)
@@ -68,7 +77,7 @@ inductive Kw where
   | tabsize (v : Int)
   | maxLines (m : Option Int)
   | placeholder (s : List Nat)
-  | other (name : String)
+  | other (name : String) (h : name ∉ twKwNames := by decide)
   deriving Repr, DecidableEq, Inhabited
 
 /-- The keyword's name, `Lib/textwrap.py:112-124`. -/
@@ -78,13 +87,7 @@ def Kw.name : Kw → String
   | .fixSentenceEndings _ => "fix_sentence_endings" | .breakLongWords _ => "break_long_words"
   | .dropWhitespace _ => "drop_whitespace" | .breakOnHyphens _ => "break_on_hyphens"
   | .tabsize _ => "tabsize" | .maxLines _ => "max_lines" | .placeholder _ => "placeholder"
-  | .other n => n
-
-/-- The first keyword that names no parameter. -/
-def firstOther : List Kw → Option String
-  | [] => none
-  | .other n :: _ => some n
-  | _ :: r => firstOther r
+  | .other n _ => n
 
 /-- The argument bound to one parameter: the keyword's value, or the default of the signature,
 `Lib/textwrap.py:112-124`. -/
@@ -104,14 +107,6 @@ def kwTabsize (kws : List Kw) : Int := kws.foldl (fun a k => match k with | .tab
 def kwMax (kws : List Kw) : Option Int := kws.foldl (fun a k => match k with | .maxLines v => v | _ => a) none
 def kwPlaceholder (kws : List Kw) : List Nat :=
   kws.foldl (fun a k => match k with | .placeholder v => v | _ => a) [32, 91, 46, 46, 46, 93]
-
-/-- `TextWrapper(**kws)`: binding the keywords (an unknown one is a `TypeError`, the first in order),
-then `__init__`. -/
-def construct (kws : List Kw) : Py Cfg :=
-  match firstOther kws with
-  | some n => .error (.typeError s!"~TextWrapper.__init__() got an unexpected keyword argument '{n}'")
-  | none => .ok (twInit (kwWidth kws) (kwInitial kws) (kwSubsequent kws) (kwExpand kws) (kwReplace kws)
-      (kwFix kws) (kwBreakLong kws) (kwDrop kws) (kwBoh kws) (kwTabsize kws) (kwMax kws) (kwPlaceholder kws))
 
 /-! ### Positional arguments -/
 
@@ -139,11 +134,11 @@ def initParams : List String :=
 /-- The keyword loop of `initialize_locals`, Python/ceval.c:1803-1903, for `__init__`, with `npos`
 positional arguments after `self` already bound (:1765-1774; at most ten are bound). In keyword order:
 `self`, a parameter bound by a positional argument, or one an earlier keyword bound is "got multiple
-values" (:1894-1899); a name that is no parameter is "unexpected keyword argument" (:1868-1878; its
+values" (:1894-1899); a name that is no parameter is "unexpected keyword argument" (:1868-1877; its
 "Did you mean" suffix is not rendered). `seen` holds the names bound so far. -/
 def initKwCheck (npos : Nat) : List String → List Kw → Py Unit
   | _, [] => .ok ()
-  | _, .other n :: _ =>
+  | _, .other n _ :: _ =>
     if n = "self" then .error (.typeError "TextWrapper.__init__() got multiple values for argument 'self'")
     else .error (.typeError s!"~TextWrapper.__init__() got an unexpected keyword argument '{n}'")
   | seen, k :: r =>
@@ -151,7 +146,7 @@ def initKwCheck (npos : Nat) : List String → List Kw → Py Unit
       .error (.typeError s!"TextWrapper.__init__() got multiple values for argument '{k.name}'")
     else initKwCheck npos (k.name :: seen) r
 
-/-- `too_many_positional`, Python/ceval.c:1616-1672, for `__init__` (`co_argcount` 11, ten defaults):
+/-- `too_many_positional`, Python/ceval.c:1616-1671, for `__init__` (`co_argcount` 11, ten defaults):
 `nGiven` counts `self`, and the keyword-only arguments given are counted in the message. -/
 def initTooMany (nGiven kwonly : Nat) : String :=
   let pl := if kwonly = 1 then "" else "s"
@@ -178,7 +173,7 @@ def asFlag : Option PArg → Flag → Flag
   | none, d => d
   | some a, _ => a.toFlag
 
-/-- `TextWrapper(*pos, **kws)`: argument binding (Python/ceval.c:1740-1935: positional arguments to
+/-- `TextWrapper(*pos, **kws)`: argument binding (Python/ceval.c:1738-1984: positional arguments to
 the first parameters in order, then the keywords, then the count check of :1906-1910, then the
 defaults), then `__init__`, `Lib/textwrap.py:112-137`. -/
 def bindInit (pos : List PArg) (kws : List Kw) : Py Cfg := do
@@ -194,6 +189,10 @@ def bindInit (pos : List PArg) (kws : List Kw) : Py Cfg := do
     (asFlag pos[4]? ⟨kwReplace kws, false⟩).truthy (asFlag pos[5]? ⟨kwFix kws, false⟩).truthy
     (asFlag pos[6]? ⟨kwBreakLong kws, false⟩).truthy (asFlag pos[7]? ⟨kwDrop kws, false⟩).truthy
     (asFlag pos[8]? (kwBoh kws)) tabsize (kwMax kws) (kwPlaceholder kws)
+
+/-- `TextWrapper(**kws)`: the call with keywords only, bound by `bindInit` like every other call
+(so a `self` key is "got multiple values", an unknown one "unexpected"), then `__init__`. -/
+def construct (kws : List Kw) : Py Cfg := bindInit [] kws
 
 /-! ## `_munge_whitespace` -/
 
@@ -394,13 +393,13 @@ def fillM (c : Cfg) (text : List Nat) : Py (List Nat) := do
 /-- The keyword loop of `initialize_locals` (Python/ceval.c:1803-1903) for `wrap(text, width=70,
 **kwargs)` and `fill`, with `text` given positionally: a `text` keyword is "got multiple values"; a
 `width` keyword is too when `width` was given positionally or by an earlier keyword; every other name
-goes to `**kwargs` (:1880-1885). -/
+goes to `**kwargs` (:1882-1886). -/
 def modKwCheck (fname : String) (hasPos : Bool) : Bool → List Kw → Py Unit
   | _, [] => .ok ()
   | seenW, .width _ :: r =>
     if hasPos || seenW then .error (.typeError s!"{fname}() got multiple values for argument 'width'")
     else modKwCheck fname hasPos true r
-  | seenW, .other n :: r =>
+  | seenW, .other n _ :: r =>
     if n = "text" then .error (.typeError s!"{fname}() got multiple values for argument 'text'")
     else modKwCheck fname hasPos seenW r
   | seenW, _ :: r => modKwCheck fname hasPos seenW r
@@ -410,7 +409,7 @@ def isWkw : Kw → Bool
   | .width _ => true
   | _ => false
 
-/-- The binding of `wrap(text, *wpos, **kws)` / `fill` (Python/ceval.c:1740-1935): the keywords, then
+/-- The binding of `wrap(text, *wpos, **kws)` / `fill` (Python/ceval.c:1738-1984): the keywords, then
 more than two positional arguments (:1906-1910), then `width` from `wpos`, the keyword or the default
 70 (`Lib/textwrap.py:373`, `:386`), then `TextWrapper(width=width, **kwargs)` (:383, :395), the keywords
 other than `width` in their order. -/
@@ -536,7 +535,7 @@ def indentM (text pre : List Nat) (pred : Pred) : Py (List Nat) :=
 
 /-! ## Binding a call to a module function
 
-`initialize_locals`, Python/ceval.c:1738-1935, for the five module functions, whose parameters are all
+`initialize_locals`, Python/ceval.c:1738-1984, for the five module functions, whose parameters are all
 positional-or-keyword (no `/`, `*args` or keyword-only parameter), so `positional_only_passed_as_keyword`
 and the keyword-only checks never run. -/
 
@@ -560,11 +559,11 @@ def dedentSig : Sig := ⟨"dedent", ["text"], 0, false⟩
 /-- `def indent(text, prefix, predicate=None)`, `Lib/textwrap.py:447`. -/
 def indentSig : Sig := ⟨"indent", ["text", "prefix", "predicate"], 1, false⟩
 
-/-- The keyword loop, Python/ceval.c:1806-1903, with the first `npos` parameters bound by the
-positional arguments (:1765-1774; `take` stops at `co_argcount`, :1766-1771). For each keyword name in
+/-- The keyword loop, Python/ceval.c:1806-1902, with the first `npos` parameters bound by the
+positional arguments (:1765-1774; `take` stops at `co_argcount`, :1765-1770). For each keyword name in
 order: a parameter already bound, by a positional argument or an earlier keyword, is "got multiple
-values" (:1894-1899); another parameter is bound (:1900); a name that is no parameter goes to `**kwargs`
-(:1880-1885) or, without one, is "unexpected keyword argument" (:1846-1878; the ". Did you mean"
+values" (:1894-1899); another parameter is bound (:1901); a name that is no parameter goes to `**kwargs`
+(:1882-1886) or, without one, is "unexpected keyword argument" (:1842-1880; the ". Did you mean"
 suffix is not rendered, hence `~`). `seen` holds the parameters bound by keyword so far. -/
 def sigKwLoop (s : Sig) (npos : Nat) : List String → List String → Py Unit
   | _, [] => .ok ()
@@ -594,7 +593,7 @@ def fmtNames : List String → String
   | names => ", ".intercalate (names.take (names.length - 2)) ++
       s!", {names.getD (names.length - 2) ""}, and {names.getD (names.length - 1) ""}"
 
-/-- `missing_arguments` (Python/ceval.c:1576-1614) for positional parameters: the names, each its
+/-- `missing_arguments` (Python/ceval.c:1577-1613) for positional parameters: the names, each its
 `repr`, in parameter order. -/
 def sigMissing (s : Sig) (names : List String) : String :=
   let ps := if names.length = 1 then "" else "s"
@@ -602,12 +601,12 @@ def sigMissing (s : Sig) (names : List String) : String :=
   s!"{s.fname}() missing {names.length} required positional argument{ps}: {fmtNames quoted}"
 
 /-- The required parameters (no default) that neither a positional argument nor a keyword bound,
-Python/ceval.c:1913-1924. -/
+Python/ceval.c:1913-1921. -/
 def sigMissingNames (s : Sig) (npos : Nat) (names : List String) : List String :=
   ((s.params.take (s.params.length - s.ndef)).drop npos).filter (fun p => !names.contains p)
 
-/-- `initialize_locals`, Python/ceval.c:1738-1935, as far as it can fail: the keyword loop, then the
-count of positional arguments (:1906-1910), then the missing required parameters (:1913-1928). `npos`
+/-- `initialize_locals`, Python/ceval.c:1738-1984, as far as it can fail: the keyword loop, then the
+count of positional arguments (:1906-1910), then the missing required parameters (:1913-1926). `npos`
 positional arguments and the keyword names in call order. -/
 def bindArgs (s : Sig) (npos : Nat) (names : List String) : Py Unit := do
   sigKwLoop s npos [] names
@@ -616,7 +615,7 @@ def bindArgs (s : Sig) (npos : Nat) (names : List String) : Py Unit := do
   if !missing.isEmpty then throw (.typeError (sigMissing s missing))
 
 /-- The keyword arguments collected in `**kwargs`: those naming no parameter, in call order
-(Python/ceval.c:1880-1885). -/
+(Python/ceval.c:1882-1886). -/
 def toKwargs (s : Sig) (kws : List Kw) : List Kw := kws.filter (fun k => !s.params.contains k.name)
 
 /-- `text`, bound by the first positional argument or by the `text=` keyword, whose value is `tkw`
