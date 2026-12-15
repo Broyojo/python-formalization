@@ -33,6 +33,12 @@ structure WW where
   propErr : Bool := false
   /-- The arguments of each `endswith` call on a `str`-subclass instance. -/
   ends : List Val := []
+  /-- `decode` is the identity bytes decoder `(bytes(data), len(data))` (logged in `decs`). -/
+  ident : Bool := false
+  /-- `decode` answers this object (logged in `decs`). -/
+  fixed : Option Val := none
+  /-- How many items the iterator over the world's `list`/`dict` has given. -/
+  pos : Nat := 0
 
 abbrev WS := RS WW
 
@@ -55,10 +61,18 @@ def witRH : Hooks WS where
   str _ := PyS.raise' (.named "W" "str")
   slice _ _ := PyS.raise' (.named "W" "slice")
   item0 _ := PyS.raise' (.named "W" "item0")
-  iter _ := PyS.raise' (.named "W" "iter")
+  iter v := match v with
+    | .obj 80 "list" | .obj 82 "dict" => fun s => ((s.1, { s.2 with pos := 0 }), .ok (.obj 81 "iterator"))
+    | _ => PyS.raise' (.typeError s!"'{v.tpName}' object is not iterable")
   ownIter _ := false
-  noIter _ := true
-  next _ := PyS.raise' (.named "W" "next")
+  noIter v := match v with
+    | .obj 80 "list" | .obj 82 "dict" => false
+    | _ => true
+  next v := match v with
+    | .obj 81 "iterator" => fun s =>
+      let items : List Val := [.str (lit "a"), .int 1, .int 2]
+      ((s.1, { s.2 with pos := s.2.pos + 1 }), .ok items[s.2.pos]?)
+    | _ => PyS.raise' (.named "W" "next")
   method v name as := fun s =>
     match v, name, as with
     | .obj 7 "Stream", "read", args =>
@@ -104,9 +118,28 @@ def altDecode (data errors : Val) : PyS WS Val := fun s =>
      .ok (.tuple 0 [.str (lit "Z"), .int b.length] true))
   | _ => (s, .error (.typeError "alt"))
 
+/-- The identity bytes decoder: `(bytes(data), len(data))` for `bytes` data. -/
+def identDecode (data errors : Val) : PyS WS Val := fun s =>
+  match data with
+  | .bytes b =>
+    ((s.1, { s.2 with decs := s.2.decs ++ [(b, strV0? errors)] }),
+     .ok (.tuple 0 [.bytes b, .int b.length] true))
+  | _ => (s, .error (.typeError "ident"))
+
+/-- A decoder answering `v` whatever the data. -/
+def fixedDecode (v : Val) (data errors : Val) : PyS WS Val := fun s =>
+  match data with
+  | .bytes b => ((s.1, { s.2 with decs := s.2.decs ++ [(b, strV0? errors)] }), .ok v)
+  | _ => (s, .ok v)
+
 /-- The load of `self.decode`: the property (it sets `self.errors = 'ignore'` and answers
-`ascii_decode`), else `alt` once rebound, else the class's `ascii_decode`. -/
+`ascii_decode`), else `alt` once rebound, else the world's fixed or identity decoder, else the
+class's `ascii_decode`. -/
 def witDecode : PyS WS (Val → Val → PyS WS Val) := fun s =>
+  match s.2.fixed with
+  | some v => (s, .ok (fixedDecode v))
+  | none =>
+  if s.2.ident then (s, .ok identDecode) else
   if s.2.propErr then (({ s.1 with errors := .str (lit "ignore") }, s.2), .ok asciiDecode)
   else (s, .ok (if s.2.alt then altDecode else asciiDecode))
 
@@ -147,6 +180,9 @@ def witRX : RX WS where
     | .obj 71 "E" | .obj 72 "E2" => some (lit "ab\r")
     | _ => none
   bytesSub _ := false
+  seqSize v _ := match v with
+    | .obj 80 "list" | .obj 82 "dict" => some 3
+    | _ => none
 
 /-- A fresh reader (`__init__` with `errors='strict'`) over these chunks. -/
 def wInit (chunks : List Bytes) (cls : String := "UnicodeDecodeError") : WS :=
@@ -370,6 +406,86 @@ theorem wit_readline_endswith_sub :
       (some (lit "ab\r\n"), [some [13]]) := by
   decide +kernel
 
+/-! ## `charbuffertype = bytearray`: one mutable object behind three names -/
+
+/-- A reader whose class sets `charbuffertype = bytearray` and decodes with the identity bytes
+decoder: `__init__` (codecs.py:450-451) makes one empty `bytearray` object (address 0) and stores
+it as both `_empty_charbuffer` and `charbuffer`. -/
+def wInitBA (chunks : List Bytes) : WS :=
+  ({ stream := wStream, errors := .str (lit "strict"), bytebuffer := .bytes [],
+     empty := .obj 0 "bytearray", charbuffer := .obj 0 "bytearray", linebuffer := none,
+     heap := [{ data := [] }] }, { chunks, reads := [], ident := true })
+
+/-- The bytes of a `bytearray` object. -/
+def baV (b : RB) (v : Val) : Option Bytes := (baAt b v).map (·.2.data)
+
+/-- The bytes of the `bytearray` object a call returned. -/
+def okBA (r : WS × Py Val) : Option Bytes :=
+  match r.2 with
+  | .ok v => baV r.1.1 v
+  | .error _ => none
+
+/-- `readline()` five times over `[b"ab\ncd\n"]` with `charbuffertype = bytearray`. The base
+`read(72, firstline=True)` extends `self.charbuffer` in place (:523), which is
+`self._empty_charbuffer`, and returns a copy (`charbuffer[:72]`, :533); `line =
+self._empty_charbuffer` (:561) and `line += data` (:573) then extend that same object again, so
+`line` is `b"ab\ncd\nab\ncd\n"`: the first call returns `b"ab\n"` and caches three lines
+(`cd`, `ab`, `cd`), `_empty_charbuffer` itself now holding the doubled text, and the five calls
+return `ab`, `cd`, `ab`, `ab`, `cd`. Checked on 3.15.2, where codecs.py mutants are rejected:
+`self.charbuffer = self.charbuffer + newchars` at :523 or a separate `charbuffertype()` at :451
+return `ab`, `ab`, `cd`, `ab`, `cd`; `line = line + data` at :573 leaves `_empty_charbuffer` as
+`b"ab\ncd\n"`; `line = self.charbuffertype()` at :561 returns `ab`, `cd`, `b""`, `b""`, `b""`. -/
+theorem wit_readline_bytearray_alias :
+    let r1 := wReadline .none vTrue (wInitBA [[97, 10, 99, 100, 10]])
+    let r2 := wReadline .none vTrue r1.1
+    let r3 := wReadline .none vTrue r2.1
+    let r4 := wReadline .none vTrue r3.1
+    let r5 := wReadline .none vTrue r4.1
+    (okBA r1, baV r1.1.1 r1.1.1.empty, (r1.1.1.linebuffer.getD []).map (baV r1.1.1),
+      isNoneV r1.1.1.charbuffer) =
+      (some [97, 10], some [97, 10, 99, 100, 10, 97, 10, 99, 100, 10],
+       [some [99, 100, 10], some [97, 10], some [99, 100, 10]], true) ∧
+    [okBA r2, okBA r3, okBA r4, okBA r5] =
+      [some [99, 100, 10], some [97, 10], some [97, 10], some [99, 100, 10]] := by
+  decide +kernel
+
+/-- `read()` with `charbuffertype = bytearray` over `[b"hello world", b"", b"zz"]` returns the
+object `self.charbuffer` holds, which is `_empty_charbuffer` (:529-530 rebinds `charbuffer` to the
+same object), so the next `read()` extends the object the first call returned: it becomes
+`b"hello worldzz"`. Checked on 3.15.2, where codecs.py mutants (a copy at :523, a fresh
+`charbuffertype()` at :451 or at :530) return a separate object and leave it `b"hello world"`. -/
+theorem wit_read_bytearray_alias :
+    let r1 := wRead (.int (-1)) (.int (-1)) vFalse (wInitBA [lit "hello world", [], lit "zz"])
+    let r2 := wRead (.int (-1)) (.int (-1)) vFalse r1.1
+    (r1.2.toOption.map (fun v => v.is (.obj 0 "bytearray")), r1.1.1.charbuffer.is r1.1.1.empty,
+      okBA r1) = (some true, true, some (lit "hello world")) ∧
+    (okBA r2, baV r2.1.1 (.obj 0 "bytearray")) = (some (lit "hello worldzz"), some (lit "hello worldzz")) := by
+  decide +kernel
+
+/-! ## The unpacking at :510 -/
+
+/-- A decoder answering `['a', 1, 2]` (an exact `list`) or a 3-item exact `dict`: `read()` raises
+`ValueError("too many values to unpack (expected 2, got 3)")` (Python/ceval.c:2414-2421); an
+object of a class named with 250 `T`s (no `__iter__`) raises "cannot unpack non-iterable T…
+object" with the name cut to 200 bytes, and with 150 `é`s (2 bytes each) to 100 characters.
+Checked on 3.15.2. -/
+theorem wit_read_unpack_messages :
+    errOf (wRead (.int (-1)) (.int (-1)) vFalse
+      ((wInit [lit "ab"]).1, { (wInit [lit "ab"]).2 with fixed := some (.obj 80 "list") })).2 =
+      some ("ValueError", "too many values to unpack (expected 2, got 3)") ∧
+    errOf (wRead (.int (-1)) (.int (-1)) vFalse
+      ((wInit [lit "ab"]).1, { (wInit [lit "ab"]).2 with fixed := some (.obj 82 "dict") })).2 =
+      some ("ValueError", "too many values to unpack (expected 2, got 3)") ∧
+    errOf (wRead (.int (-1)) (.int (-1)) vFalse
+      ((wInit [lit "ab"]).1, { (wInit [lit "ab"]).2 with
+        fixed := some (.obj 90 (String.ofList (List.replicate 250 'T'))) })).2 =
+      some ("TypeError", "cannot unpack non-iterable " ++ String.ofList (List.replicate 200 'T') ++ " object") ∧
+    errOf (wRead (.int (-1)) (.int (-1)) vFalse
+      ((wInit [lit "ab"]).1, { (wInit [lit "ab"]).2 with
+        fixed := some (.obj 91 (String.ofList (List.replicate 150 'é'))) })).2 =
+      some ("TypeError", "cannot unpack non-iterable " ++ String.ofList (List.replicate 100 'é') ++ " object") := by
+  decide +kernel
+
 /-! ## The `firstline` promise -/
 
 /-- **`read(size, firstline=True)` returns the lines before a decoding error that follows the first
@@ -409,16 +525,20 @@ theorem wit_read_firstline_raises :
 /-! ## Row-level conjunctions -/
 
 /-- `StreamReader.read`: the operations, the whole body and the `chars` bound. -/
-def StreamReaderReadAll : Prop := ReadOpsSpec ∧ ReadBodySpec ∧ ReadCharsBound
+def StreamReaderReadAll : Prop :=
+  ReadOpsSpec ∧ ReadBAOpsSpec ∧ ReadUnpackSpec ∧ ReadBodySpec ∧ ReadCharsBound
 
 theorem streamReaderReadAll_proven : StreamReaderReadAll :=
-  ⟨readOpsSpec_proven, readBodySpec_proven, readCharsBound_proven⟩
+  ⟨readOpsSpec_proven, readBAOpsSpec_proven, readUnpackSpec_proven, readBodySpec_proven,
+    readCharsBound_proven⟩
 
 /-- `StreamReader.readline`: the operations and the whole body, with `self.read` any callable; the
 base `read` it calls by default (`srReadCall`) is pinned by `ReadBodySpec`. -/
-def StreamReaderReadlineAll : Prop := ReadOpsSpec ∧ ReadlineBodySpec ∧ ReadBodySpec
+def StreamReaderReadlineAll : Prop :=
+  ReadOpsSpec ∧ ReadBAOpsSpec ∧ ReadUnpackSpec ∧ ReadlineBodySpec ∧ ReadBodySpec
 
 theorem streamReaderReadlineAll_proven : StreamReaderReadlineAll :=
-  ⟨readOpsSpec_proven, readlineBodySpec_proven, readBodySpec_proven⟩
+  ⟨readOpsSpec_proven, readBAOpsSpec_proven, readUnpackSpec_proven, readlineBodySpec_proven,
+    readBodySpec_proven⟩
 
 end PyLean.UnicodeObj.CodecsPy

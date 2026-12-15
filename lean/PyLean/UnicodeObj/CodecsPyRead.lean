@@ -41,8 +41,20 @@ The answer is then the stop bound of `data[:exc.start]`, converted by `sliceIdx`
 `None` is no bound (the whole of `data`), an `int` its value, an object with `__index__` the hook's answer or exception, any other builtin the
 `TypeError` "slice indices must be integers or have an __index__ method".
 
+**`bytearray` objects.** `bytearray` is mutable and `+=` extends it in place, so its identity is
+modelled: the state holds a heap of `bytearray` objects (`RB.heap`, each its bytes and its count of
+exported buffers), and a `bytearray` object is the reference `.obj a "bytearray"`. `__init__`'s
+`self._empty_charbuffer = self.charbuffertype(); self.charbuffer = self._empty_charbuffer`
+(codecs.py:450-451) makes the two attributes one object when `charbuffertype` is `bytearray`, as do
+:530 and `line = self._empty_charbuffer` (:561); `self.charbuffer += newchars` (:523), `data += ...`
+(:571), `line += data` (:573) and `lines[-1] += self.charbuffer` (:583) then mutate that object
+(`iaddR`). Builtin operations that make a `bytearray` (slicing, `+`, `splitlines`, `join`) make a new
+object; user code given a `bytearray` object gets the reference and may read or change it through
+the state.
+
 **Builtin operations** are computed with CPython's messages for `str`, `bytes`, `bytearray`, `int`,
-`bool`, `None` and lists; user objects go to the hooks (`Hooks`, `RX`). An instance of a `str` or
+`bool`, `None` and lists; user objects go to the hooks (`Hooks`, `RX`), with the operands
+themselves. An instance of a `str` or
 `bytes` subclass is a user object (`Val.obj`): its operators, methods, `len` and slicing dispatch
 through its type, so they are hooks (a subclass that overrides nothing behaves as `str`), but two
 places test the type itself and read the data without dispatch: `''.join` accepts an item that passes
@@ -59,14 +71,27 @@ scope) and no property, `__getattr__` override or `__setattr__` for them; the li
 `self.linebuffer` is not shared with user code; a user object's `splitlines` answers a list;
 `isinstance` at :569-570 runs no user code (no `__class__` property or `__getattribute__` override on
 the object, no metaclass `__instancecheck__`, which `str` and `bytes` do not have); comparisons
-involving an exact tuple go to the hook.
+involving an exact tuple go to the hook. Every `bytearray` object the reader, the world or a hook
+answer holds is a heap reference (`Val.bytearray`, a value with no identity, stands for a fresh
+object nothing else refers to); a user object's `__release_buffer__` runs no code.
 -/
 
 namespace PyLean.UnicodeObj.CodecsPy
 
 open PyLean PyLean.UnicodeObj PyLean.UnicodeObj.Codecs
 
-/-- The attributes of a `StreamReader` instance that `read` and `readline` use. -/
+/-- A `bytearray` object: its bytes and its count of exported buffers (`ob_exports`,
+Objects/bytearrayobject.c:68-85, :128-136): a `memoryview` user code holds raises it, and
+`bytes.join`/`bytearray.join` raise it while they run. -/
+structure BA where
+  data : Bytes
+  exports : Nat := 0
+
+/-- The attributes of a `StreamReader` instance that `read` and `readline` use, and the
+`bytearray` objects that exist (`heap`, by address): `bytearray` is mutable, so its identity is
+modelled. A `bytearray` object is the value `.obj a "bytearray"` with `a` an address in `heap`
+(`baAt`); every variable, attribute or list item holding it holds that reference, so `+=`, which
+`bytearray` performs in place (`sq_inplace_concat`), is seen through every alias. -/
 structure RB where
   stream : Val
   errors : Val
@@ -74,6 +99,7 @@ structure RB where
   empty : Val
   charbuffer : Val
   linebuffer : Option (List Val)
+  heap : List BA := []
 
 abbrev RS (σ : Type) := RB × σ
 
@@ -115,6 +141,10 @@ structure RX (S : Type) where
   strSub : Val → Option Str
   /-- For a user object: whether it is an instance of a `bytes` subclass. -/
   bytesSub : Val → Bool
+  /-- For a user object, in a state: its size when it is an exact `list` (`Py_SIZE`) or an exact
+  `dict` (`PyDict_Size`), `none` for any other object (Python/ceval.c:2414-2416; reading it runs no
+  code). -/
+  seqSize : Val → S → Option Nat
 
 variable {σ : Type}
 
@@ -123,6 +153,54 @@ def rget {α : Type} (f : RB → α) : PyS (RS σ) α := fun s => (s, .ok (f s.1
 
 /-- `self.<attr> = ...`. -/
 def rset (f : RB → RB) : PyS (RS σ) Unit := fun s => ((f s.1, s.2), .ok ())
+
+/-! ## `bytearray` objects -/
+
+/-- The `bytearray` object `v` refers to: its address and its state. -/
+def baAt (b : RB) (v : Val) : Option (Nat × BA) :=
+  match v with
+  | .obj a tp => if tp = "bytearray" then (b.heap[a]?).map fun x => (a, x) else none
+  | _ => none
+
+/-- What a builtin operation reads from `v`: a `bytearray` object's current bytes, any other value
+as it is. -/
+def deref (b : RB) (v : Val) : Val :=
+  match baAt b v with
+  | some (_, x) => .bytearray x.data
+  | none => v
+
+/-- The current bytes of the object at `a`. -/
+def baData (b : RB) (a : Nat) : Bytes := ((b.heap[a]?).map (·.data)).getD []
+
+/-- A new `bytearray` object holding `x` (no exports). -/
+def newBA (x : Bytes) : PyS (RS σ) Val := fun s =>
+  (({ s.1 with heap := s.1.heap ++ [{ data := x }] }, s.2), .ok (.obj s.1.heap.length "bytearray"))
+
+/-- New `bytearray` objects, in order. -/
+def newBAs : List Bytes → PyS (RS σ) (List Val)
+  | [] => pure []
+  | x :: xs => do let v ← newBA x; let vs ← newBAs xs; pure (v :: vs)
+
+/-- A builtin operation's answer: a `bytearray` value is a new object. -/
+def newObj (v : Val) : PyS (RS σ) Val :=
+  match v with
+  | .bytearray x => newBA x
+  | v => pure v
+
+/-- The object at `a` changed by `f`. -/
+def baMod (a : Nat) (f : BA → BA) (s : RS σ) : RS σ :=
+  match s.1.heap[a]? with
+  | some x => ({ s.1 with heap := s.1.heap.set a (f x) }, s.2)
+  | none => s
+
+/-- `PyObject_GetBuffer` / `PyBuffer_Release` on the object at `a`: `ob_exports` up, down
+(Objects/bytearrayobject.c:84, :103). -/
+def baInc (a : Nat) (s : RS σ) : RS σ := baMod a (fun x => { x with exports := x.exports + 1 }) s
+def baDec (a : Nat) (s : RS σ) : RS σ := baMod a (fun x => { x with exports := x.exports - 1 }) s
+
+/-- The `BufferError` of resizing an exported `bytearray` (`_canresize`,
+Objects/bytearrayobject.c:128-136). -/
+def bufErr : PyExc := .named "BufferError" "Existing exports of data: object cannot be re-sized"
 
 /-! ## Builtin operations -/
 
@@ -151,32 +229,38 @@ def cmpInt (op : String) (x y : Int) : Bool :=
 
 /-- `a op b` for an ordering `op`, used where one operand is an `int` (`chars < 0`, `chars >= 0`,
 `size < 0`, `len(...) >= chars`, `readsize < 8000`): two ints compare (`long_richcompare`); a user
-object or a tuple decides through the hook; any other builtin pair has no ordering, and
-`PyObject_RichCompare` raises (`do_richcompare`, Objects/object.c:1049-1094, message :1086-1090). -/
-def cmpV (X : RX (RS σ)) (op : String) (a b : Val) : PyS (RS σ) Bool :=
-  match intOf a, intOf b with
-  | some x, some y => pure (cmpInt op x y)
+object or a tuple decides through the hook, which gets the operands themselves; any other builtin
+(a `bytearray` object included) has no ordering against an `int`, and `PyObject_RichCompare` raises
+(`do_richcompare`, Objects/object.c:1049-1094, message :1086-1090). -/
+def cmpR (X : RX (RS σ)) (op : String) (a b : Val) : PyS (RS σ) Bool := fun s =>
+  let a' := deref s.1 a
+  let b' := deref s.1 b
+  match intOf a', intOf b' with
+  | some x, some y => (s, .ok (cmpInt op x y))
   | _, _ =>
-    if plainUser a || plainUser b || isTup a || isTup b then X.cmp op a b
-    else PyS.raise' (.typeError
-      s!"'{op}' not supported between instances of '{a.tpName}' and '{b.tpName}'")
+    if plainUser a' || plainUser b' || isTup a' || isTup b' then X.cmp op a b s
+    else (s, .error (.typeError
+      s!"'{op}' not supported between instances of '{a'.tpName}' and '{b'.tpName}'"))
 
-/-- `a != b` (:593): `str`/`str` and bytes-like pairs by content, ints by value, a user object or a
-tuple through the hook, and any other pair by identity (`object.__ne__`), which for these fresh
-values is "different" except `None` and `None`. -/
-def neV (X : RX (RS σ)) (a b : Val) : PyS (RS σ) Bool :=
-  match a, b with
-  | .str x, .str y => pure (x != y)
+/-- `a != b` (:594): `str`/`str` and bytes-like pairs (a `bytearray` object's current bytes) by
+content, ints by value, a user object or a tuple through the hook (given the operands themselves),
+and any other pair by identity (`object.__ne__`), which for these values is "different" except
+`None` and `None` and an object and itself. -/
+def neR (X : RX (RS σ)) (a b : Val) : PyS (RS σ) Bool := fun s =>
+  let a' := deref s.1 a
+  let b' := deref s.1 b
+  match a', b' with
+  | .str x, .str y => (s, .ok (x != y))
   | .bytes x, .bytes y | .bytes x, .bytearray y | .bytearray x, .bytes y
-  | .bytearray x, .bytearray y => pure (x != y)
+  | .bytearray x, .bytearray y => (s, .ok (x != y))
   | _, _ =>
-    match intOf a, intOf b with
-    | some x, some y => pure (x != y)
+    match intOf a', intOf b' with
+    | some x, some y => (s, .ok (x != y))
     | _, _ =>
-      if plainUser a || plainUser b || isTup a || isTup b then X.cmp "!=" a b
-      else pure !(a.is b)
+      if plainUser a' || plainUser b' || isTup a' || isTup b' then X.cmp "!=" a b s
+      else (s, .ok !(a.is b))
 
-/-- `len(v)` (`PyObject_Size`). -/
+/-- `len(v)` (`PyObject_Size`) of a value. -/
 def lenV (X : RX (RS σ)) (v : Val) : PyS (RS σ) Nat :=
   match v with
   | .str s | .bytes s | .bytearray s => pure s.length
@@ -185,25 +269,67 @@ def lenV (X : RX (RS σ)) (v : Val) : PyS (RS σ) Nat :=
   | v => if (intOf v).isSome then PyS.raise' (.typeError "object of type 'bool' has no len()")
          else X.len v
 
+/-- `len(v)`: a `bytearray` object's current size (`bytearray_length`,
+Objects/bytearrayobject.c:394-398). -/
+def lenR (X : RX (RS σ)) (v : Val) : PyS (RS σ) Nat := fun s => lenV X (deref s.1 v) s
+
+/-- `bool(v)`: a `bytearray` object is true when non-empty. -/
+def truthR (H : Hooks (RS σ)) (v : Val) : PyS (RS σ) Bool := fun s => truthV H (deref s.1 v) s
+
+/-- `_PyEval_SliceIndex` of a slice bound: a `bytearray` object has no `__index__`. -/
+def sliceIdxR (H : Hooks (RS σ)) (v : Val) : PyS (RS σ) (Option Int) := fun s =>
+  sliceIdx H (deref s.1 v) s
+
 /-- Where `seq[:stop]` ends in a sequence of length `len` (`PySlice_AdjustIndices`, step 1). -/
 def stopOf (stop : Option Int) (len : Nat) : Nat :=
   match stop with
   | none => len
   | some n => if n < 0 then (n + len).toNat else min n.toNat len
 
-/-- `v[:stop]`: `BINARY_SLICE`, then the type's `mp_subscript`; the stop bound goes through
-`_PyEval_SliceIndex` (`sliceIdx`). -/
-def sliceTo (H : Hooks (RS σ)) (X : RX (RS σ)) (v stop : Val) : PyS (RS σ) Val :=
-  match v with
-  | .str s => do let i ← sliceIdx H stop; pure (.str (s.take (stopOf i s.length)))
-  | .bytes b => do let i ← sliceIdx H stop; pure (.bytes (b.take (stopOf i b.length)))
-  | .bytearray b => do let i ← sliceIdx H stop; pure (.bytearray (b.take (stopOf i b.length)))
-  | .none | .int _ => PyS.raise' (.typeError s!"'{v.tpName}' object is not subscriptable")
-  | v => X.sliceTo v stop
+/-- The current bytes of the object at `a`, read now. -/
+def baRead (a : Nat) : PyS (RS σ) Bytes := fun s => (s, .ok (baData s.1 a))
 
-/-- `a += b` (`PyNumber_InPlaceAdd`): `str` concatenation (`PyUnicode_Append`), `bytes` through
-`sq_concat`, `bytearray` through `sq_inplace_concat`, ints; a user object or a tuple through the
-hook; anything else the "+=" `TypeError`. -/
+/-- `v[:stop]`: `BINARY_SLICE` (Python/bytecodes.c:1079-1106): `str` through
+`_PyUnicode_BinarySlice`, any other type through `PySlice_New` and `mp_subscript`. The stop bound
+goes through `_PyEval_SliceIndex` (`sliceIdxR`) first; a `bytearray` object's bytes are read after
+it (`bytearray_subscript_lock_held`, Objects/bytearrayobject.c:551-561: `PySlice_Unpack`, whose
+`__index__` may run code, then the size and the copy) into a new `bytearray`. -/
+def sliceToR (H : Hooks (RS σ)) (X : RX (RS σ)) (v stop : Val) : PyS (RS σ) Val := fun s =>
+  match baAt s.1 v with
+  | some (a, _) =>
+    (do let i ← sliceIdxR H stop; let x ← baRead a; newBA (x.take (stopOf i x.length))) s
+  | none =>
+    match v with
+    | .str t => (do let i ← sliceIdxR H stop; pure (Val.str (t.take (stopOf i t.length)))) s
+    | .bytes t => (do let i ← sliceIdxR H stop; pure (Val.bytes (t.take (stopOf i t.length)))) s
+    | .bytearray t => (do let i ← sliceIdxR H stop; newBA (t.take (stopOf i t.length))) s
+    | .none | .int _ => (s, .error (.typeError s!"'{v.tpName}' object is not subscriptable"))
+    | v => X.sliceTo v stop s
+
+/-- `v[start:]`, as `sliceToR`. -/
+def sliceFromR (H : Hooks (RS σ)) (v start : Val) : PyS (RS σ) Val := fun s =>
+  match baAt s.1 v with
+  | some (a, _) =>
+    (do let i ← sliceIdxR H start; let x ← baRead a; newBA (x.drop (startOf i x.length))) s
+  | none =>
+    match v with
+    | .str t => (do let i ← sliceIdxR H start; pure (Val.str (t.drop (startOf i t.length)))) s
+    | .bytes t => (do let i ← sliceIdxR H start; pure (Val.bytes (t.drop (startOf i t.length)))) s
+    | .bytearray t => (do let i ← sliceIdxR H start; newBA (t.drop (startOf i t.length))) s
+    | .none | .int _ => (s, .error (.typeError s!"'{v.tpName}' object is not subscriptable"))
+    | v => H.slice v start s
+
+/-- `a + b`: a user object or a tuple goes to the hook with the operands themselves; otherwise
+`addV` on what they hold (`bytes + bytearray` is `bytes`; `bytearray + bytes-like` a new
+`bytearray`, `PyByteArray_Concat`, Objects/bytearrayobject.c:356-389). -/
+def addR (H : Hooks (RS σ)) (a b : Val) : PyS (RS σ) Val := fun s =>
+  let a' := deref s.1 a
+  let b' := deref s.1 b
+  if userV a' || userV b' || isTup a' || isTup b' then H.add a b s
+  else (do let r ← addV H a' b'; newObj r) s
+
+/-- `a += b` (`PyNumber_InPlaceAdd`) on values: `str` concatenation (`PyUnicode_Append`), `bytes`
+through `sq_concat`, ints; anything else the "+=" `TypeError`. -/
 def iaddV (X : RX (RS σ)) (a b : Val) : PyS (RS σ) Val :=
   if userV a || userV b || isTup a || isTup b then X.iadd a b else
   match a, b with
@@ -217,7 +343,30 @@ def iaddV (X : RX (RS σ)) (a b : Val) : PyS (RS σ) Val :=
   | _, _ => PyS.raise' (.typeError
       s!"unsupported operand type(s) for +=: '{a.tpName}' and '{b.tpName}'")
 
-/-- `readsize *= 2` (:609). -/
+/-- `a += b`: a user object or a tuple goes to the hook with the operands themselves (a user
+`__iadd__` may mutate and answer `a`, or answer another object). A `bytearray` object `a` is
+extended in place and is the answer (`bytearray_iconcat_lock_held`,
+Objects/bytearrayobject.c:401-427): `b`'s buffer is requested first (a bytes-like; otherwise
+"can't concat T to bytearray"), which exports `a` when `b` is `a`; an empty `b` leaves `a`
+unchanged (`bytearray_resize_lock_held` returns at :282-284, before the export check); otherwise
+`a` must have no exports (`_canresize`, :128-136, `BufferError`), and its bytes become `x ++ y`, `y`
+read before the store (so `a += a` with `a` non-empty raises). Any other pair is `iaddV` on what
+the operands hold, a `bytearray` answer a new object. -/
+def iaddR (X : RX (RS σ)) (a b : Val) : PyS (RS σ) Val := fun s =>
+  let a' := deref s.1 a
+  let b' := deref s.1 b
+  if userV a' || userV b' || isTup a' || isTup b' then X.iadd a b s else
+  match baAt s.1 a with
+  | some (p, x) =>
+    match b' with
+    | .bytes y | .bytearray y =>
+      if y.isEmpty then (s, .ok a)
+      else if 0 < x.exports + (if a.is b then 1 else 0) then (s, .error bufErr)
+      else (baMod p (fun z => { z with data := x.data ++ y }) s, .ok a)
+    | _ => (s, .error (.typeError s!"can't concat {b'.tpName} to bytearray"))
+  | none => (do let r ← iaddV X a' b'; newObj r) s
+
+/-- `readsize *= 2` (:609) on values. -/
 def imulV (X : RX (RS σ)) (v : Val) : PyS (RS σ) Val :=
   match v with
   | .int n => pure (.int (n * 2))
@@ -227,17 +376,31 @@ def imulV (X : RX (RS σ)) (v : Val) : PyS (RS σ) Val :=
   | .none => PyS.raise' (.typeError "unsupported operand type(s) for *=: 'NoneType' and 'int'")
   | v => X.imul v (.int 2)
 
-/-- `v.splitlines(keepends=k)`: `str.splitlines` (`unicode_splitlines_impl`, Objects/unicodeobject.c:13107-13112,
-→ `PyUnicode_Splitlines`, :10299-10332), `bytes`/`bytearray.splitlines` (`stringlib_splitlines`,
-Objects/bytesobject.c:2594-2602, Objects/bytearrayobject.c:2674-2682), a user object's
-answer; `None`, `int` and tuples have no such attribute. -/
-def splitL (X : RX (RS σ)) (v : Val) (keep : Bool) : PyS (RS σ) (List Val) :=
-  match v with
-  | .str x => pure ((StrSearch.strSplitlines x keep).map .str)
-  | .bytes x => pure ((StrSearch.bytesSplitlines x keep).map .bytes)
-  | .bytearray x => pure ((StrSearch.bytesSplitlines x keep).map .bytearray)
-  | .none | .int _ | .tuple _ _ true => PyS.raise' (attrMissing v.tpName "splitlines")
-  | v => X.splitlines v keep
+/-- `readsize *= 2`: a `bytearray` object repeats in place (`bytearray_irepeat_lock_held`,
+Objects/bytearrayobject.c:472-496: a resize, refused while exported unless the size stays). -/
+def imulR (X : RX (RS σ)) (v : Val) : PyS (RS σ) Val := fun s =>
+  match baAt s.1 v with
+  | some (p, x) =>
+    if x.data.isEmpty then (s, .ok v)
+    else if 0 < x.exports then (s, .error bufErr)
+    else (baMod p (fun z => { z with data := x.data ++ x.data }) s, .ok v)
+  | none => (do let r ← imulV X v; newObj r) s
+
+/-- `v.splitlines(keepends=k)`: `str.splitlines` (`unicode_splitlines_impl`,
+Objects/unicodeobject.c:13107-13112, → `PyUnicode_Splitlines`, :10299-10332), `bytes.splitlines`
+(`stringlib_splitlines`, Objects/bytesobject.c:2594-2602), `bytearray.splitlines`
+(Objects/bytearrayobject.c:2675-2682) on the object's current bytes, each line a new `bytearray`;
+a user object's answer; `None`, `int` and tuples have no such attribute. -/
+def splitR (X : RX (RS σ)) (v : Val) (keep : Bool) : PyS (RS σ) (List Val) := fun s =>
+  match baAt s.1 v with
+  | some (_, x) => newBAs (StrSearch.bytesSplitlines x.data keep) s
+  | none =>
+    match v with
+    | .str x => (s, .ok ((StrSearch.strSplitlines x keep).map .str))
+    | .bytes x => (s, .ok ((StrSearch.bytesSplitlines x keep).map .bytes))
+    | .bytearray x => newBAs (StrSearch.bytesSplitlines x keep) s
+    | .none | .int _ | .tuple _ _ true => (s, .error (attrMissing v.tpName "splitlines"))
+    | v => X.splitlines v keep s
 
 /-- `lst[0]` of a list. -/
 def item0L : List Val → PyS (RS σ) Val
@@ -251,20 +414,46 @@ def bufTry (X : RX (RS σ)) (v : Val) : PyS (RS σ) (Option Bytes) := fun s =>
   | (s1, .ok r) => (s1, .ok r)
   | (s1, .error _) => (s1, .ok none)
 
-/-- The items of `b''.join(list)` (`STRINGLIB(bytes_join_lock_held)`, Objects/stringlib/join.h:7-154):
-an exact `bytes` item is taken as is (:55-60), any other goes through `PyObject_GetBuffer`, whose
-failure (the hook's `none` or its exception) is replaced by the `TypeError` of :65-70. -/
-def bytesJoinR (X : RX (RS σ)) : Nat → List Val → PyS (RS σ) (List Bytes)
+/-- An item's buffer in `bytes_join`: bytes taken now, or a `bytearray` object read at the copy. -/
+inductive JB where
+  | val (b : Bytes)
+  | ref (a : Nat)
+
+/-- The pre-pass of `STRINGLIB(bytes_join_lock_held)` (Objects/stringlib/join.h:51-102): an exact
+`bytes` item is taken as is (:55-60); a `bytearray` object's buffer is requested (its exports go up,
+:65); any other item goes through `PyObject_GetBuffer`, whose failure (the hook's `none` or its
+exception) is replaced by the `TypeError` of :65-71; on that error the buffers already taken are
+released (:146-148). -/
+def bjAcq (X : RX (RS σ)) : Nat → List Val → PyS (RS σ) (List JB)
   | _, [] => pure []
-  | i, v :: rest => do
-    let b ← match v with
-      | .bytes b | .bytearray b => pure (some b)
-      | .obj _ _ | .tuple _ _ false => bufTry X v
-      | _ => pure none
-    match b with
-    | some b => do let r ← bytesJoinR X (i + 1) rest; pure (b :: r)
-    | none => PyS.raise' (.typeError
-        s!"sequence item {i}: expected a bytes-like object, {String.ofList (cutUtf8 80 v.tpName.toList)} found")
+  | i, v :: rest => fun s =>
+    match baAt s.1 v with
+    | some (a, _) =>
+      match bjAcq X (i + 1) rest (baInc a s) with
+      | (s2, .ok r) => (s2, .ok (.ref a :: r))
+      | (s2, .error e) => (baDec a s2, .error e)
+    | none =>
+      (do
+        let b ← match v with
+          | .bytes b | .bytearray b => pure (some b)
+          | .obj _ _ | .tuple _ _ false => bufTry X v
+          | _ => pure none
+        match b with
+        | some b => do let r ← bjAcq X (i + 1) rest; pure (JB.val b :: r)
+        | none => PyS.raise' (.typeError
+            s!"sequence item {i}: expected a bytes-like object, {String.ofList (cutUtf8 80 v.tpName.toList)} found")) s
+
+/-- The copy (join.h:110-139), reading each `bytearray` object's bytes now. -/
+def bjCopy (r : List JB) (b : RB) : List Bytes :=
+  r.map fun j => match j with
+    | .val x => x
+    | .ref a => baData b a
+
+/-- The release of the buffers (join.h:146-148). -/
+def bjRel (r : List JB) (s : RS σ) : RS σ :=
+  r.foldl (fun s j => match j with
+    | .ref a => baDec a s
+    | .val _ => s) s
 
 /-- An item as `_PyUnicode_JoinArray` sees it: `PyUnicode_Check` (Objects/unicodeobject.c:10116),
 true for a `str` and for an instance of a `str` subclass, whose characters are then copied
@@ -276,12 +465,18 @@ def strItem (X : RX (RS σ)) (v : Val) : Option Str :=
   | .obj _ _ => if (intOf v).isSome then none else X.strSub v
   | _ => none
 
+/-- `strItem`, a `bytearray` object being no `str`. -/
+def strItemR (X : RX (RS σ)) (b : RB) (v : Val) : Option Str :=
+  match baAt b v with
+  | some _ => none
+  | none => strItem X v
+
 /-- The items of `''.join(list)` (`PyUnicode_Join`, Objects/unicodeobject.c:10020-10042, then
 `_PyUnicode_JoinArray`, :10045-10209): each must pass `PyUnicode_Check` (:10116-10121). -/
-def strJoinR (X : RX (RS σ)) : Nat → List Val → Py (List Str)
+def strJoinR (X : RX (RS σ)) (b : RB) : Nat → List Val → Py (List Str)
   | _, [] => .ok []
-  | i, v :: rest => match strItem X v with
-    | some x => do let r ← strJoinR X (i + 1) rest; pure (x :: r)
+  | i, v :: rest => match strItemR X b v with
+    | some x => do let r ← strJoinR X b (i + 1) rest; pure (x :: r)
     | none => .error (.typeError
       s!"sequence item {i}: expected str instance, {String.ofList (cutUtf8 80 v.tpName.toList)} found")
 
@@ -290,31 +485,54 @@ method, no code runs; `None`, `int` and tuples have none, and the `AttributeErro
 `arg` is evaluated; a user object's load is the hook), then `arg` is evaluated (a list `some items`,
 or `None`), then the call: no iteration protocol runs over a list, and `None` is no iterable
 (`PySequence_Fast`'s "can only join an iterable", Objects/unicodeobject.c:10027-10030 and
-Objects/stringlib/join.h:161-164). -/
-def joinV (X : RX (RS σ)) (sep : Val) (arg : PyS (RS σ) (Option (List Val))) : PyS (RS σ) Val :=
-  match sep with
-  | .str s => do
-    match ← arg with
-    | some items => match strJoinR X 0 items with
-      | .ok xs => pure (.str (s.intercalate xs))
-      | .error e => PyS.raise' e
-    | none => PyS.raise' (.typeError "can only join an iterable")
-  | .bytes s => do
-    match ← arg with
-    | some items => do let xs ← bytesJoinR X 0 items; pure (.bytes (s.intercalate xs))
-    | none => PyS.raise' (.typeError "can only join an iterable")
-  | .bytearray s => do
-    match ← arg with
-    | some items => do let xs ← bytesJoinR X 0 items; pure (.bytearray (s.intercalate xs))
-    | none => PyS.raise' (.typeError "can only join an iterable")
-  | .none | .int _ | .tuple _ _ true => PyS.raise' (attrMissing sep.tpName "join")
-  | v => do let f ← X.join v; let a ← arg; f a
+Objects/stringlib/join.h:161-164). A `bytearray` separator object is exported while the join runs
+(`bytearray_join_impl`, Objects/bytearrayobject.c:2631-2639), its bytes are read at the copy, and
+the answer is a new `bytearray`. -/
+def joinR (X : RX (RS σ)) (sep : Val) (arg : PyS (RS σ) (Option (List Val))) : PyS (RS σ) Val :=
+  fun s =>
+  match baAt s.1 sep with
+  | some (a, _) =>
+    match arg s with
+    | (s1, .ok (some items)) =>
+      match bjAcq X 0 items (baInc a s1) with
+      | (s2, .ok r) =>
+        newBA ((baData s2.1 a).intercalate (bjCopy r s2.1)) (baDec a (bjRel r s2))
+      | (s2, .error e) => (baDec a s2, .error e)
+    | (s1, .ok none) => (s1, .error (.typeError "can only join an iterable"))
+    | (s1, .error e) => (s1, .error e)
+  | none =>
+    match sep with
+    | .str t =>
+      match arg s with
+      | (s1, .ok (some items)) => match strJoinR X s1.1 0 items with
+        | .ok xs => (s1, .ok (.str (t.intercalate xs)))
+        | .error e => (s1, .error e)
+      | (s1, .ok none) => (s1, .error (.typeError "can only join an iterable"))
+      | (s1, .error e) => (s1, .error e)
+    | .bytes t =>
+      match arg s with
+      | (s1, .ok (some items)) =>
+        match bjAcq X 0 items s1 with
+        | (s2, .ok r) => (bjRel r s2, .ok (.bytes (t.intercalate (bjCopy r s2.1))))
+        | (s2, .error e) => (s2, .error e)
+      | (s1, .ok none) => (s1, .error (.typeError "can only join an iterable"))
+      | (s1, .error e) => (s1, .error e)
+    | .bytearray t =>
+      match arg s with
+      | (s1, .ok (some items)) =>
+        match bjAcq X 0 items s1 with
+        | (s2, .ok r) => newBA (t.intercalate (bjCopy r s2.1)) (bjRel r s2)
+        | (s2, .error e) => (s2, .error e)
+      | (s1, .ok none) => (s1, .error (.typeError "can only join an iterable"))
+      | (s1, .error e) => (s1, .error e)
+    | .none | .int _ | .tuple _ _ true => (s, .error (attrMissing sep.tpName "join"))
+    | v => (do let f ← X.join v; let a ← arg; f a) s
 
 /-- `(isinstance(data, str) and data.endswith("\r")) or (isinstance(data, bytes) and
-data.endswith(b"\r"))` (:569-570): for a `str`/`bytes` the builtin `endswith`; for an instance of a
-`str` (or `bytes`) subclass the method call `data.endswith("\r")` (`b"\r"`), any answer, whose truth
-is tested once (a false answer goes on to `isinstance(data, bytes)`, false for a `str` subclass and
-vice versa); anything else is neither. -/
+data.endswith(b"\r"))` (:569-570) on a value: for a `str`/`bytes` the builtin `endswith`; for an
+instance of a `str` (or `bytes`) subclass the method call `data.endswith("\r")` (`b"\r"`), any answer,
+whose truth is tested once (a false answer goes on to `isinstance(data, bytes)`, false for a `str`
+subclass and vice versa); anything else (a `bytearray`) is neither. -/
 def endsCR (H : Hooks (RS σ)) (X : RX (RS σ)) (data : Val) : PyS (RS σ) Bool :=
   match data with
   | .str s => pure (s.getLast? == some 13)
@@ -330,6 +548,64 @@ def endsCR (H : Hooks (RS σ)) (X : RX (RS σ)) (data : Val) : PyS (RS σ) Bool 
     else pure false
   | _ => pure false
 
+/-- The `\r` test on `data`: a `bytearray` object is neither a `str` nor a `bytes`. -/
+def endsR (H : Hooks (RS σ)) (X : RX (RS σ)) (data : Val) : PyS (RS σ) Bool := fun s =>
+  endsCR H X (deref s.1 data) s
+
+/-- `%.200s` of a type's `tp_name` in `PyErr_Format` (`unicode_fromformat_write_utf8`,
+Objects/unicodeobject.c:2623-2661): at most 200 bytes of its UTF-8, an incomplete sequence at the
+cut dropped (a `tp_name` is valid UTF-8). -/
+def tp200 (v : Val) : String := String.ofList (cutUtf8 200 v.tpName.toList)
+
+/-- `iter(v)` inside unpacking, Python/ceval.c:2368-2378: a `TypeError` from an object whose type
+has no `__iter__` and is no sequence becomes "cannot unpack non-iterable %.200s object". -/
+def unpackIterR (H : Hooks (RS σ)) (v : Val) : PyS (RS σ) Itr := fun s =>
+  match iterV H v s with
+  | (s', .error (.typeError m)) =>
+    (s', .error (.typeError (if H.noIter v then s!"cannot unpack non-iterable {tp200 v} object" else m)))
+  | r => r
+
+/-- The third item exists (Python/ceval.c:2403-2428): for an exact `list`, `tuple` or `dict` whose
+size (read then) exceeds 2, "too many values to unpack (expected 2, got N)"; otherwise "(expected
+2)". A `bytearray`, `str` or `bytes` is none of these types. -/
+def tooMany (X : RX (RS σ)) (v : Val) : PyS (RS σ) (Val × Val) := fun s =>
+  let ll : Option Nat := match v with
+    | .tuple _ items true => some items.length
+    | .obj _ _ | .tuple _ _ false => if (intOf v).isSome then none else X.seqSize v s
+    | _ => none
+  match ll with
+  | some n =>
+    if 2 < n then (s, .error (.valueError s!"too many values to unpack (expected 2, got {n})"))
+    else (s, .error (.valueError "too many values to unpack (expected 2)"))
+  | none => (s, .error (.valueError "too many values to unpack (expected 2)"))
+
+/-- `a, b = v`: `UNPACK_SEQUENCE 2`. An exact tuple's size decides directly (two items, else "not
+enough values … got k" / "too many values … got k"); `None` and ints are not iterable; anything
+else goes through `_PyEval_UnpackIterableStackRef`, Python/ceval.c:2358-2428: `iter(v)`, two
+`next`s, then a third, whose item means too many values (`tooMany`). A `bytearray` object iterates
+its current bytes as ints (`bytearrayiter_next`, Objects/bytearrayobject.c:3043-3068; no code runs
+between the `next`s). -/
+def unpack2R (H : Hooks (RS σ)) (X : RX (RS σ)) (v : Val) : PyS (RS σ) (Val × Val) := fun s =>
+  let v' := deref s.1 v
+  match v' with
+  | .tuple _ [a, b] true => (s, .ok (a, b))
+  | .tuple _ items true =>
+    if items.length < 2 then
+      (s, .error (.valueError s!"not enough values to unpack (expected 2, got {items.length})"))
+    else (s, .error (.valueError s!"too many values to unpack (expected 2, got {items.length})"))
+  | .none | .int _ => (s, .error (.typeError s!"cannot unpack non-iterable {tp200 v'} object"))
+  | _ => (do
+    let it ← unpackIterR H v'
+    match ← nextI H it with
+    | none => PyS.raise' (.valueError "not enough values to unpack (expected 2, got 0)")
+    | some (a, it) =>
+      match ← nextI H it with
+      | none => PyS.raise' (.valueError "not enough values to unpack (expected 2, got 1)")
+      | some (b, it) =>
+        match ← nextI H it with
+        | none => pure (a, b)
+        | some _ => tooMany X v') s
+
 /-! ## StreamReader.read, codecs.py:457-535 -/
 
 /-- `exc.start` (:514): the member's `int`, or the override's code and answer. -/
@@ -344,7 +620,7 @@ def decodeTry (H : Hooks (RS σ)) (X : RX (RS σ)) (data : Val) : PyS (RS σ) (V
   let dec ← X.decode
   let e ← rget (·.errors)
   let r ← dec data e
-  unpack2 H r
+  unpack2R H X r
 
 /-- The `try`/`except UnicodeDecodeError` at :509-519. -/
 def decodeStep (H : Hooks (RS σ)) (X : RX (RS σ)) (data firstline : Val) :
@@ -355,31 +631,31 @@ def decodeStep (H : Hooks (RS σ)) (X : RX (RS σ)) (data firstline : Val) :
     if !X.ude exc then (s1, .error exc) else
       (do
         -- :512
-        if ← truthV H firstline then
+        if ← truthR H firstline then
           -- :513-514: `self.decode(data[:exc.start], self.errors)`: the load of `self.decode`,
           -- then `exc.start`, the slice, `self.errors`, the call, the unpacking
           let dec ← X.decode
           let st ← readStart X exc
-          let d ← sliceTo H X data st
+          let d ← sliceToR H X data st
           let e ← rget (·.errors)
           let r ← dec d e
-          let p ← unpack2 H r
+          let p ← unpack2R H X r
           -- :515-517
-          let lines ← splitL X p.1 true
+          let lines ← splitR X p.1 true
           if lines.length ≤ 1 then PyS.raise' exc else pure p
         else PyS.raise' exc) s1
 
 /-- `if chars >= 0: if len(self.charbuffer) >= chars: break` (:497-499). -/
 def readFull (X : RX (RS σ)) (chars : Val) : PyS (RS σ) Bool := do
-  if ← cmpV X ">=" chars (.int 0) then
+  if ← cmpR X ">=" chars (.int 0) then
     let cb ← rget (·.charbuffer)
-    let n ← lenV X cb
-    cmpV X ">=" (.int n) chars
+    let n ← lenR X cb
+    cmpR X ">=" (.int n) chars
   else pure false
 
 /-- `if size < 0: newdata = self.stream.read() else: newdata = self.stream.read(size)` (:501-504). -/
 def readNew (H : Hooks (RS σ)) (X : RX (RS σ)) (size : Val) : PyS (RS σ) Val := do
-  if ← cmpV X "<" size (.int 0) then
+  if ← cmpR X "<" size (.int 0) then
     let st ← rget (·.stream)
     H.method st "read" []
   else
@@ -395,19 +671,19 @@ def readLoop (H : Hooks (RS σ)) (X : RX (RS σ)) (size chars firstline : Val) :
     let newdata ← readNew H X size
     -- :506-508
     let bb ← rget (·.bytebuffer)
-    let data ← addV H bb newdata
-    if !(← truthV H data) then pure () else
+    let data ← addR H bb newdata
+    if !(← truthR H data) then pure () else
     -- :509-519
     let p ← decodeStep H X data firstline
     -- :521
-    let rest ← sliceFrom H data p.2
+    let rest ← sliceFromR H data p.2
     rset fun r => { r with bytebuffer := rest }
     -- :523
     let cb ← rget (·.charbuffer)
-    let cb' ← iaddV X cb p.1
+    let cb' ← iaddR X cb p.1
     rset fun r => { r with charbuffer := cb' }
     -- :525-526
-    if !(← truthV H newdata) then pure () else
+    if !(← truthR H newdata) then pure () else
     readLoop H X size chars firstline fuel
 
 /-- `if self.linebuffer: self.charbuffer = self._empty_charbuffer.join(self.linebuffer);
@@ -417,23 +693,23 @@ def readMerge (X : RX (RS σ)) : PyS (RS σ) Unit := do
   | some (_ :: _) =>
     -- `self._empty_charbuffer.join`, then `self.linebuffer` read again as the argument
     let e ← rget (·.empty)
-    let j ← joinV X e (rget (·.linebuffer))
+    let j ← joinR X e (rget (·.linebuffer))
     rset fun r => { r with charbuffer := j }
     rset fun r => { r with linebuffer := none }
   | _ => pure ()
 
 /-- The result at :527-534. -/
 def readResult (H : Hooks (RS σ)) (X : RX (RS σ)) (chars : Val) : PyS (RS σ) Val := do
-  if ← cmpV X "<" chars (.int 0) then
+  if ← cmpR X "<" chars (.int 0) then
     let r ← rget (·.charbuffer)
     let e ← rget (·.empty)
     rset fun b => { b with charbuffer := e }
     pure r
   else
     let cb ← rget (·.charbuffer)
-    let r ← sliceTo H X cb chars
+    let r ← sliceToR H X cb chars
     let cb2 ← rget (·.charbuffer)
-    let rest ← sliceFrom H cb2 chars
+    let rest ← sliceFromR H cb2 chars
     rset fun b => { b with charbuffer := rest }
     pure r
 
@@ -442,7 +718,7 @@ def srRead (H : Hooks (RS σ)) (X : RX (RS σ)) (fuel : Nat) (size chars firstli
     PyS (RS σ) Val := do
   readMerge X
   -- :489-492
-  let chars ← if ← cmpV X "<" chars (.int 0) then pure size else pure chars
+  let chars ← if ← cmpR X "<" chars (.int 0) then pure size else pure chars
   readLoop H X size chars firstline fuel
   readResult H X chars
 
@@ -461,12 +737,12 @@ def srReadCall (H : Hooks (RS σ)) (X : RX (RS σ)) (fuel : Nat) : RCall → PyS
 
 /-- `line.splitlines(keepends=False)[0]` (:557, :590, :593, :606). -/
 def firstNoEnd (X : RX (RS σ)) (line : Val) : PyS (RS σ) Val := do
-  let ls ← splitL X line false
+  let ls ← splitR X line false
   item0L ls
 
 /-- `if not keepends: line = line.splitlines(keepends=False)[0]`. -/
 def dropEnd (H : Hooks (RS σ)) (X : RX (RS σ)) (keepends line : Val) : PyS (RS σ) Val := do
-  if !(← truthV H keepends) then firstNoEnd X line else pure line
+  if !(← truthR H keepends) then firstNoEnd X line else pure line
 
 /-- `More than one line`: :576-591, with `lines = l0 :: rest` and `rest ≠ []`. -/
 def rlMany (H : Hooks (RS σ)) (X : RX (RS σ)) (keepends l0 : Val) (rest : List Val) :
@@ -476,13 +752,13 @@ def rlMany (H : Hooks (RS σ)) (X : RX (RS σ)) (keepends l0 : Val) (rest : List
   | r1 :: r2 :: rs =>
     -- :581-585: `lines[-1] += self.charbuffer; self.linebuffer = lines; self.charbuffer = None`
     let cb ← rget (·.charbuffer)
-    let last ← iaddV X ((r2 :: rs).getLastD .none) cb
+    let last ← iaddR X ((r2 :: rs).getLastD .none) cb
     rset fun b => { b with linebuffer := some (r1 :: (r2 :: rs).dropLast ++ [last]) }
     rset fun b => { b with charbuffer := .none }
   | r1 :: [] =>
     -- :588: `self.charbuffer = lines[0] + self.charbuffer`
     let cb ← rget (·.charbuffer)
-    let x ← addV H r1 cb
+    let x ← addR H r1 cb
     rset fun b => { b with charbuffer := x }
   | [] => pure ()
   -- :589-590
@@ -493,11 +769,11 @@ go on to :608-609. -/
 def rlEnd (H : Hooks (RS σ)) (X : RX (RS σ)) (size keepends data line : Val) :
     PyS (RS σ) (Option Val) := do
   -- :604 `if not data or size is not None:`
-  let stop ← if !(← truthV H data) then pure true
+  let stop ← if !(← truthR H data) then pure true
     else pure (match size with | .none => false | _ => true)
   if stop then
     -- :605-606 `if line and not keepends:`
-    if ← truthV H line then
+    if ← truthR H line then
       let l ← dropEnd H X keepends line
       pure (some l)
     else pure (some line)
@@ -506,10 +782,10 @@ def rlEnd (H : Hooks (RS σ)) (X : RX (RS σ)) (size keepends data line : Val) :
 /-- :565-571: `if data:` and, for a `str`/`bytes` ending in `\r`, `data += self.read(size=1, chars=1)`. -/
 def rlCR (H : Hooks (RS σ)) (X : RX (RS σ)) (R : RCall → PyS (RS σ) Val) (data : Val) :
     PyS (RS σ) Val := do
-  if ← truthV H data then
-    if ← endsCR H X data then
+  if ← truthR H data then
+    if ← endsR H X data then
       let d1 ← R .one
-      iaddV X data d1
+      iaddR X data d1
     else pure data
   else pure data
 
@@ -518,20 +794,20 @@ def rlOne (H : Hooks (RS σ)) (X : RX (RS σ)) (keepends l0 : Val) : PyS (RS σ)
   -- :592-593
   let l0w ← firstNoEnd X l0
   -- :594
-  if ← neV X l0 l0w then
+  if ← neR X l0 l0w then
     -- :596-597: `self._empty_charbuffer.join(lines[1:]) + self.charbuffer`, `lines[1:]` empty
     let e ← rget (·.empty)
-    let j ← joinV X e (pure (some []))
+    let j ← joinR X e (pure (some []))
     let cb ← rget (·.charbuffer)
-    let x ← addV H j cb
+    let x ← addR H j cb
     rset fun b => { b with charbuffer := x }
     -- :598-601
-    if ← truthV H keepends then pure (some l0) else pure (some l0w)
+    if ← truthR H keepends then pure (some l0) else pure (some l0w)
   else pure none
 
 /-- :608-609 `if readsize < 8000: readsize *= 2`. -/
 def rlNext (X : RX (RS σ)) (readsize : Val) : PyS (RS σ) Val := do
-  if ← cmpV X "<" readsize (.int 8000) then imulV X readsize else pure readsize
+  if ← cmpR X "<" readsize (.int 8000) then imulR X readsize else pure readsize
 
 /-- The `while True:` loop of :563-609; `fuel` bounds the iterations. -/
 def rlLoop (H : Hooks (RS σ)) (X : RX (RS σ)) (R : RCall → PyS (RS σ) Val) (size keepends : Val) :
@@ -543,8 +819,8 @@ def rlLoop (H : Hooks (RS σ)) (X : RX (RS σ)) (R : RCall → PyS (RS σ) Val) 
     -- :565-571
     let data ← rlCR H X R data
     -- :573-574
-    let line ← iaddV X line data
-    let lines ← splitL X line true
+    let line ← iaddR X line data
+    let lines ← splitR X line true
     -- :575-576
     match lines with
     | l0 :: r1 :: rs =>
@@ -581,7 +857,7 @@ def srReadline (H : Hooks (RS σ)) (X : RX (RS σ)) (R : RCall → PyS (RS σ) V
     dropEnd H X keepends line
   | _ =>
     -- :560-561
-    let readsize ← if ← truthV H size then pure size else pure (.int 72)
+    let readsize ← if ← truthR H size then pure size else pure (.int 72)
     let line ← rget (·.empty)
     rlLoop H X R size keepends fuel readsize line
 

@@ -4,7 +4,9 @@ import PyLean.UnicodeObj.CodecsPyStreamProps
 /-! Properties of `StreamReader.read` and `StreamReader.readline` (Lib/codecs.py:457-610). Each body
 is stated as the exact sequence of its steps over every world, decoder, `self.read` override,
 argument and state (`Step` stops at the first exception with the state it left), the loops by
-their base case and every step, and the builtin operations they use by exact equations. -/
+their base case and every step, and the builtin operations they use by exact equations: on values
+(`ReadOpsSpec`), on `bytearray` objects, whose `+=` mutates in place (`ReadBAOpsSpec`), and the
+unpacking `newchars, decodedbytes = ...` (`ReadUnpackSpec`). -/
 
 namespace PyLean.UnicodeObj.CodecsPy
 
@@ -18,135 +20,6 @@ theorem ite_app {α β : Type} (c : Prop) [Decidable c] (f g : α → β) (x : �
 def withCb {σ : Type} (s : RS σ) (v : Val) : RS σ := ({ s.1 with charbuffer := v }, s.2)
 def withBb {σ : Type} (s : RS σ) (v : Val) : RS σ := ({ s.1 with bytebuffer := v }, s.2)
 def withLb {σ : Type} (s : RS σ) (v : Option (List Val)) : RS σ := ({ s.1 with linebuffer := v }, s.2)
-
-/-! ## The builtin operations -/
-
-/-- **The operations `read`/`readline` apply to their values.**
-* `a op b` with an ordering `op`: two ints (`True`/`False` count as 1/0) compare exactly; a user
-  object or a tuple decides through the hook; any other pair raises
-  `TypeError("'op' not supported between instances of 'A' and 'B'")`;
-* `len(v)`: the length of a `str`/`bytes`/`bytearray`, `TypeError("object of type 'T' has no len()")`
-  for `None`, `int`, `bool`, the hook for a user object;
-* `v[:stop]` of a `str`/`bytes`/`bytearray` converts `stop` first (`_PyEval_SliceIndex`): `None`
-  is no bound, an `int` its value, a user object goes to `__index__` (its answer, or its exception
-  with the state it left), and a `str`, `bytes`, `bytearray` or tuple raises
-  `TypeError("slice indices must be integers or have an __index__ method")`; the result is the
-  prefix up to the clamped stop (from the end for a negative stop, the whole value for no bound),
-  the same type; `None`/`int` are not subscriptable;
-* `a += b`: `str` + `str`, `bytes`/`bytearray` + bytes-like concatenate (the left type kept);
-  `str` + other raises "can only concatenate str (not "T") to str", `bytes` + other "can't concat
-  T to bytes"; `None` + anything "unsupported operand type(s) for +=";
-* `v.splitlines(keepends=k)` of a `str` is `StrSearch.strSplitlines`, of `bytes`/`bytearray`
-  `bytesSplitlines` (the type kept); `None`/`int` raise `AttributeError`; a user object's answer;
-* `sep.join(arg)` of a `str` `sep` evaluates `arg` and, over a list whose items all pass
-  `PyUnicode_Check` (`strItem`: a `str`, or an instance of a `str` subclass, read as its characters
-  `RX.strSub`, never `True`/`False`, `bytes`, `int`, `None` or a tuple), answers their characters
-  joined by `sep`, and the first item `i` that does not pass raises "sequence item i: expected str
-  instance, T found"; over `None` it raises "can only join an iterable"; `b''.join` of a list whose first item
-  is a user object whose buffer request fails (the hook answers `none` or raises) raises "sequence
-  item 0: expected a bytes-like object, T found" in the state the hook left, the hook's own exception
-  replaced (Objects/stringlib/join.h:65-70); for a user `sep` the callee `sep.join` is loaded (its
-  hook, which may change the state) before `arg` is evaluated, and the loaded callable then runs on
-  `arg`'s value; `None.join` raises `AttributeError` without evaluating `arg`;
-* `a != b` on two `str`s or two bytes-likes compares content;
-* the `\r` test: a `str` or `bytes` ending in `\r` (not `bytearray`, `None`, an `int`, `True`,
-  `False` or a tuple); for an instance of a `str` subclass the truth of its `data.endswith("\r")`
-  method call, for a `bytes` subclass that of `data.endswith(b"\r")`, each run once with its state
-  and exception; any other user object is false.
-None of them changes the state unless a hook runs. -/
-def ReadOpsSpec : Prop :=
-  ∀ (σ : Type) (H : Hooks (RS σ)) (X : RX (RS σ)) (s : RS σ),
-    (∀ op (x y : Int), cmpV X op (.int x) (.int y) s = (s, .ok (cmpInt op x y))) ∧
-    (∀ op x, cmpV X op (.int x) vTrue s = (s, .ok (cmpInt op x 1))) ∧
-    (∀ op a b, (intOf a).isNone → plainUser a = true → cmpV X op a b s = X.cmp op a b s) ∧
-    (∀ op (t : Str) (x : Int), cmpV X op (.str t) (.int x) s =
-      (s, .error (.typeError s!"'{op}' not supported between instances of 'str' and 'int'"))) ∧
-    (∀ op (x : Int), cmpV X op .none (.int x) s =
-      (s, .error (.typeError s!"'{op}' not supported between instances of 'NoneType' and 'int'"))) ∧
-    (∀ t : Str, lenV X (.str t) s = (s, .ok t.length)) ∧
-    (∀ t : Bytes, lenV X (.bytes t) s = (s, .ok t.length)) ∧
-    (lenV X .none s = (s, .error (.typeError "object of type 'NoneType' has no len()"))) ∧
-    (∀ t : Str, ∀ n : Int, sliceTo H X (.str t) (.int n) s =
-      (s, .ok (.str (t.take (if n < 0 then (n + t.length).toNat else min n.toNat t.length))))) ∧
-    (∀ t : Bytes, ∀ n : Int, sliceTo H X (.bytes t) (.int n) s =
-      (s, .ok (.bytes (t.take (if n < 0 then (n + t.length).toNat else min n.toNat t.length))))) ∧
-    (sliceIdx H .none s = (s, .ok none)) ∧
-    (∀ n : Int, sliceIdx H (.int n) s = (s, .ok (some n))) ∧
-    (∀ v, userV v = true → sliceIdx H v s = Step (H.index v) s fun s1 n => Done s1 (some n)) ∧
-    (∀ t : Str, sliceIdx H (.str t) s = (s, .error (.typeError sliceIdxMsg))) ∧
-    (∀ t : Bytes, sliceIdx H (.bytes t) s = (s, .error (.typeError sliceIdxMsg))) ∧
-    (∀ t : Bytes, sliceIdx H (.bytearray t) s = (s, .error (.typeError sliceIdxMsg))) ∧
-    (∀ i xs, sliceIdx H (.tuple i xs true) s = (s, .error (.typeError sliceIdxMsg))) ∧
-    (sliceIdxMsg = "slice indices must be integers or have an __index__ method") ∧
-    (∀ (t : Str) v, sliceTo H X (.str t) v s =
-      Step (sliceIdx H v) s fun s1 i => Done s1 (.str (t.take (stopOf i t.length)))) ∧
-    (∀ (t : Bytes) v, sliceTo H X (.bytes t) v s =
-      Step (sliceIdx H v) s fun s1 i => Done s1 (.bytes (t.take (stopOf i t.length)))) ∧
-    (∀ (t : Bytes) v, sliceTo H X (.bytearray t) v s =
-      Step (sliceIdx H v) s fun s1 i => Done s1 (.bytearray (t.take (stopOf i t.length)))) ∧
-    (∀ len, stopOf none len = len) ∧
-    (∀ (n : Int) len, stopOf (some n) len = if n < 0 then (n + len).toNat else min n.toNat len) ∧
-    (∀ n : Int, sliceTo H X .none (.int n) s =
-      (s, .error (.typeError "'NoneType' object is not subscriptable"))) ∧
-    (∀ x y : Str, iaddV X (.str x) (.str y) s = (s, .ok (.str (x ++ y)))) ∧
-    (∀ x y : Bytes, iaddV X (.bytes x) (.bytes y) s = (s, .ok (.bytes (x ++ y)))) ∧
-    (∀ x y : Bytes, iaddV X (.bytearray x) (.bytes y) s = (s, .ok (.bytearray (x ++ y)))) ∧
-    (∀ x : Str, ∀ y : Bytes, iaddV X (.str x) (.bytes y) s =
-      (s, .error (.typeError "can only concatenate str (not \"bytes\") to str"))) ∧
-    (∀ x : Bytes, ∀ y : Str, iaddV X (.bytes x) (.str y) s =
-      (s, .error (.typeError "can't concat str to bytes"))) ∧
-    (∀ y : Str, iaddV X .none (.str y) s =
-      (s, .error (.typeError "unsupported operand type(s) for +=: 'NoneType' and 'str'"))) ∧
-    (∀ (x : Str) k, splitL X (.str x) k s = (s, .ok ((StrSearch.strSplitlines x k).map .str))) ∧
-    (∀ (x : Bytes) k, splitL X (.bytes x) k s = (s, .ok ((StrSearch.bytesSplitlines x k).map .bytes))) ∧
-    (∀ k, splitL X .none k s =
-      (s, .error (.named "AttributeError" "'NoneType' object has no attribute 'splitlines'"))) ∧
-    (∀ (sep : Str) (arg : PyS (RS σ) (Option (List Val))), joinV X (.str sep) arg s =
-      Step arg s fun s1 a => match a with
-        | some items => match strJoinR X 0 items with
-          | .ok xs => Done s1 (.str (sep.intercalate xs))
-          | .error e => (s1, .error e)
-        | none => (s1, .error (.typeError "can only join an iterable"))) ∧
-    (∀ (sep : Str) (items : List Val) (ts : List Str), items.mapM (strItem X) = some ts →
-      joinV X (.str sep) (pure (some items)) s = (s, .ok (.str (sep.intercalate ts)))) ∧
-    (∀ (sep : Str) (pre : List Val) (ts : List Str) (v : Val) (rest : List Val),
-      pre.mapM (strItem X) = some ts → strItem X v = none →
-      joinV X (.str sep) (pure (some (pre ++ v :: rest))) s =
-        (s, .error (.typeError
-          s!"sequence item {pre.length}: expected str instance, {String.ofList (cutUtf8 80 v.tpName.toList)} found"))) ∧
-    (∀ t, strItem X (.str t) = some t) ∧
-    (∀ i tp, (intOf (.obj i tp)).isNone → strItem X (.obj i tp) = X.strSub (.obj i tp)) ∧
-    (strItem X vTrue = none) ∧ (strItem X vFalse = none) ∧
-    (∀ t, strItem X (.bytes t) = none) ∧ (∀ t, strItem X (.bytearray t) = none) ∧
-    (∀ n, strItem X (.int n) = none) ∧ (strItem X .none = none) ∧
-    (∀ i xs e, strItem X (.tuple i xs e) = none) ∧
-    (∀ (sep : Bytes) (i : Nat) (t : String) (rest : List Val) (s1 : RS σ),
-      ((∃ e, X.buffer (.obj i t) s = (s1, .error e)) ∨ X.buffer (.obj i t) s = (s1, .ok none)) →
-      joinV X (.bytes sep) (pure (some (.obj i t :: rest))) s =
-        (s1, .error (.typeError
-          s!"sequence item 0: expected a bytes-like object, {String.ofList (cutUtf8 80 t.toList)} found"))) ∧
-    (∀ v (arg : PyS (RS σ) (Option (List Val))), userV v = true → joinV X v arg s =
-      Step (X.join v) s fun s1 f => Step arg s1 fun s2 a => f a s2) ∧
-    (∀ (arg : PyS (RS σ) (Option (List Val))), joinV X .none arg s =
-      (s, .error (.named "AttributeError" "'NoneType' object has no attribute 'join'"))) ∧
-    (∀ x y : Str, neV X (.str x) (.str y) s = (s, .ok (x != y))) ∧
-    (∀ x y : Bytes, neV X (.bytes x) (.bytes y) s = (s, .ok (x != y))) ∧
-    (∀ t : Str, endsCR H X (.str t) s = (s, .ok (t.getLast? == some 13))) ∧
-    (∀ t : Bytes, endsCR H X (.bytes t) s = (s, .ok (t.getLast? == some 13))) ∧
-    (∀ t : Bytes, endsCR H X (.bytearray t) s = (s, .ok false)) ∧
-    (∀ i tp t, (intOf (.obj i tp)).isNone → X.strSub (.obj i tp) = some t →
-      endsCR H X (.obj i tp) s =
-        Step (H.method (.obj i tp) "endswith" [.str [13]]) s fun s1 r => truthV H r s1) ∧
-    (∀ i tp, (intOf (.obj i tp)).isNone → X.strSub (.obj i tp) = none → X.bytesSub (.obj i tp) = true →
-      endsCR H X (.obj i tp) s =
-        Step (H.method (.obj i tp) "endswith" [.bytes [13]]) s fun s1 r => truthV H r s1) ∧
-    (∀ i tp, (intOf (.obj i tp)).isNone → X.strSub (.obj i tp) = none → X.bytesSub (.obj i tp) = false →
-      endsCR H X (.obj i tp) s = (s, .ok false)) ∧
-    (∀ v, (intOf v).isSome → endsCR H X v s = (s, .ok false)) ∧
-    (endsCR H X .none s = (s, .ok false)) ∧
-    (∀ i xs e, endsCR H X (.tuple i xs e) s = (s, .ok false)) ∧
-    (item0L ([] : List Val) s = (s, .error (.indexError "list index out of range"))) ∧
-    (∀ x xs, item0L (x :: xs) s = (s, .ok x))
 
 theorem bind'_Step {S α β : Type} (x : PyS S α) (f : α → PyS S β) (s : S) :
     PyS.bind' x f s = Step x s (fun s1 a => f a s1) :=
@@ -186,122 +59,542 @@ theorem Step_congr {S α β : Type} (x : PyS S α) (s : S) (k1 k2 : S → α →
   · rfl
   · exact h s1 a
 
-theorem strJoinR_ok {σ : Type} (X : RX (RS σ)) (items : List Val) (ts : List Str)
-    (h : items.mapM (strItem X) = some ts) (i : Nat) : strJoinR X i items = .ok ts := by
+theorem toString_str (x : String) : toString x = x := rfl
+
+/-! ## Values that are no `bytearray` object -/
+
+theorem deref_none {b : RB} {v : Val} (h : baAt b v = none) : deref b v = v := by
+  simp only [deref, h]
+
+theorem strJoinR_ok {σ : Type} (X : RX (RS σ)) (b : RB) (items : List Val) (ts : List Str)
+    (h : items.mapM (strItemR X b) = some ts) (i : Nat) : strJoinR X b i items = .ok ts := by
   induction items generalizing ts i with
   | nil =>
     simp only [List.mapM_nil, pure, Option.some.injEq] at h
     subst h; rfl
   | cons v rest ih =>
     simp only [List.mapM_cons] at h
-    cases hv : strItem X v with
+    cases hv : strItemR X b v with
     | none => simp [hv] at h
     | some x =>
-      cases hr : rest.mapM (strItem X) with
+      cases hr : rest.mapM (strItemR X b) with
       | none => simp [hv, hr] at h
       | some r =>
         simp [hv, hr] at h
         subst h
         simp only [strJoinR, hv, ih r hr (i + 1), bind, Except.bind, pure, Except.pure]
 
-theorem strJoinR_bad {σ : Type} (X : RX (RS σ)) (pre : List Val) (ts : List Str) (v : Val)
-    (rest : List Val) (hp : pre.mapM (strItem X) = some ts) (hv : strItem X v = none) (i : Nat) :
-    strJoinR X i (pre ++ v :: rest) = .error (.typeError
+theorem strJoinR_bad {σ : Type} (X : RX (RS σ)) (b : RB) (pre : List Val) (ts : List Str) (v : Val)
+    (rest : List Val) (hp : pre.mapM (strItemR X b) = some ts) (hv : strItemR X b v = none) (i : Nat) :
+    strJoinR X b i (pre ++ v :: rest) = .error (.typeError
       s!"sequence item {i + pre.length}: expected str instance, {String.ofList (cutUtf8 80 v.tpName.toList)} found") := by
   induction pre generalizing ts i with
   | nil => simp only [List.nil_append, strJoinR, hv, List.length_nil, Nat.add_zero]
   | cons x xs ih =>
     simp only [List.mapM_cons] at hp
-    cases hx : strItem X x with
+    cases hx : strItemR X b x with
     | none => simp [hx] at hp
     | some y =>
-      cases hr : xs.mapM (strItem X) with
+      cases hr : xs.mapM (strItemR X b) with
       | none => simp [hx, hr] at hp
       | some r =>
         have e : i + 1 + xs.length = i + (x :: xs).length := by simp only [List.length_cons]; omega
         simp only [List.cons_append, strJoinR, hx, ih r hr (i + 1), bind, Except.bind, e]
 
-theorem toString_str (x : String) : toString x = x := rfl
+/-- **The operations `read`/`readline` apply to values that are no `bytearray` object.**
+* `a op b` with an ordering `op`: two ints (`True`/`False` count as 1/0) compare exactly; a user
+  object (not a `bytearray` object) decides through the hook, given the operands themselves; any
+  other pair raises `TypeError("'op' not supported between instances of 'A' and 'B'")`;
+* `len(v)`: the length of a `str`/`bytes`, `TypeError("object of type 'T' has no len()")` for `None`;
+* `v[:stop]` of a `str`/`bytes` converts `stop` first (`_PyEval_SliceIndex`): `None` is no bound,
+  an `int` its value, a user object goes to `__index__` (its answer, or its exception with the state
+  it left), and a `str`, `bytes`, `bytearray` or tuple raises
+  `TypeError("slice indices must be integers or have an __index__ method")`; the result is the
+  prefix up to the clamped stop (from the end for a negative stop, the whole value for no bound),
+  the same type; `None` is not subscriptable;
+* `a += b`: `str` + `str`, `bytes` + bytes concatenate; `str` + other raises "can only concatenate
+  str (not "T") to str", `bytes` + other "can't concat T to bytes"; `None` + anything "unsupported
+  operand type(s) for +=";
+* `v.splitlines(keepends=k)` of a `str` is `StrSearch.strSplitlines`, of `bytes` `bytesSplitlines`;
+  `None` raises `AttributeError`;
+* `sep.join(arg)` of a `str` `sep` evaluates `arg` and, over a list whose items all pass
+  `PyUnicode_Check` (`strItemR`: a `str`, or an instance of a `str` subclass, read as its characters
+  `RX.strSub`, never `True`/`False`, `bytes`, a `bytearray` object, `int`, `None` or a tuple),
+  answers their characters joined by `sep`, and the first item `i` that does not pass raises
+  "sequence item i: expected str instance, T found"; over `None` it raises "can only join an
+  iterable"; `b''.join` of a list whose first item is a user object whose buffer request fails (the
+  hook answers `none` or raises) raises "sequence item 0: expected a bytes-like object, T found" in
+  the state the hook left, the hook's own exception replaced (Objects/stringlib/join.h:65-71); for a
+  user `sep` the callee `sep.join` is loaded (its hook, which may change the state) before `arg` is
+  evaluated, and the loaded callable then runs on `arg`'s value; `None.join` raises
+  `AttributeError` without evaluating `arg`;
+* `a != b` on two `str`s or two `bytes` compares content;
+* the `\r` test: a `str` or `bytes` ending in `\r` (not `None`, an `int`, `True`, `False` or a
+  tuple); for an instance of a `str` subclass the truth of its `data.endswith("\r")` method call,
+  for a `bytes` subclass that of `data.endswith(b"\r")`, each run once with its state and exception;
+  any other user object is false.
+None of them changes the state unless a hook runs. -/
+def ReadOpsSpec : Prop :=
+  ∀ (σ : Type) (H : Hooks (RS σ)) (X : RX (RS σ)) (s : RS σ),
+    (∀ op (x y : Int), cmpR X op (.int x) (.int y) s = (s, .ok (cmpInt op x y))) ∧
+    (∀ op x, cmpR X op (.int x) vTrue s = (s, .ok (cmpInt op x 1))) ∧
+    (∀ op a b, baAt s.1 a = none → (intOf a).isNone → plainUser a = true →
+      cmpR X op a b s = X.cmp op a b s) ∧
+    (∀ op (t : Str) (x : Int), cmpR X op (.str t) (.int x) s =
+      (s, .error (.typeError s!"'{op}' not supported between instances of 'str' and 'int'"))) ∧
+    (∀ op (x : Int), cmpR X op .none (.int x) s =
+      (s, .error (.typeError s!"'{op}' not supported between instances of 'NoneType' and 'int'"))) ∧
+    (∀ t : Str, lenR X (.str t) s = (s, .ok t.length)) ∧
+    (∀ t : Bytes, lenR X (.bytes t) s = (s, .ok t.length)) ∧
+    (lenR X .none s = (s, .error (.typeError "object of type 'NoneType' has no len()"))) ∧
+    (∀ t : Str, ∀ n : Int, sliceToR H X (.str t) (.int n) s =
+      (s, .ok (.str (t.take (if n < 0 then (n + t.length).toNat else min n.toNat t.length))))) ∧
+    (∀ t : Bytes, ∀ n : Int, sliceToR H X (.bytes t) (.int n) s =
+      (s, .ok (.bytes (t.take (if n < 0 then (n + t.length).toNat else min n.toNat t.length))))) ∧
+    (sliceIdxR H .none s = (s, .ok none)) ∧
+    (∀ n : Int, sliceIdxR H (.int n) s = (s, .ok (some n))) ∧
+    (∀ v, baAt s.1 v = none → userV v = true →
+      sliceIdxR H v s = Step (H.index v) s fun s1 n => Done s1 (some n)) ∧
+    (∀ t : Str, sliceIdxR H (.str t) s = (s, .error (.typeError sliceIdxMsg))) ∧
+    (∀ t : Bytes, sliceIdxR H (.bytes t) s = (s, .error (.typeError sliceIdxMsg))) ∧
+    (∀ i xs, sliceIdxR H (.tuple i xs true) s = (s, .error (.typeError sliceIdxMsg))) ∧
+    (sliceIdxMsg = "slice indices must be integers or have an __index__ method") ∧
+    (∀ (t : Str) v, sliceToR H X (.str t) v s =
+      Step (sliceIdxR H v) s fun s1 i => Done s1 (.str (t.take (stopOf i t.length)))) ∧
+    (∀ (t : Bytes) v, sliceToR H X (.bytes t) v s =
+      Step (sliceIdxR H v) s fun s1 i => Done s1 (.bytes (t.take (stopOf i t.length)))) ∧
+    (∀ (t : Str) v, sliceFromR H (.str t) v s =
+      Step (sliceIdxR H v) s fun s1 i => Done s1 (.str (t.drop (startOf i t.length)))) ∧
+    (∀ (t : Bytes) v, sliceFromR H (.bytes t) v s =
+      Step (sliceIdxR H v) s fun s1 i => Done s1 (.bytes (t.drop (startOf i t.length)))) ∧
+    (∀ len, stopOf none len = len) ∧
+    (∀ (n : Int) len, stopOf (some n) len = if n < 0 then (n + len).toNat else min n.toNat len) ∧
+    (∀ n : Int, sliceToR H X .none (.int n) s =
+      (s, .error (.typeError "'NoneType' object is not subscriptable"))) ∧
+    (∀ x y : Str, iaddR X (.str x) (.str y) s = (s, .ok (.str (x ++ y)))) ∧
+    (∀ x y : Bytes, iaddR X (.bytes x) (.bytes y) s = (s, .ok (.bytes (x ++ y)))) ∧
+    (∀ x : Str, ∀ y : Bytes, iaddR X (.str x) (.bytes y) s =
+      (s, .error (.typeError "can only concatenate str (not \"bytes\") to str"))) ∧
+    (∀ x : Bytes, ∀ y : Str, iaddR X (.bytes x) (.str y) s =
+      (s, .error (.typeError "can't concat str to bytes"))) ∧
+    (∀ y : Str, iaddR X .none (.str y) s =
+      (s, .error (.typeError "unsupported operand type(s) for +=: 'NoneType' and 'str'"))) ∧
+    (∀ x y : Str, addR H (.str x) (.str y) s = (s, .ok (.str (x ++ y)))) ∧
+    (∀ (x : Str) k, splitR X (.str x) k s = (s, .ok ((StrSearch.strSplitlines x k).map .str))) ∧
+    (∀ (x : Bytes) k, splitR X (.bytes x) k s = (s, .ok ((StrSearch.bytesSplitlines x k).map .bytes))) ∧
+    (∀ k, splitR X .none k s =
+      (s, .error (.named "AttributeError" "'NoneType' object has no attribute 'splitlines'"))) ∧
+    (∀ (sep : Str) (arg : PyS (RS σ) (Option (List Val))), joinR X (.str sep) arg s =
+      Step arg s fun s1 a => match a with
+        | some items => match strJoinR X s1.1 0 items with
+          | .ok xs => Done s1 (.str (sep.intercalate xs))
+          | .error e => (s1, .error e)
+        | none => (s1, .error (.typeError "can only join an iterable"))) ∧
+    (∀ (sep : Str) (items : List Val) (ts : List Str), items.mapM (strItemR X s.1) = some ts →
+      joinR X (.str sep) (pure (some items)) s = (s, .ok (.str (sep.intercalate ts)))) ∧
+    (∀ (sep : Str) (pre : List Val) (ts : List Str) (v : Val) (rest : List Val),
+      pre.mapM (strItemR X s.1) = some ts → strItemR X s.1 v = none →
+      joinR X (.str sep) (pure (some (pre ++ v :: rest))) s =
+        (s, .error (.typeError
+          s!"sequence item {pre.length}: expected str instance, {String.ofList (cutUtf8 80 v.tpName.toList)} found"))) ∧
+    (∀ t, strItemR X s.1 (.str t) = some t) ∧
+    (∀ i tp, baAt s.1 (.obj i tp) = none → (intOf (.obj i tp)).isNone →
+      strItemR X s.1 (.obj i tp) = X.strSub (.obj i tp)) ∧
+    (strItemR X s.1 vTrue = none) ∧ (strItemR X s.1 vFalse = none) ∧
+    (∀ t, strItemR X s.1 (.bytes t) = none) ∧ (∀ t, strItemR X s.1 (.bytearray t) = none) ∧
+    (∀ n, strItemR X s.1 (.int n) = none) ∧ (strItemR X s.1 .none = none) ∧
+    (∀ i xs e, strItemR X s.1 (.tuple i xs e) = none) ∧
+    (∀ (sep : Bytes) (i : Nat) (t : String) (rest : List Val) (s1 : RS σ),
+      baAt s.1 (.obj i t) = none →
+      ((∃ e, X.buffer (.obj i t) s = (s1, .error e)) ∨ X.buffer (.obj i t) s = (s1, .ok none)) →
+      joinR X (.bytes sep) (pure (some (.obj i t :: rest))) s =
+        (s1, .error (.typeError
+          s!"sequence item 0: expected a bytes-like object, {String.ofList (cutUtf8 80 t.toList)} found"))) ∧
+    (∀ v (arg : PyS (RS σ) (Option (List Val))), baAt s.1 v = none → userV v = true → joinR X v arg s =
+      Step (X.join v) s fun s1 f => Step arg s1 fun s2 a => f a s2) ∧
+    (∀ (arg : PyS (RS σ) (Option (List Val))), joinR X .none arg s =
+      (s, .error (.named "AttributeError" "'NoneType' object has no attribute 'join'"))) ∧
+    (∀ x y : Str, neR X (.str x) (.str y) s = (s, .ok (x != y))) ∧
+    (∀ x y : Bytes, neR X (.bytes x) (.bytes y) s = (s, .ok (x != y))) ∧
+    (∀ t : Str, endsR H X (.str t) s = (s, .ok (t.getLast? == some 13))) ∧
+    (∀ t : Bytes, endsR H X (.bytes t) s = (s, .ok (t.getLast? == some 13))) ∧
+    (∀ i tp t, baAt s.1 (.obj i tp) = none → (intOf (.obj i tp)).isNone → X.strSub (.obj i tp) = some t →
+      endsR H X (.obj i tp) s =
+        Step (H.method (.obj i tp) "endswith" [.str [13]]) s fun s1 r => truthV H r s1) ∧
+    (∀ i tp, baAt s.1 (.obj i tp) = none → (intOf (.obj i tp)).isNone → X.strSub (.obj i tp) = none →
+      X.bytesSub (.obj i tp) = true →
+      endsR H X (.obj i tp) s =
+        Step (H.method (.obj i tp) "endswith" [.bytes [13]]) s fun s1 r => truthV H r s1) ∧
+    (∀ i tp, baAt s.1 (.obj i tp) = none → (intOf (.obj i tp)).isNone → X.strSub (.obj i tp) = none →
+      X.bytesSub (.obj i tp) = false → endsR H X (.obj i tp) s = (s, .ok false)) ∧
+    (endsR H X vTrue s = (s, .ok false)) ∧ (endsR H X vFalse s = (s, .ok false)) ∧
+    (∀ n, endsR H X (.int n) s = (s, .ok false)) ∧
+    (endsR H X .none s = (s, .ok false)) ∧
+    (∀ i xs e, endsR H X (.tuple i xs e) s = (s, .ok false)) ∧
+    (item0L ([] : List Val) s = (s, .error (.indexError "list index out of range"))) ∧
+    (∀ x xs, item0L (x :: xs) s = (s, .ok x))
 
 theorem readOpsSpec_proven : ReadOpsSpec := by
   intro σ H X s
-  refine ⟨?_, ?_, fun op a b ha hu => ?c3, ?_, ?_, ?_, ?_, ?_, fun t n => ?c9, fun t n => ?c10,
-    ?_, ?_, fun v hv => ?ci, ?_, ?_, ?_, ?_, ?_, fun t v => ?st1, fun t v => ?st2, fun t v => ?st3, ?_, ?_,
-    ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, fun sep arg => ?c20, fun sep items ts h => ?c21, fun sep pre ts v rest hp hv => ?c22,
-    fun t => rfl, fun i tp h => ?csi, rfl, rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl, rfl,
-    fun _ _ _ => rfl, fun sep i t rest s1 hb => ?cj,
-    fun v arg hv => ?cu, fun arg => ?cn, ?_, ?_, fun _ => rfl, fun _ => rfl, fun _ => rfl,
-    fun i tp t hi hs => ?ce1, fun i tp hi hs hb => ?ce2, fun i tp hi hs hb => ?ce3, fun v hv => ?ce4,
-    rfl, fun _ _ _ => rfl,
-    ?_, ?_⟩
-  case csi =>
-    simp only [Option.isNone_iff_eq_none] at h
-    simp only [strItem, h, Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
-  case ce1 =>
-    simp only [Option.isNone_iff_eq_none] at hi
-    simp only [endsCR, hi, hs, Option.isSome_none, Option.isSome_some, Bool.false_eq_true, ↓reduceIte,
-      PyS.bind_eq, bind'_Step]
-  case ce2 =>
-    simp only [Option.isNone_iff_eq_none] at hi
-    simp only [endsCR, hi, hs, hb, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
-      PyS.bind_eq, bind'_Step]
-  case ce3 =>
-    simp only [Option.isNone_iff_eq_none] at hi
-    simp only [endsCR, hi, hs, hb, Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
-    rfl
-  case ce4 =>
-    rcases v with _ | _ | _ | _ | n | ⟨i, xs, _ | _⟩ | ⟨i, t⟩
-    all_goals first
-      | (simp [intOf] at hv; done)
-      | rfl
-      | (simp only [endsCR, hv, ↓reduceIte]; rfl)
+  refine ⟨fun _ _ _ => rfl, fun op x => ?c2, fun op a b hb ha hu => ?c3, fun op t x => ?c4,
+    fun op x => ?c5, fun _ => rfl, fun _ => rfl, rfl, fun t n => ?c9, fun t n => ?c10,
+    rfl, fun _ => rfl, fun v hb hv => ?ci, fun _ => rfl, fun _ => rfl, fun _ _ => rfl, rfl,
+    fun t v => ?st1, fun t v => ?st2, fun t v => ?sf1, fun t v => ?sf2, fun _ => rfl, fun _ _ => rfl,
+    fun _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => ?ia3, fun _ _ => ?ia4, fun _ => ?ia5,
+    fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ => rfl,
+    fun sep arg => ?c20, fun sep items ts h => ?c21, fun sep pre ts v rest hp hv => ?c22,
+    fun _ => rfl, fun i tp hb h => ?csi, ?cst, ?csf, fun _ => rfl, fun _ => rfl, fun _ => rfl, rfl,
+    fun _ _ _ => rfl, fun sep i t rest s1 hb hbuf => ?cj,
+    fun v arg hb hv => ?cu, fun arg => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ => rfl, fun _ => rfl,
+    fun i tp t hb hi hs => ?ce1, fun i tp hb hi hs hbs => ?ce2, fun i tp hb hi hs hbs => ?ce3,
+    ?cet, ?cef, fun _ => rfl, rfl, fun _ _ _ => rfl, rfl, fun _ _ => rfl⟩
+  case c2 => simp [cmpR, deref, baAt, vTrue, intOf]
   case c3 =>
-    simp only [cmpV, Option.isNone_iff_eq_none.mp ha]
+    simp only [Option.isNone_iff_eq_none] at ha
+    simp only [cmpR, deref_none hb, ha]
     simp [hu]
-  case c9 => simp only [sliceTo, sliceIdx, stopOf, PyS.bind_eq, PyS.bind', PyS.pure_eq, PyS.pure']
-  case c10 => simp only [sliceTo, sliceIdx, stopOf, PyS.bind_eq, PyS.bind', PyS.pure_eq, PyS.pure']
+  case c4 =>
+    simp only [cmpR, deref, baAt, intOf, plainUser, userV, isTup, Val.tpName, Bool.false_and,
+      Bool.false_or, Bool.false_eq_true, ↓reduceIte, toString_str, String.append_assoc]
+    congr
+    all_goals decide +kernel
+  case c5 =>
+    simp only [cmpR, deref, baAt, intOf, plainUser, userV, isTup, Val.tpName, Bool.false_and,
+      Bool.false_or, Bool.false_eq_true, ↓reduceIte, toString_str, String.append_assoc]
+    congr
+    all_goals decide +kernel
+  case c9 => simp only [sliceToR, baAt, sliceIdxR, deref, sliceIdx, stopOf, PyS.bind_eq, PyS.bind',
+    PyS.pure_eq, PyS.pure']
+  case c10 => simp only [sliceToR, baAt, sliceIdxR, deref, sliceIdx, stopOf, PyS.bind_eq, PyS.bind',
+    PyS.pure_eq, PyS.pure']
   case ci =>
+    simp only [sliceIdxR, deref_none hb]
     rcases v with _ | _ | _ | _ | _ | ⟨i, xs, _ | _⟩ | ⟨i, t⟩
     all_goals first
       | (simp [userV] at hv; done)
       | simp only [sliceIdx, userV, ↓reduceIte, PyS.bind_eq, PyS.pure_eq, bind'_Step, pure'_app, Done]
-  case st1 => simp only [sliceTo, PyS.bind_eq, PyS.pure_eq, bind'_Step, pure'_app, Done]
-  case st2 => simp only [sliceTo, PyS.bind_eq, PyS.pure_eq, bind'_Step, pure'_app, Done]
-  case st3 => simp only [sliceTo, PyS.bind_eq, PyS.pure_eq, bind'_Step, pure'_app, Done]
+  case st1 => simp only [sliceToR, baAt, PyS.bind_eq, PyS.pure_eq, bind'_Step, pure'_app, Done]
+  case st2 => simp only [sliceToR, baAt, PyS.bind_eq, PyS.pure_eq, bind'_Step, pure'_app, Done]
+  case sf1 => simp only [sliceFromR, baAt, PyS.bind_eq, PyS.pure_eq, bind'_Step, pure'_app, Done]
+  case sf2 => simp only [sliceFromR, baAt, PyS.bind_eq, PyS.pure_eq, bind'_Step, pure'_app, Done]
+  case ia3 => rfl
+  case ia4 => rfl
+  case ia5 => rfl
+  case csi =>
+    simp only [Option.isNone_iff_eq_none] at h
+    simp only [strItemR, hb, strItem, h, Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
+  case cst => simp [strItemR, baAt, vTrue, strItem, intOf]
+  case csf => simp [strItemR, baAt, vFalse, strItem, intOf]
   case cj =>
     have hb' : bufTry X (.obj i t) s = (s1, .ok none) := by
-      rcases hb with ⟨e, he⟩ | he <;> simp only [bufTry, he]
-    simp only [joinV, bytesJoinR, PyS.bind_eq, PyS.pure_eq, bind'_Step, pure'_app, Step, hb',
-      Val.tpName, raise'_app]
+      rcases hbuf with ⟨e, he⟩ | he <;> simp only [bufTry, he]
+    have hb2 : baAt s.1 (.bytes sep) = none := rfl
+    simp only [joinR, hb2, pure, PyS.pure', bjAcq, hb, PyS.bind_eq, bind'_Step, Step, hb',
+      Val.tpName, raise'_app, pure'_app]
     rfl
   case c20 =>
-    simp only [joinV, PyS.bind_eq, bind'_Step]
-    refine Step_congr _ _ _ _ fun s1 a => ?_
-    rcases a with _ | items
+    simp only [joinR, baAt, Step]
+    rcases arg s with ⟨s1, e | (_ | items)⟩
+    · rfl
     · rfl
     · simp only
-      cases strJoinR X 0 items <;> rfl
-  case c21 => simp only [joinV, PyS.bind_eq, bind'_Step, PyS.pure_eq, Step_pure, strJoinR_ok X items ts h, pure'_app]
-  case c22 => simp only [joinV, PyS.bind_eq, bind'_Step, PyS.pure_eq, Step_pure, strJoinR_bad X pre ts v rest hp hv 0, Nat.zero_add]; rfl
+      cases strJoinR X s1.1 0 items <;> rfl
+  case c21 =>
+    simp only [joinR, baAt, pure, PyS.pure', strJoinR_ok X s.1 items ts h]
+  case c22 =>
+    simp only [joinR, baAt, pure, PyS.pure', strJoinR_bad X s.1 pre ts v rest hp hv 0, Nat.zero_add]
   case cu =>
+    simp only [joinR, hb]
     rcases v with _ | _ | _ | _ | _ | ⟨i, xs, _ | _⟩ | ⟨i, t⟩
     all_goals first
       | (simp [userV] at hv; done)
-      | simp only [joinV, PyS.bind_eq, bind'_Step, Step_Step]
-  case cn => rfl
-  all_goals first
-    | rfl
-    | (intros; rfl)
-    | (intros; simp [cmpV, lenV, iaddV, splitL, intOf, plainUser, userV, isTup, Val.tpName,
-        PyS.raise', PyS.pure', attrMissing, item0L]; done)
-    | (intros; simp only [cmpV, intOf, plainUser, userV, isTup, Val.tpName, PyS.raise',
-        Bool.false_eq_true, Bool.or_false, ↓reduceIte, toString_str, String.append_assoc]
-       congr
-       all_goals decide +kernel)
+      | simp only [PyS.bind_eq, bind'_Step, Step_Step]
+  case ce1 =>
+    simp only [Option.isNone_iff_eq_none] at hi
+    simp only [endsR, deref_none hb, endsCR, hi, hs, Option.isSome_none, Option.isSome_some,
+      Bool.false_eq_true, ↓reduceIte, PyS.bind_eq, bind'_Step]
+  case ce2 =>
+    simp only [Option.isNone_iff_eq_none] at hi
+    simp only [endsR, deref_none hb, endsCR, hi, hs, hbs, Option.isSome_none, Bool.false_eq_true,
+      ↓reduceIte, PyS.bind_eq, bind'_Step]
+  case ce3 =>
+    simp only [Option.isNone_iff_eq_none] at hi
+    simp only [endsR, deref_none hb, endsCR, hi, hs, hbs, Option.isSome_none, Bool.false_eq_true,
+      ↓reduceIte]
+    rfl
+  case cet => simp [endsR, deref, baAt, vTrue, endsCR, intOf]; rfl
+  case cef => simp [endsR, deref, baAt, vFalse, endsCR, intOf]; rfl
+
+/-! ## `bytearray` objects -/
+
+theorem baMod_some {σ : Type} (s : RS σ) (a : Nat) (x : BA) (f : BA → BA) (h : s.1.heap[a]? = some x) :
+    baMod a f s = ({ s.1 with heap := s.1.heap.set a (f x) }, s.2) := by
+  simp only [baMod, h]
+
+theorem baAt_obj (b : RB) (p : Nat) (x : BA) (h : b.heap[p]? = some x) :
+    baAt b (.obj p "bytearray") = some (p, x) := by
+  simp only [baAt, h, ↓reduceIte, Option.map_some]
+
+theorem baDec_baInc {σ : Type} (s : RS σ) (a : Nat) (x : BA) (h : s.1.heap[a]? = some x) :
+    baDec a (baInc a s) = s := by
+  rcases s with ⟨b, w⟩
+  simp only at h
+  have hl : a < b.heap.length := by
+    rcases (List.getElem?_eq_some_iff.mp h) with ⟨hl, _⟩; exact hl
+  simp only [baInc, baDec, baMod, h, List.getElem?_set_self hl, List.set_set]
+  have hx : b.heap[a] = x := by
+    rcases (List.getElem?_eq_some_iff.mp h) with ⟨_, hx⟩; exact hx
+  have : ({ x with exports := x.exports + 1 - 1 } : BA) = x := by
+    cases x; simp
+  rw [this, ← hx, List.set_getElem_self]
+
+theorem bjAcq_bytes {σ : Type} (X : RX (RS σ)) (bs : List Bytes) (i : Nat) (s : RS σ) :
+    bjAcq X i (bs.map Val.bytes) s = (s, .ok (bs.map JB.val)) := by
+  induction bs generalizing i with
+  | nil => rfl
+  | cons b bs ih =>
+    simp only [List.map_cons, bjAcq, baAt, PyS.bind_eq, PyS.bind', PyS.pure_eq, PyS.pure', ih]
+
+theorem bjCopy_vals (bs : List Bytes) (b : RB) : bjCopy (bs.map JB.val) b = bs := by
+  induction bs with
+  | nil => rfl
+  | cons x xs ih => simp only [bjCopy, List.map_cons, List.map_map] at ih ⊢; simp [ih]
+
+theorem bjRel_vals {σ : Type} (bs : List Bytes) (s : RS σ) : bjRel (bs.map JB.val) s = s := by
+  induction bs generalizing s with
+  | nil => rfl
+  | cons x xs ih => simp only [bjRel, List.map_cons, List.foldl_cons] at ih ⊢; exact ih s
+
+/-- **`bytearray` objects: `+=` in place, every other operation on the current bytes.** For every
+world, hook and state, and a `bytearray` object `.obj p "bytearray"` holding `x` (bytes and export
+count):
+* `len` is its current size, its truth whether it is non-empty, it has no ordering against an
+  `int` (`TypeError ... 'bytearray' and 'int'`), no `__index__` as a slice bound (`TypeError`), it
+  is neither a `str` for `''.join` nor a `str`/`bytes` for the `\r` test;
+* `obj[:stop]` and `obj[start:]` convert the bound first (any hook, its state) and then copy the
+  bytes the object holds at that point into a new object (`newBA`: a fresh address appended to the
+  heap); `obj + bytes` is a new object; `bytes + obj` is `bytes`; `splitlines` gives new objects;
+  `obj != bytes` compares content;
+* `obj += y` with `y` bytes, or another `bytearray` object `q`'s bytes, answers `obj` itself: an empty
+  `y` changes nothing; else an exported `obj` raises `BufferError("Existing exports of data: object
+  cannot be re-sized")` and changes nothing; else `obj`'s bytes become `x ++ y` in the heap, so
+  every name holding `obj` sees them; `obj += obj` with `obj` non-empty raises `BufferError` (the
+  buffer request on the right exports `obj`); `obj += str` raises "can't concat str to bytearray";
+  `bytes += obj` is `bytes`; `str += obj` raises "can only concatenate str (not "bytearray") to str";
+* `obj *= 2` repeats in place under the same export rule;
+* `obj.join(list of bytes)` is a new object holding the items joined by `obj`'s bytes, the export
+  counts restored; `b''.join([obj])` is `obj`'s bytes as `bytes`; `''.join([obj])` raises "sequence
+  item 0: expected str instance, bytearray found";
+* `a, b = obj` unpacks its two bytes as ints, and three or more raise "too many values to unpack
+  (expected 2)". -/
+def ReadBAOpsSpec : Prop :=
+  ∀ (σ : Type) (H : Hooks (RS σ)) (X : RX (RS σ)) (s : RS σ) (p : Nat) (x : BA),
+    s.1.heap[p]? = some x →
+    (baAt s.1 (.obj p "bytearray") = some (p, x)) ∧
+    (lenR X (.obj p "bytearray") s = (s, .ok x.data.length)) ∧
+    (truthR H (.obj p "bytearray") s = (s, .ok !x.data.isEmpty)) ∧
+    (∀ op (n : Int), cmpR X op (.obj p "bytearray") (.int n) s =
+      (s, .error (.typeError s!"'{op}' not supported between instances of 'bytearray' and 'int'"))) ∧
+    (sliceIdxR H (.obj p "bytearray") s = (s, .error (.typeError sliceIdxMsg))) ∧
+    (∀ stop, sliceToR H X (.obj p "bytearray") stop s =
+      Step (sliceIdxR H stop) s fun s1 i =>
+        newBA ((baData s1.1 p).take (stopOf i (baData s1.1 p).length)) s1) ∧
+    (∀ start, sliceFromR H (.obj p "bytearray") start s =
+      Step (sliceIdxR H start) s fun s1 i =>
+        newBA ((baData s1.1 p).drop (startOf i (baData s1.1 p).length)) s1) ∧
+    (∀ y : Bytes, newBA y s =
+      (({ s.1 with heap := s.1.heap ++ [{ data := y }] }, s.2), .ok (.obj s.1.heap.length "bytearray"))) ∧
+    (∀ y : Bytes, addR H (.obj p "bytearray") (.bytes y) s = newBA (x.data ++ y) s) ∧
+    (∀ y : Bytes, addR H (.bytes y) (.obj p "bytearray") s = (s, .ok (.bytes (y ++ x.data)))) ∧
+    (∀ y : Bytes, iaddR X (.obj p "bytearray") (.bytes y) s =
+      if y.isEmpty then (s, .ok (.obj p "bytearray"))
+      else if 0 < x.exports then (s, .error bufErr)
+      else (({ s.1 with heap := s.1.heap.set p { x with data := x.data ++ y } }, s.2),
+            .ok (.obj p "bytearray"))) ∧
+    (∀ (q : Nat) (z : BA), q ≠ p → s.1.heap[q]? = some z →
+      iaddR X (.obj p "bytearray") (.obj q "bytearray") s =
+      if z.data.isEmpty then (s, .ok (.obj p "bytearray"))
+      else if 0 < x.exports then (s, .error bufErr)
+      else (({ s.1 with heap := s.1.heap.set p { x with data := x.data ++ z.data } }, s.2),
+            .ok (.obj p "bytearray"))) ∧
+    (iaddR X (.obj p "bytearray") (.obj p "bytearray") s =
+      if x.data.isEmpty then (s, .ok (.obj p "bytearray")) else (s, .error bufErr)) ∧
+    (bufErr = .named "BufferError" "Existing exports of data: object cannot be re-sized") ∧
+    (∀ t : Str, iaddR X (.obj p "bytearray") (.str t) s =
+      (s, .error (.typeError "can't concat str to bytearray"))) ∧
+    (∀ y : Bytes, iaddR X (.bytes y) (.obj p "bytearray") s = (s, .ok (.bytes (y ++ x.data)))) ∧
+    (∀ t : Str, iaddR X (.str t) (.obj p "bytearray") s =
+      (s, .error (.typeError "can only concatenate str (not \"bytearray\") to str"))) ∧
+    (imulR X (.obj p "bytearray") s =
+      if x.data.isEmpty then (s, .ok (.obj p "bytearray"))
+      else if 0 < x.exports then (s, .error bufErr)
+      else (({ s.1 with heap := s.1.heap.set p { x with data := x.data ++ x.data } }, s.2),
+            .ok (.obj p "bytearray"))) ∧
+    (∀ k, splitR X (.obj p "bytearray") k s = newBAs (StrSearch.bytesSplitlines x.data k) s) ∧
+    (∀ y : Bytes, neR X (.obj p "bytearray") (.bytes y) s = (s, .ok (x.data != y))) ∧
+    (strItemR X s.1 (.obj p "bytearray") = none) ∧
+    (endsR H X (.obj p "bytearray") s = (s, .ok false)) ∧
+    (∀ bs : List Bytes, joinR X (.obj p "bytearray") (PyS.pure' (some (bs.map Val.bytes))) s =
+      newBA (x.data.intercalate bs) s) ∧
+    (∀ t : Bytes, joinR X (.bytes t) (PyS.pure' (some [.obj p "bytearray"])) s =
+      (s, .ok (.bytes x.data))) ∧
+    (∀ t : Str, joinR X (.str t) (PyS.pure' (some [.obj p "bytearray"])) s =
+      (s, .error (.typeError "sequence item 0: expected str instance, bytearray found"))) ∧
+    (∀ a b : Nat, x.data = [a, b] → unpack2R H X (.obj p "bytearray") s = (s, .ok (.int a, .int b))) ∧
+    (∀ a b c : Nat, ∀ rest : Bytes, x.data = a :: b :: c :: rest →
+      unpack2R H X (.obj p "bytearray") s =
+        (s, .error (.valueError "too many values to unpack (expected 2)")))
+
+theorem readBAOpsSpec_proven : ReadBAOpsSpec := by
+  intro σ H X s p x hx
+  have hb : baAt s.1 (.obj p "bytearray") = some (p, x) := baAt_obj s.1 p x hx
+  have hd : deref s.1 (.obj p "bytearray") = .bytearray x.data := by simp only [deref, hb]
+  have hdata : baData s.1 p = x.data := by simp only [baData, hx, Option.map_some, Option.getD_some]
+  refine ⟨hb, ?_, ?_, fun op n => ?_, ?_, fun stop => ?_, fun start => ?_, fun y => rfl, fun y => ?_,
+    fun y => ?_, fun y => ?_, fun q z hq hz => ?_, ?_, rfl, fun t => ?_, fun y => ?_, fun t => ?_, ?_,
+    fun k => ?_, fun y => ?_, ?_, ?_, fun bs => ?_, fun t => ?_, fun t => ?_, fun a b hab => ?_,
+    fun a b c rest habc => ?_⟩
+  · simp only [lenR, hd]; rfl
+  · simp only [truthR, hd]; rfl
+  · have hi : deref s.1 (.int n) = .int n := rfl
+    simp only [cmpR, hd, hi, intOf, plainUser, userV, isTup, Val.tpName, Bool.false_and,
+      Bool.false_or, Bool.false_eq_true, ↓reduceIte, toString_str, String.append_assoc]
+    congr
+    all_goals decide +kernel
+  · simp only [sliceIdxR, hd]; rfl
+  · simp only [sliceToR, hb, PyS.bind_eq, bind'_Step, baRead]; rfl
+  · simp only [sliceFromR, hb, PyS.bind_eq, bind'_Step, baRead]; rfl
+  · simp only [addR, hd, userV, isTup, Bool.false_or, Bool.false_eq_true, ↓reduceIte]
+    rfl
+  · simp only [addR, hd, userV, isTup, Bool.false_or, Bool.false_eq_true, ↓reduceIte]
+    rfl
+  · simp only [iaddR, hd, hb, userV, isTup, Bool.false_or, Bool.false_eq_true, ↓reduceIte,
+      Val.is, baMod_some s p x _ hx]
+    have : (if (p == p) = true then 1 else 0) = (0 : Nat) ∨ True := Or.inr trivial
+    simp [Val.is, deref, baAt]
+  · have hbq : baAt s.1 (.obj q "bytearray") = some (q, z) := baAt_obj s.1 q z hz
+    have hdq : deref s.1 (.obj q "bytearray") = .bytearray z.data := by simp only [deref, hbq]
+    have hne : (q == p) = false := by simp [hq]
+    have hne' : (p == q) = false := by simp [Ne.symm hq]
+    simp only [iaddR, hd, hdq, hb, userV, isTup, Bool.false_or, Bool.false_eq_true, ↓reduceIte,
+      Val.is, hne', baMod_some s p x _ hx]
+    simp
+  · simp only [iaddR, hd, hb, userV, isTup, Bool.false_or, Bool.false_eq_true, ↓reduceIte, Val.is]
+    by_cases he : x.data.isEmpty <;> simp [he]
+  · simp only [iaddR, hd, hb, userV, isTup, Bool.false_or, Bool.false_eq_true, ↓reduceIte, Val.tpName]
+    rfl
+  · simp only [iaddR, hd, userV, isTup, Bool.false_or, Bool.false_eq_true, ↓reduceIte]
+    rfl
+  · simp only [iaddR, hd, userV, isTup, Bool.false_or, Bool.false_eq_true, ↓reduceIte]
+    rfl
+  · simp only [imulR, hb, baMod_some s p x _ hx]
+  · simp only [splitR, hb]
+  · simp only [neR, hd]; rfl
+  · simp only [strItemR, hb]
+  · simp only [endsR, hd]; rfl
+  · simp only [joinR, hb, PyS.pure', bjAcq_bytes, bjCopy_vals, bjRel_vals]
+    have hi : (baInc p s).1.heap[p]? = some { x with exports := x.exports + 1 } := by
+      rcases s with ⟨b, w⟩
+      simp only at hx
+      have hl : p < b.heap.length := (List.getElem?_eq_some_iff.mp hx).1
+      simp only [baInc, baMod, hx, List.getElem?_set_self hl]
+    have hd2 : baData (baInc p s).1 p = x.data := by simp only [baData, hi, Option.map_some, Option.getD_some]
+    rw [hd2, baDec_baInc s p x hx]
+  · have hbt : baAt s.1 (.bytes t) = none := rfl
+    have hi : (baInc p s).1.heap[p]? = some { x with exports := x.exports + 1 } := by
+      rcases s with ⟨b, w⟩
+      simp only at hx
+      have hl : p < b.heap.length := (List.getElem?_eq_some_iff.mp hx).1
+      simp only [baInc, baMod, hx, List.getElem?_set_self hl]
+    have hd2 : baData (baInc p s).1 p = x.data := by simp only [baData, hi, Option.map_some, Option.getD_some]
+    simp only [joinR, hbt, PyS.pure', bjAcq, hb, PyS.bind_eq, PyS.bind', PyS.pure_eq, pure'_app,
+      bjCopy, bjRel, List.map_cons, List.map_nil, List.foldl_cons, List.foldl_nil, hd2,
+      baDec_baInc s p x hx]
+    simp [List.intercalate]
+  · have hbs : baAt s.1 (.str t) = none := rfl
+    simp only [joinR, hbs, PyS.pure', strJoinR, strItemR, hb, Val.tpName]
+    rfl
+  · simp only [unpack2R, hd, hab]
+    rfl
+  · simp only [unpack2R, hd, habc]
+    rfl
+
+/-! ## Unpacking `newchars, decodedbytes` -/
+
+/-- **`a, b = v` (`UNPACK_SEQUENCE 2`, Python/ceval.c:2358-2428).** For every world, hook and state:
+an exact tuple of two items unpacks directly, of `k ≠ 2` items raises "not enough values to unpack
+(expected 2, got k)" (`k < 2`) or "too many values to unpack (expected 2, got k)"; `None` raises
+"cannot unpack non-iterable NoneType object"; any other object that is no `bytearray` object is
+iterated: `iter(v)` (a `TypeError` from a type with no `__iter__` that is no sequence becomes
+"cannot unpack non-iterable T object" with `T` the type name cut to 200 UTF-8 bytes), `next` once,
+twice (an exhausted iterator raises "not enough values to unpack (expected 2, got 0)" / "got 1"),
+a third time: exhausted gives the two items, an item raises "too many values to unpack (expected
+2, got N)" when `v` is an exact `list` or `dict` whose size `N` (read then) exceeds 2, and "too
+many values to unpack (expected 2)" otherwise. -/
+def ReadUnpackSpec : Prop :=
+  ∀ (σ : Type) (H : Hooks (RS σ)) (X : RX (RS σ)) (s : RS σ),
+    (∀ i a b, unpack2R H X (.tuple i [a, b] true) s = (s, .ok (a, b))) ∧
+    (∀ i (items : List Val), items.length < 2 → unpack2R H X (.tuple i items true) s =
+      (s, .error (.valueError s!"not enough values to unpack (expected 2, got {items.length})"))) ∧
+    (∀ i (items : List Val), 2 < items.length → unpack2R H X (.tuple i items true) s =
+      (s, .error (.valueError s!"too many values to unpack (expected 2, got {items.length})"))) ∧
+    (unpack2R H X .none s = (s, .error (.typeError "cannot unpack non-iterable NoneType object"))) ∧
+    (∀ i tp, baAt s.1 (.obj i tp) = none → unpack2R H X (.obj i tp) s =
+      Step (unpackIterR H (.obj i tp)) s fun s1 it =>
+      Step (nextI H it) s1 fun s2 o1 => match o1 with
+      | none => (s2, .error (.valueError "not enough values to unpack (expected 2, got 0)"))
+      | some (a, it) => Step (nextI H it) s2 fun s3 o2 => match o2 with
+        | none => (s3, .error (.valueError "not enough values to unpack (expected 2, got 1)"))
+        | some (b, it) => Step (nextI H it) s3 fun s4 o3 => match o3 with
+          | none => Done s4 (a, b)
+          | some _ => tooMany X (.obj i tp) s4) ∧
+    (∀ v m s1, H.noIter v = true → iterV H v s = (s1, .error (.typeError m)) →
+      unpackIterR H v s = (s1, .error (.typeError s!"cannot unpack non-iterable {tp200 v} object"))) ∧
+    (∀ v, tp200 v = String.ofList (cutUtf8 200 v.tpName.toList)) ∧
+    (tp200 (.obj 0 (String.ofList (List.replicate 250 'T'))) = String.ofList (List.replicate 200 'T')) ∧
+    (tp200 (.obj 0 (String.ofList (List.replicate 150 'é'))) = String.ofList (List.replicate 100 'é')) ∧
+    (∀ i tp n, (intOf (.obj i tp)).isNone → X.seqSize (.obj i tp) s = some n → 2 < n →
+      tooMany X (.obj i tp) s = (s, .error (.valueError s!"too many values to unpack (expected 2, got {n})"))) ∧
+    (∀ i tp, (intOf (.obj i tp)).isNone → X.seqSize (.obj i tp) s = none →
+      tooMany X (.obj i tp) s = (s, .error (.valueError "too many values to unpack (expected 2)"))) ∧
+    (∀ t : Bytes, tooMany X (.bytearray t) s =
+      (s, .error (.valueError "too many values to unpack (expected 2)")))
+
+theorem readUnpackSpec_proven : ReadUnpackSpec := by
+  intro σ H X s
+  refine ⟨fun _ _ _ => rfl, fun i items h => ?_, fun i items h => ?_, ?_, fun i tp hb => ?_,
+    fun v m s1 hn hi => ?_, fun _ => rfl, by decide +kernel, by decide +kernel,
+    fun i tp n hi hs hn => ?_, fun i tp hi hs => ?_, fun _ => rfl⟩
+  · rcases items with _ | ⟨a, _ | ⟨b, _ | ⟨c, rest⟩⟩⟩
+    all_goals simp only [List.length_cons, List.length_nil] at h
+    all_goals first | omega | rfl
+  · rcases items with _ | ⟨a, _ | ⟨b, _ | ⟨c, rest⟩⟩⟩
+    all_goals simp only [List.length_cons, List.length_nil] at h
+    all_goals try omega
+    simp only [unpack2R, deref, baAt, List.length_cons]
+    have : ¬ (rest.length + 1 + 1 + 1 < 2) := by omega
+    simp [this]
+  · have h : tp200 .none = "NoneType" := by decide +kernel
+    simp only [unpack2R, deref, baAt, h]
+    rfl
+  · simp only [unpack2R, deref_none hb, PyS.bind_eq, bind'_Step, Step_Step]
+    refine Step_congr _ _ _ _ fun s1 it => Step_congr _ _ _ _ fun s2 o1 => ?_
+    rcases o1 with _ | ⟨a, it⟩
+    · rfl
+    · simp only [Step_Step, bind'_Step]
+      refine Step_congr _ _ _ _ fun s3 o2 => ?_
+      rcases o2 with _ | ⟨b, it⟩
+      · rfl
+      · simp only [Step_Step, bind'_Step]
+        refine Step_congr _ _ _ _ fun s4 o3 => ?_
+        rcases o3 with _ | _ <;> rfl
+  · simp only [unpackIterR, hi, hn, ↓reduceIte]
+  · simp only [Option.isNone_iff_eq_none] at hi
+    simp only [tooMany, hi, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, hs, hn]
+  · simp only [Option.isNone_iff_eq_none] at hi
+    simp only [tooMany, hi, Option.isSome_none, Bool.false_eq_true, ↓reduceIte, hs]
 
 /-! ## StreamReader.read -/
-
 
 /-- **`StreamReader.read(size, chars, firstline)`, the whole body.** For every world, decoder,
 argument and state:
@@ -339,11 +632,11 @@ def ReadBodySpec : Prop :=
   ∀ (σ : Type) (H : Hooks (RS σ)) (X : RX (RS σ)) (s : RS σ),
     (∀ fuel size chars firstline, srRead H X fuel size chars firstline s =
       Step (readMerge X) s fun s1 _ =>
-      Step (cmpV X "<" chars (.int 0)) s1 fun s2 neg =>
+      Step (cmpR X "<" chars (.int 0)) s1 fun s2 neg =>
       Step (readLoop H X size (if neg then size else chars) firstline fuel) s2 fun s3 _ =>
       readResult H X (if neg then size else chars) s3) ∧
     (readMerge X s = match s.1.linebuffer with
-      | some (_ :: _) => Step (joinV X s.1.empty (rget (·.linebuffer))) s fun s1 j =>
+      | some (_ :: _) => Step (joinR X s.1.empty (rget (·.linebuffer))) s fun s1 j =>
           Done (withLb (withCb s1 j) none) ()
       | _ => Done s ()) ∧
     (∀ size chars firstline, readLoop H X size chars firstline 0 s = (s, .error .modelFuel)) ∧
@@ -351,37 +644,37 @@ def ReadBodySpec : Prop :=
       Step (readFull X chars) s fun s1 full =>
       if full then Done s1 () else
       Step (readNew H X size) s1 fun s2 newdata =>
-      Step (addV H s2.1.bytebuffer newdata) s2 fun s3 data =>
-      Step (truthV H data) s3 fun s4 t =>
+      Step (addR H s2.1.bytebuffer newdata) s2 fun s3 data =>
+      Step (truthR H data) s3 fun s4 t =>
       if !t then Done s4 () else
       Step (decodeStep H X data firstline) s4 fun s5 p =>
-      Step (sliceFrom H data p.2) s5 fun s6 rest =>
-      Step (iaddV X (withBb s6 rest).1.charbuffer p.1) (withBb s6 rest) fun s7 cb =>
-      Step (truthV H newdata) (withCb s7 cb) fun s8 t2 =>
+      Step (sliceFromR H data p.2) s5 fun s6 rest =>
+      Step (iaddR X (withBb s6 rest).1.charbuffer p.1) (withBb s6 rest) fun s7 cb =>
+      Step (truthR H newdata) (withCb s7 cb) fun s8 t2 =>
       if !t2 then Done s8 () else readLoop H X size chars firstline fuel s8) ∧
     (∀ chars, readFull X chars s =
-      Step (cmpV X ">=" chars (.int 0)) s fun s1 nonneg =>
+      Step (cmpR X ">=" chars (.int 0)) s fun s1 nonneg =>
       if nonneg then
-        Step (lenV X s1.1.charbuffer) s1 fun s2 n => cmpV X ">=" (.int n) chars s2
+        Step (lenR X s1.1.charbuffer) s1 fun s2 n => cmpR X ">=" (.int n) chars s2
       else Done s1 false) ∧
     (∀ size, readNew H X size s =
-      Step (cmpV X "<" size (.int 0)) s fun s1 neg =>
+      Step (cmpR X "<" size (.int 0)) s fun s1 neg =>
       if neg then H.method s1.1.stream "read" [] s1 else H.method s1.1.stream "read" [size] s1) ∧
     (∀ data, decodeTry H X data s =
-      Step X.decode s fun s1 dec => Step (dec data s1.1.errors) s1 fun s2 r => unpack2 H r s2) ∧
+      Step X.decode s fun s1 dec => Step (dec data s1.1.errors) s1 fun s2 r => unpack2R H X r s2) ∧
     (∀ data firstline, decodeStep H X data firstline s =
       match decodeTry H X data s with
       | (s1, .ok p) => (s1, .ok p)
       | (s1, .error exc) =>
         if X.ude exc then
-          Step (truthV H firstline) s1 fun s2 f =>
+          Step (truthR H firstline) s1 fun s2 f =>
           if f then
             Step X.decode s2 fun s3 dec =>
             Step (readStart X exc) s3 fun s4 st =>
-            Step (sliceTo H X data st) s4 fun s5 d =>
+            Step (sliceToR H X data st) s4 fun s5 d =>
             Step (dec d s5.1.errors) s5 fun s6 r =>
-            Step (unpack2 H r) s6 fun s7 p =>
-            Step (splitL X p.1 true) s7 fun s8 lines =>
+            Step (unpack2R H X r) s6 fun s7 p =>
+            Step (splitR X p.1 true) s7 fun s8 lines =>
             if lines.length ≤ 1 then (s8, .error exc) else Done s8 p
           else (s2, .error exc)
         else (s1, .error exc)) ∧
@@ -389,11 +682,11 @@ def ReadBodySpec : Prop :=
       | .member n => (s, .ok (.int n))
       | .user g => g s) ∧
     (∀ chars, readResult H X chars s =
-      Step (cmpV X "<" chars (.int 0)) s fun s1 neg =>
+      Step (cmpR X "<" chars (.int 0)) s fun s1 neg =>
       if neg then Done (withCb s1 s1.1.empty) s1.1.charbuffer
       else
-        Step (sliceTo H X s1.1.charbuffer chars) s1 fun s2 r =>
-        Step (sliceFrom H s2.1.charbuffer chars) s2 fun s3 rest =>
+        Step (sliceToR H X s1.1.charbuffer chars) s1 fun s2 r =>
+        Step (sliceFromR H s2.1.charbuffer chars) s2 fun s3 rest =>
         Done (withCb s3 rest) r)
 
 theorem readBodySpec_proven : ReadBodySpec := by
@@ -404,7 +697,7 @@ theorem readBodySpec_proven : ReadBodySpec := by
   · simp only [srRead, PyS.bind_eq, PyS.pure_eq, bind'_Step, Step_Step, Step_ite, Step_pure]
     refine Step_congr _ _ _ _ fun s1 _ => Step_congr _ _ _ _ fun s2 neg => ?_
     cases neg <;> rfl
-  · rcases s with ⟨⟨st, er, bb, e, cb, _ | _ | ⟨l, ls⟩⟩, w⟩ <;> rfl
+  · rcases s with ⟨⟨st, er, bb, e, cb, _ | _ | ⟨l, ls⟩, hp⟩, w⟩ <;> rfl
   · simp only [readLoop, PyS.bind_eq, PyS.pure_eq, bind'_Step, Step_Step, Step_pure, Step_raise,
       Step_rget, Step_rset, Step_ite, ite_app, pure'_app, raise'_app, rget_app, rset_app, Done,
       withCb, withBb]
@@ -456,18 +749,18 @@ def ReadlineBodySpec : Prop :=
            | [x] => withLb (withCb (withLb s (some rest)) x) none
            | _ => withLb s (some rest))
       | _ =>
-        Step (truthV H size) s fun s1 t =>
+        Step (truthR H size) s fun s1 t =>
         rlLoop H X R size keepends fuel (if t then size else .int 72) s1.1.empty s1) ∧
     (∀ keepends line, dropEnd H X keepends line s =
-      Step (truthV H keepends) s fun s1 k => if !k then firstNoEnd X line s1 else Done s1 line) ∧
-    (∀ line, firstNoEnd X line s = Step (splitL X line false) s fun s1 ls => item0L ls s1) ∧
+      Step (truthR H keepends) s fun s1 k => if !k then firstNoEnd X line s1 else Done s1 line) ∧
+    (∀ line, firstNoEnd X line s = Step (splitR X line false) s fun s1 ls => item0L ls s1) ∧
     (∀ R size keepends readsize line, rlLoop H X R size keepends 0 readsize line s =
       (s, .error .modelFuel)) ∧
     (∀ R size keepends fuel readsize line, rlLoop H X R size keepends (fuel + 1) readsize line s =
       Step (R (.line readsize)) s fun s1 d0 =>
       Step (rlCR H X R d0) s1 fun s2 data =>
-      Step (iaddV X line data) s2 fun s3 line' =>
-      Step (splitL X line' true) s3 fun s4 lines =>
+      Step (iaddR X line data) s2 fun s3 line' =>
+      Step (splitR X line' true) s3 fun s4 lines =>
       match lines with
       | l0 :: r1 :: rs => rlMany H X keepends l0 (r1 :: rs) s4
       | _ =>
@@ -482,45 +775,45 @@ def ReadlineBodySpec : Prop :=
           | some l => Done s6 l
           | none => Step (rlNext X readsize) s6 fun s7 rs => rlLoop H X R size keepends fuel rs line' s7) ∧
     (∀ R data, rlCR H X R data s =
-      Step (truthV H data) s fun s1 t =>
+      Step (truthR H data) s fun s1 t =>
       if t then
-        Step (endsCR H X data) s1 fun s2 cr =>
-        if cr then Step (R .one) s2 fun s3 d1 => iaddV X data d1 s3 else Done s2 data
+        Step (endsR H X data) s1 fun s2 cr =>
+        if cr then Step (R .one) s2 fun s3 d1 => iaddR X data d1 s3 else Done s2 data
       else Done s1 data) ∧
     (∀ keepends l0 rest, rlMany H X keepends l0 rest s =
       match rest with
       | r1 :: r2 :: rs =>
-        Step (iaddV X ((r2 :: rs).getLastD .none) s.1.charbuffer) s fun s1 last =>
+        Step (iaddR X ((r2 :: rs).getLastD .none) s.1.charbuffer) s fun s1 last =>
         dropEnd H X keepends l0 (withCb (withLb s1 (some (r1 :: (r2 :: rs).dropLast ++ [last]))) .none)
       | [r1] =>
-        Step (addV H r1 s.1.charbuffer) s fun s1 x => dropEnd H X keepends l0 (withCb s1 x)
+        Step (addR H r1 s.1.charbuffer) s fun s1 x => dropEnd H X keepends l0 (withCb s1 x)
       | [] => dropEnd H X keepends l0 s) ∧
     (∀ keepends l0, rlOne H X keepends l0 s =
       Step (firstNoEnd X l0) s fun s1 w =>
-      Step (neV X l0 w) s1 fun s2 ne =>
+      Step (neR X l0 w) s1 fun s2 ne =>
       if ne then
-        Step (joinV X s2.1.empty (PyS.pure' (some []))) s2 fun s3 j =>
-        Step (addV H j s3.1.charbuffer) s3 fun s4 x =>
-        Step (truthV H keepends) (withCb s4 x) fun s5 k =>
+        Step (joinR X s2.1.empty (PyS.pure' (some []))) s2 fun s3 j =>
+        Step (addR H j s3.1.charbuffer) s3 fun s4 x =>
+        Step (truthR H keepends) (withCb s4 x) fun s5 k =>
         Done s5 (some (if k then l0 else w))
       else Done s2 none) ∧
     (∀ size keepends data line, rlEnd H X size keepends data line s =
-      Step (truthV H data) s fun s1 t =>
+      Step (truthR H data) s fun s1 t =>
       if !t || (match size with | .none => false | _ => true) then
-        Step (truthV H line) s1 fun s2 tl =>
+        Step (truthR H line) s1 fun s2 tl =>
         if tl then Step (dropEnd H X keepends line) s2 fun s3 l => Done s3 (some l)
         else Done s2 (some line)
       else Done s1 none) ∧
     (∀ readsize, rlNext X readsize s =
-      Step (cmpV X "<" readsize (.int 8000)) s fun s1 lt =>
-      if lt then imulV X readsize s1 else Done s1 readsize)
+      Step (cmpR X "<" readsize (.int 8000)) s fun s1 lt =>
+      if lt then imulR X readsize s1 else Done s1 readsize)
 
 theorem readlineBodySpec_proven : ReadlineBodySpec := by
   intro σ H X s
   refine ⟨fun R fuel size keepends => ?_, fun keepends line => ?_, fun line => ?_, fun _ _ _ _ _ => rfl,
     fun R size keepends fuel readsize line => ?_, fun R data => ?_, fun keepends l0 rest => ?_,
     fun keepends l0 => ?_, fun size keepends data line => ?_, fun readsize => ?_⟩
-  · rcases s with ⟨⟨st, er, bb, e, cb, _ | _ | ⟨l, _ | ⟨x, _ | ⟨y, ys⟩⟩⟩⟩, w⟩
+  · rcases s with ⟨⟨st, er, bb, e, cb, _ | _ | ⟨l, _ | ⟨x, _ | ⟨y, ys⟩⟩⟩, hp⟩, w⟩
     all_goals simp only [srReadline, PyS.bind_eq, PyS.pure_eq, bind'_Step, Step_Step, Step_pure,
       Step_rget, Step_rset, Step_ite, ite_app, pure'_app, rget_app, rset_app, Done, withCb, withLb]
     all_goals (try refine Step_congr _ _ _ _ fun s1 t => ?_)
@@ -583,14 +876,14 @@ theorem readCharsBound_proven : ReadCharsBound := by
   refine ⟨fun fuel size firstline => ?_, fun c hc => ?_⟩
   · rw [(readBodySpec_proven σ H X s).1]
     refine Step_congr _ _ _ _ fun s1 _ => ?_
-    simp only [Step, cmpV, intOf, PyS.pure_eq, PyS.pure', hlt, Bool.false_eq_true, ↓reduceIte]
+    simp only [Step, cmpR, deref, baAt, intOf, PyS.pure_eq, PyS.pure', hlt, Bool.false_eq_true, ↓reduceIte]
   · refine ⟨?_, List.length_take_le _ _, List.take_append_drop _ _⟩
     rcases s with ⟨b, w⟩
     simp only at hc
     have hnn : ¬ n < 0 := by omega
     simp only [readResult, PyS.bind_eq, PyS.pure_eq, bind'_Step, Step_Step, Step_pure, Step_rget,
-      Step_rset, Step_ite, ite_app, pure'_app, rget_app, rset_app, withCb, cmpV, intOf, hlt,
-      Bool.false_eq_true, ↓reduceIte, hc, Step, sliceTo, sliceFrom, sliceIdx, startOf, stopOf, hnn,
+      Step_rset, Step_ite, ite_app, pure'_app, rget_app, rset_app, withCb, cmpR, deref, baAt, intOf, hlt,
+      Bool.false_eq_true, ↓reduceIte, hc, Step, sliceToR, sliceFromR, sliceIdxR, sliceIdx, startOf, stopOf, hnn,
       PyS.bind', PyS.pure']
     have h1 : min n.toNat c.length = n.toNat ∨ min n.toNat c.length = c.length := by omega
     rcases h1 with h1 | h1
@@ -598,5 +891,3 @@ theorem readCharsBound_proven : ReadCharsBound := by
     · have hl : c.length ≤ n.toNat := by omega
       simp only [List.take_of_length_le hl, List.drop_of_length_le hl, h1, List.take_length,
         List.drop_length]
-
-end PyLean.UnicodeObj.CodecsPy

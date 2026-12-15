@@ -14,7 +14,15 @@ result and the reader's state after it.
 `{"t": "sub", "i": k}` is an instance of `SubS(str)` holding the case's `subs[k]`: a subclass that
 overrides only `__str__` (raising) and `endswith` (logged, then `str.endswith`), so its operators,
 `len`, slicing and `splitlines` are `str`'s (their answers plain `str`), which the hooks below
-compute. -/
+compute.
+
+`cbt = "bytearray"` makes `charbuffertype = bytearray`: the reader's `_empty_charbuffer` and
+`charbuffer` start as one heap object (address 0), and each step also records the bytes of
+`_empty_charbuffer`, whether `charbuffer is _empty_charbuffer`, and whether the result is it.
+Every `bytearray` a chunk, an initial attribute or a decoder answer holds is a new heap object.
+A decoder may answer an exact `list` or `dict` (`{"t": "list"|"dict", "v": items or keys}`, kept in
+`objs`, iterated through `iters`) or an instance of a class with any name (`{"t": "named"}`, no
+`__iter__`). -/
 
 namespace PyLean.UnicodeObj.CodecsPyReadDiff
 
@@ -30,8 +38,27 @@ structure RW where
   alt : Bool := false
   /-- `decode` is a class property: 0 no, 1 logging its load, 2 also setting `self.errors = 'ignore'`. -/
   pload : Nat := 0
+  /-- The items of the lists and dicts decoders answered: `.obj (2000 + k) "list"|"dict"`. -/
+  objs : Array (List Val) := #[]
+  /-- Iterators over them: (object index, position); `.obj (3000 + j) "iterator"`. -/
+  iters : Array (Nat × Nat) := #[]
 
 abbrev S := RS RW
+
+/-- A value with every `bytearray` in it made a new heap object. -/
+partial def allocDeep (v : Val) : PyS S Val :=
+  match v with
+  | .bytearray b => newBA b
+  | .tuple i items e => fun s =>
+    let rec go : List Val → S → S × List Val
+      | [], s => (s, [])
+      | x :: xs, s =>
+        match allocDeep x s with
+        | (s1, .ok y) => let (s2, ys) := go xs s1; (s2, y :: ys)
+        | (s1, .error _) => let (s2, ys) := go xs s1; (s2, x :: ys)
+    let (s1, ys) := go items s
+    (s1, .ok (.tuple i ys e))
+  | v => PyS.pure' v
 
 def decV := CodecsPyStreamDiff.decV
 def encV := CodecsPyStreamDiff.encV
@@ -49,11 +76,11 @@ def subOf (tbl : List Str) : Val → Option Str
   | .obj n "SubS" => if 1000 ≤ n then tbl[n - 1000]? else none
   | _ => none
 
-partial def encR (tbl : List Str) : Val → Json
-  | .tuple _ items _ => Json.mkObj [("t", "tuple"), ("v", Json.arr (items.map (encR tbl)).toArray)]
+partial def encR (tbl : List Str) (b : RB) : Val → Json
+  | .tuple _ items _ => Json.mkObj [("t", "tuple"), ("v", Json.arr (items.map (encR tbl b)).toArray)]
   | v => match subOf tbl v with
     | some d => Json.mkObj [("t", "sub"), ("v", toJson d)]
-    | none => encV v
+    | none => encV (deref b v)
 
 /-- `str`'s view of a value: a `str` or a `SubS` instance. -/
 def strLike (tbl : List Str) : Val → Option Str
@@ -72,6 +99,9 @@ def subAdd {S : Type} (tbl : List Str) (op : String) (a b : Val) : PyS S Val :=
     | _ => PyS.raise' (.typeError s!"unsupported operand type(s) for {op}: '{a.tpName}' and '{b.tpName}'")
 
 def logE (j : Json) : S → S := fun s => (s.1, { s.2 with log := s.2.log.push j })
+
+/-- A value as the log shows it (a `bytearray` object's bytes). -/
+def encS (s : S) (v : Val) : Json := encV (deref s.1 v)
 
 def harness {α : Type} (m : String) : PyS S α := PyS.raise' (.named "HarnessError" m)
 
@@ -105,17 +135,31 @@ def hooks0 : Hooks S where
   str _ := harness "str"
   slice _ _ := harness "slice"
   item0 _ := harness "item0"
-  iter _ := harness "iter"
+  iter v := match v with
+    | .obj n tp =>
+      if (tp == "list" || tp == "dict") && 2000 ≤ n then fun s =>
+        ((s.1, { s.2 with iters := s.2.iters.push (n - 2000, 0) }), .ok (.obj (3000 + s.2.iters.size) "iterator"))
+      else PyS.raise' (.typeError s!"'{tp}' object is not iterable")
+    | _ => harness "iter"
   ownIter _ := false
-  noIter _ := true
-  next _ := harness "next"
+  noIter v := match v with
+    | .obj _ tp => !(tp == "list" || tp == "dict")
+    | _ => true
+  next v := match v with
+    | .obj n "iterator" => fun s =>
+      match s.2.iters[n - 3000]? with
+      | some (k, pos) =>
+        let items := s.2.objs[k]?.getD []
+        ((s.1, { s.2 with iters := s.2.iters.set! (n - 3000) (k, pos + 1) }), .ok items[pos]?)
+      | none => (s, .error (.named "HarnessError" "next"))
+    | _ => harness "next"
   method v name as := fun s =>
     match v, name with
     | .obj 7 "Stream", "read" =>
-      let s := logE (Json.arr #["read", Json.arr (as.map encV).toArray]) s
+      let s := logE (Json.arr #["read", Json.arr (as.map (encS s)).toArray]) s
       match s.2.chunks with
       | [] => (s, .ok (.bytes []))
-      | c :: rest => ((s.1, { s.2 with chunks := rest }), .ok c)
+      | c :: rest => allocDeep c ((s.1, { s.2 with chunks := rest }))
     | _, _ => harness s!"method {name}" s
   call _ _ _ := harness "call"
 
@@ -159,8 +203,9 @@ def startOfMsg (m : String) : Option Int :=
   | _ => none
 
 /-- The case's `self.decode(data, errors)`. -/
-def decode (data errors : Val) : PyS S Val := fun s =>
-  let s := logE (Json.arr #["decode", encV data, encV errors]) s
+def decode (data0 errors : Val) : PyS S Val := fun s =>
+  let s := logE (Json.arr #["decode", encS s data0, encS s errors]) s
+  let data := deref s.1 data0
   let notBytes : PyExc := .typeError s!"a bytes-like object is required, not '{data.tpName}'"
   let ofPy (r : Py (Str × Nat)) : Py Val := match r with
     | .ok (t, n) => .ok (pair (.str t) n)
@@ -197,15 +242,30 @@ def decode (data errors : Val) : PyS S Val := fun s =>
       match r.getObjValAs? String "raise" with
       | .ok m => (s, .error (.valueError m))
       | .error _ =>
-        match (do decR (← r.getObjVal? "ret")) with
-        | .ok v => (s, .ok v)
+        match r.getObjVal? "ret" with
+        | .ok j =>
+          match getStr j "t" with
+          | .ok "list" | .ok "dict" =>
+            match (do (← (← field j "v").getArr?).toList.mapM decR) with
+            | .ok items =>
+              let tp := (getStr j "t").toOption.getD "list"
+              ((s.1, { s.2 with objs := s.2.objs.push items }), .ok (.obj (2000 + s.2.objs.size) tp))
+            | .error e => (s, .error (.named "HarnessError" e))
+          | .ok "named" =>
+            match getStr j "n" with
+            | .ok n => (s, .ok (.obj 4000 n))
+            | .error e => (s, .error (.named "HarnessError" e))
+          | _ =>
+            match decR j with
+            | .ok v => allocDeep v s
+            | .error e => (s, .error (.named "HarnessError" e))
         | .error e => (s, .error (.named "HarnessError" e))
 
 /-- The case's `alt(data, errors)`, bound in the instance `__dict__` by a rebinding hook: logged,
 answers `("Z", len(data))`. -/
-def altDecode (data errors : Val) : PyS S Val := fun s =>
-  let s := logE (Json.arr #["alt", encV data, encV errors]) s
-  match data with
+def altDecode (data0 errors : Val) : PyS S Val := fun s =>
+  let s := logE (Json.arr #["alt", encS s data0, encS s errors]) s
+  match deref s.1 data0 with
   | .str t | .bytes t | .bytearray t => (s, .ok (pair (.str (lit "Z")) t.length))
   | _ => (s, .error (.named "HarnessError" "alt"))
 
@@ -274,15 +334,18 @@ def rx (tbl : List Str) : RX S where
   buffer _ := PyS.pure' none
   strSub := subOf tbl
   bytesSub _ := false
+  seqSize v s := match v with
+    | .obj n tp => if (tp == "list" || tp == "dict") && 2000 ≤ n then (s.2.objs[n - 2000]?).map List.length else none
+    | _ => none
 
-def encLB (tbl : List Str) : Option (List Val) → Json
+def encLB (tbl : List Str) (b : RB) : Option (List Val) → Json
   | none => Json.mkObj [("t", "none")]
-  | some xs => Json.mkObj [("t", "list"), ("v", Json.arr (xs.map (encR tbl)).toArray)]
+  | some xs => Json.mkObj [("t", "list"), ("v", Json.arr (xs.map (encR tbl b)).toArray)]
 
 def stateJ (tbl : List Str) (b : RB) : Json :=
-  Json.arr #[encR tbl b.bytebuffer, encR tbl b.charbuffer, encLB tbl b.linebuffer]
+  Json.arr #[encR tbl b b.bytebuffer, encR tbl b b.charbuffer, encLB tbl b b.linebuffer]
 
-def runOps (tbl : List Str) (fuel : Nat) : List Json → S → Except String (List Json × S)
+def runOps (tbl : List Str) (fuel : Nat) (ba : Bool) : List Json → S → Except String (List Json × S)
   | [], s => pure ([], s)
   | op :: ops, s => do
     let a ← op.getArr?
@@ -294,8 +357,11 @@ def runOps (tbl : List Str) (fuel : Nat) : List Json → S → Except String (Li
     let (s1, r) := match name with
       | "read" => srRead H X fuel (arg 0 (.int (-1))) (arg 1 (.int (-1))) (arg 2 vFalse) s
       | _ => srReadline H X (srReadCall H X fuel) fuel (arg 0 .none) (arg 1 vTrue) s
-    let (rest, s2) ← runOps tbl fuel ops s1
-    pure (Json.mkObj [("res", encRes (encR tbl) r), ("st", stateJ tbl s1.1)] :: rest, s2)
+    let (rest, s2) ← runOps tbl fuel ba ops s1
+    let al : List (String × Json) := if ba then
+      [("al", Json.arr #[encR tbl s1.1 s1.1.empty, toJson (s1.1.charbuffer.is s1.1.empty),
+        toJson (match r with | .ok v => v.is s1.1.empty | .error _ => false)])] else []
+    pure (Json.mkObj ([("res", encRes (encR tbl s1.1) r), ("st", stateJ tbl s1.1)] ++ al) :: rest, s2)
 
 def runRead (j : Json) : Except String Json := do
   let chunks ← (← (← field j "chunks").getArr?).toList.mapM decV
@@ -304,7 +370,9 @@ def runRead (j : Json) : Except String Json := do
     | .error _ => []
   let dec ← getStr j "dec"
   let errors := Val.str (lit (← getStr j "errors"))
-  let empty : Val := if (← getStr j "cbt") == "bytes" then .bytes [] else .str []
+  let cbt ← getStr j "cbt"
+  let ba := cbt == "bytearray"
+  let empty : Val := if cbt == "bytes" then .bytes [] else if ba then .obj 0 "bytearray" else .str []
   let init ← field j "init"
   let bb ← match init.getObjVal? "bytebuffer" with
     | .ok v => decV v
@@ -321,13 +389,28 @@ def runRead (j : Json) : Except String Json := do
       | .ok xs => pure (some (← xs.toList.mapM decR))
       | .error _ => pure none
     | .error _ => pure none
-  let b : RB := { stream := streamV, errors, bytebuffer := bb, empty, charbuffer := cb, linebuffer := lb }
+  let heap0 : List BA := if ba then [{ data := [] }] else []
+  let b0 : RB := { stream := streamV, errors := errors, bytebuffer := Val.none, empty := empty,
+                   charbuffer := Val.none, linebuffer := none, heap := heap0 }
   let pload := match j.getObjValAs? Nat "pload" with
     | .ok n => n
     | .error _ => 0
   let w : RW := { chunks, dscript, dec, pload }
+  -- each `bytearray` in the initial attributes is its own new object
+  let s0 : S := (b0, w)
+  let (s0, bb) := match allocDeep bb s0 with | (s', .ok v) => (s', v) | (s', .error _) => (s', bb)
+  let (s0, cb) := match allocDeep cb s0 with | (s', .ok v) => (s', v) | (s', .error _) => (s', cb)
+  let rec allocL : List Val → S → S × List Val
+    | [], s => (s, [])
+    | x :: xs, s => match allocDeep x s with
+      | (s1, .ok y) => let (s2, ys) := allocL xs s1; (s2, y :: ys)
+      | (s1, .error _) => let (s2, ys) := allocL xs s1; (s2, x :: ys)
+  let (s0, lb) := match lb with
+    | some xs => let (s', ys) := allocL xs s0; (s', some ys)
+    | none => (s0, none)
+  let s0 : S := ({ s0.1 with bytebuffer := bb, charbuffer := cb, linebuffer := lb }, s0.2)
   let ops := (← (← field j "ops").getArr?).toList
-  let (steps, s) ← runOps tbl 200 ops (b, w)
+  let (steps, s) ← runOps tbl 200 ba ops s0
   return Json.mkObj [("ok", Json.mkObj [("steps", Json.arr steps.toArray), ("log", Json.arr s.2.log)])]
 
 end PyLean.UnicodeObj.CodecsPyReadDiff

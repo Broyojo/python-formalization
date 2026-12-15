@@ -4850,7 +4850,7 @@ def rd_dscript_entry(rng, hot=False):
         return {"raise": "r" + str(rng.randint(0, 9))}
     if r < 0.3:
         return {"ret": rng.choice([{"t": "str", "v": cps_of("ab")}, {"t": "none"},
-                                   {"t": "tuple", "v": [{"t": "str", "v": []}]}])}
+                                   {"t": "tuple", "v": [{"t": "str", "v": []}]}] + RD_ODD_RET)}
     t = rd_text(rng)
     return {"ret": {"t": "tuple", "v": [{"t": "str", "v": cps_of(t)},
                                         {"t": "int", "v": rng.choice([0, 1, 2, 3, -1, 100])}]}}
@@ -4878,6 +4878,22 @@ def rd_op(rng):
     return ["readline", size, keep][:n + 1]
 
 
+# decoder answers that are no 2-tuple: exact lists and dicts (ceval.c:2414-2421 report "got N"),
+# instances of classes with long names (the %.200s cut at :2374), bytearrays
+RD_ODD_RET = [
+    {"t": "list", "v": [{"t": "str", "v": cps_of("a")}, {"t": "int", "v": 1}, {"t": "int", "v": 2}]},
+    {"t": "list", "v": [{"t": "str", "v": cps_of("ab")}, {"t": "int", "v": 1}]},
+    {"t": "list", "v": [{"t": "str", "v": cps_of("a")}]},
+    {"t": "list", "v": [{"t": "int", "v": k} for k in range(5)]},
+    {"t": "dict", "v": [{"t": "str", "v": cps_of("a")}, {"t": "int", "v": 1}, {"t": "int", "v": 2}]},
+    {"t": "dict", "v": [{"t": "str", "v": cps_of("q")}, {"t": "int", "v": 7}]},
+    {"t": "named", "n": "T" * 250}, {"t": "named", "n": "\u00e9" * 150}, {"t": "named", "n": "N" * 199 + "\u00e9"},
+    {"t": "named", "n": "Short"},
+    {"t": "tuple", "v": [{"t": "ba", "v": [97, 10, 98]}, {"t": "int", "v": 1}]},
+    {"t": "ba", "v": [1, 2]}, {"t": "ba", "v": [1, 2, 3]},
+]
+
+
 # instances of a str subclass (SubS in run_codecspy_read): {"t": "sub", "i": k} holds subs[k]
 RD_SUBS = ["ab\r", "x\ny", "q", "\n", "a\r", "", "e\r\n", "\r"]
 
@@ -4902,7 +4918,10 @@ def rd_lines_sub(rng):
 @gen("codecspy", 6)
 def gen_codecspy_read(rng):
     dec = rng.choice(["utf8", "utf8", "utf16le", "latin1", "ident", "script"])
-    cbt = "bytes" if dec == "ident" and rng.random() < 0.8 else rng.choice(["str"] * 9 + ["bytes"])
+    if dec == "ident":
+        cbt = rng.choice(["bytes", "bytes", "bytearray", "bytearray", "bytearray", "str"])
+    else:
+        cbt = rng.choice(["str"] * 8 + ["bytes", "bytearray"])
     b = rd_bytes(rng, dec)
     chunks = [{"t": "bytes", "v": list(x)} for x in rd_chunks(rng, b)]
     if rng.random() < 0.1:
@@ -4923,6 +4942,11 @@ def gen_codecspy_read(rng):
                                   "udemsg": str(UnicodeDecodeError("x", bytes(n), start, start + 1, "r"))}
             if not chunks:
                 case["chunks"] = chunks = [{"t": "bytes", "v": [97, 10, 98]}]
+        elif rng.random() < 0.3:
+            # a list, dict, long-named instance or bytearray as the decoder's answer (:510)
+            case["dscript"].insert(0, {"ret": rng.choice(RD_ODD_RET)})
+            if not chunks:
+                case["chunks"] = chunks = [{"t": "bytes", "v": [97, 10, 98]}]
     init = {}
     if rng.random() < 0.1:
         init["bytebuffer"] = rng.choice([{"t": "bytes", "v": [0xc3]}, {"t": "ba", "v": []},
@@ -4932,7 +4956,11 @@ def gen_codecspy_read(rng):
             init["charbuffer"] = rng.choice([{"t": "str", "v": cps_of(s)} for s in ["ab\r", "x\ny", "\n", "q"]]
                                             + [{"t": "none"}])
         else:
-            init["charbuffer"] = rng.choice([{"t": "bytes", "v": [97, 13]}, {"t": "bytes", "v": [10]}])
+            init["charbuffer"] = rng.choice([{"t": "bytes", "v": [97, 13]}, {"t": "bytes", "v": [10]},
+                                             {"t": "ba", "v": [97, 10, 98]}, {"t": "ba", "v": []}])
+    if cbt == "bytearray" and rng.random() < 0.2:
+        init["linebuffer"] = [rng.choice([{"t": "ba", "v": [97, 10]}, {"t": "bytes", "v": [98, 13, 10]},
+                                          {"t": "ba", "v": [99]}]) for _ in range(rng.randint(1, 4))]
     subs = cbt == "str" and rng.random() < 0.3
     if subs:
         case["subs"] = [cps_of(t) for t in RD_SUBS]
@@ -5061,6 +5089,12 @@ def run_codecspy_read(c):
     def rd_dec(j):
         if j["t"] == "sub":
             return SubS(subs[j["i"]])
+        if j["t"] == "list":
+            return [rd_dec(x) for x in j["v"]]
+        if j["t"] == "dict":
+            return {rd_dec(x): 0 for x in j["v"]}
+        if j["t"] == "named":
+            return type(j["n"], (), {})()
         if j["t"] == "tuple":
             return tuple(rd_dec(x) for x in j["v"])
         return st_dec(j, None)
@@ -5091,6 +5125,8 @@ def run_codecspy_read(c):
         ns["decode"] = property(getter)
     if c["cbt"] == "bytes":
         ns["charbuffertype"] = bytes
+    elif c["cbt"] == "bytearray":
+        ns["charbuffertype"] = bytearray
     K = type("K", (codecs.StreamReader,), ns)
     r = K(Stream(), c["errors"])
     reader.append(r)
@@ -5105,8 +5141,19 @@ def run_codecspy_read(c):
     for op in c["ops"]:
         args = [st_dec(x, None) for x in op[1:]]
         f = r.read if op[0] == "read" else r.readline
-        res = common.py_result(lambda: rd_enc(f(*args)))
-        steps.append({"res": res, "st": [rd_enc(r.bytebuffer), rd_enc(r.charbuffer), rd_enc(r.linebuffer)]})
+        got = []
+
+        def call():
+            v = f(*args)
+            got.append(v)
+            return rd_enc(v)
+        res = common.py_result(call)
+        step = {"res": res, "st": [rd_enc(r.bytebuffer), rd_enc(r.charbuffer), rd_enc(r.linebuffer)]}
+        if c["cbt"] == "bytearray":
+            # identity: _empty_charbuffer is one object shared with charbuffer and readline's line
+            step["al"] = [rd_enc(r._empty_charbuffer), r.charbuffer is r._empty_charbuffer,
+                          bool(got) and got[0] is r._empty_charbuffer]
+        steps.append(step)
     return {"steps": steps, "log": log}
 
 
