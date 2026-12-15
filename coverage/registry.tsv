@@ -4752,6 +4752,10 @@ textlibs-textwrap-split-exact	proven	Lib/textwrap.py	TextWrapper._split
 textlibs-textwrap-handle-long-exact	proven	Lib/textwrap.py	TextWrapper._handle_long_word
 textlibs-textwrap-wrap-chunks-exact	proven	Lib/textwrap.py	TextWrapper._wrap_chunks,TextWrapper._handle_long_word
 textlibs-textwrap-indent	proven	Lib/textwrap.py	indent
+textlibs-textwrap-call-shorten	proven	Lib/textwrap.py	shorten
+textlibs-textwrap-call-wrap-fill	proven	Lib/textwrap.py	wrap,fill
+textlibs-textwrap-call-dedent	proven	Lib/textwrap.py	dedent
+textlibs-textwrap-call-indent	proven	Lib/textwrap.py	indent
 textlibs-string-capwords	proven	Lib/string/__init__.py	capwords
 textlibs-string-template-get	proven	Lib/string/__init__.py	_TemplatePattern.__get__
 textlibs-string-init-subclass	proven	Lib/string/__init__.py	Template.__init_subclass__
