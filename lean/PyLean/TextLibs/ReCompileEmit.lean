@@ -144,15 +144,30 @@ def emitIn (flags : Nat) (av : List SetItem) (code : List Nat) : List Nat :=
 /-- `PatternError(msg)` without a pattern: `str` is `msg`, `Lib/re/_constants.py:37-53`. -/
 def patErr (msg : String) : PyExc := .named "PatternError" msg
 
+/-- Go on with the value, or let the exception (and `code` as it stands) out. -/
+def thenR {α β : Type} (r : CR α) (k : α → CR β) : CR β :=
+  match r with
+  | .ok a => k a
+  | .error e => .error e
+
+/-- `av[1].getwidth()`: on an exception, `code` as it stands goes out with it. -/
+def withWidth {β : Type} (r : Py (Nat × Nat)) (code : List Nat) (k : Nat → Nat → CR β) : CR β :=
+  match r with
+  | .ok w => k w.1 w.2
+  | .error e => .error (e, code)
+
+/-- `CH_LOCALE[av]` or `CH_UNICODE[av]`: a missing key raises `KeyError(av)`. -/
+def chLookup (m : Option Nat) (c : Nat) (code : List Nat) : CR (List Nat) :=
+  match m with
+  | some v => .ok (code ++ [v])
+  | none => .error (.named "KeyError" (chName c), code)
+
 mutual
   /-- `_compile(code, pattern, flags)`, `Lib/re/_compiler.py:39-219`: the `for op, av in pattern`
   loop of :58. -/
   def cmpSeq (W : List CNode → Py (Nat × Nat)) (flags : Nat) : List CNode → List Nat → CR (List Nat)
     | [], code => .ok code
-    | n :: ns, code =>
-      match cmpNode W flags n code with
-      | .error e => .error e
-      | .ok code => cmpSeq W flags ns code
+    | n :: ns, code => thenR (cmpNode W flags n code) (fun code => cmpSeq W flags ns code)
 
   /-- One iteration of the loop, :59-219, in the source's branch order. -/
   def cmpNode (W : List CNode → Py (Nat × Nat)) (flags : Nat) : CNode → List Nat → CR (List Nat)
@@ -161,41 +176,31 @@ mutual
     | .any, code =>                                                                   -- :105-109
       .ok (code ++ [if hasFlag flags FLAG_DOTALL then OP_ANY_ALL else OP_ANY])
     | .repeat_ k mn mx p, code =>                                                     -- :110-126
-      let (op0, op1, op2) := repCodes k
       if simpleC p then                                                               -- :111
-        let code := code ++ [op2]                                                     -- :112
+        let code := code ++ [(repCodes k).2.2]                                        -- :112
         let skip := code.length                                                       -- :113
         let code := code ++ [0] ++ [mn] ++ [mx]                                       -- :113-115
-        match cmpSeq W flags p code with                                              -- :116
-        | .error e => .error e
-        | .ok code =>
+        thenR (cmpSeq W flags p code) fun code =>                                     -- :116
           let code := code ++ [OP_SUCCESS]                                            -- :117
           .ok (code.set skip (code.length - skip))                                    -- :118
       else
-        let code := code ++ [op0]                                                     -- :120
+        let code := code ++ [(repCodes k).1]                                          -- :120
         let skip := code.length                                                       -- :121
         let code := code ++ [0] ++ [mn] ++ [mx]                                       -- :121-123
-        match cmpSeq W flags p code with                                              -- :124
-        | .error e => .error e
-        | .ok code =>
+        thenR (cmpSeq W flags p code) fun code =>                                     -- :124
           let code := code.set skip (code.length - skip)                              -- :125
-          .ok (code ++ [op1])                                                         -- :126
+          .ok (code ++ [(repCodes k).2.1])                                            -- :126
     | .subpattern group add del p, code =>                                            -- :127-136
-      let isG := match group with                                                     -- `if group:`
-        | some g => g != 0
-        | none => false
+      let isG := group.any (· != 0)                                                   -- `if group:`
       let g := group.getD 0
       let code := if isG then code ++ [OP_MARK] ++ [(g - 1) * 2] else code            -- :129-131
-      match cmpSeq W (combineFlags flags add del) p code with                         -- :133
-      | .error e => .error e
-      | .ok code => .ok (if isG then code ++ [OP_MARK] ++ [(g - 1) * 2 + 1] else code)  -- :134-136
+      thenR (cmpSeq W (combineFlags flags add del) p code) fun code =>                -- :133
+        .ok (if isG then code ++ [OP_MARK] ++ [(g - 1) * 2 + 1] else code)            -- :134-136
     | .atomic p, code =>                                                              -- :137-147
       let code := code ++ [OP_ATOMIC_GROUP]                                           -- :143
       let skip := code.length                                                         -- :144
       let code := code ++ [0]
-      match cmpSeq W flags p code with                                                -- :145
-      | .error e => .error e
-      | .ok code =>
+      thenR (cmpSeq W flags p code) fun code =>                                       -- :145
         let code := code ++ [OP_SUCCESS]                                              -- :146
         .ok (code.set skip (code.length - skip))                                      -- :147
     | .success, code => .ok (code ++ [OP_SUCCESS])                                    -- :148-149
@@ -205,38 +210,26 @@ mutual
       let skip := code.length                                                         -- :152
       let code := code ++ [0]
       let body (code : List Nat) : CR (List Nat) :=
-        match cmpSeq W flags p code with                                              -- :162
-        | .error e => .error e
-        | .ok code =>
+        thenR (cmpSeq W flags p code) fun code =>                                     -- :162
           let code := code ++ [OP_SUCCESS]                                            -- :163
           .ok (code.set skip (code.length - skip))                                    -- :164
       if d ≥ 0 then body (code ++ [0])                                                -- :153-154
       else
-        match W p with                                                                -- :156
-        | .error e => .error (e, code)
-        | .ok (lo, hi) =>
-          if lo > MAXCODE then .error (patErr "looks too much behind", code)         -- :157-158
+        withWidth (W p) code fun lo hi =>                                             -- :156
+          if lo > MAXCODE then .error (patErr "looks too much behind", code)          -- :157-158
           else if lo ≠ hi then
-            .error (patErr "look-behind requires fixed-width pattern", code)         -- :159-160
+            .error (patErr "look-behind requires fixed-width pattern", code)          -- :159-160
           else body (code ++ [lo])                                                    -- :161
     | .at_ a, code => .ok (code ++ [OP_AT] ++ [atMap flags a])                        -- :165-173
     | .branch alts, code =>                                                           -- :174-187
       let code := code ++ [OP_BRANCH]                                                 -- :175
-      match cmpAlts W flags alts code [] with                                         -- :176-184
-      | .error e => .error e
-      | .ok (code, tail) =>
-        let code := code ++ [OP_FAILURE]                                              -- :185
-        .ok (tail.foldl (fun code t => code.set t (code.length - t)) code)            -- :186-187
+      thenR (cmpAlts W flags alts code []) fun r =>                                   -- :176-184
+        let code := r.1 ++ [OP_FAILURE]                                               -- :185
+        .ok (r.2.foldl (fun code t => code.set t (code.length - t)) code)             -- :186-187
     | .category c, code =>                                                            -- :188-194
       let code := code ++ [OP_CATEGORY]                                               -- :189
-      if hasFlag flags FLAG_LOCALE then                                               -- :190-191
-        match chLocale c with
-        | some v => .ok (code ++ [v])
-        | none => .error (.named "KeyError" (chName c), code)
-      else if hasFlag flags FLAG_UNICODE then                                         -- :192-193
-        match chUnicode c with
-        | some v => .ok (code ++ [v])
-        | none => .error (.named "KeyError" (chName c), code)
+      if hasFlag flags FLAG_LOCALE then chLookup (chLocale c) c code                  -- :190-191
+      else if hasFlag flags FLAG_UNICODE then chLookup (chUnicode c) c code           -- :192-193
       else .ok (code ++ [c])                                                          -- :194
     | .groupref g, code =>                                                            -- :195-204
       let op :=
@@ -249,23 +242,23 @@ mutual
       let code := code ++ [OP_GROUPREF_EXISTS] ++ [g - 1]                             -- :206-207
       let skipyes := code.length                                                      -- :208
       let code := code ++ [0]
-      match cmpSeq W flags yes code with                                              -- :209
-      | .error e => .error e
-      | .ok code =>
-        match no with
-        | some l =>
-          if l.isEmpty then .ok (code.set skipyes (code.length - skipyes + 1))        -- :216-217
-          else                                                                        -- :210, `if av[2]:`
-            let code := code ++ [OP_JUMP]                                             -- :211
-            let skipno := code.length                                                 -- :212
-            let code := code ++ [0]
-            let code := code.set skipyes (code.length - skipyes + 1)                  -- :213
-            match cmpSeq W flags l code with                                          -- :214
-            | .error e => .error e
-            | .ok code => .ok (code.set skipno (code.length - skipno))                -- :215
-        | none => .ok (code.set skipyes (code.length - skipyes + 1))                  -- :216-217
+      thenR (cmpSeq W flags yes code) fun code =>                                     -- :209
+        let l := no.getD []
+        if l.isEmpty then .ok (code.set skipyes (code.length - skipyes + 1))          -- :210, :216-217
+        else
+          let code := code ++ [OP_JUMP]                                               -- :211
+          let skipno := code.length                                                   -- :212
+          let code := code ++ [0]
+          let code := code.set skipyes (code.length - skipyes + 1)                    -- :213
+          thenR (cmpSeqOpt W flags no code) fun code =>                               -- :214
+            .ok (code.set skipno (code.length - skipno))                              -- :215
     | .other name, code =>                                                            -- :218-219
       .error (patErr ("internal: unsupported operand type " ++ name), code)
+
+  /-- `_compile(code, av[2], flags)` of `GROUPREF_EXISTS`; only called with a non-empty `av[2]`. -/
+  def cmpSeqOpt (W : List CNode → Py (Nat × Nat)) (flags : Nat) : Option (List CNode) → List Nat → CR (List Nat)
+    | some l, code => cmpSeq W flags l code
+    | none, code => .ok code
 
   /-- The `for av in av[1]` loop of `BRANCH`, :178-184: `code` and the list `tail` of
   positions of the `JUMP` offsets. -/
@@ -275,9 +268,7 @@ mutual
     | a :: as, code, tail =>
       let skip := code.length                                                         -- :179
       let code := code ++ [0]
-      match cmpSeq W flags a code with                                                -- :181
-      | .error e => .error e
-      | .ok code =>
+      thenR (cmpSeq W flags a code) fun code =>                                       -- :181
         let code := code ++ [OP_JUMP]                                                 -- :182
         let tail := tail ++ [code.length]                                             -- :183
         let code := code ++ [0]
@@ -296,71 +287,62 @@ def altWords : List (List Nat) → List Nat
   | [] => [OP_FAILURE]
   | c :: cs => [c.length + 3] ++ c ++ [OP_JUMP, (altWords cs).length + 1] ++ altWords cs
 
+/-- Go on with a fragment, or put `pre` before what the failing part had written. -/
+def fragThen {α β : Type} (r : CR α) (pre : List Nat) (k : α → CR β) : CR β :=
+  match r with
+  | .ok a => k a
+  | .error ef => .error (ef.1, pre ++ ef.2)
+
+def chFrag (m : Option Nat) (c : Nat) : CR (List Nat) :=
+  match m with
+  | some v => .ok [OP_CATEGORY, v]
+  | none => .error (.named "KeyError" (chName c), [OP_CATEGORY])
+
 mutual
   def fragSeq (W : List CNode → Py (Nat × Nat)) (flags : Nat) : List CNode → CR (List Nat)
     | [] => .ok []
     | n :: ns =>
-      match fragNode W flags n with
-      | .error e => .error e
-      | .ok a =>
-        match fragSeq W flags ns with
-        | .ok b => .ok (a ++ b)
-        | .error (e, f) => .error (e, a ++ f)
+      fragThen (fragNode W flags n) [] fun a =>
+        fragThen (fragSeq W flags ns) a fun b => .ok (a ++ b)
 
   def fragNode (W : List CNode → Py (Nat × Nat)) (flags : Nat) : CNode → CR (List Nat)
     | .lit isNot av => .ok (compLiteral flags isNot av)
     | .in_ av => .ok (compIn flags av)
     | .any => .ok [if hasFlag flags FLAG_DOTALL then OP_ANY_ALL else OP_ANY]
     | .repeat_ k mn mx p =>
-      let (op0, op1, op2) := repCodes k
-      match fragSeq W flags p with
-      | .ok c =>
-        if simpleC p then .ok ([op2, c.length + 4, mn, mx] ++ c ++ [OP_SUCCESS])
-        else .ok ([op0, c.length + 3, mn, mx] ++ c ++ [op1])
-      | .error (e, f) => .error (e, [if simpleC p then op2 else op0, 0, mn, mx] ++ f)
+      if simpleC p then
+        fragThen (fragSeq W flags p) [(repCodes k).2.2, 0, mn, mx] fun c =>
+          .ok ([(repCodes k).2.2, c.length + 4, mn, mx] ++ c ++ [OP_SUCCESS])
+      else
+        fragThen (fragSeq W flags p) [(repCodes k).1, 0, mn, mx] fun c =>
+          .ok ([(repCodes k).1, c.length + 3, mn, mx] ++ c ++ [(repCodes k).2.1])
     | .subpattern group add del p =>
-      let isG := match group with
-        | some g => g != 0
-        | none => false
+      let isG := group.any (· != 0)
       let g := group.getD 0
       let opn := if isG then [OP_MARK, (g - 1) * 2] else []
-      match fragSeq W (combineFlags flags add del) p with
-      | .ok c => .ok (opn ++ c ++ (if isG then [OP_MARK, (g - 1) * 2 + 1] else []))
-      | .error (e, f) => .error (e, opn ++ f)
+      fragThen (fragSeq W (combineFlags flags add del) p) opn fun c =>
+        .ok (opn ++ c ++ (if isG then [OP_MARK, (g - 1) * 2 + 1] else []))
     | .atomic p =>
-      match fragSeq W flags p with
-      | .ok c => .ok ([OP_ATOMIC_GROUP, c.length + 2] ++ c ++ [OP_SUCCESS])
-      | .error (e, f) => .error (e, [OP_ATOMIC_GROUP, 0] ++ f)
+      fragThen (fragSeq W flags p) [OP_ATOMIC_GROUP, 0] fun c =>
+        .ok ([OP_ATOMIC_GROUP, c.length + 2] ++ c ++ [OP_SUCCESS])
     | .success => .ok [OP_SUCCESS]
     | .failure => .ok [OP_FAILURE]
     | .assertion isNot d p =>
       let op := if isNot then OP_ASSERT_NOT else OP_ASSERT
       let body (back : Nat) : CR (List Nat) :=
-        match fragSeq W flags p with
-        | .ok c => .ok ([op, c.length + 3, back] ++ c ++ [OP_SUCCESS])
-        | .error (e, f) => .error (e, [op, 0, back] ++ f)
+        fragThen (fragSeq W flags p) [op, 0, back] fun c =>
+          .ok ([op, c.length + 3, back] ++ c ++ [OP_SUCCESS])
       if d ≥ 0 then body 0
       else
-        match W p with
-        | .error e => .error (e, [op, 0])
-        | .ok (lo, hi) =>
+        withWidth (W p) [op, 0] fun lo hi =>
           if lo > MAXCODE then .error (patErr "looks too much behind", [op, 0])
           else if lo ≠ hi then .error (patErr "look-behind requires fixed-width pattern", [op, 0])
           else body lo
     | .at_ a => .ok [OP_AT, atMap flags a]
-    | .branch alts =>
-      match fragAlts W flags alts with
-      | .ok cs => .ok (OP_BRANCH :: altWords cs)
-      | .error (e, f) => .error (e, OP_BRANCH :: f)
+    | .branch alts => fragThen (fragAlts W flags alts) [OP_BRANCH] fun cs => .ok (OP_BRANCH :: altWords cs)
     | .category c =>
-      if hasFlag flags FLAG_LOCALE then
-        match chLocale c with
-        | some v => .ok [OP_CATEGORY, v]
-        | none => .error (.named "KeyError" (chName c), [OP_CATEGORY])
-      else if hasFlag flags FLAG_UNICODE then
-        match chUnicode c with
-        | some v => .ok [OP_CATEGORY, v]
-        | none => .error (.named "KeyError" (chName c), [OP_CATEGORY])
+      if hasFlag flags FLAG_LOCALE then chFrag (chLocale c) c
+      else if hasFlag flags FLAG_UNICODE then chFrag (chUnicode c) c
       else .ok [OP_CATEGORY, c]
     | .groupref g =>
       .ok [if !hasFlag flags FLAG_IGNORECASE then OP_GROUPREF
@@ -368,35 +350,29 @@ mutual
         else if noFixes flags then OP_GROUPREF_IGNORE
         else OP_GROUPREF_UNI_IGNORE, g - 1]
     | .grouprefExists g yes no =>
-      match fragSeq W flags yes with
-      | .error (e, f) => .error (e, [OP_GROUPREF_EXISTS, g - 1, 0] ++ f)
-      | .ok y =>
-        match no with
-        | some l =>
-          if l.isEmpty then .ok ([OP_GROUPREF_EXISTS, g - 1, y.length + 2] ++ y)
-          else
-            match fragSeq W flags l with
-            | .ok c => .ok ([OP_GROUPREF_EXISTS, g - 1, y.length + 4] ++ y ++ [OP_JUMP, c.length + 1] ++ c)
-            | .error (e, f) => .error (e, [OP_GROUPREF_EXISTS, g - 1, y.length + 4] ++ y ++ [OP_JUMP, 0] ++ f)
-        | none => .ok ([OP_GROUPREF_EXISTS, g - 1, y.length + 2] ++ y)
+      fragThen (fragSeq W flags yes) [OP_GROUPREF_EXISTS, g - 1, 0] fun y =>
+        if (no.getD []).isEmpty then .ok ([OP_GROUPREF_EXISTS, g - 1, y.length + 2] ++ y)
+        else
+          fragThen (fragSeqOpt W flags no) ([OP_GROUPREF_EXISTS, g - 1, y.length + 4] ++ y ++ [OP_JUMP, 0])
+            fun c => .ok ([OP_GROUPREF_EXISTS, g - 1, y.length + 4] ++ y ++ [OP_JUMP, c.length + 1] ++ c)
     | .other name => .error (patErr ("internal: unsupported operand type " ++ name), [])
+
+  def fragSeqOpt (W : List CNode → Py (Nat × Nat)) (flags : Nat) : Option (List CNode) → CR (List Nat)
+    | some l => fragSeq W flags l
+    | none => .ok []
 
   /-- The compiled alternatives, or what the failing one left: earlier ones finished but for
   their `JUMP` offsets, which are patched only after the loop. -/
   def fragAlts (W : List CNode → Py (Nat × Nat)) (flags : Nat) : List (List CNode) → CR (List (List Nat))
     | [] => .ok []
     | a :: as =>
-      match fragSeq W flags a with
-      | .error (e, f) => .error (e, [0] ++ f)
-      | .ok c =>
-        match fragAlts W flags as with
-        | .ok cs => .ok (c :: cs)
-        | .error (e, f) => .error (e, [c.length + 3] ++ c ++ [OP_JUMP, 0] ++ f)
+      fragThen (fragSeq W flags a) [0] fun c =>
+        fragThen (fragAlts W flags as) ([c.length + 3] ++ c ++ [OP_JUMP, 0]) fun cs => .ok (c :: cs)
 end
 
 /-- `code` with a fragment appended, on either outcome. -/
 def appendR (code : List Nat) : CR (List Nat) → CR (List Nat)
   | .ok f => .ok (code ++ f)
-  | .error (e, f) => .error (e, code ++ f)
+  | .error ef => .error (ef.1, code ++ ef.2)
 
 end PyLean.TextLibs.Re

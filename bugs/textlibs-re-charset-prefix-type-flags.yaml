@@ -1,0 +1,56 @@
+id: textlibs-re-charset-prefix-type-flags
+title: "re.search misses matches when the pattern starts with a scoped (?a:...) or (?u:...) group"
+priority: P3
+kind: wrong-result
+module: textlibs
+files: [Lib/re/_compiler.py]
+functions: ["_get_charset_prefix", "_compile_info"]
+summary: |
+  `re.search(r'(?u:\w)', 'é', re.ASCII)` returns None while `re.match` of the same pattern on the
+  same string matches 'é'. Without any flag, `re.findall(r'(?a:\W)', 'xéy')` returns [] although
+  `re.match(r'(?a:\W)', 'é')` matches. `_get_charset_prefix` looks through leading groups with their
+  combined flags but returns only the charset, and `_compile_info` compiles that charset with the
+  pattern's own flags. A category inside the group (\w, \W, \d, \D, \s, \S) gets the group's type
+  (ASCII/UNICODE/LOCALE) in the pattern body and the pattern's type in the INFO block, which
+  SRE(search) uses to skip start positions. Where the INFO set is narrower, matches are lost.
+likelihood: |
+  Low to moderate: scoped type flags at the start of a pattern are rare, but the failure is silent
+  and hits search, findall, finditer, sub and split.
+maybe_intended: |
+  No. The INFO charset is an optimization and must not change results; match() and search() at
+  position 0 disagree.
+reproducer: |
+  import re
+  a = re.search(r'(?u:\w)', '\xe9', re.ASCII)
+  b = re.match(r'(?u:\w)', '\xe9', re.ASCII)
+  c = re.findall(r'(?a:\W)', 'x\xe9y')
+  d = re.match(r'(?a:\W)', '\xe9')
+  print(a, b, c, d)
+  if a is None and b is not None and c == [] and d is not None:
+      print('REPRODUCED textlibs-re-charset-prefix-type-flags')
+expected: |
+  search finds what match finds at the same position: 'é' in both, and findall returns ['é'].
+observed: |
+  python3 3.15.2: None, <re.Match span=(0, 1), match='é'>, [], <re.Match span=(0, 1), match='é'>.
+  REPRODUCED.
+  main 3.16.0a2+dev (c76d734): the same. REPRODUCED.
+promised_by: |
+  Doc/library/re.rst: search() scans for the first location where the pattern produces a match;
+  the (?aiLmsux-imsx:...) groups set the flags for the part of the expression they enclose.
+cause: |
+  Lib/re/_compiler.py:486-491: the `while True` of `_get_charset_prefix` combines each leading
+  group's flags (`flags = _combine_flags(flags, add_flags, del_flags)`, :489) and checks the IN set
+  against them (:510-522), but returns only `charset`. `_compile_info` then calls
+  `_compile_charset(charset, flags, code)` (:584) with the pattern's flags, so CATEGORY items are
+  mapped by CH_UNICODE/CH_LOCALE (:237-243) for the wrong type.
+possible_fix: |
+  Return None from _get_charset_prefix when a leading group changes the type flags
+  (`(flags ^ entry_flags) & TYPE_FLAGS`), or return the combined flags with the charset and compile
+  it with them in _compile_info.
+duplicates: |
+  Duplicate of python/cpython#158374 (open, labels type-bug, stdlib, topic-regex, 2 comments),
+  which reports the same cause and fix. Not in vendor/bugforge-results/README.md. Queries:
+  gh search issues --repo python/cpython _get_charset_prefix; "re search ASCII inline flag charset
+  prefix"; "re search match inline flag (?a"; "re search returns None but match finds"; "re inline
+  ascii flag \W search"; "charset prefix flags _compile_info"; "re scoped inline flags search wrong".
+lean: lean/PyLean/TextLibs/ReCharsetPrefixProps.lean (CharsetPrefixSoundAll, charsetPrefixSoundAll_refuted)
