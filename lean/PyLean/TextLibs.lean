@@ -932,6 +932,11 @@ def twScope : String :=
 /-- The `TextWrapper` methods and module functions of `Lib/textwrap.py` beyond `_wrap_chunks`, kept out of
 `entries`'s literal. -/
 def textwrapEntries : List Entry := [
+  { id := "textlibs-textwrap-init-binds", pyFile := "Lib/textwrap.py", pyFns := ["TextWrapper.__init__"]
+    statement := "TextWrapper(*pos, **kws) binds pos to width, initial_indent, subsequent_indent, expand_tabs, replace_whitespace, fix_sentence_endings, break_long_words, drop_whitespace, break_on_hyphens, tabsize in that order, max_lines and placeholder only by keyword; the first bad keyword in order is 'got multiple values' (self, or a parameter already bound) or 'unexpected keyword', then more than ten positional arguments is 'takes from 1 to 11 positional arguments but N were given' (keyword-only count included); else each attribute is its positional argument, keyword or default."
+    source := "Lib/textwrap.py:112-137", status := .proven
+    prop := ``InitBinds, thm := some ``initBinds_proven
+    notes := twScope ++ " Binding mirrors initialize_locals and too_many_positional (Python/ceval.c:1616-1672, 1740-1935). Hypothesis: width/tabsize positional arguments are int and the indents str (documented types; PosTyped); flags may be any int, str or object. Wrong functions rejected on 3.15.2 (mutated textwrap.py copies, textwrap difftest 20000 cases): indents swapped in the signature (8768/9014), '*' dropped (8751/9014), default tabsize 4, default placeholder '...'." },
   { id := "textlibs-textwrap-init-stores", pyFile := "Lib/textwrap.py", pyFns := ["TextWrapper.__init__"]
     statement := "TextWrapper(**kws) is a TypeError naming the first unknown keyword, or stores each of the twelve keywords or its default."
     source := "Lib/textwrap.py:112-137", status := .proven
@@ -968,20 +973,35 @@ def textwrapEntries : List Entry := [
     prop := ``FillLines, thm := some ``fillLines_proven
     notes := twScope ++ " The newline clause rests on wrapChunks_good: lines use only characters of the chunks, indents and placeholder. Wrong functions rejected on 3.15.2: ' '.join, a trailing newline, the first line only." },
   { id := "textlibs-textwrap-mod-wrap-fill", pyFile := "Lib/textwrap.py", pyFns := ["wrap", "fill", "TextWrapper.__init__", "TextWrapper.wrap", "TextWrapper.fill"]
-    statement := "textwrap.wrap/fill raise the TypeError of the first unknown keyword, else are TextWrapper(width=width, **kw).wrap/fill; with no keywords and width > 0 the lines fit, hold no newline and keep all non-whitespace text in order, or the text is too long after tab expansion."
+    statement := "textwrap.wrap/fill(text, *wpos, **kws): the first keyword that is text or a second width is 'got multiple values', then more than two positional arguments is 'takes from 1 to 2', else the result is TextWrapper(width=W, **rest).wrap/fill(text) with W the positional width, the keyword or 70 and rest the other keywords in order; with no arguments the default wrapper of width 70; with only a width > 0 the lines fit, hold no newline and keep all non-whitespace text in order, or the text is too long after tab expansion."
     source := "Lib/textwrap.py:373-396", status := .proven
     prop := ``ModWrapFill, thm := some ``modWrapFill_proven
-    notes := twScope ++ " A width keyword binds to the parameter, so kws has none. Wrong functions rejected on 3.15.2: width not passed, fill as ' '.join(wrap), kwargs dropped, default width 80." },
+    notes := twScope ++ " Binding mirrors initialize_locals (Python/ceval.c:1740-1935); TextWrapper's own binding is textlibs-textwrap-init-binds. Wrong functions rejected on 3.15.2: width not passed, fill as ' '.join(wrap), kwargs dropped, wrap default width 80 (mutated copy: textwrap.mod 3034/3056), fill default width 80 (3036/3056)." },
   { id := "textlibs-textwrap-shorten", pyFile := "Lib/textwrap.py", pyFns := ["shorten", "TextWrapper.__init__", "TextWrapper.fill"]
     statement := "shorten is fill with max_lines=1 of ' '.join(text.strip().split()), after its two keyword TypeErrors; with no keywords: width <= 0 or < 5 is the ValueError, else the result fits in width, is the collapsed text when that fits, and otherwise keeps its words or ends with '[...]'."
     source := "Lib/textwrap.py:398-411", status := .proven
     prop := ``ShortenWhole, thm := some ``shortenWhole_proven
     notes := twScope ++ " str.strip/str.split are the StrSearch models; isspace there and in textwrap agree (isSpace_eq_uniSpace). Hypothesis: the collapsed text has at most PY_SSIZE_T_MAX characters (str invariant). Wrong functions rejected on 3.15.2: no collapsing, max_lines=2, split(' '), placeholder '...'." },
   { id := "textlibs-textwrap-dedent", pyFile := "Lib/textwrap.py", pyFns := ["dedent"]
-    statement := "dedent of a str cuts every line by the longest space/tab margin common to its non-blank lines and empties whitespace-only lines; an object whose split raises AttributeError or TypeError gives the 'expected str object' TypeError, any other exception passes through."
+    statement := "dedent of a str cuts every line by the longest space/tab margin common to its non-blank lines and empties whitespace-only lines; an object whose split raises an exception with AttributeError or TypeError in its class's MRO (subclasses included) gives the 'expected str object' TypeError, any other exception passes through."
     source := "Lib/textwrap.py:416-444", status := .proven
     prop := ``DedentExact, thm := some ``dedentExact_proven
-    notes := twScope ++ " Arguments are str or an object whose split('\\n') raises (DArg). Wrong functions rejected on 3.15.2: except TypeError only (dedent(None)), spaces only in the margin, blank lines kept, the margin loop without the l2 comparison." },
+    notes := twScope ++ " Arguments are str or an object whose split('\\n') raises an exception given with its class's MRO (DArg); the except clause is PyErr_GivenExceptionMatches by MRO (Python/errors.c:338-366, Objects/typeobject.c:2944-2960). Wrong functions rejected on 3.15.2: except TypeError only (dedent(None)), an exact-class except (TypeError/AttributeError subclasses; textwrap.dedent 2010/2035), spaces only in the margin, blank lines kept, the margin loop without the l2 comparison." },
+  { id := "textlibs-textwrap-split-exact", pyFile := "Lib/textwrap.py", pyFns := ["TextWrapper._split"]
+    statement := "_split's chunks spell the text, are non-empty, and a cut falls between u and v (text = u ++ v) exactly where wordsep_re (break_on_hyphens is True) or wordsep_simple_re puts one: every whitespace edge, both sides of an em-dash run (two or more hyphens after word punctuation and before a word character), after a hyphen with two letters or letter-hyphen-letter before it and letter, optional hyphen, letter after it, and before a hyphen run that is an em-dash."
+    source := "Lib/textwrap.py:157-177", status := .proven
+    prop := ``SplitExact, thm := some ``splitExact_proven
+    notes := twScope ++ " Regexes at Lib/textwrap.py:74-104 (tokH/tokS in TextwrapFull.lean); the cut predicates BndH/BndS are in TextwrapSplitExact.lean. The end-of-word alternative (:88-89) never changes the result (a mutated copy without it agrees on 20000 cases), so it has no separate clause. Wrong functions rejected on 3.15.2 (mutated copies): the em-dash split alternative removed (textwrap.tw 8430/9014), the em-dash word alternative removed (8411/9014); 'ab--cd' as one chunk fails the clause at u = 'ab'." },
+  { id := "textlibs-textwrap-handle-long-exact", pyFile := "Lib/textwrap.py", pyFns := ["TextWrapper._handle_long_word"]
+    statement := "_handle_long_word for every reversed_chunks, line, cur_len and width: with break_long_words and space_left > 0 the last chunk is cut at space_left, or with break_on_hyphens and a chunk longer than that just after the last hyphen before space_left when non-hyphens precede it, the piece appended to the line; else an empty line takes the whole chunk and a non-empty one is left alone; an empty reversed_chunks raises IndexError at [-1] or at pop()."
+    source := "Lib/textwrap.py:197-230", status := .proven
+    prop := ``HandleLongExact, thm := some ``handleLongExact_proven
+    notes := twScope ++ " Mutating lists modelled as the returned pair (handleLongPy). Direct difftest of _handle_long_word (textwrap.hlw). Wrong functions rejected on 3.15.2 (mutated copies): always cut at space_left (textwrap.hlw 1000/1007, chunks 2841/2937), cut after any hyphen (hlw 1003/1007)." },
+  { id := "textlibs-textwrap-wrap-chunks-exact", pyFile := "Lib/textwrap.py", pyFns := ["TextWrapper._wrap_chunks", "TextWrapper._handle_long_word"]
+    statement := "_wrap_chunks step by step for every input: its two ValueErrors in order; each loop round drops a leading whitespace chunk only when lines exist, takes the chunks that fit, calls _handle_long_word for an over-long chunk, drops trailing whitespace; a line is kept and indented exactly as the source says; with max_lines reached, the placeholder goes on the current line after dropping chunks until it fits, else onto the previous line when it fits within width, else a new line of the stripped placeholder."
+    source := "Lib/textwrap.py:238-339", status := .proven
+    prop := ``WrapChunksExact, thm := some ``wrapChunksExact_proven
+    notes := twScope ++ " WrapChecks, LoopStep, LineExact, HandleLongExact, PlaceExact in TextwrapChunksExact.lean. Wrong functions rejected on 3.15.2 (mutated copies): 'and lines' dropped at :284 (textwrap.chunks 2725/2937), always a bare placeholder line (the 'if lines' branch at :330-335 removed; chunks 2922/2937)." },
   { id := "textlibs-textwrap-indent", pyFile := "Lib/textwrap.py", pyFns := ["indent"]
     statement := "indent prefixes each line of text.splitlines(True) that is not all whitespace, or, with a predicate, each line it selects, calling it once per line in order and propagating its first exception with no later call."
     source := "Lib/textwrap.py:447-469", status := .proven

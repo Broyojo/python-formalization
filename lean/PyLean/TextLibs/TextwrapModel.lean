@@ -62,7 +62,7 @@ def cutEnd (t : TW) (chunk : List Nat) (space : Nat) : Nat :=
 /-- `space_left`, `Lib/textwrap.py:207-210`. -/
 def spaceLeft (curLen : Nat) (width : Int) : Int := if width < 1 then 1 else width - curLen
 
-/-- `_handle_long_word`, `Lib/textwrap.py:197-236`, on `chunk :: rest`. It gives the chunks and the
+/-- `_handle_long_word`, `Lib/textwrap.py:197-230`, on `chunk :: rest`. It gives the chunks and the
 current line. -/
 def handleLong (t : TW) (chunk : List Nat) (rest cur : L) (curLen : Nat) (width : Int) : L × L :=
   if t.breakLong && decide (spaceLeft curLen width > 0) then
@@ -71,9 +71,9 @@ def handleLong (t : TW) (chunk : List Nat) (rest cur : L) (curLen : Nat) (width 
   else if cur.isEmpty then (rest, [chunk])
   else (chunk :: rest, cur)
 
-/-- `_handle_long_word`, `Lib/textwrap.py:197-236`, for any `reversed_chunks` (here `rc`, in reading
+/-- `_handle_long_word`, `Lib/textwrap.py:197-230`, for any `reversed_chunks` (here `rc`, in reading
 order, so its head is `reversed_chunks[-1]`): an empty list raises at `reversed_chunks[-1]` (:216) or at
-`reversed_chunks.pop()` (:230), or is left alone (:232-236). The two lists are changed in place and
+`reversed_chunks.pop()` (:230), or is left alone (no branch taken; the comment at :232-236 says so). The two lists are changed in place and
 `None` is returned; the model gives the two lists. `_wrap_chunks` calls it only with chunks left (:301),
 which is `handleLong`. -/
 def handleLongPy (t : TW) (rc cur : L) (curLen : Nat) (width : Int) : Py (L × L) :=

@@ -153,7 +153,7 @@ theorem any_take_ne (l : List Nat) (h : Nat) (hl : h ≤ l.length) :
 
 /-! ### `_handle_long_word` -/
 
-/-- `_handle_long_word`, `Lib/textwrap.py:197-236`, for every argument. `s` is `space_left` (:207-210);
+/-- `_handle_long_word`, `Lib/textwrap.py:197-230`, for every argument. `s` is `space_left` (:207-210);
 `rc` is `reversed_chunks` in reading order (its head is `reversed_chunks[-1]`). With
 `break_long_words` and room left, the head chunk is cut at `space_left`, or, with `break_on_hyphens`
 and a chunk longer than that, just after the last hyphen before `space_left` when one is there and has

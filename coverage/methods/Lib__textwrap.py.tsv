@@ -1,15 +1,15 @@
 file	line	endline	name	signature	status	entry	note
-Lib/textwrap.py	112	137	TextWrapper.__init__	__init__(self, width=70, initial_indent='', subsequent_indent='', expand_tabs=True, replace_whitespace=True, fix_sentence_endings=False, break_long_words=True, drop_whitespace=True, break_on_hyphens=True, tabsize=8, *, max_lines=None, placeholder=' [...]')	todo		withdrawn: positional binding (:112-125) unmodelled; an __init__ with initial_indent/subsequent_indent swapped positionally, or no `*` before max_lines, passes TwInitStores
+Lib/textwrap.py	112	137	TextWrapper.__init__	__init__(self, width=70, initial_indent='', subsequent_indent='', expand_tabs=True, replace_whitespace=True, fix_sentence_endings=False, break_long_words=True, drop_whitespace=True, break_on_hyphens=True, tabsize=8, *, max_lines=None, placeholder=' [...]')	todo		awaiting re-review: textlibs-textwrap-init-binds
 Lib/textwrap.py	143	154	TextWrapper._munge_whitespace	_munge_whitespace(self, text)	modelled	textlibs-textwrap-munge,textlibs-textwrap-split-chunks	
-Lib/textwrap.py	157	177	TextWrapper._split	_split(self, text)	todo		withdrawn: SplitChunks passes wordsep_re without its em-dash alternatives ('ab--cd' one chunk) or a cut after every hyphen; regex citations off by two
+Lib/textwrap.py	157	177	TextWrapper._split	_split(self, text)	todo		awaiting re-review: textlibs-textwrap-split-exact
 Lib/textwrap.py	179	195	TextWrapper._fix_sentence_endings	_fix_sentence_endings(self, chunks)	modelled	textlibs-textwrap-fix-sentences,textlibs-textwrap-wrap-whole	
-Lib/textwrap.py	197	230	TextWrapper._handle_long_word	_handle_long_word(self, reversed_chunks, cur_line, cur_len, width)	todo		withdrawn: the hyphen cut (:217-222) is unpinned; end = space_left always, or a 1-character cut, passes every statement
-Lib/textwrap.py	238	339	TextWrapper._wrap_chunks	_wrap_chunks(self, chunks)	todo		withdrawn: first-line whitespace drop (:284 `and lines`) and placeholder placement (:321-337) unpinned; dropping `and lines`, or always appending a bare placeholder line, passes
+Lib/textwrap.py	197	230	TextWrapper._handle_long_word	_handle_long_word(self, reversed_chunks, cur_line, cur_len, width)	todo		awaiting re-review: textlibs-textwrap-handle-long-exact
+Lib/textwrap.py	238	339	TextWrapper._wrap_chunks	_wrap_chunks(self, chunks)	todo		awaiting re-review: textlibs-textwrap-wrap-chunks-exact
 Lib/textwrap.py	341	343	TextWrapper._split_chunks	_split_chunks(self, text)	modelled	textlibs-textwrap-split-chunks,textlibs-textwrap-wrap-whole	
 Lib/textwrap.py	347	359	TextWrapper.wrap	wrap(self, text)	modelled	textlibs-textwrap-wrap-whole,textlibs-textwrap-fill-lines	
 Lib/textwrap.py	361	368	TextWrapper.fill	fill(self, text)	modelled	textlibs-textwrap-fill-lines,textlibs-textwrap-shorten	
-Lib/textwrap.py	373	384	wrap	wrap(text, width=70, **kwargs)	todo		withdrawn: the default width=70 (:373) is not modelled; a wrap with default width 80 passes ModWrapFill
-Lib/textwrap.py	386	396	fill	fill(text, width=70, **kwargs)	todo		withdrawn: the default width=70 (:386) is not modelled; a fill with default width 80 passes ModWrapFill
+Lib/textwrap.py	373	384	wrap	wrap(text, width=70, **kwargs)	todo		awaiting re-review: textlibs-textwrap-mod-wrap-fill
+Lib/textwrap.py	386	396	fill	fill(text, width=70, **kwargs)	todo		awaiting re-review: textlibs-textwrap-mod-wrap-fill
 Lib/textwrap.py	398	411	shorten	shorten(text, width, **kwargs)	modelled	textlibs-textwrap-shorten	
-Lib/textwrap.py	416	444	dedent	dedent(text)	todo		withdrawn: except (AttributeError, TypeError) catches subclasses but the model passes a TypeError subclass through; an exact-class except passes DedentExact
+Lib/textwrap.py	416	444	dedent	dedent(text)	todo		awaiting re-review: textlibs-textwrap-dedent
 Lib/textwrap.py	447	469	indent	indent(text, prefix, predicate=None)	modelled	textlibs-textwrap-indent	
