@@ -17730,6 +17730,11 @@ def warn_gen_defaults(rng):
 
 
 def warn_gen(rng):
+    if os.environ.get("WARN_FMT"):
+        return warn_gen_fmtarea(rng)
+    k = rng.random()
+    if k < .2:
+        return warn_gen_fmtarea(rng)
     k = rng.random()
     if k < .3:
         return warn_gen_we(rng)
@@ -17753,6 +17758,9 @@ def warn_run(case):
 
 def warn_run1(case):
     fn = case["fn"]
+    if fn in ("warn.fmt", "warn.fimpl", "warn.wm", "warn.show", "warn.mf", "warn.depinit", "warn.depcall",
+              "warn.depfn", "warn.unaw"):
+        return warn_run_fmtarea(case)
     if fn in ("warn.c", "warn.py"):
         return warn_run_we(case)
     if fn in ("warn.filt_c", "warn.filt_py"):
@@ -18091,6 +18099,746 @@ def warn_run_ctx1(case):
         mod.formatwarning = warn_PYG["formatwarning"]
         mod.filters = []
     return {"ok": [outs, final]}
+
+
+# --- formatting and showing, WarningMessage, _match_filename, deprecated, _deprecated and
+# _warn_unawaited_coroutine (Warn/Fmt.lean, MatchFn.lean, Depr.lean, Unawaited.lean; DiffFmt.lean) ---
+# Objects: None, a str, an int ({"i": n}, or {"p": k, "neg": b} for -/+10**k), or {"o": k}: k = 0..4
+# are the objects of warn_FOBJ (their format/str/repr/bool/strip/write/__name__ are listed in
+# DiffFmt.lean), 10..14 the categories of warn_FCAT, 5..7 the `message` objects of deprecated.
+import inspect as warn_inspect  # noqa: E402
+
+
+class warn_BE(BaseException):
+    pass
+
+
+warn_BE.__name__ = "BE"
+
+
+class warn_MyOS(OSError):
+    pass
+
+
+warn_MyOS.__name__ = "MyOSError"
+warn_FEXC = (Exception, warn_BE)
+warn_ATT = []
+
+
+class warn_O0:
+    def __format__(self, spec):
+        return "F0"
+
+    def __str__(self):
+        return "S0"
+
+    def __repr__(self):
+        return "R0"
+
+    def __bool__(self):
+        return True
+
+    def strip(self):
+        return "st0"
+
+    def write(self, t):
+        warn_ATT.append([0, t])
+
+
+class warn_O1:
+    def __format__(self, spec):
+        raise ValueError("f1")
+
+    def __str__(self):
+        raise KeyError("s1")
+
+    def __repr__(self):
+        raise TypeError("r1")
+
+    def __bool__(self):
+        raise ZeroDivisionError("b1")
+
+    def strip(self):
+        raise IndexError("t1")
+
+    def write(self, t):
+        warn_ATT.append([1, t])
+        raise OSError("w1")
+
+    @property
+    def __name__(self):
+        raise RuntimeError("n1")
+
+
+class warn_O2:
+    __name__ = "nm2"
+
+    def __format__(self, spec):
+        return "F2"
+
+    def __str__(self):
+        return "S2"
+
+    def __repr__(self):
+        return "R2"
+
+    def __bool__(self):
+        return False
+
+    def strip(self):
+        return warn_FOBJ[0]
+
+    def write(self, t):
+        warn_ATT.append([2, t])
+        raise ValueError("w2")
+
+
+class warn_O3:
+    def __format__(self, spec):
+        return "F3"
+
+    def __str__(self):
+        return "S3"
+
+    def __repr__(self):
+        raise warn_BE("r3")
+
+    def __bool__(self):
+        return True
+
+    def strip(self):
+        return 7
+
+    def write(self, t):
+        warn_ATT.append([3, t])
+        raise warn_MyOS("w3")
+
+    @property
+    def __name__(self):
+        return 42
+
+
+class warn_O4:
+    def __format__(self, spec):
+        return "F4"
+
+    def __str__(self):
+        return "S4"
+
+    def __repr__(self):
+        return "R4"
+
+    def __bool__(self):
+        return True
+
+    def strip(self):
+        return None
+
+    def write(self, t):
+        warn_ATT.append([4, t])
+        raise warn_BE("w4")
+
+    @property
+    def __name__(self):
+        raise AttributeError("a4")
+
+
+for _i, _c in enumerate([warn_O0, warn_O1, warn_O2, warn_O3, warn_O4]):
+    _c.__name__ = "O%d" % _i
+warn_FOBJ = [warn_O0(), warn_O1(), warn_O2(), warn_O3(), warn_O4()]
+
+
+class warn_FalsyMeta(type):
+    def __bool__(cls):
+        return False
+
+
+class warn_BoolRaiseMeta(type):
+    def __bool__(cls):
+        raise warn_BE("cb")
+
+
+class warn_NameRaiseMeta(type):
+    @property
+    def __name__(cls):
+        raise RuntimeError("cn")
+
+
+class warn_NameIntMeta(type):
+    @property
+    def __name__(cls):
+        return 42
+
+
+warn_FCAT = {10: UserWarning,
+             11: warn_FalsyMeta("FW", (UserWarning,), {}),
+             12: warn_BoolRaiseMeta("CB", (UserWarning,), {}),
+             13: warn_NameRaiseMeta("CN", (UserWarning,), {}),
+             14: warn_NameIntMeta("CI", (UserWarning,), {})}
+
+
+class warn_StrSub(str):
+    pass
+
+
+class warn_LieStr:
+    @property
+    def __class__(self):
+        return str
+
+
+class warn_RaiseCls:
+    @property
+    def __class__(self):
+        raise RuntimeError("cls")
+
+
+warn_DMSG = {5: warn_StrSub("sub"), 6: warn_LieStr(), 7: warn_RaiseCls()}
+
+
+def warn_fobj(v):
+    if v is None:
+        return None
+    if isinstance(v, str):
+        return v
+    if "i" in v:
+        return v["i"]
+    if "p" in v:
+        return -(10 ** v["p"]) if v["neg"] else 10 ** v["p"]
+    k = v["o"]
+    if k < 5:
+        return warn_FOBJ[k]
+    if k < 10:
+        return warn_DMSG[k]
+    return warn_FCAT[k]
+
+
+def warn_fenc(x):
+    """Encode an object the harness made (or a str/int/None the code made)."""
+    if x is None:
+        return None
+    if type(x) is str:
+        return x
+    if type(x) is int:
+        return {"i": x} if abs(x) < 10 ** 300 else {"big": True}
+    for i, o in enumerate(warn_FOBJ):
+        if x is o:
+            return {"o": i}
+    for k, o in list(warn_DMSG.items()) + list(warn_FCAT.items()):
+        if x is o:
+            return {"o": k}
+    return {"other": type(x).__name__}
+
+
+def warn_fexc(e):
+    return ["exc", type(e).__name__, str(e)]
+
+
+WARN_SCHARS = ["a", "b", " ", "\t", "　", "\x85", "\x1c", "\n", "\r", "'", '"', "\\", "é", " ", "x",
+               "<", ">", ".", "/", "\x00", "\x7f", "\U0001F600"]
+
+
+def warn_gen_s(rng, n=6):
+    return "".join(rng.choice(WARN_SCHARS) for _ in range(rng.randint(0, n)))
+
+
+def warn_gen_o(rng, objs=(0, 1, 2, 3, 4)):
+    k = rng.random()
+    if k < .15:
+        return None
+    if k < .45:
+        return warn_gen_s(rng)
+    if k < .6:
+        r = rng.random()
+        if r < .1:
+            return {"p": rng.choice([4299, 4300, 5000]), "neg": rng.random() < .5}
+        return {"i": rng.choice([0, 1, -1, 7, 2**63, -2**63, 10**20, rng.randint(-50, 50)])}
+    return {"o": rng.choice(objs)}
+
+
+def warn_gen_cat(rng):
+    k = rng.random()
+    if k < .6:
+        return {"o": rng.choice([10, 10, 11, 12, 13, 14])}
+    return warn_gen_o(rng)
+
+
+def warn_gen_lc(rng):
+    return rng.choice(["none", "raise", "be", "empty", "text", "text", "obj2", "obj0", "obj3"])
+
+
+def warn_gen_frames(rng):
+    return [[warn_gen_o(rng), warn_gen_o(rng)] for _ in range(rng.randint(0, 3))]
+
+
+def warn_gen_fmt(rng):
+    fn = rng.choice(["fmt", "fimpl", "show", "wm"])
+    c = {"fn": "warn." + fn, "message": warn_gen_o(rng), "category": warn_gen_cat(rng),
+         "filename": warn_gen_o(rng), "lineno": warn_gen_o(rng),
+         "line": None if rng.random() < .4 else warn_gen_o(rng), "lc": warn_gen_lc(rng)}
+    if fn in ("fimpl", "wm"):
+        c["source"] = None if rng.random() < .3 else warn_gen_o(rng)
+        c["tm"] = rng.choice(["none", "off", "onnone", "raisetr", "betr", "tb", "tb", "raisetb", "betb", "offtb"])
+        c["frames"] = warn_gen_frames(rng)
+    if fn == "wm":
+        c["file"] = warn_gen_o(rng)
+        c["module"] = warn_gen_o(rng)
+        c["sub"] = rng.random() < .2
+    if fn == "show":
+        c["file"] = None if rng.random() < .5 else warn_gen_o(rng)
+        c["ctx"] = rng.choice(["global", "global", "fresh", "list", "missing"])
+        c["stderr"] = rng.choice([None, "del", {"o": 0}, {"o": 0}, {"o": 1}, {"o": 2}, {"o": 3}, {"o": 4}, "s"])
+    return c
+
+
+class warn_FakeMod:
+    pass
+
+
+def warn_fake_getline(kind):
+    def getline(fn, ln, module_globals=None):
+        if kind == "raise":
+            raise ValueError("lc")
+        if kind == "be":
+            raise warn_BE("lc")
+        if kind == "empty":
+            return ""
+        if kind == "obj2":
+            return warn_FOBJ[2]
+        if kind == "obj0":
+            return warn_FOBJ[0]
+        if kind == "obj3":
+            return warn_FOBJ[3]
+        return "  code " + (fn if type(fn) is str else "?") + " \t"
+    return getline
+
+
+def warn_fake_tm(kind, frames):
+    m = warn_FakeMod()
+    fr = [warn_types.SimpleNamespace(filename=warn_fobj(a), lineno=warn_fobj(b)) for a, b in frames]
+
+    def is_tracing():
+        if kind == "raisetr":
+            raise ValueError("tr")
+        if kind == "betr":
+            raise warn_BE("tr")
+        return kind not in ("off", "offtb")
+
+    def get_object_traceback(src):
+        if kind == "raisetb":
+            raise KeyError("tb")
+        if kind == "betb":
+            raise warn_BE("tb")
+        return fr if kind in ("tb", "offtb") else None
+    m.is_tracing = is_tracing
+    m.get_object_traceback = get_object_traceback
+    return m
+
+
+class warn_SubWM(warn_py.WarningMessage):
+    def __str__(self):
+        return "SUB"
+
+
+def warn_run_fmt(case):
+    saved = {k: sys.modules.get(k, warn_SENT) for k in ("linecache", "tracemalloc")}
+    saved_err = sys.stderr
+    saved_ctx = warn_py.__dict__.get("_get_context")
+    warn_ATT.clear()
+    try:
+        if case["lc"] == "none":
+            sys.modules["linecache"] = None
+        else:
+            lm = warn_FakeMod()
+            lm.getline = warn_fake_getline(case["lc"])
+            sys.modules["linecache"] = lm
+        tm = case.get("tm", "none")
+        sys.modules["tracemalloc"] = None if tm == "none" else warn_fake_tm(tm, case.get("frames", []))
+        a = [warn_fobj(case[k]) for k in ("message", "category", "filename", "lineno")]
+        line = warn_fobj(case["line"])
+        fn = case["fn"]
+        try:
+            if fn == "warn.fmt":
+                r = ["ok", warn_py.formatwarning(*a, line=line)]
+            elif fn == "warn.fimpl":
+                m = warn_py.WarningMessage(*a, None, line, warn_fobj(case["source"]))
+                r = ["ok", warn_py._formatwarnmsg_impl(m)]
+            elif fn == "warn.wm":
+                cls = warn_SubWM if case["sub"] else warn_py.WarningMessage
+                m = cls(*a, warn_fobj(case["file"]), line, warn_fobj(case["source"]), warn_fobj(case["module"]))
+                outs = [warn_fenc(m._category_name)]
+                for f in (lambda: m.__str__() if not case["sub"] else warn_py.WarningMessage.__str__(m), m.__repr__):
+                    try:
+                        outs.append(["ok", f()])
+                    except warn_FEXC as e:
+                        outs.append(warn_fexc(e))
+                r = ["ok", outs]
+            else:
+                ctx = case["ctx"]
+                if ctx == "list":
+                    c = warn_py._Context([])
+                    c.log = []
+                elif ctx == "missing":
+                    c = object.__new__(warn_py._GlobalContext)
+                elif ctx == "fresh":
+                    c = warn_py._GlobalContext()
+                else:
+                    c = warn_py._global_context
+                warn_py._get_context = lambda: c
+                se = case["stderr"]
+                if se == "del":
+                    del sys.stderr
+                else:
+                    sys.stderr = "s" if se == "s" else warn_fobj(se)
+                try:
+                    warn_py.showwarning(*a, warn_fobj(case["file"]), line)
+                finally:
+                    sys.stderr = saved_err
+                if ctx == "list":
+                    m = c.log[0]
+                    r = ["ok", ["logged", len(c.log)] + [warn_fenc(getattr(m, k)) for k in
+                                                        ("message", "category", "filename", "lineno", "file",
+                                                         "line", "source", "module", "_category_name")]]
+                else:
+                    r = ["ok", ["done"]]
+        except warn_FEXC as e:
+            r = warn_fexc(e)
+        return {"ok": [r, list(warn_ATT)]}
+    finally:
+        sys.stderr = saved_err
+        for k, v in saved.items():
+            if v is warn_SENT:
+                sys.modules.pop(k, None)
+            else:
+                sys.modules[k] = v
+        if saved_ctx is not None:
+            warn_py._get_context = saved_ctx
+
+
+# _match_filename
+WARN_MF_PARTS = ["pkg", "mod", "a.b", "__init__", "x", "İ", "K", "M", "P", "init", ""]
+WARN_MF_SEPS = ["/", "\\", ".", ""]
+WARN_MF_SUF = [".py", ".PY", ".Py", ".pyw", ".PYW", ".pyc", "", "", "py", ".pyK", "/__init__.py", "\\__INIT__.py",
+               "/__init__", "\\__init__.pyw", ".pYw"]
+
+
+def warn_gen_mf_name(rng):
+    k = rng.random()
+    if k < .08:
+        return ""
+    if k < .18:
+        return rng.choice(["<string>", "<", ">", "<x", "x>", "<>", "<a.py>"])
+    s = ""
+    for _ in range(rng.randint(0, 3)):
+        s += rng.choice(WARN_MF_PARTS) + rng.choice(WARN_MF_SEPS)
+    return s + rng.choice(WARN_MF_PARTS) + rng.choice(WARN_MF_SUF)
+
+
+def warn_gen_mf(rng):
+    tgt = rng.choice(["mod", "pkg", "pkg.mod", "x", "a", "b", "__init__", "pkg.mod.py", "<unknown>", "<string>",
+                      "", "İ", "P"])
+    pk = rng.choice(["lit", "lit", "end", "end", "caret", "any", "fake"])
+    p = [pk, tgt]
+    if pk == "fake":
+        p.append(rng.choice(["f", "raise", "braise", "t"]))
+    return {"fn": "warn.mf", "pat": p, "filename": warn_gen_mf_name(rng), "win": rng.random() < .4}
+
+
+class warn_FalsyMatch:
+    def __bool__(self):
+        return False
+
+
+class warn_RaiseBoolMatch:
+    def __bool__(self):
+        raise warn_BE("mb")
+
+
+class warn_TrueMatch:
+    pass
+
+
+class warn_FakePat:
+    def __init__(self, tgt, kind):
+        self.tgt, self.kind = tgt, kind
+
+    def match(self, s, pos=None):
+        if not s[pos or 0:].startswith(self.tgt):
+            return None
+        if self.kind == "raise":
+            raise ValueError("pm")
+        return {"f": warn_FalsyMatch, "braise": warn_RaiseBoolMatch, "t": warn_TrueMatch}[self.kind]()
+
+
+def warn_run_mf(case):
+    pk, tgt = case["pat"][0], case["pat"][1]
+    if pk == "lit":
+        p = warn_re.compile(warn_re.escape(tgt))
+    elif pk == "end":
+        p = warn_re.compile(warn_re.escape(tgt) + r"\z")
+    elif pk == "caret":
+        p = warn_re.compile("^" + warn_re.escape(tgt))
+    elif pk == "any":
+        p = warn_re.compile(".*")
+    else:
+        p = warn_FakePat(tgt, case["pat"][2])
+    try:
+        r = ["ok", warn_py._match_filename(p, case["filename"], MS_WINDOWS=case["win"])]
+    except warn_FEXC as e:
+        r = warn_fexc(e)
+    return {"ok": r}
+
+
+# deprecated.__init__, deprecated.__call__ and what it installs
+def warn_gen_depinit(rng):
+    return {"fn": "warn.depinit", "message": warn_gen_o(rng, (0, 1, 5, 6, 7)), "category": warn_gen_o(rng),
+            "stacklevel": warn_gen_o(rng)}
+
+
+def warn_run_depinit(case):
+    try:
+        d = warn_py.deprecated(warn_fobj(case["message"]), category=warn_fobj(case["category"]),
+                               stacklevel=warn_fobj(case["stacklevel"]))
+        r = ["ok", [warn_fenc(d.message), warn_fenc(d.category), warn_fenc(d.stacklevel)]]
+    except warn_FEXC as e:
+        r = warn_fexc(e)
+    return {"ok": r}
+
+
+WARN_DEP_ARGS = ["plain", "newc", "isub", "isubsm", "int", "func", "afunc", "builtin", "five", "bad", "str", "lam"]
+
+
+def warn_gen_depcall(rng):
+    return {"fn": "warn.depcall", "arg": rng.choice(WARN_DEP_ARGS),
+            "msg": rng.choice(["m", "use B", "", "é'\""]),
+            "category": rng.choice(["DW", "DW", "UW", None]),
+            "stacklevel": rng.choice([{"i": 1}, {"i": 1}, {"i": 2}, {"i": 0}, {"i": -1}, None, "x",
+                                      {"i": 10**30}, {"o": 0}])}
+
+
+def warn_mk_dep_arg(kind):
+    if kind == "plain":
+        class P:
+            pass
+        return P
+    if kind == "newc":
+        class N:
+            def __new__(cls, *a, **k):
+                return super().__new__(cls)
+        return N
+    if kind == "isub":
+        class I:
+            def __init_subclass__(cls, **kw):
+                super().__init_subclass__(**kw)
+        return I
+    if kind == "isubsm":
+        class J:
+            @staticmethod
+            def __init_subclass__(*a, **kw):
+                return None
+        return J
+    if kind == "int":
+        return int
+    if kind == "func":
+        def f(x=0):
+            return x + 1
+        return f
+    if kind == "afunc":
+        async def g(x=0):
+            return x
+        return g
+    if kind == "builtin":
+        return len
+    if kind == "five":
+        return 5
+    if kind == "bad":
+        return warn_FOBJ[1]
+    if kind == "str":
+        return "s"
+    return lambda x=0: x + 2
+
+
+def warn_run_depcall(case):
+    calls = []
+
+    def rec_warn(message, category=None, stacklevel=1, source=None, *, skip_file_prefixes=()):
+        calls.append([warn_fenc(message), None if category is None else category.__name__, warn_fenc(stacklevel)])
+    saved = warn_py.__dict__["warn"]
+    warn_py.warn = rec_warn
+    try:
+        cat = {"DW": DeprecationWarning, "UW": UserWarning, None: None}[case["category"]]
+        arg = warn_mk_dep_arg(case["arg"])
+        steps = []
+        try:
+            d = warn_py.deprecated(case["msg"], category=cat, stacklevel=warn_fobj(case["stacklevel"]))
+            res = d(arg)
+            kind = ("same" if res is arg else "wrapper")
+            steps.append(["ok", kind])
+        except warn_FEXC as e:
+            steps.append(warn_fexc(e))
+            res = None
+        dep = getattr(arg, "__deprecated__", None) if case["arg"] not in ("int", "builtin") else None
+        steps.append(dep)
+        if res is not None:
+            if isinstance(res, type):
+                for thunk in (lambda: res(), lambda: res(1), lambda: type("S", (res,), {}),
+                              lambda: type("S", (res,), {})()):
+                    try:
+                        thunk()
+                        steps.append(["ok"])
+                    except warn_FEXC as e:
+                        steps.append(warn_fexc(e))
+                    steps.append(list(calls))
+                    calls.clear()
+            elif callable(res):
+                steps.append(warn_inspect.iscoroutinefunction(res))
+                try:
+                    v = res(1)
+                    if warn_inspect.iscoroutine(v):
+                        v.close()
+                        v = "coro"
+                    steps.append(["ok", v])
+                except warn_FEXC as e:
+                    steps.append(warn_fexc(e))
+                steps.append(list(calls))
+                calls.clear()
+        return {"ok": steps}
+    finally:
+        warn_py.warn = saved
+        warn_FOBJ[1].__dict__.pop("__deprecated__", None)
+
+
+# _deprecated
+def warn_gen_depfn(rng):
+    def comp():
+        return rng.choice([0, 1, 2, 3, 14, 15, 16, -1, 10**20])
+    rem = [comp() for _ in range(rng.choice([0, 1, 2, 2, 2, 2, 3]))]
+    if rem and rng.random() < .05:
+        rem[0] = {"p": 5000}
+    return {"fn": "warn.depfn", "name": warn_gen_s(rng, 4) or "n",
+            "message": rng.choice([None, None, "custom {name}:{remove}", "{name!r}|{remove}", "{nope}"]),
+            "remove": rem,
+            "ver": [rng.choice([2, 3, 4]), rng.choice([13, 14, 15, 16]), 2,
+                    rng.choice(["alpha", "beta", "candidate", "final"]), 0]}
+
+
+def warn_run_depfn(case):
+    calls = []
+
+    def rec_warn(message, category=None, stacklevel=1, source=None, *, skip_file_prefixes=()):
+        calls.append([message, category.__name__, stacklevel])
+    saved = warn_py.__dict__["warn"]
+    warn_py.warn = rec_warn
+    try:
+        rem = tuple(10 ** 5000 if isinstance(x, dict) else x for x in case["remove"])
+        kw = {} if case["message"] is None else {"message": case["message"]}
+        try:
+            warn_py._deprecated(case["name"], remove=rem, _version=tuple(case["ver"]), **kw)
+            r = ["ok", calls]
+        except warn_FEXC as e:
+            r = warn_fexc(e)
+        return {"ok": r}
+    finally:
+        warn_py.warn = saved
+
+
+# _warn_unawaited_coroutine
+def warn_gen_unaw(rng):
+    fns = ["a.py", "<stdin-3>", "<stdin>", "<stdin-", "b"]
+    names = ["f", "<module>", "g"]
+    if rng.random() < .3:
+        origin = None
+    else:
+        origin = []
+        for _ in range(rng.randint(0, 7)):
+            if origin and rng.random() < .5:
+                origin.append(list(origin[-1]))
+            else:
+                origin.append([rng.choice(fns), rng.choice([1, 2, 3]), rng.choice(names)])
+    return {"fn": "warn.unaw", "qualname": rng.choice(["co", "A.co", "é"]), "origin": origin,
+            "lc": rng.choice(["ok", "ok", "ok", "raise"]), "imp": rng.random() < .05,
+            "lines": {f"{fn}:{ln}": warn_gen_s(rng, 8) for fn in fns for ln in (1, 2, 3)}}
+
+
+def warn_run_unaw(case):
+    calls = []
+
+    def rec_warn(message, category=None, stacklevel=1, source=None, *, skip_file_prefixes=()):
+        calls.append([message, category.__name__, stacklevel, source is coro])  # noqa: F821
+    saved = warn_py.__dict__["warn"]
+    saved_mods = {k: sys.modules.get(k, warn_SENT) for k in ("linecache", "traceback")}
+    coro = warn_types.SimpleNamespace(__qualname__=case["qualname"],
+                                      cr_origin=None if case["origin"] is None else tuple(tuple(t) for t in case["origin"]))
+    warn_py.warn = rec_warn
+    try:
+        lm = warn_FakeMod()
+
+        def getline(fn, ln):
+            if case["lc"] == "raise" and ln == 3:
+                raise ValueError("gl")
+            return case["lines"][f"{fn}:{ln}"]
+        lm.getline = getline
+        sys.modules["linecache"] = lm
+        if case["imp"]:
+            sys.modules["traceback"] = None
+        try:
+            warn_py._warn_unawaited_coroutine(coro)
+            r = ["ok", calls]
+        except warn_FEXC as e:
+            r = warn_fexc(e)
+        return {"ok": r}
+    finally:
+        warn_py.warn = saved
+        for k, v in saved_mods.items():
+            if v is warn_SENT:
+                sys.modules.pop(k, None)
+            else:
+                sys.modules[k] = v
+
+
+def warn_gen_fmtarea(rng):
+    k = rng.random()
+    if k < .45:
+        return warn_gen_fmt(rng)
+    if k < .6:
+        return warn_gen_mf(rng)
+    if k < .67:
+        return warn_gen_depinit(rng)
+    if k < .8:
+        return warn_gen_depcall(rng)
+    if k < .9:
+        return warn_gen_depfn(rng)
+    return warn_gen_unaw(rng)
+
+
+def warn_cpify(x):
+    """Every str as its code points: the line protocol splits on U+2028, U+0085 and the like."""
+    if isinstance(x, str):
+        return {"cp": [ord(c) for c in x]}
+    if isinstance(x, list):
+        return [warn_cpify(y) for y in x]
+    if isinstance(x, dict):
+        return {k: warn_cpify(v) for k, v in x.items()}
+    return x
+
+
+def warn_run_fmtarea(case):
+    return warn_cpify(warn_run_fmtarea1(case))
+
+
+def warn_run_fmtarea1(case):
+    fn = case["fn"]
+    if fn == "warn.mf":
+        return warn_run_mf(case)
+    if fn == "warn.depinit":
+        return warn_run_depinit(case)
+    if fn == "warn.depcall":
+        return warn_run_depcall(case)
+    if fn == "warn.depfn":
+        return warn_run_depfn(case)
+    if fn == "warn.unaw":
+        return warn_run_unaw(case)
+    return warn_run_fmt(case)
 
 
 # @@WARN_EXT@@
