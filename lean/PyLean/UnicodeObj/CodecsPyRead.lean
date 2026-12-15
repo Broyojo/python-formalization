@@ -401,6 +401,36 @@ def rlEnd (H : Hooks (RS σ)) (X : RX (RS σ)) (size keepends data line : Val) :
     else pure (some line)
   else pure none
 
+/-- :565-571: `if data:` and, for a `str`/`bytes` ending in `\r`, `data += self.read(size=1, chars=1)`. -/
+def rlCR (H : Hooks (RS σ)) (X : RX (RS σ)) (R : RCall → PyS (RS σ) Val) (data : Val) :
+    PyS (RS σ) Val := do
+  if ← truthV H data then
+    if endsCR data then
+      let d1 ← R .one
+      iaddV X data d1
+    else pure data
+  else pure data
+
+/-- :592-602, one line: `some` the line to return when it really has a line end, else `none`. -/
+def rlOne (H : Hooks (RS σ)) (X : RX (RS σ)) (keepends l0 : Val) : PyS (RS σ) (Option Val) := do
+  -- :592-593
+  let l0w ← firstNoEnd X l0
+  -- :594
+  if ← neV X l0 l0w then
+    -- :596-597: `self._empty_charbuffer.join(lines[1:]) + self.charbuffer`, `lines[1:]` empty
+    let e ← rget (·.empty)
+    let j ← joinV X e []
+    let cb ← rget (·.charbuffer)
+    let x ← addV H j cb
+    rset fun b => { b with charbuffer := x }
+    -- :598-601
+    if ← truthV H keepends then pure (some l0) else pure (some l0w)
+  else pure none
+
+/-- :608-609 `if readsize < 8000: readsize *= 2`. -/
+def rlNext (X : RX (RS σ)) (readsize : Val) : PyS (RS σ) Val := do
+  if ← cmpV X "<" readsize (.int 8000) then imulV X readsize else pure readsize
+
 /-- The `while True:` loop of :563-609; `fuel` bounds the iterations. -/
 def rlLoop (H : Hooks (RS σ)) (X : RX (RS σ)) (R : RCall → PyS (RS σ) Val) (size keepends : Val) :
     Nat → Val → Val → PyS (RS σ) Val
@@ -409,9 +439,7 @@ def rlLoop (H : Hooks (RS σ)) (X : RX (RS σ)) (R : RCall → PyS (RS σ) Val) 
     -- :564
     let data ← R (.line readsize)
     -- :565-571
-    let data ← if ← truthV H data then
-        if endsCR data then do let d1 ← R .one; iaddV X data d1 else pure data
-      else pure data
+    let data ← rlCR H X R data
     -- :573-574
     let line ← iaddV X line data
     let lines ← splitL X line true
@@ -420,29 +448,21 @@ def rlLoop (H : Hooks (RS σ)) (X : RX (RS σ)) (R : RCall → PyS (RS σ) Val) 
     | l0 :: r1 :: rs =>
       -- :576-591
       rlMany H X keepends l0 (r1 :: rs)
-    | l0 :: [] => do
+    | _ => do
       -- :592-602
-      let l0w ← firstNoEnd X l0
-      if ← neV X l0 l0w then
-        let e ← rget (·.empty)
-        let j ← joinV X e []
-        let cb ← rget (·.charbuffer)
-        let x ← addV H j cb
-        rset fun b => { b with charbuffer := x }
-        if ← truthV H keepends then pure l0 else pure l0w
-      else
+      let hit ← match lines with
+        | [l0] => rlOne H X keepends l0
+        | _ => pure none
+      match hit with
+      | some l => pure l
+      | none => do
+        -- :604-607
         match ← rlEnd H X size keepends data line with
         | some l => pure l
         | none => do
           -- :608-609
-          let rs ← if ← cmpV X "<" readsize (.int 8000) then imulV X readsize else pure readsize
+          let rs ← rlNext X readsize
           rlLoop H X R size keepends fuel rs line
-    | [] => do
-      match ← rlEnd H X size keepends data line with
-      | some l => pure l
-      | none => do
-        let rs ← if ← cmpV X "<" readsize (.int 8000) then imulV X readsize else pure readsize
-        rlLoop H X R size keepends fuel rs line
 
 /-- `StreamReader.readline(self, size, keepends)`, codecs.py:537-610, with `self.read` as `R`. -/
 def srReadline (H : Hooks (RS σ)) (X : RX (RS σ)) (R : RCall → PyS (RS σ) Val) (fuel : Nat)
