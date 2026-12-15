@@ -4757,14 +4757,16 @@ class TextwrapArea:
             op = r.choice(["wrap", "fill", "shorten"])
             kw = [x for x in cls.kws(r, width=op != "shorten" and r.random() < 0.3)
                   if not (op == "shorten" and x[0] == "max_lines" and r.random() < 0.8)]
-            c = {"mod": "textlibs", "fn": "textwrap.mod", "op": op, "kws": kw, "text": cps(cls.text(r))}
+            text = cps(cls.text(r))
             w = r.choice([-1, 0, 1, 2, 3, 5, 6, 8, 11, 12, 20, 70, 80])
             if op == "shorten":
-                c["width"] = w
+                pos = [{"s": text}, {"i": w}]
             else:
                 k2 = r.random()
-                c["wpos"] = [] if k2 < 0.35 else [{"i": w}] if k2 < 0.95 else [{"i": w}, {"s": cps("> ")}]
-            return c
+                pos = [{"s": text}] + ([] if k2 < 0.35 else [{"i": w}] if k2 < 0.95 else [{"i": w}, {"s": cps("> ")}])
+            if r.random() < 0.25:
+                pos, kw = cls.rebind(r, pos, kw, w)
+            return {"mod": "textlibs", "fn": "textwrap.mod", "op": op, "kws": kw, "pos": pos}
         if k < 0.9:
             c = {"mod": "textlibs", "fn": "textwrap.dedent"}
             if r.random() < 0.08:
@@ -4775,12 +4777,69 @@ class TextwrapArea:
                 ls = [r.choice(["", " ", "  ", "\t", " \t", "\t ", "    ", "\x0c", "\u00a0"]) + r.choice(["", "a", "b", "  x", "\u00a0", "\x0c"])
                       for _ in range(r.randint(0, 5))]
                 c["text"] = cps("\n".join(ls) + r.choice(["", "\n", "\r"]))
+            if r.random() < 0.2:
+                # the call's binding: "T" is the argument above, 1 an int
+                bpos = ["T"] if r.random() < 0.6 else []
+                bkws = []
+                if not bpos and r.random() < 0.7:
+                    bkws.append(["text", "T"])
+                if r.random() < 0.3:
+                    bpos += [1] * r.randint(1, 2)
+                if r.random() < 0.3:
+                    n = r.choice(["foo", "txt", "text"])
+                    if n not in [x[0] for x in bkws]:
+                        bkws.append([n, 1])
+                r.shuffle(bkws)
+                c["bind"] = {"pos": bpos, "kws": bkws}
             return c
         outs = [{"raise": 1} if r.random() < 0.1 else r.random() < 0.5 for _ in range(r.randint(0, 8))]
         t = "".join(r.choice(["a", " ", "\n", "\r\n", "\r", "\x0b", "\x0c", "\x1c", "\x85", "\u2028", "  \n", "\t"])
                     for _ in range(r.randint(0, 8)))
-        return {"mod": "textlibs", "fn": "textwrap.indent", "text": cps(t), "prefix": cps(r.choice(["", "> ", "\t"])),
-                "pred": r.choice(["none", "strip", "seq"]), "outs": outs}
+        c = {"mod": "textlibs", "fn": "textwrap.indent", "text": cps(t), "prefix": cps(r.choice(["", "> ", "\t"])),
+             "pred": r.choice(["none", "strip", "seq"]), "outs": outs}
+        if r.random() < 0.25:
+            # the call's binding: "T", "P", "Q" are text, prefix and predicate, 4 an int
+            full, names = ["T", "P", "Q"], ["text", "prefix", "predicate"]
+            npos = r.choice([0, 1, 2, 2, 3])
+            bpos = full[:npos]
+            bkws = [[n, t] for t, n in zip(full[npos:], names[npos:]) if r.random() < 0.7]
+            if npos == 3 and r.random() < 0.4:
+                bpos.append(4)
+            if r.random() < 0.3:
+                i = r.randrange(3)
+                if names[i] not in [x[0] for x in bkws]:
+                    bkws.append([names[i], full[i]])
+            if r.random() < 0.2:
+                bkws.append([r.choice(["bogus", "prefx"]), 4])
+            r.shuffle(bkws)
+            c["bind"] = {"pos": bpos, "kws": bkws}
+        return c
+
+    @classmethod
+    def rebind(cls, r, pos, kw, w):
+        """Pass text and width by keyword, drop or add positional arguments, or repeat width."""
+        names = [x[0] for x in kw]
+        v = r.random()
+        if v < 0.4:
+            text = pos[0]["s"]
+            wv = pos[1] if len(pos) > 1 else None
+            if r.random() < 0.8:
+                pos = []
+                kw = [x for x in kw if x[0] != "text"]
+                if wv is not None and "i" in wv and "width" not in names and r.random() < 0.7:
+                    kw.insert(r.randint(0, len(kw)), ["width", wv["i"]])
+            if "text" not in [x[0] for x in kw] and r.random() < 0.85:
+                kw.insert(r.randint(0, len(kw)), ["text", text])
+        elif v < 0.6:
+            pos = pos[:r.randint(0, len(pos) - 1)]
+            if not pos:
+                kw = [x for x in kw if x[0] != "text"]
+        elif v < 0.8:
+            pos = pos[:1] + [{"i": w}] + pos[2:]
+            pos = pos + [r.choice([{"i": 3}, {"s": cps("x")}]) for _ in range(r.randint(1, 2))]
+        elif "width" not in names:
+            kw.insert(r.randint(0, len(kw)), ["width", r.choice([3, 8])])
+        return pos, kw
 
     PARAMS = ["width", "initial_indent", "subsequent_indent", "expand_tabs", "replace_whitespace",
               "fix_sentence_endings", "break_long_words", "drop_whitespace", "break_on_hyphens", "tabsize"]
@@ -4829,7 +4888,7 @@ class TextwrapArea:
     def kwobj(kws):
         d = {}
         for n, v in kws:
-            if n in ("initial_indent", "subsequent_indent", "placeholder"):
+            if n in ("initial_indent", "subsequent_indent", "placeholder") or (n == "text" and isinstance(v, list)):
                 v = txt(v)
             elif n == "break_on_hyphens":
                 v = True if v["is"] else (1 if v["t"] else 0)
@@ -4850,8 +4909,16 @@ class TextwrapArea:
                 def split(self, sep):
                     raise exc("boom")
                 obj = type(o["q"], (), {"split": split})() if o["q"] == "Odd" else (b"a" if o["q"] == "bytes" else None)
+            else:
+                obj = txt(c["text"])
+            if "bind" in c:
+                tok = lambda t: obj if t == "T" else t
+                bp = [tok(t) for t in c["bind"]["pos"]]
+                bk = {n: tok(t) for n, t in c["bind"]["kws"]}
+                return common.py_result(lambda: cps(textwrap.dedent(*bp, **bk)))
+            if "other" in c:
                 return common.py_result(lambda: textwrap.dedent(obj))
-            return common.py_result(lambda: cps(textwrap.dedent(txt(c["text"]))))
+            return common.py_result(lambda: cps(textwrap.dedent(obj)))
         if fn == "textwrap.hlw":
             def hl():
                 w = textwrap.TextWrapper(width=c["width"], break_long_words=c["blw"], break_on_hyphens=c["boh"])
@@ -4876,10 +4943,21 @@ class TextwrapArea:
                     if isinstance(o, dict):
                         raise ValueError("boom")
                     return o
+            if "bind" in c:
+                vals = {"T": txt(c["text"]), "P": txt(c["prefix"]), "Q": pred}
+                tok = lambda t: vals.get(t, t)
+                bp = [tok(t) for t in c["bind"]["pos"]]
+                bk = {n: tok(t) for n, t in c["bind"]["kws"]}
+                return common.py_result(lambda: cps(textwrap.indent(*bp, **bk)))
             return common.py_result(lambda: cps(textwrap.indent(txt(c["text"]), txt(c["prefix"]), pred)))
         # Only a pass through _handle_long_word can leave the chunks as they were, so counting those
         # calls is an exact hang test.
-        calls = [10 * (len(c["text"]) * 8 + 100) + 100]
+        if "text" in c:
+            tlen = len(c["text"])
+        else:
+            tlen = max([len(p["s"]) for p in c["pos"] if "s" in p] +
+                       [len(v) for n, v in c["kws"] if n == "text" and isinstance(v, list)] + [0])
+        calls = [10 * (tlen * 8 + 100) + 100]
         orig = textwrap.TextWrapper._handle_long_word
 
         class Hang(BaseException):
@@ -4891,15 +4969,13 @@ class TextwrapArea:
                 raise Hang
             return orig(self, *a)
         kw = cls.kwobj(c["kws"])
-        text = txt(c["text"])
+        text = txt(c["text"]) if "text" in c else None
         enc = lambda r: [cps(x) for x in r] if isinstance(r, list) else cps(r)
 
         def body():
             if fn == "textwrap.mod":
-                if c["op"] == "shorten":
-                    return enc(textwrap.shorten(text, c["width"], **kw))
-                f = {"wrap": textwrap.wrap, "fill": textwrap.fill}[c["op"]]
-                return enc(f(text, *cls.posobj(c["wpos"]), **kw))
+                f = {"wrap": textwrap.wrap, "fill": textwrap.fill, "shorten": textwrap.shorten}[c["op"]]
+                return enc(f(*cls.posobj(c["pos"]), **kw))
             w = textwrap.TextWrapper(*cls.posobj(c.get("pos", [])), **kw)
             op = c["op"]
             if op == "munge":

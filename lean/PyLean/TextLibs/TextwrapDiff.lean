@@ -1,5 +1,6 @@
 import PyLean.DiffCore
 import PyLean.TextLibs.TextwrapFull
+import PyLean.TextLibs.TextwrapCall
 
 /-! `textwrap.*` difftest cases; see `difftest/textlibs_diff.py`. -/
 
@@ -81,15 +82,38 @@ def runTw (j : Json) : Except String Json := do
     | "fill" => return hangOr (fun (r : List Nat) => toJson r) (fillM c text)
     | _ => throw s!"unknown op {op}"
 
+/-- The value of the first `text=` keyword given as a string (a call has at most one). -/
+def textKw (j : Json) : Except String (List Nat) := do
+  let ks ← (← field j "kws").getArr?
+  for k in ks.toList do
+    let a ← k.getArr?
+    if (a.getD 0 .null).getStr?.toOption == some "text" then
+      match nats (a.getD 1 .null) with
+      | .ok v => return v
+      | .error _ => pure ()
+  return []
+
+/-- `wrap`/`fill`/`shorten(*pos, **kws)`. -/
 def runMod (j : Json) : Except String Json := do
   let kws ← (← (← field j "kws").getArr?).toList.mapM getKw
   let op ← getStr j "op"
-  let text ← nats (← field j "text")
+  let pos ← getPos j "pos"
+  let tkw ← textKw j
   match op with
-  | "wrap" => return hangOr encL (modWrap text (← getPos j "wpos") kws)
-  | "fill" => return hangOr (fun (r : List Nat) => toJson r) (modFill text (← getPos j "wpos") kws)
-  | "shorten" => return hangOr (fun (r : List Nat) => toJson r) (shortenM text (← getInt j "width") kws)
+  | "wrap" => return hangOr encL (wrapCall pos kws tkw)
+  | "fill" => return hangOr (fun (r : List Nat) => toJson r) (fillCall pos kws tkw)
+  | "shorten" => return hangOr (fun (r : List Nat) => toJson r) (shortenCall pos kws tkw)
   | _ => throw s!"unknown op {op}"
+
+/-- The `bind` field: positional tokens and `[name, token]` keywords, mapped to arguments. -/
+def getBind {α : Type} (j : Json) (tok : Json → Except String α) :
+    Except String (List α × List (String × α)) := do
+  let b ← field j "bind"
+  let pos ← (← (← field b "pos").getArr?).toList.mapM tok
+  let kws ← (← (← field b "kws").getArr?).toList.mapM fun k => do
+    let a ← k.getArr?
+    return ((← (a.getD 0 .null).getStr?), ← tok (a.getD 1 .null))
+  return (pos, kws)
 
 def run (fn : String) (j : Json) : Except String Json := do
   match fn with
@@ -131,8 +155,19 @@ def run (fn : String) (j : Json) : Except String Json := do
         -- The exception raised by `split`; when it passes through, the driver compares its class
         -- and message.
         let ex : PyExc := if e == "ValueError" then .valueError "boom" else .named e "boom"
-        pure (dedentM (.other q ex mro))
-      | .error _ => do pure (dedentM (.str (← nats (← field j "text"))))
+        let arg : DArg := .other q ex mro
+        match j.getObjVal? "bind" with
+        | .ok _ => do
+          let (p, k) ← getBind j fun t => pure (if t.getStr?.toOption == some "T" then arg else intD)
+          pure (dedentCall p k)
+        | .error _ => pure (dedentM arg)
+      | .error _ => do
+        let arg : DArg := .str (← nats (← field j "text"))
+        match j.getObjVal? "bind" with
+        | .ok _ => do
+          let (p, k) ← getBind j fun t => pure (if t.getStr?.toOption == some "T" then arg else intD)
+          pure (dedentCall p k)
+        | .error _ => pure (dedentM arg)
     return encPy (fun (r : List Nat) => toJson r) r
   | "textwrap.indent" => do
     let text ← nats (← field j "text")
@@ -145,7 +180,12 @@ def run (fn : String) (j : Json) : Except String Json := do
     let pred : Pred := if pk == "none" then none
       else if pk == "strip" then some (fun _ l => .ok (!(StrSearch.strStrip l none .both).isEmpty))
       else some (fun i _ => outs.getD i (.ok true))
-    return encPy (fun (r : List Nat) => toJson r) (indentM text pre pred)
+    match j.getObjVal? "bind" with
+    | .ok _ => do
+      let (p, k) ← getBind j fun t => pure (match t.getStr? with
+        | .ok "T" => IArg.str text | .ok "P" => IArg.str pre | .ok "Q" => IArg.pred pred | _ => IArg.other)
+      return encPy (fun (r : List Nat) => toJson r) (indentCall p k)
+    | .error _ => return encPy (fun (r : List Nat) => toJson r) (indentM text pre pred)
   | _ => throw s!"unknown fn {fn}"
 
 end PyLean.TextLibs.Textwrap

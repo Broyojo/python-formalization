@@ -1,4 +1,5 @@
 import PyLean.TextLibs.TextwrapWrap
+import PyLean.TextLibs.TextwrapBind
 
 /-!
 `textwrap.shorten` (`Lib/textwrap.py:398-411`) for every input: `' '.join(text.strip().split())` with
@@ -143,23 +144,28 @@ theorem fit_loop (T : TW) (chunks : L) (h0 : T.initial = []) (hm : T.maxLines = 
     simp [fits, hm, hw]; omega
   simp [loop, hline, hfits, indentOf, h0]
 
-/-- `textwrap.shorten`, `Lib/textwrap.py:398-411`, for every text, `width` and keywords (`kws` has no
-`width`, which binds to the parameter). A `max_lines` keyword collides with the one `shorten` passes;
-an unknown keyword is a `TypeError`; otherwise the result is `fill` with `max_lines=1` of `t`, the text
+/-- The body of `textwrap.shorten`, `Lib/textwrap.py:410-411`, for every text, `width` and `**kwargs`
+(`kws` is a dict, so its names are distinct, and has no `width`, which binds to the parameter; the
+binding of the call itself is `ShortenCall`). A `max_lines` key collides with the one `shorten` passes;
+then `TextWrapper.__init__` binds the keys in order: a `self` key is "got multiple values", an unknown
+one "unexpected keyword"; otherwise the result is `fill` with `max_lines=1` of `t`, the text
 with its whitespace collapsed (`' '.join(text.strip().split())`: words of non-whitespace joined by
 single spaces). With the default keywords: a `width` of at most 0, or below the 5 characters of
 `[...]`, is a `ValueError`; otherwise the result fits in `width`, is `t` itself when `t` fits, and
 otherwise keeps the words of `t` or ends with `[...]`. `t` has at most `PY_SSIZE_T_MAX` characters,
 as every `str`. -/
 def ShortenWhole : Prop :=
-  ∀ (text : List Nat) (w : Int) (kws : List Kw), (∀ k ∈ kws, k.name ≠ "width") →
+  ∀ (text : List Nat) (w : Int) (kws : List Kw), (∀ k ∈ kws, k.name ≠ "width") → (kws.map Kw.name).Nodup →
     let s := StrSearch.strStrip text none .both
     let parts := StrSearch.splitWs StrSearch.uniSpace (StrSearch.strWsMaxcount s.length (-1)) s
     let t := [32].intercalate parts
     ((∃ k ∈ kws, k.name = "max_lines") →
       shortenM text w kws = .error (.typeError "textwrap.TextWrapper() got multiple values for keyword argument 'max_lines'")) ∧
     ((∀ k ∈ kws, k.name ≠ "max_lines") → ∀ pre n post, kws = pre ++ .other n :: post → (∀ k ∈ pre, ∀ m, k ≠ .other m) →
-      shortenM text w kws = .error (.typeError s!"~TextWrapper.__init__() got an unexpected keyword argument '{n}'")) ∧
+      (n = "self" →
+        shortenM text w kws = .error (.typeError "TextWrapper.__init__() got multiple values for argument 'self'")) ∧
+      (n ≠ "self" →
+        shortenM text w kws = .error (.typeError s!"~TextWrapper.__init__() got an unexpected keyword argument '{n}'"))) ∧
     ((∀ k ∈ kws, k.name ≠ "max_lines") → (∀ k ∈ kws, ∀ m, k ≠ .other m) → ∃ c : Cfg,
       c.width = w ∧ c.maxLines = some 1 ∧ c.initial = lastOr selInitial kws [] ∧
       c.subsequent = lastOr selSubsequent kws [] ∧ c.expandTabs = lastOr selExpand kws true ∧
@@ -184,7 +190,7 @@ theorem collapse_eq (text : List Nat) : collapse text =
   rfl
 
 theorem shortenWhole_proven : ShortenWhole := by
-  intro text w kws hw
+  intro text w kws hw hnd
   intro s parts t
   have hcol : collapse text = .ok t := collapse_eq text
   have hparts : ∀ p ∈ parts, p ≠ [] ∧ ∀ x ∈ p, StrSearch.uniSpace x = false := by
@@ -196,6 +202,23 @@ theorem shortenWhole_proven : ShortenWhole := by
     · have : Int.tdiv ((s.length : Int) - 1) 2 = ((s.length - 1) / 2 : Nat) := by
         rw [show ((s.length : Int) - 1) = ((s.length - 1 : Nat) : Int) by omega]; rfl
       rw [this]; omega
+  -- the keywords `shorten` passes, then the dict, are a valid keyword list for `__init__` up to any
+  -- prefix of the dict with no unknown name
+  have hok : ∀ pre post, kws = pre ++ post → (∀ k ∈ pre, ∀ m, k ≠ .other m) → (∀ k ∈ kws, k.name ≠ "max_lines") →
+      KwsOk 0 (.width w :: .maxLines (some 1) :: pre) := by
+    intro pre post hk hp hno
+    subst hk
+    refine ⟨?_, by simp, ?_⟩
+    · intro k hk m; simp only [List.mem_cons] at hk; rcases hk with rfl | rfl | hk
+      · simp
+      · simp
+      · exact hp k hk m
+    · simp only [List.map_cons, List.nodup_cons, List.mem_cons, List.mem_map]
+      refine ⟨?_, ?_, (List.nodup_append.mp (by simpa using hnd)).1⟩
+      · rintro (h | ⟨k, hk, h⟩)
+        · simp [Kw.name] at h
+        · exact hw k (by simp [hk]) h
+      · rintro ⟨k, hk, h⟩; exact hno k (by simp [hk]) h
   refine ⟨?_, ?_, ?_, hparts, ?_⟩
   · rintro ⟨k, hk, hn⟩
     have : kws.any (fun k => k.name == "max_lines") = true := List.any_eq_true.mpr ⟨k, hk, by simp [hn]⟩
@@ -203,29 +226,21 @@ theorem shortenWhole_proven : ShortenWhole := by
   · intro hno pre n post hk hp
     have hany : kws.any (fun k => k.name == "max_lines") = false := by
       rw [List.any_eq_false]; intro k hk'; simpa using hno k hk'
-    have := (twInitStores_proven (.width w :: .maxLines (some 1) :: kws)).1 (.width w :: .maxLines (some 1) :: pre) n post
-      (by simp [hk]) (by
-        intro k hk' m; simp only [List.mem_cons] at hk'; rcases hk' with rfl | rfl | hk'
-        · simp
-        · simp
-        · exact hp k hk' m)
-    simp only [shortenM, hany, Bool.false_eq_true, if_false, this]; rfl
+    have hb := (initBinds_proven [] (.width w :: .maxLines (some 1) :: kws)).1
+      (.width w :: .maxLines (some 1) :: pre) (.other n) post (by simp [hk]) (hok pre _ hk hp hno)
+    refine ⟨?_, ?_⟩
+    · intro hs
+      simp only [shortenM, hany, Bool.false_eq_true, if_false, hb.1 (by rw [hs])]; rfl
+    · intro hs
+      simp only [shortenM, hany, Bool.false_eq_true, if_false, hb.2.1 n hs rfl]; rfl
   · intro hno hno2
     have hany : kws.any (fun k => k.name == "max_lines") = false := by
       rw [List.any_eq_false]; intro k hk'; simpa using hno k hk'
     obtain ⟨c, hc, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13⟩ :=
-      (twInitStores_proven (.width w :: .maxLines (some 1) :: kws)).2 (by
-        intro k hk m; simp only [List.mem_cons] at hk; rcases hk with rfl | rfl | hk
-        · simp
-        · simp
-        · exact hno2 k hk m)
-    have hmx : lastOr selMax kws none = none := by
-      have : kws.filterMap selMax = [] := by
-        rw [List.filterMap_eq_nil_iff]; intro k hk
-        cases k with
-        | maxLines v => exact absurd rfl (hno _ hk)
-        | _ => rfl
-      simp [lastOr, this]
+      (initBinds_proven [] (.width w :: .maxLines (some 1) :: kws)).2.2
+        (by simpa using hok kws [] (by simp) hno2 hno) (by simp)
+        ⟨by simp, by simp, by simp, by simp⟩
+    simp only [List.getElem?_nil] at f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11
     refine ⟨c, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · rw [f1]
       have : kws.filterMap selWidth = [] := by
@@ -259,7 +274,7 @@ theorem shortenWhole_proven : ShortenWhole := by
     let c : Cfg := twInit w [] [] true true false true true ⟨true, true⟩ 8 (some 1) [32, 91, 46, 46, 46, 93]
     have hS : shortenM text w [] = fillM c t := by
       simp only [shortenM, List.any_nil, Bool.false_eq_true, if_false]
-      show (do let w ← construct [.width w, .maxLines (some 1)]; let t ← collapse text; fillM w t) = _
+      show (do let w ← bindInit [] [.width w, .maxLines (some 1)]; let t ← collapse text; fillM w t) = _
       rw [hcol]; rfl
     -- the collapsed text
     have htc : ∀ x ∈ t, x = 32 ∨ StrSearch.uniSpace x = false := by

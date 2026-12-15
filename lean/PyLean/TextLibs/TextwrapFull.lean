@@ -436,12 +436,14 @@ def collapse (text : List Nat) : Py (List Nat) := do
   let parts ← StrSearch.strSplit (StrSearch.strStrip text none .both) none (-1)
   return [32].intercalate parts
 
-/-- `textwrap.shorten`, `Lib/textwrap.py:398-411`. Building `width=width, max_lines=1, **kws` fails on a
-second `max_lines` before the call. -/
+/-- The body of `textwrap.shorten`, `Lib/textwrap.py:410-411`, once the call is bound (`shortenCall`):
+`kws` is the `**kwargs` dict, in order. Building `width=width, max_lines=1, **kwargs` fails on a
+`max_lines` key before the call (`DICT_MERGE`); then `TextWrapper.__init__` binds those keywords
+(`bindInit`, so a `self` key is "got multiple values" and an unknown one "unexpected"). -/
 def shortenM (text : List Nat) (width : Int) (kws : List Kw) : Py (List Nat) := do
   if kws.any (fun k => k.name == "max_lines") then
     throw (.typeError "textwrap.TextWrapper() got multiple values for keyword argument 'max_lines'")
-  let w ← construct (.width width :: .maxLines (some 1) :: kws)
+  let w ← bindInit [] (.width width :: .maxLines (some 1) :: kws)
   let t ← collapse text
   fillM w t
 
@@ -531,5 +533,165 @@ def indentM (text pre : List Nat) (pred : Pred) : Py (List Nat) :=
   | some p => do
     let parts ← indentLoop p pre 0 (StrSearch.strSplitlines text true)
     return parts.flatten
+
+/-! ## Binding a call to a module function
+
+`initialize_locals`, Python/ceval.c:1738-1935, for the five module functions, whose parameters are all
+positional-or-keyword (no `/`, `*args` or keyword-only parameter), so `positional_only_passed_as_keyword`
+and the keyword-only checks never run. -/
+
+/-- The signature of a module function: its `__qualname__`, its parameters in order (`co_argcount`
+of them), how many of the last ones have defaults (`len(__defaults__)`), and whether it takes
+`**kwargs` (`CO_VARKEYWORDS`). -/
+structure Sig where
+  fname : String
+  params : List String
+  ndef : Nat
+  varkw : Bool
+
+/-- `def wrap(text, width=70, **kwargs)`, `Lib/textwrap.py:373`. -/
+def wrapSig : Sig := ⟨"wrap", ["text", "width"], 1, true⟩
+/-- `def fill(text, width=70, **kwargs)`, `Lib/textwrap.py:386`. -/
+def fillSig : Sig := ⟨"fill", ["text", "width"], 1, true⟩
+/-- `def shorten(text, width, **kwargs)`, `Lib/textwrap.py:398`. -/
+def shortenSig : Sig := ⟨"shorten", ["text", "width"], 0, true⟩
+/-- `def dedent(text)`, `Lib/textwrap.py:416`. -/
+def dedentSig : Sig := ⟨"dedent", ["text"], 0, false⟩
+/-- `def indent(text, prefix, predicate=None)`, `Lib/textwrap.py:447`. -/
+def indentSig : Sig := ⟨"indent", ["text", "prefix", "predicate"], 1, false⟩
+
+/-- The keyword loop, Python/ceval.c:1806-1903, with the first `npos` parameters bound by the
+positional arguments (:1765-1774; `take` stops at `co_argcount`, :1766-1771). For each keyword name in
+order: a parameter already bound, by a positional argument or an earlier keyword, is "got multiple
+values" (:1894-1899); another parameter is bound (:1900); a name that is no parameter goes to `**kwargs`
+(:1880-1885) or, without one, is "unexpected keyword argument" (:1846-1878; the ". Did you mean"
+suffix is not rendered, hence `~`). `seen` holds the parameters bound by keyword so far. -/
+def sigKwLoop (s : Sig) (npos : Nat) : List String → List String → Py Unit
+  | _, [] => .ok ()
+  | seen, n :: r =>
+    if s.params.contains n then
+      if (s.params.take npos).contains n || seen.contains n then
+        .error (.typeError s!"{s.fname}() got multiple values for argument '{n}'")
+      else sigKwLoop s npos (n :: seen) r
+    else if s.varkw then sigKwLoop s npos seen r
+    else .error (.typeError s!"~{s.fname}() got an unexpected keyword argument '{n}'")
+
+/-- `too_many_positional`, Python/ceval.c:1616-1671, with no keyword-only parameter (`kwonly_given`
+is 0): "from A to B" when there are defaults, else the count. -/
+def sigTooMany (s : Sig) (ngiven : Nat) : String :=
+  let argc := s.params.length
+  let sig := if s.ndef = 0 then s!"{argc}" else s!"from {argc - s.ndef} to {argc}"
+  let plural := if s.ndef = 0 then argc != 1 else true
+  let ps := if plural then "s" else ""
+  let tail := if ngiven = 1 then " was given" else " were given"
+  s!"{s.fname}() takes {sig} positional argument{ps} but {ngiven}{tail}"
+
+/-- `format_missing`, Python/ceval.c:1514-1574: "a", "a and b", "a, b, and c". -/
+def fmtNames : List String → String
+  | [] => ""
+  | [a] => a
+  | [a, b] => s!"{a} and {b}"
+  | names => ", ".intercalate (names.take (names.length - 2)) ++
+      s!", {names.getD (names.length - 2) ""}, and {names.getD (names.length - 1) ""}"
+
+/-- `missing_arguments` (Python/ceval.c:1576-1614) for positional parameters: the names, each its
+`repr`, in parameter order. -/
+def sigMissing (s : Sig) (names : List String) : String :=
+  let ps := if names.length = 1 then "" else "s"
+  let quoted := names.map fun n => "'" ++ n ++ "'"
+  s!"{s.fname}() missing {names.length} required positional argument{ps}: {fmtNames quoted}"
+
+/-- The required parameters (no default) that neither a positional argument nor a keyword bound,
+Python/ceval.c:1913-1924. -/
+def sigMissingNames (s : Sig) (npos : Nat) (names : List String) : List String :=
+  ((s.params.take (s.params.length - s.ndef)).drop npos).filter (fun p => !names.contains p)
+
+/-- `initialize_locals`, Python/ceval.c:1738-1935, as far as it can fail: the keyword loop, then the
+count of positional arguments (:1906-1910), then the missing required parameters (:1913-1928). `npos`
+positional arguments and the keyword names in call order. -/
+def bindArgs (s : Sig) (npos : Nat) (names : List String) : Py Unit := do
+  sigKwLoop s npos [] names
+  if s.params.length < npos then throw (.typeError (sigTooMany s npos))
+  let missing := sigMissingNames s npos names
+  if !missing.isEmpty then throw (.typeError (sigMissing s missing))
+
+/-- The keyword arguments collected in `**kwargs`: those naming no parameter, in call order
+(Python/ceval.c:1880-1885). -/
+def toKwargs (s : Sig) (kws : List Kw) : List Kw := kws.filter (fun k => !s.params.contains k.name)
+
+/-- `text`, bound by the first positional argument or by the `text=` keyword, whose value is `tkw`
+(a call has at most one keyword of a name; a second one never binds). A non-`str` text is outside the
+model. -/
+def textArg (pos : List PArg) (tkw : List Nat) : Py (List Nat) :=
+  match pos[0]? with
+  | some (PArg.str t) => .ok t
+  | some _ => .error scopeErr
+  | none => .ok tkw
+
+/-- `wrap(*pos, **kws)` / `fill` (`s` is `wrapSig` / `fillSig`, `body` `wrapM` / `fillM`),
+`Lib/textwrap.py:373-396`: binding, then `TextWrapper(width=width, **kwargs)` (:383, :395) and its
+`wrap` / `fill` (:384, :396). A `text=` keyword is `Kw.other "text"` with the value `tkw`. -/
+def modCall {β : Type} (s : Sig) (body : Cfg → List Nat → Py β) (pos : List PArg) (kws : List Kw)
+    (tkw : List Nat) : Py β := do
+  bindArgs s pos.length (kws.map Kw.name)
+  let text ← textArg pos tkw
+  let width ← asInt pos[1]? (kwWidth kws)
+  let w ← bindInit [] (.width width :: toKwargs s kws)
+  body w text
+
+def wrapCall (pos : List PArg) (kws : List Kw) (tkw : List Nat) : Py L := modCall wrapSig wrapM pos kws tkw
+
+def fillCall (pos : List PArg) (kws : List Kw) (tkw : List Nat) : Py (List Nat) := modCall fillSig fillM pos kws tkw
+
+/-- `shorten(*pos, **kws)`, `Lib/textwrap.py:398-411`: binding, then the body `shortenM` with the
+`**kwargs` dict. -/
+def shortenCall (pos : List PArg) (kws : List Kw) (tkw : List Nat) : Py (List Nat) := do
+  bindArgs shortenSig pos.length (kws.map Kw.name)
+  let text ← textArg pos tkw
+  let width ← asInt pos[1]? (kwWidth kws)
+  shortenM text width (toKwargs shortenSig kws)
+
+/-- The argument bound to parameter number `i`, named `n`: the positional argument, else the first
+keyword of that name. -/
+def pick {α : Type} (pos : List α) (kws : List (String × α)) (i : Nat) (n : String) : Option α :=
+  match pos[i]? with
+  | some a => some a
+  | none => kws.lookup n
+
+/-- Not a Python outcome: a required parameter left unbound, which `bindArgs` has already refused. -/
+def unboundErr : PyExc := .named "ModelScope" "unbound parameter"
+
+/-- `dedent(*pos, **kws)`, `Lib/textwrap.py:416-444`. -/
+def dedentCall (pos : List DArg) (kws : List (String × DArg)) : Py (List Nat) := do
+  bindArgs dedentSig pos.length (kws.map (·.1))
+  match pick pos kws 0 "text" with
+  | some t => dedentM t
+  | none => .error unboundErr
+
+/-- An argument of `indent`: a `str`, a predicate (`None` or a callable, as `Pred`), or an object of
+another type (outside the model when it binds). -/
+inductive IArg where
+  | str (s : List Nat)
+  | pred (p : Pred)
+  | other
+
+def iStr : Option IArg → Py (List Nat)
+  | some (.str s) => .ok s
+  | some _ => .error scopeErr
+  | none => .error unboundErr
+
+/-- `predicate=None` by default, `Lib/textwrap.py:447`. -/
+def iPred : Option IArg → Py Pred
+  | some (.pred p) => .ok p
+  | some _ => .error scopeErr
+  | none => .ok none
+
+/-- `indent(*pos, **kws)`, `Lib/textwrap.py:447-469`. -/
+def indentCall (pos : List IArg) (kws : List (String × IArg)) : Py (List Nat) := do
+  bindArgs indentSig pos.length (kws.map (·.1))
+  let text ← iStr (pick pos kws 0 "text")
+  let pre ← iStr (pick pos kws 1 "prefix")
+  let pred ← iPred (pick pos kws 2 "predicate")
+  indentM text pre pred
 
 end PyLean.TextLibs.Textwrap

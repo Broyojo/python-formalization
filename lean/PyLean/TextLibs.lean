@@ -28,6 +28,7 @@ import PyLean.TextLibs.TextwrapShorten
 import PyLean.TextLibs.TextwrapSplitExact
 import PyLean.TextLibs.TextwrapChunksExact
 import PyLean.TextLibs.TextwrapBind
+import PyLean.TextLibs.TextwrapCall
 import PyLean.TextLibs.QuopriProps
 import PyLean.TextLibs.HtmlProps
 import PyLean.TextLibs.DifflibHunks
@@ -944,6 +945,10 @@ truth values, and `break_on_hyphens` also records `is True`; an unknown keyword'
 def twScope : String :=
   "Scope: attributes of their documented types (flags as truth values; break_on_hyphens also records 'is True'); the 'Did you mean' suffix of unknown-keyword TypeErrors is not modelled. Difftest (difftest/textlibs_diff.py, textwrap area: TextWrapper methods with every keyword, module wrap/fill/shorten, dedent with str and failing objects, indent with fallible predicates): whole textlibs mix 17000/17000 on seeds 1, 2, 3."
 
+/-- The call binding of the module functions (TextwrapCall.lean). -/
+def twCall : String :=
+  " Binding: bindArgs mirrors initialize_locals, too_many_positional, missing_arguments and format_missing (Python/ceval.c:1514-1614, 1616-1671, 1738-1935) for positional-or-keyword parameters, stated for every signature as BindArgs (bindArgs_proven), which the per-function statement instantiates. A text= keyword is Kw.other \"text\" with its value given separately (one value per name suffices: a second keyword of a name is refused before its value is used); a width= keyword is Kw.width. The 'Did you mean' suffix of an unexpected keyword is not rendered (~). Binding orders CPython 3.15.2 does not use, each refuted by a call run on 3.15.2 and an example in TextwrapCall.lean: the body before binding (shorten('a b', 5, text='x', max_lines=2)); the positional count before the keyword loop (dedent(' a', 1, text=1), wrap('a', 3, 4, text='x')); missing arguments before the keyword loop (dedent(foo=1)); all duplicates before any unknown keyword (indent('a', '> ', bogus=1, prefix='x')); **kwargs keywords counted as binding (shorten('a b', foo=1) is missing width). Difftest: textwrap.mod now calls wrap/fill/shorten(*pos, **kws) with text and width by keyword, missing, repeated or extra; dedent and indent cases carry a binding; whole textlibs mix 17000/17000 on seeds 91, 1, 2, 3; textwrap only 20000/20000 on seed 5."
+
 /-- The `TextWrapper` methods and module functions of `Lib/textwrap.py` beyond `_wrap_chunks`, kept out of
 `entries`'s literal. -/
 def textwrapEntries : List Entry := [
@@ -993,10 +998,10 @@ def textwrapEntries : List Entry := [
     prop := ``ModWrapFill, thm := some ``modWrapFill_proven
     notes := twScope ++ " Binding mirrors initialize_locals (Python/ceval.c:1740-1935); TextWrapper's own binding is textlibs-textwrap-init-binds. Wrong functions rejected on 3.15.2: width not passed, fill as ' '.join(wrap), kwargs dropped, wrap default width 80 (mutated copy: textwrap.mod 3034/3056), fill default width 80 (3036/3056)." },
   { id := "textlibs-textwrap-shorten", pyFile := "Lib/textwrap.py", pyFns := ["shorten", "TextWrapper.__init__", "TextWrapper.fill"]
-    statement := "shorten is fill with max_lines=1 of ' '.join(text.strip().split()), after its two keyword TypeErrors; with no keywords: width <= 0 or < 5 is the ValueError, else the result fits in width, is the collapsed text when that fits, and otherwise keeps its words or ends with '[...]'."
+    statement := "the body of shorten (the **kwargs dict has distinct keys, no width) is fill with max_lines=1 of ' '.join(text.strip().split()), after a max_lines key collides and TextWrapper.__init__ binds the keys (self is 'got multiple values', another unknown key 'unexpected keyword'); with no keywords: width <= 0 or < 5 is the ValueError, else the result fits in width, is the collapsed text when that fits, and otherwise keeps its words or ends with '[...]'."
     source := "Lib/textwrap.py:398-411", status := .proven
     prop := ``ShortenWhole, thm := some ``shortenWhole_proven
-    notes := twScope ++ " str.strip/str.split are the StrSearch models; isspace there and in textwrap agree (isSpace_eq_uniSpace). Hypothesis: the collapsed text has at most PY_SSIZE_T_MAX characters (str invariant). Wrong functions rejected on 3.15.2: no collapsing, max_lines=2, split(' '), placeholder '...'." },
+    notes := twScope ++ " str.strip/str.split are the StrSearch models; isspace there and in textwrap agree (isSpace_eq_uniSpace). Hypotheses: the collapsed text has at most PY_SSIZE_T_MAX characters (str invariant); kws is the **kwargs dict, so its names are distinct and none is width (bound by shorten's own signature, textlibs-textwrap-call-shorten). Wrong functions rejected on 3.15.2: no collapsing, max_lines=2, split(' '), placeholder '...'; TextWrapper(**kwargs) bound by unknown name only (shorten('a b', 5, self=1) is 'got multiple values for argument self')." },
   { id := "textlibs-textwrap-dedent", pyFile := "Lib/textwrap.py", pyFns := ["dedent"]
     statement := "dedent of a str cuts every line by the longest space/tab margin common to its non-blank lines and empties whitespace-only lines; an object whose split raises an exception with AttributeError or TypeError in its class's MRO (subclasses included) gives the 'expected str object' TypeError, any other exception passes through."
     source := "Lib/textwrap.py:416-444", status := .proven
@@ -1021,7 +1026,27 @@ def textwrapEntries : List Entry := [
     statement := "indent prefixes each line of text.splitlines(True) that is not all whitespace, or, with a predicate, each line it selects, calling it once per line in order and propagating its first exception with no later call."
     source := "Lib/textwrap.py:447-469", status := .proven
     prop := ``IndentExact, thm := some ``indentExact_proven
-    notes := twScope ++ " The predicate is a fallible function of the line index and line returning the truth value of its result, so a raising __bool__ is one of its errors. Wrong functions rejected on 3.15.2: strip(' ') for isspace, split('\\n'), 'is True' on the predicate result, predicate(line.rstrip())." }
+    notes := twScope ++ " The predicate is a fallible function of the line index and line returning the truth value of its result, so a raising __bool__ is one of its errors. Wrong functions rejected on 3.15.2: strip(' ') for isspace, split('\\n'), 'is True' on the predicate result, predicate(line.rstrip())." },
+  { id := "textlibs-textwrap-call-shorten", pyFile := "Lib/textwrap.py", pyFns := ["shorten"]
+    statement := "shorten(*pos, **kws) binds its call first, as initialize_locals does: the first keyword in order that rebinds text or width is 'shorten() got multiple values for argument', then more than two positional arguments is 'takes 2 positional arguments but N were given', then a missing text and/or width is 'missing N required positional argument(s)'; only then the body (textlibs-textwrap-shorten) runs, with text and width as bound and the other keywords as **kwargs in order."
+    source := "Lib/textwrap.py:398-411", status := .proven
+    prop := ``ShortenCall, thm := some ``shortenCall_proven
+    notes := twScope ++ twCall ++ " Found by the seed-91 difftest: shorten(text, w, text=1, max_lines=..) is the binding's 'got multiple values for argument text', not the max_lines collision of the body." },
+  { id := "textlibs-textwrap-call-wrap-fill", pyFile := "Lib/textwrap.py", pyFns := ["wrap", "fill"]
+    statement := "wrap/fill(*pos, **kws) bind the call first: the first keyword that rebinds text or width is 'got multiple values', then more than two positional arguments is 'takes from 1 to 2', then a missing text; else TextWrapper(width=W, **rest).wrap/fill(T) with T and W as bound (W 70 by default) and rest the other keywords in order. With text positional the result is exactly modWrap/modFill (textlibs-textwrap-mod-wrap-fill)."
+    source := "Lib/textwrap.py:373-396", status := .proven
+    prop := ``WrapFillCall, thm := some ``wrapFillCall_proven
+    notes := twScope ++ twCall },
+  { id := "textlibs-textwrap-call-dedent", pyFile := "Lib/textwrap.py", pyFns := ["dedent"]
+    statement := "dedent(*pos, **kws) binds the call first: the first keyword in order is 'got multiple values' when it is text and text is bound, 'unexpected keyword argument' when it is another name; then more than one positional argument is 'takes 1 positional argument but N were given', then a missing text; else the body (textlibs-textwrap-dedent) on the bound argument."
+    source := "Lib/textwrap.py:416-444", status := .proven
+    prop := ``DedentCall, thm := some ``dedentCall_proven
+    notes := twScope ++ twCall },
+  { id := "textlibs-textwrap-call-indent", pyFile := "Lib/textwrap.py", pyFns := ["indent"]
+    statement := "indent(*pos, **kws) binds the call first: the first keyword in order that rebinds text, prefix or predicate is 'got multiple values', one naming no parameter 'unexpected keyword argument'; then more than three positional arguments is 'takes from 2 to 3', then a missing text and/or prefix; else the body (textlibs-textwrap-indent) with each argument bound by position or keyword and predicate None by default."
+    source := "Lib/textwrap.py:447-469", status := .proven
+    prop := ``IndentCall, thm := some ``indentCall_proven
+    notes := twScope ++ twCall }
 ]
 
 def strDiff : String :=
