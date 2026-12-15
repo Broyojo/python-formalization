@@ -16,7 +16,9 @@ so a hook can raise and can change what later hooks see.
 Scope limits, stated once for the whole slice:
 * `self` is an ordinary instance: attribute stores go to its `__dict__` and reads look there,
   then at plain class attributes. A class that overrides `__setattr__`/`__getattribute__` or
-  defines a property or slot named `buffer`, `errors` or `name` is out of scope.
+  defines a property or slot named `buffer`, `errors` or `name` is out of scope, except in
+  `CodecInfo.__new__`, whose stores model `__setattr__`, data descriptors and the no-`__dict__`
+  cases in full (`setAttrG`).
 * Dictionaries (`make_identity_dict`, `make_encoding_map`) are the reviewed hash tables of
   `CoreLibs.EnumDC.DcHashTab` (`Objects/dictobject.c` layout and probe order), whose `__hash__` and
   `==` are Python code over the same state (`HOps`): fallible, with effects, and with no law

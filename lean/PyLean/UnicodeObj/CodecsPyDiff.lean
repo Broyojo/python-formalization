@@ -254,6 +254,40 @@ def encRes {α : Type} (f : α → Json) : Py α → Json
 def getArrJ (j : Json) (k : String) : Except String (List Json) := do
   return (← (← field j k).getArr?).toList
 
+/-- A data descriptor whose `__set__` logs the value. -/
+def logSet : Val → Val → PyS (St DS) Unit := fun _ v s =>
+  ((s.1, { s.2 with log := s.2.log.push (Json.arr #[toJson "set", encV v]) }), .ok ())
+
+/-- A data descriptor whose `__set__` logs a snapshot of `vars(obj)` and raises. -/
+def snapRaise : Val → Val → PyS (St DS) Unit := fun _ _ s =>
+  ((s.1, { s.2 with log := s.2.log.push (Json.arr #[toJson "snap", encDict s.1]) }), .error (.valueError "descr"))
+
+/-- A `__setattr__` that logs, and raises on `decode` when `failOn` says so. -/
+def logSetattr (raiseDecode : Bool) : Val → String → Val → PyS (St DS) Unit := fun _ n v s =>
+  let s := (s.1, { s.2 with log := s.2.log.push (Json.arr #[toJson n, encV v]) })
+  (s, if raiseDecode && n == "decode" then .error (.valueError "sa") else .ok ())
+
+/-- The classes of `cp_set_classes` (difftest/unicodeobj_diff.py). -/
+def setKind (k : String) : Option (TypeFacts × SetFacts DS) :=
+  let tupB : List (String × NewSlot) := [("tuple", .tupleNew), ("object", .other)]
+  let slotted (n : String) : TypeFacts := ⟨n, true, (n, .tupleNew) :: tupB, false, false⟩
+  let ciSub (n : String) : TypeFacts := ⟨n, true, (n, .slotTpNew) :: ("CodecInfo", .slotTpNew) :: tupB, false, true⟩
+  let seven := ["name", "encode", "decode", "incrementalencoder", "incrementaldecoder", "streamwriter", "streamreader"]
+  match k with
+  | "ro" => some (slotted "RO", ⟨none, fun n => if n == "name" then .plain else .absent⟩)
+  | "roi" => some (slotted "ROI", ⟨none, fun n => if n == "name" then .plain else .absent⟩)
+  | "data" => some (slotted "TD", ⟨none, fun n => if n == "name" then .data logSet else .absent⟩)
+  | "alldata" => some (⟨"AllData", true, ("AllData", .tupleNew) :: ("E", .tupleNew) :: tupB, false, false⟩,
+      ⟨none, fun n => if seven.contains n then .data logSet
+        else if n == "_is_text_encoding" then .plain else .absent⟩)
+  | "dictdata" => some (ciSub "DictData", ⟨none, fun n => if n == "encode" then .data logSet
+      else if n == "decode" || n == "_is_text_encoding" then .plain else .absent⟩)
+  | "raisedata" => some (ciSub "RaiseData", ⟨none, fun n => if n == "decode" then .data snapRaise
+      else if n == "_is_text_encoding" then .plain else .absent⟩)
+  | "setattr" => some (slotted "SA", ⟨some (logSetattr false), fun _ => .absent⟩)
+  | "setattrraise" => some (slotted "SAR", ⟨some (logSetattr true), fun _ => .absent⟩)
+  | _ => none
+
 def runInfo (j : Json) : Except String Json := do
   let objs := (← (← field j "objs").getArr?)
   let args ← (← getArrJ j "args").mapM decV
@@ -290,8 +324,17 @@ def runInfo (j : Json) : Except String Json := do
     | "sub" => ("Sub", modV, "Sub")
     | "subiter" => ("SubIter", modV, "SubIter")
     | _ => ("CodecInfo", .str (lit "codecs"), "CodecInfo")
+  let plainF : SetFacts DS := { setattro := none, lookup := fun n =>
+    if n == "_is_text_encoding" then .plain else .absent }
+  if let some (T, F) := setKind clsK then
+    let (s1, r) := codecInfoNew (.type T) F 7 (a 0) (a 1) (a 2) (a 3) (a 4) (a 5) (a 6) text (([] : Dict), ({} : DS))
+    let newJ := encRes (fun self => Json.arr (((match self with | .tuple _ l _ => l | _ => []).map encV)
+      ++ [encDict s1.1]).toArray) r
+    return Json.mkObj [("ok", Json.mkObj [("new", newJ), ("log", Json.arr s1.2.log)])]
   let newR : Py (Val × Dict) := if clsK == "raw" then .ok (.tuple 7 [a 0, a 1, a 2, a 3] false, [])
-    else codecInfoNew cls 7 (a 0) (a 1) (a 2) (a 3) (a 4) (a 5) (a 6) text
+    else match codecInfoNew cls plainF 7 (a 0) (a 1) (a 2) (a 3) (a 4) (a 5) (a 6) text (([] : Dict), ({} : DS)) with
+      | (s1, .ok self) => .ok (self, s1.1)
+      | (_, .error e) => .error e
   match newR with
   | .error e => return Json.mkObj [("ok", Json.mkObj [("new", encRes (fun (_ : Unit) => Json.null) (.error e))])]
   | .ok (self, d) =>

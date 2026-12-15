@@ -60,9 +60,9 @@ def staticBase : List (String × NewSlot) → Option (String × NewSlot)
 4-tuple `iterable` that codecs.py:97 builds: `tp_new_wrapper`'s checks in source order
 (Objects/typeobject.c:10532-10571), then `tuple_new_impl` (Objects/tupleobject.c:808-820): for
 `tuple` itself `PySequence_Tuple` of an exact tuple, the same object; for a subtype
-`tuple_subtype_new` (:844-876), a new instance of `cls` with the same items. The result is
-`none` for the exact tuple and `some (tp_name, hasDict)` for an instance of a subtype. -/
-def tupleNewCheck (cls : Cls) : Py (Option (String × Bool)) :=
+`tuple_subtype_new` (:844-876), a new instance of `cls` with the same items. Neither runs Python
+code. The result is the type the object is an instance of. -/
+def tupleNewCheck (cls : Cls) : Py TypeFacts :=
   match cls with
   -- :10532-10538
   | .notType tp => .error (.typeError s!"tuple.__new__(X): X is not a type object ({tp})")
@@ -77,41 +77,87 @@ def tupleNewCheck (cls : Cls) : Py (Option (String × Bool)) :=
         if slot ≠ .tupleNew then
           if slot = .null then .error (.typeError s!"cannot create '{T.name}' instances")
           else .error (.typeError s!"tuple.__new__({T.name}) is not safe, use {bn}.__new__()")
-        else .ok (if T.isTuple then none else some (T.name, T.hasDict))
-      | none => .ok (if T.isTuple then none else some (T.name, T.hasDict))
+        else .ok T
+      | none => .ok T
 
-/-- The `AttributeError` of a store into an object with no `__dict__`
-(`_PyObject_GenericSetAttrWithDict`). -/
+/-- `%.100s` of a type's `tp_name` (`unicode_fromformat_write_utf8`,
+Objects/unicodeobject.c:2623-2649): the longest prefix of whole characters whose UTF-8 fits in 100
+bytes; an incomplete sequence at the cut is dropped (`pconsumed`). `tp_name` has no NUL (`type_new`
+refuses one). -/
+def cutUtf8 : Nat → List Char → List Char
+  | _, [] => []
+  | n, c :: cs => if c.utf8Size ≤ n then c :: cutUtf8 (n - c.utf8Size) cs else []
+
+def cut100 (s : String) : String := String.ofList (cutUtf8 100 s.toList)
+
+/-- The `AttributeError` of a store into an object with no `__dict__` and no class attribute of
+that name, Objects/object.c:2072-2077 (`tp_setattro == PyObject_GenericSetAttr`). -/
 def noDictErr (tp name : String) : PyExc :=
-  .named "AttributeError" s!"'{tp}' object has no attribute '{name}' and no __dict__ for setting new attributes"
+  .named "AttributeError" s!"'{cut100 tp}' object has no attribute '{name}' and no __dict__ for setting new attributes"
+
+/-- The `AttributeError` of a store into an object with no `__dict__` whose class has a non-data
+attribute of that name, Objects/object.c:2085-2088. -/
+def readOnlyErr (tp name : String) : PyExc :=
+  .named "AttributeError" s!"'{cut100 tp}' object attribute '{name}' is read-only"
+
+/-- What `_PyType_LookupStackRefAndVersion(tp, name)` (Objects/object.c:2044-2045) finds in the
+MRO of the instance's type, as `_PyObject_GenericSetAttrWithDict` sorts it:
+nothing; a data descriptor, whose type's `tp_descr_set` is called as `set(obj, value)`
+(:2047-2053; for a Python class `slot_tp_descr_set`, i.e. its `__set__`, Python code that may raise
+and change anything, including `obj.__dict__`); or any other attribute (a function, a plain value,
+a descriptor with only `__get__`). -/
+inductive SetDescr (σ : Type) where
+  | absent
+  | data (set : Val → Val → PyS (St σ) Unit)
+  | plain
+
+/-- How stores into instances of a type behave: its `tp_setattro`, when the class defines
+`__setattr__` (`slot_tp_setattro`, called as `f(obj, name, value)`, Python code), and the MRO lookup
+of each name. -/
+structure SetFacts (σ : Type) where
+  setattro : Option (Val → String → Val → PyS (St σ) Unit)
+  lookup : String → SetDescr σ
+
+/-- `obj.name = v` (`STORE_ATTR` -> `PyObject_SetAttr` -> `tp_setattro`) on an instance of a type
+named `tp` whose instances have a `__dict__` exactly when `hasDict`. With no `__setattr__` this is
+`PyObject_GenericSetAttr` = `_PyObject_GenericSetAttrWithDict(obj, name, v, NULL)`,
+Objects/object.c:2017-2111: a data descriptor's `tp_descr_set` (:2047-2053); else the instance
+dict (:2056-2069, :2090-2092); else the read-only error when a class attribute was found
+(:2085-2088) and the no-`__dict__` error when nothing was (:2071-2077). -/
+def setAttrG (tp : String) (hasDict : Bool) (F : SetFacts σ) (obj : Val) (name : String) (v : Val) :
+    PyS (St σ) Unit :=
+  match F.setattro with
+  | some f => f obj name v
+  | none =>
+    match F.lookup name with
+    | .data set => set obj v
+    | .absent => if hasDict then setA name v else PyS.raise' (noDictErr tp name)
+    | .plain => if hasDict then setA name v else PyS.raise' (readOnlyErr tp name)
 
 /-- `CodecInfo.__new__(cls, encode, decode, streamreader, streamwriter, incrementalencoder,
 incrementaldecoder, name, *, _is_text_encoding)`, codecs.py:94-107. `fid` is the identity of
-the new object. The result is the object and its `__dict__`. -/
-def codecInfoNew (cls : Cls) (fid : Nat)
+the new object and `F` how stores into `cls`'s instances behave. The state's dictionary is the new
+object's `__dict__` (empty for a fresh instance). -/
+def codecInfoNew (cls : Cls) (F : SetFacts σ) (fid : Nat)
     (encode decode streamreader streamwriter incrementalencoder incrementaldecoder name
-      isText : Val) : Py (Val × Dict) :=
+      isText : Val) : PyS (St σ) Val :=
   -- :97 self = tuple.__new__(cls, (encode, decode, streamreader, streamwriter))
   match tupleNewCheck cls with
-  | .error e => .error e
-  -- :98 self.name = name, on the exact tuple (no __dict__)
-  | .ok none => .error (noDictErr "tuple" "name")
-  | .ok (some (tp, false)) => .error (noDictErr tp "name")
-  | .ok (some (_, true)) =>
-    let self := Val.tuple fid [encode, decode, streamreader, streamwriter] false
-    -- :98-104, into the fresh instance's empty __dict__
-    let d : Dict := Codecs.dictSet [] "name" name
-    let d := Codecs.dictSet d "encode" encode
-    let d := Codecs.dictSet d "decode" decode
-    let d := Codecs.dictSet d "incrementalencoder" incrementalencoder
-    let d := Codecs.dictSet d "incrementaldecoder" incrementaldecoder
-    let d := Codecs.dictSet d "streamwriter" streamwriter
-    let d := Codecs.dictSet d "streamreader" streamreader
-    -- :105-106
-    let d := match isText with
-      | .none => d
-      | t => Codecs.dictSet d "_is_text_encoding" t
-    .ok (self, d)
+  | .error e => PyS.raise' e
+  | .ok T => do
+    let self := Val.tuple fid [encode, decode, streamreader, streamwriter] T.isTuple
+    let st := setAttrG T.name T.hasDict F self
+    st "name" name                                -- :98
+    st "encode" encode                            -- :99
+    st "decode" decode                            -- :100
+    st "incrementalencoder" incrementalencoder    -- :101
+    st "incrementaldecoder" incrementaldecoder    -- :102
+    st "streamwriter" streamwriter                -- :103
+    st "streamreader" streamreader                -- :104
+    match isText with                             -- :105 `is not None`
+    | .none => pure ()
+    | t => st "_is_text_encoding" t               -- :106
+    pure self                                     -- :107
 
 /-- The class attribute `CodecInfo._is_text_encoding = True`, codecs.py:92. -/
 def codecInfoClsAttr : String → Option Val

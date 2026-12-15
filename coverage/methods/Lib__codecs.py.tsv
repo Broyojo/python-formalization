@@ -1,5 +1,5 @@
 file	line	endline	name	signature	status	entry	note
-Lib/codecs.py	94	107	CodecInfo.__new__	__new__(cls, encode, decode, streamreader=None, streamwriter=None, incrementalencoder=None, incrementaldecoder=None, name=None, *, _is_text_encoding=None)	todo		withdrawn: the no-__dict__ store failure ignores object.c:2071-2088's descr branch: for cls `class T(tuple): __slots__ = (); def name(self): pass` CPython raises "'T' object attribute 'name' is read-only" but CodecInfoNewSpec asserts noDictErr (TypeFacts has no 'class defines name' fact); tp_new_wrapper's staticbase checks are now right
+Lib/codecs.py	94	107	CodecInfo.__new__	__new__(cls, encode, decode, streamreader=None, streamwriter=None, incrementalencoder=None, incrementaldecoder=None, name=None, *, _is_text_encoding=None)	todo		awaiting re-review: unicodeobj-codecs-py-codecinfo-new
 Lib/codecs.py	109	112	CodecInfo.__repr__	__repr__(self)	modelled	unicodeobj-codecs-py-codecinfo-repr	
 Lib/codecs.py	114	115	CodecInfo.__getnewargs__	__getnewargs__(self)	modelled	unicodeobj-codecs-py-codecinfo-getnewargs	
 Lib/codecs.py	141	158	Codec.encode	encode(self, input, errors='strict')	todo		awaiting policy: NotImplementedError stub

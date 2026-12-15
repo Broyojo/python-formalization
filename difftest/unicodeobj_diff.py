@@ -3558,10 +3558,82 @@ def gen_codecspy_info(rng):
                        {"t": "str", "v": []}])
     return {"mod": "unicodeobj", "fn": "codecspy_info", "objs": objs,
             "cls": rng.choice(["ci", "ci", "sub", "subiter", "tuple", "int", "five", "slotted", "raw",
-                               "meta", "none", "plain", "stime", "vinfo", "flags", "nt", "nts"]),
+                               "meta", "none", "plain", "stime", "vinfo", "flags", "nt", "nts"]
+                              + CP_SET_KINDS * 2),
             "module": rng.choice(["m", "m", "int"]), "args": args, "text": text,
             "iter": {"items": [cp_leaf(rng, nobj) for _ in range(rng.randint(0, 9))],
                      "end": rng.choice([None, None, "stop"])}}
+
+
+CP_SET_KINDS = ["ro", "roi", "data", "alldata", "dictdata", "raisedata", "setattr", "setattrraise"]
+
+
+def cp_set_classes(log):
+    """Classes whose stores take the other paths of _PyObject_GenericSetAttrWithDict."""
+    import codecs
+
+    class D:
+        def __get__(self, o, t=None):
+            return 0
+
+        def __set__(self, o, v):
+            log.append(["set", cp_enc(v)])
+
+    class R:
+        def __set__(self, o, v):
+            log.append(["snap", [[k, cp_enc(x)] for k, x in vars(o).items()]])
+            raise ValueError("descr")
+
+    class RO(tuple):
+        __slots__ = ()
+
+        def name(self):
+            pass
+
+    class ROI(tuple):
+        __slots__ = ()
+        name = 5
+
+    class TD(tuple):
+        __slots__ = ()
+        name = D()
+
+    class E(tuple):
+        __slots__ = ()
+        _is_text_encoding = 3
+
+    class AllData(E):
+        __slots__ = ()
+        name = D()
+        encode = D()
+        decode = D()
+        incrementalencoder = D()
+        incrementaldecoder = D()
+        streamwriter = D()
+        streamreader = D()
+
+    class DictData(codecs.CodecInfo):
+        encode = D()
+        decode = 7
+
+    class RaiseData(codecs.CodecInfo):
+        decode = R()
+
+    class SA(tuple):
+        __slots__ = ()
+
+        def __setattr__(self, n, v):
+            log.append([n, cp_enc(v)])
+
+    class SAR(tuple):
+        __slots__ = ()
+
+        def __setattr__(self, n, v):
+            log.append([n, cp_enc(v)])
+            if n == "decode":
+                raise ValueError("sa")
+    return {"ro": RO, "roi": ROI, "data": TD, "alldata": AllData, "dictdata": DictData,
+            "raisedata": RaiseData, "setattr": SA, "setattrraise": SAR}
 
 
 @run("codecspy_info")
@@ -3570,6 +3642,17 @@ def run_codecspy_info(c):
     objs = cp_objs(c["objs"])
     args = [cp_dec(a, objs) for a in c["args"]]
     it = c["iter"]
+    if c["cls"] in CP_SET_KINDS:
+        log = []
+        cls = cp_set_classes(log)[c["cls"]]
+        kw = {} if c["text"] is None else {"_is_text_encoding": cp_dec(c["text"], objs)}
+        try:
+            obj = codecs.CodecInfo.__new__(cls, *args, **kw)
+            d = getattr(obj, "__dict__", {})
+            res = {"ok": [cp_enc(x) for x in tuple.__iter__(obj)] + [[[k, cp_enc(v)] for k, v in d.items()]]}
+        except Exception as e:
+            res = {"exc": type(e).__name__, "msg": str(e)}
+        return {"new": res, "log": log}
 
     class Sub(codecs.CodecInfo):
         pass
