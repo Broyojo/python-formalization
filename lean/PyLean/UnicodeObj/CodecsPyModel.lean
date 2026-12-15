@@ -1,0 +1,301 @@
+import PyLean.UnicodeObj.CodecsPyBase
+
+/-!
+The bodies of `Lib/codecs.py` (CPython 3.15.2, unchanged from 3.14.7) that this slice covers:
+`CodecInfo` (:83-115), the incremental coders (:183-340), `iterencode`/`iterdecode`
+(:1043-1077) and the charmap helpers (:1081-1110). See `CodecsPyBase` for the value model and the
+scope limits.
+-/
+
+namespace PyLean.UnicodeObj.CodecsPy
+
+open PyLean PyLean.UnicodeObj PyLean.UnicodeObj.Codecs
+
+variable {σ : Type}
+
+/-! ## CodecInfo, codecs.py:83-115 -/
+
+/-- The `cls` argument of `CodecInfo.__new__`, as `tuple.__new__(cls, ...)` sees it
+(`tp_new_wrapper`, Objects/typeobject.c). -/
+inductive Cls where
+  /-- Not a type; `tp` is the name of its type. -/
+  | notType (tp : String)
+  /-- A type that is not a subtype of `tuple`. -/
+  | notTuple (name : String)
+  /-- `tuple` itself: the instance is an exact tuple, with no `__dict__`. -/
+  | tuple
+  /-- A tuple subclass whose instances have no `__dict__` (`__slots__ = ()`, not under
+  `CodecInfo`). -/
+  | slotted (name : String)
+  /-- `CodecInfo` or another tuple subclass whose instances have a `__dict__`. -/
+  | sub (name : String)
+
+/-- The `AttributeError` of a store into an object with no `__dict__`
+(`_PyObject_GenericSetAttrWithDict`). -/
+def noDictErr (tp name : String) : PyExc :=
+  .named "AttributeError" s!"'{tp}' object has no attribute '{name}' and no __dict__ for setting new attributes"
+
+/-- `CodecInfo.__new__(cls, encode, decode, streamreader, streamwriter, incrementalencoder,
+incrementaldecoder, name, *, _is_text_encoding)`, codecs.py:94-107. `fid` is the identity of
+the new object. The result is the object and its `__dict__`. -/
+def codecInfoNew (cls : Cls) (fid : Nat)
+    (encode decode streamreader streamwriter incrementalencoder incrementaldecoder name
+      isText : Val) : Py (Val × Dict) :=
+  -- :97 self = tuple.__new__(cls, (encode, decode, streamreader, streamwriter))
+  match cls with
+  | .notType tp => .error (.typeError s!"tuple.__new__(X): X is not a type object ({tp})")
+  | .notTuple n => .error (.typeError s!"tuple.__new__({n}): {n} is not a subtype of tuple")
+  | .tuple => .error (noDictErr "tuple" "name")
+  | .slotted n => .error (noDictErr n "name")
+  | .sub _ =>
+    let self := Val.tuple fid [encode, decode, streamreader, streamwriter] false
+    -- :98-104, into the fresh instance's empty __dict__
+    let d : Dict := Codecs.dictSet [] "name" name
+    let d := Codecs.dictSet d "encode" encode
+    let d := Codecs.dictSet d "decode" decode
+    let d := Codecs.dictSet d "incrementalencoder" incrementalencoder
+    let d := Codecs.dictSet d "incrementaldecoder" incrementaldecoder
+    let d := Codecs.dictSet d "streamwriter" streamwriter
+    let d := Codecs.dictSet d "streamreader" streamreader
+    -- :105-106
+    let d := match isText with
+      | .none => d
+      | t => Codecs.dictSet d "_is_text_encoding" t
+    .ok (self, d)
+
+/-- The class attribute `CodecInfo._is_text_encoding = True`, codecs.py:92. -/
+def codecInfoClsAttr : String → Option Val
+  | "_is_text_encoding" => some vTrue
+  | _ => none
+
+/-- What `self.__class__` gives `__repr__`: `__module__` and `__qualname__`. -/
+structure ReprCls where
+  module : Val
+  qualname : Val
+
+/-- `%#x` of a non-negative int: `0x` and lower-case hex digits. -/
+def hexAlt (n : Nat) : Str := lit "0x" ++ (Nat.toDigits 16 n).map Char.toNat
+
+/-- `CodecInfo.__repr__`, codecs.py:109-112. The tuple `(module, qualname, self.name, id(self))`
+is built first (only `self.name` can fail), then `%` converts the `%s` arguments in order.
+`selfId` is `id(self)`. -/
+def codecInfoRepr (I : Inst) (C : ReprCls) (H : Hooks (St σ)) (selfId : Nat) : PyS (St σ) Str := do
+  let name ← getA I "name"
+  let m ← strV H C.module
+  let q ← strV H C.qualname
+  let n ← strV H name
+  pure (lit "<" ++ m ++ lit "." ++ q ++ lit " object for encoding " ++ n ++ lit " at " ++
+    hexAlt selfId ++ lit ">")
+
+/-- `CodecInfo.__getnewargs__`, codecs.py:114-115: `tuple(self)`, which is `PySequence_Tuple`
+(Objects/abstract.c:2005-2070): an exact tuple is returned as is, anything else is iterated into
+a new tuple with identity `fid`. -/
+def codecInfoGetnewargs (H : Hooks σ) (fid : Nat) (fuel : Nat) (self : Val) : PyS σ Val :=
+  match self with
+  | .tuple _ _ true => pure self
+  | _ => do
+    let it ← iterV H self
+    let xs ← drainI H fuel it
+    pure (.tuple fid xs true)
+
+/-! ## Incremental coders, codecs.py:183-340 -/
+
+/-- `IncrementalEncoder.__init__`, codecs.py:189-198. -/
+def incEncInit (errors : Val) : PyS (St σ) Unit := do
+  setA "errors" errors
+  setA "buffer" (.str [])
+
+/-- `IncrementalEncoder.reset`, codecs.py:206-209: only a docstring. -/
+def incEncReset : PyS (St σ) Unit := pure ()
+
+/-- `BufferedIncrementalEncoder.__init__`, codecs.py:229-232. -/
+def bufEncInit (errors : Val) : PyS (St σ) Unit := do
+  incEncInit errors
+  setA "buffer" (.str [])
+
+/-- `BufferedIncrementalEncoder.encode` (codecs.py:239-245) and
+`BufferedIncrementalDecoder.decode` (codecs.py:322-328), which have the same body. `cb` is the
+bound `self._buffer_encode` / `self._buffer_decode` of the subclass, called with
+`(data, self.errors, final)`. -/
+def bufCode (I : Inst) (H : Hooks (St σ)) (cb : Val → Val → Val → PyS (St σ) Val)
+    (input final : Val) : PyS (St σ) Val := do
+  let b ← getA I "buffer"
+  let data ← addV H b input
+  let errs ← getA I "errors"
+  let r ← cb data errs final
+  let (result, consumed) ← unpack2 H r
+  let rest ← sliceFrom H data consumed
+  setA "buffer" rest
+  pure result
+
+/-- `BufferedIncrementalEncoder.reset`, codecs.py:247-249. -/
+def bufEncReset : PyS (St σ) Unit := do
+  incEncReset
+  setA "buffer" (.str [])
+
+/-- `BufferedIncrementalEncoder.getstate`, codecs.py:251-252: `self.buffer or 0`. -/
+def bufEncGetstate (I : Inst) (H : Hooks (St σ)) : PyS (St σ) Val := do
+  let b ← getA I "buffer"
+  if ← truthV H b then pure b else pure (.int 0)
+
+/-- `BufferedIncrementalEncoder.setstate`, codecs.py:254-255: `self.buffer = state or ""`. -/
+def bufEncSetstate (H : Hooks (St σ)) (state : Val) : PyS (St σ) Unit := do
+  if ← truthV H state then setA "buffer" state else setA "buffer" (.str [])
+
+/-- `IncrementalDecoder.__init__`, codecs.py:263-271. -/
+def incDecInit (errors : Val) : PyS (St σ) Unit := setA "errors" errors
+
+/-- `IncrementalDecoder.reset`, codecs.py:279-282: only a docstring. -/
+def incDecReset : PyS (St σ) Unit := pure ()
+
+/-- `BufferedIncrementalDecoder.__init__`, codecs.py:312-315. -/
+def bufDecInit (errors : Val) : PyS (St σ) Unit := do
+  incDecInit errors
+  setA "buffer" (.bytes [])
+
+/-- `BufferedIncrementalDecoder.reset`, codecs.py:330-332. -/
+def bufDecReset : PyS (St σ) Unit := do
+  incDecReset
+  setA "buffer" (.bytes [])
+
+/-- `BufferedIncrementalDecoder.getstate`, codecs.py:334-336: `(self.buffer, 0)`, a new tuple
+with identity `fid`. -/
+def bufDecGetstate (I : Inst) (fid : Nat) : PyS (St σ) Val := do
+  let b ← getA I "buffer"
+  pure (.tuple fid [b, .int 0] true)
+
+/-- `BufferedIncrementalDecoder.setstate`, codecs.py:338-340: `self.buffer = state[0]`. -/
+def bufDecSetstate (H : Hooks (St σ)) (state : Val) : PyS (St σ) Unit := do
+  let b ← item0 H state
+  setA "buffer" b
+
+/-! ## iterencode and iterdecode, codecs.py:1043-1077 -/
+
+/-- What tells the two generators apart. -/
+structure IterKind where
+  /-- The getter: `getincrementalencoder` / `getincrementaldecoder` reads this attribute. -/
+  attr : String
+  /-- The method called on the coder. -/
+  meth : String
+  /-- The input of the final call: `""` / `b""`. -/
+  empty : Val
+
+def encKind : IterKind := ⟨"incrementalencoder", "encode", .str []⟩
+def decKind : IterKind := ⟨"incrementaldecoder", "decode", .bytes []⟩
+
+/-- Where the generator is suspended. -/
+inductive GenState where
+  /-- Called, body not started. -/
+  | created
+  /-- At `yield output` inside the loop (:1053 / :1069). -/
+  | inLoop (coder : Val) (it : Itr)
+  /-- At the last `yield output` (:1059 / :1077). -/
+  | atLast
+  /-- Returned or raised: every later `next` raises `StopIteration`. -/
+  | finished
+
+/-- The arguments the generator was called with. -/
+structure IterArgs where
+  iterator : Val
+  encoding : Str
+  errors : Val
+  kwargs : List (String × Val)
+
+/-- The state of an `iterencode` generator's world: the codec registry and everything else. -/
+abbrev RSt (σ : Type) := Reg × σ
+
+/-- A hook on the world, with the registry around it. -/
+def onW {α : Type} (x : PyS σ α) : PyS (RSt σ) α := fun s =>
+  let (w, r) := x s.2
+  ((s.1, w), r)
+
+/-- A registry operation, with the rest of the world around it. -/
+def onReg {α : Type} (x : Reg → Reg × Py α) : PyS (RSt σ) α := fun s =>
+  let (r, v) := x s.1
+  ((r, s.2), v)
+
+/-- The loop from `for input in iterator:` (:1050-1053 / :1066-1069) to the end of the body: runs
+until the next `yield`. `fuel` bounds the number of items taken in one resumption. -/
+def iterLoop (K : IterKind) (H : Hooks σ) (coder : Val) : Nat → Itr → PyS σ (GenState × Option Val)
+  | 0, _ => PyS.raise' .modelFuel
+  | fuel + 1, it => do
+    match ← nextI H it with
+    | some (input, it') =>
+      let output ← H.method coder K.meth [input]
+      if ← truthV H output then pure (.inLoop coder it', some output)
+      else iterLoop K H coder fuel it'
+    | none =>
+      -- :1054-1056 / :1070-1072
+      let output ← H.method coder K.meth [K.empty, vTrue]
+      if ← truthV H output then pure (.atLast, some output) else pure (.finished, none)
+
+/-- The body from its start to the first `yield`: :1050 / :1066 (the getter, then the call with
+`errors` and `kwargs`), then `GET_ITER` of `iterator`, then the loop. -/
+def iterStart (W : World) (K : IterKind) (H : Hooks σ) (a : IterArgs) (fuel : Nat) :
+    PyS (RSt σ) (GenState × Option Val) := do
+  let factory ← onReg (libGetIncremental W · a.encoding K.attr)
+  let coder ← onW (H.call factory [a.errors] a.kwargs)
+  let it ← onW (iterV H a.iterator)
+  onW (iterLoop K H coder fuel it)
+
+/-- `next(gen)` (`gen_send_ex`): `some v` is a yielded value, `none` is `StopIteration`. An
+exception finishes the generator. -/
+def iterNext (W : World) (K : IterKind) (H : Hooks σ) (a : IterArgs) (fuel : Nat) (g : GenState) :
+    RSt σ → (RSt σ × GenState × Py (Option Val)) := fun s =>
+  let step : PyS (RSt σ) (GenState × Option Val) :=
+    match g with
+    | .created => iterStart W K H a fuel
+    | .inLoop coder it => onW (iterLoop K H coder fuel it)
+    | .atLast | .finished => PyS.pure' (.finished, none)
+  match step s with
+  | (s', .ok (g', v)) => (s', g', .ok v)
+  | (s', .error e) => (s', .finished, .error e)
+
+/-- `list(gen)` for a fresh generator, as a model of repeated `next`: the yielded values, then
+`none` for the normal end or the exception. `n` bounds the number of `next` calls. -/
+def iterDrain (W : World) (K : IterKind) (H : Hooks σ) (a : IterArgs) (fuel : Nat) :
+    Nat → GenState → RSt σ → (List Val × Option PyExc)
+  | 0, _, _ => ([], some .modelFuel)
+  | n + 1, g, s =>
+    match iterNext W K H a fuel g s with
+    | (_, _, .error e) => ([], some e)
+    | (_, _, .ok none) => ([], none)
+    | (s', g', .ok (some v)) =>
+      let (vs, e) := iterDrain W K H a fuel n g' s'
+      (v :: vs, e)
+
+/-! ## Charmap helpers, codecs.py:1081-1110 -/
+
+/-- The loop of `{i:i for i in rng}`: `MAP_ADD` of each item as key and value. -/
+def identityLoop (H : Hooks σ) : Nat → Itr → PDict → PyS σ PDict
+  | 0, _, _ => PyS.raise' .modelFuel
+  | fuel + 1, it, m => do
+    match ← nextI H it with
+    | none => pure m
+    | some (i, it') => do
+      let m ← dictSetItem H m i i
+      identityLoop H fuel it' m
+
+/-- `make_identity_dict`, codecs.py:1081-1089. -/
+def makeIdentityDict (H : Hooks σ) (fuel : Nat) (rng : Val) : PyS σ PDict := do
+  let it ← iterV H rng
+  identityLoop H fuel it []
+
+/-- The loop of `make_encoding_map`, codecs.py:1105-1109. -/
+def encMapLoop (H : Hooks σ) : Nat → Itr → PDict → PyS σ PDict
+  | 0, _, _ => PyS.raise' .modelFuel
+  | fuel + 1, it, m => do
+    match ← nextI H it with
+    | none => pure m
+    | some (kv, it') => do
+      let (k, v) ← unpack2 H kv
+      let m ← if !(← dictContains H m v) then dictSetItem H m v k else dictSetItem H m v .none
+      encMapLoop H fuel it' m
+
+/-- `make_encoding_map`, codecs.py:1091-1110: `m = {}`, then `decoding_map.items()`, iterated. -/
+def makeEncodingMap (H : Hooks σ) (fuel : Nat) (decodingMap : Val) : PyS σ PDict := do
+  let items ← H.method decodingMap "items" []
+  let it ← iterV H items
+  encMapLoop H fuel it []
+
+end PyLean.UnicodeObj.CodecsPy

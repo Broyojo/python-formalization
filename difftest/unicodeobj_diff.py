@@ -3350,6 +3350,470 @@ def run_codecs_escape(c):
 # ==== end codecs.c ====
 
 
+# ==== Lib/codecs.py base classes and helpers (fn names codecspy_*) ====
+# Values travel as {"t": kind, ...}. User objects ("obj", id 100 + index into the case's "objs")
+# are CpUO instances driven by their spec; their iterators are CpIt. The model's hooks read the
+# same specs (lean/PyLean/UnicodeObj/CodecsPyDiff.lean).
+
+
+class CpUO:
+    def __init__(self, spec, oid):
+        self.spec = spec
+        self.oid = oid
+
+    def _do(self, key):
+        r = self.spec[key]
+        if "raise" in r:
+            raise ValueError(r["raise"])
+        return cp_dec(r["v"], self._objs)
+
+    def __add__(self, o):
+        return self._do("add")
+
+    def __radd__(self, o):
+        return self._do("radd")
+
+    def __index__(self):
+        return self._do("index")
+
+    def __bool__(self):
+        return self._do("bool")
+
+    def __str__(self):
+        return self._do("str")
+
+    def __getitem__(self, k):
+        return self._do("getitem")
+
+    def __iter__(self):
+        r = self.spec["iter"]
+        if "raise" in r:
+            raise ValueError(r["raise"])
+        return CpIt([cp_dec(v, self._objs) for v in r["items"]], r.get("end"))
+
+    def __hash__(self):
+        r = self.spec["hash"]
+        if r == "type":
+            raise TypeError("cp hash")
+        if r == "value":
+            raise ValueError("cp hash")
+        return 7
+
+    def __eq__(self, o):
+        return self is o
+
+    def items(self):
+        return self._do("items")
+
+
+class CpIt:
+    def __init__(self, items, end):
+        self.items = list(items)
+        self.end = end
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        if self.items:
+            return self.items.pop(0)
+        if self.end is not None:
+            raise ValueError(self.end)
+        raise StopIteration
+
+
+def cp_dec(j, objs):
+    t = j["t"]
+    if t == "none":
+        return None
+    if t == "true":
+        return True
+    if t == "false":
+        return False
+    if t == "int":
+        return j["v"]
+    if t == "str":
+        return s_of(j["v"])
+    if t == "bytes":
+        return bytes(j["v"])
+    if t == "ba":
+        return bytearray(j["v"])
+    if t == "tuple":
+        return tuple(cp_dec(v, objs) for v in j["v"])
+    if t == "obj":
+        return objs[j["id"] - 100]
+    raise AssertionError(t)
+
+
+def cp_enc(v):
+    import codecs
+    if v is None:
+        return {"t": "none"}
+    if v is True:
+        return {"t": "true"}
+    if v is False:
+        return {"t": "false"}
+    if type(v) is int:
+        return {"t": "int", "v": v}
+    if type(v) is str:
+        return {"t": "str", "v": cps_of(v)}
+    if type(v) is bytes:
+        return {"t": "bytes", "v": list(v)}
+    if type(v) is bytearray:
+        return {"t": "ba", "v": list(v)}
+    if type(v) is tuple:
+        return {"t": "tuple", "v": [cp_enc(x) for x in v]}
+    if isinstance(v, CpUO):
+        return {"t": "obj", "id": v.oid}
+    if isinstance(v, tuple):
+        return {"t": "tsub", "v": [cp_enc(x) for x in v]}
+    return {"t": "other", "tp": type(v).__name__}
+
+
+def cp_objs(specs):
+    objs = []
+    for i, s in enumerate(specs):
+        o = CpUO(s, 100 + i)
+        objs.append(o)
+    for o in objs:
+        o._objs = objs
+    return objs
+
+
+def cp_res(thunk):
+    try:
+        return {"ok": thunk()}
+    except Exception as e:
+        return {"exc": type(e).__name__, "msg": str(e)}
+
+
+def cp_rand_obj_spec(rng, nobj):
+    def leaf():
+        return cp_leaf(rng, nobj, user=False)
+
+    def act(gen):
+        return {"raise": rng.choice(["a", "b"])} if rng.random() < 0.2 else {"v": gen()}
+    return {
+        "add": act(leaf), "radd": act(leaf),
+        "index": act(lambda: {"t": "int", "v": rng.choice([-3, -1, 0, 1, 2, 5, 2 ** 70])}),
+        "bool": act(lambda: {"t": rng.choice(["true", "false"])}),
+        "str": act(lambda: {"t": "str", "v": cps_of(rng.choice(["", "s", "\xe9x"]))}),
+        "getitem": act(leaf),
+        "iter": ({"raise": "it"} if rng.random() < 0.15 else
+                 {"items": [leaf() for _ in range(rng.randint(0, 4))],
+                  "end": rng.choice([None, None, "stop"])}),
+        "hash": rng.choice(["ok", "ok", "type", "value"]),
+        "items": act(lambda: cp_pairs(rng, nobj)),
+    }
+
+
+def cp_leaf(rng, nobj, user=True, kinds=None):
+    k = rng.choice(kinds or ["none", "int", "str", "str", "bytes", "bytes", "ba", "tuple", "true", "false"]
+                   + (["obj"] if user and nobj else []))
+    if k == "int":
+        return {"t": "int", "v": rng.choice([-2, -1, 0, 1, 2, 3, 7, 2 ** 64])}
+    if k == "str":
+        return {"t": "str", "v": cps_of("".join(rng.choice("ab\xe9€") for _ in range(rng.randint(0, 4))))}
+    if k in ("bytes", "ba"):
+        return {"t": k, "v": [rng.choice([0, 97, 98, 255]) for _ in range(rng.randint(0, 4))]}
+    if k == "tuple":
+        return {"t": "tuple", "v": [cp_leaf(rng, 0, False, ["int", "str", "none"])
+                                    for _ in range(rng.choice([0, 1, 2, 2, 3]))]}
+    if k == "obj":
+        return {"t": "obj", "id": 100 + rng.randrange(nobj)}
+    return {"t": k}
+
+
+def cp_pairs(rng, nobj):
+    """An items() result: a tuple of pairs, some malformed."""
+    out = []
+    for _ in range(rng.randint(0, 5)):
+        r = rng.random()
+        if r < 0.75:
+            out.append({"t": "tuple", "v": [cp_leaf(rng, nobj, kinds=["int", "str"]),
+                                            cp_leaf(rng, nobj, kinds=["int", "int", "str", "none", "ba", "obj"]
+                                                    if nobj else ["int", "int", "str", "none", "ba"])]})
+        else:
+            out.append(cp_leaf(rng, nobj))
+    return {"t": "tuple", "v": out}
+
+
+@gen("codecspy", 3)
+def gen_codecspy_info(rng):
+    nobj = rng.randint(0, 2)
+    objs = [cp_rand_obj_spec(rng, nobj) for _ in range(nobj)]
+    args = [cp_leaf(rng, nobj, kinds=["none", "int", "str", "obj"] if nobj else ["none", "int", "str"])
+            for _ in range(7)]
+    text = rng.choice([None, None, {"t": "none"}, {"t": "false"}, {"t": "true"}, {"t": "int", "v": 0},
+                       {"t": "str", "v": []}])
+    return {"mod": "unicodeobj", "fn": "codecspy_info", "objs": objs,
+            "cls": rng.choice(["ci", "ci", "sub", "subiter", "tuple", "int", "five", "slotted", "raw"]),
+            "module": rng.choice(["m", "m", "int"]), "args": args, "text": text,
+            "iter": {"items": [cp_leaf(rng, nobj) for _ in range(rng.randint(0, 9))],
+                     "end": rng.choice([None, None, "stop"])}}
+
+
+@run("codecspy_info")
+def run_codecspy_info(c):
+    import codecs
+    objs = cp_objs(c["objs"])
+    args = [cp_dec(a, objs) for a in c["args"]]
+    it = c["iter"]
+
+    class Sub(codecs.CodecInfo):
+        pass
+
+    class SubIter(codecs.CodecInfo):
+        def __iter__(self):
+            return CpIt([cp_dec(v, objs) for v in it["items"]], it["end"])
+
+    class Slotted(tuple):
+        __slots__ = ()
+
+    for k in (Sub, SubIter):
+        k.__qualname__ = k.__name__
+        if c["module"] == "int":
+            k.__module__ = 5
+        else:
+            k.__module__ = "m"
+    cls = {"ci": codecs.CodecInfo, "sub": Sub, "subiter": SubIter, "tuple": tuple, "int": int, "five": 5,
+           "slotted": Slotted, "raw": codecs.CodecInfo}[c["cls"]]
+    kw = {} if c["text"] is None else {"_is_text_encoding": cp_dec(c["text"], objs)}
+    out = {}
+    if c["cls"] == "raw":
+        obj = tuple.__new__(codecs.CodecInfo, tuple(args[:4]))
+        out["new"] = {"ok": [cp_enc(x) for x in tuple.__iter__(obj)] + [[]]}
+    else:
+        try:
+            obj = codecs.CodecInfo.__new__(cls, *args, **kw)
+            out["new"] = {"ok": [cp_enc(x) for x in tuple.__iter__(obj)]
+                          + [[[k, cp_enc(v)] for k, v in vars(obj).items()]]}
+        except Exception as e:
+            out["new"] = {"exc": type(e).__name__, "msg": str(e)}
+            return out
+    out["text"] = cp_res(lambda: cp_enc(obj._is_text_encoding))
+
+    def rep():
+        r = codecs.CodecInfo.__repr__(obj)
+        return cps_of(r.replace("%#x" % id(obj), "0xabc"))
+    out["repr"] = cp_res(rep)
+    out["gna"] = cp_res(lambda: cp_enc(obj.__getnewargs__()))
+    t = tuple(args[:2])
+    out["gna_exact"] = codecs.CodecInfo.__getnewargs__(t) is t
+    return out
+
+
+@gen("codecspy", 5)
+def gen_codecspy_buf(rng):
+    nobj = rng.randint(0, 2)
+    objs = [cp_rand_obj_spec(rng, nobj) for _ in range(nobj)]
+    dec = rng.random() < 0.5
+    calls = []
+    for _ in range(4):
+        r = rng.random()
+        if r < 0.55:
+            ret = {"t": "tuple", "v": [cp_leaf(rng, nobj),
+                                       rng.choice([{"t": "int", "v": rng.choice([0, 1, 2, -1, -5, 2 ** 64, -2 ** 64])},
+                                                   {"t": "none"}, {"t": "true"}, {"t": "str", "v": []},
+                                                   cp_leaf(rng, nobj)])]}
+        elif r < 0.8:
+            ret = cp_leaf(rng, nobj)
+        else:
+            ret = None
+        call = {"ret": ret} if ret is not None else {"raise": "cb"}
+        if rng.random() < 0.2:
+            call["set"] = cp_leaf(rng, nobj)
+        calls.append(call)
+    ops = []
+    for _ in range(rng.randint(1, 5)):
+        k = rng.choice(["code", "code", "code", "getstate", "setstate", "reset"])
+        op = {"op": k}
+        if k == "code":
+            op["input"] = cp_leaf(rng, nobj, kinds=(["bytes", "bytes", "ba", "str", "int", "none", "obj"] if dec
+                                                    else ["str", "str", "bytes", "int", "none", "obj"])
+                                  if nobj else (["bytes", "bytes", "ba", "str", "int"] if dec
+                                                else ["str", "str", "bytes", "int", "none"]))
+            op["final"] = rng.choice([None, {"t": "true"}, {"t": "false"}])
+        if k == "setstate":
+            op["state"] = cp_leaf(rng, nobj)
+        ops.append(op)
+    return {"mod": "unicodeobj", "fn": "codecspy_buf", "objs": objs, "dec": dec,
+            "init": rng.choice(["init", "init", "init", "none", "base"]),
+            "errors": cp_leaf(rng, 0, kinds=["str", "none"]), "calls": calls, "ops": ops,
+            "clsbuf": rng.random() < 0.15}
+
+
+@run("codecspy_buf")
+def run_codecspy_buf(c):
+    import codecs
+    objs = cp_objs(c["objs"])
+    dec = c["dec"]
+    base = codecs.BufferedIncrementalDecoder if dec else codecs.BufferedIncrementalEncoder
+    log = []
+    calls = c["calls"]
+
+    class K(base):
+        def __init__(self, errors):
+            if c["init"] == "init":
+                base.__init__(self, errors)
+            elif c["init"] == "base":
+                (codecs.IncrementalDecoder if dec else codecs.IncrementalEncoder).__init__(self, errors)
+
+        def cb(self, data, errors, final):
+            n = len(log)
+            log.append([cp_enc(data), cp_enc(errors), cp_enc(final)])
+            if n >= len(calls):
+                raise ValueError("no more")
+            call = calls[n]
+            if "set" in call:
+                self.buffer = cp_dec(call["set"], objs)
+            if "raise" in call:
+                raise ValueError(call["raise"])
+            return cp_dec(call["ret"], objs)
+        _buffer_encode = cb
+        _buffer_decode = cb
+    if c["clsbuf"]:
+        K.buffer = "cls"
+    obj = K(cp_dec(c["errors"], objs))
+    out = []
+    for op in c["ops"]:
+        k = op["op"]
+        if k == "code":
+            args = [cp_dec(op["input"], objs)] + ([] if op["final"] is None else [cp_dec(op["final"], objs)])
+            f = obj.decode if dec else obj.encode
+            r = cp_res(lambda: cp_enc(f(*args)))
+        elif k == "getstate":
+            r = cp_res(lambda: cp_enc(obj.getstate()))
+        elif k == "setstate":
+            r = cp_res(lambda: cp_enc(obj.setstate(cp_dec(op["state"], objs))))
+        else:
+            r = cp_res(lambda: cp_enc(obj.reset()))
+        out.append([r, [[k2, cp_enc(v)] for k2, v in vars(obj).items()]])
+    return [out, log]
+
+
+@gen("codecspy", 4)
+def gen_codecspy_iter(rng):
+    nobj = rng.randint(0, 2)
+    objs = [cp_rand_obj_spec(rng, nobj) for _ in range(nobj)]
+    dec = rng.random() < 0.5
+    outs = []
+    for _ in range(8):
+        r = rng.random()
+        if r < 0.15:
+            outs.append({"raise": "enc"})
+        else:
+            outs.append({"v": cp_leaf(rng, nobj, kinds=["str", "bytes", "str", "bytes", "none", "int", "obj"]
+                                      if nobj else ["str", "bytes", "str", "bytes", "none", "int"])})
+    src = rng.random()
+    if src < 0.6:
+        iterator = {"t": "tuple", "v": [cp_leaf(rng, nobj) for _ in range(rng.randint(0, 6))]}
+    elif src < 0.8 and nobj:
+        iterator = {"t": "obj", "id": 100 + rng.randrange(nobj)}
+    else:
+        iterator = cp_leaf(rng, nobj, kinds=["int", "none", "str", "bytes"])
+    return {"mod": "unicodeobj", "fn": "codecspy_iter", "objs": objs, "dec": dec,
+            "tag": "cpy%d" % rng.randrange(10 ** 9),
+            "factory": rng.choice(["ok", "ok", "ok", "ok", "none", "raise", "unknown"]),
+            "errors": cp_leaf(rng, 0, kinds=["str", "none", "int"]),
+            "kwargs": [["k%d" % i, cp_leaf(rng, 0, kinds=["int", "str"])] for i in range(rng.choice([0, 0, 1, 2]))],
+            "iterator": iterator, "outs": outs, "nexts": rng.randint(1, 12)}
+
+
+@run("codecspy_iter")
+def run_codecspy_iter(c):
+    import codecs
+    objs = cp_objs(c["objs"])
+    tag = c["tag"]
+    log = []
+    outs = c["outs"]
+
+    class Coder:
+        def __init__(self, *args, **kwargs):
+            log.append(["init", [cp_enc(a) for a in args], [[k, cp_enc(v)] for k, v in kwargs.items()]])
+
+        def code(self, *args):
+            n = sum(1 for e in log if e[0] == "code")
+            log.append(["code", [cp_enc(a) for a in args]])
+            o = outs[n] if n < len(outs) else {"raise": "out"}
+            if "raise" in o:
+                raise ValueError(o["raise"])
+            return cp_dec(o["v"], objs)
+        encode = code
+        decode = code
+
+    def factory(*args, **kwargs):
+        if c["factory"] == "raise":
+            raise ValueError("factory")
+        return Coder(*args, **kwargs)
+    fac = None if c["factory"] == "none" else factory
+    info = codecs.CodecInfo(None, None, incrementalencoder=fac, incrementaldecoder=fac, name=tag)
+
+    def search(name):
+        return info if name == tag and c["factory"] != "unknown" else None
+    codecs.register(search)
+    try:
+        f = codecs.iterdecode if c["dec"] else codecs.iterencode
+        g = f(cp_dec(c["iterator"], objs), tag, cp_dec(c["errors"], objs),
+              **{k: cp_dec(v, objs) for k, v in c["kwargs"]})
+        steps = [len(log)]
+        for _ in range(c["nexts"]):
+            try:
+                steps.append({"ok": cp_enc(next(g))})
+            except StopIteration:
+                steps.append({"stop": True})
+            except Exception as e:
+                steps.append({"exc": type(e).__name__, "msg": str(e)})
+        return [steps, log]
+    finally:
+        codecs.unregister(search)
+
+
+@gen("codecspy", 4)
+def gen_codecspy_maps(rng):
+    nobj = rng.randint(0, 2)
+    objs = [cp_rand_obj_spec(rng, nobj) for _ in range(nobj)]
+    ident = rng.random() < 0.5
+    if ident:
+        r = rng.random()
+        if r < 0.6:
+            arg = {"t": "tuple", "v": [cp_leaf(rng, nobj, kinds=["int", "int", "str", "none", "bytes", "ba", "tuple", "obj"]
+                                               if nobj else ["int", "int", "str", "none", "bytes", "ba", "tuple"])
+                                       for _ in range(rng.randint(0, 7))]}
+        elif r < 0.8 and nobj:
+            arg = {"t": "obj", "id": 100 + rng.randrange(nobj)}
+        else:
+            arg = cp_leaf(rng, nobj, kinds=["int", "none", "str", "bytes"])
+    else:
+        arg = (cp_leaf(rng, nobj, kinds=["obj", "obj", "obj", "int", "none"]) if nobj
+               else {"t": "dict", "v": cp_pairs(rng, 0)["v"]})
+    return {"mod": "unicodeobj", "fn": "codecspy_maps", "objs": objs, "ident": ident, "arg": arg}
+
+
+@run("codecspy_maps")
+def run_codecspy_maps(c):
+    import codecs
+    objs = cp_objs(c["objs"])
+    a = c["arg"]
+    if a["t"] == "dict":
+        arg = CpDictLike([cp_dec(p, objs) for p in a["v"]])
+    else:
+        arg = cp_dec(a, objs)
+    f = codecs.make_identity_dict if c["ident"] else codecs.make_encoding_map
+    return [[cp_enc(k), cp_enc(v)] for k, v in f(arg).items()]
+
+
+class CpDictLike:
+    """A mapping whose items() is a list of the given items (pairs or not)."""
+    def __init__(self, items):
+        self.its = items
+
+    def items(self):
+        return tuple(self.its)
+
+# ==== end Lib/codecs.py ====
+
+
 # The size cap. The model builds its output as a list, so a case that asks for a huge result
 # (a large width, a large repeat) can take hundreds of GB in pydiff, where CPython would raise
 # MemoryError at once. Every generated case passes through size_ok, and one that could
