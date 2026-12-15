@@ -10,7 +10,7 @@ failure carries it: `CR`.
 
 The input is a `CNode` tree: everything `_compile` dispatches on, which is more than the parser
 produces (`SUCCESS`, a top-level `CATEGORY`, and any other opcode, which reaches the final
-`raise`). Opcodes are the named constants of `Lib/re/_constants.py:78-122`, whose values are
+`raise`). Opcodes are the named constants of `Lib/re/_constants.py:78-126`, whose values are
 distinct, so `op in LITERAL_CODES` (by value) and `op is IN` (by identity) agree; a plain int or a
 constant of another table used as an opcode is out of scope. `av[1].getwidth()` of a lookbehind
 is the callback `W`, fallible: `SubPattern.getwidth` is `Lib/re/_parser.py:178-228`, its own row.
@@ -73,7 +73,7 @@ def atMap (flags a : Nat) : Nat :=
   else if hasFlag flags FLAG_UNICODE then (if a = 3 then 10 else if a = 4 then 11 else a)
   else a
 
-/-- `CHCODES` names, `Lib/re/_constants.py:138-150`: `repr` of a `_NamedIntConstant` is its name
+/-- `CHCODES` names, `Lib/re/_constants.py:141-153`: `repr` of a `_NamedIntConstant` is its name
 (:65-66), and `str(KeyError(k))` is `repr(k)`. -/
 def chName (c : Nat) : String :=
   ["CATEGORY_DIGIT", "CATEGORY_NOT_DIGIT", "CATEGORY_SPACE", "CATEGORY_NOT_SPACE",
