@@ -167,7 +167,7 @@ structure RX (S : Type) where
   (:11516-11572) with that same `memoryview` (:11526-11534, :11550-11551); for a `bytearray`-subclass
   instance with a Python `__release_buffer__` (`slot_bf_releasebuffer`, :11586-11590) the method gets
   a restricted `memoryview` of the buffer (:11535-11549), released after it (:11558-11566), and the
-  base `bytearray_releasebuffer` runs after (`releasebuffer_maybe_call_super`, :11462-11512). -/
+  base `bytearray_releasebuffer` runs after (`releasebuffer_maybe_call_super_unlocked`, :11463-11499; `releasebuffer_maybe_call_super`, :11501-11513). -/
   release : Val → BufV → PyS S Unit
   /-- `PyErr_FormatUnraisable` of an exception with its `err_msg` (`format_unraisable_v`,
   Python/errors.c:1672-1779): the `sys.unraisablehook` audit event (`sys.addaudithook` hooks,
@@ -540,7 +540,7 @@ def relMsg (v : Val) : String := "Exception ignored in __release_buffer__ of " +
 (`RX.release`); its exception is passed to `sys.unraisablehook` (`PyErr_FormatUnraisable`,
 Objects/typeobject.c:11552-11554), whose own exception goes no further, and nothing is raised (the
 slot returns `void`; an exception already pending, the join's on the error path, is stashed at
-:11521 and restored at :11570). Every state change stays. -/
+:11522 and restored at :11571). Every state change stays. -/
 def relCall (X : RX (RS σ)) (v : Val) (r : BufV) (s : RS σ) : RS σ :=
   match X.release v r s with
   | (s1, .ok _) => s1
