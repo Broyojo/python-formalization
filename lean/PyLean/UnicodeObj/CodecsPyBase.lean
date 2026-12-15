@@ -33,7 +33,7 @@ open PyLean PyLean.UnicodeObj PyLean.UnicodeObj.Codecs
 
 /-- Running Python code on the state `σ`: the state afterwards and the result. The state
 survives a raise: effects before the exception stay. -/
-def PyS (σ α : Type) : Type := σ → σ × Py α
+abbrev PyS (σ α : Type) : Type := σ → σ × Py α
 
 namespace PyS
 def pure' {σ α : Type} (a : α) : PyS σ α := fun s => (s, .ok a)
