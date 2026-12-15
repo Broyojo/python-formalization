@@ -573,16 +573,18 @@ def intFromString (cdec : Bool) (trap : DecTraps) (leaf : List Nat → Py Int) (
     return (v.1 : Int)
   else strToIntInner leaf s
 
+/-- The group `([+-]?)` of the pattern below: an optional sign, and what follows it. -/
+def signSplit : List Nat → List Nat × List Nat
+  | 43 :: t => ([43], t)
+  | 45 :: t => ([45], t)
+  | t => ([], t)
+
 /-- The match of `re.match(r'\s*([+-]?)([0-9_]+)\s*', s)`, _pylong.py:405: the sign
 group and the digits group. `\s` of a `str` pattern is `Py_UNICODE_ISSPACE`; `[0-9]`
 is the ASCII range. -/
 def strToIntMatch (s : List Nat) : Option (List Nat × List Nat) :=
   let r0 := s.dropWhile (fun c => StrSearch.uniSpace c)
-  let (sign, r1) :=
-    match r0 with
-    | 43 :: t => ([43], t)
-    | 45 :: t => ([45], t)
-    | t => ([], t)
+  let (sign, r1) := signSplit r0
   let g2 := r1.takeWhile (fun c => (48 ≤ c ∧ c ≤ 57) ∨ c = uscore)
   if g2 = [] then none else some (sign, g2)
 

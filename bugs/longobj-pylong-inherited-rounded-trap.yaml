@@ -1,0 +1,108 @@
+id: longobj-pylong-inherited-rounded-trap
+title: "int(str) of two million digits or more raises decimal.Rounded if the importing thread's decimal context traps Rounded"
+priority: P3
+kind: wrong-exception
+module: longobj
+files: [Lib/_pylong.py]
+functions: [_dec_str_to_int_inner, int_from_string]
+summary: |
+  _pylong builds its working context as a copy of the current thread's decimal context
+  at import time (Lib/_pylong.py:133, `_unbounded_dec_context =
+  decimal.getcontext().copy()`), then overrides prec, Emax, Emin and the Inexact trap
+  (:134-137). Every other trap is inherited. _dec_str_to_int_inner computes with chopped
+  (ROUND_DOWN) arithmetic on purpose: it clears the Inexact trap (:372) but not Rounded,
+  and its first `+rpow256[k]` (:383) drops digits, which signals Rounded. So if the
+  thread that first converts a large string (and thereby imports _pylong) has set
+  decimal.getcontext().traps[decimal.Rounded] = True, then int() of any string of two
+  million digits or more raises decimal.Rounded instead of returning the value; and it
+  keeps doing so for every thread for the life of the process, since the context is a
+  module global. The trap is a documented, ordinary decimal setting
+  (Doc/library/decimal.rst lists Rounded among the signals a context can trap), and
+  int(str) has no documented dependence on the decimal module's state. The same string
+  converts fine when _pylong was imported first under a default context.
+likelihood: |
+  Low. It needs a program that traps Rounded in its decimal context (some financial code
+  traps Inexact or Rounded to detect any rounding) and converts a string of at least two
+  million digits, with int_max_str_digits disabled or raised, in that thread before
+  _pylong is imported by anything else. Builds without _decimal are not affected
+  (int_from_string then uses _str_to_int_inner).
+maybe_intended: |
+  Unlikely to be intended. The code already guards against an inherited trap: it sets
+  traps[Inexact] = 1 at import as a "sanity check" and clears it again around the
+  chopped arithmetic (:372), so the inheritance of the other traps looks like an
+  oversight. gh-123284 suggested building _pylong's context with decimal.Context()
+  instead of copying the thread's context, for a different reason (side effects of
+  decimal.getcontext() at import); it was closed without that change.
+reproducer: |
+  import os, sys
+  try:
+      import _decimal
+  except ImportError:
+      # The test pod's interpreters are built without _decimal; use a build of
+      # Modules/_decimal for the same version (a standard build has it).
+      d = 'dec315' if sys.version_info[:2] == (3, 15) else 'decmain'
+      sys.path.insert(0, os.path.expanduser('~/pf/tmp/' + d))
+      import _decimal
+  import decimal
+  assert '_pylong' not in sys.modules
+  sys.set_int_max_str_digits(0)
+  decimal.getcontext().traps[decimal.Rounded] = True
+  s = '1' * 2_000_000
+  try:
+      v = int(s)
+      print('int(s) ok, mod 1000 =', v % 1000)
+  except decimal.Rounded as e:
+      print('int(s) raised decimal.Rounded:', e)
+      decimal.getcontext().traps[decimal.Rounded] = False
+      import _pylong
+      print('_pylong context still traps Rounded:',
+            bool(_pylong._unbounded_dec_context.traps[decimal.Rounded]))
+      print('REPRODUCED longobj-pylong-inherited-rounded-trap')
+expected: |
+  int(s) returns the integer 111...1 (two million ones), as it does when the Rounded
+  trap is off or _pylong was imported under a default context.
+promised_by: |
+  int() docs (Doc/library/functions.rst): a str of decimal digits is converted to that
+  integer; nothing there depends on the decimal module's context. _pylong.py's own
+  comments (:367-372) describe the chopping as intended and turn off the Inexact trap
+  so that it does not raise.
+cause: |
+  Lib/_pylong.py:133 copies the importing thread's context, keeping its traps;
+  :137 sets only Inexact; :372 clears only Inexact before the chopped arithmetic;
+  :383 `pow256[k] = v, +rpow256[k]` rounds (5**(8k) has about 5.6k digits, the
+  precision is about 2.4k + GUARD + 1), so Rounded is signalled and trapped.
+possible_fix: |
+  Build the context from scratch, e.g. `decimal.Context(prec=decimal.MAX_PREC,
+  Emax=decimal.MAX_EMAX, Emin=decimal.MIN_EMIN, traps=[decimal.Inexact])`, as gh-123284
+  proposed; or clear the Rounded trap alongside Inexact at :372.
+tested:
+  python3 3.15.2: REPRODUCED (with a build of Modules/_decimal for 3.15.2; the pod's python3 lacks _decimal)
+  main (vendor/cpython-main/python.exe, 3.16.0a2+dev): REPRODUCED (with a build of Modules/_decimal for main)
+duplicates:
+  issues: []
+  related:
+    - {number: 123284, state: closed, relation: "_pylong's copied context has side effects on decimal; proposed decimal.Context() instead; closed without that change"}
+    - {number: 118751, state: merged PR, relation: "gh-118750, added _dec_str_to_int_inner"}
+  queries:
+    - "gh search issues --repo python/cpython _pylong"
+    - "gh search issues --repo python/cpython _dec_str_to_int_inner"
+    - "gh search issues --repo python/cpython dec_str_to_int guard"
+    - "gh search issues --repo python/cpython int_to_decimal pylong"
+    - "gh search issues --repo python/cpython str_to_int pylong"
+    - "gh search issues --repo python/cpython int_from_string pylong"
+    - "gh search issues --repo python/cpython pylong decimal context"
+    - "gh search issues --repo python/cpython pylong underscore"
+    - "gh search issues --repo python/cpython int str conversion decimal module wrong result"
+    - "gh search issues --repo python/cpython _pylong Rounded"
+    - "gh search issues --repo python/cpython _unbounded_dec_context"
+    - "gh search issues --repo python/cpython pylong decimal traps"
+    - "gh search issues --repo python/cpython int str decimal.Rounded"
+    - "gh search issues --repo python/cpython _pylong getcontext copy"
+    - "gh search issues --repo python/cpython pylong localcontext thread"
+    - "gh search prs --repo python/cpython _unbounded_dec_context"
+    - "gh issue view 123284 (body and comments)"
+  bugforge: "no _pylong entry in vendor/bugforge-results/README.md"
+lean:
+  property: PyLean.LongObj.PylongTrapIndependent
+  theorem: PyLean.LongObj.pylongTrapIndependent_refuted
+  note: "The exact behaviour with any inherited traps is PyLean.LongObj.IntFromStringExact and PyLean.LongObj.DecStrToIntExact; the counterexample is '1' * 2_000_000 at limit 0."

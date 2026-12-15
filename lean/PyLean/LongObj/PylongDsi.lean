@@ -1114,4 +1114,414 @@ theorem decStrToIntExact_proven : DecStrToIntExact := by
           omega), if_pos hl']
         rfl
 
+/-! ## `int_from_string` and `str_to_int` -/
+
+/-- `int(s)` on at most 2048 ASCII digits, at any digit limit. -/
+theorem leaf_gen {f lim : Nat} {s : List Nat} (hs : AsciiDigits s) (hne : s ≠ [])
+    (hlen : s.length ≤ 2048) :
+    pylongLeaf (f + 1) lim s = if limitHit lim s.length 10 then
+      .error (.valueError (limitToIntMsg lim s.length)) else .ok (hv 10 0 s : Nat) := by
+  have hasc : ∀ c ∈ s, c < 128 := fun c hc => by have := hs c hc; omega
+  have hdv := dv_of_ascii hs
+  have hdp : DigitPart 10 s := digitPart_of_all s hne hdv
+  have hl' : IsLit 10 (transformDecimalAndSpace s) false 10 s := by
+    rw [transform_ascii hasc]
+    exact ⟨[], [], [], [], by simp, fun _ h => by simp at h, fun _ h => by simp at h,
+      Or.inl ⟨rfl, rfl⟩, .plain (by decide), hdp⟩
+  have hc : cnt s = s.length := cnt_of_digits (b := 10) (by decide) s hdv
+  have e := pyLongFromUnicodeObject_lit (pyl := pylongHook (fun s => do
+    let v ← intOfStrF f lim s 10
+    return v.toInt)) (lim := lim) (u := s) (fun _ h => absurd h (by omega)) (Or.inr (by decide)) hl'
+    (by omega)
+  rw [hc, ten_cast] at e
+  unfold pylongLeaf
+  rw [intOfStrF, e]
+  split
+  · rfl
+  · simp only [bindOk, pureOk]
+    rw [Long.toInt_ofInt]
+    rfl
+
+/-- `_str_to_int_inner` when its leaves may fail: the value, or a leaf's exception. -/
+theorem sti_gen {leaf : List Nat → Py Int} {w5 : PowDict Nat} {s : List Nat} {L : Nat}
+    {E : PyExc → Prop} (hL : L = s.length) (hs : AsciiDigits s)
+    (hleaf : ∀ a b, a < b → b ≤ L → b - a ≤ 2048 →
+      leaf (slice s a b) = .ok (hv 10 0 (slice s a b) : Nat) ∨
+        ∃ e, leaf (slice s a b) = .error e ∧ E e)
+    (hk : ∀ x, Reach 2048 L x → 2048 < x → dGet (x >>> 1) w5 = some (5 ^ (x >>> 1))) :
+    ∀ (f a b : Nat), b - a < f → a < b → b ≤ L → Reach 2048 L (b - a) →
+      stiInner leaf w5 s f a b = .ok (hv 10 0 (slice s a b) : Nat) ∨
+        ∃ e, stiInner leaf w5 s f a b = .error e ∧ E e
+  | 0, _, _, h, _, _, _ => by omega
+  | f + 1, a, b, h, hab, hb, hr => by
+    rw [stiInner]
+    by_cases hw : b - a ≤ 2048
+    · rw [if_pos hw]
+      exact hleaf a b hab hb hw
+    · rw [if_neg hw]
+      have hM : 2048 < b - a := by omega
+      obtain ⟨mid, hmid⟩ : ∃ mid, (a + b + 1) >>> 1 = mid := ⟨_, rfl⟩
+      have hm : mid = (a + b + 1) / 2 := by rw [← hmid, shr1]
+      have hlow : (b - a) >>> 1 = b - mid := by rw [shr1]; omega
+      have hhigh : (b - a) - (b - a) >>> 1 = mid - a := by rw [hlow]; omega
+      have r1 : Reach 2048 L (b - mid) := hlow ▸ Reach.lo hr hM
+      have r2 : Reach 2048 L (mid - a) := hhigh ▸ Reach.hi hr hM
+      have e3 := hk _ hr hM
+      rw [hlow] at e3
+      rcases sti_gen hL hs hleaf hk f mid b (by omega) (by omega) hb r1 with e1 | ⟨e, e1, he⟩
+      · rcases sti_gen hL hs hleaf hk f a mid (by omega) (by omega) (by omega) r2 with
+          e2 | ⟨e, e2, he⟩
+        · left
+          simp only [hmid, e1, e2, bindOk, e3, pureOk]
+          congr 1
+          have hsl : AsciiDigits (slice s mid b) := fun c hc => hs c (mem_slice hc)
+          have hsplit := slice_split s (a := a) (m := mid) (b := b) (by omega) (by omega)
+          have hlen := length_slice (s := s) (a := mid) (b := b) (by omega) (by omega)
+          have h10 : 10 ^ (b - mid) = 5 ^ (b - mid) * 2 ^ (b - mid) := by rw [← Nat.mul_pow]
+          rw [hsplit, hv_digits_append hsl, hlen, h10]
+          push_cast
+          rw [Int.add_comm, Int.mul_assoc]
+        · right
+          exact ⟨e, by simp only [hmid, e1, e2, bindOk, bindErr], he⟩
+      · right
+        exact ⟨e, by simp only [hmid, e1, bindErr], he⟩
+
+/-- A leaf exception of `_str_to_int_inner`: the digit limit, on a slice of at most 2048
+digits. -/
+def StiLimitErr (lim L : Nat) (e : PyExc) : Prop :=
+  ∃ d, d ≤ L ∧ d ≤ 2048 ∧ limitHit lim d 10 ∧ e = .valueError (limitToIntMsg lim d)
+
+theorem strToIntInner_gen (f lim : Nat) {s : List Nat} (hs : AsciiDigits s) (hne : s ≠ []) :
+    strToIntInner (pylongLeaf (f + 1) lim) s = .ok (hv 10 0 s : Nat) ∨
+      ∃ e, strToIntInner (pylongLeaf (f + 1) lim) s = .error e ∧ StiLimitErr lim s.length e := by
+  obtain ⟨d, e, hv', hk⟩ := computePowersNat_spec s.length 5 2048 false
+  have hkey : ∀ x, Reach 2048 s.length x → 2048 < x → dGet (x >>> 1) d = some (5 ^ (x >>> 1)) := by
+    intro x hr hx
+    have := dGet_key hv' hk hr hx
+    simpa [whichOf_false] using this
+  have hpos : 0 < s.length := List.length_pos_iff.2 hne
+  have hleaf : ∀ a b, a < b → b ≤ s.length → b - a ≤ 2048 →
+      pylongLeaf (f + 1) lim (slice s a b) = .ok (hv 10 0 (slice s a b) : Nat) ∨
+        ∃ e, pylongLeaf (f + 1) lim (slice s a b) = .error e ∧ StiLimitErr lim s.length e := by
+    intro a b hab hb hw
+    have hl := length_slice (s := s) (Nat.le_of_lt hab) hb
+    have hne' : slice s a b ≠ [] := by
+      intro h0; rw [h0] at hl; simp at hl; omega
+    rw [leaf_gen (fun c hc => hs c (mem_slice hc)) hne' (by omega)]
+    split
+    · rename_i h
+      exact Or.inr ⟨_, rfl, _, by omega, by omega, h, rfl⟩
+    · exact Or.inl rfl
+  have hsp := sti_gen rfl hs hleaf hkey (s.length + 1) 0 s.length (by omega) hpos
+    (Nat.le_refl _) (by simpa using Reach.top)
+  have hall : slice s 0 s.length = s := by simp [slice]
+  rw [hall] at hsp
+  unfold strToIntInner
+  simp only [e, bindOk]
+  exact hsp
+
+theorem strToIntInner_nil (f lim : Nat) :
+    strToIntInner (pylongLeaf (f + 2) lim) [] =
+      .error (.valueError "invalid literal for int() with base 10: ''") := by
+  obtain ⟨d, e, _, _⟩ := computePowersNat_spec 0 5 2048 false
+  unfold strToIntInner
+  simp only [List.length_nil, e, bindOk]
+  rfl
+
+theorem strToIntInner_small {leaf : List Nat → Py Int} {t : List Nat} (hne : t ≠ [])
+    (hl : t.length ≤ 2048) : strToIntInner leaf t = leaf t := by
+  obtain ⟨d, e, _, _⟩ := computePowersNat_spec t.length 5 2048 false
+  unfold strToIntInner
+  simp only [e, bindOk]
+  rw [stiInner, if_pos (by omega)]
+  simp [slice]
+
+theorem rstripU_digits {l : List Nat} (h : ∀ c ∈ l, (48 ≤ c ∧ c ≤ 57) ∨ c = uscore) :
+    rstripU l = l := by
+  unfold rstripU
+  cases hr : l.reverse with
+  | nil => simp [List.reverse_eq_nil_iff.1 hr]
+  | cons c t =>
+    have hc : c ∈ l := by rw [← List.mem_reverse, hr]; simp
+    have hsp : StrSearch.uniSpace c = false := by
+      rcases h c hc with h1 | h1
+      · exact not_space_of_digit c (by omega) (dv_of_range c (by omega) h1.1 h1.2)
+      · subst h1; decide
+    rw [List.dropWhile_cons, if_neg (by simp [hsp]), ← hr, List.reverse_reverse]
+
+theorem filter_ascii {l : List Nat} (h : ∀ c ∈ l, (48 ≤ c ∧ c ≤ 57) ∨ c = uscore) :
+    AsciiDigits (l.filter (· ≠ uscore)) := by
+  intro c hc
+  obtain ⟨h1, h2⟩ := List.mem_filter.1 hc
+  exact (h c h1).resolve_right (by simpa using h2)
+
+/-- `int_from_string(s)` on what `PyLong_FromString` passes it (digits and underscores,
+then any trailing whitespace; :393-396), with `int(s)` at any valid digit limit,
+`_decimal` present or not, and any traps inherited by `_unbounded_dec_context`.
+`t` is `s.rstrip().replace('_', '')`.
+
+* `t == ''`: `int('')` raises `ValueError`.
+* below two million digits, or without `_decimal`: `_str_to_int_inner`, which gives
+  `int(t)` unless a slice of at most 2048 digits exceeds the digit limit; exactly
+  `int(t)` when `min(len(t), 2048)` digits are within it, and exactly the limit error
+  of `int(t)` when `t` is a single slice over the limit.
+* at two million digits or more with `_decimal`: `_dec_str_to_int_inner`, which raises
+  `ValueError` when the byte estimate needs 46 bits, `Rounded` when that trap is set,
+  and otherwise gives `int(t)` (exactly, when `int(t)` is within the digit limit). -/
+def IntFromStringExact : Prop :=
+  ∀ (f lim : Nat), ValidLimit lim → ∀ (cdec : Bool) (trap : DecTraps) (s : List Nat),
+    (∀ c ∈ rstripU s, (48 ≤ c ∧ c ≤ 57) ∨ c = uscore) →
+    let t := (rstripU s).filter (· ≠ uscore)
+    let r := intFromString cdec trap (pylongLeaf (f + 2) lim) s
+    (t = [] → r = .error (.valueError "invalid literal for int() with base 10: ''")) ∧
+    (t ≠ [] → (t.length < 2000000 ∨ cdec = false) →
+      (r = .ok (hv 10 0 t : Nat) ∨ ∃ e, r = .error e ∧ StiLimitErr lim t.length e) ∧
+      (¬ limitHit lim (min t.length 2048) 10 → r = .ok (hv 10 0 t : Nat)) ∧
+      (t.length ≤ 2048 → limitHit lim t.length 10 →
+        r = .error (.valueError (limitToIntMsg lim t.length)))) ∧
+    (2000000 ≤ t.length → cdec = true →
+      (46 ≤ bitLength (byteEstimate t.length) →
+        r = .error (.valueError s!"cannot convert string of len {t.length} to int")) ∧
+      (bitLength (byteEstimate t.length) < 46 →
+        (trap.rounded = true → r = .error roundedExc) ∧
+        (trap.rounded = false →
+          (r = .ok (hv 10 0 t : Nat) ∨ ∃ e, r = .error e ∧ LeafLimitErr lim (hv 10 0 t) e) ∧
+          (¬ limitHit lim (decLen (hv 10 0 t)) 10 → r = .ok (hv 10 0 t : Nat)))))
+
+theorem intFromString_proven : IntFromStringExact := by
+  intro f lim hlim cdec trap s hs
+  dsimp only
+  have ht := filter_ascii hs
+  obtain ⟨t, htd⟩ : ∃ t, (rstripU s).filter (· ≠ uscore) = t := ⟨_, rfl⟩
+  rw [htd] at ht
+  have hr : intFromString cdec trap (pylongLeaf (f + 2) lim) s =
+      if t.length ≥ 2000000 ∧ cdec = true then
+        (decStrToIntInner (pylongLeaf (f + 2) lim) trap t >>= fun v => .ok (v.1 : Int))
+      else strToIntInner (pylongLeaf (f + 2) lim) t := by
+    unfold intFromString
+    simp only [htd]
+    rfl
+  rw [hr, htd]
+  refine ⟨fun h0 => ?_, fun hne hsm => ?_, fun hbig hc => ?_⟩
+  · subst h0
+    rw [if_neg (by simp)]
+    exact strToIntInner_nil f lim
+  · have hn : ¬ (t.length ≥ 2000000 ∧ cdec = true) := by
+      rintro ⟨h1, h2⟩
+      rcases hsm with h | h
+      · omega
+      · rw [h] at h2; cases h2
+    rw [if_neg hn]
+    have hg := strToIntInner_gen (f + 1) lim ht hne
+    refine ⟨hg, fun hnl => ?_, fun hl hh => ?_⟩
+    · rcases hg with e | ⟨e, _, d, h1, h2, h3, _⟩
+      · exact e
+      · exact absurd (limitHit_mono h3 (by omega : d ≤ min t.length 2048)) hnl
+    · rw [strToIntInner_small hne hl, leaf_gen ht hne hl, if_pos hh]
+  · rw [if_pos ⟨hbig, hc⟩]
+    have hne : t ≠ [] := by intro h; rw [h] at hbig; simp at hbig
+    obtain ⟨_, c2, _, c4⟩ := decStrToIntExact_proven f lim hlim trap t 8 ht
+    refine ⟨fun hw => ?_, fun hw => ?_⟩
+    · rw [c2 (by decide) hw]; rfl
+    · have hW : 100000 < byteEstimate t.length := by
+        apply Nat.lt_of_not_le
+        intro hle
+        have hb := byteEstimate_bound t.length hw
+        have h3 : 10 ^ t.length ≤ 10 ^ 300000 := Nat.le_trans hb (Nat.le_trans
+          (Nat.pow_le_pow_right (by decide) hle) (by
+            rw [show 300000 = 3 * 100000 from rfl, Nat.pow_mul]
+            exact Nat.pow_le_pow_left (by decide) _))
+        have := (Nat.pow_le_pow_iff_right (by decide)).1 h3
+        omega
+      have hlt := lt_of_bitLength_lt (k := 45) (by omega : bitLength (byteEstimate t.length) < 45 + 1)
+      have hGw : (8 : Int).toNat + 3 * byteEstimate t.length ≤ decMaxPrec := by
+        have : (2 : Nat) ^ 45 = 35184372088832 := by decide
+        have h8 : (8 : Int).toNat = 8 := rfl
+        unfold decMaxPrec
+        rw [h8]
+        omega
+      obtain ⟨d1, d2⟩ := c4 (by decide) hne hw hGw
+      refine ⟨fun htr => ?_, fun htr => ?_⟩
+      · rw [d1 htr hW (by decide)]; rfl
+      · obtain ⟨g1, g2, _⟩ := d2 (Or.inl htr)
+        refine ⟨?_, fun hnl => ?_⟩
+        · rcases g1 with ⟨cs, e, _⟩ | ⟨e, e1, he⟩
+          · left; rw [e]; rfl
+          · right; exact ⟨e, by rw [e1]; rfl, he⟩
+        · obtain ⟨cs, e, _⟩ := g2 hnl
+          rw [e]; rfl
+
+theorem dropWhile_ws {p : Nat → Bool} : ∀ (ws x : List Nat), (∀ c ∈ ws, p c = true) →
+    (∀ c, x.head? = some c → p c = false) → (ws ++ x).dropWhile p = x
+  | [], [], _, _ => rfl
+  | [], c :: x, _, hx => by
+    rw [List.nil_append, List.dropWhile_cons, if_neg (by simp [hx c rfl])]
+  | c :: ws, x, hw, hx => by
+    rw [List.cons_append, List.dropWhile_cons, if_pos (hw c (by simp))]
+    exact dropWhile_ws ws x (fun c h => hw c (by simp [h])) hx
+
+theorem takeWhile_run {p : Nat → Bool} : ∀ (g rest : List Nat), (∀ c ∈ g, p c = true) →
+    (∀ c, rest.head? = some c → p c = false) → (g ++ rest).takeWhile p = g
+  | [], [], _, _ => rfl
+  | [], c :: rest, _, hr => by
+    rw [List.nil_append, List.takeWhile_cons, if_neg (by simp [hr c rfl])]
+  | c :: g, rest, hg, hr => by
+    rw [List.cons_append, List.takeWhile_cons, if_pos (hg c (by simp))]
+    rw [takeWhile_run g rest (fun c h => hg c (by simp [h])) hr]
+
+/-- The pieces `re.match(r'\s*([+-]?)([0-9_]+)\s*', s)` sees in `s`: leading whitespace,
+an optional sign, the longest run of digits and underscores, and the rest. -/
+structure S2IParts (ws sign g2 rest : List Nat) : Prop where
+  hws : ∀ c ∈ ws, StrSearch.uniSpace c = true
+  hfirst : ∀ c, (sign ++ g2 ++ rest).head? = some c → StrSearch.uniSpace c = false
+  hsign : sign = [] ∨ sign = [43] ∨ sign = [45]
+  hnosign : sign = [] → ∀ c, (g2 ++ rest).head? = some c → c ≠ 43 ∧ c ≠ 45
+  hdigits : ∀ c ∈ g2, (48 ≤ c ∧ c ≤ 57) ∨ c = uscore
+  hstop : ∀ c, rest.head? = some c → ¬ ((48 ≤ c ∧ c ≤ 57) ∨ c = uscore)
+
+theorem strToIntMatch_parts {ws sign g2 rest : List Nat} (h : S2IParts ws sign g2 rest) :
+    strToIntMatch (ws ++ sign ++ g2 ++ rest) = if g2 = [] then none else some (sign, g2) := by
+  have hd : (ws ++ sign ++ g2 ++ rest).dropWhile (fun c => StrSearch.uniSpace c) =
+      sign ++ g2 ++ rest := by
+    simp only [List.append_assoc]
+    exact dropWhile_ws ws (sign ++ (g2 ++ rest)) h.hws
+      (fun c hc => h.hfirst c (by simpa only [List.append_assoc] using hc))
+  have ht : (g2 ++ rest).takeWhile (fun c => decide ((48 ≤ c ∧ c ≤ 57) ∨ c = uscore)) = g2 :=
+    takeWhile_run g2 rest (fun c hc => by simpa using h.hdigits c hc)
+      (fun c hc => by simpa using h.hstop c hc)
+  unfold strToIntMatch
+  rw [hd]
+  rcases h.hsign with rfl | rfl | rfl
+  · have hn := h.hnosign rfl
+    simp only [List.nil_append]
+    cases hgr : g2 ++ rest with
+    | nil =>
+      have : g2 = [] := (List.append_eq_nil_iff.1 hgr).1
+      subst this
+      rfl
+    | cons c t =>
+      obtain ⟨h43, h45⟩ := hn c (by simp [hgr])
+      rw [hgr] at ht
+      have e : signSplit (c :: t) = ([], c :: t) := by
+        unfold signSplit
+        split
+        · rename_i heq; simp at heq; omega
+        · rename_i heq; simp at heq; omega
+        · rfl
+      simp only [e, ht]
+  · simp only [List.cons_append, signSplit, List.nil_append, ht]
+  · simp only [List.cons_append, signSplit, List.nil_append, ht]
+
+/-- `_pylong.str_to_int(s)` (:402-411) on a string `s` cut into the pieces its `re.match`
+sees (`S2IParts`: leading whitespace, optional sign, the digit/underscore run, the
+rest). `re.match` only
+anchors at the start, so text after the digit run is ignored. With `t` the digit run
+without underscores:
+
+* no digits or underscores after the sign: `ValueError` from :407;
+* a run of underscores only: `int('')` raises inside `int_from_string`;
+* otherwise the signed value of `t`, under the conditions of `IntFromStringExact`
+  (exactly below the `_decimal` switch when the leaves are within the digit limit;
+  exactly above it when `Rounded` is not trapped and `int(t)` is within the limit),
+  and `Rounded` above the switch when that trap is set. -/
+def StrToIntExact : Prop :=
+  ∀ (f lim : Nat), ValidLimit lim → ∀ (cdec : Bool) (trap : DecTraps)
+    (ws sign g2 rest : List Nat), S2IParts ws sign g2 rest →
+    let r := strToInt cdec trap (pylongLeaf (f + 2) lim) (ws ++ sign ++ g2 ++ rest)
+    let t := g2.filter (· ≠ uscore)
+    let sv : Int := if sign = [45] then -(hv 10 0 t : Int) else hv 10 0 t
+    (g2 = [] → r = .error (.valueError "invalid literal for int() with base 10")) ∧
+    (g2 ≠ [] → t = [] → r = .error (.valueError "invalid literal for int() with base 10: ''")) ∧
+    (t ≠ [] → (t.length < 2000000 ∨ cdec = false) →
+      (r = .ok sv ∨ ∃ e, r = .error e ∧ StiLimitErr lim t.length e) ∧
+      (¬ limitHit lim (min t.length 2048) 10 → r = .ok sv)) ∧
+    (2000000 ≤ t.length → cdec = true → bitLength (byteEstimate t.length) < 46 →
+      (trap.rounded = true → r = .error roundedExc) ∧
+      (trap.rounded = false → ¬ limitHit lim (decLen (hv 10 0 t)) 10 → r = .ok sv))
+
+theorem strToInt_proven : StrToIntExact := by
+  intro f lim hlim cdec trap ws sign g2 rest hp
+  dsimp only
+  have hm := strToIntMatch_parts hp
+  have hrs : rstripU g2 = g2 := rstripU_digits hp.hdigits
+  have hI := intFromString_proven f lim hlim cdec trap g2 (by rw [hrs]; exact hp.hdigits)
+  simp only [hrs] at hI
+  obtain ⟨i1, i2, i3⟩ := hI
+  have hsome : g2 ≠ [] → strToInt cdec trap (pylongLeaf (f + 2) lim) (ws ++ sign ++ g2 ++ rest) =
+      (intFromString cdec trap (pylongLeaf (f + 2) lim) g2 >>= fun v =>
+        .ok (if sign = [45] then -v else v)) := by
+    intro hne
+    unfold strToInt
+    rw [hm, if_neg hne]
+    rfl
+  refine ⟨fun h0 => ?_, fun hne h0 => ?_, fun hne hsm => ?_, fun hbig hc hw => ?_⟩
+  · unfold strToInt
+    rw [hm, if_pos h0]
+  · have hg : g2 ≠ [] := hne
+    rw [hsome hg, i1 h0]
+    rfl
+  · have hg : g2 ≠ [] := by
+      intro h; apply hne; rw [h]; rfl
+    obtain ⟨j1, j2, _⟩ := i2 hne hsm
+    rw [hsome hg]
+    refine ⟨?_, fun hnl => ?_⟩
+    · rcases j1 with e | ⟨e, e1, he⟩
+      · left; rw [e]; rfl
+      · right; exact ⟨e, by rw [e1]; rfl, he⟩
+    · rw [j2 hnl]; rfl
+  · have hg : g2 ≠ [] := by
+      intro h; rw [h] at hbig; simp at hbig
+    obtain ⟨_, j2⟩ := i3 hbig hc
+    obtain ⟨k1, k2⟩ := j2 hw
+    rw [hsome hg]
+    refine ⟨fun htr => ?_, fun htr hnl => ?_⟩
+    · rw [k1 htr]; rfl
+    · rw [(k2 htr).2 hnl]; rfl
+
+/-! ## The registry's statements -/
+
+/-- `_pylong.int_to_decimal(n)` is `Decimal(n)` for every `int` `n`: sign `n < 0`,
+coefficient `|n|`, exponent 0 (`Decimal.as_tuple()` is `(n < 0, digits of |n|, 0)`),
+through the `compute_powers` split at 200 bits and the recursion of :146-165, for
+negative `n` through `-result` (:173-175). -/
+def IntToDecimalExact : Prop :=
+  ∀ n : Int, intToDecimal n = .ok ⟨decide (n < 0), n.natAbs, 0⟩
+
+theorem intToDecimalExact_proven : IntToDecimalExact := fun n => intToDecimal_spec n
+
+/-- `int_from_string` does not depend on the traps of the decimal context that the
+thread importing `_pylong` had (`_unbounded_dec_context` is a copy of it, :133). -/
+def PylongTrapIndependent : Prop :=
+  ∀ (f lim : Nat), ValidLimit lim → ∀ (trap : DecTraps) (s : List Nat),
+    intFromString true trap (pylongLeaf (f + 2) lim) s =
+      intFromString true DecTraps.default (pylongLeaf (f + 2) lim) s
+
+theorem byteEstimate_2e6 : bitLength (byteEstimate 2000000) < 46 := by decide +kernel
+
+/-- Counterexample: `'1' * 2_000_000` with `Rounded` trapped raises `decimal.Rounded`;
+under the default traps it converts. -/
+theorem pylongTrapIndependent_refuted : ¬ PylongTrapIndependent := by
+  intro h
+  generalize hR : List.replicate 2000000 49 = R
+  have hRl : R.length = 2000000 := by rw [← hR, List.length_replicate]
+  have hRc : ∀ c ∈ R, c = 49 := fun c hc => by rw [← hR] at hc; exact List.eq_of_mem_replicate hc
+  have hd : ∀ c ∈ R, (48 ≤ c ∧ c ≤ 57) ∨ c = uscore := fun c hc => by
+    have := hRc c hc; omega
+  have hst : rstripU R = R := rstripU_digits hd
+  have hf : R.filter (· ≠ uscore) = R := by
+    apply List.filter_eq_self.2
+    intro c hc
+    have := hRc c hc
+    simp [this, uscore]
+  have hs : ∀ c ∈ rstripU R, (48 ≤ c ∧ c ≤ 57) ∨ c = uscore := by rw [hst]; exact hd
+  obtain ⟨_, _, i3⟩ := intFromString_proven 0 0 (Or.inl rfl) true ⟨true, true⟩ R hs
+  obtain ⟨_, _, j3⟩ := intFromString_proven 0 0 (Or.inl rfl) true DecTraps.default R hs
+  simp only [hst, hf, hRl] at i3 j3
+  have hw : bitLength (byteEstimate 2000000) < 46 := byteEstimate_2e6
+  have e1 := ((i3 (Nat.le_refl _) trivial).2 hw).1 trivial
+  have e2 := (((j3 (Nat.le_refl _) trivial).2 hw).2 (by decide)).2 (by unfold limitHit; omega)
+  have := h 0 0 (Or.inl rfl) ⟨true, true⟩ R
+  rw [e1, e2] at this
+  cases this
+
 end PyLean.LongObj
