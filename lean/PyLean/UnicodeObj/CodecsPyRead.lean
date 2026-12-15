@@ -31,7 +31,7 @@ read `PyObject_GetAttr(exc, "start")`, resolved on the exception's class (`RX.st
 class in its MRO before `UnicodeDecodeError` defines `start` and `__getattribute__` is not
 overridden, it is the `Py_T_PYSSIZET` member that `UnicodeDecodeError`'s own type carries
 (`UnicodeError_members`, Objects/exceptions.c:3701-3702, in `_PyExc_UnicodeDecodeError`'s
-`tp_members`, :3923; `PyMember_GetOne`
+`tp_members`, :3924; `PyMember_GetOne`
 answers `PyLong_FromSsize_t` of the C field, Python/structmember.c:75-77), `StartAttr.member n`, an `int`; a
 subclass that defines `start` (a class attribute, a property, any descriptor) or overrides
 `__getattribute__` shadows it, `StartAttr.user g`, and the read runs `g`: any code, which may raise,
@@ -42,7 +42,13 @@ The answer is then the stop bound of `data[:exc.start]`, converted by `sliceIdx`
 `TypeError` "slice indices must be integers or have an __index__ method".
 
 **Builtin operations** are computed with CPython's messages for `str`, `bytes`, `bytearray`, `int`,
-`bool`, `None` and lists; user objects go to the hooks (`Hooks`, `RX`). `str`'s `splitlines` is the
+`bool`, `None` and lists; user objects go to the hooks (`Hooks`, `RX`). An instance of a `str` or
+`bytes` subclass is a user object (`Val.obj`): its operators, methods, `len` and slicing dispatch
+through its type, so they are hooks (a subclass that overrides nothing behaves as `str`), but two
+places test the type itself and read the data without dispatch: `''.join` accepts an item that passes
+`PyUnicode_Check` (subclasses included) and copies its characters (`RX.strSub`, no `__str__` call),
+and `isinstance(data, str)` / `isinstance(data, bytes)` at :569-570 are true for subclass
+instances, whose `endswith` is then a method call. `str`'s `splitlines` is the
 reviewed `StrSearch.strSplitlines` (`STRINGLIB(splitlines)`, Objects/stringlib/split.h:335-389, with
 the `Py_UNICODE_ISLINEBREAK` set \n \v \f \r \x1c \x1d \x1e \x85 U+2028 U+2029 and \r\n as one
 break), `bytes`' is `bytesSplitlines` (\n, \r, \r\n).
@@ -51,8 +57,9 @@ Scope limits, besides those of `CodecsPyStream`: `self` has the six attributes a
 `__dict__` (as `__init__` leaves them; a subclass that skips `__init__` or deletes one is out of
 scope) and no property, `__getattr__` override or `__setattr__` for them; the list in
 `self.linebuffer` is not shared with user code; a user object's `splitlines` answers a list;
-`str`/`bytes` subclasses are user objects (so `isinstance(data, str)` at :569 is false for them);
-comparisons involving an exact tuple go to the hook.
+`isinstance` at :569-570 runs no user code (no `__class__` property or `__getattribute__` override on
+the object, no metaclass `__instancecheck__`, which `str` and `bytes` do not have); comparisons
+involving an exact tuple go to the hook.
 -/
 
 namespace PyLean.UnicodeObj.CodecsPy
@@ -71,7 +78,7 @@ structure RB where
 abbrev RS (σ : Type) := RB × σ
 
 /-- How `exc.start` resolves on the exception's class: the C member on `UnicodeDecodeError`
-(Objects/exceptions.c:3701-3702, :3923) holding `n`, or a user override whose read runs `get`. -/
+(Objects/exceptions.c:3701-3702, :3924) holding `n`, or a user override whose read runs `get`. -/
 inductive StartAttr (S : Type) where
   | member (n : Int)
   | user (get : PyS S Val)
@@ -102,6 +109,12 @@ structure RX (S : Type) where
   join : Val → PyS S (Option (List Val) → PyS S Val)
   /-- `PyObject_GetBuffer` of a user object: the bytes, or `none`. -/
   buffer : Val → PyS S (Option Bytes)
+  /-- For a user object: `some t` when it is an instance of a `str` subclass (`PyUnicode_Check`, a
+  flag on its type, Include/unicodeobject.h:102-103), `t` its characters, which reading runs no code; `none`
+  otherwise. Not consulted for `True`/`False`. -/
+  strSub : Val → Option Str
+  /-- For a user object: whether it is an instance of a `bytes` subclass. -/
+  bytesSub : Val → Bool
 
 variable {σ : Type}
 
@@ -253,12 +266,23 @@ def bytesJoinR (X : RX (RS σ)) : Nat → List Val → PyS (RS σ) (List Bytes)
     | none => PyS.raise' (.typeError
         s!"sequence item {i}: expected a bytes-like object, {String.ofList (cutUtf8 80 v.tpName.toList)} found")
 
+/-- An item as `_PyUnicode_JoinArray` sees it: `PyUnicode_Check` (Objects/unicodeobject.c:10116),
+true for a `str` and for an instance of a `str` subclass, whose characters are then copied
+(`PyUnicode_GET_LENGTH`, :10123, and the copy loops of :10157-10199; no method
+runs); `none` for anything else. -/
+def strItem (X : RX (RS σ)) (v : Val) : Option Str :=
+  match v with
+  | .str x => some x
+  | .obj _ _ => if (intOf v).isSome then none else X.strSub v
+  | _ => none
+
 /-- The items of `''.join(list)` (`PyUnicode_Join`, Objects/unicodeobject.c:10020-10042, then
-`_PyUnicode_JoinArray`, :10045-10209): each must be a `str` (:10116-10121). -/
-def strJoinR : Nat → List Val → Py (List Str)
+`_PyUnicode_JoinArray`, :10045-10209): each must pass `PyUnicode_Check` (:10116-10121). -/
+def strJoinR (X : RX (RS σ)) : Nat → List Val → Py (List Str)
   | _, [] => .ok []
-  | i, .str x :: rest => do let r ← strJoinR (i + 1) rest; pure (x :: r)
-  | i, v :: _ => .error (.typeError
+  | i, v :: rest => match strItem X v with
+    | some x => do let r ← strJoinR X (i + 1) rest; pure (x :: r)
+    | none => .error (.typeError
       s!"sequence item {i}: expected str instance, {String.ofList (cutUtf8 80 v.tpName.toList)} found")
 
 /-- `sep.join(arg)`: the callee `sep.join` is loaded first (for `str`/`bytes`/`bytearray` a builtin
@@ -271,7 +295,7 @@ def joinV (X : RX (RS σ)) (sep : Val) (arg : PyS (RS σ) (Option (List Val))) :
   match sep with
   | .str s => do
     match ← arg with
-    | some items => match strJoinR 0 items with
+    | some items => match strJoinR X 0 items with
       | .ok xs => pure (.str (s.intercalate xs))
       | .error e => PyS.raise' e
     | none => PyS.raise' (.typeError "can only join an iterable")
@@ -287,11 +311,24 @@ def joinV (X : RX (RS σ)) (sep : Val) (arg : PyS (RS σ) (Option (List Val))) :
   | v => do let f ← X.join v; let a ← arg; f a
 
 /-- `(isinstance(data, str) and data.endswith("\r")) or (isinstance(data, bytes) and
-data.endswith(b"\r"))` (:569-570). -/
-def endsCR : Val → Bool
-  | .str s => s.getLast? == some 13
-  | .bytes b => b.getLast? == some 13
-  | _ => false
+data.endswith(b"\r"))` (:569-570): for a `str`/`bytes` the builtin `endswith`; for an instance of a
+`str` (or `bytes`) subclass the method call `data.endswith("\r")` (`b"\r"`), any answer, whose truth
+is tested once (a false answer goes on to `isinstance(data, bytes)`, false for a `str` subclass and
+vice versa); anything else is neither. -/
+def endsCR (H : Hooks (RS σ)) (X : RX (RS σ)) (data : Val) : PyS (RS σ) Bool :=
+  match data with
+  | .str s => pure (s.getLast? == some 13)
+  | .bytes b => pure (b.getLast? == some 13)
+  | .obj _ _ =>
+    if (intOf data).isSome then pure false
+    else if (X.strSub data).isSome then do
+      let r ← H.method data "endswith" [.str [13]]
+      truthV H r
+    else if X.bytesSub data then do
+      let r ← H.method data "endswith" [.bytes [13]]
+      truthV H r
+    else pure false
+  | _ => pure false
 
 /-! ## StreamReader.read, codecs.py:457-535 -/
 
@@ -470,7 +507,7 @@ def rlEnd (H : Hooks (RS σ)) (X : RX (RS σ)) (size keepends data line : Val) :
 def rlCR (H : Hooks (RS σ)) (X : RX (RS σ)) (R : RCall → PyS (RS σ) Val) (data : Val) :
     PyS (RS σ) Val := do
   if ← truthV H data then
-    if endsCR data then
+    if ← endsCR H X data then
       let d1 ← R .one
       iaddV X data d1
     else pure data

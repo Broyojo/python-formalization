@@ -31,6 +31,8 @@ structure WW where
   alts : List (Bytes × Option (List Nat)) := []
   /-- `decode` is a class property whose getter sets `self.errors = 'ignore'`. -/
   propErr : Bool := false
+  /-- The arguments of each `endswith` call on a `str`-subclass instance. -/
+  ends : List Val := []
 
 abbrev WS := RS WW
 
@@ -48,6 +50,7 @@ def witRH : Hooks WS where
   truth v := match v with
     | .obj 1 "bool" => PyS.pure' true
     | .obj 0 "bool" => PyS.pure' false
+    | .obj 71 "E" | .obj 72 "E2" => PyS.pure' true
     | _ => PyS.raise' (.named "W" "truth")
   str _ := PyS.raise' (.named "W" "str")
   slice _ _ := PyS.raise' (.named "W" "slice")
@@ -66,6 +69,8 @@ def witRH : Hooks WS where
       match w.chunks with
       | [] => ((s.1, { w with reads := w.reads ++ [arg] }), .ok (.bytes []))
       | c :: rest => ((s.1, { w with chunks := rest, reads := w.reads ++ [arg] }), .ok (.bytes c))
+    | .obj 71 "E", "endswith", [a] => ((s.1, { s.2 with ends := s.2.ends ++ [a] }), .ok (.int 0))
+    | .obj 72 "E2", "endswith", [a] => ((s.1, { s.2 with ends := s.2.ends ++ [a] }), .ok (.int 1))
     | _, _, _ => (s, .error (.named "W" "method"))
   call _ _ _ := PyS.raise' (.named "W" "call")
 
@@ -129,11 +134,19 @@ def witRX : RX WS where
   cmp _ _ _ := PyS.raise' (.named "W" "cmp")
   len _ := PyS.raise' (.named "W" "len")
   sliceTo _ _ := PyS.raise' (.named "W" "sliceTo")
-  iadd _ _ := PyS.raise' (.named "W" "iadd")
+  iadd a b := match a, b with
+    | .str x, .obj 71 "E" | .str x, .obj 72 "E2" => PyS.pure' (.str (x ++ lit "ab\r"))
+    | .obj 72 "E2", .str y => PyS.pure' (.str (lit "ab\r" ++ y))
+    | _, _ => PyS.raise' (.named "W" "iadd")
   imul _ _ := PyS.raise' (.named "W" "imul")
   splitlines _ _ := PyS.raise' (.named "W" "splitlines")
   join _ := PyS.raise' (.named "W" "join")
   buffer _ := PyS.pure' none
+  strSub v := match v with
+    | .obj 70 "MyStr" => some (lit "ab")
+    | .obj 71 "E" | .obj 72 "E2" => some (lit "ab\r")
+    | _ => none
+  bytesSub _ := false
 
 /-- A fresh reader (`__init__` with `errors='strict'`) over these chunks. -/
 def wInit (chunks : List Bytes) (cls : String := "UnicodeDecodeError") : WS :=
@@ -319,6 +332,42 @@ theorem wit_decode_load_before_errors :
       (wRead (.int (-1)) (.int (-1)) vFalse (wInitProp [[97, 98, 255, 99]])) =
       ((some (lit "abc"), some (lit "ignore")), (some [], [-1, -1]),
        [([97, 98, 255, 99], some (lit "ignore"))]) := by
+  decide +kernel
+
+/-! ## `str`-subclass instances -/
+
+/-- `''.join(self.linebuffer)` (:486) accepts an instance of a `str` subclass (`PyUnicode_Check`) and
+copies its characters, without calling a method: with `class MyStr(str)` whose `__str__`, `__add__`
+and `__radd__` raise, `linebuffer = [MyStr("ab"), "c"]` and an empty stream, `read()` returns
+`'abc'` and leaves `linebuffer = None`, `charbuffer = ''`; `["a", MyStr("b"), 3]` raises "sequence
+item 2: expected str instance, int found". Checked on 3.15.2. -/
+theorem wit_read_join_sub :
+    (fun r : WS × Py Val => (okStr r.2, strV? r.1.1.charbuffer, lbV r.1.1.linebuffer))
+      (wRead (.int (-1)) (.int (-1)) vFalse
+        ({ (wInit []).1 with linebuffer := some [.obj 70 "MyStr", .str (lit "c")] }, (wInit []).2)) =
+      (some (lit "abc"), some [], none) ∧
+    (fun r : WS × Py Val => errOf r.2)
+      (wRead (.int (-1)) (.int (-1)) vFalse
+        ({ (wInit []).1 with linebuffer := some [.str (lit "a"), .obj 70 "MyStr", .int 3] }, (wInit []).2)) =
+      some ("TypeError", "sequence item 2: expected str instance, int found") := by
+  decide +kernel
+
+/-- `self.read` answering an instance of a `str` subclass: `readline(size=5)` with `self.read`
+answering `E("ab\r")` (then `"\n"` for `read(size=1, chars=1)`): `isinstance(data, str)` holds, so
+`data.endswith("\r")` is called (once, with `"\r"`); `E.endswith` answering `0` stops there and the
+line is `'ab\r'`; `E2.endswith` answering `1` reads one more character and the line is `'ab\r\n'`.
+Checked on 3.15.2. -/
+def wSubRead (v : Val) : RCall → PyS WS Val
+  | .line _ => PyS.pure' v
+  | .one => PyS.pure' (.str (lit "\n"))
+
+theorem wit_readline_endswith_sub :
+    (fun r : WS × Py Val => (okStr r.2, r.1.2.ends.map strV?))
+      (srReadline witRH witRX (wSubRead (.obj 71 "E")) 20 (.int 5) vTrue (wInit [])) =
+      (some (lit "ab\r"), [some [13]]) ∧
+    (fun r : WS × Py Val => (okStr r.2, r.1.2.ends.map strV?))
+      (srReadline witRH witRX (wSubRead (.obj 72 "E2")) 20 (.int 5) vTrue (wInit [])) =
+      (some (lit "ab\r\n"), [some [13]]) := by
   decide +kernel
 
 /-! ## The `firstline` promise -/

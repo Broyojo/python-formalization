@@ -9,7 +9,12 @@ import PyLean.UnicodeObj.CodecsPyStreamDiff
 `codecs.StreamReader` whose `decode` is `codecs.utf_8_decode`, `codecs.utf_16_le_decode`,
 `codecs.latin_1_decode`, an identity bytes decoder or a scripted decoder, over a stream that answers
 `read` with the case's chunks (then `b''`). A case runs several calls in turn and records each
-result and the reader's state after it. -/
+result and the reader's state after it.
+
+`{"t": "sub", "i": k}` is an instance of `SubS(str)` holding the case's `subs[k]`: a subclass that
+overrides only `__str__` (raising) and `endswith` (logged, then `str.endswith`), so its operators,
+`len`, slicing and `splitlines` are `str`'s (their answers plain `str`), which the hooks below
+compute. -/
 
 namespace PyLean.UnicodeObj.CodecsPyReadDiff
 
@@ -32,6 +37,40 @@ def decV := CodecsPyStreamDiff.decV
 def encV := CodecsPyStreamDiff.encV
 def encRes {α : Type} := @CodecsPyStreamDiff.encRes α
 
+/-- A `SubS` instance: `subs[k]` is `.obj (1000 + k) "SubS"`. -/
+partial def decR (j : Json) : Except String Val := do
+  match ← getStr j "t" with
+  | "sub" => return .obj (1000 + (← getNat j "i")) "SubS"
+  | "tuple" => return .tuple 0 (← (← (← field j "v").getArr?).toList.mapM decR) true
+  | _ => decV j
+
+/-- The characters of a `SubS` instance. -/
+def subOf (tbl : List Str) : Val → Option Str
+  | .obj n "SubS" => if 1000 ≤ n then tbl[n - 1000]? else none
+  | _ => none
+
+partial def encR (tbl : List Str) : Val → Json
+  | .tuple _ items _ => Json.mkObj [("t", "tuple"), ("v", Json.arr (items.map (encR tbl)).toArray)]
+  | v => match subOf tbl v with
+    | some d => Json.mkObj [("t", "sub"), ("v", toJson d)]
+    | none => encV v
+
+/-- `str`'s view of a value: a `str` or a `SubS` instance. -/
+def strLike (tbl : List Str) : Val → Option Str
+  | .str x => some x
+  | v => subOf tbl v
+
+/-- `a + b` / `a += b` (`op`) where an operand is a `SubS` instance: `str` concatenation (plain
+`str`), else CPython's `TypeError`. -/
+def subAdd {S : Type} (tbl : List Str) (op : String) (a b : Val) : PyS S Val :=
+  match strLike tbl a, strLike tbl b with
+  | some x, some y => PyS.pure' (.str (x ++ y))
+  | some _, none => PyS.raise' (.typeError s!"can only concatenate str (not \"{b.tpName}\") to str")
+  | none, _ => match a with
+    | .bytes _ => PyS.raise' (.typeError s!"can't concat {b.tpName} to bytes")
+    | .bytearray _ => PyS.raise' (.typeError s!"can't concat {b.tpName} to bytearray")
+    | _ => PyS.raise' (.typeError s!"unsupported operand type(s) for {op}: '{a.tpName}' and '{b.tpName}'")
+
 def logE (j : Json) : S → S := fun s => (s.1, { s.2 with log := s.2.log.push j })
 
 def harness {α : Type} (m : String) : PyS S α := PyS.raise' (.named "HarnessError" m)
@@ -42,7 +81,7 @@ def streamV : Val := .obj 7 "Stream"
 def intTag (t : String) : Option Int :=
   if t.startsWith "m" then (t.drop 1).toNat?.map (fun n => -(n : Int)) else t.toNat?.map Int.ofNat
 
-def hooks : Hooks S where
+def hooks0 : Hooks S where
   add _ _ := harness "add"
   index v := match v with
     | .obj 1 "bool" => PyS.pure' 1
@@ -79,6 +118,24 @@ def hooks : Hooks S where
       | c :: rest => ((s.1, { s.2 with chunks := rest }), .ok c)
     | _, _ => harness s!"method {name}" s
   call _ _ _ := harness "call"
+
+def hooks (tbl : List Str) : Hooks S :=
+  { hooks0 with
+    add := fun a b =>
+      if (subOf tbl a).isSome || (subOf tbl b).isSome then subAdd tbl "+" a b else harness "add"
+    truth := fun v => match subOf tbl v with
+      | some d => PyS.pure' !d.isEmpty
+      | none => hooks0.truth v
+    slice := fun v st => match subOf tbl v with
+      | some d => do let i ← sliceIdx hooks0 st; PyS.pure' (.str (d.drop (startOf i d.length)))
+      | none => harness "slice"
+    method := fun v name as => match subOf tbl v, name, as with
+      | some d, "endswith", [a] => fun s =>
+        let s := logE (Json.arr #["endswith", encV a]) s
+        match a with
+        | .str t => (s, .ok (if d.drop (d.length - t.length) == t then vTrue else vFalse))
+        | _ => (s, .error (.named "HarnessError" "endswith"))
+      | _, _, _ => hooks0.method v name as }
 
 def handlerOf : Val → ErrHandler
   | .str s => if s == lit "replace" then .replace else if s == lit "ignore" then .ignore else .strict
@@ -140,7 +197,7 @@ def decode (data errors : Val) : PyS S Val := fun s =>
       match r.getObjValAs? String "raise" with
       | .ok m => (s, .error (.valueError m))
       | .error _ =>
-        match (do decV (← r.getObjVal? "ret")) with
+        match (do decR (← r.getObjVal? "ret")) with
         | .ok v => (s, .ok v)
         | .error e => (s, .error (.named "HarnessError" e))
 
@@ -191,44 +248,54 @@ def startAttr (e : PyExc) : StartAttr S :=
     else mem
   | _ => mem
 
-def rx : RX S where
+def rx (tbl : List Str) : RX S where
   decode := decodeLoad
   ude e := match e with
     | .named c _ => c == "UnicodeDecodeError" || c == "UDESub" || c.startsWith "UDE_"
     | _ => false
   start := startAttr
   cmp op _ _ := harness s!"cmp {op}"
-  len _ := harness "len"
-  sliceTo _ _ := harness "sliceTo"
-  iadd _ _ := harness "iadd"
+  len v := match subOf tbl v with
+    | some d => PyS.pure' d.length
+    | none => harness "len"
+  sliceTo v st := match subOf tbl v with
+    | some d => do let i ← sliceIdx hooks0 st; PyS.pure' (.str (d.take (stopOf i d.length)))
+    | none => harness "sliceTo"
+  iadd a b :=
+    if (subOf tbl a).isSome || (subOf tbl b).isSome then subAdd tbl "+=" a b else harness "iadd"
   imul v _ := match v with
     | .obj 1 "bool" => PyS.pure' (.int 2)
     | .obj 0 "bool" => PyS.pure' (.int 0)
     | _ => harness "imul"
-  splitlines _ _ := harness "splitlines"
+  splitlines v k := match subOf tbl v with
+    | some d => PyS.pure' ((StrSearch.strSplitlines d k).map .str)
+    | none => harness "splitlines"
   join _ := harness "join"
   buffer _ := PyS.pure' none
+  strSub := subOf tbl
+  bytesSub _ := false
 
-def encLB : Option (List Val) → Json
+def encLB (tbl : List Str) : Option (List Val) → Json
   | none => Json.mkObj [("t", "none")]
-  | some xs => Json.mkObj [("t", "list"), ("v", Json.arr (xs.map encV).toArray)]
+  | some xs => Json.mkObj [("t", "list"), ("v", Json.arr (xs.map (encR tbl)).toArray)]
 
-def stateJ (b : RB) : Json := Json.arr #[encV b.bytebuffer, encV b.charbuffer, encLB b.linebuffer]
+def stateJ (tbl : List Str) (b : RB) : Json :=
+  Json.arr #[encR tbl b.bytebuffer, encR tbl b.charbuffer, encLB tbl b.linebuffer]
 
-def runOps (fuel : Nat) : List Json → S → Except String (List Json × S)
+def runOps (tbl : List Str) (fuel : Nat) : List Json → S → Except String (List Json × S)
   | [], s => pure ([], s)
   | op :: ops, s => do
     let a ← op.getArr?
     let name ← a[0]!.getStr?
     let args ← (a.toList.drop 1).mapM decV
     let arg := fun i d => args.getD i d
-    let H := hooks
-    let X := rx
+    let H := hooks tbl
+    let X := rx tbl
     let (s1, r) := match name with
       | "read" => srRead H X fuel (arg 0 (.int (-1))) (arg 1 (.int (-1))) (arg 2 vFalse) s
       | _ => srReadline H X (srReadCall H X fuel) fuel (arg 0 .none) (arg 1 vTrue) s
-    let (rest, s2) ← runOps fuel ops s1
-    pure (Json.mkObj [("res", encRes encV r), ("st", stateJ s1.1)] :: rest, s2)
+    let (rest, s2) ← runOps tbl fuel ops s1
+    pure (Json.mkObj [("res", encRes (encR tbl) r), ("st", stateJ tbl s1.1)] :: rest, s2)
 
 def runRead (j : Json) : Except String Json := do
   let chunks ← (← (← field j "chunks").getArr?).toList.mapM decV
@@ -242,13 +309,16 @@ def runRead (j : Json) : Except String Json := do
   let bb ← match init.getObjVal? "bytebuffer" with
     | .ok v => decV v
     | .error _ => pure (.bytes [])
+  let tbl : List Str ← match j.getObjVal? "subs" with
+    | .ok a => do (← a.getArr?).toList.mapM fun x => do (← x.getArr?).toList.mapM (·.getNat?)
+    | .error _ => pure []
   let cb ← match init.getObjVal? "charbuffer" with
-    | .ok v => decV v
+    | .ok v => decR v
     | .error _ => pure empty
   let lb ← match init.getObjVal? "linebuffer" with
     | .ok v => do
       match v.getArr? with
-      | .ok xs => pure (some (← xs.toList.mapM decV))
+      | .ok xs => pure (some (← xs.toList.mapM decR))
       | .error _ => pure none
     | .error _ => pure none
   let b : RB := { stream := streamV, errors, bytebuffer := bb, empty, charbuffer := cb, linebuffer := lb }
@@ -257,7 +327,7 @@ def runRead (j : Json) : Except String Json := do
     | .error _ => 0
   let w : RW := { chunks, dscript, dec, pload }
   let ops := (← (← field j "ops").getArr?).toList
-  let (steps, s) ← runOps 200 ops (b, w)
+  let (steps, s) ← runOps tbl 200 ops (b, w)
   return Json.mkObj [("ok", Json.mkObj [("steps", Json.arr steps.toArray), ("log", Json.arr s.2.log)])]
 
 end PyLean.UnicodeObj.CodecsPyReadDiff

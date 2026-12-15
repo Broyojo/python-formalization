@@ -4871,11 +4871,32 @@ def rd_op(rng):
         first = rng.choice([{"t": "false"}, {"t": "true"}, {"t": "int", "v": 0}, {"t": "int", "v": 1}])
         n = rng.choice([0, 1, 2, 3, 3])
         return ["read", size, chars, first][:n + 1]
-    size = rng.choice([{"t": "none"}, {"t": "none"}] + [{"t": "int", "v": v} for v in [0, 1, 2, 4, 10]])
+    size = rng.choice([{"t": "none"}, {"t": "none"}] + [{"t": "int", "v": v} for v in [-1, 0, 1, 2, 4, 10]])
     keep = rng.choice([{"t": "true"}, {"t": "false"}, {"t": "int", "v": 0}, {"t": "str", "v": []},
                        {"t": "none"}, {"t": "int", "v": 1}])
     n = rng.choice([0, 1, 2, 2])
     return ["readline", size, keep][:n + 1]
+
+
+# instances of a str subclass (SubS in run_codecspy_read): {"t": "sub", "i": k} holds subs[k]
+RD_SUBS = ["ab\r", "x\ny", "q", "\n", "a\r", "", "e\r\n", "\r"]
+
+
+def rd_sub(rng):
+    return {"t": "sub", "i": rng.randrange(len(RD_SUBS))}
+
+
+def rd_lines_sub(rng):
+    out = []
+    for x in rd_lines(rng):
+        r = rng.random()
+        if r < 0.3:
+            out.append(rd_sub(rng))
+        elif r < 0.36:
+            out.append(rng.choice([{"t": "int", "v": 3}, {"t": "bytes", "v": [97]}, {"t": "none"}]))
+        else:
+            out.append(x)
+    return out
 
 
 @gen("codecspy", 6)
@@ -4912,14 +4933,29 @@ def gen_codecspy_read(rng):
                                             + [{"t": "none"}])
         else:
             init["charbuffer"] = rng.choice([{"t": "bytes", "v": [97, 13]}, {"t": "bytes", "v": [10]}])
-    if cbt == "str" and rng.random() < 0.2:
-        init["linebuffer"] = rd_lines(rng)
+    subs = cbt == "str" and rng.random() < 0.3
+    if subs:
+        case["subs"] = [cps_of(t) for t in RD_SUBS]
+        if rng.random() < 0.4:
+            init["charbuffer"] = rd_sub(rng)
+        for e in case.get("dscript", []):
+            if "ret" in e and e["ret"]["t"] == "tuple" and len(e["ret"]["v"]) == 2 and rng.random() < 0.5:
+                e["ret"]["v"][0] = rd_sub(rng)
+    if cbt == "str" and rng.random() < (0.5 if subs else 0.2):
+        init["linebuffer"] = rd_lines_sub(rng) if subs else rd_lines(rng)
     case["init"] = init
     case["ops"] = [rd_op(rng) for _ in range(rng.randint(1, 5))]
     if hot and rng.random() < 0.6:
         # exc.start is read only under firstline (readline passes firstline=True)
         case["ops"][0] = rng.choice([["readline"], ["read", {"t": "int", "v": 72}, {"t": "int", "v": -1},
                                                     {"t": "true"}]])
+    if subs and rng.random() < 0.3:
+        # readline(size=-1) over an empty stream: read(-1, firstline=True) returns the SubS
+        # charbuffer itself, so isinstance(data, str) and data.endswith("\r") run (:569-570)
+        case["chunks"] = []
+        init.pop("linebuffer", None)
+        init["charbuffer"] = rd_sub(rng)
+        case["ops"][0] = ["readline", {"t": "int", "v": -1}] + rng.choice([[], [{"t": "false"}]])
     return case
 
 
@@ -5004,13 +5040,39 @@ def run_codecspy_read(c):
             raise UnicodeError(r["uerr"])
         if "raise" in r:
             raise ValueError(r["raise"])
-        return st_dec(r["ret"], None)
+        return rd_dec(r["ret"])
 
     def logged(f):
         def d(self, data, errors):
             log.append(["decode", st_enc(data), st_enc(errors)])
             return f(data, errors)
         return d
+
+    subs = [s_of(x) for x in c.get("subs", [])]
+
+    class SubS(str):
+        def __str__(self):
+            raise AssertionError("SubS.__str__")
+
+        def endswith(self, *a):
+            log.append(["endswith", st_enc(a[0])])
+            return str.endswith(self, *a)
+
+    def rd_dec(j):
+        if j["t"] == "sub":
+            return SubS(subs[j["i"]])
+        if j["t"] == "tuple":
+            return tuple(rd_dec(x) for x in j["v"])
+        return st_dec(j, None)
+
+    def rd_enc(v):
+        if type(v) is SubS:
+            return {"t": "sub", "v": cps_of(str.__str__(v))}
+        if type(v) is list:
+            return {"t": "list", "v": [rd_enc(x) for x in v]}
+        if type(v) is tuple:
+            return {"t": "tuple", "v": [rd_enc(x) for x in v]}
+        return st_enc(v)
 
     dec = c["dec"]
     ns = {"decode": {"utf8": logged(codecs.utf_8_decode), "utf16le": logged(codecs.utf_16_le_decode),
@@ -5036,15 +5098,15 @@ def run_codecspy_read(c):
     if "bytebuffer" in init:
         r.bytebuffer = st_dec(init["bytebuffer"], None)
     if "charbuffer" in init:
-        r.charbuffer = st_dec(init["charbuffer"], None)
+        r.charbuffer = rd_dec(init["charbuffer"])
     if "linebuffer" in init:
-        r.linebuffer = [st_dec(x, None) for x in init["linebuffer"]]
+        r.linebuffer = [rd_dec(x) for x in init["linebuffer"]]
     steps = []
     for op in c["ops"]:
         args = [st_dec(x, None) for x in op[1:]]
         f = r.read if op[0] == "read" else r.readline
-        res = common.py_result(lambda: st_enc(f(*args)))
-        steps.append({"res": res, "st": [st_enc(r.bytebuffer), st_enc(r.charbuffer), st_enc(r.linebuffer)]})
+        res = common.py_result(lambda: rd_enc(f(*args)))
+        steps.append({"res": res, "st": [rd_enc(r.bytebuffer), rd_enc(r.charbuffer), rd_enc(r.linebuffer)]})
     return {"steps": steps, "log": log}
 
 
