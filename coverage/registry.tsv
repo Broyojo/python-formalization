@@ -4803,7 +4803,6 @@ textlibs-elementpath-prepare-self-exact	proven	Lib/xml/etree/ElementPath.py	prep
 textlibs-elementpath-prepare-descendant-exact	proven	Lib/xml/etree/ElementPath.py	prepare_descendant,_prepare_tag,_is_wildcard_tag
 textlibs-elementpath-prepare-parent-exact	proven	Lib/xml/etree/ElementPath.py	prepare_parent,get_parent_map
 textlibs-elementpath-prepare-predicate-exact	proven	Lib/xml/etree/ElementPath.py	prepare_predicate,get_parent_map
-textlibs-elementpath-selector-context-exact	proven	Lib/xml/etree/ElementPath.py	_SelectorContext.__init__
 textlibs-elementpath-iterfind-exact	proven	Lib/xml/etree/ElementPath.py	iterfind
 textlibs-elementpath-find-exact	proven	Lib/xml/etree/ElementPath.py	find
 textlibs-elementpath-findall-exact	proven	Lib/xml/etree/ElementPath.py	findall
