@@ -5,8 +5,8 @@ Lib/queue.py	94	105	Queue.join	join(self)	modelled	misc-queue-task-accounting
 Lib/queue.py	107	110	Queue.qsize	qsize(self)	modelled	misc-queue-size-predicates	
 Lib/queue.py	112	124	Queue.empty	empty(self)	modelled	misc-queue-size-predicates	
 Lib/queue.py	126	135	Queue.full	full(self)	modelled	misc-queue-size-predicates	
-Lib/queue.py	137	175	Queue.put	put(self, item, block=True, timeout=None)	todo		awaiting re-review: misc-queue-put-law
-Lib/queue.py	177	215	Queue.get	get(self, block=True, timeout=None)	todo		awaiting re-review: misc-queue-get-law
+Lib/queue.py	137	175	Queue.put	put(self, item, block=True, timeout=None)	modelled	misc-queue-put-law,misc-queue-timed-outcome	
+Lib/queue.py	177	215	Queue.get	get(self, block=True, timeout=None)	modelled	misc-queue-get-law,misc-queue-timed-outcome	
 Lib/queue.py	217	223	Queue.put_nowait	put_nowait(self, item)	modelled	misc-queue-fifo,misc-queue-nowait-boundary	
 Lib/queue.py	225	231	Queue.get_nowait	get_nowait(self)	modelled	misc-queue-fifo,misc-queue-nowait-boundary	
 Lib/queue.py	233	256	Queue.shutdown	shutdown(self, immediate=False)	modelled	misc-queue-shutdown	
@@ -22,10 +22,10 @@ Lib/queue.py	302	303	LifoQueue._init	_init(self, maxsize)	modelled	misc-queue-li
 Lib/queue.py	305	306	LifoQueue._qsize	_qsize(self)	modelled	misc-queue-lifo	
 Lib/queue.py	308	309	LifoQueue._put	_put(self, item)	modelled	misc-queue-lifo	
 Lib/queue.py	311	312	LifoQueue._get	_get(self)	modelled	misc-queue-lifo	
-Lib/queue.py	325	327	_PySimpleQueue.__init__	__init__(self)	todo		awaiting re-review: misc-pysimplequeue-init-law
-Lib/queue.py	329	336	_PySimpleQueue.put	put(self, item, block=True, timeout=None)	todo		awaiting re-review: misc-pysimplequeue-put-law, misc-simplequeue-put-twins, misc-simplequeue-put-twins-narrow
-Lib/queue.py	338	355	_PySimpleQueue.get	get(self, block=True, timeout=None)	todo		awaiting re-review: misc-pysimplequeue-get-law, misc-simplequeue-twins, misc-simplequeue-get-twins-narrow, misc-simplequeue-get-twins-deadline
-Lib/queue.py	357	363	_PySimpleQueue.put_nowait	put_nowait(self, item)	todo		awaiting re-review: misc-pysimplequeue-put-nowait-law
-Lib/queue.py	365	371	_PySimpleQueue.get_nowait	get_nowait(self)	todo		awaiting re-review: misc-pysimplequeue-get-nowait-law
+Lib/queue.py	325	327	_PySimpleQueue.__init__	__init__(self)	modelled	misc-pysimplequeue-init-law	
+Lib/queue.py	329	336	_PySimpleQueue.put	put(self, item, block=True, timeout=None)	modelled	misc-pysimplequeue-put-law,misc-simplequeue-put-twins,misc-simplequeue-put-twins-narrow	
+Lib/queue.py	338	355	_PySimpleQueue.get	get(self, block=True, timeout=None)	modelled	misc-pysimplequeue-get-law,misc-simplequeue-twins,misc-simplequeue-get-twins-narrow,misc-simplequeue-get-twins-deadline	
+Lib/queue.py	357	363	_PySimpleQueue.put_nowait	put_nowait(self, item)	modelled	misc-pysimplequeue-put-nowait-law	
+Lib/queue.py	365	371	_PySimpleQueue.get_nowait	get_nowait(self)	modelled	misc-pysimplequeue-get-nowait-law	
 Lib/queue.py	373	375	_PySimpleQueue.empty	empty(self)	modelled	misc-simplequeue-twins-blocking	
 Lib/queue.py	377	379	_PySimpleQueue.qsize	qsize(self)	modelled	misc-simplequeue-twins-blocking	
