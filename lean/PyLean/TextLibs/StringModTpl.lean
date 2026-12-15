@@ -202,32 +202,50 @@ def tInvalid (tmpl : Str) (m : TMatch) : PyExc := invalidMsg (invalidLC tmpl m.i
 pattern's repr, which the model does not render. -/
 def unrecognized : PyExc := .valueError "~Unrecognized named group in pattern"
 
-/-- `convert` of `substitute`, `Lib/string/__init__.py:135-145`. -/
-def convertSub {V : Type} (strV : V → Py Str) (get : Str → Py V) (delim tmpl : Str)
-    (m : TMatch) : Py Str := do
+/-- `convert` of `substitute`, `Lib/string/__init__.py:135-145`. `inv` is `self._invalid(mo)`
+(looked up on `self`, so a subclass may override it); when it returns, the `raise` at :144-145
+follows. -/
+def convertSubH {V : Type} (strV : V → Py Str) (get : Str → Py V) (delim : Str)
+    (inv : TMatch → Py Unit) (m : TMatch) : Py Str := do
   match ← namedOrBraced m with
   | some n => strV (← get n)
   | none =>
     if (← m.escaped).isSome then .ok delim
-    else if (← m.invalid).isSome then .error (tInvalid tmpl m)
+    else if (← m.invalid).isSome then do inv m; .error unrecognized
     else .error unrecognized
 
-/-- `Template.substitute`, `Lib/string/__init__.py:128-146`. -/
-def substitute {V : Type} (pat : Pat) (strV : V → Py Str) (delim : Str) (self : TInst)
-    (mapping : MapArg V) (kws : List (Str × V)) : Py Str := do
+/-- `convert` with the default `_invalid`, which always raises. -/
+def convertSub {V : Type} (strV : V → Py Str) (get : Str → Py V) (delim tmpl : Str)
+    (m : TMatch) : Py Str :=
+  convertSubH strV get delim (fun m => .error (tInvalid tmpl m)) m
+
+/-- `Template.substitute`, `Lib/string/__init__.py:128-146`, for any `self._invalid` (`inv`, given
+the template and the match). -/
+def substituteH {V : Type} (pat : Pat) (strV : V → Py Str) (delim : Str)
+    (inv : Str → TMatch → Py Unit) (self : TInst) (mapping : MapArg V) (kws : List (Str × V)) :
+    Py Str := do
   let get := lookupOf mapping kws
   let (s, ms) ← pat.scan self.template
-  subWith s (convertSub strV get delim s) 0 ms
+  subWith s (convertSubH strV get delim (inv s)) 0 ms
+
+/-- `Template.substitute` with the default `_invalid`. -/
+def substitute {V : Type} (pat : Pat) (strV : V → Py Str) (delim : Str) (self : TInst)
+    (mapping : MapArg V) (kws : List (Str × V)) : Py Str :=
+  substituteH pat strV delim (fun s m => .error (tInvalid s m)) self mapping kws
+
+/-- `try: return r except KeyError: return whole`: a `KeyError` gives `whole`, anything else is
+`r`. -/
+def keyOr (r : Py Str) (whole : Str) : Py Str :=
+  match r with
+  | .error (.keyError _) => .ok whole
+  | r => r
 
 /-- `convert` of `safe_substitute`, `Lib/string/__init__.py:155-167`: the `try` covers the lookup
 and `str()`. -/
 def convertSafe {V : Type} (strV : V → Py Str) (get : Str → Py V) (delim : Str)
     (m : TMatch) : Py Str := do
   match ← namedOrBraced m with
-  | some n =>
-    match (do strV (← get n) : Py Str) with
-    | .error (.keyError _) => .ok m.whole
-    | r => r
+  | some n => keyOr (do strV (← get n)) m.whole
   | none =>
     if (← m.escaped).isSome then .ok delim
     else if (← m.invalid).isSome then .ok m.whole

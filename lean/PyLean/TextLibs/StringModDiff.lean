@@ -126,7 +126,12 @@ def runTpl (fn : String) (j : Json) : Except String Json := do
     let pair ← e.getArr?
     return (← seqOf pair[0]!, ← getTV pair[1]!)
   match fn with
-  | "string.tsub" => return encPy toJson (substitute pat strTV delim self mapping kws)
+  | "string.tsub" =>
+    -- `noinv`: a subclass whose `_invalid` returns None.
+    match j.getObjVal? "noinv" with
+    | .ok (.bool true) =>
+      return encPy toJson (substituteH pat strTV delim (fun _ _ => .ok ()) self mapping kws)
+    | _ => return encPy toJson (substitute pat strTV delim self mapping kws)
   | "string.tsafe" => return encPy toJson (safeSubstitute pat strTV delim self mapping kws)
   | "string.tvalid" => return encPy toJson (isValid pat self)
   | _ => return encPy toJson (getIdentifiers pat self)
@@ -282,7 +287,28 @@ def runFmt (fn : String) (j : Json) : Except String Json := do
   | "string.fvformat" =>
     return encPy toJson (self.vformat (← getFS (← field j "fs")) (.tuple args) (.dict kwargs))
   | "string.fformat" =>
-    return encPy toJson (fFormat fbG self (← getFS (← field j "fs")) args kwargs)
+    -- `f.format(*pos, **kw)`: pos is the format string then args, or (`nofs`) args alone.
+    let fsObj : GObj := match ← getFS (← field j "fs") with
+      | .str s => .str s
+      | .none => .none
+      | .other _ => .int 5
+    let pos := match j.getObjVal? "nofs" with
+      | .ok (.bool true) => args
+      | _ => fsObj :: args
+    let fsOf : GObj → FS := fun o => match o with
+      | .str s => .str s
+      | .none => .none
+      | o => .other o.tpName
+    return encPy toJson (fFormatCall fbG self fsOf pos kwargs)
+  | "string.fparselazy" =>
+    -- Iterate `self.parse(fs)` by hand: the items yielded, then the exception that stopped it.
+    let r : Py PRun := fParse (← getFS (← field j "fs"))
+    return encPy (fun (run : PRun) => Json.arr #[Json.arr (run.items.map fun (l, n, sp, c) =>
+      Json.arr #[toJson l, UnicodeObj.FormatDiff.encOptStr n, UnicodeObj.FormatDiff.encOptStr sp,
+        UnicodeObj.FormatDiff.encOptStr c]).toArray,
+      match run.stop with
+      | none => Json.null
+      | some e => Json.arr #[toJson e.className, toJson e.message]]) r
   | "string.fparse" =>
     let fs ← getFS (← field j "fs")
     let r : Py (List Item) := do

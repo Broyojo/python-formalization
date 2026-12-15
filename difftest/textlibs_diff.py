@@ -9772,6 +9772,13 @@ class _TplSup:
         super().__init_subclass__(**kw)
 
 
+class _TplNoInv(_string_mod.Template):
+    """A Template whose `_invalid` returns None, so `substitute` falls through to the
+    'Unrecognized named group' raise."""
+    def _invalid(self, mo):
+        return None
+
+
 class _FakePat:
     def __init__(self, src, flags):
         self.src, self.flags = src, int(flags)
@@ -9806,7 +9813,11 @@ class StringArea:
               dict(pattern=r"\$(?P<named>[a-z]*)"),
               dict(pattern=r"\$(?:(?P<escaped>\$)|(?P<named>[a-z]+)|\{(?P<braced>[a-z]*)\}|(?P<other>@)|(?P<invalid>))"),
               dict(delimiter="@", pattern=r"@(?:(?P<escaped>@)|(?P<named>[a-z]+)|(?P<braced>)|(?P<invalid>))"),
-              dict(pattern=r"\$(?:(?P<escaped>\$)|(?P<named>[a-z]+)|(?P<invalid>\{))")]
+              dict(pattern=r"\$(?:(?P<escaped>\$)|(?P<named>[a-z]+)|(?P<invalid>\{))"),
+              dict(idpattern="[a-z]*"),
+              dict(delimiter="%", idpattern="[a-z]+", braceidpattern="[^}]*"),
+              dict(delimiter="ab", flags=0),
+              dict(pattern=r"(?P<invalid>\$)|(?P<escaped>%)|(?P<named>@[a-z]*)|(?P<braced>&)")]
     _classes = {}
     CAPWORDS = ["", " ", "a", "ab", "AB", "aB", "hello", "WORLD", "\xdf", "ǆ", "ﬁ", "İ", "Σ",
                 "ΑΣ", "ΣΑ", "xΣ ", "\t", "\n", "\x1c", "\x85", "　", "  ", "-",
@@ -9870,6 +9881,8 @@ class StringArea:
             c["map"] = {"items": [[cps(k), {"raise": r.choice(_STR_EXCS)} if r.random() < 0.1 else
                                    {"v": cls.tval(r)}] for k in keys]}
         c["kws"] = [[cps(k), cls.tval(r)] for k in r.sample(cls.KEYS, r.choice([0, 0, 1, 2, 3]))]
+        if c["fn"] == "string.tsub" and c["pat"] == "default" and r.random() < 0.15:
+            c["noinv"] = True
         cls.lean_pat(c)
         return c
 
@@ -9923,13 +9936,16 @@ class StringArea:
                 "{0[}", "{0.}", "{0..r}", "{a[0]}", "{0[0].real}", "{!\x01}", "{:{a}}", "{0}{a}{1}", "x{{y}}z",
                 "{", "}", "{0:{}}{}", "{9}", "{99999999999999999999999}", "{0[99999999999999999999]}", "{0!a:^9}"]
 
+    LAZY_STRS = ["{0.x}{", "ab{0}c{1!r:>3}}", "a{}b{:{}}c{", "{0}}", "{0!}", "x{0[}y", "{0}{1}{2!", "a{{b}}{0:x}{:",
+                 "{0}{1:{2}}{3}}", "{}{a}{0[1].b}{", "\xe9{0}{\xe9}{"]
+
     @classmethod
     def gen_fmt(cls, r):
         import unicodeobj_diff as uo
         fn = r.choice(["string.fvformat", "string.fvformat", "string.fformat", "string.fparse", "string.fgetfield",
-                       "string.fconv"])
+                       "string.fconv", "string.fparselazy"])
         c = {"mod": "textlibs", "fn": fn, "args": [uo.sf_obj(r) for _ in range(r.randint(0, 3))],
-             "kw": [[cps(k), uo.sf_obj(r)] for k in r.sample(["a", "b"], r.randint(0, 2))],
+             "kw": [[cps(k), uo.sf_obj(r)] for k in r.sample(["a", "b", "format_string"], r.randint(0, 2))],
              "ov": r.sample(["gv", "cf", "ff", "cu"], r.choice([0, 0, 1, 2, 4]))}
         y = r.random()
         if y < 0.4:
@@ -9940,6 +9956,10 @@ class StringArea:
             s = "".join(r.choice(cls.FMT_STRS + ["x", ""]) for _ in range(r.randint(1, 3)))
         z = r.random()
         c["fs"] = {"s": cps(s)} if z < 0.96 else ({"none": 1} if z < 0.98 else {"bad": "int"})
+        if fn == "string.fparselazy" and r.random() < 0.5:
+            c["fs"] = {"s": cps(r.choice(cls.LAZY_STRS) + r.choice(["", "x", "{0}", "{"]))}
+        if fn == "string.fformat" and r.random() < 0.15:
+            c["nofs"] = True
         if fn in ("string.fvformat", "string.fformat") and r.random() < 0.1:
             def item():
                 return [cps(r.choice(["", "l"])), r.choice([None, cps("0"), cps(""), cps("a"), cps("0.real")]),
@@ -9999,6 +10019,8 @@ class StringArea:
         tm = c["tmpl"]
         t = txt(tm["t"]) if "t" in tm else (b"x$a" if "tb" in tm else 5)
         k = _string_mod.Template if c["pat"] == "default" else cls.cls_for(c["pat"]["custom"])
+        if c.get("noinv"):
+            k = _TplNoInv
         kws = {txt(a): cls.tv(v) for a, v in c["kws"]}
         args = ()
         if c["map"] is not None:
@@ -10137,7 +10159,20 @@ class StringArea:
         if fn == "string.fvformat":
             return common.py_result(lambda: cps(f.vformat(fs, tuple(args), kwargs)))
         if fn == "string.fformat":
-            return common.py_result(lambda: cps(f.format(fs, *args, **kwargs)))
+            pos = list(args) if c.get("nofs") else [fs] + list(args)
+            return common.py_result(lambda: cps(f.format(*pos, **kwargs)))
+        if fn == "string.fparselazy":
+            def lazy():
+                it = f.parse(fs)
+                items = []
+                try:
+                    for a, b, s, v in it:
+                        items.append([cps(a), None if b is None else cps(b), None if s is None else cps(s),
+                                      None if v is None else cps(v)])
+                except Exception as e:
+                    return [items, [type(e).__name__, str(e)]]
+                return [items, None]
+            return common.py_result(lazy)
         if fn == "string.fparse":
             def parse_all():
                 return [[cps(a), None if b is None else cps(b), None if s is None else cps(s),

@@ -63,6 +63,7 @@ it (`none`: exhausted). -/
 structure PRun where
   items : List Item
   stop : Option PyExc
+  deriving DecidableEq
 
 /-- `auto_arg_index`: an int, or `False` after a manual field. -/
 inductive AutoIdx where
@@ -113,6 +114,17 @@ def fnsRest (s : Str) : Str := s.dropWhile (fun c => !isFieldStop c)
 def fFormat {O : Type} (B : FB O) (self : FSelf O) (fs : FS) (args : List O)
     (kwargs : List (Str × O)) : Py Str :=
   self.vformat fs (B.tuple args) (B.dict kwargs)
+
+/-- The call `formatter.format(*pos, **kw)` against the signature
+`format(self, format_string, /, *args, **kwargs)`, `Lib/string/__init__.py:209`: the first
+positional argument is `format_string` (`fsOf` says what kind of object it is), the others are
+`args`; every keyword, `format_string` too (the parameter is positional-only), lands in `kwargs`;
+with no positional argument the call raises before the body runs. -/
+def fFormatCall {O : Type} (B : FB O) (self : FSelf O) (fsOf : O → FS) (pos : List O)
+    (kw : List (Str × O)) : Py Str :=
+  match pos with
+  | [] => .error (.typeError "Formatter.format() missing 1 required positional argument: 'format_string'")
+  | f :: rest => fFormat B self (fsOf f) rest kw
 
 /-- `Formatter.vformat`, `Lib/string/__init__.py:212-216`. -/
 def fVformat {O : Type} (self : FSelf O) (fs : FS) (args kwargs : O) : Py Str := do

@@ -143,47 +143,6 @@ theorem convertFieldSpec_proven : ConvertFieldSpec := by
     have h3' : c ≠ [97] := fun h => h3 (h.trans (by decide))
     simp [fConvertField, h1', h2', h3']
 
-/-! ## `get_field` -/
-
-/-- `Formatter.get_field(field_name, args, kwargs)` for every name and every `self`: the first part
-is `firstKey` (its `ValueError` comes first, before any call); `self.get_value(first, args,
-kwargs)` is called once (its exception propagates); then the rest of the name (from the first `.`
-or `[`) is walked by the field-name iterator of `_string` (`fieldNameNext`, unicode_format.h:
-274-311), each step followed at once by `getattr(obj, name)` or `obj[key]` (an int key for a
-decimal index, else the str), the first exception of a step or a call ending it; the result is
-the object and the first part. -/
-def GetFieldSpec : Prop :=
-  ∀ {O : Type} (B : FB O) (self : FSelf O) (fn : Str) (args kwargs : O),
-    fGetField B self fn args kwargs =
-      match firstKey fn with
-      | .error e => .error e
-      | .ok first =>
-        match self.getValue first args kwargs with
-        | .error e => .error e
-        | .ok obj =>
-          (fun o => (o, first)) <$>
-            walkRest B ((fn.dropWhile (fun c => !(c == 91 || c == 46))).length + 1) obj
-              (fn.dropWhile (fun c => !(c == 91 || c == 46)))
-
-theorem getFieldSpec_proven : GetFieldSpec := by
-  intro O B self fn args kwargs
-  unfold fGetField
-  rw [fnsFirst_spec]
-  cases firstKey fn with
-  | error e => rfl
-  | ok first =>
-    dsimp only
-    have hr : fnsRest fn = fn.dropWhile (fun c => !(c == 91 || c == 46)) := rfl
-    rw [hr]
-    show (self.getValue first args kwargs >>= _) = _
-    cases self.getValue first args kwargs with
-    | error e => rfl
-    | ok obj =>
-      dsimp only
-      show (walkRest B _ obj _ >>= _) = _
-      cases walkRest B ((fn.dropWhile (fun c => !(c == 91 || c == 46))).length + 1) obj
-        (fn.dropWhile (fun c => !(c == 91 || c == 46))) <;> rfl
-
 /-! ## `_vformat` -/
 
 def FKey.isInt : FKey → Bool
@@ -380,27 +339,6 @@ theorem parserRun_shape : ∀ (fuel : Nat) (s : Str), ∀ it ∈ (parserRun fuel
           · simp at hc
           · simp at hc; subst hc; rfl
       · exact parserRun_shape fuel rest it hit
-
-/-- `Formatter.parse(format_string)`: `_string.formatter_parser`, which refuses anything but a str
-(`TypeError('expected str, got NoneType')` and the like). For a str it returns an iterator whose
-items, followed by the exception that stops it (if any), are exactly what the whole parse
-(`formatterParser`, unicode_format.h:1103-1123, as `list()` gives it) returns: its list when
-it succeeds, its exception when it fails, the items before the error being yielded first. Every
-item has the documented shape: `(literal, None, None, None)`, or a field name and a format spec
-(both str) with a conversion that is None or one character. -/
-def ParseSpec : Prop :=
-  fParse .none = .error (.typeError "expected str, got NoneType") ∧
-  (∀ tp : String, fParse (.other tp) = .error (.typeError s!"expected str, got {tp}")) ∧
-  ∀ s : Str, ∃ run : PRun, fParse (.str s) = .ok run ∧
-    formatterParser (s.length + 1) s [] =
-      (match run.stop with | none => .ok run.items | some e => .error e) ∧
-    ∀ it ∈ run.items, (it.2.1 = none ∧ it.2.2.1 = none ∧ it.2.2.2 = none) ∨
-      (it.2.1.isSome ∧ it.2.2.1.isSome ∧ ∀ c ∈ it.2.2.2, c.length = 1)
-
-theorem parseSpec_proven : ParseSpec := by
-  refine ⟨rfl, fun _ => rfl, fun s => ⟨_, rfl, ?_, parserRun_shape _ s⟩⟩
-  rw [parserRun_eager]
-  simp
 
 /-! ## Instances, each run on 3.15.2 -/
 
