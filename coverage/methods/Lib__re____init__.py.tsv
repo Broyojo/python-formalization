@@ -10,7 +10,7 @@ Lib/re/__init__.py	282	287	finditer	finditer(pattern, string, flags=0)	modelled	
 Lib/re/__init__.py	289	291	compile	compile(pattern, flags=0)	modelled	textlibs-re-mod-compile	
 Lib/re/__init__.py	293	297	purge	purge()	modelled	textlibs-re-mod-purge	
 Lib/re/__init__.py	307	315	escape	escape(pattern)	modelled	textlibs-re-mod-escape	
-Lib/re/__init__.py	332	374	_compile	_compile(pattern, flags)	todo		awaiting re-review: textlibs-re-mod-compile-cache (was withdrawn 2026-12-15 for insertion-order dict lookup; now the dict hash table: probe sequence, DKIX_DUMMY reuse, resize, comparing eviction)
+Lib/re/__init__.py	332	374	_compile	_compile(pattern, flags)	modelled	textlibs-re-mod-compile-cache	
 Lib/re/__init__.py	377	379	_compile_template	_compile_template(pattern, repl)	modelled	textlibs-re-mod-compile-template	
 Lib/re/__init__.py	385	386	_pickle	_pickle(p)	modelled	textlibs-re-mod-pickle	
 Lib/re/__init__.py	394	413	Scanner.__init__	__init__(self, lexicon, flags=0)	modelled	textlibs-re-scanner-agrees-compile	
