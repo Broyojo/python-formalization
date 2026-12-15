@@ -89,6 +89,7 @@ import PyLean.TextLibs.EmailAccessGen
 import PyLean.TextLibs.EmailObsStop
 import PyLean.TextLibs.ReEngineFast
 import PyLean.TextLibs.ReModuleTpl
+import PyLean.TextLibs.ReCompilerTopProps
 import PyLean.TextLibs.PlistDate
 import PyLean.TextLibs.PlistXmlWriteProps
 import PyLean.TextLibs.PlistLeafProps2
@@ -1193,7 +1194,22 @@ def reModEntries : List Entry := [
     statement := "isstring(obj) is true exactly for str and bytes instances, subclasses included, and so _compile refuses every hashable argument that is neither a string nor a compiled pattern with 'first argument must be string or compiled pattern', changing no cache."
     source := "Lib/re/_compiler.py:587-588", status := .proven
     prop := ``Mod.IsstringLaw, thm := some ``Mod.isstringLaw_proven
-    notes := "ReModuleTpl.lean; isstring in ReModule.lean over MArg (str and bytes with their class, a compiled pattern, another object). Difftest re.mod (str and bytes subclasses, memoryview, int, objects). Wrong functions rejected on 3.15.2 (mutated copies of Lib/re first on PYTHONPATH in a subprocess with a timeout, difftest TEXTLIBS_ONLY=re RE_MOD=1 seed 11; unmutated copy all agree): int accepted (1693/2000), memoryview accepted (1925/2000), type(obj) in (str, bytes) (1523/2000)." }
+    notes := "ReModuleTpl.lean; isstring in ReModule.lean over MArg (str and bytes with their class, a compiled pattern, another object). Difftest re.mod (str and bytes subclasses, memoryview, int, objects). Wrong functions rejected on 3.15.2 (mutated copies of Lib/re first on PYTHONPATH in a subprocess with a timeout, difftest TEXTLIBS_ONLY=re RE_MOD=1 seed 11; unmutated copy all agree): int accepted (1693/2000), memoryview accepted (1925/2000), type(obj) in (str, bytes) (1523/2000)." },
+  { id := "textlibs-re-compiler-hex-code", pyFile := "Lib/re/_compiler.py", pyFns := ["_hex_code"]
+    statement := "_hex_code(code) is '[', then each word formatted '%#0*x' with width _sre.CODESIZE*2+2 = 10 (sign, 0x, zero padding to 10 characters, lowercase hex digits of the absolute value), separated by ', ', then ']'."
+    source := "Lib/re/_compiler.py:605-606", status := .proven
+    prop := ``PyLean.TextLibs.Re.Compiler.HexCodeLaw, thm := some ``PyLean.TextLibs.Re.Compiler.hexCodeLaw_proven
+    notes := "ReCompilerTop.lean hexCode/fmtX; CODESIZE is sizeof(Py_UCS4) (Modules/_sre/sre.c:3442, sre.h:18); %-formatting per Objects/unicode_format.c:193-315 and :820-969. Pinned by the instance _hex_code([0, 255, 2**32-1, 2**40, -1, -255]) and _hex_code([]), both run on 3.15.2; a wrong width, upper-case digits, no 0x, or padding before the sign fails it. Scope: words are ints (dis passes _code's list)." },
+  { id := "textlibs-re-compiler-code", pyFile := "Lib/re/_compiler.py", pyFns := ["_code"]
+    statement := "_code(p, flags) computes p.state.flags | flags (Python int |, negatives included), runs _compile_info then _compile with those flags, each exception propagating in that order, and returns what _compile_info appended, then what _compile appended, then SUCCESS (1); with the models of the callees it is the codeOf that compilePat uses."
+    source := "Lib/re/_compiler.py:590-603", status := .proven
+    prop := ``PyLean.TextLibs.Re.Compiler.CodeLaw, thm := some ``PyLean.TextLibs.Re.Compiler.codeLaw_proven
+    notes := "ReCompilerTop.lean codeG over any _compile_info/_compile (fallible); intOr is Python's | on ints (intOr_debugBit_witness, values run on 3.15.2). Difftest re.code runs the real _compiler._code(sre_parse.parse(src, flags), flags) against codeOf, which CodeLaw's third conjunct equates with codeG. Rejects: plain flags instead of p.state.flags | flags, _compile before _compile_info, a missing or misplaced SUCCESS. _compile_info and _compile have their own rows; _compile's per-opcode emission is still todo." },
+  { id := "textlibs-re-compiler-compile", pyFile := "Lib/re/_compiler.py", pyFns := ["compile"]
+    statement := "_compiler.compile(p, flags) parses a str or bytes p (subclasses included) with flags and keeps it as pattern, else uses p as parsed with pattern None; runs _code(p, flags); under flags & SRE_FLAG_DEBUG prints a newline then runs dis(code); builds indexgroup as p.state.groups Nones with each groupdict name at its index (IndexError propagating); and returns exactly _sre.compile(pattern, flags | p.state.flags, code, p.state.groups - 1, groupdict, tuple(indexgroup)); every callee may raise or change state and its exception propagates in this order."
+    source := "Lib/re/_compiler.py:757-782", status := .proven
+    prop := ``PyLean.TextLibs.Re.Compiler.CompilerCompileLaw, thm := some ``PyLean.TextLibs.Re.Compiler.compilerCompileLaw_proven
+    notes := "ReCompilerTop.lean compileG/afterParse over CompEnv (parse, _code, print, dis, _sre.compile as stateful fallible callbacks); FillLaw states the indexgroup loop (list_ass_subscript, Objects/listobject.c:3753-3765, 1159-1179). compile_debug_witness replays a recording run on 3.15.2 (_code, dis and _sre.compile replaced): call order parse, _code(p, 192), print, dis, and the exact _sre.compile arguments with flags 224 and 34. Rejects: dis without DEBUG, flags without p.state.flags, groups instead of groups-1, indexgroup by enumeration order. Scope: flags an int; p.state attributes read as values." }
 ]
 
 def entries : List Entry := [

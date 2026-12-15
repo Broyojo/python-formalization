@@ -4167,7 +4167,7 @@ textlibs-re-combine-flags	proven	Lib/re/_compiler.py	_combine_flags
 textlibs-re-ascii-case	proven	Modules/_sre/sre.c	sre_lower_ascii,_sre_ascii_iscased_impl,_sre_ascii_tolower_impl
 textlibs-re-char-loc-ignore	proven	Modules/_sre/sre.c	char_loc_ignore
 textlibs-re-category-negation	proven	Modules/_sre/sre.c	sre_category
-textlibs-re-compile-law	proven	Lib/re/__init__.py	_compile
+textlibs-re-compile-law	proven	Lib/re/__init__.py	
 textlibs-re-escape-round-trip	open	Lib/re/__init__.py	
 textlibs-path-p-splitext	proven	Lib/posixpath.py	splitext
 textlibs-path-n-splitext	proven	Lib/ntpath.py	splitext
@@ -4753,6 +4753,9 @@ textlibs-re-mod-escape	proven	Lib/re/__init__.py	escape
 textlibs-re-mod-compile-template	proven	Lib/re/__init__.py	_compile_template
 textlibs-re-mod-pickle	proven	Lib/re/__init__.py	_pickle
 textlibs-re-compiler-isstring	proven	Lib/re/_compiler.py	isstring
+textlibs-re-compiler-hex-code	proven	Lib/re/_compiler.py	_hex_code
+textlibs-re-compiler-code	proven	Lib/re/_compiler.py	_code
+textlibs-re-compiler-compile	proven	Lib/re/_compiler.py	compile
 coll-count-elements-twins	refuted	Lib/collections/__init__.py	_count_elements
 coll-count-elements-twins-hashable	refuted	Lib/collections/__init__.py	_count_elements
 coll-count-elements-twins-narrow	proven	Lib/collections/__init__.py	_count_elements

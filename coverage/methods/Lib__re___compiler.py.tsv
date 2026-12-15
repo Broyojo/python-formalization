@@ -12,7 +12,7 @@ Lib/re/_compiler.py	450	479	_get_literal_prefix	_get_literal_prefix(pattern, fla
 Lib/re/_compiler.py	481	523	_get_charset_prefix	_get_charset_prefix(pattern, flags)	todo		todo: ReCompile.lean charsetPrefix mirrors it, but no theorem yet states that its charset is a sound prefix filter for search (needs the engine semantics of a charset prefix)
 Lib/re/_compiler.py	525	585	_compile_info	_compile_info(code, pattern, flags)	modelled	textlibs-re-compiled-prefix-block	
 Lib/re/_compiler.py	587	588	isstring	isstring(obj)	modelled	textlibs-re-compiler-isstring	
-Lib/re/_compiler.py	590	603	_code	_code(p, flags)	todo		todo: needs _compile (above) and _compile_info stated together; the code list it returns is the input of _sre.compile
-Lib/re/_compiler.py	605	606	_hex_code	_hex_code(code)	todo		todo: only used by dis; formatting of code words with '%#06x' needs a printf model
-Lib/re/_compiler.py	608	754	dis	dis(code)	todo		todo: debugging disassembler printing every opcode (147 lines, print side effects); not started
-Lib/re/_compiler.py	757	782	compile	compile(p, flags=0)	todo		todo: needs _code, dis (under DEBUG) and the groupindex/indexgroup construction stated against _sre.compile; not started
+Lib/re/_compiler.py	590	603	_code	_code(p, flags)	modelled	textlibs-re-compiler-code	awaiting review: textlibs-re-compiler-code
+Lib/re/_compiler.py	605	606	_hex_code	_hex_code(code)	modelled	textlibs-re-compiler-hex-code	awaiting review: textlibs-re-compiler-hex-code
+Lib/re/_compiler.py	608	754	dis	dis(code)	todo		todo: debugging disassembler (147 lines) printing every opcode through print with nested helpers; compile calls it only under SRE_FLAG_DEBUG and textlibs-re-compiler-compile takes it as a callback; its own output needs a per-opcode printing model, not started
+Lib/re/_compiler.py	757	782	compile	compile(p, flags=0)	modelled	textlibs-re-compiler-compile	awaiting review: textlibs-re-compiler-compile
