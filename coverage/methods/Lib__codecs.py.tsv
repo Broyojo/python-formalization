@@ -37,7 +37,7 @@ Lib/codecs.py	417	418	StreamWriter.__exit__	__exit__(self, type, value, tb)	mode
 Lib/codecs.py	420	421	StreamWriter.__reduce_ex__	__reduce_ex__(self, proto)	modelled	unicodeobj-codecs-py-stream-exit-reduce	
 Lib/codecs.py	429	452	StreamReader.__init__	__init__(self, stream, errors='strict')	modelled	unicodeobj-codecs-py-stream-reader-misc	
 Lib/codecs.py	454	455	StreamReader.decode	decode(self, input, errors='strict')	todo		awaiting policy: NotImplementedError stub
-Lib/codecs.py	457	535	StreamReader.read	read(self, size=-1, chars=-1, firstline=False)	todo		awaiting re-review: unicodeobj-codecs-py-stream-reader-read
+Lib/codecs.py	457	535	StreamReader.read	read(self, size=-1, chars=-1, firstline=False)	todo		withdrawn: re-review @4b08466f: the :486 join release (__release_buffer__ after the copy, unraisable hook, export after the method) now mirrors CPython, but new citations in CodecsPyRead.lean are wrong: releasebuffer_maybe_call_super ':11462-11512' (blank line to mid-function; helper :11463-11499, function :11501-11513), relCall's stash ':11521' (comment; PyErr_GetRaisedException :11522) and restore ':11570' (blank; PyErr_SetRaisedException :11571)
 Lib/codecs.py	537	610	StreamReader.readline	readline(self, size=None, keepends=True)	modelled	unicodeobj-codecs-py-stream-reader-readline	
 Lib/codecs.py	612	625	StreamReader.readlines	readlines(self, sizehint=None, keepends=True)	modelled	unicodeobj-codecs-py-stream-reader-misc	
 Lib/codecs.py	627	638	StreamReader.reset	reset(self)	modelled	unicodeobj-codecs-py-stream-reader-misc	
