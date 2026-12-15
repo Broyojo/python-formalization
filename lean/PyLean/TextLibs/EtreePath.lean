@@ -436,7 +436,7 @@ def findtextPy (root : Elem) (path : S) (dflt : Option S) (ns : List (S × S)) :
 /-- `PATHCHAR`, :1199-1200. -/
 def isPathChar (x : Nat) : Bool := (lit "/*[@.").contains x
 
-/-- The scan of `checkpath`, :1210-1218: a `{` turns checking off, a `}` back on. -/
+/-- The scan of `checkpath`, :1213-1221: a `{` turns checking off, a `}` back on. -/
 def checkScan : Bool → S → Bool
   | _, [] => false
   | check, x :: xs =>
@@ -445,7 +445,7 @@ def checkScan : Bool → S → Bool
     else if check && isPathChar x then true
     else checkScan check xs
 
-/-- `checkpath(tag)` for a str, :1192-1219: `{}tag` and `{*}tag` are paths, otherwise any
+/-- `checkpath(tag)` for a str, :1192-1244: `{}tag` and `{*}tag` are paths, otherwise any
 `PATHCHAR` outside braces. -/
 def checkpath (p : S) : Bool :=
   match p with

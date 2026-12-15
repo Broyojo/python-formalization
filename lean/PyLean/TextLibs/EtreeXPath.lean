@@ -20,7 +20,7 @@ every occurrence of an element carries the same id and the same contents. Cycles
 runs. The two kinds differ only where ElementPath calls back into the element: the C `find` and
 `findall` take a fast path when `checkpath` finds no XPath character (Modules/_elementtree.c:
 1295-1420), and the C `itertext` still walks the children of a comment (:2299-2305), where the
-twin's `itertext` stops (ElementTree.py:399-417).
+twin's `itertext` stops (ElementTree.py:399-416).
 
 Generators. A generator is described by what it yields before it raises or ends (`XGen`): for a
 chain of generators that only pull from their input this is exact, and `find` takes the first
@@ -102,7 +102,7 @@ def nz : Option S → List S
   | none => []
 
 mutual
-/-- The twin's `itertext` (ElementTree.py:399-417): nothing for a non-str tag. -/
+/-- The twin's `itertext` (ElementTree.py:399-416): nothing for a non-str tag. -/
 def textPy : XE → List S
   | .mk _ t x _ _ k => match t with
     | .fn _ => []
@@ -113,7 +113,7 @@ def textPyKids : List XE → List S
 end
 
 mutual
-/-- The C `itertext` (`elementiter_next`, Modules/_elementtree.c:2230-2335): a non-str tag skips
+/-- The C `itertext` (`elementiter_next`, Modules/_elementtree.c:2230-2339): a non-str tag skips
 only the element's own text; its children and their tails are still visited. -/
 def textC : XE → List S
   | .mk _ t x _ _ k => (match t with | .fn _ => [] | .str _ => nz x) ++ textCKids k
