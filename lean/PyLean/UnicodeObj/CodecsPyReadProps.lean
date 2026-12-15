@@ -38,11 +38,14 @@ def withLb {σ : Type} (s : RS σ) (v : Option (List Val)) : RS σ := ({ s.1 wit
   T to bytes"; `None` + anything "unsupported operand type(s) for +=";
 * `v.splitlines(keepends=k)` of a `str` is `StrSearch.strSplitlines`, of `bytes`/`bytearray`
   `bytesSplitlines` (the type kept); `None`/`int` raise `AttributeError`; a user object's answer;
-* `sep.join(list)` of a `str` `sep` over `str` items is the items joined by `sep`, and the first
-  non-`str` item `i` raises "sequence item i: expected str instance, T found"; `b''.join` of a list
-  whose first item is a user object whose buffer request fails (the hook answers `none` or raises)
-  raises "sequence item 0: expected a bytes-like object, T found" in the state the hook left, the
-  hook's own exception replaced (Objects/stringlib/join.h:65-70);
+* `sep.join(arg)` of a `str` `sep` evaluates `arg` and, over a list of `str` items, answers the items
+  joined by `sep`, and the first non-`str` item `i` raises "sequence item i: expected str instance,
+  T found"; over `None` it raises "can only join an iterable"; `b''.join` of a list whose first item
+  is a user object whose buffer request fails (the hook answers `none` or raises) raises "sequence
+  item 0: expected a bytes-like object, T found" in the state the hook left, the hook's own exception
+  replaced (Objects/stringlib/join.h:65-70); for a user `sep` the callee `sep.join` is loaded (its
+  hook, which may change the state) before `arg` is evaluated, and the loaded callable then runs on
+  `arg`'s value; `None.join` raises `AttributeError` without evaluating `arg`;
 * `a != b` on two `str`s or two bytes-likes compares content;
 * the `\r` test is true exactly for a `str` or `bytes` (not `bytearray`) ending in `\r`.
 None of them changes the state unless a hook runs. -/
@@ -93,16 +96,27 @@ def ReadOpsSpec : Prop :=
     (∀ (x : Bytes) k, splitL X (.bytes x) k s = (s, .ok ((StrSearch.bytesSplitlines x k).map .bytes))) ∧
     (∀ k, splitL X .none k s =
       (s, .error (.named "AttributeError" "'NoneType' object has no attribute 'splitlines'"))) ∧
-    (∀ (sep : Str) (xs : List Str), joinV X (.str sep) (xs.map .str) s = (s, .ok (.str (sep.intercalate xs)))) ∧
+    (∀ (sep : Str) (arg : PyS (RS σ) (Option (List Val))), joinV X (.str sep) arg s =
+      Step arg s fun s1 a => match a with
+        | some items => match strJoinR 0 items with
+          | .ok xs => Done s1 (.str (sep.intercalate xs))
+          | .error e => (s1, .error e)
+        | none => (s1, .error (.typeError "can only join an iterable"))) ∧
+    (∀ (sep : Str) (xs : List Str), joinV X (.str sep) (pure (some (xs.map .str))) s =
+      (s, .ok (.str (sep.intercalate xs)))) ∧
     (∀ (sep : Str) (xs : List Str) (v : Val) (rest : List Val), (∀ t, v ≠ .str t) →
-      joinV X (.str sep) (xs.map .str ++ v :: rest) s =
+      joinV X (.str sep) (pure (some (xs.map .str ++ v :: rest))) s =
         (s, .error (.typeError
           s!"sequence item {xs.length}: expected str instance, {String.ofList (cutUtf8 80 v.tpName.toList)} found"))) ∧
     (∀ (sep : Bytes) (i : Nat) (t : String) (rest : List Val) (s1 : RS σ),
       ((∃ e, X.buffer (.obj i t) s = (s1, .error e)) ∨ X.buffer (.obj i t) s = (s1, .ok none)) →
-      joinV X (.bytes sep) (.obj i t :: rest) s =
+      joinV X (.bytes sep) (pure (some (.obj i t :: rest))) s =
         (s1, .error (.typeError
           s!"sequence item 0: expected a bytes-like object, {String.ofList (cutUtf8 80 t.toList)} found"))) ∧
+    (∀ v (arg : PyS (RS σ) (Option (List Val))), userV v = true → joinV X v arg s =
+      Step (X.join v) s fun s1 f => Step arg s1 fun s2 a => f a s2) ∧
+    (∀ (arg : PyS (RS σ) (Option (List Val))), joinV X .none arg s =
+      (s, .error (.named "AttributeError" "'NoneType' object has no attribute 'join'"))) ∧
     (∀ x y : Str, neV X (.str x) (.str y) s = (s, .ok (x != y))) ∧
     (∀ x y : Bytes, neV X (.bytes x) (.bytes y) s = (s, .ok (x != y))) ∧
     (∀ t : Str, endsCR (.str t) = (t.getLast? == some 13)) ∧
@@ -173,7 +187,8 @@ theorem readOpsSpec_proven : ReadOpsSpec := by
   refine ⟨?_, ?_, fun op a b ha hu => ?c3, ?_, ?_, ?_, ?_, ?_, fun t n => ?c9, fun t n => ?c10,
     ?_, ?_, fun v hv => ?ci, ?_, ?_, ?_, ?_, ?_, fun t v => ?st1, fun t v => ?st2, fun t v => ?st3, ?_, ?_,
     ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, fun sep xs => ?c21, fun sep xs v rest hv => ?c22, fun sep i t rest s1 hb => ?cj, ?_, ?_, ?_, ?_, ?_,
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, fun sep arg => ?c20, fun sep xs => ?c21, fun sep xs v rest hv => ?c22, fun sep i t rest s1 hb => ?cj,
+    fun v arg hv => ?cu, fun arg => ?cn, ?_, ?_, ?_, ?_, ?_,
     ?_, ?_⟩
   case c3 =>
     simp only [cmpV, Option.isNone_iff_eq_none.mp ha]
@@ -191,10 +206,24 @@ theorem readOpsSpec_proven : ReadOpsSpec := by
   case cj =>
     have hb' : bufTry X (.obj i t) s = (s1, .ok none) := by
       rcases hb with ⟨e, he⟩ | he <;> simp only [bufTry, he]
-    simp only [joinV, bytesJoinR, PyS.bind_eq, bind'_Step, Step, hb', Val.tpName, raise'_app]
+    simp only [joinV, bytesJoinR, PyS.bind_eq, PyS.pure_eq, bind'_Step, pure'_app, Step, hb',
+      Val.tpName, raise'_app]
     rfl
-  case c21 => simp only [joinV, strJoinR_strs, PyS.pure_eq, PyS.pure']
-  case c22 => simp only [joinV, strJoinR_bad xs v rest hv 0, Nat.zero_add]; rfl
+  case c20 =>
+    simp only [joinV, PyS.bind_eq, bind'_Step]
+    refine Step_congr _ _ _ _ fun s1 a => ?_
+    rcases a with _ | items
+    · rfl
+    · simp only
+      cases strJoinR 0 items <;> rfl
+  case c21 => simp only [joinV, PyS.bind_eq, bind'_Step, PyS.pure_eq, Step_pure, strJoinR_strs, pure'_app]
+  case c22 => simp only [joinV, PyS.bind_eq, bind'_Step, PyS.pure_eq, Step_pure, strJoinR_bad xs v rest hv 0, Nat.zero_add]; rfl
+  case cu =>
+    rcases v with _ | _ | _ | _ | _ | ⟨i, xs, _ | _⟩ | ⟨i, t⟩
+    all_goals first
+      | (simp [userV] at hv; done)
+      | simp only [joinV, PyS.bind_eq, bind'_Step, Step_Step]
+  case cn => rfl
   all_goals first
     | rfl
     | (intros; rfl)
@@ -212,22 +241,27 @@ theorem readOpsSpec_proven : ReadOpsSpec := by
 argument and state:
 * the body: merge cached lines, then `chars < 0` (once) and `chars = size` when true, then the loop,
   then the result, each step stopping the call at its first exception;
-* the merge (:485-487): when `self.linebuffer` is a non-empty list, `self._empty_charbuffer.join`
-  of it becomes `charbuffer` and `linebuffer` becomes `None`; otherwise nothing happens;
+* the merge (:485-487): when `self.linebuffer` is a non-empty list, `self._empty_charbuffer.join` is
+  loaded, then `self.linebuffer` read again as its argument (see `ReadOpsSpec` for `joinV`'s order),
+  the answer becomes `charbuffer` and `linebuffer` becomes `None`; otherwise nothing happens;
 * the loop (:495-526), by its base case (fuel) and every step: `chars >= 0` and then
   `len(self.charbuffer) >= chars` stop it; else `self.stream.read()` when `size < 0`, else
   `self.stream.read(size)`; `data = self.bytebuffer + newdata` (the attribute read after the
   stream call); a false `data` stops it; then the decode step; `self.bytebuffer =
   data[decodedbytes:]`; `self.charbuffer += newchars`; a false `newdata` stops it; else the next
   iteration;
-* the decode step (:509-519): `self.decode(data, self.errors)` and unpacking into two; an
+* the decode step (:509-519): `self.decode` loaded (the hook, which may change the state), then
+  `self.errors` read in the state the load left, then the loaded callable called on them, and its
+  answer unpacked into two; an
   exception that is not a `UnicodeDecodeError` (subclasses included) propagates unchanged; a
   `UnicodeDecodeError` `exc` propagates when `firstline` is false (its truth tested first); when it
-  is true, `exc.start` is read (the member's `int`, or a subclass override's code, whose exception
+  is true, `self.decode` is loaded first (the callee, before its arguments; a rebinding by the code
+  below does not change what runs), then `exc.start` is read (the member's `int`, or a subclass override's code, whose exception
   propagates with the state it left and whose answer may be any object), then `data[:start]` with
   that answer as the stop bound (see `ReadOpsSpec`: `None` slices nothing off, a `str` raises
   `TypeError`, an `__index__` object runs its hook), then `self.errors` is read (after the override
-  ran) and `self.decode` called and its answer unpacked (their exceptions propagate), and the
+  ran) and the callable loaded before them called and its answer unpacked (their exceptions
+  propagate), and the
   decoded text's `splitlines(keepends=True)` decides: at most one line re-raises `exc` itself, more
   continue with the shorter decode;
 * `exc.start` (:514): `StartAttr.member n` answers `int n` with the state unchanged;
@@ -243,7 +277,7 @@ def ReadBodySpec : Prop :=
       Step (readLoop H X size (if neg then size else chars) firstline fuel) s2 fun s3 _ =>
       readResult H X (if neg then size else chars) s3) ∧
     (readMerge X s = match s.1.linebuffer with
-      | some (l :: ls) => Step (joinV X s.1.empty (l :: ls)) s fun s1 j =>
+      | some (_ :: _) => Step (joinV X s.1.empty (rget (·.linebuffer))) s fun s1 j =>
           Done (withLb (withCb s1 j) none) ()
       | _ => Done s ()) ∧
     (∀ size chars firstline, readLoop H X size chars firstline 0 s = (s, .error .modelFuel)) ∧
@@ -268,7 +302,7 @@ def ReadBodySpec : Prop :=
       Step (cmpV X "<" size (.int 0)) s fun s1 neg =>
       if neg then H.method s1.1.stream "read" [] s1 else H.method s1.1.stream "read" [size] s1) ∧
     (∀ data, decodeTry H X data s =
-      Step (X.decode data s.1.errors) s fun s1 r => unpack2 H r s1) ∧
+      Step X.decode s fun s1 dec => Step (dec data s1.1.errors) s1 fun s2 r => unpack2 H r s2) ∧
     (∀ data firstline, decodeStep H X data firstline s =
       match decodeTry H X data s with
       | (s1, .ok p) => (s1, .ok p)
@@ -276,12 +310,13 @@ def ReadBodySpec : Prop :=
         if X.ude exc then
           Step (truthV H firstline) s1 fun s2 f =>
           if f then
-            Step (readStart X exc) s2 fun s3 st =>
-            Step (sliceTo H X data st) s3 fun s4 d =>
-            Step (X.decode d s4.1.errors) s4 fun s5 r =>
-            Step (unpack2 H r) s5 fun s6 p =>
-            Step (splitL X p.1 true) s6 fun s7 lines =>
-            if lines.length ≤ 1 then (s7, .error exc) else Done s7 p
+            Step X.decode s2 fun s3 dec =>
+            Step (readStart X exc) s3 fun s4 st =>
+            Step (sliceTo H X data st) s4 fun s5 d =>
+            Step (dec d s5.1.errors) s5 fun s6 r =>
+            Step (unpack2 H r) s6 fun s7 p =>
+            Step (splitL X p.1 true) s7 fun s8 lines =>
+            if lines.length ≤ 1 then (s8, .error exc) else Done s8 p
           else (s2, .error exc)
         else (s1, .error exc)) ∧
     (∀ exc, readStart X exc s = match X.start exc with
@@ -395,7 +430,7 @@ def ReadlineBodySpec : Prop :=
       Step (firstNoEnd X l0) s fun s1 w =>
       Step (neV X l0 w) s1 fun s2 ne =>
       if ne then
-        Step (joinV X s2.1.empty []) s2 fun s3 j =>
+        Step (joinV X s2.1.empty (PyS.pure' (some []))) s2 fun s3 j =>
         Step (addV H j s3.1.charbuffer) s3 fun s4 x =>
         Step (truthV H keepends) (withCb s4 x) fun s5 k =>
         Done s5 (some (if k then l0 else w))

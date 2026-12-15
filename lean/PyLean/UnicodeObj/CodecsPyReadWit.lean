@@ -25,6 +25,12 @@ structure WW where
   reads : List Int
   cls : String := "UnicodeDecodeError"
   decs : List (Bytes × Option (List Nat)) := []
+  /-- `self.decode` rebound in the instance `__dict__` to `alt`. -/
+  alt : Bool := false
+  /-- `alt`'s calls (data, errors). -/
+  alts : List (Bytes × Option (List Nat)) := []
+  /-- `decode` is a class property whose getter sets `self.errors = 'ignore'`. -/
+  propErr : Bool := false
 
 abbrev WS := RS WW
 
@@ -37,6 +43,7 @@ def witRH : Hooks WS where
     | .obj 0 "bool" => PyS.pure' 0
     | .obj 50 "Idx" => PyS.pure' 4
     | .obj 51 "IdxR" => PyS.raise' (.valueError "idx")
+    | .obj 53 "IdxRb" => fun s => ((s.1, { s.2 with alt := true }), .ok 4)
     | _ => PyS.raise' (.named "W" "index")
   truth v := match v with
     | .obj 1 "bool" => PyS.pure' true
@@ -84,6 +91,20 @@ def asciiDecode (data errors : Val) : PyS WS Val := fun s =>
     | some k => (s, .error (.named s.2.cls (asciiMsg k)))
   | _ => (s, .error (.typeError "a bytes-like object is required"))
 
+/-- `alt(data, errors)`: logged, `("Z", len(data))`. -/
+def altDecode (data errors : Val) : PyS WS Val := fun s =>
+  match data with
+  | .bytes b =>
+    ((s.1, { s.2 with alts := s.2.alts ++ [(b, strV0? errors)] }),
+     .ok (.tuple 0 [.str (lit "Z"), .int b.length] true))
+  | _ => (s, .error (.typeError "alt"))
+
+/-- The load of `self.decode`: the property (it sets `self.errors = 'ignore'` and answers
+`ascii_decode`), else `alt` once rebound, else the class's `ascii_decode`. -/
+def witDecode : PyS WS (Val → Val → PyS WS Val) := fun s =>
+  if s.2.propErr then (({ s.1 with errors := .str (lit "ignore") }, s.2), .ok asciiDecode)
+  else (s, .ok (if s.2.alt then altDecode else asciiDecode))
+
 /-- `exc.start` on the world's classes. -/
 def witStart : PyExc → StartAttr WS
   | .named "UDE_none" _ => .user (PyS.pure' .none)
@@ -91,15 +112,16 @@ def witStart : PyExc → StartAttr WS
   | .named "UDE_idx" _ => .user (PyS.pure' (.obj 50 "Idx"))
   | .named "UDE_idxr" _ => .user (PyS.pure' (.obj 51 "IdxR"))
   | .named "UDE_raise" _ => .user (PyS.raise' (.valueError "prop"))
+  | .named "UDE_rb" _ => .user (PyS.pure' (.obj 53 "IdxRb"))
   | .named "UDE_mut" _ => .user (fun s => (({ s.1 with errors := .str (lit "ignore") }, s.2), .ok (.int 4)))
   | .named _ m => .member ((((List.range 16).find? (fun k => asciiMsg k == m)).map Int.ofNat).getD 0)
   | _ => .member 0
 
 def witClasses : List String :=
-  ["UnicodeDecodeError", "UDE_none", "UDE_str", "UDE_idx", "UDE_idxr", "UDE_raise", "UDE_mut"]
+  ["UnicodeDecodeError", "UDE_none", "UDE_str", "UDE_idx", "UDE_idxr", "UDE_raise", "UDE_mut", "UDE_rb"]
 
 def witRX : RX WS where
-  decode data errors := asciiDecode data errors
+  decode := witDecode
   ude e := match e with
     | .named c _ => witClasses.contains c
     | _ => false
@@ -110,7 +132,7 @@ def witRX : RX WS where
   iadd _ _ := PyS.raise' (.named "W" "iadd")
   imul _ _ := PyS.raise' (.named "W" "imul")
   splitlines _ _ := PyS.raise' (.named "W" "splitlines")
-  join _ _ := PyS.raise' (.named "W" "join")
+  join _ := PyS.raise' (.named "W" "join")
   buffer _ := PyS.pure' none
 
 /-- A fresh reader (`__init__` with `errors='strict'`) over these chunks. -/
@@ -265,10 +287,44 @@ theorem wit_start_mutates :
        [([97, 10, 98, 10, 99, 255], some (lit "strict")), ([97, 10, 98, 10], some (lit "ignore"))]) := by
   decide +kernel
 
+/-! ## The callee `self.decode` is loaded before its arguments -/
+
+/-- `read(firstline=True)` over `[b"a\nb\nc\xff"]`, the error raised as `UDE_rb`, whose `start` is
+an object whose `__index__` rebinds `self.decode` (instance `__dict__`) to `alt` and answers 4.
+At :513-514 `self.decode` was loaded before `data[:exc.start]` ran the hook, so the recovery
+decode is still `ascii_decode` on `b"a\nb\n"` (two lines: kept); the next iteration's load at :510
+finds `alt`, which decodes `b"c\xff"` to `'Z'`. Result `'a\nb\nZ'`. Resolving `self.decode` after
+the arguments would run `alt` on `b"a\nb\n"`, get one line, and re-raise. Checked on 3.15.2. -/
+theorem wit_decode_loaded_first :
+    (fun r : WS × Py Val => ((okStr r.2, strV? r.1.1.charbuffer), (bytesV? r.1.1.bytebuffer, r.1.2.reads)))
+      (wRead (.int (-1)) (.int (-1)) vTrue (wInit [[97, 10, 98, 10, 99, 255]] "UDE_rb")) =
+      ((some (lit "a\nb\nZ"), some []), (some [], [-1, -1])) ∧
+    (fun r : WS × Py Val => (r.1.2.decs, r.1.2.alts))
+      (wRead (.int (-1)) (.int (-1)) vTrue (wInit [[97, 10, 98, 10, 99, 255]] "UDE_rb")) =
+      ([([97, 10, 98, 10, 99, 255], some (lit "strict")), ([97, 10, 98, 10], some (lit "strict"))],
+       [([99, 255], some (lit "strict"))]) := by
+  decide +kernel
+
+/-- A fresh reader whose class makes `decode` a property that sets `self.errors = 'ignore'`. -/
+def wInitProp (chunks : List Bytes) : WS :=
+  ((wInit chunks).1, { (wInit chunks).2 with propErr := true })
+
+/-- `decode` a class property whose getter sets `self.errors = 'ignore'` and answers
+`ascii_decode`: at :510 the load runs before `self.errors` is read, so `read()` over `[b"ab\xffc"]`
+decodes with `'ignore'` and returns `'abc'` (reading `self.errors` first would pass `'strict'` and
+raise). Checked on 3.15.2. -/
+theorem wit_decode_load_before_errors :
+    (fun r : WS × Py Val => ((okStr r.2, strV? r.1.1.errors), (bytesV? r.1.1.bytebuffer, r.1.2.reads),
+        r.1.2.decs))
+      (wRead (.int (-1)) (.int (-1)) vFalse (wInitProp [[97, 98, 255, 99]])) =
+      ((some (lit "abc"), some (lit "ignore")), (some [], [-1, -1]),
+       [([97, 98, 255, 99], some (lit "ignore"))]) := by
+  decide +kernel
+
 /-! ## The `firstline` promise -/
 
 /-- **`read(size, firstline=True)` returns the lines before a decoding error that follows the first
-line break** (docstring, codecs.py:472-475: "If firstline is true, and a UnicodeDecodeError happens
+line break** (docstring, codecs.py:473-476: "If firstline is true, and a UnicodeDecodeError happens
 after the first line terminator in the input only the first line will be returned, the rest of the
 input will be kept until the next call to read()"). Stated for the ASCII reader of this file over a
 single chunk `b` whose decoding fails at `k` with at least two lines in `b[:k]`, and any `size >= 1`:

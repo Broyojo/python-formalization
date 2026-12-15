@@ -49,7 +49,7 @@ observed: |
   position 0"), every time, with 'a\nb\nc' stuck in charbuffer and b'\xff' in bytebuffer.
 tested: "REPRODUCED on python3 3.15.2 and on main (3.16.0a2+dev, ~/pf/vendor/cpython-main/python.exe)"
 promised_by: |
-  The StreamReader.read docstring, Lib/codecs.py:472-475 (firstline), and the purpose readline()
+  The StreamReader.read docstring, Lib/codecs.py:473-476 (firstline), and the purpose readline()
   gives it (Lib/codecs.py:564).
 cause: |
   Lib/codecs.py:495-526 (3.15.2). The firstline recovery (:511-517) decodes data[:exc.start] and

@@ -13,8 +13,14 @@ six attributes `StreamReader.__init__` creates (codecs.py:447-452): `stream`, `e
 gave. The state is `RB × σ`; every hook runs on it, so user code (the stream, the decoder, a user
 object's methods) may read and change `self`'s attributes, as in Python.
 
-**Calls.** `self.decode(data, self.errors)` is `RX.decode`, a fallible effectful callback with any
-answer; `self.read(...)` in `readline` is a parameter `R` (any override); `srReadCall` is the base
+**Calls.** Python evaluates a call's callee before its arguments (`LOAD_ATTR` with the method
+flag, then the arguments left to right, then `CALL`; Python/bytecodes.c, as the 3.15.2 compiler
+emits it for :486, :510 and :513-514). So `self.decode(data, self.errors)` is two steps: the load
+`RX.decode`, which may run code (a property, a `__getattribute__` override), change the state or
+fail, and answers the callable; then, after the arguments, that callable, fallible and effectful
+with any answer. A rebinding of `self.decode` by code that runs during the arguments (an `exc.start`
+override, an `__index__` hook) does not change the callable already loaded. `X.join` is split the
+same way for a user `_empty_charbuffer`, whose `join` load runs before `self.linebuffer` is read. `self.read(...)` in `readline` is a parameter `R` (any override); `srReadCall` is the base
 `read` bound to the two call shapes `readline` uses. `stream.read(...)` is `Hooks.method stream
 "read" args`.
 
@@ -72,8 +78,9 @@ inductive StartAttr (S : Type) where
 
 /-- What user code does inside `read`/`readline`, beyond `Hooks`. -/
 structure RX (S : Type) where
-  /-- `self.decode(data, errors)`: the call, any answer or exception. -/
-  decode : Val → Val → PyS S Val
+  /-- `self.decode`: the attribute load, run before the call's arguments; it answers the callable
+  that the call `(data, errors)` then runs (any answer or exception). -/
+  decode : PyS S (Val → Val → PyS S Val)
   /-- `isinstance(e, UnicodeDecodeError)` (subclasses included). -/
   ude : PyExc → Bool
   /-- What `e.start` resolves to on `e`'s class. -/
@@ -90,8 +97,9 @@ structure RX (S : Type) where
   imul : Val → Val → PyS S Val
   /-- `v.splitlines(keepends=k)` of a user object (a list, by scope). -/
   splitlines : Val → Bool → PyS S (List Val)
-  /-- `v.join(items)` of a user object with a list argument. -/
-  join : Val → List Val → PyS S Val
+  /-- `v.join` of a user object: the attribute load, answering the callable that then runs on the
+  argument (a list `some items`, or `None`). -/
+  join : Val → PyS S (Option (List Val) → PyS S Val)
   /-- `PyObject_GetBuffer` of a user object: the bytes, or `none`. -/
   buffer : Val → PyS S (Option Bytes)
 
@@ -253,16 +261,30 @@ def strJoinR : Nat → List Val → Py (List Str)
   | i, v :: _ => .error (.typeError
       s!"sequence item {i}: expected str instance, {String.ofList (cutUtf8 80 v.tpName.toList)} found")
 
-/-- `sep.join(items)` for a list `items` (no iteration protocol runs over a list). -/
-def joinV (X : RX (RS σ)) (sep : Val) (items : List Val) : PyS (RS σ) Val :=
+/-- `sep.join(arg)`: the callee `sep.join` is loaded first (for `str`/`bytes`/`bytearray` a builtin
+method, no code runs; `None`, `int` and tuples have none, and the `AttributeError` comes before
+`arg` is evaluated; a user object's load is the hook), then `arg` is evaluated (a list `some items`,
+or `None`), then the call: no iteration protocol runs over a list, and `None` is no iterable
+(`PySequence_Fast`'s "can only join an iterable", Objects/unicodeobject.c:10027-10030 and
+Objects/stringlib/join.h:161-164). -/
+def joinV (X : RX (RS σ)) (sep : Val) (arg : PyS (RS σ) (Option (List Val))) : PyS (RS σ) Val :=
   match sep with
-  | .str s => match strJoinR 0 items with
-    | .ok xs => pure (.str (s.intercalate xs))
-    | .error e => PyS.raise' e
-  | .bytes s => do let xs ← bytesJoinR X 0 items; pure (.bytes (s.intercalate xs))
-  | .bytearray s => do let xs ← bytesJoinR X 0 items; pure (.bytearray (s.intercalate xs))
+  | .str s => do
+    match ← arg with
+    | some items => match strJoinR 0 items with
+      | .ok xs => pure (.str (s.intercalate xs))
+      | .error e => PyS.raise' e
+    | none => PyS.raise' (.typeError "can only join an iterable")
+  | .bytes s => do
+    match ← arg with
+    | some items => do let xs ← bytesJoinR X 0 items; pure (.bytes (s.intercalate xs))
+    | none => PyS.raise' (.typeError "can only join an iterable")
+  | .bytearray s => do
+    match ← arg with
+    | some items => do let xs ← bytesJoinR X 0 items; pure (.bytearray (s.intercalate xs))
+    | none => PyS.raise' (.typeError "can only join an iterable")
   | .none | .int _ | .tuple _ _ true => PyS.raise' (attrMissing sep.tpName "join")
-  | v => X.join v items
+  | v => do let f ← X.join v; let a ← arg; f a
 
 /-- `(isinstance(data, str) and data.endswith("\r")) or (isinstance(data, bytes) and
 data.endswith(b"\r"))` (:569-570). -/
@@ -279,10 +301,12 @@ def readStart (X : RX (RS σ)) (exc : PyExc) : PyS (RS σ) Val :=
   | .member n => pure (.int n)
   | .user g => g
 
-/-- `self.decode(data, self.errors)` and the unpacking into `newchars, decodedbytes` (:510, :513-514). -/
+/-- `self.decode(data, self.errors)` and the unpacking into `newchars, decodedbytes` (:510): the
+load of `self.decode`, then `self.errors`, then the call. -/
 def decodeTry (H : Hooks (RS σ)) (X : RX (RS σ)) (data : Val) : PyS (RS σ) (Val × Val) := do
+  let dec ← X.decode
   let e ← rget (·.errors)
-  let r ← X.decode data e
+  let r ← dec data e
   unpack2 H r
 
 /-- The `try`/`except UnicodeDecodeError` at :509-519. -/
@@ -295,11 +319,14 @@ def decodeStep (H : Hooks (RS σ)) (X : RX (RS σ)) (data firstline : Val) :
       (do
         -- :512
         if ← truthV H firstline then
-          -- :513-514: `self.decode(data[:exc.start], self.errors)`: `exc.start`, the slice, then
-          -- `self.errors` and the call (`decodeTry`)
+          -- :513-514: `self.decode(data[:exc.start], self.errors)`: the load of `self.decode`,
+          -- then `exc.start`, the slice, `self.errors`, the call, the unpacking
+          let dec ← X.decode
           let st ← readStart X exc
           let d ← sliceTo H X data st
-          let p ← decodeTry H X d
+          let e ← rget (·.errors)
+          let r ← dec d e
+          let p ← unpack2 H r
           -- :515-517
           let lines ← splitL X p.1 true
           if lines.length ≤ 1 then PyS.raise' exc else pure p
@@ -350,9 +377,10 @@ def readLoop (H : Hooks (RS σ)) (X : RX (RS σ)) (size chars firstline : Val) :
 self.linebuffer = None` (:485-487). -/
 def readMerge (X : RX (RS σ)) : PyS (RS σ) Unit := do
   match ← rget (·.linebuffer) with
-  | some (l :: ls) =>
+  | some (_ :: _) =>
+    -- `self._empty_charbuffer.join`, then `self.linebuffer` read again as the argument
     let e ← rget (·.empty)
-    let j ← joinV X e (l :: ls)
+    let j ← joinV X e (rget (·.linebuffer))
     rset fun r => { r with charbuffer := j }
     rset fun r => { r with linebuffer := none }
   | _ => pure ()
@@ -456,7 +484,7 @@ def rlOne (H : Hooks (RS σ)) (X : RX (RS σ)) (keepends l0 : Val) : PyS (RS σ)
   if ← neV X l0 l0w then
     -- :596-597: `self._empty_charbuffer.join(lines[1:]) + self.charbuffer`, `lines[1:]` empty
     let e ← rget (·.empty)
-    let j ← joinV X e []
+    let j ← joinV X e (pure (some []))
     let cb ← rget (·.charbuffer)
     let x ← addV H j cb
     rset fun b => { b with charbuffer := x }

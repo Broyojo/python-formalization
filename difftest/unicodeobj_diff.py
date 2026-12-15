@@ -4774,8 +4774,12 @@ class UDESub(UnicodeDecodeError):
 
 # UnicodeDecodeError subclasses that shadow the C member `start` (Objects/exceptions.c:3701-3702):
 # exc.start at codecs.py:514 then runs user code and may answer any object.
+# rb_<k>: an __index__ object that rebinds self.decode (instance __dict__) to `alt` and answers k;
+# rbmut: a property that does the same and answers 2. The callee self.decode at :513-514 is loaded
+# before its arguments, so the rebinding shows only at the next decode.
 RD_STARTK = ["none", "str", "bytes", "float", "idxr", "raise", "mut", "int_0", "int_1", "int_2",
-             "int_3", "int_m1", "int_m2", "int_100", "idx_0", "idx_2", "idx_m1", "idx_50"]
+             "int_3", "int_m1", "int_m2", "int_100", "idx_0", "idx_2", "idx_m1", "idx_50",
+             "rb_0", "rb_2", "rb_4", "rb_m1", "rb_50", "rbmut", "rbmut"]
 
 
 def rd_tag(t):
@@ -4884,6 +4888,11 @@ def gen_codecspy_read(rng):
         chunks.insert(rng.randint(0, len(chunks)), rd_odd_chunk(rng))
     case = {"mod": "unicodeobj", "fn": "codecspy_read", "dec": dec, "cbt": cbt,
             "errors": rng.choice(["strict", "strict", "replace", "ignore"]), "chunks": chunks}
+    # decode as a class property: 1 logs each load, 2 also sets self.errors = 'ignore' (:510 loads
+    # self.decode before reading self.errors)
+    pload = rng.choice([0] * 6 + [1, 2])
+    if pload:
+        case["pload"] = pload
     hot = dec == "script" and rng.random() < 0.5
     if dec == "script":
         case["dscript"] = [rd_dscript_entry(rng, hot) for _ in range(rng.randint(1 if hot else 0, 6))]
@@ -4950,11 +4959,33 @@ def run_codecspy_read(c):
         reader[0].errors = "ignore"
         return 2
 
+    def alt(data, errors):
+        log.append(["alt", st_enc(data), st_enc(errors)])
+        return ("Z", len(data))
+
+    class Rb:
+        def __init__(self, k):
+            self.k = k
+
+        def __index__(self):
+            log.append(["index", self.k])
+            reader[0].__dict__["decode"] = alt
+            return self.k
+
+    def p_rbmut(self):
+        log.append(["start"])
+        reader[0].__dict__["decode"] = alt
+        return 2
+
     def start_cls(k):
         if k.startswith("int_"):
             v = rd_tag(k[4:])
         elif k.startswith("idx_"):
             v = Idx(rd_tag(k[4:]))
+        elif k.startswith("rb_"):
+            v = Rb(rd_tag(k[3:]))
+        elif k == "rbmut":
+            v = property(p_rbmut)
         else:
             v = {"none": None, "str": "x", "bytes": b"x", "float": 1.5, "idxr": IdxR(),
                  "raise": property(p_raise), "mut": property(p_mut)}[k]
@@ -4985,6 +5016,17 @@ def run_codecspy_read(c):
     ns = {"decode": {"utf8": logged(codecs.utf_8_decode), "utf16le": logged(codecs.utf_16_le_decode),
                      "latin1": logged(codecs.latin_1_decode),
                      "ident": logged(lambda d, e: (bytes(d), len(d))), "script": sdecode}[dec]}
+    pload = c.get("pload", 0)
+    if pload:
+        orig = ns["decode"]
+
+        def getter(self):
+            log.append(["load"])
+            if pload == 2:
+                self.errors = "ignore"
+            d = self.__dict__.get("decode")
+            return d if d is not None else orig.__get__(self)
+        ns["decode"] = property(getter)
     if c["cbt"] == "bytes":
         ns["charbuffertype"] = bytes
     K = type("K", (codecs.StreamReader,), ns)

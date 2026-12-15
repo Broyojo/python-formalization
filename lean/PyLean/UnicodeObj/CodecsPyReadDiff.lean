@@ -21,6 +21,10 @@ structure RW where
   dscript : List Json
   log : Array Json := #[]
   dec : String
+  /-- `self.decode` rebound (in the instance `__dict__`) to the case's `alt` function. -/
+  alt : Bool := false
+  /-- `decode` is a class property: 0 no, 1 logging its load, 2 also setting `self.errors = 'ignore'`. -/
+  pload : Nat := 0
 
 abbrev S := RS RW
 
@@ -48,6 +52,11 @@ def hooks : Hooks S where
     | .obj 60 "float" => PyS.raise' (.typeError sliceIdxMsg)
     | .obj 52 t => match intTag (t.drop 4).toString with
       | some n => fun s => (logE (Json.arr #["index", toJson n]) s, .ok n)
+      | none => harness "index"
+    | .obj 54 t => match intTag (t.drop 3).toString with
+      | some n => fun s =>
+        let s := logE (Json.arr #["index", toJson n]) s
+        ((s.1, { s.2 with alt := true }), .ok n)
       | none => harness "index"
     | _ => harness "index"
   truth v := match v with
@@ -135,6 +144,21 @@ def decode (data errors : Val) : PyS S Val := fun s =>
         | .ok v => (s, .ok v)
         | .error e => (s, .error (.named "HarnessError" e))
 
+/-- The case's `alt(data, errors)`, bound in the instance `__dict__` by a rebinding hook: logged,
+answers `("Z", len(data))`. -/
+def altDecode (data errors : Val) : PyS S Val := fun s =>
+  let s := logE (Json.arr #["alt", encV data, encV errors]) s
+  match data with
+  | .str t | .bytes t | .bytearray t => (s, .ok (pair (.str (lit "Z")) t.length))
+  | _ => (s, .error (.named "HarnessError" "alt"))
+
+/-- The load of `self.decode`: the property's getter (logged; with `pload = 2` it sets
+`self.errors = 'ignore'`), then the instance `__dict__`'s `alt` or the class's function. -/
+def decodeLoad : PyS S (Val → Val → PyS S Val) := fun s =>
+  let s := if s.2.pload ≥ 1 then logE (Json.arr #["load"]) s else s
+  let s : S := if s.2.pload == 2 then ({ s.1 with errors := .str (lit "ignore") }, s.2) else s
+  (s, .ok (if s.2.alt then altDecode else decode))
+
 /-- `exc.start` on the case's classes: `UDE_<kind>` subclasses override it (a class attribute
 `None`, `"x"`, `b"x"`, `1.5`, an int, an `__index__` object, or a property that raises or sets
 `self.errors`); `UnicodeDecodeError` and `UDESub` keep the member. -/
@@ -155,6 +179,10 @@ def startAttr (e : PyExc) : StartAttr S :=
     else if c == "UDE_mut" then .user (fun s =>
       let s := logE (Json.arr #["start"]) s
       (({ s.1 with errors := .str (lit "ignore") }, s.2), .ok (.int 2)))
+    else if c == "UDE_rbmut" then .user (fun s =>
+      let s := logE (Json.arr #["start"]) s
+      ((s.1, { s.2 with alt := true }), .ok (.int 2)))
+    else if c.startsWith "UDE_rb_" then .user (PyS.pure' (.obj 54 s!"Rb_{c.drop 7}"))
     else if c.startsWith "UDE_int_" then
       match intTag (c.drop 8).toString with
       | some n => .user (PyS.pure' (.int n))
@@ -164,7 +192,7 @@ def startAttr (e : PyExc) : StartAttr S :=
   | _ => mem
 
 def rx : RX S where
-  decode := decode
+  decode := decodeLoad
   ude e := match e with
     | .named c _ => c == "UnicodeDecodeError" || c == "UDESub" || c.startsWith "UDE_"
     | _ => false
@@ -178,7 +206,7 @@ def rx : RX S where
     | .obj 0 "bool" => PyS.pure' (.int 0)
     | _ => harness "imul"
   splitlines _ _ := harness "splitlines"
-  join _ _ := harness "join"
+  join _ := harness "join"
   buffer _ := PyS.pure' none
 
 def encLB : Option (List Val) → Json
@@ -224,7 +252,10 @@ def runRead (j : Json) : Except String Json := do
       | .error _ => pure none
     | .error _ => pure none
   let b : RB := { stream := streamV, errors, bytebuffer := bb, empty, charbuffer := cb, linebuffer := lb }
-  let w : RW := { chunks, dscript, dec }
+  let pload := match j.getObjValAs? Nat "pload" with
+    | .ok n => n
+    | .error _ => 0
+  let w : RW := { chunks, dscript, dec, pload }
   let ops := (← (← field j "ops").getArr?).toList
   let (steps, s) ← runOps 200 ops (b, w)
   return Json.mkObj [("ok", Json.mkObj [("steps", Json.arr steps.toArray), ("log", Json.arr s.2.log)])]
