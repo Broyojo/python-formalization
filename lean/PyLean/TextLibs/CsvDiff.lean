@@ -1,5 +1,5 @@
 import PyLean.DiffCore
-import PyLean.TextLibs.CsvSniff
+import PyLean.TextLibs.CsvHasHeader
 
 /-! `csv.*` difftest cases; see `difftest/textlibs_diff.py`. Objects arrive as JSON descriptions,
 and the Python side builds real objects from the same description. -/
@@ -195,6 +195,21 @@ def run (fn : String) (j : Json) : Except String Json := do
       | .error _ => pure none
     return encPy (fun (r : Sniffed) => Json.mkObj [("d", toJson r.delimiter), ("q", toJson r.quotechar),
       ("dq", toJson r.doublequote), ("skip", toJson r.skipinitialspace)]) (sniff s ds)
+  | "csv.has_header" =>
+    let s ← nats (← field j "s")
+    let db ← field j "db"
+    let sp ← nats (← field db "sp")
+    let dec ← (← (← field db "dec").getArr?).toList.mapM fun p => do
+      let a ← p.getArr?
+      return ((← (a.getD 0 .null).getNat?), (← (a.getD 1 .null).getNat?))
+    let udb : PyLean.LongObj.Cplx.UniDB :=
+      { isSpace := fun c => sp.contains c, toDecimal := fun c => (dec.find? (·.1 == c)).map (·.2) }
+    let limit ← getInt j "limit"
+    let fuel := fuelFor (ioLines s).length
+    let r ← match j.getObjVal? "sniff" with
+      | .ok .null | .error _ => pure (hasHeaderSniff udb initialRegistry limit fuel s)
+      | .ok v => do pure (hasHeader udb initialRegistry limit fuel s (← decRes decObj v))
+    return encPy toJson r
   | "csv.dialect" =>
     let pos ← srcOf j
     return encPy (fun (r : DRes) => Json.mkObj [("d", encDialect r.dialect),

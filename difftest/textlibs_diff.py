@@ -1527,6 +1527,15 @@ def csv_obj(j, ctx=None):
     return {"list": [], "float": 1.5, "bytes": b"x"}.get(j["o"], [])
 
 
+def uni_db_of(s):
+    """The Unicode database `complex()` consults, for the characters of s."""
+    import unicodedata
+    sp = sorted({ord(c) for c in s if ord(c) >= 127 and c.isspace()})
+    dec = sorted({(ord(c), unicodedata.decimal(c)) for c in s
+                  if ord(c) >= 127 and unicodedata.decimal(c, None) is not None})
+    return {"sp": sp, "dec": [list(p) for p in dec]}
+
+
 def in_child(fn):
     """Run fn in a forked child: a segfault is a result here, not the end of the run."""
     rd, wr = os.pipe()
@@ -1740,6 +1749,77 @@ class CsvArea:
         return {"mod": "textlibs", "fn": "csv.sniff", "s": cps(s),
                 "delims": r.choice([None, None, None, cps(",;"), cps(","), cps("\t"), cps("abc"), cps(":|"), cps('"'), []])}
 
+    HH_CELLS = ["1", "1j", "nan", "inf", "1e5", "0x10", " 1 ", "1_0", "-2.5", "j", "-J", "(1+2j)", "( 1 )", "1e400",
+                "+1-2j", "infinity", "abc", "", "x", "name", "id", "i", "\u0661", "\xa01", "1\xa0", "1__0", "(1", "a b",
+                '"q,1"', '"2"', '""', "e", "12", "123", "\U0001f600", "1e", "-", "+j", "nanj", "1 j", '"ab"', '"x y"', '"1j"']
+
+    @classmethod
+    def gen_has_header(cls, r):
+        """Samples for Sniffer.has_header: numeric-looking columns, ragged rows, more than 21 rows."""
+        width = r.choice([1, 2, 2, 3, 3, 3, 4])
+        pool = r.sample(cls.HH_CELLS, r.randint(2, 10))
+        def row(w):
+            return ",".join(r.choice(pool) for _ in range(w))
+        header = r.choice([row(width), ",".join(r.choice(["a", "name", "i", "j", "inf", "1", "xy", "J", "nan", ""])
+                                                 for _ in range(width))])
+        typed = r.random() < 0.15
+        if typed:
+            # QUOTE_STRINGS / QUOTE_NOTNULL: float and None cells reach len() and complex()
+            pool = ['"ab"', '"cd"', '"xy"', '""', '"1"']
+            header = ",".join(r.choice(["1", "", "2.5", '"h"', '"hh"']) for _ in range(width))
+        n = r.choice([0, 1, 2, 3, 3, 5, 8, 20, 21, 22, 23, 30])
+        rows = [header]
+        for _ in range(n):
+            w = width if r.random() < 0.8 else r.choice([max(0, width - 1), width + 1, 0])
+            rows.append(row(w))
+        nl = r.choice(["\n", "\n", "\n", "\r\n", "\r"])
+        s = nl.join(rows) + r.choice([nl, nl, ""])
+        if r.random() < 0.1:
+            s = "".join(r.choice(cls.SNIFF) for _ in range(r.randint(0, 12)))
+        c = {"mod": "textlibs", "fn": "csv.has_header", "s": cps(s),
+             "limit": r.choice([131072] * 8 + [3, 0]), "db": uni_db_of(s)}
+        x = r.random()
+        if typed:
+            c["sniff"] = {"ok": {"dsub": {"base": [["quoting", {"i": r.choice([4, 5])}]], "attrs": [], "init": {"ok": None}}}}
+        elif x < 0.5:
+            c["sniff"] = None
+        elif x < 0.6:
+            c["sniff"] = {"raise": r.choice([["ValueError", "boom"], ["TypeError", "boom"]])}
+        else:
+            q = {"i": r.choice([0, 1, 2, 3, 4, 5])}
+            c["sniff"] = {"ok": r.choice([
+                {"cls": "excel"}, {"cls": "unix_dialect"}, {"cls": "excel_tab"}, {"d": cps("excel")}, {"s": cps("excel")},
+                {"s": cps("nope")}, None, {"i": 1},
+                {"dsub": {"base": [["quoting", q]], "attrs": [], "init": {"ok": None}}},
+                {"dsub": {"base": [["quoting", q]], "attrs": [], "init": {"ok": None}}},
+                {"dsub": {"base": [["quoting", {"i": 4}]], "attrs": [], "init": {"ok": None}}},
+                {"dsub": {"base": [["quoting", {"i": 5}]], "attrs": [], "init": {"ok": None}}},
+                {"dsub": {"base": [["quoting", q], ["skipinitialspace", {"b": True}]], "attrs": [], "init": {"ok": None}}},
+                {"dsub": {"base": [["strict", {"b": True}]], "attrs": [], "init": {"ok": None}}},
+                cls.dsub(r), spec_obj(r)])}
+        return c
+
+    @classmethod
+    def run_has_header(cls, c):
+        spec = c["sniff"]
+
+        def body():
+            old = csv.field_size_limit(c["limit"])
+            try:
+                if spec is None:
+                    sn = csv.Sniffer()
+                else:
+                    class S(csv.Sniffer):
+                        def sniff(self, sample, delimiters=None):
+                            if "raise" in spec:
+                                raise mk_exc(spec["raise"])
+                            return csv_obj(spec["ok"], CsvCtx())
+                    sn = S()
+                return sn.has_header(txt(c["s"]))
+            finally:
+                csv.field_size_limit(old)
+        return common.py_result(body)
+
     @classmethod
     def dsub(cls, r):
         exc = r.choice([["ValueError", "boom"], ["TypeError", "DSub.__init__() takes 1 positional argument but 2 were given"]])
@@ -1786,6 +1866,8 @@ class CsvArea:
     def gen(cls, r):
         if os.environ.get("CSV_SNIFF") == "1" or r.random() < 0.1:
             return cls.gen_sniff(r)
+        if os.environ.get("CSV_HH") == "1" or r.random() < 0.1:
+            return cls.gen_has_header(r)
         if os.environ.get("CSV_DOBJ") == "1" or r.random() < 0.15:
             return cls.gen_dobj(r)
         fn = r.choice(["dialect", "dialect", "reader", "reader", "reader", "reader", "script", "script", "script", "writer",
@@ -1990,6 +2072,8 @@ class CsvArea:
                 return {"d": cps(d.delimiter), "q": cps(d.quotechar), "dq": bool(d.doublequote),
                         "skip": bool(d.skipinitialspace)}
             return common.py_result(sniff_body)
+        if fn == "has_header":
+            return cls.run_has_header(c)
         if fn == "regseq":
             return cls.run_regseq(c)
 
