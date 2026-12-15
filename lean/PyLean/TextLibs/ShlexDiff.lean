@@ -27,7 +27,7 @@ def excOf (j : Json) : Except String PyExc := do
     | "OverflowError" => .overflowError msg
     | c => .named c msg
 
-/-- A stream: `{"s": [...], "fail": k, "close": true}`. -/
+/-- A stream: `{"s": [...], "fail": k, "close": true, "name": [...], "strerr": true}`. -/
 def srcJ (j : Json) : Except String Src := do
   let s ← nats (← field j "s")
   let failAt : Option (Nat × PyExc) := match j.getObjVal? "fail" with
@@ -36,7 +36,12 @@ def srcJ (j : Json) : Except String Src := do
   let closeErr : Option PyExc := match j.getObjVal? "close" with
     | .ok (.bool true) => some (.valueError "closefail")
     | _ => none
-  return { data := s, failAt, closeErr }
+  let strv : Py (List Nat) ← match j.getObjVal? "strerr" with
+    | .ok (.bool true) => pure (Except.error (PyExc.valueError "streamstrfail"))
+    | _ => match j.getObjVal? "name" with
+      | .ok v => do let s ← nats v; pure (Except.ok s)
+      | .error _ => pure (Except.ok (toCps "<ShlexStream>"))
+  return { data := s, failAt, closeErr, strv }
 
 /-- An `infile`: `null`, a `str`, or `{"obj": [...]}` / `{"objerr": true}`. -/
 def infJ (j : Json) : Except String Inf :=
@@ -69,6 +74,22 @@ def lnJ (j : Json) : Except String LArg :=
       | .ok v => return .num tn (.error (← excOf v))
       | .error _ => return .other tn
 
+/-- A `debug`: `{"int": v}`, `{"half": h}` (the float `h / 2`), `{"str": [...]}` or `{"none": true}`. -/
+def dbgJ (j : Json) : Except String Dbg := do
+  match j.getObjVal? "int" with
+  | .ok v => return Dbg.ofInt (← v.getInt?)
+  | .error _ => match j.getObjVal? "half" with
+    | .ok v => return Dbg.ofHalf (← v.getInt?)
+    | .error _ => match j.getObjVal? "str" with
+      | .ok v => return Dbg.noCmp "str" !(← nats v).isEmpty
+      | .error _ => return Dbg.noCmp "NoneType" false
+
+/-- A non-negative `lineno` to set: an int or `{"p10": k}`. -/
+def natJ (j : Json) : Except String Nat :=
+  match j.getObjVal? "p10" with
+  | .ok v => do return 10 ^ (← v.getNat?)
+  | .error _ => j.getNat?
+
 def tokJ (t : Option (List Nat)) : Json := match t with | some x => toJson x | none => Json.null
 
 def infEnc : Inf → Json
@@ -76,62 +97,81 @@ def infEnc : Inf → Json
   | .str s => toJson s
   | .obj _ => Json.str "obj"
 
+/-- `lineno` as `[lineno % 1000003, lineno.bit_length()]`, so that a huge one fits in JSON. -/
+def lnEnc (n : Nat) : Json := toJson [n % 1000003, if n = 0 then 0 else Nat.log2 n + 1]
+
 def stateJ (o : Obj) : Json :=
-  Json.arr #[infEnc o.infile, toJson o.l.lineno, tokJ (o.l.state.map (fun c => [c])), toJson o.l.token,
+  Json.arr #[infEnc o.infile, lnEnc o.l.lineno, tokJ (o.l.state.map (fun c => [c])), toJson o.l.token,
     toJson o.filestack.length, toJson o.l.pushback]
+
+/-- The state reported at the end of a case: `stateJ`, `_pushback_chars` (when there are
+punctuation characters) and what is left to read in `instream`. -/
+def finalJ (o : Obj) : Json :=
+  Json.arr #[stateJ o, if o.c.punct.isEmpty then Json.null else toJson o.l.chars, toJson o.l.src.data]
+
+/-- What was printed, as one text. -/
+def outJ (o : Obj) : Json := toJson (o.l.out.flatMap (· ++ [10]))
 
 /-- The hook of a case. -/
 def hookJ (mode : String) (files : List (List Nat × List Nat)) : Hook :=
   match mode with
-  | "none" => fun o _ => .ok (o, none)
-  | "raise" => fun _ _ => .error (.valueError "hookfail")
+  | "none" => fun o _ => (o, .ok none)
+  | "raise" => fun o _ => (o, .error (.valueError "hookfail"))
   | "inc" => fun o t =>
-    if t == some (toCps "inc") then .ok (o, some (.str (toCps "inc"), .str (toCps "p q"))) else .ok (o, none)
+    (o, if t == some (toCps "inc") then .ok (some (.str (toCps "inc"), .str (toCps "p q"))) else .ok none)
   | _ => sourcehook (fun nm => match files.lookup nm with
     | some c => .ok { data := c }
     | none => .error (.named "FileNotFoundError" ("nofile " ++ strOf nm)))
 
 def errJ (e : PyExc) : Json := Json.mkObj [("exc", toJson e.className), ("msg", toJson e.message)]
 
-/-- Run the ops of a `shlex.obj` case, stopping at the first exception. -/
-def runOps (H : Hook) (n : Nat) : List Json → Obj → Except String (List Json)
-  | [], _ => pure []
+/-- Run the ops of a `shlex.obj` case, stopping at the first exception; the object at the end. -/
+def runOps (H : Hook) (n : Nat) : List Json → Obj → Except String (List Json × Obj)
+  | [], o => pure ([], o)
   | op :: rest, o => do
     let a ← op.getArr?
     let k ← (a.getD 0 Json.null).getStr?
     let arg (i : Nat) := a.getD i Json.null
-    let step (r : Py (Obj × Json)) : Except String (List Json) :=
+    let step (r : Obj × Py Json) : Except String (List Json × Obj) :=
       match r with
-      | .error e => pure [errJ e]
-      | .ok (o', v) => do return Json.mkObj [("ok", v)] :: (← runOps H n rest o')
+      | (o', .error e) => pure ([errJ e], o')
+      | (o', .ok v) => do
+        let (js, o'') ← runOps H n rest o'
+        return (Json.mkObj [("ok", v)] :: js, o'')
     match k with
-    | "get" => step ((getTok H n o).map fun (o', t) => (o', tokJ t))
-    | "next" => step ((nextTok H n o).map fun (o', t) => (o', tokJ t))
-    | "push" => step (.ok (pushToken o (← nats (arg 1)), Json.null))
+    | "get" => step (match getTok H n o with | (o', r) => (o', r.map tokJ))
+    | "next" => step (match nextTok H n o with | (o', r) => (o', r.map tokJ))
+    | "push" => step (match pushToken o (← nats (arg 1)) with | (o', r) => (o', r.map fun _ => Json.null))
     | "psrc" =>
       let sj := arg 1
       let ns : StreamArg ← match sj.getObjVal? "str" with
         | .ok v => pure (.str (← nats v))
         | .error _ => pure (.stream (← srcJ sj))
-      step (.ok (pushSource o ns (← infJ (arg 2)), Json.null))
-    | "pop" => step ((popSource o).map fun o' => (o', Json.null))
+      step (match pushSource o ns (← infJ (arg 2)) with | (o', r) => (o', r.map fun _ => Json.null))
+    | "pop" => step (match popSource o with | (o', r) => (o', r.map fun _ => Json.null))
     | "hook" =>
       let t : Option (List Nat) ← match arg 1 with
         | .null => pure none
         | v => pure (some (← nats v))
-      step ((H o t).map fun (o', r) =>
-        (o', match r with
+      step (match H o t with
+        | (o', r) => (o', r.map fun r => match r with
           | some (.str nm, .stream s) => Json.arr #[toJson nm, toJson s.data]
           | some (.str nm, .str c) => Json.arr #[toJson nm, toJson c]
           | _ => Json.null))
-    | "lead" => step ((errorLeader 4300 o (← infJ (arg 1)) (← lnJ (arg 2))).map fun r => (o, toJson r))
-    | "print" =>
-      let (ls, r) := printTokens H n (n + 2) o
-      match r with
-      | .error e => pure [Json.mkObj [("lines", toJson ls), ("end", errJ e)]]
-      | .ok o' => do return Json.mkObj [("lines", toJson ls), ("end", Json.null)] :: (← runOps H n rest o')
-    | "state" => step (.ok (o, stateJ o))
+    | "lead" => step (o, (errorLeader 4300 o (← infJ (arg 1)) (← lnJ (arg 2))).map toJson)
+    | "print" => step (match printTokens H n (n + 2) o with | (o', r) => (o', r.map fun _ => Json.null))
+    | "state" => step (o, .ok (stateJ o))
+    | "dbg" => step ({ o with c := { o.c with debug := ← dbgJ (arg 1) } }, .ok Json.null)
+    | "setln" => step ({ o with l := { o.l with lineno := ← natJ (arg 1) } }, .ok Json.null)
     | _ => throw s!"unknown op {k}"
+
+/-- An item of `join`: a `str`, or an object with a `__bool__` that returns or raises. -/
+def qargJ (j : Json) : Except String QArg :=
+  match j with
+  | .arr _ => do return .str (← nats j)
+  | _ => match j.getObjVal? "raise" with
+    | .ok _ => pure (.other "Obj" (.error (.valueError "boom")))
+    | .error _ => do return .other "Obj" (.ok (← getBool j "truth"))
 
 def run (fn : String) (j : Json) : Except String Json := do
   match fn with
@@ -159,10 +199,21 @@ def run (fn : String) (j : Json) : Except String Json := do
     let src : Option (List Nat) ← match (← field j "source") with
       | .null => pure none
       | v => pure (some (← nats v))
-    let o := { o with source := src, c := { o.c with whitespaceSplit := ← getBool j "wsplit" } }
+    let d ← match j.getObjVal? "debug" with
+      | .ok v => dbgJ v
+      | .error _ => pure (Dbg.ofInt 0)
+    let c0 := o.c
+    let c : Cfg := { c0 with
+      whitespaceSplit := ← getBool j "wsplit"
+      commenters := ← strOpt j "commenters" c0.commenters
+      quotes := ← strOpt j "quotes" c0.quotes
+      escape := ← strOpt j "escape" c0.escape
+      debug := d }
+    let o := { o with source := src, c }
     let n := (← getNat j "size") * 3 + 40
     let ops ← (← field j "ops").getArr?
-    return Json.mkObj [("ok", Json.arr (← runOps (hookJ (← getStr j "hook") files) n ops.toList o).toArray)]
+    let (rs, o) ← runOps (hookJ (← getStr j "hook") files) n ops.toList o
+    return Json.mkObj [("ok", Json.mkObj [("ops", Json.arr rs.toArray), ("final", finalJ o), ("stdout", outJ o)])]
   | "shlex.lex" =>
     let s ← nats (← field j "s")
     let posix ← getBool j "posix"
@@ -179,7 +230,7 @@ def run (fn : String) (j : Json) : Except String Json := do
       escape := ← strOpt j "escape" c0.escape }
     let n := s.length * 3 + 16
     return encPy (fun (r : List (Option (List Nat))) => toJson r)
-      (listAll (fun o _ => .ok (o, none)) n (n + 2) { o0 with c })
+      (listAll (fun o _ => (o, .ok none)) n (n + 2) { o0 with c })
   | "shlex.quote" =>
     let a : QArg ← match j.getObjVal? "s" with
       | .ok v => pure (.str (← nats v))
@@ -190,8 +241,11 @@ def run (fn : String) (j : Json) : Except String Json := do
         pure (.other "Obj" t)
     return encPy (fun (r : List Nat) => toJson r) (quote a)
   | "shlex.join" =>
-    let args ← (← (← field j "args").getArr?).toList.mapM nats
-    return encPy (fun (r : List Nat) => toJson r) (.ok (joinS args) : Py (List Nat))
+    let items ← (← (← field j "args").getArr?).toList.mapM qargJ
+    let stop : Option PyExc := match j.getObjVal? "stop" with
+      | .ok (.bool true) => some (.valueError "iterfail")
+      | _ => none
+    return encPy (fun (r : List Nat) => toJson r) (join items stop)
   | _ => throw s!"unknown fn {fn}"
 
 end PyLean.TextLibs.Shlex

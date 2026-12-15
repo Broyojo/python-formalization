@@ -8,6 +8,8 @@ open PyLean
 
 set_option linter.unusedSimpArgs false
 
+attribute [local simp] disp dbg Dbg.ofInt
+
 /-- The lexer of `split(s)`, with `wordchars` left free: the walk does not depend on it. -/
 def scOf (W : List Nat) : Cfg :=
   { posix := true, commenters := [], wordchars := W, whitespace := [32, 9, 13, 10], whitespaceSplit := true,
@@ -97,23 +99,23 @@ theorem five_step : readToken (scOf W) (f + 5) q e (M (39 :: 34 :: 39 :: 34 :: 3
 /-- The end of a token, at a space. -/
 theorem end_space (hq : !t.isEmpty || q = true) :
     readToken (scOf W) (f + 1) q e (M (32 :: d) (some 97) t n) =
-      .ok (M d (some 32) [] n, if !q && t.isEmpty then none else some t) := by
+      (M d (some 32) [] n, .ok (if !q && t.isEmpty then none else some t)) := by
   rw [rt_read, step]
   have h1 : (!t.isEmpty || q) = true := hq
   simp [scOf, M, finish, h1]
 
 /-- The end of a token, at the end of the text. -/
 theorem end_eof : readToken (scOf W) (f + 1) q e (M [] (some 97) t n) =
-    .ok (M [] none [] n, if !q && t.isEmpty then none else some t) := by
+    (M [] none [] n, .ok (if !q && t.isEmpty then none else some t)) := by
   rw [rt_eof, step]
   simp [scOf, M, finish]
 
 /-- After the end of the text, `read_token` gives `None`, the `eof` of POSIX mode. -/
-theorem past_end : readToken (scOf W) (f + 1) false e (M [] none [] n) = .ok (M [] none [] n, none) := by
+theorem past_end : readToken (scOf W) (f + 1) false e (M [] none [] n) = (M [] none [] n, .ok none) := by
   rw [rt_eof, step]
   simp [scOf, M, finish]
 
-theorem blank_end : readToken (scOf W) (f + 1) false e (M [] (some 32) [] n) = .ok (M [] none [] n, none) := by
+theorem blank_end : readToken (scOf W) (f + 1) false e (M [] (some 32) [] n) = (M [] none [] n, .ok none) := by
   rw [rt_eof, step]
   simp [scOf, M, finish]
 
@@ -170,8 +172,8 @@ a space, or the end of the text. -/
 theorem token_go (W : List Nat) (hW : W.contains 39 = false) (a : List Nat) (e n f : Nat)
     (hf : (quoteS a).length + 2 ≤ f) :
     (∀ d, ∃ n', readToken (scOf W) f false e (M (quoteS a ++ 32 :: d) (some 32) [] n) =
-      .ok (M d (some 32) [] n', some a)) ∧
-    (∃ n', readToken (scOf W) f false e (M (quoteS a) (some 32) [] n) = .ok (M [] none [] n', some a)) := by
+      (M d (some 32) [] n', .ok (some a))) ∧
+    (∃ n', readToken (scOf W) f false e (M (quoteS a) (some 32) [] n) = (M [] none [] n', .ok (some a))) := by
   by_cases h0 : a.isEmpty = true
   · have ha : a = [] := by simpa using h0
     subst ha
@@ -247,17 +249,17 @@ theorem token_go (W : List Nat) (hW : W.contains 39 = false) (a : List Nat) (e n
 def OS (W d : List Nat) (st : Option Nat) (t : List Nat) (n : Nat) : Obj :=
   { c := scOf W, l := M d st t n, infile := .none, eof := none }
 
-/-- With no pushback, no `source` and no stacked file, `get_token` is `read_token`. -/
+/-- With no pushback, no `source`, no stacked file and `debug` false at 1, `get_token` is
+`read_token`. -/
 theorem getTok_plain (H : Hook) (F : Nat) (o : Obj) (h1 : o.l.pushback = []) (h2 : o.source = none)
-    (h3 : o.filestack = []) : getTok H (F + 1) o = readTokO F o := by
+    (h3 : o.filestack = []) (hd : o.c.debug.ge 1 = .ok false) : getTok H (F + 1) o = readTokO F o := by
   rw [getTok, h1]
   simp only
   unfold readTokO
-  cases hr : readToken o.c F false 32 o.l with
-  | error e => rfl
-  | ok p =>
-    obtain ⟨l, raw⟩ := p
-    simp only [h2, Option.isSome_none, Bool.false_eq_true, if_false]
+  rcases hr : readToken o.c F false 32 o.l with ⟨l, r⟩
+  rcases r with e | raw
+  · rfl
+  · simp only [h2, Option.isSome_none, Bool.false_eq_true, if_false]
     cases F with
     | zero =>
       rw [eofLoop]
@@ -265,28 +267,27 @@ theorem getTok_plain (H : Hook) (F : Nat) (o : Obj) (h1 : o.l.pushback = []) (h2
       · simp only [he, if_true, h3, List.isEmpty_nil]
         have : raw = o.eof := by simpa using he
         rw [this]
-      · simp [he]
+      · simp [he, tokTail, hd]
     | succ g =>
       rw [eofLoop]
       by_cases he : (raw == o.eof) = true
       · simp only [he, if_true, h3]
         have : raw = o.eof := by simpa using he
         rw [this]
-      · simp [he]
+      · simp [he, tokTail, hd]
 
 theorem getTok_OS (H : Hook) (W : List Nat) (F : Nat) (d : List Nat) (st : Option Nat) (t : List Nat) (n : Nat) :
     getTok H (F + 1) (OS W d st t n) =
-      match readToken (scOf W) F false 32 (M d st t n) with
-      | .error e => .error e
-      | .ok (l, raw) => .ok ({ OS W d st t n with l }, raw) := by
-  rw [getTok_plain H F _ rfl rfl rfl]
+      ({ OS W d st t n with l := (readToken (scOf W) F false 32 (M d st t n)).1 },
+        (readToken (scOf W) F false 32 (M d st t n)).2) := by
+  rw [getTok_plain H F _ rfl rfl rfl rfl]
   rfl
 
 theorem listAll_succ (H : Hook) (F calls : Nat) (o : Obj) : listAll H F (calls + 1) o =
     match nextTok H F o with
-    | .error .stopIteration => .ok []
-    | .error e => .error e
-    | .ok (o, t) =>
+    | (_, .error .stopIteration) => .ok []
+    | (_, .error e) => .error e
+    | (o, .ok t) =>
       match listAll H F calls o with
       | .error e => .error e
       | .ok r => .ok (t :: r) := by
@@ -306,10 +307,10 @@ theorem lex_go (H : Hook) (W : List Nat) (hW : W.contains 39 = false) (F : Nat) 
     obtain ⟨c2, rfl⟩ : ∃ c, calls = c + 1 + 1 := ⟨calls - 2, by simp at hc; omega⟩
     obtain ⟨n', h⟩ := (token_go W hW hd 32 n F (hf hd (by simp))).2
     obtain ⟨g, rfl⟩ : ∃ g, F = g + 1 := ⟨F - 1, by omega⟩
-    have h1 : nextTok H (g + 1 + 1) (OS W (quoteS hd) (some 32) [] n) = .ok (OS W [] none [] n', some hd) := by
+    have h1 : nextTok H (g + 1 + 1) (OS W (quoteS hd) (some 32) [] n) = (OS W [] none [] n', .ok (some hd)) := by
       rw [nextTok, getTok_OS, h]
       rfl
-    have h3 : nextTok H (g + 1 + 1) (OS W [] none [] n') = .error .stopIteration := by
+    have h3 : nextTok H (g + 1 + 1) (OS W [] none [] n') = (OS W [] none [] n', .error .stopIteration) := by
       rw [nextTok, getTok_OS, past_end W g 32 n']
       rfl
     simp only [List.map_cons, List.map_nil, List.intercalate_singleton]
@@ -324,7 +325,7 @@ theorem lex_go (H : Hook) (W : List Nat) (hW : W.contains 39 = false) (F : Nat) 
       simp [List.intercalate_cons_cons]
     obtain ⟨n', h⟩ := (token_go W hW hd 32 n F (hf hd (by simp))).1 (List.intercalate [32] ((b :: rest).map quoteS))
     have h1 : nextTok H (F + 1) (OS W (quoteS hd ++ 32 :: List.intercalate [32] ((b :: rest).map quoteS)) (some 32) [] n) =
-        .ok (OS W (List.intercalate [32] ((b :: rest).map quoteS)) (some 32) [] n', some hd) := by
+        (OS W (List.intercalate [32] ((b :: rest).map quoteS)) (some 32) [] n', .ok (some hd)) := by
       rw [nextTok, getTok_OS, h]
       rfl
     rw [hj, listAll_succ, h1]
@@ -389,8 +390,8 @@ theorem joinRoundTrip_proven : JoinRoundTrip := by
   | [] =>
     show listAll _ (0 * 2 + 7 + 1) (0 + 2) (OS _ [] (some 32) [] 1) = _
     rw [listAll_succ]
-    have h : nextTok (fun o _ => .ok (o, none)) (0 * 2 + 7 + 1) (OS (wordcharsOf true) [] (some 32) [] 1) =
-        .error .stopIteration := by
+    have h : nextTok (fun o _ => (o, .ok none)) (0 * 2 + 7 + 1) (OS (wordcharsOf true) [] (some 32) [] 1) =
+        (OS (wordcharsOf true) [] none [] 1, .error .stopIteration) := by
       rw [nextTok, getTok_OS, show (7 : Nat) = 6 + 1 from rfl, blank_end]
       rfl
     rw [h]
@@ -398,7 +399,7 @@ theorem joinRoundTrip_proven : JoinRoundTrip := by
   | hd :: rest =>
     obtain ⟨h1, h2⟩ := join_len rest hd
     generalize hT : List.intercalate [32] ((hd :: rest).map quoteS) = T at *
-    have := lex_go (fun o _ => .ok (o, none)) (wordcharsOf true) word_no_quote (T.length * 2 + 7) rest (T.length + 2) 1 hd
+    have := lex_go (fun o _ => (o, .ok none)) (wordcharsOf true) word_no_quote (T.length * 2 + 7) rest (T.length + 2) 1 hd
       (fun a ha => by have := h2 a ha; omega) (by simp at h1; omega) (by omega)
     rw [hT] at this
     exact this
@@ -413,26 +414,129 @@ theorem quoteRejectsNonStr_refuted : ¬QuoteRejectsNonStr := by
   obtain ⟨m, hm⟩ := h "NoneType" false
   cases hm
 
-/-- A stream that raises stops the lexer with that exception, on the first read it reaches. -/
+/-- A stream that raises stops the lexer with that exception, on the first read it reaches, with
+the lexer as it was. -/
 def StreamFailurePasses : Prop :=
-  ∀ (c : Cfg) (f : Nat) (q : Bool) (e0 : Nat) (d : List Nat) (e : PyExc) (l : Lx),
-    l.src = { data := d, failAt := some (0, e) } → l.chars = [] →
-    readToken c (f + 1) q e0 l = .error e
+  ∀ (c : Cfg) (f : Nat) (q : Bool) (e0 : Nat) (e : PyExc) (l : Lx),
+    l.src.failAt = some (0, e) → l.chars = [] →
+    readToken c (f + 1) q e0 l = (l, .error e)
 
 theorem streamFailurePasses_proven : StreamFailurePasses := by
-  intro c f q e0 d e l h1 h2
+  intro c f q e0 e l h1 h2
   rw [readToken]
   simp [h1, h2, Src.read1]
 
 /-- A closing quote is required in either mode, and its absence is the `ValueError` the docs of
-`split` imply: an open quote at the end of the text raises, whatever was read. -/
+`split` imply: an open quote at the end of the text raises, whatever was read, and the partial
+token, the state and the line stay for the caller to examine. -/
 def OpenQuoteRaises : Prop :=
   ∀ (W t : List Nat) (f n : Nat) (q : Bool) (e : Nat),
-    readToken (scOf W) (f + 1) q e (M [] (some 39) t n) = .error (.valueError "No closing quotation")
+    readToken (scOf W) (f + 1) q e (M [] (some 39) t n) = (M [] (some 39) t n, .error (.valueError "No closing quotation"))
 
 theorem openQuoteRaises_proven : OpenQuoteRaises := by
   intro W t f n q e
   rw [rt_eof, step]
   simp [scOf, M]
+
+/-! ### `quote` and `join` -/
+
+/-- `safe_chars`, `Lib/shlex.py:329-331`, as the source lists them. -/
+def safeChars : List Nat :=
+  toCps "%+,-./0123456789:=@ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz"
+
+theorem safeChar_small : ∀ c, c < 128 → (safeChar c = true ↔ c ∈ safeChars) := by
+  decide +kernel
+
+theorem safeChars_lt : ∀ c ∈ safeChars, c < 128 := by
+  decide +kernel
+
+theorem safeChar_iff (c : Nat) : safeChar c = true ↔ c ∈ safeChars := by
+  by_cases h : c < 128
+  · exact safeChar_small c h
+  · constructor
+    · intro hs
+      simp only [safeChar, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hs
+      omega
+    · intro hm
+      exact absurd (safeChars_lt c hm) h
+
+/-- `quote(s)`, `Lib/shlex.py:320-338`: a false object gives `''` before any type check (the error
+of its `__bool__` raised), and a true object that is not a `str` raises `TypeError` naming its
+class. A `str`: empty gives `''`; one whose every character is in `safe_chars` (ASCII letters,
+digits and `%+,-./:=@_`, nothing else, so no non-ASCII letter) comes back unchanged; any other is
+put in single quotes with each `'` written `'"'"'`. The witnesses, run on 3.15.2: `é` is quoted,
+and `a-b_c.d/e:f,g=h+i@j%k` is not. -/
+def QuoteSpec : Prop :=
+  (∀ cls e, quote (.other cls (.error e)) = .error e) ∧
+  (∀ cls, quote (.other cls (.ok false)) = .ok (toCps "''")) ∧
+  (∀ cls, quote (.other cls (.ok true)) = .error (.typeError s!"expected string object, got '{cls}'")) ∧
+  quote (.str []) = .ok (toCps "''") ∧
+  (∀ s, s ≠ [] → (∀ c ∈ s, c ∈ safeChars) → quote (.str s) = .ok s) ∧
+  (∀ s, (∃ c ∈ s, c ∉ safeChars) →
+    quote (.str s) = .ok ([39] ++ s.flatMap (fun c => if c = 39 then toCps "'\"'\"'" else [c]) ++ [39])) ∧
+  quote (.str [233]) = .ok (toCps "'é'") ∧
+  quote (.str (toCps "a-b_c.d/e:f,g=h+i@j%k")) = .ok (toCps "a-b_c.d/e:f,g=h+i@j%k")
+
+theorem quoteSpec_proven : QuoteSpec := by
+  refine ⟨fun cls e => rfl, fun cls => rfl, fun cls => rfl, rfl, fun s hs ha => ?_, fun s ⟨c, hc, hn⟩ => ?_,
+    by decide +kernel, by decide +kernel⟩
+  · have h1 : s.isEmpty = false := by cases s <;> simp_all
+    have h2 : s.all safeChar = true := by
+      simp only [List.all_eq_true]
+      exact fun c hc => (safeChar_iff c).2 (ha c hc)
+    simp [quote, quoteS, h1, h2]
+  · have h1 : s.isEmpty = false := by cases s <;> simp_all
+    have h2 : s.all safeChar = false := by
+      rw [Bool.eq_false_iff]
+      intro h
+      simp only [List.all_eq_true] at h
+      exact hn ((safeChar_iff c).1 (h c hc))
+    have hq : toCps "'\"'\"'" = [39, 34, 39, 34, 39] := by decide
+    simp only [quote, quoteS, h1, h2, quoteBody, hq, Bool.false_eq_true, if_false, List.cons_append,
+      List.nil_append, beq_iff_eq]
+
+/-- `join(split_command)`, `Lib/shlex.py:315-317`: each item is quoted in order (`QuoteSpec`), the
+first error of `quote` is raised, then the iterable's own error, and otherwise the quoted items are
+joined with one space. For a list of strings, `split` gives the list back (`JoinRoundTrip`). The
+witness, run on 3.15.2: `join(['a b', "it's", '', 'x', 'é'])` is `'a b' 'it'"'"'s' '' x 'é'`. -/
+def JoinSpec : Prop :=
+  QuoteSpec ∧ JoinRoundTrip ∧
+  (∀ items qs, items.mapM quote = .ok qs → join items none = .ok (List.intercalate [32] qs)) ∧
+  (∀ items qs e, items.mapM quote = .ok qs → join items (some e) = .error e) ∧
+  (∀ pre x rest stop e, (∀ y ∈ pre, ∃ q, quote y = .ok q) → quote x = .error e →
+    join (pre ++ x :: rest) stop = .error e) ∧
+  (∀ ss : List (List Nat), (ss.map QArg.str).mapM quote = .ok (ss.map quoteS)) ∧
+  join ([toCps "a b", toCps "it's", [], toCps "x", [233]].map QArg.str) none =
+    .ok (toCps "'a b' 'it'\"'\"'s' '' x 'é'")
+
+theorem mapM_quote_err : ∀ (pre : List QArg) (x : QArg) (rest : List QArg) (e : PyExc),
+    (∀ y ∈ pre, ∃ q, quote y = .ok q) → quote x = .error e → (pre ++ x :: rest).mapM quote = .error e := by
+  intro pre
+  induction pre with
+  | nil =>
+    intro x rest e _ hx
+    simp [List.mapM_cons, hx]
+    rfl
+  | cons y t ih =>
+    intro x rest e hp hx
+    obtain ⟨q, hq⟩ := hp y (by simp)
+    have := ih x rest e (fun z hz => hp z (by simp [hz])) hx
+    simp only [List.cons_append, List.mapM_cons, hq, this]
+    rfl
+
+theorem mapM_quote_str : ∀ ss : List (List Nat), (ss.map QArg.str).mapM quote = .ok (ss.map quoteS) := by
+  intro ss
+  induction ss with
+  | nil => rfl
+  | cons s t ih =>
+    simp only [List.map_cons, List.mapM_cons, ih]
+    rfl
+
+theorem joinSpec_proven : JoinSpec := by
+  refine ⟨quoteSpec_proven, joinRoundTrip_proven, fun items qs h => ?_, fun items qs e h => ?_,
+    fun pre x rest stop e hp hx => ?_, mapM_quote_str, by decide +kernel⟩
+  · simp [join, h]
+  · simp [join, h]
+  · simp [join, mapM_quote_err pre x rest e hp hx]
 
 end PyLean.TextLibs.Shlex

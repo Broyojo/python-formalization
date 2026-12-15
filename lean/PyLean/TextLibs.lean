@@ -849,35 +849,45 @@ def shlexObjEntries : List Entry := [
     source := "Lib/shlex.py:183-189", status := .proven
     prop := ``OpenQuoteRaises, thm := some ``openQuoteRaises_proven },
   { id := "textlibs-shlex-read-token", pyFile := "Lib/shlex.py", pyFns := ["shlex.read_token"]
-    statement := "read_token takes nextchar from _pushback_chars or read(1) (its error raised), then runs one turn of its loop per state (None, ' ', quotes, escape, 'a'/'c', other) exactly as the source orders its tests, breaking with the token (None when empty and unquoted in POSIX mode) or continuing, and raising 'No closing quotation' / 'No escaped character' at EOF."
+    statement := "read_token takes nextchar from _pushback_chars or read(1) (its error raised with the lexer unchanged), counts a newline, prints the debug>=3 trace, then runs one turn of its loop per state (None, ' ', quotes, escape, 'a'/'c', other) exactly as the source orders its tests, with each debug>=2 print, breaking with the token (None when empty and unquoted in POSIX mode; token cleared, then the debug>1 raw-token print) or continuing, and raising 'No closing quotation' / 'No escaped character' at EOF with the partial token, state and line left on the lexer."
     source := "Lib/shlex.py:131-275", status := .proven
-    prop := ``ReadTokenSpec, thm := some ``readTokenSpec_proven
-    notes := "ShlexStep.lean StepSpec, every branch for any continuation. Scope: debug is 0." },
+    prop := ``ReadTokenObjSpec, thm := some ``readTokenObjSpec_proven
+    notes := "ShlexStep.lean (DbgSpec, FinishSpec, StepSpec, DispSpec: every branch for any continuation, the lexer state returned on every path) and ShlexObjProps.lean witnesses run on 3.15.2. debug is any object (Dbg: >=, > and truth, each may raise); print succeeds (scope)." },
   { id := "textlibs-shlex-init", pyFile := "Lib/shlex.py", pyFns := ["shlex.__init__"]
     statement := "shlex() sets instream (StringIO of a str, the stream, or sys.stdin with infile None), eof, every setting, and word characters exactly: ASCII word characters, Latin-1 letters in POSIX mode, ~-./*?= with punctuation characters, minus the punctuation characters."
     source := "Lib/shlex.py:17-64", status := .proven
     prop := ``ShlexInitSpec, thm := some ``shlexInitSpec_proven
     notes := "ShlexObj.lean init; ShlexObjProps.lean. Wrong functions rejected on 3.15.2 (mutated shlex.py copies, difftest shlex area, seed 5, 3000 cases): infile kept when instream is None (2974/3000), True giving '();<>|' (2996), wordchars not filtered (2982), eof '' in POSIX mode (hangs)." },
   { id := "textlibs-shlex-push-token", pyFile := "Lib/shlex.py", pyFns := ["shlex.push_token"]
-    statement := "After push_token(t), get_token returns t and leaves the lexer exactly as before the push."
-    source := "docs: shlex.push_token", status := .proven
+    statement := "push_token(t) tests debug >= 1 first (its error raised with nothing pushed), prints 'shlex: pushing token ' + repr(t) when true, then puts t at the front of pushback; with nothing printed, get_token then returns t and leaves the lexer as before the push."
+    source := "Lib/shlex.py:70-74", status := .proven
     prop := ``PushTokenSpec, thm := some ``pushTokenSpec_proven
-    notes := "Wrong functions rejected on 3.15.2: append for appendleft (2996/3000), pushed twice (2930), reversed token (2952)." },
+    notes := "MUTANTS_PUSH_TOKEN" },
   { id := "textlibs-shlex-push-source", pyFile := "Lib/shlex.py", pyFns := ["shlex.push_source"]
-    statement := "push_source stacks (infile, instream, lineno), reads the new stream from line 1 and keeps everything else; pop_source then restores the lexer with state ' '."
-    source := "docs: shlex.push_source, shlex.pop_source", status := .proven
+    statement := "push_source stacks (infile, instream, lineno), reads the new stream from line 1 and keeps everything else; then if debug: prints 'shlex: pushing to file ' + str(newfile) when newfile is not None, else 'shlex: pushing to stream ' + str(newstream), errors raised after the push; with debug false, pop_source then restores the lexer with state ' '."
+    source := "Lib/shlex.py:76-88", status := .proven
     prop := ``PushSourceSpec, thm := some ``pushSourceSpec_proven
-    notes := "Wrong functions rejected on 3.15.2: filestack.append (2999/3000), None newfile keeping infile (2993), no StringIO for a str (2940), state reset to ' ' (2987). The statement also rejects lineno not reset, which the difftest missed." },
+    notes := "MUTANTS_PUSH_SOURCE" },
   { id := "textlibs-shlex-pop-source", pyFile := "Lib/shlex.py", pyFns := ["shlex.pop_source"]
-    statement := "pop_source raises close()'s error first, then IndexError on an empty stack, and otherwise restores the top (infile, instream, lineno) with state ' ' and nothing else changed."
+    statement := "pop_source raises close()'s error first, then IndexError on an empty stack, and otherwise restores the top (infile, instream, lineno); then if debug: prints 'shlex: popping to %s, line %d' of the restored stream and line (str()'s error or %d's digit-limit ValueError raised after the pop, state not reset), then sets state ' '."
     source := "Lib/shlex.py:90-97", status := .proven
     prop := ``PopSourceSpec, thm := some ``popSourceSpec_proven
-    notes := "Wrong functions rejected on 3.15.2: close() after popleft() (2948/3000), state kept (2973), pop() for popleft() (2999)." },
+    notes := "MUTANTS_POP_SOURCE" },
   { id := "textlibs-shlex-get-token", pyFile := "Lib/shlex.py", pyFns := ["shlex.get_token"]
-    statement := "get_token returns a pushed-back token first; otherwise read_token's token, after inclusions through sourcehook and push_source while it equals source, and after pop_source while it equals eof with files stacked; errors pass through in order."
+    statement := "get_token pops a pushed-back token first (then debug >= 1 prints 'shlex: popping token ' + repr); otherwise read_token's token, after inclusions through sourcehook and push_source while it equals source, and after pop_source while it equals eof with files stacked, then debug >= 1 prints 'shlex: token=' + repr(raw) (the token=EOF branch is unreachable); every error carries the object as it was."
     source := "Lib/shlex.py:99-129", status := .proven
     prop := ``GetTokenSpec, thm := some ``getTokenSpec_proven
-    notes := "Scope: a hook does not re-enter the lexer; debug is 0. Wrong functions rejected on 3.15.2: spec ignored (2996/3000), pushback.pop() (2998), read_token() after pop_source (2998). 'if' for 'while raw == self.eof' is equivalent (the inner get_token returns eof only with an empty stack) and passes." },
+    notes := "MUTANTS_GET_TOKEN" },
+  { id := "textlibs-shlex-quote", pyFile := "Lib/shlex.py", pyFns := ["quote"]
+    statement := "quote gives '' for a false object (before the type check), TypeError for a true non-str, '' for '', the string itself when every character is in safe_chars (ASCII letters, digits, %+,-./:=@_), and otherwise the string in single quotes with each ' written '\"'\"'."
+    source := "Lib/shlex.py:320-338", status := .proven
+    prop := ``Shlex.QuoteSpec, thm := some ``Shlex.quoteSpec_proven
+    notes := "MUTANTS_QUOTE" },
+  { id := "textlibs-shlex-join", pyFile := "Lib/shlex.py", pyFns := ["join"]
+    statement := "join quotes each item of the iterable in order (quote's first error raised, then the iteration's), and joins the results with one space; for strings, split(join(args)) == args."
+    source := "Lib/shlex.py:315-317", status := .proven
+    prop := ``JoinSpec, thm := some ``joinSpec_proven
+    notes := "MUTANTS_JOIN" },
   { id := "textlibs-shlex-sourcehook", pyFile := "Lib/shlex.py", pyFns := ["shlex.sourcehook"]
     statement := "sourcehook drops the first and last characters of a name starting with a double quote, joins a relative name to the directory of a str infile, opens it, and returns the name and stream; None and '' raise as newfile[0] does."
     source := "docs: shlex.sourcehook", status := .proven

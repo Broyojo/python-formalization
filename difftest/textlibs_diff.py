@@ -3278,6 +3278,7 @@ class ShlexStream:
     """A stream for shlex: read(1) and readline() of a text, the call numbered `fail` raising."""
 
     def __init__(self, d):
+        self.d = d
         self.inner = io.StringIO(txt(d["s"]))
         self.n = d.get("fail")
         self.close_fail = d.get("close", False)
@@ -3299,6 +3300,36 @@ class ShlexStream:
     def close(self):
         if self.close_fail:
             raise ValueError("closefail")
+
+    def __str__(self):
+        if self.d.get("strerr"):
+            raise ValueError("streamstrfail")
+        if "name" in self.d:
+            return txt(self.d["name"])
+        return "<ShlexStream>"
+
+    def rest(self):
+        return self.inner.getvalue()[self.inner.tell():]
+
+
+SHLEX_SIO = re.compile(r"<_io\.StringIO object at 0x[0-9a-f]+>")
+
+
+def shlex_rest(s):
+    """What is left to read in an instream (a StringIO or a ShlexStream)."""
+    if isinstance(s, ShlexStream):
+        return s.rest()
+    return s.getvalue()[s.tell():]
+
+
+def shlex_debug(d):
+    if "int" in d:
+        return d["int"]
+    if "half" in d:
+        return d["half"] / 2
+    if "str" in d:
+        return txt(d["str"])
+    return None
 
 
 class ShlexInfile:
@@ -3394,7 +3425,10 @@ class ShlexArea:
             else:
                 c["truth"] = r.random() < 0.5
         else:
-            c["args"] = [cps(cls.text(r, 4)) for _ in range(r.randint(0, 4))]
+            c["args"] = [cps(cls.text(r, 4)) if r.random() < 0.85 else
+                         r.choice([{"truth": False}, {"truth": True}, {"raise": True}]) for _ in range(r.randint(0, 4))]
+            if r.random() < 0.1:
+                c["stop"] = True
         return c
 
     @classmethod
@@ -3404,7 +3438,16 @@ class ShlexArea:
             d["fail"] = r.randint(0, 12)
         if r.random() < 0.15:
             d["close"] = True
+        x = r.random()
+        if x < 0.1:
+            d["strerr"] = True
+        elif x < 0.5:
+            d["name"] = cps(r.choice(["S", "", "str\xe9am"]))
         return d
+
+    DEBUGS = [{"int": 0}, {"int": 1}, {"int": 2}, {"int": 3}, {"int": 4}, {"int": -1}, {"int": 2 ** 70},
+              {"half": 1}, {"half": 3}, {"half": 5}, {"half": -3}, {"str": cps("x")}, {"str": []}, {"none": True}]
+    DBG_TEXT = ["a b", "ab 'c d", "a\n'b", "a#c\nd", "'x\\", "\"a\\", "a;b", "(a)|b", "a  b\t", "'q'r", "a\\ b"]
 
     NAMES = ["inc", "a/inc", "/abs/f", "f", '"f"', '"a/inc"', '"', '"f', "nofile", "dir/", "", "x y"]
     LINENOS = [None, None, 0, 7, -3, 2 ** 70, True, {"p10": 4300}, {"p10": 4299}, {"p10": 4300, "neg": True},
@@ -3424,7 +3467,7 @@ class ShlexArea:
         k = r.random()
         init = {"in": "str" if k < 0.5 else ("stream" if k < 0.85 else "none"), "posix": r.random() < 0.5}
         if init["in"] == "str":
-            init["s"] = cps(cls.text(r))
+            init["s"] = cps(cls.text(r) if r.random() < 0.7 else r.choice(cls.DBG_TEXT))
         elif init["in"] == "stream":
             init.update(cls.stream(r))
         init["punct"] = r.choice([False, False, True, None, [], cps("();"), cps("|&"), cps("a")])
@@ -3439,14 +3482,27 @@ class ShlexArea:
         words = ["source", "inc", "a", "f", '"f"', "/abs/f", "a/inc", "'q'"]
         if c["source"] is not None and r.random() < 0.7 and init["in"] == "str":
             init["s"] = cps(" ".join(r.choice(words + [cls.text(r, 3)]) for _ in range(r.randint(1, 6))))
+        if r.random() < 0.5:
+            c["debug"] = r.choice(cls.DEBUGS)
+        if r.random() < 0.1:
+            c["commenters"] = cps(r.choice(["", "#;", "a"]))
+        if r.random() < 0.1:
+            c["quotes"] = cps(r.choice(["'", '"', "'a"]))
+        if r.random() < 0.1:
+            c["escape"] = cps(r.choice(["", "^", "\\^"]))
         ops = []
         for _ in range(r.randint(1, 8)):
-            o = r.choice(["get", "get", "get", "next", "next", "push", "psrc", "pop", "hook", "lead", "lead", "print", "state", "state"])
+            o = r.choice(["get", "get", "get", "next", "next", "push", "psrc", "pop", "hook", "lead", "lead", "print", "state", "state",
+                          "dbg", "setln"])
             if o == "push":
-                ops.append([o, cps(r.choice(["", "t", "source", "a b"]))])
+                ops.append([o, cps(r.choice(["", "t", "source", "a b", "\xe9'\n"]))])
             elif o == "psrc":
                 sa = {"str": cps(cls.text(r, 6))} if r.random() < 0.6 else cls.stream(r, 6)
-                ops.append([o, sa, r.choice([None, cps("/d/g"), cps("g"), {"obj": cps("P")}])])
+                ops.append([o, sa, r.choice([None, cps("/d/g"), cps("g"), cps(""), {"obj": cps("P")}, {"objerr": True}])])
+            elif o == "dbg":
+                ops.append([o, r.choice(cls.DEBUGS)])
+            elif o == "setln":
+                ops.append([o, r.choice([0, 5, {"p10": 4300}, {"p10": 4299}])])
             elif o == "hook":
                 ops.append([o, r.choice([None, cls.name(r), cls.name(r)])])
             elif o == "lead":
@@ -3492,62 +3548,78 @@ class ShlexArea:
         sys.stdin = io.StringIO(txt(c["stdin"]))
         shlex.open = fake_open
         out = []
+        buf = io.StringIO()
+
+        def lnenc(n):
+            return [n % 1000003, n.bit_length()]
+
+        def state(lx):
+            inf = lx.infile
+            return [None if inf is None else (cps(inf) if isinstance(inf, str) else "obj"), lnenc(lx.lineno),
+                    None if lx.state is None else cps(lx.state), cps(lx.token), len(lx.filestack),
+                    [cps(t) for t in lx.pushback]]
         try:
             lx = Lx(inst, shlex_infile(ini["infile"]), posix=ini["posix"], punctuation_chars=pc)
             if c["source"] is not None:
                 lx.source = txt(c["source"])
             lx.whitespace_split = c["wsplit"]
+            if "debug" in c:
+                lx.debug = shlex_debug(c["debug"])
+            for k in ("commenters", "quotes", "escape"):
+                if k in c:
+                    setattr(lx, k, txt(c[k]))
 
             def tok(t):
                 return None if t is None else cps(t)
             for op in c["ops"]:
                 k = op[0]
-                if k == "print":
-                    buf = io.StringIO()
-                    end = None
-                    with contextlib.redirect_stdout(buf):
-                        try:
-                            shlex._print_tokens(lx)
-                        except Exception as e:
-                            end = {"exc": type(e).__name__, "msg": str(e)}
-                    lines = [cps(x) for x in buf.getvalue().split("\n")[:-1]]
-                    out.append({"lines": lines, "end": end})
-                    if end is not None:
-                        break
-                    continue
                 try:
-                    if k == "get":
-                        v = tok(lx.get_token())
-                    elif k == "next":
-                        v = tok(next(lx))
-                    elif k == "push":
-                        lx.push_token(txt(op[1]))
-                        v = None
-                    elif k == "psrc":
-                        sa = op[1]
-                        lx.push_source(txt(sa["str"]) if "str" in sa else ShlexStream(sa), shlex_infile(op[2]))
-                        v = None
-                    elif k == "pop":
-                        lx.pop_source()
-                        v = None
-                    elif k == "hook":
-                        res = lx.sourcehook(None if op[1] is None else txt(op[1]))
-                        v = None if res is None else [cps(res[0]), cps(res[1] if isinstance(res[1], str) else res[1].getvalue())]
-                    elif k == "lead":
-                        v = cps(lx.error_leader(shlex_infile(op[1]), shlex_lineno(op[2])))
-                    elif k == "state":
-                        inf = lx.infile
-                        v = [None if inf is None else (cps(inf) if isinstance(inf, str) else "obj"), lx.lineno,
-                             None if lx.state is None else cps(lx.state), cps(lx.token), len(lx.filestack),
-                             [cps(t) for t in lx.pushback]]
+                    with contextlib.redirect_stdout(buf):
+                        v = cls.run_op(lx, op, tok, state)
                     out.append({"ok": v})
                 except Exception as e:
                     out.append({"exc": type(e).__name__, "msg": str(e)})
                     break
+            final = [state(lx), [cps(x) for x in lx._pushback_chars] if lx.punctuation_chars else None,
+                     cps(shlex_rest(lx.instream))]
         finally:
             sys.stdin = old_stdin
             del shlex.open
-        return {"ok": out}
+        return {"ok": {"ops": out, "final": final, "stdout": cps(SHLEX_SIO.sub("<_io.StringIO object>", buf.getvalue()))}}
+
+    @classmethod
+    def run_op(cls, lx, op, tok, state):
+        import shlex
+        k = op[0]
+        if k == "print":
+            shlex._print_tokens(lx)
+            return None
+        if k == "dbg":
+            lx.debug = shlex_debug(op[1])
+            return None
+        if k == "setln":
+            lx.lineno = op[1] if isinstance(op[1], int) else 10 ** op[1]["p10"]
+            return None
+        if k == "get":
+            return tok(lx.get_token())
+        if k == "next":
+            return tok(next(lx))
+        if k == "push":
+            lx.push_token(txt(op[1]))
+            return None
+        if k == "psrc":
+            sa = op[1]
+            lx.push_source(txt(sa["str"]) if "str" in sa else ShlexStream(sa), shlex_infile(op[2]))
+            return None
+        if k == "pop":
+            lx.pop_source()
+            return None
+        if k == "hook":
+            res = lx.sourcehook(None if op[1] is None else txt(op[1]))
+            return None if res is None else [cps(res[0]), cps(res[1] if isinstance(res[1], str) else res[1].getvalue())]
+        if k == "lead":
+            return cps(lx.error_leader(shlex_infile(op[1]), shlex_lineno(op[2])))
+        return state(lx)
 
     @classmethod
     def run(cls, c):
@@ -3600,7 +3672,21 @@ class ShlexArea:
                             raise ValueError("boom")
                         return c["truth"]
                 return cps(shlex.quote(Obj()))
-            return cps(shlex.join([txt(a) for a in c["args"]]))
+            class Obj:
+                def __init__(self, d):
+                    self.d = d
+
+                def __bool__(self):
+                    if "raise" in self.d:
+                        raise ValueError("boom")
+                    return self.d["truth"]
+
+            def items():
+                for a in c["args"]:
+                    yield txt(a) if isinstance(a, list) else Obj(a)
+                if c.get("stop"):
+                    raise ValueError("iterfail")
+            return cps(shlex.join(items()))
         return common.py_result(body)
 
 
