@@ -1,0 +1,77 @@
+id: unicodeobj-codecs-read-firstline-reraise
+title: "codecs.StreamReader.read(firstline=True) re-raises a decoding error it had just recovered from, so readline() never returns the lines before it"
+priority: P5
+kind: doc-mismatch
+module: unicodeobject
+files: [Lib/codecs.py]
+functions: ["StreamReader.read", "StreamReader.readline"]
+summary: |
+  StreamReader.read documents firstline: "If firstline is true, and a UnicodeDecodeError happens
+  after the first line terminator in the input only the first line will be returned, the rest of
+  the input will be kept until the next call to read()." readline() passes firstline=True for this
+  purpose (bpo-1178484). The except branch does recover: it decodes data[:exc.start], keeps the
+  undecoded bytes in bytebuffer and appends the text to charbuffer. But the `while True` loop then
+  continues while len(charbuffer) < chars (readline asks for 72, then 144, ...), reads again,
+  prepends the kept bytes, and decodes them; the error is now at position 0, data[:0] decodes to
+  '' with fewer than two lines, and the error is re-raised. Unless the recovered text already fills
+  `chars`, read() raises, and readline() raises on every call: for b"a\nb\nc\xff" the line "a\n" can
+  never be read, although it sits decoded in charbuffer.
+likelihood: |
+  Low. codecs.open()/StreamReader is legacy; io.TextIOWrapper is what most code uses, and it raises
+  on the bad byte anyway. It needs a strict decoder and a decoding error close to the start of a
+  stream (before readline's 72-character request is filled).
+maybe_intended: |
+  Unlikely to be intended: the docstring describes the opposite, and the recovery code that runs is
+  undone one iteration later. But maintainers have closed related StreamReader issues as won't-fix
+  in favour of io (gh-59483, which noted that "the firstline argument is not consistent with its doc
+  description"), so a fix may be declined.
+reproducer: |
+  import codecs, io
+  r = codecs.getreader('utf-8')(io.BytesIO(b'a\nb\nc\xff'))
+  try:
+      line = r.readline()
+  except UnicodeDecodeError as e:
+      line = None
+      print('readline raised:', e, '| charbuffer =', repr(r.charbuffer), '| bytebuffer =', r.bytebuffer)
+  r2 = codecs.getreader('utf-8')(io.BytesIO(b'a\nb\nc\xff'))
+  try:
+      data = r2.read(72, firstline=True)
+  except UnicodeDecodeError:
+      data = None
+  print('readline() ->', repr(line), '; read(72, firstline=True) ->', repr(data))
+  if line is None and data is None and r.charbuffer == 'a\nb\nc':
+      print('REPRODUCED unicodeobj-codecs-read-firstline-reraise')
+expected: |
+  readline() returns 'a\n' (then 'b\n'; the error is raised when the bad byte is reached), and
+  read(72, firstline=True) returns the decoded lines, keeping b'\xff' for the next call.
+observed: |
+  readline() and read(72, firstline=True) raise UnicodeDecodeError ("can't decode byte 0xff in
+  position 0"), every time, with 'a\nb\nc' stuck in charbuffer and b'\xff' in bytebuffer.
+tested: "REPRODUCED on python3 3.15.2 and on main (3.16.0a2+dev, ~/pf/vendor/cpython-main/python.exe)"
+promised_by: |
+  The StreamReader.read docstring, Lib/codecs.py:472-475 (firstline), and the purpose readline()
+  gives it (Lib/codecs.py:564).
+cause: |
+  Lib/codecs.py:509-526: after the firstline recovery (:512-517) the loop does not stop; the next
+  iteration (:497-504) re-reads, `data = self.bytebuffer + newdata` (:506) starts with the bad byte,
+  `self.decode` fails at 0, `data[:0]` decodes to '' and `len(lines)<=1` re-raises (:516-517).
+possible_fix: |
+  Break out of the loop after a successful firstline recovery (the rest is in bytebuffer for the
+  next call), e.g. set a flag in the except branch and `break` after updating charbuffer.
+lean: |
+  Refuted by readFirstlinePromise_refuted (lean/PyLean/UnicodeObj/CodecsPyReadWit.lean), with the
+  model of StreamReader.read/readline in CodecsPyRead.lean; wit_read_firstline_raises shows the
+  state left behind.
+duplicates:
+  issues:
+    - {number: 59483, state: closed, relation: related, reason: "reports the firstline/doc inconsistency in passing; closed after fixing the UTF-16 partial decoder, not this loop"}
+    - {number: 41823, state: closed, relation: related, reason: "where firstline was added (bpo-1178484), for error line numbers in the tokenizer"}
+    - {number: 42686, state: closed, relation: related, reason: "readline not advancing past a decode error; won't fix, different behaviour"}
+  queries: ["StreamReader readline firstline UnicodeDecodeError", "codecs readline UnicodeDecodeError first line",
+            "StreamReader firstline", "codecs StreamReader readline decode error lines",
+            "readline UnicodeDecodeError codecs.open line before error", "StreamReader readline",
+            "codecs readline UnicodeDecodeError", "firstline codecs", "codecs.open readline invalid byte",
+            "StreamReader read firstline", "firstline", "readline decoding error previous lines",
+            "UnicodeDecodeError readline lines before error", "codecs readline lines before invalid byte lost",
+            "StreamReader UnicodeDecodeError charbuffer", "StreamReader decode error stuck"]
+  bugforge: "no match in vendor/bugforge-results/README.md (no codecs/StreamReader entries)"
