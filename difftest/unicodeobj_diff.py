@@ -4922,20 +4922,35 @@ def rd_jbytes(rng):
 def rd_join_lines(rng, cbt):
     """A linebuffer for b''.join / bytearray.join (:486): bytes, bytearray and bytearray-subclass
     (BAS) items, and MB items whose __buffer__ changes an earlier or later bytearray item (or the
-    separator) in place, grows it (BufferError while exported), raises, or answers a view of it."""
+    separator) in place, grows it (BufferError while exported), raises, or answers a view of it.
+    Some BAS and MB items get a __release_buffer__ (BASR, MBR: "rel") that logs, then sets
+    reader.bytebuffer, changes or grows a bytearray item or the separator, or raises (reported to
+    sys.unraisablehook, which logs and may set reader.bytebuffer)."""
     items = []
     for _ in range(rng.randint(1, 5)):
         r = rng.random()
         if r < 0.3:
-            items.append({"t": "bas", "v": rd_jbytes(rng)})
+            items.append({"t": "basr" if rng.random() < 0.3 else "bas", "v": rd_jbytes(rng)})
         elif r < 0.45:
             items.append({"t": "ba", "v": rd_jbytes(rng)})
         elif r < 0.55:
             items.append({"t": "bytes", "v": rd_jbytes(rng)})
         else:
             items.append({"t": "mb"})
-    heap = [i for i, x in enumerate(items) if x["t"] in ("ba", "bas")]
+    heap = [i for i, x in enumerate(items) if x["t"] in ("ba", "bas", "basr")]
+    # a view of a BASR item would run its __release_buffer__ when the memoryview dies (out of scope)
+    vheap = [i for i in heap if items[i]["t"] != "basr"]
     for i, x in enumerate(items):
+        if x["t"] == "basr" or (x["t"] == "mb" and rng.random() < 0.4):
+            rop = rng.choice(["none", "bb", "bb", "set", "set", "grow", "grow", "raise", "raise"])
+            rel = {"i": i, "rop": rop, "c": rng.choice([0, 120, 10]), "rb": rd_jbytes(rng)}
+            if rop in ("set", "grow"):
+                ks = list(heap) + (["sep"] if cbt == "bytearray" else [])
+                if ks:
+                    rel["rk"] = rng.choice(ks)
+                else:
+                    rel["rop"] = "raise"
+            x["rel"] = rel
         if x["t"] != "mb":
             continue
         ops = ["none", "raise"] + (["set", "set", "grow", "grow", "view", "view"] if heap else [])
@@ -4943,8 +4958,10 @@ def rd_join_lines(rng, cbt):
             ops += ["set", "grow"]
         op = rng.choice(ops)
         x.update({"i": i, "op": op, "ans": rd_jbytes(rng), "c": rng.choice([0, 120, 10])})
+        if op == "view" and not vheap:
+            op = x["op"] = "none"
         if op in ("set", "grow", "view"):
-            ks = list(heap) if op == "view" else list(heap) + (["sep"] if cbt == "bytearray" else [])
+            ks = list(vheap) if op == "view" else list(heap) + (["sep"] if cbt == "bytearray" else [])
             x["k"] = rng.choice(ks) if ks else "sep"
         if op == "view":
             x["off"] = rng.randint(0, 3)
@@ -5010,6 +5027,8 @@ def gen_codecspy_read(rng):
     jl = cbt in ("bytes", "bytearray") and rng.random() < 0.35
     if jl:
         init["linebuffer"] = rd_join_lines(rng, cbt)
+        if rng.random() < 0.5:
+            case["uh"] = True
     case["init"] = init
     case["ops"] = [rd_op(rng) for _ in range(rng.randint(1, 5))]
     if hot and rng.random() < 0.6:
@@ -5036,10 +5055,13 @@ def gen_codecspy_join(rng):
     cbt = rng.choice(["bytes", "bytearray"])
     b = rd_bytes(rng, "ident")
     ops = [rd_op(rng) for _ in range(rng.randint(1, 3))]
-    return {"mod": "unicodeobj", "fn": "codecspy_read", "dec": "ident", "cbt": cbt,
+    case = {"mod": "unicodeobj", "fn": "codecspy_read", "dec": "ident", "cbt": cbt,
             "errors": "strict", "chunks": [{"t": "bytes", "v": list(x)} for x in rd_chunks(rng, b)],
             "init": {"linebuffer": rd_join_lines(rng, cbt)},
             "ops": [op if op[0] == "read" else ["read"] for op in ops]}
+    if rng.random() < 0.5:
+        case["uh"] = True
+    return case
 
 
 @run("codecspy_read")
@@ -5136,6 +5158,26 @@ def run_codecspy_read(c):
     class BAS(bytearray):
         pass
 
+    def rel_run(sp, holder):
+        log.append(["release", sp["i"]])
+        rop = sp["rop"]
+        if rop == "bb":
+            reader[0].bytebuffer = bytes(sp["rb"])
+        elif rop == "raise":
+            raise ValueError("rel")
+        elif rop in ("set", "grow"):
+            t = reader[0]._empty_charbuffer if sp["rk"] == "sep" else holder[sp["rk"]]
+            if rop == "set":
+                t[0] = sp["c"]
+            else:
+                t.append(sp["c"])
+
+    lbhold = []
+
+    class BASR(bytearray):
+        def __release_buffer__(self, mv):
+            rel_run(self.rel, lbhold)
+
     class MB:
         def __init__(self, spec, tgt):
             self.spec = spec
@@ -5155,6 +5197,15 @@ def run_codecspy_read(c):
             elif op == "view":
                 return memoryview(t)[sp["off"]:]
             return memoryview(bytes(sp["ans"]))
+
+    class MBR(MB):
+        def __release_buffer__(self, mv):
+            rel_run(self.spec["rel"], lbhold)
+
+    def uhook(u):
+        log.append(["unraisable", type(u.exc_value).__name__, u.err_msg])
+        if c.get("uh"):
+            reader[0].bytebuffer = b"u"
 
     def exported(x):
         try:
@@ -5186,7 +5237,7 @@ def run_codecspy_read(c):
         return st_dec(j, None)
 
     def rd_enc(v):
-        if type(v) is BAS:
+        if type(v) in (BAS, BASR):
             return {"t": "bas", "v": list(v)}
         if type(v) is SubS:
             return {"t": "sub", "v": cps_of(str.__str__(v))}
@@ -5225,15 +5276,30 @@ def run_codecspy_read(c):
         r.charbuffer = rd_dec(init["charbuffer"])
     lbh = []
     if "linebuffer" in init:
-        lb = [BAS(x["v"]) if x["t"] == "bas" else None if x["t"] == "mb" else rd_dec(x)
+        lb = [BAS(x["v"]) if x["t"] == "bas" else BASR(x["v"]) if x["t"] == "basr"
+              else None if x["t"] == "mb" else rd_dec(x)
               for x in init["linebuffer"]]
+        for k, x in enumerate(init["linebuffer"]):
+            if x["t"] == "basr":
+                lb[k].rel = x["rel"]
+        lbhold.extend(lb)
         for k, x in enumerate(init["linebuffer"]):
             if x["t"] == "mb":
                 kk = x.get("k")
-                lb[k] = MB(x, lb[kk] if isinstance(kk, int) else None)
+                lb[k] = (MBR if "rel" in x else MB)(x, lb[kk] if isinstance(kk, int) else None)
         lbh = [y for y in lb if isinstance(y, bytearray)]
         r.linebuffer = lb
     steps = []
+    old_hook = sys.unraisablehook
+    sys.unraisablehook = uhook
+    try:
+        run_codecspy_read_ops(c, r, steps, lbh, rd_enc, exported)
+    finally:
+        sys.unraisablehook = old_hook
+    return {"steps": steps, "log": log}
+
+
+def run_codecspy_read_ops(c, r, steps, lbh, rd_enc, exported):
     for op in c["ops"]:
         args = [st_dec(x, None) for x in op[1:]]
         f = r.read if op[0] == "read" else r.readline
@@ -5252,7 +5318,6 @@ def run_codecspy_read(c):
         if lbh:
             step["lbh"] = [[list(y), exported(y)] for y in lbh]
         steps.append(step)
-    return {"steps": steps, "log": log}
 
 
 active = [(w, f) for s, w, f in GENS if SLICE in (None, s)]

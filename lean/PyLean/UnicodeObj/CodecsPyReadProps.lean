@@ -388,7 +388,8 @@ theorem bjCopy_vals (bs : List Bytes) (b : RB) : bjCopy (bs.map JB.val) b = bs :
   | nil => rfl
   | cons x xs ih => simp only [bjCopy, List.map_cons, List.map_map] at ih ⊢; simp [ih, jbRead]
 
-theorem bjRel_vals {σ : Type} (bs : List Bytes) (s : RS σ) : bjRel (bs.map JB.val) s = s := by
+theorem bjRel_vals {σ : Type} (X : RX (RS σ)) (bs : List Bytes) (s : RS σ) :
+    bjRel X (bs.map JB.val) s = s := by
   induction bs generalizing s with
   | nil => rfl
   | cons x xs ih => simp only [bjRel, List.map_cons, List.foldl_cons] at ih ⊢; exact ih s

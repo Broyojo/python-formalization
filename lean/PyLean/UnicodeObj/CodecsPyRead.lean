@@ -74,7 +74,13 @@ that list in place (so a join over it never sees it change size, Objects/stringl
 the object, no metaclass `__instancecheck__`, which `str` and `bytes` do not have); comparisons
 involving an exact tuple go to the hook. Every `bytearray` object the reader, the world or a hook
 answer holds is a heap reference (`Val.bytearray`, a value with no identity, stands for a fresh
-object nothing else refers to); a user object's `__release_buffer__` runs no code.
+object nothing else refers to). Releasing a buffer a user object gave (`RX.release`, then
+`RX.unraisable` on its exception) gives back the `bytearray` export a view holds right after that
+code: the `memoryview` a `__buffer__` answered is not kept alive by user code past the release (its
+death at `Py_CLEAR(bw->mv)`, Objects/typeobject.c:11397, is where the export goes), and a
+`__release_buffer__` does not release or re-export the `memoryview` it is given; a `__buffer__`
+answering a `memoryview` of another object with a Python `__release_buffer__` (whose release would
+run at that death) is out of scope.
 -/
 
 namespace PyLean.UnicodeObj.CodecsPy
@@ -152,6 +158,23 @@ structure RX (S : Type) where
   buffer slot a `bytes`/`bytearray` subclass inherits): any code, then the buffer (`BufV`), or
   `none` (or an exception) when `v` exports none. -/
   buffer : Val → PyS S (Option BufV)
+  /-- `PyBuffer_Release` of the buffer `r` that `buffer v` answered, as far as it runs Python code:
+  `v`'s `__release_buffer__` called with a `memoryview` of `r` (fallible, any code; nothing for a
+  class with no Python `__release_buffer__`). For a `__buffer__` answer the chain is
+  `bufferwrapper_releasebuf` (Objects/typeobject.c:11374-11399): the `memoryview`'s own release
+  (`memory_releasebuf`, `exports--`, no code, :11388), then, when the `memoryview` is not of `v`
+  itself and `v`'s class has a Python `__release_buffer__`, `releasebuffer_call_python`
+  (:11516-11572) with that same `memoryview` (:11526-11534, :11550-11551); for a `bytearray`-subclass
+  instance with a Python `__release_buffer__` (`slot_bf_releasebuffer`, :11586-11590) the method gets
+  a restricted `memoryview` of the buffer (:11535-11549), released after it (:11558-11566), and the
+  base `bytearray_releasebuffer` runs after (`releasebuffer_maybe_call_super`, :11462-11512). -/
+  release : Val → BufV → PyS S Unit
+  /-- `PyErr_FormatUnraisable` of an exception with its `err_msg` (`format_unraisable_v`,
+  Python/errors.c:1672-1779): the `sys.unraisablehook` audit event (`sys.addaudithook` hooks,
+  :1735), then `sys.unraisablehook` (:1747) or, when it is unset or `None`, the default hook writing
+  to `sys.stderr` (:1769); any code, and an exception from any of them is written by the default
+  hook and goes no further. -/
+  unraisable : PyExc → String → PyS S Unit
   /-- For a user object: `some t` when it is an instance of a `str` subclass (`PyUnicode_Check`, a
   flag on its type, Include/unicodeobject.h:102-103), `t` its characters, which reading runs no code; `none`
   otherwise. Not consulted for `True`/`False`. -/
@@ -433,16 +456,21 @@ def bufTry (X : RX (RS σ)) (v : Val) : PyS (RS σ) (Option BufV) := fun s =>
 
 /-- A buffer `bytes_join` holds (`buffers[i]`, Objects/stringlib/join.h:18-20): `val b`, bytes that
 cannot change (an exact `bytes` item's own storage, taken without a buffer request on the fast path
-:55-60, or an immutable exporter's); `view a off len`, `len` bytes from `off` of the `bytearray`
-object at `a`, copied through the live pointer at :120-139. -/
+:55-60, whose release runs nothing); `view a off len`, `len` bytes from `off` of the `bytearray`
+object at `a` (an exact `bytearray` item's own buffer, released by `bytearray_releasebuffer`, no
+code), copied through the live pointer at :120-139; `user v r`, the buffer `r` a user object `v`
+answered (`RX.buffer`), whose release runs `RX.release v r`. -/
 inductive JB where
   | val (b : Bytes)
   | view (a off len : Nat)
+  | user (v : Val) (r : BufV)
 
 /-- `buffers[i].len`, fixed when the buffer is taken (join.h:59, :83). -/
 def JB.len : JB → Nat
   | .val b => b.length
   | .view _ _ n => n
+  | .user _ (.bytes b) => b.length
+  | .user _ (.view _ _ n) => n
 
 /-- `PY_SSIZE_T_MAX`. -/
 def ssizeMaxJ : Nat := 2 ^ 63 - 1
@@ -470,8 +498,8 @@ def bjItem (X : RX (RS σ)) (i : Nat) (v : Val) : PyS (RS σ) JB := fun s =>
     | .obj _ _ | .tuple _ _ false =>
       if (intOf v).isSome then (s, .error (joinItemErr i v)) else
       match bufTry X v s with
-      | (s1, .ok (some (.bytes b))) => (s1, .ok (.val b))
-      | (s1, .ok (some (.view a off len))) => (baInc a s1, .ok (.view a off len))
+      | (s1, .ok (some (.bytes b))) => (s1, .ok (.user v (.bytes b)))
+      | (s1, .ok (some (.view a off len))) => (baInc a s1, .ok (.user v (.view a off len)))
       | (s1, _) => (s1, .error (joinItemErr i v))
     | _ => (s, .error (joinItemErr i v))
 
@@ -498,29 +526,52 @@ later item's buffer request ran. -/
 def jbRead (b : RB) : JB → Bytes
   | .val x => x
   | .view a off len => ((baData b a).drop off).take len
+  | .user _ (.bytes x) => x
+  | .user _ (.view a off len) => ((baData b a).drop off).take len
 
 /-- The copy (join.h:110-140). -/
 def bjCopy (r : List JB) (b : RB) : List Bytes := r.map (jbRead b)
 
-/-- The release loop (join.h:148-150, reached from both `error:` and `done:`): `PyBuffer_Release`
-of every buffer taken, a `bytearray` view's export given back (`bytearray_releasebuffer`,
-Objects/bytearrayobject.c:98-106, `ob_exports--` at :103). -/
-def bjRel (r : List JB) (s : RS σ) : RS σ :=
+/-- The `err_msg` of `releasebuffer_call_python`'s report (Objects/typeobject.c:11553), with the
+class's `tp_name` uncut (`%s`). -/
+def relMsg (v : Val) : String := "Exception ignored in __release_buffer__ of " ++ v.tpName
+
+/-- The Python part of `PyBuffer_Release` of a user object's buffer: `__release_buffer__` runs
+(`RX.release`); its exception is passed to `sys.unraisablehook` (`PyErr_FormatUnraisable`,
+Objects/typeobject.c:11552-11554), whose own exception goes no further, and nothing is raised (the
+slot returns `void`; an exception already pending, the join's on the error path, is stashed at
+:11521 and restored at :11570). Every state change stays. -/
+def relCall (X : RX (RS σ)) (v : Val) (r : BufV) (s : RS σ) : RS σ :=
+  match X.release v r s with
+  | (s1, .ok _) => s1
+  | (s1, .error e) => (X.unraisable e (relMsg v) s1).1
+
+/-- The release loop (join.h:148-150, reached from both `error:` and `done:`), in buffer order:
+`PyBuffer_Release` of every buffer taken. An exact `bytes` runs nothing; an exact `bytearray`'s
+export is given back (`bytearray_releasebuffer`, Objects/bytearrayobject.c:98-106, `ob_exports--`
+at :103); a user object's buffer runs `relCall`, and then, for a view of a `bytearray`, that export
+is given back (after the method: the base `bytearray_releasebuffer` at typeobject.c:11589 for a
+`bytearray`-subclass instance, the `memoryview`'s death at `Py_CLEAR(bw->mv)`, :11397, for a
+`__buffer__` answer). -/
+def bjRel (X : RX (RS σ)) (r : List JB) (s : RS σ) : RS σ :=
   r.foldl (fun s j => match j with
     | .view a _ _ => baDec a s
-    | .val _ => s) s
+    | .val _ => s
+    | .user v (.bytes b) => relCall X v (.bytes b) s
+    | .user v (.view a off len) => baDec a (relCall X v (.view a off len) s)) s
 
 /-- `STRINGLIB(bytes_join_lock_held)(sep, seq)` (Objects/stringlib/join.h:7-154) over a list's
 items: the pre-pass with `seplen` (read at :11, when the call starts), then on success the copy, the
 separator's `seplen` bytes read at the copy by `sepAt` (`memcpy(p, sepstr, seplen)`, :132), and the
-release; on failure the release and the error. An empty list gives empty bytes (:26-28, the same
+release (`bjRel`, after the copy, so a user object's `__release_buffer__` sees the copy done and
+its changes are kept); on failure the release and the error, which the release leaves pending. An empty list gives empty bytes (:26-28, the same
 bytes); a single exact `bytes` item with a `bytes` separator is returned itself (:30-35, the same
 bytes, there being nothing to add); the allocation of the result (:106) cannot fail in the model. -/
 def bjoin (X : RX (RS σ)) (seplen : Nat) (sepAt : RB → Bytes) (items : List Val) :
     RS σ → RS σ × Py Bytes := fun s =>
   match bjPre X seplen 0 0 [] items s with
-  | (s1, (bufs, some e)) => (bjRel bufs s1, .error e)
-  | (s1, (bufs, none)) => (bjRel bufs s1, .ok ((sepAt s1.1).intercalate (bjCopy bufs s1.1)))
+  | (s1, (bufs, some e)) => (bjRel X bufs s1, .error e)
+  | (s1, (bufs, none)) => (bjRel X bufs s1, .ok ((sepAt s1.1).intercalate (bjCopy bufs s1.1)))
 
 /-- An item as `_PyUnicode_JoinArray` sees it: `PyUnicode_Check` (Objects/unicodeobject.c:10116),
 true for a `str` and for an instance of a `str` subclass, whose characters are then copied
@@ -554,7 +605,8 @@ or `None`), then the call: no iteration protocol runs over a list, and `None` is
 (`PySequence_Fast`'s "can only join an iterable", Objects/unicodeobject.c:10027-10030 and
 Objects/stringlib/join.h:161-164). `bytes.join` and `bytearray.join` over a list are `bjoin`
 (`STRINGLIB(bytes_join)`, join.h:156-172): every item's buffer is taken first, then the bytes are
-copied through the buffers, then released, so an item's `bytearray` storage changed in place by a
+copied through the buffers, then released (a user object's `__release_buffer__` running then,
+its exception going to `sys.unraisablehook`), so an item's `bytearray` storage changed in place by a
 later item's `__buffer__` is copied as changed, and resizing it there raises `BufferError` inside
 that request (which becomes the "expected a bytes-like object" `TypeError`). A `bytearray`
 separator object is exported while the join runs (`bytearray_join_impl`,

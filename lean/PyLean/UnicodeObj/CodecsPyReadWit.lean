@@ -160,6 +160,16 @@ def witStart : PyExc → StartAttr WS
 def witClasses : List String :=
   ["UnicodeDecodeError", "UDE_none", "UDE_str", "UDE_idx", "UDE_idxr", "UDE_raise", "UDE_mut", "UDE_rb"]
 
+/-- `a = st["a"]; a[0] = 120; a.append(1)` on the `BA` object at address 0: the store is allowed
+while `a` is exported, the append raises `BufferError` then. -/
+def wRelA : PyS WS Unit := fun s =>
+  match s.1.heap[0]? with
+  | some z =>
+    let s := baMod 0 (fun z => { z with data := z.data.set 0 120 }) s
+    if 0 < z.exports then (s, .error bufErr)
+    else (baMod 0 (fun z => { z with data := z.data ++ [1] }) s, .ok ())
+  | none => (s, .ok ())
+
 def witRX : RX WS where
   decode := witDecode
   ude e := match e with
@@ -186,7 +196,17 @@ def witRX : RX WS where
         if 0 < z.exports then (s, .error bufErr)
         else (baMod 0 (fun z => { z with data := z.data ++ [1] }) s, .ok (some (.bytes (lit "def"))))
       | none => (s, .ok none)
+    | .obj 62 "MR" | .obj 63 "M2" | .obj 64 "M3" | .obj 65 "M4" => PyS.pure' (some (.bytes (lit "def")))
+    | .obj 66 "M5" => fun s => (s, .ok (some (.view 0 0 (baData s.1 0).length)))
     | _ => PyS.pure' none
+  release v _ := match v with
+    | .obj 62 "MR" => fun s => (({ s.1 with bytebuffer := .bytes (lit "z") }, s.2), .ok ())
+    | .obj 63 "M2" | .obj 66 "M5" => wRelA
+    | .obj 64 "M3" => PyS.raise' (.valueError "rb")
+    | .obj 65 "M4" => fun s => (({ s.1 with bytebuffer := .bytes (lit "q") }, s.2), .error (.valueError "rb4"))
+    | _ => PyS.pure' ()
+  unraisable e msg := fun s =>
+    (({ s.1 with errors := .str (lit (msg ++ ":" ++ e.className)) }, s.2), .ok ())
   strSub v := match v with
     | .obj 70 "MyStr" => some (lit "ab")
     | .obj 71 "E" | .obj 72 "E2" => some (lit "ab\r")
@@ -523,6 +543,60 @@ theorem wit_read_join_live :
        ([(lit "abc", 0)] : List (Bytes × Nat))) := by
   refine ⟨?_, ?_, ?_, ?_⟩ <;> decide +kernel
 
+/-- What a join-release run shows: the `bytes` result, the exception, `bytebuffer`, `charbuffer`,
+whether `linebuffer` is `None`, `errors`, and each `bytearray` object's bytes and exports. -/
+structure RelObs where
+  res : Option (List Nat)
+  err : Option (String × String)
+  bb : Option (List Nat)
+  cb : Option (List Nat)
+  lbNone : Bool
+  errors : Option (List Nat)
+  heap : List (List Nat × Nat)
+  deriving DecidableEq
+
+def obsRel (r : WS × Py Val) : RelObs :=
+  ⟨okBytes r.2, errOf r.2, bytesV? r.1.1.bytebuffer, bytesV? r.1.1.charbuffer, r.1.1.linebuffer.isNone,
+    strV? r.1.1.errors, r.1.1.heap.map (fun z => (z.data, z.exports))⟩
+
+/-- **`__release_buffer__` runs at the :486 join's release, after the copy, in buffer order, its
+exception passed to `sys.unraisablehook`.** The reader is a `StreamReader` subclass with
+`charbuffertype = bytes`, the identity decoder `(bytes(data), len(data))` and an empty stream;
+`a = BA(b"ab")` (a `bytearray` subclass); `sys.unraisablehook` sets
+`reader.errors = err_msg + ":" + type(exc).__name__`; each `M*` class's `__buffer__` answers
+`memoryview(b"def")` (`M5`: `memoryview(a)`):
+1. `linebuffer = [MR()]`, `MR.__release_buffer__` setting `reader.bytebuffer = b"z"`: `read()`
+   returns `b"defz"` (the join gives `b"def"`, the loop then decodes the `b"z"` the release left);
+2. `[a, M2()]`, `M2.__release_buffer__` running `a[0] = 120; a.append(1)`: `b"abdef"`, and `a` is
+   `b"xb\x01"` (the copy came first; `a`'s buffer was released before `M2`'s, so the append works);
+3. `[M3()]`, raising `ValueError`: `b"def"`, and the hook got "Exception ignored in
+   __release_buffer__ of M3";
+4. `[M4(), 3]`, `M4.__release_buffer__` setting `reader.bytebuffer = b"q"` then raising: the join's
+   `TypeError` "sequence item 1: expected a bytes-like object, int found", with `bytebuffer` `b"q"`,
+   `linebuffer` kept, and the hook run;
+5. `[M5()]` (a view of `a`), releasing as `M2`: `b"ab"`, `a` is `b"xb"` with no export left, and the
+   hook got the `BufferError` of the append (`a` still exported while the method runs).
+Checked on 3.15.2, where four wrong joins plugged into codecs.py at :486 (taking buffers with
+`memoryview(item)`) are rejected: no release code at all (`b"def"` in 1), each `__release_buffer__`
+run before the copy (`b"xbdef"` in 2, `b"xb"` in 5), its exception propagated (`ValueError` in 3),
+and the buffers released in reverse order (the append of 2 fails while `a` is exported). -/
+theorem wit_read_join_release :
+    obsRel (wRead (.int (-1)) (.int (-1)) vFalse (wInitJ (lit "ab") (some [.obj 62 "MR"]))) =
+      ⟨some (lit "defz"), none, some [], some [], true, some (lit "strict"), [(lit "ab", 0)]⟩ ∧
+    obsRel (wRead (.int (-1)) (.int (-1)) vFalse (wInitJ (lit "ab") (some [.obj 0 "BA", .obj 63 "M2"]))) =
+      ⟨some (lit "abdef"), none, some [], some [], true, some (lit "strict"), [([120, 98, 1], 0)]⟩ ∧
+    obsRel (wRead (.int (-1)) (.int (-1)) vFalse (wInitJ (lit "ab") (some [.obj 64 "M3"]))) =
+      ⟨some (lit "def"), none, some [], some [], true,
+        some (lit "Exception ignored in __release_buffer__ of M3:ValueError"), [(lit "ab", 0)]⟩ ∧
+    obsRel (wRead (.int (-1)) (.int (-1)) vFalse (wInitJ (lit "ab") (some [.obj 65 "M4", .int 3]))) =
+      ⟨none, some ("TypeError", "sequence item 1: expected a bytes-like object, int found"),
+        some (lit "q"), some [], false,
+        some (lit "Exception ignored in __release_buffer__ of M4:ValueError"), [(lit "ab", 0)]⟩ ∧
+    obsRel (wRead (.int (-1)) (.int (-1)) vFalse (wInitJ (lit "ab") (some [.obj 66 "M5"]))) =
+      ⟨some (lit "ab"), none, some [], some [], true,
+        some (lit "Exception ignored in __release_buffer__ of M5:BufferError"), [(lit "xb", 0)]⟩ := by
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel
+
 /-! ## The unpacking at :510 -/
 
 /-- A decoder answering `['a', 1, 2]` (an exact `list`) or a 3-item exact `dict`: `read()` raises
@@ -587,12 +661,12 @@ theorem wit_read_firstline_raises :
 
 /-- `StreamReader.read`: the operations, the whole body and the `chars` bound. -/
 def StreamReaderReadAll : Prop :=
-  ReadOpsSpec ∧ ReadBAOpsSpec ∧ BytesJoinSpec ∧ JoinLiveViewSpec ∧ ReadUnpackSpec ∧ ReadBodySpec ∧
-    ReadCharsBound
+  ReadOpsSpec ∧ ReadBAOpsSpec ∧ BytesJoinSpec ∧ JoinLiveViewSpec ∧ JoinReleaseSpec ∧ ReadUnpackSpec ∧
+    ReadBodySpec ∧ ReadCharsBound
 
 theorem streamReaderReadAll_proven : StreamReaderReadAll :=
   ⟨readOpsSpec_proven, readBAOpsSpec_proven, bytesJoinSpec_proven, joinLiveViewSpec_proven,
-    readUnpackSpec_proven, readBodySpec_proven, readCharsBound_proven⟩
+    joinReleaseSpec_proven, readUnpackSpec_proven, readBodySpec_proven, readCharsBound_proven⟩
 
 /-- `StreamReader.readline`: the operations and the whole body, with `self.read` any callable; the
 base `read` it calls by default (`srReadCall`) is pinned by `ReadBodySpec`. -/
