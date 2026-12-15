@@ -68,7 +68,8 @@ break), `bytes`' is `bytesSplitlines` (\n, \r, \r\n).
 Scope limits, besides those of `CodecsPyStream`: `self` has the six attributes above in its
 `__dict__` (as `__init__` leaves them; a subclass that skips `__init__` or deletes one is out of
 scope) and no property, `__getattr__` override or `__setattr__` for them; the list in
-`self.linebuffer` is not shared with user code; a user object's `splitlines` answers a list;
+`self.linebuffer` is not shared with user code, which may rebind the attribute but does not change
+that list in place (so a join over it never sees it change size, Objects/stringlib/join.h:98-102); a user object's `splitlines` answers a list;
 `isinstance` at :569-570 runs no user code (no `__class__` property or `__getattribute__` override on
 the object, no metaclass `__instancecheck__`, which `str` and `bytes` do not have); comparisons
 involving an exact tuple go to the hook. Every `bytearray` object the reader, the world or a hook
@@ -458,7 +459,7 @@ request, no code); any other item goes through `PyObject_GetBuffer` (:64-65): a 
 own `bytearray_getbuffer_lock_held` (Objects/bytearrayobject.c:69-86: a view of its whole current
 storage, `ob_exports` up at :84), a user object's hook (`bufTry`: a view it answers is counted as
 exported, `BufV`), and any other builtin (`str`, `int`, `None`, a tuple, `True`/`False`) has no
-buffer; a failure raises the `TypeError` of :66-71 in the state the request left. -/
+buffer; a failure raises the `TypeError` of join.h:66-71 in the state the request left. -/
 def bjItem (X : RX (RS σ)) (i : Nat) (v : Val) : PyS (RS σ) JB := fun s =>
   match baAt s.1 v with
   | some (a, x) => (baInc a s, .ok (.view a 0 x.data.length))
@@ -498,7 +499,7 @@ def jbRead (b : RB) : JB → Bytes
   | .val x => x
   | .view a off len => ((baData b a).drop off).take len
 
-/-- The copy (join.h:110-139). -/
+/-- The copy (join.h:110-140). -/
 def bjCopy (r : List JB) (b : RB) : List Bytes := r.map (jbRead b)
 
 /-- The release loop (join.h:148-150, reached from both `error:` and `done:`): `PyBuffer_Release`

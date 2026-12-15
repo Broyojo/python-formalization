@@ -20,14 +20,14 @@ and state:
   `TypeError("sequence item i: expected a bytes-like object, T found")` (the type name cut to 80
   UTF-8 bytes) in the state the request left; a `str`, `int`, `None`, exact tuple, `True` or `False`
   raises that `TypeError` with the state unchanged;
-* the pre-pass (:52-103), with `sz ≤ PY_SSIZE_T_MAX` the size so far: an empty rest stops with the
+* the pre-pass (join.h:52-103), with `sz ≤ PY_SSIZE_T_MAX` the size so far: an empty rest stops with the
   buffers taken; otherwise the item is taken, a failure stops with the buffers taken before it;
   then a total over `PY_SSIZE_T_MAX` (the item, then from the second item on the separator)
   stops with `OverflowError("join() result is too long")`, that item's buffer counted for the
   release; else the next item;
 * the copy reads each view's bytes from the object as it is after the whole pre-pass (`memcpy`
-  through the pointer, :120-139): `len` bytes from `off`;
-* the release (:148-150) gives back one export per view, on success and on failure;
+  through the pointer, join.h:120-139): `len` bytes from `off`;
+* the release (join.h:148-150) gives back one export per view, on success and on failure;
 * `bjoin`: the pre-pass from item 0, then the release, with the joined bytes (the separator read at
   the copy) on success and the pre-pass's error on failure;
 * `sep.join(arg)` for a `bytes` separator, a `bytearray` value and a `bytearray` object: `arg` is

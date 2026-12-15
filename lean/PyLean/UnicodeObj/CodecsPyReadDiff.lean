@@ -29,7 +29,25 @@ namespace PyLean.UnicodeObj.CodecsPyReadDiff
 open Lean PyLean PyLean.Diff PyLean.StrSearch PyLean.UnicodeObj PyLean.UnicodeObj.Codecs
   PyLean.UnicodeObj.CodecsPy
 
+/-- An `MB` item of a join case: its `__buffer__` logs `["buffer", i]`, then runs `op` on its
+target (`tgt`: a heap address, or `none` for `self._empty_charbuffer` read then): `"set"` stores `c`
+at index 0 (`IndexError` when empty), `"grow"` appends `c` (`BufferError` while exported),
+`"raise"` raises `ValueError`; then answers `memoryview(bytes(ans))`, or for `"view"`
+`memoryview(target)[off:]`. -/
+structure MBS where
+  i : Nat
+  op : String
+  tgt : Option Nat
+  c : Nat
+  ans : Bytes
+  off : Nat
+
 structure RW where
+  /-- The `MB` items: `.obj (4000 + k) "MB"` is `mbs[k]`. -/
+  mbs : Array MBS := #[]
+  /-- The heap addresses of the `bytearray` items (exact or `BAS`) of the initial `linebuffer`,
+  reported after each step. -/
+  lbHeap : List Nat := []
   chunks : List Val
   dscript : List Json
   log : Array Json := #[]
@@ -78,6 +96,7 @@ def subOf (tbl : List Str) : Val → Option Str
 
 partial def encR (tbl : List Str) (b : RB) : Val → Json
   | .tuple _ items _ => Json.mkObj [("t", "tuple"), ("v", Json.arr (items.map (encR tbl b)).toArray)]
+  | .obj a "BAS" => Json.mkObj [("t", "bas"), ("v", toJson (baData b a))]
   | v => match subOf tbl v with
     | some d => Json.mkObj [("t", "sub"), ("v", toJson d)]
     | none => encV (deref b v)
@@ -308,6 +327,26 @@ def startAttr (e : PyExc) : StartAttr S :=
     else mem
   | _ => mem
 
+/-- An `MB` item's buffer request. -/
+def mbRun (m : MBS) : PyS S (Option BufV) := fun s =>
+  let s := logE (Json.arr #["buffer", toJson m.i]) s
+  let tgt : Option (Nat × BA) := match m.tgt with
+    | some a => (s.1.heap[a]?).map fun x => (a, x)
+    | none => baAt s.1 s.1.empty
+  match m.op, tgt with
+  | "raise", _ => (s, .error (.valueError "mb"))
+  | "set", some (a, x) =>
+    if x.data.isEmpty then (s, .error (.indexError "bytearray index out of range"))
+    else (baMod a (fun z => { z with data := z.data.set 0 m.c }) s, .ok (some (.bytes m.ans)))
+  | "grow", some (a, x) =>
+    if 0 < x.exports then (s, .error bufErr)
+    else (baMod a (fun z => { z with data := z.data ++ [m.c] }) s, .ok (some (.bytes m.ans)))
+  | "view", some (a, x) =>
+    let o := min m.off x.data.length
+    (s, .ok (some (.view a o (x.data.length - o))))
+  | "none", _ => (s, .ok (some (.bytes m.ans)))
+  | _, _ => (s, .error (.named "HarnessError" "mb"))
+
 def rx (tbl : List Str) : RX S where
   decode := decodeLoad
   ude e := match e with
@@ -331,7 +370,12 @@ def rx (tbl : List Str) : RX S where
     | some d => PyS.pure' ((StrSearch.strSplitlines d k).map .str)
     | none => harness "splitlines"
   join _ := harness "join"
-  buffer _ := PyS.pure' none
+  buffer v := match v with
+    | .obj a "BAS" => fun s => (s, .ok (some (.view a 0 (baData s.1 a).length)))
+    | .obj n "MB" => fun s => match s.2.mbs[n - 4000]? with
+      | some m => mbRun m s
+      | none => (s, .error (.named "HarnessError" "mb"))
+    | _ => PyS.pure' none
   strSub := subOf tbl
   bytesSub _ := false
   seqSize v s := match v with
@@ -361,6 +405,9 @@ def runOps (tbl : List Str) (fuel : Nat) (ba : Bool) : List Json → S → Excep
     let al : List (String × Json) := if ba then
       [("al", Json.arr #[encR tbl s1.1 s1.1.empty, toJson (s1.1.charbuffer.is s1.1.empty),
         toJson (match r with | .ok v => v.is s1.1.empty | .error _ => false)])] else []
+    let al := if s1.2.lbHeap.isEmpty then al else al ++
+      [("lbh", Json.arr (s1.2.lbHeap.map fun a =>
+        Json.arr #[toJson (baData s1.1 a), toJson (decide (0 < ((s1.1.heap[a]?).map (·.exports)).getD 0))]).toArray)]
     pure (Json.mkObj ([("res", encRes (encR tbl s1.1) r), ("st", stateJ tbl s1.1)] ++ al) :: rest, s2)
 
 def runRead (j : Json) : Except String Json := do
@@ -383,12 +430,19 @@ def runRead (j : Json) : Except String Json := do
   let cb ← match init.getObjVal? "charbuffer" with
     | .ok v => decR v
     | .error _ => pure empty
-  let lb ← match init.getObjVal? "linebuffer" with
-    | .ok v => do
-      match v.getArr? with
-      | .ok xs => pure (some (← xs.toList.mapM decR))
-      | .error _ => pure none
-    | .error _ => pure none
+  let lbJ : Option (List Json) := match init.getObjVal? "linebuffer" with
+    | .ok v => match v.getArr? with
+      | .ok xs => some xs.toList
+      | .error _ => none
+    | .error _ => none
+  -- `bas` and `mb` items are built after the others are allocated; a placeholder until then
+  let lb ← match lbJ with
+    | some xs => pure (some (← xs.mapM fun x => do
+        match (← getStr x "t") with
+        | "bas" => pure (Val.bytearray (← getSeq x "v"))
+        | "mb" => pure Val.none
+        | _ => decR x))
+    | none => pure none
   let heap0 : List BA := if ba then [{ data := [] }] else []
   let b0 : RB := { stream := streamV, errors := errors, bytebuffer := Val.none, empty := empty,
                    charbuffer := Val.none, linebuffer := none, heap := heap0 }
@@ -408,6 +462,40 @@ def runRead (j : Json) : Except String Json := do
   let (s0, lb) := match lb with
     | some xs => let (s', ys) := allocL xs s0; (s', some ys)
     | none => (s0, none)
+  -- `BAS` items: the allocated object with the subclass's name; `MB` items: their specs
+  let (s0, lb) ← match lb, lbJ with
+    | some ys, some xs => do
+      let mut out : List Val := []
+      let mut mbs : Array MBS := #[]
+      for (y, x) in ys.zip xs do
+        match (← getStr x "t") with
+        | "bas" => match y with
+          | .obj a _ => out := out ++ [.obj a "BAS"]
+          | _ => throw "bas"
+        | "mb" =>
+          let k : Option Json := (x.getObjVal? "k").toOption
+          let tgt : Option Nat ← match k with
+            | some (Json.str "sep") => pure none
+            | some kj => do
+              let ki ← kj.getNat?
+              match ys[ki]? with
+              | some (.obj a _) => pure (some a)
+              | _ => throw "mb target"
+            | none => pure none
+          let mi ← getNat x "i"
+          let mop ← getStr x "op"
+          let mans ← getSeq x "ans"
+          let mc : Nat := (x.getObjValAs? Nat "c").toOption.getD 0
+          let moff : Nat := (x.getObjValAs? Nat "off").toOption.getD 0
+          let m : MBS := MBS.mk mi mop tgt mc mans moff
+          out := out ++ [.obj (4000 + mbs.size) "MB"]
+          mbs := mbs.push m
+        | _ => out := out ++ [y]
+      let heapAddrs := (ys.zip xs).filterMap fun (y, _) => match y with
+        | .obj a "bytearray" => some a
+        | _ => none
+      pure ((s0.1, { s0.2 with mbs, lbHeap := heapAddrs }), some out)
+    | lb, _ => pure (s0, lb)
   let s0 : S := ({ s0.1 with bytebuffer := bb, charbuffer := cb, linebuffer := lb }, s0.2)
   let ops := (← (← field j "ops").getArr?).toList
   let (steps, s) ← runOps tbl 200 ba ops s0

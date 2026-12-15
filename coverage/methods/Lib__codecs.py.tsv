@@ -37,8 +37,8 @@ Lib/codecs.py	417	418	StreamWriter.__exit__	__exit__(self, type, value, tb)	mode
 Lib/codecs.py	420	421	StreamWriter.__reduce_ex__	__reduce_ex__(self, proto)	modelled	unicodeobj-codecs-py-stream-exit-reduce	
 Lib/codecs.py	429	452	StreamReader.__init__	__init__(self, stream, errors='strict')	modelled	unicodeobj-codecs-py-stream-reader-misc	
 Lib/codecs.py	454	455	StreamReader.decode	decode(self, input, errors='strict')	todo		awaiting policy: NotImplementedError stub
-Lib/codecs.py	457	535	StreamReader.read	read(self, size=-1, chars=-1, firstline=False)	todo		withdrawn: b''/bytearray join (:486) snapshots a user item's buffer at the request (RX.buffer, JB.val) where join.h:110-139 copies through the view after later items' __buffer__ ran; citations wrong: bytearrayobject.c:282-284 (same-size return is :287-289), :68-85 (getbuffer is :69-85), join.h:146-148 (release :149-150), :51-102 (loop :52), :3043-3068 (bytearrayiter_next ends :3074) (review @3a64d143)
-Lib/codecs.py	537	610	StreamReader.readline	readline(self, size=None, keepends=True)	todo		withdrawn: citations wrong on the operations it uses: bytearrayobject.c:282-284 in iaddR (the same-size return is :287-289), :68-85 in BA (bytearray_getbuffer_lock_held is :69-85) (review @3a64d143); the body and the bytearray aliasing now match
+Lib/codecs.py	457	535	StreamReader.read	read(self, size=-1, chars=-1, firstline=False)	todo		awaiting re-review: unicodeobj-codecs-py-stream-reader-read
+Lib/codecs.py	537	610	StreamReader.readline	readline(self, size=None, keepends=True)	todo		awaiting re-review: unicodeobj-codecs-py-stream-reader-readline
 Lib/codecs.py	612	625	StreamReader.readlines	readlines(self, sizehint=None, keepends=True)	modelled	unicodeobj-codecs-py-stream-reader-misc	
 Lib/codecs.py	627	638	StreamReader.reset	reset(self)	modelled	unicodeobj-codecs-py-stream-reader-misc	
 Lib/codecs.py	640	646	StreamReader.seek	seek(self, offset, whence=0)	modelled	unicodeobj-codecs-py-stream-reader-misc	
