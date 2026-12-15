@@ -12,7 +12,7 @@ exact arguments, and `_compiler.compile` is a fallible callback `cc` (its own mo
 Objects are modelled by identity: a compiled pattern carries an `id`, fresh for every successful
 compile. `str` and `bytes` subclasses that override `__eq__` or `__hash__` are out of scope: a pattern
 is equal to another of the same class with the same characters. The arguments of the public functions
-are bound as `Python/ceval.c:1738-1960` (`initialize_locals`) binds them; the "Did you mean" suggestion
+are bound as `Python/ceval.c:1738-1984` (`initialize_locals`) binds them; the "Did you mean" suggestion
 of an unknown keyword (`_Py_CalculateSuggestions`) is not rendered, so that message starts with `~`.
 -/
 
@@ -258,7 +258,7 @@ def compileM (cc : Src → FV → Py Pat) (st : St) (pattern : MArg) (flags0 : F
                 | some k => store k p { st with c1 := evict st.max1 st.c1 }
                 | none => (.ok p, st)
 
-/-! ### Binding the arguments, `Python/ceval.c:1738-1960` -/
+/-! ### Binding the arguments, `Python/ceval.c:1738-1984` -/
 
 /-- A `def`'s parameters: the positional-or-keyword names, how many of the last ones have defaults,
 whether it has `*args`, and the keyword-only names (each with a default). -/
@@ -274,17 +274,23 @@ def Sig.names (sg : Sig) : List String := sg.params ++ sg.kwonly
 /-- `repr` of a parameter name. -/
 def qname (n : String) : String := "'" ++ n ++ "'"
 
-/-- The keyword loop, `Python/ceval.c:1821-1897`: each keyword names a parameter (else "unexpected",
+/-- `got an unexpected keyword argument`, `Python/ceval.c:1842-1879`; the suggestion is not rendered,
+and there is none to make when the function has no parameters. -/
+def unexpectedMsg (sg : Sig) (k : String) : String :=
+  (if sg.names.isEmpty then "" else "~") ++ s!"{sg.qual}() got an unexpected keyword argument '{k}'"
+
+/-- `got multiple values for argument`, `Python/ceval.c:1894-1900`. -/
+def multipleMsg (qual k : String) : String := s!"{qual}() got multiple values for argument '{k}'"
+
+/-- The keyword loop, `Python/ceval.c:1803-1903`: each keyword names a parameter (else "unexpected",
 with a "Did you mean" suggestion when there are parameters to suggest), and that parameter is not
 yet bound by one of the first `npos` positional arguments or an earlier keyword. -/
 def kwLoop {α : Type} (sg : Sig) (npos : Nat) : List (String × α) → List String → Py Unit
   | [], _ => .ok ()
   | (k, _) :: rest, seen =>
-    if !sg.names.contains k then
-      .error (.typeError ((if sg.names.isEmpty then "" else "~") ++
-        s!"{sg.qual}() got an unexpected keyword argument '{k}'"))
+    if !sg.names.contains k then .error (.typeError (unexpectedMsg sg k))
     else if (sg.params.take npos).contains k || seen.contains k then
-      .error (.typeError s!"{sg.qual}() got multiple values for argument '{k}'")
+      .error (.typeError (multipleMsg sg.qual k))
     else kwLoop sg npos rest (k :: seen)
 
 /-- `too_many_positional`, `Python/ceval.c:1616-1672`. -/
@@ -314,7 +320,7 @@ def missingNames {α : Type} (sg : Sig) (args : List α) (kws : List (String × 
   ((sg.params.take (sg.params.length - sg.ndef)).zipIdx.filter
     (fun (n, i) => i ≥ args.length && (kws.lookup n).isNone)).map (·.1)
 
-/-- `initialize_locals`, `Python/ceval.c:1738-1960`, for a function without `**kwargs` and without
+/-- `initialize_locals`, `Python/ceval.c:1738-1984`, for a function without `**kwargs` and without
 positional-only parameters whose keyword-only parameters all have defaults: the keyword loop, then
 the count of positional arguments, then the missing ones. -/
 def bindArgs {α : Type} (sg : Sig) (args : List α) (kws : List (String × α)) : Py Unit := do
@@ -401,28 +407,32 @@ def compileF {α : Type} [Inhabited α] (cc : Src → FV → Py Pat) (V : View �
   | .ok () =>
     compileM cc st (V.pat ((pick args kws 0 "pattern").getD default)) (flagsOr V (pick args kws 1 "flags"))
 
+/-- `x is not _zero_sentinel` for a keyword-only value (`none`: not passed, the default sentinel). -/
+def isSetB {α : Type} (V : View α) : Option α → Bool
+  | some a => !V.isZs a
+  | none => false
+
+/-- A keyword-only value handed on: `_zero_sentinel` unless another object was passed. -/
+def asArgO {α : Type} (V : View α) : Option α → Arg α
+  | some a => if V.isZs a then .zs else .val a
+  | none => .zs
+
 /-- The `*args` handling of `sub`, `subn` and `split`, `Lib/re/__init__.py:192-208`: `first` is
 `count` or `maxsplit`, `least` the number of required parameters. The values, `none` for
 `_zero_sentinel`; then `warnings.warn(..., DeprecationWarning, stacklevel=2)` (`warn`, which raises
 under an `error` filter) when `*args` is not empty. -/
 def shuffle {α : Type} (V : View α) (warn : String → Py Unit) (fn first : String) (least : Nat)
     (args : List α) (kwFirst kwFlags : Option α) : Py (Arg α × Option α) :=
-  let isSet (o : Option α) : Bool := match o with
-    | some a => !V.isZs a
-    | none => false
-  let asArg (o : Option α) : Arg α := match o with
-    | some a => if V.isZs a then .zs else .val a
-    | none => .zs
   match args with
-  | [] => .ok (asArg kwFirst, kwFlags)
+  | [] => .ok (asArgO V kwFirst, kwFlags)
   | a :: rest =>
-    if isSet kwFirst then .error (.typeError s!"{fn}() got multiple values for argument '{first}'")
+    if isSetB V kwFirst then .error (.typeError s!"{fn}() got multiple values for argument '{first}'")
     else
       let tail : Py (Option α) :=
         match rest with
         | [] => .ok kwFlags
         | b :: rest2 =>
-          if isSet kwFlags then .error (.typeError s!"{fn}() got multiple values for argument 'flags'")
+          if isSetB V kwFlags then .error (.typeError s!"{fn}() got multiple values for argument 'flags'")
           else if !rest2.isEmpty then
             .error (.typeError s!"{fn}() takes from {least} to {least + 2} positional arguments but {least + 2 + rest2.length} were given")
           else .ok (some b)
@@ -478,7 +488,7 @@ def split {α R : Type} [Inhabited α] (cc : Src → FV → Py Pat)
 
 /-- `purge()`, `Lib/re/__init__.py:293-297`: `_cache.clear()`, `_cache2.clear()`,
 `_compile_template.cache_clear()` (which also zeroes the hit and miss counts,
-`Modules/_functoolsmodule.c:1795-1814`). -/
+`Modules/_functoolsmodule.c:1796-1812`). -/
 def purge {α : Type} (st : St) (args : List α) (kws : List (String × α)) : Py Unit × St :=
   match bindArgs ⟨"purge", [], 0, false, []⟩ args kws with
   | .error e => (.error e, st)
@@ -544,7 +554,7 @@ inductive RArg where
   deriving Repr, DecidableEq
 
 /-- The `lru_cache` key of a call `(pattern, repl)` with two positional arguments: the tuple of both,
-`Modules/_functoolsmodule.c:1027-1080`. -/
+`Modules/_functoolsmodule.c:1237-1295`. -/
 def tkeyOf (p : Pat) (r : RArg) : TKey :=
   (⟨p.flags, p.isbytes, p.code.toList, p.pattern⟩, match r with
     | .str s => .str s
@@ -617,6 +627,6 @@ def patAttr (p : Option Pat) (cls : String) (name : String) : Py PAttr :=
     if name = "pattern" then .ok (.src q.pattern)
     else if name = "flags" then .ok (.flags q.flags)
     else .error (.named "AttributeError" s!"'re.Pattern' object has no attribute '{name}'")
-  | none => .error (.named "AttributeError" s!"'{cls}' object has no attribute '{name}'")
+  | none => .error (.named "AttributeError" ("'" ++ cls ++ "' object has no attribute '" ++ name ++ "'"))
 
 end PyLean.TextLibs.Re.Mod
