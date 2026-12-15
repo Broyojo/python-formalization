@@ -19,6 +19,8 @@ structure DS where
   nid : Nat := 1000
   log : Array Json := #[]
   n : Nat := 0
+  /-- The number of `__eq__` calls each `CpUO` (by id) has answered. -/
+  eqc : List (Nat × Nat) := []
 
 partial def decV (j : Json) : Except String Val := do
   match ← getStr j "t" with
@@ -87,16 +89,6 @@ def pyAdd (spec : Val → String → PyS DS Val) (a b : Val) : PyS DS Val :=
   | .tuple _ x true, .tuple _ y true => PyS.pure' (.tuple 0 (x ++ y) true)
   | .tuple _ _ true, _ => PyS.raise' (.typeError s!"can only concatenate tuple (not \"{b.tpName}\") to tuple")
   | _, _ => PyS.raise' (.typeError s!"unsupported operand type(s) for +: '{a.tpName}' and '{b.tpName}'")
-
-partial def pyHash (spec : Val → String → Option String) : Val → Py Unit
-  | .tuple _ items _ => items.forM (pyHash spec)
-  | .bytearray _ => .error (.typeError "unhashable type: 'bytearray'")
-  | v => if isUO v then
-      match spec v "hash" with
-      | some "type" => .error (.typeError "cp hash")
-      | some "value" => .error (.valueError "cp hash")
-      | _ => .ok ()
-    else .ok ()
 
 /-- The case's world: the object specs and what the extra objects (a `CpDictLike`, a coder, a
 tuple subclass's own iterator) do. -/
@@ -223,8 +215,6 @@ def hooks (E : Env) : Hooks DS where
       | some ([], some m) => (s, .error (.valueError m))
       | _ => (s, .ok none)
     | _ => (s, .error (.named "HarnessError" "next"))
-  hash v := fun s => (s, pyHash (fun v k => (E.spec v).bind fun sp => (sp.getObjValAs? String k).toOption) v)
-  keq := valEq
   method v name args := fun s =>
     match v, name with
     | .obj 99 _, "items" => (s, .ok (.tuple 0 E.dictItems true))
@@ -249,8 +239,6 @@ def liftHooks (H : Hooks DS) : Hooks (St DS) where
   ownIter := H.ownIter
   noIter := H.noIter
   next v := fun s => let (w, r) := H.next v s.2; ((s.1, w), r)
-  hash v := fun s => let (w, r) := H.hash v s.2; ((s.1, w), r)
-  keq := H.keq
   method v n a := fun s => let (w, r) := H.method v n a s.2; ((s.1, w), r)
   call f a k := fun s => let (w, r) := H.call f a k s.2; ((s.1, w), r)
 
@@ -274,22 +262,40 @@ def runInfo (j : Json) : Except String Json := do
   let E : Env := { objs, ownIter := clsK == "subiter", ownIterSpec := ← field j "iter" }
   let H := hooks E
   let a := fun i => args.getD i .none
-  let (newR, tp, module, qual) : Py (Val × Dict) × String × Val × String := match clsK with
-    | "ci" => (codecInfoNew (.sub "CodecInfo") 7 (a 0) (a 1) (a 2) (a 3) (a 4) (a 5) (a 6) text,
-        "CodecInfo", .str (lit "codecs"), "CodecInfo")
-    | "sub" => (codecInfoNew (.sub "Sub") 7 (a 0) (a 1) (a 2) (a 3) (a 4) (a 5) (a 6) text, "Sub", modV, "Sub")
-    | "subiter" => (codecInfoNew (.sub "SubIter") 7 (a 0) (a 1) (a 2) (a 3) (a 4) (a 5) (a 6) text,
-        "SubIter", modV, "SubIter")
-    | "tuple" => (codecInfoNew .tuple 7 (a 0) (a 1) (a 2) (a 3) (a 4) (a 5) (a 6) text, "", .none, "")
-    | "int" => (codecInfoNew (.notTuple "int") 7 (a 0) (a 1) (a 2) (a 3) (a 4) (a 5) (a 6) text, "", .none, "")
-    | "five" => (codecInfoNew (.notType "int") 7 (a 0) (a 1) (a 2) (a 3) (a 4) (a 5) (a 6) text, "", .none, "")
-    | "slotted" => (codecInfoNew (.slotted "Slotted") 7 (a 0) (a 1) (a 2) (a 3) (a 4) (a 5) (a 6) text, "", .none, "")
-    | _ => (.ok (.tuple 7 [a 0, a 1, a 2, a 3] false, []), "CodecInfo", .str (lit "codecs"), "CodecInfo")
+  let tupB : List (String × NewSlot) := [("tuple", .tupleNew), ("object", .other)]
+  let sub (n : String) (bs : List (String × NewSlot)) (dict : Bool) : Cls :=
+    .type { name := n, subTuple := true, bases := bs ++ tupB, isTuple := false, hasDict := dict }
+  let ciB : List (String × NewSlot) := [("CodecInfo", .slotTpNew)]
+  let cls : Cls := match clsK with
+    | "ci" | "raw" => sub "CodecInfo" ciB true
+    | "sub" => sub "Sub" (("Sub", .slotTpNew) :: ciB) true
+    | "subiter" => sub "SubIter" (("SubIter", .slotTpNew) :: ciB) true
+    | "tuple" => .type ⟨"tuple", true, tupB, true, false⟩
+    | "int" => .type ⟨"int", false, [("int", .other), ("object", .other)], false, false⟩
+    | "meta" => .type ⟨"type", false, [("type", .other), ("object", .other)], false, true⟩
+    | "five" => .notType "int"
+    | "none" => .notType "NoneType"
+    | "slotted" => sub "Slotted" [("Slotted", .tupleNew)] false
+    | "plain" => sub "Plain" [("Plain", .tupleNew)] true
+    | "stime" => sub "time.struct_time" [("time.struct_time", .other)] false
+    | "vinfo" => sub "sys.version_info" [("sys.version_info", .null)] false
+    | "flags" => sub "sys.flags" [("sys.flags", .null)] false
+    | "nt" => sub "NT" [("NT", .slotTpNew)] false
+    | "nts" => sub "NTS" [("NTS", .slotTpNew), ("NT", .slotTpNew)] true
+    | _ => .notType "?"
+  let (tp, module, qual) : String × Val × String := match clsK with
+    | "sub" => ("Sub", modV, "Sub")
+    | "subiter" => ("SubIter", modV, "SubIter")
+    | _ => ("CodecInfo", .str (lit "codecs"), "CodecInfo")
+  let newR : Py (Val × Dict) := if clsK == "raw" then .ok (.tuple 7 [a 0, a 1, a 2, a 3] false, [])
+    else codecInfoNew cls 7 (a 0) (a 1) (a 2) (a 3) (a 4) (a 5) (a 6) text
   match newR with
   | .error e => return Json.mkObj [("ok", Json.mkObj [("new", encRes (fun (_ : Unit) => Json.null) (.error e))])]
   | .ok (self, d) =>
     let items := match self with | .tuple _ l _ => l | _ => []
     let newJ := Json.arr ((items.map encV) ++ [encDict d]).toArray
+    if clsK == "plain" || clsK == "nts" then
+      return Json.mkObj [("ok", Json.mkObj [("new", Json.mkObj [("ok", newJ)])])]
     let I : Inst := { tp, clsAttr := codecInfoClsAttr }
     let LH := liftHooks H
     let s0 : St DS := (d, {})
@@ -404,7 +410,100 @@ def runIter (j : Json) : Except String Json := do
       | .error e => Json.mkObj [("exc", toJson e.className), ("msg", toJson e.message)])
   return Json.mkObj [("ok", Json.arr #[Json.arr steps, Json.arr s.2.log])]
 
-def encPDict (d : PDict) : Json := Json.arr (d.map fun (k, v) => Json.arr #[encV k, encV v]).toArray
+def encPDict (d : VDict) : Json :=
+  Json.arr (d.items.map fun (k, v) => Json.arr #[encV k, encV v]).toArray
+
+/-- `hash(n)` of an `int` (Objects/longobject.c, modulus `2**61 - 1`, `-1` becomes `-2`). -/
+def intHash (n : Int) : Int :=
+  let a : Int := (n.natAbs % (2 ^ 61 - 1) : Nat)
+  let r := if n < 0 then -a else a
+  if r = -1 then -2 else r
+
+/-- A stand-in for the randomized hash of a `str`/`bytes`: `0` for an empty one (as in CPython), else
+a large value no `CpUO` hash or small `int` takes. Two keys meet in a compare only when their
+hashes are equal; between builtin keys that compare is pure, so the stand-in gives CPython's
+result. -/
+def seqHash (s : List Nat) : Int :=
+  if s.isEmpty then 0 else 2 ^ 50 + ((s.foldl (fun acc c => (acc * 1000003 + c) % 2 ^ 40) 0 : Nat) : Int)
+
+partial def keyHash (E : Env) : Val → Except PyExc Int
+  | .none => .ok 4238894112
+  | .int n => .ok (intHash n)
+  | .str s => .ok (seqHash s)
+  | .bytes b => .ok (seqHash b)
+  | .bytearray _ => .error (.typeError "unhashable type: 'bytearray'")
+  | .tuple _ items _ => do
+    let hs ← items.mapM (keyHash E)
+    return 2 ^ 51 + ((hs.foldl (fun acc h => (acc * 1000003 + h.natAbs) % 2 ^ 40) 0 : Nat) : Int)
+  | v =>
+    match isBool v with
+    | some b => .ok (if b then 1 else 0)
+    | none =>
+      match E.spec v with
+      | some sp =>
+        match (sp.getObjValAs? String "hash").toOption with
+        | some "type" => .error (.typeError "cp hash")
+        | some "value" => .error (.valueError "cp hash")
+        | _ =>
+          let hv := ((sp.getObjValAs? Int "hv").toOption.getD 7)
+          .ok (if hv = -1 then -2 else hv)
+      | none => .ok 7
+
+/-- `==` of two builtin keys. -/
+def builtinEq (a b : Val) : Bool :=
+  let num : Val → Option Int := fun v => match v, isBool v with
+    | .int n, _ => some n
+    | _, some true => some 1
+    | _, some false => some 0
+    | _, _ => none
+  match num a, num b with
+  | some x, some y => x == y
+  | _, _ => valEq a b
+
+/-- `u.__eq__(other)` of a `CpUO`: `self is o` without an `eq` spec; else the next answer of its
+script (`"t"`, `"f"`, or `"raise"`: `ValueError('cp eq')`), counted per object. -/
+def uoEq (E : Env) (u other : Val) : CoreLibs.EnumDC.PyS DS Bool := fun s =>
+  match u, E.spec u with
+  | .obj id _, some sp =>
+    match sp.getObjVal? "eq" with
+    | .ok (.arr _) | .error _ | .ok .null => .ok (Val.is u other) s
+    | .ok eq =>
+      let n := (s.eqc.lookup id).getD 0
+      let s' := { s with eqc := (id, n + 1) :: s.eqc.filter (·.1 != id) }
+      let seq := match eq.getObjVal? "seq" with
+        | .ok (.arr xs) => xs.toList
+        | _ => []
+      let r := match seq[n]? with
+        | some (Json.str x) => x
+        | _ => (eq.getObjValAs? String "d").toOption.getD "f"
+      if r == "raise" then .error (.valueError "cp eq") s'
+      else .ok (r == "t") s'
+  | _, _ => .ok (Val.is u other) s
+
+/-- `a is b` between a case's keys: every decoded tuple is its own object (they all carry id 0
+here), `None` is a singleton, a `CpUO` is known by its id. -/
+def caseIs : Val → Val → Bool
+  | .tuple _ _ _, _ | _, .tuple _ _ _ => false
+  | a, b => Val.is a b
+
+/-- The dict operations of a case: `PyObject_RichCompareBool(stored, key, Py_EQ)` asks a `CpUO`
+operand (the stored key first, else the key, reflected after the builtin's `NotImplemented`). -/
+def dOps (E : Env) : DOps DS where
+  hash v := fun s => match keyHash E v with
+    | .ok h => .ok h s
+    | .error e => .error e s
+  eqB a b :=
+    if caseIs a b then fun s => .ok true s
+    else if isUO a then uoEq E a b
+    else if isUO b then uoEq E b a
+    else fun s => .ok (builtinEq a b) s
+  same := caseIs
+  strOf v := match v with
+    | .str s => some (s.map Char.ofNat)
+    | _ => none
+  typeFQ v := v.tpName.toList
+  catchesTE e := e.className == "TypeError"
+  setOf _ _ := none
 
 def runMaps (j : Json) : Except String Json := do
   let objs := (← (← field j "objs").getArr?)
@@ -412,9 +511,10 @@ def runMaps (j : Json) : Except String Json := do
   let dictItems ← if (← getStr a "t") == "dict" then (← getArrJ a "v").mapM decV else pure []
   let E : Env := { objs, dictItems }
   let H := hooks E
+  let D := dOps E
   let arg ← decV a
-  let r := if (← getBool j "ident") then makeIdentityDict H 50 arg ({} : DS)
-    else makeEncodingMap H 50 arg ({} : DS)
+  let r := if (← getBool j "ident") then makeIdentityDict H D 50 arg ({} : DS)
+    else makeEncodingMap H D 50 arg ({} : DS)
   return encRes encPDict r.2
 
 def run (fn : String) (j : Json) : Except String Json := do

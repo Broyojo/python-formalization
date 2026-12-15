@@ -10,16 +10,17 @@ iteration over a caller's iterable, hashing dictionary keys. The model computes 
 cases itself (`str`, `bytes`, `bytearray`, `int`, `None`, exact tuples) with CPython's messages
 (measured on 3.15.2), and sends every other operand to a `Hooks` record: what a user-defined
 object's `__add__`/`__radd__`, `__index__`, `__bool__`, `__str__`, `__getitem__`, `__iter__`,
-`__next__`, `__hash__` and methods do. Every hook is fallible and threads the Python state `σ`,
+`__next__` and methods do. Every hook is fallible and threads the Python state `σ`,
 so a hook can raise and can change what later hooks see.
 
 Scope limits, stated once for the whole slice:
 * `self` is an ordinary instance: attribute stores go to its `__dict__` and reads look there,
   then at plain class attributes. A class that overrides `__setattr__`/`__getattribute__` or
   defines a property or slot named `buffer`, `errors` or `name` is out of scope.
-* Dictionary keys compare with `Hooks.keq`, taken as an equivalence that agrees with `__hash__`
-  and does not raise (true of `int`, `str`, `bytes`, `None`); an `__eq__` that raises or has
-  effects is out of scope. Hashing is fallible (`Hooks.hash`, builtin `bytearray`).
+* Dictionaries (`make_identity_dict`, `make_encoding_map`) are the reviewed hash tables of
+  `CoreLibs.EnumDC.DcHashTab` (`Objects/dictobject.c` layout and probe order), whose `__hash__` and
+  `==` are Python code over the same state (`HOps`): fallible, with effects, and with no law
+  assumed.
 * `True` and `False` are `Val.obj 1 "bool"` and `Val.obj 0 "bool"` (`Val` has no `bool`).
 * Tuple concatenation and every operation on a tuple subclass other than iteration go to the
   hooks.
@@ -89,10 +90,6 @@ structure Hooks (σ : Type) where
   noIter : Val → Bool
   /-- `next(it)` of a user iterator: `none` for `StopIteration`. -/
   next : Val → PyS σ (Option Val)
-  /-- `hash(v)` of a user object or tuple, for its failure. -/
-  hash : Val → PyS σ Unit
-  /-- `stored == key` in a dictionary lookup (see the scope limit). -/
-  keq : Val → Val → Bool
   /-- `v.name(*args)`: the attribute lookup and the call. -/
   method : Val → String → List Val → PyS σ Val
   /-- `f(*args, **kwargs)`. -/
@@ -243,39 +240,6 @@ def unpack2 (H : Hooks σ) (v : Val) : PyS σ (Val × Val) :=
         match ← nextI H it with
         | none => pure (a, b)
         | some _ => PyS.raise' (.valueError "too many values to unpack (expected 2)")
-
-/-! ## Dictionaries -/
-
-/-- A `dict`: its items in insertion order. -/
-abbrev PDict := List (Val × Val)
-
-/-- `dict_unhashable_type`, Objects/dictobject.c:2442-2460: an exact `TypeError` from hashing is
-replaced by "cannot use '%T' as a dict key (%S)"; any other exception passes. -/
-def dictKeyErr (key : Val) : PyExc → PyExc
-  | .typeError m => .typeError s!"cannot use '{key.tpName}' as a dict key ({m})"
-  | e => e
-
-/-- `_PyObject_HashFast(key)` as a dictionary calls it, with `dict_unhashable_type`. -/
-def hashKey (H : Hooks σ) (key : Val) : PyS σ Unit :=
-  match key with
-  | .none | .int _ | .str _ | .bytes _ => pure ()
-  | .bytearray _ => PyS.raise' (dictKeyErr key (.typeError "unhashable type: 'bytearray'"))
-  | key => fun s => match H.hash key s with
-    | (s', .ok ()) => (s', .ok ())
-    | (s', .error e) => (s', .error (dictKeyErr key e))
-
-/-- `key in d` (`dict_contains`, Objects/dictobject.c:5234-5244, via `PyDict_Contains`). -/
-def dictContains (H : Hooks σ) (d : PDict) (key : Val) : PyS σ Bool := do
-  hashKey H key
-  pure (d.any fun e => H.keq e.1 key)
-
-/-- `d[key] = value` (`PyDict_SetItem`): an equal stored key keeps its place and its identity and
-takes the new value; otherwise the pair goes at the end. -/
-def dictSetItem (H : Hooks σ) (d : PDict) (key value : Val) : PyS σ PDict := do
-  hashKey H key
-  pure (if d.any (fun e => H.keq e.1 key) then
-          d.map fun e => if H.keq e.1 key then (e.1, value) else e
-        else d ++ [(key, value)])
 
 /-! ## Instances -/
 

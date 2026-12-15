@@ -1,4 +1,5 @@
 import PyLean.UnicodeObj.CodecsPyBase
+import PyLean.CoreLibs.EnumDC.DcHashTab
 
 /-!
 The bodies of `Lib/codecs.py` (CPython 3.15.2, unchanged from 3.14.7) that this slice covers:
@@ -15,20 +16,69 @@ variable {σ : Type}
 
 /-! ## CodecInfo, codecs.py:83-115 -/
 
-/-- The `cls` argument of `CodecInfo.__new__`, as `tuple.__new__(cls, ...)` sees it
-(`tp_new_wrapper`, Objects/typeobject.c). -/
+/-- The `tp_new` slot of a type, as `tp_new_wrapper` (Objects/typeobject.c:10554-10560) compares
+it: `slot_tp_new` (a class whose `__dict__` or a heap base defines `__new__` in Python), `NULL`,
+`tuple_new` (`PyTuple_Type.tp_new`), or any other C function. -/
+inductive NewSlot where
+  | slotTpNew
+  | null
+  | tupleNew
+  | other
+  deriving DecidableEq, Repr
+
+/-- The facts about a type object that `tuple.__new__(cls, ...)` reads (Objects/typeobject.c:10513-10589,
+then `tuple_new`, Objects/clinic/tupleobject.c.h:90-112, and `tuple_new_impl`,
+Objects/tupleobject.c:808-820). -/
+structure TypeFacts where
+  /-- `tp_name` (for a heap type, its `__name__`; for a static type, the dotted C name). -/
+  name : String
+  /-- `PyType_IsSubtype(cls, &PyTuple_Type)`: `tuple` is in `cls.tp_mro`. -/
+  subTuple : Bool
+  /-- `cls`, `cls->tp_base`, `cls->tp_base->tp_base`, ... until `NULL`: each one's `tp_name` and
+  `tp_new`. -/
+  bases : List (String × NewSlot)
+  /-- `cls == &PyTuple_Type` (Objects/tupleobject.c:811). -/
+  isTuple : Bool
+  /-- The instances `cls->tp_alloc` makes have a `__dict__` (no `__slots__` all the way up to
+  `tuple`). -/
+  hasDict : Bool
+
+/-- The `cls` argument of `CodecInfo.__new__`: any object. A non-type is known by the `tp_name`
+of its type; a type by its facts. -/
 inductive Cls where
-  /-- Not a type; `tp` is the name of its type. -/
   | notType (tp : String)
-  /-- A type that is not a subtype of `tuple`. -/
-  | notTuple (name : String)
-  /-- `tuple` itself: the instance is an exact tuple, with no `__dict__`. -/
-  | tuple
-  /-- A tuple subclass whose instances have no `__dict__` (`__slots__ = ()`, not under
-  `CodecInfo`). -/
-  | slotted (name : String)
-  /-- `CodecInfo` or another tuple subclass whose instances have a `__dict__`. -/
-  | sub (name : String)
+  | type (T : TypeFacts)
+
+/-- The `staticbase` walk, Objects/typeobject.c:10554-10556:
+`while (staticbase && staticbase->tp_new == slot_tp_new) staticbase = staticbase->tp_base;`
+`none` is `staticbase == NULL`. -/
+def staticBase : List (String × NewSlot) → Option (String × NewSlot)
+  | [] => none
+  | b :: rest => if b.2 = .slotTpNew then staticBase rest else some b
+
+/-- `tuple.__new__(cls, iterable)` up to the object it returns or the exception, for the exact
+4-tuple `iterable` that codecs.py:97 builds: `tp_new_wrapper`'s checks in source order
+(Objects/typeobject.c:10532-10571), then `tuple_new_impl` (Objects/tupleobject.c:808-820): for
+`tuple` itself `PySequence_Tuple` of an exact tuple, the same object; for a subtype
+`tuple_subtype_new` (:844-876), a new instance of `cls` with the same items. The result is
+`none` for the exact tuple and `some (tp_name, hasDict)` for an instance of a subtype. -/
+def tupleNewCheck (cls : Cls) : Py (Option (String × Bool)) :=
+  match cls with
+  -- :10532-10538
+  | .notType tp => .error (.typeError s!"tuple.__new__(X): X is not a type object ({tp})")
+  | .type T =>
+    -- :10541-10549
+    if !T.subTuple then
+      .error (.typeError s!"tuple.__new__({T.name}): {T.name} is not a subtype of tuple")
+    else
+      -- :10554-10571
+      match staticBase T.bases with
+      | some (bn, slot) =>
+        if slot ≠ .tupleNew then
+          if slot = .null then .error (.typeError s!"cannot create '{T.name}' instances")
+          else .error (.typeError s!"tuple.__new__({T.name}) is not safe, use {bn}.__new__()")
+        else .ok (if T.isTuple then none else some (T.name, T.hasDict))
+      | none => .ok (if T.isTuple then none else some (T.name, T.hasDict))
 
 /-- The `AttributeError` of a store into an object with no `__dict__`
 (`_PyObject_GenericSetAttrWithDict`). -/
@@ -42,12 +92,12 @@ def codecInfoNew (cls : Cls) (fid : Nat)
     (encode decode streamreader streamwriter incrementalencoder incrementaldecoder name
       isText : Val) : Py (Val × Dict) :=
   -- :97 self = tuple.__new__(cls, (encode, decode, streamreader, streamwriter))
-  match cls with
-  | .notType tp => .error (.typeError s!"tuple.__new__(X): X is not a type object ({tp})")
-  | .notTuple n => .error (.typeError s!"tuple.__new__({n}): {n} is not a subtype of tuple")
-  | .tuple => .error (noDictErr "tuple" "name")
-  | .slotted n => .error (noDictErr n "name")
-  | .sub _ =>
+  match tupleNewCheck cls with
+  | .error e => .error e
+  -- :98 self.name = name, on the exact tuple (no __dict__)
+  | .ok none => .error (noDictErr "tuple" "name")
+  | .ok (some (tp, false)) => .error (noDictErr tp "name")
+  | .ok (some (_, true)) =>
     let self := Val.tuple fid [encode, decode, streamreader, streamwriter] false
     -- :98-104, into the fresh instance's empty __dict__
     let d : Dict := Codecs.dictSet [] "name" name
@@ -264,38 +314,77 @@ def iterDrain (W : World) (K : IterKind) (H : Hooks σ) (a : IterArgs) (fuel : N
       let (vs, e) := iterDrain W K H a fuel n g' s'
       (v :: vs, e)
 
-/-! ## Charmap helpers, codecs.py:1081-1110 -/
+/-! ## Charmap helpers, codecs.py:1081-1110
 
-/-- The loop of `{i:i for i in rng}`: `MAP_ADD` of each item as key and value. -/
-def identityLoop (H : Hooks σ) : Nat → Itr → PDict → PyS σ PDict
+The dicts are the reviewed tables of `CoreLibs.EnumDC.DcHashTab`: the index array and the entries
+of `Objects/dictobject.c`, probed in CPython's order, each compare `stored == key` Python code over
+the state (`HOps.eqB`, fallible) and each hash `HOps.hash` (fallible). Scope (DcHashTab's): the dict
+is a local no other code can reach, so the re-checks after `stored == key` (the table and the entry
+unchanged) always pass; frame introspection from inside `__eq__`/`__hash__`
+(`sys._getframe(1).f_locals['m']`) is out of scope. -/
+
+/-- The objects the dict model runs: `__hash__`, `==`, identity, exact `str`, `%T`. -/
+abbrev DOps (σ : Type) := CoreLibs.EnumDC.HOps σ Val
+
+/-- A dict of the model: `none` while it is a new `{}` (`Py_EMPTY_KEYS`). -/
+abbrev VDict := CoreLibs.EnumDC.HDict Val
+
+/-- Code of the dict model (`EStateM`), run as this slice's code: the state after the value or the
+exception. -/
+def ofE {α : Type} (x : CoreLibs.EnumDC.PyS σ α) : PyS σ α := fun s =>
+  match x.run s with
+  | .ok a s' => (s', .ok a)
+  | .error e s' => (s', .error e)
+
+/-- `key in d`: `CONTAINS_OP` (Python/bytecodes.c:3335-3347, `_CONTAINS_OP_DICT` :3399-3412) calls
+`dict_contains` (Objects/dictobject.c:5235-5245; `PySequence_Contains`, Objects/abstract.c:2240-2250,
+reaches it as `sq_contains`): `_PyObject_HashFast(key)`, `dict_unhashable_type` on failure, then
+`_PyDict_Contains_KnownHash` (:5272-5292): `_Py_dict_lookup`, an index found (its value is never
+NULL here: nothing is deleted). A new `{}` (`Py_EMPTY_KEYS`) has no index and compares nothing. -/
+def dictContainsK (D : DOps σ) (d : VDict) (key : Val) : CoreLibs.EnumDC.PyS σ Bool := do
+  let h ← CoreLibs.EnumDC.hashIn D "dict key" key
+  match d with
+  | none => pure false
+  | some t => do
+    let ix ← CoreLibs.EnumDC.dictLookup D t key h
+    pure ix.isSome
+
+/-- The loop of `{i:i for i in rng}` (codecs.py:1089): `FOR_ITER`, then `MAP_ADD` of the item as
+key and value (Python/bytecodes.c:2656-2667: `_PyDict_SetItem_Take2`, DcHashTab's
+`dictSetItem`). -/
+def identityLoop (H : Hooks σ) (D : DOps σ) : Nat → Itr → VDict → PyS σ VDict
   | 0, _, _ => PyS.raise' .modelFuel
   | fuel + 1, it, m => do
     match ← nextI H it with
     | none => pure m
     | some (i, it') => do
-      let m ← dictSetItem H m i i
-      identityLoop H fuel it' m
+      let m ← ofE (CoreLibs.EnumDC.dictSetItem D m i i)
+      identityLoop H D fuel it' m
 
-/-- `make_identity_dict`, codecs.py:1081-1089. -/
-def makeIdentityDict (H : Hooks σ) (fuel : Nat) (rng : Val) : PyS σ PDict := do
+/-- `make_identity_dict`, codecs.py:1081-1089: `GET_ITER` on `rng`, then the loop from `{}`. -/
+def makeIdentityDict (H : Hooks σ) (D : DOps σ) (fuel : Nat) (rng : Val) : PyS σ VDict := do
   let it ← iterV H rng
-  identityLoop H fuel it []
+  identityLoop H D fuel it none
 
-/-- The loop of `make_encoding_map`, codecs.py:1105-1109. -/
-def encMapLoop (H : Hooks σ) : Nat → Itr → PDict → PyS σ PDict
+/-- The loop of `make_encoding_map`, codecs.py:1105-1109: `k, v` unpacked from the item; `v in m`
+(`dictContainsK`: hash and lookup); then `m[v] = k` when it was absent, `m[v] = None` when present
+(`STORE_SUBSCR`, `_STORE_SUBSCR_DICT` Python/bytecodes.c:1458-1471: `_PyDict_SetItem_Take2`, a
+second hash and lookup). -/
+def encMapLoop (H : Hooks σ) (D : DOps σ) : Nat → Itr → VDict → PyS σ VDict
   | 0, _, _ => PyS.raise' .modelFuel
   | fuel + 1, it, m => do
     match ← nextI H it with
     | none => pure m
     | some (kv, it') => do
       let (k, v) ← unpack2 H kv
-      let m ← if !(← dictContains H m v) then dictSetItem H m v k else dictSetItem H m v .none
-      encMapLoop H fuel it' m
+      let m ← if !(← ofE (dictContainsK D m v)) then ofE (CoreLibs.EnumDC.dictSetItem D m v k)
+        else ofE (CoreLibs.EnumDC.dictSetItem D m v .none)
+      encMapLoop H D fuel it' m
 
 /-- `make_encoding_map`, codecs.py:1091-1110: `m = {}`, then `decoding_map.items()`, iterated. -/
-def makeEncodingMap (H : Hooks σ) (fuel : Nat) (decodingMap : Val) : PyS σ PDict := do
+def makeEncodingMap (H : Hooks σ) (D : DOps σ) (fuel : Nat) (decodingMap : Val) : PyS σ VDict := do
   let items ← H.method decodingMap "items" []
   let it ← iterV H items
-  encMapLoop H fuel it []
+  encMapLoop H D fuel it none
 
 end PyLean.UnicodeObj.CodecsPy

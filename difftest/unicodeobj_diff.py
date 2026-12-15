@@ -3397,10 +3397,20 @@ class CpUO:
             raise TypeError("cp hash")
         if r == "value":
             raise ValueError("cp hash")
-        return 7
+        return self.spec.get("hv", 7)
 
     def __eq__(self, o):
-        return self is o
+        # Without an "eq" spec, identity; with one, the next answer of its script ("t", "f",
+        # "raise"), counted per object (CodecsPyDiff.uoEq).
+        sp = self.spec.get("eq")
+        if sp is None:
+            return self is o
+        n = self.__dict__.get("_eqn", 0)
+        self._eqn = n + 1
+        r = sp["seq"][n] if n < len(sp["seq"]) else sp["d"]
+        if r == "raise":
+            raise ValueError("cp eq")
+        return r == "t"
 
     def items(self):
         return self._do("items")
@@ -3547,7 +3557,8 @@ def gen_codecspy_info(rng):
     text = rng.choice([None, None, {"t": "none"}, {"t": "false"}, {"t": "true"}, {"t": "int", "v": 0},
                        {"t": "str", "v": []}])
     return {"mod": "unicodeobj", "fn": "codecspy_info", "objs": objs,
-            "cls": rng.choice(["ci", "ci", "sub", "subiter", "tuple", "int", "five", "slotted", "raw"]),
+            "cls": rng.choice(["ci", "ci", "sub", "subiter", "tuple", "int", "five", "slotted", "raw",
+                               "meta", "none", "plain", "stime", "vinfo", "flags", "nt", "nts"]),
             "module": rng.choice(["m", "m", "int"]), "args": args, "text": text,
             "iter": {"items": [cp_leaf(rng, nobj) for _ in range(rng.randint(0, 9))],
                      "end": rng.choice([None, None, "stop"])}}
@@ -3576,8 +3587,19 @@ def run_codecspy_info(c):
             k.__module__ = 5
         else:
             k.__module__ = "m"
+    class Plain(tuple):
+        pass
+
+    import collections
+    import time
+    NT = collections.namedtuple("NT", "a b c d")
+
+    class NTS(NT):
+        pass
     cls = {"ci": codecs.CodecInfo, "sub": Sub, "subiter": SubIter, "tuple": tuple, "int": int, "five": 5,
-           "slotted": Slotted, "raw": codecs.CodecInfo}[c["cls"]]
+           "slotted": Slotted, "raw": codecs.CodecInfo, "meta": type, "none": None, "plain": Plain,
+           "stime": time.struct_time, "vinfo": type(sys.version_info), "flags": type(sys.flags),
+           "nt": NT, "nts": NTS}[c["cls"]]
     kw = {} if c["text"] is None else {"_is_text_encoding": cp_dec(c["text"], objs)}
     out = {}
     if c["cls"] == "raw":
@@ -3591,6 +3613,8 @@ def run_codecspy_info(c):
         except Exception as e:
             out["new"] = {"exc": type(e).__name__, "msg": str(e)}
             return out
+    if not isinstance(obj, codecs.CodecInfo):
+        return out
     out["text"] = cp_res(lambda: cp_enc(obj._is_text_encoding))
 
     def rep():
@@ -3771,8 +3795,15 @@ def run_codecspy_iter(c):
 
 @gen("codecspy", 4)
 def gen_codecspy_maps(rng):
-    nobj = rng.randint(0, 2)
+    nobj = rng.randint(0, 3)
     objs = [cp_rand_obj_spec(rng, nobj) for _ in range(nobj)]
+    for sp in objs:
+        # Hashes that collide with each other, with small int keys and with "" (hash 0);
+        # scripted __eq__ answers: non-transitive, raising, changing between calls.
+        sp["hv"] = rng.choice([7, 7, 7, 0, 1, 2, 8, -1])
+        if rng.random() < 0.7:
+            sp["eq"] = {"seq": [rng.choice(["t", "f", "f", "raise"]) for _ in range(rng.randint(0, 4))],
+                        "d": rng.choice(["t", "f", "f", "raise"])}
     ident = rng.random() < 0.5
     if ident:
         r = rng.random()

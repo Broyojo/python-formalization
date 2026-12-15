@@ -11,10 +11,10 @@ open PyLean.Registry PyLean.UnicodeObj.CodecsPy
 def codecsPyEntries : List Entry := [
   { id := "unicodeobj-codecs-py-codecinfo-new", pyFile := "Lib/codecs.py"
     pyFns := ["CodecInfo.__new__"]
-    statement := "For every cls and arguments, CodecInfo.__new__ refuses a non-type and a non-tuple type with tuple.__new__'s TypeError, fails at the first store (self.name) on an instance without __dict__, and otherwise returns the non-exact tuple (encode, decode, streamreader, streamwriter) whose __dict__ is exactly name, encode, decode, incrementalencoder, incrementaldecoder, streamwriter, streamreader, then _is_text_encoding only when that argument is not None; read through any world, that object satisfies the reviewed ItemsMatchAttrs and the registry's text check takes the truth of _is_text_encoding or the class default True."
+    statement := "For every cls (any object; a type given by its tp_name, tuple-subtype test, tp_base chain with each tp_new, whether it is tuple, whether its instances have a __dict__) and arguments, CodecInfo.__new__ raises tuple.__new__'s TypeErrors in tp_new_wrapper's order: not a type object, not a subtype of tuple, then on the staticbase (first base whose tp_new is not slot_tp_new) 'cannot create' for a NULL tp_new and 'is not safe, use S.__new__()' for a tp_new other than tuple_new (time.struct_time); then it fails at the first store (self.name) on tuple itself or an instance without __dict__, and otherwise returns the non-exact tuple (encode, decode, streamreader, streamwriter) whose __dict__ is exactly name, encode, decode, incrementalencoder, incrementaldecoder, streamwriter, streamreader, then _is_text_encoding only when that argument is not None; read through any world, that object satisfies the reviewed ItemsMatchAttrs and the registry's text check takes the truth of _is_text_encoding or the class default True."
     source := "codecs.rst, CodecInfo; invariant: the attributes the C API reads"
     status := .proven, prop := ``CodecInfoNewSpec, thm := some ``codecInfoNewSpec_proven
-    notes := "Argument binding (missing or extra arguments) is the call machinery's. A class overriding __setattr__ is out of scope (CodecsPyBase)." },
+    notes := "Argument binding (missing or extra arguments) is the call machinery's. A class overriding __setattr__ is out of scope (CodecsPyBase). The type facts are inputs: PyType_IsSubtype reads tp_mro, the walk reads tp_base and tp_new. Witnesses (time.struct_time, type(sys.version_info), 5, a CodecInfo subclass) checked on 3.15.2." },
   { id := "unicodeobj-codecs-py-codecinfo-repr", pyFile := "Lib/codecs.py"
     pyFns := ["CodecInfo.__repr__"]
     statement := "For every instance, world and id: a missing name raises AttributeError before any conversion; with str __module__ and __qualname__ the repr is '<module.qualname object for encoding NAME at 0xHEX>' with NAME the str of a str, None or int name and HEX the lower-case hex of id(self); any other name's __str__ is spliced in or its exception propagates, after __module__'s."
@@ -51,16 +51,16 @@ def codecsPyEntries : List Entry := [
     notes := "A re-entrant next() on the generator from inside the iterator or coder (genobject.c's 'generator already executing') is not modelled. The registry lookup is the reviewed libGetIncremental." },
   { id := "unicodeobj-codecs-py-identity-dict", pyFile := "Lib/codecs.py"
     pyFns := ["make_identity_dict"]
-    statement := "iter(rng) failures propagate; when the iterator yields xs then ends and every element hashes, the result has, for keys whose == is an equivalence, one key per class of xs in first-appearance order mapped to the last element equal to it; the first unhashable element raises 'cannot use T as a dict key (...)' (other __hash__ exceptions unchanged) and stops the loop."
-    source := "make_identity_dict docstring"
+    statement := "For every world and every fallible, effectful __hash__ and == (no law assumed): iter(rng) runs first and its exception is the result; each step calls next (its exception is the result, StopIteration returns the dict so far) and stores d[x] = x: the hash (an exact TypeError becomes 'cannot use T as a dict key (msg)'), then on a non-empty dict the reviewed DcHashTab lookup in CPython's probe order with each stored == x Python code whose exception stops the store, then the found entry's value replaced with its key object kept, or (x, x) appended; the state threads through every step."
+    source := "make_identity_dict docstring; invariant: no failure path swallowed"
     status := .proven, prop := ``IdentityDictSpec, thm := some ``identityDictSpec_proven
-    notes := "Key == is taken as an equivalence that agrees with __hash__ and does not raise (CodecsPyBase); the IYields clause assumes element hashes without side effects." },
+    notes := "Dict tables are CoreLibs.EnumDC.DcHashTab (reviewed); its scope applies: the comprehension's dict is unreachable from __eq__/__hash__, so the post-compare re-checks always pass. Witnesses (non-transitive ==, raising ==) checked on 3.15.2." },
   { id := "unicodeobj-codecs-py-encoding-map", pyFile := "Lib/codecs.py"
     pyFns := ["make_encoding_map"]
-    statement := "Exceptions from decoding_map.items() and its iteration propagate; for items that are pairs (k, v) and targets that hash, the result has, for keys whose == is an equivalence, one key per class of targets in first-appearance order, mapped to its single source or to None when two or more items map to it; a malformed item or an unhashable target stops the loop with the unpacking or dict_unhashable_type error."
-    source := "make_encoding_map docstring: 'If a target mapping in the decoding map occurs multiple times, then that target is mapped to None'"
+    statement := "For every world and every fallible, effectful __hash__ and == (no law assumed): decoding_map.items() then iter() run first, each exception the result; each step calls next, unpacks k, v (its exception the result), runs v in m (hash, then the DcHashTab lookup with fallible ==; False on the empty dict without a compare) and then a separate store m[v] = k when absent or m[v] = None when present (hash and lookup again, value replaced keeping the key, or pair appended), every exception stopping the loop with the state it left."
+    source := "make_encoding_map docstring: 'If a target mapping in the decoding map occurs multiple times, then that target is mapped to None'; codecs.py:1105-1109"
     status := .proven, prop := ``EncodingMapSpec, thm := some ``encodingMapSpec_proven
-    notes := "Key == is taken as an equivalence (CodecsPyBase)." }
+    notes := "Dict tables are CoreLibs.EnumDC.DcHashTab (reviewed). m is a local; changing it from inside __eq__ through frame introspection is out of scope (DcHashTab omits the post-compare re-checks). Witnesses (two lookups: {K1: 2}; store-time == raising) checked on 3.15.2." }
 ]
 
 end PyLean.UnicodeObj

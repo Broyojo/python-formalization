@@ -25,56 +25,158 @@ def instRead (d : Dict) (cls : String → Option Val) (n : String) : Option Val 
   | some v => some v
   | none => cls n
 
-/-- **CodecInfo.__new__ builds the tuple and the attributes the codec machinery reads.** For every
-`cls` and arguments: `tuple.__new__(cls, ...)` refuses a non-type and a non-tuple type with its
-message, and an instance without `__dict__` (`tuple` itself, a slotted tuple subclass) fails at
-the first store, `self.name`; for a tuple subclass with a `__dict__` (`CodecInfo` and its
-subclasses) the result is the non-exact tuple `(encode, decode, streamreader, streamwriter)` with
-identity `fid` and the `__dict__` `name, encode, decode, incrementalencoder, incrementaldecoder,
-streamwriter, streamreader`, then `_is_text_encoding` only when that argument is not `None`.
-Read through any world that reads the instance's attributes, the result satisfies
-`ItemsMatchAttrs`, the invariant the reviewed `CApiMatchesLib` assumes, and the registry's text
-check (`_PyCodec_LookupTextEncoding`) takes the truth of `_is_text_encoding`, falling back to the
-class attribute `True`. -/
+/-- The `staticbase` walk is a search: the first of `cls`, `cls->tp_base`, ... whose `tp_new` is
+not `slot_tp_new`. -/
+theorem staticBase_eq (l : List (String × NewSlot)) :
+    staticBase l = l.find? (fun b => b.2 != .slotTpNew) := by
+  induction l with
+  | nil => rfl
+  | cons b rest ih =>
+    by_cases h : b.2 = .slotTpNew
+    · simp [staticBase, h, ih]
+    · simp [staticBase, h]
+
+/-- **CodecInfo.__new__ runs tuple.__new__'s checks in order, then builds the tuple and the
+attributes the codec machinery reads.** For every `cls` (any object: a non-type, or a type known
+by its `tp_name`, whether it is a subtype of `tuple`, its `tp_base` chain with each `tp_new`,
+whether it is `tuple` itself and whether its instances have a `__dict__`) and every argument,
+`tuple.__new__(cls, (encode, decode, streamreader, streamwriter))` (Objects/typeobject.c:10513-10589)
+raises, in this order:
+* a non-type: "tuple.__new__(X): X is not a type object (<its type's name>)";
+* a type that is not a subtype of `tuple`: "tuple.__new__(C): C is not a subtype of tuple";
+* otherwise `staticbase` is the first of `cls`, `cls.tp_base`, ... whose `tp_new` is not
+  `slot_tp_new`: when its `tp_new` is `NULL` (`type(sys.version_info)`), "cannot create 'C'
+  instances"; when it is another function than `tuple_new` (`time.struct_time`), "tuple.__new__(C)
+  is not safe, use S.__new__()" with `S` the `staticbase`'s name.
+When there is no such base or its `tp_new` is `tuple_new`, `tuple` itself gives back the exact
+tuple and the first store, `self.name`, fails; a subtype whose instances have no `__dict__` fails
+the same way with its name; a subtype with a `__dict__` (`CodecInfo` and its subclasses) gives the
+non-exact tuple `(encode, decode, streamreader, streamwriter)` with identity `fid` and the
+`__dict__` `name, encode, decode, incrementalencoder, incrementaldecoder, streamwriter,
+streamreader`, then `_is_text_encoding` only when that argument is not `None`. Read through any
+world that reads the instance's attributes, the result satisfies `ItemsMatchAttrs`, the invariant
+the reviewed `CApiMatchesLib` assumes, and the registry's text check
+(`_PyCodec_LookupTextEncoding`) takes the truth of `_is_text_encoding`, falling back to the class
+attribute `True`. -/
 def CodecInfoNewSpec : Prop :=
   ∀ (cls : Cls) (fid : Nat) (encode decode streamreader streamwriter incrementalencoder
       incrementaldecoder name isText : Val),
     let r := codecInfoNew cls fid encode decode streamreader streamwriter incrementalencoder
       incrementaldecoder name isText
+    let self := Val.tuple fid [encode, decode, streamreader, streamwriter] false
+    let d := infoDict encode decode streamreader streamwriter incrementalencoder incrementaldecoder name isText
     (∀ tp, cls = .notType tp → r = .error (.typeError s!"tuple.__new__(X): X is not a type object ({tp})")) ∧
-    (∀ n, cls = .notTuple n → r = .error (.typeError s!"tuple.__new__({n}): {n} is not a subtype of tuple")) ∧
-    (cls = .tuple → r = .error (.named "AttributeError"
-      "'tuple' object has no attribute 'name' and no __dict__ for setting new attributes")) ∧
-    (∀ n, cls = .slotted n → r = .error (noDictErr n "name")) ∧
-    (∀ n, cls = .sub n →
-      r = .ok (.tuple fid [encode, decode, streamreader, streamwriter] false,
-        infoDict encode decode streamreader streamwriter incrementalencoder incrementaldecoder name isText) ∧
-      ∀ W : World,
-        (∀ a, W.getattr (.tuple fid [encode, decode, streamreader, streamwriter] false) a =
-          .ok (instRead (infoDict encode decode streamreader streamwriter incrementalencoder
-            incrementaldecoder name isText) codecInfoClsAttr a)) →
-        ItemsMatchAttrs W (.tuple fid [encode, decode, streamreader, streamwriter] false) ∧
-        isTextCodec W (.tuple fid [encode, decode, streamreader, streamwriter] false) =
-          W.truth (match isText with
-            | .none => vTrue
-            | t => t))
+    (∀ T, cls = .type T →
+      (T.subTuple = false →
+        r = .error (.typeError s!"tuple.__new__({T.name}): {T.name} is not a subtype of tuple")) ∧
+      (T.subTuple = true → ∀ bn, T.bases.find? (fun b => b.2 != .slotTpNew) = some (bn, .null) →
+        r = .error (.typeError s!"cannot create '{T.name}' instances")) ∧
+      (T.subTuple = true → ∀ bn slot, T.bases.find? (fun b => b.2 != .slotTpNew) = some (bn, slot) →
+        slot ≠ .null → slot ≠ .tupleNew →
+        r = .error (.typeError s!"tuple.__new__({T.name}) is not safe, use {bn}.__new__()")) ∧
+      (T.subTuple = true → (∀ b, T.bases.find? (fun b => b.2 != .slotTpNew) = some b → b.2 = .tupleNew) →
+        (T.isTuple = true → r = .error (noDictErr "tuple" "name")) ∧
+        (T.isTuple = false → T.hasDict = false → r = .error (noDictErr T.name "name")) ∧
+        (T.isTuple = false → T.hasDict = true →
+          r = .ok (self, d) ∧
+          ∀ W : World, (∀ a, W.getattr self a = .ok (instRead d codecInfoClsAttr a)) →
+            ItemsMatchAttrs W self ∧
+            isTextCodec W self = W.truth (match isText with
+              | .none => vTrue
+              | t => t))))
+
+/-- What `codecInfoNew` stores once `tuple.__new__` gave an instance with a `__dict__`. -/
+theorem codecInfoNew_dict (cls : Cls) (fid : Nat) (encode decode streamreader streamwriter incrementalencoder
+    incrementaldecoder name isText : Val) (tp : String) (h : tupleNewCheck cls = .ok (some (tp, true))) :
+    codecInfoNew cls fid encode decode streamreader streamwriter incrementalencoder incrementaldecoder name isText =
+      .ok (.tuple fid [encode, decode, streamreader, streamwriter] false,
+        infoDict encode decode streamreader streamwriter incrementalencoder incrementaldecoder name isText) := by
+  simp only [codecInfoNew, h]
+  cases isText <;> simp [infoDict, Codecs.dictSet]
 
 theorem codecInfoNewSpec_proven : CodecInfoNewSpec := by
   intro cls fid encode decode streamreader streamwriter incrementalencoder incrementaldecoder name isText
-  refine ⟨fun tp h => by subst h; rfl, fun n h => by subst h; rfl, fun h => by subst h; rfl,
-    fun n h => by subst h; rfl, fun n h => ?_⟩
+  refine ⟨fun tp h => by subst h; rfl, fun T h => ?_⟩
   subst h
-  have hd : codecInfoNew (.sub n) fid encode decode streamreader streamwriter incrementalencoder
-      incrementaldecoder name isText =
-      .ok (.tuple fid [encode, decode, streamreader, streamwriter] false,
-        infoDict encode decode streamreader streamwriter incrementalencoder incrementaldecoder name isText) := by
-    cases isText <;> simp [codecInfoNew, infoDict, Codecs.dictSet]
-  refine ⟨hd, fun W hW => ⟨?_, ?_⟩⟩
-  · refine ⟨?_, ?_, ?_, ?_⟩ <;> rw [hW] <;> cases isText <;>
-      simp [instRead, infoDict, tupleItem, List.lookup]
-  · simp only [isTextCodec]
-    rw [hW]
-    cases isText <;> simp [instRead, infoDict, List.lookup, codecInfoClsAttr]
+  have hsb := staticBase_eq T.bases
+  refine ⟨fun hs => by simp [codecInfoNew, tupleNewCheck, hs], fun hs bn hf => ?_,
+    fun hs bn slot hf hn ht => ?_, fun hs hb => ?_⟩
+  · rw [← hsb] at hf
+    simp [codecInfoNew, tupleNewCheck, hs, hf]
+  · rw [← hsb] at hf
+    simp [codecInfoNew, tupleNewCheck, hs, hf, hn, ht]
+  · rw [← hsb] at hb
+    have hck : tupleNewCheck (.type T) = .ok (if T.isTuple then none else some (T.name, T.hasDict)) := by
+      cases hst : staticBase T.bases with
+      | none => simp [tupleNewCheck, hs, hst]
+      | some b =>
+        obtain ⟨bn, slot⟩ := b
+        have := hb _ hst
+        simp only at this
+        subst this
+        simp [tupleNewCheck, hs, hst]
+    refine ⟨fun hi => by simp [codecInfoNew, hck, hi], fun hi hd => by simp [codecInfoNew, hck, hi, hd],
+      fun hi hd => ?_⟩
+    have hd' := codecInfoNew_dict (.type T) fid encode decode streamreader streamwriter incrementalencoder
+      incrementaldecoder name isText T.name (by simp [hck, hi, hd])
+    refine ⟨hd', fun W hW => ⟨?_, ?_⟩⟩
+    · refine ⟨?_, ?_, ?_, ?_⟩ <;> rw [hW] <;> cases isText <;>
+        simp [instRead, infoDict, tupleItem, List.lookup]
+    · simp only [isTextCodec]
+      rw [hW]
+      cases isText <;> simp [instRead, infoDict, List.lookup, codecInfoClsAttr]
+
+/-! ### Witnesses, each run on CPython 3.15.2 -/
+
+/-- The exception of a failed `__new__`, or `modelFuel` for a success (witness helper). -/
+def newExc : Py (Val × Dict) → PyExc
+  | .error e => e
+  | .ok _ => .modelFuel
+
+/-- `time.struct_time`: a static tuple subtype with its own `tp_new` (`structseq_new`). -/
+def tfStructTime : TypeFacts :=
+  { name := "time.struct_time", subTuple := true,
+    bases := [("time.struct_time", .other), ("tuple", .tupleNew), ("object", .other)],
+    isTuple := false, hasDict := false }
+
+/-- `type(sys.version_info)`: a static tuple subtype whose `tp_new` is `NULL`. -/
+def tfVersionInfo : TypeFacts :=
+  { name := "sys.version_info", subTuple := true,
+    bases := [("sys.version_info", .null), ("tuple", .tupleNew), ("object", .other)],
+    isTuple := false, hasDict := false }
+
+/-- `class C(codecs.CodecInfo): pass`: `slot_tp_new` up to `tuple`. -/
+def tfSubCodecInfo : TypeFacts :=
+  { name := "C", subTuple := true,
+    bases := [("C", .slotTpNew), ("CodecInfo", .slotTpNew), ("tuple", .tupleNew), ("object", .other)],
+    isTuple := false, hasDict := true }
+
+/-- `CodecInfo.__new__(time.struct_time, ...)` is refused as unsafe (3.15.2: "tuple.__new__(time.struct_time)
+is not safe, use time.struct_time.__new__()"); a model without the `staticbase` check would accept it. -/
+theorem codecInfoNew_structTime :
+    newExc (codecInfoNew (.type tfStructTime) 0 .none .none .none .none .none .none .none .none) =
+      .typeError "tuple.__new__(time.struct_time) is not safe, use time.struct_time.__new__()" := by
+  decide +kernel
+
+/-- `CodecInfo.__new__(type(sys.version_info), ...)`: "cannot create 'sys.version_info' instances", not the
+"not safe" message. -/
+theorem codecInfoNew_versionInfo :
+    newExc (codecInfoNew (.type tfVersionInfo) 0 .none .none .none .none .none .none .none .none) =
+      .typeError "cannot create 'sys.version_info' instances" := by
+  decide +kernel
+
+/-- `CodecInfo.__new__(5, ...)`: "tuple.__new__(X): X is not a type object (int)". -/
+theorem codecInfoNew_five :
+    newExc (codecInfoNew (.notType "int") 0 .none .none .none .none .none .none .none .none) =
+      .typeError "tuple.__new__(X): X is not a type object (int)" := by
+  decide +kernel
+
+/-- A subclass of `CodecInfo` passes the walk to `tuple` and builds the instance. -/
+theorem codecInfoNew_subclass :
+    (match codecInfoNew (.type tfSubCodecInfo) 0 .none .none .none .none .none .none .none .none with
+      | .ok _ => true
+      | .error _ => false) = true := by
+  decide +kernel
 
 /-! ## __repr__ -/
 
@@ -209,11 +311,11 @@ def CodecInfoGetnewargsSpec : Prop :=
         codecInfoGetnewargs H fid fuel self s = (s', endWith (.tuple fid xs true) e))) ∧
     (codecInfoGetnewargs H fid fuel .none s = (s, .error (.typeError "'NoneType' object is not iterable"))) ∧
     (∀ n, codecInfoGetnewargs H fid fuel (.int n) s = (s, .error (.typeError "'int' object is not iterable"))) ∧
-    (∀ n fid0 encode decode streamreader streamwriter ie idc name isText self d,
-      codecInfoNew (.sub n) fid0 encode decode streamreader streamwriter ie idc name isText = .ok (self, d) →
+    (∀ cls fid0 encode decode streamreader streamwriter ie idc name isText self d,
+      codecInfoNew cls fid0 encode decode streamreader streamwriter ie idc name isText = .ok (self, d) →
       H.ownIter self = false → 4 < fuel →
       codecInfoGetnewargs H fid fuel self s = (s, .ok (.tuple fid [encode, decode, streamreader, streamwriter] true)) ∧
-      ∀ fid1, ∃ d1, codecInfoNew (.sub n) fid1 encode decode streamreader streamwriter .none .none .none .none =
+      ∀ fid1, ∃ d1, codecInfoNew cls fid1 encode decode streamreader streamwriter .none .none .none .none =
         .ok (.tuple fid1 [encode, decode, streamreader, streamwriter] false, d1))
 
 theorem codecInfoGetnewargsSpec_proven : CodecInfoGetnewargsSpec := by
@@ -232,14 +334,16 @@ theorem codecInfoGetnewargsSpec_proven : CodecInfoGetnewargsSpec := by
     · simp only [codecInfoGetnewargs, iterV, PyS.bind_eq, PyS.bind', hi, PyS.pure_eq, PyS.pure',
         drainI_user H it s1 xs e s' hy fuel hf]
       cases e <;> rfl
-  · intro n fid0 encode decode streamreader streamwriter ie idc name isText self d hnew ho hf
-    have h := (codecInfoNewSpec_proven (.sub n) fid0 encode decode streamreader streamwriter ie idc
-      name isText).2.2.2.2 n rfl
-    rw [hnew] at h
-    obtain ⟨h1, -⟩ := h
-    cases h1
-    refine ⟨?_, fun fid1 => ⟨_, ((codecInfoNewSpec_proven (.sub n) fid1 encode decode streamreader
-      streamwriter .none .none .none .none).2.2.2.2 n rfl).1⟩⟩
+  · intro cls fid0 encode decode streamreader streamwriter ie idc name isText self d hnew ho hf
+    have hck : ∃ tp, tupleNewCheck cls = .ok (some (tp, true)) := by
+      revert hnew
+      simp only [codecInfoNew]
+      rcases tupleNewCheck cls with e | (_ | ⟨tp, _ | _⟩) <;> simp
+    obtain ⟨tp, hck⟩ := hck
+    rw [codecInfoNew_dict cls fid0 encode decode streamreader streamwriter ie idc name isText tp hck] at hnew
+    cases hnew
+    refine ⟨?_, fun fid1 => ⟨_, codecInfoNew_dict cls fid1 encode decode streamreader
+      streamwriter .none .none .none .none tp hck⟩⟩
     have hd := drainI_seq H [encode, decode, streamreader, streamwriter] s fuel (by simpa using hf)
     simp [codecInfoGetnewargs, iterV, ho, PyS.bind', PyS.pure', hd]
 
