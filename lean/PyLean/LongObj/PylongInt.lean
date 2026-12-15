@@ -213,7 +213,7 @@ theorem hook_ok (f lim : Nat) : HookOK (pylongHook (pylongLeaf (f + 1) lim)) lim
   have e := strToIntInner_spec hd hne hleaf
   unfold pylongHook intFromString
   simp only [hs, hsd]
-  rw [if_neg (by omega)]
+  rw [if_neg (fun h => absurd h.1 (by omega))]
   simp only [e, bindOk, pureOk, Int.natAbs_natCast, hval]
 
 theorem intOfStr_eq (lim : Nat) (u : List Nat) (base : Int) :

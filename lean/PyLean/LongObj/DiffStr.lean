@@ -24,9 +24,19 @@ def decHexInt (s : String) : Except String Int := do
   let v ← (body.drop 2).foldlM (fun acc c => do return acc * 16 + (← decHexDigit c)) 0
   return if neg then -(v : Int) else v
 
+/-- `Nat.toDigits 16 n`, split in halves so that huge values print in quasi-linear time. -/
+def hexDigitsFast : Nat → Nat → List Char
+  | 0, n => Nat.toDigits 16 n
+  | f + 1, n =>
+    if n < 2 ^ 4096 then Nat.toDigits 16 n
+    else
+      let h := Nat.log2 n / 8
+      let lo := hexDigitsFast f (n % 2 ^ (4 * h))
+      hexDigitsFast f (n >>> (4 * h)) ++ List.replicate (h - lo.length) '0' ++ lo
+
 def encHexInt (i : Int) : Json :=
   toJson (String.ofList
-    ((if i < 0 then ['-'] else []) ++ ['0', 'x'] ++ Nat.toDigits 16 i.natAbs))
+    ((if i < 0 then ['-'] else []) ++ ['0', 'x'] ++ hexDigitsFast 64 i.natAbs))
 
 def encNat (n : Nat) : Json := encHexInt n
 
@@ -45,6 +55,21 @@ def getHexes (j : Json) (key : String) : Except String (List Nat) := do
   return l.map Int.toNat
 
 def encLong (x : Long) : Json := encHexInt x.toInt
+
+/-- A `Decimal` as `as_tuple()` gives it: sign, coefficient (hex), exponent. -/
+def encDec (d : Dec) : Json :=
+  Json.arr #[toJson (if d.neg then 1 else 0 : Nat), encNat d.coeff, toJson d.exp]
+
+/-- `_dec_str_to_int_inner`'s value and the increments of `_spread`, as sorted
+`[key, count]` pairs. -/
+def encDsi (r : Nat × List Nat) : Json :=
+  let keys := (r.2.foldr List.insert []).toArray.qsort (· < ·)
+  Json.mkObj [("v", encNat r.1),
+    ("spread", Json.arr (keys.map (fun k => Json.arr #[toJson k, toJson (r.2.count k)])))]
+
+/-- The `Rounded` and `InvalidOperation` traps `_pylong`'s context inherited. -/
+def getTraps (j : Json) : Except String DecTraps := do
+  return ⟨← getBool j "trap_rounded", ← getBool j "trap_invalid"⟩
 
 /-- The items of a `compute_powers` result, sorted by key as the tester sends them. -/
 def encDict (d : PowDict Nat) : Json :=
@@ -86,7 +111,7 @@ def runStr (fn : String) (j : Json) : Option (Except String Json) :=
     let r := consumerInner (← getNat j "more") (← getBool j "hi") (2 * w + 2) w ([], [])
     return Json.mkObj [("ok", Json.arr ((r.2.toArray.qsort (· < ·)).map toJson))]
   | "itd" => some do
-    return encPy encHexInt (intToDecimal (← getHex j "v"))
+    return encPy encDec (intToDecimal (← getHex j "v"))
   | "itds" => some do
     let l ← lim ()
     return encPy encChars
@@ -95,16 +120,18 @@ def runStr (fn : String) (j : Json) : Option (Except String Json) :=
     return encPy encHexInt (strToIntInner (pylongLeaf 2 (← lim ())) (← getNats j "u"))
   | "dsi" => some do
     let l ← lim ()
-    return encPy encNat
-      (decStrToIntInner (decLeafOf (pylongLeaf 2 l)) (← getNats j "u") (← getNat j "guard"))
+    return encPy encDsi
+      (decStrToIntInner (pylongLeaf 2 l) (← getTraps j) (← getNats j "u") (← getInt j "guard"))
+  | "dsiw" => some do
+    return encPy encNat (decStrW (← getNat j "len"))
   | "ifs" => some do
     let l ← lim ()
-    let leaf := pylongLeaf 2 l
-    return encPy encHexInt (intFromString leaf (decLeafOf leaf) (← getNats j "u"))
+    return encPy encHexInt (intFromString (← getBool j "cdec") (← getTraps j) (pylongLeaf 2 l)
+      (← getNats j "u"))
   | "s2i" => some do
     let l ← lim ()
-    let leaf := pylongLeaf 2 l
-    return encPy encHexInt (strToInt leaf (decLeafOf leaf) (← getNats j "u"))
+    return encPy encHexInt (strToInt (← getBool j "cdec") (← getTraps j) (pylongLeaf 2 l)
+      (← getNats j "u"))
   | "div2" => some do
     let n ← getNat j "n"
     return encPy (fun p => Json.arr #[encNat p.1, encNat p.2])

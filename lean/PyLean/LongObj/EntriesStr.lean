@@ -1,5 +1,5 @@
 import PyLean.Registry
-import PyLean.LongObj.PylongInt
+import PyLean.LongObj.PylongDsi
 import PyLean.LongObj.PylongDiv
 import PyLean.LongObj.StrLimit
 

@@ -24,14 +24,50 @@ theorem whichOf_false (x : Nat) : whichOf false x = x >>> 1 := by simp [whichOf]
 
 /-! ## `int_to_decimal` -/
 
-theorem itdec_spec {d : PowDict Nat} {W : Nat} (hk : ∀ x, Reach 200 W x → 200 < x →
-    dGet (x >>> 1) d = some (2 ^ (x >>> 1))) : ∀ (f n w : Nat), w < f → Reach 200 W w →
-    itdecInner d f n w = .ok n
+/-- A generic `dGet_key`, for any `pow`. -/
+theorem dGet_keyG {α : Type} {d : PowDict α} {pw : Nat → α} {M W needHi x}
+    (hv : ∀ k v, dGet k d = some v → v = pw k)
+    (hk : ∀ k, (dGet k d).isSome ↔ ∃ x, Reach M W x ∧ M < x ∧ k = whichOf needHi x)
+    (hr : Reach M W x) (hx : M < x) : dGet (whichOf needHi x) d = some (pw (whichOf needHi x)) := by
+  have hs := (hk _).2 ⟨x, hr, hx, rfl⟩
+  cases h : dGet (whichOf needHi x) d with
+  | none => rw [h] at hs; cases hs
+  | some v => rw [hv _ _ h]
+
+theorem Dec.pow_succ (b : Dec) (n : Nat) : Dec.pow b (n + 1) = Dec.mul (Dec.pow b n) b := by
+  obtain ⟨s, c, e⟩ := b
+  simp only [Dec.pow, Dec.mul, Dec.mk.injEq]
+  refine ⟨?_, Nat.pow_succ .., ?_⟩
+  · rcases Nat.mod_two_eq_zero_or_one n with h | h <;> cases s <;> simp [h, Nat.add_mod]
+  · rw [Int.natCast_add, Int.mul_add]; simp
+
+theorem Dec.pow_add (b : Dec) (n : Nat) : Dec.pow b (n + n) = Dec.mul (Dec.pow b n) (Dec.pow b n) := by
+  obtain ⟨s, c, e⟩ := b
+  simp only [Dec.pow, Dec.mul, Dec.mk.injEq]
+  refine ⟨?_, Nat.pow_add .., ?_⟩
+  · rcases Nat.mod_two_eq_zero_or_one n with h | h <;> cases s <;> simp [h, Nat.add_mod]
+  · rw [Int.natCast_add, Int.mul_add]
+
+theorem Dec.add_nat (a b : Nat) : Dec.add ⟨false, a, 0⟩ ⟨false, b, 0⟩ = ⟨false, a + b, 0⟩ := by
+  have h1 : ∀ x : Nat, Dec.alignTo ⟨false, x, 0⟩ 0 = (x : Int) := by intro x; simp [Dec.alignTo]
+  unfold Dec.add
+  simp only [Int.min_self, h1]
+  rw [← Int.natCast_add]
+  by_cases h : a + b = 0
+  · simp [h]
+  · rw [if_neg (by omega)]
+    simp only [Dec.mk.injEq, decide_eq_false_iff_not, Int.not_lt, Int.natAbs_natCast, and_true]
+    omega
+
+theorem itdec_spec {d : PowDict Dec} {W : Nat} (hk : ∀ x, Reach 200 W x → 200 < x →
+    dGet (x >>> 1) d = some ⟨false, 2 ^ (x >>> 1), 0⟩) : ∀ (f n w : Nat), w < f → Reach 200 W w →
+    itdecInner d f n w = .ok ⟨false, n, 0⟩
   | 0, _, _, h, _ => by omega
   | f + 1, n, w, h, hr => by
     rw [itdecInner]
     by_cases hw : w ≤ 200
     · rw [if_pos hw]
+      rfl
     · rw [if_neg hw]
       have hsh := shr1 w
       obtain ⟨w2, hw2⟩ : ∃ w2, w >>> 1 = w2 := ⟨_, rfl⟩
@@ -43,23 +79,47 @@ theorem itdec_spec {d : PowDict Nat} {W : Nat} (hk : ∀ x, Reach 200 W x → 20
       have e3 := hk w hr hM
       rw [hw2] at e3
       simp only [hw2, e1, e2, bindOk, e3, pureOk]
-      congr 1
+      have hm : Dec.mul ⟨false, n >>> w2, 0⟩ ⟨false, 2 ^ w2, 0⟩ = ⟨false, n >>> w2 * 2 ^ w2, 0⟩ := rfl
+      rw [hm, Dec.add_nat]
+      congr 2
       rw [Nat.one_shiftLeft, Nat.and_two_pow_sub_one_eq_mod, Nat.shiftRight_eq_div_pow,
         Nat.mul_comm]
       exact Nat.mod_add_div n (2 ^ w2)
 
-/-- `int_to_decimal` returns a `Decimal` equal to `n`. -/
-theorem intToDecimal_spec (n : Int) : intToDecimal n = .ok n := by
-  obtain ⟨d, e, hv, hk⟩ := computePowersNat_spec (bitLength n.natAbs) 2 200 false
+/-- `int_to_decimal` returns `Decimal(n)`: the sign of `n`, `|n|`, exponent 0. -/
+theorem intToDecimal_spec (n : Int) : intToDecimal n = .ok (Dec.ofInt n) := by
+  obtain ⟨d, e, hv, hk⟩ := computePowers_spec (mul := Dec.mul) (pow := Dec.pow)
+    (base := Dec.ofInt 2) (Dec.pow_succ _) (Dec.pow_add _) (bitLength n.natAbs) 200 false
   have hkey : ∀ x, Reach 200 (bitLength n.natAbs) x → 200 < x →
-      dGet (x >>> 1) d = some (2 ^ (x >>> 1)) := by
+      dGet (x >>> 1) d = some ⟨false, 2 ^ (x >>> 1), 0⟩ := by
     intro x hr hx
-    have := dGet_key hv hk hr hx
-    simpa [whichOf_false] using this
+    have := dGet_keyG hv hk hr hx
+    simp only [whichOf_false] at this
+    rw [this]
+    simp [Dec.pow, Dec.ofInt]
   unfold intToDecimal
-  simp only [e, bindOk, itdec_spec hkey _ _ _ (Nat.lt_succ_self _) Reach.top, pureOk]
-  congr 1
-  split <;> omega
+  simp only [e, bindOk]
+  by_cases hn : n < 0
+  · simp only [if_pos hn, itdec_spec hkey _ _ _ (Nat.lt_succ_self _) Reach.top, bindOk, pureOk,
+      if_true]
+    unfold Dec.negate Dec.ofInt
+    rw [if_neg (Int.natAbs_ne_zero.2 (by omega))]
+    simp [hn]
+  · simp only [if_neg hn, itdec_spec hkey _ _ _ (Nat.lt_succ_self _) Reach.top, bindOk, pureOk,
+      Bool.false_eq_true, if_false]
+    unfold Dec.ofInt
+    simp [hn]
+
+/-- `str` of `Decimal(n)` is the decimal expansion of `n`. -/
+theorem toSciStr_ofInt (n : Int) : (Dec.ofInt n).toSciStr = decStr n := by
+  unfold Dec.toSciStr Dec.ofInt decStr
+  have hl : 0 < (Nat.toDigits 10 n.natAbs).length := by
+    cases h : Nat.toDigits 10 n.natAbs with
+    | nil => exact absurd h (Nat.toDigits_ne_nil)
+    | cons _ _ => simp
+  simp only [Int.le_refl, true_and, if_true]
+  rw [if_pos (by omega)]
+  simp
 
 /-! ## `int_to_decimal_string` -/
 
@@ -246,7 +306,7 @@ theorem intToDecimalString_spec {strf : Int → Py (List Char)}
   dsimp only
   by_cases hw : bitLength n.natAbs > 450000
   · rw [if_pos hw]
-    simp only [intToDecimal_spec, bindOk, pureOk]
+    simp only [intToDecimal_spec, bindOk, pureOk, toSciStr_ofInt]
   · rw [if_neg hw]
     obtain ⟨m, hm⟩ : ∃ m, n.natAbs = m := ⟨_, rfl⟩
     rw [hm] at hw ⊢

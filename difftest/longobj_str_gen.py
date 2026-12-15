@@ -153,6 +153,88 @@ def digit_string(rng, n):
     return [48 + rng.randrange(0, 10) for _ in range(n)]
 
 
+CDEC = _pylong._decimal is not None
+
+
+def junk_string(rng):
+    pool = [" ", "\t", "\xa0", "\x1c", "\u3000", "+", "-", "_", "0", "1", "9", "a", "\0", "٣"]
+    return [ord(c) for c in "".join(rng.choice(pool) for _ in range(rng.randrange(0, 12)))]
+
+
+def pylong_str_case(rng, fn, u, lim):
+    """`int_from_string` / `str_to_int`, with the traps `_unbounded_dec_context` holds."""
+    return {"mod": MOD, "fn": fn, "u": u, "lim": lim, "cdec": CDEC,
+            "trap_rounded": rng.random() < 0.1, "trap_invalid": rng.random() < 0.9}
+
+
+def big_str_case(rng):
+    """Around the two-million-digit switch to `_dec_str_to_int_inner`."""
+    n = rng.choice([1999999, 2000000, 2000001])
+    body = [48 + rng.randrange(0, 10) for _ in range(n)]
+    if rng.random() < 0.5:
+        body[rng.randrange(0, n)] = 95  # one underscore: 2000000 chars, one digit fewer
+    if rng.random() < 0.3:
+        body += [32, 10]
+    fn = rng.choice(["ifs", "s2i"])
+    if fn == "s2i":
+        body = [32, 45] + body if rng.random() < 0.5 else body
+    return pylong_str_case(rng, fn, body, rng.choice([0, 0, 2000000, 2000001]))
+
+
+def dsi_len(rng):
+    """Lengths around the `w.bit_length() >= 46` refusal of :361 and the binary64
+    roundings of :354-356."""
+    edge = 84732411018726  # smallest length whose w reaches 2**45
+    k = rng.random()
+    if k < 0.4:
+        return edge + rng.randrange(-3, 4)
+    if k < 0.6:
+        return rng.choice([0, 1, 2, 3, 2**53 - 1, 2**53, 2**53 + 1, 2**60, 2**63 - 1])
+    if k < 0.8:
+        return rng.randrange(0, 2**63)
+    return rng.randrange(edge - 10**6, edge + 10**6)
+
+
+def dsi_case(rng):
+    if not CDEC:
+        return None  # _pydecimal computes 1 / D256 to MAX_PREC digits: it does not finish
+    if rng.random() < 0.1:
+        return {"mod": MOD, "fn": "dsiw", "len": dsi_len(rng)}
+    r = rng.random()
+    n = (rng.choice([0, 1, 100, 2000, 240824, 240825, 240826, 241000, 245000, 300000])
+         if r < 0.03 else rng.randrange(0, 3000))
+    u = digit_string(rng, n)
+    if n and rng.random() < 0.2:
+        z = rng.randrange(0, n + 1)  # leading zeros
+        u = [48] * z + u[z:]
+    return {"mod": MOD, "fn": "dsi", "u": u, "lim": rng.choice([0, 0, 4300]),
+            "guard": rng.choice([8, 8, 8, 3, 2, 1, 0, -1, 100001, 100002]),
+            "trap_rounded": rng.random() < 0.2, "trap_invalid": rng.random() < 0.8}
+
+
+def pylong_extra(rng):
+    """The four `_pylong` string functions this file checks most closely."""
+    k = rng.random()
+    if k < 0.45:
+        return dsi_case(rng)
+    if k < 0.6:
+        return pylong_str_case(rng, "ifs", junk_string(rng), rng.choice([0, 4300]))
+    if k < 0.75:
+        return pylong_str_case(rng, "s2i", junk_string(rng), rng.choice([0, 4300]))
+    if k < 0.985:
+        n = rng.choice([0, 1, 2, 640, 641, 2048, 2049, 4300, 4301, 6000, 6001, rng.randrange(0, 13000)])
+        u = digit_string(rng, n)
+        if rng.random() < 0.3 and n:
+            u[rng.randrange(0, n)] = 95
+        if rng.random() < 0.3:
+            u += [rng.choice([32, 9, 0xa0, 0x3000])] * rng.randrange(1, 3)
+        fn = rng.choice(["ifs", "s2i"])
+        if fn == "s2i" and rng.random() < 0.5:
+            u = [rng.choice([32, 0x3000])] + [rng.choice([43, 45])] + u
+        return pylong_str_case(rng, fn, u, rng.choice([0, 0, 640, 2048, 4300, 6000]))
+    return big_str_case(rng)
+
+
 def bz_args(rng):
     """Arguments meeting the docstring of `_div2n1n`."""
     n = rng.choice([1, 2, 3, 30, 100, 3999, 4000, 4001, 4002, 4100, 8000, 8001, 9000, 16000, 16001,
@@ -171,6 +253,8 @@ def bz_args(rng):
 
 
 def gen_case(rng):
+    if rng.random() < 0.035:
+        return pylong_extra(rng)
     k = rng.random()
     lim = rng.choice(LIMITS)
     if k < 0.22:
@@ -209,14 +293,17 @@ def gen_case(rng):
         return {"mod": MOD, "fn": "itds", "v": hx(v), "lim": lim}
     if k < 0.89:
         u = digit_string(rng, rng.choice([1, 10, 639, 2048, 2049, 4096, 4097, 5000, 8193, 12000]))
-        return {"mod": MOD, "fn": rng.choice(["sti", "ifs"]), "u": u, "lim": 0}
+        fn = rng.choice(["sti", "ifs"])
+        if fn == "sti":
+            return {"mod": MOD, "fn": fn, "u": u, "lim": 0}
+        return pylong_str_case(rng, "ifs", u, 0)
     if k < 0.905:
-        pool = [" ", "\t", "\xa0", "\x1c", "+", "-", "_", "0", "1", "9", "a", "\0", "٣"]
-        s = "".join(rng.choice(pool) for _ in range(rng.randrange(0, 12)))
-        return {"mod": MOD, "fn": rng.choice(["s2i", "ifs"]), "u": [ord(c) for c in s], "lim": rng.choice([0, 4300])}
+        return pylong_str_case(rng, rng.choice(["s2i", "ifs"]), junk_string(rng), rng.choice([0, 4300]))
     if k < 0.91:
-        n = rng.choice([1, 100, 2000, 241000, 245000, 300000]) if rng.random() < 0.02 else rng.randrange(1, 3000)
-        return {"mod": MOD, "fn": "dsi", "u": digit_string(rng, n), "lim": rng.choice([0, 0, 4300]), "guard": rng.choice([8, 8, 3, 1])}
+        return dsi_case(rng)
+    if k < 0.9102:
+        return big_str_case(rng)
+
     if k < 0.94:
         a, b, n = bz_args(rng)
         return {"mod": MOD, "fn": "div2", "a": hx(a), "b": hx(b), "n": n}
@@ -274,6 +361,51 @@ def consumer(w, limit, need_hi):
     return sorted(need)
 
 
+def with_traps(c, thunk):
+    """Run `thunk` with `_unbounded_dec_context` holding the case's `Rounded` and
+    `InvalidOperation` traps, as if the importing thread's context had them."""
+    import decimal
+    ctx = _pylong._unbounded_dec_context
+    old = (ctx.traps[decimal.Rounded], ctx.traps[decimal.InvalidOperation])
+    ctx.traps[decimal.Rounded] = c["trap_rounded"]
+    ctx.traps[decimal.InvalidOperation] = c["trap_invalid"]
+    try:
+        return thunk()
+    finally:
+        ctx.traps[decimal.Rounded], ctx.traps[decimal.InvalidOperation] = old
+
+
+class _FakeLen(str):
+    """A str whose __len__ (called as s.__len__() at :353) reports `n`."""
+    def __new__(cls, n):
+        o = super().__new__(cls, "")
+        o.n = n
+        return o
+
+    def __len__(self):
+        return self.n
+
+
+class _W(Exception):
+    pass
+
+
+def dsi_w(n):
+    """`w` of _pylong.py:353-363 for a length `n`, read off the first `compute_powers`
+    call (:366), or the ValueError of :361-363."""
+    real = _pylong.compute_powers
+    def grab(w, *a, **k):
+        raise _W(w)
+    _pylong.compute_powers = grab
+    try:
+        _pylong._dec_str_to_int_inner(_FakeLen(n))
+    except _W as e:
+        return e.args[0]
+    finally:
+        _pylong.compute_powers = real
+    raise AssertionError("compute_powers not reached")
+
+
 def run_python(c):
     fn = c["fn"]
     sys.set_int_max_str_digits(c.get("lim", 0))
@@ -313,7 +445,10 @@ def run_python(c):
         return {"ok": consumer(c["w"], c["more"], c["hi"])}
     if fn == "itd":
         sys.set_int_max_str_digits(0)
-        return py_result(lambda: hx(int(_pylong.int_to_decimal(v))))
+        def itd():
+            t = _pylong.int_to_decimal(v).as_tuple()
+            return [t.sign, hx(int("".join(map(str, t.digits)))), t.exponent]
+        return py_result(itd)
     if fn == "itds":
         return py_result(lambda: _pylong.int_to_decimal_string(v))
     if fn == "sti":
@@ -321,13 +456,19 @@ def run_python(c):
         return py_result(lambda: hx(_pylong._str_to_int_inner(s)))
     if fn == "dsi":
         s = "".join(map(chr, c["u"]))
-        return py_result(lambda: hx(_pylong._dec_str_to_int_inner(s, GUARD=c["guard"])))
-    if fn == "ifs":
+        def dsi():
+            before = dict(_pylong._spread)
+            r = with_traps(c, lambda: _pylong._dec_str_to_int_inner(s, GUARD=c["guard"]))
+            delta = {k: _pylong._spread[k] - before.get(k, 0) for k in _pylong._spread}
+            return {"v": hx(r), "spread": [[k, delta[k]] for k in sorted(delta) if delta[k]]}
+        return py_result(dsi)
+    if fn == "dsiw":
+        return py_result(lambda: hx(dsi_w(c["len"])))
+    if fn in ("ifs", "s2i"):
+        assert c["cdec"] == CDEC
         s = "".join(map(chr, c["u"]))
-        return py_result(lambda: hx(_pylong.int_from_string(s)))
-    if fn == "s2i":
-        s = "".join(map(chr, c["u"]))
-        return py_result(lambda: hx(_pylong.str_to_int(s)))
+        f = _pylong.int_from_string if fn == "ifs" else _pylong.str_to_int
+        return py_result(lambda: hx(with_traps(c, lambda: f(s))))
     if fn == "div2":
         q, r = _pylong._div2n1n(int(c["a"], 16), int(c["b"], 16), c["n"])
         return {"ok": [hx(q), hx(r)]}

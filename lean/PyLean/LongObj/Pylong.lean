@@ -4,19 +4,39 @@ import PyLean.LongObj.FromString
 `Lib/_pylong.py` (CPython 3.15.2), the Python half of the int/str conversions and
 of fast division, and the knots with the C code that calls it and that it calls.
 
-`decimal` is not modelled. The two functions that use it are mirrored over exact
-numbers, for these reasons:
+The two functions that use `decimal` are mirrored for the C `_decimal` (libmpdec)
+that a standard build has. The operations they use are modelled from the General
+Decimal Arithmetic rules libmpdec implements (`Modules/_decimal/libmpdec/mpdecimal.c`):
 
-* `int_to_decimal` runs in `_unbounded_dec_context`, which traps `Inexact`
-  (`_pylong.py:133-137`), so every `Decimal` is an exact integer with exponent 0.
-* `_dec_str_to_int_inner` runs with `ROUND_DOWN` and no trap. Its `Decimal`s are
-  modelled as their exact values, with explicit chopping. `n.adjusted()` of a zero
-  with a non-zero exponent is not tracked; it would change only a working
-  precision, and the correctness theorem holds for every precision.
+* `Decimal(int)` (`mpd_qset_i64`/`PyDecType_FromLongExact`): sign, `|n|`, exponent 0.
+  `Decimal(s)` for a non-empty string of ASCII digits: that coefficient, exponent 0
+  (`mpd_qset_string`); `Decimal('')` signals `InvalidOperation` (`ConversionSyntax`).
+* `+`, `*`, `**` of finite operands (`mpd_qadd`, `mpd_qmul`, `mpd_qpow` with an
+  integral exponent): the exact result (exponent `min(ea, eb)`, `ea + eb`, `e * n`),
+  then `mpd_qfinalize`, which keeps `prec` coefficient digits. Under `ROUND_DOWN` that
+  is truncation, and it signals `Rounded` exactly when digits are dropped. Unary
+  minus is `mpd_qminus` (a zero becomes `+0` outside `ROUND_FLOOR`).
+* `x.adjusted()` is `exp + digits - 1`; `to_integral_value()` under `ROUND_DOWN`
+  truncates and keeps a non-negative exponent; `str` of an exponent-0 value is its
+  sign and digits (`mpd_to_sci`, `Dec.toSciStr`).
+* A trapped signal raises its class with the list of trapped signals as message
+  (`dec_addstatus`), e.g. `[<class 'decimal.Rounded'>]`.
 
-The float estimates `w * 0.3010299956639812 + 1` and `lenS * _LOG_10_BASE_256` use
-the exact value of the double constant and leave out the rounding of the product;
-their results are only sizes of a recursion and are not otherwise observable.
+Scope limits, each unreachable for an `int` that fits in memory: no coefficient here
+reaches `MAX_PREC` (`10**18 - 1`) digits, so the `Inexact` trap of `int_to_decimal`
+never fires and nothing overflows `MAX_EMAX`. `_unbounded_dec_context` is a copy of
+the importing thread's context (`_pylong.py:133`), so its rounding and traps are those
+of whoever first imported `_pylong`, plus `prec`, `Emax`, `Emin` and the `Inexact`
+trap set at :134-137. The model takes the `Rounded` and `InvalidOperation` traps as
+parameters (`DecTraps`); the rounding mode matters only for the sign of a zero sum
+or negation, which never arises here, and no other signal occurs.
+
+The float estimates `int(w * 0.3010299956639812 + 1)` (:207) and
+`lenS * _LOG_10_BASE_256` (:354) are computed exactly: `decEstimate` uses the exact
+double constant and leaves out the rounding of the product (it only sizes a
+recursion, and `int_to_decimal_string` strips the zeros a too-large estimate adds);
+`byteEstimate` rounds as binary64 does (`rne53`), because its result is observable
+through the ValueError of :361-363.
 -/
 
 namespace PyLean.LongObj
@@ -105,13 +125,63 @@ def computePowersNat (w : Nat) (base moreThan : Nat) (needHi : Bool) : Py (PowDi
 /-- `str.zfill(w)` on a string without a sign. -/
 def zfill (s : List Char) (w : Nat) : List Char := List.replicate (w - s.length) '0' ++ s
 
-/-- `inner` of `int_to_decimal`, _pylong.py:157-163. `D(n)` is `n`; see the module
-note on exactness. The operands evaluate in the source order: `inner(lo, w2)`,
-then `inner(hi, w - w2)`, then `w2pow[w2]`. -/
-def itdecInner (w2pow : PowDict Nat) : Nat → Nat → Nat → Py Nat
+/-! ## `Decimal` values -/
+
+/-- A finite `decimal.Decimal`: `(-1)**neg * coeff * 10**exp`. The sign of a zero and
+the exponent are part of the value (`as_tuple()`, `str`). -/
+structure Dec where
+  neg : Bool
+  coeff : Nat
+  exp : Int
+  deriving DecidableEq, Repr
+
+/-- `Decimal(n)` for an `int` `n`: exponent 0 (`PyDecType_FromLongExact`). -/
+def Dec.ofInt (n : Int) : Dec := ⟨decide (n < 0), n.natAbs, 0⟩
+
+/-- The signed coefficient of `d` aligned to exponent `e ≤ d.exp`. -/
+def Dec.alignTo (d : Dec) (e : Int) : Int :=
+  (if d.neg then -1 else 1) * ((d.coeff * 10 ^ (d.exp - e).toNat : Nat) : Int)
+
+/-- `a + b`, exact (`mpd_qadd`; the context precision is never reached here): the sum
+at exponent `min(ea, eb)`; a zero sum is `+0` unless both operands are negative (the
+rule outside `ROUND_FLOOR`). -/
+def Dec.add (a b : Dec) : Dec :=
+  let e := min a.exp b.exp
+  let s := a.alignTo e + b.alignTo e
+  if s = 0 then ⟨a.neg && b.neg, 0, e⟩ else ⟨decide (s < 0), s.natAbs, e⟩
+
+/-- `a * b`, exact (`mpd_qmul`). -/
+def Dec.mul (a b : Dec) : Dec := ⟨a.neg != b.neg, a.coeff * b.coeff, a.exp + b.exp⟩
+
+/-- `a ** n` for an `int` `n ≥ 1`, exact (`mpd_qpow` → `_mpd_qpow_int`, binary
+exponentiation by exact multiplications). -/
+def Dec.pow (a : Dec) (n : Nat) : Dec := ⟨a.neg && n % 2 == 1, a.coeff ^ n, a.exp * n⟩
+
+/-- `-a` (`mpd_qminus`): a zero becomes `+0` outside `ROUND_FLOOR`. -/
+def Dec.negate (a : Dec) : Dec := if a.coeff = 0 then { a with neg := false } else { a with neg := !a.neg }
+
+/-- `str(d)`, `mpd_to_sci` with `capitals=1`, for a finite `d`. -/
+def Dec.toSciStr (d : Dec) : List Char :=
+  let ds := Nat.toDigits 10 d.coeff
+  let sign := if d.neg then ['-'] else []
+  let adj : Int := d.exp + ds.length - 1
+  if d.exp ≤ 0 ∧ -6 ≤ adj then
+    if d.exp = 0 then sign ++ ds
+    else
+      let k := (-d.exp).toNat
+      if k < ds.length then sign ++ ds.take (ds.length - k) ++ ['.'] ++ ds.drop (ds.length - k)
+      else sign ++ ['0', '.'] ++ List.replicate (k - ds.length) '0' ++ ds
+  else
+    sign ++ ds.take 1 ++ (if 1 < ds.length then '.' :: ds.drop 1 else []) ++ ['E'] ++
+      (if adj < 0 then ['-'] else ['+']) ++ Nat.toDigits 10 adj.natAbs
+
+/-- `inner` of `int_to_decimal`, _pylong.py:157-163, in `_unbounded_dec_context`.
+The operands evaluate in the source order: `inner(lo, w2)`, then `inner(hi, w - w2)`,
+then `w2pow[w2]`, then `*`, then `+`. -/
+def itdecInner (w2pow : PowDict Dec) : Nat → Nat → Nat → Py Dec
   | 0, _, _ => .error .modelFuel
   | f + 1, n, w =>
-    if w ≤ 200 then .ok n
+    if w ≤ 200 then .ok (Dec.ofInt n)
     else do
       let w2 := w >>> 1
       let hi := n >>> w2
@@ -119,15 +189,17 @@ def itdecInner (w2pow : PowDict Nat) : Nat → Nat → Nat → Py Nat
       let l ← itdecInner w2pow f lo w2
       let h ← itdecInner w2pow f hi (w - w2)
       match dGet w2 w2pow with
-      | some p => return l + h * p
+      | some p => return l.add (h.mul p)
       | none => throw (.keyError (toString w2))
 
-/-- `int_to_decimal(n)`, _pylong.py:139-176, as the integer the `Decimal` equals. -/
-def intToDecimal (n : Int) : Py Int := do
+/-- `int_to_decimal(n)`, _pylong.py:139-176. `compute_powers(nbits, D(2), BITLIM)`
+runs over `Decimal`s (:167); the sign test comes after it (:168-172). -/
+def intToDecimal (n : Int) : Py Dec := do
   let nbits := bitLength n.natAbs
-  let w2pow ← computePowersNat nbits 2 200 false
-  let r ← itdecInner w2pow (nbits + 1) n.natAbs nbits
-  return if n < 0 then -(r : Int) else r
+  let w2pow ← computePowers Dec.mul Dec.pow (Dec.ofInt 2) nbits 200 false
+  let (negate, m) := if n < 0 then (true, n.natAbs) else (false, n.natAbs)
+  let r ← itdecInner w2pow (nbits + 1) m nbits
+  return if negate then r.negate else r
 
 /-- `inner` of `int_to_decimal_string`, _pylong.py:193-198. `strf` is `str`. -/
 def itdsInner (strf : Int → Py (List Char)) (pow10 : PowDict Nat) :
@@ -158,7 +230,7 @@ def intToDecimalString (strf : Int → Py (List Char)) (n : Int) : Py (List Char
   let w := bitLength n.natAbs
   if w > 450000 then do
     let d ← intToDecimal n
-    return decStr d
+    return d.toSciStr
   else do
     let w := decEstimate w
     let pow10 ← computePowersNat w 5 1000 false
@@ -193,13 +265,22 @@ def strToIntInner (leaf : List Nat → Py Int) (s : List Nat) : Py Int := do
   let w5pow ← computePowersNat s.length 5 2048 false
   stiInner leaf w5pow s (s.length + 1) 0 s.length
 
-/-- Number of decimal digits of `n`, one for zero: `n.adjusted() + 1`. -/
-def decLen (n : Nat) : Nat := (Nat.toDigits 10 n).length
+/-- Search for the first `k` with `n < 10^k`. -/
+def decLenGo : Nat → Nat → Nat → Nat
+  | 0, k, _ => k
+  | f + 1, k, n => if n < 10 ^ k then k else decLenGo f (k + 1) n
+
+/-- Number of decimal digits of `n`, one for zero: `n.adjusted() + 1`, the length of
+`Nat.toDigits 10 n` (`decLen_eq`). The search starts from `⌊b·1233/4096⌋ ≤ b·log10 2`
+for the bit length `b`, so that it is fast on large values. -/
+def decLen (n : Nat) : Nat :=
+  let k0 := bitLength n * 1233 / 4096
+  decLenGo (bitLength n + 2) (max k0 1) n
 
 /-- `Decimal.adjusted()` of an integer. -/
 def adjusted (n : Nat) : Nat := decLen n - 1
 
-/-- Unary `+` under `ROUND_DOWN`: keep `prec` significant digits. -/
+/-- Unary `+` under `ROUND_DOWN`: keep `prec` significant digits, as a value. -/
 def chop (prec x : Nat) : Nat :=
   let d := decLen x - prec
   x / 10 ^ d * 10 ^ d
@@ -208,85 +289,293 @@ def chop (prec x : Nat) : Nat :=
 def toBytesBE (w n : Nat) : List Nat :=
   (List.range w).reverse.map (fun i => n / 256 ^ i % 256)
 
-/-- `(p256, recip)` of one power: `recip` is the chopped reciprocal, held as an
-integer scaled by `10^e`. -/
-structure PowRec where
-  p256 : Nat
-  recip : Nat
-  e : Nat
+/-- `toBytesBE`, split in halves so that it runs in quasi-linear time; `toBytesBE_fast`
+shows it is the same function, and the compiler uses it in its place. -/
+def toBytesAux : Nat → Nat → Nat → List Nat
+  | 0, w, n => toBytesBE w n
+  | f + 1, w, n =>
+    if w ≤ 64 then toBytesBE w n
+    else toBytesAux f (w - w / 2) (n / 256 ^ (w / 2)) ++ toBytesAux f (w / 2) (n % 256 ^ (w / 2))
 
-/-- `inner` of `_dec_str_to_int_inner`, _pylong.py:283-338. Returns the bytes that
-`result` gains. `leaf` is `int(str(n))`. -/
-def dsiInner (leaf : Nat → Py Nat) (pow256 : PowDict PowRec) (GUARD : Nat) :
-    Nat → Nat → Nat → Py (List Nat)
+theorem toBytesBE_split (n a h : Nat) :
+    toBytesBE (a + h) n = toBytesBE a (n / 256 ^ h) ++ toBytesBE h (n % 256 ^ h) := by
+  unfold toBytesBE
+  rw [Nat.add_comm a h, List.range_add, List.reverse_append, List.map_append]
+  congr 1
+  · rw [List.map_reverse, List.map_reverse, List.map_map]
+    congr 1
+    apply List.map_congr_left
+    intro i _
+    simp only [Function.comp, Nat.div_div_eq_div_mul, ← Nat.pow_add]
+  · rw [List.map_reverse, List.map_reverse]
+    congr 1
+    apply List.map_congr_left
+    intro i hi
+    have hi' : i < h := by simpa using hi
+    have e : 256 ^ h = 256 ^ i * 256 ^ (h - i) := by rw [← Nat.pow_add]; congr 1; omega
+    rw [e, Nat.mod_mul_right_div_self, Nat.mod_mod_of_dvd]
+    have := Nat.pow_dvd_pow 256 (by omega : 1 ≤ h - i)
+    rwa [Nat.pow_one] at this
+
+theorem toBytesAux_eq : ∀ f w n, toBytesAux f w n = toBytesBE w n
+  | 0, _, _ => rfl
+  | f + 1, w, n => by
+    rw [toBytesAux]
+    split
+    · rfl
+    · rw [toBytesAux_eq f, toBytesAux_eq f, ← toBytesBE_split, Nat.sub_add_cancel (Nat.div_le_self _ _)]
+
+/-- `toBytesBE` as the compiler runs it. -/
+def toBytesFast (w n : Nat) : List Nat := toBytesAux 64 w n
+
+@[csimp] theorem toBytesBE_fast : @toBytesBE = @toBytesFast := by
+  funext w n; exact (toBytesAux_eq 64 w n).symm
+
+/-- The traps of `_unbounded_dec_context` that can matter in `_dec_str_to_int_inner`:
+the context is a copy of the importing thread's (_pylong.py:133), so a `Rounded` trap
+set there before the import stays set; `InvalidOperation` is trapped by default. -/
+structure DecTraps where
+  rounded : Bool
+  invalid : Bool
+  deriving DecidableEq, Repr
+
+/-- The default context's traps (`decimal.DefaultContext`). -/
+def DecTraps.default : DecTraps := ⟨false, true⟩
+
+/-- `decimal.Rounded` raised by a trapped signal. -/
+def roundedExc : PyExc := .named "Rounded" "[<class 'decimal.Rounded'>]"
+
+/-- `Decimal('')`: `InvalidOperation` with `ConversionSyntax`. -/
+def conversionSyntaxExc : PyExc := .named "InvalidOperation" "[<class 'decimal.ConversionSyntax'>]"
+
+/-- A non-negative finite `Decimal` `c * 10**e`. -/
+structure DecFin where
+  c : Nat
+  e : Int
+
+/-- `mpd_qfinalize` under `ROUND_DOWN` at precision `prec`: keep `prec` coefficient
+digits. The `Bool` is the `Rounded` signal: digits were dropped. -/
+def chopD (prec : Nat) (x : DecFin) : DecFin × Bool :=
+  let d := decLen x.c - prec
+  (⟨x.c / 10 ^ d, x.e + d⟩, decide (0 < d))
+
+/-- Raise `Rounded` when it is signalled and trapped (`dec_addstatus`). -/
+def sigRounded (trap : DecTraps) (r : Bool) : Py Unit :=
+  if trap.rounded = true ∧ r = true then throw roundedExc else pure ()
+
+/-- `MAX_PREC` on a 64-bit build. -/
+def decMaxPrec : Nat := 999999999999999999
+
+/-- `ctx.prec = p` (`context_setprec`): `PyLong_AsSsize_t`, then `mpd_qsetprec`. -/
+def setPrec (p : Nat) : Py Unit :=
+  if p > 2 ^ 63 - 1 then throw (.overflowError "Python int too large to convert to C ssize_t")
+  else if p > decMaxPrec then throw (.valueError "valid range for prec is [1, MAX_PREC]")
+  else pure ()
+
+/-- `x.to_integral_value()` under `ROUND_DOWN`, as the integer it equals. -/
+def intPart (x : DecFin) : Nat :=
+  if 0 ≤ x.e then x.c * 10 ^ x.e.toNat else x.c / 10 ^ (-x.e).toNat
+
+/-- `int(...).to_bytes(w)` (`int_to_bytes`, unsigned, big-endian). -/
+def intToBytes (w : Nat) (v : Int) : Py (List Nat) :=
+  if v < 0 then throw (.overflowError "can't convert negative int to unsigned")
+  else if v.toNat < 256 ^ w then pure (toBytesBE w v.toNat)
+  else throw (.overflowError "int too big to convert")
+
+/-- `str(n)` of an exponent-0 `Decimal` `n ≥ 0`, as code points. -/
+def decDigits (n : Nat) : List Nat := (Nat.toDigits 10 n).map Char.toNat
+
+/-- `hi`, `lo` and `count` after the corrections of _pylong.py:312-331, from the
+lower bound `hi0` (`lo = n - hi * p256` at :312). -/
+def dsiCorrect (n p hi0 : Nat) : Nat × Nat × Nat :=
+  let lo0 := n - hi0 * p
+  if lo0 ≥ p then
+    let lo1 := lo0 - p
+    let hi1 := hi0 + 1
+    if lo1 ≥ p then (hi1 + lo1 / p, lo1 % p, 999) else (hi1, lo1, 1)
+  else (hi0, lo0, 0)
+
+/-- `inner` of `_dec_str_to_int_inner`, _pylong.py:283-338. `leaf` is `int` of a
+`str`. Returns the bytes `result.extend` appends (:291) and the keys of `_spread`
+incremented (:332), in call order.
+
+Every `Decimal` here is an integer of exponent 0, held as a `Nat`, except the
+reciprocal and the chopped operands of :309 (`DecFin`). `hi` gets exponent 0 from
+`to_integral_value` because the product's exponent is at most 0: with `prec` digits
+it keeps every integer digit of `n / p256`, of which there are at most
+`n.adjusted() - p256.adjusted() + 1 ≤ prec` (`GUARD ≥ 1`). `lo`, `hi + 1` and the
+`divmod` results are exact differences, sums and quotients of exponent-0 values. -/
+def dsiInner (leaf : List Nat → Py Int) (trap : DecTraps) (pow256 : PowDict (Nat × DecFin))
+    (GUARD : Nat) : Nat → Nat → Nat → Py (List Nat × List Nat)
   | 0, _, _ => .error .modelFuel
   | f + 1, n, w =>
     if w ≤ 100000 then do
-      let v ← leaf n
-      if v < 256 ^ w then return toBytesBE w v
-      else throw (.overflowError "int too big to convert")
+      let v ← leaf (decDigits n)
+      let b ← intToBytes w v
+      return (b, [])
     else
       let w1 := w >>> 1
       let w2 := w - w1
       match dGet w2 pow256 with
       | none => .error (.keyError (toString w2))
-      | some ⟨p, recip, e⟩ =>
+      | some (p, recip) => do
         let prec := (adjusted n - adjusted p) + GUARD
-        let hi0 := chop prec (chop prec n * chop prec recip) / 10 ^ e
-        if hi0 * p > n then .error (.assertionError "")
-        else
-          let lo0 := n - hi0 * p
-          let (hi, lo) :=
-            if lo0 ≥ p then
-              let lo1 := lo0 - p
-              let hi1 := hi0 + 1
-              if lo1 ≥ p then (hi1 + lo1 / p, lo1 % p) else (hi1, lo1)
-            else (hi0, lo0)
-        do
-          let a ← dsiInner leaf pow256 GUARD f hi w1
-          let b ← dsiInner leaf pow256 GUARD f lo w2
-          return a ++ b
+        setPrec prec
+        let a := chopD prec ⟨n, 0⟩
+        sigRounded trap a.2
+        let b := chopD prec recip
+        sigRounded trap b.2
+        let c := chopD prec ⟨a.1.c * b.1.c, a.1.e + b.1.e⟩
+        sigRounded trap c.2
+        let hi0 := intPart c.1
+        if hi0 * p > n then throw (.assertionError "")
+        let q := dsiCorrect n p hi0
+        let ra ← dsiInner leaf trap pow256 GUARD f q.1 w1
+        let rb ← dsiInner leaf trap pow256 GUARD f q.2.1 w2
+        return (ra.1 ++ rb.1, q.2.2 :: ra.2 ++ rb.2)
 
-/-- `w` of `_dec_str_to_int_inner`, _pylong.py:353-356, with the exact value of
-`_LOG_10_BASE_256`. -/
+/-- `float(x)` for an `int` `x ≥ 0` below `2**1024`, as the integer it equals: round to
+53 significant bits, ties to even (`PyLong_AsDouble`). Also the rounding of an exact
+product of doubles, scaled to an integer. -/
+def rne53 (x : Nat) : Nat :=
+  let b := bitLength x
+  if b ≤ 53 then x
+  else
+    let s := b - 53
+    let q := x >>> s
+    let r := x % 2 ^ s
+    let h := 2 ^ (s - 1)
+    (if r > h ∨ (r = h ∧ q % 2 = 1) then q + 1 else q) <<< s
+
+/-- `w` of `_dec_str_to_int_inner`, _pylong.py:353-356, in binary64.
+`_LOG_10_BASE_256` is `7480317065143153 * 2**-54`; `log_ub` is
+`rne53(float(lenS) * 7480317065143153) * 2**-54`; `log_ub - log_ub_as_int` is exact;
+`0.9` is `8106479329266893 * 2**-53`. -/
 def byteEstimate (lenS : Nat) : Nat :=
-  let num := lenS * 7480317065143153
-  let i := num / 2 ^ 54
-  i + 1 + (if (num - i * 2 ^ 54) * 10 > 9 * 2 ^ 54 then 1 else 0)
+  let R := rne53 (rne53 lenS * 7480317065143153)
+  R / 2 ^ 54 + 1 + (if R % 2 ^ 54 > 16212958658533786 then 1 else 0)
+
+/-- _pylong.py:353-363: `w`, or the ValueError for a string too long. -/
+def decStrW (lenS : Nat) : Py Nat :=
+  let w := byteEstimate lenS
+  if bitLength w ≥ 46 then throw (.valueError s!"cannot convert string of len {lenS} to int")
+  else pure w
 
 /-- `int.from_bytes(result)`: big-endian. -/
 def fromBytesBE (l : List Nat) : Nat := l.foldl (fun acc b => acc * 256 + b) 0
 
+theorem foldl_bytes (s : List Nat) : ∀ a : Nat,
+    s.foldl (fun acc b => acc * 256 + b) a =
+      a * 256 ^ s.length + s.foldl (fun acc b => acc * 256 + b) 0 := by
+  induction s with
+  | nil => intro a; simp
+  | cons c s ih =>
+    intro a
+    simp only [List.foldl_cons, List.length_cons]
+    rw [ih (a * 256 + c), ih (0 * 256 + c), Nat.pow_succ]
+    grind
+
+theorem fromBytesBE_append (l₁ l₂ : List Nat) :
+    fromBytesBE (l₁ ++ l₂) = fromBytesBE l₁ * 256 ^ l₂.length + fromBytesBE l₂ := by
+  unfold fromBytesBE
+  rw [List.foldl_append, foldl_bytes]
+
+/-- `fromBytesBE`, split in halves (as `toBytesAux`). -/
+def fromBytesAux : Nat → List Nat → Nat
+  | 0, l => fromBytesBE l
+  | f + 1, l =>
+    if l.length ≤ 64 then fromBytesBE l
+    else fromBytesAux f (l.take (l.length / 2)) * 256 ^ (l.length - l.length / 2) +
+      fromBytesAux f (l.drop (l.length / 2))
+
+theorem fromBytesAux_eq : ∀ f l, fromBytesAux f l = fromBytesBE l
+  | 0, _ => rfl
+  | f + 1, l => by
+    rw [fromBytesAux]
+    split
+    · rfl
+    · rw [fromBytesAux_eq f, fromBytesAux_eq f]
+      conv => rhs; rw [← List.take_append_drop (l.length / 2) l]
+      rw [fromBytesBE_append, List.length_drop]
+
+/-- `fromBytesBE` as the compiler runs it. -/
+def fromBytesFast (l : List Nat) : Nat := fromBytesAux 64 l
+
+@[csimp] theorem fromBytesBE_fast : @fromBytesBE = @fromBytesFast := by
+  funext l; exact (fromBytesAux_eq 64 l).symm
+
+/-- The value of a string of ASCII digits, split in halves (`digitsVal_eq`: it is the
+left-to-right `acc * 10 + digit`). -/
+def decValAux : Nat → List Nat → Nat
+  | 0, s => s.foldl (fun acc c => acc * 10 + (c - 48)) 0
+  | f + 1, s =>
+    if s.length ≤ 64 then s.foldl (fun acc c => acc * 10 + (c - 48)) 0
+    else
+      let m := s.length / 2
+      decValAux f (s.take m) * 10 ^ (s.length - m) + decValAux f (s.drop m)
+
+/-- `Decimal(s)` of a non-empty string of ASCII digits: its coefficient (exponent 0). -/
+def decVal (s : List Nat) : Nat := decValAux 64 s
+
+/-- `1 / D256` (:367): `0.00390625`, exact. -/
+def recip256 : Dec := ⟨false, 390625, -8⟩
+
+/-- The setup loop of :375-383: each `pow256[k]` becomes `(v, +rpow256[k])` with
+`prec = v.adjusted() + GUARD + 1`. -/
+def dsiSetup (trap : DecTraps) (GUARD : Nat) (rpow : PowDict Dec) :
+    PowDict Nat → Py (PowDict (Nat × DecFin))
+  | [] => pure []
+  | (k, v) :: rest => do
+    let prec := adjusted v + GUARD + 1
+    setPrec prec
+    match dGet k rpow with
+    | none => throw (.keyError (toString k))
+    | some r => do
+      let rc := chopD prec ⟨r.coeff, r.exp⟩
+      sigRounded trap rc.2
+      let tl ← dsiSetup trap GUARD rpow rest
+      return (k, (v, rc.1)) :: tl
+
 /-- `_dec_str_to_int_inner(s, GUARD=...)`, _pylong.py:271-387, on a string of ASCII
-digits. `leaf` is `int(str(n))`. -/
-def decStrToIntInner (leaf : Nat → Py Nat) (s : List Nat) (GUARD : Nat := 8) : Py Nat := do
-  let lenS := s.length
-  let w := byteEstimate lenS
-  if bitLength w ≥ 46 then
-    throw (.valueError s!"cannot convert string of len {lenS} to int")
+digits (the input `int_from_string` gives it; `Decimal`'s other string syntax is out
+of scope). `leaf` is `int` of a `str`. Returns the value and the `_spread` keys. -/
+def decStrToIntInner (leaf : List Nat → Py Int) (trap : DecTraps) (s : List Nat)
+    (GUARD : Int := 8) : Py (Nat × List Nat) := do
+  if ¬ GUARD > 0 then throw (.assertionError "")
+  let G := GUARD.toNat
+  let w ← decStrW s.length
+  -- `compute_powers(w, D256, ...)`: `Decimal(256)**k` is exact with exponent 0.
   let pow256 ← computePowersNat w 256 100000 true
-  let pairs := pow256.map (fun kv =>
-    -- `1 / 256**k` is exactly `5**(8k) / 10**(8k)`, _pylong.py:375-383.
-    let k := kv.1
-    (k, (⟨kv.2, chop (adjusted kv.2 + GUARD + 1) (5 ^ (8 * k)), 8 * k⟩ : PowRec)))
-  let n := s.foldl (fun acc c => acc * 10 + (c - 48)) 0
-  let bytes ← dsiInner leaf pairs GUARD (w + 1) n w
-  return fromBytesBE bytes
+  let rpow256 ← computePowers Dec.mul Dec.pow recip256 w 100000 true
+  let pairs ← dsiSetup trap G rpow256 pow256
+  if s = [] then
+    if trap.invalid then throw conversionSyntaxExc
+    else do
+      -- `Decimal('')` is a quiet NaN; `inner(NaN, 1)` takes `int('NaN')`.
+      let v ← leaf ("NaN".toList.map Char.toNat)
+      let b ← intToBytes w v
+      return (fromBytesBE b, [])
+  else
+    let r ← dsiInner leaf trap pairs G (w + 1) (decVal s) w
+    return (fromBytesBE r.1, r.2)
 
 /-- `str.rstrip()`. -/
 def rstripU (s : List Nat) : List Nat :=
   (s.reverse.dropWhile (fun c => StrSearch.uniSpace c)).reverse
 
-/-- `int_from_string(s)`, _pylong.py:389-400, for a build with `_decimal`. -/
-def intFromString (leaf : List Nat → Py Int) (decLeaf : Nat → Py Nat) (s : List Nat) : Py Int := do
+/-- `int_from_string(s)`, _pylong.py:389-400. `cdec` is `_decimal is not None`;
+`trap` the traps `_unbounded_dec_context` inherited. -/
+def intFromString (cdec : Bool) (trap : DecTraps) (leaf : List Nat → Py Int) (s : List Nat) :
+    Py Int := do
   let s := (rstripU s).filter (· ≠ uscore)
-  if s.length ≥ 2000000 then
-    let v ← decStrToIntInner decLeaf s
-    return (v : Int)
+  if s.length ≥ 2000000 ∧ cdec = true then
+    let v ← decStrToIntInner leaf trap s
+    return (v.1 : Int)
   else strToIntInner leaf s
 
 /-- The match of `re.match(r'\s*([+-]?)([0-9_]+)\s*', s)`, _pylong.py:405: the sign
-group and the digits group. -/
+group and the digits group. `\s` of a `str` pattern is `Py_UNICODE_ISSPACE`; `[0-9]`
+is the ASCII range. -/
 def strToIntMatch (s : List Nat) : Option (List Nat × List Nat) :=
   let r0 := s.dropWhile (fun c => StrSearch.uniSpace c)
   let (sign, r1) :=
@@ -298,11 +587,11 @@ def strToIntMatch (s : List Nat) : Option (List Nat × List Nat) :=
   if g2 = [] then none else some (sign, g2)
 
 /-- `str_to_int(s)`, _pylong.py:402-411. -/
-def strToInt (leaf : List Nat → Py Int) (decLeaf : Nat → Py Nat) (s : List Nat) : Py Int :=
+def strToInt (cdec : Bool) (trap : DecTraps) (leaf : List Nat → Py Int) (s : List Nat) : Py Int :=
   match strToIntMatch s with
   | none => .error (.valueError "invalid literal for int() with base 10")
   | some (sign, g2) => do
-    let v ← intFromString leaf decLeaf g2
+    let v ← intFromString cdec trap leaf g2
     return if sign = [45] then -v else v
 
 /-! ## Burnikel-Ziegler division -/
@@ -468,14 +757,11 @@ def pyLongFormat (lim : Nat) (x : Long) (base : Nat) : Py (List Char) :=
 def pyLongFormatW (lim : Nat) (x : Long) (base : Nat) (alternate : Bool) : Py (List Char) :=
   if base = 10 then longToDecimalString lim x else longFormatBinary x base alternate
 
-/-- `int(str(n))` of `_dec_str_to_int_inner`, through `leaf`. -/
-def decLeafOf (leaf : List Nat → Py Int) (n : Nat) : Py Nat := do
-  let v ← leaf ((Nat.toDigits 10 n).map Char.toNat)
-  return v.toNat
-
-/-- `pylong_int_from_string(start, end, res)`, longobject.c:2657-2685. -/
+/-- `pylong_int_from_string(start, end, res)`, longobject.c:2657-2685, calling the real
+`_pylong.int_from_string` of a standard build (C `_decimal`), imported under the default
+decimal context. -/
 def pylongHook (leaf : List Nat → Py Int) (body : List Nat) : Py (List Nat) := do
-  let v ← intFromString leaf (decLeafOf leaf) body
+  let v ← intFromString true DecTraps.default leaf body
   return digitsOf v.natAbs
 
 /-- `int(s, base)` for a `str`, with fuel for the recursion through `_pylong`. -/
