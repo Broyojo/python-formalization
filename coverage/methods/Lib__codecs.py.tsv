@@ -1,5 +1,5 @@
 file	line	endline	name	signature	status	entry	note
-Lib/codecs.py	94	107	CodecInfo.__new__	__new__(cls, encode, decode, streamreader=None, streamwriter=None, incrementalencoder=None, incrementaldecoder=None, name=None, *, _is_text_encoding=None)	todo		awaiting re-review: unicodeobj-codecs-py-codecinfo-new
+Lib/codecs.py	94	107	CodecInfo.__new__	__new__(cls, encode, decode, streamreader=None, streamwriter=None, incrementalencoder=None, incrementaldecoder=None, name=None, *, _is_text_encoding=None)	modelled	unicodeobj-codecs-py-codecinfo-new	
 Lib/codecs.py	109	112	CodecInfo.__repr__	__repr__(self)	modelled	unicodeobj-codecs-py-codecinfo-repr	
 Lib/codecs.py	114	115	CodecInfo.__getnewargs__	__getnewargs__(self)	modelled	unicodeobj-codecs-py-codecinfo-getnewargs	
 Lib/codecs.py	141	158	Codec.encode	encode(self, input, errors='strict')	todo		awaiting policy: NotImplementedError stub
@@ -26,58 +26,58 @@ Lib/codecs.py	322	328	BufferedIncrementalDecoder.decode	decode(self, input, fina
 Lib/codecs.py	330	332	BufferedIncrementalDecoder.reset	reset(self)	modelled	unicodeobj-codecs-py-decoder-state	
 Lib/codecs.py	334	336	BufferedIncrementalDecoder.getstate	getstate(self)	modelled	unicodeobj-codecs-py-decoder-state	
 Lib/codecs.py	338	340	BufferedIncrementalDecoder.setstate	setstate(self, state)	modelled	unicodeobj-codecs-py-decoder-state	
-Lib/codecs.py	351	374	StreamWriter.__init__	__init__(self, stream, errors='strict')	modelled	unicodeobj-codecs-py-stream-writer	awaiting review: unicodeobj-codecs-py-stream-writer
-Lib/codecs.py	376	381	StreamWriter.write	write(self, object)	modelled	unicodeobj-codecs-py-stream-writer	awaiting review: unicodeobj-codecs-py-stream-writer
-Lib/codecs.py	383	388	StreamWriter.writelines	writelines(self, list)	modelled	unicodeobj-codecs-py-stream-writer	awaiting review: unicodeobj-codecs-py-stream-writer
+Lib/codecs.py	351	374	StreamWriter.__init__	__init__(self, stream, errors='strict')	modelled	unicodeobj-codecs-py-stream-writer	
+Lib/codecs.py	376	381	StreamWriter.write	write(self, object)	modelled	unicodeobj-codecs-py-stream-writer	
+Lib/codecs.py	383	388	StreamWriter.writelines	writelines(self, list)	modelled	unicodeobj-codecs-py-stream-writer	
 Lib/codecs.py	390	400	StreamWriter.reset	reset(self)	excluded		no-behaviour: docstring-only body with `pass` (codecs.py:390-400); returns None with no effect on self or its arguments; the reset hook for subclasses, called by StreamWriter.seek (modelled there as a call of whatever self.reset is)
-Lib/codecs.py	402	405	StreamWriter.seek	seek(self, offset, whence=0)	modelled	unicodeobj-codecs-py-stream-writer	awaiting review: unicodeobj-codecs-py-stream-writer
-Lib/codecs.py	407	412	StreamWriter.__getattr__	__getattr__(self, name, getattr=getattr)	modelled	unicodeobj-codecs-py-stream-getattr	awaiting review: unicodeobj-codecs-py-stream-getattr
+Lib/codecs.py	402	405	StreamWriter.seek	seek(self, offset, whence=0)	modelled	unicodeobj-codecs-py-stream-writer	
+Lib/codecs.py	407	412	StreamWriter.__getattr__	__getattr__(self, name, getattr=getattr)	modelled	unicodeobj-codecs-py-stream-getattr	
 Lib/codecs.py	414	415	StreamWriter.__enter__	__enter__(self)	todo		awaiting policy: constant-return base method (body is `return self`)
-Lib/codecs.py	417	418	StreamWriter.__exit__	__exit__(self, type, value, tb)	modelled	unicodeobj-codecs-py-stream-exit-reduce	awaiting review: unicodeobj-codecs-py-stream-exit-reduce
-Lib/codecs.py	420	421	StreamWriter.__reduce_ex__	__reduce_ex__(self, proto)	modelled	unicodeobj-codecs-py-stream-exit-reduce	awaiting review: unicodeobj-codecs-py-stream-exit-reduce
-Lib/codecs.py	429	452	StreamReader.__init__	__init__(self, stream, errors='strict')	modelled	unicodeobj-codecs-py-stream-reader-misc	awaiting review: unicodeobj-codecs-py-stream-reader-misc
+Lib/codecs.py	417	418	StreamWriter.__exit__	__exit__(self, type, value, tb)	modelled	unicodeobj-codecs-py-stream-exit-reduce	
+Lib/codecs.py	420	421	StreamWriter.__reduce_ex__	__reduce_ex__(self, proto)	modelled	unicodeobj-codecs-py-stream-exit-reduce	
+Lib/codecs.py	429	452	StreamReader.__init__	__init__(self, stream, errors='strict')	modelled	unicodeobj-codecs-py-stream-reader-misc	
 Lib/codecs.py	454	455	StreamReader.decode	decode(self, input, errors='strict')	todo		awaiting policy: NotImplementedError stub
 Lib/codecs.py	457	535	StreamReader.read	read(self, size=-1, chars=-1, firstline=False)	todo		not yet modelled: needs Python lists as values (linebuffer, merged by _empty_charbuffer.join), a UnicodeDecodeError-and-start classifier for the decode callback's exceptions (PyExc carries no start), and len/[:n] of non-str charbuffers; StreamReader.readlines/__next__ and the wrappers call it as a hook. 40k-case fuzz on 3.15.2 (chunked utf-8/16/32 streams, read(size)/read(chars=n)/mixed) found no loss and no read(chars=n) longer than n
 Lib/codecs.py	537	610	StreamReader.readline	readline(self, size=None, keepends=True)	todo		not yet modelled: same missing pieces as StreamReader.read (the cached-lines list linebuffer, del/[0]/[-1] += on it) plus the 72..8000 readsize loop; fuzz on 3.15.2 with chunked streams never returning b'' before EOF matched text.splitlines(True) for rn split across reads
-Lib/codecs.py	612	625	StreamReader.readlines	readlines(self, sizehint=None, keepends=True)	modelled	unicodeobj-codecs-py-stream-reader-misc	awaiting review: unicodeobj-codecs-py-stream-reader-misc
-Lib/codecs.py	627	638	StreamReader.reset	reset(self)	modelled	unicodeobj-codecs-py-stream-reader-misc	awaiting review: unicodeobj-codecs-py-stream-reader-misc
-Lib/codecs.py	640	646	StreamReader.seek	seek(self, offset, whence=0)	modelled	unicodeobj-codecs-py-stream-reader-misc	awaiting review: unicodeobj-codecs-py-stream-reader-misc
-Lib/codecs.py	648	654	StreamReader.__next__	__next__(self)	modelled	unicodeobj-codecs-py-stream-reader-misc	awaiting review: unicodeobj-codecs-py-stream-reader-misc
+Lib/codecs.py	612	625	StreamReader.readlines	readlines(self, sizehint=None, keepends=True)	modelled	unicodeobj-codecs-py-stream-reader-misc	
+Lib/codecs.py	627	638	StreamReader.reset	reset(self)	modelled	unicodeobj-codecs-py-stream-reader-misc	
+Lib/codecs.py	640	646	StreamReader.seek	seek(self, offset, whence=0)	modelled	unicodeobj-codecs-py-stream-reader-misc	
+Lib/codecs.py	648	654	StreamReader.__next__	__next__(self)	modelled	unicodeobj-codecs-py-stream-reader-misc	
 Lib/codecs.py	656	657	StreamReader.__iter__	__iter__(self)	todo		awaiting policy: constant-return base method (body is `return self`)
-Lib/codecs.py	659	664	StreamReader.__getattr__	__getattr__(self, name, getattr=getattr)	modelled	unicodeobj-codecs-py-stream-getattr	awaiting review: unicodeobj-codecs-py-stream-getattr
+Lib/codecs.py	659	664	StreamReader.__getattr__	__getattr__(self, name, getattr=getattr)	modelled	unicodeobj-codecs-py-stream-getattr	
 Lib/codecs.py	666	667	StreamReader.__enter__	__enter__(self)	todo		awaiting policy: constant-return base method (body is `return self`)
-Lib/codecs.py	669	670	StreamReader.__exit__	__exit__(self, type, value, tb)	modelled	unicodeobj-codecs-py-stream-exit-reduce	awaiting review: unicodeobj-codecs-py-stream-exit-reduce
-Lib/codecs.py	672	673	StreamReader.__reduce_ex__	__reduce_ex__(self, proto)	modelled	unicodeobj-codecs-py-stream-exit-reduce	awaiting review: unicodeobj-codecs-py-stream-exit-reduce
-Lib/codecs.py	690	706	StreamReaderWriter.__init__	__init__(self, stream, Reader, Writer, errors='strict')	modelled	unicodeobj-codecs-py-stream-rw	awaiting review: unicodeobj-codecs-py-stream-rw
-Lib/codecs.py	708	710	StreamReaderWriter.read	read(self, size=-1)	modelled	unicodeobj-codecs-py-stream-rw	awaiting review: unicodeobj-codecs-py-stream-rw
-Lib/codecs.py	712	714	StreamReaderWriter.readline	readline(self, size=None, keepends=True)	modelled	unicodeobj-codecs-py-stream-rw	awaiting review: unicodeobj-codecs-py-stream-rw
-Lib/codecs.py	716	718	StreamReaderWriter.readlines	readlines(self, sizehint=None, keepends=True)	modelled	unicodeobj-codecs-py-stream-rw	awaiting review: unicodeobj-codecs-py-stream-rw
-Lib/codecs.py	720	723	StreamReaderWriter.__next__	__next__(self)	modelled	unicodeobj-codecs-py-stream-rw	awaiting review: unicodeobj-codecs-py-stream-rw
+Lib/codecs.py	669	670	StreamReader.__exit__	__exit__(self, type, value, tb)	modelled	unicodeobj-codecs-py-stream-exit-reduce	
+Lib/codecs.py	672	673	StreamReader.__reduce_ex__	__reduce_ex__(self, proto)	modelled	unicodeobj-codecs-py-stream-exit-reduce	
+Lib/codecs.py	690	706	StreamReaderWriter.__init__	__init__(self, stream, Reader, Writer, errors='strict')	modelled	unicodeobj-codecs-py-stream-rw	
+Lib/codecs.py	708	710	StreamReaderWriter.read	read(self, size=-1)	todo		withdrawn: StreamRWSpec states srwDelegate only for arbitrary attr/meth/args; no proposition says this method is srwDelegate on reader/writer with these exact arguments (that mapping lives only in CodecsPyStreamDiff), so readline calling self.reader.readline(size) without keepends, readlines passing (keepends, sizehint), or write going to self.reader all pass
+Lib/codecs.py	712	714	StreamReaderWriter.readline	readline(self, size=None, keepends=True)	todo		withdrawn: StreamRWSpec states srwDelegate only for arbitrary attr/meth/args; no proposition says this method is srwDelegate on reader/writer with these exact arguments (that mapping lives only in CodecsPyStreamDiff), so readline calling self.reader.readline(size) without keepends, readlines passing (keepends, sizehint), or write going to self.reader all pass
+Lib/codecs.py	716	718	StreamReaderWriter.readlines	readlines(self, sizehint=None, keepends=True)	todo		withdrawn: StreamRWSpec states srwDelegate only for arbitrary attr/meth/args; no proposition says this method is srwDelegate on reader/writer with these exact arguments (that mapping lives only in CodecsPyStreamDiff), so readline calling self.reader.readline(size) without keepends, readlines passing (keepends, sizehint), or write going to self.reader all pass
+Lib/codecs.py	720	723	StreamReaderWriter.__next__	__next__(self)	modelled	unicodeobj-codecs-py-stream-rw	
 Lib/codecs.py	725	726	StreamReaderWriter.__iter__	__iter__(self)	todo		awaiting policy: constant-return base method (body is `return self`)
-Lib/codecs.py	728	730	StreamReaderWriter.write	write(self, data)	modelled	unicodeobj-codecs-py-stream-rw	awaiting review: unicodeobj-codecs-py-stream-rw
-Lib/codecs.py	732	734	StreamReaderWriter.writelines	writelines(self, list)	modelled	unicodeobj-codecs-py-stream-rw	awaiting review: unicodeobj-codecs-py-stream-rw
-Lib/codecs.py	736	739	StreamReaderWriter.reset	reset(self)	modelled	unicodeobj-codecs-py-stream-rw	awaiting review: unicodeobj-codecs-py-stream-rw
-Lib/codecs.py	741	745	StreamReaderWriter.seek	seek(self, offset, whence=0)	modelled	unicodeobj-codecs-py-stream-rw	awaiting review: unicodeobj-codecs-py-stream-rw
-Lib/codecs.py	747	752	StreamReaderWriter.__getattr__	__getattr__(self, name, getattr=getattr)	modelled	unicodeobj-codecs-py-stream-getattr	awaiting review: unicodeobj-codecs-py-stream-getattr
+Lib/codecs.py	728	730	StreamReaderWriter.write	write(self, data)	todo		withdrawn: StreamRWSpec states srwDelegate only for arbitrary attr/meth/args; no proposition says this method is srwDelegate on reader/writer with these exact arguments (that mapping lives only in CodecsPyStreamDiff), so readline calling self.reader.readline(size) without keepends, readlines passing (keepends, sizehint), or write going to self.reader all pass
+Lib/codecs.py	732	734	StreamReaderWriter.writelines	writelines(self, list)	todo		withdrawn: StreamRWSpec states srwDelegate only for arbitrary attr/meth/args; no proposition says this method is srwDelegate on reader/writer with these exact arguments (that mapping lives only in CodecsPyStreamDiff), so readline calling self.reader.readline(size) without keepends, readlines passing (keepends, sizehint), or write going to self.reader all pass
+Lib/codecs.py	736	739	StreamReaderWriter.reset	reset(self)	modelled	unicodeobj-codecs-py-stream-rw	
+Lib/codecs.py	741	745	StreamReaderWriter.seek	seek(self, offset, whence=0)	modelled	unicodeobj-codecs-py-stream-rw	
+Lib/codecs.py	747	752	StreamReaderWriter.__getattr__	__getattr__(self, name, getattr=getattr)	modelled	unicodeobj-codecs-py-stream-getattr	
 Lib/codecs.py	756	757	StreamReaderWriter.__enter__	__enter__(self)	todo		awaiting policy: constant-return base method (body is `return self`)
-Lib/codecs.py	759	760	StreamReaderWriter.__exit__	__exit__(self, type, value, tb)	modelled	unicodeobj-codecs-py-stream-exit-reduce	awaiting review: unicodeobj-codecs-py-stream-exit-reduce
-Lib/codecs.py	762	763	StreamReaderWriter.__reduce_ex__	__reduce_ex__(self, proto)	modelled	unicodeobj-codecs-py-stream-exit-reduce	awaiting review: unicodeobj-codecs-py-stream-exit-reduce
-Lib/codecs.py	787	813	StreamRecoder.__init__	__init__(self, stream, encode, decode, Reader, Writer, errors='strict')	modelled	unicodeobj-codecs-py-stream-recoder	awaiting review: unicodeobj-codecs-py-stream-recoder
-Lib/codecs.py	815	819	StreamRecoder.read	read(self, size=-1)	modelled	unicodeobj-codecs-py-stream-recoder	awaiting review: unicodeobj-codecs-py-stream-recoder
-Lib/codecs.py	821	828	StreamRecoder.readline	readline(self, size=None)	modelled	unicodeobj-codecs-py-stream-recoder	awaiting review: unicodeobj-codecs-py-stream-recoder
-Lib/codecs.py	830	834	StreamRecoder.readlines	readlines(self, sizehint=None)	modelled	unicodeobj-codecs-py-stream-recoder	awaiting review: unicodeobj-codecs-py-stream-recoder
-Lib/codecs.py	836	841	StreamRecoder.__next__	__next__(self)	modelled	unicodeobj-codecs-py-stream-recoder	awaiting review: unicodeobj-codecs-py-stream-recoder
+Lib/codecs.py	759	760	StreamReaderWriter.__exit__	__exit__(self, type, value, tb)	modelled	unicodeobj-codecs-py-stream-exit-reduce	
+Lib/codecs.py	762	763	StreamReaderWriter.__reduce_ex__	__reduce_ex__(self, proto)	modelled	unicodeobj-codecs-py-stream-exit-reduce	
+Lib/codecs.py	787	813	StreamRecoder.__init__	__init__(self, stream, encode, decode, Reader, Writer, errors='strict')	modelled	unicodeobj-codecs-py-stream-recoder	
+Lib/codecs.py	815	819	StreamRecoder.read	read(self, size=-1)	modelled	unicodeobj-codecs-py-stream-recoder	
+Lib/codecs.py	821	828	StreamRecoder.readline	readline(self, size=None)	modelled	unicodeobj-codecs-py-stream-recoder	
+Lib/codecs.py	830	834	StreamRecoder.readlines	readlines(self, sizehint=None)	modelled	unicodeobj-codecs-py-stream-recoder	
+Lib/codecs.py	836	841	StreamRecoder.__next__	__next__(self)	modelled	unicodeobj-codecs-py-stream-recoder	
 Lib/codecs.py	843	844	StreamRecoder.__iter__	__iter__(self)	todo		awaiting policy: constant-return base method (body is `return self`)
-Lib/codecs.py	846	849	StreamRecoder.write	write(self, data)	modelled	unicodeobj-codecs-py-stream-recoder	awaiting review: unicodeobj-codecs-py-stream-recoder
-Lib/codecs.py	851	855	StreamRecoder.writelines	writelines(self, list)	modelled	unicodeobj-codecs-py-stream-recoder	awaiting review: unicodeobj-codecs-py-stream-recoder
-Lib/codecs.py	857	860	StreamRecoder.reset	reset(self)	modelled	unicodeobj-codecs-py-stream-recoder	awaiting review: unicodeobj-codecs-py-stream-recoder
-Lib/codecs.py	862	866	StreamRecoder.seek	seek(self, offset, whence=0)	modelled	unicodeobj-codecs-py-stream-recoder	awaiting review: unicodeobj-codecs-py-stream-recoder
-Lib/codecs.py	868	873	StreamRecoder.__getattr__	__getattr__(self, name, getattr=getattr)	modelled	unicodeobj-codecs-py-stream-getattr	awaiting review: unicodeobj-codecs-py-stream-getattr
+Lib/codecs.py	846	849	StreamRecoder.write	write(self, data)	modelled	unicodeobj-codecs-py-stream-recoder	
+Lib/codecs.py	851	855	StreamRecoder.writelines	writelines(self, list)	modelled	unicodeobj-codecs-py-stream-recoder	
+Lib/codecs.py	857	860	StreamRecoder.reset	reset(self)	todo		withdrawn: its entry's StreamRecoderAll (Attr, Ops, RecoderSpec) never mentions srwReset, so no theorem of this entry unfolds the body: a reset calling only writer.reset(), or nothing, passes; srwReset is pinned only under unicodeobj-codecs-py-stream-rw, which does not list this row
+Lib/codecs.py	862	866	StreamRecoder.seek	seek(self, offset, whence=0)	modelled	unicodeobj-codecs-py-stream-recoder	
+Lib/codecs.py	868	873	StreamRecoder.__getattr__	__getattr__(self, name, getattr=getattr)	modelled	unicodeobj-codecs-py-stream-getattr	
 Lib/codecs.py	875	876	StreamRecoder.__enter__	__enter__(self)	todo		awaiting policy: constant-return base method (body is `return self`)
-Lib/codecs.py	878	879	StreamRecoder.__exit__	__exit__(self, type, value, tb)	modelled	unicodeobj-codecs-py-stream-exit-reduce	awaiting review: unicodeobj-codecs-py-stream-exit-reduce
-Lib/codecs.py	881	882	StreamRecoder.__reduce_ex__	__reduce_ex__(self, proto)	modelled	unicodeobj-codecs-py-stream-exit-reduce	awaiting review: unicodeobj-codecs-py-stream-exit-reduce
-Lib/codecs.py	886	935	open	open(filename, mode='r', encoding=None, errors='strict', buffering=-1)	modelled	unicodeobj-codecs-py-open	awaiting review: unicodeobj-codecs-py-open
-Lib/codecs.py	937	971	EncodedFile	EncodedFile(file, data_encoding, file_encoding=None, errors='strict')	modelled	unicodeobj-codecs-py-open	awaiting review: unicodeobj-codecs-py-open
+Lib/codecs.py	878	879	StreamRecoder.__exit__	__exit__(self, type, value, tb)	modelled	unicodeobj-codecs-py-stream-exit-reduce	
+Lib/codecs.py	881	882	StreamRecoder.__reduce_ex__	__reduce_ex__(self, proto)	modelled	unicodeobj-codecs-py-stream-exit-reduce	
+Lib/codecs.py	886	935	open	open(filename, mode='r', encoding=None, errors='strict', buffering=-1)	modelled	unicodeobj-codecs-py-open	
+Lib/codecs.py	937	971	EncodedFile	EncodedFile(file, data_encoding, file_encoding=None, errors='strict')	modelled	unicodeobj-codecs-py-open	
 Lib/codecs.py	975	983	getencoder	getencoder(encoding)	modelled	unicodeobj-codecs-capi-matches-lib	
 Lib/codecs.py	985	993	getdecoder	getdecoder(encoding)	modelled	unicodeobj-codecs-capi-matches-lib	
 Lib/codecs.py	995	1007	getincrementalencoder	getincrementalencoder(encoding)	modelled	unicodeobj-codecs-capi-matches-lib	
