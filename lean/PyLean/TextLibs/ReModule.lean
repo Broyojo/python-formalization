@@ -82,9 +82,35 @@ structure KObj where
   f : FV
   deriving Repr, DecidableEq
 
-/-- An entry of a cache dict: the key, the hash stored with it (`me_hash`) and the value. A cache is
-its entries in dict order (insertion order; a deleted entry is gone). -/
+/-- An entry of a cache dict (`PyDictKeyEntry`): the key, the hash stored with it (`me_hash`) and the
+value. -/
 abbrev Ent := KObj × Int × PObj
+
+/-- A slot of `dk_indices` (`dictkeys_get_index`, `Objects/dictobject.c:517-539`): `DKIX_EMPTY`,
+`DKIX_DUMMY` (the slot of a deleted entry) or the index of an entry of `dk_entries`. -/
+inductive Ix where
+  | empty
+  | dummy
+  | ent (ix : Nat)
+  deriving Repr, DecidableEq, Inhabited
+
+/-- A cache dict, as `Objects/dictobject.c` lays it out: `dk_log2_size` (`0` only for `Py_EMPTY_KEYS`,
+the table of `{}` and of a cleared dict, `:636-651`), `dk_indices` (`2 ** dk_log2_size` slots),
+`dk_entries[0 .. dk_nentries)` (`none` is an entry whose key and value `delitem_common` set to NULL,
+`:2883-2924`) and `dk_usable`. Every key is a tuple, so an allocated table is `DICT_KEYS_GENERAL`
+(`insert_to_emptydict` picks it for a non-`str` key, `:2054-2097`, and `dictresize` keeps it,
+`:2156-2304`). `ma_used` is the number of entries that are not deleted (`Tab.used`); dict order is
+the order of `dk_entries` (`Tab.live`). -/
+structure Tab where
+  log2 : Nat
+  idx : List Ix
+  ents : List (Option Ent)
+  usable : Nat
+  deriving Repr, Inhabited
+
+/-- `Py_EMPTY_KEYS`, `Objects/dictobject.c:636-653`: `dk_log2_size` 0, so mask 0 and one reachable
+`DKIX_EMPTY` slot, no entries, `dk_usable` 0. -/
+def Tab.emptyKeys : Tab := ⟨0, [.empty], [], 0⟩
 
 /-- What `_compile` calls that is not part of its body: `_compiler.compile` (`cc`); `stored == new` for
 two flags values that are not the same object and not both `int` (`feq`: `PyObject_RichCompare` and
@@ -92,13 +118,15 @@ the truth of its result, `Objects/object.c:1122-1148`; Python code, fallible: th
 object, reflected when the stored one is an `int`); the hash of the key tuple from the hash of its
 flags (`thash`: `tuple_hash`, `Objects/tupleobject.c:372-414`, over the hashes of `type(pattern)` and of
 `pattern`, which cannot fail for a `str` or `bytes`, and of `flags`); `hash()` of an `int` (`ihash`);
-and `except KeyError` (`isKE`: the exception is a `KeyError` or of a subclass). -/
+`except KeyError` (`isKE`: the exception is a `KeyError` or of a subclass); and
+`except (StopIteration, RuntimeError, KeyError)` around an eviction (`delCatch`). -/
 structure Env where
   cc : Src → FV → Py Pat
   feq : FV → FV → Py Bool
   thash : Src → Int → Int
   ihash : Int → Int
   isKE : PyExc → Bool
+  delCatch : PyExc → Bool
 
 /-- A key of `_compile_template`'s `lru_cache`: the pattern compares as `pattern_richcompare`,
 `Modules/_sre/sre.c:3113-3160`, does (flags, kind, code, pattern), and the replacement as a `str` or
@@ -126,12 +154,12 @@ structure TObj where
   items : List TItem
   deriving Repr, DecidableEq, Inhabited
 
-/-- The module state: `_cache` (LRU) and `_cache2` (FIFO) in dict order, the state of
+/-- The module state: `_cache` (LRU) and `_cache2` (FIFO) as hash tables, the state of
 `_compile_template`'s `lru_cache`, the module globals `_MAXCACHE` and `_MAXCACHE2` (read at every
 call), and the next identities of a new pattern and a new template. -/
 structure St where
-  c1 : List Ent
-  c2 : List Ent
+  c1 : Tab
+  c2 : Tab
   tpl : CLru TKey TObj
   max1 : Nat
   max2 : Nat
@@ -140,7 +168,7 @@ structure St where
 
 /-- The state at import: empty caches, `_MAXCACHE = 512`, `_MAXCACHE2 = 256`,
 `Lib/re/__init__.py:328-329`. -/
-def St.init (next tnext : Nat) : St := ⟨[], [], emptyC, 512, 256, next, tnext⟩
+def St.init (next tnext : Nat) : St := ⟨.emptyKeys, .emptyKeys, emptyC, 512, 256, next, tnext⟩
 
 /-! ### `_compile`, `Lib/re/__init__.py:332-374`
 
@@ -151,13 +179,12 @@ a failure that is exactly a `TypeError` becomes `cannot use 'tuple' as a dict ke
 when its stored hash equals the key's and `stored == key` is true; that comparison is Python code and
 its exception propagates. The key tuple is built afresh at every call, so it is never a stored key.
 
-Scope, stated once: a lookup is modelled as visiting the entries of the key's hash in dict order and
-comparing each, which is what the probe loop does: an entry goes to the first empty slot of its hash's
-probe sequence and slots never become empty again (a deletion leaves `DKIX_DUMMY`; a resize re-inserts
-in dict order), so the entries of one hash lie on that sequence in insertion order, all before its
-first empty slot. When the sequence passes a slot twice the comparison runs twice; comparisons are
-values here, so how many times a flags object's `__eq__` or `__hash__` runs is not modelled, nor one
-that changes `_cache` or `_cache2` (CPython then restarts the lookup, `DKIX_KEY_CHANGED`). -/
+Each cache is modelled as the hash table itself (`Tab`): the order in which a lookup compares the
+entries of one hash is the order of their slots on the probe sequence, which is not insertion order
+once a deletion has left a `DKIX_DUMMY` that a later insertion reuses (`find_empty_slot`), until a
+resize rebuilds the slots in dict order. Comparisons are values here, so how many times a flags
+object's `__eq__` or `__hash__` runs is not modelled, nor one that changes `_cache` or `_cache2`
+(CPython then restarts the lookup, `DKIX_KEY_CHANGED`). -/
 
 /-- `if isinstance(flags, RegexFlag): flags = flags.value`, `:334-335`. -/
 def flagsValue : FArg → FV
@@ -214,69 +241,240 @@ def keyEq (E : Env) (sk k : KObj) : Py Bool :=
   else if sk.isbytes ≠ k.isbytes ∨ sk.s ≠ k.s then .ok false
   else flagsEq E sk.f k.f
 
-/-- The lookup: the position of the first entry whose stored hash is `h` and which compares equal to
-`k`, the exception of the first comparison that raises, or `none`. -/
-def dlook (E : Env) (k : KObj) (h : Int) : List Ent → Py (Option Nat)
-  | [] => .ok none
-  | (sk, eh, _) :: rest =>
-    if eh = h then
-      match keyEq E sk k with
-      | .error e => .error e
-      | .ok true => .ok (some 0)
-      | .ok false =>
-        match dlook E k h rest with
-        | .error e => .error e
-        | .ok r => .ok (r.map (· + 1))
-    else
-      match dlook E k h rest with
-      | .error e => .error e
-      | .ok r => .ok (r.map (· + 1))
+/-! #### The hash table, `Objects/dictobject.c` -/
 
-/-- `d[key]` (`_PyDict_Subscript`, `Objects/dictobject.c:3786-3794`, and `_PyDict_SubscriptKnownHash`, `:3756-3783`): hash, then look up; `none` is the
-`KeyError` of a missing key. -/
-def getD (E : Env) (kh : Py (Option (KObj × Int))) (d : List Ent) : Py (Option PObj) :=
+namespace Tab
+
+/-- `DK_MASK(dk)`. -/
+def mask (t : Tab) : Nat := 2 ^ t.log2 - 1
+
+/-- `dictkeys_get_index(dk, i)`, `:517-539`. -/
+def slot (t : Tab) (i : Nat) : Ix := t.idx.getD i .empty
+
+/-- `DK_ENTRIES(dk)[ix]`, `none` once deleted. -/
+def entry (t : Tab) (ix : Nat) : Option Ent := t.ents.getD ix none
+
+/-- The entries in dict order: the order of `dk_entries`, deleted ones skipped. -/
+def live (t : Tab) : List Ent := t.ents.filterMap id
+
+/-- `ma_used`. -/
+def used (t : Tab) : Nat := t.live.length
+
+/-- The bound on the probe loops (model fuel, never a Python outcome): the probe sequence reaches every
+slot within `2 ** dk_log2_size + 13` steps (`perturb` is 0 after 13 shifts of 5 bits, then
+`i -> 5*i + 1` runs through every slot, `:360-366`), and a table always keeps an empty slot
+(`dk_usable` stays below the size). -/
+def fuel (t : Tab) : Nat := 2 ^ t.log2 + 64
+
+end Tab
+
+/-- `(size_t)hash`. -/
+def u64 (h : Int) : Nat := (h % (2 ^ 64 : Int)).toNat
+
+/-- One step of every probe loop (`do_lookup`, `lookdict_index`, `find_empty_slot`,
+`build_indices_generic`): `perturb >>= PERTURB_SHIFT; i = mask & (i*5 + perturb + 1)`, with
+`PERTURB_SHIFT` 5 (`:329`). A wrap of the C sum modulo `2**64` is invisible to `& mask`, since the
+size divides `2**64`. -/
+def pstep (mask i perturb : Nat) : Nat × Nat :=
+  ((i * 5 + (perturb >>> 5) + 1) &&& mask, perturb >>> 5)
+
+/-- The `n`-th slot of the probe sequence of the `size_t` hash `u`: `u & mask`, then the recurrence of
+`pstep` with `perturb` shifted right `5 * n` bits. -/
+def ppos (mask u : Nat) : Nat → Nat
+  | 0 => u &&& mask
+  | n + 1 => (ppos mask u n * 5 + (u >>> (5 * (n + 1))) + 1) &&& mask
+
+/-- The slots of the probe sequence of `u` within the bound, in probe order. -/
+def probeSlots (t : Tab) (u : Nat) : List Ix :=
+  (List.range t.fuel).map fun j => t.slot (ppos t.mask u j)
+
+/-- The probe loop of `do_lookup`, `:1081-1123` (unrolled twice in C, the same loop): stop at
+`DKIX_EMPTY` (not found), pass a `DKIX_DUMMY`, and run `check_lookup` (`cmp`) on an entry: its
+exception, a match, or go on. -/
+def probeLook (t : Tab) (cmp : Nat → Py Bool) : Nat → Nat → Nat → Py (Option Nat)
+  | 0, _, _ => .error .modelFuel
+  | n + 1, i, p =>
+    match t.slot i with
+    | .empty => .ok none
+    | .dummy => probeLook t cmp n (pstep t.mask i p).1 (pstep t.mask i p).2
+    | .ent ix =>
+      match cmp ix with
+      | .error e => .error e
+      | .ok true => .ok (some ix)
+      | .ok false => probeLook t cmp n (pstep t.mask i p).1 (pstep t.mask i p).2
+
+/-- The probe loop of `find_empty_slot` (`:1845-1859`; `stop` is the negation of `is_unusable_slot`,
+`:1832-1840`, which in the default build holds only for an entry, so a `DKIX_DUMMY` slot is reused),
+of `build_indices_generic` (`:2100-2113`, `stop` is `DKIX_EMPTY`) and of `lookdict_index`: the first
+slot that stops it. -/
+def findSlot (t : Tab) (stop : Ix → Bool) : Nat → Nat → Nat → Option Nat
+  | 0, _, _ => none
+  | n + 1, i, p =>
+    if stop (t.slot i) then some i
+    else findSlot t stop n (pstep t.mask i p).1 (pstep t.mask i p).2
+
+/-- `is_unusable_slot(ix)`, `:1832-1840`, default build: `ix >= 0`. -/
+def unusable : Ix → Bool
+  | .ent _ => true
+  | _ => false
+
+/-- `lookdict_index(dk, hash, index)`, `:1060-1079`: the slot holding entry `ix` on the probe sequence
+of `h`; `DKIX_EMPTY` (`none`) at an empty slot. -/
+def indexSlot (t : Tab) (h : Int) (ix : Nat) : Option Nat :=
+  match findSlot t (fun s => s == .ent ix || s == .empty) t.fuel (u64 h &&& t.mask) (u64 h) with
+  | some i => if t.slot i = .ent ix then some i else none
+  | none => none
+
+/-- `compare_generic(mp, dk, ep0, ix, key, hash)`, `:1181-1207`, for a key tuple built afresh (never
+`ep->me_key` itself): an entry whose `me_hash` is `h` runs `stored == key` (`keyEq`, Python code); any
+other entry does not match. An index slot never names a deleted entry. -/
+def cmpGeneric (E : Env) (t : Tab) (k : KObj) (h : Int) (ix : Nat) : Py Bool :=
+  match t.entry ix with
+  | none => .ok false
+  | some (sk, eh, _) => if eh = h then keyEq E sk k else .ok false
+
+/-- `_Py_dict_lookup(mp, key, hash)`, `:1322-1391`: the probe loop from `hash & mask` with
+`perturb = hash`. On `Py_EMPTY_KEYS` (a `DICT_KEYS_UNICODE` table, so `unicodekeys_lookup_generic`)
+the one slot is empty and nothing is compared. A comparison that changes the dict (`DKIX_KEY_CHANGED`,
+a restart) is out of scope: comparisons are values here. -/
+def lookD (E : Env) (k : KObj) (h : Int) (t : Tab) : Py (Option Nat) :=
+  probeLook t (cmpGeneric E t k h) t.fuel (u64 h &&& t.mask) (u64 h)
+
+/-- `USABLE_FRACTION(n)`, `:581`. -/
+def usableFraction (n : Nat) : Nat := (n <<< 1) / 3
+
+/-- `calculate_log2_keysize(minsize)`, `:584-604` (the 64-bit `_Py_bit_length` branch), with
+`PyDict_MINSIZE` 8 (`:116`). -/
+def calcLog2 (minsize : Nat) : Nat := bitLength (max minsize 8 - 1)
+
+/-- `new_keys_object(log2_size, 0)`, `:793-847`: every slot `DKIX_EMPTY`, no entries,
+`dk_usable = USABLE_FRACTION(size)`. -/
+def newTab (log2 : Nat) : Tab :=
+  ⟨log2, List.replicate (2 ^ log2) .empty, [], usableFraction (2 ^ log2)⟩
+
+/-- `build_indices_generic(keys, ep, n)`, `:2100-2113`: entry `ix`, in order, goes to the first
+`DKIX_EMPTY` slot of its hash's probe sequence. -/
+def buildIdx (t : Tab) : List Ent → Nat → Py Tab
+  | [], _ => .ok t
+  | e :: rest, ix =>
+    match findSlot t (· == .empty) t.fuel (u64 e.2.1 &&& t.mask) (u64 e.2.1) with
+    | none => .error .modelFuel
+    | some i => buildIdx { t with idx := t.idx.set i (.ent ix) } rest (ix + 1)
+
+/-- `dictresize(mp, log2_newsize, 0)`, `:2155-2305`, generic to generic: `MemoryError` for a size of
+`2**64` or more; otherwise a new table holding the live entries in dict order (no `DKIX_DUMMY` left),
+its slots rebuilt by `build_indices_generic`, and `dk_usable` reduced by `ma_used`. -/
+def resize (t : Tab) (log2new : Nat) : Py Tab :=
+  if log2new ≥ 64 then .error (.named "MemoryError" "")
+  else
+    match buildIdx (newTab log2new) t.live 0 with
+    | .error e => .error e
+    | .ok n => .ok { n with ents := t.live.map some, usable := usableFraction (2 ^ log2new) - t.used }
+
+/-- `insert_combined_dict(mp, hash, key, value)`, `:1867-1909`, on a generic table: when `dk_usable` is
+0, `insertion_resize` (`:1861-1865`) to `calculate_log2_keysize(GROWTH_RATE(mp))`, `GROWTH_RATE` being
+`ma_used*3` (`:628`); then the entry is appended and its index stored in the first slot of the probe
+sequence that is `DKIX_EMPTY` or `DKIX_DUMMY` (`find_empty_slot`). -/
+def insertCombined (t : Tab) (e : Ent) : Py Tab :=
+  match (if t.usable = 0 then resize t (calcLog2 (t.used * 3)) else .ok t) with
+  | .error x => .error x
+  | .ok t =>
+    match findSlot t (fun s => !unusable s) t.fuel (u64 e.2.1 &&& t.mask) (u64 e.2.1) with
+    | none => .error .modelFuel
+    | some i => .ok { t with idx := t.idx.set i (.ent t.ents.length), ents := t.ents ++ [some e],
+                             usable := t.usable - 1 }
+
+/-- `insert_to_emptydict(mp, key, hash, value)`, `:2053-2095`, for a tuple key: a generic table of
+`PyDict_LOG_MINSIZE` 3 (`:115`), the entry at index 0 in slot `hash & 7`, `dk_usable` 5 - 1. -/
+def insertEmpty (e : Ent) : Tab :=
+  let n := newTab 3
+  { n with idx := n.idx.set (u64 e.2.1 &&& 7) (.ent 0), ents := [some e], usable := n.usable - 1 }
+
+/-- `delitem_common(mp, hash, ix, old_value)`, `:2882-2923`, combined table: the slot `lookdict_index`
+finds becomes `DKIX_DUMMY`, and the entry's key and value NULL (`ma_used` drops by one). `hashpos` is
+never `DKIX_EMPTY` there (an assert); that case is model fuel. -/
+def delItem (t : Tab) (h : Int) (ix : Nat) : Py Tab :=
+  match indexSlot t h ix with
+  | none => .error .modelFuel
+  | some i => .ok { t with idx := t.idx.set i .dummy, ents := t.ents.set ix none }
+
+/-! #### The dict operations `_compile` runs -/
+
+/-- `d[key]` (`_PyDict_Subscript`, `:3785-3794`, and `_PyDict_SubscriptKnownHash`, `:3755-3783`):
+hash, then look up; `none` is the `KeyError` of a missing key. -/
+def getD (E : Env) (kh : Py (Option (KObj × Int))) (t : Tab) : Py (Option PObj) :=
   match kh with
   | .error e => .error (dictErr e)
   | .ok none => .ok none
   | .ok (some (k, h)) =>
-    match dlook E k h d with
+    match lookD E k h t with
     | .error e => .error e
     | .ok none => .ok none
-    | .ok (some i) => .ok ((d[i]?).map (·.2.2))
+    | .ok (some ix) => .ok ((t.entry ix).map (·.2.2))
 
-/-- `d.pop(key, None)` (`pop_lock_held`, `Objects/dictobject.c:3278-3311`, and `_PyDict_Pop_KnownHash`,
-`:3234-3275`): an empty dict gives the default without hashing; otherwise hash, look up, and remove
-the entry found. -/
-def popD (E : Env) (kh : Py (Option (KObj × Int))) (d : List Ent) : Py (Option PObj × List Ent) :=
-  if d.isEmpty then .ok (none, d)
+/-- `d.pop(key, None)` (`dict_pop_default`, `:3342-3354`, `pop_lock_held`, `:3277-3311`, and
+`_PyDict_Pop_KnownHash`, `:3233-3275`): a dict with `ma_used == 0` gives the default without hashing;
+otherwise hash, look up, and delete the entry found (`delitem_common`). -/
+def popD (E : Env) (kh : Py (Option (KObj × Int))) (t : Tab) : Py (Option PObj × Tab) :=
+  if t.used = 0 then .ok (none, t)
   else
     match kh with
     | .error e => .error (dictErr e)
-    | .ok none => .ok (none, d)
+    | .ok none => .ok (none, t)
     | .ok (some (k, h)) =>
-      match dlook E k h d with
+      match lookD E k h t with
       | .error e => .error e
-      | .ok none => .ok (none, d)
-      | .ok (some i) => .ok ((d[i]?).map (·.2.2), d.eraseIdx i)
+      | .ok none => .ok (none, t)
+      | .ok (some ix) =>
+        match delItem t h ix with
+        | .error e => .error e
+        | .ok t' => .ok ((t.entry ix).map (·.2.2), t')
 
-/-- `d[key] = p` (`setitem_take2_lock_held`, `Objects/dictobject.c:2749-2760`, and `insertdict`,
-`:2001-2051`): hash, look up; an entry found keeps its key and stored hash and gets the new value
-(`replace_value`), otherwise the key goes at the end. -/
-def setD (E : Env) (kh : Py (Option (KObj × Int))) (p : PObj) (d : List Ent) : Py (List Ent) :=
+/-- `d[key] = p` (`setitem_take2_lock_held`, `:2748-2760`, and `setitem_take2_lock_held_known_hash`,
+`:2733-2746`): hash; `Py_EMPTY_KEYS` goes to `insert_to_emptydict`; otherwise `insertdict`
+(`:2000-2049`): look up; an entry found keeps its key and stored hash and gets the new value
+(`replace_value`), otherwise `insert_combined_dict`. -/
+def setD (E : Env) (kh : Py (Option (KObj × Int))) (p : PObj) (t : Tab) : Py Tab :=
   match kh with
   | .error e => .error (dictErr e)
-  | .ok none => .ok d
+  | .ok none => .ok t
   | .ok (some (k, h)) =>
-    match dlook E k h d with
-    | .error e => .error e
-    | .ok (some i) => .ok (d.modify i fun q => (q.1, q.2.1, p))
-    | .ok none => .ok (d ++ [(k, h, p)])
+    if t.log2 = 0 then .ok (insertEmpty (k, h, p))
+    else
+      match lookD E k h t with
+      | .error e => .error e
+      | .ok (some ix) => .ok { t with ents := t.ents.modify ix (Option.map fun q => (q.1, q.2.1, p)) }
+      | .ok none => insertCombined t (k, h, p)
 
-/-- `if len(d) >= limit: try: del d[next(iter(d))] except (StopIteration, ...): pass`: the oldest
-entry goes (its lookup meets no earlier entry of its hash, and finds it by identity); an empty dict
-stops at `StopIteration`, which is caught. -/
-def evict (limit : Nat) (d : List Ent) : List Ent :=
-  if d.length ≥ limit then d.drop 1 else d
+/-- `next(iter(d))` (`dictiter_iternextkey_lock_held`, `:5670-5735`): the first entry of `dk_entries`
+that is not deleted. -/
+def firstLive (t : Tab) : Option Nat := t.ents.findIdx? Option.isSome
+
+/-- The comparison of `del d[kj]` for the key `kj` of entry `j` itself (`PyDict_DelItem`, `:2925-2936`;
+`_PyDict_DelItem_KnownHash_LockHeld`, `:2938-2969`): the hash is the tuple's cached `ob_hash`, which
+is `me_hash` (no Python code); `compare_generic` matches entry `j` by identity, and runs `stored == kj`
+on every other entry of the same hash. -/
+def cmpDel (E : Env) (t : Tab) (j : Nat) (kj : KObj) (hj : Int) (ix : Nat) : Py Bool :=
+  if ix = j then .ok true else cmpGeneric E t kj hj ix
+
+/-- `if len(d) >= limit: try: del d[next(iter(d))] except (StopIteration, RuntimeError, KeyError):
+pass` (`Lib/re/__init__.py:355-363`, `:367-372`). An empty dict stops at `StopIteration`; the
+deletion's lookup walks the probe sequence of the oldest key's hash, so it may raise (a caught class
+leaves the dict as it was, any other exception propagates), or find an entry before the oldest that
+compares equal to it, which is then the one deleted. -/
+def evict (E : Env) (limit : Nat) (t : Tab) : Py Tab :=
+  if t.used ≥ limit then
+    match firstLive t with
+    | none => .ok t
+    | some j =>
+      match t.entry j with
+      | none => .ok t
+      | some (kj, hj, _) =>
+        match probeLook t (cmpDel E t j kj hj) t.fuel (u64 hj &&& t.mask) (u64 hj) with
+        | .error e => if E.delCatch e && e != .modelFuel then .ok t else .error e
+        | .ok none => .ok t
+        | .ok (some ix) => delItem t hj ix
+  else .ok t
 
 /-- `if flags:` for a compiled pattern, `:346`. -/
 def truthF : FV → Py Bool
@@ -299,16 +497,18 @@ def srcOf : MArg → Src
   | .bytes c s => ⟨c, true, s⟩
   | _ => ⟨"", false, []⟩
 
-/-- The tail of `_compile`, `:363-374`: `_cache[key] = p`; then the oldest entry of `_cache2` goes when
-it is full, and `_cache2[key] = p`. -/
+/-- The tail of `_compile`, `:363-374`: `_cache[key] = p`; then the eviction from `_cache2` when it
+holds `_MAXCACHE2` or more (its uncaught exception propagates), and `_cache2[key] = p`. -/
 def store (E : Env) (kh : Py (Option (KObj × Int))) (p : PObj) (st : St) : Py PObj × St :=
   match setD E kh p st.c1 with
   | .error e => (.error e, st)
   | .ok c1 =>
-    let c2 := evict st.max2 st.c2
-    match setD E kh p c2 with
-    | .error e => (.error e, { st with c1, c2 })
-    | .ok c2' => (.ok p, { st with c1, c2 := c2' })
+    match evict E st.max2 st.c2 with
+    | .error e => (.error e, { st with c1 })
+    | .ok c2 =>
+      match setD E kh p c2 with
+      | .error e => (.error e, { st with c1, c2 })
+      | .ok c2' => (.ok p, { st with c1, c2 := c2' })
 
 /-- `_compile`, `:340-374`, once the `_cache2` lookup has missed (or raised a `KeyError`, which
 `except KeyError: pass` swallows). -/
@@ -338,7 +538,10 @@ def compileMiss (E : Env) (st : St) (pattern : MArg) (flags : FV) (kh : Py (Opti
           match debugF flags with
           | .error e => (.error e, st)
           | .ok true => (.ok p, st)
-          | .ok false => store E kh p { st with c1 := evict st.max1 st.c1 }
+          | .ok false =>
+            match evict E st.max1 st.c1 with
+            | .error e => (.error e, st)
+            | .ok c1 => store E kh p { st with c1 }
 
 /-- `_compile(pattern, flags)`, `Lib/re/__init__.py:332-374`. `E.cc` is `_compiler.compile`; the
 pattern it returns gets the identity `st.next`. -/
@@ -604,13 +807,13 @@ def split {α R : Type} [Inhabited α] (E : Env)
     | (.ok (maxsplit, flags), st) =>
       thenCall E call st (V.pat pattern) (flagsZ V flags) "split" [.val string, maxsplit]
 
-/-- `purge()`, `Lib/re/__init__.py:293-297`: `_cache.clear()`, `_cache2.clear()`,
+/-- `purge()`, `Lib/re/__init__.py:293-297`: `_cache.clear()`, `_cache2.clear()` (each back to `Py_EMPTY_KEYS`, `clear_lock_held`, `Objects/dictobject.c:3080-3124`),
 `_compile_template.cache_clear()` (which also zeroes the hit and miss counts,
 `Modules/_functoolsmodule.c:1796-1812`). -/
 def purge {α : Type} (st : St) (args : List α) (kws : List (String × α)) : Py Unit × St :=
   match bindArgs ⟨"purge", [], 0, false, []⟩ args kws with
   | .error e => (.error e, st)
-  | .ok () => (.ok (), { st with c1 := [], c2 := [], tpl := emptyC })
+  | .ok () => (.ok (), { st with c1 := .emptyKeys, c2 := .emptyKeys, tpl := emptyC })
 
 /-! ### `escape`, `Lib/re/__init__.py:299-315` -/
 

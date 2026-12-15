@@ -69,6 +69,7 @@ def foEq (pool : List Json) (i : Nat) (other : FV) : Py Bool :=
   match strJ (pool.getD i Json.null) "q" with
   | "E" => .error (.named "RuntimeError" "eq")
   | "K" => .error (.keyError "'eqk'")
+  | "V" => .error (.valueError "eqv")
   | _ =>
     match other with
     | .obj b => .ok (b.id < 10000 && decide (ekOf pool i = ekOf pool b.id))
@@ -81,8 +82,33 @@ def feqD (pool : List Json) : FV → FV → Py Bool
   | .int x, .obj b => if b.id < 10000 then foEq pool b.id (.int x) else .ok false
   | .int x, .int y => .ok (decide (x = y))
 
-def envOf (pool : List Json) : Env :=
-  ⟨fakeCC, feqD pool, thashD, pyIntHash, fun e => e.className == "KeyError"⟩
+/-- The real `hash((type(pattern), pattern, flags))` of the keys a case can store, as the Python side
+computed it in the same process (`"kh"`: class, kind, characters, `hash(flags)`, the tuple's hash); any
+other key keeps `thashD`, which is never a 64-bit value and so never equals a stored hash. -/
+def khOf (j : Json) : List (Src × Int × Int) :=
+  match j.getObjVal? "kh" with
+  | .ok (.arr a) => a.toList.filterMap fun r =>
+    match r with
+    | .arr x =>
+      match (x.getD 0 Json.null).getStr?, (x.getD 1 Json.null).getBool?, (x.getD 3 Json.null).getInt?,
+          (x.getD 4 Json.null).getInt? with
+      | .ok c, .ok b, .ok fh, .ok th =>
+        let s := match x.getD 2 Json.null with
+          | .arr cs => cs.toList.filterMap (fun y => y.getNat?.toOption)
+          | _ => []
+        some (⟨c, b, s⟩, fh, th)
+      | _, _, _, _ => none
+    | _ => none
+  | _ => []
+
+def thashK (khs : List (Src × Int × Int)) (s : Src) (fh : Int) : Int :=
+  match khs.find? (fun r => r.1 == s && r.2.1 == fh) with
+  | some r => r.2.2
+  | none => thashD s fh
+
+def envOf (pool : List Json) (khs : List (Src × Int × Int)) : Env :=
+  ⟨fakeCC, feqD pool, thashK khs, pyIntHash, fun e => e.className == "KeyError",
+   fun e => e.className == "StopIteration" || e.className == "RuntimeError" || e.className == "KeyError"⟩
 
 /-- The class name and the hash failure of an argument object that is not a `str`, `bytes` or
 pattern. -/
@@ -148,7 +174,7 @@ def fakeCall (o : PObj) (name : String) (args : List (Arg Json)) : Py Json :=
   | _ => .ok (Json.arr #[toJson o.id, toJson name, Json.arr (args.map encArg).toArray])
 
 /-- The state after `re.purge()`. -/
-def purged (st : St) : St := { st with c1 := [], c2 := [], tpl := emptyC }
+def purged (st : St) : St := { st with c1 := .emptyKeys, c2 := .emptyKeys, tpl := emptyC }
 
 /-- The fake `Pattern.sub`/`subn`: a replacement `"P"` calls `re.purge()` first. -/
 def fakeCallS (o : PObj) (name : String) (args : List (Arg Json)) (st : St) : Py Json × St :=
@@ -183,7 +209,8 @@ def encR {β : Type} (enc : β → Json) : Py β → Json
     let m := e.message
     Json.mkObj [("exc", toJson e.className), ("msg", toJson (if m.startsWith "~" then m.drop 1 |>.toString else m))]
 
-def runOp (pool : List Json) (mode : String) (st : St) (op : Json) : Except String (Json × St) := do
+def runOp (pool : List Json) (khs : List (Src × Int × Int)) (mode : String) (st : St) (op : Json) :
+    Except String (Json × St) := do
   let f ← getStr op "f"
   let args := (← (← field op "args").getArr?).toList
   let kws ← (← (← field op "kws").getArr?).toList.mapM fun kv => do
@@ -191,7 +218,7 @@ def runOp (pool : List Json) (mode : String) (st : St) (op : Json) : Except Stri
     return ((← (a.getD 0 Json.null).getStr?), a.getD 1 Json.null)
   if !(kws.map (·.1)).Nodup then return (Json.mkObj [("skip", toJson 1)], st)
   let w := fakeWarn mode
-  let E := envOf pool
+  let E := envOf pool khs
   let V := view pool
   match f with
   | "compile" =>
@@ -216,8 +243,8 @@ def runOp (pool : List Json) (mode : String) (st : St) (op : Json) : Except Stri
   | "finditer" => let (r, st) := finditer E fakeCall V st args kws; return (encR id r, st)
   | _ => throw s!"unknown op {f}"
 
-def encCache (c : List Ent) : Json :=
-  Json.arr (c.map fun (k, _, p) => Json.arr #[toJson k.cls, toJson k.isbytes, toJson k.s,
+def encCache (c : Tab) : Json :=
+  Json.arr (c.live.map fun (k, _, p) => Json.arr #[toJson k.cls, toJson k.isbytes, toJson k.s,
     (match k.f with
      | .int v => Json.mkObj [("i", toJson v)]
      | .obj o => Json.mkObj [("o", toJson o.id)]), toJson p.id]).toArray
@@ -226,9 +253,10 @@ def runMod (j : Json) : Except String Json := do
   let mode ← getStr j "warn"
   let pool := ((j.getObjVal? "fos").toOption.bind (·.getArr?.toOption)).map (·.toList) |>.getD []
   let ops := (← (← field j "ops").getArr?).toList
-  let st0 : St := ⟨[], [], emptyC, ← getNat j "max1", ← getNat j "max2", 0, 0⟩
+  let khs := khOf j
+  let st0 : St := ⟨.emptyKeys, .emptyKeys, emptyC, ← getNat j "max1", ← getNat j "max2", 0, 0⟩
   let (outs, st) ← ops.foldlM (init := (([] : List Json), st0)) fun (acc, st) op => do
-    let (o, st) ← runOp pool mode st op
+    let (o, st) ← runOp pool khs mode st op
     return (acc ++ [o], st)
   return Json.mkObj [("ok", Json.arr #[Json.arr outs.toArray, encCache st.c1, encCache st.c2, toJson st.next])]
 

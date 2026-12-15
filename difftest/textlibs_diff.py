@@ -2810,6 +2810,77 @@ class ReMod:
 
     @classmethod
     def gen_mod(cls, r):
+        c = cls.gen_evict(r) if r.random() < 0.3 else cls.gen_mod1(r)
+        c["kh"] = cls.key_hashes(c)
+        return c
+
+    @classmethod
+    def gen_evict(cls, r):
+        # keys of one hash under small caches: evictions leave DKIX_DUMMY slots that later keys reuse,
+        # so the probe order of the hash's entries is not their insertion order
+        n = r.choice([3, 4, 5, 6])
+        hv = r.choice([0, 5, -2, 12345, 2**40 + 7])
+        fos = [{"e": r.choice([{"i": 0}, {"c": 1}, {"c": 2}, {"c": 3}]), "t": "F",
+                "a": r.choice("FFFFFFTE"), "h": None, "hv": hv, "q": r.choice("NNNNEKV")} for _ in range(n)]
+        ops = []
+        for _ in range(r.randint(3, 14)):
+            k = r.random()
+            if k < 0.75:
+                pat = {"s": [97], "c": "str"}
+            elif k < 0.85:
+                pat = {"s": [98], "c": r.choice(["str", "S"])}
+            elif k < 0.9:
+                pat = {"b": [97], "c": "bytes"}
+            else:
+                pat = {"s": [97], "c": "str"}
+            fl = {"fo": r.randrange(n)} if r.random() < 0.85 else r.choice([{"i": 0}, {"i": 2}, {"zs": 1}])
+            f = r.choice(["compile", "compile", "compile", "search"])
+            if f == "compile":
+                ops.append({"f": "compile", "args": [pat, fl], "kws": []})
+            else:
+                ops.append({"f": "search", "args": [pat, {"s": [97], "c": "str"}, fl], "kws": []})
+            if r.random() < 0.03:
+                ops.append({"f": "purge", "args": [], "kws": []})
+        return {"mod": "textlibs", "fn": "re.mod", "max1": r.choice([1, 2, 3, 4, 512]),
+                "max2": r.choice([1, 2, 3, 4, 256]), "warn": "ignore", "fos": fos, "ops": ops}
+
+    @classmethod
+    def key_hashes(cls, c):
+        # the real hash((type(pattern), pattern, flags)) of every key the case can store, computed in
+        # this process (type hashes and str hashes are per process), for the model's probe sequences
+        fos = [cls.FO(d, i) for i, d in enumerate(c.get("fos", []))]
+        descs = []
+        for op in c["ops"]:
+            descs += op["args"] + [v for _, v in op["kws"]]
+        pats, flags = [], [{"i": 0}]
+        for d in descs:
+            if not isinstance(d, dict):
+                continue
+            if "s" in d or "b" in d:
+                pats.append(d)
+            if "i" in d or "rf" in d or "zs" in d or "fo" in d:
+                flags.append(d)
+        out, seen = [], set()
+        for pd in pats:
+            for fd in flags:
+                try:
+                    P = cls.mk(pd, [], fos)
+                    F = cls.mk(fd, [], fos)
+                    if isinstance(F, re.RegexFlag):
+                        F = F.value
+                    fh = hash(F)
+                    th = hash((type(P), P, F))
+                except Exception:
+                    continue
+                row = (type(P).__name__, isinstance(P, bytes), tuple(P) if isinstance(P, bytes) else
+                       tuple(ord(x) for x in P), fh, th)
+                if row not in seen:
+                    seen.add(row)
+                    out.append([row[0], row[1], list(row[2]), fh, th])
+        return out
+
+    @classmethod
+    def gen_mod1(cls, r):
         ops = []
         focus = r.random() < 0.3
         for _ in range(r.choice([1, 2, 3, 4, 6, 8])):
@@ -2920,6 +2991,8 @@ class ReMod:
                 raise RuntimeError("eq")
             if q == "K":
                 raise KeyError("eqk")
+            if q == "V":
+                raise ValueError("eqv")
             if isinstance(other, ReMod.FO):
                 return self._ek() == other._ek()
             if isinstance(other, int):

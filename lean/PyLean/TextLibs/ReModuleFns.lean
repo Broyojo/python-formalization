@@ -312,7 +312,7 @@ is "unexpected" (there is no parameter to suggest), and a positional argument is
 def PurgeLaw : Prop :=
   (∀ (α : Type) (st : St) (args : List α) (kws : List (String × α)),
     (args = [] → kws = [] → purge st args kws =
-      (.ok (), { st with c1 := [], c2 := [], tpl := ⟨[], [], 0, 0⟩ })) ∧
+      (.ok (), { st with c1 := .emptyKeys, c2 := .emptyKeys, tpl := ⟨[], [], 0, 0⟩ })) ∧
     (∀ k v rest, kws = (k, v) :: rest → purge st args kws =
       (.error (.typeError s!"purge() got an unexpected keyword argument '{k}'"), st)) ∧
     (kws = [] → args ≠ [] → purge st args kws =

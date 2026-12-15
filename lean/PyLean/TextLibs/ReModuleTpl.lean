@@ -116,11 +116,11 @@ theorem compile_eq_raises_witness :
     let F : FObj := ⟨7, "F", .ok 0, .ok true, .ok false⟩
     let E (e : PyExc) : Env :=
       ⟨fun _ _ => .ok default, fun _ _ => .error e, fun s fh => (s.s.length : Int) * 1000 + fh,
-        fun v => v, fun e => e.className == "KeyError"⟩
+        fun v => v, fun e => e.className == "KeyError", fun _ => false⟩
     let run (e : PyExc) : Bool :=
       let st1 := (compileM (E e) (St.init 0 0) (.str "str" [97]) (.int 0)).2
       match (compileM (E e) st1 (.str "str" [97]) (.obj F)).1 with
-      | .error e' => decide (e' = e) && st1.c1.length == 1 && st1.c2.length == 1
+      | .error e' => decide (e' = e) && st1.c1.used == 1 && st1.c2.used == 1
       | .ok _ => false
     run (.named "RuntimeError" "eq") = true ∧ run (.keyError "'eqk'") = true := by
   decide +kernel
