@@ -187,7 +187,7 @@ def decKind : IterKind := ⟨"incrementaldecoder", "decode", .bytes []⟩
 inductive GenState where
   /-- Called, body not started. -/
   | created
-  /-- At `yield output` inside the loop (:1053 / :1069). -/
+  /-- At `yield output` inside the loop (:1056 / :1074). -/
   | inLoop (coder : Val) (it : Itr)
   /-- At the last `yield output` (:1059 / :1077). -/
   | atLast
@@ -214,7 +214,7 @@ def onReg {α : Type} (x : Reg → Reg × Py α) : PyS (RSt σ) α := fun s =>
   let (r, v) := x s.1
   ((r, s.2), v)
 
-/-- The loop from `for input in iterator:` (:1050-1053 / :1066-1069) to the end of the body: runs
+/-- The loop from `for input in iterator:` (:1053-1056 / :1071-1074) to the end of the body: runs
 until the next `yield`. `fuel` bounds the number of items taken in one resumption. -/
 def iterLoop (K : IterKind) (H : Hooks σ) (coder : Val) : Nat → Itr → PyS σ (GenState × Option Val)
   | 0, _ => PyS.raise' .modelFuel
@@ -225,11 +225,11 @@ def iterLoop (K : IterKind) (H : Hooks σ) (coder : Val) : Nat → Itr → PyS �
       if ← truthV H output then pure (.inLoop coder it', some output)
       else iterLoop K H coder fuel it'
     | none =>
-      -- :1054-1056 / :1070-1072
+      -- :1057-1059 / :1075-1077
       let output ← H.method coder K.meth [K.empty, vTrue]
       if ← truthV H output then pure (.atLast, some output) else pure (.finished, none)
 
-/-- The body from its start to the first `yield`: :1050 / :1066 (the getter, then the call with
+/-- The body from its start to the first `yield`: :1052 / :1070 (the getter, then the call with
 `errors` and `kwargs`), then `GET_ITER` of `iterator`, then the loop. -/
 def iterStart (W : World) (K : IterKind) (H : Hooks σ) (a : IterArgs) (fuel : Nat) :
     PyS (RSt σ) (GenState × Option Val) := do

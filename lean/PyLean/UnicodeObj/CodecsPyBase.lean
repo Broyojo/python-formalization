@@ -264,7 +264,7 @@ def hashKey (H : Hooks σ) (key : Val) : PyS σ Unit :=
     | (s', .ok ()) => (s', .ok ())
     | (s', .error e) => (s', .error (dictKeyErr key e))
 
-/-- `key in d` (`PyDict_Contains`, Objects/dictobject.c:5234-5246). -/
+/-- `key in d` (`dict_contains`, Objects/dictobject.c:5234-5244, via `PyDict_Contains`). -/
 def dictContains (H : Hooks σ) (d : PDict) (key : Val) : PyS σ Bool := do
   hashKey H key
   pure (d.any fun e => H.keq e.1 key)

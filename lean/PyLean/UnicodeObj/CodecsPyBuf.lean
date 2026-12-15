@@ -180,4 +180,9 @@ theorem bufCodeSpec_proven : BufCodeSpec := by
     show ((Codecs.dictSet s2.1 "buffer" (.str ((b ++ x).drop 0)), s2.2), _) = _
     rfl
 
+/-- The registry statement for the buffered coders: the operations and the body. -/
+def BufferedCodeSpec : Prop := OpsSpec ∧ BufCodeSpec
+
+theorem bufferedCodeSpec_proven : BufferedCodeSpec := ⟨opsSpec_proven, bufCodeSpec_proven⟩
+
 end PyLean.UnicodeObj.CodecsPy
