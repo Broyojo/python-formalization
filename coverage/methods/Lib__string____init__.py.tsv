@@ -9,7 +9,7 @@ Lib/string/__init__.py	128	146	Template.substitute	substitute(self, mapping=_sen
 Lib/string/__init__.py	148	168	Template.safe_substitute	safe_substitute(self, mapping=_sentinel_dict, /, **kws)	todo		awaiting re-review: textlibs-string-safe-substitute
 Lib/string/__init__.py	170	181	Template.is_valid	is_valid(self)	todo		awaiting re-review: textlibs-string-is-valid
 Lib/string/__init__.py	183	197	Template.get_identifiers	get_identifiers(self)	todo		awaiting re-review: textlibs-string-get-identifiers
-Lib/string/__init__.py	209	210	Formatter.format	format(self, format_string, /, *args, **kwargs)	todo		
+Lib/string/__init__.py	209	210	Formatter.format	format(self, format_string, /, *args, **kwargs)	modelled	textlibs-string-format	
 Lib/string/__init__.py	212	216	Formatter.vformat	vformat(self, format_string, args, kwargs)	modelled	textlibs-string-vformat	
 Lib/string/__init__.py	218	270	Formatter._vformat	_vformat(self, format_string, args, kwargs, used_args, recursion_depth, auto_arg_index=0)	modelled	textlibs-string-vformat-loop	
 Lib/string/__init__.py	272	276	Formatter.get_value	get_value(self, key, args, kwargs)	modelled	textlibs-string-get-value	

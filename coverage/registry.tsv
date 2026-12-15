@@ -4731,6 +4731,7 @@ textlibs-string-substitute	proven	Lib/string/__init__.py	Template.substitute,Tem
 textlibs-string-safe-substitute	proven	Lib/string/__init__.py	Template.safe_substitute,Template.__init__
 textlibs-string-is-valid	proven	Lib/string/__init__.py	Template.is_valid
 textlibs-string-get-identifiers	proven	Lib/string/__init__.py	Template.get_identifiers
+textlibs-string-format	proven	Lib/string/__init__.py	Formatter.format
 textlibs-string-vformat	proven	Lib/string/__init__.py	Formatter.vformat
 textlibs-string-vformat-loop	proven	Lib/string/__init__.py	Formatter._vformat
 textlibs-string-get-value	proven	Lib/string/__init__.py	Formatter.get_value
