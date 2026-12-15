@@ -9817,7 +9817,8 @@ class StringArea:
               dict(idpattern="[a-z]*"),
               dict(delimiter="%", idpattern="[a-z]+", braceidpattern="[^}]*"),
               dict(delimiter="ab", flags=0),
-              dict(pattern=r"(?P<invalid>\$)|(?P<escaped>%)|(?P<named>@[a-z]*)|(?P<braced>&)")]
+              dict(pattern=r"(?P<invalid>\$)|(?P<escaped>%)|(?P<named>@[a-z]*)|(?P<braced>&)"),
+              dict(pattern=r"(?P<other>[#@])|\$(?:(?P<escaped>\$)|(?P<named>[a-z]+)|\{(?P<braced>[a-z]+)\}|(?P<invalid>))")]
     _classes = {}
     CAPWORDS = ["", " ", "a", "ab", "AB", "aB", "hello", "WORLD", "\xdf", "ǆ", "ﬁ", "İ", "Σ",
                 "ΑΣ", "ΣΑ", "xΣ ", "\t", "\n", "\x1c", "\x85", "　", "  ", "-",
