@@ -6325,8 +6325,188 @@ class EtreePathArea:
         return {"tag": cps(r.choice(cls.TAGS)), "text": cps("t%d" % n[0]) if r.random() < 0.8 else None,
                 "kids": [cls.tree(r, n, depth + 1) for _ in range(r.randint(0, 3 if depth < 2 else 0))]}
 
+    # etreepath.x*: element graphs with identity (EtreeXPath.lean). Tags "fn0"/"fn1" are Comment/PI.
+    XTAGS = ["a", "a", "b", "b", "{ns}a", "{u}b", "{ns}b", "{d}a", "a.b", "x:y", "", "c d", "{*}a", "*", "..",
+             "a/b", "{}a", "}a", "{ns}", "fn0", "fn1", "c", "/a", "{d}1"]
+    XSTEPS = ["a", "a", "b", "*", "*", ".", "..", "{*}a", "{*}*", "{}*", "{ns}*", "{}a", "c", "{ns}a", "{*}b"]
+    XSTEPS_ODD = ["p:a", "p:b", "q:a", "x:y", "a.b", "}*", "{*}", "{d}a", "{ns}", "{u}*", "{d}1"]
+    XPREDS = ["[@k]", "[@k='v']", "[@k!='v']", '[@m="w"]', "[@{ns}k]", "[a]", "[b]", "[a='v']", "[a!='v']",
+              "[.='v']", "[.!='v']", "[.='']", "[.!='']", "[.='vw']", "[1]", "[2]", "[3]", "[last()]",
+              "[last()-1]", "[a!='']", "[c]", "[{*}a]", "[ 1 ]", "[last( )]", "[{ns}a]", "[@k='']"]
+    XPREDS_ODD = ["[@p:k]", "[0]", "[-1]", "[last()-0]", "[last()+1]", "[foo()]", "[last()-x]", "[last( )-1]",
+                  "[a/b]", "[@k=v]", "[]", "[1", "[a='v'", "[p:a]", "[*]", "[1_0]", "[٢]", "[x='v']", "[a[1]]",
+                  "[@k][1]", "[.]", "[" + "9" * 4301 + "]", "[last()-" + "1" * 4301 + "]"]
+    XNS = [None, [], [["p", "ns"]], [["p", "ns"], ["", "d"]], [["", "ns"]], [["q", "u}("]], [["p", ""]],
+           [["", ""]], [["q", "u"], ["p", "ns"]]]
+    XTEXT = [None, None, "", "v", "w", "vw", " "]
+    XCHARS = list("ab*./[]@='\"()!:{}- 1\t") + ["last", "p:", "{ns}", "{*}", "//"]
+
+    @classmethod
+    def xtree(cls, r):
+        n = r.randint(1, 11)
+        kids = [[] for _ in range(n)]
+        for i in range(1, n):
+            kids[r.randrange(i)].append(i)
+        for _ in range(r.choice([0, 0, 0, 1, 2])):
+            if n >= 2:
+                q = r.randrange(1, n)
+                kids[r.randrange(q)].append(q)
+
+        def tag():
+            t = r.choice(["a", "a", "b"]) if r.random() < 0.55 else r.choice(cls.XTAGS)
+            return {"fn": int(t[2])} if t in ("fn0", "fn1") else cps(t)
+        nodes = []
+        for i in range(n):
+            attrib = []
+            for k in r.sample(["k", "m", "{ns}k"], r.randint(0, 2)):
+                attrib.append([cps(k), cps(r.choice(["v", "w", ""]))])
+            t, tl = r.choice(cls.XTEXT), r.choice(cls.XTEXT)
+            nodes.append({"tag": tag(), "text": None if t is None else cps(t),
+                          "tail": None if tl is None else cps(tl), "attrib": attrib, "kids": kids[i]})
+        return nodes
+
+    @classmethod
+    def xwalk(cls, r, nodes):
+        """A path along real child links, so that steps match."""
+        i, steps = 0, []
+        for _ in range(r.randint(1, 3)):
+            if not nodes[i]["kids"]:
+                break
+            i = r.choice(nodes[i]["kids"])
+            t = nodes[i]["tag"]
+            t = "*" if isinstance(t, dict) else txt(t)
+            if not t or any(ch in t for ch in "/[]()@!=:. \t") or r.random() < 0.2:
+                t = "*"
+            elif r.random() < 0.1 and "}" in t:
+                t = "{*}" + t.split("}", 1)[1]
+            for _ in range(r.choice([0, 0, 1, 1, 2])):
+                t += r.choice(cls.XPREDS if r.random() < 0.9 else cls.XPREDS_ODD)
+            steps.append(t)
+        p = "/".join(steps) or "."
+        if r.random() < 0.25:
+            p = r.choice([".//", "./", "*/../"]) + p
+        if r.random() < 0.15:
+            p += r.choice(["/..", "/.", "/", "//*", "/*[1]", "/..[1]"])
+        return p
+
+    @classmethod
+    def xpath(cls, r, nodes=None):
+        if nodes is not None and r.random() < 0.55:
+            return cls.xwalk(r, nodes)
+        if r.random() < 0.15:
+            return "".join(r.choice(cls.XCHARS) for _ in range(r.randint(0, 8)))
+        steps = []
+        for _ in range(r.randint(1, 3)):
+            s = r.choice(cls.XSTEPS if r.random() < 0.85 else cls.XSTEPS_ODD)
+            for _ in range(r.choice([0, 0, 1, 1, 2])):
+                s += r.choice(cls.XPREDS if r.random() < 0.85 else cls.XPREDS_ODD)
+            steps.append(s)
+        p = steps[0]
+        for s in steps[1:]:
+            p += r.choice(["/", "/", "//"]) + s
+        p = r.choice(["", "", "./", ".//", ".//", "/"]) + p if r.random() < 0.4 else p
+        if r.random() < 0.08:
+            p += "/"
+        return p
+
+    @classmethod
+    def xns(cls, r):
+        ns = r.choice(cls.XNS)
+        return None if ns is None else [[cps(k), cps(v)] for k, v in ns]
+
+    @classmethod
+    def xgen(cls, r):
+        f = r.choice(["xfindall", "xfindall", "xfind", "xfindtext", "xiter", "xiter", "xcache", "xpreptag"])
+        c = {"mod": "textlibs", "fn": "etreepath." + f}
+        if f == "xcache":
+            pool = [(cls.xpath(r), cls.xns(r)) for _ in range(r.choice([3, 30, 90, 150, 260]))]
+            c["calls"] = [{"path": cps(p), "ns": ns} for p, ns in (r.choice(pool) for _ in range(r.randint(1, 420)))]
+            return c
+        c["nodes"] = cls.xtree(r)
+        if f == "xpreptag":
+            c["tag"] = cps(r.choice(["{*}*", "{}*", "{*}a", "{*}", "{ns}*", "}*", "*", "a", "{*}b", "{u}*", "",
+                                     "{*}}a", "a}*", "{*}a}*", "{", "{}", "{}a"]))
+            return c
+        c["path"] = cps(cls.xpath(r, c["nodes"]))
+        c["impl"] = r.choice(["c", "py"])
+        c["ns"] = cls.xns(r) if r.random() < 0.5 else None
+        if f == "xfindtext":
+            c["dflt"] = r.choice([None, cps("D")])
+        return c
+
+    @classmethod
+    def xrun(cls, c):
+        from xml.etree import ElementPath as EP
+        f = c["fn"].split(".")[-1]
+        EP._cache.clear()
+
+        def nsd(ns):
+            return None if ns is None else {txt(k): txt(v) for k, v in ns}
+
+        def exc(e):
+            return [type(e).__name__, str(e)]
+        if f == "xcache":
+            res = []
+            dummy = cls.cmod.Element("r")
+            for call in c["calls"]:
+                try:
+                    it = EP.iterfind(dummy, txt(call["path"]), nsd(call["ns"]))
+                    res.append("none" if it is None else "gen")
+                except Exception as e:
+                    res.append(exc(e))
+            keys = [[cps(k[0]), [[cps(a), cps(b)] for a, b in k[1:]]] for k in EP._cache]
+            return {"ok": {"res": res, "keys": keys}}
+        mod = cls.cmod if c.get("impl", "c") == "c" else cls.pymod
+        fns = [mod.Comment, mod.PI]
+        elems = []
+        for nd in c["nodes"]:
+            t = nd["tag"]
+            e = mod.Element(fns[t["fn"]] if isinstance(t, dict) else txt(t))
+            e.text = None if nd["text"] is None else txt(nd["text"])
+            e.tail = None if nd["tail"] is None else txt(nd["tail"])
+            for k, v in nd["attrib"]:
+                e.set(txt(k), txt(v))
+            elems.append(e)
+        for nd, e in zip(c["nodes"], elems):
+            for k in nd["kids"]:
+                e.append(elems[k])
+        ids = {id(e): i for i, e in enumerate(elems)}
+        root = elems[0]
+
+        def drain(it):
+            out = []
+            try:
+                for x in it:
+                    out.append(ids[id(x)])
+            except Exception as e:
+                return {"ids": out, "exc": exc(e)}
+            return {"ids": out, "exc": None}
+        if f == "xpreptag":
+            try:
+                sel = EP._prepare_tag(txt(c["tag"]))
+            except Exception as e:
+                return {"exc": type(e).__name__, "msg": str(e)}
+            return {"ok": drain(sel(None, iter(list(root))))}
+        path, ns = txt(c["path"]), nsd(c["ns"])
+        if f == "xfindall":
+            return common.py_result(lambda: [ids[id(x)] for x in EP.findall(root, path, ns)])
+        if f == "xfind":
+            return common.py_result(lambda: (lambda x: None if x is None else ids[id(x)])(EP.find(root, path, ns)))
+        if f == "xfindtext":
+            d = None if c["dflt"] is None else txt(c["dflt"])
+            return common.py_result(lambda: (lambda x: None if x is None else cps(x))(EP.findtext(root, path, d, ns)))
+        try:
+            it = EP.iterfind(root, path, ns)
+        except Exception as e:
+            return {"exc": type(e).__name__, "msg": str(e)}
+        if it is None:
+            return {"ok": {"none": True}}
+        return {"ok": drain(it)}
+
     @classmethod
     def gen(cls, r):
+        if r.random() < 0.8:
+            return cls.xgen(r)
         f = r.choice(["iterfind", "findall", "findall", "find", "findtext"])
         path = "".join(r.choice(cls.PARTS) for _ in range(r.randint(0, 5)))
         if r.random() < 0.25:
@@ -6390,6 +6570,8 @@ class EtreePathArea:
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
                 cls.pymod = import_helper.import_fresh_module("xml.etree.ElementTree", blocked=["_elementtree"])
+        if c["fn"].startswith("etreepath.x"):
+            return cls.xrun(c)
         path, ns = txt(c["path"]), c["ns"]
         nsd = None if ns is None else {txt(k): txt(v) for k, v in ns}
         nsl = None if ns is None else [(txt(k), txt(v)) for k, v in ns]

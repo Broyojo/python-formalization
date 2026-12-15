@@ -1,6 +1,7 @@
 import PyLean.DiffCore
 import PyLean.TextLibs.EtreeModel
 import PyLean.TextLibs.EtreePath
+import PyLean.TextLibs.EtreeXPath
 import PyLean.TextLibs.EtreeWriters
 import PyLean.TextLibs.EtreeAttrib
 import PyLean.TextLibs.EtreeRemove
@@ -97,7 +98,101 @@ def runnable : IterOut → Bool
   | .none => true
   | .gen sels => (runSels sels ([], none)).isSome
 
+/-! ### `etreepath.x*`: ElementPath run on element graphs with identity (`EtreeXPath.lean`).
+A graph is `nodes[i] = {tag, text, tail, attrib, kids}` with every kid's index above its parent's;
+node 0 is the root. A tag is a code-point list or `{"fn": k}`. -/
+
+def optS (j : Json) : Except String (Option S) :=
+  match j with
+  | .null => .ok none
+  | v => some <$> nats v
+
+def xtagOf (j : Json) : Except String XTag :=
+  match j.getObjVal? "fn" with
+  | .ok k => do return .fn (← k.getNat?)
+  | .error _ => do return .str (← nats j)
+
+structure XNode where
+  tag : XTag
+  text : Option S
+  tail : Option S
+  attrib : List (S × S)
+  kids : List Nat
+
+def xnodeOf (j : Json) : Except String XNode := do
+  let attrib ← (← (← field j "attrib").getArr?).toList.mapM fun kv => do
+    match (← kv.getArr?).toList with
+    | [k, v] => return (← nats k, ← nats v)
+    | _ => throw "attrib"
+  return { tag := ← xtagOf (← field j "tag"), text := ← optS (← field j "text"),
+           tail := ← optS (← field j "tail"), attrib := attrib, kids := ← nats (← field j "kids") }
+
+def xbuild (nodes : Array XNode) : Nat → Nat → XE
+  | 0, i => .mk i (.str []) none none [] []
+  | f + 1, i =>
+    let n := nodes.getD i { tag := .str [], text := none, tail := none, attrib := [], kids := [] }
+    .mk i n.tag n.text n.tail n.attrib (n.kids.map (xbuild nodes f))
+
+def xids (l : List XE) : Json := Json.arr (l.map fun e => toJson e.id).toArray
+
+def excJ (e : PyExc) : Json := Json.arr #[toJson e.className, toJson e.message]
+
+def xnsOf (j : Json) : Except String (List (S × S)) := do
+  match ← field j "ns" with
+  | .null => return []
+  | v => (← v.getArr?).toList.mapM fun kv => do
+      match (← kv.getArr?).toList with
+      | [k, x] => return (← nats k, ← nats x)
+      | _ => throw "ns"
+
+def pairsJ' (l : List (S × S)) : Json := Json.arr (l.map fun (k, v) => Json.arr #[strJ k, strJ v]).toArray
+
+def compiledJ : Py IterOut → Json
+  | .ok .none => toJson "none"
+  | .ok (.gen _) => toJson "gen"
+  | .error e => excJ e
+
+def xpathRun (fn : String) (j : Json) : Except String Json := do
+  if fn == "etreepath.xcache" then
+    let calls ← (← (← field j "calls").getArr?).toList.mapM fun c => do
+      return (← nats (← field c "path"), ← xnsOf c)
+    let (outs, cache) := calls.foldl (fun (acc : List Json × XCache) (p, ns) =>
+      let (o, c') := iterfindCached acc.2 p ns; (acc.1 ++ [compiledJ o], c')) ([], [])
+    let keys := cache.map fun (k, _) => Json.arr #[strJ k.1, pairsJ' k.2]
+    return Json.mkObj [("ok", Json.mkObj [("res", Json.arr outs.toArray), ("keys", Json.arr keys.toArray)])]
+  let nodes ← (← (← field j "nodes").getArr?).mapM xnodeOf
+  let root := xbuild nodes (nodes.size + 1) 0
+  if fn == "etreepath.xpreptag" then
+    let tag ← nats (← field j "tag")
+    return match prepareTag tag with
+      | .error e => encPy (fun (_ : Unit) => Json.null) (.error e)
+      | .ok w => let (es, x) := wildRun w (root.kids, none)
+        Json.mkObj [("ok", Json.mkObj [("ids", xids es), ("exc", match x with | some e => excJ e | none => Json.null)])]
+  let path ← nats (← field j "path")
+  let ns ← xnsOf j
+  let K : EKind := if (← getStr j "impl") == "c" then .c else .py
+  let fuel := 20
+  match fn with
+  | "etreepath.xfindall" => return encPy xids (xFindall fuel K [] root path ns).1
+  | "etreepath.xfind" =>
+    return encPy (fun (r : Option XE) => match r with | some e => toJson e.id | none => Json.null)
+      (xFind fuel K [] root path ns).1
+  | "etreepath.xfindtext" =>
+    let dflt ← match j.getObjVal? "dflt" with
+      | .ok .null | .error _ => pure none
+      | .ok v => some <$> nats v
+    return encPy (fun (r : Option S) => match r with | some x => strJ x | none => Json.null)
+      (xFindtext fuel K [] root path dflt ns).1
+  | "etreepath.xiter" =>
+    return match (xIterfind fuel K [] root path ns).1 with
+      | .err e => encPy (fun (_ : Unit) => Json.null) (.error e)
+      | .none => Json.mkObj [("ok", Json.mkObj [("none", true)])]
+      | .gen (es, x) =>
+        Json.mkObj [("ok", Json.mkObj [("ids", xids es), ("exc", match x with | some e => excJ e | none => Json.null)])]
+  | _ => throw s!"unknown fn {fn}"
+
 def pathRun (fn : String) (j : Json) : Except String Json := do
+  if fn.startsWith "etreepath.x" then return ← xpathRun fn j
   let path ← nats (← field j "path")
   let ns ← nsOf j
   let c := (← getStr j "impl") == "c"

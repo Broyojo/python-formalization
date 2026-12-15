@@ -41,6 +41,7 @@ import PyLean.TextLibs.CsvSniffProps
 import PyLean.TextLibs.CsvHasHeaderProps
 import PyLean.TextLibs.EtreeProps
 import PyLean.TextLibs.EtreePathProps
+import PyLean.TextLibs.EtreeXPathProps
 import PyLean.TextLibs.EtreeWriters
 import PyLean.TextLibs.EtreeAttrib
 import PyLean.TextLibs.EtreeRemove
