@@ -25,7 +25,7 @@ open PyLean PyLean.CoreLibs.Functools
 abbrev NS := List (String × Nat)
 
 /-- Lib/functools.py:295, `Placeholder = _PlaceholderType()`, run on the namespace `ns` and the class state
-`s` it finds. The pure-Python module keeps this binding; the C import at :386-389 replaces it in the C twin. -/
+`s` it finds. The pure-Python module keeps this binding; the C import at :437-440 replaces it in the C twin. -/
 def moduleInit (ns : NS) (s : PhState) : NS × PhState :=
   (("Placeholder", (placeholderNewPy s).1) :: ns, (placeholderNewPy s).2)
 
