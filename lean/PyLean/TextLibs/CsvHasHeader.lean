@@ -58,17 +58,17 @@ def lenOf : Field → Py Nat
   | .float _ => .error (.typeError "object of type 'float' has no len()")
   | .none => .error (.typeError "object of type 'NoneType' has no len()")
 
-/-- `except (ValueError, OverflowError)`, `Lib/csv.py:497`. -/
+/-- `except (ValueError, OverflowError)`, `Lib/csv.py:498`. -/
 def catchVO : PyExc → Bool
   | .valueError _ | .overflowError _ => true
   | _ => false
 
-/-- `except (ValueError, TypeError)`, `Lib/csv.py:521`. -/
+/-- `except (ValueError, TypeError)`, `Lib/csv.py:522`. -/
 def catchVT : PyExc → Bool
   | .valueError _ | .typeError _ => true
   | _ => false
 
-/-- `Lib/csv.py:493-499`: `thisType = complex`, `thisType(row[col])`, and on `ValueError` or
+/-- `Lib/csv.py:495-500`: `thisType = complex`, `thisType(row[col])`, and on `ValueError` or
 `OverflowError` the length instead. -/
 def cellType (db : UniDB) (f : Field) : Py ColType :=
   match complexOf db f with
@@ -88,7 +88,7 @@ def ctDel : ColTypes → Nat → ColTypes
   | [], _ => []
   | (k, t) :: r, col => if k = col then r else (k, t) :: ctDel r col
 
-/-- The `for col in list(columnTypes.keys())` loop, `Lib/csv.py:492-508`, for one row: `cols` is
+/-- The `for col in list(columnTypes.keys())` loop, `Lib/csv.py:494-508`, for one row: `cols` is
 the list taken before the loop. -/
 def colStep (db : UniDB) (row : List Field) : List Nat → ColTypes → Py ColTypes
   | [], ct => .ok ct
@@ -107,7 +107,7 @@ def colStep (db : UniDB) (row : List Field) : List Nat → ColTypes → Py ColTy
             else colStep db row cols (ctDel ct col)
           else colStep db row cols ct
 
-/-- `for row in rdr:`, `Lib/csv.py:483-508`. `calls` bounds the iterations: `checked` is at most
+/-- `for row in rdr:`, `Lib/csv.py:485-508`. `calls` bounds the iterations: `checked` is at most
 21 when a row is fetched, and the fetch after 21 rows breaks, so `hasHeader` passes 22 and
 `hasHeader_spec` shows the bound is never reached. -/
 def hhRows (db : UniDB) (d : Dialect) (fuel columns : Nat) :
@@ -127,7 +127,7 @@ def hhRows (db : UniDB) (d : Dialect) (fuel columns : Nat) :
           | .error e => .error e
           | .ok ct => hhRows db d fuel columns calls checked c ct
 
-/-- `colType(header[col])`, `Lib/csv.py:519-520`: `complex(...)`, or calling `None`. -/
+/-- `colType(header[col])`, `Lib/csv.py:521`: `complex(...)`, or calling `None`. -/
 def callColType (db : UniDB) (t : ColType) (h : Field) : Py Unit :=
   match t with
   | .cplx => complexOf db h
@@ -167,7 +167,7 @@ def hasHeader (db : UniDB) (reg : Registry) (limit : Int) (fuel : Nat) (sample :
     let n ← voteLoop db header ct 0
     return decide (n > 0)
 
-/-- The class `sniff` returns, `Lib/csv.py:262-273`: its attributes as `_csv.Dialect` reads them.
+/-- The class `sniff` returns, `Lib/csv.py:261-273`: its attributes as `_csv.Dialect` reads them.
 `escapechar` is `None` from `csv.Dialect`, and there is no `strict`. -/
 def sniffedObj (r : Sniffed) : Obj :=
   .other ⟨"dialect", "dialect", "dialect"⟩ (.ok true) .noMatch
