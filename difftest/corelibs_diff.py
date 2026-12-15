@@ -53,8 +53,12 @@ def coll_gen_ctr(rng):
     op = rng.choice(["new", "update", "update", "subtract", "count_py", "count_c", "count_c", "most_common",
                      "most_common", "elements", "copy", "reduce", "delitem", "getitem", "repr", "fromkeys",
                      "keep_positive", "pos", "neg", "add", "sub", "or", "and", "xor", "xor", "eq", "ne", "le",
-                     "lt", "ge", "gt", "iadd", "isub", "ior", "iand", "ixor", "ixor"])
+                     "lt", "ge", "gt", "iadd", "isub", "ior", "iand", "ixor", "ixor",
+                     "fromkeys", "xor_v", "xor_v", "xor_v", "ixor_v", "ixor_v", "ixor_v"])
     case = {"fn": "coll.ctr", "op": op, "a": coll_items(rng)}
+    if op in ("xor_v", "ixor_v"):
+        coll_gen_v(rng, case)
+        return case
     if op in ("new", "update", "subtract"):
         coll_src(rng, case)
     if op in ("count_py", "count_c"):
@@ -64,6 +68,10 @@ def coll_gen_ctr(rng):
         case["slow"] = rng.random() < 0.3
     if op == "fromkeys":
         case["xs"] = coll_xs(rng)
+        case["fail"] = rng.random() < 0.3
+        case["cls"] = rng.choice(["Counter", "coll_SubCounter"])
+        if rng.random() < 0.5:
+            case["v"] = coll_int(rng)
     if op in ("delitem", "getitem"):
         case["e"] = rng.choice(coll_KEYS + ["#L"])
     if op == "most_common":
@@ -90,6 +98,128 @@ def coll_gen_ctr(rng):
         case["bty"] = rng.choice(["Counter", "Counter", "Counter", "dict", "int"])
         case["b"] = coll_items(rng)
     return case
+
+
+def coll_vint(rng):
+    """A count for the `coll_V` cases: small, an edge int, or a value one of V's operators raises on."""
+    r = rng.random()
+    if r < 0.12:
+        return rng.choice([91, 92, 93, 94])
+    if r < 0.25:
+        return rng.choice(coll_EDGE)
+    return rng.randint(-4, 6)
+
+
+def coll_vitems(rng):
+    keys = rng.sample(coll_KEYS, rng.randint(0, len(coll_KEYS)))
+    return [[k, coll_vint(rng)] for k in keys]
+
+
+def coll_gen_v(rng, case):
+    """`^` and `^=` with `coll_V` counts (raising `-`, `abs`, truth, `>`), subclass operands, and for `^=`
+    a dict, an int, or a duck-typed operand whose `items()` may raise, yield an unhashable key, or end
+    with an exception."""
+    case["a"] = coll_vitems(rng)
+    case["acls"] = rng.choice(["Counter", "coll_SubCounter"])
+    if rng.random() < 0.3:
+        d = dict(map(tuple, case["a"]))
+        case["b"] = [[k, v + rng.randint(-1, 1) if v < 90 else v] for k, v in d.items()]
+        rng.shuffle(case["b"])
+    else:
+        case["b"] = coll_vitems(rng)
+    if case["op"] == "xor_v":
+        case["bty"] = rng.choice(["Counter", "Counter", "coll_SubCounter", "int"])
+    else:
+        case["bty"] = rng.choice(["Counter", "Counter", "dict", "int", "io", "io"])
+        if case["bty"] == "io":
+            if rng.random() < 0.2:
+                case["b"].insert(rng.randrange(len(case["b"]) + 1), ["#L", coll_vint(rng)])
+            case["tail"] = rng.random() < 0.3
+
+
+class coll_SubCounter(coll_collections.Counter):
+    pass
+
+
+class coll_V:
+    """A count object: `-` raises ValueError on 91, `abs` ArithmeticError on 92, truth OSError on 93,
+    `>` RuntimeError on 94 (the Lean `vNum`)."""
+    __slots__ = ("v",)
+
+    def __init__(self, v):
+        self.v = v
+
+    def __sub__(self, o):
+        if self.v == 91:
+            raise ValueError("sub")
+        return coll_V(self.v - (o.v if isinstance(o, coll_V) else o))
+
+    def __abs__(self):
+        if self.v == 92:
+            raise ArithmeticError("abs")
+        return coll_V(abs(self.v))
+
+    def __bool__(self):
+        if self.v == 93:
+            raise OSError("bool")
+        return self.v != 0
+
+    def __gt__(self, o):
+        if self.v == 94:
+            raise RuntimeError("gt")
+        return self.v > (o.v if isinstance(o, coll_V) else o)
+
+
+class coll_IO:
+    """A duck-typed `^=` operand: `items()` yields the pairs (`"#L"` as the unhashable `[1]`), then raises
+    ValueError('boom') when `tail`; `other[k]` looks the hashable ones up."""
+
+    def __init__(self, pairs, tail):
+        self.pairs, self.tail = pairs, tail
+        self.d = {k: v for k, v in pairs if k != "#L"}
+
+    def items(self):
+        for k, v in self.pairs:
+            yield coll_el(k), v
+        if self.tail:
+            raise ValueError("boom")
+
+    def __getitem__(self, k):
+        return self.d[k]
+
+
+def coll_venc(d):
+    return [[k, v.v if isinstance(v, coll_V) else ["int", v]] for k, v in d.items()]
+
+
+def coll_run_v(case):
+    op = case["op"]
+    cls = {"Counter": coll_collections.Counter, "coll_SubCounter": coll_SubCounter}
+    a = coll_ctr([[k, coll_V(v)] for k, v in case["a"]], cls[case["acls"]])
+    bv = [[k, coll_V(v)] for k, v in case["b"]]
+    ty = case["bty"]
+    if ty in cls:
+        b = coll_ctr(bv, cls[ty])
+    elif ty == "dict":
+        b = dict(map(tuple, bv))
+    elif ty == "io":
+        b = coll_IO([tuple(p) for p in bv], case["tail"])
+    else:
+        b = 5
+    if op == "xor_v":
+        try:
+            r = a.__xor__(b)
+        except Exception as e:
+            return {"ok": ["exc", type(e).__name__, str(e)]}
+        if r is NotImplemented:
+            return {"ok": "NI"}
+        return {"ok": [type(r).__name__, r is not a and r is not b, coll_venc(r)]}
+    try:
+        r = coll_collections.Counter.__ixor__(a, b)
+        exc, same = None, r is a
+    except Exception as e:
+        exc, same = [type(e).__name__, str(e)], None
+    return {"ok": [type(a).__name__, coll_venc(a), exc, same]}
 
 
 def coll_ctr(items, cls=None):
@@ -170,6 +300,8 @@ def coll_out(thunk, state):
 
 def coll_run_ctr(case):
     op = case["op"]
+    if op in ("xor_v", "ixor_v"):
+        return coll_run_v(case)
     a = coll_ctr(case["a"])
     Counter = coll_collections.Counter
 
@@ -212,7 +344,9 @@ def coll_run_ctr(case):
         if op == "repr":
             return repr(a)
         if op == "fromkeys":
-            return coll_enc(Counter.fromkeys(case["xs"]))
+            C = {"Counter": Counter, "coll_SubCounter": coll_SubCounter}[case["cls"]]
+            it = coll_iter(case["xs"], case["fail"])
+            return coll_enc(C.fromkeys(it, case["v"]) if "v" in case else C.fromkeys(it))
         if op == "keep_positive":
             return coll_out(a._keep_positive, a)
         if op == "pos":

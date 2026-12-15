@@ -1,6 +1,7 @@
 import PyLean.Registry
 import PyLean.CoreLibs.Coll.Diff
 import PyLean.CoreLibs.Coll.CounterTotal
+import PyLean.CoreLibs.Coll.CounterXor
 import PyLean.CoreLibs.Coll.ODictMore2
 import PyLean.CoreLibs.Coll.ODictMove
 import PyLean.CoreLibs.Coll.ChainMapGProps
@@ -115,10 +116,18 @@ def counterEntries : List Entry := [
     source := "docstring 'Sum of the counts', Lib/collections/__init__.py:625"
     status := .open, prop := ``TotalTracksUpdate
     notes := "Open: needs a model of builtin sum (Python/bltinmodule.c builtin_sum_impl, with its int and compensated float fast paths); the Int fold it had was withdrawn." },
-  { id := "coll-counter-fromkeys", pyFile := file, pyFns := []
-    statement := "Counter.fromkeys raises NotImplementedError for every input."
+  { id := "coll-counter-fromkeys", pyFile := file, pyFns := ["Counter.fromkeys"]
+    statement := "Counter.fromkeys (a constant-raise stub) raises NotImplementedError('Counter.fromkeys() is undefined.  Use Counter(iterable) instead.') for every class, every iterable (never iterated, a raising one included) and every v."
     source := "Doc/library/collections.rst, Counter.fromkeys; Lib/collections/__init__.py:665-675"
-    status := .proven, prop := ``FromkeysUndefined, thm := some ``fromkeysUndefined_proven }
+    status := .proven, prop := ``FromkeysUndefined, thm := some ``fromkeysUndefined_proven },
+  { id := "coll-counter-xor-law", pyFile := file, pyFns := ["Counter.__xor__"]
+    statement := "For every count type with raising -, abs and truth test: p ^ q is NotImplemented for a non-Counter q; otherwise abs(p[e] - q[e]) and its truth for p's items in order, then truth and abs(q[e]) for q's items not in p, the first exception propagating, else a new object of class Counter itself holding the true items of the first pass then the second."
+    source := "docstring, Lib/collections/__init__.py:911-923; :925-935"
+    status := .proven, prop := ``XorLaw, thm := some ``xorLaw_proven },
+  { id := "coll-counter-ixor-law", pyFile := file, pyFns := ["Counter.__ixor__"]
+    statement := "For every count type with raising -, abs and > and every operand with raising other[elem] and other.items(): self ^= other replaces self's values in place by abs(count - other[elem]) up to the first exception, then appends other's new keys with abs(count) (hash and abs may raise), then keeps the items with count > 0 (or stops at a raising >), keeping all writes before an exception and returning self."
+    source := "docstring, Lib/collections/__init__.py:1020-1026; :1028-1033, :956-961"
+    status := .proven, prop := ``IxorLaw, thm := some ``ixorLaw_proven }
 ]
 
 def chainMapEntries : List Entry := [

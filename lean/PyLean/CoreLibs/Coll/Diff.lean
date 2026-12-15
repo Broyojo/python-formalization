@@ -124,6 +124,53 @@ def getTarget (j : Json) : CTarget String Int :=
 
 def sorterN : Accel.Heapq.Sorter Nat := Accel.Heapq.pureSorter Nat
 
+/-- The `coll_V` count class of the difftest: `-` raises `ValueError('sub')` on 91, `abs()`
+`ArithmeticError('abs')` on 92, the truth test `OSError('bool')` on 93, `>` `RuntimeError('gt')` on 94;
+otherwise int arithmetic (`V(n)` is encoded as `n`). -/
+def vNum : Num Int :=
+  { intNum with
+    sub := fun x y => if x = 91 then .error (.valueError "sub") else .ok (x - y)
+    abs := fun x => if x = 92 then .error (.named "ArithmeticError" "abs") else .ok (if x < 0 then -x else x)
+    truth := fun x => if x = 93 then .error (.named "OSError" "bool") else .ok (x != 0)
+    gt := fun x y => if x = 94 then .error (.named "RuntimeError" "gt") else .ok (decide (x > y)) }
+
+/-- The duck-typed `^=` operand `coll_IO`: `items()` yields the pairs, then raises `ValueError('boom')`
+when `tail`; `other[k]` looks the hashable ones up, `KeyError(k)` when missing. -/
+def ioOpnd (b : Ctr String) (tail : Bool) : IOpnd String Int where
+  items := .ok ⟨b, if tail then some (.valueError "boom") else none⟩
+  getitem e := match D.get? (b.filter (fun p => p.1 != "#L")) e with
+    | some v => .ok v
+    | none => .error (.keyError (rkStr e))
+
+/-- `^` and `^=` with `coll_V` counts. -/
+def runV (j : Json) : Except String Json := do
+  let op ← getStr j "op"
+  let a ← getItems j "a"
+  let b ← getItems j "b"
+  let self : CObj String Int := ⟨1, ← getStr j "acls", a⟩
+  let bty ← getStr j "bty"
+  if op == "xor_v" then
+    let opnd : Opnd String Int := if bty == "int" then .other else .ctr b
+    match xorObj kStr vNum 2 self opnd with
+    | none => return okJ (toJson "NI")
+    | some (.error e) =>
+      let m := e.message
+      return okJ (Json.arr #[toJson "exc", toJson e.className, toJson (if m.startsWith "~" then m.drop 1 |>.toString else m)])
+    | some (.ok c) => return okJ (Json.arr #[toJson c.cls, toJson (c.id != self.id), encItems c.data])
+  else
+    let tail := (j.getObjVal? "tail" >>= Json.getBool?).toOption.getD false
+    let o : IOpnd String Int := match bty with
+      | "Counter" | "coll_SubCounter" => ctrOpnd kStr vNum b
+      | "dict" => dictOpnd kStr rkStr b
+      | "io" => ioOpnd b tail
+      | _ => ⟨.error (.named "AttributeError" "'int' object has no attribute 'items'"),
+          fun _ => .error (.typeError "'int' object is not subscriptable")⟩
+    let (c, r) := ixorObj kStr rkStr vNum self o
+    let (exc, same) : Json × Json := match r with
+      | .ok i => (Json.null, toJson (i == self.id))
+      | .error e => (encExc e, Json.null)
+    return okJ (Json.arr #[toJson c.cls, encItems c.data, exc, same])
+
 def runCtr (j : Json) : Except String Json := do
   let op ← getStr j "op"
   let rkP : String → Py String := fun k => .ok (rkStr k)
@@ -149,7 +196,9 @@ def runCtr (j : Json) : Except String Json := do
   | "getitem" => return encPy toJson (dGet kStr (← getItems j "a") (← getStr j "e") 0)
   | "repr" => return encPy toJson (counterRepr kStr intNum sorterN Accel.Heapq.builtinHier rkP rvP "Counter"
       (← getItems j "a"))
-  | "fromkeys" => return encPy encItems (counterFromkeys (ν := Int) (← getStrs j "xs") none)
+  | "fromkeys" =>
+    let v : Option Int := (j.getObjVal? "v" >>= Json.getInt?).toOption
+    return encPy encItems (counterFromkeys (ν := Int) (← getStr j "cls") (← getIt j "xs") v)
   | "keep_positive" => return encOut encItems (keepPositive kStr rkStr intNum (← getItems j "a"))
   | "pos" => return encPy encItems (posC kStr intNum (← getItems j "a"))
   | "neg" => return encPy encItems (negC kStr intNum (← getItems j "a"))
@@ -169,6 +218,7 @@ def runCtr (j : Json) : Except String Json := do
   | "ior" => return encOut encItems (iorC kStr rkStr intNum (← getItems j "a") (← getIOpnd j))
   | "iand" => return encOut encItems (iandC kStr rkStr intNum (← getItems j "a") (← getIOpnd j))
   | "ixor" => return encOut encItems (ixorC kStr rkStr intNum (← getItems j "a") (← getIOpnd j))
+  | "xor_v" | "ixor_v" => runV j
   | _ => throw s!"unknown ctr op {op}"
 
 /-! ### `ChainMap` -/

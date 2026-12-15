@@ -340,10 +340,14 @@ def counterReduce (fresh : Nat) (c : CObj κ ν) : String × DObj κ ν :=
 not modelled here) as the parameter `sum`. -/
 def total (sum : List ν → Py ν) (d : D κ ν) : Py ν := sum (D.values d)
 
-/-- `Counter.fromkeys`, :665-675: always raises. -/
-def counterFromkeys {α : Type} (_iterable : List κ) (_v : Option ν) : Py α :=
+/-- `Counter.fromkeys(cls, iterable, v=None)`, :665-675: a classmethod whose body is the single
+`raise NotImplementedError(...)` of :674-675. `cls` (the class it is called on, by name), the
+iterable (an iterator with its `iter()`/`next()` outcomes, which the body never touches) and `v`
+(`none` for the default `None`) are all ignored. Argument binding (a missing `iterable` is the call's
+`TypeError`) happens before the body and is not part of it. -/
+def counterFromkeys {α : Type} (_cls : String) (_iterable : Py (FIt κ)) (_v : Option ν) : Py α :=
   .error (.named "NotImplementedError"
-    "Counter.fromkeys() is undefined.  Use Counter(iterable) instead.")
+    "Counter.fromkeys() is undefined.  Use Counter(iterable) instead.")              -- :674-675
 
 /-- `dict.__delitem__`: `KeyError(key)` on an absent key. -/
 def dictDelitem (K : KOps κ) (rk : κ → String) (d : D κ ν) (k : κ) : Py (D κ ν) := do
@@ -544,7 +548,9 @@ def andC (K : KOps κ) (N : Num ν) (a b : D κ ν) : Py (D κ ν) :=
     let p ← N.gt newcount N.zero                                -- :906
     pure (if p then some newcount else none)) [] a
 
-/-- `Counter.__xor__`, :910-935. -/
+/-- `Counter.__xor__`'s body after the `isinstance` test, :927-935, on the storages of `self` and
+`other`: `result[elem] = ...` is `dict.__setitem__` on the new plain `Counter`, `other[elem]` is
+`dict.__getitem__` falling back on `Counter.__missing__`'s `0`, `elem not in self` is `dict.__contains__`. -/
 def xorC (K : KOps κ) (N : Num ν) (a b : D κ ν) : Py (D κ ν) := do
   let r ← loopInto K (fun e count => do
     let o ← dGet K b e N.zero                                   -- :929
@@ -638,7 +644,9 @@ def iandC (K : KOps κ) (rk : κ → String) (N : Num ν) (a : D κ ν) (o : IOp
     let lt ← N.lt other_count p.2                               -- :1015
     if lt then dSet K s p.1 other_count else pure s) a a).andThen (keepPositive K rk N)
 
-/-- `Counter.__ixor__`, :1019-1033. -/
+/-- `Counter.__ixor__`, :1019-1033: the first loop over `self.items()` (:1028-1029), whose values
+change as it runs (each after it was read; no key is added), the second over `other.items()`
+(:1030-1032) testing `elem not in self` on the storage so far, then `_keep_positive` (:1033). -/
 def ixorC (K : KOps κ) (rk : κ → String) (N : Num ν) (a : D κ ν) (o : IOpnd κ ν) : Out (D κ ν) :=
   ((loopS (fun s (p : κ × ν) => do
     let x ← o.getitem p.1                                       -- :1029
@@ -651,6 +659,24 @@ def ixorC (K : KOps κ) (rk : κ → String) (N : Num ν) (a : D κ ν) (o : IOp
         let v ← N.abs p.2
         dSet K s p.1 v
       else pure s) s o.items)).andThen (keepPositive K rk N)
+
+/-- `Counter.__xor__` on objects, :910-935: `NotImplemented` (`none`) unless `other` is a `Counter`
+(`isinstance`, so any subclass; :925-926); otherwise `result = Counter()` (:927) is a new object
+`fresh` of class `Counter` itself, whatever `type(self)` is, filled by `xorC`'s two loops and returned
+(:935); an exception from them propagates and no object is returned. -/
+def xorObj (K : KOps κ) (N : Num ν) (fresh : Nat) (self : CObj κ ν) : Opnd κ ν → Option (Py (CObj κ ν))
+  | .other => none
+  | .ctr b => some ((xorC K N self.data b).map (fun d => ⟨fresh, "Counter", d⟩))
+
+/-- `self ^= other` through `Counter.__ixor__`, :1019-1033: `self` after the call (same id and class,
+its storage as `ixorC` left it, also when it raised), and what the call returns: `return
+self._keep_positive()` (:1033), and `_keep_positive` returns `self` (:961), so the object `self.id`. -/
+def ixorObj (K : KOps κ) (rk : κ → String) (N : Num ν) (self : CObj κ ν) (o : IOpnd κ ν) :
+    CObj κ ν × Py Nat :=
+  let r := ixorC K rk N self.data o
+  ({ self with data := r.1 }, match r.2 with
+    | none => .ok self.id
+    | some e => .error e)
 
 /-! ### Ints -/
 

@@ -126,15 +126,28 @@ theorem mostCommonNeg_proven : MostCommonNeg := by
   simp only [h2, if_false, Accel.Heapq.selHeap, Eff.run_bind, h0]
   rfl
 
-/-- **`Counter.fromkeys` is undefined.** Every call raises `NotImplementedError`.
+/-- **`Counter.fromkeys` is undefined, for every call that binds.** For every class it is called on
+(`Counter` or a subclass, by name), every `iterable` (an iterator yielding anything, one whose
+`iter()` or `next()` raises, or one that never stops: the body does not iterate it) and every `v`
+(the default `None` included), `Counter.fromkeys` raises `NotImplementedError` with exactly the
+message of Lib/collections/__init__.py:674-675, so neither `dict.fromkeys`'s result nor an exception
+of the iterable can come out. The body is a single constant `raise` (a stub that disables the
+inherited `dict.fromkeys`).
 
-Source: Doc/library/collections.rst, Counter.fromkeys. -/
+Source: Doc/library/collections.rst, Counter.fromkeys ('This class method is not implemented for
+Counter objects'); Lib/collections/__init__.py:665-675. -/
 def FromkeysUndefined : Prop :=
-  ∀ (κ ν α : Type) [DecidableEq κ] (it : List κ) (v : Option ν),
-    (counterFromkeys it v : Py α) = .error (.named "NotImplementedError"
+  ∀ (κ ν α : Type) [DecidableEq κ] (cls : String) (it : Py (FIt κ)) (v : Option ν),
+    (counterFromkeys cls it v : Py α) = .error (.named "NotImplementedError"
       "Counter.fromkeys() is undefined.  Use Counter(iterable) instead.")
 
-theorem fromkeysUndefined_proven : FromkeysUndefined := fun _ _ _ _ _ _ => rfl
+theorem fromkeysUndefined_proven : FromkeysUndefined := fun _ _ _ _ _ _ _ => rfl
+
+/-- `Counter.fromkeys(G())` with an iterable whose `__iter__` raises `ValueError('it')` raises the
+`NotImplementedError` (checked on 3.15.2), not the `ValueError`. -/
+example : (counterFromkeys (ν := Int) "Counter" (.error (.valueError "it") : Py (FIt String)) none : Py (D String Int)) =
+    .error (.named "NotImplementedError" "Counter.fromkeys() is undefined.  Use Counter(iterable) instead.") := by
+  decide +kernel
 
 /-- `sum` of ints. -/
 def intSum (l : List Int) : Py Int := .ok l.sum
