@@ -556,4 +556,351 @@ theorem prepareParent_proven : PrepareParentExact := by
     funext fun e => pmGet_build ctx.root e.id
   rw [this, hf, dedupId]
 
+/-! ## `prepare_predicate` (ElementPath.py:227-344) -/
+
+theorem filterSpec_cons (p : XE → Py Bool) (e : XE) (es : List XE) (err : Option PyExc) :
+    filterSpec p (e :: es) err = match p e with
+      | .error x => ([], some x)
+      | .ok true => (e :: (filterSpec p es err).1, (filterSpec p es err).2)
+      | .ok false => filterSpec p es err := by
+  unfold filterSpec
+  cases h : p e with
+  | error x => simp [h, isErr, errOf]
+  | ok b => cases b <;> simp [h, isErr]
+
+/-- The parts of a predicate: the tokens before the first `]`, without whitespace tokens, a
+quoted string turned into `("'", text)`. -/
+def normQ (t : Tok) : Tok :=
+  if t.1 ≠ [] ∧ (t.1.head? = some (ch '\'') ∨ t.1.head? = some (ch '"')) then
+    (lit "'", (t.1.drop 1).dropLast) else t
+
+def predParts (toks : List Tok) : List Tok :=
+  ((toks.takeWhile (fun t => decide (t.1 ≠ lit "]"))).filter (fun t => decide (t ≠ ([], [])))).map normQ
+
+/-- `prepare_predicate`'s compile: the tokens up to the first `]` are the predicate, and the
+signature of their types (`-` for a tag, `'` for a string) selects the step; without a `]` it
+returns `None` (or the tokenizer's exception propagates). -/
+def predCompileSpec (s : Stream) : Py (Option Sel × Stream) :=
+  match s.toks.dropWhile (fun t => decide (t.1 ≠ lit "]")) with
+  | _ :: rest =>
+    let parts := predParts s.toks
+    match predSelect (parts.map (fun t => if t.1 = [] then lit "-" else t.1)).flatten (parts.map (·.2)) with
+    | .ok sel => .ok (some sel, ⟨rest, s.err⟩)
+    | .error e => .error e
+  | [] => match s.err with
+    | some e => .error e
+    | none => .ok (none, ⟨[], none⟩)
+
+theorem predLoop_eq (toks : List Tok) (err : Option PyExc) (sig pred : List S) (f : Nat)
+    (hf : toks.length < f) :
+    predLoop f ⟨toks, err⟩ sig pred =
+      match toks.dropWhile (fun t => decide (t.1 ≠ lit "]")) with
+      | _ :: rest => .ok (some (sig ++ (predParts toks).map (fun t => if t.1 = [] then lit "-" else t.1),
+          pred ++ (predParts toks).map (·.2), ⟨rest, err⟩))
+      | [] => match err with
+        | some e => .error e
+        | none => .ok none := by
+  induction toks generalizing sig pred f with
+  | nil =>
+    cases f with
+    | zero => omega
+    | succ f => cases err <;> rfl
+  | cons t ts ih =>
+    cases f with
+    | zero => omega
+    | succ f =>
+      simp only [List.length_cons] at hf
+      obtain ⟨ty, tag⟩ := t
+      simp only [predLoop, Stream.next]
+      by_cases hb : ty = lit "]"
+      · subst hb
+        simp [predParts]
+      · simp only [hb, ite_false]
+        have hd : List.dropWhile (fun t : Tok => decide (t.1 ≠ lit "]")) ((ty, tag) :: ts) =
+            List.dropWhile (fun t : Tok => decide (t.1 ≠ lit "]")) ts := by
+          simp [List.dropWhile_cons, hb]
+        rw [hd]
+        by_cases hw : ty = [] ∧ tag = []
+        · obtain ⟨h1, h2⟩ := hw
+          subst h1; subst h2
+          rw [if_pos ⟨rfl, rfl⟩, ih sig pred f (by omega)]
+          have : predParts (([], []) :: ts) = predParts ts := by
+            simp [predParts, List.takeWhile_cons, hb]
+          rw [this]
+        · rw [if_neg hw, ih _ _ f (by omega)]
+          have hne : ((ty, tag) : Tok) ≠ ([], []) := fun h => hw ⟨congrArg Prod.fst h, congrArg Prod.snd h⟩
+          have : predParts ((ty, tag) :: ts) = normQ (ty, tag) :: predParts ts := by
+            simp [predParts, List.takeWhile_cons, hb, hne]
+          rw [this]
+          cases List.dropWhile (fun t : Tok => decide (t.1 ≠ lit "]")) ts with
+          | nil => rfl
+          | cons _ _ =>
+            simp only [normQ, List.map_cons, List.append_assoc, List.singleton_append]
+            try (split <;> rfl)
+
+theorem foldl_append_flatten (l : List S) (acc : S) : l.foldl (· ++ ·) acc = acc ++ l.flatten := by
+  induction l generalizing acc with
+  | nil => simp
+  | cons x xs ih => simp [ih]
+
+theorem preparePredicate_eq (s : Stream) : preparePredicate s = predCompileSpec s := by
+  obtain ⟨toks, err⟩ := s
+  unfold preparePredicate predCompileSpec
+  rw [predLoop_eq toks err [] [] _ (by simp)]
+  cases List.dropWhile (fun t : Tok => decide (t.1 ≠ lit "]")) toks with
+  | nil => cases err <;> rfl
+  | cons _ _ =>
+    simp only [List.nil_append, foldl_append_flatten]
+    try rfl
+
+/-- Type invariant: an id names one element of the tree. -/
+def Consistent (root : XE) : Prop := ∀ x ∈ root.iter, ∀ y ∈ root.iter, x.id = y.id → x = y
+
+/-- The position predicate keeps an element whose parent `p` (its `lastParent`) has it at
+`index` of `p.findall(elem.tag)`, in Python's indexing; an element without a parent is dropped,
+and a failing `findall` raises. -/
+def idxTest (N : XNested) (root : XE) (i : Int) (e : XE) : Py Bool :=
+  match lastParent root e.id with
+  | none => .ok false
+  | some p => match N.findall p e.tag with
+    | .error x => .error x
+    | .ok l => .ok (match pyIdx l i with | some x => decide (x.id = e.id) | none => false)
+
+/-- The other predicates' tests: `[@k]` an attribute key, `[@k='v']`/`[@k!='v']` its value
+(`!=` needs the attribute), `[tag]` a match of `find`, `[tag='v']` some match of `findall` whose
+text is `v`, `[tag!='v']` some element `iterfind` yields before it ends whose text is not `v`
+(the generator's exception is raised only if none does), `[.='v']`/`[.!='v']` the element's
+own text. -/
+def predSpec (N : XNested) : Sel → XE → Py Bool
+  | .attrHas key, e => .ok (decide (key ∈ e.attrib.map Prod.fst))
+  | .attrEq key value neg, e =>
+    .ok (if neg then (match e.get key with | some a => decide (a ≠ value) | none => false)
+      else decide (e.get key = some value))
+  | .hasChild tag, e => match N.find e tag with
+    | .ok r => .ok r.isSome
+    | .error x => .error x
+  | .textEq tag value neg, e =>
+    if tag = [] then .ok (decide ((N.itertext e = value) ≠ neg))
+    else if neg then match N.iterfind e tag with
+      | .error x => .error x
+      | .ok (l, err) => if l.any (fun x => decide (N.itertext x ≠ value)) then .ok true
+        else match err with
+          | some x => .error x
+          | none => .ok false
+    else match N.findall e (.str tag) with
+      | .error x => .error x
+      | .ok l => .ok (decide (∃ x ∈ l, N.itertext x = value))
+  | _, _ => .ok false
+
+/-- A selector `prepare_predicate` can return. -/
+def IsPred : Sel → Prop
+  | .attrHas _ | .attrEq _ _ _ | .hasChild _ | .textEq _ _ _ | .index _ => True
+  | _ => False
+
+theorem predSelect_isPred (sig : S) (pred : List S) (sel : Sel) (h : predSelect sig pred = .ok sel) :
+    IsPred sel := by
+  unfold predSelect at h
+  repeat' split at h
+  all_goals first
+    | (cases h; trivial)
+    | (simp only [reduceCtorEq] at h)
+    | skip
+  all_goals (repeat' split at h) <;> (try cases h) <;> trivial
+
+theorem anyTextNe_eq (N : XNested) (value : S) (l : List XE) (err : Option PyExc) :
+    anyTextNe N value (l, err) =
+      if l.any (fun x => decide (N.itertext x ≠ value)) then .ok true
+      else match err with
+        | some x => .error x
+        | none => .ok false := by
+  induction l with
+  | nil => cases err <;> simp [anyTextNe]
+  | cons x xs ih =>
+    unfold anyTextNe
+    by_cases h : N.itertext x ≠ value
+    · simp [h]
+    · simp only [h, ite_false, ih, List.any_cons]
+      simp [h]
+
+theorem get_ne_none (e : XE) (key : S) : (e.get key ≠ none) ↔ key ∈ e.attrib.map Prod.fst := by
+  unfold XE.get nsLookup
+  constructor
+  · intro h
+    cases hf : e.attrib.find? (·.1 == key) with
+    | none => rw [hf] at h; exact absurd rfl h
+    | some y =>
+      have hm := List.mem_of_find?_eq_some hf
+      have h1 := List.find?_some hf
+      simp only [beq_iff_eq] at h1
+      exact List.mem_map.2 ⟨y, hm, h1⟩
+  · intro h hn
+    obtain ⟨y, hy, h1⟩ := List.mem_map.1 h
+    rw [Option.map_eq_none_iff, List.find?_eq_none] at hn
+    exact hn y hy (by simp [h1])
+
+theorem predTest_eq (N : XNested) (sel : Sel) (hs : IsPred sel) (hi : ∀ i, sel ≠ .index i) (e : XE) :
+    predTest N sel e = predSpec N sel e := by
+  cases sel with
+  | attrHas key =>
+    simp only [predTest, predSpec]
+    congr 1
+    rw [decide_eq_decide]
+    exact get_ne_none e key
+  | attrEq key value neg =>
+    cases neg <;> simp only [predTest, predSpec, Bool.false_eq_true, ite_false, ite_true]
+    cases e.get key <;> rfl
+  | hasChild tag =>
+    simp only [predTest, predSpec]
+    cases N.find e tag <;> rfl
+  | textEq tag value neg =>
+    cases neg
+    · simp only [predTest, predSpec, Bool.false_eq_true, ite_false]
+      by_cases ht : tag = []
+      · simp [ht]
+      · simp only [ht, ite_false]
+        cases N.findall e (.str tag) with
+        | error x => rfl
+        | ok l =>
+          simp only [Except.map]
+          congr 1
+          rw [Bool.eq_iff_iff, List.any_eq_true, decide_eq_true_iff]
+          simp
+    · simp only [predTest, predSpec, ite_true]
+      by_cases ht : tag = []
+      · simp [ht]
+      · simp only [ht, ite_false]
+        cases N.iterfind e tag with
+        | error x => rfl
+        | ok g => obtain ⟨l, err⟩ := g; exact anyTextNe_eq N value l err
+  | index i => exact absurd rfl (hi i)
+  | _ => exact absurd hs id
+
+theorem icGet_append_self (c : ICache) (k : Nat × XTag) (v : Option XE) (h : icGet c k = none) :
+    icGet (c ++ [(k, v)]) k = some v := by
+  unfold icGet at h ⊢
+  rw [List.find?_append]
+  have : c.find? (·.1 == k) = none := by
+    cases hf : c.find? (·.1 == k) with
+    | none => rfl
+    | some y => rw [hf] at h; cases h
+  rw [this]; simp
+
+theorem icGet_append_of_some (c : ICache) (k k' : Nat × XTag) (v : Option XE) (v' : Option XE)
+    (h : icGet c k' = some v') : icGet (c ++ [(k, v)]) k' = some v' := by
+  unfold icGet at h ⊢
+  rw [List.find?_append]
+  cases hf : c.find? (·.1 == k') with
+  | none => rw [hf] at h; cases h
+  | some y => rw [hf] at h; simpa using h
+
+theorem icGet_append_cases (c : ICache) (k k' : Nat × XTag) (v v' : Option XE)
+    (h : icGet (c ++ [(k, v)]) k' = some v') : icGet c k' = some v' ∨ (k' = k ∧ v' = v) := by
+  unfold icGet at h ⊢
+  rw [List.find?_append] at h
+  cases hf : c.find? (·.1 == k') with
+  | some y => rw [hf] at h; left; simpa using h
+  | none =>
+    rw [hf] at h
+    right
+    by_cases hk : k = k'
+    · subst hk; simp at h; exact ⟨rfl, h.symm⟩
+    · simp [hk] at h
+
+theorem lastParent_mem (root : XE) (k : Nat) (p : XE) (h : lastParent root k = some p) : p ∈ root.iter := by
+  unfold lastParent at h
+  exact (List.mem_filter.1 (List.mem_of_getLast? h)).1
+
+/-- The cache of the position predicate holds, for each key, `pyIdx` of a successful `findall`
+on the tree element with that id. -/
+def ICOk (N : XNested) (root : XE) (i : Int) (c : ICache) : Prop :=
+  ∀ pid tag v, icGet c (pid, tag) = some v →
+    ∃ p ∈ root.iter, p.id = pid ∧ ∃ l, N.findall p tag = .ok l ∧ v = pyIdx l i
+
+theorem indexLoop_eq (N : XNested) (root : XE) (hc : Consistent root) (i : Int) (es : List XE)
+    (c : ICache) (hok : ICOk N root i c) (err : Option PyExc) :
+    thenErr (indexLoop N (buildParentMap root) i c es) err = filterSpec (idxTest N root i) es err := by
+  induction es generalizing c with
+  | nil => rfl
+  | cons e es ih =>
+    rw [filterSpec_cons]
+    unfold indexLoop
+    rw [pmGet_build]
+    cases hp : lastParent root e.id with
+    | none =>
+      have hidx : idxTest N root i e = .ok false := by simp [idxTest, hp]
+      rw [hidx]; exact ih c hok
+    | some parent =>
+      have hpm := lastParent_mem root e.id parent hp
+      cases hg : icGet c (parent.id, e.tag) with
+      | some v =>
+        obtain ⟨p, hpi, hpid, l, hl, hv⟩ := hok parent.id e.tag v hg
+        have hpe : p = parent := hc p hpi parent hpm hpid
+        subst hpe hv
+        have hidx : idxTest N root i e =
+            .ok (match pyIdx l i with | some x => decide (x.id = e.id) | none => false) := by
+          simp [idxTest, hp, hl]
+        rw [hidx]
+        simp only [hg]
+        cases hx : pyIdx l i with
+        | none => exact ih c hok
+        | some x =>
+          by_cases hxe : x.id = e.id
+          · simp only [hxe, ite_true, decide_true]
+            rw [← ih c hok]; rfl
+          · simp only [hxe, ite_false, decide_false]; exact ih c hok
+      | none =>
+        cases hf : N.findall parent e.tag with
+        | error x =>
+          have hidx : idxTest N root i e = .error x := by simp [idxTest, hp, hf]
+          rw [hidx]; simp only [hg, hf]; rfl
+        | ok l =>
+          have hidx : idxTest N root i e =
+              .ok (match pyIdx l i with | some x => decide (x.id = e.id) | none => false) := by
+            simp [idxTest, hp, hf]
+          rw [hidx]
+          have hok' : ICOk N root i (c ++ [((parent.id, e.tag), pyIdx l i)]) := by
+            intro pid tag v hv
+            rcases icGet_append_cases c _ _ _ _ hv with h1 | ⟨h1, h2⟩
+            · exact hok pid tag v h1
+            · cases h1; exact ⟨parent, hpm, rfl, l, hf, h2⟩
+          simp only [hg, hf, icGet_append_self c _ _ hg]
+          cases hx : pyIdx l i with
+          | none => rw [hx] at hok'; exact ih _ hok'
+          | some x =>
+            rw [hx] at hok'
+            by_cases hxe : x.id = e.id
+            · simp only [hxe, ite_true, decide_true]
+              rw [← ih _ hok']; rfl
+            · simp only [hxe, ite_false, decide_false]; exact ih _ hok'
+
+/-- `prepare_predicate` reads the predicate's tokens and compiles them as `predCompileSpec`
+says; the step it returns yields the input elements that pass `predSpec` (or, for a position,
+`idxTest`), stopping at the first test that raises, then re-raises the input's exception. A
+position step leaves the root's parent map on the context. -/
+def PreparePredicateExact : Prop :=
+  (∀ s : Stream, preparePredicate s = predCompileSpec s) ∧
+  (∀ (N : XNested) (ctx : XCtx) (i : Int) (es : List XE) (err : Option PyExc),
+    CtxOk ctx → Consistent ctx.root →
+    xrunSel N ctx (.index i) (es, err) =
+      (filterSpec (idxTest N ctx.root i) es err,
+       { root := ctx.root, parentMap := some (buildParentMap ctx.root) })) ∧
+  (∀ (N : XNested) (ctx : XCtx) (sel : Sel) (es : List XE) (err : Option PyExc),
+    IsPred sel → (∀ i, sel ≠ .index i) →
+    xrunSel N ctx sel (es, err) = (filterSpec (predSpec N sel) es err, ctx))
+
+theorem preparePredicate_proven : PreparePredicateExact := by
+  refine ⟨preparePredicate_eq, ?_, ?_⟩
+  · intro N ctx i es err hc hcons
+    simp only [xrunSel, getParentMap_ok ctx hc]
+    rw [indexLoop_eq N ctx.root hcons i es [] (fun _ _ _ h => by cases h) err]
+  · intro N ctx sel es err hs hi
+    have hf : predTest N sel = predSpec N sel := funext (predTest_eq N sel hs hi)
+    cases sel with
+    | attrHas k => simp only [xrunSel, hf, keepIf_filter]
+    | attrEq k v n => simp only [xrunSel, hf, keepIf_filter]
+    | hasChild t => simp only [xrunSel, hf, keepIf_filter]
+    | textEq t v n => simp only [xrunSel, hf, keepIf_filter]
+    | index i => exact absurd rfl (hi i)
+    | _ => exact absurd hs id
+
 end PyLean.TextLibs.Etree
