@@ -3,6 +3,7 @@ import PyLean.CoreLibs.Coll.UserDict
 import PyLean.CoreLibs.Coll.ChainMapG
 import PyLean.CoreLibs.Coll.UserDictG
 import PyLean.CoreLibs.Coll.ODictG
+import PyLean.CoreLibs.Coll.ODictInitM
 import PyLean.CoreLibs.Coll.UserListG2
 import PyLean.CoreLibs.Coll.UserList
 import PyLean.CoreLibs.Coll.UserString
@@ -1022,9 +1023,90 @@ def odStep (o : ODS) (op k : String) (v : Int) (flag : Bool) : Out ODS × Json :
 
 def encODItems (l : List (String × Int)) : Json := Json.arr (l.map encPair).toArray
 
+/-- `coll_ODSubSet.__setitem__`: `RuntimeError('si')` for the key `'e'`, else `OrderedDict.__setitem__`. -/
+def ssiSet (o : ODS) (k : String) (v : Int) : Py ODS :=
+  if k = "e" then .error (.named "RuntimeError" "si") else odSet kStr o k v
+
+/-- The classes of the cases: `OrderedDict` (pure Python), `coll_ODSubSet` (its own `__setitem__`),
+`coll_ODSubInit` (its own `__init__`: `super().__init__()`, `self['z'] = 0`, `self.update(other)`). -/
+def odSubSet : ODCls String Int where
+  name := "coll_ODSubSet"
+  setitem := ssiSet
+  update o a := mmUpdate ssiSet o a []
+  call a := (mmUpdate ssiSet OD.new a []).toPy
+  asArg := odArg
+
+def odSubInit : ODCls String Int where
+  name := "coll_ODSubInit"
+  setitem := odSet kStr
+  update o a := mmUpdate (odSet kStr) o a []
+  call a := do
+    let o ← odSet kStr OD.new "z" 0
+    (mmUpdate (odSet kStr) o a []).toPy
+  asArg := odArg
+
+def odClassOf : String → ODCls String Int
+  | "SubSet" => odSubSet
+  | "SubInit" => odSubInit
+  | _ => odClass kStr
+
+/-- `other[k]` of the generated arguments: `LookupError('gi')` on `fail`, `7` for `[1]`. -/
+def odArgGet (vals : Ctr String) (fail : Option String) (k : String) : Py Int :=
+  if fail = some k then .error (.named "LookupError" "gi")
+  else if k = "#L" then .ok 7
+  else match D.get? vals k with
+    | some v => .ok v
+    | none => .error (.keyError (rkStr k))
+
+def tailStop (tail : Bool) : Option PyExc := if tail then some (.valueError "itail") else none
+
+def decStep (j : Json) : Except String (Py (String × Int)) :=
+  match j with
+  | .str "bad3" => return .error (.valueError "too many values to unpack (expected 2, got 3)")
+  | .str "badint" => return .error (.typeError "cannot unpack non-iterable int object")
+  | _ => return .ok (← decPair j)
+
+/-- The generated argument (`coll_odarg`). -/
+def getUArg (a : Json) : Except String (UArg String Int) := do
+  let k ← getStr a "k"
+  let vals ← getItems a "vals"
+  let fail : Option String := (a.getObjVal? "fail" >>= Json.getStr?).toOption
+  let tail := (a.getObjVal? "tail" >>= Json.getBool?).toOption.getD false
+  let keys ← match a.getObjVal? "keys" with
+    | .ok kj => do (← jArr kj).mapM Json.getStr?
+    | .error _ => pure (D.keys vals)
+  let none' : FIt String := FIt.ofList []
+  match k with
+  | "dict" | "fdict" => return .mapping ⟨.ok (FIt.ofList (D.keys vals)), odArgGet vals none⟩
+  | "dsub" => return .mapping ⟨.ok ⟨D.keys vals, tailStop tail⟩, odArgGet vals fail⟩
+  | "map" => return .mapping ⟨.ok ⟨keys, tailStop tail⟩, odArgGet vals fail⟩
+  | "keys" => return .other (.ok true) (.ok ⟨keys, tailStop tail⟩) (odArgGet vals fail) (.ok (FIt.ofList []))
+  | "keyscall" => return .other (.ok true) (.error (.named "OSError" "keys")) (odArgGet vals fail) (.ok (FIt.ofList []))
+  | "gattr" => return .other (.error (.valueError "ga")) (.ok none') (fun _ => .error (.valueError "ga")) (.ok (FIt.ofList []))
+  | "pairs" =>
+    let steps ← (← jArr (← field a "pairs")).mapM decStep
+    return .other (.ok false) (.ok none') (fun _ => .error (.typeError "~no")) (.ok ⟨steps, tailStop tail⟩)
+  | _ =>
+    let notIter : Py (FIt (Py (String × Int))) := .error (.typeError "'int' object is not iterable")
+    return .other (.ok false) (.ok none') (fun _ => .error (.typeError "~no")) notIter
+
+/-- `other` of `|` and reflected `|`: a `dict`, `frozendict` or dict subclass; anything else `none`. -/
+def getMArg (a : Json) : Except String (Option (MArg String Int)) := do
+  let k ← getStr a "k"
+  match ← getUArg a with
+  | .mapping m => return if k = "map" then none else some m
+  | _ => return none
+
+def excJ (e : PyExc) : Json :=
+  let m := e.message
+  Json.arr #[toJson "exc", toJson e.className, toJson (if m.startsWith "~" then m.drop 1 |>.toString else m)]
+
 def runOD (j : Json) : Except String Json := do
   let ops ← jArr (← field j "ops")
-  let mut o : ODS := OD.new
+  let C := odClassOf ((j.getObjVal? "cls" >>= Json.getStr?).toOption.getD "POD")
+  let mut o : ODS := match C.call emptyArg with
+    | .ok o => o
+    | .error _ => OD.new
   let mut results : Array Json := #[]
   let mut exc : Json := Json.null
   for op in ops do
@@ -1087,6 +1169,25 @@ def runOD (j : Json) : Except String Json := do
       let kw ← getItems j "kw"
       pure (encPy (fun c => encODItems (odItems c))
         (odInit kStr (some (.pairs (.ok (FIt.ofList (ps.map .ok))))) kw))
+    | "init2" =>
+      let (o', e) := odInitM C o (← getUArg (← field j "arg")) (← getItems j "kw")
+      o := o'
+      pure (okJ (match e with
+        | none => Json.arr #[Json.null]
+        | some e => excJ e))
+    | "ior2" =>
+      let (o', r) := odIorM C 1 o (← getUArg (← field j "arg"))
+      o := o'
+      pure (okJ (match r with
+        | .ok i => Json.arr #[toJson (i == 1)]
+        | .error e => excJ e))
+    | "or2" | "ror2" =>
+      let m ← getMArg (← field j "arg")
+      let r := if fin = "or2" then odOrM C 2 o m else odRorM C 2 o m
+      pure (okJ (match r with
+        | none => Json.arr #[toJson "NI"]
+        | some (.error e) => excJ e
+        | some (.ok (i, nm, n)) => Json.arr #[toJson nm, toJson (i != 1), encODItems (odItems n), toJson true]))
     | _ => pure (okJ Json.null)
   let back : Json := match odKeysView o true with
     | .ok l => encStrs l

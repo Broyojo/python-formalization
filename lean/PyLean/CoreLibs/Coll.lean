@@ -2,6 +2,7 @@ import PyLean.Registry
 import PyLean.CoreLibs.Coll.Diff
 import PyLean.CoreLibs.Coll.CounterTotal
 import PyLean.CoreLibs.Coll.CounterXor
+import PyLean.CoreLibs.Coll.ODictInit
 import PyLean.CoreLibs.Coll.ODictMore2
 import PyLean.CoreLibs.Coll.ODictMove
 import PyLean.CoreLibs.Coll.ChainMapGProps
@@ -507,7 +508,7 @@ def odictEntries : List Entry := [
     source := "Lib/collections/__init__.py:285-301, :316-324"
     status := .proven, prop := ``ODOrderViews, thm := some ``odOrderViews_proven },
   { id := "coll-odict-update-order", pyFile := file
-    pyFns := ["OrderedDict.__new__", "OrderedDict.__init__", "OrderedDict.fromkeys", "OrderedDict.copy"]
+    pyFns := ["OrderedDict.__new__", "OrderedDict.fromkeys", "OrderedDict.copy"]
     statement := "update(pairs) (and OrderedDict(pairs) from a new instance) appends new keys in first-seen order keeping the invariant; fromkeys(xs) has xs's keys in first-seen order; copy() has the same keys in the same order."
     source := "Doc/library/collections.rst, OrderedDict; Lib/collections/__init__.py:104-117, :303-314"
     status := .proven, prop := ``ODUpdateOrder, thm := some ``odUpdateOrder_proven },
@@ -526,10 +527,26 @@ def odictEntries : List Entry := [
     source := "Lib/collections/__init__.py:69-84, :155-162, :228-240"
     status := .proven, prop := ``ODViewsOrder, thm := some ``odViewsOrder_proven },
   { id := "coll-odict-init-merge", pyFile := file
-    pyFns := ["OrderedDict.__init__", "OrderedDict.__ior__", "OrderedDict.__or__", "OrderedDict.__ror__"]
+    pyFns := []
     statement := "OrderedDict(pairs, **kw) keeps the pairs' first-seen order then the keyword order; od |= pairs appends new keys in order; od | other and other | od merge the two key orders, left operand first."
     source := "docstring, Lib/collections/__init__.py:114-116; :325-342; PEP 584"
     status := .proven, prop := ``ODInitMerge, thm := some ``odInitMerge_proven },
+  { id := "coll-odict-init-law", pyFile := file, pyFns := ["OrderedDict.__init__"]
+    statement := "For every class, __init__(other, **kwds) is MutableMapping.update dispatching on other (Mapping: iter and []; else a raising hasattr(keys), keys() and []; else unpacked pairs), storing with the class's __setitem__ until the first exception, then the keywords; for OrderedDict itself, from any populated instance, the exception, the dict (later values win, keywords last) and the link order are exactly mmWrites's."
+    source := "docstring, Lib/collections/__init__.py:114-116; :113-117, :228; Lib/_collections_abc.py:965-984"
+    status := .proven, prop := ``ODInitLaw, thm := some ``odInitLaw_proven },
+  { id := "coll-odict-ior-law", pyFile := file, pyFns := ["OrderedDict.__ior__"]
+    statement := "For every class, od |= other calls the class's update once and returns od itself or update's exception; for OrderedDict itself the exception, the dict (other's values win, in place) and the link order are exactly mmWrites's for any argument."
+    source := "PEP 584; Lib/collections/__init__.py:326-328, :228"
+    status := .proven, prop := ``ODIorLaw, thm := some ``odIorLaw_proven },
+  { id := "coll-odict-or-law", pyFile := file, pyFns := ["OrderedDict.__or__"]
+    statement := "od | other is NotImplemented unless other is a dict or frozendict; else the class's constructor on od, then its update with other, each exception propagating, giving a new object of od's class; for OrderedDict itself, od's items in link order updated by other's stored pairs (right operand wins), od unchanged."
+    source := "PEP 584; Lib/collections/__init__.py:330-335"
+    status := .proven, prop := ``ODOrLaw, thm := some ``odOrLaw_proven },
+  { id := "coll-odict-ror-law", pyFile := file, pyFns := ["OrderedDict.__ror__"]
+    statement := "od.__ror__(other) is NotImplemented unless other is a dict or frozendict; else the class's constructor on other, then its update with od, giving a new object of od's class; for OrderedDict itself, other's stored pairs updated by od's items in link order (od's values win), other's keys first."
+    source := "PEP 584; Lib/collections/__init__.py:337-342"
+    status := .proven, prop := ``ODRorLaw, thm := some ``odRorLaw_proven },
   { id := "coll-odict-iter", pyFile := file, pyFns := ["OrderedDict.__iter__"]
     statement := "The __iter__ generator yields the keys in link order, list(od); resuming it after its current key was deleted raises AttributeError."
     source := "Lib/collections/__init__.py:146-153"

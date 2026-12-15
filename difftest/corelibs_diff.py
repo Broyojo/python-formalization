@@ -1319,11 +1319,142 @@ def coll_gen_od(rng):
         k = rng.choice(keys + (["#L"] if rng.random() < 0.05 else []))
         ops.append([op, k, rng.randint(-3, 3), rng.random() < 0.5])
     fin = rng.choice(["none", "eq_od", "eq_dict", "repr", "reduce", "copy", "or", "ror", "fromkeys",
-                      "iter_del", "views", "views", "init_kw"])
-    return {"fn": "coll.od", "ops": ops, "fin": fin, "perm": rng.random() < 0.5,
+                      "iter_del", "views", "views", "init_kw",
+                      "init2", "init2", "init2", "ior2", "ior2", "or2", "or2", "ror2", "ror2"])
+    case = {"fn": "coll.od", "ops": ops, "fin": fin, "perm": rng.random() < 0.5,
             "xs": [rng.choice(keys) for _ in range(rng.randint(0, 4))],
             "ps": [[rng.choice(keys), rng.randint(-3, 3)] for _ in range(rng.randint(0, 4))],
             "kw": [[k, rng.randint(-3, 3)] for k in rng.sample(keys, rng.randint(0, 3))]}
+    if fin in ("init2", "ior2", "or2", "ror2"):
+        case["cls"] = rng.choice(["POD", "POD", "SubSet", "SubInit"])
+        case["arg"] = coll_gen_odarg(rng, fin)
+        case["kw"] = [[k, rng.randint(-3, 3)] for k in rng.sample(coll_KEYS[:5], rng.randint(0, 3))] \
+            if fin == "init2" and rng.random() < 0.5 else []
+    return case
+
+
+def coll_gen_odarg(rng, fin):
+    """The argument of `__init__`/`|=`/`|`/reflected `|`: a dict, a frozendict, a dict subclass with its own
+    `__iter__`/`__getitem__`, a non-dict Mapping, an object with `keys()` (whose call may raise), one whose
+    `__getattr__` raises, an iterable of pairs (bad items included), or an int."""
+    kinds = ["dict", "fdict", "dsub", "map", "keys", "keyscall", "gattr", "pairs", "int"]
+    k = rng.choice(kinds if fin in ("init2", "ior2") else ["dict", "dict", "fdict", "dsub", "dsub", "map", "pairs"])
+    vals = [[x, rng.randint(-3, 3)] for x in rng.sample(coll_KEYS[:5], rng.randint(0, 4))]
+    a = {"k": k, "vals": vals, "fail": None, "tail": rng.random() < 0.2}
+    if k in ("dsub", "map", "keys") and vals and rng.random() < 0.3:
+        a["fail"] = rng.choice(vals)[0]
+    if k in ("map", "keys"):
+        ks = [p[0] for p in vals]
+        if ks and rng.random() < 0.3:
+            ks.insert(rng.randrange(len(ks) + 1), rng.choice(ks))
+        if rng.random() < 0.15:
+            ks.insert(rng.randrange(len(ks) + 1), "#L")
+        a["keys"] = ks
+    if k == "pairs":
+        ps = []
+        for _ in range(rng.randint(0, 5)):
+            r = rng.random()
+            ps.append("bad3" if r < 0.07 else "badint" if r < 0.14 else
+                      ["#L" if r < 0.2 else rng.choice(coll_KEYS[:5]), rng.randint(-3, 3)])
+        a["pairs"] = ps
+    return a
+
+
+class coll_ODSubSet(coll_POD):
+    def __setitem__(self, k, v):
+        if k == "e":
+            raise RuntimeError("si")
+        super().__setitem__(k, v)
+
+
+class coll_ODSubInit(coll_POD):
+    def __init__(self, other=(), /, **kw):
+        super().__init__()
+        self["z"] = 0
+        self.update(other, **kw)
+
+
+class coll_ODMap(coll_abc.Mapping):
+    def __init__(self, keys, vals, fail, tail):
+        self.ks, self.d, self.fail, self.tail = keys, dict(map(tuple, vals)), fail, tail
+
+    def __iter__(self):
+        for k in self.ks:
+            yield coll_el(k)
+        if self.tail:
+            raise ValueError("itail")
+
+    def __getitem__(self, k):
+        if k == self.fail:
+            raise LookupError("gi")
+        if isinstance(k, list):
+            return 7
+        return self.d[k]
+
+    def __len__(self):
+        return len(self.ks)
+
+
+class coll_ODKeys:
+    def __init__(self, keys, vals, fail, tail, kraise):
+        self.m, self.kraise = coll_ODMap(keys, vals, fail, tail), kraise
+
+    def keys(self):
+        if self.kraise:
+            raise OSError("keys")
+        return iter(self.m)
+
+    def __getitem__(self, k):
+        return self.m[k]
+
+
+class coll_ODDSub(dict):
+    def __init__(self, vals, fail, tail):
+        dict.__init__(self, map(tuple, vals))
+        self.fail, self.tail = fail, tail
+
+    def __iter__(self):
+        yield from list(dict.keys(self))
+        if self.tail:
+            raise ValueError("itail")
+
+    def __getitem__(self, k):
+        if k == self.fail:
+            raise LookupError("gi")
+        return dict.__getitem__(self, k)
+
+
+class coll_ODGA:
+    def __getattr__(self, n):
+        raise ValueError("ga")
+
+
+def coll_odarg(a):
+    k = a["k"]
+    if k == "dict":
+        return dict(map(tuple, a["vals"]))
+    if k == "fdict":
+        return frozendict(map(tuple, a["vals"]))
+    if k == "dsub":
+        return coll_ODDSub(a["vals"], a["fail"], a["tail"])
+    if k == "map":
+        return coll_ODMap(a["keys"], a["vals"], a["fail"], a["tail"])
+    if k in ("keys", "keyscall"):
+        return coll_ODKeys(a.get("keys", [p[0] for p in a["vals"]]), a["vals"], a["fail"], a["tail"],
+                           k == "keyscall")
+    if k == "gattr":
+        return coll_ODGA()
+    if k == "pairs":
+        def gen():
+            for p in a["pairs"]:
+                yield ("x", 1, 0) if p == "bad3" else 5 if p == "badint" else (coll_el(p[0]), p[1])
+            if a["tail"]:
+                raise ValueError("itail")
+        return gen()
+    return 5
+
+
+coll_OD_CLASSES = {"POD": coll_POD, "SubSet": coll_ODSubSet, "SubInit": coll_ODSubInit}
 
 
 def coll_od_items(o):
@@ -1331,7 +1462,7 @@ def coll_od_items(o):
 
 
 def coll_run_od(case):
-    od = coll_POD()
+    od = coll_OD_CLASSES[case.get("cls", "POD")]()
     results = []
     exc = None
     for op, k, v, flag in case["ops"]:
@@ -1399,6 +1530,21 @@ def coll_run_od(case):
             out = [three(False), three(True)]
         elif fin == "init_kw":
             out = coll_od_items(coll_POD([tuple(p) for p in case["ps"]], **dict(map(tuple, case["kw"]))))
+        elif fin in ("init2", "ior2", "or2", "ror2"):
+            arg = coll_odarg(case["arg"])
+            try:
+                if fin == "init2":
+                    coll_POD.__init__(od, arg, **dict(map(tuple, case["kw"])))
+                    out = [None]
+                elif fin == "ior2":
+                    out = [coll_POD.__ior__(od, arg) is od]
+                else:
+                    before = coll_od_items(od)
+                    r = coll_POD.__or__(od, arg) if fin == "or2" else coll_POD.__ror__(od, arg)
+                    out = ["NI"] if r is NotImplemented else \
+                        [type(r).__name__, r is not od, coll_od_items(r), coll_od_items(od) == before]
+            except Exception as e:
+                out = ["exc", type(e).__name__, str(e)]
         elif fin == "iter_del":
             it = iter(od)
             got = []
