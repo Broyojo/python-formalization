@@ -5011,12 +5011,20 @@ corelibs-functools-partial-reduce-round-trip	proven	Lib/functools.py	partial.__r
 corelibs-functools-partial-repr-twins	proven	Lib/functools.py	_partial_repr,partial_repr
 corelibs-functools-partial-repr-order	refuted	Lib/functools.py	_partial_repr,partial_repr
 corelibs-functools-partial-repr-self	proven	Lib/functools.py	_partial_repr,partial_repr
-corelibs-functools-placeholder	proven	Lib/functools.py	_PlaceholderType.__init_subclass__,_PlaceholderType.__new__,_PlaceholderType.__repr__,_PlaceholderType.__reduce__,placeholder_new,placeholder_repr,placeholder_reduce
+corelibs-functools-placeholder	proven	Lib/functools.py	_PlaceholderType.__init_subclass__,_PlaceholderType.__new__,placeholder_new,placeholder_repr,placeholder_reduce
+corelibs-functools-placeholder-repr-eval	proven	Lib/functools.py	_PlaceholderType.__repr__
+corelibs-functools-placeholder-pickle	proven	Lib/functools.py	_PlaceholderType.__reduce__
+corelibs-functools-pm-make-unbound	proven	Lib/functools.py	partialmethod._make_unbound_method,partialmethod._make_unbound_method._method
+corelibs-functools-pm-get	proven	Lib/functools.py	partialmethod.__get__
+corelibs-functools-pm-isabstract	proven	Lib/functools.py	partialmethod.__isabstractmethod__
+corelibs-functools-sdm-isabstract	proven	Lib/functools.py	singledispatchmethod.__isabstractmethod__
+corelibs-functools-sdm-get-wrapped	proven	Lib/functools.py	_singledispatchmethod_get.__wrapped__
+corelibs-functools-sdm-get-register	proven	Lib/functools.py	_singledispatchmethod_get.register
 corelibs-functools-unwrap-partial	proven	Lib/functools.py	_unwrap_partial
 corelibs-functools-unwrap-partialmethod	proven	Lib/functools.py	_unwrap_partialmethod
 corelibs-functools-unwrap-partialmethod-ends	proven	Lib/functools.py	_unwrap_partialmethod
-corelibs-functools-partialmethod-kinds	proven	Lib/functools.py	partialmethod.__get__,partialmethod._make_unbound_method,partialmethod._make_unbound_method._method
-corelibs-functools-partialmethod-abstract	proven	Lib/functools.py	partialmethod.__isabstractmethod__,partialmethod._make_unbound_method,partialmethod.__get__
+corelibs-functools-partialmethod-kinds	proven	Lib/functools.py	partialmethod._make_unbound_method._method
+corelibs-functools-partialmethod-abstract	proven	Lib/functools.py	
 corelibs-functools-partialmethod-nested	proven	Lib/functools.py	_partial_new,partialmethod._make_unbound_method._method
 corelibs-functools-partialmethod-rejects	proven	Lib/functools.py	_partial_new
 corelibs-functools-lru-twins-step	proven	Lib/functools.py	_lru_cache_wrapper,_lru_cache_wrapper.wrapper,bounded_lru_cache_wrapper,bounded_lru_cache_get_lock_held,bounded_lru_cache_update_lock_held,lru_cache_extract_link,lru_cache_append_link,lru_cache_call
