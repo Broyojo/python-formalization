@@ -404,17 +404,18 @@ theorem fixFrom_get : ∀ (l : L) (p : Option (List Nat)), (fixFrom p l).length 
       | zero => simp
       | succ k => simp
 
+theorem fixSE_eq (ch : L) : fixSentenceEndings ch = fixFrom none ch := by
+  unfold fixSentenceEndings
+  have := fixLoop_app ch.length [] ch (Nat.le_refl _)
+  simp only [List.length_nil, List.nil_append] at this
+  rw [this]
+  cases ch with
+  | nil => simp [fixList, fixFrom]
+  | cons x r => simp [fixList_eq r.length x r (Nat.le_refl _), fixFrom]
+
 theorem fixSentences_proven : FixSentences := by
   intro ch
-  have e : fixSentenceEndings ch = fixFrom none ch := by
-    unfold fixSentenceEndings
-    have := fixLoop_app ch.length [] ch (Nat.le_refl _)
-    simp only [List.length_nil, List.nil_append] at this
-    rw [this]
-    cases ch with
-    | nil => simp [fixList, fixFrom]
-    | cons x r => simp [fixList_eq r.length x r (Nat.le_refl _), fixFrom]
-  rw [e]
+  rw [fixSE_eq]
   obtain ⟨h1, h2⟩ := fixFrom_get ch none
   refine ⟨h1, ?_⟩
   intro i hi
