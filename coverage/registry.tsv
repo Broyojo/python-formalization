@@ -4698,6 +4698,8 @@ textlibs-shlex-push-token	proven	Lib/shlex.py	shlex.push_token
 textlibs-shlex-push-source	proven	Lib/shlex.py	shlex.push_source
 textlibs-shlex-pop-source	proven	Lib/shlex.py	shlex.pop_source
 textlibs-shlex-get-token	proven	Lib/shlex.py	shlex.get_token
+textlibs-shlex-quote	proven	Lib/shlex.py	quote
+textlibs-shlex-join	proven	Lib/shlex.py	join
 textlibs-shlex-sourcehook	proven	Lib/shlex.py	shlex.sourcehook
 textlibs-shlex-error-leader	proven	Lib/shlex.py	shlex.error_leader
 textlibs-shlex-next	proven	Lib/shlex.py	shlex.__next__
