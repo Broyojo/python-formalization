@@ -42,6 +42,8 @@ import PyLean.TextLibs.CsvHasHeaderProps
 import PyLean.TextLibs.EtreeProps
 import PyLean.TextLibs.EtreePathProps
 import PyLean.TextLibs.EtreeXPathProps
+import PyLean.TextLibs.EtreeCompileSpec
+import PyLean.TextLibs.EtreeCacheRows
 import PyLean.TextLibs.EtreeWriters
 import PyLean.TextLibs.EtreeAttrib
 import PyLean.TextLibs.EtreeRemove
@@ -1301,40 +1303,34 @@ def elementPathEntries : List Entry := [
     notes := "Wrong functions rejected: no deduplication ('b/..' with two b), the root as its own parent, the grandparent." },
   { id := "textlibs-elementpath-prepare-predicate-exact", pyFile := "Lib/xml/etree/ElementPath.py"
     pyFns := ["prepare_predicate", "get_parent_map"]
-    statement := "prepare_predicate compiles the predicate tokens as predCompileSpec (each SyntaxError message, ValueError past 4300 digits), and each compiled step keeps exactly the input elements satisfying predSpec ([@a], [@a='v'], [@a!='v'], [tag], [tag='v'], [tag!='v'], [.='v'], [.!='v'], [n], [last()], [last()-n] by position among parent.findall(tag)), stopping at the first exception, for consistent trees."
-    source := "mirror of ElementPath.py:227-344; the nested findall/iterfind/itertext calls run the modelled entry points", status := .proven
-    prop := ``Etree.PreparePredicateExact, thm := some ``Etree.preparePredicate_proven
-    notes := "Wrong functions rejected: [@a!='v'] keeping elements without the attribute, [n] off by one, last()-0 accepted, [tag!='v'] checking only the first child, [.='v'] using .text, position cache keyed by parent only, [@a] false on ''." },
-  { id := "textlibs-elementpath-selector-context-exact", pyFile := "Lib/xml/etree/ElementPath.py"
-    pyFns := ["_SelectorContext.__init__"]
-    statement := "_SelectorContext(root) holds root and parent_map None, so the first get_parent_map builds the map from root and later calls reuse it."
-    source := "mirror of ElementPath.py:359-360", status := .proven
-    prop := ``Etree.SelectorContextExact, thm := some ``Etree.selectorContext_proven
-    notes := "Wrong functions rejected: parent_map preset to {}, root not stored, a copy of root stored." },
+    statement := "For every token stream: no ']' left raises SyntaxError('invalid predicate'); otherwise, for the signature and predicate prepare_predicate collects, each form is stated directly (predFormSpec, not the model's selectors): [@a], [@a='v'], [@a!='v'], [tag], [tag='v'], [tag!='v'], [.='v'], [.!='v'], [n] as l[n-1] of parent.findall(tag) with n < 1 raising 'XPath position >= 1 expected', [last()] as the last of that list, [last()-k] with k parsed by int() ('unsupported expression' on failure, 'XPath offset from last() must be negative' when last()-k is >= 0), other functions 'unsupported function', the rest 'invalid predicate'; the compiled step keeps exactly the elements whose test is true, in order, stopping at the first exception, on consistent trees."
+    source := "mirror of ElementPath.py:227-344; spec from the source's branch conditions; the nested findall/iterfind/itertext calls are parameters", status := .proven
+    prop := ``Etree.PreparePredicateExact2, thm := some ``Etree.preparePredicate_proven2
+    notes := "Wrong functions rejected on 3.15.2 (mutated ElementPath.py): [n] off by one, last()-0 accepted, the two position messages swapped, [@a!='v'] keeping elements without the attribute, [tag!='v'] checking only the first child." },
   { id := "textlibs-elementpath-iterfind-exact", pyFile := "Lib/xml/etree/ElementPath.py"
     pyFns := ["iterfind"]
-    statement := "For a coherent cache and a namespaces map with distinct keys, iterfind returns what compiling the path (a trailing '/' completed with '*') gives, whatever the cache holds: the run of the selectors over [elem] with a fresh context, None for a path with no tokens, or the compile exception. _cache is unchanged on a hit; on a miss it is cleared when it holds over 100 entries, then given the entry only on success; it stays coherent."
-    source := "mirror of ElementPath.py:367-406; distinct keys is a dict invariant", status := .proven
-    prop := ``Etree.IterfindExact, thm := some ``Etree.iterfind_proven
-    notes := "Wrong functions rejected: clear at >= 100, cache key without namespaces (a second map gets the first's result), no trailing '/' completion, start from the children, a compiled selector not stored." },
+    statement := "For a coherent cache and a namespaces map with distinct keys: absolute paths raise; otherwise the token loop is CompileSpec (each operator applied to the next token, a '/' token skipped, the stream's end after '/' raising 'invalid path', StopIteration ending the loop), whatever the cache holds; _cache is unchanged on a hit, cleared when over 100 entries on a miss and then given the entry only when the loop finishes. The generator, consumed by any consumer from any later coherent cache, yields what the step-by-step run over [elem] with a fresh _SelectorContext yields up to where the consumer stops, and leaves _cache updated by the compiles of the nested calls made up to there, in order."
+    source := "mirror of ElementPath.py:367-406; nested ElementPath calls thread _cache (EtreeCache); distinct keys is a dict invariant", status := .proven
+    prop := ``Etree.IterfindExact2, thm := some ``Etree.iterfind_proven2
+    notes := "Wrong functions rejected on 3.15.2: a loop not skipping '/', only the last selector applied, clear at >= 100, a compiled selector not stored, nested compiles not reaching _cache." },
   { id := "textlibs-elementpath-find-exact", pyFile := "Lib/xml/etree/ElementPath.py"
     pyFns := ["find"]
-    statement := "find returns the first element the run yields even when the run would raise afterwards, None when it yields nothing and ends, the run's exception when it raises first, and TypeError for an empty path; the cache as in iterfind."
-    source := "mirror of ElementPath.py:411-412", status := .proven
-    prop := ``Etree.FindExact, thm := some ``Etree.find_proven
-    notes := "Wrong functions rejected: eager findall()[0] (raises IndexError where find returns the head), the last match, None for an empty path." },
+    statement := "find returns the first element the run yields even when the run would raise afterwards, None when it yields nothing and ends, the run's exception when it raises first, the compile exception, TypeError for a path with no tokens; _cache ends as the call's own compile leaves it, then updated by exactly the nested compiles made before the first element is yielded, in order."
+    source := "mirror of ElementPath.py:411-412 over the cache-threading generator", status := .proven
+    prop := ``Etree.FindExact2, thm := some ``Etree.find_proven2
+    notes := "Wrong functions rejected on 3.15.2: eager findall()[0], the last match, consuming the whole run (extra nested compiles in _cache), nested compiles missing from _cache." },
   { id := "textlibs-elementpath-findall-exact", pyFile := "Lib/xml/etree/ElementPath.py"
     pyFns := ["findall"]
-    statement := "findall returns every element the run yields, in order with duplicates by identity, or raises what the run raises after any number of yields, or TypeError for an empty path; the cache as in iterfind."
-    source := "mirror of ElementPath.py:417-418", status := .proven
-    prop := ``Etree.FindallExact, thm := some ``Etree.findall_proven
-    notes := "Wrong functions rejected: swallow a late exception and return the prefix, deduplicate (shared child via './/x'), [] for an empty path." },
+    statement := "findall returns every element the run yields, in order with duplicates by identity, or raises what the run raises after any number of yields, the compile exception, or TypeError for a path with no tokens; _cache ends updated by the call's own compile and then by every nested compile of the whole run, in order (a nested insert after a clear included)."
+    source := "mirror of ElementPath.py:417-418 over the cache-threading generator", status := .proven
+    prop := ``Etree.FindallExact2, thm := some ``Etree.findall_proven2
+    notes := "Wrong functions rejected on 3.15.2: swallow a late exception and return the prefix, deduplicate, nested compiles missing from _cache, clear at >= 100." },
   { id := "textlibs-elementpath-findtext-exact", pyFile := "Lib/xml/etree/ElementPath.py"
     pyFns := ["findtext"]
-    statement := "findtext returns the first yielded element's text, '' when that text is None (not default), and default when the run yields nothing and ends; exceptions and cache as in find."
-    source := "mirror of ElementPath.py:423-430", status := .proven
-    prop := ``Etree.FindtextExact, thm := some ``Etree.findtext_proven
-    notes := "Wrong functions rejected: default for text None, `text or default` (wrong for ''), '' when nothing matches, eager findall (raises where findtext returns)." },
+    statement := "findtext returns the first yielded element's text, '' when that text is None (not default), and default when the run yields nothing and ends; exceptions and _cache as in find (only the nested compiles made before the first element)."
+    source := "mirror of ElementPath.py:423-430 over the cache-threading generator", status := .proven
+    prop := ``Etree.FindtextExact2, thm := some ``Etree.findtext_proven2
+    notes := "Wrong functions rejected on 3.15.2: default for text None, `text or default`, '' when nothing matches, nested compiles missing from _cache." },
   { id := "textlibs-elementpath-position-comment", pyFile := "Lib/xml/etree/ElementPath.py"
     pyFns := ["prepare_predicate", "iterfind", "findall"]
     statement := "On every acyclic, consistent tree, findall('*[1]') does not raise, for C elements and for the Python twin's."

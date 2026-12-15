@@ -53,7 +53,11 @@ expected: |
 observed: |
   python3 3.15.2: [('a/(b)', 'KeyError'), ('a/b[', 'TypeError'), ('*=', 'KeyError')],
   iterfind('') -> None. REPRODUCED.
-  main (cpython-main/python.exe): identical.
+  main (cpython-main/python.exe, 3.16.0a2+dev, re-run 2026-12-15): [('a/(b)', 'SyntaxError'),
+  ('a/b[', 'TypeError'), ('*=', 'SyntaxError')], iterfind('') -> None; not REPRODUCED as
+  written. Main now raises SyntaxError for an unknown step token (the KeyError part is fixed
+  there); the unterminated-predicate TypeError and iterfind('') returning None remain on main.
+  3.15.2 re-run the same day: unchanged, REPRODUCED.
   A 300,000-path fuzz of ElementPath.iterfind found these outcomes besides iterators and
   SyntaxError: KeyError, TypeError, None, and ValueError (4300-digit limit).
 promised_by: |

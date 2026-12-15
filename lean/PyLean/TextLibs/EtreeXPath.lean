@@ -449,23 +449,4 @@ def iterfindCached (c : XCache) (path : S) (ns : List (S × S)) : Py IterOut × 
     | .ok none => (.ok .none, c)
     | .ok (some sels) => (selsOut sels, c ++ [(key, sels)])
 
-/-- `ElementPath.iterfind(elem, path, namespaces)` on a graph of kind `K`: the generator, consumed,
-and `_cache` after the call. -/
-def xIterfind (fuel : Nat) (K : EKind) (c : XCache) (elem : XE) (path : S) (ns : List (S × S)) :
-    XRes × XCache :=
-  let (o, c') := iterfindCached c path ns
-  (runOut (nestedOf K (fun e p => epRun fuel K e p [])) elem o, c')
-
-def xFindall (fuel : Nat) (K : EKind) (c : XCache) (elem : XE) (path : S) (ns : List (S × S)) :
-    Py (List XE) × XCache :=
-  let (r, c') := xIterfind fuel K c elem path ns; (epFindall r, c')
-
-def xFind (fuel : Nat) (K : EKind) (c : XCache) (elem : XE) (path : S) (ns : List (S × S)) :
-    Py (Option XE) × XCache :=
-  let (r, c') := xIterfind fuel K c elem path ns; (epFind r, c')
-
-def xFindtext (fuel : Nat) (K : EKind) (c : XCache) (elem : XE) (path : S) (dflt : Option S)
-    (ns : List (S × S)) : Py (Option S) × XCache :=
-  let (r, c') := xIterfind fuel K c elem path ns; (epFindtext dflt r, c')
-
 end PyLean.TextLibs.Etree
