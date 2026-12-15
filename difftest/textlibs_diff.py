@@ -9742,6 +9742,416 @@ class GlobArea:
             fnmatch.re = saved
             fnmatch._compile_pattern.cache_clear()
 
+# ---- string ------------------------------------------------------------------
+
+import string as _string_mod  # noqa: E402
+
+_STR_EXCS = [{"c": "ValueError", "m": "boom"}, {"c": "TypeError", "m": "bad"}, {"c": "KeyError", "m": "'zz'"},
+             {"c": "IndexError", "m": "ix"}]
+
+
+def _str_exc(e):
+    if e["c"] == "KeyError":
+        return KeyError(e["m"][1:-1])
+    return {"ValueError": ValueError, "TypeError": TypeError, "IndexError": IndexError}[e["c"]](e["m"])
+
+
+class _TplNoHook(_string_mod.Template):
+    """Subclasses of this skip `Template.__init_subclass__` when created, so a case can run it
+    (or `_compile_pattern`) itself with a fake `re.compile`."""
+    def __init_subclass__(cls):
+        pass
+
+
+class _TplSup:
+    """After `Template` in the MRO: `super().__init_subclass__()` in `Template` lands here."""
+    def __init_subclass__(cls, **kw):
+        e = cls.__dict__.get("_sup_exc")
+        if e is not None:
+            raise e
+        super().__init_subclass__(**kw)
+
+
+class _FakePat:
+    def __init__(self, src, flags):
+        self.src, self.flags = src, int(flags)
+
+
+_ORIG_PAT = re.compile("x")
+
+
+@area("string", 8)
+class StringArea:
+    """Lib/string/__init__.py. Cases (fn):
+    capwords: {s} or {obj: {items: [{s}|{o: type}]} | {raise: exc}}, sep (cps or null).
+    tsub/tsafe/tvalid/tids: tmpl {t} | {tb} | {to}; pat "default" or a subclass {delim, matches} whose
+      matches come from the real re (a group is cps, null, or "nogroup" when the pattern has none);
+      map null (no positional mapping) or {items: [[key, {v}|{raise}]]}; kws [[key, v]]; a value is
+      {t: str, s} | {t: int, v} | {t: raise, e} (its __str__ raises).
+    tcompile/tget/tinitsub: a class (own pattern: sentinel | compiled | {src} | {other}, delimiter,
+      idpattern, braceidpattern, flags) run with re.compile replaced by a recorder (or raising rcerr);
+      the answer is [result, class state after].
+    fvformat/fformat/fparse/fgetfield/fconv: Formatter (subclass overriding get_value, convert_field,
+      format_field, check_unused_args, parse as `ov`/`parse` say); objects as in unicodeobj_diff.py."""
+    TPARTS = ["$", "$", "$$", "${", "}", "{", "a", "b", "_", "Z", "A", "0", "1", "ab", " ", "\n", "\r\n", "\r",
+              "\x0b", "\x0c", "\x1c", "\x85", " ", "\xe9", "K", "ı", "ſ", "${a}", "${ab}",
+              "${}", "${0}", "$a", "$_x", "$0", "${a b}", "$ ", "x", "${A}", "$ab", "${_}", "%", "#", "@", "\\",
+              "%a", "#a", "@a", "@@", "%%", "#{a}", "%{a", "${a", "$\n", "\\a", "\\\\", "$@"]
+    KEYS = ["a", "b", "ab", "_", "_x", "Z", "A", "AB", "\xe9", "", "a b", "0", "x"]
+    CUSTOM = [dict(delimiter="%"),
+              dict(delimiter="#", idpattern="[a-z]+", braceidpattern=r"[^}]*", flags=0),
+              dict(delimiter="$$"),
+              dict(delimiter="\\"),
+              dict(braceidpattern="[^}]+"),
+              dict(pattern=r"\$(?P<named>[a-z]*)"),
+              dict(pattern=r"\$(?:(?P<escaped>\$)|(?P<named>[a-z]+)|\{(?P<braced>[a-z]*)\}|(?P<other>@)|(?P<invalid>))"),
+              dict(delimiter="@", pattern=r"@(?:(?P<escaped>@)|(?P<named>[a-z]+)|(?P<braced>)|(?P<invalid>))"),
+              dict(pattern=r"\$(?:(?P<escaped>\$)|(?P<named>[a-z]+)|(?P<invalid>\{))")]
+    _classes = {}
+    CAPWORDS = ["", " ", "a", "ab", "AB", "aB", "hello", "WORLD", "\xdf", "ǆ", "ﬁ", "İ", "Σ",
+                "ΑΣ", "ΣΑ", "xΣ ", "\t", "\n", "\x1c", "\x85", "　", "  ", "-",
+                "a-b", "1a", "\xe9T\xc9", "o'neil", ",", "\U00010428", "\U00010400x"]
+
+    @classmethod
+    def cls_for(cls, i):
+        if i not in cls._classes:
+            cls._classes[i] = type(f"C{i}", (_string_mod.Template,), dict(cls.CUSTOM[i]))
+        return cls._classes[i]
+
+    @classmethod
+    def tval(cls, r):
+        x = r.random()
+        if x < 0.7:
+            return {"t": "str", "s": cps(r.choice(["", "v", "$a", "${b}", "\xe9", "12", "$$", "\n"]))}
+        if x < 0.9:
+            return {"t": "int", "v": r.choice([0, -1, 7, 10 ** 20])}
+        return {"t": "raise", "e": r.choice(_STR_EXCS)}
+
+    @classmethod
+    def gen(cls, r):
+        x = r.random()
+        if x < 0.12:
+            return cls.gen_cap(r)
+        if x < 0.55:
+            return cls.gen_tpl(r)
+        if x < 0.65:
+            return cls.gen_cls(r)
+        return cls.gen_fmt(r)
+
+    @classmethod
+    def gen_cap(cls, r):
+        sep = r.choice([None, None, None, " ", "", "-", "a", "  ", "Σ", ",", "ab"])
+        c = {"mod": "textlibs", "fn": "string.capwords", "sep": None if sep is None else cps(sep)}
+        if r.random() < 0.15:
+            if r.random() < 0.2:
+                c["obj"] = {"raise": r.choice(_STR_EXCS)}
+            else:
+                c["obj"] = {"items": [{"s": cps(r.choice(cls.CAPWORDS))} if r.random() < 0.8 else
+                                      {"o": r.choice(["bytes", "int"])} for _ in range(r.randint(0, 3))]}
+        else:
+            c["s"] = cps("".join(r.choice(cls.CAPWORDS + [sep or " "]) for _ in range(r.randint(0, 6))))
+        return c
+
+    @classmethod
+    def gen_tpl(cls, r):
+        t = "".join(r.choice(cls.TPARTS) for _ in range(r.choice([0, 1, 2, 3, 4, 6, 9])))
+        c = {"mod": "textlibs", "fn": r.choice(["string.tsub", "string.tsub", "string.tsafe", "string.tsafe",
+                                                 "string.tvalid", "string.tids"])}
+        y = r.random()
+        c["tmpl"] = {"t": cps(t)} if y < 0.95 else ({"tb": 1} if y < 0.97 else {"to": "int"})
+        if r.random() < 0.3 and "t" in c["tmpl"]:
+            c["pat"] = {"custom": r.randrange(len(cls.CUSTOM))}
+        else:
+            c["pat"] = "default"
+        if r.random() < 0.3:
+            c["map"] = None
+        else:
+            keys = r.sample(cls.KEYS, r.randint(0, 5))
+            c["map"] = {"items": [[cps(k), {"raise": r.choice(_STR_EXCS)} if r.random() < 0.1 else
+                                   {"v": cls.tval(r)}] for k in keys]}
+        c["kws"] = [[cps(k), cls.tval(r)] for k in r.sample(cls.KEYS, r.choice([0, 0, 1, 2, 3]))]
+        cls.lean_pat(c)
+        return c
+
+    @staticmethod
+    def enc_group(mo, name):
+        try:
+            g = mo.group(name)
+        except IndexError:
+            return "nogroup"
+        return None if g is None else cps(g)
+
+    @classmethod
+    def lean_pat(cls, c):
+        """Fill in the matches a custom class's real pattern finds (the Lean side gets them)."""
+        if c["pat"] == "default":
+            return
+        k = cls.cls_for(c["pat"]["custom"])
+        ms = []
+        for mo in k.pattern.finditer(txt(c["tmpl"]["t"])):
+            inv = mo.group("invalid") if "invalid" in k.pattern.groupindex else None
+            ms.append({"esc": cls.enc_group(mo, "escaped"), "named": cls.enc_group(mo, "named"),
+                       "braced": cls.enc_group(mo, "braced"), "invalid": cls.enc_group(mo, "invalid"),
+                       "inv": mo.start("invalid") if inv is not None else 0, "whole": cps(mo.group()),
+                       "start": mo.start(), "stop": mo.end()})
+        c["pat"] = {"custom": c["pat"]["custom"], "delim": cps(k.delimiter), "matches": ms}
+
+    @classmethod
+    def gen_cls(cls, r):
+        pat = r.choice(["sentinel", "sentinel", "compiled", "src", "other"])
+        if pat == "src":
+            pat = {"src": cps(r.choice(["", "x", "(?P<named>a)", "\\$"]))}
+        elif pat == "other":
+            pat = {"other": r.choice(["int", "NoneType", "bytes"])}
+        k = {"pattern": pat,
+             "delim": cps(r.choice(["$", "$", "%", "#", "\\", ".", "$$", "", "\xe9", "{", " ", "*"])),
+             "id": cps(r.choice([r"(?a:[_a-z][_a-z0-9]*)", "[a-z]+", "", "x{"])),
+             "bid": r.choice([None, None, cps(""), cps("[^}]+")]),
+             "flags": r.choice([None, None, 0, 2, 256, 66, 64])}
+        fn = r.choice(["string.tcompile", "string.tget", "string.tinitsub"])
+        c = {"mod": "textlibs", "fn": fn, "cls": k,
+             "rcerr": r.choice(_STR_EXCS) if r.random() < 0.15 else None}
+        if fn == "string.tget" and r.random() < 0.15:
+            c["cls"] = None
+        if fn == "string.tinitsub":
+            c["super"] = r.choice(_STR_EXCS) if r.random() < 0.15 else None
+        return c
+
+    FMT_STRS = ["{}{0}", "{0}{}", "{a}{}", "{}{}", "{0}{1}", "{:{}}", "{:{:{}}}", "{0:{1}}", "{:{0}}", "{!x}",
+                "{0!x}", "{!r}", "{a!s:>5}", "{0[0]}", "{0.real}", "{.real}", "{[0]}", "{0[a]}", "{a.real}",
+                "{0[}", "{0.}", "{0..r}", "{a[0]}", "{0[0].real}", "{!\x01}", "{:{a}}", "{0}{a}{1}", "x{{y}}z",
+                "{", "}", "{0:{}}{}", "{9}", "{99999999999999999999999}", "{0[99999999999999999999]}", "{0!a:^9}"]
+
+    @classmethod
+    def gen_fmt(cls, r):
+        import unicodeobj_diff as uo
+        fn = r.choice(["string.fvformat", "string.fvformat", "string.fformat", "string.fparse", "string.fgetfield",
+                       "string.fconv"])
+        c = {"mod": "textlibs", "fn": fn, "args": [uo.sf_obj(r) for _ in range(r.randint(0, 3))],
+             "kw": [[cps(k), uo.sf_obj(r)] for k in r.sample(["a", "b"], r.randint(0, 2))],
+             "ov": r.sample(["gv", "cf", "ff", "cu"], r.choice([0, 0, 1, 2, 4]))}
+        y = r.random()
+        if y < 0.4:
+            s = uo.sf_string(r)
+        elif y < 0.6:
+            s = uo.sf_clean(r)
+        else:
+            s = "".join(r.choice(cls.FMT_STRS + ["x", ""]) for _ in range(r.randint(1, 3)))
+        z = r.random()
+        c["fs"] = {"s": cps(s)} if z < 0.96 else ({"none": 1} if z < 0.98 else {"bad": "int"})
+        if fn in ("string.fvformat", "string.fformat") and r.random() < 0.1:
+            def item():
+                return [cps(r.choice(["", "l"])), r.choice([None, cps("0"), cps(""), cps("a"), cps("0.real")]),
+                        r.choice([None, cps(""), cps(">3"), cps("{}")]), r.choice([None, cps("r"), cps("q")])]
+            c["parse"] = [item() for _ in range(r.randint(0, 3))]
+            c["pstop"] = r.choice(_STR_EXCS) if r.random() < 0.3 else None
+        if fn == "string.fgetfield":
+            c["name"] = cps(r.choice(uo.SF_NAMES))
+        if fn == "string.fconv":
+            c["obj"] = uo.sf_obj(r)
+            c["conv"] = r.choice([None, cps("s"), cps("r"), cps("a"), cps("x"), cps(""), cps("\x01"), cps("rs"),
+                                  cps("\xe9")])
+        return c
+
+    @classmethod
+    def run(cls, c):
+        fn = c["fn"]
+        if fn.startswith("string.t") and fn in ("string.tsub", "string.tsafe", "string.tvalid", "string.tids"):
+            return cls.run_tpl(c)
+        if fn == "string.capwords":
+            return cls.run_cap(c)
+        if fn in ("string.tcompile", "string.tget", "string.tinitsub"):
+            return {"ok": cls.run_cls(c)}
+        return cls.run_fmt(c)
+
+    @classmethod
+    def run_cap(cls, c):
+        sep = None if c["sep"] is None else txt(c["sep"])
+        if "obj" in c:
+            o = c["obj"]
+
+            class S:
+                def split(self, sep):
+                    if "raise" in o:
+                        raise _str_exc(o["raise"])
+                    return [txt(i["s"]) if "s" in i else (b"x" if i["o"] == "bytes" else 5) for i in o["items"]]
+            arg = S()
+        else:
+            arg = txt(c["s"])
+        return common.py_result(lambda: cps(_string_mod.capwords(arg, sep)))
+
+    @staticmethod
+    def tv(v):
+        if v["t"] == "str":
+            return txt(v["s"])
+        if v["t"] == "int":
+            return v["v"]
+        e = v["e"]
+
+        class Bad:
+            def __str__(self):
+                raise _str_exc(e)
+        return Bad()
+
+    @classmethod
+    def run_tpl(cls, c):
+        tm = c["tmpl"]
+        t = txt(tm["t"]) if "t" in tm else (b"x$a" if "tb" in tm else 5)
+        k = _string_mod.Template if c["pat"] == "default" else cls.cls_for(c["pat"]["custom"])
+        obj = k(t)
+        kws = {txt(a): cls.tv(v) for a, v in c["kws"]}
+        args = ()
+        if c["map"] is not None:
+            table = {txt(a): v for a, v in c["map"]["items"]}
+
+            class Mp:
+                def __getitem__(self, key):
+                    if key not in table:
+                        raise KeyError(key)
+                    v = table[key]
+                    if "raise" in v:
+                        raise _str_exc(v["raise"])
+                    return cls.tv(v["v"])
+            args = (Mp(),)
+        fn = c["fn"]
+        if fn == "string.tsub":
+            return common.py_result(lambda: cps(obj.substitute(*args, **kws)))
+        if fn == "string.tsafe":
+            return common.py_result(lambda: cps(obj.safe_substitute(*args, **kws)))
+        if fn == "string.tvalid":
+            return common.py_result(obj.is_valid)
+        return common.py_result(lambda: [cps(i) for i in obj.get_identifiers()])
+
+    @staticmethod
+    def enc_src(p):
+        return {"str": cps(p)} if isinstance(p, str) else {"other": type(p).__name__}
+
+    @classmethod
+    def enc_pat(cls, p):
+        if p is _ORIG_PAT:
+            return "orig"
+        return [cls.enc_src(p.src), p.flags]
+
+    @classmethod
+    def enc_state(cls, k):
+        p = k.__dict__.get("pattern", _string_mod._TemplatePattern)
+        if p is _string_mod._TemplatePattern:
+            ps = "sentinel"
+        elif isinstance(p, (_FakePat, re.Pattern)):
+            ps = {"compiled": cls.enc_pat(p)}
+        else:
+            ps = {"src": cls.enc_src(p)}
+        return [ps, None if k.flags is None else int(k.flags)]
+
+    @classmethod
+    def run_cls(cls, c):
+        fn = c["fn"]
+        kd = c["cls"]
+        k = None
+        if kd is not None:
+            ns = {"delimiter": txt(kd["delim"]), "idpattern": txt(kd["id"]),
+                  "braceidpattern": None if kd["bid"] is None else txt(kd["bid"]), "flags": kd["flags"]}
+            p = kd["pattern"]
+            if p == "compiled":
+                ns["pattern"] = _ORIG_PAT
+            elif isinstance(p, dict) and "src" in p:
+                ns["pattern"] = txt(p["src"])
+            elif isinstance(p, dict):
+                ns["pattern"] = {"int": 5, "NoneType": None, "bytes": b"x"}[p["other"]]
+            if c.get("super") is not None:
+                ns["_sup_exc"] = _str_exc(c["super"])
+            k = type("K", (_TplNoHook, _TplSup), ns)
+
+        def fake_compile(src, flags=0):
+            if c["rcerr"] is not None:
+                raise _str_exc(c["rcerr"])
+            return _FakePat(src, flags)
+        saved = re.compile
+        re.compile = fake_compile
+        try:
+            if fn == "string.tcompile":
+                res = common.py_result(lambda: cls.enc_pat(k._compile_pattern()))
+            elif fn == "string.tget":
+                def get():
+                    g = _string_mod._TemplatePattern.__get__(None, k)
+                    return "descr" if g is _string_mod._TemplatePattern else cls.enc_pat(g)
+                res = common.py_result(get)
+            else:
+                def init():
+                    super(_TplNoHook, k).__init_subclass__()
+                    return None
+                res = common.py_result(init)
+        finally:
+            re.compile = saved
+        return [res, None if k is None else cls.enc_state(k)]
+
+    @staticmethod
+    def enc_obj(o):
+        if type(o).__name__ == "U":
+            return ["U", None]
+        try:
+            rp = cps(repr(o))
+        except Exception:
+            rp = None
+        return [type(o).__name__, rp]
+
+    @classmethod
+    def run_fmt(cls, c):
+        import unicodeobj_diff as uo
+        args = [uo.sf_dec(a) for a in c["args"]]
+        kwargs = {txt(k): uo.sf_dec(v) for k, v in c["kw"]}
+        ov = c["ov"]
+        ns = {}
+        if "gv" in ov:
+            def get_value(self, key, a, kw):
+                if isinstance(key, int) and key >= len(args):
+                    return "D"
+                return _string_mod.Formatter.get_value(self, key, a, kw)
+            ns["get_value"] = get_value
+        if "cf" in ov:
+            def convert_field(self, value, conversion):
+                return _string_mod.Formatter.convert_field(self, value, None if conversion == "x" else conversion)
+            ns["convert_field"] = convert_field
+        if "ff" in ov:
+            def format_field(self, value, spec):
+                return "<" + _string_mod.Formatter.format_field(self, value, spec) + ">"
+            ns["format_field"] = format_field
+        if "cu" in ov:
+            def check_unused_args(self, used, a, kw):
+                raise ValueError(",".join(sorted(str(k) for k in used)))
+            ns["check_unused_args"] = check_unused_args
+        if c.get("parse") is not None:
+            items = [(txt(a), None if b is None else txt(b), None if s is None else txt(s),
+                      None if v is None else txt(v)) for a, b, s, v in c["parse"]]
+            stop = c["pstop"]
+
+            def parse(self, fs):
+                yield from items
+                if stop is not None:
+                    raise _str_exc(stop)
+            ns["parse"] = parse
+        f = type("F", (_string_mod.Formatter,), ns)()
+        fsj = c["fs"]
+        fs = txt(fsj["s"]) if "s" in fsj else (None if "none" in fsj else 5)
+        fn = c["fn"]
+        if fn == "string.fvformat":
+            return common.py_result(lambda: cps(f.vformat(fs, tuple(args), kwargs)))
+        if fn == "string.fformat":
+            return common.py_result(lambda: cps(f.format(fs, *args, **kwargs)))
+        if fn == "string.fparse":
+            def parse_all():
+                return [[cps(a), None if b is None else cps(b), None if s is None else cps(s),
+                         None if v is None else cps(v)] for a, b, s, v in f.parse(fs)]
+            return common.py_result(parse_all)
+        if fn == "string.fgetfield":
+            def gf():
+                o, first = f.get_field(txt(c["name"]), tuple(args), kwargs)
+                return [cls.enc_obj(o), {"i": first} if isinstance(first, int) else {"s": cps(first)}]
+            return common.py_result(gf)
+        conv = None if c["conv"] is None else txt(c["conv"])
+        return common.py_result(lambda: cls.enc_obj(f.convert_field(uo.sf_dec(c["obj"]), conv)))
+
+
 only = os.environ.get("TEXTLIBS_ONLY")
 names = [n for n in AREAS if not only or n in only.split(",")]
 weights = [AREAS[n][1] for n in names]

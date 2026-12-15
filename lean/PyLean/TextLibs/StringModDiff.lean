@@ -170,30 +170,30 @@ def getRc (j : Json) : Except String (PSrc → Nat → Py CP) := do
   | .null => return fun src fl => .ok (some (src, fl))
   | e => let ex ← getExc e; return fun _ _ => .error ex
 
+def encGet : GetRes CP → Json
+  | .descr => toJson "descr"
+  | .pat p => encCP p
+
+/-- Every class case answers `{"ok": [result, class state after the call]}`. -/
 def runCls (fn : String) (j : Json) : Except String Json := do
   let rc ← getRc j
-  match fn with
-  | "string.tcompile" =>
-    let (r, c) := compilePattern rc (← getCls (← field j "cls"))
-    return Json.arr #[encPy encCP r, encState c]
-  | "string.tget" =>
-    match ← field j "cls" with
-    | .null =>
-      let (r, _) := tpGet (compilePattern rc) none
-      return encPy (fun (g : GetRes CP) => match g with | .descr => toJson "descr" | .pat p => encCP p) r
-    | cj =>
-      let (r, c) := tpGet (compilePattern rc) (some (← getCls cj))
-      return Json.arr #[encPy (fun (g : GetRes CP) => match g with
-        | .descr => toJson "descr" | .pat p => encCP p) r,
-        match c with | some c => encState c | none => Json.null]
-  | _ =>
-    let sup : Py Unit ← match ← field j "super" with
-      | .null => pure (.ok ())
-      | e => do pure (.error (← getExc e))
-    let (r, c) := initSubclass sup (compilePattern rc) (← getCls (← field j "cls"))
-    return match r with
-      | .ok () => Json.mkObj [("ok", encState c)]
-      | .error e => encPy (fun (_ : Unit) => Json.null) (.error e)
+  let out : Json ← match fn with
+    | "string.tcompile" =>
+      let (r, c) := compilePattern rc (← getCls (← field j "cls"))
+      pure (Json.arr #[encPy encCP r, encState c])
+    | "string.tget" =>
+      let cls ← match ← field j "cls" with
+        | .null => pure none
+        | cj => some <$> getCls cj
+      let (r, c) := tpGet (compilePattern rc) cls
+      pure (Json.arr #[encPy encGet r, match c with | some c => encState c | none => Json.null])
+    | _ =>
+      let sup : Py Unit ← match ← field j "super" with
+        | .null => pure (.ok ())
+        | e => do pure (.error (← getExc e))
+      let (r, c) := initSubclass sup (compilePattern rc) (← getCls (← field j "cls"))
+      pure (Json.arr #[encPy (fun (_ : Unit) => Json.null) r, encState c])
+  return Json.mkObj [("ok", out)]
 
 /-! ## Formatter -/
 
