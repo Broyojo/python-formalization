@@ -188,7 +188,7 @@ def FKey.attrName : FKey → Str
   | .int i => decStr i.toNat
 
 /-- How the iterator of `_string.formatter_field_name_split(name)[1]` runs over the rest of the
-name (`fieldnameiter_next`, unicode_format.h:1132-1172, one `FieldNameIterator_next`, :274-311,
+name (`fieldnameiter_next`, unicode_format.h:1155-1194, one `FieldNameIterator_next`, :274-311,
 per `next`): its exception ends the run; at the end of the text, `StopIteration`; else it yields
 `(True, name)` for `.name`, `(False, n)` for `[n]` with decimal digits, `(False, key)` for any
 other `[key]`, and goes on. -/
