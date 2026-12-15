@@ -4783,6 +4783,7 @@ textlibs-re-compiler-isstring	proven	Lib/re/_compiler.py	isstring
 textlibs-re-compiler-hex-code	proven	Lib/re/_compiler.py	_hex_code
 textlibs-re-compiler-code	proven	Lib/re/_compiler.py	_code
 textlibs-re-compiler-compile	proven	Lib/re/_compiler.py	compile
+textlibs-re-compiler-dis	proven	Lib/re/_compiler.py	dis
 textlibs-re-compile-emit	proven	Lib/re/_compiler.py	_compile
 textlibs-re-charset-prefix-law	proven	Lib/re/_compiler.py	_get_charset_prefix,_get_iscased
 textlibs-re-charset-prefix-sound	proven	Lib/re/_compiler.py	
