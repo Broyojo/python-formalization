@@ -89,20 +89,48 @@ def codecsPyEntries : List Entry := [
     source := "StreamReader docstrings (codecs.py:429-654)"
     status := .proven, prop := ``StreamReaderAll, thm := some ``streamReaderAll_proven },
   { id := "unicodeobj-codecs-py-stream-rw", pyFile := "Lib/codecs.py"
-    pyFns := ["StreamReaderWriter.__init__", "StreamReaderWriter.read", "StreamReaderWriter.readline",
-      "StreamReaderWriter.readlines", "StreamReaderWriter.__next__", "StreamReaderWriter.write",
-      "StreamReaderWriter.writelines", "StreamReaderWriter.reset", "StreamReaderWriter.seek"]
-    statement := "StreamReaderWriter.__init__ stores stream, reader = Reader(stream, errors), writer = Writer(stream, errors), errors in that order; read/readline/readlines return the reader's method called with exactly (size) / (size, keepends) / (sizehint, keepends), write/writelines the writer's; __next__ is next(self.reader) ('T object is not an iterator' for builtins, StopIteration at the end); reset calls reader.reset() then writer.reset(); seek calls stream.seek(offset, whence), reader.reset(), and writer.reset() only when whence == 0 and then offset == 0; first exception stops."
+    pyFns := ["StreamReaderWriter.__init__", "StreamReaderWriter.__next__", "StreamReaderWriter.reset",
+      "StreamReaderWriter.seek"]
+    statement := "StreamReaderWriter.__init__ stores stream, reader = Reader(stream, errors), writer = Writer(stream, errors), errors in that order; __next__ is next(self.reader) ('T object is not an iterator' for builtins, StopIteration at the end); reset calls reader.reset() then writer.reset(); seek calls stream.seek(offset, whence), reader.reset(), and writer.reset() only when whence == 0 and then offset == 0; first exception stops."
     source := "StreamReaderWriter docstrings (codecs.py:690-745)"
     status := .proven, prop := ``StreamRWAll, thm := some ``streamRWAll_proven
     notes := "A StopIteration carrying a value is not distinguished from a bare one." },
   { id := "unicodeobj-codecs-py-stream-recoder", pyFile := "Lib/codecs.py"
     pyFns := ["StreamRecoder.__init__", "StreamRecoder.read", "StreamRecoder.readline", "StreamRecoder.readlines",
-      "StreamRecoder.__next__", "StreamRecoder.write", "StreamRecoder.writelines", "StreamRecoder.reset",
-      "StreamRecoder.seek"]
-    statement := "StreamRecoder.__init__ stores stream, encode, decode, reader = Reader(stream, errors), writer = Writer(stream, errors), errors; read(size), readline (no argument when size is None, else size), readlines (reader.read() then splitlines(keepends=True) by keyword) and __next__ pass the reader's data through self.encode(data, self.errors) and keep the first of two unpacked values; write and writelines (b''.join first: bytes/bytearray items, 'sequence item i: expected a bytes-like object, T found') pass through self.decode and return self.writer.write(...); reset calls reader.reset() then writer.reset(); seek calls reader.seek then writer.seek with (offset, whence); first exception stops."
+      "StreamRecoder.__next__", "StreamRecoder.write", "StreamRecoder.writelines", "StreamRecoder.seek"]
+    statement := "StreamRecoder.__init__ stores stream, encode, decode, reader = Reader(stream, errors), writer = Writer(stream, errors), errors; read(size), readline (no argument when size is None, else size), readlines (reader.read() then splitlines(keepends=True) by keyword) and __next__ pass the reader's data through self.encode(data, self.errors) and keep the first of two unpacked values; write and writelines (b''.join first: bytes/bytearray items, 'sequence item i: expected a bytes-like object, T found') pass through self.decode and return self.writer.write(...); seek calls reader.seek then writer.seek with (offset, whence); first exception stops."
     source := "StreamRecoder docstrings (codecs.py:787-866)"
     status := .proven, prop := ``StreamRecoderAll, thm := some ``streamRecoderAll_proven },
+  { id := "unicodeobj-codecs-py-srw-read", pyFile := "Lib/codecs.py"
+    pyFns := ["StreamReaderWriter.read"]
+    statement := "For every class, world, size and state, StreamReaderWriter.read(size) reads self.reader (instance __dict__, class, then __getattr__ as in StreamAttrSpec), its exception the result, and returns exactly what self.reader.read(size) answers (value or exception, with the state it left), size the only, positional, argument."
+    source := "codecs.py:708-710; __init__ docstring (:692-702): Reader, Writer provide the StreamReader, StreamWriter interface"
+    status := .proven, prop := ``SrwReadSpec, thm := some ``srwReadSpec_proven },
+  { id := "unicodeobj-codecs-py-srw-readline", pyFile := "Lib/codecs.py"
+    pyFns := ["StreamReaderWriter.readline"]
+    statement := "For every class, world, size, keepends and state, StreamReaderWriter.readline(size, keepends) reads self.reader, its exception the result, and returns exactly what self.reader.readline(size, keepends) answers, the two passed positionally in that order (keepends not dropped)."
+    source := "codecs.py:712-714"
+    status := .proven, prop := ``SrwReadlineSpec, thm := some ``srwReadlineSpec_proven },
+  { id := "unicodeobj-codecs-py-srw-readlines", pyFile := "Lib/codecs.py"
+    pyFns := ["StreamReaderWriter.readlines"]
+    statement := "For every class, world, sizehint, keepends and state, StreamReaderWriter.readlines(sizehint, keepends) reads self.reader, its exception the result, and returns exactly what self.reader.readlines(sizehint, keepends) answers, the two passed positionally in that order."
+    source := "codecs.py:716-718"
+    status := .proven, prop := ``SrwReadlinesSpec, thm := some ``srwReadlinesSpec_proven },
+  { id := "unicodeobj-codecs-py-srw-write", pyFile := "Lib/codecs.py"
+    pyFns := ["StreamReaderWriter.write"]
+    statement := "For every class, world, data and state, StreamReaderWriter.write(data) reads self.writer, its exception the result, and returns exactly what self.writer.write(data) answers (not None, not the reader's)."
+    source := "codecs.py:728-730; __init__ docstring (:692-702): Reader, Writer provide the StreamReader, StreamWriter interface"
+    status := .proven, prop := ``SrwWriteSpec, thm := some ``srwWriteSpec_proven },
+  { id := "unicodeobj-codecs-py-srw-writelines", pyFile := "Lib/codecs.py"
+    pyFns := ["StreamReaderWriter.writelines"]
+    statement := "For every class, world, list and state, StreamReaderWriter.writelines(list) reads self.writer, its exception the result, and returns exactly what self.writer.writelines(list) answers (no join, no write)."
+    source := "codecs.py:732-734"
+    status := .proven, prop := ``SrwWritelinesSpec, thm := some ``srwWritelinesSpec_proven },
+  { id := "unicodeobj-codecs-py-recoder-reset", pyFile := "Lib/codecs.py"
+    pyFns := ["StreamRecoder.reset"]
+    statement := "For every class, world and state, StreamRecoder.reset() reads self.reader and calls its reset(), then reads self.writer and calls its reset(), in that order, returning None whatever they answered; the first exception stops the body with the state it left (writer untouched when reader.reset() raises)."
+    source := "codecs.py:857-860"
+    status := .proven, prop := ``RecResetSpec, thm := some ``recResetSpec_proven },
   { id := "unicodeobj-codecs-py-open", pyFile := "Lib/codecs.py"
     pyFns := ["open", "EncodedFile"]
     statement := "codecs.open calls warnings.warn first (raising under an error filter before anything else); with an encoding that is not None and 'b' not in mode (str substring test; TypeErrors for bytes, None, int modes) it opens with mode + 'b'; builtins.open(filename, mode, buffering) gets exactly those three arguments; with encoding None the file is returned; otherwise lookup(encoding), info.streamreader, info.streamwriter, StreamReaderWriter(file, sr, sw, errors), srw.encoding = encoding run in order and srw is returned, and any exception in them (BaseException included) closes the file and is re-raised, unless close() raises, whose exception propagates. EncodedFile defaults file_encoding to data_encoding, looks up data then file encoding, builds StreamRecoder(file, data.encode, data.decode, file.streamreader, file.streamwriter, errors), sets data_encoding then file_encoding and returns it."

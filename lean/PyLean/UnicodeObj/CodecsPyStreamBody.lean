@@ -161,9 +161,7 @@ theorem streamReaderMiscSpec_proven : StreamReaderMiscSpec := by
 
 /-- **StreamReaderWriter.** `__init__(stream, Reader, Writer, errors)` stores `stream`, calls
 `Reader(stream, errors)` and stores the result as `reader`, then the same for `Writer`/`writer`,
-then stores `errors`; `read(size)`, `readline(size, keepends)`, `readlines(sizehint, keepends)`
-return `self.reader`'s method of the same name called with exactly those arguments, `write(data)`
-and `writelines(list)` `self.writer`'s; `__next__()` is `next(self.reader)`; `reset()` calls
+then stores `errors`; `__next__()` is `next(self.reader)`; `reset()` calls
 `self.reader.reset()` then `self.writer.reset()`; `seek(offset, whence)` calls
 `self.stream.seek(offset, whence)`, `self.reader.reset()`, and only when `whence == 0` and then
 `offset == 0`, `self.writer.reset()`; `reset` and `seek` return `None`. -/
@@ -173,8 +171,6 @@ def StreamRWSpec : Prop :=
       Step (H.call reader [stream, errors] []) (Codecs.dictSet s.1 "stream" stream, s.2) fun s1 r =>
       Step (H.call writer [stream, errors] []) (Codecs.dictSet s1.1 "reader" r, s1.2) fun s2 w =>
       Done (Codecs.dictSet (Codecs.dictSet s2.1 "writer" w) "errors" errors, s2.2) .none) ∧
-    (∀ attr meth args, srwDelegate C H X attr meth args s =
-      Step (selfGet C X attr) s fun s1 o => H.method o meth args s1) ∧
     (srwNext C H X s = Step (selfGet C X "reader") s fun s1 r => nextB H r s1) ∧
     (srwReset C H X s =
       Step (selfGet C X "reader") s fun s1 r =>
@@ -205,9 +201,8 @@ def StreamRWSpec : Prop :=
 
 theorem streamRWSpec_proven : StreamRWSpec := by
   intro σ C H X s
-  refine ⟨fun stream reader writer errors => ?_, fun attr meth args => ?_, ?_, ?_,
+  refine ⟨fun stream reader writer errors => ?_, ?_, ?_,
     fun offset whence => ?_, fun r h hb => ?_, fun r s1 h hu => ⟨fun hn => ?_, fun v hn => ?_, fun e hn => ?_⟩⟩
-  · simp only [Step_eq_bind]; rfl
   · simp only [Step_eq_bind]; rfl
   · simp only [Step_eq_bind]; rfl
   · simp only [Step_eq_bind]; rfl
@@ -398,6 +393,136 @@ theorem codecsOpenSpec_proven : CodecsOpenSpec := by
         · rfl
   · rcases hm with h | ⟨b, h | h⟩ <;> subst h <;> rfl
   · simp only [Step_eq_bind]; rfl
+
+/-! ## StreamReaderWriter's delegating methods and StreamRecoder.reset, one statement each -/
+
+theorem selfGet_dict {σ : Type} (C : SCls σ) (X : SX (St σ)) (s : St σ) (n : String) (v : Val)
+    (h : s.1.lookup n = some v) : selfGet C X n s = (s, .ok v) := by
+  simp [selfGet, selfFind, h]
+
+/-- **StreamReaderWriter.read** (codecs.py:708-710, `return self.reader.read(size)`). For every
+class, world, `size` and state: `self.reader` is read (`StreamAttrSpec`: `__dict__`, class,
+`__getattr__`), its exception the result; then that object's `read` is called with exactly the one
+positional argument `size`, and its value or exception is the result, with the state it left. When
+`reader` is in the instance `__dict__`, the result is exactly `reader.read(size)` from the start
+state. -/
+def SrwReadSpec : Prop :=
+  StreamAttrSpec ∧
+  ∀ (σ : Type) (C : SCls σ) (H : Hooks (St σ)) (X : SX (St σ)) (s : St σ) (size : Val),
+    srwRead C H X size s = Step (selfGet C X "reader") s (fun s1 r => H.method r "read" [size] s1) ∧
+    (∀ r, s.1.lookup "reader" = some r → srwRead C H X size s = H.method r "read" [size] s)
+
+theorem srwReadSpec_proven : SrwReadSpec := by
+  refine ⟨streamAttrSpec_proven, fun σ C H X s size => ⟨?_, fun r h => ?_⟩⟩
+  · simp only [Step_eq_bind]; rfl
+  · show PyS.bind' _ _ s = _
+    simp [PyS.bind', selfGet_dict C X s _ r h]
+
+/-- **StreamReaderWriter.readline** (codecs.py:712-714,
+`return self.reader.readline(size, keepends)`). For every class, world, `size`, `keepends` and
+state: `self.reader` is read, its exception the result; then its `readline` is called with exactly
+the two positional arguments `size, keepends` in that order, and its value or exception is the
+result. With `reader` in the instance `__dict__` the result is `reader.readline(size, keepends)`. -/
+def SrwReadlineSpec : Prop :=
+  StreamAttrSpec ∧
+  ∀ (σ : Type) (C : SCls σ) (H : Hooks (St σ)) (X : SX (St σ)) (s : St σ) (size keepends : Val),
+    srwReadline C H X size keepends s =
+      Step (selfGet C X "reader") s (fun s1 r => H.method r "readline" [size, keepends] s1) ∧
+    (∀ r, s.1.lookup "reader" = some r →
+      srwReadline C H X size keepends s = H.method r "readline" [size, keepends] s)
+
+theorem srwReadlineSpec_proven : SrwReadlineSpec := by
+  refine ⟨streamAttrSpec_proven, fun σ C H X s size keepends => ⟨?_, fun r h => ?_⟩⟩
+  · simp only [Step_eq_bind]; rfl
+  · show PyS.bind' _ _ s = _
+    simp [PyS.bind', selfGet_dict C X s _ r h]
+
+/-- **StreamReaderWriter.readlines** (codecs.py:716-718,
+`return self.reader.readlines(sizehint, keepends)`). For every class, world, `sizehint`, `keepends`
+and state: `self.reader` is read, its exception the result; then its `readlines` is called with
+exactly `sizehint, keepends` positionally, in that order, and its value or exception is the
+result. With `reader` in the instance `__dict__` the result is
+`reader.readlines(sizehint, keepends)`. -/
+def SrwReadlinesSpec : Prop :=
+  StreamAttrSpec ∧
+  ∀ (σ : Type) (C : SCls σ) (H : Hooks (St σ)) (X : SX (St σ)) (s : St σ) (sizehint keepends : Val),
+    srwReadlines C H X sizehint keepends s =
+      Step (selfGet C X "reader") s (fun s1 r => H.method r "readlines" [sizehint, keepends] s1) ∧
+    (∀ r, s.1.lookup "reader" = some r →
+      srwReadlines C H X sizehint keepends s = H.method r "readlines" [sizehint, keepends] s)
+
+theorem srwReadlinesSpec_proven : SrwReadlinesSpec := by
+  refine ⟨streamAttrSpec_proven, fun σ C H X s sizehint keepends => ⟨?_, fun r h => ?_⟩⟩
+  · simp only [Step_eq_bind]; rfl
+  · show PyS.bind' _ _ s = _
+    simp [PyS.bind', selfGet_dict C X s _ r h]
+
+/-- **StreamReaderWriter.write** (codecs.py:728-730, `return self.writer.write(data)`). For every
+class, world, `data` and state: `self.writer` (not `self.reader`, not `self.stream`) is read, its
+exception the result; then its `write` is called with exactly `data`, and its value (not `None`)
+or exception is the result. With `writer` in the instance `__dict__` the result is
+`writer.write(data)`. -/
+def SrwWriteSpec : Prop :=
+  StreamAttrSpec ∧
+  ∀ (σ : Type) (C : SCls σ) (H : Hooks (St σ)) (X : SX (St σ)) (s : St σ) (data : Val),
+    srwWrite C H X data s = Step (selfGet C X "writer") s (fun s1 w => H.method w "write" [data] s1) ∧
+    (∀ w, s.1.lookup "writer" = some w → srwWrite C H X data s = H.method w "write" [data] s)
+
+theorem srwWriteSpec_proven : SrwWriteSpec := by
+  refine ⟨streamAttrSpec_proven, fun σ C H X s data => ⟨?_, fun w h => ?_⟩⟩
+  · simp only [Step_eq_bind]; rfl
+  · show PyS.bind' _ _ s = _
+    simp [PyS.bind', selfGet_dict C X s _ w h]
+
+/-- **StreamReaderWriter.writelines** (codecs.py:732-734, `return self.writer.writelines(list)`).
+For every class, world, `list` and state: `self.writer` is read, its exception the result; then its
+`writelines` (not `write`, and no join here) is called with exactly `list`, and its value or
+exception is the result. With `writer` in the instance `__dict__` the result is
+`writer.writelines(list)`. -/
+def SrwWritelinesSpec : Prop :=
+  StreamAttrSpec ∧
+  ∀ (σ : Type) (C : SCls σ) (H : Hooks (St σ)) (X : SX (St σ)) (s : St σ) (lst : Val),
+    srwWritelines C H X lst s =
+      Step (selfGet C X "writer") s (fun s1 w => H.method w "writelines" [lst] s1) ∧
+    (∀ w, s.1.lookup "writer" = some w → srwWritelines C H X lst s = H.method w "writelines" [lst] s)
+
+theorem srwWritelinesSpec_proven : SrwWritelinesSpec := by
+  refine ⟨streamAttrSpec_proven, fun σ C H X s lst => ⟨?_, fun w h => ?_⟩⟩
+  · simp only [Step_eq_bind]; rfl
+  · show PyS.bind' _ _ s = _
+    simp [PyS.bind', selfGet_dict C X s _ w h]
+
+/-- **StreamRecoder.reset** (codecs.py:857-860). For every class, world and state: `self.reader` is
+read and its `reset()` called with no argument, then `self.writer` is read and its `reset()` called,
+in that order, and the result is `None` whatever the two answered; the first exception (reading
+`reader`, `reader.reset()`, reading `writer`, `writer.reset()`) is the result with the state it
+left, so `writer` is not touched when `reader.reset()` raises. With both in the instance `__dict__`:
+`reader.reset()` from the start state, then `writer.reset()` from the state it left. -/
+def RecResetSpec : Prop :=
+  StreamAttrSpec ∧
+  ∀ (σ : Type) (C : SCls σ) (H : Hooks (St σ)) (X : SX (St σ)) (s : St σ),
+    recReset C H X s =
+      Step (selfGet C X "reader") s (fun s1 r =>
+      Step (H.method r "reset" []) s1 fun s2 _ =>
+      Step (selfGet C X "writer") s2 fun s3 w =>
+      Step (H.method w "reset" []) s3 fun s4 _ => Done s4 .none) ∧
+    (∀ r w, s.1.lookup "reader" = some r → s.1.lookup "writer" = some w →
+      (∀ s1 e, H.method r "reset" [] s = (s1, .error e) → recReset C H X s = (s1, .error e)) ∧
+      (∀ s1 a, H.method r "reset" [] s = (s1, .ok a) → s1.1 = s.1 →
+        recReset C H X s = Step (H.method w "reset" []) s1 (fun s2 _ => Done s2 .none)))
+
+theorem recResetSpec_proven : RecResetSpec := by
+  have hm : ∀ (σ : Type) (C : SCls σ) (H : Hooks (St σ)) (X : SX (St σ)) (s : St σ),
+      recReset C H X s =
+        Step (selfGet C X "reader") s (fun s1 r =>
+        Step (H.method r "reset" []) s1 fun s2 _ =>
+        Step (selfGet C X "writer") s2 fun s3 w =>
+        Step (H.method w "reset" []) s3 fun s4 _ => Done s4 .none) := by
+    intro σ C H X s; simp only [Step_eq_bind]; rfl
+  refine ⟨streamAttrSpec_proven, fun σ C H X s => ⟨hm σ C H X s, fun r w hr hw => ⟨fun s1 e he => ?_, fun s1 a ha hd => ?_⟩⟩⟩
+  · rw [hm]; simp only [Step, selfGet_dict C X s _ r hr, he]
+  · have hw1 : s1.1.lookup "writer" = some w := by rw [hd]; exact hw
+    rw [hm]; simp only [Step, selfGet_dict C X s _ r hr, ha, selfGet_dict C X s1 _ w hw1]
 
 /-! ## Registry statements: each body with the primitives it is stated over -/
 

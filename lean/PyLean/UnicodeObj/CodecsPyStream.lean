@@ -328,19 +328,41 @@ def srwInit (H : Hooks (St σ)) (stream reader writer errors : Val) : PyS (St σ
   setA "errors" errors
   pure .none
 
-/-- `return self.<attr>.<meth>(*args)`: `read` (:708-710), `readline` (:712-714), `readlines`
-(:716-718), `write` (:728-730), `writelines` (:732-734) of `StreamReaderWriter`. -/
-def srwDelegate (C : SCls σ) (H : Hooks (St σ)) (X : SX (St σ)) (attr meth : String) (args : List Val) :
+/-- `StreamReaderWriter.read(self, size)`, :708-710: `return self.reader.read(size)`. -/
+def srwRead (C : SCls σ) (H : Hooks (St σ)) (X : SX (St σ)) (size : Val) : PyS (St σ) Val := do
+  let r ← selfGet C X "reader"
+  H.method r "read" [size]
+
+/-- `StreamReaderWriter.readline(self, size, keepends)`, :712-714:
+`return self.reader.readline(size, keepends)`. -/
+def srwReadline (C : SCls σ) (H : Hooks (St σ)) (X : SX (St σ)) (size keepends : Val) :
     PyS (St σ) Val := do
-  let o ← selfGet C X attr
-  H.method o meth args
+  let r ← selfGet C X "reader"
+  H.method r "readline" [size, keepends]
+
+/-- `StreamReaderWriter.readlines(self, sizehint, keepends)`, :716-718:
+`return self.reader.readlines(sizehint, keepends)`. -/
+def srwReadlines (C : SCls σ) (H : Hooks (St σ)) (X : SX (St σ)) (sizehint keepends : Val) :
+    PyS (St σ) Val := do
+  let r ← selfGet C X "reader"
+  H.method r "readlines" [sizehint, keepends]
+
+/-- `StreamReaderWriter.write(self, data)`, :728-730: `return self.writer.write(data)`. -/
+def srwWrite (C : SCls σ) (H : Hooks (St σ)) (X : SX (St σ)) (data : Val) : PyS (St σ) Val := do
+  let w ← selfGet C X "writer"
+  H.method w "write" [data]
+
+/-- `StreamReaderWriter.writelines(self, list)`, :732-734: `return self.writer.writelines(list)`. -/
+def srwWritelines (C : SCls σ) (H : Hooks (St σ)) (X : SX (St σ)) (lst : Val) : PyS (St σ) Val := do
+  let w ← selfGet C X "writer"
+  H.method w "writelines" [lst]
 
 /-- `StreamReaderWriter.__next__(self)`, :720-723: `next(self.reader)`. -/
 def srwNext (C : SCls σ) (H : Hooks (St σ)) (X : SX (St σ)) : PyS (St σ) Val := do
   let r ← selfGet C X "reader"
   nextB H r
 
-/-- `StreamReaderWriter.reset(self)`, :736-739, and `StreamRecoder.reset(self)`, :857-860. -/
+/-- `StreamReaderWriter.reset(self)`, :736-739. -/
 def srwReset (C : SCls σ) (H : Hooks (St σ)) (X : SX (St σ)) : PyS (St σ) Val := do
   let r ← selfGet C X "reader"
   let _ ← H.method r "reset" []
@@ -376,7 +398,7 @@ def recInit (H : Hooks (St σ)) (stream encode decode reader writer errors : Val
   setA "errors" errors
   pure .none
 
-/-- `data, bytesencoded = self.<meth>(data, self.errors)` (:818, :827, :833, :840, :847, :853):
+/-- `data, bytesencoded = self.<meth>(data, self.errors)` (:818, :827, :833, :840, :848, :854):
 the first item. -/
 def recCode (C : SCls σ) (H : Hooks (St σ)) (X : SX (St σ)) (meth : String) (data : Val) :
     PyS (St σ) Val := do
@@ -426,6 +448,15 @@ def recWritelines (C : SCls σ) (H : Hooks (St σ)) (X : SX (St σ)) (fuel : Nat
   let w ← selfGet C X "writer"
   H.method w "write" [d]
 
+/-- `StreamRecoder.reset(self)`, :857-860: `self.reader.reset()` then `self.writer.reset()`,
+returning `None`. -/
+def recReset (C : SCls σ) (H : Hooks (St σ)) (X : SX (St σ)) : PyS (St σ) Val := do
+  let r ← selfGet C X "reader"
+  let _ ← H.method r "reset" []
+  let w ← selfGet C X "writer"
+  let _ ← H.method w "reset" []
+  pure .none
+
 /-- `StreamRecoder.seek(self, offset, whence)`, :862-866. -/
 def recSeek (C : SCls σ) (H : Hooks (St σ)) (X : SX (St σ)) (offset whence : Val) : PyS (St σ) Val := do
   let r ← selfGet C X "reader"
@@ -456,7 +487,7 @@ def hasB (H : Hooks σ) (X : SX σ) (mode : Val) : PyS σ Bool :=
 `builtins.open` and `srwCls` the global `StreamReaderWriter`, both called through the hooks. -/
 def cOpen (H : Hooks σ) (X : SX σ) (bopen srwCls : Val) (filename mode encoding errors buffering : Val) :
     PyS σ Val := do
-  -- :916-918
+  -- :915-917
   X.warnOpen
   -- :919-922
   let mode ← match encoding with
@@ -470,7 +501,7 @@ def cOpen (H : Hooks σ) (X : SX σ) (bopen srwCls : Val) (filename mode encodin
   match encoding with
   | .none => pure file
   | _ => fun s =>
-    -- :926-931, the `try` body
+    -- :927-932, the `try` body
     let body : PyS σ Val := do
       let info ← X.lookup encoding
       let sr ← X.getattr info (lit "streamreader")
@@ -480,7 +511,7 @@ def cOpen (H : Hooks σ) (X : SX σ) (bopen srwCls : Val) (filename mode encodin
       pure srw
     match body s with
     | (s1, .ok v) => (s1, .ok v)
-    -- :932-935, `except:` catches everything: close the file, then re-raise (a `close()` that
+    -- :933-935, `except:` catches everything: close the file, then re-raise (a `close()` that
     -- raises replaces the exception)
     | (s1, .error e) =>
       match H.method file "close" [] s1 with
@@ -490,20 +521,20 @@ def cOpen (H : Hooks σ) (X : SX σ) (bopen srwCls : Val) (filename mode encodin
 /-- `codecs.EncodedFile(file, data_encoding, file_encoding, errors)`, :937-971. `recCls` is the
 global `StreamRecoder`. -/
 def encodedFile (H : Hooks σ) (X : SX σ) (recCls : Val) (file dataEnc fileEnc errors : Val) : PyS σ Val := do
-  -- :961-962
+  -- :962-963
   let fileEnc := match fileEnc with
     | .none => dataEnc
     | e => e
-  -- :963-964
+  -- :964-965
   let dataInfo ← X.lookup dataEnc
   let fileInfo ← X.lookup fileEnc
-  -- :965-966
+  -- :966-967
   let e ← X.getattr dataInfo (lit "encode")
   let d ← X.getattr dataInfo (lit "decode")
   let r ← X.getattr fileInfo (lit "streamreader")
   let w ← X.getattr fileInfo (lit "streamwriter")
   let sr ← H.call recCls [file, e, d, r, w, errors] []
-  -- :968-969
+  -- :969-970
   X.setattr sr "data_encoding" dataEnc
   X.setattr sr "file_encoding" fileEnc
   pure sr
