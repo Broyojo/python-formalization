@@ -2,6 +2,7 @@ import PyLean.DiffCore
 import PyLean.StrSearch.Diff
 import PyLean.UnicodeObj.CodecsPyModel
 import PyLean.UnicodeObj.CodecsPyStreamDiff
+import PyLean.UnicodeObj.CodecsPyReadDiff
 
 /-! Difftest handler for the `Lib/codecs.py` base classes and helpers (`fn` names start with
 `codecspy_`). The hooks implement the objects of `difftest/unicodeobj_diff.py`'s codecspy
@@ -580,6 +581,7 @@ def run (fn : String) (j : Json) : Except String Json := do
   | "codecspy_iter" => runIter j
   | "codecspy_maps" => runMaps j
   | "codecspy_stream" => CodecsPyStreamDiff.runStream j
+  | "codecspy_read" => CodecsPyReadDiff.runRead j
   | _ => throw s!"unknown fn {fn}"
 
 def handler : PyLean.Diff.Handler := fun fn j =>

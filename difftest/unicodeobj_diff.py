@@ -4765,6 +4765,188 @@ def run_codecspy_stream(c):
     return out
 
 
+
+# ---- codecspy_read: StreamReader.read / readline (Lib/codecs.py:457-610) ----
+
+class UDESub(UnicodeDecodeError):
+    pass
+
+
+RD_ATOMS = ["a", "b", "xy", "\r", "\n", "\r\n", "\r\n", "\x85", " ", " ", "\x0b", "\x0c", "\x1c",
+            "\xe9", "€", "\U0001f600", "\r\r", "\n\n"]
+
+
+def rd_text(rng, latin=False):
+    atoms = [a for a in RD_ATOMS if not latin or all(ord(ch) < 256 for ch in a)]
+    return "".join(rng.choice(atoms) for _ in range(rng.randint(0, 10)))
+
+
+def rd_bytes(rng, dec):
+    t = rd_text(rng, latin=dec == "latin1")
+    if dec in ("utf8", "ident"):
+        b = t.encode("utf-8")
+        if rng.random() < 0.25:
+            i = rng.randint(0, len(b))
+            b = b[:i] + rng.choice([b"\xff", b"\xc3", b"\xe2\x82", b"\x80"]) + b[i:]
+    elif dec == "utf16le":
+        b = t.encode("utf-16-le")
+        if rng.random() < 0.25:
+            i = 2 * rng.randint(0, len(b) // 2)
+            b = b[:i] + rng.choice([b"\x00\xdc", b"\x3d\xd8", b"a"]) + b[i:]
+    elif dec == "latin1":
+        b = t.encode("latin-1")
+    else:
+        b = bytes(rng.choice([97, 10, 13, 255]) for _ in range(rng.randint(0, 6)))
+    return b
+
+
+def rd_chunks(rng, b):
+    cuts = set(rng.sample(range(1, len(b)), min(len(b) - 1, rng.randint(0, 4)))) if len(b) > 1 else set()
+    # cut between '\r' and '\n' on purpose sometimes
+    for i in range(1, len(b)):
+        if b[i - 1:i + 1] == b"\r\n" and rng.random() < 0.5:
+            cuts.add(i)
+    out, prev = [], 0
+    for c in sorted(cuts) + [len(b)]:
+        out.append(b[prev:c])
+        prev = c
+    return [x for x in out if x] if rng.random() < 0.8 else out
+
+
+def rd_odd_chunk(rng):
+    return rng.choice([{"t": "str", "v": cps_of("a\n")}, {"t": "none"}, {"t": "int", "v": 0},
+                       {"t": "ba", "v": [97, 10]}, {"t": "bytes", "v": []}, {"t": "str", "v": []}])
+
+
+def rd_dscript_entry(rng):
+    r = rng.random()
+    if r < 0.15:
+        n = rng.randint(0, 6)
+        start = rng.randint(0, 6)
+        end = rng.randint(0, 7)
+        sub = rng.random() < 0.3
+        msg = str(UnicodeDecodeError("x", bytes(n), start, end, "r"))
+        return {"ude": [n, start, end], "udemsg": msg, "sub": sub}
+    if r < 0.2:
+        return {"uerr": "u" + str(rng.randint(0, 9))}
+    if r < 0.25:
+        return {"raise": "r" + str(rng.randint(0, 9))}
+    if r < 0.3:
+        return {"ret": rng.choice([{"t": "str", "v": cps_of("ab")}, {"t": "none"},
+                                   {"t": "tuple", "v": [{"t": "str", "v": []}]}])}
+    t = rd_text(rng)
+    return {"ret": {"t": "tuple", "v": [{"t": "str", "v": cps_of(t)},
+                                        {"t": "int", "v": rng.choice([0, 1, 2, 3, -1, 100])}]}}
+
+
+def rd_lines(rng):
+    k = rng.randint(1, 4)
+    return [{"t": "str", "v": cps_of(rng.choice(["a\n", "b\r\n", "c\r", "d\x85", "e", "\n", "f "]))}
+            for _ in range(k)]
+
+
+def rd_op(rng):
+    if rng.random() < 0.5:
+        size = rng.choice([{"t": "int", "v": v} for v in [-1, -1, 0, 1, 2, 3, 5, 72]]
+                          + [{"t": "none"}, {"t": "true"}])
+        chars = rng.choice([{"t": "int", "v": v} for v in [-1, -1, 0, 1, 2, 3, 10]]
+                           + [{"t": "true"}, {"t": "none"}])
+        first = rng.choice([{"t": "false"}, {"t": "true"}, {"t": "int", "v": 0}, {"t": "int", "v": 1}])
+        n = rng.choice([0, 1, 2, 3, 3])
+        return ["read", size, chars, first][:n + 1]
+    size = rng.choice([{"t": "none"}, {"t": "none"}] + [{"t": "int", "v": v} for v in [0, 1, 2, 4, 10]])
+    keep = rng.choice([{"t": "true"}, {"t": "false"}, {"t": "int", "v": 0}, {"t": "str", "v": []},
+                       {"t": "none"}, {"t": "int", "v": 1}])
+    n = rng.choice([0, 1, 2, 2])
+    return ["readline", size, keep][:n + 1]
+
+
+@gen("codecspy", 6)
+def gen_codecspy_read(rng):
+    dec = rng.choice(["utf8", "utf8", "utf16le", "latin1", "ident", "script"])
+    cbt = "bytes" if dec == "ident" and rng.random() < 0.8 else rng.choice(["str"] * 9 + ["bytes"])
+    b = rd_bytes(rng, dec)
+    chunks = [{"t": "bytes", "v": list(x)} for x in rd_chunks(rng, b)]
+    if rng.random() < 0.1:
+        chunks.insert(rng.randint(0, len(chunks)), rd_odd_chunk(rng))
+    case = {"mod": "unicodeobj", "fn": "codecspy_read", "dec": dec, "cbt": cbt,
+            "errors": rng.choice(["strict", "strict", "replace", "ignore"]), "chunks": chunks}
+    if dec == "script":
+        case["dscript"] = [rd_dscript_entry(rng) for _ in range(rng.randint(0, 6))]
+    init = {}
+    if rng.random() < 0.1:
+        init["bytebuffer"] = rng.choice([{"t": "bytes", "v": [0xc3]}, {"t": "ba", "v": []},
+                                         {"t": "str", "v": cps_of("x")}, {"t": "bytes", "v": [13]}])
+    if rng.random() < 0.2:
+        if cbt == "str":
+            init["charbuffer"] = rng.choice([{"t": "str", "v": cps_of(s)} for s in ["ab\r", "x\ny", "\n", "q"]]
+                                            + [{"t": "none"}])
+        else:
+            init["charbuffer"] = rng.choice([{"t": "bytes", "v": [97, 13]}, {"t": "bytes", "v": [10]}])
+    if cbt == "str" and rng.random() < 0.2:
+        init["linebuffer"] = rd_lines(rng)
+    case["init"] = init
+    case["ops"] = [rd_op(rng) for _ in range(rng.randint(1, 5))]
+    return case
+
+
+@run("codecspy_read")
+def run_codecspy_read(c):
+    import codecs
+    log = []
+    chunks = [st_dec(x, None) for x in c["chunks"]]
+
+    class Stream:
+        def read(self, *a):
+            log.append(["read", [st_enc(x) for x in a]])
+            return chunks.pop(0) if chunks else b""
+
+    dscript = list(c.get("dscript", []))
+
+    def sdecode(self, data, errors):
+        log.append(["decode", st_enc(data), st_enc(errors)])
+        if not dscript:
+            return ("", 0)
+        r = dscript.pop(0)
+        if "ude" in r:
+            n, start, end = r["ude"]
+            raise (UDESub if r["sub"] else UnicodeDecodeError)("x", bytes(n), start, end, "r")
+        if "uerr" in r:
+            raise UnicodeError(r["uerr"])
+        if "raise" in r:
+            raise ValueError(r["raise"])
+        return st_dec(r["ret"], None)
+
+    def logged(f):
+        def d(self, data, errors):
+            log.append(["decode", st_enc(data), st_enc(errors)])
+            return f(data, errors)
+        return d
+
+    dec = c["dec"]
+    ns = {"decode": {"utf8": logged(codecs.utf_8_decode), "utf16le": logged(codecs.utf_16_le_decode),
+                     "latin1": logged(codecs.latin_1_decode),
+                     "ident": logged(lambda d, e: (bytes(d), len(d))), "script": sdecode}[dec]}
+    if c["cbt"] == "bytes":
+        ns["charbuffertype"] = bytes
+    K = type("K", (codecs.StreamReader,), ns)
+    r = K(Stream(), c["errors"])
+    init = c["init"]
+    if "bytebuffer" in init:
+        r.bytebuffer = st_dec(init["bytebuffer"], None)
+    if "charbuffer" in init:
+        r.charbuffer = st_dec(init["charbuffer"], None)
+    if "linebuffer" in init:
+        r.linebuffer = [st_dec(x, None) for x in init["linebuffer"]]
+    steps = []
+    for op in c["ops"]:
+        args = [st_dec(x, None) for x in op[1:]]
+        f = r.read if op[0] == "read" else r.readline
+        res = common.py_result(lambda: st_enc(f(*args)))
+        steps.append({"res": res, "st": [st_enc(r.bytebuffer), st_enc(r.charbuffer), st_enc(r.linebuffer)]})
+    return {"steps": steps, "log": log}
+
+
 active = [(w, f) for s, w, f in GENS if SLICE in (None, s)]
 pending = [c for s, c in ONCE if SLICE in (None, s)]
 total_weight = sum(w for w, _ in active)
