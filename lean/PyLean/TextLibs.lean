@@ -101,6 +101,9 @@ import PyLean.TextLibs.GlobRefute
 import PyLean.TextLibs.GlobRec
 import PyLean.TextLibs.GlobSelProps
 import PyLean.TextLibs.GlobSelRun
+import PyLean.TextLibs.StringModTplThm
+import PyLean.TextLibs.StringModCap
+import PyLean.TextLibs.StringModFmtThm
 
 /-!
 Text and binary formats, CPython 3.15.2. `Modules/_struct.c` is modelled in
@@ -1007,6 +1010,104 @@ def textwrapEntries : List Entry := [
     source := "Lib/textwrap.py:447-469", status := .proven
     prop := ``IndentExact, thm := some ``indentExact_proven
     notes := twScope ++ " The predicate is a fallible function of the line index and line returning the truth value of its result, so a raising __bool__ is one of its errors. Wrong functions rejected on 3.15.2: strip(' ') for isspace, split('\\n'), 'is True' on the predicate result, predicate(line.rstrip())." }
+]
+
+def strDiff : String :=
+  "Difftest (difftest/textlibs_diff.py, string area: capwords on str and duck-typed split, default Template and subclasses with matches from the real re, fallible mappings, ChainMap keywords, raising __str__, _compile_pattern / __get__ / __init_subclass__ with a recording re.compile, Formatter with overridden methods and a fallible parse): whole textlibs mix 17000/17000 on seeds 1, 2, 3; string only 30000/30000 on seed 7."
+
+def strTplScope : String :=
+  "Scope: the Template theorems are for the default class (delimiter '$', the default idpattern, flags re.IGNORECASE); subclass patterns are modelled (Pat: the matches and groups re gives, a missing group raising IndexError) and difftested but not in a theorem. Mapping values are any type with a fallible str(); the mapping a fallible __getitem__. " ++ strDiff
+
+def strFmtScope : String :=
+  "Scope: every method is stated for an arbitrary self (each method overridable) and arbitrary fallible builtins (str, repr, ascii, format, getattr, __getitem__); callbacks are functions of their arguments; parse results are 4-tuples of str/None as documented; used_args is kept as its distinct keys in insertion order. " ++ strDiff
+
+/-- `Lib/string/__init__.py` (capwords, Template, Formatter). -/
+def stringModEntries : List Entry := [
+  { id := "textlibs-string-capwords", pyFile := "Lib/string/__init__.py", pyFns := ["capwords"]
+    statement := "capwords(s, sep) for every str s and sep (None or str): '' as sep raises ValueError('empty separator'); otherwise the words of s.split(sep) are each str.capitalize'd in order and joined by sep, or by one space for None, the join raising OverflowError past PY_SSIZE_T_MAX; for any other object, its split(sep) is called (its exception propagates), a non-str item raises the descriptor TypeError of str.capitalize, and the items are joined the same way."
+    source := "Lib/string/__init__.py:37-48", status := .proven
+    prop := ``StringMod.CapwordsSpec, thm := some ``StringMod.capwordsSpec_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated copies of string/__init__.py, string area, 4000 cases): str.title (capwords 298/467), split(sep or ' ') (375/467), '' as joiner (444/467), item.capitalize() instead of str.capitalize (453/467). " ++ "Composes the reviewed str.split (StrSearch.strSplit), str.capitalize (CaseDocSpec) and _PyUnicode_JoinArray (JoinSpec, JoinErrors). " ++ strDiff },
+  { id := "textlibs-string-template-get", pyFile := "Lib/string/__init__.py", pyFns := ["_TemplatePattern.__get__"]
+    statement := "_TemplatePattern.__get__(instance, cls) for every cls._compile_pattern: cls None gives the descriptor and calls nothing; else what cls._compile_pattern() returns or raises, with its class effect; with the default _compile_pattern the compiled pattern is cached, so a later call returns it without re.compile or any change."
+    source := "Lib/string/__init__.py:57-60", status := .proven
+    prop := ``StringMod.TpGetSpec, thm := some ``StringMod.tpGetSpec_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated copies of string/__init__.py, string area, 4000 cases): 'instance is None' for 'cls is None' (tget 28/153), no None check (125/153), Template._compile_pattern for cls._compile_pattern (28/153). " ++ strTplScope },
+  { id := "textlibs-string-init-subclass", pyFile := "Lib/string/__init__.py", pyFns := ["Template.__init_subclass__"]
+    statement := "Template.__init_subclass__ for every super().__init_subclass__() and cls._compile_pattern: the super call first (its exception propagates, nothing compiled), then cls._compile_pattern() (its exception propagates, its class effect stays), returning None; with the default _compile_pattern a subclass without its own pattern ends with a compiled pattern and flags not None."
+    source := "Lib/string/__init__.py:78-80", status := .proven
+    prop := ``StringMod.InitSubclassSpec, thm := some ``StringMod.initSubclassSpec_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated copies of string/__init__.py, string area, 4000 cases): no super call (tinitsub 112/133), no _compile_pattern (43/133), compile before super (117/133). " ++ strTplScope },
+  { id := "textlibs-string-compile-pattern", pyFile := "Lib/string/__init__.py", pyFns := ["Template._compile_pattern"]
+    statement := "_compile_pattern for every class state and re.compile: an re.Pattern in the class's own __dict__ is returned with nothing called or changed; otherwise flags becomes re.IGNORECASE if None, then re.compile gets the own pattern object, or for the descriptor the verbose text built from re.escape(delimiter), idpattern and braceidpattern or idpattern, with flags | re.VERBOSE; success caches and returns the result; an exception propagates with flags already set."
+    source := "Lib/string/__init__.py:83-109", status := .proven
+    prop := ``StringMod.CompilePatternSpec, thm := some ``StringMod.compilePatternSpec_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated copies of string/__init__.py, string area, 4000 cases): flags not stored (tcompile 115/153), bid = idpattern (140/153), no re.escape (114/153), no caching (61/153), isinstance(re.Pattern) check dropped (113/153). " ++ strTplScope },
+  { id := "textlibs-string-compile-default", pyFile := "Lib/string/__init__.py", pyFns := ["Template._compile_pattern"]
+    statement := "For the default Template class, _compile_pattern calls re.compile with exactly the 3.15.2 pattern text and flags 66 (IGNORECASE | VERBOSE) and leaves the class with that pattern and flags re.IGNORECASE."
+    source := "Lib/string/__init__.py:63-109", status := .proven
+    prop := ``StringMod.CompileDefault, thm := some ``StringMod.compileDefault_proven
+    notes := "Pattern text and flags (98 with the re.UNICODE bit re adds for str patterns; 66 as passed) checked on 3.15.2. " ++ strTplScope },
+  { id := "textlibs-string-invalid", pyFile := "Lib/string/__init__.py", pyFns := ["Template._invalid"]
+    statement := "_invalid(mo) for every template and match whose invalid group starts at i ≤ len(template): ValueError('Invalid placeholder in string: line L, col C') with (L, C) = (1, 1) for an empty prefix, else the number of str.splitlines line breaks before i plus one, and i minus the end of the last break (CRLF one break; \\v, \\f, \\x1c-\\x1e, \\x85, \\u2028, \\u2029 breaks), with eight runs checked on 3.15.2."
+    source := "Lib/string/__init__.py:116-126", status := .proven
+    prop := ``StringMod.InvalidSpec, thm := some ``StringMod.invalidSpec_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated copies of string/__init__.py, string area, 4000 cases): colno + 1 (tsub 419/571), lines by split('\\n') (555/571), lineno by count('\\n') (555/571). " ++ "lineColSpec is defined from the line-break ends (breakEnds), independent of the splitlines model; invalidLC_spec proves the mirror equal to it. " ++ strTplScope },
+  { id := "textlibs-string-lookup", pyFile := "Lib/string/__init__.py", pyFns := ["Template.substitute", "Template.safe_substitute"]
+    statement := "The mapping substitute and safe_substitute look names up in: with no positional mapping, the keyword dict (a missing name raises KeyError(name)); with a mapping and no keywords, the mapping's own __getitem__; with both, ChainMap(kws, mapping): keywords first, then the mapping, whose KeyError becomes KeyError(name) while any other exception propagates."
+    source := "Lib/string/__init__.py:128-133", status := .proven
+    prop := ``StringMod.LookupSpec, thm := some ``StringMod.lookupSpec_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated copies of string/__init__.py, string area, 4000 cases): ChainMap(mapping, kws) (tsub 570/571). " ++ strTplScope },
+  { id := "textlibs-string-substitute", pyFile := "Lib/string/__init__.py", pyFns := ["Template.substitute", "Template.__init__"]
+    statement := "Template(t).substitute(mapping, **kws) for the default class and every t, mapping and keywords: a str t gives, in order, each character outside a placeholder, '$' for '$$', str(lookup(name)) for $name and ${name} (ASCII identifiers), the first exception of a lookup or str() propagating, and an invalid '$' raising ValueError('Invalid placeholder in string: line L, col C') at the lineColSpec of the text through that '$'; a bytes or other t raises re's TypeError."
+    source := "Lib/string/__init__.py:111-146", status := .proven
+    prop := ``StringMod.SubstituteDefault, thm := some ``StringMod.substituteDefault_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated copies of string/__init__.py, string area, 4000 cases): ChainMap(mapping, kws) (tsub 570/571), braced before named (569/571), '$' for self.delimiter (568/571); for __init__: str(template) (541/571), template.strip() (471/571), last character dropped (325/571). " ++ "The documented $-syntax is piecesD (StringModTplProps), independent of the pattern scan scanD; subWith_scanD proves the sub loop equals the concatenation over it. " ++ strTplScope },
+  { id := "textlibs-string-safe-substitute", pyFile := "Lib/string/__init__.py", pyFns := ["Template.safe_substitute", "Template.__init__"]
+    statement := "Template(t).safe_substitute(mapping, **kws) for the default class and every input: as substitute, except that a KeyError from the lookup or from str() of the value leaves the placeholder text as written, and an invalid '$' stays '$'; any other exception propagates; a non-str t raises re's TypeError."
+    source := "Lib/string/__init__.py:111-168", status := .proven
+    prop := ``StringMod.SafeSubstituteDefault, thm := some ``StringMod.safeSubstituteDefault_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated copies of string/__init__.py, string area, 4000 cases): except Exception (tsafe 582/585), invalid '$' to '' (388/585), str() outside the try (584/585). " ++ strTplScope },
+  { id := "textlibs-string-is-valid", pyFile := "Lib/string/__init__.py", pyFns := ["Template.is_valid"]
+    statement := "Template(t).is_valid() for the default class and every t: True exactly when the documented $-syntax of t has no invalid '$'; a non-str t raises re's TypeError."
+    source := "Lib/string/__init__.py:170-181", status := .proven
+    prop := ``StringMod.IsValidDefault, thm := some ``StringMod.isValidDefault_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated copies of string/__init__.py, string area, 4000 cases): continue on invalid (tvalid 204/307), unrecognized-group check dropped (305/307), braced test dropped (276/307). " ++ strTplScope },
+  { id := "textlibs-string-get-identifiers", pyFile := "Lib/string/__init__.py", pyFns := ["Template.get_identifiers"]
+    statement := "Template(t).get_identifiers() for the default class and every t: the names of the $name and ${name} placeholders in order of first appearance, each once (invalid '$' and '$$' skipped); a non-str t raises re's TypeError."
+    source := "Lib/string/__init__.py:183-197", status := .proven
+    prop := ``StringMod.GetIdentifiersDefault, thm := some ``StringMod.getIdentifiersDefault_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated copies of string/__init__.py, string area, 4000 cases): no dedup (tids 246/249), sorted (240/249), named only (194/249). " ++ strTplScope },
+  { id := "textlibs-string-vformat", pyFile := "Lib/string/__init__.py", pyFns := ["Formatter.vformat"]
+    statement := "Formatter.vformat for every self and input: one self._vformat(format_string, args, kwargs, set(), 2) with auto index 0 (its exception propagates), then one self.check_unused_args with the set it filled and the same args and kwargs (its exception propagates, its value dropped); returns the text."
+    source := "Lib/string/__init__.py:212-216", status := .proven
+    prop := ``StringMod.VformatExact, thm := some ``StringMod.vformatExact_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated copies of string/__init__.py, string area, 4000 cases): depth 1 (fvformat 446/457), check_unused_args not called (425/457), called with set() (443/457). " ++ strFmtScope },
+  { id := "textlibs-string-vformat-loop", pyFile := "Lib/string/__init__.py", pyFns := ["Formatter._vformat"]
+    statement := "Formatter._vformat for every self and input, step by step: below depth 0 ValueError('Max string recursion exceeded') with no parse; else one self.parse call, whose items are consumed in order: literal text appended; for a field, the first part of formatter_field_name_split (an int for Unicode decimal digits, ValueError past PY_SSIZE_T_MAX), the numbering ValueErrors and str(index) prefix, self.get_field, the key added to used_args, self.convert_field, self._vformat of the spec at depth-1, self.format_field, each exception at once; the iteration's own exception after the last item; else the joined text."
+    source := "Lib/string/__init__.py:218-270", status := .proven
+    prop := ``StringMod.VformatIExact, thm := some ``StringMod.vformatIExact_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated copies of string/__init__.py, string area, 4000 cases): auto index += 2 (fvformat 439/457), 'is not False' for truthiness (302/457), depth not decremented (436/457), literal dropped before a field (447/457), field_name added to used_args (454/457). " ++ "firstKey is stated over toDecimalDigit and the decimal value; fnsFirst_spec proves the formatter_field_name_split first part equal to it (firstKey_instances checked on 3.15.2). " ++ strFmtScope },
+  { id := "textlibs-string-get-value", pyFile := "Lib/string/__init__.py", pyFns := ["Formatter.get_value"]
+    statement := "Formatter.get_value(key, args, kwargs) for every input: an int key is args[key], a str key kwargs[key], through the objects' own __getitem__ (IndexError('tuple index out of range'), KeyError(key) and any other exception propagating)."
+    source := "Lib/string/__init__.py:272-276", status := .proven
+    prop := ``StringMod.GetValueSpec, thm := some ``StringMod.getValueSpec_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated copies of string/__init__.py, string area, 4000 cases): '' past the end of args (fgetfield 193/234), kwargs.get (177/234), args[-key-1] (195/234). " ++ strFmtScope },
+  { id := "textlibs-string-convert-field", pyFile := "Lib/string/__init__.py", pyFns := ["Formatter.convert_field"]
+    statement := "Formatter.convert_field(value, conversion) for every value and conversion: None returns value; 's', 'r', 'a' return str(value), repr(value), ascii(value) (their exception propagates); any other str raises ValueError('Unknown conversion specifier ' + conversion) with the raw text."
+    source := "Lib/string/__init__.py:284-294", status := .proven
+    prop := ``StringMod.ConvertFieldSpec, thm := some ``StringMod.convertFieldSpec_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated copies of string/__init__.py, string area, 4000 cases): 's' gives repr (fconv 227/237), unknown returns the value (106/237), {0!r} in the message (106/237). " ++ strFmtScope },
+  { id := "textlibs-string-parse", pyFile := "Lib/string/__init__.py", pyFns := ["Formatter.parse"]
+    statement := "Formatter.parse(format_string): None or a non-str raises TypeError('expected str, got <type>'); for a str, a lazy iterator whose items followed by its stopping exception are exactly the list or exception of the whole formatter_parser run, every item being (literal, None, None, None) or (literal, name, spec, conversion) with name and spec str and conversion None or one character."
+    source := "Lib/string/__init__.py:296-305", status := .proven
+    prop := ``StringMod.ParseSpec, thm := some ``StringMod.parseSpec_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated copies of string/__init__.py, string area, 4000 cases): eager list() (fvformat 422/457), str(format_string) (fparse 245/251), empty items filtered (fvformat 422/457). " ++ "The parser itself is the unicode_format.h model (markupNext, formatterParser), difftested by unicodeobj fmt_parser. " ++ strFmtScope },
+  { id := "textlibs-string-get-field", pyFile := "Lib/string/__init__.py", pyFns := ["Formatter.get_field"]
+    statement := "Formatter.get_field(field_name, args, kwargs) for every self and input: the first part (firstKey: '' when empty, an int for Unicode decimal digits, ValueError('Too many decimal digits in format string') past PY_SSIZE_T_MAX even before other characters, else the str) before any call; one self.get_value(first, args, kwargs); then the rest walked by the field-name iterator, each step followed at once by getattr or obj[key]; returns (obj, first)."
+    source := "Lib/string/__init__.py:307-323", status := .proven
+    prop := ``StringMod.GetFieldSpec, thm := some ``StringMod.getFieldSpec_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated copies of string/__init__.py, string area, 4000 cases): is_attr inverted (fgetfield 163/234), returns field_name (202/234), get_value(str(first)) (80/234). " ++ "The iterator steps are the unicode_format.h model (fieldNameNext), difftested by unicodeobj fmt_fieldsplit. " ++ strFmtScope }
 ]
 
 def entries : List Entry := [
@@ -4303,6 +4404,6 @@ def entries : List Entry := [
     source := ":1529-1579 (docstring obs-local-part = word *(\".\" word))", status := .proven
     prop := ``PyLean.TextLibs.Email.ObsLocalPartFull, thm := some ``PyLean.TextLibs.Email.obsLocalPartFull_proven
     notes := "EmailLex.lean obsLocalLoop/getObsLocalPart (difftested in the email area), EmailAccessAddr.lean (obsLoop_shape by induction on the loop), EmailAccessGen.lean (obsLoop_defects: the loop adds only its three defects; olpFinish_eq; obsLoop_rd by induction on the loop, with getWord_ty/getCfws_ty for the element types). Wrong functions: dropping the CFWS alternative of the trailing check (:1572-1574) fails ObsLocalEdgeSpec on 'a. ' (3.15.2 flags it); resetting last_non_ws_was_dot on CFWS fails 'a. .b' and ObsLocalRepeatSpec; dropping its reset after get_word (:1556) flags 'a.b.c' and fails ObsLocalRepeatSpec; dropping the reset after a misplaced backslash (:1549) fails it on 'a.\\\\.b'; checking \"missing '.'\" only when len(obs_local_part) == 1 fails ObsLocalMissingSpec on 'a.b c' (obsLoop_md by induction on the loop), flagging after a dot fails 'a.b.c', not flagging after a misplaced backslash fails 'a.\\\\b', skipping the check before CFWS fails '\\\\(c)'; testing only obs_local_part[0] for a leading dot fails ' .a'; setting the type without defects fails the general statement. EmailObsStop.lean (ObsLocalStopSpec: olpLoop_ok/olpLoop_run/olpLoop_fail/olpLoop_err by induction on the loop and its runs). Wrong functions for the stop: `while value:` (dropping the PHRASE_ENDS test of :1534) raises from get_word on '@b' for 'a@b', which no OlpFail allows and the run refutes; returning '' as the remainder fails the run statement and 'a@b'; stopping at a backslash fails '\\\\@x'; raising at a CFWS_LEADER instead of calling get_cfws fails the converse. EmailObsStop.lean ObsLocalDefectsSpec (obsLoop_ds by induction on the loop: o.ds = olpDs false false o.kids ++ edge defects; olpDs_count_bs: the misplaced-backslash count equals the misplaced-special elements). Wrong functions: flagging only the first misplaced backslash gives 'BBa' one such defect (3.15.2 two), failing the sequence, the count and the run; moving the defect before the missing-'.' check or after the edges fails the order. Smoke-tested on 3.15.2." }
-] ++ plistReaderEntries ++ ntpathEntries ++ posixpathEntries ++ plistBinaryEntries ++ difflibHtmlEntries ++ urllibFinishEntries ++ fnmatchEntries ++ globEntries ++ shlexObjEntries ++ textwrapEntries
+] ++ plistReaderEntries ++ ntpathEntries ++ posixpathEntries ++ plistBinaryEntries ++ difflibHtmlEntries ++ urllibFinishEntries ++ fnmatchEntries ++ globEntries ++ shlexObjEntries ++ textwrapEntries ++ stringModEntries
 
 end PyLean.TextLibs

@@ -9888,8 +9888,9 @@ class StringArea:
             return
         k = cls.cls_for(c["pat"]["custom"])
         ms = []
-        for mo in k.pattern.finditer(txt(c["tmpl"]["t"])):
-            inv = mo.group("invalid") if "invalid" in k.pattern.groupindex else None
+        pat = k.pattern if isinstance(k.pattern, re.Pattern) else re.compile(k.pattern, (re.I if k.flags is None else k.flags) | re.X)
+        for mo in pat.finditer(txt(c["tmpl"]["t"])):
+            inv = mo.group("invalid") if "invalid" in pat.groupindex else None
             ms.append({"esc": cls.enc_group(mo, "escaped"), "named": cls.enc_group(mo, "named"),
                        "braced": cls.enc_group(mo, "braced"), "invalid": cls.enc_group(mo, "invalid"),
                        "inv": mo.start("invalid") if inv is not None else 0, "whole": cps(mo.group()),
@@ -9998,7 +9999,6 @@ class StringArea:
         tm = c["tmpl"]
         t = txt(tm["t"]) if "t" in tm else (b"x$a" if "tb" in tm else 5)
         k = _string_mod.Template if c["pat"] == "default" else cls.cls_for(c["pat"]["custom"])
-        obj = k(t)
         kws = {txt(a): cls.tv(v) for a, v in c["kws"]}
         args = ()
         if c["map"] is not None:
@@ -10015,12 +10015,12 @@ class StringArea:
             args = (Mp(),)
         fn = c["fn"]
         if fn == "string.tsub":
-            return common.py_result(lambda: cps(obj.substitute(*args, **kws)))
+            return common.py_result(lambda: cps(k(t).substitute(*args, **kws)))
         if fn == "string.tsafe":
-            return common.py_result(lambda: cps(obj.safe_substitute(*args, **kws)))
+            return common.py_result(lambda: cps(k(t).safe_substitute(*args, **kws)))
         if fn == "string.tvalid":
-            return common.py_result(obj.is_valid)
-        return common.py_result(lambda: [cps(i) for i in obj.get_identifiers()])
+            return common.py_result(lambda: k(t).is_valid())
+        return common.py_result(lambda: [cps(i) for i in k(t).get_identifiers()])
 
     @staticmethod
     def enc_src(p):
