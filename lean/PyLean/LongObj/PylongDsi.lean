@@ -879,7 +879,7 @@ theorem byteEstimate_zero : byteEstimate 0 = 1 := by decide +kernel
 
 theorem whichOf_true (x : Nat) : whichOf true x = x - x >>> 1 := by simp [whichOf]
 
-/-- `pow256` as `compute_powers` returns it (:365): the powers `256**k` for exactly the
+/-- `pow256` as `compute_powers` returns it (:366): the powers `256**k` for exactly the
 keys the recursion asks for, each key above 50000 and at most `w`. -/
 theorem pow256_facts (w : Nat) : ∃ d, computePowersNat w 256 100000 true = .ok d ∧
     (∀ k v, (k, v) ∈ d → v = 256 ^ k ∧ ∃ x, Reach 100000 w x ∧ 100000 < x ∧ k = x - x >>> 1) ∧
@@ -904,7 +904,7 @@ theorem pow256_facts (w : Nat) : ∃ d, computePowersNat w 256 100000 true = .ok
     rw [h0] at this
     simp [dGet] at this
 
-/-- `rpow256` (:366): `(1/D256)**k`, exact, for the same keys. -/
+/-- `rpow256` (:367): `(1/D256)**k`, exact, for the same keys. -/
 theorem rpow_facts (w : Nat) : ∃ rp,
     computePowers Dec.mul Dec.pow recip256 w 100000 true = .ok rp ∧
     ∀ x, Reach 100000 w x → 100000 < x →
@@ -1482,7 +1482,7 @@ theorem strToInt_proven : StrToIntExact := by
 
 /-- `_pylong.int_to_decimal(n)` is `Decimal(n)` for every `int` `n`: sign `n < 0`,
 coefficient `|n|`, exponent 0 (`Decimal.as_tuple()` is `(n < 0, digits of |n|, 0)`),
-through the `compute_powers` split at 200 bits and the recursion of :146-165, for
+through the `compute_powers` split at 200 bits and the recursion of :157-173, for
 negative `n` through `-result` (:173-175). -/
 def IntToDecimalExact : Prop :=
   ∀ n : Int, intToDecimal n = .ok ⟨decide (n < 0), n.natAbs, 0⟩
