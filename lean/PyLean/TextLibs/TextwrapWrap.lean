@@ -190,13 +190,13 @@ theorem fixFrom_filter (q : Nat → Bool) (h32 : q 32 = false) : ∀ (p : Option
     · rename_i h; rw [h.1]; simp [h32]
     · rfl
 
-/-- `_split_chunks`, `Lib/textwrap.py:341-343`: the munged text (`MungeExact`) cut into chunks that
-spell it, each non-empty and either all whitespace or without any; with `replace_whitespace` the
-whitespace chunks are spaces. An error of `_munge_whitespace` propagates. -/
+/-- `_split_chunks`, `Lib/textwrap.py:341-343`: `_split` (`SplitChunks`) of the munged text
+(`MungeExact`), so chunks that spell it, each non-empty and either all whitespace or without any; with
+`replace_whitespace` the whitespace chunks are spaces. An error of `_munge_whitespace` propagates. -/
 def SplitChunksWhole : Prop :=
   ∀ (c : Cfg) (text : List Nat),
     (∀ e, munge c text = .error e → splitChunks c text = .error e) ∧
-    ∀ m, munge c text = .ok m → ∃ ch, splitChunks c text = .ok ch ∧ ch.flatten = m ∧
+    ∀ m, munge c text = .ok m → ∃ ch, splitChunks c text = .ok ch ∧ ch = split c m ∧ ch.flatten = m ∧
       (∀ x ∈ ch, x ≠ [] ∧ (allWs x = true ∨ noWs x = true)) ∧
       (c.replaceWs = true → ∀ x ∈ ch, allWs x = true → ∀ y ∈ x, y = 32)
 
@@ -223,7 +223,7 @@ theorem splitChunksWhole_proven : SplitChunksWhole := by
   refine ⟨fun e he => by simp [splitChunks, he]; rfl, ?_⟩
   intro m hm
   obtain ⟨s1, s2, -⟩ := splitChunks_proven c m
-  refine ⟨split c m, by simp [splitChunks, hm]; rfl, s1, s2, ?_⟩
+  refine ⟨split c m, by simp [splitChunks, hm]; rfl, rfl, s1, s2, ?_⟩
   intro hr x hx hw y hy
   apply munge_replace c text m hr hm y
   · rw [← s1]; exact List.mem_flatten.mpr ⟨x, hx, hy⟩
@@ -239,7 +239,9 @@ theorem wrapM_err (c : Cfg) (text : List Nat) (e : PyExc) (hm : munge c text = .
   simp only [wrapM, splitChunks, hm]; rfl
 
 /-- `TextWrapper.wrap`, `Lib/textwrap.py:347-359`, for every text and every attribute. Errors of
-`_munge_whitespace` come first, then the two checks of `_wrap_chunks`. With indents of at most
+`_munge_whitespace` come first; otherwise it is `_wrap_chunks` of the chunks of `_split_chunks`, put
+through `_fix_sentence_endings` when `fix_sentence_endings` is set, so the two checks of `_wrap_chunks`
+come next. With indents of at most
 `width` (the narrowing of `textlibs-textwrap-terminates`) it returns; without `max_lines` the lines hold
 the munged text (all of it, or all but whitespace under `drop_whitespace`, or all but spaces when the
 sentence fix doubled some); with `max_lines` there are at most `max(max_lines, 1)` lines; with
@@ -248,6 +250,7 @@ def WrapWhole : Prop :=
   ∀ (c : Cfg) (text : List Nat),
     (∀ e, munge c text = .error e → wrapM c text = .error e) ∧
     ∀ m, munge c text = .ok m →
+      wrapM c text = wrapChunks c.toTW (if c.fixSE then fixSentenceEndings (split c m) else split c m) ∧
       (c.width ≤ 0 → wrapM c text = .error (.valueError s!"invalid width {c.width} (must be > 0)")) ∧
       (0 < c.width → tooBig c.toTW = true → wrapM c text = .error (.valueError "placeholder too large for max width")) ∧
       ((c.initial.length : Int) ≤ c.width → (c.subsequent.length : Int) ≤ c.width → 0 < c.width →
@@ -269,6 +272,7 @@ theorem wrapWhole_proven : WrapWhole := by
   intro c text
   refine ⟨fun e he => wrapM_err c text e he, ?_⟩
   intro m hm
+  refine ⟨wrapM_eq c text m hm, ?_⟩
   rw [wrapM_eq c text m hm]
   generalize hch : (if c.fixSE then fixSentenceEndings (split c m) else split c m) = ch
   have herr := wrapErrors_proven c.toTW ch
@@ -471,7 +475,7 @@ theorem modWrapFill_proven : ModWrapFill := by
       exact ⟨by rw [hW, hwe], by rw [hF, (fillLines_proven c text).1 _ hwe]⟩
     | ok m =>
       left
-      obtain ⟨-, -, hsucc⟩ := (wrapWhole_proven c text).2 m hm
+      obtain ⟨-, -, -, hsucc⟩ := (wrapWhole_proven c text).2 m hm
       obtain ⟨ls, hls, k1, -, -, -, k5⟩ := hsucc (by simp [c, twInit]; omega) (by simp [c, twInit]; omega) hwp
         (by simp [c, twInit, tooBig])
       have hfl := (fillLines_proven c text).2 ls hls

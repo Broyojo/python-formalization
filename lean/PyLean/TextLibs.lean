@@ -20,6 +20,11 @@ import PyLean.TextLibs.ShlexProps
 import PyLean.TextLibs.ShlexObjProps
 import PyLean.TextLibs.ShlexStep
 import PyLean.TextLibs.TextwrapProps
+import PyLean.TextLibs.TextwrapSplit
+import PyLean.TextLibs.TextwrapMunge
+import PyLean.TextLibs.TextwrapDedent
+import PyLean.TextLibs.TextwrapWrap
+import PyLean.TextLibs.TextwrapShorten
 import PyLean.TextLibs.QuopriProps
 import PyLean.TextLibs.HtmlProps
 import PyLean.TextLibs.DifflibHunks
@@ -913,6 +918,72 @@ def shlexObjEntries : List Entry := [
     source := "Lib/shlex.py:341-343", status := .proven
     prop := ``PrintTokensSpec, thm := some ``printTokensSpec_proven
     notes := "print to sys.stdout assumed to succeed. Wrong functions rejected on 3.15.2: loop until eof (2992/3000), str for repr (2879), 'Token:' without the space (2879)." }
+]
+
+/-- Scope of the textwrap model (TextwrapFull.lean): attributes have their documented types; flags are
+truth values, and `break_on_hyphens` also records `is True`; an unknown keyword's TypeError drops the
+"Did you mean" suggestion. -/
+def twScope : String :=
+  "Scope: attributes of their documented types (flags as truth values; break_on_hyphens also records 'is True'); the 'Did you mean' suffix of unknown-keyword TypeErrors is not modelled. Difftest (difftest/textlibs_diff.py, textwrap area: TextWrapper methods with every keyword, module wrap/fill/shorten, dedent with str and failing objects, indent with fallible predicates): whole textlibs mix 17000/17000 on seeds 1, 2, 3."
+
+/-- The `TextWrapper` methods and module functions of `Lib/textwrap.py` beyond `_wrap_chunks`, kept out of
+`entries`'s literal. -/
+def textwrapEntries : List Entry := [
+  { id := "textlibs-textwrap-init-stores", pyFile := "Lib/textwrap.py", pyFns := ["TextWrapper.__init__"]
+    statement := "TextWrapper(**kws) is a TypeError naming the first unknown keyword, or stores each of the twelve keywords or its default."
+    source := "Lib/textwrap.py:112-137", status := .proven
+    prop := ``TwInitStores, thm := some ``twInitStores_proven
+    notes := twScope ++ " TextwrapFull.lean twInit/construct; TextwrapMunge.lean. Wrong functions rejected on 3.15.2 (mutated textwrap.py copies in a subprocess with a timeout): tabsize stored as 8, drop_whitespace negated, default placeholder ' ...', bool(break_on_hyphens) stored." },
+  { id := "textlibs-textwrap-munge", pyFile := "Lib/textwrap.py", pyFns := ["TextWrapper._munge_whitespace"]
+    statement := "_munge_whitespace is str.expandtabs(tabsize) (with its C int and length OverflowErrors) when expand_tabs, then each of \\t\\n\\x0b\\x0c\\r and space made a space when replace_whitespace."
+    source := "Lib/textwrap.py:143-154", status := .proven
+    prop := ``MungeExact, thm := some ``mungeExact_proven
+    notes := twScope ++ " expandtabs mirrors Objects/unicodeobject.c:11609-11682 (two passes). Wrong functions rejected on 3.15.2: expandtabs() without tabsize, translate before expandtabs, the replace_whitespace test negated, \\x0b left out of the table." },
+  { id := "textlibs-textwrap-split", pyFile := "Lib/textwrap.py", pyFns := ["TextWrapper._split"]
+    statement := "_split chunks spell the text, are non-empty and all or no whitespace, never two whitespace runs in a row; with break_on_hyphens not True they alternate, with it True non-whitespace is cut only next to a hyphen, and always after the hyphen of a letters-hyphen-letters compound."
+    source := "Lib/textwrap.py:157-177", status := .proven
+    prop := ``SplitChunks, thm := some ``splitChunks_proven
+    notes := twScope ++ " The two regexes (wordsep_re, wordsep_simple_re, :77-104) are modelled as tokenizers (TextwrapFull.lean tokH/tokS); the difftest and exhaustive checks of all short strings over an edge alphabet (3.3M strings) agree with re. Wrong functions rejected on 3.15.2: truth value instead of 'is True', empty chunks kept, wordsep_simple_re always." },
+  { id := "textlibs-textwrap-fix-sentences", pyFile := "Lib/textwrap.py", pyFns := ["TextWrapper._fix_sentence_endings"]
+    statement := "_fix_sentence_endings turns chunk i into two spaces exactly when it is one space and chunk i-1 ends a sentence by sentence_end_re; nothing else changes."
+    source := "Lib/textwrap.py:179-195", status := .proven
+    prop := ``FixSentences, thm := some ``fixSentences_proven
+    notes := twScope ++ " Wrong functions rejected on 3.15.2: no patsearch test, loop to len-2, [A-Za-z] in sentence_end_re, i += 3 after a fix." },
+  { id := "textlibs-textwrap-split-chunks", pyFile := "Lib/textwrap.py", pyFns := ["TextWrapper._split_chunks", "TextWrapper._munge_whitespace", "TextWrapper._split"]
+    statement := "_split_chunks is _split of the munged text, or the error of _munge_whitespace; with replace_whitespace its whitespace chunks are spaces."
+    source := "Lib/textwrap.py:341-343", status := .proven
+    prop := ``SplitChunksWhole, thm := some ``splitChunksWhole_proven
+    notes := twScope ++ " Composed from MungeExact and SplitChunks. Wrong functions rejected on 3.15.2: no munging, list(text), _split(text.strip())." },
+  { id := "textlibs-textwrap-wrap-whole", pyFile := "Lib/textwrap.py", pyFns := ["TextWrapper.wrap", "TextWrapper._split_chunks", "TextWrapper._fix_sentence_endings", "TextWrapper._wrap_chunks"]
+    statement := "TextWrapper.wrap is _wrap_chunks of the (sentence-fixed) chunks, after munge errors; with indents at most width it returns lines that keep the munged text, obey max_lines and, with break_long_words and indents under width, fit."
+    source := "Lib/textwrap.py:347-359", status := .proven
+    prop := ``WrapWhole, thm := some ``wrapWhole_proven
+    notes := twScope ++ " Composed from the _wrap_chunks theorems (textlibs-textwrap-succeeds, -errors, -keeps-text, -max-lines, -width-narrow). Wrong functions rejected on 3.15.2: fix test negated, _split instead of _split_chunks, chunks reversed." },
+  { id := "textlibs-textwrap-fill-lines", pyFile := "Lib/textwrap.py", pyFns := ["TextWrapper.fill", "TextWrapper.wrap"]
+    statement := "TextWrapper.fill is '\\n'.join of wrap, with its errors; with replace_whitespace and no newline in the indents or placeholder, no line holds a newline."
+    source := "Lib/textwrap.py:361-368", status := .proven
+    prop := ``FillLines, thm := some ``fillLines_proven
+    notes := twScope ++ " The newline clause rests on wrapChunks_good: lines use only characters of the chunks, indents and placeholder. Wrong functions rejected on 3.15.2: ' '.join, a trailing newline, the first line only." },
+  { id := "textlibs-textwrap-mod-wrap-fill", pyFile := "Lib/textwrap.py", pyFns := ["wrap", "fill", "TextWrapper.__init__", "TextWrapper.wrap", "TextWrapper.fill"]
+    statement := "textwrap.wrap/fill raise the TypeError of the first unknown keyword, else are TextWrapper(width=width, **kw).wrap/fill; with no keywords and width > 0 the lines fit, hold no newline and keep all non-whitespace text in order, or the text is too long after tab expansion."
+    source := "Lib/textwrap.py:373-396", status := .proven
+    prop := ``ModWrapFill, thm := some ``modWrapFill_proven
+    notes := twScope ++ " A width keyword binds to the parameter, so kws has none. Wrong functions rejected on 3.15.2: width not passed, fill as ' '.join(wrap), kwargs dropped, default width 80." },
+  { id := "textlibs-textwrap-shorten", pyFile := "Lib/textwrap.py", pyFns := ["shorten", "TextWrapper.__init__", "TextWrapper.fill"]
+    statement := "shorten is fill with max_lines=1 of ' '.join(text.strip().split()), after its two keyword TypeErrors; with no keywords: width <= 0 or < 5 is the ValueError, else the result fits in width, is the collapsed text when that fits, and otherwise keeps its words or ends with '[...]'."
+    source := "Lib/textwrap.py:398-411", status := .proven
+    prop := ``ShortenWhole, thm := some ``shortenWhole_proven
+    notes := twScope ++ " str.strip/str.split are the StrSearch models; isspace there and in textwrap agree (isSpace_eq_uniSpace). Hypothesis: the collapsed text has at most PY_SSIZE_T_MAX characters (str invariant). Wrong functions rejected on 3.15.2: no collapsing, max_lines=2, split(' '), placeholder '...'." },
+  { id := "textlibs-textwrap-dedent", pyFile := "Lib/textwrap.py", pyFns := ["dedent"]
+    statement := "dedent of a str cuts every line by the longest space/tab margin common to its non-blank lines and empties whitespace-only lines; an object whose split raises AttributeError or TypeError gives the 'expected str object' TypeError, any other exception passes through."
+    source := "Lib/textwrap.py:416-444", status := .proven
+    prop := ``DedentExact, thm := some ``dedentExact_proven
+    notes := twScope ++ " Arguments are str or an object whose split('\\n') raises (DArg). Wrong functions rejected on 3.15.2: except TypeError only (dedent(None)), spaces only in the margin, blank lines kept, the margin loop without the l2 comparison." },
+  { id := "textlibs-textwrap-indent", pyFile := "Lib/textwrap.py", pyFns := ["indent"]
+    statement := "indent prefixes each line of text.splitlines(True) that is not all whitespace, or, with a predicate, each line it selects, calling it once per line in order and propagating its first exception with no later call."
+    source := "Lib/textwrap.py:447-469", status := .proven
+    prop := ``IndentExact, thm := some ``indentExact_proven
+    notes := twScope ++ " The predicate is a fallible function of the line index and line returning the truth value of its result, so a raising __bool__ is one of its errors. Wrong functions rejected on 3.15.2: strip(' ') for isspace, split('\\n'), 'is True' on the predicate result, predicate(line.rstrip())." }
 ]
 
 def entries : List Entry := [
@@ -4209,6 +4280,6 @@ def entries : List Entry := [
     source := ":1529-1579 (docstring obs-local-part = word *(\".\" word))", status := .proven
     prop := ``PyLean.TextLibs.Email.ObsLocalPartFull, thm := some ``PyLean.TextLibs.Email.obsLocalPartFull_proven
     notes := "EmailLex.lean obsLocalLoop/getObsLocalPart (difftested in the email area), EmailAccessAddr.lean (obsLoop_shape by induction on the loop), EmailAccessGen.lean (obsLoop_defects: the loop adds only its three defects; olpFinish_eq; obsLoop_rd by induction on the loop, with getWord_ty/getCfws_ty for the element types). Wrong functions: dropping the CFWS alternative of the trailing check (:1572-1574) fails ObsLocalEdgeSpec on 'a. ' (3.15.2 flags it); resetting last_non_ws_was_dot on CFWS fails 'a. .b' and ObsLocalRepeatSpec; dropping its reset after get_word (:1556) flags 'a.b.c' and fails ObsLocalRepeatSpec; dropping the reset after a misplaced backslash (:1549) fails it on 'a.\\\\.b'; checking \"missing '.'\" only when len(obs_local_part) == 1 fails ObsLocalMissingSpec on 'a.b c' (obsLoop_md by induction on the loop), flagging after a dot fails 'a.b.c', not flagging after a misplaced backslash fails 'a.\\\\b', skipping the check before CFWS fails '\\\\(c)'; testing only obs_local_part[0] for a leading dot fails ' .a'; setting the type without defects fails the general statement. EmailObsStop.lean (ObsLocalStopSpec: olpLoop_ok/olpLoop_run/olpLoop_fail/olpLoop_err by induction on the loop and its runs). Wrong functions for the stop: `while value:` (dropping the PHRASE_ENDS test of :1534) raises from get_word on '@b' for 'a@b', which no OlpFail allows and the run refutes; returning '' as the remainder fails the run statement and 'a@b'; stopping at a backslash fails '\\\\@x'; raising at a CFWS_LEADER instead of calling get_cfws fails the converse. EmailObsStop.lean ObsLocalDefectsSpec (obsLoop_ds by induction on the loop: o.ds = olpDs false false o.kids ++ edge defects; olpDs_count_bs: the misplaced-backslash count equals the misplaced-special elements). Wrong functions: flagging only the first misplaced backslash gives 'BBa' one such defect (3.15.2 two), failing the sequence, the count and the run; moving the defect before the missing-'.' check or after the edges fails the order. Smoke-tested on 3.15.2." }
-] ++ plistReaderEntries ++ ntpathEntries ++ posixpathEntries ++ plistBinaryEntries ++ difflibHtmlEntries ++ urllibFinishEntries ++ fnmatchEntries ++ globEntries ++ shlexObjEntries
+] ++ plistReaderEntries ++ ntpathEntries ++ posixpathEntries ++ plistBinaryEntries ++ difflibHtmlEntries ++ urllibFinishEntries ++ fnmatchEntries ++ globEntries ++ shlexObjEntries ++ textwrapEntries
 
 end PyLean.TextLibs

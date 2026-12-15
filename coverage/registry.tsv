@@ -4705,6 +4705,17 @@ textlibs-shlex-error-leader	proven	Lib/shlex.py	shlex.error_leader
 textlibs-shlex-next	proven	Lib/shlex.py	shlex.__next__
 textlibs-shlex-split	proven	Lib/shlex.py	split
 textlibs-shlex-print-tokens	proven	Lib/shlex.py	_print_tokens
+textlibs-textwrap-init-stores	proven	Lib/textwrap.py	TextWrapper.__init__
+textlibs-textwrap-munge	proven	Lib/textwrap.py	TextWrapper._munge_whitespace
+textlibs-textwrap-split	proven	Lib/textwrap.py	TextWrapper._split
+textlibs-textwrap-fix-sentences	proven	Lib/textwrap.py	TextWrapper._fix_sentence_endings
+textlibs-textwrap-split-chunks	proven	Lib/textwrap.py	TextWrapper._split_chunks,TextWrapper._munge_whitespace,TextWrapper._split
+textlibs-textwrap-wrap-whole	proven	Lib/textwrap.py	TextWrapper.wrap,TextWrapper._split_chunks,TextWrapper._fix_sentence_endings,TextWrapper._wrap_chunks
+textlibs-textwrap-fill-lines	proven	Lib/textwrap.py	TextWrapper.fill,TextWrapper.wrap
+textlibs-textwrap-mod-wrap-fill	proven	Lib/textwrap.py	wrap,fill,TextWrapper.__init__,TextWrapper.wrap,TextWrapper.fill
+textlibs-textwrap-shorten	proven	Lib/textwrap.py	shorten,TextWrapper.__init__,TextWrapper.fill
+textlibs-textwrap-dedent	proven	Lib/textwrap.py	dedent
+textlibs-textwrap-indent	proven	Lib/textwrap.py	indent
 coll-count-elements-twins	refuted	Lib/collections/__init__.py	_count_elements
 coll-count-elements-twins-hashable	refuted	Lib/collections/__init__.py	_count_elements
 coll-count-elements-twins-narrow	proven	Lib/collections/__init__.py	_count_elements
