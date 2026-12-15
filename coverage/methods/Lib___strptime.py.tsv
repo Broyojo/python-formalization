@@ -6,7 +6,7 @@ Lib/_strptime.py	87	117	LocaleTime.__init__	__init__(self)	modelled	strptime-loc
 Lib/_strptime.py	119	125	LocaleTime.__calc_weekday	__calc_weekday(self)	modelled	strptime-calc-weekday-exact	
 Lib/_strptime.py	127	132	LocaleTime.__calc_month	__calc_month(self)	modelled	strptime-calc-month-exact	
 Lib/_strptime.py	134	145	LocaleTime.__calc_am_pm	__calc_am_pm(self)	modelled	strptime-calc-am-pm-exact	
-Lib/_strptime.py	147	179	LocaleTime.__calc_alt_digits	__calc_alt_digits(self)	todo		awaiting re-review: strptime-calc-alt-digits-exact (citation :54-65 fixed)
+Lib/_strptime.py	147	179	LocaleTime.__calc_alt_digits	__calc_alt_digits(self)	modelled	strptime-calc-alt-digits-exact	
 Lib/_strptime.py	181	258	LocaleTime.__calc_date_time	__calc_date_time(self)	modelled	strptime-calc-date-time-exact,strptime-date-format-tz-independent	
 Lib/_strptime.py	260	292	LocaleTime.__find_month_format	__find_month_format(self, directive)	modelled	strptime-find-month-format-exact	
 Lib/_strptime.py	294	320	LocaleTime.__find_weekday_format	__find_weekday_format(self, directive)	modelled	strptime-find-weekday-format-exact	
