@@ -10,9 +10,9 @@ open PyLean PyLean.TextLibs.Re
 
 /-- What `_compile(pattern, flags).name(*rest)` gives: `_compile`'s exception with its state, or the
 method's outcome with the state `_compile` left. -/
-def composeSpec {α R : Type} (cc : Src → FV → Py Pat) (call : PObj → String → List (Arg α) → Py R)
+def composeSpec {α R : Type} (E : Env) (call : PObj → String → List (Arg α) → Py R)
     (st : St) (pattern : MArg) (flags : FArg) (name : String) (rest : List (Arg α)) : Py R × St :=
-  match compileM cc st pattern flags with
+  match compileM E st pattern flags with
   | (.error e, st') => (.error e, st')
   | (.ok o, st') => (call o name rest, st')
 
@@ -20,21 +20,21 @@ def composeSpec {α R : Type} (cc : Src → FV → Py Pat) (call : PObj → Stri
 a binding error leaves the state as it is; otherwise `pattern` and `string` are bound (positionally or
 by keyword), `flags` is what was passed or the `int` `0`, and the method named `name` (not another one)
 gets exactly `string`. -/
-def OneShotSpec {α R : Type} (name : String) (cc : Src → FV → Py Pat)
+def OneShotSpec {α R : Type} (name : String) (E : Env)
     (call : PObj → String → List (Arg α) → Py R) (V : View α) (st : St) (args : List α)
     (kws : List (String × α)) (res : Py R × St) : Prop :=
   (∀ e, bindArgs (sig3 name) args kws = .error e → res = (.error e, st)) ∧
   (bindArgs (sig3 name) args kws = .ok () →
     ∃ p s, pick args kws 0 "pattern" = some p ∧ pick args kws 1 "string" = some s ∧
-      res = composeSpec cc call st (V.pat p)
+      res = composeSpec E call st (V.pat p)
         (match pick args kws 2 "flags" with
          | some a => V.flags a
          | none => .int 0) name [.val s])
 
-theorem oneShot_spec {α R : Type} [Inhabited α] (name : String) (cc : Src → FV → Py Pat)
+theorem oneShot_spec {α R : Type} [Inhabited α] (name : String) (E : Env)
     (call : PObj → String → List (Arg α) → Py R) (V : View α) (st : St) (args : List α)
     (kws : List (String × α)) :
-    OneShotSpec name cc call V st args kws (oneShot name cc call V st args kws) := by
+    OneShotSpec name E call V st args kws (oneShot name E call V st args kws) := by
   refine ⟨fun e he => ?_, fun he => ?_⟩
   · simp [oneShot, he]
   · obtain ⟨p, hp⟩ := pick_bound (sig3 name) args kws he 0 (by simp [sig3])
@@ -50,69 +50,69 @@ theorem sig3_eq (q : String) : sig3 q = ⟨q, ["pattern", "string", "flags"], 1,
 /-- `prefixmatch(pattern, string, flags=0)`, `Lib/re/__init__.py:163-166` (also bound as `match`, `:169`). -/
 def PrefixmatchLaw : Prop :=
   BindLaw ∧ sig3 "prefixmatch" = ⟨"prefixmatch", ["pattern", "string", "flags"], 1, false, []⟩ ∧
-  ∀ (α R : Type) [Inhabited α] (cc : Src → FV → Py Pat) (call : PObj → String → List (Arg α) → Py R)
+  ∀ (α R : Type) [Inhabited α] (E : Env) (call : PObj → String → List (Arg α) → Py R)
     (V : View α) (st : St) (args : List α) (kws : List (String × α)),
-    OneShotSpec "prefixmatch" cc call V st args kws (prefixmatch cc call V st args kws)
+    OneShotSpec "prefixmatch" E call V st args kws (prefixmatch E call V st args kws)
 
 theorem prefixmatchLaw_proven : PrefixmatchLaw :=
-  ⟨bindLaw_proven, rfl, fun _ _ _ cc call V st args kws => oneShot_spec _ cc call V st args kws⟩
+  ⟨bindLaw_proven, rfl, fun _ _ _ E call V st args kws => oneShot_spec _ E call V st args kws⟩
 
 /-- `fullmatch(pattern, string, flags=0)`, `Lib/re/__init__.py:171-174`. -/
 def FullmatchLaw : Prop :=
   BindLaw ∧ sig3 "fullmatch" = ⟨"fullmatch", ["pattern", "string", "flags"], 1, false, []⟩ ∧
-  ∀ (α R : Type) [Inhabited α] (cc : Src → FV → Py Pat) (call : PObj → String → List (Arg α) → Py R)
+  ∀ (α R : Type) [Inhabited α] (E : Env) (call : PObj → String → List (Arg α) → Py R)
     (V : View α) (st : St) (args : List α) (kws : List (String × α)),
-    OneShotSpec "fullmatch" cc call V st args kws (fullmatch cc call V st args kws)
+    OneShotSpec "fullmatch" E call V st args kws (fullmatch E call V st args kws)
 
 theorem fullmatchLaw_proven : FullmatchLaw :=
-  ⟨bindLaw_proven, rfl, fun _ _ _ cc call V st args kws => oneShot_spec _ cc call V st args kws⟩
+  ⟨bindLaw_proven, rfl, fun _ _ _ E call V st args kws => oneShot_spec _ E call V st args kws⟩
 
 /-- `search(pattern, string, flags=0)`, `Lib/re/__init__.py:176-179`. -/
 def SearchLaw : Prop :=
   BindLaw ∧ sig3 "search" = ⟨"search", ["pattern", "string", "flags"], 1, false, []⟩ ∧
-  ∀ (α R : Type) [Inhabited α] (cc : Src → FV → Py Pat) (call : PObj → String → List (Arg α) → Py R)
+  ∀ (α R : Type) [Inhabited α] (E : Env) (call : PObj → String → List (Arg α) → Py R)
     (V : View α) (st : St) (args : List α) (kws : List (String × α)),
-    OneShotSpec "search" cc call V st args kws (search cc call V st args kws)
+    OneShotSpec "search" E call V st args kws (search E call V st args kws)
 
 theorem searchLaw_proven : SearchLaw :=
-  ⟨bindLaw_proven, rfl, fun _ _ _ cc call V st args kws => oneShot_spec _ cc call V st args kws⟩
+  ⟨bindLaw_proven, rfl, fun _ _ _ E call V st args kws => oneShot_spec _ E call V st args kws⟩
 
 /-- `findall(pattern, string, flags=0)`, `Lib/re/__init__.py:272-280`. -/
 def FindallLaw : Prop :=
   BindLaw ∧ sig3 "findall" = ⟨"findall", ["pattern", "string", "flags"], 1, false, []⟩ ∧
-  ∀ (α R : Type) [Inhabited α] (cc : Src → FV → Py Pat) (call : PObj → String → List (Arg α) → Py R)
+  ∀ (α R : Type) [Inhabited α] (E : Env) (call : PObj → String → List (Arg α) → Py R)
     (V : View α) (st : St) (args : List α) (kws : List (String × α)),
-    OneShotSpec "findall" cc call V st args kws (findall cc call V st args kws)
+    OneShotSpec "findall" E call V st args kws (findall E call V st args kws)
 
 theorem findallLaw_proven : FindallLaw :=
-  ⟨bindLaw_proven, rfl, fun _ _ _ cc call V st args kws => oneShot_spec _ cc call V st args kws⟩
+  ⟨bindLaw_proven, rfl, fun _ _ _ E call V st args kws => oneShot_spec _ E call V st args kws⟩
 
 /-- `finditer(pattern, string, flags=0)`, `Lib/re/__init__.py:282-287`. -/
 def FinditerLaw : Prop :=
   BindLaw ∧ sig3 "finditer" = ⟨"finditer", ["pattern", "string", "flags"], 1, false, []⟩ ∧
-  ∀ (α R : Type) [Inhabited α] (cc : Src → FV → Py Pat) (call : PObj → String → List (Arg α) → Py R)
+  ∀ (α R : Type) [Inhabited α] (E : Env) (call : PObj → String → List (Arg α) → Py R)
     (V : View α) (st : St) (args : List α) (kws : List (String × α)),
-    OneShotSpec "finditer" cc call V st args kws (finditer cc call V st args kws)
+    OneShotSpec "finditer" E call V st args kws (finditer E call V st args kws)
 
 theorem finditerLaw_proven : FinditerLaw :=
-  ⟨bindLaw_proven, rfl, fun _ _ _ cc call V st args kws => oneShot_spec _ cc call V st args kws⟩
+  ⟨bindLaw_proven, rfl, fun _ _ _ E call V st args kws => oneShot_spec _ E call V st args kws⟩
 
 /-- `compile(pattern, flags=0)`, `Lib/re/__init__.py:289-291`: bound as `(pattern, flags=0)`, then
 exactly `_compile(pattern, flags)` (`CompileLaw`), with `flags` the `int` `0` when not passed. -/
 def CompileFnLaw : Prop :=
   BindLaw ∧ CompileLaw ∧
-  ∀ (α : Type) [Inhabited α] (cc : Src → FV → Py Pat) (V : View α) (st : St) (args : List α)
+  ∀ (α : Type) [Inhabited α] (E : Env) (V : View α) (st : St) (args : List α)
     (kws : List (String × α)),
     let sg : Sig := ⟨"compile", ["pattern", "flags"], 1, false, []⟩
-    (∀ e, bindArgs sg args kws = .error e → compileF cc V st args kws = (.error e, st)) ∧
+    (∀ e, bindArgs sg args kws = .error e → compileF E V st args kws = (.error e, st)) ∧
     (bindArgs sg args kws = .ok () → ∃ p, pick args kws 0 "pattern" = some p ∧
-      compileF cc V st args kws = compileM cc st (V.pat p)
+      compileF E V st args kws = compileM E st (V.pat p)
         (match pick args kws 1 "flags" with
          | some a => V.flags a
          | none => .int 0))
 
 theorem compileFnLaw_proven : CompileFnLaw := by
-  refine ⟨bindLaw_proven, compileLaw_proven, fun α _ cc V st args kws => ?_⟩
+  refine ⟨bindLaw_proven, compileLaw_proven, fun α _ E V st args kws => ?_⟩
   intro sg
   refine ⟨fun e he => ?_, fun he => ?_⟩
   · have he' : bindArgs ⟨"compile", ["pattern", "flags"], 1, false, []⟩ args kws = .error e := he
@@ -128,36 +128,39 @@ theorem compileFnLaw_proven : CompileFnLaw := by
 
 /-- The `*args` handling of `sub`, `subn` and `split`, `Lib/re/__init__.py:192-208`, in its order. A
 keyword value counts as passed unless it is `_zero_sentinel` itself. With no extra positional
-arguments nothing is checked and nothing warns. With some: a passed keyword `first` is a `TypeError`;
-the first extra is `first`; a second is `flags` (a passed keyword `flags` is a `TypeError`); a third is
-the "takes from" `TypeError`; then `warnings.warn` runs (and may raise), and only then the values go on. -/
+arguments nothing is checked, nothing warns and the state is untouched. With some: a passed keyword
+`first` is a `TypeError`; the first extra is `first`; a second is `flags` (a passed keyword `flags` is
+a `TypeError`); a third is the "takes from" `TypeError` (each with the state untouched); then exactly
+one call `warnings.warn("'<first>' is passed as positional argument", DeprecationWarning, stacklevel=2)`
+runs, from the state as it was: its exception propagates with the state it left, and otherwise the
+values go on with the state it left. -/
 def ShuffleLaw : Prop :=
-  ∀ (α : Type) (V : View α) (warn : String → Py Unit) (fn first : String) (least : Nat)
-    (kwFirst kwFlags : Option α),
+  ∀ (α : Type) (V : View α) (warn : WCall → St → Py Unit × St) (fn first : String) (least : Nat)
+    (kwFirst kwFlags : Option α) (st : St),
     let set (o : Option α) : Prop := ∃ a, o = some a ∧ V.isZs a = false
     let argOf (a : α) : Arg α := if V.isZs a then .zs else .val a
-    let msg := s!"'{first}' is passed as positional argument"
-    let warned (r : Arg α × Option α) : Py (Arg α × Option α) :=
-      match warn msg with
-      | .error e => .error e
-      | .ok () => .ok r
-    shuffle V warn fn first least [] kwFirst kwFlags =
-      .ok ((match kwFirst with
+    let w : WCall := ⟨s!"'{first}' is passed as positional argument", "DeprecationWarning", 2⟩
+    let warned (r : Arg α × Option α) : Py (Arg α × Option α) × St :=
+      match warn w st with
+      | (.error e, st') => (.error e, st')
+      | (.ok (), st') => (.ok r, st')
+    shuffle V warn fn first least [] kwFirst kwFlags st =
+      (.ok ((match kwFirst with
             | some a => argOf a
-            | none => .zs), kwFlags) ∧
-    (∀ a rest, set kwFirst → shuffle V warn fn first least (a :: rest) kwFirst kwFlags =
-      .error (.typeError s!"{fn}() got multiple values for argument '{first}'")) ∧
+            | none => .zs), kwFlags), st) ∧
+    (∀ a rest, set kwFirst → shuffle V warn fn first least (a :: rest) kwFirst kwFlags st =
+      (.error (.typeError s!"{fn}() got multiple values for argument '{first}'"), st)) ∧
     (¬set kwFirst →
-      (∀ a, shuffle V warn fn first least [a] kwFirst kwFlags = warned (argOf a, kwFlags)) ∧
-      (∀ a b rest, set kwFlags → shuffle V warn fn first least (a :: b :: rest) kwFirst kwFlags =
-        .error (.typeError s!"{fn}() got multiple values for argument 'flags'")) ∧
+      (∀ a, shuffle V warn fn first least [a] kwFirst kwFlags st = warned (argOf a, kwFlags)) ∧
+      (∀ a b rest, set kwFlags → shuffle V warn fn first least (a :: b :: rest) kwFirst kwFlags st =
+        (.error (.typeError s!"{fn}() got multiple values for argument 'flags'"), st)) ∧
       (¬set kwFlags →
-        (∀ a b, shuffle V warn fn first least [a, b] kwFirst kwFlags = warned (argOf a, some b)) ∧
-        (∀ a b c rest, shuffle V warn fn first least (a :: b :: c :: rest) kwFirst kwFlags =
-          .error (.typeError s!"{fn}() takes from {least} to {least + 2} positional arguments but {least + 3 + rest.length} were given"))))
+        (∀ a b, shuffle V warn fn first least [a, b] kwFirst kwFlags st = warned (argOf a, some b)) ∧
+        (∀ a b c rest, shuffle V warn fn first least (a :: b :: c :: rest) kwFirst kwFlags st =
+          (.error (.typeError s!"{fn}() takes from {least} to {least + 2} positional arguments but {least + 3 + rest.length} were given"), st))))
 
 theorem shuffleLaw_proven : ShuffleLaw := by
-  intro α V warn fn first least kwFirst kwFlags set argOf msg warned
+  intro α V warn fn first least kwFirst kwFlags st set argOf w warned
   have k1 : isSetB V kwFirst = true ↔ set kwFirst := by cases kwFirst <;> simp [isSetB, set]
   have k2 : isSetB V kwFlags = true ↔ set kwFlags := by cases kwFlags <;> simp [isSetB, set]
   have n1 : ¬set kwFirst → isSetB V kwFirst = false := fun h => by
@@ -172,12 +175,14 @@ theorem shuffleLaw_proven : ShuffleLaw := by
     fun h2 => ⟨fun a b => ?_, fun a b c rest => ?_⟩⟩⟩
   · cases kwFirst <;> rfl
   · simp [shuffle, k1.mpr h]
-  · simp only [shuffle, n1 h, Bool.false_eq_true, ite_false, warned, argOf]
-    cases warn msg <;> rfl
+  · simp only [shuffle, n1 h, Bool.false_eq_true, ite_false, warned, argOf, w]
+    rcases warn _ st with ⟨r, st'⟩
+    cases r <;> rfl
   · simp [shuffle, n1 h, k2.mpr h2]
   · simp only [shuffle, n1 h, n2 h2, Bool.false_eq_true, ite_false, List.isEmpty_nil, Bool.not_true,
-      warned, argOf]
-    cases warn msg <;> rfl
+      warned, argOf, w]
+    rcases warn _ st with ⟨r, st'⟩
+    cases r <;> rfl
   · simp only [shuffle, n1 h, n2 h2, Bool.false_eq_true, ite_false, List.isEmpty_cons, Bool.not_false,
       ite_true, List.length_cons]
     rw [show least + 2 + (rest.length + 1) = least + 3 + rest.length by omega]
@@ -190,24 +195,37 @@ theorem flagsZ_eq {α : Type} (V : View α) (o : Option α) :
       | none => .int 0 := by
   cases o <;> rfl
 
+/-- What `_compile(pattern, flags).name(*rest)` gives when the method may change the module state:
+`_compile`'s exception with its state, or the method's outcome and state, the method starting from the
+state `_compile` left. -/
+def composeSpecS {α R : Type} (E : Env) (call : PObj → String → List (Arg α) → St → Py R × St)
+    (st : St) (pattern : MArg) (flags : FArg) (name : String) (rest : List (Arg α)) : Py R × St :=
+  match compileM E st pattern flags with
+  | (.error e, st') => (.error e, st')
+  | (.ok o, st') => call o name rest st'
+
 /-- `sub`/`subn` with `name`: a binding error leaves the state as it is; otherwise `pattern`, `repl`
-and `string` are bound, `*args` is sorted out (`ShuffleLaw`), and its exception leaves the state as it is;
-then `_compile(pattern, flags)` and the method `name` with exactly `(repl, string, count)`. -/
-def SubSpec {α R : Type} (name : String) (cc : Src → FV → Py Pat)
-    (call : PObj → String → List (Arg α) → Py R) (V : View α) (warn : String → Py Unit) (st : St)
-    (args : List α) (kws : List (String × α)) (res : Py R × St) : Prop :=
+and `string` are bound, `*args` is sorted out (`ShuffleLaw`: its `TypeError`s leave the state, and the
+warning's call changes it as `warn` does), then `_compile(pattern, flags)` from the state after the
+warning (`CompileLaw`), then the method `name` with exactly `(repl, string, count)` from the state
+`_compile` left, its outcome and its state being the result. -/
+def SubSpec {α R : Type} (name : String) (E : Env)
+    (call : PObj → String → List (Arg α) → St → Py R × St) (V : View α)
+    (warn : WCall → St → Py Unit × St) (st : St) (args : List α) (kws : List (String × α))
+    (res : Py R × St) : Prop :=
   let sg : Sig := ⟨name, ["pattern", "repl", "string"], 0, true, ["count", "flags"]⟩
   (∀ e, bindArgs sg args kws = .error e → res = (.error e, st)) ∧
   (bindArgs sg args kws = .ok () → ∃ p r s,
     pick args kws 0 "pattern" = some p ∧ pick args kws 1 "repl" = some r ∧ pick args kws 2 "string" = some s ∧
-    res = match shuffle V warn name "count" 3 (args.drop 3) (kws.lookup "count") (kws.lookup "flags") with
-      | .error e => (.error e, st)
-      | .ok (count, flags) => composeSpec cc call st (V.pat p) (flagsZ V flags) name [.val r, .val s, count])
+    res = match shuffle V warn name "count" 3 (args.drop 3) (kws.lookup "count") (kws.lookup "flags") st with
+      | (.error e, st') => (.error e, st')
+      | (.ok (count, flags), st') =>
+        composeSpecS E call st' (V.pat p) (flagsZ V flags) name [.val r, .val s, count])
 
-theorem subLike_spec {α R : Type} [Inhabited α] (name : String) (cc : Src → FV → Py Pat)
-    (call : PObj → String → List (Arg α) → Py R) (V : View α) (warn : String → Py Unit) (st : St)
-    (args : List α) (kws : List (String × α)) :
-    SubSpec name cc call V warn st args kws (subLike name cc call V warn st args kws) := by
+theorem subLike_spec {α R : Type} [Inhabited α] (name : String) (E : Env)
+    (call : PObj → String → List (Arg α) → St → Py R × St) (V : View α)
+    (warn : WCall → St → Py Unit × St) (st : St) (args : List α) (kws : List (String × α)) :
+    SubSpec name E call V warn st args kws (subLike name E call V warn st args kws) := by
   unfold SubSpec
   intro sg
   refine ⟨fun e he => ?_, fun he => ?_⟩
@@ -220,52 +238,57 @@ theorem subLike_spec {α R : Type} [Inhabited α] (name : String) (cc : Src → 
     refine ⟨p, r, s, hp, hr, hs, ?_⟩
     have he' : bindArgs ⟨name, ["pattern", "repl", "string"], 0, true, ["count", "flags"]⟩ args kws = .ok () := he
     simp only [subLike, he', hp, hr, hs, Option.getD_some, pickKw]
-    cases shuffle V warn name "count" 3 (args.drop 3) (kws.lookup "count") (kws.lookup "flags") with
+    rcases shuffle V warn name "count" 3 (args.drop 3) (kws.lookup "count") (kws.lookup "flags") st with ⟨x, st'⟩
+    cases x with
     | error e => rfl
     | ok x => rfl
 
 /-- `sub(pattern, repl, string, *args, count=_zero_sentinel, flags=_zero_sentinel)`,
-`Lib/re/__init__.py:185-210`. -/
+`Lib/re/__init__.py:185-210`, for any `warnings.warn` and any `Pattern.sub`, each free to raise and
+to change the module state. -/
 def SubLaw : Prop :=
-  BindLaw ∧ ShuffleLaw ∧
-  ∀ (α R : Type) [Inhabited α] (cc : Src → FV → Py Pat) (call : PObj → String → List (Arg α) → Py R)
-    (V : View α) (warn : String → Py Unit) (st : St) (args : List α) (kws : List (String × α)),
-    SubSpec "sub" cc call V warn st args kws (sub cc call V warn st args kws)
+  BindLaw ∧ ShuffleLaw ∧ CompileLaw ∧
+  ∀ (α R : Type) [Inhabited α] (E : Env) (call : PObj → String → List (Arg α) → St → Py R × St)
+    (V : View α) (warn : WCall → St → Py Unit × St) (st : St) (args : List α) (kws : List (String × α)),
+    SubSpec "sub" E call V warn st args kws (sub E call V warn st args kws)
 
 theorem subLaw_proven : SubLaw :=
-  ⟨bindLaw_proven, shuffleLaw_proven, fun _ _ _ cc call V warn st args kws =>
-    subLike_spec _ cc call V warn st args kws⟩
+  ⟨bindLaw_proven, shuffleLaw_proven, compileLaw_proven, fun _ _ _ E call V warn st args kws =>
+    subLike_spec _ E call V warn st args kws⟩
 
 /-- `subn(pattern, repl, string, *args, count=_zero_sentinel, flags=_zero_sentinel)`,
-`Lib/re/__init__.py:213-240`. -/
+`Lib/re/__init__.py:213-240`, for any `warnings.warn` and any `Pattern.subn`, each free to raise and
+to change the module state. -/
 def SubnLaw : Prop :=
-  BindLaw ∧ ShuffleLaw ∧
-  ∀ (α R : Type) [Inhabited α] (cc : Src → FV → Py Pat) (call : PObj → String → List (Arg α) → Py R)
-    (V : View α) (warn : String → Py Unit) (st : St) (args : List α) (kws : List (String × α)),
-    SubSpec "subn" cc call V warn st args kws (subn cc call V warn st args kws)
+  BindLaw ∧ ShuffleLaw ∧ CompileLaw ∧
+  ∀ (α R : Type) [Inhabited α] (E : Env) (call : PObj → String → List (Arg α) → St → Py R × St)
+    (V : View α) (warn : WCall → St → Py Unit × St) (st : St) (args : List α) (kws : List (String × α)),
+    SubSpec "subn" E call V warn st args kws (subn E call V warn st args kws)
 
 theorem subnLaw_proven : SubnLaw :=
-  ⟨bindLaw_proven, shuffleLaw_proven, fun _ _ _ cc call V warn st args kws =>
-    subLike_spec _ cc call V warn st args kws⟩
+  ⟨bindLaw_proven, shuffleLaw_proven, compileLaw_proven, fun _ _ _ E call V warn st args kws =>
+    subLike_spec _ E call V warn st args kws⟩
 
 /-- `split(pattern, string, *args, maxsplit=_zero_sentinel, flags=_zero_sentinel)`,
-`Lib/re/__init__.py:243-269`: as `sub`, with `maxsplit` for `count` and two required parameters, and the
-method `split` gets exactly `(string, maxsplit)`. -/
+`Lib/re/__init__.py:243-269`: as `sub`, with `maxsplit` for `count` and two required parameters; the
+warning's call may raise and change the state, `_compile` runs from the state it left, and the method
+`split` gets exactly `(string, maxsplit)`. -/
 def SplitLaw : Prop :=
-  BindLaw ∧ ShuffleLaw ∧
-  ∀ (α R : Type) [Inhabited α] (cc : Src → FV → Py Pat) (call : PObj → String → List (Arg α) → Py R)
-    (V : View α) (warn : String → Py Unit) (st : St) (args : List α) (kws : List (String × α)),
+  BindLaw ∧ ShuffleLaw ∧ CompileLaw ∧
+  ∀ (α R : Type) [Inhabited α] (E : Env) (call : PObj → String → List (Arg α) → Py R)
+    (V : View α) (warn : WCall → St → Py Unit × St) (st : St) (args : List α) (kws : List (String × α)),
     let sg : Sig := ⟨"split", ["pattern", "string"], 0, true, ["maxsplit", "flags"]⟩
-    (∀ e, bindArgs sg args kws = .error e → split cc call V warn st args kws = (.error e, st)) ∧
+    (∀ e, bindArgs sg args kws = .error e → split E call V warn st args kws = (.error e, st)) ∧
     (bindArgs sg args kws = .ok () → ∃ p s,
       pick args kws 0 "pattern" = some p ∧ pick args kws 1 "string" = some s ∧
-      split cc call V warn st args kws =
-        match shuffle V warn "split" "maxsplit" 2 (args.drop 2) (kws.lookup "maxsplit") (kws.lookup "flags") with
-        | .error e => (.error e, st)
-        | .ok (maxsplit, flags) => composeSpec cc call st (V.pat p) (flagsZ V flags) "split" [.val s, maxsplit])
+      split E call V warn st args kws =
+        match shuffle V warn "split" "maxsplit" 2 (args.drop 2) (kws.lookup "maxsplit") (kws.lookup "flags") st with
+        | (.error e, st') => (.error e, st')
+        | (.ok (maxsplit, flags), st') =>
+          composeSpec E call st' (V.pat p) (flagsZ V flags) "split" [.val s, maxsplit])
 
 theorem splitLaw_proven : SplitLaw := by
-  refine ⟨bindLaw_proven, shuffleLaw_proven, fun α R _ cc call V warn st args kws => ?_⟩
+  refine ⟨bindLaw_proven, shuffleLaw_proven, compileLaw_proven, fun α R _ E call V warn st args kws => ?_⟩
   intro sg
   refine ⟨fun e he => ?_, fun he => ?_⟩
   · have he' : bindArgs ⟨"split", ["pattern", "string"], 0, true, ["maxsplit", "flags"]⟩ args kws = .error e := he
@@ -276,7 +299,8 @@ theorem splitLaw_proven : SplitLaw := by
     refine ⟨p, s, hp, hs, ?_⟩
     have he' : bindArgs ⟨"split", ["pattern", "string"], 0, true, ["maxsplit", "flags"]⟩ args kws = .ok () := he
     simp only [split, he', hp, hs, Option.getD_some, pickKw]
-    cases shuffle V warn "split" "maxsplit" 2 (args.drop 2) (kws.lookup "maxsplit") (kws.lookup "flags") with
+    rcases shuffle V warn "split" "maxsplit" 2 (args.drop 2) (kws.lookup "maxsplit") (kws.lookup "flags") st with ⟨x, st'⟩
+    cases x with
     | error e => rfl
     | ok x => rfl
 

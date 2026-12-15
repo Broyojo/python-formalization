@@ -19,10 +19,31 @@ def natsJ (j : Json) (k : String) : List Nat :=
 def strJ (j : Json) (k : String) : String := ((j.getObjVal? k).toOption.bind (·.getStr?.toOption)).getD ""
 def intJ (j : Json) (k : String) : Int := ((j.getObjVal? k).toOption.bind (·.getInt?.toOption)).getD 0
 
+/-- The fake `_compiler.compile`: a pattern holding `!` fails. -/
+def fakeCC (s : Src) (_ : FV) : Py Pat :=
+  if s.s.contains 33 then .error (.named "PatternError" "bad") else .ok default
+
+/-- `hash()` of an `int`, `Objects/longobject.c` (`long_hash`): the value modulo `2**61 - 1` with its
+sign, `-1` becoming `-2`. -/
+def pyIntHash (v : Int) : Int :=
+  let h : Int := (v.natAbs % (2 ^ 61 - 1) : Nat)
+  let r := if v < 0 then -h else h
+  if r = -1 then -2 else r
+
+/-- A number standing for a sequence of code points, to tell values apart. -/
+def codeOf (l : List Nat) : Nat := l.foldl (fun acc c => acc * 1114113 + c + 1) 1
+
+/-- The hash of a key tuple: distinct for distinct (class, kind, characters, hash of flags), as the
+real `tuple_hash` is on these small values. -/
+def thashD (s : Src) (fh : Int) : Int :=
+  (codeOf (s.cls.toList.map Char.toNat ++ [if s.isbytes then 1200001 else 1200000] ++ s.s) : Int) * 2 ^ 64 +
+    (fh + 2 ^ 62)
+
 def hashErrFO (d : Json) : Option PyExc :=
   match strJ d "h" with
   | "TypeError" => some (.typeError "fo hash")
   | "ValueError" => some (.valueError "fo hash")
+  | "KeyError" => some (.keyError "'fo hash'")
   | _ => none
 
 def boolFO (d : Json) (k msg : String) : Py Bool :=
@@ -31,10 +52,37 @@ def boolFO (d : Json) (k msg : String) : Py Bool :=
   | "F" => .ok false
   | _ => .error (.named "RuntimeError" msg)
 
-def fobjOf (d : Json) : FObj :=
-  let e := (d.getObjVal? "e").toOption.getD Json.null
-  ⟨"FO", if has e "i" then .inl (intJ e "i") else .inr (intJ e "c").toNat, hashErrFO d,
-    boolFO d "t" "bool", boolFO d "a" "and"⟩
+/-- The flags object number `i` of the case's pool. -/
+def fobjOf (pool : List Json) (i : Nat) : FObj :=
+  let d := pool.getD i Json.null
+  ⟨i, "FO", (match hashErrFO d with
+    | some e => .error e
+    | none => .ok (intJ d "hv")), boolFO d "t" "bool", boolFO d "a" "and"⟩
+
+/-- What a pool object's `_ek()` is: an `int` or a class number. -/
+def ekOf (pool : List Json) (i : Nat) : Int ⊕ Nat :=
+  let e := ((pool.getD i Json.null).getObjVal? "e").toOption.getD Json.null
+  if has e "i" then .inl (intJ e "i") else .inr (intJ e "c").toNat
+
+/-- `FO.__eq__(self, other)` of the Python side: it may raise, and otherwise compares `_ek()`. -/
+def foEq (pool : List Json) (i : Nat) (other : FV) : Py Bool :=
+  match strJ (pool.getD i Json.null) "q" with
+  | "E" => .error (.named "RuntimeError" "eq")
+  | "K" => .error (.keyError "'eqk'")
+  | _ =>
+    match other with
+    | .obj b => .ok (b.id < 10000 && decide (ekOf pool i = ekOf pool b.id))
+    | .int y => .ok (decide (ekOf pool i = .inl y))
+
+/-- `stored == new` (not the same object, not two `int`s): the stored object's `__eq__` first, and for
+a stored `int` the new object's, reflected. Objects outside the pool are never stored. -/
+def feqD (pool : List Json) : FV → FV → Py Bool
+  | .obj a, b => if a.id < 10000 then foEq pool a.id b else .ok false
+  | .int x, .obj b => if b.id < 10000 then foEq pool b.id (.int x) else .ok false
+  | .int x, .int y => .ok (decide (x = y))
+
+def envOf (pool : List Json) : Env :=
+  ⟨fakeCC, feqD pool, thashD, pyIntHash, fun e => e.className == "KeyError"⟩
 
 /-- The class name and the hash failure of an argument object that is not a `str`, `bytes` or
 pattern. -/
@@ -44,35 +92,37 @@ def otherOf (j : Json) : String × Option PyExc :=
   else if has j "zs" then ("_ZeroSentinel", none)
   else if has j "u" then ("list", some (.typeError "unhashable type: 'list'"))
   else if has j "h" then ("H", some (.valueError "boom"))
+  else if has j "hk" then ("HK", some (.keyError "'boomk'"))
   else if has j "ba" then ("bytearray", some (.typeError "unhashable type: 'bytearray'"))
   else if has j "mv" then ("memoryview", none)
-  else if has j "fo" then ("FO", hashErrFO ((j.getObjVal? "fo").toOption.getD Json.null))
+  else if has j "fo" then ("FO", none)
   else if has j "p" then ("FakePat", none)
   else ("O", none)
 
-def patView (j : Json) : MArg :=
+def patView (pool : List Json) (j : Json) : MArg :=
   if has j "s" then .str (strJ j "c") (natsJ j "s")
   else if has j "b" then .bytes (strJ j "c") (natsJ j "b")
   else if has j "p" then .pat ⟨1000 + (intJ j "p").toNat, default⟩
+  else if has j "fo" then .obj "FO" (hashErrFO (pool.getD (intJ j "fo").toNat Json.null))
   else let (c, e) := otherOf j; .obj c e
 
-/-- A number standing for a sequence of code points, to tell values apart. -/
-def codeOf (l : List Nat) : Nat := l.foldl (fun acc c => acc * 1114113 + c + 1) 1
-
-def flagsView (j : Json) : FArg :=
+def flagsView (pool : List Json) (j : Json) : FArg :=
   if has j "i" then .int (intJ j "i")
   else if has j "rf" then .rflag (intJ j "rf")
   else if has j "zs" then .int 0
-  else if has j "fo" then .obj (fobjOf ((j.getObjVal? "fo").toOption.getD Json.null))
+  else if has j "fo" then .obj (fobjOf pool (intJ j "fo").toNat)
   else
     let (c, e, ec, t) : String × Option PyExc × Nat × Bool :=
       if has j "s" then (strJ j "c", none, 2 * codeOf (natsJ j "s"), !(natsJ j "s").isEmpty)
       else if has j "b" then (strJ j "c", none, 2 * codeOf (natsJ j "b") + 1, !(natsJ j "b").isEmpty)
       else if has j "mv" then ("memoryview", none, 3, !(natsJ j "mv").isEmpty)
       else let (c, e) := otherOf j; (c, e, 5, true)
-    .obj ⟨c, .inr ec, e, .ok t, .error (.typeError s!"unsupported operand type(s) for &: '{c}' and 'RegexFlag'")⟩
+    .obj ⟨10000 + ec, c, (match e with
+      | some e => .error e
+      | none => .ok (2 ^ 62 + ec)), .ok t,
+      .error (.typeError s!"unsupported operand type(s) for &: '{c}' and 'RegexFlag'")⟩
 
-def view : View Json := ⟨patView, flagsView, fun j => has j "zs"⟩
+def view (pool : List Json) : View Json := ⟨patView pool, flagsView pool, fun j => has j "zs"⟩
 
 def eview (j : Json) : EArg :=
   if has j "s" then .str (natsJ j "s")
@@ -80,10 +130,6 @@ def eview (j : Json) : EArg :=
   else if has j "ba" then .buf (natsJ j "ba")
   else if has j "mv" then .buf (natsJ j "mv")
   else .obj (otherOf j).1
-
-/-- The fake `_compiler.compile`: a pattern holding `!` fails. -/
-def fakeCC (s : Src) (_ : FV) : Py Pat :=
-  if s.s.contains 33 then .error (.named "PatternError" "bad") else .ok default
 
 /-- How the fake `Pattern` echoes an argument. -/
 def encArg : Arg Json → Json
@@ -101,8 +147,33 @@ def fakeCall (o : PObj) (name : String) (args : List (Arg Json)) : Py Json :=
     else .ok (Json.arr #[toJson o.id, toJson name, Json.arr (args.map encArg).toArray])
   | _ => .ok (Json.arr #[toJson o.id, toJson name, Json.arr (args.map encArg).toArray])
 
-def fakeWarn (mode : String) (msg : String) : Py Unit :=
-  if mode == "error" then .error (.named "DeprecationWarning" msg) else .ok ()
+/-- The state after `re.purge()`. -/
+def purged (st : St) : St := { st with c1 := [], c2 := [], tpl := emptyC }
+
+/-- The fake `Pattern.sub`/`subn`: a replacement `"P"` calls `re.purge()` first. -/
+def fakeCallS (o : PObj) (name : String) (args : List (Arg Json)) (st : St) : Py Json × St :=
+  match args with
+  | .val j :: _ =>
+    if has j "s" ∧ natsJ j "s" = [80] then (fakeCall o name args, purged st)
+    else (fakeCall o name args, st)
+  | _ => (fakeCall o name args, st)
+
+/-- Where a warning with this `stacklevel` points: the module of `warn`'s caller (`re`) or the
+difftest's code that called the `re` function. -/
+def whereOf : Nat → String
+  | 1 => "re"
+  | 2 => "caller"
+  | _ => "other"
+
+/-- The fake `warnings.warn`: ignored; an `error` filter (the category raised); a `showwarning` that
+raises with the category, where the warning points and the message; or a `showwarning` that calls
+`re.purge()`. -/
+def fakeWarn (mode : String) (w : WCall) (st : St) : Py Unit × St :=
+  if mode == "error" then (.error (.named w.category w.msg), st)
+  else if mode == "show" then
+    (.error (.named "RuntimeError" s!"W {w.category} {whereOf w.stacklevel} {w.msg}"), st)
+  else if mode == "purge" then (.ok (), purged st)
+  else (.ok (), st)
 
 /-- An exception inside the result list: the `~` of an unrendered suggestion is dropped (the Python
 side drops the suggestion). -/
@@ -112,7 +183,7 @@ def encR {β : Type} (enc : β → Json) : Py β → Json
     let m := e.message
     Json.mkObj [("exc", toJson e.className), ("msg", toJson (if m.startsWith "~" then m.drop 1 |>.toString else m))]
 
-def runOp (mode : String) (st : St) (op : Json) : Except String (Json × St) := do
+def runOp (pool : List Json) (mode : String) (st : St) (op : Json) : Except String (Json × St) := do
   let f ← getStr op "f"
   let args := (← (← field op "args").getArr?).toList
   let kws ← (← (← field op "kws").getArr?).toList.mapM fun kv => do
@@ -120,9 +191,11 @@ def runOp (mode : String) (st : St) (op : Json) : Except String (Json × St) := 
     return ((← (a.getD 0 Json.null).getStr?), a.getD 1 Json.null)
   if !(kws.map (·.1)).Nodup then return (Json.mkObj [("skip", toJson 1)], st)
   let w := fakeWarn mode
+  let E := envOf pool
+  let V := view pool
   match f with
   | "compile" =>
-    let (r, st) := compileF fakeCC view st args kws
+    let (r, st) := compileF E V st args kws
     return (encR (fun (o : PObj) => Json.mkObj [("pat", toJson o.id)]) r, st)
   | "purge" =>
     let (r, st) := purge st args kws
@@ -132,29 +205,30 @@ def runOp (mode : String) (st : St) (op : Json) : Except String (Json × St) := 
     return (encR (fun (o : EOut) => match o with
       | .str s => Json.mkObj [("s", toJson s), ("c", "str")]
       | .bytes b => Json.mkObj [("b", toJson b), ("c", "bytes")]) r, st)
-  | "sub" => let (r, st) := sub fakeCC fakeCall view w st args kws; return (encR id r, st)
-  | "subn" => let (r, st) := subn fakeCC fakeCall view w st args kws; return (encR id r, st)
-  | "split" => let (r, st) := split fakeCC fakeCall view w st args kws; return (encR id r, st)
+  | "sub" => let (r, st) := sub E fakeCallS V w st args kws; return (encR id r, st)
+  | "subn" => let (r, st) := subn E fakeCallS V w st args kws; return (encR id r, st)
+  | "split" => let (r, st) := split E fakeCall V w st args kws; return (encR id r, st)
   | "prefixmatch" | "match" =>
-    let (r, st) := prefixmatch fakeCC fakeCall view st args kws; return (encR id r, st)
-  | "fullmatch" => let (r, st) := fullmatch fakeCC fakeCall view st args kws; return (encR id r, st)
-  | "search" => let (r, st) := search fakeCC fakeCall view st args kws; return (encR id r, st)
-  | "findall" => let (r, st) := findall fakeCC fakeCall view st args kws; return (encR id r, st)
-  | "finditer" => let (r, st) := finditer fakeCC fakeCall view st args kws; return (encR id r, st)
+    let (r, st) := prefixmatch E fakeCall V st args kws; return (encR id r, st)
+  | "fullmatch" => let (r, st) := fullmatch E fakeCall V st args kws; return (encR id r, st)
+  | "search" => let (r, st) := search E fakeCall V st args kws; return (encR id r, st)
+  | "findall" => let (r, st) := findall E fakeCall V st args kws; return (encR id r, st)
+  | "finditer" => let (r, st) := finditer E fakeCall V st args kws; return (encR id r, st)
   | _ => throw s!"unknown op {f}"
 
-def encCache (c : List (Key × PObj)) : Json :=
-  Json.arr (c.map fun (k, p) => Json.arr #[toJson k.cls, toJson k.isbytes, toJson k.s,
+def encCache (c : List Ent) : Json :=
+  Json.arr (c.map fun (k, _, p) => Json.arr #[toJson k.cls, toJson k.isbytes, toJson k.s,
     (match k.f with
-     | .inl v => Json.mkObj [("i", toJson v)]
-     | .inr c => Json.mkObj [("c", toJson c)]), toJson p.id]).toArray
+     | .int v => Json.mkObj [("i", toJson v)]
+     | .obj o => Json.mkObj [("o", toJson o.id)]), toJson p.id]).toArray
 
 def runMod (j : Json) : Except String Json := do
   let mode ← getStr j "warn"
+  let pool := ((j.getObjVal? "fos").toOption.bind (·.getArr?.toOption)).map (·.toList) |>.getD []
   let ops := (← (← field j "ops").getArr?).toList
   let st0 : St := ⟨[], [], emptyC, ← getNat j "max1", ← getNat j "max2", 0, 0⟩
   let (outs, st) ← ops.foldlM (init := (([] : List Json), st0)) fun (acc, st) op => do
-    let (o, st) ← runOp mode st op
+    let (o, st) ← runOp pool mode st op
     return (acc ++ [o], st)
   return Json.mkObj [("ok", Json.arr #[Json.arr outs.toArray, encCache st.c1, encCache st.c2, toJson st.next])]
 

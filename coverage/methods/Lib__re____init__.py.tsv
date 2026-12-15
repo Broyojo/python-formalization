@@ -2,17 +2,17 @@ file	line	endline	name	signature	status	entry	note
 Lib/re/__init__.py	163	166	prefixmatch	prefixmatch(pattern, string, flags=0)	modelled	textlibs-re-mod-prefixmatch	
 Lib/re/__init__.py	171	174	fullmatch	fullmatch(pattern, string, flags=0)	modelled	textlibs-re-mod-fullmatch	
 Lib/re/__init__.py	176	179	search	search(pattern, string, flags=0)	modelled	textlibs-re-mod-search	
-Lib/re/__init__.py	185	210	sub	sub(pattern, repl, string, *args, count=_zero_sentinel, flags=_zero_sentinel)	todo		withdrawn: warn takes only the message, so DeprecationWarning and stacklevel=2 are unpinned (PendingDeprecationWarning passes SubLaw); the method callback cannot change St though Pattern.sub calls _compile_template (st.tpl)
-Lib/re/__init__.py	213	240	subn	subn(pattern, repl, string, *args, count=_zero_sentinel, flags=_zero_sentinel)	todo		withdrawn: warn takes only the message, so DeprecationWarning and stacklevel=2 are unpinned (PendingDeprecationWarning passes SubnLaw); the method callback cannot change St though Pattern.subn calls _compile_template (st.tpl)
-Lib/re/__init__.py	243	269	split	split(pattern, string, *args, maxsplit=_zero_sentinel, flags=_zero_sentinel)	todo		withdrawn: warn takes only the message, so DeprecationWarning and stacklevel=2 are unpinned (PendingDeprecationWarning passes SplitLaw)
+Lib/re/__init__.py	185	210	sub	sub(pattern, repl, string, *args, count=_zero_sentinel, flags=_zero_sentinel)	todo		awaiting re-review: textlibs-re-mod-sub
+Lib/re/__init__.py	213	240	subn	subn(pattern, repl, string, *args, count=_zero_sentinel, flags=_zero_sentinel)	todo		awaiting re-review: textlibs-re-mod-subn
+Lib/re/__init__.py	243	269	split	split(pattern, string, *args, maxsplit=_zero_sentinel, flags=_zero_sentinel)	todo		awaiting re-review: textlibs-re-mod-split
 Lib/re/__init__.py	272	280	findall	findall(pattern, string, flags=0)	modelled	textlibs-re-mod-findall	
 Lib/re/__init__.py	282	287	finditer	finditer(pattern, string, flags=0)	modelled	textlibs-re-mod-finditer	
 Lib/re/__init__.py	289	291	compile	compile(pattern, flags=0)	modelled	textlibs-re-mod-compile	
 Lib/re/__init__.py	293	297	purge	purge()	modelled	textlibs-re-mod-purge	
-Lib/re/__init__.py	307	315	escape	escape(pattern)	todo		withdrawn: escapeBody cites Objects/unicodeobject.c:3554-3575 for the str(pattern, 'latin1') TypeError; it is PyUnicode_FromEncodedObject :3467-3517 (message :3501)
-Lib/re/__init__.py	332	374	_compile	_compile(pattern, flags)	todo		withdrawn: a flags object's __eq__ cannot raise in FObj, but the _cache2 lookup calls it on a hash match (re.compile('a', F()) with hash(F())==hash(0) after re.compile('a')); citations :327-328 (is :328-329) and :347 (is :346); textlibs-re-compile-law has no caches
+Lib/re/__init__.py	307	315	escape	escape(pattern)	todo		awaiting re-review: textlibs-re-mod-escape
+Lib/re/__init__.py	332	374	_compile	_compile(pattern, flags)	todo		awaiting re-review: textlibs-re-mod-compile-cache
 Lib/re/__init__.py	377	379	_compile_template	_compile_template(pattern, repl)	modelled	textlibs-re-mod-compile-template	
-Lib/re/__init__.py	385	386	_pickle	_pickle(p)	todo		withdrawn: patAttr cites Modules/_sre/sre.c:3236-3260 (match tables) for Pattern.pattern/flags; pattern_members is :3194-3200
+Lib/re/__init__.py	385	386	_pickle	_pickle(p)	todo		awaiting re-review: textlibs-re-mod-pickle
 Lib/re/__init__.py	394	413	Scanner.__init__	__init__(self, lexicon, flags=0)	modelled	textlibs-re-scanner-agrees-compile	
 Lib/re/__init__.py	414	433	Scanner.scan	scan(self, string)	modelled	textlibs-re-scanner-agrees-compile	
 Lib/re/__init__.py	436	442	__getattr__	__getattr__(name)	excluded		deprecated: module __getattr__ for re.__version__, removed in 3.20; it warns, returns a constant and raises AttributeError for anything else

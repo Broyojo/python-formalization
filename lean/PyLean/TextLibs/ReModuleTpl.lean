@@ -94,18 +94,53 @@ theorem templateLaw_proven : TemplateLaw := by
     simp only [hn', ht, progOf, runC, hk, if_neg hnot, hmem]
     simp
 
+/-- `typed=False` is observable and the model keeps it: a `str` subclass replacement and an equal `str`
+are one key (`RArg` has no class), so the second call is a hit. On 3.15.2, with `class S(str)`, `p =
+re.compile('a')`, `re.purge()`, `re._compile_template(p, S(r'\0'))` then `re._compile_template(p,
+r'\0')` return the same object and `cache_info()` is `hits=1, misses=1`; under `typed=True` the second
+call would be a miss. -/
+theorem template_untyped_witness :
+    let p : Pat := default
+    let st1 := (compileTemplate (St.init 0 0) p (.str [92, 48])).2
+    let st2 := (compileTemplate st1 p (.str [92, 48])).2
+    st1.tpl.hits = 0 ∧ st1.tpl.misses = 1 ∧ st2.tpl.hits = 1 ∧ st2.tpl.misses = 1 ∧
+      st2.tnext = 1 := by
+  decide +kernel
+
+/-- A flags object whose `__eq__` raises, under a hash that matches a cached key: on 3.15.2, with
+`class F: __hash__ = lambda s: hash(0); __eq__` raising `RuntimeError('eq')`, `re.purge();
+re.compile('a'); re.compile('a', F())` raises `RuntimeError('eq')` from the `_cache2` lookup; with
+`KeyError('eqk')` instead, `except KeyError` swallows it there and the `_cache.pop` lookup raises it
+again. -/
+theorem compile_eq_raises_witness :
+    let F : FObj := ⟨7, "F", .ok 0, .ok true, .ok false⟩
+    let E (e : PyExc) : Env :=
+      ⟨fun _ _ => .ok default, fun _ _ => .error e, fun s fh => (s.s.length : Int) * 1000 + fh,
+        fun v => v, fun e => e.className == "KeyError"⟩
+    let run (e : PyExc) : Bool :=
+      let st1 := (compileM (E e) (St.init 0 0) (.str "str" [97]) (.int 0)).2
+      match (compileM (E e) st1 (.str "str" [97]) (.obj F)).1 with
+      | .error e' => decide (e' = e) && st1.c1.length == 1 && st1.c2.length == 1
+      | .ok _ => false
+    run (.named "RuntimeError" "eq") = true ∧ run (.keyError "'eqk'") = true := by
+  decide +kernel
+
 /-- `_compiler.isstring(obj)`, `Lib/re/_compiler.py:587-588`: true exactly for instances of `str` and
 `bytes` (subclasses included), and it is what makes `_compile` refuse every argument that is neither a
 string nor a compiled pattern. -/
 def IsstringLaw : Prop :=
   (∀ a, isstring a = true ↔ (∃ c s, a = .str c s) ∨ (∃ c s, a = .bytes c s)) ∧
-  ∀ (cc : Src → FV → Py Pat) (st : St) (c : String) (flags : FArg),
-    CacheOk st.c1 → CacheOk st.c2 → fhash (flagsValue flags) = none →
-    compileM cc st (.obj c none) flags = (.error (.typeError "first argument must be string or compiled pattern"), st)
+  ∀ (E : Env) (st : St) (c : String) (flags : FArg) (fh : Int),
+    fhashV E (flagsValue flags) = .ok fh →
+    compileM E st (.obj c none) flags = (.error (.typeError "first argument must be string or compiled pattern"), st)
 
 theorem isstringLaw_proven : IsstringLaw := by
-  refine ⟨fun a => ?_, fun cc st c flags h1 h2 hf => ?_⟩
+  refine ⟨fun a => ?_, fun E st c flags fh hf => ?_⟩
   · cases a <;> simp [isstring]
-  · exact (((compileLaw_proven.2.2 cc st (.obj c none) flags h1 h2).2.2 hf).2.1 c rfl)
+  · have hk : keyHash E (.obj c none) (flagsValue flags) = .ok none := by simp [keyHash, phash, hf]
+    have hp : popD E (.ok none) st.c1 = .ok (none, st.c1) := by
+      unfold popD; split <;> rfl
+    simp only [compileM, hk, getD, compileMiss, hp, isstring]
+    rfl
 
 end PyLean.TextLibs.Re.Mod

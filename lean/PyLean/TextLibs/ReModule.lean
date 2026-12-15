@@ -8,7 +8,8 @@ functions that forward to it (`prefixmatch`, `fullmatch`, `search`, `sub`, `subn
 
 Scope. The SRE engine (`Modules/_sre`) is not part of these rows: the `Pattern` method a function
 forwards to is a fallible callback `call` that receives the pattern object, the method name and the
-exact arguments, and `_compiler.compile` is a fallible callback `cc` (its own model is `compilePat`).
+exact arguments (for `sub` and `subn` it may also change the module state), and `_compiler.compile`
+is a fallible callback `Env.cc` (its own model is `compilePat`).
 Objects are modelled by identity: a compiled pattern carries an `id`, fresh for every successful
 compile. `str` and `bytes` subclasses that override `__eq__` or `__hash__` are out of scope: a pattern
 is equal to another of the same class with the same characters. The arguments of the public functions
@@ -28,14 +29,14 @@ structure PObj where
   pat : Pat
   deriving Repr, Inhabited
 
-/-- A `flags` argument that is not an `int` (nor a `RegexFlag`): its class, what it compares equal
-to (`.inl v`: the `int` `v`, with the same hash; `.inr c`: an equivalence class of other objects), the
-exception its `__hash__` raises if any, its truth value (`__bool__` may raise) and `flags & DEBUG`
-(which may raise). -/
+/-- A `flags` argument that is not an `int` (nor a `RegexFlag`): its identity, its class, `hash(flags)`
+(the value, or the exception its `__hash__` raises), its truth value (`__bool__` may raise) and
+`flags & DEBUG` (which may raise). How it compares equal to another flags value is the callback
+`Env.feq`. -/
 structure FObj where
+  id : Nat
   cls : String
-  ecls : Int ⊕ Nat
-  hashErr : Option PyExc
+  hash : Py Int
   truth : Py Bool
   band : Py Bool
   deriving Repr, DecidableEq
@@ -71,15 +72,33 @@ structure Src where
   s : List Nat
   deriving Repr, DecidableEq
 
-/-- A key of `_cache` and `_cache2`, `(type(pattern), pattern, flags)`: only a `str` or `bytes`
-pattern is ever stored, so the key is its class, its kind, its characters and what `flags` compares
-equal to. -/
-structure Key where
+/-- A key of `_cache` and `_cache2`, the tuple `(type(pattern), pattern, flags)`: only a `str` or
+`bytes` pattern is ever stored, so the key is its class, its kind, its characters and the flags
+object itself. -/
+structure KObj where
   cls : String
   isbytes : Bool
   s : List Nat
-  f : Int ⊕ Nat
+  f : FV
   deriving Repr, DecidableEq
+
+/-- An entry of a cache dict: the key, the hash stored with it (`me_hash`) and the value. A cache is
+its entries in dict order (insertion order; a deleted entry is gone). -/
+abbrev Ent := KObj × Int × PObj
+
+/-- What `_compile` calls that is not part of its body: `_compiler.compile` (`cc`); `stored == new` for
+two flags values that are not the same object and not both `int` (`feq`: `PyObject_RichCompare` and
+the truth of its result, `Objects/object.c:1122-1148`; Python code, fallible: the `__eq__` of the flags
+object, reflected when the stored one is an `int`); the hash of the key tuple from the hash of its
+flags (`thash`: `tuple_hash`, `Objects/tupleobject.c:372-414`, over the hashes of `type(pattern)` and of
+`pattern`, which cannot fail for a `str` or `bytes`, and of `flags`); `hash()` of an `int` (`ihash`);
+and `except KeyError` (`isKE`: the exception is a `KeyError` or of a subclass). -/
+structure Env where
+  cc : Src → FV → Py Pat
+  feq : FV → FV → Py Bool
+  thash : Src → Int → Int
+  ihash : Int → Int
+  isKE : PyExc → Bool
 
 /-- A key of `_compile_template`'s `lru_cache`: the pattern compares as `pattern_richcompare`,
 `Modules/_sre/sre.c:3113-3160`, does (flags, kind, code, pattern), and the replacement as a `str` or
@@ -107,12 +126,12 @@ structure TObj where
   items : List TItem
   deriving Repr, DecidableEq, Inhabited
 
-/-- The module state: `_cache` (LRU) and `_cache2` (FIFO) from oldest to newest, the state of
+/-- The module state: `_cache` (LRU) and `_cache2` (FIFO) in dict order, the state of
 `_compile_template`'s `lru_cache`, the module globals `_MAXCACHE` and `_MAXCACHE2` (read at every
 call), and the next identities of a new pattern and a new template. -/
 structure St where
-  c1 : List (Key × PObj)
-  c2 : List (Key × PObj)
+  c1 : List Ent
+  c2 : List Ent
   tpl : CLru TKey TObj
   max1 : Nat
   max2 : Nat
@@ -120,10 +139,25 @@ structure St where
   tnext : Nat
 
 /-- The state at import: empty caches, `_MAXCACHE = 512`, `_MAXCACHE2 = 256`,
-`Lib/re/__init__.py:327-328`. -/
+`Lib/re/__init__.py:328-329`. -/
 def St.init (next tnext : Nat) : St := ⟨[], [], emptyC, 512, 256, next, tnext⟩
 
-/-! ### `_compile`, `Lib/re/__init__.py:332-374` -/
+/-! ### `_compile`, `Lib/re/__init__.py:332-374`
+
+The two caches are dicts whose keys are tuples. A dict operation hashes the key (`_PyObject_HashFast`;
+a failure that is exactly a `TypeError` becomes `cannot use 'tuple' as a dict key (...)`,
+`dict_unhashable_type`, `Objects/dictobject.c:2441-2460`) and looks it up (`_Py_dict_lookup`,
+`:1328-1391`, with `compare_generic`, `:1182-1207`): an entry matches when it is the key itself, or
+when its stored hash equals the key's and `stored == key` is true; that comparison is Python code and
+its exception propagates. The key tuple is built afresh at every call, so it is never a stored key.
+
+Scope, stated once: a lookup is modelled as visiting the entries of the key's hash in dict order and
+comparing each, which is what the probe loop does: an entry goes to the first empty slot of its hash's
+probe sequence and slots never become empty again (a deletion leaves `DKIX_DUMMY`; a resize re-inserts
+in dict order), so the entries of one hash lie on that sequence in insertion order, all before its
+first empty slot. When the sequence passes a slot twice the comparison runs twice; comparisons are
+values here, so how many times a flags object's `__eq__` or `__hash__` runs is not modelled, nor one
+that changes `_cache` or `_cache2` (CPython then restarts the lookup, `DKIX_KEY_CHANGED`). -/
 
 /-- `if isinstance(flags, RegexFlag): flags = flags.value`, `:334-335`. -/
 def flagsValue : FArg → FV
@@ -131,66 +165,120 @@ def flagsValue : FArg → FV
   | .rflag v => .int v
   | .obj o => .obj o
 
-/-- What `flags` compares equal to. -/
-def fkey : FV → Int ⊕ Nat
-  | .int v => .inl v
-  | .obj o => o.ecls
-
-/-- The exception `hash(flags)` raises. -/
-def fhash : FV → Option PyExc
-  | .int _ => none
-  | .obj o => o.hashErr
+/-- `hash(flags)`. -/
+def fhashV (E : Env) : FV → Py Int
+  | .int v => .ok (E.ihash v)
+  | .obj o => o.hash
 
 /-- The exception `hash(pattern)` raises. -/
 def phash : MArg → Option PyExc
   | .obj _ e => e
   | _ => none
 
-/-- A failed hash of a dict key: a `TypeError` (exactly) is re-raised as
-`cannot use 'tuple' as a dict key (...)`, `Objects/dictobject.c:2441-2460`; anything else as it is. -/
+/-- `dict_unhashable_type`, `Objects/dictobject.c:2441-2460`: a failed hash of a dict key that is
+exactly a `TypeError` is re-raised as `cannot use 'tuple' as a dict key (...)`; anything else as it
+is. -/
 def dictErr : PyExc → PyExc
   | .typeError m => .typeError s!"cannot use 'tuple' as a dict key ({m})"
   | e => e
 
-/-- The key `(type(pattern), pattern, flags)` hashed as a tuple does, item by item: the exception
-it raises, or the key (`none` for a pattern that is not a `str` or `bytes`, which no cache holds). -/
-def keyOf (pattern : MArg) (f : FV) : Py (Option Key) :=
+/-- `hash((type(pattern), pattern, flags))`, item by item (`tuple_hash`,
+`Objects/tupleobject.c:372-414`): the exception an item's hash raises, or the key and its hash (`none`
+for a pattern that is not a `str` or `bytes`: no cache holds a key of its type, so no entry compares
+equal to it, and the first items of the tuples differ before any Python code runs). -/
+def keyHash (E : Env) (pattern : MArg) (f : FV) : Py (Option (KObj × Int)) :=
   match phash pattern with
-  | some e => .error (dictErr e)
+  | some e => .error e
   | none =>
-    match fhash f with
-    | some e => .error (dictErr e)
-    | none =>
+    match fhashV E f with
+    | .error e => .error e
+    | .ok fh =>
       .ok (match pattern with
-        | .str c s => some ⟨c, false, s, fkey f⟩
-        | .bytes c s => some ⟨c, true, s, fkey f⟩
+        | .str c s => some (⟨c, false, s, f⟩, E.thash ⟨c, false, s⟩ fh)
+        | .bytes c s => some (⟨c, true, s, f⟩, E.thash ⟨c, true, s⟩ fh)
         | _ => none)
 
-/-- `d[key]` and `d.pop(key, None)` on a cache: the value, if the key is there. -/
-def lookupK (k : Option Key) (d : List (Key × PObj)) : Option PObj :=
-  match k with
-  | some k => (d.find? (·.1 = k)).map (·.2)
-  | none => none
+/-- `PyObject_RichCompareBool(stored, new, Py_EQ)` on the flags items, `Objects/object.c:1122-1148`:
+the same object is equal; two `int`s compare by value (no Python code); anything else is `feq`. -/
+def flagsEq (E : Env) : FV → FV → Py Bool
+  | .int a, .int b => .ok (decide (a = b))
+  | .obj a, .obj b => if a.id = b.id then .ok true else E.feq (.obj a) (.obj b)
+  | a, b => E.feq a b
 
-/-- `d.pop(key, None)`: the value and the dict without the key. -/
-def popK (k : Option Key) (d : List (Key × PObj)) : Option PObj × List (Key × PObj) :=
-  match k with
-  | some k =>
-    match d.find? (·.1 = k) with
-    | some p => (some p.2, d.eraseP (·.1 = k))
-    | none => (none, d)
-  | none => (none, d)
+/-- `stored == key` for two key tuples, `tuple_richcompare`, `Objects/tupleobject.c:738-788`: item by
+item with `PyObject_RichCompareBool`, stopping at the first item that differs. The types compare by
+identity (classes by identity); two patterns of the same class compare as `str` or `bytes` do (no
+Python code: subclasses that override `__eq__` are out of scope); then the flags (`flagsEq`). -/
+def keyEq (E : Env) (sk k : KObj) : Py Bool :=
+  if sk.cls ≠ k.cls then .ok false
+  else if sk.isbytes ≠ k.isbytes ∨ sk.s ≠ k.s then .ok false
+  else flagsEq E sk.f k.f
 
-/-- `d[key] = p`: an existing key keeps its place, a new one goes at the end. -/
-def setK (k : Key) (p : PObj) (d : List (Key × PObj)) : List (Key × PObj) :=
-  if d.any (·.1 = k) then d.map (fun q => if q.1 = k then (k, p) else q) else d ++ [(k, p)]
+/-- The lookup: the position of the first entry whose stored hash is `h` and which compares equal to
+`k`, the exception of the first comparison that raises, or `none`. -/
+def dlook (E : Env) (k : KObj) (h : Int) : List Ent → Py (Option Nat)
+  | [] => .ok none
+  | (sk, eh, _) :: rest =>
+    if eh = h then
+      match keyEq E sk k with
+      | .error e => .error e
+      | .ok true => .ok (some 0)
+      | .ok false =>
+        match dlook E k h rest with
+        | .error e => .error e
+        | .ok r => .ok (r.map (· + 1))
+    else
+      match dlook E k h rest with
+      | .error e => .error e
+      | .ok r => .ok (r.map (· + 1))
+
+/-- `d[key]` (`_PyDict_Subscript`, `Objects/dictobject.c:3786-3794`, and `_PyDict_SubscriptKnownHash`, `:3756-3783`): hash, then look up; `none` is the
+`KeyError` of a missing key. -/
+def getD (E : Env) (kh : Py (Option (KObj × Int))) (d : List Ent) : Py (Option PObj) :=
+  match kh with
+  | .error e => .error (dictErr e)
+  | .ok none => .ok none
+  | .ok (some (k, h)) =>
+    match dlook E k h d with
+    | .error e => .error e
+    | .ok none => .ok none
+    | .ok (some i) => .ok ((d[i]?).map (·.2.2))
+
+/-- `d.pop(key, None)` (`pop_lock_held`, `Objects/dictobject.c:3278-3311`, and `_PyDict_Pop_KnownHash`,
+`:3234-3275`): an empty dict gives the default without hashing; otherwise hash, look up, and remove
+the entry found. -/
+def popD (E : Env) (kh : Py (Option (KObj × Int))) (d : List Ent) : Py (Option PObj × List Ent) :=
+  if d.isEmpty then .ok (none, d)
+  else
+    match kh with
+    | .error e => .error (dictErr e)
+    | .ok none => .ok (none, d)
+    | .ok (some (k, h)) =>
+      match dlook E k h d with
+      | .error e => .error e
+      | .ok none => .ok (none, d)
+      | .ok (some i) => .ok ((d[i]?).map (·.2.2), d.eraseIdx i)
+
+/-- `d[key] = p` (`setitem_take2_lock_held`, `Objects/dictobject.c:2749-2760`, and `insertdict`,
+`:2001-2051`): hash, look up; an entry found keeps its key and stored hash and gets the new value
+(`replace_value`), otherwise the key goes at the end. -/
+def setD (E : Env) (kh : Py (Option (KObj × Int))) (p : PObj) (d : List Ent) : Py (List Ent) :=
+  match kh with
+  | .error e => .error (dictErr e)
+  | .ok none => .ok d
+  | .ok (some (k, h)) =>
+    match dlook E k h d with
+    | .error e => .error e
+    | .ok (some i) => .ok (d.modify i fun q => (q.1, q.2.1, p))
+    | .ok none => .ok (d ++ [(k, h, p)])
 
 /-- `if len(d) >= limit: try: del d[next(iter(d))] except (StopIteration, ...): pass`: the oldest
-entry goes; an empty dict stops at `StopIteration`, which is caught. -/
-def evict (limit : Nat) (d : List (Key × PObj)) : List (Key × PObj) :=
+entry goes (its lookup meets no earlier entry of its hash, and finds it by identity); an empty dict
+stops at `StopIteration`, which is caught. -/
+def evict (limit : Nat) (d : List Ent) : List Ent :=
   if d.length ≥ limit then d.drop 1 else d
 
-/-- `if flags:` for a compiled pattern, `:347`. -/
+/-- `if flags:` for a compiled pattern, `:346`. -/
 def truthF : FV → Py Bool
   | .int v => .ok (v ≠ 0)
   | .obj o => o.truth
@@ -211,52 +299,56 @@ def srcOf : MArg → Src
   | .bytes c s => ⟨c, true, s⟩
   | _ => ⟨"", false, []⟩
 
-/-- The tail of `_compile`, `:362-374`: append to `_cache` and to `_cache2`, dropping the oldest entry
-of `_cache2` when it is full. -/
-def store (k : Key) (p : PObj) (st : St) : Py PObj × St :=
-  let c1 := setK k p st.c1
-  let c2 := setK k p (evict st.max2 st.c2)
-  (.ok p, { st with c1, c2 })
-
-/-- `_compile(pattern, flags)`, `Lib/re/__init__.py:332-374`. `cc` is `_compiler.compile`; the
-pattern it returns gets the identity `st.next`. -/
-def compileM (cc : Src → FV → Py Pat) (st : St) (pattern : MArg) (flags0 : FArg) : Py PObj × St :=
-  let flags := flagsValue flags0
-  match keyOf pattern flags with
+/-- The tail of `_compile`, `:363-374`: `_cache[key] = p`; then the oldest entry of `_cache2` goes when
+it is full, and `_cache2[key] = p`. -/
+def store (E : Env) (kh : Py (Option (KObj × Int))) (p : PObj) (st : St) : Py PObj × St :=
+  match setD E kh p st.c1 with
   | .error e => (.error e, st)
-  | .ok key =>
-    match lookupK key st.c2 with
-    | some p => (.ok p, st)
-    | none =>
-      let (hit, c1) := popK key st.c1
-      let st := { st with c1 }
-      match hit, key with
-      | some p, some k => store k p st
-      | some p, none => (.ok p, st)
-      | none, _ =>
-        match pattern with
-        | .pat o =>
-          match truthF flags with
+  | .ok c1 =>
+    let c2 := evict st.max2 st.c2
+    match setD E kh p c2 with
+    | .error e => (.error e, { st with c1, c2 })
+    | .ok c2' => (.ok p, { st with c1, c2 := c2' })
+
+/-- `_compile`, `:340-374`, once the `_cache2` lookup has missed (or raised a `KeyError`, which
+`except KeyError: pass` swallows). -/
+def compileMiss (E : Env) (st : St) (pattern : MArg) (flags : FV) (kh : Py (Option (KObj × Int))) :
+    Py PObj × St :=
+  match popD E kh st.c1 with
+  | .error e => (.error e, st)
+  | .ok (some p, c1) => store E kh p { st with c1 }
+  | .ok (none, c1) =>
+    let st := { st with c1 }
+    match pattern with
+    | .pat o =>
+      match truthF flags with
+      | .error e => (.error e, st)
+      | .ok true =>
+        (.error (.valueError "cannot process flags argument with a compiled pattern"), st)
+      | .ok false => (.ok o, st)
+    | _ =>
+      if !isstring pattern then
+        (.error (.typeError "first argument must be string or compiled pattern"), st)
+      else
+        match E.cc (srcOf pattern) flags with
+        | .error e => (.error e, st)
+        | .ok q =>
+          let p : PObj := ⟨st.next, q⟩
+          let st := { st with next := st.next + 1 }
+          match debugF flags with
           | .error e => (.error e, st)
-          | .ok true =>
-            (.error (.valueError "cannot process flags argument with a compiled pattern"), st)
-          | .ok false => (.ok o, st)
-        | _ =>
-          if !isstring pattern then
-            (.error (.typeError "first argument must be string or compiled pattern"), st)
-          else
-            match cc (srcOf pattern) flags with
-            | .error e => (.error e, st)
-            | .ok q =>
-              let p : PObj := ⟨st.next, q⟩
-              let st := { st with next := st.next + 1 }
-              match debugF flags with
-              | .error e => (.error e, st)
-              | .ok true => (.ok p, st)
-              | .ok false =>
-                match key with
-                | some k => store k p { st with c1 := evict st.max1 st.c1 }
-                | none => (.ok p, st)
+          | .ok true => (.ok p, st)
+          | .ok false => store E kh p { st with c1 := evict st.max1 st.c1 }
+
+/-- `_compile(pattern, flags)`, `Lib/re/__init__.py:332-374`. `E.cc` is `_compiler.compile`; the
+pattern it returns gets the identity `st.next`. -/
+def compileM (E : Env) (st : St) (pattern : MArg) (flags0 : FArg) : Py PObj × St :=
+  let flags := flagsValue flags0
+  let kh := keyHash E pattern flags
+  match getD E kh st.c2 with
+  | .ok (some p) => (.ok p, st)
+  | .error e => if E.isKE e then compileMiss E st pattern flags kh else (.error e, st)
+  | .ok none => compileMiss E st pattern flags kh
 
 /-! ### Binding the arguments, `Python/ceval.c:1738-1984` -/
 
@@ -367,17 +459,29 @@ def flagsOr {α : Type} (V : View α) : Option α → FArg
   | some a => V.flags a
   | none => .int 0
 
-/-- `_compile(pattern, flags).name(*rest)`: the compile, then the method. -/
-def thenCall {α R : Type} (cc : Src → FV → Py Pat) (call : PObj → String → List (Arg α) → Py R)
+/-- `_compile(pattern, flags).name(*rest)`: the compile, then the method, which does not change the
+module state (`Pattern.prefixmatch`, `fullmatch`, `search`, `findall`, `finditer` and `split` call no
+code of the `re` module). -/
+def thenCall {α R : Type} (E : Env) (call : PObj → String → List (Arg α) → Py R)
     (st : St) (pattern : MArg) (flags : FArg) (name : String) (rest : List (Arg α)) : Py R × St :=
-  match compileM cc st pattern flags with
+  match compileM E st pattern flags with
   | (.error e, st) => (.error e, st)
   | (.ok o, st) => (call o name rest, st)
+
+/-- `_compile(pattern, flags).name(*rest)` with a method that may change the module state:
+`Pattern.sub` and `Pattern.subn` call `re._compile_template` for a replacement string with a
+backslash (`pattern_subx`, `Modules/_sre/sre.c:1228-1274`, through `compile_template`, `:1169-1223`), which changes its `lru_cache`, and may run Python
+code (a callable `repl`) that changes anything. -/
+def thenCallS {α R : Type} (E : Env) (call : PObj → String → List (Arg α) → St → Py R × St)
+    (st : St) (pattern : MArg) (flags : FArg) (name : String) (rest : List (Arg α)) : Py R × St :=
+  match compileM E st pattern flags with
+  | (.error e, st) => (.error e, st)
+  | (.ok o, st) => call o name rest st
 
 /-- `prefixmatch`, `fullmatch`, `search`, `findall`, `finditer`, `Lib/re/__init__.py:163-166`,
 `171-174`, `176-179`, `272-280`, `282-287`: bind `(pattern, string, flags=0)`, then
 `return _compile(pattern, flags).name(string)`. -/
-def oneShot {α R : Type} [Inhabited α] (name : String) (cc : Src → FV → Py Pat)
+def oneShot {α R : Type} [Inhabited α] (name : String) (E : Env)
     (call : PObj → String → List (Arg α) → Py R) (V : View α) (st : St) (args : List α)
     (kws : List (String × α)) : Py R × St :=
   match bindArgs (sig3 name) args kws with
@@ -386,7 +490,7 @@ def oneShot {α R : Type} [Inhabited α] (name : String) (cc : Src → FV → Py
     let pattern := (pick args kws 0 "pattern").getD default
     let string := (pick args kws 1 "string").getD default
     let flags := pick args kws 2 "flags"
-    thenCall cc call st (V.pat pattern) (flagsOr V flags) name [.val string]
+    thenCall E call st (V.pat pattern) (flagsOr V flags) name [.val string]
 
 /-- `prefixmatch`, `Lib/re/__init__.py:163-166` (`match` is the same function, `:169`). -/
 def prefixmatch {α R : Type} [Inhabited α] := @oneShot α R _ "prefixmatch"
@@ -400,12 +504,12 @@ def findall {α R : Type} [Inhabited α] := @oneShot α R _ "findall"
 def finditer {α R : Type} [Inhabited α] := @oneShot α R _ "finditer"
 
 /-- `compile(pattern, flags=0)`, `Lib/re/__init__.py:289-291`: `return _compile(pattern, flags)`. -/
-def compileF {α : Type} [Inhabited α] (cc : Src → FV → Py Pat) (V : View α) (st : St)
+def compileF {α : Type} [Inhabited α] (E : Env) (V : View α) (st : St)
     (args : List α) (kws : List (String × α)) : Py PObj × St :=
   match bindArgs ⟨"compile", ["pattern", "flags"], 1, false, []⟩ args kws with
   | .error e => (.error e, st)
   | .ok () =>
-    compileM cc st (V.pat ((pick args kws 0 "pattern").getD default)) (flagsOr V (pick args kws 1 "flags"))
+    compileM E st (V.pat ((pick args kws 0 "pattern").getD default)) (flagsOr V (pick args kws 1 "flags"))
 
 /-- `x is not _zero_sentinel` for a keyword-only value (`none`: not passed, the default sentinel). -/
 def isSetB {α : Type} (V : View α) : Option α → Bool
@@ -417,16 +521,28 @@ def asArgO {α : Type} (V : View α) : Option α → Arg α
   | some a => if V.isZs a then .zs else .val a
   | none => .zs
 
-/-- The `*args` handling of `sub`, `subn` and `split`, `Lib/re/__init__.py:192-208`: `first` is
-`count` or `maxsplit`, `least` the number of required parameters. The values, `none` for
-`_zero_sentinel`; then `warnings.warn(..., DeprecationWarning, stacklevel=2)` (`warn`, which raises
-under an `error` filter) when `*args` is not empty. -/
-def shuffle {α : Type} (V : View α) (warn : String → Py Unit) (fn first : String) (least : Nat)
-    (args : List α) (kwFirst kwFlags : Option α) : Py (Arg α × Option α) :=
+/-- A call `warnings.warn(message, category, stacklevel=n)`: the category by its class name (classes
+by identity). -/
+structure WCall where
+  msg : String
+  category : String
+  stacklevel : Nat
+  deriving Repr, DecidableEq
+
+/-- The `*args` handling of `sub`, `subn` and `split`, `Lib/re/__init__.py:192-208` (`:221-238`,
+`:250-267`): `first` is `count` or `maxsplit`, `least` the number of required parameters. The values,
+`none` for `_zero_sentinel`; then, when `*args` is not empty, `import warnings` (already imported:
+no effect) and `warnings.warn("'<first>' is passed as positional argument", DeprecationWarning,
+stacklevel=2)`, the callback `warn`: Python code that may raise (an `error` filter) and may change
+the module state (a `showwarning` hook). -/
+def shuffle {α : Type} (V : View α) (warn : WCall → St → Py Unit × St) (fn first : String)
+    (least : Nat) (args : List α) (kwFirst kwFlags : Option α) (st : St) :
+    Py (Arg α × Option α) × St :=
   match args with
-  | [] => .ok (asArgO V kwFirst, kwFlags)
+  | [] => (.ok (asArgO V kwFirst, kwFlags), st)
   | a :: rest =>
-    if isSetB V kwFirst then .error (.typeError s!"{fn}() got multiple values for argument '{first}'")
+    if isSetB V kwFirst then
+      (.error (.typeError s!"{fn}() got multiple values for argument '{first}'"), st)
     else
       let tail : Py (Option α) :=
         match rest with
@@ -437,11 +553,11 @@ def shuffle {α : Type} (V : View α) (warn : String → Py Unit) (fn first : St
             .error (.typeError s!"{fn}() takes from {least} to {least + 2} positional arguments but {least + 2 + rest2.length} were given")
           else .ok (some b)
       match tail with
-      | .error e => .error e
+      | .error e => (.error e, st)
       | .ok fl =>
-        match warn s!"'{first}' is passed as positional argument" with
-        | .error e => .error e
-        | .ok () => .ok (if V.isZs a then .zs else .val a, fl)
+        match warn ⟨s!"'{first}' is passed as positional argument", "DeprecationWarning", 2⟩ st with
+        | (.error e, st) => (.error e, st)
+        | (.ok (), st) => (.ok (if V.isZs a then .zs else .val a, fl), st)
 
 /-- The flags `_compile` gets: a value that is `_zero_sentinel` is the `int` `0`. -/
 def flagsZ {α : Type} (V : View α) : Option α → FArg
@@ -450,20 +566,22 @@ def flagsZ {α : Type} (V : View α) : Option α → FArg
 
 /-- `sub` and `subn`, `Lib/re/__init__.py:185-210` and `213-240`: bind
 `(pattern, repl, string, *args, count=_zero_sentinel, flags=_zero_sentinel)`, sort out `*args`, then
-`return _compile(pattern, flags).name(repl, string, count)`. -/
-def subLike {α R : Type} [Inhabited α] (name : String) (cc : Src → FV → Py Pat)
-    (call : PObj → String → List (Arg α) → Py R) (V : View α) (warn : String → Py Unit) (st : St)
-    (args : List α) (kws : List (String × α)) : Py R × St :=
+`return _compile(pattern, flags).name(repl, string, count)`, the method being free to change the
+module state. -/
+def subLike {α R : Type} [Inhabited α] (name : String) (E : Env)
+    (call : PObj → String → List (Arg α) → St → Py R × St) (V : View α)
+    (warn : WCall → St → Py Unit × St) (st : St) (args : List α) (kws : List (String × α)) :
+    Py R × St :=
   match bindArgs ⟨name, ["pattern", "repl", "string"], 0, true, ["count", "flags"]⟩ args kws with
   | .error e => (.error e, st)
   | .ok () =>
     let pattern := (pick args kws 0 "pattern").getD default
     let repl := (pick args kws 1 "repl").getD default
     let string := (pick args kws 2 "string").getD default
-    match shuffle V warn name "count" 3 (args.drop 3) (pickKw kws "count") (pickKw kws "flags") with
-    | .error e => (.error e, st)
-    | .ok (count, flags) =>
-      thenCall cc call st (V.pat pattern) (flagsZ V flags) name [.val repl, .val string, count]
+    match shuffle V warn name "count" 3 (args.drop 3) (pickKw kws "count") (pickKw kws "flags") st with
+    | (.error e, st) => (.error e, st)
+    | (.ok (count, flags), st) =>
+      thenCallS E call st (V.pat pattern) (flagsZ V flags) name [.val repl, .val string, count]
 
 /-- `sub`, `Lib/re/__init__.py:185-210`. -/
 def sub {α R : Type} [Inhabited α] := @subLike α R _ "sub"
@@ -473,18 +591,18 @@ def subn {α R : Type} [Inhabited α] := @subLike α R _ "subn"
 /-- `split`, `Lib/re/__init__.py:243-269`: bind
 `(pattern, string, *args, maxsplit=_zero_sentinel, flags=_zero_sentinel)`, sort out `*args`, then
 `return _compile(pattern, flags).split(string, maxsplit)`. -/
-def split {α R : Type} [Inhabited α] (cc : Src → FV → Py Pat)
-    (call : PObj → String → List (Arg α) → Py R) (V : View α) (warn : String → Py Unit) (st : St)
-    (args : List α) (kws : List (String × α)) : Py R × St :=
+def split {α R : Type} [Inhabited α] (E : Env)
+    (call : PObj → String → List (Arg α) → Py R) (V : View α) (warn : WCall → St → Py Unit × St)
+    (st : St) (args : List α) (kws : List (String × α)) : Py R × St :=
   match bindArgs ⟨"split", ["pattern", "string"], 0, true, ["maxsplit", "flags"]⟩ args kws with
   | .error e => (.error e, st)
   | .ok () =>
     let pattern := (pick args kws 0 "pattern").getD default
     let string := (pick args kws 1 "string").getD default
-    match shuffle V warn "split" "maxsplit" 2 (args.drop 2) (pickKw kws "maxsplit") (pickKw kws "flags") with
-    | .error e => (.error e, st)
-    | .ok (maxsplit, flags) =>
-      thenCall cc call st (V.pat pattern) (flagsZ V flags) "split" [.val string, maxsplit]
+    match shuffle V warn "split" "maxsplit" 2 (args.drop 2) (pickKw kws "maxsplit") (pickKw kws "flags") st with
+    | (.error e, st) => (.error e, st)
+    | (.ok (maxsplit, flags), st) =>
+      thenCall E call st (V.pat pattern) (flagsZ V flags) "split" [.val string, maxsplit]
 
 /-- `purge()`, `Lib/re/__init__.py:293-297`: `_cache.clear()`, `_cache2.clear()`,
 `_compile_template.cache_clear()` (which also zeroes the hit and miss counts,
@@ -526,7 +644,7 @@ def latin1 (s : List Nat) : Py (List Nat) :=
 
 /-- `escape(pattern)`, `Lib/re/__init__.py:307-315`, after binding `(pattern)`. `str(pattern, 'latin1')`
 decodes a bytes-like object byte for byte and refuses anything else,
-`Objects/unicodeobject.c:3554-3575`. -/
+`Objects/unicodeobject.c:3467-3517` (`PyUnicode_FromEncodedObject`, message `:3501`). -/
 def escapeBody (p : EArg) : Py EOut :=
   match p with
   | .str s => .ok (.str (translate s))
@@ -619,7 +737,7 @@ inductive PAttr where
   | flags (f : Nat)
   deriving Repr, DecidableEq
 
-/-- `getattr(p, name)` for a compiled pattern, `Modules/_sre/sre.c:3236-3260`, or another object
+/-- `getattr(p, name)` for a compiled pattern, `Modules/_sre/sre.c:3194-3203` (`pattern_members`: `pattern` :3195-3196, `flags` :3197-3198), or another object
 (its class), which has neither attribute. -/
 def patAttr (p : Option Pat) (cls : String) (name : String) : Py PAttr :=
   match p with

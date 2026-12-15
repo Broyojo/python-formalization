@@ -2793,12 +2793,10 @@ class ReMod:
             if k < 0.7:
                 return {"zs": 1}
             if k < 0.9:
-                return {"fo": {"e": r.choice([{"i": 0}, {"i": 2}, {"i": 128}, {"c": 1}, {"c": 2}]),
-                               "t": r.choice("TFE"), "a": r.choice("TFE"),
-                               "h": r.choice([None, None, None, "TypeError", "ValueError"])}}
-            return r.choice([{"u": 1}, {"h": 1}, {"o": 1}, {"s": [97], "c": "str"}])
+                return {"fo": r.randrange(ReMod.NFO)}
+            return r.choice([{"u": 1}, {"h": 1}, {"hk": 1}, {"o": 1}, {"s": [97], "c": "str"}])
         if k < 0.4:
-            return {"s": r.choice([[97], [98], [97, 33], [], [99, 99]]), "c": r.choice(["str", "str", "str", "S"])}
+            return {"s": r.choice([[97], [98], [97, 33], [], [99, 99], [80]]), "c": r.choice(["str", "str", "str", "S"])}
         if k < 0.6:
             return {"b": r.choice([[97], [98], [97, 33], []]), "c": r.choice(["bytes", "bytes", "B"])}
         if k < 0.75:
@@ -2807,12 +2805,13 @@ class ReMod:
             return {"i": r.choice([0, 1, 5])}
         if k < 0.85:
             return {"zs": 1}
-        return r.choice([{"u": 1}, {"h": 1}, {"o": 1}, {"ba": [97, 46]}, {"mv": [40, 255]},
+        return r.choice([{"u": 1}, {"h": 1}, {"hk": 1}, {"o": 1}, {"ba": [97, 46]}, {"mv": [40, 255]},
                          {"s": [97, 46, 32, 233, 0, 11, 35, 126, 38, 95, 10, 12, 13, 9, 92], "c": "str"}])
 
     @classmethod
     def gen_mod(cls, r):
         ops = []
+        focus = r.random() < 0.3
         for _ in range(r.choice([1, 2, 3, 4, 6, 8])):
             f = r.choice(cls.FNS + ["compile", "compile", "prefixmatch", "sub", "escape"])
             names = {"sub": ["pattern", "repl", "string", "count", "flags"],
@@ -2843,11 +2842,23 @@ class ReMod:
             if r.random() < 0.3:
                 r.shuffle(kws)
             ops.append({"f": f, "args": args, "kws": kws})
+            if focus:
+                # one pattern under many flags values: hash matches reach the flags' __eq__
+                ops.append({"f": "compile", "args": [{"s": [97], "c": "str"}, r.choice(
+                    [{"i": 0}, {"i": 2}, {"i": 128}, {"fo": 0}, {"fo": 1}, {"fo": 2}, {"zs": 1}, {"rf": 2}])],
+                    "kws": []})
+        fos = [{"e": r.choice([{"i": 0}, {"i": 2}, {"i": 128}, {"c": 1}, {"c": 2}]),
+                "t": r.choice("TFE"), "a": r.choice("TFFFFE"),
+                "h": r.choice([None, None, None, None, "TypeError", "ValueError", "KeyError"]),
+                "hv": r.choice([0, 0, 2, 128, 5, -2, 7]), "q": r.choice("NNNEK")} for _ in range(cls.NFO)]
         return {"mod": "textlibs", "fn": "re.mod", "max1": r.choice([0, 1, 2, 3, 512]),
-                "max2": r.choice([0, 1, 2, 256]), "warn": r.choice(["ignore", "error"]), "ops": ops}
+                "max2": r.choice([0, 1, 2, 256]), "warn": r.choice(["ignore", "error", "show", "purge"]),
+                "fos": fos, "ops": ops}
+
+    NFO = 3
 
     @staticmethod
-    def mk(v, pats):
+    def mk(v, pats, fos=()):
         if "s" in v:
             t = "".join(map(chr, v["s"]))
             return ReMod.S(t) if v["c"] == "S" else t
@@ -2865,6 +2876,8 @@ class ReMod:
             return [1]
         if "h" in v:
             return ReMod.H()
+        if "hk" in v:
+            return ReMod.HK()
         if "o" in v:
             return ReMod.O()
         if "ba" in v:
@@ -2872,7 +2885,7 @@ class ReMod:
         if "mv" in v:
             return memoryview(bytes(v["mv"]))
         if "fo" in v:
-            return ReMod.FO(v["fo"])
+            return fos[v["fo"]]
         raise ValueError(v)
 
     class S(str):
@@ -2885,18 +2898,28 @@ class ReMod:
         def __hash__(self):
             raise ValueError("boom")
 
+    class HK:
+        def __hash__(self):
+            raise KeyError("boomk")
+
     class O:
         pass
 
     class FO:
-        def __init__(self, d):
+        def __init__(self, d, i):
             self.d = d
+            self.i = i
 
         def _ek(self):
             e = self.d["e"]
             return ("i", e["i"]) if "i" in e else ("c", e["c"])
 
         def __eq__(self, other):
+            q = self.d["q"]
+            if q == "E":
+                raise RuntimeError("eq")
+            if q == "K":
+                raise KeyError("eqk")
             if isinstance(other, ReMod.FO):
                 return self._ek() == other._ek()
             if isinstance(other, int):
@@ -2909,8 +2932,9 @@ class ReMod:
                 raise TypeError("fo hash")
             if h == "ValueError":
                 raise ValueError("fo hash")
-            k = self._ek()
-            return hash(k[1]) if k[0] == "i" else hash(("c", k[1]))
+            if h == "KeyError":
+                raise KeyError("fo hash")
+            return self.d["hv"]
 
         def __bool__(self):
             t = self.d["t"]
@@ -2946,6 +2970,8 @@ class ReMod:
             return {"u": 1}
         if isinstance(x, ReMod.H):
             return {"h": 1}
+        if isinstance(x, ReMod.HK):
+            return {"hk": 1}
         if isinstance(x, ReMod.O):
             return {"o": 1}
         if isinstance(x, bytearray):
@@ -2953,7 +2979,7 @@ class ReMod:
         if isinstance(x, memoryview):
             return {"mv": list(x)}
         if isinstance(x, ReMod.FO):
-            return {"fo": x.d}
+            return {"fo": x.i}
         return "?"
 
     class FakePat:
@@ -2964,6 +2990,8 @@ class ReMod:
             def meth(*a):
                 if a and isinstance(a[0], str) and a[0] == "a!":
                     raise RuntimeError("meth")
+                if name in ("sub", "subn") and a and isinstance(a[0], str) and a[0] == "P":
+                    re.purge()
                 return [self.id, name, [ReMod.enc(x) for x in a]]
             return meth
 
@@ -2979,6 +3007,18 @@ class ReMod:
             return p
 
         pats = [cls.FakePat(1000 + k) for k in range(3)]
+        fos = [cls.FO(d, i) for i, d in enumerate(c.get("fos", []))]
+        here = cls.run_mod.__code__.co_filename
+        refile = re.__file__
+
+        def where(fn):
+            return "caller" if fn == here else "re" if fn == refile else "other"
+
+        def show_raise(message, category, filename, lineno, file=None, line=None):
+            raise RuntimeError(f"W {category.__name__} {where(filename)} {message}")
+
+        def show_purge(message, category, filename, lineno, file=None, line=None):
+            re.purge()
         saved = (re.Pattern, re._compiler.compile, re._MAXCACHE, re._MAXCACHE2)
         re._cache.clear()
         re._cache2.clear()
@@ -2987,10 +3027,15 @@ class ReMod:
         out = []
         try:
             with warnings.catch_warnings():
-                warnings.simplefilter(c["warn"])
+                mode = c["warn"]
+                warnings.simplefilter(mode if mode in ("ignore", "error") else "always")
+                if mode == "show":
+                    warnings.showwarning = show_raise
+                elif mode == "purge":
+                    warnings.showwarning = show_purge
                 for op in c["ops"]:
-                    args = [cls.mk(v, pats) for v in op["args"]]
-                    kws = {k: cls.mk(v, pats) for k, v in op["kws"]}
+                    args = [cls.mk(v, pats, fos) for v in op["args"]]
+                    kws = {k: cls.mk(v, pats, fos) for k, v in op["kws"]}
                     if len(kws) < len(op["kws"]):
                         out.append({"skip": 1})
                         continue
@@ -3009,10 +3054,9 @@ class ReMod:
             def ck(d):
                 res = []
                 for (t, pat, fl), v in d.items():
-                    fk = fl._ek() if isinstance(fl, cls.FO) else ("i", int(fl))
                     res.append([t.__name__, isinstance(pat, bytes),
                                 [ord(x) for x in pat] if isinstance(pat, str) else list(pat),
-                                {"i": fk[1]} if fk[0] == "i" else {"c": fk[1]}, v.id])
+                                {"o": fl.i} if isinstance(fl, cls.FO) else {"i": int(fl)}, v.id])
                 return res
             return {"ok": [out, ck(re._cache), ck(re._cache2), counter[0]]}
         finally:
@@ -3035,6 +3079,8 @@ class ReMod:
                 rk = r.random()
                 if rk < 0.4:
                     repl = {"s": [ord(x) for x in r.choice(["x", r"\1", r"\g<x>", r"\2", "", r"a\nb", "\\", r"\g<0>-\1"])]}
+                    if r.random() < 0.3:
+                        repl["S"] = 1  # a str subclass: the same lru key (typed=False)
                 elif rk < 0.75:
                     repl = {"b": list(r.choice([b"x", rb"\1", rb"\g<x>", b"", rb"\0"]))}
                 else:
@@ -3063,7 +3109,8 @@ class ReMod:
                                        ([ord(x) for x in a] if isinstance(a, str) else list(a)), b]})
                 else:
                     v = op[2]
-                    repl = ("".join(map(chr, v["s"])) if "s" in v else bytes(v["b"]) if "b" in v
+                    repl = ((cls.S if "S" in v else str)("".join(map(chr, v["s"]))) if "s" in v
+                            else bytes(v["b"]) if "b" in v
                             else [1] if "u" in v else cls.O())
                     t = re._compile_template(pats[op[1]], repl)
                     keep.append(t)
