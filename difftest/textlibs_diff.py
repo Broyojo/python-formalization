@@ -3698,7 +3698,7 @@ class TextwrapArea:
               "", "\u3000", "\xe9\xe9", ".", "x y", "-----"]
 
     @classmethod
-    def gen(cls, r):
+    def gen_chunks0(cls, r):
         c = {"mod": "textlibs", "fn": "textwrap.chunks", "chunks": [cps(r.choice(cls.CHUNKS)) for _ in range(r.randint(0, 12))],
              "width": r.choice([-1, 0, 1, 2, 3, 4, 5, 6, 8, 10, 20]), "initial": cps(r.choice(["", "", "", ">", "> ", "    ", "      "])),
              "subsequent": cps(r.choice(["", "", "", "  ", ">>>", "       "])), "drop": r.random() < 0.7, "blw": r.random() < 0.7,
@@ -3707,8 +3707,170 @@ class TextwrapArea:
             c["max"] = r.choice([-1, 0, 1, 2, 3, 5])
         return c
 
+    PIECES = ["a", "bb", "goof", "ball", "goof-ball", "ab-cd-ef", "a-b-c", "x-", "-y", "--", "---", "a--b", "ab--", "--cd", "foo.",
+              "Bar", "e.g.", 'end!"', "why?'", "ok.", "A.", "1.", "\u00e9t\u00e9", "\u00b2-\u00b2", "1-2", "_-_", "can't", "x&y",
+              "\u2014", "aaaaaaaaaaaaa", "hyphen-ated-word", "ab-c", "a.--b", "?--x", "!--1"]
+    SPACES = [" ", "  ", "\t", "\n", "\r", "\r\n", "\x0b", "\x0c", "\u00a0", "\u2009", "\u3000", " \t ", "\x1c", "\x85",
+              "\u2028", "\n\n", "\t\t"]
+    EXH = "a1-  .!'\"_\u00e9\u00b2\t"
+
+    @classmethod
+    def text(cls, r):
+        k = r.random()
+        if k < 0.3:
+            return "".join(r.choice(cls.EXH) for _ in range(r.randint(0, 9)))
+        out = []
+        for _ in range(r.randint(0, 10)):
+            out.append(r.choice(cls.PIECES) if r.random() < 0.6 else r.choice(cls.SPACES))
+        return "".join(out)
+
+    @classmethod
+    def kws(cls, r, width=True):
+        kw = []
+        if width and r.random() < 0.9:
+            kw.append(["width", r.choice([-1, 0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 20, 70])])
+        opts = [("initial_indent", lambda: cps(r.choice(["", "", "> ", "    ", "\t", "x" * 9]))),
+                ("subsequent_indent", lambda: cps(r.choice(["", "", "  ", ">>>", "x" * 9]))),
+                ("expand_tabs", lambda: r.random() < 0.7), ("replace_whitespace", lambda: r.random() < 0.7),
+                ("fix_sentence_endings", lambda: r.random() < 0.5), ("break_long_words", lambda: r.random() < 0.7),
+                ("drop_whitespace", lambda: r.random() < 0.7),
+                ("break_on_hyphens", lambda: r.choice([{"t": True, "is": True}, {"t": False, "is": False}, {"t": True, "is": False}])),
+                ("tabsize", lambda: r.choice([-2, 0, 1, 2, 3, 4, 8, 100, 2**31, -2**31, -2**31 - 1])),
+                ("max_lines", lambda: r.choice([None, -1, 0, 1, 2, 3])),
+                ("placeholder", lambda: cps(r.choice([" [...]", "...", " ", "", "   x", "\t~"])))]
+        for name, f in opts:
+            if r.random() < 0.35:
+                kw.append([name, f()])
+        if r.random() < 0.03:
+            kw.append([r.choice(["widht", "foo", "bad key", "maxlines"]), 1])
+        r.shuffle(kw)
+        return kw
+
+    @classmethod
+    def gen(cls, r):
+        k = r.random()
+        if k < 0.15:
+            return cls.gen_chunks(r)
+        if k < 0.6:
+            op = r.choice(["munge", "split", "split", "split_chunks", "fix", "wrap", "wrap", "fill"])
+            c = {"mod": "textlibs", "fn": "textwrap.tw", "op": op, "kws": cls.kws(r), "text": cps(cls.text(r))}
+            if op == "fix":
+                c["chunks"] = [cps(r.choice(cls.PIECES + [" ", " ", "  ", "a.", "b!", 'c."', "x?'", "Q.", "\t"])) for _ in range(r.randint(0, 8))]
+            return c
+        if k < 0.8:
+            op = r.choice(["wrap", "fill", "shorten"])
+            kw = [x for x in cls.kws(r, width=False) if not (op == "shorten" and x[0] == "max_lines" and r.random() < 0.8)]
+            return {"mod": "textlibs", "fn": "textwrap.mod", "op": op, "kws": kw, "text": cps(cls.text(r)),
+                    "width": r.choice([-1, 0, 1, 2, 3, 5, 6, 8, 11, 12, 20, 70])}
+        if k < 0.9:
+            c = {"mod": "textlibs", "fn": "textwrap.dedent"}
+            if r.random() < 0.05:
+                c["other"] = r.choice([{"q": "bytes", "e": "TypeError"}, {"q": "NoneType", "e": "AttributeError"},
+                                       {"q": "Odd", "e": "ValueError"}])
+            else:
+                ls = [r.choice(["", " ", "  ", "\t", " \t", "\t ", "    ", "\x0c", "\u00a0"]) + r.choice(["", "a", "b", "  x", "\u00a0", "\x0c"])
+                      for _ in range(r.randint(0, 5))]
+                c["text"] = cps("\n".join(ls) + r.choice(["", "\n", "\r"]))
+            return c
+        outs = [{"raise": 1} if r.random() < 0.1 else r.random() < 0.5 for _ in range(r.randint(0, 8))]
+        t = "".join(r.choice(["a", " ", "\n", "\r\n", "\r", "\x0b", "\x0c", "\x1c", "\x85", "\u2028", "  \n", "\t"])
+                    for _ in range(r.randint(0, 8)))
+        return {"mod": "textlibs", "fn": "textwrap.indent", "text": cps(t), "prefix": cps(r.choice(["", "> ", "\t"])),
+                "pred": r.choice(["none", "strip", "seq"]), "outs": outs}
+
+    @staticmethod
+    def kwobj(kws):
+        d = {}
+        for n, v in kws:
+            if n in ("initial_indent", "subsequent_indent", "placeholder"):
+                v = txt(v)
+            elif n == "break_on_hyphens":
+                v = True if v["is"] else (1 if v["t"] else 0)
+            d[n] = v
+        return d
+
     @classmethod
     def run(cls, c):
+        if c["fn"] == "textwrap.chunks":
+            return cls.run_chunks(c)
+        import textwrap
+        fn = c["fn"]
+        if fn == "textwrap.dedent":
+            if "other" in c:
+                o = c["other"]
+                exc = {"TypeError": TypeError, "AttributeError": AttributeError}.get(o["e"], ValueError)
+
+                def split(self, sep):
+                    raise exc("boom" if exc is ValueError else "x")
+                obj = type(o["q"], (), {"split": split})() if o["q"] == "Odd" else (b"a" if o["q"] == "bytes" else None)
+                return common.py_result(lambda: textwrap.dedent(obj))
+            return common.py_result(lambda: cps(textwrap.dedent(txt(c["text"]))))
+        if fn == "textwrap.indent":
+            outs = c["outs"]
+            n = [0]
+            if c["pred"] == "none":
+                pred = None
+            elif c["pred"] == "strip":
+                def pred(line):
+                    return line.strip()
+            else:
+                def pred(line):
+                    i = n[0]
+                    n[0] += 1
+                    o = outs[i] if i < len(outs) else True
+                    if isinstance(o, dict):
+                        raise ValueError("boom")
+                    return o
+            return common.py_result(lambda: cps(textwrap.indent(txt(c["text"]), txt(c["prefix"]), pred)))
+        # Only a pass through _handle_long_word can leave the chunks as they were, so counting those
+        # calls is an exact hang test.
+        calls = [10 * (len(c["text"]) * 8 + 100) + 100]
+        orig = textwrap.TextWrapper._handle_long_word
+
+        class Hang(BaseException):
+            pass
+
+        def hlw(self, *a):
+            calls[0] -= 1
+            if calls[0] < 0:
+                raise Hang
+            return orig(self, *a)
+        kw = cls.kwobj(c["kws"])
+        text = txt(c["text"])
+        enc = lambda r: [cps(x) for x in r] if isinstance(r, list) else cps(r)
+
+        def body():
+            if fn == "textwrap.mod":
+                f = {"wrap": textwrap.wrap, "fill": textwrap.fill, "shorten": textwrap.shorten}[c["op"]]
+                return enc(f(text, c["width"], **kw))
+            w = textwrap.TextWrapper(**kw)
+            op = c["op"]
+            if op == "munge":
+                return cps(w._munge_whitespace(text))
+            if op == "split":
+                return enc(w._split(text))
+            if op == "split_chunks":
+                return enc(w._split_chunks(text))
+            if op == "fix":
+                ch = [txt(x) for x in c["chunks"]]
+                w._fix_sentence_endings(ch)
+                return enc(ch)
+            return enc(getattr(w, op)(text))
+        textwrap.TextWrapper._handle_long_word = hlw
+        try:
+            r = common.py_result(body)
+        except Hang:
+            r = {"ok": "hang"}
+        finally:
+            textwrap.TextWrapper._handle_long_word = orig
+        return r
+
+    @classmethod
+    def gen_chunks(cls, r):
+        return cls.gen_chunks0(r)
+
+    @classmethod
+    def run_chunks(cls, c):
         import textwrap
 
         def body():
