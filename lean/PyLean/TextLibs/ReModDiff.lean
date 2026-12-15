@@ -141,7 +141,7 @@ def flagsView (pool : List Json) (j : Json) : FArg :=
     let (c, e, ec, t) : String × Option PyExc × Nat × Bool :=
       if has j "s" then (strJ j "c", none, 2 * codeOf (natsJ j "s"), !(natsJ j "s").isEmpty)
       else if has j "b" then (strJ j "c", none, 2 * codeOf (natsJ j "b") + 1, !(natsJ j "b").isEmpty)
-      else if has j "mv" then ("memoryview", none, 3, !(natsJ j "mv").isEmpty)
+      else if has j "mv" then ("memoryview", none, 1, !(natsJ j "mv").isEmpty)
       else let (c, e) := otherOf j; (c, e, 5, true)
     .obj ⟨10000 + ec, c, (match e with
       | some e => .error e

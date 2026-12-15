@@ -2844,6 +2844,13 @@ class ReMod:
         return {"mod": "textlibs", "fn": "re.mod", "max1": r.choice([1, 2, 3, 4, 512]),
                 "max2": r.choice([1, 2, 3, 4, 256]), "warn": "ignore", "fos": fos, "ops": ops}
 
+    @staticmethod
+    def code_of(l):
+        acc = 1
+        for x in l:
+            acc = acc * 1114113 + x + 1
+        return acc
+
     @classmethod
     def key_hashes(cls, c):
         # the real hash((type(pattern), pattern, flags)) of every key the case can store, computed in
@@ -2858,7 +2865,7 @@ class ReMod:
                 continue
             if "s" in d or "b" in d:
                 pats.append(d)
-            if "i" in d or "rf" in d or "zs" in d or "fo" in d:
+            if "i" in d or "rf" in d or "zs" in d or "fo" in d or "s" in d or "b" in d or "mv" in d:
                 flags.append(d)
         out, seen = [], set()
         for pd in pats:
@@ -2868,8 +2875,14 @@ class ReMod:
                     F = cls.mk(fd, [], fos)
                     if isinstance(F, re.RegexFlag):
                         F = F.value
-                    fh = hash(F)
                     th = hash((type(P), P, F))
+                    # the model's hash(flags): the value for an int or FO, a stand-in for a str, bytes
+                    # or memoryview flags object (`flagsView` in ReModDiff.lean)
+                    if "s" in fd or "b" in fd or "mv" in fd:
+                        fh = 2**62 + (2 * cls.code_of(fd["s"]) if "s" in fd else
+                                      2 * cls.code_of(fd["b"]) + 1 if "b" in fd else 1)
+                    else:
+                        fh = hash(F)
                 except Exception:
                     continue
                 row = (type(P).__name__, isinstance(P, bytes), tuple(P) if isinstance(P, bytes) else
