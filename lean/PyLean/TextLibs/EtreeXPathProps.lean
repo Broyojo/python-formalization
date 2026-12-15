@@ -903,4 +903,150 @@ theorem preparePredicate_proven : PreparePredicateExact := by
     | index i => exact absurd rfl (hi i)
     | _ => exact absurd hs id
 
+/-! ## `xpath_tokenizer` (ElementPath.py:61-95) -/
+
+/-- One `re.findall` match after namespace handling. A tag that is empty or starts with `{` is
+kept. A tag holding `:` is `prefix:rest`, split at the first `:`, and becomes `{uri}rest` when the
+dict maps the prefix, else raises `SyntaxError("prefix 'p' not found in prefix map")` (an empty or
+absent dict maps nothing). Any other tag gets `{d}` in front when the dict maps `''` to a nonempty
+`d`, except right after an `@` token. -/
+def expandTok (ns : List (S × S)) (afterAt : Bool) (t : Tok) : Except PyExc Tok :=
+  if t.2 = [] ∨ t.2.head? = some (ch '{') then .ok t
+  else if ch ':' ∈ t.2 then
+    match nsLookup ns (t.2.takeWhile (· ≠ ch ':')) with
+    | some u => .ok (t.1, ch '{' :: u ++ ch '}' :: (t.2.dropWhile (· ≠ ch ':')).drop 1)
+    | none => .error (prefixError (t.2.takeWhile (· ≠ ch ':')))
+  else match nsLookup ns [] with
+    | some d => if d ≠ [] ∧ afterAt = false then .ok (t.1, ch '{' :: d ++ ch '}' :: t.2) else .ok t
+    | none => .ok t
+
+/-- A generator yielding the `ok` tokens up to the first exception, which it raises. -/
+def collect : List (Except PyExc Tok) → Stream
+  | [] => ⟨[], none⟩
+  | .error e :: _ => ⟨[], some e⟩
+  | .ok t :: r => (collect r).cons t
+
+/-- Every match, expanded, each told whether the match before it is the operator `@`. -/
+def tokSpec (ns : List (S × S)) (ts : List Tok) : Stream :=
+  collect ((ts.zip (false :: ts.map (fun t => t.1 == lit "@"))).map fun (t, a) => expandTok ns a t)
+
+/-- Type of a match: an operator with an empty tag, or a tag (or whitespace) with an empty
+operator. -/
+theorem tokenizeF_shape (f : Nat) (s : S) : ∀ t ∈ tokenizeF f s, t.1 = [] ∨ t.2 = [] := by
+  induction f generalizing s with
+  | zero => intro t h; simp [tokenizeF] at h
+  | succ f ih =>
+    intro t h
+    cases s with
+    | nil => simp [tokenizeF] at h
+    | cons x xs =>
+      unfold tokenizeF at h
+      split at h
+      · rcases List.mem_cons.1 h with h | h
+        · subst h; exact Or.inr rfl
+        · exact ih _ t h
+      · split at h
+        · rcases List.mem_cons.1 h with h | h
+          · subst h; exact Or.inl rfl
+          · exact ih _ t h
+        · split at h
+          · rcases List.mem_cons.1 h with h | h
+            · subst h; exact Or.inl rfl
+            · exact ih _ t h
+          · exact ih _ t h
+
+theorem nsToks_eq (ns : List (S × S)) (d0 : Option S) (hd0 : nsLookup ns [] = d0) (ts : List Tok)
+    (pa : Bool) (hs : ∀ t ∈ ts, t.1 = [] ∨ t.2 = []) :
+    nsToks ns d0 pa ts =
+      collect ((ts.zip (pa :: ts.map (fun t => t.1 == lit "@"))).map fun (t, a) => expandTok ns a t) := by
+  induction ts generalizing pa with
+  | nil => rfl
+  | cons t ts ih =>
+    obtain ⟨ty, tag⟩ := t
+    have hrest : ∀ t ∈ ts, t.1 = [] ∨ t.2 = [] := fun t ht => hs t (List.mem_cons_of_mem _ ht)
+    show nsToks ns d0 pa ((ty, tag) :: ts) =
+      collect (expandTok ns pa (ty, tag) ::
+        (ts.zip ((ty == lit "@") :: ts.map (fun t => t.1 == lit "@"))).map fun (t, a) => expandTok ns a t)
+    unfold nsToks
+    by_cases hc : tag ≠ [] ∧ tag.head? ≠ some (ch '{')
+    · have hty : ty = [] := by
+        rcases hs (ty, tag) (by simp) with h | h
+        · exact h
+        · exact absurd h hc.1
+      have hat : (ty == lit "@") = false := by subst hty; rfl
+      have hnot : ¬ (tag = [] ∨ tag.head? = some (ch '{')) := by
+        rintro (h | h)
+        · exact hc.1 h
+        · exact hc.2 h
+      rw [if_pos hc, hat]
+      by_cases hcol : ch ':' ∈ tag
+      · rw [if_pos hcol]
+        by_cases hn : ns = []
+        · subst hn
+          have he : expandTok [] pa (ty, tag) = .error (prefixError (tag.takeWhile (· ≠ ch ':'))) := by
+            simp [expandTok, hnot, hcol, nsLookup]
+          rw [he]
+          simp [splitColon, collect]
+        · simp only [splitColon, hn, if_false]
+          cases hl : nsLookup ns (tag.takeWhile (· ≠ ch ':')) with
+          | none =>
+            have he : expandTok ns pa (ty, tag) = .error (prefixError (tag.takeWhile (· ≠ ch ':'))) := by
+              unfold expandTok; dsimp only; rw [if_neg hnot, if_pos hcol, hl]
+            rw [he]
+            simp [collect]
+          | some u =>
+            have he : expandTok ns pa (ty, tag) =
+                .ok (ty, ch '{' :: u ++ ch '}' :: (tag.dropWhile (· ≠ ch ':')).drop 1) := by
+              unfold expandTok; dsimp only; rw [if_neg hnot, if_pos hcol, hl]
+            rw [he]
+            simp only [collect]
+            rw [ih false hrest]
+      · rw [if_neg hcol]
+        cases d0 with
+        | none =>
+          have he : expandTok ns pa (ty, tag) = .ok (ty, tag) := by
+            simp [expandTok, hnot, hcol, hd0]
+          rw [he]
+          simp only [collect]
+          rw [ih false hrest]
+        | some d =>
+          by_cases hdd : d ≠ [] ∧ pa = false
+          · have he : expandTok ns pa (ty, tag) = .ok (ty, ch '{' :: d ++ ch '}' :: tag) := by
+              simp [expandTok, hnot, hcol, hd0, hdd]
+            have : (d ≠ [] ∧ (!pa) = true) := ⟨hdd.1, by simp [hdd.2]⟩
+            rw [he]; dsimp only; rw [if_pos this]
+            simp only [collect]
+            rw [ih false hrest]
+          · have he : expandTok ns pa (ty, tag) = .ok (ty, tag) := by
+              have : ¬ (d ≠ [] ∧ pa = false) := hdd
+              simp only [expandTok, hnot, hcol, hd0, if_false]
+              rw [if_neg this]
+            have : ¬ (d ≠ [] ∧ (!pa) = true) := fun h => hdd ⟨h.1, by simpa using h.2⟩
+            rw [he]; dsimp only; rw [if_neg this]
+            simp only [collect]
+            rw [ih false hrest]
+    · rw [if_neg hc]
+      have hk : tag = [] ∨ tag.head? = some (ch '{') := by
+        by_cases h1 : tag = []
+        · exact Or.inl h1
+        · exact Or.inr (Classical.byContradiction fun h2 => hc ⟨h1, h2⟩)
+      have he : expandTok ns pa (ty, tag) = .ok (ty, tag) := by
+        simp only [expandTok]; rw [if_pos hk]
+      rw [he]
+      simp only [collect]
+      rw [ih (ty == lit "@") hrest]
+
+/-- `xpath_tokenizer(pattern, namespaces)` yields `xpath_tokenizer_re.findall(pattern)` (the
+mirrored regex, `tokenize`), each match expanded by `expandTok`, and raises at the first prefix
+it cannot resolve, having yielded the matches before it. -/
+def XpathTokenizerExact : Prop :=
+  ∀ (pattern : S) (ns : List (S × S)), xpathTokenizer pattern ns = tokSpec ns (tokenize pattern)
+
+theorem xpathTokenizer_proven : XpathTokenizerExact := by
+  intro pattern ns
+  unfold xpathTokenizer tokSpec
+  have hd : (if ns = [] then none else nsLookup ns []) = nsLookup ns [] := by
+    by_cases h : ns = [] <;> simp [h, nsLookup]
+  exact nsToks_eq ns _ hd.symm _ false (tokenizeF_shape _ _)
+
 end PyLean.TextLibs.Etree
