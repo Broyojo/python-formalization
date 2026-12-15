@@ -156,13 +156,15 @@ def pushSource (o : Obj) (newstream : StreamArg) (newfile : Inf) : Obj × Py Uni
     | .error e => (o, .error e)
     | .ok m => (o.print m, .ok ())
 
-/-- `pop_source`, `Lib/shlex.py:90-97`: `close()` first, then `popleft()` into `infile`,
-`instream` and `lineno`, then `if self.debug:` prints `%s` of the stream and `%d` of the line
-(errors raised after the pop, with the state not yet `' '`), then `state = ' '`. -/
+/-- `pop_source`, `Lib/shlex.py:90-97`: `close()` first (its error raised; when it succeeds the
+stream is closed, so an empty stack leaves the lexer on a closed stream), then `popleft()` into
+`infile`, `instream` and `lineno`, then `if self.debug:` prints `%s` of the stream and `%d` of the
+line (errors raised after the pop, with the state not yet `' '`), then `state = ' '`. -/
 def popSource (o : Obj) : Obj × Py Unit :=
   match o.l.src.closeErr with
   | some e => (o, .error e)
   | none =>
+    let o := { o with l := { o.l with src := { o.l.src with closed := true } } }
     match o.filestack with
     | [] => (o, .error (.indexError "pop from an empty deque"))
     | (inf, s, n) :: r =>

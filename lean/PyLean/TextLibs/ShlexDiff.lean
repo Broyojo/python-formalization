@@ -41,7 +41,7 @@ def srcJ (j : Json) : Except String Src := do
     | _ => match j.getObjVal? "name" with
       | .ok v => do let s ← nats v; pure (Except.ok s)
       | .error _ => pure (Except.ok (toCps "<ShlexStream>"))
-  return { data := s, failAt, closeErr, strv }
+  return { data := s, failAt, closeErr, strv, sio := false }
 
 /-- An `infile`: `null`, a `str`, or `{"obj": [...]}` / `{"objerr": true}`. -/
 def infJ (j : Json) : Except String Inf :=
@@ -107,7 +107,8 @@ def stateJ (o : Obj) : Json :=
 /-- The state reported at the end of a case: `stateJ`, `_pushback_chars` (when there are
 punctuation characters) and what is left to read in `instream`. -/
 def finalJ (o : Obj) : Json :=
-  Json.arr #[stateJ o, if o.c.punct.isEmpty then Json.null else toJson o.l.chars, toJson o.l.src.data]
+  Json.arr #[stateJ o, if o.c.punct.isEmpty then Json.null else toJson o.l.chars,
+    if o.l.src.sio && o.l.src.closed then Json.str "closed" else toJson o.l.src.data]
 
 /-- What was printed, as one text. -/
 def outJ (o : Obj) : Json := toJson (o.l.out.flatMap (· ++ [10]))
@@ -221,7 +222,7 @@ def run (fn : String) (j : Json) : Except String Json := do
     let failAt : Option (Nat × PyExc) := match j.getObjVal? "fail" with
       | .ok v => (v.getNat?.toOption).map (·, .valueError "boom")
       | .error _ => none
-    let o0 := init {data := []} (.stream { data := s, failAt }) .none posix (if punct.isEmpty then .bool false else .str punct)
+    let o0 := init {data := []} (.stream { data := s, failAt, sio := false }) .none posix (if punct.isEmpty then .bool false else .str punct)
     let c0 := o0.c
     let c : Cfg := { c0 with
       whitespaceSplit := ← getBool j "wsplit"

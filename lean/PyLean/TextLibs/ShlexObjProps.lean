@@ -227,7 +227,8 @@ def decD (lim : Nat) (v : Int) : Py (List Nat) :=
   (LongObj.longToDecimalString lim (LongObj.Long.ofInt v)).map (·.map Char.toNat)
 
 /-- `pop_source()` closes the current stream first, and its error is raised with nothing changed;
-then an empty stack raises `IndexError`; otherwise the file, stream and line number on top of the
+then an empty stack raises `IndexError`, the lexer left on the now closed stream (a closed
+`StringIO` raises `ValueError` on the next read); otherwise the file, stream and line number on top of the
 stack come back. Then `if self.debug:` is tested (its error raised after the pop, the state not
 yet `' '`); when true, `shlex: popping to `, `str()` of the restored stream (its error raised),
 `, line ` and `%d` of the restored line (by the reviewed `long_to_decimal_string`, so the
@@ -239,7 +240,8 @@ def PopSourceSpec : Prop :=
   (∀ o : Obj,
     (∀ e, o.l.src.closeErr = some e → popSource o = (o, .error e)) ∧
     (o.l.src.closeErr = none → o.filestack = [] →
-      popSource o = (o, .error (.indexError "pop from an empty deque"))) ∧
+      popSource o = ({ o with l := { o.l with src := { o.l.src with closed := true } } },
+        .error (.indexError "pop from an empty deque"))) ∧
     (∀ inf s n r, o.l.src.closeErr = none → o.filestack = (inf, s, n) :: r →
       let o1 : Obj := { o with infile := inf, filestack := r, l := { o.l with src := s, lineno := n } }
       (∀ e, o.c.debug.truth = .error e → popSource o = (o1, .error e)) ∧

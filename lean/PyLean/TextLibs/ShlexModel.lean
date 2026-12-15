@@ -73,16 +73,24 @@ def sioStr : List Nat := toCps "<_io.StringIO object>"
 /-- `self.instream`: a stream whose `read(1)` gives `data` one character at a time and then `''`
 forever. `failAt` is the number of calls of `read` and `readline` that succeed before one raises;
 `closeErr` is what its `close()` raises, if anything; `strv` is what `str()` of it gives or raises.
-A `StringIO` is `{ data := s }`. -/
+`sio` marks an `io.StringIO`, whose `read` and `readline` raise once it is `closed`
+(`Modules/_io/stringio.c:64-69`); another stream's `close()` has no effect here. A `StringIO` is
+`{ data := s }`. -/
 structure Src where
   data : List Nat
   failAt : Option (Nat × PyExc) := none
   closeErr : Option PyExc := none
   strv : Py (List Nat) := .ok sioStr
+  sio : Bool := true
+  closed : Bool := false
   deriving Inhabited
+
+/-- `CHECK_CLOSED` of a `StringIO`, `Modules/_io/stringio.c:64-69`. -/
+def closedErr : PyExc := .valueError "I/O operation on closed file"
 
 /-- `read(1)`: the character, `none` at end of file. A raising call reads nothing. -/
 def Src.read1 (s : Src) : Py (Src × Option Nat) :=
+  if s.sio && s.closed then .error closedErr else
   match s.failAt with
   | some (0, e) => .error e
   | f =>
@@ -93,6 +101,7 @@ def Src.read1 (s : Src) : Py (Src × Option Nat) :=
 
 /-- `readline()`, for its effect. -/
 def Src.readline (s : Src) : Py Src :=
+  if s.sio && s.closed then .error closedErr else
   match s.failAt with
   | some (0, e) => .error e
   | f =>

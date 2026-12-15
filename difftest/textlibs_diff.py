@@ -3318,8 +3318,10 @@ SHLEX_SIO = re.compile(r"<_io\.StringIO object at 0x[0-9a-f]+>")
 def shlex_rest(s):
     """What is left to read in an instream (a StringIO or a ShlexStream)."""
     if isinstance(s, ShlexStream):
-        return s.rest()
-    return s.getvalue()[s.tell():]
+        return cps(s.rest())
+    if s.closed:
+        return "closed"
+    return cps(s.getvalue()[s.tell():])
 
 
 def shlex_debug(d):
@@ -3580,8 +3582,8 @@ class ShlexArea:
                 except Exception as e:
                     out.append({"exc": type(e).__name__, "msg": str(e)})
                     break
-            final = [state(lx), [cps(x) for x in lx._pushback_chars] if lx.punctuation_chars else None,
-                     cps(shlex_rest(lx.instream))]
+            final = [state(lx), [ord(x) for x in lx._pushback_chars] if lx.punctuation_chars else None,
+                     shlex_rest(lx.instream)]
         finally:
             sys.stdin = old_stdin
             del shlex.open

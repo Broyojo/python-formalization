@@ -418,13 +418,13 @@ theorem quoteRejectsNonStr_refuted : ¬QuoteRejectsNonStr := by
 the lexer as it was. -/
 def StreamFailurePasses : Prop :=
   ∀ (c : Cfg) (f : Nat) (q : Bool) (e0 : Nat) (e : PyExc) (l : Lx),
-    l.src.failAt = some (0, e) → l.chars = [] →
+    l.src.closed = false → l.src.failAt = some (0, e) → l.chars = [] →
     readToken c (f + 1) q e0 l = (l, .error e)
 
 theorem streamFailurePasses_proven : StreamFailurePasses := by
-  intro c f q e0 e l h1 h2
+  intro c f q e0 e l h0 h1 h2
   rw [readToken]
-  simp [h1, h2, Src.read1]
+  simp [h0, h1, h2, Src.read1]
 
 /-- A closing quote is required in either mode, and its absence is the `ValueError` the docs of
 `split` imply: an open quote at the end of the text raises, whatever was read, and the partial
