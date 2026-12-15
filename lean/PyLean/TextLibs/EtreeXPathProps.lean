@@ -1049,4 +1049,322 @@ theorem xpathTokenizer_proven : XpathTokenizerExact := by
     by_cases h : ns = [] <;> simp [h, nsLookup]
   exact nsToks_eq ns _ hd.symm _ false (tokenizeF_shape _ _)
 
+/-! ## `iterfind` and the selector cache (ElementPath.py:355, 367-406) -/
+
+/-- Type invariant of a namespaces dict: its keys are distinct. -/
+def NodupKeys (ns : List (S × S)) : Prop := (ns.map Prod.fst).Nodup
+
+/-- Every cache entry holds what compiling its path gives under any dict with its key. -/
+def Coherent (c : XCache) : Prop :=
+  ∀ k sels, (k, sels) ∈ c → ∀ ns, NodupKeys ns → cacheKey k.1 ns = k → compileSels k.1 ns = .ok (some sels)
+
+/-- `if path[-1:] == "/": path = path + "*"`. -/
+def normPath (path : S) : S := if path.getLast? = some (ch '/') then path ++ lit "*" else path
+
+/-- `_cache` after the call: unchanged on a hit; on a miss emptied first when it holds more than
+100 entries, then given the new entry only when compiling succeeds. -/
+def newCache (c : XCache) (path : S) (ns : List (S × S)) : XCache :=
+  match cacheGet c (cacheKey (normPath path) ns) with
+  | some _ => c
+  | none =>
+    let c0 := if c.length > 100 then [] else c
+    match compileSels (normPath path) ns with
+    | .ok (some sels) => c0 ++ [(cacheKey (normPath path) ns, sels)]
+    | _ => c0
+
+theorem iterfindPath_eq (path : S) (ns : List (S × S)) :
+    iterfindPath path ns = match compileSels (normPath path) ns with
+      | .error e => .error e
+      | .ok none => .ok .none
+      | .ok (some sels) => selsOut sels := by
+  have h : iterfindPath path ns =
+      (if (normPath path).head? = some (ch '/') then
+        .error (syntaxError (lit "cannot use absolute path on element"))
+      else match (xpathTokenizer (normPath path) ns).next with
+        | .error e => .error e
+        | .ok none => .ok .none
+        | .ok (some (t, s)) => match compileLoop (s.toks.length + 2) t s [] with
+          | .error e => .error e
+          | .ok sels => selsOut sels) := rfl
+  rw [h]
+  unfold compileSels
+  by_cases hh : (normPath path).head? = some (ch '/')
+  · simp only [hh, if_true]
+  · simp only [hh, if_false]
+    cases (xpathTokenizer (normPath path) ns).next with
+    | error e => rfl
+    | ok o =>
+      cases o with
+      | none => rfl
+      | some ts =>
+        obtain ⟨t, s⟩ := ts
+        simp only
+        cases compileLoop (s.toks.length + 2) t s [] <;> rfl
+
+theorem nsLookup_cons (a : S × S) (t : List (S × S)) (k : S) :
+    nsLookup (a :: t) k = if a.1 = k then some a.2 else nsLookup t k := by
+  unfold nsLookup
+  by_cases h : a.1 = k <;> simp [List.find?_cons, h]
+
+theorem nsLookup_iff (l : List (S × S)) (h : NodupKeys l) (k v : S) :
+    nsLookup l k = some v ↔ (k, v) ∈ l := by
+  induction l with
+  | nil => simp [nsLookup]
+  | cons a t ih =>
+    unfold NodupKeys at h
+    rw [List.map_cons, List.nodup_cons] at h
+    rw [nsLookup_cons, List.mem_cons]
+    by_cases ha : a.1 = k
+    · rw [if_pos ha]
+      constructor
+      · intro hv; left; cases hv; rw [← ha]
+      · rintro (hv | hv)
+        · rw [← hv]
+        · exact absurd (List.mem_map.2 ⟨_, hv, ha.symm ▸ rfl⟩) (ha ▸ h.1)
+    · rw [if_neg ha, ih h.2]
+      constructor
+      · exact Or.inr
+      · rintro (hv | hv)
+        · exact absurd (by rw [← hv]) ha
+        · exact hv
+
+theorem nsLookup_perm (l l' : List (S × S)) (h : NodupKeys l) (hp : l.Perm l') (k : S) :
+    nsLookup l k = nsLookup l' k := by
+  have h' : NodupKeys l' := (List.Perm.nodup_iff (hp.map Prod.fst)).1 h
+  cases hl : nsLookup l k with
+  | some v => exact ((nsLookup_iff l' h' k v).2 (hp.mem_iff.1 ((nsLookup_iff l h k v).1 hl))).symm
+  | none =>
+    cases hl' : nsLookup l' k with
+    | none => rfl
+    | some v =>
+      have := (nsLookup_iff l h k v).2 (hp.mem_iff.2 ((nsLookup_iff l' h' k v).1 hl'))
+      rw [hl] at this; cases this
+
+theorem cacheKey_lookup (p : S) (ns ns' : List (S × S)) (h : NodupKeys ns) (h' : NodupKeys ns')
+    (hk : cacheKey p ns' = cacheKey p ns) (k : S) : nsLookup ns' k = nsLookup ns k := by
+  unfold cacheKey at hk
+  simp only [Prod.mk.injEq, true_and] at hk
+  by_cases h1 : ns = []
+  · by_cases h2 : ns' = []
+    · rw [h1, h2]
+    · rw [if_pos h1, if_neg h2] at hk
+      have hl : ns'.length = 0 := by
+        have := congrArg List.length hk
+        simp only [sortItems, List.length_mergeSort, List.length_nil] at this
+        omega
+      exact absurd (List.eq_nil_of_length_eq_zero hl) h2
+  · by_cases h2 : ns' = []
+    · rw [if_pos h2, if_neg h1] at hk
+      have hl : ns.length = 0 := by
+        have := congrArg List.length hk
+        simp only [sortItems, List.length_mergeSort, List.length_nil] at this
+        omega
+      exact absurd (List.eq_nil_of_length_eq_zero hl) h1
+    · rw [if_neg h1, if_neg h2] at hk
+      have hp1 : (sortItems ns').Perm ns' := List.mergeSort_perm _ _
+      have hp2 : (sortItems ns).Perm ns := List.mergeSort_perm _ _
+      have hp : ns'.Perm ns := hp1.symm.trans (by rw [hk]; exact hp2)
+      exact nsLookup_perm ns' ns h' hp k
+
+theorem compileSels_congr (p : S) (ns ns' : List (S × S)) (hl : ∀ k, nsLookup ns' k = nsLookup ns k) :
+    compileSels p ns' = compileSels p ns := by
+  have he : expandTok ns' = expandTok ns := by
+    funext a t
+    unfold expandTok
+    simp only [hl]
+  have ht : xpathTokenizer p ns' = xpathTokenizer p ns := by
+    rw [xpathTokenizer_proven, xpathTokenizer_proven]
+    unfold tokSpec
+    rw [he]
+  unfold compileSels
+  rw [ht]
+
+theorem cacheGet_mem (c : XCache) (k : CKey) (v : List (Option Sel)) (h : cacheGet c k = some v) :
+    (k, v) ∈ c := by
+  unfold cacheGet at h
+  cases hf : c.find? (·.1 == k) with
+  | none => rw [hf] at h; cases h
+  | some y =>
+    rw [hf] at h
+    simp only [Option.map_some, Option.some.injEq] at h
+    have h1 := List.find?_some hf
+    simp only [beq_iff_eq] at h1
+    have hm := List.mem_of_find?_eq_some hf
+    rw [← h1, ← h]
+    exact hm
+
+/-- `iterfind(elem, path, namespaces)` with a cache that holds compiled selectors: it returns
+exactly what compiling `path` returns (the cache is transparent), runs the selectors over
+`[elem]` with a fresh `_SelectorContext(elem)`, and leaves `_cache` as `newCache` says, again a
+coherent cache. -/
+def IterfindExact : Prop :=
+  ∀ (c : XCache) (path : S) (ns : List (S × S)), Coherent c → NodupKeys ns →
+    iterfindCached c path ns = (iterfindPath path ns, newCache c path ns) ∧
+    Coherent (newCache c path ns) ∧
+    ∀ (fuel : Nat) (K : EKind) (elem : XE),
+      xIterfind fuel K c elem path ns =
+        (match iterfindPath path ns with
+         | .error e => .err e
+         | .ok .none => .none
+         | .ok (.gen sels) => .gen (xrunSels (nestedOf K (fun e p => epRun fuel K e p []))
+             (selectorContext elem) sels ([elem], none)),
+         newCache c path ns)
+
+theorem iterfindCached_eq (c : XCache) (path : S) (ns : List (S × S)) (hc : Coherent c)
+    (hn : NodupKeys ns) : iterfindCached c path ns = (iterfindPath path ns, newCache c path ns) := by
+  have hnorm : (if path.getLast? = some (ch '/') then path ++ lit "*" else path) = normPath path := rfl
+  unfold iterfindCached newCache
+  rw [hnorm, iterfindPath_eq]
+  dsimp only
+  cases hg : cacheGet c (cacheKey (normPath path) ns) with
+  | some sels =>
+    have hm := cacheGet_mem c _ sels hg
+    have : compileSels (normPath path) ns = .ok (some sels) := hc _ sels hm ns hn rfl
+    rw [this]
+  | none =>
+    cases compileSels (normPath path) ns with
+    | error e => rfl
+    | ok o => cases o <;> rfl
+
+theorem iterfind_proven : IterfindExact := by
+  intro c path ns hc hn
+  have h1 := iterfindCached_eq c path ns hc hn
+  refine ⟨h1, ?_, ?_⟩
+  · unfold newCache
+    cases hg : cacheGet c (cacheKey (normPath path) ns) with
+    | some _ => exact hc
+    | none =>
+      simp only [hg]
+      have hc0 : Coherent (if c.length > 100 then [] else c) := by
+        by_cases hl : c.length > 100
+        · rw [if_pos hl]; intro k sels hm; cases hm
+        · rw [if_neg hl]; exact hc
+      cases hcs : compileSels (normPath path) ns with
+      | error e => exact hc0
+      | ok o =>
+        cases o with
+        | none => exact hc0
+        | some sels =>
+          intro k s hm ns' hn' hk
+          rcases List.mem_append.1 hm with hm | hm
+          · exact hc0 k s hm ns' hn' hk
+          · simp only [List.mem_singleton, Prod.mk.injEq] at hm
+            obtain ⟨rfl, rfl⟩ := hm
+            have hk' : cacheKey (normPath path) ns' = cacheKey (normPath path) ns := hk
+            show compileSels (normPath path) ns' = _
+            rw [compileSels_congr _ ns ns' (cacheKey_lookup _ ns ns' hn hn' hk'), hcs]
+  · intro fuel K elem
+    unfold xIterfind
+    rw [h1]
+    cases iterfindPath path ns with
+    | error e => rfl
+    | ok o => cases o <;> rfl
+
+/-! ## `find`, `findall`, `findtext` (ElementPath.py:411-430) -/
+
+/-- The run of a compiled path on `elem`, consumed: what it yields and how it ends. -/
+def runPath (fuel : Nat) (K : EKind) (elem : XE) (sels : List Sel) : XGen :=
+  xrunSels (nestedOf K (fun e p => epRun fuel K e p [])) (selectorContext elem) sels ([elem], none)
+
+/-- `findall` returns every element the run yields, or raises what the run raises (after
+yielding some or none), or what compiling raises; for a path with no tokens, `list(None)` raises
+`TypeError`. The cache ends as in `IterfindExact`. -/
+def FindallExact : Prop :=
+  ∀ (fuel : Nat) (K : EKind) (c : XCache) (elem : XE) (path : S) (ns : List (S × S)),
+    Coherent c → NodupKeys ns →
+    xFindall fuel K c elem path ns =
+      (match iterfindPath path ns with
+       | .error e => .error e
+       | .ok .none => .error (.typeError "'NoneType' object is not iterable")
+       | .ok (.gen sels) => match (runPath fuel K elem sels).2 with
+         | some x => .error x
+         | none => .ok (runPath fuel K elem sels).1,
+       newCache c path ns)
+
+theorem findall_proven : FindallExact := by
+  intro fuel K c elem path ns hc hn
+  have := (iterfind_proven c path ns hc hn).2.2 fuel K elem
+  unfold xFindall
+  rw [this]
+  simp only
+  cases iterfindPath path ns with
+  | error e => rfl
+  | ok o =>
+    cases o with
+    | none => rfl
+    | gen sels =>
+      simp only [epFindall, runPath]
+      generalize xrunSels (nestedOf K fun e p => epRun fuel K e p []) (selectorContext elem) sels ([elem], none) = g
+      obtain ⟨es, err⟩ := g
+      cases err <;> rfl
+
+/-- `find` returns the first element the run yields, even when the run would raise later;
+`None` when it yields nothing and ends; the run's exception when it raises before yielding; and
+`TypeError` for a path with no tokens (`next(None, None)`). -/
+def FindExact : Prop :=
+  ∀ (fuel : Nat) (K : EKind) (c : XCache) (elem : XE) (path : S) (ns : List (S × S)),
+    Coherent c → NodupKeys ns →
+    xFind fuel K c elem path ns =
+      (match iterfindPath path ns with
+       | .error e => .error e
+       | .ok .none => .error (.typeError "'NoneType' object is not an iterator")
+       | .ok (.gen sels) => match (runPath fuel K elem sels).1.head?, (runPath fuel K elem sels).2 with
+         | some e, _ => .ok (some e)
+         | none, some x => .error x
+         | none, none => .ok none,
+       newCache c path ns)
+
+theorem find_proven : FindExact := by
+  intro fuel K c elem path ns hc hn
+  have := (iterfind_proven c path ns hc hn).2.2 fuel K elem
+  unfold xFind
+  rw [this]
+  simp only
+  cases iterfindPath path ns with
+  | error e => rfl
+  | ok o =>
+    cases o with
+    | none => rfl
+    | gen sels =>
+      simp only [epFind, runPath]
+      generalize xrunSels (nestedOf K fun e p => epRun fuel K e p []) (selectorContext elem) sels ([elem], none) = g
+      obtain ⟨es, err⟩ := g
+      cases es <;> cases err <;> rfl
+
+/-- `findtext` returns the first yielded element's text, `""` when its text is `None` (not
+`default`), `default` when the run yields nothing and ends; exceptions as in `find`. -/
+def FindtextExact : Prop :=
+  ∀ (fuel : Nat) (K : EKind) (c : XCache) (elem : XE) (path : S) (dflt : Option S) (ns : List (S × S)),
+    Coherent c → NodupKeys ns →
+    xFindtext fuel K c elem path dflt ns =
+      (match iterfindPath path ns with
+       | .error e => .error e
+       | .ok .none => .error (.typeError "'NoneType' object is not an iterator")
+       | .ok (.gen sels) => match (runPath fuel K elem sels).1.head?, (runPath fuel K elem sels).2 with
+         | some e, _ => .ok (some (e.text.getD []))
+         | none, some x => .error x
+         | none, none => .ok dflt,
+       newCache c path ns)
+
+theorem findtext_proven : FindtextExact := by
+  intro fuel K c elem path dflt ns hc hn
+  have := (iterfind_proven c path ns hc hn).2.2 fuel K elem
+  unfold xFindtext
+  rw [this]
+  simp only
+  cases iterfindPath path ns with
+  | error e => rfl
+  | ok o =>
+    cases o with
+    | none => rfl
+    | gen sels =>
+      simp only [epFindtext, runPath]
+      generalize xrunSels (nestedOf K fun e p => epRun fuel K e p []) (selectorContext elem) sels ([elem], none) = g
+      obtain ⟨es, err⟩ := g
+      cases es with
+      | nil => cases err <;> rfl
+      | cons e es =>
+        cases e with
+        | mk i t x y a k => cases x <;> rfl
+
 end PyLean.TextLibs.Etree
