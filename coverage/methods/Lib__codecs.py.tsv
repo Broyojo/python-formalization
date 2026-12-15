@@ -37,8 +37,8 @@ Lib/codecs.py	417	418	StreamWriter.__exit__	__exit__(self, type, value, tb)	mode
 Lib/codecs.py	420	421	StreamWriter.__reduce_ex__	__reduce_ex__(self, proto)	modelled	unicodeobj-codecs-py-stream-exit-reduce	
 Lib/codecs.py	429	452	StreamReader.__init__	__init__(self, stream, errors='strict')	modelled	unicodeobj-codecs-py-stream-reader-misc	
 Lib/codecs.py	454	455	StreamReader.decode	decode(self, input, errors='strict')	todo		awaiting policy: NotImplementedError stub
-Lib/codecs.py	457	535	StreamReader.read	read(self, size=-1, chars=-1, firstline=False)	todo		not yet modelled: needs Python lists as values (linebuffer, merged by _empty_charbuffer.join), a UnicodeDecodeError-and-start classifier for the decode callback's exceptions (PyExc carries no start), and len/[:n] of non-str charbuffers; StreamReader.readlines/__next__ and the wrappers call it as a hook. 40k-case fuzz on 3.15.2 (chunked utf-8/16/32 streams, read(size)/read(chars=n)/mixed) found no loss and no read(chars=n) longer than n
-Lib/codecs.py	537	610	StreamReader.readline	readline(self, size=None, keepends=True)	todo		not yet modelled: same missing pieces as StreamReader.read (the cached-lines list linebuffer, del/[0]/[-1] += on it) plus the 72..8000 readsize loop; fuzz on 3.15.2 with chunked streams never returning b'' before EOF matched text.splitlines(True) for rn split across reads
+Lib/codecs.py	457	535	StreamReader.read	read(self, size=-1, chars=-1, firstline=False)	modelled	unicodeobj-codecs-py-stream-reader-read,unicodeobj-codecs-read-firstline-reraise	
+Lib/codecs.py	537	610	StreamReader.readline	readline(self, size=None, keepends=True)	modelled	unicodeobj-codecs-py-stream-reader-readline	
 Lib/codecs.py	612	625	StreamReader.readlines	readlines(self, sizehint=None, keepends=True)	modelled	unicodeobj-codecs-py-stream-reader-misc	
 Lib/codecs.py	627	638	StreamReader.reset	reset(self)	modelled	unicodeobj-codecs-py-stream-reader-misc	
 Lib/codecs.py	640	646	StreamReader.seek	seek(self, offset, whence=0)	modelled	unicodeobj-codecs-py-stream-reader-misc	

@@ -2868,6 +2868,9 @@ unicodeobj-codecs-py-stream-getattr	proven	Lib/codecs.py	StreamWriter.__getattr_
 unicodeobj-codecs-py-stream-writer	proven	Lib/codecs.py	StreamWriter.__init__,StreamWriter.write,StreamWriter.writelines,StreamWriter.seek
 unicodeobj-codecs-py-stream-exit-reduce	proven	Lib/codecs.py	StreamWriter.__exit__,StreamReader.__exit__,StreamReaderWriter.__exit__,StreamRecoder.__exit__,StreamWriter.__reduce_ex__,StreamReader.__reduce_ex__,StreamReaderWriter.__reduce_ex__,StreamRecoder.__reduce_ex__
 unicodeobj-codecs-py-stream-reader-misc	proven	Lib/codecs.py	StreamReader.__init__,StreamReader.reset,StreamReader.seek,StreamReader.__next__,StreamReader.readlines
+unicodeobj-codecs-py-stream-reader-read	proven	Lib/codecs.py	StreamReader.read
+unicodeobj-codecs-py-stream-reader-readline	proven	Lib/codecs.py	StreamReader.readline
+unicodeobj-codecs-read-firstline-reraise	refuted	Lib/codecs.py	StreamReader.read
 unicodeobj-codecs-py-stream-rw	proven	Lib/codecs.py	StreamReaderWriter.__init__,StreamReaderWriter.__next__,StreamReaderWriter.reset,StreamReaderWriter.seek
 unicodeobj-codecs-py-stream-recoder	proven	Lib/codecs.py	StreamRecoder.__init__,StreamRecoder.read,StreamRecoder.readline,StreamRecoder.readlines,StreamRecoder.__next__,StreamRecoder.write,StreamRecoder.writelines,StreamRecoder.seek
 unicodeobj-codecs-py-srw-read	proven	Lib/codecs.py	StreamReaderWriter.read
