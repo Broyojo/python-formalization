@@ -10,7 +10,7 @@ summary: |
   at import time (Lib/_pylong.py:133, `_unbounded_dec_context =
   decimal.getcontext().copy()`), then overrides prec, Emax, Emin and the Inexact trap
   (:134-137). Every other trap is inherited. _dec_str_to_int_inner computes with chopped
-  (ROUND_DOWN) arithmetic on purpose: it clears the Inexact trap (:372) but not Rounded,
+  (ROUND_DOWN) arithmetic on purpose: it clears the Inexact trap (:373) but not Rounded,
   and its first `+rpow256[k]` (:383) drops digits, which signals Rounded. So if the
   thread that first converts a large string (and thereby imports _pylong) has set
   decimal.getcontext().traps[decimal.Rounded] = True, then int() of any string of two
@@ -29,7 +29,7 @@ likelihood: |
 maybe_intended: |
   Unlikely to be intended. The code already guards against an inherited trap: it sets
   traps[Inexact] = 1 at import as a "sanity check" and clears it again around the
-  chopped arithmetic (:372), so the inheritance of the other traps looks like an
+  chopped arithmetic (:373), so the inheritance of the other traps looks like an
   oversight. gh-123284 suggested building _pylong's context with decimal.Context()
   instead of copying the thread's context, for a different reason (side effects of
   decimal.getcontext() at import); it was closed without that change.
@@ -64,17 +64,17 @@ expected: |
 promised_by: |
   int() docs (Doc/library/functions.rst): a str of decimal digits is converted to that
   integer; nothing there depends on the decimal module's context. _pylong.py's own
-  comments (:367-372) describe the chopping as intended and turn off the Inexact trap
+  comments (:367-373) describe the chopping as intended and turn off the Inexact trap
   so that it does not raise.
 cause: |
   Lib/_pylong.py:133 copies the importing thread's context, keeping its traps;
-  :137 sets only Inexact; :372 clears only Inexact before the chopped arithmetic;
+  :137 sets only Inexact; :373 clears only Inexact before the chopped arithmetic;
   :383 `pow256[k] = v, +rpow256[k]` rounds (5**(8k) has about 5.6k digits, the
   precision is about 2.4k + GUARD + 1), so Rounded is signalled and trapped.
 possible_fix: |
   Build the context from scratch, e.g. `decimal.Context(prec=decimal.MAX_PREC,
   Emax=decimal.MAX_EMAX, Emin=decimal.MIN_EMIN, traps=[decimal.Inexact])`, as gh-123284
-  proposed; or clear the Rounded trap alongside Inexact at :372.
+  proposed; or clear the Rounded trap alongside Inexact at :373.
 tested:
   python3 3.15.2: REPRODUCED (with a build of Modules/_decimal for 3.15.2; the pod's python3 lacks _decimal)
   main (vendor/cpython-main/python.exe, 3.16.0a2+dev): REPRODUCED (with a build of Modules/_decimal for main)

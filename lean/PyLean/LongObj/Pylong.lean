@@ -517,7 +517,7 @@ def decValAux : Nat → List Nat → Nat
 /-- `Decimal(s)` of a non-empty string of ASCII digits: its coefficient (exponent 0). -/
 def decVal (s : List Nat) : Nat := decValAux 64 s
 
-/-- `1 / D256` (:367): `0.00390625`, exact. -/
+/-- `1 / D256` (:366): `0.00390625`, exact. -/
 def recip256 : Dec := ⟨false, 390625, -8⟩
 
 /-- The setup loop of :375-383: each `pow256[k]` becomes `(v, +rpow256[k])` with

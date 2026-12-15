@@ -997,7 +997,7 @@ theorem setup_pairs {w G : Nat} {d : PowDict Nat} {rp : PowDict Dec} (trap : Dec
 not:
 
 * `GUARD <= 0`: the `AssertionError` of :281.
-* a size estimate of 46 bits or more: the `ValueError` of :358.
+* a size estimate of 46 bits or more: the `ValueError` of :361-363.
 * `s == ''`: `Decimal('')` raises `InvalidOperation`, or with that trap off is a NaN
   whose `int(str(...))` raises `ValueError`.
 * otherwise (with `GUARD + 3 * w <= MAX_PREC`, so every `ctx.prec` set is valid):
@@ -1006,7 +1006,7 @@ not:
   - else the result is `int(s)`, unless a leaf exceeds the digit limit, which can only
     happen when `int(s)` has more digits than the limit; with a single leaf that limit
     error is exactly the one of `int(str(int(s)))`. With `GUARD >= 3` every `_spread`
-    key is 0 or 1 (`count = 999` is unreachable, as the comment at :327-330 says). -/
+    key is 0 or 1 (`count = 999` is unreachable, as the comment at :325-328 says). -/
 def DecStrToIntExact : Prop :=
   ∀ (f lim : Nat), ValidLimit lim → ∀ (trap : DecTraps) (s : List Nat) (G : Int), AsciiDigits s →
     let r := decStrToIntInner (pylongLeaf (f + 2) lim) trap s G

@@ -2173,6 +2173,11 @@ longobj-format-binary	proven	Objects/longobject.c	long_format_binary
 longobj-pylong-decimal	proven	Lib/_pylong.py	int_to_decimal_string
 longobj-pylong-powers	proven	Lib/_pylong.py	compute_powers
 longobj-pylong-from-string	proven	Lib/_pylong.py	_str_to_int_inner
+longobj-pylong-int-to-decimal	proven	Lib/_pylong.py	int_to_decimal
+longobj-pylong-dec-str-to-int	proven	Lib/_pylong.py	_dec_str_to_int_inner
+longobj-pylong-int-from-string	proven	Lib/_pylong.py	int_from_string
+longobj-pylong-str-to-int	proven	Lib/_pylong.py	str_to_int
+longobj-pylong-trap-independent	refuted	Lib/_pylong.py	int_from_string,_dec_str_to_int_inner
 longobj-pylong-divmod	proven	Lib/_pylong.py	_divmod_pos,_div2n1n,_div3n2n,_int2digits,_digits2int
 longobj-binary-methods	proven	Objects/longobject.c	long_add_method,long_sub_method,long_mul_method,long_div,long_mod,long_divmod,long_rshift,long_lshift_method,long_and,long_or,long_xor,l_mod
 longobj-pylong-divmod-paths	proven	Objects/longobject.c	pylong_int_divmod
