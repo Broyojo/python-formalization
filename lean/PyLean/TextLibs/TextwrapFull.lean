@@ -147,8 +147,8 @@ def expPass2 (ts : Int) : List Nat → Int → List Nat
 /-- `str.expandtabs(tabsize)`, Objects/unicodeobject.c:11609-11682. -/
 def expandtabs (s : List Nat) (tabsize : Int) : Py (List Nat) := do
   let ts ← asCInt tabsize
-  let (_, found) ← expPass1 ts s 0 0 false
-  if !found then return s
+  let r ← expPass1 ts s 0 0 false
+  if !r.2 then return s
   return expPass2 ts s 0
 
 /-- `_whitespace`, `Lib/textwrap.py:15`. -/
