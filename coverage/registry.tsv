@@ -4175,7 +4175,8 @@ textlibs-re-overlap-table-law	proven	Lib/re/_compiler.py	_generate_overlap_table
 textlibs-re-simple-width	proven	Lib/re/_compiler.py	_simple
 textlibs-re-search-prefix-law	proven	Modules/_sre/sre_lib.h	
 textlibs-re-compiled-prefix-block	proven	Lib/re/_compiler.py	_compile_info
-textlibs-re-literal-prefix-sound	proven	Lib/re/_compiler.py	_get_literal_prefix,_get_iscased
+textlibs-re-literal-prefix-law	proven	Lib/re/_compiler.py	_get_literal_prefix,_get_iscased
+textlibs-re-literal-prefix-sound	proven	Lib/re/_compiler.py	
 textlibs-re-charset-preserved	proven	Lib/re/_compiler.py	_optimize_charset,_compile_charset
 textlibs-re-charset-preserved-ignorecase	open	Lib/re/_compiler.py	
 textlibs-re-findall-is-finditer	proven	Modules/_sre/sre.c	
@@ -4783,7 +4784,8 @@ textlibs-re-compiler-hex-code	proven	Lib/re/_compiler.py	_hex_code
 textlibs-re-compiler-code	proven	Lib/re/_compiler.py	_code
 textlibs-re-compiler-compile	proven	Lib/re/_compiler.py	compile
 textlibs-re-compile-emit	proven	Lib/re/_compiler.py	_compile
-textlibs-re-charset-prefix-sound	proven	Lib/re/_compiler.py	_get_charset_prefix
+textlibs-re-charset-prefix-law	proven	Lib/re/_compiler.py	_get_charset_prefix,_get_iscased
+textlibs-re-charset-prefix-sound	proven	Lib/re/_compiler.py	
 textlibs-re-charset-prefix-type-flags	refuted	Lib/re/_compiler.py	_get_charset_prefix
 coll-count-elements-twins	refuted	Lib/collections/__init__.py	_count_elements
 coll-count-elements-twins-hashable	refuted	Lib/collections/__init__.py	_count_elements

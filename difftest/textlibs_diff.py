@@ -2442,6 +2442,107 @@ def comp_state(gw):
     return st
 
 
+# re.pfx: `_compiler._get_charset_prefix(p, flags)` and `_compiler._get_literal_prefix(p, flags)`
+# compared directly on a tree in the re.parse encoding (`re_nodes`): parsed patterns under every flag
+# combination, and hand-built trees with shapes the parser rarely or never makes (empty BRANCH
+# alternatives, IN sets with ranges past U+FFFF or reversed, groups adding and deleting any flags).
+def pfx_dec(nodes, state):
+    from re import _constants as K
+    sp = lambda l: sre_parse.SubPattern(state, pfx_dec(l, state))
+    out = []
+    for nd in nodes:
+        k = nd[0]
+        if k == "lit":
+            out.append((K.LITERAL, nd[1]))
+        elif k == "nlit":
+            out.append((K.NOT_LITERAL, nd[1]))
+        elif k == "any":
+            out.append((K.ANY, None))
+        elif k == "in":
+            items = []
+            for it in nd[1]:
+                if it[0] == "l":
+                    items.append((K.LITERAL, it[1]))
+                elif it[0] == "r":
+                    items.append((K.RANGE, (it[1], it[2])))
+                elif it[0] == "c":
+                    items.append((K.CATEGORY, getattr(K, it[1])))
+                else:
+                    items.append((K.NEGATE, None))
+            out.append((K.IN, items))
+        elif k == "at":
+            out.append((K.AT, getattr(K, nd[1])))
+        elif k == "gref":
+            out.append((K.GROUPREF, nd[1]))
+        elif k == "gex":
+            out.append((K.GROUPREF_EXISTS, (nd[1], sp(nd[2]), None if nd[3] is None else sp(nd[3]))))
+        elif k == "br":
+            out.append((K.BRANCH, (None, [sp(a) for a in nd[1]])))
+        elif k == "sub":
+            out.append((K.SUBPATTERN, (nd[1], nd[2], nd[3], sp(nd[4]))))
+        elif k == "rep":
+            out.append((getattr(K, nd[1]), (nd[2], nd[3], sp(nd[4]))))
+        elif k == "atom":
+            out.append((K.ATOMIC_GROUP, sp(nd[1])))
+        elif k == "as":
+            out.append((K.ASSERT, (nd[1], sp(nd[2]))))
+        elif k == "nas":
+            out.append((K.ASSERT_NOT, (nd[1], sp(nd[2]))))
+        elif k == "fail":
+            out.append((K.FAILURE, None))
+        else:
+            raise TypeError(k)
+    return out
+
+
+_PFX_CHARS = [0x30, 0x31, 0x5f, 0x20, 0x2d, 0x41, 0x61, 0x6b, 0x4b, 0x73, 0x53, 0x69, 0x49, 0x7a, 0xe9, 0xc9, 0xdf, 0xb5,
+              0xd7, 0x17f, 0x131, 0x130, 0x212a, 0x3c3, 0x3c2, 0x1c5, 0x4e2d, 0x20ac, 0xff21, 0xffff, 0x10000,
+              0x10400, 0x10428, 0x1f600, 0x10ffff]
+_PFX_FLAGS = [0, 2, 4, 6, 8, 16, 32, 34, 256, 258, 260, 36, 38, 290, 2 | 64, 128, 2 | 32 | 256]
+_PFX_CATS = ["CATEGORY_DIGIT", "CATEGORY_NOT_DIGIT", "CATEGORY_SPACE", "CATEGORY_NOT_SPACE", "CATEGORY_WORD",
+             "CATEGORY_NOT_WORD"]
+_PFX_ATS = ["AT_BEGINNING", "AT_BEGINNING_STRING", "AT_BOUNDARY", "AT_NON_BOUNDARY", "AT_END", "AT_END_STRING"]
+
+
+def pfx_item(r):
+    roll = r.random()
+    if roll < 0.4:
+        return ["l", r.choice(_PFX_CHARS)]
+    if roll < 0.75:
+        a = r.choice([0x30, 0x41, 0x61, 0x5b, 0xc0, 0x370, 0x4e00, 0xa7c0, 0xfff0, 0xffff, 0x10000, 0x10400])
+        b = a + r.choice([-1, 0, 1, 2, 5, 25, 26, 100, 300] + ([16, 20] if a >= 0xfff0 else []))
+        return ["r", a, max(0, min(b, 0x10ffff))]
+    if roll < 0.95:
+        return ["c", r.choice(_PFX_CATS)]
+    return ["n"]
+
+
+def pfx_tree(r, d):
+    out = []
+    for _ in range(r.choice([0, 1, 1, 2, 2, 3, 4])):
+        roll = r.random()
+        if roll < 0.35 or d <= 0:
+            out.append(["lit", r.choice(_PFX_CHARS)])
+        elif roll < 0.5:
+            out.append(["sub", r.choice([None, None, 1, 2, 7]), r.choice(_PFX_FLAGS), r.choice([0, 0, 0, 2, 4, 32, 256, 6]),
+                        pfx_tree(r, d - 1)])
+        elif roll < 0.62:
+            out.append(["br", [pfx_tree(r, d - 1) for _ in range(r.choice([1, 2, 2, 3, 4]))]])
+        elif roll < 0.77:
+            items = [pfx_item(r) for _ in range(r.choice([0, 1, 1, 2, 3, 5]))]
+            if r.random() < 0.15:
+                items.insert(0, ["n"])
+            out.append(["in", items])
+        else:
+            out.append(r.choice([["nlit", r.choice(_PFX_CHARS)], ["any"], ["at", r.choice(_PFX_ATS)], ["gref", 1],
+                                 ["gex", 1, pfx_tree(r, d - 1), r.choice([None, pfx_tree(r, d - 1)])],
+                                 ["rep", r.choice(["MAX_REPEAT", "MIN_REPEAT", "POSSESSIVE_REPEAT"]), r.choice([0, 1, 2]),
+                                  r.choice([1, 3, 4294967295]), pfx_tree(r, d - 1)],
+                                 ["atom", pfx_tree(r, d - 1)], ["as", r.choice([1, -1]), pfx_tree(r, d - 1)],
+                                 ["nas", r.choice([1, -1]), pfx_tree(r, d - 1)], ["fail"]]))
+    return out
+
+
 @area("re", 8)
 class ReArea:
     ATOMS = ["a", "b", "c", "x", "1", "_", " ", "-", ".", "^", "$", r"\d", r"\w", r"\s", r"\D", r"\W", r"\S", r"\b",
@@ -2561,6 +2662,8 @@ class ReArea:
         if not text:
             pat = pat.replace("é", "\xe9")
         c = {"mod": "textlibs", "fn": "re.parse", "pat": [ord(x) for x in pat], "text": text, "flags": flags}
+        if os.environ.get("RE_PFX") == "1" or r.random() < 0.05:
+            return cls.gen_pfx(r)
         if os.environ.get("RE_COMP") == "1" or r.random() < 0.08:
             return cls.gen_comp(r)
         if os.environ.get("RE_MOD") == "1" or r.random() < 0.12:
@@ -2592,6 +2695,59 @@ class ReArea:
                   r"[^\W\d]", r"[\s\S]", r"[^\s\S]x", r"(?:)", r"a|", r"|a", r"(?<=a(?=b))", r"\b\B^$\A\Z",
                   r"(?m)^a$", r"(?s).", r"(?x) a b", r"(?i:k)(?-i:k)", r"(?a:\w)(?u:\b)", r"(?<=(a)\1)",
                   r"((((a))))", r"(?:(?:(?:a|b)c)?d)+?", r"x(?<=(?:ab|cd))", "ſ|K|ß|ﬅ|ς", "(?i)ſ|K|ß|ﬅ|ς|İ|ı"]
+
+    PFX_EXTRA = ["ab", "(?i)ab", "(?i)1b", "(?a)(?i)1b", "ab|cd|ef", "(?a)(?i)1x|2y", "(?ai)1x|by", "a|", "|a", "ab|",
+                 "[a-c\\d]", "(?ai)[1-3\\d]", "(?ai)[0-9a]", "(?i)[\U00010000-\U00010002]", "(?i)[\uffff-\U00010000]",
+                 "(?:(?a:\\w))", "(?i:(1a))", "x*", "(?ui:k)", "(?ui:1)", "ab(c)d", "(?:ab)(c)x*", "((a)b)c", "x(?:(a)b)",
+                 "(?i:a)bc", "a(?i:1b)c", "", "(?:(?:(1)2)3)4", "1(?:2(3))4", "(?i)1(?-i:a)2", "(?i:1)(?-i:a)b", "(?L)1",
+                 "(?iL)1a", "1(?iL:2)3", "(?:1|2)x", "(?:12|34)", "(?i)ſ|K|ß", "1(?=2)", "(1)\\1", "[^1]", "[1]2",
+                 "(?s:(?m:" + "q" * 30 + "))", "(" * 20 + "c" + ")" * 20, "(?x) 1 2 3"]
+
+    @classmethod
+    def gen_pfx(cls, r):
+        if r.random() < 0.5:
+            for _ in range(30):
+                roll = r.random()
+                if roll < 0.3:
+                    pat = cls.compile_pat(r)
+                elif roll < 0.55:
+                    pat = cls.gen_pat(r)
+                elif roll < 0.85:
+                    pat = r.choice(cls.PFX_EXTRA)
+                else:
+                    pat = r.choice(cls.PFX_EXTRA) + r.choice(cls.PFX_EXTRA)
+                text = r.random() < 0.75 or any(ord(x) > 255 for x in pat)
+                flags0 = r.choice([0, 0, 2, 8, 16, 2 | 8, 64, 256, 2 | 256] + ([4, 2 | 4] if not text else [32, 2 | 32]))
+                try:
+                    p = sre_parse.parse(pat if text else pat.encode("latin-1"), flags0)
+                    break
+                except Exception:
+                    continue
+            else:
+                p, flags0 = sre_parse.parse("a", 0), 0
+            tree = re_nodes(p.data)
+            flags = p.state.flags | flags0
+        else:
+            tree = pfx_tree(r, r.choice([1, 2, 3]))
+            flags = r.choice(_PFX_FLAGS)
+        if r.random() < 0.3:
+            for b in (2, 4, 8, 16, 32, 64, 256):
+                if r.random() < 0.25:
+                    flags ^= b
+        return {"mod": "textlibs", "fn": "re.pfx", "tree": tree, "flags": flags}
+
+    @classmethod
+    def run_pfx(cls, c):
+        from re import _compiler
+
+        def body():
+            st = sre_parse.State()
+            p = sre_parse.SubPattern(st, pfx_dec(c["tree"], st))
+            cp = _compiler._get_charset_prefix(p, c["flags"])
+            pfx, skip, got = _compiler._get_literal_prefix(p, c["flags"])
+            return {"cp": None if cp is None else [re_item(o, a) for o, a in cp],
+                    "lp": [[int(x) for x in pfx], skip, got]}
+        return common.py_result(body)
 
     @classmethod
     def gen_comp(cls, r):
@@ -3017,6 +3173,8 @@ class ReArea:
             return cls.run_args(c)
         if c["fn"] == "re.comp":
             return cls.run_comp(c)
+        if c["fn"] == "re.pfx":
+            return cls.run_pfx(c)
         if c["fn"] == "re.escape":
             s = "".join(map(chr, c["s"]))
             return {"ok": [ord(x) for x in re.escape(s)]}
