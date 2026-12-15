@@ -3,7 +3,7 @@ import PyLean.CoreLibs.Misc.Diff
 import PyLean.CoreLibs.Misc.Graphlib.Props
 import PyLean.CoreLibs.Misc.Graphlib.Total
 import PyLean.CoreLibs.Misc.Sched.Props
-import PyLean.CoreLibs.Misc.Queue.Props
+import PyLean.CoreLibs.Misc.Queue.SimpleLaws
 import PyLean.CoreLibs.Misc.Numbers.Props
 import PyLean.CoreLibs.Misc.Types.Props
 import PyLean.CoreLibs.Misc.Contextlib.Props
@@ -173,28 +173,81 @@ def queueEntries : List Entry := [
     status := .proven, prop := ``Queue.TimeoutValidation, thm := some ``Queue.timeoutValidation_proven },
   { id := "misc-queue-timed-outcome", pyFile := "Lib/queue.py"
     pyFns := ["Queue.put", "Queue.get"]
-    statement := "A timed put on a full queue raises Full and a timed get on an empty queue raises Empty, after timeout has passed, with the queue unchanged."
+    statement := "With no other thread, a timed put on a full queue or get on an empty one leaves the state exactly as it was and raises: Full/Empty once a clock reading passes the deadline, the negative-timeout ValueError, OverflowError from time() + timeout, wait(remaining)'s OverflowError or ValueError (huge, infinite or NaN timeouts), or the clock running out; never ShutDown, never a success."
     source := "docstrings of put, get"
-    status := .proven, prop := ``Queue.TimedOutcome, thm := some ``Queue.timedOutcome_proven },
+    status := .proven, prop := ``Queue.TimedOutcome, thm := some ``Queue.timedOutcome_proven
+    notes := "Replaces the earlier statement that the result is Full/Empty for every timeout >= 0, which is false on 3.15.2: Queue(1) holding one item, put(1, True, 10**10) raises OverflowError('timestamp out of range for C PyTime_t') from Condition.wait(1e10)." },
+  { id := "misc-queue-put-law", pyFile := "Lib/queue.py", pyFns := ["Queue.put"]
+    statement := "For every queue organization, world (clock readings, states other threads leave at each wait), state, bool(block) outcome and int/float timeout: ShutDown first; maxsize <= 0 stores without evaluating block or timeout; bool(block)'s exception; block false: Full exactly when qsize() >= maxsize; block true: timeout None waits until a wake leaves room (ShutDown after a wake that shut down, forever once no thread acts), a negative timeout raises ValueError before time() is read, else endtime = time() + timeout (OverflowError for an int past the doubles) and each pass remaining = endtime - time(), Full when remaining <= 0.0, else wait(remaining) (OverflowError/ValueError from the lock's timeout conversion after the other threads ran) and ShutDown; then _put on the state the wait left and unfinished_tasks + 1, or _put's exception with the count unchanged. Witnesses (decide +kernel) run on 3.15.2."
+    source := "docstring of put; Lib/queue.py:137-175; Lib/threading.py:331-378; Modules/_threadmodule.c:780-814"
+    status := .proven, prop := ``Queue.QueuePutLaw, thm := some ``Queue.queuePutLaw_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated copies of Lib/queue.py run in a subprocess with a timeout, same scripted clock and wakes; the unmutated copy gives the law's outcome): remaining < 0.0 (Full replaced by another wait: clock exhausted), no ShutDown check after the timed wait, unfinished_tasks not counted, remaining = timeout not re-read (never returns), bool(block) evaluated before the maxsize test (unbounded put with a raising __bool__ raises). Scope: the mutex and notify have no effect beyond letting the world's threads run; a signal handler raising inside a wait, timeouts other than int/float, and a __bool__ whose answer changes are out of scope. The 'timeout value is too large' branch is mirrored but unreachable for a float or int timeout on POSIX (no double in nanoseconds lies between PY_TIMEOUT_MAX * 1000 and 2**63)." },
+  { id := "misc-queue-get-law", pyFile := "Lib/queue.py", pyFns := ["Queue.get"]
+    statement := "For every queue organization, world, state, bool(block) outcome and int/float timeout: ShutDown first when shut down and empty; bool(block)'s exception; block false: Empty exactly when qsize() == 0, else _get; block true: the wait of put with the test not qsize() and ShutDown after a wait that left the queue shut down and empty, a negative timeout raising before time() is read even with items, Empty when endtime - time() <= 0.0; then _get on the state the wait left (its exception included), unfinished_tasks untouched. Witnesses (decide +kernel) run on 3.15.2."
+    source := "docstring of get; Lib/queue.py:177-215; Lib/threading.py:331-378; Modules/_threadmodule.c:780-814"
+    status := .proven, prop := ``Queue.QueueGetLaw, thm := some ``Queue.queueGetLaw_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated copies of Lib/queue.py run in a subprocess with a timeout, same scripted clock and wakes; the unmutated copy gives the law's outcome): remaining < 0.0, ShutDown after a wait without the empty test (raises with an item queued by the waking thread), negative timeout only checked on an empty queue, endtime = timeout without reading the clock (Empty instead of the item a wake brings with clock [100.0, 100.25]). Scope as misc-queue-put-law." },
   { id := "misc-queue-shutdown", pyFile := "Lib/queue.py"
     pyFns := ["Queue.shutdown"]
     statement := "After shutdown put raises ShutDown; get drains what is queued and then raises ShutDown; immediate=True empties the queue and lowers unfinished_tasks by the number removed, not below 0."
     source := "docstring of shutdown"
     status := .proven, prop := ``Queue.ShutdownSemantics, thm := some ``Queue.shutdownSemantics_proven },
   { id := "misc-simplequeue-twins-blocking", pyFile := "Lib/queue.py"
-    pyFns := ["_PySimpleQueue.__init__", "_PySimpleQueue.put", "_PySimpleQueue.get",
-              "_PySimpleQueue.put_nowait", "_PySimpleQueue.get_nowait", "_PySimpleQueue.empty",
-              "_PySimpleQueue.qsize"]
-    statement := "Without a timeout combined with block=False, _PySimpleQueue and _queue.SimpleQueue give the same results and contents."
+    pyFns := ["_PySimpleQueue.empty", "_PySimpleQueue.qsize"]
+    statement := "Where neither a timeout nor another thread is involved, _PySimpleQueue and _queue.SimpleQueue give the same results and contents: put with a block whose truth does not raise, put_nowait, get_nowait, get without a timeout with no other thread; empty() and qsize() read the same contents."
     source := "invariant: C accelerator vs pure-Python twin"
     status := .proven, prop := ``Queue.SimpleQueueTwinsBlocking,
     thm := some ``Queue.simpleQueueTwinsBlocking_proven },
   { id := "misc-simplequeue-twins", pyFile := "Lib/queue.py"
     pyFns := ["_PySimpleQueue.get"]
-    statement := "_PySimpleQueue.get and _queue.SimpleQueue.get agree for all arguments: with block false both ignore timeout."
-    source := "docstring of _PySimpleQueue.get: timeout is ignored when block is false"
-    status := .proven, prop := ``Queue.SimpleQueueGetTwins, thm := some ``Queue.simpleQueueGetTwins_proven
-    notes := "python/cpython#156476 is fixed in 3.15.2; the old record is corelibs-pysimplequeue-nonblocking-timeout." }
+    statement := "_PySimpleQueue.get and _queue.SimpleQueue.get agree for all arguments on a consistent queue with no other thread. False: with an item queued, get(True, float('inf')) raises OverflowError in C (the timeout is converted before the buffer is looked at) and returns the item in the twin."
+    source := "invariant: C accelerator vs pure-Python twin; shared docstring"
+    status := .refuted, prop := ``Queue.SimpleQueueGetTwins, thm := some ``Queue.simpleQueueGetTwins_refuted
+    bug := some "textlibs-simplequeue-get-timeout"
+    notes := "Earlier stated as proven over an Int timeout that skipped C's _PyTime_FromSecondsObject. python/cpython#156476 (block=False with a timeout) is fixed in 3.15.2; the old record is corelibs-pysimplequeue-nonblocking-timeout." },
+  { id := "misc-simplequeue-get-twins-narrow", pyFile := "Lib/queue.py", pyFns := ["_PySimpleQueue.get"]
+    statement := "With no other thread, on a consistent queue, the twins' get give the same result and contents (the twin's semaphore value the new length) whenever bool(block) raises, block is false (any timeout), there is no timeout and an item is queued, or the timeout is an int whose nanoseconds fit PyTime_t and an item is queued or it is negative."
+    source := "invariant: C accelerator vs pure-Python twin"
+    status := .proven, prop := ``Queue.SimpleQueueGetTwinsNarrow, thm := some ``Queue.simpleQueueGetTwinsNarrow_proven
+    notes := "Excluded cases are refutations: misc-simplequeue-twins (inf), textlibs-simplequeue-get-twins, -tiny-negative, -finite." },
+  { id := "misc-simplequeue-get-twins-deadline", pyFile := "Lib/queue.py", pyFns := ["_PySimpleQueue.get"]
+    statement := "With no other thread, an empty queue and an int timeout 0 <= n < 9223372037: C raises Empty, and so does the twin, with nothing changed, when its clock reading after the first wait has passed time() + n."
+    source := "docstring of get; invariant: twins"
+    status := .proven, prop := ``Queue.SimpleQueueGetTwinsDeadline, thm := some ``Queue.simpleQueueGetTwinsDeadline_proven },
+  { id := "misc-simplequeue-put-twins", pyFile := "Lib/queue.py", pyFns := ["_PySimpleQueue.put"]
+    statement := "_queue.SimpleQueue.put and _PySimpleQueue.put store the same item and return the same outcome for every block. False: the C clinic wrapper evaluates bool(block), so a raising __bool__ raises in C and stores nothing, while the twin ignores block."
+    source := "docstrings of put: 'The optional block and timeout arguments are ignored'"
+    status := .refuted, prop := ``Queue.SimpleQueuePutTwins, thm := some ``Queue.simpleQueuePutTwins_refuted
+    bug := some "corelibs-queue-simplequeue-put-block" },
+  { id := "misc-simplequeue-put-twins-narrow", pyFile := "Lib/queue.py", pyFns := ["_PySimpleQueue.put"]
+    statement := "Whenever bool(block) does not raise, both put the item at the right of the same contents and return None, and the twin's semaphore value is the new length."
+    source := "invariant: C accelerator vs pure-Python twin"
+    status := .proven, prop := ``Queue.SimpleQueuePutTwinsNarrow, thm := some ``Queue.simpleQueuePutTwinsNarrow_proven },
+  { id := "misc-pysimplequeue-init-law", pyFile := "Lib/queue.py", pyFns := ["_PySimpleQueue.__init__"]
+    statement := "__init__ makes an empty deque and Semaphore(0) (its value < 0 test passes); from it get_nowait raises Empty and changes nothing, qsize() is 0, empty() is true, and put of any items then get_nowait returns them in order and returns to the new state."
+    source := "docstring of _PySimpleQueue ('Simple, unbounded FIFO queue'); Lib/queue.py:325-327; Lib/threading.py:466-470"
+    status := .proven, prop := ``Queue.PySimpleQueueInitLaw, thm := some ``Queue.pySimpleQueueInitLaw_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated copies of Lib/queue.py run in a subprocess with a timeout, same scripted clock and wakes; the unmutated copy gives the law's outcome): Semaphore(1) (get_nowait on a new queue raises IndexError), deque([None]) (the first get returns None), deque(maxlen=1) (put 1, 2 then get returns 2 then IndexError)." },
+  { id := "misc-pysimplequeue-put-law", pyFile := "Lib/queue.py", pyFns := ["_PySimpleQueue.put"]
+    statement := "On every state, for every block (never evaluated, even a raising __bool__) and every timeout, put appends the item at the right and raises the semaphore value by one, returning None."
+    source := "docstring of put; Lib/queue.py:329-336; Lib/threading.py:524-535"
+    status := .proven, prop := ``Queue.PySimpleQueuePutLaw, thm := some ``Queue.pySimpleQueuePutLaw_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated copies of Lib/queue.py run in a subprocess with a timeout, same scripted clock and wakes; the unmutated copy gives the law's outcome): no release (value stays 1), appendleft ([2, 1]), bool(block) evaluated (a raising __bool__ raises and stores nothing)." },
+  { id := "misc-pysimplequeue-get-law", pyFile := "Lib/queue.py", pyFns := ["_PySimpleQueue.get"]
+    statement := "For every world, state, bool(block) outcome and int/float timeout: bool(block)'s exception; block false drops the timeout and tries the semaphore once (Empty at 0, else value - 1 and popleft); block true: a negative timeout raises ValueError; at a positive value the item is taken without reading the clock (inf and NaN return it); at 0 without timeout it waits for a wake (get on the state it left) or forever; with a timeout endtime = time() + timeout, wait(timeout) (OverflowError/ValueError after the other threads ran), then each pass Empty once endtime - time() <= 0 or wait(endtime - time()); popleft of an empty deque is the IndexError after the value was taken. Witnesses (decide +kernel) run on 3.15.2."
+    source := "docstring of get; Lib/queue.py:338-355; Lib/threading.py:477-520, :331-378; Modules/_threadmodule.c:780-814"
+    status := .proven, prop := ``Queue.PySimpleQueueGetLaw, thm := some ``Queue.pySimpleQueueGetLaw_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated copies of Lib/queue.py run in a subprocess with a timeout, same scripted clock and wakes; the unmutated copy gives the law's outcome): timeout kept when block is false (get(False, -1) with an item raises ValueError, the bug of python/cpython#156476), pop instead of popleft, timeout <= 0 rejected (get(True, 0) with an item raises), acquire(True, timeout) (get(False) on an empty queue blocks). Scope as misc-queue-put-law; the semaphore's notify and the condition's mutex have no effect beyond the world." },
+  { id := "misc-pysimplequeue-put-nowait-law", pyFile := "Lib/queue.py", pyFns := ["_PySimpleQueue.put_nowait"]
+    statement := "On every state put_nowait appends the item and raises the semaphore value by one, exactly as put with any arguments; the C twin's put_nowait appends the same item to the same contents."
+    source := "docstring of put_nowait; Lib/queue.py:357-363"
+    status := .proven, prop := ``Queue.PySimpleQueuePutNowaitLaw, thm := some ``Queue.pySimpleQueuePutNowaitLaw_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated copies of Lib/queue.py run in a subprocess with a timeout, same scripted clock and wakes; the unmutated copy gives the law's outcome): append without release (value stays 1), appendleft plus release ([2, 1]), release without append ([1], value 2)." },
+  { id := "misc-pysimplequeue-get-nowait-law", pyFile := "Lib/queue.py", pyFns := ["_PySimpleQueue.get_nowait"]
+    statement := "On every state and in every world get_nowait is get(block=False): Empty with nothing changed at semaphore value 0; otherwise value - 1 and the head removed and returned, or popleft's IndexError when the deque is empty; on a consistent state the C twin's get_nowait gives the same result and contents."
+    source := "docstring of get_nowait; Lib/queue.py:365-371"
+    status := .proven, prop := ``Queue.PySimpleQueueGetNowaitLaw, thm := some ``Queue.pySimpleQueueGetNowaitLaw_proven
+    notes := "Wrong functions rejected on 3.15.2 (mutated copies of Lib/queue.py run in a subprocess with a timeout, same scripted clock and wakes; the unmutated copy gives the law's outcome): popleft without acquire (value not taken; IndexError instead of Empty on an empty queue), the head returned without popping, get(block=True) (blocks on an empty queue)." }
 ]
 
 def numbersEntries : List Entry := [

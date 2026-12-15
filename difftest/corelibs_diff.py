@@ -11489,92 +11489,269 @@ def misc_run_sched(case):
 
 
 # --- queue ---
+# A copy of Lib/queue.py (module misc_qcopy) whose `time` is a scripted clock, and whose conditions
+# are real threading.Conditions that, when wait() releases the mutex, apply the next scripted state
+# the "other threads" leave and release the waiter at once: wait() itself (its timeout conversion
+# included) is CPython's own code. _PySimpleQueue's semaphore gets the same condition, and
+# threading._time the same clock, during each call. The C SimpleQueue runs as is (only timeouts that
+# raise or are tiny, so it never sleeps long).
 
+import collections as misc_collections  # noqa: E402
+import importlib.util as misc_ilu  # noqa: E402
+import math as misc_qmath  # noqa: E402
 import queue as misc_queue  # noqa: E402
+import struct as misc_struct  # noqa: E402
+import threading as misc_threading  # noqa: E402
+
+misc_QSRC_PATH = misc_queue.__file__
+
+
+def misc_load_queue(src=None, name="misc_qcopy"):
+    if src is None:
+        with open(misc_QSRC_PATH) as f:
+            src = f.read()
+    mod = misc_ilu.module_from_spec(misc_ilu.spec_from_loader(name, loader=None))
+    exec(compile(src, misc_QSRC_PATH, "exec"), mod.__dict__)
+    return mod
+
+
+misc_qcopy = misc_load_queue()
+
+
+class misc_QClockOut(Exception):
+    pass
+
+
+class misc_QBlocks(Exception):
+    pass
+
+
+def misc_f64(b):
+    return misc_struct.unpack("<d", misc_struct.pack("<Q", b))[0]
+
+
+def misc_bits(x):
+    return misc_struct.unpack("<Q", misc_struct.pack("<d", x))[0]
+
+
+class misc_QWorld:
+    def __init__(self, clock=(), wakes=(), apply=None):
+        self.clock, self.wakes, self.apply = list(clock), list(wakes), apply
+
+    def time(self):
+        if not self.clock:
+            raise misc_QClockOut
+        return self.clock.pop(0)
+
+    def wake(self):
+        if self.wakes:
+            self.apply(self.wakes.pop(0))
+
+
+class misc_QHolder:
+    def __init__(self):
+        self.world = misc_QWorld()
+
+
+class misc_QCond(misc_threading.Condition):
+    def __init__(self, lock, holder):
+        super().__init__(lock)
+        self._holder = holder
+        self._release_save = self._fk_release_save
+
+    def wait(self, timeout=None):
+        if timeout is None and not self._holder.world.wakes:
+            raise misc_QBlocks
+        return super().wait(timeout)
+
+    def _fk_release_save(self):
+        self._lock.release()
+        self._holder.world.wake()
+        self._waiters[-1].release()
+
+
+class misc_QRaiser:
+    def __bool__(self):
+        1 / 0
+
+
+def misc_qres(thunk):
+    try:
+        return ["ok", thunk()]
+    except misc_QBlocks:
+        return ["exc", "<blocks forever>", ""]
+    except misc_QClockOut:
+        return ["exc", "<clock exhausted>", ""]
+    except Exception as e:
+        return ["exc", type(e).__name__, str(e)]
+
+
+misc_Q_INTS = [0, 0, 1, 2, -1, -2, 10**10, 9223372036, 9223372037, 10**30, 10**400, -10**400, 2**63]
+misc_Q_FLTS = [0.0, -0.0, 0.25, 0.5, 1.0, 1.5, 1e-10, -1e-10, -0.5, 1e10, 9223372036.854775,
+               9223372036.854776, 1e300, misc_qmath.inf, -misc_qmath.inf, misc_qmath.nan]
+misc_Q_CINTS = [0, 0, -1, -2, 10**10, 10**30, 2**63, 10**400, -10**400]
+misc_Q_CFLTS = [0.0, -0.0, 1e-4, -1e-10, -0.5, 1e10, 1e300, misc_qmath.inf, -misc_qmath.inf, misc_qmath.nan]
 
 
 def misc_gen_queue(rng):
-    cls = rng.choice(["fifo", "fifo", "lifo", "prio", "prio", "pysimple", "csimple"])
+    cls = rng.choice(["fifo", "fifo", "lifo", "prio", "prio", "pysimple", "pysimple", "csimple"])
     simple = cls.endswith("simple")
-    maxsize = rng.choice([0, 0, -1, 1, 2, 3, 5, 2**63])
+    maxsize = rng.choice([0, 0, -1, 1, 1, 2, 3, 5, 2**63])
     def item():
         return "x" if rng.random() < (0.1 if cls == "prio" else 0.02) else rng.randint(-3, 9)
     def tmo():
-        return rng.choice([None, None, None, -1, 0, 1])
+        k = rng.random()
+        if k < 0.25:
+            return None
+        if cls == "csimple":
+            return {"int": rng.choice(misc_Q_CINTS)} if k < 0.6 else {"flt": misc_bits(rng.choice(misc_Q_CFLTS))}
+        if k < 0.55:
+            return {"int": rng.choice(misc_Q_INTS)}
+        if k < 0.65:
+            return {"flt": misc_bits(rng.uniform(0, 3))}
+        return {"flt": misc_bits(rng.choice(misc_Q_FLTS))}
     def blk():
-        return rng.random() < 0.6
+        k = rng.random()
+        return "raise" if k < 0.08 else (k < 0.65)
+    def clock(t):
+        c = rng.choice([0.0, 0.0, 1.0, 100.25, 0.1, 2.0**53, 1e300, -5.0, misc_qmath.inf])
+        tv = None
+        if t is not None:
+            tv = t["int"] if "int" in t else misc_f64(t["flt"])
+        out = [c]
+        for _ in range(rng.choice([0, 1, 1, 2, 2, 3, 4, 6])):
+            k = rng.random()
+            if k < 0.25 and tv is not None:
+                try:
+                    c = out[0] + tv
+                except OverflowError:
+                    pass
+            elif k < 0.7:
+                c = c + rng.choice([0.0, 0.25, 0.5, 1.0, 0.125])
+            elif k < 0.8:
+                c = c - rng.choice([1.0, 1e10, 1e300])
+            elif k < 0.9:
+                c = c + rng.choice([1e10, 1e300])
+            else:
+                c = rng.choice([misc_qmath.nan, misc_qmath.inf, 0.0, 3.0])
+            out.append(c)
+        if rng.random() < 0.05:
+            out = []
+        return [misc_bits(x) for x in out]
+    def qstate():
+        return {"queue": [item() for _ in range(rng.choice([0, 0, 1, 1, 2, 3]))],
+                "maxsize": rng.choice([maxsize, maxsize, maxsize, 0, 1, 2, -1]),
+                "unf": rng.randint(0, 3), "sd": rng.random() < 0.15}
+    def sqstate():
+        n = rng.choice([0, 0, 1, 1, 2, 3])
+        return {"queue": [item() for _ in range(n)],
+                "count": n if rng.random() < 0.85 else rng.randint(0, 3)}
+    def world(t):
+        st = sqstate if simple else qstate
+        return {"clock": clock(t), "wakes": [st() for _ in range(rng.choice([0, 0, 0, 1, 1, 2, 3]))]}
     ops = []
     for _ in range(rng.randint(1, 16)):
         k = rng.random()
         if k < 0.3:
-            ops.append(["put", item(), blk(), tmo()])
-        elif k < 0.55:
-            ops.append(["get", blk(), tmo()])
-        elif k < 0.65:
+            t = tmo()
+            ops.append(["put", item(), blk(), t, world(t)])
+        elif k < 0.6:
+            t = tmo()
+            ops.append(["get", blk(), t, world(t)])
+        elif k < 0.68:
             ops.append(["put_nowait", item()])
-        elif k < 0.75:
+        elif k < 0.76:
             ops.append(["get_nowait"])
         elif k < 0.8:
             ops.append(["qsize"])
-        elif k < 0.85:
+        elif k < 0.84:
             ops.append(["empty"])
+        elif cls == "pysimple":
+            ops.append(["set", sqstate()])
         elif simple:
             ops.append(["qsize"])
-        elif k < 0.9:
+        elif k < 0.88:
             ops.append(["full"])
-        elif k < 0.94:
+        elif k < 0.93:
             ops.append(["task_done"])
-        elif k < 0.97:
+        elif k < 0.96:
             ops.append(["join"])
         else:
             ops.append(["shutdown", rng.random() < 0.5])
     return {"fn": "misc.queue", "cls": cls, "maxsize": maxsize, "ops": ops}
 
 
+def misc_qblock(b):
+    return misc_QRaiser() if b == "raise" else b
+
+
+def misc_qtimeout(t):
+    if t is None:
+        return None
+    return t["int"] if "int" in t else misc_f64(t["flt"])
+
+
 def misc_run_queue(case):
     cls = case["cls"]
-    simple = cls.endswith("simple")
+    H = misc_QHolder()
     if cls == "pysimple":
-        q = misc_queue._PySimpleQueue()
+        q = misc_qcopy._PySimpleQueue()
+        q._count._cond = misc_QCond(misc_threading.Lock(), H)
+        def apply(st):
+            q._queue = misc_collections.deque(st["queue"])
+            q._count._value = st["count"]
     elif cls == "csimple":
         q = misc_queue.SimpleQueue()
+        apply = None
     else:
-        q = {"fifo": misc_queue.Queue, "lifo": misc_queue.LifoQueue,
-             "prio": misc_queue.PriorityQueue}[cls](case["maxsize"])
-    blocked = ["exc", "<blocks forever>", ""]
-    def secs(t):
-        return None if t is None else t * 1e-5
+        q = {"fifo": misc_qcopy.Queue, "lifo": misc_qcopy.LifoQueue,
+             "prio": misc_qcopy.PriorityQueue}[cls](case["maxsize"])
+        q.not_full = misc_QCond(q.mutex, H)
+        q.not_empty = misc_QCond(q.mutex, H)
+        q.all_tasks_done = misc_QCond(q.mutex, H)
+        def apply(st):
+            q.queue = misc_collections.deque(st["queue"]) if cls == "fifo" else list(st["queue"])
+            q.maxsize = st["maxsize"]
+            q.unfinished_tasks = st["unf"]
+            q.is_shutdown = st["sd"]
+    misc_qcopy.time = lambda: H.world.time()
+    def call(w, thunk):
+        H.world = misc_QWorld([misc_f64(b) for b in w["clock"]], w["wakes"], apply)
+        saved = misc_threading._time
+        misc_threading._time = lambda: H.world.time()
+        try:
+            return misc_qres(thunk)
+        finally:
+            misc_threading._time = saved
+            H.world = misc_QWorld()
     out = []
     for op in case["ops"]:
         name = op[0]
         if name == "put":
-            if not simple and not q.is_shutdown and q.maxsize > 0 and op[2] and op[3] is None and q.qsize() >= q.maxsize:
-                r = blocked
-            else:
-                r = misc_res(lambda: q.put(op[1], op[2], secs(op[3])))
+            r = call(op[4], lambda: q.put(op[1], misc_qblock(op[2]), misc_qtimeout(op[3])))
         elif name == "get":
-            shut = not simple and q.is_shutdown
-            if not shut and op[1] and op[2] is None and q.qsize() == 0:
-                r = blocked
+            if cls == "csimple" and op[1] is True and op[2] is None and q.qsize() == 0:
+                r = ["exc", "<blocks forever>", ""]
             else:
-                r = misc_res(lambda: q.get(op[1], secs(op[2])))
+                r = call(op[3], lambda: q.get(misc_qblock(op[1]), misc_qtimeout(op[2])))
         elif name == "put_nowait":
-            r = misc_res(lambda: q.put_nowait(op[1]))
+            r = misc_qres(lambda: q.put_nowait(op[1]))
         elif name == "get_nowait":
-            r = misc_res(q.get_nowait)
-        elif name == "join":
-            r = blocked if q.unfinished_tasks else misc_res(q.join)
+            r = misc_qres(q.get_nowait)
         elif name == "shutdown":
-            r = misc_res(lambda: q.shutdown(op[1]))
+            r = misc_qres(lambda: q.shutdown(op[1]))
+        elif name == "set":
+            apply(op[1])
+            r = ["ok", None]
         else:
-            r = misc_res(getattr(q, name))
+            r = misc_qres(getattr(q, name))
         out.append(r)
     if cls == "pysimple":
         out.append([list(q._queue), q._count._value])
     elif cls == "csimple":
         out.append([q.get_nowait() for _ in range(q.qsize())])
     else:
-        out.append([list(q.queue), q.unfinished_tasks, q.is_shutdown])
+        out.append([list(q.queue), q.maxsize, q.unfinished_tasks, q.is_shutdown])
     return {"ok": out}
 
 

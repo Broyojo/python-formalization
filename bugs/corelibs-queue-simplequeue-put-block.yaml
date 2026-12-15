@@ -1,0 +1,63 @@
+id: corelibs-queue-simplequeue-put-block
+title: "SimpleQueue.put evaluates bool(block) in C, though block is documented as ignored; _PySimpleQueue.put never does"
+priority: P4
+kind: twin-mismatch
+module: corelibs
+files: [Modules/_queuemodule.c, Modules/clinic/_queuemodule.c.h, Lib/queue.py]
+functions: ["_queue_SimpleQueue_put", "_queue_SimpleQueue_put_impl", "_PySimpleQueue.put"]
+summary: |
+  The docstrings of both SimpleQueue.put implementations say "The optional 'block' and 'timeout'
+  arguments are ignored, as this method never blocks". The C method declares `block: bool` in its
+  Argument Clinic signature, so the generated wrapper calls PyObject_IsTrue(block) before the
+  implementation runs: an object whose __bool__ raises makes SimpleQueue().put(1, obj) raise and
+  store nothing. The pure-Python twin queue._PySimpleQueue.put never looks at block and stores the
+  item. (The timeout is an `object` in C and is really ignored by both.)
+likelihood: |
+  Very low: nobody passes an object with a raising __bool__ as block. The pure-Python class runs only
+  when _queue is missing.
+maybe_intended: |
+  Probably: `block: bool` is the natural clinic spelling, shared with get. Recorded as a twin
+  difference behind the documented "ignored".
+reproducer: |
+  import queue
+  class B:
+      def __bool__(self):
+          raise ZeroDivisionError("division by zero")
+  out = []
+  for Q in (queue.SimpleQueue, queue._PySimpleQueue):
+      q = Q()
+      try:
+          q.put(1, B())
+          out.append(('ok', q.qsize()))
+      except ZeroDivisionError:
+          out.append(('ZeroDivisionError', q.qsize()))
+  print(out)
+  if out == [('ZeroDivisionError', 0), ('ok', 1)]:
+      print('REPRODUCED corelibs-queue-simplequeue-put-block')
+expected: |
+  Both ignore block (store the item), as their docstrings say, or both evaluate it.
+observed: |
+  python3 3.15.2: [('ZeroDivisionError', 0), ('ok', 1)]. REPRODUCED.
+  main (cpython-main/python.exe, 3.16.0a2+dev): identical. REPRODUCED by check_bugs.py on both.
+promised_by: |
+  Docstrings of _queue.SimpleQueue.put (Modules/_queuemodule.c:293-297) and _PySimpleQueue.put
+  (Lib/queue.py:330-334): "The optional 'block' and 'timeout' arguments are ignored"; the twins
+  agreeing (queue.SimpleQueue falls back to _PySimpleQueue).
+cause: |
+  Modules/_queuemodule.c:288-291 declares `block: bool = True`; the generated
+  Modules/clinic/_queuemodule.c.h:104-109 calls PyObject_IsTrue(args[1]) and returns on error
+  before _queue_SimpleQueue_put_impl (Modules/_queuemodule.c:301-318) runs. Lib/queue.py:335-336
+  only appends and releases.
+possible_fix: |
+  Declare block as `object` in the clinic signature of put (it is unused), or leave as is and
+  document it.
+duplicates:
+  issues: []
+  queries: ["SimpleQueue put block bool", "SimpleQueue block ignored", "_PySimpleQueue put block",
+            "SimpleQueue clinic bool converter", "queue __bool__ block", "SimpleQueue put twin",
+            "bugforge README: no SimpleQueue entry"]
+  note: |
+    gh search issues --repo python/cpython with unquoted terms; python/cpython#156476 is the
+    related get(block=False, timeout) twin difference (fixed), not this one.
+lean:
+  property: PyLean.CoreLibs.Misc.Queue.SimpleQueuePutTwins

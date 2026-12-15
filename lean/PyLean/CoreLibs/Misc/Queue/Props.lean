@@ -5,7 +5,7 @@ queue orders are stated over any item type. -/
 
 namespace PyLean.CoreLibs.Misc.Queue
 
-open PyLean PyLean.Accel PyLean.CoreLibs.Misc
+open PyLean PyLean.Accel PyLean.CoreLibs.Misc PyLean.Binary64
 
 variable {α ρ : Type}
 
@@ -28,14 +28,13 @@ def getsOk (I : Impl α ρ) : Nat → Q ρ → Option (List α)
 theorem putNowait_room (I : Impl α ρ) (q : Q ρ) (x : α) (hs : q.isShutdown = false)
     (hr : q.maxsize ≤ 0 ∨ (I.qsize q.queue : Int) < q.maxsize) :
     putNowait I q x = putTail I q x := by
-  simp only [putNowait, put, hs, Bool.false_eq_true, if_false]
   rcases hr with h | h
-  · rw [if_neg (by omega)]
+  · have : ¬ q.maxsize > 0 := by omega
+    simp [putNowait, put, hs, this]
   · by_cases hm : q.maxsize > 0
-    · rw [if_pos hm]
-      simp only [Bool.not_false, if_true]
-      rw [if_neg (by omega)]
-    · rw [if_neg hm]
+    · have : ¬ (I.qsize q.queue : Int) ≥ q.maxsize := by omega
+      simp [putNowait, put, hs, hm, this]
+    · simp [putNowait, put, hs, hm]
 
 theorem getNowait_some (I : Impl α ρ) (q : Q ρ) (h : I.qsize q.queue ≠ 0) :
     getNowait I q = getTail I q := by
@@ -314,61 +313,32 @@ theorem taskAccounting_proven : TaskAccounting := by
   · rfl
 
 /-- `timeout` validation. With `block` and a bounded queue, a negative `timeout` is the `ValueError`,
-even when there is room. On an unbounded queue, `put` ignores `timeout`, because the bounded branch
-is where it is read. `get` validates it whether or not an item is there, unless the queue is shut
-down and empty. With `block=False`, it is ignored by both. -/
+even when there is room, before `time()` is read. On an unbounded queue, `put` ignores `block` and
+`timeout`, because the bounded branch is where they are read. `get` validates it whether or not an
+item is there, unless the queue is shut down and empty. With `block=False`, it is ignored by both,
+and so is the world. -/
 def TimeoutValidation : Prop :=
-  ∀ (α ρ : Type) (I : Impl α ρ) (q : Q ρ) (x : α) (t : Int),
-    (t < 0 → q.isShutdown = false → q.maxsize > 0 → put I q x true (some t) = (q, .error negTimeout)) ∧
-    (q.isShutdown = false → q.maxsize ≤ 0 → put I q x true (some t) = putTail I q x) ∧
-    (q.isShutdown = false → put I q x false (some t) = putNowait I q x) ∧
-    (t < 0 → q.isShutdown = false → get I q true (some t) = (q, .error negTimeout)) ∧
-    (get I q false (some t) = getNowait I q)
+  ∀ (α ρ : Type) (I : Impl α ρ) (w : World (Q ρ)) (q : Q ρ) (x : α) (t : TO) (b : Py Bool),
+    (t.ltZero = true → q.isShutdown = false → q.maxsize > 0 →
+      put I w q x (.ok true) (some t) = (q, .error negTimeout)) ∧
+    (q.isShutdown = false → q.maxsize ≤ 0 → put I w q x b (some t) = putTail I q x) ∧
+    (q.isShutdown = false → put I w q x (.ok false) (some t) = putNowait I q x) ∧
+    (t.ltZero = true → ¬(q.isShutdown = true ∧ I.qsize q.queue = 0) →
+      get I w q (.ok true) (some t) = (q, .error negTimeout)) ∧
+    (get I w q (.ok false) (some t) = getNowait I q)
 
 theorem timeoutValidation_proven : TimeoutValidation := by
-  intro α ρ I q x t
+  intro α ρ I w q x t b
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
-  · intro h1 h2 h3; simp [put, h1, h2, h3]
+  · intro h1 h2 h3; simp [put, waitFor, h1, h2, h3]
   · intro h1 h2
     have : ¬ q.maxsize > 0 := by omega
     simp [put, h1, this]
   · intro _; rfl
-  · intro h1 h2; simp [get, h1, h2]
-  · rfl
-
-/-- A timed `put` or `get` that cannot proceed raises `Full` or `Empty`, and only the clock moves:
-the waits have no other effect in a single thread. A timeout of `0` is the same as `block=False`. -/
-def TimedOutcome : Prop :=
-  ∀ (α ρ : Type) (I : Impl α ρ) (q : Q ρ) (x : α) (t : Int), t ≥ 0 →
-    (q.isShutdown = false → 0 < q.maxsize → q.maxsize ≤ (I.qsize q.queue : Int) →
-      (put I q x true (some t)).2 = .error full ∧
-      (put I q x true (some t)).1.queue = q.queue ∧
-      (put I q x true (some t)).1.now = q.now + t) ∧
-    (q.isShutdown = false → I.qsize q.queue = 0 →
-      (get I q true (some t)).2 = .error empty ∧
-      (get I q true (some t)).1.queue = q.queue ∧
-      (get I q true (some t)).1.now = q.now + t)
-
-theorem timedOutcome_proven : TimedOutcome := by
-  intro α ρ I q x t ht
-  constructor
-  · intro h1 h2 h3
-    have ht' : ¬ t < 0 := by omega
-    have h4 : (I.qsize q.queue : Int) ≥ q.maxsize := h3
-    by_cases h0 : t = 0
-    · subst h0
-      simp [put, h1, h2, h4, timedOut]
-    · have : ¬ (q.now + t - q.now ≤ 0) := by omega
-      simp [put, h1, h2, h4, timedOut, ht', this]
-      omega
   · intro h1 h2
-    have ht' : ¬ t < 0 := by omega
-    by_cases h0 : t = 0
-    · subst h0
-      simp [get, h1, h2, timedOut, timedOut']
-    · have : ¬ (q.now + t - q.now ≤ 0) := by omega
-      simp [get, h1, h2, timedOut, timedOut', ht', this]
-      omega
+    rw [get, if_neg h2]
+    simp [waitFor, h1]
+  · rfl
 
 /-- `unfinished_tasks` after `shutdown(immediate=True)` removed `n` items. -/
 def drained (u : Int) (n : Nat) : Int := if u > 0 then max (u - n) 0 else u
@@ -415,24 +385,25 @@ theorem drain_fifo (xs : List α) : ∀ q : Q (List α), q.queue = xs →
       rw [c]
       simp only [drained, if_neg hu]
 
-/-- `shutdown`: afterwards `put` raises `ShutDown` whatever its arguments, and `get` still returns
-what is queued and raises `ShutDown` once the queue is empty. `shutdown(immediate=True)` on a `Queue`
-removes every item and lowers `unfinished_tasks` by that number, not below 0, so that `get` raises at
-once. -/
+/-- `shutdown`: afterwards `put` raises `ShutDown` whatever its arguments and world, and `get` still
+returns what is queued and raises `ShutDown` once the queue is empty. `shutdown(immediate=True)` on a
+`Queue` removes every item and lowers `unfinished_tasks` by that number, not below 0, so that `get`
+raises at once. -/
 def ShutdownSemantics : Prop :=
-  ∀ (α : Type) (q : Q (List α)) (x : α) (b : Bool) (t : Option Int) (y : α) (ys : List α),
-    (put fifo (shutdown fifo q false).1 x b t).2 = .error shutDown ∧
+  ∀ (α : Type) (w : World (Q (List α))) (q : Q (List α)) (x : α) (b : Py Bool) (t : Option TO)
+    (y : α) (ys : List α),
+    (put fifo w (shutdown fifo q false).1 x b t).2 = .error shutDown ∧
     (shutdown fifo q false).2 = .ok () ∧
     (shutdown fifo q false).1.queue = q.queue ∧
-    (q.queue = [] → (get fifo (shutdown fifo q false).1 b t).2 = .error shutDown) ∧
+    (q.queue = [] → (get fifo w (shutdown fifo q false).1 b t).2 = .error shutDown) ∧
     (q.queue = y :: ys → (getNowait fifo (shutdown fifo q false).1).2 = .ok y) ∧
     (shutdown fifo q true).2 = .ok () ∧
     (shutdown fifo q true).1.queue = [] ∧
     (shutdown fifo q true).1.unfinished = drained q.unfinished q.queue.length ∧
-    (get fifo (shutdown fifo q true).1 b t).2 = .error shutDown
+    (get fifo w (shutdown fifo q true).1 b t).2 = .error shutDown
 
 theorem shutdownSemantics_proven : ShutdownSemantics := by
-  intro α q x b t y ys
+  intro α w q x b t y ys
   obtain ⟨d1, d2, d3, d4⟩ := drain_fifo q.queue { q with isShutdown := true } rfl
   have hs : shutdown fifo q true = drain fifo (q.queue.length + 1) { q with isShutdown := true } := by
     simp [shutdown, fifo]
@@ -441,7 +412,7 @@ theorem shutdownSemantics_proven : ShutdownSemantics := by
   · intro h; simp [get, shutdown, fifo, h]
   · intro h; simp [getNowait, get, shutdown, fifo, h, getTail]
   · have hg : ∀ q' : Q (List α), q'.isShutdown = true → q'.queue = [] →
-        (get fifo q' b t).2 = .error shutDown := by
+        (get fifo w q' b t).2 = .error shutDown := by
       intro q' h1 h2
       simp [get, fifo, h1, h2]
     exact hg _ d4 d2
@@ -451,99 +422,58 @@ compared raises from `heappush`, `unfinished_tasks` stays, and the item stays in
 because `heappush` appends first. The maintainers declined rollback in `heapq`
 (python/cpython#100968), so this states the behaviour. -/
 def FailedPutKeepsItem : Prop :=
-  ∀ (α : Type) [Inhabited α] (e : PyExc) (q : Q (List α)) (x : α) (y : α),
+  ∀ (α : Type) [Inhabited α] (e : PyExc) (w : World (Q (List α))) (q : Q (List α)) (x : α) (y : α),
     q.isShutdown = false → q.maxsize ≤ 0 → q.queue = [y] →
     let bad : LtP α := fun _ _ => .error e
-    (put (prio bad) q x).2 = .error e ∧
-    (put (prio bad) q x).1.queue = [y, x] ∧
-    (put (prio bad) q x).1.unfinished = q.unfinished
+    (put (prio bad) w q x).2 = .error e ∧
+    (put (prio bad) w q x).1.queue = [y, x] ∧
+    (put (prio bad) w q x).1.unfinished = q.unfinished
 
 theorem failedPutKeepsItem_proven : FailedPutKeepsItem := by
-  intro α _ e q x y h1 h2 h3
+  intro α _ e w q x y h1 h2 h3
   have h4 : ¬ q.maxsize > 0 := by omega
   simp [put, h1, h4, putTail, prio, heappushP, siftdownP, siftdownLoopP, h3, at!]
 
 /-! ### `_PySimpleQueue` and `_queue.SimpleQueue` -/
 
 /-- A `_PySimpleQueue` holding `c`: the semaphore count equals the length, its invariant. -/
-def pysq (c : List α) : PySQ α := { queue := c, count := c.length, now := 0 }
+def pysq (c : List α) : PySQ α := { queue := c, count := c.length }
 
-/-- The two `SimpleQueue`s agree when no timeout is combined with `block=False`: `put`, `get`,
-`put_nowait`, `get_nowait`, `empty` and `qsize` give the same results and keep the same contents,
-for a queue whose semaphore count equals its length, which every operation preserves. -/
+/-- The two `SimpleQueue`s agree where neither a timeout nor another thread is involved: `put` (with a
+`block` whose truth does not raise), `put_nowait`, `get_nowait`, and `get` without a timeout in a
+world where no other thread acts give the same results and contents, for a queue whose semaphore
+count equals its length, which they preserve; and `empty` and `qsize` read the same contents. -/
 def SimpleQueueTwinsBlocking : Prop :=
-  ∀ (α : Type) (c : List α) (x : α) (block : Bool) (timeout : Option Int) (q : PySQ α),
+  ∀ (α : Type) (c : List α) (x : α) (b : Bool) (timeout : Option TO) (cs : List F64) (q : PySQ α),
     q.queue = c → q.count = c.length →
-    (block = true ∨ timeout = none) →
-    (q.get block timeout).2 = (cGet c block timeout).2 ∧
-    (q.get block timeout).1.queue = (cGet c block timeout).1 ∧
-    (q.get block timeout).1.count = (cGet c block timeout).1.length ∧
-    (q.getNowait).2 = (cGet c false none).2 ∧
-    (q.put x block timeout).queue = cPut c x ∧
-    (q.put x block timeout).count = (cPut c x).length ∧
-    (q.putNowait x).queue = cPut c x ∧
+    (PySQ.get ⟨cs, []⟩ q (.ok b) none).2 = (cGet c (.ok b) none).2 ∧
+    (PySQ.get ⟨cs, []⟩ q (.ok b) none).1.queue = (cGet c (.ok b) none).1 ∧
+    (PySQ.get ⟨cs, []⟩ q (.ok b) none).1.count = (cGet c (.ok b) none).1.length ∧
+    (q.getNowait).2 = (cGetNowait c).2 ∧
+    (q.put x (.ok b) timeout).1.queue = (cPut c x (.ok b)).1 ∧
+    (q.put x (.ok b) timeout).2 = (cPut c x (.ok b)).2 ∧
+    (q.put x (.ok b) timeout).1.count = (cPut c x (.ok b)).1.length ∧
+    (q.putNowait x).1.queue = (cPutNowait c x).1 ∧
     q.isEmpty = c.isEmpty ∧
     q.qsize = c.length
 
-omit [Inhabited α] in
-theorem pysq_get_blocking (c : List α) (block : Bool) (timeout : Option Int) (q : PySQ α)
-    (h1 : q.queue = c) (h2 : q.count = c.length) (hb : block = true ∨ timeout = none) :
-    (q.get block timeout).2 = (cGet c block timeout).2 ∧
-    (q.get block timeout).1.queue = (cGet c block timeout).1 ∧
-    (q.get block timeout).1.count = (cGet c block timeout).1.length := by
+theorem simpleQueueTwinsBlocking_proven : SimpleQueueTwinsBlocking := by
+  intro α c x b timeout cs q h1 h2
+  have hput : q.put x (.ok b) timeout = ({ queue := c ++ [x], count := c.length + 1 }, .ok ()) := by
+    simp [PySQ.put, semRelease, h1, h2]
   cases c with
   | nil =>
     have hc : q.count = 0 := by simpa using h2
-    cases timeout with
-    | none =>
-      cases block <;> simp [PySQ.get, semAcquire, cGet, hc, h1]
-    | some t =>
-      have hbt : block = true := by simpa using hb
-      subst hbt
-      by_cases ht : t < 0
-      · simp [PySQ.get, cGet, ht, h1, hc]
-      · simp [PySQ.get, semAcquire, cGet, ht, hc, h1]
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+      cases b <;> simp [TO.optLtZero, PySQ.get, semAcquire, semUntimed, cGet, cGetNowait, PySQ.getNowait, hc, h1,
+        hput, cPut, cPutNowait, PySQ.putNowait, PySQ.put, semRelease, PySQ.isEmpty, PySQ.qsize, noWorld]
   | cons a rest =>
     have hc : q.count ≠ 0 := by simp [h2]; omega
     have hc' : q.count - 1 = rest.length := by simp [h2]
-    cases timeout with
-    | none =>
-      cases block <;> simp [PySQ.get, semAcquire, cGet, hc, hc', h1]
-    | some t =>
-      have hbt : block = true := by simpa using hb
-      subst hbt
-      by_cases ht : t < 0
-      · simp [PySQ.get, cGet, ht, h1, h2]
-      · simp [PySQ.get, semAcquire, cGet, ht, hc, hc', h1]
-
-/-- `_PySimpleQueue.get` and `_queue.SimpleQueue.get` give the same outcome for all arguments, for a queue whose
-semaphore count is its length. With `block=False` both ignore `timeout`, as the shared docstring says: the Python twin
-drops it at Lib/queue.py:349-350, which is the fix of python/cpython#156476. -/
-def SimpleQueueGetTwins : Prop :=
-  ∀ (α : Type) (c : List α) (block : Bool) (timeout : Option Int),
-    (PySQ.get (pysq c) block timeout).2 = (cGet c block timeout).2
-
-theorem simpleQueueGetTwins_proven : SimpleQueueGetTwins := by
-  intro α c block timeout
-  cases block with
-  | true => exact (pysq_get_blocking c true timeout (pysq c) rfl rfl (.inl rfl)).1
-  | false =>
-    have h := (pysq_get_blocking c false none (pysq c) rfl rfl (.inr rfl)).1
-    have a : PySQ.get (pysq c) false timeout = PySQ.get (pysq c) false none := by simp [PySQ.get]
-    have b : cGet c false timeout = cGet c false none := by simp [cGet]
-    rw [a, b]
-    exact h
-
-theorem simpleQueueTwinsBlocking_proven : SimpleQueueTwinsBlocking := by
-  intro α c x block timeout q h1 h2 hb
-  obtain ⟨g1, g2, g3⟩ := pysq_get_blocking c block timeout q h1 h2 hb
-  obtain ⟨n1, _, _⟩ := pysq_get_blocking c false none q h1 h2 (.inr rfl)
-  refine ⟨g1, g2, g3, n1, ?_, ?_, ?_, ?_, ?_⟩
-  · simp [PySQ.put, cPut, h1]
-  · simp [PySQ.put, cPut, h2]
-  · simp [PySQ.putNowait, PySQ.put, cPut, h1]
-  · simp only [PySQ.isEmpty, h1]
-    cases c <;> simp
-  · simp [PySQ.qsize, h1]
+    have hne : (rest.length : Int) + 1 ≠ 0 := by omega
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+      cases b <;> simp [TO.optLtZero, PySQ.get, semAcquire, semUntimed, cGet, cGetNowait, PySQ.getNowait, hc, hc',
+        h1, h2, hne, hput, cPut, cPutNowait, PySQ.putNowait, PySQ.put, semRelease, PySQ.popleft,
+        PySQ.isEmpty, PySQ.qsize, noWorld]
 
 end PyLean.CoreLibs.Misc.Queue
