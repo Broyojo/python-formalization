@@ -1,6 +1,6 @@
 file	line	endline	name	signature	status	entry	note
 Lib/re/_compiler.py	33	37	_combine_flags	_combine_flags(flags, add_flags, del_flags, TYPE_FLAGS=_parser.TYPE_FLAGS)	modelled	textlibs-re-combine-flags	
-Lib/re/_compiler.py	39	219	_compile	_compile(code, pattern, flags)	todo		
+Lib/re/_compiler.py	39	219	_compile	_compile(code, pattern, flags)	todo		todo: the opcode emitter of 180 lines over every node kind (ReCompile.lean compNode/compList mirror it but no theorem states the emitted code per node yet); needs a per-opcode emission law
 Lib/re/_compiler.py	221	246	_compile_charset	_compile_charset(charset, flags, code)	modelled	textlibs-re-charset-preserved	
 Lib/re/_compiler.py	248	395	_optimize_charset	_optimize_charset(charset, iscased=None, fixup=None, fixes=None)	modelled	textlibs-re-charset-preserved	
 Lib/re/_compiler.py	400	403	_mk_bitmap	_mk_bitmap(bits, _CODEBITS=_CODEBITS, _int=int)	modelled	textlibs-re-bitmap-law	
@@ -9,10 +9,10 @@ Lib/re/_compiler.py	412	419	_simple	_simple(p)	modelled	textlibs-re-simple-width
 Lib/re/_compiler.py	421	440	_generate_overlap_table	_generate_overlap_table(prefix)	modelled	textlibs-re-overlap-table-law	
 Lib/re/_compiler.py	442	448	_get_iscased	_get_iscased(flags)	modelled	textlibs-re-literal-prefix-sound	
 Lib/re/_compiler.py	450	479	_get_literal_prefix	_get_literal_prefix(pattern, flags)	modelled	textlibs-re-literal-prefix-sound	
-Lib/re/_compiler.py	481	523	_get_charset_prefix	_get_charset_prefix(pattern, flags)	todo		
+Lib/re/_compiler.py	481	523	_get_charset_prefix	_get_charset_prefix(pattern, flags)	todo		todo: ReCompile.lean charsetPrefix mirrors it, but no theorem yet states that its charset is a sound prefix filter for search (needs the engine semantics of a charset prefix)
 Lib/re/_compiler.py	525	585	_compile_info	_compile_info(code, pattern, flags)	modelled	textlibs-re-compiled-prefix-block	
-Lib/re/_compiler.py	587	588	isstring	isstring(obj)	todo		
-Lib/re/_compiler.py	590	603	_code	_code(p, flags)	todo		
-Lib/re/_compiler.py	605	606	_hex_code	_hex_code(code)	todo		
-Lib/re/_compiler.py	608	754	dis	dis(code)	todo		
-Lib/re/_compiler.py	757	782	compile	compile(p, flags=0)	todo		
+Lib/re/_compiler.py	587	588	isstring	isstring(obj)	modelled	textlibs-re-compiler-isstring	awaiting review: entry textlibs-re-compiler-isstring
+Lib/re/_compiler.py	590	603	_code	_code(p, flags)	todo		todo: needs _compile (above) and _compile_info stated together; the code list it returns is the input of _sre.compile
+Lib/re/_compiler.py	605	606	_hex_code	_hex_code(code)	todo		todo: only used by dis; formatting of code words with '%#06x' needs a printf model
+Lib/re/_compiler.py	608	754	dis	dis(code)	todo		todo: debugging disassembler printing every opcode (147 lines, print side effects); not started
+Lib/re/_compiler.py	757	782	compile	compile(p, flags=0)	todo		todo: needs _code, dis (under DEBUG) and the groupindex/indexgroup construction stated against _sre.compile; not started

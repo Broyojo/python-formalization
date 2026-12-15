@@ -2837,6 +2837,9 @@ class ReMod:
                     kws.append([nm, cls.gval(r, nm in ("flags", "count", "maxsplit") and r.random() < 0.8)])
             if r.random() < 0.1:
                 kws.append([r.choice(["flag", "x", "pattern", "count", "string"]), {"i": 0}])
+            if f in ("sub", "subn", "split") and r.random() < 0.2:
+                # a keyword beside a full set of positional arguments: "multiple values for 'flags'"
+                kws.append([r.choice(["flags", "flags", "maxsplit", "count"]), cls.gval(r, True)])
             if r.random() < 0.3:
                 r.shuffle(kws)
             ops.append({"f": f, "args": args, "kws": kws})
