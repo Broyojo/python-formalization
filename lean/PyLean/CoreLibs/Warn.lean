@@ -5,6 +5,10 @@ import PyLean.CoreLibs.Warn.FiltersProps
 import PyLean.CoreLibs.Warn.OptionProps
 import PyLean.CoreLibs.Warn.WarnCallProps
 import PyLean.CoreLibs.Warn.ContextProps
+import PyLean.CoreLibs.Warn.FmtProps
+import PyLean.CoreLibs.Warn.MatchFnProps
+import PyLean.CoreLibs.Warn.DeprProps
+import PyLean.CoreLibs.Warn.UnawaitedProps
 
 /-! Registry for the `Warn` area of CoreLibs: Python/_warnings.c and Lib/_py_warnings.py,
 `warn_explicit` in both twins, CPython 3.15.2. -/
@@ -17,6 +21,78 @@ def cFns : List String := ["warn_explicit", "get_filter", "check_matched", "alre
   "get_once_registry", "get_default_action", "get_warnings_attr", "call_show_warning", "warnings_warn_explicit_impl"]
 
 def entries : List Entry := [
+  { id := "warn-wm-init-exact", pyFile := "Lib/_py_warnings.py"
+    pyFns := ["WarningMessage.__init__"]
+    statement := "WarningMessage(...) stores its eight arguments unchanged and _category_name = category.__name__ when category is truthy (its __bool__ consulted; exceptions from __bool__ and __name__ propagate), else None."
+    source := ":633-643", status := .proven
+    prop := ``Fmt.WmInitSpec, thm := some ``Fmt.wmInit_proven
+    notes := "Difftest warn.fmt (WARN_FMT=1) 3 seeds x 17000 cases, user objects as fallible callbacks; mutants of _py_warnings.py rejected on 3.15.2: category is not None test, module dropped, file/line swapped." },
+  { id := "warn-wm-str-exact", pyFile := "Lib/_py_warnings.py"
+    pyFns := ["WarningMessage.__str__"]
+    statement := "str(WarningMessage) is the {message : %r, category : %r, module : %r, filename : %r, lineno : %s, line : %r} text over the stored fields, each repr/str callback's exception propagating in field order."
+    source := ":645-649", status := .proven
+    prop := ``Fmt.WmStrSpec, thm := some ``Fmt.wmStr_proven
+    notes := "Difftest warn.fmt (WARN_FMT=1) 3 seeds x 17000 cases, user objects as fallible callbacks; mutants of _py_warnings.py rejected on 3.15.2: lineno %r, module omitted, category not its name." },
+  { id := "warn-wm-repr-exact", pyFile := "Lib/_py_warnings.py"
+    pyFns := ["WarningMessage.__repr__"]
+    statement := "repr(WarningMessage) is '<' + type qualname + ' ' + str(self) + '>', exceptions of str(self) propagating."
+    source := ":651-652", status := .proven
+    prop := ``Fmt.WmReprSpec, thm := some ``Fmt.wmRepr_proven
+    notes := "Difftest warn.fmt (WARN_FMT=1) 3 seeds x 17000 cases, user objects as fallible callbacks; mutants of _py_warnings.py rejected on 3.15.2: repr of fields, __module__ for qualname, no brackets." },
+  { id := "warn-formatimpl-exact", pyFile := "Lib/_py_warnings.py"
+    pyFns := ["_formatwarnmsg_impl"]
+    statement := "_formatwarnmsg_impl builds 'file:line: Cat: msg\n', the stripped source line (msg.line or linecache.getline, Exception from linecache import/getline swallowed, BaseException propagating), then the tracemalloc block (frames with their source lines, or the enable-tracemalloc hint, or nothing), with the unbound-linecache case when msg.line is given; every successful result ends in a newline."
+    source := ":153-210", status := .proven
+    prop := ``Fmt.FormatImplSpec, thm := some ``Fmt.formatImpl_proven
+    notes := "Difftest warn.fmt (WARN_FMT=1) 3 seeds x 17000 cases, user objects as fallible callbacks; mutants of _py_warnings.py rejected on 3.15.2: no strip, except BaseException, inverted is_tracing, frame lines read despite unbound linecache." },
+  { id := "warn-formatwarning-exact", pyFile := "Lib/_py_warnings.py"
+    pyFns := ["formatwarning"]
+    statement := "formatwarning(message, category, filename, lineno, line) equals _formatwarnmsg_impl of WarningMessage(message, category, filename, lineno, None, line), category named by category.__name__ even when falsy."
+    source := ":127-130", status := .proven
+    prop := ``Fmt.FormatwarningSpec, thm := some ``Fmt.formatwarning_proven
+    notes := "Difftest warn.fmt (WARN_FMT=1) 3 seeds x 17000 cases, user objects as fallible callbacks; mutants of _py_warnings.py rejected on 3.15.2: line dropped, str(msg), _category_name used." },
+  { id := "warn-showwarning-exact", pyFile := "Lib/_py_warnings.py"
+    pyFns := ["showwarning"]
+    statement := "showwarning writes exactly the formatwarning text to file, or to sys.stderr when file is None (nothing when that is None); OSError from write is swallowed, any other exception propagates; formatting errors propagate before any write."
+    source := ":121-124, :133-150", status := .proven
+    prop := ``Fmt.ShowwarningSpec, thm := some ``Fmt.showwarning_proven
+    notes := "Difftest warn.fmt (WARN_FMT=1) 3 seeds x 17000 cases, user objects as fallible callbacks; mutants of _py_warnings.py rejected on 3.15.2: line dropped, file ignored, every Exception swallowed." },
+  { id := "warn-globalctx-init-exact", pyFile := "Lib/_py_warnings.py"
+    pyFns := ["_GlobalContext.__init__"]
+    statement := "_GlobalContext() has log = None, so _showwarnmsg_impl through the global context writes rather than records."
+    source := ":68-69", status := .proven
+    prop := ``Fmt.GlobalCtxSpec, thm := some ``Fmt.globalCtx_proven
+    notes := "Difftest warn.fmt (WARN_FMT=1) 3 seeds x 17000 cases, user objects as fallible callbacks; mutants of _py_warnings.py rejected on 3.15.2: log = [], no log attribute, extra super().__init__([])." },
+  { id := "warn-match-filename-exact", pyFile := "Lib/_py_warnings.py"
+    pyFns := ["_match_filename"]
+    statement := "_match_filename(pattern, filename) returns the first truthy pattern.match result among: the filename itself (pos none); then, for a .py/.pyw (case-insensitive on Windows) or other filename, its module-like dotted form (slashes to dots, /__init__ dropped for .py) matched at 0 and after each dot; False when none matches; exceptions from match and truth tests propagate in that order."
+    source := ":523-553", status := .proven
+    prop := ``MatchFn.MatchFilenameSpec, thm := some ``MatchFn.matchFilename_proven
+    notes := "Difftest warn.fmt (WARN_FMT=1) 3 seeds x 17000 cases, user objects as fallible callbacks; mutants of _py_warnings.py rejected on 3.15.2: 3.14 behaviour (no dotted loop), split on '/', keep /__init__." },
+  { id := "warn-deprecated-init-exact", pyFile := "Lib/_py_warnings.py"
+    pyFns := ["deprecated.__init__"]
+    statement := "deprecated(message, category=, stacklevel=) accepts exactly isinstance(message, str) values, storing the three arguments unchanged; otherwise TypeError naming type(message).__name__."
+    source := ":782-796", status := .proven
+    prop := ``Depr.DeprInitSpec, thm := some ``Depr.deprInit_proven
+    notes := "Difftest warn.fmt (WARN_FMT=1) 3 seeds x 17000 cases, user objects as fallible callbacks; mutants of _py_warnings.py rejected on 3.15.2: exact str check, stacklevel converted, repr of message." },
+  { id := "warn-deprecated-call-exact", pyFile := "Lib/_py_warnings.py"
+    pyFns := ["deprecated.__call__"]
+    statement := "deprecated(...)(arg): category None only sets __deprecated__; a class gets wrapped __new__ (warning only for arg itself, object.__new__ argument check) and __init_subclass__ (own or inherited); a callable gets a wraps() wrapper marked coroutine iff iscoroutinefunction; otherwise TypeError; each warning is warn(msg, category, stacklevel + 1) computed per call; every exception propagates in order."
+    source := ":798-870", status := .proven
+    prop := ``Depr.DepCallSpec, thm := some ``Depr.depCall_proven
+    notes := "Difftest warn.fmt (WARN_FMT=1) 3 seeds x 17000 cases, user objects as fallible callbacks; mutants of _py_warnings.py rejected on 3.15.2: warn for subclasses, stacklevel not +1, no takes-no-arguments check, __deprecated__ not set on arg." },
+  { id := "warn-deprecated-fn-exact", pyFile := "Lib/_py_warnings.py"
+    pyFns := ["_deprecated"]
+    statement := "_deprecated(name, message, remove=, _version=) formats remove[0], remove[1] (IndexError for shorter), raises RuntimeError when remove < version[:2] (tuple order) or equal and not alpha, else warns the default or formatted message as DeprecationWarning with stacklevel 3."
+    source := ":876-892", status := .proven
+    prop := ``Depr.DeprecatedFnSpec, thm := some ``Depr.deprecated_proven
+    notes := "Difftest warn.fmt (WARN_FMT=1) 3 seeds x 17000 cases, user objects as fallible callbacks; mutants of _py_warnings.py rejected on 3.15.2: >= instead of >, alpha test inverted, stacklevel 2." },
+  { id := "warn-unawaited-exact", pyFile := "Lib/_py_warnings.py"
+    pyFns := ["_warn_unawaited_coroutine"]
+    statement := "_warn_unawaited_coroutine(coro) warns once (RuntimeWarning, stacklevel 2, source=coro) 'coroutine <qualname> was never awaited', plus, with cr_origin, the origin frames oldest first with stripped linecache lines and runs of more than three equal frames compressed (StackSummary rule), trailing newlines removed; import, getline and warn exceptions propagate."
+    source := ":896-917", status := .proven
+    prop := ``Unaw.UnawaitedSpec, thm := some ``Unaw.unawaited_proven
+    notes := "Difftest warn.fmt (WARN_FMT=1) 3 seeds x 17000 cases, user objects as fallible callbacks; mutants of _py_warnings.py rejected on 3.15.2: origin not reversed, no rstrip, source omitted." },
   { id := "warn-twins-narrow", pyFile := "Python/_warnings.c"
     pyFns := cFns
     statement := "For callbacks that do not raise, warnings._showwarnmsg (callable) and warnings.WarningMessage present and C's import of warnings succeeding, a filters list (in warnings.filters or a context) of 5-tuples with a str action error/ignore/always/all/default, compiled patterns and int lines that fit Py_ssize_t, such a str defaultaction, a dict onceregistry, an int line that fits C int, a module omitted or a str, a message that can be built and whose __class__ is not overridden, no module_globals, and a registry that is None or a dict whose version is an exact int within C long, C warn_explicit and _py_warnings.warn_explicit give the same result, leave the same registry and once registry (True == 1), and C shows the warning through _showwarnmsg as Python does."
