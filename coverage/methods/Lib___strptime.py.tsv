@@ -1,23 +1,23 @@
 file	line	endline	name	signature	status	entry	note
 Lib/_strptime.py	29	31	_getlang	_getlang()	excluded		platform: reads the current LC_TIME locale
-Lib/_strptime.py	33	43	_findall	_findall(haystack, needle)	todo		
-Lib/_strptime.py	45	52	_fixmonths	_fixmonths(months)	todo		
-Lib/_strptime.py	87	117	LocaleTime.__init__	__init__(self)	todo		
-Lib/_strptime.py	119	125	LocaleTime.__calc_weekday	__calc_weekday(self)	todo		
-Lib/_strptime.py	127	132	LocaleTime.__calc_month	__calc_month(self)	todo		
-Lib/_strptime.py	134	145	LocaleTime.__calc_am_pm	__calc_am_pm(self)	todo		
-Lib/_strptime.py	147	179	LocaleTime.__calc_alt_digits	__calc_alt_digits(self)	todo		
-Lib/_strptime.py	181	258	LocaleTime.__calc_date_time	__calc_date_time(self)	todo		
-Lib/_strptime.py	260	292	LocaleTime.__find_month_format	__find_month_format(self, directive)	todo		
-Lib/_strptime.py	294	320	LocaleTime.__find_weekday_format	__find_weekday_format(self, directive)	todo		
-Lib/_strptime.py	322	337	LocaleTime.__calc_timezone	__calc_timezone(self)	todo		
+Lib/_strptime.py	33	43	_findall	_findall(haystack, needle)	todo		awaiting re-review: strptime-findall-exact
+Lib/_strptime.py	45	52	_fixmonths	_fixmonths(months)	todo		awaiting re-review: strptime-fixmonths-exact
+Lib/_strptime.py	87	117	LocaleTime.__init__	__init__(self)	todo		awaiting re-review: strptime-locale-init-exact
+Lib/_strptime.py	119	125	LocaleTime.__calc_weekday	__calc_weekday(self)	todo		awaiting re-review: strptime-calc-weekday-exact
+Lib/_strptime.py	127	132	LocaleTime.__calc_month	__calc_month(self)	todo		awaiting re-review: strptime-calc-month-exact
+Lib/_strptime.py	134	145	LocaleTime.__calc_am_pm	__calc_am_pm(self)	todo		awaiting re-review: strptime-calc-am-pm-exact
+Lib/_strptime.py	147	179	LocaleTime.__calc_alt_digits	__calc_alt_digits(self)	todo		awaiting re-review: strptime-calc-alt-digits-exact
+Lib/_strptime.py	181	258	LocaleTime.__calc_date_time	__calc_date_time(self)	todo		awaiting re-review: strptime-calc-date-time-exact, strptime-date-format-tz-independent
+Lib/_strptime.py	260	292	LocaleTime.__find_month_format	__find_month_format(self, directive)	todo		awaiting re-review: strptime-find-month-format-exact
+Lib/_strptime.py	294	320	LocaleTime.__find_weekday_format	__find_weekday_format(self, directive)	todo		awaiting re-review: strptime-find-weekday-format-exact
+Lib/_strptime.py	322	337	LocaleTime.__calc_timezone	__calc_timezone(self)	todo		awaiting re-review: strptime-calc-timezone-exact
 Lib/_strptime.py	343	431	TimeRE.__init__	__init__(self, locale_time=None)	modelled	strptime-abbreviations,strptime-compile-errors,strptime-day-needs-year	
 Lib/_strptime.py	433	451	TimeRE.__seqToRE	__seqToRE(self, to_convert, directive, altregex=None)	modelled	strptime-seqtore-sorted	
 Lib/_strptime.py	453	500	TimeRE.pattern	pattern(self, format)	modelled	strptime-compile-errors,strptime-day-needs-year	
 Lib/_strptime.py	502	504	TimeRE.compile	compile(self, format)	modelled	strptime-compile-errors,strptime-day-needs-year	
 Lib/_strptime.py	513	531	_calc_julian_from_U_or_W	_calc_julian_from_U_or_W(year, week_of_year, day_of_week, week_starts_Mon)	modelled	strptime-julian-weekday	
 Lib/_strptime.py	534	807	_strptime	_strptime(data_string, format='%a %b %d %H:%M:%S %Y')	modelled	strptime-end-check,strptime-methods,strptime-z-colon	
-Lib/_strptime.py	809	813	_strptime_time	_strptime_time(data_string, format='%a %b %d %H:%M:%S %Y')	todo		
+Lib/_strptime.py	809	813	_strptime_time	_strptime_time(data_string, format='%a %b %d %H:%M:%S %Y')	todo		awaiting re-review: strptime-time-exact
 Lib/_strptime.py	815	820	_strptime_datetime_date	_strptime_datetime_date(cls, data_string, format='%a %b %d %Y')	modelled	strptime-methods	
 Lib/_strptime.py	822	827	_parse_tz	_parse_tz(tzname, gmtoff, gmtoff_fraction)	modelled	strptime-methods	
 Lib/_strptime.py	829	839	_strptime_datetime_time	_strptime_datetime_time(cls, data_string, format='%H:%M:%S')	modelled	strptime-methods	

@@ -57,6 +57,7 @@ import PyLean.Datetime.ReduceDispatchProps
 import PyLean.Datetime.FromtsClsProps
 import PyLean.Datetime.TdFloatProps
 import PyLean.Datetime.Hour24AstzProps
+import PyLean.Datetime.StrptimeLocaleDT
 /-!
 `Lib/_pydatetime.py`, `Modules/_datetimemodule.c` and `Lib/_strptime.py`, CPython 3.15.2.
 
@@ -1771,7 +1772,86 @@ def entries : List Entry := [
     pyFns := ["datetime.astimezone"]
     statement := "Python's astimezone(tz) on an aware datetime with an offset never changes a datetime that existed before the call, for every subclass call and fromutc that only allocate objects: it only calls the class (self - offset, replace) and tz.fromutc."
     source := "datetime docs (immutable objects); Py:2157-2160", status := .proven
-    prop := ``AstimezoneKeepsObjectsPy, thm := some ``astimezoneKeepsObjectsPy_proven }
+    prop := ``AstimezoneKeepsObjectsPy, thm := some ``astimezoneKeepsObjectsPy_proven },
+  { id := "strptime-findall-exact", pyFile := "Lib/_strptime.py"
+    pyFns := ["_findall"]
+    statement := "_findall(h, n) yields exactly the leftmost non-overlapping occurrences of n in h, in order, and nothing for an empty needle (len(h) < PY_SSIZE_T_MAX)."
+    source := "_strptime.py:33-43", status := .proven
+    prop := ``StrpLoc.FindallExact, thm := some ``StrpLoc.findallExact_proven
+    notes := "Locale is an explicit Env (strftime, calendar names, _getlang per call, tzset, tzname/daylight read twice, frozenset order). difftest datetime_strptime_diff.py (slt_*), 3 seeds x 17000, 100%, random locales plus real glibc locales (localedef) x 5 TZs. Wrong functions rejected on 3.15.2 (mutated _strptime.py): overlapping (i += 1), first match only, skip one past a match, no empty-needle check (hangs)." },
+  { id := "strptime-fixmonths-exact", pyFile := "Lib/_strptime.py"
+    pyFns := ["_fixmonths"]
+    statement := "_fixmonths(months) yields months, then each name containing 'i\\u0307' with every occurrence replaced by '\\u0130', in order."
+    source := "_strptime.py:45-52", status := .proven
+    prop := ``StrpLoc.FixMonthsExact, thm := some ``StrpLoc.fixMonthsExact_proven
+    notes := "Locale is an explicit Env (strftime, calendar names, _getlang per call, tzset, tzname/daylight read twice, frozenset order). difftest datetime_strptime_diff.py (slt_*), 3 seeds x 17000, 100%, random locales plus real glibc locales (localedef) x 5 TZs. Wrong functions rejected on 3.15.2 (mutated _strptime.py): no `yield from months`, replace first occurrence only, no containment test." },
+  { id := "strptime-calc-weekday-exact", pyFile := "Lib/_strptime.py"
+    pyFns := ["LocaleTime.__calc_weekday"]
+    statement := "a_weekday and f_weekday are the lowered day_abbr[0..6] and day_name[0..6], abbreviations first; the first lookup or lower() exception propagates."
+    source := "_strptime.py:119-125", status := .proven
+    prop := ``StrpLoc.CalcWeekdayExact, thm := some ``StrpLoc.calcWeekdayExact_proven
+    notes := "Locale is an explicit Env (strftime, calendar names, _getlang per call, tzset, tzname/daylight read twice, frozenset order). difftest datetime_strptime_diff.py (slt_*), 3 seeds x 17000, 100%, random locales plus real glibc locales (localedef) x 5 TZs. Wrong functions rejected on 3.15.2 (mutated _strptime.py): a_weekday from day_name, f_weekday not lowered, a_weekday not lowered, range(1, 8)." },
+  { id := "strptime-calc-month-exact", pyFile := "Lib/_strptime.py"
+    pyFns := ["LocaleTime.__calc_month"]
+    statement := "a_month and f_month are the lowered month_abbr[0..12] and month_name[0..12], abbreviations first; the first exception propagates."
+    source := "_strptime.py:127-132", status := .proven
+    prop := ``StrpLoc.CalcMonthExact, thm := some ``StrpLoc.calcMonthExact_proven
+    notes := "Locale is an explicit Env (strftime, calendar names, _getlang per call, tzset, tzname/daylight read twice, frozenset order). difftest datetime_strptime_diff.py (slt_*), 3 seeds x 17000, 100%, random locales plus real glibc locales (localedef) x 5 TZs. Wrong functions rejected on 3.15.2 (mutated _strptime.py): a_month from month_name, range(1, 13), f_month not lowered." },
+  { id := "strptime-calc-am-pm-exact", pyFile := "Lib/_strptime.py"
+    pyFns := ["LocaleTime.__calc_am_pm"]
+    statement := "am_pm is [strftime('%p') of hour 1, of hour 22], each lowered then stripped; the first exception propagates."
+    source := "_strptime.py:134-145", status := .proven
+    prop := ``StrpLoc.CalcAmPmExact, thm := some ``StrpLoc.calcAmPmExact_proven
+    notes := "Locale is an explicit Env (strftime, calendar names, _getlang per call, tzset, tzname/daylight read twice, frozenset order). difftest datetime_strptime_diff.py (slt_*), 3 seeds x 17000, 100%, random locales plus real glibc locales (localedef) x 5 TZs. Wrong functions rejected on 3.15.2 (mutated _strptime.py): no strip, hours reversed, casefold for lower." },
+  { id := "strptime-calc-alt-digits-exact", pyFile := "Lib/_strptime.py"
+    pyFns := ["LocaleTime.__calc_alt_digits"]
+    statement := "LC_alt_digits for every strftime: () for ASCII %x%X; for ten consecutive non-ASCII decimal digits the 100 two-digit strings, with single digits 0-9 when %x %X of 2000-01-01 lacks the two-digit 01; lzh_TW_alt_digits when the signs are present; else None; strftime exceptions propagate."
+    source := "_strptime.py:147-179", status := .proven
+    prop := ``StrpLoc.AltDigitsExact, thm := some ``StrpLoc.altDigitsExact_proven
+    notes := "Locale is an explicit Env (strftime, calendar names, _getlang per call, tzset, tzname/daylight read twice, frozenset order). difftest datetime_strptime_diff.py (slt_*), 3 seeds x 17000, 100%, random locales plus real glibc locales (localedef) x 5 TZs. Wrong functions rejected on 3.15.2 (mutated _strptime.py): digits in first-seen order, leading-zero test inverted, span + 10." },
+  { id := "strptime-calc-date-time-exact", pyFile := "Lib/_strptime.py"
+    pyFns := ["LocaleTime.__calc_date_time"]
+    statement := "replacement_pairs in closed form for None, () / [] and a nonempty LC_alt_digits; each of %c, %x, %X, %r goes through the replacement round in order, the first exception propagating."
+    source := "_strptime.py:181-258", status := .proven
+    prop := ``StrpLoc.DateTimeExact, thm := some ``StrpLoc.dateTimeExact_proven
+    notes := "Locale is an explicit Env (strftime, calendar names, _getlang per call, tzset, tzname/daylight read twice, frozenset order). difftest datetime_strptime_diff.py (slt_*), 3 seeds x 17000, 100%, random locales plus real glibc locales (localedef) x 5 TZs. Wrong functions rejected on 3.15.2 (mutated _strptime.py): weekday replaced everywhere, % not doubled, U/W swapped, '3' before '03', tz before am/pm." },
+  { id := "strptime-find-month-format-exact", pyFile := "Lib/_strptime.py"
+    pyFns := ["LocaleTime.__find_month_format"]
+    statement := "Returns (f_month, '%B') if some position holds the full name in all twelve probes, else (a_month, '%b') likewise, else (None, None); a probe exception propagates unless both common position sets were already empty."
+    source := "_strptime.py:260-292", status := .proven
+    prop := ``StrpLoc.FindMonthExact, thm := some ``StrpLoc.findMonthExact_proven
+    notes := "Locale is an explicit Env (strftime, calendar names, _getlang per call, tzset, tzname/daylight read twice, frozenset order). difftest datetime_strptime_diff.py (slt_*), 3 seeds x 17000, 100%, random locales plus real glibc locales (localedef) x 5 TZs. Wrong functions rejected on 3.15.2 (mutated _strptime.py): prefer abbreviation, union of full positions, a_month[m-1], no early return." },
+  { id := "strptime-find-weekday-format-exact", pyFile := "Lib/_strptime.py"
+    pyFns := ["LocaleTime.__find_weekday_format"]
+    statement := "The same over the seven weekdays, reusing the full positions when the abbreviation equals the name."
+    source := "_strptime.py:294-320", status := .proven
+    prop := ``StrpLoc.FindWeekdayExact, thm := some ``StrpLoc.findWeekdayExact_proven
+    notes := "Locale is an explicit Env (strftime, calendar names, _getlang per call, tzset, tzname/daylight read twice, frozenset order). difftest datetime_strptime_diff.py (slt_*), 3 seeds x 17000, 100%, random locales plus real glibc locales (localedef) x 5 TZs. Wrong functions rejected on 3.15.2 (mutated _strptime.py): prefer abbreviation, weekday fixed at 2, union of full positions." },
+  { id := "strptime-calc-timezone-exact", pyFile := "Lib/_strptime.py"
+    pyFns := ["LocaleTime.__calc_timezone"]
+    statement := "tzset AttributeError is ignored, any other exception propagates; tzname/daylight are read once; timezone is (frozenset{'utc','gmt',tzname[0].lower()}, frozenset{tzname[1].lower()} if daylight else frozenset()), in any iteration order."
+    source := "_strptime.py:322-337", status := .proven
+    prop := ``StrpLoc.CalcTimezoneExact, thm := some ``StrpLoc.calcTimezoneExact_proven
+    notes := "Locale is an explicit Env (strftime, calendar names, _getlang per call, tzset, tzname/daylight read twice, frozenset order). difftest datetime_strptime_diff.py (slt_*), 3 seeds x 17000, 100%, random locales plus real glibc locales (localedef) x 5 TZs. Wrong functions rejected on 3.15.2 (mutated _strptime.py): no gmt, daylight ignored, tzname not lowered, every tzset exception swallowed." },
+  { id := "strptime-locale-init-exact", pyFile := "Lib/_strptime.py"
+    pyFns := ["LocaleTime.__init__"]
+    statement := "__init__ runs _getlang, weekday, month, am_pm, alt_digits, timezone, date_time in that order, then raises 'locale changed during initialization' if _getlang() differs and then 'timezone changed during initialization' if tzname or daylight differ; on success the attributes come from one locale and one time zone state."
+    source := "_strptime.py:87-117", status := .proven
+    prop := ``StrpLoc.InitExact, thm := some ``StrpLoc.initExact_proven
+    notes := "Locale is an explicit Env (strftime, calendar names, _getlang per call, tzset, tzname/daylight read twice, frozenset order). difftest datetime_strptime_diff.py (slt_*), 3 seeds x 17000, 100%, random locales plus real glibc locales (localedef) x 5 TZs. Wrong functions rejected on 3.15.2 (mutated _strptime.py): checks swapped, daylight not rechecked, locale not rechecked, timezone after date_time (AttributeError)." },
+  { id := "strptime-time-exact", pyFile := "Lib/_strptime.py"
+    pyFns := ["_strptime_time"]
+    statement := "_strptime_time returns struct_time of the first 11 items of _strptime's tuple, or _strptime's exception."
+    source := "_strptime.py:809-813", status := .proven
+    prop := ``StrpLoc.StrptimeTimeExact, thm := some ``StrpLoc.strptimeTimeExact_proven
+    notes := "Locale is an explicit Env (strftime, calendar names, _getlang per call, tzset, tzname/daylight read twice, frozenset order). difftest datetime_strptime_diff.py (slt_*), 3 seeds x 17000, 100%, random locales plus real glibc locales (localedef) x 5 TZs. Wrong functions rejected on 3.15.2 (mutated _strptime.py): tt[:9], tt[:10], whole _strptime result." },
+  { id := "strptime-date-format-tz-independent", pyFile := "Lib/_strptime.py"
+    pyFns := ["LocaleTime.__calc_date_time"]
+    statement := "LC_date (the %x format) does not depend on the time zone names."
+    source := "time.strftime/strptime docs: %x is the locale's date representation", status := .refuted
+    prop := ``StrpLoc.DateFormatTzIndependent, thm := some ``StrpLoc.dateFormatTzIndependent_refuted
+    bug := some "datetime-strptime-tzname-in-date-format"
+    notes := "Witness (decide +kernel): an sv_SE-like Env (%x = %Y-%m-%d) with names [[utc, gmt, -03], []] (TZ=America/Sao_Paulo) gives LC_date %Y%Z-%d, and %Y-%m-%d without -03. Same result on 3.15.2 with the real sv_SE.UTF-8 locale; strptime(strftime(%x), %x) then fails outside March." }
 ]
 
 end PyLean.Datetime

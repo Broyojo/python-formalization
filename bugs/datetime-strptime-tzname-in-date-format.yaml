@@ -1,0 +1,97 @@
+id: datetime-strptime-tzname-in-date-format
+title: "strptime('%x') breaks when a time zone name such as '-03' occurs inside the locale's date"
+priority: P3
+kind: wrong-result
+module: datetime
+files: [Lib/_strptime.py]
+functions: ["LocaleTime.__calc_date_time"]
+summary: |
+  LocaleTime.__calc_date_time turns strftime('%x') of 1999-03-17 into a format by replacing
+  known substrings with directives. It replaces every time zone name with %Z in all four
+  directives, %x and %X included, although they print no zone, and it does so as a plain
+  substring replace before the digits are mapped. Since 2017 tzdata gives many zones numeric
+  abbreviations ('-03', '+05', ...). With TZ=America/Sao_Paulo (tzname ('-03', '-03')) and a
+  locale whose d_fmt is %Y-%m-%d (sv_SE, lt_LT, en_CA, hu_HU on glibc), '1999-03-17' becomes
+  '1999%Z-17' and LC_date is '%Y%Z-%d' instead of '%Y-%m-%d'. time.strptime(time.strftime('%x'),
+  '%x') then fails for every date outside March ("does not match format '%x'"), and for a
+  March date it parses the month as a zone and drops it (month defaults to 1). tr_TR gives
+  '%d%Z-%Y' the same way. The same happens for any zone whose abbreviation is '-MM' or '+MM'
+  for a month MM the magic date prints, and for %c in those locales.
+likelihood: |
+  Moderate. Needs an ISO-style or dash-separated %x locale and a zone with a numeric
+  abbreviation matching '-03' or '+03' (much of South America, parts of Russia and Africa,
+  Antarctica stations). Both are common, but code that round-trips %x through strptime is
+  rare.
+maybe_intended: |
+  No. %Z was meant for %c-style formats that print a zone; nothing intends %x to capture one.
+  The tz names have been replaced everywhere since the module was written, but numeric
+  abbreviations only arrived with tzdata 2017a.
+reproducer: |
+  import os, subprocess, sys
+  child = r'''
+  import locale, sys, time
+  import _strptime
+  if sys.argv[1] == "real":
+      locale.setlocale(locale.LC_ALL, "sv_SE.UTF-8")
+  else:
+      # glibc sv_SE: d_fmt "%Y-%m-%d", t_fmt "%H:%M:%S"
+      real = time
+      class SvTime:
+          def __getattr__(self, name):
+              return getattr(real, name)
+          def strftime(self, fmt, tt=None):
+              fmt = {"%x": "%Y-%m-%d", "%X": "%H:%M:%S", "%c": "%a %e %b %Y %H:%M:%S", "%r": "%H:%M:%S"}.get(fmt, fmt)
+              return real.strftime(fmt, tt) if tt is not None else real.strftime(fmt)
+      _strptime.time = SvTime()
+      time = _strptime.time
+  lt = _strptime.LocaleTime()
+  print("tzname", lt.tzname, "LC_date", repr(lt.LC_date))
+  s = time.strftime("%x", (2024, 5, 17, 12, 0, 0, 4, 138, -1))
+  try:
+      _strptime._strptime_time(s, "%x")
+      ok = True
+  except ValueError as e:
+      print("strptime(%r, '%%x'):" % s, e)
+      ok = False
+  if "%Z" in lt.LC_date and not ok:
+      print("REPRODUCED datetime-strptime-tzname-in-date-format")
+  '''
+  env = dict(os.environ, TZ="America/Sao_Paulo")
+  for mode in ("real", "patched"):
+      p = subprocess.run([sys.executable, "-c", child, mode], env=env, capture_output=True, text=True)
+      out = p.stdout + (p.stderr.strip().splitlines() or [""])[-1]
+      print(mode + ":", out.strip())
+      if "REPRODUCED" in p.stdout:
+          break
+reproducer_note: |
+  Uses the real sv_SE.UTF-8 locale when installed; otherwise (the build pod has only C and
+  en_US) it substitutes glibc's sv_SE d_fmt/t_fmt for %x/%X, which is what that locale's
+  strftime prints. Both paths were run: with LOCPATH pointing at a localedef-compiled
+  sv_SE.UTF-8 the real path prints LC_date '%Y%Z-%d' too. Needs tzdata (TZ=America/Sao_Paulo).
+expected: "LC_date is '%Y-%m-%d', and time.strptime(time.strftime('%x'), '%x') round-trips."
+promised_by: |
+  Doc/library/time.rst, strptime: "%x" is the "locale's appropriate date representation"; the
+  round trip of strftime output in the current locale is the documented use.
+cause: |
+  Lib/_strptime.py:235-238: `for tz_values in self.timezone: for tz in tz_values: if tz:
+  current_format = current_format.replace(tz, "%Z")` runs for every directive and before the
+  replacement_pairs of :207-213, so '-03' inside '1999-03-17' is taken as a zone name.
+possible_fix: |
+  Only replace zone names when strftime(directive) changes with the zone (or never for %x),
+  or replace them only as whole tokens; at least skip names made of digits and signs.
+reproduces:
+  python3 (3.15.2): REPRODUCED (real sv_SE.UTF-8 via LOCPATH, and patched)
+  main (3.16.0a2+dev, vendor/cpython-main/python.exe): REPRODUCED (real and patched)
+duplicates:
+  issues:
+    - {number: 66616, state: open, relation: related (strptime %Z accepts the wrong zone name), not a duplicate}
+    - {number: 53203, state: closed, relation: related (%c round trip in some locales), different cause}
+    - {number: 124529, state: open, relation: related (%c round trip for years < 1000), different cause}
+  queries: ["strptime timezone %Z LC_date", "strptime %x timezone name", "_strptime tzname date format",
+            "strptime Sao_Paulo", "strptime %x fails locale", "LocaleTime timezone replace %Z",
+            "strptime -03 timezone", "strptime timezone", "strptime %x locale", "strptime tzname",
+            "strptime numeric tzname date", "LC_date"]
+  bugforge: no strptime or LocaleTime entry in vendor/bugforge-results/README.md
+lean:
+  property: PyLean.Datetime.StrpLoc.DateFormatTzIndependent
+  theorem: PyLean.Datetime.StrpLoc.dateFormatTzIndependent_refuted
