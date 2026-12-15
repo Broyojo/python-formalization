@@ -1,0 +1,2 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/re/_compiler.py	587	isstring	FAITHFUL	yes	yes	yes	isstring mirrors :587-588 isinstance(obj, (str, bytes)) over MArg (str/bytes with any class, pattern, other); IsstringLaw characterises it exactly and ties it to _compile's TypeError (:350-351); str only, accepting patterns/memoryview, or an exact type check (cls = 'str') each fail.
