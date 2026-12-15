@@ -37,8 +37,8 @@ Lib/codecs.py	417	418	StreamWriter.__exit__	__exit__(self, type, value, tb)	mode
 Lib/codecs.py	420	421	StreamWriter.__reduce_ex__	__reduce_ex__(self, proto)	modelled	unicodeobj-codecs-py-stream-exit-reduce	
 Lib/codecs.py	429	452	StreamReader.__init__	__init__(self, stream, errors='strict')	modelled	unicodeobj-codecs-py-stream-reader-misc	
 Lib/codecs.py	454	455	StreamReader.decode	decode(self, input, errors='strict')	todo		awaiting policy: NotImplementedError stub
-Lib/codecs.py	457	535	StreamReader.read	read(self, size=-1, chars=-1, firstline=False)	todo		awaiting re-review: unicodeobj-codecs-py-stream-reader-read
-Lib/codecs.py	537	610	StreamReader.readline	readline(self, size=None, keepends=True)	todo		awaiting re-review: unicodeobj-codecs-py-stream-reader-readline
+Lib/codecs.py	457	535	StreamReader.read	read(self, size=-1, chars=-1, firstline=False)	todo		withdrawn: re-review @f7782d16: the :486 join's buffer release runs no user code (bjRel; scope note) while CPython calls a class's __release_buffer__ there (typeobject.c:11390-11395, :11516-11550: any code, its exception swallowed as unraisable), so e.g. a __release_buffer__ setting reader.bytebuffer changes read()'s result in CPython and not in the model; model it as a state-changing hook per released buffer
+Lib/codecs.py	537	610	StreamReader.readline	readline(self, size=None, keepends=True)	modelled	unicodeobj-codecs-py-stream-reader-readline	
 Lib/codecs.py	612	625	StreamReader.readlines	readlines(self, sizehint=None, keepends=True)	modelled	unicodeobj-codecs-py-stream-reader-misc	
 Lib/codecs.py	627	638	StreamReader.reset	reset(self)	modelled	unicodeobj-codecs-py-stream-reader-misc	
 Lib/codecs.py	640	646	StreamReader.seek	seek(self, offset, whence=0)	modelled	unicodeobj-codecs-py-stream-reader-misc	
