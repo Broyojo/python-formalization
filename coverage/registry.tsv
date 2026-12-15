@@ -4249,6 +4249,7 @@ textlibs-csv-dictrow	proven	Lib/csv.py	DictReader.__next__
 textlibs-csv-dictreader-header	proven	Lib/csv.py	DictReader.fieldnames,DictReader.__next__
 textlibs-csv-dictreader-blank	proven	Lib/csv.py	DictReader.__next__
 textlibs-csv-dictreader-init	proven	Lib/csv.py	DictReader.__init__
+textlibs-csv-has-header	proven	Lib/csv.py	Sniffer.has_header
 textlibs-re-digit-limit-parse	refuted	Lib/re/_parser.py	_parse,parse
 textlibs-re-digit-limit-template	refuted	Lib/re/_parser.py	parse_template
 textlibs-re-parse-plain	proven	Lib/re/_parser.py	State.__init__,Tokenizer.__init__,Tokenizer.__next,Tokenizer.get,_parse_sub,_parse,parse

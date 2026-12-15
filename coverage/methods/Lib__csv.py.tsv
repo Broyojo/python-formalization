@@ -15,5 +15,5 @@ Lib/csv.py	236	238	Sniffer.__init__	__init__(self)	excluded		trivial: the body i
 Lib/csv.py	241	273	Sniffer.sniff	sniff(self, sample, delimiters=None)	modelled	textlibs-csv-sniff-usable,textlibs-csv-sniff-respects-delimiters	
 Lib/csv.py	276	358	Sniffer._guess_quote_and_delimiter	_guess_quote_and_delimiter(self, data, delimiters)	modelled	textlibs-csv-sniff-respects-delimiters	
 Lib/csv.py	361	463	Sniffer._guess_delimiter	_guess_delimiter(self, data, delimiters)	modelled	textlibs-csv-sniff-usable,textlibs-csv-sniff-respects-delimiters	
-Lib/csv.py	466	527	Sniffer.has_header	has_header(self, sample)	todo		awaiting review: entry textlibs-csv-has-header
+Lib/csv.py	466	527	Sniffer.has_header	has_header(self, sample)	modelled	textlibs-csv-has-header	
 Lib/csv.py	530	536	__getattr__	__getattr__(name)	excluded		deprecated: module __getattr__ for csv.__version__, removed in 3.20; it warns, returns a constant and raises AttributeError for anything else
