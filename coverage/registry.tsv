@@ -4793,6 +4793,22 @@ textlibs-re-compile-emit	proven	Lib/re/_compiler.py	_compile
 textlibs-re-charset-prefix-law	proven	Lib/re/_compiler.py	_get_charset_prefix,_get_iscased
 textlibs-re-charset-prefix-sound	proven	Lib/re/_compiler.py	
 textlibs-re-charset-prefix-type-flags	refuted	Lib/re/_compiler.py	_get_charset_prefix
+textlibs-elementpath-tokenizer-exact	proven	Lib/xml/etree/ElementPath.py	xpath_tokenizer
+textlibs-elementpath-get-parent-map-exact	proven	Lib/xml/etree/ElementPath.py	get_parent_map
+textlibs-elementpath-is-wildcard-exact	proven	Lib/xml/etree/ElementPath.py	_is_wildcard_tag,_prepare_tag
+textlibs-elementpath-prepare-tag-exact	proven	Lib/xml/etree/ElementPath.py	_prepare_tag,_is_wildcard_tag
+textlibs-elementpath-prepare-child-exact	proven	Lib/xml/etree/ElementPath.py	prepare_child,_prepare_tag,_is_wildcard_tag
+textlibs-elementpath-prepare-star-exact	proven	Lib/xml/etree/ElementPath.py	prepare_star
+textlibs-elementpath-prepare-self-exact	proven	Lib/xml/etree/ElementPath.py	prepare_self
+textlibs-elementpath-prepare-descendant-exact	proven	Lib/xml/etree/ElementPath.py	prepare_descendant,_prepare_tag,_is_wildcard_tag
+textlibs-elementpath-prepare-parent-exact	proven	Lib/xml/etree/ElementPath.py	prepare_parent,get_parent_map
+textlibs-elementpath-prepare-predicate-exact	proven	Lib/xml/etree/ElementPath.py	prepare_predicate,get_parent_map
+textlibs-elementpath-selector-context-exact	proven	Lib/xml/etree/ElementPath.py	_SelectorContext.__init__
+textlibs-elementpath-iterfind-exact	proven	Lib/xml/etree/ElementPath.py	iterfind
+textlibs-elementpath-find-exact	proven	Lib/xml/etree/ElementPath.py	find
+textlibs-elementpath-findall-exact	proven	Lib/xml/etree/ElementPath.py	findall
+textlibs-elementpath-findtext-exact	proven	Lib/xml/etree/ElementPath.py	findtext
+textlibs-elementpath-position-comment	refuted	Lib/xml/etree/ElementPath.py	prepare_predicate,iterfind,findall
 coll-count-elements-twins	refuted	Lib/collections/__init__.py	_count_elements
 coll-count-elements-twins-hashable	refuted	Lib/collections/__init__.py	_count_elements
 coll-count-elements-twins-narrow	proven	Lib/collections/__init__.py	_count_elements
