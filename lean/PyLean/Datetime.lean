@@ -22,6 +22,7 @@ import PyLean.Datetime.ZoneCacheErrProps
 import PyLean.Datetime.ZoneCacheIdProps
 import PyLean.Datetime.ZoneCacheEqProps
 import PyLean.Datetime.ZoneCacheSubProps
+import PyLean.Datetime.ZoneTzpathAvail
 import PyLean.Datetime.TwinsProps
 import PyLean.Datetime.FmtTwinsProps
 import PyLean.Datetime.FloatProps

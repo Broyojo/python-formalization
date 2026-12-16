@@ -10,6 +10,14 @@ Cases ("mod": "datetime", "fn" starting with "zi_"):
   zi_cerr_*    the same on the base class or a fresh subclass, with keys that are plain str
                (separate objects sharing a text) or str subclasses whose __eq__ raises (with their own or a shared hash),
                only_keys iterators that raise after their keys, and del Sub._weak_cache
+  zi_tz_*      zoneinfo._tzpath (_validate_tzfile_path, _get_invalid_paths_message,
+               _parse_python_tzpath, _reset_tzpath, reset_tzpath, find_tzfile,
+               available_timezones) and _common.load_tzdata, on private copies of the modules:
+               random keys (NUL, lone surrogates, '..', '.', '\\', empty, long), a temporary tree
+               per case as TZPATH (TZif and other files, directories, symbolic links to files,
+               directories, nowhere and themselves, names that are not UTF-8), the real
+               os.environ for PYTHONTZPATH, and patched importlib.resources.files, sysconfig and
+               warnings.warn (recording, or raising as the "error" filter does)
 
 TZif files range from well-formed v1-v4 files to truncated and inconsistent ones: counts at
 their boundaries, indices out of range, designations without NUL or not UTF-8, extreme
@@ -285,6 +293,8 @@ def gen_queries(rng, trans):
 
 
 def gen_case(rng):
+    if rng.random() < 0.35:
+        return gen_tz(rng)
     r = rng.random()
     if r < 0.3:
         data, _ = gen_tzif(rng) if rng.random() < 0.7 else gen_footer_only(rng)
@@ -488,8 +498,576 @@ def run_cerr(case, Z):
     return {"ok": [outs, alive, strong]}
 
 
+# ---- _tzpath and load_tzdata (fn "zi_tz_*") ----------------------------------
+#
+# Private copies of zoneinfo/_tzpath.py and zoneinfo/_common.py, so changing their globals
+# (TZPATH, sysconfig) leaves the zoneinfo package the other cases use alone. The environment is
+# real where it can be (a temporary directory tree for TZPATH, os.environ for PYTHONTZPATH) and
+# patched callbacks otherwise (importlib.resources.files, sysconfig, warnings.warn).
+
+import importlib.resources  # noqa: E402
+import importlib.util  # noqa: E402
+import shutil  # noqa: E402
+import zoneinfo._tzpath as _ZT_ORIG  # noqa: E402
+
+
+def _load_copy(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+ZT = _load_copy("zi_tz_tzpath_copy", _ZT_ORIG.__file__)
+ZC = _load_copy("zi_tz_common_copy", ZCOMMON.__file__)
+TZ_TMP = tempfile.mkdtemp(prefix="zi_tz_")
+__import__("atexit").register(shutil.rmtree, TZ_TMP, True)
+
+
+def tocps(s):
+    return [ord(c) for c in s]
+
+
+def fromcps(l):
+    return "".join(map(chr, l))
+
+
+class MyImp(ImportError):
+    pass
+
+
+class MyFNF(FileNotFoundError):
+    pass
+
+
+class MyIsDir(IsADirectoryError):
+    pass
+
+
+EXC_CLASSES = {c.__name__: c for c in (ModuleNotFoundError, ImportError, FileNotFoundError,
+                                       PermissionError, IsADirectoryError, ValueError, RuntimeError,
+                                       TypeError, KeyError, MyImp, MyFNF, MyIsDir)}
+
+
+def make_exc(spec):
+    c, m = spec["c"], fromcps(spec["m"])
+    if c == "UnicodeEncodeError":
+        return UnicodeEncodeError(m, "x", 0, 1, "r")
+    if c == "UnicodeDecodeError":
+        return UnicodeDecodeError(m, b"x", 0, 1, "r")
+    return EXC_CLASSES[c](m)
+
+
+def gen_exc(rng, pool=None):
+    c = rng.choice(pool or ["ModuleNotFoundError", "ImportError", "FileNotFoundError", "MyFNF",
+                            "MyImp", "PermissionError", "ValueError", "RuntimeError",
+                            "UnicodeEncodeError", "UnicodeDecodeError", "IsADirectoryError",
+                            "MyIsDir", "KeyError"])
+    m = c.lower() if c.startswith("Unicode") else rng.choice(["boom", "", "xé", "n\x00"])
+    return {"c": c, "m": tocps(m)}
+
+
+def enc_exc_tz(e):
+    a = e.args[0] if e.args and isinstance(e.args[0], str) else ""
+    return ["exc", type(e).__name__, tocps(a)]
+
+
+SEGS = ["a", "b", "..", ".", "", "_", "...", "a.b", "\\", "\x00", "\ud800", "\udc80", "é",
+        "UTC", "Europe", "London", "posixrules", "localtime", "right", "posix", " ", "a b"]
+
+
+def gen_key(rng):
+    r = rng.random()
+    if r < 0.05:
+        return rng.choice(["", ".", "..", "/", "//", "a" * rng.choice([255, 256, 4097, 5000]),
+                           "_/", "../_", "_/..", "a/../b", "./a", "a/.", "a/", "a//b"])
+    k = "/".join(rng.choice(SEGS) for _ in range(rng.randint(1, 4)))
+    if rng.random() < 0.1:
+        k = "/" + k
+    if rng.random() < 0.1:
+        k = k + "/"
+    return k
+
+
+def gen_path_str(rng):
+    r = rng.random()
+    if r < 0.5:
+        return "/" + "/".join(rng.choice(["usr", "share", "zoneinfo", "a", "", ".", ".."])
+                              for _ in range(rng.randint(0, 3)))
+    if r < 0.8:
+        return "/".join(rng.choice(["usr", "zoneinfo", "a", "", ".", ".."])
+                        for _ in range(rng.randint(1, 3)))
+    return rng.choice(["", "/", "//x", "rel", "\ud800", "\udc80/x", "/\x00", " /a", "~/x"])
+
+
+# ---- temporary trees
+
+NAMES = [b"a", b"b", b"_", b"...", b"a.b", b"\\", b"\xc3\xa9", b"\x80", b"UTC", b"Europe",
+         b"London", b"posixrules", b"localtime", b"right", b"posix", b"zones", b" ", b"a b"]
+DATA = [b"TZif2" + bytes(20), b"TZif", b"TZi", b"", b"XXXXXXXX", b"tzif", b"TZif\x00"]
+
+
+def gen_tree(rng):
+    nodes = []
+    paths = [()]  # directories, as tuples of byte names
+    for _ in range(rng.randint(0, 14)):
+        parent = rng.choice(paths)
+        name = rng.choice(NAMES)
+        p = parent + (name,)
+        if any(n["p"] == p for n in nodes):
+            continue
+        r = rng.random()
+        if r < 0.35 and len(p) < 4:
+            nodes.append({"p": p, "k": "d"})
+            paths.append(p)
+        elif r < 0.85:
+            nodes.append({"p": p, "k": "f", "data": rng.choice(DATA)})
+        else:
+            nodes.append({"p": p, "k": "l", "t": None})
+    return nodes
+
+
+def build_tree(rng, nodes):
+    base = tempfile.mkdtemp(prefix="t", dir=TZ_TMP).encode()
+    for n in nodes:
+        full = base + b"/" + b"/".join(n["p"])
+        if n["k"] == "d":
+            os.mkdir(full)
+    for n in nodes:
+        full = base + b"/" + b"/".join(n["p"])
+        if n["k"] == "f":
+            with open(full, "wb") as f:
+                f.write(n["data"])
+    for n in nodes:
+        if n["k"] == "l":
+            r = rng.random()
+            others = [m for m in nodes if m is not n]
+            if r < 0.6 and others:
+                t = base + b"/" + b"/".join(rng.choice(others)["p"])
+            elif r < 0.75:
+                t = b"../" * (len(n["p"]) - 1) + (b"/".join(rng.choice(others)["p"]) if others else b"x")
+            elif r < 0.9:
+                t = base + b"/nonexistent"
+            else:
+                t = base + b"/" + b"/".join(n["p"])  # a loop
+            n["t"] = t
+            os.symlink(t, base + b"/" + b"/".join(n["p"]))
+    desc = {"base": list(base),
+            "nodes": [{"p": [list(c) for c in n["p"]], "k": n["k"],
+                       **({"data": list(n["data"])} if n["k"] == "f" else {}),
+                       **({"t": list(n["t"])} if n["k"] == "l" else {})} for n in nodes]}
+    return base, desc
+
+
+def gen_roots(rng, base, nodes):
+    b = os.fsdecode(base)
+    roots = []
+    for _ in range(rng.randint(0, 4)):
+        r = rng.random()
+        if r < 0.35 or not nodes:
+            roots.append(b + rng.choice(["", "/", "//", "/."]))
+        elif r < 0.8:
+            n = rng.choice(nodes)
+            roots.append(b + "/" + "/".join(os.fsdecode(c) for c in n["p"]) + rng.choice(["", "", "/"]))
+        else:
+            roots.append(b + rng.choice(["/nope", "/a/../a", "/./a", "/\x00", "/\ud800"]))
+    return roots
+
+
+# ---- case generation
+
+def gen_tz(rng):
+    r = rng.random()
+    if r < 0.2:
+        k = gen_key(rng)
+        if rng.random() < 0.1:
+            return {"mod": "datetime", "fn": "zi_tz_validate", "isb": True,
+                    "key": list(os.fsencode(k.replace("\ud800", "x")))}
+        return {"mod": "datetime", "fn": "zi_tz_validate", "isb": False, "key": tocps(k)}
+    if r < 0.27:
+        return {"mod": "datetime", "fn": "zi_tz_msg",
+                "paths": [tocps(gen_path_str(rng)) for _ in range(rng.randint(0, 4))]}
+    if r < 0.37:
+        ev = None if rng.random() < 0.1 else ":".join(gen_path_str(rng) for _ in range(rng.randint(1, 4)))
+        if ev is not None and rng.random() < 0.1:
+            ev = ""
+        return {"mod": "datetime", "fn": "zi_tz_parse", "ev": None if ev is None else tocps(ev),
+                "sl": rng.choice([0, 1, 4, 5, -1, 2**63, rng.randint(-10, 10)]),
+                "mode": rng.choice(["always", "error"])}
+    if r < 0.55:
+        return gen_reset(rng)
+    if r < 0.72:
+        nodes = gen_tree(rng)
+        k = gen_key(rng)
+        if nodes and rng.random() < 0.6:
+            k = "/".join(os.fsdecode(c) for c in rng.choice(nodes)["p"])
+        return {"mod": "datetime", "fn": "zi_tz_find", "isb": False, "key": tocps(k),
+                **tree_case(rng, nodes)}
+    if r < 0.88:
+        nodes = gen_tree(rng)
+        td = {k: (gen_exc(rng) if rng.random() < 0.12 else None)
+              for k in ("files", "joinpath", "open", "iterend", "close")}
+        if rng.random() < 0.3:
+            td["files"] = gen_exc(rng, ["ModuleNotFoundError"])
+        lines = [rng.choice(["UTC", " UTC ", "", "  ", "\t\n", "Europe/London\n", "posixrules",
+                             "localtime\n", "　a　", "\x85b", "\x1cc\x1f", "a b",
+                             "\ud800", "UTC\r"]) for _ in range(rng.randint(0, 6))]
+        td["lines"] = [tocps(l) for l in lines]
+        return {"mod": "datetime", "fn": "zi_tz_avail", "tzdata": td, **tree_case(rng, nodes)}
+    return gen_load(rng)
+
+
+def gen_rules(rng, kind):
+    rules = []
+    for _ in range(rng.randint(0, 3)):
+        sub = rng.choice(["", "a", "b", ".", "zoneinfo.a", "UTC", "\ud800", "x"])
+        if kind == "isdir" and rng.random() < 0.6:
+            v = rng.random() < 0.5
+        else:
+            v = gen_exc(rng)
+        rules.append([tocps(sub), v])
+    return rules
+
+
+def gen_load(rng):
+    return {"mod": "datetime", "fn": "zi_tz_load", "key": tocps(gen_key(rng)),
+            "files": gen_rules(rng, "files"), "joinpath": gen_rules(rng, "joinpath"),
+            "isdir": gen_rules(rng, "isdir"), "open": gen_rules(rng, "open")}
+
+
+def gen_item(rng):
+    r = rng.random()
+    if r < 0.45:
+        return {"k": "s", "v": tocps(gen_path_str(rng))}
+    if r < 0.55:
+        return {"k": "b", "v": list(os.fsencode(gen_path_str(rng).replace("\ud800", "x")))}
+    if r < 0.65:
+        return {"k": "o", "cls": rng.choice(["int", "NoneType", "float"])}
+    rr = rng.choice(["s", "s", "b", "bad", "raise"])
+    it = {"k": "p", "cls": "PL", "r": rr}
+    if rr == "s":
+        it["v"] = tocps(gen_path_str(rng))
+    elif rr == "b":
+        it["v"] = list(os.fsencode(gen_path_str(rng).replace("\ud800", "x")))
+    elif rr == "bad":
+        it["ty"] = "int"
+    else:
+        it["e"] = gen_exc(rng)
+    return it
+
+
+def gen_reset(rng):
+    fn = rng.choice(["zi_tz_reset", "zi_tz_reset_pub"])
+    r = rng.random()
+    if r < 0.3:
+        to = {"k": "none"}
+    elif r < 0.4:
+        kind = rng.choice(["str", "bytes", "badrepr"])
+        to = {"k": "sb", "kind": kind, "v": tocps(gen_path_str(rng).replace("\ud800", "x"))}
+    elif r < 0.45:
+        to = {"k": "noiter", "kind": rng.choice(["int", "iterraise"])}
+    else:
+        to = {"k": "iter", "items": [gen_item(rng) for _ in range(rng.randint(0, 4))],
+              "box": rng.choice(["list", "tuple", "gen"]),
+              "stop": gen_exc(rng) if rng.random() < 0.15 else None}
+        if to["box"] != "gen":
+            to["stop"] = None
+    environ = None
+    if rng.random() < 0.6:
+        environ = ":".join(gen_path_str(rng).replace("\x00", "").replace("\ud800", "\udcff")
+                           for _ in range(rng.randint(1, 3)))
+        if rng.random() < 0.1:
+            environ = ""
+    cverr = gen_exc(rng) if rng.random() < 0.1 else None
+    cv = None if rng.random() < 0.2 else ":".join(gen_path_str(rng) for _ in range(rng.randint(1, 3)))
+    case = {"mod": "datetime", "fn": fn, "to": to, "mode": rng.choice(["always", "error"]),
+            "environ": None if environ is None else tocps(environ), "cverr": cverr,
+            "cv": None if cv is None else tocps(cv), "sl": rng.choice([4, 5, 0, -3, 2**64])}
+    describe_to(case["to"])
+    return case
+
+
+class BadRepr(str):
+    def __repr__(self):
+        raise RuntimeError("repr")
+
+
+class IterRaise:
+    def __iter__(self):
+        raise RuntimeError("iter")
+
+
+class PL:
+    def __init__(self, it):
+        self.it = it
+
+    def __fspath__(self):
+        it = self.it
+        if it["r"] == "s":
+            return fromcps(it["v"])
+        if it["r"] == "b":
+            return bytes(it["v"])
+        if it["r"] == "bad":
+            return 5
+        raise make_exc(it["e"])
+
+
+def to_object(to):
+    k = to["k"]
+    if k == "none":
+        return None
+    if k == "sb":
+        v = fromcps(to["v"])
+        return {"str": v, "bytes": os.fsencode(v), "badrepr": BadRepr(v)}[to["kind"]]
+    if k == "noiter":
+        return 5 if to["kind"] == "int" else IterRaise()
+
+    def item(it):
+        if it["k"] == "s":
+            return fromcps(it["v"])
+        if it["k"] == "b":
+            return bytes(it["v"])
+        if it["k"] == "o":
+            return {"int": 7, "NoneType": None, "float": 1.5}[it["cls"]]
+        return PL(it)
+    items = [item(it) for it in to["items"]]
+    if to["box"] == "list":
+        return items
+    if to["box"] == "tuple":
+        return tuple(items)
+
+    def gen():
+        yield from items
+        if to["stop"]:
+            raise make_exc(to["stop"])
+    return gen()
+
+
+def describe_to(to):
+    """What the environment model needs to know of `to`: str(type(to)), and what repr and
+    iter do (computed by running them, as the callbacks they are)."""
+    if to["k"] == "sb":
+        o = to_object(to)
+        to["ty"] = tocps(str(type(o)))
+        try:
+            to["repr"], to["re"] = tocps(repr(o)), None
+        except Exception as e:
+            to["repr"], to["re"] = [], {"c": type(e).__name__, "m": tocps(e.args[0])}
+    elif to["k"] == "noiter":
+        try:
+            iter(to_object(to))
+        except Exception as e:
+            to["e"] = {"c": type(e).__name__, "m": tocps(e.args[0])}
+
+
+# ---- running
+
+class FakeSys:
+    def __init__(self, case):
+        self.case = case
+
+    def get_config_var(self, name):
+        assert name == "TZPATH"
+        if self.case["cverr"]:
+            raise make_exc(self.case["cverr"])
+        return None if self.case["cv"] is None else fromcps(self.case["cv"])
+
+
+def with_warn(mode, f):
+    import warnings as W
+    calls = []
+    orig = W.warn
+
+    def fake(msg, category=None, stacklevel=1, **kw):
+        calls.append([tocps(msg), category.__name__, stacklevel])
+        if mode == "error":
+            raise category(msg)
+    W.warn = fake
+    try:
+        try:
+            r = ["ok", f()]
+        except Exception as e:
+            r = enc_exc_tz(e)
+    finally:
+        W.warn = orig
+    return r, calls
+
+
+def tree_case(rng, nodes):
+    """The tree is built when the case is generated (the Lean model runs first) and removed
+    after CPython has run the case."""
+    base, desc = build_tree(rng, nodes)
+    roots = gen_roots(rng, base, nodes)
+    return {"tree": desc, "tzpath": [tocps(p) for p in roots], "base": list(base)}
+
+
+def run_tz(case):
+    fn = case["fn"]
+    if fn == "zi_tz_validate":
+        key = bytes(case["key"]) if case["isb"] else fromcps(case["key"])
+        try:
+            ZT._validate_tzfile_path(key)
+            return {"ok": ["ok", None]}
+        except Exception as e:
+            return {"ok": enc_exc_tz(e)}
+    if fn == "zi_tz_msg":
+        return {"ok": ["ok", tocps(ZT._get_invalid_paths_message([fromcps(p) for p in case["paths"]]))]}
+    if fn == "zi_tz_parse":
+        ev = None if case["ev"] is None else fromcps(case["ev"])
+        r, calls = with_warn(case["mode"], lambda: [tocps(p) for p in ZT._parse_python_tzpath(ev, case["sl"])])
+        return {"ok": [r, calls]}
+    if fn in ("zi_tz_reset", "zi_tz_reset_pub"):
+        to = to_object(case["to"])
+        old_env = os.environ.get("PYTHONTZPATH")
+        old_sys = ZT.sysconfig
+        if case["environ"] is None:
+            os.environ.pop("PYTHONTZPATH", None)
+        else:
+            os.environ["PYTHONTZPATH"] = fromcps(case["environ"])
+        ZT.sysconfig = FakeSys(case)
+        ZT.TZPATH = ("/sentinel",)
+        try:
+            if fn == "zi_tz_reset":
+                r, calls = with_warn(case["mode"], lambda: ZT._reset_tzpath(to, case["sl"]))
+            else:
+                r, calls = with_warn(case["mode"], lambda: ZT.reset_tzpath(to))
+        finally:
+            ZT.sysconfig = old_sys
+            if old_env is None:
+                os.environ.pop("PYTHONTZPATH", None)
+            else:
+                os.environ["PYTHONTZPATH"] = old_env
+        if r[0] == "ok":
+            r = ["ok", [tocps(p) for p in ZT.TZPATH]]
+        return {"ok": [r, calls, [tocps(p) for p in ZT.TZPATH]]}
+    if fn in ("zi_tz_find", "zi_tz_avail"):
+        base = bytes(case["base"])
+        try:
+            ZT.TZPATH = tuple(fromcps(p) for p in case["tzpath"])
+            if fn == "zi_tz_find":
+                try:
+                    r = ZT.find_tzfile(fromcps(case["key"]))
+                    return {"ok": ["ok", None if r is None else tocps(r)]}
+                except Exception as e:
+                    return {"ok": enc_exc_tz(e)}
+            return run_avail(case)
+        finally:
+            shutil.rmtree(base)
+    return run_load(case)
+
+
+def run_avail(case):
+    td = case["tzdata"]
+
+    class F:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            self.close()
+            return False
+
+        def __iter__(self):
+            for l in td["lines"]:
+                yield fromcps(l)
+            if td["iterend"]:
+                raise make_exc(td["iterend"])
+
+        def close(self):
+            if td["close"]:
+                raise make_exc(td["close"])
+
+    class Z:
+        def open(self, mode, encoding=None):
+            assert mode == "r" and encoding == "utf-8"
+            if td["open"]:
+                raise make_exc(td["open"])
+            return F()
+
+    class T:
+        def joinpath(self, name):
+            assert name == "zones"
+            if td["joinpath"]:
+                raise make_exc(td["joinpath"])
+            return Z()
+
+    def files(name):
+        assert name == "tzdata"
+        if td["files"]:
+            raise make_exc(td["files"])
+        return T()
+    orig = importlib.resources.files
+    importlib.resources.files = files
+    try:
+        r = ZT.available_timezones()
+        return {"ok": ["ok", sorted(tocps(z) for z in r)]}
+    except Exception as e:
+        return {"ok": enc_exc_tz(e)}
+    finally:
+        importlib.resources.files = orig
+
+
+def first_rule(rules, s):
+    for sub, v in rules:
+        if fromcps(sub) in s:
+            return v
+    return None
+
+
+def run_load(case):
+    class H:
+        def __init__(self, n):
+            self.n = n
+
+    class P:
+        def __init__(self, pkg, res):
+            self.pkg, self.res = pkg, res
+
+        def is_dir(self):
+            v = first_rule(case["isdir"], self.res)
+            if isinstance(v, bool):
+                return v
+            if v:
+                raise make_exc(v)
+            return False
+
+        def open(self, mode):
+            assert mode == "rb"
+            v = first_rule(case["open"], self.res)
+            if v:
+                raise make_exc(v)
+            return H(len(self.res))
+
+    class T:
+        def __init__(self, pkg):
+            self.pkg = pkg
+
+        def joinpath(self, res):
+            v = first_rule(case["joinpath"], res)
+            if v:
+                raise make_exc(v)
+            return P(self.pkg, res)
+
+    def files(pkg):
+        v = first_rule(case["files"], pkg)
+        if v:
+            raise make_exc(v)
+        return T(pkg)
+    orig = importlib.resources.files
+    importlib.resources.files = files
+    try:
+        h = ZC.load_tzdata(fromcps(case["key"]))
+        return {"ok": ["ok", h.n]}
+    except Exception as e:
+        return {"ok": enc_exc_tz(e)}
+    finally:
+        importlib.resources.files = orig
+
+
 def run_python(case):
     fn = case["fn"]
+    if fn.startswith("zi_tz_"):
+        return run_tz(case)
     if fn == "zi_data":
         def f():
             ti, tu, uo, dst, ab, tz = ZCOMMON.load_data(io.BytesIO(bytes(case["data"])))

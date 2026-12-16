@@ -2,6 +2,7 @@ import PyLean.DiffCore
 import PyLean.Datetime.ZoneLoad
 import PyLean.Datetime.ZoneCache
 import PyLean.Datetime.ZoneCacheErr
+import PyLean.Datetime.ZoneTzpathDiff
 
 /-!
 Differential-testing runner for `zoneinfo` cases (`fn` starting with `zi_`), dispatched from
@@ -183,6 +184,8 @@ def runZone (fn : String) (j : Json) : Except String Json := do
     let keys := if fn = "zi_cache_py" then st.strong.reverse else st.strong.mergeSort (· ≤ ·)
     return Json.mkObj [("ok", Json.arr #[toJson keys, toJson raised])]
   | "zi_cerr_py" | "zi_cerr_c" => runCerr fn j
-  | _ => throw s!"unknown zoneinfo fn {fn}"
+  | _ =>
+    if fn.startsWith "zi_tz_" then Tzpath.runTzpath fn j
+    else throw s!"unknown zoneinfo fn {fn}"
 
 end PyLean.Datetime.Zone
