@@ -4947,7 +4947,85 @@ def operator_gen(rng):
                 "parents": [rng.sample(names, rng.randrange(0, 3)) for _ in range(rng.randrange(1, 3))],
                 "table": table, "own": [[n, rng.choice(["abs", "no", "no"])]
                                         for n in rng.sample(["u", "v"], rng.randrange(0, 2))]}
+    if r == 22:
+        return operator_abcmark_case(rng)
     return operator_abc_case(rng)
+
+
+# ---- abc.abstractmethod, abstractclassmethod.__init__, abstractstaticmethod.__init__ (Lib/abc.py:7-25, :43-45,
+# :63-65): the object decorated is a function, a builtin, a __slots__ instance, a plain object(), an object whose
+# __setattr__ raises or does nothing, one with a read-only property or a not-writable getset for the name, or one
+# whose __name__ raises (which classmethod's functools_wraps reads). ----
+operator_MARK_KINDS = ["func", "builtin", "slots", "object", "raise", "ignore", "readonly", "smobj", "nameerr"]
+
+
+def operator_abcmark_case(rng):
+    form = rng.choice(["am", "am", "cminit", "sminit", "cmnew", "smnew"])
+    kinds = [k for k in operator_MARK_KINDS if not (form.endswith("new") and k == "nameerr")]
+    return {"fn": "operator.abcmark", "form": form, "obj": rng.choice(kinds)}
+
+
+def operator_mark_obj(kind):
+    def func():
+        pass
+    if kind == "func":
+        return func
+    if kind == "builtin":
+        return len
+    if kind == "slots":
+        return type("S", (), {"__slots__": ()})()
+    if kind == "object":
+        return object()
+    if kind == "raise":
+        def sa(self, n, v):
+            raise ValueError("set")
+        return type("Q", (), {"__setattr__": sa})()
+    if kind == "ignore":
+        return type("I", (), {"__setattr__": lambda self, n, v: None})()
+    if kind == "readonly":
+        return type("R", (), {"__isabstractmethod__": property(lambda self: False)})()
+    if kind == "smobj":
+        return staticmethod(len)
+    def name(self):
+        raise ValueError("name")
+    return type("N", (), {"__name__": property(name)})()
+
+
+def operator_mark_flag(o):
+    try:
+        d = vars(o)
+    except TypeError:
+        return "nodict"
+    return d.get("__isabstractmethod__", "missing")
+
+
+def operator_abcmark_run(case):
+    o = operator_mark_obj(case["obj"])
+    form = case["form"]
+    out = []
+    try:
+        if form == "am":
+            r = operator_abc.abstractmethod(o)
+            out = ["ok", r is o]
+        elif form.endswith("new"):
+            cls = operator_abc.abstractclassmethod if form == "cmnew" else operator_abc.abstractstaticmethod
+            r = cls(o)
+            out = ["ok", r.__func__ is o]
+        else:
+            def f0():
+                pass
+            cls = operator_abc.abstractclassmethod if form == "cminit" else operator_abc.abstractstaticmethod
+            base = cls(f0)
+            try:
+                r = base.__init__(o)
+                out = ["ok", r is None]
+            except Exception as e:
+                out = ["exc", type(e).__name__, str(e)]
+            which = "o" if base.__func__ is o else "f0" if base.__func__ is f0 else "?"
+            return {"ok": out + [operator_mark_flag(o), which]}
+    except Exception as e:
+        out = ["exc", type(e).__name__, str(e)]
+    return {"ok": out + [operator_mark_flag(o)]}
 
 
 def operator_spec(rng, n):
@@ -5557,6 +5635,8 @@ def operator_run(case):
         return operator_abstract(case)
     if fn == "abc":
         return operator_abc_run(case)
+    if fn == "abcmark":
+        return operator_abcmark_run(case)
     raise ValueError(fn)
 
 

@@ -7,6 +7,7 @@ import PyLean.CoreLibs.Operator.AbcProps
 import PyLean.CoreLibs.Operator.Strength
 import PyLean.CoreLibs.Operator.CopyStrength
 import PyLean.CoreLibs.Operator.AbcStrength
+import PyLean.CoreLibs.Operator.AbcDeco
 import PyLean.CoreLibs.Operator.McShare
 import PyLean.CoreLibs.Operator.AttrObjProps
 import PyLean.CoreLibs.Operator.IgReduce
@@ -939,7 +940,23 @@ def entries : List Entry := [
     source := "docs of abc"
     status := .proven
     prop := ``AbstractExact
-    thm := some ``abstractExact_proven }
+    thm := some ``abstractExact_proven },
+  { id := "corelibs-abc-abstractmethod"
+    pyFile := abcFile
+    pyFns := ["abstractmethod"]
+    statement := "abstractmethod asks type(funcobj).__setattr__ to store __isabstractmethod__ = True on funcobj; its exception propagates, otherwise funcobj itself is returned; with object.__setattr__ the flag is in the object's __dict__ and nothing else changes, and an object with no __dict__ is an AttributeError."
+    source := "docstring of abstractmethod"
+    status := .proven
+    prop := ``AbstractmethodMarks
+    thm := some ``abstractmethodMarks_proven },
+  { id := "corelibs-abc-descr-init"
+    pyFile := abcFile
+    pyFns := ["abstractclassmethod.__init__", "abstractstaticmethod.__init__"]
+    statement := "abstractclassmethod.__init__ and abstractstaticmethod.__init__ store __isabstractmethod__ = True on the callable first; a failing store propagates and super().__init__ never runs; otherwise super().__init__(callable) runs in the world the store left, so it sees the flag, and its result is the result."
+    source := "docstrings of abstractclassmethod, abstractstaticmethod"
+    status := .proven
+    prop := ``AbstractDescrInit
+    thm := some ``abstractDescrInit_proven }
 ]
 
 end PyLean.CoreLibs.Operator

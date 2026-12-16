@@ -210,18 +210,86 @@ def updateAbstract (hasAbs : Bool) (c : AbsClass) : Py (Option (List String)) :=
     | .error e => .error e
     | .ok b => .ok (some (a ++ b))
 
-/-- `funcobj.__isabstractmethod__ = True`: the object gets the flag, unless the `setattr` fails, as on a builtin. -/
-def markAbstract {α : Type} (fail : Option PyExc) (f : α) : Py (α × Bool) :=
-  match fail with
-  | some e => .error e
-  | none => .ok (f, true)
+/-! ### The decorators: `abstractmethod`, `abstractclassmethod`, `abstractstaticmethod` -/
 
-/-- `abstractmethod`, Lib/abc.py:7-25, and `abstractclassmethod.__init__`, :43-45, and
-`abstractstaticmethod.__init__`, :63-65, which set the flag and then call `super().__init__`, which accepts any
-object: the wrapper is made only if the `setattr` passed. -/
-def abstractWrap {α β : Type} (fail : Option PyExc) (wrap : α → β) (f : α) : Py β :=
-  match markAbstract fail f with
-  | .error e => .error e
-  | .ok (g, _) => .ok (wrap g)
+/-- An object, by identity. -/
+abbrev ObjRef := Nat
+
+/-- The statement `o.name = value`: `STORE_ATTR` calls `PyObject_SetAttr`, Objects/object.c:1509-1565, which runs
+`type(o).__setattr__`. That is user code: it may raise, store elsewhere, or do nothing, and it may change anything in
+the world `σ`. The value stored here is always `True`, given as `true`. -/
+abbrev SetAttrFn (σ : Type) := ObjRef → String → Bool → σ → σ × Py Unit
+
+/-- `abstractmethod`, Lib/abc.py:7-25: `funcobj.__isabstractmethod__ = True` (:24), whose exception propagates, then
+`return funcobj` (:25), the same object. -/
+def abstractmethod {σ : Type} (setattr : SetAttrFn σ) (funcobj : ObjRef) (s : σ) : σ × Py ObjRef :=
+  match setattr funcobj "__isabstractmethod__" true s with
+  | (s, .error e) => (s, .error e)
+  | (s, .ok ()) => (s, .ok funcobj)
+
+/-- `super().__init__(callable)`: for `abstractclassmethod` the next class in the MRO is `classmethod` unless a
+subclass puts another class between them, so it is a callback too. `classmethod.__init__` is `cm_init`,
+Objects/funcobject.c:1580-1592, and `staticmethod.__init__` is `sm_init`, :1842-1854; see `cmSetCallable`. -/
+abbrev SuperInitFn (σ : Type) := ObjRef → ObjRef → σ → σ × Py Unit
+
+/-- `cm_set_callable`, Objects/funcobject.c:1543-1554, which `cm_init` (:1580-1592) calls, and `sm_set_callable`,
+:1805-1816, for `sm_init` (:1842-1854): the callable `cm_new`/`sm_new` already stored is a no-op (:1547-1550);
+another is stored and `functools_wraps` (:1389-1407) copies `__module__`, `__name__`, `__qualname__` and `__doc__`
+from it, reading its attributes, which can raise (:1377-1387). `cur self` is the stored callable. -/
+def cmSetCallable {σ : Type} (cur : ObjRef → σ → ObjRef) (store : ObjRef → ObjRef → σ → σ)
+    (wraps : ObjRef → ObjRef → σ → σ × Py Unit) : SuperInitFn σ := fun self c s =>
+  if cur self s = c then (s, .ok ()) else wraps self c (store self c s)
+
+/-- The body shared by `abstractclassmethod.__init__`, Lib/abc.py:43-45, and `abstractstaticmethod.__init__`,
+:63-65: `callable.__isabstractmethod__ = True` (:44, :64), whose exception propagates before `super().__init__`
+runs, then `super().__init__(callable)` (:45, :65), whose result is the result. -/
+def abstractDescrInit {σ : Type} (setattr : SetAttrFn σ) (superInit : SuperInitFn σ) (self callable : ObjRef)
+    (s : σ) : σ × Py Unit :=
+  match setattr callable "__isabstractmethod__" true s with
+  | (s, .error e) => (s, .error e)
+  | (s, .ok ()) => superInit self callable s
+
+/-- `abstractclassmethod.__init__`, Lib/abc.py:43-45. -/
+def abstractclassmethodInit {σ : Type} (setattr : SetAttrFn σ) (superInit : SuperInitFn σ) (self callable : ObjRef)
+    (s : σ) : σ × Py Unit :=
+  abstractDescrInit setattr superInit self callable s
+
+/-- `abstractstaticmethod.__init__`, Lib/abc.py:63-65. -/
+def abstractstaticmethodInit {σ : Type} (setattr : SetAttrFn σ) (superInit : SuperInitFn σ) (self callable : ObjRef)
+    (s : σ) : σ × Py Unit :=
+  abstractDescrInit setattr superInit self callable s
+
+/-- Objects as the generic store sees them: an object with a `__dict__` maps to its dict (the names with the
+`True`/other values stored), one without maps to `none`, with its type name. -/
+structure AttrWorld where
+  objs : List (ObjRef × (String × Option (List (String × Bool))))
+  deriving Repr, DecidableEq
+
+
+/-- An object the world does not list is a plain `object()`: no `__dict__`. -/
+def AttrWorld.entry (w : AttrWorld) (o : ObjRef) : String × Option (List (String × Bool)) :=
+  (w.objs.lookup o).getD ("object", none)
+
+/-- The value stored under `name` in the instance dict of `o`. -/
+def AttrWorld.attr (w : AttrWorld) (o : ObjRef) (n : String) : Option Bool :=
+  (w.entry o).2.bind (fun d => d.lookup n)
+
+/-- Replace the entry of `o`. -/
+def AttrWorld.update (w : AttrWorld) (o : ObjRef)
+    (g : String × Option (List (String × Bool)) → String × Option (List (String × Bool))) : AttrWorld :=
+  ⟨w.objs.map (fun p => if p.1 = o then (o, g p.2) else p)⟩
+
+/-- Objects/object.c:2073-2076. -/
+def noDictErr (tn n : String) : PyExc :=
+  .named "AttributeError" s!"~'{tn}' object has no attribute '{n}' and no __dict__ for setting new attributes"
+
+/-- `object.__setattr__` for a name with no data descriptor on the type, `_PyObject_GenericSetAttrWithDict`,
+Objects/object.c:2017-2116: into the instance dict (:2058-2060, :2093), or, with no dict and no descriptor, the
+`AttributeError` of :2070-2076. -/
+def genericSetAttr : SetAttrFn AttrWorld := fun o n v w =>
+  match w.entry o with
+  | (_, some d) =>
+    (w.update o (fun r => (r.1, some ((n, v) :: d.filter (·.1 != n)))), .ok ())
+  | (tn, none) => (w, .error (noDictErr tn n))
 
 end PyLean.CoreLibs.Operator
