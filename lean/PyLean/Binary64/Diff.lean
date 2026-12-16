@@ -279,6 +279,16 @@ def runComplex (fn : String) (j : Json) : Except String Json := do
     | none => return fuelOut
     | some r => return Json.mkObj [("ok", encStr r)]
   | "c_parse" => return encPy encC (complex_subtype_from_string (← getNats j "cps"))
+  | "c_prodc" | "c_quotc" =>
+    -- `_testcapi._py_c_prod` and `_py_c_quot`: the result and `errno` (33 is `EDOM`)
+    let w' : Except String C := do
+      match ← w with
+      | .complex c => return c
+      | .real _ => throw "complex expected"
+    let a ← z
+    let b ← w'
+    let (r, edom) := if fn == "c_prodc" then (_Py_c_prod a b, false) else _Py_c_quot a b
+    return Json.mkObj [("ok", Json.arr #[encC r, toJson (if edom then 33 else 0 : Nat)])]
   | _ => throw s!"unknown fn {fn}"
 
 /-! ## Object-level float paths -/

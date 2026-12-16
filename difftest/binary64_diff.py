@@ -781,6 +781,17 @@ def gen_complex_case_raw(rng):
             if "c" not in v and "c" not in w:
                 w = {"c": [annex_part(rng), annex_part(rng)]}
         return {**m, "fn": fn, "v": v, "w": w}
+    if k < 0.22:  # _Py_c_prod and _Py_c_quot called directly, with errno
+        fn = rng.choice(["c_prodc", "c_quotc"])
+        k2 = rng.random()
+        if k2 < 0.2:  # Smith's scaling: parts whose squares overflow or underflow
+            pick = lambda r: to_bits(r.choice([1e200, -1e200, 1e-200, 1e300, -1e154, 1e-310, 1.0, -3.0]))
+        else:
+            pick = annex_part if k2 < 0.7 else part
+        w = [pick(rng), pick(rng)]
+        if fn == "c_quotc" and rng.random() < 0.1:
+            w = [rng.choice([0, SIGN]), rng.choice([0, SIGN])]
+        return {**m, "fn": fn, "v": {"c": [pick(rng), pick(rng)]}, "w": {"c": w}}
     if k < 0.25:  # complex(x, 0) ** y for a positive x: the twin of float.__pow__
         x = pos_finite(rng)
         y = rng.choice([0x3fe0000000000000, 0xbfe0000000000000, to_bits(1000.5), to_bits(-0.25),
@@ -829,6 +840,10 @@ def run_complex(c):
                 r = complex(r.real + 0.0, r.imag + 0.0)
             return enc_c(r)
         return common.py_result(call)
+    if fn in ("c_prodc", "c_quotc"):
+        f = _testcapi._py_c_prod if fn == "c_prodc" else _testcapi._py_c_quot
+        r, e = f(py_c(c["v"]), py_c(c["w"]))
+        return {"ok": [enc_c(r), e]}
     if fn == "c_parse":
         s = "".join(map(chr, c["cps"]))
         return common.py_result(lambda: enc_c(complex(s)))

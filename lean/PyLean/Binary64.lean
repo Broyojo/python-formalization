@@ -31,6 +31,7 @@ import PyLean.Binary64.FloatPack4
 import PyLean.Binary64.Diff
 import PyLean.Binary64.ComplexExact
 import PyLean.Binary64.ComplexAnnexG
+import PyLean.Binary64.ComplexWhole
 import PyLean.Binary64.ComplexFormat
 import PyLean.Binary64.Exact
 import PyLean.Binary64.HashProps
@@ -559,6 +560,21 @@ def entries : List Entry := [
     statement := "At binary64, a finite float over a complex with an infinite part gives zero parts and no EDOM, for every such divisor, through Smith's branches or the recovery of :294-301."
     source := "C11 Annex G.5.2; complexobject.c:265-304"
     status := .proven, prop := ``RcQuotZero, thm := some ``rcQuotZero_proven },
+  { id := "complex-prod-whole", pyFile := complexFile, pyFns := ["_Py_c_prod"]
+    statement := "For every pair of complex doubles (signed zeros, subnormals, infinities and NaNs of either sign), _Py_c_prod is C11 Annex G.5.1's _Cmultd up to the choice of NaN: the plain product (ac - bd) + (ad + bc)j with every operation an IEEE 754 one unless both parts are NaN; then the factor with an infinite part is boxed (+-1 for an infinite part, +-0 otherwise) and the other factor boxed too if it has an infinite part, or has its NaN parts made zeros of their sign; with no infinite part but an overflowed partial product every NaN part becomes a zero of its sign; and the boxed recomputation is multiplied by infinity. With neither, the NaNs stand."
+    source := "C11 Annex G.5.1 _Cmultd, cited at complexobject.c:96-97; complexobject.c:90-148"
+    status := .proven, prop := ``ComplexProdWhole, thm := some ``complexProdWhole_proven
+    notes := "complex(1e300, nan) * complex(1e300, 0) is inf+nanj only through the overflow recovery of :125-140 (cmultd_overflow_witness); without any recovery, or without the factor INFINITY, complex(inf, nan) * complex(1, 0) is nan+nanj or 1+0j instead of inf+nanj (cmultd_box_witness); a fused a*c - b*d gives -4.93e-32 for complex(1+2**-52, 1) * complex(1-2**-52, 1), whose real part is 0.0 (cmultd_unfused_witness). All checked on 3.15.2 with _testcapi._py_c_prod." },
+  { id := "complex-quot-whole", pyFile := complexFile, pyFns := ["_Py_c_quot"]
+    statement := "For every dividend and divisor, _Py_c_quot sets EDOM exactly as smithQuot and returns its quotient up to the choice of NaN: Smith's algorithm on fabs of the divisor's parts at binary64 (the real part on a tie), 0j with EDOM for a zero divisor of any signs, nan+nanj when a divisor part is NaN, and, when both parts are NaN, C11 Annex G.5.2's recovery: an infinite dividend over a finite divisor gives infinity times the boxed dividend against the divisor, a finite dividend over a divisor with an infinite part zeros signed by the boxed divisor."
+    source := "Smith, CACM Algorithm 116, cited at complexobject.c:181-185; C11 Annex G.5.2 _Cdivd, cited at :225-226; complexobject.c:170-246"
+    status := .proven, prop := ``ComplexQuotWhole, thm := some ``complexQuotWhole_proven
+    notes := "complex(1, 1) / complex(1e200, 1e200) is 1e-200+0j where the textbook formula of :172-180 gives 0j (smith_scale_witness); complex(inf, nan) / complex(1, 0) is inf+nanj and complex(1, 1) / complex(inf, nan) is 0j only through the two recoveries (smith_recovery_witness); complex(1, 1) / complex(0.0, -0.0) is 0j with EDOM, not IEEE infinities (smith_zero_witness). All checked on 3.15.2 with _testcapi._py_c_quot." },
+  { id := "complex-rc-quot-whole", pyFile := complexFile, pyFns := ["_Py_rc_quot"]
+    statement := "For every float and complex, _Py_rc_quot sets EDOM exactly as smithRcQuot and returns its quotient up to the choice of NaN: Smith's algorithm on fabs of the divisor's parts with the real dividend a in a / den and (-a * ratio) / den (or (a * ratio) / den and -a / den), 0j with EDOM for a zero divisor, nan+nanj for a NaN divisor part, and for a finite a over a divisor with an infinite part, when both parts are NaN, 0.0 * (a * x) and 0.0 * (-a * y) with x, y the boxed divisor."
+    source := "complexobject.c:265-304 (\"an equivalent of _Py_c_quot() function, when 1st argument is real, comment at :263\"); C11 Annex G.5.2"
+    status := .proven, prop := ``ComplexRcQuotWhole, thm := some ``complexRcQuotWhole_proven
+    notes := "1.0 / complex(1e200, 1e200) is 5e-201-5e-201j where the textbook formula gives 0j (smithRc_scale_witness); -0.0 / complex(1, 0) is complex(-0.0, 0.0) while complex(-0.0, 0.0) / complex(1, 0) is 0j, so it is not _Py_c_quot with a zero imaginary part; 1.0 / complex(inf, nan) is complex(0.0, -0.0) only through the recovery (smithRc_twin_recovery_witness). All checked on 3.15.2." },
   { id := "complex-format-exact", pyFile := complexFile, pyFns := ["complex___format___impl"]
     statement := "format(z, '') is str(z) whatever str does for z's type; any other spec written from its fields is parsed with default alignment '>' and formatted by format_complex_internal for the types '' e E f F g G n, and raises the unknown-type ValueError otherwise; and a spec with no type, precision, sign or width gives repr(z)."
     source := "complexobject.c:914-929; Objects/unicode_formatter.c:1778-1790, :1929-1964"
