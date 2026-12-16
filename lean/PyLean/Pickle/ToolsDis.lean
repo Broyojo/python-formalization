@@ -70,15 +70,13 @@ theorem argText_ok (info : OpInfo) (arg : Option TV) (mm : Option String) (line 
         cases mm <;> cases hres
       | some a =>
         obtain ⟨r, hr⟩ := h a harg
-        simp only [harg, bind, Except.bind, pure, Except.pure] at hres
-        split at hres
-        all_goals
-          split at hres
-          · rename_i err herr
-            first
-              | exact strRepr_true_ne _ _ herr
-              | (rw [hr] at herr; cases herr)
-          · cases mm <;> cases hres
+        have har : ∃ r', argRepr info.name a = .ok r' := by
+          unfold argRepr
+          split
+          all_goals first | exact strRepr_true_ok _ | exact ⟨r, hr⟩
+        obtain ⟨r', hr'⟩ := har
+        simp only [harg, bind, Except.bind, pure, Except.pure, hr'] at hres
+        cases mm <;> cases hres
 
 /-- `name in ("PUT", "BINPUT", "LONG_BINPUT", "MEMOIZE")`, `:2522`. -/
 def putName (name : String) : Bool :=

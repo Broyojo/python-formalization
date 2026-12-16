@@ -1,17 +1,19 @@
 import PyLean.Pickle.Enc
 import PyLean.Pickle.DecPy
 import PyLean.Pickle.ToolsTable
+import PyLean.Pickle.UMore
 
 /-!
 `Lib/pickletools.py`: the argument readers (`:214-928`), `_genops` and `genops`
 (`:2296-2351`), `optimize` (`:2356-2418`) and `dis` (`:2423-2592`).
 
-A reader runs over a file: the data and a position. `read_floatnl` stops at
-`float()`, which needs the binary64 model, with the `Excluded` marker. `dis`
-stops the same way on `repr` of a float and of a character outside Latin-1,
-whose printability needs the Unicode database. `dis` is modelled without a theme:
-the colours of `get_theme(tty_file=out)` add escapes around the same text, and
-it measures each line through `decolor`; the difftest compares the two.
+A reader runs over a file: the data and a position. `read_floatnl` calls
+`float()` of the line as bytes, the binary64 model's `PyFloat_FromString` (the same
+`U.floatOfBytes` as the unpickler's `load_float`). `dis` stops with the `Excluded`
+marker on `repr` of a character outside Latin-1, whose printability needs the
+Unicode database. This `dis` has no theme and collects its output in a string;
+`ToolsDisIO.lean` mirrors the 3.15.2 body with the theme and with `out.write` as a
+fallible callback, and equals this one for the colourless theme and a string buffer.
 -/
 
 namespace PyLean.Pickle
@@ -118,6 +120,40 @@ def readStringnlNoescapePair : TM (List Nat) := do
   let b ← readStringnlNoescape
   return a ++ [0x20] ++ b
 
+/-- The `encoding` the callers of `read_stringnl` pass: `'latin-1'`, the default, and
+`'utf-8'` (`read_stringnl_noescape`, `:375`). -/
+inductive StrEnc where
+  | latin1
+  | utf8
+  deriving DecidableEq, Repr
+
+/-- `bytes.decode(encoding)` with the default `errors='strict'`. -/
+def decodeAs : StrEnc → Bytes → Py (List Nat)
+  | .latin1, d => .ok (latin1 d)
+  | .utf8, d =>
+    match utf8Dec false d with
+    | some s => .ok s
+    | none => .error unicodeDecodeError
+
+/-- `read_stringnl(f, decode, stripquotes, encoding=enc)`, `:317-362`, with every
+argument: the line read (`:344-347`), the quotes stripped (`:349-358`), then
+`codecs.escape_decode(data)[0].decode(encoding)` (`:360-361`), or the bytes when
+`decode` is false. -/
+def readStringnlArgs (decode stripquotes : Bool) (enc : StrEnc) : TM TV := do
+  let data ← readRawnl
+  let data ← stripStep stripquotes data
+  decodeStep decode enc data
+where
+  /-- `if stripquotes:`, `:349-358`. -/
+  stripStep (stripquotes : Bool) (data : Bytes) : TM Bytes :=
+    if stripquotes then tLift (stripQuotes data) else pure data
+  /-- `if decode:`, `:360-362`. -/
+  decodeStep (decode : Bool) (enc : StrEnc) (data : Bytes) : TM TV :=
+    if decode then do
+      let d ← tLift (escapeDecode 0 data)
+      return .str (← tLift (decodeAs enc d))
+    else return .bytes data
+
 /-- The length check that ends the counted readers. -/
 def needBytes (n : Nat) (name : String) (data : Bytes) : TM Bytes :=
   if data.length = n then pure data
@@ -194,10 +230,16 @@ def readDecimalnlLong : TM Int := do
   let s := if s.getLast? == some 0x4c then s.dropLast else s
   tLift (pyIntOfBytes s)
 
-/-- `read_floatnl`, `:815-822`, up to `float(s)`. -/
+/-- Eight bytes, big endian: `struct.pack('>d', x)` of the float with these bits. -/
+def beBytes8 (n : Nat) : Bytes := (leBytes n 8).reverse
+
+/-- `read_floatnl`, `:815-822`: `s = read_stringnl(f, decode=False, stripquotes=False)`
+(`readRawnl`, see `readStringnlArgs`), then `float(s)` of the bytes. The float is kept
+as its eight big-endian bytes, as `read_float8` keeps it. -/
 def readFloatnl : TM TV := do
-  let _ ← readRawnl
-  tThrow (excluded "float() of text")
+  let s ← readRawnl
+  let x ← tLift (U.floatOfBytes s)
+  return .float (beBytes8 x.bits)
 
 /-- `read_float8`, `:837-850`: `_unpack(">d", data)` keeps the eight bytes. -/
 def readFloat8 : TM Bytes := do
@@ -474,7 +516,10 @@ def tvRepr : TV → Py String
   | .bytes b => .ok (bytesRepr b)
   | .bytearray b => .ok (bytearrayRepr b)
   | .str s => strRepr false s
-  | .float _ => .error (excluded "repr of a float")
+  | .float b =>
+    match Binary64.float_repr (Binary64.F64.ofBits (leNat b.reverse)) with
+    | some r => .ok (String.ofList (r.map Char.ofNat))
+    | none => .error .modelFuel
 
 /-- `' ' * n`. -/
 def spaces (n : Nat) : String := String.ofList (List.replicate n ' ')
@@ -575,6 +620,12 @@ def memoPhase (info : OpInfo) (arg : Option TV) (stack : List String) (memo : Li
       | none => .ok ⟨memo, info.after, markmsg, errormsg⟩
   else .ok ⟨memo, info.after, markmsg, errormsg⟩
 
+/-- `ascii(arg)` for the three string opcodes, else `repr(arg)`, `:2546-2549`. -/
+def argRepr (name : String) (a : TV) : Py String :=
+  match name, a with
+  | "STRING", .str s | "BINSTRING", .str s | "SHORT_BINSTRING", .str s => strRepr true s
+  | _, _ => tvRepr a
+
 /-- `:2542-2557`. -/
 def argText (info : OpInfo) (arg : Option TV) (markmsg : Option String) (line : String) : Py String :=
   if arg.isNone && markmsg.isNone then .ok line
@@ -583,9 +634,7 @@ def argText (info : OpInfo) (arg : Option TV) (markmsg : Option String) (line : 
     let l ← match arg with
       | none => pure l
       | some a =>
-        let r ← match info.name, a with
-          | "STRING", .str s | "BINSTRING", .str s | "SHORT_BINSTRING", .str s => strRepr true s
-          | _, _ => tvRepr a
+        let r ← argRepr info.name a
         pure (l ++ " " ++ r)
     match markmsg with
     | some m => return l ++ " " ++ m

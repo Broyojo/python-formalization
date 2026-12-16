@@ -563,7 +563,7 @@ theorem nl_not_mem_reprBody (q : UInt8) (hq : q = 0x22 ∨ q = 0x27) (b : Bytes)
 
 A reader that ignores escapes, skips the newline check or skips the closing-quote
 check fails. -/
-def ReadStringnlExact : Prop :=
+def ReadStringnlDefaults : Prop :=
   (∀ (q : UInt8) (b pre rest : Bytes), (q = 0x22 ∨ q = 0x27) →
     readStringnl pre.length (pre ++ (q :: reprBody q b ++ [q]) ++ nl :: rest) =
       .ok (latin1 b, pre.length + ((reprBody q b).length + 2) + 1)) ∧
@@ -622,7 +622,7 @@ theorem readStringnl_line (line pre rest : Bytes) (hn : nl ∉ line) :
     rw [tBind]
     cases escapeDecode 0 data <;> rfl
 
-theorem readStringnlExact_proven : ReadStringnlExact := by
+theorem readStringnlDefaults_proven : ReadStringnlDefaults := by
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · intro q b pre rest hq
     rw [readStringnl_quoted q _ pre rest hq (nl_not_mem_reprBody q hq b),
@@ -660,5 +660,272 @@ theorem readStringnlExact_proven : ReadStringnlExact := by
       rw [if_neg (by intro hb; exact h1 (beq_iff_eq.mp hb)),
         if_neg (by intro hb; exact h2 (beq_iff_eq.mp hb))]
     rw [hs]
+
+/-! ## `read_stringnl` with every argument its callers pass -/
+
+/-- What `read_stringnl` returns for the text `data` left once the quotes are handled:
+the bytes untouched when `decode` is false, else `codecs.escape_decode(data)[0]`
+decoded with `encoding` (`:360-361`), or the exception of either step. -/
+def stringnlValue : Bool → StrEnc → Bytes → Py TV
+  | false, _, data => .ok (.bytes data)
+  | true, enc, data =>
+    match escapeDecode 0 data with
+    | .error e => .error e
+    | .ok d =>
+      match decodeAs enc d with
+      | .ok s => .ok (.str s)
+      | .error e => .error e
+
+theorem readStringnlArgs_line (dec strip : Bool) (enc : StrEnc) (line pre rest : Bytes)
+    (hn : nl ∉ line) :
+    readStringnlArgs dec strip enc pre.length (pre ++ line ++ nl :: rest) =
+      match (if strip then stripQuotes line else .ok line) with
+      | .ok data => atPos (stringnlValue dec enc data) (pre.length + line.length + 1)
+      | .error e => .error e := by
+  unfold readStringnlArgs
+  rw [tBind, readRawnl_at pre line rest hn]
+  dsimp only
+  rw [tBind]
+  have hstep : readStringnlArgs.stripStep strip line
+      (pre.length + line.length + 1) (pre ++ line ++ nl :: rest) =
+      match (if strip then stripQuotes line else .ok line) with
+      | .ok data => .ok (data, pre.length + line.length + 1)
+      | .error e => .error e := by
+    unfold readStringnlArgs.stripStep
+    cases strip
+    · rfl
+    · simp only [if_true, tLift]
+      cases stripQuotes line <;> rfl
+  rw [hstep]
+  cases (if strip then stripQuotes line else .ok line) with
+  | error e => rfl
+  | ok data =>
+    dsimp only
+    unfold readStringnlArgs.decodeStep
+    cases dec
+    · rfl
+    · simp only [if_true, stringnlValue]
+      rw [tBind]
+      cases h1 : escapeDecode 0 data with
+      | error e => simp only [tLift]; rfl
+      | ok d =>
+        simp only [tLift]
+        rw [tBind]
+        cases h2 : decodeAs enc d <;> rfl
+
+/-- `read_stringnl(f, decode, stripquotes, encoding=enc)` (`Lib/pickletools.py:317-362`)
+for every `decode`, `stripquotes` and `encoding` its callers pass, on every line, at
+any position of any stream:
+
+* `nonl`: no newline before the end: `"no newline found when trying to read stringnl"`;
+* `verbatim`: with `stripquotes=False`, the whole line goes to the decode step;
+* `lone`: the one-byte line `'` or `"` gives `''` (`b''` without `decode`): `data[1:-1]`
+  of one byte is empty (3.15.2: `read_stringnl(io.BytesIO(b"'\n"))` is `''`);
+* `quoted`: a line `q + body + q` gives the decode step of `body`;
+* `onequote`: a line that starts with a quote and does not end with it raises
+  `"string quote %r not found at both ends of %r"`;
+* `noquote`: a line that starts with neither quote, the empty line included, raises
+  `"no string quotes around %r"`;
+* `callers`: `read_stringnl` with its defaults, `read_stringnl_noescape` (`:375`,
+  `stripquotes=False, encoding='utf-8'`) and the `decode=False, stripquotes=False` calls
+  of `read_decimalnl_short`, `read_decimalnl_long` and `read_floatnl` (`:764`, `:785`,
+  `:821`) are these instances.
+
+With `stripquotes=True`, every line is empty, one quote, or starts with a quote and
+ends with it or not, or starts with something else, so every line is pinned. The decode
+step is `stringnlValue`: the bytes untouched without `decode`, else `escape_decode` and
+then a strict decode with `encoding`. A reader that rejects a lone quote (as
+`load_string` does), escape-decodes without `decode`, strips quotes when told not to,
+or ignores `encoding` fails. -/
+def ReadStringnlArgsExact : Prop :=
+  (∀ (dec strip : Bool) (enc : StrEnc) (pre short : Bytes), nl ∉ short →
+    readStringnlArgs dec strip enc pre.length (pre ++ short) =
+      .error (.valueError "no newline found when trying to read stringnl")) ∧
+  (∀ (dec : Bool) (enc : StrEnc) (line pre rest : Bytes), nl ∉ line →
+    readStringnlArgs dec false enc pre.length (pre ++ line ++ nl :: rest) =
+      atPos (stringnlValue dec enc line) (pre.length + line.length + 1)) ∧
+  (∀ (dec : Bool) (enc : StrEnc) (q : UInt8) (pre rest : Bytes), (q = 0x22 ∨ q = 0x27) →
+    readStringnlArgs dec true enc pre.length (pre ++ [q] ++ nl :: rest) =
+      .ok ((if dec then TV.str [] else TV.bytes []), pre.length + 2)) ∧
+  (∀ (dec : Bool) (enc : StrEnc) (q : UInt8) (body pre rest : Bytes), (q = 0x22 ∨ q = 0x27) →
+    nl ∉ body →
+    readStringnlArgs dec true enc pre.length (pre ++ (q :: body ++ [q]) ++ nl :: rest) =
+      atPos (stringnlValue dec enc body) (pre.length + (body.length + 2) + 1)) ∧
+  (∀ (dec : Bool) (enc : StrEnc) (q : UInt8) (line pre rest : Bytes), (q = 0x22 ∨ q = 0x27) →
+    nl ∉ line → line.head? = some q → line.getLast? ≠ some q →
+    readStringnlArgs dec true enc pre.length (pre ++ line ++ nl :: rest) =
+      .error (.valueError "~string quote not found at both ends")) ∧
+  (∀ (dec : Bool) (enc : StrEnc) (line pre rest : Bytes), nl ∉ line →
+    line.head? ≠ some 0x22 → line.head? ≠ some 0x27 →
+    readStringnlArgs dec true enc pre.length (pre ++ line ++ nl :: rest) =
+      .error (.valueError "~no string quotes around")) ∧
+  asStr readStringnl = readStringnlArgs true true .latin1 ∧
+  asStr readStringnlNoescape = readStringnlArgs true false .utf8 ∧
+  (∀ enc : StrEnc, (do return TV.bytes (← readRawnl)) = readStringnlArgs false false enc)
+
+theorem stripQuotes_two (q : UInt8) (body : Bytes) (hq : q = 0x22 ∨ q = 0x27) :
+    stripQuotes (q :: body ++ [q]) = .ok body := by
+  have hg : (q :: body ++ [q]).getLast? = some q := List.getLast?_concat
+  have hh : (q :: body ++ [q]).head? = some q := rfl
+  have hd : ((q :: body ++ [q]).drop 1).dropLast = body := by simp
+  unfold stripQuotes
+  rw [hh, hg, hd]
+  rcases hq with e | e <;> subst e <;> rfl
+
+theorem readStringnlArgsExact_proven : ReadStringnlArgsExact := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro dec strip enc pre short h
+    have hd : (pre ++ short).drop pre.length = short := List.drop_left
+    have hl : (short.getLast? == some nl) ≠ true := by
+      intro hb
+      exact h (List.mem_of_getLast? (beq_iff_eq.mp hb))
+    unfold readStringnlArgs readRawnl
+    rw [tBind, tBind]
+    simp only [tReadline, hd, findIdx_none short h]
+    rw [if_neg hl]
+    rfl
+  · intro dec enc line pre rest hn
+    rw [readStringnlArgs_line dec false enc line pre rest hn]
+    rfl
+  · intro dec enc q pre rest hq
+    have hqn : q ≠ nl := by rcases hq with e | e <;> (rw [e]; decide)
+    have hn : nl ∉ [q] := by simp only [List.mem_singleton]; exact fun e => hqn e.symm
+    rw [readStringnlArgs_line dec true enc [q] pre rest hn]
+    have hs : stripQuotes [q] = .ok [] := by
+      unfold stripQuotes
+      rcases hq with e | e <;> subst e <;> rfl
+    simp only [if_true, hs]
+    have he : escapeDecode 0 [] = .ok [] := by rw [escapeDecode.eq_def]
+    have hu : utf8Dec false [] = some [] := by decide
+    have hl : pre.length + [q].length + 1 = pre.length + 2 := rfl
+    rw [hl]
+    cases dec <;> cases enc <;> simp only [stringnlValue, he, decodeAs, hu, atPos] <;> rfl
+  · intro dec enc q body pre rest hq hn
+    have hqn : q ≠ nl := by rcases hq with e | e <;> (rw [e]; decide)
+    have hl : nl ∉ q :: body ++ [q] := by
+      simp only [List.cons_append, List.mem_cons, List.mem_append, List.mem_singleton, not_or,
+        List.not_mem_nil, or_false]
+      exact ⟨fun e => hqn e.symm, hn, fun e => hqn e.symm⟩
+    rw [readStringnlArgs_line dec true enc _ pre rest hl]
+    simp only [if_true, stripQuotes_two q body hq]
+    have hlen : (q :: body ++ [q]).length = body.length + 2 := by simp
+    rw [hlen]
+  · intro dec enc q line pre rest hq hn hh hl
+    rw [readStringnlArgs_line dec true enc line pre rest hn]
+    have hs : stripQuotes line = .error (.valueError "~string quote not found at both ends") := by
+      unfold stripQuotes
+      rcases hq with e | e <;> subst e
+      · rw [hh]
+        simp only [beq_self_eq_true, if_true]
+        rw [if_neg (by intro hb; exact hl (beq_iff_eq.mp hb))]
+      · rw [hh]
+        simp only [show (some (0x27 : UInt8) == some 0x22) = false from rfl, beq_self_eq_true,
+          Bool.false_eq_true, if_false, if_true]
+        rw [if_neg (by intro hb; exact hl (beq_iff_eq.mp hb))]
+    simp only [if_true, hs]
+  · intro dec enc line pre rest hn h1 h2
+    rw [readStringnlArgs_line dec true enc line pre rest hn]
+    have hs : stripQuotes line = .error (.valueError "~no string quotes around") := by
+      unfold stripQuotes
+      rw [if_neg (by intro hb; exact h1 (beq_iff_eq.mp hb)),
+        if_neg (by intro hb; exact h2 (beq_iff_eq.mp hb))]
+    simp only [if_true, hs]
+  · funext pos d
+    unfold asStr readStringnl readStringnlArgs readStringnlArgs.stripStep
+      readStringnlArgs.decodeStep
+    simp only [if_true, bind_assoc, decodeAs, tLift_pure, pure_bind]
+  · funext pos d
+    unfold asStr readStringnlNoescape readStringnlArgs readStringnlArgs.stripStep
+      readStringnlArgs.decodeStep
+    simp only [if_true, Bool.false_eq_true, if_false, bind_assoc, pure_bind]
+    rw [tBind, tBind]
+    cases readRawnl pos d with
+    | error e => rfl
+    | ok r =>
+      obtain ⟨data, p1⟩ := r
+      dsimp only
+      rw [tBind, tBind]
+      simp only [tLift]
+      cases escapeDecode 0 data with
+      | error e => rfl
+      | ok dd =>
+        dsimp only
+        rw [tBind, tBind]
+        simp only [decodeAs]
+        cases utf8Dec false dd with
+        | none => rfl
+        | some x => rfl
+  · intro enc
+    funext pos d
+    unfold readStringnlArgs readStringnlArgs.stripStep readStringnlArgs.decodeStep
+    simp only [Bool.false_eq_true, if_false, bind_assoc, pure_bind]
+
+/-- `read_stringnl` with its defaults, every line, and with every argument its callers
+pass (`ReadStringnlArgsExact`). -/
+def ReadStringnlExact : Prop := ReadStringnlDefaults ∧ ReadStringnlArgsExact
+
+theorem readStringnlExact_proven : ReadStringnlExact :=
+  ⟨readStringnlDefaults_proven, readStringnlArgsExact_proven⟩
+
+/-! ## `read_floatnl` -/
+
+/-- `read_floatnl` (`Lib/pickletools.py:815-822`), every outcome at any position of any
+stream:
+
+* `line`: on a complete line, `float()` of the line's bytes without the newline: the
+  binary64 model of `PyFloat_FromString` on bytes (`U.floatOfBytes`, the same `float()`
+  the unpickler's `load_float` calls, `U.LoadFloatSpec`), with its
+  `"could not convert string to float: %R"` of the bytes; the result is kept as the
+  eight big-endian bytes of the float, and the reader stops after the newline;
+* `nonl`: no newline: `read_stringnl`'s `"no newline found when trying to read stringnl"`;
+* witnesses run on 3.15.2: the docstring's `b"-1.25\n6"` gives `-1.25` and stops before
+  `6`; `b"\xa01\n"` raises `ValueError("could not convert string to float: b'\\xa01'")`
+  (`float('\xa01')` of the latin-1 text would be `1.0`); `b"\\x31\n"` raises (escape
+  decoding would give `1.0`); `b"1_0\n"` gives `10.0`.
+
+A reader that decodes the line to `str` first, undoes escapes, accepts a missing
+newline or parses an int fails. -/
+def ReadFloatnlExact : Prop :=
+  (∀ line pre rest : Bytes, nl ∉ line →
+    readFloatnl pre.length (pre ++ line ++ nl :: rest) =
+      match U.floatOfBytes line with
+      | .ok x => .ok (.float (beBytes8 x.bits), pre.length + line.length + 1)
+      | .error e => .error e) ∧
+  (∀ pre short : Bytes, nl ∉ short →
+    readFloatnl pre.length (pre ++ short) =
+      .error (.valueError "no newline found when trying to read stringnl")) ∧
+  readFloatnl 0 [0x2d, 0x31, 0x2e, 0x32, 0x35, nl, 0x36] =
+    .ok (.float [0xbf, 0xf4, 0, 0, 0, 0, 0, 0], 6) ∧
+  readFloatnl 0 [0xa0, 0x31, nl] =
+    .error (.valueError "could not convert string to float: b'\\xa01'") ∧
+  readFloatnl 0 [0x5c, 0x78, 0x33, 0x31, nl] =
+    .error (.valueError "could not convert string to float: b'\\\\x31'") ∧
+  readFloatnl 0 [0x31, 0x5f, 0x30, nl] = .ok (.float [0x40, 0x24, 0, 0, 0, 0, 0, 0], 4)
+
+theorem readFloatnl_line (line pre rest : Bytes) (hn : nl ∉ line) :
+    readFloatnl pre.length (pre ++ line ++ nl :: rest) =
+      match U.floatOfBytes line with
+      | .ok x => .ok (.float (beBytes8 x.bits), pre.length + line.length + 1)
+      | .error e => .error e := by
+  unfold readFloatnl
+  rw [tBind, readRawnl_at pre line rest hn]
+  dsimp only
+  rw [tBind]
+  simp only [tLift]
+  cases U.floatOfBytes line <;> rfl
+
+theorem readFloatnlExact_proven : ReadFloatnlExact := by
+  refine ⟨readFloatnl_line, ?_, ?_, ?_, ?_, ?_⟩
+  · intro pre short h
+    have hd : (pre ++ short).drop pre.length = short := List.drop_left
+    have hl : (short.getLast? == some nl) ≠ true := by
+      intro hb
+      exact h (List.mem_of_getLast? (beq_iff_eq.mp hb))
+    unfold readFloatnl readRawnl
+    rw [tBind, tBind]
+    simp only [tReadline, hd, findIdx_none short h]
+    rw [if_neg hl]
+    rfl
+  all_goals decide +kernel
 
 end PyLean.Pickle
