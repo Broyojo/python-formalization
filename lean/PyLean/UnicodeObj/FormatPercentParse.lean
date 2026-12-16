@@ -807,4 +807,105 @@ theorem percentArgParseSpec_proven : PercentArgParseSpec := by
         simp only [bind, Except.bind] at hb
         exact hb
 
+/-! ## Wrong parsers the property rejects
+
+Each is a plausible misreading of :464-671. `percentArgParseSpec_proven` equates the model with the
+reference, so each is refuted below against the model on one directive, whose value under the model
+is the one 3.15.2 gives (`argParse_cpython`, each run on 3.15.2 through `%`):
+
+```
+'%(a(b)c)s' % {'a(b)c': 'v'} -> 'v'
+'%.2147483648s' % ('a',) -> ValueError: precision too big at position 0
+'%05d' % (3,) -> '00003'          '%ld' % (5,) -> '5'          '%.*s' % (-1, 'ab') -> ''
+```
+-/
+
+/-- The stages of `formatArgParse` with the key, precision and end stages replaceable. -/
+def parseWith (key : Nat → Nat → FParse → Py FParse) (prec : Nat → FParse → Py FParse)
+    (fin : Nat → FParse → Py FParse) (p : FParse) : Py FParse := do
+  let fuel := p.rest.length + 1
+  let start := p.arg.fmtstart
+  let p ← key fuel start p
+  let p := parseFlagsLoop fuel p
+  let p ← parseWidthArg fuel p
+  let p ← prec fuel p
+  fin start p
+
+/-- The key ends at the first `)`, nested parentheses not counted. -/
+def wrongArgParse1 : FParse → Py FParse :=
+  parseWith (fun fuel start p =>
+    if p.arg.ch == 40 then
+      match p.ctx.dict with
+      | none => parseKey fuel start p
+      | some m =>
+        let r := p.rest.tail
+        if r.contains 41 then do
+          let key := r.takeWhile (· != 41)
+          let v ← m.getItem key
+          .ok ({ p with rest := (r.dropWhile (· != 41)).tail,
+                        arg := { p.arg with key := some key, ch := 41 },
+                        ctx := { p.ctx with cur := .single v, arglen := -3, argidx := -4 } } : FParse)
+        else .error (.valueError s!"stray % or incomplete format key at position {start}")
+    else parseKey fuel start p) parsePrecArg parseEnd
+
+/-- The precision is bounded by `PY_SSIZE_T_MAX`, as the width is, not by `INT_MAX`. -/
+def wrongArgParse2 : FParse → Py FParse :=
+  parseWith parseKey (fun fuel p =>
+    if p.arg.ch == 46 then
+      let q := ({ p with arg := { p.arg with prec := 0 } } : FParse).next
+      if isAsciiDigit q.arg.ch then do
+        let (v, p') ← digitsLoop ssizeMax s!"precision too big at position {q.arg.fmtstart}" fuel
+          ((q.arg.ch : Int) - 48) q
+        .ok { p' with arg := { p'.arg with prec := v } }
+      else parsePrecArg fuel p
+    else parsePrecArg fuel p) parseEnd
+
+/-- `0` is not a flag. -/
+def wrongArgParse3 (p : FParse) : Py FParse :=
+  (fun q : FParse => { q with arg := { q.arg with flags := { q.arg.flags with zero := false } } }) <$>
+    formatArgParse p
+
+/-- The length modifier `h`, `l`, `L` is not skipped. -/
+def wrongArgParse4 : FParse → Py FParse :=
+  parseWith parseKey parsePrecArg fun start p =>
+    if p.exhausted then .error (.valueError s!"stray % at position {start}") else .ok p
+
+/-- A negative `*` precision is refused like one too big. -/
+def wrongArgParse5 : FParse → Py FParse :=
+  parseWith parseKey (fun fuel p => do
+    let q ← parsePrecArg fuel p
+    if p.arg.ch == 46 && q.ctx != p.ctx && q.arg.prec == 0 then
+      .error (formatErr .overflowError q.ctx q.arg "too big for precision")
+    else .ok q) parseEnd
+
+/-- The entry state `unicode_format_arg` gives the parser for the text `t` after a `%` at 0. -/
+def parseAt (t : List Nat) (ctx : FCtx) : FParse :=
+  { arg := { ch := t.headD 0, fmtstart := 0 }, rest := t, exhausted := false, ctx := ctx }
+
+/-- The context `PyUnicode_Format` makes for a `dict`. -/
+def dictCtx (items : List (Str × FObj)) : FCtx :=
+  { cur := (FArgs.dict items).self, arglen := -1, argidx := -2, dict := (FArgs.dict items).dictOf }
+
+theorem argParse_cpython :
+    pyUnicodeFormat (lit "%(a(b)c)s") (.dict [(lit "a(b)c", .str (lit "v"))]) = .ok (lit "v") ∧
+    pyUnicodeFormat (lit "%.2147483648s") (.tuple [.str (lit "a")]) =
+      .error (.valueError "precision too big at position 0") ∧
+    pyUnicodeFormat (lit "%05d") (.tuple [.int 3]) = .ok (lit "00003") ∧
+    pyUnicodeFormat (lit "%ld") (.tuple [.int 5]) = .ok (lit "5") ∧
+    pyUnicodeFormat (lit "%.*s") (.tuple [.int (-1), .str (lit "ab")]) = .ok [] := by
+  decide +kernel
+
+theorem wrongArgParse_rejected :
+    wrongArgParse1 (parseAt (lit "(a(b)c)s") (dictCtx [(lit "a(b)c", .str (lit "v"))])) ≠
+      formatArgParse (parseAt (lit "(a(b)c)s") (dictCtx [(lit "a(b)c", .str (lit "v"))])) ∧
+    wrongArgParse2 (parseAt (lit ".2147483648s") (tupleCtx [.str (lit "a")] 0 none)) ≠
+      formatArgParse (parseAt (lit ".2147483648s") (tupleCtx [.str (lit "a")] 0 none)) ∧
+    wrongArgParse3 (parseAt (lit "05d") (tupleCtx [.int 3] 0 none)) ≠
+      formatArgParse (parseAt (lit "05d") (tupleCtx [.int 3] 0 none)) ∧
+    wrongArgParse4 (parseAt (lit "ld") (tupleCtx [.int 5] 0 none)) ≠
+      formatArgParse (parseAt (lit "ld") (tupleCtx [.int 5] 0 none)) ∧
+    wrongArgParse5 (parseAt (lit ".*s") (tupleCtx [.int (-1), .str (lit "ab")] 0 none)) ≠
+      formatArgParse (parseAt (lit ".*s") (tupleCtx [.int (-1), .str (lit "ab")] 0 none)) := by
+  decide +kernel
+
 end PyLean.UnicodeObj
