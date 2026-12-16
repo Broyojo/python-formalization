@@ -11,6 +11,7 @@ import PyLean.JsonMod.ToolProps
 import PyLean.JsonMod.EncSize
 import PyLean.JsonMod.DecRecProps
 import PyLean.JsonMod.EncFullRefute
+import PyLean.JsonMod.ModGetattr
 
 /-!
 `Lib/json/` against `Modules/_json.c`, CPython 3.15.2.
@@ -254,6 +255,12 @@ def entries : List Entry := [
     source := "invariant: C/Python twins", status := .proven
     prop := ``LoadsApiTwins, thm := some ``loadsApiTwins_proven
     notes := "Type invariant: the document has at most sys.maxsize characters. Messages differ only as in json-loads-twins-scan. bytes.decode with surrogatepass is modelled for the eight encodings detect_encoding returns; UnicodeDecodeError matches on class." },
+  { id := "json-module-getattr", pyFile := "Lib/json/__init__.py"
+    pyFns := ["__getattr__"]
+    statement := "json.__getattr__(name), for every str name, warn callback and interpreter version: __version__ goes through warnings._deprecated('__version__', remove=(3, 20)), so before 3.20 final one DeprecationWarning \"'__version__' is deprecated and slated for removal in Python 3.20\" at stacklevel 3, then \"2.0.9\" (or warn's exception, when the warning is an error), and from 3.20 final RuntimeError; any other name raises AttributeError(\"module 'json' has no attribute \" + repr(name)) with no warning."
+    source := "Lib/json/__init__.py:389-395; Lib/_py_warnings.py:873-892 (warn-deprecated-fn-exact)", status := .proven
+    prop := ``JsonGetattrSpec, thm := some ``jsonGetattr_proven
+    notes := "Run on 3.15.2: json.__version__ warns and is '2.0.9'; under an error filter it raises DeprecationWarning; json.__getattr__(\"a'b\") and a lone surrogate name give the repr in the AttributeError. Wrong bodies rejected: no warning, remove=(3, 19) (message 3.19), the name without !r, __version__ as an AttributeError. Difftest json getattr calls json.__getattr__ directly (the module lookup calls it only for names the globals lack) under the always, ignore and error filters, comparing the outcome and the warnings recorded." },
   { id := "json-loads-rejects", pyFile := "Lib/json/__init__.py"
     pyFns := ["loads"]
     statement := "json.loads rejects an argument that is not str, bytes or bytearray with TypeError naming its type, and a str with a leading U+FEFF with JSONDecodeError at pos 0, whatever the options."

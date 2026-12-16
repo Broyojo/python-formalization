@@ -2,6 +2,7 @@ import PyLean.DiffCore
 import PyLean.JsonMod.Tool
 import PyLean.JsonMod.DecRecProps
 import PyLean.JsonMod.EncFullRefute
+import PyLean.JsonMod.ModGetattr
 
 /-!
 Differential-testing handler for `json` cases (`"mod": "json"`).
@@ -563,6 +564,22 @@ def run (fn : String) (j : Json) : Except String Json := do
     | "list" => return encXR showC (dumpsCX base room (nestL (n - 1)))
     | "dict" => return encXR showC (dumpsCX base room (nestD (n - 1)))
     | _ => return encXR showC (dumpsCX (chainCfg base (n - 1)) room (.other 0 tObj))
+  | "getattr" =>
+    -- `json.__getattr__(name)` under the filter action `act`: the warnings recorded, and the outcome.
+    let name ← decStr (← field j "name")
+    let act ← getStr j "act"
+    let v : CoreLibs.Warn.Depr.Ver := ⟨3, 15, "final"⟩
+    -- A probe run records the one `warn` call, if any; the real run applies the filter.
+    let probe := jsonGetattr (fun m c _ => .error (.named "__warn" (c ++ "\n" ++ m))) v name
+    let ws : List Json := match probe with
+      | .error (.named "__warn" s) =>
+        match s.splitOn "\n" with
+        | c :: rest => if act == "always" then [Json.arr #[toJson c, toJson ("\n".intercalate rest)]] else []
+        | [] => []
+      | _ => []
+    let warn : String → String → Int → Py Unit := fun m c _ =>
+      if act == "error" then .error (.named c m) else .ok ()
+    return Json.mkObj [("ok", Json.arr #[encPy toJson (jsonGetattr warn v name), Json.arr ws.toArray])]
   | "colorize" =>
     return Json.mkObj [("ok", encStr (colorizeJson testTheme (← decStr (← field j "s"))))]
   | "tool" =>

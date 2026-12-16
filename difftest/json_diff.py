@@ -1156,9 +1156,14 @@ def gen_case(rng):
         c["key_sep"] = {"s": c["key_sep"]} if rng.random() < 0.95 else {"other": rng.choice(["int", *LONG_TYPES])}
         c["item_sep"] = {"s": c["item_sep"]} if rng.random() < 0.95 else {"other": rng.choice(["int", *LONG_TYPES])}
         return c
-    if r < 0.99:
+    if r < 0.985:
         s = rng.choice([gen_doc(rng), tool_text(rng), rand_text(rng, 5)])
         return {"mod": "json", "fn": "colorize", "s": cps(s)}
+    if r < 0.99:
+        name = rng.choice(["__version__", "__version__", "__version_", "__Version__", "_version__", "", "x",
+                           "dumps", "a'b", 'a"b', "a'\"b", "\udc80", "\xe9", "\n", "\x7f", "\U0001f600",
+                           "__version__\x00", " __version__"])
+        return {"mod": "json", "fn": "getattr", "name": cps(name), "act": rng.choice(["always", "ignore", "error"])}
     s = tool_text(rng)
     indent = rng.choice([4, 4, 0, 2, -1, "\t", None])
     return {"mod": "json", "fn": "tool", "s": cps(s), "sort_keys": rng.random() < 0.3,
@@ -1342,6 +1347,15 @@ def run_python(c):
                 return {"ok": conv(dec.decode(s))}
             v, end = dec.raw_decode(s, int(c["idx"]))
             return {"ok": [conv(v), str(end)]}
+        if fn == "getattr":
+            name = "".join(map(chr, c["name"]))
+            with warnings.catch_warnings(record=True) as ws:
+                warnings.simplefilter(c["act"])
+                try:
+                    r = {"ok": json.__getattr__(name)}
+                except Exception as e:
+                    r = {"exc": type(e).__name__, "msg": str(e)}
+            return {"ok": [r, [[w.category.__name__, str(w.message)] for w in ws]]}
         if fn == "scanstr_py":
             v, end = pyjson.decoder.py_scanstring("".join(map(chr, c["s"])), int(c["end"]), c["strict"])
             return {"ok": [cps(v), str(end)]}
