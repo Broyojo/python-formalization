@@ -345,7 +345,7 @@ def b2aB32 (d : Data) (padded : Bool) (wrapcol : Int) (alpha : Option Data) : Py
 /-- `pow85`, `Modules/binascii.c:248`. -/
 def pow85 (n : Nat) : Nat := 85 ^ n
 
-/-- `canonical_top / pow85[n_pad] != leftchar / pow85[n_pad]`, `Modules/binascii.c:1229-1233`. -/
+/-- `canonical_top / pow85[n_pad] != leftchar / pow85[n_pad]`, `Modules/binascii.c:1228-1233` (a2b_ascii85) and `:1507-1512` (a2b_base85). -/
 def nonCanon (left chunk : Nat) : Bool :=
   let n := 4 - chunk
   let top := left / 2 ^ (n * 8) * 2 ^ (n * 8)

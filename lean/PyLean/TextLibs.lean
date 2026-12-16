@@ -6,6 +6,7 @@ import PyLean.TextLibs.BinasciiA85
 import PyLean.TextLibs.BinasciiB32c
 import PyLean.TextLibs.BinasciiB32d
 import PyLean.TextLibs.BinasciiA85b
+import PyLean.TextLibs.BinasciiB85g
 import PyLean.TextLibs.BinasciiCrc
 import PyLean.TextLibs.CsvRoundTrip
 import PyLean.TextLibs.ReParseProps
@@ -1382,7 +1383,12 @@ def binasciiExactEntries : List Entry := [
     statement := "a2b_ascii85(s, foldspaces=, adobe=, ignorechars=, canonical=) is specA85 for every byte string and every option: with adobe, b'~>' required at the end and a leading b'<~' dropped; the ignorechars bytes that are not digits or folds taken out; then by groups: z (y with foldspaces) is four zero (space) bytes, five digits a word refused at 2**32 ('Ascii85 overflow') and, with canonical, at 0 ('use z'); a fold or other byte after fewer than five digits refused with its message; the last group of m digits padded with u, refused on overflow, at m = 1 (Incomplete) and with canonical on non-encoder digits (Non-zero padding bits), giving m - 1 bytes."
     source := "Modules/binascii.c:1071-1255; docs of a2b_ascii85 (foldspaces, adobe, ignorechars, canonical)", status := .proven
     prop := ``A85Exact, thm := some ``a85Exact_proven
-    notes := "specA85 (TextLibs/BinasciiA85b.lean) reads the input by groups with takeWhile, not a byte at a time; the proof goes through a85_filter (exact, no message has a position). Wrong bodies rejected on 3.15.2 by decide witnesses: the frame kept (b'<~z!!~>'), no all-zero check under canonical (b'!!!!!'), a fold accepted inside a group (b'!!z'), a one-digit group accepted (b'!'), overflow unchecked (b'uuuuu'), the padding-bits check missing (b'!#'), y folded without foldspaces." }
+    notes := "specA85 (TextLibs/BinasciiA85b.lean) reads the input by groups with takeWhile, not a byte at a time; the proof goes through a85_filter (exact, no message has a position). Wrong bodies rejected on 3.15.2 by decide witnesses: the frame kept (b'<~z!!~>'), no all-zero check under canonical (b'!!!!!'), a fold accepted inside a group (b'!!z'), a one-digit group accepted (b'!'), overflow unchecked (b'uuuuu'), the padding-bits check missing (b'!#'), y folded without foldspaces." },
+  { id := "textlibs-binascii-base85-filter", pyFile := "Modules/binascii.c", pyFns := ["binascii_a2b_base85_impl"]
+    statement := "a2b_base85(s, alphabet=a, ignorechars=g, canonical=k) gives the bytes of a2b_base85 on s with the ignored bytes (non-alphabet bytes in g) removed and no ignorechars, or the same error, up to the position named in a 'bad Base85 character' or 'Base85 overflow' message; for every byte string and every option."
+    source := "Modules/binascii.c:1404-1534; docs of a2b_base85 (ignorechars)", status := .proven
+    prop := ``B85FilterLaw, thm := some ``b85FilterLaw_proven
+    notes := "TextLibs/BinasciiB85g.lean; keeps the error kind, which b85_filter (toOption) did not. Ignored bytes inside a group, in the last group and after it. Wrong bodies rejected on 3.15.2 by decide witnesses: a group restarted at an ignored byte (b'0\\n0' is b'\\x00'), chunk_len counting a trailing ignored byte (b'000\\n' is two bytes), positions taken from the filtered input (b' ~~~~~' says byte 5, b'\\n\"' says position 1). The overflow position is (raw index of the fifth digit) // 5 * 5, so with ignored bytes it need not be where the hunk starts (b' ~~~~~' says 5; the hunk starts at 1); cosmetic, not recorded as a bug." }
 ]
 
 def entries : List Entry := [
