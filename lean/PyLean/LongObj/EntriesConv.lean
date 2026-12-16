@@ -96,6 +96,48 @@ def BoolInvertExact : Prop :=
 theorem boolInvertExact_proven : BoolInvertExact :=
   ⟨rfl, rfl, boolInvert_spec⟩
 
+/-- What `repr` of a constructor result shows: the text of the `bool`, or the exception. -/
+def reprOf (r : Py Bool) : Py String :=
+  match r with
+  | .ok b => .ok (boolRepr b)
+  | .error e => .error e
+
+/-- `bool_repr`, boolobject.c:14-17: the text is `"True"` exactly for `True` and `"False"` exactly
+for `False` (the spelling of the two constants), and `repr(bool(x))` through vectorcall is
+`"True"` exactly when `x` is true, `"False"` exactly when it is false, and the exception of
+`x.__bool__` otherwise, for every argument type and truth oracle. Swapped branches, the int
+repr `"1"`/`"0"`, lower-case text and a constant text each fail. -/
+def BoolReprExact : Prop :=
+  (∀ v : Bool, (boolRepr v = "True" ↔ v = true) ∧ (boolRepr v = "False" ↔ v = false)) ∧
+  ∀ (α : Type) (isTrue : α → Py Bool) (x : α),
+    (reprOf (boolVectorcall isTrue [x] false) = .ok "True" ↔ isTrue x = .ok true) ∧
+    (reprOf (boolVectorcall isTrue [x] false) = .ok "False" ↔ isTrue x = .ok false) ∧
+    (∀ e, reprOf (boolVectorcall isTrue [x] false) = .error e ↔ isTrue x = .error e)
+
+theorem boolReprExact_proven : BoolReprExact := by
+  refine ⟨fun v => by cases v <;> decide, fun α isTrue x => ?_⟩
+  cases h : isTrue x with
+  | error e =>
+    simp [reprOf, boolVectorcall, h]
+  | ok t =>
+    cases t <;> simp [reprOf, boolVectorcall, h, boolFromLong, boolRepr]
+
+/-- `PyBool_FromLong(ok)`, boolobject.c:21-24, for every C `long` (64-bit, LP64): `True` exactly
+when `ok` is not 0, so a negative value, an even value and a value with no low 32 bits are all
+`True`; and the constructors, which pass it 0 or 1, return the truth value itself: `bool(x)` is
+`x.__bool__()`'s answer or exception, `bool()` is `False`. `ok > 0`, `ok & 1`, `(int)ok != 0` and
+`ok == 1` each fail. -/
+def BoolFromLongExact : Prop :=
+  (∀ ok : Int, -2 ^ 63 ≤ ok → ok < 2 ^ 63 → (boolFromLong ok = true ↔ ok ≠ 0)) ∧
+  ∀ (α : Type) (isTrue : α → Py Bool),
+    (∀ x : α, boolVectorcall isTrue [x] false = isTrue x) ∧ boolVectorcall isTrue [] false = .ok false
+
+theorem boolFromLongExact_proven : BoolFromLongExact := by
+  refine ⟨fun ok _ _ => by simp [boolFromLong], fun α isTrue => ⟨fun x => ?_, rfl⟩⟩
+  cases h : isTrue x with
+  | error e => simp [boolVectorcall, h]
+  | ok t => cases t <;> simp [boolVectorcall, h, boolFromLong]
+
 /-- `&`, `|`, `^` on bools and ints: the bits of the operation on the values, a `bool`
 exactly when both operands are, and `NotImplemented` beside any other object. -/
 def BoolOpsExact : Prop :=
@@ -152,6 +194,16 @@ def entriesConv : List Entry := [
     statement := "repr gives True or False; ~v is -int(v)-1, or the DeprecationWarning when warnings are errors."
     source := "boolobject.c:14-17, :71-84", status := .proven
     prop := ``BoolInvertExact, thm := some ``boolInvertExact_proven },
+  { id := "bool-repr", pyFile := "Objects/boolobject.c", pyFns := ["bool_repr"]
+    statement := "repr of a bool is \"True\" exactly for True and \"False\" exactly for False; repr(bool(x)) is \"True\" exactly when x is true, \"False\" exactly when false, else the exception of x.__bool__, for every argument type and truth oracle."
+    source := "boolobject.c:14-17; stdtypes: Boolean type (the two constants True and False)", status := .proven
+    prop := ``BoolReprExact, thm := some ``boolReprExact_proven
+    notes := "Run on 3.15.2: repr(True), repr(False), repr(bool([])), repr(bool([0])); a raising __bool__ propagates. Wrong bodies rejected: swapped branches, the int repr 1/0, lower-case true/false, always \"True\". Difftest longobj bool_repr, and bool_fromlong (repr of the result)." },
+  { id := "bool-from-long", pyFile := "Objects/boolobject.c", pyFns := ["PyBool_FromLong"]
+    statement := "PyBool_FromLong(ok) is True exactly when ok is not 0, for every 64-bit C long; through bool_vectorcall, bool(x) is the truth value of x or its exception, and bool() is False."
+    source := "boolobject.c:21-24; C API docs: PyBool_FromLong returns Py_True or Py_False depending on the truth value of v", status := .proven
+    prop := ``BoolFromLongExact, thm := some ``boolFromLongExact_proven
+    notes := "Run on 3.15.2 through ctypes (argtypes c_long): -1, 2, 2**32 and -2**63 give True, 0 gives False. Wrong bodies rejected: ok > 0 (-1), ok & 1 (2), a 32-bit truncation (2**32), ok == 1 (2). Difftest longobj bool_fromlong calls the C function over the C long range. LP64 assumed (on Windows long is 32-bit)." },
   { id := "bool-ops", pyFile := "Objects/boolobject.c", pyFns := ["bool_and", "bool_or", "bool_xor"]
     statement := "&, | and ^ on bools and ints have the bits of the operation on the values, return a bool exactly when both operands are, and give NotImplemented beside any other object."
     source := "stdtypes: boolean type", status := .proven

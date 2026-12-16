@@ -163,6 +163,9 @@ def run (fn : String) (j : Json) : Except String Json := do
     return encPy id (.ok (Json.arr vals.toArray))
   | "int_info" => return encPy toJson (.ok intInfo)
   | "bool_repr" => return encPy toJson (.ok (boolRepr (← getBool j "a")))
+  | "bool_fromlong" =>
+    let b := boolFromLong (← getInt j "a")
+    return encPy id (.ok (Json.arr #[toJson b, toJson (boolRepr b)]))
   | "bool_invert" => encResult toJson (boolInvert false (← getBool j "a"))
   | "bool_op" =>
     let operand (key : String) : Except String BoolOperand := do

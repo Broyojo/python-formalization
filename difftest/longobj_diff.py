@@ -28,6 +28,8 @@ for _name, _res in [("PyLong_AsLong", ctypes.c_long), ("PyLong_AsInt", ctypes.c_
                     ("PyLong_AsUnsignedLongLongMask", ctypes.c_ulonglong)]:
     getattr(API, _name).restype = _res
     getattr(API, _name).argtypes = [ctypes.py_object]
+API.PyBool_FromLong.restype = ctypes.py_object
+API.PyBool_FromLong.argtypes = [ctypes.c_long]
 API.PyLong_AsLongAndOverflow.restype = ctypes.c_long
 API.PyLong_AsLongAndOverflow.argtypes = [ctypes.py_object, ctypes.POINTER(ctypes.c_int)]
 API.PyLong_AsLongLongAndOverflow.restype = ctypes.c_longlong
@@ -147,7 +149,7 @@ def gen_case(rng):
                      "true_div", "true_div", "true_div", "as_double", "as_double", "from_double",
                      "true_div_round", "as_double_round",
                      "as_int", "as_ssize", "as_ulong", "as_size_t", "as_mask", "from_c", "get_sign",
-                     "bit_length", "bit_count", "hash", "bool_repr", "bool_invert", "bool_op",
+                     "bit_length", "bit_count", "hash", "bool_repr", "bool_invert", "bool_op", "bool_fromlong",
                      "as_longlong_overflow", "richcmp", "richcmp", "byte_array_w"])
     c = {"mod": "longobj", "fn": fn}
     if fn == "compact":
@@ -273,6 +275,11 @@ def gen_case(rng):
         c["a"] = rng.choice([v, -v, P63, P64 - 1, -P63])
     elif fn in ("bool_repr", "bool_invert"):
         c["a"] = rng.random() < 0.5
+    elif fn == "bool_fromlong":
+        # Every C long; ok > 0, ok & 1 and a 32-bit truncation each differ somewhere here.
+        v = rng.choice([0, 1, 2, 3, 255, 256, 1 << 31, 1 << 32, (1 << 32) + 1, 1 << 62, P63 - 1,
+                        rng.randrange(P63), rng.randrange(1 << 33)])
+        c["a"] = rng.choice([v, -v, -P63])
     elif fn == "bool_op":
         c["op"] = rng.choice(["and", "or", "xor"])
         c["a"] = rng.choice([True, False, edge_int(rng), 0, 1])
@@ -472,6 +479,10 @@ def run_python(c):
             return list(sys.int_info)
         if fn == "bool_repr":
             return repr(a)
+        if fn == "bool_fromlong":
+            r = API.PyBool_FromLong(a)
+            assert r is True or r is False
+            return [r, repr(r)]
         if fn == "bool_invert":
             return ~a
         if fn == "bool_op":
