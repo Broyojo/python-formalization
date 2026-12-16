@@ -97,7 +97,7 @@ def cutUtf8 : Nat → List Char → List Char
 
 /-- `'%.<n>s'` of a `tp_name` in `PyErr_Format`: `unicode_fromformat_write_utf8`
 (Objects/unicodeobject.c:2623-2661) reads at most `n` bytes and, when it stops at the
-precision, drops an incomplete UTF-8 sequence at the cut (`pconsumed`, :2636-2645). So the
+precision, drops an incomplete UTF-8 sequence at the cut (`pconsumed`, :2637-2644). So the
 shown name is the longest prefix of whole characters whose UTF-8 fits in `n` bytes
 (`tp_name` is UTF-8 with no NUL or surrogate). -/
 def tpCut (n : Nat) (ty : String) : String := String.ofList (cutUtf8 n ty.toList)

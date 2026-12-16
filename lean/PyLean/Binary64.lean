@@ -234,12 +234,12 @@ def entries : List Entry := [
     status := .proven, prop := ``FloatIntCompareExact, thm := some ``floatIntCompareExact_proven },
   { id := "float-as-double", pyFile := floatFile, pyFns := ["PyFloat_AsDouble"]
     statement := "For every object and every slot result: PyFloat_AsDouble returns a float's value (a subclass too, whatever its __float__); otherwise a __float__ that raises propagates, an exact float result is taken, a float subclass result raises the DeprecationWarning under an error filter and is taken otherwise, any other result is TypeError; with no __float__, __index__ goes through _PyNumber_Index (its exception, a non-int result or an int subclass under an error filter raising) and PyLong_AsDouble; with neither it is TypeError('must be real number, not T'), T the tp_name cut by %.50s to the whole characters whose UTF-8 fits in 50 bytes (a character straddling byte 50 dropped; witnesses 'é'*30 and 'A'*49+'é', checked on 3.15.2, in tpName_cut_bytes)."
-    source := "Doc/c-api/float.rst, PyFloat_AsDouble; floatobject.c:247-303; abstract.c:1410-1453; unicodeobject.c:2623-2661"
+    source := "Doc/c-api/float.rst, PyFloat_AsDouble; floatobject.c:247-303; abstract.c:1410-1449; unicodeobject.c:2623-2661"
     status := .proven, prop := ``AsDoubleSpec, thm := some ``asDoubleSpec_proven
     notes := "Smoke-tested on 3.15.2 through math.nextafter: a __float__ raising KeyError propagates; under warnings.simplefilter('error') a __float__ returning a float subclass raises DeprecationWarning." },
   { id := "float-number-index", pyFile := floatFile, pyFns := []
     statement := "_PyNumber_Index, as PyFloat_AsDouble, PyNumber_Float and round use it: an int gives its value; otherwise no __index__ is TypeError (the tp_name cut by %.200s to 200 UTF-8 bytes, a straddling character dropped), an exception from __index__ propagates, an exact int result is taken, an int subclass result raises the DeprecationWarning under an error filter and is taken otherwise, and any other result is TypeError."
-    source := "Objects/abstract.c:1410-1453"
+    source := "Objects/abstract.c:1410-1449"
     status := .proven, prop := ``NumberIndexSpec, thm := some ``numberIndexSpec_proven
     notes := "A helper from Objects/abstract.c; credits no row here." },
   { id := "float-from-string-infnan", pyFile := floatFile

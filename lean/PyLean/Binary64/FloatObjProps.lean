@@ -17,7 +17,7 @@ def NotInt (o : FObj) : Prop := ∀ n, o.kind ≠ .int n
 
 /-! ## `_PyNumber_Index` and `PyFloat_AsDouble` -/
 
-/-- `_PyNumber_Index` (abstract.c:1410-1453) for every object and slot result: an int gives
+/-- `_PyNumber_Index` (abstract.c:1410-1449) for every object and slot result: an int gives
 its value; otherwise a NULL `nb_index` is `TypeError`, an exception from `__index__`
 propagates, an exact int result is taken, a strict int subclass result raises the
 `DeprecationWarning` when the filter makes it an error and is taken otherwise, and any

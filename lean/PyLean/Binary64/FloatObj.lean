@@ -91,7 +91,7 @@ def deprecationMsgIndex (o res : FObj) : String :=
 
 /-! ## `_PyNumber_Index`, `PyNumber_AsSsize_t`, `PyFloat_AsDouble` -/
 
-/-- `_PyNumber_Index`, Objects/abstract.c:1410-1453: an int itself; otherwise `nb_index`,
+/-- `_PyNumber_Index`, Objects/abstract.c:1410-1449: an int itself; otherwise `nb_index`,
 whose result must be an int, a strict subclass of int being deprecated. -/
 def numberIndex (warnErr : Bool) (o : FObj) : Py Int :=
   match o.kind with

@@ -94,7 +94,7 @@ def cutUtf8 : Nat → List Char → List Char
   | n, c :: r => if c.utf8Size ≤ n then c :: cutUtf8 (n - c.utf8Size) r else []
 
 /-- `IS_CHARACTER_JUNK(ch, ws)`, `Lib/difflib.py:1067-1083`: `ch in ws`. On a `str`, `in` is
-`PyUnicode_Contains` (Objects/unicodeobject.c:11298-11310): a substring test, after a type check
+`PyUnicode_Contains` (Objects/unicodeobject.c:11298-11354): a substring test, after a type check
 whose message is `%.100s` of the type's `tp_name` (:11306-11308): `unicode_fromformat_write_utf8`
 (:2623-2661) reads at most 100 bytes and drops a UTF-8 sequence cut at byte 100, so the name shown
 is the longest prefix of whole characters whose UTF-8 fits in 100 bytes. -/

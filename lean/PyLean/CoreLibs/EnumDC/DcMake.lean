@@ -140,7 +140,7 @@ cut at byte 200, so the name is the longest prefix of whole characters whose UTF
 (`UnicodeObj.takeUtf8 200`); `n` items; one more `next`,
 which must end the iterator, else `ValueError('too many values to unpack (expected n, got size)')` for an exact
 `list`, `tuple` or `dict` larger than `n`, `ValueError('too many values to unpack (expected n)')` otherwise
-(:2407-2425). The specialized forms of `UNPACK_SEQUENCE` run only for an exact `tuple`/`list` of exactly `n` items,
+(:2407-2427). The specialized forms of `UNPACK_SEQUENCE` run only for an exact `tuple`/`list` of exactly `n` items,
 where they give the same items. -/
 def unpackN (E : DcEnv σ O) (M : MkEnv σ O) (v : O) (n : Nat) : PyS σ (List O) := do
   let it ← tryCatch (E.iter v) fun e =>
