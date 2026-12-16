@@ -2850,6 +2850,11 @@ unicodeobj-format-percent-no-directive	proven	Objects/unicode_format.c
 unicodeobj-format-percent-arg-parse	proven	Objects/unicode_format.c	unicode_format_arg_parse
 unicodeobj-format-percent-arg	proven	Objects/unicode_format.c	unicode_format_arg
 unicodeobj-format-percent-format	proven	Objects/unicode_format.c	PyUnicode_Format
+unicodeobj-format-str-twin	proven	Objects/stringlib/unicode_format.h	get_field_object,autonumber_state_error,getattr,getitem_sequence,getitem_idx,getitem_str,do_conversion,do_string_format,build_string,do_markup,output_markup,field_name_split,FieldNameIterator_next
+unicodeobj-format-str-twin-nested	refuted	Objects/stringlib/unicode_format.h	parse_field,output_markup,build_string
+unicodeobj-format-str-field-name-split	proven	Objects/stringlib/unicode_format.h	_FieldNameIterator_attr,_FieldNameIterator_item,FieldNameIterator_next,fieldnameiter_next,formatter_field_name_split
+unicodeobj-format-str-format-map-twin	proven	Objects/stringlib/unicode_format.h	do_string_format_map,get_field_object
+unicodeobj-format-str-parser-iter	proven	Objects/stringlib/unicode_format.h	formatteriter_next,formatter_parser
 unicodeobj-text-ctype-ascii	proven	Objects/unicodectype.c	
 unicodeobj-text-case-ascii-fast-path	proven	Objects/unicodeobject.c	ascii_upper_or_lower,do_upper,do_lower,do_upper_or_lower,do_casefold
 unicodeobj-text-case-output-bound	proven	Objects/unicodeobject.c	do_upper,do_lower,do_casefold,lower_ucs4

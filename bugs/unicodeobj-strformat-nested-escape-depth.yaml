@@ -1,0 +1,63 @@
+id: unicodeobj-strformat-nested-escape-depth
+title: "str.format raises 'Max string recursion exceeded' for an escaped brace in a nested spec; string.Formatter accepts it"
+priority: P5
+kind: twin-mismatch
+module: unicodeobject
+files: [Objects/stringlib/unicode_format.h, Lib/string/__init__.py]
+functions: ["parse_field", "output_markup", "build_string"]
+summary: |
+  In a format spec nested one level ('{0:{1:SPEC}}'), str.format raises
+  ValueError('Max string recursion exceeded') as soon as SPEC contains any '{', even the escape '{{'
+  that holds no replacement field. string.Formatter().format, documented as using "the same
+  implementation as the built-in format() method", parses the spec at the last level and raises only for a real field: it returns
+  '{}' for '{0:{1:{{}}}}'.format(date(2000, 1, 1), date(2000, 1, 1)). For a real third-level field
+  the two also differ in order: Formatter looks the object up and converts it first, so it raises
+  KeyError, IndexError or the auto-numbering ValueError where str.format raises the recursion error.
+likelihood: |
+  Very low. It needs a spec nested inside a spec that itself contains braces, which only types
+  with a free-form __format__ (datetime's strftime, user classes) accept.
+maybe_intended: |
+  Likely intended or at least accepted: the docs say deeper nesting is not allowed, and the C flag
+  format_spec_needs_expanding is called an optimization. Formatter's depth check sits at the entry
+  of _vformat rather than at a field, which is where the twins part. Worth mentioning only beside
+  other str.format findings.
+reproducer: |
+  import string
+  class U:
+      def __format__(self, spec):
+          return 'x'
+  try:
+      c = '{0:{1:{{}}}}'.format(U(), U())
+  except ValueError as e:
+      c = 'ValueError: ' + str(e)
+  p = string.Formatter().format('{0:{1:{{}}}}', U(), U())
+  print(repr(c), repr(p))
+  if c == 'ValueError: Max string recursion exceeded' and p == 'x':
+      print('REPRODUCED unicodeobj-strformat-nested-escape-depth')
+expected: |
+  The same result from both: 'x' (the escape is not a field), or the error from both.
+observed: |
+  str.format: ValueError('Max string recursion exceeded'); string.Formatter().format: 'x'.
+tested: "REPRODUCED on python3 3.15.2 and on main (3.16.0a2+dev)"
+promised_by: |
+  Doc/library/string.rst:88-92: Formatter customizes formatting "using the same implementation as
+  the built-in format() method"; :294-297 forbid deeper nesting of replacement fields, and an
+  escape '{{' is literal text, not a field.
+cause: |
+  Objects/stringlib/unicode_format.h:625-627 sets format_spec_needs_expanding for every '{' of a
+  spec, escapes included; output_markup (:834-835) then calls build_string with depth 0, which
+  raises at :917-919 before parsing. Lib/string/__init__.py:220-221 raises only on entering
+  _vformat below depth 0, after the field at depth 0 was looked up (:255) and converted (:259).
+possible_fix: |
+  None needed; if consistency is wanted, document that Formatter checks the depth per field.
+lean: |
+  Refuted by formatterTwinNested_refuted (lean/PyLean/UnicodeObj/FormatStrTwin.lean); every other
+  input agrees up to two message differences (formatterTwin_proven).
+duplicates:
+  issues:
+    - {number: 77453, state: open, relation: related, reason: "asks why Formatter limits recursion at all; not this difference"}
+  queries: ["Max string recursion exceeded", "format nested replacement field recursion",
+            "string.Formatter str.format nested", "format_spec_needs_expanding",
+            "Formatter vformat recursion_depth str.format differ", "format spec escaped braces nested",
+            "string Formatter recursion", "nested format spec", "format braces spec recursion"]
+  bugforge: "no match in vendor/bugforge-results/README.md"
