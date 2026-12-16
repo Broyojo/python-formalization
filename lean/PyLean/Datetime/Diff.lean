@@ -10,6 +10,7 @@ import PyLean.Datetime.Diff5
 import PyLean.Datetime.Diff6
 import PyLean.Datetime.StrptimeLocaleDiff
 import PyLean.Datetime.T12Diff
+import PyLean.Datetime.T13Diff
 
 /-!
 Differential-testing handler for `datetime` cases (`"mod": "datetime"`).
@@ -186,6 +187,7 @@ def run (fn : String) (j : Json) : Except String Json := do
     else if other.startsWith "x5_" then runX5 other j
     else if other.startsWith "x6_" then runX6 other j
     else if other.startsWith "t12_" then T12.runT12 other j
+    else if other.startsWith "t13_" then T12.runT13 other j
     else if other.startsWith "slt_" then StrpLoc.runSlt other j
     else runObj other j
 

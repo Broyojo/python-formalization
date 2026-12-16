@@ -1003,7 +1003,156 @@ def _has_big(x):
     return False
 
 
+# --- t13: timedelta / timedelta, the %f and %Z replacements of strftime, the tzinfo getters
+# (lean/PyLean/Datetime/T13*.lean). `time.strftime` is replaced by the identity during a
+# strftime case, so the result is the format the twin hands to the C library.
+T13_EXC = ["RuntimeError", "IndexError", "ValueError", "LookupError"]
+MAX_US = 86400 * 10**6 * 1000000000 - 1
+
+
+def t13_delta(rng):
+    k = rng.random()
+    if k < 0.35:
+        us = rng.choice([0, 1, -1, 2, -2, 3, 10**6, -10**6, 86400 * 10**6, MAX_US, -MAX_US + 86400 * 10**6 - 1,
+                         -86400 * 10**6 * 999999999, 2**53, 2**53 + 1, -(2**53 + 1), 2**63, -2**63, 2**64 - 1,
+                         7, -7, 999999, -999999])
+    elif k < 0.7:
+        us = rng.randint(-86400 * 10**6 * 999999999, MAX_US)
+    else:
+        us = rng.randint(-10**rng.randint(1, 18), 10**rng.randint(1, 18))
+    t = _datetime.timedelta(microseconds=us)
+    return [t.days, t.seconds, t.microseconds]
+
+
+def t13_exc(rng):
+    return ["raise", rng.choice(T13_EXC), rng.choice(["boom", "", "x y"])]
+
+
+T13_CLS = {"RuntimeError": RuntimeError, "IndexError": IndexError, "ValueError": ValueError,
+           "LookupError": LookupError}
+
+
+def t13_raise_or(spec):
+    if spec[0] == "ok":
+        return spec[1]
+    raise T13_CLS[spec[1]](spec[2])
+
+
+def gen_t13(rng):
+    fn = rng.choice(["t13_truediv", "t13_truediv", "t13_truediv", "t13_freplace", "t13_zrepl", "t13_zrepl",
+                     "t13_tzget"])
+    impl = rng.choice(["py", "c"])
+    c = {"mod": "datetime", "fn": fn, "impl": impl}
+    if fn == "t13_truediv":
+        c["a"] = t13_delta(rng)
+        c["b"] = t13_delta(rng) if rng.random() < 0.9 else [0, 0, 0]
+        for k in ("a_us", "b_us"):
+            r = rng.random()
+            c[k] = None if r < 0.8 else t13_exc(rng) if r < 0.9 else ["ok", rng.choice([0, 1, -1, 10**30, 3])]
+    elif fn == "t13_freplace":
+        c["kind"] = rng.choice(["date", "time", "dt"])
+        c["us"] = rng.choice([0, 1, 5, 40, 999999, 100000, 99999, rng.randrange(10**6)])
+        r = rng.random()
+        c["ov"] = None if r < 0.6 else t13_exc(rng) if r < 0.7 else \
+            ["ok", rng.choice([0, 7, 42, -1, -12345, 1234567, 10**12, rng.randrange(10**6)])]
+    elif fn == "t13_zrepl":
+        c["aware"] = rng.random() < 0.85
+        r = rng.random()
+        name = rng.choice(["", "a%b", "%", "%%", "UTC", "\u00e9%", "x"])
+        if r < 0.1:
+            c["tzname"] = t13_exc(rng)
+        elif r < 0.2:
+            c["tzname"] = ["ok", None]
+        elif r < 0.3:
+            c["tzname"] = ["ok", ["int"]]
+        elif r < 0.5:
+            c["tzname"] = ["ok", ["str", name]]
+        else:
+            q = rng.random()
+            repl = None if q < 0.3 else t13_exc(rng) if q < 0.5 else ["ok", 5] if q < 0.7 else \
+                ["ok", rng.choice(["Q%", "", "a%%b", name])]
+            c["tzname"] = ["ok", ["sub", name, repl]]
+    else:
+        c["kind"] = rng.choice(["time", "dt", "time_pickle", "dt_pickle"])
+        c["tz"] = rng.choice([None, None, 0, 3600 * 10**6, -19800 * 10**6, 1, -86399999999])
+    return c
+
+
+def run_t13(c):
+    m = IMPL[c["impl"]]
+    fn = c["fn"]
+
+    def thunk():
+        if fn == "t13_truediv":
+            ns = {}
+            if c["a_us"] is not None:
+                spec = c["a_us"]
+                ns["_to_microseconds"] = lambda self, spec=spec: t13_raise_or(spec)
+            A = type("A", (m.timedelta,), ns) if ns else m.timedelta
+            nb = {}
+            if c["b_us"] is not None:
+                spec = c["b_us"]
+                nb["_to_microseconds"] = lambda self, spec=spec: t13_raise_or(spec)
+            B = type("B", (m.timedelta,), nb) if nb else m.timedelta
+            return repr(A(*c["a"]) / B(*c["b"]))
+        if fn == "t13_freplace":
+            base = {"date": m.date, "time": m.time, "dt": m.datetime}[c["kind"]]
+            ns = {}
+            if c["ov"] is not None:
+                spec = c["ov"]
+                ns["microsecond"] = property(lambda self, spec=spec: t13_raise_or(spec))
+            cls = type("S", (base,), ns) if ns else base
+            obj = cls(2020, 1, 1) if c["kind"] == "date" else cls(0, 0, 0, c["us"]) if c["kind"] == "time" \
+                else cls(2020, 1, 1, 0, 0, 0, c["us"])
+            old = time.strftime
+            time.strftime = lambda fmt, tt=None: fmt
+            try:
+                return obj.strftime("%f")
+            finally:
+                time.strftime = old
+        if fn == "t13_zrepl":
+            spec = c["tzname"]
+
+            def tzname(self, dt):
+                v = t13_raise_or(spec)
+                if v is None:
+                    return None
+                if v[0] == "int":
+                    return 5
+                if v[0] == "str":
+                    return v[1]
+                repl = v[2]
+                if repl is None:
+                    return type("S", (str,), {})(v[1])
+                return type("S", (str,), {"replace": lambda self, *a, repl=repl: t13_raise_or(repl)})(v[1])
+            Z = type("Z", (m.tzinfo,), {"tzname": tzname})
+            obj = m.time(tzinfo=Z()) if c["aware"] else m.time()
+            old = time.strftime
+            time.strftime = lambda fmt, tt=None: fmt
+            try:
+                return obj.strftime("%Z")
+            finally:
+                time.strftime = old
+        if fn == "t13_tzget":
+            tz = None if c["tz"] is None else m.timezone(m.timedelta(microseconds=c["tz"]))
+            obj = m.time(1, 2, tzinfo=tz) if c["kind"].startswith("time") else m.datetime(2020, 1, 1, tzinfo=tz)
+            if c["kind"].endswith("pickle"):
+                cls, args = obj.__reduce__()  # the unpickling constructor: the state bytes and the tzinfo
+                obj = cls(*args)
+            t = obj.tzinfo
+            if t is None:
+                return None
+            d = t.utcoffset(None)
+            return (d.days * 86400 + d.seconds) * 10**6 + d.microseconds
+        raise AssertionError(fn)
+
+    return common.py_result(thunk)
+
+
+
 def gen_case(rng):
+    if rng.random() < 0.1:
+        return gen_t13(rng)
     if rng.random() < 0.5:
         c = gen_obj_case(rng)
         if c is not None and c.get("fn") in ECHO_FNS and _has_big(c):
@@ -1107,6 +1256,8 @@ def spec_arg(spec):
 
 
 def run_python(c):
+    if c["fn"].startswith("t13_"):
+        return run_t13(c)
     if c["fn"].startswith("x2_"):
         return datetime_x2.run_x2(c, sys.modules[__name__])
     if c["fn"].startswith("x3_"):

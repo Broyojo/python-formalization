@@ -111,41 +111,51 @@ def enc2 (W : Nat) : List Nat := [digB (W / 10), digB (W % 10)]
 
 /-- `parse_isoformat_date(dtstr, len, ...)` (:943-1012) on every byte string: the year must
 be four ASCII digits (else `-1`, :956-959); a `W` after the year (and an optional `-`) starts
-the ISO week branch (:966-995): two week digits (else `-3`), then, if bytes remain within
-`len`, the separator (`-2` when the year had one and this is not `-`) and one day digit (else
-`-4`), the day defaulting to 1 when nothing remains, and `iso_to_ymd`'s code `rv` becomes
-`-3 + rv` (`-7` year, `-5` week, `-6` weekday). Otherwise (:997-1011) two month digits (else
-`-1`, :998-1001), the matching separator (`-2`, :1003-1005) and two day digits (else `-1`,
-:1006-1009), whatever `len` is and whatever follows (the caller checks the length). Stated for
-the four week forms `YYYY-Www-D`, `YYYYWwwD`, `YYYY-Www` and `YYYYWww` with any digits, the
-separator mismatches of both branches, the digit failures of every field, and `YYYY-MM-DD` and
-`YYYYMMDD` with any two-digit month and day. `len` is the UTF-8 length `date.fromisoformat`
-passes. -/
-def ParseIsoDateCSpec : Prop :=
+the ISO week branch (:966-995): two week digits (else `-3`, :973-976), then, if the position
+after them is below `len` (:978, `(size_t)(p - dtstr) < len`, not a test of the byte there),
+the separator (`-2` when the year had one and this is not `-`, :979-981) and one day digit
+(else `-4`, :983-986), the day defaulting to 1 when the position is not below `len` (:987-989),
+and `iso_to_ymd`'s code `rv` becomes `-3 + rv` (:991-996; `-7` year, `-5` week, `-6`
+weekday). Otherwise (:997-1011) two month digits (else `-1`, :998-1001), the matching
+separator (`-2`, :1003-1005) and two day digits (else `-1`, :1006-1009), whatever `len` is and
+whatever follows (the caller checks the length). The week forms are stated for every `len` and
+every following byte string: `YYYY-Www` followed by anything with `len <= 8` (and `YYYYWww`
+with `len <= 7`) is week day 1, so `datetime.fromisoformat('2004-W01T00:00')`, which passes the
+separator position 8 as `len` (:6116), parses the date; past that the separator and day digit
+are read. `len` is the length the caller passes. -/
+def ParseIsoDateCSpecOf (f : List Nat → Nat → Except Int (Int × Int × Int)) : Prop :=
   (∀ (b : List Nat) (len : Nat), (∃ i, i < 4 ∧ isDigitC (byteAt b i) = false) →
-    parseIsoDateC b len = .error (-1)) ∧
+    f b len = .error (-1)) ∧
   (∀ (Y W D : Nat), Y < 10000 → W < 100 → D < 10 →
     let rv := fun (r : Except Int (Int × Int × Int)) => match r with
       | .error e => Except.error (-3 + e) | .ok v => .ok v
-    parseIsoDateC (enc4 Y ++ [45, 87] ++ enc2 W ++ [45, digB D]) 10 = rv (isoToYmdC Y W D) ∧
-    parseIsoDateC (enc4 Y ++ [87] ++ enc2 W ++ [digB D]) 8 = rv (isoToYmdC Y W D) ∧
-    parseIsoDateC (enc4 Y ++ [45, 87] ++ enc2 W) 8 = rv (isoToYmdC Y W 1) ∧
-    parseIsoDateC (enc4 Y ++ [87] ++ enc2 W) 7 = rv (isoToYmdC Y W 1) ∧
-    (∀ c, c ≠ 45 → parseIsoDateC (enc4 Y ++ [45, 87] ++ enc2 W ++ [c, digB D]) 10 = .error (-2)) ∧
-    (∀ c, isDigitC c = false → parseIsoDateC (enc4 Y ++ [45, 87] ++ enc2 W ++ [45, c]) 10 = .error (-4)) ∧
-    (∀ c, isDigitC c = false → parseIsoDateC (enc4 Y ++ [45, 87, c, digB 0, 45, digB D]) 10 = .error (-3))) ∧
+    (∀ len rest, len ≤ 8 → f (enc4 Y ++ [45, 87] ++ enc2 W ++ rest) len = rv (isoToYmdC Y W 1)) ∧
+    (∀ len tail, 8 < len → f (enc4 Y ++ [45, 87] ++ enc2 W ++ 45 :: digB D :: tail) len = rv (isoToYmdC Y W D)) ∧
+    (∀ len rest, 8 < len → byteAt rest 0 ≠ 45 → f (enc4 Y ++ [45, 87] ++ enc2 W ++ rest) len = .error (-2)) ∧
+    (∀ len c tail, 8 < len → isDigitC c = false →
+      f (enc4 Y ++ [45, 87] ++ enc2 W ++ 45 :: c :: tail) len = .error (-4)) ∧
+    (∀ len rest, len ≤ 7 → f (enc4 Y ++ [87] ++ enc2 W ++ rest) len = rv (isoToYmdC Y W 1)) ∧
+    (∀ len tail, 7 < len → f (enc4 Y ++ [87] ++ enc2 W ++ digB D :: tail) len = rv (isoToYmdC Y W D)) ∧
+    (∀ len rest, 7 < len → isDigitC (byteAt rest 0) = false →
+      f (enc4 Y ++ [87] ++ enc2 W ++ rest) len = .error (-4)) ∧
+    (∀ len rest, (isDigitC (byteAt rest 0) = false ∨ isDigitC (byteAt rest 1) = false) →
+      f (enc4 Y ++ [45, 87] ++ rest) len = .error (-3) ∧
+      f (enc4 Y ++ [87] ++ rest) len = .error (-3))) ∧
   (∀ (Y M D : Nat) (len : Nat) (rest : List Nat), Y < 10000 → M < 100 → D < 100 →
-    parseIsoDateC (enc4 Y ++ [45] ++ enc2 M ++ [45] ++ enc2 D ++ rest) len = .ok (Y, M, D) ∧
-    parseIsoDateC (enc4 Y ++ enc2 M ++ enc2 D ++ rest) len = .ok (Y, M, D) ∧
-    (∀ c, c ≠ 45 → parseIsoDateC (enc4 Y ++ [45] ++ enc2 M ++ [c] ++ rest) len = .error (-2))) ∧
+    f (enc4 Y ++ [45] ++ enc2 M ++ [45] ++ enc2 D ++ rest) len = .ok (Y, M, D) ∧
+    f (enc4 Y ++ enc2 M ++ enc2 D ++ rest) len = .ok (Y, M, D) ∧
+    (∀ c, c ≠ 45 → f (enc4 Y ++ [45] ++ enc2 M ++ [c] ++ rest) len = .error (-2))) ∧
   (∀ (Y : Nat) (m0 m1 : Nat) (len : Nat) (rest : List Nat), Y < 10000 → m0 ≠ 87 →
     (isDigitC m0 = false ∨ isDigitC m1 = false) →
-    parseIsoDateC (enc4 Y ++ [45, m0, m1] ++ rest) len = .error (-1) ∧
-    (m0 ≠ 45 → parseIsoDateC (enc4 Y ++ [m0, m1] ++ rest) len = .error (-1))) ∧
+    f (enc4 Y ++ [45, m0, m1] ++ rest) len = .error (-1) ∧
+    (m0 ≠ 45 → f (enc4 Y ++ [m0, m1] ++ rest) len = .error (-1))) ∧
   (∀ (Y M : Nat) (d0 d1 : Nat) (len : Nat) (rest : List Nat), Y < 10000 → M < 100 →
     (isDigitC d0 = false ∨ isDigitC d1 = false) →
-    parseIsoDateC (enc4 Y ++ [45] ++ enc2 M ++ [45, d0, d1] ++ rest) len = .error (-1) ∧
-    parseIsoDateC (enc4 Y ++ enc2 M ++ [d0, d1] ++ rest) len = .error (-1))
+    f (enc4 Y ++ [45] ++ enc2 M ++ [45, d0, d1] ++ rest) len = .error (-1) ∧
+    f (enc4 Y ++ enc2 M ++ [d0, d1] ++ rest) len = .error (-1))
+
+/-- The statement for the model of `parse_isoformat_date`. -/
+def ParseIsoDateCSpec : Prop := ParseIsoDateCSpecOf parseIsoDateC
 
 theorem digB_isDigit (n : Nat) (h : n < 10) : isDigitC (digB n) = true := by
   unfold isDigitC digB; simp; omega
@@ -236,67 +246,92 @@ theorem nonW_nosep_d (b : List Nat) (Y len month p : Nat) (hy : parseDigitsC b 0
   unfold parseIsoDateC; rw [hy]; simp [h4, h4', hm, hd]
 
 theorem parseIsoDateCSpec_proven : ParseIsoDateCSpec := by
+  unfold ParseIsoDateCSpec ParseIsoDateCSpecOf
   refine ⟨fun b len ⟨i, hi, hf⟩ => ?_, fun Y W D hY hW hD => ?_, fun Y M D len rest hY hM hD => ?_,
     fun Y m0 m1 len rest hY h87 hm => ?_, fun Y M d0 d1 len rest hY hM hd => ?_⟩
   · unfold parseIsoDateC
     rw [(parseDigitsC_none b 0 4).mpr ⟨i, hi, by simpa using hf⟩]
   · have hy : ∀ r : List Nat, parseDigitsC (enc4 Y ++ r) 0 4 = some (Y, 4) := fun r =>
       pd4 _ Y hY rfl rfl rfl rfl
-    have w45 := digB_ne (W / 10) 45 (by omega) (Or.inl rfl)
-    have w87 := digB_ne (W / 10) 87 (by omega) (Or.inr rfl)
-    refine ⟨?_, ?_, ?_, ?_, fun c hc => ?_, fun c hc => ?_, fun c hc => ?_⟩
+    refine ⟨fun len rest hl => ?_, fun len tail hl => ?_, fun len rest hl hc => ?_,
+      fun len c tail hl hc => ?_, fun len rest hl => ?_, fun len tail hl => ?_,
+      fun len rest hl hc => ?_, fun len rest hc => ⟨?_, ?_⟩⟩
     · unfold parseIsoDateC
       simp only [List.append_assoc]
       rw [hy]
-      simp only [show byteAt (enc4 Y ++ ([45, 87] ++ (enc2 W ++ [45, digB D]))) 4 = 45 from rfl,
-        show byteAt (enc4 Y ++ ([45, 87] ++ (enc2 W ++ [45, digB D]))) 5 = 87 from rfl, ite_true,
-        Nat.reduceAdd, pd2 (enc4 Y ++ ([45, 87] ++ (enc2 W ++ [45, digB D]))) 6 W hW rfl rfl,
-        show byteAt (enc4 Y ++ ([45, 87] ++ (enc2 W ++ [45, digB D]))) 8 = 45 from rfl,
-        pd1 (enc4 Y ++ ([45, 87] ++ (enc2 W ++ [45, digB D]))) 9 D hD rfl]
+      simp only [show byteAt (enc4 Y ++ ([45, 87] ++ (enc2 W ++ rest))) 4 = 45 from rfl,
+        show byteAt (enc4 Y ++ ([45, 87] ++ (enc2 W ++ rest))) 5 = 87 from rfl, ite_true,
+        Nat.reduceAdd, pd2 (enc4 Y ++ ([45, 87] ++ (enc2 W ++ rest))) 6 W hW rfl rfl,
+        show ¬ (8 < len) by omega, ite_false]
       rfl
     · unfold parseIsoDateC
       simp only [List.append_assoc]
       rw [hy]
-      simp only [show byteAt (enc4 Y ++ ([87] ++ (enc2 W ++ [digB D]))) 4 = 87 from rfl,
-        Nat.reduceEqDiff, ite_true, ite_false, Nat.reduceAdd,
-        pd2 (enc4 Y ++ ([87] ++ (enc2 W ++ [digB D]))) 5 W hW rfl rfl, false_and,
-        pd1 (enc4 Y ++ ([87] ++ (enc2 W ++ [digB D]))) 7 D hD rfl, Nat.reduceLT]
+      simp only [show byteAt (enc4 Y ++ ([45, 87] ++ (enc2 W ++ 45 :: digB D :: tail))) 4 = 45 from rfl,
+        show byteAt (enc4 Y ++ ([45, 87] ++ (enc2 W ++ 45 :: digB D :: tail))) 5 = 87 from rfl, ite_true,
+        Nat.reduceAdd, pd2 (enc4 Y ++ ([45, 87] ++ (enc2 W ++ 45 :: digB D :: tail))) 6 W hW rfl rfl,
+        show byteAt (enc4 Y ++ ([45, 87] ++ (enc2 W ++ 45 :: digB D :: tail))) 8 = 45 from rfl,
+        show (8 < len) by omega, ne_eq, not_true_eq_false, and_false, ite_false,
+        pd1 (enc4 Y ++ ([45, 87] ++ (enc2 W ++ 45 :: digB D :: tail))) 9 D hD rfl]
       rfl
     · unfold parseIsoDateC
       simp only [List.append_assoc]
       rw [hy]
-      simp only [show byteAt (enc4 Y ++ ([45, 87] ++ enc2 W)) 4 = 45 from rfl,
-        show byteAt (enc4 Y ++ ([45, 87] ++ enc2 W)) 5 = 87 from rfl, ite_true,
-        Nat.reduceAdd, pd2 (enc4 Y ++ ([45, 87] ++ enc2 W)) 6 W hW rfl rfl, Nat.lt_irrefl, ite_false]
+      simp only [show byteAt (enc4 Y ++ ([45, 87] ++ (enc2 W ++ rest))) 4 = 45 from rfl,
+        show byteAt (enc4 Y ++ ([45, 87] ++ (enc2 W ++ rest))) 5 = 87 from rfl, ite_true,
+        Nat.reduceAdd, pd2 (enc4 Y ++ ([45, 87] ++ (enc2 W ++ rest))) 6 W hW rfl rfl,
+        show byteAt (enc4 Y ++ ([45, 87] ++ (enc2 W ++ rest))) 8 = byteAt rest 0 from rfl,
+        show (8 < len) by omega, ne_eq, hc, not_false_eq_true, and_self]
+    · unfold parseIsoDateC
+      simp only [List.append_assoc]
+      rw [hy]
+      simp only [show byteAt (enc4 Y ++ ([45, 87] ++ (enc2 W ++ 45 :: c :: tail))) 4 = 45 from rfl,
+        show byteAt (enc4 Y ++ ([45, 87] ++ (enc2 W ++ 45 :: c :: tail))) 5 = 87 from rfl, ite_true,
+        Nat.reduceAdd, pd2 (enc4 Y ++ ([45, 87] ++ (enc2 W ++ 45 :: c :: tail))) 6 W hW rfl rfl,
+        show byteAt (enc4 Y ++ ([45, 87] ++ (enc2 W ++ 45 :: c :: tail))) 8 = 45 from rfl,
+        show (8 < len) by omega, ne_eq, not_true_eq_false, and_false, ite_false,
+        pdNone1 (enc4 Y ++ ([45, 87] ++ (enc2 W ++ 45 :: c :: tail))) 9
+          (by rw [show byteAt (enc4 Y ++ ([45, 87] ++ (enc2 W ++ 45 :: c :: tail))) 9 = c from rfl]; exact hc)]
+    · unfold parseIsoDateC
+      simp only [List.append_assoc]
+      rw [hy]
+      simp only [show byteAt (enc4 Y ++ ([87] ++ (enc2 W ++ rest))) 4 = 87 from rfl, Nat.reduceEqDiff,
+        ite_false, ite_true, Nat.reduceAdd, pd2 (enc4 Y ++ ([87] ++ (enc2 W ++ rest))) 5 W hW rfl rfl,
+        show ¬ (7 < len) by omega]
       rfl
     · unfold parseIsoDateC
       simp only [List.append_assoc]
       rw [hy]
-      simp only [show byteAt (enc4 Y ++ ([87] ++ enc2 W)) 4 = 87 from rfl, Nat.reduceEqDiff, ite_false,
-        ite_true, Nat.reduceAdd, pd2 (enc4 Y ++ ([87] ++ enc2 W)) 5 W hW rfl rfl, Nat.lt_irrefl]
+      simp only [show byteAt (enc4 Y ++ ([87] ++ (enc2 W ++ digB D :: tail))) 4 = 87 from rfl,
+        Nat.reduceEqDiff, ite_false, ite_true, Nat.reduceAdd,
+        pd2 (enc4 Y ++ ([87] ++ (enc2 W ++ digB D :: tail))) 5 W hW rfl rfl, false_and,
+        show (7 < len) by omega, pd1 (enc4 Y ++ ([87] ++ (enc2 W ++ digB D :: tail))) 7 D hD rfl]
       rfl
     · unfold parseIsoDateC
       simp only [List.append_assoc]
       rw [hy]
-      simp only [show byteAt (enc4 Y ++ ([45, 87] ++ (enc2 W ++ [c, digB D]))) 4 = 45 from rfl,
-        show byteAt (enc4 Y ++ ([45, 87] ++ (enc2 W ++ [c, digB D]))) 5 = 87 from rfl, ite_true,
-        Nat.reduceAdd, pd2 (enc4 Y ++ ([45, 87] ++ (enc2 W ++ [c, digB D]))) 6 W hW rfl rfl,
-        show byteAt (enc4 Y ++ ([45, 87] ++ (enc2 W ++ [c, digB D]))) 8 = c from rfl, Nat.reduceLT,
-        hc, ne_eq, not_false_eq_true, and_self]
+      simp only [show byteAt (enc4 Y ++ ([87] ++ (enc2 W ++ rest))) 4 = 87 from rfl,
+        Nat.reduceEqDiff, ite_false, ite_true, Nat.reduceAdd,
+        pd2 (enc4 Y ++ ([87] ++ (enc2 W ++ rest))) 5 W hW rfl rfl, false_and,
+        show (7 < len) by omega,
+        pdNone1 (enc4 Y ++ ([87] ++ (enc2 W ++ rest))) 7
+          (by rw [show byteAt (enc4 Y ++ ([87] ++ (enc2 W ++ rest))) 7 = byteAt rest 0 from rfl]; exact hc)]
     · unfold parseIsoDateC
       simp only [List.append_assoc]
       rw [hy]
-      simp only [show byteAt (enc4 Y ++ ([45, 87] ++ (enc2 W ++ [45, c]))) 4 = 45 from rfl,
-        show byteAt (enc4 Y ++ ([45, 87] ++ (enc2 W ++ [45, c]))) 5 = 87 from rfl, ite_true,
-        Nat.reduceAdd, pd2 (enc4 Y ++ ([45, 87] ++ (enc2 W ++ [45, c]))) 6 W hW rfl rfl,
-        show byteAt (enc4 Y ++ ([45, 87] ++ (enc2 W ++ [45, c]))) 8 = 45 from rfl, Nat.reduceLT,
-        ne_eq, not_true_eq_false, and_false, ite_false,
-        pdNone1 (enc4 Y ++ ([45, 87] ++ (enc2 W ++ [45, c]))) 9 (by rw [show byteAt (enc4 Y ++ ([45, 87] ++ (enc2 W ++ [45, c]))) 9 = c from rfl]; exact hc)]
+      simp only [show byteAt (enc4 Y ++ ([45, 87] ++ rest)) 4 = 45 from rfl,
+        show byteAt (enc4 Y ++ ([45, 87] ++ rest)) 5 = 87 from rfl, ite_true, Nat.reduceAdd,
+        pd2None (enc4 Y ++ ([45, 87] ++ rest)) 6
+          (by rw [show byteAt (enc4 Y ++ ([45, 87] ++ rest)) 6 = byteAt rest 0 from rfl,
+                  show byteAt (enc4 Y ++ ([45, 87] ++ rest)) (6 + 1) = byteAt rest 1 from rfl]; exact hc)]
     · unfold parseIsoDateC
+      simp only [List.append_assoc]
       rw [hy]
-      simp only [show byteAt (enc4 Y ++ [45, 87, c, digB 0, 45, digB D]) 4 = 45 from rfl,
-        show byteAt (enc4 Y ++ [45, 87, c, digB 0, 45, digB D]) 5 = 87 from rfl, ite_true,
-        Nat.reduceAdd, pdNone2 (enc4 Y ++ [45, 87, c, digB 0, 45, digB D]) 6 (by rw [show byteAt (enc4 Y ++ [45, 87, c, digB 0, 45, digB D]) 6 = c from rfl]; exact hc)]
+      simp only [show byteAt (enc4 Y ++ ([87] ++ rest)) 4 = 87 from rfl, Nat.reduceEqDiff, ite_false,
+        ite_true, Nat.reduceAdd,
+        pd2None (enc4 Y ++ ([87] ++ rest)) 5
+          (by rw [show byteAt (enc4 Y ++ ([87] ++ rest)) 5 = byteAt rest 0 from rfl,
+                  show byteAt (enc4 Y ++ ([87] ++ rest)) (5 + 1) = byteAt rest 1 from rfl]; exact hc)]
   · have hy : ∀ r : List Nat, parseDigitsC (enc4 Y ++ r) 0 4 = some (Y, 4) := fun r =>
       pd4 _ Y hY rfl rfl rfl rfl
     have m87 := digB_ne (M / 10) 87 (by omega) (Or.inr rfl)
@@ -324,5 +359,73 @@ theorem parseIsoDateCSpec_proven : ParseIsoDateCSpec := by
       exact nonW_sep_d _ Y len M 7 (hy _) rfl m87 (pd2 _ 5 M hM rfl rfl) rfl (pd2None _ 8 hd)
     · simp only [List.append_assoc]
       exact nonW_nosep_d _ Y len M 6 (hy _) m45 m87 (pd2 _ 4 M hM rfl rfl) (pd2None _ 6 hd)
+
+/-! ### Wrong functions -/
+
+/-- `parse_isoformat_date` with the test at :978 replaced by `cond b p len` and the default day
+of :988 by `dflt`. -/
+def parseIsoDateVar (cond : List Nat → Nat → Nat → Bool) (dflt : Int) (b : List Nat) (len : Nat) :
+    Except Int (Int × Int × Int) :=
+  match parseDigitsC b 0 4 with
+  | none => .error (-1)
+  | some (year, p) =>
+    let usesSep := byteAt b p = 45
+    let p := if usesSep then p + 1 else p
+    if byteAt b p = 87 then
+      match parseDigitsC b (p + 1) 2 with
+      | none => .error (-3)
+      | some (week, p) =>
+        let day : Except Int Int :=
+          if cond b p len then
+            if usesSep ∧ byteAt b p ≠ 45 then .error (-2)
+            else match parseDigitsC b (if usesSep then p + 1 else p) 1 with
+              | none => .error (-4)
+              | some (d, _) => .ok d
+          else .ok dflt
+        match day with
+        | .error e => .error e
+        | .ok day =>
+          match isoToYmdC year week day with
+          | .error rv => .error (-3 + rv)
+          | .ok ymd => .ok ymd
+    else
+      match parseDigitsC b p 2 with
+      | none => .error (-1)
+      | some (month, p) =>
+        if usesSep ∧ byteAt b p ≠ 45 then .error (-2)
+        else match parseDigitsC b (if usesSep then p + 1 else p) 2 with
+          | none => .error (-1)
+          | some (day, _) => .ok (year, month, day)
+
+/-- Wrong function (the review's): the day is read while the byte is not the NUL terminator. -/
+def parseIsoDateWrongNul := parseIsoDateVar (fun b p _ => byteAt b p != 0) 1
+/-- Wrong function: `<=` for `<` at :978. -/
+def parseIsoDateWrongLe := parseIsoDateVar (fun _ p len => decide (p ≤ len)) 1
+/-- Wrong function: the default ISO day 0 instead of 1. -/
+def parseIsoDateWrongDay0 := parseIsoDateVar (fun _ p len => decide (p < len)) 0
+
+/-- `2004-W01T00:00` with `len` 8 (as `datetime.fromisoformat` passes it): 2003-12-29 on
+3.15.2; the NUL test reads the `T` as a separator (`-2`). -/
+theorem parseIsoDateWrongNul_rejected : ¬ ParseIsoDateCSpecOf parseIsoDateWrongNul := by
+  intro h
+  have := (h.2.1 2004 1 0 (by decide) (by decide) (by decide)).1 8 [84, 48, 48] (by decide)
+  have e1 : parseIsoDateWrongNul (enc4 2004 ++ [45, 87] ++ enc2 1 ++ [84, 48, 48]) 8 = .error (-2) := by rfl
+  have e2 : isoToYmdC ((2004 : Nat) : Int) ((1 : Nat) : Int) 1 = .ok (2003, 12, 29) := by rfl
+  rw [e1, e2] at this; simp at this
+
+theorem parseIsoDateWrongLe_rejected : ¬ ParseIsoDateCSpecOf parseIsoDateWrongLe := by
+  intro h
+  have := (h.2.1 2004 1 0 (by decide) (by decide) (by decide)).1 8 [84, 48, 48] (by decide)
+  have e1 : parseIsoDateWrongLe (enc4 2004 ++ [45, 87] ++ enc2 1 ++ [84, 48, 48]) 8 = .error (-2) := by rfl
+  have e2 : isoToYmdC ((2004 : Nat) : Int) ((1 : Nat) : Int) 1 = .ok (2003, 12, 29) := by rfl
+  rw [e1, e2] at this; simp at this
+
+/-- `2004-W01`: 2003-12-29 on 3.15.2; day 0 is `iso_to_ymd`'s weekday error. -/
+theorem parseIsoDateWrongDay0_rejected : ¬ ParseIsoDateCSpecOf parseIsoDateWrongDay0 := by
+  intro h
+  have := (h.2.1 2004 1 0 (by decide) (by decide) (by decide)).1 8 [] (by decide)
+  have e1 : parseIsoDateWrongDay0 (enc4 2004 ++ [45, 87] ++ enc2 1 ++ []) 8 = .error (-6) := by rfl
+  have e2 : isoToYmdC ((2004 : Nat) : Int) ((1 : Nat) : Int) 1 = .ok (2003, 12, 29) := by rfl
+  rw [e1, e2] at this; simp at this
 
 end PyLean.Datetime

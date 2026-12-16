@@ -1,10 +1,10 @@
 id: datetime-strftime-ignores-utcoffset-override
-title: "strftime %z/%:z/%Z: _pydatetime calls a subclass's utcoffset()/tzname() override, C reads the tzinfo member"
+title: "strftime %z/%:z/%Z/%f: _pydatetime calls a subclass's utcoffset()/tzname() override and reads its microsecond attribute, C reads the struct"
 priority: P5
 kind: twin-mismatch
 module: datetime
 files: [Modules/_datetimemodule.c, Lib/_pydatetime.py]
-functions: ["C get_tzinfo_member", "C make_somezreplacement", "C make_Zreplacement", "C wrap_strftime", "_wrap_strftime"]
+functions: ["C get_tzinfo_member", "C make_somezreplacement", "C make_Zreplacement", "C make_freplacement", "C wrap_strftime", "_wrap_strftime"]
 summary: |
   _wrap_strftime builds the %z and %:z text from `object.utcoffset()` when
   `hasattr(object, "utcoffset")` (Lib/_pydatetime.py:240-247, :252-259) and %Z from
@@ -19,6 +19,12 @@ summary: |
   defining utcoffset() gets '+0500' in Python, '' in C. For the inherited methods the twins agree
   (StrftimeZTwins). isoformat() shows the same pattern (Python's _tzstr/isoformat call
   self.utcoffset(), C reads the member), not modelled here.
+  %f is the same: _wrap_strftime uses `'%06d' % getattr(object, 'microsecond', 0)`
+  (Lib/_pydatetime.py:236-238), C's make_freplacement (Modules/_datetimemodule.c:1863-1874)
+  reads TIME_GET_MICROSECOND/DATE_GET_MICROSECOND after PyTime_Check/PyDateTime_Check, else 0:
+  for `class E(date): microsecond = 7`, `E(2000, 1, 1).strftime('%f')` is '000007' in
+  _pydatetime and '000000' in C; a datetime subclass with a `microsecond` property returning 42
+  gives '000042' in _pydatetime and the struct's value in C (FreplacementOverrideTwins).
 likelihood: |
   Low: needs a subclass that overrides utcoffset()/tzname() instead of supplying a tzinfo.
 maybe_intended: |
@@ -38,7 +44,9 @@ reproducer: |
       class T(m.time):
           def utcoffset(self):
               return m.timedelta(hours=5)
-      out[name] = (D(2000, 1, 1).strftime("%z|%:z|%Z"), T(1).strftime("%z"))
+      class E(m.date):
+          microsecond = 7
+      out[name] = (D(2000, 1, 1).strftime("%z|%:z|%Z"), T(1).strftime("%z"), E(2000, 1, 1).strftime("%f"))
       print(name, out[name])
   if out["C"] != out["Python"]:
       print("REPRODUCED datetime-strftime-ignores-utcoffset-override")
@@ -50,18 +58,23 @@ promised_by: |
 cause: |
   Modules/_datetimemodule.c:1505-1515 (get_tzinfo_member), :1802-1813 and :1823-1832 read the
   struct's tzinfo; Lib/_pydatetime.py:242-243, :254-255 and :267-268 call the object's methods.
+  For %f, :1866-1871 read the struct after the type checks; Lib/_pydatetime.py:236-238 uses getattr.
 possible_fix: |
   Leave C as is and have _wrap_strftime use the tzinfo directly, or document the difference.
 reproduces:
-  python3 (3.15.2): REPRODUCED (C ('||', ''), Python ('+0500|+05:00|FIVE', '+0500'))
-  main (3.16.0a1+dev ef1fce0, vendor/cpython-main/python.exe): REPRODUCED (same output)
+  python3 (3.15.2): REPRODUCED (C ('||', '', '000000'), Python ('+0500|+05:00|FIVE', '+0500', '000007'))
+  main (3.16.0a2+dev c76d734, vendor/cpython-main/python.exe): REPRODUCED (same output)
 duplicates:
   issues: []
   queries: ["gh search issues: strftime subclass utcoffset override", "strftime %z subclass utcoffset",
             "wrap_strftime tzinfo utcoffset subclass", "strftime ignores overridden utcoffset",
             "strftime %Z tzname override subclass", "strftime utcoffset", "strftime tzname subclass",
             "datetime subclass utcoffset", "strftime %z (30 results read)", "utcoffset subclass (20 results read)",
-            "bugforge-results/README.md: no strftime entry"]
+            "bugforge-results/README.md: no strftime entry",
+            "strftime microsecond subclass (6 results, none relevant)", "_wrap_strftime getattr microsecond (0)",
+            "%f strftime pydatetime (3 results, none relevant)", "make_freplacement (0)",
+            "strftime f microsecond property override (0)", "bugforge-results/README.md: no %f or microsecond entry"]
 lean:
   property: PyLean.Datetime.StrftimeZOverrideTwins
   theorem: PyLean.Datetime.strftimeZOverrideTwins_refuted
+  also: PyLean.Datetime.FreplacementOverrideTwins (freplacementOverrideTwins_refuted, %f)

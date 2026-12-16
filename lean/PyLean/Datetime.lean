@@ -69,6 +69,9 @@ import PyLean.Datetime.T12CProps
 import PyLean.Datetime.T12DProps
 import PyLean.Datetime.T12EProps
 import PyLean.Datetime.T12Whole
+import PyLean.Datetime.T13A
+import PyLean.Datetime.T13B
+import PyLean.Datetime.T13C
 /-!
 `Lib/_pydatetime.py`, `Modules/_datetimemodule.c` and `Lib/_strptime.py`, CPython 3.15.2.
 
@@ -1857,9 +1860,10 @@ def entries : List Entry := [
     prop := ``ParseDigitsSpec, thm := some ``parseDigitsSpec_proven },
   { id := "datetime-parse-isoformat-date-c", pyFile := "Modules/_datetimemodule.c"
     pyFns := ["C parse_isoformat_date", "C parse_digits", "C is_digit"]
-    statement := "parse_isoformat_date returns -1 unless the first four bytes are digits; YYYY-Www-D, YYYYWwwD, YYYY-Www and YYYYWww give iso_to_ymd's date or -3 + its code; a wrong separator is -2 in both branches, a missing ISO day digit -4, a missing week digit -3; outside the week branch a non-digit month or day byte is -1, and YYYY-MM-DD and YYYYMMDD give their fields for every two-digit month and day, whatever follows and whatever len is."
+    statement := "parse_isoformat_date returns -1 unless the first four bytes are digits; in the week branch, for every len and every following bytes, YYYY-Www with len <= 8 (YYYYWww with len <= 7) is iso_to_ymd(Y, W, 1) or -3 + its code (so datetime.fromisoformat('2004-W01T00:00'), whose len is the separator position, parses), and past len the separator (-2 unless '-'), the day digit (-4 unless a digit) and iso_to_ymd(Y, W, D); a non-digit week byte is -3; outside the week branch a non-digit month or day byte is -1, a wrong separator -2, and YYYY-MM-DD and YYYYMMDD give their fields for every two-digit month and day, whatever follows and whatever len is."
     source := "code comment (return codes, :946-955); invariant", status := .proven
-    prop := ``ParseIsoDateCSpec, thm := some ``parseIsoDateCSpec_proven },
+    prop := ``ParseIsoDateCSpec, thm := some ``parseIsoDateCSpec_proven
+    notes := "awaiting re-review (answers the HOLLOW review: the week forms are stated for every len and every following bytes, so the (p - dtstr) < len test of :978 is pinned). Wrong functions rejected in Lean and on 3.15.2 (datetime.fromisoformat('2004-W01T00:00') is 2003-12-29): the day read while the byte is not NUL (Nul: -2 for the 'T'), <= for < (Le: -2), default ISO day 0 (Day0: date.fromisoformat('2004-W01') would fail). difftest datetime_diff.py datetime_fromiso." },
   { id := "datetime-str-via-isoformat", pyFile := "Modules/_datetimemodule.c"
     pyFns := ["C date_str", "C time_str", "date.__str__", "time.__str__"]
     statement := "str() of a date or time whose class keeps isoformat is the same text in both twins (YYYY-MM-DD for a date); in C, a class that overrides isoformat gets its override's result or exception."
@@ -2220,7 +2224,77 @@ def entries : List Entry := [
     statement := "timestamp() of a naive datetime is the same double in both twins whenever _mktime() and local_to_seconds agree on a value below 2**53."
     source := "C/Python twins", status := .proven
     prop := ``T12.TimestampNaiveTwins, thm := some ``T12.timestampNaiveTwins_proven
-    notes := "Where they disagree (a leap-second zone) is MktimeLocalTwinsAll, refuted." }
+    notes := "Where they disagree (a leap-second zone) is MktimeLocalTwinsAll, refuted." },
+  { id := "datetime-c-truediv-delta-whole", pyFile := "Modules/_datetimemodule.c"
+    pyFns := ["C truedivide_timedelta_timedelta"]
+    statement := "For every pair of valid timedeltas (subclass instances through their struct fields), timedelta / timedelta in C is ZeroDivisionError('division by zero') for a zero divisor, 0.0 or -0.0 (the divisor's sign) for a zero dividend, and otherwise the exact quotient of the microsecond counts correctly rounded, never OverflowError; with the 3.15.2 witness timedelta(512989051, 56607, 467920) / timedelta(0, 8, 529982) == 5196054817349.846."
+    source := "timedelta docs (t2 / t3 is a float); long_true_divide, longobject.c:4601 (correctly rounded); :2414-2434", status := .proven
+    prop := ``T12.TruedivDeltaCWhole, thm := some ``T12.truedivDeltaCWhole_holds
+    notes := "awaiting re-review. long_true_divide is taken at its documented result (intTrueDiv); its digit mirror is the open longobj-true-divide-rounds. Wrong functions rejected in Lean and on 3.15.2: float(a_us) / float(b_us) (Fdiv: 5196054817349.845 on the witness), floor division (Floor), operands swapped (Swap: timedelta(1) / timedelta(0) would be 0.0), +0.0 for a zero dividend (Sign: timedelta(0) / timedelta(microseconds=-1) is -0.0). difftest datetime_diff.py t13_truediv." },
+  { id := "datetime-c-truediv-delta-twins", pyFile := "Modules/_datetimemodule.c"
+    pyFns := ["C truedivide_timedelta_timedelta", "timedelta.__truediv__"]
+    statement := "timedelta / timedelta is the same double or exception in both twins for every pair of timedeltas whose class does not override _to_microseconds."
+    source := "C/Python twins", status := .proven
+    prop := ``T12.TruedivDeltaTwins, thm := some ``T12.truedivDeltaTwins_proven },
+  { id := "datetime-c-total-seconds-whole", pyFile := "Modules/_datetimemodule.c"
+    pyFns := ["C delta_total_seconds"]
+    statement := "For every valid timedelta (subclass instances included; their properties are never read), total_seconds() in C is toUs / 10**6 correctly rounded to a double and never raises; on 3.15.2 timedelta(933969, 13107, 194936).total_seconds() is 80694934707.19493 and timedelta.min.total_seconds() is -86399999913600.0."
+    source := "timedelta docs (total_seconds); :3032-3053", status := .proven
+    prop := ``T12.TotalSecondsCWhole, thm := some ``T12.totalSecondsCWhole_holds
+    notes := "awaiting re-review. Wrong functions rejected in Lean and on 3.15.2: float(us) / 1e6 (Fdiv: 80694934707.19495), floor division (Floor), microseconds dropped (NoUs). difftest datetime_t12_diff.py t12_total (impl c)." },
+  { id := "datetime-c-timezone-repr-whole", pyFile := "Modules/_datetimemodule.c"
+    pyFns := ["C timezone_repr"]
+    statement := "repr() of a C timezone, for every outcome of repr(offset) and repr(name): 'datetime.timezone.utc' for the utc singleton without calling either; 'datetime.timezone(<repr(offset)>)' without a name; 'datetime.timezone(<repr(offset)>, <repr(name)>)' with one, the offset's repr first, either's exception ending the call; on 3.15.2 repr(timezone(timedelta(hours=1), 'a%b')) is \"datetime.timezone(datetime.timedelta(seconds=3600), 'a%b')\"."
+    source := ":4413-4429; timezone docs", status := .proven
+    prop := ``T12.TzReprCWhole, thm := some ``T12.tzReprCWhole_holds
+    notes := "awaiting re-review. tp_name is 'datetime.timezone' and the C type is not subclassable (no Py_TPFLAGS_BASETYPE), so a subclass's name never reaches it. Wrong functions rejected in Lean and on 3.15.2: no utc branch (NoUtc), __qualname__ for tp_name (Qual: 'timezone.utc'), the name's repr before the offset's (Order: an offset repr raising TypeError and a name repr raising ValueError gives TypeError on 3.15.2). difftest datetime_t12_diff.py t12_tzrepr (impl c)." },
+  { id := "datetime-c-timestamp-whole", pyFile := "Modules/_datetimemodule.c"
+    pyFns := ["C datetime_timestamp"]
+    statement := "datetime.timestamp() in C for every C library and tzinfo: aware, datetime_subtract(self, epoch)'s exception or that timedelta's exact value in seconds correctly rounded; naive, local_to_seconds' exception or its value s (minus the epoch) as the double (double)s + us / 1e6, for every s; with 3.15.2 witnesses in the America/New_York fold and gap for both folds, microseconds under UTC, and an aware UTC+1 datetime."
+    source := ":7083-7118; timestamp docs", status := .proven
+    prop := ``T12.TimestampCWhole, thm := some ``T12.timestampCWhole_holds
+    notes := "awaiting re-review. The local time zone is the localtime environment (TsEnv), as in datetime-pydatetime-timestamp-whole; local_to_seconds is its own model (dtLocalToSecondsC). Wrong functions rejected in Lean and on 3.15.2: microseconds dropped (NoUs), fold ignored (NoFold), aware read as local (Naive). difftest datetime_t12_diff.py t12_tstamp (impl c)." },
+  { id := "datetime-c-tzinfo-fromutc-whole", pyFile := "Modules/_datetimemodule.c"
+    pyFns := ["C tzinfo_fromutc"]
+    statement := "tzinfo.fromutc(dt) in C for every fallible utcoffset()/dst() (dst() possibly different at each call) and argument: TypeError('fromutc: argument must be a datetime'), ValueError('fromutc: dt.tzinfo is not self'), the callbacks' exceptions and None ('fromutc: non-None utcoffset() result required' / 'fromutc: non-None dst() result required'), type and range errors in call order; then dt + (o - d) (OverflowError out of range) and always a second dst() on it: its exception, None ('fromutc: tz.dst() gave inconsistent results; cannot convert'), type or range error, or d' giving dt + (o - d) + d' (OverflowError out of range), in exact microseconds."
+    source := ":4179-4249; tzinfo.fromutc docs", status := .proven
+    prop := ``T12.FromutcCWhole, thm := some ``T12.fromutcCWhole_holds
+    notes := "awaiting re-review. Scope: dt an exact datetime (add_datetime_timedelta calls a subclass's constructor, :6264). Wrong functions rejected in Lean and on 3.15.2: Python's order without the second dst() when utcoffset == dst (PyOrder: a counting tzinfo gives the inconsistency ValueError on 3.15.2), first dst() reused (Reuse), no tzinfo-is-self check (NoSelf), Python's messages (PyMsg). difftest datetime_t12_diff.py t12_fromutc (impl c)." },
+  { id := "datetime-c-freplacement-whole", pyFile := "Modules/_datetimemodule.c"
+    pyFns := ["C make_freplacement"]
+    statement := "make_freplacement (%f) is the six decimal digits of the microsecond for every time or datetime (subclass instances included) with 0 <= us < 10**6, and '000000' for any other object whatever its struct holds; through wrap_strftime, datetime(2020, 1, 1, 0, 0, 0, 5).strftime('%f|%%f|%%%f') hands '000005|%%f|%%000005' to time.strftime (3.15.2)."
+    source := "strftime docs (%f: microsecond, zero-padded to 6 digits); :1863-1874", status := .proven
+    prop := ``FreplacementCWhole, thm := some ``freplacementCWhole_holds
+    notes := "awaiting re-review. Wrong functions rejected in Lean and on 3.15.2: %d without padding (NoPad: '5'), %03d of milliseconds (Ms), the struct read for a date too (Any), no PyTime_Check branch (Time: time(1, 2, 3, 40) gives '000040'). difftest datetime_diff.py t13_freplace." },
+  { id := "datetime-c-freplacement-twins", pyFile := "Modules/_datetimemodule.c"
+    pyFns := ["C make_freplacement", "_wrap_strftime"]
+    statement := "%f is the same replacement in both twins for every date, time and datetime whose class keeps the inherited microsecond."
+    source := "C/Python twins", status := .proven
+    prop := ``FreplacementTwins, thm := some ``freplacementTwins_proven },
+  { id := "datetime-c-freplacement-override-twins", pyFile := "Modules/_datetimemodule.c"
+    pyFns := ["C make_freplacement", "_wrap_strftime"]
+    statement := "%f is the same replacement in both twins for every object, a subclass defining microsecond included."
+    source := "C/Python twins", status := .refuted
+    prop := ``FreplacementOverrideTwins, thm := some ``freplacementOverrideTwins_refuted
+    bug := some "datetime-strftime-ignores-utcoffset-override"
+    notes := "class D(date): microsecond = 7: D(2020, 1, 1).strftime('%f') is '000007' in Python (getattr), '000000' in C (neither PyTime_Check nor PyDateTime_Check); a datetime subclass with a microsecond property gives the property in Python, the struct in C." },
+  { id := "datetime-c-zreplacement-whole", pyFile := "Modules/_datetimemodule.c"
+    pyFns := ["C make_Zreplacement", "C call_tzname"]
+    statement := "make_Zreplacement (%Z) for every struct and every outcome of tzname(): '' without a tzinfo member or with None there (no call); the call's exception; '' for None; TypeError for a non-str; an exact str, or a str subclass that keeps str.replace, with every % doubled; a str subclass with its own replace: that method's exception, its str result as it is, or TypeError('tzname.replace() did not return a string') for another type (both seen on 3.15.2)."
+    source := ":1820-1860, :1597-1620", status := .proven
+    prop := ``ZreplacementCWhole, thm := some ``zreplacementCWhole_holds
+    notes := "awaiting re-review (answers the HOLLOW review: tzname()'s result may be a str subclass whose own replace runs, its exception and non-str result included; the model inside wrap_strftime is this one on an exact str, makeZreplacementViewC_obj). Wrong functions rejected in Lean and on 3.15.2: str.replace always (Exact: replace returning 'Q%' gives 'Q%'), no PyUnicode_Check of the replacement (NoCheck: replace returning 5 is TypeError), % not doubled (NoEscape). difftest datetime_diff.py t13_zrepl." },
+  { id := "datetime-c-zreplacement-twins", pyFile := "Modules/_datetimemodule.c"
+    pyFns := ["C make_Zreplacement", "_wrap_strftime"]
+    statement := "For every object whose class keeps tzname and every tzname() outcome, %Z agrees between the twins: the same string when Python's replacement is a str; when it is another type C raises TypeError at once and Python's ''.join raises TypeError; every other exception of the same class."
+    source := "C/Python twins", status := .proven
+    prop := ``ZreplacementTwins, thm := some ``zreplacementTwins_proven },
+  { id := "datetime-c-tzinfo-getters-whole", pyFile := "Modules/_datetimemodule.c"
+    pyFns := ["C time_tzinfo", "C datetime_tzinfo"]
+    statement := "The C tzinfo getters give None for a naive struct (hastzinfo 0) whatever lies where an aware struct keeps the member, the member for an aware one, and so, for every tzinfo argument of the constructors and of unpickling (hastzinfo = tzinfo is not None), that argument, as the Python property does."
+    source := ":4649-4654, :5426-5431; :1214-1240, :1322-1338, :4681-4697, :5458-5474", status := .proven
+    prop := ``TzinfoGetCWhole, thm := some ``tzinfoGetCWhole_holds
+    notes := "awaiting re-review. Wrong functions rejected in Lean and on 3.15.2: the member read without HASTZINFO (Member: a naive struct's trailing bytes), always None (None: time(tzinfo=timezone.utc).tzinfo is timezone.utc), the test inverted (Neg). difftest datetime_diff.py t13_tzget (constructor and pickle paths)." }
 ]
 
 end PyLean.Datetime
