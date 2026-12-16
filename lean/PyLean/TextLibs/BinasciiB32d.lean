@@ -33,7 +33,7 @@ def isD32 (t : Nat → Nat) (x : Nat) : Bool := decide (t x < 32)
 /-- A pad character of a padded decode. -/
 def isP32 (p : Bool) (x : Nat) : Bool := p && x == 61
 
-/-- The message of a byte the decoder refuses, `Modules/binascii.c:1754-1757`. -/
+/-- The message of a byte the decoder refuses, `Modules/binascii.c:1756-1758`. -/
 def junkMsg32 (x : Nat) : String := if x = 61 then "Padding not allowed" else "Only base32 data is allowed"
 
 /-- One data character into the state. -/

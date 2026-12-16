@@ -236,7 +236,7 @@ theorem b32RoundTripAll_proven : B32RoundTripAll := by
 /-! ### What the decoder rejects -/
 
 /-- A run that cannot end well: it raises, or it stops at a pad after 1, 3 or 6 data characters of a
-group (the `break` of `Modules/binascii.c:1736-1739`), which the check after the loop refuses. -/
+group (the `break` of `Modules/binascii.c:1734-1737`), which the check after the loop refuses. -/
 def Doomed32 (t : Nat → Nat) (p : Bool) (ig : Option (List Nat)) (s : List Nat) (st : Dec32) : Prop :=
   ∀ st', slow32 t p ig s st = .ok st' → (st'.octa == 1 || st'.octa == 3 || st'.octa == 6) = true
 

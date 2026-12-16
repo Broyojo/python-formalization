@@ -34,7 +34,7 @@ def isD64 (c : B64) (x : Nat) : Bool := decide (c.tbl x < 64)
 /-- A pad character of a padded decode. -/
 def isP64 (c : B64) (x : Nat) : Bool := c.padded && x == 61
 
-/-- The message of a byte the strict mode refuses, `Modules/binascii.c:847-850`. -/
+/-- The message of a byte the strict mode refuses, `Modules/binascii.c:851-853`. -/
 def junkMsg64 (x : Nat) : String := if x = 61 then "Padding not allowed" else "Only base64 data is allowed"
 
 /-- One data character into the state. -/
