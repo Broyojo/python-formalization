@@ -13,6 +13,7 @@ import PyLean.UnicodeObj.Utf7Reg
 import PyLean.UnicodeObj.Ucs1Reg
 import PyLean.UnicodeObj.CharmapReg
 import PyLean.UnicodeObj.CodecsPyEntries
+import PyLean.UnicodeObj.WriterCoreReg
 
 /-!
 All of `Objects/unicodeobject.c`, `Objects/unicode_writer.c`, `Objects/unicode_format.c`,
@@ -26,6 +27,6 @@ namespace PyLean.UnicodeObj
 
 open PyLean.Registry
 
-def entries : List Entry := objectEntries ++ codecEntries ++ formatEntries ++ textEntries ++ methEntries ++ codecsEntries ++ wideEntries ++ utf8Entries ++ utf8EncEntries ++ utf7Entries ++ ucs1Entries ++ charmapEntries ++ codecsPyEntries
+def entries : List Entry := objectEntries ++ codecEntries ++ formatEntries ++ textEntries ++ methEntries ++ codecsEntries ++ wideEntries ++ utf8Entries ++ utf8EncEntries ++ utf7Entries ++ ucs1Entries ++ charmapEntries ++ codecsPyEntries ++ writerCoreEntries
 
 end PyLean.UnicodeObj
