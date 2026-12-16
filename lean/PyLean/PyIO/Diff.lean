@@ -225,12 +225,42 @@ def getPOp (j : Json) : Except String POp := do
   | "close" => return .close | "isatty" => return .isatty | "closed" => return .closed
   | o => throw s!"unknown op {o}"
 
+/-- An action of `Idx.__index__` (`difftest/pyio_sstate_diff.py`). -/
+def getSXHOp (j : Json) : Except String SX.HOp := do
+  match ← getStr j "op" with
+  | "init" => return .init (← getOptNats j "v") (← getOptNats j "nl")
+  | "read" => return .read (← getOptInt j "n")
+  | "write" => return .write (← getNats j "b")
+  | "seek" => return .seek (← getInt j "pos")
+  | "close" => return .close
+  | o => throw s!"unknown hook op {o}"
+
+/-- The `readline` argument: `"n"` is `null`, an int, `{"noindex": type}` or
+`{"index": {"hook": [...], "ret": int | "raise" | {"nonint": type}}}`. -/
+def getSXSize (j : Json) : Except String SX.SArg := do
+  let n ← field j "n"
+  match n with
+  | .null => return .none
+  | .num _ => return .int (← n.getInt?)
+  | _ =>
+    match n.getObjVal? "noindex" with
+    | .ok t => return .noIndex (← t.getStr?)
+    | .error _ =>
+      let ix ← field n "index"
+      let hook ← (← (← field ix "hook").getArr?).toList.mapM getSXHOp
+      let r ← field ix "ret"
+      let ret : SX.IRet ← match r with
+        | .num _ => pure (.val (← r.getInt?))
+        | .str "raise" => pure .raise
+        | _ => pure (.nonInt (← (← field r "nonint").getStr?))
+      return .index hook ret
+
 /-- An operation of `SX.XOp` (`difftest/pyio_sstate_diff.py`). -/
 def getSXOp (j : Json) : Except String SX.XOp := do
   match ← getStr j "op" with
   | "init" => return .init (← getOptNats j "v") (← getOptNats j "nl")
   | "read" => return .read (← getOptInt j "n")
-  | "readline" => return .readline (← getOptInt j "n")
+  | "readline" => return .readline (← getSXSize j)
   | "write" => return .write (← getNats j "b")
   | "seek" => return .seek (← getInt j "pos") (← getInt j "whence")
   | "tell" => return .tell

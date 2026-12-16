@@ -19,12 +19,12 @@ proved invisible where they succeed, and shown visible where they fail.
   affects states that are already corrupt.
 * Allocation is an oracle `A : Req → Bool` (`true`: the request fails with
   `MemoryError`). The model asks it at `resize_buffer`'s `PyMem_Realloc`
-  (:113), `stringio_new`'s allocations (:657, :664), `__init__`'s `readnl`
-  and decoder (:734, :752) and writer (:777), the `PyUnicodeWriter` calls
+  (:115), `stringio_new`'s allocations (:656, :663), `__init__`'s `readnl`
+  and decoder (:735, :753) and writer (:781), the `PyUnicodeWriter` calls
   of the state machine, and the result `str` of `PyUnicode_FromKindAndData`.
   Whether a writer call allocates, and how much, depends on its overallocation and
   kind; the model passes the call and its length and lets the oracle decide.
-  Allocations inside the newline decoder and `str.replace` (:198-209) are not
+  Allocations inside the newline decoder and `str.replace` (:198-208) are not
   given to the oracle (a scope limit).
 -/
 
@@ -79,7 +79,7 @@ structure Cfg where
 
 def noKinds : NlKinds := ⟨false, false, false⟩
 
-/-- All zero, as `tp_alloc` leaves them (:657-661). -/
+/-- All zero, as `tp_alloc` leaves them (:656, :660-661). -/
 def Cfg.zero : Cfg := ⟨none, false, false, none, false, false, noKinds⟩
 
 /-- The configuration as the `SCState` that `SC.findLineEnding` reads. -/
@@ -88,8 +88,8 @@ def Cfg.sc (c : Cfg) : SCState :=
     readtranslate := c.readtranslate, writenl := c.writenl, hasDecoder := c.hasDecoder,
     translate := c.translate, seennl := c.seennl }
 
-/-- The `stringio` struct (:20-46). `exact`: the object's type is `io.StringIO` itself,
-not a subclass (`stringio_iternext`, :422). -/
+/-- The `stringio` struct (:20-47). `exact`: the object's type is `io.StringIO` itself,
+not a subclass (`stringio_iternext`, :419). -/
 structure St where
   exact : Bool
   ok : Bool
@@ -141,7 +141,7 @@ def moderate (size alloc : Nat) : Bool := 8 * rne53 size ≤ rne53 (9 * rne53 al
 /-! ## The buffer -/
 
 /-- `PyMem_Realloc(self->buf, alloc * sizeof(Py_UCS4))` after the overflow test,
-stringio.c:113-121: cells beyond the new allocation are gone. -/
+stringio.c:113-122: cells beyond the new allocation are gone. -/
 def realloc (A : Alloc) (x : St) (alloc : Nat) : St × Py Unit :=
   if alloc > sizeMaxDiv4 then (x, .error bufTooLarge)
   else if A (.buf (alloc * 4)) then (x, .error memoryError)
@@ -188,23 +188,23 @@ def makeIntermediate (A : Alloc) (x : St) : St × Py Val :=
   match x.writer with
   | none => (x, .error nullWriter)
   | some w =>
-    -- :135-140
+    -- :135-139
     let x := { x with writer := none, mode := .realized }
     if w.length ≠ 0 ∧ A (.wFinish w.length) then (x, .error memoryError) else
-    -- :142-146
+    -- :141-145
     if A .wCreate then (x, .error memoryError) else
     let x := { x with writer := some [] }
-    -- :147-150
+    -- :146-149
     if w.length ≠ 0 ∧ A (.wWrite w.length) then (x, .error memoryError) else
-    -- :151-152
+    -- :150-151
     ({ x with writer := some w, mode := .accum }, .ok (.str w))
 
 /-- `realize`, stringio.c:155-185: move the writer's text into the buffer. The state
-is set to `STATE_REALIZED` before anything can fail (:162). -/
+is set to `STATE_REALIZED` (:163) before anything can fail. -/
 def realize (A : Alloc) (x : St) : St × Py Unit :=
   -- :160-161
   if x.mode = .realized then (x, .ok ()) else
-  -- :162-163
+  -- :163 (after the assert of :162)
   let x := { x with mode := .realized }
   match x.writer with
   | none => (x, .error nullWriter)
@@ -222,8 +222,8 @@ def realize (A : Alloc) (x : St) : St × Py Unit :=
 
 /-! ## Writing -/
 
-/-- The embedded `IncrementalNewlineDecoder` (always `final`, :197-200) and the
-`writenl` replacement (:205-209), as in `SC.writeStr`. -/
+/-- The embedded `IncrementalNewlineDecoder` (always `final`, :198-203) and the
+`writenl` replacement (:204-208), as in `SC.writeStr`. -/
 def decode (c : Cfg) (obj : List Nat) : Cfg × List Nat :=
   let (c, d) :=
     if c.hasDecoder then
@@ -233,11 +233,11 @@ def decode (c : Cfg) (obj : List Nat) : Cfg × List Nat :=
     | some nl => replaceLf nl d
     | none => d)
 
-/-- After a successful write (:262-265). -/
+/-- After a successful write (:265-269). -/
 def advance (x : St) (len : Nat) : St :=
   { x with pos := x.pos + len, size := max x.size (x.pos + len) }
 
-/-- The realized part of `write_str`, :237-260: grow the buffer, pad an overseek with
+/-- The realized part of `write_str`, :238-263: grow the buffer, pad an overseek with
 NULs, copy. -/
 def writeRealized (A : Alloc) (x : St) (d : List Nat) : St × Py Unit :=
   let len := d.length
@@ -254,7 +254,7 @@ def writeStr (A : Alloc) (x : St) (obj : List Nat) : St × Py Unit :=
   let (cfg, d) := decode x.cfg obj
   let x := { x with cfg := cfg }
   let len := d.length
-  -- :219-224
+  -- :220-224
   if (x.pos : Int) > ssizeMax - len then (x, .error (.overflowError "new position too large")) else
   -- :226-236
   if x.mode = .accum then
@@ -300,7 +300,7 @@ def init (A : Alloc) (x : St) (value newline : Option (List Nat)) : St × Py Val
   | .error e => (x, .error e)
   | .ok cstr =>
   if badNewline cstr then (x, .error (illegalNewline (newline.getD []))) else
-  -- :722-729
+  -- :723-729
   let x := { x with ok := false, writer := none,
                     cfg := { x.cfg with readnl := none, writenl := none, hasDecoder := false } }
   -- :734-738
@@ -314,11 +314,11 @@ def init (A : Alloc) (x : St) (value newline : Option (List Nat)) : St × Py Val
                                         writenl := match cstr with
                                           | some (13 :: _) => cstr
                                           | _ => none } }
-  -- :750-757
+  -- :751-758
   if ru ∧ A .obj then (x, .error memoryError) else
   let x := if ru then { x with cfg := { x.cfg with hasDecoder := true, translate := rt, seennl := noKinds } }
     else x
-  -- :761
+  -- :762
   let x := { x with size := 0 }
   let value := value.getD []
   let r : St × Py Unit :=
@@ -326,16 +326,80 @@ def init (A : Alloc) (x : St) (value newline : Option (List Nat)) : St × Py Val
     | (x, .error e) => (x, .error e)
     | (x, .ok ()) =>
       if value.length > 0 then
-        -- :770-772
+        -- :770-775 (the resize of :770 and :779 is done once above)
         writeStr A { x with mode := .realized, pos := 0 } value
       else
-        -- :779-783
+        -- :779-785
         if A .wCreate then (x, .error memoryError)
         else ({ x with writer := some [], mode := .accum }, .ok ())
   match r with
   | (x, .error e) => (x, .error e)
-  -- :785-789
+  -- :787-790
   | (x, .ok ()) => ({ x with pos := 0, closed := false, ok := true }, .ok .none)
+
+/-! ## The `size` argument of `readline` as an arbitrary object -/
+
+/-- One action of the `__index__` of a `readline` size argument on the stream being
+read (the harness's class `Idx`, difftest/pyio_sstate_diff.py). `__index__` runs each
+action inside `try`/`except Exception`, so an action that raises is skipped, and its
+effect on the stream (if any) stays. -/
+inductive HOp where
+  | init (value newline : Option (List Nat))
+  | read (size : Option Int)
+  | write (s : List Nat)
+  /-- `seek(pos, 0)`. -/
+  | seek (pos : Int)
+  | close
+  deriving Repr, DecidableEq
+
+/-- What `__index__` does after its actions. -/
+inductive IRet where
+  /-- `return v` for an exact `int` `v`. -/
+  | val (v : Int)
+  /-- `raise ValueError('boom')`. -/
+  | raise
+  /-- `return o` for an `o` that is not an `int`; `typeName` is `%T` of `o`. -/
+  | nonInt (typeName : String)
+  deriving Repr, DecidableEq
+
+/-- The argument of `readline`: an arbitrary object, as far as the converter can tell
+them apart. Scope limit: an `__index__` returning a strict `int` subclass (which emits a
+`DeprecationWarning`, Objects/abstract.c:1439-1447) is not modelled. -/
+inductive SArg where
+  /-- `None`, or no argument (stringio.c.h:118, :123-125). -/
+  | none
+  /-- An `int` or a `bool`. -/
+  | int (v : Int)
+  /-- An object of type `typeName` with no `__index__` (`float`, `str`, ...). -/
+  | noIndex (typeName : String)
+  /-- An instance of `Idx`: `__index__` runs `hook` on the stream, then `ret`. -/
+  | index (hook : List HOp) (ret : IRet)
+  deriving Repr, DecidableEq
+
+/-- `_Py_convert_optional_to_ssize_t`, Python/modsupport.c:15-35, which
+`_io_StringIO_readline` (clinic/stringio.c.h:115-136) calls at :126 before it enters
+`_io_StringIO_readline_impl`. `σ` is the stream; `hk` runs an `__index__` hook on it.
+Returns the stream after the conversion and the converted size. -/
+def convSize {σ : Type} (hk : σ → List HOp → σ) (x : σ) : SArg → σ × Py Int
+  -- modsupport.c:18-20: `size` keeps its default -1 (stringio.c.h:118)
+  | .none => (x, .ok (-1))
+  -- modsupport.c:21-25: `PyNumber_AsSsize_t(obj, PyExc_OverflowError)`
+  -- (Objects/abstract.c:1468-1515); `_PyNumber_Index` returns an `int` itself
+  -- (:1416-1418), and an out-of-range one is OverflowError naming `int` (:1488-1510)
+  | .int v => (x, optSsize (-1) (some v))
+  -- modsupport.c:27-32
+  | .noIndex t => (x, .error (.typeError s!"argument should be integer or None, not '{t}'"))
+  | .index hook r =>
+    -- abstract.c:1426: `nb_index` runs the user's `__index__`, which acts on the stream
+    let x := hk x hook
+    match r with
+    -- abstract.c:1428-1430 returns NULL, :1473-1474 returns -1, modsupport.c:23-24
+    | .raise => (x, .error boomErr)
+    -- abstract.c:1432-1437
+    | .nonInt t => (x, .error (.typeError s!"{indexTypeName}.__index__() must return an int, not {t}"))
+    -- abstract.c:1477-1479 in range; :1488-1509 OverflowError naming the type of the argument
+    | .val v => (x, if InSsize v then .ok v
+      else .error (.overflowError s!"cannot fit '{indexTypeName}' into an index-sized integer"))
 
 /-! ## The methods -/
 
@@ -343,7 +407,7 @@ def init (A : Alloc) (x : St) (value newline : Option (List Nat)) : St × Py Val
 inductive XOp where
   | init (value newline : Option (List Nat))
   | read (size : Option Int)
-  | readline (size : Option Int)
+  | readline (size : SArg)
   | write (s : List Nat)
   | seek (pos whence : Int)
   | tell
@@ -357,28 +421,31 @@ inductive XOp where
   deriving Repr, DecidableEq
 
 /-- `_stringio_readline`, stringio.c:359-385. The NUL sentinel is written at
-`buf[pos + limit]` (:374-378), so that cell must be inside the allocation. -/
+`buf[pos + limit]` (:372-374, restored at :378), so that cell must be inside the allocation. -/
 def readlineRaw (A : Alloc) (x : St) (limit : Int) : St × Py Val :=
-  -- :365-367
+  -- :365-366
   if x.pos ≥ x.size then (x, .ok (.str [])) else
-  -- :369-371
+  -- :368-370
   let avail := x.size - x.pos
   let limit : Nat := if limit < 0 ∨ limit > avail then avail else limit.toNat
   if x.pos + limit ≥ x.cap then (x, .error undefinedRead) else
   match cells x x.pos limit with
   | none => (x, .error undefinedRead)
   | some seg =>
-    -- :376-383
+    -- :375-384
     let len := (SC.findLineEnding x.cfg.sc seg).getD limit
     ({ x with pos := x.pos + len },
      if len = 0 then .ok (.str []) else if A (.str len) then .error memoryError else .ok (.str (seg.take len)))
 
-/-- `_io_StringIO_readline_impl`, stringio.c:399-407, after Argument Clinic converted
-`size` (`Py_ssize_t(accept={int, NoneType}) = -1`). -/
-def readline (A : Alloc) (x : St) (size : Option Int) : St × Py Val :=
-  match optSsize (-1) size with
-  | .error e => (x, .error e)
-  | .ok size =>
+/-- `_io_StringIO_readline` (clinic/stringio.c.h:115-136): the conversion of `size`
+(:126, `convSize`, where `__index__` may act on the stream through `hk`), then
+`_io_StringIO_readline_impl`, stringio.c:399-407, on the stream as the conversion left
+it: `CHECK_INITIALIZED` (:402), `CHECK_CLOSED` (:403), `ENSURE_REALIZED` (:404),
+`_stringio_readline` (:406). -/
+def readline (hk : St → List HOp → St) (A : Alloc) (x : St) (size : SArg) : St × Py Val :=
+  match convSize hk x size with
+  | (x, .error e) => (x, .error e)
+  | (x, .ok size) =>
     if !x.ok then (x, .error uninitErr) else
     if x.closed then (x, .error SC.closedErr) else
     match realize A x with
@@ -394,7 +461,8 @@ def close (A : Alloc) (x : St) : St × Py Val :=
     ({ x with writer := none,
               cfg := { x.cfg with readnl := none, writenl := none, hasDecoder := false } }, .ok .none)
 
-def step (A : Alloc) (x : St) : XOp → St × Py Val
+/-- One operation; `hk` runs the `__index__` hook of a `readline` argument. -/
+def stepWith (hk : St → List HOp → St) (A : Alloc) (x : St) : XOp → St × Py Val
   | .init v nl => init A x v nl
   | .read size =>
     -- stringio.c:327-355
@@ -412,7 +480,7 @@ def step (A : Alloc) (x : St) : XOp → St × Py Val
       match realize A x with
       | (x, .error e) => (x, .error e)
       | (x, .ok ()) => ({ x with pos := x.pos + size.toNat }, fromCells A x x.pos size.toNat)
-  | .readline size => readline A x size
+  | .readline size => readline hk A x size
   | .write obj =>
     -- stringio.c:561-579
     if !x.ok then (x, .error uninitErr) else
@@ -475,7 +543,7 @@ def step (A : Alloc) (x : St) : XOp → St × Py Val
     match realize A x with
     | (x, .error e) => (x, .error e)
     | (x, .ok ()) =>
-      let (x, r) := if x.exact then readlineRaw A x (-1) else readline A x none
+      let (x, r) := if x.exact then readlineRaw A x (-1) else readline hk A x .none
       match r with
       | .error e => (x, .error e)
       | .ok v => if v.strOf = [] then (x, .error .stopIteration) else (x, .ok v)
@@ -491,6 +559,22 @@ def step (A : Alloc) (x : St) : XOp → St × Py Val
     if !x.ok then (x, .error uninitErr) else
     if x.closed then (x, .error SC.closedErr) else
     if x.cfg.hasDecoder then (x, .ok (newlinesVal x.cfg.seennl)) else (x, .ok .none)
+
+/-- A hook action as an operation. -/
+def HOp.toX : HOp → XOp
+  | .init v nl => .init v nl
+  | .read n => .read n
+  | .write s => .write s
+  | .seek p => .seek p 0
+  | .close => .close
+
+/-- `__index__`'s actions, each result (value or exception) discarded. No action is a
+`readline`, so the hook argument of `stepWith` is never used here. -/
+def runHook (A : Alloc) : St → List HOp → St
+  | x, [] => x
+  | x, h :: t => runHook A (stepWith (fun x _ => x) A x h.toX).1 t
+
+def step (A : Alloc) (x : St) (o : XOp) : St × Py Val := stepWith (runHook A) A x o
 
 def runOps (A : Alloc) : St → List XOp → List (Py Val)
   | _, [] => []
@@ -575,7 +659,23 @@ def readlineL (a : L) (limit : Int) : L × Py Val :=
   let k := lineLen a.cfg seg
   ({ a with pos := a.pos + k }, .ok (.str (seg.take k)))
 
-def step (a : L) : XOp → L × Py Val
+/-- The `readline` argument: `None` is -1; an `int` must fit in `Py_ssize_t`
+(OverflowError naming `int`); an object with no `__index__` is a TypeError naming its
+type; `Idx.__index__` first acts on the stream (`hk`), then its exception, a non-`int`
+result (TypeError) or its value (OverflowError naming `Idx` outside `Py_ssize_t`). -/
+def sizeArg (hk : L → List HOp → L) (a : L) (s : SArg) : L × Py Int :=
+  match s with
+  | .none => (a, .ok (-1))
+  | .int v => (a, if ssizeMin ≤ v ∧ v ≤ ssizeMax then .ok v
+      else .error (.overflowError "cannot fit 'int' into an index-sized integer"))
+  | .noIndex t => (a, .error (.typeError ("argument should be integer or None, not '" ++ t ++ "'")))
+  | .index hook .raise => (hk a hook, .error (.valueError "boom"))
+  | .index hook (.nonInt t) =>
+    (hk a hook, .error (.typeError ("Idx.__index__() must return an int, not " ++ t)))
+  | .index hook (.val v) => (hk a hook, if ssizeMin ≤ v ∧ v ≤ ssizeMax then .ok v
+      else .error (.overflowError "cannot fit 'Idx' into an index-sized integer"))
+
+def stepWith (hk : L → List HOp → L) (a : L) : XOp → L × Py Val
   | .init v nl =>
     match newlineCStr nl with
     | .error e => (a, .error e)
@@ -600,9 +700,9 @@ def step (a : L) : XOp → L × Py Val
       let size : Int := if size < 0 ∨ size > n then (if n < 0 then 0 else n) else size
       ({ a with pos := a.pos + size.toNat }, .ok (.str (slice a.text a.pos size.toNat)))
   | .readline size =>
-    match optSsize (-1) size with
-    | .error e => (a, .error e)
-    | .ok size =>
+    match sizeArg hk a size with
+    | (a, .error e) => (a, .error e)
+    | (a, .ok size) =>
       if !a.ok then (a, .error uninitErr) else
       if a.closed then (a, .error SC.closedErr) else readlineL a size
   | .write obj =>
@@ -666,14 +766,29 @@ def step (a : L) : XOp → L × Py Val
     if a.closed then (a, .error SC.closedErr) else
     if a.cfg.hasDecoder then (a, .ok (newlinesVal a.cfg.seennl)) else (a, .ok .none)
 
+def runHookL : L → List HOp → L
+  | a, [] => a
+  | a, h :: t => runHookL (stepWith (fun a _ => a) a h.toX).1 t
+
+def step (a : L) (o : XOp) : L × Py Val := stepWith runHookL a o
+
 def runOps : L → List XOp → List (Py Val)
   | _, [] => []
   | a, o :: os => let (a', r) := step a o; r :: runOps a' os
 
-/-- One step stays below `2 ^ 53` code points: the text, and the text plus what a
-write adds after newline translation. -/
-def Small (a : L) (o : XOp) : Prop :=
+/-- One step, without its `__index__` hook, stays below `2 ^ 53` code points: the
+text, and the text plus what a write adds after newline translation. -/
+def Small0 (a : L) (o : XOp) : Prop :=
   a.text.length < 2 ^ 53 ∧ ∀ s, o = .write s → a.text.length + (decode a.cfg s).2.length < 2 ^ 53
+
+/-- Every action of a hook, and the state it leaves, stays below `2 ^ 53` code points. -/
+def HookFits : L → List HOp → Prop
+  | a, [] => a.text.length < 2 ^ 53
+  | a, h :: t => Small0 a h.toX ∧ HookFits (stepWith (fun a _ => a) a h.toX).1 t
+
+/-- One step stays below `2 ^ 53` code points, its `__index__` hook included. -/
+def Small (a : L) (o : XOp) : Prop :=
+  Small0 a o ∧ ∀ hook r, o = .readline (.index hook r) → HookFits a hook
 
 /-- Every step of the run is `Small`. -/
 def Fits : L → List XOp → Prop

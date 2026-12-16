@@ -355,24 +355,24 @@ theorem sim_checks (x : St) (a : L) (h : Coh x a) (rX : St × Py Val) (rA : L ×
 theorem sim_tell (x : St) (a : L) (h : Coh x a) : Sim x a .tell := by
   have H := h
   obtain ⟨he, hok, hcl, hpos, hcfg, hc⟩ := h
-  simp only [Sim, step, SL.step]
+  simp only [Sim, step, SL.step, SX.stepWith, SL.stepWith]
   exact sim_checks x a H _ _ (fun _ _ => ⟨by simp [hpos], H⟩)
 
 theorem sim_lineBuffering (x : St) (a : L) (h : Coh x a) : Sim x a .lineBuffering := by
   have H := h
-  simp only [Sim, step, SL.step]
+  simp only [Sim, step, SL.step, SX.stepWith, SL.stepWith]
   exact sim_checks x a H _ _ (fun _ _ => ⟨rfl, H⟩)
 
 theorem sim_newlines (x : St) (a : L) (h : Coh x a) : Sim x a .newlines := by
   have H := h
   obtain ⟨he, hok, hcl, hpos, hcfg, hc⟩ := h
-  simp only [Sim, step, SL.step]
+  simp only [Sim, step, SL.step, SX.stepWith, SL.stepWith]
   exact sim_checks x a H _ _ (fun _ _ => by rw [hcfg]; split <;> exact ⟨rfl, H⟩)
 
 theorem sim_closed (x : St) (a : L) (h : Coh x a) : Sim x a .closed := by
   have H := h
   obtain ⟨he, hok, hcl, hpos, hcfg, hc⟩ := h
-  simp only [Sim, step, SL.step]
+  simp only [Sim, step, SL.step, SX.stepWith, SL.stepWith]
   by_cases hxo : x.ok = true
   · rw [not_ok_t hxo, not_ok_t (show a.ok = true by rw [← hok]; exact hxo)]
     exact ⟨by rw [hcl], H⟩
@@ -383,7 +383,7 @@ theorem sim_closed (x : St) (a : L) (h : Coh x a) : Sim x a .closed := by
 theorem sim_seek (x : St) (a : L) (h : Coh x a) (p w : Int) : Sim x a (.seek p w) := by
   have H := h
   obtain ⟨he, hok, hcl, hpos, hcfg, hc⟩ := h
-  simp only [Sim, step, SL.step]
+  simp only [Sim, step, SL.step, SX.stepWith, SL.stepWith]
   cases argSsize p with
   | error e => exact ⟨rfl, H⟩
   | ok p =>
@@ -413,7 +413,7 @@ theorem sim_read (x : St) (a : L) (h : Coh x a) (hs : a.text.length < 2 ^ 53) (s
     Sim x a (.read size) := by
   have H := h
   obtain ⟨he, hok, hcl, hpos, hcfg, hc⟩ := h
-  simp only [Sim, step, SL.step]
+  simp only [Sim, step, SL.step, SX.stepWith, SL.stepWith]
   cases optSsize (-1) size with
   | error e => exact ⟨rfl, H⟩
   | ok sz =>
@@ -455,38 +455,19 @@ theorem sim_read (x : St) (a : L) (h : Coh x a) (hs : a.text.length < 2 ^ 53) (s
         rw [cells_real y a.text hry.2.2.2.2 hry.2.1 _ _ hle]
         simp [noFail, hyp, hpos]
 
-theorem sim_readline (x : St) (a : L) (h : Coh x a) (hs : a.text.length < 2 ^ 53) (size : Option Int) :
-    Sim x a (.readline size) := by
-  have H := h
-  obtain ⟨he, hok, hcl, hpos, hcfg, hc⟩ := h
-  simp only [Sim, step, SL.step, readline]
-  cases optSsize (-1) size with
-  | error e => exact ⟨rfl, H⟩
-  | ok sz =>
-    simp only
-    refine sim_checks x a H _ _ (fun hxo hxc => ?_)
-    obtain ⟨y, hy, hry, hye, hyo, hyc, hyp, hycfg⟩ := realize_coh x a.text (hc hxo hxc) hs
-    rw [hy]
-    dsimp only
-    have Hy := coh_of y a x H hye hyo hyc hyp hycfg (Or.inr hry)
-    obtain ⟨h1, h2⟩ := readlineRaw_real y a hry (hyp.trans hpos) (hycfg.trans hcfg) sz
-    refine ⟨h1, ?_⟩
-    rw [readlineRaw_shape, readlineL_shape, h2]
-    exact coh_pos y a Hy _
-
 theorem coh_after (y x : St) (a : L) (c : Cfg) (p : Nat) (u : List Nat) (H : Coh x a)
     (hA : After y x c p u) : Coh y { a with cfg := c, text := u, pos := p } := by
   obtain ⟨he, hok, hcl, _, _, _⟩ := H
   obtain ⟨he', hok', hcl', hc', hp', hu⟩ := hA
   exact ⟨he'.trans he, hok'.trans hok, hcl'.trans hcl, hp', hc', fun _ _ => hu⟩
 
-theorem sim_write (x : St) (a : L) (h : Coh x a) (obj : List Nat) (hs : Small a (.write obj)) :
+theorem sim_write (x : St) (a : L) (h : Coh x a) (obj : List Nat) (hs : Small0 a (.write obj)) :
     Sim x a (.write obj) := by
   have H := h
   obtain ⟨he, hok, hcl, hpos, hcfg, hc⟩ := h
   obtain ⟨hs1, hs2⟩ := hs
   have hsm := hs2 obj rfl
-  simp only [Sim, step, SL.step]
+  simp only [Sim, step, SL.step, SX.stepWith, SL.stepWith]
   refine sim_checks x a H _ _ (fun hxo hxc => ?_)
   by_cases hl : obj.length > 0
   · rw [if_pos hl, if_pos hl]
@@ -524,7 +505,7 @@ theorem sim_truncate (x : St) (a : L) (h : Coh x a) (hs : a.text.length < 2 ^ 53
     Sim x a (.truncate pos) := by
   have H := h
   obtain ⟨he, hok, hcl, hpos, hcfg, hc⟩ := h
-  simp only [Sim, step, SL.step]
+  simp only [Sim, step, SL.step, SX.stepWith, SL.stepWith]
   refine sim_checks x a H _ _ (fun hxo hxc => ?_)
   have hx := hc hxo hxc
   have hsz := open_size x a.text hx
@@ -566,7 +547,7 @@ theorem sim_truncate (x : St) (a : L) (h : Coh x a) (hs : a.text.length < 2 ^ 53
 theorem sim_getvalue (x : St) (a : L) (h : Coh x a) : Sim x a .getvalue := by
   have H := h
   obtain ⟨he, hok, hcl, hpos, hcfg, hc⟩ := h
-  simp only [Sim, step, SL.step]
+  simp only [Sim, step, SL.step, SX.stepWith, SL.stepWith]
   refine sim_checks x a H _ _ (fun hxo hxc => ?_)
   rcases hc hxo hxc with ⟨hm, hw, hs', hcap⟩ | hr
   · rw [if_pos hm]
@@ -584,7 +565,7 @@ theorem sim_getvalue (x : St) (a : L) (h : Coh x a) : Sim x a .getvalue := by
 
 theorem sim_close (x : St) (a : L) (h : Coh x a) : Sim x a .close := by
   obtain ⟨he, hok, hcl, hpos, hcfg, hc⟩ := h
-  simp only [Sim, step, SL.step, close, resize0_eq]
+  simp only [Sim, step, SL.step, SX.stepWith, SL.stepWith, close, resize0_eq]
   obtain ⟨f1, f2, f3, _, _, _, f7, f8⟩ := r0_fields { x with closed := true }
   refine ⟨by first | rfl | trivial, f1.trans he, f2.trans hok, f3, f7.trans hpos, ?_, fun _ h2 => ?_⟩
   · simp only [show (r0 { x with closed := true }).cfg = a.cfg from f8.trans hcfg]
@@ -593,20 +574,20 @@ theorem sim_close (x : St) (a : L) (h : Coh x a) : Sim x a .close := by
 theorem sim_next (x : St) (a : L) (h : Coh x a) (hs : a.text.length < 2 ^ 53) : Sim x a .next := by
   have H := h
   obtain ⟨he, hok, hcl, hpos, hcfg, hc⟩ := h
-  simp only [Sim, step, SL.step]
+  simp only [Sim, step, SL.step, SX.stepWith, SL.stepWith]
   refine sim_checks x a H _ _ (fun hxo hxc => ?_)
   obtain ⟨y, hy, hry, hye, hyo, hyc, hyp, hycfg⟩ := realize_coh x a.text (hc hxo hxc) hs
   rw [hy]
   dsimp only
   have Hy := coh_of y a x H hye hyo hyc hyp hycfg (Or.inr hry)
-  have hsel : (if y.exact = true then readlineRaw noFail y (-1) else readline noFail y none) =
+  have hsel : (if y.exact = true then readlineRaw noFail y (-1) else readline (runHook noFail) noFail y .none) =
       readlineRaw noFail y (-1) := by
     split
     · rfl
     · unfold readline
       have hyo' : y.ok = true := hyo.trans hxo
       have hyc' : y.closed = false := hyc.trans hxc
-      simp only [optSsize, hyo', hyc', Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+      simp only [convSize, hyo', hyc', Bool.not_true, Bool.false_eq_true, ↓reduceIte]
       unfold realize
       simp [hry.1]
   rw [hsel]
@@ -650,7 +631,7 @@ theorem init_noFail (x : St) (v nl cstr : Option (List Nat)) (hn : newlineCStr n
 theorem sim_init (x : St) (a : L) (h : Coh x a) (v nl : Option (List Nat)) : Sim x a (.init v nl) := by
   have H := h
   obtain ⟨he, hok, hcl, hpos, hcfg, hc⟩ := h
-  simp only [Sim, step, SL.step]
+  simp only [Sim, step, SL.step, SX.stepWith, SL.stepWith]
   cases hn : newlineCStr nl with
   | error e =>
     unfold init; rw [hn]; exact ⟨rfl, H⟩
@@ -705,18 +686,94 @@ theorem sim_init (x : St) (a : L) (h : Coh x a) (v nl : Option (List Nat)) : Sim
       · rw [if_neg hl, if_neg hl]
         exact ⟨rfl, z1.trans he, rfl, rfl, rfl, rfl, fun _ _ => Or.inl ⟨rfl, rfl, z7, by simp; omega⟩⟩
 
+/-- A hook action agrees, with or without the (unused) hook runner. -/
+theorem sim_hop (x : St) (a : L) (h : Coh x a) (o : HOp) (hs : Small0 a o.toX) : Sim x a o.toX := by
+  cases o with
+  | init v nl => exact sim_init x a h v nl
+  | read n => exact sim_read x a h hs.1 n
+  | write s => exact sim_write x a h s hs
+  | seek p => exact sim_seek x a h p 0
+  | close => exact sim_close x a h
+
+theorem stepB_toX (x : St) (o : HOp) :
+    SX.stepWith (fun x _ => x) noFail x o.toX = step noFail x o.toX := by
+  cases o <;> rfl
+
+theorem stepBL_toX (a : L) (o : HOp) : SL.stepWith (fun a _ => a) a o.toX = SL.step a o.toX := by
+  cases o <;> rfl
+
+/-- `__index__`'s actions keep the two objects coherent. -/
+theorem hook_sim (hook : List HOp) : ∀ (x : St) (a : L), Coh x a → HookFits a hook →
+    Coh (runHook noFail x hook) (runHookL a hook) ∧ (runHookL a hook).text.length < 2 ^ 53 := by
+  induction hook with
+  | nil => intro x a h hf; exact ⟨h, hf⟩
+  | cons o t ih =>
+    intro x a h hf
+    simp only [runHook, runHookL]
+    rw [stepB_toX, stepBL_toX]
+    have hf' := hf.2
+    rw [stepBL_toX] at hf'
+    exact ih _ _ (sim_hop x a h o hf.1).2 hf'
+
+/-- The conversion of the `readline` argument agrees, `__index__` included. -/
+theorem conv_sim (x : St) (a : L) (H : Coh x a) (size : SArg)
+    (hs : ∀ hook r, size = .index hook r → HookFits a hook) (ht : a.text.length < 2 ^ 53) :
+    (convSize (runHook noFail) x size).2 = (sizeArg runHookL a size).2 ∧
+    Coh (convSize (runHook noFail) x size).1 (sizeArg runHookL a size).1 ∧
+    (sizeArg runHookL a size).1.text.length < 2 ^ 53 := by
+  cases size with
+  | none => exact ⟨rfl, H, ht⟩
+  | int v =>
+    refine ⟨?_, H, ht⟩
+    by_cases hv : ssizeMin ≤ v ∧ v ≤ ssizeMax
+    · simp [convSize, sizeArg, optSsize, InSsize, hv]
+    · simp [convSize, sizeArg, optSsize, InSsize, hv]
+  | noIndex t => exact ⟨rfl, H, ht⟩
+  | index hook r =>
+    obtain ⟨hc, hl⟩ := hook_sim hook x a H (hs hook r rfl)
+    cases r with
+    | raise => exact ⟨rfl, hc, hl⟩
+    | nonInt t => exact ⟨rfl, hc, hl⟩
+    | val v => exact ⟨rfl, hc, hl⟩
+
+theorem sim_readline (x : St) (a : L) (h : Coh x a) (size : SArg) (hs : Small a (.readline size)) :
+    Sim x a (.readline size) := by
+  simp only [Sim, step, SL.step, SX.stepWith, SL.stepWith, readline]
+  obtain ⟨c1, c2, c3⟩ := conv_sim x a h size (fun hook r he => hs.2 hook r (by rw [he])) hs.1.1
+  generalize convSize (runHook noFail) x size = C at c1 c2 c3 ⊢
+  generalize sizeArg runHookL a size = D at c1 c2 c3 ⊢
+  obtain ⟨x, r⟩ := C
+  obtain ⟨a, q⟩ := D
+  simp only at c1 c2 c3 ⊢
+  subst c1
+  have H := c2
+  obtain ⟨he, hok, hcl, hpos, hcfg, hc⟩ := c2
+  cases r with
+  | error e => exact ⟨rfl, H⟩
+  | ok sz =>
+    simp only
+    refine sim_checks x a H _ _ (fun hxo hxc => ?_)
+    obtain ⟨y, hy, hry, hye, hyo, hyc, hyp, hycfg⟩ := realize_coh x a.text (hc hxo hxc) c3
+    rw [hy]
+    dsimp only
+    have Hy := coh_of y a x H hye hyo hyc hyp hycfg (Or.inr hry)
+    obtain ⟨h1, h2⟩ := readlineRaw_real y a hry (hyp.trans hpos) (hycfg.trans hcfg) sz
+    refine ⟨h1, ?_⟩
+    rw [readlineRaw_shape, readlineL_shape, h2]
+    exact coh_pos y a Hy _
+
 theorem step_sim (x : St) (a : L) (o : XOp) (h : Coh x a) (hs : Small a o) : Sim x a o := by
   cases o with
   | init v nl => exact sim_init x a h v nl
-  | read s => exact sim_read x a h hs.1 s
-  | readline s => exact sim_readline x a h hs.1 s
-  | write s => exact sim_write x a h s hs
+  | read s => exact sim_read x a h hs.1.1 s
+  | readline s => exact sim_readline x a h s hs
+  | write s => exact sim_write x a h s hs.1
   | seek p w => exact sim_seek x a h p w
   | tell => exact sim_tell x a h
-  | truncate p => exact sim_truncate x a h hs.1 p
+  | truncate p => exact sim_truncate x a h hs.1.1 p
   | getvalue => exact sim_getvalue x a h
   | close => exact sim_close x a h
-  | next => exact sim_next x a h hs.1
+  | next => exact sim_next x a h hs.1.1
   | closed => exact sim_closed x a h
   | lineBuffering => exact sim_lineBuffering x a h
   | newlines => exact sim_newlines x a h
