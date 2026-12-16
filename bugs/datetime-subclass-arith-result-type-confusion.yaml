@@ -4,7 +4,7 @@ priority: P1
 kind: memory-safety
 module: datetime
 files: [Modules/_datetimemodule.c]
-functions: ["C add_datetime_timedelta", "C datetime_datetime_astimezone_impl", "C datetime_utctimetuple"]
+functions: ["C add_datetime_timedelta", "C datetime_datetime_astimezone_impl", "C datetime_utctimetuple", "C tzinfo_fromutc"]
 summary: |
   add_datetime_timedelta() ends in new_datetime_subclass_ex(..., Py_TYPE(date))
   (Modules/_datetimemodule.c:6262-6265), which for a subclass is cls(y, m, d, hh, mm, ss, us,
@@ -34,6 +34,13 @@ summary: |
   test for astimezone in PR #145181), not as a separate issue. A related astimezone defect the
   PR does not fix (a subclass returning an existing instance is mutated in place) is
   datetime-astimezone-mutates-subclass-result.
+  tzinfo_fromutc itself (gh-145166's case, rechecked 2026-12-16 on release builds, the issue and
+  PR #145181 still open): with `utcoffset()` +2h and `dst()` +1h, `D.__new__` returning `1` for
+  eight arguments makes `tz.fromutc(D(2000, 1, 1, 12, tzinfo=tz))` hand `1` to the second
+  `dst()` (:4222), then read it as a struct (:4228-4229): OverflowError('date value out of
+  range') from the garbage fields on 3.15.2 in every run, and once a segfault (-11) on main with
+  b'\x00' * 3; _pydatetime raises AttributeError ('int' object has no attribute 'dst'). With a
+  zero second dst() C returns the foreign object as fromutc's result (no struct read).
 likelihood: |
   Low: needs a datetime subclass whose __new__ returns a non-datetime for the 8-argument call.
   Such classes exist (proxy/wrapper classes, ORMs returning their own objects from __new__),
@@ -63,7 +70,17 @@ reproducer: |
   if p.returncode == 0:
       t = eval(p.stdout)
       garbage = not (1 <= t[1] <= 12 and 1 <= t[2] <= 31 and 0 <= t[6] <= 6)
-  if crashed or garbage:
+  tz = ("from datetime import tzinfo\n"
+        "class TZ(tzinfo):\n"
+        "    def utcoffset(self, dt): return timedelta(hours=2)\n"
+        "    def dst(self, dt): return timedelta(hours=1)\n"
+        "tz = TZ()\n")
+  code = head.replace("PAYLOAD", "1").replace("d = D(", tz + "d = D(").replace(
+      "tzinfo=timezone(timedelta(hours=1))", "tzinfo=tz") + "tz.fromutc(d)\n"
+  p = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+  print("fromutc, __new__ returns 1 ->", p.returncode, p.stderr.strip()[-120:])
+  fromutc_bad = p.returncode < 0 or "OverflowError" in p.stderr
+  if crashed or garbage or fromutc_bad:
       print("REPRODUCED datetime-subclass-arith-result-type-confusion")
 expected: |
   TypeError (as PR #145181 proposes in add_datetime_timedelta), or the Python twin's behaviour;
@@ -77,8 +94,8 @@ possible_fix: |
   Check PyDateTime_Check(result) in add_datetime_timedelta (PR #145181), or in each caller;
   utctimetuple could also skip the subtraction for a zero offset as Python does.
 reproduces:
-  python3 (3.15.2): REPRODUCED (astimezone returncode -11 for `1` and b'\x00'*3; for object() -11 in one run, TypeError in another, so the outcome depends on heap contents; utctimetuple gives (0, 0, 0, 0, 0, 0, -2, 0, 0))
-  main (3.16.0a1+dev ef1fce0, vendor/cpython-main/python.exe): "REPRODUCED (same: -11 for `1` and b'\\x00'*3, utctimetuple (0, 0, 0, 0, 0, 0, -2, 0, 0))"
+  python3 (3.15.2): REPRODUCED (astimezone returncode -11 for `1` and b'\x00'*3; for object() -11 in one run, TypeError in another, so the outcome depends on heap contents; utctimetuple gives (0, 0, 0, 0, 0, 0, -2, 0, 0); rerun 2026-12-16 with the fromutc case added: REPRODUCED, fromutc with `1` gives OverflowError('date value out of range'))
+  main (3.16.0a1+dev ef1fce0, vendor/cpython-main/python.exe): "REPRODUCED (same: -11 for `1` and b'\\x00'*3, utctimetuple (0, 0, 0, 0, 0, 0, -2, 0, 0)); rerun 2026-12-16 on 3.16.0a2+dev c76d734: REPRODUCED, fromutc with `1` OverflowError, one -11 with b'\\x00' * 3"
   builds: release builds only; no ASan or debug interpreter exists on the pod (vendor/ has release builds of 3.15.2 and main).
 duplicates:
   issues:
@@ -94,4 +111,4 @@ duplicates:
 lean:
   property: PyLean.Datetime.AstimezoneObjDefined
   theorem: PyLean.Datetime.astimezoneObjDefined_refuted
-  also: [PyLean.Datetime.utctimetupleObjDefined_refuted]
+  also: [PyLean.Datetime.utctimetupleObjDefined_refuted, PyLean.Datetime.T12.fromutcObjDefined_refuted]

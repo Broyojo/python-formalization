@@ -848,13 +848,15 @@ datetime-pydatetime-fromtimestamp-twins	refuted	Lib/_pydatetime.py	datetime.from
 datetime-pydatetime-fromtimestamp-twins-small	refuted	Lib/_pydatetime.py	datetime.fromtimestamp,datetime._fromtimestamp,C datetime_from_timet_and_us,C local
 datetime-pydatetime-utcfromtimestamp-warning-twins	refuted	Lib/_pydatetime.py	datetime.utcfromtimestamp,C datetime_datetime_utcfromtimestamp_impl
 datetime-pydatetime-timestamp-aware-twins	proven	Lib/_pydatetime.py	datetime.timestamp,C datetime_timestamp
-datetime-pydatetime-timestamp-naive-twins	proven	Lib/_pydatetime.py	datetime.timestamp,C datetime_timestamp
+datetime-pydatetime-timestamp-naive-twins	refuted	Lib/_pydatetime.py	datetime.timestamp,C datetime_timestamp
+datetime-pydatetime-timestamp-naive-twins-nosentinel	proven	Lib/_pydatetime.py	datetime.timestamp,C datetime_timestamp
 datetime-c-truediv-delta-whole	proven	Modules/_datetimemodule.c	C truedivide_timedelta_timedelta
 datetime-c-truediv-delta-twins	proven	Modules/_datetimemodule.c	C truedivide_timedelta_timedelta,timedelta.__truediv__
 datetime-c-total-seconds-whole	proven	Modules/_datetimemodule.c	C delta_total_seconds
 datetime-c-timezone-repr-whole	proven	Modules/_datetimemodule.c	C timezone_repr
 datetime-c-timestamp-whole	proven	Modules/_datetimemodule.c	C datetime_timestamp
 datetime-c-tzinfo-fromutc-whole	proven	Modules/_datetimemodule.c	C tzinfo_fromutc
+datetime-c-tzinfo-fromutc-obj-defined	refuted	Modules/_datetimemodule.c	C tzinfo_fromutc,C add_datetime_timedelta
 datetime-c-freplacement-whole	proven	Modules/_datetimemodule.c	C make_freplacement
 datetime-c-freplacement-twins	proven	Modules/_datetimemodule.c	C make_freplacement,_wrap_strftime
 datetime-c-freplacement-override-twins	refuted	Modules/_datetimemodule.c	C make_freplacement,_wrap_strftime

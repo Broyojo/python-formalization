@@ -3,10 +3,11 @@ import PyLean.Datetime.T12CProps
 /-!
 Whole-body statement for the C `tzinfo.fromutc` (`tzinfo_fromutc`,
 Modules/_datetimemodule.c:4179-4249, CPython 3.15.2), model `fromutcC` in `T12C`, with the
-wrong functions named in the registry refuted against it. Scope as in `T12C`: the argument is
-a `datetime` (not a subclass whose constructor `add_datetime_timedelta` would call, :6264) or an
-object of another type; `utcoffset()`/`dst()` are arbitrary fallible callbacks, `dst()`
-indexed by its call number.
+wrong functions named in the registry refuted against it. Here the argument is an exact
+`datetime` or an object of another type; `utcoffset()`/`dst()` are arbitrary fallible callbacks,
+`dst()` indexed by its call number. A `datetime` subclass argument, whose constructor
+`add_datetime_timedelta` calls (:6262-6265) and whose result may be any object, is the object
+model `fromutcObjC` in `T14Fromutc`, which agrees with this one on `datetime` itself.
 -/
 
 namespace PyLean.Datetime.T12
@@ -26,9 +27,9 @@ callback and every argument:
 * with `o` and `d` in range and `dt` valid: `dt + (o - d)` (`delta_subtract`,
   `add_datetime_timedelta`, :4214-4219), `OverflowError` out of range; then, whether or not
   `o == d`, a second `dst()` on that result `x1` (:4221-4222): its exception, `None`
-  (`ValueError('fromutc: tz.dst() gave inconsistent results; cannot convert')`, :4224-4225,
+  (`ValueError('fromutc: tz.dst() gave inconsistent results; cannot convert')`, :4225-4226,
   :4238-4240), a non-timedelta (`TypeError`), out of range (`ValueError`), or `d'`, giving
-  `x1 + d'` (added only when nonzero, :4226-4231), `OverflowError` out of range. Results are
+  `x1 + d'` (added only when nonzero, :4227-4232), `OverflowError` out of range. Results are
   in exact microseconds (`MatchTotal`), with fold 0 and `dt`'s tzinfo. A returned timedelta
   is a valid one (type invariant). -/
 def FromutcCSpec (f : FuCalls → Nat → FuArg → Py DT) : Prop :=

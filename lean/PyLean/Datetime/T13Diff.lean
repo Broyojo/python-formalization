@@ -1,6 +1,7 @@
 import PyLean.Datetime.T12Diff
 import PyLean.Datetime.T13A
 import PyLean.Datetime.T13C
+import PyLean.Datetime.T14Fromutc
 
 /-!
 Differential-testing handler for `T13A`/`T13C` (`"fn": "t13_..."`), used by
@@ -80,6 +81,42 @@ def runT13 (fn : String) (j : Json) : Except String Json := do
       | some t => match t.kind with
         | .timezone d _ => toJson d.toUs
         | _ => Json.null)]
+  | "t13_fromutc_sub" =>
+    -- `tzinfo.fromutc` in C on a `datetime` or subclass instance (`fromutcObjC`)
+    let u ← getOffRet (← field j "u")
+    let d0 ← getOffRet (← field j "d0")
+    let d1 ← getOffRet (← field j "d1")
+    let cb : FuObjCalls := ⟨fun _ => u, fun n _ => if n = 0 then d0 else d1⟩
+    let v ← (← (← field j "v").getArr?).toList.mapM getIntJ
+    let own ← getBool j "own"
+    let dt : DT := ⟨v.getD 0 1, v.getD 1 1, v.getD 2 1, v.getD 3 0, v.getD 4 0, v.getD 5 0, v.getD 6 0,
+      v.getD 7 0, some ⟨if own then 5 else 6, .custom 0⟩⟩
+    let sub ← getStr j "sub"
+    -- a subclass that keeps `datetime.__new__`: `datetime_new` on the arguments
+    let plain : SubCall DtAny := fun args kw => match args with
+      | [.int y, .int m, .int d, .int h, .int mi, .int s, .int us, tz] =>
+        (DtAny.dt 1 ·) <$> datetimeDatetimeImplC y m d h mi s us tz (kw.getD 0)
+      | _ => .error .modelFuel
+    let ctor : Py Unit ← match (j.getObjVal? "ctor").toOption with
+      | some o => getOutcome o fun _ => pure ()
+      | none => pure (.ok ())
+    let cls : DtType :=
+      if sub = "exact" then .base
+      else if sub = "str" then .sub 0 (fun _ _ => .ok (.other "str"))
+      else if sub = "swap" then .sub 0 (fun _ _ => .ok (.dt 0 ⟨1999, 5, 5, 3, 0, 0, 0, 0, none⟩))
+      else if sub = "raise" then .sub 0 (fun _ _ => match ctor with
+        | .error e => .error e
+        | .ok _ => .ok (.other "NoneType"))
+      else .sub 0 plain
+    let tyOf : Nat → DtType := fun n => if n = 0 then .base else cls
+    match fromutcObjC cb tyOf 5 (.dt cls dt) with
+    | none => throw "undefined: the second addition reads a non-datetime"
+    | some r =>
+      return encPy (fun x : DtAny => match x with
+        | .dt ty x => Json.arr #[toJson (if ty = 0 then "datetime" else "D"), toJson x.y, toJson x.m,
+            toJson x.d, toJson x.h, toJson x.mi, toJson x.s, toJson x.us, toJson x.fold,
+            toJson x.tz.isSome]
+        | .other ty => Json.arr #[toJson ty]) r
   | _ => throw s!"unknown fn {fn}"
 
 end PyLean.Datetime.T12

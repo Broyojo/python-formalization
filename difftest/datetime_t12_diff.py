@@ -95,6 +95,8 @@ def gen_case(rng):
     if fn in ("t12_dstrf", "t12_tstrf"):
         return gen_strf(rng, c)
     if fn == "t12_fromutc":
+        if rng.random() < 0.35:
+            return gen_fromutc_sub(rng, c)
         return gen_fromutc(rng, c)
     if fn == "t12_fromts":
         return gen_fromts(rng, c)
@@ -313,6 +315,69 @@ def gen_fromutc(rng, c):
     c["d0"] = c["u"] if rng.random() < 0.3 else rand_fu_off(rng)
     c["d1"] = c["d0"] if rng.random() < 0.4 else rand_fu_off(rng)
     return c
+
+
+def gen_fromutc_sub(rng, c):
+    """tzinfo.fromutc in C on a datetime subclass instance (`t13_fromutc_sub`, lean/PyLean/Datetime/
+    T14Fromutc.lean): a subclass keeping datetime.__new__, one overriding utcoffset/dst/__add__/__sub__
+    (ignored by C), and ones whose __new__ returns a str, a naive datetime, or raises for the eight
+    positional arguments add_datetime_timedelta passes. A str result with a nonzero second dst() reads
+    a non-datetime struct (gh-145166) and is not generated."""
+    gen_fromutc(rng, c)
+    if c["v"] is None:
+        gen_fromutc(rng, c)
+    if c["v"] is None:
+        c["v"] = [2020, 1, 1, 12, 0, 0, 0, 0]
+    c.update(fn="t13_fromutc_sub", impl="c", sub=rng.choice(["exact", "plain", "plain", "override", "str", "swap",
+                                                              "raise"]))
+    if c["sub"] == "raise":
+        c["ctor"] = rand_exc(rng)
+    if c["sub"] == "str":
+        c["d1"] = rng.choice([["ok", 0], ["ok", 0], ["ok", None], rand_exc(rng)])
+    return c
+
+
+def run_fromutc_sub(c):
+    m = _datetime
+    calls = [0]
+
+    def off(spec):
+        v = outcome(spec)
+        return None if v is None else m.timedelta(microseconds=v)
+
+    class TZ(m.tzinfo):
+        def utcoffset(self, dt):
+            return off(c["u"])
+
+        def dst(self, dt):
+            n = calls[0]
+            calls[0] += 1
+            return off(c["d0"] if n == 0 else c["d1"])
+
+    sub = c["sub"]
+    ns = {}
+    if sub == "override":
+        ns = {"utcoffset": lambda self: m.timedelta(hours=7), "dst": lambda self: m.timedelta(hours=7),
+              "__add__": lambda self, o: "ADD", "__radd__": lambda self, o: "ADD", "__sub__": lambda self, o: "SUB"}
+    if sub in ("str", "swap", "raise"):
+        def new(cls, *a, **k):
+            if len(a) == 8:
+                if sub == "str":
+                    return "X"
+                if sub == "swap":
+                    return m.datetime(1999, 5, 5, 3)
+                outcome(c["ctor"])
+                return None
+            return m.datetime.__new__(cls, *a, **k)
+        ns["__new__"] = new
+    cls = m.datetime if sub == "exact" else type("D", (m.datetime,), ns)
+    tz = TZ()
+    v = c["v"]
+    r = tz.fromutc(cls(*v[:7], tzinfo=tz if c["own"] else TZ(), fold=v[7]))
+    if isinstance(r, m.datetime):
+        return [type(r).__name__, r.year, r.month, r.day, r.hour, r.minute, r.second, r.microsecond, r.fold,
+                r.tzinfo is not None]
+    return [type(r).__name__]
 
 
 def run_fromutc(c, m):
@@ -622,6 +687,8 @@ def run_python(c):
         return common.py_result(lambda: run_tstamp(c, m))
     if fn == "t12_fromutc":
         return common.py_result(lambda: run_fromutc(c, m))
+    if fn == "t13_fromutc_sub":
+        return common.py_result(lambda: run_fromutc_sub(c))
     if fn in ("t12_dstrf", "t12_tstrf"):
         return common.py_result(lambda: run_strf(c, m))
 
