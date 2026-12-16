@@ -4896,6 +4896,10 @@ textlibs-elementpath-find-exact	proven	Lib/xml/etree/ElementPath.py	find
 textlibs-elementpath-findall-exact	proven	Lib/xml/etree/ElementPath.py	findall
 textlibs-elementpath-findtext-exact	proven	Lib/xml/etree/ElementPath.py	findtext
 textlibs-elementpath-position-comment	refuted	Lib/xml/etree/ElementPath.py	prepare_predicate,iterfind,findall
+textlibs-binascii-base64-exact	proven	Modules/binascii.c	binascii_a2b_base64_impl
+textlibs-binascii-base32-exact	proven	Modules/binascii.c	binascii_a2b_base32_impl
+textlibs-binascii-ascii85-exact	proven	Modules/binascii.c	binascii_a2b_ascii85_impl
+textlibs-binascii-base85-filter	proven	Modules/binascii.c	binascii_a2b_base85_impl
 coll-count-elements-twins	refuted	Lib/collections/__init__.py	_count_elements
 coll-count-elements-twins-hashable	refuted	Lib/collections/__init__.py	_count_elements
 coll-count-elements-twins-narrow	proven	Lib/collections/__init__.py	_count_elements
