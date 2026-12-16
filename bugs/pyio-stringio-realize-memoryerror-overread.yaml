@@ -1,0 +1,102 @@
+id: pyio-stringio-realize-memoryerror-overread
+title: "io.StringIO reads memory it never wrote after a MemoryError in realize or make_intermediate"
+priority: P3
+kind: crash
+module: pyio
+files: [Modules/_io/stringio.c]
+functions: ["realize", "make_intermediate", "_io_StringIO_readline_impl", "_io_StringIO_getvalue_impl"]
+summary: |
+  realize() sets self->state = STATE_REALIZED (:163) before PyUnicodeWriter_Finish (:165) and
+  resize_buffer (:174) can fail, and make_intermediate() does the same (:137) before
+  PyUnicodeWriter_Create (:141) and PyUnicodeWriter_WriteStr (:146). On failure they return -1/NULL
+  with the state realized, self->string_size unchanged and the buffer never filled with the text.
+  The next read, readline, getvalue or iteration trusts string_size and copies or scans cells of a
+  buffer that was never written (or is smaller than string_size): garbage text or SIGSEGV.
+likelihood: |
+  Low. It needs a MemoryError at exactly that allocation (a large accumulated text and a memory
+  limit, or an embedder's allocator hook), and the program must keep using the stream afterwards.
+maybe_intended: |
+  No. Fixed on main and on the 3.15 branch by GH-160325 / GH-161041 (gh-160324), after 3.15.2.
+reproducer: |
+  import subprocess, sys
+  code = r'''
+  import io, resource, sys
+  N = 50_000_000
+  s = io.StringIO()
+  s.write('a' * N)
+  s.seek(0)
+  def vm():
+      with open('/proc/self/status') as f:
+          for l in f:
+              if l.startswith('VmSize:'):
+                  return int(l.split()[1]) * 1024
+  soft, hard = resource.getrlimit(resource.RLIMIT_AS)
+  resource.setrlimit(resource.RLIMIT_AS, (vm() + int(sys.argv[1]), hard))
+  try:
+      s.write('b')
+  except MemoryError:
+      print('MemoryError', flush=True)
+  resource.setrlimit(resource.RLIMIT_AS, (soft, hard))
+  v = s.getvalue()
+  print('intact' if v == 'a' * N or v == 'b' + 'a' * (N - 1) else 'GARBAGE', flush=True)
+  '''
+  bad = False
+  for margin in ['20000000', '100000000', '150000000', '190000000']:
+      r = subprocess.run([sys.executable, '-I', '-c', code, margin], capture_output=True, text=True)
+      print(margin, 'exit status', r.returncode, r.stdout.split())
+      if r.returncode < 0 or 'GARBAGE' in r.stdout:
+          bad = True
+  # make_intermediate: getvalue() of an accumulated stream with the k-th allocation failing
+  code2 = r'''
+  import io, sys, _testcapi
+  k = int(sys.argv[1])
+  s = io.StringIO()
+  s.write('a' * 500)
+  s.write('a' * 500)
+  _testcapi.set_nomemory(k, k + 1)
+  try:
+      s.getvalue()
+  except MemoryError:
+      pass
+  finally:
+      _testcapi.remove_mem_hooks()
+  print('intact' if s.getvalue() == 'a' * 1000 else 'GARBAGE', flush=True)
+  '''
+  for k in range(4):
+      r = subprocess.run([sys.executable, '-I', '-c', code2, str(k)], capture_output=True, text=True)
+      print('getvalue, allocation', k, 'fails: exit status', r.returncode, r.stdout.split(), r.stderr[-80:])
+      if r.returncode < 0 or 'GARBAGE' in r.stdout:
+          bad = True
+  if bad:
+      print('REPRODUCED pyio-stringio-realize-memoryerror-overread')
+expected: |
+  After the MemoryError the stream still holds its text (getvalue() == 'a' * N), as on main.
+observed: |
+  python3 3.15.2 (pod): margins 20/100/150 MB print MemoryError then exit status -11 (SIGSEGV in
+  getvalue); REPRODUCED. The write at position 0 of an accumulated stream goes through realize(),
+  whose resize_buffer fails. getvalue() with allocation 0..3 failing (_testcapi.set_nomemory)
+  raises MemoryError in make_intermediate and the next getvalue() returns 1000 characters of
+  garbage.
+  main (~/pf/vendor/cpython-main/python.exe on the pod): MemoryError then 'intact' for every margin and every
+  failing allocation;
+  NOT REPRODUCED (fixed).
+promised_by: |
+  Invariant: no crash and no read of uninitialised memory from pure Python code.
+cause: |
+  Modules/_io/stringio.c:163 (realize) and :137 (make_intermediate) set STATE_REALIZED before the
+  steps that can fail (:165-177, :141-148); the error returns leave string_size (unchanged) larger
+  than what self->buf holds. Readers then use string_size: :295 getvalue, :343-352 read, :369-380
+  _stringio_readline.
+possible_fix: |
+  Already on main and the 3.15 branch (GH-160325): keep the writer until the buffer is filled and
+  restore STATE_ACCUMULATING on failure.
+duplicates:
+  status: duplicate
+  issues:
+    - {number: 160324, state: closed, relation: "same defect (readline/getvalue after MemoryError)", reason: "fixed by GH-160325 on main, backported as GH-161041 (3.15) and GH-161042 (3.14), merged 2026-11-09, after 3.15.2"}
+  queries: ["StringIO realize MemoryError", "StringIO accumulating state memory", "stringio realize (PRs)",
+            "StringIO crash out of memory", "StringIO MemoryError getvalue",
+            "gh pr view 160325 / 161041 / 161042", "bugforge README: no stringio entries"]
+lean:
+  property: PyLean.PyIO.SX.NoUndefinedRead
+  theorem: PyLean.PyIO.SX.noUndefinedRead_refuted
