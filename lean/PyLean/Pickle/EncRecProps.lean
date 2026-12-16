@@ -33,10 +33,11 @@ theorem encRun_lift {α : Type} (f : List Event → Bytes) (a : Py α) (k : α �
   cases a <;> rfl
 
 theorem approx_run {r : PyExc} {m m' : EncM Unit} (f : List Event → Bytes) (h : Approx r m m') :
-    encRun f m = encRun f m' ∨ encRun f m = .error r := by
-  rcases h {} with h | h
+    encRun f m = encRun f m' ∨ encRun f m = .error r ∨ encRun f m = .error keyVE := by
+  rcases h {} with h | h | h
   · left; unfold encRun; simp only [StateT.run, h]
-  · right; unfold encRun; simp only [StateT.run, h]; rfl
+  · right; left; unfold encRun; simp only [StateT.run, h]; rfl
+  · right; right; unfold encRun; simp only [StateT.run, h]; rfl
 
 /-- The frames-free `pickle.dumps` with the argument checks. -/
 def cDumpsU (x : PV) (a : DumpsArgs) : Py Bytes :=
@@ -46,7 +47,7 @@ def pyDumpsU (x : PV) (a : DumpsArgs) : Py Bytes :=
   encRun pyFrame (liftPyA (pyProtocolA a) >>= fun p => pyBody p x)
 
 theorem cDumpsA_approx (c : Nat) (x : PV) (a : DumpsArgs) :
-    cDumpsA c x a = cDumpsU x a ∨ cDumpsA c x a = .error recC :=
+    cDumpsA c x a = cDumpsU x a ∨ cDumpsA c x a = .error recC ∨ cDumpsA c x a = .error keyVE :=
   approx_run cFrame (approx_bind (approx_refl _) fun _ => approx_bind (approx_refl _) fun _ => ac_body _ _ _)
 
 /-- `_Pickler.__init__` with its `_Framer.__init__` frame. -/
@@ -59,7 +60,7 @@ theorem init_approx (a : DumpsArgs) (b2 : Nat) :
   | ok v =>
     unfold pyCall
     by_cases hb : b2 = 0
-    · right; simp only [hb, if_true]; rfl
+    · right; left; simp only [hb, if_true]; rfl
     · left; simp only [hb, if_false]; rfl
 
 theorem init_exact (a : DumpsArgs) {b2 : Nat} (hb : 1 ≤ b2) :
@@ -72,7 +73,7 @@ theorem init_exact (a : DumpsArgs) {b2 : Nat} (hb : 1 ≤ b2) :
     rfl
 
 theorem pyDumpsA_approx (b : Nat) (x : PV) (a : DumpsArgs) :
-    pyDumpsA b x a = pyDumpsU x a ∨ pyDumpsA b x a = .error recPy :=
+    pyDumpsA b x a = pyDumpsU x a ∨ pyDumpsA b x a = .error recPy ∨ pyDumpsA b x a = .error keyVE :=
   approx_run pyFrame (approx_pyCall fun _ => approx_bind (approx_pyCall fun _ => init_approx a _) fun _ =>
     approx_pyCall fun _ => ap_body _ _ _)
 
@@ -194,19 +195,24 @@ theorem dumpsTwinsNarrow_proven : DumpsTwinsNarrow := by
   exact dumpsU_same x a hp hi
 
 /-- The same for every room and frame budget under which neither twin raises its
-`RecursionError`. -/
+`RecursionError`, nor the `ValueError` that replaces it when the key of the dict item being
+saved has an int past 4300 digits (`noteKey`: `pickle.dumps({10**5000: v})` with `v` nested
+100000 deep raises that `ValueError` in C, probe on 3.15.2). -/
 def DumpsTwinsNoRec : Prop :=
   ∀ (x : PV) (a : DumpsArgs) (c b : Nat), ProtoOk a.protocol → IntsOk x →
     cDumpsA c x a ≠ .error recC → pyDumpsA b x a ≠ .error recPy →
+    cDumpsA c x a ≠ .error keyVE → pyDumpsA b x a ≠ .error keyVE →
     SameOutcome (cDumpsA c x a) (pyDumpsA b x a)
 
 theorem dumpsTwinsNoRec_proven : DumpsTwinsNoRec := by
-  intro x a c b hp hi hc hb
-  rcases cDumpsA_approx c x a with h1 | h1
-  · rcases pyDumpsA_approx b x a with h2 | h2
+  intro x a c b hp hi hc hb hc' hb'
+  rcases cDumpsA_approx c x a with h1 | h1 | h1
+  · rcases pyDumpsA_approx b x a with h2 | h2 | h2
     · rw [h1, h2]; exact dumpsU_same x a hp hi
     · exact absurd h2 hb
+    · exact absurd h2 hb'
   · exact absurd h1 hc
+  · exact absurd h1 hc'
 
 /-! ## The protocol argument -/
 

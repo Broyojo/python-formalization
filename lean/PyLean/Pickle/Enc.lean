@@ -88,6 +88,36 @@ def pyBatchStep (proto n i : Nat) (item : EncM Unit) (one many : UInt8) : EncM U
     item
     optWr ((i + 1) % batchSize = 0 ∨ i + 1 = n) [if batchLen n i ≠ 1 then many else one]
 
+mutual
+/-- `repr(k)` raises: `k` holds an int of more than 4300 decimal digits (`reprInt`); the
+`repr` of a tuple, list, set, frozenset or dict calls `repr` on each element. -/
+def reprFails : PV → Bool
+  | .int i => decide ((decDigits i.natAbs).length > maxStrDigits)
+  | .tuple _ xs | .list _ xs | .set _ xs | .frozenset _ xs => reprFailsL xs
+  | .dict _ kvs => reprFailsD kvs
+  | _ => false
+def reprFailsL : List PV → Bool
+  | [] => false
+  | x :: xs => reprFails x || reprFailsL xs
+def reprFailsD : List (PV × PV) → Bool
+  | [] => false
+  | (k, v) :: kvs => reprFails k || reprFails v || reprFailsD kvs
+end
+
+/-- `repr`'s `ValueError` past the 4300-digit limit. -/
+def keyVE : PyExc := .valueError limitToStrMsg
+
+/-- The note a failed value save gets in a dict: `exc.add_note(f'when serializing {_T(obj)}
+item {k!r}')` (`Lib/pickle.py:1089`, `:1102`, `:1111`) and `_PyErr_FormatNote("when serializing
+%T item %R", obj, key)` (`Modules/_pickle.c:3436`, `:3476`, `:3495`, `:3512`, `:3579`). When
+`repr(k)` raises, its `ValueError` replaces the exception (`_PyErr_ChainExceptions1`,
+`Python/errors.c:1281-1292`; in Python the f-string raises in the `except` block); otherwise
+the note leaves the exception as it was, and the model keeps no notes. -/
+def noteKey (k : PV) (m : EncM Unit) : EncM Unit := fun s =>
+  match m s with
+  | .ok r => .ok r
+  | .error e => .error (if reprFails k then keyVE else e)
+
 /-- One item of the `ADDITEMS` batches, in either pickler. -/
 def addStep (n i : Nat) (item : EncM Unit) : EncM Unit := do
   optWr (i % batchSize = 0) [oMARK]
@@ -348,7 +378,7 @@ def pyAppends (proto : Nat) (n i : Nat) : List PV → EncM Unit
 def pySetitems (proto : Nat) (n i : Nat) : List (PV × PV) → EncM Unit
   | [] => pure ()
   | (k, v) :: kvs => do
-    pyBatchStep proto n i (do pySave proto k; pySave proto v) oSETITEM oSETITEMS
+    pyBatchStep proto n i (do pySave proto k; noteKey k (pySave proto v)) oSETITEM oSETITEMS
     pySetitems proto n (i + 1) kvs
 
 /-- The `ADDITEMS` batches of `save_set` (`Lib/pickle.py:1124-1133`): every
@@ -655,7 +685,7 @@ ever empty. -/
 def cSetitems (proto : Nat) (n i : Nat) : List (PV × PV) → EncM Unit
   | [] => pure ()
   | (k, v) :: kvs => do
-    cBatchStep proto n i (do cSave proto k; cSave proto v) oSETITEM oSETITEMS
+    cBatchStep proto n i (do cSave proto k; noteKey k (cSave proto v)) oSETITEM oSETITEMS
     cSetitems proto n (i + 1) kvs
 
 /-- The batch loop of `save_set` (`Modules/_pickle.c:3746-3778`):

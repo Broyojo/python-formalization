@@ -2,15 +2,17 @@ import PyLean.Pickle.EncRec
 
 /-!
 Each bounded encoder of `EncRec.lean` computes what its frames-free twin in `Enc.lean`
-computes, or raises its `RecursionError`: `Approx r m m'` says that from every state `m` ends as
-`m'` does, or with the exception `r`.
+computes, or raises its `RecursionError`, or the `ValueError` that replaces it when a dict key's
+`repr` fails in the note (`noteKey`): `Approx r m m'` says that from every state `m` ends as `m'`
+does, or with the exception `r`, or with `keyVE`.
 -/
 
 namespace PyLean.Pickle
 
 open PyLean
 
-def Approx (r : PyExc) {α : Type} (m m' : EncM α) : Prop := ∀ s, m s = m' s ∨ m s = .error r
+def Approx (r : PyExc) {α : Type} (m m' : EncM α) : Prop :=
+  ∀ s, m s = m' s ∨ m s = .error r ∨ m s = .error keyVE
 
 variable {r : PyExc}
 
@@ -19,36 +21,38 @@ theorem approx_refl {α : Type} (m : EncM α) : Approx r m m := fun _ => .inl rf
 theorem approx_bind {α β : Type} {m m' : EncM α} {k k' : α → EncM β} (h1 : Approx r m m')
     (h2 : ∀ a, Approx r (k a) (k' a)) : Approx r (m >>= k) (m' >>= k') := by
   intro s
-  show (StateT.bind m k) s = (StateT.bind m' k') s ∨ (StateT.bind m k) s = .error r
+  show (StateT.bind m k) s = (StateT.bind m' k') s ∨ (StateT.bind m k) s = .error r ∨ (StateT.bind m k) s = .error keyVE
   simp only [StateT.bind, bind, Except.bind]
-  rcases h1 s with h | h
+  rcases h1 s with h | h | h
   · rw [h]
     cases m' s with
     | error e => exact .inl rfl
     | ok v => exact h2 v.1 v.2
-  · rw [h]; exact .inr rfl
+  · rw [h]; exact .inr (.inl rfl)
+  · rw [h]; exact .inr (.inr rfl)
 
 theorem approx_bind_pure {α β : Type} {m : EncM α} {a : α} {k : α → EncM β} {m'' : EncM β}
     (h1 : Approx r m (pure a)) (h2 : Approx r (k a) m'') : Approx r (m >>= k) m'' := by
   intro s
-  show (StateT.bind m k) s = m'' s ∨ (StateT.bind m k) s = .error r
+  show (StateT.bind m k) s = m'' s ∨ (StateT.bind m k) s = .error r ∨ (StateT.bind m k) s = .error keyVE
   simp only [StateT.bind, bind, Except.bind]
-  rcases h1 s with h | h
+  rcases h1 s with h | h | h
   · rw [h]; exact h2 s
-  · rw [h]; exact .inr rfl
+  · rw [h]; exact .inr (.inl rfl)
+  · rw [h]; exact .inr (.inr rfl)
 
 theorem approx_pyCall {α : Type} {b : Nat} {k : Nat → EncM α} {m' : EncM α}
     (h : ∀ b', Approx recPy (k b') m') : Approx recPy (pyCall b k) m' := by
   unfold pyCall
   split
-  · intro s; exact .inr rfl
+  · intro s; exact .inr (.inl rfl)
   · exact h _
 
 theorem approx_cEnter {c : Nat} {k : Nat → EncM Unit} {m' : EncM Unit}
     (h : ∀ c', Approx recC (k c') m') : Approx recC (cEnter c k) m' := by
   unfold cEnter
   split
-  · intro s; exact .inr rfl
+  · intro s; exact .inr (.inl rfl)
   · exact h _
 
 theorem approx_ite {α : Type} {c : Prop} [Decidable c] {a b a' b' : EncM α}
@@ -64,6 +68,43 @@ theorem approx_opt {α : Type} {o : Option Nat} {f f' : Nat → EncM α} {g g' :
   cases o with
   | some i => exact h1 i
   | none => exact h2
+
+theorem approx_noteKey {r : PyExc} (k : PV) {m m' : EncM Unit} (h : Approx r m m') :
+    Approx r (noteKey k m) (noteKey k m') := by
+  intro s
+  unfold noteKey
+  rcases h s with h | h | h <;> rw [h]
+  · exact .inl rfl
+  · cases reprFails k
+    · exact .inr (.inl rfl)
+    · exact .inr (.inr rfl)
+  · cases reprFails k
+    · exact .inr (.inr rfl)
+    · exact .inr (.inr rfl)
+
+theorem approx_pyNoteKeyR (b : Nat) (k : PV) {m m' : EncM Unit} (h : Approx recPy m m') :
+    Approx recPy (pyNoteKeyR b k m) (noteKey k m') := by
+  intro s
+  unfold pyNoteKeyR noteKey pyCall
+  rcases h s with h | h | h <;> rw [h]
+  · cases m' s with
+    | ok v => exact .inl rfl
+    | error e =>
+      by_cases hb : b = 0
+      · simp only [hb, if_true]; exact .inr (.inl rfl)
+      · simp only [hb, if_false]; exact .inl rfl
+  · by_cases hb : b = 0
+    · simp only [hb, if_true]; exact .inr (.inl rfl)
+    · simp only [hb, if_false]
+      cases reprFails k
+      · exact .inr (.inl rfl)
+      · exact .inr (.inr rfl)
+  · by_cases hb : b = 0
+    · simp only [hb, if_true]; exact .inr (.inl rfl)
+    · simp only [hb, if_false]
+      cases reprFails k
+      · exact .inr (.inr rfl)
+      · exact .inr (.inr rfl)
 
 /-! ## Python -/
 
@@ -295,7 +336,7 @@ theorem ap_setitems (b p n i : Nat) :
   | [] => by rw [pySetitemsR, pySetitems]; exact approx_refl _
   | (k, v) :: kvs => by
     rw [pySetitemsR, pySetitems]
-    exact approx_bind (ap_batchStep _ _ _ _ (approx_bind (ap_save b p k) fun _ => ap_save b p v) _ _)
+    exact approx_bind (ap_batchStep _ _ _ _ (approx_bind (ap_save b p k) fun _ => approx_pyNoteKeyR b k (ap_save b p v)) _ _)
       fun _ => ap_setitems b p n (i + 1) kvs
 
 theorem ap_additems (b p n i : Nat) : (xs : List PV) → Approx recPy (pyAdditemsR b p n i xs) (pyAdditems p n i xs)
@@ -440,7 +481,7 @@ theorem ac_setitems (c p n i : Nat) :
   | [] => by rw [cSetitemsR, cSetitems]; exact approx_refl _
   | (k, v) :: kvs => by
     rw [cSetitemsR, cSetitems]
-    exact approx_bind (ac_batchStep _ _ _ (approx_bind (ac_save c p k) fun _ => ac_save c p v) _ _)
+    exact approx_bind (ac_batchStep _ _ _ (approx_bind (ac_save c p k) fun _ => approx_noteKey k (ac_save c p v)) _ _)
       fun _ => ac_setitems c p n (i + 1) kvs
 
 theorem ac_additems (c p n i : Nat) : (xs : List PV) → Approx recC (cAdditemsR c p n i xs) (cAdditems p n i xs)

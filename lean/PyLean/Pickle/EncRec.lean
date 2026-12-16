@@ -27,7 +27,9 @@ Python/ceval.c). The frames: `_dumps`, `_Pickler.__init__`, `_Framer.__init__`, 
 `write_large_bytes`, which calls `commit_frame` while framing. Everything else they call is C
 (`io.BytesIO`, `struct.pack`, `batched`, `str.replace`, `getattr`, `__import__` of an imported
 module, `__reduce_ex__` of a builtin). An exception passing a `try` gets a note from
-`_T(obj)`, another frame; the result is an exception either way, which is all the model keeps.
+`_T(obj)`, another frame, and `repr` of the item's key or index: a dict key whose `repr`
+raises (an int past 4300 digits) turns the exception into that `ValueError` (`pyNoteKeyR`); the
+model keeps no notes.
 
 **Arguments.** `protocol` is `None`, an int (or bool), a float, or an object of another type
 that defines neither `__index__` nor comparisons with int (a scope limit). `buffer_callback` is
@@ -70,6 +72,13 @@ def pyPersR (b : Nat) : EncM Unit := pyCall b fun _ => pure ()
 it calls `commit_frame(force=True)`. -/
 def pyLargeR (b p : Nat) (hdr payload : Bytes) : EncM Unit :=
   pyCall b fun b' => if p ≥ 4 then pyCall b' (fun _ => emit (.large hdr payload)) else emit (.large hdr payload)
+
+/-- `noteKey` in `_batch_setitems`' frame, `b` frames left: `_T(obj)` is a Python call
+(`Lib/pickle.py:422-428`), made before `repr(k)`. -/
+def pyNoteKeyR (b : Nat) (k : PV) (m : EncM Unit) : EncM Unit := fun s =>
+  match m s with
+  | .ok r => .ok r
+  | .error e => (pyCall b fun _ => throw (if reprFails k then keyVE else e)) s
 
 /-- `self.put(idx)` (`Lib/pickle.py:541-550`). -/
 def pyPutR (b p idx : Nat) : EncM Bytes := pyCall b fun _ => liftPy (pyPut p idx)
@@ -335,7 +344,7 @@ def pyAppendsR (b p n i : Nat) : List PV → EncM Unit
 def pySetitemsR (b p n i : Nat) : List (PV × PV) → EncM Unit
   | [] => pure ()
   | (k, v) :: kvs => do
-    pyBatchStepR b p n i (do pySaveR b p k; pySaveR b p v) oSETITEM oSETITEMS
+    pyBatchStepR b p n i (do pySaveR b p k; pyNoteKeyR b k (pySaveR b p v)) oSETITEM oSETITEMS
     pySetitemsR b p n (i + 1) kvs
 
 /-- The `ADDITEMS` batches of `save_set`, in its frame. -/
@@ -559,7 +568,7 @@ def cAppendsR (c p n i : Nat) : List PV → EncM Unit
 def cSetitemsR (c p n i : Nat) : List (PV × PV) → EncM Unit
   | [] => pure ()
   | (k, v) :: kvs => do
-    cBatchStep p n i (do cSaveR c p k; cSaveR c p v) oSETITEM oSETITEMS
+    cBatchStep p n i (do cSaveR c p k; noteKey k (cSaveR c p v)) oSETITEM oSETITEMS
     cSetitemsR c p n (i + 1) kvs
 
 def cAdditemsR (c p n i : Nat) : List PV → EncM Unit

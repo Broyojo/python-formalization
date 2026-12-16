@@ -43,6 +43,15 @@ theorem eq_cEnter {c : Nat} {k : Nat → EncM Unit} {m' : EncM Unit} (hc : 0 < c
     (h : k (c - 1) = m') : cEnter c k = m' := by
   unfold cEnter; rw [if_neg (by omega)]; exact h
 
+theorem eq_pyNoteKeyR {b : Nat} (k : PV) {m m' : EncM Unit} (hb : 0 < b) (h : m = m') :
+    pyNoteKeyR b k m = noteKey k m' := by
+  subst h
+  funext s
+  unfold pyNoteKeyR noteKey pyCall
+  cases m s with
+  | ok v => rfl
+  | error e => simp only [show ¬ b = 0 from by omega, if_false]; rfl
+
 theorem eq_ite {α : Type} {c : Prop} [Decidable c] {a b a' b' : EncM α} (h1 : c → a = a')
     (h2 : ¬ c → b = b') : (if c then a else b) = (if c then a' else b') := by
   by_cases hc : c
@@ -284,7 +293,7 @@ theorem ex_setitems (b p n i : Nat) : (kvs : List (PV × PV)) → 10 * PV.depP k
     rw [pySetitemsR, pySetitems]
     simp only [PV.depP] at hb
     exact eq_bind (ex_batchStep (by omega) _ _ _
-        (eq_bind (ex_save b p k (by omega)) fun _ => ex_save b p v (by omega)) _ _) fun _ =>
+        (eq_bind (ex_save b p k (by omega)) fun _ => eq_pyNoteKeyR k (by omega) (ex_save b p v (by omega))) _ _) fun _ =>
       ex_setitems b p n (i + 1) kvs (by omega)
 
 theorem ex_additems (b p n i : Nat) : (xs : List PV) → 10 * PV.depL xs + 16 ≤ b →

@@ -68,6 +68,21 @@ theorem sim_bind {m n k l : EncM Unit} (h1 : Sim base m n) (h2 : Sim base k l) :
       rw [hm, hn] at this
       exact h2 r.2 r'.2 this
 
+theorem sim_noteKey (k : PV) {m n : EncM Unit} (h : Sim base m n) :
+    Sim base (noteKey k m) (noteKey k n) := by
+  intro s s' hr
+  have := h s s' hr
+  unfold noteKey
+  cases hm : m s with
+  | error e =>
+    cases hn : n s' with
+    | error e' => exact trivial
+    | ok r => rw [hm, hn] at this; exact this.elim
+  | ok r =>
+    cases hn : n s' with
+    | error e' => rw [hm, hn] at this; exact this.elim
+    | ok r' => rw [hm, hn] at this; exact this
+
 theorem rel_cons {s s' : EncSt} (hr : Rel base s s') (e : Event) (he : Clean e) :
     Rel base { s with ev := e :: s.ev } { s' with ev := e :: s'.ev } := by
   obtain ⟨hm, a, b, ha, hb, hf, hca, hcb⟩ := hr
@@ -730,7 +745,7 @@ theorem simSetitems (base : List Event) (p : Nat) (hp : p ≤ 5) (n : Nat) :
     simp only [List.length_cons] at hl
     rw [pySetitems, cSetitems]
     exact sim_bind (sim_batchStep p n i (by omega)
-        (sim_bind (simSave base p hp k h2.1) (simSave base p hp v h2.2.1)) _ _)
+        (sim_bind (simSave base p hp k h2.1) (sim_noteKey k (simSave base p hp v h2.2.1))) _ _)
       (simSetitems base p hp n kvs (i + 1) (by omega) h2.2.2)
 
 theorem simAdditems (base : List Event) (p : Nat) (hp : p ≤ 5) (n : Nat) :
