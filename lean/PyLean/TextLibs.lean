@@ -122,6 +122,7 @@ import PyLean.TextLibs.StringModCap
 import PyLean.TextLibs.StringModFmtThm
 import PyLean.TextLibs.StringModTplGen
 import PyLean.TextLibs.StringModFmtGen
+import PyLean.TextLibs.StringModFmtField
 
 /-!
 Text and binary formats, CPython 3.15.2. `Modules/_struct.c` is modelled in
@@ -1120,6 +1121,11 @@ def stringModEntries : List Entry := [
     source := "Lib/string/__init__.py:183-197", status := .proven
     prop := ``StringMod.GetIdentifiersExact, thm := some ``StringMod.getIdentifiersExact_proven
     notes := "GetIdentifiersSpec (StringModTplGen.lean). Mutated copies of string/__init__.py on 3.15.2 (string area, 6000 cases, seed 11): the elif raise replaced by pass (tids 409/414), `is not None` for `or` (400/406). Earlier, Wrong functions rejected on 3.15.2 (mutated copies of string/__init__.py, string area, 4000 cases): no dedup (tids 246/249), sorted (240/249), named only (194/249). " ++ strTplScope },
+  { id := "textlibs-string-format-field", pyFile := "Lib/string/__init__.py", pyFns := ["Formatter.format_field"]
+    statement := "Formatter().format('{0:' + spec + '}', v), for every builtins structure (format an arbitrary fallible function), argument and spec without braces, is format(args[0], spec), or the exception of reading args[0] or of format; in a subclass overriding format_field, the override is what runs, on the same object and spec."
+    source := "Lib/string/__init__.py:281-282; string docs: format_field simply calls the global format() built-in, provided so that subclasses can override it", status := .proven
+    prop := ``StringMod.FormatFieldSpec, thm := some ``StringMod.formatFieldSpec_proven
+    notes := "The theorem runs the whole default Formatter (parse of the field, renumbering, get_field, the spec's own _vformat, check_unused_args) down to this body. Run on 3.15.2: Formatter().format('{0:>5}', 42) == format(42, '>5'), '{0:x}' of 255 is 'ff'; an overriding format_field gets (42, '>5'). Wrong bodies rejected (each differs for some B, and on 3.15.2): str(value) ('{0:x}' of 255), format(value, '') ('{0:>5}'), format(str(value), spec) ('{0:x}' raises). Difftest string.fvformat/fformat with and without the ff override, whose B.format is the PyObject_Format model. " ++ strFmtScope },
   { id := "textlibs-string-format", pyFile := "Lib/string/__init__.py", pyFns := ["Formatter.format"]
     statement := "Formatter.format(*pos, **kw) for every self and builtins: no positional argument raises TypeError(\"Formatter.format() missing 1 required positional argument: 'format_string'\") with nothing called (also with a format_string keyword: the parameter is positional-only); else one self.vformat(pos[0], tuple(pos[1:]), dict(kw)), every keyword (format_string included) in kwargs, its result or exception the call's; with Formatter's own vformat that is VformatExact's _vformat then check_unused_args."
     source := "Lib/string/__init__.py:209-210", status := .proven
