@@ -58,16 +58,38 @@ observed: |
   main (3.16.0a2+dev c76d734) with -X dev: SIGSEGV in all three. REPRODUCED on both.
 promised_by: "Invariant: no crash from pure-Python code."
 cause: |
-  Objects/exceptions.c:174, :194-195, :3032 (3.15.2) pass a borrowed args[0] to code that runs
-  the item's __str__/__repr__; Objects/object.c:833-835 (and :791-793) use the argument after
-  the call for the %T of the error message.
+  Two pieces, one old and one new in 3.15:
+  * Objects/exceptions.c:174, :194-195, :3032 (3.15.2) pass a borrowed args[0] to code that runs
+    the item's __str__/__repr__. This is unchanged from 3.14 (3.14.7 exceptions.c:182, :202-203,
+    :2955) and was harmless there: 3.14's PyObject_Str/PyObject_Repr read only Py_TYPE(res)
+    after the call ("__str__ returned non-string (type %.200s)", 3.14.7 object.c:831-836,
+    :788-793), never the argument.
+  * Objects/object.c:833-835 (PyObject_Str) and :791-793 (PyObject_Repr) in 3.15.2 format
+    "%T.__str__() must return a str, not %T" with v, the argument, after tp_str/tp_repr returned
+    (:827, :785). When the method's frame held the last reference, v is freed by then.
+  The second piece is commit 968f6e523afb9840d96cc18ba2eae7fdc7856b44, "gh-130821: Add type
+  information to wrong type error messages" (PR gh-130835, merged 2025-08-14, in 3.15 only; not
+  backported, 3.14.x prints the old message). It made every caller that passes a borrowed object
+  to PyObject_Str/PyObject_Repr (or %S/%R) read freed memory on this path; the three functions
+  here are the instances found. ImportError_repr (new in 3.15, :1956, :1967) passes the borrowed
+  exc->name and exc->path to %R the same way (a __repr__ that reassigns e.name and returns a
+  non-str); not run, only read.
+regression: |
+  Yes. 3.14.4 survives the reproducer with "TypeError: __str__ returned non-string (type int)"
+  (checked on the pod); 3.15.2 and main crash. Introduced by 968f6e52 (gh-130821 / PR gh-130835)
+  in Objects/object.c, not by any change to Objects/exceptions.c (BaseException_str/repr and
+  KeyError_str bodies are identical in 3.14.7 and 3.15.2).
 possible_fix: |
-  Take a strong reference to the item before converting it, as gh-160822 did for OSError_str:
+  Either (a) at the root, keep v alive across the call in PyObject_Str/PyObject_Repr
+  (Py_INCREF(v) before tp_str/tp_repr, Py_DECREF(v) after formatting the error), which also covers
+  every other borrowed caller that 968f6e52 exposed; or (b) per caller, take a strong reference
+  before converting, as gh-160822 did for OSError_str:
   `PyObject *arg = Py_NewRef(PyTuple_GET_ITEM(self->args, 0)); res = PyObject_Str(arg);
   Py_DECREF(arg);` (likewise for the repr and KeyError_str; the tuple branch is safe because
-  tuple_repr's Py_ReprEnter holds the tuple).
+  tuple_repr's Py_ReprEnter holds the tuple, Objects/tupleobject.c:298, :346).
 duplicates:
   issues:
+    - {number: 130821, state: open, relation: "cause: its PR gh-130835 (968f6e52) added the %T of the argument that reads the freed object; no crash reported there"}
     - {number: 160773, state: closed, relation: "related: same borrowed-reference pattern in OSError_str; its fix (gh-160822) does not touch BaseException_str/repr or KeyError_str"}
   prs: []
   queries:
@@ -106,6 +128,19 @@ duplicates:
     - "crash BaseException args"
     - "PRs: BaseException_str (2 unrelated AttributeError PRs)"
     - "bugforge README: no exceptions.c entry"
+    - "commits: __str__ must return a str (found PR 130835, the introducing change)"
+    - "PRs: must return a str not (only 130835)"
+    - "130821 use after free (only the feature issue 130821 itself; its comments mention no crash)"
+    - "must return a str use-after-free"
+    - "%T use after free PyObject_Str"
+    - "PyObject_Str freed type error message"
+    - "__str__ must return a str crash"
+    - "repr must return str segfault"
+    - "wrong type error message use after free"
+    - "must return a str freed"
+    - "str non-string use-after-free 3.15"
+    - "PyObject_Str self freed during call"
+    - "PyObject_Str freed (5 unrelated)"
 reproduces:
   python3 (3.15.2): REPRODUCED (rc -11 for str, repr and KeyError str, 2026-12-16)
   main (3.16.0a2+dev c76d734, vendor/cpython-main/python.exe): REPRODUCED (rc -11 for all three)
