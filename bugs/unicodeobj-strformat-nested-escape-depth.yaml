@@ -41,7 +41,7 @@ observed: |
 tested: "REPRODUCED on python3 3.15.2 and on main (3.16.0a2+dev)"
 promised_by: |
   Doc/library/string.rst:88-92: Formatter customizes formatting "using the same implementation as
-  the built-in format() method"; :294-297 forbid deeper nesting of replacement fields, and an
+  the built-in format() method"; :295-298 forbid deeper nesting of replacement fields, and an
   escape '{{' is literal text, not a field.
 cause: |
   Objects/stringlib/unicode_format.h:625-627 sets format_spec_needs_expanding for every '{' of a

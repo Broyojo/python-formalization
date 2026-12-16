@@ -23,23 +23,114 @@ def recErr : PyExc := .valueError "Max string recursion exceeded"
 def kwOf (kwargs : List (Str × GObj)) : Option KwMap :=
   if kwargs.isEmpty then Option.none else some (dictKw kwargs)
 
-/-- The two exceptions the twins word differently: a positional index past the end of `args`
-(`get_field_object` rewrites the `IndexError`, `Formatter.get_value` lets `args[key]` raise its
-own), and an unknown conversion (`do_conversion` writes a character outside 33..126 in hex,
-`Formatter.convert_field` writes it as it is). -/
-def TwinErr (e1 e2 : PyExc) : Prop :=
-  e1 = e2 ∨
-  (∃ n : Nat, e1 = .indexError s!"Replacement index {n} out of range for positional args tuple" ∧
-    e2 = .indexError "tuple index out of range") ∨
-  (∃ c : Nat, e1 = unknownConversion c ∧ e2 = .valueError ("Unknown conversion specifier " ++ toLeanString [c]))
+/-! ## The C-worded `Formatter`
+
+`str.format` and `string.Formatter().format` differ in exactly three places, each a check the C
+code makes itself where `Formatter` leaves it to a builtin or makes it elsewhere. The twin theorem
+compares `str.format` with the subclass of `Formatter` that makes those three checks the C way and
+inherits everything else, so every other path (nested `[N]` lookups, attribute lookups, callbacks,
+the numbering) is compared exactly:
+
+```python
+class CWorded(string.Formatter):
+    def get_value(self, key, args, kwargs):
+        if isinstance(key, int) and key >= len(args):
+            raise IndexError(f"Replacement index {key} out of range for positional args tuple")
+        return super().get_value(key, args, kwargs)
+
+    def convert_field(self, value, conversion):
+        if conversion is not None and len(conversion) == 1 and conversion not in "rsa":
+            c = ord(conversion)
+            raise ValueError("Unknown conversion specifier "
+                             + (conversion if 32 < c < 127 else "\\x%x" % c))
+        return super().convert_field(value, conversion)
+
+    def _vformat(self, format_string, args, kwargs, used_args, recursion_depth, auto_arg_index=0):
+        if recursion_depth == 0 and "{" in format_string:
+            raise ValueError("Max string recursion exceeded")
+        return super()._vformat(format_string, args, kwargs, used_args, recursion_depth,
+                                auto_arg_index)
+```
+
+1. `get_value`: `get_field_object` (unicode_format.h:446-452) looks the top-level positional
+   argument up itself and replaces the `IndexError` of the args tuple; `Formatter.get_value`
+   (Lib/string/__init__.py:272-276) lets `args[key]` raise `tuple index out of range`. Only that
+   lookup: the `[N]` of the rest of the field name goes through `PyObject_GetItem` in both.
+2. `convert_field`: `do_conversion` (:777-789) writes an unknown conversion character with `%c` when
+   `32 < c < 127` and as `\x%x` otherwise; `Formatter.convert_field` writes it as it is.
+3. `_vformat`: C expands a spec only when it holds a `{` (`format_spec_needs_expanding`, :625-627,
+   escapes included) and `build_string` raises at depth 0 (:920-925); `Formatter._vformat` takes
+   every spec and raises only below depth 0, when a third level holds a real field. Depth 0 with a
+   `{` is exactly where C raises.
+-/
+
+/-- The message of `do_conversion`'s `default:` (unicode_format.h:777-789), from the C format
+alone: `%c` of `(char)conversion` when `conversion > 32 && conversion < 127`, else `\x` and `%x` of
+`(unsigned int)conversion` (lower-case hex digits, no padding). -/
+def convMsgC (c : Nat) : String :=
+  if 32 < c ∧ c < 127 then "Unknown conversion specifier " ++ String.singleton (Char.ofNat c)
+  else "Unknown conversion specifier \\x" ++ String.ofList (Nat.toDigits 16 c)
+
+/-- `CWorded.get_value`. -/
+def cGetValue (key : FKey) (args kwargs : GObj) : Py GObj :=
+  match key, args with
+  | .int (.ofNat n), .tuple items =>
+    if items.length ≤ n then
+      .error (.indexError s!"Replacement index {n} out of range for positional args tuple")
+    else fGetValue fbU key args kwargs
+  | _, _ => fGetValue fbU key args kwargs
+
+/-- `CWorded.convert_field`. -/
+def cConvertField (value : GObj) (conv : Option Str) : Py GObj :=
+  match conv with
+  | some [c] =>
+    if c = 115 ∨ c = 114 ∨ c = 97 then fConvertField fbU value conv
+    else .error (.valueError (convMsgC c))
+  | _ => fConvertField fbU value conv
+
+/-- `"{" in format_string`. -/
+def fsHasOpen : FS → Bool
+  | .str s => decide (123 ∈ s)
+  | _ => false
+
+/-- `CWorded`'s `parse`, `get_value`, `convert_field`, `format_field`, `check_unused_args`. -/
+def baseC : FSelf GObj := { baseDefault fbU with getValue := cGetValue, convertField := cConvertField }
+
+/-- With `Formatter.get_field` over them. -/
+def withFieldC : FSelf GObj := { baseC with getField := fGetField fbU baseC }
+
+/-- `CWorded._vformat` with `k` levels of fuel: the depth check, then `Formatter._vformat`, whose
+recursive `self._vformat` is the override again. -/
+def cVI : Nat → FS → GObj → GObj → List FKey → Int → AutoIdx → Py (Str × AutoIdx × List FKey)
+  | 0, _, _, _, _, _, _ => .error .modelFuel
+  | fuel + 1, fs, args, kwargs, used, depth, ai =>
+    if depth = 0 ∧ fsHasOpen fs = true then .error recErr
+    else fVformatI { withFieldC with vformatI := cVI fuel } fs args kwargs used depth ai
+
+def cSelfK (k : Nat) : FSelf GObj := { withFieldC with vformatI := cVI k }
+
+/-- `CWorded()`. `vformat` starts `_vformat` at depth 2, which goes down by one per level and stops
+at 0, so 5 levels of fuel are never exhausted. -/
+def cFormatter : FSelf GObj := { cSelfK 5 with vformat := fVformat (cSelfK 5) }
+
+/-- `CWorded` without the `_vformat` override: only the two messages reworded. -/
+def cWordOnly : FSelf GObj := buildSelf fbU baseC
+
+theorem unknownConversion_eq (c : Nat) : unknownConversion c = .valueError (convMsgC c) := by
+  unfold unknownConversion convMsgC
+  by_cases h : 32 < c ∧ c < 127
+  · rw [if_pos h, if_pos h]; congr 1
+  · rw [if_neg h, if_neg h]; congr 1
 
 def Rel {α β : Type} (P : α → β → Prop) : Py α → Py β → Prop
   | .ok a, .ok b => P a b
-  | .error e1, .error e2 => TwinErr e1 e2
+  | .error e1, .error e2 => e1 = e2
   | _, _ => False
 
-/-- `str.format`'s result and `Formatter`'s: the same text, or the same exception up to
-`TwinErr`. -/
+theorem rel_eq {α : Type} {x y : Py α} (h : Rel (· = ·) x y) : x = y := by
+  cases x <;> cases y <;> simp only [Rel] at h <;> first | (subst h; rfl) | exact h.elim
+
+/-- `str.format`'s result and `Formatter`'s: the same text, or the same exception. -/
 def TwinRel (c p : Py Str) : Prop := Rel (· = ·) c p
 
 /-- `Rel`, or the C side raised `Max string recursion exceeded` and `b` holds. -/
@@ -72,12 +163,12 @@ theorem relR_mono {b b' : Prop} {α β : Type} {P Q : α → β → Prop} {x : P
 
 theorem relR_eq {b : Prop} {α : Type} {P : α → α → Prop} (hP : ∀ a, P a a) (x : Py α) : RelR b P x x := by
   right; cases x
-  · exact Or.inl rfl
+  · rfl
   · exact hP _
 
 theorem relR_err {b : Prop} {α β : Type} {P : α → β → Prop} (e : PyExc) (y : Py β) (h : y = .error e) :
     RelR b P (.error e : Py α) y := by
-  subst h; right; exact Or.inl rfl
+  subst h; right; rfl
 
 /-- The numbering states: C's `AutoNumber` and `Formatter`'s `auto_arg_index`. -/
 def AR (st : FSt) (ai : AutoIdx) : Prop :=
@@ -129,12 +220,26 @@ theorem tw_append_all (p : Nat → Bool) (a b : List Nat) (h : ∀ c ∈ a, p c 
     obtain ⟨i1, i2⟩ := ih (fun c hc => h c (List.mem_cons_of_mem _ hc))
     simp [List.takeWhile_cons, List.dropWhile_cons, hx, i1, i2]
 
+/-- `CWorded.get_value` on the args tuple and an index from a field name: `args[n]`, or C's
+`IndexError` past the end. -/
+theorem cGetValue_tuple (n : Nat) (args : List GObj) (kw : GObj) :
+    cGetValue (.int (n : Int)) (.tuple args) kw =
+      (match args[n]? with
+       | some x => .ok x
+       | Option.none => .error (.indexError s!"Replacement index {n} out of range for positional args tuple")) := by
+  show (if args.length ≤ n then _ else _) = _
+  by_cases h : args.length ≤ n
+  · rw [if_pos h, List.getElem?_eq_none h]
+  · rw [if_neg h]
+    have hl : n < args.length := by omega
+    simp [fGetValue, fbU, getitemG, List.getElem?_eq_getElem hl]
+
 /-- `Formatter.get_field` on `str(n)` followed by a field name whose first part is empty: the int
 `n`, then the walk of the rest. -/
 theorem getField_auto (args kwargs : GObj) (n : Nat) (hn : n ≤ ssizeMax) (fn : Str)
     (hf : fn.takeWhile (fun c => !isFieldStop c) = []) :
-    fGetField fbU (baseDefault fbU) (decStr n ++ fn) args kwargs =
-      (fbU.getitem args (.int n) >>= fun obj =>
+    fGetField fbU baseC (decStr n ++ fn) args kwargs =
+      (cGetValue (.int n) args kwargs >>= fun obj =>
         walkRest fbU ((fn.dropWhile (fun c => !isFieldStop c)).length + 1) obj
           (fn.dropWhile (fun c => !isFieldStop c)) >>= fun obj => .ok (obj, FKey.int n)) := by
   obtain ⟨t1, t2⟩ := tw_append_all (fun c => !isFieldStop c) (decStr n) fn (decStr_notStop n)
@@ -148,21 +253,21 @@ theorem getField_auto (args kwargs : GObj) (n : Nat) (hn : n ≤ ssizeMax) (fn :
 /-- `Formatter.get_field` on a field name whose first part reads as `k`. -/
 theorem getField_first (args kwargs : GObj) (fn : Str) (k : FKey)
     (hk : fnsFirst fn = .ok k) :
-    fGetField fbU (baseDefault fbU) fn args kwargs =
-      (fGetValue fbU k args kwargs >>= fun obj =>
+    fGetField fbU baseC fn args kwargs =
+      (cGetValue k args kwargs >>= fun obj =>
         walkRest fbU ((fn.dropWhile (fun c => !isFieldStop c)).length + 1) obj
           (fn.dropWhile (fun c => !isFieldStop c)) >>= fun obj => .ok (obj, k)) := by
   simp only [fGetField, hk, bind, Except.bind]
   rfl
 
-/-- `get_field_object` against `Formatter`'s numbering and `get_field`, for every field name and
-every pair of numbering states that correspond. -/
+/-- `get_field_object` against `CWorded`'s numbering and `get_field`, for every field name and
+every pair of numbering states that correspond: the same object or the same exception. -/
 theorem field_twin (b : Prop) (args : List GObj) (kwargs : List (Str × GObj)) (fn : Str) (st : FSt) (ai : AutoIdx)
     (hR : AR st ai) (hn : st.n ≤ ssizeMax) :
     RelR b (fun (a : GObj × FSt) (b : GObj × AutoIdx × FKey) => a.1 = b.1 ∧ AR a.2 b.2.1 ∧ a.2.n ≤ st.n + 1)
       (getFieldObject fn (some args) (kwOf kwargs) st)
-      (pyPre (buildSelf fbU (baseDefault fbU)) (.tuple args) (.dict kwargs) fn ai) := by
-  have hgf : (buildSelf fbU (baseDefault fbU)).getField = fGetField fbU (baseDefault fbU) := rfl
+      (pyPre withFieldC (.tuple args) (.dict kwargs) fn ai) := by
+  have hgf : withFieldC.getField = fGetField fbU baseC := rfl
   simp only [pyPre, hgf]
   generalize hfirst : fn.takeWhile (fun c => !isFieldStop c) = first
   generalize hrest : fn.dropWhile (fun c => !isFieldStop c) = rest
@@ -187,11 +292,9 @@ theorem field_twin (b : Prop) (args : List GObj) (kwargs : List (Str × GObj)) (
         have hr : renumber (.str []) fn (.idx 0) = .ok (decStr 0 ++ fn, .idx 1) := rfl
         have hg := getField_auto (.tuple args) (.dict kwargs) 0 (by decide) fn hfirst
         simp only [getFieldObject, hc, hp, hr, hg, hrest, bind, Except.bind, ← walk_eq]
-        have hgi : fbU.getitem (.tuple args) (.int ((0 : Nat) : Int)) = getitemG (.tuple args) (.idx 0) := rfl
-        rw [hgi, hn0]
-        simp only [getitemG]
+        rw [cGetValue_tuple, hn0]
         rcases args[0]? with _ | x
-        · right; exact Or.inr (Or.inl ⟨0, rfl, rfl⟩)
+        · exact relR_err _ _ rfl
         · simp only
           rcases walkField (rest.length + 1) x rest with e | o
           · exact relR_err e _ rfl
@@ -201,12 +304,9 @@ theorem field_twin (b : Prop) (args : List GObj) (kwargs : List (Str × GObj)) (
         have hr : renumber (.str []) fn (.idx st.n) = .ok (decStr st.n ++ fn, .idx (st.n + 1)) := rfl
         have hg := getField_auto (.tuple args) (.dict kwargs) st.n hn fn hfirst
         simp only [getFieldObject, hc, hp, hr, hg, hrest, bind, Except.bind, ← walk_eq]
-        have hgi : fbU.getitem (.tuple args) (.int (st.n : Int)) = getitemG (.tuple args) (.idx st.n) := by
-          simp [fbU]
-        rw [hgi]
-        simp only [getitemG]
+        rw [cGetValue_tuple]
         rcases args[st.n]? with _ | x
-        · right; exact Or.inr (Or.inl ⟨st.n, rfl, rfl⟩)
+        · exact relR_err _ _ rfl
         · simp only
           rcases walkField (rest.length + 1) x rest with e | o
           · exact relR_err e _ rfl
@@ -229,7 +329,7 @@ theorem field_twin (b : Prop) (args : List GObj) (kwargs : List (Str × GObj)) (
           | cons _ _ => rfl
         have hg := getField_first (.tuple args) (.dict kwargs) fn (.str first) hp
         simp only [getFieldObject, hc, hp, hr, hg, hrest, bind, Except.bind, ← walk_eq]
-        have hgi : fGetValue fbU (.str first) (.tuple args) (.dict kwargs) = getitemG (.dict kwargs) (.name first) := rfl
+        have hgi : cGetValue (.str first) (.tuple args) (.dict kwargs) = getitemG (.dict kwargs) (.name first) := rfl
         rw [hgi]
         by_cases hkw : kwargs.isEmpty = true
         · have hk : kwOf kwargs = Option.none := by simp [kwOf, hkw]
@@ -254,12 +354,9 @@ theorem field_twin (b : Prop) (args : List GObj) (kwargs : List (Str × GObj)) (
           have hr : renumber (.int k) fn (.idx 0) = .ok (fn, .off) := rfl
           have hg := getField_first (.tuple args) (.dict kwargs) fn (.int k) hp
           simp only [getFieldObject, hc, hp, hr, hg, hrest, bind, Except.bind, ← walk_eq]
-          have hgi : fGetValue fbU (.int k) (.tuple args) (.dict kwargs) = getitemG (.tuple args) (.idx k) := by
-            simp [fGetValue, fbU]
-          rw [hgi]
-          simp only [getitemG]
+          rw [cGetValue_tuple]
           rcases args[k]? with _ | x
-          · right; exact Or.inr (Or.inl ⟨k, rfl, rfl⟩)
+          · exact relR_err _ _ rfl
           · simp only
             rcases walkField (rest.length + 1) x rest with e | o
             · exact relR_err e _ rfl
@@ -277,12 +374,9 @@ theorem field_twin (b : Prop) (args : List GObj) (kwargs : List (Str × GObj)) (
           have hr : renumber (.int k) fn .off = .ok (fn, .off) := rfl
           have hg := getField_first (.tuple args) (.dict kwargs) fn (.int k) hp
           simp only [getFieldObject, hc, hp, hr, hg, hrest, bind, Except.bind, ← walk_eq]
-          have hgi : fGetValue fbU (.int k) (.tuple args) (.dict kwargs) = getitemG (.tuple args) (.idx k) := by
-            simp [fGetValue, fbU]
-          rw [hgi]
-          simp only [getitemG]
+          rw [cGetValue_tuple]
           rcases args[k]? with _ | x
-          · right; exact Or.inr (Or.inl ⟨k, rfl, rfl⟩)
+          · exact relR_err _ _ rfl
           · simp only
             rcases walkField (rest.length + 1) x rest with e | o
             · exact relR_err e _ rfl
@@ -291,16 +385,17 @@ theorem field_twin (b : Prop) (args : List GObj) (kwargs : List (Str × GObj)) (
 
 /-! ## The conversion -/
 
-/-- `do_conversion` against `Formatter.convert_field` on what `formatteriter_next` reports for
-the conversion (`None` for none, else the character). -/
+/-- `do_conversion` against `CWorded.convert_field` on what `formatteriter_next` reports for the
+conversion (`None` for none, else the character): the same object or the same exception, the
+message of an unknown character included (`convMsgC`, from the C format alone). -/
 theorem conv_twin (b : Prop) (obj : GObj) (conv : Nat) :
-    RelR b (· = ·) (convStep obj conv) (fConvertField fbU obj (if conv == 0 then Option.none else some [conv])) := by
+    RelR b (· = ·) (convStep obj conv) (cConvertField obj (if conv == 0 then Option.none else some [conv])) := by
   by_cases h0 : conv = 0
   · subst h0
     right; rfl
   · have h0' : (conv == 0) = false := by simpa using h0
     have h0'' : (conv != 0) = true := by simpa using h0
-    simp only [convStep, h0', h0'', ↓reduceIte, Bool.false_eq_true, fConvertField, doConversion]
+    simp only [convStep, h0', h0'', ↓reduceIte, Bool.false_eq_true, cConvertField, fConvertField, doConversion]
     by_cases h115 : conv = 115
     · subst h115; exact relR_eq (fun _ => rfl) _
     · by_cases h114 : conv = 114
@@ -310,29 +405,23 @@ theorem conv_twin (b : Prop) (obj : GObj) (conv : Nat) :
         · have e1 : (conv == 114) = false := by simpa using h114
           have e2 : (conv == 115) = false := by simpa using h115
           have e3 : (conv == 97) = false := by simpa using h97
-          have f1 : ¬ ([conv] = [115]) := by simpa using h115
-          have f2 : ¬ ([conv] = [114]) := by simpa using h114
-          have f3 : ¬ ([conv] = [97]) := by simpa using h97
-          simp only [e1, e2, e3, f1, f2, f3, Bool.false_eq_true, ↓reduceIte]
-          right; exact Or.inr (Or.inr ⟨conv, rfl, rfl⟩)
+          have g : ¬ (conv = 115 ∨ conv = 114 ∨ conv = 97) := by omega
+          simp only [e1, e2, e3, g, Bool.false_eq_true, ↓reduceIte, unknownConversion_eq]
+          right; rfl
 
-/-! ## The levels of `Formatter` -/
+/-! ## The levels of `CWorded` -/
 
-/-- `Formatter()` with its own `get_field`. -/
-def withFieldU : FSelf GObj := { baseDefault fbU with getField := fGetField fbU (baseDefault fbU) }
+theorem cSelfK_vformatI (k : Nat) (fs : FS) (args kwargs : GObj) (used : List FKey) (d : Int) (ai : AutoIdx) :
+    (cSelfK (k + 1)).vformatI fs args kwargs used d ai =
+      if d = 0 ∧ fsHasOpen fs = true then .error recErr else fVformatI (cSelfK k) fs args kwargs used d ai := rfl
 
-/-- `Formatter()` as `_vformat` sees itself with `k` levels of fuel left. -/
-def selfK (k : Nat) : FSelf GObj := { withFieldU with vformatI := defaultVI withFieldU k }
-
-theorem selfK_vformatI (k : Nat) (fs : FS) (args kwargs : GObj) (used : List FKey) (d : Int) (ai : AutoIdx) :
-    (selfK (k + 1)).vformatI fs args kwargs used d ai = fVformatI (selfK k) fs args kwargs used d ai := rfl
-
-/-- A spec with no brace expands to itself, at every depth from 0. -/
-theorem plain_spec (k : Nat) (spec : Str) (args kwargs : GObj) (used : List FKey) (d : Int) (ai : AutoIdx)
-    (hd : 0 ≤ d) (hs : ∀ c ∈ spec, c ≠ 123 ∧ c ≠ 125) :
-    fVformatI (selfK k) (.str spec) args kwargs used d ai = .ok (spec, ai, used) := by
+/-- A spec with no brace expands to itself, at every depth from 0, for any `self` whose `parse` is
+`Formatter.parse`. -/
+theorem plain_spec (S : FSelf GObj) (hS : S.parse = fParse) (spec : Str) (args kwargs : GObj) (used : List FKey)
+    (d : Int) (ai : AutoIdx) (hd : 0 ≤ d) (hs : ∀ c ∈ spec, c ≠ 123 ∧ c ≠ 125) :
+    fVformatI S (.str spec) args kwargs used d ai = .ok (spec, ai, used) := by
   have hnd : ¬ d < 0 := by omega
-  have hp : (selfK k).parse (.str spec) = .ok (parserRun (spec.length + 1) spec) := rfl
+  have hp : S.parse (.str spec) = .ok (parserRun (spec.length + 1) spec) := by rw [hS]; rfl
   simp only [fVformatI, hnd, ↓reduceIte, hp, bind, Except.bind]
   cases spec with
   | nil => rfl
@@ -536,26 +625,26 @@ theorem markupNext_cnt {s lit rest : Str} {f : Option MField}
 
 /-! ## The loop -/
 
-theorem pyPre_congr (self : FSelf GObj) (h : self.getField = fGetField fbU (baseDefault fbU))
+theorem pyPre_congr (self : FSelf GObj) (h : self.getField = fGetField fbU baseC)
     (args kwargs : GObj) (fn : Str) (ai : AutoIdx) :
-    pyPre self args kwargs fn ai = pyPre (buildSelf fbU (baseDefault fbU)) args kwargs fn ai := by
+    pyPre self args kwargs fn ai = pyPre withFieldC args kwargs fn ai := by
   simp only [pyPre, h]; rfl
 
 /-- `do_markup` over the items of `MarkupIterator_next` against `_vformat`'s loop over the items of
 `formatter_parser`, at one level of nesting, given the next level. -/
 theorem loop_twin (args : List GObj) (kwargs : List (Str × GObj)) (E : Str → FSt → Py (Str × FSt))
-    (self : FSelf GObj) (depth : Int) (k : Nat)
-    (hget : self.getField = fGetField fbU (baseDefault fbU))
-    (hconv : self.convertField = fConvertField fbU)
+    (self : FSelf GObj) (depth : Int) (B : Prop)
+    (hget : self.getField = fGetField fbU baseC)
+    (hconv : self.convertField = cConvertField)
     (hfmt : self.formatField = fFormatField fbU)
     (hplain : ∀ spec used ai, (∀ c ∈ spec, c ≠ 123 ∧ c ≠ 125) →
       self.vformatI (.str spec) (.tuple args) (.dict kwargs) used (depth - 1) ai = .ok (spec, ai, used))
     (hE : ∀ spec st ai used, AR st ai → st.n + spec.length ≤ ssizeMax → 1 ≤ nOpen spec →
-      RelR (k ≤ nOpen spec) (fun (a : Str × FSt) (b : Str × AutoIdx × List FKey) => a.1 = b.1 ∧ AR a.2 b.2.1 ∧ a.2.n ≤ st.n + spec.length)
+      RelR B (fun (a : Str × FSt) (b : Str × AutoIdx × List FKey) => a.1 = b.1 ∧ AR a.2 b.2.1 ∧ a.2.n ≤ st.n + spec.length)
         (E spec st) (self.vformatI (.str spec) (.tuple args) (.dict kwargs) used (depth - 1) ai)) :
     ∀ (fuel : Nat) (s : List Nat) (st : FSt) (ai : AutoIdx) (used : List FKey) (out : Str) (res : List Str),
       AR st ai → st.n + s.length ≤ ssizeMax → out = res.flatten →
-      RelR (k + 1 ≤ nOpen s) (fun (a : Str × FSt) (b : Str × AutoIdx × List FKey) => a.1 = b.1 ∧ AR a.2 b.2.1 ∧ a.2.n ≤ st.n + s.length)
+      RelR B (fun (a : Str × FSt) (b : Str × AutoIdx × List FKey) => a.1 = b.1 ∧ AR a.2 b.2.1 ∧ a.2.n ≤ st.n + s.length)
         (doMarkup E (some args) (kwOf kwargs) fuel s st out)
         (vfLoop self (.tuple args) (.dict kwargs) depth (parserRun fuel s).items (parserRun fuel s).stop res ai used) := by
   intro fuel
@@ -598,7 +687,7 @@ theorem loop_twin (args : List GObj) (kwargs : List (Str × GObj)) (E : Str → 
           by_cases hlit : lit = []
           · subst hlit; simp [hout]
           · simp [hlit, hout]
-        refine relR_mono (ih rest st ai used (out ++ lit) _ hR (by omega) hout') ?_ (fun h => by omega)
+        refine relR_mono (ih rest st ai used (out ++ lit) _ hR (by omega) hout') ?_ id
         intro a b ⟨h1, h2, h3⟩
         exact ⟨h1, h2, by omega⟩
       | some g =>
@@ -621,14 +710,14 @@ theorem loop_twin (args : List GObj) (kwargs : List (Str × GObj)) (E : Str → 
         subst eo
         have hfs : FS.ofOpt (some (g.spec.getD [])) = .str (g.spec.getD []) := rfl
         rw [hfs]
-        have hspec : RelR (k + 1 ≤ nOpen s) (fun (a : Str × FSt) (b : Str × AutoIdx × List FKey) =>
+        have hspec : RelR B (fun (a : Str × FSt) (b : Str × AutoIdx × List FKey) =>
               a.1 = b.1 ∧ AR a.2 b.2.1 ∧ a.2.n ≤ p1.2.n + (g.spec.getD []).length)
             (specStep E g p1.2)
             (self.vformatI (.str (g.spec.getD [])) (.tuple args) (.dict kwargs) (addKey used p2.2.2) (depth - 1) p2.2.1) := by
           unfold specStep
           by_cases hx : g.expand = true
           · rw [if_pos hx]
-            exact relR_mono (hE _ _ _ _ r1 (by omega) (cexp hx)) (fun _ _ h => h) (fun h => by omega)
+            exact hE _ _ _ _ r1 (by omega) (cexp hx)
           · rw [if_neg hx, hplain _ _ _ (hplainSpec (by simpa using hx))]
             right
             exact ⟨rfl, r1, by simp⟩
@@ -645,114 +734,134 @@ theorem loop_twin (args : List GObj) (kwargs : List (Str × GObj)) (E : Str → 
           by_cases hlit : lit = []
           · subst hlit; simp [hout]
           · simp [hlit, hout]
-        refine relR_mono (ih rest q1.2 q2.2.1 q2.2.2 _ _ rq (by omega) hout') ?_ (fun h => by omega)
+        refine relR_mono (ih rest q1.2 q2.2.1 q2.2.2 _ _ rq (by omega) hout') ?_ id
         intro a b ⟨h1, h2, h3⟩
         exact ⟨h1, h2, by omega⟩
 
 
 /-! ## The twin theorem -/
 
-/-- `str.format(s, *args, **kwargs)` and `string.Formatter().format(s, *args, **kwargs)` agree for
-every format string, every argument tuple and every keyword dict over the modelled objects
-(user classes with raising or wrong-typed `__format__`, `__str__`, `__repr__`, `__getattr__`,
-`__getitem__` included): the same text, or the same exception up to `TwinErr` (an out-of-range
-positional index, which `get_field_object` rewrites to `Replacement index N out of range for
-positional args tuple` where `Formatter` lets `args[N]` say `tuple index out of range`; an unknown
-conversion outside 33..126, which C writes in hex); or else `str.format` raises
-`Max string recursion exceeded` for a format string with at least three `{` (a spec nested in a
-spec that itself has a `{`). The length bound is the `str` type invariant (`PY_SSIZE_T_MAX`). The
-second case is a real difference (`FormatterTwinNested`). A user callback that raises that same
-`ValueError` itself is in the first case. -/
+/-- `str.format(s, *args, **kwargs)` is `CWorded().format(s, *args, **kwargs)` (the subclass of
+`string.Formatter` above, which differs from `Formatter` only in C's wording of a top-level
+positional index past the end of `args`, C's wording of an unknown conversion character, and C's
+recursion limit: a spec at depth 0 holding a `{`) for every format string, every argument tuple and
+every keyword dict over the modelled objects (user classes with raising or wrong-typed
+`__format__`, `__str__`, `__repr__`, `__getattr__`, `__getitem__` included): the same text or the
+same exception. Every other `IndexError`, the `[N]` lookups of a field name's rest included, is
+compared exactly. The first conjunct is the walk of a field name's rest alone: `get_field_object`'s
+loop (`getattr`, `getitem_sequence`/`getitem_idx` by `PySequence_Check`, `getitem_str`) is
+`Formatter.get_field`'s loop (`getattr`, `obj[i]`, `obj[name]`) for every object, rest and fuel. The
+length bound is the `str` type invariant (`PY_SSIZE_T_MAX`). That the recursion clause is a real
+difference from `Formatter` is `FormatterTwinNested`. -/
 def FormatterTwin : Prop :=
+  (∀ (fuel : Nat) (o : GObj) (r : Str), walkField fuel o r = walkRest fbU fuel o r) ∧
   ∀ (s : Str) (args : List GObj) (kwargs : List (Str × GObj)), (s.length : Int) ≤ ssizeMax →
-    TwinRel (doStringFormat s args (kwOf kwargs)) (fFormat fbU (defaultSelf fbU) (.str s) args kwargs) ∨
-    (doStringFormat s args (kwOf kwargs) = .error recErr ∧ 3 ≤ s.count 123)
+    doStringFormat s args (kwOf kwargs) = fFormat fbU cFormatter (.str s) args kwargs
 
-/-- The same, with no exception: when fields nest three deep the twins still agree. -/
+/-- The same without the recursion clause: `str.format` is `CWorded` with `Formatter`'s own
+`_vformat` (`cWordOnly`, only the two messages reworded). -/
 def FormatterTwinNested : Prop :=
   ∀ (s : Str) (args : List GObj) (kwargs : List (Str × GObj)), (s.length : Int) ≤ ssizeMax →
-    TwinRel (doStringFormat s args (kwOf kwargs)) (fFormat fbU (defaultSelf fbU) (.str s) args kwargs)
+    doStringFormat s args (kwOf kwargs) = fFormat fbU cWordOnly (.str s) args kwargs
 
 theorem buildString_zero (args : Option (List GObj)) (kw : Option KwMap) (s : Str) (st : FSt) :
     buildString args kw 0 s st = .error recErr := rfl
 
+theorem fsHasOpen_of {spec : Str} (h : 1 ≤ nOpen spec) : fsHasOpen (.str spec) = true := by
+  have : 123 ∈ spec := List.count_pos_iff.1 (by simpa [nOpen] using h)
+  simp [fsHasOpen, this]
+
+theorem fsHasOpen_plain {spec : Str} (h : ∀ c ∈ spec, c ≠ 123 ∧ c ≠ 125) : fsHasOpen (.str spec) = false := by
+  have : 123 ∉ spec := fun hm => (h _ hm).1 rfl
+  simp [fsHasOpen, this]
+
 theorem formatterTwin_proven : FormatterTwin := by
+  refine ⟨walk_eq, ?_⟩
   intro s args kwargs hlen
   have hC : doStringFormat s args (kwOf kwargs) =
       (doMarkup (buildString (some args) (kwOf kwargs) 1) (some args) (kwOf kwargs) (s.length + 1) s {} [] >>=
         fun p => .ok p.1) := by
     simp only [doStringFormat, buildString, bind, Except.bind]
-  have hP : fFormat fbU (defaultSelf fbU) (.str s) args kwargs =
-      (vfLoop (selfK 4) (.tuple args) (.dict kwargs) 2 (parserRun (s.length + 1) s).items
+  have hP : fFormat fbU cFormatter (.str s) args kwargs =
+      (vfLoop (cSelfK 4) (.tuple args) (.dict kwargs) 2 (parserRun (s.length + 1) s).items
         (parserRun (s.length + 1) s).stop [] (.idx 0) [] >>= fun r => .ok r.1) := by
-    show fVformat (selfK 5) (.str s) (.tuple args) (.dict kwargs) = _
+    show fVformat (cSelfK 5) (.str s) (.tuple args) (.dict kwargs) = _
     have h2 : ¬ ((2 : Int) < 0) := by decide
-    have hparse : (selfK 4).parse (.str s) = .ok (parserRun (s.length + 1) s) := rfl
-    have hcu : ∀ u, (selfK 5).checkUnused u (.tuple args) (.dict kwargs) = .ok () := fun _ => rfl
-    simp only [fVformat, selfK_vformatI, fVformatI, h2, ↓reduceIte, bind, Except.bind, hparse, hcu]
-  -- level 1: the spec of a top-level field; any field in it that needs expanding raises
+    have h20 : ¬ ((2 : Int) = 0 ∧ fsHasOpen (.str s) = true) := by omega
+    have hparse : (cSelfK 4).parse (.str s) = .ok (parserRun (s.length + 1) s) := rfl
+    have hcu : ∀ u, (cSelfK 5).checkUnused u (.tuple args) (.dict kwargs) = .ok () := fun _ => rfl
+    simp only [fVformat, cSelfK_vformatI, h20, ↓reduceIte, fVformatI, h2, bind, Except.bind, hparse, hcu]
+  -- level 1: the spec of a top-level field; a field in it whose spec holds a `{` raises on both
+  -- sides (C: build_string at depth 0; CWorded: _vformat at depth 0 with a `{`)
   have hE1 : ∀ (spec : Str) (st : FSt) (ai : AutoIdx) (used : List FKey), AR st ai →
       st.n + spec.length ≤ ssizeMax → 1 ≤ nOpen spec →
-      RelR (1 ≤ nOpen spec) (fun (a : Str × FSt) (b : Str × AutoIdx × List FKey) =>
+      RelR False (fun (a : Str × FSt) (b : Str × AutoIdx × List FKey) =>
           a.1 = b.1 ∧ AR a.2 b.2.1 ∧ a.2.n ≤ st.n + spec.length)
         (buildString (some args) (kwOf kwargs) 0 spec st)
-        ((selfK 3).vformatI (.str spec) (.tuple args) (.dict kwargs) used (1 - 1) ai) := by
+        ((cSelfK 3).vformatI (.str spec) (.tuple args) (.dict kwargs) used (1 - 1) ai) := by
     intro spec st ai used _ _ h1
-    left; exact ⟨rfl, h1⟩
+    have hc : ((1 - 1 : Int) = 0 ∧ fsHasOpen (.str spec) = true) := ⟨by decide, fsHasOpen_of h1⟩
+    rw [cSelfK_vformatI, if_pos hc, buildString_zero]
+    right; rfl
   have hplain1 : ∀ (spec : Str) (used : List FKey) (ai : AutoIdx), (∀ c ∈ spec, c ≠ 123 ∧ c ≠ 125) →
-      (selfK 3).vformatI (.str spec) (.tuple args) (.dict kwargs) used (1 - 1) ai = .ok (spec, ai, used) := by
+      (cSelfK 3).vformatI (.str spec) (.tuple args) (.dict kwargs) used (1 - 1) ai = .ok (spec, ai, used) := by
     intro spec used ai hs
-    rw [selfK_vformatI]
-    exact plain_spec 2 spec _ _ used _ ai (by decide) hs
+    have hc : ¬ ((1 - 1 : Int) = 0 ∧ fsHasOpen (.str spec) = true) := by
+      rw [fsHasOpen_plain hs]; simp
+    rw [cSelfK_vformatI, if_neg hc]
+    exact plain_spec (cSelfK 2) rfl spec _ _ used _ ai (by decide) hs
   have hE2 : ∀ (spec : Str) (st : FSt) (ai : AutoIdx) (used : List FKey), AR st ai →
       st.n + spec.length ≤ ssizeMax → 1 ≤ nOpen spec →
-      RelR (2 ≤ nOpen spec) (fun (a : Str × FSt) (b : Str × AutoIdx × List FKey) =>
+      RelR False (fun (a : Str × FSt) (b : Str × AutoIdx × List FKey) =>
           a.1 = b.1 ∧ AR a.2 b.2.1 ∧ a.2.n ≤ st.n + spec.length)
         (buildString (some args) (kwOf kwargs) 1 spec st)
-        ((selfK 4).vformatI (.str spec) (.tuple args) (.dict kwargs) used (2 - 1) ai) := by
+        ((cSelfK 4).vformatI (.str spec) (.tuple args) (.dict kwargs) used (2 - 1) ai) := by
     intro spec st ai used hR hb _
-    rw [selfK_vformatI]
+    have hc : ¬ ((2 - 1 : Int) = 0 ∧ fsHasOpen (.str spec) = true) := by omega
+    rw [cSelfK_vformatI, if_neg hc]
     have h1 : ¬ ((2 - 1 : Int) < 0) := by decide
-    have hv : fVformatI (selfK 3) (.str spec) (.tuple args) (.dict kwargs) used (2 - 1) ai =
-        vfLoop (selfK 3) (.tuple args) (.dict kwargs) 1 (parserRun (spec.length + 1) spec).items
+    have hv : fVformatI (cSelfK 3) (.str spec) (.tuple args) (.dict kwargs) used (2 - 1) ai =
+        vfLoop (cSelfK 3) (.tuple args) (.dict kwargs) 1 (parserRun (spec.length + 1) spec).items
           (parserRun (spec.length + 1) spec).stop [] ai used := by
       simp only [fVformatI, h1, ↓reduceIte, bind, Except.bind]
       rfl
     have hb1 : buildString (some args) (kwOf kwargs) 1 spec st =
         doMarkup (buildString (some args) (kwOf kwargs) 0) (some args) (kwOf kwargs) (spec.length + 1) spec st [] := rfl
     rw [hv, hb1]
-    exact loop_twin args kwargs _ (selfK 3) 1 1 rfl rfl rfl hplain1 hE1 (spec.length + 1) spec st ai used [] []
+    exact loop_twin args kwargs _ (cSelfK 3) 1 False rfl rfl rfl hplain1 hE1 (spec.length + 1) spec st ai used [] []
       hR hb rfl
   have hplain2 : ∀ (spec : Str) (used : List FKey) (ai : AutoIdx), (∀ c ∈ spec, c ≠ 123 ∧ c ≠ 125) →
-      (selfK 4).vformatI (.str spec) (.tuple args) (.dict kwargs) used (2 - 1) ai = .ok (spec, ai, used) := by
+      (cSelfK 4).vformatI (.str spec) (.tuple args) (.dict kwargs) used (2 - 1) ai = .ok (spec, ai, used) := by
     intro spec used ai hs
-    rw [selfK_vformatI]
-    exact plain_spec 3 spec _ _ used _ ai (by decide) hs
-  have key := loop_twin args kwargs _ (selfK 4) 2 2 rfl rfl rfl hplain2 hE2 (s.length + 1) s {} (.idx 0) [] [] []
+    have hc : ¬ ((2 - 1 : Int) = 0 ∧ fsHasOpen (.str spec) = true) := by omega
+    rw [cSelfK_vformatI, if_neg hc]
+    exact plain_spec (cSelfK 3) rfl spec _ _ used _ ai (by decide) hs
+  have key := loop_twin args kwargs _ (cSelfK 4) 2 False rfl rfl rfl hplain2 hE2 (s.length + 1) s {} (.idx 0) [] [] []
     (Or.inl ⟨rfl, rfl, rfl⟩) (by simpa using hlen) rfl
   have hk := relR_bind (Q := fun (x y : Str) => x = y) (g := fun r => .ok r.1) (f := fun p => .ok p.1) key
     (by intro a b h; right; exact h.1)
   rw [← hC, ← hP] at hk
-  rcases hk with ⟨h1, h2⟩ | h
-  · right; exact ⟨h1, h2⟩
-  · left; exact h
+  rcases hk with ⟨-, h2⟩ | h
+  · exact h2.elim
+  · exact rel_eq h
 
 /-- A user object whose `__format__` returns `'x'` for every spec. -/
 def fmtX : GObj := .user "U" (fun _ => .ok (.str [120])) (.ok (.str [])) (.ok (.str []))
   (fun n => .error (attrError (.none) n)) Option.none
 
 /-- `'{0:{1:{{}}}}'.format(u, u)` raises `Max string recursion exceeded`, and
-`string.Formatter().format('{0:{1:{{}}}}', u, u)` is `'x'`: the escaped braces of the third level
-are a field to C (any `{` asks for expansion) and literal text to `Formatter` (which parses the spec
-at depth 0 and raises only for a field). Run on 3.15.2 with `datetime.date(2000, 1, 1)` for `u`: C
-raises, `Formatter` returns `'{}'`. -/
+`string.Formatter().format('{0:{1:{{}}}}', u, u)` is `'x'` (also with the two messages reworded:
+neither is involved): the escaped braces of the third level are a field to C (any `{` asks for
+expansion) and literal text to `Formatter` (which parses the spec at depth 0 and raises only for a
+field). Run on 3.15.2 with `datetime.date(2000, 1, 1)` for `u`: C raises, `Formatter` returns
+`'{}'`. -/
 theorem formatterTwinNested_refuted : ¬ FormatterTwinNested := by
   intro h
   have hc : doStringFormat (lit "{0:{1:{{}}}}") [fmtX, fmtX] (kwOf []) = .error recErr := by decide +kernel
-  have hp : fFormat fbU (defaultSelf fbU) (.str (lit "{0:{1:{{}}}}")) [fmtX, fmtX] [] = .ok [120] := by
+  have hp : fFormat fbU cWordOnly (.str (lit "{0:{1:{{}}}}")) [fmtX, fmtX] [] = .ok [120] := by
     decide +kernel
   have := h (lit "{0:{1:{{}}}}") [fmtX, fmtX] [] (by decide +kernel)
   rw [hc, hp] at this
-  exact this
+  cases this
 
 end PyLean.UnicodeObj
