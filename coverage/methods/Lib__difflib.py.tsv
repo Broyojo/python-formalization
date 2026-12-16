@@ -22,7 +22,7 @@ Lib/difflib.py	896	988	Differ._fancy_replace	_fancy_replace(self, a, alo, ahi, b
 Lib/difflib.py	990	1000	Differ._fancy_helper	_fancy_helper(self, a, alo, ahi, b, blo, bhi)	modelled	textlibs-difflib-restore	
 Lib/difflib.py	1002	1027	Differ._qformat	_qformat(self, aline, bline, atags, btags)	modelled	textlibs-difflib-restore	
 Lib/difflib.py	1046	1065	IS_LINE_JUNK	IS_LINE_JUNK(line, pat=None)	modelled	textlibs-difflib-is-line-junk	
-Lib/difflib.py	1067	1083	IS_CHARACTER_JUNK	IS_CHARACTER_JUNK(ch, ws=' \\t')	modelled	textlibs-difflib-is-character-junk	
+Lib/difflib.py	1067	1083	IS_CHARACTER_JUNK	IS_CHARACTER_JUNK(ch, ws=' \\t')	todo	textlibs-difflib-is-character-junk	awaiting re-review: textlibs-difflib-is-character-junk (byte-exact %.Ns, 411af548)
 Lib/difflib.py	1090	1099	_format_range_unified	_format_range_unified(start, stop)	modelled	textlibs-difflib-format-range-unified	
 Lib/difflib.py	1101	1176	unified_diff	unified_diff(a, b, fromfile='', tofile='', fromfiledate='', tofiledate='', n=3, lineterm='\\n', *, color=False)	modelled	textlibs-difflib-detects,textlibs-difflib-hunk-sides,textlibs-difflib-twins-refuse	
 Lib/difflib.py	1183	1192	_format_range_context	_format_range_context(start, stop)	modelled	textlibs-difflib-format-range-context	
