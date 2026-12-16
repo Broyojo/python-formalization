@@ -3329,7 +3329,93 @@ def run_python_astlib(c):
 
 
 
+# ---- part const: validate_constant on hand-built ast.Constant values
+
+import collections as _coll
+import functools as _ft
+import itertools as _it
+
+
+class CMyInt(int):
+    pass
+
+
+class CMyStr(str):
+    pass
+
+
+class CMyTuple(tuple):
+    pass
+
+
+class COuter:
+    class Inner:
+        pass
+
+
+CDot = type("a.b", (), {})
+CDotEnd = type("a.", (), {})
+CEmpty = type("", (), {})
+CFsSub = type("x.FS", (frozenset,), {})
+# Static types whose tp_name has a module prefix; for every other type tp_name is __name__
+# (heap types keep the name they were made with, static types here have no dot).
+C_STATIC_TP = {_coll.OrderedDict: "collections.OrderedDict", _coll.deque: "collections.deque",
+               _coll.defaultdict: "collections.defaultdict", _ft.partial: "functools.partial",
+               _it.count: "itertools.count"}
+C_HASHABLE = [lambda: None, lambda: ..., lambda: 1, lambda: -2**70, lambda: True, lambda: False,
+              lambda: 1.5, lambda: 1j, lambda: "s", lambda: "", lambda: b"b", lambda: CMyInt(1),
+              lambda: CMyStr("x"), lambda: object(), lambda: CDot(), lambda: CDotEnd(), lambda: CEmpty(),
+              lambda: COuter.Inner(), lambda: int, lambda: _ft.partial(int), lambda: _it.count(),
+              lambda: CMyTuple((1,)), lambda: CFsSub({1}), lambda: range(2)]
+C_UNHASHABLE = [lambda: [], lambda: [1], lambda: {}, lambda: set(), lambda: bytearray(b"x"),
+                lambda: _coll.OrderedDict(), lambda: _coll.deque(), lambda: _coll.defaultdict(int)]
+
+
+def const_obj(rng, depth, hashable):
+    r = rng.random()
+    if depth < 4 and r < 0.35:
+        n = rng.choice([0, 1, 1, 2, 3, 4])
+        if rng.random() < 0.6:
+            return tuple(const_obj(rng, depth + 1, hashable) for _ in range(n))
+        return frozenset(const_obj(rng, depth + 1, True) for _ in range(n))
+    pool = C_HASHABLE if hashable or rng.random() < 0.6 else C_HASHABLE + C_UNHASHABLE * 2
+    if rng.random() < 0.6:
+        pool = pool[:12]
+    return rng.choice(pool)()
+
+
+def const_enc(o):
+    if o is None:
+        return {"b": "none", "x": True, "n": "NoneType", "i": []}
+    if o is Ellipsis:
+        return {"b": "ellipsis", "x": True, "n": "ellipsis", "i": []}
+    t = type(o)
+    name = C_STATIC_TP.get(t, t.__name__)
+    for b, nm in [(bool, "bool"), (int, "int"), (float, "float"), (complex, "complex"), (str, "str"),
+                  (bytes, "bytes"), (tuple, "tuple"), (frozenset, "frozenset")]:
+        if isinstance(o, b):
+            items = [const_enc(x) for x in o] if t is b and nm in ("tuple", "frozenset") else []
+            return {"b": nm, "x": t is b, "n": name, "i": items}
+    return {"b": "other", "x": False, "n": name, "i": []}
+
+
+def gen_case_const(rng):
+    o = const_obj(rng, 0, False)
+    return {"mod": "pygrammar", "fn": "check.const", "obj": const_enc(o), "_o": o}
+
+
+def run_python_const(c):
+    node = ast.Expression(body=ast.Constant(value=c["_o"], lineno=1, col_offset=0, end_lineno=1,
+                                            end_col_offset=1))
+    try:
+        compile(node, "<const>", "eval")
+        return {"ok": None}
+    except Exception as e:
+        return {"exc": type(e).__name__, "msg": str(e)}
+
+
 PARTS = {"peg": (gen_case_peg, run_python_peg), "lexer": (gen_case_lex, run_python_lex),
+         "const": (gen_case_const, run_python_const),
          "check": (gen_case_check, run_python_check), "tokenize": (gen_case_tokenize, run_python_tokenize),
          "unparse": (gen_case_unparse, run_python_unparse),
          "astlib": (gen_case_astlib, run_python_astlib)}

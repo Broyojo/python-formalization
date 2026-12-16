@@ -70,8 +70,10 @@ def ctxName : Ctor → String
   | .Store => "Store"
   | _ => "Del"
 
-/-- `validate_constant`, `Python/ast.c:157-207`. Every `PyConst` is of an allowed type, so
-only tuples and frozensets recurse, and they cannot fail. -/
+/-- `validate_constant`, `Python/ast.c:157-207`, on the tree model's constants. Every `PyConst` is
+of an allowed type, so only tuples and frozensets recurse, and they cannot fail. The function over
+arbitrary objects is `validateConst` (`Check/Constant.lean`), and `validateConstant_pyConst` shows
+it passes on every `PyConst`. -/
 def validateConstant (_ : PyConst) : V := ok1
 
 /-- The `ctx` field of a node for the first switch of `validate_expr`. -/

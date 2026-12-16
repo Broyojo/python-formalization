@@ -4,6 +4,7 @@ import PyLean.PyGrammar.Check.FoldProps
 import PyLean.PyGrammar.Check.NullSites
 import PyLean.PyGrammar.Check.TableCovers
 import PyLean.PyGrammar.Check.Targets
+import PyLean.PyGrammar.Check.Constant
 
 /-! Registry entries for the `Check` part of `PyGrammar`. -/
 
@@ -12,6 +13,42 @@ namespace PyLean.PyGrammar.Check
 open PyLean.Registry
 
 def entries : List Entry := [
+  { id := "pygrammar-check-validate-constant"
+    pyFile := "Python/ast.c"
+    pyFns := ["validate_constant"]
+    statement := "validate_constant, for every object and every stack-check outcome, is the first failure " ++
+      "of the pre-order walk: each exact tuple or frozenset is entered (the recursion check at its depth) " ++
+      "before its items in iteration order; a leaf passes when it is None, Ellipsis, a bool, or of exact " ++
+      "type int, float, complex, str or bytes, else TypeError('got an invalid type in Constant: ' + the " ++
+      "part of tp_name after its last dot). Subclasses are rejected by their own name; _PyType_Name keeps " ++
+      "a dotless name and drops up to the last dot. Every PyConst of the tree model passes."
+    source := "Python/ast.c:157-207; Objects/typeobject.c:1543-1554; ast docs (Constant values)"
+    status := .proven
+    prop := ``ValidateConstantSpec
+    thm := some ``validateConstantSpec_proven
+    notes := "Run on 3.15.2 through compile(ast.Expression(ast.Constant(v))): None, ..., True, 1, 1.5, 1j, " ++
+      "'s', b'b', nested tuples and frozensets pass; [] gives 'list', MyInt(1) 'MyInt', " ++
+      "collections.OrderedDict() 'OrderedDict', a class named 'a.b' 'b', Outer.Inner() 'Inner', " ++
+      "(object(), []) 'object', frozenset({object()}) 'object'. Wrong bodies rejected: PyLong_Check for " ++
+      "CheckExact (MyInt accepted), the full tp_name or __qualname__, no recursion into frozenset, the " ++
+      "last bad item. Difftest pygrammar --part const compiles hand-built Constants of nested objects. " ++
+      "The stack check is an oracle; MemoryError of GetIter is not modelled." },
+  { id := "pygrammar-check-expr-context-name"
+    pyFile := "Python/ast.c"
+    pyFns := ["expr_context_name"]
+    statement := "expr_context_name gives the ast class names Load, Store and Del (pairwise different), " ++
+      "as validate_expr shows them: a List whose own context differs from the required one gives " ++
+      "'expression must have <ctx> context but has <own> instead', and any non-target node in a Store " ++
+      "or Del context 'expression which can't be assigned to in <ctx> context', for every tree and fuel."
+    source := "Python/ast.c:113-125, :243-255; Parser/Python.asdl"
+    status := .proven
+    prop := ``ExprContextNameSpec
+    thm := some ``exprContextNameSpec_proven
+    notes := "Run on 3.15.2: compile of ast.List(ctx=Store()) in a Load context gives 'expression must " ++
+      "have Load context but has Store instead'; ast.Constant in Del gives 'expression which can't be " ++
+      "assigned to in Del context'. Wrong bodies rejected: Store and Del swapped, lower-case names, " ++
+      "'Delete' for Del, the required context printed twice. Difftest pygrammar --part check covers " ++
+      "both messages on mutated trees." },
   { id := "pygrammar-check-try-twin"
     pyFile := "Python/ast.c"
     pyFns := Rows.check_try_twin

@@ -1,6 +1,7 @@
 import PyLean.DiffCore
 import PyLean.PyGrammar.Ast
 import PyLean.PyGrammar.Check.Preprocess
+import PyLean.PyGrammar.Check.Constant
 
 /-! Difftest handler for `Python/ast.c` and `Python/ast_preprocess.c`: `fn` starts with `check.`. -/
 
@@ -13,8 +14,23 @@ def encFuture (e : FutureError) : Json :=
   Json.mkObj [("exc", toJson "SyntaxError"),
     ("msg", toJson s!"{e.msg}|{e.loc.lineno}|{e.loc.colOffset + 1}|{e.loc.endLineno}|{e.loc.endColOffset + 1}|None")]
 
+/-- An object of the `const` part: `{"b": base, "x": exact, "n": tp_name, "i": items}`. -/
+partial def cobjOfJ (j : Json) : Except String CObj := do
+  let b ← match ← getStr j "b" with
+    | "none" => pure CBase.none | "ellipsis" => pure .ellipsis | "int" => pure .int
+    | "float" => pure .float | "complex" => pure .complex | "bool" => pure .bool
+    | "str" => pure .str | "bytes" => pure .bytes | "tuple" => pure .tuple
+    | "frozenset" => pure .frozenset | "other" => pure .other
+    | s => throw s!"bad base {s}"
+  let items ← (← (← field j "i").getArr?).toList.mapM cobjOfJ
+  return .obj ⟨← getStr j "n", b, ← getBool j "x"⟩ items
+
 def handler : Handler := fun fn j =>
-  if fn == "check.validate" then
+  if fn == "check.const" then
+    some do
+      let o ← cobjOfJ (← field j "obj")
+      return encPy (fun _ => Json.null) (validateConst (fun _ => .ok ()) 0 o)
+  else if fn == "check.validate" then
     some do
       let t ← Ast.ofJ (← field j "tree")
       return encPy (fun _ => Json.null) (validate t)
