@@ -344,4 +344,27 @@ theorem coreInitBuffer_proven : CoreInitBuffer Bodies.real.link := by
   intro cs m
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
+/-! ## The properties of the source's bodies, as registry entries name them -/
+
+def RealCoreSim : Prop := CoreSim Bodies.real.link
+theorem realCoreSim_proven : RealCoreSim := coreSim_proven
+
+def RealCorePrepare : Prop := CorePrepare Bodies.real.link
+theorem realCorePrepare_proven : RealCorePrepare := corePrepare_proven
+
+def RealCorePrepareKind : Prop := CorePrepareKind Bodies.real.link
+theorem realCorePrepareKind_proven : RealCorePrepareKind := corePrepareKind_proven
+
+def RealCoreInit : Prop := CoreInit Bodies.real.link
+theorem realCoreInit_proven : RealCoreInit := coreInit_proven
+
+def RealCoreShare : Prop := CoreShare Bodies.real.link
+theorem realCoreShare_proven : RealCoreShare := coreShare_proven
+
+def RealCoreCreate : Prop := CoreCreate Bodies.real.link
+theorem realCoreCreate_proven : RealCoreCreate := coreCreate_proven
+
+def RealCoreInitBuffer : Prop := CoreInitBuffer Bodies.real.link
+theorem realCoreInitBuffer_proven : RealCoreInitBuffer := coreInitBuffer_proven
+
 end PyLean.UnicodeObj.WCore
