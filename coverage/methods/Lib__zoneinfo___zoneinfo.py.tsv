@@ -1,10 +1,10 @@
 file	line	endline	name	signature	status	entry	note
-Lib/zoneinfo/_zoneinfo.py	26	27	_load_timedelta	_load_timedelta(seconds)	todo		awaiting re-review: datetime-zoneinfo-load-timedelta-lru,datetime-zoneinfo-timedelta-twins
+Lib/zoneinfo/_zoneinfo.py	26	27	_load_timedelta	_load_timedelta(seconds)	modelled	datetime-zoneinfo-load-timedelta-lru,datetime-zoneinfo-timedelta-twins	
 Lib/zoneinfo/_zoneinfo.py	36	38	ZoneInfo.__init_subclass__	__init_subclass__(cls)	modelled	datetime-zoneinfo-cache-twins-subclass,datetime-zoneinfo-init-subclass-same-module,datetime-zoneinfo-init-subclass-twins,datetime-zoneinfo-init-subclass-weakref,datetime-zoneinfo-sub-cache-twins	
 Lib/zoneinfo/_zoneinfo.py	40	56	ZoneInfo.__new__	__new__(cls, key)	modelled	datetime-zoneinfo-cache-err-subclass,datetime-zoneinfo-cache-err-twins,datetime-zoneinfo-cache-twins,datetime-zoneinfo-cache-twins-equiv,datetime-zoneinfo-cache-twins-fallible,datetime-zoneinfo-cache-twins-subclass,datetime-zoneinfo-sub-cache-twins,datetime-zoneinfo-weak-cache-attr,datetime-zoneinfo-weak-cache-type	
-Lib/zoneinfo/_zoneinfo.py	59	63	ZoneInfo.no_cache	no_cache(cls, key)	todo		awaiting re-review: datetime-zoneinfo-no-cache-twins,datetime-zoneinfo-pickle-round-trip
-Lib/zoneinfo/_zoneinfo.py	66	79	ZoneInfo._new_instance	_new_instance(cls, key)	todo		awaiting re-review: datetime-zoneinfo-new-instance-twins,datetime-zoneinfo-new-instance-hooks
-Lib/zoneinfo/_zoneinfo.py	82	92	ZoneInfo.from_file	from_file(cls, file_obj, /, key=None)	todo		awaiting re-review: datetime-zoneinfo-from-file-narrow,datetime-zoneinfo-from-file-twins
+Lib/zoneinfo/_zoneinfo.py	59	63	ZoneInfo.no_cache	no_cache(cls, key)	modelled	datetime-zoneinfo-no-cache-twins,datetime-zoneinfo-pickle-round-trip	
+Lib/zoneinfo/_zoneinfo.py	66	79	ZoneInfo._new_instance	_new_instance(cls, key)	modelled	datetime-zoneinfo-new-instance-hooks,datetime-zoneinfo-new-instance-twins	
+Lib/zoneinfo/_zoneinfo.py	82	92	ZoneInfo.from_file	from_file(cls, file_obj, /, key=None)	modelled	datetime-zoneinfo-from-file-narrow,datetime-zoneinfo-from-file-twins	
 Lib/zoneinfo/_zoneinfo.py	95	103	ZoneInfo.clear_cache	clear_cache(cls, *, only_keys=None)	modelled	datetime-zoneinfo-cache-err-subclass,datetime-zoneinfo-cache-err-twins,datetime-zoneinfo-cache-twins,datetime-zoneinfo-cache-twins-equiv,datetime-zoneinfo-cache-twins-fallible,datetime-zoneinfo-sub-cache-twins	
 Lib/zoneinfo/_zoneinfo.py	106	107	ZoneInfo.key	key(self)	excluded		trivial: property returning self._key, no branch
 Lib/zoneinfo/_zoneinfo.py	109	110	ZoneInfo.utcoffset	utcoffset(self, dt)	modelled	datetime-zoneinfo-lookup-methods	
@@ -13,18 +13,18 @@ Lib/zoneinfo/_zoneinfo.py	115	116	ZoneInfo.tzname	tzname(self, dt)	modelled	date
 Lib/zoneinfo/_zoneinfo.py	118	160	ZoneInfo.fromutc	fromutc(self, dt)	modelled	datetime-zoneinfo-fromutc-twins,datetime-zoneinfo-fromutc-twins-instances,datetime-zoneinfo-fromutc-twins-notrans,datetime-zoneinfo-fromutc-twins-sorted,datetime-zoneinfo-fromutc-twins-static,datetime-zoneinfo-fromutc-twins-wide	
 Lib/zoneinfo/_zoneinfo.py	162	187	ZoneInfo._find_trans	_find_trans(self, dt)	modelled	datetime-zoneinfo-lookup-twins,datetime-zoneinfo-lookup-twins-instances	
 Lib/zoneinfo/_zoneinfo.py	189	195	ZoneInfo._get_local_timestamp	_get_local_timestamp(self, dt)	modelled	datetime-zoneinfo-fromutc-twins-instances,datetime-zoneinfo-fromutc-twins-sorted,datetime-zoneinfo-lookup-twins,datetime-zoneinfo-lookup-twins-instances	
-Lib/zoneinfo/_zoneinfo.py	197	201	ZoneInfo.__str__	__str__(self)	todo		awaiting re-review: datetime-zoneinfo-str-narrow,datetime-zoneinfo-str-twins
-Lib/zoneinfo/_zoneinfo.py	203	207	ZoneInfo.__repr__	__repr__(self)	todo		awaiting re-review: datetime-zoneinfo-repr-narrow,datetime-zoneinfo-repr-twins
-Lib/zoneinfo/_zoneinfo.py	209	210	ZoneInfo.__reduce__	__reduce__(self)	todo		awaiting re-review: datetime-zoneinfo-reduce-narrow,datetime-zoneinfo-reduce-twins,datetime-zoneinfo-pickle-round-trip
-Lib/zoneinfo/_zoneinfo.py	212	217	ZoneInfo._file_reduce	_file_reduce(self)	todo		awaiting re-review: datetime-zoneinfo-reduce-narrow,datetime-zoneinfo-reduce-twins
-Lib/zoneinfo/_zoneinfo.py	220	224	ZoneInfo._unpickle	_unpickle(cls, key, from_cache, /)	todo		awaiting re-review: datetime-zoneinfo-unpickle-narrow,datetime-zoneinfo-unpickle-twins,datetime-zoneinfo-pickle-round-trip
-Lib/zoneinfo/_zoneinfo.py	226	227	ZoneInfo._find_tzfile	_find_tzfile(self, key)	todo		awaiting re-review: datetime-zoneinfo-new-instance-twins,datetime-zoneinfo-new-instance-hooks
+Lib/zoneinfo/_zoneinfo.py	197	201	ZoneInfo.__str__	__str__(self)	todo		withdrawn: strPy mirrors :198-201, but StrNarrow states Python's result only for an exact-str key (hypothesis fmt key = key) and a None key, so the f"{self._key}" branch for any other key is unpinned: a __str__ returning the key object unformatted (C's behaviour) passes StrNarrow and still satisfies the StrTwins refutation (C raises TypeError for key 5, the wrong function returns 5), so the formatting step the twins differ on is never stated.
+Lib/zoneinfo/_zoneinfo.py	203	207	ZoneInfo.__repr__	__repr__(self)	modelled	datetime-zoneinfo-repr-narrow,datetime-zoneinfo-repr-twins	
+Lib/zoneinfo/_zoneinfo.py	209	210	ZoneInfo.__reduce__	__reduce__(self)	modelled	datetime-zoneinfo-pickle-round-trip,datetime-zoneinfo-reduce-narrow,datetime-zoneinfo-reduce-twins	
+Lib/zoneinfo/_zoneinfo.py	212	217	ZoneInfo._file_reduce	_file_reduce(self)	modelled	datetime-zoneinfo-reduce-narrow,datetime-zoneinfo-reduce-twins	
+Lib/zoneinfo/_zoneinfo.py	220	224	ZoneInfo._unpickle	_unpickle(cls, key, from_cache, /)	modelled	datetime-zoneinfo-pickle-round-trip,datetime-zoneinfo-unpickle-narrow,datetime-zoneinfo-unpickle-twins	
+Lib/zoneinfo/_zoneinfo.py	226	227	ZoneInfo._find_tzfile	_find_tzfile(self, key)	modelled	datetime-zoneinfo-new-instance-hooks,datetime-zoneinfo-new-instance-twins	
 Lib/zoneinfo/_zoneinfo.py	229	300	ZoneInfo._load_file	_load_file(self, fobj)	modelled	datetime-zoneinfo-load-twins	
 Lib/zoneinfo/_zoneinfo.py	303	363	ZoneInfo._utcoff_to_dstoff	_utcoff_to_dstoff(trans_idx, utcoffsets, isdsts)	modelled	datetime-zoneinfo-dstoff-twins,datetime-zoneinfo-dstoff-twins-flags,datetime-zoneinfo-dstoff-twins-narrow	
 Lib/zoneinfo/_zoneinfo.py	366	397	ZoneInfo._ts_to_local	_ts_to_local(trans_idx, trans_list_utc, utcoffsets)	modelled	datetime-zoneinfo-ts-to-local-narrow,datetime-zoneinfo-ts-to-local-twins	
 Lib/zoneinfo/_zoneinfo.py	403	406	_ttinfo.__init__	__init__(self, utcoff, dstoff, tzname)	modelled	datetime-zoneinfo-load-twins	
 Lib/zoneinfo/_zoneinfo.py	408	413	_ttinfo.__eq__	__eq__(self, other)	modelled	datetime-zoneinfo-load-twins,datetime-zoneinfo-ttinfo-eq	
-Lib/zoneinfo/_zoneinfo.py	415	419	_ttinfo.__repr__	__repr__(self)	todo		awaiting re-review: datetime-zoneinfo-ttinfo-repr
+Lib/zoneinfo/_zoneinfo.py	415	419	_ttinfo.__repr__	__repr__(self)	modelled	datetime-zoneinfo-ttinfo-repr	
 Lib/zoneinfo/_zoneinfo.py	436	458	_TZStr.__init__	__init__(self, std_abbr, std_offset, dst_abbr, dst_offset, start=None, end=None)	modelled	datetime-zoneinfo-tzstr-twins-nonul	
 Lib/zoneinfo/_zoneinfo.py	460	463	_TZStr.transitions	transitions(self, year)	modelled	datetime-zoneinfo-lookup-twins	
 Lib/zoneinfo/_zoneinfo.py	465	487	_TZStr._get_trans_info	_get_trans_info(self, ts, year, fold)	modelled	datetime-zoneinfo-lookup-twins	

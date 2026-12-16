@@ -14,7 +14,9 @@ summary: |
 likelihood: |
   Very low: `_find_tzfile` is private; tests that patch it see different twins.
 maybe_intended: |
-  Likely: private hook of the Python implementation.
+  Yes. `_find_tzfile` and `_tzpath.find_tzfile` are private names; the C module captures its
+  callees at import as C accelerators routinely do. Review (2026-12-15): a twin note for the group
+  issue at most, not a defect on its own.
 reproducer: |
   from test.support import import_helper
   import io

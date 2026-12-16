@@ -1360,7 +1360,7 @@ def entries : List Entry := [
     statement := "C and Python from_file raise the same exception or store the same repr of the file, whatever the file object."
     source := "C/Python twins", status := .refuted
     prop := ``Zone.Inst.FromFileTwins, thm := some ``Zone.Inst.fromFileTwins_refuted
-    bug := some "datetime-zoneinfo-from-file-repr-order"
+    bug := some "datetime-zoneinfo-repr-str-twins"
     notes := "Witness (decide +kernel): a file whose repr shows whether it was read: C stores the repr before reading (Modules/_zoneinfo.c:446, :452), Python after (Lib/zoneinfo/_zoneinfo.py:86-87). On 3.15.2 'F@0' vs 'F@114'." },
   { id := "datetime-zoneinfo-from-file-narrow", pyFile := "Modules/_zoneinfo.c"
     pyFns := ["C zoneinfo_ZoneInfo_from_file_impl", "ZoneInfo.from_file"]
@@ -1399,7 +1399,7 @@ def entries : List Entry := [
     statement := "For corresponding zones, __reduce__ raises the same exception or gives (_unpickle, (key, from_cache)) with equal flags in C and Python."
     source := "C/Python twins", status := .refuted
     prop := ``Zone.Inst.ReduceTwins, thm := some ``Zone.Inst.reduceTwins_refuted
-    bug := some "datetime-zoneinfo-pickle-twins"
+    bug := some "datetime-zoneinfo-repr-str-twins"
     notes := "Witness (decide +kernel): a from_file zone: C PicklingError('Cannot pickle a ZoneInfo file from a file stream.'), Python '...file created from a file stream.'; same on 3.15.2, where the flag is also int 1 in C and True in Python." },
   { id := "datetime-zoneinfo-reduce-narrow", pyFile := "Modules/_zoneinfo.c"
     pyFns := ["C zoneinfo_reduce", "ZoneInfo.__reduce__", "ZoneInfo._file_reduce"]
@@ -1412,7 +1412,7 @@ def entries : List Entry := [
     statement := "_unpickle(key, from_cache) takes the cached constructor in C exactly when Python does, for every int from_cache."
     source := "C/Python twins", status := .refuted
     prop := ``Zone.Inst.UnpickleTwins, thm := some ``Zone.Inst.unpickleTwins_refuted
-    bug := some "datetime-zoneinfo-pickle-twins"
+    bug := some "datetime-zoneinfo-repr-str-twins"
     notes := "Witness (decide +kernel): from_cache 256: C's unsigned_char(bitwise=True) keeps the low byte 0 and builds an uncached zone (after a DeprecationWarning), Python's if 256: calls cls(key); same on 3.15.2." },
   { id := "datetime-zoneinfo-unpickle-narrow", pyFile := "Modules/_zoneinfo.c"
     pyFns := ["C zoneinfo_ZoneInfo__unpickle_impl", "ZoneInfo._unpickle"]

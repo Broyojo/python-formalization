@@ -72,3 +72,9 @@ duplicates:
     gh-159714, gh-152246, gh-152212, gh-145883, gh-152248, gh-143241), gh-125243 (free-threaded
     comparison) and gh-117873 (clinic METH_VARARGS). vendor/bugforge-results/README.md has no
     zoneinfo entry. Related findings of this module go upstream as one issue.
+    Review (2026-12-15), unquoted searches "zoneinfo nul", "zoneinfo null", "zoneinfo key",
+    "zoneinfo tzdata", "zoneinfo ValueError", "embedded null byte zoneinfo": not a duplicate, but
+    closely related: gh-114713 (open; ZoneInfo('') raises ValueError from validation instead of
+    ZoneInfoNotFoundError), gh-85702 (fixed by adding IsADirectoryError to the same except clause of
+    load_tzdata, the precedent for this fix) and gh-88992 (Windows device names such as 'nul' as
+    keys). Cite these three upstream.

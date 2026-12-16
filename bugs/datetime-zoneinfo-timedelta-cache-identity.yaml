@@ -12,9 +12,14 @@ summary: |
   offset return the same timedelta object in C (`a is b`) and different ones in Python. The C cache also
   grows without bound with crafted files (512 was chosen in Python to bound memory, :14-24).
 likelihood: |
-  Very low for identity (only `is` sees it). The unbounded C dict is what the Python comment set out to avoid.
+  Very low for identity (only `is` sees it). Memory growth needs a crafted TZif file with many
+  distinct offsets, each costing one small timedelta; the C source accepts that trade-off.
 maybe_intended: |
-  Identity yes (an implementation detail); the unbounded C cache contradicts the stated design of the Python cache.
+  Yes. Identity of the returned timedelta is an implementation detail, and the unbounded C dict is a
+  recorded design choice: the comment above load_timedelta (Modules/_zoneinfo.c:858-867) says it
+  "Possibly ... should be replaced with an LRU cache" but that it only matters for a deliberately
+  crafted file and measures ~450 entries (~12 kB) for the whole tzdb. Review (2026-12-15): keep
+  only as a note in the module's group issue, not as a defect.
 reproducer: |
   from test.support import import_helper
   C = import_helper.import_fresh_module('zoneinfo').ZoneInfo

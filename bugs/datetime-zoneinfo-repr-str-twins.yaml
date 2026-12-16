@@ -1,26 +1,47 @@
 id: datetime-zoneinfo-repr-str-twins
-title: "zoneinfo: C and pure-Python ZoneInfo disagree on repr() (qualified name vs __name__) and on str() of a zone whose key is not a str"
-priority: P4
+title: "zoneinfo: C and pure-Python ZoneInfo differ in repr(), str() of a non-str key, pickling details and when from_file takes repr(file_obj)"
+priority: P5
 kind: twin-divergence
 module: datetime
-files: [Modules/_zoneinfo.c, Lib/zoneinfo/_zoneinfo.py]
-functions: ["C zoneinfo_repr", "C zoneinfo_str", "ZoneInfo.__repr__", "ZoneInfo.__str__"]
+files: [Modules/_zoneinfo.c, Modules/clinic/_zoneinfo.c.h, Lib/zoneinfo/_zoneinfo.py]
+functions: ["C zoneinfo_repr", "C zoneinfo_str", "ZoneInfo.__repr__", "ZoneInfo.__str__",
+            "C zoneinfo_reduce", "C zoneinfo_ZoneInfo__unpickle_impl", "ZoneInfo.__reduce__",
+            "ZoneInfo._file_reduce", "ZoneInfo._unpickle",
+            "C zoneinfo_ZoneInfo_from_file_impl", "ZoneInfo.from_file"]
 summary: |
-  C `zoneinfo_repr` formats `%T(key=%R)` / `%T.from_file(%U)` (Modules/_zoneinfo.c:770, :773):
-  `%T` is the fully qualified type name, so `repr(ZoneInfo('UTC'))` is
-  `zoneinfo.ZoneInfo(key='UTC')` and a local subclass gives `f.<locals>.L(key='UTC')`.
-  Python `__repr__` (Lib/zoneinfo/_zoneinfo.py:203-207) uses `self.__class__.__name__`:
-  `ZoneInfo(key='UTC')`. C `zoneinfo_str` returns the key object itself (:781), so for
-  `ZoneInfo.from_file(f, key=5)` `str()` raises `TypeError: zoneinfo.ZoneInfo.__str__() must return
-  a str, not int` and a str-subclass key comes back unformatted; Python's `f"{self._key}"` (:199)
-  gives `'5'` and calls the subclass's `__format__`.
+  Merged record (formerly also datetime-zoneinfo-pickle-twins and
+  datetime-zoneinfo-from-file-repr-order): the object-protocol differences between the twins.
+  1. repr: C `zoneinfo_repr` formats `%T(key=%R)` / `%T.from_file(%U)` (Modules/_zoneinfo.c:770,
+     :773), the fully qualified type name, so `repr(ZoneInfo('UTC'))` is
+     `zoneinfo.ZoneInfo(key='UTC')` and a local subclass gives `f.<locals>.L(key='UTC')`; Python
+     `__repr__` (Lib/zoneinfo/_zoneinfo.py:203-207) uses `self.__class__.__name__`:
+     `ZoneInfo(key='UTC')`.
+  2. str: C `zoneinfo_str` returns the key object itself (:781), so for
+     `ZoneInfo.from_file(f, key=5)` `str()` raises `TypeError: zoneinfo.ZoneInfo.__str__() must
+     return a str, not int` and a str-subclass key comes back unformatted; Python's
+     `f"{self._key}"` (:199) gives `'5'`.
+  3. pickling: C `zoneinfo_reduce` puts `from_cache` in as the int 1/0 (`Py_BuildValue("O(OB)")`,
+     :823), Python as True/False (:210); the from_file PicklingError says "Cannot pickle a ZoneInfo
+     file from a file stream." in C (:811) and "...file created from a file stream." in Python
+     (:215-217); C `_unpickle` reads `from_cache` through `unsigned_char(bitwise=True)`
+     (Modules/clinic/_zoneinfo.c.h:436-450), keeping the low byte, so `_unpickle('UTC', 256)` is an
+     uncached zone in C and the cached one in Python.
+  4. from_file: C takes `repr(file_obj)` (:446) before `load_data` (:452), Python after
+     `_load_file` (:86-87), so a file whose repr shows its position stores a different repr, and a
+     raising repr aborts C before reading while Python reads first.
 likelihood: |
-  Low. repr differs for every zone, but only someone comparing the twins or parsing repr text sees it. Non-str keys need from_file(..., key=<non-str>), which the docs do not forbid.
+  Very low. The docs say "ZoneInfo's repr is implementation-defined and not necessarily stable
+  between versions" (Doc/library/zoneinfo.rst, String representations), so (1) and (4) are
+  within what is promised; pickles made by CPython carry 0/1/True/False, which both twins accept,
+  so (3) needs a hand-made `_unpickle` call or a byte comparison of pickles. (2) needs
+  from_file(..., key=<non-str>); the docs describe keys as strings but do not forbid others.
 maybe_intended: |
-  The C repr was probably written to match `zoneinfo.ZoneInfo` (whose __module__ is "zoneinfo"); the Python twin was not updated. str() of a non-str key looks unintended in C.
+  Mostly yes. repr is documented as implementation-defined, test_repr only checks that the class
+  name appears, and `_unpickle`/the reduce tuple are private. The only part that looks unintended
+  is (2): C's `str()` raising TypeError for a non-str key where Python formats it.
 reproducer: |
   from test.support import import_helper
-  import io
+  import io, pickle, warnings
   C = import_helper.import_fresh_module('zoneinfo').ZoneInfo
   P = import_helper.import_fresh_module('zoneinfo', blocked=['_zoneinfo']).ZoneInfo
   assert C is not P
@@ -32,28 +53,62 @@ reproducer: |
           return f()
       except Exception as e:
           return type(e).__name__
-  out = []
+  # 1, 2: repr and str
+  rs = []
   for Z in (C, P):
-      out.append(repr(Z.no_cache('UTC')))
-      out.append(res(lambda: str(Z.from_file(io.BytesIO(blob), key=5))))
-  print(out)
-  if out == ["zoneinfo.ZoneInfo(key='UTC')", 'TypeError', "ZoneInfo(key='UTC')", '5']:
+      rs.append(repr(Z.no_cache('UTC')))
+      rs.append(res(lambda: str(Z.from_file(io.BytesIO(blob), key=5))))
+  # 3: pickling
+  pk = []
+  for Z in (C, P):
+      pk.append(Z('UTC').__reduce__()[1])
+      with warnings.catch_warnings():
+          warnings.simplefilter('ignore')
+          pk.append(Z._unpickle('UTC', 256) is Z('UTC'))
+  msgs = []
+  for Z in (C, P):
+      try:
+          Z.from_file(io.BytesIO(blob)).__reduce__()
+      except pickle.PicklingError as e:
+          msgs.append(str(e))
+  # 4: from_file repr order
+  class F(io.BytesIO):
+      def __repr__(self):
+          return f'F@{self.tell()}'
+  ff = [repr(Z.from_file(F(blob))) for Z in (C, P)]
+  print(rs, pk, msgs, ff)
+  ok1 = rs == ["zoneinfo.ZoneInfo(key='UTC')", 'TypeError', "ZoneInfo(key='UTC')", '5']
+  ok3 = (type(pk[0][1]) is int and pk[0] == ('UTC', 1) and pk[2] == ('UTC', True)
+         and pk[1] is False and pk[3] is True
+         and msgs == ['Cannot pickle a ZoneInfo file from a file stream.',
+                      'Cannot pickle a ZoneInfo file created from a file stream.'])
+  ok4 = ff == ['zoneinfo.ZoneInfo.from_file(F@0)', f'ZoneInfo.from_file(F@{len(blob)})']
+  if ok1 and ok3 and ok4:
       print('REPRODUCED datetime-zoneinfo-repr-str-twins')
 expected: |
-  The twins give the same repr and str for the same zone.
+  The twins give the same str() for the same zone; the rest is allowed to differ (repr is
+  implementation-defined), though aligning it would make the twins interchangeable in tests.
 observed: |
-  python3 3.15.2: REPRODUCED.
+  python3 3.15.2: each of the three former reproducers printed REPRODUCED (merged by review; the
+  merged script has not been run yet: run scripts/check_bugs.py before relying on it).
 promised_by: |
-  C/Python twins (PEP 615 ships both; the test suite runs the same tests on each).
+  C/Python twins only (PEP 615 ships both; the test suite runs the same tests on each). No
+  documented promise for repr; str() is documented as the key.
 cause: |
-  Modules/_zoneinfo.c:770, :773 (%T); :781 (key returned as is) vs Lib/zoneinfo/_zoneinfo.py:199, :205, :207.
+  Modules/_zoneinfo.c:770, :773 (%T); :781 (key returned as is); :811, :823; :446 before :452;
+  Modules/clinic/_zoneinfo.c.h:436-450 vs Lib/zoneinfo/_zoneinfo.py:86-87, :199, :205, :207, :210,
+  :215-217, :221.
 possible_fix: |
-  Use `%T`-equivalent `type(self).__module__ + "." + __qualname__` in Python, or `%s` of `Py_TYPE(self)->tp_name`/`__name__` in C; in C str, return `PyObject_Format(self->key, NULL)`.
+  In C str, return `PyObject_Format(self->key, NULL)` (or `PyObject_Str`); optionally align the
+  PicklingError wording, use a bool flag (`"O(OO)"`, `p` converter) and take the repr after
+  load_data in C.
 lean: |
-  ReprTwins / StrTwins (refuted), ReprNarrow / StrNarrow (proven) in lean/PyLean/Datetime/ZoneInstProps.lean
+  ReprTwins / StrTwins / ReduceTwins / UnpickleTwins / FromFileTwins (refuted); ReprNarrow /
+  StrNarrow / ReduceNarrow / UnpickleNarrow / PickleRoundTrip / FromFileNarrow (proven) in
+  lean/PyLean/Datetime/ZoneInstProps.lean
 reproduces:
-  python3 (3.15.2): REPRODUCED
-  main (vendor/cpython-main/python.exe): REPRODUCED (3.16.0a2+dev)
+  python3 (3.15.2): REPRODUCED (each part, before the merge)
+  main (vendor/cpython-main/python.exe): REPRODUCED (3.16.0a2+dev; each part, before the merge)
 duplicates:
   issues: []
   queries: ["zoneinfo repr", "ZoneInfo __str__", "zoneinfo pickle", "zoneinfo _unpickle", "zoneinfo from_file",
@@ -62,10 +117,13 @@ duplicates:
             "zoneinfo pickle from_cache int bool", "zoneinfo _unpickle from_cache unsigned char",
             "ZoneInfo from_file repr file_repr", "zoneinfo _find_tzfile subclass override",
             "zoneinfo _load_timedelta lru_cache", "zoneinfo null byte key ValueError",
-            "zoneinfo embedded null byte tzdata", "Cannot pickle a ZoneInfo file"]
+            "zoneinfo embedded null byte tzdata", "Cannot pickle a ZoneInfo file",
+            "ZoneInfo repr (review, 2026-12-15)", "zoneinfo repr pure python C (review)",
+            "zoneinfo pickle (review)", "zoneinfo cache (review)"]
   note: |
     Read-only `gh search issues --repo python/cpython` (2026-12-15). No issue on this behaviour; the
     zoneinfo hits are about TZif parsing and footers (gh-162945, gh-159712, gh-159715, gh-161096,
     gh-159714, gh-152246, gh-152212, gh-145883, gh-152248, gh-143241), gh-125243 (free-threaded
-    comparison) and gh-117873 (clinic METH_VARARGS). vendor/bugforge-results/README.md has no
-    zoneinfo entry. Related findings of this module go upstream as one issue.
+    comparison), gh-142763 (pure-Python cache thread safety) and gh-117873 (clinic METH_VARARGS).
+    vendor/bugforge-results/README.md has no zoneinfo entry. Related findings of this module go
+    upstream as one issue.
