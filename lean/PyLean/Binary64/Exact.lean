@@ -204,7 +204,7 @@ theorem floor_nat_pw (N k : Nat) : ((N : Rat) * pw (-(k : Int))).floor = ((N / 2
     rw [Rat.intCast_natCast]; grind
 
 /-- Truncating a nonnegative exact value and subtracting the integer part are both exact:
-`bits = (unsigned short)f` and `f - bits` of floatobject.c:1967-1969, or `y` and `m - y` of
+`bits = (unsigned short)f` and `f - bits` of floatobject.c:1964-1967, or `y` and `m - y` of
 pyhash.c:115-116. -/
 theorem trunc_frac {y : F64} {N : Nat} {e : Int} (hy : HasVal y ((N : Rat) * pw e)) (hN : N < 2 ^ 53)
     (he : -1074 ≤ e) (hw : (N : Rat) * pw e < ((2 ^ 53 : Nat) : Rat)) :
