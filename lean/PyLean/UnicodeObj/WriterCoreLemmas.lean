@@ -710,4 +710,470 @@ def StepOK (w : CW) (op : CwOp) (p : CW × Py Unit) : Prop :=
       (op.isWrite = true → Canon w → Canon p.1)) ∨
     (p.2 = .error noMem ∧ p.1 = w)
 
+/-! ## One call at a time -/
+
+theorem prepOK_mok {w w1 : CW} {len : Int} {m : Nat} (hw : Inv w) (h : PrepOK w w1 len m)
+    (hpos : 0 < len) : MOK w w1 len m := by
+  refine ⟨h.inv, h.text, h.pos, h.over, h.minLength, h.minChar, fun _ => ⟨h.ro, h.room, ?_⟩⟩
+  rw [h.wide (by have := h.room; have := hw.pos; omega), limitOf_max_small _ _ hw.minChar]
+
+theorem mok_fit {w : CW} {len : Int} {m : Nat} (hw : Inv w) (hpos : 0 < len)
+    (hfit : len ≤ w.size - w.pos) (hm : m ≤ w.maxchar) : MOK w w len m := by
+  refine ⟨hw, rfl, rfl, rfl, rfl, rfl, fun _ => ?_⟩
+  obtain ⟨b, _, hbok, hmx, hr, _⟩ := fits_rw hw hpos hfit
+  refine ⟨hr, by omega, ?_⟩
+  have hl : LimitVal w.maxchar := by rw [hmx]; exact hbok.lim
+  have := limitOf_le hl hm
+  omega
+
+theorem mok_put {w w1 : CW} {len : Int} {m : Nat} (hw : Inv w) (hm : MOK w w1 len m) {s : Str}
+    (hs : s ≠ []) (hl : (s.length : Int) = len) (hc : ∀ x ∈ s, x ≤ max w.maxchar (limitOf m)) :
+    ∃ w', put w1 s = (w', .ok ()) ∧ Inv w' ∧ text w' = text w ++ s ∧
+      w'.maxchar = max w.maxchar (limitOf m) ∧ w'.kind = w1.kind := by
+  have hpos : 0 < len := by rw [← hl]; have := List.length_pos_iff.2 hs; omega
+  obtain ⟨hr, hroom, hmx⟩ := hm.ready hpos
+  obtain ⟨w', hput, hinv, ht, hmx', _, _, _, _, _, hk, _⟩ :=
+    put_spec hm.inv hr hs (by rw [hm.pos, hl]; exact hroom) (by rw [hmx]; exact hc)
+  exact ⟨w', hput, hinv, by rw [ht, hm.text], by rw [hmx', hmx], hk⟩
+
+theorem stepOK_ok {w w' : CW} {op : CwOp} (hw : Inv w) (hinv : Inv w')
+    (ht : text w' = text w ++ written op)
+    (hmx : w'.maxchar = max w.maxchar (limitOf (maxCharOf (written op)))) :
+    StepOK w op (w', .ok ()) :=
+  Or.inl ⟨rfl, hinv, ht, fun _ hc => canon_extend hw hc ht hmx⟩
+
+theorem stepOK_same {w : CW} {op : CwOp} (hw : Inv w) (hwr : written op = []) :
+    StepOK w op (w, .ok ()) :=
+  Or.inl ⟨rfl, hw, by rw [hwr, List.append_nil], fun _ hc => hc⟩
+
+theorem stepOK_err {w : CW} {op : CwOp} : StepOK w op (w, .error noMem) := Or.inr ⟨rfl, rfl⟩
+
+/-- After a `Prepare` for `s`, the write of `s`, and what it does to the text. -/
+theorem step_after_prep {w : CW} (hw : Inv w) {len : Int} {m : Nat} {op : CwOp}
+    {p : CW × Py Unit}
+    (hp : (p.2 = .ok () ∧ MOK w p.1 len m) ∨ p = (w, .error noMem))
+    (hs : written op ≠ []) (hl : ((written op).length : Int) = len)
+    (hc : ∀ x ∈ written op, x ≤ max w.maxchar (limitOf m))
+    (hmx : max w.maxchar (limitOf m) = max w.maxchar (limitOf (maxCharOf (written op)))) :
+    StepOK w op (match (generalizing := false) p with
+      | (w, .error e) => (w, .error e)
+      | (w, .ok ()) => put w (written op)) := by
+  rcases hp with ⟨hok, hm⟩ | he
+  · obtain ⟨w1, r1⟩ := p
+    simp only at hok hm; subst hok
+    obtain ⟨w', hput, hinv, ht, hmx', _⟩ := mok_put hw hm hs hl hc
+    dsimp only; rw [hput]
+    exact stepOK_ok hw hinv ht (by rw [hmx', hmx])
+  · rw [he]; exact stepOK_err
+
+/-- The same, for a write that checks `writer->kind` first. -/
+theorem step_after_prep_kind {w : CW} (hw : Inv w) {len : Int} {m : Nat} {op : CwOp}
+    {p : CW × Py Unit}
+    (hp : (p.2 = .ok () ∧ MOK w p.1 len m) ∨ p = (w, .error noMem))
+    (hs : written op ≠ []) (hl : ((written op).length : Int) = len)
+    (hc : ∀ x ∈ written op, x ≤ max w.maxchar (limitOf m))
+    (hmx : max w.maxchar (limitOf m) = max w.maxchar (limitOf (maxCharOf (written op)))) :
+    StepOK w op (match (generalizing := false) p with
+      | (w, .error e) => (w, .error e)
+      | (w, .ok ()) =>
+        if w.kind = 1 ∨ w.kind = 2 ∨ w.kind = 4 then put w (written op) else (w, .error ub)) := by
+  rcases hp with ⟨hok, hm⟩ | he
+  · obtain ⟨w1, r1⟩ := p
+    simp only at hok hm; subst hok
+    have hpos : 0 < len := by rw [← hl]; have := List.length_pos_iff.2 hs; omega
+    have hk : w1.kind = 1 ∨ w1.kind = 2 ∨ w1.kind = 4 := by
+      rcases hm.inv.buf with ⟨_, _, hsz, _⟩ | ⟨b, _, _, _, ⟨hr, _⟩ | ⟨_, hk, _⟩⟩
+      · have := (hm.ready hpos).2.1; have := hw.pos; rw [hm.pos] at *; omega
+      · rw [(hm.ready hpos).1] at hr; cases hr
+      · rw [hk]; exact kindOf_cases _
+    obtain ⟨w', hput, hinv, ht, hmx', _⟩ := mok_put hw hm hs hl hc
+    dsimp only; rw [if_pos hk, hput]
+    exact stepOK_ok hw hinv ht (by rw [hmx', hmx])
+  · rw [he]; exact stepOK_err
+
+theorem maxCharOf_single (c : Nat) : maxCharOf [c] = c := by simp [maxCharOf]
+
+theorem limitOf_limitOf (m : Nat) : limitOf (limitOf m) = limitOf m := limitOf_id (limitOf_lim m)
+
+theorem step_char (A : Alloc) {w : CW} (hw : Inv w) {c : Nat} (hc : c ≤ maxUnicode) :
+    StepOK w (.char c) (writeCharB (prepareInternalB update) A w c) := by
+  unfold writeCharB
+  exact step_after_prep (op := .char c) hw (prepM_spec A hw (length := 1) (by omega) hc) (by simp [written])
+    (by simp [written]) (by intro x hx; simp [written] at hx; have := le_limitOf hc; omega)
+    (by simp [written, maxCharOf_single])
+
+/-- `Prepare` changes no text; it is not a write, so the kind may grow past what the text needs. -/
+theorem step_prepare (A : Alloc) {w : CW} (hw : Inv w) {n m : Nat} (hn : (n : Int) ≤ ssizeMax)
+    (hm : m ≤ maxUnicode) : StepOK w (.prepare n m) (prepareM (prepareInternalB update) A w n m) := by
+  rcases prepM_spec A hw (length := n) (by omega) hm with ⟨hok, hp⟩ | he
+  · left
+    exact ⟨hok, hp.inv, by rw [hp.text]; simp [written], by intro h; simp [CwOp.isWrite] at h⟩
+  · rw [he]; exact stepOK_err
+
+theorem step_prepareKind (A : Alloc) {w : CW} (hw : Inv w) {k : Nat} (hk : k = 1 ∨ k = 2 ∨ k = 4) :
+    StepOK w (.prepareKind k) (prepareKindM (prepareKindInternalB (prepareInternalB update)) A w k) := by
+  unfold prepareKindM
+  split
+  · exact stepOK_same hw rfl
+  · have key : ∀ m, m ≤ maxUnicode → StepOK w (.prepareKind k) (prepareInternalB update A w 0 m) := by
+      intro m hm
+      rcases prep_spec A hw (length := 0) (by omega) hm with ⟨hok, hp⟩ | he
+      · left
+        exact ⟨hok, hp.inv, by rw [hp.text]; simp [written],
+          by intro h; simp [CwOp.isWrite] at h⟩
+      · rw [he]; exact stepOK_err
+    rcases hk with rfl | rfl | rfl
+    · exact key _ (by decide)
+    · exact key _ (by decide)
+    · exact key _ (by decide)
+
+theorem step_str (A : Alloc) {w : CW} (hw : Inv w) {s : Str} (hv : ∀ c ∈ s, c ≤ maxUnicode)
+    (hl : (s.length : Int) ≤ ssizeMax) : StepOK w (.str s) (writeStrB update (prepareInternalB update) A w s) := by
+  have hwr : written (.str s) = s := rfl
+  have hsm : strMaxv s ≤ maxUnicode := (strMaxv_lim s).le
+  have hmx : max w.maxchar (limitOf (strMaxv s)) = max w.maxchar (limitOf (maxCharOf s)) := by
+    simp only [strMaxv, limitOf_limitOf]
+  have hc : ∀ x ∈ s, x ≤ max w.maxchar (limitOf (strMaxv s)) := by
+    intro x hx; have := mem_le_strMaxv hv hx; have := le_limitOf hsm; omega
+  unfold writeStrB
+  dsimp only
+  by_cases h0 : (s.length : Int) = 0
+  · have : s = [] := List.eq_nil_of_length_eq_zero (by omega)
+    subst this
+    simp only [h0, ↓reduceIte]
+    exact stepOK_same hw rfl
+  have hs : s ≠ [] := fun h => by subst h; simp at h0
+  simp only [h0, ↓reduceIte]
+  by_cases hcond : strMaxv s > w.maxchar ∨ (s.length : Int) > w.size - w.pos
+  · simp only [hcond, ↓reduceIte]
+    by_cases hro : (w.buffer.isNone && !w.overallocate) = true
+    · -- :292-298, keep the str itself
+      simp only [hro, ↓reduceIte]
+      have hb : w.buffer = none := by
+        simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at hro; exact hro.1
+      have hz : w.pos = 0 ∧ w.size = 0 ∧ w.maxchar = 0 := by
+        rcases hw.buf with ⟨_, h1, h2, h3, _⟩ | ⟨b, hb', _⟩
+        · exact ⟨h1, h2, h3⟩
+        · rw [hb] at hb'; cases hb'
+      rw [update_ro (b := ⟨s, strMaxv s, .arg⟩) rfl rfl]
+      refine stepOK_ok hw ⟨by simp only; omega, hw.minLen, hw.minLen', hw.minChar,
+        Or.inr ⟨_, rfl, ⟨strMaxv_lim s, fun c hc => mem_le_strMaxv hv hc, hl⟩, rfl,
+          Or.inl ⟨rfl, rfl, rfl, by simp only; omega, by simp only; omega⟩⟩⟩ ?_ ?_
+      · rw [text_none hb, hwr]; simp only [text, List.nil_append]
+        rw [show (w.pos + (s.length : Int)).toNat = s.length by omega, List.take_length]
+      · simp only; rw [hz.2.2, Nat.zero_max, hwr]; simp only [strMaxv, limitOf_limitOf]
+    · -- :300-307
+      simp only [hro, Bool.false_eq_true, ↓reduceIte]
+      have hp : ((prepareInternalB update A w s.length (strMaxv s)).2 = .ok () ∧ MOK w (prepareInternalB update A w s.length (strMaxv s)).1
+          s.length (strMaxv s)) ∨ prepareInternalB update A w s.length (strMaxv s) = (w, .error noMem) := by
+        rcases prep_spec A hw (length := s.length) (by omega) hsm with ⟨hok, hp⟩ | he
+        · exact Or.inl ⟨hok, prepOK_mok hw hp (by omega)⟩
+        · exact Or.inr he
+      exact step_after_prep (op := .str s) hw hp hs rfl hc hmx
+  · -- :304-307, it fits
+    simp only [hcond, ↓reduceIte]
+    have hfit : (s.length : Int) ≤ w.size - w.pos := by omega
+    have hm : strMaxv s ≤ w.maxchar := by omega
+    exact step_after_prep (op := .str s) (p := (w, .ok ())) hw
+      (Or.inl ⟨rfl, mok_fit hw (by omega) hfit hm⟩) hs rfl hc hmx
+
+theorem stepOK_congr {w : CW} {op op' : CwOp} {p : CW × Py Unit} (h1 : written op = written op')
+    (h2 : op.isWrite = op'.isWrite) (h : StepOK w op' p) : StepOK w op p := by
+  unfold StepOK at *; rw [h1, h2]; exact h
+
+theorem findMax_spec {s : Str} (hv : ∀ c ∈ s, c ≤ maxUnicode) {a b : Nat}
+    (hne : ¬(a = 0 ∧ b = s.length)) (hlt : a < b) :
+    limitOf (findMaxChar s a b) = limitOf (maxCharOf ((s.drop a).take (b - a))) ∧
+      maxCharOf ((s.drop a).take (b - a)) ≤ findMaxChar s a b := by
+  have hsub : maxCharOf ((s.drop a).take (b - a)) ≤ maxCharOf s :=
+    maxCharOf_le fun c hc => le_maxCharOf (take_drop_mem hc)
+  have hsv : maxCharOf s ≤ maxUnicode := maxCharOf_valid hv
+  unfold findMaxChar
+  simp only [hne, ↓reduceIte, show a ≠ b by omega]
+  by_cases h127 : strMaxv s = 127
+  · simp only [h127, ↓reduceIte]
+    have : maxCharOf s < 128 := by
+      unfold strMaxv at h127; rw [limitOf_eq] at h127; repeat' split at h127
+      all_goals omega
+    have hp : maxCharOf ((s.drop a).take (b - a)) < 128 := by omega
+    refine ⟨?_, by omega⟩
+    rw [limitOf_eq 127, limitOf_eq (maxCharOf _)]
+    simp [hp]
+  · simp only [h127, ↓reduceIte]
+    exact ⟨limitOf_limitOf _, le_limitOf (by omega)⟩
+
+theorem step_sub (A : Alloc) {w : CW} (hw : Inv w) {s : Str} (hv : ∀ c ∈ s, c ≤ maxUnicode)
+    (hl : (s.length : Int) ≤ ssizeMax) {a b : Nat} (hab : a ≤ b) (hb : b ≤ s.length) :
+    StepOK w (.sub s a b) (writeSubstringB (writeStrB update (prepareInternalB update))
+      (prepareInternalB update) A w s a b) := by
+  unfold writeSubstringB
+  by_cases hfull : a = 0 ∧ b = s.length
+  · simp only [hfull, and_self, ↓reduceIte]
+    refine stepOK_congr (op' := .str s) ?_ rfl (step_str A hw hv hl)
+    simp [written, hfull.1, hfull.2]
+  simp only [hfull, ↓reduceIte]
+  by_cases h0 : ((b : Int) - a) = 0
+  · simp only [h0, ↓reduceIte]
+    exact stepOK_same hw (by simp [written]; omega)
+  simp only [h0, ↓reduceIte]
+  have hlt : a < b := by omega
+  have hpl : (((s.drop a).take (b - a)).length : Int) = (b : Int) - a := by simp; omega
+  have hne : (s.drop a).take (b - a) ≠ [] := by
+    intro h; rw [h] at hpl; simp at hpl; omega
+  obtain ⟨hfl, hfg⟩ := findMax_spec hv hfull hlt
+  have hsm : strMaxv s ≤ maxUnicode := (strMaxv_lim s).le
+  have hpart : ∀ x ∈ (s.drop a).take (b - a), x ≤ strMaxv s :=
+    fun x hx => mem_le_strMaxv hv (take_drop_mem hx)
+  by_cases hw' : strMaxv s > w.maxchar
+  · simp only [hw', ↓reduceIte]
+    have hfm : findMaxChar s a b ≤ maxUnicode := by
+      have := limitOf_lim (findMaxChar s a b)
+      have h2 := le_limitOf (m := maxCharOf ((s.drop a).take (b - a))) (by
+        have := maxCharOf_le hpart; omega)
+      unfold findMaxChar; simp only [hfull, ↓reduceIte, show a ≠ b by omega]
+      split
+      · unfold maxUnicode; omega
+      · exact (limitOf_lim _).le
+    exact step_after_prep (op := .sub s a b) hw (prepM_spec A hw (length := (b : Int) - a) (by omega) hfm) hne hpl
+      (by intro x hx
+          simp only [written] at hx ⊢
+          have := le_maxCharOf hx
+          have := le_limitOf hfm
+          omega)
+      (by simp only [written]; rw [hfl])
+  · simp only [hw', ↓reduceIte]
+    have hb' : ∃ bf, w.buffer = some bf ∧ LimitVal w.maxchar := by
+      rcases hw.buf with ⟨_, _, _, h0', _⟩ | ⟨bf, hbf, hbok, hmx, _⟩
+      · have := (strMaxv_lim s).ge; omega
+      · exact ⟨bf, hbf, by rw [hmx]; exact hbok.lim⟩
+    obtain ⟨_, _, hlv⟩ := hb'
+    exact step_after_prep (op := .sub s a b) hw (prepM_spec A hw (length := (b : Int) - a) (by omega) hw.maxchar_le) hne hpl
+      (by intro x hx; simp only [written] at hx; have := hpart x hx; omega)
+      (by simp only [written]
+          rw [limitOf_id hlv]
+          have := limitOf_le hlv (Nat.le_trans (maxCharOf_le hpart) (Nat.le_of_not_gt hw'))
+          omega)
+
+theorem ascii_len {b : Bytes} {n : Int} (hn : n = -1 ∨ 0 ≤ n ∧ n ≤ b.length) :
+    ((written (.ascii b n)).length : Int) = if n = -1 then ((b.takeWhile (· != 0)).length : Int)
+      else n := by
+  unfold written
+  rcases hn with rfl | ⟨h1, h2⟩
+  · simp
+  · have : n ≠ -1 := by omega
+    simp only [this, ↓reduceIte, List.length_take]; omega
+
+theorem fromASCII_cases (A : Alloc) {s : Bytes} (hs : s ≠ []) (ha : ∀ c ∈ s, c < 128)
+    (hl : (s.length : Int) ≤ ssizeMax) :
+    fromASCII A s = .error noMem ∨ ∃ u, fromASCII A s = .ok u ∧ u.chars = s ∧ u.maxv = 127 := by
+  unfold fromASCII
+  by_cases h1 : s.length = 1
+  · simp only [h1, ↓reduceIte]
+    right
+    obtain ⟨c, rfl⟩ : ∃ c, s = [c] := by
+      match s, h1 with
+      | [c], _ => exact ⟨c, rfl⟩
+    refine ⟨_, rfl, rfl, ?_⟩
+    have := ha c (by simp)
+    simp only [latin1Obj, List.headD]; rw [limitOf_eq]; simp [this]
+  · simp only [h1, ↓reduceIte]
+    rcases pyNew_cases A (n := s.length) (m := 127) (by omega) (by decide) with ⟨h0, _⟩ | he | ⟨_, he⟩
+    · simp at h0; exact absurd h0 hs
+    · rw [he]; left; rfl
+    · rw [he]; right
+      dsimp only
+      have hl' : 0 + s.length ≤ (List.replicate (s.length : Int).toNat 0).length := by simp
+      rw [store_some rfl hl' (by intro c hc; have := ha c hc; rw [limitOf_eq]; simp; omega)]
+      refine ⟨_, rfl, ?_, ?_⟩
+      · simp
+      · simp [limitOf_eq]
+
+theorem step_ascii (A : Alloc) {w : CW} (hw : Inv w) {b : Bytes} {n : Int}
+    (hn : n = -1 ∨ 0 ≤ n ∧ n ≤ b.length) (ha : ∀ c ∈ written (.ascii b n), c < 128)
+    (hbl : (b.length : Int) ≤ ssizeMax) :
+    StepOK w (.ascii b n) (writeASCIIB update (prepareInternalB update) A w b n) := by
+  have hlen := ascii_len hn
+  have hwl : ((written (.ascii b n)).length : Int) ≤ ssizeMax := by
+    have : (written (.ascii b n)).length ≤ b.length := by
+      simp only [written]; split
+      · exact (List.takeWhile_sublist _).length_le
+      · simp only [List.length_take]; omega
+    omega
+  have hlim : limitOf (maxCharOf (written (.ascii b n))) = 127 := by
+    have : maxCharOf (written (.ascii b n)) < 128 := by
+      have := maxCharOf_le (m := 127) (fun c hc => by have := ha c hc; omega); omega
+    rw [limitOf_eq]; simp [this]
+  have hmx : ∀ (m : Nat), m = 127 → written (.ascii b n) ≠ [] →
+      max w.maxchar (limitOf m) = max w.maxchar (limitOf (maxCharOf (written (.ascii b n)))) := by
+    intro m hm _
+    subst hm
+    rw [hlim]; rfl
+  unfold writeASCIIB
+  dsimp only
+  -- `bytes` and `len` of :418-419 are `written` and its length
+  have hbytes : (if n = -1 then b.takeWhile (· != 0) else b.take n.toNat) = written (.ascii b n) := rfl
+  rw [hbytes]
+  have hL0 : (if n = -1 then (((written (.ascii b n)).length : Nat) : Int) else n) =
+      ((written (.ascii b n)).length : Int) := by
+    by_cases hn1 : n = -1
+    · simp only [hn1, ↓reduceIte]
+    · simp only [hn1, ↓reduceIte] at hlen ⊢; omega
+  rw [hL0]
+  by_cases h0 : (written (.ascii b n)) = []
+  · have : (((written (.ascii b n)).length : Nat) : Int) = 0 := by rw [h0]; rfl
+    rw [if_pos this]
+    exact stepOK_same hw h0
+  have hpos : 0 < ((written (.ascii b n)).length : Int) := by
+    have := List.length_pos_iff.2 h0; omega
+  simp only [show ((written (.ascii b n)).length : Int) ≠ 0 by omega, ↓reduceIte]
+  by_cases hro : (w.buffer.isNone && !w.overallocate) = true
+  · simp only [hro, ↓reduceIte]
+    have hb : w.buffer = none := by
+      simp only [Bool.and_eq_true, Option.isNone_iff_eq_none] at hro; exact hro.1
+    have hz : w.pos = 0 ∧ w.size = 0 ∧ w.maxchar = 0 := by
+      rcases hw.buf with ⟨_, h1, h2, h3, _⟩ | ⟨bf, hb', _⟩
+      · exact ⟨h1, h2, h3⟩
+      · rw [hb] at hb'; cases hb'
+    rcases fromASCII_cases A h0 ha hwl with he | ⟨u, he, huc, hum⟩
+    · rw [he]; exact stepOK_err
+    · rw [he]
+      dsimp only
+      rw [update_ro (b := u) rfl rfl]
+      refine stepOK_ok hw ⟨by simp only; omega, hw.minLen, hw.minLen', hw.minChar,
+        Or.inr ⟨_, rfl, ⟨by rw [hum]; exact Or.inl rfl,
+          by intro c hc; rw [huc] at hc; have := ha c hc; omega,
+          by rw [huc]; exact hwl⟩, rfl,
+          Or.inl ⟨rfl, rfl, rfl, by simp only; rw [huc]; omega, by simp only; omega⟩⟩⟩ ?_ ?_
+      · rw [text_none hb]; simp only [text, List.nil_append]
+        rw [show (w.pos + ((written (.ascii b n)).length : Int)).toNat = u.chars.length by
+          rw [huc]; omega, List.take_length, huc]
+      · simp only; rw [hz.2.2, Nat.zero_max, hum, hlim]
+  · simp only [hro, Bool.false_eq_true, ↓reduceIte]
+    exact step_after_prep_kind (op := .ascii b n) hw (prepM_spec A hw (by omega) (by decide)) h0
+      rfl (by intro x hx; have := ha x hx; have := limitOf_ge 127; omega) (hmx 127 rfl h0)
+
+theorem ucs1FindMax_eq {s : Bytes} (hs : s ≠ []) (hb : ∀ c ∈ s, c < 256) :
+    ucs1FindMax s = limitOf (maxCharOf s) := by
+  have hm := maxCharOf_le (m := 255) (fun c hc => by have := hb c hc; omega)
+  unfold ucs1FindMax
+  rw [limitOf_eq]
+  by_cases h : s.any (· ≥ 128) = true
+  · simp only [h, ↓reduceIte]
+    obtain ⟨c, hc, hc2⟩ := List.any_eq_true.1 h
+    have := le_maxCharOf hc
+    simp at hc2
+    simp only [show ¬ maxCharOf s < 128 by omega, show maxCharOf s < 256 by omega, ↓reduceIte]
+  · simp only [h, Bool.false_eq_true, ↓reduceIte]
+    have : maxCharOf s < 128 := by
+      have := maxCharOf_le (s := s) (m := 127) (fun c hc => by
+        have : ¬ (c ≥ 128) := fun hc2 => h (List.any_eq_true.2 ⟨c, hc, by simpa using hc2⟩)
+        omega)
+      omega
+    simp [this]
+
+theorem step_latin1 (A : Alloc) {w : CW} (hw : Inv w) {b : Bytes} {n : Nat} (hn : n ≤ b.length)
+    (hb : ∀ c ∈ b, c < 256) (hbl : (b.length : Int) ≤ ssizeMax) :
+    StepOK w (.latin1 b n) (writeLatin1B (prepareInternalB update) A w b n) := by
+  unfold writeLatin1B
+  by_cases h0 : n = 0
+  · simp only [h0, ↓reduceIte]
+    exact stepOK_same hw (by simp [written])
+  simp only [h0, ↓reduceIte]
+  have hne : b.take n ≠ [] := by
+    intro h; have := congrArg List.length h
+    simp only [List.length_take, List.length_nil] at this; omega
+  have hbt : ∀ c ∈ b.take n, c < 256 := fun c hc => hb c (List.mem_of_mem_take hc)
+  have hf := ucs1FindMax_eq hne hbt
+  have hfm : ucs1FindMax (b.take n) ≤ maxUnicode := by
+    unfold ucs1FindMax maxUnicode; split <;> omega
+  exact step_after_prep_kind (op := .latin1 b n) hw (prepM_spec A hw (by omega) hfm) hne
+    (by simp only [written, List.length_take]; omega)
+    (by intro x hx
+        simp only [written] at hx
+        have h1 := le_maxCharOf hx
+        have h2 := maxCharOf_le (m := 255) (fun c hc => by have := hbt c hc; omega)
+        have h3 := le_limitOf (m := maxCharOf (b.take n)) (by unfold maxUnicode; omega)
+        rw [hf, limitOf_limitOf]
+        omega)
+    (by simp only [written]; rw [hf, limitOf_limitOf])
+
+/-- A writer that differs only in fields the invariant does not look at. -/
+theorem inv_congr {w w' : CW} (hw : Inv w) (hb : w'.buffer = w.buffer) (hp : w'.pos = w.pos)
+    (hs : w'.size = w.size) (hm : w'.maxchar = w.maxchar) (hk : w'.kind = w.kind)
+    (hr : w'.readonly = w.readonly) (hc : w'.minChar = w.minChar) (hl : 0 ≤ w'.minLength)
+    (hl' : w'.minLength ≤ ssizeMax) : Inv w' := by
+  refine ⟨by rw [hp]; exact hw.pos, hl, hl', by rw [hc]; exact hw.minChar, ?_⟩
+  rcases hw.buf with ⟨h1, h2, h3, h4, h5, h6⟩ | ⟨b, h1, h2, h3, ⟨r1, r2, r3, r4, r5⟩ | ⟨r1, r2, r3, r4, r5⟩⟩
+  · exact Or.inl ⟨by rw [hb, h1], by rw [hp, h2], by rw [hs, h3], by rw [hm, h4], by rw [hk, h5],
+      by rw [hr, h6]⟩
+  · exact Or.inr ⟨b, by rw [hb, h1], h2, by rw [hm, h3],
+      Or.inl ⟨by rw [hr, r1], by rw [hk, r2], by rw [hs, r3], by rw [hp, r4], by rw [hp]; exact r5⟩⟩
+  · exact Or.inr ⟨b, by rw [hb, h1], h2, by rw [hm, h3],
+      Or.inr ⟨by rw [hr, r1], by rw [hk, r2], by rw [hs, r3], by rw [hp, hs]; exact r4, r5⟩⟩
+
+theorem text_congr {w w' : CW} (hb : w'.buffer = w.buffer) (hp : w'.pos = w.pos) :
+    text w' = text w := by
+  unfold text; rw [hb, hp]
+
+theorem step_set {w w' : CW} {op : CwOp} (hw : Inv w) (hwr : written op = []) (hb : w'.buffer = w.buffer)
+    (hp : w'.pos = w.pos) (hs : w'.size = w.size) (hm : w'.maxchar = w.maxchar) (hk : w'.kind = w.kind)
+    (hr : w'.readonly = w.readonly) (hc : w'.minChar = w.minChar) (hl : 0 ≤ w'.minLength)
+    (hl' : w'.minLength ≤ ssizeMax) : StepOK w op (w', .ok ()) := by
+  have ht := text_congr hb hp
+  refine Or.inl ⟨rfl, inv_congr hw hb hp hs hm hk hr hc hl hl', by rw [ht, hwr, List.append_nil],
+    fun _ hcan => ?_⟩
+  rcases hcan with h | h
+  · left; rw [hb, h]
+  · right; rw [hm, ht, h]
+
+/-- Every valid call of the real bodies. -/
+theorem step_ok (A : Alloc) {w : CW} (hw : Inv w) {op : CwOp} (hv : op.ok = true) :
+    StepOK w op (Bodies.real.link.step A w op) := by
+  cases op with
+  | prepare n m =>
+    simp only [CwOp.ok, Bool.and_eq_true, decide_eq_true_eq] at hv
+    exact step_prepare A hw hv.1 hv.2
+  | prepareKind k =>
+    simp only [CwOp.ok, Bool.or_eq_true, beq_iff_eq] at hv
+    exact step_prepareKind A hw (by omega)
+  | char c =>
+    simp only [CwOp.ok, decide_eq_true_eq] at hv
+    exact step_char A hw hv
+  | str s =>
+    simp only [CwOp.ok, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at hv
+    exact step_str A hw hv.1 hv.2
+  | sub s a b =>
+    simp only [CwOp.ok, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at hv
+    exact step_sub A hw hv.1.1.1 hv.1.1.2 hv.1.2 hv.2
+  | ascii b n =>
+    simp only [CwOp.ok, Bool.and_eq_true, Bool.or_eq_true, List.all_eq_true, decide_eq_true_eq] at hv
+    exact step_ascii A hw hv.1.1 hv.1.2 hv.2
+  | latin1 b n =>
+    simp only [CwOp.ok, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at hv
+    exact step_latin1 A hw hv.1.1 hv.1.2 hv.2
+  | setOverallocate v =>
+    exact step_set hw rfl rfl rfl rfl rfl rfl rfl rfl hw.minLen hw.minLen'
+  | setMinLength n =>
+    simp only [CwOp.ok, decide_eq_true_eq] at hv
+    exact step_set hw rfl rfl rfl rfl rfl rfl rfl rfl (by simp only; omega) hv
+
+theorem run_inv (A : Alloc) : ∀ (ops : List CwOp) (w : CW), Inv w → (∀ op ∈ ops, op.ok = true) →
+    Inv (Bodies.real.link.run A w ops).1 ∧
+      ((∀ op ∈ ops, op.isWrite = true) → Canon w → Canon (Bodies.real.link.run A w ops).1) := by
+  intro ops
+  induction ops with
+  | nil => intro w hw _; exact ⟨hw, fun _ h => h⟩
+  | cons op t ih =>
+    intro w hw hv
+    have hs := step_ok A hw (hv op List.mem_cons_self)
+    have ht : ∀ o ∈ t, o.ok = true := fun o h => hv o (List.mem_cons_of_mem _ h)
+    simp only [Fns.run]
+    rcases hs with ⟨_, hinv, _, hcan⟩ | ⟨_, heq⟩
+    · obtain ⟨i1, i2⟩ := ih _ hinv ht
+      exact ⟨i1, fun hw' hc => i2 (fun o h => hw' o (List.mem_cons_of_mem _ h))
+        (hcan (hw' op List.mem_cons_self) hc)⟩
+    · rw [heq]
+      obtain ⟨i1, i2⟩ := ih w hw ht
+      exact ⟨i1, fun hw' hc => i2 (fun o h => hw' o (List.mem_cons_of_mem _ h)) hc⟩
+
 end PyLean.UnicodeObj.WCore
