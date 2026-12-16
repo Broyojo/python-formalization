@@ -19,6 +19,7 @@ import PyLean.Pickle.ToolsExact
 import PyLean.Pickle.ToolsSteps
 import PyLean.Pickle.ToolsDis
 import PyLean.Pickle.ToolsOpt
+import PyLean.Pickle.ToolsMain
 import PyLean.Pickle.DecChunk
 import PyLean.Pickle.DecTwins
 import PyLean.Pickle.PAtomsMore
@@ -419,10 +420,10 @@ def entries : List Entry := [
     notes := "Lines with escapes go through the same escape decoder as load_string and are difftested. A lone quote is accepted here and rejected by load_string; maintainers hold pickletools may be more lenient (python/cpython#127045)." },
   { id := "pickletools-read-stringnl-exact", pyFile := "Lib/pickletools.py"
     pyFns := ["read_stringnl"]
-    statement := "At any position of any stream, read_stringnl returns b decoded as latin-1 from the line repr(b)[1:] with either quote (embedded escapes undone), and escape_decode of the text between the quotes on any quoted line; it raises 'no newline found when trying to read stringnl' without a newline, 'string quote %r not found at both ends of %r' when the closing quote is missing, and 'no string quotes around %r' without a leading quote."
+    statement := "At any position of any stream, read_stringnl with its defaults returns b decoded as latin-1 from the line repr(b)[1:] with either quote (embedded escapes undone); and for every decode, stripquotes and encoding its callers pass, on every line: 'no newline found when trying to read stringnl' without a newline; with stripquotes=False the whole line goes to the decode step; the one-byte line ' or \" gives '' (b'' without decode); q + body + q gives the decode step of body; a line that starts with a quote and does not end with it raises 'string quote %r not found at both ends of %r'; any other line, the empty one included, raises 'no string quotes around %r'. The decode step is the bytes untouched without decode, else escape_decode then a strict decode with the encoding. The callers' calls (defaults, stringnl_noescape, decode=False stripquotes=False) are these instances."
     source := "docstring of read_stringnl, Lib/pickletools.py:317-362", status := .proven
     prop := ``ReadStringnlExact, thm := some ``readStringnlExact_proven
-    notes := "The two messages that embed reprs are compared by prefix (the ~ messages); the difftest compares them in full." },
+    notes := "The two messages that embed reprs are compared by prefix (the ~ messages); the difftest compares them in full. Wrong functions rejected on 3.15.2 (mutated pickletools.py): a reader that rejects a lone quote, one that escape-decodes without decode, one that strips quotes with stripquotes=False, one that ignores encoding." },
   { id := "pickletools-noescape-verbatim", pyFile := "Lib/pickletools.py"
     pyFns := ["read_stringnl_noescape"]
     statement := "read_stringnl_noescape returns every decodable line as load_global and load_persid read it, untouched."
@@ -436,18 +437,24 @@ def entries : List Entry := [
     source := "stringnl_noescape descriptor; twin", status := .proven
     prop := ``NoescapeNoBackslash, thm := some ``noescapeNoBackslash_proven
     notes := "The hypothesis is exactly the refuted case." },
+  { id := "pickletools-read-floatnl-exact", pyFile := "Lib/pickletools.py"
+    pyFns := ["read_floatnl", "read_stringnl"]
+    statement := "At any position of any stream, read_floatnl returns float() of the bytes of the line without its newline (PyFloat_FromString on bytes, the float() load_float calls), as its eight big-endian bytes, and stops after the newline; it raises float()'s 'could not convert string to float: %r' of the bytes, and 'no newline found when trying to read stringnl' without a newline. Witnesses: b'-1.25\\n6' gives -1.25 and stops before 6; b'\\xa01\\n' and b'\\\\x31\\n' raise; b'1_0\\n' gives 10.0."
+    source := "docstring of read_floatnl, Lib/pickletools.py:815-822", status := .proven
+    prop := ``ReadFloatnlExact, thm := some ``readFloatnlExact_proven
+    notes := "Wrong functions rejected on 3.15.2: float of the latin-1 str (b'\\xa01' gives 1.0), float of the escape-decoded bytes, a reader without the newline check, float(int(s))." },
   { id := "pickletools-genops-fuel", pyFile := "Lib/pickletools.py"
     pyFns := ["_genops", "genops"]
-    statement := "_genops ends on every byte string, with or without tell: len(data) + 1 rounds suffice and more change nothing. A FLOAT opcode ends the model's run with its Excluded marker."
+    statement := "_genops ends on every byte string, with or without tell: len(data) + 1 rounds suffice and more change nothing."
     source := "invariant: no hang", status := .proven
     prop := ``GenopsFuelEnough, thm := some ``genopsFuelEnough_proven
-    notes := "Rests on every reader moving forward and staying inside the data. read_floatnl needs float() of text, so the model stops there where CPython continues: nothing is claimed past a FLOAT opcode until the binary64 model lands." },
+    notes := "Rests on every reader moving forward and staying inside the data, read_floatnl included." },
   { id := "pickletools-genops-wellformed", pyFile := "Lib/pickletools.py"
     pyFns := ["_genops", "genops"]
     statement := "On every byte string the model of genops accepts, the opcodes start at 0, are contiguous, move forward, stay inside the data, and STOP is the last and only STOP."
     source := "invariant; docstring of genops, Lib/pickletools.py:2328-2351", status := .proven
     prop := ``GenopsWellFormed, thm := some ``genopsWellFormed_proven
-    notes := "Streams with a FLOAT opcode are outside: the model stops there with Excluded, see pickletools-genops-fuel." },
+    notes := "FLOAT opcodes are parsed by read_floatnl (float() of the line's bytes)." },
   { id := "pickletools-genops-exact", pyFile := "Lib/pickletools.py"
     pyFns := ["_genops", "genops"]
     statement := "One round of _genops at any position of any stream raises 'pickle exhausted before seeing STOP' with no byte left and 'at position %s, opcode %r unknown' on an unknown byte (<unknown> without tell), and otherwise returns the opcode, its reader's argument and tell() before and after it (None without tell). genops returns argument-free opcodes followed by STOP at their positions and stops at the STOP; without tell it returns the same opcodes with no positions, and raises exactly when the stream does."
@@ -471,7 +478,26 @@ def entries : List Entry := [
     statement := "At any position of any stream and from any emulated state, dis raises genops' exception, 'no MARK exists on stack', 'stack is empty -- can't store into memo', 'can't store markobject in the memo', 'memo key %r has never been stored into', 'tries to pop %d items from stack with only %d items' and 'stack not empty after STOP: %r' exactly when the source's checks fire, and a STOP on a one-item stack prints its line and the highest protocol and raises nothing."
     source := "docstring of dis, Lib/pickletools.py:2448-2459; :2491-2592", status := .proven
     prop := ``DisChecks, thm := some ``disChecks_proven
-    notes := "The arguments are assumed to have a repr: floats and characters outside Latin-1 are outside the model, and ints past the 4300-digit limit raise from repr first." },
+    notes := "The arguments are assumed to have a repr: characters outside Latin-1 are outside the model, and ints past the 4300-digit limit raise from repr first; floats print by float_repr. This dis is the one of ToolsDisIO.lean with the colourless theme and an io.StringIO (disIO_bridge, a conjunct of pickletools-dis-exact)." },
+  { id := "pickletools-dis-exact", pyFile := "Lib/pickletools.py"
+    pyFns := ["dis", "_genops", "genops"]
+    statement := "For any out.write callback (which may raise), theme, indentlevel, annotate and memo dict, from any emulated state, one round of dis on an opcode genops returned writes the position and then the line (code, indentation, coloured name, argument as ascii or repr, mark message, annotation at the column hint, visible length without colour) and: a plain opcode pops stack_before and pushes stack_after, a MARK pushing its position; an opcode taking a MARK drops the stack down to the mark, pops the mark stack, prints (MARK at p), then pops stack_before.index(markobject) items or raises 'tries to pop'; POP on a mark pops it; PUT/BINPUT/LONG_BINPUT store the top as memo[arg] between the two writes; MEMOIZE stores memo[len(memo)] and prints (as n); GET pushes the stored object; a raising write ends the round with its exception. After STOP it writes the highest protocol in four writes and raises 'stack not empty after STOP' on leftovers. On a stream genops accepts the run is these rounds over genops' list; a raising theme or tell ends dis before any write. With the colourless theme and a StringIO it is the dis of pickletools-dis-checks. Witnesses (3.15.2): b'(lp0\\ng0\\na.' plain and coloured with annotate=30, b'N.', b'NNp0\\n.' leaving memo {0: None} after its ValueError, a writer raising on its third call."
+    source := "docstring of dis, Lib/pickletools.py:2423-2460; :2466-2592", status := .proven
+    prop := ``DisWhole, thm := some ``disWhole_proven
+    notes := "Scope: get_theme's result is an input (an action that may raise); the visible length is that of the colourless line, which is len(decolor(line)) for ANSI-code themes; memo keys are ints and values stack objects, untouched by out.write; the pickle is bytes or a file whose read/readline do not raise, with tell working, absent, or always raising. Wrong functions rejected on 3.15.2: no memo store, no stack_after push, indentation by the stack, no (as n), annotation column without max, a dis that swallows a raising write." },
+  { id := "pickletools-main-exact", pyFile := "Lib/pickletools.py"
+    pyFns := ["_main", "dis", "_genops", "genops"]
+    statement := "From the parsed Namespace, for any world of files and streams whose callbacks may raise: without -o the loop writes to sys.stdout; with -o it opens the file first (its exception ends _main with nothing written), runs the loop and closes it in finally, close's exception replacing the loop's. For each argument in order: with several files the preamble format(name=...) plus a newline in one write (<stdin> for -), a format exception propagating; then dis of sys.stdin.buffer for -, or of the file opened with with (open's exception propagating, close run even when dis raised), with indentlevel, annotate 30 or 0, and the memo carried over with -m or a new one; the first exception ends the loop. Witnesses (3.15.2): two files sharing memo key 0 work with -m and fail without, -a -l 0, a missing file, -o, and stdin on a pipe."
+    source := "Lib/pickletools.py:2888-2930; Doc/library/pickletools.rst:27-80", status := .proven
+    prop := ``MainWhole, thm := some ``mainWhole_proven
+    notes := "Scope: argparse is not modelled (the Namespace is the input; usage errors and --help are out); str.format of the preamble is an explicit function; files are bytes read without error with a working tell; a second - gets the same stdin bytes where CPython continues after the first pickle. Wrong functions rejected on 3.15.2: a preamble for a single file, a memo never kept, annotate 1, the name - instead of <stdin>, -o ignored." },
+  { id := "pickletools-main-stdin-pipe", pyFile := "Lib/pickletools.py"
+    pyFns := ["_main", "_genops"]
+    statement := "python -m pickletools - disassembles a pickle on standard input, whatever kind of file stdin is."
+    source := "Doc/library/pickletools.rst:78-80 (- to indicate reading from standard input)", status := .refuted
+    prop := ``MainStdinPipe, thm := some ``mainStdinPipe_refuted
+    bug := some "pickle-tools-main-stdin-pipe"
+    notes := "On a pipe or a terminal sys.stdin.buffer.tell() raises OSError (Illegal seek), and _genops calls it before reading (:2300-2306): `printf 'N.' | python -m pickletools -` fails. Works only when stdin is a regular file." },
   { id := "pickletools-optimize-raw-copy", pyFile := "Lib/pickletools.py"
     pyFns := ["optimize", "_genops"]
     statement := "optimize returns a stream without memo or frame opcodes, of protocol below 4, unchanged up to its STOP, at any opcode size."
