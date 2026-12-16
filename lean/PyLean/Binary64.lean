@@ -555,7 +555,7 @@ def entries : List Entry := [
     statement := "At binary64, for every input: an infinite dividend over a nonzero finite divisor gives an infinite part and no EDOM, and a finite dividend over a divisor with exactly one infinite part gives zero parts and no EDOM (C11 Annex G.5.2), through Smith's branches or the recoveries."
     source := "C11 Annex G.5.2; complexobject.c:195-243"
     status := .proven, prop := ``QuotAnnexG, thm := some ``quotAnnexG_proven
-    notes := "Both divisor parts infinite is left out: 0.0 * (a.real*x + a.imag*y) at :239 overflows, so complex(1e308, 1e308) / complex(inf, inf) is nan+0j, as in the C11 reference _Cdivd." },
+    notes := "Both divisor parts infinite is left out: 0.0 * (a.real*x + a.imag*y) at :240 overflows, so complex(1e308, 1e308) / complex(inf, inf) is nan+0j, as in the C11 reference _Cdivd." },
   { id := "complex-rc-quot-zero", pyFile := complexFile, pyFns := ["_Py_rc_quot"]
     statement := "At binary64, a finite float over a complex with an infinite part gives zero parts and no EDOM, for every such divisor, through Smith's branches or the recovery of :294-301."
     source := "C11 Annex G.5.2; complexobject.c:265-304"
