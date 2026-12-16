@@ -79,7 +79,7 @@ def totalSecondsPy (p : TdProps) : Py F64 := do
   let a ← numAdd a u
   numDivK a 1000000
 
-/-- `delta_total_seconds`, :3032-3053: `delta_to_microseconds` (:2157-2196, the int
+/-- `delta_total_seconds`, :3032-3053: `delta_to_microseconds` (:2139-2190, the int
 `(days * 86400 + seconds) * 10**6 + us` from the struct fields) divided by the module's
 `us_per_second` (`10**6`) with `PyNumber_TrueDivide`, i.e. `long_true_divide`. -/
 def totalSecondsC (t : Delta) : Py F64 := intTrueDiv t.toUs 1000000

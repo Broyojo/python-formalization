@@ -46,15 +46,15 @@ theorem fromutcWhole_holds : FromutcWhole := fromutcWhole_proven
 def TimedeltaNewWhole : Prop := TimedeltaNewSpec deltaNumPy
 theorem timedeltaNewWhole_holds : TimedeltaNewWhole := timedeltaNewWhole_proven
 
-/-- `FromtsSpec` for `datetime._fromtimestamp` (Py:1866-1906). -/
+/-- `FromtsSpec` for `datetime._fromtimestamp` (Py:1866-1907). -/
 def FromtsWhole : Prop := FromtsSpec fromtsPy
 theorem fromtsWhole_holds : FromtsWhole := fromtsWhole_proven
 
-/-- `FromtimestampSpec` for `datetime.fromtimestamp` (Py:1908-1916). -/
+/-- `FromtimestampSpec` for `datetime.fromtimestamp` (Py:1910-1917). -/
 def FromtimestampWhole : Prop := FromtimestampSpec fromtimestampPy
 theorem fromtimestampWhole_holds : FromtimestampWhole := fromtimestampWhole_proven
 
-/-- `UtcfromtimestampSpec` for `datetime.utcfromtimestamp` (Py:1918-1928). -/
+/-- `UtcfromtimestampSpec` for `datetime.utcfromtimestamp` (Py:1920-1929). -/
 def UtcfromtimestampWhole : Prop := UtcfromtimestampSpec utcfromtimestampPy
 theorem utcfromtimestampWhole_holds : UtcfromtimestampWhole := utcfromtimestampWhole_proven
 

@@ -95,16 +95,43 @@ def tsEnvOf (j : Json) : Except String TsEnv := do
   let o1 ← z[0]!.getInt?
   let o2 ← z[1]!.getInt?
   let t0 ← z[2]!.getInt?
+  let leap := (z[3]?.bind fun v => (v.getInt?).toOption).getD 0
   let mode ← (← field j "warn").getStr?
-  return ⟨glibcGm, fun n => glibcGm (n + if n < t0 then o1 else o2),
-    fun msg k => if mode = "error" then .error (.named "DeprecationWarning" msg)
-      else .error (.named "RuntimeError" s!"{k}:{msg}")⟩
+  let warn : String → Int → Py Unit := fun msg k =>
+    if mode = "error" then .error (.named "DeprecationWarning" msg)
+    else .error (.named "RuntimeError" s!"{k}:{msg}")
+  if leap = 1 then
+    -- the leap-second zone: one leap record at 78796800 (glibc applies it to gmtime too)
+    let f : Int → Py (List Int) := fun n =>
+      if n = 78796800 then .ok [1972, 6, 30, 23, 59, 60] else glibcGm (if n > 78796800 then n - 1 else n)
+    return ⟨f, f, warn⟩
+  return ⟨glibcGm, fun n => glibcGm (n + if n < t0 then o1 else o2), warn⟩
 
+/-- A `__float__`/`__index__` result: `["exact", v]`, `["sub", v, type]` or `["wrong", type]`. -/
+def getDunRes {α : Type} (dec : Json → Except String α) (j : Json) : Except String (DunRes α) := do
+  let tag ← (← j.getArrVal? 0).getStr?
+  if tag = "exact" then return .exact (← dec (← j.getArrVal? 1))
+  else if tag = "sub" then return .sub (← dec (← j.getArrVal? 1)) (← (← j.getArrVal? 2).getStr?)
+  else return .wrong (← (← j.getArrVal? 1).getStr?)
+
+def getF64J (j : Json) : Except String F64 := do return F64.ofBits (← j.getNat?)
+
+/-- A timestamp: `["i", n]`, `["f", bits]`, `["o", type]` (no `__float__`/`__index__`) or
+`["o", tp_name, qualified name, __float__ outcome or null, __index__ outcome or null]`. -/
 def getTs (j : Json) : Except String TsArg := do
   let tag ← (← j.getArrVal? 0).getStr?
   if tag = "i" then return .int (← (← j.getArrVal? 1).getInt?)
   else if tag = "f" then return .float (F64.ofBits (← (← j.getArrVal? 1).getNat?))
-  else return .other (← (← j.getArrVal? 1).getStr?)
+  else
+    let a ← j.getArr?
+    if a.size = 2 then return .other (← (← j.getArrVal? 1).getStr?)
+    let flt : Option (Py (DunRes F64)) ← match ← j.getArrVal? 3 with
+      | .null => pure none
+      | v => some <$> getOutcome v (getDunRes getF64J)
+    let idx : Option (Py (DunRes Int)) ← match ← j.getArrVal? 4 with
+      | .null => pure none
+      | v => some <$> getOutcome v (getDunRes getIntJ)
+    return .obj (← (← j.getArrVal? 1).getStr?) (← (← j.getArrVal? 2).getStr?) flt idx
 
 def encDT (x : DT) : Json :=
   Json.arr #[toJson x.y, toJson x.m, toJson x.d, toJson x.h, toJson x.mi, toJson x.s, toJson x.us, toJson x.fold]
@@ -221,7 +248,7 @@ def runT12 (fn : String) (j : Json) : Except String Json := do
       toJson x.s, toJson x.us, toJson x.fold]) r
   | "t12_fromts" =>
     let env ← tsEnvOf j
-    let t ← getTs (← field j "ts")
+    let t ← getTs (← field j "tsm")
     let fu ← getOutcome (← field j "fu") fun _ => pure ()
     let fromutc : DT → Py DT := fun x => do fu; return x
     let kind ← (← field j "kind").getStr?

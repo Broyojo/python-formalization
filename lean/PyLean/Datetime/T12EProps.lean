@@ -22,29 +22,105 @@ def utcEnv : TsEnv := zoneEnv 0 0 0
 
 def fl (b : Nat) : TsArg := .float (F64.ofBits b)
 
-/-- The whole behaviour of `datetime._fromtimestamp(t, utc, tz)` (Py:1866-1906) for every C
+/-- `1.0` and `86400.0`, the doubles of `t += 1`, `t -= 1` and `t - max_fold_seconds`. -/
+def tsOne : F64 := F64.ofBits 0x3ff0000000000000
+
+/-- A C library with a leap second at `78796800` (1972-07-01 00:00:00 UTC), as glibc reads a
+TZif file with one leap record (offset 0): `gmtime` and `localtime` both give 23:59:60 there
+and are one second behind after it. -/
+def leapFn (n : Int) : Py (List Int) :=
+  if n = 78796800 then .ok [1972, 6, 30, 23, 59, 60] else glibcGm (if n > 78796800 then n - 1 else n)
+def leapEnvG : TsEnv := ⟨leapFn, leapFn, fun _ _ => .ok ()⟩
+/-- Warnings turned into exceptions (`simplefilter("error")`). -/
+def errWarnEnv : TsEnv := { utcEnv with warn := fun m _ => .error (.named "DeprecationWarning" m) }
+
+/-- `_fromtimestamp` once `math.modf` has the double `x` (Py:1871-1907), written out:
+`frac, w = modf(x)`; `us = round(frac * 1e6)` (half even; NaN `ValueError`); a carry of one
+second either way (`w + 1.0`, `w - 1.0`); the fields of `gmtime`/`localtime(w)` (`time_t` of the
+floor, `OverflowError` outside it); `datetime(y, m, d, hh, mm, min(ss, 59), us, tz)`. With a
+`tz`, its `fromutc` of that; UTC without one, that; local time without one: the fold probe at
+`w - 86400.0` and, when the difference minus a day is negative, at `w + that many seconds`, both
+built unclamped, `fold=1` when the second equals the result. -/
+def fromtsFloatSpec (env : TsEnv) (cb : DT → Py DT) (x : F64) (utc : Bool) (tz : Option Nat) : Py DT := do
+  let (frac, w) := modfF x
+  let us ← float_round_int (F64.mul frac f1e6)
+  let (w, us) ←
+    if us ≥ 1000000 then pure (F64.add w tsOne, us - 1000000)
+    else if us < 0 then pure (F64.sub w tsOne, us + 1000000)
+    else pure (w, us)
+  let f ← (if utc then env.gm else env.lt) (← floatToTimeT w)
+  let r ← newDT ⟨fld f 0, fld f 1, fld f 2, fld f 3, fld f 4, min (fld f 5) 59, us, 0,
+    tz.map fun o => ⟨o, .custom 0⟩⟩
+  match tz, utc with
+  | some _, _ => cb r
+  | none, true => pure r
+  | none, false => do
+    let p ← env.lt (← floatToTimeT (F64.sub w f86400))
+    let probe1 ← newDT ⟨fld p 0, fld p 1, fld p 2, fld p 3, fld p 4, fld p 5, us, 0, none⟩
+    let trans ← (← dtSubPy emptyEnv r probe1).subPy ⟨1, 0, 0⟩
+    if trans.days < 0 then
+      let p2 ← env.lt (← floatToTimeT (F64.add w (← PyLong_AsDouble (trans.toUs / 1000000))))
+      let probe2 ← newDT ⟨fld p2 0, fld p2 1, fld p2 2, fld p2 3, fld p2 4, fld p2 5, us, 0, none⟩
+      if probe2.base = r.base then return { r with fold := 1 }
+    return r
+
+def oD (b : Nat) : Option (Py (DunRes F64)) := some (.ok (.exact (F64.ofBits b)))
+
+/-- The whole behaviour of `datetime._fromtimestamp(t, utc, tz)` (Py:1866-1907) for every C
 library, `fromutc` callback, timestamp, flag and `tz`:
-* the timestamp goes through `math.modf`: another type is `TypeError`, an int past the double
-  range `OverflowError`; NaN is `ValueError` (from `round(nan * 1e6)`), an infinity the
-  `OverflowError` of `time_t`;
-* `utc` reads only `gmtime`, local time only `localtime` (the probes included);
-* with a `tz` (and `utc`, as `fromtimestamp` calls it) the result is `tz.fromutc` of the UTC
-  datetime, its exception passed on;
+* `math.modf(t)` converts with `PyFloat_AsDouble`: an object with neither `__float__` nor
+  `__index__` is `TypeError` (`tp_name`); `__float__` comes first: its exception passed on, an
+  exact float used, a float subclass instance warned about (`DeprecationWarning` inside
+  `_pydatetime`, which a filter may raise) and used, another type `TypeError`; else
+  `__index__`: the same for ints, the int then converted as an int is; an int is converted to
+  the nearest double (`OverflowError` past the double range);
+* a float `x` is `fromtsFloatSpec` (the leap-second clamp `min(ss, 59)` on the result only,
+  round half even with the carry, the converter, the unclamped fold probes, `tz.fromutc`);
+* on 3.15.2 under a leap-second zone: `78796800` (23:59:60 in `localtime`) is 23:59:59 with
+  `fold=1` in local time and 23:59:59 in UTC, and `78796801` is `ValueError` (the second probe,
+  at the leap second, is not clamped);
+* on 3.15.2 with `TZ=UTC`: `Decimal('1.5')` is 00:00:01.5, an object with `__index__` returning
+  7 is 00:00:07, one with `__float__` returning 1.25 and `__index__` returning 7 is 00:00:01.25,
+  `__float__` returning an int is `TypeError`, returning a float subclass instance is the
+  `DeprecationWarning` (raised under an `"error"` filter);
 * on 3.15.2: in a fold (America/New_York 2020-11-01) the second 01:30 has `fold=1`, the first
   `fold=0`; the fraction is rounded half-even to microseconds and carried (`-0.9999995` is
   23:59:59, `0.9999995` is 00:00:01, `1.5e-06` and `2.5e-06` are 2us, `-1.5e-06` is
   23:59:59.999998, `5e-07` is 0us); `2**63 - 1` (as a double, `2**63`) is the `OverflowError`
   of `time_t` and `-2**63` the C library's `OSError`. -/
 def FromtsSpec (f : TsEnv → (DT → Py DT) → TsArg → Bool → Option Nat → Py DT) : Prop :=
-  (∀ env cb utc tz ty, f env cb (.other ty) utc tz = .error (.typeError s!"~must be real number, not {ty}")) ∧
+  (∀ env cb utc tz tp fq, f env cb (.obj tp fq none none) utc tz = .error (.typeError s!"must be real number, not {tp}")) ∧
+  (∀ env cb utc tz tp fq idx e, f env cb (.obj tp fq (some (.error e)) idx) utc tz = .error e) ∧
+  (∀ env cb utc tz tp fq idx v, f env cb (.obj tp fq (some (.ok (.exact v))) idx) utc tz = f env cb (.float v) utc tz) ∧
+  (∀ env cb utc tz tp fq idx v ty, f env cb (.obj tp fq (some (.ok (.sub v ty))) idx) utc tz =
+    (do env.warn (floatSubMsg fq ty) (-1); f env cb (.float v) utc tz)) ∧
+  (∀ env cb utc tz tp fq idx ty, f env cb (.obj tp fq (some (.ok (.wrong ty))) idx) utc tz =
+    .error (.typeError s!"{fq}.__float__() must return a float, not {ty}")) ∧
+  (∀ env cb utc tz tp fq e, f env cb (.obj tp fq none (some (.error e))) utc tz = .error e) ∧
+  (∀ env cb utc tz tp fq n, f env cb (.obj tp fq none (some (.ok (.exact n)))) utc tz = f env cb (.int n) utc tz) ∧
+  (∀ env cb utc tz tp fq n ty, f env cb (.obj tp fq none (some (.ok (.sub n ty)))) utc tz =
+    (do env.warn (indexSubMsg fq ty) (-1); f env cb (.int n) utc tz)) ∧
+  (∀ env cb utc tz tp fq ty, f env cb (.obj tp fq none (some (.ok (.wrong ty)))) utc tz =
+    .error (.typeError s!"{fq}.__index__() must return an int, not {ty}")) ∧
   (∀ env cb utc tz n, (F64.ofInt n).isInf = true →
     f env cb (.int n) utc tz = .error (.overflowError "int too large to convert to float")) ∧
-  (∀ env cb utc tz x, x.isNaN = true →
-    f env cb (.float x) utc tz = .error (.valueError "cannot convert float NaN to integer")) ∧
-  (∀ env cb utc tz s, f env cb (.float (F64.inf s)) utc tz = .error timeTOverflow) ∧
-  (∀ env env' cb t tz, env.gm = env'.gm → f env cb t true tz = f env' cb t true tz) ∧
-  (∀ env env' cb t tz, env.lt = env'.lt → f env cb t false tz = f env' cb t false tz) ∧
-  (∀ env cb t o, f env cb t true (some o) = (f env pure t true (some o) >>= cb)) ∧
+  (∀ env cb utc tz n, (F64.ofInt n).isInf = false → f env cb (.int n) utc tz = f env cb (.float (F64.ofInt n)) utc tz) ∧
+  (∀ env cb x utc tz, f env cb (.float x) utc tz = fromtsFloatSpec env cb x utc tz) ∧
+  -- leap second (3.15.2)
+  f leapEnvG pure (.int 78796800) false none = .ok ⟨1972, 6, 30, 23, 59, 59, 0, 1, none⟩ ∧
+  f leapEnvG pure (.int 78796800) true none = .ok ⟨1972, 6, 30, 23, 59, 59, 0, 0, none⟩ ∧
+  f leapEnvG pure (.int 78796801) false none = .error (.valueError "second must be in 0..59, not 60") ∧
+  -- objects (3.15.2, TZ=UTC)
+  f utcEnv pure (.obj "decimal.Decimal" "decimal.Decimal" (oD 0x3ff8000000000000) none) false none =
+    .ok ⟨1970, 1, 1, 0, 0, 1, 500000, 0, none⟩ ∧
+  f utcEnv pure (.obj "I" "I" none (some (.ok (.exact 7)))) false none = .ok ⟨1970, 1, 1, 0, 0, 7, 0, 0, none⟩ ∧
+  f utcEnv pure (.obj "FI" "FI" (oD 0x3ff4000000000000) (some (.ok (.exact 7)))) false none =
+    .ok ⟨1970, 1, 1, 0, 0, 1, 250000, 0, none⟩ ∧
+  f utcEnv pure (.obj "FB" "FB" (some (.ok (.wrong "int"))) none) false none =
+    .error (.typeError "FB.__float__() must return a float, not int") ∧
+  f errWarnEnv pure (.obj "FSub" "FSub" (some (.ok (.sub (F64.ofBits 0x4004000000000000) "FS"))) none) false none =
+    .error (.named "DeprecationWarning" "FSub.__float__() must return a float, not FS.  The ability to return an instance of a strict subclass of float is deprecated, and may be removed in a future version of Python.") ∧
+  -- folds and rounding (3.15.2)
   f nyEnv pure (.int 1604212200) false none = .ok ⟨2020, 11, 1, 1, 30, 0, 0, 1, none⟩ ∧
   f nyEnv pure (.int 1604208600) false none = .ok ⟨2020, 11, 1, 1, 30, 0, 0, 0, none⟩ ∧
   f utcEnv pure (fl 0xbfeffffef39085f5) true none = .ok ⟨1969, 12, 31, 23, 59, 59, 0, 0, none⟩ ∧
@@ -59,64 +135,34 @@ def FromtsSpec (f : TsEnv → (DT → Py DT) → TsArg → Bool → Option Nat �
 
 /-! ### Lemmas -/
 
-theorem modf_nan {x : F64} (h : x.isNaN = true) : modfF x = (x, x) := by simp [modfF, h]
+theorem okb {α β : Type} (a : α) (g : α → Py β) : ((Except.ok a : Py α) >>= g) = g a := rfl
+theorem asD_one : PyLong_AsDouble 1 = .ok tsOne := by decide +kernel
+theorem asD_fold : PyLong_AsDouble maxFoldSeconds = .ok f86400 := by decide +kernel
 
-theorem mul_nan_l {x y : F64} (h : x.isNaN = true) : F64.mul x y = F64.qnan := by simp [F64.mul, h]
-
-theorem round_qnan : float_round_int F64.qnan = .error (.valueError "cannot convert float NaN to integer") := by
-  decide +kernel
-
-theorem modf_inf (s : Bool) : modfF (F64.inf s) = (F64.zero s, F64.inf s) := by cases s <;> decide +kernel
-
-theorem round_zero_mul (s : Bool) : float_round_int (F64.mul (F64.zero s) f1e6) = .ok 0 := by
-  cases s <;> decide +kernel
-
-theorem floatToTimeT_inf (s : Bool) : floatToTimeT (F64.inf s) = .error timeTOverflow := by
-  cases s <;> decide +kernel
+theorem fromtsPy_float (env : TsEnv) (cb : DT → Py DT) (x : F64) (utc : Bool) (tz : Option Nat) :
+    fromtsPy env cb (.float x) utc tz = fromtsFloatSpec env cb x utc tz := by
+  cases tz <;> cases utc <;>
+    simp only [fromtsPy, fromtsFloatSpec, tsToDouble, floatAsDouble, asD_one, asD_fold, convPy, mkFromFields,
+      okb, bind_assoc, Option.isNone_none, Option.isNone_some, Option.isSome_some, Option.isSome_none,
+      Bool.not_true, Bool.not_false, Bool.and_true, Bool.and_false, Bool.true_and, Bool.false_and,
+      Bool.false_eq_true, ite_true, ite_false, Option.map_some, Option.map_none] <;> rfl
 
 theorem fromtsWhole_proven : FromtsSpec fromtsPy := by
-  refine ⟨fun _ _ _ _ _ => rfl, fun env cb utc tz n h => ?_, fun env cb utc tz x h => ?_,
-    fun env cb utc tz s => ?_, fun env env' cb t tz h => ?_, fun env env' cb t tz h => ?_,
-    fun env cb t o => ?_, ?_⟩
-  · simp [fromtsPy, tsToDouble, PyLong_AsDouble, h]; rfl
-  · simp only [fromtsPy, tsToDouble, bind, Except.bind, modf_nan h, mul_nan_l h, round_qnan]
-  · simp only [fromtsPy, tsToDouble, modf_inf, round_zero_mul, bind, Except.bind, pure, Except.pure]
-    simp only [show ¬ ((0:Int) ≥ 1000000) by decide, show ¬ ((0:Int) < 0) by decide, ite_false, convPy,
-      floatToTimeT_inf, bind, Except.bind]
-  · obtain ⟨g, l, w⟩ := env
-    obtain ⟨g', l', w'⟩ := env'
-    simp only at h; subst h
-    simp [fromtsPy, convPy]
-  · obtain ⟨g, l, w⟩ := env
-    obtain ⟨g', l', w'⟩ := env'
-    simp only at h; subst h
-    simp [fromtsPy, convPy]
-  · simp only [fromtsPy, Option.isNone_some, Bool.false_and, Bool.false_eq_true, ite_false,
-      Option.isSome_some, ite_true]
-    cases tsToDouble t with | error => rfl | ok x => ?_
-    simp only [bind, Except.bind]
-    cases float_round_int ((modfF x).fst.mul f1e6) with | error => rfl | ok us => ?_
-    simp only [pure, Except.pure, Option.map_some]
-    split
-    · cases PyLong_AsDouble 1 with | error => rfl | ok one => ?_
-      simp only [pure, Except.pure, Option.map_some]
-      cases convPy env true ((modfF x).snd.add one) with | error => rfl | ok f => ?_
-      simp only [pure, Except.pure, Option.map_some]
-      cases mkFromFields f (min (fld f 5) 59) (us - 1000000) (some ⟨o, .custom 0⟩) <;> rfl
-    · split
-      · cases PyLong_AsDouble 1 with | error => rfl | ok one => ?_
-        simp only [pure, Except.pure, Option.map_some]
-        cases convPy env true ((modfF x).snd.sub one) with | error => rfl | ok f => ?_
-        simp only [pure, Except.pure, Option.map_some]
-        cases mkFromFields f (min (fld f 5) 59) (us + 1000000) (some ⟨o, .custom 0⟩) <;> rfl
-      · cases convPy env true (modfF x).snd with | error => rfl | ok f => ?_
-        simp only [pure, Except.pure, Option.map_some]
-        cases mkFromFields f (min (fld f 5) 59) us (some ⟨o, .custom 0⟩) <;> rfl
-  · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel
+  refine ⟨fun _ _ _ _ _ _ => rfl, fun _ _ _ _ _ _ _ _ => rfl, fun _ _ _ _ _ _ _ _ => rfl,
+    fun env cb utc tz tp fq idx v ty => ?_, fun _ _ _ _ _ _ _ _ => rfl, fun _ _ _ _ _ _ _ => rfl,
+    fun _ _ _ _ _ _ _ => rfl, fun env cb utc tz tp fq n ty => ?_, fun _ _ _ _ _ _ _ => rfl,
+    fun env cb utc tz n h => ?_, fun env cb utc tz n h => ?_, fromtsPy_float, ?_⟩
+  · simp only [fromtsPy, tsToDouble, floatAsDouble, bind, Except.bind]
+    cases env.warn (floatSubMsg fq ty) (-1) <;> rfl
+  · simp only [fromtsPy, tsToDouble, floatAsDouble, numberIndex, bind, Except.bind]
+    cases env.warn (indexSubMsg fq ty) (-1) <;> rfl
+  · simp [fromtsPy, tsToDouble, floatAsDouble, PyLong_AsDouble, h]; rfl
+  · simp only [fromtsPy, tsToDouble, floatAsDouble, PyLong_AsDouble, h, Bool.false_eq_true, ite_false]
+  · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel
 
 /-! ### `fromtimestamp` and `utcfromtimestamp` -/
 
-/-- `datetime.fromtimestamp(t, tz)` (Py:1908-1916): a `tz` that is neither `None` nor a `tzinfo`
+/-- `datetime.fromtimestamp(t, tz)` (Py:1910-1917): a `tz` that is neither `None` nor a `tzinfo`
 is `TypeError` (Python's message, `'int'`); `None` is `_fromtimestamp(t, False, None)` (local
 time, fold probe); a `tzinfo` is `_fromtimestamp(t, True, tz)` (UTC, then `tz.fromutc`). With
 `FromtsSpec` this is the whole behaviour. -/
@@ -149,7 +195,7 @@ theorem fromtimestampWrongNoCheck_rejected : ¬ FromtimestampSpec fromtimestampW
 theorem fromtimestampWrongMsg_rejected : ¬ FromtimestampSpec fromtimestampWrongMsg := by
   intro h; have := h.1 utcEnv pure (.int 0) "int"; revert this; decide
 
-/-- `datetime.utcfromtimestamp(t)` (Py:1918-1928): first the `DeprecationWarning` with this
+/-- `datetime.utcfromtimestamp(t)` (Py:1920-1929): first the `DeprecationWarning` with this
 exact text, attributed to the caller (`stacklevel=2`), whose exception (a filter set to
 `"error"`) ends the call; then `_fromtimestamp(t, True, None)` (UTC, no probe, naive). -/
 def UtcfromtimestampSpec (f : TsEnv → (DT → Py DT) → TsArg → Py DT) : Prop :=
@@ -181,11 +227,19 @@ theorem utcWrongText_rejected : ¬ UtcfromtimestampSpec utcWrongText := by
 
 /-! ### Wrong functions for `_fromtimestamp` -/
 
-/-- `_fromtimestamp` with another rounding (`rnd`), with or without the carry, and the fold probe
-at `probe` seconds (Python: `-max_fold_seconds`). -/
-def fromtsVar (rnd : F64 → Py Int) (carry : Bool) (probe : Int)
+/-- The conversion of the old model: only an `int` or a `float`, any other object `TypeError`
+(`math.modf` taking neither `__float__` nor `__index__`). -/
+def tsToDoubleOld : TsArg → Py F64
+  | .int n => PyLong_AsDouble n
+  | .float x => .ok x
+  | .obj tp _ _ _ => .error (.typeError s!"must be real number, not {tp}")
+
+/-- `_fromtimestamp` with another rounding (`rnd`), with or without the carry, the fold probe
+at `probe` seconds (Python: `-max_fold_seconds`), with or without the clamp of the result
+(`clamp`) and of the probes (`clampProbe`), and another conversion (`old`). -/
+def fromtsVar (rnd : F64 → Py Int) (carry : Bool) (probe : Int) (clamp clampProbe old : Bool)
     (env : TsEnv) (fromutc : DT → Py DT) (t : TsArg) (utc : Bool) (tz : Option Nat) : Py DT := do
-  let x ← tsToDouble t
+  let x ← if old then tsToDoubleOld t else tsToDouble env t
   let (frac, w) := modfF x
   let us ← rnd (F64.mul frac f1e6)
   let (w, us) ←
@@ -193,34 +247,47 @@ def fromtsVar (rnd : F64 → Py Int) (carry : Bool) (probe : Int)
     else if carry && us < 0 then pure (F64.sub w (← PyLong_AsDouble 1), us + 1000000)
     else pure (w, us)
   let f ← convPy env utc w
-  let ss := min (fld f 5) 59
+  let ss := if clamp then min (fld f 5) 59 else fld f 5
   let tzo : Option Tz := tz.map fun o => ⟨o, .custom 0⟩
   let result ← mkFromFields f ss us tzo
   if tz.isNone && !utc then
     let p ← convPy env utc (F64.add w (← PyLong_AsDouble probe))
-    let probe1 ← mkFromFields p (fld p 5) us tzo
+    let probe1 ← mkFromFields p (if clampProbe then min (fld p 5) 59 else fld p 5) us tzo
     let trans ← (← dtSubPy emptyEnv result probe1).subPy ⟨1, 0, 0⟩
     if trans.days < 0 then
       let p2 ← convPy env utc (F64.add w (← PyLong_AsDouble (trans.toUs / 1000000)))
-      let probe2 ← mkFromFields p2 (fld p2 5) us tzo
+      let probe2 ← mkFromFields p2 (if clampProbe then min (fld p2 5) 59 else fld p2 5) us tzo
       if probe2.base = result.base then return { result with fold := 1 }
     return result
   else if tz.isSome then fromutc result
   else return result
 
 /-- Wrong function: `int()` instead of `round()`. -/
-def fromtsWrongTrunc := fromtsVar PyLong_FromDouble true (-86400)
+def fromtsWrongTrunc := fromtsVar PyLong_FromDouble true (-86400) true false false
 /-- Wrong function: no carry of a negative microsecond count. -/
-def fromtsWrongNoCarry := fromtsVar float_round_int false (-86400)
+def fromtsWrongNoCarry := fromtsVar float_round_int false (-86400) true false false
 /-- Wrong function: the probe 24 hours ahead. -/
-def fromtsWrongAhead := fromtsVar float_round_int true 86400
+def fromtsWrongAhead := fromtsVar float_round_int true 86400 true false false
+/-- Wrong function: no leap-second clamp (`ss = min(ss, 59)` left out, Py:1882). -/
+def fromtsWrongNoClamp := fromtsVar float_round_int true (-86400) false false false
+/-- Wrong function: the probes clamped too. -/
+def fromtsWrongClampProbe := fromtsVar float_round_int true (-86400) true true false
+/-- Wrong function: the previous model, `TypeError` for `Decimal`, `Fraction` and every object
+other than an `int` or a `float`. -/
+def fromtsWrongOld := fromtsVar float_round_int true (-86400) true false true
 
 theorem fromtsWrongTrunc_rejected : ¬ FromtsSpec fromtsWrongTrunc := by
-  intro h; have := h.2.2.2.2.2.2.2.2.2.2.1; revert this; decide +kernel
+  intro h; have := h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1; revert this; decide +kernel
 theorem fromtsWrongNoCarry_rejected : ¬ FromtsSpec fromtsWrongNoCarry := by
-  intro h; have := h.2.2.2.2.2.2.2.2.2.2.2.2.2.1; revert this; decide +kernel
+  intro h; have := h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1; revert this; decide +kernel
 theorem fromtsWrongAhead_rejected : ¬ FromtsSpec fromtsWrongAhead := by
-  intro h; have := h.2.2.2.2.2.2.2.1; revert this; decide +kernel
+  intro h; have := h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1; revert this; decide +kernel
+theorem fromtsWrongNoClamp_rejected : ¬ FromtsSpec fromtsWrongNoClamp := by
+  intro h; have := h.2.2.2.2.2.2.2.2.2.2.2.2.1; revert this; decide +kernel
+theorem fromtsWrongClampProbe_rejected : ¬ FromtsSpec fromtsWrongClampProbe := by
+  intro h; have := h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1; revert this; decide +kernel
+theorem fromtsWrongOld_rejected : ¬ FromtsSpec fromtsWrongOld := by
+  intro h; have := h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1; revert this; decide +kernel
 
 /-! ### `timestamp()` -/
 
@@ -308,7 +375,7 @@ def FromtimestampTwinsSmall : Prop :=
     SameOutcome (fromtimestampPy env cb (.int n) tz) (fromtimestampC env cb (.int n) tz)
 
 /-- One day after the leap second, local time: Python's fold probe builds
-`datetime(1972, 6, 30, 23, 59, 60)` (`ValueError`, the probe is not clamped, Py:1892-1893); C's
+`datetime(1972, 6, 30, 23, 59, 60)` (`ValueError`, the probe is not clamped, Py:1897-1898); C's
 `local()` passes second 60 to `utc_to_seconds`, which does not check it. -/
 theorem fromtimestampTwinsSmall_refuted : ¬ FromtimestampTwinsSmall := by
   intro h

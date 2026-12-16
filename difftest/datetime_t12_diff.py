@@ -347,12 +347,22 @@ ZONE_DIR = tempfile.mkdtemp(prefix="t12zones")
 ZONES = {}
 
 
-def zone_path(o1, o2, t0):
-    key = (o1, o2, t0)
+LEAP = 78796800  # 1972-07-01T00:00:00 POSIX, the first leap second
+
+
+def zone_path(o1, o2, t0, leap=0):
+    """A TZif file with one transition at `t0` from offset `o1` to `o2`; with `leap`, instead a
+    UTC zone with one leap-second record at `LEAP` (glibc's gmtime and localtime then give
+    23:59:60 at `LEAP` and are a second behind after it)."""
+    key = (o1, o2, t0, leap)
     if key not in ZONES:
-        hdr = b"TZif" + b"\0" * 16 + struct.pack(">6l", 0, 0, 0, 1, 2, 8)
-        data = hdr + struct.pack(">l", t0) + bytes([1]) + struct.pack(">lBB", o1, 0, 0) + \
-            struct.pack(">lBB", o2, 0, 4) + b"AAA\0BBB\0"
+        if leap:
+            hdr = b"TZif" + b"\0" * 16 + struct.pack(">6l", 0, 0, 1, 0, 1, 4)
+            data = hdr + struct.pack(">lBB", 0, 0, 0) + b"UTC\0" + struct.pack(">ll", LEAP, 1)
+        else:
+            hdr = b"TZif" + b"\0" * 16 + struct.pack(">6l", 0, 0, 0, 1, 2, 8)
+            data = hdr + struct.pack(">l", t0) + bytes([1]) + struct.pack(">lBB", o1, 0, 0) + \
+                struct.pack(">lBB", o2, 0, 4) + b"AAA\0BBB\0"
         path = os.path.join(ZONE_DIR, f"z{len(ZONES)}")
         with open(path, "wb") as f:
             f.write(data)
@@ -366,6 +376,8 @@ def set_zone(c):
 
 
 def rand_zone(rng):
+    if rng.random() < 0.12:
+        return [0, 0, LEAP, 1]
     o1 = rng.choice([0, 3600, -18000, 19800, 37800, -3600 * 11, 3600 * 14, rng.randint(-50000, 50000)])
     o2 = rng.choice([o1 - 3600, o1 + 3600, o1 - 1800, o1 - 86400 + 1, o1 + 7200, o1, o1 - 82800,
                      rng.randint(-50000, 50000)])
@@ -377,11 +389,61 @@ def rand_zone(rng):
 MIN_TS, MAX_TS = -62135596800, 253402300799
 
 
+FLT_RES = ["exact", "exact", "exact", "sub", "wrong"]
+
+
+def rand_flt_out(rng, x):
+    k = rng.random()
+    if k < 0.1:
+        return rand_exc(rng)
+    kind = rng.choice(FLT_RES)
+    if kind == "wrong":
+        return ["ok", ["wrong", rng.choice(["int", "str"])]]
+    return ["ok", ["exact", bits(x)]] if kind == "exact" else ["ok", ["sub", bits(x), "FS"]]
+
+
+def rand_idx_out(rng, n):
+    k = rng.random()
+    if k < 0.1:
+        return rand_exc(rng)
+    kind = rng.choice(FLT_RES)
+    if kind == "wrong":
+        return ["ok", ["wrong", rng.choice(["float", "str"])]]
+    return ["ok", ["exact", n]] if kind == "exact" else ["ok", ["sub", n, "IS"]]
+
+
+def rand_obj_ts(rng, zone):
+    """An object timestamp: a real `Decimal` or `Fraction`, or a class with a `__float__` and/or
+    `__index__` whose outcome is drawn (exact, a strict subclass instance, another type, a raise)."""
+    t0 = zone[2]
+    k = rng.random()
+    base = rng.choice([t0, 0, LEAP, rng.randint(MIN_TS, MAX_TS)]) + rng.randint(-90000, 90000)
+    if k < 0.3:
+        frac = rng.choice(["", ".5", ".25", ".9999995", ".0000005", ".4999995", ".1", ".0000015", "e400", "E-3"])
+        txt = rng.choice([f"{base}{frac}", f"-{abs(base)}{frac}", "nan", "-inf", "snan", "1e400", "-0", "0.0000005"])
+        return ["dec", txt]
+    if k < 0.5:
+        den = rng.choice([1, 2, 3, 4, 7, 10**6, 2 * 10**6, 10**7, 3 * 10**400])
+        return ["frac", base * den + rng.randint(-den, den), den]
+    x = base + rng.choice([0.0, 0.5, 0.25, 0.9999995, -0.0000005, 1.5e-6, rng.random()])
+    x = rng.choice([x, x, math.nan, math.inf, -math.inf, 1e300])
+    n = rng.choice([base, base, 2**63, -2**63 - 1, 10**400, 0])
+    has_f, has_i = rng.choice([(True, False), (False, True), (True, True)])
+    name = ("F" if has_f else "") + ("I" if has_i else "") + "ts"
+    return ["o", name, name, rand_flt_out(rng, x) if has_f else None, rand_idx_out(rng, n) if has_i else None]
+
+
 def rand_ts(rng, zone):
     t0 = zone[2]
     k = rng.random()
     if k < 0.06:
         return ["o", rng.choice(["str", "NoneType", "complex"])]
+    if k < 0.2:
+        return rand_obj_ts(rng, zone)
+    if len(zone) > 3 and k < 0.7:
+        x = LEAP + rng.randint(-3, 3) + rng.choice([0, 0, 86400, -86400, 86399, -86399]) + \
+            rng.choice([0.0, 0.0, 0.25, -0.25, 0.9999996, -0.9999996, 0.5])
+        return ["f", bits(x)] if x != int(x) or rng.random() < 0.5 else ["i", int(x)]
     if k < 0.3:
         n = rng.choice([0, 1, -1, t0, t0 - 1, t0 + 1, t0 + 3600, t0 - 86400, t0 + 86399, MIN_TS, MAX_TS, MIN_TS - 1,
                         MAX_TS + 1, MIN_TS + 86400, MAX_TS - 86400, 10**400, -10**400, 2**63, -2**63 - 1,
@@ -425,35 +487,99 @@ def gen_tstamp(rng, c):
     return c
 
 
+class FS(float):
+    pass
+
+
+class IS(int):
+    pass
+
+
+def dunder_value(spec, is_float):
+    """The return value of a `__float__`/`__index__` from its outcome (or raise it)."""
+    v = outcome(spec)
+    kind = v[0]
+    if kind == "wrong":
+        return {"int": 5, "str": "x", "float": 1.5}[v[1]]
+    if is_float:
+        x = unbits(v[1])
+        return x if kind == "exact" else FS(x)
+    return v[1] if kind == "exact" else IS(v[1])
+
+
+def ts_object(tsv):
+    if tsv[0] == "i":
+        return tsv[1]
+    if tsv[0] == "f":
+        return unbits(tsv[1])
+    if tsv[0] == "dec":
+        import decimal
+        return decimal.Decimal(tsv[1])
+    if tsv[0] == "frac":
+        import fractions
+        return fractions.Fraction(tsv[1], tsv[2])
+    if len(tsv) == 2:
+        return {"str": "1", "NoneType": None, "complex": 1j}[tsv[1]]
+    ns = {}
+    if tsv[3] is not None:
+        ns["__float__"] = lambda self, spec=tsv[3]: dunder_value(spec, True)
+    if tsv[4] is not None:
+        ns["__index__"] = lambda self, spec=tsv[4]: dunder_value(spec, False)
+    return type(tsv[1], (), ns)()
+
+
 def run_fromts(c, m):
     set_zone(c)
-    tsv = c["ts"]
-    t = tsv[1] if tsv[0] == "i" else unbits(tsv[1]) if tsv[0] == "f" else \
-        {"str": "1", "NoneType": None, "complex": 1j}[tsv[1]]
+    t = ts_object(c["ts"])
 
     class TZ(m.tzinfo):
         def fromutc(self, dt):
             outcome(c["fu"])
             return dt
 
-    if c["kind"] == "utc":
-        with warnings.catch_warnings(record=(c["warn"] == "record")) as ws:
-            if c["warn"] == "error":
-                warnings.simplefilter("error", DeprecationWarning)
-            else:
-                warnings.simplefilter("always")
-            try:
+    with warnings.catch_warnings(record=(c["warn"] == "record")) as ws:
+        if c["warn"] == "error":
+            warnings.simplefilter("error", DeprecationWarning)
+        else:
+            warnings.simplefilter("always")
+        try:
+            if c["kind"] == "utc":
                 r = m.datetime.utcfromtimestamp(t)
-            finally:
-                # the warning comes first; the model stops there (a recorded warning stands in
-                # for the exception a filter would raise)
-                if ws:
-                    w = ws[0]
-                    raise RuntimeError(f"{0 if w.filename == __file__ else -1}:{w.message}")
-    else:
-        tz = None if c["tz"] is None else TZ() if c["tz"] == "tz" else {"int": 5, "str": "x"}[c["tz"]]
-        r = m.datetime.fromtimestamp(t, tz)
+            else:
+                tz = None if c["tz"] is None else TZ() if c["tz"] == "tz" else {"int": 5, "str": "x"}[c["tz"]]
+                r = m.datetime.fromtimestamp(t, tz)
+        finally:
+            # the model stops at the first warning (a recorded warning stands in for the
+            # exception a filter would raise), reporting the frame it is attributed to
+            if ws:
+                w = ws[0]
+                raise RuntimeError(f"{0 if w.filename == __file__ else -1}:{w.message}")
     return [r.year, r.month, r.day, r.hour, r.minute, r.second, r.microsecond, r.fold]
+
+
+def dunder_outcome(thunk, is_float):
+    """What `nb_float`/`nb_index` of a real object returns, as the model's input."""
+    try:
+        v = thunk()
+    except Exception as e:
+        return ["raise", type(e).__name__, str(e)]
+    if is_float:
+        if type(v) is float:
+            return ["ok", ["exact", bits(v)]]
+        return ["ok", ["sub", bits(v), type(v).__module__ + "." + type(v).__qualname__]] if isinstance(v, float)             else ["ok", ["wrong", type(v).__name__]]
+    raise AssertionError("no __index__ on Decimal/Fraction")
+
+
+def ts_model(tsv):
+    """The model's view of a timestamp: a `Decimal` or `Fraction` becomes an object (its type
+    names, the outcome of its `__float__`; neither type has `__index__`)."""
+    if tsv[0] in ("dec", "frac"):
+        o = ts_object(tsv)
+        assert not hasattr(o, "__index__")
+        tp = type(o).__name__ if tsv[0] == "frac" else type(o).__module__ + "." + type(o).__qualname__
+        fq = type(o).__module__ + "." + type(o).__qualname__
+        return ["o", tp, fq, dunder_outcome(o.__float__, True), None]
+    return tsv
 
 
 def run_tstamp(c, m):
@@ -544,6 +670,8 @@ def prepare(c):
         c["gyear"] = gyear_of(c, IMPL[c["impl"]])
     if c["fn"] == "t12_tzrepr":
         c["is_utc"] = c["utc_obj"] or (c["name"] is None and c["offset"] == [0, 0, 0])
+    if c["fn"] == "t12_fromts":
+        c["tsm"] = ts_model(c["ts"])
     return c
 
 
