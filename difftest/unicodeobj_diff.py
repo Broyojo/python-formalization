@@ -5530,8 +5530,8 @@ def rd_dscript_entry(rng, hot=False):
     if r < 0.25:
         return {"raise": "r" + str(rng.randint(0, 9))}
     if r < 0.3:
-        return {"ret": rng.choice([{"t": "str", "v": cps_of("ab")}, {"t": "none"},
-                                   {"t": "tuple", "v": [{"t": "str", "v": []}]}] + RD_ODD_RET)}
+        return {"ret": rd_fresh(rng.choice([{"t": "str", "v": cps_of("ab")}, {"t": "none"},
+                                            {"t": "tuple", "v": [{"t": "str", "v": []}]}] + RD_ODD_RET))}
     t = rd_text(rng)
     return {"ret": {"t": "tuple", "v": [{"t": "str", "v": cps_of(t)},
                                         {"t": "int", "v": rng.choice([0, 1, 2, 3, -1, 100])}]}}
@@ -5573,6 +5573,14 @@ RD_ODD_RET = [
     {"t": "tuple", "v": [{"t": "ba", "v": [97, 10, 98]}, {"t": "int", "v": 1}]},
     {"t": "ba", "v": [1, 2]}, {"t": "ba", "v": [1, 2, 3]},
 ]
+
+
+def rd_fresh(j):
+    """A private copy of a template answer: gen_codecspy_read rewrites a chosen 2-tuple's first item
+    in place (rd_sub), which would otherwise change the shared RD_ODD_RET entry for later cases,
+    including ones with no subs table."""
+    import json
+    return json.loads(json.dumps(j))
 
 
 # instances of a str subclass (SubS in run_codecspy_read): {"t": "sub", "i": k} holds subs[k]
@@ -5678,7 +5686,7 @@ def gen_codecspy_read(rng):
                 case["chunks"] = chunks = [{"t": "bytes", "v": [97, 10, 98]}]
         elif rng.random() < 0.3:
             # a list, dict, long-named instance or bytearray as the decoder's answer (:510)
-            case["dscript"].insert(0, {"ret": rng.choice(RD_ODD_RET)})
+            case["dscript"].insert(0, {"ret": rd_fresh(rng.choice(RD_ODD_RET))})
             if not chunks:
                 case["chunks"] = chunks = [{"t": "bytes", "v": [97, 10, 98]}]
     init = {}
