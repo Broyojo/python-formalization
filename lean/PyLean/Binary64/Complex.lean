@@ -194,6 +194,70 @@ def c_powi (x : C) (n : Int) : C × Bool :=
   if 0 < n then (c_powu x n.toNat, false)
   else _Py_c_quot c_1 (c_powu x (-n).toNat)
 
+/-! ### Where a NaN's sign becomes a zero's sign
+
+The model's arithmetic gives every NaN it makes the one bit pattern `F64.qnan` (see
+`Model.lean`); the FPU picks its own sign (x86-64 makes `inf - inf` a NaN with the sign bit
+set and passes an operand NaN's sign through), and CPython does not say which. On the `**`
+paths a NaN's sign is read in two places only, and each makes it the sign of a zero:
+
+* `_Py_c_prod`'s recovery (complexobject.c:97-144). When both parts came out NaN and a factor
+  is infinite or a partial product overflowed, every NaN part of both factors goes through
+  `copysign(isinf(x) ? 1.0 : 0.0, x)` (:103-104, :115-116) or `copysign(0.0, x)` (:106-109,
+  :118-121, :128-137).
+* `_Py_c_quot`'s second recovery (:236-241), for `c_powi`'s `c_1 / c_powu(x, -n)`: a divisor
+  with a NaN part always leaves both Smith parts NaN (no comparison with a NaN holds, :225),
+  and with an infinite part too, both parts are boxed by `copysign` (:238-239).
+
+A NaN that is a part of the base itself has its own sign, which `F64.copysign` reads bit for
+bit; one that `_Py_c_prod` made does not. These predicates say whether such a made NaN's sign
+was read on the way to the result of `c_powi`: the difftest compares the result's zero parts
+without their sign exactly then, and bit for bit otherwise. A zero made this way only ever
+meets `+`, `-` and `*` with other values, or a Smith quotient whose divisor is the larger
+part, so it can decide the sign of a zero or of a NaN, never of a nonzero number. -/
+
+/-- Whether `_Py_c_prod z w` reads the sign of a NaN part of a factor whose NaNs are
+arithmetic's (`zMade`, `wMade`): its recovery runs (:98, :101, :112, :124) and such a factor
+has a NaN part. -/
+def prodReadsMadeNaN (z w : C) (zMade wMade : Bool) : Bool :=
+  let ac := fmul z.re w.re; let bd := fmul z.im w.im
+  let ad := fmul z.re w.im; let bc := fmul z.im w.re
+  let bothNaN := (fsub ac bd).isNaN && (fadd ad bc).isNaN
+  let recalc := z.re.isInf || z.im.isInf || w.re.isInf || w.im.isInf ||
+    ac.isInf || bd.isInf || ad.isInf || bc.isInf
+  bothNaN && recalc &&
+    ((zMade && (z.re.isNaN || z.im.isNaN)) || (wMade && (w.re.isNaN || w.im.isNaN)))
+
+/-- `c_powuLoop` with, beside `r` and `p`, whether arithmetic made each (`rM`, `pM`) and
+whether a made NaN's sign was read on the way to each (`rT`, `pT`). Gives `(rM, rT)` for the
+final `r`; the last squaring of `p` feeds nothing. -/
+def c_powuLoopNaN : Nat → Nat → Nat → C → C → Bool → Bool → Bool → Bool → Bool × Bool
+  | 0, _, _, _, _, rM, _, rT, _ => (rM, rT)
+  | fuel + 1, n, mask, r, p, rM, pM, rT, pT =>
+    if mask ≤ n then
+      let take := n &&& mask != 0
+      let r' := if take then _Py_c_prod r p else r
+      let rT' := if take then rT || pT || prodReadsMadeNaN r p rM pM else rT
+      c_powuLoopNaN fuel n (mask * 2) r' (_Py_c_prod p p) (rM || take) true rT'
+        (pT || prodReadsMadeNaN p p pM pM)
+    else (rM, rT)
+
+/-- Whether `c_powi x n` reads the sign of a NaN that arithmetic made: in a `_Py_c_prod` of
+`c_powu` (:347-352) that feeds the result, or, for `n ≤ 0`, in `_Py_c_quot`'s boxing of a
+made divisor with a NaN and an infinite part (:236-241). -/
+def c_powiReadsMadeNaN (x : C) (n : Int) : Bool :=
+  if 0 < n then (c_powuLoopNaN 64 n.toNat 1 c_1 x false false false false).2
+  else
+    let (bM, bT) := c_powuLoopNaN 64 (-n).toNat 1 c_1 x false false false false
+    let b := c_powu x (-n).toNat
+    bT || (bM && (b.re.isNaN || b.im.isNaN) && ((absLt b.re).isInf || (absLt b.im).isInf))
+
+/-- Whether `complex_pow`'s result may carry a zero whose sign is a made NaN's: it takes the
+`c_powi` path (:756-758) and `c_powiReadsMadeNaN`. `_Py_c_pow` reads no sign of a NaN. -/
+def complexPowReadsMadeNaN (a b : C) : Bool :=
+  F64.eq b.im d0 && F64.eq b.re (F64.floor b.re) && F64.le b.re.abs (F64.ofInt 100) &&
+    c_powiReadsMadeNaN a b.re.truncInt
+
 /-- `_Py_c_abs`, complexobject.c:367-397: the value and `errno == ERANGE`. `stale` is that
 same test on entry: the NaN path at :389 returns without touching `errno`. -/
 def _Py_c_abs (m : Libm) (stale : Bool) (z : C) : F64 × Bool :=
@@ -260,7 +324,9 @@ def toComplex : CObj → Py (Option C)
   | .complex z => .ok (some z)
   | .real o => real_to_complex o
 
-/-- `complex_pow`, complexobject.c:739-773, after the `z != None` check. -/
+/-- `complex_pow`, complexobject.c:740-773, after the `z != None` check. The difftest compares
+its result bit for bit, zero signs included, except that when `complexPowReadsMadeNaN` holds a
+zero part compares without its sign (see there). -/
 def complex_pow (m : Libm) (v w : CObj) : Py (Option C) := do
   let some a ← toComplex v | return none
   let some b ← toComplex w | return none

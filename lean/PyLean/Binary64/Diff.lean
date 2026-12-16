@@ -226,13 +226,14 @@ def encOptC : Option C → Json
   | none => Json.str "NotImplemented"
   | some z => encC z
 
-/-- A zero's sign can come from the sign of a NaN made inside `_Py_c_prod`, which is a
-hardware choice the model does not make, so `**` results compare with zeros unsigned. -/
-def encOptCPow : Option C → Json
+/-- A `**` result, bit for bit, except when `complexPowReadsMadeNaN` holds: then a zero part
+travels as `"zero"`, without its sign, which is the sign of a NaN that the FPU made and the
+model does not choose. Nonzero parts and NaNs travel as always. -/
+def encOptCPow (madeNaN : Bool) : Option C → Json
   | none => Json.str "NotImplemented"
   | some z =>
-    let u (x : F64) := if x.isZero then F64.zero false else x
-    encC ⟨u z.re, u z.im⟩
+    let u (x : F64) := if madeNaN && x.isZero then Json.str "zero" else encF x
+    Json.arr #[u z.re, u z.im]
 
 /-- The platform library as CPython's compiled code calls it: `hy` is its `hypot` of the base,
 and `sc` the phase with the `sincos` GCC merges `cos` and `sin` into (complexobject.c:333-334),
@@ -266,7 +267,11 @@ def runComplex (fn : String) (j : Json) : Except String Json := do
   | "c_sub" => return encPy encOptC (complex_sub (← v) (← w))
   | "c_mul" => return encPy encOptC (complex_mul (← v) (← w))
   | "c_div" => return encPy encOptC (complex_div (← v) (← w))
-  | "c_pow" => return encPy encOptCPow (complex_pow libm (← v) (← w))
+  | "c_pow" =>
+    let madeNaN := match toComplex (← v), toComplex (← w) with
+      | .ok (some a), .ok (some b) => complexPowReadsMadeNaN a b
+      | _, _ => false
+    return encPy (encOptCPow madeNaN) (complex_pow libm (← v) (← w))
   | "c_abs" => return encPy encF (complex_abs libm false (← z))
   | "c_neg" => return Json.mkObj [("ok", encC (complex_neg (← z)))]
   | "c_conj" => return Json.mkObj [("ok", encC (complex_conjugate (← z)))]

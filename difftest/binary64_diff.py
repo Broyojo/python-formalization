@@ -769,6 +769,60 @@ def gen_complex_case(rng):
     return with_libm(gen_complex_case_raw(rng))
 
 
+# Parts for `**`: signed zeros, infinities and NaNs of both signs, the smallest and largest
+# subnormals, values whose squares overflow or underflow, and small integers.
+POW_PART = [0, SIGN, 0x7ff0000000000000, 0xfff0000000000000, 0x7ff8000000000000, 0xfff8000000000000,
+            1, SIGN | 1, 0x000fffffffffffff, 0x800fffffffffffff, 0x0010000000000000,
+            0x3ff0000000000000, 0xbff0000000000000, 0x4000000000000000, 0xc000000000000000,
+            0x3fe0000000000000, 0x3fe6a09e667f3bcd, 0x5fe0000000000000, 0x1ff0000000000000,
+            0x7fefffffffffffff, 0xffefffffffffffff, 0x7fe1ccf385ebc8a0, 0x01a56e1fc2f8f359]
+
+
+def pow_part(rng):
+    return rng.choice(POW_PART) if rng.random() < 0.75 else edge_float(rng)
+
+
+def pow_exponent_part(rng):
+    """A real exponent part around the c_powi test of complex_pow (complexobject.c:756):
+    integers in and just out of [-100, 100], signed zeros, near-integers, inf and NaN."""
+    k = rng.random()
+    if k < 0.5:
+        return to_bits(float(rng.choice([0, 1, -1, 2, -2, 3, -3, 4, 5, 7, 8, -8, 16, 31, 63, 64, -64, 99, -99,
+                                         100, -100, 101, -101, 128, 1000, rng.randrange(-100, 101)])))
+    if k < 0.75:
+        return rng.choice([0, SIGN, 0x7ff0000000000000, 0xfff0000000000000, 0x7ff8000000000000,
+                           0xfff8000000000000, to_bits(100.5), to_bits(-100.5), to_bits(0.5), to_bits(-0.5),
+                           to_bits(math.nextafter(100.0, 200.0)), to_bits(math.nextafter(-100.0, -200.0)),
+                           to_bits(math.nextafter(2.0, 0.0)), to_bits(2.0 ** 63), to_bits(-2.0 ** 63),
+                           to_bits(1e300), 1, SIGN | 1])
+    return edge_float(rng)
+
+
+def gen_pow_edge(rng):
+    """`**` with edge bases and exponents: zero and negative-zero bases and exponents, integer
+    exponents in and out of the c_powi range, infinities, NaNs and subnormals."""
+    m = {"mod": "binary64", "fn": "c_pow"}
+    k = rng.random()
+    if k < 0.8:
+        v = {"c": [pow_part(rng), pow_part(rng)]}
+    elif k < 0.9:
+        v = {"f": pow_part(rng)}
+    else:
+        v = {"i": rng.choice([0, 1, -1, 2, -2, 10, 2 ** 63, -2 ** 1024])}
+    k = rng.random()
+    if k < 0.45:
+        w = {"c": [pow_exponent_part(rng), rng.choice([0, 0, SIGN])]}
+    elif k < 0.6:
+        w = {"c": [pow_exponent_part(rng), pow_part(rng)]}
+    elif k < 0.8:
+        w = {"f": pow_exponent_part(rng)}
+    else:
+        w = {"i": rng.choice([0, 1, -1, 2, -2, 3, 100, -100, 101, -101, 2 ** 63, -2 ** 63, 2 ** 64, 10 ** 400])}
+    if "c" not in v and "c" not in w:
+        v = {"c": [pow_part(rng), pow_part(rng)]}
+    return with_libm({**m, "v": v, "w": w})
+
+
 def gen_complex_case_raw(rng):
     m = {"mod": "binary64"}
     k = rng.random()
@@ -822,6 +876,48 @@ def gen_complex_case_raw(rng):
     return {**m, "fn": "c_parse", "cps": [ord(ch) for ch in complex_string(rng)]}
 
 
+def prod_reads_made_nan(z, w, z_made, w_made):
+    """Whether _Py_c_prod(z, w) reads the sign of a NaN part of a factor that arithmetic made
+    (complexobject.c:97-144): both parts NaN, an infinite factor part or partial product, and
+    such a factor with a NaN part. Mirrors prodReadsMadeNaN in Binary64/Complex.lean."""
+    isnan, isinf = math.isnan, math.isinf
+    ac, bd, ad, bc = z.real * w.real, z.imag * w.imag, z.real * w.imag, z.imag * w.real
+    both = isnan(ac - bd) and isnan(ad + bc)
+    recalc = any(map(isinf, (z.real, z.imag, w.real, w.imag, ac, bd, ad, bc)))
+    nan = lambda u: isnan(u.real) or isnan(u.imag)
+    return both and recalc and ((z_made and nan(z)) or (w_made and nan(w)))
+
+
+def pow_reads_made_nan(v, w):
+    """Scope of the `**` comparison (complexPowReadsMadeNaN in Binary64/Complex.lean): whether
+    complex_pow takes c_powi (complexobject.c:756-758) and on the way to its result reads the
+    sign of a NaN that _Py_c_prod made, in _Py_c_prod's recovery (:97-144) or in the boxing of
+    _Py_c_quot's second recovery (:236-241). The FPU picks that NaN's sign (x86-64 makes
+    inf - inf negative) and copysign makes it a zero's, so then the result's zero parts compare
+    without their sign; everything else compares bit for bit. The products here are CPython's
+    own complex.__mul__, which is _Py_c_prod, in c_powu's order (:342-355)."""
+    a, b = as_complex(v), as_complex(w)
+    if a is None or b is None:
+        return False
+    if not (b.imag == 0.0 and math.isfinite(b.real) and b.real.is_integer() and abs(b.real) <= 100.0):
+        return False
+    n = int(b.real)
+    m = abs(n)
+    r, p, r_made, p_made, r_t, p_t = complex(1.0, 0.0), a, False, False, False, False
+    mask = 1
+    while mask <= m:
+        if m & mask:
+            r_t = r_t or p_t or prod_reads_made_nan(r, p, r_made, p_made)
+            r, r_made = r * p, True
+        p_t = p_t or prod_reads_made_nan(p, p, p_made, p_made)
+        p, p_made, mask = p * p, True, mask * 2
+    if n > 0:
+        return r_t
+    nan_part = math.isnan(r.real) or math.isnan(r.imag)
+    inf_part = math.isinf(r.real) or math.isinf(r.imag)
+    return r_t or (r_made and nan_part and inf_part)
+
+
 C_BIN = {"c_add": "add", "c_sub": "sub", "c_mul": "mul", "c_div": "truediv", "c_pow": "pow"}
 
 
@@ -836,8 +932,9 @@ def run_complex(c):
                 r = getattr(complex, f"__{name}__")(v, w)
             else:
                 r = getattr(complex, f"__r{name}__")(w, v)
-            if fn == "c_pow":  # zero signs depend on NaN signs, see encOptCPow
-                r = complex(r.real + 0.0, r.imag + 0.0)
+            if fn == "c_pow" and pow_reads_made_nan(c["v"], c["w"]):
+                # scope: a zero whose sign is a made NaN's, see pow_reads_made_nan
+                return ["zero" if u == 0.0 else enc(u) for u in (r.real, r.imag)]
             return enc_c(r)
         return common.py_result(call)
     if fn in ("c_prodc", "c_quotc"):
@@ -1136,7 +1233,9 @@ def gen_all(rng):
         return gen_case(rng)
     if k < 0.32:
         return gen_obj_case(rng)
-    return gen_float_case(rng) if k < 0.85 else gen_complex_case(rng)
+    if k < 0.80:
+        return gen_float_case(rng)
+    return gen_complex_case(rng) if k < 0.90 else gen_pow_edge(rng)
 
 
 def run_all(c):
