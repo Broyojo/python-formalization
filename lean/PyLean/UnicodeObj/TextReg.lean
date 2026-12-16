@@ -47,7 +47,7 @@ def textEntries : List Entry := [
   { id := "unicodeobj-text-final-sigma-regex", pyFile := "Objects/unicodeobject.c"
     pyFns := ["handle_capital_sigma"]
     statement := "handle_capital_sigma returns U+03C2 exactly in the context \\p{cased}\\p{case-ignorable}*U+03A3!(\\p{case-ignorable}*\\p{cased}) of its own comment and of Unicode's Final_Sigma."
-    source := "comment at unicodeobject.c:9812-9816; The Unicode Standard, Table 3-17"
+    source := "comment at unicodeobject.c:9812-9817; The Unicode Standard, Table 3-17"
     status := .refuted, prop := ``FinalSigmaRegex, thm := some ``finalSigmaRegex_refuted
     bug := some "unicodeobj-text-final-sigma-cased-ignorable"
     notes := "Differs only for characters that are both Cased and Case_Ignorable (267 code points, e.g. U+02B0)." },

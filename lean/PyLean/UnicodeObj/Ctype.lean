@@ -20,7 +20,7 @@ def pickChunked (chunk : Nat → Nat) (bits w i : Nat) : Nat :=
 /-- Sign extension of a 32-bit field (`const int`). -/
 def int32 (v : Nat) : Int := if v < 2 ^ 31 then v else (v : Int) - 2 ^ 32
 
-/-- `_PyUnicode_TypeRecord`, unicodectype.c:28-39. -/
+/-- `_PyUnicode_TypeRecord`, unicodectype.c:28-40. -/
 structure TypeRecord where
   upper : Int
   lower : Int
