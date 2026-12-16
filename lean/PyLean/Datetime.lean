@@ -2262,13 +2262,13 @@ def entries : List Entry := [
     notes := "awaiting re-review. Scope: dt an exact datetime (add_datetime_timedelta calls a subclass's constructor, :6264). Wrong functions rejected in Lean and on 3.15.2: Python's order without the second dst() when utcoffset == dst (PyOrder: a counting tzinfo gives the inconsistency ValueError on 3.15.2), first dst() reused (Reuse), no tzinfo-is-self check (NoSelf), Python's messages (PyMsg). difftest datetime_t12_diff.py t12_fromutc (impl c)." },
   { id := "datetime-c-freplacement-whole", pyFile := "Modules/_datetimemodule.c"
     pyFns := ["C make_freplacement"]
-    statement := "make_freplacement (%f) is the six decimal digits of the microsecond for every time or datetime (subclass instances included) with 0 <= us < 10**6, and '000000' for any other object whatever its struct holds; through wrap_strftime, datetime(2020, 1, 1, 0, 0, 0, 5).strftime('%f|%%f|%%%f') hands '000005|%%f|%%000005' to time.strftime (3.15.2)."
-    source := "strftime docs (%f: microsecond, zero-padded to 6 digits); :1863-1874", status := .proven
+    statement := "make_freplacement (%f) is C's '%06d' of the struct's microsecond for every time or datetime (subclass instances included) and every three microsecond bytes the struct can hold, so every n in 0..2**24-1 (pickle state is not range-checked): six digits below 10**6, all seven below 10**7, all eight above; '000000' for any other object whatever its struct holds; on 3.15.2 time(b'\\x00\\x00\\x00\\x0fB@') gives '1000000' and the datetime with bytes ff ff ff '16777215'; through wrap_strftime, datetime(2020, 1, 1, 0, 0, 0, 5).strftime('%f|%%f|%%%f') hands '000005|%%f|%%000005' to time.strftime."
+    source := "strftime docs (%f: microsecond, zero-padded to 6 digits); :1863-1874; Include/datetime.h:130-133, :142-145; :4678-4707, :5455-5484", status := .proven
     prop := ``FreplacementCWhole, thm := some ``freplacementCWhole_holds
-    notes := "awaiting re-review. Wrong functions rejected in Lean and on 3.15.2: %d without padding (NoPad: '5'), %03d of milliseconds (Ms), the struct read for a date too (Any), no PyTime_Check branch (Time: time(1, 2, 3, 40) gives '000040'). difftest datetime_diff.py t13_freplace." },
+    notes := "awaiting re-review (answers the HOLLOW review: the field is the struct's three bytes, FView.b0..b2, so every 24-bit value the pickle-state constructors accept unchecked is stated; neither twin range-checks state, Py:1776, :2429 assemble the same bytes, so no finding). Wrong functions rejected in Lean and on 3.15.2: us % 10**6 (Mod: time(b'\\x00\\x00\\x00\\x0fB@') is '1000000', not '000000'), cut to six characters (Cut), clamped to 999999 (Clamp), bytes little-endian (Endian), %d without padding (NoPad: '5'), %03d of milliseconds (Ms), the struct read for a date too (Any), no PyTime_Check branch (Time: time(1, 2, 3, 40) gives '000040'). difftest datetime_diff.py t13_freplace (constructor and pickle-state objects, us up to 2**24-1)." },
   { id := "datetime-c-freplacement-twins", pyFile := "Modules/_datetimemodule.c"
     pyFns := ["C make_freplacement", "_wrap_strftime"]
-    statement := "%f is the same replacement in both twins for every date, time and datetime whose class keeps the inherited microsecond."
+    statement := "%f is the same replacement in both twins for every date, time and datetime whose class keeps the inherited microsecond, for every microsecond 0 <= us < 2**24 a struct (or Python's __setstate) can hold."
     source := "C/Python twins", status := .proven
     prop := ``FreplacementTwins, thm := some ``freplacementTwins_proven },
   { id := "datetime-c-freplacement-override-twins", pyFile := "Modules/_datetimemodule.c"
@@ -2292,9 +2292,9 @@ def entries : List Entry := [
   { id := "datetime-c-tzinfo-getters-whole", pyFile := "Modules/_datetimemodule.c"
     pyFns := ["C time_tzinfo", "C datetime_tzinfo"]
     statement := "The C tzinfo getters give None for a naive struct (hastzinfo 0) whatever lies where an aware struct keeps the member, the member for an aware one, and so, for every tzinfo argument of the constructors and of unpickling (hastzinfo = tzinfo is not None), that argument, as the Python property does."
-    source := ":4649-4654, :5426-5431; :1214-1240, :1322-1338, :4681-4697, :5458-5474", status := .proven
+    source := ":4649-4654, :5426-5431; :1210-1240 (:1234-1236), :1318-1345 (:1339-1341), :4678-4707 (:4695-4697), :5455-5484 (:5472-5474); Py:1506-1509, :1856-1859", status := .proven
     prop := ``TzinfoGetCWhole, thm := some ``tzinfoGetCWhole_holds
-    notes := "awaiting re-review. Wrong functions rejected in Lean and on 3.15.2: the member read without HASTZINFO (Member: a naive struct's trailing bytes), always None (None: time(tzinfo=timezone.utc).tzinfo is timezone.utc), the test inverted (Neg). difftest datetime_diff.py t13_tzget (constructor and pickle paths)." }
+    notes := "awaiting re-review (answers the HOLLOW review: new_time_ex2's member assignment is cited :1339-1341 in tzSlotOf and here, and every constructor citation was rechecked against 3.15.2: new_datetime_ex2 :1210-1240 with the member at :1234-1236, the pickle paths :4695-4697 and :5472-5474, tp_alloc(type, aware) :1331, :1226, :4688, :5465; the Python properties are Py:1506-1509 and :1856-1859). Wrong functions rejected in Lean and on 3.15.2: the member read without HASTZINFO (Member: a naive struct's trailing bytes), always None (None: time(tzinfo=timezone.utc).tzinfo is timezone.utc), the test inverted (Neg). difftest datetime_diff.py t13_tzget (constructor and pickle paths)." }
 ]
 
 end PyLean.Datetime

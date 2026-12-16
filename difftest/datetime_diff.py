@@ -1052,6 +1052,10 @@ def gen_t13(rng):
     elif fn == "t13_freplace":
         c["kind"] = rng.choice(["date", "time", "dt"])
         c["us"] = rng.choice([0, 1, 5, 40, 999999, 100000, 99999, rng.randrange(10**6)])
+        # built from pickle state bytes, which neither twin range-checks: any 24-bit microsecond
+        c["state"] = c["kind"] != "date" and rng.random() < 0.4
+        if c["state"] and rng.random() < 0.7:
+            c["us"] = rng.choice([10**6, 10**6 + 1, 9999999, 10**7, 2**24 - 1, 2**23, rng.randrange(10**6, 2**24)])
         r = rng.random()
         c["ov"] = None if r < 0.6 else t13_exc(rng) if r < 0.7 else \
             ["ok", rng.choice([0, 7, 42, -1, -12345, 1234567, 10**12, rng.randrange(10**6)])]
@@ -1102,8 +1106,12 @@ def run_t13(c):
                 spec = c["ov"]
                 ns["microsecond"] = property(lambda self, spec=spec: t13_raise_or(spec))
             cls = type("S", (base,), ns) if ns else base
-            obj = cls(2020, 1, 1) if c["kind"] == "date" else cls(0, 0, 0, c["us"]) if c["kind"] == "time" \
-                else cls(2020, 1, 1, 0, 0, 0, c["us"])
+            usb = c["us"].to_bytes(3, "big")
+            if c.get("state"):
+                obj = cls(b"\x00\x00\x00" + usb) if c["kind"] == "time" else cls(b"\x07\xe4\x01\x01\x00\x00\x00" + usb)
+            else:
+                obj = cls(2020, 1, 1) if c["kind"] == "date" else cls(0, 0, 0, c["us"]) if c["kind"] == "time" \
+                    else cls(2020, 1, 1, 0, 0, 0, c["us"])
             old = time.strftime
             time.strftime = lambda fmt, tt=None: fmt
             try:

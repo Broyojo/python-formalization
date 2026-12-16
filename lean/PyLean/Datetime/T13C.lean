@@ -4,7 +4,7 @@ import PyLean.Datetime.StrfMemberProps
 `make_freplacement` (Modules/_datetimemodule.c:1863-1874), `make_Zreplacement` (:1820-1860)
 with a `str` subclass `tzname()` result, and the `tzinfo` getters `time_tzinfo` (:4649-4654)
 and `datetime_tzinfo` (:5426-5431), CPython 3.15.2, against `_wrap_strftime`
-(Lib/_pydatetime.py:217-295) and the `tzinfo` properties (Py:1508-1510, :1857-1859).
+(Lib/_pydatetime.py:217-295) and the `tzinfo` properties (Py:1506-1509, :1856-1859).
 -/
 
 namespace PyLean.Datetime
@@ -14,57 +14,166 @@ open PyLean
 /-! ### `make_freplacement` -/
 
 /-- What `make_freplacement` reads of `object`: `PyTime_Check` and `PyDateTime_Check` (true for
-subclass instances too; never both, the two layouts conflict) and the struct's microsecond
-field (`TIME_GET_MICROSECOND`/`DATE_GET_MICROSECOND`; a C `int`). -/
+subclass instances too; never both, the two layouts conflict) and the three microsecond bytes of
+the struct (`data[3..5]` of a `time`, `data[7..9]` of a `datetime`). They are whatever the
+object was built with: the constructors check `0 <= us < 10**6` (`check_time_args`), but the
+pickle-state path (`time_new`/`datetime_new` with a `bytes` or `str` state, :4710-4749,
+:5487-5526) copies the bytes unchecked (`time_from_pickle` :4678-4707, `datetime_from_pickle`
+:5455-5484), so every byte triple occurs: on 3.15.2 `time(b'\x00\x00\x00\x0fB@').microsecond`
+is `1000000` and `datetime(b'\x07\xb2\x01\x01\x00\x00\x00\xff\xff\xff').microsecond` is
+`16777215`. -/
 structure FView where
   isTime : Bool
   isDatetime : Bool
-  us : Int
+  b0 : Fin 256
+  b1 : Fin 256
+  b2 : Fin 256
   deriving Repr, DecidableEq
+
+/-- `TIME_GET_MICROSECOND`/`DATE_GET_MICROSECOND` (Include/datetime.h:130-133, :142-145):
+`(data[i] << 16) | (data[i+1] << 8) | data[i+2]` on `unsigned char`s promoted to `int`; the
+shifted bytes do not overlap, so `|` is `+`. Always `0 <= us < 2**24`. -/
+def FView.usField (o : FView) : Int := ((o.b0.val * 65536 + o.b1.val * 256 + o.b2.val : Nat) : Int)
 
 /-- `make_freplacement(object)`, :1863-1874: `sprintf(buf, "%06d", ...)` of the `time`'s
 microsecond (:1866-1867), else of the `datetime`'s (:1868-1869), else of 0 (:1870-1871), then
 `PyUnicode_FromString` (only `MemoryError`, outside the model). `%06d` of a C `int` is
-`padInt 6` (a sign counts towards the width). -/
+`padInt 6` (zero padded to at least six characters, a sign counting towards the width; more
+digits are all printed). -/
 def makeFreplacementViewC (o : FView) : List Char :=
-  if o.isTime then padInt 6 o.us
-  else if o.isDatetime then padInt 6 o.us
+  if o.isTime then padInt 6 o.usField
+  else if o.isDatetime then padInt 6 o.usField
   else padInt 6 0
 
-/-- The struct of each object `wrap_strftime` runs on. -/
-def StrfObj.fView : StrfObj → FView
-  | .date => ⟨false, false, 0⟩
-  | .time t => ⟨true, false, t.us⟩
-  | .dt d => ⟨false, true, d.us⟩
+/-- The three bytes of a microsecond value `0 <= us < 2**24`, as the struct stores them. -/
+def usBytes (us : Int) : Fin 256 × Fin 256 × Fin 256 :=
+  let n := us.toNat
+  (⟨n / 65536 % 256, Nat.mod_lt _ (by decide)⟩, ⟨n / 256 % 256, Nat.mod_lt _ (by decide)⟩,
+    ⟨n % 256, Nat.mod_lt _ (by decide)⟩)
 
-/-- The model `wrap_strftime` calls is this one on the object's struct. -/
-theorem makeFreplacementC_view (obj : StrfObj) : makeFreplacementC obj = makeFreplacementViewC obj.fView := by
-  cases obj <;> rfl
+/-- The struct of each object `wrap_strftime` runs on (a `date` has no microsecond bytes;
+`make_freplacement` never reads them, any value will do). -/
+def StrfObj.fView : StrfObj → FView
+  | .date => ⟨false, false, 0, 0, 0⟩
+  | .time t => ⟨true, false, (usBytes t.us).1, (usBytes t.us).2.1, (usBytes t.us).2.2⟩
+  | .dt d => ⟨false, true, (usBytes d.us).1, (usBytes d.us).2.1, (usBytes d.us).2.2⟩
+
+theorem usBytes_field (us : Int) (h0 : 0 ≤ us) (h1 : us < 2 ^ 24) (isT isD : Bool) :
+    FView.usField ⟨isT, isD, (usBytes us).1, (usBytes us).2.1, (usBytes us).2.2⟩ = us := by
+  simp only [FView.usField, usBytes]
+  omega
+
+/-- The model `wrap_strftime` calls is this one on the object's struct, for every microsecond a
+struct can hold (`0 <= us < 2**24`, three bytes; type invariant). -/
+theorem makeFreplacementC_view (obj : StrfObj) (h0 : 0 ≤ obj.microsecond) (h1 : obj.microsecond < 2 ^ 24) :
+    makeFreplacementC obj = makeFreplacementViewC obj.fView := by
+  cases obj with
+  | date => rfl
+  | time t =>
+    simp only [StrfObj.microsecond] at h0 h1
+    simp only [makeFreplacementC, StrfObj.microsecond, StrfObj.fView, makeFreplacementViewC, ite_true]
+    rw [usBytes_field t.us h0 h1]
+  | dt d =>
+    simp only [StrfObj.microsecond] at h0 h1
+    simp only [makeFreplacementC, StrfObj.microsecond, StrfObj.fView, makeFreplacementViewC,
+      Bool.false_eq_true, ite_false, ite_true]
+    rw [usBytes_field d.us h0 h1]
+
+/-- The microsecond the bytes `b0 b1 b2` stand for, most significant first. -/
+def usOf (b0 b1 b2 : Fin 256) : Nat := b0.val * 65536 + b1.val * 256 + b2.val
 
 /-- The six decimal digits of `n < 10**6`, most significant first. -/
 def sixDigits (n : Nat) : List Char :=
   [dc (n / 100000), dc (n / 10000 % 10), dc (n / 1000 % 10), dc (n / 100 % 10), dc (n / 10 % 10), dc (n % 10)]
 
-/-- The whole behaviour of `make_freplacement` (`%f`, "Microsecond as a decimal number,
-zero-padded to 6 digits", strftime docs): for a `time` or `datetime` (subclass instances
-included) with a microsecond `0 <= us < 10**6` (type invariant), the six decimal digits of
-`us`; for any other object (a `date`), `'000000'` whatever its struct holds. Through
-`wrap_strftime` on 3.15.2: `datetime(2020, 1, 1, 0, 0, 0, 5).strftime('%f|%%f|%%%f')` hands
-`'000005|%%f|%%000005'` to `time.strftime` (an escaped `%%f` is not replaced), and
-`time(1, 2, 3, 40)` gives `'000040'`. -/
+/-- The seven decimal digits of `10**6 <= n < 10**7`. -/
+def sevenDigits (n : Nat) : List Char :=
+  [dc (n / 1000000), dc (n / 100000 % 10), dc (n / 10000 % 10), dc (n / 1000 % 10), dc (n / 100 % 10),
+    dc (n / 10 % 10), dc (n % 10)]
+
+/-- The eight decimal digits of `10**7 <= n < 10**8`. -/
+def eightDigits (n : Nat) : List Char :=
+  [dc (n / 10000000), dc (n / 1000000 % 10), dc (n / 100000 % 10), dc (n / 10000 % 10), dc (n / 1000 % 10),
+    dc (n / 100 % 10), dc (n / 10 % 10), dc (n % 10)]
+
+/-- The whole behaviour of `make_freplacement` (`%f`; "Microsecond as a decimal number,
+zero-padded to 6 digits", strftime docs; C's `"%06d"`): for a `time` or `datetime` (subclass
+instances included) and every microsecond byte triple its struct can hold, so every `n` in
+`0..2**24-1` (the pickle-state constructors do not check `n < 10**6`), the decimal digits of `n`
+zero-padded to six: six digits below `10**6`, all seven below `10**7`, all eight above (never
+cut to six, never reduced modulo `10**6`); for any other object (a `date`), `'000000'` whatever
+its struct holds. On 3.15.2: `time(b'\x00\x00\x00\x0fB@').strftime('%f')` is `'1000000'`
+(with `time.strftime` replaced by the identity) and the `datetime` with bytes `ff ff ff` gives
+`'16777215'`; through `wrap_strftime`, `datetime(2020, 1, 1, 0, 0, 0, 5).strftime('%f|%%f|%%%f')`
+hands `'000005|%%f|%%000005'` to `time.strftime`, and `time(1, 2, 3, 40)` gives `'000040'`. -/
 def FreplacementCSpec (f : FView → List Char) : Prop :=
-  (∀ (isT isD : Bool) (us : Int), (isT || isD) = true → 0 ≤ us → us < 1000000 →
-    f ⟨isT, isD, us⟩ = sixDigits us.toNat) ∧
-  (∀ us : Int, f ⟨false, false, us⟩ = "000000".toList)
+  (∀ (isT isD : Bool) (b0 b1 b2 : Fin 256), (isT || isD) = true →
+    (usOf b0 b1 b2 < 1000000 → f ⟨isT, isD, b0, b1, b2⟩ = sixDigits (usOf b0 b1 b2)) ∧
+    (1000000 ≤ usOf b0 b1 b2 → usOf b0 b1 b2 < 10000000 →
+      f ⟨isT, isD, b0, b1, b2⟩ = sevenDigits (usOf b0 b1 b2)) ∧
+    (10000000 ≤ usOf b0 b1 b2 → f ⟨isT, isD, b0, b1, b2⟩ = eightDigits (usOf b0 b1 b2))) ∧
+  (∀ b0 b1 b2 : Fin 256, f ⟨false, false, b0, b1, b2⟩ = "000000".toList) ∧
+  f ⟨true, false, 15, 66, 64⟩ = "1000000".toList ∧
+  f ⟨false, true, 255, 255, 255⟩ = "16777215".toList
 
 theorem padInt6 (us : Int) (h0 : 0 ≤ us) (h1 : us < 1000000) : padInt 6 us = sixDigits us.toNat := by
   unfold padInt sixDigits
   rw [if_neg (by omega)]
   exact padNat6 _ (by omega)
 
+theorem natDigits_len_pos (k : Nat) : 0 < (natDigits k).length := by
+  unfold natDigits
+  rw [natDigitsAux]
+  simp
+
+/-- `'%01d'` and `'%02d'` agree from two digits on. -/
+theorem padNat12 (m : Nat) (h : 10 ≤ m) : padNat 1 m = padNat 2 m := by
+  have hl : 2 ≤ (natDigits m).length := by
+    rw [natDigits_big m (by omega)]
+    simp only [List.length_append, List.length_cons, List.length_nil]
+    have := natDigits_len_pos (m / 10)
+    omega
+  unfold padNat
+  simp only
+  rw [show 1 - (natDigits m).length = 0 by omega, show 2 - (natDigits m).length = 0 by omega]
+
+theorem padNat6_seven (n : Nat) (h0 : 1000000 ≤ n) (h1 : n < 10000000) : padNat 6 n = sevenDigits n := by
+  rw [padNat_step 6 n (by omega), padNat_step 5 _ (by omega), padNat_step 4 _ (by omega),
+    padNat_step 3 _ (by omega), padNat_step 2 _ (by omega)]
+  rw [padNat12 _ (by omega), padNat_step 2 _ (by omega), padNat_one _ (by omega)]
+  simp only [sevenDigits, List.cons_append, List.nil_append, List.append_assoc]
+  rw [show n / 10 / 10 / 10 / 10 / 10 / 10 = n / 1000000 by omega,
+    show n / 10 / 10 / 10 / 10 / 10 % 10 = n / 100000 % 10 by omega,
+    show n / 10 / 10 / 10 / 10 % 10 = n / 10000 % 10 by omega,
+    show n / 10 / 10 / 10 % 10 = n / 1000 % 10 by omega, show n / 10 / 10 % 10 = n / 100 % 10 by omega]
+
+theorem padNat6_eight (n : Nat) (h0 : 10000000 ≤ n) (h1 : n < 100000000) : padNat 6 n = eightDigits n := by
+  rw [padNat_step 6 n (by omega), padNat_step 5 _ (by omega), padNat_step 4 _ (by omega),
+    padNat_step 3 _ (by omega), padNat_step 2 _ (by omega)]
+  rw [padNat12 _ (by omega), padNat_step 2 _ (by omega), padNat12 _ (by omega), padNat_step 2 _ (by omega),
+    padNat_one _ (by omega)]
+  simp only [eightDigits, List.cons_append, List.nil_append, List.append_assoc]
+  rw [show n / 10 / 10 / 10 / 10 / 10 / 10 / 10 = n / 10000000 by omega,
+    show n / 10 / 10 / 10 / 10 / 10 / 10 % 10 = n / 1000000 % 10 by omega,
+    show n / 10 / 10 / 10 / 10 / 10 % 10 = n / 100000 % 10 by omega,
+    show n / 10 / 10 / 10 / 10 % 10 = n / 10000 % 10 by omega,
+    show n / 10 / 10 / 10 % 10 = n / 1000 % 10 by omega, show n / 10 / 10 % 10 = n / 100 % 10 by omega]
+
+theorem usOf_lt (b0 b1 b2 : Fin 256) : usOf b0 b1 b2 < 2 ^ 24 := by
+  have := b0.isLt; have := b1.isLt; have := b2.isLt
+  unfold usOf; omega
+
 theorem freplacementC_proven : FreplacementCSpec makeFreplacementViewC := by
-  refine ⟨fun isT isD us h h0 h1 => ?_, fun _ => rfl⟩
-  cases isT <;> cases isD <;> simp at h <;> simp [makeFreplacementViewC, padInt6 us h0 h1]
+  refine ⟨fun isT isD b0 b1 b2 h => ?_, fun _ _ _ => rfl, by decide, by decide⟩
+  have hlt := usOf_lt b0 b1 b2
+  have hf : makeFreplacementViewC ⟨isT, isD, b0, b1, b2⟩ = padNat 6 (usOf b0 b1 b2) := by
+    have e : makeFreplacementViewC ⟨isT, isD, b0, b1, b2⟩ = padInt 6 (usOf b0 b1 b2 : Int) := by
+      cases isT <;> cases isD <;> simp at h <;> rfl
+    rw [e]; unfold padInt; rw [if_neg (by omega)]; rfl
+  refine ⟨fun h1 => ?_, fun h0 h1 => ?_, fun h0 => ?_⟩
+  · rw [hf]; exact padNat6 _ h1
+  · rw [hf]; exact padNat6_seven _ h0 h1
+  · rw [hf]; exact padNat6_eight _ h0 (by omega)
 
 /-- `%f`, `%%f` and `%%%f` through the whole `wrap_strftime` loop (3.15.2: the format handed on
 is `'000005|%%f|%%000005'`). -/
@@ -77,23 +186,45 @@ theorem freplacement_wrap (norm : Bool) :
 
 /-- Wrong function: `%d`, no padding. -/
 def freplWrongNoPad (o : FView) : List Char :=
-  if o.isTime || o.isDatetime then showInt o.us else showInt 0
+  if o.isTime || o.isDatetime then showInt o.usField else showInt 0
 /-- Wrong function: milliseconds, `%03d` of `us // 1000`. -/
 def freplWrongMs (o : FView) : List Char :=
-  if o.isTime || o.isDatetime then padInt 3 (o.us / 1000) else padInt 3 0
+  if o.isTime || o.isDatetime then padInt 3 (o.usField / 1000) else padInt 3 0
 /-- Wrong function: the struct's microsecond read for every object. -/
-def freplWrongAny (o : FView) : List Char := padInt 6 o.us
+def freplWrongAny (o : FView) : List Char := padInt 6 o.usField
 /-- Wrong function: the `time` branch gives 0 (only `PyDateTime_Check`). -/
-def freplWrongTime (o : FView) : List Char := if o.isDatetime then padInt 6 o.us else padInt 6 0
+def freplWrongTime (o : FView) : List Char := if o.isDatetime then padInt 6 o.usField else padInt 6 0
+/-- Wrong function: the microsecond reduced modulo `10**6` (the last six digits). -/
+def freplWrongMod (o : FView) : List Char :=
+  if o.isTime || o.isDatetime then padInt 6 (o.usField % 1000000) else padInt 6 0
+/-- Wrong function: at most six characters (`%.6s` of `%06d`). -/
+def freplWrongCut (o : FView) : List Char :=
+  if o.isTime || o.isDatetime then (padInt 6 o.usField).take 6 else padInt 6 0
+/-- Wrong function: clamped to `999999`. -/
+def freplWrongClamp (o : FView) : List Char :=
+  if o.isTime || o.isDatetime then padInt 6 (min o.usField 999999) else padInt 6 0
+/-- Wrong function: the bytes read least significant first. -/
+def freplWrongEndian (o : FView) : List Char :=
+  if o.isTime || o.isDatetime then padInt 6 ((o.b2.val * 65536 + o.b1.val * 256 + o.b0.val : Nat) : Int)
+  else padInt 6 0
 
 theorem freplWrongNoPad_rejected : ¬ FreplacementCSpec freplWrongNoPad := by
-  intro h; have := h.1 false true 5 rfl (by decide) (by decide); revert this; decide
+  intro h; have := (h.1 false true 0 0 5 rfl).1 (by decide); revert this; decide
 theorem freplWrongMs_rejected : ¬ FreplacementCSpec freplWrongMs := by
-  intro h; have := h.1 false true 5 rfl (by decide) (by decide); revert this; decide
+  intro h; have := (h.1 false true 0 0 5 rfl).1 (by decide); revert this; decide
 theorem freplWrongAny_rejected : ¬ FreplacementCSpec freplWrongAny := by
-  intro h; have := h.2 5; revert this; decide
+  intro h; have := h.2.1 0 0 5; revert this; decide
 theorem freplWrongTime_rejected : ¬ FreplacementCSpec freplWrongTime := by
-  intro h; have := h.1 true false 40 rfl (by decide) (by decide); revert this; decide
+  intro h; have := (h.1 true false 0 0 40 rfl).1 (by decide); revert this; decide
+/-- `time(b'\x00\x00\x00\x0fB@')`: `'1000000'` on 3.15.2, `'000000'` modulo `10**6`. -/
+theorem freplWrongMod_rejected : ¬ FreplacementCSpec freplWrongMod := by
+  intro h; have := h.2.2.1; revert this; decide
+theorem freplWrongCut_rejected : ¬ FreplacementCSpec freplWrongCut := by
+  intro h; have := h.2.2.1; revert this; decide
+theorem freplWrongClamp_rejected : ¬ FreplacementCSpec freplWrongClamp := by
+  intro h; have := h.2.2.1; revert this; decide
+theorem freplWrongEndian_rejected : ¬ FreplacementCSpec freplWrongEndian := by
+  intro h; have := (h.1 true false 0 0 5 rfl).1 (by decide); revert this; decide
 
 /-- The object `_wrap_strftime` runs on, with its class's own `microsecond` (`none`: the
 inherited one, or for a `date` none at all; `some r`: a class attribute or property and what
@@ -112,12 +243,18 @@ def FSubj.attrPy (s : FSubj) : Py Int :=
 /-- `'%06d' % getattr(object, 'microsecond', 0)`, Py:236-238, for an int attribute. -/
 def freplacePy (s : FSubj) : Py (List Char) := do return padInt 6 (← s.attrPy)
 
-/-- The twins agree on `%f` for every object whose class keeps the inherited `microsecond`. -/
+/-- The twins agree on `%f` for every object whose class keeps the inherited `microsecond` and
+every microsecond a struct can hold, `0 <= us < 2**24` (type invariant: the C struct has three
+bytes; Python's `__setstate` assembles the same three bytes, Py:1776, :2429, and its
+constructors check `< 10**6`). -/
 def FreplacementTwins : Prop :=
-  ∀ obj : StrfObj, freplacePy ⟨obj, none⟩ = .ok (makeFreplacementViewC obj.fView)
+  ∀ obj : StrfObj, 0 ≤ obj.microsecond → obj.microsecond < 2 ^ 24 →
+    freplacePy ⟨obj, none⟩ = .ok (makeFreplacementViewC obj.fView)
 
 theorem freplacementTwins_proven : FreplacementTwins := by
-  intro obj; cases obj <;> rfl
+  intro obj h0 h1
+  rw [← makeFreplacementC_view obj h0 h1]
+  cases obj <;> rfl
 
 /-- The broad twin: `%f` agrees for every object, a subclass defining `microsecond` included. -/
 def FreplacementOverrideTwins : Prop :=
@@ -356,16 +493,18 @@ def tzinfoGetC (hastzinfo : Bool) (member : Option Tz) : Option Tz :=
   if hastzinfo then member else none
 
 /-- The struct the constructors build for a `tzinfo` argument `tz` (`none`: `None`):
-`new_time_ex2` (:1322, :1333-1338), `new_datetime_ex2` (:1214, :1228-1240),
-`time_from_pickle` (:4681, :4694-4697) and `datetime_from_pickle` (:5458, :5471-5474) all set
-`hastzinfo = (tzinfo != Py_None)` and the member only when aware; the naive layout's `member`
-is whatever follows the struct (`junk`). -/
+`new_time_ex2` (:1318-1345: `aware` :1322, `hastzinfo` :1333, the member :1339-1341),
+`new_datetime_ex2` (:1210-1240: :1214, :1228, :1234-1236), `time_from_pickle` (:4678-4707:
+:4681, :4694, :4695-4697) and `datetime_from_pickle` (:5455-5484: :5458, :5471, :5472-5474)
+all set `hastzinfo = (tzinfo != Py_None)` and the member only when aware (the layout is
+allocated by `tp_alloc(type, aware)`, :1331, :1226, :4688, :5465); the naive layout's
+`member` is whatever follows the struct (`junk`). -/
 def tzSlotOf (tz : Option Tz) (junk : Option Tz) : Bool × Option Tz :=
   match tz with
   | some t => (true, some t)
   | none => (false, junk)
 
-/-- The `tzinfo` property, Py:1508-1510 (`time`) and :1857-1859 (`datetime`): `self._tzinfo`,
+/-- The `tzinfo` property, Py:1506-1509 (`time`) and :1856-1859 (`datetime`): `self._tzinfo`,
 the constructor's argument. -/
 def tzinfoGetPy (tz : Option Tz) : Option Tz := tz
 
