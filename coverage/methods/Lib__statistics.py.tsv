@@ -29,16 +29,16 @@ Lib/statistics.py	896	902	quartic_kernel	quartic_kernel()	modelled	calstat-stati
 Lib/statistics.py	904	910	_triweight_invcdf_estimate	_triweight_invcdf_estimate(p)	modelled	calstat-statistics-triweight-estimate-exact	
 Lib/statistics.py	913	919	triweight_kernel	triweight_kernel()	modelled	calstat-statistics-triweight-kernel-exact	
 Lib/statistics.py	922	929	cosine_kernel	cosine_kernel()	modelled	calstat-statistics-cosine-kernel-exact	
-Lib/statistics.py	936	1092	kde	kde(data, h, kernel='normal', *, cumulative=False)	todo	calstat-statistics-kde-exact	awaiting re-review: calstat-statistics-kde-exact (byte-exact %.Ns)
+Lib/statistics.py	936	1092	kde	kde(data, h, kernel='normal', *, cumulative=False)	modelled	calstat-statistics-kde-exact	
 Lib/statistics.py	1095	1137	kde_random	kde_random(data, h, kernel='normal', *, seed=None)	modelled	calstat-statistics-kde-random-exact	
 Lib/statistics.py	1176	1224	quantiles	quantiles(data, *, n=4, method='exclusive')	modelled	calstat-statistics-quantiles-hf,calstat-statistics-quantiles-inclusive-in-range,calstat-statistics-quantiles-method,calstat-statistics-quantiles-one,calstat-statistics-quantiles-shape	
-Lib/statistics.py	1239	1244	NormalDist.__init__	__init__(self, mu=0.0, sigma=1.0)	todo	calstat-statistics-normaldist-init-exact	awaiting re-review: calstat-statistics-normaldist-init-exact (byte-exact %.Ns)
+Lib/statistics.py	1239	1244	NormalDist.__init__	__init__(self, mu=0.0, sigma=1.0)	modelled	calstat-statistics-normaldist-init-exact	
 Lib/statistics.py	1247	1249	NormalDist.from_samples	from_samples(cls, data)	modelled	calstat-statistics-from-samples-fmean,calstat-statistics-from-samples-short,calstat-statistics-from-samples-twin,calstat-statistics-from-samples-twin-floats	
-Lib/statistics.py	1251	1257	NormalDist.samples	samples(self, n, *, seed=None)	todo	calstat-statistics-nd-samples-exact	awaiting re-review: calstat-statistics-nd-samples-exact (byte-exact %.Ns)
+Lib/statistics.py	1251	1257	NormalDist.samples	samples(self, n, *, seed=None)	modelled	calstat-statistics-nd-samples-exact	
 Lib/statistics.py	1259	1265	NormalDist.pdf	pdf(self, x)	modelled	calstat-statistics-pdf-one-sigma,calstat-statistics-pdf-shape	
 Lib/statistics.py	1267	1271	NormalDist.cdf	cdf(self, x)	modelled	calstat-statistics-nd-cdf-exact	
-Lib/statistics.py	1273	1285	NormalDist.inv_cdf	inv_cdf(self, p)	todo	calstat-statistics-nd-inv-cdf-exact	awaiting re-review: calstat-statistics-nd-inv-cdf-exact (byte-exact %.Ns)
-Lib/statistics.py	1287	1296	NormalDist.quantiles	quantiles(self, n=4)	todo	calstat-statistics-nd-quantiles-base,calstat-statistics-nd-quantiles-exact	awaiting re-review: calstat-statistics-nd-quantiles-exact (byte-exact %.Ns)
+Lib/statistics.py	1273	1285	NormalDist.inv_cdf	inv_cdf(self, p)	modelled	calstat-statistics-nd-inv-cdf-exact	
+Lib/statistics.py	1287	1296	NormalDist.quantiles	quantiles(self, n=4)	modelled	calstat-statistics-nd-quantiles-base,calstat-statistics-nd-quantiles-exact	
 Lib/statistics.py	1298	1330	NormalDist.overlap	overlap(self, other)	modelled	calstat-statistics-nd-overlap-exact	
 Lib/statistics.py	1332	1341	NormalDist.zscore	zscore(self, x)	modelled	calstat-statistics-nd-zscore-exact	
 Lib/statistics.py	1344	1346	NormalDist.mean	mean(self)	excluded		trivial: the property returns self._mu, one field, no branch
@@ -48,8 +48,8 @@ Lib/statistics.py	1363	1365	NormalDist.stdev	stdev(self)	excluded		trivial: the 
 Lib/statistics.py	1368	1370	NormalDist.variance	variance(self)	modelled	calstat-statistics-nd-variance-exact	
 Lib/statistics.py	1372	1384	NormalDist.__add__	__add__(x1, x2)	modelled	calstat-statistics-nd-add-exact	
 Lib/statistics.py	1386	1398	NormalDist.__sub__	__sub__(x1, x2)	modelled	calstat-statistics-nd-sub-exact	
-Lib/statistics.py	1400	1406	NormalDist.__mul__	__mul__(x1, x2)	todo	calstat-statistics-nd-mul-exact	awaiting re-review: calstat-statistics-nd-mul-exact (byte-exact %.Ns)
-Lib/statistics.py	1408	1414	NormalDist.__truediv__	__truediv__(x1, x2)	todo	calstat-statistics-nd-div-exact	awaiting re-review: calstat-statistics-nd-div-exact (byte-exact %.Ns)
+Lib/statistics.py	1400	1406	NormalDist.__mul__	__mul__(x1, x2)	modelled	calstat-statistics-nd-mul-exact	
+Lib/statistics.py	1408	1414	NormalDist.__truediv__	__truediv__(x1, x2)	modelled	calstat-statistics-nd-div-exact	
 Lib/statistics.py	1416	1418	NormalDist.__pos__	__pos__(x1)	modelled	calstat-statistics-pos-revalidates	
 Lib/statistics.py	1420	1422	NormalDist.__neg__	__neg__(x1)	modelled	calstat-statistics-normaldist-arith	
 Lib/statistics.py	1426	1428	NormalDist.__rsub__	__rsub__(x1, x2)	modelled	calstat-statistics-normaldist-arith	
