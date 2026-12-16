@@ -698,6 +698,27 @@ datetime-zoneinfo-init-subclass-same-module	proven	Modules/_zoneinfo.c	C new_wea
 datetime-zoneinfo-cache-twins-subclass	refuted	Modules/_zoneinfo.c	C zoneinfo_init_subclass,C new_weak_cache,C get_weak_cache,C zone_from_strong_cache,C update_strong_cache,C zoneinfo_ZoneInfo_impl,ZoneInfo.__init_subclass__,ZoneInfo.__new__
 datetime-zoneinfo-clear-cache-defined	refuted	Modules/_zoneinfo.c	C clear_strong_cache,C strong_cache_free,C strong_cache_node_free,C zoneinfo_ZoneInfo_clear_cache_impl
 datetime-zoneinfo-strong-lookup-defined	refuted	Modules/_zoneinfo.c	C find_in_strong_cache,C zone_from_strong_cache
+datetime-zoneinfo-new-instance-twins	proven	Modules/_zoneinfo.c	C zoneinfo_new_instance,ZoneInfo._new_instance,ZoneInfo._find_tzfile
+datetime-zoneinfo-new-instance-hooks	refuted	Modules/_zoneinfo.c	C zoneinfo_new_instance,ZoneInfo._new_instance,ZoneInfo._find_tzfile
+datetime-zoneinfo-no-cache-twins	proven	Modules/_zoneinfo.c	C zoneinfo_ZoneInfo_no_cache_impl,ZoneInfo.no_cache,C zoneinfo_new_instance,ZoneInfo._new_instance,ZoneInfo._find_tzfile
+datetime-zoneinfo-from-file-twins	refuted	Modules/_zoneinfo.c	C zoneinfo_ZoneInfo_from_file_impl,ZoneInfo.from_file
+datetime-zoneinfo-from-file-narrow	proven	Modules/_zoneinfo.c	C zoneinfo_ZoneInfo_from_file_impl,ZoneInfo.from_file
+datetime-zoneinfo-repr-twins	refuted	Modules/_zoneinfo.c	C zoneinfo_repr,ZoneInfo.__repr__
+datetime-zoneinfo-repr-narrow	proven	Modules/_zoneinfo.c	C zoneinfo_repr,ZoneInfo.__repr__
+datetime-zoneinfo-str-twins	refuted	Modules/_zoneinfo.c	C zoneinfo_str,ZoneInfo.__str__,C zoneinfo_repr,ZoneInfo.__repr__
+datetime-zoneinfo-str-narrow	proven	Modules/_zoneinfo.c	C zoneinfo_str,ZoneInfo.__str__,C zoneinfo_repr,ZoneInfo.__repr__
+datetime-zoneinfo-reduce-twins	refuted	Modules/_zoneinfo.c	C zoneinfo_reduce,ZoneInfo.__reduce__,ZoneInfo._file_reduce
+datetime-zoneinfo-reduce-narrow	proven	Modules/_zoneinfo.c	C zoneinfo_reduce,ZoneInfo.__reduce__,ZoneInfo._file_reduce
+datetime-zoneinfo-unpickle-twins	refuted	Modules/_zoneinfo.c	C zoneinfo_ZoneInfo__unpickle_impl,ZoneInfo._unpickle
+datetime-zoneinfo-unpickle-narrow	proven	Modules/_zoneinfo.c	C zoneinfo_ZoneInfo__unpickle_impl,ZoneInfo._unpickle
+datetime-zoneinfo-pickle-round-trip	proven	Modules/_zoneinfo.c	C zoneinfo_reduce,ZoneInfo.__reduce__,ZoneInfo._file_reduce,C zoneinfo_ZoneInfo__unpickle_impl,ZoneInfo._unpickle,C zoneinfo_ZoneInfo_no_cache_impl,ZoneInfo.no_cache,C zoneinfo_new_instance
+datetime-zoneinfo-load-timedelta-lru	proven	Lib/zoneinfo/_zoneinfo.py	_load_timedelta
+datetime-zoneinfo-load-timedelta-c-identity	proven	Modules/_zoneinfo.c	C load_timedelta
+datetime-zoneinfo-timedelta-twins	refuted	Modules/_zoneinfo.c	C load_timedelta,_load_timedelta
+datetime-zoneinfo-module-getattr	proven	Lib/zoneinfo/__init__.py	__getattr__
+datetime-zoneinfo-module-dir	proven	Lib/zoneinfo/__init__.py	__dir__
+datetime-zoneinfo-dealloc-order	proven	Modules/_zoneinfo.c	C zoneinfo_dealloc
+datetime-zoneinfo-ttinfo-repr	proven	Lib/zoneinfo/_zoneinfo.py	_ttinfo.__repr__
 datetime-wrap-scan-end	proven	Lib/_pydatetime.py	_wrap_strftime
 datetime-find-sep-len7	proven	Lib/_pydatetime.py	_find_isoformat_datetime_separator
 datetime-parse-isotime-edges	proven	Lib/_pydatetime.py	_parse_isoformat_time
