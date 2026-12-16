@@ -50,7 +50,7 @@ inductive Hint where
 
 /-- `iter_len`, `Objects/iterobject.c:86-105`. `seq` is the object `PySeqIter_New` stored;
 `it_seq` is `seq` while `held`, `NULL` after. `it_index` is read after `PySequence_Size`
-(line 99), so a `__len__` that moves the iterator is seen. -/
+(line 100), so a `__len__` that moves the iterator is seen. -/
 def iterLen {σ α : Type} (E : SeqEnv σ α) (seq : α) (st : SeqSt σ) : SeqSt σ × Py Hint :=
   if st.1.held then
     if E.hasLen seq then
