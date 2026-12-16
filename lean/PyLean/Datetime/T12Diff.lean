@@ -1,5 +1,9 @@
 import PyLean.DiffCore
 import PyLean.Datetime.T12A
+import PyLean.Datetime.T12B
+import PyLean.Datetime.ClsRows
+import PyLean.Datetime.TimeProps
+import PyLean.Binary64.Dtoa
 
 /-!
 Differential-testing handler for the `Lib/_pydatetime.py` rows of `T12*` (`"fn": "t12_..."`),
@@ -29,7 +33,10 @@ def getNum (j : Json) : Except String Num := do
   if tag = "i" then return .int (← (← j.getArrVal? 1).getInt?)
   else return .float (F64.ofBits (← (← j.getArrVal? 1).getNat?))
 
-def encF64 (x : F64) : Json := toJson x.bits
+def encF64 (x : F64) : Json :=
+  match float_repr x with
+  | some cs => toJson (String.ofList (cs.map Char.ofNat))
+  | none => toJson "?"
 
 def encReduced (r : Reduced Int) : Json :=
   let enc : RObj Int → Json
@@ -37,6 +44,46 @@ def encReduced (r : Reduced Int) : Json :=
     | .tuple l => Json.arr #[toJson "tuple", toJson l]
     | .self_ => Json.arr #[toJson "self"]
   Json.arr #[toJson r.1, Json.arr (r.2.map enc).toArray]
+
+/-- A `utcoffset()`/`dst()` outcome: `["ok", null]`, `["ok", us]` (a timedelta of that many
+microseconds) or a raise. -/
+def getOffRet (j : Json) : Except String (Py OffRet) :=
+  getOutcome j fun v => match v with
+    | .null => pure .none
+    | v => do return .delta (isoDeltaOfUs (← v.getInt?))
+
+/-- A `tzname()` outcome: `["ok", null]`, `["ok", "s"]`, `["ok", 5]` (an int) or a raise. -/
+def getNameRet (j : Json) : Except String (Py NameRet) :=
+  getOutcome j fun v => match v with
+    | .null => pure .none
+    | .str s => pure (.str s)
+    | _ => pure (.other "int")
+
+/-- The `tzinfo` of a case: `null`, `["tz", offset_us, name]` (a `timezone`) or
+`["custom", utcoffset, dst, tzname]` (a subclass whose methods ignore their argument). -/
+def getTzSpec (j : Json) : Except String (TzEnv × Option Tz) := do
+  match j with
+  | .null => return (emptyEnv, none)
+  | _ =>
+    let tag ← (← j.getArrVal? 0).getStr?
+    if tag = "tz" then
+      let off ← (← j.getArrVal? 1).getInt?
+      let name : Option String := ((← j.getArrVal? 2).getStr?).toOption
+      return (emptyEnv, some ⟨1, .timezone (isoDeltaOfUs off) name⟩)
+    else
+      let u ← getOffRet (← j.getArrVal? 1)
+      let d ← getOffRet (← j.getArrVal? 2)
+      let n ← getNameRet (← j.getArrVal? 3)
+      return (⟨fun _ _ => u, fun _ _ => d, fun _ _ => n, fun _ => "C"⟩, some ⟨2, .custom 1⟩)
+
+/-- The difftest's stand-in for the C library's `strftime`: the real `%G` answer for `"%G"`,
+`ValueError('fake')` for a format holding `!`, else `LIB(<format>)` and the tuple. -/
+def fakeLib (gyear : Int) : StrfLib := fun nf tt =>
+  if nf = "%G".toList then .ok (toString gyear)
+  else if '!' ∈ nf then .error (.named "ValueError" "fake")
+  else .ok ("LIB(" ++ String.ofList nf ++ ")" ++ ",".intercalate (tt.map toString))
+
+def getTuple (j : Json) : Except String TimeTuple := do (← j.getArr?).toList.mapM getIntJ
 
 def runT12 (fn : String) (j : Json) : Except String Json := do
   let isC := (j.getObjValAs? String "impl").toOption == some "c"
@@ -85,6 +132,36 @@ def runT12 (fn : String) (j : Json) : Except String Json := do
     let module := (j.getObjValAs? String "module").toOption.getD "datetime"
     let r := if isC then tzReprC isUtc offRepr name
       else tzReprPy ⟨isUtc, module, "timezone", offRepr, name⟩
+    return encPy (fun s => toJson s) r
+  | "t12_dstrf" =>
+    let v ← (← field j "v").getArr?
+    let v ← v.toList.mapM getIntJ
+    let (env, tz) ← getTzSpec (← field j "tz")
+    let fmt := (← getStr j "fmt").toList
+    let gyear ← getInt j "gyear"
+    let norm ← getBool j "norm"
+    let s : DSelf := if (← getStr j "kind") = "date" then .date (v.getD 0 1) (v.getD 1 1) (v.getD 2 1)
+      else .dt ⟨v.getD 0 1, v.getD 1 1, v.getD 2 1, v.getD 3 0, v.getD 4 0, v.getD 5 0, v.getD 6 0, 0, tz⟩
+    let tt : Py TimeTuple ← match (← field j "tt_override") with
+      | .null => pure (if isC then
+          (match s with
+           | .date y m d => .ok (dateTimetupleC y m d)
+           | .dt x => dtTimetupleC env x)
+          else s.timetuplePy env)
+      | o => getOutcome o getTuple
+    let r := if isC then dateStrftimeWholeC env (fakeLib gyear) s tt fmt gyear norm
+      else dateStrftimeWholePy env (fakeLib gyear) s tt fmt gyear norm
+    return encPy (fun s => toJson s) r
+  | "t12_tstrf" =>
+    let v ← (← field j "v").getArr?
+    let v ← v.toList.mapM getIntJ
+    let (env, tz) ← getTzSpec (← field j "tz")
+    let fmt := (← getStr j "fmt").toList
+    let gyear ← getInt j "gyear"
+    let norm ← getBool j "norm"
+    let t : TM := ⟨v.getD 0 0, v.getD 1 0, v.getD 2 0, v.getD 3 0, 0, tz⟩
+    let r := if isC then timeStrftimeWholeC env (fakeLib gyear) t fmt gyear norm
+      else timeStrftimeWholePy env (fakeLib gyear) t fmt gyear norm
     return encPy (fun s => toJson s) r
   | _ => throw s!"unknown fn {fn}"
 

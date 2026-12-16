@@ -11,6 +11,7 @@ import builtins
 import math
 import struct
 import sys
+import time
 
 import _datetime
 import _pydatetime
@@ -19,6 +20,23 @@ import common
 
 IMPL = {"py": _pydatetime, "c": _datetime}
 EXC = ["RuntimeError", "IndexError", "ValueError", "LookupError", "ArithmeticError"]
+
+# The C library's strftime as both twins see it: `time.strftime`, looked up at call time (C imports
+# `time.strftime` per call, Modules/_datetimemodule.c:1897; Python calls `_time.strftime`). The
+# century probes are primed first so they run on the real one; during a case it is `fake_strftime`,
+# which the Lean handler mirrors (`fakeLib`).
+REAL_STRFTIME = time.strftime
+_pydatetime._need_normalize_century()
+_datetime.date(99, 1, 1).strftime("%Y")
+NORM = bool(_pydatetime._normalize_century)
+
+
+def fake_strftime(fmt, tt=None):
+    if fmt == "%G":
+        return REAL_STRFTIME(fmt, tt)
+    if "!" in fmt:
+        raise ValueError("fake")
+    return "LIB(" + fmt + ")" + ",".join(str(x) for x in tuple(tt))
 
 
 def bits(x):
@@ -66,9 +84,12 @@ def num_value(n):
 
 
 def gen_case(rng):
-    fn = rng.choice(["t12_total", "t12_isored", "t12_tzsub", "t12_tzrepr"])
+    fn = rng.choice(["t12_total", "t12_isored", "t12_tzsub", "t12_tzrepr", "t12_dstrf", "t12_dstrf",
+                     "t12_tstrf"])
     impl = rng.choice(["py", "c"])
     c = {"mod": "datetime", "fn": fn, "impl": impl}
+    if fn in ("t12_dstrf", "t12_tstrf"):
+        return gen_strf(rng, c)
     if fn == "t12_total":
         c["td"] = rand_delta(rng)
         for k in ("p_days", "p_seconds", "p_us"):
@@ -99,8 +120,118 @@ def gen_case(rng):
     return c
 
 
+STRF_PIECES = ["%Y", "%G", "%F", "%C", "%f", "%z", "%:z", "%Z", "%:", "%:x", "%%", "%a", "%H", "%M", "abc",
+               "!", "%", "%%f", "%:%Z", "\u00e9", "%j", "%w", "%%Z", " ", "%:Z"]
+
+
+def rand_off_outcome(rng):
+    r = rng.random()
+    if r < 0.15:
+        return rand_exc(rng)
+    if r < 0.35:
+        return ["ok", None]
+    return ["ok", rng.choice([0, 3600 * 10**6, -3600 * 10**6, 1, -1, 86399999999, -86399999999,
+                              86400 * 10**6, 19800 * 10**6, 90 * 10**6, rng.randint(-10**11, 10**11)])]
+
+
+def rand_tz(rng):
+    r = rng.random()
+    if r < 0.35:
+        return None
+    if r < 0.65:
+        return ["tz", rng.choice([0, 3600 * 10**6, -18000 * 10**6, 1, -86399999999, 19800 * 10**6]),
+                rng.choice([None, "EST", "a%b", "", "%Z"])]
+    n = rng.random()
+    name = rand_exc(rng) if n < 0.15 else ["ok", None] if n < 0.35 else ["ok", 5] if n < 0.45 else \
+        ["ok", rng.choice(["N", "x%y", "%%", ""])]
+    return ["custom", rand_off_outcome(rng), rand_off_outcome(rng), name]
+
+
+def gen_strf(rng, c):
+    c["fmt"] = "".join(rng.choice(STRF_PIECES) for _ in range(rng.randint(0, 5)))
+    c["tz"] = rand_tz(rng)
+    c["norm"] = NORM
+    if c["fn"] == "t12_tstrf":
+        c["v"] = [rng.randint(0, 23), rng.randint(0, 59), rng.randint(0, 59),
+                  rng.choice([0, 1, 999999, rng.randrange(10**6)])]
+        c["gyear"] = 1900
+        return c
+    c["kind"] = rng.choice(["date", "dt"])
+    y = rng.choice([1, 9, 99, 999, 1000, 1900, 2020, 9999, rng.randint(1, 999), rng.randint(1000, 9999)])
+    c["v"] = [y, rng.randint(1, 12), rng.randint(1, 28), rng.randint(0, 23), rng.randint(0, 59),
+              rng.randint(0, 59), rng.choice([0, 7, rng.randrange(10**6)])]
+    if c["kind"] == "date":
+        c["tz"] = None
+    r = rng.random()
+    if r < 0.15:
+        c["tt_override"] = rand_exc(rng)
+    elif r < 0.35:
+        oy = rng.choice([5, 999, 1999])
+        c["tt_override"] = ["ok", [oy, 3, 4, 5, 6, 7, 2, 63, rng.choice([-1, 0, 1])]]
+    else:
+        c["tt_override"] = None
+    return c
+
+
+def gyear_of(c, m):
+    """`int(time.strftime('%G', timetuple))` for the tuple the case's strftime sees (the
+    environment's answer, read from the real C library)."""
+    if c["fn"] != "t12_dstrf":
+        return 0
+    if c["tt_override"] is not None:
+        if c["tt_override"][0] != "ok":
+            return 0
+        tt = tuple(c["tt_override"][1])
+    else:
+        v = c["v"]
+        tt = tuple(m.date(*v[:3]).timetuple())
+        if c["kind"] == "dt":
+            tt = tt[:3] + (v[3], v[4], v[5]) + tt[6:]
+    try:
+        return int(REAL_STRFTIME("%G", tt))
+    except Exception:
+        return 0
+
+
+def make_tz(m, spec):
+    if spec is None:
+        return None
+    if spec[0] == "tz":
+        off = m.timedelta(microseconds=spec[1])
+        return m.timezone(off) if spec[2] is None else m.timezone(off, spec[2])
+    _, u, d, n = spec
+
+    def off(o):
+        v = outcome(o)
+        return None if v is None else m.timedelta(microseconds=v)
+    return type("TZ", (m.tzinfo,), {"utcoffset": lambda self, dt: off(u), "dst": lambda self, dt: off(d),
+                                    "tzname": lambda self, dt: outcome(n)})()
+
+
+def run_strf(c, m):
+    v = c["v"]
+    tz = make_tz(m, c["tz"])
+    if c["fn"] == "t12_tstrf":
+        obj = m.time(*v, tzinfo=tz)
+    else:
+        base = m.date if c["kind"] == "date" else m.datetime
+        ns = {}
+        if c["tt_override"] is not None:
+            spec = c["tt_override"]
+            ns["timetuple"] = lambda self, spec=spec: tuple(outcome(spec))
+        cls = type("S", (base,), ns) if ns else base
+        obj = cls(*v[:3]) if c["kind"] == "date" else cls(*v, tzinfo=tz)
+    time.strftime = fake_strftime
+    try:
+        return obj.strftime(c["fmt"])
+    finally:
+        time.strftime = REAL_STRFTIME
+
+
 def run_python(c):
     fn, m = c["fn"], IMPL[c["impl"]]
+    if fn in ("t12_dstrf", "t12_tstrf"):
+        return common.py_result(lambda: run_strf(c, m))
 
     def thunk():
         if fn == "t12_total":
@@ -110,7 +241,7 @@ def run_python(c):
                 if spec is not None:
                     ns[attr] = property(lambda self, spec=spec: num_value(outcome(spec)))
             T = type("T", (m.timedelta,), ns)
-            return bits(T(*c["td"]).total_seconds())
+            return repr(T(*c["td"]).total_seconds())
         if fn == "t12_isored":
             cls = type(m.date(2020, 1, 1).isocalendar())
             obj = cls(*c["items"])
@@ -160,6 +291,8 @@ def run_python(c):
 def prepare(c):
     """Fields the model needs that follow from the Python-side construction (not results):
     the `timezone` constructor returns `timezone.utc` for a zero offset without a name."""
+    if c["fn"] == "t12_dstrf":
+        c["gyear"] = gyear_of(c, IMPL[c["impl"]])
     if c["fn"] == "t12_tzrepr":
         c["is_utc"] = c["utc_obj"] or (c["name"] is None and c["offset"] == [0, 0, 0])
     return c
