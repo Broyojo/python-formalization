@@ -414,32 +414,31 @@ or string instance: the exact complex, and any object with `__complex__`,
 subclass is left out, since `PyComplex_AsCComplex` reads its value directly while
 `complex(x)` calls an overriding `__complex__`. -/
 def FromNumberMatchesConstructor : Prop :=
-  ∀ (R : Type) [CDouble R] (E : Env R) (x : Obj R),
-    (x.isComplexExact = true →
-      complex_from_number_impl E .complex x = actual_complex_new E .complex [x] []) ∧
+  ∀ (R : Type) [CDouble R] (E : Env R) (α : Type) (call : String → Cx R → M α) (x : Obj R),
+    (x.isComplexExact = true → ∀ s,
+      complex_from_number_impl E call .complex x s =
+        mapRes Sum.inl (actual_complex_new E .complex [x] [] s)) ∧
     (x.isComplex = false → (∀ a b, x.val ≠ .str a b) →
       (x.dcomplex ≠ .absent ∨
         (x.ti.hasNumber = true ∧ (x.nbFloat.isAbsent = false ∨ x.nbIndex.isAbsent = false))) →
-      ∀ s, mapRes Made.cval (complex_from_number_impl E .complex x s) =
-        mapRes Made.cval (actual_complex_new E .complex [x] [] s))
+      ∀ s, mapRes (Sum.elim (fun m => some m.cval) (fun _ => none))
+          (complex_from_number_impl E call .complex x s) =
+        mapRes (fun m => some (Made.cval m)) (actual_complex_new E .complex [x] [] s))
 
 theorem fromNumberMatchesConstructor_proven : FromNumberMatchesConstructor := by
-  intro R _ E x
+  intro R _ E α call x
   constructor
-  · intro h
-    funext s
+  · intro h s
     simp only [complex_from_number_impl, actual_complex_new, List.length_cons, List.length_nil,
       List.isEmpty_nil]
-    simp [h, pure, EStateM.pure]
+    simp [h, pure, EStateM.pure, mapRes]
   · intro h1 h2 h3 s
     have hexact : x.isComplexExact = false := by simp [Obj.isComplexExact, h1]
-    have hne : (TyArg.complex != TyArg.complex) = false := by decide
-    have hl : complex_from_number_impl E .complex x s =
+    have hl : complex_from_number_impl E call .complex x s =
         (do
           let cv ← PyComplex_AsCComplex E x
-          pure (PyComplex_FromCComplex cv) : M (Made R)) s := by
-      simp only [complex_from_number_impl, hexact, Bool.false_and, Bool.false_eq_true, ite_false,
-        hne]
+          pure (Sum.inl (PyComplex_FromCComplex cv)) : M (Made R ⊕ α)) s := by
+      simp only [complex_from_number_impl, hexact, Bool.false_and, Bool.false_eq_true, ite_false]
     rw [hl, actual_one_arg_body E .complex x h1 h2, asCComplex_body E x h1]
     simp only [bind, EStateM.bind, pure, EStateM.pure]
     cases ht : try_complex_special_method E x s with

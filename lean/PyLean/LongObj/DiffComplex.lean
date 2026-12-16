@@ -240,7 +240,17 @@ def run (fn : String) (j : Json) : Except String Json := do
       return ((← (a.getD 0 .null).getStr?), (← decObj 4 (a.getD 1 .null)))
     return encM encMade (actual_complex_new E (← getType j) args kw)
   | "cx_from_number" =>
-    return encM encMade (complex_from_number_impl E (← getType j) (← fieldObj j "o"))
+    -- the subclass's `__new__`: inherited, raising `KeyError('new')`, or returning the int 7
+    let mode := (getStr j "new").toOption.getD "default"
+    let call (fq : String) (c : Cx Dbl) : M Json :=
+      match mode with
+      | "raise" => do modify (Ev.call "__new__" :: ·); throw (.named "KeyError" "'new'")
+      | "other" => do modify (Ev.call "__new__" :: ·); pure (toJson "int 7")
+      | _ => encMade <$> callDefault E fq c
+    let enc : Made Dbl ⊕ Json → Json
+      | .inl m => encMade m
+      | .inr r => r
+    return encM enc (complex_from_number_impl E call (← getType j) (← fieldObj j "o"))
   | "cx_real_as" => return encM encDbl (PyComplex_RealAsDouble E (← fieldObj j "o"))
   | "cx_imag_as" => return encM encDbl (PyComplex_ImagAsDouble E (← fieldObj j "o"))
   | "cx_as_c" => return encM encCx (PyComplex_AsCComplex E (← fieldObj j "o"))

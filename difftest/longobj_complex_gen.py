@@ -403,8 +403,9 @@ def gen_case(rng):
         return c
     if fn == "cx_from_number":
         c = base(fn, o=rand_obj(rng), warnerr=rng.random() < 0.15)
-        if rng.random() < 0.3:
+        if rng.random() < 0.4:
             c["sub"] = "m.CSub"
+            c["new"] = rng.choice(["default", "default", "raise", "other"])
         return c
     if fn in ("cx_real_as", "cx_imag_as", "cx_as_c"):
         return base(fn, o=rand_obj(rng), warnerr=rng.random() < 0.15)
@@ -541,8 +542,24 @@ def run_python(c):
         o = build(c["o"])
         cls = complex
         if "sub" in c:
-            cls = type("CSub", (complex,), {"__module__": "m"})
-        return traced(lambda: enc_made(cls.from_number(o), o), c["warnerr"])
+            ns = {"__module__": "m"}
+            mode = c.get("new", "default")
+            if mode == "raise":
+                def __new__(cls, *a):
+                    TRACE.append("call __new__")
+                    raise KeyError("new")
+                ns["__new__"] = __new__
+            elif mode == "other":
+                def __new__(cls, *a):
+                    TRACE.append("call __new__")
+                    return 7
+                ns["__new__"] = __new__
+            cls = type("CSub", (complex,), ns)
+
+        def from_number():
+            r = cls.from_number(o)
+            return "int 7" if type(r) is int else enc_made(r, o)
+        return traced(from_number, c["warnerr"])
     if fn == "cx_real_as":
         o = build(c["o"])
         return traced(lambda: enc(_real_as(o)), c["warnerr"])

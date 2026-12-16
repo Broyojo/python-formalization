@@ -199,61 +199,66 @@ theorem newImplCorrection_proven : NewImplCorrection := by
 
 /-! ## `complex_from_number_impl` -/
 
-/-- `complex.from_number`, complexobject.c:1330-1346. An exact complex with `type` complex is
-the argument itself (:1334-1337). Otherwise the value is `PyComplex_AsCComplex` (:1338), so
-a complex subclass instance gives its stored value even when it overrides `__complex__`, with
-nothing run, and a string is not parsed: it fails in `PyFloat_AsDouble` with the `TypeError`
-of floatobject.c, nothing run. A subclass `type` is then called on the exact result
-(:1342-1344), which gives an instance of it with the same value. Errors of the conversion
-propagate. -/
-def FromNumberCases : Prop :=
-  ∀ (R : Type) [CDouble R] (E : Env R) (t : TyArg) (x : Obj R) (s : List Ev),
-    (x.isComplexExact = true → complex_from_number_impl E .complex x s = .ok ⟨.complex, cvalOf x, true⟩ s) ∧
-    (∀ c, x.val = .cplx c → x.exact = false →
-      complex_from_number_impl E t x s = .ok ⟨t, c, false⟩ s) ∧
+/-- `complex.from_number(number)` called on the class `t`, complexobject.c:1330-1346, for every
+object, every log, and every behaviour of the subclass call `call` (any `__new__` and
+`__init__`: it may log, raise, or return any object):
+
+* an exact complex with `t` complex is returned itself (:1334-1337), nothing run;
+* otherwise the value is `PyComplex_AsCComplex(number)` (:1338), whose exception and log
+  propagate (:1339-1341); with `t` complex a new exact complex holding it is the result
+  (:1341, :1345); with a subclass `t`, the class is called on that exact complex
+  (:1342-1344) and what it returns or raises is the result, after the conversion's log.
+
+The conversion itself reads a complex instance's stored value with nothing run, even when it
+overrides `__complex__`, and fails on a string with `PyFloat_AsDouble`'s `TypeError`
+(nothing parsed, nothing run). -/
+def FromNumberWhole : Prop :=
+  ∀ (R : Type) [CDouble R] (E : Env R) (α : Type) (call : String → Cx R → M α) (t : TyArg)
+    (x : Obj R) (s : List Ev),
+    complex_from_number_impl E call t x s =
+      (if x.isComplexExact = true ∧ t = .complex then
+        EStateM.Result.ok (Sum.inl ⟨.complex, cvalOf x, true⟩) s
+      else
+        match PyComplex_AsCComplex E x s with
+        | .error e s' => .error e s'
+        | .ok cv s' =>
+          match t with
+          | .complex => .ok (Sum.inl ⟨.complex, cv, false⟩) s'
+          | .sub fq =>
+            match call fq cv s' with
+            | .ok r s'' => .ok (Sum.inr r) s''
+            | .error e s'' => .error e s'') ∧
+    (∀ c, x.val = .cplx c → PyComplex_AsCComplex E x s = .ok c s) ∧
     (∀ a b, x.val = .str a b → x.dcomplex = .absent → x.ti.hasNumber = true →
       x.nbFloat.isAbsent = true → x.nbIndex.isAbsent = true →
-      complex_from_number_impl E t x s =
-        .error (.typeError s!"must be real number, not {pct 50 x.ti.tpName}") s) ∧
-    (∀ cv s', (x.isComplexExact && t == .complex) = false → PyComplex_AsCComplex E x s = .ok cv s' →
-      complex_from_number_impl E t x s = .ok ⟨t, cv, false⟩ s') ∧
-    (∀ e s', (x.isComplexExact && t == .complex) = false → PyComplex_AsCComplex E x s = .error e s' →
-      complex_from_number_impl E t x s = .error e s')
+      PyComplex_AsCComplex E x s = .error (.typeError s!"must be real number, not {pct 50 x.ti.tpName}") s)
 
-theorem from_number_body {R : Type} [CDouble R] (E : Env R) (t : TyArg) (x : Obj R) (s : List Ev)
-    (hx : (x.isComplexExact && t == .complex) = false) :
-    complex_from_number_impl E t x s =
-      match PyComplex_AsCComplex E x s with
-      | .ok cv s' => .ok ⟨t, cv, false⟩ s'
-      | .error e s' => .error e s' := by
-  unfold complex_from_number_impl
-  simp only [hx, Bool.false_eq_true, ite_false, bind, EStateM.bind]
-  cases h : PyComplex_AsCComplex E x s with
-  | error e s' => rfl
-  | ok cv s' =>
-    cases t with
-    | complex => rfl
-    | sub n => rfl
-
-theorem fromNumberCases_proven : FromNumberCases := by
-  intro R _ E t x s
-  refine ⟨fun h => ?_, fun c hv he => ?_, fun a b hv hd h1 h2 h3 => ?_, fun cv s' hx h => ?_,
-    fun e s' hx h => ?_⟩
-  · simp [complex_from_number_impl, h, pure, EStateM.pure]
-  · have hx : (x.isComplexExact && t == .complex) = false := by
-      simp [Obj.isComplexExact, he]
-    rw [from_number_body E t x s hx]
-    simp [PyComplex_AsCComplex, hv, pure, EStateM.pure]
-  · have hx : (x.isComplexExact && t == .complex) = false := by
-      simp [Obj.isComplexExact, Obj.isComplex, hv]
-    rw [from_number_body E t x s hx]
-    have htry := (trySpecialOutcomes_proven R E x s).1 hd
+theorem fromNumberWhole_proven : FromNumberWhole := by
+  intro R _ E α call t x s
+  refine ⟨?_, fun c hv => ?_, fun a b hv hd h1 h2 h3 => ?_⟩
+  · by_cases h : x.isComplexExact = true ∧ t = .complex
+    · obtain ⟨h1, h2⟩ := h
+      subst h2
+      simp [complex_from_number_impl, h1, pure, EStateM.pure]
+    · rw [if_neg h]
+      have hx : (x.isComplexExact && t == .complex) = false := by
+        cases hc : x.isComplexExact <;> cases t <;> simp_all
+      simp only [complex_from_number_impl, hx, Bool.false_eq_true, ite_false, bind, EStateM.bind]
+      cases hA : PyComplex_AsCComplex E x s with
+      | error e s' => rfl
+      | ok cv s' =>
+        cases t with
+        | complex => rfl
+        | sub fq =>
+          show (Sum.inr <$> call fq (PyComplex_FromCComplex cv).cval) s' = _
+          simp only [Functor.map, EStateM.map, PyComplex_FromCComplex]
+          cases call fq cv s' <;> rfl
+  · simp [PyComplex_AsCComplex, hv, pure, EStateM.pure]
+  · have htry := (trySpecialOutcomes_proven R E x s).1 hd
     simp only [PyComplex_AsCComplex, hv, bind, EStateM.bind, htry, PyFloat_AsDouble, h1, h2, h3,
       Bool.not_true, Bool.false_or, ite_true, Bool.true_and, Bool.not_false, Bool.false_eq_true,
       ite_false]
     rfl
-  · rw [from_number_body E t x s hx, h]
-  · rw [from_number_body E t x s hx, h]
 
 /-! ## `_Py_c_abs` -/
 

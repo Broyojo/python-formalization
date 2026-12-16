@@ -639,18 +639,28 @@ def actual_complex_new (E : Env R) (type : TyArg) (args : List (Obj R))
               throw (.typeError
                 s!"complex() argument must be a string or a number, not {arg.ti.fqName}")
 
-/-- `complex_from_number_impl`, lines 1329-1346. A subclass is built by calling
-it on the exact result, which reaches `actual_complex_new` when the subclass
-does not override `__new__`, the case modelled here. -/
-def complex_from_number_impl (E : Env R) (type : TyArg) (number : Obj R) : M (Made R) :=
+/-- `complex_from_number_impl`, lines 1330-1346. For a subclass `type`,
+`PyObject_CallOneArg(type, result)` (:1342-1344) calls the class: its `__new__` and
+`__init__` are Python code that can run anything, raise, or return any object at all.
+`call fq c` is that call, for the class named `fq`, on the new exact complex `result`
+holding `c`; whatever it returns (`α`) or raises is the result, and the exact `result`
+is dropped (`Py_SETREF`). A subclass that keeps `complex.__new__` makes `call` reach
+`actual_complex_new` (`callDefault`). `inl` is an object made here. -/
+def complex_from_number_impl {α : Type} (E : Env R) (call : String → Cx R → M α)
+    (type : TyArg) (number : Obj R) : M (Made R ⊕ α) :=
   if number.isComplexExact && type == TyArg.complex then
-    pure ⟨.complex, cvalOf number, true⟩
+    pure (.inl ⟨.complex, cvalOf number, true⟩)
   else do
     let cv ← PyComplex_AsCComplex E number
     let result := PyComplex_FromCComplex cv
-    if type != TyArg.complex then
-      actual_complex_new E type [mkComplex result.cval] []
-    else pure result
+    match type with
+    | .sub fq => .inr <$> call fq result.cval
+    | .complex => pure (.inl result)
+
+/-- Calling a subclass of `complex` that does not override `__new__` or `__init__` on an
+exact complex: `type.__call__` reaches `complex.__new__`, `actual_complex_new`. -/
+def callDefault (E : Env R) (fq : String) (c : Cx R) : M (Made R) :=
+  actual_complex_new E (.sub fq) [mkComplex c] []
 
 end obj
 

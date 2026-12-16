@@ -9,6 +9,7 @@ import PyLean.LongObj.ComplexParseTwin
 import PyLean.LongObj.ComplexParseWrap
 import PyLean.LongObj.ComplexStrtodSpec
 import PyLean.LongObj.ComplexExact
+import PyLean.LongObj.ComplexPowWhole
 
 /-!
 Registry entries for `Objects/complexobject.c`, CPython 3.15.2.
@@ -116,6 +117,12 @@ def entriesComplex : List Entry := [
     statement := "For every CDouble instance and libm, _Py_c_pow with a zero exponent returns 1 before looking at the base, and a zero base with a nonzero exponent returns 0, with EDOM exactly when the exponent has a nonzero imaginary part or a negative real part."
     source := "complexobject.c:314-323"
     status := .proven, prop := ``CPowBranches, thm := some ``cPowBranches_proven },
+  { id := "complex-cpow-whole", pyFile := complexFile
+    pyFns := ["_Py_c_pow"]
+    statement := "For every C double instance, every C library (hypot, pow, atan2, exp, log, cos, sin as environment functions that return a value and may write errno), every base and exponent and every incoming errno, _Py_c_pow is cpowSpec: 1+0j with errno untouched for a zero exponent; 0j for a zero base, with EDOM exactly when the exponent's imaginary part is != 0 or its real part < 0; otherwise pow(hypot(a), b.real) times exp(-atan2(a.imag, a.real) * b.imag) when b.imag != 0, at the angle atan2(...) * b.real plus b.imag * log(hypot(a)) when b.imag != 0, times cos and sin of that angle, with errno the last write among the calls made (or the incoming one) through _Py_ADJUST_ERANGE2: ERANGE for an infinite part if nothing else was written, ERANGE cleared otherwise."
+    source := "complexobject.c:310-339; Include/internal/pycore_pymath.h:45-57"
+    status := .proven, prop := ``CPowWhole, thm := some ``cPowWhole_proven
+    notes := "No libm property is assumed: libm results are platform-defined, so the statement fixes which calls are made, on which arguments, in which order, and how their values and errno writes combine. Wrong powers rejected (checked on 3.15.2 with _testcapi._py_c_pow and **): EDOM only for w.real < 0 misses 0j ** 1j (cpow_zero_witness); dropping the b.imag != 0 branch gives 1+0j for (1+1j) ** 1j, not 0.4288+0.1549j (cpow_imag_witness); atan2 with its arguments swapped gives 0.707-0.707j for (-1+0j) ** 0.5, not 6.1e-17+1j (cpow_arg_witness); no _Py_ADJUST_ERANGE2 makes (1e-200+0j) ** 2.5 raise OverflowError from glibc's underflow ERANGE, not give 0j (cpow_adjust_witness)." },
   { id := "complex-pow-one-never-raises", pyFile := complexFile
     pyFns := ["complex_pow"]
     statement := "At binary64, x ** 1 does not raise."
@@ -327,11 +334,11 @@ def entriesComplex : List Entry := [
     statement := "complex(cr, ci) with complex arguments is (cr.real - ci.imag) + (ci.real + cr.imag)j, with a DeprecationWarning for each complex argument, real first; complex(x, ci) for a float x is (x - ci.imag) + ci.real j; complex(cr, y) is cr.real + (y + cr.imag)j; complex(real=cr) keeps cr; a DeprecationWarning made an error is the result; a real argument whose __complex__ returns an exact complex and whose type has nb_float is used without a warning."
     source := "complexobject.c:1189-1317 (the correction of :1310-1315, the warnings of :1264-1268 and :1288-1292, __complex__ at :1206)"
     status := .proven, prop := ``NewImplCorrection, thm := some ``newImplCorrection_proven },
-  { id := "complex-from-number-cases", pyFile := complexFile, pyFns := ["complex_from_number_impl"]
-    statement := "complex.from_number(x) is x itself for an exact complex and type complex; a complex subclass instance gives its stored value, overriding __complex__ or not, with nothing run; a string is not parsed and raises PyFloat_AsDouble's TypeError; a subclass type gets an instance of itself with the converted value; conversion errors propagate."
+  { id := "complex-from-number-whole", pyFile := complexFile, pyFns := ["complex_from_number_impl"]
+    statement := "For every class argument, object, log and behaviour of the subclass call (a __new__ or __init__ that logs, raises or returns any object), complex.from_number is: the argument itself for an exact complex and type complex, nothing run; otherwise PyComplex_AsCComplex's exception and log, or a new exact complex of its value for type complex, or for a subclass type whatever calling the class on that exact complex returns or raises, after the conversion's log. The conversion reads a complex instance's stored value with nothing run and fails on a string with PyFloat_AsDouble's TypeError."
     source := "complexobject.c:1330-1346"
-    status := .proven, prop := ``FromNumberCases, thm := some ``fromNumberCases_proven
-    notes := "A subclass type is called on the exact result (:1342-1344); the model covers a subclass that does not override __new__." },
+    status := .proven, prop := ``FromNumberWhole, thm := some ``fromNumberWhole_proven
+    notes := "PyObject_CallOneArg(type, result) of :1343 is the call parameter, as float_from_number_impl models its cls(result). Checked on 3.15.2: a subclass whose __new__ raises KeyError makes S.from_number(1) raise it, where building the instance directly would not; a __new__ returning (7, 'complex') is returned as it is and shows that the class gets the exact result, not the argument; complex.from_number(U(1, 2)) for a subclass U is a new exact complex, not the argument; complex.from_number(V(1, 2)) with V.__complex__ returning 5j is (1+2j)." },
   { id := "complex-cabs-branches", pyFile := complexFile, pyFns := ["_Py_c_abs"]
     statement := "For every C double instance, libm and incoming errno, _Py_c_abs gives |real| or |imag| for an infinite part (real first) and clears errno, a NaN with errno untouched for a NaN part and no infinite part, and hypot for finite parts, with ERANGE exactly when hypot is not finite."
     source := "complexobject.c:368-397 (C99 rules in the comment of :374-376)"
