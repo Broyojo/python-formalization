@@ -11,6 +11,7 @@ ones (the all-code-point table sweeps). Each slice edits its own section only.
 """
 
 import os
+import re
 import struct
 import sys
 
@@ -1747,6 +1748,13 @@ FMT_INTS = [0, 1, -1, 2, 9, 10, 99, 100, 255, 256, 999, 1000, 1234567, -1234567,
             10 ** 4299, 10 ** 4300 - 1, 10 ** 4300, -10 ** 4300, 16 ** 40]
 
 
+# DOUBLE_TO_STRING_PRECISION_MAX, pystrtod.c:411: PyOS_double_to_string refuses a larger precision
+# (3.15, pystrtod.c:1246-1251) before formatting anything.
+DTS_MAX = 2 ** 31 - 1 - 1024
+DTS_PRECS = ["." + str(DTS_MAX), "." + str(DTS_MAX + 1), "." + str(DTS_MAX + 2), "." + str(2 ** 31 - 2),
+             "." + str(DTS_MAX + 1) + "_", "." + str(DTS_MAX) + ",", "." + str(2 ** 63 - 1), "." + str(2 ** 63)]
+
+
 def fmt_spec(rng):
     r = rng.random()
     if r < 0.25:
@@ -1760,7 +1768,7 @@ def fmt_spec(rng):
     width = rng.choice(["", "", "1", "5", "12", "30", chr(0x663), "007", str(2 ** 63), "9" * 30])
     group = rng.choice(["", "", "", ",", "_", ",_", "_,"])
     prec = rng.choice(["", "", "", ".", ".3", ".0", ".,", "._", ".3,", ".3_", "._,", ".,_",
-                       "." + str(2 ** 31), "." + "9" * 30])
+                       "." + str(2 ** 31), "." + "9" * 30] + ([rng.choice(DTS_PRECS)] if rng.random() < 0.3 else []))
     typ = rng.choice(["", "", "d", "b", "o", "x", "X", "n", "c", "s", "e", "f", "g", "%", "\x00",
                       "q", "\xe9", "€", "dd"])
     return fill + align + sign + z + alt + zero + width + group + prec + typ
@@ -1820,7 +1828,7 @@ def float_spec(rng):
     group = rng.choice(["", "", "", ",", "_", ",_", "_,"])
     prec = rng.choice(["", "", ".", ".0", ".1", ".2", ".3", ".6", ".10", ".17", ".20", ".50", ".350", ".1100",
                        ".,", "._", ".3,", ".3_", ".7,", ".10_", ".20_", "._,", ".,_", "." + str(2 ** 31),
-                       "." + str(2 ** 31 - 1), "." + "9" * 30])
+                       "." + str(2 ** 31 - 1), "." + "9" * 30] + DTS_PRECS)
     typ = rng.choice(["", "", "e", "E", "f", "F", "g", "G", "n", "%", "\x00", "r", "q", "d"])
     return fill + align + sign + z + alt + zero + width + group + prec + typ
 
@@ -1942,9 +1950,20 @@ def gen_fmt_percent_315(rng):
         fmt = pre + rng.choice(["%", "%5", "%.", "%.3", "%-", "%l", "%h", "%L", "%5.", "%*", "%.*", "%5l", "%#0"])
         args = {"k": "tuple", "items": [pct_enc(rng.choice([1, 2.5, "s", None])) for _ in range(rng.randint(0, 2))]}
     elif r == 6:    # sizes
-        fmt = rng.choice(["%99999999999999999999d", "%9223372036854775807d", "%9223372036854775808d",
-                          "%.99999999999d", "%.2147483648d", "%.2147483647d", "x%99999999999999999999d"])
-        args = {"k": "tuple", "items": [pct_enc(7)]}
+        if rng.random() < 0.5:
+            fmt = rng.choice(["%99999999999999999999d", "%9223372036854775807d", "%9223372036854775808d",
+                              "%.99999999999d", "%.2147483648d", "%.2147483647d", "x%99999999999999999999d"])
+            args = {"k": "tuple", "items": [pct_enc(7)]}
+        else:   # around PyOS_double_to_string's bound, literal or from `*`
+            p = rng.choice([DTS_MAX, DTS_MAX + 1, DTS_MAX + 2, 2 ** 31 - 2, 2 ** 31 - 1, 2 ** 31])
+            conv = rng.choice("eEfFgG")
+            x = rng.choice([7, 0.0, -0.0, 1.5, 0.1, -2.5, 1e300, 5e-324, float("inf"), float("nan")])
+            if rng.random() < 0.5:
+                fmt = rng.choice(["", "x"]) + "%" + rng.choice(["", "-", "+", "#", "10"]) + "." + str(p) + conv
+                args = {"k": "tuple", "items": [pct_enc(x)]}
+            else:
+                fmt = rng.choice(["", "x"]) + "%" + rng.choice(["", "-", "+", "#", "10"]) + ".*" + conv
+                args = {"k": "tuple", "items": [pct_enc(p), pct_enc(x)]}
     elif r == 7:    # the sizes of `*`, and a value for each
         fmt = pre + rng.choice(["%*d", "%*s", "%.*d", "%.*s", "%*.*d", "%-*d", "%0*d"])
         vals = [rng.choice(PCT_BIG_315), rng.choice([0, 1, 5, 7, -1] + PCT_BIG_315), 3, "s"]
@@ -4146,6 +4165,12 @@ def digit_runs(s):
     return runs
 
 
+def short_g(spec):
+    """A spec or directive whose type keeps no trailing zeros: g, G, n or none, without '#'."""
+    t = spec.rstrip(",_")
+    return "#" not in spec and (t == "" or t[-1] in "gGn" or unicodedata.decimal(t[-1], None) is not None)
+
+
 def size_ok(c):
     fn = c["fn"]
     if fn == "meth_pad":
@@ -4156,20 +4181,30 @@ def size_ok(c):
         n, length = c["n"], len(c["s"])
         return n <= 0 or length * n <= SIZE_CAP or (length > 0 and length * n > sys.maxsize)
     if fn in ("fmt_int", "fmt_str", "fmt_float", "fmt_complex"):
-        # A precision pads a float, or an int given a float type, with zeros. Above INT_MAX it
-        # is an error, which is the behaviour being tested.
-        return all(number_ok(v) if not dotted else (v <= SIZE_CAP or v > 2 ** 31 - 1)
-                   for v, dotted in digit_runs(s_of(c["spec"])))
+        # A precision pads a float, or an int given a float type, with zeros. Above INT_MAX - 1024
+        # it is an error (PyOS_double_to_string's, or the caller's above INT_MAX), which is the
+        # behaviour being tested; at INT_MAX - 1024 itself only 'g', 'G', 'n' and no type without
+        # '#' stay in, which drop the trailing zeros.
+        spec = s_of(c["spec"])
+        return all(number_ok(v) if not dotted else
+                   (v <= SIZE_CAP or v > DTS_MAX or (v == DTS_MAX and short_g(spec)))
+                   for v, dotted in digit_runs(spec))
     if fn == "fmt_percent":
         fmt = s_of(c["fmt"])
         # A precision above INT_MAX is refused, and so is one %d cannot pad: nothing gets built.
+        # One float directive past INT_MAX - 1024 is refused by PyOS_double_to_string; at it,
+        # only %g and %G without '#' build a short text.
+        one_float = re.fullmatch(r"x?%[-+#0-9]*\.(\d+|\*)[eEfFgG]", fmt) is not None
         if not all(number_ok(v) if not dotted else
-                   v <= SIZE_CAP or v > 2 ** 31 - 1 or (v == 2 ** 31 - 1 and fmt.endswith("d"))
+                   v <= SIZE_CAP or v > 2 ** 31 - 1 or (v == 2 ** 31 - 1 and fmt.endswith("d")) or
+                   (one_float and (v > DTS_MAX or (v == DTS_MAX and short_g(fmt))))
                    for v, dotted in digit_runs(fmt)):
             return False
         items = c["args"].get("items", [c["args"].get("item")])
         ints = [pct_dec(o) for o in items if c["args"]["k"] == "tuple" and o["t"] == "int"]
         only_prec = fmt.count("*") == fmt.count(".*")
+        if "*" in fmt and one_float and ints and ints[0] > SIZE_CAP:
+            return ints[0] > DTS_MAX or (ints[0] == DTS_MAX and short_g(fmt))
         return "*" not in fmt or all(number_ok(v) or (only_prec and abs(v) >= 2 ** 31) for v in ints)
     return True
 
