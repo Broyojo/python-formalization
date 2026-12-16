@@ -204,7 +204,7 @@ def MakeDataclassLoop (E : DcEnv σ O) (M : MkEnv σ O) : Prop :=
   (∀ (v : O) (n : Nat) (s : σ), unpackN E M v n s =
     thenR (catchR (E.iter v s) fun e s1 =>
         if E.catches e "TypeError" && M.noIterSeq v then
-          .error (.typeError (String.ofList ("cannot unpack non-iterable ".toList ++ (E.tpName v).take 200 ++
+          .error (.typeError (String.ofList ("cannot unpack non-iterable ".toList ++ UnicodeObj.takeUtf8 200 (E.tpName v) ++
             " object".toList))) s1
         else .error e s1) fun it s1 =>
       thenR (unpackItems E it n n [] s1) fun xs s2 =>
@@ -484,6 +484,15 @@ theorem makeDataclassInner_proven (E : DcEnv σ O) (M : MkEnv σ O) : MakeDatacl
   · intro c ns s; simp only [execBodyBody, bindR, pure_apply] <;> mk_close
   · intro module s
     simp only [moduleOf, bindR, iteApp, pure_apply, throw_apply, catchR_tryCatch] <;> mk_close
+
+/-- The name in the unpacking `TypeError` is `%.200s` of `tp_name`, counted in UTF-8 bytes with a straddling
+character dropped: on 3.15.2, `make_dataclass('D', [C()])` for a class `C` with only `__len__` (returning 2) named `'A'*199+'é'` says
+`cannot unpack non-iterable <name> object` with `'A'*199` as the name, and for `'é'*120` (240 bytes) with `'é'*100`. Cutting 200
+characters would keep the `'é'` of the first and 120 of the second. -/
+theorem unpack_tpName_bytes :
+    UnicodeObj.takeUtf8 200 "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAé".toList = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA".toList ∧
+    UnicodeObj.takeUtf8 200 "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé".toList = "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé".toList := by
+  constructor <;> decide +kernel
 
 /-- `make_dataclass`, every outcome of the body and of each phase. -/
 def MakeDataclassExact : Prop :=

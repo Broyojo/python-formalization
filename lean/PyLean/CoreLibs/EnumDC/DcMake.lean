@@ -1,6 +1,7 @@
 import PyLean.CoreLibs.EnumDC.DcSlots
 import PyLean.CoreLibs.EnumDC.DcHashTab
 import PyLean.CoreLibs.EnumDC.Dataclass
+import PyLean.UnicodeObj.FormatSpec
 
 /-!
 `make_dataclass` of `Lib/dataclasses.py` (CPython 3.15.2, :1649-1773), as phases composed in the order of the body by
@@ -133,7 +134,10 @@ def unpackItems (E : DcEnv σ O) (it : O) (n : Nat) : Nat → List O → PyS σ 
 
 /-- `a, b, = v` / `a, b, c = v` (`UNPACK_SEQUENCE`, `_PyEval_UnpackIterableStackRef`, Python/ceval.c:2358-2425 with
 `argcntafter = -1`): `iter(v)`, whose `TypeError` (or subclass) for a type with neither `tp_iter` nor the sequence
-protocol becomes `TypeError('cannot unpack non-iterable <tp_name> object')` (:2369-2378); `n` items; one more `next`,
+protocol becomes `TypeError('cannot unpack non-iterable <tp_name> object')` (:2369-2378), `%.200s` of `tp_name`:
+`unicode_fromformat_write_utf8` (Objects/unicodeobject.c:2623-2661) reads at most 200 bytes and drops a UTF-8 sequence
+cut at byte 200, so the name is the longest prefix of whole characters whose UTF-8 fits in 200 bytes
+(`UnicodeObj.takeUtf8 200`); `n` items; one more `next`,
 which must end the iterator, else `ValueError('too many values to unpack (expected n, got size)')` for an exact
 `list`, `tuple` or `dict` larger than `n`, `ValueError('too many values to unpack (expected n)')` otherwise
 (:2407-2425). The specialized forms of `UNPACK_SEQUENCE` run only for an exact `tuple`/`list` of exactly `n` items,
@@ -141,7 +145,7 @@ where they give the same items. -/
 def unpackN (E : DcEnv σ O) (M : MkEnv σ O) (v : O) (n : Nat) : PyS σ (List O) := do
   let it ← tryCatch (E.iter v) fun e =>
     if E.catches e "TypeError" && M.noIterSeq v then
-      throw (.typeError (String.ofList ("cannot unpack non-iterable ".toList ++ (E.tpName v).take 200 ++
+      throw (.typeError (String.ofList ("cannot unpack non-iterable ".toList ++ UnicodeObj.takeUtf8 200 (E.tpName v) ++
         " object".toList)))
     else throw e
   let xs ← unpackItems E it n n []
