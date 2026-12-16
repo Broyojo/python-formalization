@@ -534,20 +534,30 @@ def excEntries : List Entry := [
     "_PyException_AddNote: a non-exception is TypeError with the full tp_name; then the clinic wrapper's str check, a raising __notes__ lookup, the not-a-list TypeError, or the note appended."
     "exceptions.c:4645-4658; Objects/clinic/exceptions.c.h:96-98" ``PyExceptionAddNoteWhole ``pyExceptionAddNoteWhole_proven,
   r "typeobj-exc-str-no-crash" ["BaseException_str"]
-    "From every reachable state, whatever e.args assignments a __str__ of args[0] makes, BaseException_str never reads a freed object."
+    "From every reachable state where e.args has exactly one item, whatever e.args assignments a __str__ of that item makes, BaseException_str never reads a freed object."
     "invariant: no crash from pure-Python code" ``BaseStrC.BaseExceptionStrNoCrash ``BaseStrC.baseExceptionStrNoCrash_refuted
     "typeobj-exc-str-borrowed-arg-free"
-    "Counterexample: e = Exception(S()) where S.__str__ runs e.args = () and returns 1; PyObject_Str formats %T with the freed item.",
+    "Counterexample: e = Exception(S()) where S.__str__ runs e.args = () and returns 1; the item is held only by the old tuple, and PyObject_Str formats %T with it after the method's frame freed it (object.c:833-835).",
   r "typeobj-exc-repr-no-crash" ["BaseException_repr"]
-    "From every reachable state, BaseException_repr never reads a freed object."
+    "From every reachable state where e.args has exactly one item, BaseException_repr never reads a freed object."
     "invariant: no crash from pure-Python code" ``BaseStrC.BaseExceptionReprNoCrash ``BaseStrC.baseExceptionReprNoCrash_refuted
     "typeobj-exc-str-borrowed-arg-free"
-    "Counterexample: the same state with __repr__; the %R of PyUnicode_FromFormat is PyObject_Repr of the borrowed item.",
+    "Counterexample: the same state with __repr__; the %R of PyUnicode_FromFormat is PyObject_Repr of the borrowed item (object.c:791-793).",
   r "typeobj-exc-keyerror-str-no-crash" ["KeyError_str"]
-    "From every reachable state, KeyError_str never reads a freed object."
+    "From every reachable state where e.args has exactly one item, KeyError_str never reads a freed object."
     "invariant: no crash from pure-Python code" ``BaseStrC.KeyErrorStrNoCrash ``BaseStrC.keyErrorStrNoCrash_refuted
     "typeobj-exc-str-borrowed-arg-free"
     "Counterexample: KeyError(S()) with the same __repr__.",
+  p "typeobj-exc-str-no-crash-else" ["BaseException_str"]
+    "From every reachable state, whatever e.args assignments the items' methods make: with no argument or two or more, BaseException_str never reads a freed object (tuple_repr's Py_ReprEnter holds the tuple and its items); with one argument that has a reference besides e.args, neither."
+    "invariant: no crash from pure-Python code; tupleobject.c:298, :346, :351; object.c:3136" ``BaseStrC.BaseExceptionStrNoCrashElse ``BaseStrC.baseExceptionStrNoCrashElse_proven
+    "Heap model: ext references plus one per occurrence in a live tuple; methods act by e.args = (items). TwoArgsRaise checks the reproducer's two-argument state raises TypeError, as 3.15.2 does under -X dev.",
+  p "typeobj-exc-repr-no-crash-else" ["BaseException_repr"]
+    "From every reachable state: with no argument or two or more, BaseException_repr never reads a freed object; with one argument that has a reference besides e.args, neither."
+    "invariant: no crash from pure-Python code; tupleobject.c:290-292, :298, :346, :351" ``BaseStrC.BaseExceptionReprNoCrashElse ``BaseStrC.baseExceptionReprNoCrashElse_proven,
+  p "typeobj-exc-keyerror-str-no-crash-else" ["KeyError_str"]
+    "From every reachable state: with no argument or two or more (BaseException_str), KeyError_str never reads a freed object; with one argument that has a reference besides e.args, neither."
+    "invariant: no crash from pure-Python code; exceptions.c:3031-3034" ``BaseStrC.KeyErrorStrNoCrashElse ``BaseStrC.keyErrorStrNoCrashElse_proven,
 ]
 
 end PyLean.TypeObj
