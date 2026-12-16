@@ -944,7 +944,7 @@ def entries : List Entry := [
   { id := "corelibs-abc-abstractmethod"
     pyFile := abcFile
     pyFns := ["abstractmethod"]
-    statement := "abstractmethod asks type(funcobj).__setattr__ to store __isabstractmethod__ = True on funcobj; its exception propagates, otherwise funcobj itself is returned; with object.__setattr__ the flag is in the object's __dict__ and nothing else changes, and an object with no __dict__ is an AttributeError."
+    statement := "abstractmethod asks type(funcobj).__setattr__ to store __isabstractmethod__ = True on funcobj; its exception propagates, otherwise funcobj itself is returned; for an object whose type uses the generic object.__setattr__ with an instance __dict__ (e.g. a plain function), the flag lands in that __dict__ and nothing else changes, and an object with no __dict__ is an AttributeError (other types follow their own __setattr__, as modelled)."
     source := "docstring of abstractmethod"
     status := .proven
     prop := ``AbstractmethodMarks

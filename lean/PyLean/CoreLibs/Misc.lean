@@ -403,7 +403,7 @@ def contextlibEntries : List Entry := [
     statement := "A decorated plain function is its body inside with self._recreate_cm(); a failing recreation does not run the function."
     source := "docstring of ContextDecorator"
     status := .proven, prop := ``Contextlib.DecoratorIsWith, thm := some ``Contextlib.decoratorIsWith_proven
-    notes := "The plain-function branch of ContextDecorator.__call__ with a recreation that succeeds; misc-ctx-decorator-call covers the whole method." },
+    notes := "The plain-function branch of ContextDecorator.__call__, including a failing recreation; misc-ctx-decorator-call covers the whole method." },
   { id := "misc-ctx-decorator-call", pyFile := "Lib/contextlib.py"
     pyFns := ["ContextDecorator.__call__"]
     statement := "ContextDecorator.__call__ tests isasyncgenfunction, iscoroutinefunction, isgeneratorfunction in that order, any of which may raise, then update_wrapper on the inner function of the first kind that matched; the plain inner runs func inside with self._recreate_cm(); the generator, coroutine and async generator inners, driven by any send/throw/close requests, keep the with (and closing/aclosing of the generator) open across every suspension and exit only when the frame returns or raises, with that outcome; yield from and await forward every request to the delegate; the async generator re-yield loop forwards nothing."
