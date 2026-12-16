@@ -163,8 +163,12 @@ def resizeBuffer (A : Alloc) (x : St) (size : Nat) : St × Py Unit :=
   else realloc A x (size + 1)
 
 /-- The cells `[a, a + n)`, or `none` if one is unknown. -/
-def cells (x : St) (a n : Nat) : Option (List Nat) :=
-  (List.range n).mapM (fun i => x.buf (a + i))
+def cells (x : St) (a : Nat) : Nat → Option (List Nat)
+  | 0 => some []
+  | n + 1 =>
+    match x.buf a, cells x (a + 1) n with
+    | some c, some l => some (c :: l)
+    | _, _ => none
 
 /-- `PyUnicode_FromKindAndData(PyUnicode_4BYTE_KIND, buf + a, n)`: the empty string
 for `n = 0`; otherwise the characters are read (for the maximum) before the new string
@@ -582,7 +586,7 @@ def step (a : L) : XOp → L × Py Val
     if value.length > 0 then
       let (cfg, d) := decode cfg value
       if (d.length : Int) > ssizeMax ∨ bigOverflow d.length then
-        ({ a with ok := false, text := [], cfg := cfg },
+        ({ a with ok := false, text := [], pos := 0, cfg := cfg },
          .error (if (d.length : Int) > ssizeMax then .overflowError "new position too large" else bufTooLarge))
       else ({ a with ok := true, closed := false, text := d, pos := 0, cfg := cfg }, .ok .none)
     else ({ a with ok := true, closed := false, text := [], pos := 0, cfg := cfg }, .ok .none)
@@ -666,13 +670,15 @@ def runOps : L → List XOp → List (Py Val)
   | _, [] => []
   | a, o :: os => let (a', r) := step a o; r :: runOps a' os
 
-/-- The texts stay below `2 ^ 53` code points: every operation starts from a text
-below it, and every write adds less than half of the room left. -/
+/-- One step stays below `2 ^ 53` code points: the text, and the text plus what a
+write adds after newline translation. -/
+def Small (a : L) (o : XOp) : Prop :=
+  a.text.length < 2 ^ 53 ∧ ∀ s, o = .write s → a.text.length + (decode a.cfg s).2.length < 2 ^ 53
+
+/-- Every step of the run is `Small`. -/
 def Fits : L → List XOp → Prop
   | _, [] => True
-  | a, o :: os =>
-    a.text.length < 2 ^ 53 ∧ (∀ s, o = .write s → a.text.length + 2 * s.length < 2 ^ 53) ∧
-    Fits (step a o).1 os
+  | a, o :: os => Small a o ∧ Fits (step a o).1 os
 
 end SL
 
