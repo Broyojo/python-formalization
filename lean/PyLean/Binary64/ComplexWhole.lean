@@ -12,7 +12,7 @@ references are written from the algorithms the source cites, not from the model:
 * `cmultd` is C11 Annex G.5.1's `_Cmultd`, read case by case: no recovery unless both
   parts of the plain product are NaN, then the factor with an infinite part is boxed and the
   other factor's NaNs become zeros, and with no infinite part the overflow recovery;
-* `smithQuot` is Smith's algorithm (CACM Algorithm 116, cited at :181-185) on `fabs` of the
+* `smithQuot` is Smith's algorithm (CACM Algorithm 116, cited at :188-193) on `fabs` of the
   divisor's parts, `EDOM` for a zero divisor, and the C11 Annex G.5.2 `_Cdivd` recovery of
   infinities and zeros;
 * `smithRcQuot` is the same for a real dividend, with the imaginary part of the dividend
@@ -243,7 +243,7 @@ theorem eq_d0_isZero (x : F64) : F64.eq x d0 = x.isZero := by
 theorem eq_absLt_d0 (x : F64) : F64.eq (absLt x) d0 = x.isZero := by
   rw [eq_d0_isZero, absLt_isZero]
 
-/-- Smith's algorithm (CACM Algorithm 116, cited at complexobject.c:181-185) at binary64 with
+/-- Smith's algorithm (CACM Algorithm 116, cited at complexobject.c:188-193) at binary64 with
 C11 Annex G.5.2's recovery, and `EDOM` for a zero divisor: divide numerator and denominator
 by the divisor part of larger magnitude (`fabs`), the real one on a tie; a zero divisor gives
 `0` and `EDOM`; a NaN divisor part makes both comparisons false and the quotient `nan+nanj`.
@@ -293,18 +293,18 @@ theorem complexQuotWhole_proven : ComplexQuotWhole := fun a b => by
   rw [quot_eq_smith]; exact ⟨rfl, cSame_of_eq rfl⟩
 
 /-- `complex(1, 1) / complex(1e200, 1e200)` is `1e-200+0j`; the textbook formula of the
-comment at :172-180 squares the divisor, overflows, and gives `0j`. -/
+comment at :172-186 squares the divisor, overflows, and gives `0j`. -/
 theorem smith_scale_witness : smithQuot ⟨d1, d1⟩ ⟨e200, e200⟩ = (⟨em200, d0⟩, false) := by
   decide +kernel
 
 /-- `complex(inf, nan) / complex(1, 0)` is `inf+nanj` by the first recovery (:227-234); without
 it, `nan+nanj`. `complex(1, 1) / complex(inf, nan)` is `0j` by the second (:235-242), reached
-from the NaN branch (:220-223); without it, `nan+nanj`. -/
+from the NaN branch (:219-222); without it, `nan+nanj`. -/
 theorem smith_recovery_witness :
     (smithQuot ⟨F64.inf false, F64.qnan⟩ ⟨d1, d0⟩).1.re = F64.inf false ∧
     smithQuot ⟨d1, d1⟩ ⟨F64.inf false, F64.qnan⟩ = (⟨d0, d0⟩, false) := by decide +kernel
 
-/-- `complex(1, 1) / complex(0.0, -0.0)` sets `EDOM` with `0j` (:199-202); IEEE division would
+/-- `complex(1, 1) / complex(0.0, -0.0)` sets `EDOM` with `0j` (:200-203); IEEE division would
 give infinities. -/
 theorem smith_zero_witness : smithQuot ⟨d1, d1⟩ ⟨d0, F64.zero true⟩ = (⟨d0, d0⟩, true) := by
   decide +kernel

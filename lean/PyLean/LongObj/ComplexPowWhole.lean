@@ -111,7 +111,7 @@ theorem cpow_zero_witness :
       (⟨CDouble.one, CDouble.zero⟩, Errno.ok) := by decide +kernel
 
 /-- A libm with `pow` 1, `exp` 2, `cos` 1 and `sin` 0: `(1+1j) ** 1j` has modulus
-`pow * exp = 2`, so a power that drops the `w.imag != 0` branch of :330-333 (giving `1`)
+`pow * exp = 2`, so a power that drops the `w.imag != 0` branch of :329-332 (giving `1`)
 fails; on 3.15.2 `(1+1j) ** 1j` is `0.4288290062943678+0.15487175246424678j`, not `1+0j`. -/
 def toyExp : Libm Dbl where
   hypot _ _ := (d1, none)

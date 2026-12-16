@@ -10,6 +10,7 @@ import PyLean.LongObj.ComplexParseWrap
 import PyLean.LongObj.ComplexStrtodSpec
 import PyLean.LongObj.ComplexExact
 import PyLean.LongObj.ComplexPowWhole
+import PyLean.LongObj.ComplexParseWhole
 
 /-!
 Registry entries for `Objects/complexobject.c`, CPython 3.15.2.
@@ -344,6 +345,12 @@ def entriesComplex : List Entry := [
     source := "complexobject.c:368-397 (C99 rules in the comment of :374-376)"
     status := .proven, prop := ``CAbsBranches, thm := some ``cAbsBranches_proven
     notes := "The NaN branch contradicts the comment on :370 (otherwise errno = 0); complex_abs clears errno first (:801), so it is not visible." },
+  { id := "complex-parse-whole", pyFile := complexFile
+    pyFns := ["complex_from_string_inner"]
+    statement := "For every float conversion that consumes only what is there, every string and every length, complex_from_string_inner is parseSpec: blanks, an optional '(' and blanks, one of <float>, <float>j, <float><signed-float>j, <float><sign>j, <sign>j, j with the values (z, 0), (0, z), (z, y), (z, +-1), (0, +-1), (0, 1) where z and y are what the conversion returns, blanks, the matching ')' and blanks when there was a '(', and the text read must reach len exactly; every failure, a missing ')' or 'j', an unread rest or a NUL before len, is ValueError('complex() arg is a malformed string')."
+    source := "complexobject.c:951-1071 (the forms of the comment at :970-988, parse_error at :1067-1069)"
+    status := .proven, prop := ``ParseWhole, thm := some ``parseWhole_proven
+    notes := "The hypothesis is StrtodSpec.le_length: PyOS_string_to_double's end pointer stays in the string. MemoryError from _Py_dg_strtod's allocator (:996-997, :1009-1010) is not modelled. Checked on 3.15.2 and pinned by parse_witnesses at binary64: '(1]', '1+' and '1j\\x00' are malformed, '2j' is 2j (not 2+0j), ' 1 ' is 1+0j, '-nan' keeps its sign bit." },
   { id := "complex-float-strings-are-complex-strings", pyFile := complexFile
     pyFns := ["complex_from_string_inner", "complex_subtype_from_string"]
     statement := "Every string float() accepts, complex() accepts as the same real number with a zero imaginary part, on any strtod satisfying StrtodSpec."
