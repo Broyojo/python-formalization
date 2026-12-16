@@ -78,6 +78,9 @@ def getArgs (j : Json) : Except String FArgs := do
   | "tuple" =>
     let arr ← (← field j "items").getArr?
     return .tuple (← arr.toList.mapM getObj)
+  | "tuplesub" =>
+    let arr ← (← field j "items").getArr?
+    return .tupleSub (← getStr j "name") (← arr.toList.mapM getObj)
   | "dict" =>
     let arr ← (← field j "items").getArr?
     return .dict (← arr.toList.mapM fun e => do

@@ -2184,7 +2184,21 @@ def po_args(a):
         return tuple(po_dec(o) for o in a["items"])
     if a["k"] == "single":
         return po_dec(a["item"])
+    if a["k"] == "dict":
+        return {s_of(k): po_dec(v) for k, v in a["items"]}
+    if a["k"] == "tuplesub":
+        # __getitem__ is never called: PyTuple_GetItem reads the items
+        ns = {"__getitem__": lambda self, i: "overridden"} if a.get("gi") else {}
+        return type(a["name"], (tuple,), ns)(po_dec(o) for o in a["items"])
     py = a["py"]
+    if py == "dictsub":
+        miss = a["missing"]
+        ns = {}
+        if miss is not None:
+            def __missing__(self, k):
+                raise po_exc_dec(miss)
+            ns["__missing__"] = __missing__
+        return type("D", (dict,), ns)({s_of(k): po_dec(v["ok"]) for k, v in a["items"]})
     if py == "list":
         return [1, 2]
     if py == "bytes":
@@ -2209,6 +2223,81 @@ def po_args(a):
             raise po_exc_dec(miss)
         raise KeyError(k)
     return po_dec(a["self"], getitem)
+
+
+# The parser of unicode_format_arg_parse at its edges (fn fmt_percent_obj): keys with nested and
+# unbalanced parentheses, '*' anywhere, the format ending inside a directive or right after '%',
+# widths and precisions at Py_ssize_t / INT_MAX, length modifiers; args a tuple subclass (with and
+# without __getitem__), a dict subclass (with and without __missing__), a dict, a class with
+# __getitem__, a str, one object. No size between 2**20 and 2**47 is ever asked for.
+PP_KEYS = ["(a)", "(a)", "(a", "((a))", "(a(b)c)", "(()", "())", "(", "()", "(x)y)", "(€)", "((a)"]
+PP_DKEYS = ["a", "(a)", "a(b)c", "", "()", "x", "€", "(a"]
+PP_WIDTHS = ["", "", "*", "5", "0", "12", "1", "140737488355328", "9223372036854775807",
+             "9223372036854775808", "99999999999999999999", "**"]
+PP_PRECS = ["", "", ".", ".*", ".0", ".3", ".2147483647", ".2147483648", ".99999999999", "..", ".*.*"]
+PP_MODS = ["", "", "", "h", "l", "L", "ll", "hd"]
+PP_CONVS = list("sdrxcfaiXoeEgGu") + ["%", "q", "", "*", "(", ")", ".", "\xe9", "\x00", "'", " "]
+PP_STAR = [0, 1, -1, 3, -4, 2 ** 47, -2 ** 47, 2 ** 63 - 1, 2 ** 63, -2 ** 63, -2 ** 63 + 1,
+           "s", 2.5, True, None]
+
+
+def pp_directive(rng):
+    parts = ["(" + rng.choice(PP_DKEYS) + ")" if rng.random() < 0.2 else rng.choice(PP_KEYS)
+             if rng.random() < 0.3 else "",
+             "".join(rng.choice("-+ #0") for _ in range(rng.choice([0, 0, 1, 2, 3]))),
+             rng.choice(PP_WIDTHS), rng.choice(PP_PRECS), rng.choice(PP_MODS), rng.choice(PP_CONVS)]
+    if rng.random() < 0.2:      # a '*', '%', paren or dot inserted between two parts
+        k = rng.randint(0, len(parts))
+        parts.insert(k, rng.choice(["*", "%", "(", ")", "."]))
+    if rng.random() < 0.15:     # the format ends inside the directive
+        parts = parts[:rng.randint(0, len(parts) - 1)]
+    return "%" + "".join(parts)
+
+
+def pp_obj(rng):
+    r = rng.random()
+    if r < 0.4:
+        return pct_enc(rng.choice(PP_STAR))
+    if r < 0.6:
+        return po_obj(rng)
+    return pct_enc(rng.choice(PCT_OBJS[:30]))
+
+
+def pp_args(rng, nconv):
+    r = rng.random()
+    n = max(0, nconv + rng.choice([0, 0, 1, -1]))
+    if r < 0.3:
+        return {"k": "tuple", "items": [pp_obj(rng) for _ in range(n)]}
+    if r < 0.42:
+        return {"k": "tuplesub", "name": rng.choice(["T", "Tup", "\xc9t"]), "gi": rng.random() < 0.5,
+                "items": [pp_obj(rng) for _ in range(n)]}
+    if r < 0.6:
+        return {"k": "dict", "items": [[cps_of(k), pp_obj(rng)] for k in rng.sample(PP_DKEYS, rng.randint(0, 4))]}
+    if r < 0.72:
+        items = [[cps_of(k), {"ok": pct_enc(rng.choice([0, 1, -1, 7, "a", "", 2.5, None, True, 2 ** 63]))}]
+                 for k in rng.sample(PP_DKEYS, rng.randint(0, 4))]
+        shown = repr({s_of(k): pct_dec(v["ok"]) for k, v in items})
+        miss = po_exc(rng) if rng.random() < 0.4 else None
+        return {"k": "mapping", "py": "dictsub", "items": items, "missing": miss,
+                "self": {"t": "obj", "name": "D", "base": {"k": "object"},
+                         "repr": {"ret": {"t": "str", "s": cps_of(shown)}}}}
+    if r < 0.82:
+        m = po_mapping(rng)
+        if m["py"] == "cls" and rng.random() < 0.6:
+            m["items"] = [[cps_of(k), {"ok": pp_obj(rng)}] for k in rng.sample(PP_DKEYS, rng.randint(0, 3))]
+        return m
+    return {"k": "single", "item": pp_obj(rng)}
+
+
+@gen("percent", 10)
+def gen_fmt_percent_parse(rng):
+    fmt = rng.choice(["", "", "ab", "€"])
+    for _ in range(rng.randint(1, 3)):
+        fmt += pp_directive(rng) + rng.choice(["", "", " ", "%%", "x"])
+    if rng.random() < 0.15:
+        fmt += "%"
+    nconv = fmt.count("%") - 2 * fmt.count("%%") + fmt.count("*")
+    return {"mod": "unicodeobj", "fn": "fmt_percent_obj", "fmt": cps_of(fmt), "args": pp_args(rng, nconv)}
 
 
 @run("fmt_percent_obj")

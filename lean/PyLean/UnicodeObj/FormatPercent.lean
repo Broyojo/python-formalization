@@ -282,6 +282,9 @@ def FMap.getItem (m : FMap) (key : Str) : Py FObj :=
 `__getitem__`; a `str` may be given either way), or any other object. -/
 inductive FArgs where
   | tuple (items : List FObj)
+  /-- An instance of the `tuple` subclass `name`: `PyTuple_Check` holds, and `PyTuple_GetItem` reads
+  the items whatever `__getitem__` the class defines; only `%T` tells it from a tuple. -/
+  | tupleSub (name : String) (items : List FObj)
   | dict (items : List (Str × FObj))
   | single (o : FObj)
   | mapping (self : FObj) (m : FMap)
@@ -290,6 +293,7 @@ inductive FArgs where
 /-- `%T` of `ctx->args`. -/
 def FArgs.typeName : FArgs → String
   | .tuple _ => "tuple"
+  | .tupleSub n _ => n
   | .dict _ => "dict"
   | .single o => o.typeName
   | .mapping o _ => o.typeName
@@ -320,6 +324,9 @@ structure FCtx where
   arglen : Int
   argidx : Int
   dict : Option FMap
+  /-- `%T` of `ctx->args` when `cur` does not tell it: the name of a `tuple` subclass, whose items
+  `cur` holds as a tuple. -/
+  argsType : Option String := none
   deriving Repr, DecidableEq
 
 /-- The element `ctx->args` holds when it is not a tuple. -/
@@ -452,20 +459,22 @@ def scanKey : Nat → Nat → List Nat → List Nat → Option (List Nat × List
 
 /-- `unicode_format_arg_parse`, unicode_format.c:464-671. On entry `p.rest` starts at the character
 after `%`, which the flag loop reads again (`fmtpos` has not moved), and `p.arg.ch` already holds
-it. -/
+it (`NUL`, 0, past the end: a `str` keeps a terminating `NUL`). After the key `arg->ch` is its `)`
+(:489-490). The loops run on fuel `p.rest.length + 1`, which each read takes one of. -/
 def formatArgParse (p : FParse) : Py FParse := do
   let fuel := p.rest.length + 1
   let start := p.arg.fmtstart
   let p ←
     if p.arg.ch == 40 then
       match p.ctx.dict with
-      | none => .error (.typeError s!"format requires a mapping, not {p.ctx.cur.typeName}")
+      | none => .error (.typeError
+          s!"format requires a mapping, not {p.ctx.argsType.getD p.ctx.cur.typeName}")
       | some m =>
         match scanKey fuel 1 [] p.rest.tail with
         | none => .error (.valueError s!"stray % or incomplete format key at position {start}")
         | some (key, rest) =>
           let v ← m.getItem key
-          .ok ({ p with rest := rest, arg := { p.arg with key := some key },
+          .ok ({ p with rest := rest, arg := { p.arg with key := some key, ch := 41 },
                         ctx := { p.ctx with cur := .single v, arglen := -3, argidx := -4 } } :
                 FParse)
     else if p.ctx.arglen < -1 then
@@ -733,28 +742,44 @@ def checkDictArgs (ctx : FCtx) : Py Unit :=
     .error (.typeError "not all arguments converted during string formatting")
   else .ok ()
 
+/-- A write `unicode_format_arg_format` makes itself (return value 1): `_PyLong_FormatWriter`
+(longobject.c:2219 for base 10, :2394 otherwise), `_PyUnicodeWriter_WriteASCIIString`
+(unicode_writer.c:441) and `_PyUnicodeWriter_WriteCharInline` (pycore_unicodeobject.h:129) each
+ask `_PyUnicodeWriter_Prepare` for exactly the characters written, after everything that can raise
+before it. Nothing else runs between the conversion and the write, so the check is made here, on
+the text `formatArgFormat` gives. -/
+def writeDirect (pos : Nat) (s : Str) : Py Str :=
+  if prepareFails pos s.length then .error writerNoMemory else .ok s
+
 /-- `unicode_format_arg`, unicode_format.c:975-1027, at writer position `pos`: output, what
-follows, context. -/
+follows, context. `%%` writes one character (`_PyUnicodeWriter_WriteCharInline`, :982-988). -/
 def formatArg (fmtlen pos : Nat) (rest : List Nat) (ctx : FCtx) :
     Py (Str × List Nat × FCtx) := do
   let ch := rest.headD 0
-  if ch == 37 then return ([37], rest.tail, ctx)
+  if ch == 37 then
+    let o ← writeDirect pos [37]
+    return (o, rest.tail, ctx)
   let p0 : FParse := { arg := { ch := ch, fmtstart := fmtlen - rest.length - 1 }, rest := rest,
                        exhausted := false, ctx := ctx }
   let p ← formatArgParse p0
   let (r, ctx') ← formatArgFormat p.ctx p.arg (fmtlen - p.rest.length - 1)
   let out ← match r with
-    | .direct s => pure s
+    | .direct s => writeDirect pos s
     | .viaOutput s sign => formatArgOutputW pos p.arg sign s
   checkDictArgs ctx'
   return (out, p.rest, ctx')
 
-/-- The main loop of `PyUnicode_Format`, unicode_format.c:1068-1092. -/
+/-- The main loop of `PyUnicode_Format`, unicode_format.c:1068-1092: the characters up to the next
+`%` (or the end) are written at once, `_PyUnicodeWriter_WriteSubstring` asking the writer for their
+number (unicode_writer.c:358-389); a `%` is skipped and `unicode_format_arg` reads what follows. -/
 def formatLoop (fmtlen : Nat) : Nat → List Nat → FCtx → Str → Py (Str × FCtx)
   | 0, _, _, _ => .error .modelFuel
   | _ + 1, [], ctx, out => .ok (out, ctx)
   | fuel + 1, c :: t, ctx, out => do
-    if c != 37 then formatLoop fmtlen fuel t ctx (out ++ [c])
+    if c != 37 then
+      let run := (c :: t).takeWhile (· != 37)
+      if prepareFails out.length run.length then .error writerNoMemory
+      else formatLoop fmtlen fuel ((c :: t).dropWhile (· != 37)) ctx (out ++ run)
     else
       let (o, rest, ctx') ← formatArg fmtlen out.length t ctx
       formatLoop fmtlen fuel rest ctx' (out ++ o)
@@ -773,6 +798,7 @@ def dictRepr (items : List (Str × FObj)) : Py Str := do
 the `__getitem__` of `args`, if it is a mapping that is neither a tuple nor a str. -/
 def FArgs.dictOf : FArgs → Option FMap
   | .tuple _ => none
+  | .tupleSub _ _ => none
   | .dict items => some { items := items.map fun kv => (kv.1, .ok kv.2) }
   | .single _ => none
   | .mapping self m => if self.asUnicode.isSome then none else some m
@@ -784,14 +810,20 @@ def FArgs.self : FArgs → FArgs
       | .ok s => FObj.mapping s Option.none
       | .error e => FObj.mapping [] (Option.some e))
   | .mapping o _ => .single o
+  | .tupleSub _ items => .tuple items
   | a => a
 
 /-- `PyUnicode_Format`, unicode_format.c:1031-1114. -/
 def pyUnicodeFormat (format : Str) (args : FArgs) : Py Str := do
   let (arglen, argidx) : Int × Int := match args with
     | .tuple items => (items.length, 0)
+    | .tupleSub _ items => (items.length, 0)
     | _ => (-1, -2)
-  let ctx : FCtx := { cur := args.self, arglen := arglen, argidx := argidx, dict := args.dictOf }
+  let argsType := match args with
+    | .tupleSub n _ => some n
+    | _ => none
+  let ctx : FCtx := { cur := args.self, arglen := arglen, argidx := argidx, dict := args.dictOf,
+                      argsType := argsType }
   let (out, ctx) ← formatLoop format.length (format.length + 1) format ctx []
   if ctx.argidx < ctx.arglen && ctx.dict.isNone then
     .error (.typeError (notConvertedMsg (if ctx.arglen < 0 then 0 else ctx.argidx)
