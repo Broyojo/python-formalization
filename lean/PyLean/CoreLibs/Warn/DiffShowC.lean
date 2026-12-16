@@ -3,7 +3,8 @@ import PyLean.CoreLibs.Warn.ShowC
 
 /-! `warn.cshow` cases (`corelibs_diff.py`): C `show_warning` in a fresh interpreter whose
 `warnings._showwarnmsg` is deleted. The text objects are 20 (`str` raises) and 21 (`str` is
-`'T21'`), the categories 30 (`UserWarning`), 31 (`__name__` raises) and 32 (`__name__` is 42);
+`'T21'`), the categories 30 (`UserWarning`), 31 (`__name__` raises), 32 (`__name__` is 42) and 33
+(`__name__` is object 20, whose `str` raises);
 `sys.stderr` is object 40, a recorder whose `write` raises `OSError` for the text `fail`, or
 `None`, deleted, or a str. The source line is what `get_source_line` takes from the lines `src`
 (`module_globals`, :1213-1296), and `readLine` reads the lines `file` of `wcs_m.py`. -/
@@ -20,7 +21,7 @@ def csE (fail : Option String) : Fmt.OEnv where
   truth _ := .ok true
   name k := match k with
     | 30 => .ok (.str "UserWarning") | 31 => .error (.named "RuntimeError" "cn") | 32 => .ok (.int 42)
-    | _ => .ok (.str "?")
+    | 33 => .ok (.obj 20) | _ => .ok (.str "?")
   strip _ := .ok .none
   write _ t := if some t = fail then .error (.named "OSError" "w") else .ok ()
 

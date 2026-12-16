@@ -18931,7 +18931,7 @@ def warn_run_fmtarea1(case):
 # --- C show_warning, the fallback printer (Warn/ShowC.lean, DiffShowC.lean), in a fresh interpreter
 # whose warnings._showwarnmsg is deleted: warn_explicit(text, category, filename, lineno, module='m',
 # module_globals=G) with an "always" filter. Objects: text 20 (str raises), 21 (str is 'T21');
-# categories 30 UserWarning, 31 (__name__ raises), 32 (__name__ is 42); sys.stderr a recorder
+# categories 30 UserWarning, 31 (__name__ raises), 32 (__name__ is 42), 33 (__name__ is object 20); sys.stderr a recorder
 # (its write raises OSError for the text `fail`), None, deleted, or a str. G's loader gives the lines
 # `src`; the file wcs_m.py in the working directory has the lines `file`.
 WARN_CS_CHARS = ["x", "=", "1", " ", " ", "\t", "#", "é", "　", "y"]
@@ -18945,7 +18945,7 @@ def warn_gen_csline(rng, chars):
 def warn_gen_cshow(rng):
     c = {"fn": "warn.cshow",
          "text": rng.choice([None, "hello", "", "a b", {"i": rng.choice([0, -7, 2**64])}, {"o": 20}, {"o": 21}]),
-         "category": {"o": rng.choice([30] * 8 + [31, 32])},
+         "category": {"o": rng.choice([30] * 8 + [31, 32, 33])},
          "filename": rng.choice(["wcs_m.py", "wcs_m.py", "nofile.py", "<string>", "<wcs_m.py>", "", "<x"]),
          "lineno": rng.choice([-1, 0, 1, 1, 2, 2, 3, 4, 5, 7, 2**31 - 1, -2**31]),
          "stderr": rng.choice(["rec"] * 12 + ["none", "del", "s"]),
@@ -18954,7 +18954,8 @@ def warn_gen_cshow(rng):
          "file": None if rng.random() < .2 else
          [warn_gen_csline(rng, WARN_CS_FCHARS) for _ in range(rng.randint(0, 5))] + ["end"]}
     c["fail"] = rng.choice([None] * 10 + [c["filename"], ":%d: " % c["lineno"], ": ", "\n", "  ", "UserWarning",
-                            "hello", rng.choice(c["src"])])
+                            "hello", "T21", "42", "None", rng.choice(c["src"]),
+                            rng.choice(c["file"] or ["end"]).lstrip(" \t\x0c")])
     return c
 
 
@@ -18973,13 +18974,19 @@ class W31(UserWarning, metaclass=BadName):
     pass
 class W32(UserWarning, metaclass=IntName):
     pass
+class StrName(type):
+    @property
+    def __name__(cls):
+        return T20()
+class W33(UserWarning, metaclass=StrName):
+    pass
 class T20:
     def __str__(self):
         raise ValueError("t20")
 class T21:
     def __str__(self):
         return "T21"
-OBJ = {20: T20(), 21: T21(), 30: UserWarning, 31: W31, 32: W32}
+OBJ = {20: T20(), 21: T21(), 30: UserWarning, 31: W31, 32: W32, 33: W33}
 def obj(v):
     if v is None or isinstance(v, str):
         return v
