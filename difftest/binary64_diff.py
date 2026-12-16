@@ -300,12 +300,23 @@ def py_obj(o):
     return "text"
 
 
+def type_name(rng, default):
+    """A class name: usually `default`, else one around the 50- and 200-byte cuts of `%.50s` and
+    `%.200s` of tp_name, in ASCII or with 2-, 3- or 4-byte UTF-8 characters, some straddling."""
+    if rng.random() < 0.7:
+        return default
+    c = rng.choice(["A", "\xe9", "\u20ac", "\U0001d538", "\u0436"])
+    n = rng.choice([1, 12, 13, 16, 24, 25, 26, 49, 50, 51, 66, 67, 99, 100, 101, 199, 200, 201])
+    return rng.choice(["", "x", "ab", "abc", "A" * 49, "A" * 48, "A" * 199, "A" * 198]) + c * n + rng.choice(["", "B", "\xe9"])
+
+
 def enc_asdouble_obj(rng):
     """An argument of PyFloat_AsDouble: each of its branches, floatobject.c:247-303."""
     k = rng.randrange(7)
     if k == 0:
         return {"f": edge_float(rng), "sub": "FloatSub"}
-    obj = {"o": "C", "fq": "m.C"}
+    nm = type_name(rng, "C")
+    obj = {"o": nm, "fq": "m." + nm}
     if k == 1:  # no __float__ and no __index__
         return obj
     if k == 2:
@@ -927,7 +938,8 @@ class ObjGen:
                       "mv": dict(tp="memoryview", fq="memoryview")}[kind])
         else:
             o["k"] = {"p": 1}
-            o.update(tp="C", fq="m.C")
+            nm = type_name(rng, "C")
+            o.update(tp=nm, fq="m." + nm)
             if slots and rng.random() < 0.6:
                 o["nf"] = self.slot_result(depth)
             if slots and rng.random() < 0.5:
@@ -973,7 +985,7 @@ def build(o, tracked):
     elif "mv" in k:
         v = memoryview(bytes(k["mv"]))
     else:
-        v = type("C", (), ns)()
+        v = type(o["tp"], (), ns)()
     tracked[o["id"]] = v
     return v
 

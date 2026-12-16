@@ -306,7 +306,7 @@ def FloatAsDouble : Prop :=
   (∀ n : Int, PyFloat_AsDouble (.int n) = PyLong_AsDouble n) ∧
   (∀ (t q : String) (i : Int), PyFloat_AsDouble (.other t none (some i) q) = PyLong_AsDouble i) ∧
   (∀ t q : String, PyFloat_AsDouble (.other t none none q) =
-    .error (.typeError s!"must be real number, not {t}")) ∧
+    .error (.typeError s!"must be real number, not {tpCut 50 t}")) ∧
   (∀ (t q : String) (x : F64) (i : Option Int),
     PyFloat_AsDouble (.other t (some (.float x)) i q) = .ok x) ∧
   (∀ (t q s : String) (x : F64) (i : Option Int),

@@ -174,7 +174,7 @@ def entries : List Entry := [
     source := "floatobject.c:1613-1627; Python/getargs.c:2979-2993, :2836-2870"
     status := .proven, prop := ``FloatVectorcallSpec, thm := some ``floatVectorcallSpec_proven },
   { id := "float-from-number", pyFile := floatFile, pyFns := ["float_from_number_impl"]
-    statement := "float.from_number(x) is x itself for an exact float, a new float of the value for a float subclass instance (its __float__ is not called), PyFloat_AsDouble's value or exception for anything else (a str raises TypeError), and for a subclass F, F.from_number(x) returns whatever F(value) returns."
+    statement := "float.from_number(x) is x itself for an exact float, a new float of the value for a float subclass instance (its __float__ is not called), PyFloat_AsDouble's value or exception for anything else (a str raises TypeError, its tp_name cut to 50 UTF-8 bytes), and for a subclass F, F.from_number(x) returns whatever F(value) returns."
     source := "floatobject.c:1631-1657"
     status := .proven, prop := ``FloatFromNumberSpec, thm := some ``floatFromNumberSpec_proven
     notes := "Smoke-tested on 3.15.2: float.from_number(1.5) is the same object; a subclass G whose __new__ returns 'G!' gives 'G!'; float.from_number(FO(1.0)) is 1.0 though FO.__float__ returns 9.0." },
@@ -233,12 +233,12 @@ def entries : List Entry := [
     source := "Comment at floatobject.c:356-369; Doc/library/stdtypes.rst: comparisons between numbers of different types behave as though the exact values were compared"
     status := .proven, prop := ``FloatIntCompareExact, thm := some ``floatIntCompareExact_proven },
   { id := "float-as-double", pyFile := floatFile, pyFns := ["PyFloat_AsDouble"]
-    statement := "For every object and every slot result: PyFloat_AsDouble returns a float's value (a subclass too, whatever its __float__); otherwise a __float__ that raises propagates, an exact float result is taken, a float subclass result raises the DeprecationWarning under an error filter and is taken otherwise, any other result is TypeError; with no __float__, __index__ goes through _PyNumber_Index (its exception, a non-int result or an int subclass under an error filter raising) and PyLong_AsDouble; with neither it is TypeError('must be real number, not T')."
-    source := "Doc/c-api/float.rst, PyFloat_AsDouble; floatobject.c:247-303; abstract.c:1410-1453"
+    statement := "For every object and every slot result: PyFloat_AsDouble returns a float's value (a subclass too, whatever its __float__); otherwise a __float__ that raises propagates, an exact float result is taken, a float subclass result raises the DeprecationWarning under an error filter and is taken otherwise, any other result is TypeError; with no __float__, __index__ goes through _PyNumber_Index (its exception, a non-int result or an int subclass under an error filter raising) and PyLong_AsDouble; with neither it is TypeError('must be real number, not T'), T the tp_name cut by %.50s to the whole characters whose UTF-8 fits in 50 bytes (a character straddling byte 50 dropped; witnesses 'é'*30 and 'A'*49+'é', checked on 3.15.2, in tpName_cut_bytes)."
+    source := "Doc/c-api/float.rst, PyFloat_AsDouble; floatobject.c:247-303; abstract.c:1410-1453; unicodeobject.c:2623-2661"
     status := .proven, prop := ``AsDoubleSpec, thm := some ``asDoubleSpec_proven
     notes := "Smoke-tested on 3.15.2 through math.nextafter: a __float__ raising KeyError propagates; under warnings.simplefilter('error') a __float__ returning a float subclass raises DeprecationWarning." },
   { id := "float-number-index", pyFile := floatFile, pyFns := []
-    statement := "_PyNumber_Index, as PyFloat_AsDouble, PyNumber_Float and round use it: an int gives its value; otherwise no __index__ is TypeError, an exception from __index__ propagates, an exact int result is taken, an int subclass result raises the DeprecationWarning under an error filter and is taken otherwise, and any other result is TypeError."
+    statement := "_PyNumber_Index, as PyFloat_AsDouble, PyNumber_Float and round use it: an int gives its value; otherwise no __index__ is TypeError (the tp_name cut by %.200s to 200 UTF-8 bytes, a straddling character dropped), an exception from __index__ propagates, an exact int result is taken, an int subclass result raises the DeprecationWarning under an error filter and is taken otherwise, and any other result is TypeError."
     source := "Objects/abstract.c:1410-1453"
     status := .proven, prop := ``NumberIndexSpec, thm := some ``numberIndexSpec_proven
     notes := "A helper from Objects/abstract.c; credits no row here." },
@@ -249,7 +249,7 @@ def entries : List Entry := [
     status := .proven, prop := ``FromStringInfNan, thm := some ``fromStringInfNan_proven
     notes := "Smoke-tested on 3.15.2: float(' -InFiNiTy\\n') is -inf, float('-NaN') has bits 0xfff8000000000000, float(b'\\x0b+INFINITY\\x0c ') is inf, and 'infx', 'nan1', 'infi', '  infinityx  ' and b'-inf\\x00' raise ValueError. Real numerals go through _Py_dg_strtod, whose correct rounding is the open strtod-correctly-rounded." },
   { id := "float-from-string-dispatch", pyFile := floatFile, pyFns := ["PyFloat_FromString"]
-    statement := "PyFloat_FromString sends a str through the decimal and space transform, bytes, bytearray and any other buffer as bytes, and raises TypeError('float() argument must be a string or a real number, not T') for anything else."
+    statement := "PyFloat_FromString sends a str through the decimal and space transform, bytes, bytearray and any other buffer as bytes, and raises TypeError('float() argument must be a string or a real number, not T') for anything else, T the tp_name cut by %.200s to the whole characters whose UTF-8 fits in 200 bytes."
     source := "floatobject.c:189-221"
     status := .proven, prop := ``FromStringDispatch, thm := some ``fromStringDispatch_proven },
   { id := "float-compare-floats", pyFile := floatFile, pyFns := ["float_richcompare"]

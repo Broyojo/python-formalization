@@ -26,7 +26,7 @@ def NumberIndexSpec : Prop :=
   ∀ (warnErr : Bool) (o : FObj),
     (∀ n, o.kind = .int n → numberIndex warnErr o = .ok n) ∧
     (NotInt o → o.nbIndex = none →
-      numberIndex warnErr o = .error (.typeError s!"'{o.tp.take 200}' object cannot be interpreted as an integer")) ∧
+      numberIndex warnErr o = .error (.typeError s!"'{tpCut 200 o.tp}' object cannot be interpreted as an integer")) ∧
     (∀ e, NotInt o → o.nbIndex = some (.error e) → numberIndex warnErr o = .error e) ∧
     (∀ res n, NotInt o → o.nbIndex = some (.ok res) → res.kind = .int n →
       numberIndex warnErr o =
@@ -39,7 +39,7 @@ def NumberIndexSpec : Prop :=
 theorem numberIndex_notInt {w : Bool} {o : FObj} (hn : NotInt o) :
     numberIndex w o =
       match o.nbIndex with
-      | none => .error (.typeError s!"'{o.tp.take 200}' object cannot be interpreted as an integer")
+      | none => .error (.typeError s!"'{tpCut 200 o.tp}' object cannot be interpreted as an integer")
       | some (.error e) => .error e
       | some (.ok res) =>
         match res.kind with
@@ -80,7 +80,7 @@ def AsDoubleSpec : Prop :=
     (NotFloat o → o.nbFloat = none → o.nbIndex ≠ none →
       asDoubleO warnErr o = (numberIndex warnErr o).bind PyLong_AsDouble) ∧
     (NotFloat o → o.nbFloat = none → o.nbIndex = none →
-      asDoubleO warnErr o = .error (.typeError s!"must be real number, not {o.tp.take 50}")) ∧
+      asDoubleO warnErr o = .error (.typeError s!"must be real number, not {tpCut 50 o.tp}")) ∧
     (∀ e, NotFloat o → o.nbFloat = some (.error e) → asDoubleO warnErr o = .error e) ∧
     (∀ res x, NotFloat o → o.nbFloat = some (.ok res) → res.kind = .float x →
       asDoubleO warnErr o =
@@ -96,7 +96,7 @@ theorem asDouble_notFloat {w : Bool} {o : FObj} (hn : NotFloat o) :
       | none =>
         match o.nbIndex with
         | some _ => (numberIndex w o).bind PyLong_AsDouble
-        | none => .error (.typeError s!"must be real number, not {o.tp.take 50}")
+        | none => .error (.typeError s!"must be real number, not {tpCut 50 o.tp}")
       | some (.error e) => .error e
       | some (.ok res) =>
         match res.kind with
@@ -137,6 +137,25 @@ theorem asDouble_index_overflow (w : Bool) :
       .error (.overflowError "int too large to convert to float") := by
   cases w <;> decide +kernel
 
+/-- The type name in these `TypeError`s is `%.50s` / `%.200s` of `tp_name`, counted in UTF-8
+bytes with a character that straddles the cut dropped (Objects/unicodeobject.c:2623-2661), not in
+characters. Checked on 3.15.2 (`math.nextafter(C(), 0)`, `round(1.5, C())`, `float(C())` for a
+class `C` of each name): `'é'*30` (60 bytes) shows `'é'*25`, `'A'*49+'é'` shows `'A'*49`,
+`'A'*199+'é'` shows `'A'*199`, and `'€'*70` (210 bytes) shows `'€'*66`. A model that cut 50 or
+200 characters fails each of them. -/
+theorem tpName_cut_bytes :
+    asDoubleO false (.mk 5 .plain true "éééééééééééééééééééééééééééééé" "m.éééééééééééééééééééééééééééééé" none none) =
+      .error (.typeError "must be real number, not ééééééééééééééééééééééééé") ∧
+    asDoubleO false (.mk 5 .plain true "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAé" "m.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAé" none none) =
+      .error (.typeError "must be real number, not AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA") ∧
+    numberIndex false (.mk 5 .plain true "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAé" "m.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAé" none none) =
+      .error (.typeError "'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' object cannot be interpreted as an integer") ∧
+    fromStringO (.mk 5 .plain true "€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€" "m.€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€" none none) =
+      .error (.typeError "float() argument must be a string or a real number, not '€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€€'") ∧
+    PyFloat_AsDouble (.other "éééééééééééééééééééééééééééééé" none none "m.éééééééééééééééééééééééééééééé") =
+      .error (.typeError "must be real number, not ééééééééééééééééééééééééé") := by
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel
+
 /-! ## `PyFloat_FromString` and `PyNumber_Float` -/
 
 /-- `PyFloat_FromString`'s dispatch (floatobject.c:189-221): a str through the decimal and
@@ -149,7 +168,7 @@ def FromStringDispatch : Prop :=
       fromStringO o = PyFloat_FromString (.bytes b)) ∧
     ((o.kind = .plain ∨ (∃ x, o.kind = .float x) ∨ (∃ n, o.kind = .int n)) →
       fromStringO o = .error (.typeError
-        s!"float() argument must be a string or a real number, not '{o.tp.take 200}'"))
+        s!"float() argument must be a string or a real number, not '{tpCut 200 o.tp}'"))
 
 theorem fromStringDispatch_proven : FromStringDispatch := by
   intro o
@@ -335,7 +354,7 @@ def FloatFromNumberSpec : Prop :=
     (∀ c : FCls, floatFromNumber warnErr (some c) o =
       (asDoubleO warnErr o).bind fun x => (c.call x).map .called) ∧
     (∀ cps, o.kind = .str cps → floatFromNumber warnErr cls o =
-      .error (.typeError s!"must be real number, not {o.tp.take 50}") ∨ o.nbFloat ≠ none ∨ o.nbIndex ≠ none)
+      .error (.typeError s!"must be real number, not {tpCut 50 o.tp}") ∨ o.nbFloat ≠ none ∨ o.nbIndex ≠ none)
 
 theorem floatFromNumberSpec_proven : FloatFromNumberSpec := by
   intro w cls o

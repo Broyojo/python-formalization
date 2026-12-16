@@ -90,6 +90,18 @@ def convertToDouble (v : Obj) : Py (Option F64) :=
   | .int n => do return some (← PyLong_AsDouble n)
   | .other .. => .ok none
 
+/-- The longest prefix of `l` whose UTF-8 encoding fits in `n` bytes. -/
+def cutUtf8 : Nat → List Char → List Char
+  | _, [] => []
+  | n, c :: cs => if c.utf8Size ≤ n then c :: cutUtf8 (n - c.utf8Size) cs else []
+
+/-- `'%.<n>s'` of a `tp_name` in `PyErr_Format`: `unicode_fromformat_write_utf8`
+(Objects/unicodeobject.c:2623-2661) reads at most `n` bytes and, when it stops at the
+precision, drops an incomplete UTF-8 sequence at the cut (`pconsumed`, :2636-2645). So the
+shown name is the longest prefix of whole characters whose UTF-8 fits in `n` bytes
+(`tp_name` is UTF-8 with no NUL or surrogate). -/
+def tpCut (n : Nat) (ty : String) : String := String.ofList (cutUtf8 n ty.toList)
+
 /-- `PyFloat_AsDouble`, floatobject.c:247-303, for one level of `__float__`. The
 `DeprecationWarning` for a strict subclass result does not change the value. -/
 def PyFloat_AsDouble (op : Obj) : Py F64 :=
@@ -97,7 +109,7 @@ def PyFloat_AsDouble (op : Obj) : Py F64 :=
   | .float x | .floatSub _ x => .ok x
   | .int n => PyLong_AsDouble n
   | .other _ none (some i) _ => PyLong_AsDouble i
-  | .other ty none none _ => .error (.typeError s!"must be real number, not {ty}")
+  | .other ty none none _ => .error (.typeError s!"must be real number, not {tpCut 50 ty}")
   | .other _ (some r) _ fq =>
     match r with
     | .float x | .floatSub _ x => .ok x

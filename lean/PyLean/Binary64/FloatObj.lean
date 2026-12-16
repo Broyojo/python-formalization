@@ -98,7 +98,7 @@ def numberIndex (warnErr : Bool) (o : FObj) : Py Int :=
   | .int n => .ok n
   | _ =>
     match o.nbIndex with
-    | none => .error (.typeError s!"'{o.tp.take 200}' object cannot be interpreted as an integer")
+    | none => .error (.typeError s!"'{tpCut 200 o.tp}' object cannot be interpreted as an integer")
     | some (.error e) => .error e
     | some (.ok res) =>
       match res.kind with
@@ -125,7 +125,7 @@ def asDoubleO (warnErr : Bool) (op : FObj) : Py F64 :=
       | some _ => do
         let n ← numberIndex warnErr op
         PyLong_AsDouble n
-      | none => .error (.typeError s!"must be real number, not {op.tp.take 50}")
+      | none => .error (.typeError s!"must be real number, not {tpCut 50 op.tp}")
     | some (.error e) => .error e
     | some (.ok res) =>
       match res.kind with
@@ -144,7 +144,7 @@ def fromStringO (v : FObj) : Py F64 :=
   match v.kind with
   | .str cps => PyFloat_FromString (.str cps)
   | .bytes b | .bytearray b | .buffer b => PyFloat_FromString (.bytes b)
-  | _ => .error (.typeError s!"float() argument must be a string or a real number, not '{v.tp.take 200}'")
+  | _ => .error (.typeError s!"float() argument must be a string or a real number, not '{tpCut 200 v.tp}'")
 
 /-- `PyNumber_Float`, Objects/abstract.c:1602-1657. -/
 def numberFloat (warnErr : Bool) (o : FObj) : Py FRes :=
