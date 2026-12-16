@@ -40,7 +40,8 @@ ALLATTRS = ["value", "code", "name", "obj", "path", "name_from", "msg", "errno",
             "filename", "filename2", "text", "lineno", "offset", "end_lineno", "end_offset",
             "print_file_and_line", "_metadata", "encoding", "object", "start", "end", "reason",
             "characters_written", "message", "exceptions"]
-ERRNOS = [1, 2, 3, 4, 10, 11, 13, 17, 20, 21, 32, 103, 104, 108, 110, 111, 114, 115, 5, 0, -1, 999]
+ERRNOS = [1, 2, 3, 4, 10, 11, 13, 17, 20, 21, 32, 103, 104, 108, 110, 111, 114, 115, 5, 0, -1, 999,
+          2 + 2 ** 61 - 1, 13 + 2 ** 61 - 1, True]
 TUPLE = lambda *xs: ["tuple", list(xs)]
 LIST = lambda *xs: ["list", list(xs)]
 
@@ -284,7 +285,7 @@ class X(T.G):
                                               [["log", k + ".__init__"]])])
             cname = k
         n = r.choice([0, 1, 2, 2, 3, 3, 3, 4, 5, 5, 6])
-        pool = [lit(r.choice(ERRNOS)), r.choice([lit(True), lit(False), lit(1), lit(2), lit("x"), NONE, big(2 ** 64)]),
+        pool = [big(r.choice(ERRNOS)), r.choice([lit(True), lit(False), lit(1), lit(2), lit("x"), NONE, big(2 ** 64)]),
                 r.choice([lit("msg"), lit(""), NONE, lit(1)]),
                 r.choice([lit("file"), lit("a/b"), NONE, lit(0), lit(7), lit(-1), big(2 ** 63), lit("")]),
                 r.choice([NONE, lit(5), lit("w")]),
@@ -753,7 +754,7 @@ class X(T.G):
             self.probe(attr(name(v), "characters_written"))
         elif k == 3:
             n = r.choice(ERRNOS)
-            self.assign(v, call(name("OSError"), call(name(r.choice(["Ii", "Hh"])), lit(n)), lit("x")))
+            self.assign(v, call(name("OSError"), call(name(r.choice(["Ii", "Hh"])), big(n)), lit("x")))
             self.probe(call(name("type"), name(v)))
             self.probe(attr(name(v), "errno"))
         elif k == 4:
@@ -865,8 +866,72 @@ class X(T.G):
         self.probe(attr(name(v), target))
         self.probe(call(name("str"), name(v)))
 
+    def block_strrepr(self):
+        """BaseException_str/repr, KeyError_str and ImportError_repr over every argument count,
+        objects whose __str__/__repr__ log, raise or return a non-str, and ImportError name/path
+        reassigned while a repr runs. A method that reassigns e.args returns a str: with a
+        non-str result CPython reads the freed item (typeobj-exc-str-borrowed-arg-free)."""
+        r = self.rng
+        self.user_classes()
+        self.cls("Rx", [], [self.method("__str__", "Rx.__str__", ["self"],
+                                        [["log", "Rx.__str__"], ["raise", call(name("ValueError"), lit("s!"))]]),
+                            self.method("__repr__", "Rx.__repr__", ["self"],
+                                        [["log", "Rx.__repr__"], ["raise", call(name("ValueError"), lit("r!"))]])])
+        v = self.fresh("e")
+        base = r.choice(["Exception", "KeyError", "KeyError", "ImportError", "ImportError",
+                         "ModuleNotFoundError", "ValueError", "LookupError"])
+        cname = base
+        if r.random() < 0.3:
+            cname = self.fresh("K")
+            self.cls(cname, [base], [])
+        def item():
+            return r.choice([self.anyval(), self.textv(), call(name("Tx")), call(name("Rx")),
+                             call(name("Ss"), lit("a'b")), self.intv()])
+        n = r.choice([0, 1, 1, 1, 2, 2, 3, 5, 40])
+        args = [item() for _ in range(n)]
+        kw = []
+        if base in ("ImportError", "ModuleNotFoundError"):
+            for k in ("name", "path"):
+                if r.random() < 0.5:
+                    kw.append([k, r.choice([lit("n"), NONE, lit(""), call(name("Tx")), lit("a'b"), lit(3)])])
+        self.assign(v, call(name(cname), *args, kw=kw))
+        self.probe(call(name("str"), name(v)))
+        self.probe(call(name("repr"), name(v)))
+        for _ in range(r.randrange(3)):
+            c = r.randrange(5)
+            if c == 0:
+                self.probes(["setattr", name(v), "args",
+                             r.choice([TUPLE(*[item() for _ in range(r.choice([0, 1, 2, 4]))]),
+                                       LIST(item(), item()), LIST(item()), call(name("It")),
+                                       call(name("Sq")), lit("xy")])])
+            elif c == 1 and base in ("ImportError", "ModuleNotFoundError"):
+                self.probes(["setattr", name(v), r.choice(["name", "path"]),
+                             r.choice([lit("q"), NONE, call(name("Tx")), lit(5)])])
+            elif c == 2 and base in ("ImportError", "ModuleNotFoundError"):
+                self.probes(["delattr", name(v), r.choice(["name", "path", "msg"])])
+            elif c == 3:
+                d = self.fresh("D")
+                tgt = r.choice(["args", "name", "path"]) if base in ("ImportError", "ModuleNotFoundError") else "args"
+                act = (["delattr", name(v), tgt] if tgt != "args" and r.random() < 0.5 else
+                       ["setattr", name(v), tgt, r.choice([TUPLE(), TUPLE(lit("z")), lit("late"), NONE])
+                        if tgt != "args" else r.choice([TUPLE(), TUPLE(lit("z")), TUPLE(lit(1), lit(2))])])
+                self.cls(d, [], [self.method("__repr__", d + ".__repr__", ["self"],
+                                             [["log", d + ".__repr__"], act, ["ret", lit(d)]]),
+                                 self.method("__str__", d + ".__str__", ["self"],
+                                             [["log", d + ".__str__"], act, ["ret", lit(d + "s")]])])
+                slot = r.choice(["args", "name", "path"]) if base in ("ImportError", "ModuleNotFoundError") else "args"
+                if slot == "args":
+                    self.probes(["setattr", name(v), "args", TUPLE(*([call(name(d))] + [item() for _ in range(r.choice([0, 0, 1, 2]))]))])
+                else:
+                    self.probes(["setattr", name(v), slot, call(name(d))])
+            else:
+                self.probes(["expr", call(attr(name(v), "__init__"), *[item() for _ in range(r.choice([0, 1, 2]))])])
+            self.probe(call(name("str"), name(v)))
+            self.probe(call(name("repr"), name(v)))
+            self.probe(attr(name(v), "args"))
 
-BLOCKS = ["block_longname", "block_setstate_live", "block_oserror_reentrant",
+
+BLOCKS = ["block_strrepr", "block_strrepr", "block_strrepr", "block_longname", "block_setstate_live", "block_oserror_reentrant",
           "block_generic", "block_generic", "block_subclass", "block_chain", "block_oserror",
           "block_oserror", "block_kwargs", "block_syntax", "block_syntax", "block_unicode",
           "block_unicode", "block_unicode_reentrant", "block_group", "block_group", "block_group",

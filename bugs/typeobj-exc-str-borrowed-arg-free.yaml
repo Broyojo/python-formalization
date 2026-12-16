@@ -1,0 +1,115 @@
+id: typeobj-exc-str-borrowed-arg-free
+title: "BaseException.__str__/__repr__ and KeyError.__str__ convert a borrowed args[0]; a __str__/__repr__ that reassigns e.args and returns a non-str makes PyObject_Str/Repr format %T of the freed item"
+priority: P2
+kind: memory-safety
+module: typeobj
+files: [Objects/exceptions.c, Objects/object.c]
+functions: ["BaseException_str", "BaseException_repr", "KeyError_str"]
+status: new
+summary: |
+  `BaseException_str` (Objects/exceptions.c:174), `BaseException_repr` (:194-195) and
+  `KeyError_str` (:3032) pass the borrowed pointer `PyTuple_GET_ITEM(self->args, 0)` to
+  `PyObject_Str`/`PyObject_Repr` (directly, or through `%R` of `PyUnicode_FromFormat`). Only
+  `self->args` keeps the item alive. If the item's `__str__`/`__repr__` runs `e.args = ()`, the
+  old tuple is freed and the frame of the method holds the last reference to the item, which is
+  released when the method returns. When the method returned a non-str, `PyObject_Str`/`Repr`
+  then format `"%T.__str__() must return a str, not %T"` with the freed item
+  (Objects/object.c:833-835, :791-793): a read of freed memory.
+
+  Same pattern as gh-160773 (OSError_str, fixed by gh-160822 with strong references), in three
+  other functions that fix did not touch. Main still has the borrowed calls
+  (main exceptions.c:177, :195, :3093).
+likelihood: |
+  Low: needs a __str__ or __repr__ that reassigns the args of the exception being formatted and
+  returns a non-str. Pure Python, no ctypes. With the default allocator the freed object's type
+  pointer is often intact and the TypeError prints; -X dev (debug allocator) crashes reliably.
+maybe_intended: "No; a crash from pure-Python code, and the same shape upstream fixed for OSError_str."
+reproducer: |
+  import subprocess, sys
+  child = r'''
+  import sys
+  class S:
+      def __str__(self):
+          e.args = ()
+          return 1
+      def __repr__(self):
+          e.args = ()
+          return 1
+  which = sys.argv[1]
+  e = (KeyError if which == "key" else Exception)(S())
+  try:
+      (repr if which == "repr" else str)(e)
+  except TypeError as x:
+      print("TypeError:", x)
+  print("survived", flush=True)
+  '''
+  crashed = []
+  for which in ("str", "repr", "key"):
+      p = subprocess.run([sys.executable, "-X", "dev", "-c", child, which],
+                         capture_output=True, text=True)
+      print(which, "returncode:", p.returncode, "stdout:", p.stdout.strip().replace("\n", " | "))
+      if p.returncode != 0 and "survived" not in p.stdout:
+          crashed.append(which)
+  if crashed:
+      print("REPRODUCED typeobj-exc-str-borrowed-arg-free")
+expected: "TypeError: S.__str__() must return a str, not int (or S.__repr__()), and the process continues."
+observed: |
+  python3 3.15.2 with -X dev: SIGSEGV in all three (str, repr, key).
+  main (3.16.0a2+dev c76d734) with -X dev: SIGSEGV in all three. REPRODUCED on both.
+promised_by: "Invariant: no crash from pure-Python code."
+cause: |
+  Objects/exceptions.c:174, :194-195, :3032 (3.15.2) pass a borrowed args[0] to code that runs
+  the item's __str__/__repr__; Objects/object.c:833-835 (and :791-793) use the argument after
+  the call for the %T of the error message.
+possible_fix: |
+  Take a strong reference to the item before converting it, as gh-160822 did for OSError_str:
+  `PyObject *arg = Py_NewRef(PyTuple_GET_ITEM(self->args, 0)); res = PyObject_Str(arg);
+  Py_DECREF(arg);` (likewise for the repr and KeyError_str; the tuple branch is safe because
+  tuple_repr's Py_ReprEnter holds the tuple).
+duplicates:
+  issues:
+    - {number: 160773, state: closed, relation: "related: same borrowed-reference pattern in OSError_str; its fix (gh-160822) does not touch BaseException_str/repr or KeyError_str"}
+  prs: []
+  queries:
+    - "BaseException_str"
+    - "BaseException_repr"
+    - "KeyError_str"
+    - "use-after-free __repr__"
+    - "use after free __str__ args"
+    - "exception args crash __str__"
+    - "gh-160773"
+    - "OSError_str use after free"
+    - "must return a str use after free"
+    - "PyObject_Repr borrowed reference"
+    - "PyObject_Str borrowed"
+    - "repr returns non-string freed"
+    - "__str__ returned non-string segfault"
+    - "exception args mutated during str"
+    - "BaseException args __repr__ segfault"
+    - "use-after-free repr"
+    - "use-after-free str exception"
+    - "PyObject_Repr crash (only #53093, unrelated)"
+    - "borrowed args exception"
+    - "args tuple use-after-free"
+    - "exception __repr__ crash"
+    - "use after free repr"
+    - "use after free __str__"
+    - "BaseException_str borrowed"
+    - "exception str args use-after-free"
+    - "KeyError str crash repr args"
+    - "BaseException repr args reassigned"
+    - "PyObject_Str borrowed reference args tuple"
+    - "exceptions.c strong reference args"
+    - "__str__ clears args"
+    - "use after free exception"
+    - "segfault exception str"
+    - "crash BaseException args"
+    - "PRs: BaseException_str (2 unrelated AttributeError PRs)"
+    - "bugforge README: no exceptions.c entry"
+reproduces:
+  python3 (3.15.2): REPRODUCED (rc -11 for str, repr and KeyError str, 2026-12-16)
+  main (3.16.0a2+dev c76d734, vendor/cpython-main/python.exe): REPRODUCED (rc -11 for all three)
+lean:
+  property: PyLean.TypeObj.BaseStrC.BaseExceptionStrNoCrash (also BaseExceptionReprNoCrash, KeyErrorStrNoCrash)
+  theorem: PyLean.TypeObj.BaseStrC.baseExceptionStrNoCrash_refuted
+  model: "lean/PyLean/TypeObj/ExcBaseStrC.lean (the three functions over a reference-counted C heap; uafArg is the reproducer)"

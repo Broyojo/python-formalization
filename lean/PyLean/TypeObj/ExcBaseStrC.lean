@@ -7,12 +7,12 @@ reference counts (`Objects/exceptions.c:162-202`, `:3018-3035`, CPython 3.15.2).
 `baseExceptionStr`, `baseExceptionRepr` and `keyErrorStr` in `ExcCore.lean` are what the
 interpreter and the difftest run; their heap never frees anything. The C functions pass the
 borrowed pointer `PyTuple_GET_ITEM(self->args, 0)` to `PyObject_Str` or `PyObject_Repr`
-(`:174`, `:194-195`, `:3031`) and hold no reference of their own. The method of the item runs
+(`:174`, `:194-195`, `:3032`) and hold no reference of their own. The method of the item runs
 with `self` held by its frame (`_PyEval_Vector` takes a reference to each argument); when the
 method has replaced `e.args`, the frame's reference is the last one and the item is freed as
 the method returns. If the method returned something other than a `str`, `PyObject_Str` and
 `PyObject_Repr` then format `"%T.__str__() must return a str, not %T"` with the freed item
-(`Objects/object.c:833-836`, `:791-794`): a read of freed memory.
+(`Objects/object.c:833-835`, `:791-793`): a read of freed memory.
 
 ## Scope
 

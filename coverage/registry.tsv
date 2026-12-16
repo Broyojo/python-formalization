@@ -3496,6 +3496,22 @@ typeobj-exc-prep-reraise-short	proven	Objects/exceptions.c	_PyExc_PrepReraiseSta
 typeobj-exc-prep-reraise-validates	proven	Objects/exceptions.c	PyUnstable_Exc_PrepReraiseStar
 typeobj-exc-same-metadata-refl	proven	Objects/exceptions.c	
 typeobj-exc-same-metadata-notes	refuted	Objects/exceptions.c	is_same_exception_metadata,_PyExc_PrepReraiseStar,exception_group_projection
+typeobj-exc-str-whole	proven	Objects/exceptions.c	BaseException_str
+typeobj-exc-repr-whole	proven	Objects/exceptions.c	BaseException_repr
+typeobj-exc-keyerror-str-whole	proven	Objects/exceptions.c	KeyError_str
+typeobj-exc-importerror-repr	proven	Objects/exceptions.c	ImportError_repr
+typeobj-exc-oserror-new	proven	Objects/exceptions.c	OSError_new
+typeobj-exc-oserror-reduce-whole	proven	Objects/exceptions.c	OSError_reduce
+typeobj-exc-unicode-getparams	proven	Objects/exceptions.c	_PyUnicodeError_GetParams
+typeobj-exc-traceback-get	proven	Objects/exceptions.c	BaseException___traceback___get_impl
+typeobj-exc-context-get	proven	Objects/exceptions.c	BaseException___context___get_impl
+typeobj-exc-cause-get	proven	Objects/exceptions.c	BaseException___cause___get_impl
+typeobj-exc-capi-set-traceback	proven	Objects/exceptions.c	PyException_SetTraceback
+typeobj-exc-capi-set-args	proven	Objects/exceptions.c	PyException_SetArgs
+typeobj-exc-capi-add-note	proven	Objects/exceptions.c	_PyException_AddNote
+typeobj-exc-str-no-crash	refuted	Objects/exceptions.c	BaseException_str
+typeobj-exc-repr-no-crash	refuted	Objects/exceptions.c	BaseException_repr
+typeobj-exc-keyerror-str-no-crash	refuted	Objects/exceptions.c	KeyError_str
 gen-send-ex-outcomes	proven	Objects/genobject.c	gen_send_ex,gen_send_ex2
 gen-send-stop-iteration	proven	Objects/genobject.c	gen_send,gen_set_stop_iteration
 gen-throw-current-outcomes	proven	Objects/genobject.c	gen_throw_current_exception,gen_set_stop_iteration
