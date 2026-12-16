@@ -880,7 +880,8 @@ def gen_complex_case_raw(rng):
 # Binary64/Complex.lean). A part is tainted when its sign bit may be a NaN's that arithmetic
 # made: every made NaN is; copysign passes on the taint of the value whose sign it copies; a
 # product or quotient is tainted when an operand is; a zero sum or difference when both operands
-# are zeros and one is tainted; a nonzero one only through a tainted nonzero operand. Branches
+# are zeros, one is tainted, and no untainted operand fixes the sign as +0 (x + (+0), x - (-0));
+# a nonzero one only through a tainted nonzero operand. Branches
 # read no sign of a zero or NaN, so these floats differ from the C ones only in tainted signs.
 
 def _fdiv(x, y):
@@ -898,11 +899,17 @@ def _t_div(x, y, tx, ty):
     return math.isnan(_fdiv(x, y)) or tx or ty
 
 
-def _t_sum(x, y, r, tx, ty):
+def _t_sum(x, y, r, tx, ty, sub):
+    """r is x - y when sub, else x + y. For zeros, x + y is -0 iff both are -0 and x - y is -0
+    iff x is -0 and y is +0, so an untainted operand that pushes toward +0 fixes the sign."""
     if math.isnan(r):
         return True
     if r == 0.0:
-        return x == 0.0 and y == 0.0 and (tx or ty)
+        if not (x == 0.0 and y == 0.0 and (tx or ty)):
+            return False
+        x_neg = math.copysign(1.0, x) < 0
+        y_neg = (math.copysign(1.0, y) > 0) if sub else (math.copysign(1.0, y) < 0)
+        return (tx or x_neg) and (ty or y_neg)
     return (x != 0.0 and tx) or (y != 0.0 and ty)
 
 
@@ -919,8 +926,8 @@ def prod_taint(z, w, zt, wt):
     a, b, c, d = z.real, z.imag, w.real, w.imag
     ta, tb, tc, td = zt[0], zt[1], wt[0], wt[1]
     ac, bd, ad, bc = a * c, b * d, a * d, b * c
-    rt = (_t_sum(ac, bd, ac - bd, _t_mul(a, c, ta, tc), _t_mul(b, d, tb, td)),
-          _t_sum(ad, bc, ad + bc, _t_mul(a, d, ta, td), _t_mul(b, c, tb, tc)))
+    rt = (_t_sum(ac, bd, ac - bd, _t_mul(a, c, ta, tc), _t_mul(b, d, tb, td), True),
+          _t_sum(ad, bc, ad + bc, _t_mul(a, d, ta, td), _t_mul(b, c, tb, tc), False))
     if not (math.isnan(ac - bd) and math.isnan(ad + bc)):
         return rt
     recalc = False
@@ -936,8 +943,8 @@ def prod_taint(z, w, zt, wt):
     if not recalc:
         return rt
     s, u = a * c - b * d, a * d + b * c  # :141-144
-    ts = _t_sum(a * c, b * d, s, _t_mul(a, c, ta, tc), _t_mul(b, d, tb, td))
-    tu = _t_sum(a * d, b * c, u, _t_mul(a, d, ta, td), _t_mul(b, c, tb, tc))
+    ts = _t_sum(a * c, b * d, s, _t_mul(a, c, ta, tc), _t_mul(b, d, tb, td), True)
+    tu = _t_sum(a * d, b * c, u, _t_mul(a, d, ta, td), _t_mul(b, c, tb, tc), False)
     return (_t_mul(math.inf, s, False, ts), _t_mul(math.inf, u, False, tu))
 
 
@@ -953,18 +960,18 @@ def quot_taint(a, b, at, bt):
         ratio = b.imag / b.real
         tr = _t_div(b.imag, b.real, tbi, tbr)
         den = b.real + b.imag * ratio
-        tden = _t_sum(b.real, b.imag * ratio, den, tbr, _t_mul(b.imag, ratio, tbi, tr))
+        tden = _t_sum(b.real, b.imag * ratio, den, tbr, _t_mul(b.imag, ratio, tbi, tr), False)
         nr, ni = a.real + a.imag * ratio, a.imag - a.real * ratio
-        tnr = _t_sum(a.real, a.imag * ratio, nr, tar, _t_mul(a.imag, ratio, tai, tr))
-        tni = _t_sum(a.imag, a.real * ratio, ni, tai, _t_mul(a.real, ratio, tar, tr))
+        tnr = _t_sum(a.real, a.imag * ratio, nr, tar, _t_mul(a.imag, ratio, tai, tr), False)
+        tni = _t_sum(a.imag, a.real * ratio, ni, tai, _t_mul(a.real, ratio, tar, tr), True)
     elif abi >= abr:
         ratio = b.real / b.imag
         tr = _t_div(b.real, b.imag, tbr, tbi)
         den = b.real * ratio + b.imag
-        tden = _t_sum(b.real * ratio, b.imag, den, _t_mul(b.real, ratio, tbr, tr), tbi)
+        tden = _t_sum(b.real * ratio, b.imag, den, _t_mul(b.real, ratio, tbr, tr), tbi, False)
         nr, ni = a.real * ratio + a.imag, a.imag * ratio - a.real
-        tnr = _t_sum(a.real * ratio, a.imag, nr, _t_mul(a.real, ratio, tar, tr), tai)
-        tni = _t_sum(a.imag * ratio, a.real, ni, _t_mul(a.imag, ratio, tai, tr), tar)
+        tnr = _t_sum(a.real * ratio, a.imag, nr, _t_mul(a.real, ratio, tar, tr), tai, False)
+        tni = _t_sum(a.imag * ratio, a.real, ni, _t_mul(a.imag, ratio, tai, tr), tar, True)
     if abr >= abi or abi >= abr:
         r = (_fdiv(nr, den), _fdiv(ni, den))
         rt = (_t_div(nr, den, tnr, tden), _t_div(ni, den, tni, tden))
@@ -976,14 +983,14 @@ def quot_taint(a, b, at, bt):
     if (math.isinf(a.real) or math.isinf(a.imag)) and fin(b.real) and fin(b.imag):  # :227-234
         x, y = _box(a.real), _box(a.imag)
         s, u = x * b.real + y * b.imag, y * b.real - x * b.imag
-        ts = _t_sum(x * b.real, y * b.imag, s, _t_mul(x, b.real, tar, tbr), _t_mul(y, b.imag, tai, tbi))
-        tu = _t_sum(y * b.real, x * b.imag, u, _t_mul(y, b.real, tai, tbr), _t_mul(x, b.imag, tar, tbi))
+        ts = _t_sum(x * b.real, y * b.imag, s, _t_mul(x, b.real, tar, tbr), _t_mul(y, b.imag, tai, tbi), False)
+        tu = _t_sum(y * b.real, x * b.imag, u, _t_mul(y, b.real, tai, tbr), _t_mul(x, b.imag, tar, tbi), True)
         return (_t_mul(math.inf, s, False, ts), _t_mul(math.inf, u, False, tu))
     if (math.isinf(abr) or math.isinf(abi)) and fin(a.real) and fin(a.imag):  # :235-242
         x, y = _box(b.real), _box(b.imag)
         s, u = a.real * x + a.imag * y, a.imag * x - a.real * y
-        ts = _t_sum(a.real * x, a.imag * y, s, _t_mul(a.real, x, tar, tbr), _t_mul(a.imag, y, tai, tbi))
-        tu = _t_sum(a.imag * x, a.real * y, u, _t_mul(a.imag, x, tai, tbr), _t_mul(a.real, y, tar, tbi))
+        ts = _t_sum(a.real * x, a.imag * y, s, _t_mul(a.real, x, tar, tbr), _t_mul(a.imag, y, tai, tbi), False)
+        tu = _t_sum(a.imag * x, a.real * y, u, _t_mul(a.imag, x, tai, tbr), _t_mul(a.real, y, tar, tbi), True)
         return (_t_mul(0.0, s, False, ts), _t_mul(0.0, u, False, tu))
     return rt
 

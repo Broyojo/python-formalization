@@ -216,9 +216,10 @@ bit; one that arithmetic made does not. So beside each part the functions below 
 whether that part's sign bit may differ from the model's because it descends from a made NaN's
 sign. Every NaN arithmetic makes is tainted; `copysign` passes on the taint of the value whose
 sign it copies; a product or quotient is tainted when an operand is; a sum or difference that is
-zero is tainted when both operands are zeros and one is tainted (an exact cancellation of
-nonzero values is `+0` whatever the signs), and one that is not zero only through a tainted
-nonzero operand. Branches read no sign of a zero or a NaN (`isnan`, `isinf`, `isfinite` and
+zero is tainted when both operands are zeros, one is tainted, and no untainted one is a `+0`
+that fixes the sign (`x + (+0)` and `x - (-0)` are `+0`; an exact cancellation of nonzero
+values is `+0` whatever the signs), and one that is not zero only through a tainted nonzero
+operand. Branches read no sign of a zero or a NaN (`isnan`, `isinf`, `isfinite` and
 comparisons, where `-0.0 < 0` and `x < 0` for a NaN `x` are false), so the model's values and
 the machine's differ only in the signs of tainted parts. Tainted parts are only ever zeros and
 NaNs: a tainted zero meets `+`, `-` and `*` with other values, or a Smith quotient whose divisor
@@ -232,17 +233,20 @@ def tMul (x y : F64) (tx ty : Bool) : Bool := (fmul x y).isNaN || tx || ty
 /-- The taint of `x / y`. -/
 def tDiv (x y : F64) (tx ty : Bool) : Bool := (fdiv x y).isNaN || tx || ty
 
-/-- The taint of a sum or difference `r` of `x` and `y`. -/
-def tAddR (x y r : F64) (tx ty : Bool) : Bool :=
+/-- The taint of a sum `r` of `x` and `y'`, where `y'` is `y` for `x + y` and `-y` for `x - y`.
+For zeros `x` and `y'`, `x + y'` is `-0` exactly when both are `-0` (round to nearest), so an
+untainted `+0` among them fixes the result's sign as `+0`: the zero result is tainted only when
+some operand is tainted and every untainted one is `-0`. -/
+def tAddR (x y' r : F64) (tx ty : Bool) : Bool :=
   r.isNaN ||
-    (if r.isZero then x.isZero && y.isZero && (tx || ty)
-     else (!x.isZero && tx) || (!y.isZero && ty))
+    (if r.isZero then x.isZero && y'.isZero && (tx || ty) && (tx || x.sign) && (ty || y'.sign)
+     else (!x.isZero && tx) || (!y'.isZero && ty))
 
 /-- The taint of `x + y`. -/
 def tAdd (x y : F64) (tx ty : Bool) : Bool := tAddR x y (fadd x y) tx ty
 
-/-- The taint of `x - y`. -/
-def tSub (x y : F64) (tx ty : Bool) : Bool := tAddR x y (fsub x y) tx ty
+/-- The taint of `x - y`: a sum with `-y`. -/
+def tSub (x y : F64) (tx ty : Bool) : Bool := tAddR x (F64.neg y) (fsub x y) tx ty
 
 /-- The taints of the parts of `_Py_c_prod z w` (complexobject.c:90-148), from the taints `zt`
 and `wt` of the factors' parts, operation by operation. `boxInf` and `nanToZero` keep a part's
