@@ -11,7 +11,7 @@ Objects/floatobject.c	247	303	PyFloat_AsDouble	PyFloat_AsDouble(PyObject *op)	mo
 Objects/floatobject.c	320	336	_Py_convert_int_to_double	_Py_convert_int_to_double(PyObject **v, double *dbl)	modelled	float-int-operand-correct,float-add-correct	
 Objects/floatobject.c	339	354	float_repr	float_repr(PyObject *op)	todo		still open: finite outputs need the shortest-digit property of _Py_dg_dtoa mode 0 (dtoa-shortest-roundtrip) and strtod-correctly-rounded, both open; ReprSpecial pins only NaN, infinities and zeros, so a repr giving 0.0 for every other finite float would pass. Previous review: review: ReprSpecial pins only NaNs, infinities and zeros, so a repr returning '0.0' for every other finite float passes; the round-trip entry float-repr-roundtrip that would pin finite values is open.
 Objects/floatobject.c	372	532	float_richcompare	float_richcompare(PyObject *v, PyObject *w, int op)	modelled	float-compare-floats,float-int-compare-exact	
-Objects/floatobject.c	535	539	float_hash	float_hash(PyObject *op)	todo		awaiting re-review: pyhash.c citations fixed (87-130, loop 111-120, rotations 112/124, sign 126-128, Exact.lean 115-116) after review 960f17c1
+Objects/floatobject.c	535	539	float_hash	float_hash(PyObject *op)	modelled	float-hash-basics,float-hash-exact,float-hash-numeric-tower	
 Objects/floatobject.c	542	549	float_add	float_add(PyObject *v, PyObject *w)	modelled	float-add-correct	
 Objects/floatobject.c	552	559	float_sub	float_sub(PyObject *v, PyObject *w)	modelled	float-sub-correct	
 Objects/floatobject.c	562	569	float_mul	float_mul(PyObject *v, PyObject *w)	modelled	float-mul-correct	
