@@ -203,9 +203,9 @@ theorem newImplCorrection_proven : NewImplCorrection := by
 object, every log, and every behaviour of the subclass call `call` (any `__new__` and
 `__init__`: it may log, raise, or return any object):
 
-* an exact complex with `t` complex is returned itself (:1334-1337), nothing run;
-* otherwise the value is `PyComplex_AsCComplex(number)` (:1338), whose exception and log
-  propagate (:1339-1341); with `t` complex a new exact complex holding it is the result
+* an exact complex with `t` complex is returned itself (:1333-1336), nothing run;
+* otherwise the value is `PyComplex_AsCComplex(number)` (:1337), whose exception and log
+  propagate (:1338-1340); with `t` complex a new exact complex holding it is the result
   (:1341, :1345); with a subclass `t`, the class is called on that exact complex
   (:1342-1344) and what it returns or raises is the result, after the conversion's log.
 
