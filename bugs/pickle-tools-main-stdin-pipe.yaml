@@ -1,7 +1,7 @@
 id: pickle-tools-main-stdin-pipe
 title: "python -m pickletools -: OSError 'Illegal seek' when standard input is a pipe"
 priority: P3
-kind: crash
+kind: logic-error
 module: pickle
 files: [Lib/pickletools.py]
 functions: [_main, _genops]
@@ -33,6 +33,12 @@ expected: |
 observed: |
   python3 3.15.2: REPRODUCED (exit 1, "OSError: [Errno 29] Illegal seek", nothing on stdout).
   main (python.exe 3.16.0a2+dev, c76d734): REPRODUCED, same output.
+  3.14.4: REPRODUCED (coordinator run), so not a 3.15 regression: 3.14 has the same stdin
+  path in its `if __name__ == "__main__":` block (3.15 only moved it into `_main`), and
+  `_genops`' unconditional `tell` is older still. A named FIFO or `/dev/stdin` given as a
+  path fails the same way (`open(arg, 'rb')` gives a pipe-backed reader; not run, by reading).
+  Kind (review 2026-12-16): an uncaught OSError traceback from a CLI on documented input is a
+  logic error, not an interpreter crash.
 promised_by: |
   Doc/library/pickletools.rst:78-80 ("A pickle file to read, or ``-`` to indicate reading from
   standard input"). The argparse help (Lib/pickletools.py:2892-2893) says only "the pickle file".
@@ -50,7 +56,9 @@ duplicates:
     - {number: 130973, state: closed, relation: related, reason: "docs of the pickletools CLI flags, not this failure"}
   queries: ["pickletools stdin", "pickletools Illegal seek", "pickletools pipe", "pickletools command line stdin",
             "pickletools tell", "pickletools _main", "python -m pickletools -", "genops tell OSError",
-            "pickletools seek", "prs: pickletools stdin"]
+            "pickletools seek", "prs: pickletools stdin", "review: pickletools (all issues, 60 listed)",
+            "review: pickletools Illegal seek", "review: genops tell", "review: pickletools seekable"]
+  reviewed_related: "131178 (open, CLI tests; pickletools tests gh-131287 do not cover - on a pipe), 85567 (closed, CLI file closing), 149026 (closed, CLI colour): none reports this"
   bugforge: "no pickletools entries in vendor/bugforge-results/README.md"
 lean:
   property: PyLean.Pickle.MainStdinPipe
