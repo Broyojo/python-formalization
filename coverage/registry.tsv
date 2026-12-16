@@ -707,6 +707,7 @@ datetime-zoneinfo-repr-twins	refuted	Modules/_zoneinfo.c	C zoneinfo_repr,ZoneInf
 datetime-zoneinfo-repr-narrow	proven	Modules/_zoneinfo.c	C zoneinfo_repr,ZoneInfo.__repr__
 datetime-zoneinfo-str-twins	refuted	Modules/_zoneinfo.c	C zoneinfo_str,ZoneInfo.__str__,C zoneinfo_repr,ZoneInfo.__repr__
 datetime-zoneinfo-str-narrow	proven	Modules/_zoneinfo.c	C zoneinfo_str,ZoneInfo.__str__,C zoneinfo_repr,ZoneInfo.__repr__
+datetime-zoneinfo-str-whole	proven	Lib/zoneinfo/_zoneinfo.py	ZoneInfo.__str__
 datetime-zoneinfo-reduce-twins	refuted	Modules/_zoneinfo.c	C zoneinfo_reduce,ZoneInfo.__reduce__,ZoneInfo._file_reduce
 datetime-zoneinfo-reduce-narrow	proven	Modules/_zoneinfo.c	C zoneinfo_reduce,ZoneInfo.__reduce__,ZoneInfo._file_reduce
 datetime-zoneinfo-unpickle-twins	refuted	Modules/_zoneinfo.c	C zoneinfo_ZoneInfo__unpickle_impl,ZoneInfo._unpickle
