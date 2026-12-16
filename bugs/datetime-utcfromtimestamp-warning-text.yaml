@@ -14,9 +14,14 @@ summary: |
 likelihood: |
   Cosmetic; only code that matches the message text sees it.
 maybe_intended: |
-  Not intended: gh-106392 made these messages consistent and this pair kept different names.
+  Possibly: each text names its own implementation's parameter (C's clinic signature is
+  `utcfromtimestamp(timestamp)`, Python's `utcfromtimestamp(cls, t)`). PR 103858 (GH-103857)
+  gave Python `fromtimestamp(t, datetime.UTC)`; the C text already said `timestamp` before
+  PR 108073 (gh-106392), which edited the class names in both and kept the parameter names.
+  Not clearly a defect.
 upstream_note: |
-  Cosmetic; on record in Lean (UtcWarningTwins). Could ride along with any related datetime report.
+  Cosmetic; on record in Lean (UtcWarningTwins). Review: not worth reporting alone; at most a
+  one-word ride-along in a related datetime report.
 reproducer: |
   import datetime, _pydatetime, warnings
   def msg(m):
@@ -44,8 +49,11 @@ reproduces:
 duplicates:
   issues:
     - {number: 106392, state: closed, relation: related (made the UTC deprecation texts consistent)}
+    - {number: 118542, state: open, relation: "related only (utcnow deprecation note wording)"}
   queries: ["gh search issues: utcfromtimestamp deprecation message", "utcfromtimestamp warning text",
-            "utcfromtimestamp DeprecationWarning pydatetime", "bugforge-results/README.md: utcfromtimestamp (no hits)"]
+            "utcfromtimestamp DeprecationWarning pydatetime", "bugforge-results/README.md: utcfromtimestamp (no hits)",
+            "review: gh search issues --repo python/cpython utcfromtimestamp deprecated (67795, 120266, 118542, 106392, ...)",
+            "review: gh pr diff 103858 and 108073 --repo python/cpython (GET)"]
 lean:
   property: PyLean.Datetime.T12.UtcWarningTwins
   theorem: PyLean.Datetime.T12.utcWarningTwins_refuted

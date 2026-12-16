@@ -15,9 +15,12 @@ summary: |
 likelihood: |
   Very low: overriding the fields of a timedelta subclass is unusual.
 maybe_intended: |
-  The usual pure-Python/C difference for subclasses (Python goes through attributes).
+  Likely accepted: the usual pure-Python/C difference for subclasses (Python goes through public
+  attributes, C through the struct), the same pattern as datetime-strftime-ignores-utcoffset-override.
+  Overriding a timedelta's days/seconds/microseconds is not a documented extension point.
 upstream_note: |
-  On record in Lean (TotalSecondsTwinsSub); not worth a report alone.
+  Review: kept only to back the TotalSecondsTwinsSub refutation; not a defect worth reporting,
+  alone or bundled.
 reproducer: |
   import datetime, _pydatetime
   def run(m):

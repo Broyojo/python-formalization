@@ -16,7 +16,9 @@ summary: |
 likelihood: |
   Very low: dst() is expected to be a function of its argument; the call count differs only.
 maybe_intended: |
-  Probably not deliberate; the algorithms were meant to be the same.
+  Probably not deliberate; the algorithms were meant to be the same (bpo-23600 fixed an earlier
+  divergence of the same C function toward the Python one). Observable only for a dst() that is
+  not a function of its argument, which the tzinfo docs assume it is; weak on its own.
 upstream_note: |
   On record in Lean (FromutcTwins refuted, FromutcTwinsConstDst proven for a constant dst).
 reproducer: |
@@ -49,11 +51,13 @@ possible_fix: |
   Skip the second dst() call in C when delta is zero, or accept the difference.
 reproduces:
   python3 (3.15.2): REPRODUCED
-  main (3.16.0a2+dev, vendor/cpython-main/python.exe): MAIN_RESULT
+  main (3.16.0a2+dev, vendor/cpython-main/python.exe): NOT RUN (the producer left a placeholder; the reviewer does not execute Python). tzinfo_fromutc and _pydatetime's tzinfo.fromutc are byte-identical in vendor/cpython-main, so it is expected to reproduce; run it before quoting a main result.
 duplicates:
-  issues: []
+  issues:
+    - {number: 67788, state: closed, relation: "related (bpo-23600, 2015): the C fromutc had diverged from the Python algorithm and was fixed to test dst rather than delta before the second addition; the unconditional second dst() call stayed"}
   queries: ["gh search issues: fromutc dst called twice", "tzinfo fromutc dst inconsistent C python",
-            "fromutc second dst call (145166 is a type confusion, unrelated)", "bugforge-results/README.md: fromutc (no hits)"]
+            "fromutc second dst call (145166 is a type confusion, unrelated)", "bugforge-results/README.md: fromutc (no hits)",
+            "review: gh search issues --repo python/cpython fromutc dst (72788, 145166, 146236, 67788; only 67788 related)"]
 lean:
   property: PyLean.Datetime.T12.FromutcTwins
   theorem: PyLean.Datetime.T12.fromutcTwins_refuted

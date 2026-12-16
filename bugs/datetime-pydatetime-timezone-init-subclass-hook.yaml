@@ -22,7 +22,9 @@ maybe_intended: |
   The __init_subclass__ approach was the chosen fix for gh-112451; the remaining differences are
   side effects of it.
 upstream_note: |
-  Cosmetic; on record in Lean (InitSubclassTwins, InitSubclassDirectTwins).
+  Cosmetic; on record in Lean (InitSubclassTwins, InitSubclassDirectTwins). Review: a known
+  consequence of the gh-112451 design (a pure-Python class cannot refuse a base before
+  type.__new__ runs the body's hooks); not worth reporting.
 reproducer: |
   import datetime, _pydatetime
   class D:

@@ -17,7 +17,7 @@ summary: |
   ValueError in Python, and `datetime(1972, 7, 1).astimezone()` returns an aware datetime in C
   and raises in Python. Naive datetimes whose `_mktime` search does not pass through a leap
   second agree. The same holds for the fold probe of `datetime._fromtimestamp`
-  (Lib/_pydatetime.py:1892-1893), which builds `cls(y, m, d, hh, mm, ss, us, tz)` from
+  (Lib/_pydatetime.py:1897-1898), which builds `cls(y, m, d, hh, mm, ss, us, tz)` from
   `localtime(t - 24h)` without the `min(ss, 59)` clamp it applies to the result:
   `datetime.fromtimestamp(LEAP + 86400)` is 1972-07-01 23:59:59 in C and raises
   `ValueError: second must be in 0..59, not 60` in Python.
@@ -65,8 +65,8 @@ promised_by: |
 cause: |
   Lib/_pydatetime.py:2034-2036 builds a datetime from localtime's fields, so second 60 raises;
   Modules/_datetimemodule.c:5600-5606 passes them to utc_to_seconds (:5571-5585), which checks
-  only the year range. Lib/_pydatetime.py:1892-1893 (the fold probe of `_fromtimestamp`) does
-  the same with `localtime(t - max_fold_seconds)`; C's probe (Modules/_datetimemodule.c:5648)
+  only the year range. Lib/_pydatetime.py:1897-1898 (the fold probe of `_fromtimestamp`) does
+  the same with `localtime(t - max_fold_seconds)`; C's probe (Modules/_datetimemodule.c:5647)
   goes through `local()`.
 possible_fix: |
   Clamp or carry second 60 in _pydatetime's local() (e.g. compute the seconds arithmetically

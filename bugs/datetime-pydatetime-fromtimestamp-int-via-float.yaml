@@ -5,11 +5,13 @@ kind: twin-mismatch
 module: datetime
 files: [Lib/_pydatetime.py]
 functions: ["datetime._fromtimestamp", "datetime.fromtimestamp", "datetime.utcfromtimestamp"]
+status: duplicate
+duplicate_of: {issue: 67795, state: "open (reopened 2026-12-04 for a later follow-up PR)", fixed_on_main_by: "PR 139273"}
 summary: |
   `datetime._fromtimestamp` starts with `frac, t = _math.modf(t)` (Lib/_pydatetime.py:1871), so
   an int timestamp becomes a double before anything else, and `t` is passed to
   `time.localtime`/`time.gmtime` as that double. C's `datetime_from_timestamp`
-  (Modules/_datetimemodule.c:5671-5683) calls `_PyTime_ObjectToTimeval`, which takes an int as a
+  (Modules/_datetimemodule.c:5671-5682) calls `_PyTime_ObjectToTimeval`, which takes an int as a
   `time_t` exactly (Python/pytime.c:458-464). For `2**63 - 1` Python's double is `2**63`, outside
   `time_t`, so `datetime.fromtimestamp(2**63 - 1)` raises
   `OverflowError('timestamp out of range for platform time_t')` in Python and, with glibc,
@@ -21,8 +23,18 @@ likelihood: |
   Very low: only ints within 2**10 of 2**63 (the ones that round to 2**63), and both twins fail.
 maybe_intended: |
   Not intended, but harmless: both refuse the timestamp.
+fixed_in:
+  - {branch: main, commit: f4b3d2b7f2a337edfe91c8c71836498d2912eee5, pr: 139273, date: 2026-11-30, title: "gh-67795: Improve precision of non-float timestamp and timeout arguments"}
+fix_summary: |
+  PR 139273 changes _fromtimestamp to use math.modf only for a float `t`; any other number goes
+  through `t.as_integer_ratio()` (or numerator/denominator), `divmod` and `_divide_and_round`, so
+  an int timestamp stays exact and reaches time.localtime/gmtime as an int, as in C. vstinner
+  (gh-67795, 2026-12-03) treats it as an enhancement and prefers not to backport it, so 3.15.x
+  keeps the 3.15.2 behaviour. The local vendor/cpython-main snapshot (2026-10-29) predates the
+  merge and still has the old code; the main result below is the producer's run on the pod's
+  newer main build.
 upstream_note: |
-  Fixed on main (exact int / as_integer_ratio path in _fromtimestamp); 3.15.2 only, no report.
+  Duplicate: fixed on main by PR 139273 for gh-67795 (not backported); 3.15.2 only, no report.
   The class difference is on record in Lean (FromtimestampTwins).
   Related to gh-67795 (the same `modf` conversion, for Decimal).
 reproducer: |
@@ -51,10 +63,11 @@ reproduces:
   main (3.16.0a2+dev, vendor/cpython-main/python.exe): NOT REPRODUCED, both OSError; main's _fromtimestamp takes an int exactly before falling back to modf (fixed on main)
 duplicates:
   issues:
-    - {number: 67795, state: open, relation: related (utcfromtimestamp(Decimal), the same float conversion)}
+    - {number: 67795, state: open, relation: "duplicate: same modf float conversion of non-float timestamps; fixed on main by PR 139273 (f4b3d2b7, 2026-11-30), which also keeps ints exact; reopened 2026-12-04 for bugs in follow-up PR 162940"}
   queries: ["gh search issues: fromtimestamp OverflowError OSError", "pydatetime fromtimestamp int precision",
             "fromtimestamp large int", "fromtimestamp 2**63", "fromtimestamp (title scan)",
-            "bugforge-results/README.md: fromtimestamp (no hits)"]
+            "bugforge-results/README.md: fromtimestamp (no hits)",
+            "review: gh search prs --repo python/cpython fromtimestamp (139273); gh search prs --repo python/cpython 67795; gh pr view/diff 139273 (GET); gh issue view 67795 (GET)"]
 lean:
   property: PyLean.Datetime.T12.FromtimestampTwins
   theorem: PyLean.Datetime.T12.fromtimestampTwins_refuted
