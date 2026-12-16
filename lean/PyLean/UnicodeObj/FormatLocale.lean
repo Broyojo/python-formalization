@@ -130,10 +130,26 @@ def formatLongInternalL (env : LocaleEnv) (v : Int) (f : FormatSpec) (exact : Bo
 
 /-! ## `format_float_internal` -/
 
+/-- Where `fill_number` reads the fraction and the remainder, unicode_formatter.c:976-1002: from
+the buffer right after the integer digits, stepping over the buffer's `.` only when the locale's
+decimal point is not empty (`d_pos += 1` under `if (spec->n_decimal)`, :976-982). With an empty
+decimal point the copy starts at the `.` itself: the `.` stays and the last character is lost.
+The widths only use the lengths, which do not change. -/
+def fracSource (hasDecimal : Bool) (dec frac rem : Str) : Str × Str :=
+  if hasDecimal && dec.isEmpty then
+    ((46 :: (frac ++ rem)).take frac.length, ((46 :: (frac ++ rem)).drop frac.length).take rem.length)
+  else (frac, rem)
+
+/-- `calc_number_widths` with the text `fill_number` will copy (`fracSource`). -/
+def calcFrom (sc : Nat) (digits : Str) (hd : Bool) (frac rem : Str) (loc : LocaleFull) (f : FormatSpec) :
+    Py NumFields :=
+  calcNumberWidthsFull sc digits hd (fracSource hd loc.decimal frac rem).1
+    (fracSource hd loc.decimal frac rem).2 loc f
+
 /-- `calc_number_widths` and `fill_number` on a `PyOS_double_to_string` buffer, after its sign is
 taken off and `parse_number` has cut it (unicode_formatter.c:1480-1491, 1500-1516). -/
 def numberWith (loc : LocaleFull) (buf : Str) (f : FormatSpec) : Py Str :=
-  calcNumberWidthsFull (splitSign buf).1 (splitNumber (splitSign buf).2).1
+  calcFrom (splitSign buf).1 (splitNumber (splitSign buf).2).1
       (splitNumber (splitSign buf).2).2.1 (splitNumber (splitSign buf).2).2.2.1
       (splitNumber (splitSign buf).2).2.2.2 loc f >>= fun n => .ok (fillNumberFull n f.fillChar)
 
@@ -147,7 +163,7 @@ def formatFloatInternalL (env : LocaleEnv) (val0 : F64) (f : FormatSpec) : Py St
       let ss := splitSign buf
       let sn := splitNumber ss.2
       let loc ← getLocaleInfo env (if f.type == 110 then LT_CURRENT_LOCALE else f.thousands) f.fracThousands
-      let n ← calcNumberWidthsFull ss.1 sn.1 sn.2.1 sn.2.2.1 sn.2.2.2 loc f
+      let n ← calcFrom ss.1 sn.1 sn.2.1 sn.2.2.1 sn.2.2.2 loc f
       .ok (fillNumberFull n f.fillChar)
 
 /-! ## `format_complex_internal` -/
@@ -180,10 +196,10 @@ def complexLayoutL (loc : LocaleFull) (reBuf imBuf : Str) (f : FormatSpec) (skip
   -- :1686-1688
   let tmp : FormatSpec := { f with fillChar := 0, align := 60, width := -1 }
   -- :1691-1697
-  let reW ← calcNumberWidthsFull reS.1 reN.1 reN.2.1 reN.2.2.1 reN.2.2.2 loc tmp
+  let reW ← calcFrom reS.1 reN.1 reN.2.1 reN.2.2.1 reN.2.2.2 loc tmp
   -- :1702-1709
   let tmpIm : FormatSpec := if skipRe then tmp else { tmp with sign := 43 }
-  let imW ← calcNumberWidthsFull imS.1 imN.1 imN.2.1 imN.2.2.1 imN.2.2.2 loc tmpIm
+  let imW ← calcFrom imS.1 imN.1 imN.2.1 imN.2.2.1 imN.2.2.2 loc tmpIm
   -- :1712-1713, then the writes of :1734-1761 (fill_number with fill char 0)
   let reText := if skipRe then [] else fillNumberFull reW 0
   let content := (if addParens then [40] else []) ++ reText ++ fillNumberFull imW 0 ++ [106] ++

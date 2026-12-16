@@ -190,7 +190,9 @@ theorem fullCoreN (sc : Nat) (digits : Str) (hd : Bool) (frac rem : Str) (f : Fo
 /-- A `PyOS_double_to_string` buffer laid out under a locale with decimal point `dp`, separator
 `ts` and grouping string `gr`, as `docFloatLayout` does for the fixed separators: the sign, the
 integer digits grouped as `gr` says, the locale's decimal point for the `.`, the fraction as it is
-and the rest. -/
+and the rest. One exception, which C11 rules out (`decimal_point` is the one `lconv` string that
+may not be empty) but a locale file can still give: with an empty decimal point the text after
+the digits is read from the buffer's `.` on, so the `.` stays and the last character is lost. -/
 def docFloatLayoutN (dp ts : Str) (gr : List Nat) (buf : Str) (f : FormatSpec) : Str :=
   let neg := buf.head? = some 45
   let body := if neg then buf.tail else buf
@@ -200,7 +202,10 @@ def docFloatLayoutN (dp ts : Str) (gr : List Nat) (buf : Str) (f : FormatSpec) :
   let r2 := if dot then rest.tail else rest
   let frac := r2.takeWhile asciiDigit
   let rem := r2.dropWhile asciiDigit
-  docNumberB (signStr f.sign neg) [] ip gr ts ((if dot then dp else []) ++ frac ++ rem) f
+  let shifted := dot ∧ dp = []
+  let fr := if shifted then (46 :: (frac ++ rem)).take frac.length else frac
+  let rm := if shifted then ((46 :: (frac ++ rem)).drop frac.length).take rem.length else rem
+  docNumberB (signStr f.sign neg) [] ip gr ts ((if dot then dp else []) ++ fr ++ rm) f
 
 theorem splitSign_eq (buf : Str) : splitSign buf = (if buf.head? = some 45 then 45 else 0,
     if buf.head? = some 45 then buf.tail else buf) := by
@@ -220,16 +225,26 @@ theorem numberWith_n (buf : Str) (f : FormatSpec) (dp ts : Str) (gr : List Nat)
   generalize hB : (if buf.head? = some 45 then buf.tail else buf) = B
   have hsc : (if buf.head? = some 45 then (45 : Nat) else 0) = 0 ∨
       (if buf.head? = some 45 then (45 : Nat) else 0) = 45 := by split <;> simp
+  unfold calcFrom
   rw [fullCoreN _ _ _ _ _ f gr dp ts hsc hsg hal]
   have hneg : ((if buf.head? = some 45 then (45 : Nat) else 0) = 45) = (buf.head? = some 45) := by
     split <;> simp_all
-  simp only [hneg, beq_iff_eq]
+  simp only [hneg, beq_iff_eq, fracSource]
+  generalize List.dropWhile pyDigit B = R
+  by_cases hdot : R.head? = some 46 <;> by_cases hdp : dp = [] <;> simp [hdot, hdp]
 
 /-- `formatFloatSlow` (the C-locale model) is `numberWith` at the C-locale `LocaleInfo`. -/
 theorem formatFloatSlow_eq (buf : Str) (f : FormatSpec) :
     formatFloatSlow buf f =
       numberWith (localeInfoFull (if f.type == 110 then LT_CURRENT_LOCALE else f.thousands)
-        f.fracThousands) buf f := rfl
+        f.fracThousands) buf f := by
+  have h : ∀ t ft hd (frac rem : Str), fracSource hd (localeInfoFull t ft).decimal frac rem = (frac, rem) := by
+    intro t ft hd frac rem
+    have hd46 : (localeInfoFull t ft).decimal = [46] := by
+      unfold localeInfoFull; split; split <;> rfl
+    rw [hd46]; unfold fracSource; cases hd <;> rfl
+  simp only [numberWith, calcFrom, h]
+  rfl
 
 /-! ## The decimal point and separator as text -/
 

@@ -96,7 +96,7 @@ theorem layout_gen (loc : LocaleFull) (reBuf imBuf : Str) (f : FormatSpec) (skip
         (if par then [41] else [])) f) := by
   unfold numberWith at hA hB
   unfold complexLayoutL
-  have hB' : ((calcNumberWidthsFull (splitSign imBuf).1 (splitNumber (splitSign imBuf).2).1
+  have hB' : ((calcFrom (splitSign imBuf).1 (splitNumber (splitSign imBuf).2).1
       (splitNumber (splitSign imBuf).2).2.1 (splitNumber (splitSign imBuf).2).2.2.1
       (splitNumber (splitSign imBuf).2).2.2.2 loc
       (if skip then { f with fillChar := 0, align := 60, width := -1 }

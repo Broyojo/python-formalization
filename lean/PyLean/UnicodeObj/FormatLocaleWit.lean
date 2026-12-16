@@ -90,6 +90,17 @@ theorem witness_n_float_multi : fmtFloatL envMulti 0x4132d68740000000 ".9n" =
     .ok (lit "1234..56..7ab25") := by
   decide +kernel
 
+/-- An empty decimal point (C11 rules it out; a hand-written `LC_NUMERIC` file gives it): `fill_number`
+does not step over the buffer's `.` (unicode_formatter.c:976-982), so the `.` stays and the last
+character is lost: `format(1.25e-85, 'n')` is `'1.25e-8'` on 3.15.2. -/
+def envNoDp : LocaleEnv := { envG32 with decimalPoint := [], grouping := [3] }
+
+theorem witness_n_nodp : fmtFloatL envNoDp 0x40934a0000000000 "n" = .ok (lit "1,234.") := by
+  decide +kernel
+
+theorem witness_n_nodp_exp : fmtFloatL envNoDp 0x2e4f152bf9f10e90 "n" = .ok (lit "1.25e-8") := by
+  decide +kernel
+
 /-! ## `format_complex_internal`
 
 Each rejects a wrong body: a sign forced to `+` when the real part is left out (`' 2j'`); a float's
