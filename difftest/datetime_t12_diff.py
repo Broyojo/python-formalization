@@ -1,5 +1,5 @@
 """Differential test for the `Lib/_pydatetime.py` rows modelled in lean/PyLean/Datetime/T12*.lean
-(`"fn": "t12_..."`): timedelta.total_seconds, IsoCalendarDate.__reduce__,
+(`"fn": "t12_..."`): timedelta(...) on int and float arguments, timedelta.total_seconds, IsoCalendarDate.__reduce__,
 timezone.__init_subclass__ and timezone.__repr__, timedelta.__new__ on floats, date/time
 strftime, tzinfo.fromutc, datetime._fromtimestamp / fromtimestamp / utcfromtimestamp and
 datetime.timestamp. Each case names its twin (`"impl": "py"` is _pydatetime, `"c"` _datetime).
@@ -89,7 +89,7 @@ def num_value(n):
 def gen_case(rng):
     fn = rng.choice(["t12_total", "t12_isored", "t12_tzsub", "t12_tzrepr", "t12_dstrf", "t12_dstrf",
                      "t12_tstrf", "t12_fromutc", "t12_fromutc", "t12_fromts", "t12_fromts", "t12_fromts",
-                     "t12_tstamp", "t12_tstamp"])
+                     "t12_tstamp", "t12_tstamp", "t12_td", "t12_td", "t12_td"])
     impl = rng.choice(["py", "c"])
     c = {"mod": "datetime", "fn": fn, "impl": impl}
     if fn in ("t12_dstrf", "t12_tstrf"):
@@ -100,6 +100,8 @@ def gen_case(rng):
         return gen_fromts(rng, c)
     if fn == "t12_tstamp":
         return gen_tstamp(rng, c)
+    if fn == "t12_td":
+        return gen_td(rng, c)
     if fn == "t12_total":
         c["td"] = rand_delta(rng)
         for k in ("p_days", "p_seconds", "p_us"):
@@ -127,6 +129,50 @@ def gen_case(rng):
         c["utc_obj"] = c["offset"] == [0, 0, 0] and c["name"] is None and c["off_repr"] is None and rng.random() < 0.5
         if impl == "py" and rng.random() < 0.2:
             c["module"] = rng.choice(["mod", "datetime", "_pydatetime", ""])
+    return c
+
+
+TD_NAMES = ["days", "seconds", "microseconds", "milliseconds", "minutes", "hours", "weeks"]
+TD_FRACS = [0.5, 1.5, 2.5, 0.25, 0.75, 1e-6, 1.5e-6, 2.5e-6, 4.5e-6, 5e-7, 0.1, 0.3, 1 / 3, 1e-7, 1e-8, 0.7,
+            0.4999995, 0.5000005, 86399.9999995, 999999.5, 1e-3, 1.0000005]
+
+
+def td_float(rng):
+    k = rng.random()
+    if k < 0.45:
+        x = rng.choice(TD_FRACS) * rng.choice([1, 1, 10, 0.1, 100, 1e-3])
+    elif k < 0.6:
+        x = rng.randint(-10**6, 10**6) + rng.choice([0.5, 0.25, 0.5000001, 0.4999999, 1e-6 * rng.randint(0, 10**6)])
+    elif k < 0.75:
+        x = rng.uniform(-1, 1) * 10 ** rng.randint(-9, 12)
+    elif k < 0.85:
+        x = rng.choice([0.0, 1e300, 1e16, 2.0 ** 53 + 2, 2.0 ** 63, 1e9, 1.2e10, 5e-324, 2.0 ** -30])
+    elif k < 0.92:
+        x = rng.choice([math.nan, math.inf])
+    else:
+        x = struct.unpack("<d", struct.pack("<Q", rng.getrandbits(64)))[0]
+    return ["f", bits(-x if rng.random() < 0.4 else x)]
+
+
+def td_arg(rng):
+    k = rng.random()
+    if k < 0.68:
+        return td_float(rng)
+    if k < 0.96:
+        return ["i", rng.choice([0, 1, -1, 3, -3, 7, 86399, 86400, 10**6, -10**6, 999999, 999999999, 2**63, 10**30,
+                                 10**400, -10**400, rng.randint(-10**9, 10**9), rng.randint(-10, 10)])]
+    return ["o", rng.choice(["str", "complex", "NoneType"])]
+
+
+def gen_td(rng, c):
+    """Two to four arguments, most of them fractional, so that several fractional sources meet:
+    `daysecondsfrac` with a float `seconds`, `usdouble` with an int or float `microseconds`,
+    the float products `weeks*7`, `minutes*60`, `hours*3600`, `milliseconds*1000`."""
+    n = rng.choice([1, 2, 2, 2, 3, 3, 4, 7])
+    given = set(rng.sample(range(7), n))
+    if rng.random() < 0.5:
+        given |= {rng.choice([0, 1, 4, 5, 6]), rng.choice([2, 3])}
+    c["args"] = [td_arg(rng) if i in given else None for i in range(7)]
     return c
 
 
@@ -429,6 +475,14 @@ def run_python(c):
         return common.py_result(lambda: run_strf(c, m))
 
     def thunk():
+        if fn == "t12_td":
+            kw = {}
+            for name, a in zip(TD_NAMES, c["args"]):
+                if a is not None:
+                    kw[name] = a[1] if a[0] == "i" else unbits(a[1]) if a[0] == "f" else \
+                        {"str": "x", "complex": 1j, "NoneType": None}[a[1]]
+            t = m.timedelta(**kw)
+            return [t.days, t.seconds, t.microseconds]
         if fn == "t12_total":
             ns = {}
             for k, attr in (("p_days", "days"), ("p_seconds", "seconds"), ("p_us", "microseconds")):

@@ -109,9 +109,26 @@ def getTs (j : Json) : Except String TsArg := do
 def encDT (x : DT) : Json :=
   Json.arr #[toJson x.y, toJson x.m, toJson x.d, toJson x.h, toJson x.mi, toJson x.s, toJson x.us, toJson x.fold]
 
+/-- A `timedelta` argument: `["i", n]`, `["f", bits]` or `["o", type name]`. -/
+def getTdArg (j : Json) : Except String TdNum := do
+  let tag ← (← j.getArrVal? 0).getStr?
+  if tag = "i" then return .int (← (← j.getArrVal? 1).getInt?)
+  else if tag = "f" then return .float (F64.ofBits (← (← j.getArrVal? 1).getNat?))
+  else return .other (← (← j.getArrVal? 1).getStr?)
+
 def runT12 (fn : String) (j : Json) : Except String Json := do
   let isC := (j.getObjValAs? String "impl").toOption == some "c"
   match fn with
+  | "t12_td" =>
+    let a ← (← field j "args").getArr?
+    let args ← a.toList.mapM fun x => match x with
+      | .null => pure none
+      | v => some <$> getTdArg v
+    let g (i : Nat) : Option TdNum := args.getD i none
+    let p (i : Nat) : TdNum := (g i).getD (.int 0)
+    let r := if isC then deltaNumC (g 0) (g 1) (g 2) (g 3) (g 4) (g 5) (g 6)
+      else deltaNumPy (p 0) (p 1) (p 2) (p 3) (p 4) (p 5) (p 6)
+    return encPy (fun (d : Delta) => Json.arr #[toJson d.days, toJson d.seconds, toJson d.us]) r
   | "t12_total" =>
     let t ← getDeltaJ (← field j "td")
     if isC then return encPy encF64 (totalSecondsC t)
