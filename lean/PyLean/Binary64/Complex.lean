@@ -157,7 +157,8 @@ inductive PowErrno where
   | none | edom | erange
   deriving DecidableEq, Repr
 
-/-- `_Py_ADJUST_ERANGE2`, pyport.h: an infinite part means `ERANGE`. -/
+/-- `_Py_ADJUST_ERANGE2`, Include/internal/pycore_pymath.h:45-57: an infinite part means
+`ERANGE`. -/
 def adjustErange2 (r : C) (e : PowErrno) : PowErrno :=
   if e == .none && (r.re.isInf || r.im.isInf) then .erange else e
 
@@ -199,64 +200,162 @@ def c_powi (x : C) (n : Int) : C × Bool :=
 The model's arithmetic gives every NaN it makes the one bit pattern `F64.qnan` (see
 `Model.lean`); the FPU picks its own sign (x86-64 makes `inf - inf` a NaN with the sign bit
 set and passes an operand NaN's sign through), and CPython does not say which. On the `**`
-paths a NaN's sign is read in two places only, and each makes it the sign of a zero:
+paths a NaN's sign is read only by `copysign`, which makes it the sign of a zero:
 
-* `_Py_c_prod`'s recovery (complexobject.c:97-144). When both parts came out NaN and a factor
+* `_Py_c_prod`'s recovery (complexobject.c:98-145). When both parts came out NaN and a factor
   is infinite or a partial product overflowed, every NaN part of both factors goes through
   `copysign(isinf(x) ? 1.0 : 0.0, x)` (:103-104, :115-116) or `copysign(0.0, x)` (:106-109,
   :118-121, :128-137).
-* `_Py_c_quot`'s second recovery (:236-241), for `c_powi`'s `c_1 / c_powu(x, -n)`: a divisor
-  with a NaN part always leaves both Smith parts NaN (no comparison with a NaN holds, :225),
-  and with an infinite part too, both parts are boxed by `copysign` (:238-239).
+* `_Py_c_quot`'s second recovery (:235-242), for `c_powi`'s `c_1 / c_powu(x, -n)`: a divisor
+  with a NaN part always leaves both Smith parts NaN (no comparison with a NaN holds, :198 and
+  :211, so the fallback of :219-222), and with an infinite part too, both parts are boxed by
+  `copysign` (:238-239).
 
 A NaN that is a part of the base itself has its own sign, which `F64.copysign` reads bit for
-bit; one that `_Py_c_prod` made does not. These predicates say whether such a made NaN's sign
-was read on the way to the result of `c_powi`: the difftest compares the result's zero parts
-without their sign exactly then, and bit for bit otherwise. A zero made this way only ever
-meets `+`, `-` and `*` with other values, or a Smith quotient whose divisor is the larger
-part, so it can decide the sign of a zero or of a NaN, never of a nonzero number. -/
+bit; one that arithmetic made does not. So beside each part the functions below carry a taint:
+whether that part's sign bit may differ from the model's because it descends from a made NaN's
+sign. Every NaN arithmetic makes is tainted; `copysign` passes on the taint of the value whose
+sign it copies; a product or quotient is tainted when an operand is; a sum or difference that is
+zero is tainted when both operands are zeros and one is tainted (an exact cancellation of
+nonzero values is `+0` whatever the signs), and one that is not zero only through a tainted
+nonzero operand. Branches read no sign of a zero or a NaN (`isnan`, `isinf`, `isfinite` and
+comparisons, where `-0.0 < 0` and `x < 0` for a NaN `x` are false), so the model's values and
+the machine's differ only in the signs of tainted parts. Tainted parts are only ever zeros and
+NaNs: a tainted zero meets `+`, `-` and `*` with other values, or a Smith quotient whose divisor
+is the larger part, so it can decide the sign of a zero or of a NaN, never of a nonzero number.
+The difftest compares a zero part of the result without its sign exactly when it is tainted, and
+everything else bit for bit (a NaN travels as `nan`). -/
 
-/-- Whether `_Py_c_prod z w` reads the sign of a NaN part of a factor whose NaNs are
-arithmetic's (`zMade`, `wMade`): its recovery runs (:98, :101, :112, :124) and such a factor
-has a NaN part. -/
-def prodReadsMadeNaN (z w : C) (zMade wMade : Bool) : Bool :=
-  let ac := fmul z.re w.re; let bd := fmul z.im w.im
-  let ad := fmul z.re w.im; let bc := fmul z.im w.re
-  let bothNaN := (fsub ac bd).isNaN && (fadd ad bc).isNaN
-  let recalc := z.re.isInf || z.im.isInf || w.re.isInf || w.im.isInf ||
-    ac.isInf || bd.isInf || ad.isInf || bc.isInf
-  bothNaN && recalc &&
-    ((zMade && (z.re.isNaN || z.im.isNaN)) || (wMade && (w.re.isNaN || w.im.isNaN)))
+/-- The taint of `x * y`. -/
+def tMul (x y : F64) (tx ty : Bool) : Bool := (fmul x y).isNaN || tx || ty
 
-/-- `c_powuLoop` with, beside `r` and `p`, whether arithmetic made each (`rM`, `pM`) and
-whether a made NaN's sign was read on the way to each (`rT`, `pT`). Gives `(rM, rT)` for the
-final `r`; the last squaring of `p` feeds nothing. -/
-def c_powuLoopNaN : Nat → Nat → Nat → C → C → Bool → Bool → Bool → Bool → Bool × Bool
-  | 0, _, _, _, _, rM, _, rT, _ => (rM, rT)
-  | fuel + 1, n, mask, r, p, rM, pM, rT, pT =>
+/-- The taint of `x / y`. -/
+def tDiv (x y : F64) (tx ty : Bool) : Bool := (fdiv x y).isNaN || tx || ty
+
+/-- The taint of a sum or difference `r` of `x` and `y`. -/
+def tAddR (x y r : F64) (tx ty : Bool) : Bool :=
+  r.isNaN ||
+    (if r.isZero then x.isZero && y.isZero && (tx || ty)
+     else (!x.isZero && tx) || (!y.isZero && ty))
+
+/-- The taint of `x + y`. -/
+def tAdd (x y : F64) (tx ty : Bool) : Bool := tAddR x y (fadd x y) tx ty
+
+/-- The taint of `x - y`. -/
+def tSub (x y : F64) (tx ty : Bool) : Bool := tAddR x y (fsub x y) tx ty
+
+/-- The taints of the parts of `_Py_c_prod z w` (complexobject.c:90-148), from the taints `zt`
+and `wt` of the factors' parts, operation by operation. `boxInf` and `nanToZero` keep a part's
+taint: the value they make has that part's sign (:103-104, :106-109, :115-116, :118-121,
+:128-137). -/
+def prodTaint (z w : C) (zt wt : Bool × Bool) : Bool × Bool :=
+  let a0 := z.re; let b0 := z.im; let c0 := w.re; let d0' := w.im
+  let ta := zt.1; let tb := zt.2; let tc := wt.1; let td := wt.2
+  let ac := fmul a0 c0; let bd := fmul b0 d0'; let ad := fmul a0 d0'; let bc := fmul b0 c0
+  let r : C := ⟨fsub ac bd, fadd ad bc⟩
+  let rt : Bool × Bool :=
+    (tSub ac bd (tMul a0 c0 ta tc) (tMul b0 d0' tb td),
+     tAdd ad bc (tMul a0 d0' ta td) (tMul b0 c0 tb tc))
+  if r.re.isNaN && r.im.isNaN then
+    let zInf := a0.isInf || b0.isInf
+    let (a1, b1, c1, d1') : F64 × F64 × F64 × F64 :=
+      if zInf then (boxInf a0, boxInf b0, nanToZero c0, nanToZero d0') else (a0, b0, c0, d0')
+    let wInf := c1.isInf || d1'.isInf
+    let (a2, b2, c2, d2') : F64 × F64 × F64 × F64 :=
+      if wInf then (nanToZero a1, nanToZero b1, boxInf c1, boxInf d1') else (a1, b1, c1, d1')
+    let recalc0 := zInf || wInf
+    let ovf := !recalc0 && (ac.isInf || bd.isInf || ad.isInf || bc.isInf)
+    let (a3, b3, c3, d3) : F64 × F64 × F64 × F64 :=
+      if ovf then (nanToZero a2, nanToZero b2, nanToZero c2, nanToZero d2') else (a2, b2, c2, d2')
+    if recalc0 || ovf then
+      let s := fsub (fmul a3 c3) (fmul b3 d3)
+      let ts := tSub (fmul a3 c3) (fmul b3 d3) (tMul a3 c3 ta tc) (tMul b3 d3 tb td)
+      let u := fadd (fmul a3 d3) (fmul b3 c3)
+      let tu := tAdd (fmul a3 d3) (fmul b3 c3) (tMul a3 d3 ta td) (tMul b3 c3 tb tc)
+      (tMul (F64.inf false) s false ts, tMul (F64.inf false) u false tu)
+    else rt
+  else rt
+
+/-- The taints of the parts of `_Py_c_quot a b` (complexobject.c:170-246), from the taints of
+the parts of `a` and `b`, operation by operation. The `EDOM` branch (:200-203) gives no result
+to `complex_pow`; `Py_NAN` (:221) is a NaN, tainted as all are. -/
+def quotTaint (a b : C) (at' bt : Bool × Bool) : Bool × Bool :=
+  let tar := at'.1; let tai := at'.2; let tbr := bt.1; let tbi := bt.2
+  let abs_breal := absLt b.re
+  let abs_bimag := absLt b.im
+  let (r, rt) : C × (Bool × Bool) :=
+    if F64.ge abs_breal abs_bimag then
+      if F64.eq abs_breal d0 then (⟨d0, d0⟩, (false, false))
+      else
+        let ratio := fdiv b.im b.re
+        let tr := tDiv b.im b.re tbi tbr
+        let denom := fadd b.re (fmul b.im ratio)
+        let tden := tAdd b.re (fmul b.im ratio) tbr (tMul b.im ratio tbi tr)
+        let nr := fadd a.re (fmul a.im ratio)
+        let tnr := tAdd a.re (fmul a.im ratio) tar (tMul a.im ratio tai tr)
+        let ni := fsub a.im (fmul a.re ratio)
+        let tni := tSub a.im (fmul a.re ratio) tai (tMul a.re ratio tar tr)
+        (⟨fdiv nr denom, fdiv ni denom⟩, (tDiv nr denom tnr tden, tDiv ni denom tni tden))
+    else if F64.ge abs_bimag abs_breal then
+      let ratio := fdiv b.re b.im
+      let tr := tDiv b.re b.im tbr tbi
+      let denom := fadd (fmul b.re ratio) b.im
+      let tden := tAdd (fmul b.re ratio) b.im (tMul b.re ratio tbr tr) tbi
+      let nr := fadd (fmul a.re ratio) a.im
+      let tnr := tAdd (fmul a.re ratio) a.im (tMul a.re ratio tar tr) tai
+      let ni := fsub (fmul a.im ratio) a.re
+      let tni := tSub (fmul a.im ratio) a.re (tMul a.im ratio tai tr) tar
+      (⟨fdiv nr denom, fdiv ni denom⟩, (tDiv nr denom tnr tden, tDiv ni denom tni tden))
+    else (⟨F64.qnan, F64.qnan⟩, (true, true))
+  if r.re.isNaN && r.im.isNaN then
+    if (a.re.isInf || a.im.isInf) && b.re.isFinite && b.im.isFinite then
+      let x := boxInf a.re
+      let y := boxInf a.im
+      let s := fadd (fmul x b.re) (fmul y b.im)
+      let ts := tAdd (fmul x b.re) (fmul y b.im) (tMul x b.re tar tbr) (tMul y b.im tai tbi)
+      let u := fsub (fmul y b.re) (fmul x b.im)
+      let tu := tSub (fmul y b.re) (fmul x b.im) (tMul y b.re tai tbr) (tMul x b.im tar tbi)
+      (tMul (F64.inf false) s false ts, tMul (F64.inf false) u false tu)
+    else if (abs_breal.isInf || abs_bimag.isInf) && a.re.isFinite && a.im.isFinite then
+      let x := boxInf b.re
+      let y := boxInf b.im
+      let s := fadd (fmul a.re x) (fmul a.im y)
+      let ts := tAdd (fmul a.re x) (fmul a.im y) (tMul a.re x tar tbr) (tMul a.im y tai tbi)
+      let u := fsub (fmul a.im x) (fmul a.re y)
+      let tu := tSub (fmul a.im x) (fmul a.re y) (tMul a.im x tai tbr) (tMul a.re y tar tbi)
+      (tMul d0 s false ts, tMul d0 u false tu)
+    else rt
+  else rt
+
+/-- `c_powuLoop` with the taints `rt`, `pt` of the parts of `r` and `p` beside them (the loop
+of :348-353). Gives the taints of the final `r`. -/
+def c_powuTaintLoop : Nat → Nat → Nat → C → C → Bool × Bool → Bool × Bool → Bool × Bool
+  | 0, _, _, _, _, rt, _ => rt
+  | fuel + 1, n, mask, r, p, rt, pt =>
     if mask ≤ n then
       let take := n &&& mask != 0
       let r' := if take then _Py_c_prod r p else r
-      let rT' := if take then rT || pT || prodReadsMadeNaN r p rM pM else rT
-      c_powuLoopNaN fuel n (mask * 2) r' (_Py_c_prod p p) (rM || take) true rT'
-        (pT || prodReadsMadeNaN p p pM pM)
-    else (rM, rT)
+      let rt' := if take then prodTaint r p rt pt else rt
+      c_powuTaintLoop fuel n (mask * 2) r' (_Py_c_prod p p) rt' (prodTaint p p pt pt)
+    else rt
 
-/-- Whether `c_powi x n` reads the sign of a NaN that arithmetic made: in a `_Py_c_prod` of
-`c_powu` (:347-352) that feeds the result, or, for `n ≤ 0`, in `_Py_c_quot`'s boxing of a
-made divisor with a NaN and an infinite part (:236-241). -/
-def c_powiReadsMadeNaN (x : C) (n : Int) : Bool :=
-  if 0 < n then (c_powuLoopNaN 64 n.toNat 1 c_1 x false false false false).2
-  else
-    let (bM, bT) := c_powuLoopNaN 64 (-n).toNat 1 c_1 x false false false false
-    let b := c_powu x (-n).toNat
-    bT || (bM && (b.re.isNaN || b.im.isNaN) && ((absLt b.re).isInf || (absLt b.im).isInf))
+/-- The taints of the parts of `c_powi x n` (complexobject.c:357-365); `c_1` and the base's
+own parts are untainted. -/
+def c_powiTaint (x : C) (n : Int) : Bool × Bool :=
+  let powu (k : Nat) := c_powuTaintLoop 64 k 1 c_1 x (false, false) (false, false)
+  if 0 < n then powu n.toNat
+  else quotTaint c_1 (c_powu x (-n).toNat) (false, false) (powu (-n).toNat)
 
-/-- Whether `complex_pow`'s result may carry a zero whose sign is a made NaN's: it takes the
-`c_powi` path (:756-758) and `c_powiReadsMadeNaN`. `_Py_c_pow` reads no sign of a NaN. -/
-def complexPowReadsMadeNaN (a b : C) : Bool :=
-  F64.eq b.im d0 && F64.eq b.re (F64.floor b.re) && F64.le b.re.abs (F64.ofInt 100) &&
-    c_powiReadsMadeNaN a b.re.truncInt
+/-- For each part of `complex_pow`'s result, whether it is a zero whose sign may be a made
+NaN's: `complex_pow` takes the `c_powi` path (test :754, `c_powi` :755) and that part of
+`c_powi`'s result is a tainted zero. `_Py_c_pow` reads no sign of a NaN. -/
+def complexPowReadsMadeNaN (a b : C) : Bool × Bool :=
+  if F64.eq b.im d0 && F64.eq b.re (F64.floor b.re) && F64.le b.re.abs (F64.ofInt 100) then
+    let n := b.re.truncInt
+    let p := (c_powi a n).1
+    let t := c_powiTaint a n
+    (p.re.isZero && t.1, p.im.isZero && t.2)
+  else (false, false)
 
 /-- `_Py_c_abs`, complexobject.c:367-397: the value and `errno == ERANGE`. `stale` is that
 same test on entry: the NaN path at :389 returns without touching `errno`. -/
@@ -325,8 +424,8 @@ def toComplex : CObj → Py (Option C)
   | .real o => real_to_complex o
 
 /-- `complex_pow`, complexobject.c:740-773, after the `z != None` check. The difftest compares
-its result bit for bit, zero signs included, except that when `complexPowReadsMadeNaN` holds a
-zero part compares without its sign (see there). -/
+its result bit for bit, zero signs included, except that a zero part for which
+`complexPowReadsMadeNaN` holds compares without its sign (see there). -/
 def complex_pow (m : Libm) (v w : CObj) : Py (Option C) := do
   let some a ← toComplex v | return none
   let some b ← toComplex w | return none

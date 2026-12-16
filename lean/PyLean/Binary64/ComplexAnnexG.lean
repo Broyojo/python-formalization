@@ -758,7 +758,7 @@ theorem abs_mul_unit (q : Rat) {u : F64} (hu : Unit u) : Rat.abs (q * u.toRat) �
   · rw [show q * -1 = -q by grind, abs_neg]; exact Rat.le_refl
   · rw [Rat.mul_zero, abs_of_nonneg (a := 0) (by decide)]; exact abs_nonneg _
 
-/-- The second recovery of `_Py_c_quot` (:235-241) when one boxed factor is a zero. -/
+/-- The second recovery of `_Py_c_quot` (:235-242) when one boxed factor is a zero. -/
 theorem rec2_zero {ar ai x y : F64} (har : ar.isFinite = true) (hai : ai.isFinite = true)
     (ux : Unit x) (uy : Unit y) (h0 : x.toRat = 0 ∨ y.toRat = 0) :
     (F64.mul d0 (F64.add (F64.mul ar x) (F64.mul ai y))).isZero = true ∧
@@ -800,7 +800,7 @@ every input of each kind:
   divisor gives an infinity (a part is infinite), and no `EDOM`: Smith's quotient (:195-222)
   already has an infinite part or it is `nan+nanj` and the recovery of :226-234 makes one;
 * a finite dividend over a divisor with one infinite part gives a zero in both parts, through
-  Smith's branches when the other part is finite and through the recovery of :235-241 when it
+  Smith's branches when the other part is finite and through the recovery of :235-242 when it
   is a NaN.
 
 When both parts of the divisor are infinite, the recovery computes `0.0 * (a.real*x +

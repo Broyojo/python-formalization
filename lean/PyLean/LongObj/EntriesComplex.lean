@@ -74,7 +74,7 @@ def entriesComplex : List Entry := [
     source := "C11 Annex G.5.2; complexobject.c:224-243"
     status := .refuted, prop := ``CQuotAnnexG, thm := some ``cQuotAnnexG_refuted
     bug := some "longobj-complex-quot-finite-over-infinite-nan"
-    notes := "complex(1e308, 1e308) / complex(inf, inf) is nan+0j: the recovery's 0.0 * (a.real*x + a.imag*y) overflows inside (:239). The rest is proven over the Binary64 model as complex-quot-annex-g-binary64, which leaves out a divisor with two infinite parts." },
+    notes := "complex(1e308, 1e308) / complex(inf, inf) is nan+0j: the recovery's 0.0 * (a.real*x + a.imag*y) overflows inside (:240). The rest is proven over the Binary64 model as complex-quot-annex-g-binary64, which leaves out a divisor with two infinite parts." },
   { id := "complex-field-mixed-quot", pyFile := complexFile
     pyFns := ["_Py_cr_quot", "_Py_rc_quot"]
     statement := "Over any ordered field, _Py_cr_quot(a, x) is _Py_c_quot(a, x+0j) and _Py_rc_quot(x, b) is _Py_c_quot(x+0j, b), errno included."

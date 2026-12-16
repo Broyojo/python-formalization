@@ -783,7 +783,7 @@ def pow_part(rng):
 
 
 def pow_exponent_part(rng):
-    """A real exponent part around the c_powi test of complex_pow (complexobject.c:756):
+    """A real exponent part around the c_powi test of complex_pow (complexobject.c:754):
     integers in and just out of [-100, 100], signed zeros, near-integers, inf and NaN."""
     k = rng.random()
     if k < 0.5:
@@ -876,46 +876,147 @@ def gen_complex_case_raw(rng):
     return {**m, "fn": "c_parse", "cps": [ord(ch) for ch in complex_string(rng)]}
 
 
-def prod_reads_made_nan(z, w, z_made, w_made):
-    """Whether _Py_c_prod(z, w) reads the sign of a NaN part of a factor that arithmetic made
-    (complexobject.c:97-144): both parts NaN, an infinite factor part or partial product, and
-    such a factor with a NaN part. Mirrors prodReadsMadeNaN in Binary64/Complex.lean."""
-    isnan, isinf = math.isnan, math.isinf
-    ac, bd, ad, bc = z.real * w.real, z.imag * w.imag, z.real * w.imag, z.imag * w.real
-    both = isnan(ac - bd) and isnan(ad + bc)
-    recalc = any(map(isinf, (z.real, z.imag, w.real, w.imag, ac, bd, ad, bc)))
-    nan = lambda u: isnan(u.real) or isnan(u.imag)
-    return both and recalc and ((z_made and nan(z)) or (w_made and nan(w)))
+# Sign taints for the `**` comparison (the section "Where a NaN's sign becomes a zero's sign" in
+# Binary64/Complex.lean). A part is tainted when its sign bit may be a NaN's that arithmetic
+# made: every made NaN is; copysign passes on the taint of the value whose sign it copies; a
+# product or quotient is tainted when an operand is; a zero sum or difference when both operands
+# are zeros and one is tainted; a nonzero one only through a tainted nonzero operand. Branches
+# read no sign of a zero or NaN, so these floats differ from the C ones only in tainted signs.
+
+def _fdiv(x, y):
+    try:
+        return x / y
+    except ZeroDivisionError:
+        return math.nan if x == 0.0 or x != x else math.copysign(math.inf, x) * math.copysign(1.0, y)
+
+
+def _t_mul(x, y, tx, ty):
+    return math.isnan(x * y) or tx or ty
+
+
+def _t_div(x, y, tx, ty):
+    return math.isnan(_fdiv(x, y)) or tx or ty
+
+
+def _t_sum(x, y, r, tx, ty):
+    if math.isnan(r):
+        return True
+    if r == 0.0:
+        return x == 0.0 and y == 0.0 and (tx or ty)
+    return (x != 0.0 and tx) or (y != 0.0 and ty)
+
+
+def _box(x):
+    return math.copysign(1.0 if math.isinf(x) else 0.0, x)
+
+
+def _nan0(x):
+    return math.copysign(0.0, x) if math.isnan(x) else x
+
+
+def prod_taint(z, w, zt, wt):
+    """Taints of the parts of _Py_c_prod(z, w), complexobject.c:90-148, op by op."""
+    a, b, c, d = z.real, z.imag, w.real, w.imag
+    ta, tb, tc, td = zt[0], zt[1], wt[0], wt[1]
+    ac, bd, ad, bc = a * c, b * d, a * d, b * c
+    rt = (_t_sum(ac, bd, ac - bd, _t_mul(a, c, ta, tc), _t_mul(b, d, tb, td)),
+          _t_sum(ad, bc, ad + bc, _t_mul(a, d, ta, td), _t_mul(b, c, tb, tc)))
+    if not (math.isnan(ac - bd) and math.isnan(ad + bc)):
+        return rt
+    recalc = False
+    if math.isinf(a) or math.isinf(b):  # :101-112, a part keeps its taint through copysign
+        a, b, c, d = _box(a), _box(b), _nan0(c), _nan0(d)
+        recalc = True
+    if math.isinf(c) or math.isinf(d):  # :113-124
+        a, b, c, d = _nan0(a), _nan0(b), _box(c), _box(d)
+        recalc = True
+    if not recalc and any(map(math.isinf, (ac, bd, ad, bc))):  # :125-140
+        a, b, c, d = _nan0(a), _nan0(b), _nan0(c), _nan0(d)
+        recalc = True
+    if not recalc:
+        return rt
+    s, u = a * c - b * d, a * d + b * c  # :141-144
+    ts = _t_sum(a * c, b * d, s, _t_mul(a, c, ta, tc), _t_mul(b, d, tb, td))
+    tu = _t_sum(a * d, b * c, u, _t_mul(a, d, ta, td), _t_mul(b, c, tb, tc))
+    return (_t_mul(math.inf, s, False, ts), _t_mul(math.inf, u, False, tu))
+
+
+def quot_taint(a, b, at, bt):
+    """Taints of the parts of _Py_c_quot(a, b), complexobject.c:170-246, op by op; None for
+    EDOM (:200-203)."""
+    tar, tai, tbr, tbi = at[0], at[1], bt[0], bt[1]
+    abr = -b.real if b.real < 0 else b.real
+    abi = -b.imag if b.imag < 0 else b.imag
+    if abr >= abi:
+        if abr == 0.0:
+            return None
+        ratio = b.imag / b.real
+        tr = _t_div(b.imag, b.real, tbi, tbr)
+        den = b.real + b.imag * ratio
+        tden = _t_sum(b.real, b.imag * ratio, den, tbr, _t_mul(b.imag, ratio, tbi, tr))
+        nr, ni = a.real + a.imag * ratio, a.imag - a.real * ratio
+        tnr = _t_sum(a.real, a.imag * ratio, nr, tar, _t_mul(a.imag, ratio, tai, tr))
+        tni = _t_sum(a.imag, a.real * ratio, ni, tai, _t_mul(a.real, ratio, tar, tr))
+    elif abi >= abr:
+        ratio = b.real / b.imag
+        tr = _t_div(b.real, b.imag, tbr, tbi)
+        den = b.real * ratio + b.imag
+        tden = _t_sum(b.real * ratio, b.imag, den, _t_mul(b.real, ratio, tbr, tr), tbi)
+        nr, ni = a.real * ratio + a.imag, a.imag * ratio - a.real
+        tnr = _t_sum(a.real * ratio, a.imag, nr, _t_mul(a.real, ratio, tar, tr), tai)
+        tni = _t_sum(a.imag * ratio, a.real, ni, _t_mul(a.imag, ratio, tai, tr), tar)
+    if abr >= abi or abi >= abr:
+        r = (_fdiv(nr, den), _fdiv(ni, den))
+        rt = (_t_div(nr, den, tnr, tden), _t_div(ni, den, tni, tden))
+    else:  # :219-222, Py_NAN: a NaN, tainted as all are
+        r, rt = (math.nan, math.nan), (True, True)
+    if not (math.isnan(r[0]) and math.isnan(r[1])):
+        return rt
+    fin = math.isfinite
+    if (math.isinf(a.real) or math.isinf(a.imag)) and fin(b.real) and fin(b.imag):  # :227-234
+        x, y = _box(a.real), _box(a.imag)
+        s, u = x * b.real + y * b.imag, y * b.real - x * b.imag
+        ts = _t_sum(x * b.real, y * b.imag, s, _t_mul(x, b.real, tar, tbr), _t_mul(y, b.imag, tai, tbi))
+        tu = _t_sum(y * b.real, x * b.imag, u, _t_mul(y, b.real, tai, tbr), _t_mul(x, b.imag, tar, tbi))
+        return (_t_mul(math.inf, s, False, ts), _t_mul(math.inf, u, False, tu))
+    if (math.isinf(abr) or math.isinf(abi)) and fin(a.real) and fin(a.imag):  # :235-242
+        x, y = _box(b.real), _box(b.imag)
+        s, u = a.real * x + a.imag * y, a.imag * x - a.real * y
+        ts = _t_sum(a.real * x, a.imag * y, s, _t_mul(a.real, x, tar, tbr), _t_mul(a.imag, y, tai, tbi))
+        tu = _t_sum(a.imag * x, a.real * y, u, _t_mul(a.imag, x, tai, tbr), _t_mul(a.real, y, tar, tbi))
+        return (_t_mul(0.0, s, False, ts), _t_mul(0.0, u, False, tu))
+    return rt
 
 
 def pow_reads_made_nan(v, w):
-    """Scope of the `**` comparison (complexPowReadsMadeNaN in Binary64/Complex.lean): whether
-    complex_pow takes c_powi (complexobject.c:756-758) and on the way to its result reads the
-    sign of a NaN that _Py_c_prod made, in _Py_c_prod's recovery (:97-144) or in the boxing of
-    _Py_c_quot's second recovery (:236-241). The FPU picks that NaN's sign (x86-64 makes
-    inf - inf negative) and copysign makes it a zero's, so then the result's zero parts compare
-    without their sign; everything else compares bit for bit. The products here are CPython's
-    own complex.__mul__, which is _Py_c_prod, in c_powu's order (:342-355)."""
+    """Scope of the `**` comparison (complexPowReadsMadeNaN in Binary64/Complex.lean): for each
+    part of the result, whether complex_pow takes c_powi (test complexobject.c:754, c_powi :755)
+    and that part is a tainted zero, that is its sign may come from a NaN that arithmetic made, through
+    copysign in _Py_c_prod's recovery (:98-145) or in the boxing of _Py_c_quot's second
+    recovery (:235-242). The FPU picks that NaN's sign (x86-64 makes inf - inf negative), so
+    such a zero part compares without its sign; everything else, the other part included,
+    compares bit for bit. The
+    values here are CPython's own: complex.__mul__ is _Py_c_prod, taken in c_powu's order
+    (:341-355), and complex.__truediv__ of two complex numbers is _Py_c_quot."""
     a, b = as_complex(v), as_complex(w)
     if a is None or b is None:
-        return False
+        return (False, False)
     if not (b.imag == 0.0 and math.isfinite(b.real) and b.real.is_integer() and abs(b.real) <= 100.0):
-        return False
+        return (False, False)
     n = int(b.real)
     m = abs(n)
-    r, p, r_made, p_made, r_t, p_t = complex(1.0, 0.0), a, False, False, False, False
+    r, p, rt, pt = complex(1.0, 0.0), a, (False, False), (False, False)
     mask = 1
     while mask <= m:
         if m & mask:
-            r_t = r_t or p_t or prod_reads_made_nan(r, p, r_made, p_made)
-            r, r_made = r * p, True
-        p_t = p_t or prod_reads_made_nan(p, p, p_made, p_made)
-        p, p_made, mask = p * p, True, mask * 2
-    if n > 0:
-        return r_t
-    nan_part = math.isnan(r.real) or math.isnan(r.imag)
-    inf_part = math.isinf(r.real) or math.isinf(r.imag)
-    return r_t or (r_made and nan_part and inf_part)
+            r, rt = r * p, prod_taint(r, p, rt, pt)
+        p, pt, mask = p * p, prod_taint(p, p, pt, pt), mask * 2
+    if n <= 0:
+        t = quot_taint(complex(1.0, 0.0), r, (False, False), rt)
+        if t is None:
+            return (False, False)
+        r, rt = complex(1.0, 0.0) / r, t
+    return (r.real == 0.0 and rt[0], r.imag == 0.0 and rt[1])
 
 
 C_BIN = {"c_add": "add", "c_sub": "sub", "c_mul": "mul", "c_div": "truediv", "c_pow": "pow"}
@@ -932,9 +1033,10 @@ def run_complex(c):
                 r = getattr(complex, f"__{name}__")(v, w)
             else:
                 r = getattr(complex, f"__r{name}__")(w, v)
-            if fn == "c_pow" and pow_reads_made_nan(c["v"], c["w"]):
-                # scope: a zero whose sign is a made NaN's, see pow_reads_made_nan
-                return ["zero" if u == 0.0 else enc(u) for u in (r.real, r.imag)]
+            if fn == "c_pow":
+                # scope: a zero part whose sign is a made NaN's, see pow_reads_made_nan
+                blind = pow_reads_made_nan(c["v"], c["w"])
+                return ["zero" if bl and u == 0.0 else enc(u) for bl, u in zip(blind, (r.real, r.imag))]
             return enc_c(r)
         return common.py_result(call)
     if fn in ("c_prodc", "c_quotc"):

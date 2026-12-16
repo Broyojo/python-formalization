@@ -226,14 +226,14 @@ def encOptC : Option C → Json
   | none => Json.str "NotImplemented"
   | some z => encC z
 
-/-- A `**` result, bit for bit, except when `complexPowReadsMadeNaN` holds: then a zero part
-travels as `"zero"`, without its sign, which is the sign of a NaN that the FPU made and the
-model does not choose. Nonzero parts and NaNs travel as always. -/
-def encOptCPow (madeNaN : Bool) : Option C → Json
+/-- A `**` result, bit for bit, except that a part for which `complexPowReadsMadeNaN` holds
+(a zero whose sign may be that of a NaN the FPU made, which the model does not choose) travels
+as `"zero"`, without its sign. Every other part travels as always. -/
+def encOptCPow (blind : Bool × Bool) : Option C → Json
   | none => Json.str "NotImplemented"
   | some z =>
-    let u (x : F64) := if madeNaN && x.isZero then Json.str "zero" else encF x
-    Json.arr #[u z.re, u z.im]
+    let u (b : Bool) (x : F64) := if b && x.isZero then Json.str "zero" else encF x
+    Json.arr #[u blind.1 z.re, u blind.2 z.im]
 
 /-- The platform library as CPython's compiled code calls it: `hy` is its `hypot` of the base,
 and `sc` the phase with the `sincos` GCC merges `cos` and `sin` into (complexobject.c:333-334),
@@ -268,10 +268,10 @@ def runComplex (fn : String) (j : Json) : Except String Json := do
   | "c_mul" => return encPy encOptC (complex_mul (← v) (← w))
   | "c_div" => return encPy encOptC (complex_div (← v) (← w))
   | "c_pow" =>
-    let madeNaN := match toComplex (← v), toComplex (← w) with
+    let blind := match toComplex (← v), toComplex (← w) with
       | .ok (some a), .ok (some b) => complexPowReadsMadeNaN a b
-      | _, _ => false
-    return encPy (encOptCPow madeNaN) (complex_pow libm (← v) (← w))
+      | _, _ => (false, false)
+    return encPy (encOptCPow blind) (complex_pow libm (← v) (← w))
   | "c_abs" => return encPy encF (complex_abs libm false (← z))
   | "c_neg" => return Json.mkObj [("ok", encC (complex_neg (← z)))]
   | "c_conj" => return Json.mkObj [("ok", encC (complex_conjugate (← z)))]

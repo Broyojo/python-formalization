@@ -256,7 +256,7 @@ structure AnnexFPow (m : Libm) : Prop where
 is not a small integer (so `complex_pow` takes `_Py_c_pow`, complexobject.c:759): the general
 branch of `_Py_c_pow` (:325-336) gives `pow(x, y)` and a zero imaginary part with the sign of
 `y` (the phase is `+0 * y`), and an infinite `pow(x, y)` is `ERANGE` from `_Py_ADJUST_ERANGE2`
-(:336), so `OverflowError` (:766-769). That is `float.__pow__` on the same `x` and `y` with the
+(:336), so `OverflowError` (:767-770). That is `float.__pow__` on the same `x` and `y` with the
 same C library (floatobject.c:686-803), up to the message: the twin of the float power. -/
 def ComplexPowRealTwin : Prop :=
   ∀ m : Libm, AnnexFPow m → ∀ (x y : F64) (s : Bool),
