@@ -915,6 +915,15 @@ rangeslice-search-exact	proven	Objects/rangeobject.c	range_contains,range_count,
 rangeslice-search-twin	proven	Objects/rangeobject.c	range_contains,range_count,range_index
 rangeslice-iter-choice	proven	Objects/rangeobject.c	range_iter,fast_range_iter
 rangeslice-reverse-choice	proven	Objects/rangeobject.c	range_reverse,fast_range_iter
+rangeslice-ellipsis-type	proven	Objects/sliceobject.c	ellipsis_new,ellipsis_repr,ellipsis_reduce
+rangeslice-slice-build	proven	Objects/sliceobject.c	_PyBuildSlice_Consume2,PySlice_New,_PyBuildSlice_ConsumeRefs
+rangeslice-slice-new	proven	Objects/sliceobject.c	slice_new,PySlice_New,_PyBuildSlice_Consume2
+rangeslice-slice-repr	proven	Objects/sliceobject.c	slice_repr
+rangeslice-slice-reduce	proven	Objects/sliceobject.c	slice_reduce,slice_new
+rangeslice-evaluate-slice-index	proven	Objects/sliceobject.c	evaluate_slice_index
+rangeslice-getindicesex-vs-indices	proven	Objects/sliceobject.c	PySlice_GetIndicesEx,PySlice_Unpack,PySlice_AdjustIndices,evaluate_slice_index,_PySlice_GetLongIndices,slice_indices
+rangeslice-getindicesex-same-error	refuted	Objects/sliceobject.c	PySlice_GetIndicesEx,PySlice_Unpack,slice_indices,_PySlice_GetLongIndices,evaluate_slice_index
+rangeslice-from-indices	proven	Objects/sliceobject.c	_PySlice_FromIndices,PySlice_New,PySlice_GetIndicesEx,PySlice_Unpack,PySlice_AdjustIndices
 mathint-fsum-correctly-rounded	open	Modules/mathmodule.c	math.fsum,_fsum_realloc
 mathint-cmath-special-type	proven	Modules/cmathmodule.c	special_type
 mathint-cmath-err-glue	proven	Modules/cmathmodule.c	if,math_error

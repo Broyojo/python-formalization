@@ -1,23 +1,23 @@
 file	line	endline	name	signature	status	entry	note
-Objects/sliceobject.c	29	36	ellipsis_new	ellipsis_new(PyTypeObject *type, PyObject *args, PyObject *kwargs)	todo		
-Objects/sliceobject.c	39	46	ellipsis_dealloc	ellipsis_dealloc(PyObject *ellipsis)	todo		
-Objects/sliceobject.c	49	52	ellipsis_repr	ellipsis_repr(PyObject *op)	todo		
-Objects/sliceobject.c	55	58	ellipsis_reduce	ellipsis_reduce(PyObject *op, PyObject *Py_UNUSED(ignored))	todo		
-Objects/sliceobject.c	121	142	_PyBuildSlice_Consume2	_PyBuildSlice_Consume2(PyObject *start, PyObject *stop, PyObject *step)	todo		
-Objects/sliceobject.c	145	158	PySlice_New	PySlice_New(PyObject *start, PyObject *stop, PyObject *step)	todo		
-Objects/sliceobject.c	161	165	_PyBuildSlice_ConsumeRefs	_PyBuildSlice_ConsumeRefs(PyObject *start, PyObject *stop)	todo		
-Objects/sliceobject.c	168	184	_PySlice_FromIndices	_PySlice_FromIndices(Py_ssize_t istart, Py_ssize_t istop)	todo		
+Objects/sliceobject.c	29	36	ellipsis_new	ellipsis_new(PyTypeObject *type, PyObject *args, PyObject *kwargs)	todo		awaiting re-review: rangeslice-ellipsis-type
+Objects/sliceobject.c	39	46	ellipsis_dealloc	ellipsis_dealloc(PyObject *ellipsis)	excluded		no-behaviour: unreachable from Python and without effect: Ellipsis is immortal, so Py_DECREF never frees it and this tp_dealloc is never called; if it were, it only re-marks the object immortal (_Py_SetImmortal, sliceobject.c:41-45). Finalization policy (AGENTS.md).
+Objects/sliceobject.c	49	52	ellipsis_repr	ellipsis_repr(PyObject *op)	todo		awaiting re-review: rangeslice-ellipsis-type
+Objects/sliceobject.c	55	58	ellipsis_reduce	ellipsis_reduce(PyObject *op, PyObject *Py_UNUSED(ignored))	todo		awaiting re-review: rangeslice-ellipsis-type
+Objects/sliceobject.c	121	142	_PyBuildSlice_Consume2	_PyBuildSlice_Consume2(PyObject *start, PyObject *stop, PyObject *step)	todo		awaiting re-review: rangeslice-slice-build,rangeslice-slice-new
+Objects/sliceobject.c	145	158	PySlice_New	PySlice_New(PyObject *start, PyObject *stop, PyObject *step)	todo		awaiting re-review: rangeslice-slice-build,rangeslice-slice-new,rangeslice-from-indices
+Objects/sliceobject.c	161	165	_PyBuildSlice_ConsumeRefs	_PyBuildSlice_ConsumeRefs(PyObject *start, PyObject *stop)	todo		awaiting re-review: rangeslice-slice-build
+Objects/sliceobject.c	168	184	_PySlice_FromIndices	_PySlice_FromIndices(Py_ssize_t istart, Py_ssize_t istop)	todo		awaiting re-review: rangeslice-from-indices
 Objects/sliceobject.c	187	216	PySlice_GetIndices	PySlice_GetIndices(PyObject *_r, Py_ssize_t length, Py_ssize_t *start, Py_ssize_t *stop, Py_ssize_t *step)	modelled	rangeslice-getindices-contract	
 Objects/sliceobject.c	219	262	PySlice_Unpack	PySlice_Unpack(PyObject *_r, Py_ssize_t *start, Py_ssize_t *stop, Py_ssize_t *step)	modelled	rangeslice-list-slice-indices,rangeslice-slice-errors	
 Objects/sliceobject.c	265	304	PySlice_AdjustIndices	PySlice_AdjustIndices(Py_ssize_t length, Py_ssize_t *start, Py_ssize_t *stop, Py_ssize_t step)	modelled	rangeslice-list-slice-indices	
-Objects/sliceobject.c	309	317	PySlice_GetIndicesEx	PySlice_GetIndicesEx(PyObject *_r, Py_ssize_t length, Py_ssize_t *start, Py_ssize_t *stop, Py_ssize_t *step, Py_ssize_t *slicelength)	todo		
-Objects/sliceobject.c	320	339	slice_new	slice_new(PyTypeObject *type, PyObject *args, PyObject *kw)	todo		
-Objects/sliceobject.c	350	358	slice_dealloc	slice_dealloc(PyObject *op)	todo		
-Objects/sliceobject.c	361	366	slice_repr	slice_repr(PyObject *op)	todo		
-Objects/sliceobject.c	379	390	evaluate_slice_index	evaluate_slice_index(PyObject *v)	todo		
+Objects/sliceobject.c	309	317	PySlice_GetIndicesEx	PySlice_GetIndicesEx(PyObject *_r, Py_ssize_t length, Py_ssize_t *start, Py_ssize_t *stop, Py_ssize_t *step, Py_ssize_t *slicelength)	todo		awaiting re-review: rangeslice-getindicesex-vs-indices,rangeslice-getindicesex-same-error,rangeslice-from-indices
+Objects/sliceobject.c	320	339	slice_new	slice_new(PyTypeObject *type, PyObject *args, PyObject *kw)	todo		awaiting re-review: rangeslice-slice-new,rangeslice-slice-reduce
+Objects/sliceobject.c	350	358	slice_dealloc	slice_dealloc(PyObject *op)	excluded		no-behaviour: tp_dealloc that only untracks the slice, drops its three references and returns the memory to the slices freelist (sliceobject.c:352-357); dropping references is excluded by the finalization policy (no finalization model), and freelist reuse shows only in the id() of a later slice, which Python does not guarantee. Its counterpart, the freelist pop in _PyBuildSlice_Consume2, is covered there.
+Objects/sliceobject.c	361	366	slice_repr	slice_repr(PyObject *op)	todo		awaiting re-review: rangeslice-slice-repr
+Objects/sliceobject.c	379	390	evaluate_slice_index	evaluate_slice_index(PyObject *v)	todo		awaiting re-review: rangeslice-evaluate-slice-index,rangeslice-getindicesex-vs-indices,rangeslice-getindicesex-same-error
 Objects/sliceobject.c	397	523	_PySlice_GetLongIndices	_PySlice_GetLongIndices(PySliceObject *self, PyObject *length, PyObject **start_ptr, PyObject **stop_ptr, PyObject **step_ptr)	modelled	rangeslice-indices-in-bounds,rangeslice-range-slice	
 Objects/sliceobject.c	528	553	slice_indices	slice_indices(PyObject *op, PyObject* len)	modelled	rangeslice-indices-in-bounds,rangeslice-slice-errors	
-Objects/sliceobject.c	564	568	slice_reduce	slice_reduce(PyObject *op, PyObject *Py_UNUSED(ignored))	todo		
+Objects/sliceobject.c	564	568	slice_reduce	slice_reduce(PyObject *op, PyObject *Py_UNUSED(ignored))	todo		awaiting re-review: rangeslice-slice-reduce
 Objects/sliceobject.c	581	625	slice_richcompare	slice_richcompare(PyObject *v, PyObject *w, int op)	modelled	rangeslice-slice-hash-eq	
-Objects/sliceobject.c	628	635	slice_traverse	slice_traverse(PyObject *op, visitproc visit, void *arg)	todo		
+Objects/sliceobject.c	628	635	slice_traverse	slice_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal (Py_VISIT of start, stop and step, sliceobject.c:630-634), excluded by policy (no heap model; observable only through gc.get_referents).
 Objects/sliceobject.c	651	663	slice_hash	slice_hash(PyObject *op)	modelled	rangeslice-slice-hash-eq	

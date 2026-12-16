@@ -12,6 +12,8 @@ import PyLean.RangeSlice.RangeMisc
 import PyLean.RangeSlice.Objects
 import PyLean.RangeSlice.Search
 import PyLean.RangeSlice.IterChoice
+import PyLean.RangeSlice.SliceObjProps
+import PyLean.RangeSlice.SliceIdxTwin
 
 /-!
 `range` and `slice`: `Objects/rangeobject.c`, `Objects/sliceobject.c`, CPython 3.15.2
@@ -195,7 +197,62 @@ def entries : List Entry := [
     pyFns := ["range_reverse", "fast_range_iter"]
     statement := "reversed(r) is range_iterator(start + (L-1)*step, -step, L) exactly when start, stop and step fit a C long, step != LONG_MIN, start - step fits a C long and L <= LONG_MAX; otherwise longrange_iterator with the same fields."
     source := "invariant: rangeobject.c:1292-1300 (reversed(range(a, b, s)) is range(a + (n-1)*s, a - s, -s))", status := .proven
-    prop := ``ReverseChoice, thm := some ``reverseChoice_proven }
+    prop := ``ReverseChoice, thm := some ``reverseChoice_proven },
+  { id := "rangeslice-ellipsis-type", pyFile := "Objects/sliceobject.c"
+    pyFns := ["ellipsis_new", "ellipsis_repr", "ellipsis_reduce"]
+    statement := "type(...)(*args, **kw) and type(...).__new__(type(...), ...) return the one Ellipsis object exactly when there is no positional argument and the keyword dict is absent or empty, and otherwise raise TypeError('EllipsisType takes no arguments'); repr(...) is 'Ellipsis' and (...).__reduce__() returns that same string, the global name pickle saves it by."
+    source := "Doc/c-api/slice.rst:126-138 (the one Ellipsis object, same as types.EllipsisType); Doc/library/pickle.rst (__reduce__ returning a string)", status := .proven
+    prop := ``EllipsisTypeSpec, thm := some ``ellipsisTypeSpec_proven
+    notes := "SliceObj.lean ellipsisNew mirrors :31-35 (PyTuple_GET_SIZE(args) || (kwargs && PyDict_GET_SIZE(kwargs))); the result type Unit is the singleton. Wrong functions rejected on 3.15.2 (scratch run): accepting positional args, rejecting an empty **{} (kwargs non-NULL), the message 'ellipsis() takes no arguments', a new object per call (E() is ... and E.__new__(E) is ...), repr '...'/'ellipsis'/'Ellipsis()', __reduce__ returning (type, ()) or 'builtins.Ellipsis' (pickle.loads(pickle.dumps(...)) is ...). Difftest fn ellipsis (call and __new__, 0-3 args, kw absent/empty/non-empty)." },
+  { id := "rangeslice-slice-build", pyFile := "Objects/sliceobject.c"
+    pyFns := ["_PyBuildSlice_Consume2", "PySlice_New", "_PyBuildSlice_ConsumeRefs"]
+    statement := "For every part type and every start, stop, step (each an object or NULL), PySlice_New stores the given objects themselves with each NULL replaced by None and nothing else; _PyBuildSlice_ConsumeRefs(a, b), the key x[a:b] passes to __getitem__ (BINARY_SLICE), is the slice PySlice_New(a, b, NULL) that x[a:b] = v (STORE_SLICE) passes."
+    source := "Doc/c-api/slice.rst:22-26 (PySlice_New: NULL members become None); invariant: the slice-building entry points agree", status := .proven
+    prop := ``SliceBuild, thm := some ``sliceBuild_proven
+    notes := "Parts are an abstract type of object references, so = is identity. The freelist reuse in _PyBuildSlice_Consume2 (:124-130) is observable only through id(), and its allocation failure is a MemoryError: both out of scope. Wrong functions rejected on 3.15.2: a NULL step defaulting to 1 (g[o:p].step is None), copying parts (g[o:p].start is o), swapping start/stop, STORE_SLICE building a different key than BINARY_SLICE; _testlimitedcapi.slice_new(NULL, NULL, NULL) == slice(None, None, None). Difftest fn binslice (get2 via BINARY_SLICE, set2 via STORE_SLICE, get3 via BUILD_SLICE 3, token objects compared by identity)." },
+  { id := "rangeslice-slice-new", pyFile := "Objects/sliceobject.c"
+    pyFns := ["slice_new", "PySlice_New", "_PyBuildSlice_Consume2"]
+    statement := "slice(*args, **kw) and slice.__new__(slice, *args, **kw), for every part type, argument list and keyword dict: a non-empty keyword dict is TypeError('slice() takes no keyword arguments') before any count check; 0 and more than 3 arguments are TypeError('slice expected at least 1 argument, got 0') and TypeError('slice expected at most 3 arguments, got N'); one argument is the stop (start and step None), two are start and stop (step None), three are start, stop and step, stored as the same objects."
+    source := "Doc/library/functions.rst (class slice(stop), slice(start, stop, step=None))", status := .proven
+    prop := ``SliceNewSpec, thm := some ``sliceNewSpec_proven
+    notes := "checkPositional mirrors _PyArg_CheckPositional (Python/getargs.c:2836-2876) with its pluralisation; noKeywordsNamed mirrors _PyArg_NoKeywords (Include/internal/pycore_modsupport.h:24-25, Python/getargs.c:2942-2958). Wrong functions rejected on 3.15.2: one argument taken as start (slice(5).stop == 5), the count checked before keywords (slice(x=1) gives the keyword message), rejecting slice(1, **{}), the getargs '(4 given)' message style. Difftest fn slicenew (call and __new__, 0-5 token args, kw absent/empty/non-empty)." },
+  { id := "rangeslice-slice-repr", pyFile := "Objects/sliceobject.c"
+    pyFns := ["slice_repr"]
+    statement := "For every part type and every fallible repr, repr(slice) calls repr on start, then stop, then step, each once, stops at the first that raises and propagates its exception, and otherwise returns 'slice(' + a + ', ' + b + ', ' + c + ')' with None members shown."
+    source := "invariant: PyUnicode_FromFormat('slice(%R, %R, %R)') (Objects/unicodeobject.c:3017-3031) evaluates left to right and stops at the first failing %R", status := .proven
+    prop := ``SliceReprLog, thm := some ``sliceReprLog_proven
+    notes := "sliceRepr threads any state through the part repr (PyObject_Repr, which may re-enter); the theorem observes it through a logging repr. Wrong functions rejected on 3.15.2: step first, or all three reprs before failing (repr(slice(R0, R1raise, R2raise)) raises R1's error with log [0, 1]), omitting None members (repr(slice(1)) == 'slice(None, 1, None)'), str instead of repr (repr(slice('a')) == \"slice(None, 'a', None)\"). Difftest fn slicerepr (None, ints, strs, and a __repr__ that logs then returns, raises ValueError, or returns an int: 'Rp.__repr__() must return a str, not int')." },
+  { id := "rangeslice-slice-reduce", pyFile := "Objects/sliceobject.c"
+    pyFns := ["slice_reduce", "slice_new"]
+    statement := "For every slice, s.__reduce__() is (slice, args) and slice(*args), with no or an empty keyword dict, rebuilds a slice whose start, stop and step are the same three objects."
+    source := "invariant: pickling and copying round-trip (Doc/library/pickle.rst, object.__reduce__)", status := .proven
+    prop := ``SliceReduceRoundTrip, thm := some ``sliceReduceRoundTrip_proven
+    notes := "Wrong functions rejected on 3.15.2: (slice, (start, stop)) (loses the step), returning indices or copies of the parts (a[0] is o, copy.copy(s).start is o), swapped parts. Difftest fn slicereduce checks the reduce args and the rebuilt slice by identity, and copy.copy(s) against the rebuilt slice." },
+  { id := "rangeslice-evaluate-slice-index", pyFile := "Objects/sliceobject.c"
+    pyFns := ["evaluate_slice_index"]
+    statement := "For every object: with __index__, evaluate_slice_index is PyNumber_Index (unbounded; its exceptions and DeprecationWarning propagate); without, TypeError('slice indices must be integers or None or have an __index__ method'); and PySlice_Unpack's converter (_PyEval_SliceIndexNotNone: compact-int fast path, then PyNumber_AsSsize_t(v, NULL)) gives exactly that value clamped to Py_ssize_t, or the same exception, except the no-__index__ message, which reads 'slice indices must be integers or have an __index__ method'."
+    source := "slice.indices docstring (sliceobject.c:555-561); invariant: the Py_ssize_t converter agrees with the PyLong converter up to clamping", status := .proven
+    prop := ``EvaluateSliceIndexSpec, thm := some ``evaluateSliceIndexSpec_proven
+    notes := "Objects are RangeSlice/Objects.lean's Obj: exact ints of any size, bool, int subclasses, __index__ returning an int, an int subclass (DeprecationWarning raised or ignored) or a non-int, or raising, and objects with no __index__ (float, str, list, slice). Wrong functions rejected on 3.15.2: clamping (slice(None, None, 2**64).indices(1)[2] == 2**64), PyNumber_Index's message for a float, swallowing an __index__ exception. The message difference is rangeslice-getindicesex-same-error. Difftest fns indicesobj and unpack." },
+  { id := "rangeslice-getindicesex-vs-indices", pyFile := "Objects/sliceobject.c"
+    pyFns := ["PySlice_GetIndicesEx", "PySlice_Unpack", "PySlice_AdjustIndices", "evaluate_slice_index", "_PySlice_GetLongIndices", "slice_indices"]
+    statement := "For every slice with arbitrary object parts and every length 0 <= n <= sys.maxsize, PySlice_GetIndicesEx (all sequence slicing) and slice.indices(n) both succeed or both fail; on success start and stop agree, the step is slice.indices' step clamped to [-sys.maxsize, sys.maxsize] and the slice length is len(range(*s.indices(n))); on failure the exception is the same except that a part without __index__ gives the two different TypeError messages."
+    source := "Doc/reference/datamodel.rst:1912-1916 (slice.indices: 'handled in a manner consistent with regular slices')", status := .proven
+    prop := ``GetIndicesExVsIndices, thm := some ``getIndicesExVsIndices_proven
+    notes := "The object-level mirrors (SliceIdx.lean) hand the converted ints to the reviewed int-level getLongIndices, sliceUnpack and adjustIndices (getLongIndicesObj_eq, sliceUnpackObj_eq), keeping the order step, zero check, start, stop. The broad statement with equal exceptions is refuted (rangeslice-getindicesex-same-error). PySlice_GetIndices, the deprecated third variant, differs by design (non-int parts and out-of-range indices give -1 without an exception) and has its own refuted contract (rangeslice-getindices-contract). Wrong functions rejected on 3.15.2 through _testlimitedcapi.slice_getindicesex_func: an unclamped step (slice(None, None, 2**64) with 10 gives (0, 10, sys.maxsize, 1)), an off-by-one length (slice(1, 9, 3) gives length 3), no zero check, start converted before the step (slice(IR(), 1, 0) raises the zero-step ValueError). Difftest fns getex, indicesobj, unpack (3 seeds x 17000)." },
+  { id := "rangeslice-getindicesex-same-error", pyFile := "Objects/sliceobject.c"
+    pyFns := ["PySlice_GetIndicesEx", "PySlice_Unpack", "slice_indices", "_PySlice_GetLongIndices", "evaluate_slice_index"]
+    statement := "PySlice_GetIndicesEx raises exactly the exception slice.indices raises, for every slice and every length 0 <= n <= sys.maxsize."
+    source := "invariant: slice.indices and sequence slicing agree (3.14 raised the same TypeError on both)", status := .refuted
+    prop := ``GetIndicesExSameError, thm := some ``getIndicesExSameError_refuted
+    bug := some "rangeslice-slice-index-typeerror-drops-none"
+    notes := "slice('a').indices(3) says 'slice indices must be integers or None or have an __index__ method', [0, 1, 2][slice('a')] says 'slice indices must be integers or have an __index__ method' (3.15.2 and main; 3.14.4 gave the first text on both): gh-144590 made _PyEval_SliceIndex delegate to _PyEval_SliceIndexNotNone." },
+  { id := "rangeslice-from-indices", pyFile := "Objects/sliceobject.c"
+    pyFns := ["_PySlice_FromIndices", "PySlice_New", "PySlice_GetIndicesEx", "PySlice_Unpack", "PySlice_AdjustIndices"]
+    statement := "For all Py_ssize_t i, j, _PySlice_FromIndices(i, j) (the key PySequence_GetSlice/SetSlice/DelSlice pass) is slice(i, j, None) with exact ints, and for every length 0 <= n <= sys.maxsize PySlice_GetIndicesEx of it gives o[i:j]'s positions: start and stop counted from the end when negative and clipped to [0, n], step 1, and max(0, stop - start) items."
+    source := "Doc/c-api/sequence.rst:59-62 (PySequence_GetSlice: the equivalent of o[i1:i2])", status := .proven
+    prop := ``FromIndicesSpec, thm := some ``fromIndicesSpec_proven
+    notes := "seqIdx is stated independently of adjustOne. Wrong functions rejected on 3.15.2 (_testlimitedcapi.sequence_delslice on a class recording its __delitem__ key): step 1 instead of None, start None for 0, swapped indices; (-sys.maxsize-1, sys.maxsize) with n = 7 gives (0, 7, 1, 7). Difftest fn fromindices (keys and their slice_getindicesex_func results)." }
 ]
 
 end PyLean.RangeSlice

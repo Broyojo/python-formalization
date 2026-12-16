@@ -1,0 +1,89 @@
+id: rangeslice-slice-index-typeerror-drops-none
+title: "3.15 regression: the TypeError for a bad slice index no longer says None is allowed (list/str/bytes slicing, str.find ...), unlike slice.indices"
+priority: P4
+kind: error-message-regression
+module: rangeslice
+files: [Python/ceval.c, Objects/sliceobject.c]
+functions: ["_PyEval_SliceIndex", "_PyEval_SliceIndexNotNone", "PySlice_Unpack", "PySlice_GetIndicesEx", "evaluate_slice_index"]
+summary: |
+  In 3.14, `[0, 1, 2]['a':]`, `[0, 1, 2][slice('a')]`, `'abc'.find('a', 'x')` and
+  `slice('a').indices(3)` all raised "TypeError: slice indices must be integers or None or have
+  an __index__ method". In 3.15.2 every path through _PyEval_SliceIndex (PySlice_Unpack, hence
+  PySlice_GetIndicesEx and all list/tuple/str/bytes/bytearray/array/memoryview slicing;
+  BINARY_SLICE's _PyEval_UnpackIndices; the clinic converters of the start/end arguments of
+  str, bytes and bytearray find/index/count/startswith/endswith) says "slice indices must be integers or have an __index__
+  method", dropping "or None", although None is still accepted in exactly those places. Only
+  slice.indices (evaluate_slice_index) keeps the old text, so the two halves of the slice API
+  now disagree for the same slice: slice('a').indices(3) vs [0, 1, 2][slice('a')].
+likelihood: |
+  Every user who writes a non-integer slice bound (`lst[1.5:]`, `s.find(x, '3')`) sees the new
+  text. Message only: the exception type and every result are unchanged. The new text is
+  misleading (it suggests None is not allowed) and changed silently between 3.14 and 3.15.
+maybe_intended: |
+  Unlikely. PR gh-144590 (issue gh-144569, "Avoid creating temporary objects in BINARY_SLICE")
+  is a performance change; it rewrote _PyEval_SliceIndex as "return 1 for None, else call
+  _PyEval_SliceIndexNotNone" and so inherited the NotNone variant's message, which was written
+  for callers that reject None. The PR description and NEWS entry do not mention a message
+  change, and Lib/test/test_slice.py:20-25's reference implementation still uses the "or None"
+  text.
+reproducer: |
+  import sys
+  print(sys.version.split()[0])
+  LONG = "slice indices must be integers or None or have an __index__ method"
+  msgs = {}
+  for name, f in [("slice('a').indices(3)", lambda: slice('a').indices(3)),
+                  ("[0, 1, 2][slice('a')]", lambda: [0, 1, 2][slice('a')]),
+                  ("[0, 1, 2]['a':]", lambda: [0, 1, 2]['a':]),
+                  ("'abc'.find('a', 'x')", lambda: 'abc'.find('a', 'x')),
+                  ("b'abc'[1.5:]", lambda: b'abc'[1.5:])]:
+      try:
+          f()
+          msgs[name] = "(no error)"
+      except TypeError as e:
+          msgs[name] = str(e)
+  for k, v in msgs.items():
+      print(f"{k:24s} TypeError: {v}")
+  # None is accepted as a slice index everywhere above ([0, 1, 2][None:], 'abc'.find('a', None)),
+  # yet only slice.indices still says so.
+  assert [0, 1, 2][None:] == [0, 1, 2] and 'abc'.find('a', None) == 0
+  if msgs["slice('a').indices(3)"] == LONG and msgs["[0, 1, 2][slice('a')]"] != LONG:
+      print("REPRODUCED rangeslice-slice-index-typeerror-drops-none")
+expected: |
+  The 3.14 text, "slice indices must be integers or None or have an __index__ method", for every
+  path that accepts None (as slice.indices still says).
+observed: |
+  python3 3.15.2: slice.indices keeps the "or None" text; the other four say "slice indices must
+  be integers or have an __index__ method". REPRODUCED.
+  main (python.exe 3.16.0a2+dev c76d734): identical. REPRODUCED.
+  /usr/bin/python3.14 (3.14.4): all five give the "or None" text (not reproduced, as expected).
+promised_by: |
+  No documentation of the text; the invariant is that slice.indices and sequence slicing (the
+  PySlice_GetIndicesEx twin) report the same error for the same slice, and that a message does
+  not tell the user a permitted value (None) is not permitted.
+cause: |
+  Python/ceval.c:2948-2955 (3.15.2): _PyEval_SliceIndex returns 1 for None and otherwise calls
+  _PyEval_SliceIndexNotNone (:2957-2979), whose message at :2972-2974 lacks "or None". In 3.14
+  (Python/ceval.c of 3.14.7, :3075-3095) _PyEval_SliceIndex had its own copy of the check with
+  the "or None" message. Objects/sliceobject.c:385-387 (evaluate_slice_index) still has it.
+possible_fix: |
+  Give _PyEval_SliceIndex back its own error branch (or pass the message in), e.g. in
+  _PyEval_SliceIndex: `if (!_PyIndex_Check(v)) { PyErr_SetString(PyExc_TypeError, "slice indices
+  must be integers or None or have an __index__ method"); return 0; }` before delegating; add a
+  message assertion for `[0][1.5:]` to Lib/test/test_slice.py.
+duplicates:
+  issues:
+    - {number: 144569, state: open, relation: "the issue whose PR (gh-144590, merged 2026-03-02) introduced the change; no comment there mentions the message", reason: "cause, not duplicate"}
+    - {number: 45600, state: closed, relation: "2007 discussion of the same message for str.find; old", reason: "not related to 3.15"}
+  queries: ["gh search issues: slice indices must be integers or None", "_PyEval_SliceIndex None message",
+            "slice indices error message None", "_PyEval_SliceIndexNotNone",
+            "slice index compact fast path _PyEval_SliceIndex (prs: found 144590)",
+            "slice indices integers None __index__ message regression", "slice indices message missing None",
+            "TypeError slice indices or None 3.15", "BINARY_SLICE error message slice indices",
+            "slice indices TypeError message 3.15", "BINARY_SLICE TypeError message changed",
+            "gh-144569 error message", "_PyEval_SliceIndex message",
+            "gh search prs: _PyEval_SliceIndex; slice indices message",
+            "gh issue view 144569 --comments: no mention of the message",
+            "bugforge README: no slice-index message entries"]
+lean:
+  property: PyLean.RangeSlice.GetIndicesExSameError
+  theorem: PyLean.RangeSlice.getIndicesExSameError_refuted
