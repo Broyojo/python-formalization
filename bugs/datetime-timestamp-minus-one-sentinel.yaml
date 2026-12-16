@@ -9,7 +9,8 @@ summary: |
   `local_to_seconds` (Modules/_datetimemodule.c:7032-7077) returns -1 on error (after
   `local()` failed with an exception set), but -1 is also a value it can compute: `u1`,
   `u2` or the gap's min/max (:7060, :7071, :7073, :7076) are seconds since 0001-01-01 minus
-  one day, and -1 is 0000-12-31 23:59:59 UTC. `datetime_timestamp` tests the result
+  one day (utc_to_seconds(1, 1, 1, 0, 0, 0) is 86400, :5571-5585), and -1 is
+  0000-12-30 23:59:59 UTC. `datetime_timestamp` tests the result
   unconditionally, `if (seconds == -1) return NULL;` (:7112-7113), without
   `PyErr_Occurred()`, so a legitimate -1 returns NULL with no exception set and the caller
   gets `SystemError: <method 'timestamp' of 'datetime.datetime' objects> returned NULL
@@ -26,6 +27,14 @@ summary: |
 likelihood: |
   Very low: local offsets beyond 24 hours do not exist in real zones (POSIX limits hh to 24,
   glibc accepts 24:00:01..24:59:59), and only year-1 datetimes are affected.
+  (Reviewer, 2026-12-16: no tz database zone comes close; the largest offsets, LMT included,
+  are about +-16h. Every u that local_to_seconds returns is t minus an offset, t >= 86400 for
+  0001-01-01 00:00:00, so a real zone's results are >= 0. The natural-looking candidate, naive
+  datetime(1969, 12, 31, 23, 59, 59) under TZ=UTC, is not hit: the test runs before the
+  epoch subtraction, so its seconds is EPOCH_SECONDS - 1 and timestamp() is -1.0, as the Lean
+  witness in TimestampCSpec states. Only a hand-written POSIX TZ string with hour 24, or a
+  crafted TZif file, at 0001-01-01 exactly (offset - 86401) seconds after midnight with fold=1,
+  reaches it; on a Py_DEBUG build the same NULL is a fatal error, Objects/call.c:40-43.)
 maybe_intended: |
   No: a SystemError about a NULL return without an exception is an internal error; the -1
   sentinel collides with a real result. But the inputs are outside any sane configuration,
