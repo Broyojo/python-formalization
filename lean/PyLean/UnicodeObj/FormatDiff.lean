@@ -5,6 +5,7 @@ import PyLean.UnicodeObj.FormatNumber
 import PyLean.UnicodeObj.FormatLocale
 import PyLean.UnicodeObj.FormatPercent
 import PyLean.UnicodeObj.FormatStr
+import PyLean.UnicodeObj.FormatStrIter
 import PyLean.UnicodeObj.ObjectWriter
 import PyLean.UnicodeObj.ObjectFromFormat
 import PyLean.UnicodeObj.ObjectIter
@@ -154,12 +155,21 @@ mutual
         match (← field j "item") with
         | .null => pure Option.none
         | v => do
-          let r ← getR v
-          pure (some fun _ => r)
+          if (v.getObjValAs? String "k").toOption == some "echo" then
+            -- `__getitem__` returns the key's type and value: `int:5`, `str:a`
+            pure (some fun k => .ok (.str (match k with
+              | .idx n => lit s!"int:{n}"
+              | .name s => lit "str:" ++ s)))
+          else
+            let r ← getR v
+            pure (some fun _ => r)
       let self : Str → PyExc := fun name =>
         .named "AttributeError" s!"'U' object has no attribute '{toLeanString name}'"
+      -- `"echo": true`: `__getattr__` returns `attr:<name>` for every name
+      let echo := (j.getObjValAs? Bool "echo").toOption.getD false
       return .user "U" (fun _ => fmt) toStr toRepr
-        (fun name => (attrs.lookup name).getD (.error (self name))) item
+        (fun name => if echo then .ok (.str (lit "attr:" ++ name))
+          else (attrs.lookup name).getD (.error (self name))) item
     | t => throw s!"bad object {t}"
 
   /-- What a method of a user object does. -/
@@ -392,6 +402,49 @@ def run (fn : String) (j : Json) : Except String Json := do
     return encPy (fun (r : (Nat ⊕ Str) × List (Bool × (Nat ⊕ Str))) =>
       Json.arr #[encIdxStr r.1, Json.arr (r.2.map fun (b, v) => Json.arr #[toJson b, encIdxStr v]).toArray])
       (formatterFieldNameSplitObj (if (← getBool j "bad") then .int 1 else .str s))
+  | "fmt_format_map2" =>
+    let s ← getSeq j "s"
+    let m : KwMap ← match ← getStr j "kind" with
+      | "dictsub" =>
+        let items ← (← (← field j "items").getArr?).toList.mapM fun e => do
+          let pair ← e.getArr?
+          let k ← (pair[0]!).getArr?
+          return ((← k.toList.mapM (·.getNat?) : List Nat), ← getG pair[1]!)
+        let missing : Option (Except PyExc GObj) ← match ← field j "missing" with
+          | .null => pure Option.none
+          | v => some <$> getR v
+        pure fun hist =>
+          let key := hist.getLastD []
+          match items.lookup key with
+          | some x => .ok x
+          | Option.none =>
+            match missing with
+            | some r => r
+            | Option.none => .error (.keyError (toLeanString (unicodeRepr key)))
+      | "int" => pure fun _ => .error (.typeError "'int' object is not subscriptable")
+      | _ => pure fun _ => .error (.typeError "'NoneType' object is not subscriptable")
+    return encPy toJson (doStringFormatMap s m)
+  | "fmt_parser_next" =>
+    let sv ← getSeq j "s"
+    let o : GObj := if (← getBool j "bad") then .int 1 else .str sv
+    let encItem : Option ParserItem → Json
+      | Option.none => Json.null
+      | some (l, n, sp, c) => Json.arr #[toJson l, encOptStr n, encOptStr sp, encOptStr c]
+    let n ← getNat j "n"
+    return encPy (fun (it : List Nat) =>
+      Json.arr ((iterSteps formatteriterNext n it).map (encPy encItem)).toArray)
+      (formatterParserC o)
+  | "fmt_fieldsplit_next" =>
+    let sv ← getSeq j "s"
+    let o : GObj := if (← getBool j "bad") then .int 1 else .str sv
+    let encStep : Option (Bool × (Nat ⊕ Str)) → Json
+      | Option.none => Json.null
+      | some (b, v) => Json.arr #[toJson b, encIdxStr v]
+    let n ← getNat j "n"
+    return encPy (fun (r : (Nat ⊕ Str) × Str) =>
+      Json.arr #[encIdxStr r.1,
+        Json.arr ((iterSteps fieldnameiterNext n r.2).map (encPy encStep)).toArray])
+      (formatterFieldNameSplitC o)
   | "fmt_writer" =>
     let ops ← (← (← field j "ops").getArr?).toList.mapM getWOp
     return encPy (fun (w0 : UWriter) =>

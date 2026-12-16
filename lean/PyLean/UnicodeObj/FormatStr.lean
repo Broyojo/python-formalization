@@ -156,7 +156,8 @@ def fieldInteger (s : Str) : Py (Option Nat) :=
 def attrError (o : GObj) (name : Str) : PyExc :=
   .named "AttributeError" s!"'{o.tpName}' object has no attribute '{toLeanString name}'"
 
-/-- `getattr`, unicode_format.h:148-158. -/
+/-- `PyObject_GetAttr`: the attributes of the built-in objects modelled here, and a class's
+`__getattr__`. -/
 def getattrG (o : GObj) (name : Str) : Py GObj :=
   let s := toLeanString name
   match o with
@@ -181,8 +182,8 @@ def getattrG (o : GObj) (name : Str) : Py GObj :=
   | .user _ _ _ _ attr _ => attr name
   | _ => .error (attrError o name)
 
-/-- `obj[key]`: `getitem_sequence`, `getitem_idx` and `getitem_str`, unicode_format.h:161-191. A
-digit key reaches a mapping as an int. -/
+/-- `PyObject_GetItem(obj, key)`, Objects/abstract.c, for an int key of at least 0 (`.idx`) or a str
+key (`.name`): `mp_subscript` or `sq_item` of the type, and a class's `__getitem__`. -/
 def getitemG (o : GObj) (k : GKey) : Py GObj :=
   match o, k with
   | .str s, .idx n =>
@@ -274,14 +275,61 @@ def fieldNameNext : Str → Py NameStep
           | Option.none => .ok (.item (.name name) after.tail)
     else .error (.valueError "Only '.' or '[' may follow ']' in format field specifier")
 
+/-- `PySequence_Check`, Objects/abstract.c:1681-1687: not a dict, and the type has `sq_item`. A
+class that defines `__getitem__` gets `sq_item`; `str` and `tuple` have it; `int`, `float`,
+`complex`, `None` and `dict` do not. -/
+def pySequenceCheck : GObj → Bool
+  | .str _ => true
+  | .tuple _ => true
+  | .user _ _ _ _ _ (some _) => true
+  | _ => false
+
+/-- `PySequence_GetItem`, Objects/abstract.c:1841-1868, for an index of at least 0 (the
+`i < 0` adjustment is not reached): `sq_item`, else the two `TypeError`s. `str` and `tuple` have
+`sq_item` messages of their own; a class's `sq_item` calls its `__getitem__` with an int. -/
+def pySequenceGetItem (o : GObj) (n : Nat) : Py GObj :=
+  match o with
+  | .str s =>
+    match s[n]? with
+    | some c => .ok (.str [c])
+    | Option.none => .error (.indexError "string index out of range")
+  | .tuple items =>
+    match items[n]? with
+    | some x => .ok x
+    | Option.none => .error (.indexError "tuple index out of range")
+  | .user _ _ _ _ _ (some item) => item (.idx n)
+  | .dict _ => .error (.typeError "dict is not a sequence")
+  | o => .error (.typeError s!"'{o.tpName}' object does not support indexing")
+
+/-- `getattr`, unicode_format.h:148-158: `obj.name` through `PyObject_GetAttr` on a new str. -/
+def getattrField (o : GObj) (name : Str) : Py GObj := getattrG o name
+
+/-- `getitem_sequence`, unicode_format.h:161-165. -/
+def getitemSequence (o : GObj) (idx : Nat) : Py GObj := pySequenceGetItem o idx
+
+/-- `getitem_idx`, unicode_format.h:168-178: `PyObject_GetItem` with a new int. -/
+def getitemIdx (o : GObj) (idx : Nat) : Py GObj := getitemG o (.idx idx)
+
+/-- `getitem_str`, unicode_format.h:181-191: `PyObject_GetItem` with a new str. -/
+def getitemStr (o : GObj) (name : Str) : Py GObj := getitemG o (.name name)
+
+/-- One lookup of the loop of `get_field_object`, unicode_format.h:461-473: `.name` is
+`getattr`; `[digits]` is `getitem_sequence` when `PySequence_Check` holds, else `getitem_idx`;
+any other `[key]` is `getitem_str`. -/
+def fieldLookup (o : GObj) : NameStep → Py GObj
+  | .attr name _ => getattrField o name
+  | .item (.name s) _ => getitemStr o s
+  | .item (.idx n) _ => if pySequenceCheck o then getitemSequence o n else getitemIdx o n
+  | .done => .ok o
+
 /-- The loop at the end of `get_field_object`, unicode_format.h:457-482. -/
 def walkField : Nat → GObj → Str → Py GObj
   | 0, _, _ => .error .modelFuel
   | fuel + 1, o, rest => do
     match ← fieldNameNext rest with
     | .done => .ok o
-    | .attr name r => walkField fuel (← getattrG o name) r
-    | .item key r => walkField fuel (← getitemG o key) r
+    | .attr name r => walkField fuel (← fieldLookup o (.attr name r)) r
+    | .item key r => walkField fuel (← fieldLookup o (.item key r)) r
 
 /-- `kwargs`: a function of the keys asked so far, the last one being this key. -/
 abbrev KwMap := List Str → Py GObj

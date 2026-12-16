@@ -2,7 +2,7 @@
 vs. the running CPython.
 
 Usage: python3 difftest/unicodeobj_diff.py [--cases N] [--seed S]
-Set UO_SLICE=object|codec|format|text to run one slice only.
+Set UO_SLICE=object|codec|format|text to run one slice only (strformat: the str.format part of format).
 
 Strings and bytes travel as lists of ints, because JSON and Lean's `String` have
 no lone surrogates. A slice registers generators with `@gen(slice, weight)` and
@@ -304,18 +304,27 @@ def run_codec_cb_encode(c):
 # ==== end error handler callbacks ====
 
 
-# ==== str.format (fn names fmt_strformat, fmt_format_map, fmt_parser, fmt_fieldsplit) ====
+# ==== str.format (fn names fmt_strformat, fmt_format_map, fmt_format_map2, fmt_parser, fmt_parser_next,
+# fmt_fieldsplit, fmt_fieldsplit_next) ====
 
 SF_NAMES = ["", "", "", "0", "0", "1", "2", "9", "a", "a", "b", "\u0663", "\xb2", "-1", "00", "0.real", "0.imag",
             "0.nope", "1.real", "a.real", ".real", "0[0]", "0[1]", "0[a]", "0[9]", "a[0]", "a[a]", "[0]", "0[]", "0.",
-            "0..real", "0[0][0]", "0[0].real", "0[0", "0]", "0[0]x", "0[:]", "0[!]", "0[{]", "9" * 25, "0[" + "9" * 25 + "]"]
-SF_CONVS = ["", "", "", "", "!r", "!s", "!a", "!x", "!\x00", "!\x01", "!\xe9", "!", "!rx", "!}"]
+            "0..real", "0[0][0]", "0[0].real", "0[0", "0]", "0[0]x", "0[:]", "0[!]", "0[{]", "9" * 25, "0[" + "9" * 25 + "]",
+            "9223372036854775807", "9223372036854775808", "0[9223372036854775807]", "0[9223372036854775808]",
+            "0[" + "9" * 20 + "x]", "0[-1]", "0[ ]", "0[a.b]", "0[a[b]", "0[\u0661]", "0.x", "0.x.y", "0[0].x", "[a]",
+            ".x", "0[1][a]", "a[\xb2]"]
+SF_CONVS = ["", "", "", "", "!r", "!s", "!a", "!x", "!\x00", "!\x01", "!\xe9", "!", "!rx", "!}", "! ", "!\x7f", "!r:"]
 SF_SPECS = ["", "", "", ":", ":>5", ":<5", ":^7", ":x", ":d", ":.2f", ":e", ":{}", ":{0}", ":{1}", ":{a}", ":{}>3",
-            ":>{}", ":{:{}}", ":{0:{1}}", ":{{}}", ":{", ":}", ":{{", ":\x00", ":{}{}"]
+            ":>{}", ":{:{}}", ":{0:{1}}", ":{{}}", ":{", ":}", ":{{", ":\x00", ":{}{}", ":{0:{{}}}", ":{:{:{}}}",
+            ":{0!r}", ":{0:{{x}}}", ":{0[0]}", ":{.x}"]
 SF_CHARS = list("{}{}[]!:.0a1 ") + ["\xe9", "\U0001f600"]
+SF_RAW = ["{0[}", "{0.}", "{!", "{0!", "{0!r", "{0!rx}", "{a{b}c}", "}{", "{{}", "{}}", "{0[}]}", "{0[{]}", "{0:{}",
+          "{:{:{:{}}}}", "{0!r:{1!s:{2}}}", "{[}", "{0[0]x}{", "x}y{", "{}{{}}{}", "{0[]}x}"]
 
 
 def sf_string(rng):
+    if rng.random() < 0.08:
+        return rng.choice(SF_RAW) + rng.choice(["", "x", "{}", "}"])
     if rng.random() < 0.12:
         return "".join(rng.choice(SF_CHARS) for _ in range(rng.randint(0, 9)))
     out = ""
@@ -377,8 +386,10 @@ def sf_resp(rng, depth, text=True):
 
 def sf_user(rng, depth):
     attrs = [[cps_of(n), sf_resp(rng, depth, False)] for n in rng.sample(["real", "imag"], rng.randint(0, 2))]
+    r = rng.random()
+    item = {"k": "echo"} if r < 0.25 else sf_resp(rng, depth, False) if r < 0.7 else None
     return {"t": "user", "fmt": sf_resp(rng, depth), "str": sf_resp(rng, depth), "repr": sf_resp(rng, depth),
-            "attrs": attrs, "item": sf_resp(rng, depth, False) if rng.random() < 0.6 else None}
+            "attrs": attrs, "item": item, "echo": rng.random() < 0.2}
 
 
 def sf_dec(j):
@@ -406,6 +417,7 @@ def sf_dec(j):
             raise ValueError("boom")
         return sf_dec(r["v"])
     attrs = {s_of(k): v for k, v in j["attrs"]}
+    echo = j.get("echo", False)
 
     class U:
         def __format__(self, spec):
@@ -418,13 +430,17 @@ def sf_dec(j):
             return answer(j["repr"])
 
         def __getattr__(self, name):
+            if echo:
+                return "attr:" + name
             if name in attrs:
                 return answer(attrs[name])
             raise AttributeError(f"'U' object has no attribute '{name}'")
     # `%T` prints the module and qualified name: keep them what the model calls the class
     U.__qualname__ = "U"
     U.__module__ = "__main__"
-    if j["item"] is not None:
+    if j["item"] is not None and j["item"].get("k") == "echo":
+        U.__getitem__ = lambda self, k: f"{type(k).__name__}:{k}"
+    elif j["item"] is not None:
         U.__getitem__ = lambda self, k: answer(j["item"])
     return U()
 
@@ -458,6 +474,34 @@ def gen_fmt_fieldsplit(rng):
     return {"mod": "unicodeobj", "fn": "fmt_fieldsplit", "s": cps_of(name), "bad": rng.random() < 0.03}
 
 
+@gen("format", 2)
+def gen_fmt_format_map2(rng):
+    s = sf_clean(rng, False) if rng.random() < 0.5 else sf_string(rng)
+    kind = rng.choice(["dictsub", "dictsub", "dictsub", "int", "none"])
+    keys = rng.sample(["a", "b", "0", ""], rng.randint(0, 3))
+    missing = rng.choice([None, sf_resp(rng, 1, False)])
+    return {"mod": "unicodeobj", "fn": "fmt_format_map2", "s": cps_of(s), "kind": kind,
+            "items": [[cps_of(k), sf_obj(rng, 1)] for k in keys], "missing": missing}
+
+
+@gen("format", 3)
+def gen_fmt_parser_next(rng):
+    s = sf_string(rng)
+    return {"mod": "unicodeobj", "fn": "fmt_parser_next", "s": cps_of(s), "n": len(s) + 2,
+            "bad": rng.random() < 0.02}
+
+
+@gen("format", 2)
+def gen_fmt_fieldsplit_next(rng):
+    if rng.random() < 0.6:
+        name = rng.choice(SF_NAMES)
+    else:
+        name = "".join(rng.choice(["0", "a", ".", "[", "]", "x", "9" * 20, "\u0661", "{"])
+                       for _ in range(rng.randint(0, 8)))
+    return {"mod": "unicodeobj", "fn": "fmt_fieldsplit_next", "s": cps_of(name), "n": len(name) + 2,
+            "bad": rng.random() < 0.02}
+
+
 @run("fmt_strformat")
 def run_fmt_strformat(c):
     return cps_of(s_of(c["s"]).format(*[sf_dec(a) for a in c["args"]],
@@ -487,8 +531,62 @@ def run_fmt_parser(c):
              None if k is None else cps_of(k)] for a, b, s, k in _string.formatter_parser(arg)]
 
 
+@run("fmt_format_map2")
+def run_fmt_format_map2(c):
+    if c["kind"] == "int":
+        m = 5
+    elif c["kind"] == "none":
+        m = None
+    else:
+        miss = c["missing"]
+
+        class D(dict):
+            pass
+        if miss is not None:
+            def __missing__(self, key):
+                if miss["k"] == "raise":
+                    raise ValueError("boom")
+                return sf_dec(miss["v"])
+            D.__missing__ = __missing__
+        m = D({s_of(k): sf_dec(v) for k, v in c["items"]})
+    return cps_of(s_of(c["s"]).format_map(m))
+
+
+def iter_steps(it, n, enc):
+    """`n` calls of next(it), each one's value or exception; StopIteration is None."""
+    out = []
+    for _ in range(n):
+        try:
+            out.append({"ok": enc(next(it))})
+        except StopIteration:
+            out.append({"ok": None})
+        except Exception as e:
+            out.append({"exc": type(e).__name__, "msg": str(e)})
+    return out
+
+
+@run("fmt_parser_next")
+def run_fmt_parser_next(c):
+    import _string
+    it = _string.formatter_parser(1 if c["bad"] else s_of(c["s"]))
+    return iter_steps(it, c["n"], lambda t: [cps_of(t[0])] + [None if x is None else cps_of(x) for x in t[1:]])
+
+
+@run("fmt_fieldsplit_next")
+def run_fmt_fieldsplit_next(c):
+    import _string
+    first, rest = _string.formatter_field_name_split(1 if c["bad"] else s_of(c["s"]))
+    return [idx_str(first), iter_steps(rest, c["n"], lambda t: [t[0], idx_str(t[1])])]
+
+
 def idx_str(v):
     return {"i": v} if isinstance(v, int) else {"s": cps_of(v)}
+
+
+# UO_SLICE=strformat runs the str.format generators alone.
+GENS += [("strformat", _w, _f) for _s, _w, _f in list(GENS) if _f.__name__ in (
+    "gen_fmt_strformat", "gen_fmt_format_map", "gen_fmt_format_map2", "gen_fmt_parser", "gen_fmt_parser_next",
+    "gen_fmt_fieldsplit", "gen_fmt_fieldsplit_next")]
 
 
 @run("fmt_fieldsplit")
