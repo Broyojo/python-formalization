@@ -97,13 +97,24 @@ theorem buildString_map (kw : Option KwMap) :
 /-- `'...'.format_map(m)` is `'...'.format(**m)` with the mapping used as it is (its
 `__getitem__`, `__missing__` and exceptions included: `m` is any function of the keys asked so far),
 except that a positional field (`{}`, `{0}`) raises `ValueError('Format string contains positional
-fields')` where `format()` raises its `IndexError`. -/
+fields')` where `format()` raises its `IndexError`. The second conjunct says that it does so: for
+every mapping and whatever follows, a format string that starts with `{}` or `{0}` raises that
+`ValueError` before the mapping is asked anything. -/
 def FormatMapSpec : Prop :=
-  ∀ (s : Str) (m : KwMap), MapRel (doStringFormatMap s m) (doStringFormat s [] (some m))
+  (∀ (s : Str) (m : KwMap), MapRel (doStringFormatMap s m) (doStringFormat s [] (some m))) ∧
+  ∀ (m : KwMap) (t : Str),
+    doStringFormatMap (123 :: 125 :: t) m = .error posErr ∧
+    doStringFormatMap (123 :: 48 :: 125 :: t) m = .error posErr
 
 theorem formatMapSpec_proven : FormatMapSpec := by
-  intro s m
-  exact mapRel_bind_same (buildString_map (some m) 2 s {})
+  refine ⟨fun s m => mapRel_bind_same (buildString_map (some m) 2 s {}), fun m t => ⟨?_, ?_⟩⟩
+  · simp [doStringFormatMap, buildString, doMarkup, markupNext, isBrace, parseField, fieldNameScan,
+      outputMarkup, getFieldObject, fieldNameSplit, fieldInteger, isFieldStop, autonumberStateError,
+      bind, Except.bind, pure, Except.pure, posErr]
+  · have h0 : fieldIntegerLoop [48] 0 = .ok (some 0) := by decide +kernel
+    simp [doStringFormatMap, buildString, doMarkup, markupNext, isBrace, parseField, fieldNameScan,
+      outputMarkup, getFieldObject, fieldNameSplit, fieldInteger, isFieldStop, autonumberStateError,
+      bind, Except.bind, pure, Except.pure, posErr, h0]
 
 /-! ## `formatter_parser` -/
 

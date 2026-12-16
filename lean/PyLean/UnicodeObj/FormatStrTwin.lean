@@ -59,7 +59,7 @@ class CWorded(string.Formatter):
 2. `convert_field`: `do_conversion` (:777-789) writes an unknown conversion character with `%c` when
    `32 < c < 127` and as `\x%x` otherwise; `Formatter.convert_field` writes it as it is.
 3. `_vformat`: C expands a spec only when it holds a `{` (`format_spec_needs_expanding`, :625-627,
-   escapes included) and `build_string` raises at depth 0 (:920-925); `Formatter._vformat` takes
+   escapes included) and `build_string` raises at depth 0 (:916-920); `Formatter._vformat` takes
    every spec and raises only below depth 0, when a third level holds a real field. Depth 0 with a
    `{` is exactly where C raises.
 -/
