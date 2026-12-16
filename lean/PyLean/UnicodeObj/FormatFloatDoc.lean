@@ -369,7 +369,8 @@ theorem floatSlow_doc (buf : Str) (f : FormatSpec) (hf : SpecInv f)
 
 /-- `format_float_internal` against the docs, for every float and every spec the parser returns
 with a float type: "precision too big" above `INT_MAX`, and otherwise the text
-`PyOS_double_to_string` gives for the documented type, precision and flags (`docFloatBuf`), laid
+`PyOS_double_to_string` gives for the documented type, precision and flags (`docFloatBuf`, through
+`docDts`, so a precision past `INT_MAX - 1024` raises "precision too big" there too), laid
 out as the docs describe (`docFloatLayout`). Both the fast path and the general path are in it. -/
 def FloatFormatDoc : Prop :=
   ∀ (x : F64) (f : FormatSpec), SpecInv f → f.type ∈ [0, 101, 69, 102, 70, 103, 71, 110, 37] →

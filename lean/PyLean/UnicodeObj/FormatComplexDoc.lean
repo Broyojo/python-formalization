@@ -22,7 +22,8 @@ def complexConv (f : FormatSpec) : Nat × Int :=
   else (if f.type = 110 then 103 else f.type, if f.precision < 0 then 6 else f.precision)
 
 /-- `format(z, spec)` for a complex, as the docs describe it, under the locale `env`: the errors in
-the order the spec is checked; the two parts formatted with `complexConv`; each laid out as a float
+the order the spec is checked; the two parts formatted with `complexConv` through `docDts` (so a
+precision past `INT_MAX - 1024` raises "precision too big" after the spec checks); each laid out as a float
 with no width (`docFloatLayout`, or `docFloatLayoutN` with the locale's strings for `n`); the real
 part left out when there is no type and it is `+0.0`, parentheses round the rest when there is no
 type; the imaginary sign forced to `+` unless the real part was left out; `j`; then `complexPad`,
