@@ -1,8 +1,8 @@
 file	line	endline	name	signature	status	entry	note
 Lib/pickle.py	96	97	_Stop.__init__	__init__(self, value)	modelled	pickle-load-stop	
-Lib/pickle.py	202	204	_Framer.__init__	__init__(self, file_write)	todo	pickle-atoms-exact,pickle-frames-exact,pickle-dumps-twins-norec	awaiting re-review: pickle-dumps-twins-norec (statement now also excludes the ValueError a dict key's repr puts in place of a RecursionError; noteKey added to both encoders)
-Lib/pickle.py	206	207	_Framer.start_framing	start_framing(self)	todo	pickle-atoms-exact,pickle-frames-exact,pickle-dumps-twins-norec	awaiting re-review: pickle-dumps-twins-norec (statement now also excludes the ValueError a dict key's repr puts in place of a RecursionError; noteKey added to both encoders)
-Lib/pickle.py	209	212	_Framer.end_framing	end_framing(self)	todo	pickle-atoms-exact,pickle-frames-exact,pickle-dumps-twins-norec	awaiting re-review: pickle-dumps-twins-norec (statement now also excludes the ValueError a dict key's repr puts in place of a RecursionError; noteKey added to both encoders)
+Lib/pickle.py	202	204	_Framer.__init__	__init__(self, file_write)	modelled	pickle-atoms-exact,pickle-frames-exact,pickle-dumps-twins-norec	
+Lib/pickle.py	206	207	_Framer.start_framing	start_framing(self)	modelled	pickle-atoms-exact,pickle-frames-exact,pickle-dumps-twins-norec	
+Lib/pickle.py	209	212	_Framer.end_framing	end_framing(self)	modelled	pickle-atoms-exact,pickle-frames-exact,pickle-dumps-twins-norec	
 Lib/pickle.py	214	236	_Framer.commit_frame	commit_frame(self, force=False)	modelled	pickle-dump-retry,pickle-dump-retry-writes-proto,pickle-framer-commit	
 Lib/pickle.py	238	242	_Framer.write	write(self, data)	modelled	pickle-framer-write	
 Lib/pickle.py	244	257	_Framer.write_large_bytes	write_large_bytes(self, header, payload)	modelled	pickle-framer-write-large	
@@ -21,19 +21,19 @@ Lib/pickle.py	436	491	_Pickler.__init__	__init__(self, file, protocol=None, *, f
 Lib/pickle.py	493	501	_Pickler.clear_memo	clear_memo(self)	modelled	pickle-clear-memo	
 Lib/pickle.py	503	516	_Pickler.dump	dump(self, obj)	modelled	pickle-dump-user	
 Lib/pickle.py	518	538	_Pickler.memoize	memoize(self, obj)	modelled	pickle-memoize-user-file	
-Lib/pickle.py	541	550	_Pickler.put	put(self, idx)	todo	pickle-memo-ops-exact,pickle-dumps-twins-norec	awaiting re-review: pickle-dumps-twins-norec (statement now also excludes the ValueError a dict key's repr puts in place of a RecursionError; noteKey added to both encoders)
-Lib/pickle.py	553	560	_Pickler.get	get(self, i)	todo	pickle-memo-ops-exact,pickle-dumps-twins-norec	awaiting re-review: pickle-dumps-twins-norec (statement now also excludes the ValueError a dict key's repr puts in place of a RecursionError; noteKey added to both encoders)
+Lib/pickle.py	541	550	_Pickler.put	put(self, idx)	modelled	pickle-memo-ops-exact,pickle-dumps-twins-norec	
+Lib/pickle.py	553	560	_Pickler.get	get(self, i)	modelled	pickle-memo-ops-exact,pickle-dumps-twins-norec	
 Lib/pickle.py	562	634	_Pickler.save	save(self, obj, save_persistent_id=True)	modelled	pickle-dumps-twins-rec,pickle-save-dispatch,pickle-save-no-reduce-message,pickle-save-ro-read-once-per-dump	
 Lib/pickle.py	636	638	_Pickler.persistent_id	persistent_id(self, obj)	modelled	pickle-persistent-id-default	
 Lib/pickle.py	640	650	_Pickler.save_pers	save_pers(self, pid)	modelled	pickle-save-pers	
 Lib/pickle.py	652	805	_Pickler.save_reduce	save_reduce(self, func, args, state=None, listitems=None, dictitems=None, state_setter=None, *, obj=None)	modelled	pickle-save-reduce	
-Lib/pickle.py	811	812	_Pickler.save_none	save_none(self, obj)	todo	pickle-atoms-exact,pickle-dumps-twins-norec	awaiting re-review: pickle-dumps-twins-norec (statement now also excludes the ValueError a dict key's repr puts in place of a RecursionError; noteKey added to both encoders)
-Lib/pickle.py	815	819	_Pickler.save_bool	save_bool(self, obj)	todo	pickle-atoms-exact,pickle-dumps-twins-norec	awaiting re-review: pickle-dumps-twins-norec (statement now also excludes the ValueError a dict key's repr puts in place of a RecursionError; noteKey added to both encoders)
-Lib/pickle.py	822	850	_Pickler.save_long	save_long(self, obj)	todo	pickle-save-long-twins-sized,pickle-dumps-twins-norec	awaiting re-review: pickle-dumps-twins-norec (statement now also excludes the ValueError a dict key's repr puts in place of a RecursionError; noteKey added to both encoders)
+Lib/pickle.py	811	812	_Pickler.save_none	save_none(self, obj)	modelled	pickle-atoms-exact,pickle-dumps-twins-norec	
+Lib/pickle.py	815	819	_Pickler.save_bool	save_bool(self, obj)	modelled	pickle-atoms-exact,pickle-dumps-twins-norec	
+Lib/pickle.py	822	850	_Pickler.save_long	save_long(self, obj)	modelled	pickle-save-long-twins-sized,pickle-dumps-twins-norec	
 Lib/pickle.py	853	857	_Pickler.save_float	save_float(self, obj)	modelled	pickle-save-float	
-Lib/pickle.py	860	872	_Pickler._save_bytes_no_memo	_save_bytes_no_memo(self, obj)	todo	pickle-bytes-classes,pickle-dumps-twins-norec	awaiting re-review: pickle-dumps-twins-norec (statement now also excludes the ValueError a dict key's repr puts in place of a RecursionError; noteKey added to both encoders)
+Lib/pickle.py	860	872	_Pickler._save_bytes_no_memo	_save_bytes_no_memo(self, obj)	modelled	pickle-bytes-classes,pickle-dumps-twins-norec	
 Lib/pickle.py	874	883	_Pickler.save_bytes	save_bytes(self, obj)	modelled	pickle-save-bytes	
-Lib/pickle.py	886	894	_Pickler._save_bytearray_no_memo	_save_bytearray_no_memo(self, obj)	todo	pickle-bytearray-exact,pickle-dumps-twins-norec	awaiting re-review: pickle-dumps-twins-norec (statement now also excludes the ValueError a dict key's repr puts in place of a RecursionError; noteKey added to both encoders)
+Lib/pickle.py	886	894	_Pickler._save_bytearray_no_memo	_save_bytearray_no_memo(self, obj)	modelled	pickle-bytearray-exact,pickle-dumps-twins-norec	
 Lib/pickle.py	896	904	_Pickler.save_bytearray	save_bytearray(self, obj)	modelled	pickle-save-bytearray	
 Lib/pickle.py	908	932	_Pickler.save_picklebuffer	save_picklebuffer(self, obj)	modelled	pickle-save-picklebuffer	
 Lib/pickle.py	936	956	_Pickler.save_str	save_str(self, obj)	modelled	pickle-save-str	
