@@ -8,6 +8,7 @@ import PyLean.TextLibs.BinasciiB32d
 import PyLean.TextLibs.BinasciiA85b
 import PyLean.TextLibs.BinasciiB85g
 import PyLean.TextLibs.BinasciiB85h
+import PyLean.TextLibs.BinasciiA85c
 import PyLean.TextLibs.BinasciiCrc
 import PyLean.TextLibs.CsvRoundTrip
 import PyLean.TextLibs.ReParseProps
@@ -1390,6 +1391,11 @@ def binasciiExactEntries : List Entry := [
     source := "Modules/binascii.c:1404-1534; docs of a2b_base85 (alphabet, ignorechars, canonical)", status := .proven
     prop := ``B85Exact, thm := some ``b85Exact_proven
     notes := "specB85 (TextLibs/BinasciiB85h.lean) is written on the list of digits with their raw indices (dIdx) and the first bad byte (badAt), five digits at a time, not a byte at a time. Every position is the raw index, ignored bytes counted, as the C computes data->len - ascii_len (:1466, :1477); for the overflow that is the index of the fifth digit, a padding digit past the end for the last group, // 5 * 5, so with ignored bytes it need not be where the hunk starts (b' ~~~~~' says 5); cosmetic, not recorded. Wrong bodies rejected on 3.15.2 and main by decide witnesses: the bad position off by one from 2 up (b'00\"' says 2, b'0\\n0\\n\"' with ignorechars=b'\\n' says 4), the overflow of a padded last group at 0 (b'|N\\n' with ignorechars=b'\\n' says 5), a bad byte inside an overflowing group reported after it (b'~~~~\"~' says position 4) or one after it reported first (b'~~~~~\"' overflows at 0)." },
+  { id := "textlibs-binascii-b2a-ascii85-exact", pyFile := "Modules/binascii.c", pyFns := ["binascii_b2a_ascii85_impl", "wraplines"]
+    statement := "b2a_ascii85(d, foldspaces=, wrapcol=, pad=, adobe=) is, for every byte string and every option, ValueError('Cannot convert negative int') for wrapcol < 0, OverflowError('Python int too large for C size_t') for wrapcol >= 2**64, and otherwise exactly the bytes of the pure-Python base64.a85encode of 3.14.7 (Lib/base64.py@3.14.7:299-365): big-endian words, z for a zero word, y for four spaces with foldspaces, chars2[w // 614125] + chars2[w // 85 % 7225] + chars[w % 85] otherwise, the last cut word as !!!!! instead of z and cut by the padding unless pad; '<~' in front with adobe; wrapcol-long chunks (wrapcol at least 2 with adobe) with an empty chunk added when '~>' does not fit on the last line, joined by newlines; '~>' at the end with adobe."
+    source := "Modules/binascii.c:1276-1386, 462-481; Lib/base64.py@3.14.7:299-365; docs of b2a_ascii85", status := .proven
+    prop := ``A85EncExact, thm := some ``a85EncExact_proven
+    notes := "TextLibs/BinasciiA85c.lean. The C is wraplines over the framed output and a swap of the last newline; the Python spec is chunks with an empty one appended: adobe_end shows the two agree for every width >= 2 by cases on the last line's length (L + 2 <= w, L = w - 1 swapped, L = w). 200k random 3.15.2 cases of b2a_ascii85 agree with the 3.14.7 a85encode source. Wrong bodies rejected on 3.15.2 and main by decide witnesses: no '~>' swap (b'abcd' adobe wrapcol=8 is b'<~@:E_W\\n~>'), wrapcol 1 kept under adobe (b'' is b'<~\\n~>'), y without foldspaces or z for a cut zero word without pad (b'    ', b'\\x00'), pad not writing five digits (b'a'), y for a cut word (b'   ' foldspaces pad is b'+<Vd,')." },
   { id := "textlibs-binascii-base85-filter", pyFile := "Modules/binascii.c", pyFns := ["binascii_a2b_base85_impl"]
     statement := "a2b_base85(s, alphabet=a, ignorechars=g, canonical=k) gives the bytes of a2b_base85 on s with the ignored bytes (non-alphabet bytes in g) removed and no ignorechars, or the same error, up to the position named in a 'bad Base85 character' or 'Base85 overflow' message; for every byte string and every option."
     source := "Modules/binascii.c:1404-1534; docs of a2b_base85 (ignorechars)", status := .proven
