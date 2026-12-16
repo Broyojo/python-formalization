@@ -4899,6 +4899,8 @@ textlibs-elementpath-position-comment	refuted	Lib/xml/etree/ElementPath.py	prepa
 textlibs-binascii-base64-exact	proven	Modules/binascii.c	binascii_a2b_base64_impl
 textlibs-binascii-base32-exact	proven	Modules/binascii.c	binascii_a2b_base32_impl
 textlibs-binascii-ascii85-exact	proven	Modules/binascii.c	binascii_a2b_ascii85_impl
+textlibs-binascii-base85-exact	proven	Modules/binascii.c	binascii_a2b_base85_impl
+textlibs-binascii-b2a-ascii85-exact	proven	Modules/binascii.c	binascii_b2a_ascii85_impl,wraplines
 textlibs-binascii-base85-filter	proven	Modules/binascii.c	binascii_a2b_base85_impl
 coll-count-elements-twins	refuted	Lib/collections/__init__.py	_count_elements
 coll-count-elements-twins-hashable	refuted	Lib/collections/__init__.py	_count_elements
