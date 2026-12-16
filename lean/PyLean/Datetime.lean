@@ -63,6 +63,11 @@ import PyLean.Datetime.FromtsClsProps
 import PyLean.Datetime.TdFloatProps
 import PyLean.Datetime.Hour24AstzProps
 import PyLean.Datetime.StrptimeLocaleDT
+import PyLean.Datetime.T12AProps
+import PyLean.Datetime.T12BProps
+import PyLean.Datetime.T12CProps
+import PyLean.Datetime.T12DProps
+import PyLean.Datetime.T12EProps
 /-!
 `Lib/_pydatetime.py`, `Modules/_datetimemodule.c` and `Lib/_strptime.py`, CPython 3.15.2.
 
@@ -2043,7 +2048,178 @@ def entries : List Entry := [
     source := "time.strftime/strptime docs: %x is the locale's date representation", status := .refuted
     prop := ``StrpLoc.DateFormatTzIndependent, thm := some ``StrpLoc.dateFormatTzIndependent_refuted
     bug := some "datetime-strptime-tzname-in-date-format"
-    notes := "Witness (decide +kernel): an sv_SE-like Env (%x = %Y-%m-%d) with names [[utc, gmt, -03], []] (TZ=America/Sao_Paulo) gives LC_date %Y%Z-%d, and %Y-%m-%d without -03. Same result on 3.15.2 with the real sv_SE.UTF-8 locale; strptime(strftime(%x), %x) then fails outside March." }
+    notes := "Witness (decide +kernel): an sv_SE-like Env (%x = %Y-%m-%d) with names [[utc, gmt, -03], []] (TZ=America/Sao_Paulo) gives LC_date %Y%Z-%d, and %Y-%m-%d without -03. Same result on 3.15.2 with the real sv_SE.UTF-8 locale; strptime(strftime(%x), %x) then fails outside March." },
+  { id := "datetime-pydatetime-total-seconds-whole", pyFile := "Lib/_pydatetime.py"
+    pyFns := ["timedelta.total_seconds"]
+    statement := "timedelta.total_seconds() is, for a timedelta that does not override its properties, toUs / 10**6 correctly rounded to a double and never raises; for int-valued properties (each read may raise, in the order days, seconds, microseconds) one long_true_divide of (days*86400 + seconds)*10**6 + microseconds by 10**6 (OverflowError past DBL_MAX); for a float days, the double operations in source order."
+    source := "timedelta docs (total_seconds); Py:796-799", status := .proven
+    prop := ``T12.TotalSecondsSpec, thm := some ``T12.totalSecondsWhole_proven
+    notes := "awaiting re-review. Wrong functions rejected in Lean and on 3.15.2 (mutated _pydatetime): float division per field (Fdiv), floor division (Floor), struct fields instead of properties (Fields). difftest datetime_t12_diff.py t12_total." },
+  { id := "datetime-pydatetime-total-seconds-twins", pyFile := "Lib/_pydatetime.py"
+    pyFns := ["timedelta.total_seconds", "C delta_total_seconds"]
+    statement := "For every timedelta that does not override days, seconds or microseconds, total_seconds() is the same double in C and Python."
+    source := "C/Python twins", status := .proven
+    prop := ``T12.TotalSecondsTwins, thm := some ``T12.totalSecondsTwins_proven },
+  { id := "datetime-pydatetime-total-seconds-twins-sub", pyFile := "Lib/_pydatetime.py"
+    pyFns := ["timedelta.total_seconds", "C delta_total_seconds"]
+    statement := "For every timedelta subclass instance, total_seconds() agrees between the twins."
+    source := "C/Python twins", status := .refuted
+    prop := ``T12.TotalSecondsTwinsSub, thm := some ``T12.totalSecondsTwinsSub_refuted
+    bug := some "datetime-pydatetime-total-seconds-properties"
+    notes := "A days property returning 2.5: TD(1).total_seconds() is 216000.0 in Python, 86400.0 in C." },
+  { id := "datetime-pydatetime-isocalendar-reduce-whole", pyFile := "Lib/_pydatetime.py"
+    pyFns := ["IsoCalendarDate.__reduce__"]
+    statement := "IsoCalendarDate.__reduce__() is (tuple, (tuple(self),)) for every instance, tuple(self) going through __iter__ (a subclass's, whose exception passes)."
+    source := "Py:1396-1399 (pickles as a plain tuple)", status := .proven
+    prop := ``T12.IsoReduceSpec, thm := some ``T12.isoReduceWhole_proven
+    notes := "awaiting re-review. Wrong functions rejected in Lean and on 3.15.2: type(self) instead of tuple (Cls), self instead of tuple(self) (Self), the items unwrapped (Flat). difftest t12_isored." },
+  { id := "datetime-pydatetime-isocalendar-reduce-twins", pyFile := "Lib/_pydatetime.py"
+    pyFns := ["IsoCalendarDate.__reduce__", "C iso_calendar_date_reduce"]
+    statement := "IsoCalendarDate.__reduce__() agrees between the twins for every instance of the base class."
+    source := "C/Python twins", status := .proven
+    prop := ``T12.IsoReduceTwins, thm := some ``T12.isoReduceTwins_proven },
+  { id := "datetime-pydatetime-timezone-init-subclass-whole", pyFile := "Lib/_pydatetime.py"
+    pyFns := ["timezone.__init_subclass__"]
+    statement := "class X(timezone, **kw) in Python runs the class body's __set_name__ hooks (the first exception ends it), then raises TypeError(\"type 'datetime.timezone' is not an acceptable base type\") without keywords, the multiple-values TypeError for cls=, and the unexpected-keyword TypeError for another keyword."
+    source := "Py:2477-2478; gh-112451", status := .proven
+    prop := ``T12.InitSubclassSpec, thm := some ``T12.initSubclassWhole_proven
+    notes := "awaiting re-review. Wrong functions rejected in Lean and on 3.15.2: an empty body (Pass), **kwargs accepted (Kw), a cls parameter that is not positional (Cls). difftest t12_tzsub." },
+  { id := "datetime-pydatetime-timezone-init-subclass-twins", pyFile := "Lib/_pydatetime.py"
+    pyFns := ["timezone.__init_subclass__"]
+    statement := "Subclassing timezone fails the same way in both twins for every class body."
+    source := "C/Python twins; gh-112451", status := .refuted
+    prop := ``T12.InitSubclassTwins, thm := some ``T12.initSubclassTwins_refuted
+    bug := some "datetime-pydatetime-timezone-init-subclass-hook"
+    notes := "A raising __set_name__ in the body: RuntimeError in Python (hooks run first), TypeError in C (best_base). Narrowed: InitSubclassTwinsNoHook (proven)." },
+  { id := "datetime-pydatetime-timezone-init-subclass-twins-nohook", pyFile := "Lib/_pydatetime.py"
+    pyFns := ["timezone.__init_subclass__"]
+    statement := "Subclassing timezone without keywords raises TypeError in both twins when no __set_name__ hook raises."
+    source := "C/Python twins; gh-112451", status := .proven
+    prop := ``T12.InitSubclassTwinsNoHook, thm := some ``T12.initSubclassTwinsNoHook_proven },
+  { id := "datetime-pydatetime-timezone-init-subclass-direct-twins", pyFile := "Lib/_pydatetime.py"
+    pyFns := ["timezone.__init_subclass__"]
+    statement := "timezone.__init_subclass__() called directly agrees between the twins."
+    source := "C/Python twins", status := .refuted
+    prop := ``T12.InitSubclassDirectTwins, thm := some ``T12.initSubclassDirectTwins_refuted
+    bug := some "datetime-pydatetime-timezone-init-subclass-hook"
+    notes := "Python raises the TypeError, C (object.__init_subclass__) returns None." },
+  { id := "datetime-pydatetime-timezone-repr-whole", pyFile := "Lib/_pydatetime.py"
+    pyFns := ["timezone.__repr__", "_get_class_module"]
+    statement := "timezone.__repr__() is 'datetime.timezone.utc' (module from _get_class_module) for the utc singleton, else '<module>.<qualname>(<repr(offset)>)' or with ', <repr(name)>' for a named zone, the reprs' exceptions passed on in that order."
+    source := "Py:2501-2519", status := .proven
+    prop := ``T12.TzReprSpec, thm := some ``T12.tzReprWhole_proven
+    notes := "awaiting re-review. Wrong functions rejected in Lean and on 3.15.2: no utc branch (NoUtc), no module prefix (Prefix), name before offset (Order). difftest t12_tzrepr." },
+  { id := "datetime-pydatetime-timezone-repr-twins", pyFile := "Lib/_pydatetime.py"
+    pyFns := ["timezone.__repr__", "C timezone_repr"]
+    statement := "timezone.__repr__() agrees between the twins under the default class attributes (__module__ 'datetime', qualname 'timezone')."
+    source := "C/Python twins", status := .proven
+    prop := ``T12.TzReprTwins, thm := some ``T12.tzReprTwins_proven },
+  { id := "datetime-pydatetime-date-strftime-whole", pyFile := "Lib/_pydatetime.py"
+    pyFns := ["date.strftime"]
+    statement := "date.strftime(fmt) is _wrap_strftime(self, fmt, self.timetuple()) over every C-library strftime: %z/%:z/%Z/%f/%G and the century directives expanded by the scan, the rest passed to the library; a format without % reaches the library unchanged."
+    source := "Py:1122-1130; strftime docs", status := .proven
+    prop := ``T12.DateStrftimeSpec, thm := some ``T12.dateStrftimeWhole_proven
+    notes := "awaiting re-review. The library is an environment function (StrfLib). Wrong functions rejected in Lean and on 3.15.2: fields instead of timetuple (Fields), format not scanned (Raw), utctimetuple (Utc). difftest t12_dstrf (fake time.strftime)." },
+  { id := "datetime-pydatetime-date-strftime-twins", pyFile := "Lib/_pydatetime.py"
+    pyFns := ["date.strftime", "C datetime_date_strftime_impl", "C wrap_strftime"]
+    statement := "date.strftime agrees between the twins for every format and library."
+    source := "C/Python twins", status := .refuted
+    prop := ``T12.DateStrftimeTwins, thm := some ``T12.dateStrftimeTwins_refuted
+    bug := some "datetime-strftime-bare-colon"
+    notes := "Format 'abc%:': Python keeps the bare '%:', C refuses it." },
+  { id := "datetime-pydatetime-time-strftime-whole", pyFile := "Lib/_pydatetime.py"
+    pyFns := ["time.strftime"]
+    statement := "time.strftime(fmt) is _wrap_strftime over the dummy timetuple (1900, 1, 1, h, m, s, 0, 1, -1), so the century and %G answers never matter (year 1900)."
+    source := "Py:1672-1684", status := .proven
+    prop := ``T12.TimeStrftimeSpec, thm := some ``T12.timeStrftimeWhole_proven
+    notes := "awaiting re-review. Wrong functions rejected in Lean and on 3.15.2: 1970 dummy date (1970), weekday 1 (Wday), year 0 (Year0), format not scanned (Raw). difftest t12_tstrf." },
+  { id := "datetime-pydatetime-time-strftime-twins", pyFile := "Lib/_pydatetime.py"
+    pyFns := ["time.strftime", "C datetime_time_strftime_impl", "C wrap_strftime"]
+    statement := "time.strftime agrees between the twins for every format and library."
+    source := "C/Python twins", status := .refuted
+    prop := ``T12.TimeStrftimeTwins, thm := some ``T12.timeStrftimeTwins_refuted
+    bug := some "datetime-strftime-bare-colon"
+    notes := "Format 'abc%:', as for date.strftime." },
+  { id := "datetime-pydatetime-tzinfo-fromutc-whole", pyFile := "Lib/_pydatetime.py"
+    pyFns := ["tzinfo.fromutc"]
+    statement := "tzinfo.fromutc(dt) for every fallible utcoffset()/dst() (dst() possibly different at each call) and argument: TypeError for a non-datetime, ValueError for a foreign tzinfo, the callbacks' exceptions and None/type/range errors in call order, then in exact microseconds dt + d when utcoffset == dst, else dt + (o - d) and the second dst() d' (None: inconsistent ValueError) giving dt + (o - d) + d', each sum OverflowError out of range."
+    source := "Py:1341-1366; tzinfo.fromutc docs", status := .proven
+    prop := ``T12.FromutcSpec, thm := some ``T12.fromutcWhole_proven
+    notes := "awaiting re-review. Wrong functions rejected in Lean and on 3.15.2: dst() asked again when delta is 0 (Always), first dst() reused (Reuse), no tzinfo-is-self check (NoSelf), dt + utcoffset (3.15.2 only). difftest t12_fromutc." },
+  { id := "datetime-pydatetime-tzinfo-fromutc-twins", pyFile := "Lib/_pydatetime.py"
+    pyFns := ["tzinfo.fromutc", "C tzinfo_fromutc"]
+    statement := "tzinfo.fromutc agrees between the twins for every utcoffset()/dst()."
+    source := "C/Python twins", status := .refuted
+    prop := ``T12.FromutcTwins, thm := some ``T12.fromutcTwins_refuted
+    bug := some "datetime-tzinfo-fromutc-second-dst-call"
+    notes := "C always calls dst() a second time (:4222), Python only when utcoffset != dst; a tzinfo whose second dst() returns None separates them (ValueError in C, a value in Python). Narrowed: FromutcTwinsConstDst (proven)." },
+  { id := "datetime-pydatetime-tzinfo-fromutc-twins-const", pyFile := "Lib/_pydatetime.py"
+    pyFns := ["tzinfo.fromutc", "C tzinfo_fromutc"]
+    statement := "tzinfo.fromutc agrees between the twins (value or exception class) when dst() is one constant in-range timedelta and utcoffset(dt) is in range."
+    source := "C/Python twins", status := .proven
+    prop := ``T12.FromutcTwinsConstDst, thm := some ``T12.fromutcTwinsConstDst_proven },
+  { id := "datetime-pydatetime-timedelta-new-whole", pyFile := "Lib/_pydatetime.py"
+    pyFns := ["timedelta.__new__"]
+    statement := "timedelta(...) in Python: TypeError for the first non-number argument; the int model for ints; for every double x alone as microseconds round(x) carried; as seconds int(modf(x+0).whole) and round(0 + (frac + 0.) * 1e6); as days int of the whole part, int of the whole part of frac * 86400. and round(0 + frac2 * 1e6); with 3.15.2 witnesses fixing half-even rounding, daysecondsfrac joining secondsfrac, the overflow message and the NaN/infinity errors."
+    source := "timedelta docs (fractions combined, then rounded half-even); Py:657-768", status := .proven
+    prop := ``T12.TimedeltaNewSpec, thm := some ``T12.timedeltaNewWhole_proven
+    notes := "awaiting re-review (answers the HOLLOW review: the fractional steps are pinned). round(x + 0.0 + 0.0) = round(x) for every double is proven. Wrong functions rejected in Lean and on 3.15.2: daysecondsfrac dropped (DropFrac), int() instead of round (Trunc), half away from zero (HalfAway), C's exact accumulation (C, Lean only), day fraction truncated (3.15.2 only). difftest datetime_x3.py x3_td." },
+  { id := "datetime-pydatetime-fromtimestamp-core-whole", pyFile := "Lib/_pydatetime.py"
+    pyFns := ["datetime._fromtimestamp"]
+    statement := "datetime._fromtimestamp(t, utc, tz) for every C library (fallible gmtime/localtime), fromutc callback and timestamp: TypeError for a non-number, OverflowError for an int past the double range, ValueError for NaN, the time_t OverflowError for an infinity; utc reads only gmtime and local time only localtime; with a tz the result is tz.fromutc of the UTC datetime; on 3.15.2 witnesses the fold probe gives fold=1 for the second 01:30 of a fold, and the fraction is rounded half-even to microseconds and carried."
+    source := "Py:1866-1906; fromtimestamp docs (fold, rounding)", status := .proven
+    prop := ``T12.FromtsSpec, thm := some ``T12.fromtsWhole_proven
+    notes := "awaiting re-review. Environment: TsEnv (gmtime, localtime as nine fields or an exception; warnings), Linux (the Windows early return at :1888-1890 is a stated scope limit). Wrong functions rejected in Lean and on 3.15.2: int() instead of round (Trunc), no negative carry (NoCarry), probe 24h ahead (Ahead). difftest t12_fromts on generated TZif zones." },
+  { id := "datetime-pydatetime-fromtimestamp-whole", pyFile := "Lib/_pydatetime.py"
+    pyFns := ["datetime.fromtimestamp", "_check_tzinfo_arg"]
+    statement := "datetime.fromtimestamp(t, tz): TypeError (Python's message) for a tz that is neither None nor a tzinfo, before the timestamp is read; _fromtimestamp(t, False, None) for None; _fromtimestamp(t, True, tz) for a tzinfo."
+    source := "Py:1908-1916", status := .proven
+    prop := ``T12.FromtimestampSpec, thm := some ``T12.fromtimestampWhole_proven
+    notes := "awaiting re-review. Wrong functions rejected in Lean and on 3.15.2: tz reads local time (Local), no tzinfo check (NoCheck: on 3.15.2 the check moves after the timestamp), C's message (Msg, Lean). difftest t12_fromts." },
+  { id := "datetime-pydatetime-utcfromtimestamp-whole", pyFile := "Lib/_pydatetime.py"
+    pyFns := ["datetime.utcfromtimestamp"]
+    statement := "datetime.utcfromtimestamp(t) first warns DeprecationWarning with its exact text at the caller's frame (stacklevel=2), whose exception ends the call, then is _fromtimestamp(t, True, None)."
+    source := "Py:1918-1928", status := .proven
+    prop := ``T12.UtcfromtimestampSpec, thm := some ``T12.utcfromtimestampWhole_proven
+    notes := "awaiting re-review. Wrong functions rejected in Lean and on 3.15.2: stacklevel=1 (Stack), warning after the conversion (Late), C's text (Text, Lean). difftest t12_fromts (warn error/record)." },
+  { id := "datetime-pydatetime-timestamp-whole", pyFile := "Lib/_pydatetime.py"
+    pyFns := ["datetime.timestamp"]
+    statement := "datetime.timestamp(): naive, _mktime()'s exception or float(s) + us / 1e6; aware, (self - _EPOCH)'s exception or its exact value in seconds correctly rounded; with 3.15.2 witnesses in a fold and a gap for both folds, microseconds, and an aware offset."
+    source := "Py:2064-2070; timestamp docs", status := .proven
+    prop := ``T12.TimestampSpec, thm := some ``T12.timestampWhole_proven
+    notes := "awaiting re-review. Wrong functions rejected in Lean and on 3.15.2: microseconds dropped (NoUs), fold ignored (NoFold), aware read as local (Naive). difftest t12_tstamp." },
+  { id := "datetime-pydatetime-fromtimestamp-twins", pyFile := "Lib/_pydatetime.py"
+    pyFns := ["datetime.fromtimestamp", "datetime._fromtimestamp", "C datetime_datetime_fromtimestamp_impl", "C datetime_from_timestamp", "C datetime_from_timet_and_us"]
+    statement := "fromtimestamp agrees between the twins (value or exception class) for every C library, timestamp and tz."
+    source := "C/Python twins", status := .refuted
+    prop := ``T12.FromtimestampTwins, thm := some ``T12.fromtimestampTwins_refuted
+    bug := some "datetime-pydatetime-fromtimestamp-int-via-float"
+    notes := "fromtimestamp(2**63 - 1) with glibc: OverflowError in Python (the int becomes the double 2**63), OSError in C. Fixed on main." },
+  { id := "datetime-pydatetime-fromtimestamp-twins-small", pyFile := "Lib/_pydatetime.py"
+    pyFns := ["datetime.fromtimestamp", "datetime._fromtimestamp", "C datetime_from_timet_and_us", "C local"]
+    statement := "fromtimestamp agrees between the twins for every int timestamp below 2**53 and every C library."
+    source := "C/Python twins", status := .refuted
+    prop := ``T12.FromtimestampTwinsSmall, thm := some ``T12.fromtimestampTwinsSmall_refuted
+    bug := some "datetime-pydatetime-mktime-leap-second"
+    notes := "A leap-second localtime: one day after the leap second Python's fold probe builds second 60 (ValueError), C's local() accepts it. The narrowed twin (no second 60, |t| < 2**53) is open: it needs the double rounding of modf/round against _PyTime_ObjectToTimeval and the probe arithmetic of dtSubPy against utc_to_seconds." },
+  { id := "datetime-pydatetime-utcfromtimestamp-warning-twins", pyFile := "Lib/_pydatetime.py"
+    pyFns := ["datetime.utcfromtimestamp", "C datetime_datetime_utcfromtimestamp_impl"]
+    statement := "utcfromtimestamp's DeprecationWarning has the same text and frame in both twins."
+    source := "C/Python twins", status := .refuted
+    prop := ``T12.UtcWarningTwins, thm := some ``T12.utcWarningTwins_refuted
+    bug := some "datetime-utcfromtimestamp-warning-text"
+    notes := "fromtimestamp(t, datetime.UTC) in Python, fromtimestamp(timestamp, datetime.UTC) in C; both at the caller's frame." },
+  { id := "datetime-pydatetime-timestamp-aware-twins", pyFile := "Lib/_pydatetime.py"
+    pyFns := ["datetime.timestamp", "C datetime_timestamp"]
+    statement := "timestamp() of an aware datetime agrees between the twins for every valid datetime and tzinfo environment."
+    source := "C/Python twins", status := .proven
+    prop := ``T12.TimestampAwareTwins, thm := some ``T12.timestampAwareTwins_proven },
+  { id := "datetime-pydatetime-timestamp-naive-twins", pyFile := "Lib/_pydatetime.py"
+    pyFns := ["datetime.timestamp", "C datetime_timestamp"]
+    statement := "timestamp() of a naive datetime is the same double in both twins whenever _mktime() and local_to_seconds agree on a value below 2**53."
+    source := "C/Python twins", status := .proven
+    prop := ``T12.TimestampNaiveTwins, thm := some ``T12.timestampNaiveTwins_proven
+    notes := "Where they disagree (a leap-second zone) is MktimeLocalTwinsAll, refuted." }
 ]
 
 end PyLean.Datetime

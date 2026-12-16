@@ -1,0 +1,59 @@
+id: datetime-tzinfo-fromutc-second-dst-call
+title: "tzinfo.fromutc calls dst() a second time in C even when utcoffset() == dst(); _pydatetime does not"
+priority: P5
+kind: twin-mismatch
+module: datetime
+files: [Modules/_datetimemodule.c, Lib/_pydatetime.py]
+functions: ["tzinfo.fromutc", "C tzinfo_fromutc"]
+summary: |
+  `_pydatetime`'s `tzinfo.fromutc` (Lib/_pydatetime.py:1359-1366) asks `dt.dst()` again only when
+  `delta = utcoffset - dst` is nonzero; otherwise it returns `dt + dtdst` with the first answer.
+  C's `tzinfo_fromutc` (Modules/_datetimemodule.c:4214-4232) always adds `delta` and always calls
+  `dst()` on the result (:4222), raising "fromutc: tz.dst() gave inconsistent results; cannot
+  convert" when it returns None. A tzinfo whose dst() is not a pure function of its argument
+  (state, caching, a second call that returns None) therefore gets different results:
+  `utcoffset = dst = 1h` then `None` gives 13:00+01:00 in Python and ValueError in C.
+likelihood: |
+  Very low: dst() is expected to be a function of its argument; the call count differs only.
+maybe_intended: |
+  Probably not deliberate; the algorithms were meant to be the same.
+upstream_note: |
+  On record in Lean (FromutcTwins refuted, FromutcTwinsConstDst proven for a constant dst).
+reproducer: |
+  import datetime, _pydatetime
+  def run(m):
+      n = [0]
+      class TZ(m.tzinfo):
+          def utcoffset(self, dt):
+              return m.timedelta(hours=1)
+          def dst(self, dt):
+              n[0] += 1
+              return m.timedelta(hours=1) if n[0] == 1 else None
+      tz = TZ()
+      try:
+          return str(tz.fromutc(m.datetime(2020, 1, 1, 12, tzinfo=tz)))
+      except ValueError:
+          return 'ValueError'
+  r = [run(m) for m in (datetime, _pydatetime)]
+  print('C/Python:', r)
+  if r[0] == 'ValueError' and r[1] == '2020-01-01 13:00:00+01:00':
+      print('REPRODUCED datetime-tzinfo-fromutc-second-dst-call')
+expected: |
+  The same outcome in both implementations.
+promised_by: |
+  PEP 399 equivalence of _pydatetime and _datetime.
+cause: |
+  Modules/_datetimemodule.c:4217-4232 adds delta and calls call_dst unconditionally;
+  Lib/_pydatetime.py:1360-1366 skips both when delta is zero.
+possible_fix: |
+  Skip the second dst() call in C when delta is zero, or accept the difference.
+reproduces:
+  python3 (3.15.2): REPRODUCED
+  main (3.16.0a2+dev, vendor/cpython-main/python.exe): MAIN_RESULT
+duplicates:
+  issues: []
+  queries: ["gh search issues: fromutc dst called twice", "tzinfo fromutc dst inconsistent C python",
+            "fromutc second dst call (145166 is a type confusion, unrelated)", "bugforge-results/README.md: fromutc (no hits)"]
+lean:
+  property: PyLean.Datetime.T12.FromutcTwins
+  theorem: PyLean.Datetime.T12.fromutcTwins_refuted
