@@ -3,6 +3,7 @@ import PyLean.Datetime.ZoneTzpathDiff
 import PyLean.Datetime.ZoneInst
 import PyLean.Datetime.ZoneInstTd
 import PyLean.Datetime.ZoneInstMod
+import PyLean.Datetime.ZoneInstStr
 
 /-!
 Differential-testing runner for the `zi_inst_*` cases: `ZoneInfo` repr/str, `__reduce__`,
@@ -231,8 +232,85 @@ def runDl (j : Json) : Except String Json := do
   pure (Json.mkObj [("ok", Json.arr #[toJson log,
     Json.arr (es.map fun e => match e with | .exc x => toJson (x.mro.headD "") | .fuel => toJson "fuel").toArray])])
 
+/-- `str()` of an exact `int` under the default `sys.set_int_max_str_digits` limit of 4300
+(checked on 3.15.2 against 10**4300 - 1, 10**4300, -(10**4300) and 10**5000). -/
+def intStrLim (n : Int) : ZPy Str :=
+  let d := toString n.natAbs
+  if d.length > 4300 then
+    .error (valErr "Exceeds the limit (4300 digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit")
+  else .ok (strOf (toString n))
+
+/-- Python's `hex(n)`, back to an `Int`. -/
+def parseHex (s : String) : Except String Int := do
+  let (neg, body) := if s.startsWith "-" then (true, (s.drop 1).toString) else (false, s)
+  unless body.startsWith "0x" do throw s!"bad hex {s}"
+  let digs := (body.drop 2).toString.toList
+  let v ← digs.foldlM (fun (acc : Nat) c => do
+    let d ← if '0' ≤ c ∧ c ≤ '9' then pure (c.toNat - '0'.toNat)
+      else if 'a' ≤ c ∧ c ≤ 'f' then pure (c.toNat - 'a'.toNat + 10)
+      else throw s!"bad hex digit {c}"
+    pure (acc * 16 + d)) 0
+  pure (if neg then -(v : Int) else v)
+
+/-- A method outcome of the generated class (`gen_ret`). `self` is a `str` (its value) for a
+`str` subclass instance, else a non-`str` of the class's own type. -/
+def getRet (j : Json) (selfStr : Option Str) : Except String (ZPy Ret) := do
+  let a ← j.getArr?
+  match ← (a.getD 0 .null).getStr? with
+  | "s" => pure (.ok (.str (← cps (a.getD 1 .null))))
+  | "sub" => pure (.ok (.str (← cps (a.getD 1 .null))))
+  | "x" =>
+    let k ← (a.getD 1 .null).getStr?
+    let ty ← cps (a.getD 2 .null)
+    match k, selfStr with
+    | "self", some v => pure (.ok (.str v))
+    | _, _ => pure (.ok (.non ty))
+  | "nc" => pure (.error (typeErr (strOf "'NoneType' object is not callable")))
+  | "e" => pure (.error (mkExc (pyMro (← (a.getD 1 .null).getStr?)) (← cps (a.getD 2 .null))))
+  | t => throw s!"bad ret {t}"
+
+def getKObj (j : Json) : Except String KObj := do
+  let a ← j.getArr?
+  match ← (a.getD 0 .null).getStr? with
+  | "n" => pure .none
+  | "s" => pure (.str (← cps (a.getD 1 .null)))
+  | "i" => pure (.int (← parseHex (← (a.getD 1 .null).getStr?)))
+  | "o" =>
+    let d := a.getD 1 .null
+    let base ← (← field d "base").getStr?
+    let ty ← getCps d "ty"
+    let selfStr : Option Str ← if base == "s" then pure (some (← getCps d "val")) else pure none
+    let fa ← (← field d "fmt").getArr?
+    let fmt : FmtM ← match ← (fa.getD 0 .null).getStr? with
+      | "object" => pure .object
+      | "vs" => pure .viaStr
+      | _ => pure (.call (← getRet (fa.getD 1 .null) selfStr))
+    let sj ← field d "str"
+    let str : ZPy Ret ← match sj with
+      | .null => match base with
+        | "s" => pure (.ok (.str (selfStr.getD [])))
+        | "i" => pure ((intStrLim (← (← field d "val").getInt?)).map .str)
+        | _ => throw "object base without __str__"
+      | _ => getRet sj selfStr
+    pure (.obj ⟨ty, base == "s", fmt, str, .ok (SV.exact (strOf "r"))⟩)
+  | t => throw s!"bad key {t}"
+
+/-- `str(z)` of a pure-Python zone (`from_file(f, key=k)`, or `no_cache(k)` for a `str`
+subclass key), `repr(self)` being `reprPy` of the base class with the file's repr. -/
+def runStr (j : Json) : Except String Json := do
+  let key ← getKObj (← field j "key")
+  let fr : Option SV := some (SV.exact (← getCps j "frepr"))
+  let cls : Cls := ⟨SV.exact (strOf "ZoneInfo"), strOf "ZoneInfo", some (.str (strOf "zoneinfo"))⟩
+  let rp := reprPy (objOps intStrLim) cls key fr
+  let r := strPyObj intStrLim key rp
+  pure (Json.mkObj [("ok", encR (fun so => encStr (match so with
+    | .key (.str t) => t
+    | .key _ => []
+    | .other t => t)) r)])
+
 def runInst (fn : String) (j : Json) : Except String Json :=
   match fn with
+  | "zi_inst_str" => runStr j
   | "zi_inst_rs" => runRS j
   | "zi_inst_red" => runRed j
   | "zi_inst_unp" => runUnp j

@@ -66,7 +66,7 @@ cleared first (:1057-1066, :1085-1103), then the callbacks run in list order (:1
 through `handle_callback` (:1016-1027), which reports an exception to `sys.unraisablehook`
 ("Exception ignored while calling weakref callback %R") and goes on. Result: the world and the
 unraisable exceptions in order. Scope: a reference that is itself dying (`_Py_TryIncref` fails,
-:1093) is skipped; the `MemoryError` path of `PyTuple_New` (:1077-1083) is out. -/
+:1091) is skipped; the `MemoryError` path of `PyTuple_New` (:1076-1082) is out. -/
 def clearWeakRefsZ {W : Type} : List (ZWRef W) → W → W × List ZErr
   | [], w => (w, [])
   | .basic :: rest, w => clearWeakRefsZ rest w

@@ -1089,8 +1089,11 @@ def rstr(rng, chars, lo=0, hi=6):
 
 
 def gen_inst(rng):
-    kind = rng.choice(["rs", "rs", "red", "unp", "unp", "ff", "td", "getattr", "dir", "tt", "dl"])
+    kind = rng.choice(["rs", "rs", "red", "unp", "unp", "ff", "td", "getattr", "dir", "tt", "dl",
+                       "str", "str"])
     fn = "zi_inst_" + kind
+    if kind == "str":
+        return gen_str_case(rng)
     if kind == "rs":
         m = rng.random()
         mod = (None if m < 0.2 else ["o"] if m < 0.3 else
@@ -1150,6 +1153,100 @@ def gen_inst(rng):
                                -(10 ** 14), rng.randrange(-400000, 400000)])
         return {"mod": "datetime", "fn": fn, "u": secs(), "d": secs(), "n": tocps(rstr(rng, KEY_CH))}
     return {"mod": "datetime", "fn": fn, "cbs": [rng.choice("bce") for _ in range(rng.randint(0, 6))]}
+
+
+STR_MODS = ["m", "__main__", "builtins", "a.b"]
+INT_POOL = [0, 1, -1, 5, -7, 2 ** 63, -(2 ** 64), 2 ** 70, 10 ** 4299, -(10 ** 4299),
+            10 ** 4300 - 1, 10 ** 4300, -(10 ** 4300), 10 ** 5000]
+
+
+def gen_ret(rng, own_ty, exc_ok=True, none_call=False):
+    """An outcome of a __str__/__format__ the generated class defines: ["s", text],
+    ["sub", text] (a str subclass instance), ["x", kind, ty] (a non-str object), ["e", cls, text],
+    or ["nc"] (__format__ = None)."""
+    r = rng.random()
+    if r < 0.35:
+        return ["s", tocps(rstr(rng, KEY_CH))]
+    if r < 0.5:
+        return ["sub", tocps(rstr(rng, KEY_CH))]
+    if r < 0.75:
+        k = rng.choice(["int", "none", "self", "list", "bytes"])
+        ty = {"int": "int", "none": "NoneType", "self": own_ty, "list": "list", "bytes": "bytes"}[k]
+        return ["x", k, tocps(ty)]
+    if none_call and r < 0.82:
+        return ["nc"]
+    return ["e", rng.choice(["ValueError", "KeyError", "RuntimeError"]), tocps(rstr(rng, KEY_CH))]
+
+
+def gen_str_case(rng):
+    """ZoneInfo.__str__ of the pure-Python class over key objects."""
+    k = rng.random()
+    if k < 0.1:
+        key = ["n"]
+    elif k < 0.25:
+        key = ["s", tocps(rstr(rng, KEY_CH))]
+    elif k < 0.4:
+        key = ["i", hex(rng.choice(INT_POOL + [rng.randrange(-10 ** 30, 10 ** 30)]))]
+    else:
+        name = rng.choice(["K", "Key", "k_1", "\u00e9"])
+        mod = rng.choice(STR_MODS)
+        ty = name if mod in ("builtins", "__main__") else mod + "." + name
+        fmt = rng.choice(["object", "vs", "call", "call"])
+        base = ("o" if fmt == "object" else rng.choice(["s", "i"]) if fmt == "vs"
+                else rng.choice(["o", "s", "i"]))
+        val = (rstr(rng, KEY_CH) if base == "s" else rng.choice([0, -3, 12345, 2 ** 64])
+               if base == "i" else None)
+        own_str = base == "o" or rng.random() < 0.6
+        key = ["o", {"name": tocps(name), "mod": tocps(mod), "ty": tocps(ty), "base": base,
+                     "val": tocps(val) if base == "s" else val,
+                     "fmt": ["call", gen_ret(rng, ty, none_call=True)] if fmt == "call" else [fmt],
+                     "str": gen_ret(rng, ty) if own_str else None}]
+    nocache = key[0] == "o" and key[1]["base"] == "s" and rng.random() < 0.2
+    if nocache:
+        key[1]["val"] = tocps("k0")
+    return {"mod": "datetime", "fn": "zi_inst_str", "key": key, "nocache": nocache,
+            "frepr": tocps(rstr(rng, KEY_CH))}
+
+
+class SSub(str):
+    pass
+
+
+def make_ret(spec, me):
+    t = spec[0]
+    if t == "s":
+        return fromcps(spec[1])
+    if t == "sub":
+        return SSub(fromcps(spec[1]))
+    if t == "x":
+        return {"int": 7, "none": None, "self": me, "list": [], "bytes": b"b"}[spec[1]]
+    raise {"ValueError": ValueError, "KeyError": KeyError,
+           "RuntimeError": RuntimeError}[spec[1]](fromcps(spec[2]))
+
+
+def make_key_obj(spec):
+    if spec[0] == "n":
+        return None
+    if spec[0] == "s":
+        return fromcps(spec[1])
+    if spec[0] == "i":
+        return int(spec[1], 16)
+    d = spec[1]
+    base = {"o": object, "s": str, "i": int}[d["base"]]
+    ns = {"__module__": fromcps(d["mod"])}
+    if d["str"] is not None:
+        sspec = d["str"]
+        ns["__str__"] = lambda self: make_ret(sspec, self)
+    if d["fmt"][0] == "call":
+        fspec = d["fmt"][1]
+        if fspec[0] == "nc":
+            ns["__format__"] = None
+        else:
+            ns["__format__"] = lambda self, spec: make_ret(fspec, self)
+    cls = type(fromcps(d["name"]), (base,), ns)
+    if d["base"] == "o":
+        return cls()
+    return cls(fromcps(d["val"]) if d["base"] == "s" else d["val"])
 
 
 def res(f):
@@ -1226,6 +1323,16 @@ def run_inst(case):
             out["r" + tag] = res(lambda: tocps(repr(z)))
             out["s" + tag] = res(lambda: tocps(str(z)))
         return {"ok": out}
+    if fn == "zi_inst_str":
+        frepr = fromcps(case["frepr"])
+
+        class FR(io.BytesIO):
+            def __repr__(self):
+                return frepr
+        k = make_key_obj(case["key"])
+        z = PZI.no_cache(k) if case["nocache"] else PZI.from_file(FR(K0_BLOB), key=k)
+        assert z._key is k
+        return {"ok": res(lambda: tocps(str(z)))}
     if fn == "zi_inst_red":
         out = {}
         key = f"k{case['key']}"
