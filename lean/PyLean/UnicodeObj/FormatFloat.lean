@@ -971,14 +971,35 @@ theorem floatWidthIsMinimum_proven : FloatWidthIsMinimum := by
 
 /-! ## Separators are all that grouping adds -/
 
-theorem groupNext_single (g : Nat) (h0 : g ≠ 0) (h1 : g ≠ 127) (i prev : Nat)
+theorem groupNext_single (g : Nat) (h0 : g ≠ 0) (h1 : g < 127) (i prev : Nat)
     (h : (i = 0 ∧ prev = 0) ∨ (i = 1 ∧ prev = g)) : groupNext [g] i prev = (g, 1, g) := by
   rcases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
   · unfold groupNext
     have : ([g] : List Nat)[0]? = some g := rfl
     rw [this]
-    split <;> simp_all
+    split <;> simp_all <;> omega
   · rfl
+
+/-- A grouping byte from 128 up is a negative `char`: the generator returns no length. -/
+theorem groupNext_big (g : Nat) (hg : 128 ≤ g) : groupNext [g] 0 0 = (0, 1, g) := by
+  unfold groupNext
+  have : ([g] : List Nat)[0]? = some g := rfl
+  rw [this]
+  split
+  all_goals (try simp_all)
+  all_goals omega
+
+/-- A single grouping byte from 127 up (`CHAR_MAX`, or a negative `char`) is no grouping. -/
+theorem insert_big (ds : Str) (w : Int) (g : Nat) (hg : 127 ≤ g) (sep : Str) :
+    insertThousandsGrouping ds w [g] sep = insertThousandsGrouping ds w [127] sep := by
+  by_cases h127 : g = 127
+  · subst h127; rfl
+  · have hN : groupNext [g] 0 0 = (0, 1, g) := groupNext_big g (by omega)
+    have h127' : groupNext [127] 0 0 = (0, 0, 0) := rfl
+    unfold insertThousandsGrouping
+    rw [show ds.length + (max 0 w).toNat + 2 = (ds.length + (max 0 w).toNat + 1) + 1 from rfl]
+    simp only [groupLoop, hN, h127']
+    try rfl
 
 theorem filter_all_true {F : Nat → Bool} {l : List Nat} (h : ∀ c ∈ l, F c = true) :
     l.filter F = l := List.filter_eq_self.2 h
@@ -991,7 +1012,7 @@ theorem filter_all_false {F : Nat → Bool} {l : List Nat} (h : ∀ c ∈ l, F c
 
 /-- The backward loop of `_PyUnicode_InsertThousandsGrouping` ends within its fuel, and what it
 wrote minus the separator is the digits. -/
-theorem groupLoop_filter (g : Nat) (sep : Str) (F : Nat → Bool) (h0 : g ≠ 0) (h1 : g ≠ 127)
+theorem groupLoop_filter (g : Nat) (sep : Str) (F : Nat → Bool) (h0 : g ≠ 0) (h1 : g < 127)
     (hsep : ∀ c ∈ sep, F c = false) :
     ∀ (fuel i prev : Nat) (useSep : Bool) (mw : Int) (rev : List Nat) (count : Nat) (out : List Nat)
       (it : Nat), ((i = 0 ∧ prev = 0) ∨ (i = 1 ∧ prev = g)) → mw ≤ rev.length → rev ≠ [] →
@@ -1045,7 +1066,7 @@ theorem groupLoop_filter (g : Nat) (sep : Str) (F : Nat → Bool) (h0 : g ≠ 0)
       rw [h3, hflt, ← List.append_assoc, ← hr]
 
 /-- The forward loop, for the fraction. -/
-theorem groupLoopFwd_filter (g : Nat) (sep : Str) (F : Nat → Bool) (h0 : g ≠ 0) (h1 : g ≠ 127)
+theorem groupLoopFwd_filter (g : Nat) (sep : Str) (F : Nat → Bool) (h0 : g ≠ 0) (h1 : g < 127)
     (hsep : ∀ c ∈ sep, F c = false) :
     ∀ (fuel i prev : Nat) (useSep : Bool) (mw : Int) (ds : Str) (count : Nat) (out : Str),
       ((i = 0 ∧ prev = 0) ∨ (i = 1 ∧ prev = g)) → mw ≤ ds.length → ds ≠ [] →
@@ -1102,8 +1123,8 @@ theorem groupDigits_proven : GroupDigits := by
     intro c hc
     have : c ≠ sep := fun e => hsep (e ▸ hc)
     simpa using this
-  by_cases h1 : g = 127
-  · subst h1
+  by_cases h1 : 127 ≤ g
+  · rw [insert_big ds 0 g h1 [sep]]
     obtain ⟨it, h⟩ := noGroupMin ds hne 0 [127] (Or.inl rfl) [sep]
     have hz : ((0 : Int) - ds.length).toNat = 0 := by omega
     rw [hz] at h
@@ -1111,7 +1132,7 @@ theorem groupDigits_proven : GroupDigits := by
     · simp
     · simpa using filter_all_true hF
   · have hrev : ds.reverse ≠ [] := by simpa using hne
-    obtain ⟨n, o, it, h2, h3⟩ := groupLoop_filter g [sep] (· != sep) (by omega) h1 (by simp)
+    obtain ⟨n, o, it, h2, h3⟩ := groupLoop_filter g [sep] (· != sep) (by omega) (by omega) (by simp)
       (ds.length + 2) 0 0 false 0 ds.reverse 0 [] 0 (Or.inl ⟨rfl, rfl⟩) (by simp) hrev (by simp)
       (by simpa using hF)
     have h4 : insertThousandsGrouping ds 0 [g] [sep] = .ok (n, o, it) := by

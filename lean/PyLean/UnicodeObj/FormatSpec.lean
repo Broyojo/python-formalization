@@ -209,13 +209,19 @@ def fillPadding (content : Str) (fill l r : Nat) : Str :=
 
 /-! ## Grouping -/
 
-/-- `GroupGenerator_next`, unicode_formatter.c:32-51: value, `i`, `previous`. `127` is
-`CHAR_MAX`; the end of the list is the terminating NUL. -/
+/-- `GroupGenerator_next`, unicode_formatter.c:32-51: value, `i`, `previous`. The grouping is
+the bytes of the C string; the end of the list is its terminating NUL (`case 0`, :39-40, which
+returns `previous` and does not advance, so nothing after a NUL is ever read). `char` is signed on
+the platform modelled (x86-64, `CHAR_MAX` = 127): `case CHAR_MAX` (:41-43) is the byte 127, and the
+`default` branch (:44-49) stores a byte from 128 up as the negative `ch = byte - 256` in `previous`,
+advances `i` and returns that negative length. Its only reader is the `while ((len = ...) > 0)` test
+of `_PyUnicode_InsertThousandsGrouping` (:193), which ends the loop on it as it does on 0, and the
+generator is not called again, so `previous` is never read after it: the model returns 0 there. -/
 def groupNext (grouping : List Nat) (i prev : Nat) : Nat × Nat × Nat :=
   match grouping[i]? with
   | none | some 0 => (prev, i, prev)
   | some 127 => (0, i, prev)
-  | some ch => (ch, i + 1, ch)
+  | some ch => if ch < 128 then (ch, i + 1, ch) else (0, i + 1, ch)
 
 /-- One call of `InsertThousandsGrouping_fill` writing backwards: the buffer gets
 zeros, digits, separator, in front of what is already there. `digitsRev` holds the
