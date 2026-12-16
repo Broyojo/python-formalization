@@ -1907,6 +1907,9 @@ complex-pow-real-twin	proven	Objects/complexobject.c	_Py_c_pow,complex_pow
 complex-prod-annex-g-binary64	proven	Objects/complexobject.c	_Py_c_prod
 complex-quot-annex-g-binary64	proven	Objects/complexobject.c	_Py_c_quot
 complex-rc-quot-zero	proven	Objects/complexobject.c	_Py_rc_quot
+complex-prod-whole	proven	Objects/complexobject.c	_Py_c_prod
+complex-quot-whole	proven	Objects/complexobject.c	_Py_c_quot
+complex-rc-quot-whole	proven	Objects/complexobject.c	_Py_rc_quot
 complex-format-exact	proven	Objects/complexobject.c	complex___format___impl
 pystrtod-case-insensitive-match	proven	Python/pystrtod.c	case_insensitive_match
 pystrtod-parse-inf-or-nan	proven	Python/pystrtod.c	_Py_parse_inf_or_nan
@@ -2195,6 +2198,7 @@ complex-field-powi	proven	Objects/complexobject.c	c_powi
 complex-pow-zero-division-needs-zero-base	refuted	Objects/complexobject.c	complex_pow,c_powi,c_powu,_Py_c_quot
 complex-cpow-edom-needs-zero-base	refuted	Objects/complexobject.c	_Py_c_pow
 complex-cpow-branches	proven	Objects/complexobject.c	_Py_c_pow
+complex-cpow-whole	proven	Objects/complexobject.c	_Py_c_pow
 complex-pow-one-never-raises	refuted	Objects/complexobject.c	complex_pow
 complex-pow-modulo-order	proven	Objects/complexobject.c	complex_pow,real_to_complex,real_to_double
 complex-pow-fast-path-bound	proven	Objects/complexobject.c	complex_pow,c_powi,_Py_c_pow
@@ -2234,8 +2238,9 @@ complex-parse-forms	proven	Objects/complexobject.c	complex_from_string_inner
 complex-hash-numeric-rule	proven	Objects/complexobject.c	complex_hash
 complex-actual-new-cases	proven	Objects/complexobject.c	actual_complex_new
 complex-new-impl-correction	proven	Objects/complexobject.c	complex_new_impl
-complex-from-number-cases	proven	Objects/complexobject.c	complex_from_number_impl
+complex-from-number-whole	proven	Objects/complexobject.c	complex_from_number_impl
 complex-cabs-branches	proven	Objects/complexobject.c	_Py_c_abs
+complex-parse-whole	proven	Objects/complexobject.c	complex_from_string_inner
 complex-float-strings-are-complex-strings	proven	Objects/complexobject.c	complex_from_string_inner,complex_subtype_from_string
 longobj-as-double-rounds	open	Objects/longobject.c	PyLong_AsDouble,_PyLong_Frexp,long_float
 longobj-true-divide-rounds	open	Objects/longobject.c	long_true_divide
