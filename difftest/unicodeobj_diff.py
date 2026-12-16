@@ -6107,7 +6107,9 @@ def uw_api():
                     ("min_length", ctypes.c_ssize_t), ("min_char", ctypes.c_uint32),
                     ("overallocate", ctypes.c_ubyte), ("readonly", ctypes.c_ubyte)]
 
-    api = ctypes.pythonapi
+    # A handle of our own: ctypes.pythonapi's function objects are shared with the public-writer
+    # section above, which sets PyUnicodeWriter_Create's restype to c_void_p.
+    api = ctypes.PyDLL("python-uw", handle=ctypes.pythonapi._handle)
     PW, N, I = ctypes.POINTER(W), ctypes.c_ssize_t, ctypes.c_int
     for name, args in [("PrepareInternal", [PW, N, ctypes.c_uint32]), ("PrepareKindInternal", [PW, I]),
                        ("WriteChar", [PW, ctypes.c_uint32]), ("WriteStr", [PW, ctypes.py_object]),
