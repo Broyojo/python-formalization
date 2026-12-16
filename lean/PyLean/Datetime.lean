@@ -2305,9 +2305,9 @@ def entries : List Entry := [
   { id := "datetime-c-tzinfo-getters-whole", pyFile := "Modules/_datetimemodule.c"
     pyFns := ["C time_tzinfo", "C datetime_tzinfo"]
     statement := "The C tzinfo getters give None for a naive struct (hastzinfo 0) whatever lies where an aware struct keeps the member, the member for an aware one, and so, for every tzinfo argument of the constructors and of unpickling (hastzinfo = tzinfo is not None), that argument, as the Python property does."
-    source := ":4649-4654, :5426-5431; :1210-1240 (:1234-1236), :1318-1345 (:1339-1341), :4678-4707 (:4695-4697), :5455-5484 (:5472-5474); Py:1506-1509, :1856-1859", status := .proven
+    source := ":4649-4654, :5426-5431; :1210-1240 (:1234-1236), :1318-1345 (:1339-1341), :4678-4707 (:4695-4697), :5455-5484 (:5472-5474); Py:1507-1510, :1856-1859", status := .proven
     prop := ``TzinfoGetCWhole, thm := some ``tzinfoGetCWhole_holds
-    notes := "awaiting re-review (answers the HOLLOW review: new_time_ex2's member assignment is cited :1339-1341 in tzSlotOf and here, and every constructor citation was rechecked against 3.15.2: new_datetime_ex2 :1210-1240 with the member at :1234-1236, the pickle paths :4695-4697 and :5472-5474, tp_alloc(type, aware) :1331, :1226, :4688, :5465; the Python properties are Py:1506-1509 and :1856-1859). Wrong functions rejected in Lean and on 3.15.2: the member read without HASTZINFO (Member: a naive struct's trailing bytes), always None (None: time(tzinfo=timezone.utc).tzinfo is timezone.utc), the test inverted (Neg). difftest datetime_diff.py t13_tzget (constructor and pickle paths)." }
+    notes := "awaiting re-review (answers the HOLLOW review: new_time_ex2's member assignment is cited :1339-1341 in tzSlotOf and here, and every constructor citation was rechecked against 3.15.2: new_datetime_ex2 :1210-1240 with the member at :1234-1236, the pickle paths :4695-4697 and :5472-5474, tp_alloc(type, aware) :1331, :1226, :4688, :5465; the Python properties are Py:1507-1510 and :1856-1859). Wrong functions rejected in Lean and on 3.15.2: the member read without HASTZINFO (Member: a naive struct's trailing bytes), always None (None: time(tzinfo=timezone.utc).tzinfo is timezone.utc), the test inverted (Neg). difftest datetime_diff.py t13_tzget (constructor and pickle paths)." }
 ]
 
 end PyLean.Datetime

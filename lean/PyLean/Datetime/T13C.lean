@@ -4,7 +4,7 @@ import PyLean.Datetime.StrfMemberProps
 `make_freplacement` (Modules/_datetimemodule.c:1863-1874), `make_Zreplacement` (:1820-1860)
 with a `str` subclass `tzname()` result, and the `tzinfo` getters `time_tzinfo` (:4649-4654)
 and `datetime_tzinfo` (:5426-5431), CPython 3.15.2, against `_wrap_strftime`
-(Lib/_pydatetime.py:217-295) and the `tzinfo` properties (Py:1506-1509, :1856-1859).
+(Lib/_pydatetime.py:217-295) and the `tzinfo` properties (Py:1507-1510, :1856-1859).
 -/
 
 namespace PyLean.Datetime
@@ -504,7 +504,7 @@ def tzSlotOf (tz : Option Tz) (junk : Option Tz) : Bool × Option Tz :=
   | some t => (true, some t)
   | none => (false, junk)
 
-/-- The `tzinfo` property, Py:1506-1509 (`time`) and :1856-1859 (`datetime`): `self._tzinfo`,
+/-- The `tzinfo` property, Py:1507-1510 (`time`) and :1856-1859 (`datetime`): `self._tzinfo`,
 the constructor's argument. -/
 def tzinfoGetPy (tz : Option Tz) : Option Tz := tz
 
