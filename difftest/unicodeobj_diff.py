@@ -2045,7 +2045,7 @@ def run_fmt_int(c):
     v = -int(s[1:], 16) if s.startswith("-") else int(s, 16)
     if c["name"] == "bool":
         v = bool(v)
-    return cps_of(format(sub_value(c, int, v), s_of(c["spec"])))
+    return with_loc(c, lambda: cps_of(format(sub_value(c, int, v), s_of(c["spec"]))))
 
 
 @run("fmt_str")
@@ -2055,13 +2055,182 @@ def run_fmt_str(c):
 
 @run("fmt_float")
 def run_fmt_float(c):
-    return cps_of(format(sub_value(c, float, float_of(c["x"])), s_of(c["spec"])))
+    return with_loc(c, lambda: cps_of(format(sub_value(c, float, float_of(c["x"])), s_of(c["spec"]))))
 
 
 @run("fmt_complex")
 def run_fmt_complex(c):
-    return cps_of(format(sub_value(c, complex, complex(float_of(c["re"]), float_of(c["im"]))),
-                         s_of(c["spec"])))
+    return with_loc(c, lambda: cps_of(format(
+        sub_value(c, complex, complex(float_of(c["re"]), float_of(c["im"]))), s_of(c["spec"]))))
+
+# ---- fmt_loc: int, float and complex formatting under a current locale (get_locale_info) ----
+#
+# Locales are built at start-up in a temporary LOCPATH: LC_CTYPE from C.utf8 (UTF-8) or from
+# `localedef -i en_US -f ISO-8859-1` (Latin-1), LC_NUMERIC written by hand with any decimal point,
+# separator and grouping bytes. The case records what the model takes as input: localeconv()'s three
+# fields (read with ctypes), whether LC_NUMERIC names another locale than LC_CTYPE, and what
+# PyUnicode_DecodeLocale gives for the two fields under LC_CTYPE and under the LC_NUMERIC locale.
+
+import ctypes as _ct
+import shutil as _sh
+import subprocess as _sp
+import tempfile as _tf
+
+LOC = {"dir": None, "pool": [], "ctypes": []}
+
+
+class _Lconv(_ct.Structure):
+    _fields_ = [("decimal_point", _ct.c_char_p), ("thousands_sep", _ct.c_char_p),
+                ("grouping", _ct.c_char_p)]
+
+
+def _lc_numeric(dp, ts, gr, codeset):
+    strs = [dp + b"\0", ts + b"\0", gr + b"\0"]
+    base, body, offs = 8 + 4 * 6, b"", []
+    for x in strs:
+        offs.append(base + len(body))
+        body += x
+    while (base + len(body)) % 4:
+        body += b"\0"
+    for wc in (0x2e, 0x2c):
+        offs.append(base + len(body))
+        body += struct.pack("<I", wc)
+    offs.append(base + len(body))
+    body += codeset + b"\0"
+    return struct.pack("<II", 0x20031114, 6) + b"".join(struct.pack("<I", o) for o in offs) + body
+
+
+LOC_DP = [b".", b",", b"ab", b"\xd9\xab", b"\xc2\xb7", b"\xa0", b"\xff\xfe", b"", b"..", b"\x7f"]
+LOC_TS = [b",", b".", b"", b"'", b"..", b"_", b"\xe2\x80\xaf", b"\xc2\xa0", b"\xa0", b"\xd9\xac", b"abc"]
+LOC_GR = [b"", b"\x03", b"\x03\x02", b"\x02\x01", b"\x01", b"\x7f", b"\x03\x7f", b"\x01\x02\x7f",
+          b"\x04\x01", b"\x02\xc8\x01", b"\x80", b"\x03\xff\x02", b"\x05\x05\x05", b"\x7e",
+          b"\x00", b"\x01\x00\x02"]
+
+
+def loc_setup(rng):
+    if LOC["dir"] is not None:
+        return
+    d = _tf.mkdtemp(prefix="uo_loc_")
+    LOC["dir"] = d
+    utf = os.path.join(d, "u8ctype")
+    os.makedirs(utf)
+    _sh.copy("/usr/lib/locale/C.utf8/LC_CTYPE", os.path.join(utf, "LC_CTYPE"))
+    with open(os.path.join(utf, "LC_NUMERIC"), "wb") as f:
+        f.write(_lc_numeric(b".", b"", b"", b"UTF-8"))
+    srcs = [(utf, b"UTF-8")]
+    lat = os.path.join(d, "latbase")
+    _sp.run(["localedef", "-c", "-i", "en_US", "-f", "ISO-8859-1", lat], capture_output=True)
+    if os.path.exists(os.path.join(lat, "LC_CTYPE")):
+        srcs.append((lat, b"ISO-8859-1"))
+    for i in range(160):
+        src, cs = rng.choice(srcs)
+        dp = rng.choice(LOC_DP) if rng.random() < 0.6 else b"."
+        ts = rng.choice(LOC_TS)
+        gr = (rng.choice(LOC_GR) if rng.random() < 0.8
+              else bytes(rng.randint(1, 255) for _ in range(rng.randint(1, 4))))
+        name = "lc%d" % i
+        os.makedirs(os.path.join(d, name))
+        _sh.copy(os.path.join(src, "LC_CTYPE"), os.path.join(d, name, "LC_CTYPE"))
+        with open(os.path.join(d, name, "LC_NUMERIC"), "wb") as f:
+            f.write(_lc_numeric(dp, ts, gr, cs))
+        LOC["pool"].append(name)
+    LOC["ctypes"] = [None, "u8ctype"] + (["latbase"] if len(srcs) > 1 else [])
+
+
+class loc_in:
+    """LC_CTYPE and LC_NUMERIC set for the block, from the temporary LOCPATH; restored after."""
+
+    def __init__(self, num, ctype):
+        self.num, self.ctype = num, ctype
+
+    def __enter__(self):
+        import locale
+        self.old = (locale.setlocale(locale.LC_CTYPE), locale.setlocale(locale.LC_NUMERIC))
+        os.environ["LOCPATH"] = LOC["dir"]
+        if self.ctype:
+            locale.setlocale(locale.LC_CTYPE, self.ctype)
+        locale.setlocale(locale.LC_NUMERIC, self.num)
+
+    def __exit__(self, *a):
+        import locale
+        os.environ.pop("LOCPATH", None)
+        locale.setlocale(locale.LC_NUMERIC, self.old[1])
+        locale.setlocale(locale.LC_CTYPE, self.old[0])
+
+
+def _decoded(b):
+    f = _ct.pythonapi.PyUnicode_DecodeLocale
+    f.restype = _ct.py_object
+    f.argtypes = [_ct.c_char_p, _ct.c_char_p]
+    return common.py_result(lambda: cps_of(f(b, None)))
+
+
+def loc_env(num, ctype):
+    import locale
+    libc = _ct.CDLL(None)
+    libc.localeconv.restype = _ct.POINTER(_Lconv)
+    with loc_in(num, ctype):
+        lc = libc.localeconv().contents
+        dp, ts, gr = lc.decimal_point, lc.thousands_sep, lc.grouping
+        cur, numname = locale.setlocale(locale.LC_CTYPE), locale.setlocale(locale.LC_NUMERIC)
+        under_ctype = {"dp": _decoded(dp), "ts": _decoded(ts)}
+        locale.setlocale(locale.LC_CTYPE, numname)
+        under_num = {"dp": _decoded(dp), "ts": _decoded(ts)}
+        try:
+            locale.setlocale(locale.LC_CTYPE, cur)
+        except locale.Error:  # a system locale, from the archive, which LOCPATH hides
+            os.environ.pop("LOCPATH", None)
+            locale.setlocale(locale.LC_CTYPE, cur)
+            os.environ["LOCPATH"] = LOC["dir"]
+    return {"dp": list(dp), "ts": list(ts), "gr": list(gr), "differs": numname != cur,
+            "ctype": under_ctype, "numeric": under_num}
+
+
+def loc_spec(rng):
+    if rng.random() < 0.15:
+        return float_spec(rng)
+    fill = rng.choice(["", "", "", "*", "0", "\xe9"])
+    align = rng.choice(["", "", "<", ">", "=", "^"]) if fill == "" else rng.choice("<>=^")
+    sign = rng.choice(["", "", "+", " "])
+    z = rng.choice(["", "", "", "z"])
+    alt = rng.choice(["", "", "", "#"])
+    zero = rng.choice(["", "", "0"])
+    width = rng.choice(["", "", "1", "8", "12", "20", "30"])
+    group = rng.choice(["", "", "", "", "", ",", "_"])
+    prec = rng.choice(["", "", "", ".0", ".1", ".3", ".6", ".10", ".17", ".25", ".,"])
+    typ = rng.choice(["n", "n", "n", "n", "", "d", "g", "f", "e", "x", "%"])
+    return fill + align + sign + z + alt + zero + width + group + prec + typ
+
+
+@gen("format", 6)
+def gen_fmt_loc(rng):
+    loc_setup(rng)
+    num, ctype = rng.choice(LOC["pool"]), rng.choice(LOC["ctypes"] + ["same"])
+    if ctype == "same":
+        ctype = num  # LC_NUMERIC names the LC_CTYPE locale: no switch while decoding
+    k = rng.choice(["int", "int", "float", "complex"])
+    spec = loc_spec(rng)
+    if k == "int" and rng.random() < 0.8:
+        spec = spec.replace(".", "x.").split("x.")[0] + "n" if "." in spec else spec
+    c = {"mod": "unicodeobj", "spec": cps_of(spec), "loc": num, "lct": ctype,
+         "env": loc_env(num, ctype)}
+    if k == "int":
+        v = (rng.choice(FMT_INTS[:24]) if rng.random() < 0.5
+             else rng.randint(-10 ** rng.randint(1, 30), 10 ** 30))
+        c.update(fn="fmt_int", v=hex_of(v), name="int")
+    elif k == "float":
+        c.update(fn="fmt_float", x=format(float_bits(rand_float(rng)), "x"))
+    else:
+        c.update(fn="fmt_complex", re=format(float_bits(rand_float(rng)), "x"),
+                 im=format(float_bits(rand_float(rng)), "x"))
+    return c
+
+
+def with_loc(c, thunk):
+    if c.get("loc") is None:
+        return thunk()
+    with loc_in(c["loc"], c["lct"]):
+        return thunk()
 
 # ==== end format slice ====
 

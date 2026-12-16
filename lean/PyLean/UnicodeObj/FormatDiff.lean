@@ -2,6 +2,7 @@ import PyLean.DiffCore
 import PyLean.StrSearch.Diff
 import PyLean.UnicodeObj.FormatSpec
 import PyLean.UnicodeObj.FormatNumber
+import PyLean.UnicodeObj.FormatLocale
 import PyLean.UnicodeObj.FormatPercent
 import PyLean.UnicodeObj.FormatStr
 import PyLean.UnicodeObj.ObjectWriter
@@ -242,6 +243,33 @@ def getOutcome {α : Type} (j : Json) (key : String) (dflt : Py α) (ok : Json �
     | "int" => return .error (.typeError s!"{tn}.__float__() must return a float, not int")
     | k => throw s!"bad outcome {k}"
 
+/-- A decoding outcome from the case: `{"ok": [code points]}` or `{"exc": cls, "msg": m}`. -/
+def getDecoded (o : Json) : Except String (Py Str) := do
+  match o.getObjVal? "ok" with
+  | .ok v =>
+    let l : List Nat ← (← v.getArr?).toList.mapM (·.getNat?)
+    return (.ok l : Py Str)
+  | .error _ => return .error (.named (← getStr o "exc") (← getStr o "msg"))
+
+/-- The decoder of one locale, as a lookup of the outcomes the case recorded for the decimal point
+and the separator (the only strings `_Py_GetLocaleconvNumeric` decodes). -/
+def getDecoder (j : Json) (key : String) (dp ts : List Nat) : Except String (List Nat → Py Str) := do
+  let o ← field j key
+  let a ← getDecoded (← field o "dp")
+  let b ← getDecoded (← field o "ts")
+  return fun s => if s == dp then a else if s == ts then b else .error .modelFuel
+
+/-- `localeconv()` and the decoders, from the case (`null` is the C locale). -/
+def getEnv (j : Json) : Except String LocaleEnv := do
+  match j.getObjVal? "env" with
+  | .ok .null | .error _ => return cLocaleEnv
+  | .ok e =>
+    let dp ← getSeq e "dp"
+    let ts ← getSeq e "ts"
+    return { decimalPoint := dp, thousandsSep := ts, grouping := ← getSeq e "gr"
+             ctypeKnown := true, numericDiffers := ← getBool e "differs"
+             decCtype := ← getDecoder e "ctype" dp ts, decNumeric := ← getDecoder e "numeric" dp ts }
+
 def run (fn : String) (j : Json) : Except String Json := do
   match fn with
   | "fmt_str" =>
@@ -260,7 +288,7 @@ def run (fn : String) (j : Json) : Except String Json := do
     let strObj ← getOutcome j "str" base (fun o => getSeq o "s") tn
     let toFloat ← getOutcome j "flt" (pyNumberFloatLong v)
       (fun o => do return Binary64.F64.ofBits (← getHexInt o "x").toNat) tn
-    return encPy toJson (formatLongAdvancedObj tn exact strObj toFloat v (← getSeq j "spec"))
+    return encPy toJson (formatLongAdvancedObjL (← getEnv j) tn exact strObj toFloat v (← getSeq j "spec"))
   | "fmt_strformat" =>
     let s ← getSeq j "s"
     let args ← (← (← field j "args").getArr?).toList.mapM getG
@@ -340,13 +368,13 @@ def run (fn : String) (j : Json) : Except String Json := do
     let x := Binary64.F64.ofBits (← getHexInt j "x").toNat
     let tn := (j.getObjVal? "tn" >>= (·.getStr?)).toOption.getD "float"
     let strObj ← getOutcome j "str" (floatStr x) (fun o => getSeq o "s") tn
-    return encPy toJson (formatFloatAdvancedObj tn strObj x (← getSeq j "spec"))
+    return encPy toJson (formatFloatAdvancedObjL (← getEnv j) tn strObj x (← getSeq j "spec"))
   | "fmt_complex" =>
     let re := Binary64.F64.ofBits (← getHexInt j "re").toNat
     let im := Binary64.F64.ofBits (← getHexInt j "im").toNat
     let tn := (j.getObjVal? "tn" >>= (·.getStr?)).toOption.getD "complex"
     let strObj ← getOutcome j "str" (complexStr re im) (fun o => getSeq o "s") tn
-    return encPy toJson (formatComplexAdvancedObj tn strObj re im (← getSeq j "spec"))
+    return encPy toJson (formatComplexAdvancedObjL (← getEnv j) tn strObj re im (← getSeq j "spec"))
   | _ => throw s!"unknown fn {fn}"
 
 def handler : Handler := fun fn j =>

@@ -7,6 +7,8 @@ import PyLean.UnicodeObj.StrFormatDoc
 import PyLean.UnicodeObj.IntFormatDoc
 import PyLean.UnicodeObj.FormatNumErrors
 import PyLean.UnicodeObj.FormatEntryDoc
+import PyLean.UnicodeObj.FormatComplexDoc
+import PyLean.UnicodeObj.FormatLocaleWit
 
 /-! Registry entries of the formatting slice. -/
 
@@ -157,6 +159,26 @@ def formatEntries : List Entry := [
     statement := "Adding ',' or '_' to the integer part, the fraction or both changes a float's text only by the separators, including '.3_f', where the integer loop runs with an empty separator."
     source := "invariant: a separator only separates"
     status := .proven, prop := ``FloatGroupingOnlyInserts, thm := some ``floatGroupingOnlyInserts_proven },
+  { id := "unicodeobj-format-group-locale", pyFile := "Objects/unicode_formatter.c"
+    pyFns := ["GroupGenerator_next", "GroupGenerator_init", "_PyUnicode_InsertThousandsGrouping",
+      "InsertThousandsGrouping_fill"]
+    statement := "For every grouping string (any bytes), separator, non-empty digits and min_width, the backward call writes the digits grouped as C11 defines localeconv()'s grouping (each byte a group size from the right; 0 or the end repeats the last size; CHAR_MAX and above ends grouping, a byte from 128 up being a negative char on x86-64), padded with the fewest leading zeros (grouped the same way) that reach min_width, and returns the text's length; the forward call writes the fraction grouped the same way from the decimal point."
+    source := "docs: 'n' uses the current locale's separators; C11 7.11.2.1 (grouping); unicode_formatter.c:14-51, 57-108, 135-243"
+    status := .proven, prop := ``GroupingLocaleDoc, thm := some ``groupingLocaleDoc_proven
+    notes := "FormatGroupLocale.lean: docGroupR/docGroupL are the C11 reading (recursion over the grouping bytes, no generator state); zeroGroupedB pads with the least k zeros whose grouping reaches min_width. Witnesses (decide +kernel, each as 3.15.2 prints it under locales built with localedef): \\x03\\x02 gives 12,34,567 and 00,00,12,34,567 at width 15; \\x02\\x7f gives 12345,67 and \\x01\\x7f puts one separator in 10**129; \\x01\\xc8\\x01 on 1 followed by 203 zeros ends grouping after the first group of 1 (a byte >= 128 is negative). Wrong generators rejected: one that never advances (1,234,567 for \\x03\\x02), one that returns 0 (no separator), one that reads bytes unsigned (a second separator on the 204-digit witness), one that takes CHAR_MAX as a size (a second separator in format(10**129, 'n') under \\x01\\x7f, which 3.15.2 prints with one)." },
+  { id := "unicodeobj-format-locale-doc", pyFile := "Objects/unicode_formatter.c"
+    pyFns := ["get_locale_info", "format_long_internal", "format_float_internal", "calc_number_widths",
+      "fill_number"]
+    statement := "For every locale (localeconv()'s decimal_point, thousands_sep and grouping as any bytes, the two decoders _Py_GetLocaleconvNumeric uses, as functions that may raise), format(int, spec) and format(float, spec) with type 'n' are the documented layout with the decoded decimal point and separator and the locale's grouping, or the decoding error; every other integer or float type gives the C-locale result whatever the locale."
+    source := "docs: 'n' is 'd'/'g' with the current locale's separators; unicode_formatter.c:1021-1081, Python/fileutils.c:2949-3024"
+    status := .proven, prop := ``GetLocaleInfoDoc, thm := some ``getLocaleInfoDoc_proven
+    notes := "Model FormatLocale.lean: LocaleEnv (the bytes of the three lconv fields, whether setlocale(LC_CTYPE, NULL) is known, whether LC_NUMERIC differs, PyUnicode_DecodeLocale under LC_CTYPE and under the LC_NUMERIC locale), getLocaleconvNumeric (the switch when a field is longer than a byte or its first byte is above 127, RuntimeWarning, decimal point decoded first), getLocaleInfo (all five branches, frac separator, the no_grouping pointer test), and formatLongInternalL/formatFloatInternalL. Docs side FormatLocaleDoc.lean: docLocaleStrings, docIntN, docFloatN (docNumberB with docGroupR). Not modelled: strdup failing (MemoryError). Witnesses FormatLocaleWit.lean (decide +kernel, as 3.15.2 prints them): en_IN-like \\x03\\x02, \\x02\\xc8\\x01, decimal point 'ab' with separator '..', a \\xa0 separator under UTF-8 (UnicodeDecodeError) and under a Latin-1 LC_CTYPE with a UTF-8 LC_NUMERIC locale (still the error: the switch), the same locale in Latin-1 (1\\xa0234\\xa0567), 'd' unaffected. Wrong get_locale_info rejected there: C-locale constants for 'n', grouping by the first size or by 3, one-byte separators, decoding in LC_CTYPE only, decoding errors swallowed or raised for 'd'." },
+  { id := "unicodeobj-format-complex-doc", pyFile := "Objects/unicode_formatter.c"
+    pyFns := ["format_complex_internal"]
+    statement := "For every locale, complex and spec with a complex presentation type or none: the errors in order (precision too big, zero padding, '='); each part formatted with the documented type and precision (none: repr, or 'g' with a precision and no '.0'; 'n' is 'g'), laid out as a float with no width (the locale's strings and grouping for 'n'); the real part left out when there is no type and it is +0.0, parentheses round the rest otherwise when there is no type; '+' forced on the imaginary part unless the real one is left out; 'j'; the fill and alignment round the whole."
+    source := "docs: complex presentation types (Doc/library/string.rst); unicode_formatter.c:1529-1772"
+    status := .proven, prop := ``ComplexFormatDoc, thm := some ``complexFormatDoc_proven
+    notes := "Model FormatLocale.lean formatComplexInternalL (complexTypePrec for :1609-1628, complexLayoutL for :1659-1763, get_locale_info once, after both dtoa calls). Docs side FormatComplexDoc.lean docComplex. Witnesses FormatLocaleWit.lean (decide +kernel, each as 3.15.2 prints it): format(2j, ' ') is ' 2j'; complex(1, 2) '.3' is '(1+2j)'; complex(-0.0, 2) '<' is '(-0+2j)' and complex(0, -2) '<' is '-2j'; '*^12' is '***(1+2j)***'; complex(1, -0.0) '>20.3'; '+' is '(+1+2j)'; '#' is '(1.+2.j)'; ',.2f' has no parentheses; 'z' on (-0.0-0.0j) is '(0+0j)'; '0=10' names zero padding first; 'n' under \\x03\\x02 is '12,34,567-0.5j', under 'ab'/'..' '1..23..4ab5+1e+07j', and a \\xa0 separator raises. Wrong bodies rejected: '+' forced when the real part is skipped, a float's '.0' added, the real part skipped for -0.0, padding inside the parentheses, '=' checked first, parentheses with a type, a uniform grouping for 'n'." },
   { id := "unicodeobj-format-complex-internal", pyFile := "Objects/unicode_formatter.c"
     pyFns := ["format_complex_internal"]
     statement := "With a presentation type, format(z, spec) is format(z.real, spec) + format(z.imag, '+' + spec) + 'j' with the padding of the spec."
