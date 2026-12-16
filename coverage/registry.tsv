@@ -659,6 +659,14 @@ datetime-zoneinfo-ts-to-local-narrow	proven	Lib/zoneinfo/_zoneinfo.py	ZoneInfo._
 datetime-zoneinfo-load-data-valueerror	refuted	Lib/zoneinfo/_common.py	load_data,_TZifHeader.from_file
 datetime-zoneinfo-load-data-shape	proven	Lib/zoneinfo/_common.py	load_data,_TZifHeader.from_file,_TZifHeader.__init__
 datetime-zoneinfo-load-data-no-assertion	refuted	Lib/zoneinfo/_common.py	load_data,_TZifHeader.from_file
+datetime-zoneinfo-tzpath-validate-exact	proven	Lib/zoneinfo/_tzpath.py	_validate_tzfile_path
+datetime-zoneinfo-tzpath-find-exact	proven	Lib/zoneinfo/_tzpath.py	find_tzfile
+datetime-zoneinfo-tzpath-invalid-msg-exact	proven	Lib/zoneinfo/_tzpath.py	_get_invalid_paths_message
+datetime-zoneinfo-tzpath-parse-exact	proven	Lib/zoneinfo/_tzpath.py	_parse_python_tzpath
+datetime-zoneinfo-tzpath-reset-exact	proven	Lib/zoneinfo/_tzpath.py	_reset_tzpath
+datetime-zoneinfo-tzpath-reset-public-exact	proven	Lib/zoneinfo/_tzpath.py	reset_tzpath
+datetime-zoneinfo-available-timezones-exact	proven	Lib/zoneinfo/_tzpath.py	available_timezones
+datetime-zoneinfo-load-tzdata-exact	proven	Lib/zoneinfo/_common.py	load_tzdata
 datetime-zoneinfo-tzstr-twins	refuted	Modules/_zoneinfo.c	C parse_tz_str,C parse_abbr,C parse_tz_delta,C parse_transition_time,C parse_digits,C build_tzrule,_parse_tz_str
 datetime-zoneinfo-tzstr-twins-nonul	proven	Modules/_zoneinfo.c	C parse_tz_str,C parse_abbr,C parse_tz_delta,C parse_transition_rule,C parse_transition_time,C parse_digits,C calendarrule_new,C dayrule_new,C build_tzrule,_parse_tz_str,_parse_dst_start_end,_parse_transition_time,_parse_tz_delta,_CalendarOffset.__init__,_DayOffset.__init__,_TZStr.__init__
 datetime-zoneinfo-load-twins	proven	Modules/_zoneinfo.c	C load_data,ZoneInfo._load_file,C build_ttinfo,C ttinfo_eq,_ttinfo.__eq__,_ttinfo.__init__
