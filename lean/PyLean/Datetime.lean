@@ -23,6 +23,9 @@ import PyLean.Datetime.ZoneCacheIdProps
 import PyLean.Datetime.ZoneCacheEqProps
 import PyLean.Datetime.ZoneCacheSubProps
 import PyLean.Datetime.ZoneTzpathAvail
+import PyLean.Datetime.ZoneInstProps
+import PyLean.Datetime.ZoneInstTdProps
+import PyLean.Datetime.ZoneInstModProps
 import PyLean.Datetime.TwinsProps
 import PyLean.Datetime.FmtTwinsProps
 import PyLean.Datetime.FloatProps
@@ -1333,6 +1336,139 @@ def entries : List Entry := [
     prop := ``Zone.StrongLookupDefined, thm := some ``Zone.strongLookupDefined_refuted
     bug := some "datetime-zoneinfo-strong-cache-eq-reentry"
     notes := "Duplicate of gh-142782: an __eq__ that calls ZoneInfo.clear_cache() frees the node find_in_strong_cache reads next." },
+  { id := "datetime-zoneinfo-new-instance-twins", pyFile := "Modules/_zoneinfo.c"
+    pyFns := ["C zoneinfo_new_instance", "ZoneInfo._new_instance", "ZoneInfo._find_tzfile"]
+    statement := "For every key, TZPATH search, load_tzdata, open, io file object and class that does not override _find_tzfile or _load_file, C zoneinfo_new_instance and Python _new_instance build corresponding instances (same class and key, data related as the load twins relate it) or raise the same exception, including the exceptions of close()/__exit__ after a failed or successful load."
+    source := "Modules/_zoneinfo.c:227-290; Lib/zoneinfo/_zoneinfo.py:65-79, :226-227", status := .proven
+    prop := ``Zone.Inst.NewInstanceTwins, thm := some ``Zone.Inst.newInstanceTwins_proven
+    notes := "Model lean/PyLean/Datetime/ZoneInst.lean: file objects, open, load_tzdata, find_tzfile, repr, __enter__/__exit__, close and the class's hooks are arbitrary fallible functions; keys are an abstract type with fallible repr/format. C: find_tzfile captured at import, load_tzdata looked up at call, io.open captured, close() once on success, a close error in cleanup replacing the load error; Python: obj._find_tzfile, open/load_tzdata, with-statement (IoFile hypothesis: __exit__ is close() and returns False, a type invariant of io objects). Wrong functions rejected on 3.15.2 (mutated copy of the module loaded under another name, or the C build's behaviour): _new_instance: module find_tzfile for obj._find_tzfile (a subclass override ignored), no with-statement (file left open), key not stored; C: a _find_tzfile override called, _tzpath.find_tzfile read at call, the file left open (each differs from the C build). Not in the difftest (C's import-time captures); the mutants run instead." },
+  { id := "datetime-zoneinfo-new-instance-hooks", pyFile := "Modules/_zoneinfo.c"
+    pyFns := ["C zoneinfo_new_instance", "ZoneInfo._new_instance", "ZoneInfo._find_tzfile"]
+    statement := "C and Python construction agree for every class, including subclasses that override _find_tzfile."
+    source := "C/Python twins", status := .refuted
+    prop := ``Zone.Inst.NewInstanceHooks, thm := some ``Zone.Inst.newInstanceHooks_refuted
+    bug := some "datetime-zoneinfo-find-tzfile-hook"
+    notes := "Witness (decide +kernel): a subclass whose _find_tzfile returns a path where C finds nothing: C raises ZoneInfoNotFoundError, Python loads. Run on 3.15.2 (override returning None: C loads 'UTC', Python ZoneInfoNotFoundError)." },
+  { id := "datetime-zoneinfo-no-cache-twins", pyFile := "Modules/_zoneinfo.c"
+    pyFns := ["C zoneinfo_ZoneInfo_no_cache_impl", "ZoneInfo.no_cache", "C zoneinfo_new_instance", "ZoneInfo._new_instance", "ZoneInfo._find_tzfile"]
+    statement := "C and Python no_cache correspond as new-instance-twins and mark the zone uncached: source SOURCE_NOCACHE in C, _from_cache False in Python."
+    source := "Modules/_zoneinfo.c:480-491; Lib/zoneinfo/_zoneinfo.py:58-63", status := .proven
+    prop := ``Zone.Inst.NoCacheTwins, thm := some ``Zone.Inst.noCacheTwins_proven
+    notes := "Model lean/PyLean/Datetime/ZoneInst.lean: file objects, open, load_tzdata, find_tzfile, repr, __enter__/__exit__, close and the class's hooks are arbitrary fallible functions; keys are an abstract type with fallible repr/format. Wrong functions rejected on 3.15.2 (mutated copy of the module loaded under another name, or the C build's behaviour): no_cache through cls(key) (returns the cached zone), _from_cache True, the flag not set (__reduce__ raises); C: the cached zone returned, a True/bool flag, a missing flag (C gives ('k', 0)). Difftest datetime_zoneinfo_diff.py zi_inst_* (generated subclasses with any __name__/__qualname__ and a str, non-str or absent __module__; str, int, None and str-subclass keys; cached, uncached and file zones; bool/int/str/None/list/custom from_cache with DeprecationWarning ignored or raised; files whose repr shows their position or raises, over good and bad data; _load_timedelta call sequences up to 1300 long; module names and extra globals; _ttinfo fields; weakref callbacks that log or raise): seeds 11, 12, 13 x 17000, 17000/17000 each." },
+  { id := "datetime-zoneinfo-from-file-twins", pyFile := "Modules/_zoneinfo.c"
+    pyFns := ["C zoneinfo_ZoneInfo_from_file_impl", "ZoneInfo.from_file"]
+    statement := "C and Python from_file raise the same exception or store the same repr of the file, whatever the file object."
+    source := "C/Python twins", status := .refuted
+    prop := ``Zone.Inst.FromFileTwins, thm := some ``Zone.Inst.fromFileTwins_refuted
+    bug := some "datetime-zoneinfo-from-file-repr-order"
+    notes := "Witness (decide +kernel): a file whose repr shows whether it was read: C stores the repr before reading (Modules/_zoneinfo.c:446, :452), Python after (Lib/zoneinfo/_zoneinfo.py:86-87). On 3.15.2 'F@0' vs 'F@114'." },
+  { id := "datetime-zoneinfo-from-file-narrow", pyFile := "Modules/_zoneinfo.c"
+    pyFns := ["C zoneinfo_ZoneInfo_from_file_impl", "ZoneInfo.from_file"]
+    statement := "For every file object whose repr reading does not change: when repr succeeds both twins raise the same exception or build corresponding file zones storing that repr (key, class, SOURCE_FILE / file-based, no _from_cache) and leave the file in the same state; when repr raises, C raises it without reading and Python raises the reading's or processing's exception if any, else the repr's."
+    source := "Modules/_zoneinfo.c:434-466; Lib/zoneinfo/_zoneinfo.py:81-92", status := .proven
+    prop := ``Zone.Inst.FromFileNarrow, thm := some ``Zone.Inst.fromFileNarrow_proven
+    notes := "Model lean/PyLean/Datetime/ZoneInst.lean: file objects, open, load_tzdata, find_tzfile, repr, __enter__/__exit__, close and the class's hooks are arbitrary fallible functions; keys are an abstract type with fallible repr/format. Wrong functions rejected on 3.15.2 (mutated copy of the module loaded under another name, or the C build's behaviour): repr before load (C order), pickling not disabled (obj.__reduce__ not set), key dropped; C: repr after load, key dropped, pickling allowed. Difftest datetime_zoneinfo_diff.py zi_inst_* (generated subclasses with any __name__/__qualname__ and a str, non-str or absent __module__; str, int, None and str-subclass keys; cached, uncached and file zones; bool/int/str/None/list/custom from_cache with DeprecationWarning ignored or raised; files whose repr shows their position or raises, over good and bad data; _load_timedelta call sequences up to 1300 long; module names and extra globals; _ttinfo fields; weakref callbacks that log or raise): seeds 11, 12, 13 x 17000, 17000/17000 each." },
+  { id := "datetime-zoneinfo-repr-twins", pyFile := "Modules/_zoneinfo.c"
+    pyFns := ["C zoneinfo_repr", "ZoneInfo.__repr__"]
+    statement := "repr() of a zone is the same in C and Python for every class, key and stored file repr."
+    source := "C/Python twins", status := .refuted
+    prop := ``Zone.Inst.ReprTwins, thm := some ``Zone.Inst.reprTwins_refuted
+    bug := some "datetime-zoneinfo-repr-str-twins"
+    notes := "Witness (decide +kernel): repr(ZoneInfo('UTC')) is zoneinfo.ZoneInfo(key='UTC') in C (%T, fully qualified) and ZoneInfo(key='UTC') in Python (__name__); same on 3.15.2." },
+  { id := "datetime-zoneinfo-repr-narrow", pyFile := "Modules/_zoneinfo.c"
+    pyFns := ["C zoneinfo_repr", "ZoneInfo.__repr__"]
+    statement := "For every class and key: C repr is <fully qualified name>(key=<repr(key)>) or <fully qualified name>.from_file(<file repr>) (or the AttributeError('__module__') of a class without __module__, or repr(key)'s exception), and C and Python agree whenever the fully qualified name is __name__ and every str formatted is an exact str."
+    source := "Modules/_zoneinfo.c:765-774; Lib/zoneinfo/_zoneinfo.py:203-207; Objects/typeobject.c:1694-1724", status := .proven
+    prop := ``Zone.Inst.ReprNarrow, thm := some ``Zone.Inst.reprNarrow_proven
+    notes := "Model lean/PyLean/Datetime/ZoneInst.lean: file objects, open, load_tzdata, find_tzfile, repr, __enter__/__exit__, close and the class's hooks are arbitrary fallible functions; keys are an abstract type with fallible repr/format. Wrong functions rejected on 3.15.2 (mutated copy of the module loaded under another name, or the C build's behaviour): __qualname__ for __name__, key formatted by str, file repr repr'd; C: __name__ (Python's; C prints f.<locals>.L), key by str, file repr repr'd. Difftest datetime_zoneinfo_diff.py zi_inst_* (generated subclasses with any __name__/__qualname__ and a str, non-str or absent __module__; str, int, None and str-subclass keys; cached, uncached and file zones; bool/int/str/None/list/custom from_cache with DeprecationWarning ignored or raised; files whose repr shows their position or raises, over good and bad data; _load_timedelta call sequences up to 1300 long; module names and extra globals; _ttinfo fields; weakref callbacks that log or raise): seeds 11, 12, 13 x 17000, 17000/17000 each." },
+  { id := "datetime-zoneinfo-str-twins", pyFile := "Modules/_zoneinfo.c"
+    pyFns := ["C zoneinfo_str", "ZoneInfo.__str__", "C zoneinfo_repr", "ZoneInfo.__repr__"]
+    statement := "str() of a zone gives the same result in C and Python."
+    source := "C/Python twins", status := .refuted
+    prop := ``Zone.Inst.StrTwins, thm := some ``Zone.Inst.strTwins_refuted
+    bug := some "datetime-zoneinfo-repr-str-twins"
+    notes := "Witness (decide +kernel): from_file(f, key=5): C TypeError('zoneinfo.ZoneInfo.__str__() must return a str, not int'), Python '5'; same on 3.15.2." },
+  { id := "datetime-zoneinfo-str-narrow", pyFile := "Modules/_zoneinfo.c"
+    pyFns := ["C zoneinfo_str", "ZoneInfo.__str__", "C zoneinfo_repr", "ZoneInfo.__repr__"]
+    statement := "For every key: an exact str key is returned itself by both twins; a None key gives each twin's repr; C returns any other key object, which PyObject_Str accepts exactly when it is a str (a subclass instance unformatted) and otherwise raises TypeError('<zone type>.__str__() must return a str, not <key type>')."
+    source := "Modules/_zoneinfo.c:776-784; Objects/object.c:800-841; Lib/zoneinfo/_zoneinfo.py:197-201", status := .proven
+    prop := ``Zone.Inst.StrNarrow, thm := some ``Zone.Inst.strNarrow_proven
+    notes := "Model lean/PyLean/Datetime/ZoneInst.lean: file objects, open, load_tzdata, find_tzfile, repr, __enter__/__exit__, close and the class's hooks are arbitrary fallible functions; keys are an abstract type with fallible repr/format. Wrong functions rejected on 3.15.2 (mutated copy of the module loaded under another name, or the C build's behaviour): the key returned itself (C's), str(key) for format (a str subclass's __str__ for its __format__), the file repr for None; C: format(key) (Python's; C raises TypeError for key 5), str(key), the file repr for None. Difftest datetime_zoneinfo_diff.py zi_inst_* (generated subclasses with any __name__/__qualname__ and a str, non-str or absent __module__; str, int, None and str-subclass keys; cached, uncached and file zones; bool/int/str/None/list/custom from_cache with DeprecationWarning ignored or raised; files whose repr shows their position or raises, over good and bad data; _load_timedelta call sequences up to 1300 long; module names and extra globals; _ttinfo fields; weakref callbacks that log or raise): seeds 11, 12, 13 x 17000, 17000/17000 each." },
+  { id := "datetime-zoneinfo-reduce-twins", pyFile := "Modules/_zoneinfo.c"
+    pyFns := ["C zoneinfo_reduce", "ZoneInfo.__reduce__", "ZoneInfo._file_reduce"]
+    statement := "For corresponding zones, __reduce__ raises the same exception or gives (_unpickle, (key, from_cache)) with equal flags in C and Python."
+    source := "C/Python twins", status := .refuted
+    prop := ``Zone.Inst.ReduceTwins, thm := some ``Zone.Inst.reduceTwins_refuted
+    bug := some "datetime-zoneinfo-pickle-twins"
+    notes := "Witness (decide +kernel): a from_file zone: C PicklingError('Cannot pickle a ZoneInfo file from a file stream.'), Python '...file created from a file stream.'; same on 3.15.2, where the flag is also int 1 in C and True in Python." },
+  { id := "datetime-zoneinfo-reduce-narrow", pyFile := "Modules/_zoneinfo.c"
+    pyFns := ["C zoneinfo_reduce", "ZoneInfo.__reduce__", "ZoneInfo._file_reduce"]
+    statement := "For corresponding zones: a from_file zone raises PicklingError in both twins (each with its own message) or the import's exception; any other gives each twin's _unpickle (or the lookup's exception), the key, and the flag, an int 1/0 in C where Python has True/False."
+    source := "Modules/_zoneinfo.c:798-826; Lib/zoneinfo/_zoneinfo.py:209-217", status := .proven
+    prop := ``Zone.Inst.ReduceNarrow, thm := some ``Zone.Inst.reduceNarrow_proven
+    notes := "Model lean/PyLean/Datetime/ZoneInst.lean: file objects, open, load_tzdata, find_tzfile, repr, __enter__/__exit__, close and the class's hooks are arbitrary fallible functions; keys are an abstract type with fallible repr/format. Wrong functions rejected on 3.15.2 (mutated copy of the module loaded under another name, or the C build's behaviour): __reduce__: (cls, (key,)), int flag (C's), always True; _file_reduce: C's message, TypeError, pickling by key; C: a bool flag, (cls, (key,)), Python's message. Difftest datetime_zoneinfo_diff.py zi_inst_* (generated subclasses with any __name__/__qualname__ and a str, non-str or absent __module__; str, int, None and str-subclass keys; cached, uncached and file zones; bool/int/str/None/list/custom from_cache with DeprecationWarning ignored or raised; files whose repr shows their position or raises, over good and bad data; _load_timedelta call sequences up to 1300 long; module names and extra globals; _ttinfo fields; weakref callbacks that log or raise): seeds 11, 12, 13 x 17000, 17000/17000 each." },
+  { id := "datetime-zoneinfo-unpickle-twins", pyFile := "Modules/_zoneinfo.c"
+    pyFns := ["C zoneinfo_ZoneInfo__unpickle_impl", "ZoneInfo._unpickle"]
+    statement := "_unpickle(key, from_cache) takes the cached constructor in C exactly when Python does, for every int from_cache."
+    source := "C/Python twins", status := .refuted
+    prop := ``Zone.Inst.UnpickleTwins, thm := some ``Zone.Inst.unpickleTwins_refuted
+    bug := some "datetime-zoneinfo-pickle-twins"
+    notes := "Witness (decide +kernel): from_cache 256: C's unsigned_char(bitwise=True) keeps the low byte 0 and builds an uncached zone (after a DeprecationWarning), Python's if 256: calls cls(key); same on 3.15.2." },
+  { id := "datetime-zoneinfo-unpickle-narrow", pyFile := "Modules/_zoneinfo.c"
+    pyFns := ["C zoneinfo_ZoneInfo__unpickle_impl", "ZoneInfo._unpickle"]
+    statement := "_unpickle takes the same branch in both twins for every int from -128 to 255 and every bool (the cached constructor exactly for a nonzero value); C converts through __index__ and keeps the low byte with a DeprecationWarning outside that range, Python takes any object's truth."
+    source := "Modules/_zoneinfo.c:840-856; Modules/clinic/_zoneinfo.c.h:436-450; Lib/zoneinfo/_zoneinfo.py:219-224", status := .proven
+    prop := ``Zone.Inst.UnpickleNarrow, thm := some ``Zone.Inst.unpickleNarrow_proven
+    notes := "Model lean/PyLean/Datetime/ZoneInst.lean: file objects, open, load_tzdata, find_tzfile, repr, __enter__/__exit__, close and the class's hooks are arbitrary fallible functions; keys are an abstract type with fallible repr/format. Wrong functions rejected on 3.15.2 (mutated copy of the module loaded under another name, or the C build's behaviour): the low byte (C's), always cls(key), 'is True' for truth; C: truth (Python's; 256 is uncached in C), str accepted (C TypeError), always cached. Difftest datetime_zoneinfo_diff.py zi_inst_* (generated subclasses with any __name__/__qualname__ and a str, non-str or absent __module__; str, int, None and str-subclass keys; cached, uncached and file zones; bool/int/str/None/list/custom from_cache with DeprecationWarning ignored or raised; files whose repr shows their position or raises, over good and bad data; _load_timedelta call sequences up to 1300 long; module names and extra globals; _ttinfo fields; weakref callbacks that log or raise): seeds 11, 12, 13 x 17000, 17000/17000 each." },
+  { id := "datetime-zoneinfo-pickle-round-trip", pyFile := "Modules/_zoneinfo.c"
+    pyFns := ["C zoneinfo_reduce", "ZoneInfo.__reduce__", "ZoneInfo._file_reduce", "C zoneinfo_ZoneInfo__unpickle_impl", "ZoneInfo._unpickle", "C zoneinfo_ZoneInfo_no_cache_impl", "ZoneInfo.no_cache", "C zoneinfo_new_instance"]
+    statement := "In each twin, a zone not from from_file reduces to arguments with which _unpickle calls the constructor it was built with (the cache exactly for SOURCE_CACHE / _from_cache True), and no_cache and zoneinfo_new_instance build zones marked uncached, so they round-trip to themselves."
+    source := "Modules/_zoneinfo.c:798-856; Lib/zoneinfo/_zoneinfo.py:58-63, :209-224", status := .proven
+    prop := ``Zone.Inst.PickleRoundTrip, thm := some ``Zone.Inst.pickleRoundTrip_proven
+    notes := "Model lean/PyLean/Datetime/ZoneInst.lean: file objects, open, load_tzdata, find_tzfile, repr, __enter__/__exit__, close and the class's hooks are arbitrary fallible functions; keys are an abstract type with fallible repr/format. Wrong functions as in reduce-narrow and unpickle-narrow (an always-cached flag or always-cls(key) _unpickle breaks the round trip). Difftest datetime_zoneinfo_diff.py zi_inst_* (generated subclasses with any __name__/__qualname__ and a str, non-str or absent __module__; str, int, None and str-subclass keys; cached, uncached and file zones; bool/int/str/None/list/custom from_cache with DeprecationWarning ignored or raised; files whose repr shows their position or raises, over good and bad data; _load_timedelta call sequences up to 1300 long; module names and extra globals; _ttinfo fields; weakref callbacks that log or raise): seeds 11, 12, 13 x 17000, 17000/17000 each." },
+  { id := "datetime-zoneinfo-load-timedelta-lru", pyFile := "Lib/zoneinfo/_zoneinfo.py"
+    pyFns := ["_load_timedelta"]
+    statement := "For every reachable lru_cache state, value type, constructor and set of interned values: a raising constructor leaves the cache as it was; otherwise the next call for x returns the same object if and only if fewer than 512 distinct other accepted values were called in between or the value is interned (timedelta(0) is the static zero_delta), and from 512 on the object built then."
+    source := "Lib/zoneinfo/_zoneinfo.py:25-27; Modules/_functoolsmodule.c:1408-1612; Modules/_datetimemodule.c:3166-3181, :1397-1400", status := .proven
+    prop := ``Zone.Inst.LruIdentity, thm := some ``Zone.Inst.lruIdentity_proven
+    notes := "Model lean/PyLean/Datetime/ZoneInstTd.lean: the bounded C lru_cache wrapper (hit moves the link to the front, miss appends or evicts the oldest; a raising call caches nothing), objects as zero_delta or a serial. Invariant over keys newest-first; exact characterisation by the number of distinct accepted values (distOk). Wrong functions rejected on 3.15.2 (mutated copy of the module loaded under another name, or the C build's behaviour): maxsize=None, maxsize=511, no cache. Difftest datetime_zoneinfo_diff.py zi_inst_* (generated subclasses with any __name__/__qualname__ and a str, non-str or absent __module__; str, int, None and str-subclass keys; cached, uncached and file zones; bool/int/str/None/list/custom from_cache with DeprecationWarning ignored or raised; files whose repr shows their position or raises, over good and bad data; _load_timedelta call sequences up to 1300 long; module names and extra globals; _ttinfo fields; weakref callbacks that log or raise): seeds 11, 12, 13 x 17000, 17000/17000 each." },
+  { id := "datetime-zoneinfo-load-timedelta-c-identity", pyFile := "Modules/_zoneinfo.c"
+    pyFns := ["C load_timedelta"]
+    statement := "C load_timedelta returns, for a value it returned before, the same object, after any calls in between."
+    source := "Modules/_zoneinfo.c:871-891", status := .proven
+    prop := ``Zone.Inst.TdCIdentity, thm := some ``Zone.Inst.tdCIdentity_proven
+    notes := "The dict TIMEDELTA_CACHE is never trimmed while the module lives. Not difftested directly (internal); the zone-level reproducer of datetime-zoneinfo-timedelta-cache-identity shows it on 3.15.2." },
+  { id := "datetime-zoneinfo-timedelta-twins", pyFile := "Modules/_zoneinfo.c"
+    pyFns := ["C load_timedelta", "_load_timedelta"]
+    statement := "From fresh caches, the next call for x returns the object the previous one did in Python exactly when it does in C."
+    source := "C/Python twins", status := .refuted
+    prop := ``Zone.Inst.TdTwins, thm := some ``Zone.Inst.tdTwins_refuted
+    bug := some "datetime-zoneinfo-timedelta-cache-identity"
+    notes := "Derived from load-timedelta-lru and load-timedelta-c-identity: offset 3600, then the 512 offsets 1..512, then 3600 again: Python a new timedelta, C the first; same with zones on 3.15.2." },
+  { id := "datetime-zoneinfo-module-getattr", pyFile := "Lib/zoneinfo/__init__.py"
+    pyFns := ["__getattr__"]
+    statement := "For every module name, current _tzpath.TZPATH and name object: a name comparing equal to 'TZPATH' gets the TZPATH of the moment without repr being called; an exception of the comparison, its truth or repr(name) comes out; any other name raises AttributeError(\"module 'zoneinfo' has no attribute <repr(name)>\"); for an exact str name exactly 'TZPATH' succeeds."
+    source := "Lib/zoneinfo/__init__.py:26-30", status := .proven
+    prop := ``Zone.Inst.ModGetattr, thm := some ``Zone.Inst.modGetattr_proven
+    notes := "Model lean/PyLean/Datetime/ZoneInstMod.lean (repr is UnicodeObj.unicodeRepr). Witnesses 'nope' and \"it's\" (decide +kernel, as on 3.15.2). Wrong functions rejected on 3.15.2 (mutated copy of the module loaded under another name, or the C build's behaviour): a TZPATH snapshot taken at import (misses reset_tzpath), name formatted by str, forwarding getattr(_tzpath, name) (find_tzfile returned). Difftest datetime_zoneinfo_diff.py zi_inst_* (generated subclasses with any __name__/__qualname__ and a str, non-str or absent __module__; str, int, None and str-subclass keys; cached, uncached and file zones; bool/int/str/None/list/custom from_cache with DeprecationWarning ignored or raised; files whose repr shows their position or raises, over good and bad data; _load_timedelta call sequences up to 1300 long; module names and extra globals; _ttinfo fields; weakref callbacks that log or raise): seeds 11, 12, 13 x 17000, 17000/17000 each." },
+  { id := "datetime-zoneinfo-module-dir", pyFile := "Lib/zoneinfo/__init__.py"
+    pyFns := ["__dir__"]
+    statement := "For every list of global names, __dir__ returns them with 'TZPATH' added, in str order, each as often as it occurs (twice after zoneinfo.TZPATH = ...)."
+    source := "Lib/zoneinfo/__init__.py:33-34", status := .proven
+    prop := ``Zone.Inst.ModDir, thm := some ``Zone.Inst.modDir_proven
+    notes := "Scope: global names are str (a non-str key in vars(zoneinfo) makes sorted raise); timsort's result is fixed by the order, so any stable sort stands for it. Wrong functions rejected on 3.15.2 (mutated copy of the module loaded under another name, or the C build's behaviour): unsorted, deduplicated (sorted(set(...))), without 'TZPATH'. Difftest datetime_zoneinfo_diff.py zi_inst_* (generated subclasses with any __name__/__qualname__ and a str, non-str or absent __module__; str, int, None and str-subclass keys; cached, uncached and file zones; bool/int/str/None/list/custom from_cache with DeprecationWarning ignored or raised; files whose repr shows their position or raises, over good and bad data; _load_timedelta call sequences up to 1300 long; module names and extra globals; _ttinfo fields; weakref callbacks that log or raise): seeds 11, 12, 13 x 17000, 17000/17000 each." },
+  { id := "datetime-zoneinfo-dealloc-order", pyFile := "Modules/_zoneinfo.c"
+    pyFns := ["C zoneinfo_dealloc"]
+    statement := "For every world, release hook and weak reference list, zoneinfo_dealloc runs every weakref callback first, in list order, each in the world the previous one left, reporting their exceptions to sys.unraisablehook in that order without stopping, and only then releases the zone's references (key, file_repr, ttinfos, type) in the world the callbacks left."
+    source := "Modules/_zoneinfo.c:385-419; Objects/weakrefobject.c:1016-1117; Include/internal/pycore_weakref.h:46-52", status := .proven
+    prop := ``Zone.Inst.DeallocOrder, thm := some ``Zone.Inst.deallocOrder_proven
+    notes := "Dealloc is modelled, not excluded: FT_CLEAR_WEAKREFS calls PyObject_ClearWeakRefs, an explicit effect. The releases are one hook (finalization scope limit: a key's __del__ runs there). Scope: dying weakrefs skipped by _Py_TryIncref and the MemoryError path are out. Witness (decide +kernel): callbacks a (raises), b, c (raises): log a b c then the release, two unraisables in order. Wrong behaviours the C build rejects on 3.15.2: release before callbacks (the key's __del__ logs after the callbacks), stop at the first error (all three callbacks run, in reverse creation order), errors not reported (unraisablehook gets ValueError then TypeError). Difftest datetime_zoneinfo_diff.py zi_inst_* (generated subclasses with any __name__/__qualname__ and a str, non-str or absent __module__; str, int, None and str-subclass keys; cached, uncached and file zones; bool/int/str/None/list/custom from_cache with DeprecationWarning ignored or raised; files whose repr shows their position or raises, over good and bad data; _load_timedelta call sequences up to 1300 long; module names and extra globals; _ttinfo fields; weakref callbacks that log or raise): seeds 11, 12, 13 x 17000, 17000/17000 each." },
+  { id := "datetime-zoneinfo-ttinfo-repr", pyFile := "Lib/zoneinfo/_zoneinfo.py"
+    pyFns := ["_ttinfo.__repr__"]
+    statement := "For every class name and every outcome of reading and formatting the fields, _ttinfo.__repr__ raises the exception of utcoff, else dstoff, else tzname, or returns <class name>(<utcoff>, <dstoff>, <tzname>) with the fields formatted by format(x, '')."
+    source := "Lib/zoneinfo/_zoneinfo.py:415-419", status := .proven
+    prop := ``Zone.Inst.TtinfoRepr, thm := some ``Zone.Inst.ttinfoRepr_proven
+    notes := "Witness (decide +kernel, as on 3.15.2): _ttinfo(timedelta(seconds=-18000), timedelta(0), 'EST') is '_ttinfo(-1 day, 19:00:00, 0:00:00, EST)'; _NO_TTINFO is '_ttinfo(None, None, None)'. An unset slot raises AttributeError (the field outcome). Wrong functions rejected on 3.15.2 (mutated copy of the module loaded under another name, or the C build's behaviour): fields by repr, a fixed '_ttinfo' name (subclass), another separator. Difftest datetime_zoneinfo_diff.py zi_inst_* (generated subclasses with any __name__/__qualname__ and a str, non-str or absent __module__; str, int, None and str-subclass keys; cached, uncached and file zones; bool/int/str/None/list/custom from_cache with DeprecationWarning ignored or raised; files whose repr shows their position or raises, over good and bad data; _load_timedelta call sequences up to 1300 long; module names and extra globals; _ttinfo fields; weakref callbacks that log or raise): seeds 11, 12, 13 x 17000, 17000/17000 each." },
   { id := "datetime-wrap-scan-end", pyFile := "Lib/_pydatetime.py"
     pyFns := ["_wrap_strftime"]
     statement := "For every object, tzinfo environment and format, _wrap_strftime's scan appends nothing once the format is used up, the format's length is enough fuel (any larger fuel gives the same result), and _wrap_strftime is that scan from the start of the format with the time tuple's year, month and day."

@@ -1,0 +1,84 @@
+id: datetime-zoneinfo-pickle-twins
+title: "zoneinfo: C and pure-Python ZoneInfo pickle differently: int vs bool from_cache, different PicklingError message, and C _unpickle truncates from_cache to its low byte"
+priority: P4
+kind: twin-divergence
+module: datetime
+files: [Modules/_zoneinfo.c, Modules/clinic/_zoneinfo.c.h, Lib/zoneinfo/_zoneinfo.py]
+functions: ["C zoneinfo_reduce", "C zoneinfo_ZoneInfo__unpickle_impl", "ZoneInfo.__reduce__", "ZoneInfo._file_reduce", "ZoneInfo._unpickle"]
+summary: |
+  C `zoneinfo_reduce` builds `(ZoneInfo._unpickle, (key, from_cache))` with `Py_BuildValue("O(OB)")`
+  (Modules/_zoneinfo.c:823): `from_cache` is the int 1 or 0; Python's `__reduce__` (Lib/zoneinfo/_zoneinfo.py:210)
+  gives True/False, so the pickles differ byte for byte. A zone from `from_file` raises
+  `PicklingError('Cannot pickle a ZoneInfo file from a file stream.')` in C (:811) and
+  `'...file created from a file stream.'` in Python (:215-217). C `_unpickle` takes
+  `from_cache` through `unsigned_char(bitwise=True)` (Modules/clinic/_zoneinfo.c.h:436-450): it keeps
+  the low byte and only warns (DeprecationWarning) outside -128..255, so `_unpickle('UTC', 256)` (or
+  2**64) builds an uncached zone where Python's `if from_cache:` (:221) takes the cache; a str or None
+  flag raises TypeError in C and is tested for truth in Python.
+likelihood: |
+  Very low. Pickles made by CPython carry 0/1/True/False, which both accept; only hand-made or cross-twin byte comparisons see it.
+maybe_intended: |
+  The int flag and the low-byte converter are C implementation choices; the message wording is a copy slip.
+reproducer: |
+  from test.support import import_helper
+  import io
+  C = import_helper.import_fresh_module('zoneinfo').ZoneInfo
+  P = import_helper.import_fresh_module('zoneinfo', blocked=['_zoneinfo']).ZoneInfo
+  assert C is not P
+  blob = (b'TZif2' + bytes(15) + (0).to_bytes(4, 'big') * 4 + (1).to_bytes(4, 'big')
+          + (4).to_bytes(4, 'big') + bytes(6) + b'UTC\x00')
+  blob = blob + blob + b'\nUTC0\n'
+  def res(f):
+      try:
+          return f()
+      except Exception as e:
+          return type(e).__name__
+  import pickle, warnings
+  out = []
+  for Z in (C, P):
+      out.append(Z('UTC').__reduce__()[1])
+      with warnings.catch_warnings():
+          warnings.simplefilter('ignore')
+          out.append(Z._unpickle('UTC', 256) is Z('UTC'))
+  msgs = []
+  for Z in (C, P):
+      try:
+          Z.from_file(io.BytesIO(blob)).__reduce__()
+      except pickle.PicklingError as e:
+          msgs.append(str(e))
+  print(out, msgs)
+  if (type(out[0][1]) is int and out[0] == ('UTC', 1) and out[2] == ('UTC', True)
+          and out[1] is False and out[3] is True
+          and msgs == ['Cannot pickle a ZoneInfo file from a file stream.',
+                       'Cannot pickle a ZoneInfo file created from a file stream.']):
+      print('REPRODUCED datetime-zoneinfo-pickle-twins')
+expected: |
+  Same reduce value, message and _unpickle branch in both twins.
+observed: |
+  python3 3.15.2: REPRODUCED.
+promised_by: |
+  C/Python twins.
+cause: |
+  Modules/_zoneinfo.c:811, :823; Modules/clinic/_zoneinfo.c.h:436-450 vs Lib/zoneinfo/_zoneinfo.py:210, :215-217, :221.
+possible_fix: |
+  Use `"O(OO)"` with a bool in C, align the message, and declare from_cache as `bool` (`p` converter) in the clinic signature.
+lean: |
+  ReduceTwins / UnpickleTwins (refuted), ReduceNarrow / UnpickleNarrow / PickleRoundTrip (proven) in lean/PyLean/Datetime/ZoneInstProps.lean
+reproduces:
+  python3 (3.15.2): REPRODUCED
+  main (vendor/cpython-main/python.exe): REPRODUCED (3.16.0a2+dev)
+duplicates:
+  issues: []
+  queries: ["zoneinfo repr", "ZoneInfo __str__", "zoneinfo pickle", "zoneinfo _unpickle", "zoneinfo from_file",
+            "zoneinfo _find_tzfile", "zoneinfo timedelta cache", "zoneinfo null", "zoneinfo ValueError key",
+            "zoneinfo twin", "zoneinfo repr ZoneInfo C python differ", "ZoneInfo str key not str TypeError",
+            "zoneinfo pickle from_cache int bool", "zoneinfo _unpickle from_cache unsigned char",
+            "ZoneInfo from_file repr file_repr", "zoneinfo _find_tzfile subclass override",
+            "zoneinfo _load_timedelta lru_cache", "zoneinfo null byte key ValueError",
+            "zoneinfo embedded null byte tzdata", "Cannot pickle a ZoneInfo file"]
+  note: |
+    Read-only `gh search issues --repo python/cpython` (2026-12-15). No issue on this behaviour; the
+    zoneinfo hits are about TZif parsing and footers (gh-162945, gh-159712, gh-159715, gh-161096,
+    gh-159714, gh-152246, gh-152212, gh-145883, gh-152248, gh-143241), gh-125243 (free-threaded
+    comparison) and gh-117873 (clinic METH_VARARGS). vendor/bugforge-results/README.md has no
+    zoneinfo entry. Related findings of this module go upstream as one issue.

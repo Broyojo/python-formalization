@@ -1,0 +1,72 @@
+id: datetime-zoneinfo-find-tzfile-hook
+title: "zoneinfo: the pure-Python ZoneInfo looks up _find_tzfile on the instance (a subclass can override it) and _tzpath.find_tzfile at call time; C uses the function captured at import"
+priority: P5
+kind: twin-divergence
+module: datetime
+files: [Modules/_zoneinfo.c, Lib/zoneinfo/_zoneinfo.py]
+functions: ["C zoneinfo_new_instance", "ZoneInfo._new_instance", "ZoneInfo._find_tzfile"]
+summary: |
+  Python `_new_instance` calls `obj._find_tzfile(key)` (Lib/zoneinfo/_zoneinfo.py:69), a method a
+  subclass may override, which calls `_tzpath.find_tzfile` looked up at the call (:227). C calls
+  `state->_tzpath_find_tzfile` (Modules/_zoneinfo.c:232), captured when the module was initialised, so a
+  subclass overriding `_find_tzfile` (or a patched `_tzpath.find_tzfile`) changes which file the Python
+  twin loads and not the C one.
+likelihood: |
+  Very low: `_find_tzfile` is private; tests that patch it see different twins.
+maybe_intended: |
+  Likely: private hook of the Python implementation.
+reproducer: |
+  from test.support import import_helper
+  import io
+  C = import_helper.import_fresh_module('zoneinfo').ZoneInfo
+  P = import_helper.import_fresh_module('zoneinfo', blocked=['_zoneinfo']).ZoneInfo
+  assert C is not P
+  blob = (b'TZif2' + bytes(15) + (0).to_bytes(4, 'big') * 4 + (1).to_bytes(4, 'big')
+          + (4).to_bytes(4, 'big') + bytes(6) + b'UTC\x00')
+  blob = blob + blob + b'\nUTC0\n'
+  def res(f):
+      try:
+          return f()
+      except Exception as e:
+          return type(e).__name__
+  import sys
+  sys.modules['tzdata'] = None  # no tzdata package: a key _find_tzfile does not find is not found
+  out = []
+  for Z in (C, P):
+      class Sub(Z):
+          def _find_tzfile(self, key):
+              return None
+      out.append(res(lambda: str(Sub.no_cache('UTC'))))
+  print(out)
+  if out == ['UTC', 'ZoneInfoNotFoundError']:
+      print('REPRODUCED datetime-zoneinfo-find-tzfile-hook')
+expected: |
+  Both twins consult the same lookup.
+observed: |
+  python3 3.15.2: REPRODUCED.
+promised_by: |
+  C/Python twins (weak: private names).
+cause: |
+  Modules/_zoneinfo.c:232 vs Lib/zoneinfo/_zoneinfo.py:69, :227.
+possible_fix: |
+  Document as an implementation detail, or have C call the instance method.
+lean: |
+  NewInstanceHooks (refuted), NewInstanceTwins / NoCacheTwins (proven) in lean/PyLean/Datetime/ZoneInstProps.lean
+reproduces:
+  python3 (3.15.2): REPRODUCED
+  main (vendor/cpython-main/python.exe): REPRODUCED (3.16.0a2+dev)
+duplicates:
+  issues: []
+  queries: ["zoneinfo repr", "ZoneInfo __str__", "zoneinfo pickle", "zoneinfo _unpickle", "zoneinfo from_file",
+            "zoneinfo _find_tzfile", "zoneinfo timedelta cache", "zoneinfo null", "zoneinfo ValueError key",
+            "zoneinfo twin", "zoneinfo repr ZoneInfo C python differ", "ZoneInfo str key not str TypeError",
+            "zoneinfo pickle from_cache int bool", "zoneinfo _unpickle from_cache unsigned char",
+            "ZoneInfo from_file repr file_repr", "zoneinfo _find_tzfile subclass override",
+            "zoneinfo _load_timedelta lru_cache", "zoneinfo null byte key ValueError",
+            "zoneinfo embedded null byte tzdata", "Cannot pickle a ZoneInfo file"]
+  note: |
+    Read-only `gh search issues --repo python/cpython` (2026-12-15). No issue on this behaviour; the
+    zoneinfo hits are about TZif parsing and footers (gh-162945, gh-159712, gh-159715, gh-161096,
+    gh-159714, gh-152246, gh-152212, gh-145883, gh-152248, gh-143241), gh-125243 (free-threaded
+    comparison) and gh-117873 (clinic METH_VARARGS). vendor/bugforge-results/README.md has no
+    zoneinfo entry. Related findings of this module go upstream as one issue.

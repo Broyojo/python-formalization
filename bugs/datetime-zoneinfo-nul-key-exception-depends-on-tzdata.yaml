@@ -1,0 +1,74 @@
+id: datetime-zoneinfo-nul-key-exception-depends-on-tzdata
+title: "zoneinfo: ZoneInfo('a\x00b') raises ValueError('embedded null byte') when tzdata is installed and ZoneInfoNotFoundError when it is not"
+priority: P5
+kind: wrong-exception
+module: datetime
+files: [Lib/zoneinfo/_common.py, Lib/zoneinfo/_tzpath.py]
+functions: ["load_tzdata", "_validate_tzfile_path", "find_tzfile"]
+summary: |
+  A key holding NUL passes `_validate_tzfile_path` (Lib/zoneinfo/_tzpath.py:80, no NUL check) and
+  `find_tzfile` finds nothing (`os.path.isfile` returns False for it, :83). `load_tzdata`
+  (Lib/zoneinfo/_common.py:4-30) then calls `path.open("rb")` (:16), which raises
+  `ValueError: embedded null byte`; the except clause (:17) catches ImportError, FileNotFoundError,
+  UnicodeEncodeError and IsADirectoryError only, so the ValueError escapes. Without tzdata the
+  import fails first and the key becomes `ZoneInfoNotFoundError`. Both twins (C calls the same
+  load_tzdata).
+likelihood: |
+  Low: keys from untrusted input (web forms, headers) can carry NUL; a handler catching ZoneInfoNotFoundError (a KeyError) gets a ValueError instead, depending on whether tzdata is installed.
+maybe_intended: |
+  Unclear. ValueError for a malformed key is defensible (keys with `..` raise ValueError), but then it should not depend on tzdata being installed.
+reproducer: |
+  import os, subprocess, sys, tempfile
+  d = tempfile.mkdtemp()
+  os.makedirs(os.path.join(d, 'tzdata', 'zoneinfo'))
+  for p in ('tzdata', os.path.join('tzdata', 'zoneinfo')):
+      open(os.path.join(d, p, '__init__.py'), 'w').close()
+  child = r'''
+  import sys
+  if sys.argv[1] == 'without':
+      sys.modules['tzdata'] = None
+  import zoneinfo
+  try:
+      zoneinfo.ZoneInfo.no_cache('a\x00b')
+      print('no error')
+  except Exception as e:
+      print(type(e).__name__)
+  '''
+  out = []
+  for mode, path in (('with', d), ('without', '')):
+      env = dict(os.environ, PYTHONPATH=path)
+      r = subprocess.run([sys.executable, '-c', child, mode], env=env, capture_output=True, text=True)
+      out.append(r.stdout.strip())
+  print(out)
+  if out == ['ValueError', 'ZoneInfoNotFoundError']:
+      print('REPRODUCED datetime-zoneinfo-nul-key-exception-depends-on-tzdata')
+expected: |
+  The same exception with and without tzdata (ValueError from validation, or ZoneInfoNotFoundError).
+observed: |
+  python3 3.15.2: REPRODUCED.
+promised_by: |
+  Docs: ZoneInfo raises ZoneInfoNotFoundError when no file is found for a key; the exception for a bad key should not depend on the installed data.
+cause: |
+  Lib/zoneinfo/_tzpath.py:80 (no NUL check in _validate_tzfile_path); Lib/zoneinfo/_common.py:16-17 (ValueError not caught).
+possible_fix: |
+  Reject NUL in _validate_tzfile_path (ValueError), or add ValueError to the except clause of load_tzdata.
+lean: |
+  Stated in the notes of datetime-zoneinfo-tz-load (lean/PyLean/Datetime.lean); not a separate theorem
+reproduces:
+  python3 (3.15.2): REPRODUCED
+  main (vendor/cpython-main/python.exe): REPRODUCED (3.16.0a2+dev)
+duplicates:
+  issues: []
+  queries: ["zoneinfo repr", "ZoneInfo __str__", "zoneinfo pickle", "zoneinfo _unpickle", "zoneinfo from_file",
+            "zoneinfo _find_tzfile", "zoneinfo timedelta cache", "zoneinfo null", "zoneinfo ValueError key",
+            "zoneinfo twin", "zoneinfo repr ZoneInfo C python differ", "ZoneInfo str key not str TypeError",
+            "zoneinfo pickle from_cache int bool", "zoneinfo _unpickle from_cache unsigned char",
+            "ZoneInfo from_file repr file_repr", "zoneinfo _find_tzfile subclass override",
+            "zoneinfo _load_timedelta lru_cache", "zoneinfo null byte key ValueError",
+            "zoneinfo embedded null byte tzdata", "Cannot pickle a ZoneInfo file"]
+  note: |
+    Read-only `gh search issues --repo python/cpython` (2026-12-15). No issue on this behaviour; the
+    zoneinfo hits are about TZif parsing and footers (gh-162945, gh-159712, gh-159715, gh-161096,
+    gh-159714, gh-152246, gh-152212, gh-145883, gh-152248, gh-143241), gh-125243 (free-threaded
+    comparison) and gh-117873 (clinic METH_VARARGS). vendor/bugforge-results/README.md has no
+    zoneinfo entry. Related findings of this module go upstream as one issue.

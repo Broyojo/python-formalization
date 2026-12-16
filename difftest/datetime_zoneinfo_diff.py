@@ -18,6 +18,11 @@ Cases ("mod": "datetime", "fn" starting with "zi_"):
                directories, nowhere and themselves, names that are not UTF-8), the real
                os.environ for PYTHONTZPATH, and patched importlib.resources.files, sysconfig and
                warnings.warn (recording, or raising as the "error" filter does)
+  zi_inst_*    the ZoneInfo class: repr/str (generated subclasses, str/int/None/str-subclass
+               keys), __reduce__, _unpickle (bool/int/str/None/list/custom from_cache, with
+               DeprecationWarning ignored or raised), the order of from_file, _load_timedelta
+               identity over call sequences, the module __getattr__/__dir__, _ttinfo.__repr__,
+               and the weakref callbacks run by zoneinfo_dealloc
 
 TZif files range from well-formed v1-v4 files to truncated and inconsistent ones: counts at
 their boundaries, indices out of range, designations without NUL or not UTF-8, extreme
@@ -293,6 +298,8 @@ def gen_queries(rng, trans):
 
 
 def gen_case(rng):
+    if rng.random() < 0.25:
+        return gen_inst(rng)
     if rng.random() < 0.35:
         return gen_tz(rng)
     r = rng.random()
@@ -1064,8 +1071,262 @@ def run_load(case):
         importlib.resources.files = orig
 
 
+# ---- ZoneInfo class (fn "zi_inst_*") ----------------------------------------
+# repr/str of zones of generated subclasses (any __name__/__qualname__, __module__ a str,
+# another object or absent) with str, int, None and str-subclass keys; __reduce__ of cached,
+# uncached and file zones; _unpickle with bool/int/str/None/list/custom from_cache objects (with
+# DeprecationWarning ignored or raised); from_file with a file whose repr shows its position or
+# raises, over good and bad data; _load_timedelta identity over call sequences; the module
+# __getattr__ and __dir__; _ttinfo.__repr__; the weakref callbacks of zoneinfo_dealloc.
+K0_BLOB = open(os.path.join(TMP, "k0"), "rb").read()
+PZ_GLOBALS = PZI.utcoffset.__globals__
+NAME_CH = ["a", "Z", "_", "0", " ", ".", "'", '"', "\\", "é", "€", "\U0001f600", "\t", "<", ">"]
+KEY_CH = NAME_CH + ["\n", "\x00", "\x7f", "\ud800", "\udfff", "\x85", " "]
+
+
+def rstr(rng, chars, lo=0, hi=6):
+    return "".join(rng.choice(chars) for _ in range(rng.randint(lo, hi)))
+
+
+def gen_inst(rng):
+    kind = rng.choice(["rs", "rs", "red", "unp", "unp", "ff", "td", "getattr", "dir", "tt", "dl"])
+    fn = "zi_inst_" + kind
+    if kind == "rs":
+        m = rng.random()
+        mod = (None if m < 0.2 else ["o"] if m < 0.3 else
+               ["s", tocps(rng.choice(["builtins", "__main__", "zoneinfo", "m.n", "", rstr(rng, NAME_CH)]))])
+        k = rng.random()
+        key = (["n"] if k < 0.3 else ["i", rng.choice([0, -1, 5, 2 ** 64, -(2 ** 70)])] if k < 0.45 else
+               ["f", tocps(rstr(rng, KEY_CH))] if k < 0.6 else ["s", tocps(rstr(rng, KEY_CH))])
+        return {"mod": "datetime", "fn": fn,
+                "cls": {"name": tocps(rstr(rng, NAME_CH, 0, 5)), "qual": tocps(rstr(rng, NAME_CH, 0, 7)),
+                        "mod": mod},
+                "key": key, "frepr": tocps(rstr(rng, KEY_CH))}
+    if kind == "red":
+        return {"mod": "datetime", "fn": fn, "src": rng.choice(["cache", "nocache", "file"]),
+                "key": rng.randrange(8)}
+    if kind == "unp":
+        r = rng.random()
+        if r < 0.2:
+            v = ["b", rng.random() < 0.5]
+        elif r < 0.55:
+            v = ["i", rng.choice([0, 1, -1, 2, 127, 128, -128, -129, 255, 256, 257, 512, 2 ** 31,
+                                  2 ** 63, 2 ** 64, -(2 ** 64), 2 ** 64 + 1, 10 ** 30])]
+        elif r < 0.65:
+            v = ["s", tocps(rng.choice(["", "yes", "0"]))]
+        elif r < 0.7:
+            v = ["n"]
+        elif r < 0.8:
+            v = ["l", rng.choice([0, 1, 3])]
+        else:
+            v = ["x", rng.choice([True, False, None]), rng.choice(["no", None, 0, 1, 256, -1])]
+        return {"mod": "datetime", "fn": fn, "v": v, "werr": rng.random() < 0.3}
+    if kind == "ff":
+        return {"mod": "datetime", "fn": fn, "rerr": rng.random() < 0.25, "lerr": rng.random() < 0.25,
+                "len": len(K0_BLOB)}
+    if kind == "td":
+        pool = [0, 1, -1, 3600, -3600, 86399, 86400, -86400, 10 ** 15, -(10 ** 15), 2 ** 63]
+        n = rng.choice([5, 50, 600, 1300])
+        width = rng.choice([20, 600, 2000])
+        seq = [rng.choice(pool) if rng.random() < 0.1 else rng.randrange(-width, width) for _ in range(n)]
+        return {"mod": "datetime", "fn": fn, "seq": seq}
+    if kind == "getattr":
+        names = [rng.choice(["TZPATH", "tzpath", "TZPATH ", "nope", "find_tzfile", "ZoneInfo",
+                             rstr(rng, KEY_CH)]) for _ in range(rng.randint(1, 4))]
+        return {"mod": "datetime", "fn": fn, "names": [tocps(s) for s in names],
+                "tz": [tocps(p) for p in CZ_PKG._tzpath.TZPATH]}
+    if kind == "dir":
+        base = list(vars(CZ_PKG))
+        extras = []
+        for _ in range(rng.randint(0, 5)):
+            e = rng.choice(["TZPATH", "a", "Z", "_x", "zz", "é", "\U0001f600", "\ud800", "B" + rstr(rng, KEY_CH)])
+            if e not in base and e not in extras:
+                extras.append(e)
+        return {"mod": "datetime", "fn": fn, "extras": [tocps(e) for e in extras],
+                "globals": [tocps(g) for g in base + extras]}
+    if kind == "tt":
+        def secs():
+            return rng.choice([0, 1, -1, 3600, -18000, 86399, 86400, -86401, 10 ** 6, 10 ** 14,
+                               -(10 ** 14), rng.randrange(-400000, 400000)])
+        return {"mod": "datetime", "fn": fn, "u": secs(), "d": secs(), "n": tocps(rstr(rng, KEY_CH))}
+    return {"mod": "datetime", "fn": fn, "cbs": [rng.choice("bce") for _ in range(rng.randint(0, 6))]}
+
+
+def res(f):
+    try:
+        return ["ok", f()]
+    except Exception as e:
+        return enc_exc_tz(e)
+
+
+class SF(str):
+    def __format__(self, spec):
+        return "FMT"
+
+
+def make_key(spec):
+    k = spec[0]
+    return (None if k == "n" else spec[1] if k == "i" else SF(fromcps(spec[1])) if k == "f"
+            else fromcps(spec[1]))
+
+
+def make_cls(Z, spec):
+    name = fromcps(spec["name"])
+    if spec["mod"] is None:
+        g = {"Z": Z, "n": name}
+        exec("L = type(n, (Z,), {})", g)  # globals without __name__: no __module__
+        L = g["L"]
+        assert "__module__" not in L.__dict__
+    else:
+        mod = fromcps(spec["mod"][1]) if spec["mod"][0] == "s" else 7
+        L = type(name, (Z,), {"__module__": mod})
+    L.__qualname__ = fromcps(spec["qual"])
+    return L
+
+
+def make_fc(spec):
+    k = spec[0]
+    if k in ("b", "i"):
+        return spec[1]
+    if k == "s":
+        return fromcps(spec[1])
+    if k == "n":
+        return None
+    if k == "l":
+        return [0] * spec[1]
+    t, ix = spec[1], spec[2]
+    ns = {}
+
+    def b(self):
+        if t is None:
+            raise ValueError("bool")
+        return t
+    ns["__bool__"] = b
+    if ix != "no":
+        def i(self):
+            if ix is None:
+                raise ValueError("index")
+            return ix
+        ns["__index__"] = i
+    return type("X", (), ns)()
+
+
+def run_inst(case):
+    fn = case["fn"]
+    if fn == "zi_inst_rs":
+        out = {}
+        frepr = fromcps(case["frepr"])
+
+        class FR(io.BytesIO):
+            def __repr__(self):
+                return frepr
+        for tag, Z in (("c", CZI), ("p", PZI)):
+            L = make_cls(Z, case["cls"])
+            z = L.from_file(FR(K0_BLOB), key=make_key(case["key"]))
+            out["r" + tag] = res(lambda: tocps(repr(z)))
+            out["s" + tag] = res(lambda: tocps(str(z)))
+        return {"ok": out}
+    if fn == "zi_inst_red":
+        out = {}
+        key = f"k{case['key']}"
+        for tag, Z in (("c", CZI), ("p", PZI)):
+            src = case["src"]
+            z = (Z(key) if src == "cache" else Z.no_cache(key) if src == "nocache"
+                 else Z.from_file(io.BytesIO(K0_BLOB), key=key))
+
+            def red():
+                r = z.__reduce__()
+                return [tocps(r[0].__name__), tocps(r[1][0]), [type(r[1][1]).__name__, r[1][1]]]
+            out[tag] = res(red)
+        return {"ok": out}
+    if fn == "zi_inst_unp":
+        out = {}
+        for tag, Z in (("c", CZI), ("p", PZI)):
+            v = make_fc(case["v"])
+
+            def unp():
+                with warnings.catch_warnings():
+                    warnings.simplefilter("error" if case["werr"] else "ignore")
+                    r = Z._unpickle("k0", v)
+                return "cache" if r is Z("k0") else "nocache"
+            out[tag] = res(unp)
+        return {"ok": out}
+    if fn == "zi_inst_ff":
+        rerr = case["rerr"]
+        data = b"XXXX" + bytes(40) if case["lerr"] else K0_BLOB
+
+        class FP(io.BytesIO):
+            def __repr__(self):
+                if rerr:
+                    raise KeyError("r")
+                return f"F@{self.tell()}"
+        out = {}
+        for tag, Z in (("c", CZI), ("p", PZI)):
+            out[tag] = res(lambda: tocps(repr(Z.from_file(FP(data)))))
+        return {"ok": out}
+    if fn == "zi_inst_td":
+        f = PZ_GLOBALS["_load_timedelta"]
+        f.cache_clear()
+        objs, out = [], []
+        for x in case["seq"]:
+            try:
+                r = f(x)
+            except Exception as e:
+                objs.append(None)
+                out.append(enc_exc_tz(e))
+                continue
+            objs.append(r)
+            idx = next(j for j, o in enumerate(objs) if o is r)
+            out.append(["ok", [idx, tocps(str(r))]])
+        return {"ok": out}
+    if fn == "zi_inst_getattr":
+        return {"ok": [res(lambda: [tocps(p) for p in CZ_PKG.__getattr__(fromcps(n))])
+                       for n in case["names"]]}
+    if fn == "zi_inst_dir":
+        extras = [fromcps(e) for e in case["extras"]]
+        for e in extras:
+            setattr(CZ_PKG, e, 1)
+        try:
+            r = CZ_PKG.__dir__()
+        finally:
+            for e in extras:
+                delattr(CZ_PKG, e)
+        return {"ok": [tocps(s) for s in r]}
+    if fn == "zi_inst_tt":
+        PT = PZ_GLOBALS["_ttinfo"]
+        return {"ok": res(lambda: tocps(repr(PT(dtm.timedelta(seconds=case["u"]),
+                                                  dtm.timedelta(seconds=case["d"]),
+                                                  fromcps(case["n"])))))}
+    # zi_inst_dl
+    log, errs = [], []
+
+    class KD(str):
+        def __del__(self):
+            log.append(1000)
+
+    def cb(i, raise_):
+        def g(r):
+            log.append(i)
+            if raise_:
+                raise ValueError("cb")
+        return g
+    old = sys.unraisablehook
+    sys.unraisablehook = lambda u: errs.append(type(u.exc_value).__name__)
+    try:
+        z = CZI.no_cache(KD("k0"))
+        refs = [weakref.ref(z) if k == "b" else weakref.ref(z, cb(i, k == "e"))
+                for i, k in enumerate(case["cbs"])]
+        del z
+    finally:
+        sys.unraisablehook = old
+    del refs
+    return {"ok": [log, errs]}
+
+
 def run_python(case):
     fn = case["fn"]
+    if fn.startswith("zi_inst_"):
+        return run_inst(case)
     if fn.startswith("zi_tz_"):
         return run_tz(case)
     if fn == "zi_data":

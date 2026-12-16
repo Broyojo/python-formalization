@@ -1,0 +1,70 @@
+id: datetime-zoneinfo-timedelta-cache-identity
+title: "zoneinfo: zones share utcoffset() timedelta objects for ever in C but only within the 512-entry LRU of _load_timedelta in Python"
+priority: P5
+kind: twin-divergence
+module: datetime
+files: [Modules/_zoneinfo.c, Lib/zoneinfo/_zoneinfo.py]
+functions: ["C load_timedelta", "_load_timedelta"]
+summary: |
+  C `load_timedelta` keeps every timedelta in the unbounded dict `TIMEDELTA_CACHE`
+  (Modules/_zoneinfo.c:872-891); Python's `_load_timedelta` is `functools.lru_cache(maxsize=512)`
+  (Lib/zoneinfo/_zoneinfo.py:25-27). After 512 other offsets were loaded, two zones with the same
+  offset return the same timedelta object in C (`a is b`) and different ones in Python. The C cache also
+  grows without bound with crafted files (512 was chosen in Python to bound memory, :14-24).
+likelihood: |
+  Very low for identity (only `is` sees it). The unbounded C dict is what the Python comment set out to avoid.
+maybe_intended: |
+  Identity yes (an implementation detail); the unbounded C cache contradicts the stated design of the Python cache.
+reproducer: |
+  from test.support import import_helper
+  C = import_helper.import_fresh_module('zoneinfo').ZoneInfo
+  P = import_helper.import_fresh_module('zoneinfo', blocked=['_zoneinfo'])
+  P = P.ZoneInfo
+  assert C is not P
+  import io
+
+
+  def blob(off):
+      return (b'TZif' + bytes(16) + (0).to_bytes(4, 'big') * 4 + (1).to_bytes(4, 'big')
+              + (4).to_bytes(4, 'big') + off.to_bytes(4, 'big', signed=True) + b'\x00\x00ABC\x00')
+
+
+  out = []
+  for Z in (C, P):
+      a = Z.from_file(io.BytesIO(blob(3600))).utcoffset(None)
+      keep = [Z.from_file(io.BytesIO(blob(s))) for s in range(1, 513)]
+      b = Z.from_file(io.BytesIO(blob(3600))).utcoffset(None)
+      out.append((a == b, a is b))
+  print(out)
+  if out == [(True, True), (True, False)]:
+      print('REPRODUCED datetime-zoneinfo-timedelta-cache-identity')
+expected: |
+  The same caching policy in both twins.
+observed: |
+  python3 3.15.2: REPRODUCED.
+promised_by: |
+  C/Python twins; the comment at Lib/zoneinfo/_zoneinfo.py:14-24.
+cause: |
+  Modules/_zoneinfo.c:872-891 (dict, never trimmed) vs Lib/zoneinfo/_zoneinfo.py:25.
+possible_fix: |
+  Bound the C cache (or drop the bound in Python and the comment).
+lean: |
+  TdTwins (refuted), LruIdentity / TdCIdentity (proven) in lean/PyLean/Datetime/ZoneInstTdProps.lean
+reproduces:
+  python3 (3.15.2): REPRODUCED
+  main (vendor/cpython-main/python.exe): REPRODUCED (3.16.0a2+dev)
+duplicates:
+  issues: []
+  queries: ["zoneinfo repr", "ZoneInfo __str__", "zoneinfo pickle", "zoneinfo _unpickle", "zoneinfo from_file",
+            "zoneinfo _find_tzfile", "zoneinfo timedelta cache", "zoneinfo null", "zoneinfo ValueError key",
+            "zoneinfo twin", "zoneinfo repr ZoneInfo C python differ", "ZoneInfo str key not str TypeError",
+            "zoneinfo pickle from_cache int bool", "zoneinfo _unpickle from_cache unsigned char",
+            "ZoneInfo from_file repr file_repr", "zoneinfo _find_tzfile subclass override",
+            "zoneinfo _load_timedelta lru_cache", "zoneinfo null byte key ValueError",
+            "zoneinfo embedded null byte tzdata", "Cannot pickle a ZoneInfo file"]
+  note: |
+    Read-only `gh search issues --repo python/cpython` (2026-12-15). No issue on this behaviour; the
+    zoneinfo hits are about TZif parsing and footers (gh-162945, gh-159712, gh-159715, gh-161096,
+    gh-159714, gh-152246, gh-152212, gh-145883, gh-152248, gh-143241), gh-125243 (free-threaded
+    comparison) and gh-117873 (clinic METH_VARARGS). vendor/bugforge-results/README.md has no
+    zoneinfo entry. Related findings of this module go upstream as one issue.

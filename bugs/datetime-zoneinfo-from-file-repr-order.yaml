@@ -1,0 +1,67 @@
+id: datetime-zoneinfo-from-file-repr-order
+title: "zoneinfo: C ZoneInfo.from_file takes repr(file_obj) before reading the file, the pure-Python twin after"
+priority: P5
+kind: twin-divergence
+module: datetime
+files: [Modules/_zoneinfo.c, Lib/zoneinfo/_zoneinfo.py]
+functions: ["C zoneinfo_ZoneInfo_from_file_impl", "ZoneInfo.from_file"]
+summary: |
+  C stores `file_repr = PyObject_Repr(file_obj)` (Modules/_zoneinfo.c:446) before `load_data` (:452);
+  Python calls `obj._load_file(file_obj)` then `repr(file_obj)` (Lib/zoneinfo/_zoneinfo.py:86-87). A file
+  object whose repr shows its state (position, closed flag) gives different zone reprs, and a repr that
+  raises aborts C before reading while Python reads (and may fail with the reading's error) first.
+likelihood: |
+  Very low: needs a file object with a state-dependent or failing __repr__.
+maybe_intended: |
+  Probably incidental ordering.
+reproducer: |
+  from test.support import import_helper
+  import io
+  C = import_helper.import_fresh_module('zoneinfo').ZoneInfo
+  P = import_helper.import_fresh_module('zoneinfo', blocked=['_zoneinfo']).ZoneInfo
+  assert C is not P
+  blob = (b'TZif2' + bytes(15) + (0).to_bytes(4, 'big') * 4 + (1).to_bytes(4, 'big')
+          + (4).to_bytes(4, 'big') + bytes(6) + b'UTC\x00')
+  blob = blob + blob + b'\nUTC0\n'
+  def res(f):
+      try:
+          return f()
+      except Exception as e:
+          return type(e).__name__
+  class F(io.BytesIO):
+      def __repr__(self):
+          return f'F@{self.tell()}'
+  out = [repr(Z.from_file(F(blob))) for Z in (C, P)]
+  print(out)
+  if out == ['zoneinfo.ZoneInfo.from_file(F@0)', f'ZoneInfo.from_file(F@{len(blob)})']:
+      print('REPRODUCED datetime-zoneinfo-from-file-repr-order')
+expected: |
+  The same stored repr and the same exception in both twins.
+observed: |
+  python3 3.15.2: REPRODUCED.
+promised_by: |
+  C/Python twins.
+cause: |
+  Modules/_zoneinfo.c:446 before :452 vs Lib/zoneinfo/_zoneinfo.py:86-87.
+possible_fix: |
+  Take the repr after load_data in C (or before _load_file in Python).
+lean: |
+  FromFileTwins (refuted), FromFileNarrow (proven) in lean/PyLean/Datetime/ZoneInstProps.lean
+reproduces:
+  python3 (3.15.2): REPRODUCED
+  main (vendor/cpython-main/python.exe): REPRODUCED (3.16.0a2+dev)
+duplicates:
+  issues: []
+  queries: ["zoneinfo repr", "ZoneInfo __str__", "zoneinfo pickle", "zoneinfo _unpickle", "zoneinfo from_file",
+            "zoneinfo _find_tzfile", "zoneinfo timedelta cache", "zoneinfo null", "zoneinfo ValueError key",
+            "zoneinfo twin", "zoneinfo repr ZoneInfo C python differ", "ZoneInfo str key not str TypeError",
+            "zoneinfo pickle from_cache int bool", "zoneinfo _unpickle from_cache unsigned char",
+            "ZoneInfo from_file repr file_repr", "zoneinfo _find_tzfile subclass override",
+            "zoneinfo _load_timedelta lru_cache", "zoneinfo null byte key ValueError",
+            "zoneinfo embedded null byte tzdata", "Cannot pickle a ZoneInfo file"]
+  note: |
+    Read-only `gh search issues --repo python/cpython` (2026-12-15). No issue on this behaviour; the
+    zoneinfo hits are about TZif parsing and footers (gh-162945, gh-159712, gh-159715, gh-161096,
+    gh-159714, gh-152246, gh-152212, gh-145883, gh-152248, gh-143241), gh-125243 (free-threaded
+    comparison) and gh-117873 (clinic METH_VARARGS). vendor/bugforge-results/README.md has no
+    zoneinfo entry. Related findings of this module go upstream as one issue.

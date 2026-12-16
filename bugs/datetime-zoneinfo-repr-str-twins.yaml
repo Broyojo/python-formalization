@@ -1,0 +1,71 @@
+id: datetime-zoneinfo-repr-str-twins
+title: "zoneinfo: C and pure-Python ZoneInfo disagree on repr() (qualified name vs __name__) and on str() of a zone whose key is not a str"
+priority: P4
+kind: twin-divergence
+module: datetime
+files: [Modules/_zoneinfo.c, Lib/zoneinfo/_zoneinfo.py]
+functions: ["C zoneinfo_repr", "C zoneinfo_str", "ZoneInfo.__repr__", "ZoneInfo.__str__"]
+summary: |
+  C `zoneinfo_repr` formats `%T(key=%R)` / `%T.from_file(%U)` (Modules/_zoneinfo.c:770, :773):
+  `%T` is the fully qualified type name, so `repr(ZoneInfo('UTC'))` is
+  `zoneinfo.ZoneInfo(key='UTC')` and a local subclass gives `f.<locals>.L(key='UTC')`.
+  Python `__repr__` (Lib/zoneinfo/_zoneinfo.py:203-207) uses `self.__class__.__name__`:
+  `ZoneInfo(key='UTC')`. C `zoneinfo_str` returns the key object itself (:781), so for
+  `ZoneInfo.from_file(f, key=5)` `str()` raises `TypeError: zoneinfo.ZoneInfo.__str__() must return
+  a str, not int` and a str-subclass key comes back unformatted; Python's `f"{self._key}"` (:199)
+  gives `'5'` and calls the subclass's `__format__`.
+likelihood: |
+  Low. repr differs for every zone, but only someone comparing the twins or parsing repr text sees it. Non-str keys need from_file(..., key=<non-str>), which the docs do not forbid.
+maybe_intended: |
+  The C repr was probably written to match `zoneinfo.ZoneInfo` (whose __module__ is "zoneinfo"); the Python twin was not updated. str() of a non-str key looks unintended in C.
+reproducer: |
+  from test.support import import_helper
+  import io
+  C = import_helper.import_fresh_module('zoneinfo').ZoneInfo
+  P = import_helper.import_fresh_module('zoneinfo', blocked=['_zoneinfo']).ZoneInfo
+  assert C is not P
+  blob = (b'TZif2' + bytes(15) + (0).to_bytes(4, 'big') * 4 + (1).to_bytes(4, 'big')
+          + (4).to_bytes(4, 'big') + bytes(6) + b'UTC\x00')
+  blob = blob + blob + b'\nUTC0\n'
+  def res(f):
+      try:
+          return f()
+      except Exception as e:
+          return type(e).__name__
+  out = []
+  for Z in (C, P):
+      out.append(repr(Z.no_cache('UTC')))
+      out.append(res(lambda: str(Z.from_file(io.BytesIO(blob), key=5))))
+  print(out)
+  if out == ["zoneinfo.ZoneInfo(key='UTC')", 'TypeError', "ZoneInfo(key='UTC')", '5']:
+      print('REPRODUCED datetime-zoneinfo-repr-str-twins')
+expected: |
+  The twins give the same repr and str for the same zone.
+observed: |
+  python3 3.15.2: REPRODUCED.
+promised_by: |
+  C/Python twins (PEP 615 ships both; the test suite runs the same tests on each).
+cause: |
+  Modules/_zoneinfo.c:770, :773 (%T); :781 (key returned as is) vs Lib/zoneinfo/_zoneinfo.py:199, :205, :207.
+possible_fix: |
+  Use `%T`-equivalent `type(self).__module__ + "." + __qualname__` in Python, or `%s` of `Py_TYPE(self)->tp_name`/`__name__` in C; in C str, return `PyObject_Format(self->key, NULL)`.
+lean: |
+  ReprTwins / StrTwins (refuted), ReprNarrow / StrNarrow (proven) in lean/PyLean/Datetime/ZoneInstProps.lean
+reproduces:
+  python3 (3.15.2): REPRODUCED
+  main (vendor/cpython-main/python.exe): REPRODUCED (3.16.0a2+dev)
+duplicates:
+  issues: []
+  queries: ["zoneinfo repr", "ZoneInfo __str__", "zoneinfo pickle", "zoneinfo _unpickle", "zoneinfo from_file",
+            "zoneinfo _find_tzfile", "zoneinfo timedelta cache", "zoneinfo null", "zoneinfo ValueError key",
+            "zoneinfo twin", "zoneinfo repr ZoneInfo C python differ", "ZoneInfo str key not str TypeError",
+            "zoneinfo pickle from_cache int bool", "zoneinfo _unpickle from_cache unsigned char",
+            "ZoneInfo from_file repr file_repr", "zoneinfo _find_tzfile subclass override",
+            "zoneinfo _load_timedelta lru_cache", "zoneinfo null byte key ValueError",
+            "zoneinfo embedded null byte tzdata", "Cannot pickle a ZoneInfo file"]
+  note: |
+    Read-only `gh search issues --repo python/cpython` (2026-12-15). No issue on this behaviour; the
+    zoneinfo hits are about TZif parsing and footers (gh-162945, gh-159712, gh-159715, gh-161096,
+    gh-159714, gh-152246, gh-152212, gh-145883, gh-152248, gh-143241), gh-125243 (free-threaded
+    comparison) and gh-117873 (clinic METH_VARARGS). vendor/bugforge-results/README.md has no
+    zoneinfo entry. Related findings of this module go upstream as one issue.
