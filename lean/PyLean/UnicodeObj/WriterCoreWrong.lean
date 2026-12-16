@@ -1,4 +1,4 @@
-import PyLean.UnicodeObj.WriterCoreProps
+import PyLean.UnicodeObj.WriterCoreDecode
 
 /-!
 # Wrong bodies the writer properties reject
@@ -35,14 +35,18 @@ theorem not_pk {F : Fns} (A : Alloc) (ops : List CwOp) (k : Nat)
 
 theorem not_init {F : Fns} (A : Alloc) (n m : Nat) (hn : 0 < n) (hm : m ≤ maxUnicode)
     (h : ¬ InitOut n m (F.prepareInternal A F.init n m)) : ¬ CoreInit F :=
-  fun hs => h (hs A n m hn hm)
+  fun hs => h (hs.2.1 A n m hn hm)
 
 theorem not_share {F : Fns} (A : Alloc) (ops : List CwOp) (s : Str)
     (h2 : ∀ op ∈ ops, op.ok = true) (hb : (F.run A F.init ops).1.buffer = none) (hs : s ≠ [])
     (hv : ∀ c ∈ s, c ≤ maxUnicode) (hl : (s.length : Int) ≤ ssizeMax)
     (h : ¬ (((F.run A F.init ops).1.overallocate = false →
         (F.writeStr A (F.run A F.init ops).1 s).2 = .ok () ∧
-        (F.finish A (F.writeStr A (F.run A F.init ops).1 s).1).2 = .ok ⟨s, strMaxv s, .arg⟩) ∧
+        (F.finish A (F.writeStr A (F.run A F.init ops).1 s).1).2 = .ok ⟨s, strMaxv s, .arg⟩ ∧
+        ((prepareKindM F.prepareKindInternal A (F.writeStr A (F.run A F.init ops).1 s).1 1).2 =
+            .ok () →
+          (prepareKindM F.prepareKindInternal A (F.writeStr A (F.run A F.init ops).1 s).1 1).1.readonly
+            = false)) ∧
       ((F.run A F.init ops).1.overallocate = true →
         (F.writeStr A (F.run A F.init ops).1 s).1.readonly = false))) : ¬ CoreShare F :=
   fun hsh => h (hsh A _ s ⟨.init, ops, F.init, rfl, h2, rfl, rfl⟩ hb hs hv hl)
@@ -156,7 +160,7 @@ theorem initBuffer_size0_rejected :
 /-! ## `_PyUnicodeWriter_PrepareInternal` -/
 
 /-- `prepareInternalB` with the overallocation divisor `d`, the `|| writer->readonly` of :204 and the
-copies of :211 and :227 as parameters. `prepVar 4 true true` is the source. -/
+copies of :210-211 and :227-228 as parameters. `prepVar 4 true true` is the source. -/
 def prepVar (d : Int) (roCheck copy : Bool) (upd : Upd) (A : Alloc) (w : CW) (length : Int)
     (maxchar : Nat) : CW × Py Unit :=
   let over := fun (n : Int) =>
@@ -298,8 +302,8 @@ theorem writeStr_maxchar127_rejected :
 
 /-! ## `_PyUnicodeWriter_WriteASCIIString` -/
 
-/-- `writeASCIIB` with the `strlen` of :418-419, the `maxchar` 127 of :440 and the advance of
-:436 as parameters. -/
+/-- `writeASCIIB` with the `strlen` of :418-419, the `maxchar` 127 of :441 and the advance of
+:437 as parameters. -/
 def asciiVar (strlen : Bool) (mc : Nat) (advance : Bool) (upd : Upd) (pi : PrepI) (A : Alloc)
     (w : CW) (ascii : Bytes) (len : Int) : CW × Py Unit :=
   let len := if !strlen && len = -1 then 0 else len
@@ -356,7 +360,7 @@ theorem writeLatin1_short_rejected :
 
 /-! ## `_PyUnicodeWriter_Finish` -/
 
-/-- `finish` with the resize of :604-612, the `_PyUnicode_Result` of :612 and :615, and a narrowing
+/-- `finish` with the resize of :604-612, the `_PyUnicode_Result` of :615, and a narrowing
 of the kind to what the text needs as parameters. `finVar true true false` is the source. -/
 def finVar (resize result narrow : Bool) (A : Alloc) (w : CW) : CW × Py SObj :=
   let res := fun (u : SObj) =>
@@ -386,6 +390,134 @@ theorem finish_noResult_rejected :
 theorem finish_narrow_rejected :
     ¬ CoreSim { Bodies.real with finish := finVar true true true }.link :=
   not_sim noFail .init [.prepare 2 0xffff, .char 97, .char 98] _ rfl (by decide +kernel) rfl
+    (by decide +kernel)
+
+/-! ## Bodies that raise `MemoryError` where nothing failed to allocate (`CoreSucceed`) -/
+
+theorem not_succeed_step {F : Fns} (ops : List CwOp) (op : CwOp)
+    (h2 : ∀ o ∈ ops, o.ok = true) (hv : op.ok = true)
+    (hs : Small (F.run noFail F.init ops).1 (opLen op))
+    (h : okP (F.step noFail (F.run noFail F.init ops).1 op).2 = false) : ¬ CoreSucceed F :=
+  fun hc => by
+    have := hc.2.2.2.1 _ op ⟨.init, ops, F.init, rfl, h2, rfl, rfl⟩ hv hs
+    rw [h] at this; cases this
+
+def prepNoMem (_ : Upd) (_ : Alloc) (w : CW) (_ : Int) (_ : Nat) : CW × Py Unit := (w, .error noMem)
+
+def pkNoMem (_ : PrepI) (_ : Alloc) (w : CW) (_ : Nat) : CW × Py Unit := (w, .error noMem)
+
+/-- Keeps the readonly path of :292-299 and raises `MemoryError` everywhere else. -/
+def wsNoMem (upd : Upd) (pi : PrepI) (A : Alloc) (w : CW) (str : Str) : CW × Py Unit :=
+  if w.buffer.isNone && !w.overallocate then writeStrB upd pi A w str else (w, .error noMem)
+
+def asciiNoMem (_ : Upd) (_ : PrepI) (_ : Alloc) (w : CW) (_ : Bytes) (_ : Int) : CW × Py Unit :=
+  (w, .error noMem)
+
+def latin1NoMem (_ : PrepI) (_ : Alloc) (w : CW) (_ : Bytes) (_ : Nat) : CW × Py Unit :=
+  (w, .error noMem)
+
+/-- Keeps the readonly path of :599-602 and raises `MemoryError` everywhere else. -/
+def finNoMem (A : Alloc) (w : CW) : CW × Py SObj :=
+  if w.readonly then finish A w else ({ w with buffer := none }, .error noMem)
+
+def createNoMem (_ : CW) (_ : PrepI) (_ : Alloc) (length : Int) : Py CW :=
+  if length < 0 then .error (.valueError "length must be positive") else .error noMem
+
+theorem prepare_noMem_rejected :
+    ¬ CoreSucceed { Bodies.real with prepareInternal := prepNoMem }.link :=
+  fun hc => by
+    have := hc.2.1 _ 1 0 ⟨.init, [], _, rfl, by decide, rfl, rfl⟩ (by decide) (by decide)
+    revert this; decide +kernel
+
+theorem prepareKind_noMem_rejected :
+    ¬ CoreSucceed { Bodies.real with prepareKindInternal := pkNoMem }.link :=
+  fun hc => by
+    have := hc.2.2.1 _ 2 ⟨.init, [.char 97], _, rfl, by decide +kernel, rfl, rfl⟩ (by decide)
+      (by decide +kernel)
+    revert this; decide +kernel
+
+theorem writeStr_noMem_rejected :
+    ¬ CoreSucceed { Bodies.real with writeStr := wsNoMem }.link :=
+  not_succeed_step [.char 97] (.str [98]) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel)
+
+theorem writeASCII_noMem_rejected :
+    ¬ CoreSucceed { Bodies.real with writeASCII := asciiNoMem }.link :=
+  not_succeed_step [] (.ascii [97, 98] 2) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel)
+
+theorem writeLatin1_noMem_rejected :
+    ¬ CoreSucceed { Bodies.real with writeLatin1 := latin1NoMem }.link :=
+  not_succeed_step [] (.latin1 [97] 1) (by decide +kernel) (by decide +kernel)
+    (by decide +kernel) (by decide +kernel)
+
+theorem finish_noMem_rejected :
+    ¬ CoreSucceed { Bodies.real with finish := finNoMem }.link :=
+  fun hc => by
+    have := hc.2.2.2.2 _ ⟨.init, [.char 97], _, rfl, by decide +kernel, rfl, rfl⟩ (by decide +kernel)
+    revert this; decide +kernel
+
+theorem create_noMem_rejected :
+    ¬ CoreSucceed { Bodies.real with create := createNoMem }.link :=
+  fun hc => by
+    have := hc.1 1 (by decide) (by decide)
+    revert this; decide +kernel
+
+/-! ## `_PyUnicodeWriter_Init`'s fields and `_PyUnicodeWriter_Update`'s kind 0 -/
+
+/-- `memset` that leaves the buffer pointing at the empty singleton. -/
+theorem init_emptyBuffer_rejected :
+    ¬ CoreInit { Bodies.real with init := { WCore.init with buffer := some emptyObj } }.link :=
+  fun hc => absurd hc.1 (by decide +kernel)
+
+/-- A kind of 1 at the start, so `PrepareKind(1)` would not call the internal function. -/
+theorem init_kind1_rejected :
+    ¬ CoreInit { Bodies.real with init := { WCore.init with kind := 1 } }.link :=
+  fun hc => absurd hc.1 (by decide +kernel)
+
+/-- The readonly branch of `_PyUnicodeWriter_Update` without :78, `kind = 0`. -/
+def updROKind : Upd := fun w =>
+  match w.buffer with
+  | none => w
+  | some b =>
+    let w := { w with maxchar := b.maxv }
+    if !w.readonly then { w with kind := kindOf b.maxv, size := b.chars.length }
+    else { w with kind := kindOf b.maxv, size := 0 }
+
+/-- A writer sharing `"ab"` lets `PrepareKind(1)` through without copying: a write would go into
+the caller's str. -/
+theorem update_roKind_rejected : ¬ CoreShare { Bodies.real with update := updROKind }.link :=
+  not_share noFail [] [97, 98] (by decide) (by decide +kernel) (by decide) (by decide)
+    (by decide +kernel) (by decide +kernel)
+
+/-! ## `_PyUnicodeWriter_InitWithBuffer` through `PyUnicode_DecodeASCII` -/
+
+/-- `readonly = 1`: `Update` gives kind 0 and size 0, so the decoder's direct write is not allowed. -/
+def iwbRO (upd : Upd) (b : SObj) : CW :=
+  let w := upd { buffer := some b, readonly := true }
+  { w with minLength := w.size }
+
+/-- Without `_PyUnicodeWriter_Update` (:153): kind 0, no size. -/
+def iwbNoUpdate (_ : Upd) (b : SObj) : CW := { buffer := some b }
+
+/-- Size 0 and no `min_length` (:154): the widening `PrepareKind` allocates too little. -/
+def iwbSize0NoMin (upd : Upd) (b : SObj) : CW :=
+  let w := upd { buffer := some b }
+  { w with size := 0 }
+
+theorem initBuffer_decode_readonly_rejected :
+    ¬ CoreDecodeAscii { Bodies.real with initWithBuffer := iwbRO }.link :=
+  fun hc => absurd (hc.1 noFail [0x80, 65] "ignore" (by decide) (by decide) (by decide))
+    (by decide +kernel)
+
+theorem initBuffer_decode_noUpdate_rejected :
+    ¬ CoreDecodeAscii { Bodies.real with initWithBuffer := iwbNoUpdate }.link :=
+  fun hc => absurd (hc.1 noFail [0x80, 65] "ignore" (by decide) (by decide) (by decide))
+    (by decide +kernel)
+
+theorem initBuffer_decode_size0_rejected :
+    ¬ CoreDecodeAscii { Bodies.real with initWithBuffer := iwbSize0NoMin }.link :=
+  fun hc => absurd (hc.1 noFail [0x80, 0x80] "replace" (by decide) (by decide) (by decide))
     (by decide +kernel)
 
 end PyLean.UnicodeObj.WCore.Wrong
