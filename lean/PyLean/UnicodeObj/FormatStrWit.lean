@@ -11,6 +11,7 @@ comment); the general theorems are `FormatterTwin`, `FieldNameSplitSpec`, `Forma
 namespace PyLean.UnicodeObj
 
 open PyLean
+open PyLean.TextLibs.StringMod (fFormat defaultSelf)
 
 set_option synthInstance.maxSize 1024
 
@@ -33,11 +34,17 @@ theorem wit_getattr :
     fmt "{0.x}" [.int 5] = .error (.named "AttributeError" "'int' object has no attribute 'x'") := by
   decide +kernel
 
-/-! `getitem_sequence`: the whole object, the index off by one, no range check. -/
+/-! `getitem_sequence`: the whole object, the index off by one, no range check, a tuple's
+`IndexError` reworded as the args tuple's (`'{0[5]}'.format((1, 2))`, `'{0[5][0]}'.format((1, 2))`,
+`'{a[5]}'.format(a=(1,))` all raise `tuple index out of range` on 3.15.2). -/
 theorem wit_getitem_sequence :
     fmt "{0[1]}" [.str (lit "abc")] = .ok (lit "b") ∧
     fmt "{0[5]}" [.str (lit "abc")] = .error (.indexError "string index out of range") ∧
-    fmt "{0[1]}" [.tuple [.int 7, .int 8]] = .ok (lit "8") := by decide +kernel
+    fmt "{0[1]}" [.tuple [.int 7, .int 8]] = .ok (lit "8") ∧
+    fmt "{0[5]}" [.tuple [.int 1, .int 2]] = .error (.indexError "tuple index out of range") ∧
+    fmt "{0[5][0]}" [.tuple [.int 1, .int 2]] = .error (.indexError "tuple index out of range") ∧
+    fmt "{a[5]}" [] [(lit "a", .tuple [.int 1])] = .error (.indexError "tuple index out of range") := by
+  decide +kernel
 
 /-! `getitem_idx`: `PySequence_GetItem` for every object (`dict is not a sequence`), an int key
 passed as a str, any object subscriptable. -/
@@ -55,15 +62,23 @@ theorem wit_getitem_str :
     fmt "{0[a]}" [.int 5] = .error (.typeError "'int' object is not subscriptable") := by
   decide +kernel
 
-/-! `get_field_object`: the IndexError of the tuple, a name looked up without keywords, the walk
-of the rest dropped. -/
+/-! `get_field_object`: the IndexError of the tuple, the rewrite applied to a nested lookup too, a
+name looked up without keywords, the walk of the rest dropped, the recursion error for a third
+field. `Formatter` itself gives `tuple index out of range` for `'{5}'`, `CWorded` C's message. -/
 theorem wit_get_field_object :
     fmt "{5}" [.int 1] = .error (.indexError "Replacement index 5 out of range for positional args tuple") ∧
+    fFormat fbU (defaultSelf fbU) (.str (lit "{5}")) [.int 1] [] = .error (.indexError "tuple index out of range") ∧
+    fFormat fbU cFormatter (.str (lit "{5}")) [.int 1] [] =
+      .error (.indexError "Replacement index 5 out of range for positional args tuple") ∧
+    fmt "{0[5]}" [.tuple [.int 1, .int 2]] = .error (.indexError "tuple index out of range") ∧
+    fmt "{}{}{}" [.int 1, .int 2, .int 3] = .ok (lit "123") ∧
     fmt "{a}" [.int 1] = .error (.keyError "'a'") ∧
     fmt "{a}" [.int 1] [(lit "a", .int 2)] = .ok (lit "2") ∧
     fmt "{0[0].real}" [.tuple [.int 4]] = .ok (lit "4") := by decide +kernel
 
-/-! `do_conversion`: `!r` as `!s`, `!a` as `!r`, the unknown character written raw. -/
+/-! `do_conversion`: `!r` as `!s`, `!a` as `!r`, the unknown character written raw; the bounds of
+`%c` (32 and 127 are hex, 33 and 126 are not) and `%x` against `%X` or padding, each printed by
+3.15.2 for `'{0!' + chr(c) + '}'.format(1)`. -/
 theorem wit_do_conversion :
     fmt "{0!r}" [.str (lit "a")] = .ok (lit "'a'") ∧
     fmt "{0!s}" [.str (lit "a")] = .ok (lit "a") ∧
@@ -71,6 +86,20 @@ theorem wit_do_conversion :
     fmt "{0!z}" [.int 1] = .error (.valueError "Unknown conversion specifier z") ∧
     doStringFormat (lit "{0!" ++ [1] ++ lit "}") [.int 1] Option.none =
       .error (.valueError "Unknown conversion specifier \\x1") := by decide +kernel
+
+private def convAt (c : Nat) : Py Str := doStringFormat [123, 48, 33, c, 125] [.int 1] Option.none
+
+theorem wit_do_conversion_bounds :
+    convAt 31 = .error (.valueError "Unknown conversion specifier \\x1f") ∧
+    convAt 32 = .error (.valueError "Unknown conversion specifier \\x20") ∧
+    convAt 33 = .error (.valueError "Unknown conversion specifier !") ∧
+    convAt 126 = .error (.valueError "Unknown conversion specifier ~") ∧
+    convAt 127 = .error (.valueError "Unknown conversion specifier \\x7f") ∧
+    convAt 128 = .error (.valueError "Unknown conversion specifier \\x80") ∧
+    convAt 0xff = .error (.valueError "Unknown conversion specifier \\xff") ∧
+    convAt 0x100 = .error (.valueError "Unknown conversion specifier \\x100") ∧
+    convAt 0x10ffff = .error (.valueError "Unknown conversion specifier \\x10ffff") := by
+  decide +kernel
 
 /-! `do_string_format_map`: `format()` with an empty tuple (IndexError), positional fields read
 from the mapping, the mapping ignored. -/
@@ -96,6 +125,29 @@ theorem wit_formatter_parser :
     iterSteps formatteriterNext 2 (lit "{0}") =
       [.ok (some ([], some (lit "0"), some [], Option.none)), .ok Option.none] ∧
     formatterParserC (.int 5) = .error (.typeError "expected str, got int") := by decide +kernel
+
+/-! `formatteriter_next` after a `parse_field` error, as 3.15.2 prints them: resuming with nothing
+left, at the `{` instead of after it, or one character later each fail. -/
+theorem wit_formatter_parser_resume :
+    iterSteps formatteriterNext 4 (lit "{a{b}c") =
+      [.error (.valueError "unexpected '{' in field name"),
+       .error (.valueError "Single '}' encountered in format string"),
+       .ok (some (lit "c", Option.none, Option.none, Option.none)), .ok Option.none] ∧
+    iterSteps formatteriterNext 4 (lit "{0[{]{b}c") =
+      [.error (.valueError "unexpected '{' in field name"),
+       .error (.valueError "Single '}' encountered in format string"),
+       .ok (some (lit "c", Option.none, Option.none, Option.none)), .ok Option.none] ∧
+    iterSteps formatteriterNext 4 (lit "{0!rx}y") =
+      [.error (.valueError "expected ':' after conversion specifier"),
+       .error (.valueError "Single '}' encountered in format string"),
+       .ok (some (lit "y", Option.none, Option.none, Option.none)), .ok Option.none] ∧
+    iterSteps formatteriterNext 4 (lit "ab}c}}d") =
+      [.error (.valueError "Single '}' encountered in format string"),
+       .ok (some (lit "c}", Option.none, Option.none, Option.none)),
+       .ok (some (lit "d", Option.none, Option.none, Option.none)), .ok Option.none] ∧
+    iterSteps formatteriterNext 2 (lit "{0!r") =
+      [.error (.valueError "unmatched '{' in format spec"), .ok Option.none] := by
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel
 
 /-! `_FieldNameIterator_attr`, `_FieldNameIterator_item`, `FieldNameIterator_next`,
 `fieldnameiter_next`, `formatter_field_name_split`: an eager split (raising at once), item keys
