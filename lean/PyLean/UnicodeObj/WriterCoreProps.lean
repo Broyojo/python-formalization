@@ -68,7 +68,7 @@ def CorePrepare (F : Fns) : Prop :=
   ∀ (A : Alloc) (w : CW) (n m : Nat), Reach F A w → m ≤ maxUnicode →
     PrepOut w n m (F.prepareInternal A w n m)
 
-/-- The limit `_PyUnicodeWriter_PrepareKindInternal` asks for, unicode_writer.c:241-250. -/
+/-- The limit `_PyUnicodeWriter_PrepareKindInternal` asks for, unicode_writer.c:246-253. -/
 def kindLimit : Nat → Nat
   | 1 => 0xff
   | 2 => 0xffff
@@ -89,18 +89,31 @@ abbrev InitOut (n m : Nat) (p : CW × Py Unit) : Prop :=
   p.2 = .error noMem ∨
     (p.2 = .ok () ∧ p.1.size = n ∧ p.1.pos = 0 ∧ p.1.maxchar = limitOf m ∧ p.1.readonly = false)
 
-/-- `_PyUnicodeWriter_Init`: no overallocation and no minimum, so the first `Prepare` allocates
-exactly what it is asked for. -/
+/-- `_PyUnicodeWriter_Init`, unicode_writer.c:90-101: `memset` to 0 then `min_char = 127`. No buffer,
+kind 0 (so `_PyUnicodeWriter_PrepareKind` calls the internal function), no overallocation and no
+minimum, so the first `Prepare` allocates exactly what it is asked for, and the first `WriteStr`
+keeps the str itself, which `Finish` returns. -/
 def CoreInit (F : Fns) : Prop :=
-  ∀ (A : Alloc) (n m : Nat), 0 < n → m ≤ maxUnicode → InitOut n m (F.prepareInternal A F.init n m)
+  (F.init.buffer = none ∧ F.init.pos = 0 ∧ F.init.size = 0 ∧ F.init.kind = 0 ∧
+    F.init.maxchar = 0 ∧ F.init.minLength = 0 ∧ F.init.minChar = 127 ∧
+    F.init.overallocate = false ∧ F.init.readonly = false) ∧
+  (∀ (A : Alloc) (n m : Nat), 0 < n → m ≤ maxUnicode →
+    InitOut n m (F.prepareInternal A F.init n m)) ∧
+  (∀ (A : Alloc) (s : Str), s ≠ [] → (∀ c ∈ s, c ≤ maxUnicode) → (s.length : Int) ≤ ssizeMax →
+    (F.writeStr A F.init s).2 = .ok () ∧
+    (F.finish A (F.writeStr A F.init s).1).2 = .ok ⟨s, strMaxv s, .arg⟩)
 
 /-- `_PyUnicodeWriter_WriteStr` into a writer with no buffer: without `overallocate` it keeps the
-str itself, which `Finish` returns (unicode_writer.c:292-299, 599-602); with it, it copies. -/
+str itself, which `Finish` returns (unicode_writer.c:292-299, 599-602); with it, it copies. A writer
+sharing a str has kind 0 (`_PyUnicodeWriter_Update`, :75-79), so `_PyUnicodeWriter_PrepareKind`
+copies it rather than let the caller write into the shared str. -/
 def CoreShare (F : Fns) : Prop :=
   ∀ (A : Alloc) (w : CW) (s : Str), Reach F A w → w.buffer = none → s ≠ [] →
     (∀ c ∈ s, c ≤ maxUnicode) → (s.length : Int) ≤ ssizeMax →
     (w.overallocate = false → (F.writeStr A w s).2 = .ok () ∧
-      (F.finish A (F.writeStr A w s).1).2 = .ok ⟨s, strMaxv s, .arg⟩) ∧
+      (F.finish A (F.writeStr A w s).1).2 = .ok ⟨s, strMaxv s, .arg⟩ ∧
+      ((prepareKindM F.prepareKindInternal A (F.writeStr A w s).1 1).2 = .ok () →
+        (prepareKindM F.prepareKindInternal A (F.writeStr A w s).1 1).1.readonly = false)) ∧
     (w.overallocate = true → (F.writeStr A w s).1.readonly = false)
 
 def CreateOut (n : Int) : Py CW → Prop
@@ -250,7 +263,8 @@ theorem corePrepareKind_proven : CorePrepareKind Bodies.real.link := by
   · exact pk_case A hw 2 0xffff (by decide) (by decide) (by decide) (by decide) rfl
   · exact pk_case A hw 4 0x10ffff (by decide) (by decide) (by decide) (by decide) rfl
 
-theorem coreInit_proven : CoreInit Bodies.real.link := by
+theorem coreInit_prep : ∀ (A : Alloc) (n m : Nat), 0 < n → m ≤ maxUnicode →
+    InitOut n m (Bodies.real.link.prepareInternal A Bodies.real.link.init n m) := by
   intro A n m hn hm
   show InitOut n m (prepareInternalB update A init n m)
   rcases prep_spec A inv_init (length := n) (by omega) hm with ⟨hok, hp⟩ | he
@@ -289,11 +303,27 @@ theorem coreShare_proven : CoreShare Bodies.real.link := by
       simp only [hlen, ↓reduceIte, hgt, true_or, hb, Option.isNone_none, hov, Bool.not_false,
         Bool.and_self]
       rfl
+    have hst := step_ok A hw (op := .str s)
+      (by simp only [CwOp.ok, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq]
+          exact ⟨hv, hl⟩)
+    have e' : Bodies.real.link.step A w (.str s) = Bodies.real.link.writeStr A w s := rfl
+    rw [e', e, update_ro (b := ⟨s, strMaxv s, .arg⟩) rfl rfl] at hst
     rw [e, update_ro (b := ⟨s, strMaxv s, .arg⟩) rfl rfl]
-    refine ⟨rfl, ?_⟩
-    show (finish A _).2 = _
-    unfold finish
-    simp only [hz.1, Int.zero_add, hlen, ↓reduceIte]
+    refine ⟨rfl, ?_, ?_⟩
+    · show (finish A _).2 = _
+      unfold finish
+      simp only [hz.1, Int.zero_add, hlen, ↓reduceIte]
+    · rcases hst with ⟨_, hinv, _⟩ | ⟨he, _⟩
+      · show (prepareKindM (prepareKindInternalB (prepareInternalB update)) A _ 1).2 = .ok () → _
+        unfold prepareKindM
+        simp only [show ¬ (1 ≤ 0) by omega, ↓reduceIte]
+        show (prepareInternalB update A _ 0 0xff).2 = .ok () →
+          (prepareInternalB update A _ 0 0xff).1.readonly = false
+        rcases prep_spec A hinv (length := 0) (maxchar := 0xff) (by omega) (by decide) with
+          ⟨_, hp⟩ | he2
+        · intro _; exact hp.ro
+        · rw [he2]; intro h; cases h
+      · cases he
   · intro hov
     show (writeStrB update (prepareInternalB update) A w s).1.readonly = false
     unfold writeStrB
@@ -307,6 +337,11 @@ theorem coreShare_proven : CoreShare Bodies.real.link := by
       simp only
       rw [put_readonly]; exact hp.ro
     · rw [he]; exact hz.2.2.2
+
+theorem coreInit_proven : CoreInit Bodies.real.link := by
+  refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, coreInit_prep, fun A s hs hv hl => ?_⟩
+  have h := (coreShare_proven A init s ⟨.init, [], init, rfl, by simp, rfl, rfl⟩ rfl hs hv hl).1 rfl
+  exact ⟨h.1, h.2.1⟩
 
 theorem coreCreate_proven : CoreCreate Bodies.real.link := by
   intro A n

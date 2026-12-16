@@ -136,16 +136,16 @@ def resizeCopy (A : Alloc) (u : SObj) (length : Int) : Py SObj :=
     | some c => .ok c
     | none => .error ub
 
-/-- `_PyUnicode_ResizeCompact`, unicodeobject.c:1073-1133. In place, the characters past the old
+/-- `_PyUnicode_ResizeCompact`, unicodeobject.c:1074-1127. In place, the characters past the old
 end are uninitialised (0 here) and the one at `length` is the NUL terminator. -/
 def resizeCompact (A : Alloc) (u : SObj) (length : Int) : Py SObj :=
-  -- :1084-1091
+  -- :1083-1090
   if !u.modifiable then resizeCopy A u length
   else
     let cs : Int := kindOf u.maxv
-    -- :1100-1103
+    -- :1097-1100
     if length > (ssizeMax - structOf u.maxv) / cs - 1 then .error noMem
-    -- :1116-1121
+    -- :1111-1116
     else if A (.obj (structOf u.maxv + (length + 1) * cs).toNat) then .error noMem
     else .ok { u with
       chars := u.chars.take length.toNat ++ List.replicate (length.toNat - u.chars.length) 0 }
@@ -217,8 +217,9 @@ def update (w : CW) : CW :=
 /-- `_PyUnicodeWriter_Init`, unicode_writer.c:90-101: `memset` to 0, then `min_char = 127`. -/
 def init : CW := { minChar := 127 }
 
-/-- The overallocation of unicode_writer.c:183-187 and 196-200: `OVERALLOCATE_FACTOR` is 4 on
-Linux (:48-54). -/
+/-- The overallocation of unicode_writer.c:183-187 and 196-200: `OVERALLOCATE_FACTOR` is 4 off
+Windows (:50-53). Scope limit (platform): on Windows it is 2 (:47-49), 50% more; that build is not
+modelled, and the difftest runs on Linux. -/
 def overalloc (w : CW) (newlen : Int) : Int :=
   if w.overallocate && decide (newlen ≤ ssizeMax - newlen / 4) then newlen + newlen / 4 else newlen
 
@@ -330,25 +331,25 @@ def writeStrB (upd : Upd) (pi : PrepI) (A : Alloc) (w : CW) (str : Str) : CW × 
       | (w, .ok ()) => put w str
   else put w str
 
-/-- `_PyUnicodeWriter_WriteSubstring`, unicode_writer.c:357-389. Its asserts are its precondition:
+/-- `_PyUnicodeWriter_WriteSubstring`, unicode_writer.c:358-389. Its asserts are its precondition:
 `0 <= start <= end <= len(str)`. -/
 def writeSubstringB (ws : Alloc → CW → Str → CW × Py Unit) (pi : PrepI) (A : Alloc) (w : CW)
     (str : Str) (start stop : Nat) : CW × Py Unit :=
-  -- :366-367
+  -- :365-366
   if start = 0 ∧ stop = str.length then ws A w str else
-  -- :369-372
+  -- :368-371
   let len : Int := (stop : Int) - start
   if len = 0 then (w, .ok ()) else
-  -- :374-380
+  -- :373-379
   let maxchar := if strMaxv str > w.maxchar then findMaxChar str start stop else w.maxchar
-  -- :381-383
+  -- :380-382
   match prepareM pi A w len maxchar with
   | (w, .error e) => (w, .error e)
-  -- :386-388
+  -- :385-387
   | (w, .ok ()) => put w ((str.drop start).take (stop - start))
 
-/-- `_PyUnicodeWriter_WriteASCIIString`, unicode_writer.c:414-478. `len == -1` means `strlen`; the
-assert at :424 is the precondition that every byte is below 128. -/
+/-- `_PyUnicodeWriter_WriteASCIIString`, unicode_writer.c:415-478. `len == -1` means `strlen`; the
+assert at :425 is the precondition that every byte is below 128. -/
 def writeASCIIB (upd : Upd) (pi : PrepI) (A : Alloc) (w : CW) (ascii : Bytes) (len : Int) :
     CW × Py Unit :=
   -- :418-419
@@ -356,7 +357,7 @@ def writeASCIIB (upd : Upd) (pi : PrepI) (A : Alloc) (w : CW) (ascii : Bytes) (l
   let len : Int := if len = -1 then bytes.length else len
   -- :421-423
   if len = 0 then (w, .ok ()) else
-  -- :426-438
+  -- :427-439
   if w.buffer.isNone && !w.overallocate then
     match fromASCII A bytes with
     | .error e => (w, .error e)
@@ -364,11 +365,11 @@ def writeASCIIB (upd : Upd) (pi : PrepI) (A : Alloc) (w : CW) (ascii : Bytes) (l
       let w := upd { w with readonly := true, buffer := some str }
       ({ w with pos := w.pos + len }, .ok ())
   else
-    -- :440-442
+    -- :441-443
     match prepareM pi A w len 127 with
     | (w, .error e) => (w, .error e)
     | (w, .ok ()) =>
-      -- :445-471: `memcpy` or `_PyUnicode_CONVERT_BYTES` by `writer->kind`; any other kind is
+      -- :446-474, then :476: `memcpy` or `_PyUnicode_CONVERT_BYTES` by `writer->kind`; any other kind is
       -- `Py_UNREACHABLE()`
       if w.kind = 1 ∨ w.kind = 2 ∨ w.kind = 4 then put w bytes else (w, .error ub)
 
