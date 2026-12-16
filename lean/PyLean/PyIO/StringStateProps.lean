@@ -27,7 +27,7 @@ The `readline` argument is any object (`SArg`): `None`, an `int`, an object with
 Hypotheses: no allocation fails (`noFail`; the failing case is
 `NoUndefinedRead`), and every step, each `__index__` action included, stays below
 `2 ^ 53` code points (`SL.Fits`, `SL.HookFits`):
-`resize_buffer` compares in `double` (stringio.c:104), exact only below that bound,
+`resize_buffer` compares in `double` (stringio.c:105), exact only below that bound,
 and such a buffer needs 32 PiB. -/
 def StateInvisible : Prop :=
   ∀ exact ops, SL.Fits (SL.L.new exact) ops →
@@ -110,7 +110,7 @@ def failW : Alloc := fun r => match r with
 /-- `make_intermediate` (stringio.c:133-152) is `getvalue` while accumulating: it
 finishes the writer and sets `STATE_REALIZED` (:135-137), and when the append to the
 new writer fails (:146-148) it returns NULL in that state, with `string_size` 5 and the
-buffer never filled. The next `getvalue` copies 5 cells of it (:293-294). -/
+buffer never filled. The next `getvalue` copies 5 cells of it (:294-295). -/
 theorem intermediate_overread :
     run failW true [.init none (some [10]), .write [97, 98], .write [99, 100, 101], .getvalue, .getvalue] =
     .ok [.ok .none, .ok (.int 2), .ok (.int 3), .error memoryError, .error undefinedRead] := by

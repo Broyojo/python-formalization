@@ -19,12 +19,12 @@ proved invisible where they succeed, and shown visible where they fail.
   affects states that are already corrupt.
 * Allocation is an oracle `A : Req → Bool` (`true`: the request fails with
   `MemoryError`). The model asks it at `resize_buffer`'s `PyMem_Realloc`
-  (:115), `stringio_new`'s allocations (:656, :663), `__init__`'s `readnl`
+  (:116), `stringio_new`'s allocations (:656, :663), `__init__`'s `readnl`
   and decoder (:735, :753) and writer (:781), the `PyUnicodeWriter` calls
   of the state machine, and the result `str` of `PyUnicode_FromKindAndData`.
   Whether a writer call allocates, and how much, depends on its overallocation and
   kind; the model passes the call and its length and lets the oracle decide.
-  Allocations inside the newline decoder and `str.replace` (:198-208) are not
+  Allocations inside the newline decoder and `str.replace` (:198-209) are not
   given to the oracle (a scope limit).
 -/
 
@@ -112,7 +112,7 @@ def undefinedRead : PyExc := .named "UndefinedBehavior" "~read of memory the str
 def nullWriter : PyExc := SC.segv
 def bufTooLarge : PyExc := .overflowError "new buffer size too large"
 
-/-- `SIZE_MAX / sizeof(Py_UCS4)` (:113). -/
+/-- `SIZE_MAX / sizeof(Py_UCS4)` (:114). -/
 def sizeMaxDiv4 : Nat := (2 ^ 64 - 1) / 4
 
 /-! ## Conversion of an integer to `double` (round to nearest, ties to even) -/
@@ -134,14 +134,14 @@ def rne53 (n : Nat) : Nat :=
   let h := 2 ^ (s - 1)
   (if r > h ∨ (r = h ∧ q % 2 = 1) then q + 1 else q) * 2 ^ s
 
-/-- `size <= alloc * 1.125` (:104), with both operands converted to `double`:
+/-- `size <= alloc * 1.125` (:105), with both operands converted to `double`:
 `alloc * 1.125 = fl(9 * fl(alloc)) / 8` exactly. -/
 def moderate (size alloc : Nat) : Bool := 8 * rne53 size ≤ rne53 (9 * rne53 alloc)
 
 /-! ## The buffer -/
 
 /-- `PyMem_Realloc(self->buf, alloc * sizeof(Py_UCS4))` after the overflow test,
-stringio.c:113-122: cells beyond the new allocation are gone. -/
+stringio.c:114-122: cells beyond the new allocation are gone. -/
 def realloc (A : Alloc) (x : St) (alloc : Nat) : St × Py Unit :=
   if alloc > sizeMaxDiv4 then (x, .error bufTooLarge)
   else if A (.buf (alloc * 4)) then (x, .error memoryError)
@@ -223,7 +223,7 @@ def realize (A : Alloc) (x : St) : St × Py Unit :=
 /-! ## Writing -/
 
 /-- The embedded `IncrementalNewlineDecoder` (always `final`, :198-203) and the
-`writenl` replacement (:204-208), as in `SC.writeStr`. -/
+`writenl` replacement (:205-209), as in `SC.writeStr`. -/
 def decode (c : Cfg) (obj : List Nat) : Cfg × List Nat :=
   let (c, d) :=
     if c.hasDecoder then
