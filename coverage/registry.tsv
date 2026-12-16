@@ -849,6 +849,18 @@ datetime-pydatetime-fromtimestamp-twins-small	refuted	Lib/_pydatetime.py	datetim
 datetime-pydatetime-utcfromtimestamp-warning-twins	refuted	Lib/_pydatetime.py	datetime.utcfromtimestamp,C datetime_datetime_utcfromtimestamp_impl
 datetime-pydatetime-timestamp-aware-twins	proven	Lib/_pydatetime.py	datetime.timestamp,C datetime_timestamp
 datetime-pydatetime-timestamp-naive-twins	proven	Lib/_pydatetime.py	datetime.timestamp,C datetime_timestamp
+datetime-c-truediv-delta-whole	proven	Modules/_datetimemodule.c	C truedivide_timedelta_timedelta
+datetime-c-truediv-delta-twins	proven	Modules/_datetimemodule.c	C truedivide_timedelta_timedelta,timedelta.__truediv__
+datetime-c-total-seconds-whole	proven	Modules/_datetimemodule.c	C delta_total_seconds
+datetime-c-timezone-repr-whole	proven	Modules/_datetimemodule.c	C timezone_repr
+datetime-c-timestamp-whole	proven	Modules/_datetimemodule.c	C datetime_timestamp
+datetime-c-tzinfo-fromutc-whole	proven	Modules/_datetimemodule.c	C tzinfo_fromutc
+datetime-c-freplacement-whole	proven	Modules/_datetimemodule.c	C make_freplacement
+datetime-c-freplacement-twins	proven	Modules/_datetimemodule.c	C make_freplacement,_wrap_strftime
+datetime-c-freplacement-override-twins	refuted	Modules/_datetimemodule.c	C make_freplacement,_wrap_strftime
+datetime-c-zreplacement-whole	proven	Modules/_datetimemodule.c	C make_Zreplacement,C call_tzname
+datetime-c-zreplacement-twins	proven	Modules/_datetimemodule.c	C make_Zreplacement,_wrap_strftime
+datetime-c-tzinfo-getters-whole	proven	Modules/_datetimemodule.c	C time_tzinfo,C datetime_tzinfo
 fractions-ctor-normalizes	proven	Lib/fractions.py	Fraction.__new__
 fractions-ctor-one-arg	proven	Lib/fractions.py	Fraction.__new__
 fractions-ctor-zero-denominator	refuted	Lib/fractions.py	Fraction.__new__
