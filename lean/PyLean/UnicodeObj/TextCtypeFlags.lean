@@ -4,7 +4,7 @@ import PyLean.UnicodeObj.TextProps
 `_PyUnicode_IsAlpha`, `_PyUnicode_IsPrintable` and `_PyUnicode_IsCaseIgnorable`
 (`Objects/unicodectype.c:151-156`, `:272-277`, `:282-287`): one flag of the type record that
 `gettyperecord` finds, `ALPHA_MASK` 0x01, `PRINTABLE_MASK` 0x400 and `CASE_IGNORABLE_MASK`
-0x1000 (`:13`, `:21`, `:23`). The model (`Ctype.lean`) reads the generated tables of
+0x1000 (`:14`, `:22`, `:24`). The model (`Ctype.lean`) reads the generated tables of
 `unicodetype_db.h` as the C code does.
 
 What pins each flag test. `Tools/unicode/makeunicodedata.py` sets ALPHA for the categories
