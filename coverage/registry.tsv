@@ -2847,6 +2847,9 @@ unicodeobj-format-percent-arg-format	proven	Objects/unicode_format.c	unicode_for
 unicodeobj-format-percent-arg-output	proven	Objects/unicode_format.c	unicode_format_arg_output
 unicodeobj-format-percent-str-bytes-field	proven	Objects/unicode_format.c	unicode_format_arg_output
 unicodeobj-format-percent-no-directive	proven	Objects/unicode_format.c	
+unicodeobj-format-percent-arg-parse	proven	Objects/unicode_format.c	unicode_format_arg_parse
+unicodeobj-format-percent-arg	proven	Objects/unicode_format.c	unicode_format_arg
+unicodeobj-format-percent-format	proven	Objects/unicode_format.c	PyUnicode_Format
 unicodeobj-text-ctype-ascii	proven	Objects/unicodectype.c	
 unicodeobj-text-case-ascii-fast-path	proven	Objects/unicodeobject.c	ascii_upper_or_lower,do_upper,do_lower,do_upper_or_lower,do_casefold
 unicodeobj-text-case-output-bound	proven	Objects/unicodeobject.c	do_upper,do_lower,do_casefold,lower_ucs4

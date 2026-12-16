@@ -4,6 +4,7 @@ import PyLean.UnicodeObj.FormatFloat
 import PyLean.UnicodeObj.FormatPercentProps
 import PyLean.UnicodeObj.FormatPercentArg
 import PyLean.UnicodeObj.FormatPercentBytes
+import PyLean.UnicodeObj.FormatPercentLoop
 import PyLean.UnicodeObj.FormatStrProps
 import PyLean.UnicodeObj.StrFormatDoc
 import PyLean.UnicodeObj.IntFormatDoc
@@ -352,9 +353,27 @@ def formatEntries : List Entry := [
     notes := "Checked on 3.15.2: (fmt % v).encode() == fmt.encode() % v for 165760 int/float/flag/width/precision combinations." },
   { id := "unicodeobj-format-percent-no-directive", pyFile := "Objects/unicode_format.c"
     pyFns := []
-    statement := "A format with no % gives itself for an empty tuple, and raises 'not all arguments converted' for a non-empty one."
+    statement := "A format with no % (shorter than 2**47, the stated writer limit) gives itself for an empty tuple, and raises 'not all arguments converted' for a non-empty one."
     source := "printf-style formatting, Doc/library/stdtypes.rst"
-    status := .proven, prop := ``PercentNoDirective, thm := some ``percentNoDirective_proven }
+    status := .proven, prop := ``PercentNoDirective, thm := some ``percentNoDirective_proven },
+  { id := "unicodeobj-format-percent-arg-parse", pyFile := "Objects/unicode_format.c"
+    pyFns := ["unicode_format_arg_parse"]
+    statement := "For every context, position and text after a %, unicode_format_arg_parse ends the directive where dirSyn says from the text alone (the key up to the first ) at which the parentheses opened since the ( are balanced, the flag run, * or digits, . with * digits or nothing, one h l L, the conversion character) and gives it the meaning dirEval says, errors included and in order: 'format requires a mapping', 'stray % or incomplete format key', the mapping lookup, 'format requires a parenthesised mapping key', digits past PY_SSIZE_T_MAX (width) or INT_MAX (precision), * with a key, a * that is not an int or does not fit (width: Py_ssize_t other than PY_SSIZE_T_MIN, its size with - set when negative; precision: a C int, 0 when negative), and 'stray %' when the format ends first. The model's fuel (characters left + 1) is always enough."
+    source := "Doc/library/stdtypes.rst, printf-style String Formatting (the order of the parts); unicode_format.c:464-671"
+    status := .proven, prop := ``PercentArgParseSpec, thm := some ``percentArgParseSpec_proven
+    notes := "Wrong functions rejected on 3.15.2 values (wrongArgParse_rejected, argParse_cpython): key to the first ), precision bounded by PY_SSIZE_T_MAX, 0 not a flag, h/l/L not skipped, a negative * precision refused." },
+  { id := "unicodeobj-format-percent-arg", pyFile := "Objects/unicode_format.c"
+    pyFns := ["unicode_format_arg"]
+    statement := "For every format length, writer position, text after a % and context, unicode_format_arg writes one % for %%, through the writer check; otherwise it reads the directive as dirSyn/dirEval say (% at its position), converts it with unicode_format_arg_format at the position of the conversion character, writes what the conversion wrote itself through the writer check for exactly its characters and the rest through unicode_format_arg_output, then raises 'not all arguments converted' for mapping arguments with an argument left, and hands on the context."
+    source := "Doc/library/stdtypes.rst, printf-style String Formatting; unicode_format.c:975-1027"
+    status := .proven, prop := ``PercentArgSpec, thm := some ``percentArgSpec_proven
+    notes := "Wrong functions rejected on 3.15.2 values (wrongArg_rejected, formatArg_cpython): no %% case, the % position one too far, the conversion character reported at the %, the context not handed on. The mapping check (:1019-1024) cannot fire with the contexts PyUnicode_Format makes (arglen -1 or -3), so no input rejects its absence; it is stated as written." },
+  { id := "unicodeobj-format-percent-format", pyFile := "Objects/unicode_format.c"
+    pyFns := ["PyUnicode_Format"]
+    statement := "For every format and arguments, str % args is docPercentFormat: the format cut into literal runs, %% and directives (where each ends from the text alone), run in order, each literal run through one writer check; a tuple or tuple subclass hands out its items (%T naming the subclass), a mapping that is neither tuple nor str is looked up by %(key), anything else is one argument; at the end an argument left over raises 'not all arguments converted during string formatting (required N, got M)', a lone argument counting as one, unless the arguments are a mapping."
+    source := "Doc/library/stdtypes.rst, printf-style String Formatting; unicode_format.c:1031-1114"
+    status := .proven, prop := ``PercentFormatSpec, thm := some ``percentFormatSpec_proven
+    notes := "Wrong functions rejected on 3.15.2 values (wrongFormat_rejected, format_cpython): the final counts as stored, a mapping not exempt, a str taken as a mapping, only an exact tuple handing out items." }
 ]
 
 end PyLean.UnicodeObj
