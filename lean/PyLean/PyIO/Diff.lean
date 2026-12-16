@@ -14,6 +14,7 @@ import PyLean.PyIO.Cookie
 import PyLean.PyIO.RWPair
 import PyLean.PyIO.FileIODiff
 import PyLean.PyIO.DelegDiff
+import PyLean.PyIO.StringState
 
 /-! Differential-testing handler for `pyio` cases (`"mod": "pyio"`).
 
@@ -224,6 +225,24 @@ def getPOp (j : Json) : Except String POp := do
   | "close" => return .close | "isatty" => return .isatty | "closed" => return .closed
   | o => throw s!"unknown op {o}"
 
+/-- An operation of `SX.XOp` (`difftest/pyio_sstate_diff.py`). -/
+def getSXOp (j : Json) : Except String SX.XOp := do
+  match ← getStr j "op" with
+  | "init" => return .init (← getOptNats j "v") (← getOptNats j "nl")
+  | "read" => return .read (← getOptInt j "n")
+  | "readline" => return .readline (← getOptInt j "n")
+  | "write" => return .write (← getNats j "b")
+  | "seek" => return .seek (← getInt j "pos") (← getInt j "whence")
+  | "tell" => return .tell
+  | "truncate" => return .truncate (← getOptInt j "n")
+  | "getvalue" => return .getvalue
+  | "close" => return .close
+  | "next" => return .next
+  | "closed" => return .closed
+  | "line_buffering" => return .lineBuffering
+  | "newlines" => return .newlines
+  | o => throw s!"unknown op {o}"
+
 def run (fn : String) (j : Json) : Except String Json := do
   match fn with
   | "bytesio_c" | "bytesio_py" =>
@@ -235,6 +254,9 @@ def run (fn : String) (j : Json) : Except String Json := do
     let nl ← getOptNats j "newline"
     let ops ← ((← (← field j "ops").getArr?).mapM getSOp)
     return encRun (if fn = "stringio_c" then runSC init nl ops.toList else runSPy init nl ops.toList)
+  | "sstate_c" =>
+    let ops ← (← (← field j "ops").getArr?).toList.mapM getSXOp
+    return encRun (SX.run SX.noFail (← getBool j "exact") ops)
   | "ratio" =>
     return encPy toJson (.ok (dTrunc (dMulNat (dDiv (← getNat j "a") (← getNat j "b")) (← getNat j "c"))) : Py Nat)
   | "cookie_pack" =>
