@@ -8,6 +8,8 @@ import PyLean.TypeObj.ExcPropsSetstateC
 import PyLean.TypeObj.ExcPropsUnicode2
 import PyLean.TypeObj.ExcPropsUnicode3
 import PyLean.TypeObj.ExcPropsSplitTotal
+import PyLean.TypeObj.ExcPropsCapi2
+import PyLean.TypeObj.ExcBaseStrC
 
 /-!
 The registry of `Objects/exceptions.c` (CPython 3.15.2; line numbers are that file's). The
@@ -488,7 +490,64 @@ def excEntries : List Entry := [
   r "typeobj-exc-same-metadata-notes" ["is_same_exception_metadata", "_PyExc_PrepReraiseStar", "exception_group_projection"]
     "Two exceptions that is_same_exception_metadata calls the same have the same __notes__."
     "exceptions.c:1589 compares notes; PEP 678 defines notes as __notes__" ``SameMetadataComparesNotes ``sameMetadataComparesNotes_refuted
-    "typeobj-exc-except-star-drops-notes"
+    "typeobj-exc-except-star-drops-notes",
+  -- Whole-body statements (ExcPropsStrRepr, ExcPropsOsNew, ExcPropsCapi2) and the
+  -- reference-counted BaseException_str/repr (ExcBaseStrC).
+  p "typeobj-exc-str-whole" ["BaseException_str"]
+    "For every rt: str(e) is '' with no args and no call, the result or raise of PyObject_Str(args[0]) with one, of PyObject_Str(args) with two or more."
+    "exceptions.c:162-182; BaseException.args docs" ``BaseExceptionStrWhole ``baseExceptionStrWhole_proven,
+  p "typeobj-exc-repr-whole" ["BaseException_repr"]
+    "For every rt: repr(e) is Name(repr(args[0])) with one argument and Name + repr(args) otherwise, Name being tp_name after its last dot read before the repr runs; a raise of the repr is the result."
+    "exceptions.c:184-202; _PyType_Name, typeobject.c:1543-1554" ``BaseExceptionReprWhole ``baseExceptionReprWhole_proven,
+  p "typeobj-exc-keyerror-str-whole" ["KeyError_str"]
+    "For every rt: str(KeyError(k)) is the result or raise of repr(k); no args give '' with no call, two or more PyObject_Str of the tuple."
+    "comment at exceptions.c:3021-3029; KeyError_str :3018-3035" ``KeyErrorStrWhole ``keyErrorStrWhole_proven,
+  p "typeobj-exc-importerror-repr" ["ImportError_repr"]
+    "For every rt: with neither name nor path set, BaseException_repr; otherwise that repr without its ')', then name=repr(name) if name is set in the world the repr left, then path=repr(path) if path is set after that, each after ', ' when an argument or name precedes it, then ')'; the first raise is the result."
+    "exceptions.c:1928-1981" ``ImportErrorReprWhole ``importErrorReprWhole_proven,
+  p "typeobj-exc-oserror-new" ["OSError_new"]
+    "OSError_new: with oserror_use_init the object has empty args whatever is passed; otherwise a keyword is the tp_name TypeError; the class is errnomap[errno] only on OSError itself with an int errno (OSError when absent; a raising __hash__/__eq__ is the result); the fields are those of oserror_init, and BlockingIOError's int third argument is characters_written with args kept or the PyNumber_AsSsize_t ValueError."
+    "exceptions.c:2204-2269, oserror_parse_args :2067-2121, oserror_init :2124-2178" ``OsErrorNewWhole ``osErrorNewWhole_proven,
+  p "typeobj-exc-oserror-reduce-whole" ["OSError_reduce"]
+    "OSError.__reduce__ is (type, args[, __dict__]) with args (a, b, filename) or (a, b, filename, None, filename2) when args has two items and filename is set, and self->args otherwise; it never raises or changes the world."
+    "exceptions.c:2392-2431" ``OsErrorReduceWhole ``osErrorReduceWhole_proven,
+  p "typeobj-exc-unicode-getparams" ["_PyUnicodeError_GetParams"]
+    "_PyUnicodeError_GetParams: a NULL object, or one not bytes (as_bytes) or str, is the TypeError of as_unicode_error_attribute; otherwise start is clipped into [0, max(0, n-1)], end into [min(1, n), n], slen = max(0, end-start), so start + slen <= n and a nonempty slice starts inside the object."
+    "exceptions.c:3382-3431, 3065-3098, 3242-3337" ``UnicodeGetParamsWhole ``unicodeGetParamsWhole_proven,
+  p "typeobj-exc-traceback-get" ["BaseException___traceback___get_impl"]
+    "e.__traceback__ reads the field (None for NULL), None on a fresh exception, and the value the setter stored."
+    "exceptions.c:373-381" ``TracebackGetWhole ``tracebackGetWhole_proven,
+  p "typeobj-exc-context-get" ["BaseException___context___get_impl"]
+    "e.__context__ reads the field (None for NULL), None on a fresh exception, and the value the setter accepted."
+    "exceptions.c:420-428" ``ContextGetWhole ``contextGetWhole_proven,
+  p "typeobj-exc-cause-get" ["BaseException___cause___get_impl"]
+    "e.__cause__ reads the field (None for NULL), None on a fresh exception, and the value the setter accepted."
+    "exceptions.c:464-472" ``CauseGetWhole ``causeGetWhole_proven,
+  p "typeobj-exc-capi-set-traceback" ["PyException_SetTraceback"]
+    "PyException_SetTraceback: NULL and a non-traceback non-None are the setter's TypeErrors with nothing changed; a traceback is stored and None clears the field, read back by PyException_GetTraceback."
+    "exceptions.c:525-533, 391-412" ``PyExceptionSetTracebackWhole ``pyExceptionSetTracebackWhole_proven,
+  p "typeobj-exc-capi-set-args" ["PyException_SetArgs"]
+    "PyException_SetArgs replaces args and no other field; PyException_GetArgs then returns the new tuple."
+    "exceptions.c:585-592" ``PyExceptionSetArgsWhole ``pyExceptionSetArgsWhole_proven
+    "The argument is a tuple, the documented use; the model's args is a list of items.",
+  p "typeobj-exc-capi-add-note" ["_PyException_AddNote"]
+    "_PyException_AddNote: a non-exception is TypeError with the full tp_name; then the clinic wrapper's str check, a raising __notes__ lookup, the not-a-list TypeError, or the note appended."
+    "exceptions.c:4645-4658; Objects/clinic/exceptions.c.h:96-98" ``PyExceptionAddNoteWhole ``pyExceptionAddNoteWhole_proven,
+  r "typeobj-exc-str-no-crash" ["BaseException_str"]
+    "From every reachable state, whatever e.args assignments a __str__ of args[0] makes, BaseException_str never reads a freed object."
+    "invariant: no crash from pure-Python code" ``BaseStrC.BaseExceptionStrNoCrash ``BaseStrC.baseExceptionStrNoCrash_refuted
+    "typeobj-exc-str-borrowed-arg-free"
+    "Counterexample: e = Exception(S()) where S.__str__ runs e.args = () and returns 1; PyObject_Str formats %T with the freed item.",
+  r "typeobj-exc-repr-no-crash" ["BaseException_repr"]
+    "From every reachable state, BaseException_repr never reads a freed object."
+    "invariant: no crash from pure-Python code" ``BaseStrC.BaseExceptionReprNoCrash ``BaseStrC.baseExceptionReprNoCrash_refuted
+    "typeobj-exc-str-borrowed-arg-free"
+    "Counterexample: the same state with __repr__; the %R of PyUnicode_FromFormat is PyObject_Repr of the borrowed item.",
+  r "typeobj-exc-keyerror-str-no-crash" ["KeyError_str"]
+    "From every reachable state, KeyError_str never reads a freed object."
+    "invariant: no crash from pure-Python code" ``BaseStrC.KeyErrorStrNoCrash ``BaseStrC.keyErrorStrNoCrash_refuted
+    "typeobj-exc-str-borrowed-arg-free"
+    "Counterexample: KeyError(S()) with the same __repr__.",
 ]
 
 end PyLean.TypeObj

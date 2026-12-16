@@ -453,28 +453,32 @@ def baseExceptionRepr (rt : Rt) (v : Val) : M Val := do
     let r ← rt.repr (.tuple xs)
     pure (.str (name ++ r))
 
-/-- `ImportError_repr`, `Objects/exceptions.c:1928`: the repr of the args, with its `)` dropped,
-then `name=` and `path=`. -/
+/-- `ImportError_repr`, `Objects/exceptions.c:1928-1981`. `hasargs` is read first (`:1930`)
+and `name` and `path` are tested for NULL (`:1932-1934`); otherwise the repr of
+`BaseException_repr` (`:1939`) is written without its last character, the `)` (`:1943-1944`).
+`exc->name` is then read again where it is used (`:1950-1960`), and `exc->path` after that
+(`:1961-1970`): a `__repr__` run by an earlier step may have set or deleted either. -/
 def importErrorRepr (rt : Rt) (v : Val) : M Val := do
   let w ← getW
-  let d := excDataOf w v
   let hasargs := !(excArgs w v).isEmpty
-  match memGet d "name", memGet d "path" with
-  | none, none => baseExceptionRepr rt v
-  | name, path =>
+  let d := excDataOf w v
+  if (memGet d "name").isNone && (memGet d "path").isNone then baseExceptionRepr rt v
+  else
     let r ← baseExceptionRepr rt v
     let head := match r with
       | .str s => String.ofList (s.toList.dropLast)
       | _ => ""
-    let (s1, hasargs) ← match name with
-      | some n =>
+    let w1 ← getW
+    let (s1, hasargs) ← match memGet (excDataOf w1 v) "name" with
+      | some n => do
         let nr ← rt.repr n
-        pure (head ++ (if hasargs then ", " else "") ++ s!"name={nr}", true)
+        pure (head ++ (if hasargs then ", " else "") ++ "name=" ++ nr, true)
       | none => pure (head, hasargs)
-    let s2 ← match path with
-      | some p =>
+    let w2 ← getW
+    let s2 ← match memGet (excDataOf w2 v) "path" with
+      | some p => do
         let pr ← rt.repr p
-        pure (s1 ++ (if hasargs then ", " else "") ++ s!"path={pr}")
+        pure (s1 ++ (if hasargs then ", " else "") ++ "path=" ++ pr)
       | none => pure s1
     pure (.str (s2 ++ ")"))
 
@@ -649,6 +653,12 @@ def pyExceptionGetArgs (w : World) (self : Val) : Val := .tuple (excArgs w self)
 /-- `PyException_SetArgs`, `Objects/exceptions.c:586`. -/
 def pyExceptionSetArgs (self : Val) (args : List Val) : M Unit :=
   excUpdate self fun d => { d with args := args }
+
+/-- `PyException_SetTraceback`, `Objects/exceptions.c:525-533`: `BaseException___traceback___set_impl`
+under the object's critical section; `0` is success and `-1` the raise. `tb` is a `PyObject *`
+and may be NULL (`none`). -/
+def pyExceptionSetTraceback (self : Val) (tb : Option Val) : M Unit :=
+  baseExceptionTracebackSet self tb
 
 /-- `PyExceptionClass_Name`, `Objects/exceptions.c:595`. -/
 def pyExceptionClassName (w : World) (t : Addr) : String := tpName w t
