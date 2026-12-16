@@ -1430,6 +1430,7 @@ json-strict-literal	proven	Lib/json/decoder.py	py_scanstring,scanstring_unicode
 json-ensure-ascii-output	proven	Lib/json/encoder.py	JSONEncoder.encode,py_encode_basestring_ascii,ascii_escape_unicode,ascii_escape_unichar
 json-int-literal	proven	Lib/json/scanner.py	py_make_scanner,_match_number_unicode
 json-loads-api-twins	proven	Lib/json/__init__.py	loads,load,detect_encoding
+json-module-getattr	proven	Lib/json/__init__.py	__getattr__
 json-loads-rejects	proven	Lib/json/__init__.py	loads
 json-loads-fast-path	proven	Lib/json/__init__.py	loads,JSONDecoder.__init__
 json-load-read	proven	Lib/json/__init__.py	load,loads
@@ -2190,6 +2191,8 @@ longobj-hash	proven	Objects/longobject.c	long_hash
 longobj-bit-count	proven	Objects/longobject.c	int_bit_count_impl,popcount_digit
 bool-twins	proven	Objects/boolobject.c	bool_new,bool_vectorcall
 bool-repr-invert	proven	Objects/boolobject.c	bool_invert
+bool-repr	proven	Objects/boolobject.c	bool_repr
+bool-from-long	proven	Objects/boolobject.c	PyBool_FromLong
 bool-ops	proven	Objects/boolobject.c	bool_and,bool_or,bool_xor
 longobj-export-writer	proven	Objects/longobject.c	PyLongWriter_Create,PyLongWriter_Finish
 longobj-writer	proven	Objects/longobject.c	PyLongWriter_Create,PyLongWriter_Finish
@@ -2869,6 +2872,9 @@ unicodeobj-format-str-field-name-split	proven	Objects/stringlib/unicode_format.h
 unicodeobj-format-str-format-map-twin	proven	Objects/stringlib/unicode_format.h	do_string_format_map,get_field_object
 unicodeobj-format-str-parser-iter	proven	Objects/stringlib/unicode_format.h	formatteriter_next,formatter_parser
 unicodeobj-text-ctype-ascii	proven	Objects/unicodectype.c	
+unicodeobj-ctype-isalpha	proven	Objects/unicodectype.c	_PyUnicode_IsAlpha
+unicodeobj-ctype-isprintable	proven	Objects/unicodectype.c	_PyUnicode_IsPrintable
+unicodeobj-ctype-iscaseignorable	proven	Objects/unicodectype.c	_PyUnicode_IsCaseIgnorable
 unicodeobj-text-case-ascii-fast-path	proven	Objects/unicodeobject.c	ascii_upper_or_lower,do_upper,do_lower,do_upper_or_lower,do_casefold
 unicodeobj-text-case-output-bound	proven	Objects/unicodeobject.c	do_upper,do_lower,do_casefold,lower_ucs4
 unicodeobj-text-final-sigma-regex	refuted	Objects/unicodeobject.c	handle_capital_sigma
@@ -4103,6 +4109,8 @@ pygrammar-ast-splitlines	proven	Lib/ast.py
 pygrammar-ast-pad-whitespace	proven	Lib/ast.py	_pad_whitespace
 pygrammar-ast-docstring-twins	proven	Lib/ast.py	_PyAST_GetDocString
 pygrammar-ast-literal-eval	proven	Lib/ast.py	
+pygrammar-check-validate-constant	proven	Python/ast.c	validate_constant
+pygrammar-check-expr-context-name	proven	Python/ast.c	expr_context_name
 pygrammar-check-try-twin	refuted	Python/ast.c	
 pygrammar-check-no-null-deref	refuted	Python/ast.c	
 pygrammar-check-null-sites	proven	Python/ast.c	validate_pattern,validate_patterns,_PyAST_Validate
@@ -4899,6 +4907,7 @@ textlibs-string-substitute	proven	Lib/string/__init__.py	Template.substitute,Tem
 textlibs-string-safe-substitute	proven	Lib/string/__init__.py	Template.safe_substitute,Template.__init__
 textlibs-string-is-valid	proven	Lib/string/__init__.py	Template.is_valid
 textlibs-string-get-identifiers	proven	Lib/string/__init__.py	Template.get_identifiers
+textlibs-string-format-field	proven	Lib/string/__init__.py	Formatter.format_field
 textlibs-string-format	proven	Lib/string/__init__.py	Formatter.format
 textlibs-string-vformat	proven	Lib/string/__init__.py	Formatter.vformat
 textlibs-string-vformat-loop	proven	Lib/string/__init__.py	Formatter._vformat
