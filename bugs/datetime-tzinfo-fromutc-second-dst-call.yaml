@@ -51,7 +51,7 @@ possible_fix: |
   Skip the second dst() call in C when delta is zero, or accept the difference.
 reproduces:
   python3 (3.15.2): REPRODUCED
-  main (3.16.0a2+dev, vendor/cpython-main/python.exe): NOT RUN (the producer left a placeholder; the reviewer does not execute Python). tzinfo_fromutc and _pydatetime's tzinfo.fromutc are byte-identical in vendor/cpython-main, so it is expected to reproduce; run it before quoting a main result.
+  main (3.16.0a2+dev, vendor/cpython-main/python.exe on the pod): REPRODUCED datetime-tzinfo-fromutc-second-dst-call (run 2026-12-15).
 duplicates:
   issues:
     - {number: 67788, state: closed, relation: "related (bpo-23600, 2015): the C fromutc had diverged from the Python algorithm and was fixed to test dst rather than delta before the second addition; the unconditional second dst() call stayed"}
