@@ -1863,6 +1863,8 @@ PCT_OBJS = [0, 1, -1, 7, 255, -255, 65, 2 ** 63, -2 ** 63, 10 ** 30, 10 ** 4300,
 def pct_enc(o):
     if o is None:
         return {"t": "none"}
+    if isinstance(o, dict):
+        return {"t": "dict", "items": [[cps_of(k), pct_enc(v)] for k, v in o.items()]}
     if isinstance(o, bool):
         return {"t": "bool", "v": o}
     if isinstance(o, int):
@@ -1876,6 +1878,8 @@ def pct_dec(j):
     t = j["t"]
     if t == "none":
         return None
+    if t == "dict":
+        return {s_of(k): pct_dec(v) for k, v in j["items"]}
     if t == "bool":
         return j["v"]
     if t == "int":
@@ -1987,6 +1991,63 @@ def run_fmt_percent(c):
     else:
         args = pct_dec(a["item"])
     return cps_of(s_of(c["fmt"]) % args)
+
+
+# A dict as the whole args, given as one object ({"k": "single"} with a dict item, which the handler
+# reads as a dict), as {"k": "dict"}, as an item of a tuple and as a value of a dict: PyMapping_Check
+# holds for every dict, used with keys or not (unicode_format.c:1062), so '' % {} is ''.
+PCT_DICT_FMTS = ["", "x", "%%", "%s", "%r", "%a", "%5s", "%-8r", "%d", "%x", "%c", "%f", "%s %s", "%*d",
+                 "%(a)s", "%(b)r", "%(a)s %(b)s", "%(a)d", "x%(a)sy", "%(a)s%%", "%(", "%(a)s %s", "%s%(a)s"]
+PCT_DICT_VALS = [0, 1, -7, 2.5, "", "v", "é", None, True, 10 ** 4300, 1e300]
+
+
+def pct_dict(rng, depth=0):
+    d = {}
+    for k in rng.sample(["a", "b", "", "(a)"], rng.randint(0, 3)):
+        d[k] = pct_dict(rng, depth + 1) if depth == 0 and rng.random() < 0.15 else rng.choice(PCT_DICT_VALS)
+    return d
+
+
+@gen("format", 3)
+@gen("percent", 4)
+def gen_fmt_percent_dict(rng):
+    fmt = rng.choice(["", "ab"]) + rng.choice(PCT_DICT_FMTS) + rng.choice(["", " ", "%%"])
+    r = rng.random()
+    if r < 0.4:
+        args = {"k": "single", "item": pct_enc(pct_dict(rng))}
+    elif r < 0.6:
+        args = {"k": "dict", "items": pct_enc(pct_dict(rng))["items"]}
+    elif r < 0.85:
+        items = [pct_dict(rng) if rng.random() < 0.6 else rng.choice(PCT_DICT_VALS) for _ in range(rng.randint(0, 3))]
+        args = {"k": "tuple", "items": [pct_enc(o) for o in items]}
+    else:
+        args = {"k": "single", "item": pct_enc(rng.choice(PCT_DICT_VALS))}
+    return {"mod": "unicodeobj", "fn": "fmt_percent", "fmt": cps_of(fmt), "args": args}
+
+
+def _pct_once(fmt, args, fn="fmt_percent"):
+    ONCE.append(("percent", {"mod": "unicodeobj", "fn": fn, "fmt": cps_of(fmt), "args": args}))
+
+
+for _f, _d in [("", {}), ("%s", {}), ("%(a)s", {"a": 1}), ("x", {}), ("%(a)s", {}), ("%d", {}),
+               ("%(a)s", {"a": {}}), ("%s %s", {}), ("%*d", {})]:
+    _pct_once(_f, {"k": "single", "item": pct_enc(_d)})
+    _pct_once(_f, {"k": "dict", "items": pct_enc(_d)["items"]})
+for _f, _t in [("%s", ({},)), ("%d", ({},)), ("%r", ({"a": 1},)), ("", ())]:
+    _pct_once(_f, {"k": "tuple", "items": [pct_enc(o) for o in _t]})
+# '' % [], '%s' % [], a dict subclass, and a class with __getitem__ (and keys, unused by %)
+_PCT_LIST = {"k": "mapping", "self": {"t": "obj", "name": "list", "base": {"k": "object"},
+                                      "repr": {"ret": {"t": "str", "s": cps_of("[1, 2]")}}},
+             "items": [], "missing": {"exc": "TypeError", "msg": "list indices must be integers or slices, not str"},
+             "py": "list"}
+for _f in ["", "%s", "%(a)s"]:
+    _pct_once(_f, _PCT_LIST, "fmt_percent_obj")
+    _pct_once(_f, {"k": "mapping", "py": "dictsub", "items": [[cps_of("a"), {"ok": pct_enc(2)}]], "missing": None,
+                   "self": {"t": "obj", "name": "D", "base": {"k": "object"},
+                            "repr": {"ret": {"t": "str", "s": cps_of("{'a': 2}")}}}}, "fmt_percent_obj")
+    _pct_once(_f, {"k": "mapping", "py": "cls", "items": [[cps_of("a"), {"ok": pct_enc("Ma")}]], "missing": None,
+                   "self": {"t": "obj", "name": "M", "base": {"k": "object"},
+                            "repr": {"ret": {"t": "str", "s": cps_of("<M>")}}}}, "fmt_percent_obj")
 
 
 # `%` with objects of classes: __str__, __repr__, __index__, __int__ and __float__ that raise or
