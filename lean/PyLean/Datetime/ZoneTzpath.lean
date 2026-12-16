@@ -388,7 +388,7 @@ def validKey (fs : Fs) (fpath : Str) : Bool := fs.head4 fpath == some [84, 90, 1
 /-- A triple `os.walk` yields. -/
 abbrev Triple := Str × List Str × List Str
 
-/-- `os.walk(top)`, `Lib/os.py:315-446`, top-down, `onerror=None`, `followlinks=False`: the stack
+/-- `os.walk(top)`, `Lib/os.py:315-447`, top-down, `onerror=None`, `followlinks=False`: the stack
 (its top first), the triples yielded so far, and the exception it ends with. `hook root dirs` is
 what the caller leaves in `dirnames` after the `yield`. -/
 def walkGo (fs : Fs) (hook : Str → List Str → List Str) :
@@ -405,7 +405,7 @@ def walkGo (fs : Fs) (hook : Str → List Str → List Str) :
       let dirs := hook top dirs                                              -- :436
       let acc := acc ++ [(top, dirs, nondirs)]
       let pre := joinS top []                                                -- :439
-      -- :440-446: pushed in reverse, so popped in order
+      -- :440-447: pushed in reverse, so popped in order
       let subs := (dirs.map (pre ++ ·)).filter (fun p => !fs.islink p)
       walkGo fs hook n (subs ++ rest) acc
 
