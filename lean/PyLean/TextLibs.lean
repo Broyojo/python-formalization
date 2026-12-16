@@ -4,6 +4,7 @@ import PyLean.TextLibs.StructPack2
 import PyLean.TextLibs.BinasciiEq3
 import PyLean.TextLibs.BinasciiA85
 import PyLean.TextLibs.BinasciiB32c
+import PyLean.TextLibs.BinasciiB32d
 import PyLean.TextLibs.BinasciiCrc
 import PyLean.TextLibs.CsvRoundTrip
 import PyLean.TextLibs.ReParseProps
@@ -1363,6 +1364,19 @@ def elementPathEntries : List Entry := [
     prop := ``Etree.PositionNoRaise, thm := some ``Etree.positionNoRaise_refuted
     bug := some "textlibs-elementpath-position-comment"
     notes := "A Comment child: prepare_predicate passes its function tag to parent.findall (:336), and iterfind slices it (:369): TypeError." }
+]
+
+def binasciiExactEntries : List Entry := [
+  { id := "textlibs-binascii-base64-exact", pyFile := "Modules/binascii.c", pyFns := ["binascii_a2b_base64_impl"]
+    statement := "a2b_base64(s, strict_mode=, padded=, alphabet=, ignorechars=, canonical=) is spec64 for every byte string and every option with a 64-byte alphabet: the skipped bytes taken out, then (with '=' ignored) the first byte that is neither data nor pad refused, else the data decoded with the pads after the last one; or (strict, '=' not ignored) data, pads, next byte read with each strict message; and the Invalid (n) / Incorrect padding / Non-zero padding bits end checks."
+    source := "Modules/binascii.c:750-942; docs of a2b_base64 (strict_mode, padded, ignorechars, canonical)", status := .proven
+    prop := ``B64Exact, thm := some ``b64Exact_proven
+    notes := "spec64 (TextLibs/BinasciiB64e.lean) is written without the loop: filter, takeWhile/dropWhile, find?. 120k random 3.15.2 cases (both alphabets, every strict/padded/ignorechars/canonical, pads and junk interleaved) agree with a Python transcription of it. Wrong bodies rejected on 3.15.2 by decide witnesses: pads reset at an ignored byte (b'AA=\\n=' -> b'\\x00'), an ignored byte refused inside a group (b'A\\nA=='), Excess data / Discontinuous swapped (b'AA==A', b'AA=A'), Padding not allowed / Only base64 swapped." },
+  { id := "textlibs-binascii-base32-exact", pyFile := "Modules/binascii.c", pyFns := ["binascii_a2b_base32_impl"]
+    statement := "a2b_base32(s, padded=, alphabet=, ignorechars=, canonical=) is spec32 for every byte string and every option with a 32-byte alphabet: the skipped bytes taken out, then (with '=' in ignorechars) the first byte that is neither data nor pad refused, else the data decoded with the pads counted since the last whole group of eight; or data, pads, next byte read with each message; and the Invalid (n) / Incorrect padding / Non-zero padding bits end checks."
+    source := "Modules/binascii.c:1657-1858; docs of a2b_base32 (padded, ignorechars, canonical)", status := .proven
+    prop := ``B32Exact, thm := some ``b32Exact_proven
+    notes := "spec32 (TextLibs/BinasciiB32d.lean) is written without the loop. 120k random 3.15.2 cases agree with a Python transcription of it. The pad count with '=' ignored is the defect textlibs-binascii-base32-ignored-pad-counts, pinned as it is. Wrong bodies rejected on 3.15.2 by decide witnesses: pads reset or refusal at an ignored byte (b'AA==n====', b'AnAAAAAA=' with ignorechars=b'n'), Excess data / Discontinuous swapped, Padding not allowed / Only base32 swapped, the count reset after each data character (b'AAAA=AAA') or never (b'AAAA====AAAAAAAA')." }
 ]
 
 def entries : List Entry := [
@@ -4669,6 +4683,6 @@ def entries : List Entry := [
     source := ":1529-1579 (docstring obs-local-part = word *(\".\" word))", status := .proven
     prop := ``PyLean.TextLibs.Email.ObsLocalPartFull, thm := some ``PyLean.TextLibs.Email.obsLocalPartFull_proven
     notes := "EmailLex.lean obsLocalLoop/getObsLocalPart (difftested in the email area), EmailAccessAddr.lean (obsLoop_shape by induction on the loop), EmailAccessGen.lean (obsLoop_defects: the loop adds only its three defects; olpFinish_eq; obsLoop_rd by induction on the loop, with getWord_ty/getCfws_ty for the element types). Wrong functions: dropping the CFWS alternative of the trailing check (:1572-1574) fails ObsLocalEdgeSpec on 'a. ' (3.15.2 flags it); resetting last_non_ws_was_dot on CFWS fails 'a. .b' and ObsLocalRepeatSpec; dropping its reset after get_word (:1556) flags 'a.b.c' and fails ObsLocalRepeatSpec; dropping the reset after a misplaced backslash (:1549) fails it on 'a.\\\\.b'; checking \"missing '.'\" only when len(obs_local_part) == 1 fails ObsLocalMissingSpec on 'a.b c' (obsLoop_md by induction on the loop), flagging after a dot fails 'a.b.c', not flagging after a misplaced backslash fails 'a.\\\\b', skipping the check before CFWS fails '\\\\(c)'; testing only obs_local_part[0] for a leading dot fails ' .a'; setting the type without defects fails the general statement. EmailObsStop.lean (ObsLocalStopSpec: olpLoop_ok/olpLoop_run/olpLoop_fail/olpLoop_err by induction on the loop and its runs). Wrong functions for the stop: `while value:` (dropping the PHRASE_ENDS test of :1534) raises from get_word on '@b' for 'a@b', which no OlpFail allows and the run refutes; returning '' as the remainder fails the run statement and 'a@b'; stopping at a backslash fails '\\\\@x'; raising at a CFWS_LEADER instead of calling get_cfws fails the converse. EmailObsStop.lean ObsLocalDefectsSpec (obsLoop_ds by induction on the loop: o.ds = olpDs false false o.kids ++ edge defects; olpDs_count_bs: the misplaced-backslash count equals the misplaced-special elements). Wrong functions: flagging only the first misplaced backslash gives 'BBa' one such defect (3.15.2 two), failing the sequence, the count and the run; moving the defect before the missing-'.' check or after the edges fails the order. Smoke-tested on 3.15.2." }
-] ++ plistReaderEntries ++ ntpathEntries ++ posixpathEntries ++ plistBinaryEntries ++ difflibHtmlEntries ++ urllibFinishEntries ++ fnmatchEntries ++ globEntries ++ shlexObjEntries ++ textwrapEntries ++ stringModEntries ++ reModEntries ++ elementPathEntries
+] ++ plistReaderEntries ++ ntpathEntries ++ posixpathEntries ++ plistBinaryEntries ++ difflibHtmlEntries ++ urllibFinishEntries ++ fnmatchEntries ++ globEntries ++ shlexObjEntries ++ textwrapEntries ++ stringModEntries ++ reModEntries ++ elementPathEntries ++ binasciiExactEntries
 
 end PyLean.TextLibs

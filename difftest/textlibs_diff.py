@@ -922,6 +922,67 @@ class BinasciiArea(Codec):
             c["d"] = d
             if isinstance(c["alpha"], dict) and "ty" in c["alpha"]:
                 c["alpha"] = {"nb": "int"}
+        if fn in ("a2b_base64", "a2b_base32", "a2b_base85", "a2b_ascii85") and r.random() < 0.5:
+            a = alpha_dec(c.get("alpha"))
+            c["d"] = {"b": cls.edge_text(r, fn, a if isinstance(a, bytes) else None)}
+        elif fn == "b2a_ascii85" and r.random() < 0.5:
+            c["d"] = cls.sprinkle(r, [r.randrange(256) for _ in range(r.choice(list(range(0, 21))))],
+                                  [0, 0, 0, 0, 32, 32, 32, 32], r.choice([0, 4, 8]))
+            c["wrapcol"] = r.choice(list(range(0, 13)) + [2**64 - 1, 2**64, -1])
+
+    @staticmethod
+    def sprinkle(r, b, pool, k):
+        """Insert up to k bytes of pool at random places, inside groups and pad runs too."""
+        b = list(b)
+        for _ in range(r.randint(0, k)):
+            b.insert(r.randint(0, len(b)), r.choice(pool))
+        return b
+
+    @classmethod
+    def edge_text(cls, r, fn, alpha):
+        """Edge-heavy decoder input: lengths around the group sizes, pads in every position, junk and
+        ignored bytes interleaved, groups that overflow 32 bits, 'z'/'y' anywhere, partial Adobe framing."""
+        junk = [10, 32, 13, 9, 0, 33, 61, 110, 126, 128, 255, 46]
+        if fn in ("a2b_base64", "a2b_base32"):
+            g = 4 if fn == "a2b_base64" else 8
+            n = r.choice(list(range(0, 2 * g + 5)) + [r.randint(0, 40)])
+            al = list(alpha) if alpha and len(alpha) == (64 if g == 4 else 32) else list(cls.B64 if g == 4 else cls.B32)
+            hi = al[-3:] if r.random() < 0.5 else al
+            b = [r.choice(hi) for _ in range(n)]
+            pads = r.choice([0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+            pos = len(b) if r.random() < 0.6 else r.randint(0, len(b))
+            b[pos:pos] = [61] * pads
+            if r.random() < 0.4:
+                b += [r.choice(al)] * r.randint(1, g + 1)
+            return cls.sprinkle(r, b, junk, r.choice([0, 0, 1, 2, 3]))
+        if fn == "a2b_base85":
+            al = list(alpha) if alpha and len(alpha) == 85 else list(binascii.BASE85_ALPHABET)
+            n = r.choice(list(range(0, 21)) + [r.randint(0, 40)])
+            b = [r.choice(al[-3:] if r.random() < 0.6 else al) for _ in range(n)]
+            if r.random() < 0.3:
+                k = r.randrange(0, 4) * 5
+                b[k:k] = [al[84]] * 5 if r.random() < 0.5 else [al[82], al[84], al[84], al[84], al[84]]
+            return cls.sprinkle(r, b, junk, r.choice([0, 0, 1, 2, 3]))
+        # a2b_ascii85
+        n = r.choice(list(range(0, 21)) + [r.randint(0, 40)])
+        hi = [117, 116, 115, 33, 34]
+        b = [r.choice(hi) if r.random() < 0.6 else r.randint(33, 117) for _ in range(n)]
+        for _ in range(r.choice([0, 0, 1, 2, 3])):
+            b.insert(r.randint(0, len(b)), r.choice([122, 121]))
+        if r.random() < 0.3:
+            k = r.randrange(0, 4) * 5
+            b[k:k] = [117] * 5 if r.random() < 0.5 else [115, 56, 87, 45, 33]
+        b = cls.sprinkle(r, b, junk + [60, 62, 126], r.choice([0, 0, 1, 2, 3]))
+        roll = r.random()
+        if roll < 0.25:
+            b = [60, 126] + b + [126, 62]
+        elif roll < 0.35:
+            b = b + [126, 62]
+        elif roll < 0.42:
+            b = [60, 126] + b + r.choice([[126], [62], [62, 126], [126, 62, 10]])
+        elif roll < 0.47:
+            b = [60] + b + [126, 62]
+        return b
 
     @staticmethod
     def spacey(r, d):
