@@ -4,7 +4,7 @@ priority: P5
 kind: twin-mismatch
 module: datetime
 files: [Lib/_pydatetime.py]
-functions: ["datetime._mktime", "datetime._local_timezone", "datetime.timestamp", "datetime.astimezone"]
+functions: ["datetime._mktime", "datetime._local_timezone", "datetime.timestamp", "datetime.astimezone", "datetime._fromtimestamp", "datetime.fromtimestamp"]
 summary: |
   `datetime._mktime` solves `t = local(u)` with `local(u)` defined as
   `(datetime(*time.localtime(u)[:6]) - epoch) // timedelta(0, 1)` (Lib/_pydatetime.py:2034-2036).
@@ -16,7 +16,11 @@ summary: |
   (naive, the second right after the first leap second) is `78796800.0` in C and raises
   ValueError in Python, and `datetime(1972, 7, 1).astimezone()` returns an aware datetime in C
   and raises in Python. Naive datetimes whose `_mktime` search does not pass through a leap
-  second agree.
+  second agree. The same holds for the fold probe of `datetime._fromtimestamp`
+  (Lib/_pydatetime.py:1892-1893), which builds `cls(y, m, d, hh, mm, ss, us, tz)` from
+  `localtime(t - 24h)` without the `min(ss, 59)` clamp it applies to the result:
+  `datetime.fromtimestamp(LEAP + 86400)` is 1972-07-01 23:59:59 in C and raises
+  `ValueError: second must be in 0..59, not 60` in Python.
 likelihood: |
   Very low: leap-second zones are rarely used (POSIX time_t excludes leap seconds), and only
   the timestamps next to a leap second are affected.
@@ -47,6 +51,13 @@ reproducer: |
   print('timestamp() C/Python:', r)
   if time.localtime(LEAP).tm_sec == 60 and r[1] == 'ValueError' and r[0] != 'ValueError':
       print('REPRODUCED datetime-pydatetime-mktime-leap-second')
+  def run2(m):
+      try:
+          r = m.datetime.fromtimestamp(LEAP + 86400)
+          return (r.hour, r.minute, r.second, r.fold)
+      except ValueError as e:
+          return 'ValueError: %s' % e
+  print('fromtimestamp(LEAP + 86400) C/Python:', [run2(m) for m in (datetime, _pydatetime)])
 expected: |
   The same outcome in both implementations.
 promised_by: |
@@ -54,7 +65,9 @@ promised_by: |
 cause: |
   Lib/_pydatetime.py:2034-2036 builds a datetime from localtime's fields, so second 60 raises;
   Modules/_datetimemodule.c:5600-5606 passes them to utc_to_seconds (:5571-5585), which checks
-  only the year range.
+  only the year range. Lib/_pydatetime.py:1892-1893 (the fold probe of `_fromtimestamp`) does
+  the same with `localtime(t - max_fold_seconds)`; C's probe (Modules/_datetimemodule.c:5648)
+  goes through `local()`.
 possible_fix: |
   Clamp or carry second 60 in _pydatetime's local() (e.g. compute the seconds arithmetically
   from the fields, as C does), or accept the difference.
@@ -72,3 +85,4 @@ lean:
   theorem: PyLean.Datetime.mktimeLocalTwinsAll_refuted
   also:
     - {property: PyLean.Datetime.LocalTimezoneTwinsAll, theorem: PyLean.Datetime.localTimezoneTwinsAll_refuted}
+    - {property: PyLean.Datetime.T12.FromtimestampTwinsSmall, theorem: PyLean.Datetime.T12.fromtimestampTwinsSmall_refuted}

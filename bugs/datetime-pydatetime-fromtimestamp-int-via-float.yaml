@@ -1,0 +1,60 @@
+id: datetime-pydatetime-fromtimestamp-int-via-float
+title: "_pydatetime.fromtimestamp converts an int timestamp to float first: OverflowError where C raises OSError"
+priority: P5
+kind: twin-mismatch
+module: datetime
+files: [Lib/_pydatetime.py]
+functions: ["datetime._fromtimestamp", "datetime.fromtimestamp", "datetime.utcfromtimestamp"]
+summary: |
+  `datetime._fromtimestamp` starts with `frac, t = _math.modf(t)` (Lib/_pydatetime.py:1871), so
+  an int timestamp becomes a double before anything else, and `t` is passed to
+  `time.localtime`/`time.gmtime` as that double. C's `datetime_from_timestamp`
+  (Modules/_datetimemodule.c:5671-5683) calls `_PyTime_ObjectToTimeval`, which takes an int as a
+  `time_t` exactly (Python/pytime.c:458-464). For `2**63 - 1` Python's double is `2**63`, outside
+  `time_t`, so `datetime.fromtimestamp(2**63 - 1)` raises
+  `OverflowError('timestamp out of range for platform time_t')` in Python and, with glibc,
+  `OSError(EOVERFLOW)` from `localtime` in C. Ints beyond the double range raise
+  `OverflowError('int too large to convert to float')` in Python and the `time_t` message in C
+  (same class). Every int that makes both twins succeed lies inside the datetime range, where the
+  double is exact, so only the exception class differs.
+likelihood: |
+  Very low: only ints within 2**10 of 2**63 (the ones that round to 2**63), and both twins fail.
+maybe_intended: |
+  Not intended, but harmless: both refuse the timestamp.
+upstream_note: |
+  Fixed on main (exact int / as_integer_ratio path in _fromtimestamp); 3.15.2 only, no report.
+  The class difference is on record in Lean (FromtimestampTwins).
+  Related to gh-67795 (the same `modf` conversion, for Decimal).
+reproducer: |
+  import datetime, _pydatetime
+  def run(m):
+      try:
+          m.datetime.fromtimestamp(2**63 - 1)
+          return 'ok'
+      except Exception as e:
+          return type(e).__name__
+  r = [run(m) for m in (datetime, _pydatetime)]
+  print('fromtimestamp(2**63 - 1) C/Python:', r)
+  if r[1] == 'OverflowError' and r[0] != 'OverflowError':
+      print('REPRODUCED datetime-pydatetime-fromtimestamp-int-via-float')
+expected: |
+  The same exception class in both implementations.
+promised_by: |
+  PEP 399 equivalence of _pydatetime and _datetime.
+cause: |
+  Lib/_pydatetime.py:1871 (`_math.modf(t)` converts an int to float); C keeps ints exact
+  (Python/pytime.c:458-464, `_PyLong_AsTime_t`).
+possible_fix: |
+  In _fromtimestamp, handle an int `t` without `modf` (`us = 0`), as C does.
+reproduces:
+  python3 (3.15.2): REPRODUCED (C OSError, Python OverflowError; Linux glibc)
+  main (3.16.0a1+dev, vendor/cpython-main/python.exe): NOT REPRODUCED, both OSError; main's _fromtimestamp takes an int exactly before falling back to modf (fixed on main)
+duplicates:
+  issues:
+    - {number: 67795, state: open, relation: related (utcfromtimestamp(Decimal), the same float conversion)}
+  queries: ["gh search issues: fromtimestamp OverflowError OSError", "pydatetime fromtimestamp int precision",
+            "fromtimestamp large int", "fromtimestamp 2**63", "fromtimestamp (title scan)",
+            "bugforge-results/README.md: fromtimestamp (no hits)"]
+lean:
+  property: PyLean.Datetime.T12.FromtimestampTwins
+  theorem: PyLean.Datetime.T12.fromtimestampTwins_refuted

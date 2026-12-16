@@ -231,4 +231,34 @@ def timestampC (tzenv : TzEnv) (env : TsEnv) (self : DT) : Py F64 :=
     let s ← dtLocalToSecondsC (lt6 env) self
     return F64.add (F64.ofInt s) (F64.div (F64.ofInt self.us) f1e6)
 
+/-! ### A C library for witnesses and the difftest -/
+
+/-- `gmtime` of a `time_t` on the proleptic Gregorian calendar (days from civil, any year):
+`[year, month, day, hour, minute, second]`. -/
+def civil (n : Int) : List Int :=
+  let days := n / 86400
+  let secs := n % 86400
+  let z := days + 719468
+  let era := z / 146097
+  let doe := z - era * 146097
+  let yoe := (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+  let doy := doe - (365 * yoe + yoe / 4 - yoe / 100)
+  let mp := (5 * doy + 2) / 153
+  let d := doy - (153 * mp + 2) / 5 + 1
+  let m := if mp < 10 then mp + 3 else mp - 9
+  let y := yoe + era * 400 + (if m ≤ 2 then 1 else 0)
+  [y, m, d, secs / 3600, secs / 60 % 60, secs % 60]
+
+/-- glibc's `gmtime`: `EOVERFLOW` (`OSError`) when `tm_year` does not fit an `int`. -/
+def glibcGm (n : Int) : Py (List Int) :=
+  let f := civil n
+  let y := f.getD 0 0 - 1900
+  if -2 ^ 31 ≤ y ∧ y < 2 ^ 31 then .ok f
+  else .error (.named "OSError" "[Errno 75] Value too large for defined data type")
+
+/-- The C library under a TZif zone with one transition at `t0` from offset `o1` to `o2`
+(both standard time), warnings ignored. -/
+def zoneEnv (o1 o2 t0 : Int) : TsEnv :=
+  ⟨glibcGm, fun n => glibcGm (n + if n < t0 then o1 else o2), fun _ _ => .ok ()⟩
+
 end PyLean.Datetime.T12
