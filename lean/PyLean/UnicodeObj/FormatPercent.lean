@@ -279,7 +279,11 @@ def FMap.getItem (m : FMap) (key : Str) : Py FObj :=
     | Option.none => .error (.keyError (keyErrorText key))
 
 /-- `args`: a tuple, a `dict`, an object whose type has `mp_subscript` (a list, bytes, a class with
-`__getitem__`; a `str` may be given either way), or any other object. -/
+`__getitem__`; a `str` may be given either way), or any other object. A `dict` given as the whole
+`args` is `.dict`, never `.single (FObj.mapping ..)`: `FObj.mapping` carries only the `repr` of a
+dict, which is enough where it is an item or a value, but not its keys. `pyUnicodeFormat` takes a
+proof of `noLoneDict` so it cannot be applied to that encoding; `ctx->args` inside the loop
+(`FCtx.cur`) may still be one. -/
 inductive FArgs where
   | tuple (items : List FObj)
   /-- An instance of the `tuple` subclass `name`: `PyTuple_Check` holds, and `PyTuple_GetItem` reads
@@ -289,6 +293,12 @@ inductive FArgs where
   | single (o : FObj)
   | mapping (self : FObj) (m : FMap)
   deriving Repr, DecidableEq
+
+/-- The encoding invariant of a top-level `args`: a `dict` is `.dict`, not a lone `FObj.mapping`
+(see `FArgs`). -/
+def FArgs.noLoneDict : FArgs → Bool
+  | .single (.mapping _ _) => false
+  | _ => true
 
 /-- `%T` of `ctx->args`. -/
 def FArgs.typeName : FArgs → String
@@ -822,8 +832,13 @@ def FArgs.self : FArgs → FArgs
   | .tupleSub _ items => .tuple items
   | a => a
 
-/-- `PyUnicode_Format`, unicode_format.c:1031-1114. -/
-def pyUnicodeFormat (format : Str) (args : FArgs) : Py Str := do
+/-- `PyUnicode_Format`, unicode_format.c:1031-1114: a tuple (a subclass too, `PyTuple_Check`) hands
+out its items, anything else is one argument (:1053-1060); `args` is the mapping when
+`PyMapping_Check(args) && !PyTuple_Check(args) && !PyUnicode_Check(args)` (:1062, `FArgs.dictOf`);
+the loop (:1068-1092); an argument left over without a mapping is refused (:1094-1101). `args`
+satisfies the encoding invariant `noLoneDict` (a `dict` is `.dict`). -/
+def pyUnicodeFormat (format : Str) (args : FArgs) (_hargs : args.noLoneDict = true := by rfl) :
+    Py Str := do
   let (arglen, argidx) : Int × Int := match args with
     | .tuple items => (items.length, 0)
     | .tupleSub _ items => (items.length, 0)

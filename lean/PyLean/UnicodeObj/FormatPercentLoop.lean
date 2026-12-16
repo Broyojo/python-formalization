@@ -7,13 +7,16 @@ Whole-body properties of `unicode_format_arg` (Objects/unicode_format.c:975-1027
 * `docDir`: one directive is what `dirSyn`/`dirEval` (FormatPercentParse) read, then the conversion
   of `unicode_format_arg_format` at the position of the conversion character, then the write: what
   the conversion wrote itself goes through the writer check for exactly its characters, the rest
-  through `unicode_format_arg_output`; then the check of :1019-1024. `%%` is one character.
+  through `unicode_format_arg_output`; then the check of :1015-1020. `%%` is one character.
 * `docPercentFormat`: the format is first cut into pieces (`tokenize`): runs of literal text, `%%`, and
   directives, where each directive ends is `dirSyn`'s, from the text alone. The pieces are then
   run in order, each literal run through one writer check for its length. The arguments are a
-  tuple when `PyTuple_Check` holds (a subclass too, :1052-1055), and a mapping when
-  `PyMapping_Check` holds for something that is neither a tuple nor a str (:1062); at the end an
-  argument left over raises `not all arguments converted`, unless the arguments are a mapping.
+  tuple when `PyTuple_Check` holds (a subclass too, :1053-1056; the setup :1053-1060), and a
+  mapping when `PyMapping_Check` holds for something that is neither a tuple nor a str (:1062): a
+  `dict` (whether or not a format uses a key), a `dict` subclass, a list, bytes, a class with
+  `__getitem__`, but not a `str` or `str` subclass; `docCtx` writes this classification out by
+  constructor, apart from the model's `FArgs.dictOf`/`FArgs.self`. At the end an argument left over
+  raises `not all arguments converted` (:1094-1101), unless the arguments are a mapping.
 -/
 
 namespace PyLean.UnicodeObj
@@ -188,14 +191,36 @@ def docRun (fmtlen : Nat) : List Piece → FCtx → Str → Py (Str × FCtx)
     let (o, ctx') ← docDir fmtlen out.length t ctx
     docRun fmtlen ps ctx' (out ++ o)
 
+/-- `PyUnicode_Check` of an object of the universe: a `str` or an instance of a `str` subclass. -/
+def docIsStr : FObj → Bool
+  | .str _ => true
+  | .obj c => match c.base with
+    | .str _ => true
+    | _ => false
+  | _ => false
+
+/-- A `dict` as one object, by its `repr` (which raises for an `int` over the digit limit). -/
+def docDictObj (items : List (Str × FObj)) : FObj :=
+  match dictRepr items with
+  | .ok s => .mapping s none
+  | .error e => .mapping [] (some e)
+
 /-- The context the arguments give: a tuple, a subclass included, hands out its items; anything
-else is one argument, or a mapping. -/
+else is one argument (`arglen` -1, `argidx` -2), which is also the mapping when its type has
+`__getitem__` and it is not a `str`: every `dict`, used with keys or not, and every
+`FArgs.mapping` whose object is not a `str`. Any other lone object (an `int`, `float`, `None`, a
+class without `__getitem__`) is not a mapping. -/
 def docCtx (args : FArgs) : FCtx :=
   match args with
   | .tuple items => { cur := .tuple items, arglen := items.length, argidx := 0, dict := none }
   | .tupleSub n items =>
     { cur := .tuple items, arglen := items.length, argidx := 0, dict := none, argsType := some n }
-  | a => { cur := a.self, arglen := -1, argidx := -2, dict := a.dictOf }
+  | .dict items =>
+    { cur := .single (docDictObj items), arglen := -1, argidx := -2,
+      dict := some { items := items.map fun kv => (kv.1, .ok kv.2), missing := none } }
+  | .mapping o m =>
+    { cur := .single o, arglen := -1, argidx := -2, dict := if docIsStr o then none else some m }
+  | .single o => { cur := .single o, arglen := -1, argidx := -2, dict := none }
 
 /-- The end: an argument left over, from arguments that are not a mapping, is refused, a lone
 argument counting as one. -/
@@ -210,8 +235,11 @@ def docFinal (r : Str × FCtx) : Py Str :=
 def docPercentFormat (fmt : Str) (args : FArgs) : Py Str :=
   docRun fmt.length (tokenize fmt) (docCtx args) [] >>= docFinal
 
-/-- `PyUnicode_Format` for every format and every arguments. -/
-def PercentFormatSpec : Prop := ∀ (fmt : Str) (args : FArgs), pyUnicodeFormat fmt args = docPercentFormat fmt args
+/-- `PyUnicode_Format` for every format and every arguments. The one hypothesis is the encoding's
+type invariant (`FArgs.noLoneDict`, see `FArgs`): a `dict` given as the arguments is `.dict`. -/
+def PercentFormatSpec : Prop :=
+  ∀ (fmt : Str) (args : FArgs) (h : args.noLoneDict = true),
+    pyUnicodeFormat fmt args h = docPercentFormat fmt args
 
 theorem formatLoop_eq (fmtlen : Nat) : ∀ (fuel : Nat) (s : List Nat) (ctx : FCtx) (out : Str),
     s.length < fuel → formatLoop fmtlen fuel s ctx out = docRun fmtlen (tokenize s) ctx out := by
@@ -260,11 +288,17 @@ theorem formatLoop_eq (fmtlen : Nat) : ∀ (fuel : Nat) (s : List Nat) (ctx : FC
           have := (List.dropWhile_suffix (p := (· != 37)) (l := t)).length_le
           omega
 
+theorem docIsStr_eq (o : FObj) : docIsStr o = o.asUnicode.isSome := by
+  cases o with
+  | obj c => cases hb : c.base <;> simp [docIsStr, FObj.asUnicode, hb]
+  | _ => rfl
+
 theorem percentFormatSpec_proven : PercentFormatSpec := by
-  intro fmt args
+  intro fmt args _
   have hl : ∀ ctx, formatLoop fmt.length (fmt.length + 1) fmt ctx [] =
       docRun fmt.length (tokenize fmt) ctx [] := fun ctx => formatLoop_eq _ _ _ _ _ (by omega)
-  cases args <;> simp only [pyUnicodeFormat, docPercentFormat, docCtx, hl] <;>
+  cases args <;> simp only [pyUnicodeFormat, docPercentFormat, docCtx, hl, FArgs.self, FArgs.dictOf,
+    docDictObj, docIsStr_eq] <;>
   · congr 1
     funext r
     obtain ⟨out, ctx⟩ := r
@@ -281,6 +315,7 @@ gives (`formatArg_cpython`, each run on 3.15.2):
 'ab%' % () -> ValueError: stray % at position 2
 '%5!' % (1,) -> ValueError: stray % at position 0 or unexpected format character '!' at position 2
 '%s %s' % (1, 2) -> '1 2'
+'%s' % {} -> '{}'
 ```
 -/
 
@@ -309,12 +344,27 @@ def wrongArg3 (fmtlen pos : Nat) (t : List Nat) (ctx : FCtx) : Py (Str × List N
 def wrongArg4 (fmtlen pos : Nat) (t : List Nat) (ctx : FCtx) : Py (Str × List Nat × FCtx) :=
   (fun r : Str × List Nat × FCtx => (r.1, r.2.1, ctx)) <$> formatArg fmtlen pos t ctx
 
+/-- The mapping check of :1015-1020 with `<=`: a `dict` given as the one argument, once `%s` has
+taken it, raises `not all arguments converted`. -/
+def wrongArg5 (fmtlen pos : Nat) (t : List Nat) (ctx : FCtx) : Py (Str × List Nat × FCtx) :=
+  if t.headD 0 = 37 then formatArg fmtlen pos t ctx
+  else do
+    let (a, ctx1) ← dirEval ctx (fmtlen - t.length - 1) (dirSyn t).1
+    let (o, ctx') ← formatArgFormat ctx1 a (fmtlen - (dirSyn t).2.length - 1)
+    let out ← match o with
+      | .direct s => writeDirect pos s
+      | .viaOutput s sign => formatArgOutputW pos a sign s
+    if ctx'.dict.isSome && ctx'.argidx ≤ ctx'.arglen then
+      .error (.typeError "not all arguments converted during string formatting")
+    else return (out, (dirSyn t).2, ctx')
+
 theorem formatArg_cpython :
     pyUnicodeFormat (lit "a%%b") (.tuple []) = .ok (lit "a%b") ∧
     pyUnicodeFormat (lit "ab%") (.tuple []) = .error (.valueError "stray % at position 2") ∧
     pyUnicodeFormat (lit "%5!") (.tuple [.int 1]) = .error (.valueError
       "stray % at position 0 or unexpected format character '!' at position 2") ∧
-    pyUnicodeFormat (lit "%s %s") (.tuple [.int 1, .int 2]) = .ok (lit "1 2") := by
+    pyUnicodeFormat (lit "%s %s") (.tuple [.int 1, .int 2]) = .ok (lit "1 2") ∧
+    pyUnicodeFormat (lit "%s") (.dict []) = .ok (lit "{}") := by
   decide +kernel
 
 theorem wrongArg_rejected :
@@ -323,7 +373,8 @@ theorem wrongArg_rejected :
     wrongArg3 3 0 (lit "5!") (tupleCtx [.int 1] 0 none) ≠
       formatArg 3 0 (lit "5!") (tupleCtx [.int 1] 0 none) ∧
     wrongArg4 5 0 (lit "s %s") (tupleCtx [.int 1, .int 2] 0 none) ≠
-      formatArg 5 0 (lit "s %s") (tupleCtx [.int 1, .int 2] 0 none) := by
+      formatArg 5 0 (lit "s %s") (tupleCtx [.int 1, .int 2] 0 none) ∧
+    wrongArg5 2 0 (lit "s") (dictCtx []) ≠ formatArg 2 0 (lit "s") (dictCtx []) := by
   decide +kernel
 
 /-! `PyUnicode_Format`, each refuted on one input whose value is the one 3.15.2 gives
@@ -335,6 +386,20 @@ theorem wrongArg_rejected :
 '' % {'a': 1} -> ''
 '%(a)s' % 'abc' -> TypeError: format requires a mapping, not str
 '%s %s' % T((1, 2)) -> '1 2'
+'' % {} -> ''
+```
+
+and, each also run on 3.15.2 (`format_dict_cpython`; `D` a `dict` subclass, `M` a class with
+`__getitem__` returning `'M' + key` and `keys`):
+
+```
+'%s' % {} -> '{}'          'x' % {} -> 'x'          '%(a)s' % {'a': 1} -> '1'
+'%s' % ({},) -> '{}'       '' % () -> ''            '' % [] -> ''          '%s' % [] -> '[]'
+'%(a)s' % D(a=2) -> '2'    '' % D() -> ''           '%(a)s' % M() -> 'Ma'  '' % M() -> ''
+'%(a)s' % {} -> KeyError: 'a'
+'%d' % {} -> TypeError: format argument: %d requires a real number, not dict
+'%(a)s' % {'a': {}} -> '{}'
+'%d' % ({},) -> TypeError: format argument 1: %d requires a real number, not dict
 ```
 -/
 
@@ -367,7 +432,44 @@ def wrongFormat4 (fmt : Str) (args : FArgs) : Py Str :=
     | a => docCtx a
   docRun fmt.length (tokenize fmt) ctx [] >>= docFinal
 
+/-- A `dict` given as the one argument is not a mapping (only an object with `__getitem__` other
+than a `dict` is): `'' % {}` raises. -/
+def wrongFormat5 (fmt : Str) (args : FArgs) : Py Str :=
+  let ctx := match args with
+    | .dict items => { docCtx (.dict items) with dict := none }
+    | a => docCtx a
+  docRun fmt.length (tokenize fmt) ctx [] >>= docFinal
+
 def abcMap : FMap := { items := [] }
+
+/-- `[]`, `D(...)` and `M()` as objects, by their `repr`. -/
+def listObj : FObj := .obj { name := "list", repr := some (.ok (.str (lit "[]"))) }
+def dSubObj (shown : String) : FObj := .obj { name := "D", repr := some (.ok (.str (lit shown))) }
+def mObj : FObj := .obj { name := "M", repr := some (.ok (.str (lit "<M>"))) }
+def listMap : FMap :=
+  { items := [], missing := some (.typeError "list indices must be integers or slices, not str") }
+
+theorem format_dict_cpython :
+    pyUnicodeFormat (lit "%s") (.dict []) = .ok (lit "{}") ∧
+    pyUnicodeFormat (lit "x") (.dict []) = .ok (lit "x") ∧
+    pyUnicodeFormat (lit "%(a)s") (.dict [(lit "a", .int 1)]) = .ok (lit "1") ∧
+    pyUnicodeFormat (lit "%s") (.tuple [.mapping (lit "{}") none]) = .ok (lit "{}") ∧
+    pyUnicodeFormat [] (.tuple []) = .ok [] ∧
+    pyUnicodeFormat [] (.mapping listObj listMap) = .ok [] ∧
+    pyUnicodeFormat (lit "%s") (.mapping listObj listMap) = .ok (lit "[]") ∧
+    pyUnicodeFormat (lit "%(a)s") (.mapping (dSubObj "{'a': 2}") { items := [(lit "a", .ok (.int 2))] }) =
+      .ok (lit "2") ∧
+    pyUnicodeFormat [] (.mapping (dSubObj "{}") { items := [] }) = .ok [] ∧
+    pyUnicodeFormat (lit "%(a)s") (.mapping mObj { items := [(lit "a", .ok (.str (lit "Ma")))] }) =
+      .ok (lit "Ma") ∧
+    pyUnicodeFormat [] (.mapping mObj { items := [(lit "a", .ok (.str (lit "Ma")))] }) = .ok [] ∧
+    pyUnicodeFormat (lit "%(a)s") (.dict []) = .error (.keyError "'a'") ∧
+    pyUnicodeFormat (lit "%d") (.dict []) =
+      .error (.typeError "format argument: %d requires a real number, not dict") ∧
+    pyUnicodeFormat (lit "%(a)s") (.dict [(lit "a", .mapping (lit "{}") none)]) = .ok (lit "{}") ∧
+    pyUnicodeFormat (lit "%d") (.tuple [.mapping (lit "{}") none]) =
+      .error (.typeError "format argument 1: %d requires a real number, not dict") := by
+  decide +kernel
 
 theorem format_cpython :
     pyUnicodeFormat [] (.single (.int 5)) = .error (.typeError
@@ -375,7 +477,8 @@ theorem format_cpython :
     pyUnicodeFormat [] (.dict [(lit "a", .int 1)]) = .ok [] ∧
     pyUnicodeFormat (lit "%(a)s") (.mapping (.str (lit "abc")) abcMap) =
       .error (.typeError "format requires a mapping, not str") ∧
-    pyUnicodeFormat (lit "%s %s") (.tupleSub "T" [.int 1, .int 2]) = .ok (lit "1 2") := by
+    pyUnicodeFormat (lit "%s %s") (.tupleSub "T" [.int 1, .int 2]) = .ok (lit "1 2") ∧
+    pyUnicodeFormat [] (.dict []) = .ok [] := by
   decide +kernel
 
 theorem wrongFormat_rejected :
@@ -384,7 +487,8 @@ theorem wrongFormat_rejected :
     wrongFormat3 (lit "%(a)s") (.mapping (.str (lit "abc")) abcMap) ≠
       pyUnicodeFormat (lit "%(a)s") (.mapping (.str (lit "abc")) abcMap) ∧
     wrongFormat4 (lit "%s %s") (.tupleSub "T" [.int 1, .int 2]) ≠
-      pyUnicodeFormat (lit "%s %s") (.tupleSub "T" [.int 1, .int 2]) := by
+      pyUnicodeFormat (lit "%s %s") (.tupleSub "T" [.int 1, .int 2]) ∧
+    wrongFormat5 [] (.dict []) ≠ pyUnicodeFormat [] (.dict []) := by
   decide +kernel
 
 end PyLean.UnicodeObj

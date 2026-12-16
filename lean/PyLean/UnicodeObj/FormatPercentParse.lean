@@ -178,8 +178,9 @@ def dirEval (ctx : FCtx) (start : Nat) (d : DSyn) : Py (FArg × FCtx) := do
 
 /-- `unicode_format_arg_parse`, for every context, position and format text: the directive ends
 where `dirSyn` says, and its parts mean what `dirEval` says, the errors included, in order. The
-state on entry is the one `unicode_format_arg` makes (:990-997): no flags, width and precision -1,
-no key, `arg->ch` the character after `%` (`NUL` past the end). -/
+state on entry is the one `unicode_format_arg` makes: `arg->ch` the character after `%` (:981; `NUL`
+past the end), then no flags, width and precision -1, `fmtstart` the position of the `%` and no key
+(:989-994). -/
 def PercentArgParseSpec : Prop :=
   ∀ (ctx : FCtx) (start : Nat) (rest : List Nat),
     formatArgParse { arg := { ch := rest.headD 0, fmtstart := start }, rest := rest,
@@ -817,6 +818,7 @@ is the one 3.15.2 gives (`argParse_cpython`, each run on 3.15.2 through `%`):
 '%(a(b)c)s' % {'a(b)c': 'v'} -> 'v'
 '%.2147483648s' % ('a',) -> ValueError: precision too big at position 0
 '%05d' % (3,) -> '00003'          '%ld' % (5,) -> '5'          '%.*s' % (-1, 'ab') -> ''
+'%(a)s' % {'a': 1} -> '1'
 ```
 -/
 
@@ -878,6 +880,16 @@ def wrongArgParse5 : FParse → Py FParse :=
       .error (formatErr .overflowError q.ctx q.arg "too big for precision")
     else .ok q) parseEnd
 
+/-- A `dict` given as the one argument is not taken as the mapping: a key is refused with
+`format requires a mapping` unless `ctx->args` is not a lone object (the mapping test made on
+`ctx->args` instead of `ctx->dict`). -/
+def wrongArgParse6 (p : FParse) : Py FParse :=
+  if p.arg.ch == 40 then
+    match p.ctx.cur with
+    | .single _ => .error (mappingErr p.ctx)
+    | _ => formatArgParse p
+  else formatArgParse p
+
 /-- The entry state `unicode_format_arg` gives the parser for the text `t` after a `%` at 0. -/
 def parseAt (t : List Nat) (ctx : FCtx) : FParse :=
   { arg := { ch := t.headD 0, fmtstart := 0 }, rest := t, exhausted := false, ctx := ctx }
@@ -892,7 +904,8 @@ theorem argParse_cpython :
       .error (.valueError "precision too big at position 0") ∧
     pyUnicodeFormat (lit "%05d") (.tuple [.int 3]) = .ok (lit "00003") ∧
     pyUnicodeFormat (lit "%ld") (.tuple [.int 5]) = .ok (lit "5") ∧
-    pyUnicodeFormat (lit "%.*s") (.tuple [.int (-1), .str (lit "ab")]) = .ok [] := by
+    pyUnicodeFormat (lit "%.*s") (.tuple [.int (-1), .str (lit "ab")]) = .ok [] ∧
+    pyUnicodeFormat (lit "%(a)s") (.dict [(lit "a", .int 1)]) = .ok (lit "1") := by
   decide +kernel
 
 theorem wrongArgParse_rejected :
@@ -905,7 +918,9 @@ theorem wrongArgParse_rejected :
     wrongArgParse4 (parseAt (lit "ld") (tupleCtx [.int 5] 0 none)) ≠
       formatArgParse (parseAt (lit "ld") (tupleCtx [.int 5] 0 none)) ∧
     wrongArgParse5 (parseAt (lit ".*s") (tupleCtx [.int (-1), .str (lit "ab")] 0 none)) ≠
-      formatArgParse (parseAt (lit ".*s") (tupleCtx [.int (-1), .str (lit "ab")] 0 none)) := by
+      formatArgParse (parseAt (lit ".*s") (tupleCtx [.int (-1), .str (lit "ab")] 0 none)) ∧
+    wrongArgParse6 (parseAt (lit "(a)s") (dictCtx [(lit "a", .int 1)])) ≠
+      formatArgParse (parseAt (lit "(a)s") (dictCtx [(lit "a", .int 1)])) := by
   decide +kernel
 
 end PyLean.UnicodeObj

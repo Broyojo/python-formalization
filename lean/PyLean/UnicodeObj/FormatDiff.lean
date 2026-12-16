@@ -54,8 +54,24 @@ def getOptRet (j : Json) (key : String) : Except String (Option (Py FRet)) :=
   | .ok .null | .error _ => .ok none
   | .ok v => some <$> getRet v
 
-def getObj (j : Json) : Except String FObj := do
+mutual
+/-- The items of a `dict`: `[[key, obj], ...]`. -/
+partial def getDictItems (j : Json) : Except String (List (Str × FObj)) := do
+  let arr ← (← field j "items").getArr?
+  arr.toList.mapM fun e => do
+    let pair ← e.getArr?
+    let k ← (pair[0]!).getArr?
+    return (← k.toList.mapM (·.getNat?), ← getObj pair[1]!)
+
+/-- An object of `%`: a `dict` (`{"t": "dict", "items": [[key, obj], ...]}`) as an item or a value is
+`FObj.mapping` by its `repr`, as `FArgs.self` makes it. -/
+partial def getObj (j : Json) : Except String FObj := do
   match ← getStr j "t" with
+  | "dict" =>
+    let items ← getDictItems j
+    return match dictRepr items with
+      | .ok s => .mapping s none
+      | .error e => .mapping [] (some e)
   | "int" => return .int (← getHexInt j "v")
   | "bool" => return .bool (← getBool j "v")
   | "float" => return .float (Binary64.F64.ofBits (← getHexInt j "v").toNat)
@@ -72,6 +88,7 @@ def getObj (j : Json) : Except String FObj := do
                   repr := ← getOptRet j "repr", index := ← getOptRet j "index",
                   int := ← getOptRet j "int", float := ← getOptRet j "float" }
   | t => throw s!"bad obj {t}"
+end
 
 def getArgs (j : Json) : Except String FArgs := do
   match ← getStr j "k" with
@@ -101,7 +118,11 @@ def getArgs (j : Json) : Except String FArgs := do
       | .ok .null | .error _ => pure none
       | .ok ex => some <$> getPctExc ex
     return .mapping (← getObj (← field j "self")) { items := items, missing := missing }
-  | _ => return .single (← getObj (← field j "item"))
+  | _ =>
+    -- A `dict` given as the whole args is `.dict` (the encoding invariant `FArgs.noLoneDict`).
+    let it ← field j "item"
+    if (← getStr it "t") == "dict" then return .dict (← getDictItems it)
+    return .single (← getObj it)
 
 mutual
   /-- An object of `str.format`. -/
@@ -419,7 +440,10 @@ def run (fn : String) (j : Json) : Except String Json := do
     return encPy (fun (x : Json) => x)
       (.ok (Json.arr #[encPy (fun (_ : Unit) => Json.null) r, toJson text, kindJson kind]))
   | "fmt_percent" | "fmt_percent_obj" =>
-    return encPy toJson (pyUnicodeFormat (← getSeq j "fmt") (← getArgs (← field j "args")))
+    let args ← getArgs (← field j "args")
+    if h : args.noLoneDict = true then
+      return encPy toJson (pyUnicodeFormat (← getSeq j "fmt") args h)
+    else throw "a dict as args must be encoded as dict"
   | "fmt_float" =>
     let x := Binary64.F64.ofBits (← getHexInt j "x").toNat
     let tn := (j.getObjVal? "tn" >>= (·.getStr?)).toOption.getD "float"
