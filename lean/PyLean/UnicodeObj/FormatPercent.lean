@@ -755,7 +755,7 @@ def formatArgOutputW (pos : Nat) (arg : FArg) (sign0 : Bool) (str : Str) : Py St
   if prepareFails pos (outputNeed arg sign0 str) then .error writerNoMemory
   else .ok (formatArgOutput arg sign0 str)
 
-/-- The final check of `unicode_format_arg`. -/
+/-- The final check of `unicode_format_arg`, unicode_format.c:1015-1020. -/
 def checkDictArgs (ctx : FCtx) : Py Unit :=
   if ctx.dict.isSome && ctx.argidx < ctx.arglen then
     .error (.typeError "not all arguments converted during string formatting")
