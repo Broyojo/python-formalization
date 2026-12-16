@@ -3,9 +3,9 @@ Python/ast.c	52	69	validate_name	validate_name(PyObject *name)	modelled	pygramma
 Python/ast.c	72	87	validate_comprehension	validate_comprehension(asdl_comprehension_seq *gens)	modelled	pygrammar-check-rejects	
 Python/ast.c	90	97	validate_keywords	validate_keywords(asdl_keyword_seq *keywords)	modelled	pygrammar-check-rejects	
 Python/ast.c	100	110	validate_args	validate_args(asdl_arg_seq *args)	modelled	pygrammar-check-rejects	
-Python/ast.c	113	125	expr_context_name	expr_context_name(expr_context_ty ctx)	todo		awaiting re-review: pygrammar-check-expr-context-name
+Python/ast.c	113	125	expr_context_name	expr_context_name(expr_context_ty ctx)	modelled	pygrammar-check-expr-context-name	
 Python/ast.c	128	154	validate_arguments	validate_arguments(arguments_ty args)	modelled	pygrammar-check-rejects	
-Python/ast.c	157	207	validate_constant	validate_constant(PyObject *value)	todo		awaiting re-review: pygrammar-check-validate-constant
+Python/ast.c	157	207	validate_constant	validate_constant(PyObject *value)	modelled	pygrammar-check-validate-constant	
 Python/ast.c	210	412	validate_expr	validate_expr(expr_ty exp, expr_context_ty ctx)	modelled	pygrammar-check-rejects	
 Python/ast.c	419	426	ensure_literal_number	ensure_literal_number(expr_ty exp, bool allow_real, bool allow_imaginary)	modelled	pygrammar-check-rejects	
 Python/ast.c	429	443	ensure_literal_signed	ensure_literal_signed(expr_ty exp, bool allow_real, bool allow_imaginary)	modelled	pygrammar-check-rejects	

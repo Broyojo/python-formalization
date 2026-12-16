@@ -4,4 +4,4 @@ Lib/json/__init__.py	184	241	dumps	dumps(obj, *, skipkeys=False, ensure_ascii=Tr
 Lib/json/__init__.py	247	274	detect_encoding	detect_encoding(b)	modelled	json-detect-bom,json-detect-encoding,json-detect-encoding-1,json-loads-api-twins	
 Lib/json/__init__.py	277	310	load	load(fp, *, cls=None, object_hook=None, parse_float=None, parse_int=None, parse_constant=None, object_pairs_hook=None, array_hook=None, **kw)	modelled	json-load-read,json-loads-api-twins	
 Lib/json/__init__.py	313	386	loads	loads(s, *, cls=None, object_hook=None, parse_float=None, parse_int=None, parse_constant=None, object_pairs_hook=None, array_hook=None, **kw)	modelled	json-load-read,json-loads-api-twins,json-loads-fast-path,json-loads-rejects	
-Lib/json/__init__.py	389	395	__getattr__	__getattr__(name)	todo		awaiting re-review: json-module-getattr
+Lib/json/__init__.py	389	395	__getattr__	__getattr__(name)	modelled	json-module-getattr	

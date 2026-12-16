@@ -1,6 +1,6 @@
 file	line	endline	name	signature	status	entry	note
-Objects/boolobject.c	14	17	bool_repr	bool_repr(PyObject *self)	todo		awaiting re-review: bool-repr
-Objects/boolobject.c	21	24	PyBool_FromLong	PyObject *PyBool_FromLong(long ok)	todo		awaiting re-review: bool-from-long
+Objects/boolobject.c	14	17	bool_repr	bool_repr(PyObject *self)	modelled	bool-repr	
+Objects/boolobject.c	21	24	PyBool_FromLong	PyObject *PyBool_FromLong(long ok)	modelled	bool-from-long	
 Objects/boolobject.c	29	42	bool_new	bool_new(PyTypeObject *type, PyObject *args, PyObject *kwds)	modelled	bool-twins	
 Objects/boolobject.c	45	66	bool_vectorcall	bool_vectorcall(PyObject *type, PyObject * const*args, size_t nargsf, PyObject *kwnames)	modelled	bool-twins	
 Objects/boolobject.c	71	84	bool_invert	bool_invert(PyObject *v)	modelled	bool-repr-invert	
