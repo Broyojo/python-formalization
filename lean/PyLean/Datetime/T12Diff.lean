@@ -4,6 +4,7 @@ import PyLean.Datetime.T12B
 import PyLean.Datetime.ClsRows
 import PyLean.Datetime.TimeProps
 import PyLean.Binary64.Dtoa
+import PyLean.Datetime.T12C
 
 /-!
 Differential-testing handler for the `Lib/_pydatetime.py` rows of `T12*` (`"fn": "t12_..."`),
@@ -163,6 +164,21 @@ def runT12 (fn : String) (j : Json) : Except String Json := do
     let r := if isC then timeStrftimeWholeC env (fakeLib gyear) t fmt gyear norm
       else timeStrftimeWholePy env (fakeLib gyear) t fmt gyear norm
     return encPy (fun s => toJson s) r
+  | "t12_fromutc" =>
+    let u ← getOffRet (← field j "u")
+    let d0 ← getOffRet (← field j "d0")
+    let d1 ← getOffRet (← field j "d1")
+    let cb : FuCalls := ⟨fun _ => u, fun n _ => if n = 0 then d0 else d1⟩
+    let arg : FuArg ← match (← field j "v") with
+      | .null => pure .other
+      | va => do
+        let v ← (← va.getArr?).toList.mapM getIntJ
+        let own ← getBool j "own"
+        pure (.dt ⟨v.getD 0 1, v.getD 1 1, v.getD 2 1, v.getD 3 0, v.getD 4 0, v.getD 5 0, v.getD 6 0,
+          v.getD 7 0, some ⟨if own then 5 else 6, .custom 0⟩⟩)
+    let r := if isC then fromutcC cb 5 arg else fromutcPy cb 5 arg
+    return encPy (fun x : DT => Json.arr #[toJson x.y, toJson x.m, toJson x.d, toJson x.h, toJson x.mi,
+      toJson x.s, toJson x.us, toJson x.fold]) r
   | _ => throw s!"unknown fn {fn}"
 
 end PyLean.Datetime.T12

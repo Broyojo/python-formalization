@@ -85,11 +85,13 @@ def num_value(n):
 
 def gen_case(rng):
     fn = rng.choice(["t12_total", "t12_isored", "t12_tzsub", "t12_tzrepr", "t12_dstrf", "t12_dstrf",
-                     "t12_tstrf"])
+                     "t12_tstrf", "t12_fromutc", "t12_fromutc"])
     impl = rng.choice(["py", "c"])
     c = {"mod": "datetime", "fn": fn, "impl": impl}
     if fn in ("t12_dstrf", "t12_tstrf"):
         return gen_strf(rng, c)
+    if fn == "t12_fromutc":
+        return gen_fromutc(rng, c)
     if fn == "t12_total":
         c["td"] = rand_delta(rng)
         for k in ("p_days", "p_seconds", "p_us"):
@@ -228,8 +230,66 @@ def run_strf(c, m):
         time.strftime = REAL_STRFTIME
 
 
+HOUR = 3600 * 10**6
+
+
+def rand_fu_off(rng):
+    r = rng.random()
+    if r < 0.08:
+        return rand_exc(rng)
+    if r < 0.14:
+        return ["ok", None]
+    if r < 0.17:
+        return ["ok", rng.choice([86400 * 10**6, -86400 * 10**6, 10**12])]
+    return ["ok", rng.choice([0, HOUR, -HOUR, 2 * HOUR, HOUR // 2, -HOUR // 2, 86399999999, -86399999999,
+                              23 * HOUR, -23 * HOUR, 1, -1, 19800 * 10**6, rng.randint(-86399999999, 86399999999)])]
+
+
+def gen_fromutc(rng, c):
+    if rng.random() < 0.05:
+        c.update(v=None, own=True, u=["ok", 0], d0=["ok", 0], d1=["ok", 0])
+        return c
+    y = rng.choice([1, 9999, 2020, 1970, rng.randint(1, 9999)])
+    mo = 12 if y == 9999 and rng.random() < 0.7 else 1 if y == 1 and rng.random() < 0.7 else rng.randint(1, 12)
+    d = 31 if mo == 12 and rng.random() < 0.5 else 1 if rng.random() < 0.3 else rng.randint(1, 28)
+    c["v"] = [y, mo, d, rng.choice([0, 23, rng.randint(0, 23)]), rng.randint(0, 59), rng.randint(0, 59),
+              rng.choice([0, 999999, rng.randrange(10**6)]), rng.choice([0, 0, 1])]
+    c["own"] = rng.random() < 0.95
+    c["u"] = rand_fu_off(rng)
+    c["d0"] = c["u"] if rng.random() < 0.3 else rand_fu_off(rng)
+    c["d1"] = c["d0"] if rng.random() < 0.4 else rand_fu_off(rng)
+    return c
+
+
+def run_fromutc(c, m):
+    calls = [0]
+
+    def off(spec):
+        v = outcome(spec)
+        return None if v is None else m.timedelta(microseconds=v) if isinstance(v, int) else v
+
+    class TZ(m.tzinfo):
+        def utcoffset(self, dt):
+            return off(c["u"])
+
+        def dst(self, dt):
+            n = calls[0]
+            calls[0] += 1
+            return off(c["d0"] if n == 0 else c["d1"])
+
+    tz = TZ()
+    if c["v"] is None:
+        r = tz.fromutc(m.date(2020, 1, 1))
+    else:
+        v = c["v"]
+        r = tz.fromutc(m.datetime(*v[:7], tzinfo=tz if c["own"] else TZ(), fold=v[7]))
+    return [r.year, r.month, r.day, r.hour, r.minute, r.second, r.microsecond, r.fold]
+
+
 def run_python(c):
     fn, m = c["fn"], IMPL[c["impl"]]
+    if fn == "t12_fromutc":
+        return common.py_result(lambda: run_fromutc(c, m))
     if fn in ("t12_dstrf", "t12_tstrf"):
         return common.py_result(lambda: run_strf(c, m))
 
