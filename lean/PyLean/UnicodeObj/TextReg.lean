@@ -1,6 +1,7 @@
 import PyLean.Registry
 import PyLean.UnicodeObj.TextProps2
 import PyLean.UnicodeObj.TextCtypeAnchors
+import PyLean.UnicodeObj.TextCtypeFlags
 import PyLean.UnicodeObj.TextTranslateX
 
 /-! Registry entries of the text slice. -/
@@ -15,6 +16,24 @@ def textEntries : List Entry := [
     statement := "On all of ASCII, the predicates and case maps of unicodectype.c are the ASCII rules."
     source := "implementation against an independent definition: the ranges of the ASCII table"
     status := .proven, prop := ``CtypeAscii, thm := some ``ctypeAscii_proven },
+  { id := "unicodeobj-ctype-isalpha", pyFile := "Objects/unicodectype.c"
+    pyFns := ["_PyUnicode_IsAlpha"]
+    statement := "_PyUnicode_IsAlpha (the ALPHA flag of gettyperecord) on every code point: titlecase letters are letters; letters are printable, not spaces, with no decimal or digit value; on all of Latin-1 exactly the letters of the Unicode charts; false above U+10FFFF; it is neither the CASED nor the XID_Start flag (U+4E00, U+2170, U+2160, U+0E33); str.isalpha is non-empty and all letters."
+    source := "comment at unicodectype.c:279-280 and str.isalpha docs (categories Lm Lt Lu Ll Lo); makeunicodedata.py"
+    status := .proven, prop := ``IsAlphaFlag, thm := some ``isAlphaFlag_proven
+    notes := "Every concrete instance and the Latin-1 set checked on 3.15.2 (isalpha equals the L* categories on all 0x110000 code points). Wrong bodies rejected: the CASED mask (U+4E00, U+2170), XID_START (U+2160, U+0E33), PRINTABLE (U+0020 in Latin-1), the negated test and a constant. Difftest text_sweep compares isalpha on every code point." },
+  { id := "unicodeobj-ctype-isprintable", pyFile := "Objects/unicodectype.c"
+    pyFns := ["_PyUnicode_IsPrintable"]
+    statement := "_PyUnicode_IsPrintable (the PRINTABLE flag) on every code point: letters, numbers and cased characters are printable; a whitespace character is printable exactly when it is U+0020; no line break is; on all of Latin-1 exactly U+0020-U+007E and U+00A1-U+00FF but U+00AD; surrogates and U+E000-U+F8FF are not, nor anything above U+10FFFF; str.isprintable is every character printable."
+    source := "str.isprintable docs (not in Separator or Other, except the ASCII space); makeunicodedata.py"
+    status := .proven, prop := ``IsPrintableFlag, thm := some ``isPrintableFlag_proven
+    notes := "Checked on 3.15.2: isprintable equals 'not C*/Z*, or U+0020' on all code points, and every conjunct. Wrong bodies rejected: the ALPHA mask (digits, U+0020), the negated test, always true (line breaks), an ASCII-only test (U+00A0, U+00AD, U+00E9). Difftest text_sweep compares isprintable on every code point." },
+  { id := "unicodeobj-ctype-iscaseignorable", pyFile := "Objects/unicodectype.c"
+    pyFns := ["_PyUnicode_IsCaseIgnorable"]
+    statement := "_PyUnicode_IsCaseIgnorable (the CASE_IGNORABLE flag) on every code point: uppercase, titlecase and numeric characters are not case-ignorable; on all of Latin-1 exactly ' . : ^ ` U+00A8 U+00AD U+00AF U+00B4 U+00B7 U+00B8; U+02B0 is case-ignorable and cased, U+0300 case-ignorable; false above U+10FFFF; through lower_ucs4, 'A'+c+'Σ' gets final ς exactly when c is case-ignorable or cased, and 'AΣ'+c exactly when c is case-ignorable or not cased."
+    source := "Case_Ignorable, DerivedCoreProperties.txt; Final_Sigma, The Unicode Standard Table 3-17"
+    status := .proven, prop := ``IsCaseIgnorableFlag, thm := some ``isCaseIgnorableFlag_proven
+    notes := "Checked on 3.15.2 through str.lower (the sweep's reading of the flag), Latin-1 set and every instance. Wrong bodies rejected: the CASED mask (U+0027, U+0041), ALPHA (U+0027), the negated test, a constant. Difftest text_sweep compares the flag, read through the Final_Sigma context of str.lower, on every code point." },
   { id := "unicodeobj-text-case-ascii-fast-path", pyFile := "Objects/unicodeobject.c"
     pyFns := ["ascii_upper_or_lower", "do_upper", "do_lower", "do_upper_or_lower", "do_casefold"]
     statement := "For every ASCII string, ascii_upper_or_lower gives what the general do_upper, do_lower and do_casefold give."

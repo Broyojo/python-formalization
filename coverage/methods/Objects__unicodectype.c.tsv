@@ -9,7 +9,7 @@ Objects/unicodectype.c	112	117	_PyUnicode_IsDecimalDigit	int _PyUnicode_IsDecima
 Objects/unicodectype.c	122	127	_PyUnicode_ToDigit	int _PyUnicode_ToDigit(Py_UCS4 ch)	modelled	unicodeobj-text-is-predicates	
 Objects/unicodectype.c	129	134	_PyUnicode_IsDigit	int _PyUnicode_IsDigit(Py_UCS4 ch)	modelled	unicodeobj-text-is-predicates	
 Objects/unicodectype.c	139	144	_PyUnicode_IsNumeric	int _PyUnicode_IsNumeric(Py_UCS4 ch)	modelled	unicodeobj-text-is-predicates	
-Objects/unicodectype.c	151	156	_PyUnicode_IsPrintable	int _PyUnicode_IsPrintable(Py_UCS4 ch)	todo		
+Objects/unicodectype.c	151	156	_PyUnicode_IsPrintable	int _PyUnicode_IsPrintable(Py_UCS4 ch)	todo		awaiting re-review: unicodeobj-ctype-isprintable
 Objects/unicodectype.c	161	166	_PyUnicode_IsLowercase	int _PyUnicode_IsLowercase(Py_UCS4 ch)	modelled	unicodeobj-text-is-case-doc	
 Objects/unicodectype.c	171	176	_PyUnicode_IsUppercase	int _PyUnicode_IsUppercase(Py_UCS4 ch)	modelled	unicodeobj-text-is-case-doc	
 Objects/unicodectype.c	181	188	_PyUnicode_ToUppercase	Py_UCS4 _PyUnicode_ToUppercase(Py_UCS4 ch)	modelled	unicodeobj-text-case-tables	
@@ -19,5 +19,5 @@ Objects/unicodectype.c	218	232	_PyUnicode_ToTitleFull	int _PyUnicode_ToTitleFull
 Objects/unicodectype.c	234	248	_PyUnicode_ToUpperFull	int _PyUnicode_ToUpperFull(Py_UCS4 ch, Py_UCS4 *res)	modelled	unicodeobj-text-case-tables	
 Objects/unicodectype.c	250	263	_PyUnicode_ToFoldedFull	int _PyUnicode_ToFoldedFull(Py_UCS4 ch, Py_UCS4 *res)	modelled	unicodeobj-text-case-tables	
 Objects/unicodectype.c	265	270	_PyUnicode_IsCased	int _PyUnicode_IsCased(Py_UCS4 ch)	modelled	unicodeobj-text-case-tables	
-Objects/unicodectype.c	272	277	_PyUnicode_IsCaseIgnorable	int _PyUnicode_IsCaseIgnorable(Py_UCS4 ch)	todo		
-Objects/unicodectype.c	282	287	_PyUnicode_IsAlpha	int _PyUnicode_IsAlpha(Py_UCS4 ch)	todo		
+Objects/unicodectype.c	272	277	_PyUnicode_IsCaseIgnorable	int _PyUnicode_IsCaseIgnorable(Py_UCS4 ch)	todo		awaiting re-review: unicodeobj-ctype-iscaseignorable
+Objects/unicodectype.c	282	287	_PyUnicode_IsAlpha	int _PyUnicode_IsAlpha(Py_UCS4 ch)	todo		awaiting re-review: unicodeobj-ctype-isalpha

@@ -48,7 +48,7 @@ def gettyperecord (code : Nat) : TypeRecord :=
       pickChunked index2Chunk 6 16 ((index <<< shift) + (code &&& ((1 <<< shift) - 1)))
   recordAt index
 
-/-! Masks, unicodectype.c:14-26. -/
+/-! Masks, unicodectype.c:13-25. -/
 def ALPHA_MASK : Nat := 0x01
 def DECIMAL_MASK : Nat := 0x02
 def DIGIT_MASK : Nat := 0x04
