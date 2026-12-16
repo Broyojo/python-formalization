@@ -497,6 +497,18 @@ def gen_tstamp(rng, c):
              rng.randint(0, 23), rng.randint(0, 59), rng.randint(0, 59)]
     c["v"] = v + [rng.choice([0, 999999, 500000, 1, rng.randrange(10**6)]), rng.choice([0, 1])]
     c["tz"] = None if rng.random() < 0.6 else rand_tz(rng)
+    if rng.random() < 0.08:
+        # local offsets around 24 hours on year-1 datetimes: local_to_seconds can compute -1, C's
+        # sentinel (Modules/_datetimemodule.c:7112-7113)
+        o = rng.choice([86401, 86401, 86400, 86402, 89999, 86399])
+        c["zone"] = [o, o, 0]
+        c["v"] = [1, 1, 1, rng.choice([0, 0, 1, 23]), rng.choice([0, 0, 59]), rng.choice([0, 0, 1, 59]),
+                  rng.choice([0, 500000]), rng.choice([1, 1, 0])]
+        c["tz"] = None
+    if rng.random() < 0.03:
+        c["zone"] = [0, 0, 0]
+        c["v"] = [1969, 12, 31, 23, 59, 59, rng.choice([0, 500000]), rng.choice([0, 1])]
+        c["tz"] = None
     return c
 
 

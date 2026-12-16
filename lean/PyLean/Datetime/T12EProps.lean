@@ -448,15 +448,11 @@ theorem timestampAwareTwins_proven : TimestampAwareTwins := by
 
 /-- `timestamp()` of a naive datetime agrees between the twins whenever `_mktime()` and
 `local_to_seconds` agree (`MktimeLocalTwins`; a leap-second zone is the refuted
-`MktimeLocalTwinsAll`) on a value below `2**53`. -/
+`MktimeLocalTwinsAll`) on a value below `2**53`. Refuted in `T13A`
+(`timestampNaiveTwins_refuted`): C's `seconds == -1` sentinel. -/
 def TimestampNaiveTwins : Prop :=
   ∀ tzenv env (self : DT) s, self.tz = none → 0 ≤ self.us → self.us < 1000000 →
     dtMktimePy (lt6 env) self = .ok s → dtLocalToSecondsC (lt6 env) self = .ok s → s.natAbs < 2 ^ 53 →
     timestampPy tzenv env self = timestampC tzenv env self
-
-theorem timestampNaiveTwins_proven : TimestampNaiveTwins := by
-  intro tzenv env self s hz h0 h1 hp hc hs
-  rw [timestampWhole_proven.2.1 tzenv env self s hz hp hs h0 h1]
-  simp only [timestampC, hz, hc, bind, Except.bind, pure, Except.pure]
 
 end PyLean.Datetime.T12

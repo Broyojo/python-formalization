@@ -1,0 +1,77 @@
+id: datetime-timestamp-minus-one-sentinel
+title: "C datetime.timestamp() raises SystemError when local_to_seconds legitimately computes -1 (local offset beyond 24 hours); _pydatetime returns the value"
+priority: P5
+kind: twin-mismatch
+module: datetime
+files: [Modules/_datetimemodule.c]
+functions: ["C datetime_timestamp", "C local_to_seconds"]
+summary: |
+  `local_to_seconds` (Modules/_datetimemodule.c:7032-7077) returns -1 on error (after
+  `local()` failed with an exception set), but -1 is also a value it can compute: `u1`,
+  `u2` or the gap's min/max (:7060, :7071, :7073, :7076) are seconds since 0001-01-01 minus
+  one day, and -1 is 0000-12-31 23:59:59 UTC. `datetime_timestamp` tests the result
+  unconditionally, `if (seconds == -1) return NULL;` (:7112-7113), without
+  `PyErr_Occurred()`, so a legitimate -1 returns NULL with no exception set and the caller
+  gets `SystemError: <method 'timestamp' of 'datetime.datetime' objects> returned NULL
+  without setting an exception`. The value -1 needs a local UTC offset of more than 24 hours
+  (u1 = t - offset with t >= 86400 for any datetime): with `TZ='UTC-24:00:01'` (glibc accepts
+  it; a TZif file with that offset does the same), naive `datetime(1, 1, 1, fold=1)` gives
+  lt = 172801, a = 86401, u1 = -1, local(u1) == t, and the fold probe finds b == a, so
+  local_to_seconds returns u1 = -1. `_pydatetime`'s `_mktime` (Lib/_pydatetime.py:2029-2061)
+  computes the same u1 and `timestamp()` returns `-62135683201.0`. With `fold=0` both raise
+  ValueError (year 0) and other offsets at or below 24h never produce -1.
+  `local_timezone_from_local` (:6873-6903, naive `astimezone()`) tests both of its
+  local_to_seconds results the same way (:6885-6886, :6894-6895); the reproducer and the
+  Lean refutation cover timestamp() only.
+likelihood: |
+  Very low: local offsets beyond 24 hours do not exist in real zones (POSIX limits hh to 24,
+  glibc accepts 24:00:01..24:59:59), and only year-1 datetimes are affected.
+maybe_intended: |
+  No: a SystemError about a NULL return without an exception is an internal error; the -1
+  sentinel collides with a real result. But the inputs are outside any sane configuration,
+  so this is a note for the datetime record rather than a report on its own.
+reproducer: |
+  import os, subprocess, sys
+  code = r'''
+  import datetime, _pydatetime, time
+  r = []
+  for impl in (datetime, _pydatetime):
+      try:
+          r.append(repr(impl.datetime(1, 1, 1, fold=1).timestamp()))
+      except Exception as e:
+          r.append(type(e).__name__ + ": " + str(e))
+  print(r[0]); print(r[1])
+  '''
+  env = dict(os.environ, TZ="UTC-24:00:01")
+  p = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True)
+  c, py = p.stdout.splitlines()[:2]
+  print("C:     ", c)
+  print("Python:", py)
+  if c.startswith("SystemError") and not py.startswith(("SystemError", "ValueError", "OverflowError")):
+      print("REPRODUCED datetime-timestamp-minus-one-sentinel")
+expected: |
+  -62135683201.0 in both implementations (or the same exception in both).
+promised_by: |
+  PEP 399 equivalence of _pydatetime and _datetime; no internal SystemError from a valid call.
+cause: |
+  Modules/_datetimemodule.c:7112-7113 treats every -1 from local_to_seconds as an error, but
+  local_to_seconds (:7032-7077) can return -1 as a value (:7060, :7071, :7073, :7076).
+possible_fix: |
+  `if (seconds == -1 && PyErr_Occurred()) return NULL;` at :7112 (and the same in
+  local_timezone_from_local), or make local_to_seconds report errors out of band.
+reproduces:
+  python3 (3.15.2): "REPRODUCED (C: SystemError: <method 'timestamp' of 'datetime.datetime' objects> returned NULL without setting an exception; Python: -62135683201.0)"
+  main (3.16.0a2+dev c76d734, vendor/cpython-main/python.exe): REPRODUCED (same output)
+duplicates:
+  issues: []
+  queries: ["gh search issues --repo python/cpython: datetime timestamp SystemError", "local_to_seconds -1",
+            "local_to_seconds", "timestamp SystemError", "datetime SystemError", "utc_to_seconds",
+            "timestamp error return without exception set", "datetime timestamp returned NULL without setting an exception",
+            "local_to_seconds sentinel", "datetime.timestamp fold SystemError", "timestamp year 1 SystemError",
+            "timestamp NULL", "datetime timestamp error", "timestamp naive SystemError", "mktime fold timestamp",
+            "bugforge-results/README.md: no timestamp/local_to_seconds entry"]
+  notes: "Only hits: gh-130718 (astimezone behaviour, unrelated), gh-91581 and gh-73286 (utc_to_seconds year checks in fromtimestamp, closed, unrelated)."
+lean:
+  property: PyLean.Datetime.T12.TimestampNaiveTwins
+  theorem: PyLean.Datetime.T12.timestampNaiveTwins_refuted
+  also: [PyLean.Datetime.T12.timestampC_proven]

@@ -286,16 +286,33 @@ def timestampPy (tzenv : TzEnv) (env : TsEnv) (self : DT) : Py F64 :=
     let d ← dtSubPy tzenv self epochDT
     totalSecondsPy (TdProps.ofDelta d)
 
-/-- `datetime_timestamp`, :7083-7118: aware, `datetime_subtract` and `delta_total_seconds`;
-naive, `local_to_seconds(...)` and the C double `seconds - EPOCH_SECONDS + us / 1e6`. -/
+/-- The `SystemError` the call machinery raises when a C function returns `NULL` without
+setting an exception (`_Py_CheckFunctionResult`, Objects/call.c). Its text depends on the call
+site: `"<method 'timestamp' of 'datetime.datetime' objects> returned NULL without setting an
+exception"` for a plain call on 3.15.2, `"error return without exception set"` from a
+specialized one; hence `~`. -/
+def nullNoExcTs : PyExc :=
+  .named "SystemError" "~<method 'timestamp' of 'datetime.datetime' objects> returned NULL without setting an exception"
+
+/-- `datetime_timestamp`, :7083-7118: aware (:7088), `datetime_subtract(self, epoch)`
+(:7096), its `NULL` (:7098-7099), `delta_total_seconds` (:7100); naive,
+`local_to_seconds(...)` (:7104-7111; its `utc_to_seconds` cannot fail for a valid datetime),
+then the unconditional sentinel test `if (seconds == -1) return NULL;` (:7112-7113): `-1` is
+`local_to_seconds`' error return, with an exception set, but also a value it can compute
+(`u1`, `u2` or the gap's min/max, :7060, :7071, :7073, :7076) under a local offset beyond 24
+hours, in which case `NULL` goes back with no exception set (`SystemError`); else the C double
+`seconds - EPOCH_SECONDS + us / 1e6` (:7114-7115: the `long long` difference converted, then one
+double addition). -/
 def timestampC (tzenv : TzEnv) (env : TsEnv) (self : DT) : Py F64 :=
   match self.tz with
   | some _ => do
     let d ← dtSubC tzenv self epochDT
     totalSecondsC d
   | none => do
-    let s ← dtLocalToSecondsC (lt6 env) self
-    return F64.add (F64.ofInt s) (F64.div (F64.ofInt self.us) f1e6)
+    let t ← utcToSecondsC self.y self.m self.d self.h self.mi self.s
+    let seconds ← localToSecondsC (localC (lt6 env)) t self.fold
+    if seconds = -1 then throw nullNoExcTs
+    return F64.add (F64.ofInt (seconds - epochC)) (F64.div (F64.ofInt self.us) f1e6)
 
 /-! ### A C library for witnesses and the difftest -/
 

@@ -225,22 +225,53 @@ theorem tzReprCWrongOrder_rejected : ¬ TzReprCSpec tzReprCWrongOrder := by
 
 /-! ### `datetime_timestamp` -/
 
+/-- The C library under a fixed local offset of 24 hours and one second (`TZ='UTC-24:00:01'`
+on glibc, or a TZif file with that offset). -/
+def plus86401Env : TsEnv := zoneEnv 86401 86401 0
+
+/-- The naive branch of `timestampC` over `dtLocalToSecondsC` (`local_to_seconds` minus the
+epoch): the sentinel test reads `seconds == -1` before the subtraction. -/
+theorem timestampC_naive (tzenv : TzEnv) (env : TsEnv) (self : DT) (hz : self.tz = none) :
+    timestampC tzenv env self = (do
+      let s ← dtLocalToSecondsC (lt6 env) self
+      if s = -1 - epochC then throw nullNoExcTs
+      return F64.add (F64.ofInt s) (F64.div (F64.ofInt self.us) f1e6)) := by
+  simp only [timestampC, hz, dtLocalToSecondsC]
+  cases utcToSecondsC self.y self.m self.d self.h self.mi self.s with
+  | error e => rfl
+  | ok t =>
+    simp only [bind, Except.bind]
+    cases localToSecondsC (localC (lt6 env)) t self.fold with
+    | error e => rfl
+    | ok r =>
+      simp only [pure, Except.pure]
+      by_cases h : r = -1
+      · rw [if_pos h, if_pos (by omega)]
+      · rw [if_neg h, if_neg (by omega)]
+
 /-- The whole behaviour of `datetime.timestamp()` in C (`datetime_timestamp`, :7083-7118) for
 every C library (`localtime`) and tzinfo:
 * aware (`HASTZINFO` and a non-`None` member, :7088): `datetime_subtract(self, epoch)`'s
-  exception (:7095-7098; a `None` or bad `utcoffset()`), or the exact value of that
-  `timedelta` in seconds correctly rounded (`delta_total_seconds`, :7099);
-* naive: `local_to_seconds(...)`'s exception (:7104-7111, the `-1` return), or its value `s`
-  minus the epoch as the C double `(double)s + us / 1e6` (:7112-7113: the `long long`
-  difference converted to the nearest double, then one double addition), for every `s`;
+  exception (:7096-7099; a `None` or bad `utcoffset()`), or the exact value of that
+  `timedelta` in seconds correctly rounded (`delta_total_seconds`, :7100);
+* naive: `local_to_seconds(...)`'s exception (:7104-7111, the `-1` return with an exception
+  set); when it computes `-1` itself (its seconds since 0001-01-01 minus one day, i.e. `s =
+  -1 - EPOCH_SECONDS` after the epoch), `SystemError` (`returned NULL without setting an exception`)
+  (:7112-7113); for every other value `s` minus the epoch, the C double `(double)s + us / 1e6`
+  (:7114-7115: the `long long` difference converted to the nearest double, then one double
+  addition);
 * on 3.15.2, with the C library of America/New_York, 2020-11-01 01:30 is `1604208600.0`
   (`fold=0`) and `1604212200.0` (`fold=1`), 2020-03-08 02:30 is `1583652600.0` (`fold=0`) and
-  `1583649000.0` (`fold=1`); naive 1970-01-01 00:00:00.5 under UTC is `0.5`; 2020-01-01 at
-  UTC+1 is `1577833200.0`. -/
+  `1583649000.0` (`fold=1`); naive 1970-01-01 00:00:00.5 under UTC is `0.5` and 1969-12-31
+  23:59:59 is `-1.0` (the sentinel is not the Unix `-1`); 2020-01-01 at UTC+1 is
+  `1577833200.0`; under `TZ='UTC-24:00:01'`, `datetime(1, 1, 1, fold=1).timestamp()` raises
+  `SystemError`. -/
 def TimestampCSpec (f : TzEnv → TsEnv → DT → Py F64) : Prop :=
   (∀ tzenv env self e, self.tz = none → dtLocalToSecondsC (lt6 env) self = .error e →
     f tzenv env self = .error e) ∧
-  (∀ tzenv env self s, self.tz = none → dtLocalToSecondsC (lt6 env) self = .ok s →
+  (∀ tzenv env self, self.tz = none → dtLocalToSecondsC (lt6 env) self = .ok (-1 - epochC) →
+    f tzenv env self = .error nullNoExcTs) ∧
+  (∀ tzenv env self s, self.tz = none → dtLocalToSecondsC (lt6 env) self = .ok s → s ≠ -1 - epochC →
     f tzenv env self = .ok (F64.add (F64.ofInt s) (F64.div (F64.ofInt self.us) f1e6))) ∧
   (∀ tzenv env self z e, self.tz = some z → dtSubC tzenv self epochDT = .error e → f tzenv env self = .error e) ∧
   (∀ tzenv env self z d, self.tz = some z → dtSubC tzenv self epochDT = .ok d → d.Valid →
@@ -250,17 +281,20 @@ def TimestampCSpec (f : TzEnv → TsEnv → DT → Py F64) : Prop :=
   f emptyEnv gapEnv ⟨2020, 3, 8, 2, 30, 0, 0, 0, none⟩ = .ok (F64.ofInt 1583652600) ∧
   f emptyEnv gapEnv ⟨2020, 3, 8, 2, 30, 0, 0, 1, none⟩ = .ok (F64.ofInt 1583649000) ∧
   f emptyEnv utcEnv ⟨1970, 1, 1, 0, 0, 0, 500000, 0, none⟩ = .ok (F64.ofBits 0x3fe0000000000000) ∧
-  f emptyEnv utcEnv ⟨2020, 1, 1, 0, 0, 0, 0, 0, some ⟨1, .timezone ⟨0, 3600, 0⟩ none⟩⟩ = .ok (F64.ofInt 1577833200)
+  f emptyEnv utcEnv ⟨1969, 12, 31, 23, 59, 59, 0, 0, none⟩ = .ok (F64.ofInt (-1)) ∧
+  f emptyEnv utcEnv ⟨2020, 1, 1, 0, 0, 0, 0, 0, some ⟨1, .timezone ⟨0, 3600, 0⟩ none⟩⟩ = .ok (F64.ofInt 1577833200) ∧
+  f emptyEnv plus86401Env ⟨1, 1, 1, 0, 0, 0, 0, 1, none⟩ = .error nullNoExcTs
 
 theorem timestampC_proven : TimestampCSpec timestampC := by
-  refine ⟨fun tzenv env self e hz h => ?_, fun tzenv env self s hz h => ?_,
+  refine ⟨fun tzenv env self e hz h => ?_, fun tzenv env self hz h => ?_, fun tzenv env self s hz h hs => ?_,
     fun tzenv env self z e hz h => ?_, fun tzenv env self z d hz h hv => ?_, ?_⟩
-  · simp only [timestampC, hz, h]; rfl
-  · simp only [timestampC, hz, h]; rfl
+  · rw [timestampC_naive _ _ _ hz, h]; rfl
+  · rw [timestampC_naive _ _ _ hz, h]; simp only [bind, Except.bind, if_true]; rfl
+  · rw [timestampC_naive _ _ _ hz, h]; simp only [bind, Except.bind, if_neg hs]; rfl
   · simp only [timestampC, hz, h]; rfl
   · simp only [timestampC, hz, h, bind, Except.bind]
     exact intTrueDiv_valid d hv
-  · refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel
+  · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel
 
 /-- Wrong function: microseconds dropped. -/
 def timestampCWrongNoUs (tzenv : TzEnv) (env : TsEnv) (self : DT) : Py F64 :=
@@ -271,13 +305,61 @@ def timestampCWrongNoFold (tzenv : TzEnv) (env : TsEnv) (self : DT) : Py F64 :=
 /-- Wrong function: an aware datetime read as local time. -/
 def timestampCWrongNaive (tzenv : TzEnv) (env : TsEnv) (self : DT) : Py F64 :=
   timestampC tzenv env { self with tz := none }
+/-- Wrong function: no sentinel test (the previous model): every `local_to_seconds` value is a
+timestamp. -/
+def timestampCWrongNoSentinel (tzenv : TzEnv) (env : TsEnv) (self : DT) : Py F64 :=
+  match self.tz with
+  | some _ => do totalSecondsC (← dtSubC tzenv self epochDT)
+  | none => do
+    let s ← dtLocalToSecondsC (lt6 env) self
+    return F64.add (F64.ofInt s) (F64.div (F64.ofInt self.us) f1e6)
+/-- Wrong function: the sentinel read after the epoch subtraction (Unix `-1`). -/
+def timestampCWrongUnixSentinel (tzenv : TzEnv) (env : TsEnv) (self : DT) : Py F64 :=
+  match self.tz with
+  | some _ => do totalSecondsC (← dtSubC tzenv self epochDT)
+  | none => do
+    let s ← dtLocalToSecondsC (lt6 env) self
+    if s = -1 then throw nullNoExcTs
+    return F64.add (F64.ofInt s) (F64.div (F64.ofInt self.us) f1e6)
 
 theorem timestampCWrongNoUs_rejected : ¬ TimestampCSpec timestampCWrongNoUs := by
-  intro h; have := h.2.2.2.2.2.2.2.2.1; revert this; decide +kernel
+  intro h; have := h.2.2.2.2.2.2.2.2.2.1; revert this; decide +kernel
 theorem timestampCWrongNoFold_rejected : ¬ TimestampCSpec timestampCWrongNoFold := by
-  intro h; have := h.2.2.2.2.2.1; revert this; decide +kernel
+  intro h; have := h.2.2.2.2.2.2.1; revert this; decide +kernel
 theorem timestampCWrongNaive_rejected : ¬ TimestampCSpec timestampCWrongNaive := by
-  intro h; have := h.2.2.2.2.2.2.2.2.2; revert this; decide +kernel
+  intro h; have := h.2.2.2.2.2.2.2.2.2.2.2.1; revert this; decide +kernel
+/-- `TZ='UTC-24:00:01'`, `datetime(1, 1, 1, fold=1)`: `SystemError` on 3.15.2. -/
+theorem timestampCWrongNoSentinel_rejected : ¬ TimestampCSpec timestampCWrongNoSentinel := by
+  intro h; have := h.2.2.2.2.2.2.2.2.2.2.2.2; revert this; decide +kernel
+/-- Naive 1969-12-31 23:59:59 under UTC: `-1.0` on 3.15.2. -/
+theorem timestampCWrongUnixSentinel_rejected : ¬ TimestampCSpec timestampCWrongUnixSentinel := by
+  intro h; have := h.2.2.2.2.2.2.2.2.2.2.1; revert this; decide +kernel
+
+/-! ### The naive twins and the sentinel -/
+
+/-- Under a local offset of `+24:00:01`, naive `datetime(1, 1, 1, fold=1)`: `_mktime()` and
+`local_to_seconds` agree on `u1` (`-1` before the epoch is subtracted); Python returns
+`-62135683201.0`, C hits its `seconds == -1` sentinel and raises `SystemError` (3.15.2, with
+`TZ='UTC-24:00:01'`; bugs/datetime-timestamp-minus-one-sentinel.yaml). -/
+theorem timestampNaiveTwins_refuted : ¬ TimestampNaiveTwins := by
+  intro h
+  have := h emptyEnv plus86401Env ⟨1, 1, 1, 0, 0, 0, 0, 1, none⟩ (-1 - epochC) rfl (by decide) (by decide)
+    (by decide +kernel) (by decide +kernel) (by decide)
+  revert this; decide +kernel
+
+/-- `timestamp()` of a naive datetime is the same double in both twins whenever `_mktime()` and
+`local_to_seconds` agree on a value below `2**53` that is not C's sentinel `-1` (before the
+epoch subtraction: `s != -1 - EPOCH_SECONDS`, a time before 0001-01-01 that only a local offset
+beyond 24 hours reaches). -/
+def TimestampNaiveTwinsNoSentinel : Prop :=
+  ∀ tzenv env (self : DT) s, self.tz = none → 0 ≤ self.us → self.us < 1000000 →
+    dtMktimePy (lt6 env) self = .ok s → dtLocalToSecondsC (lt6 env) self = .ok s → s.natAbs < 2 ^ 53 →
+    s ≠ -1 - epochC →
+    timestampPy tzenv env self = timestampC tzenv env self
+
+theorem timestampNaiveTwinsNoSentinel_proven : TimestampNaiveTwinsNoSentinel := by
+  intro tzenv env self s hz h0 h1 hp hc hs hn
+  rw [timestampWhole_proven.2.1 tzenv env self s hz hp hs h0 h1, timestampC_proven.2.2.1 tzenv env self s hz hc hn]
 
 /-! ### Closed statements for the registry -/
 
