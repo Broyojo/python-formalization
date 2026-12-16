@@ -5,6 +5,7 @@ import PyLean.Datetime.ClsRows
 import PyLean.Datetime.TimeProps
 import PyLean.Binary64.Dtoa
 import PyLean.Datetime.T12C
+import PyLean.Datetime.T12E
 
 /-!
 Differential-testing handler for the `Lib/_pydatetime.py` rows of `T12*` (`"fn": "t12_..."`),
@@ -85,6 +86,49 @@ def fakeLib (gyear : Int) : StrfLib := fun nf tt =>
   else .ok ("LIB(" ++ String.ofList nf ++ ")" ++ ",".intercalate (tt.map toString))
 
 def getTuple (j : Json) : Except String TimeTuple := do (← j.getArr?).toList.mapM getIntJ
+
+/-- `gmtime` of a `time_t` on the proleptic Gregorian calendar (days from civil, any year):
+`[year, month, day, hour, minute, second]`. -/
+def civil (n : Int) : List Int :=
+  let days := n / 86400
+  let secs := n % 86400
+  let z := days + 719468
+  let era := z / 146097
+  let doe := z - era * 146097
+  let yoe := (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+  let doy := doe - (365 * yoe + yoe / 4 - yoe / 100)
+  let mp := (5 * doy + 2) / 153
+  let d := doy - (153 * mp + 2) / 5 + 1
+  let m := if mp < 10 then mp + 3 else mp - 9
+  let y := yoe + era * 400 + (if m ≤ 2 then 1 else 0)
+  [y, m, d, secs / 3600, secs / 60 % 60, secs % 60]
+
+/-- The difftest's C library (glibc: `EOVERFLOW` when `tm_year` does not fit an `int`): UTC `gmtime`, and a `localtime` with one transition at `t0` from
+offset `o1` to `o2` (the generated TZif file). `warn`: `"error"` raises the warning,
+`"record"` reports its frame and text as `RuntimeError` (the harness does the same). -/
+def tsEnvOf (j : Json) : Except String TsEnv := do
+  let z ← (← field j "zone").getArr?
+  let o1 ← z[0]!.getInt?
+  let o2 ← z[1]!.getInt?
+  let t0 ← z[2]!.getInt?
+  let mode ← (← field j "warn").getStr?
+  let lib : Int → Py (List Int) := fun n =>
+    let f := civil n
+    let y := f.getD 0 0 - 1900
+    if -2 ^ 31 ≤ y ∧ y < 2 ^ 31 then .ok f
+    else .error (.named "OSError" "[Errno 75] Value too large for defined data type")
+  return ⟨lib, fun n => lib (n + if n < t0 then o1 else o2),
+    fun msg k => if mode = "error" then .error (.named "DeprecationWarning" msg)
+      else .error (.named "RuntimeError" s!"{k}:{msg}")⟩
+
+def getTs (j : Json) : Except String TsArg := do
+  let tag ← (← j.getArrVal? 0).getStr?
+  if tag = "i" then return .int (← (← j.getArrVal? 1).getInt?)
+  else if tag = "f" then return .float (F64.ofBits (← (← j.getArrVal? 1).getNat?))
+  else return .other (← (← j.getArrVal? 1).getStr?)
+
+def encDT (x : DT) : Json :=
+  Json.arr #[toJson x.y, toJson x.m, toJson x.d, toJson x.h, toJson x.mi, toJson x.s, toJson x.us, toJson x.fold]
 
 def runT12 (fn : String) (j : Json) : Except String Json := do
   let isC := (j.getObjValAs? String "impl").toOption == some "c"
@@ -179,6 +223,30 @@ def runT12 (fn : String) (j : Json) : Except String Json := do
     let r := if isC then fromutcC cb 5 arg else fromutcPy cb 5 arg
     return encPy (fun x : DT => Json.arr #[toJson x.y, toJson x.m, toJson x.d, toJson x.h, toJson x.mi,
       toJson x.s, toJson x.us, toJson x.fold]) r
+  | "t12_fromts" =>
+    let env ← tsEnvOf j
+    let t ← getTs (← field j "ts")
+    let fu ← getOutcome (← field j "fu") fun _ => pure ()
+    let fromutc : DT → Py DT := fun x => do fu; return x
+    let kind ← (← field j "kind").getStr?
+    let tzj ← field j "tz"
+    let tzs : Option String := (tzj.getStr?).toOption
+    let tz : TzArg := match tzs with
+      | none => .none_
+      | some "tz" => .tz 7
+      | some ty => .other ty
+    let r := if kind = "utc" then
+        (if isC then utcfromtimestampC env t else utcfromtimestampPy env fromutc t)
+      else if isC then fromtimestampC env fromutc t tz else fromtimestampPy env fromutc t tz
+    return encPy encDT r
+  | "t12_tstamp" =>
+    let env ← tsEnvOf j
+    let v ← (← (← field j "v").getArr?).toList.mapM getIntJ
+    let (tzenv, tz) ← getTzSpec (← field j "tz")
+    let self : DT := ⟨v.getD 0 1, v.getD 1 1, v.getD 2 1, v.getD 3 0, v.getD 4 0, v.getD 5 0, v.getD 6 0,
+      v.getD 7 0, tz⟩
+    let r := if isC then timestampC tzenv env self else timestampPy tzenv env self
+    return encPy encF64 r
   | _ => throw s!"unknown fn {fn}"
 
 end PyLean.Datetime.T12

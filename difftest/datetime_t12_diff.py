@@ -9,9 +9,12 @@ Usage: python3 difftest/datetime_t12_diff.py [--cases N] [--seed S]
 
 import builtins
 import math
+import os
 import struct
 import sys
+import tempfile
 import time
+import warnings
 
 import _datetime
 import _pydatetime
@@ -85,13 +88,18 @@ def num_value(n):
 
 def gen_case(rng):
     fn = rng.choice(["t12_total", "t12_isored", "t12_tzsub", "t12_tzrepr", "t12_dstrf", "t12_dstrf",
-                     "t12_tstrf", "t12_fromutc", "t12_fromutc"])
+                     "t12_tstrf", "t12_fromutc", "t12_fromutc", "t12_fromts", "t12_fromts", "t12_fromts",
+                     "t12_tstamp", "t12_tstamp"])
     impl = rng.choice(["py", "c"])
     c = {"mod": "datetime", "fn": fn, "impl": impl}
     if fn in ("t12_dstrf", "t12_tstrf"):
         return gen_strf(rng, c)
     if fn == "t12_fromutc":
         return gen_fromutc(rng, c)
+    if fn == "t12_fromts":
+        return gen_fromts(rng, c)
+    if fn == "t12_tstamp":
+        return gen_tstamp(rng, c)
     if fn == "t12_total":
         c["td"] = rand_delta(rng)
         for k in ("p_days", "p_seconds", "p_us"):
@@ -286,8 +294,135 @@ def run_fromutc(c, m):
     return [r.year, r.month, r.day, r.hour, r.minute, r.second, r.microsecond, r.fold]
 
 
+# --- timestamps: the real C library, under a generated TZif zone with one transition at t0 from
+# offset o1 to o2 (both standard time, so glibc uses o1 before t0). The Lean handler's `tsEnvOf`
+# mirrors it with a proleptic-Gregorian gmtime.
+ZONE_DIR = tempfile.mkdtemp(prefix="t12zones")
+ZONES = {}
+
+
+def zone_path(o1, o2, t0):
+    key = (o1, o2, t0)
+    if key not in ZONES:
+        hdr = b"TZif" + b"\0" * 16 + struct.pack(">6l", 0, 0, 0, 1, 2, 8)
+        data = hdr + struct.pack(">l", t0) + bytes([1]) + struct.pack(">lBB", o1, 0, 0) + \
+            struct.pack(">lBB", o2, 0, 4) + b"AAA\0BBB\0"
+        path = os.path.join(ZONE_DIR, f"z{len(ZONES)}")
+        with open(path, "wb") as f:
+            f.write(data)
+        ZONES[key] = path
+    return ZONES[key]
+
+
+def set_zone(c):
+    os.environ["TZ"] = zone_path(*c["zone"])
+    time.tzset()
+
+
+def rand_zone(rng):
+    o1 = rng.choice([0, 3600, -18000, 19800, 37800, -3600 * 11, 3600 * 14, rng.randint(-50000, 50000)])
+    o2 = rng.choice([o1 - 3600, o1 + 3600, o1 - 1800, o1 - 86400 + 1, o1 + 7200, o1, o1 - 82800,
+                     rng.randint(-50000, 50000)])
+    o2 = max(-86399, min(86399, o2))
+    t0 = rng.choice([0, 1604210400, -1, 86400, -86400 * 365, 2**31 - 1, -2**31, rng.randint(-2**31, 2**31 - 1)])
+    return [o1, o2, t0]
+
+
+MIN_TS, MAX_TS = -62135596800, 253402300799
+
+
+def rand_ts(rng, zone):
+    t0 = zone[2]
+    k = rng.random()
+    if k < 0.06:
+        return ["o", rng.choice(["str", "NoneType", "complex"])]
+    if k < 0.3:
+        n = rng.choice([0, 1, -1, t0, t0 - 1, t0 + 1, t0 + 3600, t0 - 86400, t0 + 86399, MIN_TS, MAX_TS, MIN_TS - 1,
+                        MAX_TS + 1, MIN_TS + 86400, MAX_TS - 86400, 10**400, -10**400, 2**63, -2**63 - 1,
+                        rng.randint(MIN_TS - 10**6, MAX_TS + 10**6), t0 + rng.randint(-90000, 90000)])
+        return ["i", n]
+    if k < 0.4:
+        x = rng.choice([math.nan, math.inf, -math.inf, 1e300, -1e300, 2.0**63, -0.0, 0.0, 5e-7, -5e-7, 1.5e-6,
+                        0.9999995, -0.9999995, 1e-7, -1e-7, 0.5, -0.5, 4.5e15, 2.0**52 + 0.5])
+        return ["f", bits(x)]
+    base = rng.choice([t0, 0, rng.randint(MIN_TS - 10**5, MAX_TS + 10**5), MIN_TS, MAX_TS])
+    x = base + rng.randint(-100000, 100000) + rng.choice([0.0, 0.5, 0.25, 0.9999995, 0.0000005, 0.4999995, 0.5000005,
+                                                          rng.random(), -rng.random(), 1e-6 * rng.randint(0, 10**6)])
+    return ["f", bits(x)]
+
+
+def gen_fromts(rng, c):
+    c["zone"] = rand_zone(rng)
+    c["ts"] = rand_ts(rng, c["zone"])
+    c["kind"] = "utc" if rng.random() < 0.3 else "from"
+    r = rng.random()
+    c["tz"] = None if r < 0.6 else "tz" if r < 0.93 else rng.choice(["int", "str"])
+    c["fu"] = ["ok", None] if rng.random() < 0.85 else rand_exc(rng)
+    c["warn"] = rng.choice(["error", "record"])
+    return c
+
+
+def gen_tstamp(rng, c):
+    c["zone"] = rand_zone(rng)
+    c["warn"] = "error"
+    t0 = c["zone"][2]
+    if rng.random() < 0.5:
+        base = _pydatetime.datetime(1970, 1, 1) + _pydatetime.timedelta(seconds=t0 + c["zone"][0] +
+                                                                        rng.randint(-7200, 7200))
+        v = [base.year, base.month, base.day, base.hour, base.minute, base.second]
+    else:
+        y = rng.choice([1, 9999, 1970, rng.randint(1, 9999)])
+        v = [y, 1 if y == 1 else 12 if y == 9999 else rng.randint(1, 12), rng.choice([1, 2, 28, 31 if y == 9999 else 1]),
+             rng.randint(0, 23), rng.randint(0, 59), rng.randint(0, 59)]
+    c["v"] = v + [rng.choice([0, 999999, 500000, 1, rng.randrange(10**6)]), rng.choice([0, 1])]
+    c["tz"] = None if rng.random() < 0.6 else rand_tz(rng)
+    return c
+
+
+def run_fromts(c, m):
+    set_zone(c)
+    tsv = c["ts"]
+    t = tsv[1] if tsv[0] == "i" else unbits(tsv[1]) if tsv[0] == "f" else \
+        {"str": "1", "NoneType": None, "complex": 1j}[tsv[1]]
+
+    class TZ(m.tzinfo):
+        def fromutc(self, dt):
+            outcome(c["fu"])
+            return dt
+
+    if c["kind"] == "utc":
+        with warnings.catch_warnings(record=(c["warn"] == "record")) as ws:
+            if c["warn"] == "error":
+                warnings.simplefilter("error", DeprecationWarning)
+            else:
+                warnings.simplefilter("always")
+            try:
+                r = m.datetime.utcfromtimestamp(t)
+            finally:
+                # the warning comes first; the model stops there (a recorded warning stands in
+                # for the exception a filter would raise)
+                if ws:
+                    w = ws[0]
+                    raise RuntimeError(f"{0 if w.filename == __file__ else -1}:{w.message}")
+    else:
+        tz = None if c["tz"] is None else TZ() if c["tz"] == "tz" else {"int": 5, "str": "x"}[c["tz"]]
+        r = m.datetime.fromtimestamp(t, tz)
+    return [r.year, r.month, r.day, r.hour, r.minute, r.second, r.microsecond, r.fold]
+
+
+def run_tstamp(c, m):
+    set_zone(c)
+    v = c["v"]
+    tz = make_tz(m, c["tz"]) if c["tz"] is not None else None
+    return repr(m.datetime(*v[:7], tzinfo=tz, fold=v[7]).timestamp())
+
+
 def run_python(c):
     fn, m = c["fn"], IMPL[c["impl"]]
+    if fn == "t12_fromts":
+        return common.py_result(lambda: run_fromts(c, m))
+    if fn == "t12_tstamp":
+        return common.py_result(lambda: run_tstamp(c, m))
     if fn == "t12_fromutc":
         return common.py_result(lambda: run_fromutc(c, m))
     if fn in ("t12_dstrf", "t12_tstrf"):
