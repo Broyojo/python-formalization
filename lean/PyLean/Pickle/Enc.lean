@@ -109,7 +109,7 @@ def keyVE : PyExc := .valueError limitToStrMsg
 
 /-- The note a failed value save gets in a dict: `exc.add_note(f'when serializing {_T(obj)}
 item {k!r}')` (`Lib/pickle.py:1089`, `:1102`, `:1111`) and `_PyErr_FormatNote("when serializing
-%T item %R", obj, key)` (`Modules/_pickle.c:3436`, `:3476`, `:3495`, `:3512`, `:3579`). When
+%T item %R", obj, key)` (`Modules/_pickle.c:3436`, `:3476`, `:3495`, `:3512`, `:3579`, `:3599`). When
 `repr(k)` raises, its `ValueError` replaces the exception (`_PyErr_ChainExceptions1`,
 `Python/errors.c:1281-1292`; in Python the f-string raises in the `except` block); otherwise
 the note leaves the exception as it was, and the model keeps no notes. -/

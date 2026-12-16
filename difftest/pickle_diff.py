@@ -659,6 +659,7 @@ def run_disio(c):
         pickletools.get_theme = plain
     # The model keys the memo by int (memoKey). read_decimalnl_short gives True/False for
     # b'01'/b'00', and True and 1 are one dict key, so a key is shown by its int value.
+    # Scope: only the key's type in repr(memo) is lost (True vs 1); the printed dis lines keep 'True'.
     m = sorted((int(k), v) for k, v in memo.items())
     if e is None:
         return {"ok": [w.ws, [[k, v.name] for k, v in m]]}
