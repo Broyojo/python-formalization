@@ -7,7 +7,7 @@ Objects/floatobject.c	140	177	float_from_string_inner	float_from_string_inner(co
 Objects/floatobject.c	180	227	PyFloat_FromString	PyFloat_FromString(PyObject *v)	todo		review: FromStringDispatch now pins the str/bytes/bytearray/buffer dispatch and the TypeError (:188-221), but the value comes only from FromStringInfNan and FloatBlankRaises, so float('1.5'), float(b'1e5') and the underscore handling of _Py_string_to_number_with_underscores (pystrtod.c:344-402) are unconstrained and a version raising ValueError for every numeral passes.
 Objects/floatobject.c	230	234	_PyFloat_ExactDealloc	_PyFloat_ExactDealloc(PyObject *obj)	excluded		no-behaviour: returns the object to the freelist
 Objects/floatobject.c	237	244	float_dealloc	float_dealloc(PyObject *op)	excluded		no-behaviour: deallocation
-Objects/floatobject.c	247	303	PyFloat_AsDouble	PyFloat_AsDouble(PyObject *op)	todo		awaiting re-review: citations fixed (abstract.c:1410-1449, unicodeobject.c:2637-2644) after review db8ec405
+Objects/floatobject.c	247	303	PyFloat_AsDouble	PyFloat_AsDouble(PyObject *op)	modelled	float-as-double	
 Objects/floatobject.c	320	336	_Py_convert_int_to_double	_Py_convert_int_to_double(PyObject **v, double *dbl)	modelled	float-int-operand-correct,float-add-correct	
 Objects/floatobject.c	339	354	float_repr	float_repr(PyObject *op)	todo		review: ReprSpecial pins only NaNs, infinities and zeros, so a repr returning '0.0' for every other finite float passes; the round-trip entry float-repr-roundtrip that would pin finite values is open.
 Objects/floatobject.c	372	532	float_richcompare	float_richcompare(PyObject *v, PyObject *w, int op)	modelled	float-compare-floats,float-int-compare-exact	
