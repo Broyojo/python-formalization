@@ -2,6 +2,7 @@ import PyLean.DiffCore
 import PyLean.RangeSlice.Model
 import PyLean.RangeSlice.SliceHash
 import PyLean.RangeSlice.Search
+import PyLean.RangeSlice.SliceIdx
 
 /-! Differential-testing handler for `rangeslice` cases (`"mod": "rangeslice"`).
 A range is `"r": [start, stop, step|null]` with `"nargs"` 1, 2 or 3; a slice is
@@ -142,7 +143,126 @@ def optNames (j : Json) (key : String) : Except String (Option (List String)) :=
   | .ok .null | .error _ => .ok none
   | .ok v => do return some ((← v.getArr?).toList.map fun n => (n.getStr?).toOption.getD "")
 
+/-! ### Slice and ellipsis objects (RangeSlice/SliceObj.lean, RangeSlice/SliceIdx.lean) -/
+
+/-- A token part: `null` is `None`, `k` the k-th distinct token object. -/
+def tokOf : Json → Except String (Option Nat)
+  | .null => .ok none
+  | v => some <$> v.getNat?
+
+def encTok : Option Nat → Json
+  | none => Json.null
+  | some k => toJson k
+
+def encTokSlice (s : SliceOf (Option Nat)) : Json :=
+  Json.arr #[encTok s.start, encTok s.stop, encTok s.step]
+
+def getToks (j : Json) (key : String) : Except String (List (Option Nat)) := do
+  (← (← field j key).getArr?).toList.mapM tokOf
+
+def getTokSlice (j : Json) : Except String (SliceOf (Option Nat)) := do
+  match ← getToks j "parts" with
+  | [a, b, c] => return ⟨a, b, c⟩
+  | _ => throw "parts"
+
+/-- A part for `repr`: `null`, an int, `{"k": "str", "v": ..}` (letters only), or
+`{"k": "rp", "i": i, "mode": "ok"|"raise"|"bad"}`, an object whose `__repr__` logs `i` and then
+returns `'R<i>'`, raises `ValueError('r<i>')`, or returns the int 3. -/
+inductive RPart where
+  | none
+  | int (v : Int)
+  | str (v : String)
+  | rp (i : Nat) (mode : String)
+
+def getRPart (v : Json) : Except String RPart := do
+  match v with
+  | .null => return .none
+  | _ =>
+    match v.getInt? with
+    | .ok i => return .int i
+    | .error _ =>
+      match ← getStr v "k" with
+      | "str" => return .str (← getStr v "v")
+      | "rp" => return .rp (← getNat v "i") (← getStr v "mode")
+      | k => throw s!"unknown repr part {k}"
+
+/-- `PyObject_Repr` of a test part, logging the `rp` parts it is called on. -/
+def reprPart (x : RPart) (log : List Nat) : Py String × List Nat :=
+  match x with
+  | .none => (.ok "None", log)
+  | .int v => (.ok (toString v), log)
+  | .str v => (.ok ("'" ++ v ++ "'"), log)
+  | .rp i mode =>
+    (if mode = "ok" then .ok ("R" ++ toString i)
+     else if mode = "raise" then .error (.valueError ("r" ++ toString i))
+     else .error (.typeError "Rp.__repr__() must return a str, not int"), log ++ [i])
+
+/-- An object part for the index functions: `null` is `None`, otherwise `getObj`. -/
+def getObjPart (werr : Bool) : Json → Except String (Option Obj)
+  | .null => .ok none
+  | v => some <$> getObj werr v
+
+def getObjSlice (j : Json) : Except String (SliceOf (Option Obj)) := do
+  let werr ← getBool j "werr"
+  match ← (← (← field j "s").getArr?).toList.mapM (getObjPart werr) with
+  | [a, b, c] => return ⟨a, b, c⟩
+  | _ => throw "s"
+
+def encIntPart : Option Obj → Json
+  | none => Json.null
+  | some (.int v) => toJson v
+  | some _ => toJson "non-int"
+
+def encQuad (t : Int × Int × Int × Int) : Json :=
+  Json.arr #[toJson t.1, toJson t.2.1, toJson t.2.2.1, toJson t.2.2.2]
+
+def runSlice (fn : String) (j : Json) : Except String (Option Json) := do
+  match fn with
+  | "ellipsis" =>
+    let kw ← getOptInt j "kw"
+    let r := ellipsisNew (← getNat j "nargs") (kw.map Int.toNat)
+    return some (encPy id (do
+      let e ← r
+      let a ← ellipsisRepr e
+      let b ← ellipsisReduce e
+      pure (Json.arr #[toJson true, toJson a, toJson b])))
+  | "slicenew" =>
+    let kw ← getOptInt j "kw"
+    return some (encPy encTokSlice (sliceNew none (← getToks j "args") (kw.map Int.toNat)))
+  | "slicereduce" =>
+    let s ← getTokSlice j
+    return some (encPy id (do
+      let (_, args) ← sliceReduce s
+      let s' ← sliceNew none args none
+      pure (Json.arr #[toJson "slice", Json.arr (args.map encTok).toArray, encTokSlice s'])))
+  | "slicerepr" =>
+    let ps ← (← (← field j "parts").getArr?).toList.mapM getRPart
+    match ps with
+    | [a, b, c] =>
+      let (r, log) := sliceRepr reprPart ⟨a, b, c⟩ []
+      return some (Json.mkObj [("ok", Json.arr #[encPy toJson r, toJson log])])
+    | _ => throw "parts"
+  | "binslice" =>
+    let ps ← getToks j "parts"
+    match (← getStr j "op"), ps with
+    | "get2", [a, b] => return some (Json.mkObj [("ok", encTokSlice (buildSliceConsumeRefs none a b))])
+    | "set2", [a, b] => return some (Json.mkObj [("ok", encTokSlice (pySliceNew none (some a) (some b) none))])
+    | "get3", [a, b, c] => return some (Json.mkObj [("ok", encTokSlice (pySliceNew none (some a) (some b) (some c)))])
+    | _, _ => throw "binslice"
+  | "fromindices" =>
+    let s := sliceFromIndices (← getInt j "i") (← getInt j "j")
+    return some (Json.mkObj [("ok", Json.arr #[Json.arr #[encIntPart s.start, encIntPart s.stop,
+      encIntPart s.step], encPy encQuad (sliceGetIndicesEx s (← getInt j "n"))])])
+  | "getex" =>
+    return some (encPy encQuad (sliceGetIndicesEx (← getObjSlice j) (← getInt j "n")))
+  | "indicesobj" =>
+    return some (encPy encTriple (sliceIndicesObj (← getObjSlice j) (.int (← getInt j "n"))))
+  | "unpack" =>
+    return some (encPy encTriple (sliceUnpackObj (← getObjSlice j)))
+  | _ => return none
+
 def run (fn : String) (j : Json) : Except String Json := do
+  if let some r ← runSlice fn j then return r
   match fn with
   | "slicehash" =>
     let ps ← (← (← field j "parts").getArr?).toList.mapM Json.getInt?

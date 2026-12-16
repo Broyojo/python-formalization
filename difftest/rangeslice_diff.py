@@ -11,6 +11,7 @@ model, every CPython answer is also checked against an arithmetic oracle
 an oracle failure is reported as a mismatch.
 """
 
+import copy
 import itertools
 import sys
 import warnings
@@ -94,6 +95,8 @@ def gen_case(rng):
                      "newobj", "newobj", "newobj", "subscript", "subscript", "richcmp", "hashkey",
                      "search", "search", "search", "search"])
     c = {"mod": "rangeslice", "fn": fn}
+    if rng.random() < 0.4:
+        return gen_sliceobj(rng, {"mod": "rangeslice", "fn": rng.choice(SLICE_FNS)})
     if fn == "newobj":
         return gen_newobj(rng, c)
     if fn == "search":
@@ -175,6 +178,202 @@ def gen_case(rng):
              "msg": "IdxBad.__index__() must return an int, not str"},
             {"kind": "other", "tp": rng.choice(["float", "str", "NoneType", "list"])}])
     return c
+
+
+SLICE_FNS = ["ellipsis", "slicenew", "slicenew", "slicereduce", "slicerepr", "slicerepr", "binslice",
+             "fromindices", "fromindices", "getex", "getex", "getex", "indicesobj", "indicesobj", "unpack"]
+
+
+def rand_tok_args(rng, n):
+    """Token parts: None or the index of a token object (repeats share the object)."""
+    return [None if rng.random() < 0.3 else rng.randrange(max(n, 1) + 1) for _ in range(n)]
+
+
+def rand_index_part(rng, length):
+    """A slice part for the index functions: None, an int near a C boundary, or an object."""
+    u = rng.random()
+    if u < 0.2:
+        return None
+    v = rng.choice([edge_int(rng), edge_int(rng), rng.randint(-5, 5), near(rng, length), near(rng, -length),
+                    rng.choice([2 ** 30, 2 ** 30 - 1, -(2 ** 30), -(2 ** 30) + 1, M, -M, -M - 1, M + 1])])
+    if u < 0.6:
+        return v
+    o = rand_obj(rng, v)
+    while isinstance(o, dict) and o.get("tp") == "NoneType":
+        o = rand_obj(rng, v)
+    if rng.random() < 0.05:
+        o = {"k": "slice", "s": [None, rng.randint(-3, 3), None]}
+    return o
+
+
+def rand_len(rng):
+    return rng.choice([0, 1, 2, 5, 10, M, M - 1, rng.randrange(100), min(abs(edge_int(rng)), M)])
+
+
+def gen_sliceobj(rng, c):
+    fn = c["fn"]
+    if fn == "ellipsis":
+        c.update(nargs=rng.choice([0, 0, 0, 1, 2, 3]), kw=rng.choice([None, None, 0, 1, 2]),
+                 via=rng.choice(["call", "new"]))
+    elif fn == "slicenew":
+        n = rng.choice([0, 1, 1, 2, 2, 3, 3, 3, 4, 5])
+        c.update(args=rand_tok_args(rng, n), kw=rng.choice([None, None, None, 0, 1, 2]),
+                 via=rng.choice(["call", "new"]))
+    elif fn == "slicereduce":
+        c["parts"] = rand_tok_args(rng, 3)
+    elif fn == "slicerepr":
+        def part(i):
+            u = rng.random()
+            if u < 0.2:
+                return None
+            if u < 0.4:
+                return rng.choice([edge_int(rng), rng.randint(-9, 9)])
+            if u < 0.5:
+                return {"k": "str", "v": "".join(rng.choice("abxyz") for _ in range(rng.randrange(4)))}
+            return {"k": "rp", "i": i, "mode": rng.choice(["ok", "ok", "ok", "raise", "bad"])}
+        c["parts"] = [part(i) for i in range(3)]
+    elif fn == "binslice":
+        op = rng.choice(["get2", "set2", "get3"])
+        c.update(op=op, parts=rand_tok_args(rng, 3 if op == "get3" else 2))
+    elif fn == "fromindices":
+        def idx():
+            return max(-M - 1, min(M, rng.choice([edge_int(rng), rng.randint(-12, 12), M, -M - 1, -M])))
+        c.update(i=idx(), j=idx(), n=rand_len(rng))
+    else:
+        L = rand_len(rng)
+        step = rand_index_part(rng, L) if rng.random() < 0.6 else rng.choice([None, 1, -1, 2, -2, 0])
+        c.update(s=[rand_index_part(rng, L), rand_index_part(rng, L), step], werr=rng.random() < 0.3,
+                 n=L if fn != "indicesobj" or rng.random() < 0.8 else rng.choice([-1, -2, edge_int(rng)]))
+    return c
+
+
+class Tok:
+    def __init__(self, k):
+        self.k = k
+
+
+def make_toks(parts):
+    objs = {}
+    return [None if p is None else objs.setdefault(p, Tok(p)) for p in parts], objs
+
+
+def enc_part_tok(p, objs):
+    if p is None:
+        return None
+    if isinstance(p, Tok) and objs.get(p.k) is p:
+        return p.k
+    return "foreign"
+
+
+def enc_slice_tok(s, objs):
+    return [enc_part_tok(s.start, objs), enc_part_tok(s.stop, objs), enc_part_tok(s.step, objs)]
+
+
+class Rp:
+    log = []
+
+    def __init__(self, i, mode):
+        self.i, self.mode = i, mode
+
+    def __repr__(self):
+        Rp.log.append(self.i)
+        if self.mode == "ok":
+            return f"R{self.i}"
+        if self.mode == "raise":
+            raise ValueError(f"r{self.i}")
+        return 3
+
+
+class Keys:
+    """Returns or records the key it is subscripted with."""
+    last = None
+
+    def __getitem__(self, k):
+        return k
+
+    def __setitem__(self, k, v):
+        self.last = k
+
+    def __delitem__(self, k):
+        self.last = k
+
+
+def wrap(f):
+    try:
+        return {"ok": f()}
+    except Exception as e:
+        return {"exc": type(e).__name__, "msg": str(e)}
+
+
+def run_sliceobj(c):
+    import _testlimitedcapi as tlc
+    fn = c["fn"]
+    if fn in ("ellipsis", "slicenew"):
+        tp = type(...) if fn == "ellipsis" else slice
+        if fn == "ellipsis":
+            args, objs = list(range(c["nargs"])), {}
+        else:
+            args, objs = make_toks(c["args"])
+        kw = {f"k{i}": 0 for i in range(c["kw"])} if c["kw"] is not None else None
+
+        def call():
+            if c["via"] == "call":
+                return tp(*args, **kw) if kw is not None else tp(*args)
+            return tp.__new__(tp, *args, **kw) if kw is not None else tp.__new__(tp, *args)
+        if fn == "ellipsis":
+            return wrap(lambda: (lambda e: [e is ..., repr(e), e.__reduce__()])(call()))
+        return wrap(lambda: enc_slice_tok(call(), objs))
+    if fn == "slicereduce":
+        toks, objs = make_toks(c["parts"])
+        s = slice(*toks)
+        f, args = s.__reduce__()
+        rebuilt = f(*args)
+        cp = copy.copy(s)
+        if enc_slice_tok(cp, objs) != enc_slice_tok(rebuilt, objs):
+            return {"exc": "CopyMismatch", "msg": ""}
+        return {"ok": ["slice" if f is slice else repr(f), [enc_part_tok(a, objs) for a in args],
+                       enc_slice_tok(rebuilt, objs)]}
+    if fn == "slicerepr":
+        objs = []
+        for p in c["parts"]:
+            if p is None or isinstance(p, int):
+                objs.append(p)
+            elif p["k"] == "str":
+                objs.append(p["v"])
+            else:
+                objs.append(Rp(p["i"], p["mode"]))
+        Rp.log = []
+        r = wrap(lambda: repr(slice(*objs)))
+        return [r, Rp.log]
+    if fn == "binslice":
+        toks, objs = make_toks(c["parts"])
+        g = Keys()
+        if c["op"] == "get2":
+            a, b = toks
+            k = g[a:b]
+        elif c["op"] == "get3":
+            a, b, s = toks
+            k = g[a:b:s]
+        else:
+            a, b = toks
+            g[a:b] = 0
+            k = g.last
+        return enc_slice_tok(k, objs)
+    if fn == "fromindices":
+        g = Keys()
+        tlc.sequence_delslice(g, c["i"], c["j"])
+        k = g.last
+        parts = [None if p is None else (p if type(p) is int else "non-int") for p in (k.start, k.stop, k.step)]
+        return [parts, wrap(lambda: list(tlc.slice_getindicesex_func(k, c["n"])))]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error" if c["werr"] else "ignore")
+        objs = [None if p is None else make_obj(p) for p in c["s"]]
+        s = slice(*objs)
+        if fn == "getex":
+            return wrap(lambda: list(tlc.slice_getindicesex_func(s, c["n"])))
+        if fn == "indicesobj":
+            return wrap(lambda: list(s.indices(c["n"])))
+        return wrap(lambda: list(tlc.slice_unpack(s)))
 
 
 def rand_obj(rng, v):
@@ -433,6 +632,9 @@ def enc_range(r):
 
 def run_python(c):
     fn = c["fn"]
+    if fn in SLICE_FNS:
+        r = run_sliceobj(c)
+        return r if isinstance(r, dict) else {"ok": r}
     try:
         if fn == "indices":
             return {"ok": list(slice(*c["s"]).indices(c["n"]))}
