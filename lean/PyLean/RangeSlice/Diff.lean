@@ -245,8 +245,8 @@ def runSlice (fn : String) (j : Json) : Except String (Option Json) := do
   | "binslice" =>
     let ps ← getToks j "parts"
     match (← getStr j "op"), ps with
-    | "get2", [a, b] => return some (Json.mkObj [("ok", encTokSlice (buildSliceConsumeRefs none a b))])
-    | "set2", [a, b] => return some (Json.mkObj [("ok", encTokSlice (pySliceNew none (some a) (some b) none))])
+    | "get2", [a, b] => return some (Json.mkObj [("ok", encTokSlice (pySliceNew none (some a) (some b) none))])
+    | "set2", [a, b] => return some (Json.mkObj [("ok", encTokSlice (buildSliceConsumeRefs none a b))])
     | "get3", [a, b, c] => return some (Json.mkObj [("ok", encTokSlice (pySliceNew none (some a) (some b) (some c)))])
     | _, _ => throw "binslice"
   | "fromindices" =>
