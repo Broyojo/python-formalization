@@ -3,7 +3,7 @@ Objects/iterobject.c	18	33	PySeqIter_New	PySeqIter_New(PyObject *seq)	modelled	b
 Objects/iterobject.c	36	42	iter_dealloc	iter_dealloc(PyObject *op)	excluded		no-behaviour: _PyObject_GC_UNTRACK, Py_XDECREF(it_seq), PyObject_GC_Del (:36-42): a tp_dealloc that only drops references, excluded by the finalization scope policy (AGENTS.md: no finalization model; dropping the last reference can run __del__, which we do not model); no PyObject_ClearWeakRefs (the type has no weaklist) and no finalizer of its own
 Objects/iterobject.c	45	50	iter_traverse	iter_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: Py_VISIT(it_seq) only (:45-50); GC traversal policy (AGENTS.md: no heap model)
 Objects/iterobject.c	53	83	iter_iternext	iter_iternext(PyObject *iterator)	modelled	typeobj-seqiter-sticky	
-Objects/iterobject.c	86	105	iter_len	iter_len(PyObject *op, PyObject *Py_UNUSED(ignored))	todo		awaiting re-review: bytecode-iter-len-hint, bytecode-iter-len-reduce; it_index read cited :100 (review b8855fc9)
+Objects/iterobject.c	86	105	iter_len	iter_len(PyObject *op, PyObject *Py_UNUSED(ignored))	modelled	bytecode-iter-len-hint,bytecode-iter-len-reduce	
 Objects/iterobject.c	110	123	iter_reduce	iter_reduce(PyObject *op, PyObject *Py_UNUSED(ignored))	modelled	bytecode-iter-reduce,bytecode-iter-len-reduce	
 Objects/iterobject.c	128	140	iter_setstate	iter_setstate(PyObject *op, PyObject *state)	modelled	bytecode-iter-setstate,bytecode-iter-len-reduce	
 Objects/iterobject.c	193	203	PyCallIter_New	PyCallIter_New(PyObject *callable, PyObject *sentinel)	modelled	bytecode-anext-default-restarts-await,bytecode-calliter-ends	
