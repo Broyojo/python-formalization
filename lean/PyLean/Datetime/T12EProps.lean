@@ -69,7 +69,8 @@ def oD (b : Nat) : Option (Py (DunRes F64)) := some (.ok (.exact (F64.ofBits b))
 /-- The whole behaviour of `datetime._fromtimestamp(t, utc, tz)` (Py:1866-1907) for every C
 library, `fromutc` callback, timestamp, flag and `tz`:
 * `math.modf(t)` converts with `PyFloat_AsDouble`: an object with neither `__float__` nor
-  `__index__` is `TypeError` (`tp_name`); `__float__` comes first: its exception passed on, an
+  `__index__` is `TypeError` (`tp_name` cut by `%.50s` to the whole characters whose UTF-8 fits
+  in 50 bytes); `__float__` comes first: its exception passed on, an
   exact float used, a float subclass instance warned about (`DeprecationWarning` inside
   `_pydatetime`, which a filter may raise) and used, another type `TypeError`; else
   `__index__`: the same for ints, the int then converted as an int is; an int is converted to
@@ -87,9 +88,13 @@ library, `fromutc` callback, timestamp, flag and `tz`:
   `fold=0`; the fraction is rounded half-even to microseconds and carried (`-0.9999995` is
   23:59:59, `0.9999995` is 00:00:01, `1.5e-06` and `2.5e-06` are 2us, `-1.5e-06` is
   23:59:59.999998, `5e-07` is 0us); `2**63 - 1` (as a double, `2**63`) is the `OverflowError`
-  of `time_t` and `-2**63` the C library's `OSError`. -/
+  of `time_t` and `-2**63` the C library's `OSError`.;
+* on 3.15.2: a class named `'A'*60` gives `must be real number, not ` and `'A'*50`, one named
+  `'é'*30` (60 bytes) gives `'é'*25`, and one named `'A'*49 + 'é' + 'B'` gives `'A'*49` (the
+  `é` straddling byte 50 is dropped). -/
 def FromtsSpec (f : TsEnv → (DT → Py DT) → TsArg → Bool → Option Nat → Py DT) : Prop :=
-  (∀ env cb utc tz tp fq, f env cb (.obj tp fq none none) utc tz = .error (.typeError s!"must be real number, not {tp}")) ∧
+  (∀ env cb utc tz tp fq, f env cb (.obj tp fq none none) utc tz =
+    .error (.typeError s!"must be real number, not {MathInt.tpNameCut 50 tp}")) ∧
   (∀ env cb utc tz tp fq idx e, f env cb (.obj tp fq (some (.error e)) idx) utc tz = .error e) ∧
   (∀ env cb utc tz tp fq idx v, f env cb (.obj tp fq (some (.ok (.exact v))) idx) utc tz = f env cb (.float v) utc tz) ∧
   (∀ env cb utc tz tp fq idx v ty, f env cb (.obj tp fq (some (.ok (.sub v ty))) idx) utc tz =
@@ -131,7 +136,14 @@ def FromtsSpec (f : TsEnv → (DT → Py DT) → TsArg → Bool → Option Nat �
   f utcEnv pure (fl 0x3ea0c6f7a0b5ed8d) true none = .ok ⟨1970, 1, 1, 0, 0, 0, 0, 0, none⟩ ∧
   f utcEnv pure (.int (2 ^ 63 - 1)) false none = .error timeTOverflow ∧
   f utcEnv pure (.int (-2 ^ 63)) false none =
-    .error (.named "OSError" "[Errno 75] Value too large for defined data type")
+    .error (.named "OSError" "[Errno 75] Value too large for defined data type") ∧
+  -- `%.50s` of `tp_name` (3.15.2, C and Python alike): 50 bytes, a character cut at byte 50 dropped
+  f utcEnv pure (.other "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA") false none =
+    .error (.typeError "must be real number, not AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA") ∧
+  f utcEnv pure (.other "éééééééééééééééééééééééééééééé") true none =
+    .error (.typeError "must be real number, not ééééééééééééééééééééééééé") ∧
+  f utcEnv pure (.other "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAéB") false none =
+    .error (.typeError "must be real number, not AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 
 /-! ### Lemmas -/
 
@@ -158,7 +170,7 @@ theorem fromtsWhole_proven : FromtsSpec fromtsPy := by
     cases env.warn (indexSubMsg fq ty) (-1) <;> rfl
   · simp [fromtsPy, tsToDouble, floatAsDouble, PyLong_AsDouble, h]; rfl
   · simp only [fromtsPy, tsToDouble, floatAsDouble, PyLong_AsDouble, h, Bool.false_eq_true, ite_false]
-  · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel
+  · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel
 
 /-! ### `fromtimestamp` and `utcfromtimestamp` -/
 
@@ -288,6 +300,21 @@ theorem fromtsWrongClampProbe_rejected : ¬ FromtsSpec fromtsWrongClampProbe := 
   intro h; have := h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1; revert this; decide +kernel
 theorem fromtsWrongOld_rejected : ¬ FromtsSpec fromtsWrongOld := by
   intro h; have := h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1; revert this; decide +kernel
+
+/-- Wrong function: the uncut type name in the `PyFloat_AsDouble` `TypeError` (`%s` for
+`%.50s`), the previous model. -/
+def fromtsWrongFullName (env : TsEnv) (cb : DT → Py DT) : TsArg → Bool → Option Nat → Py DT
+  | .obj tp _ none none, _, _ => .error (.typeError s!"must be real number, not {tp}")
+  | t, utc, tz => fromtsPy env cb t utc tz
+/-- Wrong function: the type name cut to 50 characters rather than 50 bytes. -/
+def fromtsWrongChars (env : TsEnv) (cb : DT → Py DT) : TsArg → Bool → Option Nat → Py DT
+  | .obj tp _ none none, _, _ => .error (.typeError s!"must be real number, not {String.ofList (tp.toList.take 50)}")
+  | t, utc, tz => fromtsPy env cb t utc tz
+
+theorem fromtsWrongFullName_rejected : ¬ FromtsSpec fromtsWrongFullName := by
+  intro h; have := h.1 utcEnv pure false none "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"; revert this; decide +kernel
+theorem fromtsWrongChars_rejected : ¬ FromtsSpec fromtsWrongChars := by
+  intro h; have := h.1 utcEnv pure true none "éééééééééééééééééééééééééééééé" "éééééééééééééééééééééééééééééé"; revert this; decide +kernel
 
 /-! ### `timestamp()` -/
 

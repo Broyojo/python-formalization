@@ -1,6 +1,7 @@
 import PyLean.Datetime.T12A
 import PyLean.Datetime.TdFloat
 import PyLean.Datetime.TimeProps
+import PyLean.MathInt.FltBase
 
 /-!
 `datetime._fromtimestamp`, `datetime.fromtimestamp`, `datetime.utcfromtimestamp`
@@ -91,8 +92,10 @@ call it: a `float` (or subclass) gives its value (:258-260); an exact `int` goes
 `int.__float__` (`PyLong_AsDouble`, `OverflowError` past the double range); another object
 through its `__float__` (:278-298: its exception passed on, an exact `float` taken, a strict
 subclass warned about at the Python frame `lvl` then taken, another type `TypeError`), else
-its `__index__` (:264-271, then `PyLong_AsDouble`), else `TypeError` naming `tp_name`
-(:273-274). -/
+its `__index__` (:264-271, then `PyLong_AsDouble`), else `TypeError` naming `tp_name` with
+`%.50s` (:273-274): `MathInt.tpNameCut 50`, the longest prefix of whole characters whose UTF-8
+fits in 50 bytes (`unicode_fromformat_write_utf8`, Objects/unicodeobject.c:2623-2661, drops an
+incomplete sequence at the cut). -/
 def floatAsDouble (env : TsEnv) (lvl : Int) : TsArg → Py F64
   | .int n => PyLong_AsDouble n
   | .float x => .ok x
@@ -102,7 +105,7 @@ def floatAsDouble (env : TsEnv) (lvl : Int) : TsArg → Py F64
     | .wrong ty => throw (.typeError s!"{fq}.__float__() must return a float, not {ty}")
     | .sub v ty => do env.warn (floatSubMsg fq ty) lvl; pure v
   | .obj _ fq none (some r) => do PyLong_AsDouble (← numberIndex env lvl fq r)
-  | .obj tp _ none none => .error (.typeError s!"must be real number, not {tp}")
+  | .obj tp _ none none => .error (.typeError s!"must be real number, not {MathInt.tpNameCut 50 tp}")
 
 /-- `math.modf(t)`'s conversion in `_fromtimestamp` (Py:1871): `PyFloat_AsDouble`, whose
 warnings (C code called from `_fromtimestamp`'s frame) are attributed inside `_pydatetime`

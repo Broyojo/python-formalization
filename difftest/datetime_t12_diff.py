@@ -433,11 +433,24 @@ def rand_obj_ts(rng, zone):
     return ["o", name, name, rand_flt_out(rng, x) if has_f else None, rand_idx_out(rng, n) if has_i else None]
 
 
+def long_type_name(rng):
+    """A class name around the 50-byte cut of `%.50s`: ASCII, or with 2-, 3- or 4-byte UTF-8
+    characters, some straddling byte 50."""
+    c = rng.choice(["A", "\xe9", "\u20ac", "\U0001d538", "\u0436"])
+    n = rng.choice([1, 16, 24, 25, 26, 30, 49, 50, 51, 60, 100])
+    nm = rng.choice(["", "x", "ab", "abc", "A" * 49, "A" * 48]) + c * n + rng.choice(["", "B", "\xe9"])
+    return nm[:rng.choice([len(nm), len(nm), 50, 51, 52])] or "Z"
+
+
 def rand_ts(rng, zone):
     t0 = zone[2]
     k = rng.random()
-    if k < 0.06:
+    if k < 0.03:
         return ["o", rng.choice(["str", "NoneType", "complex"])]
+    if k < 0.06:
+        # a class with neither __float__ nor __index__ whose name is cut by `%.50s` (bytes)
+        nm = long_type_name(rng)
+        return ["o", nm, nm, None, None]
     if k < 0.2:
         return rand_obj_ts(rng, zone)
     if len(zone) > 3 and k < 0.7:
