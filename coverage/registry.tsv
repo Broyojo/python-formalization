@@ -5295,6 +5295,8 @@ corelibs-abc-fallthrough	proven	Lib/abc.py	ABCMeta.__subclasscheck__
 corelibs-abc-invalidation	proven	Lib/abc.py	ABCMeta.__subclasscheck__
 corelibs-abc-scan-exact	proven	Lib/abc.py	ABCMeta.__new__,update_abstractmethods
 corelibs-abc-abstract-exact	proven	Lib/abc.py	ABCMeta.__new__,update_abstractmethods
+corelibs-abc-abstractmethod	proven	Lib/abc.py	abstractmethod
+corelibs-abc-descr-init	proven	Lib/abc.py	abstractclassmethod.__init__,abstractstaticmethod.__init__
 corelibs-dc-annotation	proven	Lib/dataclasses.py	_get_type_from_annotation
 corelibs-dc-auto-doc	proven	Lib/dataclasses.py	_AutoDocstring.__get__
 corelibs-dc-asdict-frozendict	proven	Lib/dataclasses.py	_asdict_inner,_astuple_inner
@@ -5522,6 +5524,9 @@ misc-types-coroutine-wrapped	proven	Lib/types.py	coroutine
 misc-ctx-abstract-bases	proven	Lib/contextlib.py	AbstractContextManager.__subclasshook__,AbstractAsyncContextManager.__subclasshook__
 misc-ctx-subclasshook-none	proven	Lib/contextlib.py	AbstractContextManager.__subclasshook__,AbstractAsyncContextManager.__subclasshook__
 misc-ctx-decorator	proven	Lib/contextlib.py	
+misc-ctx-decorator-call	proven	Lib/contextlib.py	ContextDecorator.__call__
+misc-actx-decorator-call	proven	Lib/contextlib.py	AsyncContextDecorator.__call__
+misc-actx-decorator-unawaited	refuted	Lib/contextlib.py	AsyncContextDecorator.__call__
 misc-ctx-gcm-init	proven	Lib/contextlib.py	_GeneratorContextManagerBase.__init__
 misc-ctx-recreate	proven	Lib/contextlib.py	_GeneratorContextManagerBase._recreate_cm
 misc-ctx-enter	proven	Lib/contextlib.py	_GeneratorContextManager.__enter__
