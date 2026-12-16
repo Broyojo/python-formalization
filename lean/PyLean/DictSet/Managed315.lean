@@ -271,14 +271,30 @@ def dictSetItemLockHeld315 (isAny : Bool) (name : K) (value : Option V) : DM K V
       | (.ok hash, mp') => dictDelItemKnownHashChecked P true name hash mp'
     | some v => setitemLockHeld P name v mp
 
+/-- The longest prefix of `l` whose UTF-8 encoding fits in `n` bytes. -/
+def cutUtf8 : Nat → List Char → List Char
+  | _, [] => []
+  | n, c :: cs => if c.utf8Size ≤ n then c :: cutUtf8 (n - c.utf8Size) cs else []
+
+/-- `'%.100s'` of a `tp_name` in `PyErr_Format`: `unicode_fromformat_write_utf8`
+(Objects/unicodeobject.c:2623-2661) reads at most 100 bytes and drops a UTF-8 sequence cut at byte
+100, so the name shown is the longest prefix of whole characters whose UTF-8 fits in 100 bytes
+(`tp_name` has no NUL or surrogate). On 3.15.2, `del C().x` (inline values, no `x`) for a plain class
+named `'é'*60` (120 bytes) names `'é'*50`, and one named `'A'*99+'é'` names `'A'*99`. -/
+def tpName100 (ty : String) : String := String.ofList (cutUtf8 100 ty.toList)
+
+theorem tpName100_bytes :
+    tpName100 "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé" = "éééééééééééééééééééééééééééééééééééééééééééééééééé" ∧ tpName100 "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAé" = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" := by
+  constructor <;> decide +kernel
+
 /-- The `AttributeError` of :7454-7459: `"'%.100s' object has no attribute '%U'"`, the type name cut
-to 100 characters; `'%U'` of the exact `str` name is its `repr` for a name with no quote or
+to 100 UTF-8 bytes (`tpName100`); `'%U'` of the exact `str` name is its `repr` for a name with no quote or
 backslash (`KeyOps` has no other text of a key). `_PyObject_SetAttributeErrorContext` then sets the
 exception's `name` and `obj` (`Objects/object.c:1283-1308`): it is a fresh `AttributeError` with
 neither set, and storing a member cannot fail, so the exception is this one; `PyExc` has no fields
 for them. -/
 def noAttrError (tpName : String) (name : K) : PyExc :=
-  attributeError s!"'{tpName.take 100}' object has no attribute {P.reprStr name}"
+  attributeError s!"'{tpName100 tpName}' object has no attribute {P.reprStr name}"
 
 /-- The tail of `store_instance_attr_lock_held` (:7453-7488), when the name has index `ix` in the
 shared keys. `values` is the inline array, the attached dict's own when it is the inline one.

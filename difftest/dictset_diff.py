@@ -1490,6 +1490,12 @@ def gen_instances(rng):
         # inline values (tp_itemsize != 0), so its first setattr is _PyObjectDict_SetItem with
         # the slot empty and the class's cached keys (new_dict_with_shared_keys).
         extra["fint"] = True
+    if rng.random() < 0.3:
+        # A class name around the 100-byte cut of '%.100s' (dictobject.c:7456, object.c), in ASCII
+        # or with 2-, 3- or 4-byte UTF-8 characters, some straddling byte 100.
+        c = rng.choice(["A", "\xe9", "\u20ac", "\U0001d538"])
+        extra["cname"] = rng.choice(["", "A" * 99, "A" * 98, "A" * 97]) + c * rng.choice(
+            [1, 2, 24, 25, 26, 33, 34, 49, 50, 51, 100, 101])
     ops = [["i_new", 0]]
     if rng.random() < 0.7:
         ops.append(["i_new", 1])
@@ -1656,9 +1662,9 @@ class Runner:
             items = [self.pool[i] for i in case["static"]]
             # A list is not PyTuple_Check: _PyDict_NewKeysForClass then skips the loop.
             attrs = list(items) if case.get("staticList") else tuple(items)
-            self.C = type("C", (), {"__static_attributes__": attrs})
+            self.C = type(case.get("cname", "C"), (), {"__static_attributes__": attrs})
         else:
-            self.C = type("C", (), {})
+            self.C = type(case.get("cname", "C"), (), {})
         self.objs = [None] * 3 if self.fn == "instances" else []
 
         def f():

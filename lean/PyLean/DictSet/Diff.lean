@@ -62,6 +62,8 @@ structure St where
   `__dict__` has been asked for (the digest reads it only then). -/
   fint : Bool := false
   fkeys : Keys DObj Unit := default
+  /-- The name of the instance scenario's class `C` (its `tp_name`). -/
+  cname : String := "C"
   ftouched : Bool := false
   /-- The dict slot that a mutating `__eq__` acts on, when the test names one. -/
   tgt : Option Nat := none
@@ -1398,10 +1400,10 @@ def withI {α : Type} (st : St) (n : Nat) (m : IM DObj DObj α) : Py α × St :=
 def delAttrErrT (tp : String) (name : DObj) (r : Json × St) : Json × St :=
   match r.1.getObjVal? "exc" with
   | .ok (.str "KeyError") =>
-    (errJ (attributeError s!"'{tp}' object has no attribute {name.reprStr}"), r.2)
+    (errJ (attributeError s!"'{tpName100 tp}' object has no attribute {name.reprStr}"), r.2)
   | _ => r
 
-def delAttrErr (_st : St) (name : DObj) (r : Json × St) : Json × St := delAttrErrT "C" name r
+def delAttrErr (st : St) (name : DObj) (r : Json × St) : Json × St := delAttrErrT st.cname name r
 
 /-- Every allocation succeeds in the difftest. -/
 def mallocOk : Nat → Option (RawValuesBlock DObj) := fun _ => some { valid := true, slots := fun _ => none }
@@ -1438,17 +1440,17 @@ def stepInst (st : St) (name : String) (a : Array Json) : Except String (Option 
       keys := keys', insts := st.insts.set! n (some inst), touched := st.touched.set! n false })
   | "i_set" =>
     return some (resJ unitJ (withI st n
-      (storeInstanceAttribute315 P noCache mallocOk (.ok ()) "C" (← k 2) (some (← k 3)))))
+      (storeInstanceAttribute315 P noCache mallocOk (.ok ()) st.cname (← k 2) (some (← k 3)))))
   | "i_del" =>
     let nm ← k 2
-    let r := resJ unitJ (withI st n (storeInstanceAttribute315 P noCache mallocOk (.ok ()) "C" nm none))
+    let r := resJ unitJ (withI st n (storeInstanceAttribute315 P noCache mallocOk (.ok ()) st.cname nm none))
     return some (delAttrErr st nm r)
   | "i_get" =>
     let nm ← k 2
     let (r, st') := withI st n (genericGetAttr315 P nm)
     match r with
     | .ok (some v) => return some (okJ (enc v), st')
-    | .ok none => return some (errJ (attributeError s!"'C' object has no attribute {nm.reprStr}"), st')
+    | .ok none => return some (errJ (attributeError s!"'{tpName100 st.cname}' object has no attribute {nm.reprStr}"), st')
     | .error e => return some (errJ e, st')
   | "i_vals" =>
     -- `_testinternalcapi.get_object_dict_values(o)` (`Modules/_testinternalcapi.c:2099-2129`):
@@ -1734,7 +1736,8 @@ def run (fn : String) (j : Json) : Except String Json := do
       -- `D = type("D", (int,), {})`: no `__static_attributes__`, so `CACHED_KEYS(D)` is the empty
       -- shared keys of `_PyDict_NewKeysForClass`.
       fint := (j.getObjValAs? Bool "fint").toOption.getD false
-      fkeys := newClassKeys0 }
+      fkeys := newClassKeys0
+      cname := (j.getObjValAs? String "cname").toOption.getD "C" }
     return okJ (Json.arr (← runOps st))
   | _ => throw s!"unknown fn {fn}"
 
