@@ -44,7 +44,7 @@ theorem modP_mul {a b : Nat} (c : Nat) (h : a % hashModulus = b % hashModulus) :
   have := modP_lin c 0 h
   simpa using this
 
-/-- The rotation `((x << n) & MOD) | x >> (BITS - n)` of pyhash.c:122 and :128 is a
+/-- The rotation `((x << n) & MOD) | x >> (BITS - n)` of pyhash.c:112 and :124 is a
 multiplication by `2 ^ n` modulo `P`, for `x < P`. -/
 theorem hashRotate_spec {x n : Nat} (hx : x < hashModulus) (hn : n ≤ 60) :
     hashRotate x n < hashModulus ∧ hashRotate x n % hashModulus = x * 2 ^ n % hashModulus := by
@@ -110,7 +110,7 @@ theorem hashLoop_zero (fuel : Nat) {m : F64} (hz : m.isZero = true) (e : Int) (x
     hashLoop fuel m e x = (e, x) := by
   cases fuel <;> simp [hashLoop, hz]
 
-/-- One trip round the loop of pyhash.c:112-120 takes 28 more bits of the mantissa. With
+/-- One trip round the loop of pyhash.c:111-120 takes 28 more bits of the mantissa. With
 the mantissa `A / 2 ^ j`, the quantity `x * 2 ^ j + A` is multiplied by `2 ^ 28` modulo `P`. -/
 theorem hashLoop_step (fuel : Nat) {m : F64} (e : Int) {x A j : Nat}
     (hm : HasVal m ((A : Rat) * pw (-(j : Int)))) (hA0 : 0 < A) (hA : A < 2 ^ j) (hj : j ≤ 53)
@@ -216,7 +216,7 @@ theorem pow_congr {X Y : Nat} (z : Nat) (h : X % 61 = Y % 61) :
     z * 2 ^ X % hashModulus = z * 2 ^ Y % hashModulus := by
   rw [Nat.mul_mod, pow_mod61, h, ← pow_mod61, ← Nat.mul_mod]
 
-/-- The sign step and the `-1` check of pyhash.c:129-131. -/
+/-- The sign step and the `-1` check of pyhash.c:126-128. -/
 theorem final_sign (r : Nat) (hr : r < hashModulus) (neg : Bool) :
     toSigned64 (let x2 := if neg then (2 ^ 64 - r) % 2 ^ 64 else r
       if x2 = 2 ^ 64 - 1 then 2 ^ 64 - 2 else x2) =

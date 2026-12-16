@@ -200,7 +200,7 @@ def toSigned64 (x : Nat) : Int := if x < 2 ^ 63 then x else (x : Int) - 2 ^ 64
 def hashRotate (x n : Nat) : Nat :=
   (((x * 2 ^ n) % 2 ^ 64) &&& hashModulus) ||| (x / 2 ^ (hashBits - n))
 
-/-- The loop of `_Py_HashDouble`, pyhash.c:112-120: 28 bits at a time. -/
+/-- The loop of `_Py_HashDouble`, pyhash.c:111-120: 28 bits at a time. -/
 def hashLoop : Nat → F64 → Int → Nat → Int × Nat
   | 0, _, e, x => (e, x)
   | fuel + 1, m, e, x =>
@@ -215,7 +215,7 @@ def hashLoop : Nat → F64 → Int → Nat → Int × Nat
       let x3 := if hashModulus ≤ x2 then x2 - hashModulus else x2
       hashLoop fuel m2 e1 x3
 
-/-- `_Py_HashDouble`, pyhash.c:87-132, for a non-NaN `v`. A NaN hashes by object
+/-- `_Py_HashDouble`, pyhash.c:87-130, for a non-NaN `v`. A NaN hashes by object
 identity (`PyObject_GenericHash`), which is not a function of its value, so the
 result is `none`. -/
 def _Py_HashDouble (v : F64) : Option Int :=
