@@ -586,8 +586,6 @@ def tool_stream(rng):
 def dis_renders(s):
     try:
         for op, arg, _ in pickletools.genops(s):
-            if isinstance(arg, float):
-                return False
             if isinstance(arg, str) and op.name not in STRING_OPS and any(ord(c) > 0xff for c in arg):
                 return False
     except Exception:
@@ -597,9 +595,19 @@ def dis_renders(s):
 
 def tool_case(rng):
     s = tool_stream(rng)
-    if 0x46 in s:
-        return None
+    if rng.random() < 0.08:
+        s = b'F' + rng.choice(FLOAT_LINES) + rng.choice([b'.', b'0.', b'', b'p0\n.'])
     c = {"mod": "pickle", "data": list(s), "tell": rng.random() < 0.85}
+    r = rng.random()
+    if r < 0.4 and dis_renders(s):
+        memo = [[rng.choice([0, 1, 2, 5]), rng.choice(['any', 'int', 'list', 'mark'])]
+                for _ in range(rng.choice([0, 0, 1, 2]))]
+        return {"mod": "pickle", "data": list(s), "fn": "disio",
+                "tell": "raise" if rng.random() < 0.08 else rng.choice(["yes", "yes", "yes", "no"]),
+                "theme": "raise" if rng.random() < 0.08 else rng.choice(["none", "color"]),
+                "fail": 0 if rng.random() < 0.6 else rng.choice([1, 2, 3, rng.randrange(1, 60)]),
+                "indent": rng.choice([4, 4, 0, 1, 7, -2]), "annotate": rng.choice([0, 0, 1, 20, 30, 40, 60, -5]),
+                "memo": memo}
     r = rng.random()
     if r < 0.35:
         return {**c, "fn": "genops"}
@@ -612,7 +620,57 @@ def tool_case(rng):
             "memo": memo, "color": rng.random() < 0.25}
 
 
+class RaiseTell(NoTell):
+    """`sys.stdin.buffer` on a pipe: `tell` raises."""
+
+    def tell(self):
+        raise OSError(29, "Illegal seek")
+
+
+class RecW:
+    """`out` whose `write` records each call; call `k` raises (0: never)."""
+
+    def __init__(self, k):
+        self.ws, self.k = [], k
+
+    def write(self, x):
+        if len(self.ws) + 1 == self.k:
+            raise OSError("boom")
+        self.ws.append(x)
+
+
+def run_disio(c):
+    data = bytes(c["data"])
+    src = {"yes": data, "no": NoTell(data), "raise": RaiseTell(data)}[c["tell"]]
+    w = RecW(c["fail"])
+    memo = {k: STACK_OBJECTS[n] for k, n in c["memo"]}
+    plain = pickletools.get_theme
+
+    def raising(**kw):
+        raise RuntimeError("theme")
+    pickletools.get_theme = {"color": lambda **kw: plain(force_color=True),
+                             "none": lambda **kw: plain(force_no_color=True), "raise": raising}[c["theme"]]
+    try:
+        pickletools.dis(src, out=w, memo=memo, indentlevel=c["indent"], annotate=c["annotate"])
+        e = None
+    except Exception as x:
+        e = x
+    finally:
+        pickletools.get_theme = plain
+    m = sorted(memo.items())
+    if e is None:
+        return {"ok": [w.ws, [[k, v.name] for k, v in m]]}
+    return {"exc": type(e).__name__ + "\x00" + "\x01".join(w.ws) + "\x00" + ",".join(f"{k}={v.name}" for k, v in m),
+            "msg": str(e)}
+
+
+FLOAT_LINES = [b'1.5\n', b'-0.0\n', b'1e400\n', b'nan\n', b'-inf\n', b'1_0\n', b' 2.5 \n', b'0x10\n',
+               b'1e-320\n', b'\xa01\n', b'abc\n', b'\n', b'1.0', b'3.141592653589793\n', b'1e16\n', b'0.1\n']
+
+
 def run_tool(c):
+    if c["fn"] == "disio":
+        return run_disio(c)
     data = bytes(c["data"])
     src = data if c["tell"] else NoTell(data)
     if c["fn"] == "genops":
@@ -634,7 +692,8 @@ def run_tool(c):
         def walk():
             ops = list(pickletools._genops(src, yield_end_pos=True))
             public = list(pickletools.genops(NoTell(data) if not c["tell"] else data))
-            assert [o[:3] for o in ops] == public
+            # by encoding: a nan argument is not equal to itself
+            assert [(o, enc(a), p) for o, a, p, _ in ops] == [(o, enc(a), p) for o, a, p in public]
             return [[o.name, enc(a), p, e] for o, a, p, e in ops]
         return common.py_result(walk)
     if c["fn"] == "optimize":
@@ -768,7 +827,7 @@ def no_import(*a, **k):
 
 def run_python(c):
     fn = c["fn"]
-    if fn in ("genops", "optimize", "dis"):
+    if fn in ("genops", "optimize", "dis", "disio"):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")  # invalid escapes in read_stringnl
             return run_tool(c)

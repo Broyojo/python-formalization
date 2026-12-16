@@ -1,4 +1,4 @@
-import PyLean.Pickle.ToolsDis
+import PyLean.Pickle.Tools
 
 /-!
 `pickletools.dis` (`Lib/pickletools.py:2423-2592`, 3.15.2) with its output as a user

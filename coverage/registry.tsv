@@ -1511,12 +1511,16 @@ pickletools-read-stringnl-plain	proven	Lib/pickletools.py	read_stringnl
 pickletools-read-stringnl-exact	proven	Lib/pickletools.py	read_stringnl
 pickletools-noescape-verbatim	refuted	Lib/pickletools.py	read_stringnl_noescape
 pickletools-noescape-no-backslash	proven	Lib/pickletools.py	read_stringnl_noescape,read_stringnl_noescape_pair,read_stringnl
+pickletools-read-floatnl-exact	proven	Lib/pickletools.py	read_floatnl,read_stringnl
 pickletools-genops-fuel	proven	Lib/pickletools.py	_genops,genops
 pickletools-genops-wellformed	proven	Lib/pickletools.py	_genops,genops
 pickletools-genops-exact	proven	Lib/pickletools.py	_genops,genops
 pickletools-dis-no-indexerror	refuted	Lib/pickletools.py	dis
 pickletools-dis-follows-genops	proven	Lib/pickletools.py	dis,_genops,genops
 pickletools-dis-checks	proven	Lib/pickletools.py	dis,_genops,genops
+pickletools-dis-exact	proven	Lib/pickletools.py	dis,_genops,genops
+pickletools-main-exact	proven	Lib/pickletools.py	_main,dis,_genops,genops
+pickletools-main-stdin-pipe	refuted	Lib/pickletools.py	_main,_genops
 pickletools-optimize-raw-copy	proven	Lib/pickletools.py	optimize,_genops
 pickletools-optimize-exact	proven	Lib/pickletools.py	optimize,_genops
 pickletools-optimize-get-none	proven	Lib/pickletools.py	

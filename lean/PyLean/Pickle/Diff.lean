@@ -3,6 +3,7 @@ import PyLean.Pickle.Enc
 import PyLean.Pickle.EncRec
 import PyLean.Pickle.DecC
 import PyLean.Pickle.Tools
+import PyLean.Pickle.ToolsDisIO
 import PyLean.Pickle.UDiff
 import PyLean.Pickle.PDiff
 import PyLean.Pickle.UBuildDiff
@@ -37,6 +38,9 @@ without `tell`:
 * `dis` also takes `indent`, `annotate` and `memo`, pairs of key and stack
   object name. It returns the printed text, or the exception with that text
   and a NUL before the message.
+* `disio` is `dis` of `ToolsDisIO.lean`: `tell` is `"yes"`, `"no"` or `"raise"`
+  (a pipe), `theme` is `"none"`, `"color"` or `"raise"`, and `out.write` raises
+  `OSError('boom')` on call `fail`. It returns every write and the memo afterwards.
 -/
 
 namespace PyLean.Pickle
@@ -171,8 +175,41 @@ def getProtoArg (j : Json) : Except String ProtoArg := do
   | "other" => return .other (← getStr j "t")
   | k => throw s!"bad protocol kind {k}"
 
+/-- `out.write` for `disio` cases: records each call; call `k` raises `OSError('boom')`
+(`k = 0`: never). -/
+def failAtW (k : Nat) : Writer (List String) := fun ws x =>
+  if ws.length + 1 = k then (ws, some (.named "OSError" "boom")) else (ws ++ [x], none)
+
+/-- `get_theme(...).pickletools` for `disio` cases: forced colour, no colour, or raising. -/
+def themeOf : String → DIO (List String) PTheme
+  | "color" => pure PTheme.dflt
+  | "raise" => dThrow (.named "RuntimeError" "theme")
+  | _ => pure PTheme.none
+
+/-- A `disio` outcome: the writes and the memo dict afterwards (by key; its contents, not
+its order, are modelled). On an exception they ride in `exc`, so they are compared even
+when the message is a `~` one. -/
+def disioJson (r : DW (List String) × Option PyExc) : Json :=
+  let memo := r.1.memo.mergeSort (fun a b => decide (a.1 ≤ b.1))
+  match r.2 with
+  | none => Json.mkObj [("ok", Json.arr #[toJson r.1.out,
+      Json.arr (memo.map fun (k, v) => Json.arr #[toJson k, toJson v]).toArray])]
+  | some e => Json.mkObj [
+      ("exc", toJson (e.className ++ "\x00" ++ "\x01".intercalate r.1.out ++ "\x00" ++
+        ",".intercalate (memo.map fun (k, v) => toString k ++ "=" ++ v))),
+      ("msg", toJson e.message)]
+
 def run (fn : String) (j : Json) : Except String Json := do
   match fn with
+  | "disio" =>
+    let d ← getBytesArr (← field j "data")
+    let memo ← getMemoPairs (← field j "memo")
+    let tell : TellMode := match ← getStr j "tell" with
+      | "yes" => .yes
+      | "no" => .no
+      | _ => .raises (.named "OSError" "[Errno 29] Illegal seek")
+    return disioJson (disIO (failAtW (← getNat j "fail")) (themeOf (← getStr j "theme")) tell d memo
+      (← getInt j "indent") (← getInt j "annotate") [])
   | "genops" =>
     let d ← getBytesArr (← field j "data")
     let tell ← getBool j "tell"

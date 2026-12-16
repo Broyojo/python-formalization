@@ -1,4 +1,5 @@
 import PyLean.Pickle.ToolsDisIO
+import PyLean.Pickle.ToolsDis
 
 /-!
 The `dis` of `ToolsDisIO.lean` (theme, `out.write` callback, memo in the state), with

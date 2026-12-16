@@ -1,0 +1,57 @@
+id: pickle-tools-main-stdin-pipe
+title: "python -m pickletools -: OSError 'Illegal seek' when standard input is a pipe"
+priority: P3
+kind: crash
+module: pickle
+files: [Lib/pickletools.py]
+functions: [_main, _genops]
+summary: |
+  The command line documents `-` as "reading from standard input", and `_main` passes
+  `sys.stdin.buffer` to `dis`. `dis` goes through `_genops`, which calls `data.tell()` whenever the
+  object has a `tell` attribute. On a pipe or a terminal `sys.stdin.buffer.tell()` raises
+  `OSError: [Errno 29] Illegal seek`, so `printf 'N.' | python -m pickletools -` prints a traceback
+  instead of the disassembly. With several files the preamble `==> <stdin> <==` is printed first.
+  It works only when stdin is redirected from a regular file.
+likelihood: |
+  Moderate for anyone who uses `-` as documented: piping is the usual way to feed standard input
+  (`cat x.pkl | python -m pickletools -`, `curl ... | python -m pickletools -`). The failure is loud,
+  not silent.
+maybe_intended: |
+  Unlikely: the docs name `-` explicitly, and the stdin path has no test in test_pickletools.
+  `python -m pickle -` reads stdin without `tell` and works on a pipe.
+reproducer: |
+  import subprocess, sys
+  r = subprocess.run([sys.executable, '-m', 'pickletools', '-'], input=b'N.', capture_output=True)
+  err = r.stderr.decode()
+  print(r.returncode, repr(r.stdout), err.strip().splitlines()[-1:])
+  ok = subprocess.run([sys.executable, '-m', 'pickle', '-'], input=b'N.', capture_output=True)
+  if r.returncode != 0 and 'Illegal seek' in err and b'NONE' not in r.stdout and ok.returncode == 0:
+      print('REPRODUCED pickle-tools-main-stdin-pipe')
+expected: |
+  The disassembly of the pickle on standard input, as for a file:
+  `    0: N    NONE` / `    1: .    STOP` / `highest protocol among opcodes = 0`.
+observed: |
+  python3 3.15.2: REPRODUCED (exit 1, "OSError: [Errno 29] Illegal seek", nothing on stdout).
+  main (python.exe 3.16.0a2+dev, c76d734): REPRODUCED, same output.
+promised_by: |
+  Doc/library/pickletools.rst:78-80 ("A pickle file to read, or ``-`` to indicate reading from
+  standard input"). The argparse help (Lib/pickletools.py:2892-2893) says only "the pickle file".
+cause: |
+  Lib/pickletools.py:2923-2924 pass `sys.stdin.buffer` to `dis`; Lib/pickletools.py:2300-2306
+  (`_genops`) call `data.tell()` when `data` has a `tell` attribute, which a pipe's buffered reader
+  has but cannot honour.
+possible_fix: |
+  In `_genops`, use `getpos = data.tell` only when `data.seekable()` (or catch OSError from the first
+  `tell()` and fall back to no positions), or have `_main` read stdin into bytes first:
+  `dis(sys.stdin.buffer.read(), ...)`.
+duplicates:
+  issues:
+    - {number: 113618, state: merged, relation: related, reason: "rewrote the pickle/pickletools CLIs' file handling (FileType removed); stdin path unchanged"}
+    - {number: 130973, state: closed, relation: related, reason: "docs of the pickletools CLI flags, not this failure"}
+  queries: ["pickletools stdin", "pickletools Illegal seek", "pickletools pipe", "pickletools command line stdin",
+            "pickletools tell", "pickletools _main", "python -m pickletools -", "genops tell OSError",
+            "pickletools seek", "prs: pickletools stdin"]
+  bugforge: "no pickletools entries in vendor/bugforge-results/README.md"
+lean:
+  property: PyLean.Pickle.MainStdinPipe
+  theorem: PyLean.Pickle.mainStdinPipe_refuted
